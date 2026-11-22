@@ -1328,6 +1328,7 @@ static int menu_screen(uint32_t* work) {
     }
     return -1;
 }
+int game_menu_screen(void) { return menu_screen(NULL); }  /* gx_render.c: Player Entry's models (#35) */
 #define SCREEN_MAIN_MENU 0x0F  /* Normal Race, Story, Tag, Survival, ... (0x0E is the step between it and the title) */
 /* the racer driven by controller port p has crossed the finish line (the game hands it to the CPU: +0xBC = 1) */
 static unsigned finish_mask;

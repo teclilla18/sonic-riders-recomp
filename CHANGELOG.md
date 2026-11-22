@@ -63,6 +63,11 @@
 - **Balanced Super Sonic** boosts at 270 / 280 / 300 km/h and spends 50 rings per boost. His ring magnet and trick landings refill rings with Ring Replenish. Toggle **Limit Break Super Sonic** for the v0.9.0 balance, including held boosts up to 350 km/h.
 - **Android without a PC (beta)** builds Riders Rebuilt from your own USA disc image directly on a 64-bit Android phone. It has its own download and [setup guide](docs/ANDROID-NO-PC.md).
 - Known online limits include texture-pack loading stalls, some mobile networks that block peer connections, and two-player rooms. [Online play guide](docs/PLAY-ONLINE.md).
+- Super Sonic balance (Riders Plus; players found him far too strong): his held boost now climbs to 300 km/h
+  (was 350) over 5 s (was 4 s), Ring Replenish gives a third of the air a move earns (was half), and each
+  stick-spin turn gives about 1 ring (was 1.5). The ring magnet and the held boost's ring cost are unchanged.
+- Character select with Fit to screen (#35): each player's character model now stands inside their own panel
+  (2P's and 4P's were pushed to the right, half outside it).
 
 ### v0.9.0: Hold to boost and the Riders Plus features list (2026-11-20)
 
