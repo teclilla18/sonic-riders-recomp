@@ -1,0 +1,621 @@
+package main
+
+import (
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/binary"
+	"net/netip"
+	"sort"
+	"time"
+)
+
+// Limits (see docs/notes/online-relay.md "Rules the server enforces").
+type Limits struct {
+	MaxSessions     int
+	MaxRooms        int
+	SessionsPerIP   int
+	PrePerSecond    float64 // packets/s from an address without a session
+	PacketsPerSec   float64 // per session
+	BytesPerSec     float64 // per session
+	SessionTimeout  time.Duration
+	KeepaliveSecond int
+	SearchTimeout   time.Duration
+}
+
+func DefaultLimits() Limits {
+	return Limits{MaxSessions: 2000, MaxRooms: 600, SessionsPerIP: 16, PrePerSecond: 30, PacketsPerSec: 240,
+		BytesPerSec: 64 * 1024, SessionTimeout: 20 * time.Second, KeepaliveSecond: 5, SearchTimeout: 60 * time.Second}
+}
+
+type bucket struct {
+	tokens float64
+	last   time.Time
+}
+
+// take refills at rate per second up to burst (one second's worth) and spends cost.
+func (b *bucket) take(now time.Time, rate, cost float64) bool {
+	if b.last.IsZero() {
+		b.tokens = rate
+	} else {
+		b.tokens += now.Sub(b.last).Seconds() * rate
+		if b.tokens > rate {
+			b.tokens = rate
+		}
+	}
+	b.last = now
+	if b.tokens < cost {
+		return false
+	}
+	b.tokens -= cost
+	return true
+}
+
+type Session struct {
+	token    uint64
+	addr     netip.AddrPort
+	id       [16]byte
+	name     string
+	compat   uint64
+	build    string
+	platform byte
+	last     time.Time
+	room     *Room
+	seat     int
+	ready    bool
+	rttMs    int
+	search   time.Time // non-zero while looking for a quick race
+	pkts     bucket
+	bytes    bucket
+}
+
+const (
+	roomOpen   = 0
+	roomRacing = 1
+)
+
+type Room struct {
+	id      uint32
+	code    string // private rooms only
+	public  bool
+	seats   int
+	rules   uint32
+	name    string
+	compat  uint64
+	build   string
+	state   byte
+	members [maxSeats]*Session
+}
+
+func (r *Room) count() int {
+	n := 0
+	for _, m := range r.members {
+		if m != nil {
+			n++
+		}
+	}
+	return n
+}
+
+func (r *Room) host() *Session { return r.members[0] }
+
+type Counts struct {
+	PlayersOnline int `json:"players_online"`
+	PublicRooms   int `json:"public_rooms"`
+	PlayersRacing int `json:"players_racing"`
+	RacesToday    int `json:"races_today"`
+}
+
+// Server is the whole lobby + relay state. It is used from one goroutine (the packet loop); Counts are copied out.
+type Server struct {
+	lim       Limits
+	send      func(to netip.AddrPort, b []byte)
+	sessions  map[uint64]*Session
+	byAddr    map[netip.AddrPort]*Session
+	perIP     map[netip.Addr]int
+	pre       map[netip.AddrPort]*bucket
+	rooms     map[uint32]*Room
+	codes     map[string]*Room
+	keys      [2][]byte // cookie keys: current, previous
+	keyAt     time.Time
+	day       int
+	raceToday int
+	nextRoom  uint32
+	dropped   uint64 // packets refused by limits or validation (logged as a count only)
+}
+
+func NewServer(lim Limits, send func(netip.AddrPort, []byte)) *Server {
+	s := &Server{lim: lim, send: send, sessions: map[uint64]*Session{}, byAddr: map[netip.AddrPort]*Session{},
+		perIP: map[netip.Addr]int{}, pre: map[netip.AddrPort]*bucket{}, rooms: map[uint32]*Room{},
+		codes: map[string]*Room{}, nextRoom: 1}
+	s.keys[0], s.keys[1] = randBytes(32), randBytes(32)
+	return s
+}
+
+func randBytes(n int) []byte {
+	b := make([]byte, n)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	return b
+}
+
+func randU64() uint64 { return binary.LittleEndian.Uint64(randBytes(8)) }
+
+func (s *Server) cookie(key []byte, a netip.AddrPort, minute int64) []byte {
+	m := hmac.New(sha256.New, key)
+	ab, _ := a.MarshalBinary()
+	m.Write(ab)
+	var t [8]byte
+	binary.LittleEndian.PutUint64(t[:], uint64(minute))
+	m.Write(t[:])
+	return m.Sum(nil)[:cookieSize]
+}
+
+func (s *Server) cookieOK(c []byte, a netip.AddrPort, now time.Time) bool {
+	min := now.Unix() / 60
+	for _, k := range s.keys {
+		for _, m := range []int64{min, min - 1} {
+			if hmac.Equal(c, s.cookie(k, a, m)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (s *Server) Counts() Counts {
+	c := Counts{PlayersOnline: len(s.sessions), RacesToday: s.raceToday}
+	for _, r := range s.rooms {
+		if r.state == roomRacing {
+			c.PlayersRacing += r.count()
+		} else if r.public && r.count() < r.seats {
+			c.PublicRooms++
+		}
+	}
+	return c
+}
+
+func (s *Server) countsBody(w *writer) *writer {
+	c := s.Counts()
+	return w.u32(uint32(c.PlayersOnline)).u32(uint32(c.PublicRooms)).u32(uint32(c.PlayersRacing)).u32(uint32(c.RacesToday))
+}
+
+func (s *Server) sendErr(to netip.AddrPort, code uint16, text string) {
+	w := newPacket(tError).u16(code)
+	w.raw([]byte(text))
+	s.send(to, w.b)
+}
+
+// Handle takes one datagram. Everything a client can send goes through here.
+func (s *Server) Handle(p []byte, from netip.AddrPort, now time.Time) {
+	if len(p) < headerSize || p[0] != 'R' || p[1] != 'R' || p[2] != protoVersion {
+		s.dropped++
+		return
+	}
+	t := p[3]
+	if t == tHello {
+		s.hello(p, from, now)
+		return
+	}
+	if len(p) < headerSize+tokenSize {
+		s.dropped++
+		return
+	}
+	ss := s.sessions[binary.LittleEndian.Uint64(p[4:12])]
+	if ss == nil || ss.addr != from {
+		s.dropped++
+		return
+	}
+	if !ss.pkts.take(now, s.lim.PacketsPerSec, 1) || !ss.bytes.take(now, s.lim.BytesPerSec, float64(len(p))) {
+		s.dropped++
+		return
+	}
+	ss.last = now
+	body := p[headerSize+tokenSize:]
+	switch t {
+	case tKeepalive:
+		if len(body) >= 2 {
+			ss.rttMs = int(binary.LittleEndian.Uint16(body))
+		}
+		s.send(from, s.countsBody(newPacket(tCounts)).b)
+	case tCreate:
+		s.create(ss, body)
+	case tList:
+		s.list(ss, body)
+	case tJoin:
+		s.join(ss, body)
+	case tLeave:
+		s.leave(ss, errHostLeft)
+	case tReady:
+		if ss.room != nil && len(body) >= 1 {
+			ss.ready = body[0] != 0
+			s.roomState(ss.room)
+		}
+	case tStart:
+		s.start(ss, body, now)
+	case tQuick:
+		s.quick(ss, body, now)
+	case tData:
+		s.data(ss, body)
+	default:
+		s.dropped++
+	}
+}
+
+func (s *Server) hello(p []byte, from netip.AddrPort, now time.Time) {
+	if len(p) != helloSize {
+		s.dropped++
+		return
+	}
+	b := s.pre[from]
+	if b == nil {
+		if len(s.pre) > 4*s.lim.MaxSessions {
+			s.dropped++
+			return
+		}
+		b = &bucket{}
+		s.pre[from] = b
+	}
+	if !b.take(now, s.lim.PrePerSecond, 1) {
+		s.dropped++
+		return
+	}
+	const off = headerSize
+	compat := binary.LittleEndian.Uint64(p[off:])
+	build := cleanName(p[off+8 : off+8+buildSize])
+	var id [16]byte
+	copy(id[:], p[off+8+buildSize:])
+	name := cleanName(p[off+8+buildSize+16 : off+8+buildSize+16+nameSize])
+	platform := p[off+8+buildSize+16+nameSize]
+	ck := p[off+8+buildSize+16+nameSize+1 : off+8+buildSize+16+nameSize+1+cookieSize]
+	if !s.cookieOK(ck, from, now) {
+		w := newPacket(tCookie).raw(s.cookie(s.keys[0], from, now.Unix()/60))
+		s.send(from, w.b)
+		return
+	}
+	if old := s.byAddr[from]; old != nil { // the same address says hello again (the game restarted)
+		s.drop(old)
+	}
+	for _, o := range s.sessions { // the same player from a new address (a phone changed networks)
+		if o.id == id {
+			s.drop(o)
+			break
+		}
+	}
+	if len(s.sessions) >= s.lim.MaxSessions || s.perIP[from.Addr()] >= s.lim.SessionsPerIP {
+		s.sendErr(from, errBusy, "The online server is full right now. Try again in a few minutes.")
+		return
+	}
+	ss := &Session{token: randU64(), addr: from, id: id, name: name, compat: compat, build: build,
+		platform: platform, last: now}
+	for s.sessions[ss.token] != nil || ss.token == 0 {
+		ss.token = randU64()
+	}
+	s.sessions[ss.token] = ss
+	s.byAddr[from] = ss
+	s.perIP[from.Addr()]++
+	delete(s.pre, from)
+	w := newPacket(tWelcome).u64(ss.token).u8(byte(s.lim.KeepaliveSecond))
+	s.send(from, s.countsBody(w).b)
+}
+
+func (s *Server) drop(ss *Session) {
+	s.leave(ss, errHostLeft)
+	delete(s.sessions, ss.token)
+	delete(s.byAddr, ss.addr)
+	if s.perIP[ss.addr.Addr()]--; s.perIP[ss.addr.Addr()] <= 0 {
+		delete(s.perIP, ss.addr.Addr())
+	}
+}
+
+func (s *Server) newCode() string {
+	for {
+		b := randBytes(codeLen)
+		c := make([]byte, codeLen)
+		for i := range b {
+			c[i] = codeDigits[int(b[i])&31]
+		}
+		if s.codes[string(c)] == nil {
+			return string(c)
+		}
+	}
+}
+
+func (s *Server) newRoom(host *Session, public bool, seats int, rules uint32, name string) *Room {
+	r := &Room{id: s.nextRoom, public: public, seats: seats, rules: rules, name: name, compat: host.compat, build: host.build}
+	s.nextRoom++
+	if s.nextRoom == 0 {
+		s.nextRoom = 1
+	}
+	if !public {
+		r.code = s.newCode()
+		s.codes[r.code] = r
+	}
+	s.rooms[r.id] = r
+	r.members[0] = host
+	host.room, host.seat, host.ready, host.search = r, 0, false, time.Time{}
+	return r
+}
+
+// CREATE: public u8, seats u8, rules u32, name (21)
+func (s *Server) create(ss *Session, b []byte) {
+	if len(b) != 2+4+nameSize || b[1] < 2 || b[1] > maxSeats {
+		s.sendErr(ss.addr, errBadRequest, "That room could not be made.")
+		return
+	}
+	if len(s.rooms) >= s.lim.MaxRooms {
+		s.sendErr(ss.addr, errBusy, "The online server is full right now. Try again in a few minutes.")
+		return
+	}
+	s.leave(ss, errHostLeft)
+	r := s.newRoom(ss, b[0] != 0, int(b[1]), binary.LittleEndian.Uint32(b[2:]), cleanName(b[6:]))
+	s.roomState(r)
+}
+
+// ROOM: id u32, code (10), seat u8, state u8, seats u8, rules u32, count u8, then per seat: used u8, ready u8,
+// platform u8, name (21). Sent to every member whenever the room changes.
+func (s *Server) roomState(r *Room) {
+	for seat, m := range r.members {
+		if m == nil {
+			continue
+		}
+		w := newPacket(tRoom).u32(r.id).str(r.code, codeLen+1).u8(byte(seat)).u8(r.state).u8(byte(r.seats)).u32(r.rules).u8(byte(r.count()))
+		for _, o := range r.members {
+			if o == nil {
+				w.u8(0).u8(0).u8(0).str("", nameSize)
+				continue
+			}
+			rd := byte(0)
+			if o.ready {
+				rd = 1
+			}
+			w.u8(1).u8(rd).u8(o.platform).str(o.name, nameSize)
+		}
+		s.send(m.addr, w.b)
+	}
+}
+
+// LIST: page u8. ROOMS: total u16, page u8, n u8, then per room: id u32, host name (21), players u8, seats u8,
+// state u8, same version u8, host ping ms u16. Public rooms only; the player's own version first, fullest first.
+func (s *Server) list(ss *Session, b []byte) {
+	page := 0
+	if len(b) >= 1 {
+		page = int(b[0])
+	}
+	var rs []*Room
+	for _, r := range s.rooms {
+		if r.public && r.host() != nil {
+			rs = append(rs, r)
+		}
+	}
+	sort.Slice(rs, func(i, j int) bool {
+		a, c := rs[i], rs[j]
+		if (a.compat == ss.compat) != (c.compat == ss.compat) {
+			return a.compat == ss.compat
+		}
+		if (a.state == roomOpen) != (c.state == roomOpen) {
+			return a.state == roomOpen
+		}
+		if a.count() != c.count() {
+			return a.count() > c.count()
+		}
+		return a.id < c.id
+	})
+	from := page * roomsPerPage
+	if from > len(rs) {
+		from = len(rs)
+	}
+	to := from + roomsPerPage
+	if to > len(rs) {
+		to = len(rs)
+	}
+	w := newPacket(tRooms).u16(uint16(len(rs))).u8(byte(page)).u8(byte(to - from))
+	for _, r := range rs[from:to] {
+		same := byte(0)
+		if r.compat == ss.compat {
+			same = 1
+		}
+		w.u32(r.id).str(r.host().name, nameSize).u8(byte(r.count())).u8(byte(r.seats)).u8(r.state).u8(same).u16(uint16(r.host().rttMs))
+	}
+	s.send(ss.addr, w.b)
+}
+
+// JOIN: kind u8 (0 = room id u32, 1 = code, 10 characters + 1)
+func (s *Server) join(ss *Session, b []byte) {
+	var r *Room
+	switch {
+	case len(b) == 5 && b[0] == 0:
+		r = s.rooms[binary.LittleEndian.Uint32(b[1:])]
+		if r != nil && !r.public {
+			r = nil // a private room is only joined by its code
+		}
+	case len(b) == 1+codeLen+1 && b[0] == 1:
+		if c, ok := normalizeCode(string(b[1 : 1+codeLen])); ok {
+			r = s.codes[c]
+		}
+	default:
+		s.sendErr(ss.addr, errBadRequest, "That room could not be joined.")
+		return
+	}
+	s.joinRoom(ss, r)
+}
+
+func (s *Server) joinRoom(ss *Session, r *Room) bool {
+	switch {
+	case r == nil:
+		s.sendErr(ss.addr, errNoRoom, "No room has that code. Check it with your friend.")
+	case r == ss.room:
+		s.roomState(r)
+		return true
+	case r.compat != ss.compat:
+		s.sendErr(ss.addr, errVersion, "This room uses another version of Riders Rebuilt ("+r.build+"). Both players need the same version.")
+	case r.state == roomRacing:
+		s.sendErr(ss.addr, errRacing, "This room is racing right now. Try again when the race ends.")
+	case r.count() >= r.seats:
+		s.sendErr(ss.addr, errFull, "This room is full.")
+	default:
+		s.leave(ss, errHostLeft)
+		for i := range r.members {
+			if r.members[i] == nil {
+				r.members[i] = ss
+				ss.room, ss.seat, ss.ready, ss.search = r, i, false, time.Time{}
+				break
+			}
+		}
+		s.roomState(r)
+		return true
+	}
+	return false
+}
+
+// leave takes the session out of its room; when the host leaves, the room closes for everyone.
+func (s *Server) leave(ss *Session, why uint16) {
+	r := ss.room
+	ss.search = time.Time{}
+	if r == nil {
+		return
+	}
+	ss.room, ss.ready = nil, false
+	r.members[ss.seat] = nil
+	if ss.seat == 0 {
+		for i, m := range r.members {
+			if m != nil {
+				m.room, m.ready = nil, false
+				r.members[i] = nil
+				s.sendErr(m.addr, why, "The host closed the room.")
+			}
+		}
+		delete(s.rooms, r.id)
+		if r.code != "" {
+			delete(s.codes, r.code)
+		}
+		return
+	}
+	s.roomState(r)
+}
+
+// START: u8 1 = the race begins, 0 = back to the room after a race (host only).
+func (s *Server) start(ss *Session, b []byte, now time.Time) {
+	r := ss.room
+	if r == nil || len(b) != 1 {
+		s.dropped++
+		return
+	}
+	if ss.seat != 0 {
+		s.sendErr(ss.addr, errNotHost, "Only the host can start the race.")
+		return
+	}
+	if b[0] == 1 && r.state == roomOpen {
+		if r.count() < 2 {
+			s.sendErr(ss.addr, errBadRequest, "Wait for another player to join.")
+			return
+		}
+		r.state = roomRacing
+		s.raceDay(now)
+		s.raceToday++
+	} else if b[0] == 0 {
+		r.state = roomOpen
+		for _, m := range r.members {
+			if m != nil {
+				m.ready = false
+			}
+		}
+	}
+	s.roomState(r)
+}
+
+func (s *Server) raceDay(now time.Time) {
+	if d := now.UTC().YearDay() + now.UTC().Year()*400; d != s.day {
+		s.day, s.raceToday = d, 0
+	}
+}
+
+// QUICK: u8 1 = search, 0 = stop; rtt ms u16 (to this server). A search first fills an open public room of the same
+// version (the lowest host ping, then the fullest); else it pairs two searching players (the one waiting longer hosts).
+func (s *Server) quick(ss *Session, b []byte, now time.Time) {
+	if len(b) != 3 {
+		s.dropped++
+		return
+	}
+	ss.rttMs = int(binary.LittleEndian.Uint16(b[1:]))
+	if b[0] == 0 {
+		ss.search = time.Time{}
+		return
+	}
+	if ss.room != nil {
+		s.roomState(ss.room)
+		return
+	}
+	var best *Room
+	for _, r := range s.rooms {
+		if !r.public || r.state != roomOpen || r.compat != ss.compat || r.count() >= r.seats || r.host() == nil {
+			continue
+		}
+		if best == nil || r.host().rttMs < best.host().rttMs ||
+			(r.host().rttMs == best.host().rttMs && r.count() > best.count()) {
+			best = r
+		}
+	}
+	if best != nil && s.joinRoom(ss, best) {
+		return
+	}
+	var other *Session
+	for _, o := range s.sessions {
+		if o != ss && !o.search.IsZero() && o.room == nil && o.compat == ss.compat {
+			if other == nil || o.rttMs < other.rttMs {
+				other = o
+			}
+		}
+	}
+	if other == nil {
+		if ss.search.IsZero() {
+			ss.search = now
+		}
+		return
+	}
+	host, guest := other, ss
+	if len(s.rooms) >= s.lim.MaxRooms {
+		s.sendErr(ss.addr, errBusy, "The online server is full right now. Try again in a few minutes.")
+		return
+	}
+	r := s.newRoom(host, true, 2, 0, host.name)
+	s.joinRoom(guest, r)
+}
+
+// DATA: seat mask u8 + payload. Forwarded as FROM: seat u8 + payload, only inside the room.
+func (s *Server) data(ss *Session, b []byte) {
+	r := ss.room
+	if r == nil || len(b) < 2 || len(b)-1 > maxPayload {
+		s.dropped++
+		return
+	}
+	mask := b[0]
+	out := newPacket(tFrom).u8(byte(ss.seat)).raw(b[1:]).b
+	for i, m := range r.members {
+		if m != nil && i != ss.seat && mask&(1<<i) != 0 {
+			s.send(m.addr, out)
+		}
+	}
+}
+
+// Tick removes silent sessions, ends searches that ran too long, and rotates the cookie key hourly.
+func (s *Server) Tick(now time.Time) {
+	for _, ss := range s.sessions {
+		if now.Sub(ss.last) > s.lim.SessionTimeout {
+			s.drop(ss)
+		} else if !ss.search.IsZero() && now.Sub(ss.search) > s.lim.SearchTimeout {
+			ss.search = time.Time{}
+			s.sendErr(ss.addr, errNoMatch, "Nobody else is searching right now. Try again, or create a room.")
+		}
+	}
+	for a, b := range s.pre {
+		if now.Sub(b.last) > 10*time.Second {
+			delete(s.pre, a)
+		}
+	}
+	if now.Sub(s.keyAt) > time.Hour {
+		s.keys[1], s.keys[0], s.keyAt = s.keys[0], randBytes(32), now
+	}
+	s.raceDay(now)
+}

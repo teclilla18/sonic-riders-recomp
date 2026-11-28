@@ -1,0 +1,360 @@
+package main
+
+import (
+	"encoding/binary"
+	"fmt"
+	"net/netip"
+	"strings"
+	"testing"
+	"time"
+)
+
+type sent struct {
+	to netip.AddrPort
+	b  []byte
+}
+
+type harness struct {
+	t    *testing.T
+	s    *Server
+	out  []sent
+	now  time.Time
+}
+
+func newHarness(t *testing.T) *harness {
+	h := &harness{t: t, now: time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)}
+	h.s = NewServer(DefaultLimits(), func(to netip.AddrPort, b []byte) {
+		h.out = append(h.out, sent{to, append([]byte(nil), b...)})
+	})
+	return h
+}
+
+func addr(i int) netip.AddrPort { return netip.MustParseAddrPort(fmt.Sprintf("198.51.100.%d:40000", i)) }
+
+func (h *harness) take(to netip.AddrPort) []sent {
+	var mine, rest []sent
+	for _, o := range h.out {
+		if o.to == to {
+			mine = append(mine, o)
+		} else {
+			rest = append(rest, o)
+		}
+	}
+	h.out = rest
+	return mine
+}
+
+func hello(compat uint64, id byte, name string, cookie []byte) []byte {
+	w := newPacket(tHello).u64(compat).str("v0.11.0-test", buildSize)
+	idb := make([]byte, 16)
+	idb[0] = id
+	w.raw(idb).str(name, nameSize).u8(1)
+	ck := make([]byte, cookieSize)
+	copy(ck, cookie)
+	w.raw(ck)
+	for len(w.b) < helloSize {
+		w.b = append(w.b, 0)
+	}
+	return w.b
+}
+
+type client struct {
+	h     *harness
+	a     netip.AddrPort
+	token uint64
+}
+
+// connect runs the cookie handshake and returns a client with a session.
+func (h *harness) connect(i int, compat uint64, name string) *client {
+	a := addr(i)
+	h.s.Handle(hello(compat, byte(i), name, nil), a, h.now)
+	got := h.take(a)
+	if len(got) != 1 || got[0].b[3] != tCookie {
+		h.t.Fatalf("expected a cookie, got %v", got)
+	}
+	if len(got[0].b) > helloSize {
+		h.t.Fatalf("cookie reply larger than the hello: %d", len(got[0].b))
+	}
+	h.s.Handle(hello(compat, byte(i), name, got[0].b[4:4+cookieSize]), a, h.now)
+	got = h.take(a)
+	if len(got) != 1 || got[0].b[3] != tWelcome {
+		h.t.Fatalf("expected welcome, got %v", got)
+	}
+	return &client{h: h, a: a, token: binary.LittleEndian.Uint64(got[0].b[4:])}
+}
+
+func (c *client) send(t byte, body ...byte) {
+	w := newPacket(t).u64(c.token).raw(body)
+	c.h.s.Handle(w.b, c.a, c.h.now)
+}
+
+func (c *client) last(t byte) []byte {
+	var r []byte
+	for _, o := range c.h.take(c.a) {
+		if o.b[3] == t {
+			r = o.b
+		}
+	}
+	return r
+}
+
+func create(public bool, seats byte) []byte {
+	p := byte(0)
+	if public {
+		p = 1
+	}
+	b := []byte{p, seats, 0, 0, 0, 0}
+	n := make([]byte, nameSize)
+	copy(n, "Room")
+	return append(b, n...)
+}
+
+func roomCode(room []byte) string { return strings.TrimRight(string(room[8:8+codeLen]), "\x00") }
+
+func TestHandshakeNeedsCookieAndNeverAmplifies(t *testing.T) {
+	h := newHarness(t)
+	a := addr(1)
+	h.s.Handle(hello(7, 1, "Sonic", []byte("wrong-cookie-123")), a, h.now)
+	got := h.take(a)
+	if len(got) != 1 || got[0].b[3] != tCookie || len(h.s.sessions) != 0 {
+		t.Fatalf("a wrong cookie must get a cookie and no session: %v %d", got, len(h.s.sessions))
+	}
+	h.s.Handle(hello(7, 1, "Sonic", nil)[:helloSize-1], a, h.now) // short hello: ignored
+	if len(h.take(a)) != 0 {
+		t.Fatal("a short hello must get no answer")
+	}
+	c := h.connect(1, 7, "Sonic")
+	if c.token == 0 || len(h.s.sessions) != 1 {
+		t.Fatal("no session")
+	}
+}
+
+func TestPrivateRoomByCodeAndRelay(t *testing.T) {
+	h := newHarness(t)
+	host, guest, stranger := h.connect(1, 7, "Sonic"), h.connect(2, 7, "Knuckles"), h.connect(3, 7, "Tails")
+	host.send(tCreate, create(false, 4)...)
+	room := host.last(tRoom)
+	code := roomCode(room)
+	if len(code) != codeLen {
+		t.Fatalf("private room has no code: %q", code)
+	}
+	// joined by code, typed loosely (lower case, dash, O for 0)
+	typed := strings.ToLower(prettyCode(code))
+	typed = strings.ReplaceAll(typed, "0", "o")
+	guest.send(tJoin, append([]byte{1}, append([]byte(strings.ReplaceAll(typed, "-", "")), 0)...)...)
+	if r := guest.last(tRoom); r == nil || r[4+4+codeLen+1] != 1 {
+		t.Fatalf("guest not seated: %v", r)
+	}
+	// a private room is never joined by its id
+	id := binary.LittleEndian.Uint32(room[4:])
+	stranger.send(tJoin, 0, byte(id), byte(id>>8), byte(id>>16), byte(id>>24))
+	if e := stranger.last(tError); e == nil || binary.LittleEndian.Uint16(e[4:]) != errNoRoom {
+		t.Fatal("private room joined by id")
+	}
+	h.out = nil
+	// relay: host to seat 1 only; the stranger gets nothing
+	host.send(tData, 0b10, 'h', 'i')
+	if f := guest.last(tFrom); f == nil || f[4] != 0 || string(f[5:]) != "hi" {
+		t.Fatalf("guest did not get the data: %v", f)
+	}
+	if len(h.take(stranger.a)) != 0 {
+		t.Fatal("data leaked outside the room")
+	}
+	// a mask naming an empty seat or the sender sends nothing
+	host.send(tData, 0b1101, 'x')
+	if len(h.out) != 0 {
+		t.Fatalf("data to empty seats: %v", h.out)
+	}
+	// the other players never see an address: FROM carries only a seat number
+	guest.send(tData, 0b1, 'y')
+	if f := host.last(tFrom); len(f) != 6 {
+		t.Fatalf("unexpected FROM: %v", f)
+	}
+}
+
+func TestVersionFullAndHostLeaving(t *testing.T) {
+	h := newHarness(t)
+	host := h.connect(1, 7, "Sonic")
+	host.send(tCreate, create(true, 2)...)
+	id := binary.LittleEndian.Uint32(host.last(tRoom)[4:])
+	join := []byte{0, byte(id), byte(id >> 8), byte(id >> 16), byte(id >> 24)}
+	old := h.connect(2, 6, "Old")
+	old.send(tJoin, join...)
+	if e := old.last(tError); e == nil || binary.LittleEndian.Uint16(e[4:]) != errVersion {
+		t.Fatal("another version was let in")
+	}
+	g := h.connect(3, 7, "Guest")
+	g.send(tJoin, join...)
+	late := h.connect(4, 7, "Late")
+	late.send(tJoin, join...)
+	if e := late.last(tError); e == nil || binary.LittleEndian.Uint16(e[4:]) != errFull {
+		t.Fatal("full room let a third in")
+	}
+	host.send(tLeave)
+	if e := g.last(tError); e == nil || binary.LittleEndian.Uint16(e[4:]) != errHostLeft {
+		t.Fatal("guest not told the host left")
+	}
+	if len(h.s.rooms) != 0 || g.h.s.sessions[g.token].room != nil {
+		t.Fatal("room not cleaned up")
+	}
+}
+
+func TestStartCountsAndBackToRoom(t *testing.T) {
+	h := newHarness(t)
+	host, g := h.connect(1, 7, "Sonic"), h.connect(2, 7, "Shadow")
+	host.send(tCreate, create(true, 4)...)
+	if c := h.s.Counts(); c.PublicRooms != 1 || c.PlayersOnline != 2 {
+		t.Fatalf("counts %+v", c)
+	}
+	id := binary.LittleEndian.Uint32(host.last(tRoom)[4:])
+	g.send(tJoin, 0, byte(id), byte(id>>8), byte(id>>16), byte(id>>24))
+	g.send(tStart, 1)
+	if e := g.last(tError); e == nil || binary.LittleEndian.Uint16(e[4:]) != errNotHost {
+		t.Fatal("a guest started the race")
+	}
+	host.send(tStart, 1)
+	if c := h.s.Counts(); c.PlayersRacing != 2 || c.RacesToday != 1 || c.PublicRooms != 0 {
+		t.Fatalf("counts while racing %+v", c)
+	}
+	late := h.connect(3, 7, "Late")
+	late.send(tJoin, 0, byte(id), byte(id>>8), byte(id>>16), byte(id>>24))
+	if e := late.last(tError); e == nil || binary.LittleEndian.Uint16(e[4:]) != errRacing {
+		t.Fatal("joined a room mid-race")
+	}
+	host.send(tStart, 0)
+	if c := h.s.Counts(); c.PlayersRacing != 0 || c.PublicRooms != 1 {
+		t.Fatalf("counts after the race %+v", c)
+	}
+	h.now = h.now.Add(24 * time.Hour)
+	h.s.Tick(h.now)
+	if c := h.s.Counts(); c.RacesToday != 0 {
+		t.Fatal("races today did not reset")
+	}
+}
+
+func TestTokenBoundToAddressAndRateLimit(t *testing.T) {
+	h := newHarness(t)
+	c := h.connect(1, 7, "Sonic")
+	// someone else using the token from another address is ignored
+	w := newPacket(tKeepalive).u64(c.token).u16(10)
+	h.s.Handle(w.b, addr(9), h.now)
+	if len(h.take(addr(9))) != 0 {
+		t.Fatal("a stolen token was answered")
+	}
+	answered := 0
+	for i := 0; i < 1000; i++ {
+		c.send(tKeepalive, 10, 0)
+		answered += len(h.take(c.a))
+	}
+	if answered > 260 || answered < 200 {
+		t.Fatalf("rate limit let %d of 1000 through in one instant", answered)
+	}
+}
+
+func TestTimeoutsAndRejoinFromNewAddress(t *testing.T) {
+	h := newHarness(t)
+	host, g := h.connect(1, 7, "Sonic"), h.connect(2, 7, "Amy")
+	host.send(tCreate, create(true, 2)...)
+	id := binary.LittleEndian.Uint32(host.last(tRoom)[4:])
+	g.send(tJoin, 0, byte(id), byte(id>>8), byte(id>>16), byte(id>>24))
+	// the same player (id byte 2) says hello from a new address: the old session goes, a new one comes
+	na := addr(52)
+	h.s.Handle(hello(7, 2, "Amy", nil), na, h.now)
+	ck := h.take(na)[0].b[4 : 4+cookieSize]
+	h.s.Handle(hello(7, 2, "Amy", ck), na, h.now)
+	if got := h.take(na); len(got) != 1 || got[0].b[3] != tWelcome {
+		t.Fatal("the moved player got no session")
+	}
+	for _, s := range h.s.sessions {
+		if s.addr == g.a {
+			t.Fatal("old session kept after the player moved")
+		}
+	}
+	h.now = h.now.Add(25 * time.Second)
+	h.s.Tick(h.now)
+	if len(h.s.sessions) != 0 || len(h.s.rooms) != 0 {
+		t.Fatalf("silent sessions or rooms kept: %d %d", len(h.s.sessions), len(h.s.rooms))
+	}
+}
+
+func TestQuickRacePairsAndFillsRooms(t *testing.T) {
+	h := newHarness(t)
+	a, b := h.connect(1, 7, "A"), h.connect(2, 7, "B")
+	other := h.connect(3, 8, "Other version")
+	a.send(tQuick, 1, 40, 0)
+	other.send(tQuick, 1, 10, 0)
+	if len(h.s.rooms) != 0 {
+		t.Fatal("paired different versions")
+	}
+	b.send(tQuick, 1, 30, 0)
+	if len(h.s.rooms) != 1 {
+		t.Fatal("two searching players were not paired")
+	}
+	for _, r := range h.s.rooms {
+		if r.host() != h.s.sessions[a.token] || r.count() != 2 {
+			t.Fatal("the player who waited longer should host")
+		}
+		r.seats = 4
+	}
+	c := h.connect(4, 7, "C")
+	c.send(tQuick, 1, 20, 0)
+	if h.s.sessions[c.token].room == nil {
+		t.Fatal("quick race did not fill an open room")
+	}
+	h.now = h.now.Add(61 * time.Second)
+	other.send(tKeepalive, 0, 0)
+	h.s.Tick(h.now)
+	if e := other.last(tError); e == nil || binary.LittleEndian.Uint16(e[4:]) != errNoMatch {
+		t.Fatal("a search that found nobody was not ended")
+	}
+}
+
+func TestListShowsPublicRoomsOnly(t *testing.T) {
+	h := newHarness(t)
+	for i := 1; i <= 12; i++ {
+		c := h.connect(i, 7, fmt.Sprintf("P%d", i))
+		c.send(tCreate, create(i%3 != 0, 4)...)
+	}
+	viewer := h.connect(50, 7, "Viewer")
+	viewer.send(tList, 0)
+	r := viewer.last(tRooms)
+	if total := binary.LittleEndian.Uint16(r[4:]); total != 8 || r[7] != roomsPerPage {
+		t.Fatalf("total %d, page entries %d", total, r[7])
+	}
+	viewer.send(tList, 1)
+	if r = viewer.last(tRooms); r[7] != 0 {
+		t.Fatalf("second page should be empty, has %d", r[7])
+	}
+}
+
+func TestMalformedPacketsAreDropped(t *testing.T) {
+	h := newHarness(t)
+	c := h.connect(1, 7, "Sonic")
+	before := len(h.out)
+	for _, p := range [][]byte{{}, {'R'}, {'R', 'R', 9, 1}, {'X', 'R', 1, 1}, {'R', 'R', 1, tData}} {
+		h.s.Handle(p, c.a, h.now)
+	}
+	c.send(tCreate, 1, 9) // bad length and seats
+	c.send(tData, 1)      // not in a room
+	big := make([]byte, maxPayload+2)
+	c.send(tData, big...)
+	if e := c.last(tError); e == nil || binary.LittleEndian.Uint16(e[4:]) != errBadRequest {
+		t.Fatal("bad CREATE not answered with an error")
+	}
+	if len(h.out) != before {
+		t.Fatalf("malformed packets got answers: %v", h.out)
+	}
+}
+
+func TestCodes(t *testing.T) {
+	for in, want := range map[string]string{"ab1cd-ef2gh": "AB1CDEF2GH", "o1il0 abcde": "0111" + "0ABCDE"} {
+		if got, ok := normalizeCode(in); !ok || got != want {
+			t.Errorf("%q -> %q %v", in, got, ok)
+		}
+	}
+	for _, bad := range []string{"", "ABCDEFGHJ", "ABCDEFGHJKM", "ABCDE-FGHJU"} {
+		if _, ok := normalizeCode(bad); ok {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+}

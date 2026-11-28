@@ -1,0 +1,85 @@
+# Online relay server (Milestone 2, design and state)
+
+Branch `claude/online-relay`. Our own design and code; nothing taken from other projects. Not deployed anywhere.
+
+## Why a relay
+
+Today an internet race needs the host's public IP inside the invite code, often both players' codes, and fails
+behind carrier NAT. With a relay every device sends to one server and the server forwards, so: no addresses are
+shown to other players, no codes are swapped, nothing to set up on routers, and four players cost each device one
+connection instead of a mesh.
+
+## Shape
+
+- **Server:** `server/relay/`, Go (memory-safe for an internet-facing program, one static file, cross-compiles to
+  Linux x86-64 / ARM64 from Windows, standard library only). One UDP port (default 7790) for lobby + relay; one
+  HTTP port on 127.0.0.1 for counts (`GET /status`). Settings by flags or environment; no secrets in the repo.
+- **Client:** the game keeps its lobby (`lan_lobby.c`) and lockstep (`netplay.c`). Relay mode adds a transport:
+  netplay's peers become virtual addresses (one per seat), and its send / receive calls wrap and unwrap relay
+  DATA packets. Inputs, delay, checksums, recordings and NET_COMPAT rules stay exactly as they are.
+- **Fallbacks:** LAN rooms and direct codes stay. If the server does not answer within 3 s, the game says so and
+  offers LAN and direct play.
+
+## Protocol RRLY v1 (UDP, little-endian)
+
+Every packet: `'R' 'R' 1 type`. After the session starts, bytes 4-11 are the session token.
+
+| Type | Direction | Body |
+| --- | --- | --- |
+| 1 HELLO | client | NET_COMPAT u64, build (40), player id (16 random bytes kept on the device), name (21), platform u8, cookie (16, zero the first time); padded to 128 bytes |
+| 2 COOKIE | server | cookie (16): proves the client owns its address before any state is kept; never larger than HELLO |
+| 3 WELCOME | server | token u64, keepalive seconds, counts |
+| 4 KEEPALIVE / 5 COUNTS | both | counts: players online, public rooms open, players racing, races today |
+| 10 CREATE | client | public/private, seats 2-4, rules flags u32, room name |
+| 11 ROOM | server | room id u32, private code (10 chars, empty when public), my seat, state, members (name, ready) |
+| 12 LIST / 13 ROOMS | both | page / up to 8 rooms: id, host name, players, seats, open/racing, same version or not |
+| 14 JOIN | client | room id u32, or a 10-character private code |
+| 15 ERROR | server | code u16 + a plain sentence for the player |
+| 16 LEAVE, 17 READY, 18 START, 19 QUICK | client | leave, ready flag, host starts, find a race |
+| 30 DATA | client | seat mask u8 + payload (up to 1,024 bytes): forwarded only to those seats of the same room |
+| 31 FROM | server | sender's seat u8 + payload |
+
+## Rules the server enforces
+
+- **Address proof:** a stateless cookie (HMAC of address and minute, key rotates) before any session exists, so
+  forged source addresses get nothing stored and replies are never larger than the request (no amplification).
+- **Tokens:** a random 64-bit token per session, bound to the address; a packet whose token and address do not
+  match is dropped. A known player id from a new address (phone switching networks) gets a fresh session.
+- **Limits:** per address 30 packets/s before a session; per session 240 packets/s and 64 KB/s; 16 sessions per
+  IP (homes behind carrier NAT share one); totals capped (sessions, rooms). Over the limit: dropped silently.
+- **Validation:** exact lengths per type, names cleaned to printable characters, seat masks only inside the room,
+  DATA only while in a room.
+- **Cleanup:** a session silent for 20 s is removed; an empty room is removed; when the host leaves, the room
+  closes and members get "The host closed the room."
+- **Compatibility:** each room carries NET_COMPAT and the build; a different one is listed as "another version"
+  and refused on JOIN with a plain reason.
+- **Privacy:** other players see only names. The server keeps sessions in memory only, never writes player ids or
+  addresses to disk or logs (logs hold counts and a daily-salted hash for abuse). Counts are the only public data.
+
+## Status endpoint
+
+`GET /status` → `{"up":true,"version":"…","players_online":n,"public_rooms":n,"players_racing":n,
+"races_today":n,"started":"…"}`. Counts only, `Access-Control-Allow-Origin: *`. HTTPS for the website and the
+launcher: decided at deployment (a free DNS name + Caddy, or the existing Cloudflare Worker receiving pushed
+counts). "Unavailable" is shown when no fresh answer arrives: never a fake zero.
+
+## Hosting (Oracle Cloud Always Free, checked 2026-11-28 on docs.oracle.com)
+
+- Two AMD VM.Standard.E2.1.Micro (1/8 OCPU, 1 GB, **50 Mbps** internet) or Ampere A1 up to **2 OCPUs / 12 GB** in
+  total (1,500 OCPU-hours, 9,000 GB-hours a month); 10 TB outbound a month; 200 GB block storage.
+- Always Free compute only in the **home region** picked at sign-up (US East = Ashburn).
+- **Idle reclamation:** Oracle may reclaim an Always Free instance when, over 7 days, CPU (95th percentile),
+  network and (A1) memory all stay under 20 %. A quiet relay can look idle: the deploy must be one script, so a
+  reclaimed server comes back in minutes, and the game falls back to LAN / direct.
+- After the 30-day trial, Always Free resources keep running; "your credit card will not be charged unless you
+  upgrade your account". Never upgrade without the user's OK.
+
+## State
+
+- 2026-11-28: **server implemented** (`server/relay/`: proto.go, server.go, main.go) and **unit-tested**
+  (`go test`, Go 1.27.4: handshake + cookie, no amplification, private code joins typed loosely, private rooms not
+  joinable by id, relay only inside the room and only to named seats, version / full / racing refusals, host
+  leaving closes the room, counts and races-today reset, token bound to its address, rate limit, timeouts, a
+  player moving to a new address, quick race pairing and room filling, list paging, malformed packets dropped).
+  Not yet: the game's client side, a real-socket load test, deployment files. Build:
+  `go build -o build/riders-relay.exe ./server/relay` (Linux: `GOOS=linux GOARCH=arm64`).
