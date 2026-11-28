@@ -33,4 +33,4 @@ changes the game, the app shows **Prepare this version**: tap **Build update** (
 - Anything else: in the app, copy the **diagnostic report** and paste it into a
   [bug report](https://github.com/teclilla18/sonic-riders-recomp/issues/new/choose).
 
-Online play works here too: see [Play online](PLAY-ONLINE.md).
+Online play works here too: see [Playing online](MULTIPLAYER.md).

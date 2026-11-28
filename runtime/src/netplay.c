@@ -193,7 +193,8 @@ static const char* peer_name(void) {
     }
     return n;
 }
-enum { M_HELLO = 1, M_WELCOME = 2, M_REJECT = 3, M_INPUT = 4, M_BYE = 5 };
+enum { M_HELLO = 1, M_WELCOME = 2, M_REJECT = 3, M_INPUT = 4, M_BYE = 5,
+       M_PING = 6, M_PONG = 7 };  /* 6-7: connection indicator only (older builds ignore unknown types) */
 #define PROTO 6  /* the host sends a complete set of player inputs per frame */
 static sock_t g_sock = SOCK_BAD;
 typedef struct {
@@ -202,6 +203,7 @@ typedef struct {
     uint32_t sums[RING], sum_frames[RING], compared[RING];
     uint64_t last_recv_ns;
     int hello;
+    int rtt_us[5], rtt_n, rtt_i;  /* race-time round trips (M_PING / M_PONG), the last five */
 } NetPeer;
 static NetPeer g_peers[MAXP];
 static _Atomic int g_net;         /* 1: a session is on */
@@ -217,6 +219,65 @@ static uint32_t g_sum_upto;           /* our checksums are known up to this fram
 static uint32_t g_sum_mine[RING], g_sum_mine_f[RING];
 static unsigned g_sums_compared;
 static uint64_t g_last_send_ns;
+
+/* Connection indicator (menu.cpp draws it): written by the game thread, read by the overlay.
+ * Level 3 green, 2 yellow, 1 red, 0 nothing to show. Lockstep needs each input to arrive within the input delay:
+ * the colour comes from that margin and from how often frames really waited, not from ping alone. */
+static _Atomic int g_conn_rtt = -1, g_conn_level, g_conn_bars, g_conn_delay;
+static uint64_t g_ping_last_ns;
+static uint8_t g_waited_ring[120];
+static int g_waited_n, g_waited_i, g_level_shown, g_level_next, g_level_streak;
+int netplay_connection(int* rtt_ms, int* delay, int* level, int* bars) {
+    if (!g_net || g_net_ended) return 0;
+    *rtt_ms = g_conn_rtt; *delay = g_conn_delay; *level = g_conn_level; *bars = g_conn_bars;
+    return *level > 0;
+}
+static int median5(const NetPeer* q) {
+    int s[5], n = q->rtt_n;
+    memcpy(s, q->rtt_us, sizeof s);
+    for (int i = 1; i < n; i++) for (int j = i; j > 0 && s[j] < s[j - 1]; j--) { int t = s[j]; s[j] = s[j - 1]; s[j - 1] = t; }
+    return n ? s[n / 2] : -1;
+}
+static void conn_update(uint64_t now) {
+    int worst = -1;
+    for (int p = g_is_host; p < (g_is_host ? g_players : 1); p++) {
+        int m = median5(&g_peers[p]);
+        if (m > worst) worst = m;
+        if ((double)(now - g_peers[p].last_recv_ns) > 1.5e9) worst = 1 << 30;  /* silent for 1.5 s */
+    }
+    int waited = 0;
+    for (int i = 0; i < g_waited_n; i++) waited += g_waited_ring[i];
+    int wait_pct = g_waited_n ? waited * 100 / g_waited_n : 0;
+    int level, bars;
+    if (worst < 0) level = 0, bars = 0;
+    else {
+        int rtt = worst / 1000;
+        /* time an input has before it is needed, minus one way of the trip: under 0 the game must wait */
+        int margin_ms = g_delay * 1000 / 60 - rtt / 2;
+        if (worst == 1 << 30 || margin_ms < 0 || wait_pct >= 10 || rtt > 250) level = 1;
+        else if (margin_ms < 17 || wait_pct >= 2 || rtt > 150) level = 2;
+        else level = 3;
+        bars = level == 1 ? 1 : level == 2 ? 2 : rtt <= 80 ? 4 : 3;
+        g_conn_rtt = worst == 1 << 30 ? -1 : rtt;
+    }
+    /* a colour changes only after holding for a second (four samples), so one late packet does not flash red */
+    if (level == g_level_next) g_level_streak++; else { g_level_next = level; g_level_streak = 1; }
+    if (g_level_shown == 0 || g_level_streak >= 4 || level == 0) g_level_shown = level;
+    g_conn_level = g_level_shown;
+    g_conn_bars = g_level_shown == level ? bars : g_level_shown == 3 ? 3 : g_level_shown;
+    g_conn_delay = g_delay;
+}
+static void net_send_input(void);
+static void send_peer(int p, const uint8_t* msg, int len);
+static void ping_tick(void) {  /* four times a second, to every machine we talk to */
+    uint64_t now = platform_now_ns();
+    if (now - g_ping_last_ns < 250000000ull) return;
+    g_ping_last_ns = now;
+    uint8_t m[12] = {'S', 'R', M_PING, (uint8_t)g_me};
+    for (int i = 0; i < 8; i++) m[4 + i] = (uint8_t)(now >> (8 * i));
+    for (int p = g_is_host; p < (g_is_host ? g_players : 1); p++) send_peer(p, m, sizeof m);
+    conn_update(now);
+}
 
 static int same_peer(const struct sockaddr_in* a, const struct sockaddr_in* b) {
     return a->sin_addr.s_addr == b->sin_addr.s_addr && a->sin_port == b->sin_port;
@@ -326,6 +387,23 @@ static void net_handle(const uint8_t* m, int len, const struct sockaddr_in* from
     if (p == end) return;
     NetPeer* peer = &g_peers[p];
     switch (m[2]) {
+    case M_PING: {
+        if (len != 12 || m[3] != p) return;
+        uint8_t r[12];
+        memcpy(r, m, 12); r[2] = M_PONG; r[3] = (uint8_t)g_me;
+        send_peer(p, r, 12);
+        break;
+    }
+    case M_PONG: {
+        if (len != 12 || m[3] != p) return;
+        uint64_t sent = 0, now = platform_now_ns();
+        for (int i = 0; i < 8; i++) sent |= (uint64_t)m[4 + i] << (8 * i);
+        if (sent > now || now - sent > 5000000000ull) return;
+        peer->rtt_us[peer->rtt_i] = (int)((now - sent) / 1000);
+        peer->rtt_i = (peer->rtt_i + 1) % 5;
+        if (peer->rtt_n < 5) peer->rtt_n++;
+        break;
+    }
     case M_HELLO:  /* the joiner did not get our welcome yet */
         if (g_is_host && len >= 76 && m[3] == PROTO && get32(m + 72) == NET_COMPAT)
             net_send_welcome(p);
@@ -430,6 +508,12 @@ static void net_frame(GcPad* pads) {
     }
     net_poll(0);
     if (g_is_host && !g_net_ended && input_ready() > g_sent_upto) net_send_input();
+    {   /* connection indicator: did this frame wait (over 3 ms) for another machine? */
+        g_waited_ring[g_waited_i] = platform_now_ns() - t0 > 3000000ull;
+        g_waited_i = (g_waited_i + 1) % 120;
+        if (g_waited_n < 120) g_waited_n++;
+        if (!g_net_ended) ping_tick();
+    }
     if (waited && !g_net_ended) overlay_set_banner(NULL);
     wait_total_ns += platform_now_ns() - t0;
     if (++waits % 600 == 0 && !g_net_ended) {

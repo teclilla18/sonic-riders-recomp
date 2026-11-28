@@ -30,10 +30,13 @@ void inet_handoff(void); /* transfer socket ownership from lobby to netplay */
 int inet_take(long long* sock); /* netplay: 1 when a handed-over socket exists */
 int inet_handed(void);
 
-/* Codes: 10 digits = IPv4 as one number with port 7777; 15 digits = ip * 100000 + port. Spaces/dashes ignored. */
+/* Codes: 10 digits = IPv4 as one number with port 7777; 15 digits = ip * 100000 + port; new codes add a check
+ * digit (11 / 16). Spaces, dashes, dots ignored; O = 0, I/L = 1. A code is the host's public IP, not a secret. */
 void inet_code_encode(uint32_t ip, int port, char out[20]);
 const char* inet_code_decode(const char* code, uint32_t* ip, int* port); /* NULL = ok, else a plain reason */
-void inet_code_pretty(const char* code, char* out, int cap); /* 1234-567-890, 15 digits: + " - 12345" */
+void inet_code_pretty(const char* code, char* out, int cap); /* groups of 4: 1234-5678-901 */
+int inet_code_digits(const char* code, char* d, int cap); /* digits only (typos mapped); -1 long, -2 bad char */
+int inet_code_complete(const char* code);                    /* 10, 11, 15 or 16 digits */
 int inet_public_ip(uint32_t ip);
 void inet_mask(uint32_t ip, char* out, int cap); /* a.b.x.x for logs */
 #ifdef __cplusplus

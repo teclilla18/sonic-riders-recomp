@@ -582,6 +582,16 @@ void tab_performance() {
     heading("Frame counter");
     if (check("Show the frame rate in the corner", &g_settings.show_fps, "Frames drawn per second, top left."))
         settings_apply();
+    heading("Online connection");
+    {
+        int shown = !g_settings.hide_connection;
+        if (check("Show the connection in online races", &shown,
+                  "Signal bars, ping and input delay, top left. Green: smooth. Yellow: the race may slow a little. "
+                  "Red: inputs arrive late and the race slows down.")) {
+            g_settings.hide_connection = !shown;
+            settings_apply();
+        }
+    }
 #ifdef __SWITCH__
     heading("Handheld graphics");
     if (check("Nintendo's 384 MHz graphics setting in handheld", &g_settings.handheld_gpu,
@@ -930,20 +940,20 @@ static bool code_pad(const char* title,char* typed,size_t cap) {
     if (open) {
         ImGui::SetWindowFontScale(PAD_FONT);
         char pretty[40]; inet_code_pretty(typed,pretty,sizeof pretty);
-        ImGui::TextWrapped("Type the 10 or 15 numbers your friend sees.");
+        ImGui::TextWrapped("Type the numbers your friend sees (11 or 16; older codes have 10 or 15).");
         ImGui::Text("%s_",pretty);
         {   /* PC keyboard: the number row and the number pad type (SDL text input, overlay_text), Backspace deletes */
             ImGuiIO& io=ImGui::GetIO();
             for (int k=0;k<io.InputQueueCharacters.Size;k++) {
                 ImWchar c=io.InputQueueCharacters[k]; size_t n=strlen(typed);
-                if (c>='0' && c<='9' && n<15 && n+1<cap) { typed[n]=(char)c; typed[n+1]=0; }
+                if (c>='0' && c<='9' && n<16 && n+1<cap) { typed[n]=(char)c; typed[n+1]=0; }
             }
             if (ImGui::IsKeyPressed(ImGuiKey_Backspace)) { size_t n=strlen(typed); if (n) typed[n-1]=0; }
         }
         const char* keys="1234567890";
         for (int i=0;keys[i];i++) {
             ImGui::PushID(2000+i); char label[2]={keys[i],0};
-            if (ImGui::Button(label,PAD_KEY)) { size_t n=strlen(typed); if (n<15 && n+1<cap) { typed[n]=keys[i]; typed[n+1]=0; } }
+            if (ImGui::Button(label,PAD_KEY)) { size_t n=strlen(typed); if (n<16 && n+1<cap) { typed[n]=keys[i]; typed[n+1]=0; } }
             if (i%3!=2 && i!=9) ImGui::SameLine();
             ImGui::PopID();
         }
@@ -952,13 +962,15 @@ static bool code_pad(const char* title,char* typed,size_t cap) {
 #ifndef __SWITCH__
         ImGui::SameLine();
         if (ImGui::Button("Paste",PAD_WIDE)) {
-            const char* c=ImGui::GetClipboardText(); size_t n=0;
-            for (; c && *c && n<15 && n+1<cap; c++) if (*c>='0' && *c<='9') typed[n++]=*c;
-            typed[n]=0;
+            char d[24]; const char* c=ImGui::GetClipboardText(); /* O = 0, I/L = 1, other characters dropped */
+            char clean[64]; size_t k=0;
+            for (; c && *c && k+1<sizeof clean; c++) if (strchr("0123456789OoIiLl",*c)) clean[k++]=*c;
+            clean[k]=0;
+            int n=inet_code_digits(clean,d,sizeof d); if (n<0) n=0; if (n>16) n=16;
+            snprintf(typed,cap,"%.*s",n,d);
         }
 #endif
-        size_t n=strlen(typed);
-        ImGui::BeginDisabled(n!=10 && n!=15);
+        ImGui::BeginDisabled(!inet_code_complete(typed));
         if (ImGui::Button("OK",PAD_WIDE)) { ok=true; ImGui::CloseCurrentPopup(); }
         ImGui::EndDisabled();
         ImGui::SameLine();
@@ -1282,6 +1294,35 @@ void fps_counter() {
     dl->AddText(ImVec2(16, 12), IM_COL32(255, 210, 46, 255), t);
 }
 
+static int g_conn_shown_key = -1;
+static int conn_key_now() {  /* what the indicator shows, as one number; -1 = nothing */
+    int rtt, delay, level, bars;
+    if (g_settings.hide_connection || !netplay_connection(&rtt, &delay, &level, &bars)) return -1;
+    int r = rtt < 0 ? 999 : (rtt + 2) / 5 * 5;  /* shown in steps of 5 ms: fewer redraws */
+    if (r > 999) r = 999;
+    return level | bars << 2 | (delay & 63) << 5 | r << 11;
+}
+void connection_box() {
+    int k = g_conn_shown_key;
+    if (k < 0) return;
+    int level = k & 3, bars = k >> 2 & 7, delay = k >> 5 & 63, rtt = k >> 11;
+    ImU32 col = level == 3 ? IM_COL32(70, 220, 90, 255) : level == 2 ? IM_COL32(255, 205, 40, 255) : IM_COL32(255, 70, 60, 255);
+    char t[48];
+    if (rtt >= 999) snprintf(t, sizeof t, "-- ms  %df", delay);
+    else snprintf(t, sizeof t, "%d ms  %df", rtt, delay);
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    ImVec2 ts = ImGui::CalcTextSize(t);
+    float y = g_settings.show_fps && g_shown_fps10 >= 0 ? 16 + ts.y + 12 : 8;  /* under the frame counter */
+    float w = 4 * 7 + 10 + ts.x + 16, h = ts.y + 12;
+    dl->AddRectFilled(ImVec2(8, y), ImVec2(8 + w, y + h), IM_COL32(2, 10, 40, 190), 6.0f);
+    dl->AddRect(ImVec2(8, y), ImVec2(8 + w, y + h), IM_COL32(50, 118, 255, 200), 6.0f);
+    for (int i = 0; i < 4; i++) {  /* four bars, rising */
+        float bh = (h - 10) * (i + 1) / 4.0f, x = 16 + i * 7.0f;
+        dl->AddRectFilled(ImVec2(x, y + h - 5 - bh), ImVec2(x + 5, y + h - 5), i < bars ? col : IM_COL32(90, 100, 130, 160));
+    }
+    dl->AddText(ImVec2(16 + 4 * 7 + 6, y + 6), IM_COL32(255, 255, 255, 255), t);
+}
+
 void banner_box() {
     if (!g_banner[0]) return;
     ImDrawList* dl = ImGui::GetForegroundDrawList();
@@ -1350,6 +1391,7 @@ void frame() {
     else {
         if (g_open) settings_window();
         fps_counter();
+        connection_box();
         banner_box();
     }
     ImGui::Render();
@@ -1608,12 +1650,15 @@ const uint8_t* overlay_image(unsigned* version, int box[4]) {
     static bool was_open;
     bool online = online_lobby_visible() || online_loading();
     static bool was_online;
-    bool shown = g_open || g_settings.show_fps || g_banner[0] || online;
+    int conn = conn_key_now();
+    bool conn_changed = conn != g_conn_shown_key;
+    g_conn_shown_key = conn;
+    bool shown = g_open || g_settings.show_fps || g_banner[0] || online || conn >= 0;
     /* the menu runs every frame while open (navigation, tooltips); the counter only when it changes */
     collect();
     /* a picture left waiting because the helper was busy is made again too */
     bool open_before = g_open;
-    if (online || was_online != online || g_open || fps_changed || banner_changed || was_open != g_open || g_retry) frame();
+    if (online || was_online != online || g_open || fps_changed || conn_changed || banner_changed || was_open != g_open || g_retry) frame();
     was_online = online;
     /* a touch on Close (or Quit) closes the menu inside frame(): that picture still shows the menu,
      * so the next call draws again without it */

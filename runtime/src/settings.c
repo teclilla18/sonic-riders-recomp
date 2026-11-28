@@ -130,6 +130,7 @@ void settings_load(void) {
             }
             else if (!strcmp(line, "screen") && v >= 0 && v < SCREEN_MODES) g_settings.screen = v;
             else if (!strcmp(line, "show_fps")) g_settings.show_fps = v != 0;
+            else if (!strcmp(line, "hide_connection")) g_settings.hide_connection = v != 0;
             else if (!strcmp(line, "resolution") && v >= 0 && v < RES_MODES) g_settings.resolution = v;
             /* a new key: older builds saved "chaos_emerald" as on by default */
             else if (!strcmp(line, "chaos_emerald_shop")) g_settings.chaos_emerald = v != 0;
@@ -278,6 +279,7 @@ void settings_apply(void) {
             g_settings.ring_cap_999, g_settings.auto_spin, g_settings.boost_hold,
             g_settings.ring_replenish, g_settings.no_ring_drain, g_settings.super_flight);
     fprintf(f, "super_classic=%d\n", g_settings.super_classic);
+    fprintf(f, "hide_connection=%d\n", g_settings.hide_connection);
     fprintf(f, "online_name=%s\n", g_settings.online_name);
     fclose(f);
 }

@@ -1,4 +1,44 @@
-# Online roadmap: 3-4 players, Super Sonic online rule, quick chat, stage voting, rematches
+# Online roadmap
+
+## Relay roadmap (user's plan, 2026-11-28; branch `claude/online-relay`)
+
+Goal (user): online feels native. Launch, pick Online, find players, race: no IP addresses, no codes swapped, no
+router setup, no website needed. Decisions: one free server first (Oracle Cloud Always Free, US East); lobby + relay
+before four-player online is finished; live counts on the website, launcher and in game; no accounts; LAN and direct
+codes stay as alternatives; every line our own (OpenSmash-Ultimate, GPL-3.0, is inspiration only, no code taken).
+Nothing goes public (main, release, deployed server) without the user's OK.
+
+| # | Milestone | State |
+| --- | --- | --- |
+| 1 | Quick wins: docs/MULTIPLAYER.md, in-race connection box, check-digit codes, same-house join of an internet room | implemented, PC-tested (see below); pictures wait for the user's OK |
+| 2 | Lobby + relay server (own protocol, up to 4 players, one socket per client, counts-only HTTPS status) | design next |
+| 3 | Four-player online on the relay (main already has the 4P transport, rooms limited by LAN_ROOM_LIMIT 2) | after 2 |
+| 4 | Native online menus: Quick Race, Browse rooms, Create room, Join private room, Direct, LAN | after 3 |
+| 5 | Website, README, launcher: headline, three steps, feature cards, one legal line, Online Now box | after the server runs |
+| 6 | Speed and reliability: split device, sync, latency, loss, jitter, buffering, relay time; NAT matrix; desync files | ongoing |
+| 7 | Later: online achievements and stats (never with Cheats), leaderboards (trust model first), more regions by measured demand, Discord presence (PC), rollback research | roadmap only |
+
+### Milestone 1 notes (2026-11-28)
+
+- **Connection box** (netplay.c `ping_tick` / `conn_update`, menu.cpp `connection_box`): new race-time messages
+  M_PING 6 / M_PONG 7, four times a second to every machine we talk to (older builds ignore unknown types, so
+  NET_COMPAT is unchanged; nothing touches guest memory). Round trip = median of the last 5 samples. Colour is
+  from lockstep's own limit, not fixed ping bands: margin = input delay x 16.7 ms - RTT / 2. Red: margin < 0,
+  10 %+ of the last 120 frames waited over 3 ms, RTT > 250 ms, or nothing heard for 1.5 s. Yellow: margin under one
+  frame, 2 %+ frames waited, or RTT > 150 ms. Green otherwise (4 bars up to 80 ms, else 3). A colour changes only
+  after holding 4 samples (1 s). Setting `hide_connection` (Performance page), default shown. Redraws only when
+  the shown value changes (5 ms steps).
+- **Codes** (inet.c): new codes = the old number + one Damm check digit (11 or 16 digits, groups of 4). Damm
+  catches every single wrong digit and every swap of neighbours (tests/inet_code_test.c). Old 10 / 15 digit codes
+  still decode. Readers map O to 0, I / L to 1, ignore spaces, dashes, dots. A code is still the host's public
+  address: the guide and the lobby say so.
+- **Same house, internet room** (lan_lobby.c CODEFIND 12 / CODEHERE 13 on the discovery port 7779): most home
+  routers do not loop a packet sent to their own public address back inside (no hairpin NAT), so a joiner in the
+  host's house never reached it. The joiner now also broadcasts CODEFIND (the code's IP + port) once a second
+  while joining; a host whose own public IP + port match answers CODEHERE with its game port, and the joiner
+  switches to the host's home address. Host approval and the session id work as before. Older hosts ignore it.
+
+## Earlier plan (2026-11-21): 3-4 players, Super Sonic online rule, quick chat, stage voting, rematches
 
 Status: the transport and first own-view pass are in the [four-player PC candidate](online-beta.md#four-player-pc-candidate).
 The remaining sections preserve decisions from the 2026-11-21 plan and describe future work.

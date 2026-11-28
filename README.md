@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <a href="docs/PLAY-ONLINE.md"><b>🌐 Play online</b></a>
+  <a href="docs/MULTIPLAYER.md"><b>🌐 Play online</b></a>
   &nbsp;·&nbsp;
   <a href="https://teclilla18.github.io/sonic-riders-recomp/race-room.html"><b>💬 Race Room (live chat)</b></a>
   &nbsp;·&nbsp;
@@ -79,7 +79,7 @@ Your PC against their Switch. Your phone against their PC. Same track, same race
 <p align="center">
   <a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.10.2"><b>⬇️ Download v0.10.2</b></a>
   &nbsp;·&nbsp;
-  <a href="docs/PLAY-ONLINE.md"><b>📖 How to play online</b></a>
+  <a href="docs/MULTIPLAYER.md"><b>📖 How to play online</b></a>
   &nbsp;·&nbsp;
   <a href="https://teclilla18.github.io/sonic-riders-recomp/race-room.html"><b>💬 Join the Race Room</b></a>
 </p>

@@ -94,6 +94,7 @@ void vi_write(uint32_t ea, uint32_t v, int size);
 uint32_t vi_xfb_address(void);
 uint32_t vi_field_count(void);
 int netplay_in_session(void);
+int netplay_connection(int* rtt_ms, int* delay, int* level, int* bars); /* online race: 1 = show the indicator */
 int netplay_no_cpus(void);
 int online_racer_unfinished(uint32_t racer);
 

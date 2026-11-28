@@ -44,6 +44,22 @@ def verify_race_results(args, logs):
         print(f"PASS: finish frames {finishes[0]}, places {ranks[0]}")
 
 
+DAMM = ("0317598642", "7092154863", "4206871359", "1750983426", "6123045978",
+        "3674209581", "5869720134", "8945362017", "9438617205", "2581436790")
+
+
+def invite_code(ip, code_format):
+    """The code a host at ip:7777 shows (inet.c): old = 10 digits, new = 10 digits + a Damm check digit."""
+    a, b, c, d = (int(x) for x in ip.split("."))
+    digits = f"{(a << 24) | (b << 16) | (c << 8) | d:010d}"
+    if code_format == "old":
+        return digits
+    check = 0
+    for ch in digits:
+        check = int(DAMM[check][int(ch)])
+    return digits + str(check)
+
+
 def race(args):
     suffix = ("-mixed" if args.mixed else "") + ("-leave" if args.disconnect else "")
     root = args.out or Path("build/online-room-test") / f"{args.players}p-{args.mode}{suffix}"
@@ -91,8 +107,8 @@ def race(args):
                 if args.mode == "lan":
                     env.update(SR_ONLINE="1", SR_LOBBY_TEST="host" if slot == 0 else "join:127.0.0.1")
                 elif args.mode == "inet":
-                    env.update(SR_ONLINE="1", SR_INET_TEST_IP="127.0.0.1",
-                               SR_LOBBY_TEST="inet-host" if slot == 0 else "inet-join:2130706433")
+                    env.update(SR_ONLINE="1", SR_INET_TEST_IP=args.inet_ip,
+                               SR_LOBBY_TEST="inet-host" if slot == 0 else "inet-join:" + invite_code(args.inet_ip, args.code_format))
                 else:
                     env["SR_NET"] = f"{'join' if slot else 'host'}:127.0.0.1:{args.port}"
                 if args.finish:
@@ -155,6 +171,10 @@ if __name__ == "__main__":
     parser.add_argument("--players", type=int, choices=(2, 3, 4), default=4)
     parser.add_argument("--mode", choices=("lan", "inet", "direct"), default="lan")
     parser.add_argument("--port", type=int, default=17888, help="port for direct connection tests")
+    parser.add_argument("--inet-ip", default="127.0.0.1",
+                        help="inet mode: the public address both copies pretend to have (a TEST-NET address such as "
+                             "203.0.113.7 makes the joiner find the host through the same-house probe)")
+    parser.add_argument("--code-format", choices=("old", "new"), default="old", help="inet mode: invite code format")
     parser.add_argument("--frames", type=int, default=5400)
     parser.add_argument("--riders-plus", action="store_true", help="test host rules and each seat crossing 200 and 300 rings")
     parser.add_argument("--finish", action="store_true", help="require every racer to finish within --frames")

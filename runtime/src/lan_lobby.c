@@ -25,7 +25,7 @@ typedef int Sock;
 #ifdef __SWITCH__
 #include <switch.h>
 #endif
-enum { ANNOUNCE=1, JOIN, LIST, REFUSE, PING, LEAVE, START, FIND, PUNCH, PONG, WAIT }; /* 9-11: internet mode only */
+enum { ANNOUNCE=1, JOIN, LIST, REFUSE, PING, LEAVE, START, FIND, PUNCH, PONG, WAIT, CODEFIND, CODEHERE }; /* 9-11: internet mode only; 12-13: discovery port, internet rooms */
 static LanLobby v;
 static Sock discovery=BAD, session=BAD;
 typedef struct {
@@ -164,6 +164,8 @@ static uint64_t pend_heard, punch_since, punch_last, join_window, ping_last, fir
 static int join_count;
 static struct { struct sockaddr_in addr; uint64_t until; } refused[20];
 static uint32_t code_ip; /* joiner: the host's address from the code (its port may be rewritten by a router) */
+static uint32_t code_pub_ip; static int code_pub_port; /* joiner: the code as typed, for the home-network probe */
+static uint64_t probe_last; /* joiner: last CODEFIND (same-house joiners: most routers do not loop back) */
 static uint64_t rnd(void) {
     static uint64_t x;
     if (!x) x=platform_now_ns()^((uint64_t)(uintptr_t)&x<<21)^0xD1B54A32D192ED03ull;
@@ -259,7 +261,7 @@ void lan_lobby_join_inet(const char* code,const char* name) {
     const char* bad=inet_code_decode(code,&ip,&port);
     if (bad) { snprintf(v.error,sizeof v.error,"%s",bad); return; }
     if (!inet_start()) return;
-    host=address(ip,port); code_ip=ip;
+    host=address(ip,port); code_ip=ip; code_pub_ip=ip; code_pub_port=port; probe_last=0;
     inet_ntop(AF_INET,&host.sin_addr,v.host_ip,sizeof v.host_ip);
     v.error[0]=0; v.state=LAN_JOINING; v.me=1; joining=platform_now_ns(); tick=0;
     char masked[20]; inet_mask(ip,masked,sizeof masked);
@@ -523,6 +525,28 @@ const LanLobby* lan_lobby_poll(void) {
             LanFound* f=&v.found[k]; snprintf(f->name,sizeof f->name,"%s",name); snprintf(f->ip,sizeof f->ip,"%s",ip);
             uint64_t c=0; for (int i=0;i<8;i++) c|=(uint64_t)b[6+i]<<(8*i);
             f->compatible=c==NET_COMPAT; f->players=b[14]; f->max_players=b[15]; f->open=b[16]!=0; f->seen=now;
+        } else if (s==0 && inet_mode && b[5]==CODEFIND && n>=12 && v.state==LAN_HOSTING) {
+            /* a joiner in this house asks for the room of a code: answer only when it is ours */
+            const InetInfo* in=inet_info();
+            uint32_t ip=(uint32_t)b[6]|(uint32_t)b[7]<<8|(uint32_t)b[8]<<16|(uint32_t)b[9]<<24; int port=b[10]|b[11]<<8;
+            static uint64_t answered; static int logged;
+            if (in->ready && in->pub_ip && ip==in->pub_ip && port==in->pub_port && now-answered>500000000ull) {
+                /* broadcast, like the question: two copies on one PC share port 7779, and a direct reply would
+                   reach only one of them; the joiner checks that the code matches */
+                answered=now;
+                Packet p=packet(CODEHERE); memcpy(p.b+6,b+6,6); p.n=12;
+                p.b[p.n++]=(unsigned char)in->local_port; p.b[p.n++]=(unsigned char)(in->local_port>>8);
+                send_everywhere(discovery,p.b,p.n,7779);
+                if (!logged) { logged=1; rt_log("[lobby] a player on this home network asked for our code: answered"); }
+            }
+        } else if (s==0 && inet_mode && b[5]==CODEHERE && n>=14 && v.state==LAN_JOINING && !sid) {
+            uint32_t ip=(uint32_t)b[6]|(uint32_t)b[7]<<8|(uint32_t)b[8]<<16|(uint32_t)b[9]<<24; int port=b[10]|b[11]<<8;
+            int local=b[12]|b[13]<<8;
+            if (ip==code_pub_ip && port==code_pub_port && local>0 && code_ip!=ntohl(from.sin_addr.s_addr)) {
+                code_ip=ntohl(from.sin_addr.s_addr); host=address(code_ip,local);
+                inet_ntop(AF_INET,&host.sin_addr,v.host_ip,sizeof v.host_ip);
+                rt_log("[lobby] the host is on this home network: joining it there (port %d)",local);
+            }
         } else if (v.state==LAN_HOSTING && s==1) {
             int slot=peer_slot(&from);
             if (b[5]==FIND) announce(&from);
@@ -554,6 +578,12 @@ const LanLobby* lan_lobby_poll(void) {
     }
     if (v.state==LAN_IDLE && now-search>1000000000ull) {
         search=now; Packet p=packet(FIND); send_everywhere(discovery,p.b,p.n,7778);
+    }
+    if (inet_mode && v.state==LAN_JOINING && !sid && code_pub_ip && now-probe_last>1000000000ull) {
+        probe_last=now; Packet p=packet(CODEFIND);
+        for (int i=0;i<4;i++) p.b[p.n++]=(unsigned char)(code_pub_ip>>(8*i));
+        p.b[p.n++]=(unsigned char)code_pub_port; p.b[p.n++]=(unsigned char)(code_pub_port>>8);
+        send_everywhere(discovery,p.b,p.n,7779);
     }
     if (inet_mode) { if (!handed) inet_timers(now); return &v; }
     if (v.state==LAN_HOSTING) {

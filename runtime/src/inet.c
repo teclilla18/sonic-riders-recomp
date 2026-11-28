@@ -67,18 +67,41 @@ static int private_ip(uint32_t ip) {
 int inet_public_ip(uint32_t ip) { return ip && !private_ip(ip) && (ip >> 28) < 14 /* not multicast/reserved */; }
 
 /* ---------------------------------------------------------------- codes */
+/* Codes since 2026-11-28: the number (10 digits: port 7777; 15: ip * 100000 + port) plus one Damm check digit, so a
+ * mistyped or swapped number is caught at once instead of sending to a stranger's address. The older 10 / 15 digit
+ * codes (no check digit) are still read. Readers forgive O for 0, I or L for 1, spaces, dashes and dots.
+ * A code still IS the host's public address: reformatting does not make it private. */
+static const unsigned char DAMM[10][10] = {
+    {0,3,1,7,5,9,8,6,4,2},{7,0,9,2,1,5,4,8,6,3},{4,2,0,6,8,7,1,3,5,9},{1,7,5,0,9,8,3,4,2,6},{6,1,2,3,0,4,5,9,7,8},
+    {3,6,7,4,2,0,9,5,8,1},{5,8,6,9,7,2,0,1,3,4},{8,9,4,5,3,6,2,0,1,7},{9,4,3,8,6,1,7,2,0,5},{2,5,8,1,4,3,6,7,9,0}};
+static int damm(const char* d, int n) { int r = 0; for (int i = 0; i < n; i++) r = DAMM[r][d[i] - '0']; return r; }
 void inet_code_encode(uint32_t ip, int port, char out[20]) {
-    if (port == INET_PORT) snprintf(out, 20, "%010llu", (unsigned long long)ip);
-    else snprintf(out, 20, "%015llu", (unsigned long long)ip * 100000ull + (unsigned long long)port);
+    int n;
+    if (port == INET_PORT) n = snprintf(out, 20, "%010llu", (unsigned long long)ip);
+    else n = snprintf(out, 20, "%015llu", (unsigned long long)ip * 100000ull + (unsigned long long)port);
+    out[n] = (char)('0' + damm(out, n)); out[n + 1] = 0;
 }
-const char* inet_code_decode(const char* code, uint32_t* ip, int* port) {
-    char d[24]; int n = 0;
-    for (const char* p = code; *p; p++) {
-        if (isdigit((unsigned char)*p)) { if (n < 20) d[n++] = *p; else return "That code is too long."; }
-        else if (*p != ' ' && *p != '-' && *p != '+') return "A code has only numbers.";
+int inet_code_digits(const char* code, char* d, int cap) {
+    int n = 0;
+    for (const char* p = code; p && *p; p++) {
+        char c = *p;
+        if (c == 'O' || c == 'o') c = '0';
+        else if (c == 'I' || c == 'i' || c == 'l' || c == 'L') c = '1';
+        if (isdigit((unsigned char)c)) { if (n + 1 < cap) d[n++] = c; else return -1; }
+        else if (c != ' ' && c != '-' && c != '+' && c != '.') return -2;
     }
     d[n] = 0;
-    if (n != 10 && n != 15) return "A code has 10 or 15 numbers. Check it with your friend.";
+    return n;
+}
+const char* inet_code_decode(const char* code, uint32_t* ip, int* port) {
+    char d[24];
+    int n = inet_code_digits(code, d, sizeof d);
+    if (n == -1) return "That code is too long.";
+    if (n < 0) return "A code has only numbers.";
+    if (n == 11 || n == 16) {
+        if (damm(d, n)) return "One number in that code is wrong. Check it with your friend.";
+        d[--n] = 0;
+    } else if (n != 10 && n != 15) return "A code has 11 or 16 numbers. Check it with your friend.";
     unsigned long long v = strtoull(d, NULL, 10);
     unsigned long long a = n == 10 ? v : v / 100000ull;
     int pt = n == 10 ? INET_PORT : (int)(v % 100000ull);
@@ -88,10 +111,15 @@ const char* inet_code_decode(const char* code, uint32_t* ip, int* port) {
     *ip = (uint32_t)a; *port = pt;
     return NULL;
 }
+int inet_code_complete(const char* code) {
+    char d[24]; int n = inet_code_digits(code, d, sizeof d);
+    return n == 10 || n == 11 || n == 15 || n == 16;
+}
 void inet_code_pretty(const char* c, char* out, int cap) {
-    if (strlen(c) == 10) snprintf(out, cap, "%.4s-%.3s-%.3s", c, c + 4, c + 7);
-    else if (strlen(c) == 15) snprintf(out, cap, "%.4s-%.3s-%.3s - %.5s", c, c + 4, c + 7, c + 10);
-    else snprintf(out, cap, "%s", c);
+    char d[24]; int n = inet_code_digits(c, d, sizeof d), o = 0;
+    if (n <= 0) { snprintf(out, cap, "%s", c ? c : ""); return; }
+    for (int i = 0; i < n && o + 2 < cap; i++) { if (i && i % 4 == 0) out[o++] = '-'; out[o++] = d[i]; }
+    out[o] = 0;
 }
 
 /* ---------------------------------------------------------------- worker context (DNS for STUN, UPnP) */

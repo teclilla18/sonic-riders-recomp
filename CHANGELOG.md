@@ -5,6 +5,17 @@
 - **RecompLauncher:** the PC zip carries a `recomplauncher.json`, so RecompLauncher can set the game up from your
   disc image and back up your saves. When RecompLauncher starts the game it installs the updates, so the
   launcher's own Update page and the in-game update banner stay off.
+- **Online: connection box.** During an online race, signal bars, the ping and the input delay show at the top
+  left. Green is smooth, yellow is close to the limit, red means moves arrive late and the race waits. The colour
+  only changes after holding for a second. Hide it under Performance, "Show the connection in online races".
+- **Online: easier invite codes.** New codes have one extra check number and show in groups of four
+  (`1234-5678-901`), so a mistyped or swapped number is caught at once. O counts as 0 and I or L as 1. Older codes
+  still work. A code still contains the host's internet address: share it privately.
+- **Online: same house, internet code.** A player in the host's own house can now join an internet room with its
+  code: the game finds the host on the home network (most routers can't send a packet to their own internet
+  address).
+- **New guide: [Playing online](docs/MULTIPLAYER.md)**, with a "Choose how to play" table and what each online
+  message means.
 
 ## v0.10.2: Switch online fix (2026-11-26)
 
