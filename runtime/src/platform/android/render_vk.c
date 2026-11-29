@@ -96,6 +96,9 @@ static VkDevice g_dev;
 static VkQueue g_q;
 static uint32_t g_qfi;
 static int g_push_desc, g_dual_src;
+/* #42 test: ARM Mali safe mode (no dual-source blending, push descriptors, specialized shaders, pipeline cache
+ * or prewarm thread) and a log line for every new pipeline. SR_VK_MALI_SAFE=0 turns it off, =1 on other GPUs. */
+static int g_mali_safe, g_pipe_log;
 static PFN_vkCmdBeginRenderingKHR p_begin_rendering;
 static PFN_vkCmdEndRenderingKHR p_end_rendering;
 static PFN_vkCmdPushDescriptorSetKHR p_push_desc;
@@ -556,6 +559,17 @@ static VkPipeline pipe_build(VkShaderModule vs, VkShaderModule fs, VkPipelineLay
     VkGraphicsPipelineCreateInfo gi = {VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO, g_dynamic ? &ri : NULL, 0, 2, st, &vi, &ia, NULL, &vp, &rs, &ms,
                                        target == TGT_EFB ? (ds ? ds : &no_ds) : NULL, &cb, &dy, layout, pass, 0,
                                        VK_NULL_HANDLE, -1};
+    if (g_pipe_log) {
+        rt_log("[vk] pipeline state: target %d, gx vertices %d, topology %d, cull %u, blend %u (%d,%d,%d / %d,%d,%d) mask %X, "
+               "depth %s test %u write %u op %d, fragment %s, %s", target, gx_vertices, (int)topo, (unsigned)cull,
+               blend->blendEnable, (int)blend->srcColorBlendFactor, (int)blend->dstColorBlendFactor, (int)blend->colorBlendOp,
+               (int)blend->srcAlphaBlendFactor, (int)blend->dstAlphaBlendFactor, (int)blend->alphaBlendOp,
+               (unsigned)blend->colorWriteMask, target == TGT_EFB ? "on" : "none", ds ? ds->depthTestEnable : 0,
+               ds ? ds->depthWriteEnable : 0, ds ? (int)ds->depthCompareOp : -1,
+               fs == g_sm_fs ? "ubershader" : fs == g_sm_fs_ind ? "ubershader+indirect" : fs == g_sm_fs_alpha ? "alpha pass"
+               : fs == g_sm_fs_ind_alpha ? "alpha pass+indirect" : "other", g_dynamic ? "dynamic" : "legacy pass");
+        fflush(stderr);
+    }
     VkPipeline p;
     uint64_t t0 = platform_now_ns();
     VK_STEP("vkCreateGraphicsPipelines (target << 32 | fragment module)", ((uint64_t)target << 32) | (uint32_t)(uintptr_t)fs);
@@ -747,6 +761,10 @@ static void prewarm_start(void) {
     }
     if (f) fclose(f);
     g_keys_saved = g_nkeys;
+    if (g_mali_safe && g_nkeys) {
+        rt_log("[vk] prewarm: off (Mali safe mode), %u recorded pipelines are made when first drawn", g_nkeys);
+        return;
+    }
     if (!g_nkeys) {
         rt_log("[vk] prewarm: no recorded pipelines yet");
         return;
@@ -763,6 +781,7 @@ static VkPipeline pipe_get(uint64_t key) {
     if (p) return p;
     pipe_drain();
     if ((p = pipe_find(key))) return p;
+    if (g_pipe_log) rt_log("[vk] new pipeline %u, key %016llX", g_pipes_total + 1, (unsigned long long)key);
     uint64_t t0 = platform_now_ns();
     p = pipe_make(key);
     g_fr_pipe_ns += platform_now_ns() - t0;
@@ -785,7 +804,7 @@ static void pcache_save(int force) {
     if (vkGetPipelineCacheData(g_dev, g_pcache, &n, NULL) != VK_SUCCESS || !n) return;
     void* d = malloc(n);
     if (vkGetPipelineCacheData(g_dev, g_pcache, &n, d) == VK_SUCCESS) {
-        FILE* f = fopen(PIPE_CACHE_FILE, "wb");
+        FILE* f = g_mali_safe ? NULL : fopen(PIPE_CACHE_FILE, "wb");
         if (f) {
             fwrite(d, 1, n, f);
             fclose(f);
@@ -990,6 +1009,17 @@ static void vk_setup(void) {
            drf.dynamicRendering, has_dr, has_resolve, has_rp2);
     if (getenv("SR_VK_NOPUSH")) g_push_desc = 0;
     {
+        const char* ms = getenv("SR_VK_MALI_SAFE");
+        g_mali_safe = g_props.vendorID == 0x13B5 ? !(ms && atoi(ms) == 0) : (ms && atoi(ms) == 1);
+        g_pipe_log = g_mali_safe || getenv("SR_VK_PIPELOG") != NULL;
+        if (g_mali_safe) {
+            g_dual_src = 0;
+            g_push_desc = 0;
+            rt_log("[vk] Mali safe mode (#42 test): no dual-source blending, push descriptors, specialized shaders, "
+                   "pipeline cache or prewarm; every new pipeline is logged (SR_VK_MALI_SAFE=0 turns it off)");
+        }
+    }
+    {
         int pvr = g_props.vendorID == 0x1010;
         const char* fa = getenv("SR_VK_FULLAREA");
         const char* qc = getenv("SR_VK_QUADCLEAR");
@@ -1092,7 +1122,7 @@ static void device_setup(void) {
     g_sm_grade = shader(k_vk_grade_frag_spv, sizeof k_vk_grade_frag_spv);
     g_sm_easu = shader(k_vk_easu_frag_spv, sizeof k_vk_easu_frag_spv);
     g_sm_rcas = shader(k_vk_rcas_frag_spv, sizeof k_vk_rcas_frag_spv);
-    if (getenv("SR_NOSPEC") && atoi(getenv("SR_NOSPEC"))) g_spec_on = 0;
+    if ((getenv("SR_NOSPEC") && atoi(getenv("SR_NOSPEC"))) || g_mali_safe) g_spec_on = 0;
     for (int i = 0; i < GX_SPEC_COUNT; i++) {
         int dup = 0;  /* two keys with the same low 24 bits: the second is left out */
         for (int j = 0; j < i; j++) dup |= (k_spec_keys[j] & 0xFFFFFFu) == (k_spec_keys[i] & 0xFFFFFFu);
@@ -1101,7 +1131,7 @@ static void device_setup(void) {
         if (!dup && !g_dual_src) g_spec_alpha_sm[i] =
             shader(k_spec_alpha_spv + k_spec_alpha_off[i], (size_t)k_spec_alpha_words[i] * 4);
     }
-    rt_log("[vk] %d specialized fragment shaders%s", GX_SPEC_COUNT, g_spec_on ? "" : " (off: SR_NOSPEC)");
+    rt_log("[vk] %d specialized fragment shaders%s", GX_SPEC_COUNT, g_spec_on ? "" : g_mali_safe ? " (off: Mali safe mode)" : " (off: SR_NOSPEC)");
 
     /* descriptor layouts */
     VkDescriptorSetLayoutBinding ub[2] = {
@@ -1128,7 +1158,7 @@ static void device_setup(void) {
     {
         void* data = NULL;
         size_t len = 0;
-        FILE* fc = fopen(PIPE_CACHE_FILE, "rb");
+        FILE* fc = g_mali_safe ? NULL : fopen(PIPE_CACHE_FILE, "rb");
         if (fc) {
             fseek(fc, 0, SEEK_END);
             len = (size_t)ftell(fc);
@@ -1327,6 +1357,7 @@ static void efb_begin(void) {
     if (g_full_area) aw = EFB_W, ah = EFB_H;  /* PowerVR default; SR_VK_FULLAREA=0/1 */
     VkRenderingInfoKHR ri = {VK_STRUCTURE_TYPE_RENDERING_INFO_KHR, NULL, 0, {{0, 0}, {aw < EFB_W ? aw : EFB_W, ah < EFB_H ? ah : EFB_H}},
                              1, 0, 1, &ca, &da, NULL};
+    VK_STEP("begin EFB rendering (pass count)", g_passes);
     if (g_dynamic) p_begin_rendering(g_cmd, &ri);
     else {
         VkRenderPass pass = legacy_pass(VK_FORMAT_R8G8B8A8_UNORM, g_depth_fmt, 0);
@@ -1369,7 +1400,9 @@ static void target_begin(VkImageView v, uint32_t w, uint32_t h, int clear) {
 /* one screen-space quad (vk_quad.vert); rect in pixels of a w x h target */
 static void quad(int kind, int target, VkColorComponentFlags mask, VkImageView tex, VkSampler samp, float w, float h,
                  const float px[4], const float uv[4], const float color[4], const float shape[4]) {
-    vkCmdBindPipeline(g_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, quad_pipe(kind, target, mask));
+    VkPipeline qp = quad_pipe(kind, target, mask);
+    VK_STEP("quad: vkCmdBindPipeline (kind << 8 | target)", (unsigned)kind << 8 | (unsigned)target);
+    vkCmdBindPipeline(g_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, qp);
     g_bound = VK_NULL_HANDLE;
     int rot = target == TGT_SWAP;  /* the screen: pre-rotated images are g_img_ext */
     float vw = rot ? (float)g_img_ext.width : w, vh = rot ? (float)g_img_ext.height : h;
@@ -1380,6 +1413,7 @@ static void quad(int kind, int target, VkColorComponentFlags mask, VkImageView t
     g_dyn_valid = 0;
     VkImageView v = tex ? tex : g_dummy.view;
     VkDescriptorImageInfo ii = {samp ? samp : g_samp_near, v, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+    VK_STEP("quad: texture descriptor (kind)", kind);
     if (g_push_desc) {
         VkWriteDescriptorSet wd = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, NULL, VK_NULL_HANDLE, 0, 0, 1,
                                    VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, &ii, NULL, NULL};
@@ -1400,7 +1434,9 @@ static void quad(int kind, int target, VkColorComponentFlags mask, VkImageView t
     static const float ident[4] = {1, 0, 0, 1};
     memcpy(pc + 16, rot ? g_rot : ident, 16);
     vkCmdPushConstants(g_cmd, g_pl_quad, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 80, pc);
+    VK_STEP("quad: vkCmdPushConstants + vkCmdDraw (kind)", kind);
     vkCmdDraw(g_cmd, 4, 1, 0, 0);
+    VK_STEP("after quad draw", kind);
 }
 
 /* ---------------------------------------------------------------- per-draw state */
@@ -1521,6 +1557,7 @@ static void bind_textures(const GxCmd* c, const GxUniforms* u) {
     g_tex_valid = 1;
     VkDescriptorImageInfo ii[8];
     for (int m = 0; m < 8; m++) ii[m] = (VkDescriptorImageInfo){s[m], v[m], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+    VK_STEP("draw: texture descriptors (texture 0 id)", (unsigned)c->tex[0]);
     if (g_push_desc) {
         VkWriteDescriptorSet wd = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, NULL, VK_NULL_HANDLE, 0, 0, 8,
                                    VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, ii, NULL, NULL};
@@ -2266,23 +2303,29 @@ static void execute(GxFrame* f) {
                 VkPipeline p = gx_pipe(key);
                 if (p != g_bound && !(g_bound && g_one_pipe)) {  /* SR_VK_ONEPIPE (test) */
                     g_fr_binds++;
+                    VK_STEP("draw: vkCmdBindPipeline (key)", key);
                     vkCmdBindPipeline(g_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p);
                     g_bound = p;
                 }
                 g_cur_key = key;
             }
             if (!sets_bound) {
+                VK_STEP("draw: vkCmdBindDescriptorSets uniforms (frame slot)", g_slot);
                 vkCmdBindDescriptorSets(g_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_pl_gx, 0, 1, &g_ubo_set[g_slot], 2, dyn);
                 sets_bound = 1;
             }
+            VK_STEP("draw: viewport + scissor (draw number)", draws);
             apply_dynamic(cur);
             bind_textures(c, cur);
             if (draws >= g_draw_lo && draws < g_draw_hi) {
+                VK_STEP("draw: vkCmdDrawIndexed (draw number)", draws);
                 vkCmdDrawIndexed(g_cmd, c->b, 1, c->a, 0, 0);
                 if (key & CONST_ALPHA_FLAG) {
                     /* Blend colour with TEV alpha, then store BP42's alpha separately:
                      * preserve the floor-opacity fix without dual-source blend hardware. */
-                    vkCmdBindPipeline(g_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, gx_pipe(key | ALPHA_PASS_FLAG));
+                    VkPipeline ap = gx_pipe(key | ALPHA_PASS_FLAG);
+                    VK_STEP("draw: alpha pass vkCmdBindPipeline (key)", key | ALPHA_PASS_FLAG);
+                    vkCmdBindPipeline(g_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, ap);
                     g_fr_binds++;
                     vkCmdDrawIndexed(g_cmd, c->b, 1, c->a, 0, 0);
                     g_bound = VK_NULL_HANDLE;
