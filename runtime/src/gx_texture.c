@@ -169,6 +169,21 @@ uint8_t* texpack_load(const char* name, int has_tlut, uint32_t* w, uint32_t* h);
 void texpack_free(uint8_t* px);
 void texpack_dump(const char* name, const uint8_t* rgba, uint32_t w, uint32_t h);
 
+/* The racer tag sheet (the "1P"-"4P" / "COM" tags over the racers; Dolphin name
+ * tex1_256x256_d8d7b29f19324bf2_843adf87433cfe86_9, the file GXSRTE blanks). Its texture ids, so the one-picture
+ * online view can leave the tags out: the game places them per split-screen quarter (gx_render.c solo_camera_frame). */
+#define TAG_IDS 8
+static int g_tag_ids[TAG_IDS], g_tag_n;
+int gx_texture_is_racer_tag(int id) {
+    for (int i = 0; i < g_tag_n; i++) if (g_tag_ids[i] == id) return 1;
+    return 0;
+}
+static void note_racer_tag(int id, const char* name) {
+    if (strcmp(name, "tex1_256x256_d8d7b29f19324bf2_843adf87433cfe86_9") || gx_texture_is_racer_tag(id)) return;
+    g_tag_ids[g_tag_n < TAG_IDS ? g_tag_n++ : TAG_IDS - 1] = id;
+    rt_log("[gx] racer tag sheet is texture %d", id);
+}
+
 /* SR_DUMPTEX: every decoded texture to build/tex/<id>_f<format>_t<tlut format>_<address>_<w>x<h>.tga
  * (debugging decode problems, desktop) */
 static void dump_texture(const GxTexture* t, int fmt, int tfmt, uint32_t addr) {
@@ -435,6 +450,13 @@ int gx_texture_lookup(int map) {
         lv_texture_decoded(t);  /* game_levels.c: the HUD's Lv. 4 / Lv. 5 digits */
         dump_texture(t, (int)fmt, tfmt, addr);
         if (pack) texpack_dump(pack_name, t->rgba, w, h);
+    }
+    if (w == 256 && h == 256 && fmt == 9 && netplay_no_cpus()) {  /* online only; C8 256x256 sheets are few */
+        uint32_t mode0 = g_gx.bp[(hi ? 0xA0 : 0x80) + i];
+        int has_tlut, mip = ((mode0 >> 5) & 3) != 0;
+        char name[96];
+        texpack_name(name, sizeof name, src, size, (int)fmt, w, h, mip, tlut, tlut_bytes, &has_tlut);
+        note_racer_tag(t->id, name);
     }
     t->gen++;
     e->key = key;

@@ -1236,6 +1236,7 @@ static void local_hud_frame(GxFrame* f, int own_quad) {
 
 /* The scheduler supplies a full-frame solo HUD. Expand the local camera before
  * composition so the HUD keeps its original projection and viewport. */
+int gx_texture_is_racer_tag(int id);
 static unsigned long long g_solo_dropped;  /* draws of other players' views left out (solo_camera_frame) */
 static void solo_camera_frame(GxFrame* f, int me) {
     uint8_t* hidden = calloc(f->nunis + 1, 1);
@@ -1279,6 +1280,9 @@ static void solo_camera_frame(GxFrame* f, int me) {
             GxCmd* c = &f->cmds[i];
             if (c->type == GXC_STATE) cu = (int)c->a;
             else if (c->type == GXC_DRAW && cu >= 0 && (uint32_t)cu < f->nunis && hidden[cu]) { g_solo_dropped++; continue; }
+            /* the racer tags are placed per split-screen quarter, so in the one-picture view they float in the wrong
+             * places (user, OLED + S23 2026-11-28: a red COM, a blue 3P): left out until they are placed for it */
+            else if (c->type == GXC_DRAW && gx_texture_is_racer_tag(c->tex[0])) { g_solo_dropped++; continue; }
             f->cmds[no++] = *c;
         }
         f->ncmds = no;

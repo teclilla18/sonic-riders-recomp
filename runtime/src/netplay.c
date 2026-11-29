@@ -1104,7 +1104,9 @@ void online_result_begin(unsigned index) {
 /* The speed trail samples the preceding full-frame EFB copy. Each racer keeps
  * its native opacity and gets the original solo quad with full texture coordinates. */
 uint32_t online_trail_quad(uint32_t quad, uint32_t racer, unsigned views) {
-    if (!g_online_rules || views != 4) return quad;
+    static unsigned logged;  /* the view count the game passes, once per value (3-player races: 3 or 4?) */
+    if (g_online_rules && views < 8 && !(logged & (1u << views))) { logged |= 1u << views; rt_log("[gx] speed trail: %u views", views); }
+    if (!netplay_solo_count(views)) return quad;  /* 3 or 4: a 3-player race passes 3 (OLED 2026-11-28: the trail kept its quarter-screen rectangle) */
     for (int port = 0; port < 4; port++) {
         if (ld32(racer) != GAME_PAD_BASE + GAME_PAD_SIZE * (unsigned)port) continue;
         hud_racer = racer;
