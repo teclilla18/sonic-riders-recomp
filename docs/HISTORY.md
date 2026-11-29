@@ -2456,3 +2456,18 @@ edits, builds, log deletion, rollout or release changes during this handoff.
   them at once. Load test on this PC: 400 players, 34,000 packets/s, 0 % lost, ~60 % of one core, 15 MB.
 - Switch NRO and Android APK build [confirmed]; nothing tried on hardware or real networks [uncertain]; not deployed.
 
+## 2026-11-28 night: online Milestone 3, first 3-player hardware race (Claude, `claude/online-relay`)
+
+- Implemented: rooms of 4, one full-screen picture per machine for 3-4 players (the other views' draws are dropped,
+  ~6,000 of ~8,000 per frame), departures (in-band PAD_SEAT_LEFT; the leaver is frozen while others race, then the
+  CPU finishes it, so it places last), "Leave and go back to the lobby", ready ticks, stage voting (Track Select
+  facts: u32 81A16CA8 = stage 1-16; byte 803E0FFE open pair choice [likely]). PC: 4P/3P relay 5,400 equal; 4P with a
+  leaver at 5,000 to the finish 26,000 equal; two copies voting Ice Factory loaded stage 11 [confirmed].
+- Hardware race (Home network; OLED host handheld CPU 1785 / GPU 614.4 / MEM 2133, S23 guest, PC bot as player 2,
+  killed mid-race): both devices logged the departure at frame 10,596, CPU took over at 18,910, 3rd place, 30,236
+  checksums equal, the vote ran, OLED ~60 fps with 1-2k draws/frame [confirmed].
+- Bugs the user saw: a smeared quarter of the screen (the speed trail still split into views when 3 played), a red
+  COM and a blue 3P tag floating (tags are placed per split-screen quarter), and a 9.9 s pause when the PC vanished.
+  Fixes: trail full-screen for 3 too, racer tag sheet draws left out in the one-picture view, silent guest dropped
+  after 4 s when 2+ remain. PC-checked (3P captures clean, a recreated standing-still player 2 clean, 3.9 s pause);
+  not yet seen on hardware [likely]. The tags should later be placed for the one-picture view instead of hidden.

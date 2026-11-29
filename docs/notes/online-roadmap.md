@@ -61,8 +61,12 @@ Nothing goes public (main, release, deployed server) without the user's OK.
   memory. `SR_NOVOTE=1` turns it off (the host's controller drives Track Select as before).
   Tested: two copies both voting Ice Factory reached Player Entry with stage 11; the 4-player relay harness race
   (everyone votes Metal City) 5,400 equal records. Not tried with a controller by hand yet.
-- Known: some copies show a stray "COM" tag in the sky (a marker from another player's view); it was in the earlier
-  four-player build too. Cosmetic, open.
+- Racer tags ("1P"-"4P", "COM"): placed per split-screen quarter, so in the one-picture view they float in the
+  wrong places (user saw a red COM on the S23 and a blue 3P on the OLED, 2026-11-28). Now left out (gx_render.c
+  solo_camera_frame drops draws using the tag sheet texture); placing them properly for one picture is open.
+- Hardware race 1 (2026-11-28, Home network, OLED host handheld CPU 1785 / GPU 614.4 / MEM 2133, S23, PC bot killed
+  mid-race): 30,236 checksums equal, leaver 3rd, vote ran [confirmed]. Fixed after, PC-checked only: 3-view speed
+  trail smear, floating tags, 9.9 s pause on a vanished guest (now 4 s). Race 2 on hardware is next.
 
 ### Milestone 1 notes (2026-11-28)
 

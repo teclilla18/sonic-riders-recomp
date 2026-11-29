@@ -56,7 +56,15 @@
    private codes); two-copy races by code / quick / browse each 5,400 frames, checksums equal. Switch and Android
    build; **nothing run on hardware or across real networks; nothing deployed** (no server built in). Website link on
    local branch `claude/online-relay-site` (gh-pages, not pushed). Waiting on the user: Oracle sign-up, HTTPS status
-   choice, guide pictures. Next: Milestone 3 (four players through the relay) on PC.
+   choice, guide pictures.
+   **Milestone 3** (301d00a) implemented + PC-tested: rooms of up to 4; own full-screen picture for 3 and 4 players
+   (other views' draws dropped); a guest leaving keeps the race going (frozen, then CPU, places last; silent guest
+   dropped after 4 s); F1 > Online "Leave and go back to the lobby" (PC/Android); ready ticks in relay rooms; stage
+   voting at Track Select (16 tracks, SR_NOVOTE=1 off). PC: 4P/3P relay 5,400 equal; 4P leave + finish 26,000 equal.
+   **Hardware race 1** (2026-11-28, Home network: OLED host handheld CPU 1785 / GPU 614.4 / MEM 2133, S23, PC bot
+   killed mid-race): 30,236 checksums equal, leaver placed 3rd, vote ran, OLED ~60 fps [confirmed]. Seen there and
+   fixed after (PC-checked only): smeared speed blur in a quarter of the screen (3-view trail), floating COM / 3P
+   tags (now hidden), 9.9 s pause when a guest vanished (now 4 s). Next: hardware race 2 with these fixes.
 0. **FPS drop reports** (`claude/fps-drop-report` 90075f5 from main, pushed; no-PC Android copy `claude/standalone-drop`
    04191d08, pushed): in a race, under 85 % of 60 fps over a second or one frame over 100 ms saves the last 5 s
    (per-frame split, GPU, settings, newest log lines) to fps-drop-reports/; F1 > About > FPS drops > Share (Android
@@ -161,6 +169,9 @@
   2026-11-26 (handheld 1785/614/2133, docked 1785/1152/2133); before that Riders ran at stock clocks from HOME icons.
 - **Second Switch 1**: updated to v0.10.2 with the release installer (both HOME icons installed, user-confirmed);
   leftovers in /switch/sonicriders/_delete-me/. Runs stock clocks (no sys-clk profile; user's call).
+- **Online M3 test builds (2026-11-28, 301d00a)**: OLED /switch/sonicriders-online/sonicriders-online.nro
+  4126818026b38d3b (rollback sonicriders-online.before-m3.nro beside it); S23 main app net.srnative.sonicriders APK
+  d812ea8a3f863875 (rollback .local/online-relay/build/old/phone-backup/before-m3.apk, afe27c41).
 - **S23**: no-PC app net.srnative.sonicriders.standalone v0.7 (code 7, v0.10.2 engine), updated over v0.6 with data
   kept; on-phone Build update started 2026-11-26 (result not checked). Main app: v0.9.0-25 dev APK (backup
   .local/issue42-mali/build/old/phone-backup/before-issue42-mali.apk); a debuggable validation APK was installed
@@ -173,6 +184,12 @@
   on a folder create by full path; cwd + MKD name worked.
 
 ## Next hardware test
+
+- **Online Milestone 3 race 2** (builds already on the OLED online app and the S23 main app, `claude/online-relay`
+  301d00a): OLED hosts on Home network, S23 joins, PC bot (`sh build/hw-m3/start-pc.sh` in .local/online-relay)
+  joins by itself; check a clean picture at speed, no floating tags, ~4 s pause when the PC bot is killed mid-race,
+  voting again after the results screen (803E0FFE is a heap address). Logs: OLED /switch/sonicriders/sonicriders.log,
+  S23 /sdcard/Android/data/net.srnative.sonicriders/files/sonicriders.log.
 
 - OLED Online race again now that sys-clk covers the Riders title IDs: state mode + clocks from the log's
   [hardware] line; the bad race (stock 1020/307/1331, host) fell to ~28 fps at 8,000+ draws/frame late in the
