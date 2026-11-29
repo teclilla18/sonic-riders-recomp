@@ -1,0 +1,31 @@
+# systemd unit for the Riders Rebuilt relay (install.sh puts it in /etc/systemd/system/).
+# Restarts by itself, runs as a throwaway user with no write access anywhere, and is capped in memory and tasks.
+[Unit]
+Description=Riders Rebuilt online lobby and relay
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/opt/riders-relay/riders-relay -udp :7790 -status 127.0.0.1:8090
+Restart=always
+RestartSec=2
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+LockPersonality=yes
+MemoryMax=256M
+TasksMax=64
+LimitNOFILE=1024
+# The log holds counts only (no names, ids or addresses); journald keeps it.
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

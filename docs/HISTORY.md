@@ -2441,3 +2441,18 @@ edits, builds, log deletion, rollout or release changes during this handoff.
   Not tried inside RecompLauncher [uncertain]. Same changes pushed to the Sonic Heroes repo (7e9885f).
 - v1.0 scope set with the user: crashes fixed everywhere, four-player online, #37, music packs and achievements
   (Unleashed Recompiled style, cheats lock them, player 1 only in split-screen); graphics polish after v1.0.
+
+## 2026-11-28 evening: online relay roadmap, Milestones 1-2 (Claude, `claude/online-relay`)
+
+- User's plan after the OpenSmash study: own lobby + relay server, no IPs shared, no codes swapped; LAN and direct
+  stay. Roadmap in docs/notes/online-roadmap.md.
+- Milestone 1 [confirmed, PC two copies]: connection box (M_PING/M_PONG, types older builds ignore; NET_COMPAT
+  unchanged), Damm check-digit codes (tests/inet_code_test.c), same-house internet join via a LAN probe (a TEST-NET
+  address made the probe the only path: joined, 5,400 frames equal). LAN harness check "a port never steered"
+  fails on the unchanged build too (pre-existing, not investigated).
+- Milestone 2 [confirmed, PC two copies + local server]: Go relay (server/relay) and game client (relay.c); private
+  code, quick race and browse each 5,400 frames, checksums equal, zero refusals. Bug found and fixed: a player let in
+  inside a lobby poll had a newer timestamp than that poll's clock, so the unsigned age wrapped and the lobby dropped
+  them at once. Load test on this PC: 400 players, 34,000 packets/s, 0 % lost, ~60 % of one core, 15 MB.
+- Switch NRO and Android APK build [confirmed]; nothing tried on hardware or real networks [uncertain]; not deployed.
+

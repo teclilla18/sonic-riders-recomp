@@ -47,6 +47,16 @@
 
 ## Work in progress (branches, not on main)
 
+000. **Online relay roadmap** (user's plan 2026-11-28: lobby + relay before four-player; `claude/online-relay`, pushed;
+   roadmap in docs/notes/online-roadmap.md, design + capacity in docs/notes/online-relay.md). **Milestone 1**
+   implemented + PC-tested: in-race connection box (ping / delay / bars, rolling median, colour from lockstep's
+   margin), check-digit invite codes (old codes still read), same-house join of an internet room (CODEFIND probe),
+   docs/MULTIPLAYER.md. **Milestone 2** implemented + PC-tested: Go lobby/relay server (server/relay, 11 unit tests,
+   load test 400 players 0 % loss on this PC) and the game client (relay.c; Online tab: Quick race, rooms, 10-digit
+   private codes); two-copy races by code / quick / browse each 5,400 frames, checksums equal. Switch and Android
+   build; **nothing run on hardware or across real networks; nothing deployed** (no server built in). Website link on
+   local branch `claude/online-relay-site` (gh-pages, not pushed). Waiting on the user: Oracle sign-up, HTTPS status
+   choice, guide pictures. Next: Milestone 3 (four players through the relay) on PC.
 0. **FPS drop reports** (`claude/fps-drop-report` 90075f5 from main, pushed; no-PC Android copy `claude/standalone-drop`
    04191d08, pushed): in a race, under 85 % of 60 fps over a second or one frame over 100 ms saves the last 5 s
    (per-frame split, GPU, settings, newest log lines) to fps-drop-reports/; F1 > About > FPS drops > Share (Android
