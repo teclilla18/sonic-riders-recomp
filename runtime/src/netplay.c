@@ -711,7 +711,10 @@ static void net_frame(GcPad* pads) {
             overlay_set_banner(wb);
         }
         for (int p = g_is_host; p < (g_is_host ? g_players : 1); p++)
-            if (!g_gone[p] && (double)(now - g_peers[p].last_recv_ns) > timeout_s * 1e9 &&
+            /* a silent guest in a room that goes on without them is dropped after 4 s, not 10 (OLED 2026-11-28: the
+             * whole race froze 9.9 s when a player's game was closed without a goodbye) */
+            if (!g_gone[p] && (double)(now - g_peers[p].last_recv_ns) >
+                                  (g_is_host && live_guests() >= 2 && timeout_s > 4.0 ? 4.0 : timeout_s) * 1e9 &&
                 !drop_seat(p, "stopped answering"))
                 net_end(BYE_LOST, f, "connection lost: a player stopped answering",
                         "Connection lost: a player stopped answering.\nThe online session has ended.");
