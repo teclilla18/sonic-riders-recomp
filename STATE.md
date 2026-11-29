@@ -1,4 +1,4 @@
-# State (2026-11-28: RecompLauncher support, v1.0 plan)
+# State (2026-11-29: #42 Mali test build out, #45 waiting for a log)
 
 ## Released
 
@@ -104,8 +104,15 @@
 1. **#42 NOT fixed by v0.10.2** (reporter, 2026-11-27, 4 tries; log in .local/issue42-logs/): the legacy render-pass
    path really ran, yet the same driver SIGSEGV (libGLES_mali.so+8FB1A0, addr 0x64) on the render thread right
    "after vkCreateGraphicsPipelines (0)", after the 7 race-start pipelines (90-310 ms each) [confirmed]. Not the
-   render-pass path. Next: a test build that logs each pipeline's key/state before creating it, plus Mali switches
-   to turn off dual-source blending and push descriptors (and try without the pipeline cache). No reply posted yet.
+   render-pass path. **2026-11-29: Mali test build out** (`claude/issue42-pipelog` 47e708a from main; no-PC copy
+   `claude/standalone-issue42` 2560a2d; not merged): on ARM Mali a safe mode turns off dual-source blending, push
+   descriptors, specialized shaders, the pipeline cache and prewarm (SR_VK_MALI_SAFE=0 off, =1 on other GPUs); every
+   new pipeline is logged with its key and state; every bind / descriptor / draw call sets the crash "renderer step".
+   Tested on the S23 QA slot with safe mode forced: perftest 1P/2P ran to the end [confirmed on S23], but presented
+   fps fell to 35.6/41.5 from 51.7/54.4 (1.5x): not for release as is. No Mali device here. Zip
+   RidersRebuilt-Android-NoPC-Mali-test.zip (no-PC arm64 code 11) on the v0.10.2 release; #42 comment 7263621897.
+   Next: the reporter's result. Works: find which switch matters, keep only that for Mali. Crashes: the step line
+   names the call.
 2. **Four-player online update** (promised in every v0.10.0 text as "coming soon"): `codex/online-four` (compat 8,
    private) has 3-4P rooms; v0.10.0 limits rooms to 2 (LAN_ROOM_LIMIT on `claude/online-balance`). The 3P test showed
    each device drawing every split view (blurry HUD, S23 GPU-bound ~53 fps): one screen per player first.
@@ -122,8 +129,10 @@
    on-phone build ~6 min, Metal City race ~43-47 fps [confirmed on S23]; **not tried on PowerVR** [uncertain].
    Test zip RidersRebuilt-Android-NoPC-32bit-test.zip on the v0.10.2 release, **replaced 2026-11-27 night by v0.9**
    (code 9: RVZ import + clear disc errors; the reporter's "ISO" was rejected by v0.8's one generic message).
-   #45 comment 7228732515 (user's casual tone). Next: their new message or race screenshot; if it works, ship
-   32-bit in the next release.
+   #45 comment 7228732515 (user's casual tone). 2026-11-28 the reporter: disc accepted, but a black screen after
+   pressing Start. 2026-11-29 reply (comment 7263035492) asks whether the app closes or stays black, the crash
+   report from Download/SonicRiders, phone model and Android version. Next: their answer; if no report appears,
+   a test build that always saves the log.
    Zip names from the next release: RidersRebuilt-Android-NoPC-64bit-<v>.zip (+ -32bit-); never rename
    SonicRiders-Android-Setup-<v>.zip (the launcher updater matches it).
 7. **#6** rare post-race "Now Loading" hang (docs/notes/loading-hang.md). **#29**: fix released in v0.8.7; ask the
@@ -167,7 +176,8 @@
 - OLED Online race again now that sys-clk covers the Riders title IDs: state mode + clocks from the log's
   [hardware] line; the bad race (stock 1020/307/1331, host) fell to ~28 fps at 8,000+ draws/frame late in the
   stage, checksums all equal.
-- #42 reporter (Mali-G57): the next test build (pipeline logging + Mali feature switches), once built.
+- #42 reporter (Mali-G57): the Mali test zip (safe mode + pipeline log); race works, or a crash report with the step.
+- #45 reporter (PowerVR, 32-bit): black screen after Start; their crash report or log.
 - Ayn Thor player: an FPS drop report from the test zip (Discord, via the user).
 - Online PC vs PC (user + brother): same screen shape; rings/HUD and the other racer; Auto spin on a grind.
 - Switch 2: music build + 512 texture pack (music speed wobble), state the mode and clocks.

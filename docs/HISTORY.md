@@ -2441,3 +2441,23 @@ edits, builds, log deletion, rollout or release changes during this handoff.
   Not tried inside RecompLauncher [uncertain]. Same changes pushed to the Sonic Heroes repo (7e9885f).
 - v1.0 scope set with the user: crashes fixed everywhere, four-player online, #37, music packs and achievements
   (Unleashed Recompiled style, cheats lock them, player 1 only in split-screen); graphics polish after v1.0.
+
+## 2026-11-29: #42 Mali test build, #45 black screen
+
+- #42 (Mali-G57 SIGSEGV in libGLES_mali.so at race start): the v0.10.2 crash report stopped at "after
+  vkCreateGraphicsPipelines", so the crash is in a later driver call that had no step marker (prewarm had finished
+  long before, 24 pipelines in 4 ms, so it was not concurrent pipeline creation) [likely]. Test build on
+  `claude/issue42-pipelog` (47e708a) and the no-PC copy `claude/standalone-issue42` (2560a2d), render_vk.c only:
+  every bind / descriptor / viewport / draw / EFB pass call sets the renderer step; on ARM Mali a safe mode
+  (SR_VK_MALI_SAFE=0 turns it off, =1 forces it elsewhere; SR_VK_PIPELOG=1 logs pipelines only) turns off
+  dual-source blending, push descriptors, specialized shaders, the pipeline cache and prewarm, and logs every new
+  pipeline (key, then state) with a flush. S23 QA slot (Adreno 740, safe mode forced, 1.5x): perftest ran to the
+  end; presented fps 35.6 / 41.5 (1P / 2P) vs 51.7 / 54.4 with SR_VK_MALI_SAFE=0, game speed 60 in both
+  [confirmed on S23]. The first start died once in Android's own BLASTBufferQueue assert (hwui RenderThread)
+  before the game drew; the retry ran [uncertain, one-off]. Shipped as RidersRebuilt-Android-NoPC-Mali-test.zip
+  (no-PC arm64 code 11, v0.7 signer) on the v0.10.2 release with the user's OK; #42 comment 7263621897.
+  Unproven: whether it stops the Mali crash (no Mali device here).
+- #45 (32-bit, PowerVR GE8320): with the v0.9 test zip the disc is accepted, but the screen goes black after
+  Start. Reply 7263035492 asks for the crash report (Download/SonicRiders), whether the app closes or stays
+  black, and the phone model / Android version. A hang without a crash leaves no report (CrashReport only
+  saves after a bad exit), so a log-always build may be next.
