@@ -897,10 +897,21 @@ void quit_row() {
 
 void tab_online() {
     heading("Online Beta 1");
-    ImGui::TextWrapped("Race with 2 players, at home or over the internet. Each device needs its own copy of the game.");
+    ImGui::TextWrapped("Race with 2 to 4 players, at home or over the internet. Each device needs its own copy of the game.");
     ImGui::Spacing();
-    if (getenv("SR_NET")) ImGui::TextWrapped("You are in an online run. Close the game to start a new race lobby.");
-    else {
+    if (getenv("SR_NET")) {
+#if defined(__SWITCH__) || defined(__SWITCH2__)
+        ImGui::TextWrapped("You are in an online race. To leave, close the app; the others keep racing when "
+                           "at least two are left.");
+#else
+        ImGui::TextWrapped("You are in an online race. Leaving takes you back to the lobby; the others keep "
+                           "racing when at least two are left.");
+        if (ImGui::Button("Leave and go back to the lobby")) {
+            netplay_leave();
+            if (!platform_restart_online()) overlay_set_banner("Could not reopen Online. Close the game and use its Online launch mode.");
+        }
+#endif
+    } else {
 #ifdef __SWITCH2__
         ImGui::TextWrapped("Close the game and open the Online application to start a lobby.");
 #elif defined(__SWITCH__)
@@ -1103,16 +1114,31 @@ static void server_lobby(const LanLobby* v,bool focus_start) {
         ImGui::SetWindowFontScale(2.0f); ImGui::Text("%s",code); ImGui::SetWindowFontScale(1.0f);
         ImGui::TextWrapped("Friends type this code to join. It does not contain your address.");
     }
-    for (int i=0;i<v->players;i++) ImGui::Text("Player %d: %s",i+1,v->names[i]);
+    /* the room's seats as the server sees them: name, and a tick once that player says they are ready */
+    int guests=0,ready=0;
+    ImGui::Text("Players %d / %d",r->count,r->seats);
+    for (int i=0;i<r->seats && i<RELAY_SEATS;i++) {
+        if (!r->used[i]) { ImGui::TextDisabled("  Seat %d: free",i+1); continue; }
+        const char* tag=i==0?"host":r->ready[i]?"ready":"not ready";
+        if (i) { guests++; ready+=r->ready[i]!=0; }
+        if (i==0 || r->ready[i]) ImGui::Text("  %s%s  (%s)",r->names[i],i==r->seat?" (you)":"",tag);
+        else ImGui::TextDisabled("  %s%s  (%s)",r->names[i],i==r->seat?" (you)":"",tag);
+    }
     if (v->state==LAN_HOSTING) {
         if (v->players<2) ImGui::TextWrapped("Waiting for a player to join...");
         else {
             ImGui::Text("Ping %d ms (through the online server)",v->rtt_ms);
             if (focus_start) ImGui::SetKeyboardFocusHere();
-            if (ImGui::Button("Start race")) lan_lobby_start();
+            if (ready<guests) ImGui::TextWrapped("%d of %d players ready. You can start now or wait for them.",ready,guests);
+            if (ImGui::Button(ready<guests?"Start anyway":"Start race")) lan_lobby_start();
         }
     } else if (v->state==LAN_JOINING) ImGui::TextWrapped("Joining the room...");
-    else if (v->state==LAN_JOINED) { ImGui::TextWrapped("Waiting for the host to start..."); ImGui::Text("Ping %d ms",v->rtt_ms); }
+    else if (v->state==LAN_JOINED) {
+        bool me_ready=r->seat>0 && r->seat<RELAY_SEATS && r->ready[r->seat];
+        if (ImGui::Button(me_ready?"Not ready":"I'm ready")) relay_set_ready(!me_ready);
+        ImGui::TextWrapped(me_ready?"Waiting for the host to start...":"Press I'm ready when you have picked your controller.");
+        ImGui::Text("Ping %d ms",v->rtt_ms);
+    }
     else ImGui::TextWrapped("Starting...");
     if (v->state!=LAN_STARTING && ImGui::Button("Leave room")) lan_lobby_leave();
 }

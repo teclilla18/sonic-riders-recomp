@@ -215,7 +215,6 @@ static int g_inet;  /* internet session: the socket came from the lobby (inet.c 
 static uint8_t g_in[MAXP][RING][8];
 static uint32_t g_in_f[MAXP][RING];   /* which frame each slot holds (0: none) */
 static uint32_t g_local_upto;         /* our own inputs are decided up to this frame */
-static uint32_t g_sent_upto;          /* newest complete frame sent by the host */
 static uint32_t g_sum_upto;           /* our checksums are known up to this frame */
 static uint32_t g_sum_mine[RING], g_sum_mine_f[RING];
 static unsigned g_sums_compared;
@@ -311,11 +310,47 @@ static void send_peer(int p, const uint8_t* msg, int len) {
     net_sendto(msg, len, &g_peers[p].addr);
 }
 
+/* A guest who leaves a room of 3-4 (or stops answering) no longer ends the race for everyone: the host fills that
+ * seat from the next frame it has not sent yet with a neutral controller carrying PAD_SEAT_LEFT (never a real
+ * button), so every machine sees the departure in the same frame and does the same thing (seat_left_frame). */
+#define PAD_SEAT_LEFT 0x8000u
+static uint8_t g_gone[MAXP];
+static uint32_t g_gone_filled[MAXP];
+static unsigned g_left_seen;          /* seats whose PAD_SEAT_LEFT this machine has acted on */
+static uint32_t g_left_banner_until;  /* frame at which the "left" banner goes away */
+static uint32_t g_sent_upto;
+static int live_guests(void) {
+    int n = 0;
+    for (int p = 1; p < g_players; p++) n += !g_gone[p];
+    return n;
+}
+static int drop_seat(int p, const char* why) {  /* host only; 0: the last guest, the caller ends the session */
+    if (!g_is_host || p < 1 || p >= g_players || g_gone[p] || live_guests() < 2) return 0;
+    g_gone[p] = 1;
+    g_gone_filled[p] = g_sent_upto;  /* frames up to here were sent with their real inputs; later ones were not */
+    rt_log("[net] player %d %s at frame %u: the race goes on without them (neutral from frame %u)",
+           p + 1, why, g_frame, g_sent_upto + 1);
+    return 1;
+}
+static void gone_fill(void) {
+    for (int p = 1; p < g_players; p++) {
+        if (!g_gone[p]) continue;
+        while (g_gone_filled[p] < g_local_upto) {
+            uint32_t f = ++g_gone_filled[p];
+            GcPad n = k_neutral;
+            n.buttons |= PAD_SEAT_LEFT;
+            pack(&n, g_in[p][f % RING]);
+            g_in_f[p][f % RING] = f;
+        }
+    }
+}
+
 static uint32_t input_ready(void) {
     if (!g_is_host) return g_peers[0].recv_upto;
+    gone_fill();
     uint32_t ready = g_local_upto;
     for (int p = 1; p < g_players; p++)
-        if (g_peers[p].recv_upto < ready) ready = g_peers[p].recv_upto;
+        if (!g_gone[p] && g_peers[p].recv_upto < ready) ready = g_peers[p].recv_upto;
     return ready;
 }
 
@@ -335,11 +370,12 @@ static void net_end(int why, uint32_t frame, const char* log_text, const char* b
     uint8_t b[12] = {'S', 'R', M_BYE, (uint8_t)g_me, (uint8_t)why};  /* tell the other machine why */
     put32(b + 8, frame);
     for (int i = 0; i < 3 && g_sock != SOCK_BAD; i++)
-        for (int p = g_is_host; p < (g_is_host ? g_players : 1); p++) send_peer(p, b, sizeof b);
+        for (int p = g_is_host; p < (g_is_host ? g_players : 1); p++) if (!g_gone[p]) send_peer(p, b, sizeof b);
 }
 
 static void sum_check(int p, uint32_t f) {
     NetPeer* peer = &g_peers[p];
+    if (g_gone[p]) return;
     int s = (int)(f % RING);
     if (g_sum_mine_f[s] != f || peer->sum_frames[s] != f || peer->compared[s] == f) return;
     peer->compared[s] = f;
@@ -381,7 +417,7 @@ static void net_send_input_to(int p, uint32_t upto) {
 
 static void net_send_input(void) {
     uint32_t upto = g_is_host ? input_ready() : g_local_upto;
-    for (int p = g_is_host; p < (g_is_host ? g_players : 1); p++) net_send_input_to(p, upto);
+    for (int p = g_is_host; p < (g_is_host ? g_players : 1); p++) if (!g_gone[p]) net_send_input_to(p, upto);
     g_sent_upto = upto;
     g_last_send_ns = platform_now_ns();
 }
@@ -407,7 +443,7 @@ static void net_handle(const uint8_t* m, int len, const struct sockaddr_in* from
     int p = g_is_host;
     int end = g_is_host ? g_players : 1;
     while (p < end && !same_peer(from, &g_peers[p].addr)) p++;
-    if (p == end) return;
+    if (p == end || g_gone[p]) return;
     NetPeer* peer = &g_peers[p];
     switch (m[2]) {
     case M_PING: {
@@ -438,7 +474,7 @@ static void net_handle(const uint8_t* m, int len, const struct sockaddr_in* from
             snprintf(t, sizeof t, "DESYNC at frame %u (found by the other machine)", get32(m + 8));
             snprintf(b, sizeof b, "Desync: the two games no longer match (frame %u).\nThe online session has ended.", get32(m + 8));
             net_end(BYE_DESYNC, get32(m + 8), t, b);
-        } else {
+        } else if (!drop_seat(p, "left")) {
             net_end(BYE_LEFT, g_frame, "the other player left", "The other player left the online session.");
         }
         break;
@@ -526,7 +562,8 @@ static void net_frame(GcPad* pads) {
             overlay_set_banner(wb);
         }
         for (int p = g_is_host; p < (g_is_host ? g_players : 1); p++)
-            if ((double)(now - g_peers[p].last_recv_ns) > timeout_s * 1e9)
+            if (!g_gone[p] && (double)(now - g_peers[p].last_recv_ns) > timeout_s * 1e9 &&
+                !drop_seat(p, "stopped answering"))
                 net_end(BYE_LOST, f, "connection lost: a player stopped answering",
                         "Connection lost: a player stopped answering.\nThe online session has ended.");
     }
@@ -539,6 +576,7 @@ static void net_frame(GcPad* pads) {
         if (!g_net_ended) ping_tick();
     }
     if (waited && !g_net_ended) overlay_set_banner(NULL);
+    if (g_left_banner_until && f >= g_left_banner_until && !g_net_ended) { overlay_set_banner(NULL); g_left_banner_until = 0; }
     wait_total_ns += platform_now_ns() - t0;
     if (++waits % 600 == 0 && !g_net_ended) {
         rt_log("[net] frame %u: waited %.2f ms per frame for remote inputs (last 600 frames); %u checksums compared, all equal",
@@ -836,6 +874,8 @@ int netplay_online_save(void) { return g_online_save; }  /* main(): a fresh card
 /* patches.txt (Player Entry's racer count): online races have only the players, no CPU racers (user, 2026-11-22).
  * The same on every machine of a session, and in a recording made with the online rules */
 int netplay_no_cpus(void) { return g_online_rules; }
+/* three or four humans online: every peer runs the solo HUD per seat and shows only its own racer full screen */
+int netplay_solo_count(uint32_t n) { return g_online_rules && (n == 3 || n == 4); }
 
 /* Keep the three native HUD task families and their work blocks for every seat.
  * Each peer executes them in the same order, including their guest FIFO writes. */
@@ -855,7 +895,9 @@ void gx_solo_hud_tag(unsigned tag);
 void online_hud_gauge_task(uint32_t first) { hud_tasks[HUD_GAUGE][0] = first; }
 
 static void register_hud_group(Cpu* task, int group, uint32_t callback, uint32_t priority, int work_class) {
-    for (int i = 1; i < 4; i++) {
+    int seats = (int)ld32(GAME_HUMAN_COUNT);  /* 3 or 4: one more instance per extra seat */
+    for (int i = 1; i < 4; i++) hud_tasks[group][i] = 0;
+    for (int i = 1; i < seats && i < 4; i++) {
         task->r[3] = callback;
         task->r[4] = priority;
         task->r[5] = work_class;
@@ -878,7 +920,7 @@ void online_hud_register(Cpu* c) {
 }
 
 uint32_t online_hud_begin(uint32_t base, int group) {
-    if (!g_online_rules || ld32(GAME_HUMAN_COUNT) != 4) return base;
+    if (!netplay_solo_count(ld32(GAME_HUMAN_COUNT))) return base;
     uint32_t task = ld32(0x8021C314u);
     for (int i = 0; i < 4; i++) {
         if (task != hud_tasks[group][i]) continue;
@@ -902,7 +944,7 @@ void online_hud_init_record(uint32_t work) {
 }
 
 void online_result_begin(unsigned index) {
-    if (!g_online_rules || index >= 4 || ld32(GAME_HUMAN_COUNT) != 4) return;
+    if (index >= 4 || !netplay_solo_count(ld32(GAME_HUMAN_COUNT))) return;
     uint32_t racer = GAME_PLAYERS + index * GAME_PLAYER_SIZE;
     uint32_t pad = ld32(racer);
     if (pad < GAME_PAD_BASE || pad >= GAME_PAD_BASE + 4 * GAME_PAD_SIZE) return;
@@ -932,6 +974,10 @@ void online_hud_end(void) {
 /* an online session is under way (not ended): the host-clock backstops (sched.c alarm, vi.c retrace)
  * must not decide anything then, since the other machine's clock differs; a stall only slows the game */
 int netplay_in_session(void) { return g_net && !g_net_ended; }
+/* the player chose to leave (menu: back to the lobby): say goodbye so the others go on at once */
+void netplay_leave(void) {
+    if (g_net && !g_net_ended) net_end(BYE_LEFT, g_frame, "this player left the session", NULL);
+}
 
 /* gx_render.c: whose view to show full screen in a split-screen race (0-based), or -1 for the whole
  * picture. Online: this machine's player. SR_VIEW=<1-4> forces one (testing, also offline). Presentation
@@ -1077,6 +1123,37 @@ static void online_rules(GcPad* pads) {
 }
 
 /* si.c, at each frame end under SR_DETCLOCK: the controllers for the next frame */
+/* every machine (and a replay), the same frame: seat p's player left. Their racer stands still (neutral controller)
+ * (speed and acceleration held at 0: the game accelerates by itself, so a neutral pad alone still raced and won,
+ * 2026-11-28) until everyone still here has crossed the line, then it is handed to the CPU the way the game does at the finish
+ * line (+0xBC = 1), so the race ends and the player who left places last (2026-11-28: handing it over at once let
+ * the CPU win the race). */
+static void seat_left_frame(int p, uint32_t f) {
+    if (!(g_left_seen & (1u << p))) {
+        g_left_seen |= 1u << p;
+        rt_log("[net] frame %u: player %d left the session; the race goes on", f, p + 1);
+        char b[96];
+        snprintf(b, sizeof b, "Player %d left. The race goes on.", p + 1);
+        overlay_set_banner(b);
+        g_left_banner_until = f + 300;
+    }
+    uint32_t racer = racer_for_port(p);
+    if (!racer || ld8(racer + 0xBCu) || menu_screen(NULL) >= 0) return;  /* races only */
+    for (int q = 0; q < g_ports && q < MAXP; q++) {
+        if (q == p || (g_left_seen & (1u << q))) continue;
+        uint32_t other = racer_for_port(q);
+        if (other && !ld8(other + 0xBCu)) {  /* someone still racing: the leaver's racer stays put */
+            st32(racer + 0xAACu, 0);  /* speed (f32; racers speed up by themselves, so a neutral pad still races) */
+            st32(racer + 0xAA8u, 0);  /* acceleration */
+            return;
+        }
+    }
+    {
+        st8(racer + 0xBCu, 1);
+        rt_log("[net] frame %u: player %d's racer is driven by the CPU from here", f, p + 1);
+    }
+}
+
 void netplay_latch(GcPad* pads) {
 #if defined(__SWITCH__) && !defined(__SWITCH2__)
     if (g_net && (g_frame+1)%6000==0) { void platform_log_clocks(void); platform_log_clocks(); }
@@ -1111,7 +1188,11 @@ void netplay_latch(GcPad* pads) {
     } else {
         for (int ch = 0; ch < g_ports; ch++) { input_get_pad(ch, &pads[ch]); auto_spin_pad(ch, &pads[ch], f); }
     }
+    unsigned left = 0;
+    for (int p = 0; p < MAXP; p++)
+        if (pads[p].buttons & PAD_SEAT_LEFT) { left |= 1u << p; seat_left_frame(p, f); pads[p] = k_neutral; }
     if (g_online_rules) online_rules(pads);
+    for (int p = 0; p < MAXP; p++) if (left & (1u << p)) pads[p].buttons |= PAD_SEAT_LEFT;  /* kept in a recording */
     if (g_rec) {
         uint8_t r[8 + MAXP * 8];
         put32(r, ppc_detclock_steps());
@@ -1120,5 +1201,6 @@ void netplay_latch(GcPad* pads) {
         fwrite(r, 1, 8 + (size_t)g_ports * 8, g_rec);
         if (f % 60 == 0) fflush(g_rec);
     }
+    for (int p = 0; p < MAXP; p++) pads[p].buttons &= (uint16_t)~PAD_SEAT_LEFT;  /* never reaches the game */
     g_frame = f;
 }

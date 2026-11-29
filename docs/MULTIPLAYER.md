@@ -5,7 +5,8 @@
 <p align="center"><img src="images/v0.10.0/online-crossplay.jpg" width="80%" alt="Sonic on his Extreme Gear above Metal City, with the words Online Crossplay"></p>
 
 Race a friend on **Windows PC, Nintendo Switch (original, Lite, OLED) and Android (64-bit)**. Any of them can race
-any other. Right now an online race has **2 players**. Four players are coming next.
+any other. An online race has **2 to 4 players** (3 and 4 players are tested on PC so far). With 3 or 4
+players, each device shows only its own racer, full screen.
 
 Not online yet: Switch 2, iPhone / iPad, Linux / Steam Deck.
 
@@ -103,6 +104,10 @@ messages are late, the other one waits for it. To keep a race smooth:
 - On a phone, a lower resolution helps.
 - Turn texture packs off for online races (their first loads can pause the game).
 
+**If someone leaves** a race of 3 or 4, the others keep racing: you see *Player N left. The race goes on.* Their
+racer stops and places last. If the host leaves, the race ends for everyone. To leave yourself: settings menu,
+**Online**, *Leave and go back to the lobby* (PC and Android); on Switch, close the app.
+
 ## If something goes wrong
 
 | What you see | What to do |
@@ -118,9 +123,9 @@ messages are late, the other one waits for it. To keep a race smooth:
 | *Your network changes ports for each connection (strict).* | Let your friend host, and both add each other's codes. |
 | *Could not open the game's internet port (UDP 7777 and 7787 are busy).* | Close other copies of the game, then try again. |
 | *The host said no.* | The host did not let you in. Ask them. |
-| *This race is full.* | Two players are already in. |
+| *This race is full.* | Four players are already in. |
 | *Waiting for (name)...* during a race | The other device is late. If it lasts, the session ends by itself after 10 seconds. |
-| *Connection lost: a player stopped answering.* | The other device closed the game or lost its connection. Start a new lobby. |
+| *Connection lost: a player stopped answering.* | The other device closed the game or lost its connection. Start a new lobby. (With 3 or 4 players, only the host leaving ends the race.) |
 | *Desync: the two games no longer match.* | The two races became different. Please [report it](REPORTING-BUGS.md) with the log from **both** devices. |
 
 ## Reporting an online problem

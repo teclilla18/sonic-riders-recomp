@@ -106,7 +106,7 @@ static GxFrame* frame(void) {
         /* after the finish line (results screen: menu flag 0) the rank/name/time rows must stay together */
         menu_frames = ld32(GAME_MENU_FLAG) || ld32(GAME_RACE_PHASE) == GAME_RACE_FINISHED ? menu_frames + 1 : 0;
         int racing = (GAME_MODE() == GAME_TOP_MODE_RACE ||
-                      (netplay_no_cpus() && ld32(GAME_HUMAN_COUNT) == 4)) && menu_frames < 8;
+                      netplay_solo_count(ld32(GAME_HUMAN_COUNT))) && menu_frames < 8;
         /* bloom: races only. Mode 8 alone stays on in menus (character select / Player Entry after a race,
          * notes/game-addresses.md), so also the menu flag, 8 frames in a row to leave (it blips in races);
          * the results screen (menu flag 0) keeps it */
@@ -1236,7 +1236,9 @@ static void local_hud_frame(GxFrame* f, int own_quad) {
 
 /* The scheduler supplies a full-frame solo HUD. Expand the local camera before
  * composition so the HUD keeps its original projection and viewport. */
+static unsigned long long g_solo_dropped;  /* draws of other players' views left out (solo_camera_frame) */
 static void solo_camera_frame(GxFrame* f, int me) {
+    uint8_t* hidden = calloc(f->nunis + 1, 1);
     for (uint32_t i = 0; i < f->nunis; i++) {
         GxUniforms* u = &f->unis[i];
         int view = hud_view_id(hud_viewport(u), 1);
@@ -1244,6 +1246,7 @@ static void solo_camera_frame(GxFrame* f, int me) {
         if ((hud && hud != (unsigned)me + 1) || (!hud && view >= 0 && view != me)) {
             u->bp[0x20] = (1u << 12) | 1u;
             u->bp[0x21] = 0;
+            if (hidden) hidden[i] = 1;
             continue;
         }
         if (view < 0) continue;
@@ -1266,6 +1269,20 @@ static void solo_camera_frame(GxFrame* f, int me) {
         } else {
             c->copy[5] = 0;
         }
+    }
+    /* the other players' views and HUDs are clipped to nothing above: leave their draws out altogether, so a
+     * phone or Switch spends GPU time only on its own picture (the game still computed every view alike) */
+    if (hidden) {
+        uint32_t no = 0;
+        int cu = -1;
+        for (uint32_t i = 0; i < f->ncmds; i++) {
+            GxCmd* c = &f->cmds[i];
+            if (c->type == GXC_STATE) cu = (int)c->a;
+            else if (c->type == GXC_DRAW && cu >= 0 && (uint32_t)cu < f->nunis && hidden[cu]) { g_solo_dropped++; continue; }
+            f->cmds[no++] = *c;
+        }
+        f->ncmds = no;
+        free(hidden);
     }
 }
 
@@ -1529,7 +1546,7 @@ static void efb_copy(uint32_t v) {
             c->copy[11] = (uint32_t)(p * 240) << 16 | 240;
         int own_quad = p >= 0 && p < 4 && (g_quad_seen & 7) == 7 && (g_quad_seen & (1u << p)) &&
                        x == 0 && y == 0 && w == 640 && h == 480;
-        int solo_camera = own_quad && netplay_no_cpus() && (ld32(GAME_HUMAN_COUNT) == 4 || g_shared_standings);
+        int solo_camera = own_quad && (netplay_solo_count(ld32(GAME_HUMAN_COUNT)) || (netplay_no_cpus() && g_shared_standings));
         if (own_quad && !solo_camera) {
             c->copy[11] = (uint32_t)((p / 2) * 240) << 16 | 240;
             c->copy[12] = (uint32_t)((p % 2) * 320) << 16 | 320;
@@ -1556,6 +1573,11 @@ static void efb_copy(uint32_t v) {
         push_cmd(GXC_PRESENT);
         gx_decode_sync();
         if (solo_camera) solo_camera_frame(g_frame, p);
+        if (solo_camera && g_frames % 600 == 0) {
+            static unsigned long long last;
+            rt_log("[gx] own picture: %llu draws of the other players' views left out (last 600 frames)", g_solo_dropped - last);
+            last = g_solo_dropped;
+        }
         else if (p < 0 || own_quad) local_hud_frame(g_frame, own_quad ? p : -1);
         if (own) ownview_frame(g_frame, p);
         uint32_t ndraws = 0;

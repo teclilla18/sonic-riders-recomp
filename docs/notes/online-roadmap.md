@@ -11,12 +11,42 @@ Nothing goes public (main, release, deployed server) without the user's OK.
 | # | Milestone | State |
 | --- | --- | --- |
 | 1 | Quick wins: docs/MULTIPLAYER.md, in-race connection box, check-digit codes, same-house join of an internet room | implemented, PC-tested (see below); pictures wait for the user's OK |
-| 2 | Lobby + relay server (own protocol, up to 4 players, one socket per client, counts-only HTTPS status) | design next |
-| 3 | Four-player online on the relay (main already has the 4P transport, rooms limited by LAN_ROOM_LIMIT 2) | after 2 |
+| 2 | Lobby + relay server (own protocol, up to 4 players, one socket per client, counts-only HTTPS status) | implemented, PC-tested (docs/notes/online-relay.md); not deployed |
+| 3 | Four-player online on the relay (main already has the 4P transport, rooms limited by LAN_ROOM_LIMIT 2) | in progress: 3-4P rooms, own picture, departures, ready ticks PC-tested (below); stage voting next |
 | 4 | Native online menus: Quick Race, Browse rooms, Create room, Join private room, Direct, LAN | after 3 |
 | 5 | Website, README, launcher: headline, three steps, feature cards, one legal line, Online Now box | after the server runs |
 | 6 | Speed and reliability: split device, sync, latency, loss, jitter, buffering, relay time; NAT matrix; desync files | ongoing |
 | 7 | Later: online achievements and stats (never with Cheats), leaderboards (trust model first), more regions by measured demand, Discord presence (PC), rollback research | roadmap only |
+
+### Milestone 3 notes (2026-11-28, PC only so far)
+
+- **Rooms of up to 4** (`LAN_ROOM_LIMIT` 4, lan_lobby.h): LAN, invite-code and relay rooms all admit 4.
+- **One picture per player in 3-player rooms too.** The private four-player work (online-beta.md "Four-player solo
+  HUD") switched the solo HUD tasks and the full-screen own camera on only for exactly 4 humans; 3-player rooms
+  still enlarged a split-screen quarter (blurry HUD). `netplay_solo_count(n)` (3 or 4) now drives every one of
+  those patches (patches.txt), `online_hud_begin`, `online_result_begin` and gx_render.c's `solo_camera`.
+  `register_hud_group` registers HUD instances only for the seats in use.
+- **Only the own picture is drawn.** `solo_camera_frame` already clipped the other views to an empty scissor; it now
+  also leaves their draws out of the frame (about 6,000 of ~8,000 draws per frame in a 4-player Metal City race,
+  logged every 600 frames as `[gx] own picture: N draws ... left out`). The game still computes every view (all
+  machines must compute the same game); only GPU work is saved. Captures before / after look the same.
+- **A guest leaving no longer ends the race for everyone** (rooms of 3-4). The host drops a guest who says goodbye
+  (M_BYE) or stops answering (SR_NET_TIMEOUT, 10 s) while at least one other guest remains: from the first frame it
+  has not sent yet, that seat's controller is neutral with button bit 0x8000 (`PAD_SEAT_LEFT`, never a real
+  button), so every machine and a replay see the departure in the same frame (`seat_left_frame`): banner
+  "Player N left. The race goes on." for 5 s, and the racer stands still until everyone else has crossed the line,
+  then is handed to the CPU (+0xBC = 1) so the race ends with the leaver last. First try handed it over at once and
+  the CPU won the race. The host leaving still ends the session (it is the hub). No protocol change: older guests
+  just see a neutral controller (NET_COMPAT unchanged).
+- **Back to the lobby** (F1 > Online, PC / Android): "Leave and go back to the lobby" says goodbye, then reopens
+  Online. Switch: close the app (the in-game restart is impossible there).
+- **Ready ticks** in a relay room: each seat shows "ready / not ready"; guests press I'm ready; the host's button
+  reads "Start anyway" until all guests are ready. The relay already carried ready flags (T_READY, ROOM).
+- Tests (`tools/test_online_room.py --mode relay`, all copies on one PC, minimized and silent): 4 players and
+  3 players, 5,400 equal input/checksum records each; `--leave-at 5000 --finish`: player 4 killed at frame 5,000,
+  the three others saw "left" at the same frame and raced to the finish, all checksums equal (results below).
+- Known: some copies show a stray "COM" tag in the sky (a marker from another player's view); it was in the earlier
+  four-player build too. Cosmetic, open.
 
 ### Milestone 1 notes (2026-11-28)
 

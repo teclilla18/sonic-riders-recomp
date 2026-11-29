@@ -31,7 +31,8 @@ def verify_race_results(args, logs):
             pairs = re.findall(rb"\[net\] frame (\d+): player (\d+) crossed the finish line", path.read_bytes())
             finishes.append({int(player): int(frame) for frame, player in pairs if 4300 < int(frame) <= args.frames})
         assert len(finishes[0]) == args.players and all(f == finishes[0] for f in finishes), finishes
-        order = sorted(finishes[0], key=finishes[0].get)
+        # a player who left is handed to the CPU at once (counted as finished then), so leave them out of the order
+        order = sorted((s for s in finishes[0] if not (args.leave_at and s == args.players)), key=finishes[0].get)
         ranks = []
         for path in logs:
             rows = re.findall(rb"\[standings\] frame=\d+ seat=(\d+) rank=(\d+)", path.read_bytes())
@@ -153,7 +154,13 @@ def race(args):
             width = 8 + 8 * args.players
             size = 64 + width * args.frames
             deadline = time.monotonic() + args.timeout
+            left = False
             while time.monotonic() < deadline:
+                if args.leave_at and not left and records[-1].exists() and (records[-1].stat().st_size - 64) // width >= args.leave_at:
+                    processes[-1].kill()  # no goodbye: the host must notice the silence (SR_NET_TIMEOUT)
+                    processes[-1].wait(timeout=10)
+                    left = True
+                    processes, records, logs = processes[:-1], records[:-1], logs[:-1]
                 codes = [proc.poll() for proc in processes]
                 assert all(code is None for code in codes), f"Game exited early with {codes}. See {root}."
                 if all(path.exists() and path.stat().st_size >= size for path in records):
@@ -170,13 +177,20 @@ def race(args):
                 expected = data[0][offset:offset + width]
                 assert all(d[offset:offset + width] == expected for d in data[1:]), f"Recording differs at frame {i + 1}"
             if args.frames >= 4800:
-                inputs = [set() for _ in records]
+                inputs = [set() for _ in range(args.players)]
                 for offset in range(64 + 4300 * width, 64 + 4800 * width, width):
                     for p in range(args.players):
                         inputs[p].add(data[0][offset + 10 + p * 8:offset + 12 + p * 8])
                 assert all(len(sticks) > 1 for sticks in inputs), f"A port never steered. See {root}."
                 assert len({frozenset(sticks) for sticks in inputs}) == args.players, "Steering streams should be distinct."
-            print(f"PASS: {args.players} players over {args.mode}, {args.frames} matching input/checksum records per peer. {root}")
+            print(f"PASS: {args.players} players over {args.mode}, {args.frames} matching input/checksum records per peer"
+                  f"{f' ({len(records)} still racing after player {args.players} left)' if args.leave_at else ''}. {root}")
+            if args.leave_at:
+                seen = [re.search(rb"\[net\] frame (\d+): player %d left the session" % args.players, path.read_bytes())
+                        for path in logs]
+                assert all(seen) and len({m[1] for m in seen}) == 1, f"The departure was not seen in the same frame everywhere. See {root}."
+                assert not any(b"[net] session ended at frame" in path.read_bytes() for path in logs), f"A session ended. See {root}."
+                print(f"PASS: every remaining peer saw player {args.players} leave at frame {int(seen[0][1])} and kept racing.")
             verify_race_results(args, logs)
             if args.disconnect:
                 processes[-1].terminate()
@@ -219,6 +233,8 @@ if __name__ == "__main__":
     parser.add_argument("--finish", action="store_true", help="require every racer to finish within --frames")
     parser.add_argument("--mixed", action="store_true", help="different window ratios and picture rates")
     parser.add_argument("--out", type=Path, help="separate output folder for a diagnostic build")
+    parser.add_argument("--leave-at", type=int, default=0,
+                        help="kill the last guest when its recording reaches this frame; the others must race on in sync")
     parser.add_argument("--disconnect", action="store_true", help="end a guest after the recording check")
     parser.add_argument("--timeout", type=float, default=250)
     race(parser.parse_args())

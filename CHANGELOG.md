@@ -16,6 +16,11 @@
   address).
 - **New guide: [Playing online](docs/MULTIPLAYER.md)**, with a "Choose how to play" table and what each online
   message means.
+- **Online: up to 4 players** (tested on PC so far). With 3 or 4 players each device shows only its own racer,
+  full screen, with the normal one-player HUD, and draws only that picture (much less work for phones and Switch).
+- **Online: someone leaving no longer ends the race** for everyone in a room of 3 or 4. The others see "Player N
+  left. The race goes on."; the racer of the player who left stops and places last. The host leaving still ends it.
+- **Online: back to the lobby** from F1 > Online during an online race (PC and Android).
 
 ## v0.10.2: Switch online fix (2026-11-26)
 
