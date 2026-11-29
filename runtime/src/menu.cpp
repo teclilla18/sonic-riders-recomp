@@ -925,7 +925,7 @@ void tab_online() {
         }
 #endif
     }
-    ImGui::TextWrapped("The host chooses the menus. Everyone chooses their character. Music packs are off online.");
+    ImGui::TextWrapped("The host chooses the menus; everyone votes for the track and chooses their character. Music packs are off online.");
 }
 
 /* Internet races: a number pad for invite codes (10 or 15 digits), the code screen, approval and input delay. */
@@ -1452,6 +1452,38 @@ void connection_box() {
     dl->AddText(ImVec2(16 + 4 * 7 + 6, y + 6), IM_COL32(255, 255, 255, 255), t);
 }
 
+/* Stage voting at Track Select (netplay.c vote_frame): every player picks with Left / Right and A on their own
+ * controller; the panel sits over the game's description line, under the track pictures. */
+/* stage numbers 1-16: Metal City 1, Night Chase 9, Ice Factory 11, Babylon Guardian 15, SEGA Illusion 16 seen on
+ * Track Select (2026-11-28); 10, 12, 13, 14 follow the same pairs [likely] */
+static const char* const k_vote_tracks[16] = {"Metal City", "Splash Canyon", "Egg Factory", "Green Cave",
+                                              "Sand Ruins", "Babylon Garden", "Digital Dimension", "SEGA Carnival",
+                                              "Night Chase", "Red Canyon", "Ice Factory", "White Cave",
+                                              "Dark Desert", "Sky Road", "Babylon Guardian", "SEGA Illusion"};
+static int g_vote_shown_key = -1;
+void vote_box() {
+    int secs, cursor, mine, result, votes[4], players, me;
+    if (g_vote_shown_key < 0 || !netplay_vote(&secs, &cursor, &mine, &result, votes, &players, &me)) return;
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    char head[96], line[96];
+    if (result >= 1 && result <= 16) snprintf(head, sizeof head, "Next track: %s", k_vote_tracks[result - 1]);
+    else snprintf(head, sizeof head, "Vote for the next track  (%d s)", secs);
+    if (result) snprintf(line, sizeof line, "Your vote: %s", mine ? k_vote_tracks[mine - 1] : "none");
+    else snprintf(line, sizeof line, "<  %s  >   %s", k_vote_tracks[cursor - 1], mine == cursor ? "your vote" : "A: vote");
+    float w = 760, x0 = (OVERLAY_W - w) * 0.5f, y0 = OVERLAY_H - 200, fs = ImGui::GetFontSize() * 1.4f, lh = fs + 8;
+    float h = 20 + lh * (2 + (players + 1) / 2);
+    dl->AddRectFilled(ImVec2(x0, y0), ImVec2(x0 + w, y0 + h), IM_COL32(2, 10, 40, 220), 8.0f);
+    dl->AddRect(ImVec2(x0, y0), ImVec2(x0 + w, y0 + h), IM_COL32(50, 118, 255, 230), 8.0f, 0, 2.0f);
+    dl->AddText(ImGui::GetFont(), fs, ImVec2(x0 + 16, y0 + 10), IM_COL32(255, 210, 46, 255), head);
+    dl->AddText(ImGui::GetFont(), fs, ImVec2(x0 + 16, y0 + 10 + lh), IM_COL32(255, 255, 255, 255), line);
+    for (int p = 0; p < players && p < 4; p++) {
+        char t[64];
+        snprintf(t, sizeof t, "P%d%s: %s", p + 1, p == me ? " (you)" : "", votes[p] >= 1 && votes[p] <= 16 ? k_vote_tracks[votes[p] - 1] : "...");
+        dl->AddText(ImGui::GetFont(), fs, ImVec2(x0 + 16 + (p % 2) * (w / 2), y0 + 10 + lh * (2 + p / 2)),
+                    votes[p] ? IM_COL32(120, 230, 140, 255) : IM_COL32(170, 180, 200, 255), t);
+    }
+}
+
 void banner_box() {
     if (!g_banner[0]) return;
     ImDrawList* dl = ImGui::GetForegroundDrawList();
@@ -1521,6 +1553,7 @@ void frame() {
         if (g_open) settings_window();
         fps_counter();
         connection_box();
+        vote_box();
         banner_box();
     }
     ImGui::Render();
@@ -1782,7 +1815,10 @@ const uint8_t* overlay_image(unsigned* version, int box[4]) {
     int conn = conn_key_now();
     bool conn_changed = conn != g_conn_shown_key;
     g_conn_shown_key = conn;
-    bool shown = g_open || g_settings.show_fps || g_banner[0] || online || conn >= 0;
+    int vote = netplay_vote_key();
+    conn_changed = conn_changed || vote != g_vote_shown_key;
+    g_vote_shown_key = vote;
+    bool shown = g_open || g_settings.show_fps || g_banner[0] || online || conn >= 0 || vote >= 0;
     /* the menu runs every frame while open (navigation, tooltips); the counter only when it changes */
     collect();
     /* a picture left waiting because the helper was busy is made again too */

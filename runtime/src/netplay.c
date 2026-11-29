@@ -195,7 +195,8 @@ static const char* peer_name(void) {
     return n;
 }
 enum { M_HELLO = 1, M_WELCOME = 2, M_REJECT = 3, M_INPUT = 4, M_BYE = 5,
-       M_PING = 6, M_PONG = 7 };  /* 6-7: connection indicator only (older builds ignore unknown types) */
+       M_PING = 6, M_PONG = 7,   /* 6-7: connection indicator only (older builds ignore unknown types) */
+       M_VOTE = 8, M_VOTES = 9 }; /* 8-9: stage voting, presentation only (never in guest memory) */
 #define PROTO 6  /* the host sends a complete set of player inputs per frame */
 static sock_t g_sock = SOCK_BAD;
 typedef struct {
@@ -438,6 +439,139 @@ static void net_send_welcome(int p) {
     send_peer(p, m, sizeof m);
 }
 
+/* ---- Stage voting at Track Select (Milestone 3). Presentation only: votes travel outside the lockstep and never
+ * touch guest memory. The result reaches the game only as the host's own generated pad presses on Track Select,
+ * which every machine receives like any input, so all load the same track.
+ * Track Select (menu screen 0x16), from RAM dumps 2026-11-28 (notes/online-roadmap.md): a row of 8 tracks (the
+ * cursor stops at both ends); A opens a second choice between the track (top) and its pair (bottom, stage + 8);
+ * u32 81A16CA8 = the stage chosen now, 1-16; byte 803E0FFE != 0 while that second choice is open [likely]. */
+#define SCREEN_TRACK_SELECT 0x16
+#define TS_SELECTED 0x81A16CA8u
+#define TS_PAIR_OPEN 0x803E0FFEu
+#define VOTE_TRACKS 16
+#define VOTE_FRAMES (15 * 60)
+static int menu_screen(uint32_t* work);
+static int g_reached_tracks;       /* the session's start has reached the main menu (the start-up presses stop) */
+static int g_vote_on;              /* this machine shows the vote (Track Select in a session) */
+static int g_vote_cursor = 1, g_vote_mine;
+static int g_votes[MAXP];          /* host: the tally; guests: the host's last broadcast */
+static int g_vote_left = VOTE_FRAMES, g_vote_result;  /* frames left; 1-8 once decided */
+static int g_vote_gen;             /* host: frames since the last generated press */
+static int g_vote_done;            /* host: A pressed on the winning track */
+static uint16_t g_vote_prev;       /* this machine's controller last frame (press edges) */
+static uint64_t g_vote_sent_ns;
+static _Atomic int g_vote_key;     /* overlay: changes when anything shown changes */
+
+static void vote_reset(void) {
+    uint32_t cur = ld32(TS_SELECTED);
+    g_vote_cursor = cur >= 1 && cur <= VOTE_TRACKS ? (int)cur : 1;  /* a stage; the panel steps 1, 9, 2, 10, ... */
+    g_vote_mine = 0; g_vote_left = VOTE_FRAMES; g_vote_result = 0; g_vote_gen = 0; g_vote_done = 0;
+    memset(g_votes, 0, sizeof g_votes);
+}
+static void vote_send(void) {  /* four times a second while voting */
+    uint64_t now = platform_now_ns();
+    if (now - g_vote_sent_ns < 250000000ull) return;
+    g_vote_sent_ns = now;
+    if (g_is_host) {
+        uint8_t m[12] = {'S', 'R', M_VOTES, (uint8_t)g_me, (uint8_t)((g_vote_left + 59) / 60), (uint8_t)g_vote_result,
+                         (uint8_t)g_players, 0};
+        for (int p = 0; p < MAXP; p++) m[8 + p] = (uint8_t)g_votes[p];
+        for (int p = 1; p < g_players; p++) if (!g_gone[p]) send_peer(p, m, sizeof m);
+    } else if (g_vote_mine && g_votes[g_me] != g_vote_mine) {
+        uint8_t m[5] = {'S', 'R', M_VOTE, (uint8_t)g_me, (uint8_t)g_vote_mine};
+        send_peer(0, m, sizeof m);
+    }
+}
+static void vote_tally(void) {  /* host: most votes wins; a tie is drawn among the tied; no votes keeps the cursor */
+    int count[VOTE_TRACKS + 1] = {0}, best = 0, n = 0, pick[VOTE_TRACKS];
+    for (int p = 0; p < g_players; p++)
+        if (!g_gone[p] && g_votes[p] >= 1 && g_votes[p] <= VOTE_TRACKS) count[g_votes[p]]++;
+    for (int t = 1; t <= VOTE_TRACKS; t++) if (count[t] > best) best = count[t];
+    for (int t = 1; t <= VOTE_TRACKS && best; t++) if (count[t] == best) pick[n++] = t;
+    g_vote_result = n ? pick[(int)(platform_now_ns() / 1000 % (uint64_t)n)] : (int)ld32(TS_SELECTED);
+    if (g_vote_result < 1 || g_vote_result > VOTE_TRACKS) g_vote_result = 1;
+    rt_log("[vote] result: track %d (%d vote%s, %d tied)", g_vote_result, best, best == 1 ? "" : "s", n);
+    g_vote_sent_ns = 0;
+}
+/* this machine's controller during the vote: it moves this player's own choice and the game hears nothing from it
+ * (the host's presses are generated below), except the host's B (leaves Track Select; the vote starts again) */
+static void vote_frame(GcPad* local) {
+    int screen = menu_screen(NULL);
+    static int off = -1;  /* SR_NOVOTE=1: no vote, the host's controller drives Track Select (scripted tests) */
+    if (off < 0) off = getenv("SR_NOVOTE") && atoi(getenv("SR_NOVOTE"));
+    int on = !off && screen == SCREEN_TRACK_SELECT && g_reached_tracks && !g_net_ended;
+    if (on && !g_vote_on) { vote_reset(); rt_log("[vote] Track Select: voting opens (%d s)", VOTE_FRAMES / 60); }
+    g_vote_on = on;
+    if (!on) { g_vote_prev = local->buttons; return; }
+    uint16_t b = local->buttons, press = (uint16_t)(b & ~g_vote_prev);
+    g_vote_prev = b;
+    static int stick_prev;
+    int sx = (int)local->stick_x - 128, dir = sx > 50 ? 1 : sx < -50 ? -1 : 0, stick_edge = dir && dir != stick_prev;
+    stick_prev = dir;
+    if (!g_vote_result) {
+        /* panel order: each track then its pair (1, 9, 2, 10, ... 8, 16) */
+        int idx = g_vote_cursor <= 8 ? (g_vote_cursor - 1) * 2 : (g_vote_cursor - 9) * 2 + 1;
+        if (((press & 0x0002u) || (stick_edge && dir > 0)) && idx < 15) idx++;
+        if (((press & 0x0001u) || (stick_edge && dir < 0)) && idx > 0) idx--;
+        g_vote_cursor = idx % 2 ? idx / 2 + 9 : idx / 2 + 1;
+        if (press & 0x0100u) {
+            g_vote_mine = g_vote_cursor;
+            if (g_is_host) g_votes[0] = g_vote_mine;
+            rt_log("[vote] this player votes for track %d", g_vote_mine);
+        }
+    }
+    uint16_t keep = g_is_host ? (uint16_t)(b & 0x0200u) : 0;  /* the host's B still goes back */
+    *local = k_neutral;
+    local->buttons = keep;
+    if (g_is_host && !g_vote_result) {
+        int all = 1;
+        for (int p = 0; p < g_players; p++) if (!g_gone[p] && !g_votes[p]) all = 0;
+        if (all && g_vote_left > 60) g_vote_left = 60;  /* everyone voted: one more second */
+        if (--g_vote_left <= 0) vote_tally();
+    } else if (!g_is_host && !g_vote_result && g_vote_left > 0) {
+        g_vote_left--;  /* between the host's updates */
+    }
+    if (g_is_host && g_vote_result && !keep) {
+        /* one press every half second until the game leaves Track Select, each chosen from what the game shows now
+         * (presses count g_delay frames later, so the next choice sees this one's effect; a press lost in a menu
+         * animation is simply made again): on the row Left / Right to the pair, A; in the pair's choice Up / Down,
+         * A. A wrong "open" flag could at worst pick the other half of the pair, never hang. */
+        g_vote_gen++;
+        if (g_vote_gen >= 30) {
+            int cur = (int)ld32(TS_SELECTED), open = ld8(TS_PAIR_OPEN) != 0;
+            int want = g_vote_result, pair_cur = (cur - 1) % 8 + 1, pair_want = (want - 1) % 8 + 1;
+            uint16_t btn;
+            if (open) btn = cur == want ? 0x0100u : want > 8 ? 0x0004u /* DOWN */ : 0x0008u /* UP */;
+            else btn = pair_cur < pair_want ? 0x0002u : pair_cur > pair_want ? 0x0001u : 0x0100u;
+            local->buttons = btn;  /* held 4 frames */
+            if (g_vote_gen >= 33) {
+                g_vote_gen = 0;
+                if (btn == 0x0100u && !g_vote_done) {
+                    rt_log("[vote] host presses A on stage %d (%s)", cur, open ? "pair choice" : "track row");
+                    if (open) g_vote_done = 1;
+                }
+            }
+        }
+    }
+    vote_send();
+    {   /* one number for everything the panel shows (it is drawn again only when this changes) */
+        uint32_t k = (uint32_t)(g_vote_left + 59) / 60;
+        int parts[7] = {g_vote_cursor, g_vote_mine, g_vote_result, g_votes[0], g_votes[1], g_votes[2], g_votes[3]};
+        for (int i = 0; i < 7; i++) k = k * 31u + (uint32_t)parts[i];
+        g_vote_key = (int)(k & 0x7FFFFFFFu);
+    }
+}
+
+/* overlay (menu.cpp): what to show; 0 = no vote */
+int netplay_vote(int* seconds, int* cursor, int* mine, int* result, int votes[4], int* players, int* me) {
+    if (!g_vote_on || !g_net) return 0;
+    *seconds = (g_vote_left + 59) / 60; *cursor = g_vote_cursor; *mine = g_vote_mine; *result = g_vote_result;
+    for (int p = 0; p < 4; p++) votes[p] = p < MAXP ? g_votes[p] : 0;
+    *players = g_players; *me = g_me;
+    return 1;
+}
+int netplay_vote_key(void) { return g_vote_on ? g_vote_key : -1; }
+
 static void net_handle(const uint8_t* m, int len, const struct sockaddr_in* from) {
     if (len < 4 || m[0] != 'S' || m[1] != 'R') return;
     int p = g_is_host;
@@ -453,6 +587,20 @@ static void net_handle(const uint8_t* m, int len, const struct sockaddr_in* from
         send_peer(p, r, 12);
         break;
     }
+    case M_VOTE:  /* host: a guest's choice */
+        if (g_is_host && len >= 5 && m[3] == p && g_vote_on && !g_vote_result && m[4] <= VOTE_TRACKS) {
+            if (g_votes[p] != m[4]) rt_log("[vote] player %d votes for track %d", p + 1, m[4]);
+            g_votes[p] = m[4];
+        }
+        break;
+    case M_VOTES:  /* guest: the host's tally, seconds left and the result */
+        if (!g_is_host && len >= 12 && m[3] == 0) {
+            g_vote_left = m[4] * 60;
+            if (m[5] && !g_vote_result) rt_log("[vote] the room chose track %d", m[5]);
+            g_vote_result = m[5] <= VOTE_TRACKS ? m[5] : 0;
+            for (int q = 0; q < MAXP; q++) g_votes[q] = m[8 + q] <= VOTE_TRACKS ? m[8 + q] : 0;
+        }
+        break;
     case M_PONG: {
         if (len != 12 || m[3] != p) return;
         uint64_t sent = 0, now = platform_now_ns();
@@ -539,6 +687,7 @@ static void net_frame(GcPad* pads) {
     uint32_t f = g_frame + 1;
     GcPad local;
     input_get_pad(0, &local);
+    vote_frame(&local);
     g_local_upto = f + (uint32_t)g_delay;
     auto_spin_pad(g_me, &local, g_local_upto);  /* the frame it is for */
     pack(&local, g_in[g_me][g_local_upto % RING]);
@@ -1048,7 +1197,6 @@ static int menu_screen(uint32_t* work) {
     return -1;
 }
 #define SCREEN_MAIN_MENU 0x0F  /* Normal Race, Story, Tag, Survival, ... (0x0E is the step between it and the title) */
-static int g_reached_tracks;  /* the session's start has reached the main menu (the start-up presses stop) */
 /* the racer driven by controller port p has crossed the finish line (the game hands it to the CPU: +0xBC = 1) */
 static unsigned finish_mask;
 static int racer_finished(int p) {
@@ -1074,6 +1222,12 @@ static void online_rules(GcPad* pads) {
     static const GcPad neutral = {0, 0x80, 0x80, 0x80, 0x80, 0, 0};
     uint32_t work = 0;
     int screen = menu_screen(&work);
+    {   /* SR_MENULOG=1: each menu screen change, with the menu work address (mapping menus for stage voting) */
+        static int last = -2, on = -1;
+        if (on < 0) on = getenv("SR_MENULOG") != NULL;
+        if (on && screen != last) rt_log("[menu] frame %u: screen %02X work %08X", g_frame + 1, screen & 0xFF, work);
+        last = screen;
+    }
     if (screen == SCREEN_PLAYER_ENTRY && work >= 0x80000000u && work < 0x81C00000u) {
         /* the same character for several players (user, 2026-11-14): Player Entry's own task (update fn 8193D3AC,
          * work = the menu work + 0x80) marks a picked character in a byte table at its work + 0x20 + character

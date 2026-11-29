@@ -12,7 +12,7 @@ Nothing goes public (main, release, deployed server) without the user's OK.
 | --- | --- | --- |
 | 1 | Quick wins: docs/MULTIPLAYER.md, in-race connection box, check-digit codes, same-house join of an internet room | implemented, PC-tested (see below); pictures wait for the user's OK |
 | 2 | Lobby + relay server (own protocol, up to 4 players, one socket per client, counts-only HTTPS status) | implemented, PC-tested (docs/notes/online-relay.md); not deployed |
-| 3 | Four-player online on the relay (main already has the 4P transport, rooms limited by LAN_ROOM_LIMIT 2) | in progress: 3-4P rooms, own picture, departures, ready ticks PC-tested (below); stage voting next |
+| 3 | Four-player online on the relay (main already has the 4P transport, rooms limited by LAN_ROOM_LIMIT 2) | in progress: 3-4P rooms, own picture, departures, ready ticks, stage voting PC-tested (below); hardware and crossplay next |
 | 4 | Native online menus: Quick Race, Browse rooms, Create room, Join private room, Direct, LAN | after 3 |
 | 5 | Website, README, launcher: headline, three steps, feature cards, one legal line, Online Now box | after the server runs |
 | 6 | Speed and reliability: split device, sync, latency, loss, jitter, buffering, relay time; NAT matrix; desync files | ongoing |
@@ -45,6 +45,22 @@ Nothing goes public (main, release, deployed server) without the user's OK.
 - Tests (`tools/test_online_room.py --mode relay`, all copies on one PC, minimized and silent): 4 players and
   3 players, 5,400 equal input/checksum records each; `--leave-at 5000 --finish`: player 4 killed at frame 5,000,
   the three others saw "left" at the same frame and raced to the finish, all checksums equal (results below).
+- **Stage voting** (netplay.c `vote_frame`, menu.cpp `vote_box`). Track Select facts (RAM dumps of scripted presses,
+  2026-11-28, `SR_MENULOG=1` logs each menu screen): a row of 8 tracks, the cursor stops at both ends; A opens a
+  second choice, the track (top) or its pair (bottom); u32 **81A16CA8** = the stage chosen now, 1-16 (pairs k / k+8:
+  Metal City / Night Chase, Egg Factory / Ice Factory 11, Digital Dimension / Babylon Guardian 15, SEGA Carnival /
+  SEGA Illusion 16 seen; 10, 12-14 by the same rule [likely]); byte **803E0FFE** non-zero while the pair choice is
+  open [likely: one run; heap address, check it after a race]. Rule Settings is below the row (Down).
+  Voting opens when the session reaches Track Select: each machine's own controller moves its choice (Left / Right
+  through 1, 9, 2, 10, ... 16; A votes) and the game hears nothing from it (the host's B still goes back). Guests
+  send M_VOTE 8 to the host; the host sends M_VOTES 9 (seconds left, result, every seat's vote) four times a second;
+  older builds ignore both. 15 s, or 1 s once everyone voted; most votes wins, a tie is drawn among the tied, no
+  votes keeps the track shown. The host's game then presses for itself every half second, each press chosen from
+  what the game shows now (row: Left / Right to the pair, A; pair choice: Up / Down, A) until Track Select closes.
+  These are ordinary host inputs, so every machine and a replay load the same track; nothing is written to game
+  memory. `SR_NOVOTE=1` turns it off (the host's controller drives Track Select as before).
+  Tested: two copies both voting Ice Factory reached Player Entry with stage 11; the 4-player relay harness race
+  (everyone votes Metal City) 5,400 equal records. Not tried with a controller by hand yet.
 - Known: some copies show a stray "COM" tag in the sky (a marker from another player's view); it was in the earlier
   four-player build too. Cosmetic, open.
 

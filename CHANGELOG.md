@@ -21,6 +21,9 @@
 - **Online: someone leaving no longer ends the race** for everyone in a room of 3 or 4. The others see "Player N
   left. The race goes on."; the racer of the player who left stops and places last. The host leaving still ends it.
 - **Online: back to the lobby** from F1 > Online during an online race (PC and Android).
+- **Online: vote for the track.** At Track Select everyone picks one of the 16 tracks with Left / Right and A on
+  their own controller; after 15 seconds (or once everyone voted) the most votes wins, a tie is drawn, and the
+  game goes to that track by itself. Relay rooms show who is ready.
 
 ## v0.10.2: Switch online fix (2026-11-26)
 

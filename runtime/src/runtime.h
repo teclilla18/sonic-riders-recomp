@@ -98,6 +98,8 @@ int netplay_connection(int* rtt_ms, int* delay, int* level, int* bars); /* onlin
 int netplay_no_cpus(void);
 int netplay_solo_count(uint32_t n);
 void netplay_leave(void);
+int netplay_vote(int* seconds, int* cursor, int* mine, int* result, int votes[4], int* players, int* me);
+int netplay_vote_key(void);
 int online_racer_unfinished(uint32_t racer);
 
 /* di.c: DVD Interface (drive) model */

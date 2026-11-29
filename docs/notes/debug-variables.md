@@ -99,6 +99,8 @@ to 8 KB). "PC" = desktop build only. Details: grep the variable in this file and
   tab in the lobby. `SR_RELAYLOG=1`: relay data counters and the lobby's mode every 2-5 s. Test hooks
   `SR_LOBBY_TEST=relay-host|relay-public|relay-join:<10 digits>|relay-quick|relay-browse`
   (`tools/test_online_room.py --mode relay --relay-join code|quick|browse` starts a local server).
+- `SR_NOVOTE=1`: no stage vote at Track Select in an online session; the host's controller drives it (scripted
+  menu tests). `SR_MENULOG=1`: logs each menu screen change with the menu work address (`[menu] frame N: screen XX`).
 - `SR_NET_NAME=<name>`, `SR_NET_PEER=<name>` (set by the launcher's lobby: this and the other player's names, for the banners and the log).
 - `SR_OWNVIEW=0|1|2` (online own view: half picture / full screen with more above and below, default / zoomed), `SR_OVLOG=<frame>` (that frame's own-view 2D moves); docs/ONLINE.md "Own view".
 - `SR_RECORD=<file>`, `SR_REPLAY=<file>`, `SR_NET=host:[<addr>:]<port>` / `join:<addr>:<port>`, `SR_NET_PLAYERS=<2|3|4>` (direct test host), `SR_NET_DELAY`, `SR_NET_TIMEOUT`, `SR_NET_TEST_DESYNC=<frame>`, `SR_ONLINE_SAVE=1`, `SR_VIEW=<1|2|3|4>`. `SR_DET_SKIP=1` (with `SR_DETCLOCK`): the game's own 30 fps mode on every frame (testing; ONLINE.md 2026-11-15).

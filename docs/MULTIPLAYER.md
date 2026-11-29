@@ -104,6 +104,10 @@ messages are late, the other one waits for it. To keep a race smooth:
 - On a phone, a lower resolution helps.
 - Turn texture packs off for online races (their first loads can pause the game).
 
+**Choosing the track:** at Track Select everyone votes. Press Left / Right to pick one of the 16 tracks and A to
+vote. After 15 seconds, or as soon as everyone has voted, the track with the most votes wins (a tie is drawn) and
+the game goes there by itself.
+
 **If someone leaves** a race of 3 or 4, the others keep racing: you see *Player N left. The race goes on.* Their
 racer stops and places last. If the host leaves, the race ends for everyone. To leave yourself: settings menu,
 **Online**, *Leave and go back to the lobby* (PC and Android); on Switch, close the app.
