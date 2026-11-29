@@ -51,6 +51,17 @@ func (b *bucket) take(now time.Time, rate, cost float64) bool {
 	return true
 }
 
+// Wrong private codes allowed per minute: with 10 random digits, guessing a room this way takes centuries.
+const (
+	badCodesPerMinute   = 5
+	badCodesPerIPMinute = 20
+)
+
+type badCount struct {
+	n     int
+	since time.Time
+}
+
 type Session struct {
 	token    uint64
 	addr     netip.AddrPort
@@ -65,6 +76,8 @@ type Session struct {
 	ready    bool
 	rttMs    int
 	search   time.Time // non-zero while looking for a quick race
+	badCodes int       // wrong private codes since badSince (badCodesPerMinute)
+	badSince time.Time
 	pkts     bucket
 	bytes    bucket
 }
@@ -121,13 +134,15 @@ type Server struct {
 	day       int
 	raceToday int
 	nextRoom  uint32
+	badIP     map[netip.Addr]*badCount // wrong private codes per internet address (homes share one)
 	dropped   uint64 // packets refused by limits or validation (logged as a count only)
+	Debug     func(why string, t byte, n int) // tests and -debug: why a packet was refused (no addresses)
 }
 
 func NewServer(lim Limits, send func(netip.AddrPort, []byte)) *Server {
 	s := &Server{lim: lim, send: send, sessions: map[uint64]*Session{}, byAddr: map[netip.AddrPort]*Session{},
 		perIP: map[netip.Addr]int{}, pre: map[netip.AddrPort]*bucket{}, rooms: map[uint32]*Room{},
-		codes: map[string]*Room{}, nextRoom: 1}
+		codes: map[string]*Room{}, nextRoom: 1, badIP: map[netip.Addr]*badCount{}}
 	s.keys[0], s.keys[1] = randBytes(32), randBytes(32)
 	return s
 }
@@ -141,6 +156,17 @@ func randBytes(n int) []byte {
 }
 
 func randU64() uint64 { return binary.LittleEndian.Uint64(randBytes(8)) }
+
+func (s *Server) refuse(why string, p []byte) {
+	s.dropped++
+	if s.Debug != nil {
+		t := byte(0)
+		if len(p) > 3 {
+			t = p[3]
+		}
+		s.Debug(why, t, len(p))
+	}
+}
 
 func (s *Server) cookie(key []byte, a netip.AddrPort, minute int64) []byte {
 	m := hmac.New(sha256.New, key)
@@ -190,7 +216,7 @@ func (s *Server) sendErr(to netip.AddrPort, code uint16, text string) {
 // Handle takes one datagram. Everything a client can send goes through here.
 func (s *Server) Handle(p []byte, from netip.AddrPort, now time.Time) {
 	if len(p) < headerSize || p[0] != 'R' || p[1] != 'R' || p[2] != protoVersion {
-		s.dropped++
+		s.refuse("bad header", p)
 		return
 	}
 	t := p[3]
@@ -199,16 +225,16 @@ func (s *Server) Handle(p []byte, from netip.AddrPort, now time.Time) {
 		return
 	}
 	if len(p) < headerSize+tokenSize {
-		s.dropped++
+		s.refuse("short", p)
 		return
 	}
 	ss := s.sessions[binary.LittleEndian.Uint64(p[4:12])]
 	if ss == nil || ss.addr != from {
-		s.dropped++
+		s.refuse("unknown token or wrong address", p)
 		return
 	}
 	if !ss.pkts.take(now, s.lim.PacketsPerSec, 1) || !ss.bytes.take(now, s.lim.BytesPerSec, float64(len(p))) {
-		s.dropped++
+		s.refuse("rate limit", p)
 		return
 	}
 	ss.last = now
@@ -224,7 +250,7 @@ func (s *Server) Handle(p []byte, from netip.AddrPort, now time.Time) {
 	case tList:
 		s.list(ss, body)
 	case tJoin:
-		s.join(ss, body)
+		s.join(ss, body, now)
 	case tLeave:
 		s.leave(ss, errHostLeft)
 	case tReady:
@@ -239,26 +265,26 @@ func (s *Server) Handle(p []byte, from netip.AddrPort, now time.Time) {
 	case tData:
 		s.data(ss, body)
 	default:
-		s.dropped++
+		s.refuse("unknown type", p)
 	}
 }
 
 func (s *Server) hello(p []byte, from netip.AddrPort, now time.Time) {
 	if len(p) != helloSize {
-		s.dropped++
+		s.refuse("hello size", p)
 		return
 	}
 	b := s.pre[from]
 	if b == nil {
 		if len(s.pre) > 4*s.lim.MaxSessions {
-			s.dropped++
+			s.refuse("too many addresses", p)
 			return
 		}
 		b = &bucket{}
 		s.pre[from] = b
 	}
 	if !b.take(now, s.lim.PrePerSecond, 1) {
-		s.dropped++
+		s.refuse("hello rate", p)
 		return
 	}
 	const off = headerSize
@@ -311,10 +337,15 @@ func (s *Server) drop(ss *Session) {
 
 func (s *Server) newCode() string {
 	for {
-		b := randBytes(codeLen)
 		c := make([]byte, codeLen)
-		for i := range b {
-			c[i] = codeDigits[int(b[i])&31]
+		for i := range c {
+			for {
+				v := randBytes(1)[0]
+				if v < 250 { // no modulo bias
+					c[i] = codeDigits[v%10]
+					break
+				}
+			}
 		}
 		if s.codes[string(c)] == nil {
 			return string(c)
@@ -422,7 +453,7 @@ func (s *Server) list(ss *Session, b []byte) {
 }
 
 // JOIN: kind u8 (0 = room id u32, 1 = code, 10 characters + 1)
-func (s *Server) join(ss *Session, b []byte) {
+func (s *Server) join(ss *Session, b []byte, now time.Time) {
 	var r *Room
 	switch {
 	case len(b) == 5 && b[0] == 0:
@@ -431,8 +462,24 @@ func (s *Server) join(ss *Session, b []byte) {
 			r = nil // a private room is only joined by its code
 		}
 	case len(b) == 1+codeLen+1 && b[0] == 1:
+		if now.Sub(ss.badSince) > time.Minute {
+			ss.badCodes, ss.badSince = 0, now
+		}
+		ip := s.badIP[ss.addr.Addr()]
+		if ss.badCodes >= badCodesPerMinute || (ip != nil && now.Sub(ip.since) <= time.Minute && ip.n >= badCodesPerIPMinute) {
+			s.sendErr(ss.addr, errBusy, "Too many wrong codes. Wait a minute, then try again.")
+			return
+		}
 		if c, ok := normalizeCode(string(b[1 : 1+codeLen])); ok {
 			r = s.codes[c]
+		}
+		if r == nil {
+			ss.badCodes++
+			if ip == nil || now.Sub(ip.since) > time.Minute {
+				ip = &badCount{since: now}
+				s.badIP[ss.addr.Addr()] = ip
+			}
+			ip.n++
 		}
 	default:
 		s.sendErr(ss.addr, errBadRequest, "That room could not be joined.")
@@ -499,7 +546,7 @@ func (s *Server) leave(ss *Session, why uint16) {
 func (s *Server) start(ss *Session, b []byte, now time.Time) {
 	r := ss.room
 	if r == nil || len(b) != 1 {
-		s.dropped++
+		s.refuse("start", b)
 		return
 	}
 	if ss.seat != 0 {
@@ -535,7 +582,7 @@ func (s *Server) raceDay(now time.Time) {
 // version (the lowest host ping, then the fullest); else it pairs two searching players (the one waiting longer hosts).
 func (s *Server) quick(ss *Session, b []byte, now time.Time) {
 	if len(b) != 3 {
-		s.dropped++
+		s.refuse("quick", b)
 		return
 	}
 	ss.rttMs = int(binary.LittleEndian.Uint16(b[1:]))
@@ -587,7 +634,7 @@ func (s *Server) quick(ss *Session, b []byte, now time.Time) {
 func (s *Server) data(ss *Session, b []byte) {
 	r := ss.room
 	if r == nil || len(b) < 2 || len(b)-1 > maxPayload {
-		s.dropped++
+		s.refuse("data outside a room or too long", b)
 		return
 	}
 	mask := b[0]
@@ -607,6 +654,11 @@ func (s *Server) Tick(now time.Time) {
 		} else if !ss.search.IsZero() && now.Sub(ss.search) > s.lim.SearchTimeout {
 			ss.search = time.Time{}
 			s.sendErr(ss.addr, errNoMatch, "Nobody else is searching right now. Try again, or create a room.")
+		}
+	}
+	for a, b := range s.badIP {
+		if now.Sub(b.since) > time.Minute {
+			delete(s.badIP, a)
 		}
 	}
 	for a, b := range s.pre {

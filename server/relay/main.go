@@ -36,6 +36,7 @@ func main() {
 	flag.IntVar(&lim.MaxSessions, "max-sessions", lim.MaxSessions, "most players connected at once")
 	flag.IntVar(&lim.MaxRooms, "max-rooms", lim.MaxRooms, "most rooms at once")
 	flag.IntVar(&lim.SessionsPerIP, "sessions-per-ip", lim.SessionsPerIP, "most players behind one internet address")
+	debug := flag.Bool("debug", false, "log why each refused packet was refused (type and size only)")
 	flag.Parse()
 
 	pc, err := net.ListenPacket("udp", *udpAddr)
@@ -47,6 +48,9 @@ func main() {
 	_ = conn.SetWriteBuffer(4 << 20)
 
 	srv := NewServer(lim, func(to netip.AddrPort, b []byte) { _, _ = conn.WriteToUDPAddrPort(b, to) })
+	if *debug {
+		srv.Debug = func(why string, t byte, n int) { log.Printf("refused: %s (type %d, %d bytes)", why, t, n) }
+	}
 	started := time.Now().UTC()
 
 	var mu sync.Mutex

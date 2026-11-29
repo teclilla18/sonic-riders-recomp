@@ -25,6 +25,7 @@
 #include "settings.h"
 #include "lan_lobby.h"
 #include "inet.h"
+#include "relay.h"
 #include "online_boot.h"
 #include "net_compat.h"
 #ifdef __SWITCH__
@@ -926,7 +927,7 @@ void tab_online() {
 #define PAD_WIDE ImVec2(100,48)
 #define PAD_FONT 1.0f
 #endif
-static bool code_pad(const char* title,char* typed,size_t cap) {
+static bool code_pad(const char* title,char* typed,size_t cap,bool room=false) {
     bool ok=false;
     bool open=ImGui::BeginPopupModal(title,nullptr,ImGuiWindowFlags_AlwaysAutoResize);
 #if !defined(__SWITCH__) && !defined(SR_PHONE)
@@ -940,20 +941,21 @@ static bool code_pad(const char* title,char* typed,size_t cap) {
     if (open) {
         ImGui::SetWindowFontScale(PAD_FONT);
         char pretty[40]; inet_code_pretty(typed,pretty,sizeof pretty);
-        ImGui::TextWrapped("Type the numbers your friend sees (11 or 16; older codes have 10 or 15).");
+        ImGui::TextWrapped(room?"Type the room code: 10 numbers.":"Type the numbers your friend sees (11 or 16; older codes have 10 or 15).");
+        const size_t most=room?10:16;
         ImGui::Text("%s_",pretty);
         {   /* PC keyboard: the number row and the number pad type (SDL text input, overlay_text), Backspace deletes */
             ImGuiIO& io=ImGui::GetIO();
             for (int k=0;k<io.InputQueueCharacters.Size;k++) {
                 ImWchar c=io.InputQueueCharacters[k]; size_t n=strlen(typed);
-                if (c>='0' && c<='9' && n<16 && n+1<cap) { typed[n]=(char)c; typed[n+1]=0; }
+                if (c>='0' && c<='9' && n<most && n+1<cap) { typed[n]=(char)c; typed[n+1]=0; }
             }
             if (ImGui::IsKeyPressed(ImGuiKey_Backspace)) { size_t n=strlen(typed); if (n) typed[n-1]=0; }
         }
         const char* keys="1234567890";
         for (int i=0;keys[i];i++) {
             ImGui::PushID(2000+i); char label[2]={keys[i],0};
-            if (ImGui::Button(label,PAD_KEY)) { size_t n=strlen(typed); if (n<16 && n+1<cap) { typed[n]=keys[i]; typed[n+1]=0; } }
+            if (ImGui::Button(label,PAD_KEY)) { size_t n=strlen(typed); if (n<most && n+1<cap) { typed[n]=keys[i]; typed[n+1]=0; } }
             if (i%3!=2 && i!=9) ImGui::SameLine();
             ImGui::PopID();
         }
@@ -966,11 +968,11 @@ static bool code_pad(const char* title,char* typed,size_t cap) {
             char clean[64]; size_t k=0;
             for (; c && *c && k+1<sizeof clean; c++) if (strchr("0123456789OoIiLl",*c)) clean[k++]=*c;
             clean[k]=0;
-            int n=inet_code_digits(clean,d,sizeof d); if (n<0) n=0; if (n>16) n=16;
+            int n=inet_code_digits(clean,d,sizeof d); if (n<0) n=0; if (n>(int)most) n=(int)most;
             snprintf(typed,cap,"%.*s",n,d);
         }
 #endif
-        ImGui::BeginDisabled(!inet_code_complete(typed));
+        ImGui::BeginDisabled(room?strlen(typed)!=10:!inet_code_complete(typed));
         if (ImGui::Button("OK",PAD_WIDE)) { ok=true; ImGui::CloseCurrentPopup(); }
         ImGui::EndDisabled();
         ImGui::SameLine();
@@ -1044,6 +1046,77 @@ static void internet_lobby(const LanLobby* v,bool focus_start) {
     if (v->state!=LAN_STARTING && ImGui::Button("Leave race")) lan_lobby_leave();
 }
 
+static void room_code_text(const char* code,char* out,size_t cap) { /* 12345-67890 */
+    snprintf(out,cap,"%.5s-%.5s",code,strlen(code)>5?code+5:"");
+}
+/* Through the online server (relay.c): nobody types an address, nobody's address is shown to anyone. */
+static void server_lobby(const LanLobby* v,bool focus_start) {
+    static char typed[24];
+    static uint64_t last_list;
+    const RelayInfo* r=relay_info();
+    if (v->state==LAN_IDLE) {
+        if (!lan_lobby_relay() && !v->error[0] && g_settings.online_name[0]) lan_lobby_relay_open(g_settings.online_name);
+        if (!g_settings.online_name[0]) { ImGui::TextWrapped("Choose your online name first."); return; }
+        if (!lan_lobby_relay()) {
+            if (ImGui::Button("Try again")) lan_lobby_relay_open(g_settings.online_name);
+            return;
+        }
+        if (r->state!=RELAY_ONLINE) { ImGui::TextWrapped("Connecting to the online server..."); return; }
+        if (r->counts_ok)
+            ImGui::Text("%d %s online  |  %d open %s  |  %d racing",r->players_online,r->players_online==1?"player":"players",
+                        r->public_rooms,r->public_rooms==1?"room":"rooms",r->players_racing);
+        if (r->error[0]) ImGui::TextWrapped("%s",r->error);
+        ImGui::Spacing();
+        if (r->searching) {
+            ImGui::TextWrapped("Looking for a race...");
+            if (ImGui::Button("Stop looking")) lan_lobby_relay_quick(0);
+        } else if (ImGui::Button("Quick race")) lan_lobby_relay_quick(1);
+        ImGui::SameLine();
+        if (ImGui::Button("Create a room")) lan_lobby_relay_create(1);
+        ImGui::SameLine();
+        if (ImGui::Button("Private room")) lan_lobby_relay_create(0);
+        ImGui::SameLine();
+        if (ImGui::Button("Join with a room code")) { typed[0]=0; ImGui::OpenPopup("Room code"); }
+        if (code_pad("Room code",typed,sizeof typed,true)) lan_lobby_relay_join(typed);
+        heading("Open rooms");
+        uint64_t now=platform_now_ns();
+        if (now-last_list>3000000000ull) { last_list=now; lan_lobby_relay_list(0); }
+        int shown=0;
+        for (int i=0;i<r->rooms_n;i++) {
+            ImGui::PushID(3000+i);
+            const char* why=!r->rooms[i].same?"another version":r->rooms[i].racing?"racing":
+                            r->rooms[i].players>=r->rooms[i].seats?"full":NULL;
+            ImGui::BeginDisabled(why!=NULL);
+            if (ImGui::Button("Join")) lan_lobby_relay_join_room(r->rooms[i].id);
+            ImGui::EndDisabled();
+            ImGui::SameLine();
+            ImGui::Text("%s's room  %d/%d%s%s",r->rooms[i].host,r->rooms[i].players,r->rooms[i].seats,why?"  ":"",why?why:"");
+            ImGui::PopID();
+            shown++;
+        }
+        if (!shown) ImGui::TextWrapped("No open rooms right now. Create one, or press Quick race.");
+        return;
+    }
+    if (r->code[0] && v->state==LAN_HOSTING) {
+        char code[16]; room_code_text(r->code,code,sizeof code);
+        ImGui::Text("Private room code:");
+        ImGui::SetWindowFontScale(2.0f); ImGui::Text("%s",code); ImGui::SetWindowFontScale(1.0f);
+        ImGui::TextWrapped("Friends type this code to join. It does not contain your address.");
+    }
+    for (int i=0;i<v->players;i++) ImGui::Text("Player %d: %s",i+1,v->names[i]);
+    if (v->state==LAN_HOSTING) {
+        if (v->players<2) ImGui::TextWrapped("Waiting for a player to join...");
+        else {
+            ImGui::Text("Ping %d ms (through the online server)",v->rtt_ms);
+            if (focus_start) ImGui::SetKeyboardFocusHere();
+            if (ImGui::Button("Start race")) lan_lobby_start();
+        }
+    } else if (v->state==LAN_JOINING) ImGui::TextWrapped("Joining the room...");
+    else if (v->state==LAN_JOINED) { ImGui::TextWrapped("Waiting for the host to start..."); ImGui::Text("Ping %d ms",v->rtt_ms); }
+    else ImGui::TextWrapped("Starting...");
+    if (v->state!=LAN_STARTING && ImGui::Button("Leave room")) lan_lobby_leave();
+}
+
 void lobby_window() {
     static bool initialized;
     if (!initialized) { lan_lobby_open(); initialized=true; }
@@ -1072,6 +1145,26 @@ void lobby_window() {
                 else if (v->state==LAN_HOSTING && v->players==target && v->samples>=12) lan_lobby_start();
             } else if (!strncmp(test,"inet-join:",10) && v->state==LAN_IDLE && !v->error[0]) {
                 lan_lobby_join_inet(test+10,g_settings.online_name[0]?g_settings.online_name:"Test joiner");
+            } else if (!strncmp(test,"relay-",6)) {  /* through the online server (SR_RELAY=host:port) */
+                const RelayInfo* r=relay_info();
+                static uint64_t asked;
+                uint64_t now=platform_now_ns();
+                const char* nm=g_settings.online_name[0]?g_settings.online_name:"Test player";
+                if (!lan_lobby_relay() && v->state==LAN_IDLE && !v->error[0]) lan_lobby_relay_open(nm);
+                else if (lan_lobby_relay() && r->state==RELAY_ONLINE && v->state==LAN_IDLE && !r->in_room &&
+                         now-asked>2000000000ull) {
+                    asked=now;
+                    if (!strcmp(test,"relay-host")) lan_lobby_relay_create(0);
+                    else if (!strcmp(test,"relay-public")) lan_lobby_relay_create(1);
+                    else if (!strncmp(test,"relay-join:",11)) lan_lobby_relay_join(test+11);
+                    else if (!strcmp(test,"relay-quick")) { if (!r->searching) lan_lobby_relay_quick(1); }
+                    else if (!strcmp(test,"relay-browse")) {
+                        int joined=0;
+                        for (int i=0;i<r->rooms_n && !joined;i++) if (r->rooms[i].same && !r->rooms[i].racing &&
+                                r->rooms[i].players<r->rooms[i].seats) { lan_lobby_relay_join_room(r->rooms[i].id); joined=1; }
+                        if (!joined) lan_lobby_relay_list(0);
+                    }
+                } else if (v->state==LAN_HOSTING && v->players==target && v->samples>=12) lan_lobby_start();
             } else if (!strcmp(test,"offline")) {
                 lan_lobby_leave(); lan_lobby_close(); online_lobby_finish(nullptr,nullptr,nullptr);
             }
@@ -1139,14 +1232,24 @@ void lobby_window() {
     }
     if (v->error[0]) ImGui::TextWrapped("%s",v->error);
     ImGui::Spacing();
-    static int internet;
-    if (v->inet && v->state!=LAN_IDLE) internet=1;
+    /* 0 home network, 1 internet code (direct), 2 online server (shown first when this build has one) */
+    static int internet=-1;
+    bool has_server=relay_default_server()[0]!=0;
+    if (internet<0) internet=has_server?2:0;
+    if (lan_lobby_relay() && v->state!=LAN_IDLE) internet=2;
+    else if (v->inet && v->state!=LAN_IDLE) internet=1;
     ImGui::BeginDisabled(v->state!=LAN_IDLE);
-    if (ImGui::RadioButton("Home network",!internet)) internet=0;
+    if (has_server) {
+        if (ImGui::RadioButton("Online",internet==2)) internet=2;
+        ImGui::SameLine();
+    }
+    if (ImGui::RadioButton("Home network",internet==0)) internet=0;
     ImGui::SameLine();
-    if (ImGui::RadioButton("Internet",internet)) internet=1;
+    if (ImGui::RadioButton(has_server?"Direct code":"Internet",internet==1)) internet=1;
     ImGui::EndDisabled();
-    if (internet) internet_lobby(v,focus_start);
+    if (internet!=2 && lan_lobby_relay() && v->state==LAN_IDLE) lan_lobby_leave(); /* left the Online tab */
+    if (internet==2) server_lobby(v,focus_start);
+    else if (internet==1) internet_lobby(v,focus_start);
     else if (v->state==LAN_IDLE) {
         ImGui::BeginDisabled(!g_settings.online_name[0]);
         if (ImGui::Button("Host a race")) { settings_apply(); lan_lobby_host(g_settings.online_name); }

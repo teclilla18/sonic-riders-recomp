@@ -1,0 +1,54 @@
+/* Online relay client (RRLY v1, server/relay, docs/notes/online-relay.md). It rides on inet.c's one UDP socket:
+ * the lobby and netplay keep their own protocols and see each other seat as a virtual address
+ * (127.88.0.<seat+1>:7777); relay.c wraps what they send into DATA for the server and unwraps FROM.
+ * Lobby thread only until the socket is handed to netplay; after that, only netplay calls relay_wrap /
+ * relay_unwrap. No other player ever learns this device's address. */
+#pragma once
+#include <stdint.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
+enum { RELAY_OFF, RELAY_CONNECTING, RELAY_ONLINE, RELAY_FAILED };
+enum { RELAY_SEATS = 4, RELAY_NAME = 21 };
+typedef struct {
+    int state;               /* RELAY_* */
+    int counts_ok;           /* counts below are from the server (else unknown: never shown as zero) */
+    int players_online, public_rooms, players_racing, races_today;
+    int rtt_ms;              /* to the server, -1 unknown */
+    char error[192];         /* the server's last error, in plain words; empty = none */
+    int error_code;
+    int in_room, seat, room_state, seats, count, searching;
+    uint32_t room_id;
+    char code[12];           /* private room: 10 digits; empty for a public room */
+    char names[RELAY_SEATS][RELAY_NAME];
+    int used[RELAY_SEATS], ready[RELAY_SEATS];
+    int rooms_total, rooms_n;  /* last ROOMS answer */
+    struct { uint32_t id; char host[RELAY_NAME]; int players, seats, racing, same, ping; } rooms[8];
+} RelayInfo;
+
+const char* relay_default_server(void);            /* SR_RELAY, else the built-in server ("" = none yet) */
+int relay_begin(const char* server, const char* name); /* needs inet_open_plain(); 1 = started */
+const RelayInfo* relay_info(void);                  /* the state as last polled (no side effects) */
+const RelayInfo* relay_poll(void);                  /* lobby thread, each frame: handshake, keepalive, timeouts */
+void relay_end(void);                               /* leave the room and forget the session */
+int relay_active(void);
+void relay_create(int is_public, int seats);
+void relay_join_code(const char* code);
+void relay_join_id(uint32_t id);
+void relay_quick(int on);
+void relay_list(int page);
+void relay_leave(void);
+void relay_set_ready(int ready);
+void relay_race(int racing);                        /* host: 1 = the race starts, 0 = back in the room */
+void relay_seat_addr(int seat, void* sockaddr_in_out); /* the virtual address of a seat */
+int relay_seat_of(const void* sockaddr_in);         /* -1 when not a virtual seat address */
+/* Datagram from the socket: returns the payload length (from = the sender's virtual address) for DATA from a
+ * player, 0 when it was the server's own message (handled), -1 when it was not from the server at all. */
+int relay_unwrap(unsigned char* b, int n, void* from_sockaddr_in);
+/* Wraps a payload for a virtual seat address; returns the bytes to send to relay_server(), or 0 when `to` is not a
+ * seat address. */
+int relay_wrap(const void* payload, int n, const void* to_sockaddr_in, unsigned char* out, int cap);
+const void* relay_server(void);                     /* struct sockaddr_in* of the server */
+#ifdef __cplusplus
+}
+#endif

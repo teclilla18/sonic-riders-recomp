@@ -1,6 +1,7 @@
 /* Internet play helpers: STUN (RFC 5389 binding requests on the game's own socket), UPnP IGD port mapping on a
  * worker thread, invite codes, and the lobby -> netplay socket handoff. No server of ours is involved. */
 #include "inet.h"
+#include "relay.h"
 #include "runtime.h"
 #include <stdatomic.h>
 #include <stdio.h>
@@ -407,6 +408,14 @@ static int stun_handle(const uint8_t* b, int n, const struct sockaddr_in* from) 
 static Sock sock(void) { return (Sock)atomic_load(&g_sock); }
 static void finish_code(void);
 
+static int plain; /* relay mode: any free port, no address search, no router mapping */
+int inet_open_plain(void) {
+    if (sock() != BAD) return 1;
+    plain = 1;
+    int ok = inet_open();
+    plain = 0;
+    return ok;
+}
 int inet_open(void) {
     if (sock() != BAD) return 1;
     memset(&info, 0, sizeof info);
@@ -416,9 +425,9 @@ int inet_open(void) {
     }
     Sock s = BAD;
     const char* test = getenv("SR_INET_TEST_IP");
-    int loopback = test && !strcmp(test, "127.0.0.1");
+    int loopback = test && !strcmp(test, "127.0.0.1") && !plain;
     static const int ports[] = {INET_PORT, INET_PORT_ALT, 0};
-    for (int i = 0; i < (loopback ? 3 : 2) && s == BAD; i++) {
+    for (int i = plain ? 2 : 0; i < (loopback || plain ? 3 : 2) && s == BAD; i++) {
         s = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
         if (s == BAD) return 0;
         nonblocking(s);
@@ -438,7 +447,7 @@ int inet_open(void) {
     info.open = 1;
     opened_ns = platform_now_ns();
     for (int i = 0; i < 2; i++) for (int k = 0; k < 12; k++) stun_tid[i][k] = (uint8_t)rnd64();
-    Ctx* c = loopback ? NULL : calloc(1, sizeof *c);
+    Ctx* c = loopback || plain ? NULL : calloc(1, sizeof *c);
     if (c) {
         c->local_port = info.local_port;
         atomic_store(&c->refs, 3); /* this file, the DNS thread, the UPnP thread */
@@ -449,7 +458,10 @@ int inet_open(void) {
     }
     static int registered;
     if (!registered) { registered = 1; rt_atexit(inet_atexit); }
-    if (loopback) {
+    if (plain) {
+        info.ready = 1;
+        rt_log("[inet] socket for the online server on UDP %d", info.local_port);
+    } else if (loopback) {
         info.ready = 1;
         finish_code();
     } else rt_log("[inet] internet socket on UDP %d; looking for this network's public address", info.local_port);
@@ -517,13 +529,22 @@ int inet_recv(unsigned char* b, int cap, void* from_v) {
         int n = (int)recvfrom(s, (char*)b, cap, 0, (struct sockaddr*)from, &fl);
         if (n < 0) return -1;
         if (n >= 20 && b[0] == 0x01 && stun_handle(b, n, from)) continue;
-        return n;
+        int r = relay_unwrap(b, n, from); /* the server's own messages are handled there; DATA comes out unwrapped */
+        if (r == 0) continue;
+        return r > 0 ? r : n;
     }
     return -1;
 }
 void inet_send(const void* b, int n, const void* to) {
     Sock s = sock();
-    if (s != BAD) sendto(s, (const char*)b, n, 0, (const struct sockaddr*)to, sizeof(struct sockaddr_in));
+    if (s == BAD) return;
+    if (relay_seat_of(to) >= 0) { /* another player through the online server */
+        unsigned char w[1600];
+        int k = relay_wrap(b, n, to, w, sizeof w);
+        if (k) sendto(s, (const char*)w, k, 0, (const struct sockaddr*)relay_server(), sizeof(struct sockaddr_in));
+        return;
+    }
+    sendto(s, (const char*)b, n, 0, (const struct sockaddr*)to, sizeof(struct sockaddr_in));
 }
 void inet_close(void) {
     intptr_t s = atomic_exchange(&g_sock, (intptr_t)-1);

@@ -347,14 +347,41 @@ func TestMalformedPacketsAreDropped(t *testing.T) {
 }
 
 func TestCodes(t *testing.T) {
-	for in, want := range map[string]string{"ab1cd-ef2gh": "AB1CDEF2GH", "o1il0 abcde": "0111" + "0ABCDE"} {
+	for in, want := range map[string]string{"12345-67890": "1234567890", "o1il0 98765": "0111098765"} {
 		if got, ok := normalizeCode(in); !ok || got != want {
 			t.Errorf("%q -> %q %v", in, got, ok)
 		}
 	}
-	for _, bad := range []string{"", "ABCDEFGHJ", "ABCDEFGHJKM", "ABCDE-FGHJU"} {
+	for _, bad := range []string{"", "123456789", "12345678901", "12345-6789A"} {
 		if _, ok := normalizeCode(bad); ok {
 			t.Errorf("%q accepted", bad)
 		}
+	}
+}
+
+func TestWrongCodesAreLimited(t *testing.T) {
+	h := newHarness(t)
+	host := h.connect(1, 7, "Sonic")
+	host.send(tCreate, create(false, 2)...)
+	code := roomCode(host.last(tRoom))
+	g := h.connect(2, 7, "Guesser")
+	wrong := "0000000000"
+	if wrong == code {
+		wrong = "1111111111"
+	}
+	for i := 0; i < badCodesPerMinute; i++ {
+		g.send(tJoin, append([]byte{1}, append([]byte(wrong), 0)...)...)
+		if e := g.last(tError); e == nil || binary.LittleEndian.Uint16(e[4:]) != errNoRoom {
+			t.Fatalf("try %d: expected no room", i)
+		}
+	}
+	g.send(tJoin, append([]byte{1}, append([]byte(code), 0)...)...)
+	if e := g.last(tError); e == nil || binary.LittleEndian.Uint16(e[4:]) != errBusy {
+		t.Fatal("the right code after too many wrong ones should wait")
+	}
+	h.now = h.now.Add(61 * time.Second)
+	g.send(tJoin, append([]byte{1}, append([]byte(code), 0)...)...)
+	if g.last(tRoom) == nil {
+		t.Fatal("after a minute the right code should work")
 	}
 }

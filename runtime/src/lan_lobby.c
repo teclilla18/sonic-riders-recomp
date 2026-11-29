@@ -4,6 +4,7 @@
 #include "net_compat.h"
 #include "runtime.h"
 #include "inet.h"
+#include "relay.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -181,7 +182,10 @@ static int sid_ok(const unsigned char* b,int n) { /* bytes 6..13 */
     return s==sid;
 }
 
+static int relay_mode, relay_seated; /* through the online server (relay.c); seated = the room is set up here */
 static void close_session(void) {
+    if (relay_mode && !handed) relay_end();
+    relay_mode=relay_seated=0;
     if (inet_mode) { if (!handed) inet_close(); }
     else if (session!=BAD) closesocket(session);
     session=BAD;
@@ -330,6 +334,7 @@ void lan_lobby_close(void) { close_session(); if (discovery!=BAD) closesocket(di
 void lan_lobby_start(void) {
     if (v.state!=LAN_HOSTING || v.players<2) return;
     v.state=LAN_STARTING; starting=platform_now_ns(); tick=0;
+    if (relay_mode) relay_race(1);
     if (inet_mode) rt_log("[lobby] starting: ping %d ms, jitter %d ms (%d samples), input delay %d frames%s",
                           v.rtt_ms,v.jitter_ms,v.samples,v.delay,v.delay_manual?" (chosen by hand)":" (automatic)");
 }
@@ -385,7 +390,7 @@ static int read_members(const unsigned char* b,int n) {
 
 static void expire_peers(uint64_t now) {
     for (int p=1; p<v.players;) {
-        if (now-peers[p].heard<=6000000000ull) { p++; continue; }
+        if (peers[p].heard>=now || now-peers[p].heard<=6000000000ull) { p++; continue; } /* heard may be newer than now */
         rt_log("[lobby] lost %s",v.names[p]);
         remove_peer(p);
         if (inet_mode) update_delay();
@@ -434,6 +439,7 @@ static void inet_packet(const unsigned char* b,int n,const struct sockaddr_in* f
             }
             pend_heard=now;
             ssend(packet(WAIT),from);
+            if (relay_mode) lan_lobby_answer(1); /* the server already checked the version and the room's seats */
         } else if (v.state==LAN_HOSTING && slot && t==LEAVE && sid_ok(b,n)) {
             rt_log("[lobby] %s left",v.names[slot]); remove_peer(slot); update_delay(); list();
         }
@@ -463,11 +469,11 @@ static void inet_packet(const unsigned char* b,int n,const struct sockaddr_in* f
 }
 static void inet_timers(uint64_t now) {
     const InetInfo* in=inet_info();
-    if (in->ready && v.inet_ready && strcmp(v.my_code,in->code)) { /* the network moved our port: a new code */
+    if (!relay_mode && in->ready && v.inet_ready && strcmp(v.my_code,in->code)) { /* the network moved our port: a new code */
         snprintf(v.my_code,sizeof v.my_code,"%s",in->code);
         snprintf(v.note,sizeof v.note,"Your code changed because your network moved the game's port. Send the new code.");
     }
-    if (in->ready && !v.inet_ready) {
+    if (!relay_mode && in->ready && !v.inet_ready) {
         v.inet_ready=1; snprintf(v.my_code,sizeof v.my_code,"%s",in->code); snprintf(v.note,sizeof v.note,"%s",in->note);
         if (!in->code[0] && v.state==LAN_HOSTING) fail(in->note);
     }
@@ -502,8 +508,50 @@ static void inet_timers(uint64_t now) {
     }
 }
 
+/* ---- through the online server (relay.c): the same lobby, every packet carried by the server */
+int lan_lobby_relay_open(const char* name) {
+    if (v.state!=LAN_IDLE || relay_mode) return relay_mode;
+    const char* srv=relay_default_server();
+    if (!srv[0]) { snprintf(v.error,sizeof v.error,"No online server is set up in this version yet."); return 0; }
+    lan_clean_name(my_name,name); if (!my_name[0]) return 0;
+    inet_reset();
+    if (!inet_open_plain()) { inet_mode=0; v.inet=0; fail("Could not open a network socket. Close other copies of the game."); return 0; }
+    relay_mode=1; relay_seated=0; v.inet_ready=1; v.error[0]=0; v.my_code[0]=0; v.note[0]=0;
+    relay_begin(srv,my_name);
+    return 1;
+}
+int lan_lobby_relay(void) { return relay_mode; }
+void lan_lobby_relay_create(int is_public) { if (relay_mode && v.state==LAN_IDLE) relay_create(is_public,LAN_ROOM_LIMIT); }
+void lan_lobby_relay_join(const char* code) { if (relay_mode && v.state==LAN_IDLE) relay_join_code(code); }
+void lan_lobby_relay_join_room(uint32_t id) { if (relay_mode && v.state==LAN_IDLE) relay_join_id(id); }
+void lan_lobby_relay_quick(int on) { if (relay_mode && v.state==LAN_IDLE) relay_quick(on); }
+void lan_lobby_relay_list(int page) { if (relay_mode) relay_list(page); }
+static void relay_step(uint64_t now) {
+    const RelayInfo* r=relay_poll();
+    if (r->state==RELAY_FAILED) { fail(r->error); return; }
+    if (r->state!=RELAY_ONLINE) return;
+    if (!relay_seated && r->in_room && v.state==LAN_IDLE) {
+        relay_seated=1;
+        if (r->seat==0) { /* we host: the room's other seats join us through the server */
+            v.state=LAN_HOSTING; v.me=0; v.players=1; tick=0;
+            snprintf(v.names[0],LAN_NAME,"%s",my_name);
+            snprintf(v.my_code,sizeof v.my_code,"%s",r->code);
+            rt_log("[lobby] hosting through the online server%s",r->code[0]?" (private room)":"");
+        } else {
+            relay_seat_addr(0,&host); code_ip=ntohl(host.sin_addr.s_addr); code_pub_ip=0;
+            inet_ntop(AF_INET,&host.sin_addr,v.host_ip,sizeof v.host_ip);
+            v.state=LAN_JOINING; v.me=1; joining=now; tick=0;
+            rt_log("[lobby] joining a room through the online server (seat %d)",r->seat+1);
+        }
+    } else if (relay_seated && !r->in_room && (v.state==LAN_HOSTING || v.state==LAN_JOINING || v.state==LAN_JOINED)) {
+        fail(r->error[0]?r->error:"The room closed.");
+    }
+}
+
 const LanLobby* lan_lobby_poll(void) {
     uint64_t now=platform_now_ns();
+    if (relay_mode && !handed) relay_step(now);
+    { static uint64_t dbg; if (getenv("SR_RELAYLOG") && now-dbg>2000000000ull) { dbg=now; rt_log("[lobby-dbg] inet=%d relay=%d state=%d players=%d handed=%d sid=%d",inet_mode,relay_mode,v.state,v.players,handed,sid!=0); } }
     use_local_address();
     for (int s=0;s<2;s++) for (int budget=0;budget<32;budget++) {
         unsigned char b[512]; struct sockaddr_in from; socklen_t fl=sizeof from;

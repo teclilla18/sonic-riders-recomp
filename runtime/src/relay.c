@@ -1,0 +1,344 @@
+/* Online relay client: see relay.h and docs/notes/online-relay.md. Our own protocol (RRLY v1). */
+#define _CRT_RAND_S
+#include "relay.h"
+#include "inet.h"
+#include "net_compat.h"
+#include "runtime.h"
+#include <stdatomic.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#ifdef _WIN32
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#else
+#include <arpa/inet.h>
+#include <netdb.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#endif
+#ifdef __SWITCH__
+#include <switch.h>
+#endif
+
+extern const char g_build_version[];
+
+enum { T_HELLO = 1, T_COOKIE, T_WELCOME, T_KEEPALIVE, T_COUNTS, T_CREATE = 10, T_ROOM, T_LIST, T_ROOMS, T_JOIN, T_ERROR,
+       T_LEAVE, T_READY, T_START, T_QUICK, T_DATA = 30, T_FROM };
+enum { HELLO_SIZE = 128, BUILD = 40, COOKIE = 16, CODE = 10, VIRT_NET = 0x7F580000u /* 127.88.0.0 */, VIRT_PORT = 7777 };
+
+static RelayInfo ri;
+static struct sockaddr_in server;
+static char server_name[128], my_name[RELAY_NAME];
+static uint8_t cookie[COOKIE], player_id[16];
+static uint64_t token, hello_last, keep_last, keep_sent, heard, started;
+static _Atomic int resolved; /* 0 resolving, 1 done, -1 failed */
+static uint32_t resolved_ip; static int resolved_port;
+static unsigned data_out, data_in, data_drop; static uint64_t stats_last; /* SR_RELAYLOG=1: every 5 s */
+
+const char* relay_default_server(void) {
+    const char* e = getenv("SR_RELAY");
+    if (e && *e) return e;
+    return ""; /* no public server yet: set when the user approves a deployment */
+}
+
+static void put16(uint8_t* p, unsigned v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
+static void put32(uint8_t* p, uint32_t v) { for (int i = 0; i < 4; i++) p[i] = (uint8_t)(v >> (8 * i)); }
+static void put64(uint8_t* p, uint64_t v) { for (int i = 0; i < 8; i++) p[i] = (uint8_t)(v >> (8 * i)); }
+static unsigned get16(const uint8_t* p) { return p[0] | p[1] << 8; }
+static uint32_t get32(const uint8_t* p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
+static uint64_t get64(const uint8_t* p) { return (uint64_t)get32(p) | (uint64_t)get32(p + 4) << 32; }
+static void field(uint8_t* dst, int cap, const char* s) { memset(dst, 0, cap); if (s) strncpy((char*)dst, s, cap - 1); }
+static void text(char* dst, int cap, const uint8_t* src, int n) { /* printable characters only */
+    int k = 0;
+    for (int i = 0; i < n && src[i] && k + 1 < cap; i++) if (src[i] >= 32 && src[i] < 127) dst[k++] = (char)src[i];
+    dst[k] = 0;
+}
+
+static void random_bytes(uint8_t* b, int n) {
+#ifdef _WIN32
+    for (int i = 0; i < n; i++) { unsigned v = 0; rand_s(&v); b[i] = (uint8_t)v; }
+#elif defined(__SWITCH__)
+    randomGet(b, n);
+#else
+    FILE* f = fopen("/dev/urandom", "rb");
+    size_t got = f ? fread(b, 1, n, f) : 0;
+    if (f) fclose(f);
+    for (int i = (int)got; i < n; i++) b[i] = (uint8_t)(platform_now_ns() >> (i % 8 * 8)) ^ (uint8_t)rand();
+#endif
+}
+
+/* An anonymous id kept next to settings.ini: the server uses it only to replace this device's older session (a
+ * phone that changed networks). Other players never see it. */
+static void load_player_id(void) {
+    char path[512];
+    snprintf(path, sizeof path, "%s", platform_settings_path());
+    char* slash = strrchr(path, '/'); char* back = strrchr(path, '\\');
+    if (back > slash) slash = back;
+    if (slash) snprintf(slash + 1, sizeof path - (slash + 1 - path), "online_id.txt");
+    else snprintf(path, sizeof path, "online_id.txt");
+    FILE* f = fopen(path, "rb");
+    char hex[40] = {0};
+    if (f) { size_t n = fread(hex, 1, 32, f); fclose(f); hex[n] = 0; }
+    int ok = strlen(hex) == 32;
+    for (int i = 0; ok && i < 16; i++) { unsigned v; ok = sscanf(hex + 2 * i, "%2x", &v) == 1; player_id[i] = (uint8_t)v; }
+    if (ok) return;
+    random_bytes(player_id, 16);
+    if ((f = fopen(path, "wb"))) { for (int i = 0; i < 16; i++) fprintf(f, "%02x", player_id[i]); fclose(f); }
+}
+
+static int platform_code(void) {
+#if defined(__ANDROID__)
+    return 3;
+#elif defined(__SWITCH__)
+    return 2;
+#elif defined(_WIN32)
+    return 1;
+#else
+    return 4;
+#endif
+}
+
+static void send_server(const uint8_t* b, int n) { inet_send(b, n, &server); }
+
+static int head(uint8_t* b, int type, int with_token) {
+    b[0] = 'R'; b[1] = 'R'; b[2] = 1; b[3] = (uint8_t)type;
+    if (!with_token) return 4;
+    put64(b + 4, token);
+    return 12;
+}
+
+static void send_hello(void) {
+    uint8_t b[HELLO_SIZE] = {0};
+    int n = head(b, T_HELLO, 0);
+    put64(b + n, (uint64_t)NET_COMPAT); n += 8;
+    field(b + n, BUILD, g_build_version); n += BUILD;
+    memcpy(b + n, player_id, 16); n += 16;
+    field(b + n, RELAY_NAME, my_name); n += RELAY_NAME;
+    b[n++] = (uint8_t)platform_code();
+    memcpy(b + n, cookie, COOKIE);
+    send_server(b, HELLO_SIZE);
+}
+
+static void send_simple(int type, const uint8_t* body, int len) {
+    if (ri.state != RELAY_ONLINE) return;
+    uint8_t b[64];
+    int n = head(b, type, 1);
+    if (len) memcpy(b + n, body, len);
+    send_server(b, n + len);
+}
+
+static int resolve_thread(void* unused) {
+    (void)unused;
+    char host[128]; int port = 7790;
+    snprintf(host, sizeof host, "%s", server_name);
+    char* colon = strrchr(host, ':');
+    if (colon) { port = atoi(colon + 1); *colon = 0; }
+    struct addrinfo hints, *res = NULL;
+    memset(&hints, 0, sizeof hints);
+    hints.ai_family = AF_INET; hints.ai_socktype = SOCK_DGRAM;
+    if (port > 0 && port < 65536 && !getaddrinfo(host, NULL, &hints, &res) && res) {
+        resolved_ip = ((struct sockaddr_in*)res->ai_addr)->sin_addr.s_addr; resolved_port = port;
+        freeaddrinfo(res);
+        atomic_store(&resolved, 1);
+    } else atomic_store(&resolved, -1);
+    return 0;
+}
+
+static void fail(const char* why) {
+    ri.state = RELAY_FAILED;
+    snprintf(ri.error, sizeof ri.error, "%s", why);
+    rt_log("[relay] %s", why);
+}
+
+int relay_begin(const char* server_addr, const char* name) {
+    if (!server_addr || !*server_addr) return 0;
+    memset(&ri, 0, sizeof ri);
+    ri.rtt_ms = -1;
+    token = 0; memset(cookie, 0, sizeof cookie);
+    snprintf(server_name, sizeof server_name, "%s", server_addr);
+    snprintf(my_name, sizeof my_name, "%s", name && *name ? name : "Player");
+    load_player_id();
+    atomic_store(&resolved, 0);
+    started = platform_now_ns(); hello_last = heard = 0;
+    ri.state = RELAY_CONNECTING;
+    rt_log("[relay] connecting to the online server");
+    rt_thread_start(resolve_thread, NULL);
+    return 1;
+}
+
+int relay_active(void) { return ri.state == RELAY_ONLINE || ri.state == RELAY_CONNECTING; }
+const void* relay_server(void) { return &server; }
+const RelayInfo* relay_info(void) { return &ri; }
+
+const RelayInfo* relay_poll(void) {
+    uint64_t now = platform_now_ns();
+    if (ri.state == RELAY_CONNECTING) {
+        int r = atomic_load(&resolved);
+        if (r < 0) { fail("The online server's name could not be found. Check this device is online. You can still race on your home network or with a direct code."); return &ri; }
+        if (r == 1 && !server.sin_port) {
+            memset(&server, 0, sizeof server);
+            server.sin_family = AF_INET; server.sin_addr.s_addr = resolved_ip; server.sin_port = htons((uint16_t)resolved_port);
+        }
+        if (r == 1 && now - hello_last > 500000000ull) { hello_last = now; send_hello(); }
+        if (now - started > 6000000000ull)
+            fail("The online server is not answering. You can still race on your home network or with a direct code.");
+    } else if (ri.state == RELAY_ONLINE) {
+        static int verbose = -1;
+        if (verbose < 0) verbose = getenv("SR_RELAYLOG") && atoi(getenv("SR_RELAYLOG")) > 0;
+        if (verbose && now - stats_last > 5000000000ull) {
+            stats_last = now;
+            rt_log("[relay] data sent %u, received %u, not sent %u; in room %d seat %d", data_out, data_in, data_drop, ri.in_room, ri.seat);
+        }
+        if (now - keep_last > 2000000000ull) {
+            keep_last = keep_sent = now;
+            uint8_t body[2]; put16(body, ri.rtt_ms < 0 ? 0 : (unsigned)ri.rtt_ms);
+            send_simple(T_KEEPALIVE, body, 2);
+        }
+        if (now - heard > 15000000000ull) {
+            fail("Lost the online server. You can still race on your home network or with a direct code.");
+            ri.counts_ok = 0;
+        }
+    }
+    return &ri;
+}
+
+void relay_end(void) {
+    if (ri.state == RELAY_ONLINE) send_simple(T_LEAVE, NULL, 0);
+    ri.state = RELAY_OFF; ri.in_room = 0; ri.counts_ok = 0;
+    memset(&server, 0, sizeof server);
+}
+
+void relay_create(int is_public, int seats) {
+    uint8_t b[2 + 4 + RELAY_NAME];
+    b[0] = (uint8_t)(is_public != 0); b[1] = (uint8_t)(seats < 2 ? 2 : seats > RELAY_SEATS ? RELAY_SEATS : seats);
+    put32(b + 2, 0); field(b + 6, RELAY_NAME, my_name);
+    ri.error[0] = 0; ri.error_code = 0;
+    send_simple(T_CREATE, b, sizeof b);
+}
+void relay_join_code(const char* code) {
+    uint8_t b[1 + CODE + 1] = {1};
+    int k = 0;
+    for (const char* p = code; p && *p && k < CODE; p++) {
+        char c = *p;
+        if (c == 'O' || c == 'o') c = '0';
+        else if (c == 'I' || c == 'i' || c == 'L' || c == 'l') c = '1';
+        if (c >= '0' && c <= '9') b[1 + k++] = (uint8_t)c;
+    }
+    ri.error[0] = 0; ri.error_code = 0;
+    send_simple(T_JOIN, b, sizeof b);
+}
+void relay_join_id(uint32_t id) { uint8_t b[5] = {0}; put32(b + 1, id); ri.error[0] = 0; send_simple(T_JOIN, b, 5); }
+void relay_quick(int on) {
+    uint8_t b[3] = {(uint8_t)(on != 0)}; put16(b + 1, ri.rtt_ms < 0 ? 0 : (unsigned)ri.rtt_ms);
+    ri.searching = on != 0; ri.error[0] = 0;
+    send_simple(T_QUICK, b, 3);
+}
+void relay_list(int page) { uint8_t b[1] = {(uint8_t)page}; send_simple(T_LIST, b, 1); }
+void relay_leave(void) { send_simple(T_LEAVE, NULL, 0); ri.in_room = 0; }
+void relay_set_ready(int ready) { uint8_t b[1] = {(uint8_t)(ready != 0)}; send_simple(T_READY, b, 1); }
+void relay_race(int racing) { uint8_t b[1] = {(uint8_t)(racing != 0)}; send_simple(T_START, b, 1); }
+
+void relay_seat_addr(int seat, void* out) {
+    struct sockaddr_in* a = out;
+    memset(a, 0, sizeof *a);
+    a->sin_family = AF_INET; a->sin_addr.s_addr = htonl(VIRT_NET | (uint32_t)(seat + 1)); a->sin_port = htons(VIRT_PORT);
+}
+int relay_seat_of(const void* p) {
+    const struct sockaddr_in* a = p;
+    uint32_t ip = ntohl(a->sin_addr.s_addr);
+    if ((ip & 0xFFFFFF00u) != VIRT_NET || ntohs(a->sin_port) != VIRT_PORT) return -1;
+    int seat = (int)(ip & 0xFF) - 1;
+    return seat >= 0 && seat < RELAY_SEATS ? seat : -1;
+}
+
+static void counts(const uint8_t* p) {
+    ri.players_online = (int)get32(p); ri.public_rooms = (int)get32(p + 4);
+    ri.players_racing = (int)get32(p + 8); ri.races_today = (int)get32(p + 12); ri.counts_ok = 1;
+}
+
+int relay_unwrap(unsigned char* b, int n, void* from_v) {
+    struct sockaddr_in* from = from_v;
+    if (ri.state == RELAY_OFF || !server.sin_port || from->sin_addr.s_addr != server.sin_addr.s_addr ||
+        from->sin_port != server.sin_port)
+        return -1;
+    if (n < 4 || b[0] != 'R' || b[1] != 'R' || b[2] != 1) return 0;
+    uint64_t now = platform_now_ns();
+    heard = now;
+    switch (b[3]) {
+    case T_FROM:
+        if (n < 5 || b[4] >= RELAY_SEATS) return 0;
+        data_in++;
+        relay_seat_addr(b[4], from);
+        memmove(b, b + 5, n - 5);
+        return n - 5;
+    case T_COOKIE:
+        if (n == 4 + COOKIE && ri.state == RELAY_CONNECTING) { memcpy(cookie, b + 4, COOKIE); hello_last = 0; }
+        return 0;
+    case T_WELCOME:
+        if (n >= 4 + 8 + 1 + 16 && ri.state == RELAY_CONNECTING) {
+            token = get64(b + 4); counts(b + 13);
+            ri.state = RELAY_ONLINE; ri.rtt_ms = (int)((now - hello_last) / 1000000);
+            keep_last = now;
+            rt_log("[relay] online: %d players online, %d open public rooms, ping %d ms", ri.players_online,
+                   ri.public_rooms, ri.rtt_ms);
+        }
+        return 0;
+    case T_COUNTS:
+        if (n >= 4 + 16) { counts(b + 4); if (keep_sent) ri.rtt_ms = (int)((now - keep_sent) / 1000000); keep_sent = 0; }
+        return 0;
+    case T_ROOM: {
+        enum { FIXED = 4 + 4 + 11 + 1 + 1 + 1 + 4 + 1, PER = 3 + RELAY_NAME };
+        if (n < FIXED + RELAY_SEATS * PER) return 0;
+        const uint8_t* p = b + 4;
+        int first = !ri.in_room;
+        ri.room_id = get32(p); text(ri.code, sizeof ri.code, p + 4, 11);
+        ri.seat = p[15]; ri.room_state = p[16]; ri.seats = p[17]; ri.count = p[22];
+        p = b + FIXED;
+        for (int i = 0; i < RELAY_SEATS; i++, p += PER) {
+            ri.used[i] = p[0]; ri.ready[i] = p[1]; text(ri.names[i], RELAY_NAME, p + 3, RELAY_NAME);
+        }
+        ri.in_room = 1; ri.searching = 0;
+        if (first) rt_log("[relay] in %s room %u, seat %d of %d%s%s", ri.code[0] ? "a private" : "a public", ri.room_id,
+                          ri.seat + 1, ri.seats, ri.code[0] ? ", code " : "", ri.code);
+        return 0;
+    }
+    case T_ROOMS: {
+        enum { PER = 4 + RELAY_NAME + 4 + 2 };
+        if (n < 8) return 0;
+        ri.rooms_total = (int)get16(b + 4);
+        int k = b[7] > 8 ? 8 : b[7];
+        if (n < 8 + k * PER) return 0;
+        const uint8_t* p = b + 8;
+        for (int i = 0; i < k; i++, p += PER) {
+            ri.rooms[i].id = get32(p); text(ri.rooms[i].host, RELAY_NAME, p + 4, RELAY_NAME);
+            ri.rooms[i].players = p[25]; ri.rooms[i].seats = p[26]; ri.rooms[i].racing = p[27]; ri.rooms[i].same = p[28];
+            ri.rooms[i].ping = (int)get16(p + 29);
+        }
+        ri.rooms_n = k;
+        return 0;
+    }
+    case T_ERROR:
+        if (n >= 6) {
+            ri.error_code = (int)get16(b + 4);
+            text(ri.error, sizeof ri.error, b + 6, n - 6);
+            if (ri.error_code == 5 /* the host closed the room */) ri.in_room = 0;
+            if (ri.error_code == 9 /* nobody searching */) ri.searching = 0;
+            if (ri.state == RELAY_CONNECTING) fail(ri.error);
+            rt_log("[relay] server says (%d): %s", ri.error_code, ri.error);
+        }
+        return 0;
+    default:
+        return 0;
+    }
+}
+
+int relay_wrap(const void* payload, int n, const void* to, unsigned char* out, int cap) {
+    int seat = relay_seat_of(to);
+    if (seat < 0 || ri.state != RELAY_ONLINE || n + 13 > cap) { data_drop++; return 0; }
+    data_out++;
+    int k = head(out, T_DATA, 1);
+    out[k++] = (uint8_t)(1u << seat);
+    memcpy(out + k, payload, n);
+    return k + n;
+}

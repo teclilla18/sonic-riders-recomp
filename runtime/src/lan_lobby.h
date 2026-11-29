@@ -37,6 +37,15 @@ void lan_lobby_join_inet(const char* code, const char* name);
 void lan_lobby_add_code(const char* code); /* host: punch toward the friend's own code */
 void lan_lobby_answer(int accept);         /* host: the waiting player */
 void lan_lobby_set_delay(int frames);      /* host: 0 = automatic from the measured ping */
+/* Through the online server (relay.c): connect, then create, join or quick-search a room; the rest of the lobby
+ * (players, Start race, handoff) works as for internet rooms, with every packet carried by the server. */
+int lan_lobby_relay_open(const char* name);   /* 1 = connecting (relay_info() for the state and counts) */
+int lan_lobby_relay(void);                    /* 1 while the lobby uses the online server */
+void lan_lobby_relay_create(int is_public);
+void lan_lobby_relay_join(const char* code);  /* a private room's 10-digit code */
+void lan_lobby_relay_join_room(uint32_t id);  /* a public room from the list */
+void lan_lobby_relay_quick(int on);
+void lan_lobby_relay_list(int page);
 const char* lan_lobby_local_name(void);
 void lan_lobby_handoff(void);  /* when ready: socket and addresses go to netplay (call before close) */
 int lan_lobby_take_game(long long* socket, void* peers_sockaddr_in, int* delay);

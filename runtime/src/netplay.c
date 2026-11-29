@@ -31,6 +31,7 @@
 #include "settings.h"
 #include "runtime.h"
 #include "lan_lobby.h"
+#include "relay.h"
 #include "inet.h"
 #include "net_compat.h"
 #include "online_boot.h"
@@ -283,9 +284,31 @@ static int same_peer(const struct sockaddr_in* a, const struct sockaddr_in* b) {
     return a->sin_addr.s_addr == b->sin_addr.s_addr && a->sin_port == b->sin_port;
 }
 
-static void send_peer(int p, const uint8_t* msg, int len) {
-    const struct sockaddr_in* addr = &g_peers[p].addr;
+/* Relay mode (relay.c): a peer is a virtual seat address and everything goes through the online server. */
+static void net_sendto(const void* msg, int len, const struct sockaddr_in* addr) {
+    if (relay_seat_of(addr) >= 0) {
+        uint8_t w[1600];
+        int k = relay_wrap(msg, len, addr, w, sizeof w);
+        if (k) sendto(g_sock, (const char*)w, k, 0, (const struct sockaddr*)relay_server(), sizeof(struct sockaddr_in));
+        return;
+    }
     sendto(g_sock, (const char*)msg, len, 0, (const struct sockaddr*)addr, sizeof *addr);
+}
+/* recvfrom that hands the server's own messages to relay.c; -1 when nothing (more) is waiting */
+static int net_recvfrom(uint8_t* m, int cap, struct sockaddr_in* from) {
+    for (int budget = 0; budget < 64; budget++) {
+        socklen_t fl = sizeof *from;
+        int n = (int)recvfrom(g_sock, (char*)m, cap, 0, (struct sockaddr*)from, &fl);
+        if (n < 0) return n;
+        int r = relay_unwrap(m, n, from);
+        if (r == 0) continue;
+        return r > 0 ? r : n;
+    }
+    return -1;
+}
+
+static void send_peer(int p, const uint8_t* msg, int len) {
+    net_sendto(msg, len, &g_peers[p].addr);
 }
 
 static uint32_t input_ready(void) {
@@ -462,7 +485,8 @@ static void net_poll(int ms) {
         uint8_t m[1500];
         struct sockaddr_in from;
         socklen_t fl = sizeof from;
-        int n = (int)recvfrom(g_sock, (char*)m, sizeof m, 0, (struct sockaddr*)&from, &fl);
+        (void)fl;
+        int n = net_recvfrom(m, sizeof m, &from);
         if (n <= 0) return;
         net_handle(m, n, &from);
         ms = 0;
@@ -648,7 +672,8 @@ static int net_connect(const char* spec) {
             uint8_t m[1500];
             struct sockaddr_in from;
             socklen_t fl = sizeof from;
-            int n = (int)recvfrom(g_sock, (char*)m, sizeof m, 0, (struct sockaddr*)&from, &fl);
+            (void)fl;
+            int n = net_recvfrom(m, sizeof m, &from);
             if (n < 72 || m[0] != 'S' || m[1] != 'R' || m[2] != M_HELLO) continue;
             int p = 1;
             while (p < g_players && !same_peer(&from, &g_peers[p].addr)) p++;
@@ -666,7 +691,7 @@ static int net_connect(const char* spec) {
                 rt_log("[net] refused a player from %s: %s", ip, why);
                 uint8_t r[4 + 160] = {'S', 'R', M_REJECT, 0};
                 memcpy(r + 4, why, sizeof why);
-                sendto(g_sock, (const char*)r, sizeof r, 0, (struct sockaddr*)&from, fl);
+                net_sendto(r, sizeof r, &from);
                 continue;
             }
             g_peers[p].addr = from;
@@ -716,7 +741,8 @@ static int net_connect(const char* spec) {
             uint8_t m[1500];
             struct sockaddr_in from;
             socklen_t fl = sizeof from;
-            int n = (int)recvfrom(g_sock, (char*)m, sizeof m, 0, (struct sockaddr*)&from, &fl);
+            (void)fl;
+            int n = net_recvfrom(m, sizeof m, &from);
             if (!same_peer(&from, &g_peers[0].addr)) continue;
             if (n < 4 || m[0] != 'S' || m[1] != 'R') continue;
             if (m[2] == M_REJECT) {

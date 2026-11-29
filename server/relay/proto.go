@@ -52,21 +52,23 @@ const (
 	errNoMatch    = 9  // quick race found nobody (the game may keep searching)
 )
 
-// Room codes: Crockford base32 without I, L, O, U, shown as XXXXX-XXXXX. Readers forgive O for 0 and I / L for 1.
-const codeDigits = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+// Room codes: 10 random digits, shown as 12345-67890, so consoles and phones type them on the number pad they
+// already use for codes. Readers forgive O for 0, I / L for 1, spaces and dashes. Guessing is held off by the
+// server's limit on wrong codes (badCodesPerMinute).
+const codeDigits = "0123456789"
 
 func normalizeCode(s string) (string, bool) {
 	var b strings.Builder
 	for _, r := range strings.ToUpper(s) {
 		switch {
-		case r == '-' || r == ' ':
+		case r == '-' || r == ' ' || r == '.':
 			continue
 		case r == 'O':
 			r = '0'
 		case r == 'I' || r == 'L':
 			r = '1'
 		}
-		if !strings.ContainsRune(codeDigits, r) {
+		if r < '0' || r > '9' {
 			return "", false
 		}
 		b.WriteRune(r)

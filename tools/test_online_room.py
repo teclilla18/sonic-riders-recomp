@@ -60,6 +60,25 @@ def invite_code(ip, code_format):
     return digits + str(check)
 
 
+def wait_for_code(log, timeout=90):
+    """The private room code the host's game logged ("[relay] in a private room N, seat 1 of 2, code 1234567890")."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        found = re.search(rb"\[relay\] in a private room \d+, seat 1 of \d+, code (\d{10})", log.read_bytes() if log.exists() else b"")
+        if found:
+            return found[1].decode()
+        time.sleep(.5)
+    raise AssertionError(f"The host never logged a room code. See {log}.")
+
+
+def start_relay(args, root):
+    """The relay server on 127.0.0.1 (server/relay, built with go build -o build/riders-relay.exe ./server/relay)."""
+    log = (root / "relay.log").open("wb")
+    return subprocess.Popen([str(args.relay_exe.resolve()), "-udp", f"127.0.0.1:{args.relay_port}",
+                             "-status", f"127.0.0.1:{args.relay_port + 1}", "-debug"], stdout=log, stderr=log,
+                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+
 def race(args):
     suffix = ("-mixed" if args.mixed else "") + ("-leave" if args.disconnect else "")
     root = args.out or Path("build/online-room-test") / f"{args.players}p-{args.mode}{suffix}"
@@ -73,7 +92,11 @@ def race(args):
 
     with ExitStack() as resources:
         processes, records, logs = [], [], []
+        relay = None
         try:
+            if args.mode == "relay":
+                root.mkdir(parents=True, exist_ok=True)
+                relay = start_relay(args, root)
             for slot in range(args.players):
                 out = (root / f"p{slot + 1}").resolve()
                 (out / "saves").mkdir(parents=True, exist_ok=True)
@@ -106,6 +129,16 @@ def race(args):
                                SR_SHOTSTEP="4200,4850,5300")
                 if args.mode == "lan":
                     env.update(SR_ONLINE="1", SR_LOBBY_TEST="host" if slot == 0 else "join:127.0.0.1")
+                elif args.mode == "relay":
+                    env.update(SR_ONLINE="1", SR_RELAY=f"127.0.0.1:{args.relay_port}")
+                    if args.relay_join == "quick":
+                        env["SR_LOBBY_TEST"] = "relay-quick"
+                    elif args.relay_join == "browse":
+                        env["SR_LOBBY_TEST"] = "relay-public" if slot == 0 else "relay-browse"
+                    elif slot == 0:
+                        env["SR_LOBBY_TEST"] = "relay-host"
+                    else:
+                        env["SR_LOBBY_TEST"] = "relay-join:" + wait_for_code(logs[0])
                 elif args.mode == "inet":
                     env.update(SR_ONLINE="1", SR_INET_TEST_IP=args.inet_ip,
                                SR_LOBBY_TEST="inet-host" if slot == 0 else "inet-join:" + invite_code(args.inet_ip, args.code_format))
@@ -157,6 +190,8 @@ def race(args):
                     raise AssertionError(f"Remaining players did not all leave lockstep. See {root}.")
                 print(f"PASS: remaining {args.players - 1} peers ended the session after the last guest disconnected.")
         finally:
+            if relay:
+                relay.terminate()
             for proc in processes:
                 if proc.poll() is None:
                     proc.terminate()
@@ -169,7 +204,11 @@ if __name__ == "__main__":
     parser.add_argument("--exe", required=True, type=Path)
     parser.add_argument("--iso", required=True, type=Path)
     parser.add_argument("--players", type=int, choices=(2, 3, 4), default=4)
-    parser.add_argument("--mode", choices=("lan", "inet", "direct"), default="lan")
+    parser.add_argument("--mode", choices=("lan", "inet", "direct", "relay"), default="lan")
+    parser.add_argument("--relay-exe", type=Path, default=Path("../build/riders-relay.exe"))
+    parser.add_argument("--relay-port", type=int, default=17790)
+    parser.add_argument("--relay-join", choices=("code", "quick", "browse"), default="code",
+                        help="relay mode: join a private room by its code, find each other with quick race, or browse")
     parser.add_argument("--port", type=int, default=17888, help="port for direct connection tests")
     parser.add_argument("--inet-ip", default="127.0.0.1",
                         help="inet mode: the public address both copies pretend to have (a TEST-NET address such as "

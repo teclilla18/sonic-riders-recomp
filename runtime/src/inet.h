@@ -21,6 +21,7 @@ typedef struct {
     int changes;                /* times the code changed after it was shown (the network moved the port) */
 } InetInfo;
 
+int inet_open_plain(void);              /* relay mode: a socket on any free port, no address search */
 int inet_open(void);                    /* lobby: bind 7777 (or 7787), start the address search; 1 = ok */
 const InetInfo* inet_info(void);        /* lobby: call each poll; sends STUN requests and finishes the code */
 int inet_recv(unsigned char* b, int cap, void* from_sockaddr_in); /* lobby: one datagram (STUN consumed); <0 none */

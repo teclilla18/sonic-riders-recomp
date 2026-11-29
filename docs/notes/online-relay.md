@@ -74,6 +74,20 @@ counts). "Unavailable" is shown when no fresh answer arrives: never a fake zero.
 - After the 30-day trial, Always Free resources keep running; "your credit card will not be charged unless you
   upgrade your account". Never upgrade without the user's OK.
 
+## Capacity (measured 2026-11-28, local load test: server and bots on one Windows PC)
+
+`build/relay-loadtest.exe` (server/relay/cmd/loadtest) runs rooms of 4 in lockstep's star at 60 Hz with 46-byte inputs.
+
+| Players | Packets/s in | Lost | Server CPU | Peak memory |
+| --- | --- | --- | --- | --- |
+| 100 (25 x 4) | 8,700 | 0 % | 2.9 s per 20 s (~15 % of one core) | 14 MB |
+| 400 (100 x 4) | 34,000 | 0 % | 12.6 s per 20 s (~60 % of one core) | 15 MB |
+
+About 19 µs of server CPU per packet in on this PC, and ~6.7 KB/s out per racing player (≈ 24 MB per racing hour).
+Estimates for Oracle (not measured there): the E2.1.Micro's 50 Mbps carries ~900 racing players, but its 1/8 OCPU
+baseline (bursting allowed) suggests a few dozen at once sustained; an Ampere A1 with 2 OCPUs should carry several
+hundred. 10 TB a month is ~400,000 racing player-hours. Measure again on the real VM before any announcement.
+
 ## State
 
 - 2026-11-28: **server implemented** (`server/relay/`: proto.go, server.go, main.go) and **unit-tested**
@@ -81,5 +95,13 @@ counts). "Unavailable" is shown when no fresh answer arrives: never a fake zero.
   joinable by id, relay only inside the room and only to named seats, version / full / racing refusals, host
   leaving closes the room, counts and races-today reset, token bound to its address, rate limit, timeouts, a
   player moving to a new address, quick race pairing and room filling, list paging, malformed packets dropped).
-  Not yet: the game's client side, a real-socket load test, deployment files. Build:
+  Since: numeric room codes (10 digits, the number pad consoles already use) with a wrong-code limit (5 a minute
+  per player, 20 per address), `-debug` refusal log, load test (above).
+- 2026-11-28: **game client implemented** (`runtime/src/relay.c`; inet.c plain socket + wrap / unwrap; netplay.c
+  `net_sendto` / `net_recvfrom`; lan_lobby.c relay mode with auto-accept; menu.cpp Online tab: counts, Quick race,
+  Create a room, Private room, Join with a room code, Open rooms). **Tested on PC** (two copies, local server,
+  `tools/test_online_room.py --mode relay`): private code, quick race and browse each raced 5,400 frames with
+  every checksum equal and no server refusals. Fixed on the way: a player let in automatically during a poll was
+  stamped newer than that poll's clock, so the unsigned age wrapped and the lobby dropped them at once.
+  Not yet: Switch / Android builds, hardware, NAT matrix, the website status page, deployment. Build:
   `go build -o build/riders-relay.exe ./server/relay` (Linux: `GOOS=linux GOARCH=arm64`).
