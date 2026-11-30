@@ -711,10 +711,12 @@ static void net_frame(GcPad* pads) {
             overlay_set_banner(wb);
         }
         for (int p = g_is_host; p < (g_is_host ? g_players : 1); p++)
-            /* a silent guest in a room that goes on without them is dropped after 4 s, not 10 (OLED 2026-11-28: the
-             * whole race froze 9.9 s when a player's game was closed without a goodbye) */
+            /* a silent player is given up after 4 s, not 10, when a room goes on without them (OLED 2026-11-28: the
+             * whole race froze 9.9 s when a player's game was closed without a goodbye) and in any race: a 2-player
+             * room froze 10 s when the S23 was closed mid-race (2026-11-29); the other player then races on offline */
             if (!g_gone[p] && (double)(now - g_peers[p].last_recv_ns) >
-                                  (g_is_host && live_guests() >= 2 && timeout_s > 4.0 ? 4.0 : timeout_s) * 1e9 &&
+                                  ((((g_is_host && live_guests() >= 2) || menu_screen(NULL) < 0) && timeout_s > 4.0)
+                                       ? 4.0 : timeout_s) * 1e9 &&
                 !drop_seat(p, "stopped answering"))
                 net_end(BYE_LOST, f, "connection lost: a player stopped answering",
                         "Connection lost: a player stopped answering.\nThe online session has ended.");
@@ -1140,8 +1142,18 @@ int netplay_view_player(void) {
     static int forced = -2;
     if (forced == -2) forced = getenv("SR_VIEW") ? atoi(getenv("SR_VIEW")) - 1 : -1;
     if (forced >= 0) return forced;
-    return g_net ? g_me : -1;
+    if (!g_net) return -1;
+    /* the game lays the split views out by racer, and racers by controller only while every seat is still there: after
+     * a player left, the next race gave the S23 (seat 3) racer 2 of a 2-view split, and asking for view 3 showed both
+     * views (2026-11-29). So: the view of the racer this machine's controller drives. */
+    uint32_t racer = racer_for_port(g_me);
+    if (racer) {
+        unsigned i = (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE;
+        if (i < 4) return (int)i;
+    }
+    return g_me;
 }
+int netplay_seat(void) { return g_net ? g_me : netplay_view_player(); }
 
 /* The unlock flags in the game's save data (one struct at 81AAD000, saved in SONICRIDERS_GAMEDATA_01 from
  * file offset 0x1460; NOTES.md 2026-10-30 "unlock flags"). A flag is read as "== 1" (characters, tracks)
@@ -1211,7 +1223,7 @@ static int racer_finished(int p) {
     unsigned bit = 1u << p;
     if (done && !(finish_mask & bit)) {
         finish_mask |= bit;
-        rt_log("[net] frame %u: player %d crossed the finish line", g_frame, p + 1);
+        if (!(g_left_seen & bit)) rt_log("[net] frame %u: player %d crossed the finish line", g_frame, p + 1);
         if (finish_mask == (1u << g_ports) - 1) {
             for (int seat = 0; seat < g_ports; seat++) {
                 uint32_t finisher = racer_for_port(seat);
@@ -1230,8 +1242,18 @@ static void online_rules(GcPad* pads) {
     {   /* SR_MENULOG=1: each menu screen change, with the menu work address (mapping menus for stage voting) */
         static int last = -2, on = -1;
         if (on < 0) on = getenv("SR_MENULOG") != NULL;
-        if (on && screen != last) rt_log("[menu] frame %u: screen %02X work %08X", g_frame + 1, screen & 0xFF, work);
+        /* online: always, with the time since the session began, to see which screens make race start-up slow
+         * (user, 2026-11-29); also each race phase change (0x10 before a race, 0xE racing, 0xA finished) */
+        static uint64_t t0;
+        if (!t0) t0 = platform_now_ns();
+        double t = (double)(platform_now_ns() - t0) / 1e9;
+        if ((on || g_net) && screen != last)
+            rt_log("[menu] frame %u t=%.1f s: screen %02X work %08X", g_frame + 1, t, screen & 0xFF, work);
         last = screen;
+        static uint32_t last_phase = ~0u;
+        uint32_t phase = ld32(GAME_RACE_PHASE);
+        if (g_net && phase != last_phase) rt_log("[timing] frame %u t=%.1f s: race phase %X", g_frame + 1, t, phase);
+        last_phase = phase;
     }
     if (screen == SCREEN_PLAYER_ENTRY && work >= 0x80000000u && work < 0x81C00000u) {
         /* the same character for several players (user, 2026-11-14): Player Entry's own task (update fn 8193D3AC,
@@ -1282,11 +1304,10 @@ static void online_rules(GcPad* pads) {
 }
 
 /* si.c, at each frame end under SR_DETCLOCK: the controllers for the next frame */
-/* every machine (and a replay), the same frame: seat p's player left. Their racer stands still (neutral controller)
- * (speed and acceleration held at 0: the game accelerates by itself, so a neutral pad alone still raced and won,
- * 2026-11-28) until everyone still here has crossed the line, then it is handed to the CPU the way the game does at the finish
- * line (+0xBC = 1), so the race ends and the player who left places last (2026-11-28: handing it over at once let
- * the CPU win the race). */
+/* every machine (and a replay), the same frame: seat p's player left. Their racer is handed to the CPU at once, the way
+ * the game does at the finish line (+0xBC = 1), and races on; it places wherever it ends up (user, 2026-11-29). Until
+ * then it stood still until every remaining human had finished, and since online races have no CPU racers the results
+ * waited for it to drive its remaining laps (~162 s on hardware, 2026-11-29). */
 static void seat_left_frame(int p, uint32_t f) {
     if (!(g_left_seen & (1u << p))) {
         g_left_seen |= 1u << p;
@@ -1298,19 +1319,8 @@ static void seat_left_frame(int p, uint32_t f) {
     }
     uint32_t racer = racer_for_port(p);
     if (!racer || ld8(racer + 0xBCu) || menu_screen(NULL) >= 0) return;  /* races only */
-    for (int q = 0; q < g_ports && q < MAXP; q++) {
-        if (q == p || (g_left_seen & (1u << q))) continue;
-        uint32_t other = racer_for_port(q);
-        if (other && !ld8(other + 0xBCu)) {  /* someone still racing: the leaver's racer stays put */
-            st32(racer + 0xAACu, 0);  /* speed (f32; racers speed up by themselves, so a neutral pad still races) */
-            st32(racer + 0xAA8u, 0);  /* acceleration */
-            return;
-        }
-    }
-    {
-        st8(racer + 0xBCu, 1);
-        rt_log("[net] frame %u: player %d's racer is driven by the CPU from here", f, p + 1);
-    }
+    st8(racer + 0xBCu, 1);
+    rt_log("[net] frame %u: player %d's racer is driven by the CPU from here", f, p + 1);
 }
 
 void netplay_latch(GcPad* pads) {

@@ -30,9 +30,10 @@ def verify_race_results(args, logs):
         for path in logs:
             pairs = re.findall(rb"\[net\] frame (\d+): player (\d+) crossed the finish line", path.read_bytes())
             finishes.append({int(player): int(frame) for frame, player in pairs if 4300 < int(frame) <= args.frames})
-        assert len(finishes[0]) == args.players and all(f == finishes[0] for f in finishes), finishes
-        # a player who left is handed to the CPU at once (counted as finished then), so leave them out of the order
-        order = sorted((s for s in finishes[0] if not (args.leave_at and s == args.players)), key=finishes[0].get)
+        # a player who left is a CPU racer from that frame (no finish line logged for them): only the others finish
+        humans = args.players - (1 if args.leave_at else 0)
+        assert len(finishes[0]) == humans and all(f == finishes[0] for f in finishes), finishes
+        order = sorted(finishes[0], key=finishes[0].get)
         ranks = []
         for path in logs:
             rows = re.findall(rb"\[standings\] frame=\d+ seat=(\d+) rank=(\d+)", path.read_bytes())
