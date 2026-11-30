@@ -67,6 +67,47 @@ Nothing goes public (main, release, deployed server) without the user's OK.
 - Hardware race 1 (2026-11-28, Home network, OLED host handheld CPU 1785 / GPU 614.4 / MEM 2133, S23, PC bot killed
   mid-race): 30,236 checksums equal, leaver 3rd, vote ran [confirmed]. Fixed after, PC-checked only: 3-view speed
   trail smear, floating tags, 9.9 s pause on a vanished guest (now 4 s). Race 2 on hardware is next.
+- Hardware race 2 (2026-11-29, same setup, OLED handheld CPU 1785 / GPU 614.4 / MEM 2133, build f82f7a99-dirty
+  NET_COMPAT 11 on all three; logs `build/hw-m3/race2/`): no mismatch (OLED 44,984 compared vs 2 peers, S23 24,148);
+  user: no smear, no floating tags [confirmed]. Vote: OLED track 2, S23 + PC track 1, track 1 loaded. The bot was
+  killed at frame 20,988, after both humans had finished (15,868 / 15,931), so this run did not repeat a true
+  mid-race leave (race 1 did). Stall: one 3.87 s (OLED) / 3.91 s (S23) frame at 20,990, then the CPU finished the
+  leaver, 3rd [confirmed]. fps median 59.9 on all; worst stretches ~47 fps at ~2,400 draws/frame; OLED GPU 5.8 ms.
+  The S23 then logged "connection lost" + session end at 24,152 and the OLED log stops near 24,000 without a closing
+  line, so the second vote the user saw after results is not in either log [uncertain: log tail not flushed?].
+- Hardware race 3 (2026-11-29 retry, same setup and clocks; logs + overlay shots `build/hw-m3/race3/`): bot killed
+  in lap 2 at frame 8,830: one 3.86 s (OLED) / 3.92 s (S23) stall, then neutral input [confirmed]. Humans finished at
+  29,660 / 31,711; only then did the CPU take the leaver's racer, and it drove its remaining laps: **results came
+  ~162 s after the last human finished** [confirmed]. Vote 2 worked (OLED track 2, S23 track 1, random tie pick ->
+  track 2). Race B (OLED + S23 only): **the game fell back to the 2-view split on both devices** (netplay.c
+  netplay_solo_count is true only for 3-4 humans; ~3,500-5,900 draws/frame, OLED GPU 14-15 ms) [confirmed]. User
+  closed the S23 mid-race B: **OLED froze 10.0 s** (2-player rooms have no 4 s seat drop; the 10 s timeout ends the
+  session) then raced on offline in the 2-view split; its frozen frame showed the track smeared into blocks (speed
+  trail / blur left on, OLED shot_25403) [likely]. Checksums: no mismatch anywhere (OLED 60,716 compared). fps median
+  59.5-59.9; one shared 0.5 s spike at frame 23,523 (OLED GX draws 483 ms) [likely]. Start-up: vote result to race
+  start ~20 s (race A, after a full 15 s vote because the bot voted last) and ~12 s (race B); network, disc,
+  shaders (all specialized; S23 647 pipelines prewarmed in 225 ms) are not the cost: the game's own screens are.
+  Logs have no wall-clock times, so finer splits need timestamps [likely].
+- To fix (user, 2026-11-29, in order of what they hit):
+  - **A leaver's racer becomes a CPU at once** (not frozen until every human finishes; that made everyone wait
+    ~2.7 min for results). netplay.c departure path (neutral input -> CPU takeover).
+  - **Race start-up is far too slow** ("abysmally slow"): add timestamps to [lobby]/[vote]/stage-load lines, then
+    cut screens/waits (vote ends early when everyone has voted; skip Player Entry steps that only wait).
+  - **When a room drops to 2 players, keep one picture per device** (no return to the 2-view split; also halves the
+    draws) and give 2-player rooms the same short drop as 3-4 (10 s freeze now).
+  - **Air tank in the one-picture view**: drawn as one very tall bar down the left edge (Lv box to lap counter) and
+    its fill stays at the level-1 size and red-warning point while the level rises (OLED + S23 shots). Our HUD
+    stretch of the split-screen gauge, not the game's rules [likely]; fix with the trick ranks below.
+  - **Air tank on the S23 not filling fully** (race 2 report): probably the same drawing bug [likely].
+  - **Trick ranks placed oddly, too near the screen edge, easy to miss on every screen**: the one-picture view takes
+    the game's split-screen solo HUD (gx_render.c solo_camera_frame), so trick-rank sprites keep split-screen
+    offsets. Place them for the full picture (same work as the racer tags).
+  - **Wish: player markers over other racers' heads with an accurate distance** (user, 2026-11-29): build on the
+    racer tag sheet once tags are placed for one picture (gx_texture.c racer tag sheet), distance from racer
+    positions.
+  - **Wish (gameplay, not online-only): held boost survives a ledge drop** (user, 2026-11-29): when a racer
+    holding boost drops off a ledge (not a ramp jump), the boost resumes on landing, and air does not drain while
+    falling. Belongs with Hold to boost (runtime/src, SR_BOOSTLOG); needs a way to tell a ledge drop from a ramp.
 
 ### Milestone 1 notes (2026-11-28)
 
