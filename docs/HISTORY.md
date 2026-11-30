@@ -2461,3 +2461,21 @@ edits, builds, log deletion, rollout or release changes during this handoff.
   Start. Reply 7263035492 asks for the crash report (Download/SonicRiders), whether the app closes or stays
   black, and the phone model / Android version. A hang without a crash leaves no report (CrashReport only
   saves after a bad exit), so a log-always build may be next.
+
+## 2026-11-29/30: four-player online hardware races 2-4, #45 freeze
+
+- Online Milestone 3 (`claude/online-relay`, not merged). Hardware races 2-4, OLED host (handheld, CPU 1785 /
+  GPU 614.4 / MEM 2133 once sys-clk applied), S23 joiner, PC bot: checksums equal, votes work, the 4 s drop works.
+  Fixed after race 2-3 (4cb2b36, 3ecfe00, NET_COMPAT 12): a leaver kept everyone waiting ~2.7 min for results, now
+  their racer is a CPU racer on the departure frame (race 4: same frame, 3.88 s stall) [confirmed on hardware];
+  the own view follows the racer index after a departure; racers of a session that ends mid-race are CPU racers
+  (after the S23 left a 2P race its racer drove straight) [PC only]. Race 4 also showed Retry with no HUD but the
+  map: the HUD sheet reused a texture id the racer tag code still knew; the tag is now forgotten when a texture is
+  made (8acde1c, PC captures show the full HUD) [likely]. The split-screen corner low-air warnings are skipped in
+  the one picture (patch at 8182A860) [PC only]. Start-up timing: vote 7.5 s, Player Entry 7.8-14.7 s, load 2 s
+  [confirmed by logs]. Open: air tank fill stuck at level 1, spin icon in the middle, trick ranks, racer tags /
+  player markers, Player Entry speed-up, held boost through a ledge drop (user wish).
+- #45: the reporter's black screen is gone; the game now freezes at the stage after character select and the phone's
+  System UI crashes [uncertain cause: likely a PowerVR driver hang]. No report attached.
+- The music packs release and a README device poll were planned (16 other projects studied) and saved for their own
+  session; the guard's file limit goes to 1 MB on main with the music work (user's choice).

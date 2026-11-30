@@ -1,4 +1,4 @@
-# State (2026-11-29: #42 Mali test build out, #45 waiting for a log)
+# State (2026-11-30: four-player online hardware races 2-4, #45 now freezes in the race)
 
 ## Released
 
@@ -116,6 +116,13 @@
 2. **Four-player online update** (promised in every v0.10.0 text as "coming soon"): `codex/online-four` (compat 8,
    private) has 3-4P rooms; v0.10.0 limits rooms to 2 (LAN_ROOM_LIMIT on `claude/online-balance`). The 3P test showed
    each device drawing every split view (blurry HUD, S23 GPU-bound ~53 fps): one screen per player first.
+   **2026-11-29/30 on `claude/online-relay` 8acde1c (pushed, not merged; NET_COMPAT 12):** rooms of 4, one picture
+   per device for 3-4P, voting. Hardware races 2-4 (OLED host handheld CPU 1785 / GPU 614.4 / MEM 2133, S23, PC bot):
+   checksums equal, a leaver becomes a CPU racer on the same frame (3.88 s stall) [confirmed on hardware]. Fixed on
+   PC only since: Retry lost the HUD (texture id reused by the racer tag sheet), split-screen corner air warnings in
+   the one picture, CPU racers after a session ends mid-race. Open: air tank fill stuck at level 1, spin icon in the
+   middle on auto paths, trick ranks near the edge, racer tags / player markers, slow Player Entry (7.8-14.7 s).
+   Notes: docs/notes/online-roadmap.md (on the branch).
    Also promised for the next release: **#37** in-game volume sliders. Follow-ups: #39 Android cutscenes after sleep,
    first-use texture-pack stalls online, #38 can be answered/closed (no-PC Android shipped in v0.10.0; user's call).
 3. Switch 2 into the main release (above).
@@ -131,8 +138,10 @@
    (code 9: RVZ import + clear disc errors; the reporter's "ISO" was rejected by v0.8's one generic message).
    #45 comment 7228732515 (user's casual tone). 2026-11-28 the reporter: disc accepted, but a black screen after
    pressing Start. 2026-11-29 reply (comment 7263035492) asks whether the app closes or stays black, the crash
-   report from Download/SonicRiders, phone model and Android version. Next: their answer; if no report appears,
-   a test build that always saves the log.
+   report from Download/SonicRiders, phone model and Android version. **2026-11-30 reporter:** the black screen is
+   gone; after character select and Start the game freezes at the stage and the phone's System UI crashes (phone
+   restart needed): likely a GPU driver hang, no report attached [uncertain]. Next (no reply yet, user's call): a
+   log-always 32-bit test build (log flushed to Download/SonicRiders every second) to see the last step.
    Zip names from the next release: RidersRebuilt-Android-NoPC-64bit-<v>.zip (+ -32bit-); never rename
    SonicRiders-Android-Setup-<v>.zip (the launcher updater matches it).
 7. **#6** rare post-race "Now Loading" hang (docs/notes/loading-hang.md). **#29**: fix released in v0.8.7; ask the
@@ -177,7 +186,9 @@
   [hardware] line; the bad race (stock 1020/307/1331, host) fell to ~28 fps at 8,000+ draws/frame late in the
   stage, checksums all equal.
 - #42 reporter (Mali-G57): the Mali test zip (safe mode + pipeline log); race works, or a crash report with the step.
-- #45 reporter (PowerVR, 32-bit): black screen after Start; their crash report or log.
+- #45 reporter (PowerVR, 32-bit): freeze at stage load + System UI crash; a log from a log-always build.
+- Four-player online (claude/online-relay 8acde1c, not on devices yet): Retry keeps the HUD, no red corner bars,
+  CPU drives after a 2P leave; screenshots of the air tank at level 2/3 and the spin icon (overlay capture).
 - Ayn Thor player: an FPS drop report from the test zip (Discord, via the user).
 - Online PC vs PC (user + brother): same screen shape; rings/HUD and the other racer; Auto spin on a grind.
 - Switch 2: music build + 512 texture pack (music speed wobble), state the mode and clocks.
