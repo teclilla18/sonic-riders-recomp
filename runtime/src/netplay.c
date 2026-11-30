@@ -1057,7 +1057,10 @@ static uint32_t racer_for_port(int port) {
 void f_800E2724(Cpu* c);
 void gx_solo_hud_tag(unsigned tag);
 
-void online_hud_gauge_task(uint32_t first) { hud_tasks[HUD_GAUGE][0] = first; }
+void online_hud_gauge_task(uint32_t first) {
+    hud_tasks[HUD_GAUGE][0] = first;
+    rt_log("[hud] frame %u: gauge task %08X (solo HUD set up)", g_frame, first);
+}
 
 static void register_hud_group(Cpu* task, int group, uint32_t callback, uint32_t priority, int work_class) {
     int seats = (int)ld32(GAME_HUMAN_COUNT);  /* 3 or 4: one more instance per extra seat */
@@ -1075,6 +1078,8 @@ void online_hud_register(Cpu* c) {
     Cpu task = *c;
     hud_tasks[HUD_PERSONAL][0] = ld32(0x81A16BC4u);
     hud_tasks[HUD_LAP][0] = ld32(0x81A16BC8u);
+    rt_log("[hud] frame %u: solo HUD registered, personal %08X lap %08X, %u seats", g_frame,
+           hud_tasks[HUD_PERSONAL][0], hud_tasks[HUD_LAP][0], ld32(GAME_HUMAN_COUNT));
     register_hud_group(&task, HUD_PERSONAL, 0x8183172Cu, 0xEAC4, 1);
     register_hud_group(&task, HUD_LAP, 0x81826000u, 0xEAC5, 1);
     register_hud_group(&task, HUD_GAUGE, 0x818293C0u, 0xEAC6, 2);
@@ -1087,6 +1092,16 @@ void online_hud_register(Cpu* c) {
 uint32_t online_hud_begin(uint32_t base, int group) {
     if (!netplay_solo_count(ld32(GAME_HUMAN_COUNT))) return base;
     uint32_t task = ld32(0x8021C314u);
+    {   /* once per task: a HUD task this machine did not register (Retry, 2026-11-29: no HUD) */
+        static uint32_t unknown[8];
+        int known = 0;
+        for (int i = 0; i < 4; i++) known |= task == hud_tasks[group][i];
+        if (!known && unknown[group * 2] != task) {
+            unknown[group * 2] = task;
+            rt_log("[hud] frame %u: group %d task %08X is not one of ours (%08X %08X %08X %08X)", g_frame, group, task,
+                   hud_tasks[group][0], hud_tasks[group][1], hud_tasks[group][2], hud_tasks[group][3]);
+        }
+    }
     for (int i = 0; i < 4; i++) {
         if (task != hud_tasks[group][i]) continue;
         gx_solo_hud_tag(i + 1);

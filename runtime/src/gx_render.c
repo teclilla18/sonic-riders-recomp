@@ -1238,6 +1238,7 @@ static void local_hud_frame(GxFrame* f, int own_quad) {
  * composition so the HUD keeps its original projection and viewport. */
 int gx_texture_is_racer_tag(int id);
 static unsigned long long g_solo_dropped;  /* draws of other players' views left out (solo_camera_frame) */
+static unsigned long long g_solo_hud_kept, g_solo_hud_seen;  /* draws carrying a HUD seat tag: kept / all */
 /* me: this machine's view (the game lays views out by racer); seat: its controller port, which tags its HUD */
 static void solo_camera_frame(GxFrame* f, int me, int seat) {
     uint8_t* hidden = calloc(f->nunis + 1, 1);
@@ -1245,6 +1246,7 @@ static void solo_camera_frame(GxFrame* f, int me, int seat) {
         GxUniforms* u = &f->unis[i];
         int view = hud_view_id(hud_viewport(u), 1);
         unsigned hud = u->xfr[GX_XR_HUD_SEAT];
+        g_solo_hud_seen += hud != 0;
         if ((hud && hud != (unsigned)seat + 1) || (!hud && view >= 0 && view != me)) {
             u->bp[0x20] = (1u << 12) | 1u;
             u->bp[0x21] = 0;
@@ -1284,6 +1286,7 @@ static void solo_camera_frame(GxFrame* f, int me, int seat) {
             /* the racer tags are placed per split-screen quarter, so in the one-picture view they float in the wrong
              * places (user, OLED + S23 2026-11-28: a red COM, a blue 3P): left out until they are placed for it */
             else if (c->type == GXC_DRAW && gx_texture_is_racer_tag(c->tex[0])) { g_solo_dropped++; continue; }
+            if (c->type == GXC_DRAW && cu >= 0 && (uint32_t)cu < f->nunis && f->unis[cu].xfr[GX_XR_HUD_SEAT]) g_solo_hud_kept++;
             f->cmds[no++] = *c;
         }
         f->ncmds = no;
@@ -1580,8 +1583,10 @@ static void efb_copy(uint32_t v) {
         if (solo_camera) solo_camera_frame(g_frame, p, seat);
         if (solo_camera && g_frames % 600 == 0) {
             static unsigned long long last;
-            rt_log("[gx] own picture: %llu draws of the other players' views left out (last 600 frames)", g_solo_dropped - last);
-            last = g_solo_dropped;
+            static unsigned long long kept0, seen0;
+            rt_log("[gx] own picture: %llu draws of the other players' views left out (last 600 frames); HUD-tagged draws kept %llu, HUD-tagged states %llu",
+                   g_solo_dropped - last, g_solo_hud_kept - kept0, g_solo_hud_seen - seen0);
+            last = g_solo_dropped; kept0 = g_solo_hud_kept; seen0 = g_solo_hud_seen;
         }
         else if (p < 0 || own_quad) local_hud_frame(g_frame, own_quad ? p : -1);
         if (own) ownview_frame(g_frame, p);

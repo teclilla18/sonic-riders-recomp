@@ -178,6 +178,12 @@ int gx_texture_is_racer_tag(int id) {
     for (int i = 0; i < g_tag_n; i++) if (g_tag_ids[i] == id) return 1;
     return 0;
 }
+/* a new texture under a remembered id: forget it (Retry, 2026-11-29: the HUD sheet reused the tag sheet's id and the
+ * whole HUD was left out) */
+static void forget_racer_tag(int id) {
+    for (int i = 0; i < g_tag_n; i++)
+        if (g_tag_ids[i] == id) { g_tag_ids[i] = g_tag_ids[--g_tag_n]; rt_log("[gx] texture %d is no longer the racer tag sheet", id); return; }
+}
 static void note_racer_tag(int id, const char* name) {
     if (strcmp(name, "tex1_256x256_d8d7b29f19324bf2_843adf87433cfe86_9") || gx_texture_is_racer_tag(id)) return;
     g_tag_ids[g_tag_n < TAG_IDS ? g_tag_n++ : TAG_IDS - 1] = id;
@@ -444,6 +450,7 @@ int gx_texture_lookup(int map) {
     }
     if (!t) {
         t = new_texture(w, h, 0);
+        forget_racer_tag(t->id);
         g_decoded++;
         g_decoded_bytes += (unsigned long long)w * h * 4;
         decode(t->rgba, src, (int)fmt, w, h, tlut, tfmt);

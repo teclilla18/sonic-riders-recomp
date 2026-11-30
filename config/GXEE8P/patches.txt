@@ -278,6 +278,10 @@ decl void online_hud_init_record(uint32_t work);
 818294A8 after c->r[24] = online_hud_racer(c->r[24]);
 8182A200 after c->r[24] = online_hud_racer(c->r[24]);
 8182A83C after c->r[20] = online_hud_racer(c->r[20]);
+# Its second loop draws every racer's low-air warning at a split-screen corner (x 82 / 554, y 138 / 365). In the
+# one-picture view the main gauge already shows the tank and DANGER!!: the corner ones floated as red bars down
+# the left edge (OLED + S23, 2026-11-29). Skip the loop there (r16 = the racer's draw flag, 0 = skip).
+8182A860 after { if (netplay_solo_count(ld32(0x8021B8C8u))) c->r[16] = 0; }
 8182AD60 after online_hud_end();
 # Choose the original solo map position when the map task initializes. Its
 # separate racer iteration still receives the actual field size for the markers.

@@ -118,6 +118,9 @@ def race(args):
                           f"{4480 + 25 * slot}:SX=0", f"{4600 + 25 * slot}:A", f"{4640 + 25 * slot}:-A"]
                 if args.finish:
                     route.extend(entry for entry in p1_online() if int(entry.split(":")[0]) >= 4800)
+                if args.press_a_from and slot == 0:  # player 1 owns the end-of-race menu: A on its first choice
+                    for t in range(args.press_a_from, args.press_a_from + 2400, 120):
+                        route += [f"{t}:A", f"{t + 6}:-A"]
                 env = dict(common, SR_INPUT=",".join(route), SR_RECORD=str(recording))
                 if args.riders_plus:
                     env["SR_LEVELLOG"] = "1"
@@ -148,6 +151,8 @@ def race(args):
                     env["SR_NET"] = f"{'join' if slot else 'host'}:127.0.0.1:{args.port}"
                 if args.finish:
                     env["SR_SHOTSTEP"] = "2500,3700,5200,5300,12000,19400,20000,24500"
+                if args.shots:
+                    env["SR_SHOTSTEP"] = args.shots
                 logs.append(out / "sonicriders.log")
                 log = resources.enter_context(logs[-1].open("wb"))
                 processes.append(subprocess.Popen([str(exe), str(iso)], cwd=out, env=env, stdout=log, stderr=log))
@@ -234,6 +239,9 @@ if __name__ == "__main__":
     parser.add_argument("--finish", action="store_true", help="require every racer to finish within --frames")
     parser.add_argument("--mixed", action="store_true", help="different window ratios and picture rates")
     parser.add_argument("--out", type=Path, help="separate output folder for a diagnostic build")
+    parser.add_argument("--press-a-from", type=int, default=0,
+                        help="player 1 presses A every 2 s for 40 s from this frame (the end-of-race menu's first choice)")
+    parser.add_argument("--shots", default="", help="SR_SHOTSTEP frames for every copy")
     parser.add_argument("--leave-at", type=int, default=0,
                         help="kill the last guest when its recording reaches this frame; the others must race on in sync")
     parser.add_argument("--disconnect", action="store_true", help="end a guest after the recording check")
