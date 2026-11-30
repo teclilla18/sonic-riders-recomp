@@ -2479,3 +2479,29 @@ edits, builds, log deletion, rollout or release changes during this handoff.
   System UI crashes [uncertain cause: likely a PowerVR driver hang]. No report attached.
 - The music packs release and a README device poll were planned (16 other projects studied) and saved for their own
   session; the guard's file limit goes to 1 MB on main with the music work (user's choice).
+
+## 2026-11-30 (evening): four-player online hardware race 5, one-picture HUD fixes, #42 fixed by the Mali test
+
+- Hardware race 5 (claude/online-relay 8acde1c; OLED host handheld CPU 1785 / GPU 614.4 / MEM 2133, S23, PC bot):
+  ~299,000 checksums equal on all three; no red bars on the left (user); the bot (mid-race) and the S23 (race 2)
+  became CPU racers at once [confirmed]; the Retry race set the solo HUD up again (log) [likely]. The S23 fell from 60 to
+  ~52 fps halfway through a long race and the others waited for it [likely heat]. Same-frame 0.45-0.6 s hitches on all
+  three devices [uncertain cause].
+- The user saw the S23 player's item capsule and wrong-way icons on the OLED. Found with a new debug marker
+  (SR_HUDTASK=1: each GX draw carries the first function its guest task called; SR_HIDE_TASK leaves functions out;
+  PC 3-copy runs compared picture by picture): the action icons come from the multiplayer scene renderer 818201C8's
+  racer loops, the trick rank from task 8181F020 (not 81817BD0, which a first guess blamed).
+- Fixes on claude/online-relay a84e312 (NET_COMPAT 13): scene renderer passes tagged per seat (others' icons hidden)
+  and the own icons moved with the own view (gx_render.c solo_camera_frame, flag 0x10); trick rank: a 1-player race's
+  spots / scale / flags written for every racer on every machine (offline 1P values read with SR_TRICKLOG) and tagged
+  per seat. PC: own rank in the 1P spots at full size, others hidden, own icon over the track feature; 3P / 4P 9,000
+  frames, 2P 7,000, 3P leave at 6,000: checksums equal [confirmed on PC]. Item capsule / wrong-way icons not seen in
+  scripted races [likely fixed by the same tags]. Air tank Lv 2 / 3 (poked rings) matches an offline 1P race
+  [confirmed on PC]. Built for Switch (0ad25d0f) and Android (2fa5c7c6) and installed on the OLED and S23 with readback;
+  not played yet.
+- Open: in a 4P PC room the 4th copy's HUD is pulled in and the timer sits under the map (also in an older capture)
+  [uncertain]. Decisions (user): Player Entry stays as it is; the vote stays 15 s (it already ends 1 s after all voted).
+- #42: the reporter ran the Mali test build (safe mode: no dual-source blending, push descriptors, specialized shaders,
+  pipeline cache, prewarm): Free Race and Story start, every drawing style, 15-25 fps [confirmed by the reporter].
+  Next: find which switch matters and keep only that one. No reply yet.
+- README: big website badge on top, badges in rows, RecompLauncher alone at the bottom (30ca493).

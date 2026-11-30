@@ -1,4 +1,4 @@
-# State (2026-11-30: four-player online hardware races 2-4, #45 now freezes in the race)
+# State (2026-11-30 late: #42 fixed by the Mali test build; four-player online HUD fixes on PC + devices)
 
 ## Released
 
@@ -10,34 +10,18 @@
   Switch 1 with both HOME icons [confirmed, user]. #42: ARM Mali uses legacy Vulkan render passes, crash reports name the
   renderer step (S23 validation 0 errors both paths; no Mali device) [likely]. Launcher banner restored. No-PC app v0.7
   (code 7). Cold Sandbox PASS PC (+ space) and Android. NET_COMPAT unchanged (races v0.10.0 / v0.10.1).
-- **[v0.10.1](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.10.1)** (2026-11-26; tag `30ba4c3`):
-  #42 fix. Since v0.10.0 every frame's end-of-frame present ran as an EFB copy into texture 0 (0x0 area); after the
-  texture cache freed texture 0 (often at race start) frames wrote into a destroyed image, and Mali drivers crashed.
-  Now only the pre-boot Online screen copies (copy[4] set), in render_vk.c / render_gl.c / render_deko.c. Tested: S23
-  Vulkan validation 15 -> 0 errors, PC scripted demo, Switch built only; **not run on a Mali phone** [likely fixed].
-  Cold Sandbox PASS (PC + space path, Android). Android no-PC app v0.6 (code 6, same signer) carries the fixed
-  runtime.o: S23 update over v0.2 kept data, Build update on the phone, scripted 1P/2P races ran [confirmed on S23].
-  NET_COMPAT unchanged: v0.10.0 and v0.10.1 race each other.
-  **#42 NOT fixed for the reporter** (comment 2026-11-26 night): same crash at race / story start on v0.10.1 itself
-  (no-PC app 0.6, build 30ba4c3e), Infinix X6886, Mali-G57 MC2, Android 16: SIGSEGV address 0x64 inside
-  libGLES_mali.so (+8FB1A0). Log kept locally in .local/issue42-logs/ [confirmed: the fix did not cover this phone].
-- **[v0.10.0 Online Beta](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.10.0)** (2026-11-26;
-  tag `ecdd995`): two-player online crossplay (PC, Switch family, 64-bit Android; LAN + internet invite codes; Race Room
-  live chat on the website), balanced Super Sonic + Limit Break option, Android without a PC (beta,
-  `RidersRebuilt-Android-NoPC-v0.10.0.zip`), Riders Rebuilt name, RR launcher icon. Cold Sandbox PASS (PC + space path,
-  Android) on d3a83ee; the later commits only change the launcher icon and docs. Linux / iOS stay on v0.9.0.
-  Four-player online: next update (in testing on codex/online-four).
-- **[v0.9.0 Stable](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.9.0)** (2026-11-20;
-  tag `bce3a5f`): Hold to boost, Auto spin (#23), same character for several players, Super Sonic ring magnet /
-  Ring Replenish / 350 km/h held boost, Cheats tab, Switch sleep + start-up clock fixes, unpacked-not-installed
-  check. Super Sonic flight is an experimental option, off by default. Zips: PC, Switch, Android, Linux. Cold
-  Sandbox PASS: PC (+ space path), Android. iOS zip SonicRiders-iOS-Setup-v0.9.0.zip added to v0.9.0 2026-11-23 (no cold Mac test); guides point to it.
+- **v0.10.1** (2026-11-26, `30ba4c3`): end-of-frame present no longer writes into a freed texture (Vulkan/GL/deko3d);
+  did not fix #42. **v0.10.0 Online Beta** (2026-11-26, `ecdd995`): 2-player online crossplay (PC, Switch, Android;
+  LAN + invite codes; Race Room chat), balanced Super Sonic + Limit Break, Android without a PC. **v0.9.0 Stable**
+  (2026-11-20, `bce3a5f`): Hold to boost, Auto spin, Cheats tab; Linux / iOS stay on v0.9.0.
 - **[Switch 2 Alpha 3](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.9.0-switch2-alpha.3)**
   (pre-release; tag `67710d8`). Cold Sandbox PASS.
 - **Rule (user, 2026-11-20): never delete a GitHub release** (the download totals reset when one is deleted).
 
 ## On main since v0.10.2
 
+- **README badges** (30ca493, user's request 2026-11-30): big "Riders Rebuilt - Official website" badge on top,
+  shields grouped in three rows, Decomp Buddy pair, RecompLauncher alone and centred at the bottom.
 - **RecompLauncher support** (f43bf7b, 837844f): `setup/recomplauncher.json` (schema-valid) goes into the PC zip next to
   the launcher; the launcher takes `--iso <path>` (pre-selects the disc; tested by launcher screenshot, path with
   spaces); with RECOMPLAUNCHER=1 the launcher and game skip their update checks (compiled only, not run); README
@@ -75,25 +59,9 @@
    build; nothing run on a device yet. Next: PC launcher check, Switch 2 hardware run (log `[vk] ... dynamic`),
    README/booklets/guides, then one release with the user's OK and Sandbox tests (PC, Android, Switch 2).
 
-3. **Online Beta: LAN + internet** (`codex/online-beta` 6bef6d4, pushed, not merged; PC / Switch / Android;
-   `codex/online-beta-switch2` be04843 for Switch 2, left out). Internet play **implemented and tested**: invite
-   codes (public IPv4, 10 digits / 15 with the port), one UDP socket STUN + lobby + game, host approval, session id,
-   ping-based delay, both-codes punching, best-effort UPnP (unproven: nothing answered at home), 10 s STUN keepalive.
-   [confirmed] S23 on an iPhone hotspot hosting vs PC (ethernet): equal through 14,400; vs OLED (handheld, CPU 1785 /
-   GPU 614.4 / MEM 2133): equal through 26,328; both needed both codes. LAN regression S23 host / OLED join: two
-   races equal through 29,741 (user-played). Fixed: player 2 losing control when player 1 finished (per-player
-   finish, racer +0xBC) [confirmed]; Super Sonic flight now follows the host online (NET_COMPAT 2) [PC only].
-   Known: slow-motion countdown online when a device has texture packs (first-use lookups up to 682 ms on the OLED
-   stall the lockstep); posted codes reveal the host's IP (share privately). Notes: docs/notes/online-beta.md.
-   Since: no CPU racers online (43110ca, NET_COMPAT 3, PC localhost tested); letter keys type text in menu text
-   boxes (ab358f6, built, not tried by typing); launcher Online page points to in-game internet play.
-   **First two-home race (2026-11-24, user-played, PC vs PC, beta.3 zip ab358f6)**: connected fine; 2 races, 54,639
-   frames, all checksums equal, ping ~55 ms, no network stalls [confirmed by both logs]. Bugs seen: glitchy rings/HUD
-   and the other racer vanishing after a short distance (likely: host 2.39 ultrawide vs joiner 1.78, the room camera
-   follows the host) [likely]; audio stutter (game-code hitches up to ~300 ms on both PCs) [likely]; Auto spin stuck
-   on after a grind until the next auto path ended (no frame numbers in [autospin] lines) [uncertain cause].
-   Plan only (needs approval): docs/notes/online-roadmap.md (4P, Super Sonic online rules: no held boost + Ring
-   Replenish at half, quick chat, stage voting, rematches).
+3. **Online Beta history** (`codex/online-beta`, superseded by v0.10.x and claude/online-relay): internet play via
+   invite codes, LAN regression, two-home PC race 2026-11-24 (rings/HUD with different screen shapes, Auto spin stuck
+   after a grind [uncertain]). Notes: docs/notes/online-beta.md; plan docs/notes/online-roadmap.md.
 
 ## Open items (priority order)
 
@@ -101,28 +69,32 @@
    volume sliders) + **achievements** (built in on every platform, own list, Unleashed Recompiled style; no unlocks
    with any Cheats option on; split-screen: player 1 only; also forwarded to RecompLauncher's Recomp Achievements
    when it starts the game) + music packs. Graphics polish (#7, #4, #3) and stock-clock 60 fps (#1, #2) after v1.0.
-1. **#42 NOT fixed by v0.10.2** (reporter, 2026-11-27, 4 tries; log in .local/issue42-logs/): the legacy render-pass
-   path really ran, yet the same driver SIGSEGV (libGLES_mali.so+8FB1A0, addr 0x64) on the render thread right
-   "after vkCreateGraphicsPipelines (0)", after the 7 race-start pipelines (90-310 ms each) [confirmed]. Not the
-   render-pass path. **2026-11-29: Mali test build out** (`claude/issue42-pipelog` 47e708a from main; no-PC copy
-   `claude/standalone-issue42` 2560a2d; not merged): on ARM Mali a safe mode turns off dual-source blending, push
-   descriptors, specialized shaders, the pipeline cache and prewarm (SR_VK_MALI_SAFE=0 off, =1 on other GPUs); every
-   new pipeline is logged with its key and state; every bind / descriptor / draw call sets the crash "renderer step".
-   Tested on the S23 QA slot with safe mode forced: perftest 1P/2P ran to the end [confirmed on S23], but presented
-   fps fell to 35.6/41.5 from 51.7/54.4 (1.5x): not for release as is. No Mali device here. Zip
-   RidersRebuilt-Android-NoPC-Mali-test.zip (no-PC arm64 code 11) on the v0.10.2 release; #42 comment 7263621897.
-   Next: the reporter's result. Works: find which switch matters, keep only that for Mali. Crashes: the step line
-   names the call.
-2. **Four-player online update** (promised in every v0.10.0 text as "coming soon"): `codex/online-four` (compat 8,
-   private) has 3-4P rooms; v0.10.0 limits rooms to 2 (LAN_ROOM_LIMIT on `claude/online-balance`). The 3P test showed
-   each device drawing every split view (blurry HUD, S23 GPU-bound ~53 fps): one screen per player first.
-   **2026-11-29/30 on `claude/online-relay` 8acde1c (pushed, not merged; NET_COMPAT 12):** rooms of 4, one picture
-   per device for 3-4P, voting. Hardware races 2-4 (OLED host handheld CPU 1785 / GPU 614.4 / MEM 2133, S23, PC bot):
-   checksums equal, a leaver becomes a CPU racer on the same frame (3.88 s stall) [confirmed on hardware]. Fixed on
-   PC only since: Retry lost the HUD (texture id reused by the racer tag sheet), split-screen corner air warnings in
-   the one picture, CPU racers after a session ends mid-race. Open: air tank fill stuck at level 1, spin icon in the
-   middle on auto paths, trick ranks near the edge, racer tags / player markers, slow Player Entry (7.8-14.7 s).
-   Notes: docs/notes/online-roadmap.md (on the branch).
+1. **#42: the Mali test build fixes the crash** (reporter, 2026-11-30 22:43: Free Race and Story start, every
+   drawing style, Mali-G57, 15-25 fps) [confirmed by the reporter]. Build: `claude/issue42-pipelog` 47e708a (from main),
+   no-PC copy `claude/standalone-issue42` 2560a2d (not merged); zip RidersRebuilt-Android-NoPC-Mali-test.zip on the
+   v0.10.2 release. On ARM Mali a safe mode turns off dual-source blending, push descriptors, specialized shaders,
+   the pipeline cache and prewarm (SR_VK_MALI_SAFE=0 off, =1 on other GPUs); on the S23 it costs 1.5x fps
+   (35.6/41.5 vs 51.7/54.4). Earlier: v0.10.1 and v0.10.2 did not fix it (driver SIGSEGV libGLES_mali.so+8FB1A0 after
+   vkCreateGraphicsPipelines). **Next:** find which switch matters (one at a time, a test build per switch or an
+   env.txt switch the reporter can flip), keep only that one for Mali, then ship in the next release. No reply sent
+   yet (needs the user's OK; a short thanks + "we will find the one setting that matters" fits).
+2. **Four-player online update** (promised as "coming soon"): `claude/online-relay` **a84e312** (pushed, not merged;
+   **NET_COMPAT 13**): rooms of 4, one picture per device for 3-4P, voting, leavers become CPU racers.
+   **Hardware race 5 (2026-11-30, 8acde1c; OLED host handheld CPU 1785 / GPU 614.4 / MEM 2133, S23, PC bot):** ~299,000
+   checksums equal; no red bars on the left (user); the bot (mid-race) and the S23 (race 2) became CPU racers at
+   once (user saw the S23 one) [confirmed]; the Retry race set up the solo HUD again (log) [likely]. The S23 fell
+   from 60 to ~52 fps halfway through a long race (likely heat; the others waited for it) [likely].
+   New from the user: the S23 player's item capsule and wrong-way icons showed on the OLED.
+   **Fixed on PC since (a84e312, PC 3P/4P/2P + leave runs, checksums equal):** other players' action icons hidden
+   (scene renderer 818201C8 racer loops tagged per seat); own icon moved with its view; trick rank (task 8181F020)
+   in the 1P spots at full size, others' hidden; air tank Lv 2/3 checked against an offline 1P race (same marks).
+   Item capsule / wrong-way icons: likely the same loops, not seen on PC [likely]. Built for Switch + Android and
+   on the devices (below), **not played yet**. Decisions: Player Entry stays as is; vote stays 15 s (ends 1 s after
+   all voted). Open: the 4th seat's HUD is pulled in with the timer under the map in a 4P PC room (older than these
+   fixes) [uncertain]; racer tags / player markers. Debug: SR_HUDTASK=1 / SR_HIDE_TASK / SR_TRICKLOG.
+   Notes: docs/notes/online-roadmap.md (on the branch). User wishes: wrong way without respawn or ring loss (an
+   option, NET_COMPAT), less heat / better speed on Android (study other recomps), Linux / Steam Deck in online
+   crossplay (Linux builds the same POSIX network code; needs a build + crossplay race + zip).
    Also promised for the next release: **#37** in-game volume sliders. Follow-ups: #39 Android cutscenes after sleep,
    first-use texture-pack stalls online, #38 can be answered/closed (no-PC Android shipped in v0.10.0; user's call).
 3. Switch 2 into the main release (above).
@@ -146,35 +118,29 @@
    SonicRiders-Android-Setup-<v>.zip (the launcher updater matches it).
 7. **#6** rare post-race "Now Loading" hang (docs/notes/loading-hang.md). **#29**: fix released in v0.8.7; ask the
    user whether it can be closed. **#31**: Switch Lite update stuck at 0.1.0, no reply yet.
-8. **Online lag, PC vs PC internet (user + brother, 2026-11-27, v0.10.2)**: race 2 of the 20:24 session lagged
-   because the joiner's PC (RTX 4060, GL, 3x resolution + 4x MSAA + FSR + bloom) fell to 46-49 fps at ~8,000
-   draws/frame (12 ms render-thread wait); lockstep made the host wait 7-15 ms/frame [confirmed by both logs].
-   Ping 30-32 ms, 46,782 checksums equal. Advice given: 1x/2x, MSAA off. Open [uncertain]: ~100 "game code" hitches
-   (50-90 ms) at the same frames on BOTH PCs (21,000-24,000, 39,000-42,000) and 385/421 ms at frame 30,690; cause
-   not logged (needs per-interval worst net wait + what game code waited on). Joiner's [settings] says 1x while
-   [gl] EFB ran 3x (pc_scale=3): check the line. Logs: the user's Desktop/SonicRiders-PC/sonicriders.log, brother's
-   bug-report-20261127-212250.zip (user's Downloads).
+8. **Online lag, PC vs PC internet (2026-11-27, v0.10.2)**: the joiner's PC at 3x + 4x MSAA was GPU-bound in race 2
+   and lockstep made the host wait 7-15 ms/frame [confirmed by both logs]. Open [uncertain]: ~100 "game code" hitches
+   (50-90 ms) at the same frames on both PCs, and 0.45-0.6 s hitches at the same frames on all three devices in
+   hardware race 5. That tester is no longer available (user, 2026-11-30): a rerun needs another player.
 9. **#46** (opened by the user 2026-11-27 from a Discord idea): Mario Kart style catch-up items, an off-by-default
-   option; ideas only. Discussions #44 (EzyGC, future support) and #47 ("Free Play" mode, the user's brother) not answered yet.
+   option; ideas only. Discussions #44 (EzyGC, future support) and #47 ("Free Play" mode) not answered yet.
 10. **Switch texture-pack first-appearance freezes**: decode on a worker (texpack.c, gx_texture.c). The user's 4K pack
-   caused 113 of 126 stalls on Switch 1 (and audio speed wobble, since everything follows game speed).
+   caused 113 of 126 stalls on Switch 1 (and audio speed wobble, since everything follows game speed). A YouTube comment (2026-11-30) asks the same on PC (RTX 3090: HD packs stutter) and for a sharper 4-3-2-1 countdown.
 11. Super Sonic overhaul (Riders Rebuilt only; plan only). History-only CI failure: ask before changing `--history`.
 
 ## Devices (user's own)
 
-- **Switch 1 (OLED)**: v0.10.2 test builds from claude/issue42-mali: /switch/sonicriders/sonicriders.nro (bdaf608a) and
-  /switch/sonicriders-online/sonicriders-online.nro (cb6713de, Online icon); the user's music-pack build kept as
-  sonicriders.music-v090-before-v0101.nro; old builds/shots in /switch/sonicriders/_delete-me/. Online HOME icon NSP
-  in /switch/sonicriders-online/ (install with DBI). sys-clk: profiles for 010053520D9A0000 and 010053520D9B0000 added
-  2026-11-26 (handheld 1785/614/2133, docked 1785/1152/2133); before that Riders ran at stock clocks from HOME icons.
+- **Switch 1 (OLED)**: /switch/sonicriders-online/sonicriders-online.nro = **online-relay a84e312 (0ad25d0f, NET_COMPAT
+  13)**, rollbacks there: .before-relay4.nro (8acde1c 42568d6d), .before-relay3.nro (4cb2b36 f5339dcc),
+  .before-relay2.nro, .before-m3.nro. /switch/sonicriders/sonicriders.nro = v0.10.2 test build bdaf608a; the
+  music-pack build kept as sonicriders.music-v090-before-v0101.nro. Online HOME icon NSP in /switch/sonicriders-online/.
+  sys-clk profiles for 010053520D9A0000 / 9B0000 (handheld 1785/614/2133, docked 1785/1152/2133).
 - **Second Switch 1**: updated to v0.10.2 with the release installer (both HOME icons installed, user-confirmed);
   leftovers in /switch/sonicriders/_delete-me/. Runs stock clocks (no sys-clk profile; user's call).
-- **S23**: no-PC app net.srnative.sonicriders.standalone v0.7 (code 7, v0.10.2 engine), updated over v0.6 with data
-  kept; on-phone Build update started 2026-11-26 (result not checked). Main app: v0.9.0-25 dev APK (backup
-  .local/issue42-mali/build/old/phone-backup/before-issue42-mali.apk); a debuggable validation APK was installed
-  over it for #42 tests and is still there (GPU debug-layer settings removed after the tests). QA slot
-  (net.srnative.sonicriders.standalone.qa): FPS-drop test build code 15 (arm64), data kept; rollback APK (code 11
-  d0221ad5) + saves in .local/standalone-armv7/build/old/phone-backup/qa-before-rvz/.
+- **S23**: main app net.srnative.sonicriders = **online-relay a84e312 (2fa5c7c6)**, rollbacks in
+  .local/online-relay/build/old/phone-backup/: before-relay4.apk (8acde1c 48f90225), before-relay3.apk (f6cdcf95),
+  before-relay2.apk. No-PC app net.srnative.sonicriders.standalone v0.7 (code 7). QA slot
+  (net.srnative.sonicriders.standalone.qa): #42 Mali test code 16; rollback .local/standalone-armv7/build/old/phone-backup/.
 - **Switch 2**: Alpha 3 + music loader + Music tab (NRO cf00d5dc..., local branch claude/s2-music, never pushed);
   Alpha 3 kept as sonicriders-switch2.nro.before-music on the console and in .local/s2-music/build/mtp/. Same mods.
   Its FTP server (OunceFTP, 10.0.0.114:1337) needs cwd + short names (full paths with spaces fail) and once crashed
@@ -182,13 +148,10 @@
 
 ## Next hardware test
 
-- OLED Online race again now that sys-clk covers the Riders title IDs: state mode + clocks from the log's
-  [hardware] line; the bad race (stock 1020/307/1331, host) fell to ~28 fps at 8,000+ draws/frame late in the
-  stage, checksums all equal.
-- #42 reporter (Mali-G57): the Mali test zip (safe mode + pipeline log); race works, or a crash report with the step.
+- Four-player online, a84e312 (on OLED + S23; PC bot `sh build/hw-m3/start-pc.sh` in .local/online-relay): only your own
+  item capsule / wrong-way / action icons; own trick rank left + "+AIR" lower right at full size; air tank Lv 2/3;
+  Retry HUD. State mode + clocks from the [hardware] line.
+- #42: which safe-mode switch matters (the reporter, with one test build per switch or an env switch).
 - #45 reporter (PowerVR, 32-bit): freeze at stage load + System UI crash; a log from a log-always build.
-- Four-player online (claude/online-relay 8acde1c, not on devices yet): Retry keeps the HUD, no red corner bars,
-  CPU drives after a 2P leave; screenshots of the air tank at level 2/3 and the spin icon (overlay capture).
 - Ayn Thor player: an FPS drop report from the test zip (Discord, via the user).
-- Online PC vs PC (user + brother): same screen shape; rings/HUD and the other racer; Auto spin on a grind.
 - Switch 2: music build + 512 texture pack (music speed wobble), state the mode and clocks.
