@@ -1147,6 +1147,39 @@ uint32_t online_trail_quad(uint32_t quad, uint32_t racer, unsigned views) {
     return quad;
 }
 
+/* scene renderer racer loops (patches.txt 818203A0 / 81820720): this pass's draws belong to the racer's seat
+ * (a CPU racer's to none). Presentation only: every machine runs the same code. */
+void online_racer_tag(uint32_t racer) {
+    if (!netplay_solo_count(ld32(GAME_HUMAN_COUNT))) return;
+    if (racer < GAME_PLAYERS || racer >= GAME_PLAYERS + 8 * GAME_PLAYER_SIZE) return;
+    uint32_t pad = ld32(racer);
+    hud_racer = racer;
+    gx_solo_hud_tag(pad >= GAME_PAD_BASE && pad < GAME_PAD_BASE + 4 * GAME_PAD_SIZE ? 1 + (pad - GAME_PAD_BASE) / GAME_PAD_SIZE : 8);
+}
+
+/* trick rank task (patches.txt 81817D58): tag its draws with the racer's seat; log its layout bytes once per value */
+void online_trick_begin(uint32_t work) {
+    if (!netplay_solo_count(ld32(GAME_HUMAN_COUNT))) return;
+    unsigned idx = ld8(work + 0x13);
+    if (idx >= 8) return;
+    uint32_t racer = GAME_PLAYERS + idx * GAME_PLAYER_SIZE;
+    uint32_t pad = ld32(racer);
+    static uint32_t logged;
+    uint32_t key = ld32(work + 0x10) ^ (ld8(work + 0x14) << 8) ^ (ld8(work + 0x15) << 16) ^ idx;
+    if (key != logged) {
+        logged = key;
+        rt_log("[hud] frame %u: trick rank racer %u work +10 %08X +14 %02X +15 %02X", g_frame, idx, ld32(work + 0x10),
+               ld8(work + 0x14), ld8(work + 0x15));
+    }
+    if (pad < GAME_PAD_BASE || pad >= GAME_PAD_BASE + 4 * GAME_PAD_SIZE) {
+        hud_racer = racer;
+        gx_solo_hud_tag(8);  /* a CPU racer's rank: nobody's seat, never shown */
+        return;
+    }
+    hud_racer = racer;
+    gx_solo_hud_tag(1 + (pad - GAME_PAD_BASE) / GAME_PAD_SIZE);
+}
+
 void online_hud_end(void) {
     if (hud_racer) {
         gx_solo_hud_tag(0);

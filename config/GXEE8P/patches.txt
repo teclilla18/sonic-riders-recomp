@@ -283,6 +283,29 @@ decl void online_hud_init_record(uint32_t work);
 # the left edge (OLED + S23, 2026-11-29). Skip the loop there (r16 = the racer's draw flag, 0 = skip).
 8182A860 after { if (netplay_solo_count(ld32(0x8021B8C8u))) c->r[16] = 0; }
 8182AD60 after online_hud_end();
+# Trick rank (task 81817BD0, one per racer: work +0x13 = racer index). Its draws carry the racer's seat in the
+# one-picture view, so each machine shows only its own player's rank (2026-11-30: ranks of the others showed).
+decl void online_trick_begin(uint32_t work);
+81817D58 after online_trick_begin(c->r[30]);
+81817D8C before online_hud_end();
+# The multiplayer scene renderer 818201C8 draws each racer's action icons (auto path / spin, item capsule, wrong
+# way) at that racer's split-screen spot in two racer loops (r29 = racer). Tag each pass with the racer's seat so
+# the one-picture view shows only this machine's own icons (2026-11-30: the S23 player's icons on the OLED).
+decl void online_racer_tag(uint32_t racer);
+818203A0 before online_racer_tag(c->r[29]);
+8182066C before online_hud_end();
+81820720 before online_racer_tag(c->r[29]);
+818209E4 after online_hud_end();
+81820A08 before online_racer_tag(c->r[29]);
+818210B8 before online_hud_end();
+81821278 before online_racer_tag(c->r[29]);
+81821F7C before online_hud_end();
+# In its draw loop the icon spots follow the human count (one layout per split): place them as in a solo race
+# (the same on every machine; only this machine's own icons are shown).
+81821660 after { if (netplay_solo_count(c->r[0])) c->r[0] = 1; }
+81821894 after { if (netplay_solo_count(c->r[0])) c->r[0] = 1; }
+818219D4 after { if (netplay_solo_count(c->r[0])) c->r[0] = 1; }
+81821FB4 before online_hud_end();
 # Choose the original solo map position when the map task initializes. Its
 # separate racer iteration still receives the actual field size for the markers.
 81818B50 after { if (netplay_solo_count(c->r[3])) c->r[3] = 1; }

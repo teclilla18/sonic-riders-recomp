@@ -12,8 +12,11 @@ volatile uint32_t g_ppc_cur_fn, g_ppc_cur_lr;
 uint8_t* g_mod_hook_flags;
 
 /* ---- dispatch: guest address -> recompiled function ---- */
+extern int g_hudtask_debug;  /* SR_HUDTASK=1: gx_fifo.c marks which guest task draws (debug, presentation only) */
+void gx_hudtask_check(uint32_t target);
 void ppc_dispatch(Cpu* c) {
     uint32_t a = c->pc;
+    if (g_hudtask_debug) gx_hudtask_check(a);
     unsigned lo = 0, hi = g_recomp_func_count;
     while (lo < hi) {
         unsigned mid = (lo + hi) / 2;

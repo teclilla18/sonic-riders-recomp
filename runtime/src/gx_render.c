@@ -1240,6 +1240,37 @@ int gx_texture_is_racer_tag(int id);
 static unsigned long long g_solo_dropped;  /* draws of other players' views left out (solo_camera_frame) */
 static unsigned long long g_solo_hud_kept, g_solo_hud_seen;  /* draws carrying a HUD seat tag: kept / all */
 /* me: this machine's view (the game lays views out by racer); seat: its controller port, which tags its HUD */
+/* SR_HUDTASK=1: count the untagged whole-screen draws per guest task (gx_fifo.c marks XF 0x1078) and log the
+ * busiest every 600 frames; SR_HIDE_TASK=<hex>[,<hex>...] leaves those tasks' draws out (returns 1) */
+static int hudtask_debug(uint32_t task) {
+    static int on = -1;
+    static uint32_t hide[8];
+    static int nhide;
+    static uint32_t tasks[64], counts[64], frames;
+    static int nt;
+    if (on < 0) {
+        on = getenv("SR_HUDTASK") && atoi(getenv("SR_HUDTASK")) > 0;
+        const char* h = getenv("SR_HIDE_TASK");
+        while (h && *h && nhide < 8) {
+            hide[nhide++] = (uint32_t)strtoul(h, (char**)&h, 16);
+            if (*h == ',') h++; else break;
+        }
+    }
+    if (!on) return 0;
+    if (task == 0xFFFFFFFFu) {  /* end of a frame */
+        if (++frames % 600) return 0;
+        for (int i = 0; i < nt; i++) rt_log("[hudtask] untagged whole-screen draws, task fn %08X: %u", tasks[i], counts[i]);
+        nt = 0;
+        return 0;
+    }
+    int i = 0;
+    while (i < nt && tasks[i] != task) i++;
+    if (i == nt && nt < 64) { tasks[nt] = task; counts[nt++] = 0; }
+    if (i < nt) counts[i]++;
+    for (int k = 0; k < nhide; k++) if (hide[k] == task) return 1;
+    return 0;
+}
+
 static void solo_camera_frame(GxFrame* f, int me, int seat) {
     uint8_t* hidden = calloc(f->nunis + 1, 1);
     for (uint32_t i = 0; i < f->nunis; i++) {
@@ -1253,6 +1284,7 @@ static void solo_camera_frame(GxFrame* f, int me, int seat) {
             if (hidden) hidden[i] = 1;
             continue;
         }
+        if (hidden && !hud && view < 0) hidden[i] = 2;  /* untagged, whole screen: kept (SR_HUDTASK names its task) */
         if (view < 0) continue;
         unsigned ox = (u->bp[0x59] & 0x3ff) * 2;
         unsigned oy = ((u->bp[0x59] >> 10) & 0x3ff) * 2;
@@ -1282,7 +1314,11 @@ static void solo_camera_frame(GxFrame* f, int me, int seat) {
         for (uint32_t i = 0; i < f->ncmds; i++) {
             GxCmd* c = &f->cmds[i];
             if (c->type == GXC_STATE) cu = (int)c->a;
-            else if (c->type == GXC_DRAW && cu >= 0 && (uint32_t)cu < f->nunis && hidden[cu]) { g_solo_dropped++; continue; }
+            else if (c->type == GXC_DRAW && cu >= 0 && (uint32_t)cu < f->nunis && hidden[cu] == 1) { g_solo_dropped++; continue; }
+            else if (c->type == GXC_DRAW && cu >= 0 && (uint32_t)cu < f->nunis && hidden[cu] == 2 && hudtask_debug(f->unis[cu].xfr[0x78])) {
+                g_solo_dropped++;
+                continue;
+            }
             /* the racer tags are placed per split-screen quarter, so in the one-picture view they float in the wrong
              * places (user, OLED + S23 2026-11-28: a red COM, a blue 3P): left out until they are placed for it */
             else if (c->type == GXC_DRAW && gx_texture_is_racer_tag(c->tex[0])) { g_solo_dropped++; continue; }
@@ -1291,6 +1327,7 @@ static void solo_camera_frame(GxFrame* f, int me, int seat) {
         }
         f->ncmds = no;
         free(hidden);
+        hudtask_debug(0xFFFFFFFFu);
     }
 }
 

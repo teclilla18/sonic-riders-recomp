@@ -761,6 +761,23 @@ void gx_solo_hud_tag(unsigned tag) { gx_presentation_tag(GX_XR_HUD_SEAT, tag); }
 void gx_shared_standings(unsigned active) { gx_presentation_tag(GX_XR_STANDINGS, active); }
 void gx_entry_preview(unsigned active) { gx_presentation_tag(GX_XR_ENTRY_PREVIEW, active); }
 
+/* SR_HUDTASK=1 (debug, presentation only): when the guest's current task (8021C314) changes, cpu.c's dispatch puts
+ * a marker between the game's calls (XF 0x1078 = the first function the new task calls: its callback or first
+ * helper; task slots are reused), so the one-picture view can name what drew an untagged HUD piece
+ * (gx_render.c hudtask_debug). */
+int g_hudtask_debug;
+void gx_hudtask_check(uint32_t target) {
+    static uint32_t last;
+    uint32_t t = ld32(0x8021C314u);
+    if (t == last) return;
+    last = t;
+    const uint8_t marker[] = {0x10, 0, 0, 0x10, 0x78, (uint8_t)(target >> 24), (uint8_t)(target >> 16),
+                              (uint8_t)(target >> 8), (uint8_t)target};
+    pipe_flush();
+    if (g_gx_async) ring_push(marker, sizeof marker);
+    else gp_feed(marker, sizeof marker);
+}
+
 /* the CPU FIFO's bounds (PI FIFO base / end, physical): gx_dff.c */
 void gx_pi_fifo_range(uint32_t* base, uint32_t* end) { *base = g_pi_base & 0x03FFFFFF; *end = g_pi_end & 0x03FFFFFF; }
 void gx_dff_init(void);
@@ -768,6 +785,7 @@ void gx_init(void) {
     gx_dff_init();
     g_gx.bp_mask = 0xFFFFFF;
     mtx_init(&g_pe_lock, mtx_plain);
+    g_hudtask_debug = getenv("SR_HUDTASK") && atoi(getenv("SR_HUDTASK")) > 0;
     if (getenv("SR_GX_SYNC")) {
         g_gx_async = 0;
         rt_log("[gx] SR_GX_SYNC: the FIFO is parsed on the game thread");

@@ -123,6 +123,35 @@ Nothing goes public (main, release, deployed server) without the user's OK.
   in a 2-player race the OLED's copy of its racer drove straight (neutral pad): fixed, racers of a finished session
   are CPU racers (PC-tested). Ideas for start-up: keep each player's last character and auto-confirm Player Entry
   after the first race (user to choose), vote 15 s -> 10 s.
+- Hardware race 5 (2026-11-30, build 8acde1c, OLED host handheld 1785 / 614.4 / 2133, S23, PC bot; logs
+  `build/hw-m3/race5/`): ~299,000 checksums equal on all three [confirmed]. No red bars on the left (user)
+  [confirmed]. Retry race: solo HUD registered again and HUD-tagged draws kept (log) [likely: HUD shown; the user
+  did not mention a missing HUD]. Bot left mid-race 1 -> CPU at once (3.9 s stall); S23 closed in race 2 -> its
+  racer a CPU (user saw it) [confirmed]. Air tank shots: S23 Lv 1 / Lv 2 show a growing capacity mark, OLED Lv 3 the
+  whole tube (compare with an offline 1P picture before calling it fixed) [uncertain]. Speed: 3P ~59.5 fps; the
+  S23 fell to ~52.5 fps halfway through the long first race and stayed there (it never waited on the others,
+  OLED/PC waited 8-16 ms per frame): likely heat [likely]; race 2 ~45 fps on both. Shared hitches at the same
+  frames on all three (133,30x ~0.5-0.6 s, 15,99x ~0.45 s) [uncertain cause].
+  New from the user: the OLED shows the S23 player's **item capsule icon** and **wrong-way icon** (untagged
+  split-HUD pieces, like the spin icon). Decisions: **Player Entry stays as it is**; vote stays 15 s (already ends
+  1 s after everyone voted). Wishes: going the wrong way should not respawn you or cost rings (rule change: its
+  own option + NET_COMPAT); better performance and less heat on Android (study other recomps); Linux / Steam Deck
+  in online crossplay.
+- Finding the untagged HUD pieces: `SR_HUDTASK=1` (debug) marks each draw with the first function the current
+  guest task (8021C314) calls (cpu.c dispatch -> gx_fifo.c marker XF 0x1078) and logs per 600 frames the untagged
+  whole-screen draws by function; `SR_HIDE_TASK=<hex>,...` leaves those out (gx_render.c hudtask_debug). PC 3P
+  race: 81818A58 (map, expected), 818201C8 (scene renderer), 818C27A0 (1 draw per frame), 81817BD0 (on and off),
+  8181C6A8 / 8181F020 / 8192FCB0 (start of the race).
+- Results (PC, 3 copies, checksums equal every run): the **action icons** (blue box, yellow arrow) come from
+  the multiplayer scene renderer 818201C8: its racer loops (r29 = racer) at 818203A0, 81820720, 81820A08 and
+  81821278 now tag each pass with the racer's seat (netplay.c online_racer_tag): **the other players' icons are
+  gone** [confirmed on PC: P3 lost P2's top-right icon]. Not yet proven for the item capsule and wrong-way icons
+  (the scripted racers never show them) [likely the same loops]. **Own icon still at its split-screen quarter**
+  (P2 top right, P3 left middle); forcing the human count to 1 at 81821660 / 81821894 / 818219D4 did not move it,
+  so the spot comes from elsewhere (per-racer view index or a table) [open]. **Trick rank** = task 81817BD0 (one
+  per racer, work +0x13 racer, +0x14 state 1-4, +0x10 = 643C00xx, +0x15 = 73; drawn by 81817E10 with a table at
+  819E84B4 and work +0x10 / +0x15): its draws are tagged per seat (online_trick_begin), but a P3 capture still
+  shows a rank over the Lv box [open: whose rank, and its 1P spot]. Air tank level 2/3: not started on PC.
 
 ### Milestone 1 notes (2026-11-28)
 
