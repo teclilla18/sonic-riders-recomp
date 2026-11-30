@@ -152,6 +152,20 @@ Nothing goes public (main, release, deployed server) without the user's OK.
   per racer, work +0x13 racer, +0x14 state 1-4, +0x10 = 643C00xx, +0x15 = 73; drawn by 81817E10 with a table at
   819E84B4 and work +0x10 / +0x15): its draws are tagged per seat (online_trick_begin), but a P3 capture still
   shows a rank over the Lv box [open: whose rank, and its 1P spot]. Air tank level 2/3: not started on PC.
+- Later the same day (PC, all checksums equal; 3P, 4P, 2P regression, 3P leave at 6000): the trick rank is task
+  **8181F020** (not 81817BD0: hiding one function at a time showed it). Work +0x0C = racer, +0x00/+0x02 and
+  +0x04/+0x06 = its two screen spots, +0x0E = scale, +0x12 / +0x15 = split flags; 1P (offline, SR_TRICKLOG=1):
+  419,364 / 114,130, scale 100, flags 0; 3P racer 2: 74,378 / 64,319, scale 50, +12 = 1, +15 = 2. netplay.c
+  online_trick_begin (patch 8181F050, end 8181FDD4) writes the 1P values for every racer on every machine and tags
+  the draws per seat: **own rank in the 1P spots at full size, the others' ranks hidden** [confirmed on PC].
+  NET_COMPAT 13 (HUD task work written). **Own action icon**: racer_tag flag 0x10 (GX_XR_HUD_SEAT bit 4) = placed
+  from the racer's split view; gx_render.c solo_camera_frame maps own ones p' = 2 (p - quarter corner) at twice the
+  size: the icon now sits over the track feature in the own picture [likely right; compare on hardware]. The
+  human-count reads 81821660 / 81821894 / 818219D4 were left as they were (forcing 1 changed nothing visible).
+  **Air tank**: rings poked to 45 / 80 (SR_POKEAT) in 3P online and 1P offline: the Lv 2 / Lv 3 capacity marks sit
+  at the same height as in the 1P race; only the fill differs (air used) [confirmed on PC: fine].
+  **Open, older than these changes**: the 4th copy's picture in a 4P PC room has its HUD pulled in and the race
+  timer under the map (also in the old m3-tags-4p capture) [uncertain cause: seat 4 / view 3 placement].
 
 ### Milestone 1 notes (2026-11-28)
 

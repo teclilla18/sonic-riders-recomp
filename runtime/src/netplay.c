@@ -1149,35 +1149,42 @@ uint32_t online_trail_quad(uint32_t quad, uint32_t racer, unsigned views) {
 
 /* scene renderer racer loops (patches.txt 818203A0 / 81820720): this pass's draws belong to the racer's seat
  * (a CPU racer's to none). Presentation only: every machine runs the same code. */
-void online_racer_tag(uint32_t racer) {
+static void racer_tag(uint32_t racer, unsigned flags) {
     if (!netplay_solo_count(ld32(GAME_HUMAN_COUNT))) return;
     if (racer < GAME_PLAYERS || racer >= GAME_PLAYERS + 8 * GAME_PLAYER_SIZE) return;
     uint32_t pad = ld32(racer);
     hud_racer = racer;
-    gx_solo_hud_tag(pad >= GAME_PAD_BASE && pad < GAME_PAD_BASE + 4 * GAME_PAD_SIZE ? 1 + (pad - GAME_PAD_BASE) / GAME_PAD_SIZE : 8);
+    gx_solo_hud_tag(flags | (pad >= GAME_PAD_BASE && pad < GAME_PAD_BASE + 4 * GAME_PAD_SIZE ? 1 + (pad - GAME_PAD_BASE) / GAME_PAD_SIZE : 8));
 }
+/* the scene renderer places these icons from the racer's split view: gx_render.c moves this machine's own ones
+ * with its view (GX_HUD_SEAT_QUARTER) */
+void online_racer_tag(uint32_t racer) { racer_tag(racer, 0x10); }
 
-/* trick rank task (patches.txt 81817D58): tag its draws with the racer's seat; log its layout bytes once per value */
+/* trick rank task 8181F020 (patches.txt 8181F050): tag its draws with the racer's seat (a CPU racer's: none).
+ * SR_TRICKLOG=1 logs its work block on each new state (layout study). */
 void online_trick_begin(uint32_t work) {
+    static int trick_log = -1;
+    static uint32_t last;
+    if (trick_log < 0) trick_log = getenv("SR_TRICKLOG") != NULL;
+    if (trick_log && ld32(work + 0x10) != last) {
+        last = ld32(work + 0x10);
+        rt_log("[trick] frame %u: humans %u work %08X %08X %08X %08X %08X %08X", g_frame, ld32(GAME_HUMAN_COUNT),
+               ld32(work), ld32(work + 4), ld32(work + 8), ld32(work + 12), ld32(work + 16), ld32(work + 20));
+    }
     if (!netplay_solo_count(ld32(GAME_HUMAN_COUNT))) return;
-    unsigned idx = ld8(work + 0x13);
+    unsigned idx = ld8(work + 0x0C);
     if (idx >= 8) return;
-    uint32_t racer = GAME_PLAYERS + idx * GAME_PLAYER_SIZE;
-    uint32_t pad = ld32(racer);
-    static uint32_t logged;
-    uint32_t key = ld32(work + 0x10) ^ (ld8(work + 0x14) << 8) ^ (ld8(work + 0x15) << 16) ^ idx;
-    if (key != logged) {
-        logged = key;
-        rt_log("[hud] frame %u: trick rank racer %u work +10 %08X +14 %02X +15 %02X", g_frame, idx, ld32(work + 0x10),
-               ld8(work + 0x14), ld8(work + 0x15));
-    }
-    if (pad < GAME_PAD_BASE || pad >= GAME_PAD_BASE + 4 * GAME_PAD_SIZE) {
-        hud_racer = racer;
-        gx_solo_hud_tag(8);  /* a CPU racer's rank: nobody's seat, never shown */
-        return;
-    }
-    hud_racer = racer;
-    gx_solo_hud_tag(1 + (pad - GAME_PAD_BASE) / GAME_PAD_SIZE);
+    /* its two screen spots, scale and split flags come from the human count (3P racer 2: 74,378 / 64,319, scale 50,
+     * +12 = 1, +15 = 2); use a 1-player race's (PC offline 2026-11-30: 419,364 / 114,130, scale 100, flags 0) so
+     * the rank sits and looks as in a solo race. Every machine writes the same values for every racer. */
+    st16(work + 0x00, 0x01A3);
+    st16(work + 0x02, 0x016C);
+    st16(work + 0x04, 0x0072);
+    st16(work + 0x06, 0x0082);
+    st8(work + 0x0E, 100);
+    st8(work + 0x12, 0);
+    st8(work + 0x15, 0);
+    racer_tag(GAME_PLAYERS + idx * GAME_PLAYER_SIZE, 0);
 }
 
 void online_hud_end(void) {

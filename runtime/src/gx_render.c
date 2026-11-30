@@ -1276,7 +1276,8 @@ static void solo_camera_frame(GxFrame* f, int me, int seat) {
     for (uint32_t i = 0; i < f->nunis; i++) {
         GxUniforms* u = &f->unis[i];
         int view = hud_view_id(hud_viewport(u), 1);
-        unsigned hud = u->xfr[GX_XR_HUD_SEAT];
+        unsigned hud = u->xfr[GX_XR_HUD_SEAT] & 0x0F;
+        unsigned quarter = u->xfr[GX_XR_HUD_SEAT] & 0x10;  /* placed from the racer's split view (netplay.c racer_tag) */
         g_solo_hud_seen += hud != 0;
         if ((hud && hud != (unsigned)seat + 1) || (!hud && view >= 0 && view != me)) {
             u->bp[0x20] = (1u << 12) | 1u;
@@ -1285,6 +1286,18 @@ static void solo_camera_frame(GxFrame* f, int me, int seat) {
             continue;
         }
         if (hidden && !hud && view < 0) hidden[i] = 2;  /* untagged, whole screen: kept (SR_HUDTASK names its task) */
+        if (quarter && view < 0) {
+            /* an own icon drawn on the whole screen at a spot taken from this racer's split view (3D-anchored or laid
+             * out per quarter): move it as its view moved, p' = 2 (p - quarter corner), at twice the size (the split
+             * HUD is half size: trick ranks use scale 50 in 3P, 100 solo) */
+            float offx = (float)((u->bp[0x59] & 0x3ff) * 2), offy = (float)(((u->bp[0x59] >> 10) & 0x3ff) * 2);
+            float qx = (float)((me % 2) * 320), qy = (float)((me / 2) * 240);
+            u->xfr[0x1A] = ubits(2.0f * fbits(u->xfr[0x1A]));
+            u->xfr[0x1B] = ubits(2.0f * fbits(u->xfr[0x1B]));
+            u->xfr[0x1D] = ubits(2.0f * fbits(u->xfr[0x1D]) - offx - 2.0f * qx);
+            u->xfr[0x1E] = ubits(2.0f * fbits(u->xfr[0x1E]) - offy - 2.0f * qy);
+            continue;
+        }
         if (view < 0) continue;
         unsigned ox = (u->bp[0x59] & 0x3ff) * 2;
         unsigned oy = ((u->bp[0x59] >> 10) & 0x3ff) * 2;
@@ -1322,7 +1335,7 @@ static void solo_camera_frame(GxFrame* f, int me, int seat) {
             /* the racer tags are placed per split-screen quarter, so in the one-picture view they float in the wrong
              * places (user, OLED + S23 2026-11-28: a red COM, a blue 3P): left out until they are placed for it */
             else if (c->type == GXC_DRAW && gx_texture_is_racer_tag(c->tex[0])) { g_solo_dropped++; continue; }
-            if (c->type == GXC_DRAW && cu >= 0 && (uint32_t)cu < f->nunis && f->unis[cu].xfr[GX_XR_HUD_SEAT]) g_solo_hud_kept++;
+            if (c->type == GXC_DRAW && cu >= 0 && (uint32_t)cu < f->nunis && (f->unis[cu].xfr[GX_XR_HUD_SEAT] & 0x0F)) g_solo_hud_kept++;
             f->cmds[no++] = *c;
         }
         f->ncmds = no;
