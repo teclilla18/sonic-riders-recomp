@@ -108,6 +108,21 @@ Nothing goes public (main, release, deployed server) without the user's OK.
   - **Wish (gameplay, not online-only): held boost survives a ledge drop** (user, 2026-11-29): when a racer
     holding boost drops off a ledge (not a ramp jump), the boost resumes on landing, and air does not drain while
     falling. Belongs with Hold to boost (runtime/src, SR_BOOSTLOG); needs a way to tell a ledge drop from a ramp.
+- Fixes after races 2-3 (4cb2b36, NET_COMPAT 12): leaver = CPU racer at once; own view = the racer this
+  controller drives (game_addrs: racer index, not seat); 4 s drop in any race; menu screen + race phase lines with
+  times online. PC: 3 copies, leaver at 5,000 raced on as CPU (finished 1st), results right after the humans,
+  checksums equal; 2 copies: one 3.9 s freeze then offline, and (next commit) the other racer is a CPU racer.
+- Hardware race 4 (2026-11-29, OLED handheld 1785 / 614.4 / 2133 after sys-clk applied ~100 s in; logs
+  `build/hw-m3/race4/`): leaver at 22,628 = CPU on that frame, one 3.88 s stall [confirmed]; 2-player race after a
+  vote showed one picture per device (user) [confirmed]. Start-up (race C): Track Select vote 7.5 s, **Player Entry
+  7.8 s** (14.7 s in race A), loading 2 s: Player Entry + vote are the cost [confirmed by the new time lines].
+  New bugs (user): **Retry on the results menu = no HUD except the map on both devices** (S23 shot_52247; the retry
+  race never drew the four-view layout: no "own picture" lines, game mode 4 kept; the race is set up by another
+  path than the one our solo-HUD hooks catch: study with a scripted PC Retry); **the auto-path spin icon draws in
+  the middle of the screen** (an untagged split-HUD element, like the left red air warnings); after the S23 closed
+  in a 2-player race the OLED's copy of its racer drove straight (neutral pad): fixed, racers of a finished session
+  are CPU racers (PC-tested). Ideas for start-up: keep each player's last character and auto-confirm Player Entry
+  after the first race (user to choose), vote 15 s -> 10 s.
 
 ### Milestone 1 notes (2026-11-28)
 

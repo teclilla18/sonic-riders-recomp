@@ -451,6 +451,7 @@ static void net_send_welcome(int p) {
 #define VOTE_TRACKS 16
 #define VOTE_FRAMES (15 * 60)
 static int menu_screen(uint32_t* work);
+static uint32_t racer_for_port(int port);
 static int g_reached_tracks;       /* the session's start has reached the main menu (the start-up presses stop) */
 static int g_vote_on;              /* this machine shows the vote (Track Select in a session) */
 static int g_vote_cursor = 1, g_vote_mine;
@@ -682,6 +683,16 @@ static void net_frame(GcPad* pads) {
     if (g_net_ended) {  /* alone: our controller as player g_me, the other one neutral */
         input_get_pad(0, &pads[g_me]);
         auto_spin_pad(g_me, &pads[g_me], g_frame + 1);
+        /* the others' racers go on as CPU racers (2026-11-29: after the S23 closed mid-race the OLED's copy of its
+         * racer only drove straight ahead with a neutral controller); local only, the session is over */
+        if (menu_screen(NULL) < 0)
+            for (int p = 0; p < g_ports && p < MAXP; p++) {
+                uint32_t racer = p == g_me ? 0 : racer_for_port(p);
+                if (racer && !ld8(racer + 0xBCu)) {
+                    st8(racer + 0xBCu, 1);
+                    rt_log("[net] frame %u: player %d's racer is driven by the CPU (session over)", g_frame + 1, p + 1);
+                }
+            }
         return;
     }
     uint32_t f = g_frame + 1;
