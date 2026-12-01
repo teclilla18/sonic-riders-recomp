@@ -39,7 +39,7 @@ static unsigned data_out, data_in, data_drop; static uint64_t stats_last; /* SR_
 const char* relay_default_server(void) {
     const char* e = getenv("SR_RELAY");
     if (e && *e) return e;
-    return ""; /* no public server yet: set when the user approves a deployment */
+    return "129.158.207.246:7790"; /* the Riders Rebuilt relay (Oracle Cloud US East, reserved address; user OK 2026-12-01) */
 }
 
 static void put16(uint8_t* p, unsigned v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }

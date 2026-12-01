@@ -19,10 +19,11 @@
 - **Online on Linux / Steam Deck** (tested on PC with Linux and Windows players in one room) and a **Switch 2 Online
   app** (experimental), both able to race PC, Switch, Android and each other.
 - **RecompLauncher Easy Setup:** RecompLauncher can now build the game from your disc by itself.
+- **Online without invite codes: our own relay server is on.** Quick race, open rooms and private room codes work
+  from anywhere; nobody sees anyone else's address. LAN and invite codes still work.
 - **Race Room:** the public chat now keeps the last 14 days (it was 30 minutes), so you can see who was around.
 - **Known issues (beta):** some HUD pieces in 3-4 player online rooms are still out of place (for example another
-  player's LEVEL UP!! text, and the 4th player's HUD on PC). The relay server (online without invite codes) is not
-  switched on yet: online uses home network rooms and invite codes for now.
+  player's LEVEL UP!! text, and the 4th player's HUD on PC).
 - **RecompLauncher:** the PC zip carries a `recomplauncher.json`, so RecompLauncher can set the game up from your
   disc image and back up your saves. When RecompLauncher starts the game it installs the updates, so the
   launcher's own Update page and the in-game update banner stay off.
