@@ -19,17 +19,17 @@ import re
 import sys
 from pathlib import Path
 
-VERSION = "v0.10.2 Online Beta"
-UPDATED = "2026-11-26"
+VERSION = "v0.11.0 Online Overhaul"
+UPDATED = "2026-12-01"
 
 # (label, weight, percent done); labels must match the README table's first column
 AREAS = [
     ("Whole game playable",            25, 90),
     ("Graphics match the GameCube",    15, 80),
     ("Switch performance",             15, 70),
-    ("Platforms",                      15, 85),
-    ("Online play",                    15, 72),
-    ("Features and polish",            15, 73),
+    ("Platforms",                      15, 88),
+    ("Online play",                    15, 85),
+    ("Features and polish",            15, 76),
 ]
 
 W = 720
