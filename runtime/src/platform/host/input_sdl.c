@@ -17,6 +17,7 @@
 
 #include "overlay.h"
 #include "runtime.h"
+#include "game_addrs.h"
 
 enum { B_LEFT = 0x1, B_RIGHT = 0x2, B_DOWN = 0x4, B_UP = 0x8, B_Z = 0x10, B_R = 0x20, B_L = 0x40,
        B_A = 0x100, B_B = 0x200, B_X = 0x400, B_Y = 0x800, B_START = 0x1000 };
@@ -201,6 +202,43 @@ static int pad_mapped_down(SDL_GameController* c, int in) {
     return SDL_GameControllerGetButton(c, (SDL_GameControllerButton)src);
 }
 
+/* PlayStation pads (DualSense / DualShock 4): the light bar shows this player's air tank in a race (green full,
+ * yellow, red, blinking red nearly empty; white flash on a level-up; gold for Super Sonic) and Riders blue
+ * elsewhere; the player lights show the player number. Output only: it reads the racer and never changes the
+ * race, so online play stays in sync. Racer = this machine's seat online, the port's player offline. */
+static void lightbar(SDL_GameController* c, int port) {
+    SDL_GameControllerType t = SDL_GameControllerGetType(c);
+    if (t != SDL_CONTROLLER_TYPE_PS5 && t != SDL_CONTROLLER_TYPE_PS4) return;
+    int netplay_in_session(void), netplay_seat(void);
+    int racer = netplay_in_session() ? netplay_seat() : port;
+    static int player_set[PORTS] = {-2, -2, -2, -2};
+    if (player_set[port] != racer) { player_set[port] = racer; SDL_GameControllerSetPlayerIndex(c, racer); }
+    uint8_t r = 0, g = 80, bl = 255;  /* Riders blue */
+    uint32_t mode = GAME_MODE();
+    if (racer >= 0 && racer < 8 && (mode == GAME_TOP_MODE_RACE || mode == GAME_TOP_MODE_MULTIPLAYER)) {
+        uint32_t base = 0x81A0D740u + (uint32_t)racer * 0x1080u;
+        uint32_t lv = ld8(base + 0x102E);
+        int32_t air = (int32_t)ld32(base + 0x984);
+        int32_t max = lv <= 2 ? (int32_t)ld32(base + 0x8DC + lv * 0x38 + 0x1C) : 0;
+        if (max >= 10000 && max <= 2000000 && air >= 0) {
+            float f = (float)air / (float)max;
+            if (f > 1.0f) f = 1.0f;
+            uint32_t now = SDL_GetTicks();
+            static uint32_t last_lv[PORTS], flash_until[PORTS];
+            if (lv > last_lv[port] && last_lv[port] != 0xFF) flash_until[port] = now + 350;
+            last_lv[port] = lv;
+            if ((int8_t)ld8(base + 0xBA) == 11) { r = 255; g = 170; bl = 0; }  /* Super Sonic: gold */
+            else if (f >= 0.5f) { r = (uint8_t)(255.0f * (1.0f - f) * 2.0f); g = 255; bl = 0; }
+            else { r = 255; g = (uint8_t)(255.0f * f * 2.0f); bl = 0; }
+            if (f < 0.15f && (now / 125) % 2) r = g = bl = 0;             /* nearly empty: blink */
+            if (now < flash_until[port]) r = g = bl = 255;                  /* level up */
+        }
+    }
+    static uint32_t shown[PORTS] = {0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu};
+    uint32_t rgb = (uint32_t)r << 16 | (uint32_t)g << 8 | bl;
+    if (shown[port] != rgb) { shown[port] = rgb; SDL_GameControllerSetLED(c, r, g, bl); }
+}
+
 static void read_gamepad(SDL_GameController* c, int port, GcPad* p) {
     int lx = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTX), ly = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTY);
     int rx = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_RIGHTX), ry = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_RIGHTY);
@@ -227,6 +265,7 @@ static void read_gamepad(SDL_GameController* c, int port, GcPad* p) {
         int r = rumbling[port];
         SDL_GameControllerRumble(c, r ? 0x8000 : 0, r ? 0x8000 : 0, r ? 1000 : 0);
     }
+    lightbar(c, port);
 }
 
 /* gamepads -> ports in the order they were opened; a detached one frees its port */
