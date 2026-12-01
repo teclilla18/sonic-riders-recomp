@@ -2505,3 +2505,23 @@ edits, builds, log deletion, rollout or release changes during this handoff.
   pipeline cache, prewarm): Free Race and Story start, every drawing style, 15-25 fps [confirmed by the reporter].
   Next: find which switch matters and keep only that one. No reply yet.
 - README: big website badge on top, badges in rows, RecompLauncher alone at the bottom (30ca493).
+
+## 2026-12-01: Switch 2 and Linux online on the four-player branch; new Switch 2 tools; kaiHEN 20261128.1
+
+- **Linux online** (`claude/linux-online`): the Linux build of a84e312 races Windows. A 3-6 s render-thread stall at
+  race start (WSL's emulated GL) stopped all sending and the others dropped the player after 4 s; a keepalive thread
+  now resends the last input packet per player while the game thread has not polled for 1 s (relay rooms: keyed by
+  player, not by the server address). PC + WSL Ubuntu: 2P direct 5400, 4P relay (2 Linux + 2 Windows) 5400, 2P LAN
+  full race 24000 frames, all equal [confirmed]. Restart into Online keeps the disc path on Linux; "Sonic Riders
+  Online" launcher in the Linux setup. Shipped builds' game-code FP flags are identical (-O2 -ffp-contract=off).
+- **Switch 2 online** (`claude/switch2-online`): merged claude/switch2-mainline into a84e312 (4 conflicts). The
+  Online app stayed black: the lobby waited for a free frame before the main thread (which draws on Switch 2) had
+  started drawing; found with a log flushed twice a second (last line "lobby opened before game frame 1", then
+  heartbeats). Fix: start-up after the renderer runs on its own thread on Switch 2 / iOS [confirmed]. Then (handheld,
+  stock clocks) S2 hosts in the lobby, PC joins: 5,159 and 17,813 frames, all checksums equal, ~60 fps, no GPU loss
+  (the 11-21 build lost it at ~700 every time) [confirmed]; cause of the old loss unknown [uncertain].
+- Tools: netloader script with live log over nxlink, opt-in newer SDK from the verified [ounce] pacman packages
+  (compiles, not run), drako3d/uam2 cloned for study (docs/notes/switch2.md). The console moved to kaiHEN 20261128.1 +
+  seedsow-semi-untethered (no PC needed after a restart); first boot with it not yet seen [uncertain].
+- Decisions (user): mod loading is generic, mod-agnostic infrastructure ("Bring your own Riders"); native 1-8 human
+  racers online is a standing objective (both in CLAUDE.md). Previews: online page and in-game lobby (artifacts).

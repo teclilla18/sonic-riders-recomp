@@ -1,4 +1,4 @@
-# State (2026-11-30 late: #42 fixed by the Mali test build; four-player online HUD fixes on PC + devices)
+# State (2026-12-01: Switch 2 online works on the four-player branch; Linux online passes PC+WSL races)
 
 ## Released
 
@@ -38,11 +38,7 @@
    (drop_reports). Tested: PC perftest with SR_TEST_GAME_LOAD_MS=14; S23 QA slot: 3 reports, share sheet, earlier
    report found after restart [confirmed]. Not built for Switch. A test zip (no-PC arm64 code 10, same signer as v0.7)
    went to the requesting Ayn Thor player on Discord (user sent it). Next: read their report; merge for the next release.
-00. **RVZ import + clear disc errors** (`claude/standalone-rvz` 925c28e, on top of standalone-armv7, pushed): the
-   no-PC app converts Dolphin RVZ/WIA on the phone and names wrong files (PAL / Japanese / other game / Wii /
-   archive / GCZ / NKit / trimmed / damaged). S23: 32-bit and 64-bit RVZ setups ~16-20 s, race OK [confirmed];
-   not tried on a slow phone. Shipped to #45 as the 32-bit test zip v0.9 (code 9, replaced on the v0.10.2 release
-   with the user's OK).
+00. **RVZ import + clear disc errors** (`claude/standalone-rvz` 925c28e, pushed): shipped to #45 as the 32-bit test zip v0.9.
 
 1. **Music packs** (`claude/music-loader`, worktree `.local/music-loader`, pushed): own songs per stage
    (`mods/<pack>/music/<stage>/`, MP3/OGG/FLAC/WAV/ADX), shuffle per race, D-pad hold picks song 1-4, Music tab in
@@ -52,16 +48,22 @@
    - **Next: the PC launcher Music page** (one focused piece; design = the mockup
      https://claude.ai/artifact/Xd8GembqJmoXYtM55yVLER), **then docs/MUSIC.md** (player guide with pictures), then
      merge to main and release. Menu-music categories (S20...) and naming the D-pad directions are open.
-2. **Switch 2 into main** (`claude/switch2-mainline`, worktree `.local/switch2-mainline`, pushed WIP 8330af0):
-   main + Switch 2-only files + three-way merge of render_vk.c / launcher.cpp / sandbox_test.py (Alpha 3 had lost
-   main's #32, installer_layout and unpacked-not-installed fixes). Installer: UPDATE NOW for Switch 2
-   (`SonicRiders-Switch2-Setup-<version>.zip` in each release), texture-pack button, no "Alpha". All four targets
-   build; nothing run on a device yet. Next: PC launcher check, Switch 2 hardware run (log `[vk] ... dynamic`),
-   README/booklets/guides, then one release with the user's OK and Sandbox tests (PC, Android, Switch 2).
-
-3. **Online Beta history** (`codex/online-beta`, superseded by v0.10.x and claude/online-relay): internet play via
-   invite codes, LAN regression, two-home PC race 2026-11-24 (rings/HUD with different screen shapes, Auto spin stuck
-   after a grind [uncertain]). Notes: docs/notes/online-beta.md; plan docs/notes/online-roadmap.md.
+2. **Switch 2 online** (`claude/switch2-online` **375ae12**+ pushed, worktree `.local/switch2-online`; = online-relay
+   a84e312 + merge of claude/switch2-mainline + Linux keepalive): the Switch 2 Online app was black because start-up
+   (lobby, net) ran before the main thread drew; now `boot_after_render` runs on its own thread (main.c, cb90ff2).
+   Second NRO "Sonic Riders Online - Switch 2" with the Online icon (tools/switch2_build.py). Crash timeline ring
+   (timeline.c, dumped on GPU loss), log flushed twice a second + streamed to the PC over nxlink
+   (tools/switch2_netload.py, platform_switch2.c nxlink_tail; connect now retried, untested). **Hardware
+   (handheld, stock clocks; kaiHEN 2026-11 + SDK 20261117):** offline scripted race OK; online S2 hosts in the lobby,
+   PC joins: 5,159 then **17,813 frames, all checksums equal, ~60 fps, no GPU loss** (old build lost the GPU at
+   ~700) [confirmed]. Not yet: finish line (auto-stop SR_SWITCH2_FRAMES too low), 3 back-to-back races, relay,
+   4-player with OLED/S23, S2 vs Linux. Newer SDK (libounce 20261127, OunceVK 20261123.1) opt-in, compiles, not run.
+2b. **Linux / Steam Deck online** (`claude/linux-online` df02ad4, pushed): keepalive thread resends the last input
+   packet while the game is held >1 s (netplay.c ka_thread; WSL shader stalls dropped players after 4 s; NET_COMPAT
+   stays 13), restart-to-Online keeps the disc path (platform_host.c), Linux setup adds "Sonic Riders Online" launcher.
+   Tested PC + WSL Ubuntu 24.04 (tools/test_online_room.py --linux-seats): 2P direct 5400 equal, 4P relay (2 Linux +
+   2 Windows) 5400 equal, 2P LAN full race to the finish 24000 equal [confirmed]. Not tried: a real Deck, Linux vs
+   Switch/Android (an S23 attempt failed on my side: adb path).
 
 ## Open items (priority order)
 
@@ -100,8 +102,8 @@
 3. Switch 2 into the main release (above).
 4. **Super Sonic flight fix** (off-by-default option): after an air trick he stays on his board. SR_FLYLOG=1
    (runtime/src/super_flight.c). Also: iOS v0.9.0 zip from the Mac session.
-5. **Switch 2 online GPU crash** (frame ~700, above): rerun the 11-20 pair (S2 normal app 37c357d9510b + OLED
-   f0a106b8) to split build vs console, then bisect c572d99..be04843.
+5. **Switch 2 online GPU crash**: not seen on claude/switch2-online (17,813 frames, 2026-12-01) [likely gone; cause
+   of the old one unknown]. The timeline ring will show it if it returns.
 6. **#45 32-bit Android** (was #33, closed 2026-11-27 as off topic; Redmi A3, PowerVR GE8320). New: a **no-PC
    32-bit app** (`claude/standalone-armv7` 91ee6eb, not merged): 32-bit Termux clang/lld, Python 3.11 (last Chaquopy
    with 32-bit ARM), armv7 dtk; includes test 2 (PowerVR full-area EFB + quad clears). Tested on the S23 in 32-bit:
@@ -141,17 +143,20 @@
   .local/online-relay/build/old/phone-backup/: before-relay4.apk (8acde1c 48f90225), before-relay3.apk (f6cdcf95),
   before-relay2.apk. No-PC app net.srnative.sonicriders.standalone v0.7 (code 7). QA slot
   (net.srnative.sonicriders.standalone.qa): #42 Mali test code 16; rollback .local/standalone-armv7/build/old/phone-backup/.
-- **Switch 2**: Alpha 3 + music loader + Music tab (NRO cf00d5dc..., local branch claude/s2-music, never pushed);
-  Alpha 3 kept as sonicriders-switch2.nro.before-music on the console and in .local/s2-music/build/mtp/. Same mods.
+- **Switch 2**: both /switch/sonicriders-switch2/sonicriders-switch2.nro and /switch/sonicriders-switch2-online/
+  sonicriders-switch2-online.nro = switch2-online test builds (last ae8a68c5 via netloader); rollbacks there:
+  sr2-before-online.nro (music build f51cd3d9) and sr2o-before-relay.nro (8c27c0ca), copies in .local/switch2-online/
+  build/old/s2-backup/. env.txt = test 4 (SR_LOBBY_TEST=host, SR_SWITCH2_FRAMES=56000): reset it for normal play.
+  **2026-12-01: kaiHEN 20261128.1 copied to the SD + seedsow-semi-untethered in the Seedsow save** (after a restart:
+  Seedsow, A, wait for READY, hold R twice); the user was waiting for READY at session end. Never ask for a restart.
   Its FTP server (OunceFTP, 10.0.0.114:1337) needs cwd + short names (full paths with spaces fail) and once crashed
   on a folder create by full path; cwd + MKD name worked.
 
 ## Next hardware test
 
-- Four-player online, a84e312 (on OLED + S23; PC bot `sh build/hw-m3/start-pc.sh` in .local/online-relay): only your own
-  item capsule / wrong-way / action icons; own trick rank left + "+AIR" lower right at full size; air tank Lv 2/3;
-  Retry HUD. State mode + clocks from the [hardware] line.
-- #42: which safe-mode switch matters (the reporter, with one test build per switch or an env switch).
-- #45 reporter (PowerVR, 32-bit): freeze at stage load + System UI crash; a log from a log-always build.
-- Ayn Thor player: an FPS drop report from the test zip (Discord, via the user).
-- Switch 2: music build + 512 texture pack (music speed wobble), state the mode and clocks.
+- Switch 2 after the kaiHEN 20261128.1 switch: does the semi-untethered run reach READY and hbmenu; does our
+  SDK20261117 NRO still start (else netload the newer-SDK build from .local/s2-sdktest). Then the online pass bar:
+  full race to the finish, 3 back-to-back lobby -> race -> lobby, one over the relay, S2 + OLED + S23 + PC 4P,
+  S2 vs Linux; offline fps vs the old build. Use the netloader (hbmenu Y).
+- Four-player online, a84e312 (OLED + S23 + PC bot): own icons only; trick rank; air tank; Retry HUD (mode + clocks).
+- #42: which safe-mode switch matters. #45: log-always 32-bit build. Ayn Thor: FPS drop report.
