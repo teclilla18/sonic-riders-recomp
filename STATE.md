@@ -1,5 +1,16 @@
 # State (2026-12-01: Switch 2 online works on the four-player branch; Linux online passes PC+WSL races)
 
+## Release candidate v0.11.0 (main, 2026-12-01)
+
+- In: four-player online (LAN + invite codes; relay code present, no server address yet), start-line slow motion fix
+  (other views skipped before decode), air gauge fix (NET_COMPAT 14), packet budget + relay limits, Linux online,
+  Switch 2 online app (experimental), RecompLauncher Easy Setup (--prepare), #42 Mali safe mode, FPS drop reports,
+  #35 Fit-to-screen models + speed view, 32-bit no-PC app (#45 PowerVR freeze = known issue).
+- Tested: PC 4P relay room of the merged build 5,400 frames equal; all four targets build. User-played: 4P LAN with
+  PC + OLED + S23 + Switch 2 on 62a044a (slow motion seen, since fixed; fix not yet played on consoles).
+  Not tested on hardware: the merged Mali / FPS-drop / 32-bit / #35 code; RecompLauncher prepare inside the launcher.
+- Known issues for the notes: some 3-4P HUD pieces out of place (other seats' LEVEL UP!!, 4th seat on PC).
+
 ## Released
 
 - **[v0.10.2](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.10.2)** (latest, 2026-11-26 late night):
