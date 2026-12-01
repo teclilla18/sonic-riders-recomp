@@ -256,8 +256,8 @@ static void conn_update(uint64_t now) {
         int rtt = worst / 1000;
         /* time an input has before it is needed, minus one way of the trip: under 0 the game must wait */
         int margin_ms = g_delay * 1000 / 60 - rtt / 2;
-        if (worst == 1 << 30 || margin_ms < 0 || wait_pct >= 10 || rtt > 250) level = 1;
-        else if (margin_ms < 17 || wait_pct >= 2 || rtt > 150) level = 2;
+        if (worst == 1 << 30 || margin_ms < 0 || wait_pct >= 20 || rtt > 250) level = 1;
+        else if (margin_ms < 17 || wait_pct >= 5 || rtt > 150) level = 2;
         else level = 3;
         bars = level == 1 ? 1 : level == 2 ? 2 : rtt <= 80 ? 4 : 3;
         g_conn_rtt = worst == 1 << 30 ? -1 : rtt;
@@ -779,7 +779,7 @@ static void net_frame(GcPad* pads) {
     net_poll(0);
     if (g_is_host && !g_net_ended && input_ready() > g_sent_upto) net_send_input();
     {   /* connection indicator: did this frame wait (over 3 ms) for another machine? */
-        g_waited_ring[g_waited_i] = platform_now_ns() - t0 > 3000000ull;
+        g_waited_ring[g_waited_i] = platform_now_ns() - t0 > 8000000ull;  /* over half a frame: a shorter wait costs no frame */
         g_waited_i = (g_waited_i + 1) % 120;
         if (g_waited_n < 120) g_waited_n++;
         if (!g_net_ended) ping_tick();
