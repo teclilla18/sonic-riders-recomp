@@ -319,6 +319,15 @@ LAN and direct stay as alternatives.
 
 ## 11. Implementation order (hard dependencies marked "needs")
 
+**Next release scope (user, 2026-12-01, yes / no per item):** yes: four-player online (after the packet budget
+fix), our relay server on Oracle Always Free US East as the internet default (LAN / direct stay), Linux / Steam Deck
+online, the Switch 2 online app (experimental), the #42 Mali fix (whole safe mode if the single setting is not found
+in time), FPS drop reports on every platform (check a frame cap below 60 against the target), a live "Online now"
+count on website + launcher, the guest-to-guest relay shortcut only if the harness proves it, the 32-bit no-PC
+Android app as an official download (#45 PowerVR freeze as a known issue), #35 Fit-to-screen model fix + the speed
+view, a first compatibility check naming differing mod / game files (texture packs allowed). No: music packs, #37
+volume sliders.
+
 | # | Milestone | Track | Needs | Acceptance |
 |---|---|---|---|---|
 | 1 | Packet budget fix + protocol regression tests (6.3) | A | - | delayed-ack window test passes over the relay; no packet above budget; 4P relay room survives a 1 s stall |

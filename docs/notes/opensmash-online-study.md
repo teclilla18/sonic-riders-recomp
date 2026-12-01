@@ -133,6 +133,9 @@ order: docs/notes/architecture-roadmap.md sections 5-7 and 11.
 
 ## 6. Release checklist (online part)
 
+Scope decided by the user 2026-12-01: see docs/notes/architecture-roadmap.md section 11 (music packs not in this
+release; relay on; four players; Linux and Switch 2 online; first compatibility check).
+
 - Merge `claude/linux-online` and `claude/switch2-online` into `claude/online-relay` (user's OK given in the plan).
 - Fix the open HUD items: air tank gauge half-full at a full level 2 tank (S23, family play 2026-12-01), the 4th
   seat's HUD in 4-player PC rooms.
