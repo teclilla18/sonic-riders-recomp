@@ -315,6 +315,7 @@ static int ka_thread(void* arg) {
             if (g_ka[i].len)
                 sendto(g_sock, (const char*)g_ka[i].data, g_ka[i].len, 0, (const struct sockaddr*)&g_ka[i].to, sizeof g_ka[i].to);
         atomic_flag_clear(&g_ka_lock);
+        tl_mark('K', 0, (uint32_t)((now - last) / 1000000), 0);
         if (last != logged) { logged = last; rt_log("[net] the game is held over 1 s: keeping the connection alive"); }
     }
     return 0;
@@ -782,7 +783,7 @@ static void net_frame(GcPad* pads) {
     }
     if (waited && !g_net_ended) overlay_set_banner(NULL);
     if (g_left_banner_until && f >= g_left_banner_until && !g_net_ended) { overlay_set_banner(NULL); g_left_banner_until = 0; }
-    wait_total_ns += platform_now_ns() - t0;
+    { uint64_t w = platform_now_ns() - t0; wait_total_ns += w; tl_mark('N', f, (uint32_t)(w / 1000), 0); }
     if (++waits % 600 == 0 && !g_net_ended) {
         rt_log("[net] frame %u: waited %.2f ms per frame for remote inputs (last 600 frames); %u checksums compared, all equal",
                f, (double)wait_total_ns / 600 / 1e6, g_sums_compared);
@@ -827,7 +828,9 @@ static void net_bye_at_exit(void) {  /* the game closed: the other machine need 
 
 /* connects to the other machine before the game starts (main thread) */
 static int net_connect(const char* spec) {
+    rt_log("[net] starting networking (%s)", spec);
     if (!lan_network_init()) return net_fail("could not start networking");
+    rt_log("[net] networking up");
     online_loading_set(1);
     char host[128] = "";
     int port = 0;
@@ -886,6 +889,7 @@ static int net_connect(const char* spec) {
     }
 #endif
     if (bind(g_sock, (struct sockaddr*)&me, sizeof me)) return net_fail("cannot use that network port (another program has it?)");
+    rt_log("[net] socket ready on port %d", g_is_host ? port : 0);
     }
     if (g_is_host) {
         g_me = 0;

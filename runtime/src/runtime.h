@@ -25,6 +25,8 @@ void platform_audio_shutdown(void);  /* SDL hosts: close once, prevent later pro
 #ifdef __ANDROID__
 void platform_game_step_work(uint64_t work_ns);  /* the game thread's work for one step (ADPF hint) */
 #endif
+void tl_mark(uint32_t kind, uint32_t a, uint32_t b, uint32_t c);  /* timeline.c: crash-report ring */
+void tl_dump(const char* why);
 void rt_thread_start(int (*fn)(void*), void* arg);  /* a host thread with a large stack (guest code is deep) */
 void platform_sample_threads(void);  /* debugging: log where every other host thread is (desktop) */
 void rt_thread_pin(int core);  /* run the calling thread on CPU core `core` (Switch: 0 guest, 1 render, 2 timers) */
