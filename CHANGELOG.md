@@ -1,15 +1,20 @@
 # Changelog
 
-## Unreleased
-### Unreleased
+## v0.11.0: Four-player online (2026-12-01)
 
+- **Android: fix for the crash at race start on ARM Mali phones (#42)** (for example Mali-G57). A safe drawing mode
+  turns on by itself on Mali GPUs; it is a little slower there. Thanks to the reporter for testing.
+- **32-bit Android phones: a no-PC app** (`RidersRebuilt-Android-NoPC-32bit`). Known issue: on some PowerVR phones
+  the game can freeze at the stage (#45).
+- **Fit to screen: 2P and 4P character models stay in their panels** on Player Entry (#35).
+- **Speed view:** any boost widens the view a little for a moment, for every character (picture only).
+- **Online connection box:** the bars no longer turn red for tiny waits the game absorbs; red now means moves really
+  arrive late.
 - Standalone Android installer with phone-only ISO validation and game preparation, progress and elapsed time,
   retry and repair options, and a copyable diagnostic report. Signed in-place updates reuse a compatible
   game build and preserve the disc, saves, settings and mods.
 - Fixed standalone Android setup when a completed build failed to save its prepared game and report.
   The installer can continue using the imported disc after an interrupted compile.
-### Online Beta 1 candidate (not released)
-
 - **Online: smooth races with 3 or 4 players.** Each device now skips the other players' views before drawing
   them, about 4 times less work. Before, a Switch could not keep up (worst at the start line, everyone waited
   and the race went into slow motion).
