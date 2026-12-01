@@ -47,10 +47,17 @@ void input_init(void) {
     padConfigureInput(PLAYERS, HidNpadStyleSet_NpadStandard);
     hidInitializeTouchScreen();  /* handheld: fingers work the open menu / online lobby (touch_menu) */
     /* single Joy-Cons are held sideways (only matters once the user splits a pair) */
+#ifndef __SWITCH2__
     hidSetNpadJoyHoldType(HidNpadJoyHoldType_Horizontal);
+#endif
     /* player 1's controller and handheld mode are read separately: one combined PadState reported
      * a sideways single Joy-Con on No1 as "handheld", and it got the two-handed mapping */
+#ifdef __SWITCH2__
+    /* Match SR2Diag: a connected neutral No1 must not mask handheld input. */
+    padInitializeDefault(&g_pad[0]);
+#else
     padInitialize(&g_pad[0], HidNpadIdType_No1);
+#endif
     padInitialize(&g_handheld, HidNpadIdType_Handheld);
     padInitialize(&g_pad[1], HidNpadIdType_No2);
     padInitialize(&g_pad[2], HidNpadIdType_No3);
@@ -196,6 +203,9 @@ static void touch_menu(void) {
 }
 
 void input_pump(void) {
+#ifdef __SWITCH2__
+    uint64_t input_t0 = platform_now_ns();
+#endif
     if (overlay_take_controllers_request()) show_controller_applet();
     GcPad p[PLAYERS];
     unsigned ov = 0;
@@ -207,6 +217,9 @@ void input_pump(void) {
         if (i == 0) ov = o;
         if (i > 0) atomic_store(&g_connected[i], padIsConnected(&g_pad[i]) ? 1 : 0);
     }
+#ifdef __SWITCH2__
+    uint64_t pads_end = platform_now_ns();
+#endif
     /* after the console wakes (or the game gets focus back): the first button press goes to the log,
      * which tells a dead controller apart from a frozen picture (platform_switch.c sets the flag) */
     extern _Atomic int g_switch_log_input;
@@ -221,7 +234,17 @@ void input_pump(void) {
     ov |= input_script_menu();  /* SR_INPUT "M." steps (tests) */
     int menu = overlay_input(ov);
     touch_menu();
+#ifdef __SWITCH2__
+    uint64_t overlay_end = platform_now_ns();
+#endif
     for (int i = 0; i < PLAYERS; i++) atomic_store(&g_state[i], pack(menu ? &k_neutral : &p[i]));
+#ifdef __SWITCH2__
+    uint64_t input_end = platform_now_ns();
+    if (input_end-input_t0 > 50000000ULL)
+        rt_log("[input2-time] ns=%llu pads_ms=%.2f overlay_ms=%.2f heartbeat_publish_ms=%.2f",
+               (unsigned long long)input_end, (pads_end-input_t0)/1e6,
+               (overlay_end-pads_end)/1e6, (input_end-overlay_end)/1e6);
+#endif
 }
 
 int input_connected(int chan) {
