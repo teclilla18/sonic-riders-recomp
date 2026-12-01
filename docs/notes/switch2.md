@@ -133,3 +133,23 @@ Dependency references: ounce-devkit b11c29cba8d476f193bdc78ac98f344c167e541c;
 Dusklight v2.0.3-switch2-1/ad781a8fcd25e17597dcf906217e2d4079d2aa93 and its
 Aurora dc1a528e81c8972443721ae47d324773001bc0ca informed platform patterns.
 No Dusklight/Aurora/Dawn game code or dependencies are linked into this port.
+
+## Tools set up (2026-12-01)
+
+- **Netloader (fast test loop):** in hbmenu press Y, then `py -3 tools/switch2_netload.py --ip <console> [--online]
+  [--save log.txt]`. nxlink sends the NRO to the same path as the installed app; when started this way the game's
+  log-flush thread also streams sonicriders.log to the PC terminal twice a second (platform_switch2.c
+  `nxlink_tail`), so hangs show live. No FTP copy, no SD log fetch.
+- **Newer SDK, opt-in:** libounce 20261127, OunceVK 20261123.1, libkaihen 20261128.1 (the `[ounce]` pacman pins,
+  github.com/ouncebrew/pacman `sources`), downloaded from each repo's release, sha256 checked, unpacked side by side
+  in `<repo>/build/ext/ounce-sdk-20261127/opt/devkitpro` (never over devkitPro) with `ounce-packages.json`.
+  `configure.py --target switch2 --ounce-sdk <that folder>` builds with it (tools/switch2_build.py verifies each
+  package file's sha256; default stays SDK20261117). Compiles and links; **not run on hardware**. Whether it needs
+  a newer kaiHEN on the console (a kaiHEN update needs a console restart) is unknown: check before trying.
+- **For study (build/ext/ouncebrew-*):** drako3d (deko3d's API on Switch 2: Dk*/dk:: names unchanged; our Switch 1
+  renderer render_deko.c could port; WIP upstream), uam2 (its shader compiler, SM 8.6), ounce-examples (graphics/
+  drako3d, network/nxlink_stdio), ounce-hbloader, drakotools. Licenses: deko3d-style (fincs) zlib-like; check each
+  before reusing code.
+- Not available for Switch 2 yet: sys-botbase (remote buttons/screenshots), a gdb stub.
+- **Never ask for a console restart:** kaiHEN does not survive a reboot (firmware 23.0.1, seedsow route). Test builds
+  must end or be closable with HOME.

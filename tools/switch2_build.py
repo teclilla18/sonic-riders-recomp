@@ -48,18 +48,30 @@ def configure(args, root):
     if not glslc.is_file():
         raise SystemExit("switch2: provide --glslc with the installed shaderc executable")
     lock = json.loads((root / "diagnostics/switch2/dependencies.json").read_text())
-    archive = sdk / "ounce-devkit-20261117.tar.xz"
-    if not archive.is_file() or digest(archive) != lock["sdk"]["sha256"]:
-        raise SystemExit("switch2: verified Phase 1 SDK archive missing/mismatched; use diagnostics/switch2/build.py first")
-    if "ounce-devkit 20261117" not in (sdk / "ounce-devkit-version.txt").read_text():
-        raise SystemExit("switch2: wrong SDK version")
-    # Compare linked files against the immutable archive, not just its label.
-    import tarfile
-    with tarfile.open(archive, "r:xz") as tar:
-        for name in ("libounce/lib/libnx.a", "libounce/switch.specs", "libounce/switch.ld", "portlibs/switch2/lib/libvulkan.a"):
-            member = tar.extractfile(name)
-            if member is None or hashlib.sha256(member.read()).hexdigest() != digest(sdk / name):
-                raise SystemExit("switch2: modified SDK input: " + name)
+    packages = sdk / "ounce-packages.json"
+    if packages.is_file():
+        # opt-in newer SDK from the [ounce] pacman packages, unpacked side by side (never over devkitPro):
+        # each package file must still match the sha256 its release published
+        sdk_label = "packages"
+        for pkg in json.loads(packages.read_text())["packages"]:
+            f = sdk / pkg["file"]
+            if not f.is_file() or digest(f) != pkg["sha256"]:
+                raise SystemExit("switch2: SDK package missing/mismatched: " + pkg["file"])
+            sdk_label += " " + pkg["name"] + "-" + pkg["version"]
+    else:
+        sdk_label = "SDK20261117"
+        archive = sdk / "ounce-devkit-20261117.tar.xz"
+        if not archive.is_file() or digest(archive) != lock["sdk"]["sha256"]:
+            raise SystemExit("switch2: verified Phase 1 SDK archive missing/mismatched; use diagnostics/switch2/build.py first")
+        if "ounce-devkit 20261117" not in (sdk / "ounce-devkit-version.txt").read_text():
+            raise SystemExit("switch2: wrong SDK version")
+        # Compare linked files against the immutable archive, not just its label.
+        import tarfile
+        with tarfile.open(archive, "r:xz") as tar:
+            for name in ("libounce/lib/libnx.a", "libounce/switch.specs", "libounce/switch.ld", "portlibs/switch2/lib/libvulkan.a"):
+                member = tar.extractfile(name)
+                if member is None or hashlib.sha256(member.read()).hexdigest() != digest(sdk / name):
+                    raise SystemExit("switch2: modified SDK input: " + name)
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "obj").mkdir(exist_ok=True)
     (OUT / "gen").mkdir(exist_ok=True)
@@ -150,7 +162,7 @@ def configure(args, root):
         n.build("build/switch2/sonicriders-switch2.nro", "nro", elf, implicit=["tools/switch2_build.py", "build/switch2/build-config.json", config["icon_source"]])
         n.build("gen_objs", "phony", objects[:len(generated)])
         n.default("build/switch2/sonicriders-switch2.nro")
-    print(f"wrote build.ninja (switch2): {len(generated)} generated + {len(runtime)} runtime sources; verified SDK20261117", flush=True)
+    print(f"wrote build.ninja (switch2): {len(generated)} generated + {len(runtime)} runtime sources; verified {sdk_label}", flush=True)
 
 
 def read_config():

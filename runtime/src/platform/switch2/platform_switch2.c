@@ -10,6 +10,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <switch.h>
+#include <sys/socket.h>
+#include <arpa/inet.h>
 #include <threads.h>
 #include <time.h>
 #include <unistd.h>
@@ -94,11 +96,31 @@ int timespec_get(struct timespec* ts, int base) {
 /* Writes the log to the SD card twice a second, so after a hang the last line shows where the game stopped (the
  * 64 KB stderr buffer otherwise loses everything since the last checkpoint; online start-up hang, 2026-12-01).
  * It never exits the game: a hang is closed with HOME (never a console restart: kaiHEN would have to be redone). */
+/* Started from the PC with nxlink (tools/switch2_netload.py): the log also streams to the PC terminal, live. */
+int lan_network_init(void);
+static int g_nxlink_fd = -1;
+static void nxlink_tail(FILE** log, long* at) {
+    if (g_nxlink_fd < 0) return;
+    if (!*log) *log = fopen(BASE_DIR "/sonicriders.log", "rb");
+    if (!*log) return;
+    char buf[4096];
+    fseek(*log, *at, SEEK_SET);
+    for (size_t n; (n = fread(buf, 1, sizeof buf, *log)) > 0; *at += (long)n)
+        if (send(g_nxlink_fd, buf, n, 0) < 0) { close(g_nxlink_fd); g_nxlink_fd = -1; return; }
+    clearerr(*log);
+}
 static int log_flush_thread(void* arg) {
     (void)arg;
+    FILE* log = NULL;
+    long at = 0;
+    if (__nxlink_host.s_addr && lan_network_init()) {
+        g_nxlink_fd = nxlinkConnectToHost(false, false);
+        rt_log("[switch2] started by nxlink: the log also goes to the PC (%s)", g_nxlink_fd >= 0 ? "connected" : "no connection");
+    }
     for (unsigned n = 1;; n++) {
         platform_sleep_ns(500000000ull);  /* also where the thread ends when the game quits */
         fflush(stderr);
+        nxlink_tail(&log, &at);
         if (n == 60 || n == 120 || n == 240) { rt_log("[switch2] still running after %u s (log flush heartbeat)", n / 2); fflush(stderr); }
     }
     return 0;
