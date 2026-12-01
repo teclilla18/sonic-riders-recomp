@@ -3,6 +3,9 @@
 Kind: Reference. Ideas only: check each project's license before reusing any code (ours is MPL-2.0). What was
 adopted, with dates: grep the project name in `docs/HISTORY.md`, `docs/archive/` and `docs/notes/plans-2026-11.md`.
 
+Sonic Riders projects (SR-Source, Turbulence, SRGZ-PC, Free Riders Recompiled, Tweakbox, SonicRiders.Index):
+docs/notes/ecosystem-research.md (2026-12-01).
+
 | Project | What it is | What we took or look at |
 |---|---|---|
 | ZeldaWWHDRecomp | Wind Waker HD (Wii U) static recompilation | Our PowerPC-to-C translator is forked from it (MPL-2.0: `tools/recomp/ppc2c.py`, `crlive.py`, `leaflocal.py`, `ppc.h`); `docs/performance.md` ideas (keep game speed, flip when ready) |

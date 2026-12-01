@@ -2537,3 +2537,16 @@ edits, builds, log deletion, rollout or release changes during this handoff.
 - The netloader send failed (socket error) and OunceFTP was off; SW2Transfer's FTP server (port 6700) did the copy.
 - The boys' two Switch 1s still run v0.10.2 Online (older NET_COMPAT); the matching online NRO is left for the user
   to copy by hand.
+
+## 2026-12-01 (late): ecosystem research (docs only)
+
+- Studied SR-Source, ModernGekko, Turbulence, SRGZ-PC, Free Riders Recompiled, Tweakbox, SonicRiders.Index and
+  doldecomp (license, last push, code read through the GitHub API); report in docs/notes/ecosystem-research.md.
+- Found: setup rejects any disc that is not the exact clean SHA-1, so modified games can't be installed [confirmed];
+  74 guest addresses are hard-coded in runtime/src plus 26 in game_addrs.h [confirmed]; the online join check
+  compares only NET_COMPAT and the build, not mods [confirmed]; CI runs no tests [confirmed].
+- Useful ideas (ideas only, GPL code not copied): Turbulence hash-checks code chunks before running them; SR-Source
+  fingerprints game files + mods for netplay and has file-offset data patches; Tweakbox moves the gear table to
+  allow 254 gears; Free Riders ships an Android PGO profile and runs 251 game-free tests in CI.
+- User's family-play result: Switch 2 offline + online worked; air tank gauge still shows half at a full level 2
+  tank in the last online race (S23 screenshots) [confirmed, user; not investigated].

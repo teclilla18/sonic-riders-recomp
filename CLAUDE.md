@@ -71,6 +71,8 @@ recompilation: the PowerPC code becomes C on each contributor's machine from the
   Grep a date, `#issue`, address or `SR_` (`grep -rn <x> docs/HISTORY.md docs/archive/`).
 - **docs/MAP.md**: where each topic lives (file + function names). Use it before opening code.
 - docs/ONLINE.md (online play), docs/PERF.md (perf test), docs/MODDING.md, docs/BUILDING.md, CONTRIBUTING.md.
+- **docs/notes/ecosystem-research.md**: other Sonic Riders projects compared with ours, licensing, ranked
+  improvements R1-R12 and their order (2026-12-01). Read it before planning mods, online or compatibility work.
 - Code: `tools/recomp/` recompiler, `config/GXEE8P/` (`hle.txt`, `patches.txt`), `runtime/src/` devices and runtime,
   `runtime/src/platform/{switch,host}/`, `runtime/shaders/` shared GX shader.
 

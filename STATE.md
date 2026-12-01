@@ -20,6 +20,9 @@
 
 ## On main since v0.10.2
 
+- **Ecosystem research** (2026-12-01, docs only): docs/notes/ecosystem-research.md compares the other Riders
+  projects with ours and ranks R1-R12. Top: R1 CI runs game-free tests, R2 mods in the online join check (the
+  music desync class), R4 + R3 address fingerprints so modified discs install (setup now demands the exact SHA-1).
 - **README badges** (30ca493, user's request 2026-11-30): big "Riders Rebuilt - Official website" badge on top,
   shields grouped in three rows, Decomp Buddy pair, RecompLauncher alone and centred at the bottom.
 - **RecompLauncher support** (f43bf7b, 837844f): `setup/recomplauncher.json` (schema-valid) goes into the PC zip next to
@@ -158,6 +161,9 @@
 
 ## Next hardware test
 
+- **Family play result (user, 2026-12-01 night):** Switch 2 offline and online both worked [confirmed, user]. The air
+  tank was still wrong in the last online race: S23 screenshots show a full tank at level 2 but the gauge only half
+  full [confirmed, user; not yet looked at]. Next: compare the gauge fill code with the 1P race (four-player HUD work).
 - Switch 2 on kaiHEN 20261128.1 (homebrew back): do the SDK20261117 builds just installed start and play (user's
   family play: S2 + OLED/S23 + boys' Switches once updated)? Then the online pass bar:
   full race to the finish, 3 back-to-back lobby -> race -> lobby, one over the relay, S2 + OLED + S23 + PC 4P,
