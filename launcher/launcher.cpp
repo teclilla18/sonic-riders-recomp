@@ -3012,14 +3012,34 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
         if (wcsstr(GetCommandLineW(), L"--after-update")) g_after_update = true;
         /* --iso <path> or --iso=<path>: pre-selects the disc image (RecompLauncher passes the player's copy) */
         int argc = 0;
+        bool prepare = false;
         if (wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc)) {
             for (int i = 1; i < argc; i++) {
                 std::wstring a = argv[i], d;
                 if (a == L"--iso" && i + 1 < argc) d = argv[++i];
                 else if (a.rfind(L"--iso=", 0) == 0) d = a.substr(6);
                 if (!d.empty() && exists(d)) g_disc_choice = d;
+                if (a == L"--prepare") prepare = true;
             }
             LocalFree(argv);
+        }
+        /* --prepare --iso <path>: RecompLauncher's Easy Setup step (recomplauncher.json "prepare"): the same PC setup
+         * as "Install and play", without a window; the exit code is the setup's (0 = the game is built) */
+        if (prepare) {
+            if (g_disc_choice.empty()) ExitProcess(2);
+            std::wstring cmd = L"powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"" + path(L"setup\setup.ps1") +
+                               L"\" -Target pc -NoSd -Yes -DesktopShortcut no -Iso \"" + g_disc_choice + L"\"";
+            SetEnvironmentVariableW(L"SR_NOPAUSE", L"1");
+            STARTUPINFOW si = {sizeof si};
+            PROCESS_INFORMATION pi = {};
+            DWORD code = 3;
+            if (CreateProcessW(nullptr, &cmd[0], nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
+                WaitForSingleObject(pi.hProcess, INFINITE);
+                GetExitCodeProcess(pi.hProcess, &code);
+                CloseHandle(pi.hThread);
+                CloseHandle(pi.hProcess);
+            }
+            ExitProcess(code);
         }
     }
     if (!(getenv("SR_LAUNCHER_UI_TEST") && getenv("SR_LAUNCHER_SHOT"))) start_update_check();

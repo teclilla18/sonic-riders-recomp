@@ -21,6 +21,41 @@ recompilation: the PowerPC code becomes C on each contributor's machine from the
    `python tools/gh_inbox.py` (newest issues, issue comments, discussions). Tell the user what is new; reply
    only when the user asks (or has already asked for replies to that thread), in a short, human tone.
 
+## Long-term objectives (user, 2026-12-01; roadmap: docs/notes/architecture-roadmap.md)
+
+1. Bring your own Riders, and it just works. 2. Native cross-platform online multiplayer. 3. Up to eight human
+racers, scalable beyond. 4. Extensible content and modding. 5. Keep the original game's identity, performance and
+gameplay.
+- Universal compatibility (recompiling user-supplied modified executables on every platform's build host, a layered
+  address resolver with essential / online-required / optional classes) is foundational, not a modding extra.
+- Keep four-player stabilization, eight-player research and universal compatibility as separate, coordinated
+  tracks; eight players don't depend on gear/character expansion. Lockstep stays unless measurements say otherwise.
+- Protect vanilla with automated regression runs (golden RAMHASH replays) and baselines before big changes.
+
+## Architecture principle: "Bring your own Riders, and it just works" (user, 2026-12-01)
+
+- Whatever version or modification of the game a player supplies, the launcher and runtime load it, keep its changes
+  (content, mechanics, gameplay), and add our enhancements, online play and platform work where technically
+  compatible, with little or no configuration. The player chooses the game; Riders Rebuilt provides the infrastructure.
+- Mod-agnostic: no mod names, per-mod flags, exceptions, allow/block lists or bundled third-party mods anywhere (code,
+  docs, marketing). Users supply their own game files and mods. Compatibility comes from technical characteristics.
+- Prefer dynamic discovery, capability detection and flexible data handling over hardcoded offsets, vanilla-data
+  assumptions, rigid layouts and build-specific dependencies. Fix incompatibilities generically at the right layer;
+  never claim compatibility without validation; handle real incompatibilities gracefully (clear message, no crash).
+- Test with our own reproducible cases (synthetic patches, generic file/code changes), not a named third-party project.
+- Check for each change: general compatibility better? independent of any one mod? would an unknown mod benefit?
+  testable without a specific third-party project? If yes, it is legitimate general-purpose work.
+
+## Objective: native 1-8 human racers online (user, 2026-12-01)
+
+- Up to 8 human players in one online race (Mario Kart style), every racer visible, interactive and fully in sync
+  (movement, collisions, attacks, items, abilities, positions, results). Not spectators, not split races; online first,
+  no 8-player local split screen. Keep physics, mechanics, smaller races and existing multiplayer; stay compatible with
+  user-supplied modified builds.
+- No needless hardcoded 8: build seats, input, HUD, protocol and lobby so a higher cap later needs no new overhaul.
+  Weigh every architectural decision against this now. Before implementing: audit limits (original game vs recompiler
+  vs our online code), then a phased roadmap with reproducible tests; a constant change alone is never the answer.
+
 ## Hard-won lessons
 
 - Shared GLSL (deko3d's uam compiler miscompiles): never index a vector or a local array with a runtime value (use
@@ -47,6 +82,9 @@ recompilation: the PowerPC code becomes C on each contributor's machine from the
   Grep a date, `#issue`, address or `SR_` (`grep -rn <x> docs/HISTORY.md docs/archive/`).
 - **docs/MAP.md**: where each topic lives (file + function names). Use it before opening code.
 - docs/ONLINE.md (online play), docs/PERF.md (perf test), docs/MODDING.md, docs/BUILDING.md, CONTRIBUTING.md.
+- **docs/notes/ecosystem-research.md**: other Sonic Riders projects compared with ours, licensing, ranked
+  findings (2026-12-01). **docs/notes/architecture-roadmap.md**: the working roadmap for the five objectives
+  (tracks A-F, dependencies, acceptance criteria). Read it before planning compatibility, online, 8P or content work.
 - Code: `tools/recomp/` recompiler, `config/GXEE8P/` (`hle.txt`, `patches.txt`), `runtime/src/` devices and runtime,
   `runtime/src/platform/{switch,host}/`, `runtime/shaders/` shared GX shader.
 

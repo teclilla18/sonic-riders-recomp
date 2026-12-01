@@ -2442,6 +2442,138 @@ edits, builds, log deletion, rollout or release changes during this handoff.
 - v1.0 scope set with the user: crashes fixed everywhere, four-player online, #37, music packs and achievements
   (Unleashed Recompiled style, cheats lock them, player 1 only in split-screen); graphics polish after v1.0.
 
+## 2026-11-29: #42 Mali test build, #45 black screen
+
+- #42 (Mali-G57 SIGSEGV in libGLES_mali.so at race start): the v0.10.2 crash report stopped at "after
+  vkCreateGraphicsPipelines", so the crash is in a later driver call that had no step marker (prewarm had finished
+  long before, 24 pipelines in 4 ms, so it was not concurrent pipeline creation) [likely]. Test build on
+  `claude/issue42-pipelog` (47e708a) and the no-PC copy `claude/standalone-issue42` (2560a2d), render_vk.c only:
+  every bind / descriptor / viewport / draw / EFB pass call sets the renderer step; on ARM Mali a safe mode
+  (SR_VK_MALI_SAFE=0 turns it off, =1 forces it elsewhere; SR_VK_PIPELOG=1 logs pipelines only) turns off
+  dual-source blending, push descriptors, specialized shaders, the pipeline cache and prewarm, and logs every new
+  pipeline (key, then state) with a flush. S23 QA slot (Adreno 740, safe mode forced, 1.5x): perftest ran to the
+  end; presented fps 35.6 / 41.5 (1P / 2P) vs 51.7 / 54.4 with SR_VK_MALI_SAFE=0, game speed 60 in both
+  [confirmed on S23]. The first start died once in Android's own BLASTBufferQueue assert (hwui RenderThread)
+  before the game drew; the retry ran [uncertain, one-off]. Shipped as RidersRebuilt-Android-NoPC-Mali-test.zip
+  (no-PC arm64 code 11, v0.7 signer) on the v0.10.2 release with the user's OK; #42 comment 7263621897.
+  Unproven: whether it stops the Mali crash (no Mali device here).
+- #45 (32-bit, PowerVR GE8320): with the v0.9 test zip the disc is accepted, but the screen goes black after
+  Start. Reply 7263035492 asks for the crash report (Download/SonicRiders), whether the app closes or stays
+  black, and the phone model / Android version. A hang without a crash leaves no report (CrashReport only
+  saves after a bad exit), so a log-always build may be next.
+
+## 2026-11-29/30: four-player online hardware races 2-4, #45 freeze
+
+- Online Milestone 3 (`claude/online-relay`, not merged). Hardware races 2-4, OLED host (handheld, CPU 1785 /
+  GPU 614.4 / MEM 2133 once sys-clk applied), S23 joiner, PC bot: checksums equal, votes work, the 4 s drop works.
+  Fixed after race 2-3 (4cb2b36, 3ecfe00, NET_COMPAT 12): a leaver kept everyone waiting ~2.7 min for results, now
+  their racer is a CPU racer on the departure frame (race 4: same frame, 3.88 s stall) [confirmed on hardware];
+  the own view follows the racer index after a departure; racers of a session that ends mid-race are CPU racers
+  (after the S23 left a 2P race its racer drove straight) [PC only]. Race 4 also showed Retry with no HUD but the
+  map: the HUD sheet reused a texture id the racer tag code still knew; the tag is now forgotten when a texture is
+  made (8acde1c, PC captures show the full HUD) [likely]. The split-screen corner low-air warnings are skipped in
+  the one picture (patch at 8182A860) [PC only]. Start-up timing: vote 7.5 s, Player Entry 7.8-14.7 s, load 2 s
+  [confirmed by logs]. Open: air tank fill stuck at level 1, spin icon in the middle, trick ranks, racer tags /
+  player markers, Player Entry speed-up, held boost through a ledge drop (user wish).
+- #45: the reporter's black screen is gone; the game now freezes at the stage after character select and the phone's
+  System UI crashes [uncertain cause: likely a PowerVR driver hang]. No report attached.
+- The music packs release and a README device poll were planned (16 other projects studied) and saved for their own
+  session; the guard's file limit goes to 1 MB on main with the music work (user's choice).
+
+## 2026-11-30 (evening): four-player online hardware race 5, one-picture HUD fixes, #42 fixed by the Mali test
+
+- Hardware race 5 (claude/online-relay 8acde1c; OLED host handheld CPU 1785 / GPU 614.4 / MEM 2133, S23, PC bot):
+  ~299,000 checksums equal on all three; no red bars on the left (user); the bot (mid-race) and the S23 (race 2)
+  became CPU racers at once [confirmed]; the Retry race set the solo HUD up again (log) [likely]. The S23 fell from 60 to
+  ~52 fps halfway through a long race and the others waited for it [likely heat]. Same-frame 0.45-0.6 s hitches on all
+  three devices [uncertain cause].
+- The user saw the S23 player's item capsule and wrong-way icons on the OLED. Found with a new debug marker
+  (SR_HUDTASK=1: each GX draw carries the first function its guest task called; SR_HIDE_TASK leaves functions out;
+  PC 3-copy runs compared picture by picture): the action icons come from the multiplayer scene renderer 818201C8's
+  racer loops, the trick rank from task 8181F020 (not 81817BD0, which a first guess blamed).
+- Fixes on claude/online-relay a84e312 (NET_COMPAT 13): scene renderer passes tagged per seat (others' icons hidden)
+  and the own icons moved with the own view (gx_render.c solo_camera_frame, flag 0x10); trick rank: a 1-player race's
+  spots / scale / flags written for every racer on every machine (offline 1P values read with SR_TRICKLOG) and tagged
+  per seat. PC: own rank in the 1P spots at full size, others hidden, own icon over the track feature; 3P / 4P 9,000
+  frames, 2P 7,000, 3P leave at 6,000: checksums equal [confirmed on PC]. Item capsule / wrong-way icons not seen in
+  scripted races [likely fixed by the same tags]. Air tank Lv 2 / 3 (poked rings) matches an offline 1P race
+  [confirmed on PC]. Built for Switch (0ad25d0f) and Android (2fa5c7c6) and installed on the OLED and S23 with readback;
+  not played yet.
+- Open: in a 4P PC room the 4th copy's HUD is pulled in and the timer sits under the map (also in an older capture)
+  [uncertain]. Decisions (user): Player Entry stays as it is; the vote stays 15 s (it already ends 1 s after all voted).
+- #42: the reporter ran the Mali test build (safe mode: no dual-source blending, push descriptors, specialized shaders,
+  pipeline cache, prewarm): Free Race and Story start, every drawing style, 15-25 fps [confirmed by the reporter].
+  Next: find which switch matters and keep only that one. No reply yet.
+- README: big website badge on top, badges in rows, RecompLauncher alone at the bottom (30ca493).
+
+## 2026-12-01: Switch 2 and Linux online on the four-player branch; new Switch 2 tools; kaiHEN 20261128.1
+
+- **Linux online** (`claude/linux-online`): the Linux build of a84e312 races Windows. A 3-6 s render-thread stall at
+  race start (WSL's emulated GL) stopped all sending and the others dropped the player after 4 s; a keepalive thread
+  now resends the last input packet per player while the game thread has not polled for 1 s (relay rooms: keyed by
+  player, not by the server address). PC + WSL Ubuntu: 2P direct 5400, 4P relay (2 Linux + 2 Windows) 5400, 2P LAN
+  full race 24000 frames, all equal [confirmed]. Restart into Online keeps the disc path on Linux; "Sonic Riders
+  Online" launcher in the Linux setup. Shipped builds' game-code FP flags are identical (-O2 -ffp-contract=off).
+- **Switch 2 online** (`claude/switch2-online`): merged claude/switch2-mainline into a84e312 (4 conflicts). The
+  Online app stayed black: the lobby waited for a free frame before the main thread (which draws on Switch 2) had
+  started drawing; found with a log flushed twice a second (last line "lobby opened before game frame 1", then
+  heartbeats). Fix: start-up after the renderer runs on its own thread on Switch 2 / iOS [confirmed]. Then (handheld,
+  stock clocks) S2 hosts in the lobby, PC joins: 5,159 and 17,813 frames, all checksums equal, ~60 fps, no GPU loss
+  (the 11-21 build lost it at ~700 every time) [confirmed]; cause of the old loss unknown [uncertain].
+- Tools: netloader script with live log over nxlink, opt-in newer SDK from the verified [ounce] pacman packages
+  (compiles, not run), drako3d/uam2 cloned for study (docs/notes/switch2.md). The console moved to kaiHEN 20261128.1 +
+  seedsow-semi-untethered (no PC needed after a restart); first boot with it not yet seen [uncertain].
+- Decisions (user): mod loading is generic, mod-agnostic infrastructure ("Bring your own Riders"); native 1-8 human
+  racers online is a standing objective (both in CLAUDE.md). Previews: online page and in-game lobby (artifacts).
+
+### 2026-12-01 night: Switch 2 set up for family play
+
+- Homebrew is back on the Switch 2 with kaiHEN 20261128.1 + seedsow-semi-untethered (no PC needed; the user's first
+  re-entry took ~30 min of retries) [confirmed, user].
+- The Switch 2 held online test builds and a scripted test env.txt. Put back for play: offline = switch2-online
+  8b6e04e (bca6dbbb, v0.10.2-era; the user found the restored Alpha 3 music build felt like v0.9.0), Online app =
+  8b6e04e (1330b8ce, NET_COMPAT 13, matches OLED/S23 a84e312); clean env.txt; texture/music mods on, GXSRTE off.
+  SHA-256 readbacks equal [confirmed]. Not yet started on the new kaiHEN, and S2 vs OLED/S23 online is untried [uncertain].
+- The netloader send failed (socket error) and OunceFTP was off; SW2Transfer's FTP server (port 6700) did the copy.
+- The boys' two Switch 1s still run v0.10.2 Online (older NET_COMPAT); the matching online NRO is left for the user
+  to copy by hand.
+
+## 2026-12-01 (late): ecosystem research (docs only)
+
+- Studied SR-Source, ModernGekko, Turbulence, SRGZ-PC, Free Riders Recompiled, Tweakbox, SonicRiders.Index and
+  doldecomp (license, last push, code read through the GitHub API); report in docs/notes/ecosystem-research.md.
+- Found: setup rejects any disc that is not the exact clean SHA-1, so modified games can't be installed [confirmed];
+  74 guest addresses are hard-coded in runtime/src plus 26 in game_addrs.h [confirmed]; the online join check
+  compares only NET_COMPAT and the build, not mods [confirmed]; CI runs no tests [confirmed].
+- Useful ideas (ideas only, GPL code not copied): Turbulence hash-checks code chunks before running them; SR-Source
+  fingerprints game files + mods for netplay and has file-offset data patches; Tweakbox moves the gear table to
+  allow 254 gears; Free Riders ships an Android PGO profile and runs 251 game-free tests in CI.
+- User's family-play result: Switch 2 offline + online worked; air tank gauge still shows half at a full level 2
+  tank in the last online race (S23 screenshots) [confirmed, user; not investigated].
+
+## 2026-12-01 (late, 2): architecture assessment and revised roadmap (docs only)
+
+- With the user's five objectives, the research ranking became docs/notes/architecture-roadmap.md: tracks A-F,
+  hard dependencies apart from the recommended order, acceptance per milestone.
+- Checked in our code for it: dtk already finds functions/relocations from the supplied files, but config.yml pins
+  the DOL/REL hashes [confirmed]; _Main is linked at 0x81800000, so a resized REL moves every _Main address
+  [confirmed]; an unknown dispatch target is fatal (cpu.c) [confirmed]; the game uses 8 racers only with 1-2 humans,
+  4 with 3-4 [confirmed, earlier notes]; no loss/jitter simulation and no rejoin yet [confirmed].
+- Open questions became experiments: E1 how a racer picks its controller port, E3 whether cameras feed the
+  simulation (decides if every device can run the native 1-view mode for 2-8 players) [uncertain until run].
+
+## 2026-12-01 (late, 3): roadmap second pass from the user's review (docs only)
+
+- Checked the review's source findings on linux-online 3949f90 / switch2-online 8b6e04e (both contain online-relay
+  a84e312): si.c `g_det_latch[4]` + `ch & 3`, `hud_tasks[HUD_GROUPS][4]`, MAXP = 4, input packets 1,102 bytes at 4 /
+  2,126 at 8, relay payload 1,024, receive buffers 1,500, server maxSeats 4 [all confirmed]. New: `M_VOTES` m[12]
+  overflows above 4 seats; loader.c copies DOL sections with no range check; the runtime reads main.dol from the disc
+  with nothing tying it to the build; gates also include SonicR.str and _Main.rel SHA-1s and the no-PC installer
+  [confirmed].
+- Consequence [likely, test pending]: over the relay, once ~30 frames go unacknowledged the host's resend exceeds
+  the server's payload limit and is dropped every time, so a 4P relay room can stall until timeout.
+- opensmash-online-study.md 5.4 corrected (the transport does not carry 8 seats unchanged); relay connectivity claim
+  qualified.
 ## 2026-11-28 evening: online relay roadmap, Milestones 1-2 (Claude, `claude/online-relay`)
 
 - User's plan after the OpenSmash study: own lobby + relay server, no IPs shared, no codes swapped; LAN and direct
