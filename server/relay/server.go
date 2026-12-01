@@ -23,9 +23,17 @@ type Limits struct {
 	SearchTimeout   time.Duration
 }
 
+// A room's host sends every guest one input packet a frame (60/s) plus resends while it waits (at most every
+// 15 ms), and pings four times a second; each packet is at most maxPayload bytes after the seat mask. The
+// per-session limits are sized for that from maxSeats, so the host of a full room is never refused (a fixed
+// 240 packets/s and 64 KB/s refused a 4-player host once its packets grew with a long round trip).
+const hostPacketsPerGuest = 130 // per second: 60 frames + up to 66 resends (every 15 ms while waiting) + 4 pings
+
 func DefaultLimits() Limits {
-	return Limits{MaxSessions: 2000, MaxRooms: 600, SessionsPerIP: 16, PrePerSecond: 30, PacketsPerSec: 240,
-		BytesPerSec: 64 * 1024, SessionTimeout: 20 * time.Second, KeepaliveSecond: 5, SearchTimeout: 60 * time.Second}
+	guests := float64(maxSeats - 1)
+	return Limits{MaxSessions: 2000, MaxRooms: 600, SessionsPerIP: 16, PrePerSecond: 30,
+		PacketsPerSec: guests * hostPacketsPerGuest, BytesPerSec: guests * hostPacketsPerGuest * (maxPayload + 64),
+		SessionTimeout: 20 * time.Second, KeepaliveSecond: 5, SearchTimeout: 60 * time.Second}
 }
 
 type bucket struct {

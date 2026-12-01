@@ -88,6 +88,13 @@ Estimates for Oracle (not measured there): the E2.1.Micro's 50 Mbps carries ~900
 baseline (bursting allowed) suggests a few dozen at once sustained; an Ampere A1 with 2 OCPUs should carry several
 hundred. 10 TB a month is ~400,000 racing player-hours. Measure again on the real VM before any announcement.
 
+## Limits and packet budget (2026-12-01)
+
+- Input packets are sized per packet (runtime/src/net_budget.h): relay DATA payload <= 1,024 bytes (RELAY_MAX_PAYLOAD,
+  relay.h = maxPayload, proto.go), other paths <= 1,200. Keep both constants equal.
+- Per-session limits derive from maxSeats: (maxSeats - 1) x 130 packets/s and x 130 x (maxPayload + 64) bytes/s, so a
+  full room's host is never refused. Tested with tools/netem_proxy.py through tools/test_online_room.py --netem-*.
+
 ## State
 
 - 2026-11-28: **server implemented** (`server/relay/`: proto.go, server.go, main.go) and **unit-tested**

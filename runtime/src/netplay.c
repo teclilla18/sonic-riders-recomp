@@ -32,6 +32,7 @@
 #include "runtime.h"
 #include "lan_lobby.h"
 #include "relay.h"
+#include "net_budget.h"
 #include "inet.h"
 #include "net_compat.h"
 #include "online_boot.h"
@@ -430,13 +431,15 @@ static void sum_check(int p, uint32_t f) {
 }
 
 static void net_send_input_to(int p, uint32_t upto) {
-    enum { MAX_FRAMES = 32 };
-    uint8_t m[14 + MAX_FRAMES * MAXP * 8 + 8 * 8];
+    uint8_t m[NET_INPUT_HEADER + NET_MAX_BATCH * MAXP * 8 + NET_SUMS_ROOM];
     NetPeer* peer = &g_peers[p];
+    int seats = (g_is_host ? g_players : g_me + 1) - g_me;
+    int budget = relay_seat_of(&peer->addr) >= 0 ? RELAY_MAX_PAYLOAD : NET_SAFE_UDP;
+    uint32_t max_frames = netplay_input_batch(seats, budget);
     uint32_t from = peer->ack + 1;
     if (from < (uint32_t)g_delay + 1) from = (uint32_t)g_delay + 1;  /* the first D frames are neutral for all */
     uint32_t n = upto >= from ? upto - from + 1 : 0;
-    if (n > MAX_FRAMES) n = MAX_FRAMES;
+    if (n > max_frames) n = max_frames;
     m[0] = 'S'; m[1] = 'R'; m[2] = M_INPUT; m[3] = (uint8_t)g_me;
     put32(m + 4, peer->recv_upto);
     put32(m + 8, from);

@@ -41,6 +41,8 @@ void relay_leave(void);
 void relay_set_ready(int ready);
 void relay_race(int racing);                        /* host: 1 = the race starts, 0 = back in the room */
 void relay_seat_addr(int seat, void* sockaddr_in_out); /* the virtual address of a seat */
+/* The largest DATA payload the server forwards (server/relay/proto.go maxPayload: keep both equal). */
+enum { RELAY_MAX_PAYLOAD = 1024 };
 int relay_seat_of(const void* sockaddr_in);         /* -1 when not a virtual seat address */
 /* Datagram from the socket: returns the payload length (from = the sender's virtual address) for DATA from a
  * player, 0 when it was the server's own message (handled), -1 when it was not from the server at all. */

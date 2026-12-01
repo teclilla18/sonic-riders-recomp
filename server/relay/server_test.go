@@ -246,8 +246,9 @@ func TestTokenBoundToAddressAndRateLimit(t *testing.T) {
 		c.send(tKeepalive, 10, 0)
 		answered += len(h.take(c.a))
 	}
-	if answered > 260 || answered < 200 {
-		t.Fatalf("rate limit let %d of 1000 through in one instant", answered)
+	limit := int(DefaultLimits().PacketsPerSec)
+	if answered > limit+20 || answered < limit-40 {
+		t.Fatalf("rate limit let %d of 1000 through in one instant (limit %d)", answered, limit)
 	}
 }
 

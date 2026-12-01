@@ -2471,3 +2471,19 @@ edits, builds, log deletion, rollout or release changes during this handoff.
   Fixes: trail full-screen for 3 too, racer tag sheet draws left out in the one-picture view, silent guest dropped
   after 4 s when 2+ remain. PC-checked (3P captures clean, a recreated standing-still player 2 clean, 3.9 s pause);
   not yet seen on hardware [likely]. The tags should later be placed for the one-picture view instead of hidden.
+
+## 2026-12-01 (late): input packet budget + relay limits (Claude, `claude/online-relay`)
+
+- Merged claude/linux-online (fast-forward) and claude/switch2-online (2 small conflicts) into this branch; PC 4P relay
+  room 5,400 frames equal [confirmed].
+- Found by reading the code, then reproduced: a fixed 32-frame input batch made the host's packet up to 1,102 bytes at
+  4 players, above the relay's 1,024-byte payload, and the relay's per-session limits (240 packets/s, 64 KB/s) refused
+  a 4-player host once packets grew with the round trip. Repro: 4P relay, SR_NET_DELAY=40, 150 ms added each way by
+  the new tools/netem_proxy.py: stall at frame 102, session ended after 10 s [confirmed].
+- Fix: runtime/src/net_budget.h sizes each packet's batch from its seats and the transport (relay 1,024, other paths
+  1,200); the relay's per-session limits come from maxSeats (130 packets/s and maxPayload + 64 bytes per guest per
+  second). Packet format unchanged (no NET_COMPAT change). tests/net_budget_test.c checks 1-16 seats on both budgets.
+- After: the repro passes (2,400 frames equal; 139 refusals in catch-up bursts, covered by resends); 75 ms + 20 ms
+  jitter + 2 % loss, automatic delay 15: 3,000 frames equal, 1,772 packets lost on the way, 0 refused; plain 4P relay
+  and 2P LAN 5,400 equal [confirmed, PC]. Not tried: hardware, a real internet path, 8 seats (protocol still 4).
+- Room test: --netem-delay-ms / --netem-jitter-ms / --netem-loss (relay mode).

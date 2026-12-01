@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import struct
 import subprocess
+import threading
 import time
 
 from net_route_2p import p1_online, p2_online
@@ -132,10 +133,16 @@ def race(args):
     with ExitStack() as resources:
         processes, records, logs = [], [], []
         relay = None
+        netem = None
         try:
             if args.mode == "relay":
                 root.mkdir(parents=True, exist_ok=True)
                 relay = start_relay(args, root)
+                if args.netem_delay_ms or args.netem_jitter_ms or args.netem_loss:
+                    import netem_proxy  # tools/netem_proxy.py: delay / jitter / loss between the games and the relay
+                    netem = netem_proxy.Proxy(("127.0.0.1", args.relay_port + 2), ("127.0.0.1", args.relay_port),
+                                              args.netem_delay_ms, args.netem_jitter_ms, args.netem_loss, seed=1)
+                    threading.Thread(target=netem.run, daemon=True).start()
             for slot in range(args.players):
                 out = (root / f"p{slot + 1}").resolve()
                 (out / "saves").mkdir(parents=True, exist_ok=True)
@@ -177,7 +184,7 @@ def race(args):
                 if args.mode == "lan":
                     env.update(SR_ONLINE="1", SR_LOBBY_TEST="host" if slot == 0 else f"join:{peer_ip}")
                 elif args.mode == "relay":
-                    env.update(SR_ONLINE="1", SR_RELAY=f"{relay_ip(args, linux, host_ip)}:{args.relay_port}")
+                    env.update(SR_ONLINE="1", SR_RELAY=f"{relay_ip(args, linux, host_ip)}:{args.relay_port + (2 if netem else 0)}")
                     if args.relay_join == "quick":
                         env["SR_LOBBY_TEST"] = "relay-quick"
                     elif args.relay_join == "browse":
@@ -259,6 +266,9 @@ def race(args):
                     raise AssertionError(f"Remaining players did not all leave lockstep. See {root}.")
                 print(f"PASS: remaining {args.players - 1} peers ended the session after the last guest disconnected.")
         finally:
+            if netem:
+                netem.stop()
+                print("netem: %(in)d in, %(out)d out, %(dropped)d dropped" % netem.stats)
             if relay:
                 relay.terminate()
             for proc in processes:
@@ -276,6 +286,9 @@ if __name__ == "__main__":
     parser.add_argument("--mode", choices=("lan", "inet", "direct", "relay"), default="lan")
     parser.add_argument("--relay-exe", type=Path, default=Path("../build/riders-relay.exe"))
     parser.add_argument("--relay-port", type=int, default=17790)
+    parser.add_argument("--netem-delay-ms", type=float, default=0.0, help="relay mode: one-way delay added each way (tools/netem_proxy.py)")
+    parser.add_argument("--netem-jitter-ms", type=float, default=0.0, help="relay mode: random extra delay 0..N ms")
+    parser.add_argument("--netem-loss", type=float, default=0.0, help="relay mode: chance 0..1 of losing a packet")
     parser.add_argument("--relay-join", choices=("code", "quick", "browse"), default="code",
                         help="relay mode: join a private room by its code, find each other with quick race, or browse")
     parser.add_argument("--port", type=int, default=17888, help="port for direct connection tests")
