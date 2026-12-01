@@ -76,9 +76,42 @@ def wait_for_code(log, timeout=90):
 def start_relay(args, root):
     """The relay server on 127.0.0.1 (server/relay, built with go build -o build/riders-relay.exe ./server/relay)."""
     log = (root / "relay.log").open("wb")
-    return subprocess.Popen([str(args.relay_exe.resolve()), "-udp", f"127.0.0.1:{args.relay_port}",
+    if args.relay_in_wsl:  # the Linux relay inside WSL: Windows reaches WSL (NAT), the other way may be firewalled
+        return subprocess.Popen(["wsl.exe", "-d", args_distro(), "--", wsl_path(args.relay_in_wsl), "-udp",
+                                 f"0.0.0.0:{args.relay_port}", "-status", f"127.0.0.1:{args.relay_port + 1}", "-debug"],
+                                stdout=log, stderr=log)
+    bind = "0.0.0.0" if args.linux_seats else "127.0.0.1"  # WSL guests reach it through the Windows host's address
+    return subprocess.Popen([str(args.relay_exe.resolve()), "-udp", f"{bind}:{args.relay_port}",
                              "-status", f"127.0.0.1:{args.relay_port + 1}", "-debug"], stdout=log, stderr=log,
                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+
+def wsl_path(path):
+    """A Windows path as WSL sees it (drive C: becomes /mnt/c)."""
+    text = str(Path(path).resolve()).replace("\\", "/")
+    return "/mnt/" + text[0].lower() + text[2:]
+
+
+def wsl_host_address():
+    """The Windows host as WSL (NAT mode) reaches it: WSL's default route."""
+    out = subprocess.run(["wsl.exe", "-d", args_distro(), "--", "ip", "route", "show", "default"],
+                         capture_output=True, text=True).stdout
+    return re.search(r"via (\d+\.\d+\.\d+\.\d+)", out)[1]
+
+
+def wsl_own_address():
+    out = subprocess.run(["wsl.exe", "-d", args_distro(), "--", "hostname", "-I"], capture_output=True, text=True).stdout
+    return out.split()[0]
+
+
+def relay_ip(args, linux, host_ip):
+    if args.relay_in_wsl:
+        return "127.0.0.1" if linux else wsl_own_address()
+    return host_ip if linux else "127.0.0.1"
+
+
+def args_distro():
+    return os.environ.get("SR_WSL_DISTRO", "Ubuntu")
 
 
 def race(args):
@@ -89,6 +122,10 @@ def race(args):
     common.update(SR_WINDOW="1910x800", SR_MINIMIZED="1", SR_LOGSYNC="1",
                   SR_SCREEN="3", SR_SCREENSHOT="3900,4300,4900,5300",
                   SR_FRAMERATE="0", SR_FPS="0", SR_NET_PLAYERS=str(args.players))
+    # NAT mode: WSL reaches Windows at its default route (the Windows firewall may still block it), and Windows
+    # reaches WSL at WSL's own address; peers on the host's side of the line use 127.0.0.1
+    host_ip = wsl_host_address() if args.linux_seats else "127.0.0.1"
+    wsl_ip = wsl_own_address() if 1 in args.linux_seats else ""
     profiles = (("1910x800", "0", "0"), ("1068x600", "2", "0"),
                 ("800x600", "0", "120"), ("960x600", "0", "45"))
 
@@ -121,7 +158,12 @@ def race(args):
                 if args.press_a_from and slot == 0:  # player 1 owns the end-of-race menu: A on its first choice
                     for t in range(args.press_a_from, args.press_a_from + 2400, 120):
                         route += [f"{t}:A", f"{t + 6}:-A"]
-                env = dict(common, SR_INPUT=",".join(route), SR_RECORD=str(recording))
+                linux = slot + 1 in args.linux_seats
+                if 1 in args.linux_seats:
+                    peer_ip = "127.0.0.1" if linux else wsl_ip
+                else:
+                    peer_ip = host_ip if linux else "127.0.0.1"
+                env = dict(common, SR_INPUT=",".join(route), SR_RECORD=wsl_path(recording) if linux else str(recording))
                 if args.riders_plus:
                     env["SR_LEVELLOG"] = "1"
                     env["SR_POKEAT"] = ",".join(
@@ -133,9 +175,9 @@ def race(args):
                                SR_SCREENSHOT="1900,2300,2900,3750,3900,4300,4900,5300,6300,8000",
                                SR_SHOTSTEP="4200,4850,5300")
                 if args.mode == "lan":
-                    env.update(SR_ONLINE="1", SR_LOBBY_TEST="host" if slot == 0 else "join:127.0.0.1")
+                    env.update(SR_ONLINE="1", SR_LOBBY_TEST="host" if slot == 0 else f"join:{peer_ip}")
                 elif args.mode == "relay":
-                    env.update(SR_ONLINE="1", SR_RELAY=f"127.0.0.1:{args.relay_port}")
+                    env.update(SR_ONLINE="1", SR_RELAY=f"{relay_ip(args, linux, host_ip)}:{args.relay_port}")
                     if args.relay_join == "quick":
                         env["SR_LOBBY_TEST"] = "relay-quick"
                     elif args.relay_join == "browse":
@@ -148,14 +190,21 @@ def race(args):
                     env.update(SR_ONLINE="1", SR_INET_TEST_IP=args.inet_ip,
                                SR_LOBBY_TEST="inet-host" if slot == 0 else "inet-join:" + invite_code(args.inet_ip, args.code_format))
                 else:
-                    env["SR_NET"] = f"{'join' if slot else 'host'}:127.0.0.1:{args.port}"
+                    env["SR_NET"] = (f"join:{peer_ip}:{args.port}" if slot else  # a host with peers in WSL listens on every address
+                                     f"host:{args.port}" if args.linux_seats else f"host:127.0.0.1:{args.port}")
                 if args.finish:
                     env["SR_SHOTSTEP"] = "2500,3700,5200,5300,12000,19400,20000,24500"
                 if args.shots:
                     env["SR_SHOTSTEP"] = args.shots
                 logs.append(out / "sonicriders.log")
                 log = resources.enter_context(logs[-1].open("wb"))
-                processes.append(subprocess.Popen([str(exe), str(iso)], cwd=out, env=env, stdout=log, stderr=log))
+                if linux:  # the Linux build in WSL: only SR_* variables cross over, as KEY=VALUE arguments
+                    sr = [f"{k}={v}" for k, v in env.items() if k.startswith("SR_") or k == "GALLIUM_DRIVER"]
+                    cmd = ["wsl.exe", "-d", args_distro(), "--cd", wsl_path(out), "--", "env", "GALLIUM_DRIVER=d3d12",
+                           *sr, args.linux_exe, args.linux_iso]
+                    processes.append(subprocess.Popen(cmd, stdout=log, stderr=log))
+                else:
+                    processes.append(subprocess.Popen([str(exe), str(iso)], cwd=out, env=env, stdout=log, stderr=log))
                 time.sleep(.45)
             width = 8 + 8 * args.players
             size = 64 + width * args.frames
@@ -246,4 +295,9 @@ if __name__ == "__main__":
                         help="kill the last guest when its recording reaches this frame; the others must race on in sync")
     parser.add_argument("--disconnect", action="store_true", help="end a guest after the recording check")
     parser.add_argument("--timeout", type=float, default=250)
+    parser.add_argument("--linux-seats", type=lambda t: {int(x) for x in t.split(",") if x}, default=set(),
+                        help="seats (e.g. 2 or 2,4) that run the Linux build in WSL (NAT: joins the host by its address)")
+    parser.add_argument("--linux-exe", default="", help="the Linux build, as a WSL path (~/sr-online/build/host-linux/sonicriders)")
+    parser.add_argument("--relay-in-wsl", type=Path, default=None, help="run this Linux relay build inside WSL")
+    parser.add_argument("--linux-iso", default="", help="the disc image, as a WSL path")
     race(parser.parse_args())
