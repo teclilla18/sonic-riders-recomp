@@ -284,15 +284,54 @@ static int same_peer(const struct sockaddr_in* a, const struct sockaddr_in* b) {
     return a->sin_addr.s_addr == b->sin_addr.s_addr && a->sin_port == b->sin_port;
 }
 
+/* Keepalive during a stall: while the game thread is held for over a second (a long first shader compile, seen as a
+ * 3-6 s render-thread wait at race start on Linux under WSL, 2026-11-30), nothing is sent, and the other machines
+ * give a silent player up after 4 s in a race. A helper thread then resends the last input packet sent to each
+ * machine, exactly as it went out (a duplicate UDP packet, which every build already ignores: no NET_COMPAT change). */
+enum { KA_SLOTS = 8 };
+static struct { struct sockaddr_in key, to; uint16_t len; uint8_t data[1600]; } g_ka[KA_SLOTS];  /* key: the player */
+static atomic_flag g_ka_lock = ATOMIC_FLAG_INIT;
+static _Atomic uint64_t g_ka_game_ns;  /* the game thread's last network poll */
+static void ka_remember(const void* raw, int len, const struct sockaddr_in* key, const struct sockaddr_in* to) {
+    if (len <= 0 || len > (int)sizeof g_ka[0].data) return;
+    while (atomic_flag_test_and_set(&g_ka_lock)) {}
+    int slot = -1;
+    for (int i = 0; i < KA_SLOTS && slot < 0; i++)
+        if (!g_ka[i].len || (g_ka[i].key.sin_addr.s_addr == key->sin_addr.s_addr && g_ka[i].key.sin_port == key->sin_port))
+            slot = i;
+    if (slot >= 0) { g_ka[slot].key = *key; g_ka[slot].to = *to; memcpy(g_ka[slot].data, raw, (size_t)len); g_ka[slot].len = (uint16_t)len; }
+    atomic_flag_clear(&g_ka_lock);
+}
+static int ka_thread(void* arg) {
+    (void)arg;
+    uint64_t logged = 0;
+    for (;;) {
+        platform_sleep_ns(250000000ull);
+        if (g_net_ended || g_sock == SOCK_BAD) continue;
+        uint64_t now = platform_now_ns(), last = g_ka_game_ns;
+        if (!last || now - last < 1000000000ull) continue;
+        while (atomic_flag_test_and_set(&g_ka_lock)) {}
+        for (int i = 0; i < KA_SLOTS; i++)
+            if (g_ka[i].len)
+                sendto(g_sock, (const char*)g_ka[i].data, g_ka[i].len, 0, (const struct sockaddr*)&g_ka[i].to, sizeof g_ka[i].to);
+        atomic_flag_clear(&g_ka_lock);
+        if (last != logged) { logged = last; rt_log("[net] the game is held over 1 s: keeping the connection alive"); }
+    }
+    return 0;
+}
+
 /* Relay mode (relay.c): a peer is a virtual seat address and everything goes through the online server. */
 static void net_sendto(const void* msg, int len, const struct sockaddr_in* addr) {
+    int input = len > 2 && ((const uint8_t*)msg)[2] == M_INPUT;
     if (relay_seat_of(addr) >= 0) {
         uint8_t w[1600];
         int k = relay_wrap(msg, len, addr, w, sizeof w);
         if (k) sendto(g_sock, (const char*)w, k, 0, (const struct sockaddr*)relay_server(), sizeof(struct sockaddr_in));
+        if (k && input) ka_remember(w, k, addr, relay_server());
         return;
     }
     sendto(g_sock, (const char*)msg, len, 0, (const struct sockaddr*)addr, sizeof *addr);
+    if (input) ka_remember(msg, len, addr, addr);
 }
 /* recvfrom that hands the server's own messages to relay.c; -1 when nothing (more) is waiting */
 static int net_recvfrom(uint8_t* m, int cap, struct sockaddr_in* from) {
@@ -661,6 +700,7 @@ static void net_handle(const uint8_t* m, int len, const struct sockaddr_in* from
 
 /* receives what is there, waiting up to `ms` for the first packet */
 static void net_poll(int ms) {
+    g_ka_game_ns = platform_now_ns();
     for (int budget = 0; budget < 128; budget++) {
         fd_set rs;
         FD_ZERO(&rs);
@@ -989,6 +1029,8 @@ static int net_connect(const char* spec) {
         g_peers[p].last_recv_ns = now;
     }
     rt_atexit(net_bye_at_exit);
+    static int ka_started;
+    if (!ka_started) { ka_started = 1; g_ka_game_ns = now; rt_thread_start(ka_thread, NULL); }
     overlay_set_banner(NULL);
     return 1;
 }
