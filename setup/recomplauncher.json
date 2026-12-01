@@ -8,16 +8,49 @@
       "role": "game",
       "label": "Sonic Riders (USA) disc image, GXEE8P (.iso, or Dolphin's .rvz / .wia)",
       "formats": [
-        { "type": "file", "extensions": ["iso", "gcm", "rvz", "wia"] }
+        {
+          "type": "file",
+          "extensions": [
+            "iso",
+            "gcm",
+            "rvz",
+            "wia"
+          ]
+        }
       ]
     }
   ],
+  "prepare": {
+    "program": [
+      "SonicRidersLauncher.exe"
+    ],
+    "args": [
+      "--prepare",
+      "--iso",
+      "{input:game}"
+    ],
+    "label": "Building Sonic Riders from your disc (5 to 10 minutes, only once)",
+    "done": [
+      "{install}/build/host-mingw/sonicriders.exe"
+    ]
+  },
   "start": {
-    "program": ["SonicRidersLauncher.exe"],
-    "args": ["--iso", "{input:game}"]
+    "program": [
+      "SonicRidersLauncher.exe"
+    ],
+    "args": [
+      "--iso",
+      "{input:game}"
+    ]
   },
   "folders": {
-    "saves": [{ "path": "{install}/saves" }]
+    "saves": [
+      {
+        "path": "{install}/saves"
+      }
+    ]
   },
-  "saves": ["{install}/saves"]
+  "saves": [
+    "{install}/saves"
+  ]
 }
