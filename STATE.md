@@ -20,6 +20,11 @@
 
 ## On main since v0.10.2
 
+- **Air gauge fix (62a044a, NET_COMPAT 14):** 3-4P rooms showed a full tank as half (the gauge ran its split-screen
+  sequence); now its single-player one. PC: bars match each seat's air, 3P/4P rooms equal [confirmed]. **On the devices
+  2026-12-01 (readbacks equal):** OLED sonicriders-online.nro 0463a917 (rollback .before-gauge14.nro), S23 main APK
+  2c459280 (rollback online-relay build/old/phone-backup/before-gauge14.apk), Switch 2 online NRO 5e14431d (rollback
+  sr2o-before-gauge14.nro), boys' Desktop folder 0463a917 (old copy in online-relay build/old/boys-folder-13). Not played yet.
 - **Release line work (2026-12-01, `claude/online-relay` 80cd191, pushed):** linux-online + switch2-online merged
   (532d8d8); input packets sized to the transport budget + relay limits sized for a full room (the stall reproduced
   with tools/netem_proxy.py, then fixed); PC: 4P relay with delay/jitter/2 % loss 3,000 frames equal, plain 4P relay +
