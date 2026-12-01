@@ -1,6 +1,6 @@
 // Riders Rebuilt Race Room server (Cloudflare Worker + one Durable Object).
 // Public chat with typing, chosen names, emoji and GIPHY GIFs; links are refused here, on the server.
-// Race lobbies with an in-game invite code. Everything expires after 30 minutes.
+// Race lobbies with an in-game invite code expire after 30 minutes; the public chat keeps 14 days (newest 200).
 // Secrets (set with `npx wrangler secret put <NAME>`): DEV_KEY (the Game Dev's key), GIPHY_KEY.
 // Deploy and maintenance: README.md in this folder.
 
@@ -8,7 +8,8 @@ import { hasLink, cleanText, checkName, nameKey, MAX_TEXT } from './filter.js';
 
 const ORIGINS = [/^https:\/\/teclilla18\.github\.io$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
 const LIFETIME = 30 * 60 * 1000;
-const PUBLIC_KEEP = 100;
+const PUBLIC_KEEP = 200;
+const CHAT_LIFETIME = 14 * 24 * 3600 * 1000; // public chat: a quiet room still shows recent talk
 const ROOM_KEEP = 60;
 const PLATFORMS = ['PC', 'Switch', 'Android'];
 const DEV_NAME = 'Game Dev';
@@ -92,7 +93,7 @@ export class RaceRoom {
 
   tidy() {
     const now = Date.now();
-    this.messages = this.messages.filter(m => now - m.t < LIFETIME).slice(-PUBLIC_KEEP);
+    this.messages = this.messages.filter(m => now - m.t < CHAT_LIFETIME).slice(-PUBLIC_KEEP);
     for (const [id, lobby] of Object.entries(this.lobbies)) {
       if (now - lobby.created > LIFETIME) delete this.lobbies[id];
     }
