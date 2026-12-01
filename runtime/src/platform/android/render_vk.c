@@ -177,7 +177,7 @@ double platform_gpu_frame_ms(void) { return g_last_gpu_ns ? (double)g_last_gpu_n
 static int vk_ok(VkResult r, const char* what) {
     if (r == VK_SUCCESS) return 1;
     if (r == VK_ERROR_DEVICE_LOST) {
-        if (!g_lost) rt_log("[vk] device lost (%s)", what);
+        if (!g_lost) { rt_log("[vk] device lost (%s)", what); tl_dump("GPU device lost"); }
         g_lost = 1;
         return 0;
     }
@@ -2092,6 +2092,7 @@ static void slot_reclaim(unsigned slot) {
         VK_STEP("vkWaitForFences (frame slot)", slot);
         VkResult wr = vkWaitForFences(g_dev, 1, &g_fence[slot], VK_TRUE, UINT64_MAX);
         g_fr_wait_ns += platform_now_ns() - t0;
+        tl_mark('W', slot, (uint32_t)((platform_now_ns() - t0) / 1000), wr == VK_SUCCESS);
         if (wr != VK_SUCCESS) {
             vk_ok(wr, "vkWaitForFences");
             g_ts_written[slot] = 0;
@@ -2547,6 +2548,7 @@ static void execute(GxFrame* f) {
     if (ended && vk_ok(vkQueueSubmit(g_q, 1, &si, g_fence[g_slot]), "vkQueueSubmit")) g_fenced[g_slot] = 1;
     else presenting = 0;  /* lost: the frame is dropped */
     uint64_t t_pres = platform_now_ns();
+    tl_mark('S', g_frames_done, (uint32_t)((t_pres - t_sub) / 1000), g_fr_binds);
     if (presenting) {
         uint32_t idx = (uint32_t)g_swap_idx;
         VkPresentInfoKHR pi = {VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, NULL, 1, &g_sdone[idx], 1, &g_swap, &idx, NULL};
