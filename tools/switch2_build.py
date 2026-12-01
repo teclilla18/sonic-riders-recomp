@@ -234,6 +234,17 @@ def pack():
     if binary[16:20] != b"NRO0" or record < 0 or struct.unpack_from("<II", binary, record + 4) != (2, 1):
         raise SystemExit("switch2: native NRO platform/header verification failed")
     (OUT / "sonicriders-switch2.nro.sha256").write_text(digest(nro) + "  " + nro.name + "\n")
+    # "Sonic Riders Online" in the Homebrew Menu: the same program with its own name and Online icon; a path
+    # containing "online" opens the online lobby first (online_boot.c), like Switch 1's sonicriders-online.nro
+    online_icon = ROOT / "setup/icon_online_256.jpg"
+    if online_icon.is_file():
+        onacp = OUT / "sonicriders-switch2-online.nacp"
+        subprocess.run([str(executable(dkp / "tools/bin/nacptool")), "--create", "Sonic Riders Online - Switch 2",
+                        "native port (own disc image required)", "0.1.0", str(onacp)], check=True)
+        onro = OUT / "sonicriders-switch2-online.nro"
+        subprocess.run([str(executable(dkp / "tools/bin/elf2nro")), str(elf), str(onro), "--nacp=" + str(onacp),
+                        "--icon=" + str(online_icon), "--romfsdir=" + str(romfs)], check=True)
+        verify_nro_icon(onro.read_bytes(), online_icon.read_bytes())
     print(f"Native Switch2 NRO built; id={manifest['build_id']} bytes={len(binary)}; hardware testing pending", flush=True)
 
 
