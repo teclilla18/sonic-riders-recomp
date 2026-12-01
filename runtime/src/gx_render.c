@@ -612,8 +612,10 @@ static void lookup_map(GxCmd* c, int map) {
 }
 
 static void draw_impl(int prim, int vat, uint32_t count, const uint8_t* vertices, uint32_t vertex_size);
+static int solo_skip_draw(void);
 static void draw(int prim, int vat, uint32_t count, const uint8_t* vertices, uint32_t vertex_size) {
     if (g_gx.xf_reg[GX_XR_STANDINGS] && count) g_shared_standings = 1;
+    if (count && solo_skip_draw()) return;
     if (gx_async()) {  /* on the GP thread: the profiler's variable is the game core's */
         draw_impl(prim, vat, count, vertices, vertex_size);
         return;
@@ -985,6 +987,32 @@ static int hud_view_id(HudView v, int quad) {
     if (!hud_near(v.hy, 0.5f) || !hud_near(v.hx, quad ? 0.5f : 1.0f) ||
         !hud_near(fabsf(v.cy), 0.5f) || !hud_near(quad ? fabsf(v.cx) : v.cx, quad ? 0.5f : 0.0f)) return -1;
     return (v.cy < 0.0f ? (quad ? 2 : 1) : 0) + (quad && v.cx > 0.0f);
+}
+/* One-picture view (3-4P online): the game still draws every player's split view. Draws that solo_camera_frame
+ * would hide anyway (another quarter's view, another seat's HUD) are left out here, before their vertices are
+ * decoded: in a 4P room that was ~80,000 vertices a frame and the Switch 2's GP thread at 21.8 ms, so every
+ * device waited for it (worst at the start line, every racer in every view; family play 2026-12-01). Uses the
+ * previous frame's decision (made at the frame end); the quarter detection still sees the skipped views. */
+static int g_solo_me = -1, g_solo_seat;
+static unsigned long long g_solo_skipped;
+static int solo_skip_draw(void) {
+    if (g_solo_me < 0) return 0;
+    const uint32_t* xr = g_gx.xf_reg;
+    unsigned hud = xr[GX_XR_HUD_SEAT] & 0x0F;
+    int hide;
+    if (hud) hide = hud != (unsigned)g_solo_seat + 1;
+    else {
+        float xs, ys, xo, yo;
+        memcpy(&xs, &xr[0x1A], 4); memcpy(&ys, &xr[0x1B], 4); memcpy(&xo, &xr[0x1D], 4); memcpy(&yo, &xr[0x1E], 4);
+        float x = xo - (float)((g_gx.bp[0x59] & 0x3FF) * 2), y = yo - (float)(((g_gx.bp[0x59] >> 10) & 0x3FF) * 2);
+        HudView v = {x / 320.0f - 1.0f, 1.0f - y / 240.0f, fabsf(xs) / 320.0f, fabsf(ys) / 240.0f};
+        int q = hud_view_id(v, 1);
+        hide = q >= 0 && q != g_solo_me;
+    }
+    if (!hide) return 0;
+    note_split_view();
+    g_solo_skipped++;
+    return 1;
 }
 static HudView hud_player_view(int owner, int quad) {
     return (HudView){quad ? (owner & 1 ? 0.5f : -0.5f) : 0.0f,
@@ -1631,11 +1659,13 @@ static void efb_copy(uint32_t v) {
         push_cmd(GXC_PRESENT);
         gx_decode_sync();
         if (solo_camera) solo_camera_frame(g_frame, p, seat);
+        { static int noskip = -1; if (noskip < 0) noskip = getenv("SR_SOLO_NOSKIP") != NULL; g_solo_me = solo_camera && !noskip ? p : -1; }
+        g_solo_seat = seat;
         if (solo_camera && g_frames % 600 == 0) {
             static unsigned long long last;
             static unsigned long long kept0, seen0;
-            rt_log("[gx] own picture: %llu draws of the other players' views left out (last 600 frames); HUD-tagged draws kept %llu, HUD-tagged states %llu",
-                   g_solo_dropped - last, g_solo_hud_kept - kept0, g_solo_hud_seen - seen0);
+            rt_log("[gx] own picture: %llu draws of the other players' views left out (last 600 frames); HUD-tagged draws kept %llu, HUD-tagged states %llu; skipped before decode %llu (all frames)",
+                   g_solo_dropped - last, g_solo_hud_kept - kept0, g_solo_hud_seen - seen0, g_solo_skipped);
             last = g_solo_dropped; kept0 = g_solo_hud_kept; seen0 = g_solo_hud_seen;
         }
         else if (p < 0 || own_quad) local_hud_frame(g_frame, own_quad ? p : -1);
