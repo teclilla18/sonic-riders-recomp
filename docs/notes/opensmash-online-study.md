@@ -94,6 +94,10 @@ on an Ampere A1. Bandwidth is not the limit: 10 TB a month is ~400,000 racing pl
    [strong reading of the code; to be reproduced by the test]. Fix: compute each packet's frame batch from the
    active seats, the transport budget (sent by the server) and the real overhead, and drop truncated datagrams.
    *Accept:* a delayed-ack test fills the window over the relay and the race continues; no packet exceeds the budget.
+   **Status 2026-12-01: implemented and PC-tested** on `claude/online-relay` 80cd191. Reproduced first (4P relay,
+   40-frame delay, 150 ms each way: stall at frame 102). The relay's per-session rate limit (240 packets/s, 64 KB/s)
+   was a second cause and now scales with the seats. After: that case passes, and 75 ms + 20 ms jitter + 2 % loss
+   gives 3,000 frames equal with 0 refusals. Not tried on hardware.
 1. **Deploy the relay** (Oracle Always Free, US East, as the user decided 2026-11-28): one install script
    (server/relay/deploy), status behind HTTPS. Then **measure on the real VM** (load test, CPU, loss) before any
    announcement. Watch Oracle's idle reclamation (CPU, network and memory all under 20 % for 7 days).

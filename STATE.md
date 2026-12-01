@@ -20,6 +20,10 @@
 
 ## On main since v0.10.2
 
+- **Release line work (2026-12-01, `claude/online-relay` 80cd191, pushed):** linux-online + switch2-online merged
+  (532d8d8); input packets sized to the transport budget + relay limits sized for a full room (the stall reproduced
+  with tools/netem_proxy.py, then fixed); PC: 4P relay with delay/jitter/2 % loss 3,000 frames equal, plain 4P relay +
+  2P LAN 5,400 equal [confirmed]. Not on hardware yet. Next: air tank gauge, 4th-seat HUD, relay deploy.
 - **Architecture roadmap, second pass** (2026-12-01, docs only, approved in principle): docs/notes/architecture-roadmap.md
   = tracks A (4P release, now), L (loader safety + build manifest), F, B, C, D, E, R, with an 18-step order and
   acceptance. Found in code: **the relay drops input packets above 1,024 bytes of payload, but the host sends up to

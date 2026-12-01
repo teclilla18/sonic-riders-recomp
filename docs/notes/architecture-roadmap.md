@@ -330,8 +330,8 @@ volume sliders.
 
 | # | Milestone | Track | Needs | Acceptance |
 |---|---|---|---|---|
-| 1 | Packet budget fix + protocol regression tests (6.3) | A | - | delayed-ack window test passes over the relay; no packet above budget; 4P relay room survives a 1 s stall |
-| 2 | Merge linux-online + switch2-online into online-relay; seat / input / view constants introduced at 4 (5.2) | A | - | all targets build; F2-style 4P PC room equal |
+| 1 | Packet budget fix + protocol regression tests (6.3) **[done 2026-12-01, PC: 80cd191]** | A | - | delayed-ack window test passes over the relay; no packet above budget; 4P relay room survives a 1 s stall |
+| 2 | **[merge done: 532d8d8]** Merge linux-online + switch2-online into online-relay; seat / input / view constants introduced at 4 (5.2) | A | - | all targets build; F2-style 4P PC room equal |
 | 3 | 4P release blockers: air tank gauge, 4th-seat HUD, relay deploy + measure, harness pass (F4), Switch 2 full race | A | 1, 2 | the online pass bar (STATE.md) |
 | 4 | F1 CI + F2 golden runs | F | - | green CI; stored golden hashes |
 | 5 | L1 structural validation + fuzz corpus | L | 4 | 2.4 |
