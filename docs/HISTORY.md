@@ -2283,6 +2283,95 @@ edits, builds, log deletion, rollout or release changes during this handoff.
   until the next auto path ended; `[autospin]` lines have no frame numbers [uncertain].
 - Notes: docs/notes/online-beta.md (on the branch). Wish: number row / numpad digits in the invite-code box.
 
+## 2026-11-25 — Standalone Android installer feasibility
+
+- [confirmed] The existing PC setup translates code from the user's disc into the APK and copies the ISO separately
+  for runtime reads. The Android runtime and packaging can be built from distributable inputs after a module split.
+- [uncertain] Loading and reusing an app-generated native module at the release target SDK. The
+  [roadmap](notes/android-standalone-installer.md) defines an offline S23 Ultra probe and the milestones that follow
+  it. Phase 1 was source and platform documentation review. Implementation awaits approval.
+
+### Milestone 1 probe
+
+- [confirmed] Standalone synthetic ARM64 probe APK built with a pinned TinyCC and verified for target SDK 35,
+  signature, 16 KB ZIP alignment and absence of requested permissions. The host copy of TinyCC generated the
+  expected ELF. [uncertain] On-device loading and reuse. Awaiting the user's offline Galaxy S23 Ultra test.
+
+### Standalone Android game proof of concept
+
+- [confirmed] User-tested on the S23 Ultra (Android 17, target SDK 35, 4 KB). The synthetic ELF compiled in
+  1.307 ms, returned 49 and ran again from cache in a new process. The roadmap records the resource readings.
+- [confirmed] TinyCC ignores the mandatory tail-call attribute and emitted a normal call in the isolation test.
+  The existing Android Clang/LLD compiled and linked all generated units on the host. The standalone PoC
+  bundles Android-hosted Clang/LLD and builds from a verified ISO. [uncertain] Full flow on the phone.
+
+- [confirmed, user-tested] S23 Ultra full-game PoC built on the phone, reached title, finished a race and
+  accepted overlay changes. After force-stop, the setup screen reported cached module reuse and displayed
+  the retained build metrics. Total build 275.56 s, native compile/link 242.82 s. [confirmed, ADB]
+  A separate cold start showed cached reuse, and Play started the game with advancing render frames.
+
+### Standalone Android installer candidate v0.2
+
+- [confirmed] The candidate uses the original package and signing certificate. S23 v0.1 → v0.2 updated
+  in place with the original ISO and matching hashes for the saved card and settings. The installed
+  APK SHA-256 matched the host file. The app reused the compatible module, displayed the original timings
+  and rendered game frames after Play. The Updates dialog displayed its release action.
+- [confirmed] Host fingerprint tests retained compatibility for wording changes and invalidated it for
+  compiler-flag and patch-rule changes. [uncertain] Fresh setup, interrupted retry, incompatible update
+  rebuild and mod preservation still need device coverage.
+
+### Standalone Android v0.3 reliability and distribution checks
+
+- [confirmed] Isolated S23 QA rejected a malformed ISO and reported low space under both simulated quotas.
+  A force-stop during compilation exposed a module publication bug after a later successful link. Fixed
+  the worker's output variable clash. The regression test passed, and a fresh device retry built and rendered.
+- [confirmed] A signed update with the remapped beta native inputs detected the incompatible cached module,
+  rebuilt on the S23, preserved seeded file hashes and rendered after Play. The beta payload matched QA.
+  The updated module was reused after a cold restart. The working v0.2 app and data stayed in place.
+  APK signing, source notices, relevant corresponding sources, private paths and game-data packaging were audited.
+
+- End-of-session handoff records the official name Riders Crosswake and the verified v0.3 artifact pair.
+  Public beta branding and publication approval are pending.
+
+## 2026-11-20: Online Beta 1 LAN candidate (not released)
+
+- Implemented a portable SRLB lobby before guest boot, saved player names, Online restart entry points and a
+  silent black loading screen until Mode Select. Compatible platform builds use NET_COMPAT instead of exact
+  version strings; incompatible lobby/game handshakes are refused. Added the tester issue form and both-log request.
+- PC two-copy discovered-lobby race finished with all compared checksums equal through 24,600 [confirmed].
+  A cache-on PC run stayed equal through 6,600. PC/OLED race segment stayed equal through 17,400 reports;
+  the bounded PC test then closed. First hardware mode/clocks were not captured: no speed claim.
+- Android foreground helper fixed an alarm-based restart failure; S23 Open Online restarted into the lobby
+  [confirmed]. PC/Android reached a race, both logs agree through 6,600 [confirmed].
+- Deterministic disc read-ahead uses two 256 KiB windows and a separate read-only handle. Guest completion points
+  unchanged; synthetic stream/boundary/EOF/mod tests pass. PC/OLED each served 457/600 reads from memory.
+  OLED rejected core 3 affinity; final build uses allowed helper core 2, and the final menu/cache check passed (handheld CPU 1785 / GPU 614.4 / MEM 2133 MHz).
+- Switch lobby rendered in Eden v0.1.1 [confirmed]. Separate native Switch 2 candidate builds from public Alpha 3;
+  not hardware-tested. Music loader is absent from main, so no replacements online. Slow-SD improvement, cold
+  packages, user acceptance and release remain unproven. No issue, Discussion, release or tag was posted.
+
+### 2026-11-21: final candidate checks
+
+- Final cache-enabled PC pair: finish capture confirmed, all compared checksums equal through 25,200; both
+  caches served 950/1200 reads from memory [confirmed]. Both PC/Android logs agree through 6,600 racing frames.
+- Final OLED core-2 menu/cache check: handheld CPU 1785 / GPU 614.4 / MEM 2133 MHz logged, no affinity failure.
+  This short check did not repeat the race. Native Switch 2 online-only package/deployment prepared separately;
+  hardware gameplay and cold setup candidates still pending. No public release or post.
+
+### 2026-11-21 (later): desktop relaunch, Back to offline, native audit baseline
+
+- Windows restart to Online rebuilt only `exe --online`, dropping an explicit disc path (found by review). Fix: reuse
+  the original command line and append `--online` (a5fc6a2). Tested on PC with a spaced folder and an outside ISO
+  [confirmed]; the menu button itself was not clicked (the restart code was run by a harness). Linux still drops it.
+- Back to offline on PC: game went on to the intro, no net session, memory card unchanged [confirmed].
+- Native package audit rebased on released Alpha 3 plus the Online Beta files (user's choice); audit PASS for
+  bd12a07. PC/Switch/Android candidates rebuilt from a5fc6a2; all four archive reviews PASS. Switch 2 cross-play
+  still not played.
+- Cold Windows Sandbox (from the a5fc6a2 zips, normal + spaced path): PC PASS, Android PASS [confirmed].
+- Switch 2 package: the homebrew menu shows one app per folder, so the online NRO next to the normal one was hidden on
+  the user's Switch 2, and its setup would have replaced the normal app. Fixed on `codex/online-beta-switch2` (7cc264a):
+  own folder `/switch/sonicriders-switch2-online/`; data stays in `/switch/sonicriders-switch2/`.
+
 ## 2026-11-26: README header artwork
 
 - Replaced the placeholder at the top of the README with the maintainer-supplied Sonic Riders promotional artwork.
@@ -2303,11 +2392,30 @@ edits, builds, log deletion, rollout or release changes during this handoff.
 
 - The maintainer supplied their own gameplay screenshot annotated in Canva for the v0.9.0 release and website overview.
   Published at its original dimensions with a full-size link. The release tag and setup downloads remain available.
+- [confirmed] The registration branch uses the human count. Preserving the four-racer scene and
+  scheduling original solo HUD tasks for each controller produced a full-screen camera, personal
+  panel, lap/rank, speed and air gauge for each peer. Map markers and other racers remain visible.
+- [confirmed, Windows] Compared all four seats with offline solo references at 21:9, 16:9, 4:3
+  and 16:10. A direct room matched through 28,200 steps, LAN through 23,000 and an invite-code
+  loopback through 21,000, each through all four finishes. Offline solo and local four-player
+  control captures matched their respective prior builds byte for byte.
+- [confirmed] The solo finish controller shared the first finisher's lap table across peers.
+  The multiplayer controller creates results work for each finishing racer. See the online beta
+  note for the private review build and separate-device testing status.
 
 ## 2026-11-26: Blue-background Switch 2 release art
 
 - Carried the maintainer's blue-background revision to both applicable Switch 2 Alpha release banners and the website's share preview.
   The Alpha 2 and Alpha 3 tags and setup downloads remain available.
+- [confirmed] Native solo racer distances and GPU depth testing restored two opponents missing
+  from P1's view at the same Metal City step. Widening the CPU cutoff alone still failed because
+  the guest framebuffer depth read returned zero. Preserved solo HUD, camera and original sector test.
+- [confirmed] Player Entry's preview X translation had been misidentified as a camera aspect.
+  Keeping native positions aligned all four cards across five aspect ratios. Local two-player
+  board and character previews also stayed inside the right-hand panel.
+- [confirmed] The previous 29 replay mismatches came from skipping the same-character menu
+  table update during playback. The repaired replay matched the recovery recording through the
+  entire affected interval. Separate-device play and personal acceptance are pending.
 
 ## 2026-11-26: Riders Rebuilt website naming
 
@@ -2649,3 +2757,8 @@ edits, builds, log deletion, rollout or release changes during this handoff.
   earlier report, Share opened the Android share sheet and put a copy in Download/SonicRiders.
 - Test zip for the requesting player (release-signed no-PC arm64, code 10, label "v0.10.2 + FPS drop reports test
   (04191d08)", same signer as v0.7) handed to the user to send privately. [uncertain] Not built for Switch.
+- [confirmed] The compatibility-7 host recorded 103,340 matching live checksums with the physical Switch across three races. A two-player Windows control reproduced different standings layouts with identical simulation records. The host had enabled held boost and disabled experimental flight in the physical session.
+- [implemented] Compatibility 8 updates all online racers on the simulation clock, retains extended levels and spin eligibility until each racer's own finish, exposes host room rules in the lobby and disables online held boost. The renderer preserves native shared-results draws. The requested future Super Sonic balance and two reported visual issues are listed in the online beta notes.
+- [tested] Windows direct two-player and invite-code four-player rooms each matched 23,000 input/checksum records per seat through race completion. All seats reached both extended levels. The three-player room matched 21,100 steps. Native ranks agreed with crossing order. Results captures showed the same rows and times across seats. The Windows/Eden v0.1.1 pair matched the first 5,442 complete records, including the guest reaching levels 4 and 5. The Android arm64 candidate built and passed APK signature verification.
+- [uncertain] Physical play on this candidate, Android race behavior, full-course Auto Spin coverage and the experimental pose in an actual online Super Sonic race remain open. Private candidates only.
+- [tested] A second Windows host and Eden Switch guest matched 20,202 complete records through both finishes. The guest reached levels 4 and 5 after the host finished. Both displayed ranks in the same order in the simulation log. The four-player replay matched all 20,400 logged checksums. Offline solo and local four-player control captures matched their recovery images byte for byte.

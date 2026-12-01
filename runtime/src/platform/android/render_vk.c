@@ -98,6 +98,10 @@ static SDL_Window* g_win;
 static VkInstance g_inst;
 static VkPhysicalDevice g_pd;
 static VkPhysicalDeviceProperties g_props;
+/* PowerVR (#33, Redmi A3 GE8320: races showed only a small top-left corner of the scene). Safer choices, on by
+ * default on Imagination GPUs: EFB passes over the whole image, colour clears drawn as quads instead of
+ * vkCmdClearAttachments. SR_VK_FULLAREA=0/1 and SR_VK_QUADCLEAR=0/1 override either on any GPU. */
+static int g_full_area, g_quad_clear;
 static VkPhysicalDeviceMemoryProperties g_mem;
 static VkDevice g_dev;
 static VkQueue g_q;
@@ -1184,6 +1188,13 @@ static void vk_setup(void) {
             rt_log("[vk] Mali safe mode (#42 test): no dual-source blending, push descriptors, specialized shaders, "
                    "pipeline cache or prewarm; every new pipeline is logged (SR_VK_MALI_SAFE=0 turns it off)");
         }
+        int pvr = g_props.vendorID == 0x1010;
+        const char* fa = getenv("SR_VK_FULLAREA");
+        const char* qc = getenv("SR_VK_QUADCLEAR");
+        g_full_area = fa ? atoi(fa) != 0 : pvr;
+        g_quad_clear = qc ? atoi(qc) != 0 : pvr;
+        rt_log("[vk] vendor %04X device %04X: EFB passes over %s, colour clears %s", g_props.vendorID, g_props.deviceID,
+               g_full_area ? "the whole image" : "the used area", g_quad_clear ? "drawn as quads" : "by vkCmdClearAttachments");
     }
     g_one_pipe = getenv("SR_VK_ONEPIPE") != NULL;
     if (getenv("SR_VK_DRAWS")) {
@@ -1531,9 +1542,7 @@ static void efb_begin(void) {
     /* only the part the internal resolution uses: a tiled GPU loads and stores the whole render area each
      * time rendering starts again (after every EFB copy) */
     uint32_t aw = XSC(EFB_WIDTH), ah = SC(EFB_HEIGHT);
-    static int full = -1;  /* SR_VK_FULLAREA=1: the whole image (A/B test) */
-    if (full < 0) full = getenv("SR_VK_FULLAREA") != NULL;
-    if (full) aw = EFB_W, ah = EFB_H;
+    if (g_full_area) aw = EFB_W, ah = EFB_H;  /* PowerVR default; SR_VK_FULLAREA=0/1 */
     VkRenderingInfoKHR ri = {VK_STRUCTURE_TYPE_RENDERING_INFO_KHR, NULL, 0, {{0, 0}, {aw < EFB_W ? aw : EFB_W, ah < EFB_H ? ah : EFB_H}},
                              1, 0, 1, &ca, &da, NULL};
     VK_STEP("begin EFB rendering (pass count)", g_passes);
@@ -2032,7 +2041,7 @@ static void draw_overlay_and_touch(void) {
         }
         float col[4] = {ts[i].tint[0], ts[i].tint[1], ts[i].tint[2], ts[i].alpha};
         float shape[4] = {(float)ts[i].kind, (float)ts[i].icon, (float)ts[i].pressed, 1.0f};
-        quad(Q_TOUCH, TGT_SWAP, 15, NULL, NULL, W, H, px, NULL, col, shape);
+        quad(Q_TOUCH, TGT_SWAP, 15, VK_NULL_HANDLE, VK_NULL_HANDLE, W, H, px, NULL, col, shape);
     }
 #endif
     rendering_end();
@@ -2179,7 +2188,7 @@ static void efb_copy(const GxCmd* c, const GxUniforms* u) {
                 to_layout(t, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
                 target_begin(t->view, t->w, t->h, 0);
                 float px[4] = {0, 0, (float)t->w, (float)t->h}, one[4] = {0, 0, 0, 1};
-                quad(Q_FILL, TGT_TEX, VK_COLOR_COMPONENT_A_BIT, NULL, NULL, (float)t->w, (float)t->h, px, NULL, one, NULL);
+                quad(Q_FILL, TGT_TEX, VK_COLOR_COMPONENT_A_BIT, VK_NULL_HANDLE, VK_NULL_HANDLE, (float)t->w, (float)t->h, px, NULL, one, NULL);
                 rendering_end();
             }
             to_layout(t, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
@@ -2193,14 +2202,14 @@ static void efb_copy(const GxCmd* c, const GxUniforms* u) {
         VkColorComponentFlags mask = ((cm >> 3) & 1 ? (VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT) : 0) |
                                      ((cm >> 4) & 1 ? VK_COLOR_COMPONENT_A_BIT : 0);
         VkClearRect rect = {{{(int32_t)XSC(x), (int32_t)SC(y)}, {XSC(x + w) - XSC(x), SC(h)}}, 0, 1};
-        if (mask == 15) {
+        if (mask == 15 && !g_quad_clear) {
             VkClearAttachment ca = {VK_IMAGE_ASPECT_COLOR_BIT, 0, {{{col[0], col[1], col[2], col[3]}}}};
             vkCmdClearAttachments(g_cmd, 1, &ca, 1, &rect);
         } else if (mask) {  /* only some channels: a quad with that write mask */
             VkPipeline p = quad_pipe(Q_FILL, TGT_EFB, mask);
             (void)p;
             float px[4] = {(float)XSC(x), (float)SC(y), (float)XSC(x + w), (float)(SC(y) + SC(h))};
-            quad(Q_FILL, TGT_EFB, mask, NULL, NULL, EFB_W, EFB_H, px, NULL, col, NULL);
+            quad(Q_FILL, TGT_EFB, mask, VK_NULL_HANDLE, VK_NULL_HANDLE, EFB_W, EFB_H, px, NULL, col, NULL);
         }
         if ((u->bp[0x40] >> 4) & 1) {
             VkClearAttachment da = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, {.depthStencil = {(float)c->copy[7] / 16777215.0f, 0}}};
