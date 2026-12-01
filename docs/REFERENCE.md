@@ -28,6 +28,7 @@ where code lives: [MAP.md](MAP.md). Open only the note you need, and grep inside
 | [notes/picture-options-port.md](notes/picture-options-port.md) | Draft | PC picture options on Linux / Android / Switch: what exists, agreed order, Android (Vulkan) pass design |
 | [notes/architecture-roadmap.md](notes/architecture-roadmap.md) | Plan | the roadmap for the five long-term objectives: tracks A-F (4P release, universal compatibility, eight humans, online compatibility, content, validation), dependencies, acceptance |
 | [notes/ecosystem-research.md](notes/ecosystem-research.md) | Research | other Sonic Riders projects (SR-Source, Turbulence, Free Riders, Tweakbox, SonicRiders.Index...) vs ours; ranked improvements R1-R12 |
+| [notes/opensmash-online-study.md](notes/opensmash-online-study.md) | Research + plan | OpenSmash online study (relay lobby, room list, ping, delay rule) vs our v0.10.2 and the next online release; efficiency numbers and the changes planned |
 | [notes/reference-projects.md](notes/reference-projects.md) | Reference | other recompilation projects we borrow ideas from: what each is, what was taken, license cautions |
 | [notes/launcher.md](notes/launcher.md) | Reference | Windows launcher: build, pages, settings, install flow, SR_LAUNCHER_SHOT |
 | [notes/plans-2026-11.md](notes/plans-2026-11.md) | Plan | look-back camera, nitrous-style boost toggle, windowed launcher, building on Linux/Deck/Android, custom icons per device |
