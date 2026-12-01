@@ -2,8 +2,8 @@
 <section class="page-hero race-heading">
   <p class="eyebrow">Riders Rebuilt Online Beta</p>
   <h1 class="slant">Race <span class="accent">Room</span></h1>
-  <p class="lead">Find a race partner, chat live and set up an in-game lobby.</p>
-  <p class="online-on"><b>Online on:</b> 💻 Windows PC · 🎮 Nintendo Switch (original, Lite, OLED) · 📱 Android (64-bit). <span>Not yet on Switch 2, Linux / Steam Deck or iPhone / iPad.</span></p>
+  <p class="lead">See who is online, chat live, and jump into a race from the game.</p>
+  <p class="online-on"><b>Online on:</b> 💻 Windows PC · 🐧 Linux / Steam Deck · 🎮 Nintendo Switch · 🎮 Switch 2 (experimental) · 📱 Android. <span>Not yet on iPhone / iPad.</span></p>
   <p class="note-line"><a href="online.html#play">How to play online</a></p>
 </section>
 
@@ -26,7 +26,24 @@
   <noscript><p class="panel">Enable JavaScript to use live lobbies and chat.</p></noscript>
 
   <div class="race-layout" id="race-board" hidden>
-    <section class="panel race-panel" aria-labelledby="race-lobbies-title">
+    <section class="panel race-panel race-now" aria-labelledby="race-now-title">
+      <h2 id="race-now-title">Race online now</h2>
+      <div class="race-stats" id="race-stats" aria-live="polite">
+        <div><b id="rs-online">–</b><span>players online</span></div>
+        <div><b id="rs-racing">–</b><span>racing now</span></div>
+        <div><b id="rs-rooms">–</b><span>open rooms</span></div>
+        <div><b id="rs-today">–</b><span>races today</span></div>
+      </div>
+      <p id="rs-note" class="race-stats-note">Live from the Riders Rebuilt online server.</p>
+      <h3>How to race</h3>
+      <ol class="race-how">
+        <li><b>Open Online in the game.</b> PC and Android: settings menu (F1 or the menu button), <b>Online</b>, <b>Open Online</b>. Switch and Switch 2: start the <b>Sonic Riders Online</b> app.</li>
+        <li><b>Press Quick race.</b> The server pairs you with whoever is searching. Or pick a race under <b>Open rooms</b>, or press <b>Create a room</b>.</li>
+        <li><b>Racing with friends?</b> Press <b>Private room</b> and send them the room code. They press <b>Join with a room code</b>.</li>
+      </ol>
+      <p class="race-stats-note">Everyone needs v0.11.0 or newer. No codes with addresses, no router setup: it works from any network.</p>
+    </section>
+    <section class="panel race-panel" aria-labelledby="race-lobbies-title" hidden>
       <div>
         <h2 id="race-lobbies-title">Find a lobby</h2>
         <p>Listed lobbies are visible here until someone joins. Invite-only lobbies open from a link you share. Lobbies last 30 minutes.</p>
@@ -63,7 +80,7 @@
         <button id="race-name-edit" class="btn btn-ghost btn-sm" type="button"><span class="btn-in">Change name</span></button>
       </div>
       <div class="race-pinned" role="note"><strong>📌 How to find a race</strong>
-        <span>1. Press <em>Looking for a race</em> so others see you are free. 2. Host a lobby above (pick your platform) or join a listed one, then race with its invite code in the game.</span></div>
+        <span>1. Press <em>Looking for a race</em> so others see you are free. 2. In the game: <b>Online</b>, then <b>Quick race</b> (or <b>Open rooms</b>). You will find each other.</span></div>
       <div class="race-presence">
         <span id="race-browsing" class="race-browsing" aria-live="polite"></span>
         <button id="race-looking" class="btn btn-ghost btn-sm" type="button" aria-pressed="false"><span class="btn-in">🏁 Looking for a race</span></button>
@@ -176,4 +193,4 @@
 <section class="section race-privacy">
   <p>Race Room names are generated from a random browser ID. You can pick your own name. Public chat keeps the last 14 days; lobby details expire after 30 minutes. GIFs are shown from GIPHY. Lobby chat and game invites are visible to the host and their race partner.</p>
 </section>
-<script src="assets/js/race-room.js?v=2026120102" defer></script>
+<script src="assets/js/race-room.js?v=2026120103" defer></script>

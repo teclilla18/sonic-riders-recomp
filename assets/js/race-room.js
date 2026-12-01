@@ -324,6 +324,21 @@
     }
   });
 
+  /* Online now: counts from the relay server, through the Race Room server's /online (cached 15 s) */
+  async function drawOnline() {
+    try {
+      const r = await fetch(api_base + '/online', { credentials: 'omit', signal: AbortSignal.timeout(8000) });
+      const s = await r.json();
+      const set = (id, v) => { byId(id).textContent = s.up ? String(v ?? 0) : '–'; };
+      set('rs-online', s.players_online); set('rs-racing', s.players_racing);
+      set('rs-rooms', s.public_rooms); set('rs-today', s.races_today);
+      byId('rs-note').textContent = s.up ? 'Live from the Riders Rebuilt online server.' : 'The online server is not answering right now. Home network rooms still work.';
+    } catch {
+      byId('rs-note').textContent = 'Could not load the online numbers. Try again in a minute.';
+    }
+  }
+  if (byId('race-stats')) { drawOnline(); setInterval(() => { if (!document.hidden) drawOnline(); }, 20000); }
+
   async function refresh() {
     if (refreshing) {
       refreshAgain = true;

@@ -718,3 +718,12 @@ h3 { font: 700 1.25rem/1.2 var(--ui); margin: 0; }
 .race-lfr-badge{display:inline-block;margin:0 .4rem;padding:.05rem .45rem;border-radius:999px;font-size:.75rem;font-weight:700;color:#1b1300;background:#ffd740;box-shadow:0 0 10px rgba(255,215,64,.85);animation:race-lfr-glow 1.6s ease-in-out infinite}
 @keyframes race-lfr-glow{0%,100%{box-shadow:0 0 6px rgba(255,215,64,.6)}50%{box-shadow:0 0 16px rgba(255,215,64,1)}}
 @media (prefers-reduced-motion:reduce){.race-lfr-badge{animation:none}}
+
+/* Race Room: Race online now */
+.race-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(7.5em,1fr));gap:10px;margin:.6rem 0 .3rem}
+.race-stats div{border-radius:12px;padding:.7rem .8rem;background:rgba(80,200,255,.08);border:1px solid rgba(80,200,255,.25)}
+.race-stats b{display:block;font-size:clamp(1.6rem,3vw,2.2rem);line-height:1.05;font-variant-numeric:tabular-nums}
+.race-stats span{font-size:.85rem;opacity:.85}
+.race-stats-note{font-size:.88rem;opacity:.85;margin:.3rem 0 .8rem}
+.race-how{padding-left:1.2rem;margin:.3rem 0 .6rem}
+.race-how li{margin-bottom:.45rem}
