@@ -143,19 +143,23 @@
   .local/online-relay/build/old/phone-backup/: before-relay4.apk (8acde1c 48f90225), before-relay3.apk (f6cdcf95),
   before-relay2.apk. No-PC app net.srnative.sonicriders.standalone v0.7 (code 7). QA slot
   (net.srnative.sonicriders.standalone.qa): #42 Mali test code 16; rollback .local/standalone-armv7/build/old/phone-backup/.
-- **Switch 2**: both /switch/sonicriders-switch2/sonicriders-switch2.nro and /switch/sonicriders-switch2-online/
-  sonicriders-switch2-online.nro = switch2-online test builds (last ae8a68c5 via netloader); rollbacks there:
-  sr2-before-online.nro (music build f51cd3d9) and sr2o-before-relay.nro (8c27c0ca), copies in .local/switch2-online/
-  build/old/s2-backup/. env.txt = test 4 (SR_LOBBY_TEST=host, SR_SWITCH2_FRAMES=56000): reset it for normal play.
-  **2026-12-01: kaiHEN 20261128.1 copied to the SD + seedsow-semi-untethered in the Seedsow save** (after a restart:
-  Seedsow, A, wait for READY, hold R twice); the user was waiting for READY at session end. Never ask for a restart.
+- **Switch 2** (for the user's own play, 2026-12-01 night): /switch/sonicriders-switch2/sonicriders-switch2.nro =
+  switch2-online 8b6e04e offline build bca6dbbb (v0.10.2-era, no music packs), /switch/sonicriders-switch2-online/
+  sonicriders-switch2-online.nro = 8b6e04e 1330b8ce (NET_COMPAT 13, same as OLED/S23 a84e312); readbacks OK. env.txt
+  clean (SR_SWITCH2_FRAMES=0; old test script kept as env.online-test.txt); mods on: HD textures, music, astro
+  waterfall (GXSRTE off). Rollbacks on the SD: sr2-before-online.nro (music build f51cd3d9),
+  .nro.online-test-1d0a6313, sr2o-before-relay.nro. kaiHEN 20261128.1 + seedsow-semi-untethered: homebrew is back
+  (user; first re-entry took ~30 min of retries, so restarts stay rare). Never ask for a restart.
+  File copy: **SW2Transfer** FTP port 6700 (fast, used 2026-12-01) or OunceFTP 10.0.0.114:1337 (cwd + short names).
+- **Boys' two Switch 1s**: still v0.10.2 Online (older compat); the a84e312 online NRO (0ad25d0f) + steps are in a
+  Desktop folder for the user to copy by hand.
   Its FTP server (OunceFTP, 10.0.0.114:1337) needs cwd + short names (full paths with spaces fail) and once crashed
   on a folder create by full path; cwd + MKD name worked.
 
 ## Next hardware test
 
-- Switch 2 after the kaiHEN 20261128.1 switch: does the semi-untethered run reach READY and hbmenu; does our
-  SDK20261117 NRO still start (else netload the newer-SDK build from .local/s2-sdktest). Then the online pass bar:
+- Switch 2 on kaiHEN 20261128.1 (homebrew back): do the SDK20261117 builds just installed start and play (user's
+  family play: S2 + OLED/S23 + boys' Switches once updated)? Then the online pass bar:
   full race to the finish, 3 back-to-back lobby -> race -> lobby, one over the relay, S2 + OLED + S23 + PC 4P,
   S2 vs Linux; offline fps vs the old build. Use the netloader (hbmenu Y).
 - Four-player online, a84e312 (OLED + S23 + PC bot): own icons only; trick rank; air tank; Retry HUD (mode + clocks).

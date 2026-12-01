@@ -2525,3 +2525,15 @@ edits, builds, log deletion, rollout or release changes during this handoff.
   seedsow-semi-untethered (no PC needed after a restart); first boot with it not yet seen [uncertain].
 - Decisions (user): mod loading is generic, mod-agnostic infrastructure ("Bring your own Riders"); native 1-8 human
   racers online is a standing objective (both in CLAUDE.md). Previews: online page and in-game lobby (artifacts).
+
+### 2026-12-01 night: Switch 2 set up for family play
+
+- Homebrew is back on the Switch 2 with kaiHEN 20261128.1 + seedsow-semi-untethered (no PC needed; the user's first
+  re-entry took ~30 min of retries) [confirmed, user].
+- The Switch 2 held online test builds and a scripted test env.txt. Put back for play: offline = switch2-online
+  8b6e04e (bca6dbbb, v0.10.2-era; the user found the restored Alpha 3 music build felt like v0.9.0), Online app =
+  8b6e04e (1330b8ce, NET_COMPAT 13, matches OLED/S23 a84e312); clean env.txt; texture/music mods on, GXSRTE off.
+  SHA-256 readbacks equal [confirmed]. Not yet started on the new kaiHEN, and S2 vs OLED/S23 online is untried [uncertain].
+- The netloader send failed (socket error) and OunceFTP was off; SW2Transfer's FTP server (port 6700) did the copy.
+- The boys' two Switch 1s still run v0.10.2 Online (older NET_COMPAT); the matching online NRO is left for the user
+  to copy by hand.
