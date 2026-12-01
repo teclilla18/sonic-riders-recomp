@@ -62,6 +62,13 @@
         <span>Your name: <strong id="race-my-name" class="race-author">…</strong></span>
         <button id="race-name-edit" class="btn btn-ghost btn-sm" type="button"><span class="btn-in">Change name</span></button>
       </div>
+      <div class="race-pinned" role="note"><strong>📌 How to find a race</strong>
+        <span>1. Press <em>Looking for a race</em> so others see you are free. 2. Host a lobby above (pick your platform) or join a listed one, then race with its invite code in the game.</span></div>
+      <div class="race-presence">
+        <span id="race-browsing" class="race-browsing" aria-live="polite"></span>
+        <button id="race-looking" class="btn btn-ghost btn-sm" type="button" aria-pressed="false"><span class="btn-in">🏁 Looking for a race</span></button>
+        <span id="race-looking-list" class="race-looking-list"></span>
+      </div>
       <form id="race-name-form" class="race-form" hidden>
         <label>New name (3 to 20 letters or numbers)
           <input name="name" type="text" maxlength="20" autocomplete="nickname" required>

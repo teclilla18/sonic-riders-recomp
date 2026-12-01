@@ -708,3 +708,13 @@ h3 { font: 700 1.25rem/1.2 var(--ui); margin: 0; }
 .online-on span { display: block; opacity: .75; font-size: .92em; }
 .chip-online { margin-left: 6px; color: #0b1a3f; background: #ffd23f; border-color: #ffd23f; }
 .chip-online::before { content: "🌐 "; }
+
+/* Race Room: pinned how-to, presence, Looking for a race */
+.race-pinned{display:flex;flex-direction:column;gap:.25rem;padding:.6rem .8rem;margin:.5rem 0;border-radius:10px;background:rgba(255,215,64,.10);border:1px solid rgba(255,215,64,.35);font-size:.92rem}
+.race-presence{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem;margin:.4rem 0 .6rem}
+.race-browsing{font-weight:600}
+.race-looking-list{font-size:.88rem;opacity:.85}
+#race-looking.is-on{box-shadow:0 0 0 2px #ffd740,0 0 14px rgba(255,215,64,.75)}
+.race-lfr-badge{display:inline-block;margin:0 .4rem;padding:.05rem .45rem;border-radius:999px;font-size:.75rem;font-weight:700;color:#1b1300;background:#ffd740;box-shadow:0 0 10px rgba(255,215,64,.85);animation:race-lfr-glow 1.6s ease-in-out infinite}
+@keyframes race-lfr-glow{0%,100%{box-shadow:0 0 6px rgba(255,215,64,.6)}50%{box-shadow:0 0 16px rgba(255,215,64,1)}}
+@media (prefers-reduced-motion:reduce){.race-lfr-badge{animation:none}}

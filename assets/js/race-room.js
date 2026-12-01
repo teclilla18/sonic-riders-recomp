@@ -184,6 +184,12 @@
       author.className = 'race-author';
       author.textContent = message.rider;
       row.append(author);
+      if (message.looking) {
+        const badge = document.createElement('span');
+        badge.className = 'race-lfr-badge';
+        badge.textContent = '🏁 Looking for a race';
+        row.append(badge);
+      }
       if (message.text) {
         const text = document.createElement('span');
         text.className = 'race-text';
@@ -295,6 +301,29 @@
     if (!document.hidden) timer = setTimeout(refresh, delay);
   }
 
+  /* Browsing now, Looking for a race (30 minutes, shown as a badge on your messages) */
+  let lookingMine = false;
+  function drawPresence(data) {
+    if (typeof data.browsing === 'number') {
+      byId('race-browsing').textContent = '👀 ' + data.browsing + (data.browsing === 1 ? ' rider here now' : ' riders here now');
+    }
+    lookingMine = Boolean(data.lookingMine);
+    const button = byId('race-looking');
+    button.setAttribute('aria-pressed', String(lookingMine));
+    button.classList.toggle('is-on', lookingMine);
+    button.querySelector('.btn-in').textContent = lookingMine ? '🏁 Looking for a race (tap to stop)' : '🏁 Looking for a race';
+    const list = data.looking || [];
+    byId('race-looking-list').textContent = list.length ? 'Looking now: ' + list.join(', ') : '';
+  }
+  byId('race-looking').addEventListener('click', async () => {
+    try {
+      drawPresence(await api('/looking', { on: !lookingMine }));
+      refresh();
+    } catch (error) {
+      showStatus(error.message || 'Could not change that. Try again.', true);
+    }
+  });
+
   async function refresh() {
     if (refreshing) {
       refreshAgain = true;
@@ -307,6 +336,7 @@
         const data = await api('/state');
         if (roomId() !== id) return;
         drawMe(data);
+        drawPresence(data);
         currentLobby = data.currentLobby;
         drawMessages(byId('race-public-log'), data.messages);
         drawLobbies(data.lobbies);

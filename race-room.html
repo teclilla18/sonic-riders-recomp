@@ -108,6 +108,13 @@
         <span>Your name: <strong id="race-my-name" class="race-author">…</strong></span>
         <button id="race-name-edit" class="btn btn-ghost btn-sm" type="button"><span class="btn-in">Change name</span></button>
       </div>
+      <div class="race-pinned" role="note"><strong>📌 How to find a race</strong>
+        <span>1. Press <em>Looking for a race</em> so others see you are free. 2. Host a lobby above (pick your platform) or join a listed one, then race with its invite code in the game.</span></div>
+      <div class="race-presence">
+        <span id="race-browsing" class="race-browsing" aria-live="polite"></span>
+        <button id="race-looking" class="btn btn-ghost btn-sm" type="button" aria-pressed="false"><span class="btn-in">🏁 Looking for a race</span></button>
+        <span id="race-looking-list" class="race-looking-list"></span>
+      </div>
       <form id="race-name-form" class="race-form" hidden>
         <label>New name (3 to 20 letters or numbers)
           <input name="name" type="text" maxlength="20" autocomplete="nickname" required>
@@ -228,7 +235,7 @@
     <nav class="footer-links" aria-label="Footer">
       <div><p class="eyebrow">Play</p><a href="download.html">Download</a><a href="guides.html">Install guides</a><a href="update.html">Updating</a><a href="faq.html">FAQ &amp; help</a></div>
       <div><p class="eyebrow">Project</p><a href="riders-rebuilt.html">Riders Rebuilt rules</a><a href="./#road-to-v1">Road to v1.0</a><a href="community.html#credits">Credits</a><a href="community.html#legal">Legal</a><a href="community.html#privacy">Privacy</a></div>
-      <div><p class="eyebrow">Community</p><a href="https://github.com/teclilla18/sonic-riders-recomp">GitHub</a><a href="https://github.com/teclilla18/sonic-riders-recomp/issues/new?template=bug_report.yml">Report a bug</a><a href="https://github.com/teclilla18/sonic-riders-recomp/discussions">Discussions</a><a href="https://ko-fi.com/teclilla18">Support on Ko-fi</a><span data-socials="links"><a href="https://bsky.app/profile/riderscrosswake.bsky.social" rel="me">Bluesky</a><a href="https://www.instagram.com/riderscrosswake/" rel="me">Instagram</a><a href="https://www.facebook.com/riderscrosswake" rel="me">Facebook</a></span><a href="mailto:ridersplusgame@gmail.com">E-mail us</a></div>
+      <div><p class="eyebrow">Community</p><a href="https://github.com/teclilla18/sonic-riders-recomp">GitHub</a><a href="https://github.com/teclilla18/sonic-riders-recomp/issues/new?template=bug_report.yml">Report a bug</a><a href="https://github.com/teclilla18/sonic-riders-recomp/discussions">Discussions</a><a href="https://ko-fi.com/teclilla18">Support on Ko-fi</a><span data-socials="links"><a href="https://bsky.app/profile/riderscrosswake.bsky.social" rel="me">Bluesky</a><a href="https://www.facebook.com/riderscrosswake" rel="me">Facebook</a></span><a href="mailto:ridersplusgame@gmail.com">E-mail us</a></div>
     </nav>
   </div>
   <p class="footer-base muted">Code: <a href="https://github.com/teclilla18/sonic-riders-recomp/blob/main/LICENSE">MPL-2.0</a> · Site source: <a href="https://github.com/teclilla18/sonic-riders-recomp/tree/gh-pages">gh-pages branch</a></p>
