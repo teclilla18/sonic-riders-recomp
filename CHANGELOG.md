@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **Online: smooth races with 3 or 4 players.** Each device now skips the other players' views before drawing
+  them, about 4 times less work. Before, a Switch could not keep up (worst at the start line, everyone waited
+  and the race went into slow motion).
+- **Online: the air tank shows full when it is full** in 3-4 player rooms (it showed about half).
+- **Online: steadier internet rooms.** Online packets now always fit the connection, so a room with a slow
+  connection no longer stops after a hiccup.
+- **Online on Linux / Steam Deck** (tested on PC with Linux and Windows players in one room) and a **Switch 2 Online
+  app** (experimental), both able to race PC, Switch, Android and each other.
+- **RecompLauncher Easy Setup:** RecompLauncher can now build the game from your disc by itself.
+- **Race Room:** the public chat now keeps the last 14 days (it was 30 minutes), so you can see who was around.
+- **Known issues (beta):** some HUD pieces in 3-4 player online rooms are still out of place (for example another
+  player's LEVEL UP!! text, and the 4th player's HUD on PC). The relay server (online without invite codes) is not
+  switched on yet: online uses home network rooms and invite codes for now.
 - **RecompLauncher:** the PC zip carries a `recomplauncher.json`, so RecompLauncher can set the game up from your
   disc image and back up your saves. When RecompLauncher starts the game it installs the updates, so the
   launcher's own Update page and the in-game update banner stay off.
@@ -23,7 +36,7 @@
 - **Online: back to the lobby** from F1 > Online during an online race (PC and Android).
 - **Online: vote for the track.** At Track Select everyone picks one of the 16 tracks with Left / Right and A on
   their own controller; after 15 seconds (or once everyone voted) the most votes wins, a tie is drawn, and the
-  game goes to that track by itself. Relay rooms show who is ready.
+  game goes to that track by itself.
 
 ## v0.10.2: Switch online fix (2026-11-26)
 
