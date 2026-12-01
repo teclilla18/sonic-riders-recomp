@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 def nxlink_exe():
     for c in (os.environ.get("NXLINK", ""), shutil.which("nxlink") or "",
               os.path.join(os.environ.get("DEVKITPRO", r"C:\devkitPro"), "tools", "bin", "nxlink.exe"),
-              "/opt/devkitpro/tools/bin/nxlink"):
+              r"C:\devkitPro\tools\bin\nxlink.exe", "/opt/devkitpro/tools/bin/nxlink"):
         if c and os.path.isfile(c):
             return c
     sys.exit("nxlink not found: install devkitPro's switch-tools, or set NXLINK=<path to nxlink>")

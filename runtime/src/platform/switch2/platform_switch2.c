@@ -113,12 +113,15 @@ static int log_flush_thread(void* arg) {
     (void)arg;
     FILE* log = NULL;
     long at = 0;
-    if (__nxlink_host.s_addr && lan_network_init()) {
-        g_nxlink_fd = nxlinkConnectToHost(false, false);
-        rt_log("[switch2] started by nxlink: the log also goes to the PC (%s)", g_nxlink_fd >= 0 ? "connected" : "no connection");
-    }
+    int nx_tries = __nxlink_host.s_addr && lan_network_init() ? 20 : 0;  /* the PC's listener may start a little later */
     for (unsigned n = 1;; n++) {
         platform_sleep_ns(500000000ull);  /* also where the thread ends when the game quits */
+        if (g_nxlink_fd < 0 && nx_tries > 0) {
+            g_nxlink_fd = nxlinkConnectToHost(false, false);
+            if (g_nxlink_fd >= 0 || --nx_tries == 0)
+                rt_log("[switch2] started by nxlink: the log %s", g_nxlink_fd >= 0 ? "also goes to the PC" : "could not reach the PC");
+            if (g_nxlink_fd >= 0) nx_tries = 0;
+        }
         fflush(stderr);
         nxlink_tail(&log, &at);
         if (n == 60 || n == 120 || n == 240) { rt_log("[switch2] still running after %u s (log flush heartbeat)", n / 2); fflush(stderr); }
