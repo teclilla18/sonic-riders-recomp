@@ -2487,3 +2487,17 @@ edits, builds, log deletion, rollout or release changes during this handoff.
   jitter + 2 % loss, automatic delay 15: 3,000 frames equal, 1,772 packets lost on the way, 0 refused; plain 4P relay
   and 2P LAN 5,400 equal [confirmed, PC]. Not tried: hardware, a real internet path, 8 seats (protocol still 4).
 - Room test: --netem-delay-ms / --netem-jitter-ms / --netem-loss (relay mode).
+
+## 2026-12-01 (late, 2): air gauge half-filled in 3-4P rooms (Claude, `claude/online-relay`)
+
+- User (family play): a full Lv 2 tank showed half on the S23. PC, 3P LAN with SR_POKEAT (45 rings + full air every
+  10 frames): reproduced. Each seat given a different air (150,000 / 40,000 / 120,000): every bar showed its own
+  air at ~0.5 scale [confirmed]; the gauge work values (+0x10 smoothed air) were right, offline 1P in the same
+  window filled to the Lv 2 mark [confirmed].
+- Cause: the gauge task (818293C0) reads 8021BB74 in state 1; set (multiplayer races) it runs the split-screen
+  sequence (states 6-7), which draws the fill at split size, while our patch draws the tube with the 1P layout.
+- Fix: patches.txt 81829614 reads 8021BB74 as 0 in the one-picture view (single-player sequence 4-5). NET_COMPAT 14
+  (HUD task work differs from 13). After: bars 1:3 for 40k:120k and full at full Lv 2; 3P LAN 4,950 and 4P relay
+  5,400 frames equal [confirmed, PC]. Not yet on the devices.
+- Seen on the way: with every racer levelling up at once, "LEVEL UP!!" of other seats showed too (left middle, top
+  right) [likely the same untagged-HUD class as the action icons; not fixed].

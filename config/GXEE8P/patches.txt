@@ -274,6 +274,10 @@ decl void online_hud_init_record(uint32_t work);
 # The gauge task has native layouts for one, two and four players. Each scheduled
 # instance draws its own racer using the single-player positions and loop count.
 81829424 after { if (netplay_solo_count(c->r[15])) c->r[15] = 1; }
+# Its state 1 picks the split-screen sequence (states 6-7) when 8021BB74 is set (multiplayer races), and that
+# sequence draws the air fill at split-screen size: in the one-picture view a full Lv 2 tank showed half (S23,
+# family play 2026-12-01; PC: each seat's bar at ~0.5 of its air). Take the single-player sequence (states 4-5).
+81829614 after { if (netplay_solo_count(ld32(0x8021B8C8u))) c->r[0] = 0; }
 81829438 after c->r[5] = online_hud_begin(c->r[5], 2);
 818294A8 after c->r[24] = online_hud_racer(c->r[24]);
 8182A200 after c->r[24] = online_hud_racer(c->r[24]);
