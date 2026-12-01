@@ -1,6 +1,20 @@
 # Changelog
 
-## v0.11.0: Four-player online (2026-12-01)
+## v0.11.0: The online overhaul (2026-12-01)
+
+**Online play, rebuilt from the ground up.** Open the game, pick **Online**, press **Quick race**, and you are
+racing: no codes to swap, no addresses, no router setup. Up to **4 players** race together across **PC, Switch,
+Switch 2, Android and Linux / Steam Deck**, all in the same rooms.
+
+- **Easy online racing: our own online server.** Quick race finds you a match; Open rooms lists every race you can
+  join; a private room gets a short code for friends. It works from anywhere (home Wi-Fi, another house, a phone on
+  mobile data) and nobody ever sees anyone else's address. Home network rooms and the old invite codes still work.
+- **Two more platforms online: Switch 2 and Linux / Steam Deck.** The Switch 2 gets its own Online app (experimental);
+  Linux and the Steam Deck get online play and a Riders Rebuilt Online launcher. Everyone races everyone.
+- **4-player online rooms.** Each player sees their own racer full screen with the normal one-player HUD, players
+  vote for the track, and a player who leaves becomes a CPU racer so the race goes on.
+- **Smooth 4-player races.** Each device now draws only its own view, about 4 times less work, which fixed the slow
+  motion at the start line on Switch.
 
 - **Android: fix for the crash at race start on ARM Mali phones (#42)** (for example Mali-G57). A safe drawing mode
   turns on by itself on Mali GPUs; it is a little slower there. Thanks to the reporter for testing.

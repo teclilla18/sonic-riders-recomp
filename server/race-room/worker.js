@@ -37,6 +37,7 @@ function corsHeaders(request) {
 export default {
   async fetch(request, env) {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(request) });
+    if (request.method === 'GET' && new URL(request.url).pathname.replace(/\/+$/, '') === '/online') return onlineCounts(request);
     const stub = env.RACE_ROOM.get(env.RACE_ROOM.idFromName('main'));
     const response = await stub.fetch(request);
     const headers = new Headers(response.headers);
@@ -44,6 +45,22 @@ export default {
     return new Response(response.body, { status: response.status, headers });
   }
 };
+
+// Online now: the relay server's counts (players online, public rooms, racing, races today; never names or
+// addresses), fetched from its status page and cached for 15 s so the website never loads the relay.
+const RELAY_STATUS = 'http://129-158-207-246.sslip.io:8080/status'; // a name: Workers can't fetch a bare IP
+async function onlineCounts(request) {
+  const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=15', ...corsHeaders(request) };
+  try {
+    const r = await fetch(RELAY_STATUS, { cf: { cacheTtl: 15, cacheEverything: true }, signal: AbortSignal.timeout(4000) });
+    const s = await r.json();
+    const n = k => (Number.isFinite(s[k]) ? s[k] : 0);
+    return new Response(JSON.stringify({ up: Boolean(s.up), players_online: n('players_online'), public_rooms: n('public_rooms'),
+      players_racing: n('players_racing'), races_today: n('races_today') }), { headers });
+  } catch {
+    return new Response(JSON.stringify({ up: false }), { headers });
+  }
+}
 
 class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
