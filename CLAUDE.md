@@ -21,6 +21,20 @@ recompilation: the PowerPC code becomes C on each contributor's machine from the
    `python tools/gh_inbox.py` (newest issues, issue comments, discussions). Tell the user what is new; reply
    only when the user asks (or has already asked for replies to that thread), in a short, human tone.
 
+## Architecture principle: "Bring your own Riders, and it just works" (user, 2026-12-01)
+
+- Whatever version or modification of the game a player supplies, the launcher and runtime load it, keep its changes
+  (content, mechanics, gameplay), and add our enhancements, online play and platform work where technically
+  compatible, with little or no configuration. The player chooses the game; Riders Rebuilt provides the infrastructure.
+- Mod-agnostic: no mod names, per-mod flags, exceptions, allow/block lists or bundled third-party mods anywhere (code,
+  docs, marketing). Users supply their own game files and mods. Compatibility comes from technical characteristics.
+- Prefer dynamic discovery, capability detection and flexible data handling over hardcoded offsets, vanilla-data
+  assumptions, rigid layouts and build-specific dependencies. Fix incompatibilities generically at the right layer;
+  never claim compatibility without validation; handle real incompatibilities gracefully (clear message, no crash).
+- Test with our own reproducible cases (synthetic patches, generic file/code changes), not a named third-party project.
+- Check for each change: general compatibility better? independent of any one mod? would an unknown mod benefit?
+  testable without a specific third-party project? If yes, it is legitimate general-purpose work.
+
 ## Hard-won lessons
 
 - Shared GLSL (deko3d's uam compiler miscompiles): never index a vector or a local array with a runtime value (use
