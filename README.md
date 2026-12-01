@@ -1,4 +1,4 @@
-<p align="center"><b>🌐 v0.10.2 is out: Sonic Riders goes online!</b> Race a friend on PC, Switch or Android (2 players now, 4 coming soon). <a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.10.2">Get it now</a> · <a href="https://teclilla18.github.io/sonic-riders-recomp/race-room.html">Find racers in the Race Room</a></p>
+<p align="center"><b>🌐 v0.11.0 is out: Sonic Riders goes online!</b> Race a friend on PC, Switch, Switch 2, Android & Linux/Steam Deck (4 players for now, 8 player coming soon). <a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.10.2">Get it now</a> · <a href="https://teclilla18.github.io/sonic-riders-recomp/race-room.html">Find racers in the Race Room</a></p>
 
 <p align="center">
   <img src="docs/images/sonic-riders-readme.jpg" width="80%" alt="Sonic, Jet, and their teams riding Extreme Gear against a blue background">
