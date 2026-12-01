@@ -118,6 +118,7 @@ int main(int argc, char** argv) {
     rt_log("[build] %s", g_build_version);
     const char* disc = argc > 1 ? argv[1] : platform_disc_path();
     mem_init();
+    rt_log("[boot] memory ready");
     settings_load();
 #if !defined(__SWITCH__) && !defined(__ANDROID__) && !defined(SR_IOS)
     if (getenv("SR_BUGREPORT")) {  /* test: the menu's "Save a bug report" at start-up */

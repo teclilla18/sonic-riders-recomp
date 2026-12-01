@@ -91,6 +91,19 @@ int timespec_get(struct timespec* ts, int base) {
     return base == TIME_UTC && clock_gettime(CLOCK_REALTIME, ts) == 0 ? base : 0;
 }
 
+/* Writes the log to the SD card twice a second, so after a hang the last line shows where the game stopped (the
+ * 64 KB stderr buffer otherwise loses everything since the last checkpoint; online start-up hang, 2026-12-01).
+ * It never exits the game: a hang is closed with HOME (never a console restart: kaiHEN would have to be redone). */
+static int log_flush_thread(void* arg) {
+    (void)arg;
+    for (unsigned n = 1;; n++) {
+        platform_sleep_ns(500000000ull);  /* also where the thread ends when the game quits */
+        fflush(stderr);
+        if (n == 60 || n == 120 || n == 240) { rt_log("[switch2] still running after %u s (log flush heartbeat)", n / 2); fflush(stderr); }
+    }
+    return 0;
+}
+
 void platform_init(void) {
     remove(BASE_DIR "/sonicriders.prev.log");
     rename(BASE_DIR "/sonicriders.log", BASE_DIR "/sonicriders.prev.log");
@@ -117,6 +130,7 @@ void platform_init(void) {
     rt_log("[switch2] process handle=0x%X code-map hints map=%d unmap=%d permission=%d; using tested stack SVC path",
            envGetOwnProcessHandle(), envIsSyscallHinted(0x77), envIsSyscallHinted(0x78), envIsSyscallHinted(0x73));
     switch2_checkpoint("PLATFORM_INIT_COMPLETE");
+    rt_thread_start(log_flush_thread, NULL);
 }
 
 const char* platform_disc_path(void) {

@@ -828,7 +828,9 @@ static void net_bye_at_exit(void) {  /* the game closed: the other machine need 
 
 /* connects to the other machine before the game starts (main thread) */
 static int net_connect(const char* spec) {
+    rt_log("[net] starting networking (%s)", spec);
     if (!lan_network_init()) return net_fail("could not start networking");
+    rt_log("[net] networking up");
     online_loading_set(1);
     char host[128] = "";
     int port = 0;
@@ -887,6 +889,7 @@ static int net_connect(const char* spec) {
     }
 #endif
     if (bind(g_sock, (struct sockaddr*)&me, sizeof me)) return net_fail("cannot use that network port (another program has it?)");
+    rt_log("[net] socket ready on port %d", g_is_host ? port : 0);
     }
     if (g_is_host) {
         g_me = 0;
