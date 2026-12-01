@@ -6,6 +6,7 @@
 #include <string.h>
 #include <stdio.h>
 const char* g_launch_path;
+char* g_launch_argv[64];  /* the original arguments without "online" (POSIX restart keeps an explicit disc path) */
 static _Atomic int lobby, loading;
 static char net_spec[96], player[64], other[64];
 int online_boot_args(int argc, char** argv) {
@@ -19,7 +20,7 @@ int online_boot_args(int argc, char** argv) {
 #endif
     for (int i=1;i<argc;i++) {
         if (!strcmp(argv[i],"online") || !strcmp(argv[i],"--online")) wanted=1;
-        else argv[n++]=argv[i];
+        else { if (n<62) g_launch_argv[n]=argv[i]; argv[n++]=argv[i]; }
     }
     if (wanted && !getenv("SR_NET")) atomic_store(&lobby,1);
     return n;

@@ -328,8 +328,17 @@ int platform_restart_online(void) {
     return 0; /* Beta 1 targets PC, Switch and Android. */
 #else
     extern const char* g_launch_path;
+    extern char* g_launch_argv[64];
     if (!g_launch_path || !*g_launch_path) return 0;
-    execlp(g_launch_path,g_launch_path,"--online",(char*)NULL);
+    /* the same arguments (an explicit disc path too) plus --online, like the Windows restart */
+    char* args[64]; int n=0;
+    args[n++]=(char*)g_launch_path;
+    for (int i=1;i<62 && g_launch_argv[i];i++) args[n++]=g_launch_argv[i];
+    args[n++]="--online"; args[n]=NULL;
+#ifdef __linux__
+    execv("/proc/self/exe",args);  /* works whatever the folder or PATH */
+#endif
+    execvp(g_launch_path,args);
     return 0;
 #endif
 }

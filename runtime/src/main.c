@@ -115,6 +115,14 @@ int main(int argc, char** argv) {
 #endif
     platform_init();
     { int online_boot_args(int, char**); argc = online_boot_args(argc, argv); }
+    /* test hook: the menu's "reopen in Online" restart at once (checks the disc path survives it) */
+    {
+        int platform_restart_online(void); int online_lobby_visible(void);
+        if (getenv("SR_TEST_RESTART_ONLINE") && !online_lobby_visible()) {
+            fputs("[test] restarting into Online\n", stderr);
+            platform_restart_online();
+        }
+    }
     rt_log("[build] %s", g_build_version);
     const char* disc = argc > 1 ? argv[1] : platform_disc_path();
     mem_init();
