@@ -170,57 +170,22 @@ Verdicts: **have** (ours equal or better), **partial** (can be improved), **miss
   gearpack). If a player brings such a mod themselves, it should just work like any other (mod-agnostic). We never
   name it, ship it or special-case it.
 
-## 5. Ranked recommendations
+## 5. Recommendations: superseded by docs/notes/architecture-roadmap.md
 
-Impact / complexity / risk on a 1-3 scale (3 = high). Effort in focused sessions.
+The first ranking (R1-R12, 2026-12-01) was revised the same day with the user. R3/R4 are now foundational, not
+modding extras, and the work is split into tracks with acceptance criteria. Where each R went:
 
-| # | What | Impact | Cplx | Risk | Effort | Depends on |
-|---|---|---|---|---|---|---|
-| R1 | CI runs the game-free tests (tests/*.c, tools/test_*.py that need no disc) on Windows + Linux | 2 | 1 | 1 | 1 | - |
-| R2 | Online join check includes a fingerprint of the active mods (files, stats, memory/Gecko lines, music packs in order; texture packs left out), with a plain message saying which mod differs | 3 | 1 | 1 | 1 | - |
-| R3 | Accept modified discs: drop the hard SHA-1 gate (keep it as "clean disc" information). Recompile the player's DOL/REL and log what differs from the clean one | 3 | 3 | 2 | 3-4 | R4 |
-| R4 | Address fingerprints: every HLE / patch / runtime address gets a masked byte signature; install resolves them against the supplied code and writes a resolved table; features whose signature is missing turn off with a message | 3 | 3 | 2 | 3-4 | - |
-| R5 | Android PGO (sparse profile from the S23 on a scripted race), compare fps and heat | 2 | 2 | 1 | 2 | - |
-| R6 | Adaptive input delay per room from the measured round trip + a jitter allowance; "slow device" note in the lobby | 2 | 2 | 2 | 2 | - |
-| R7 | File-offset data patches in mod.ini (`file@offset:type = / += / *=`), and "can't be used" reasons in the Mods page | 2 | 1 | 1 | 1 | R3 for code sections |
-| R8 | Gear / character slot expansion by table relocation (Tweakbox technique) through recompiler patches | 3 | 3 | 2 | 4+ | R4 |
-| R9 | Save import / export with Dolphin GCI (and a real memory card dump) | 2 | 2 | 1 | 1-2 | - |
-| R10 | Spectator seat in online rooms (inputs only, no racer) | 1 | 2 | 1 | 2 | 4-player merge |
-| R11 | Eight humans online: seat audit then phased roadmap | 3 | 3 | 2 | 4+ | R6, 4-player release |
-| R12 | Rollback feasibility measurement only (snapshot cost on Switch / S23) | 1 | 2 | 1 | 1 | - |
-
-### How each one is checked
-
-- R1: CI is green on a clean runner with no game files; a deliberately broken test makes it fail once.
-- R2: two PCs with different mods.ini can't join (clear message); same mods join; a texture pack difference still
-  joins; `test_online_room.py` 2P with music packs on both stays equal.
-- R3 + R4: (a) a clean disc gives the same generated code and the same 28 MB checksums as today over a scripted
-  race (no regression). (b) A test copy with one known-harmless code byte changed installs, the log names the
-  changed function, and the race still runs. (c) A hook whose bytes are made unrecognisable turns off with a
-  message instead of crashing. Never touch the user's original image (rule 5): work on copies.
-- R5: perf_test.py on the S23 (same scene, 10 min), fps and temperature before/after; online checksums still
-  equal against a PC.
-- R6: test_online_room.py with added latency (localhost delay) at 20/80/150 ms: stalls per minute and checksums.
-- R7: unit test of the parser + a PC route with one patched gear value, read back in memory.
-- R8: a mod adds one gear: selectable, stats applied, saves load on a build without the mod, and online
-  checksums stay equal.
-- R9: round trip Dolphin GCI -> ours -> Dolphin, the card still loads in Dolphin.
-
-## 6. Roadmap (dependency order)
-
-1. **Now (small, safe):** R1, R2 (before the next online release: it prevents the music-pack desync class), R7.
-2. **Next:** R5 and R6 next to the four-player release work; R9 when a save request comes in.
-3. **Architecture step (own plan-mode session):** R4, then R3. This is what makes "Bring your own Riders" true
-   for code as well as files. Work on copies only; the clean-disc regression check gates every step.
-4. **After R4:** R8 (new gear and character slots), then R11 (eight humans), with R10 along the way.
-5. **Research only:** R12 rollback; SonicRiders.Index object layouts for new track slots.
-
-## 7. Regression and compatibility concerns
-
-- R3/R4 change setup for every player: the clean-disc path must give byte-identical generated code (compare
-  hashes of build/gen) before anything else ships.
-- Online: any mod fingerprint or delay change bumps NET_COMPAT; mixed old/new builds must fail with the existing
-  plain message.
-- PGO profiles are made from generated code: never commit one without the user's decision (rule 1 exception
-  process, as with shader_keys.txt).
-- Slot expansion (R8) touches saves: a save made with extra gears must still load without the mod.
+| Old | Now (architecture-roadmap.md) |
+|---|---|
+| R1 CI tests | F1 |
+| R2 mods fingerprint | D1 probe + D2 effective-configuration fingerprint (executable, patches, overlay, data mods, settings) |
+| R3 modified discs | B0 (same code, other files) + B2 (changed code), per-platform build hosts (section 2.1) |
+| R4 address fingerprints | B1 layered resolver with classes essential / online-required / optional, validation, synthetic corpus S0-S8 |
+| R5 Android PGO | performance work after F3 baselines |
+| R6 adaptive delay | section 4.4, measured with F4 |
+| R7 file-offset data patches | modding follow-up; uses B1 for code sections |
+| R8 slot expansion | Track E (general table relocation, stable ids, saves, dependencies) |
+| R9 save import/export | unchanged, independent |
+| R10 spectator | after C3 |
+| R11 eight humans | Track C (audit map, experiments E1-E5, C1-C4) |
+| R12 rollback measurement | section 4.4 |

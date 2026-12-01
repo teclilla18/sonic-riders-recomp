@@ -2550,3 +2550,14 @@ edits, builds, log deletion, rollout or release changes during this handoff.
   allow 254 gears; Free Riders ships an Android PGO profile and runs 251 game-free tests in CI.
 - User's family-play result: Switch 2 offline + online worked; air tank gauge still shows half at a full level 2
   tank in the last online race (S23 screenshots) [confirmed, user; not investigated].
+
+## 2026-12-01 (late, 2): architecture assessment and revised roadmap (docs only)
+
+- With the user's five objectives, the research ranking became docs/notes/architecture-roadmap.md: tracks A-F,
+  hard dependencies apart from the recommended order, acceptance per milestone.
+- Checked in our code for it: dtk already finds functions/relocations from the supplied files, but config.yml pins
+  the DOL/REL hashes [confirmed]; _Main is linked at 0x81800000, so a resized REL moves every _Main address
+  [confirmed]; an unknown dispatch target is fatal (cpu.c) [confirmed]; the game uses 8 racers only with 1-2 humans,
+  4 with 3-4 [confirmed, earlier notes]; no loss/jitter simulation and no rejoin yet [confirmed].
+- Open questions became experiments: E1 how a racer picks its controller port, E3 whether cameras feed the
+  simulation (decides if every device can run the native 1-view mode for 2-8 players) [uncertain until run].

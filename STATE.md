@@ -20,9 +20,11 @@
 
 ## On main since v0.10.2
 
-- **Ecosystem research** (2026-12-01, docs only): docs/notes/ecosystem-research.md compares the other Riders
-  projects with ours and ranks R1-R12. Top: R1 CI runs game-free tests, R2 mods in the online join check (the
-  music desync class), R4 + R3 address fingerprints so modified discs install (setup now demands the exact SHA-1).
+- **Ecosystem research + architecture roadmap** (2026-12-01, docs only): docs/notes/ecosystem-research.md
+  (inventory, findings) and docs/notes/architecture-roadmap.md (tracks A-F with dependencies and acceptance:
+  A 4P release, B universal compatibility B0-B3, C eight humans C1-C4 with experiments E1-E5, D online
+  compatibility D1-D2, E content E1-E2, F validation F1-F5). Nothing implemented yet. Quick wins: F1 CI, B0
+  same-code discs, Gecko writes into code rejected, D1 probe.
 - **README badges** (30ca493, user's request 2026-11-30): big "Riders Rebuilt - Official website" badge on top,
   shields grouped in three rows, Decomp Buddy pair, RecompLauncher alone and centred at the bottom.
 - **RecompLauncher support** (f43bf7b, 837844f): `setup/recomplauncher.json` (schema-valid) goes into the PC zip next to
