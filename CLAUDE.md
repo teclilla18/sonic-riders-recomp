@@ -35,6 +35,16 @@ recompilation: the PowerPC code becomes C on each contributor's machine from the
 - Check for each change: general compatibility better? independent of any one mod? would an unknown mod benefit?
   testable without a specific third-party project? If yes, it is legitimate general-purpose work.
 
+## Objective: native 1-8 human racers online (user, 2026-12-01)
+
+- Up to 8 human players in one online race (Mario Kart style), every racer visible, interactive and fully in sync
+  (movement, collisions, attacks, items, abilities, positions, results). Not spectators, not split races; online first,
+  no 8-player local split screen. Keep physics, mechanics, smaller races and existing multiplayer; stay compatible with
+  user-supplied modified builds.
+- No needless hardcoded 8: build seats, input, HUD, protocol and lobby so a higher cap later needs no new overhaul.
+  Weigh every architectural decision against this now. Before implementing: audit limits (original game vs recompiler
+  vs our online code), then a phased roadmap with reproducible tests; a constant change alone is never the answer.
+
 ## Hard-won lessons
 
 - Shared GLSL (deko3d's uam compiler miscompiles): never index a vector or a local array with a runtime value (use
