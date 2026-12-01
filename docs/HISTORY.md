@@ -2561,3 +2561,16 @@ edits, builds, log deletion, rollout or release changes during this handoff.
   4 with 3-4 [confirmed, earlier notes]; no loss/jitter simulation and no rejoin yet [confirmed].
 - Open questions became experiments: E1 how a racer picks its controller port, E3 whether cameras feed the
   simulation (decides if every device can run the native 1-view mode for 2-8 players) [uncertain until run].
+
+## 2026-12-01 (late, 3): roadmap second pass from the user's review (docs only)
+
+- Checked the review's source findings on linux-online 3949f90 / switch2-online 8b6e04e (both contain online-relay
+  a84e312): si.c `g_det_latch[4]` + `ch & 3`, `hud_tasks[HUD_GROUPS][4]`, MAXP = 4, input packets 1,102 bytes at 4 /
+  2,126 at 8, relay payload 1,024, receive buffers 1,500, server maxSeats 4 [all confirmed]. New: `M_VOTES` m[12]
+  overflows above 4 seats; loader.c copies DOL sections with no range check; the runtime reads main.dol from the disc
+  with nothing tying it to the build; gates also include SonicR.str and _Main.rel SHA-1s and the no-PC installer
+  [confirmed].
+- Consequence [likely, test pending]: over the relay, once ~30 frames go unacknowledged the host's resend exceeds
+  the server's payload limit and is dropped every time, so a 4P relay room can stall until timeout.
+- opensmash-online-study.md 5.4 corrected (the transport does not carry 8 seats unchanged); relay connectivity claim
+  qualified.

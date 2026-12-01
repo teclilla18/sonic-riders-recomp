@@ -20,11 +20,12 @@
 
 ## On main since v0.10.2
 
-- **Ecosystem research + architecture roadmap** (2026-12-01, docs only): docs/notes/ecosystem-research.md
-  (inventory, findings) and docs/notes/architecture-roadmap.md (tracks A-F with dependencies and acceptance:
-  A 4P release, B universal compatibility B0-B3, C eight humans C1-C4 with experiments E1-E5, D online
-  compatibility D1-D2, E content E1-E2, F validation F1-F5). Nothing implemented yet. Quick wins: F1 CI, B0
-  same-code discs, Gecko writes into code rejected, D1 probe.
+- **Architecture roadmap, second pass** (2026-12-01, docs only, approved in principle): docs/notes/architecture-roadmap.md
+  = tracks A (4P release, now), L (loader safety + build manifest), F, B, C, D, E, R, with an 18-step order and
+  acceptance. Found in code: **the relay drops input packets above 1,024 bytes of payload, but the host sends up to
+  1,102 at 4 players** (32-frame resend window): a 4P relay room can stall after a ~0.5 s hiccup [likely, test
+  pending] = release blocker, step 1. Also confirmed: si.c latch [4] (`ch & 3`), hud_tasks[..][4], M_VOTES fixed
+  12 bytes, maxSeats 4, no range checks in the DOL loader, runtime DOL not tied to the build.
 - **README badges** (30ca493, user's request 2026-11-30): big "Riders Rebuilt - Official website" badge on top,
   shields grouped in three rows, Decomp Buddy pair, RecompLauncher alone and centred at the bottom.
 - **RecompLauncher support** (f43bf7b, 837844f): `setup/recomplauncher.json` (schema-valid) goes into the PC zip next to

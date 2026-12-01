@@ -58,7 +58,7 @@ Verdicts: **have** (ours equal or better), **partial** (can be improved), **miss
   falls back to the JIT instead of running wrong code [confirmed, docs/STATUS.md]. SR-Source: its replacement
   table is keyed by address (`src/core/replacements.c`), and with StaticRecomp it ignores code changes in mods
   [confirmed].
-- **Rework for us:** we have no JIT and shouldn't add one. The same safety can happen at install time. Recompile
+- **Rework for us:** we have no JIT and won't add one (a small, budgeted interpreter for rare run-time code is only a research item: architecture-roadmap.md R4). The same safety can happen at install time. Recompile
   whatever DOL/REL the player supplies (the translator already does that). For each HLE / patch / runtime address,
   keep a short fingerprint of the original bytes (masked for relocations). At install, look it up in the player's
   code. If it is found at the same address, use it; if found elsewhere, move it; if not found, turn that feature off
@@ -172,7 +172,8 @@ Verdicts: **have** (ours equal or better), **partial** (can be improved), **miss
 
 ## 5. Recommendations: superseded by docs/notes/architecture-roadmap.md
 
-The first ranking (R1-R12, 2026-12-01) was revised the same day with the user. R3/R4 are now foundational, not
+The first ranking (R1-R12, 2026-12-01) was revised twice the same day with the user (the second pass adds Track L loader
+safety, the transport budget, the four-seat code assumptions and Track R long-term research). R3/R4 are now foundational, not
 modding extras, and the work is split into tracks with acceptance criteria. Where each R went:
 
 | Old | Now (architecture-roadmap.md) |

@@ -53,7 +53,7 @@ and each feature says what was tested.
 |---|---|---|---|
 | Finding each other | invite code with the host's IP; often both swap codes | lobby on our relay server: Quick race, Open rooms, Create a room, Private room with a 10-digit code (number pad on consoles) | implemented; PC-tested, two copies + local server, 5,400 frames per mode, checksums equal |
 | Who sees your IP | the other player (it's in the code) | nobody: everything goes through the relay | implemented (relay mode) |
-| Router / NAT | UPnP or hole punching; carrier NAT fails | one outgoing UDP flow to the server: works behind any router | implemented; NAT matrix **not tested** |
+| Router / NAT | UPnP or hole punching; carrier NAT fails | one outgoing UDP flow to the server: solves most NAT cases, but not networks that block outbound UDP or the port (some school / work firewalls, captive portals) | implemented; NAT matrix **not tested** |
 | Same house, internet room | failed (no hairpin NAT) | LAN probe finds the host (CODEFIND / CODEHERE) | implemented; PC-tested |
 | Players per race | 2 | 2-4, one picture per device, leavers become CPU racers, ready ticks, stage voting | implemented; hardware race 5 (OLED + S23 + PC bot, LAN): ~299,000 checksums equal [confirmed] |
 | Code typing | 10 or 15 digits | 10 digits with a check digit (Damm), loose typing | implemented; unit test tests/inet_code_test.c |
@@ -87,12 +87,20 @@ on an Ampere A1. Bandwidth is not the limit: 10 TB a month is ~400,000 racing pl
 
 ### 5.3 Changes for the release, in order
 
+0. **Release blocker found 2026-12-01: packet budget.** The host's input packet holds up to 32 unacknowledged
+   frames x 8 bytes x 4 seats + header + checksums = **1,102 bytes**, but the relay server drops DATA payloads
+   above **1,024 bytes** (server/relay/server.go). Once ~30 frames go unacknowledged (a loss burst or a half-second
+   stall), every resend is too big and is dropped, so a four-player relay room can stall until the timeout
+   [strong reading of the code; to be reproduced by the test]. Fix: compute each packet's frame batch from the
+   active seats, the transport budget (sent by the server) and the real overhead, and drop truncated datagrams.
+   *Accept:* a delayed-ack test fills the window over the relay and the race continues; no packet exceeds the budget.
 1. **Deploy the relay** (Oracle Always Free, US East, as the user decided 2026-11-28): one install script
    (server/relay/deploy), status behind HTTPS. Then **measure on the real VM** (load test, CPU, loss) before any
    announcement. Watch Oracle's idle reclamation (CPU, network and memory all under 20 % for 7 days).
    *Accept:* a 4-player room from three homes / networks over the deployed relay, a full race, checksums equal,
    server CPU and loss logged.
-2. **Shorter path for guest-to-guest inputs over the relay** (proposal, not built). Today a guest's input goes
+2. **Shorter path for guest-to-guest inputs over the relay** (proposal, not built; measured against today's star
+   at 2 / 4 / 8 seats per architecture-roadmap.md section 7; the host keeps session authority). Today a guest's input goes
    guest -> relay -> host -> relay -> other guest: four legs. That's why the delay formula adds the two longest
    legs. On the relay a guest could send once with the seat mask "everyone" (the relay already fans out to named
    seats), so other guests get it in two legs. Lockstep only needs every machine to have every seat's input; the
@@ -114,18 +122,21 @@ on an Ampere A1. Bandwidth is not the limit: 10 TB a month is ~400,000 racing pl
 
 Not changed: the lockstep model, the 8-byte inputs (bandwidth is tiny), LAN and direct codes as fallbacks.
 
-### 5.4 Built to grow to eight
+### 5.4 Growing to eight (corrected 2026-12-01)
 
-New code keeps seat counts behind one constant (LAN_MAX_PLAYERS / MAXP today) and sizes packets by the seat
-count. 8 seats x 8 bytes is 64 bytes of input per frame, so the format above carries 8 humans with no redesign.
-The eight-player game-side work is Track C in docs/notes/architecture-roadmap.md.
+The 8-byte input per seat can stay, but the transport around it can't (the first version of this section said
+it could; that was wrong). At 8 seats a full 32-frame window is 2,126 bytes: above the relay's 1,024-byte payload
+and the 1,500-byte receive buffers. `M_VOTES` is a fixed 12-byte message that would overflow; si.c's
+deterministic latch has 4 entries (`ch & 3`); the server has `maxSeats = 4`. So: batches sized per packet (5.3
+item 0), separate limits for ports, logical inputs, seats and views, and tests at the seat limit. Details and
+order: docs/notes/architecture-roadmap.md sections 5-7 and 11.
 
 ## 6. Release checklist (online part)
 
 - Merge `claude/linux-online` and `claude/switch2-online` into `claude/online-relay` (user's OK given in the plan).
 - Fix the open HUD items: air tank gauge half-full at a full level 2 tank (S23, family play 2026-12-01), the 4th
   seat's HUD in 4-player PC rooms.
-- Items 5.3.1 (deploy + measure) and 5.3.5 (harness) are required; 5.3.3, 5.3.4, 5.3.6 are small and planned;
+- Items 5.3.0 (packet budget), 5.3.1 (deploy + measure) and 5.3.5 (harness) are required; 5.3.3, 5.3.4, 5.3.6 are small and planned;
   5.3.2 only if the harness shows the gain.
 - Online pass bar (STATE.md): full race to the finish, 3 races back to back, one over the deployed relay, 4 players
   on mixed devices (OLED + S23 + PC, plus Switch 2 / Linux), checksums equal, mode and clocks stated.
