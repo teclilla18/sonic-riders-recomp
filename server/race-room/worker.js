@@ -10,6 +10,8 @@ const ORIGINS = [/^https:\/\/teclilla18\.github\.io$/, /^http:\/\/(localhost|127
 const LIFETIME = 30 * 60 * 1000;
 const PUBLIC_KEEP = 200;
 const CHAT_LIFETIME = 14 * 24 * 3600 * 1000; // public chat: a quiet room still shows recent talk
+const LOOKING_FOR = 30 * 60 * 1000;           // 'Looking for a race' lasts 30 minutes
+const BROWSING_WINDOW = 60 * 1000;            // a visitor counts as here for a minute after the last poll
 const ROOM_KEEP = 60;
 const PLATFORMS = ['PC', 'Switch', 'Android'];
 const DEV_NAME = 'Game Dev';
@@ -150,6 +152,7 @@ export class RaceRoom {
     if (get && path === '/state') return Response.json(this.state(me));
     if (get && path === '/gifs') return Response.json(await this.searchGifs(url.searchParams.get('q') || '', ip));
     if (!get && path === '/name') return this.done(this.rename(me, body.name));
+    if (!get && path === '/looking') { me.user.lfr = body.on ? Date.now() : 0; return this.done(this.state(me)); }
     if (!get && path === '/chat') return this.done(await this.post(me, this.messages, PUBLIC_KEEP, body));
     if (!get && path === '/lobbies') return this.done(this.createLobby(me, body));
     if (!get && path === '/admin/delete') return this.done(this.adminDelete(me, body));
@@ -186,7 +189,13 @@ export class RaceRoom {
     if (m.text) out.text = m.text;
     if (m.gif) out.gif = m.gif;
     if (me.uid === m.uid) out.mine = true;
+    if (this.isLooking(m.uid)) out.looking = true;
     return out;
+  }
+
+  isLooking(uid) {
+    const u = this.users[uid];
+    return Boolean(u && u.lfr && Date.now() - u.lfr < LOOKING_FOR);
   }
 
   currentLobby(uid) {
@@ -200,6 +209,9 @@ export class RaceRoom {
       gifs: Boolean(this.env.GIPHY_KEY),
       muted: this.isMuted(me),
       currentLobby: this.currentLobby(me.uid),
+      browsing: Object.values(this.users).filter(u => Date.now() - u.seen < BROWSING_WINDOW).length,
+      looking: Object.entries(this.users).filter(([id]) => this.isLooking(id)).map(([, u]) => u.name).slice(0, 20),
+      lookingMine: this.isLooking(me.uid),
       lobbies: Object.values(this.lobbies)
         .filter(l => l.listed && !l.guest)
         .sort((a, b) => b.created - a.created)
