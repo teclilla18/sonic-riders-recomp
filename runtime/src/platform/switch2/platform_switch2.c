@@ -468,3 +468,9 @@ void profile_start(void) {
 }
 void profile_dump(void) {}
 void platform_sample_threads(void) {}
+
+/* As on Switch 1: the homebrew loader runs the next NRO in the same process, so the game cannot reopen itself in
+ * Online; the menu points to the "Sonic Riders Online - Switch 2" entry instead (online_boot.h). */
+int platform_restart_online(void) {
+    return 0;
+}
