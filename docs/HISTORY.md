@@ -2633,3 +2633,19 @@ edits, builds, log deletion, rollout or release changes during this handoff.
   5,400 frames equal [confirmed, PC]. Not yet on the devices.
 - Seen on the way: with every racer levelling up at once, "LEVEL UP!!" of other seats showed too (left middle, top
   right) [likely the same untagged-HUD class as the action icons; not fixed].
+## 2026-11-27 (evening) - FPS drop reports (player request on Discord)
+
+- A player (Android handheld) asked for a log "at the exact moment my fps drops". New runtime/src/drop_report.c:
+  gx_render.c hands every presented frame's split (game code, GX draws, textures, render-thread wait, disc, idle)
+  to it; in a race, under 85 % of 60 (or 30) fps over the last second, or one frame over 100 ms, writes the last
+  300 frames + the newest 48 log lines (log.c ring, rt_log_recent) + GPU name + settings to
+  fps-drop-reports/fps-drop-<time>.txt; one per 30 s, 10 per session; first 3 s of a race and after F1 / pauses /
+  suspends skipped. Setting drop_reports (default 1). F1 > Bug reports: Share (Android share sheet via
+  SonicRidersActivity.shareDropReport + CrashReport.shareFile; PC opens the folder; Switch shows the path).
+- [confirmed] PC (RTX 3060): SR_PERFTEST=1 SR_TEST_GAME_LOAD_MS=14 saved 3 reports (one 177 ms stutter, drops to
+  46 and 26 fps), each naming "the game's own code (CPU)" as the biggest part, ~25 KB each.
+- [confirmed] S23 (QA slot, no-PC app with this runtime, branch claude/standalone-drop): SR_PERFTEST with load saved
+  3 reports (Adreno 740 named, "waiting for the GPU" biggest); after a restart F1 > About > FPS drops found the
+  earlier report, Share opened the Android share sheet and put a copy in Download/SonicRiders.
+- Test zip for the requesting player (release-signed no-PC arm64, code 10, label "v0.10.2 + FPS drop reports test
+  (04191d08)", same signer as v0.7) handed to the user to send privately. [uncertain] Not built for Switch.
