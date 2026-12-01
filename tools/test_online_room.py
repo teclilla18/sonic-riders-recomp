@@ -119,7 +119,7 @@ def race(args):
     root = args.out or Path("build/online-room-test") / f"{args.players}p-{args.mode}{suffix}"
     exe, iso = args.exe.resolve(), args.iso.resolve()
     common = {key: value for key, value in os.environ.items() if key not in ("SR_NET", "SR_ONLINE", "SR_LOBBY_TEST")}
-    common.update(SR_WINDOW="1910x800", SR_MINIMIZED="1", SR_LOGSYNC="1",
+    common.update(SR_WINDOW="1910x800", SR_MINIMIZED="1", SR_LOGSYNC="1", SR_NOAUDIO="1",
                   SR_SCREEN="3", SR_SCREENSHOT="3900,4300,4900,5300",
                   SR_FRAMERATE="0", SR_FPS="0", SR_NET_PLAYERS=str(args.players))
     # NAT mode: WSL reaches Windows at its default route (the Windows firewall may still block it), and Windows
@@ -200,7 +200,7 @@ def race(args):
                 log = resources.enter_context(logs[-1].open("wb"))
                 if linux:  # the Linux build in WSL: only SR_* variables cross over, as KEY=VALUE arguments
                     sr = [f"{k}={v}" for k, v in env.items() if k.startswith("SR_") or k == "GALLIUM_DRIVER"]
-                    cmd = ["wsl.exe", "-d", args_distro(), "--cd", wsl_path(out), "--", "env", "GALLIUM_DRIVER=d3d12",
+                    cmd = ["wsl.exe", "-d", args_distro(), "--cd", wsl_path(out), "--", "env", "GALLIUM_DRIVER=d3d12", "SDL_VIDEODRIVER=offscreen",
                            *sr, args.linux_exe, args.linux_iso]
                     processes.append(subprocess.Popen(cmd, stdout=log, stderr=log))
                 else:
