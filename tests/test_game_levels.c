@@ -12,7 +12,8 @@ volatile int g_ring_cap = 999;
 static int online;
 static int enable_flight;
 static int classic = 1;
-static int legacy_balance, legacy_top_speed;
+static int legacy_balance;
+static int super_top_revision = SUPER_TOP_CURRENT;
 static int legacy_levels;
 static int test_ring_thresholds;
 static int replenish;
@@ -24,7 +25,7 @@ int netplay_no_cpus(void) { return online; }
 int settings_ring_replenish(void) { return replenish; }
 int settings_super_classic(void) { return classic; }
 int settings_legacy_super_balance(void) { return legacy_balance; }
-int settings_legacy_super_top_speed(void) { return legacy_top_speed; }
+int settings_super_top_speed_revision(void) { return super_top_revision; }
 int settings_legacy_gear_levels(void) { return legacy_levels; }
 int settings_test_ring_thresholds(void) { return test_ring_thresholds; }
 int settings_no_ring_drain(void) { return 0; }
@@ -57,7 +58,7 @@ static void balanced_super_progression(void) {
     st32(p + block + OFF_COST, 9000);
     const uint32_t rings[] = {119, 120, 179, 180, 179, 119};
     const unsigned tier[] = {0, 1, 1, 2, 1, 0};
-    const float top[] = {206.0f, 205.0f, 205.0f};
+    const float top[] = {190.0f, 200.0f, 210.0f};
     for (unsigned i = 0; i < sizeof rings / sizeof *rings; i++) {
         st32(p + 0xB98, rings[i]);
         lv_racer_update(p);
@@ -80,7 +81,8 @@ static void balanced_super_progression(void) {
     st32(p + 0xB98, 150); lv_racer_update(p); assert(g_lv[0].ext == 2);
     test_ring_thresholds = 0;
     lv_race_reset();
-    legacy_balance = legacy_top_speed = 1;
+    legacy_balance = 1;
+    super_top_revision = SUPER_TOP_RELEASE_012;
     st32(p + 0xB98, 150); lv_racer_update(p);
     assert(g_lv[0].ext == 0 && ld32(p + block + OFF_COST) == 50 * 1100);
     expect(p, block, OFF_TOP, 186.0f);
@@ -88,7 +90,11 @@ static void balanced_super_progression(void) {
     st32(p + 0xB98, 300); lv_racer_update(p); assert(g_lv[0].ext == 2);
     expect(p, block, OFF_TOP, 195.0f);
     assert(lv_super_rewards(p, 100000, 0) == 25 * 1100);
-    legacy_top_speed = 0;
+    super_top_revision = SUPER_TOP_FIRST_TEST;
+    assert(super_top_speed(&k_super_balanced, 0) == 206.0f);
+    assert(super_top_speed(&k_super_balanced, 1) == 205.0f);
+    assert(super_top_speed(&k_super_balanced, 2) == 205.0f);
+    super_top_revision = SUPER_TOP_CURRENT;
     lv_race_reset();
     assert(ld32(p + block + OFF_COST) == 9000);
 }
