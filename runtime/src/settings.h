@@ -94,6 +94,8 @@ void settings_fix_super_flight(int on);
 int settings_super_classic(void);          /* in effect (online / recordings: the host's / recorded value) */
 int settings_super_classic_setting(void);  /* this machine's own choice */
 void settings_fix_super_classic(int on);
+int settings_legacy_super_balance(void);
+void settings_fix_legacy_super_balance(int on);
 int settings_no_ring_drain(void);  /* the cheat in effect: on, and not online / recording / replaying */  /* in effect (needs Riders Rebuilt): 1 = on */
 int settings_wide_k_fixed(void);
 const char* settings_resolution_name(int res);

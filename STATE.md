@@ -14,6 +14,7 @@
 
 - Public-room join requests are implemented on the hotfix branch. The relay allows one request per player and per room every 90 seconds. Both Windows racers received the new-room instructions and matched all 5,400 input and checksum records. Live spectators and admission at stage or character select still need a synchronized join path.
 - Room chat is implemented on the hotfix branch for online relay rooms. Two local Windows clients used a custom shortcut to chat before race start and during a separate race. Both racers matched all 5,400 input and checksum records.
+- Balanced Super Sonic on the next-release branch costs 40 rings per boost, gains 20% more from landings, and levels up at 100 and 150 rings. Online play uses compatibility 15 for these changes. Older balanced recordings still use their recorded 50-ring boost and 200/300 thresholds.
 
 - Run a complete Switch 2 race over the relay, then three lobby-to-finish cycles. Check guest air, LEVEL UP and fourth-seat HUD on the release build. Record the devices, mode and clocks. See [Switch 2 notes](docs/notes/switch2.md).
 - Test a real Steam Deck against another device. Check RecompLauncher’s disc preparation from within the launcher.

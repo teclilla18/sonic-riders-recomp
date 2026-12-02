@@ -2780,3 +2780,9 @@ edits, builds, log deletion, rollout or release changes during this handoff.
 
 - [implemented] Relay members can type in the lobby and during the race. The compact panel has a local mute, a room-only history, and a keyboard shortcut that defaults to slash. The Windows launcher exposes the shortcut on its Controls page.
 - [tested] The Go suite verified room membership, sender names, stale room IDs and flood limits. Two Windows clients sent chat with a remapped F8 shortcut and Enter before race start and during a separate race. The receiving client displayed the message during the race, and all 5,400 input and checksum records matched.
+
+## 2026-12-02 · Balanced Super Sonic ring tuning
+
+- [implemented] A boost costs 40 rings. Trick rewards rise by 20% at every rank, with X rank awarding 30 rings. Levels 4 and 5 unlock at 100 and 150 rings. Limit Break keeps its original tuning.
+- [tested] The gameplay fixture checked both level boundaries in both directions, all landing ranks, the boost cost, and the old balanced tuning used by older recordings. The Windows client built successfully.
+- [tested] Two Windows clients matched all 5,400 records in a compatibility-15 relay race. The same build replayed a pre-buff recording with all 5,400 checksums matching.

@@ -39,8 +39,9 @@ On Windows, change the **Room chat** key in the launcher's **Controls** page. Yo
   **Limit Break Super Sonic**. The lobby shows them before the race.
 - Every player picks their own character and board. **Auto spin** is each player's own choice.
 - Each player starts with their own racer. Music packs are off online.
-- **Super Sonic** is balanced: he boosts at 270 / 280 / 300 km/h, a boost costs **50 rings**, he gets rings back only
-  from his ring magnet and from tricks, and he has no held boost. **Limit Break Super Sonic** brings back the
+- **Super Sonic** is balanced: a boost costs **40 rings**, and he boosts at 270 / 280 / 300 km/h at base, level 4
+  (**100 rings**) and level 5 (**150 rings**). His ring magnet collects rings and trick landings award up to **30 rings**
+  for X rank. **Limit Break Super Sonic** brings back held boost and the
   overpowered Super Sonic from v0.9.0.
 
 ### Using a direct connection

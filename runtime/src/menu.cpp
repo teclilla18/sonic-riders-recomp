@@ -763,7 +763,7 @@ void tab_gameplay() {
                   "On by default (with Riders Rebuilt). Keep B (or X) held after boosting and the boost goes on, like "
                   "nitrous: boost speed (it pulls you back up to it after a turn or a bump), the boost look and "
                   "boost attacks, taking air for as long as you hold it. Let go or run out of air and it ends. A "
-                  "quick tap is still the normal boost. Super Sonic's boost is 270 km/h, 280 at 200 rings and 300 at 300 rings. "
+                  "quick tap is still the normal boost. Hold to boost applies to Super Sonic only with Limit Break. "
                   "Online, the host's setting is used."))
             settings_apply();
         if (check("Ring Replenish", &g_settings.ring_replenish,
@@ -774,7 +774,8 @@ void tab_gameplay() {
             settings_apply();
         if (check("Limit Break Super Sonic", &g_settings.super_classic,
                   "Off by default. Off: the balanced Super Sonic, a little faster than the original game, boost "
-                  "270 / 280 / 300 km/h, rings back only from his ring magnet and from tricks. On: no limits, the "
+                  "270 / 280 / 300 km/h at base, 100 and 150 rings. Boost costs 40 rings. Tricks pay up to 30 rings "
+                  "at X rank. Turn on for the "
                   "overpowered Super Sonic from when he first joined (v0.9.0): much faster, held boost up to 350 "
                   "km/h, rings from almost everything. For fun, not for fair races. Online, the host's setting is used."))
             settings_apply();

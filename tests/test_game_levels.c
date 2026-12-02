@@ -11,12 +11,17 @@ uint8_t* ppc_mem_base_var;
 volatile int g_ring_cap = 999;
 static int online;
 static int enable_flight;
+static int classic = 1;
+static int legacy_balance;
+static int replenish;
 int settings_super_flight(void) { return enable_flight; }
 int settings_auto_spin(void) { return 1; }
 uint32_t ppc_detclock_steps(void) { return 0; }
 uint32_t vi_field_count(void) { return 0; }
 int netplay_no_cpus(void) { return online; }
-int settings_ring_replenish(void) { return 0; }
+int settings_ring_replenish(void) { return replenish; }
+int settings_super_classic(void) { return classic; }
+int settings_legacy_super_balance(void) { return legacy_balance; }
 int settings_no_ring_drain(void) { return 0; }
 uint64_t rt_ticks(void) { return 0; }
 void f_8188CC74(Cpu* c) { (void)c; assert(0 && "unexpected magnetic barrier spawn"); }
@@ -31,6 +36,46 @@ static void stats(uint32_t p, uint32_t block, float top, float drift, float boos
 }
 static void expect(uint32_t p, uint32_t block, uint32_t off, float shown) {
     assert(fabsf(u32_as_f32(ld32(p + block + off)) * 216.0f - shown) < 0.001f);
+}
+static void balanced_super_progression(void) {
+    const uint32_t p = player(0), block = 0x8DC;
+    classic = 0;
+    replenish = 1;
+    lv_race_reset();
+    st32(GAME_TOP_MODE, GAME_TOP_MODE_RACE);
+    st32(GAME_RACE_PHASE, 14);
+    st8(p + GAME_RACER_CHARACTER, GAME_CHAR_SUPER_SONIC);
+    st8(p + GAME_RACER_GEAR, GAME_GEAR_CHAOS_EMERALD);
+    st8(p + 0xBC, 0);
+    stats(p, block, 182, 100, 250);
+    st32(p + block + 0x1C, 110000);
+    st32(p + block + OFF_COST, 9000);
+    const uint32_t rings[] = {99, 100, 149, 150, 149, 99};
+    const unsigned tier[] = {0, 1, 1, 2, 1, 0};
+    for (unsigned i = 0; i < sizeof rings / sizeof *rings; i++) {
+        st32(p + 0xB98, rings[i]);
+        lv_racer_update(p);
+        assert(g_lv[0].ext == tier[i]);
+        assert(ld32(p + block + OFF_COST) == 40 * 1100);
+        expect(p, block, OFF_BOOST, k_super_balanced.boost[tier[i]]);
+    }
+    const uint32_t rewards[] = {20000, 30000, 40000, 45000, 50000, 60000, 100000};
+    const uint32_t fuel[] = {6600, 9900, 13200, 14850, 16500, 19800, 33000};
+    for (unsigned i = 0; i < sizeof rewards / sizeof *rewards; i++)
+        assert(lv_super_rewards(p, rewards[i], 0) == fuel[i]);
+    assert(lv_super_rewards(p, 150000, 0) == 33000);
+    g_site_raw[0] = 50000;
+    assert(lv_super_rewards(p, 50000, 0) == 0);
+
+    lv_race_reset();
+    legacy_balance = 1;
+    st32(p + 0xB98, 150); lv_racer_update(p);
+    assert(g_lv[0].ext == 0 && ld32(p + block + OFF_COST) == 50 * 1100);
+    st32(p + 0xB98, 200); lv_racer_update(p); assert(g_lv[0].ext == 1);
+    st32(p + 0xB98, 300); lv_racer_update(p); assert(g_lv[0].ext == 2);
+    assert(lv_super_rewards(p, 100000, 0) == 25 * 1100);
+    lv_race_reset();
+    assert(ld32(p + block + OFF_COST) == 9000);
 }
 static void finished_race(int super) {
     uint32_t p = player(0), block = super ? 0x8DC : BLK3;
@@ -188,6 +233,7 @@ int main(void) {
     lv_racers_frame();
     assert(!g_lv[1].ext && !g_lv[1].applied);
     online = 0;
+    balanced_super_progression();
     puts("game_levels: thresholds, ownership/mods, resource isolation, finished-phase retirement, feedback, reset and eight racers PASS");
     free(ppc_mem_base_var);
 }

@@ -278,17 +278,14 @@ uint32_t lv_super_rewards(uint32_t racer, uint32_t rewards, uint32_t original) {
     uint32_t paid = i >= 0 ? g_site_paid[i] : 0, raw = i >= 0 ? g_site_raw[i] : 0;
     if (i >= 0) g_site_paid[i] = g_site_raw[i] = 0;
     if (!settings_ring_replenish() || !super_racer(racer) || (int32_t)rewards <= 0) return original;
-    /* the sites' part is already tuned; the rest is a trick landing. The game's landing reward follows the rank
-     * (Switch log 2026-11-20, ranks from the user: C 20 000, B 30 000, A 40 000, AA 45 000, S 50 000, SS 60 000,
-     * X 100 000); Super
-     * Sonic gets rings in proportion, TRICK_X_RINGS for X (the user: "X rank should give 75 rings"), at most that */
+    /* The sites' part is already tuned. Landing ranks C through X award 20,000 to 100,000 units.
+     * Super Sonic gets the same fraction of his tuned X-rank ring reward. */
     /* classic (v0.9.0): what the sites did not pay also counted as a trick; balanced: only real landings */
     uint32_t done = settings_super_classic() ? paid : raw;
     uint32_t rest = rewards > done ? rewards - done : 0;
     uint32_t max_air = ld32(racer + 0x8DCu + 0x1Cu), ring = max_air / 100u;
-    const SuperTune* tu = super_tune();
-    uint64_t t = (uint64_t)(rest > tu->trick_x_reward ? tu->trick_x_reward : rest) * tu->trick_x_rings * ring /
-                 tu->trick_x_reward;
+    uint32_t reward = rest > SUPER_TRICK_X_REWARD ? SUPER_TRICK_X_REWARD : rest;
+    uint64_t t = (uint64_t)reward * super_ring_tune()->trick_x_rings * ring / SUPER_TRICK_X_REWARD;
     uint32_t trick = (uint32_t)t;
     if (rest && getenv("SR_BOOSTLOG"))
         rt_log("[trick] racer %d: landing reward %u (paid %u), state %u, anim %u", i, rest, trick, ld8(racer + 0x1034u),
@@ -355,7 +352,7 @@ static void write_level(uint32_t racer, LvRacer* r, int ext) {
     if (ext > r->ext) r->levelup = 1;
     if (ext != r->ext) rt_log("[levels] racer %d: Lv. %d (rings %u)", racer_index(racer), 3 + ext, ld32(racer + 0xB98));
     /* balanced Super Sonic: each boost costs boost_cost_rings rings (1 ring = max air / 100) */
-    uint32_t rings_cost = balance ? super_tune()->boost_cost_rings : 0;
+    uint32_t rings_cost = balance ? super_ring_tune()->boost_cost_rings : 0;
     if (rings_cost) {
         r->cost_wrote = ld32(racer + r->block + 0x1Cu) / 100u * rings_cost;
         st32(racer + r->block + OFF_COST, r->cost_wrote);
@@ -403,7 +400,8 @@ void lv_racer_update(uint32_t racer) {
     int want = 0;
     if (g_ring_cap != 100 && (super || ld8(racer + 0x102E) == 2)) {
         uint32_t rings = ld32(racer + 0xB98);
-        uint32_t lv4 = super ? super_tune()->lv4_rings : LV4_RINGS, lv5 = super ? super_tune()->lv5_rings : LV5_RINGS;
+        const SuperRingTune* tune = super ? super_ring_tune() : NULL;
+        uint32_t lv4 = tune ? tune->lv4_rings : LV4_RINGS, lv5 = tune ? tune->lv5_rings : LV5_RINGS;
         want = rings >= lv5 ? 2 : rings >= lv4 ? 1 : 0;
     }
     int apply = want || (super && g_ring_cap != 100);
