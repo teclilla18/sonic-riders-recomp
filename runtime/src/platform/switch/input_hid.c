@@ -183,6 +183,7 @@ static GcPad read_player(int i, unsigned* ov) {
     }
     if (p.buttons & B_Y) o |= OV_CHAT_SPACE;
     if (p.buttons & B_X) o |= OV_CHAT_BACKSPACE;
+    if ((p.buttons & B_START) && !(o & OV_MENU)) o |= OV_CHAT_SEND;
     *ov = o;
     return p;
 }

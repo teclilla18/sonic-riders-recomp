@@ -327,7 +327,10 @@ void input_pump(void) {
             {SDL_CONTROLLER_BUTTON_DPAD_RIGHT, OV_RIGHT}, {SDL_CONTROLLER_BUTTON_A, OV_ACCEPT},
             {SDL_CONTROLLER_BUTTON_B, OV_BACK}, {SDL_CONTROLLER_BUTTON_LEFTSHOULDER, OV_TAB_L},
             {SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, OV_TAB_R}, {SDL_CONTROLLER_BUTTON_Y, OV_CHAT_SPACE},
-            {SDL_CONTROLLER_BUTTON_X, OV_CHAT_BACKSPACE}};
+            {SDL_CONTROLLER_BUTTON_X, OV_CHAT_BACKSPACE}, {SDL_CONTROLLER_BUTTON_START, OV_CHAT_SEND}};
+#if !defined(__ANDROID__) && !defined(SR_IOS)
+        if (SDL_GameControllerGetButton(g_ctl[0], SDL_CONTROLLER_BUTTON_BACK)) ov |= OV_CHAT_OPEN;
+#endif
         for (size_t i = 0; i < sizeof om / sizeof om[0]; i++)
             if (SDL_GameControllerGetButton(g_ctl[0], om[i].b)) ov |= om[i].m;
         if (overlay_menu_open()) {

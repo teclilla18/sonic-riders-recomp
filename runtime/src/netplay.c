@@ -94,7 +94,7 @@ static uint32_t get32(const uint8_t* b) { return (uint32_t)b[0] | (uint32_t)b[1]
  * settings_fix_wide_k; 0 in older recordings), the build version, 40 bytes), then per frame: u32 game step, u32 state checksum,
  * ports x 8 bytes (buttons u16, stick x/y, C x/y, L/R). Little-endian. */
 #define REC_HEADER 64
-enum { REC_BALANCED_SUPER = 128, REC_SUPER_RING_BUFF = 256, REC_ROSTER_LEVEL_BUFF = 512, REC_RELEASE_THRESHOLDS = 1024 };
+enum { REC_BALANCED_SUPER = 128, REC_SUPER_RING_BUFF = 256, REC_ROSTER_LEVEL_BUFF = 512, REC_RELEASE_THRESHOLDS = 1024, REC_SUPER_TOP_SPEED = 2048 };
 static int g_online_rules;  /* online_rules applies (a session, SR_ONLINE_RULES=1, or a recording made with them) */
 static FILE* g_rec;
 static FILE* g_rep;
@@ -115,7 +115,8 @@ static void rec_open(const char* path, int flags) {
           (settings_super_classic() ? 0u : REC_BALANCED_SUPER |
           (settings_legacy_super_balance() ? 0u : REC_SUPER_RING_BUFF)) |
           (settings_legacy_gear_levels() ? 0u : REC_ROSTER_LEVEL_BUFF) |
-          (settings_test_ring_thresholds() ? 0u : REC_RELEASE_THRESHOLDS));
+          (settings_test_ring_thresholds() ? 0u : REC_RELEASE_THRESHOLDS) |
+          (settings_legacy_super_top_speed() ? 0u : REC_SUPER_TOP_SPEED));
     float k = settings_game_k();  /* the game's camera aspect (an online session's: the room's) */
     uint32_t kb;
     memcpy(&kb, &k, 4);
@@ -156,6 +157,7 @@ static int rep_open(const char* path) {
     settings_fix_legacy_super_balance((super_flags & REC_BALANCED_SUPER) && !(super_flags & REC_SUPER_RING_BUFF));
     settings_fix_legacy_gear_levels(!(super_flags & REC_ROSTER_LEVEL_BUFF));
     settings_fix_test_ring_thresholds(!(super_flags & REC_RELEASE_THRESHOLDS));
+    settings_fix_legacy_super_top_speed(!(super_flags & REC_SUPER_TOP_SPEED));
     uint32_t kb = get32(h + 20);
     if (kb) {  /* the recorded camera aspect: game state */
         float k;

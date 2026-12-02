@@ -34,7 +34,7 @@ static const SuperRingTune k_super_rings_legacy   = {200u, 300u, 25u, 50u};
 static const SuperRingTune k_super_rings_classic  = {200u, 300u, 75u, 0u};
 
 static const SuperTune k_super_balanced = {
-    {186.0f, 190.0f, 195.0f}, {102.0f, 105.0f, 108.0f}, {270.0f, 280.0f, 300.0f},
+    {206.0f, 205.0f, 205.0f}, {102.0f, 105.0f, 108.0f}, {270.0f, 280.0f, 300.0f},
     0, 45u, 10u,
     0u, 1u, 0u, 0u,               /* no smashed-object / air rewards, no spin turns */
     0u, 1u,                       /* no grinding */
@@ -52,8 +52,14 @@ static const SuperTune k_super_classic = {   /* v0.9.0 */
 int settings_super_classic(void);  /* settings.c: the option, or the room's / recording's value */
 int settings_legacy_super_balance(void);  /* playback of older balanced recordings */
 int settings_test_ring_thresholds(void);
+int settings_legacy_super_top_speed(void);
 static inline const SuperTune* super_tune(void) {
     return settings_super_classic() ? &k_super_classic : &k_super_balanced;
+}
+
+static inline float super_top_speed(const SuperTune* tune, int tier) {
+    static const float legacy_top[] = {186.0f, 190.0f, 195.0f};
+    return tune == &k_super_balanced && settings_legacy_super_top_speed() ? legacy_top[tier] : tune->top[tier];
 }
 
 static inline const SuperRingTune* super_ring_tune(void) {

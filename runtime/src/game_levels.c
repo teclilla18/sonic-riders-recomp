@@ -46,7 +46,7 @@ static const float k_drift[3] = {1.0f, 1.10f, 1.25f};
  * Ratios preserve stat mods; always multiply the captured unscaled field, including the Base tier. */
 static float k_super(int f, int ext) {  /* super_tuning.h: the balanced or classic preset */
     const SuperTune* t = super_tune();
-    return f == 0 ? t->top[ext] / 182.0f : f == 1 ? t->drift[ext] / 100.0f : t->boost[ext] / 250.0f;
+    return f == 0 ? super_top_speed(t, ext) / 182.0f : f == 1 ? t->drift[ext] / 100.0f : t->boost[ext] / 250.0f;
 }
 
 #define BLK3 0x94Cu  /* the third (Lv. 3) stat block */

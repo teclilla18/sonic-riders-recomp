@@ -130,7 +130,7 @@ ChatLine g_chat_lines[24];
 unsigned g_chat_count;
 char g_chat_pending[ROOM_CHAT_BYTES + 1], g_chat_status[96];
 bool g_chat_open, g_chat_focus, g_chat_type_focus, g_chat_muted;
-bool g_chat_notice;
+bool g_chat_notice, g_chat_send_requested;
 #ifdef __SWITCH__
 bool g_chat_use_plus;
 #endif
@@ -1179,7 +1179,7 @@ static void lobby_chat_box() {
 #elif defined(__ANDROID__)
     constexpr const char* shortcut = "Tap the chat bubble to open Game Chat";
 #elif !defined(SR_IOS)
-    constexpr const char* shortcut = "Double-tap BACK will open Game Chat";
+    constexpr const char* shortcut = "Press \"/\" key for keyboard or \"BACK\" on controller to open Game Chat";
 #endif
 #ifndef SR_IOS
     const ImVec4 gold(1.0f, 0.82f, 0.27f, 1.0f);
@@ -1658,7 +1658,7 @@ void banner_box() {
 }
 
 void close_room_chat() {
-    g_chat_open = false;
+    g_chat_open = g_chat_send_requested = false;
     g_chat_notice_until.store(0);
     g_gate = true;
 #if !defined(__SWITCH__) && !defined(__SWITCH2__)
@@ -1754,6 +1754,8 @@ void room_chat_keyboard() {
 void room_chat_window() {
     if (!g_chat_open) return;
     const bool focus = g_chat_focus;
+    const bool controller_send = g_chat_send_requested;
+    g_chat_send_requested = false;
 #if !defined(__ANDROID__) && !defined(__SWITCH__) && !defined(__SWITCH2__)
     const bool type_focus = g_chat_type_focus;
 #endif
@@ -1799,7 +1801,7 @@ void room_chat_window() {
         const bool send = room_chat_input(type_focus);
         room_chat_keyboard();
 #endif
-        if (send && queue_room_chat(g_chat_draft)) {
+        if ((send || controller_send) && queue_room_chat(g_chat_draft)) {
             g_chat_draft[0] = 0;
 #if !defined(__ANDROID__) && !defined(__SWITCH__) && !defined(__SWITCH2__)
             g_chat_type_focus = g_chat_ime;
@@ -2188,9 +2190,10 @@ int overlay_take_quit_request(void) {
 
 int overlay_input(unsigned held) {
     if (online_loading()) return 1;
+    const uint32_t room = g_chat_room.load();
+#if defined(__SWITCH__) || defined(__ANDROID__) || defined(SR_IOS)
     static uint64_t menu_tap_ns;
     static uint32_t tap_room;
-    const uint32_t room = g_chat_room.load();
     if (g_open || g_chat_open || !room || room != tap_room) menu_tap_ns = 0;
     if (!g_open && !g_chat_open && room && (held & ~g_prev & OV_MENU)) {
         const uint64_t now = platform_now_ns();
@@ -2203,6 +2206,21 @@ int overlay_input(unsigned held) {
         menu_tap_ns = now;
         tap_room = room;
     }
+#else
+    static uint32_t tap_room;
+    if (g_open || g_chat_open || !room || room != tap_room) tap_room = 0;
+    if (!g_open && !g_chat_open && room) {
+        if (held & ~g_prev & OV_CHAT_OPEN) tap_room = room;
+        // Open on release so a held Back button can still open Settings.
+        if (tap_room && (g_prev & ~held & OV_CHAT_OPEN)) {
+            tap_room = 0;
+            g_menu_since = 0;
+            g_prev = held;
+            overlay_chat_open();
+            return 1;
+        }
+    }
+#endif
     if (g_chat_open || online_lobby_visible()) {
         init();
         unsigned changed = held ^ g_prev;
@@ -2213,6 +2231,7 @@ int overlay_input(unsigned held) {
         }
         if (g_chat_open && !g_chat_muted) {
             const unsigned pressed = changed & held;
+            if (pressed & OV_CHAT_SEND) g_chat_send_requested = true;
 #if !defined(__SWITCH__) && !defined(__SWITCH2__)
             if (g_chat_ime) {
                 ImGuiIO& io = ImGui::GetIO();

@@ -96,6 +96,8 @@ int settings_super_classic_setting(void);  /* this machine's own choice */
 void settings_fix_super_classic(int on);
 int settings_legacy_super_balance(void);
 void settings_fix_legacy_super_balance(int on);
+int settings_legacy_super_top_speed(void);
+void settings_fix_legacy_super_top_speed(int on);
 int settings_legacy_gear_levels(void);
 void settings_fix_legacy_gear_levels(int on);
 int settings_test_ring_thresholds(void); /* recordings from the pre-release balance builds */
