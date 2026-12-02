@@ -146,7 +146,7 @@ Updating? Stable versions update with one press of **UPDATE NOW** in the app (th
 | a modded **Nintendo Switch** / Lite / OLED | `SonicRiders-Switch-Setup-<version>.zip` from the [latest release](../../releases/latest) | [Picture booklet](https://teclilla18.github.io/sonic-riders-recomp/install-switch.html) · [Install on Switch](docs/INSTALL.md#install-on-switch) |
 | a **Windows PC** | `SonicRiders-PC-Setup-<version>.zip` | [Install on PC](docs/INSTALL.md#install-on-pc) |
 | an **Android phone** (64-bit, Android 11+) | `SonicRiders-Android-Setup-<version>.zip` | [Install on Android](docs/INSTALL.md#install-on-android) |
-| an **Android phone, no PC needed** (beta, 64-bit) | [v0.10.2 standalone installer](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.10.2) · Use the PC-assisted Android setup above for v0.12.0 rooms. | [How it works](docs/ANDROID-NO-PC.md) |
+| an **Android phone, no PC needed** (beta, 64-bit) | [v0.12.0 standalone installer](https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.12.0/RidersRebuilt-Android-NoPC-64bit-v0.12.0.zip) · [Previous standalone releases](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.10.2) | [How it works](docs/ANDROID-NO-PC.md) |
 | **Linux** or a **Steam Deck** | `SonicRiders-Linux-Setup-<version>.zip` | [Install on Linux / Steam Deck](docs/INSTALL.md#install-on-linux--steam-deck) |
 | an **iPhone** or **iPad** (built on a Mac) | [v0.9.0 iOS setup](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.9.0) (offline) | [Install on iPhone / iPad](docs/INSTALL.md#install-on-iphone--ipad) |
 

@@ -10,6 +10,8 @@
 - Known issues: misplaced HUD elements in 3–4 player rooms, experimental Switch 2 online, stage freezes on some PowerVR Android phones (#45). The #42 reporter played Free Race and Story on the Mali test build. The smallest necessary subset of safe-mode settings is still unknown.
 - Keep existing GitHub releases so their download counts are preserved.
 
+The v0.12.0 64-bit Android No-PC installer and matching source are available on the release. Its S23 fresh build and in-place rebuild passed, all five checked user files were preserved, and the Windows/S23 race matched 5,400 input and checksum records.
+
 ## Next tests and open work
 
 - Race Room message controls are ready on local Worker and website branches. Game Dev can edit or delete posts from the browser that sent them. Chat shows each post's original time in the reader's local time zone.
