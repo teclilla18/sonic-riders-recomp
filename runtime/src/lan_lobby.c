@@ -530,7 +530,7 @@ static void relay_step(uint64_t now) {
     const RelayInfo* r=relay_poll();
     if (r->state==RELAY_FAILED) { fail(r->error); return; }
     if (r->state!=RELAY_ONLINE) return;
-    if (!relay_seated && r->in_room && v.state==LAN_IDLE) {
+    if (!relay_seated && r->in_room && r->room_state==RELAY_ROOM_OPEN && v.state==LAN_IDLE) {
         relay_seated=1;
         if (r->seat==0) { /* we host: the room's other seats join us through the server */
             v.state=LAN_HOSTING; v.me=0; v.players=1; tick=0;

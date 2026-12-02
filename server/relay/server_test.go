@@ -234,6 +234,110 @@ func TestStartCountsAndBackToRoom(t *testing.T) {
 	}
 }
 
+func partyHello(compat uint64, id byte, cookie []byte, resume uint64) []byte {
+	p := hello(compat, id, "Player", cookie)
+	const capabilities = headerSize + 8 + buildSize + 16 + nameSize + 1 + cookieSize
+	p[capabilities] = 7
+	binary.LittleEndian.PutUint64(p[capabilities+1:], resume)
+	return p
+}
+
+func (h *harness) partyHandshake(a netip.AddrPort, id byte, resume uint64) []byte {
+	h.t.Helper()
+	h.s.Handle(partyHello(7, id, nil, resume), a, h.now)
+	got := h.take(a)
+	if len(got) != 1 || got[0].b[3] != tCookie {
+		h.t.Fatalf("expected a cookie, got %v", got)
+	}
+	return partyHello(7, id, got[0].b[4:], resume)
+}
+
+func (h *harness) partyConnect(a netip.AddrPort, hello []byte) *client {
+	h.t.Helper()
+	h.s.Handle(hello, a, h.now)
+	c := &client{h: h, a: a}
+	if welcome := c.last(tWelcome); welcome != nil {
+		c.token = binary.LittleEndian.Uint64(welcome[4:])
+		return c
+	}
+	h.t.Fatal("expected a welcome")
+	return nil
+}
+
+func TestPartyReturnReopensSameRoom(t *testing.T) {
+	h := newHarness(t)
+	host := h.partyConnect(addr(1), h.partyHandshake(addr(1), 1, 0))
+	guest := h.partyConnect(addr(2), h.partyHandshake(addr(2), 2, 0))
+	host.send(tCreate, create(true, 4)...)
+	id := host.last(tRoom)[4:8]
+	join := append([]byte{0}, id...)
+	guest.send(tJoin, join...)
+	host.send(tStart, 1)
+	next := h.connect(3, 7, "New player")
+	next.send(tJoinRequest, id...)
+	for _, member := range []*client{host, guest} {
+		notice := member.last(tJoinNotice)
+		if len(notice) != 9+nameSize || notice[8+nameSize] != partyReturnFlag {
+			t.Fatal("join request did not advertise the party return")
+		}
+	}
+	guest.send(tReturnRoom, id...)
+	if e := guest.last(tError); e == nil || binary.LittleEndian.Uint16(e[4:]) != errNotHost {
+		t.Fatal("non-host started a party return")
+	}
+	host.send(tReturnRoom, id...)
+	if host.last(tReturnRoom) == nil || guest.last(tReturnRoom) == nil {
+		t.Fatal("party was not notified")
+	}
+	next.send(tJoin, join...)
+	if next.last(tError) == nil || h.s.Counts().PublicRooms != 0 {
+		t.Fatal("room accepted new players before the party returned")
+	}
+	// A cookie and a claimed player id are insufficient without the seat's old token.
+	wrong := h.partyHandshake(addr(4), 2, host.token)
+	h.s.Handle(wrong, addr(4), h.now)
+	if e := (&client{h: h, a: addr(4)}).last(tError); e == nil {
+		t.Fatal("incorrect seat token was accepted")
+	}
+	resume := h.partyHandshake(addr(5), 1, host.token)
+	newHost := h.partyConnect(addr(5), resume)
+	retry := h.partyConnect(addr(5), resume)
+	if retry.token != newHost.token || h.s.Counts().PublicRooms != 0 {
+		t.Fatal("duplicate handshake replaced the new host or opened the room early")
+	}
+	newGuest := h.partyConnect(addr(6), h.partyHandshake(addr(6), 2, guest.token))
+	r := h.s.rooms[binary.LittleEndian.Uint32(id)]
+	if r == nil || r.state != roomOpen || r.host().token != newHost.token || r.members[1].token != newGuest.token {
+		t.Fatal("the original room and seats were not restored")
+	}
+	next.send(tJoin, join...)
+	if r.members[2] == nil || r.members[2].token != next.token {
+		t.Fatal("the reopened public room did not fill the next seat")
+	}
+}
+
+func TestPartyReturnReleasesMissingGuest(t *testing.T) {
+	h := newHarness(t)
+	host := h.partyConnect(addr(1), h.partyHandshake(addr(1), 1, 0))
+	guest := h.partyConnect(addr(2), h.partyHandshake(addr(2), 2, 0))
+	host.send(tCreate, create(false, 4)...)
+	room := host.last(tRoom)
+	guest.send(tJoin, append([]byte{1}, append([]byte(roomCode(room)), 0)...)...)
+	host.send(tStart, 1)
+	host.send(tReturnRoom, room[4:8]...)
+	if guest.last(tReturnRoom) == nil {
+		t.Fatal("private room guest was not notified")
+	}
+	newHost := h.partyConnect(addr(5), h.partyHandshake(addr(5), 1, host.token))
+	h.now = h.now.Add(partyReturnTimeout)
+	newHost.send(tKeepalive)
+	h.s.Tick(h.now)
+	r := h.s.rooms[binary.LittleEndian.Uint32(room[4:])]
+	if r == nil || r.state != roomOpen || r.public || r.code != roomCode(room) || r.members[1] != nil {
+		t.Fatal("private room lost its code or kept an expired seat")
+	}
+}
+
 func TestJoinRequestLeavesRaceRosterIntact(t *testing.T) {
 	h := newHarness(t)
 	host := h.connect(1, 7, "Host")

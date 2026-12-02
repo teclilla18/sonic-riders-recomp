@@ -51,6 +51,9 @@ static void nonblocking(Sock s) {
     u_long nb = 1; ioctlsocket(s, FIONBIO, &nb);
 #else
     fcntl(s, F_SETFL, fcntl(s, F_GETFL, 0) | O_NONBLOCK);
+#ifdef __linux__
+    fcntl(s, F_SETFD, FD_CLOEXEC); /* release the old relay socket when Online re-execs */
+#endif
 #endif
 }
 static struct sockaddr_in addr4(uint32_t ip, int port) {

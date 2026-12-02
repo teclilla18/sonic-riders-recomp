@@ -95,11 +95,18 @@ type Session struct {
 	joinNotices bool
 	roomChat    bool
 	lastChat    time.Time
+
+	partyReturn  bool
+	returning    bool
+	resumedWith  uint64
+	returnNotice time.Time
 }
 
 const (
 	roomOpen            = 0
 	roomRacing          = 1
+	roomReturning       = 2
+	partyReturnTimeout  = 90 * time.Second
 	joinRequestCooldown = 90 * time.Second
 )
 
@@ -116,6 +123,7 @@ type Room struct {
 	members [maxSeats]*Session
 
 	lastJoinNotice time.Time
+	returnUntil    time.Time
 }
 
 func (r *Room) count() int {
@@ -216,7 +224,7 @@ func (s *Server) Counts() Counts {
 	for _, r := range s.rooms {
 		if r.state == roomRacing {
 			c.PlayersRacing += r.count()
-		} else if r.public && r.count() < r.seats {
+		} else if r.state == roomOpen && r.public && r.count() < r.seats {
 			c.PublicRooms++
 		}
 	}
@@ -260,12 +268,20 @@ func (s *Server) Handle(p []byte, from netip.AddrPort, now time.Time) {
 	}
 	ss.last = now
 	body := p[headerSize+tokenSize:]
+	if ss.returning {
+		// Retransmit the handoff on old race traffic. Do not relay it into the new lobby.
+		s.notifyReturn(ss, now)
+		return
+	}
 	switch t {
 	case tKeepalive:
 		if len(body) >= 2 {
 			ss.rttMs = int(binary.LittleEndian.Uint16(body))
 		}
 		s.send(from, s.countsBody(newPacket(tCounts)).b)
+		if ss.resumedWith != 0 && ss.room != nil && ss.room.state != roomRacing {
+			s.sendRoom(ss.room, ss.seat, ss)
+		}
 	case tCreate:
 		s.create(ss, body)
 	case tList:
@@ -276,6 +292,8 @@ func (s *Server) Handle(p []byte, from netip.AddrPort, now time.Time) {
 		s.requestJoin(ss, body, now)
 	case tChatSend:
 		s.roomChat(ss, body, now)
+	case tReturnRoom:
+		s.returnRoom(ss, body, now)
 	case tLeave:
 		s.leave(ss, errHostLeft)
 	case tReady:
@@ -326,22 +344,54 @@ func (s *Server) hello(p []byte, from netip.AddrPort, now time.Time) {
 		s.send(from, w.b)
 		return
 	}
+	capabilities := p[cookieOffset+cookieSize]
+	resume := binary.LittleEndian.Uint64(p[cookieOffset+cookieSize+1:])
+	if old := s.byAddr[from]; old != nil && resume != 0 && old.resumedWith == resume &&
+		old.id == id && old.compat == compat {
+		old.last = now
+		s.welcome(old)
+		return
+	}
+	var previous *Session
+	if old := s.sessions[resume]; capabilities&4 != 0 && old != nil && old.returning &&
+		old.id == id && old.compat == compat && now.Before(old.room.returnUntil) {
+		previous = old
+	}
 	if old := s.byAddr[from]; old != nil { // the same address says hello again (the game restarted)
-		s.drop(old)
+		if old != previous {
+			if old.returning {
+				s.sendErr(from, errBusy, "This player is already returning to a room.")
+				return
+			}
+			s.drop(old)
+		}
 	}
 	for _, o := range s.sessions { // the same player from a new address (a phone changed networks)
 		if o.id == id {
-			s.drop(o)
+			if o != previous {
+				if o.returning {
+					s.sendErr(from, errBusy, "This player is already returning to a room.")
+					return
+				}
+				s.drop(o)
+			}
 			break
 		}
 	}
-	if len(s.sessions) >= s.lim.MaxSessions || s.perIP[from.Addr()] >= s.lim.SessionsPerIP {
+	sessionCount, ipCount := len(s.sessions), s.perIP[from.Addr()]
+	if previous != nil {
+		sessionCount--
+		if previous.addr.Addr() == from.Addr() {
+			ipCount--
+		}
+	}
+	if sessionCount >= s.lim.MaxSessions || ipCount >= s.lim.SessionsPerIP {
 		s.sendErr(from, errBusy, "The online server is full right now. Try again in a few minutes.")
 		return
 	}
-	capabilities := p[cookieOffset+cookieSize]
 	ss := &Session{token: randU64(), addr: from, id: id, name: name, compat: compat, build: build,
-		platform: platform, last: now, joinNotices: capabilities&1 != 0, roomChat: capabilities&2 != 0}
+		platform: platform, last: now, joinNotices: capabilities&1 != 0, roomChat: capabilities&2 != 0,
+		partyReturn: capabilities&4 != 0}
 	for s.sessions[ss.token] != nil || ss.token == 0 {
 		ss.token = randU64()
 	}
@@ -349,14 +399,35 @@ func (s *Server) hello(p []byte, from netip.AddrPort, now time.Time) {
 	s.byAddr[from] = ss
 	s.perIP[from.Addr()]++
 	delete(s.pre, from)
+	if previous != nil {
+		s.forget(previous)
+		ss.room, ss.seat, ss.name, ss.resumedWith = previous.room, previous.seat, previous.name, resume
+		ss.room.members[ss.seat] = ss
+	}
+	s.welcome(ss)
+	if previous != nil {
+		s.finishReturn(ss.room, now)
+	}
+}
+
+func (s *Server) welcome(ss *Session) {
 	w := newPacket(tWelcome).u64(ss.token).u8(byte(s.lim.KeepaliveSecond))
-	s.send(from, s.countsBody(w).b)
+	s.send(ss.addr, s.countsBody(w).b)
+	if ss.room != nil {
+		s.sendRoom(ss.room, ss.seat, ss)
+	}
 }
 
 func (s *Server) drop(ss *Session) {
 	s.leave(ss, errHostLeft)
+	s.forget(ss)
+}
+
+func (s *Server) forget(ss *Session) {
 	delete(s.sessions, ss.token)
-	delete(s.byAddr, ss.addr)
+	if s.byAddr[ss.addr] == ss {
+		delete(s.byAddr, ss.addr)
+	}
 	if s.perIP[ss.addr.Addr()]--; s.perIP[ss.addr.Addr()] <= 0 {
 		delete(s.perIP, ss.addr.Addr())
 	}
@@ -415,26 +486,36 @@ func (s *Server) create(ss *Session, b []byte) {
 // platform u8, name (21). Sent to every member whenever the room changes.
 func (s *Server) roomState(r *Room) {
 	for seat, m := range r.members {
-		if m == nil {
+		if m != nil && !m.returning {
+			s.sendRoom(r, seat, m)
+		}
+	}
+}
+
+func (s *Server) sendRoom(r *Room, seat int, m *Session) {
+	w := newPacket(tRoom).u32(r.id).str(r.code, codeLen+1).u8(byte(seat)).u8(r.state).u8(byte(r.seats)).u32(r.rules).u8(byte(r.count()))
+	for _, o := range r.members {
+		if o == nil {
+			w.u8(0).u8(0).u8(0).str("", nameSize)
 			continue
 		}
-		w := newPacket(tRoom).u32(r.id).str(r.code, codeLen+1).u8(byte(seat)).u8(r.state).u8(byte(r.seats)).u32(r.rules).u8(byte(r.count()))
-		for _, o := range r.members {
-			if o == nil {
-				w.u8(0).u8(0).u8(0).str("", nameSize)
-				continue
-			}
-			rd := byte(0)
-			if o.ready {
-				rd = 1
-			}
-			w.u8(1).u8(rd).u8(o.platform).str(o.name, nameSize)
+		rd := byte(0)
+		if o.ready {
+			rd = 1
 		}
-		if m.roomChat {
-			w.u8(roomChatFlag)
-		}
-		s.send(m.addr, w.b)
+		w.u8(1).u8(rd).u8(o.platform).str(o.name, nameSize)
 	}
+	if m.roomChat || m.partyReturn {
+		flags := byte(0)
+		if m.roomChat {
+			flags |= roomChatFlag
+		}
+		if m.partyReturn && r.canReturn() {
+			flags |= partyReturnFlag
+		}
+		w.u8(flags)
+	}
+	s.send(m.addr, w.b)
 }
 
 // LIST: page u8. ROOMS: total u16, page u8, n u8, then per room: id u32, host name (21), players u8, seats u8,
@@ -446,7 +527,7 @@ func (s *Server) list(ss *Session, b []byte) {
 	}
 	var rs []*Room
 	for _, r := range s.rooms {
-		if r.public && r.host() != nil {
+		if r.public && r.host() != nil && r.state != roomReturning {
 			rs = append(rs, r)
 		}
 	}
@@ -545,10 +626,15 @@ func (s *Server) requestJoin(ss *Session, b []byte, now time.Time) {
 		s.sendErr(ss.addr, errBusy, "This room already received a request. Try again in a moment.")
 	default:
 		s.lastJoinRequest[ss.id], r.lastJoinNotice = now, now
-		notice := newPacket(tJoinNotice).u32(r.id).str(ss.name, nameSize).b
+		notice := newPacket(tJoinNotice).u32(r.id).str(ss.name, nameSize)
+		canReturn := r.canReturn()
 		for _, member := range r.members {
 			if member != nil && member.joinNotices {
-				s.send(member.addr, notice)
+				packet := notice.b
+				if member.partyReturn && canReturn {
+					packet = append(packet, partyReturnFlag)
+				}
+				s.send(member.addr, packet)
 			}
 		}
 		s.send(ss.addr, newPacket(tJoinRequest).u32(r.id).b)
@@ -593,6 +679,8 @@ func (s *Server) joinRoom(ss *Session, r *Room) bool {
 		s.sendErr(ss.addr, errVersion, "This room uses another version of Riders Rebuilt ("+r.build+"). Both players need the same version.")
 	case r.state == roomRacing:
 		s.sendErr(ss.addr, errRacing, "This room is racing right now. Try again when the race ends.")
+	case r.state == roomReturning:
+		s.sendErr(ss.addr, errBusy, "The party is returning to its lobby. Try again shortly.")
 	case r.count() >= r.seats:
 		s.sendErr(ss.addr, errFull, "This room is full.")
 	default:
@@ -618,11 +706,16 @@ func (s *Server) leave(ss *Session, why uint16) {
 		return
 	}
 	ss.room, ss.ready = nil, false
+	ss.returning = false
 	r.members[ss.seat] = nil
 	if ss.seat == 0 {
 		for i, m := range r.members {
 			if m != nil {
+				if m.returning {
+					s.forget(m)
+				}
 				m.room, m.ready = nil, false
+				m.returning = false
 				r.members[i] = nil
 				s.sendErr(m.addr, why, "The host closed the room.")
 			}
@@ -647,6 +740,9 @@ func (s *Server) start(ss *Session, b []byte, now time.Time) {
 		s.sendErr(ss.addr, errNotHost, "Only the host can start the race.")
 		return
 	}
+	if r.state == roomReturning {
+		return
+	}
 	if b[0] == 1 && r.state == roomOpen {
 		if r.count() < 2 {
 			s.sendErr(ss.addr, errBadRequest, "Wait for another player to join.")
@@ -663,6 +759,68 @@ func (s *Server) start(ss *Session, b []byte, now time.Time) {
 			}
 		}
 	}
+	s.roomState(r)
+}
+
+// RETURN_ROOM is authenticated with the current session token. Each member proves ownership
+// of the same token in its next cookie handshake before the relay moves the reserved seat.
+func (s *Server) returnRoom(ss *Session, body []byte, now time.Time) {
+	r := ss.room
+	if len(body) != 4 || r == nil || binary.LittleEndian.Uint32(body) != r.id || r.state != roomRacing {
+		return
+	}
+	if ss.seat != 0 {
+		s.sendErr(ss.addr, errNotHost, "Only the host can return the party to the lobby.")
+		return
+	}
+	if !r.canReturn() {
+		s.sendErr(ss.addr, errVersion, "Everyone needs a build with party return before you can return together.")
+		return
+	}
+	r.state, r.returnUntil = roomReturning, now.Add(partyReturnTimeout)
+	for _, m := range r.members {
+		if m != nil {
+			m.returning, m.ready = true, false
+			m.returnNotice = time.Time{}
+			s.notifyReturn(m, now)
+		}
+	}
+}
+
+func (r *Room) canReturn() bool {
+	for _, m := range r.members {
+		if m != nil && !m.partyReturn {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *Server) notifyReturn(ss *Session, now time.Time) {
+	if now.Sub(ss.returnNotice) < 250*time.Millisecond {
+		return
+	}
+	ss.returnNotice = now
+	s.send(ss.addr, newPacket(tReturnRoom).u32(ss.room.id).b)
+}
+
+func (s *Server) finishReturn(r *Room, now time.Time) {
+	for _, m := range r.members {
+		if m != nil && m.returning && now.Before(r.returnUntil) {
+			return
+		}
+	}
+	if host := r.host(); host != nil && host.returning {
+		s.drop(host)
+		return
+	}
+	for i, m := range r.members {
+		if m != nil && m.returning {
+			s.forget(m)
+			r.members[i] = nil
+		}
+	}
+	r.state, r.returnUntil = roomOpen, time.Time{}
 	s.roomState(r)
 }
 
@@ -731,6 +889,9 @@ func (s *Server) data(ss *Session, b []byte) {
 		s.refuse("data outside a room or too long", b)
 		return
 	}
+	if r.state == roomReturning {
+		return
+	}
 	mask := b[0]
 	out := newPacket(tFrom).u8(byte(ss.seat)).raw(b[1:]).b
 	for i, m := range r.members {
@@ -742,12 +903,21 @@ func (s *Server) data(ss *Session, b []byte) {
 
 // Tick removes silent sessions, ends searches that ran too long, and rotates the cookie key hourly.
 func (s *Server) Tick(now time.Time) {
+	for _, r := range s.rooms {
+		if r.state == roomReturning {
+			s.finishReturn(r, now)
+		}
+	}
 	for id, last := range s.lastJoinRequest {
 		if now.Sub(last) >= joinRequestCooldown {
 			delete(s.lastJoinRequest, id)
 		}
 	}
 	for _, ss := range s.sessions {
+		if ss.returning {
+			s.notifyReturn(ss, now)
+			continue
+		}
 		if now.Sub(ss.last) > s.lim.SessionTimeout {
 			s.drop(ss)
 		} else if !ss.search.IsZero() && now.Sub(ss.search) > s.lim.SearchTimeout {

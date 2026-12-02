@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #ifdef _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -25,7 +26,7 @@
 extern const char g_build_version[];
 
 enum { T_HELLO = 1, T_COOKIE, T_WELCOME, T_KEEPALIVE, T_COUNTS, T_CREATE = 10, T_ROOM, T_LIST, T_ROOMS, T_JOIN, T_ERROR,
-       T_LEAVE, T_READY, T_START, T_QUICK, T_JOIN_REQUEST, T_JOIN_NOTICE, T_CHAT_SEND, T_CHAT_LINE, T_CHAT_ERROR,
+       T_LEAVE, T_READY, T_START, T_QUICK, T_JOIN_REQUEST, T_JOIN_NOTICE, T_CHAT_SEND, T_CHAT_LINE, T_CHAT_ERROR, T_RETURN_ROOM,
        T_DATA = 30, T_FROM };
 enum { HELLO_SIZE = 128, BUILD = 40, COOKIE = 16, CODE = 10, VIRT_NET = 0x7F580000u /* 127.88.0.0 */, VIRT_PORT = 7777 };
 
@@ -34,6 +35,9 @@ static struct sockaddr_in server;
 static char server_name[128], my_name[RELAY_NAME];
 static uint8_t cookie[COOKIE], player_id[16];
 static uint64_t token, hello_last, keep_last, keep_sent, heard, started;
+static uint64_t resume_token, return_attempt, return_sent;
+static char resume_server[sizeof server_name];
+static _Atomic int return_allowed, return_requested, return_ready;
 static _Atomic int resolved; /* 0 resolving, 1 done, -1 failed */
 static uint32_t resolved_ip; static int resolved_port;
 static unsigned data_out, data_in, data_drop; static uint64_t stats_last; /* SR_RELAYLOG=1: every 5 s */
@@ -41,6 +45,7 @@ static unsigned data_out, data_in, data_drop; static uint64_t stats_last; /* SR_
 const char* relay_default_server(void) {
     const char* e = getenv("SR_RELAY");
     if (e && *e) return e;
+    if (resume_token && resume_server[0]) return resume_server;
     return "129.158.207.246:7790"; /* the Riders Rebuilt relay (Oracle Cloud US East, reserved address; user OK 2026-12-01) */
 }
 
@@ -72,13 +77,17 @@ static void random_bytes(uint8_t* b, int n) {
 
 /* An anonymous id kept next to settings.ini: the server uses it only to replace this device's older session (a
  * phone that changed networks). Other players never see it. */
-static void load_player_id(void) {
-    char path[512];
-    snprintf(path, sizeof path, "%s", platform_settings_path());
+static void relay_file(char path[512], const char* filename) {
+    snprintf(path, 512, "%s", platform_settings_path());
     char* slash = strrchr(path, '/'); char* back = strrchr(path, '\\');
     if (back > slash) slash = back;
-    if (slash) snprintf(slash + 1, sizeof path - (slash + 1 - path), "online_id.txt");
-    else snprintf(path, sizeof path, "online_id.txt");
+    if (slash) snprintf(slash + 1, 512 - (slash + 1 - path), "%s", filename);
+    else snprintf(path, 512, "%s", filename);
+}
+
+static void load_player_id(void) {
+    char path[512];
+    relay_file(path, "online_id.txt");
     FILE* f = fopen(path, "rb");
     char hex[40] = {0};
     if (f) { size_t n = fread(hex, 1, 32, f); fclose(f); hex[n] = 0; }
@@ -87,6 +96,44 @@ static void load_player_id(void) {
     if (ok) return;
     random_bytes(player_id, 16);
     if ((f = fopen(path, "wb"))) { for (int i = 0; i < 16; i++) fprintf(f, "%02x", player_id[i]); fclose(f); }
+}
+
+int relay_restore_party_ticket(void) {
+    char path[512];
+    relay_file(path, "online-return.bin");
+    FILE* f = fopen(path, "rb");
+    if (!f) return 0;
+    uint8_t bytes[16 + sizeof resume_server];
+    size_t len = fread(bytes, 1, sizeof bytes, f);
+    fclose(f);
+    time_t now = time(NULL);
+    if (len != sizeof bytes || now < 0 || (uint64_t)now >= get64(bytes + 8) ||
+        !get64(bytes) || !memchr(bytes + 16, 0, sizeof resume_server)) {
+        remove(path);
+        return 0;
+    }
+    const char* override = getenv("SR_RELAY");
+    if (override && *override && strcmp(override, (const char*)bytes + 16)) return 0;
+    resume_token = get64(bytes);
+    memcpy(resume_server, bytes + 16, sizeof resume_server);
+    return 1;
+}
+
+static int save_party_ticket(void) {
+    time_t now = time(NULL);
+    if (now < 0) return 0;
+    uint8_t bytes[16 + sizeof resume_server] = {0};
+    put64(bytes, token);
+    put64(bytes + 8, (uint64_t)now + 90);
+    snprintf((char*)bytes + 16, sizeof resume_server, "%s", server_name);
+    char path[512];
+    relay_file(path, "online-return.bin");
+    FILE* f = fopen(path, "wb");
+    if (!f) return 0;
+    size_t written = fwrite(bytes, 1, sizeof bytes, f);
+    if (fclose(f) == 0 && written == sizeof bytes) return 1;
+    remove(path);
+    return 0;
 }
 
 static int platform_code(void) {
@@ -119,7 +166,9 @@ static void send_hello(void) {
     field(b + n, RELAY_NAME, my_name); n += RELAY_NAME;
     b[n++] = (uint8_t)platform_code();
     memcpy(b + n, cookie, COOKIE);
-    b[n + COOKIE] = 3; /* join notices and room chat */
+    b[n + COOKIE] = 7; /* join notices, room chat and party return */
+    if (resume_token && !strcmp(server_name, resume_server))
+        put64(b + n + COOKIE + 1, resume_token);
     send_server(b, HELLO_SIZE);
 }
 
@@ -163,6 +212,7 @@ static int resolve_thread(void* unused) {
 
 static void fail(const char* why) {
     ri.state = RELAY_FAILED;
+    atomic_store(&return_allowed, 0);
     overlay_chat_room(0);
     snprintf(ri.error, sizeof ri.error, "%s", why);
     rt_log("[relay] %s", why);
@@ -224,6 +274,7 @@ const RelayInfo* relay_poll(void) {
 void relay_end(void) {
     if (ri.state == RELAY_ONLINE) send_simple(T_LEAVE, NULL, 0);
     ri.state = RELAY_OFF; ri.in_room = 0; ri.counts_ok = 0;
+    atomic_store(&return_allowed, 0);
     overlay_chat_room(0);
     memset(&server, 0, sizeof server);
 }
@@ -266,10 +317,39 @@ void relay_list(int page) { uint8_t b[1] = {(uint8_t)page}; send_simple(T_LIST, 
 void relay_leave(void) {
     send_simple(T_LEAVE, NULL, 0);
     ri.in_room = 0;
+    atomic_store(&return_allowed, 0);
     overlay_chat_room(0);
 }
 void relay_set_ready(int ready) { uint8_t b[1] = {(uint8_t)(ready != 0)}; send_simple(T_READY, b, 1); }
 void relay_race(int racing) { uint8_t b[1] = {(uint8_t)(racing != 0)}; send_simple(T_START, b, 1); }
+
+int relay_can_return_party(void) { return atomic_load(&return_allowed); }
+int relay_party_return_ready(void) { return atomic_load(&return_ready); }
+void relay_request_party_return(void) {
+    if (relay_can_return_party() && !atomic_exchange(&return_requested, 1))
+        overlay_set_banner("Asking the relay to reopen your lobby...");
+}
+
+void relay_party_return_pump(void) {
+    if (!atomic_load(&return_requested)) {
+        return_attempt = return_sent = 0;
+        return;
+    }
+    uint64_t now = platform_now_ns();
+    if (!return_attempt) return_attempt = now;
+    if (now - return_attempt > 4000000000ull) {
+        atomic_store(&return_requested, 0);
+        return_attempt = return_sent = 0;
+        overlay_set_banner("The relay did not confirm the lobby return. Try again.");
+        return;
+    }
+    if (!return_sent || now - return_sent >= 250000000ull) {
+        uint8_t b[4];
+        put32(b, ri.room_id);
+        send_simple(T_RETURN_ROOM, b, sizeof b);
+        return_sent = now;
+    }
+}
 
 void relay_seat_addr(int seat, void* out) {
     struct sockaddr_in* a = out;
@@ -311,6 +391,12 @@ int relay_unwrap(unsigned char* b, int n, void* from_v) {
         if (n >= 4 + 8 + 1 + 16 && ri.state == RELAY_CONNECTING) {
             token = get64(b + 4); counts(b + 13);
             ri.state = RELAY_ONLINE; ri.rtt_ms = (int)((now - hello_last) / 1000000);
+            if (resume_token && !strcmp(server_name, resume_server)) {
+                char path[512];
+                relay_file(path, "online-return.bin");
+                remove(path);
+                resume_token = 0;
+            }
             keep_last = now;
             rt_log("[relay] online: %d players online, %d open public rooms, ping %d ms", ri.players_online,
                    ri.public_rooms, ri.rtt_ms);
@@ -321,9 +407,11 @@ int relay_unwrap(unsigned char* b, int n, void* from_v) {
         return 0;
     case T_ROOM: {
         enum { FIXED = 4 + 4 + 11 + 1 + 1 + 1 + 4 + 1, PER = 3 + RELAY_NAME };
-        if (n < FIXED + RELAY_SEATS * PER) return 0;
+        if (ri.state != RELAY_ONLINE || n < FIXED + RELAY_SEATS * PER) return 0;
         const uint8_t* p = b + 4;
         int first = !ri.in_room;
+        if (!first && ri.room_id == get32(p) && ri.room_state == RELAY_ROOM_OPEN &&
+            p[16] == RELAY_ROOM_RETURNING) return 0;
         ri.room_id = get32(p); text(ri.code, sizeof ri.code, p + 4, 11);
         ri.seat = p[15]; ri.room_state = p[16]; ri.seats = p[17]; ri.count = p[22];
         p = b + FIXED;
@@ -333,6 +421,8 @@ int relay_unwrap(unsigned char* b, int n, void* from_v) {
         ri.in_room = 1; ri.searching = 0;
         const int chat_flag = FIXED + RELAY_SEATS * PER;
         overlay_chat_room(n > chat_flag && (b[chat_flag] & 1) ? ri.room_id : 0);
+        atomic_store(&return_allowed, n > chat_flag && (b[chat_flag] & 2) &&
+                     ri.seat == 0 && ri.room_state != RELAY_ROOM_RETURNING);
         if (first) rt_log("[relay] in %s room %u, seat %d of %d%s%s", ri.code[0] ? "a private" : "a public", ri.room_id,
                           ri.seat + 1, ri.seats, ri.code[0] ? ", code " : "", ri.code);
         return 0;
@@ -360,10 +450,13 @@ int relay_unwrap(unsigned char* b, int n, void* from_v) {
         }
         return 0;
     case T_JOIN_NOTICE:
-        if (n == 8 + RELAY_NAME && ri.in_room && get32(b + 4) == ri.room_id) {
-            char name[RELAY_NAME], notice[128];
+        if ((n == 8 + RELAY_NAME || n == 9 + RELAY_NAME) && ri.in_room && get32(b + 4) == ri.room_id) {
+            char name[RELAY_NAME], notice[160];
             text(name, sizeof name, b + 8, RELAY_NAME);
-            snprintf(notice, sizeof notice, "%s wants to join. To invite them, the host can create a new public room after this race.", name);
+            const char* action = n == 9 + RELAY_NAME && (b[8 + RELAY_NAME] & 2)
+                ? "After the race, the host can use Online > Return to lobby together."
+                : "To invite them, the host can create a new public room after this race.";
+            snprintf(notice, sizeof notice, "%s wants to join. %s", name, action);
             rt_log("[relay] %s", notice);
             overlay_join_notice(notice);
         }
@@ -384,14 +477,29 @@ int relay_unwrap(unsigned char* b, int n, void* from_v) {
             overlay_chat_error(message);
         }
         return 0;
+    case T_RETURN_ROOM:
+        if (n == 8 && ri.in_room && inet_handed() && get32(b + 4) == ri.room_id &&
+            !relay_party_return_ready()) {
+            if (!save_party_ticket()) {
+                overlay_set_banner("Could not save your lobby seat. Check free space before reopening Online.");
+                return 0;
+            }
+            atomic_store(&return_requested, 0);
+            atomic_store(&return_allowed, 0);
+            atomic_store(&return_ready, 1);
+            rt_log("[relay] returning to the same lobby");
+        }
+        return 0;
     case T_ERROR:
         if (n >= 6) {
             ri.error_code = (int)get16(b + 4);
             text(ri.error, sizeof ri.error, b + 6, n - 6);
             if (ri.error_code == 5 /* the host closed the room */) {
                 ri.in_room = 0;
+                atomic_store(&return_allowed, 0);
                 overlay_chat_room(0);
             }
+            if (atomic_exchange(&return_requested, 0)) overlay_set_banner(ri.error);
             if (ri.error_code == 9 /* nobody searching */) ri.searching = 0;
             if (ri.state == RELAY_CONNECTING) fail(ri.error);
             rt_log("[relay] server says (%d): %s", ri.error_code, ri.error);

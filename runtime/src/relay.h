@@ -10,6 +10,7 @@ extern "C" {
 #endif
 enum { RELAY_OFF, RELAY_CONNECTING, RELAY_ONLINE, RELAY_FAILED };
 enum { RELAY_SEATS = 4, RELAY_NAME = 21 };
+enum { RELAY_ROOM_OPEN, RELAY_ROOM_RACING, RELAY_ROOM_RETURNING };
 typedef struct {
     int state;               /* RELAY_* */
     int counts_ok;           /* counts below are from the server (else unknown: never shown as zero) */
@@ -43,6 +44,11 @@ void relay_leave(void);
 void relay_set_ready(int ready);
 void relay_race(int racing);                        /* host: 1 = the race starts, 0 = back in the room */
 void relay_chat_pump(void);                         /* network owner sends the queued overlay message */
+int relay_restore_party_ticket(void);               /* startup, after platform files are available */
+int relay_can_return_party(void);                    /* render thread queries the host's capability */
+void relay_request_party_return(void);               /* render thread queues the host's request */
+int relay_party_return_ready(void);                  /* ticket saved, safe to restart */
+void relay_party_return_pump(void);                  /* network owner sends/retries the request */
 void relay_seat_addr(int seat, void* sockaddr_in_out); /* the virtual address of a seat */
 /* The largest DATA payload the server forwards (server/relay/proto.go maxPayload: keep both equal). */
 enum { RELAY_MAX_PAYLOAD = 1024 };

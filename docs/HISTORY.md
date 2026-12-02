@@ -2792,3 +2792,9 @@ edits, builds, log deletion, rollout or release changes during this handoff.
 - [accepted] The user reported that the installed hardware chat hotfix test went well.
 - [implemented] The main roster reaches level 4 at 100 rings and level 5 at 200. Super Sonic uses his preset's own thresholds. Older replays retain their previous thresholds. The console chat keyboard uses QWERTY with Caps and the room chat panel offers eight quick messages.
 - [tested] The gameplay fixture passed the new threshold boundaries. Both Windows peers reached levels 4 and 5 in a compatibility-16 relay race and matched all 5,400 records. Playback of an older-threshold recording matched all 5,400 checksums.
+
+## 2026-12-02 · Return to the lobby together
+
+- [implemented] The host can end the race and reopen the same room. The relay holds party seats for 90 seconds and reopens spare spots after the party returns. Join-request notices mention this option when every racer supports it.
+- [tested] The relay suite checked seat ownership, retry after a dropped response, expired guest seats, preservation of a private code and admission of a new player. Two Windows clients relaunched and resumed the original room and seats after a local relay return. The original Switch built successfully.
+- [pending] Test the Online forwarder's automatic restart on the original Switch and manual reopen on Switch 2. Test the existing Android and Linux restart paths with a return ticket.

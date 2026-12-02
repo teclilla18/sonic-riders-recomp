@@ -1,6 +1,7 @@
 #include "online_boot.h"
 #include "gx_render.h"
 #include "runtime.h"
+#include "relay.h"
 #include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
@@ -11,7 +12,15 @@ static _Atomic int lobby, loading;
 static char net_spec[96], player[64], other[64];
 int online_boot_args(int argc, char** argv) {
     g_launch_path=argc>0?argv[0]:"";
-    int n=1, wanted=getenv("SR_ONLINE") && atoi(getenv("SR_ONLINE"));
+    int return_to_party = relay_restore_party_ticket();
+    if (return_to_party) {
+#ifdef _WIN32
+        _putenv_s("SR_NET", ""); _putenv_s("SR_NET_NAME", ""); _putenv_s("SR_NET_PEER", "");
+#else
+        unsetenv("SR_NET"); unsetenv("SR_NET_NAME"); unsetenv("SR_NET_PEER");
+#endif
+    }
+    int n=1, wanted=return_to_party || (getenv("SR_ONLINE") && atoi(getenv("SR_ONLINE")));
 #ifdef SR_ONLINE_DEFAULT
     wanted=1; /* dedicated online application, including loaders without argv support */
 #endif

@@ -104,12 +104,14 @@ void platform_log_clocks(void) {
            hz[0]/1000000.0,hz[1]/1000000.0,hz[2]/1000000.0,rc);
 }
 
-/* Not possible on Switch (v0.10.0 / v0.10.1 crashed here): the homebrew loader runs the next NRO in the
- * same process, and the game's threads were still running (Instruction Abort) or, when paused, still held
- * their stacks (the next copy's heap setup failed: Data Abort in malloc). The menu points to the
- * "Sonic Riders Online" entry (sonicriders-online.nro) instead. */
+/* The installed Online forwarder can be restarted by Horizon as a fresh application.
+ * Under Homebrew Menu or title override, restarting that title would open something
+ * else. Never chain-load an NRO into the living process. */
 int platform_restart_online(void) {
-    return 0;
+    u64 program = 0;
+    if (R_FAILED(svcGetInfo(&program, InfoType_ProgramId, CUR_PROCESS_HANDLE, 0)) ||
+        program != 0x010053520D9B0000ull || appletGetAppletType() != AppletType_Application) return 0;
+    return R_SUCCEEDED(appletRestartProgram(NULL, 0));
 }
 
 void platform_init(void) {

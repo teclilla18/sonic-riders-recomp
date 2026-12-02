@@ -32,6 +32,7 @@ const (
 	tChatSend    = 22
 	tChatLine    = 23
 	tChatError   = 24
+	tReturnRoom  = 25
 
 	helloSize    = 128 // HELLO is padded to this: the server never answers with more bytes than it got
 	headerSize   = 4
@@ -44,9 +45,10 @@ const (
 	maxSeats     = 4
 	roomsPerPage = 8
 
-	joinNoticeFlag = 2 // rooms list only: the racing host can display join requests
-	roomChatFlag   = 1 // optional byte after the ROOM member list
-	maxChatBytes   = 160
+	joinNoticeFlag  = 2 // rooms list only: the racing host can display join requests
+	roomChatFlag    = 1 // optional byte after the ROOM member list
+	partyReturnFlag = 2
+	maxChatBytes    = 160
 )
 
 // Error codes sent with tError (the text is for the player; the code is for the game's logic).

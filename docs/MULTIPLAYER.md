@@ -27,6 +27,12 @@ Pick a name on your first visit. Online uses a separate save.
 
 When everyone is in the room and ready, the host selects **Start race**.
 
+### Add someone between races
+
+If a public room is racing and has a free seat, select **Request to join** to notify the host and racers. You can send a request once every 90 seconds. Watch **Open rooms** and select **Join** when the room reopens.
+
+The host can choose **Return to lobby together** in the settings menu’s **Online** tab once the race is over. The same room reopens with the current party, and a private room keeps its code. If your game asks you to reopen **Sonic Riders Online** manually, do it within 90 seconds to reclaim your seat. Once the party is back, wait for the new player before selecting **Start race**.
+
 ### Room chat
 
 In an **Online** room, press **/** or select **Room chat** to chat with the players in that room. Use **Enter** or **Send** to post. During a race, the chat is also available in the settings menu’s **Online** tab. Close chat to resume your controls, or select **Mute chat** to hide it on your device.

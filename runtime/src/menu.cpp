@@ -992,6 +992,21 @@ void tab_online() {
     ImGui::Spacing();
     if (g_chat_room.load() && ImGui::Button("Room chat")) overlay_chat_open();
     if (getenv("SR_NET")) {
+        if (netplay_in_session() && relay_can_return_party()) {
+            if (ImGui::Button("Return to lobby together")) ImGui::OpenPopup("Return the party?");
+            if (ImGui::BeginPopupModal("Return the party?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+                ImGui::TextWrapped("End this race and reopen the same room. The relay holds everyone's seat while they return.");
+                if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+                ImGui::SetItemDefaultFocus();
+                ImGui::SameLine();
+                if (ImGui::Button("Return together")) {
+                    relay_request_party_return();
+                    ImGui::CloseCurrentPopup();
+                    close_menu();
+                }
+                ImGui::EndPopup();
+            }
+        }
 #if defined(__SWITCH__) || defined(__SWITCH2__)
         ImGui::TextWrapped("You are in an online race. To leave, close the app; the others keep racing when "
                            "at least two are left.");
@@ -1165,6 +1180,11 @@ static void server_lobby(const LanLobby* v,bool focus_start) {
             return;
         }
         if (r->state!=RELAY_ONLINE) { ImGui::TextWrapped("Connecting to the online server..."); return; }
+        if (r->in_room && r->room_state == RELAY_ROOM_RETURNING) {
+            ImGui::TextWrapped("Your seat is saved. Waiting for your party to return...");
+            if (ImGui::Button("Leave party")) relay_leave();
+            return;
+        }
         if (r->counts_ok)
             ImGui::Text("%d %s online  |  %d open %s  |  %d racing",r->players_online,r->players_online==1?"player":"players",
                         r->public_rooms,r->public_rooms==1?"room":"rooms",r->players_racing);
@@ -2098,6 +2118,15 @@ int overlay_input(unsigned held) {
 }
 
 const uint8_t* overlay_image(unsigned* version, int box[4]) {
+    static bool party_restart_attempted;
+    if (relay_party_return_ready() && !party_restart_attempted) {
+        party_restart_attempted = true;
+        close_menu();
+        close_room_chat();
+        overlay_set_banner("Reopening your party's lobby...");
+        if (!platform_restart_online())
+            overlay_set_banner("Your seat is saved. Close the game and reopen Sonic Riders Online to rejoin your party.");
+    }
     if (g_chat_open && g_chat_view_room != g_chat_room.load()) close_room_chat();
     static bool was_chat;
     bool chat_changed = was_chat != g_chat_open;

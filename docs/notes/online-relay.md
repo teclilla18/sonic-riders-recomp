@@ -38,16 +38,19 @@ Every packet: `'R' 'R' 1 type`. After the session starts, bytes 4-11 are the ses
 | 16 LEAVE, 17 READY, 18 START, 19 QUICK | client | leave, ready flag, host starts, find a race |
 | 20 JOIN_REQUEST, 21 JOIN_NOTICE | both | request by public room ID, relay acknowledgement, notice to compatible room members with the sender's name |
 | 22 CHAT_SEND, 23 CHAT_LINE, 24 CHAT_ERROR | both | room ID and a single UTF-8 line, relay-stamped sender name, or a sender-only error |
+| 25 RETURN_ROOM | both | room ID u32. Host requests a party return, then the relay tells each racer to rejoin the same room. |
 | 30 DATA | client | seat mask u8 + payload (up to 1,024 bytes): forwarded only to those seats of the same room |
 | 31 FROM | server | sender's seat u8 + payload |
 
-The relay accepts one join request per player and per room every 90 seconds. A request holds no seat. The host can create a new public room after the race, then wait for the requester and returning racers to join.
+The relay accepts one join request per player and per room every 90 seconds. A request holds no seat. The notice points racers to the party return button when everyone supports it. Older clients keep the new-room instructions.
 
 Room chat uses bit 1 in the HELLO capability byte. The relay confirms support with bit 0 in a byte after the ROOM member list. It sends at most one message per second per player to chat-capable room members only. Clients keep a local 24-line history until they leave the room. Chat packets share the relay socket and stay outside the deterministic race input stream.
 
 ### Returning to the lobby together
 
-The current host closes the relay room when leaving. A party return could retain that room and its members while clients finish the race session and reopen Online. The relay would reopen the spare seats once returning racers are ready. Windows, Linux, and Android have a restart path. Both Switch builds need a safe way to stop the game threads and return to Online first, since reloading the NRO in the same process caused crashes.
+With an updated relay and clients, **Return to lobby together** ends the current race session and reserves each seat for 90 seconds. The client saves the old session token and relay address in a short-lived local ticket. It sends the token with a fresh cookie handshake on relaunch. The relay checks the token, player ID and compatibility before moving the seat to the new session. Once everyone returns or their seats expire, the room opens under the original ID and private code. If the host misses the window, the room closes. HELLO bit 2 and ROOM bit 1 advertise support.
+
+Windows, Linux and Android use their existing Online restart path. The original Switch can request a system restart when launched through the installed Online forwarder. Switch Homebrew Menu and current Switch 2 launcher users see a prompt to reopen **Sonic Riders Online** to reclaim the saved seat.
 
 ## Rules the server enforces
 

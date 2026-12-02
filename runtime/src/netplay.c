@@ -348,6 +348,11 @@ static int net_recvfrom(uint8_t* m, int cap, struct sockaddr_in* from) {
         int n = (int)recvfrom(g_sock, (char*)m, cap, 0, (struct sockaddr*)from, &fl);
         if (n < 0) return n;
         int r = relay_unwrap(m, n, from);
+        if (relay_party_return_ready()) {
+            g_net_ended = 1;
+            overlay_chat_room(0);
+            return -1;
+        }
         if (r == 0) continue;
         return r > 0 ? r : n;
     }
@@ -746,7 +751,10 @@ static void net_frame(GcPad* pads) {
             }
         return;
     }
-    if (g_inet) relay_chat_pump();
+    if (g_inet) {
+        relay_chat_pump();
+        relay_party_return_pump();
+    }
     uint32_t f = g_frame + 1;
     GcPad local;
     input_get_pad(0, &local);
