@@ -364,7 +364,9 @@
         drawRoom(id, info);
       } else {
         lobby.hidden = true;
+        const openingChat = board.hidden && location.hash === '#race-public-title';
         board.hidden = false;
+        if (openingChat) byId('race-public-title').scrollIntoView({ behavior: 'instant' });
       }
       if (connectionFailed || !status.hasAttribute('data-error')) showStatus('Connected as ' + rider);
       connectionFailed = false;
@@ -552,6 +554,9 @@
       other.tabIndex = selected ? 0 : -1;
       byId(other.getAttribute('aria-controls')).hidden = !selected;
     }
+  }
+  for (const link of document.querySelectorAll('a[href$="#race-public-title"]')) {
+    link.addEventListener('click', () => showTab(byId('race-tab-room')));
   }
   for (const tab of tabs) {
     tab.addEventListener('click', () => showTab(tab));

@@ -7,7 +7,7 @@
   var RAW = 'https://raw.githubusercontent.com/' + REPO + '/main/';
   var FILES = {
     switch2: /Switch2.*\.zip$/, switch: /^SonicRiders-Switch-Setup-.*\.zip$/, pc: /PC-Setup.*\.zip$/,
-    android: /Android-Setup.*\.zip$/, 'android-nopc': /Android-NoPC.*\.zip$/, linux: /Linux-Setup.*\.zip$/, ios: /iOS-Setup.*\.zip$/
+    android: /Android-Setup.*\.zip$/, 'android-nopc': /Android-NoPC-v[0-9.]+\.zip$/, linux: /Linux-Setup.*\.zip$/, ios: /iOS-Setup.*\.zip$/
   };
   var TTL = 20 * 60 * 1000; // GitHub allows 60 anonymous API calls an hour; cache for 20 minutes
   document.documentElement.classList.add('js');
@@ -65,10 +65,9 @@
     var total = 0;
     list.forEach(function (r) { (r.assets || []).forEach(function (a) { total += a.download_count || 0; }); });
     $all('[data-stat="downloads"]').forEach(function (el) { el.textContent = total.toLocaleString('en-US'); });
-    [['stable', false], ['alpha', true]].forEach(function (k) {
-      var r = list.filter(function (x) { return !!x.prerelease === k[1]; })[0];
-      if (!r) return;
-      $all('[data-release="' + k[0] + '"]').forEach(function (card) {
+    var r = list.find(function (release) { return !release.prerelease; });
+    if (r) {
+      $all('[data-release="stable"]').forEach(function (card) {
         var dl = 0;
         (r.assets || []).forEach(function (a) { dl += a.download_count || 0; });
         setText(card.querySelector('[data-rel-name]'), (r.name || r.tag_name).replace(/\bRiders (?:Plus|Crosswake)\b/gi, 'Riders Rebuilt'));
@@ -78,14 +77,14 @@
         setText(card.querySelector('[data-rel-dl]'), dl.toLocaleString('en-US'));
         $all('[data-rel-name], [data-rel-link]', card).forEach(function (a) { a.href = r.html_url; });
       });
-      $all('[data-latest="' + k[0] + '"]').forEach(function (el) { el.textContent = k[1] ? ((r.name || r.tag_name).replace(/\bRiders (?:Plus|Crosswake)\b/gi, 'Riders Rebuilt')).split(':')[0] : r.tag_name; });
-    });
+      $all('[data-latest="stable"]').forEach(function (el) { el.textContent = r.tag_name; });
+    }
     // Easy-read guides name the current ZIP files (patterns match PLATFORMS in tools/build_site.py)
     $all('[data-file]').forEach(function (el) {
       var id = el.getAttribute('data-file'), p = FILES[id];
       if (!p) return;
       for (var i = 0; i < list.length; i++) {
-        if (!!list[i].prerelease !== (id === 'switch2')) continue;
+        if (list[i].prerelease) continue;
         var a = (list[i].assets || []).filter(function (x) { return p.test(x.name); })[0];
         if (a) { el.textContent = a.name; return; }
       }

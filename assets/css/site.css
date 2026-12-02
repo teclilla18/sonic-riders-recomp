@@ -152,6 +152,7 @@ h3 { font: 700 1.25rem/1.2 var(--ui); margin: 0; }
   -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
   border-bottom: 1px solid rgba(63, 227, 255, .18);
 }
+#race-public-title { scroll-margin-top: 8rem; }
 .topbar::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: linear-gradient(90deg, transparent, var(--cyan) 30%, transparent 70%); opacity: .7; }
 .topbar-in { width: min(var(--wrap), 100% - 2 * var(--gutter)); margin: 0 auto; display: flex; align-items: center; gap: 24px; min-height: 68px; }
 .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); flex: none; }
@@ -251,7 +252,6 @@ h3 { font: 700 1.25rem/1.2 var(--ui); margin: 0; }
 @media (max-width: 760px) { .steps3 { grid-template-columns: 1fr; } }
 
 /* ------------------------------------------------------------------ releases */
-.rel-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
 .rel h3 { font: 800 clamp(1.4rem, 2.6vw, 1.9rem)/1.05 var(--display); text-transform: uppercase; margin: 14px 0 10px; }
 .rel h3 a { color: #fff; text-decoration: none; }
 .rel h3 a:hover { color: var(--cyan); }
@@ -263,7 +263,6 @@ h3 { font: 700 1.25rem/1.2 var(--ui); margin: 0; }
 .rel-alpha .eyebrow { color: var(--boost); }
 .rel-total { margin: 18px 0 0; color: var(--muted); }
 .rel-total .hud-num { color: var(--cyan); font-size: 1.5rem; margin-right: 6px; }
-@media (max-width: 760px) { .rel-grid { grid-template-columns: 1fr; } }
 
 /* ------------------------------------------------------------------ platform cards */
 .newbie { display: grid; grid-template-columns: auto 1fr; gap: 16px; align-items: start; margin-bottom: 22px; --cut: 12px; }

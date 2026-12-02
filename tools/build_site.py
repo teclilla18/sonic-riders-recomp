@@ -57,8 +57,8 @@ IMAGES = [
 GUIDE_PICTURES = 'docs/images/installation/'   # every *.svg / *.png in it -> assets/guide/
 
 PLATFORMS = [
-    dict(id='switch2', name='Nintendo Switch 2', sub='Native homebrew', channel='alpha',
-         pattern=r'Switch2.*\.zip$', fallback='SonicRiders-Switch2-Setup-Alpha2.zip',
+    dict(id='switch2', online=True, experimental=True, name='Nintendo Switch 2', sub='Native homebrew', channel='stable',
+         pattern=r'Switch2.*\.zip$', fallback='SonicRiders-Switch2-Setup-v0.11.0.zip',
          needs='Native Switch 2 homebrew (tested: kaiHEN through Seedsow) and a Windows 10/11 PC to build on.',
          guide='install-switch2.html', guide_label='Illustrated booklet', icon='switch'),
     dict(id='switch', online=True, name='Nintendo Switch', sub='Switch · Lite · OLED', channel='stable',
@@ -73,11 +73,11 @@ PLATFORMS = [
          pattern=r'Android-Setup.*\.zip$', fallback='SonicRiders-Android-Setup-v0.8.7.zip',
          needs='A 64-bit phone with Vulkan, a USB cable, and a Windows 10/11 PC to build on.',
          guide='install.html#android', guide_label='Easy-read guide', icon='phone'),
-    dict(id='android-nopc', online=True, name='Android, no PC', sub='Beta · 64-bit, Android 11+', channel='stable',
-         pattern=r'Android-NoPC.*\.zip$', fallback='RidersRebuilt-Android-NoPC-v0.10.0.zip',
+    dict(id='android-nopc', name='Android, no PC', sub='Beta · 64-bit, Android 11+', channel='stable',
+         pattern=r'Android-NoPC-v[0-9.]+\.zip$', fallback='RidersRebuilt-Android-NoPC-v0.10.0.zip',
          needs='Builds on the phone itself from your own disc image. Vulkan 1.1 and about 2 GB free.',
          guide='https://github.com/teclilla18/sonic-riders-recomp/blob/main/docs/ANDROID-NO-PC.md', guide_label='Setup guide', icon='phone'),
-    dict(id='linux', name='Linux / Steam Deck', sub='x86_64 · test version', channel='stable',
+    dict(id='linux', online=True, name='Linux / Steam Deck', sub='x86_64 · test version', channel='stable',
          pattern=r'Linux-Setup.*\.zip$', fallback='SonicRiders-Linux-Setup-v0.8.7.zip',
          needs='Builds on the Linux machine or Steam Deck itself. No Windows needed.',
          guide='install.html#linux', guide_label='Easy-read guide', icon='deck'),
@@ -228,7 +228,7 @@ def platform_cards(snap):
     out = []
     for p in PLATFORMS:
         r, a = find_asset(snap['releases'], p)
-        alpha = p['channel'] == 'alpha'
+        alpha = p.get('experimental', False)
         href = a['url'] if a else (GH + '/releases' if alpha else GH + '/releases/latest')
         fname = a['name'] if a else p['fallback']
         meta = f'{r["tag"]} · {fmt_size(a["size"])}' if a else 'See the release page'
@@ -251,26 +251,19 @@ def platform_cards(snap):
 def release_cards(snap):
     rels = snap['releases']
     stable = next((r for r in rels if not r['prerelease']), None)
-    alpha = next((r for r in rels if r['prerelease']), None)
-
-    def card(r, kind):
-        if not r:
-            return ''
-        dl = sum(a['downloads'] for a in r['assets'])
-        label = 'Latest stable' if kind == 'stable' else 'Latest experimental'
-        chip = ('<span class="chip chip-stable">Stable</span>' if kind == 'stable'
-                else '<span class="chip chip-alpha">Pre-release · experimental</span>')
-        blurb = ('Recommended for everyone. Updates with one press of UPDATE NOW in the app.' if kind == 'stable' else
-                 'For Nintendo Switch 2 only. Early test build: expect stutter and audio problems. Updates by hand.')
-        return f'''<article class="rel panel rel-{kind}" data-release="{kind}">
-  <p class="eyebrow">{label}</p>{chip}
+    if not stable:
+        return ''
+    r = stable
+    dl = sum(a['downloads'] for a in r['assets'])
+    card = f'''<article class="rel panel rel-stable" data-release="stable">
+  <p class="eyebrow">Latest release</p><span class="chip chip-stable">Stable</span>
   <h3><a href="{E(r['url'])}" data-rel-name>{E(r['name'])}</a></h3>
   <p class="rel-meta"><span data-rel-tag>{E(r['tag'])}</span> · <time data-rel-date datetime="{r['date']}">{fmt_date(r['date'])}</time> · <span data-rel-dl>{dl:,}</span> downloads</p>
-  <p class="rel-blurb">{blurb}</p>
+  <p class="rel-blurb">Includes the native Switch 2 setup. Choose your platform below.</p>
   <a class="link-arrow" href="{E(r['url'])}" data-rel-link>Release notes <span aria-hidden="true">→</span></a>
 </article>'''
     total = sum(a['downloads'] for r in rels for a in r['assets'])
-    return (f'<div class="rel-grid">{card(stable, "stable")}{card(alpha, "alpha")}</div>'
+    return (f'<div class="rel-grid">{card}</div>'
             f'<p class="rel-total"><span class="hud-num" data-stat="downloads">{total:,}</span> setup downloads on GitHub '
             f'<span class="muted">(files currently attached to releases)</span></p>')
 

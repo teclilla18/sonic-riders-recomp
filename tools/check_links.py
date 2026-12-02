@@ -4,6 +4,7 @@
 import re
 import sys
 import urllib.request
+from urllib.parse import urlsplit
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -38,8 +39,9 @@ for name, p in pages.items():
                 external.add(link); continue
         if link.startswith(('mailto:', 'data:')):
             continue
-        path, _, anchor = link.partition('#')
-        target = path or name
+        parts = urlsplit(link)
+        anchor = parts.fragment
+        target = parts.path or name
         if target in ('./', ''):
             target = 'index.html'
         if not (ROOT / target).exists():

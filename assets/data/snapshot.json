@@ -1,6 +1,45 @@
 {
- "main": "dd47b5b",
+ "main": "70dd44c",
  "releases": [
+  {
+   "name": "Riders Rebuilt v0.11.0: The Online Overhaul",
+   "tag": "v0.11.0",
+   "prerelease": false,
+   "date": "2026-12-01",
+   "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.11.0",
+   "assets": [
+    {
+     "name": "SonicRiders-Android-Setup-v0.11.0.zip",
+     "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.11.0/SonicRiders-Android-Setup-v0.11.0.zip",
+     "size": 11538590,
+     "downloads": 4
+    },
+    {
+     "name": "SonicRiders-Linux-Setup-v0.11.0.zip",
+     "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.11.0/SonicRiders-Linux-Setup-v0.11.0.zip",
+     "size": 10720331,
+     "downloads": 5
+    },
+    {
+     "name": "SonicRiders-PC-Setup-v0.11.0.zip",
+     "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.11.0/SonicRiders-PC-Setup-v0.11.0.zip",
+     "size": 11534596,
+     "downloads": 9
+    },
+    {
+     "name": "SonicRiders-Switch-Setup-v0.11.0.zip",
+     "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.11.0/SonicRiders-Switch-Setup-v0.11.0.zip",
+     "size": 11537439,
+     "downloads": 4
+    },
+    {
+     "name": "SonicRiders-Switch2-Setup-v0.11.0.zip",
+     "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.11.0/SonicRiders-Switch2-Setup-v0.11.0.zip",
+     "size": 11539693,
+     "downloads": 7
+    }
+   ]
+  },
   {
    "name": "Riders Rebuilt v0.10.2: Switch online fix",
    "tag": "v0.10.2",
@@ -9,28 +48,40 @@
    "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.10.2",
    "assets": [
     {
+     "name": "RidersRebuilt-Android-NoPC-32bit-test.zip",
+     "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.10.2/RidersRebuilt-Android-NoPC-32bit-test.zip",
+     "size": 92736386,
+     "downloads": 114
+    },
+    {
+     "name": "RidersRebuilt-Android-NoPC-Mali-test.zip",
+     "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.10.2/RidersRebuilt-Android-NoPC-Mali-test.zip",
+     "size": 101969251,
+     "downloads": 37
+    },
+    {
      "name": "RidersRebuilt-Android-NoPC-v0.10.2.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.10.2/RidersRebuilt-Android-NoPC-v0.10.2.zip",
      "size": 117237839,
-     "downloads": 0
+     "downloads": 218
     },
     {
      "name": "SonicRiders-Android-Setup-v0.10.2.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.10.2/SonicRiders-Android-Setup-v0.10.2.zip",
      "size": 11017289,
-     "downloads": 0
+     "downloads": 150
     },
     {
      "name": "SonicRiders-PC-Setup-v0.10.2.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.10.2/SonicRiders-PC-Setup-v0.10.2.zip",
      "size": 11013417,
-     "downloads": 0
+     "downloads": 1025
     },
     {
      "name": "SonicRiders-Switch-Setup-v0.10.2.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.10.2/SonicRiders-Switch-Setup-v0.10.2.zip",
      "size": 11016278,
-     "downloads": 0
+     "downloads": 139
     }
    ]
   },
@@ -45,25 +96,25 @@
      "name": "RidersRebuilt-Android-NoPC-v0.10.1.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.10.1/RidersRebuilt-Android-NoPC-v0.10.1.zip",
      "size": 103684274,
-     "downloads": 6
+     "downloads": 22
     },
     {
      "name": "SonicRiders-Android-Setup-v0.10.1.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.10.1/SonicRiders-Android-Setup-v0.10.1.zip",
      "size": 10357102,
-     "downloads": 7
+     "downloads": 17
     },
     {
      "name": "SonicRiders-PC-Setup-v0.10.1.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.10.1/SonicRiders-PC-Setup-v0.10.1.zip",
      "size": 10353309,
-     "downloads": 32
+     "downloads": 50
     },
     {
      "name": "SonicRiders-Switch-Setup-v0.10.1.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.10.1/SonicRiders-Switch-Setup-v0.10.1.zip",
      "size": 10356107,
-     "downloads": 8
+     "downloads": 16
     }
    ]
   },
@@ -78,25 +129,25 @@
      "name": "RidersRebuilt-Android-NoPC-v0.10.0.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.10.0/RidersRebuilt-Android-NoPC-v0.10.0.zip",
      "size": 117239937,
-     "downloads": 20
+     "downloads": 27
     },
     {
      "name": "SonicRiders-Android-Setup-v0.10.0.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.10.0/SonicRiders-Android-Setup-v0.10.0.zip",
      "size": 10014931,
-     "downloads": 12
+     "downloads": 15
     },
     {
      "name": "SonicRiders-PC-Setup-v0.10.0.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.10.0/SonicRiders-PC-Setup-v0.10.0.zip",
      "size": 10011148,
-     "downloads": 38
+     "downloads": 70
     },
     {
      "name": "SonicRiders-Switch-Setup-v0.10.0.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.10.0/SonicRiders-Switch-Setup-v0.10.0.zip",
      "size": 10013938,
-     "downloads": 9
+     "downloads": 12
     }
    ]
   },
@@ -111,31 +162,31 @@
      "name": "SonicRiders-Android-Setup-v0.9.0.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.9.0/SonicRiders-Android-Setup-v0.9.0.zip",
      "size": 10737266,
-     "downloads": 241
+     "downloads": 261
     },
     {
      "name": "SonicRiders-iOS-Setup-v0.9.0.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.9.0/SonicRiders-iOS-Setup-v0.9.0.zip",
      "size": 10714691,
-     "downloads": 22
+     "downloads": 41
     },
     {
      "name": "SonicRiders-Linux-Setup-v0.9.0.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.9.0/SonicRiders-Linux-Setup-v0.9.0.zip",
      "size": 9856773,
-     "downloads": 171
+     "downloads": 228
     },
     {
      "name": "SonicRiders-PC-Setup-v0.9.0.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.9.0/SonicRiders-PC-Setup-v0.9.0.zip",
      "size": 10733804,
-     "downloads": 822
+     "downloads": 846
     },
     {
      "name": "SonicRiders-Switch-Setup-v0.9.0.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.9.0/SonicRiders-Switch-Setup-v0.9.0.zip",
      "size": 10736337,
-     "downloads": 106
+     "downloads": 117
     }
    ]
   },
@@ -150,7 +201,7 @@
      "name": "SonicRiders-Switch2-Setup-Alpha3.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.9.0-switch2-alpha.3/SonicRiders-Switch2-Setup-Alpha3.zip",
      "size": 10798092,
-     "downloads": 63
+     "downloads": 75
     }
    ]
   },
@@ -165,7 +216,7 @@
      "name": "SonicRiders-Switch2-Setup-Alpha2.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.8.7-switch2-alpha.2/SonicRiders-Switch2-Setup-Alpha2.zip",
      "size": 7783316,
-     "downloads": 47
+     "downloads": 51
     }
    ]
   },
@@ -180,7 +231,7 @@
      "name": "SonicRiders-Switch2-Setup-Alpha1.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.8.6-switch2-alpha.1/SonicRiders-Switch2-Setup-Alpha1.zip",
      "size": 7733960,
-     "downloads": 47
+     "downloads": 55
     }
    ]
   },
@@ -195,7 +246,7 @@
      "name": "SonicRiders-iOS-Setup-v0.8.3.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.8.3/SonicRiders-iOS-Setup-v0.8.3.zip",
      "size": 5365495,
-     "downloads": 12
+     "downloads": 14
     }
    ]
   },
@@ -210,31 +261,31 @@
      "name": "SonicRiders-Android-Setup-v0.8.2.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.8.2/SonicRiders-Android-Setup-v0.8.2.zip",
      "size": 4399063,
-     "downloads": 104
+     "downloads": 112
     },
     {
      "name": "SonicRiders-iOS-Setup-v0.8.2.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.8.2/SonicRiders-iOS-Setup-v0.8.2.zip",
      "size": 4464612,
-     "downloads": 38
+     "downloads": 44
     },
     {
      "name": "SonicRiders-Linux-Setup-v0.8.2.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.8.2/SonicRiders-Linux-Setup-v0.8.2.zip",
      "size": 3595819,
-     "downloads": 64
+     "downloads": 69
     },
     {
      "name": "SonicRiders-PC-Setup-v0.8.2.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.8.2/SonicRiders-PC-Setup-v0.8.2.zip",
      "size": 4396798,
-     "downloads": 286
+     "downloads": 297
     },
     {
      "name": "SonicRiders-Switch-Setup-v0.8.2.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.8.2/SonicRiders-Switch-Setup-v0.8.2.zip",
      "size": 4398366,
-     "downloads": 48
+     "downloads": 53
     }
    ]
   },
@@ -255,9 +306,9 @@
   }
  ],
  "progress": {
-  "version": "v0.10.2 Online Beta",
-  "updated": "2026-11-26",
-  "overall": 80,
+  "version": "v0.11.0 Online Overhaul",
+  "updated": "2026-12-01",
+  "overall": 82,
   "areas": [
    {
     "label": "Whole game playable",
@@ -280,19 +331,19 @@
    {
     "label": "Platforms",
     "weight": 15,
-    "done": 85,
+    "done": 88,
     "left": "Android #32 resolved: Vulkan 1.1 race/clean quit confirmed on Mali; MoltenVK pending. Linux / Steam Deck out of test, Switch Lite / original / docked reports (#9)"
    },
    {
     "label": "Online play",
     "weight": 15,
-    "done": 72,
-    "left": "Released in v0.10.0: two-player online on PC, Switch and 64-bit Android, LAN and internet invite codes, checksums equal in every tested race (PC, OLED, S23, two homes). Left: four-player rooms (in testing, one screen per player), texture-pack stalls online, Switch 2 / Linux / iOS online"
+    "done": 85,
+    "left": "Four-player crossplay shipped in v0.11.0. Remaining work includes misplaced HUD elements in 3–4 player rooms, texture-pack stalls and iOS online."
    },
    {
     "label": "Features and polish",
     "weight": 15,
-    "done": 73,
+    "done": 76,
     "left": "Auto spin option (#23) in, played on PC; responsive installers, DPI/completion and output-folder action tested. Remaining: custom music, right-stick camera, code mods/new characters and background texture-pack loading on Switch."
    }
   ]

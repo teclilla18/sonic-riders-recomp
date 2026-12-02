@@ -1,8 +1,8 @@
 <!-- title="Race Room" nav="online" noanalytics="1" description="Riders Rebuilt live chat, public race lobbies and private race rooms." share_image="assets/img/compare/recomp-1.jpg" -->
 <section class="page-hero race-heading">
-  <p class="eyebrow">Riders Rebuilt Online Beta</p>
+  <p class="eyebrow">Riders Rebuilt Online</p>
   <h1 class="slant">Race <span class="accent">Room</span></h1>
-  <p class="lead">See who is online, chat live, and jump into a race from the game.</p>
+  <p class="lead"><a href="#race-public-title">Join the public chat</a> to find other racers. Agree on a room, then join it in the game.</p>
   <p class="online-on"><b>Online on:</b> 💻 Windows PC · 🐧 Linux / Steam Deck · 🎮 Nintendo Switch · 🎮 Switch 2 (experimental) · 📱 Android. <span>Not yet on iPhone / iPad.</span></p>
   <p class="note-line"><a href="online.html#play">How to play online</a></p>
 </section>
@@ -57,7 +57,7 @@
             <option value="Android">Android (64-bit)</option>
           </select>
         </label>
-        <p class="note-line race-platforms">Online play works on <b>Windows PC</b>, <b>Nintendo Switch</b> and <b>64-bit Android</b> with v0.10.0. Not yet on Switch 2, Linux / Steam Deck or iPhone / iPad.</p>
+        <p class="note-line race-platforms">v0.11.0 supports Windows, Linux / Steam Deck, Android, Nintendo Switch and experimental Switch 2 crossplay.</p>
         <label>Visibility
           <select name="visibility">
             <option value="public">Public listing</option>
@@ -73,14 +73,14 @@
     <section class="panel race-panel" aria-labelledby="race-public-title">
       <div>
         <h2 id="race-public-title">Public chat</h2>
-        <p>Chat live with other riders. Emoji and GIFs are welcome. Only the Game Dev can post links, pictures and videos. <a href="#rules" data-open-rules>Read the rules</a>.</p>
+        <p>Chat live with other riders. Emoji and GIFs are welcome. Only the Game Dev can post links, pictures and videos. <a href="#race-rules" data-open-rules>Read the rules</a>.</p>
       </div>
       <div class="race-me">
         <span>Your name: <strong id="race-my-name" class="race-author">…</strong></span>
         <button id="race-name-edit" class="btn btn-ghost btn-sm" type="button"><span class="btn-in">Change name</span></button>
       </div>
       <div class="race-pinned" role="note"><strong>📌 How to find a race</strong>
-        <span>1. Press <em>Looking for a race</em> so others see you are free. 2. In the game: <b>Online</b>, then <b>Quick race</b> (or <b>Open rooms</b>). You will find each other.</span></div>
+        <span>1. Press <em>Looking for a race</em> so others see you are free. 2. Choose <b>Create a room</b> in the game and post your in-game name here. Other racers can choose <b>Join</b> beside that name under <b>Open rooms</b>.</span></div>
       <div class="race-presence">
         <span id="race-browsing" class="race-browsing" aria-live="polite"></span>
         <button id="race-looking" class="btn btn-ghost btn-sm" type="button" aria-pressed="false"><span class="btn-in">🏁 Looking for a race</span></button>
@@ -178,7 +178,7 @@
       <li><b>Keep it clean.</b> No sexual, gory or shocking messages or GIFs. GIFs are filtered to family-friendly ones.</li>
       <li><b>No links, pictures or videos.</b> Only the Game Dev can post them. Writing links around the filter (like “site dot com”) counts as spam.</li>
       <li><b>No spam.</b> Don’t flood the chat, repeat the same message or advertise.</li>
-      <li><b>Stay safe.</b> Never share your real name, address, phone number, passwords or accounts. Only give an in-game invite code to someone you trust: it can contain your IP address.</li>
+      <li><b>Stay safe.</b> Never share your real name, address, phone number, passwords or accounts. Only share a Direct code with someone you trust. Direct codes contain your IP address.</li>
       <li><b>No pretending.</b> Don’t pretend to be the Game Dev or another player. The real Game Dev always shows in gold.</li>
       <li><b>No cheating talk or piracy.</b> Don’t ask for or share game files (ISOs). Everyone uses their own disc.</li>
       <li><b>Pick a fair name.</b> Names follow the same rules. Rude names get muted.</li>
@@ -193,4 +193,4 @@
 <section class="section race-privacy">
   <p>Race Room names are generated from a random browser ID. You can pick your own name. Public chat keeps the last 14 days; lobby details expire after 30 minutes. GIFs are shown from GIPHY. Lobby chat and game invites are visible to the host and their race partner.</p>
 </section>
-<script src="assets/js/race-room.js?v=2026120103" defer></script>
+<script src="assets/js/race-room.js?v=2026120104" defer></script>
