@@ -88,6 +88,9 @@ type Session struct {
 	badSince time.Time
 	pkts     bucket
 	bytes    bucket
+
+	joinNotices     bool
+	lastJoinRequest time.Time
 }
 
 const (
@@ -106,6 +109,8 @@ type Room struct {
 	build   string
 	state   byte
 	members [maxSeats]*Session
+
+	lastJoinNotice time.Time
 }
 
 func (r *Room) count() int {
@@ -142,8 +147,8 @@ type Server struct {
 	day       int
 	raceToday int
 	nextRoom  uint32
-	badIP     map[netip.Addr]*badCount // wrong private codes per internet address (homes share one)
-	dropped   uint64 // packets refused by limits or validation (logged as a count only)
+	badIP     map[netip.Addr]*badCount        // wrong private codes per internet address (homes share one)
+	dropped   uint64                          // packets refused by limits or validation (logged as a count only)
 	Debug     func(why string, t byte, n int) // tests and -debug: why a packet was refused (no addresses)
 }
 
@@ -259,6 +264,8 @@ func (s *Server) Handle(p []byte, from netip.AddrPort, now time.Time) {
 		s.list(ss, body)
 	case tJoin:
 		s.join(ss, body, now)
+	case tJoinRequest:
+		s.requestJoin(ss, body, now)
 	case tLeave:
 		s.leave(ss, errHostLeft)
 	case tReady:
@@ -302,7 +309,8 @@ func (s *Server) hello(p []byte, from netip.AddrPort, now time.Time) {
 	copy(id[:], p[off+8+buildSize:])
 	name := cleanName(p[off+8+buildSize+16 : off+8+buildSize+16+nameSize])
 	platform := p[off+8+buildSize+16+nameSize]
-	ck := p[off+8+buildSize+16+nameSize+1 : off+8+buildSize+16+nameSize+1+cookieSize]
+	const cookieOffset = off + 8 + buildSize + 16 + nameSize + 1
+	ck := p[cookieOffset : cookieOffset+cookieSize]
 	if !s.cookieOK(ck, from, now) {
 		w := newPacket(tCookie).raw(s.cookie(s.keys[0], from, now.Unix()/60))
 		s.send(from, w.b)
@@ -322,7 +330,7 @@ func (s *Server) hello(p []byte, from netip.AddrPort, now time.Time) {
 		return
 	}
 	ss := &Session{token: randU64(), addr: from, id: id, name: name, compat: compat, build: build,
-		platform: platform, last: now}
+		platform: platform, last: now, joinNotices: p[cookieOffset+cookieSize]&1 != 0}
 	for s.sessions[ss.token] != nil || ss.token == 0 {
 		ss.token = randU64()
 	}
@@ -455,7 +463,11 @@ func (s *Server) list(ss *Session, b []byte) {
 		if r.compat == ss.compat {
 			same = 1
 		}
-		w.u32(r.id).str(r.host().name, nameSize).u8(byte(r.count())).u8(byte(r.seats)).u8(r.state).u8(same).u16(uint16(r.host().rttMs))
+		state := r.state
+		if state == roomRacing && r.host().joinNotices {
+			state |= joinNoticeFlag
+		}
+		w.u32(r.id).str(r.host().name, nameSize).u8(byte(r.count())).u8(byte(r.seats)).u8(state).u8(same).u16(uint16(r.host().rttMs))
 	}
 	s.send(ss.addr, w.b)
 }
@@ -494,6 +506,32 @@ func (s *Server) join(ss *Session, b []byte, now time.Time) {
 		return
 	}
 	s.joinRoom(ss, r)
+}
+
+// JOIN_REQUEST: room id u32. The notice is out of band and does not change any seat or race input.
+func (s *Server) requestJoin(ss *Session, b []byte, now time.Time) {
+	if len(b) != 4 || ss.room != nil {
+		return
+	}
+	r := s.rooms[binary.LittleEndian.Uint32(b)]
+	switch {
+	case r == nil || !r.public || r.host() == nil:
+		s.sendErr(ss.addr, errNoRoom, "That public room has closed.")
+	case r.compat != ss.compat:
+		s.sendErr(ss.addr, errVersion, "This room uses another version of Riders Rebuilt.")
+	case r.count() >= r.seats:
+		s.sendErr(ss.addr, errFull, "This room is full.")
+	case r.state != roomRacing:
+		s.sendErr(ss.addr, errBadRequest, "The room is open now. Press Join to enter.")
+	case !r.host().joinNotices:
+		s.sendErr(ss.addr, errBadRequest, "This host's version cannot receive join requests.")
+	case now.Sub(ss.lastJoinRequest) < 15*time.Second || now.Sub(r.lastJoinNotice) < 15*time.Second:
+		s.sendErr(ss.addr, errBusy, "A request was just sent. Try again in a moment.")
+	default:
+		ss.lastJoinRequest, r.lastJoinNotice = now, now
+		s.send(r.host().addr, newPacket(tJoinNotice).u32(r.id).str(ss.name, nameSize).b)
+		s.send(ss.addr, newPacket(tJoinRequest).u32(r.id).b)
+	}
 }
 
 func (s *Server) joinRoom(ss *Session, r *Room) bool {

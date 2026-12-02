@@ -23,7 +23,8 @@ typedef struct {
     char names[RELAY_SEATS][RELAY_NAME];
     int used[RELAY_SEATS], ready[RELAY_SEATS];
     int rooms_total, rooms_n;  /* last ROOMS answer */
-    struct { uint32_t id; char host[RELAY_NAME]; int players, seats, racing, same, ping; } rooms[8];
+    uint32_t requested_room, notified_room;
+    struct { uint32_t id; char host[RELAY_NAME]; int players, seats, racing, same, ping, join_notices; } rooms[8];
 } RelayInfo;
 
 const char* relay_default_server(void);            /* SR_RELAY, else the built-in server ("" = none yet) */
@@ -35,6 +36,7 @@ int relay_active(void);
 void relay_create(int is_public, int seats);
 void relay_join_code(const char* code);
 void relay_join_id(uint32_t id);
+void relay_request_join(uint32_t id);
 void relay_quick(int on);
 void relay_list(int page);
 void relay_leave(void);

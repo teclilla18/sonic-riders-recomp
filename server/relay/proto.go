@@ -27,29 +27,34 @@ const (
 	tData      = 30
 	tFrom      = 31
 
-	helloSize   = 128 // HELLO is padded to this: the server never answers with more bytes than it got
-	headerSize  = 4
-	tokenSize   = 8
-	nameSize    = 21 // as LAN_NAME in the game
-	buildSize   = 40
-	cookieSize  = 16
-	codeLen     = 10
-	maxPayload  = 1024
-	maxSeats    = 4
+	tJoinRequest = 20
+	tJoinNotice  = 21
+
+	helloSize    = 128 // HELLO is padded to this: the server never answers with more bytes than it got
+	headerSize   = 4
+	tokenSize    = 8
+	nameSize     = 21 // as LAN_NAME in the game
+	buildSize    = 40
+	cookieSize   = 16
+	codeLen      = 10
+	maxPayload   = 1024
+	maxSeats     = 4
 	roomsPerPage = 8
+
+	joinNoticeFlag = 2 // rooms list only: the racing host can display join requests
 )
 
 // Error codes sent with tError (the text is for the player; the code is for the game's logic).
 const (
-	errVersion    = 1  // another online version
-	errFull       = 2  // the room is full
-	errNoRoom     = 3  // no such room or code
-	errRacing     = 4  // the race already started
-	errHostLeft   = 5  // the host closed the room
-	errBusy       = 6  // the server is full
-	errBadRequest = 7  // a request the server could not use
-	errNotHost    = 8  // only the host can do that
-	errNoMatch    = 9  // quick race found nobody (the game may keep searching)
+	errVersion    = 1 // another online version
+	errFull       = 2 // the room is full
+	errNoRoom     = 3 // no such room or code
+	errRacing     = 4 // the race already started
+	errHostLeft   = 5 // the host closed the room
+	errBusy       = 6 // the server is full
+	errBadRequest = 7 // a request the server could not use
+	errNotHost    = 8 // only the host can do that
+	errNoMatch    = 9 // quick race found nobody (the game may keep searching)
 )
 
 // Room codes: 10 random digits, shown as 12345-67890, so consoles and phones type them on the number pad they
@@ -114,8 +119,8 @@ func fixed(dst []byte, s string) {
 
 type writer struct{ b []byte }
 
-func newPacket(t byte) *writer { return &writer{b: []byte{'R', 'R', protoVersion, t}} }
-func (w *writer) u8(v byte) *writer   { w.b = append(w.b, v); return w }
+func newPacket(t byte) *writer         { return &writer{b: []byte{'R', 'R', protoVersion, t}} }
+func (w *writer) u8(v byte) *writer    { w.b = append(w.b, v); return w }
 func (w *writer) u16(v uint16) *writer { w.b = binary.LittleEndian.AppendUint16(w.b, v); return w }
 func (w *writer) u32(v uint32) *writer { w.b = binary.LittleEndian.AppendUint32(w.b, v); return w }
 func (w *writer) u64(v uint64) *writer { w.b = binary.LittleEndian.AppendUint64(w.b, v); return w }

@@ -15,10 +15,10 @@ type sent struct {
 }
 
 type harness struct {
-	t    *testing.T
-	s    *Server
-	out  []sent
-	now  time.Time
+	t   *testing.T
+	s   *Server
+	out []sent
+	now time.Time
 }
 
 func newHarness(t *testing.T) *harness {
@@ -29,7 +29,9 @@ func newHarness(t *testing.T) *harness {
 	return h
 }
 
-func addr(i int) netip.AddrPort { return netip.MustParseAddrPort(fmt.Sprintf("198.51.100.%d:40000", i)) }
+func addr(i int) netip.AddrPort {
+	return netip.MustParseAddrPort(fmt.Sprintf("198.51.100.%d:40000", i))
+}
 
 func (h *harness) take(to netip.AddrPort) []sent {
 	var mine, rest []sent
@@ -229,6 +231,58 @@ func TestStartCountsAndBackToRoom(t *testing.T) {
 	h.s.Tick(h.now)
 	if c := h.s.Counts(); c.RacesToday != 0 {
 		t.Fatal("races today did not reset")
+	}
+}
+
+func TestJoinRequestLeavesRaceRosterIntact(t *testing.T) {
+	h := newHarness(t)
+	host := h.connect(1, 7, "Host")
+	guest := h.connect(2, 7, "Guest")
+	late := h.connect(3, 7, "Late")
+	other := h.connect(4, 8, "Other version")
+	host.send(tCreate, create(true, 3)...)
+	id := host.last(tRoom)[4:8]
+	guest.send(tJoin, append([]byte{0}, id...)...)
+	host.send(tStart, 1)
+	host.last(tRoom)
+	guest.last(tRoom)
+
+	late.send(tJoinRequest, id...)
+	if late.last(tError) == nil || host.last(tJoinNotice) != nil {
+		t.Fatal("sent a notice to a host without notice support")
+	}
+
+	h.s.sessions[host.token].joinNotices = true
+	late.send(tList, 0)
+	if rooms := late.last(tRooms); len(rooms) < 39 || rooms[35] != roomRacing|joinNoticeFlag {
+		t.Fatalf("racing room did not advertise notices: %v", rooms)
+	}
+
+	other.send(tJoinRequest, id...)
+	if other.last(tError) == nil || host.last(tJoinNotice) != nil {
+		t.Fatal("sent a notice from an incompatible client")
+	}
+
+	late.send(tJoinRequest, id...)
+	if notice := host.last(tJoinNotice); len(notice) != 8+nameSize || string(notice[8:12]) != "Late" {
+		t.Fatalf("missing or malformed host notice: %v", notice)
+	}
+	if ack := late.last(tJoinRequest); len(ack) != 8 || string(ack[4:]) != string(id) {
+		t.Fatalf("missing or malformed sender acknowledgement: %v", ack)
+	}
+	if h.s.sessions[late.token].room != nil || h.s.Counts().PlayersRacing != 2 || guest.last(tJoinNotice) != nil {
+		t.Fatal("request affected the race roster or notified the guest")
+	}
+
+	late.send(tJoinRequest, id...)
+	if late.last(tError) == nil || host.last(tJoinNotice) != nil {
+		t.Fatal("duplicate join request bypassed the cooldown")
+	}
+
+	host.send(tStart, 0)
+	late.send(tJoin, append([]byte{0}, id...)...)
+	if late.last(tRoom) == nil {
+		t.Fatal("normal join failed after the room reopened")
 	}
 }
 

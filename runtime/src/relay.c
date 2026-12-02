@@ -3,6 +3,7 @@
 #include "relay.h"
 #include "inet.h"
 #include "net_compat.h"
+#include "overlay.h"
 #include "runtime.h"
 #include <stdatomic.h>
 #include <stdio.h>
@@ -24,7 +25,7 @@
 extern const char g_build_version[];
 
 enum { T_HELLO = 1, T_COOKIE, T_WELCOME, T_KEEPALIVE, T_COUNTS, T_CREATE = 10, T_ROOM, T_LIST, T_ROOMS, T_JOIN, T_ERROR,
-       T_LEAVE, T_READY, T_START, T_QUICK, T_DATA = 30, T_FROM };
+       T_LEAVE, T_READY, T_START, T_QUICK, T_JOIN_REQUEST, T_JOIN_NOTICE, T_DATA = 30, T_FROM };
 enum { HELLO_SIZE = 128, BUILD = 40, COOKIE = 16, CODE = 10, VIRT_NET = 0x7F580000u /* 127.88.0.0 */, VIRT_PORT = 7777 };
 
 static RelayInfo ri;
@@ -117,6 +118,7 @@ static void send_hello(void) {
     field(b + n, RELAY_NAME, my_name); n += RELAY_NAME;
     b[n++] = (uint8_t)platform_code();
     memcpy(b + n, cookie, COOKIE);
+    b[n + COOKIE] = 1; /* this client can display join notices */
     send_server(b, HELLO_SIZE);
 }
 
@@ -229,6 +231,15 @@ void relay_join_code(const char* code) {
     send_simple(T_JOIN, b, sizeof b);
 }
 void relay_join_id(uint32_t id) { uint8_t b[5] = {0}; put32(b + 1, id); ri.error[0] = 0; send_simple(T_JOIN, b, 5); }
+
+void relay_request_join(uint32_t id) {
+    uint8_t b[4];
+    put32(b, id);
+    ri.error[0] = 0;
+    ri.requested_room = id;
+    ri.notified_room = 0;
+    send_simple(T_JOIN_REQUEST, b, sizeof b);
+}
 void relay_quick(int on) {
     uint8_t b[3] = {(uint8_t)(on != 0)}; put16(b + 1, ri.rtt_ms < 0 ? 0 : (unsigned)ri.rtt_ms);
     ri.searching = on != 0; ri.error[0] = 0;
@@ -312,12 +323,28 @@ int relay_unwrap(unsigned char* b, int n, void* from_v) {
         const uint8_t* p = b + 8;
         for (int i = 0; i < k; i++, p += PER) {
             ri.rooms[i].id = get32(p); text(ri.rooms[i].host, RELAY_NAME, p + 4, RELAY_NAME);
-            ri.rooms[i].players = p[25]; ri.rooms[i].seats = p[26]; ri.rooms[i].racing = p[27]; ri.rooms[i].same = p[28];
+            ri.rooms[i].players = p[25]; ri.rooms[i].seats = p[26]; ri.rooms[i].racing = p[27] & 1; ri.rooms[i].same = p[28];
+            ri.rooms[i].join_notices = (p[27] & 2) != 0;
             ri.rooms[i].ping = (int)get16(p + 29);
         }
         ri.rooms_n = k;
         return 0;
     }
+    case T_JOIN_REQUEST:
+        if (n == 8 && get32(b + 4) == ri.requested_room && !ri.in_room) {
+            ri.notified_room = ri.requested_room;
+            ri.requested_room = 0;
+        }
+        return 0;
+    case T_JOIN_NOTICE:
+        if (n == 8 + RELAY_NAME && ri.in_room && ri.seat == 0 && get32(b + 4) == ri.room_id) {
+            char name[RELAY_NAME], notice[96];
+            text(name, sizeof name, b + 8, RELAY_NAME);
+            snprintf(notice, sizeof notice, "%s would like to join your room.", name);
+            rt_log("[relay] %s", notice);
+            overlay_join_notice(notice);
+        }
+        return 0;
     case T_ERROR:
         if (n >= 6) {
             ri.error_code = (int)get16(b + 4);

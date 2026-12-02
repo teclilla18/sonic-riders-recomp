@@ -114,6 +114,8 @@ bool g_had_image;
  * and bionic aborts on a destroyed mutex (Android crash report at app exit, 2026-11-07). */
 std::mutex& g_banner_lock = *new std::mutex;
 char g_banner_next[256], g_banner[256];
+char g_join_notice_next[96], g_join_notice[96];
+uint64_t g_join_notice_until, g_join_notice_shown_until;
 std::atomic<unsigned> g_banner_seq{0};
 unsigned g_shown_banner_seq;
 
@@ -1164,14 +1166,21 @@ static void server_lobby(const LanLobby* v,bool focus_start) {
         if (now-last_list>3000000000ull) { last_list=now; lan_lobby_relay_list(0); }
         int shown=0;
         for (int i=0;i<r->rooms_n;i++) {
-            ImGui::PushID(3000+i);
-            const char* why=!r->rooms[i].same?"another version":r->rooms[i].racing?"racing":
-                            r->rooms[i].players>=r->rooms[i].seats?"full":NULL;
-            ImGui::BeginDisabled(why!=NULL);
-            if (ImGui::Button("Join")) lan_lobby_relay_join_room(r->rooms[i].id);
+            const auto& room = r->rooms[i];
+            ImGui::PushID(static_cast<int>(room.id));
+            const bool full = room.players >= room.seats;
+            const bool can_request = room.same && room.racing && room.join_notices && !full;
+            const char* why = !room.same ? "another version" : full ? "full" : room.racing ? "racing" : nullptr;
+            ImGui::BeginDisabled(why && !can_request);
+            if (ImGui::Button(can_request ? "Request to join" : "Join")) {
+                if (can_request) relay_request_join(room.id);
+                else lan_lobby_relay_join_room(room.id);
+            }
             ImGui::EndDisabled();
             ImGui::SameLine();
-            ImGui::Text("%s's room  %d/%d%s%s",r->rooms[i].host,r->rooms[i].players,r->rooms[i].seats,why?"  ":"",why?why:"");
+            ImGui::Text("%s's room  %d/%d%s%s", room.host, room.players, room.seats, why ? "  " : "", why ? why : "");
+            if (can_request && r->notified_room == room.id)
+                ImGui::TextWrapped("Request sent to the host.");
             ImGui::PopID();
             shown++;
         }
@@ -1555,13 +1564,17 @@ void vote_box() {
 }
 
 void banner_box() {
-    if (!g_banner[0]) return;
+    const bool error = g_banner[0] != 0;
+    const char* message = error ? g_banner : g_join_notice;
+    if (!message[0]) return;
     ImDrawList* dl = ImGui::GetForegroundDrawList();
-    ImVec2 ts = ImGui::CalcTextSize(g_banner, nullptr, false, OVERLAY_W - 160.0f);
+    ImVec2 ts = ImGui::CalcTextSize(message, nullptr, false, OVERLAY_W - 160.0f);
     float x0 = (OVERLAY_W - ts.x) * 0.5f - 20, y0 = 40;
-    dl->AddRectFilled(ImVec2(x0, y0), ImVec2(x0 + ts.x + 40, y0 + ts.y + 24), IM_COL32(60, 6, 10, 225), 8.0f);
-    dl->AddRect(ImVec2(x0, y0), ImVec2(x0 + ts.x + 40, y0 + ts.y + 24), IM_COL32(255, 80, 80, 230), 8.0f, 0, 2.0f);
-    dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(x0 + 20, y0 + 12), IM_COL32(255, 240, 240, 255), g_banner,
+    dl->AddRectFilled(ImVec2(x0, y0), ImVec2(x0 + ts.x + 40, y0 + ts.y + 24),
+                      error ? IM_COL32(60, 6, 10, 225) : IM_COL32(12, 24, 62, 225), 8.0f);
+    dl->AddRect(ImVec2(x0, y0), ImVec2(x0 + ts.x + 40, y0 + ts.y + 24),
+                error ? IM_COL32(255, 80, 80, 230) : IM_COL32(90, 145, 255, 230), 8.0f, 0, 2.0f);
+    dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(x0 + 20, y0 + 12), IM_COL32(255, 240, 240, 255), message,
                 nullptr, OVERLAY_W - 160.0f);
 }
 
@@ -1683,6 +1696,13 @@ void overlay_set_fps(float fps) { g_fps10.store((int)(fps * 10.0f + 0.5f)); }
 void overlay_set_banner(const char* text) {
     std::lock_guard<std::mutex> l(g_banner_lock);
     snprintf(g_banner_next, sizeof g_banner_next, "%s", text ? text : "");
+    g_banner_seq.fetch_add(1);
+}
+
+void overlay_join_notice(const char* text) {
+    std::lock_guard<std::mutex> l(g_banner_lock);
+    snprintf(g_join_notice_next, sizeof g_join_notice_next, "%s", text);
+    g_join_notice_until = platform_now_ns() + 7000000000ull;
     g_banner_seq.fetch_add(1);
 }
 
@@ -1877,7 +1897,13 @@ const uint8_t* overlay_image(unsigned* version, int box[4]) {
     if (banner_changed) {
         std::lock_guard<std::mutex> l(g_banner_lock);
         memcpy(g_banner, g_banner_next, sizeof g_banner);
+        memcpy(g_join_notice, g_join_notice_next, sizeof g_join_notice);
+        g_join_notice_shown_until = g_join_notice_until;
         g_shown_banner_seq = bseq;
+    }
+    if (g_join_notice[0] && platform_now_ns() >= g_join_notice_shown_until) {
+        g_join_notice[0] = 0;
+        banner_changed = true;
     }
     static bool was_open;
     bool online = online_lobby_visible() || online_loading();
@@ -1888,7 +1914,7 @@ const uint8_t* overlay_image(unsigned* version, int box[4]) {
     int vote = netplay_vote_key();
     conn_changed = conn_changed || vote != g_vote_shown_key;
     g_vote_shown_key = vote;
-    bool shown = g_open || g_settings.show_fps || g_banner[0] || online || conn >= 0 || vote >= 0;
+    bool shown = g_open || g_settings.show_fps || g_banner[0] || g_join_notice[0] || online || conn >= 0 || vote >= 0;
     /* the menu runs every frame while open (navigation, tooltips); the counter only when it changes */
     collect();
     /* a picture left waiting because the helper was busy is made again too */

@@ -2,6 +2,7 @@
 
 ## Since v0.11.0
 
+- Public rooms with a free slot can show **Request to join** while racing. The host sees a brief in-game notification when the relay and host support it.
 - The README and player guides link directly to the public Race Room chat so players can meet before joining a race.
 
 ## v0.11.0: The online overhaul (2026-12-01)

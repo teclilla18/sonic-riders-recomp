@@ -36,6 +36,7 @@ Every packet: `'R' 'R' 1 type`. After the session starts, bytes 4-11 are the ses
 | 14 JOIN | client | room id u32, or a 10-character private code |
 | 15 ERROR | server | code u16 + a plain sentence for the player |
 | 16 LEAVE, 17 READY, 18 START, 19 QUICK | client | leave, ready flag, host starts, find a race |
+| 20 JOIN_REQUEST, 21 JOIN_NOTICE | both | request by public room ID, relay acknowledgement, host notice with the sender's name |
 | 30 DATA | client | seat mask u8 + payload (up to 1,024 bytes): forwarded only to those seats of the same room |
 | 31 FROM | server | sender's seat u8 + payload |
 
