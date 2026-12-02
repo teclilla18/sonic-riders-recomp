@@ -2801,5 +2801,5 @@ edits, builds, log deletion, rollout or release changes during this handoff.
 
 ## 2026-12-02 · Race Together release candidate
 
-- [accepted] The maintainer confirmed a coordinated return to the same room in the four-device QA session. After separately leaving a four-player lobby as the PC host and pressing return, they saw the lobby handoff warning. The user deferred that follow-up.
+- [accepted] The maintainer confirmed a coordinated return to the same room in the four-device QA session. Solo return on PC consistently showed the lobby handoff warning. The changelog lists the solo case, and the user deferred the fix.
 - [implemented] Join requests now have a 90-second cooldown per requester. The release thresholds are 140/200 for regular racers and 120/180 for balanced Super Sonic. Compatibility 17 separates the revised rules from the QA build, and recordings keep the thresholds with which they were made.

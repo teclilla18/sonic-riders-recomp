@@ -11,6 +11,8 @@
 - The Online lobby now shows the supported 2–4 player count.
 - The README and player guides link directly to the public Race Room chat so players can meet before joining a race.
 
+**Known issue on Windows:** Returning to the lobby alone can fail with “the connection was not handed over by the lobby.” The four-device test confirmed that **Return to lobby together** worked.
+
 ## v0.11.0: The online overhaul (2026-12-01)
 
 **Online play, rebuilt from the ground up.** Open the game, pick **Online**, press **Quick race**, and you are
