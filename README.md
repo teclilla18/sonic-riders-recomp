@@ -4,7 +4,7 @@
 
 <h2 align="center">💬 <a href="https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title">Join the public Race Room chat</a></h2>
 <p align="center">Looking for someone to race? Say hello, choose <b>Looking for a race</b>, and meet in an open room in-game.</p>
-<p align="center"><a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.11.0"><b>Download v0.11.0 · The Online Overhaul</b></a></p>
+<p align="center"><a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.12.0"><b>Download v0.12.0 · Race Together</b></a></p>
 
 <p align="center">
   <a href="#status"><img src="docs/images/progress-bar.svg" width="100%" alt="Road to v1.0: 82% done"></a>
@@ -21,9 +21,9 @@
   &nbsp;·&nbsp;
   <a href="https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title"><b>💬 Public Race Room chat</b></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.11.0"><b>🎮 Play on Switch 2 (Alpha)</b></a>
+  <a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.12.0"><b>🎮 Play on Switch 2 (Alpha)</b></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/teclilla18/sonic-riders-recomp/releases/latest"><b>⬇️ Download v0.11.0</b></a>
+  <a href="https://github.com/teclilla18/sonic-riders-recomp/releases/latest"><b>⬇️ Download v0.12.0</b></a>
   &nbsp;·&nbsp;
   <a href="#get-it"><b>📖 Install guides</b></a>
 </p>
@@ -46,7 +46,7 @@
   <a href="https://github.com/teclilla18/sonic-riders-recomp/stargazers"><img src="https://img.shields.io/github/stars/teclilla18/sonic-riders-recomp?style=flat&logo=github&color=yellow" alt="GitHub stars"></a>
   <br>
   <img src="https://img.shields.io/badge/Platform-PC%20%7C%20Switch%20%7C%20Switch%202%20Alpha%20%7C%20Android%20%7C%20Linux%20%7C%20iOS-green" alt="Platforms: PC, Switch, Switch 2 Alpha, Android, Linux, iOS">
-  <a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.11.0"><img src="https://img.shields.io/badge/Nintendo%20Switch%202-Experimental-orange" alt="Nintendo Switch 2: experimental"></a>
+  <a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.12.0"><img src="https://img.shields.io/badge/Nintendo%20Switch%202-Experimental-orange" alt="Nintendo Switch 2: experimental"></a>
   <br>
   <img src="https://img.shields.io/badge/Type-Static%20Recompilation-blueviolet" alt="Type: static recompilation">
   <img src="https://img.shields.io/badge/Recompiler-gcrecomp-orange" alt="Recompiler: gcrecomp (this repo)">
@@ -68,11 +68,13 @@
 ## Online crossplay
 
 - **Quick race** matches you with other players. To pick a lobby yourself, select **Join** under **Open rooms**.
-- **Playing with friends?** Choose **Private room** and send them the room code. Everyone needs v0.11.0 and their own device.
+- **Playing with friends?** Choose **Private room** and send them the room code. Everyone needs v0.12.0 and their own device.
 - **Two to four players** can race together. Everyone gets a full-screen view and votes for the track. Eight-player rooms are a longer-term goal.
 - **Switch 2 online is experimental.** Start its separate Online app from the Homebrew Menu. [Switch 2 guide](docs/SWITCH2-ALPHA.md)
 
-[Join the public Race Room chat](https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title) · [How to play online](docs/MULTIPLAYER.md) · [Release notes](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.11.0)
+**Racing with a friend waiting to join?** They can request an open seat. After the race, the host can use **Online → Return to lobby together** to reopen the same room. Use **Room chat** to talk to the players already inside.
+
+[Join the public Race Room chat](https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title) · [How to play online](docs/MULTIPLAYER.md) · [Release notes](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.12.0)
 
 <a id="riders-crosswake-break-the-limits"></a>
 
@@ -88,7 +90,7 @@ gear; the limits are what change. Turn it off any time in **Settings > Gameplay 
 | | Original game | Riders Rebuilt |
 |---|---|---|
 | Ring limit | 100 | **999** (a hit or a fall still costs 100) |
-| Gear levels | Lv. 1-3 | **Lv. 4 at 100 rings, Lv. 5 at 200** (balanced Super Sonic reaches Lv. 5 at 150) |
+| Gear levels | Lv. 1-3 | **Lv. 4 at 140 rings, Lv. 5 at 200** (balanced Super Sonic reaches Lv. 5 at 180) |
 | Gold 100-ring capsule | Gone once taken | **Comes back after 25 seconds** |
 | Dash panels | Set you to the panel's speed | **The panel's speed, or your speed + 25 km/h** |
 | Speed Shoes | Set you to 200 km/h | **Your speed + 80 km/h** (at least 200) |
@@ -107,14 +109,14 @@ gear; the limits are what change. Turn it off any time in **Settings > Gameplay 
 <details>
 <summary><b>How Lv. 4 and Lv. 5 work, with charts</b></summary>
 
-Collect 100 rings for Lv. 4 and 200 for Lv. 5. Balanced Super Sonic reaches Lv. 4 at 100 and Lv. 5 at 150. The
+Collect 140 rings for Lv. 4 and 200 for Lv. 5. Balanced Super Sonic reaches Lv. 4 at 120 and Lv. 5 at 180. The
 optional Limit Break preset uses 200 and 300. Each level-up triggers the game's sparkle, sound and air refill,
 and the HUD shows "Lv. 4" or "Lv. 5" in the game's own digits. Each gear keeps its own Lv. 1-3 stats and
 builds on its Lv. 3 numbers. Sonic's Blue Star goes from 180 / 250 km/h (top speed / boost) at Lv. 3 to 200 / 275
 at Lv. 4 and 215 / 300 at Lv. 5.
 
 <p align="center">
-  <img src="docs/images/gear-levels-chart.svg" width="49%" alt="Chart: Blue Star speeds at each level, with Lv. 4 at 100 rings and Lv. 5 at 200">
+  <img src="docs/images/gear-levels-chart.svg" width="49%" alt="Chart: Blue Star speeds at each level, with Lv. 4 at 140 rings and Lv. 5 at 200">
   <img src="docs/images/v0.8.2/charge-jump-chart.svg" width="49%" alt="Chart: speed while charging a jump, original vs Riders Rebuilt">
   <br>
   <img src="docs/images/riders-plus/trick-rank-ss.jpg" width="49%" alt="Rank SS trick in Metal City">
@@ -140,11 +142,11 @@ Updating? Stable versions update with one press of **UPDATE NOW** in the app (th
 
 | I want to play on... | Download | Guide |
 |---|---|---|
-| **Nintendo Switch 2** (experimental alpha) | [SonicRiders-Switch2-Setup-v0.11.0.zip](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.11.0) | [Picture booklet](https://teclilla18.github.io/sonic-riders-recomp/install-switch2.html) · [Alpha guide](docs/SWITCH2-ALPHA.md) |
+| **Nintendo Switch 2** (experimental alpha) | [SonicRiders-Switch2-Setup-v0.12.0.zip](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.12.0) | [Picture booklet](https://teclilla18.github.io/sonic-riders-recomp/install-switch2.html) · [Alpha guide](docs/SWITCH2-ALPHA.md) |
 | a modded **Nintendo Switch** / Lite / OLED | `SonicRiders-Switch-Setup-<version>.zip` from the [latest release](../../releases/latest) | [Picture booklet](https://teclilla18.github.io/sonic-riders-recomp/install-switch.html) · [Install on Switch](docs/INSTALL.md#install-on-switch) |
 | a **Windows PC** | `SonicRiders-PC-Setup-<version>.zip` | [Install on PC](docs/INSTALL.md#install-on-pc) |
 | an **Android phone** (64-bit, Android 11+) | `SonicRiders-Android-Setup-<version>.zip` | [Install on Android](docs/INSTALL.md#install-on-android) |
-| an **Android phone, no PC needed** (beta, 64-bit) | [v0.10.2 standalone installer](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.10.2) · Use the PC-assisted Android setup above for v0.11.0 rooms. | [How it works](docs/ANDROID-NO-PC.md) |
+| an **Android phone, no PC needed** (beta, 64-bit) | [v0.10.2 standalone installer](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.10.2) · Use the PC-assisted Android setup above for v0.12.0 rooms. | [How it works](docs/ANDROID-NO-PC.md) |
 | **Linux** or a **Steam Deck** | `SonicRiders-Linux-Setup-<version>.zip` | [Install on Linux / Steam Deck](docs/INSTALL.md#install-on-linux--steam-deck) |
 | an **iPhone** or **iPad** (built on a Mac) | [v0.9.0 iOS setup](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.9.0) (offline) | [Install on iPhone / iPad](docs/INSTALL.md#install-on-iphone--ipad) |
 

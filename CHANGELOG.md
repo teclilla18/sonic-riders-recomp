@@ -1,13 +1,14 @@
 # Changelog
 
-## Since v0.11.0
+## v0.12.0 · Race Together (2026-12-02)
 
-- With Riders Rebuilt rules, regular racers reach level 4 at 100 rings and level 5 at 200.
+- With Riders Rebuilt rules, regular racers reach level 4 at 140 rings and level 5 at 200.
 - Room chat adds a QWERTY console keyboard with a Caps toggle and eight quick chat phrases.
-- Balanced Super Sonic spends 40 rings per boost, earns 20% more rings per trick rank, and reaches level 4 at 100 rings and level 5 at 150 rings.
+- Balanced Super Sonic spends 40 rings per boost, earns 20% more rings per trick rank, and reaches level 4 at 120 rings and level 5 at 180 rings.
 - Public rooms with a free slot can show **Request to join** while racing. Each player can request once every 90 seconds. A brief notice tells racers how the host can reopen the room after the race.
 - The host can choose **Online → Return to lobby together** to reopen the same room with the same party. Open seats in public rooms become joinable again.
 - Online rooms have text chat in the lobby and during races. **/** opens chat by default, and the Windows launcher's **Controls** page can change the shortcut.
+- The Online lobby now shows the supported 2–4 player count.
 - The README and player guides link directly to the public Race Room chat so players can meet before joining a race.
 
 ## v0.11.0: The online overhaul (2026-12-01)

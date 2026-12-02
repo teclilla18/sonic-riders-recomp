@@ -98,6 +98,8 @@ int settings_legacy_super_balance(void);
 void settings_fix_legacy_super_balance(int on);
 int settings_legacy_gear_levels(void);
 void settings_fix_legacy_gear_levels(int on);
+int settings_test_ring_thresholds(void); /* recordings from the pre-release balance builds */
+void settings_fix_test_ring_thresholds(int on);
 int settings_no_ring_drain(void);  /* the cheat in effect: on, and not online / recording / replaying */  /* in effect (needs Riders Rebuilt): 1 = on */
 int settings_wide_k_fixed(void);
 const char* settings_resolution_name(int res);

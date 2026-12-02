@@ -390,8 +390,8 @@ func TestJoinRequestLeavesRaceRosterIntact(t *testing.T) {
 		t.Fatal("reconnecting bypassed the player cooldown")
 	}
 	visitor.send(tJoinRequest, id...)
-	if err := visitor.last(tError); !strings.Contains(string(err), "room already received a request") || host.last(tJoinNotice) != nil {
-		t.Fatal("another visitor bypassed the room cooldown")
+	if visitor.last(tJoinRequest) == nil || host.last(tJoinNotice) == nil || guest.last(tJoinNotice) == nil {
+		t.Fatal("another player should be able to request immediately")
 	}
 	h.now = h.now.Add(time.Second)
 	late.send(tJoinRequest, id...)

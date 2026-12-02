@@ -12,10 +12,10 @@ Blue Star in RAM: +0x08 162/162/180, +0x34 200/230/250, +0x30 (drift dash) 50/80
 Super Sonic (Chaos Emerald, internal gear 18) uses the first live block and stays at native level 0.
 Unmodified baseline measured on PC: top 182, drift dash 100, boost 250; max-air/fuel scale 110000.
 Riders Rebuilt multiplies these live values, including stat mods, rather than substituting the gear-table row:
-Balanced Super Sonic targets, top/boost/drift in km/h: base 186/270/102, Lv. 4 190/280/105 at 100 rings,
-and Lv. 5 195/300/108 at 150 rings. Boost costs 40 rings. The optional Limit Break preset reaches Lv. 4 at
+Balanced Super Sonic targets, top/boost/drift in km/h: base 186/270/102, Lv. 4 190/280/105 at 120 rings,
+and Lv. 5 195/300/108 at 180 rings. Boost costs 40 rings. The optional Limit Break preset reaches Lv. 4 at
 200 and Lv. 5 at 300, with targets 195/270/110, 220/300/125 and 240/330/140. Other racers reach Lv. 4
-at 100 rings and Lv. 5 at 200.
+at 140 rings and Lv. 5 at 200.
 Each field uses target/vanilla-baseline ratios; Base ownership also restores original stats when disabled.
 The fuel ceiling is max-air × 999/100. Both presets use the original ring conversion denominator.
 These are live block values, not a claim that every terrain/state reaches that road speed.

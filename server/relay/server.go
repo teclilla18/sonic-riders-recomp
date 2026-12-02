@@ -122,8 +122,7 @@ type Room struct {
 	state   byte
 	members [maxSeats]*Session
 
-	lastJoinNotice time.Time
-	returnUntil    time.Time
+	returnUntil time.Time
 }
 
 func (r *Room) count() int {
@@ -622,10 +621,8 @@ func (s *Server) requestJoin(ss *Session, b []byte, now time.Time) {
 		s.sendErr(ss.addr, errBadRequest, "This host's version cannot receive join requests.")
 	case now.Sub(s.lastJoinRequest[ss.id]) < joinRequestCooldown:
 		s.sendErr(ss.addr, errBusy, "You can send a join request once every 90 seconds.")
-	case now.Sub(r.lastJoinNotice) < joinRequestCooldown:
-		s.sendErr(ss.addr, errBusy, "This room already received a request. Try again in a moment.")
 	default:
-		s.lastJoinRequest[ss.id], r.lastJoinNotice = now, now
+		s.lastJoinRequest[ss.id] = now
 		notice := newPacket(tJoinNotice).u32(r.id).str(ss.name, nameSize)
 		canReturn := r.canReturn()
 		for _, member := range r.members {

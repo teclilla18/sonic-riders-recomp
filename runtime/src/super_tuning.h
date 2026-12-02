@@ -28,7 +28,8 @@ typedef struct SuperRingTune {
 } SuperRingTune;
 
 enum { SUPER_TRICK_X_REWARD = 100000 };
-static const SuperRingTune k_super_rings_balanced = {100u, 150u, 30u, 40u};
+static const SuperRingTune k_super_rings_balanced = {120u, 180u, 30u, 40u};
+static const SuperRingTune k_super_rings_test     = {100u, 150u, 30u, 40u};
 static const SuperRingTune k_super_rings_legacy   = {200u, 300u, 25u, 50u};
 static const SuperRingTune k_super_rings_classic  = {200u, 300u, 75u, 0u};
 
@@ -50,13 +51,15 @@ static const SuperTune k_super_classic = {   /* v0.9.0 */
 
 int settings_super_classic(void);  /* settings.c: the option, or the room's / recording's value */
 int settings_legacy_super_balance(void);  /* playback of older balanced recordings */
+int settings_test_ring_thresholds(void);
 static inline const SuperTune* super_tune(void) {
     return settings_super_classic() ? &k_super_classic : &k_super_balanced;
 }
 
 static inline const SuperRingTune* super_ring_tune(void) {
     if (settings_super_classic()) return &k_super_rings_classic;
-    return settings_legacy_super_balance() ? &k_super_rings_legacy : &k_super_rings_balanced;
+    if (settings_legacy_super_balance()) return &k_super_rings_legacy;
+    return settings_test_ring_thresholds() ? &k_super_rings_test : &k_super_rings_balanced;
 }
 
 #endif

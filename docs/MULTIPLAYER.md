@@ -29,7 +29,7 @@ When everyone is in the room and ready, the host selects **Start race**.
 
 ### Add someone between races
 
-If a public room is racing and has a free seat, select **Request to join** to notify the host and racers. You can send a request once every 90 seconds. Watch **Open rooms** and select **Join** when the room reopens.
+If a public room is racing and has a free seat, select **Request to join** to notify the host and racers. Each player can send a request once every 90 seconds. Watch **Open rooms** and select **Join** when the room reopens.
 
 The host can choose **Return to lobby together** in the settings menu’s **Online** tab once the race is over. The same room reopens with the current party, and a private room keeps its code. If your game asks you to reopen **Sonic Riders Online** manually, do it within 90 seconds to reclaim your seat. Once the party is back, wait for the new player before selecting **Start race**.
 
@@ -47,9 +47,9 @@ On Windows, change the **Room chat** key in the launcher's **Controls** page. Yo
   **Limit Break Super Sonic**. The lobby shows them before the race.
 - Every player picks their own character and board. **Auto spin** is each player's own choice.
 - Each player starts with their own racer. Music packs are off online.
-- With **Riders Rebuilt**, the main roster reaches level 4 at **100 rings** and level 5 at **200 rings**.
+- With **Riders Rebuilt**, the main roster reaches level 4 at **140 rings** and level 5 at **200 rings**.
 - **Super Sonic** is balanced: a boost costs **40 rings**, and he boosts at 270 / 280 / 300 km/h at base, level 4
-  (**100 rings**) and level 5 (**150 rings**). His ring magnet collects rings and trick landings award up to **30 rings**
+  (**120 rings**) and level 5 (**180 rings**). His ring magnet collects rings and trick landings award up to **30 rings**
   for X rank. **Limit Break Super Sonic** brings back held boost and the
   overpowered Super Sonic from v0.9.0.
 

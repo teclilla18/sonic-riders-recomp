@@ -12,12 +12,13 @@
 
 ## Next tests and open work
 
-- The user accepted the hardware test of the chat hotfix. The next-release branch adds a console QWERTY keyboard, a Caps toggle and Quick chat. The main roster now reaches Lv. 4 at 100 rings and Lv. 5 at 200. The website updates are staged separately for release.
+- The user accepted the four-device test of party return on the preceding QA build. v0.12.0 adds QWERTY, Caps and Quick chat. The release roster thresholds are Lv. 4 at 140 and Lv. 5 at 200. Website news, guides and the chart ship with the release.
 
-- Public-room join requests are implemented on the hotfix branch. The relay allows one request per player and per room every 90 seconds. Both Windows racers received the original notice and matched all 5,400 input and checksum records. Live spectators and admission at stage or character select still need a synchronized join path.
+- Public-room join requests use a 90-second cooldown per player. A second player can request the same room immediately. The relay suite covers both cases. Live spectators and admission at stage or character select still need a synchronized join path.
 - The host can return a whole party to the same relay room, with 90 seconds to reclaim reserved seats. Both Windows clients relaunched and reclaimed their seats in a local relay smoke test. Relay tests confirm a new player can enter the reopened room. Switch builds compile. Switch forwarder auto-restart, Homebrew Menu and Switch 2 manual reopen, Android and Linux still need platform smoke tests.
 - Room chat is implemented on the hotfix branch for online relay rooms. Two local Windows clients used a custom shortcut to chat before race start and during a separate race. Both racers matched all 5,400 input and checksum records.
-- Balanced Super Sonic on the next-release branch costs 40 rings per boost, gains 20% more from landings, and levels up at 100 and 150 rings. Online play uses compatibility 16 for the combined roster changes. Older balanced recordings still use their recorded 50-ring boost and 200/300 thresholds.
+- Balanced Super Sonic costs 40 rings per boost, gains 20% more from landings, and levels up at 120 and 180 rings. Online compatibility is 17. Older public and prerelease recordings keep their original thresholds.
+- Follow-up deferred by the user. After leaving a four-player lobby as the Windows host and pressing return, a separate attempt reported that the lobby had not handed over the connection. The coordinated return worked in the hardware test. Preserve the PC QA logs before retrying.
 
 - Run a complete Switch 2 race over the relay, then three lobby-to-finish cycles. Check guest air, LEVEL UP and fourth-seat HUD on the release build. Record the devices, mode and clocks. See [Switch 2 notes](docs/notes/switch2.md).
 - Test a real Steam Deck against another device. Check RecompLauncher’s disc preparation from within the launcher.

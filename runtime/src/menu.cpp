@@ -743,7 +743,7 @@ void tab_gameplay() {
     if (check("Riders Rebuilt", &g_settings.ring_cap_999,
               "On by default: a racer keeps collecting rings past 100, up to 999, and a hit from an opponent's "
               "boost or a fall off the course takes 100 rings instead of all of them. Two more gear levels: "
-              "Lv. 4 at 100 rings and Lv. 5 at 200, each with a higher top speed and boost. Super Sonic uses his own thresholds. The gold 100-ring "
+              "Lv. 4 at 140 rings and Lv. 5 at 200, each with a higher top speed and boost. Super Sonic uses his own thresholds. The gold 100-ring "
               "capsule comes back 25 seconds after it is taken (+100 each time), dash panels push you 25 km/h "
               "past your own speed instead of slowing you down, Speed Shoes add 80 km/h, and holding A to "
               "charge a jump keeps your speed for 0.75 seconds before it starts slowing you. Turn off for the "
@@ -774,7 +774,7 @@ void tab_gameplay() {
             settings_apply();
         if (check("Limit Break Super Sonic", &g_settings.super_classic,
                   "Off by default. Off: the balanced Super Sonic, a little faster than the original game, boost "
-                  "270 / 280 / 300 km/h at base, 100 and 150 rings. Boost costs 40 rings. Tricks pay up to 30 rings "
+                  "270 / 280 / 300 km/h at base, 120 and 180 rings. Boost costs 40 rings. Tricks pay up to 30 rings "
                   "at X rank. Turn on for the "
                   "overpowered Super Sonic from when he first joined (v0.9.0): much faster, held boost up to 350 "
                   "km/h, rings from almost everything. For fun, not for fair races. Online, the host's setting is used."))
@@ -987,7 +987,7 @@ void quit_row() {
 }
 
 void tab_online() {
-    heading("Online Beta 1");
+    heading("Online");
     ImGui::TextWrapped("Race with 2 to 4 players, at home or over the internet. Each device needs its own copy of the game.");
     ImGui::Spacing();
     if (g_chat_room.load() && ImGui::Button("Room chat")) overlay_chat_open();
@@ -1319,8 +1319,8 @@ void lobby_window() {
     ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0,0),ImVec2(OVERLAY_W,OVERLAY_H),IM_COL32(0,0,0,255));
     ImGui::SetNextWindowPos(ImVec2(OVERLAY_W/2,OVERLAY_H/2),ImGuiCond_Always,ImVec2(.5f,.5f));
     ImGui::SetNextWindowSize(ImVec2(960,600),ImGuiCond_Always);
-    ImGui::Begin("Riders Rebuilt Online Beta 1",nullptr,ImGuiWindowFlags_NoResize|ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoCollapse|ImGuiWindowFlags_NoSavedSettings);
-    ImGui::TextWrapped("2 players, at home or over the internet. The host starts when everyone is in.");
+    ImGui::Begin("Riders Rebuilt Online",nullptr,ImGuiWindowFlags_NoResize|ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoCollapse|ImGuiWindowFlags_NoSavedSettings);
+    ImGui::TextWrapped("Race with 2 to 4 players online or on your home network. The host starts the race.");
     ImGui::Separator();
     ImGui::BeginDisabled(v->state!=LAN_IDLE);
 #ifdef __SWITCH2__

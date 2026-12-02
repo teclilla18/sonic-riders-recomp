@@ -42,7 +42,7 @@ Every packet: `'R' 'R' 1 type`. After the session starts, bytes 4-11 are the ses
 | 30 DATA | client | seat mask u8 + payload (up to 1,024 bytes): forwarded only to those seats of the same room |
 | 31 FROM | server | sender's seat u8 + payload |
 
-The relay accepts one join request per player and per room every 90 seconds. A request holds no seat. The notice points racers to the party return button when everyone supports it. Older clients keep the new-room instructions.
+The relay accepts one join request per player every 90 seconds. A request holds no seat. The notice points racers to the party return button when everyone supports it. Older clients keep the new-room instructions.
 
 Room chat uses bit 1 in the HELLO capability byte. The relay confirms support with bit 0 in a byte after the ROOM member list. It sends at most one message per second per player to chat-capable room members only. Clients keep a local 24-line history until they leave the room. Chat packets share the relay socket and stay outside the deterministic race input stream.
 

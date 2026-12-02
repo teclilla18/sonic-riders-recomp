@@ -34,7 +34,7 @@
 
 extern volatile int g_ring_cap;
 
-#define LV4_RINGS 100
+#define LV4_RINGS 140
 #define LV5_RINGS 200
 /* each gear's own Lv. 3 values times these (Blue Star: top speed 180 -> 200 -> 215, boost 250 -> 275 -> 300). User
    2026-11-13: Lv. 5 at 350 rings (500 was near impossible on the Switch), both levels a little weaker in return;
@@ -402,7 +402,7 @@ void lv_racer_update(uint32_t racer) {
         uint32_t rings = ld32(racer + 0xB98);
         const SuperRingTune* tune = super ? super_ring_tune() : NULL;
         int legacy = !super && settings_legacy_gear_levels();
-        uint32_t lv4 = tune ? tune->lv4_rings : (legacy ? 200 : LV4_RINGS);
+        uint32_t lv4 = tune ? tune->lv4_rings : (legacy ? 200 : settings_test_ring_thresholds() ? 100 : LV4_RINGS);
         uint32_t lv5 = tune ? tune->lv5_rings : (legacy ? 300 : LV5_RINGS);
         want = rings >= lv5 ? 2 : rings >= lv4 ? 1 : 0;
     }

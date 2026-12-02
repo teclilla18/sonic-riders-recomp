@@ -297,7 +297,7 @@ if __name__ == "__main__":
                              "203.0.113.7 makes the joiner find the host through the same-house probe)")
     parser.add_argument("--code-format", choices=("old", "new"), default="old", help="inet mode: invite code format")
     parser.add_argument("--frames", type=int, default=5400)
-    parser.add_argument("--riders-plus", action="store_true", help="test host rules and each seat crossing 100 and 200 rings")
+    parser.add_argument("--riders-plus", action="store_true", help="test host rules and each seat crossing 140 and 200 rings")
     parser.add_argument("--finish", action="store_true", help="require every racer to finish within --frames")
     parser.add_argument("--mixed", action="store_true", help="different window ratios and picture rates")
     parser.add_argument("--out", type=Path, help="separate output folder for a diagnostic build")
