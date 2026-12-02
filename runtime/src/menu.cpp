@@ -129,7 +129,7 @@ std::atomic<uint64_t> g_chat_notice_until{0};
 ChatLine g_chat_lines[24];
 unsigned g_chat_count;
 char g_chat_pending[ROOM_CHAT_BYTES + 1], g_chat_status[96];
-bool g_chat_open, g_chat_focus, g_chat_muted;
+bool g_chat_open, g_chat_focus, g_chat_type_focus, g_chat_muted;
 bool g_chat_notice;
 uint32_t g_chat_view_room;
 char g_chat_draft[ROOM_CHAT_BYTES + 1];
@@ -1168,6 +1168,38 @@ static void room_code_text(const char* code,char* out,size_t cap) { /* 12345-678
     snprintf(out,cap,"%.5s-%.5s",code,strlen(code)>5?code+5:"");
 }
 /* Through the online server (relay.c): nobody types an address, nobody's address is shown to anyone. */
+static void lobby_chat_box() {
+    if (!g_chat_room.load()) return;
+#if defined(__SWITCH__) || defined(__SWITCH2__)
+    constexpr const char* shortcut = "DOUBLE-TAP MINUS TO OPEN ROOM CHAT";
+#elif !defined(__ANDROID__) && !defined(SR_IOS)
+    constexpr const char* shortcut = "DOUBLE-TAP CONTROLLER BACK TO OPEN ROOM CHAT";
+#endif
+#if !defined(__ANDROID__) && !defined(SR_IOS)
+    const ImVec4 gold(1.0f, 0.82f, 0.27f, 1.0f);
+    ImGui::SetWindowFontScale(1.25f);
+    ImGui::TextColored(gold, "%s", shortcut);
+    // The console supplies a regular font. Offset a second pass to give the shortcut extra weight.
+    ImVec2 emphasized = ImGui::GetItemRectMin();
+    emphasized.x += 0.8f;
+    ImGui::GetWindowDrawList()->AddText(emphasized, ImGui::GetColorU32(gold), shortcut);
+    ImGui::SetWindowFontScale(1.0f);
+#endif
+    ChatLine latest{};
+    {
+        std::lock_guard<std::mutex> lock(g_chat_lock);
+        if (g_chat_count && !g_chat_muted) latest = g_chat_lines[g_chat_count - 1];
+    }
+    ImGui::BeginChild("Lobby chat", ImVec2(0, ImGui::GetFrameHeightWithSpacing() +
+                      2 * ImGui::GetTextLineHeightWithSpacing() + 2 * ImGui::GetStyle().WindowPadding.y),
+                      ImGuiChildFlags_Borders | ImGuiChildFlags_NavFlattened,
+                      ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    if (ImGui::Button("Room chat")) overlay_chat_open();
+    if (latest.text[0]) ImGui::TextWrapped("%s: %s", latest.name, latest.text);
+    else ImGui::TextDisabled("%s", g_chat_muted ? "Room chat is muted." : "Messages from this room appear here.");
+    ImGui::EndChild();
+}
+
 static void server_lobby(const LanLobby* v,bool focus_start) {
     static char typed[24];
     static uint64_t last_list;
@@ -1233,8 +1265,8 @@ static void server_lobby(const LanLobby* v,bool focus_start) {
         ImGui::SetWindowFontScale(2.0f); ImGui::Text("%s",code); ImGui::SetWindowFontScale(1.0f);
         ImGui::TextWrapped("Friends type this code to join. It does not contain your address.");
     }
+    lobby_chat_box();
     /* the room's seats as the server sees them: name, and a tick once that player says they are ready */
-    if (g_chat_room.load() && ImGui::Button("Room chat")) overlay_chat_open();
     int guests=0,ready=0;
     ImGui::Text("Players %d / %d",r->count,r->seats);
     for (int i=0;i<r->seats && i<RELAY_SEATS;i++) {
@@ -1638,11 +1670,92 @@ bool queue_room_chat(const char* text) {
     return true;
 }
 
+void append_chat_key(char key) {
+    const size_t len = strlen(g_chat_draft);
+    if (len >= ROOM_CHAT_BYTES) return;
+    g_chat_draft[len] = key;
+    g_chat_draft[len + 1] = 0;
+}
+
+#if !defined(__SWITCH__) && !defined(__SWITCH2__)
+bool room_chat_input(bool focus) {
+#ifdef __ANDROID__
+    (void)focus;
+#else
+    if (focus) ImGui::SetKeyboardFocusHere();
+#endif
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - 64);
+    const bool send = ImGui::InputTextWithHint("##RoomMessage", "Message the room", g_chat_draft,
+                                               sizeof g_chat_draft, ImGuiInputTextFlags_EnterReturnsTrue);
+    const bool active = ImGui::IsItemActive();
+    if (active != g_chat_ime) {
+        if (active) {
+#ifdef __ANDROID__
+            if (SDL_Window* win = SDL_GetKeyboardFocus()) {
+                int w, h;
+                SDL_GetWindowSize(win, &w, &h);
+                const ImVec2 pos = ImGui::GetItemRectMin(), size = ImGui::GetItemRectSize();
+                const SDL_Rect rect = {int(pos.x * w / OVERLAY_W), int(pos.y * h / OVERLAY_H),
+                                       int(size.x * w / OVERLAY_W), int(size.y * h / OVERLAY_H)};
+                SDL_SetTextInputRect(&rect);
+            }
+#endif
+            SDL_StartTextInput();
+        } else {
+            SDL_StopTextInput();
+        }
+        g_chat_ime = active;
+    }
+    ImGui::SameLine();
+    return ImGui::Button("Send") || send;
+}
+#endif
+
+#ifndef __ANDROID__
+void room_chat_keyboard() {
+#if defined(__SWITCH__) || defined(__SWITCH2__)
+    ImGui::SetNextItemOpen(true, ImGuiCond_Appearing);
+#endif
+    if (!ImGui::TreeNode("Keyboard")) return;
+#if defined(__SWITCH__) || defined(__SWITCH2__)
+    ImGui::TextWrapped("%s", g_chat_draft[0] ? g_chat_draft : "Type a message");
+#endif
+    static bool caps = false;
+    static const char* rows[] = {"1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm", "!?.,'-"};
+    for (const char* row : rows) {
+        for (const char* key = row; *key; ++key) {
+            if (key != row) ImGui::SameLine();
+            char label[] = {caps && *key >= 'a' && *key <= 'z' ? (char)(*key - 'a' + 'A') : *key, 0};
+            if (ImGui::Button(label, ImVec2(38, 0))) append_chat_key(label[0]);
+        }
+    }
+    ImGui::Checkbox("Caps", &caps);
+    ImGui::SameLine();
+    if (ImGui::Button("Space (Y)", ImVec2(170, 0))) append_chat_key(' ');
+    ImGui::SameLine();
+    if (ImGui::Button("Backspace")) {
+        size_t len = strlen(g_chat_draft);
+        if (len) {
+            do { --len; } while (len && (g_chat_draft[len] & 0xc0) == 0x80);
+            g_chat_draft[len] = 0;
+        }
+    }
+    ImGui::TreePop();
+}
+#endif
+
 void room_chat_window() {
     if (!g_chat_open) return;
     const bool focus = g_chat_focus;
-    g_chat_focus = false;
+#if !defined(__ANDROID__) && !defined(__SWITCH__) && !defined(__SWITCH2__)
+    const bool type_focus = g_chat_type_focus;
+#endif
+    g_chat_focus = g_chat_type_focus = false;
+#ifdef __ANDROID__
+    ImGui::SetNextWindowPos(ImVec2(108, 18), ImGuiCond_Always);
+#else
     ImGui::SetNextWindowPos(ImVec2(26, OVERLAY_H - 28), ImGuiCond_Always, ImVec2(0, 1));
+#endif
     ImGui::SetNextWindowSize(ImVec2(540, 0), ImGuiCond_Always);
     if (focus) ImGui::SetNextWindowFocus();
     ImGui::Begin("Room chat", nullptr, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
@@ -1656,7 +1769,13 @@ void room_chat_window() {
         for (unsigned i = 0; i < count; i++) lines[i] = g_chat_lines[i];
         memcpy(status, g_chat_status, sizeof status);
     }
-    ImGui::BeginChild("Messages", ImVec2(0, 154), ImGuiChildFlags_Borders);
+#ifdef __ANDROID__
+    const bool send = !g_chat_muted && room_chat_input(false);
+    constexpr float history_height = 100;
+#else
+    constexpr float history_height = 154;
+#endif
+    ImGui::BeginChild("Messages", ImVec2(0, history_height), ImGuiChildFlags_Borders);
     const bool at_bottom = ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 4;
     if (g_chat_muted) ImGui::TextDisabled("Room chat is muted.");
     else if (!count) ImGui::TextDisabled("Messages from this room appear here.");
@@ -1665,54 +1784,19 @@ void room_chat_window() {
     if (at_bottom) ImGui::SetScrollHereY(1);
     ImGui::EndChild();
     if (status[0] && !g_chat_muted) ImGui::TextWrapped("%s", status);
-    bool send = false;
     if (!g_chat_muted) {
 #if defined(__SWITCH__) || defined(__SWITCH2__)
-        ImGui::TextWrapped("%s", g_chat_draft[0] ? g_chat_draft : "Type a message");
-        if (ImGui::TreeNode("Keyboard")) {
-            static bool caps = false;
-            static const char* rows[] = {"1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm", "!?.,'-"};
-            for (const char* row : rows) {
-                for (const char* key = row; *key; ++key) {
-                    if (key != row) ImGui::SameLine();
-                    char label[] = {caps && *key >= 'a' && *key <= 'z' ? (char)(*key - 'a' + 'A') : *key, 0};
-                    if (ImGui::Button(label, ImVec2(38, 0))) {
-                        size_t len = strlen(g_chat_draft);
-                        if (len < ROOM_CHAT_BYTES) {
-                            g_chat_draft[len] = label[0];
-                            g_chat_draft[len + 1] = 0;
-                        }
-                    }
-                }
-            }
-            ImGui::Checkbox("Caps", &caps);
-            ImGui::SameLine();
-            size_t len = strlen(g_chat_draft);
-            if (ImGui::Button("Space") && len < ROOM_CHAT_BYTES) {
-                g_chat_draft[len] = ' ';
-                g_chat_draft[len + 1] = 0;
-            }
-            ImGui::SameLine();
-            if (ImGui::Button("Backspace") && len) g_chat_draft[strlen(g_chat_draft) - 1] = 0;
-            ImGui::TreePop();
-        }
-#else
-        if (focus) ImGui::SetKeyboardFocusHere();
-        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - 64);
-        send = ImGui::InputTextWithHint("##RoomMessage", "Message the room", g_chat_draft, sizeof g_chat_draft,
-                                        ImGuiInputTextFlags_EnterReturnsTrue);
-        bool active = ImGui::IsItemActive();
-        if (active != g_chat_ime) {
-            if (active) SDL_StartTextInput();
-            else SDL_StopTextInput();
-            g_chat_ime = active;
-        }
-        ImGui::SameLine();
+        room_chat_keyboard();
+        const bool send = ImGui::Button("Send");
+#elif !defined(__ANDROID__)
+        const bool send = room_chat_input(type_focus);
+        room_chat_keyboard();
 #endif
-        if (ImGui::Button("Send")) send = true;
         if (send && queue_room_chat(g_chat_draft)) {
             g_chat_draft[0] = 0;
-            g_chat_focus = true;
+#if !defined(__ANDROID__) && !defined(__SWITCH__) && !defined(__SWITCH2__)
+            g_chat_type_focus = g_chat_ime;
+#endif
         }
         if (ImGui::TreeNode("Quick chat")) {
             static const char* phrases[] = {"Ready!", "Good luck!", "Nice trick!", "Close race!",
@@ -1738,12 +1822,31 @@ void room_chat_window() {
     ImGui::End();
 }
 
-void room_chat_notice() {
-    if (!g_chat_notice) return;
+#ifdef __ANDROID__
+constexpr ImVec2 kChatBubbleMin(31, 122);
+constexpr ImVec2 kChatBubbleMax(89, 180);
+
+bool chat_bubble_visible() {
+    return g_chat_room.load() && !g_open && !g_chat_open && !online_loading();
+}
+
+void room_chat_bubble() {
+    if (!chat_bubble_visible()) return;
     ImDrawList* draw = ImGui::GetForegroundDrawList();
-    const bool lobby = online_lobby_visible();
-    char message[sizeof(ChatLine) + 4] = "New room chat";
-    if (!lobby) {
+    draw->AddRectFilled(kChatBubbleMin, kChatBubbleMax, IM_COL32(35, 35, 35, 155), 15);
+    const ImU32 ink = IM_COL32(255, 255, 255, 224);
+    draw->AddRect(ImVec2(43, 137), ImVec2(77, 158), ink, 5, 2);
+    draw->AddLine(ImVec2(49, 158), ImVec2(47, 165), ink, 2);
+    draw->AddLine(ImVec2(47, 165), ImVec2(56, 158), ink, 2);
+    for (int x = 52; x <= 68; x += 8) draw->AddCircleFilled(ImVec2((float)x, 147), 1.7f, ink);
+}
+#endif
+
+void room_chat_notice() {
+    if (!g_chat_notice || online_lobby_visible()) return;
+    ImDrawList* draw = ImGui::GetForegroundDrawList();
+    char message[sizeof(ChatLine) + 4];
+    {
         std::lock_guard<std::mutex> lock(g_chat_lock);
         if (!g_chat_count || g_chat_notice_until.load() <= platform_now_ns()) return;
         const ChatLine& line = g_chat_lines[g_chat_count - 1];
@@ -1752,7 +1855,7 @@ void room_chat_notice() {
     const float pad = 10.0f;
     const float wrap = OVERLAY_W * 0.24f;
     const ImVec2 size = ImGui::CalcTextSize(message, nullptr, false, wrap);
-    const ImVec2 pos(26.0f, lobby ? OVERLAY_H - 56.0f : (OVERLAY_H - size.y) * 0.5f - pad);
+    const ImVec2 pos(26.0f, (OVERLAY_H - size.y) * 0.5f - pad);
     draw->AddRectFilled(pos, ImVec2(pos.x + size.x + 2 * pad, pos.y + size.y + 2 * pad),
                         IM_COL32(43, 43, 43, 178), 5.0f);
     draw->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(pos.x + pad, pos.y + pad),
@@ -1823,6 +1926,9 @@ void frame() {
     if (!online_loading()) {
         room_chat_window();
         room_chat_notice();
+#ifdef __ANDROID__
+        room_chat_bubble();
+#endif
     }
     ImGui::Render();
     ImDrawData* dd = ImGui::GetDrawData();
@@ -1935,6 +2041,20 @@ void overlay_chat_open(void) {
     if (g_open) close_menu();
     g_chat_open = g_chat_focus = true;
 }
+
+void overlay_chat_open_keyboard(void) {
+    overlay_chat_open();
+    g_chat_type_focus = g_chat_open;
+}
+
+#ifdef __ANDROID__
+int overlay_chat_touch(float x, float y) {
+    if (!chat_bubble_visible() || x < kChatBubbleMin.x || x > kChatBubbleMax.x ||
+        y < kChatBubbleMin.y || y > kChatBubbleMax.y) return 0;
+    overlay_chat_open();
+    return 1;
+}
+#endif
 
 int overlay_take_controllers_request(void) {
     int r = g_pads_request;
@@ -2057,6 +2177,21 @@ int overlay_take_quit_request(void) {
 
 int overlay_input(unsigned held) {
     if (online_loading()) return 1;
+    static uint64_t menu_tap_ns;
+    static uint32_t tap_room;
+    const uint32_t room = g_chat_room.load();
+    if (g_open || g_chat_open || !room || room != tap_room) menu_tap_ns = 0;
+    if (!g_open && !g_chat_open && room && (held & ~g_prev & OV_MENU)) {
+        const uint64_t now = platform_now_ns();
+        if (menu_tap_ns && now - menu_tap_ns <= 330000000ull) {
+            overlay_chat_open();
+            g_menu_since = menu_tap_ns = 0;
+            g_prev = held;
+            return 1;
+        }
+        menu_tap_ns = now;
+        tap_room = room;
+    }
     if (g_chat_open || online_lobby_visible()) {
         init();
         unsigned changed = held ^ g_prev;
@@ -2064,6 +2199,13 @@ int overlay_input(unsigned held) {
         if (g_chat_open && ((changed & held & (OV_BACK | OV_MENU)) || g_chat_view_room != g_chat_room.load())) {
             close_room_chat();
             return 1;
+        }
+        if (g_chat_open && !g_chat_muted && (changed & held & OV_CHAT_SPACE)) {
+#if !defined(__SWITCH__) && !defined(__SWITCH2__)
+            if (g_chat_ime) ImGui::GetIO().AddInputCharacter(' ');
+            else
+#endif
+            append_chat_key(' ');
         }
         feed(ImGuiKey_GamepadDpadUp, held, changed, OV_UP);
         feed(ImGuiKey_GamepadDpadDown, held, changed, OV_DOWN);
@@ -2175,6 +2317,13 @@ const uint8_t* overlay_image(unsigned* version, int box[4]) {
     g_vote_shown_key = vote;
     bool shown = g_open || g_chat_open || g_chat_notice || g_settings.show_fps || g_banner[0] || g_join_notice[0] ||
                  online || conn >= 0 || vote >= 0;
+#ifdef __ANDROID__
+    static bool was_bubble;
+    const bool bubble = chat_bubble_visible();
+    chat_changed |= was_bubble != bubble;
+    was_bubble = bubble;
+    shown |= bubble;
+#endif
     /* the menu runs every frame while open (navigation, tooltips); the counter only when it changes */
     collect();
     /* a picture left waiting because the helper was busy is made again too */

@@ -35,9 +35,13 @@ The host can choose **Return to lobby together** in the settings menu’s **Onli
 
 ### Room chat
 
-In an **Online** room, press **/** or select **Room chat** to chat with the players in that room. Use **Enter** or **Send** to post. During a race, the chat is also available in the settings menu’s **Online** tab. Close chat to resume your controls, or select **Mute chat** to hide it on your device.
+The starting lobby shows the latest room message. Select **Room chat** to see the conversation and send a message. During a race, new messages wrap in a small panel on the left for about seven seconds. Close chat to resume your controls, or select **Mute chat** to hide messages.
 
-On consoles, open **Keyboard** for a QWERTY layout and use **Caps** to switch case. **Quick chat** sends common phrases such as “Good luck!” and “Nice trick!” with one selection.
+- **Switch and Switch 2:** Double-tap **Minus** to open chat. With a single sideways right Joy-Con, double-tap **Plus**.
+- **PC:** Press **/** (the default key) or double-tap your controller’s **Back** button. The left stick and D-pad both navigate the overlay. Use **Enter** or **Send** to post.
+- **Android:** Tap the floating chat bubble on the upper-left edge. Tap **Message the room** to type with your Android keyboard, then tap **Send**.
+
+**Keyboard** on PC and Switch has a QWERTY layout, a **Caps** toggle, and **Y** on the controller inserts a space. **Quick chat** sends phrases such as “Good luck!” and “Nice trick!” with one selection.
 
 On Windows, change the **Room chat** key in the launcher's **Controls** page. You can also set `key.CHAT=F8` in `saves/controls.ini` before opening the game. Use `key.CHAT=none` to disable the shortcut.
 

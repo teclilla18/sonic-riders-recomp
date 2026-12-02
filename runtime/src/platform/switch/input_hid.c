@@ -179,6 +179,7 @@ static GcPad read_player(int i, unsigned* ov) {
                    !handheld && !(style & HidNpadStyleTag_NpadFullKey) && (single_left || single_right) ? " (single Joy-Con, sideways)" : "");
         else rt_log("[input] player %d: disconnected", i + 1);
     }
+    if (p.buttons & B_Y) o |= OV_CHAT_SPACE;
     *ov = o;
     return p;
 }

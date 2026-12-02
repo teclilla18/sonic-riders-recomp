@@ -4,7 +4,8 @@
 
 - Reduced Windows HD texture stutter by loading replacements in the background.
 - Added an optional sharper PC race countdown.
-- In-race chat shows a compact, wrapped message preview for seven seconds.
+- In-race chat previews wrap and stay visible for seven seconds. The starting lobby shows the latest room message.
+- Double-tap Minus to open chat on Switch. Android adds a touch shortcut and native typing. PC controllers can use the left stick or D-pad in the overlay.
 
 **Android No-PC 64-bit:** The v0.12.0 standalone installer and matching source are now available on the v0.12.0 release. The installer builds from your own disc image on the phone.
 

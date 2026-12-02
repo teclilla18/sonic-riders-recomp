@@ -274,7 +274,7 @@ void input_pump(void) {
     const Uint8* k = SDL_GetKeyboardState(NULL);
     static int chat_held;
     const int chat_down = k && g_chat_key != SDL_SCANCODE_UNKNOWN && k[g_chat_key];
-    if (chat_down && !chat_held && !overlay_text_typing()) overlay_chat_open();
+    if (chat_down && !chat_held && !overlay_text_typing()) overlay_chat_open_keyboard();
     chat_held = chat_down;
 #ifdef SR_IOS
     /* iPadOS also sends a controller's buttons to the app as UIKit presses, and SDL turns those into keys (A/Cross =
@@ -326,9 +326,18 @@ void input_pump(void) {
             {SDL_CONTROLLER_BUTTON_DPAD_DOWN, OV_DOWN}, {SDL_CONTROLLER_BUTTON_DPAD_LEFT, OV_LEFT},
             {SDL_CONTROLLER_BUTTON_DPAD_RIGHT, OV_RIGHT}, {SDL_CONTROLLER_BUTTON_A, OV_ACCEPT},
             {SDL_CONTROLLER_BUTTON_B, OV_BACK}, {SDL_CONTROLLER_BUTTON_LEFTSHOULDER, OV_TAB_L},
-            {SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, OV_TAB_R}};
+            {SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, OV_TAB_R}, {SDL_CONTROLLER_BUTTON_Y, OV_CHAT_SPACE}};
         for (size_t i = 0; i < sizeof om / sizeof om[0]; i++)
             if (SDL_GameControllerGetButton(g_ctl[0], om[i].b)) ov |= om[i].m;
+        if (overlay_menu_open()) {
+            const int threshold = 16000;
+            int x = SDL_GameControllerGetAxis(g_ctl[0], SDL_CONTROLLER_AXIS_LEFTX);
+            int y = SDL_GameControllerGetAxis(g_ctl[0], SDL_CONTROLLER_AXIS_LEFTY);
+            if (x < -threshold) ov |= OV_LEFT;
+            if (x >  threshold) ov |= OV_RIGHT;
+            if (y < -threshold) ov |= OV_UP;
+            if (y >  threshold) ov |= OV_DOWN;
+        }
     }
     /* the game's own L / R as the player mapped them (a controller's triggers, the keyboard's U / O by default)
      * switch tabs too, like L / R / ZL / ZR on the Switch */
