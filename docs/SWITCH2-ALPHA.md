@@ -1,21 +1,13 @@
-# Sonic Riders Recomp — Switch 2 Alpha 3
+# Sonic Riders Recomp — Switch 2 (experimental)
 
 **New to this? [Open the illustrated Switch 2 installation booklet](https://teclilla18.github.io/sonic-riders-recomp/install-switch2.html)**
 or use its [accessible Markdown version](install-switch2.md). The technical reference below remains available.
 
-Alpha 3 brings the v0.9.0 features natively to Switch 2: Hold to boost for everyone, Auto spin, the same
-character for several players, the supercharged Super Sonic (ring magnet, Ring Replenish, 350 km/h held boost) and
-experimental Super Sonic flight (off by default; after an air trick he can stay on his board until the next move).
-The Race Select audio distortion reported on Alpha 2 was gone in the project owner's Switch 2 play of the test
-builds; the start-up clock fix is included. It is still an alpha, not a stable native release.
-
-Experimental community compatibility, bug, performance and stress testing.
-[Download Alpha 3](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.9.0-switch2-alpha.3). This experimental pre-release is separate from stable v0.9.0.
-No compiled game or Nintendo/SEGA game data is distributed.
+The [v0.11.0 release](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.11.0) includes the experimental native Switch 2 setup and its separate **Sonic Riders Online** app. Open the Online app in the Homebrew Menu to race with up to three other players. [Join the public Race Room chat](https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title) to meet other racers, or follow the [multiplayer guide](MULTIPLAYER.md).
 
 ## What has been tested
 
-Runtime baseline: accepted `80304ca` / `0d995f3def88`, retaining the earlier scheduler wakeup and asynchronous logging fixes.
+Earlier Alpha 3 offline test baseline: accepted `80304ca` / `0d995f3def88`, retaining the earlier scheduler wakeup and asynchronous logging fixes.
 One physical Switch 2: firmware23.0.1, kaiHEN20261117.1 launched through Seedsow,
 native-game hold-R Homebrew Menu flow, OunceShell installed. These environment
 details are the tester's report, not a promise for other setups or firmware.
@@ -30,8 +22,7 @@ Unlimited/interpolation is included as an explicitly experimental opt-in; normal
 
 ## Install on Windows
 
-1. Download **SonicRiders-Switch2-Setup-Alpha3.zip** from the dedicated alpha
-   pre-release, not the ordinary latest/stable download. Extract the whole ZIP.
+1. Download **SonicRiders-Switch2-Setup-v0.11.0.zip** from the [v0.11.0 release](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.11.0). Extract the whole ZIP.
 2. Run **Install Sonic Riders (Switch2).exe**. It uses the existing Switch
    installer's interface. Pick your own clean USA GXEE8P revision0 ISO/GCM or
    RVZ/WIA. Existing ISO hash checks and RVZ conversion are reused. Originals
@@ -83,7 +74,7 @@ in this alpha. The original Switch installer and folder are unaffected.
 
 ## Report a bug
 
-Use the [bug report form](https://github.com/teclilla18/sonic-riders-recomp/issues/new?template=bug_report.yml). State Alpha 3 and the build ID from startup,
+Use the [bug report form](https://github.com/teclilla18/sonic-riders-recomp/issues/new?template=bug_report.yml). State the release version and build ID from startup,
 firmware, loader/version, handheld/docked mode, known clocks, track/gear/player
 count/settings, exact steps, and whether it recurs. For performance, distinguish
 warm from cold cache and do not compare hardware against PC/emulator timings.
@@ -99,10 +90,10 @@ alone does not prove the game's workers remain healthy.
 Thanks to ouncebrew/ounce-devkit, libounce, OunceVK and kaiHEN developers; Seedsow
 and OunceShell developers; devkitPro/devkitA64/switch-tools; Google shaderc/NDK;
 Dear ImGui; and decomp-toolkit contributors. Exact pinned URLs, hashes and SDK
-component revisions are in [the release's toolchain lock](https://github.com/teclilla18/sonic-riders-recomp/blob/v0.9.0-switch2-alpha.3/setup/toolchain.json), [SDK dependency lock](https://github.com/teclilla18/sonic-riders-recomp/blob/v0.9.0-switch2-alpha.3/diagnostics/switch2/dependencies.json),
+component revisions are in [the Alpha 3 toolchain lock](https://github.com/teclilla18/sonic-riders-recomp/blob/v0.9.0-switch2-alpha.3/setup/toolchain.json), [SDK dependency lock](https://github.com/teclilla18/sonic-riders-recomp/blob/v0.9.0-switch2-alpha.3/diagnostics/switch2/dependencies.json),
 and the generated release-metadata.json. Dusklight and Aurora informed native
 platform patterns; their game code/dependencies are not linked into this port.
-See [the release's third-party notices](https://github.com/teclilla18/sonic-riders-recomp/blob/v0.9.0-switch2-alpha.3/diagnostics/switch2/THIRD_PARTY_NOTICES.md) and the repository licenses/credits.
+See [the Alpha 3 third-party notices](https://github.com/teclilla18/sonic-riders-recomp/blob/v0.9.0-switch2-alpha.3/diagnostics/switch2/THIRD_PARTY_NOTICES.md) and the repository licenses/credits.
 SEGA/Nintendo own Sonic Riders and associated trademarks; this is an unofficial
 fan project. No game data is included. Development and documentation are
 LLM-assisted (Claude Code/Codex), with human physical hardware feedback. Source,

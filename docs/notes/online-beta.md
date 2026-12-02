@@ -1,6 +1,6 @@
 # Online Beta 1: LAN lobby and deterministic disc read-ahead
 
-Status: **implemented**, partly **tested**, not accepted or released. Candidate branches are separate from main.
+This note records the early LAN beta. Four-player online shipped in [v0.11.0](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.11.0). For current lobby controls, relay room codes and the public chat, see [Playing online](../MULTIPLAYER.md).
 
 ## Startup and UI
 

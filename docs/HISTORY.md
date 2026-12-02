@@ -2762,3 +2762,8 @@ edits, builds, log deletion, rollout or release changes during this handoff.
 - [tested] Windows direct two-player and invite-code four-player rooms each matched 23,000 input/checksum records per seat through race completion. All seats reached both extended levels. The three-player room matched 21,100 steps. Native ranks agreed with crossing order. Results captures showed the same rows and times across seats. The Windows/Eden v0.1.1 pair matched the first 5,442 complete records, including the guest reaching levels 4 and 5. The Android arm64 candidate built and passed APK signature verification.
 - [uncertain] Physical play on this candidate, Android race behavior, full-course Auto Spin coverage and the experimental pose in an actual online Super Sonic race remain open. Private candidates only.
 - [tested] A second Windows host and Eden Switch guest matched 20,202 complete records through both finishes. The guest reached levels 4 and 5 after the host finished. Both displayed ranks in the same order in the simulation log. The four-player replay matched all 20,400 logged checksums. Offline solo and local four-player control captures matched their recovery images byte for byte.
+
+## 2026-12-01 · v0.11.0 release documentation and public chat
+
+- [confirmed] Checked the published release assets and matched the supplied artwork to the existing v0.11.0 banner. Updated the README, platform downloads and online instructions for four-player crossplay.
+- Added direct links to the public Race Room chat where players download, install and learn to race together. Documented the difference between server-issued room codes and direct connection codes.

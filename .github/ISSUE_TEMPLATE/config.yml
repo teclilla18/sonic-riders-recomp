@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Find players in public chat
+    url: https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title
+    about: Meet other racers in the Race Room and choose an in-game room together.
   - name: Questions and help
     url: https://github.com/teclilla18/sonic-riders-recomp/discussions
     about: Ask how to install or play Riders Rebuilt, or share ideas with other players.

@@ -15,10 +15,11 @@ def guide(native=False):
     platform = 'Nintendo Switch 2' if native else 'Nintendo Switch'
     mode = 'switch2' if native else 'switch'
     edition = 'Experimental Alpha Release' if native else 'Stable Release'
-    version = 'Alpha 3 · v0.9.0-switch2-alpha.3' if native else 'v0.9.0'
-    tag = 'v0.9.0-switch2-alpha.3' if native else 'v0.9.0'
-    archive = 'SonicRiders-Switch2-Setup-Alpha3.zip' if native else 'SonicRiders-Switch-Setup-v0.9.0.zip'
-    extracted = 'SonicRiders-Switch2-Alpha3' if native else 'SonicRiders-Switch-v0.9.0'
+    version = 'v0.11.0'
+    tag = version
+    target = 'Switch2' if native else 'Switch'
+    archive = f'SonicRiders-{target}-Setup-{version}.zip'
+    extracted = f'SonicRiders-{target}-{version}'
     exe = 'Install Sonic Riders (Switch2).exe' if native else 'Install Sonic Riders (Switch).exe'
     app = 'sonicriders-switch2' if native else 'sonicriders'
     output = 'build/switch2/sd/switch/sonicriders-switch2' if native else 'build/switch'
@@ -65,13 +66,13 @@ def guide(native=False):
       extra='**For helpers:** accepted disc ID `GXEE8P`, revision `0`; full ISO size `1,459,978,240 bytes`; SHA-1 `ce0cecf57034bef8bab7d6f588ce92c85a849613`. The installer checks this fingerprint automatically. A filename alone does not prove that a dump is supported.'),
       chapter('download','Download the correct setup package',[
         f'Open the [{platform} release page]({release}). GitHub is the website that holds this project’s downloads. You can read the page and download without an account.',
-        f'Check the heading. This page should say **{("Switch 2 Alpha 3" if native else "v0.9.0")}**. ' + ('The **Pre-release** label is expected. Alpha means it is still being tested.' if native else 'This is the stable release for this booklet.'),
+        f'Check that the release heading includes **{version}**.',
         'Scroll down to **Assets**. Assets means the downloadable files. If the list is folded up, click **Assets** to open it.',
         f'Click **`{archive}`**. You can also use the big download button below.',
         'Wait for the download to finish. Do not choose **Source code (zip)** or **Source code (tar.gz)**. Those are for developers and do not contain the ready-to-use Windows installer.'
       ],'release',f'Illustration of the GitHub download choices: select {archive} under Assets, not Source code.',
       f'The downloaded filename is exactly `{archive}`.',
-      note=('Keep this alpha package separate from stable downloads. Its updates are manual.' if native else 'A PC, Android, or Linux setup ZIP will not install the Switch version. The separate Switch 2 ZIP is for a different console.')),
+      note=('Choose the Switch 2 ZIP for the experimental native version. Its updates are manual.' if native else 'A PC, Android, or Linux setup ZIP will not install the Switch version. The separate Switch 2 ZIP is for a different console.')),
       chapter('extract','Extract the ZIP file',[
         'Open **File Explorer**. It is the yellow folder app on the Windows taskbar, at the bottom of the screen.',
         f'Click **Downloads** in the left column. Find `{archive}`. If you chose a different download location, open that folder instead.',

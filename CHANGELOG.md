@@ -1,5 +1,9 @@
 # Changelog
 
+## Since v0.11.0
+
+- The README and player guides link directly to the public Race Room chat so players can meet before joining a race.
+
 ## v0.11.0: The online overhaul (2026-12-01)
 
 **Online play, rebuilt from the ground up.** Open the game, pick **Online**, press **Quick race**, and you are

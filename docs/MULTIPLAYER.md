@@ -2,84 +2,44 @@
 
 [← README](../README.md) · [Install guide](INSTALL.md) · [Playing](PLAYING.md) · [Reporting bugs](REPORTING-BUGS.md)
 
-<p align="center"><img src="images/v0.10.0/online-crossplay.jpg" width="80%" alt="Sonic on his Extreme Gear above Metal City, with the words Online Crossplay"></p>
+## Find people to race
 
-Race a friend on **Windows PC, Nintendo Switch (original, Lite, OLED) and Android (64-bit)**. Any of them can race
-any other. An online race has **2 to 4 players** (3 and 4 players are tested on PC so far). With 3 or 4
-players, each device shows only its own racer, full screen.
+**[Join the public Race Room chat](https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title).** Select **Looking for a race** so other players know you’re available. Agree on an open room in chat, then select it in the game.
 
-Not online yet: Switch 2, iPhone / iPad, Linux / Steam Deck.
+Two to four people can race together on Windows, Linux / Steam Deck, Android, Nintendo Switch and Switch 2 (experimental). Each player needs v0.11.0, their own device and a working offline installation.
 
-Looking for someone to race? Ask in the [Race Room](https://teclilla18.github.io/sonic-riders-recomp/race-room.html).
+## Open the online lobby
 
-> [!IMPORTANT]
-> **Internet invite codes contain the host's internet (IP) address.** Send a code only in a private message, to
-> someone you trust. Never post it in a public chat, an issue or a picture. The newer, easier-to-read codes are
-> still the same address written differently: they are **not** more private. A server that hides addresses is
-> being built.
+- **Windows and Android:** open the settings menu (**F1** on PC or the menu button on Android), choose **Online**, then **Open Online**.
+- **Linux / Steam Deck:** launch **Sonic Riders Online**.
+- **Switch and Switch 2:** start the separate **Sonic Riders Online** app from the Homebrew Menu.
 
-## Choose how to play
+Pick a name on your first visit. Online uses a separate save.
 
-| Where are you? | What to pick | What you need |
-| :--- | :--- | :--- |
-| **Same house** (same Wi-Fi or router) | The host picks **Host a race**. The other player picks the race from the list. | Nothing else. |
-| **Different homes** | The host picks **Host an internet race** and sends the code privately. The friend picks **Join with a code**. | Usually nothing. Some routers need the friend's code too ([below](#if-your-friend-cant-get-in)). |
-| **Same house, but you got an internet code** | Type the code as usual. The game also looks for the host on your home network (new in this version). | If it still fails, use **Host a race** instead. |
+## Choose a race
 
-## Before you start
+| Who do you want to race? | What to choose in the lobby |
+| --- | --- |
+| Anyone | Select **Quick race** for matchmaking, or **Join** beside a race under **Open rooms**. |
+| People you met in public chat | Choose **Create a room** and tell the chat your in-game name. Other players can find your room by that name under **Open rooms**. |
+| Invited friends | Choose **Private room**. Send the room code to your friends, who select **Join with a room code**. The server-issued code keeps your network address private. |
+| Players on your Wi-Fi or router | Select **Home network**. One person chooses **Host a race** and the others join from **Races on your network**. |
 
-1. **Both players install the same version.** Different versions refuse to connect, with the message
-   *"Different online version. Install the same Online Beta on both devices."*
-2. **Each device uses its own copy of the game**, set up from your own Sonic Riders disc.
-3. **Check that the game works offline first.**
-
-## Start online
-
-- **PC and Android:** open the settings menu (**F1** on PC, the menu button on a phone), go to **Online** and press
-  **Open Online**. The game restarts into the online lobby. Your offline save is kept.
-- **Switch:** start **Sonic Riders Online** from its own icon on the HOME menu (or from the Homebrew Menu).
-
-The first time, pick a name. Only this name is shown to other players.
-
-## Host and join
-
-**Same house**
-
-1. The host picks **Host a race**. The screen says *"Waiting for a player to join..."*
-2. The other player waits on **Races on your network** and picks the host's race, then **Join**.
-3. If the race does not appear, pick **Join by address** and type the address shown on the host's screen
-   (it looks like `10.0.0.114`).
-
-**Different homes**
-
-1. The host picks **Host an internet race**. After a moment the screen shows an invite code like
-   `1234-5678-901`.
-2. The host sends the code **privately** to the friend.
-3. The friend picks **Join with a code** and types the numbers. Letters that look like numbers are forgiven
-   (O is read as 0, I or L as 1), and spaces or dashes do not matter.
-4. The host sees the friend's name and presses **Let them in**.
-5. The host picks **Start race**.
+When everyone is in the room and ready, the host selects **Start race**.
 
 ### Rules in an online race
 
 - **The host's settings count for everyone:** Riders Rebuilt, Hold to boost, Ring Replenish, Super Sonic flight and
-  **Limit Break Super Sonic**. The lobby shows them before the race. The host chooses the track.
+  **Limit Break Super Sonic**. The lobby shows them before the race.
 - Every player picks their own character and board. **Auto spin** is each player's own choice.
-- **No CPU racers** online: only the players race. Music packs are off online.
+- Each player starts with their own racer. Music packs are off online.
 - **Super Sonic** is balanced: he boosts at 270 / 280 / 300 km/h, a boost costs **50 rings**, he gets rings back only
   from his ring magnet and from tricks, and he has no held boost. **Limit Break Super Sonic** brings back the
   overpowered Super Sonic from v0.9.0.
 
-### If your friend can't get in
+### Using a direct connection
 
-Some home routers block a friend who knocks first. Then:
-
-1. The friend reads the code on **their own** screen and sends it to the host.
-2. The host picks **Add friend's code** and types it.
-3. Both keep the lobby open: the two games open the way through both routers at the same time.
-
-If it still does not connect, swap: the friend hosts and you join. Mobile networks and some internet providers
-share one address between many customers; those cannot reach each other without the server that is being built.
+The optional **Direct code** mode connects players without the online server. Its invite code contains the host’s internet address. Share direct codes privately. If a direct connection fails, switch to **Online** and use a private room.
 
 ## During the race
 
@@ -108,8 +68,8 @@ messages are late, the other one waits for it. To keep a race smooth:
 vote. After 15 seconds, or as soon as everyone has voted, the track with the most votes wins (a tie is drawn) and
 the game goes there by itself.
 
-**If someone leaves** a race of 3 or 4, the others keep racing: you see *Player N left. The race goes on.* Their
-racer stops and places last. If the host leaves, the race ends for everyone. To leave yourself: settings menu,
+**If someone leaves** a race of 3 or 4, the others keep racing: you see *Player N left. The race goes on.* A CPU takes over
+the departing guest’s racer. If the host leaves, the race ends for everyone. To leave yourself: settings menu,
 **Online**, *Leave and go back to the lobby* (PC and Android); on Switch, close the app.
 
 ## If something goes wrong
@@ -121,7 +81,7 @@ racer stops and places last. If the host leaves, the race ends for everyone. To 
 | *Searching... Ask the other player to choose Host a race.* stays on screen | The host has not started hosting yet, or a guest Wi-Fi blocks the search. Try **Join by address**. |
 | *A code has 11 or 16 numbers.* or *One number in that code is wrong.* | A number was mistyped or two were swapped. Check the code with your friend. |
 | *That code is not valid.* | The code is not an internet code. Ask your friend to copy it again. |
-| *Could not reach your friend's code.* | Ask your friend to add **your** code ([above](#if-your-friend-cant-get-in)), or swap who hosts. |
+| *Could not reach your friend's code.* | For a direct connection, try swapping hosts, or use a private room under **Online**. |
 | *Your code changed because your network moved the game's port.* | Send the new code. |
 | *Your network has two routers (or a mobile network).* | Let your friend host. |
 | *Your network changes ports for each connection (strict).* | Let your friend host, and both add each other's codes. |
@@ -142,6 +102,6 @@ the internet.
 
 > [!WARNING]
 > Logs can contain network details. Internet addresses are shortened in our logs (`203.0.x.x`), but read a log
-> before you post it, and **never post an invite code**.
+> before you post it, and **never post a direct connection code**.
 
 More detail for developers: [docs/notes/online-beta.md](notes/online-beta.md) and [docs/ONLINE.md](ONLINE.md).

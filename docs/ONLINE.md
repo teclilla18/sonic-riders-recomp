@@ -1,8 +1,8 @@
-# Online play (design, in progress)
+# Online play
 
-Goal: race other players over the internet, PC and Switch together (cross-play).
+[Join the public Race Room chat](https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title) to meet players. The [multiplayer guide](MULTIPLAYER.md) covers Quick race, open and private rooms, and LAN play in v0.11.0.
 
-## Four-player test candidate
+## Development history of the four-player prototype
 
 The `codex/online-four` candidate supports two to four players, one per device, on a home network or by
 internet invite code. Tests so far used PC copies on localhost.

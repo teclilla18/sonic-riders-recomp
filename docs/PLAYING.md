@@ -1,5 +1,7 @@
 # Playing
 
+[Join the public Race Room chat](https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title) to find other players, then follow the [online play guide](MULTIPLAYER.md) to join their race.
+
 [← Back to the README](../README.md)
 
 ## Controls

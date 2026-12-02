@@ -1,4 +1,3 @@
 # Play online
 
-This guide moved to **[Playing online](MULTIPLAYER.md)**: how to choose between same-house and internet races,
-host and join, the connection box during a race, and what each message means.
+[Join the public Race Room chat](https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title) to find other racers. The [multiplayer guide](MULTIPLAYER.md) shows how to join them in-game, host a room or play over your home network.
