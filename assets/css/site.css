@@ -624,6 +624,8 @@ h3 { font: 700 1.25rem/1.2 var(--ui); margin: 0; }
 }
 .race-author.is-dev::before, .race-log .is-dev .race-author::before { content: "★ "; }
 .race-text { white-space: pre-wrap; }
+.race-message-time { color: var(--dim); font-size: .78em; margin-inline: 0 .65em; }
+.race-text + .race-message-time, .race-gif + .race-message-time, .race-media + .race-message-time { margin-inline-start: .65em; }
 .race-gif { display: block; margin-top: 6px; max-width: min(100%, 260px); height: auto; max-height: 160px; width: auto; border-radius: 4px; background: #10243a; }
 .race-text a { color: var(--gold); overflow-wrap: anywhere; }
 .race-media { display: block; margin-top: 8px; max-width: min(100%, 420px); max-height: 320px; width: auto; height: auto; border-radius: 4px; background: #10243a; }

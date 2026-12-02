@@ -46,6 +46,8 @@
   let activeRoom = null;
   let lastActivity = Date.now();
   const logKeys = new WeakMap();
+  const messageTime = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const fullMessageTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeStyle: 'long' });
 
   // Same idea as the server's filter (server/race-room/filter.js); here only to grey out Send early.
   function hasLink(text) {
@@ -156,12 +158,29 @@
     button.type = 'button';
     button.className = 'race-mod';
     button.textContent = label;
-    button.addEventListener('click', () => action(button, () => api(path, { id })));
+    button.addEventListener('click', () => {
+      if (path === '/admin/delete' && !window.confirm('Delete this message?')) return;
+      action(button, () => api(path, { id }));
+    });
+    return button;
+  }
+
+  function editButton(message) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'race-mod';
+    button.textContent = 'Edit';
+    button.addEventListener('click', () => {
+      const text = window.prompt('Edit your message', message.text || '');
+      if (text === null || text === (message.text || '')) return;
+      action(button, () => api('/admin/edit', { id: message.id, text }));
+    });
     return button;
   }
 
   function drawMessages(list, messages) {
-    const key = (isDev ? 'dev|' : '') + messages.map(message => message.id).join('|');
+    const version = message => String(message.edited || '');
+    const key = (isDev ? 'dev|' : '') + messages.map(message => message.id + ':' + version(message)).join('|');
     if (logKeys.get(list) === key) return;
     logKeys.set(list, key);
     const nearEnd = list.scrollHeight - list.clientHeight - list.scrollTop < 80;
@@ -176,14 +195,25 @@
     for (const message of messages) {
       const id = String(message.id);
       keep.add(id);
-      if (previous.has(id)) continue;
+      const current = previous.get(id);
+      if (current?.dataset.version === version(message)) continue;
       const row = document.createElement('li');
       row.dataset.key = id;
+      row.dataset.version = version(message);
       if (message.dev) row.classList.add('is-dev');
       const author = document.createElement('strong');
       author.className = 'race-author';
       author.textContent = message.rider;
       row.append(author);
+      const sent = new Date(message.t);
+      if (Number.isFinite(sent.getTime())) {
+        const time = document.createElement('time');
+        time.className = 'race-message-time';
+        time.dateTime = sent.toISOString();
+        time.title = fullMessageTime.format(sent);
+        time.textContent = messageTime.format(sent);
+        row.append(time);
+      }
       if (message.looking) {
         const badge = document.createElement('span');
         badge.className = 'race-lfr-badge';
@@ -209,13 +239,22 @@
         image.addEventListener('load', () => { if (nearEnd) list.scrollTop = list.scrollHeight; }, { once: true });
         row.append(image);
       }
-      if (isDev && !message.dev) {
+      if (message.edited) {
+        const edited = document.createElement('span');
+        edited.className = 'race-message-time';
+        edited.textContent = 'Edited';
+        row.append(edited);
+      }
+      if (isDev && (!message.dev || message.mine)) {
         const tools = document.createElement('span');
         tools.className = 'race-mod-tools';
-        tools.append(modButton('Delete', '/admin/delete', message.id), modButton('Mute', '/admin/mute', message.id));
+        if (message.dev) tools.append(editButton(message));
+        tools.append(modButton('Delete', '/admin/delete', message.id));
+        if (!message.dev) tools.append(modButton('Mute', '/admin/mute', message.id));
         row.append(tools);
       }
-      list.append(row);
+      if (current) current.replaceWith(row);
+      else list.append(row);
     }
     for (const [id, row] of previous) {
       if (!keep.has(id)) row.remove();
