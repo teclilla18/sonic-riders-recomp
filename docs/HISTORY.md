@@ -2812,3 +2812,7 @@ edits, builds, log deletion, rollout or release changes during this handoff.
 ## 2026-12-02 · Linux installer refresh (#49)
 
 - [released] Replaced the v0.12.0 Linux ZIP at 12:26 p.m. EST after a clean GCC-only WSL setup selected Zig and built the game. The installer now checks the required C tail-call attribute before choosing the compiler.
+
+## 2026-12-02 · ARMv7 standalone v0.12.0
+
+- [implemented] Ported the GE8320 compatibility profile to the v0.12.0 game and Android standalone installer. The Redmi A3 verification remains open in #45.

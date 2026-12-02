@@ -1,5 +1,7 @@
 # Vulkan 1.1 rendering compatibility (#32)
 
+The ARMv7 v0.12.0 candidate keeps the GE8320 profile from the #45 test. It caps the EFB at 1×, selects legacy render passes, and requests the surface minimum swapchain image count. It keeps full-area and quad-clear workarounds. `SR_VK_PVR_SAFE=0` selects the preceding PowerVR path for comparisons.
+
 Implemented on the experimental issue branch, not released or accepted on Mali.
 The shared Android/iOS renderer selects dynamic rendering only when the negotiated
 instance/device API, extension dependencies and queried `dynamicRendering` feature

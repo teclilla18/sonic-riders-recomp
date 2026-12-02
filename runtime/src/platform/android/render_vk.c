@@ -60,6 +60,7 @@ void input_init(void);
 void input_pump(void);
 
 #define EFB_SCALE 2
+static int g_efb_scale = EFB_SCALE;
 static float g_s = EFB_SCALE;
 #define SC(v) ((uint32_t)((float)(v) * g_s + 0.5f))
 /* the wide screen modes (gx_render.h GX_XR_WIDE_K): X is also scaled by this frame's k; the EFB is
@@ -67,8 +68,8 @@ static float g_s = EFB_SCALE;
 #define WIDE_K_MAX (1708.0f / 640.0f)
 static float g_k = 1.0f;
 #define XSC(v) ((uint32_t)((float)(v) * g_k * g_s + 0.5f))
-#define EFB_W ((int)(EFB_WIDTH * WIDE_K_MAX + 0.5f) * EFB_SCALE)
-#define EFB_H (EFB_HEIGHT * EFB_SCALE)
+#define EFB_W ((int)(EFB_WIDTH * WIDE_K_MAX + 0.5f) * g_efb_scale)
+#define EFB_H (EFB_HEIGHT * g_efb_scale)
 #define MAX_TEX 8192
 
 #define SLOT_VTX   (48u << 20)
@@ -101,7 +102,7 @@ static VkPhysicalDeviceProperties g_props;
 /* PowerVR (#33, Redmi A3 GE8320: races showed only a small top-left corner of the scene). Safer choices, on by
  * default on Imagination GPUs: EFB passes over the whole image, colour clears drawn as quads instead of
  * vkCmdClearAttachments. SR_VK_FULLAREA=0/1 and SR_VK_QUADCLEAR=0/1 override either on any GPU. */
-static int g_full_area, g_quad_clear;
+static int g_full_area, g_quad_clear, g_pvr_safe;
 static VkPhysicalDeviceMemoryProperties g_mem;
 static VkDevice g_dev;
 static VkQueue g_q;
@@ -517,7 +518,7 @@ static VkImg* tex_prepare(int id) {
     GxTexture* gt = gx_texture_get(id);
     if (!gt) return NULL;
     VkImg* t = tex_slot(id);
-    float cs = settings_internal_scale();
+    float cs = g_s;
     uint32_t w = gt->is_copy ? (uint32_t)(gt->width * cs + 0.5f) : gt->width;
     uint32_t h = gt->is_copy ? (uint32_t)(gt->height * cs + 0.5f) : gt->height;
     if (!w) w = 1;
@@ -1016,11 +1017,12 @@ static int swap_create(void) {
     }
     VkCompositeAlphaFlagBitsKHR ca = (caps.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR)
                                          ? VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR : VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR;
-    uint32_t n = caps.minImageCount + 1;
+    uint32_t n = caps.minImageCount + (g_pvr_safe ? 0u : 1u);
     if (caps.maxImageCount && n > caps.maxImageCount) n = caps.maxImageCount;
     if (n > 8) n = 8;
     const char* si_env = getenv("SR_VK_SWAPIMAGES");  /* test: swapchain length */
-    if (si_env && atoi(si_env) >= (int)caps.minImageCount && atoi(si_env) <= 8) n = (uint32_t)atoi(si_env);
+    if (si_env && atoi(si_env) >= (int)caps.minImageCount && atoi(si_env) <= 8 &&
+        (!caps.maxImageCount || (uint32_t)atoi(si_env) <= caps.maxImageCount)) n = (uint32_t)atoi(si_env);
     g_swap_can_read = (caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) != 0;
     VkPresentModeKHR present_mode = VK_PRESENT_MODE_FIFO_KHR;
 #ifdef __SWITCH2__
@@ -1168,10 +1170,16 @@ static void vk_setup(void) {
     }
     const char* force = getenv("SR_VK_FORCE_LEGACY");
     int forced = force && atoi(force) == 1;
+    const char* pvr_safe = getenv("SR_VK_PVR_SAFE");
+    g_pvr_safe = pvr_safe ? atoi(pvr_safe) == 1
+                        : g_props.vendorID == 0x1010 && g_props.deviceID == 0x22104018;
+    g_efb_scale = g_pvr_safe ? 1 : EFB_SCALE;
+    if (g_pvr_safe)
+        rt_log("[vk] PowerVR compatibility (#45): legacy passes, EFB capped at 1x, minimum swapchain images");
     /* #42: a Mali-G57 (Vulkan 1.3.303) crashed in its driver at race start on the dynamic path; the
      * Mali-G57 of #32 raced fine on legacy render passes. ARM GPUs take legacy unless SR_VK_FORCE_LEGACY=0. */
     int mali = g_props.vendorID == 0x13B5 && !(force && atoi(force) == 0);
-    g_dynamic = !forced && !mali && dynamic_supported(api, has_dr, has_resolve, has_rp2, drf.dynamicRendering);
+    g_dynamic = !forced && !mali && !g_pvr_safe && dynamic_supported(api, has_dr, has_resolve, has_rp2, drf.dynamicRendering);
     if (mali) rt_log("[vk] ARM Mali GPU: legacy render passes (SR_VK_FORCE_LEGACY=0 tries dynamic rendering)");
     g_dr_deps = api < VK_API_VERSION_1_2;
     rt_log("[vk] rendering path: %s%s (dynamic feature %u, extension %d, 1.1 dependencies %d/%d)",
@@ -2382,6 +2390,7 @@ static void execute(GxFrame* f) {
     slot_reclaim(g_slot);
     if (g_lost) device_recover();  /* found by the fence wait */
     g_s = settings_internal_scale();
+    if (g_pvr_safe && g_s > (float)g_efb_scale) g_s = (float)g_efb_scale;
     settings_set_window_aspect((float)g_ext.width / (float)g_ext.height);  /* the fit mode: the screen's */
     g_k = f->wide_k > 1.0f ? (f->wide_k < WIDE_K_MAX ? f->wide_k : WIDE_K_MAX) : 1.0f;
     g_cmd = g_cb[g_slot];

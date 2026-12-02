@@ -1,5 +1,7 @@
 # Changelog
 
+The v0.12.0 ARMv7 test uses the current gameplay and online features with a compatibility profile for the PowerVR GE8320.
+
 **Linux ZIP updated December 2, 2026 at 12:26 p.m. EST.** Setup now falls back to Zig when the system compiler lacks required tail-call support. [Download the updated ZIP](https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.12.0/SonicRiders-Linux-Setup-v0.12.0.zip).
 
 ## Unreleased
