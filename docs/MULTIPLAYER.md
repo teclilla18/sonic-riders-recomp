@@ -33,12 +33,14 @@ If a public room is racing and has a free seat, select **Request to join** to no
 
 The host can choose **Return to lobby together** in the settings menu’s **Online** tab once the race is over. The same room reopens with the current party, and a private room keeps its code. If your game asks you to reopen **Sonic Riders Online** manually, do it within 90 seconds to reclaim your seat. Once the party is back, wait for the new player before selecting **Start race**.
 
+The generated online save starts with the race announcer off.
+
 ### Room chat
 
 The starting lobby shows the latest room message. Select **Room chat** to see the conversation and send a message. During a race, new messages wrap in a small panel on the left for about seven seconds. Close chat to resume your controls, or select **Mute chat** to hide messages.
 
 - **Switch and Switch 2:** Double-tap **Minus** to open chat. With a single sideways right Joy-Con, double-tap **Plus**.
-- **PC:** Press **/** (the default key) or tap your controller’s **Back** button. The left stick and D-pad both navigate the overlay. Use **Enter** or **Send** to post.
+- **PC:** Press **/** (the default key) or double-tap your controller’s **Back** button. The left stick and D-pad both navigate the overlay. Use **Enter** or **Send** to post.
 - **Android:** Tap the floating chat bubble on the upper-left edge. Tap **Message the room** to type with your Android keyboard, then tap **Send**.
 
 Press **Start** on a controller to send your draft. On Switch and Switch 2, use **Plus** on a full controller.

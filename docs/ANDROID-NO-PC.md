@@ -36,6 +36,6 @@ changes the game, the app shows **Prepare this version**: tap **Build update** (
 
 ## Playing online
 
-In the game, open **Settings → Online → Open Online**. Use the v0.12.0 game build on each device in the room.
+In the game, open **Settings → Online → Open Online**. Use the same version on every device in the room. The v0.12.0 No-PC build can play with other v0.12.0 devices. For v0.12.1 crossplay, use the PC-assisted Android setup.
 See the [online play guide](MULTIPLAYER.md) for room codes, open rooms, and crossplay.
 The [older v0.10.2 downloads](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.10.2) are still available for players who need that build.

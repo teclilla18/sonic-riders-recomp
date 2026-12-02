@@ -73,6 +73,7 @@ static const GcPad k_neutral = {0, 0x80, 0x80, 0x80, 0x80, 0, 0};
 static int g_active;              /* any mode other than plain live input */
 static int g_ports = 1;           /* controllers connected for the run (si.c) */
 static uint32_t g_frame;          /* frame ends latched so far */
+static int g_online_announcer_off = 1;  /* older recordings keep the original default */
 static int g_online_save;         /* the generated online save: a fresh card in memory, everything unlocked */
 static uint32_t g_sum_next;       /* netplay_frame_start: the checksum for frame g_frame + 1 */
 
@@ -94,7 +95,7 @@ static uint32_t get32(const uint8_t* b) { return (uint32_t)b[0] | (uint32_t)b[1]
  * settings_fix_wide_k; 0 in older recordings), the build version, 40 bytes), then per frame: u32 game step, u32 state checksum,
  * ports x 8 bytes (buttons u16, stick x/y, C x/y, L/R). Little-endian. */
 #define REC_HEADER 64
-enum { REC_BALANCED_SUPER = 128, REC_SUPER_RING_BUFF = 256, REC_ROSTER_LEVEL_BUFF = 512, REC_RELEASE_THRESHOLDS = 1024, REC_SUPER_TOP_FIRST_TEST = 2048, REC_SUPER_TOP_CURRENT = 4096 };
+enum { REC_BALANCED_SUPER = 128, REC_SUPER_RING_BUFF = 256, REC_ROSTER_LEVEL_BUFF = 512, REC_RELEASE_THRESHOLDS = 1024, REC_SUPER_TOP_FIRST_TEST = 2048, REC_SUPER_TOP_CURRENT = 4096, REC_ONLINE_ANNOUNCER_OFF = 8192 };
 static int g_online_rules;  /* online_rules applies (a session, SR_ONLINE_RULES=1, or a recording made with them) */
 static FILE* g_rec;
 static FILE* g_rep;
@@ -117,7 +118,8 @@ static void rec_open(const char* path, int flags) {
           (settings_legacy_gear_levels() ? 0u : REC_ROSTER_LEVEL_BUFF) |
           (settings_test_ring_thresholds() ? 0u : REC_RELEASE_THRESHOLDS) |
           (settings_super_top_speed_revision() >= SUPER_TOP_FIRST_TEST ? REC_SUPER_TOP_FIRST_TEST : 0u) |
-          (settings_super_top_speed_revision() >= SUPER_TOP_CURRENT ? REC_SUPER_TOP_CURRENT : 0u));
+          (settings_super_top_speed_revision() >= SUPER_TOP_CURRENT ? REC_SUPER_TOP_CURRENT : 0u) |
+          (g_online_announcer_off ? REC_ONLINE_ANNOUNCER_OFF : 0u));
     float k = settings_game_k();  /* the game's camera aspect (an online session's: the room's) */
     uint32_t kb;
     memcpy(&kb, &k, 4);
@@ -154,6 +156,7 @@ static int rep_open(const char* path) {
     settings_fix_ring_replenish(get32(h + 16) & 32 ? 1 : 0);  /* and Ring Replenish (older: off) */
     settings_fix_super_flight(get32(h + 16) & 64 ? 1 : 0);    /* and Super Sonic flight (older: off) */
     uint32_t super_flags = get32(h + 16);
+    g_online_announcer_off = (super_flags & REC_ONLINE_ANNOUNCER_OFF) != 0;
     settings_fix_super_classic(!(super_flags & REC_BALANCED_SUPER));  /* oldest recordings used Limit Break */
     settings_fix_legacy_super_balance((super_flags & REC_BALANCED_SUPER) && !(super_flags & REC_SUPER_RING_BUFF));
     settings_fix_legacy_gear_levels(!(super_flags & REC_ROSTER_LEVEL_BUFF));
@@ -1300,6 +1303,7 @@ int netplay_seat(void) { return g_net ? g_me : netplay_view_player(); }
  * or by its bit 0 (gear), so setting them again each frame is harmless, and it also covers the game
  * re-initialising its save data (the NEW GAME / create-save path on a fresh card). */
 #define SAVE_DATA 0x81AAD000u
+#define SCREEN_MAIN_MENU 0x0F  /* Normal Race, Story, Tag, Survival, ... (0x0E is the step between it and the title) */
 static void online_unlock(void) {
     uint8_t* s = mem_phys(SAVE_DATA & 0x3FFFFFFF);
     s[0x002] = 1;                       /* a course gated separately in the mode menus */
@@ -1313,7 +1317,17 @@ static void online_unlock(void) {
 /* hle_frame_end, at its start (where SR_RAMHASH looks): the next frame's state checksum */
 void netplay_frame_start(void) {
     if (!g_active) return;
-    if (g_online_save) online_unlock();  /* before the checksum: the same on every machine */
+    if (g_online_save) {
+        online_unlock();  /* before the checksum: the same on every machine */
+        static int defaults_seeded;
+        if (g_online_announcer_off && !defaults_seeded && menu_screen(NULL) == SCREEN_MAIN_MENU) {
+            /* Rule Settings stores Announce in bit 0. Wait for the fresh save to be
+             * initialized, then set the default once so the host can still change it. */
+            uint8_t* rules = mem_phys((SAVE_DATA + 0x6CEu) & 0x3FFFFFFFu);
+            *rules &= (uint8_t)~1u;
+            defaults_seeded = 1;
+        }
+    }
     {   /* SR_NET_TEST_DESYNC=<frame> (testing the desync check): change one byte of this machine's game
          * memory then, in the DOL's code (only the recompiled copy runs, so the game is unaffected) */
         static int at = -1;
@@ -1354,7 +1368,6 @@ static int menu_screen(uint32_t* work) {
     return -1;
 }
 int game_menu_screen(void) { return menu_screen(NULL); }  /* gx_render.c: Player Entry's models (#35) */
-#define SCREEN_MAIN_MENU 0x0F  /* Normal Race, Story, Tag, Survival, ... (0x0E is the step between it and the title) */
 /* the racer driven by controller port p has crossed the finish line (the game hands it to the CPU: +0xBC = 1) */
 static unsigned finish_mask;
 static int racer_finished(int p) {

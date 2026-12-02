@@ -1179,7 +1179,7 @@ static void lobby_chat_box() {
 #elif defined(__ANDROID__)
     constexpr const char* shortcut = "Tap the chat bubble to open Game Chat";
 #elif !defined(SR_IOS)
-    constexpr const char* shortcut = "Press \"/\" key for keyboard or \"BACK\" on controller to open Game Chat";
+    constexpr const char* shortcut = "Press \"/\" key for keyboard or double-tap \"BACK\" on controller to open Game Chat";
 #endif
 #ifndef SR_IOS
     const ImVec4 gold(1.0f, 0.82f, 0.27f, 1.0f);
@@ -2192,10 +2192,14 @@ int overlay_input(unsigned held) {
     if (online_loading()) return 1;
     const uint32_t room = g_chat_room.load();
 #if defined(__SWITCH__) || defined(__ANDROID__) || defined(SR_IOS)
+    constexpr unsigned chat_button = OV_MENU;
+#else
+    constexpr unsigned chat_button = OV_CHAT_OPEN;
+#endif
     static uint64_t menu_tap_ns;
     static uint32_t tap_room;
     if (g_open || g_chat_open || !room || room != tap_room) menu_tap_ns = 0;
-    if (!g_open && !g_chat_open && room && (held & ~g_prev & OV_MENU)) {
+    if (!g_open && !g_chat_open && room && (held & ~g_prev & chat_button)) {
         const uint64_t now = platform_now_ns();
         if (menu_tap_ns && now - menu_tap_ns <= 330000000ull) {
             overlay_chat_open();
@@ -2206,21 +2210,6 @@ int overlay_input(unsigned held) {
         menu_tap_ns = now;
         tap_room = room;
     }
-#else
-    static uint32_t tap_room;
-    if (g_open || g_chat_open || !room || room != tap_room) tap_room = 0;
-    if (!g_open && !g_chat_open && room) {
-        if (held & ~g_prev & OV_CHAT_OPEN) tap_room = room;
-        // Open on release so a held Back button can still open Settings.
-        if (tap_room && (g_prev & ~held & OV_CHAT_OPEN)) {
-            tap_room = 0;
-            g_menu_since = 0;
-            g_prev = held;
-            overlay_chat_open();
-            return 1;
-        }
-    }
-#endif
     if (g_chat_open || online_lobby_visible()) {
         init();
         unsigned changed = held ^ g_prev;
