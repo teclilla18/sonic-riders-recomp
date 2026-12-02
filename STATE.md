@@ -12,6 +12,8 @@
 
 ## Next tests and open work
 
+- Public-room join requests are implemented on the hotfix branch. A third Windows client sent a request over a local relay and the host received it. Both racers matched all 5,400 input and checksum records. Live spectators and admission at stage or character select still need a synchronized join path.
+
 - Run a complete Switch 2 race over the relay, then three lobby-to-finish cycles. Check guest air, LEVEL UP and fourth-seat HUD on the release build. Record the devices, mode and clocks. See [Switch 2 notes](docs/notes/switch2.md).
 - Test a real Steam Deck against another device. Check RecompLauncher’s disc preparation from within the launcher.
 - #45 needs a freeze log from a PowerVR device. #42 needs one-setting-at-a-time tests on Mali hardware.
