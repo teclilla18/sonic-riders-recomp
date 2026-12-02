@@ -240,6 +240,7 @@ func TestJoinRequestLeavesRaceRosterIntact(t *testing.T) {
 	guest := h.connect(2, 7, "Guest")
 	late := h.connect(3, 7, "Late")
 	other := h.connect(4, 8, "Other version")
+	visitor := h.connect(5, 7, "Visitor")
 	host.send(tCreate, create(true, 3)...)
 	id := host.last(tRoom)[4:8]
 	guest.send(tJoin, append([]byte{0}, id...)...)
@@ -253,6 +254,7 @@ func TestJoinRequestLeavesRaceRosterIntact(t *testing.T) {
 	}
 
 	h.s.sessions[host.token].joinNotices = true
+	h.s.sessions[guest.token].joinNotices = true
 	late.send(tList, 0)
 	if rooms := late.last(tRooms); len(rooms) < 39 || rooms[35] != roomRacing|joinNoticeFlag {
 		t.Fatalf("racing room did not advertise notices: %v", rooms)
@@ -270,13 +272,27 @@ func TestJoinRequestLeavesRaceRosterIntact(t *testing.T) {
 	if ack := late.last(tJoinRequest); len(ack) != 8 || string(ack[4:]) != string(id) {
 		t.Fatalf("missing or malformed sender acknowledgement: %v", ack)
 	}
-	if h.s.sessions[late.token].room != nil || h.s.Counts().PlayersRacing != 2 || guest.last(tJoinNotice) != nil {
-		t.Fatal("request affected the race roster or notified the guest")
+	if notice := guest.last(tJoinNotice); len(notice) != 8+nameSize || string(notice[8:12]) != "Late" {
+		t.Fatalf("missing or malformed guest notice: %v", notice)
+	}
+	if h.s.sessions[late.token].room != nil || h.s.Counts().PlayersRacing != 2 || visitor.last(tJoinNotice) != nil {
+		t.Fatal("request affected the race roster or notified someone outside the room")
 	}
 
+	h.now = h.now.Add(89 * time.Second)
+	late = h.connect(3, 7, "Late")
 	late.send(tJoinRequest, id...)
-	if late.last(tError) == nil || host.last(tJoinNotice) != nil {
-		t.Fatal("duplicate join request bypassed the cooldown")
+	if err := late.last(tError); !strings.Contains(string(err), "once every 90 seconds") || host.last(tJoinNotice) != nil {
+		t.Fatal("reconnecting bypassed the player cooldown")
+	}
+	visitor.send(tJoinRequest, id...)
+	if err := visitor.last(tError); !strings.Contains(string(err), "room already received a request") || host.last(tJoinNotice) != nil {
+		t.Fatal("another visitor bypassed the room cooldown")
+	}
+	h.now = h.now.Add(time.Second)
+	late.send(tJoinRequest, id...)
+	if late.last(tJoinRequest) == nil || host.last(tJoinNotice) == nil || guest.last(tJoinNotice) == nil {
+		t.Fatal("join request still blocked at 90 seconds")
 	}
 
 	host.send(tStart, 0)

@@ -337,10 +337,10 @@ int relay_unwrap(unsigned char* b, int n, void* from_v) {
         }
         return 0;
     case T_JOIN_NOTICE:
-        if (n == 8 + RELAY_NAME && ri.in_room && ri.seat == 0 && get32(b + 4) == ri.room_id) {
-            char name[RELAY_NAME], notice[96];
+        if (n == 8 + RELAY_NAME && ri.in_room && get32(b + 4) == ri.room_id) {
+            char name[RELAY_NAME], notice[128];
             text(name, sizeof name, b + 8, RELAY_NAME);
-            snprintf(notice, sizeof notice, "%s would like to join your room.", name);
+            snprintf(notice, sizeof notice, "%s wants to join. To invite them, the host can create a new public room after this race.", name);
             rt_log("[relay] %s", notice);
             overlay_join_notice(notice);
         }

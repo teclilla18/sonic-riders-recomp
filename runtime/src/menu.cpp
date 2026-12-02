@@ -114,7 +114,7 @@ bool g_had_image;
  * and bionic aborts on a destroyed mutex (Android crash report at app exit, 2026-11-07). */
 std::mutex& g_banner_lock = *new std::mutex;
 char g_banner_next[256], g_banner[256];
-char g_join_notice_next[96], g_join_notice[96];
+char g_join_notice_next[128], g_join_notice[128];
 uint64_t g_join_notice_until, g_join_notice_shown_until;
 std::atomic<unsigned> g_banner_seq{0};
 unsigned g_shown_banner_seq;
@@ -1180,7 +1180,7 @@ static void server_lobby(const LanLobby* v,bool focus_start) {
             ImGui::SameLine();
             ImGui::Text("%s's room  %d/%d%s%s", room.host, room.players, room.seats, why ? "  " : "", why ? why : "");
             if (can_request && r->notified_room == room.id)
-                ImGui::TextWrapped("Request sent to the host.");
+                ImGui::TextWrapped("Request sent. If the host opens a new room, join it here.");
             ImGui::PopID();
             shown++;
         }

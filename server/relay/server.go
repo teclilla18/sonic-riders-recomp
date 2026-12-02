@@ -89,13 +89,13 @@ type Session struct {
 	pkts     bucket
 	bytes    bucket
 
-	joinNotices     bool
-	lastJoinRequest time.Time
+	joinNotices bool
 }
 
 const (
-	roomOpen   = 0
-	roomRacing = 1
+	roomOpen            = 0
+	roomRacing          = 1
+	joinRequestCooldown = 90 * time.Second
 )
 
 type Room struct {
@@ -150,12 +150,15 @@ type Server struct {
 	badIP     map[netip.Addr]*badCount        // wrong private codes per internet address (homes share one)
 	dropped   uint64                          // packets refused by limits or validation (logged as a count only)
 	Debug     func(why string, t byte, n int) // tests and -debug: why a packet was refused (no addresses)
+
+	lastJoinRequest map[[16]byte]time.Time // keyed by player ID so reconnecting keeps the cooldown
 }
 
 func NewServer(lim Limits, send func(netip.AddrPort, []byte)) *Server {
 	s := &Server{lim: lim, send: send, sessions: map[uint64]*Session{}, byAddr: map[netip.AddrPort]*Session{},
 		perIP: map[netip.Addr]int{}, pre: map[netip.AddrPort]*bucket{}, rooms: map[uint32]*Room{},
-		codes: map[string]*Room{}, nextRoom: 1, badIP: map[netip.Addr]*badCount{}}
+		codes: map[string]*Room{}, nextRoom: 1, badIP: map[netip.Addr]*badCount{},
+		lastJoinRequest: map[[16]byte]time.Time{}}
 	s.keys[0], s.keys[1] = randBytes(32), randBytes(32)
 	return s
 }
@@ -525,11 +528,18 @@ func (s *Server) requestJoin(ss *Session, b []byte, now time.Time) {
 		s.sendErr(ss.addr, errBadRequest, "The room is open now. Press Join to enter.")
 	case !r.host().joinNotices:
 		s.sendErr(ss.addr, errBadRequest, "This host's version cannot receive join requests.")
-	case now.Sub(ss.lastJoinRequest) < 15*time.Second || now.Sub(r.lastJoinNotice) < 15*time.Second:
-		s.sendErr(ss.addr, errBusy, "A request was just sent. Try again in a moment.")
+	case now.Sub(s.lastJoinRequest[ss.id]) < joinRequestCooldown:
+		s.sendErr(ss.addr, errBusy, "You can send a join request once every 90 seconds.")
+	case now.Sub(r.lastJoinNotice) < joinRequestCooldown:
+		s.sendErr(ss.addr, errBusy, "This room already received a request. Try again in a moment.")
 	default:
-		ss.lastJoinRequest, r.lastJoinNotice = now, now
-		s.send(r.host().addr, newPacket(tJoinNotice).u32(r.id).str(ss.name, nameSize).b)
+		s.lastJoinRequest[ss.id], r.lastJoinNotice = now, now
+		notice := newPacket(tJoinNotice).u32(r.id).str(ss.name, nameSize).b
+		for _, member := range r.members {
+			if member != nil && member.joinNotices {
+				s.send(member.addr, notice)
+			}
+		}
 		s.send(ss.addr, newPacket(tJoinRequest).u32(r.id).b)
 	}
 }
@@ -694,6 +704,11 @@ func (s *Server) data(ss *Session, b []byte) {
 
 // Tick removes silent sessions, ends searches that ran too long, and rotates the cookie key hourly.
 func (s *Server) Tick(now time.Time) {
+	for id, last := range s.lastJoinRequest {
+		if now.Sub(last) >= joinRequestCooldown {
+			delete(s.lastJoinRequest, id)
+		}
+	}
 	for _, ss := range s.sessions {
 		if now.Sub(ss.last) > s.lim.SessionTimeout {
 			s.drop(ss)

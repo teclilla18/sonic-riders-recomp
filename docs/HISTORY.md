@@ -2773,3 +2773,5 @@ edits, builds, log deletion, rollout or release changes during this handoff.
 
 - [implemented] Players browsing compatible public rooms can ask to join a racing room with a free seat. A relay that supports join requests sends the host a brief in-game notice and acknowledges the request to the sender. The relay limits repeat requests.
 - [tested] On Windows with a local relay, a third client requested to join while two clients were racing. The host received the notice and the racers matched all 5,400 input and checksum records. The Go relay suite passed.
+- [implemented] The relay limits requests to one per player and per room every 90 seconds, including across player reconnects. It sends the room notice to every client that supports it. The notice explains that the host can create a new public room after the race.
+- [tested] The Go suite verified delivery to both racers, rejection at 89 seconds and acceptance at 90 seconds. Two Windows clients received the new notice in a localhost relay race and matched all 5,400 input and checksum records.
