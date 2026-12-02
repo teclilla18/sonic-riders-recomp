@@ -2767,3 +2767,4 @@ edits, builds, log deletion, rollout or release changes during this handoff.
 
 - [confirmed] Checked the published release assets and matched the supplied artwork to the existing v0.11.0 banner. Updated the README, platform downloads and online instructions for four-player crossplay.
 - Added direct links to the public Race Room chat where players download, install and learn to race together. Documented the difference between server-issued room codes and direct connection codes.
+- Removed the two retired social accounts from the README and website listings. Switch 2 downloads share the main release card.

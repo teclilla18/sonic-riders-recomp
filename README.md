@@ -32,10 +32,6 @@
   <a href="https://teclilla18.github.io/sonic-riders-recomp/">Riders Rebuilt website</a>
   &nbsp;·&nbsp;
   <a href="https://www.facebook.com/riderscrosswake">Facebook</a>
-  &nbsp;·&nbsp;
-  <a href="https://www.instagram.com/riderscrosswake/">Instagram</a>
-  &nbsp;·&nbsp;
-  <a href="https://bsky.app/profile/riderscrosswake.bsky.social">Bluesky</a>
 </p>
 
 <p align="center">
