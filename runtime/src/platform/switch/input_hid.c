@@ -107,7 +107,9 @@ static GcPad read_player(int i, unsigned* ov) {
         if (l && !r) single_left = 1;
         if (r && !l) single_right = 1;
     }
-    if (!handheld && !(style & HidNpadStyleTag_NpadFullKey) && (single_left || single_right)) {
+    const int sideways = !handheld && !(style & HidNpadStyleTag_NpadFullKey) && (single_left || single_right);
+    if (i == 0) overlay_chat_use_plus(sideways && !single_left);
+    if (sideways) {
         /* a single Joy-Con held sideways */
         int left = single_left;
         HidAnalogStickState s = padGetStickPos(pad, left ? 0 : 1);
@@ -180,6 +182,7 @@ static GcPad read_player(int i, unsigned* ov) {
         else rt_log("[input] player %d: disconnected", i + 1);
     }
     if (p.buttons & B_Y) o |= OV_CHAT_SPACE;
+    if (p.buttons & B_X) o |= OV_CHAT_BACKSPACE;
     *ov = o;
     return p;
 }

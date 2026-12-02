@@ -15,7 +15,7 @@ extern "C" {
 #define OVERLAY_W 1280
 #define OVERLAY_H 720
 
-enum { OV_UP = 1, OV_DOWN = 2, OV_LEFT = 4, OV_RIGHT = 8, OV_ACCEPT = 16, OV_BACK = 32, OV_MENU = 64, OV_TAB_L = 128, OV_TAB_R = 256, OV_CHAT_SPACE = 512 };
+enum { OV_UP = 1, OV_DOWN = 2, OV_LEFT = 4, OV_RIGHT = 8, OV_ACCEPT = 16, OV_BACK = 32, OV_MENU = 64, OV_TAB_L = 128, OV_TAB_R = 256, OV_CHAT_SPACE = 512, OV_CHAT_BACKSPACE = 1024 };
 
 /* each input poll, with the OV_* buttons held: 1 while the game must see a neutral controller */
 int overlay_input(unsigned held);
@@ -36,6 +36,9 @@ void overlay_chat_error(const char* text);
 int overlay_chat_take(uint32_t room, char text[ROOM_CHAT_BYTES + 1]);
 void overlay_chat_open(void);                       /* render thread */
 void overlay_chat_open_keyboard(void);              /* desktop typing shortcut */
+#ifdef __SWITCH__
+void overlay_chat_use_plus(int use_plus);            /* a single sideways right Joy-Con */
+#endif
 #ifdef __ANDROID__
 int overlay_chat_touch(float x, float y);           /* consumes a tap on the chat bubble */
 #endif

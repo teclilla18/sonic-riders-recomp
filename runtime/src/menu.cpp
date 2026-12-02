@@ -131,6 +131,9 @@ unsigned g_chat_count;
 char g_chat_pending[ROOM_CHAT_BYTES + 1], g_chat_status[96];
 bool g_chat_open, g_chat_focus, g_chat_type_focus, g_chat_muted;
 bool g_chat_notice;
+#ifdef __SWITCH__
+bool g_chat_use_plus;
+#endif
 uint32_t g_chat_view_room;
 char g_chat_draft[ROOM_CHAT_BYTES + 1];
 #if !defined(__SWITCH__) && !defined(__SWITCH2__)
@@ -1170,12 +1173,15 @@ static void room_code_text(const char* code,char* out,size_t cap) { /* 12345-678
 /* Through the online server (relay.c): nobody types an address, nobody's address is shown to anyone. */
 static void lobby_chat_box() {
     if (!g_chat_room.load()) return;
-#if defined(__SWITCH__) || defined(__SWITCH2__)
-    constexpr const char* shortcut = "DOUBLE-TAP MINUS TO OPEN ROOM CHAT";
-#elif !defined(__ANDROID__) && !defined(SR_IOS)
-    constexpr const char* shortcut = "DOUBLE-TAP CONTROLLER BACK TO OPEN ROOM CHAT";
+#ifdef __SWITCH__
+    const char* shortcut = g_chat_use_plus ? "Double-tap PLUS will open Game Chat" :
+                                             "Double-tap MINUS will open Game Chat";
+#elif defined(__ANDROID__)
+    constexpr const char* shortcut = "Tap the chat bubble to open Game Chat";
+#elif !defined(SR_IOS)
+    constexpr const char* shortcut = "Double-tap BACK will open Game Chat";
 #endif
-#if !defined(__ANDROID__) && !defined(SR_IOS)
+#ifndef SR_IOS
     const ImVec4 gold(1.0f, 0.82f, 0.27f, 1.0f);
     ImGui::SetWindowFontScale(1.25f);
     ImGui::TextColored(gold, "%s", shortcut);
@@ -1677,6 +1683,13 @@ void append_chat_key(char key) {
     g_chat_draft[len + 1] = 0;
 }
 
+void erase_chat_key() {
+    size_t len = strlen(g_chat_draft);
+    if (!len) return;
+    do { --len; } while (len && (g_chat_draft[len] & 0xc0) == 0x80);
+    g_chat_draft[len] = 0;
+}
+
 #if !defined(__SWITCH__) && !defined(__SWITCH2__)
 bool room_chat_input(bool focus) {
 #ifdef __ANDROID__
@@ -1733,13 +1746,7 @@ void room_chat_keyboard() {
     ImGui::SameLine();
     if (ImGui::Button("Space (Y)", ImVec2(170, 0))) append_chat_key(' ');
     ImGui::SameLine();
-    if (ImGui::Button("Backspace")) {
-        size_t len = strlen(g_chat_draft);
-        if (len) {
-            do { --len; } while (len && (g_chat_draft[len] & 0xc0) == 0x80);
-            g_chat_draft[len] = 0;
-        }
-    }
+    if (ImGui::Button("Backspace (X)")) erase_chat_key();
     ImGui::TreePop();
 }
 #endif
@@ -2047,6 +2054,10 @@ void overlay_chat_open_keyboard(void) {
     g_chat_type_focus = g_chat_open;
 }
 
+#ifdef __SWITCH__
+void overlay_chat_use_plus(int use_plus) { g_chat_use_plus = use_plus != 0; }
+#endif
+
 #ifdef __ANDROID__
 int overlay_chat_touch(float x, float y) {
     if (!chat_bubble_visible() || x < kChatBubbleMin.x || x > kChatBubbleMax.x ||
@@ -2200,12 +2211,22 @@ int overlay_input(unsigned held) {
             close_room_chat();
             return 1;
         }
-        if (g_chat_open && !g_chat_muted && (changed & held & OV_CHAT_SPACE)) {
+        if (g_chat_open && !g_chat_muted) {
+            const unsigned pressed = changed & held;
 #if !defined(__SWITCH__) && !defined(__SWITCH2__)
-            if (g_chat_ime) ImGui::GetIO().AddInputCharacter(' ');
-            else
+            if (g_chat_ime) {
+                ImGuiIO& io = ImGui::GetIO();
+                if (pressed & OV_CHAT_SPACE) io.AddInputCharacter(' ');
+                if (pressed & OV_CHAT_BACKSPACE) {
+                    io.AddKeyEvent(ImGuiKey_Backspace, true);
+                    io.AddKeyEvent(ImGuiKey_Backspace, false);
+                }
+            } else
 #endif
-            append_chat_key(' ');
+            {
+                if (pressed & OV_CHAT_SPACE) append_chat_key(' ');
+                if (pressed & OV_CHAT_BACKSPACE) erase_chat_key();
+            }
         }
         feed(ImGuiKey_GamepadDpadUp, held, changed, OV_UP);
         feed(ImGuiKey_GamepadDpadDown, held, changed, OV_DOWN);
