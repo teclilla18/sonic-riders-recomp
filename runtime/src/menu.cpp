@@ -1741,11 +1741,22 @@ void room_chat_window() {
 void room_chat_notice() {
     if (!g_chat_notice) return;
     ImDrawList* draw = ImGui::GetForegroundDrawList();
-    const ImVec2 pos(26, OVERLAY_H - 56);
-    const char* label = "New room chat";
-    const ImVec2 size = ImGui::CalcTextSize(label);
-    draw->AddRectFilled(pos, ImVec2(pos.x + size.x + 20, pos.y + size.y + 12), IM_COL32(12, 24, 62, 210), 5);
-    draw->AddText(ImVec2(pos.x + 10, pos.y + 6), IM_COL32(233, 242, 255, 255), label);
+    const bool lobby = online_lobby_visible();
+    char message[sizeof(ChatLine) + 4] = "New room chat";
+    if (!lobby) {
+        std::lock_guard<std::mutex> lock(g_chat_lock);
+        if (!g_chat_count || g_chat_notice_until.load() <= platform_now_ns()) return;
+        const ChatLine& line = g_chat_lines[g_chat_count - 1];
+        snprintf(message, sizeof message, "%s: %s", line.name, line.text);
+    }
+    const float pad = 10.0f;
+    const float wrap = OVERLAY_W * 0.24f;
+    const ImVec2 size = ImGui::CalcTextSize(message, nullptr, false, wrap);
+    const ImVec2 pos(26.0f, lobby ? OVERLAY_H - 56.0f : (OVERLAY_H - size.y) * 0.5f - pad);
+    draw->AddRectFilled(pos, ImVec2(pos.x + size.x + 2 * pad, pos.y + size.y + 2 * pad),
+                        IM_COL32(43, 43, 43, 178), 5.0f);
+    draw->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(pos.x + pad, pos.y + pad),
+                  IM_COL32(255, 255, 255, 255), message, nullptr, wrap);
 }
 
 uint64_t draw_hash(const ImDrawData* dd) {
@@ -1899,7 +1910,7 @@ void overlay_chat_receive(const char* name, const char* text) {
     ChatLine& line = g_chat_lines[g_chat_count++];
     snprintf(line.name, sizeof line.name, "%s", name);
     snprintf(line.text, sizeof line.text, "%s", text);
-    g_chat_notice_until.store(platform_now_ns() + 5000000000ull);
+    g_chat_notice_until.store(platform_now_ns() + 7000000000ull);
 }
 
 void overlay_chat_error(const char* text) {
@@ -2131,9 +2142,12 @@ const uint8_t* overlay_image(unsigned* version, int box[4]) {
     static bool was_chat;
     bool chat_changed = was_chat != g_chat_open;
     was_chat = g_chat_open;
-    const bool notice = !g_chat_muted && !g_chat_open && g_chat_notice_until.load() > platform_now_ns();
-    chat_changed |= notice != g_chat_notice;
+    static uint64_t shown_notice_until;
+    const uint64_t notice_until = g_chat_notice_until.load();
+    const bool notice = !g_chat_muted && !g_chat_open && !g_open && notice_until > platform_now_ns();
+    chat_changed |= notice != g_chat_notice || (notice && notice_until != shown_notice_until);
     g_chat_notice = notice;
+    shown_notice_until = notice ? notice_until : 0;
     int fps10 = g_settings.show_fps ? g_fps10.load() : -1;
     bool fps_changed = fps10 != g_shown_fps10;
     g_shown_fps10 = fps10;

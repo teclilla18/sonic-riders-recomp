@@ -80,6 +80,7 @@ typedef struct GxTexture {
     uint32_t width, height;
     uint8_t* rgba;            /* width*height*4, owned by the cache; NULL for EFB-copy targets */
     int is_copy;              /* render target filled by an EFB copy */
+    int is_replacement;       /* texture pack replacement */
     uint32_t gen;             /* bumped when the pixels change (backend re-uploads) */
 } GxTexture;
 

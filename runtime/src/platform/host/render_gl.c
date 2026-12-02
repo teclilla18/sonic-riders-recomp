@@ -316,8 +316,14 @@ static GLuint gl_texture(int id) {
         g_gltex_gen[id] = t->is_copy ? t->gen : 0xFFFFFFFFu;
     }
     if (!t->is_copy && g_gltex_gen[id] != t->gen) {
+        static int profile = -1;
+        if (profile < 0) profile = getenv("SR_HD_PROFILE") != NULL;
+        uint64_t start = profile ? platform_now_ns() : 0;
         glBindTexture(GL_TEXTURE_2D, g_gltex[id]);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, (GLsizei)t->width, (GLsizei)t->height, 0, GL_RGBA, GL_UNSIGNED_BYTE, t->rgba);
+        if (profile && (t->is_replacement || platform_now_ns() - start >= 1000000))
+            rt_log("[hd-profile] upload frame=%u replacement=%d w=%u h=%u us=%llu", g_presented,
+                   t->is_replacement, t->width, t->height, (unsigned long long)((platform_now_ns() - start) / 1000));
         g_gltex_gen[id] = t->gen;
     }
     return g_gltex[id];
