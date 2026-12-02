@@ -39,6 +39,8 @@ In an **Online** room, press **/** or select **Room chat** to chat with the play
 
 On consoles, open **Keyboard** for a QWERTY layout and use **Caps** to switch case. **Quick chat** sends common phrases such as “Good luck!” and “Nice trick!” with one selection.
 
+During play, the latest message appears at the middle left for seven seconds. Longer messages wrap within the preview. Open **Room chat** to read earlier messages.
+
 On Windows, change the **Room chat** key in the launcher's **Controls** page. You can also set `key.CHAT=F8` in `saves/controls.ini` before opening the game. Use `key.CHAT=none` to disable the shortcut.
 
 ### Rules in an online race

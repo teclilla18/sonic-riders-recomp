@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- During races, the latest room chat message appears for seven seconds in a wrapped preview at the middle left.
+
 **Android No-PC 64-bit:** The v0.12.0 standalone installer and matching source are now available on the v0.12.0 release. The installer builds from your own disc image on the phone.
 
 **Linux ZIP updated December 2, 2026 at 12:26 p.m. EST.** Setup now falls back to Zig when the system compiler lacks required tail-call support. [Download the updated ZIP](https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.12.0/SonicRiders-Linux-Setup-v0.12.0.zip).

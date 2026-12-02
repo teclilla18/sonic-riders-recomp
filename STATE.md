@@ -14,6 +14,8 @@ The v0.12.0 64-bit Android No-PC installer and matching source are available on 
 
 ## Next tests and open work
 
+- The Windows in-race chat preview uses a seven-second, wrapped middle-left message panel. A local two-client race matched 5,400 input records and captured the panel during play and after expiry. Cross-platform visual checks remain open.
+
 - Race Room message controls are ready on local Worker and website branches. Game Dev can edit or delete posts from the browser that sent them. Chat shows each post's original time in the reader's local time zone.
 
 - The user accepted the four-device test of party return on the preceding QA build. v0.12.0 adds QWERTY, Caps and Quick chat. The release roster thresholds are Lv. 4 at 140 and Lv. 5 at 200. Website news, guides and the chart ship with the release.

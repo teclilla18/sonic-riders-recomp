@@ -2816,3 +2816,8 @@ edits, builds, log deletion, rollout or release changes during this handoff.
 ## 2026-12-02 · Android No-PC v0.12.0
 
 - [released] Published the signed 64-bit standalone installer and its source archive. S23 QA passed a fresh build and an in-place rebuild with disc, saves, settings and mods preserved. The private Windows/S23 relay race matched 5,400 input and checksum records.
+
+## 2026-12-02 · In-race chat preview
+
+- [implemented] The latest room message wraps inside a translucent gray panel at the middle left for seven seconds. Opening the chat panel keeps the full history available.
+- [tested] A local Windows relay race matched 5,400 input and checksum records. Captures confirm that a long message wraps over three lines and the preview disappears.
