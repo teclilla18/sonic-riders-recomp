@@ -2808,3 +2808,7 @@ edits, builds, log deletion, rollout or release changes during this handoff.
 
 - [implemented] Game Dev can edit or delete their own Race Room messages. The Worker checks both the developer key and the sender's browser identity. Edits preserve the original send time and display an Edited label. Public chat and lobby messages show local timestamps.
 - [tested] Worker route tests covered ownership, invalid edits, persistence and deletion. A local Chrome test at 390 pixels verified the timestamp and exercised editing and deletion.
+
+## 2026-12-02 · Linux installer refresh (#49)
+
+- [released] Replaced the v0.12.0 Linux ZIP at 12:26 p.m. EST after a clean GCC-only WSL setup selected Zig and built the game. The installer now checks the required C tail-call attribute before choosing the compiler.

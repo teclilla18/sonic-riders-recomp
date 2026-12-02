@@ -178,7 +178,7 @@ on a very warm phone) is survived after the next update: the game pauses for abo
 
 - A **64-bit Linux** (x86_64) with **Python 3**, **SDL2** and **OpenGL 3.3**. SteamOS has all three.
   No compiler, root rights or package installs needed: the setup downloads its own tools, including the
-  zig compiler (about 60 MB) when the system has no clang or gcc. About 4 GB free and internet the first time.
+  Zig compiler (about 60 MB) when the system compiler cannot build the game. About 4 GB free and internet the first time.
 - The Linux version is **new and not yet tested on a Steam Deck** (tested on Ubuntu 24.04). Reports welcome.
 
 ## Install on Linux / Steam Deck

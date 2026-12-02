@@ -63,6 +63,23 @@ class ZigTargetTests(unittest.TestCase):
             self.assertIn("missing", setup.compiler_works.last_error)
 
 
+class SystemCompilerTests(unittest.TestCase):
+    def test_old_gcc_pair_is_rejected_before_cpp_link(self):
+        with patch.object(setup.shutil, "which", side_effect=lambda name: name if name in
+                          ("gcc", "g++", "cc", "c++") else None), \
+             patch.object(setup, "musttail_works", return_value=False) as probe, \
+             patch.object(setup, "compiler_works") as link:
+            self.assertIsNone(setup.system_compiler())
+            self.assertEqual([args.args[0] for args in probe.call_args_list], ["gcc", "cc"])
+            link.assert_not_called()
+
+    def test_capable_system_compiler_is_kept(self):
+        with patch.object(setup.shutil, "which", return_value=True), \
+             patch.object(setup, "musttail_works", return_value=True), \
+             patch.object(setup, "compiler_works", return_value=True):
+            self.assertEqual(setup.system_compiler(), ("clang", "clang++"))
+
+
 class SetupHeaderSelectionTests(unittest.TestCase):
     def configure(self, mode, compiler, system_headers=True, static_runtime=True, portable=None):
         """Run the real setup flow through configure, without downloads or game data."""
@@ -88,6 +105,7 @@ class SetupHeaderSelectionTests(unittest.TestCase):
             for name, result in (("log", None), ("check_iso", 13), ("convert_image", str(root / "disc.iso")),
                                  ("system_compiler", compiler), ("system_sdl_headers", system_headers),
                                  ("static_cxx_runtime_works", static_runtime), ("compiler_works", True),
+                                 ("musttail_works", True),
                                  ("write_zig_wrappers", ["zig-cc", "zig-c++"])):
                 mocks[name] = stack.enter_context(patch.object(setup, name, return_value=result))
             ensure = stack.enter_context(patch.object(setup, "ensure_tool", side_effect=lambda spec, _:

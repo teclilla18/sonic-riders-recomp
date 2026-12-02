@@ -2,7 +2,7 @@
 
 ## Latest release
 
-**[v0.11.0 · The Online Overhaul](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.11.0)** shipped December 1. Windows, Switch, experimental Switch 2, Android (PC-assisted) and Linux / Steam Deck have setup ZIPs. The latest published standalone Android setup is on v0.10.2. iOS / iPadOS uses v0.9.0 for offline play.
+**[v0.12.0 · Race Together](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.12.0)** shipped December 2. The Linux / Steam Deck setup ZIP was refreshed December 2 at 12:26 p.m. EST with the compiler fallback fix for #49. Windows, Switch, experimental Switch 2 and PC-assisted Android also have setup ZIPs. The standalone Android setup remains on v0.10.2. iOS / iPadOS uses v0.9.0 for offline play.
 
 - Released: two to four racers per room, Quick race, open rooms, server-issued private room codes, track voting and one full-screen view per device. The [public Race Room chat](https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title) helps players find each other.
 - Tested: four Windows peers matched for 5,400 frames on the relay. Two Linux guests in WSL and two Windows peers also matched for 5,400 frames. A PC and S23 raced over the public server. A four-player LAN session included PC, OLED, S23 and Switch 2. A physical Steam Deck and repeated Switch 2 finishes remain unverified.

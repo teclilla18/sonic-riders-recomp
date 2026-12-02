@@ -87,6 +87,8 @@ After a fresh clone, run `git config core.hooksPath tools/git-hooks` (the game-d
   because Debian/Ubuntu's installed SDL_config.h redirects into multiarch include paths Zig does not search.
   System compilers keep installed headers when available and download them only when missing. Runtime SDL2/GL
   linking stays on the system libraries; no development packages or system changes are needed for Zig.
+- Before selecting a system compiler pair, setup compiles a C statement with the same `musttail` attribute as
+  the generated code. A pair that can link C++ but fails the C probe is skipped. Auto mode then uses Zig (#49).
 - Setup regressions: `python3 -m unittest discover -s tools -p test_setup_linux.py`. Optional real Debian/Ubuntu
   multiarch regression: set `SR_TEST_ZIG` to the pinned Zig executable and `SR_TEST_SDL_HEADERS` to its downloaded
   SDL headers folder before running the suite. It checks that the affected system headers fail with explicit

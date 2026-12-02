@@ -297,12 +297,26 @@ def system_sdl_headers():
 
 
 def system_compiler():
-    """(cc, cxx) when the system has a working clang or gcc pair (compiles and links C++), else None."""
+    """Pick a system pair that can compile the generated C and link C++."""
     for cc, cxx in (("clang", "clang++"), ("gcc", "g++"), ("cc", "c++")):
         if shutil.which(cc) and shutil.which(cxx):
-            if compiler_works([cxx]):
+            if musttail_works(cc) and compiler_works([cxx]):
                 return cc, cxx
     return None
+
+
+def musttail_works(cc):
+    """Generated guest calls require a guaranteed tail call, even without optimization."""
+    probe = """\
+extern void target(void *ctx);
+void caller(void *ctx) { __attribute__((musttail)) return target(ctx); }
+"""
+    try:
+        result = subprocess.run([cc, "-std=gnu11", "-Werror", "-x", "c", "-c", "-o", os.devnull, "-"],
+                                input=probe, capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return result.returncode == 0
 
 
 def zig_target(arch):
@@ -419,7 +433,7 @@ def main():
     ap.add_argument("--tools", default=os.path.join(os.path.expanduser("~"), ".local", "share", "SonicRidersSetup", "tools"),
                     help="where the downloaded tools go (default ~/.local/share/SonicRidersSetup/tools)")
     ap.add_argument("--compiler", choices=["auto", "system", "zig"], default="auto",
-                    help="auto: the system's clang/gcc if it works, else download zig (default)")
+                    help="auto: a system compiler with musttail support, else download Zig (default)")
     ap.add_argument("--desktop-shortcut", choices=["", "yes", "no"], default="", help="also put a shortcut on the desktop")
     a = ap.parse_args()
 
@@ -470,7 +484,8 @@ def main():
     conf_args = ["--imgui", imgui]
     cc = None if a.compiler == "zig" else system_compiler()
     if a.compiler == "system" and not cc:
-        fail("No working C/C++ compiler (clang or gcc) found.", "Install one, or run with --compiler auto to download zig.")
+        fail("No system compiler can build the game (C musttail support and a working C++ linker are required).",
+             "Run with --compiler auto to download Zig, or install a compatible Clang or GCC toolchain.")
     # Explicit-target Zig uses bundled libc headers and does not search the host's
     # multiarch include directories. Debian/Ubuntu SDL_config.h redirects there;
     # use our pinned portable SDL headers with Zig, even if system SDL.h exists.
@@ -485,9 +500,13 @@ def main():
             log("No static libstdc++ (libstdc++-static not installed): linking the system's shared one.")
             conf_args.append("--shared-cxx-runtime")
     else:
+        if a.compiler == "auto":
+            log("No compatible system C/C++ compiler found. Using the bundled Zig toolchain.")
         zig = os.path.join(ensure_tool(lx["zig"][arch], tools), "zig")
         log("Compiler: zig (%s), no system compiler needed." % os.path.basename(os.path.dirname(zig)))
         zig_cc, zig_cxx = write_zig_wrappers(zig, tools, arch)
+        if not musttail_works(zig_cc):
+            fail("The downloaded Zig C compiler failed the musttail check.", "Report it with setup.log attached.")
         conf_args += ["--cc", zig_cc, "--cxx", zig_cxx]
         if not compiler_works([zig_cxx]):
             for line in compiler_works.last_error.splitlines()[-25:]:  # zig's own words, for the bug report
@@ -531,7 +550,7 @@ def main():
     # 5 -------------------------------------------------------------
     step(5, "Recompiling and building (the first time takes a while; updates only rebuild what changed)")
     run("configure", [sys.executable, "configure.py", "--target", "host", "--toolchain", "linux"] + conf_args, cwd=work)
-    run("build the PC version", [ninja], cwd=work)
+    run("build the Linux version", [ninja], cwd=work)
     built = os.path.join(work, "build", "host-linux", "sonicriders")
     if not os.path.isfile(built):
         fail("The build finished but %s is missing." % built)
