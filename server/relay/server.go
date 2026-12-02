@@ -7,7 +7,10 @@ import (
 	"encoding/binary"
 	"net/netip"
 	"sort"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Limits (see docs/notes/online-relay.md "Rules the server enforces").
@@ -90,6 +93,8 @@ type Session struct {
 	bytes    bucket
 
 	joinNotices bool
+	roomChat    bool
+	lastChat    time.Time
 }
 
 const (
@@ -269,6 +274,8 @@ func (s *Server) Handle(p []byte, from netip.AddrPort, now time.Time) {
 		s.join(ss, body, now)
 	case tJoinRequest:
 		s.requestJoin(ss, body, now)
+	case tChatSend:
+		s.roomChat(ss, body, now)
 	case tLeave:
 		s.leave(ss, errHostLeft)
 	case tReady:
@@ -332,8 +339,9 @@ func (s *Server) hello(p []byte, from netip.AddrPort, now time.Time) {
 		s.sendErr(from, errBusy, "The online server is full right now. Try again in a few minutes.")
 		return
 	}
+	capabilities := p[cookieOffset+cookieSize]
 	ss := &Session{token: randU64(), addr: from, id: id, name: name, compat: compat, build: build,
-		platform: platform, last: now, joinNotices: p[cookieOffset+cookieSize]&1 != 0}
+		platform: platform, last: now, joinNotices: capabilities&1 != 0, roomChat: capabilities&2 != 0}
 	for s.sessions[ss.token] != nil || ss.token == 0 {
 		ss.token = randU64()
 	}
@@ -421,6 +429,9 @@ func (s *Server) roomState(r *Room) {
 				rd = 1
 			}
 			w.u8(1).u8(rd).u8(o.platform).str(o.name, nameSize)
+		}
+		if m.roomChat {
+			w.u8(roomChatFlag)
 		}
 		s.send(m.addr, w.b)
 	}
@@ -541,6 +552,33 @@ func (s *Server) requestJoin(ss *Session, b []byte, now time.Time) {
 			}
 		}
 		s.send(ss.addr, newPacket(tJoinRequest).u32(r.id).b)
+	}
+}
+
+// CHAT_SEND: room id u32, then a single UTF-8 line. The relay supplies the sender's display name.
+func (s *Server) roomChat(ss *Session, b []byte, now time.Time) {
+	if !ss.roomChat || ss.room == nil || len(b) < 5 || binary.LittleEndian.Uint32(b) != ss.room.id {
+		return
+	}
+	r := ss.room
+	chatError := func(message string) {
+		s.send(ss.addr, newPacket(tChatError).u32(r.id).raw([]byte(message)).b)
+	}
+	text := strings.TrimSpace(string(b[4:]))
+	if len(b)-4 > maxChatBytes || text == "" || !utf8.ValidString(text) || strings.IndexFunc(text, unicode.IsControl) >= 0 {
+		chatError("Enter a single line of up to 160 bytes.")
+		return
+	}
+	if now.Sub(ss.lastChat) < time.Second {
+		chatError("Wait a moment before sending another message.")
+		return
+	}
+	ss.lastChat = now
+	line := newPacket(tChatLine).u32(r.id).str(ss.name, nameSize).raw([]byte(text)).b
+	for _, member := range r.members {
+		if member != nil && member.roomChat {
+			s.send(member.addr, line)
+		}
 	}
 }
 

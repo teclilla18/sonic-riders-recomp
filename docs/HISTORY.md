@@ -2775,3 +2775,8 @@ edits, builds, log deletion, rollout or release changes during this handoff.
 - [tested] On Windows with a local relay, a third client requested to join while two clients were racing. The host received the notice and the racers matched all 5,400 input and checksum records. The Go relay suite passed.
 - [implemented] The relay limits requests to one per player and per room every 90 seconds, including across player reconnects. It sends the room notice to every client that supports it. The notice explains that the host can create a new public room after the race.
 - [tested] The Go suite verified delivery to both racers, rejection at 89 seconds and acceptance at 90 seconds. Two Windows clients received the new notice in a localhost relay race and matched all 5,400 input and checksum records.
+
+## 2026-12-01 · In-game room chat
+
+- [implemented] Relay members can type in the lobby and during the race. The compact panel has a local mute, a room-only history, and a keyboard shortcut that defaults to slash. The Windows launcher exposes the shortcut on its Controls page.
+- [tested] The Go suite verified room membership, sender names, stale room IDs and flood limits. Two Windows clients sent chat with a remapped F8 shortcut and Enter before race start and during a separate race. The receiving client displayed the message during the race, and all 5,400 input and checksum records matched.

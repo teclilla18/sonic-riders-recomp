@@ -302,6 +302,60 @@ func TestJoinRequestLeavesRaceRosterIntact(t *testing.T) {
 	}
 }
 
+func TestRoomChatStaysInsideItsRoom(t *testing.T) {
+	h := newHarness(t)
+	host := h.connect(1, 7, "Host")
+	guest := h.connect(2, 7, "Guest")
+	visitor := h.connect(3, 7, "Visitor")
+	legacy := h.connect(4, 7, "Old client")
+	for _, c := range []*client{host, guest, visitor} {
+		h.s.sessions[c.token].roomChat = true
+	}
+	host.send(tCreate, create(true, 4)...)
+	room := host.last(tRoom)
+	id := room[4:8]
+	if room[len(room)-1] != roomChatFlag {
+		t.Fatal("new client did not receive chat capability")
+	}
+	guest.send(tJoin, append([]byte{0}, id...)...)
+	legacy.send(tJoin, append([]byte{0}, id...)...)
+	host.send(tStart, 1)
+	message := append(append([]byte{}, id...), []byte("  Next race?  ")...)
+	visitor.send(tChatSend, message...)
+	if host.last(tChatLine) != nil {
+		t.Fatal("accepted a message from outside the room")
+	}
+	wrongRoom := append([]byte{}, message...)
+	wrongRoom[0] ^= 1
+	guest.send(tChatSend, wrongRoom...)
+	if host.last(tChatLine) != nil {
+		t.Fatal("accepted a message for a stale room")
+	}
+	guest.send(tChatSend, append(append([]byte{}, id...), 'a', 0, 'b')...)
+	if guest.last(tChatError) == nil || host.last(tChatLine) != nil {
+		t.Fatal("accepted a line containing a control character")
+	}
+	guest.send(tChatSend, message...)
+	for _, c := range []*client{host, guest} {
+		line := c.last(tChatLine)
+		if len(line) != 8+nameSize+len("Next race?") || string(line[8:13]) != "Guest" || string(line[8+nameSize:]) != "Next race?" {
+			t.Fatalf("missing or incorrect chat delivery: %v", line)
+		}
+	}
+	if visitor.last(tChatLine) != nil || legacy.last(tChatLine) != nil {
+		t.Fatal("chat leaked beyond chat-capable members")
+	}
+	guest.send(tChatSend, message...)
+	if guest.last(tChatError) == nil || host.last(tChatLine) != nil {
+		t.Fatal("chat cooldown was bypassed")
+	}
+	h.now = h.now.Add(time.Second)
+	guest.send(tChatSend, message...)
+	if host.last(tChatLine) == nil {
+		t.Fatal("chat still blocked after the cooldown")
+	}
+}
+
 func TestTokenBoundToAddressAndRateLimit(t *testing.T) {
 	h := newHarness(t)
 	c := h.connect(1, 7, "Sonic")

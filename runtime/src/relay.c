@@ -25,7 +25,8 @@
 extern const char g_build_version[];
 
 enum { T_HELLO = 1, T_COOKIE, T_WELCOME, T_KEEPALIVE, T_COUNTS, T_CREATE = 10, T_ROOM, T_LIST, T_ROOMS, T_JOIN, T_ERROR,
-       T_LEAVE, T_READY, T_START, T_QUICK, T_JOIN_REQUEST, T_JOIN_NOTICE, T_DATA = 30, T_FROM };
+       T_LEAVE, T_READY, T_START, T_QUICK, T_JOIN_REQUEST, T_JOIN_NOTICE, T_CHAT_SEND, T_CHAT_LINE, T_CHAT_ERROR,
+       T_DATA = 30, T_FROM };
 enum { HELLO_SIZE = 128, BUILD = 40, COOKIE = 16, CODE = 10, VIRT_NET = 0x7F580000u /* 127.88.0.0 */, VIRT_PORT = 7777 };
 
 static RelayInfo ri;
@@ -118,7 +119,7 @@ static void send_hello(void) {
     field(b + n, RELAY_NAME, my_name); n += RELAY_NAME;
     b[n++] = (uint8_t)platform_code();
     memcpy(b + n, cookie, COOKIE);
-    b[n + COOKIE] = 1; /* this client can display join notices */
+    b[n + COOKIE] = 3; /* join notices and room chat */
     send_server(b, HELLO_SIZE);
 }
 
@@ -128,6 +129,19 @@ static void send_simple(int type, const uint8_t* body, int len) {
     int n = head(b, type, 1);
     if (len) memcpy(b + n, body, len);
     send_server(b, n + len);
+}
+
+void relay_chat_pump(void) {
+    if (ri.state != RELAY_ONLINE || !ri.in_room) return;
+    char text[ROOM_CHAT_BYTES + 1];
+    if (!overlay_chat_take(ri.room_id, text)) return;
+    uint8_t b[12 + 4 + ROOM_CHAT_BYTES];
+    int n = head(b, T_CHAT_SEND, 1);
+    put32(b + n, ri.room_id);
+    n += 4;
+    size_t len = strlen(text);
+    memcpy(b + n, text, len);
+    send_server(b, n + (int)len);
 }
 
 static int resolve_thread(void* unused) {
@@ -149,6 +163,7 @@ static int resolve_thread(void* unused) {
 
 static void fail(const char* why) {
     ri.state = RELAY_FAILED;
+    overlay_chat_room(0);
     snprintf(ri.error, sizeof ri.error, "%s", why);
     rt_log("[relay] %s", why);
 }
@@ -186,6 +201,7 @@ const RelayInfo* relay_poll(void) {
         if (now - started > 6000000000ull)
             fail("The online server is not answering. You can still race on your home network or with a direct code.");
     } else if (ri.state == RELAY_ONLINE) {
+        relay_chat_pump();
         static int verbose = -1;
         if (verbose < 0) verbose = getenv("SR_RELAYLOG") && atoi(getenv("SR_RELAYLOG")) > 0;
         if (verbose && now - stats_last > 5000000000ull) {
@@ -208,6 +224,7 @@ const RelayInfo* relay_poll(void) {
 void relay_end(void) {
     if (ri.state == RELAY_ONLINE) send_simple(T_LEAVE, NULL, 0);
     ri.state = RELAY_OFF; ri.in_room = 0; ri.counts_ok = 0;
+    overlay_chat_room(0);
     memset(&server, 0, sizeof server);
 }
 
@@ -246,7 +263,11 @@ void relay_quick(int on) {
     send_simple(T_QUICK, b, 3);
 }
 void relay_list(int page) { uint8_t b[1] = {(uint8_t)page}; send_simple(T_LIST, b, 1); }
-void relay_leave(void) { send_simple(T_LEAVE, NULL, 0); ri.in_room = 0; }
+void relay_leave(void) {
+    send_simple(T_LEAVE, NULL, 0);
+    ri.in_room = 0;
+    overlay_chat_room(0);
+}
 void relay_set_ready(int ready) { uint8_t b[1] = {(uint8_t)(ready != 0)}; send_simple(T_READY, b, 1); }
 void relay_race(int racing) { uint8_t b[1] = {(uint8_t)(racing != 0)}; send_simple(T_START, b, 1); }
 
@@ -310,6 +331,8 @@ int relay_unwrap(unsigned char* b, int n, void* from_v) {
             ri.used[i] = p[0]; ri.ready[i] = p[1]; text(ri.names[i], RELAY_NAME, p + 3, RELAY_NAME);
         }
         ri.in_room = 1; ri.searching = 0;
+        const int chat_flag = FIXED + RELAY_SEATS * PER;
+        overlay_chat_room(n > chat_flag && (b[chat_flag] & 1) ? ri.room_id : 0);
         if (first) rt_log("[relay] in %s room %u, seat %d of %d%s%s", ri.code[0] ? "a private" : "a public", ri.room_id,
                           ri.seat + 1, ri.seats, ri.code[0] ? ", code " : "", ri.code);
         return 0;
@@ -345,11 +368,30 @@ int relay_unwrap(unsigned char* b, int n, void* from_v) {
             overlay_join_notice(notice);
         }
         return 0;
+    case T_CHAT_LINE:
+        if (n > 8 + RELAY_NAME && n <= 8 + RELAY_NAME + ROOM_CHAT_BYTES && ri.in_room && get32(b + 4) == ri.room_id) {
+            char name[RELAY_NAME], line[ROOM_CHAT_BYTES + 1];
+            text(name, sizeof name, b + 8, RELAY_NAME);
+            memcpy(line, b + 8 + RELAY_NAME, n - 8 - RELAY_NAME);
+            line[n - 8 - RELAY_NAME] = 0;
+            overlay_chat_receive(name, line);
+        }
+        return 0;
+    case T_CHAT_ERROR:
+        if (n > 8 && ri.in_room && get32(b + 4) == ri.room_id) {
+            char message[96];
+            text(message, sizeof message, b + 8, n - 8);
+            overlay_chat_error(message);
+        }
+        return 0;
     case T_ERROR:
         if (n >= 6) {
             ri.error_code = (int)get16(b + 4);
             text(ri.error, sizeof ri.error, b + 6, n - 6);
-            if (ri.error_code == 5 /* the host closed the room */) ri.in_room = 0;
+            if (ri.error_code == 5 /* the host closed the room */) {
+                ri.in_room = 0;
+                overlay_chat_room(0);
+            }
             if (ri.error_code == 9 /* nobody searching */) ri.searching = 0;
             if (ri.state == RELAY_CONNECTING) fail(ri.error);
             rt_log("[relay] server says (%d): %s", ri.error_code, ri.error);

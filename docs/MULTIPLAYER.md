@@ -27,6 +27,12 @@ Pick a name on your first visit. Online uses a separate save.
 
 When everyone is in the room and ready, the host selects **Start race**.
 
+### Room chat
+
+In an **Online** room, press **/** or select **Room chat** to chat with the players in that room. Use **Enter** or **Send** to post. During a race, the chat is also available in the settings menu’s **Online** tab. Close chat to resume your controls, or select **Mute chat** to hide it on your device.
+
+On Windows, change the **Room chat** key in the launcher's **Controls** page. You can also set `key.CHAT=F8` in `saves/controls.ini` before opening the game. Use `key.CHAT=none` to disable the shortcut.
+
 ### Rules in an online race
 
 - **The host's settings count for everyone:** Riders Rebuilt, Hold to boost, Ring Replenish, Super Sonic flight and

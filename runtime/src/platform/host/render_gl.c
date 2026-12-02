@@ -1341,7 +1341,9 @@ static void mouse_to_overlay(int mx, int my, float* ox, float* oy) {
 static void handle_event(const SDL_Event* e) {
     if (e->type == SDL_TEXTINPUT) overlay_text(e->text.text);
     if (e->type == SDL_KEYDOWN || e->type == SDL_KEYUP)
-        overlay_edit_key(e->key.keysym.scancode == SDL_SCANCODE_BACKSPACE, e->type == SDL_KEYDOWN);
+        overlay_edit_key(e->key.keysym.scancode == SDL_SCANCODE_BACKSPACE,
+                         e->key.keysym.scancode == SDL_SCANCODE_RETURN || e->key.keysym.scancode == SDL_SCANCODE_KP_ENTER,
+                         e->type == SDL_KEYDOWN);
     if (e->type == SDL_QUIT) g_quit = 1;
     /* the mouse works the settings menu (F1) */
     float ox, oy;

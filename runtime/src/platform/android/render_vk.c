@@ -2839,10 +2839,10 @@ static void pump(void) {
             break;
         case SDL_TEXTINPUT: overlay_text(e.text.text); break;
         case SDL_KEYUP:
-            overlay_edit_key(e.key.keysym.scancode == SDL_SCANCODE_BACKSPACE, 0);
+            overlay_edit_key(e.key.keysym.scancode == SDL_SCANCODE_BACKSPACE, e.key.keysym.scancode == SDL_SCANCODE_RETURN, 0);
             break;
         case SDL_KEYDOWN:
-            overlay_edit_key(e.key.keysym.scancode == SDL_SCANCODE_BACKSPACE, 1);
+            overlay_edit_key(e.key.keysym.scancode == SDL_SCANCODE_BACKSPACE, e.key.keysym.scancode == SDL_SCANCODE_RETURN, 1);
             /* the phone's Back (button or gesture): the settings menu instead of leaving the game */
             if (e.key.keysym.scancode == SDL_SCANCODE_AC_BACK && !e.key.repeat) overlay_menu_toggle();
             break;

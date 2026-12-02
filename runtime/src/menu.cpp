@@ -119,6 +119,24 @@ uint64_t g_join_notice_until, g_join_notice_shown_until;
 std::atomic<unsigned> g_banner_seq{0};
 unsigned g_shown_banner_seq;
 
+struct ChatLine {
+    char name[RELAY_NAME];
+    char text[ROOM_CHAT_BYTES + 1];
+};
+std::mutex& g_chat_lock = *new std::mutex;
+std::atomic<uint32_t> g_chat_room{0};
+std::atomic<uint64_t> g_chat_notice_until{0};
+ChatLine g_chat_lines[24];
+unsigned g_chat_count;
+char g_chat_pending[ROOM_CHAT_BYTES + 1], g_chat_status[96];
+bool g_chat_open, g_chat_focus, g_chat_muted;
+bool g_chat_notice;
+uint32_t g_chat_view_room;
+char g_chat_draft[ROOM_CHAT_BYTES + 1];
+#if !defined(__SWITCH__) && !defined(__SWITCH2__)
+bool g_chat_ime;
+#endif
+
 /* the helper thread's job: a copy of one frame's draw lists */
 struct Job {
     ImDrawData dd;
@@ -971,6 +989,7 @@ void tab_online() {
     heading("Online Beta 1");
     ImGui::TextWrapped("Race with 2 to 4 players, at home or over the internet. Each device needs its own copy of the game.");
     ImGui::Spacing();
+    if (g_chat_room.load() && ImGui::Button("Room chat")) overlay_chat_open();
     if (getenv("SR_NET")) {
 #if defined(__SWITCH__) || defined(__SWITCH2__)
         ImGui::TextWrapped("You are in an online race. To leave, close the app; the others keep racing when "
@@ -1194,6 +1213,7 @@ static void server_lobby(const LanLobby* v,bool focus_start) {
         ImGui::TextWrapped("Friends type this code to join. It does not contain your address.");
     }
     /* the room's seats as the server sees them: name, and a tick once that player says they are ready */
+    if (g_chat_room.load() && ImGui::Button("Room chat")) overlay_chat_open();
     int guests=0,ready=0;
     ImGui::Text("Players %d / %d",r->count,r->seats);
     for (int i=0;i<r->seats && i<RELAY_SEATS;i++) {
@@ -1578,6 +1598,119 @@ void banner_box() {
                 nullptr, OVERLAY_W - 160.0f);
 }
 
+void close_room_chat() {
+    g_chat_open = false;
+    g_chat_notice_until.store(0);
+    g_gate = true;
+#if !defined(__SWITCH__) && !defined(__SWITCH2__)
+    if (g_chat_ime) SDL_StopTextInput();
+    g_chat_ime = false;
+#endif
+}
+
+void room_chat_window() {
+    if (!g_chat_open) return;
+    const bool focus = g_chat_focus;
+    g_chat_focus = false;
+    ImGui::SetNextWindowPos(ImVec2(26, OVERLAY_H - 28), ImGuiCond_Always, ImVec2(0, 1));
+    ImGui::SetNextWindowSize(ImVec2(540, 0), ImGuiCond_Always);
+    if (focus) ImGui::SetNextWindowFocus();
+    ImGui::Begin("Room chat", nullptr, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
+                 ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings);
+    ChatLine lines[24];
+    char status[sizeof g_chat_status];
+    unsigned count;
+    {
+        std::lock_guard<std::mutex> lock(g_chat_lock);
+        count = g_chat_count;
+        for (unsigned i = 0; i < count; i++) lines[i] = g_chat_lines[i];
+        memcpy(status, g_chat_status, sizeof status);
+    }
+    ImGui::BeginChild("Messages", ImVec2(0, 154), ImGuiChildFlags_Borders);
+    const bool at_bottom = ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 4;
+    if (g_chat_muted) ImGui::TextDisabled("Room chat is muted.");
+    else if (!count) ImGui::TextDisabled("Messages from this room appear here.");
+    for (unsigned i = 0; i < count && !g_chat_muted; i++)
+        ImGui::TextWrapped("%s: %s", lines[i].name, lines[i].text);
+    if (at_bottom) ImGui::SetScrollHereY(1);
+    ImGui::EndChild();
+    if (status[0] && !g_chat_muted) ImGui::TextWrapped("%s", status);
+    bool send = false;
+    if (!g_chat_muted) {
+#if defined(__SWITCH__) || defined(__SWITCH2__)
+        ImGui::TextWrapped("%s", g_chat_draft[0] ? g_chat_draft : "Type a message");
+        if (ImGui::TreeNode("Keyboard")) {
+            static const char* keys[] = {"ABCDEFGHIJ", "KLMNOPQRST", "UVWXYZ0123", "456789!?.,", nullptr};
+            for (int row = 0; keys[row]; row++) {
+                for (int i = 0; keys[row][i]; i++) {
+                    if (i) ImGui::SameLine();
+                    char label[] = {keys[row][i], 0};
+                    if (ImGui::Button(label, ImVec2(38, 0))) {
+                        size_t len = strlen(g_chat_draft);
+                        if (len < ROOM_CHAT_BYTES) {
+                            g_chat_draft[len] = label[0];
+                            g_chat_draft[len + 1] = 0;
+                        }
+                    }
+                }
+            }
+            size_t len = strlen(g_chat_draft);
+            if (ImGui::Button("Space") && len < ROOM_CHAT_BYTES) {
+                g_chat_draft[len] = ' ';
+                g_chat_draft[len + 1] = 0;
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Backspace") && len) g_chat_draft[strlen(g_chat_draft) - 1] = 0;
+            ImGui::TreePop();
+        }
+#else
+        if (focus) ImGui::SetKeyboardFocusHere();
+        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - 64);
+        send = ImGui::InputTextWithHint("##RoomMessage", "Message the room", g_chat_draft, sizeof g_chat_draft,
+                                        ImGuiInputTextFlags_EnterReturnsTrue);
+        bool active = ImGui::IsItemActive();
+        if (active != g_chat_ime) {
+            if (active) SDL_StartTextInput();
+            else SDL_StopTextInput();
+            g_chat_ime = active;
+        }
+        ImGui::SameLine();
+#endif
+        if (ImGui::Button("Send")) send = true;
+        if (send && g_chat_draft[strspn(g_chat_draft, " \t")]) {
+            std::lock_guard<std::mutex> lock(g_chat_lock);
+            if (g_chat_room.load() == g_chat_view_room && !g_chat_pending[0]) {
+                memcpy(g_chat_pending, g_chat_draft, sizeof g_chat_pending);
+                g_chat_draft[0] = 0;
+                g_chat_status[0] = 0;
+                g_chat_focus = true;
+            }
+        }
+    }
+    if (ImGui::Button(g_chat_muted ? "Unmute chat" : "Mute chat")) {
+        g_chat_muted = !g_chat_muted;
+#if !defined(__SWITCH__) && !defined(__SWITCH2__)
+        if (g_chat_muted && g_chat_ime) {
+            SDL_StopTextInput();
+            g_chat_ime = false;
+        }
+#endif
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Close")) close_room_chat();
+    ImGui::End();
+}
+
+void room_chat_notice() {
+    if (!g_chat_notice) return;
+    ImDrawList* draw = ImGui::GetForegroundDrawList();
+    const ImVec2 pos(26, OVERLAY_H - 56);
+    const char* label = "New room chat";
+    const ImVec2 size = ImGui::CalcTextSize(label);
+    draw->AddRectFilled(pos, ImVec2(pos.x + size.x + 20, pos.y + size.y + 12), IM_COL32(12, 24, 62, 210), 5);
+    draw->AddText(ImVec2(pos.x + 10, pos.y + 6), IM_COL32(233, 242, 255, 255), label);
+}
+
 uint64_t draw_hash(const ImDrawData* dd) {
     uint64_t h = 1469598103934665603ull;
     auto mix = [&h](const void* p, size_t n) {
@@ -1638,6 +1771,10 @@ void frame() {
         connection_box();
         vote_box();
         banner_box();
+    }
+    if (!online_loading()) {
+        room_chat_window();
+        room_chat_notice();
     }
     ImGui::Render();
     ImDrawData* dd = ImGui::GetDrawData();
@@ -1706,6 +1843,51 @@ void overlay_join_notice(const char* text) {
     g_banner_seq.fetch_add(1);
 }
 
+void overlay_chat_room(uint32_t room) {
+    std::lock_guard<std::mutex> lock(g_chat_lock);
+    if (g_chat_room.load() == room) return;
+    g_chat_count = 0;
+    g_chat_notice_until.store(0);
+    g_chat_pending[0] = g_chat_status[0] = 0;
+    g_chat_room.store(room);
+}
+
+void overlay_chat_receive(const char* name, const char* text) {
+    std::lock_guard<std::mutex> lock(g_chat_lock);
+    if (!g_chat_room.load()) return;
+    if (g_chat_count == sizeof g_chat_lines / sizeof *g_chat_lines) {
+        memmove(g_chat_lines, g_chat_lines + 1, sizeof g_chat_lines - sizeof *g_chat_lines);
+        g_chat_count--;
+    }
+    ChatLine& line = g_chat_lines[g_chat_count++];
+    snprintf(line.name, sizeof line.name, "%s", name);
+    snprintf(line.text, sizeof line.text, "%s", text);
+    g_chat_notice_until.store(platform_now_ns() + 5000000000ull);
+}
+
+void overlay_chat_error(const char* text) {
+    std::lock_guard<std::mutex> lock(g_chat_lock);
+    snprintf(g_chat_status, sizeof g_chat_status, "%s", text);
+}
+
+int overlay_chat_take(uint32_t room, char text[ROOM_CHAT_BYTES + 1]) {
+    std::lock_guard<std::mutex> lock(g_chat_lock);
+    if (room != g_chat_room.load() || !g_chat_pending[0]) return 0;
+    memcpy(text, g_chat_pending, sizeof g_chat_pending);
+    g_chat_pending[0] = 0;
+    return 1;
+}
+
+void overlay_chat_open(void) {
+    const uint32_t room = g_chat_room.load();
+    if (!room || online_loading()) return;
+    if (room != g_chat_view_room) g_chat_draft[0] = 0;
+    g_chat_view_room = room;
+    g_chat_notice_until.store(0);
+    if (g_open) close_menu();
+    g_chat_open = g_chat_focus = true;
+}
+
 int overlay_take_controllers_request(void) {
     int r = g_pads_request;
     g_pads_request = 0;
@@ -1724,10 +1906,11 @@ int overlay_take_screenshot_request(void) {
     return r;
 }
 
-int overlay_menu_open(void) { return g_open || online_lobby_visible(); }
+int overlay_menu_open(void) { return g_open || g_chat_open || online_lobby_visible(); }
 
 /* a touch control's menu button: open or close at once (no hold) */
 void overlay_menu_toggle(void) {
+    if (g_chat_open) { close_room_chat(); return; }
     if (online_lobby_visible() || online_loading()) return;
     if (g_open) {
         close_menu();
@@ -1774,12 +1957,15 @@ void overlay_mouse_wheel(float dx, float dy) {
 }
 
 void overlay_text(const char* text) {
-    if (!online_lobby_visible()) return;
+    if (!online_lobby_visible() && !g_chat_open) return;
     init(); ImGui::GetIO().AddInputCharactersUTF8(text);
 }
-void overlay_edit_key(int backspace,int down) {
-    if (!online_lobby_visible() || !backspace) return;
-    init(); ImGui::GetIO().AddKeyEvent(ImGuiKey_Backspace,down!=0);
+void overlay_edit_key(int backspace, int enter, int down) {
+    if (!online_lobby_visible() && !g_chat_open) return;
+    if (backspace || (enter && g_chat_open)) {
+        init();
+        ImGui::GetIO().AddKeyEvent(backspace ? ImGuiKey_Backspace : ImGuiKey_Enter, down != 0);
+    }
 }
 
 void overlay_request_quit(void) { g_quit_request = 1; }
@@ -1823,13 +2009,19 @@ int overlay_take_quit_request(void) {
 
 int overlay_input(unsigned held) {
     if (online_loading()) return 1;
-    if (online_lobby_visible()) {
-        init(); unsigned changed=held^g_prev; g_prev=held;
-        feed(ImGuiKey_GamepadDpadUp,held,changed,OV_UP);
-        feed(ImGuiKey_GamepadDpadDown,held,changed,OV_DOWN);
-        feed(ImGuiKey_GamepadDpadLeft,held,changed,OV_LEFT);
-        feed(ImGuiKey_GamepadDpadRight,held,changed,OV_RIGHT);
-        feed(ImGuiKey_GamepadFaceDown,held,changed,OV_ACCEPT);
+    if (g_chat_open || online_lobby_visible()) {
+        init();
+        unsigned changed = held ^ g_prev;
+        g_prev = held;
+        if (g_chat_open && ((changed & held & (OV_BACK | OV_MENU)) || g_chat_view_room != g_chat_room.load())) {
+            close_room_chat();
+            return 1;
+        }
+        feed(ImGuiKey_GamepadDpadUp, held, changed, OV_UP);
+        feed(ImGuiKey_GamepadDpadDown, held, changed, OV_DOWN);
+        feed(ImGuiKey_GamepadDpadLeft, held, changed, OV_LEFT);
+        feed(ImGuiKey_GamepadDpadRight, held, changed, OV_RIGHT);
+        feed(ImGuiKey_GamepadFaceDown, held, changed, OV_ACCEPT);
         return 1;
     }
     static int tested;
@@ -1889,6 +2081,13 @@ int overlay_input(unsigned held) {
 }
 
 const uint8_t* overlay_image(unsigned* version, int box[4]) {
+    if (g_chat_open && g_chat_view_room != g_chat_room.load()) close_room_chat();
+    static bool was_chat;
+    bool chat_changed = was_chat != g_chat_open;
+    was_chat = g_chat_open;
+    const bool notice = !g_chat_muted && !g_chat_open && g_chat_notice_until.load() > platform_now_ns();
+    chat_changed |= notice != g_chat_notice;
+    g_chat_notice = notice;
     int fps10 = g_settings.show_fps ? g_fps10.load() : -1;
     bool fps_changed = fps10 != g_shown_fps10;
     g_shown_fps10 = fps10;
@@ -1914,12 +2113,14 @@ const uint8_t* overlay_image(unsigned* version, int box[4]) {
     int vote = netplay_vote_key();
     conn_changed = conn_changed || vote != g_vote_shown_key;
     g_vote_shown_key = vote;
-    bool shown = g_open || g_settings.show_fps || g_banner[0] || g_join_notice[0] || online || conn >= 0 || vote >= 0;
+    bool shown = g_open || g_chat_open || g_chat_notice || g_settings.show_fps || g_banner[0] || g_join_notice[0] ||
+                 online || conn >= 0 || vote >= 0;
     /* the menu runs every frame while open (navigation, tooltips); the counter only when it changes */
     collect();
     /* a picture left waiting because the helper was busy is made again too */
     bool open_before = g_open;
-    if (online || was_online != online || g_open || fps_changed || conn_changed || banner_changed || was_open != g_open || g_retry) frame();
+    if (online || was_online != online || g_open || g_chat_open || chat_changed || fps_changed || conn_changed ||
+        banner_changed || was_open != g_open || g_retry) frame();
     was_online = online;
     /* a touch on Close (or Quit) closes the menu inside frame(): that picture still shows the menu,
      * so the next call draws again without it */

@@ -29,6 +29,12 @@ void overlay_set_fps(float fps);  /* any thread */
 /* a message across the top of the screen until replaced; NULL or "" removes it (any thread) */
 void overlay_set_banner(const char* text);
 void overlay_join_notice(const char* text);
+enum { ROOM_CHAT_BYTES = 160 };
+void overlay_chat_room(uint32_t room);              /* network owner: zero closes and clears chat */
+void overlay_chat_receive(const char* name, const char* text);
+void overlay_chat_error(const char* text);
+int overlay_chat_take(uint32_t room, char text[ROOM_CHAT_BYTES + 1]);
+void overlay_chat_open(void);                       /* render thread */
 /* the menu's "Save screenshot": 1 once after it was chosen (the backend saves the next picture) */
 int overlay_take_screenshot_request(void);
 void overlay_request_screenshot(void);
@@ -47,8 +53,8 @@ void overlay_pointer(float x, float y, int down);  /* touch on the open menu (ov
 void overlay_mouse_pos(float x, float y);
 void overlay_mouse_button(int button, int down);
 void overlay_mouse_wheel(float dx, float dy);
-void overlay_text(const char* text); /* SDL_TEXTINPUT, for the chosen online name */
-void overlay_edit_key(int backspace, int down);
+void overlay_text(const char* text); /* SDL_TEXTINPUT, for online name and room chat */
+void overlay_edit_key(int backspace, int enter, int down);
 
 #ifdef __cplusplus
 }

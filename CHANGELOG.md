@@ -3,6 +3,7 @@
 ## Since v0.11.0
 
 - Public rooms with a free slot can show **Request to join** while racing. The host and racers see a brief notice explaining that the host can create a new public room after the race. Each player can request once every 90 seconds.
+- Online rooms have text chat in the lobby and during races. **/** opens chat by default, and the Windows launcher's **Controls** page can change the shortcut.
 - The README and player guides link directly to the public Race Room chat so players can meet before joining a race.
 
 ## v0.11.0: The online overhaul (2026-12-01)

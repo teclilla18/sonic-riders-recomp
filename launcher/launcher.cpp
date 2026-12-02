@@ -1668,7 +1668,7 @@ const Bind kBinds[] = {
     {"STICK_DOWN", "Stick down", "S", nullptr}, {"STICK_LEFT", "Stick left", "A", nullptr},
     {"STICK_RIGHT", "Stick right", "D", nullptr}, {"C_UP", "C-stick up", "Up", nullptr},
     {"C_DOWN", "C-stick down", "Down", nullptr}, {"C_LEFT", "C-stick left", "Left", nullptr},
-    {"C_RIGHT", "C-stick right", "Right", nullptr}};
+    {"C_RIGHT", "C-stick right", "Right", nullptr}, {"CHAT", "Room chat", "/", nullptr}};
 constexpr int kNBinds = (int)(sizeof kBinds / sizeof kBinds[0]);
 std::string g_key[kNBinds], g_pad[kNBinds];
 bool g_ctl_dirty;
@@ -1814,7 +1814,7 @@ void page_controls(float w) {
         return false;
     };
     if (ImGui::BeginTable("binds", 3, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg)) {
-        ImGui::TableSetupColumn("GameCube", ImGuiTableColumnFlags_WidthFixed, 130 * g_dpi);
+        ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthFixed, 130 * g_dpi);
         ImGui::TableSetupColumn("Keyboard", ImGuiTableColumnFlags_WidthFixed, colw);
         ImGui::TableSetupColumn("Controller", ImGuiTableColumnFlags_WidthFixed, colw);
         ImGui::TableHeadersRow();
@@ -1829,7 +1829,7 @@ void page_controls(float w) {
                 bool pad = col == 1;
                 if (pad && !kBinds[i].pad) {
                     ImGui::AlignTextToFramePadding();
-                    ImGui::TextColored(kDim, pad && i >= 16 ? "right stick" : "left stick");
+                    ImGui::TextColored(kDim, "%s", !strcmp(kBinds[i].id, "CHAT") ? "—" : i >= 16 ? "right stick" : "left stick");
                     continue;
                 }
                 ImGui::PushID(col);

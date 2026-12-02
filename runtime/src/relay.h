@@ -42,6 +42,7 @@ void relay_list(int page);
 void relay_leave(void);
 void relay_set_ready(int ready);
 void relay_race(int racing);                        /* host: 1 = the race starts, 0 = back in the room */
+void relay_chat_pump(void);                         /* network owner sends the queued overlay message */
 void relay_seat_addr(int seat, void* sockaddr_in_out); /* the virtual address of a seat */
 /* The largest DATA payload the server forwards (server/relay/proto.go maxPayload: keep both equal). */
 enum { RELAY_MAX_PAYLOAD = 1024 };

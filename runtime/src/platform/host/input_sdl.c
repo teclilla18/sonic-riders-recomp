@@ -102,6 +102,7 @@ static SDL_Scancode g_key[IN_COUNT] = {
     SDL_SCANCODE_RETURN, SDL_SCANCODE_T, SDL_SCANCODE_G, SDL_SCANCODE_F, SDL_SCANCODE_H,
     SDL_SCANCODE_W, SDL_SCANCODE_S, SDL_SCANCODE_A, SDL_SCANCODE_D, SDL_SCANCODE_UP, SDL_SCANCODE_DOWN,
     SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT};
+static SDL_Scancode g_chat_key = SDL_SCANCODE_SLASH;
 enum { PAD_NONE = -1, PAD_LT = 100, PAD_RT = 101 };  /* besides SDL_GameControllerButton values */
 static int g_padsrc[IN_PADS] = {
     SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_B, SDL_CONTROLLER_BUTTON_X, SDL_CONTROLLER_BUTTON_Y,
@@ -125,6 +126,14 @@ static void controls_load(void) {
         if (!eq || line[0] == '#' || (!pad && strncmp(line, "key.", 4))) continue;
         *eq = 0;
         const char* v = eq + 1;
+        if (!pad && !strcmp(line + 4, "CHAT")) {
+            SDL_Scancode sc = SDL_GetScancodeFromName(v);
+            if (sc != SDL_SCANCODE_UNKNOWN || !strcmp(v, "none")) {
+                g_chat_key = sc;
+                changed++;
+            } else rt_log("[input] controls.ini: unknown chat key \"%s\"", v);
+            continue;
+        }
         for (int i = 0; i < IN_COUNT; i++) {
             if (strcmp(line + 4, k_in_name[i])) continue;
             if (!pad) {
@@ -263,6 +272,10 @@ static void update_gamepads(void) {
 void input_pump(void) {
     GcPad p = {0, 0x80, 0x80, 0x80, 0x80, 0, 0};
     const Uint8* k = SDL_GetKeyboardState(NULL);
+    static int chat_held;
+    const int chat_down = k && g_chat_key != SDL_SCANCODE_UNKNOWN && k[g_chat_key];
+    if (chat_down && !chat_held && !overlay_text_typing()) overlay_chat_open();
+    chat_held = chat_down;
 #ifdef SR_IOS
     /* iPadOS also sends a controller's buttons to the app as UIKit presses, and SDL turns those into keys (A/Cross =
      * Select = Enter, B = Menu = Escape, D-pad = arrows). Enter is START here, so A paused the race. While a

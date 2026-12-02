@@ -400,6 +400,7 @@ enum { BYE_LEFT = 0, BYE_DESYNC = 1, BYE_LOST = 2 };
 static void net_end(int why, uint32_t frame, const char* log_text, const char* banner) {
     if (g_net_ended) return;
     g_net_ended = 1;
+    overlay_chat_room(0);
     online_loading_set(0);
     rt_log("[net] %s", log_text);
     rt_log("[net] session ended at frame %u (%u checksums compared); the game goes on offline",
@@ -739,6 +740,7 @@ static void net_frame(GcPad* pads) {
             }
         return;
     }
+    if (g_inet) relay_chat_pump();
     uint32_t f = g_frame + 1;
     GcPad local;
     input_get_pad(0, &local);
@@ -812,6 +814,7 @@ static int net_resolve(const char* host, int port, struct sockaddr_in* out) {
 }
 
 static int net_fail(const char* why) {
+    overlay_chat_room(0);
     rt_log("[net] %s", why);
     char report[256];
     snprintf(report,sizeof report,"Online could not start: %.120s\nPlease report it with sonicriders.log from both machines.",why);
