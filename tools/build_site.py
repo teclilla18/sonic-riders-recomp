@@ -74,7 +74,7 @@ PLATFORMS = [
          needs='A 64-bit phone with Vulkan, a USB cable, and a Windows 10/11 PC to build on.',
          guide='install.html#android', guide_label='Easy-read guide', icon='phone'),
     dict(id='android-nopc', name='Android, no PC', sub='Beta · 64-bit, Android 11+', channel='stable',
-         pattern=r'Android-NoPC-v[0-9.]+\.zip$', fallback='RidersRebuilt-Android-NoPC-v0.10.0.zip',
+         pattern=r'^RidersRebuilt-Android-NoPC-(?:64bit-)?v[0-9]+(?:\.[0-9]+){2}\.zip$', fallback='RidersRebuilt-Android-NoPC-v0.10.0.zip',
          needs='Builds on the phone itself from your own disc image. Vulkan 1.1 and about 2 GB free.',
          guide='https://github.com/teclilla18/sonic-riders-recomp/blob/main/docs/ANDROID-NO-PC.md', guide_label='Setup guide', icon='phone'),
     dict(id='linux', online=True, name='Linux / Steam Deck', sub='x86_64 · test version', channel='stable',
