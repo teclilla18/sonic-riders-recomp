@@ -175,7 +175,7 @@ def race(args):
                     env["SR_LEVELLOG"] = "1"
                     env["SR_POKEAT"] = ",".join(
                         f"{step}:{0x81A0D740 + i * 0x1080 + 0xB98:08X}:{rings:08X}"
-                        for step, rings in ((4400, 200), (4900, 300)) for i in range(args.players))
+                        for step, rings in ((4400, 100), (4900, 200)) for i in range(args.players))
                 if args.mixed:
                     window, framerate, fps = profiles[slot]
                     env.update(SR_SCREEN="3", SR_WINDOW=window, SR_FRAMERATE=framerate, SR_FPS=fps,
@@ -297,7 +297,7 @@ if __name__ == "__main__":
                              "203.0.113.7 makes the joiner find the host through the same-house probe)")
     parser.add_argument("--code-format", choices=("old", "new"), default="old", help="inet mode: invite code format")
     parser.add_argument("--frames", type=int, default=5400)
-    parser.add_argument("--riders-plus", action="store_true", help="test host rules and each seat crossing 200 and 300 rings")
+    parser.add_argument("--riders-plus", action="store_true", help="test host rules and each seat crossing 100 and 200 rings")
     parser.add_argument("--finish", action="store_true", help="require every racer to finish within --frames")
     parser.add_argument("--mixed", action="store_true", help="different window ratios and picture rates")
     parser.add_argument("--out", type=Path, help="separate output folder for a diagnostic build")

@@ -2,6 +2,8 @@
 
 ## Since v0.11.0
 
+- With Riders Rebuilt rules, regular racers reach level 4 at 100 rings and level 5 at 200.
+- Room chat adds a QWERTY console keyboard with a Caps toggle and eight quick chat phrases.
 - Balanced Super Sonic spends 40 rings per boost, earns 20% more rings per trick rank, and reaches level 4 at 100 rings and level 5 at 150 rings.
 - Public rooms with a free slot can show **Request to join** while racing. The host and racers see a brief notice explaining that the host can create a new public room after the race. Each player can request once every 90 seconds.
 - Online rooms have text chat in the lobby and during races. **/** opens chat by default, and the Windows launcher's **Controls** page can change the shortcut.

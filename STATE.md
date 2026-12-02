@@ -1,4 +1,4 @@
-# State (2026-12-01)
+# State (2026-12-02)
 
 ## Latest release
 
@@ -11,6 +11,8 @@
 - Keep existing GitHub releases so their download counts are preserved.
 
 ## Next tests and open work
+
+- The user accepted the hardware test of the chat hotfix. The next-release branch adds a console QWERTY keyboard, a Caps toggle and Quick chat. The main roster now reaches Lv. 4 at 100 rings and Lv. 5 at 200. The website updates are staged separately for release.
 
 - Public-room join requests are implemented on the hotfix branch. The relay allows one request per player and per room every 90 seconds. Both Windows racers received the new-room instructions and matched all 5,400 input and checksum records. Live spectators and admission at stage or character select still need a synchronized join path.
 - Room chat is implemented on the hotfix branch for online relay rooms. Two local Windows clients used a custom shortcut to chat before race start and during a separate race. Both racers matched all 5,400 input and checksum records.

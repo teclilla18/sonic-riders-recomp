@@ -31,6 +31,8 @@ When everyone is in the room and ready, the host selects **Start race**.
 
 In an **Online** room, press **/** or select **Room chat** to chat with the players in that room. Use **Enter** or **Send** to post. During a race, the chat is also available in the settings menu’s **Online** tab. Close chat to resume your controls, or select **Mute chat** to hide it on your device.
 
+On consoles, open **Keyboard** for a QWERTY layout and use **Caps** to switch case. **Quick chat** sends common phrases such as “Good luck!” and “Nice trick!” with one selection.
+
 On Windows, change the **Room chat** key in the launcher's **Controls** page. You can also set `key.CHAT=F8` in `saves/controls.ini` before opening the game. Use `key.CHAT=none` to disable the shortcut.
 
 ### Rules in an online race
@@ -39,6 +41,7 @@ On Windows, change the **Room chat** key in the launcher's **Controls** page. Yo
   **Limit Break Super Sonic**. The lobby shows them before the race.
 - Every player picks their own character and board. **Auto spin** is each player's own choice.
 - Each player starts with their own racer. Music packs are off online.
+- With **Riders Rebuilt**, the main roster reaches level 4 at **100 rings** and level 5 at **200 rings**.
 - **Super Sonic** is balanced: a boost costs **40 rings**, and he boosts at 270 / 280 / 300 km/h at base, level 4
   (**100 rings**) and level 5 (**150 rings**). His ring magnet collects rings and trick landings award up to **30 rings**
   for X rank. **Limit Break Super Sonic** brings back held boost and the

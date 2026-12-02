@@ -2786,3 +2786,9 @@ edits, builds, log deletion, rollout or release changes during this handoff.
 - [implemented] A boost costs 40 rings. Trick rewards rise by 20% at every rank, with X rank awarding 30 rings. Levels 4 and 5 unlock at 100 and 150 rings. Limit Break keeps its original tuning.
 - [tested] The gameplay fixture checked both level boundaries in both directions, all landing ranks, the boost cost, and the old balanced tuning used by older recordings. The Windows client built successfully.
 - [tested] Two Windows clients matched all 5,400 records in a compatibility-15 relay race. The same build replayed a pre-buff recording with all 5,400 checksums matching.
+
+## 2026-12-02 · Roster levels and room chat controls
+
+- [accepted] The user reported that the installed hardware chat hotfix test went well.
+- [implemented] The main roster reaches level 4 at 100 rings and level 5 at 200. Super Sonic uses his preset's own thresholds. Older replays retain their previous thresholds. The console chat keyboard uses QWERTY with Caps and the room chat panel offers eight quick messages.
+- [tested] The gameplay fixture passed the new threshold boundaries. Both Windows peers reached levels 4 and 5 in a compatibility-16 relay race and matched all 5,400 records. Playback of an older-threshold recording matched all 5,400 checksums.

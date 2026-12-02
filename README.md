@@ -88,33 +88,33 @@ gear; the limits are what change. Turn it off any time in **Settings > Gameplay 
 | | Original game | Riders Rebuilt |
 |---|---|---|
 | Ring limit | 100 | **999** (a hit or a fall still costs 100) |
-| Gear levels | Lv. 1-3 | **Lv. 4 at 200 rings, Lv. 5 at 300** |
+| Gear levels | Lv. 1-3 | **Lv. 4 at 100 rings, Lv. 5 at 200** (balanced Super Sonic reaches Lv. 5 at 150) |
 | Gold 100-ring capsule | Gone once taken | **Comes back after 25 seconds** |
 | Dash panels | Set you to the panel's speed | **The panel's speed, or your speed + 25 km/h** |
 | Speed Shoes | Set you to 200 km/h | **Your speed + 80 km/h** (at least 200) |
 | Charging a jump | Slows you down at once | **Keeps your speed for 0.75 s** |
 
 <p align="center">
-  <img src="docs/images/riders-plus/lv4-level-up.jpg" width="49%" alt="LEVEL UP!! to Lv. 4 at 203 rings, Metal City, 250 km/h">
   <img src="docs/images/riders-plus/lv5-level-up.jpg" width="49%" alt="LEVEL UP!! to Lv. 5, Metal City">
   <br>
   <img src="docs/images/riders-plus/gold-capsule-298.jpg" width="100%" alt="1st place at Lv. 5 with 402 rings, 298 km/h, a gold 100-ring capsule beside the track">
   <br>
   <img src="docs/images/riders-plus/lv5-boost.jpg" width="49%" alt="Boosting at Lv. 5 with 433 rings, 293 km/h">
   <img src="docs/images/riders-plus/tunnel-294.jpg" width="49%" alt="Metal City tunnel at 294 km/h">
-  <br><sub>LEVEL UP!! to Lv. 4 and Lv. 5, then 298 km/h with 402 rings. All shots: a real race on PC, 21:9</sub>
+  <br><sub>LEVEL UP!! to Lv. 5, then 298 km/h with 402 rings. All shots: a real race on PC, 21:9</sub>
 </p>
 
 <details>
 <summary><b>How Lv. 4 and Lv. 5 work, with charts</b></summary>
 
-Collect 200 rings for Lv. 4 and 300 for Lv. 5. You get the game's own LEVEL UP!! (sparkle, sound and a full air
-tank), and the HUD shows "Lv. 4" or "Lv. 5" in the game's own digits. Each gear keeps its own Lv. 1-3 stats and
+Collect 100 rings for Lv. 4 and 200 for Lv. 5. Balanced Super Sonic reaches Lv. 4 at 100 and Lv. 5 at 150. The
+optional Limit Break preset uses 200 and 300. Each level-up triggers the game's sparkle, sound and air refill,
+and the HUD shows "Lv. 4" or "Lv. 5" in the game's own digits. Each gear keeps its own Lv. 1-3 stats and
 builds on its Lv. 3 numbers. Sonic's Blue Star goes from 180 / 250 km/h (top speed / boost) at Lv. 3 to 200 / 275
 at Lv. 4 and 215 / 300 at Lv. 5.
 
 <p align="center">
-  <img src="docs/images/gear-levels-chart.svg" width="49%" alt="Chart: Blue Star top speed and boost from Lv. 1 to Lv. 5">
+  <img src="docs/images/gear-levels-chart.svg" width="49%" alt="Chart: Blue Star speeds at each level, with Lv. 4 at 100 rings and Lv. 5 at 200">
   <img src="docs/images/v0.8.2/charge-jump-chart.svg" width="49%" alt="Chart: speed while charging a jump, original vs Riders Rebuilt">
   <br>
   <img src="docs/images/riders-plus/trick-rank-ss.jpg" width="49%" alt="Rank SS trick in Metal City">

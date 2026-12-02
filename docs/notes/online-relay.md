@@ -45,6 +45,10 @@ The relay accepts one join request per player and per room every 90 seconds. A r
 
 Room chat uses bit 1 in the HELLO capability byte. The relay confirms support with bit 0 in a byte after the ROOM member list. It sends at most one message per second per player to chat-capable room members only. Clients keep a local 24-line history until they leave the room. Chat packets share the relay socket and stay outside the deterministic race input stream.
 
+### Returning to the lobby together
+
+The current host closes the relay room when leaving. A party return could retain that room and its members while clients finish the race session and reopen Online. The relay would reopen the spare seats once returning racers are ready. Windows, Linux, and Android have a restart path. Both Switch builds need a safe way to stop the game threads and return to Online first, since reloading the NRO in the same process caused crashes.
+
 ## Rules the server enforces
 
 - **Address proof:** a stateless cookie (HMAC of address and minute, key rotates) before any session exists, so

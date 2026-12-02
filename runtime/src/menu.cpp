@@ -743,7 +743,7 @@ void tab_gameplay() {
     if (check("Riders Rebuilt", &g_settings.ring_cap_999,
               "On by default: a racer keeps collecting rings past 100, up to 999, and a hit from an opponent's "
               "boost or a fall off the course takes 100 rings instead of all of them. Two more gear levels: "
-              "Lv. 4 at 200 rings and Lv. 5 at 300, each with a higher top speed and boost. The gold 100-ring "
+              "Lv. 4 at 100 rings and Lv. 5 at 200, each with a higher top speed and boost. Super Sonic uses his own thresholds. The gold 100-ring "
               "capsule comes back 25 seconds after it is taken (+100 each time), dash panels push you 25 km/h "
               "past your own speed instead of slowing you down, Speed Shoes add 80 km/h, and holding A to "
               "charge a jump keeps your speed for 0.75 seconds before it starts slowing you. Turn off for the "
@@ -1609,6 +1609,15 @@ void close_room_chat() {
 #endif
 }
 
+bool queue_room_chat(const char* text) {
+    if (!text[strspn(text, " \t")]) return false;
+    std::lock_guard<std::mutex> lock(g_chat_lock);
+    if (g_chat_room.load() != g_chat_view_room || g_chat_pending[0]) return false;
+    snprintf(g_chat_pending, sizeof g_chat_pending, "%s", text);
+    g_chat_status[0] = 0;
+    return true;
+}
+
 void room_chat_window() {
     if (!g_chat_open) return;
     const bool focus = g_chat_focus;
@@ -1641,11 +1650,12 @@ void room_chat_window() {
 #if defined(__SWITCH__) || defined(__SWITCH2__)
         ImGui::TextWrapped("%s", g_chat_draft[0] ? g_chat_draft : "Type a message");
         if (ImGui::TreeNode("Keyboard")) {
-            static const char* keys[] = {"ABCDEFGHIJ", "KLMNOPQRST", "UVWXYZ0123", "456789!?.,", nullptr};
-            for (int row = 0; keys[row]; row++) {
-                for (int i = 0; keys[row][i]; i++) {
-                    if (i) ImGui::SameLine();
-                    char label[] = {keys[row][i], 0};
+            static bool caps = false;
+            static const char* rows[] = {"1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm", "!?.,'-"};
+            for (const char* row : rows) {
+                for (const char* key = row; *key; ++key) {
+                    if (key != row) ImGui::SameLine();
+                    char label[] = {caps && *key >= 'a' && *key <= 'z' ? (char)(*key - 'a' + 'A') : *key, 0};
                     if (ImGui::Button(label, ImVec2(38, 0))) {
                         size_t len = strlen(g_chat_draft);
                         if (len < ROOM_CHAT_BYTES) {
@@ -1655,6 +1665,8 @@ void room_chat_window() {
                     }
                 }
             }
+            ImGui::Checkbox("Caps", &caps);
+            ImGui::SameLine();
             size_t len = strlen(g_chat_draft);
             if (ImGui::Button("Space") && len < ROOM_CHAT_BYTES) {
                 g_chat_draft[len] = ' ';
@@ -1678,14 +1690,18 @@ void room_chat_window() {
         ImGui::SameLine();
 #endif
         if (ImGui::Button("Send")) send = true;
-        if (send && g_chat_draft[strspn(g_chat_draft, " \t")]) {
-            std::lock_guard<std::mutex> lock(g_chat_lock);
-            if (g_chat_room.load() == g_chat_view_room && !g_chat_pending[0]) {
-                memcpy(g_chat_pending, g_chat_draft, sizeof g_chat_pending);
-                g_chat_draft[0] = 0;
-                g_chat_status[0] = 0;
-                g_chat_focus = true;
+        if (send && queue_room_chat(g_chat_draft)) {
+            g_chat_draft[0] = 0;
+            g_chat_focus = true;
+        }
+        if (ImGui::TreeNode("Quick chat")) {
+            static const char* phrases[] = {"Ready!", "Good luck!", "Nice trick!", "Close race!",
+                                             "Well played!", "Thanks!", "My bad!", "One more?"};
+            for (unsigned i = 0; i < sizeof phrases / sizeof *phrases; i++) {
+                if (i % 3) ImGui::SameLine();
+                if (ImGui::Button(phrases[i], ImVec2(128, 0))) queue_room_chat(phrases[i]);
             }
+            ImGui::TreePop();
         }
     }
     if (ImGui::Button(g_chat_muted ? "Unmute chat" : "Mute chat")) {

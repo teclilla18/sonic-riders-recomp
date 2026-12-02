@@ -6,7 +6,7 @@
  * +0x08 top speed, +0x30 drift-dash speed, +0x34 boost speed; x216 = the speedometer). About 100 functions
  * index those blocks by the level byte and the racer's air sits right after the third block, so the byte
  * never goes past 2 here. Instead, while it is 2, Lv. 4 / Lv. 5 are kept in this file and the third
- * block's speeds are raised; they are put back when the racer drops below 200 rings again.
+ * block's speeds are raised; they are put back when the racer drops below the threshold again.
  * Chaos Emerald is racer +0xBB (not +0x1034, an ability mask). Transformed Sonic (+0xBA == 11)
  * stays at native level 0 and uses block 1, including his own 182/100/250 baseline. Scale that block
  * without changing his native level or ring resource. The player's effect-only branch supplies feedback.
@@ -34,8 +34,8 @@
 
 extern volatile int g_ring_cap;
 
-#define LV4_RINGS 200
-#define LV5_RINGS 300
+#define LV4_RINGS 100
+#define LV5_RINGS 200
 /* each gear's own Lv. 3 values times these (Blue Star: top speed 180 -> 200 -> 215, boost 250 -> 275 -> 300). User
    2026-11-13: Lv. 5 at 350 rings (500 was near impossible on the Switch), both levels a little weaker in return;
    2026-11-14: still too fast, a little weaker again; 2026-11-16: Lv. 5 at 300 rings */
@@ -401,7 +401,9 @@ void lv_racer_update(uint32_t racer) {
     if (g_ring_cap != 100 && (super || ld8(racer + 0x102E) == 2)) {
         uint32_t rings = ld32(racer + 0xB98);
         const SuperRingTune* tune = super ? super_ring_tune() : NULL;
-        uint32_t lv4 = tune ? tune->lv4_rings : LV4_RINGS, lv5 = tune ? tune->lv5_rings : LV5_RINGS;
+        int legacy = !super && settings_legacy_gear_levels();
+        uint32_t lv4 = tune ? tune->lv4_rings : (legacy ? 200 : LV4_RINGS);
+        uint32_t lv5 = tune ? tune->lv5_rings : (legacy ? 300 : LV5_RINGS);
         want = rings >= lv5 ? 2 : rings >= lv4 ? 1 : 0;
     }
     int apply = want || (super && g_ring_cap != 100);
