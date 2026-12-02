@@ -7,6 +7,7 @@ It is a Cloudflare Worker with one Durable Object (`RaceRoom`, SQLite storage), 
 - `filter.js`: link filter, text cleaning and name rules. The page has a small copy of `hasLink()` only to grey out
   Send early; this server is the one that refuses links.
 - `test_filter.mjs`: `node test_filter.mjs` checks the filter and name rules.
+- `test_messages.mjs`: `node test_messages.mjs` checks ownership, editing, and deletion through the Worker routes.
 - `wrangler.json`: Worker name `riders-rebuilt-race-room`, Durable Object binding `RACE_ROOM`.
 
 What it keeps: public chat (last 100 messages, 30 minutes), lobbies (30 minutes, 60 messages each), chosen names
@@ -15,7 +16,7 @@ only kept hashed, for rate limits and mutes.
 
 ## Secrets (never in this folder)
 
-- `DEV_KEY`: the Game Dev's key. With it, a browser shows as **Game Dev** (gold) and gets Delete / Mute buttons.
+- `DEV_KEY`: the Game Dev's key. With it, a browser shows as **Game Dev** (gold), can edit or delete the Game Dev messages it posted, and can moderate rider messages.
   Sign in once per browser: open `race-room.html#dev` and paste the key.
 - `GIPHY_KEY`: a GIPHY API key (developers.giphy.com, "Create an App", choose API). Without it the GIF button hides.
 

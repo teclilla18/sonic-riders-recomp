@@ -12,6 +12,8 @@
 
 ## Next tests and open work
 
+- Race Room message controls are ready on local Worker and website branches. Game Dev can edit or delete posts from the browser that sent them. Chat shows each post's original time in the reader's local time zone.
+
 - The user accepted the four-device test of party return on the preceding QA build. v0.12.0 adds QWERTY, Caps and Quick chat. The release roster thresholds are Lv. 4 at 140 and Lv. 5 at 200. Website news, guides and the chart ship with the release.
 
 - Public-room join requests use a 90-second cooldown per player. A second player can request the same room immediately. The relay suite covers both cases. Live spectators and admission at stage or character select still need a synchronized join path.

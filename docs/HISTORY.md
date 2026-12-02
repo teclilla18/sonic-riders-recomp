@@ -2803,3 +2803,8 @@ edits, builds, log deletion, rollout or release changes during this handoff.
 
 - [accepted] The maintainer confirmed a coordinated return to the same room in the four-device QA session. Solo return on PC consistently showed the lobby handoff warning. The changelog lists the solo case, and the user deferred the fix.
 - [implemented] Join requests now have a 90-second cooldown per requester. The release thresholds are 140/200 for regular racers and 120/180 for balanced Super Sonic. Compatibility 17 separates the revised rules from the QA build, and recordings keep the thresholds with which they were made.
+
+## 2026-12-02 · Race Room message controls
+
+- [implemented] Game Dev can edit or delete their own Race Room messages. The Worker checks both the developer key and the sender's browser identity. Edits preserve the original send time and display an Edited label. Public chat and lobby messages show local timestamps.
+- [tested] Worker route tests covered ownership, invalid edits, persistence and deletion. A local Chrome test at 390 pixels verified the timestamp and exercised editing and deletion.

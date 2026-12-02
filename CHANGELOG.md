@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Race Room chat shows when each message was sent. Game Dev can edit or delete their own posts.
+
 ## v0.12.0 · Race Together (2026-12-02)
 
 - With Riders Rebuilt rules, regular racers reach level 4 at 140 rings and level 5 at 200.

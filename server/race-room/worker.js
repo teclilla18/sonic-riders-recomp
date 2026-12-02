@@ -172,6 +172,7 @@ export class RaceRoom {
     if (!get && path === '/looking') { me.user.lfr = body.on ? Date.now() : 0; return this.done(this.state(me)); }
     if (!get && path === '/chat') return this.done(await this.post(me, this.messages, PUBLIC_KEEP, body));
     if (!get && path === '/lobbies') return this.done(this.createLobby(me, body));
+    if (!get && path === '/admin/edit') return this.done(this.adminEdit(me, body));
     if (!get && path === '/admin/delete') return this.done(this.adminDelete(me, body));
     if (!get && path === '/admin/mute') return this.done(this.adminMute(me, body, true));
     if (!get && path === '/admin/unmute-all') return this.done(this.adminMute(me, body, false));
@@ -205,6 +206,7 @@ export class RaceRoom {
     if (m.dev) out.dev = true;
     if (m.text) out.text = m.text;
     if (m.gif) out.gif = m.gif;
+    if (m.edited) out.edited = m.edited;
     if (me.uid === m.uid) out.mine = true;
     if (this.isLooking(m.uid)) out.looking = true;
     return out;
@@ -389,9 +391,28 @@ export class RaceRoom {
     return null;
   }
 
+  adminEdit(me, body) {
+    if (!me.dev) fail(403, 'Only the Game Dev can do that.');
+    const found = this.findMessage(Number(body.id));
+    if (!found) fail(404, 'That message is gone.');
+    const message = found.message;
+    if (!message.dev || message.uid !== me.uid) fail(403, 'You can only edit your own Game Dev messages.');
+    if (typeof body.text !== 'string') fail(400, 'Type a message first.');
+    const text = cleanText(body.text);
+    if (!text && !message.gif) fail(400, 'Type a message first.');
+    if ([...text].length > MAX_TEXT) fail(400, 'Messages can be up to ' + MAX_TEXT + ' characters.');
+    if (text !== (message.text || '')) {
+      if (text) message.text = text;
+      else delete message.text;
+      message.edited = Math.max(Date.now(), (message.edited || message.t) + 1);
+    }
+    return { ok: true };
+  }
+
   adminDelete(me, body) {
     if (!me.dev) fail(403, 'Only the Game Dev can do that.');
     const found = this.findMessage(Number(body.id));
+    if (found?.message.dev && found.message.uid !== me.uid) fail(403, 'You can only delete your own Game Dev messages.');
     if (found) found.list.splice(found.index, 1);
     return { ok: true };
   }
