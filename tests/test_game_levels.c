@@ -14,6 +14,7 @@ static int enable_flight;
 static int classic = 1;
 static int legacy_balance;
 static int legacy_levels;
+static int test_ring_thresholds;
 static int replenish;
 int settings_super_flight(void) { return enable_flight; }
 int settings_auto_spin(void) { return 1; }
@@ -24,6 +25,7 @@ int settings_ring_replenish(void) { return replenish; }
 int settings_super_classic(void) { return classic; }
 int settings_legacy_super_balance(void) { return legacy_balance; }
 int settings_legacy_gear_levels(void) { return legacy_levels; }
+int settings_test_ring_thresholds(void) { return test_ring_thresholds; }
 int settings_no_ring_drain(void) { return 0; }
 uint64_t rt_ticks(void) { return 0; }
 void f_8188CC74(Cpu* c) { (void)c; assert(0 && "unexpected magnetic barrier spawn"); }
@@ -52,7 +54,7 @@ static void balanced_super_progression(void) {
     stats(p, block, 182, 100, 250);
     st32(p + block + 0x1C, 110000);
     st32(p + block + OFF_COST, 9000);
-    const uint32_t rings[] = {99, 100, 149, 150, 149, 99};
+    const uint32_t rings[] = {119, 120, 179, 180, 179, 119};
     const unsigned tier[] = {0, 1, 1, 2, 1, 0};
     for (unsigned i = 0; i < sizeof rings / sizeof *rings; i++) {
         st32(p + 0xB98, rings[i]);
@@ -69,6 +71,11 @@ static void balanced_super_progression(void) {
     g_site_raw[0] = 50000;
     assert(lv_super_rewards(p, 50000, 0) == 0);
 
+    lv_race_reset();
+    test_ring_thresholds = 1;
+    st32(p + 0xB98, 100); lv_racer_update(p); assert(g_lv[0].ext == 1);
+    st32(p + 0xB98, 150); lv_racer_update(p); assert(g_lv[0].ext == 2);
+    test_ring_thresholds = 0;
     lv_race_reset();
     legacy_balance = 1;
     st32(p + 0xB98, 150); lv_racer_update(p);
@@ -88,13 +95,18 @@ static void roster_progression(void) {
     st8(p + GAME_RACER_GEAR, 0);
     st8(p + 0x102E, 2);
     stats(p, BLK3, 180, 100, 250);
-    const uint32_t rings[] = {99, 100, 199, 200, 199, 99};
+    const uint32_t rings[] = {139, 140, 199, 200, 199, 139};
     const unsigned tier[] = {0, 1, 1, 2, 1, 0};
     for (unsigned i = 0; i < sizeof rings / sizeof *rings; i++) {
         st32(p + 0xB98, rings[i]);
         lv_racer_update(p);
         assert(g_lv[0].ext == tier[i]);
     }
+    lv_race_reset();
+    test_ring_thresholds = 1;
+    st32(p + 0xB98, 100); lv_racer_update(p); assert(g_lv[0].ext == 1);
+    st32(p + 0xB98, 200); lv_racer_update(p); assert(g_lv[0].ext == 2);
+    test_ring_thresholds = 0;
     lv_race_reset();
     legacy_levels = 1;
     st32(p + 0xB98, 100); lv_racer_update(p); assert(!g_lv[0].ext);
@@ -215,7 +227,7 @@ int main(void) {
     /* All eight racers have independent ownership; a race reset precedes identical rebuilds. */
     for (int i = 0; i < 8; i++) {
         uint32_t a = player(i); stats(a, BLK3, 180 + i, 100, 250);
-        st8(a + 0x102E, 2); st32(a + 0xB98, i & 1 ? 200 : 100); lv_racer_update(a);
+        st8(a + 0x102E, 2); st32(a + 0xB98, i & 1 ? 200 : 140); lv_racer_update(a);
     }
     lv_race_reset();
     for (int i = 0; i < 8; i++) expect(player(i), BLK3, OFF_TOP, (float)(180 + i));
@@ -231,7 +243,7 @@ int main(void) {
         st8(p + GAME_RACER_CHARACTER, i);
         st8(p + 0xBC, i == 0);
         st8(p + 0x102E, 2);
-        st32(p + 0xB98, 100);
+        st32(p + 0xB98, 140);
         stats(p, BLK3, 180, 100, 250);
     }
     lv_racers_frame();
