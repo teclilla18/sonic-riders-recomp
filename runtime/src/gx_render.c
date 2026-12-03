@@ -111,19 +111,34 @@ static GxFrame* frame(void) {
         static unsigned menu_frames;
         /* after the finish line (results screen: menu flag 0) the rank/name/time rows must stay together */
         menu_frames = ld32(GAME_MENU_FLAG) || ld32(GAME_RACE_PHASE) == GAME_RACE_FINISHED ? menu_frames + 1 : 0;
+#ifdef SR_STANDALONE_DOL
+        /* an imported executable: the retail game-state addresses mean nothing there, so no race-only
+         * choices (HUD at the edges, bloom, Player Entry models) */
+        (void)menu_frames;
+        int racing = 0;
+#else
         int racing = (GAME_MODE() == GAME_TOP_MODE_RACE ||
                       netplay_solo_count(ld32(GAME_HUMAN_COUNT))) && menu_frames < 8;
+#endif
         /* bloom: races only. Mode 8 alone stays on in menus (character select / Player Entry after a race,
          * notes/game-addresses.md), so also the menu flag, 8 frames in a row to leave (it blips in races);
          * the results screen (menu flag 0) keeps it */
         static unsigned bloom_menu_frames;
         bloom_menu_frames = ld32(GAME_MENU_FLAG) ? bloom_menu_frames + 1 : 0;
+#ifdef SR_STANDALONE_DOL
+        g_frame->in_race = 0;
+        (void)bloom_menu_frames;
+#else
         g_frame->in_race = GAME_MODE() == GAME_TOP_MODE_RACE && bloom_menu_frames < 8;
+#endif
         /* the HUD goes to the edges whenever the picture is wide: Fit to screen, or an online session or recording
          * whose (host's) camera is wide on a machine set to 4:3 (the joiner's HUD stayed in the middle, 2026-11-14) */
         int fit = g_settings.screen == SCREEN_FIT || (settings_wide_k_fixed() && k > 1.0f);
         g_gx.xf_reg[GX_XR_WIDE_FLAGS] =
             fit ? GX_WIDE_HUD_43 | (racing ? GX_WIDE_HUD_EDGES : 0u) : g_settings.hud_stretch ? 0u : GX_WIDE_HUD_43;
+#ifdef SR_STANDALONE_DOL
+        if (k > 1.0f) g_gx.xf_reg[GX_XR_WIDE_FLAGS] |= GX_WIDE_GAME_43;
+#endif
         {
             static uint32_t last_fl = ~0u;
             if (g_gx.xf_reg[GX_XR_WIDE_FLAGS] != last_fl && k > 1.0f)
@@ -133,8 +148,13 @@ static GxFrame* frame(void) {
         }
         {
             int game_menu_screen(void);  /* netplay.c: the menu task's screen, 0x18 = Player Entry */
+#ifdef SR_STANDALONE_DOL
+            (void)game_menu_screen;
+            g_pe_models = 0;
+#else
             g_pe_models = k > 1.0f && (g_gx.xf_reg[GX_XR_WIDE_FLAGS] & GX_WIDE_HUD_43) && !racing &&
                           game_menu_screen() == 0x18;
+#endif
             g_npe = 0;
         }
         float fov = (float)g_fov_scale * boost_hold_fov();  /* Super Sonic's held boost widens the view */

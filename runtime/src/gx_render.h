@@ -26,6 +26,8 @@ extern "C" {
 #define GX_XR_WIDE_FLAGS 0x7F
 #define GX_WIDE_HUD_43 1u     /* orthographic draws placed per draw (gx_render.c wide_anchor), not stretched */
 #define GX_WIDE_HUD_EDGES 2u  /* ... and those left or right of the middle moved to that screen edge */
+#define GX_WIDE_GAME_43 4u    /* the game's own camera stays 4:3 (no aspect patch: an imported executable): gx.vert
+                               * divides perspective x by k, a wider view instead of a stretched one */
 /* per draw, in every vertex's nrm[3] (gx.vert): 4:3 in the middle, moved to the left / right edge, or
  * stretched to the width (draws spanning the whole width: fades, backgrounds, screen effects) */
 enum { GX_ANCHOR_MIDDLE, GX_ANCHOR_LEFT, GX_ANCHOR_RIGHT, GX_ANCHOR_STRETCH };

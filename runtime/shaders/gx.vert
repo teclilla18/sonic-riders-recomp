@@ -93,6 +93,11 @@ void main() {
     clip.x = clip.x * m;
     clip.y = clip.y * m;
   }
+  /* the game's camera stayed 4:3 (gx_render.h GX_WIDE_GAME_43): show more to the sides instead of stretching */
+  if (XR(0x26) == 0u && (XR(0x7F) & 4u) != 0u) {
+    float gk = uintBitsToFloat(XR(0x7E));
+    if (gk > 1.0) clip.x = clip.x / gk;
+  }
   if (XR(0x26) != 0u && (XR(0x7F) & 1u) != 0u) {
     float wk = uintBitsToFloat(XR(0x7E));
     float an = a_nrm.w;

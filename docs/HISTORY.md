@@ -2871,3 +2871,7 @@ edits, builds, log deletion, rollout or release changes during this handoff.
   settings.ini stay apart from the normal game's. [confirmed by code and files]
 - Unproven: other modes (Story, Grand Prix, Tag, Survival), online, Switch/Android builds of an edition, other
   imported executables. [uncertain]
+- Same day: Fit to screen stretched an imported edition (its camera has no aspect patch). gx.vert now divides
+  perspective x by the screen factor when GX_WIDE_GAME_43 is set (edition builds), a wider view instead of a
+  stretch; the HUD stays 4:3 in the middle there and retail game-state reads are skipped. Tested: 1280x720
+  captures of menus and a race; vanilla perf route unchanged. [tested]
