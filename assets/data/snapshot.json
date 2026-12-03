@@ -1,6 +1,45 @@
 {
- "main": "ae91446",
+ "main": "e5d7194",
  "releases": [
+  {
+   "name": "Riders Rebuilt v0.12.1 · Online Quickfix",
+   "tag": "v0.12.1",
+   "prerelease": false,
+   "date": "2026-12-03",
+   "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.12.1",
+   "assets": [
+    {
+     "name": "SonicRiders-Android-Setup-v0.12.1.zip",
+     "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.12.1/SonicRiders-Android-Setup-v0.12.1.zip",
+     "size": 11556140,
+     "downloads": 0
+    },
+    {
+     "name": "SonicRiders-Linux-Setup-v0.12.1.zip",
+     "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.12.1/SonicRiders-Linux-Setup-v0.12.1.zip",
+     "size": 10737718,
+     "downloads": 0
+    },
+    {
+     "name": "SonicRiders-PC-Setup-v0.12.1.zip",
+     "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.12.1/SonicRiders-PC-Setup-v0.12.1.zip",
+     "size": 11552127,
+     "downloads": 0
+    },
+    {
+     "name": "SonicRiders-Switch-Setup-v0.12.1.zip",
+     "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.12.1/SonicRiders-Switch-Setup-v0.12.1.zip",
+     "size": 11554985,
+     "downloads": 0
+    },
+    {
+     "name": "SonicRiders-Switch2-Setup-v0.12.1.zip",
+     "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.12.1/SonicRiders-Switch2-Setup-v0.12.1.zip",
+     "size": 11557243,
+     "downloads": 0
+    }
+   ]
+  },
   {
    "name": "Riders Rebuilt v0.12.0 · Race Together",
    "tag": "v0.12.0",
@@ -9,46 +48,46 @@
    "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.12.0",
    "assets": [
     {
-     "name": "RidersRebuilt-Android-NoPC-64bit-v0.12.0-source.zip",
-     "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.12.0/RidersRebuilt-Android-NoPC-64bit-v0.12.0-source.zip",
-     "size": 10756780,
-     "downloads": 0
+     "name": "RidersRebuilt-Android-NoPC-32bit-PowerVR-test.zip",
+     "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.12.0/RidersRebuilt-Android-NoPC-32bit-PowerVR-test.zip",
+     "size": 103835276,
+     "downloads": 4
     },
     {
      "name": "RidersRebuilt-Android-NoPC-64bit-v0.12.0.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.12.0/RidersRebuilt-Android-NoPC-64bit-v0.12.0.zip",
      "size": 102104708,
-     "downloads": 0
+     "downloads": 12
     },
     {
      "name": "SonicRiders-Android-Setup-v0.12.0.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.12.0/SonicRiders-Android-Setup-v0.12.0.zip",
      "size": 11545644,
-     "downloads": 35
+     "downloads": 43
     },
     {
      "name": "SonicRiders-Linux-Setup-v0.12.0.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.12.0/SonicRiders-Linux-Setup-v0.12.0.zip",
      "size": 10728142,
-     "downloads": 7
+     "downloads": 29
     },
     {
      "name": "SonicRiders-PC-Setup-v0.12.0.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.12.0/SonicRiders-PC-Setup-v0.12.0.zip",
      "size": 11541651,
-     "downloads": 142
+     "downloads": 208
     },
     {
      "name": "SonicRiders-Switch-Setup-v0.12.0.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.12.0/SonicRiders-Switch-Setup-v0.12.0.zip",
      "size": 11544493,
-     "downloads": 16
+     "downloads": 23
     },
     {
      "name": "SonicRiders-Switch2-Setup-v0.12.0.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.12.0/SonicRiders-Switch2-Setup-v0.12.0.zip",
      "size": 11546746,
-     "downloads": 16
+     "downloads": 17
     }
    ]
   },
@@ -75,7 +114,7 @@
      "name": "SonicRiders-PC-Setup-v0.11.0.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.11.0/SonicRiders-PC-Setup-v0.11.0.zip",
      "size": 11534596,
-     "downloads": 128
+     "downloads": 129
     },
     {
      "name": "SonicRiders-Switch-Setup-v0.11.0.zip",
@@ -102,7 +141,7 @@
      "name": "RidersRebuilt-Android-NoPC-32bit-PowerVR-test.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.10.2/RidersRebuilt-Android-NoPC-32bit-PowerVR-test.zip",
      "size": 103005803,
-     "downloads": 0
+     "downloads": 3
     },
     {
      "name": "RidersRebuilt-Android-NoPC-32bit-test.zip",
@@ -120,25 +159,25 @@
      "name": "RidersRebuilt-Android-NoPC-v0.10.2.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.10.2/RidersRebuilt-Android-NoPC-v0.10.2.zip",
      "size": 117237839,
-     "downloads": 231
+     "downloads": 232
     },
     {
      "name": "SonicRiders-Android-Setup-v0.10.2.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.10.2/SonicRiders-Android-Setup-v0.10.2.zip",
      "size": 11017289,
-     "downloads": 153
+     "downloads": 154
     },
     {
      "name": "SonicRiders-PC-Setup-v0.10.2.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.10.2/SonicRiders-PC-Setup-v0.10.2.zip",
      "size": 11013417,
-     "downloads": 1045
+     "downloads": 1051
     },
     {
      "name": "SonicRiders-Switch-Setup-v0.10.2.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.10.2/SonicRiders-Switch-Setup-v0.10.2.zip",
      "size": 11016278,
-     "downloads": 142
+     "downloads": 143
     }
    ]
   },
@@ -225,7 +264,7 @@
      "name": "SonicRiders-iOS-Setup-v0.9.0.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.9.0/SonicRiders-iOS-Setup-v0.9.0.zip",
      "size": 10714691,
-     "downloads": 41
+     "downloads": 42
     },
     {
      "name": "SonicRiders-Linux-Setup-v0.9.0.zip",
@@ -363,8 +402,8 @@
   }
  ],
  "progress": {
-  "version": "v0.11.0 Online Overhaul",
-  "updated": "2026-12-01",
+  "version": "v0.12.1 Online Quickfix",
+  "updated": "2026-12-02",
   "overall": 82,
   "areas": [
    {
