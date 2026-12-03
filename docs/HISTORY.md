@@ -2820,3 +2820,9 @@ edits, builds, log deletion, rollout or release changes during this handoff.
 ## 2026-12-02 · Combined graphics and chat test
 
 - [staged] Combined Windows HD texture loading, optional PC countdown digits and the in-race chat preview for manual testing.
+
+## 2026-12-02 · Android No-PC v0.12.1 QA
+
+- [confirmed] Built the signed 64-bit standalone installer with the v0.12.1 online runtime. The S23 completed a fresh build and an in-place rebuild with disc, saves, settings and mods preserved. Windows and S23 both finished the private-relay race and matched 26,820 input and checksum records.
+- [confirmed] The separate 32-bit PowerVR test built and started as ARMv7 in the isolated S23 slot.
+- [uncertain] The affected Redmi A3 uses a different GPU. A completed race there is still pending in #45. Both ZIPs await publication approval.

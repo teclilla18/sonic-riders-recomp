@@ -146,7 +146,7 @@ Updating? Stable versions update with one press of **UPDATE NOW** in the app (th
 | a modded **Nintendo Switch** / Lite / OLED | `SonicRiders-Switch-Setup-<version>.zip` from the [latest release](../../releases/latest) | [Picture booklet](https://teclilla18.github.io/sonic-riders-recomp/install-switch.html) · [Install on Switch](docs/INSTALL.md#install-on-switch) |
 | a **Windows PC** | `SonicRiders-PC-Setup-<version>.zip` | [Install on PC](docs/INSTALL.md#install-on-pc) |
 | an **Android phone** (64-bit, Android 11+) | `SonicRiders-Android-Setup-<version>.zip` | [Install on Android](docs/INSTALL.md#install-on-android) |
-| an **Android phone, no PC needed** (beta, 64-bit) | [v0.12.0 standalone installer](https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.12.0/RidersRebuilt-Android-NoPC-64bit-v0.12.0.zip) · [Previous standalone releases](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.10.2) | [How it works](docs/ANDROID-NO-PC.md) |
+| an **Android phone, no PC needed** (beta, 64-bit) | [v0.12.1 standalone installer](https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.12.1/RidersRebuilt-Android-NoPC-64bit-v0.12.1.zip) · [Previous standalone releases](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.10.2) | [How it works](docs/ANDROID-NO-PC.md) |
 | **Linux** or a **Steam Deck** | `SonicRiders-Linux-Setup-<version>.zip` | [Install on Linux / Steam Deck](docs/INSTALL.md#install-on-linux--steam-deck) |
 | an **iPhone** or **iPad** (built on a Mac) | [v0.9.0 iOS setup](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.9.0) (offline) | [Install on iPhone / iPad](docs/INSTALL.md#install-on-iphone--ipad) |
 
@@ -205,7 +205,7 @@ rest 15 % each), judged by hand at each release; `tools/make_progress.py` draws 
 | Whole game playable | 90 % | Grand Prix freeze after character select (#18), rare "Now Loading" hang (#6) |
 | Graphics match the GameCube | 80 % | Lens flare (#7), story cutscene monitor (#4), stronger speed blur (#3) |
 | Switch performance | 70 % | 60 fps at stock clocks (#1), 3-4 player races at 60 with an overclock (#2) (done on main: heavy 1P views hold 60 at 1.5x with picture options, overclocked) |
-| Platforms | 88 % | Android #32 resolved: Vulkan 1.1 race/clean quit confirmed on Mali; MoltenVK pending. Linux / Steam Deck out of test, Switch Lite / original / docked reports (#9) |
+| Platforms | 88 % | Android No-PC v0.12.1 tested on S23. Redmi A3 PowerVR (#45), physical Steam Deck, and Switch Lite / original / docked reports (#9) still need coverage. |
 | Online play | 85 % | Four-player crossplay shipped in v0.11.0. Remaining work includes misplaced HUD elements in 3–4 player rooms, texture-pack stalls and iOS online. |
 | Features and polish | 76 % | Auto spin option (#23) in, played on PC; responsive installers, DPI/completion and output-folder action tested. Remaining: custom music, right-stick camera, code mods/new characters and background texture-pack loading on Switch. |
 

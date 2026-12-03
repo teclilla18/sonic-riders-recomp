@@ -2,9 +2,9 @@
 
 ## Latest release
 
-**v0.12.1 · Online Quickfix** includes the HD texture and countdown changes, Game Chat updates, balanced speed caps of 190/200/210 km/h, and the generated online save defaulting Announce off. Crossplay uses compatibility 20.
+**[v0.12.1 · Online Quickfix](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.12.1)** includes the HD texture and countdown changes, Game Chat updates, balanced speed caps of 190/200/210 km/h, and the generated online save defaulting Announce off. Crossplay uses compatibility 20.
 
-**[v0.12.0 · Race Together](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.12.0)** shipped December 2. The Linux / Steam Deck setup ZIP was refreshed December 2 at 12:26 p.m. EST with the compiler fallback fix for #49. Windows, Switch, experimental Switch 2 and PC-assisted Android also have setup ZIPs. The standalone Android setup remains on v0.10.2. iOS / iPadOS uses v0.9.0 for offline play.
+**[v0.12.0 · Race Together](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.12.0)** shipped December 2. The Linux / Steam Deck setup ZIP was refreshed December 2 at 12:26 p.m. EST with the compiler fallback fix for #49. Windows, Switch, experimental Switch 2 and PC-assisted Android also have setup ZIPs. iOS / iPadOS uses v0.9.0 for offline play.
 
 - Released: two to four racers per room, Quick race, open rooms, server-issued private room codes, track voting and one full-screen view per device. The [public Race Room chat](https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title) helps players find each other.
 - Tested: four Windows peers matched for 5,400 frames on the relay. Two Linux guests in WSL and two Windows peers also matched for 5,400 frames. A PC and S23 raced over the public server. A four-player LAN session included PC, OLED, S23 and Switch 2. A physical Steam Deck and repeated Switch 2 finishes remain unverified.
@@ -12,9 +12,12 @@
 - Known issues: misplaced HUD elements in 3–4 player rooms, experimental Switch 2 online, stage freezes on some PowerVR Android phones (#45). The #42 reporter played Free Race and Story on the Mali test build. The smallest necessary subset of safe-mode settings is still unknown.
 - Keep existing GitHub releases so their download counts are preserved.
 
-The v0.12.0 64-bit Android No-PC installer and matching source are available on the release. Its S23 fresh build and in-place rebuild passed, all five checked user files were preserved, and the Windows/S23 race matched 5,400 input and checksum records.
+The latest public Android No-PC downloads are the signed v0.12.0 64-bit installer and separate 32-bit PowerVR test. Use the PC-assisted Android v0.12.1 setup for public v0.12.1 crossplay until the No-PC ZIPs are published.
 
 ## Next tests and open work
+
+- Android No-PC v0.12.1 ARM64 is signed and tested on the S23. The fresh and in-place builds passed, the disc, saves, settings and mod hashes stayed identical across the update, and a complete Windows/S23 race matched 26,820 input and checksum records. Publish the staged ZIP and guide updates after approval.
+- Android No-PC v0.12.1 ARMv7 PowerVR test is signed and booted in the isolated 32-bit S23 slot. Keep it separate from the stable downloads. Issue #45 stays open until the reporter completes a race on the affected Redmi A3. Wait for approval to upload the test and post its link.
 
 - Four-player Metal City on the pre-quickfix candidate 4886517 completed on PC, OLED, Switch 2 and S23 with matching checksums. Release candidate v0.12.1 adds the PC double-tap Back fix and defaults Announce off in the generated online save. Switch 2 logged a roughly four-second late-race disc stall.
 
@@ -25,12 +28,12 @@ The v0.12.0 64-bit Android No-PC installer and matching source are available on 
 - Public-room join requests use a 90-second cooldown per player. A second player can request the same room immediately. The relay suite covers both cases. Live spectators and admission at stage or character select still need a synchronized join path.
 - The host can return a whole party to the same relay room, with 90 seconds to reclaim reserved seats. Both Windows clients relaunched and reclaimed their seats in a local relay smoke test. Relay tests confirm a new player can enter the reopened room. Switch builds compile. Switch forwarder auto-restart, Homebrew Menu and Switch 2 manual reopen, Android and Linux still need platform smoke tests.
 - Room chat is implemented on the hotfix branch for online relay rooms. Two local Windows clients used a custom shortcut to chat before race start and during a separate race. Both racers matched all 5,400 input and checksum records.
-- Balanced Super Sonic costs 40 rings per boost, gains 20% more from landings, and levels up at 120 and 180 rings. Online compatibility is 17. Older public and prerelease recordings keep their original thresholds.
+- Balanced Super Sonic costs 40 rings per boost, gains 20% more from landings, and levels up at 120 and 180 rings. Online compatibility is 20. Older public and prerelease recordings keep their original thresholds.
 - Follow-up deferred by the user. Solo return to the lobby on Windows reproduced the lobby handoff warning consistently. The coordinated return worked in the hardware test. The changelog calls out the solo case. Preserve the PC QA logs before retrying.
 
 - Run a complete Switch 2 race over the relay, then three lobby-to-finish cycles. Check guest air, LEVEL UP and fourth-seat HUD on the release build. Record the devices, mode and clocks. See [Switch 2 notes](docs/notes/switch2.md).
 - Test a real Steam Deck against another device. Check RecompLauncher’s disc preparation from within the launcher.
-- #45 needs a freeze log from a PowerVR device. #42 needs one-setting-at-a-time tests on Mali hardware.
+- #45 needs the Redmi A3 race result on the PowerVR test. #42 needs one-setting-at-a-time tests on Mali hardware.
 - v1.0 scope also includes #37 volume sliders, achievements and music packs. The eight-player proposal and compatibility work are described in the [architecture roadmap](docs/notes/architecture-roadmap.md).
 
 ## Feature branches and other open items
