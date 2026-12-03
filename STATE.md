@@ -12,12 +12,12 @@
 - Known issues: misplaced HUD elements in 3–4 player rooms, experimental Switch 2 online, stage freezes on some PowerVR Android phones (#45). The #42 reporter played Free Race and Story on the Mali test build. The smallest necessary subset of safe-mode settings is still unknown.
 - Keep existing GitHub releases so their download counts are preserved.
 
-The latest public Android No-PC downloads are the signed v0.12.0 64-bit installer and separate 32-bit PowerVR test. Use the PC-assisted Android v0.12.1 setup for public v0.12.1 crossplay until the No-PC ZIPs are published.
+The signed v0.12.1 64-bit Android No-PC installer and separate 32-bit PowerVR test are on the v0.12.1 release. Older downloads are still available.
 
 ## Next tests and open work
 
-- Android No-PC v0.12.1 ARM64 is signed and tested on the S23. The fresh and in-place builds passed, the disc, saves, settings and mod hashes stayed identical across the update, and a complete Windows/S23 race matched 26,820 input and checksum records. Publish the staged ZIP and guide updates after approval.
-- Android No-PC v0.12.1 ARMv7 PowerVR test is signed and booted in the isolated 32-bit S23 slot. Keep it separate from the stable downloads. Issue #45 stays open until the reporter completes a race on the affected Redmi A3. Wait for approval to upload the test and post its link.
+- Android No-PC v0.12.1 ARM64 is signed and tested on the S23. The fresh and in-place builds passed, the disc, saves, settings and mod hashes stayed identical across the update, and a complete Windows/S23 race matched 26,820 input and checksum records. The public ZIP checksum matches the signed release bundle.
+- Android No-PC v0.12.1 ARMv7 PowerVR test is signed and booted in the isolated 32-bit S23 slot. Keep it separate from the stable downloads. Issue #45 stays open until the reporter completes a race on the affected Redmi A3. The test link is posted in #45.
 
 - Four-player Metal City on the pre-quickfix candidate 4886517 completed on PC, OLED, Switch 2 and S23 with matching checksums. Release candidate v0.12.1 adds the PC double-tap Back fix and defaults Announce off in the generated online save. Switch 2 logged a roughly four-second late-race disc stall.
 

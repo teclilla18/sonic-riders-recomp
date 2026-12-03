@@ -1,6 +1,6 @@
 # Changelog
 
-## Pending Android No-PC downloads
+## v0.12.1 Android No-PC downloads (2026-12-02)
 
 - The 64-bit installer supports v0.12.1 crossplay and builds from your disc image on the phone. Updating keeps your disc, saves, settings and mods.
 - The separate v0.12.1 32-bit PowerVR test awaits Redmi A3 race confirmation.
