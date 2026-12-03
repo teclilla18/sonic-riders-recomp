@@ -1,14 +1,21 @@
 # Changelog
 
-The v0.12.0 ARMv7 test uses the current gameplay and online features with a compatibility profile for the PowerVR GE8320.
+## v0.12.1 · Online Quickfix (2026-12-02)
+
+- The announcer starts off on the generated online save.
+- Balanced Super Sonic’s top speeds are 190, 200, and 210 km/h at Lv. 1, 4, and 5.
+- Reduced Windows HD texture stutter by loading replacements in the background.
+- Added an optional sharper PC race countdown.
+- In-race chat previews wrap and stay visible for seven seconds. The starting lobby shows the latest room message.
+- Double-tap controller Back on PC or Minus on Switch to open Game Chat. Start sends your draft. Android adds a touch shortcut and native typing. PC controllers can navigate the overlay with the left stick or D-pad.
+
+## v0.12.0 · Race Together (2026-12-02)
+
+**Android No-PC 64-bit:** The v0.12.0 standalone installer is available on the v0.12.0 release. The installer builds from your own disc image on the phone.
 
 **Linux ZIP updated December 2, 2026 at 12:26 p.m. EST.** Setup now falls back to Zig when the system compiler lacks required tail-call support. [Download the updated ZIP](https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.12.0/SonicRiders-Linux-Setup-v0.12.0.zip).
 
-## Unreleased
-
-- Race Room chat shows when each message was sent. Game Dev can edit or delete their own posts.
-
-## v0.12.0 · Race Together (2026-12-02)
+**Website Race Room:** - Race Room chat shows when each message was sent. Game Dev can edit or delete their own posts.
 
 - With Riders Rebuilt rules, regular racers reach level 4 at 140 rings and level 5 at 200.
 - Room chat adds a QWERTY console keyboard with a Caps toggle and eight quick chat phrases.

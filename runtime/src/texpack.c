@@ -20,6 +20,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#ifdef _WIN32
+#include <SDL.h>
+#include <stdatomic.h>
+#include <threads.h>
+#endif
 
 #include "runtime.h"
 
@@ -74,12 +79,136 @@ uint64_t texpack_xxh64(const uint8_t* p, size_t len) {
 }
 
 /* ---- the index: file name (lower case, no extension) -> path ---- */
-typedef struct { char* name; char* path; } Slot;
+typedef struct Slot {
+    char* name;
+    char* path;
+#ifdef _WIN32
+    atomic_int state;
+    uint8_t* pixels;
+    uint32_t width, height;
+#endif
+} Slot;
 static Slot* g_slots;
 static size_t g_cap, g_count;
 static int g_inited, g_dump_inited;
 static const char* g_dump_dir;
 static unsigned g_replaced;
+static int g_hd_profile = -1;
+
+#ifdef _WIN32
+/* Only immutable pack paths are shared with the worker. A completed decode owns its
+ * pixels until the GX thread claims them or the bounded ready cache evicts them. */
+enum { PACK_IDLE, PACK_QUEUED, PACK_READY, PACK_FAILED };
+#define PACK_QUEUE_CAP 128
+#define PACK_READY_CAP 16
+#define PACK_READY_BYTES ((size_t)128 << 20)
+#define PACK_FRAME_BYTES ((size_t)8 << 20)
+static int g_pack_async = -1;
+static mtx_t g_pack_lock;
+static cnd_t g_pack_signal;
+static Slot* g_pack_queue[PACK_QUEUE_CAP];
+static unsigned g_pack_head, g_pack_count;
+static Slot* g_pack_ready[PACK_READY_CAP];
+static unsigned g_pack_ready_count;
+static size_t g_pack_ready_bytes;
+static size_t g_pack_frame_bytes;  /* touched only by the GX thread */
+static uint8_t* decode_slot(const Slot* s, uint32_t* w, uint32_t* h);
+
+static Slot* remove_ready(unsigned i) {
+    Slot* s = g_pack_ready[i];
+    g_pack_ready_bytes -= (size_t)s->width * s->height * 4;
+    g_pack_ready_count--;
+    memmove(g_pack_ready + i, g_pack_ready + i + 1, (g_pack_ready_count - i) * sizeof *g_pack_ready);
+    return s;
+}
+
+static int pack_worker(void* arg) {
+    (void)arg;
+    for (;;) {
+        mtx_lock(&g_pack_lock);
+        while (!g_pack_count) cnd_wait(&g_pack_signal, &g_pack_lock);
+        Slot* s = g_pack_queue[g_pack_head];
+        g_pack_head = (g_pack_head + 1) % PACK_QUEUE_CAP;
+        g_pack_count--;
+        mtx_unlock(&g_pack_lock);
+
+        uint8_t* pixels = decode_slot(s, &s->width, &s->height);
+        size_t bytes = pixels ? (size_t)s->width * s->height * 4 : 0;
+        mtx_lock(&g_pack_lock);
+        if (pixels) {
+            /* Admit a single oversized image so large textures remain supported. */
+            while (g_pack_ready_count &&
+                   (g_pack_ready_count == PACK_READY_CAP || g_pack_ready_bytes + bytes > PACK_READY_BYTES)) {
+                Slot* old = remove_ready(0);
+                free(old->pixels);
+                old->pixels = NULL;
+                atomic_store_explicit(&old->state, PACK_IDLE, memory_order_release);
+            }
+            g_pack_ready[g_pack_ready_count++] = s;
+            g_pack_ready_bytes += bytes;
+            s->pixels = pixels;
+            atomic_store_explicit(&s->state, PACK_READY, memory_order_release);
+        } else {
+            atomic_store_explicit(&s->state, PACK_FAILED, memory_order_release);
+        }
+        mtx_unlock(&g_pack_lock);
+    }
+}
+
+static int pack_async(void) {
+    if (g_pack_async >= 0) return g_pack_async;
+    g_pack_async = 0;
+    const char* setting = getenv("SR_HD_ASYNC");
+    if (setting && !atoi(setting)) return 0;
+    if (mtx_init(&g_pack_lock, mtx_plain) != thrd_success) return 0;
+    if (cnd_init(&g_pack_signal) != thrd_success) {
+        mtx_destroy(&g_pack_lock);
+        return 0;
+    }
+    SDL_Thread* thread = SDL_CreateThread(pack_worker, "HD textures", NULL);
+    if (!thread) {
+        cnd_destroy(&g_pack_signal);
+        mtx_destroy(&g_pack_lock);
+        return 0;
+    }
+    SDL_DetachThread(thread);
+    g_pack_async = 1;
+    return 1;
+}
+
+static void request_slot(Slot* s) {
+    mtx_lock(&g_pack_lock);
+    if (atomic_load_explicit(&s->state, memory_order_relaxed) == PACK_IDLE && g_pack_count < PACK_QUEUE_CAP) {
+        g_pack_queue[(g_pack_head + g_pack_count) % PACK_QUEUE_CAP] = s;
+        g_pack_count++;
+        atomic_store_explicit(&s->state, PACK_QUEUED, memory_order_release);
+        cnd_signal(&g_pack_signal);
+    }
+    mtx_unlock(&g_pack_lock);
+}
+#endif
+
+typedef struct {
+    FILE* file;
+    uint64_t io;
+} ProfilePng;
+
+static int profile_png_read(void* user, char* data, int size) {
+    ProfilePng* png = user;
+    uint64_t start = platform_now_ns();
+    int got = (int)fread(data, 1, (size_t)size, png->file);
+    png->io += platform_now_ns() - start;
+    return got;
+}
+
+static void profile_png_skip(void* user, int size) {
+    ProfilePng* png = user;
+    uint64_t start = platform_now_ns();
+    fseek(png->file, size, SEEK_CUR);
+    png->io += platform_now_ns() - start;
+}
+
+static int profile_png_eof(void* user) { return feof(((ProfilePng*)user)->file); }
 
 static uint64_t str_hash(const char* s) {
     uint64_t h = 1469598103934665603ull;
@@ -108,6 +237,9 @@ static void add(const char* name, const char* path) {
     if (s->name) { free(s->path); s->path = strdup(path); return; }  /* a later mod wins */
     s->name = strdup(name);
     s->path = strdup(path);
+#ifdef _WIN32
+    atomic_init(&s->state, PACK_IDLE);
+#endif
     g_count++;
 }
 
@@ -242,11 +374,13 @@ static uint8_t* halve_rgba(uint8_t* px, int* w, int* h) {
 }
 
 /* A DDS file's base level as RGBA8 (malloc'd), or NULL (logged). */
-static uint8_t* load_dds(const char* path, int* ow, int* oh) {
+static uint8_t* load_dds(const char* path, int* ow, int* oh, uint64_t* io) {
+    uint64_t start = g_hd_profile ? platform_now_ns() : 0;
     FILE* f = fopen(path, "rb");
     if (!f) { rt_log("[texpack] %s: can't open it", path); return NULL; }
     uint8_t hd[148];
     size_t got = fread(hd, 1, sizeof hd, f);
+    if (g_hd_profile) *io += platform_now_ns() - start;
     const char* why = NULL;
     uint32_t h = 0, w = 0, off = 128, kind = 0, bgra = 0;  /* kind: 1 BC1, 2 BC2, 3 BC3, 7 BC7, 32 plain */
     if (got < 128 || memcmp(hd, "DDS ", 4) != 0) why = "not a DDS file";
@@ -291,12 +425,16 @@ static uint8_t* load_dds(const char* path, int* ow, int* oh) {
         uint8_t* data = malloc(need);
         out = malloc((size_t)bw * 4 * bh * 4 * 4);
         if (!data || !out) why = "out of memory";
-        else if (fseek(f, (long)off, SEEK_SET) != 0 || fread(data, 1, need, f) != need) why = "file is cut short";
-        else if (kind == 32) {
+        else {
+            start = g_hd_profile ? platform_now_ns() : 0;
+            if (fseek(f, (long)off, SEEK_SET) != 0 || fread(data, 1, need, f) != need) why = "file is cut short";
+            if (g_hd_profile) *io += platform_now_ns() - start;
+        }
+        if (!why && kind == 32) {
             memcpy(out, data, need);
             if (bgra)
                 for (size_t i = 0; i < need; i += 4) { uint8_t t = out[i]; out[i] = out[i + 2]; out[i + 2] = t; }
-        } else {
+        } else if (!why) {
             int pitch = (int)(bw * 4 * 4);  /* decoded into a 4-aligned picture, cropped below */
             const uint8_t* b = data;
             for (uint32_t by = 0; by < bh; by++)
@@ -324,8 +462,7 @@ static uint8_t* load_dds(const char* path, int* ow, int* oh) {
     return out;
 }
 
-/* the pack's picture for this name (RGBA8, malloc'd; free with free()), or NULL */
-uint8_t* texpack_load(const char* name, int has_tlut, uint32_t* w, uint32_t* h) {
+static Slot* find_replacement(const char* name, int has_tlut) {
     Slot* s = find_slot(name);
     if ((!s || !s->name) && has_tlut) {  /* tex1_..._<hash>_$_<fmt>: any palette */
         char wild[256];
@@ -347,15 +484,26 @@ uint8_t* texpack_load(const char* name, int has_tlut, uint32_t* w, uint32_t* h) 
         }
         s = find_slot(alt);
     }
-    if (!s || !s->name) return NULL;
+    return s && s->name ? s : NULL;
+}
+
+static uint8_t* decode_slot(const Slot* s, uint32_t* w, uint32_t* h) {
     int x, y, c;
     size_t pl = strlen(s->path);
     uint8_t* px;
+    uint64_t start = g_hd_profile ? platform_now_ns() : 0, io = 0;
     if (pl > 4 && (s->path[pl - 1] | 32) == 's' && (s->path[pl - 2] | 32) == 'd') {
-        px = load_dds(s->path, &x, &y);
+        px = load_dds(s->path, &x, &y, &io);
         if (!px) return NULL;
     } else {
-        px = stbi_load(s->path, &x, &y, &c, 4);
+        if (g_hd_profile) {
+            static const stbi_io_callbacks callbacks = {profile_png_read, profile_png_skip, profile_png_eof};
+            ProfilePng png = {fopen(s->path, "rb"), 0};
+            png.io = platform_now_ns() - start;
+            px = png.file ? stbi_load_from_callbacks(&callbacks, &png, &x, &y, &c, 4) : NULL;
+            if (png.file) fclose(png.file);
+            io = png.io;
+        } else px = stbi_load(s->path, &x, &y, &c, 4);
         if (!px) {
             rt_log("[texpack] %s: can't read it (%s)", s->path, stbi_failure_reason());
             return NULL;
@@ -365,12 +513,74 @@ uint8_t* texpack_load(const char* name, int has_tlut, uint32_t* w, uint32_t* h) 
     }
     *w = (uint32_t)x;
     *h = (uint32_t)y;
-    if (g_replaced++ < 8 || (g_replaced & (g_replaced - 1)) == 0)
-        rt_log("[texpack] %u textures replaced so far (latest %s, %dx%d)", g_replaced, name, x, y);
+    if (g_hd_profile)
+        rt_log("[hd-profile] load w=%u h=%u read_us=%llu decode_us=%llu", *w, *h,
+               (unsigned long long)(io / 1000), (unsigned long long)((platform_now_ns() - start - io) / 1000));
     return px;
 }
 
-void texpack_free(uint8_t* px) { stbi_image_free(px); }
+/* The GX cache keeps the original texture until ownership of the replacement
+ * pixels can move to the GX thread. Retry if the queue or frame budget is full. */
+uint8_t* texpack_take(void* pending, uint32_t* w, uint32_t* h) {
+#ifdef _WIN32
+    Slot* s = pending;
+    int state = atomic_load_explicit(&s->state, memory_order_acquire);
+    if (state == PACK_IDLE) request_slot(s);
+    if (state != PACK_READY || g_pack_frame_bytes >= PACK_FRAME_BYTES) return NULL;
+
+    uint8_t* px = NULL;
+    mtx_lock(&g_pack_lock);
+    for (unsigned i = 0; i < g_pack_ready_count; i++) {
+        if (g_pack_ready[i] != s) continue;
+        size_t bytes = (size_t)s->width * s->height * 4;
+        /* Keep progress for a single very large image. */
+        if (g_pack_frame_bytes && bytes > PACK_FRAME_BYTES - g_pack_frame_bytes) break;
+        remove_ready(i);
+        g_pack_frame_bytes += bytes;
+        px = s->pixels;
+        *w = s->width;
+        *h = s->height;
+        s->pixels = NULL;
+        atomic_store_explicit(&s->state, PACK_IDLE, memory_order_release);
+        break;
+    }
+    mtx_unlock(&g_pack_lock);
+    if (px && (g_replaced++ < 8 || (g_replaced & (g_replaced - 1)) == 0))
+        rt_log("[texpack] %u textures replaced so far (latest %s, %ux%u)", g_replaced, s->name, *w, *h);
+    return px;
+#else
+    (void)pending;
+    (void)w;
+    (void)h;
+    return NULL;
+#endif
+}
+
+void texpack_new_frame(void) {
+#ifdef _WIN32
+    g_pack_frame_bytes = 0;
+#endif
+}
+
+/* The caller owns the replacement pixels (RGBA8), if available. */
+uint8_t* texpack_load(const char* name, int has_tlut, uint32_t* w, uint32_t* h, void** pending) {
+    Slot* s = find_replacement(name, has_tlut);
+    *pending = NULL;
+    if (!s) return NULL;
+    if (g_hd_profile < 0) g_hd_profile = getenv("SR_HD_PROFILE") != NULL;
+#ifdef _WIN32
+    if (pack_async()) {
+        uint8_t* px = texpack_take(s, w, h);
+        if (!px && atomic_load_explicit(&s->state, memory_order_acquire) != PACK_FAILED)
+            *pending = s;
+        return px;
+    }
+#endif
+    uint8_t* px = decode_slot(s, w, h);
+    if (px && (g_replaced++ < 8 || (g_replaced & (g_replaced - 1)) == 0))
+        rt_log("[texpack] %u textures replaced so far (latest %s, %ux%u)", g_replaced, name, *w, *h);
+    return px;
+}
 
 /* SR_DUMPTEX_DOLPHIN: the decoded texture as <folder>/<name>.png, once per name */
 void texpack_dump(const char* name, const uint8_t* rgba, uint32_t w, uint32_t h) {

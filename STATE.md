@@ -2,6 +2,8 @@
 
 ## Latest release
 
+**v0.12.1 · Online Quickfix** includes the HD texture and countdown changes, Game Chat updates, balanced speed caps of 190/200/210 km/h, and the generated online save defaulting Announce off. Crossplay uses compatibility 20.
+
 **[v0.12.0 · Race Together](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.12.0)** shipped December 2. The Linux / Steam Deck setup ZIP was refreshed December 2 at 12:26 p.m. EST with the compiler fallback fix for #49. Windows, Switch, experimental Switch 2 and PC-assisted Android also have setup ZIPs. The standalone Android setup remains on v0.10.2. iOS / iPadOS uses v0.9.0 for offline play.
 
 - Released: two to four racers per room, Quick race, open rooms, server-issued private room codes, track voting and one full-screen view per device. The [public Race Room chat](https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title) helps players find each other.
@@ -10,9 +12,11 @@
 - Known issues: misplaced HUD elements in 3–4 player rooms, experimental Switch 2 online, stage freezes on some PowerVR Android phones (#45). The #42 reporter played Free Race and Story on the Mali test build. The smallest necessary subset of safe-mode settings is still unknown.
 - Keep existing GitHub releases so their download counts are preserved.
 
+The v0.12.0 64-bit Android No-PC installer and matching source are available on the release. Its S23 fresh build and in-place rebuild passed, all five checked user files were preserved, and the Windows/S23 race matched 5,400 input and checksum records.
+
 ## Next tests and open work
 
-- The ARMv7 v0.12.0 standalone test carries over the GE8320 compatibility profile. A completed race on the affected Redmi A3 is still pending.
+- Four-player Metal City on the pre-quickfix candidate 4886517 completed on PC, OLED, Switch 2 and S23 with matching checksums. Release candidate v0.12.1 adds the PC double-tap Back fix and defaults Announce off in the generated online save. Switch 2 logged a roughly four-second late-race disc stall.
 
 - Race Room message controls are ready on local Worker and website branches. Game Dev can edit or delete posts from the browser that sent them. Chat shows each post's original time in the reader's local time zone.
 

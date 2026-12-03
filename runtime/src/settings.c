@@ -20,6 +20,7 @@ static int g_fixed_super_classic = -1;   /* settings_fix_super_classic: an onlin
 static int g_legacy_super_balance;
 static int g_legacy_gear_levels;
 static int g_test_ring_thresholds;
+static int g_super_top_speed_revision = SUPER_TOP_CURRENT;
 static int g_fixed_super_flight = -1;    /* settings_fix_super_flight: an online room's (the host's) or a recording's */
 volatile double g_aspect_scale = 1.0;
 volatile double g_fov_scale = 1.0;
@@ -250,6 +251,8 @@ int settings_super_classic(void) {
 }
 int settings_super_classic_setting(void) { return g_settings.super_classic; }
 int settings_legacy_super_balance(void) { return g_legacy_super_balance; }
+int settings_super_top_speed_revision(void) { return g_super_top_speed_revision; }
+void settings_fix_super_top_speed_revision(int revision) { g_super_top_speed_revision = revision; }
 void settings_fix_legacy_super_balance(int on) { g_legacy_super_balance = on != 0; }
 int settings_legacy_gear_levels(void) { return g_legacy_gear_levels; }
 void settings_fix_legacy_gear_levels(int on) { g_legacy_gear_levels = on != 0; }

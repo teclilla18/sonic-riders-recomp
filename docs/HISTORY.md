@@ -2813,6 +2813,10 @@ edits, builds, log deletion, rollout or release changes during this handoff.
 
 - [released] Replaced the v0.12.0 Linux ZIP at 12:26 p.m. EST after a clean GCC-only WSL setup selected Zig and built the game. The installer now checks the required C tail-call attribute before choosing the compiler.
 
-## 2026-12-02 · ARMv7 standalone v0.12.0
+## 2026-12-02 · Android No-PC v0.12.0
 
-- [implemented] Ported the GE8320 compatibility profile to the v0.12.0 game and Android standalone installer. The Redmi A3 verification remains open in #45.
+- [released] Published the signed 64-bit standalone installer and its source archive. S23 QA passed a fresh build and an in-place rebuild with disc, saves, settings and mods preserved. The private Windows/S23 relay race matched 5,400 input and checksum records.
+
+## 2026-12-02 · Combined graphics and chat test
+
+- [staged] Combined Windows HD texture loading, optional PC countdown digits and the in-race chat preview for manual testing.

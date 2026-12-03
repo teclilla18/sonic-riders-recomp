@@ -96,6 +96,13 @@ int settings_super_classic_setting(void);  /* this machine's own choice */
 void settings_fix_super_classic(int on);
 int settings_legacy_super_balance(void);
 void settings_fix_legacy_super_balance(int on);
+enum SuperTopSpeedRevision {
+    SUPER_TOP_RELEASE_012,
+    SUPER_TOP_FIRST_TEST,
+    SUPER_TOP_CURRENT,
+};
+int settings_super_top_speed_revision(void);
+void settings_fix_super_top_speed_revision(int revision);
 int settings_legacy_gear_levels(void);
 void settings_fix_legacy_gear_levels(int on);
 int settings_test_ring_thresholds(void); /* recordings from the pre-release balance builds */

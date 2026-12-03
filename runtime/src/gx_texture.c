@@ -10,6 +10,9 @@
 #include "gx.h"
 #include "gx_render.h"
 #include "runtime.h"
+#if !defined(__SWITCH__) && !defined(__ANDROID__) && !defined(SR_IOS)
+#include "countdown_atlas.h"
+#endif
 
 static uint8_t g_tmem[0x100000];  /* 1 MiB: TLUTs are loaded into the upper half */
 const uint8_t* gx_tmem(void) { return g_tmem; }  /* gx_dff.c */
@@ -24,7 +27,12 @@ static mtx_t g_ids_lock;
 static once_flag g_ids_once = ONCE_FLAG_INIT;
 static void ids_init(void) { mtx_init(&g_ids_lock, mtx_plain); }
 
-typedef struct Entry { uint64_t key, hash, full; int id, valid, pal; uint32_t frame; } Entry;  /* pal: palette format (keyed by its palette) */
+typedef struct Entry {
+    uint64_t key, hash, full;
+    int id, valid, pal;  /* pal: palette format (keyed by its palette) */
+    uint32_t frame;
+    void* pending;
+} Entry;
 #define CACHE_SIZE 8192
 static Entry g_cache[CACHE_SIZE];
 
@@ -81,7 +89,7 @@ void gx_texture_decode_stats(unsigned long long* count, unsigned long long* byte
     *bytes = g_decoded_bytes;
 }
 
-static GxTexture* new_texture(uint32_t w, uint32_t h, int is_copy) {
+static GxTexture* new_texture(uint32_t w, uint32_t h, int is_copy, uint8_t* pixels) {
     call_once(&g_ids_once, ids_init);
     mtx_lock(&g_ids_lock);
     int id = g_nfree_ids ? g_free_ids[--g_nfree_ids] : -1;
@@ -95,7 +103,8 @@ static GxTexture* new_texture(uint32_t w, uint32_t h, int is_copy) {
     t->width = w;
     t->height = h;
     t->is_copy = is_copy;
-    if (!is_copy) t->rgba = malloc((size_t)w * h * 4);
+    t->is_replacement = pixels != NULL;
+    if (!is_copy) t->rgba = pixels ? pixels : malloc((size_t)w * h * 4);
     g_tex[id] = t;
     return t;
 }
@@ -163,10 +172,12 @@ void gx_frame_retire(int id);
 void lv_texture_decoded(GxTexture* t);
 /* texpack.c */
 int texpack_active(void);
+uint64_t texpack_xxh64(const uint8_t* p, size_t len);
 void texpack_name(char* out, size_t n, const uint8_t* src, uint32_t size, int fmt, uint32_t w, uint32_t h, int mip,
                   const uint8_t* tlut, uint32_t tlut_bytes, int* has_tlut);
-uint8_t* texpack_load(const char* name, int has_tlut, uint32_t* w, uint32_t* h);
-void texpack_free(uint8_t* px);
+uint8_t* texpack_load(const char* name, int has_tlut, uint32_t* w, uint32_t* h, void** pending);
+uint8_t* texpack_take(void* pending, uint32_t* w, uint32_t* h);
+void texpack_new_frame(void);
 void texpack_dump(const char* name, const uint8_t* rgba, uint32_t w, uint32_t h);
 
 /* The racer tag sheet (the "1P"-"4P" / "COM" tags over the racers; Dolphin name
@@ -184,8 +195,8 @@ static void forget_racer_tag(int id) {
     for (int i = 0; i < g_tag_n; i++)
         if (g_tag_ids[i] == id) { g_tag_ids[i] = g_tag_ids[--g_tag_n]; rt_log("[gx] texture %d is no longer the racer tag sheet", id); return; }
 }
-static void note_racer_tag(int id, const char* name) {
-    if (strcmp(name, "tex1_256x256_d8d7b29f19324bf2_843adf87433cfe86_9") || gx_texture_is_racer_tag(id)) return;
+static void mark_racer_tag(int id) {
+    if (gx_texture_is_racer_tag(id)) return;
     g_tag_ids[g_tag_n < TAG_IDS ? g_tag_n++ : TAG_IDS - 1] = id;
     rt_log("[gx] racer tag sheet is texture %d", id);
 }
@@ -322,7 +333,7 @@ int gx_texture_copy_target(uint32_t addr, uint32_t w, uint32_t h) {
             g_copies[i].seq++;  /* new contents */
             return g_copies[i].id;
         }
-    GxTexture* t = new_texture(w, h, 1);
+    GxTexture* t = new_texture(w, h, 1, NULL);
     gx_texture_set_copy(addr, w, h, t->id);
     return t->id;
 }
@@ -333,6 +344,7 @@ int gx_texture_copy_target(uint32_t addr, uint32_t w, uint32_t h) {
 #define EVICT_PAL_AFTER 30  /* palette textures: an animated palette makes a new one every frame */
 void gx_texture_new_frame(void) {
     g_frame++;
+    texpack_new_frame();
     if (g_frame % 16) return;
     int full = g_frame % 64 == 0;
     for (int i = 0; i < CACHE_SIZE; i++) {
@@ -361,7 +373,7 @@ int gx_texture_lookup(int map) {
         while (p < g_npadded && !(g_padded[p].addr == addr && g_padded[p].w == w && g_padded[p].h == h)) p++;
         if (p == g_npadded) {
             if (g_npadded == MAX_PADDED) break;
-            GxTexture* t = new_texture(w, h, 1);
+            GxTexture* t = new_texture(w, h, 1, NULL);
             g_padded[p].addr = addr; g_padded[p].w = w; g_padded[p].h = h; g_padded[p].id = t->id;
             g_padded[p].src = -1;
             g_npadded++;
@@ -426,6 +438,19 @@ int gx_texture_lookup(int map) {
     uint64_t hsh = hash_sampled(src, size) ^ th;
     if (e->valid && e->key == key && e->hash == hsh) {
         if (((g_frame + (uint32_t)(key >> 5)) & 15) || (hash_bytes(src, size) ^ th) == e->full) {
+            if (e->pending) {
+                uint32_t pw, ph;
+                uint8_t* pixels = texpack_take(e->pending, &pw, &ph);
+                if (pixels) {
+                    GxTexture* replacement = new_texture(pw, ph, 0, pixels);
+                    forget_racer_tag(replacement->id);
+                    if (gx_texture_is_racer_tag(e->id)) mark_racer_tag(replacement->id);
+                    gx_frame_retire(e->id);
+                    replacement->gen++;
+                    e->id = replacement->id;
+                    e->pending = NULL;
+                }
+            }
             e->frame = g_frame;
             return e->id;
         }
@@ -434,6 +459,7 @@ int gx_texture_lookup(int map) {
      * frame in flight); the old one is retired with this frame and freed by the backend after it */
     if (e->valid) gx_frame_retire(e->id);  /* changed, or another texture in this slot */
     GxTexture* t = NULL;
+    void* pending = NULL;
     char pack_name[96];
     int pack = texpack_active();  /* texpack.c: Dolphin-format texture packs in mods, SR_DUMPTEX_DOLPHIN */
     if (pack) {
@@ -441,29 +467,36 @@ int gx_texture_lookup(int map) {
         int has_tlut, mip = ((mode0 >> 5) & 3) != 0;  /* TexMode0 mipmap filter: Dolphin's "_m" */
         texpack_name(pack_name, sizeof pack_name, src, size, (int)fmt, w, h, mip, tlut, tlut_bytes, &has_tlut);
         uint32_t pw, ph;
-        uint8_t* px = texpack_load(pack_name, has_tlut, &pw, &ph);
-        if (px) {
-            t = new_texture(pw, ph, 0);
-            memcpy(t->rgba, px, (size_t)pw * ph * 4);
-            texpack_free(px);
-        }
+        uint8_t* px = texpack_load(pack_name, has_tlut, &pw, &ph, &pending);
+        if (px) t = new_texture(pw, ph, 0, px);
     }
     if (!t) {
-        t = new_texture(w, h, 0);
-        forget_racer_tag(t->id);
+        t = new_texture(w, h, 0, NULL);
         g_decoded++;
         g_decoded_bytes += (unsigned long long)w * h * 4;
         decode(t->rgba, src, (int)fmt, w, h, tlut, tfmt);
         lv_texture_decoded(t);  /* game_levels.c: the HUD's Lv. 4 / Lv. 5 digits */
         dump_texture(t, (int)fmt, tfmt, addr);
         if (pack) texpack_dump(pack_name, t->rgba, w, h);
+#if !defined(__SWITCH__) && !defined(__ANDROID__) && !defined(SR_IOS)
+        /* This GX C8 atlas contains the stock countdown cells for this supported disc. */
+        static int sharp_countdown = -1;
+        if (sharp_countdown < 0) {
+            const char* option = getenv("SR_SHARP_COUNTDOWN");
+            sharp_countdown = option && atoi(option) == 1;
+        }
+        if (sharp_countdown && fmt == 9 && w == 512 && h == 512 &&
+            texpack_xxh64(src, size) == 0x6e2a2924575e9af0ull)
+            countdown_atlas_sharpen(t);
+#endif
     }
+    forget_racer_tag(t->id);
     if (w == 256 && h == 256 && fmt == 9 && netplay_no_cpus()) {  /* online only; C8 256x256 sheets are few */
         uint32_t mode0 = g_gx.bp[(hi ? 0xA0 : 0x80) + i];
         int has_tlut, mip = ((mode0 >> 5) & 3) != 0;
         char name[96];
         texpack_name(name, sizeof name, src, size, (int)fmt, w, h, mip, tlut, tlut_bytes, &has_tlut);
-        note_racer_tag(t->id, name);
+        if (!strcmp(name, "tex1_256x256_d8d7b29f19324bf2_843adf87433cfe86_9")) mark_racer_tag(t->id);
     }
     t->gen++;
     e->key = key;
@@ -473,5 +506,6 @@ int gx_texture_lookup(int map) {
     e->valid = 1;
     e->pal = tlut != NULL;
     e->frame = g_frame;
+    e->pending = pending;
     return t->id;
 }
