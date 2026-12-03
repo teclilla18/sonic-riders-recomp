@@ -9,6 +9,7 @@
 #ifndef SUPER_TUNING_H
 #define SUPER_TUNING_H
 #include <stdint.h>
+#include "settings.h"
 
 typedef struct SuperTune {
     float top[3], drift[3], boost[3];   /* km/h at base / Lv. 4 / Lv. 5 (vanilla Super Sonic: 182, 100, 250) */
@@ -34,7 +35,7 @@ static const SuperRingTune k_super_rings_legacy   = {200u, 300u, 25u, 50u};
 static const SuperRingTune k_super_rings_classic  = {200u, 300u, 75u, 0u};
 
 static const SuperTune k_super_balanced = {
-    {186.0f, 190.0f, 195.0f}, {102.0f, 105.0f, 108.0f}, {270.0f, 280.0f, 300.0f},
+    {190.0f, 200.0f, 210.0f}, {102.0f, 105.0f, 108.0f}, {270.0f, 280.0f, 300.0f},
     0, 45u, 10u,
     0u, 1u, 0u, 0u,               /* no smashed-object / air rewards, no spin turns */
     0u, 1u,                       /* no grinding */
@@ -54,6 +55,17 @@ int settings_legacy_super_balance(void);  /* playback of older balanced recordin
 int settings_test_ring_thresholds(void);
 static inline const SuperTune* super_tune(void) {
     return settings_super_classic() ? &k_super_classic : &k_super_balanced;
+}
+
+static inline float super_top_speed(const SuperTune* tune, int tier) {
+    if (tune == &k_super_balanced) {
+        static const float release_top[] = {186.0f, 190.0f, 195.0f};
+        static const float first_test_top[] = {206.0f, 205.0f, 205.0f};
+        const int revision = settings_super_top_speed_revision();
+        if (revision == SUPER_TOP_RELEASE_012) return release_top[tier];
+        if (revision == SUPER_TOP_FIRST_TEST) return first_test_top[tier];
+    }
+    return tune->top[tier];
 }
 
 static inline const SuperRingTune* super_ring_tune(void) {

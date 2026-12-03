@@ -19,8 +19,8 @@ import re
 import sys
 from pathlib import Path
 
-VERSION = "v0.11.0 Online Overhaul"
-UPDATED = "2026-12-01"
+VERSION = "v0.12.1 Online Quickfix"
+UPDATED = "2026-12-02"
 
 # (label, weight, percent done); labels must match the README table's first column
 AREAS = [

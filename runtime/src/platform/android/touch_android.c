@@ -201,13 +201,18 @@ void touch_event(const SDL_Event* e, int win_w, int win_h) {
         g_f[s].x = x;
         g_f[s].y = y;
         int c = hit(x, y, 1);
+        float ox, oy;
+        to_overlay(x, y, &ox, &oy);
+#ifdef __ANDROID__
+        if (overlay_chat_touch(ox, oy)) {
+            g_f[s].role = 3;
+        } else
+#endif
         if (c == C_MENU) {
             g_f[s].role = 3;
             overlay_menu_toggle();
         } else if (overlay_menu_open()) {
             g_f[s].role = 2;
-            float ox, oy;
-            to_overlay(x, y, &ox, &oy);
             overlay_pointer(ox, oy, 1);
         } else if (c >= 0) {
             g_f[s].role = 1;

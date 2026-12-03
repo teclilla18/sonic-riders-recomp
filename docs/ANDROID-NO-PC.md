@@ -13,7 +13,7 @@ own disc image. This is a beta: it has been tested on a Galaxy S23 Ultra so far.
 
 ## Install
 
-1. Download `RidersRebuilt-Android-NoPC-v0.10.2.zip` from the [v0.10.2 release](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.10.2)
+1. Download [`RidersRebuilt-Android-NoPC-64bit-v0.12.0.zip`](https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.12.0/RidersRebuilt-Android-NoPC-64bit-v0.12.0.zip)
    and open it. Inside is the app (`.apk`) and its source code (`-source.zip`, you don't need it to play).
 2. Tap the `.apk` and allow the install (Android asks once to allow installs from your browser or file app).
 3. Open **Riders Rebuilt**, tap **Choose an ISO** and pick your disc image. The app checks that it is the right game.
@@ -34,4 +34,8 @@ changes the game, the app shows **Prepare this version**: tap **Build update** (
 - Anything else: in the app, copy the **diagnostic report** and paste it into a
   [bug report](https://github.com/teclilla18/sonic-riders-recomp/issues/new/choose).
 
-For v0.11.0 crossplay, use the [PC-assisted Android installer](INSTALL.md#install-on-android). The v0.10.2 standalone app uses the older online protocol.
+## Playing online
+
+In the game, open **Settings → Online → Open Online**. Use the same version on every device in the room. The v0.12.0 No-PC build can play with other v0.12.0 devices. For v0.12.1 crossplay, use the PC-assisted Android setup.
+See the [online play guide](MULTIPLAYER.md) for room codes, open rooms, and crossplay.
+The [older v0.10.2 downloads](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.10.2) are still available for players who need that build.
