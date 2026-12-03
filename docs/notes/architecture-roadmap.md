@@ -90,6 +90,30 @@ inside it still run.
 
 ## 3. Track B: universal compatibility
 
+The Windows prototype selects a standalone DOL by the validated disc layout and keeps a local
+profile keyed by the disc image's contents. The launcher can prepare one ISO/GCM directly or
+inside a ZIP or folder. The same validation applies to all three. The runtime checks the disc
+header, executable and file table against the imported layout before entering guest code.
+Remaining adapters include extracted-disc layouts, declarative patches and executable layouts
+with separately linked modules. Third-party patchers can produce an image for this workflow.
+
+**Private development evidence, December 1.** A Windows experiment uses a native dispatch loop for
+standalone DOL text. Every aligned instruction is a potential entry. Calls, computed branches and
+exception returns can therefore change guest PC independently of the host call stack. The existing
+function-based translator remains the retail baseline. Two independent processes reached the same
+timer callback failure before title. Hardware interrupt delivery still assumes the retail OS callback
+and its context layout. The next synthetic test should install a guest decrementer vector, take the
+exception with interrupts enabled, and return to an interior instruction with its original state.
+The synthetic decrementer test now passes. It exercises a bounded handler copied into vector memory
+with patched ADDI immediates. The runtime uses a statically translated template after checking
+the instruction encodings. The Windows fixture passed its first vector failure. The trace confirmed a correct return to the idle guest thread, which continues running
+while interrupts and rendering proceed. The private runtime now exposes device interrupt levels
+to the standalone guest through the processor interface. The synthetic tests also cover external
+exception return. Video compare timing remains approximate. The next trace should follow the guest
+thread awakened by the last completed disc request. Use executable layout and verified capabilities to select these paths. The loader and resolver gates
+below still apply.
+
+
 ### 3.1 Kinds of supplied game, and what is unsupported now vs for good
 
 | Kind | Test (by hashes and structure, never by name) | Status |

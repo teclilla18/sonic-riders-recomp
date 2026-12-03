@@ -80,6 +80,7 @@ static void set_steps(float n) {
 }
 
 static uint32_t g_main_thread;  /* the guest thread that runs the frame end (SR_DETCLOCK) */
+#ifndef SR_STANDALONE_DOL
 void hle_vi_wait_retrace(Cpu* c) {
     if (g_present_now && g_present_now == ld32(OS_CURRENT_THREAD)) return;
     { int ppc_detclock(void); void vi_det_frame_wait(uint32_t thread);
@@ -93,6 +94,7 @@ void hle_vi_wait_retrace(Cpu* c) {
     f_80017038_orig(c);
 }
 
+#endif
 static void stats(int drawn, int late) {
     g_n_iter++;
     g_n_drawn += drawn;
@@ -378,6 +380,7 @@ static void poke_at(void) {
 static volatile int g_host_pause;
 void rt_host_pause(int on) { g_host_pause = on; rt_clock_hold(on); }  /* timers stop too */
 
+#ifndef SR_STANDALONE_DOL
 static void frame_end_body(Cpu* c);
 void hle_frame_end(Cpu* c) {
     while (g_host_pause) platform_sleep_ns(10000000);
@@ -536,3 +539,4 @@ static void hle_frame_end_mode(Cpu* c, int mode, int skipped) {
     }
     stats(!skipped, late);
 }
+#endif

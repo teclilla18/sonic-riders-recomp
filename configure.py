@@ -63,7 +63,15 @@ ap.add_argument("--icon", default="", help="your own program icon (.ico; android
 ap.add_argument("--android-app", choices=["game", "probe", "runtime-objects"], default="game",
                 help="android: game APK, platform probe, or disc-free runtime objects for the standalone probe")
 ap.add_argument("--android-remap-prefix", default="", help="hide this host prefix in standalone Android release binaries")
+ap.add_argument("--edition", default="vanilla",
+                help="Windows development build for an imported game edition")
 args = ap.parse_args()
+edition_build = args.edition != "vanilla"
+if edition_build and (not args.edition.startswith("import-") or len(args.edition) != 31 or
+                      any(c not in "0123456789abcdef" for c in args.edition[7:])):
+    ap.error("use tools/import_edition.py to prepare an edition first")
+if edition_build and (args.target, args.toolchain) != ("host", "mingw"):
+    ap.error("edition development builds currently target Windows with MinGW")
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 if args.target == "switch2":
@@ -82,12 +90,22 @@ if args.target == "android":
 if args.target == "ios":
     import ios_build  # noqa: E402
     itools = ios_build.Tools(args, ROOT)
-GEN = "build/gen"
+edition_dir = "build/editions/" + args.edition
+config_dir = ("config/editions/" + args.edition) if edition_build else "config/GXEE8P"
+baserom_dir = edition_dir if edition_build else "baserom"
+GEN = edition_dir + "/gen" if edition_build else "build/gen"
+recomp_args = ["tools/recomp/gcrecomp.py", config_dir, baserom_dir, GEN]
+if edition_build:
+    if not os.path.isfile(os.path.join(ROOT, edition_dir, "edition_disc.h")):
+        ap.error("the imported edition is missing its disc layout signature")
+    recomp_args = ["tools/recomp/edition.py", baserom_dir + "/main.dol", GEN]
 android_runtime_only = args.target == "android" and args.android_app == "runtime-objects"
 if args.android_remap_prefix and not android_runtime_only:
     ap.error("--android-remap-prefix requires --target android --android-app runtime-objects")
 OUT = "build/%s" % ("host-" + args.toolchain if args.target == "host" and args.toolchain in ("mingw", "linux") else
                     "android-" + args.abi if args.target == "android" else args.target)
+if edition_build:
+    OUT = edition_dir + "/host-mingw"
 if args.android_remap_prefix:
     OUT = "build/standalone/release-inputs/android-" + args.abi
 if args.trace_loads:
@@ -99,11 +117,11 @@ if " " in py:
 gen_c = []
 if not android_runtime_only:
     gen_c = sorted(glob.glob(os.path.join(ROOT, GEN, "code_*.c")))
-    if not gen_c:
+    if not gen_c or edition_build:
         # the list of generated files is needed to write build.ninja: recompile once now
         import subprocess
-        print("build/gen is empty: recompiling first", flush=True)
-        subprocess.check_call([sys.executable, "tools/recomp/gcrecomp.py", "config/GXEE8P", "baserom", GEN], cwd=ROOT)
+        print("Recompiling game code for the build file list", flush=True)
+        subprocess.check_call([sys.executable] + recomp_args, cwd=ROOT)
         gen_c = sorted(glob.glob(os.path.join(ROOT, GEN, "code_*.c")))
     gen_c = [os.path.relpath(p, ROOT).replace("\\", "/") for p in gen_c] + [GEN + "/table.c"]
 rt_c = sorted(os.path.relpath(p, ROOT).replace("\\", "/") for p in glob.glob(os.path.join(ROOT, "runtime/src/*.c")))
@@ -146,6 +164,8 @@ if os.path.normcase(os.path.abspath(_imgui_src)) != os.path.normcase(os.path.joi
         if not os.path.exists(dst) or open(src, "rb").read() != open(dst, "rb").read():
             shutil.copyfile(src, dst)
 inc = "-Iruntime/include -Iruntime/src -I%s -DIMGUI_DISABLE_DEMO_WINDOWS -DIMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS -I%s -I%s/gen" % (IMGUI, GEN, OUT)
+if edition_build:
+    inc += " -DSR_STANDALONE_DOL -ffunction-sections -fdata-sections -I" + edition_dir
 if args.trace_loads:
     inc += " -DPPC_TRACE_LOADS"
 # generated code: no FMA contraction (Gekko rounds the product of fmadds; ppc.h models it exactly)
@@ -222,9 +242,12 @@ def linux_sdl():
     return inc, "%s %s" % (find(("libSDL2-2.0.so.0", "libSDL2.so"), "SDL2"), find(("libGL.so.1", "libGL.so"), "OpenGL"))
 
 
-with open(os.path.join(ROOT, "build.ninja"), "w") as f:
+ninja_file = os.path.join(ROOT, edition_dir, "build.ninja") if edition_build else os.path.join(ROOT, "build.ninja")
+with open(ninja_file, "w") as f:
     n = Writer(f)
     n.variable("ninja_required_version", "1.10")
+    if edition_build:
+        n.variable("builddir", edition_dir)
     if args.target == "host":
         # SDL2 (window, GL context, input, audio): downloaded, not committed
         def pick_sdl(pred):
@@ -270,7 +293,7 @@ with open(os.path.join(ROOT, "build.ninja"), "w") as f:
             n.variable("cflags", "-std=gnu11 -g " + hostinc)
             n.variable("cxxflags", "-std=c++20 -g " + hostinc)
             # a windowed program (no console window); the log goes to sonicriders.log then (platform_host.c)
-            n.variable("ldflags", "-g -static-libstdc++ -static-libgcc -L%s/lib -lSDL2 -lopengl32 -lwinmm -lws2_32 -lwinhttp -Wl,--subsystem,windows -Wl,-Map=%s/sonicriders.map" % (sdl, OUT))
+            n.variable("ldflags", "-g -static-libstdc++ -static-libgcc -L%s/lib -lSDL2 -lopengl32 -lwinmm -lws2_32 -lwinhttp -Wl,--subsystem,windows -Wl,-Map=%s/sonicriders.map" % (sdl, OUT) + (" -Wl,--gc-sections" if edition_build else ""))
             sdl_dll = sdl + "/bin/SDL2.dll"
         else:
             sdl = args.sdl or pick_sdl(lambda d: os.path.isdir(os.path.join(d, "lib", "x64")))
@@ -334,7 +357,7 @@ with open(os.path.join(ROOT, "build.ninja"), "w") as f:
     n.rule("cxx", "$cxx -MMD -MF $out.d $cxxflags $extra -c $in -o $out", depfile="$out.d", deps="gcc",
            description="CXX $in")
     n.rule("link", "$cxx $in -o $out $ldflags", description="LINK $out")
-    n.rule("recomp", "%s tools/recomp/gcrecomp.py config/GXEE8P baserom %s" % (py, GEN),
+    n.rule("recomp", " ".join([py] + recomp_args),
            description="RECOMP", restat=True, pool="console",
            generator=True)  # no ninja log yet (first build) must not mean "recompile again": mtimes decide
 
@@ -347,6 +370,9 @@ with open(os.path.join(ROOT, "build.ninja"), "w") as f:
                      "tools/recomp/leaflocal.py", "tools/recomp/singleflow.py", "tools/gcbin.py", "config/GXEE8P/symbols.txt",
                      "config/GXEE8P/_Main/symbols.txt"] + [p for p in ("config/GXEE8P/hle.txt", "config/GXEE8P/patches.txt", "config/GXEE8P/hot_functions.txt")
                                                            if os.path.exists(os.path.join(ROOT, p))]
+    if edition_build:
+        recomp_inputs = ["tools/recomp/edition.py", "tools/recomp/ppc2c.py", "tools/gcbin.py", baserom_dir + "/main.dol"]
+        recomp_inputs += sorted(glob.glob(config_dir + "/*.txt"))
     generated_headers = [] if android_runtime_only else [GEN + "/funcs.h"]
     if gen_c:
         n.build(gen_c + generated_headers, "recomp", recomp_inputs)
@@ -493,10 +519,10 @@ with open(os.path.join(ROOT, "build.ninja"), "w") as f:
         n.default(apk)
     n.build("gen_objs", "phony", objs[:len(gen_c)])
     n.default(exe)
-with open(os.path.join(ROOT, "build.ninja"), encoding="utf-8", errors="replace") as f:
+with open(ninja_file, encoding="utf-8", errors="replace") as f:
     bad = sorted({line.strip()[:120] for line in f if not line.isascii()})
 if bad:
-    os.remove(os.path.join(ROOT, "build.ninja"))
+    os.remove(ninja_file)
     sys.exit("configure: a path in the build has letters outside English, which the build tools can't use:\n  %s\n"
              "Move the folder (and the tools folder) to a path with only English letters and digits, e.g. C:\\SonicRiders."
              % bad[0])

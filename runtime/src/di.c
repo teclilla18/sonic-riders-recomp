@@ -5,6 +5,7 @@
  * too soon after it) raced the SDK's timeout alarm, which is armed after the command starts: the
  * alarm then fired as a drive timeout and loading stopped at "Now Loading" (about 1 run in 20).
  * Register and command set: YAGCD "DVD Interface", Dolphin's DVDInterface. */
+#include <stdatomic.h>
 #include <string.h>
 #include <threads.h>
 #include <time.h>
@@ -17,7 +18,11 @@
 #define OS_INTERRUPT_PI_DI 21
 
 enum { DISR, DICVR, DICMD0, DICMD1, DICMD2, DIMAR, DILEN, DICR, DIIMM, DICFG, DI_NREGS };
+#ifdef SR_STANDALONE_DOL
+static _Atomic uint32_t g_di[DI_NREGS];
+#else
 static uint32_t g_di[DI_NREGS];
+#endif
 static unsigned long long g_read_bytes, g_read_ticks;
 static mtx_t g_di_lock;           /* g_di: the CPU's accesses vs. the completion thread */
 static cnd_t g_di_cv;
@@ -51,6 +56,15 @@ void di_late_stats(uint64_t* avg, uint64_t* max, uint64_t* n) {
 #define BRKINT_MASK 0x20u
 #define BRKINT      0x40u
 
+#ifdef SR_STANDALONE_DOL
+int di_interrupt_asserted(void) {
+    uint32_t status = atomic_load_explicit(&g_di[DISR], memory_order_relaxed);
+    uint32_t cover = atomic_load_explicit(&g_di[DICVR], memory_order_relaxed);
+    return ((status & (status << 1)) & (DEINT | TCINT | BRKINT)) ||
+           ((cover & (cover << 1)) & 4u);
+}
+#endif
+
 static void dma_from_disc(uint64_t offset, uint32_t addr, uint32_t len) {
     uint32_t pa = addr & 0x03FFFFFF;
     if (pa + len > GUEST_RAM_SIZE) rt_fatal("DVD read of %u bytes to %08X goes past MEM1", len, addr);
@@ -75,6 +89,10 @@ static void dma_piece(uint32_t upto) {
         static int log_done = -1;
         if (log_done < 0) log_done = getenv("SR_DVDLOG") != NULL;
         if (log_done) rt_log("[dvdlog]   done: %X bytes at %08X (field %u)", g_di_dma.len, g_di_dma.addr, vi_field_count());
+#ifdef SR_STANDALONE_DOL
+        extern void cpu_capture_restart(void);
+        cpu_capture_restart();
+#endif
     }
 }
 

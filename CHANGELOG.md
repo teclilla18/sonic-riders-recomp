@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Windows development builds can import a modified GameCube disc image whose executable was relinked as one DOL, translate it to native code and play it (tested: menus and a full race, Rebuilt overlay included). Not in a release yet.
+
 ## v0.12.1 Android No-PC downloads (2026-12-02)
 
 - The 64-bit installer supports v0.12.1 crossplay and builds from your disc image on the phone. Updating keeps your disc, saves, settings and mods.

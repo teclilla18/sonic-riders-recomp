@@ -36,7 +36,11 @@
 #define ARAM_SIZE 0x01000000u
 
 static mtx_t g_lock;
+#ifdef SR_STANDALONE_DOL
+static _Atomic uint16_t g_csr;
+#else
 static volatile uint16_t g_csr;
+#endif
 static uint16_t g_regs[0x40];          /* 0x00-0x7F, 16-bit */
 static uint8_t* g_aram;
 
@@ -314,6 +318,13 @@ int dsp_irq_asserted(int id) {
     }
 }
 
+#ifdef SR_STANDALONE_DOL
+int dsp_interrupt_asserted(void) {
+    uint16_t csr = atomic_load_explicit(&g_csr, memory_order_relaxed);
+    return ((csr & (csr >> 1)) & CSR_INTS) != 0;
+}
+#endif
+
 void dsp_dump(void) {
     rt_log("[dsp] CSR %04X, ARAM DMA mm %04X%04X ar %04X%04X cnt %04X%04X", g_csr, g_regs[0x20 >> 1], g_regs[0x22 >> 1],
            g_regs[0x24 >> 1], g_regs[0x26 >> 1], g_regs[0x28 >> 1], g_regs[0x2A >> 1]);
@@ -412,7 +423,7 @@ uint32_t ai_read(uint32_t ea, int size) {
          * loop now sees the next step at once; the counter still follows real time. */
         static uint32_t last, bump;
         int ppc_detclock(void); uint64_t ppc_timebase(void);
-        uint64_t now = ppc_detclock() ? ppc_timebase() : rt_ticks();  /* SR_DETCLOCK: game time */
+        uint64_t now = ppc_detclock() ? ppc_timebase_raw() : rt_ticks();  /* SR_DETCLOCK: game time */
         uint32_t v = (uint32_t)(now * 32000 / 40500000) + bump;
         if (v == last) { bump++; v++; }
         last = v;

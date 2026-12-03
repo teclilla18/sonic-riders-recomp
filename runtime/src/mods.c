@@ -21,7 +21,12 @@
 
 #include "runtime.h"
 
+#ifdef SR_STANDALONE_DOL
+#include "edition_disc.h"
+#define MODS_BASE ((EDITION_DISC_SIZE + 0x7fffull) & ~0x7fffull)
+#else
 #define MODS_BASE 0x60000000ull  /* past the 1.46 GB image; FST offsets are 32-bit */
+#endif
 #define MAX_MODS 64
 
 typedef struct { uint64_t off, size; char path[512]; int logged; } VFile;
@@ -213,6 +218,7 @@ static uint64_t vfile(const Repl* r) {
         g_vf = realloc(g_vf, g_capvf * sizeof *g_vf);
         if (!g_vf) rt_fatal("out of memory (mods)");
     }
+    if (g_vend + r->size > UINT32_MAX) rt_fatal("Mod files exceed the disc file table address range");
     VFile* v = &g_vf[g_nvf++];
     v->off = g_vend;
     v->size = r->size;

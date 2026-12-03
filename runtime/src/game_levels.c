@@ -249,6 +249,7 @@ static int magnet_racer(uint32_t task) {  /* the Super Sonic racer a Magnetic Ba
     return super_racer(racer) ? (int)racer : 0;
 }
 
+#ifndef SR_STANDALONE_DOL
 void lv_magnet_spawn(Cpu* c, uint32_t sp, uint32_t racer) {
     if (g_ring_cap == 100 || !super_racer(racer) || (ld32(racer + 0xBB0u) & 4u)) return;
     int i = racer_index(racer);
@@ -263,6 +264,7 @@ void lv_magnet_spawn(Cpu* c, uint32_t sp, uint32_t racer) {
     if (getenv("SR_BOOSTLOG")) rt_log("[magnet] racer %d: barrier started (+BB0 %08X)", i, ld32(racer + 0xBB0u));
 }
 
+#endif
 void lv_magnet_keep(uint32_t task) {
     if (magnet_racer(task)) st32(task + 0x1Cu, 0);
 }

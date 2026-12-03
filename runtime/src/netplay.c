@@ -1139,6 +1139,7 @@ void online_hud_gauge_task(uint32_t first) {
     rt_log("[hud] frame %u: gauge task %08X (solo HUD set up)", g_frame, first);
 }
 
+#ifndef SR_STANDALONE_DOL
 static void register_hud_group(Cpu* task, int group, uint32_t callback, uint32_t priority, int work_class) {
     int seats = (int)ld32(GAME_HUMAN_COUNT);  /* 3 or 4: one more instance per extra seat */
     for (int i = 1; i < 4; i++) hud_tasks[group][i] = 0;
@@ -1166,6 +1167,7 @@ void online_hud_register(Cpu* c) {
     f_800E2724(&task);
 }
 
+#endif
 uint32_t online_hud_begin(uint32_t base, int group) {
     if (!netplay_solo_count(ld32(GAME_HUMAN_COUNT))) return base;
     uint32_t task = ld32(0x8021C314u);

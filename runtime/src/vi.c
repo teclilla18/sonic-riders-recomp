@@ -12,7 +12,21 @@
 
 #define OS_INTERRUPT_PI_VI 24
 
-static volatile uint16_t g_vi[0x80];  /* 0xCC002000-0xCC0020FF, 16-bit registers */
+/* 0xCC002000-0xCC0020FF, 16-bit VI registers */
+#ifdef SR_STANDALONE_DOL
+static _Atomic uint16_t g_vi[0x80];
+#else
+static volatile uint16_t g_vi[0x80];
+#endif
+#ifdef SR_STANDALONE_DOL
+/* The source stays asserted until the guest clears the VI status bit. */
+int vi_interrupt_asserted(void) {
+    for (unsigned i = 0x30; i <= 0x3c; i += 4)
+        if ((g_vi[i >> 1] & 0x9000) == 0x9000) return 1;
+    return 0;
+}
+#endif
+
 static uint64_t g_field_start;        /* timebase tick of the current field's start */
 static volatile uint32_t g_fields;
 #define TICKS_PER_FIELD (40500000ull * 1001 / 60000)  /* 59.94 Hz */
@@ -22,7 +36,7 @@ uint32_t vi_read(uint32_t off, int size) {
     if ((off & ~3u) == 0x2C) {  /* VCT (line) / HCT (pixel) of the beam */
         uint64_t t = rt_ticks() - g_field_start;
         int ppc_detclock(void); uint64_t ppc_timebase(void), ppc_detclock_base(void);
-        if (ppc_detclock()) t = ppc_timebase() - ppc_detclock_base();  /* SR_DETCLOCK: from game time */
+        if (ppc_detclock()) t = ppc_timebase_raw() - ppc_detclock_base();  /* SR_DETCLOCK: from game time */
         uint32_t line = (uint32_t)(t * 263 / TICKS_PER_FIELD) + 1, pix = 1;
         if (line > 263) line = 263;
         uint32_t v = line << 16 | pix;
@@ -372,11 +386,20 @@ static int vi_thread(void* arg) {
             mtx_unlock(&g_det_lock);
             continue;
         }
+#ifdef SR_STANDALONE_DOL
+        /* Until scanline timing is modeled, latch each enabled compare once per field. */
+        for (unsigned i = 0x30; i <= 0x3c; i += 4) {
+            uint16_t status = atomic_load_explicit(&g_vi[i >> 1], memory_order_relaxed);
+            if (status & 0x1000)
+                atomic_compare_exchange_strong(&g_vi[i >> 1], &status, status | 0x8000);
+        }
+#else
         /* DI0: the retrace interrupt VIInit configures (enable bit 0x1000, status bit 0x8000) */
         if (g_vi[0x30 >> 1] & 0x1000) {
             g_vi[0x30 >> 1] |= 0x8000;
             os_raise_interrupt(OS_INTERRUPT_PI_VI);
         }
+#endif
     }
     return 0;
 }

@@ -1,5 +1,6 @@
 /* CPU-side runtime for recompiled code: dispatch, supervisor state, timebase, diagnostics. */
 #include <stdatomic.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -11,10 +12,69 @@ int g_ppc_trace;
 volatile uint32_t g_ppc_cur_fn, g_ppc_cur_lr;
 uint8_t* g_mod_hook_flags;
 
+#ifdef SR_STANDALONE_DOL
+static _Thread_local struct {
+    const Cpu* cpu;
+    uint32_t vector, source, end;
+} t_vector;
+
+uint32_t edition_vector_imm(Cpu* c, uint32_t addr, uint32_t original) {
+    if (t_vector.cpu == c && addr >= t_vector.source && addr < t_vector.end)
+        original = ld32(t_vector.vector + addr - t_vector.source);
+    return (uint32_t)(int32_t)(int16_t)original;
+}
+#endif
+
 /* ---- dispatch: guest address -> recompiled function ---- */
 extern int g_hudtask_debug;  /* SR_HUDTASK=1: gx_fifo.c marks which guest task draws (debug, presentation only) */
 void gx_hudtask_check(uint32_t target);
 void ppc_dispatch(Cpu* c) {
+#ifdef SR_STANDALONE_DOL
+    extern PpcFunc edition_lookup(uint32_t pc);
+    const uint32_t return_pc = c->lr & ~3u;
+    uint32_t last_pc = 0;
+    unsigned repeats = 0, snapshots = 0;
+    do {
+        uint32_t pc = c->pc;
+        if (!(c->msr & 0x20) && pc < MEM1_SIZE) pc |= 0x80000000u;
+        PpcFunc fn = edition_lookup(pc);
+        if (!fn && pc >= 0x80000100u && pc <= 0x80001700u && !(pc & 0xff)) {
+            /* A guest may copy its vector from DOL text during startup. */
+            extern uint32_t edition_copied_vector(uint32_t pc, uint32_t* end);
+            uint32_t end;
+            uint32_t source = edition_copied_vector(pc, &end);
+            if (source) {
+                t_vector.cpu = c;
+                t_vector.vector = pc;
+                t_vector.source = source;
+                t_vector.end = end;
+                pc = source;
+                fn = edition_lookup(pc);
+            }
+        }
+        if (t_vector.cpu == c && (pc < t_vector.source || pc >= t_vector.end))
+            t_vector.cpu = NULL;
+        if (!fn) rt_fatal("Standalone dispatch to %08X (lr %08X, MEM1 word %08X)", pc, c->lr,
+                          pc - 0x80000000u < MEM1_SIZE ? ld32(pc) : 0);
+        c->pc = pc;
+        PPC_ENTER(pc);
+        if (c->pc == pc && (c->msr & 0x8000u) && pi_external_pending())
+            ppc_enter_exception(c, 0x500u);
+        if (c->pc == pc) fn(c);
+        if (g_ppc_trace) {
+            if (pc == last_pc) {
+                if (++repeats == 1024 && snapshots++ < 12)
+                    rt_log("[edition] repeating PC %08X LR %08X CTR %08X MSR %08X SRR0 %08X SRR1 %08X PI %08X/%08X",
+                           pc, c->lr, c->ctr, c->msr, ppc_mfspr(c, 26), ppc_mfspr(c, 27),
+                           mmio_read(0xcc003000u, 4), mmio_read(0xcc003004u, 4));
+            } else {
+                repeats = 0;
+                last_pc = pc;
+            }
+        }
+    } while (c->pc != return_pc);
+    if (t_vector.cpu == c) t_vector.cpu = NULL;
+#else
     uint32_t a = c->pc;
     if (g_hudtask_debug) gx_hudtask_check(a);
     unsigned lo = 0, hi = g_recomp_func_count;
@@ -27,6 +87,7 @@ void ppc_dispatch(Cpu* c) {
         return;
     }
     rt_fatal("dispatch to %08X: not a function entry (lr %08X)", a, c->lr);
+#endif
 }
 
 void ppc_host_call(Cpu* c, PpcFunc fn) { fn(c); }
@@ -40,12 +101,45 @@ void ppc_trap(Cpu* c, uint32_t addr) { rt_fatal("trap at %08X (lr %08X)", addr, 
 #define TRACE_RING 4096
 static volatile uint32_t g_trace_ring[TRACE_RING];
 static volatile unsigned g_trace_pos;
+#ifdef SR_STANDALONE_DOL
+#define CAPTURE_MAX 200000
+static uint32_t g_capture[CAPTURE_MAX];
+static volatile unsigned g_capture_pos;
+static volatile int g_capture_on;
+#endif
 /* SR_TRACE_MIN=<hex>: record only functions at or above that address (e.g. 81800000: the game's REL code, without
  * the SDK's per-frame drawing loop), and dump the whole ring */
 uint32_t g_trace_min;
 void ppc_trace_enter(uint32_t addr) {
-    if (addr >= g_trace_min) g_trace_ring[g_trace_pos++ % TRACE_RING] = addr;
+    if (addr < g_trace_min) return;
+#ifdef SR_STANDALONE_DOL
+    unsigned pos = g_trace_pos;
+    if (pos && g_trace_ring[(pos - 1) % TRACE_RING] == addr) return;
+    if (g_capture_on && g_capture_pos < CAPTURE_MAX) g_capture[g_capture_pos++] = addr;
+#endif
+    g_trace_ring[g_trace_pos++ % TRACE_RING] = addr;
 }
+
+#ifdef SR_STANDALONE_DOL
+/* SR_TRACE_AFTER_DVD=1: every finished disc read restarts a capture of the next code pages entered; the
+ * watchdog writes the last capture to trace_after_dvd.txt (what the guest did after its final read). */
+void cpu_capture_restart(void) {
+    static int on = -1;
+    if (on < 0) on = getenv("SR_TRACE_AFTER_DVD") != NULL;
+    if (!on) return;
+    g_capture_pos = 0;
+    g_capture_on = 1;
+}
+void cpu_capture_write(void) {
+    if (!g_capture_on) return;
+    FILE* f = fopen("trace_after_dvd.txt", "w");
+    if (!f) return;
+    unsigned n = g_capture_pos;
+    for (unsigned i = 0; i < n; i++) fprintf(f, "%08X\n", g_capture[i]);
+    fclose(f);
+    rt_log("[trace] wrote %u page entries after the last disc read to trace_after_dvd.txt", n);
+}
+#endif
 
 void ppc_float_report(uint32_t addr, double ref, double got) {
     static int n;
@@ -68,6 +162,9 @@ int cpu_trace_recent(uint32_t* out, int n) {
     return k;
 }
 void cpu_dump_trace(void) {
+#ifdef SR_STANDALONE_DOL
+    rt_log("[trace] current guest PC %08X LR %08X", g_ppc_cur_fn, g_ppc_cur_lr);
+#endif
     unsigned p = g_trace_pos;
     unsigned SHOW = g_trace_min ? TRACE_RING : 256;
     rt_log("[trace] last %u function entries (oldest first):", SHOW);
@@ -145,7 +242,17 @@ void ppc_detclock_force(void) { g_detclock = 1; }  /* netplay.c: recording, repl
 void ppc_detclock_step(void) { g_det_step++; }
 uint32_t ppc_detclock_steps(void) { return g_det_step; }
 uint64_t ppc_detclock_base(void) { return 40500000ull * 60 + (uint64_t)g_det_step * DET_TICKS_PER_STEP; }  /* this frame's start */
-uint64_t ppc_timebase(void) {
+/* Guest writes to the time base (mttbl / mttbu, e.g. a runtime setting the clock from the RTC) move what the guest
+ * reads from then on. The runtime's own timing reads ppc_timebase_raw(), which never moves. Edition builds only for
+ * now: the retail executable never writes it at run time (its OSSetTime is unused). */
+static _Atomic int64_t g_tb_offset;
+uint64_t ppc_timebase(void) { return ppc_timebase_raw() + (uint64_t)atomic_load(&g_tb_offset); }
+static void tb_write(int upper, uint32_t v) {
+    uint64_t raw = ppc_timebase_raw(), cur = raw + (uint64_t)atomic_load(&g_tb_offset);
+    uint64_t want = upper ? ((uint64_t)v << 32) | (cur & 0xFFFFFFFFu) : (cur & ~0xFFFFFFFFull) | v;
+    atomic_store(&g_tb_offset, (int64_t)(want - raw));
+}
+uint64_t ppc_timebase_raw(void) {
     if (!ppc_detclock()) return rt_ticks();
     const uint8_t* cp = mem_phys(0x800000D4u);  /* OS_CURRENT_CONTEXT: the running guest thread */
     uint32_t ctx = (uint32_t)cp[0] << 24 | (uint32_t)cp[1] << 16 | (uint32_t)cp[2] << 8 | cp[3];
@@ -164,9 +271,13 @@ static uint32_t g_spr[1024];
 
 uint32_t ppc_mfmsr(Cpu* c) { return c->msr; }
 void ppc_mtmsr(Cpu* c, uint32_t v) {
+#ifdef SR_STANDALONE_DOL
+    c->msr = v;  /* the translated page returns to the dispatch safepoint */
+#else
     uint32_t old = c->msr;
     c->msr = v;
     if (!(old & 0x8000u) && (v & 0x8000u)) sched_interrupts_enabled(c);
+#endif
 }
 uint32_t ppc_mfspr(Cpu* c, int spr) {
     (void)c;
@@ -176,10 +287,45 @@ uint32_t ppc_mfspr(Cpu* c, int spr) {
 }
 void ppc_mtspr(Cpu* c, int spr, uint32_t v) {
     (void)c;
+#ifdef SR_STANDALONE_DOL
+    static int log_time = -1;
+    if (log_time < 0) log_time = getenv("SR_TIMELOG") != NULL;
+    if (log_time && (spr == 22 || spr == 284 || spr == 285)) {
+        static unsigned n;
+        if (n++ < 60) rt_log("[timelog] mtspr %d = %08X at pc %08X lr %08X, timebase %016llX", spr, v, c->pc, c->lr,
+                             (unsigned long long)ppc_timebase());
+    }
+#endif
     if (spr == 22) sched_set_decrementer(v);  /* DEC: OSAlarm's timer */
+#ifdef SR_STANDALONE_DOL
+    if (spr == 284 || spr == 285) tb_write(spr == 285, v);
+#endif
     g_spr[spr & 1023] = v;
 }
-void ppc_rfi(Cpu* c, uint32_t addr) { rt_fatal("rfi at %08X (OS exception code should be replaced natively)", addr); (void)c; }
+#ifdef SR_STANDALONE_DOL
+void ppc_enter_exception(Cpu* c, uint32_t vector) {
+    /* With translation off, dispatch uses a cached MEM1 alias. */
+    g_spr[26] = (c->msr & 0x20u) ? c->pc : c->pc & PPC_PHYS_MASK;
+    g_spr[27] = c->msr & 0x87c0ffffu;
+    c->pc = vector | ((c->msr & 0x40u) ? 0xfff00000u : 0);
+    c->msr &= ~0x0004ef36u;
+}
+#endif
+
+void ppc_rfi(Cpu* c, uint32_t addr) {
+#ifdef SR_STANDALONE_DOL
+    uint32_t target = ppc_mfspr(c, 26) & ~3u;
+    uint32_t mask = 0x87c0ffffu;
+    c->msr = ((c->msr & ~mask) | (ppc_mfspr(c, 27) & mask)) & ~0x00040000u;
+    static unsigned trace_count;
+    if (g_ppc_trace && trace_count++ < 24)
+        rt_log("[edition] rfi %08X -> %08X MSR %08X LR %08X", addr, target, c->msr, c->lr);
+    c->pc = target;
+#else
+    rt_fatal("rfi at %08X (OS exception code should be replaced natively)", addr);
+    (void)c;
+#endif
+}
 void ppc_sc(Cpu* c, uint32_t addr) { (void)c; (void)addr; }  /* __OSSystemCall: sync + isync, nothing to do */
 
 void cpu_init(Cpu* c) {

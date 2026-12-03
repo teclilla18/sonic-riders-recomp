@@ -26,6 +26,9 @@
 #include "gx.h"
 #include "runtime.h"
 
+/* decrementer counters for the watchdog dump */
+static _Atomic uint64_t g_dec_sets, g_dec_fired_total, g_dec_delivered; static _Atomic uint32_t g_dec_last;
+
 volatile int g_core_preempt[3];  /* [0]: an interrupt is pending */
 
 /* ---- guest threads ---- */
@@ -226,6 +229,7 @@ void guest_call(Cpu* c, uint32_t addr) {
     ppc_dispatch(c);
 }
 
+#ifndef SR_STANDALONE_DOL
 static void run_decrementer(Cpu* ic) {
     if (t_exc_depth >= MAX_EXC) rt_fatal("exceptions nested too deeply");
     uint32_t ctx = ld32(OS_CURRENT_CONTEXT);
@@ -239,6 +243,7 @@ static void run_decrementer(Cpu* ic) {
     }
     t_exc_depth = d;
 }
+#endif
 
 static _Thread_local int t_in_irq;
 
@@ -275,13 +280,22 @@ static void deliver(Cpu* c) {
         Cpu ic;
         make_irq_cpu(&ic, c);
         c->msr &= ~MSR_EE;
+#ifndef SR_STANDALONE_DOL
         if (bits & RT_IRQ_DEC) run_decrementer(&ic);
+#endif
         for (unsigned i = head; i != tail; i++) {
             NativeIrq n = g_native[i % NATIVE_IRQ_MAX];
             make_irq_cpu(&ic, c);
             n.fn(&ic, n.arg);
         }
         c->msr |= MSR_EE;
+#ifdef SR_STANDALONE_DOL
+        if (bits & RT_IRQ_DEC) {
+            g_dec_delivered++;
+            ppc_enter_exception(c, 0x900);
+            break;
+        }
+#endif
     }
     atomic_store(&g_irq_running, 0);
     t_in_irq = 0;
@@ -289,6 +303,7 @@ static void deliver(Cpu* c) {
     g_ppc_cur_lr = prof_lr;
     /* the handlers may have written GX commands (a retrace callback); while the CPU idles nothing else
      * pushes them to the GP (SR_DETCLOCK counts them as GPU work under way) */
+#ifndef SR_STANDALONE_DOL
     if (ld32(OS_CURRENT_CONTEXT) == OS_IDLE_CONTEXT) gx_pipe_idle();
     /* a thread made ready by the interrupt may preempt the interrupted one */
     if (ld32(OS_RUNQUEUE_HINT) && ld32(OS_CURRENT_THREAD) && ld32(OS_CURRENT_CONTEXT) == ld32(OS_CURRENT_THREAD)) {
@@ -296,6 +311,7 @@ static void deliver(Cpu* c) {
         make_irq_cpu(&ic, c);
         guest_call(&ic, FN_OSReschedule);
     }
+#endif
 }
 
 void ppc_preempt(Cpu* c) {
@@ -431,6 +447,8 @@ void sched_det_frame(void) {
 }
 
 void sched_set_decrementer(uint32_t v) {
+    g_dec_sets++;
+    g_dec_last = v;
     mtx_lock(&g_dec_lock);
     if (det_dec()) {
         g_dec_vdeadline = det_now() + (int32_t)v;
@@ -481,6 +499,7 @@ static int dec_main(void* arg) {
             g_dec_late_sum += late;
             if (late > g_dec_late_max) g_dec_late_max = late;
             g_dec_fired++;
+            g_dec_fired_total++;
             if (g_dec_vdeadline != INT64_MAX) {  /* SR_DETCLOCK: the host-clock backstop fired first */
                 static unsigned logged;
                 if (logged++ < 20) rt_log("[det] alarm backstop: decrementer fired on the host clock (game time %lld ticks short)",
@@ -671,6 +690,55 @@ void sched_dump(void) {
     di_dump();
     dsp_dump();
     os_irq_dump();
+#ifdef SR_STANDALONE_DOL
+    extern void cpu_capture_write(void);
+    cpu_capture_write();
+    /* Layout-independent: executables built from SDK source by another compiler keep the thread list in
+     * ordinary variables, not at 0x800000DC, so find OSThread records by their shape: priority in range,
+     * state one of the SDK's four, consistent active-list links and a stack below its base. */
+    {
+        int found = 0;
+        for (uint32_t t = 0x80000000u; t < 0x80000000u + MEM1_SIZE - 0x320u && found < 24; t += 8) {
+            uint16_t state = ld16(t + 0x2C8);
+            uint32_t prio = ld32(t + 0x2D0), next = ld32(t + 0x2FC), prev = ld32(t + 0x300);
+            uint32_t base = ld32(t + 0x304), end = ld32(t + 0x308);
+            if ((state != 1 && state != 2 && state != 4 && state != 8) || prio > 31) continue;
+            if (base - 0x80000000u >= MEM1_SIZE || end - 0x80000000u >= MEM1_SIZE || end >= base) continue;
+            if (next && (next - 0x80000000u >= MEM1_SIZE || ld32(next + 0x300) != t)) continue;
+            if (prev && (prev - 0x80000000u >= MEM1_SIZE || ld32(prev + 0x2FC) != t)) continue;
+            if (!next && !prev) continue;
+            uint32_t sp = ld32(t + 0x04);
+            char bt[200] = "";
+            int n = 0;
+            for (int k = 0; k < 10 && sp - 0x80000000u < MEM1_SIZE; k++) {
+                uint32_t up = ld32(sp);
+                if (up - 0x80000000u >= MEM1_SIZE) break;
+                n += snprintf(bt + n, sizeof bt - n, " %08X", ld32(up + 4));
+                sp = up;
+            }
+            rt_log("[gthreads] %08X state %u prio %u queue %08X pc %08X lr %08X stack %08X-%08X calls:%s", t, state,
+                   prio, ld32(t + 0x2DC), ld32(t + 0x198), ld32(t + 0x84), end, base, bt);
+            found++;
+        }
+        rt_log("[gthreads] %d thread records found; decrementer sets %llu (last %08X) fired %llu delivered %llu, now %08X",
+               found, (unsigned long long)g_dec_sets, g_dec_last, (unsigned long long)g_dec_fired_total,
+               (unsigned long long)g_dec_delivered, sched_get_decrementer());
+        /* SR_DUMP_MEM=addr:len[,addr:len...] (hex): raw guest words for diagnosis */
+        const char* spec = getenv("SR_DUMP_MEM");
+        while (spec && *spec) {
+            char* rest;
+            uint32_t at = (uint32_t)strtoul(spec, &rest, 16), len = 0x40;
+            if (*rest == ':') len = (uint32_t)strtoul(rest + 1, &rest, 16);
+            for (uint32_t o = 0; o < len && o < 0x1000; o += 32) {
+                uint32_t a = (at + o) & ~3u;
+                if (a - 0x80000000u >= MEM1_SIZE) break;
+                rt_log("[mem] %08X: %08X %08X %08X %08X %08X %08X %08X %08X", a, ld32(a), ld32(a + 4), ld32(a + 8),
+                       ld32(a + 12), ld32(a + 16), ld32(a + 20), ld32(a + 24), ld32(a + 28));
+            }
+            spec = strchr(rest, ',') ? strchr(rest, ',') + 1 : NULL;
+        }
+    }
+#endif
     rt_log("[threads] current %08X, run-queue bits %08X, running ctx %08X", ld32(OS_CURRENT_THREAD),
            ld32(OS_RUNQUEUE_BITS), g_running ? g_running->ctx : 0);
     for (GThread* g = g_threads; g; g = g->next) {

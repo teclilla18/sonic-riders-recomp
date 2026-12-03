@@ -33,6 +33,33 @@ GxState g_gx;
 static uint32_t g_pi_base, g_pi_end, g_pi_wptr;  /* physical; wptr bit 26 = wrapped */
 static uint32_t g_pi_regs[0x40];
 
+#ifdef SR_STANDALONE_DOL
+#define PI_CAUSE_DI        0x004u
+#define PI_CAUSE_SI        0x008u
+#define PI_CAUSE_EXI       0x010u
+#define PI_CAUSE_DSP       0x040u
+#define PI_CAUSE_VI        0x100u
+#define PI_CAUSE_PE_TOKEN  0x200u
+#define PI_CAUSE_PE_FINISH 0x400u
+
+static _Atomic uint16_t g_pe_irq_status;
+
+static uint32_t pi_cause(void) {
+    unsigned pe = atomic_load_explicit(&g_pe_irq_status, memory_order_relaxed);
+    return (di_interrupt_asserted() ? PI_CAUSE_DI : 0) |
+           (si_interrupt_asserted() ? PI_CAUSE_SI : 0) |
+           (exi_interrupt_asserted() ? PI_CAUSE_EXI : 0) |
+           (dsp_interrupt_asserted() ? PI_CAUSE_DSP : 0) |
+           (vi_interrupt_asserted() ? PI_CAUSE_VI : 0) |
+           ((pe & 0x5u) == 0x5u ? PI_CAUSE_PE_TOKEN : 0) |
+           ((pe & 0xau) == 0xau ? PI_CAUSE_PE_FINISH : 0);
+}
+
+int pi_external_pending(void) {
+    return (g_pi_regs[1] & pi_cause()) != 0;
+}
+#endif
+
 /* ---- CP / PE registers (16-bit) ---- */
 static uint16_t g_cp_mmio[0x40];
 static uint16_t g_pe_mmio[0x80];
@@ -174,6 +201,9 @@ static void pe_finish(void) {
         return;
     }
     PE_INTRSR |= 0x8;  /* finish status */
+#ifdef SR_STANDALONE_DOL
+    atomic_store_explicit(&g_pe_irq_status, PE_INTRSR, memory_order_relaxed);
+#endif
     int irq = (PE_INTRSR & 0x2) != 0;
     mtx_unlock(&g_pe_lock);
     if (irq) os_raise_interrupt(OS_INTERRUPT_PI_PE_FINISH);
@@ -196,6 +226,9 @@ static void pe_token(uint16_t token, int irq) {
     int raise = 0;
     if (irq) {
         PE_INTRSR |= 0x4;  /* token status */
+#ifdef SR_STANDALONE_DOL
+        atomic_store_explicit(&g_pe_irq_status, PE_INTRSR, memory_order_relaxed);
+#endif
         raise = (PE_INTRSR & 0x1) != 0;
     }
     mtx_unlock(&g_pe_lock);
@@ -229,6 +262,9 @@ int gx_det_deliver(void) {
         }
     }
     memset(&g_pe_det, 0, sizeof g_pe_det);
+#ifdef SR_STANDALONE_DOL
+    atomic_store_explicit(&g_pe_irq_status, PE_INTRSR, memory_order_relaxed);
+#endif
     mtx_unlock(&g_pe_lock);
     if (raise_f) os_raise_interrupt(OS_INTERRUPT_PI_PE_FINISH);
     if (raise_t) os_raise_interrupt(OS_INTERRUPT_PI_PE_TOKEN);
@@ -712,6 +748,9 @@ void gx_pe_write(uint32_t off, uint32_t v, int size) {
     if (off == 0x0A) {  /* writing a 1 to a status bit clears it; the enable bits are stored */
         mtx_lock(&g_pe_lock);
         PE_INTRSR = (uint16_t)((PE_INTRSR & 0xC & ~v) | (v & 0x3));
+#ifdef SR_STANDALONE_DOL
+        atomic_store_explicit(&g_pe_irq_status, PE_INTRSR, memory_order_relaxed);
+#endif
         mtx_unlock(&g_pe_lock);
         return;
     }
@@ -725,6 +764,9 @@ uint32_t gx_pi_read(uint32_t off, int size) {
     pipe_flush();
     off &= 0xFF;
     switch (off) {
+#ifdef SR_STANDALONE_DOL
+    case 0x00: return g_pi_regs[0] | pi_cause();
+#endif
     case 0x0C: return g_pi_base;
     case 0x10: return g_pi_end;
     case 0x14: return g_pi_wptr;

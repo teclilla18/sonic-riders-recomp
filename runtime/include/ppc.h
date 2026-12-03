@@ -85,7 +85,8 @@ void ppc_mtspr(Cpu* c, int spr, uint32_t v);
 void ppc_rfi(Cpu* c, uint32_t addr);
 void ppc_sc(Cpu* c, uint32_t addr);
 void ppc_trap(Cpu* c, uint32_t addr);
-uint64_t ppc_timebase(void);
+uint64_t ppc_timebase(void);      /* what the guest reads (mftb) */
+uint64_t ppc_timebase_raw(void);  /* the runtime's own clock: guest time-base writes do not move it */
 double ppc_fres(double x);
 double ppc_frsqrte(double x);
 

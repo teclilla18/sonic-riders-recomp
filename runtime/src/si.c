@@ -40,6 +40,12 @@ static uint32_t g_inl_latched[4];
 #define COMCSR_RDSTINT   0x10000000u
 #define COMCSR_RDSTINTMSK 0x08000000u
 
+#ifdef SR_STANDALONE_DOL
+int si_interrupt_asserted(void) {
+    return ((g_comcsr & (g_comcsr << 1)) & (COMCSR_TCINT | COMCSR_RDSTINT)) != 0;
+}
+#endif
+
 /* SR_DETCLOCK: which ports have a controller is fixed for the run (port 0, or ports 0..SR_PADS-1), not
  * live hot-plugging: a gamepad the host finds a moment later would change what the game's controller
  * detection sees from one run to the next (online, the session decides the ports) */

@@ -69,6 +69,15 @@ void load_game(void);   /* DOL sections, boot info, FST, the REL module linked a
 
 /* cpu.c */
 void cpu_init(Cpu* c);
+#ifdef SR_STANDALONE_DOL
+void ppc_enter_exception(Cpu* c, uint32_t vector);
+int pi_external_pending(void);
+int vi_interrupt_asserted(void);
+int di_interrupt_asserted(void);
+int dsp_interrupt_asserted(void);
+int si_interrupt_asserted(void);
+int exi_interrupt_asserted(void);
+#endif
 uint64_t rt_ticks(void);  /* guest timebase ticks since boot (40.5 MHz) */
 void rt_clock_hold(int on);  /* cpu.c: stop/restart the time base (host pause) */
 void rt_clock_gap_arm(void);  /* cpu.c: start taking freezes (sleep) out of the game's time; the VI thread, once running */

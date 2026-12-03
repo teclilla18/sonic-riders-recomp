@@ -29,6 +29,20 @@ static int watchdog(void* arg) {
     struct timespec ts = {(time_t)(intptr_t)arg, 0};
     thrd_sleep(&ts, NULL);
     rt_log("[watchdog] %d s elapsed", (int)(intptr_t)arg);
+    {   /* where the CPU spends its time now: 4000 samples of the code page / function entered last */
+        enum { SLOTS = 64 };
+        uint32_t pc[SLOTS] = {0}, lr[SLOTS] = {0}, hits[SLOTS] = {0};
+        for (int i = 0; i < 4000; i++) {
+            uint32_t f = g_ppc_cur_fn, l = g_ppc_cur_lr;
+            int k = 0;
+            while (k < SLOTS && pc[k] && pc[k] != f) k++;
+            if (k < SLOTS) { pc[k] = f; lr[k] = l; hits[k]++; }
+            struct timespec us = {0, 500000};
+            thrd_sleep(&us, NULL);
+        }
+        for (int k = 0; k < SLOTS && pc[k]; k++)
+            if (hits[k] >= 20) rt_log("[sample] %08X (lr %08X) %u of 4000", pc[k], lr[k], hits[k]);
+    }
     cpu_dump_trace();
     mmio_dump();
     sched_dump();
@@ -114,8 +128,10 @@ static void ios_message(const char* title, const char* text) {
  * waits can present frames (2026-12-01: the Switch 2 Online app waited in the lobby before anything drew: black) */
 static int boot_after_render(void* arg) {
     (void)arg;
+#ifndef SR_STANDALONE_DOL
     { void online_boot_wait(void); online_boot_wait(); }
     { void netplay_init(void); netplay_init(); }
+#endif
     load_game();
     cpu_init(&g_main_cpu);
     sched_init();
@@ -129,7 +145,9 @@ static int boot_after_render(void* arg) {
         if (perftest_on() || netplay_online_save()) exi_init(NULL);
         else exi_init(card ? card : platform_save_path());
     }
+#ifndef SR_STANDALONE_DOL
     { void netplay_connect(void); netplay_connect(); }  /* online: meet the other machine first */
+#endif
     vi_init();
     const char* wd = getenv("SR_WATCHDOG");
     if (getenv("SR_TRACE_MIN")) g_trace_min = (uint32_t)strtoul(getenv("SR_TRACE_MIN"), NULL, 16);
@@ -182,7 +200,9 @@ int main(int argc, char** argv) {
         platform_bug_report(name, sizeof name);
     }
 #endif
+#ifndef SR_STANDALONE_DOL
     { void update_check_start(void); update_check_start(); }  /* newer release on GitHub? (banner) */  /* SR_RECORD / SR_REPLAY / SR_NET (they turn SR_DETCLOCK on) */
+#endif
 #ifdef SR_IOS
     if (argc <= 1) {  /* no image yet (a Sideloadly install starts empty): say where it goes, not just close */
         FILE* f = fopen(disc, "rb");

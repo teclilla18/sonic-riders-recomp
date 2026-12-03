@@ -651,6 +651,7 @@ void tab_performance() {
     heading("Frame counter");
     if (check("Show the frame rate in the corner", &g_settings.show_fps, "Frames drawn per second, top left."))
         settings_apply();
+#ifndef SR_STANDALONE_DOL
     heading("Online connection");
     {
         int shown = !g_settings.hide_connection;
@@ -661,6 +662,7 @@ void tab_performance() {
             settings_apply();
         }
     }
+#endif
 #if defined(__SWITCH__) && !defined(__SWITCH2__)
     heading("Handheld graphics");
     if (check("Nintendo's 384 MHz graphics setting in handheld", &g_settings.handheld_gpu,
@@ -1512,6 +1514,24 @@ void loading_screen() {
     dl->AddText(ImVec2((OVERLAY_W-size.x)/2,360),IM_COL32(180,190,210,255),progress);
 }
 
+struct SettingsTab {
+    const char* name;
+    void (*draw)();
+};
+
+static const SettingsTab settings_tabs[] = {
+    {"Display", tab_display}, {"Performance", tab_performance}, {"Controls", tab_controls},
+#ifndef SR_STANDALONE_DOL
+    {"Gameplay", tab_gameplay}, {"Cheats", tab_cheats},
+#endif
+    {"Mods", tab_mods},
+#ifndef SR_STANDALONE_DOL
+    {"Online", tab_online},
+#endif
+    {"About", tab_about}
+};
+static constexpr int settings_tab_count = sizeof settings_tabs / sizeof settings_tabs[0];
+
 void settings_window() {
     const ImVec2 size(fminf(980.0f, OVERLAY_W * 0.94f), fminf(620.0f, OVERLAY_H * 0.90f));
     ImGui::SetNextWindowPos(ImVec2(OVERLAY_W * 0.5f, OVERLAY_H * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
@@ -1523,10 +1543,6 @@ void settings_window() {
     const ImGuiWindowFlags fl = ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
                                 ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
     if (ImGui::Begin("Sonic Riders  -  Settings", nullptr, fl)) {
-        struct Tab {
-            const char* name;
-            void (*draw)();
-        };
         {
             ImGuiID nav = ImGui::GetFocusID();
             bool up = ImGui::IsKeyPressed(ImGuiKey_GamepadDpadUp, false) || ImGui::IsKeyPressed(ImGuiKey_UpArrow, false);
@@ -1537,15 +1553,11 @@ void settings_window() {
             if (nav && up && on_tab && !g_quit_popup) g_wrap = WRAP_BOTTOM;
             else if (nav && down && (nav == g_close_id || nav == g_quit_id) && !g_quit_popup) g_wrap = WRAP_TOP;
         }
-        static const Tab tabs[] = {{"Display", tab_display}, {"Performance", tab_performance}, {"Controls", tab_controls},
-                                   {"Gameplay", tab_gameplay}, {"Cheats", tab_cheats},     {"Mods", tab_mods},
-                                   {"Online", tab_online}, {"About", tab_about}};
-        const int ntabs = (int)(sizeof tabs / sizeof tabs[0]);
         if (ImGui::BeginTabBar("tabs", ImGuiTabBarFlags_FittingPolicyShrink)) {
-            for (int i = 0; i < ntabs; i++) {
+            for (int i = 0; i < settings_tab_count; i++) {
                 ImGuiTabItemFlags f = g_select_tab == i ? ImGuiTabItemFlags_SetSelected : 0;
                 if (g_wrap == WRAP_TOP && i == g_tab) ImGui::SetKeyboardFocusHere();
-                bool open = ImGui::BeginTabItem(tabs[i].name, nullptr, f);
+                bool open = ImGui::BeginTabItem(settings_tabs[i].name, nullptr, f);
                 if (i < 8) g_tab_ids[i] = ImGui::GetItemID();
                 if (open) {
                     g_tab = i;
@@ -1553,7 +1565,7 @@ void settings_window() {
                     ImGui::BeginChild("page", ImVec2(0, -ImGui::GetFrameHeightWithSpacing() - 4), ImGuiChildFlags_NavFlattened);
                     if (g_wrap == WRAP_BOTTOM) ImGui::SetScrollY(ImGui::GetScrollMaxY());
                     if (g_wrap == WRAP_TOP) ImGui::SetScrollY(0.0f);
-                    tabs[i].draw();
+                    settings_tabs[i].draw();
 #ifdef SR_PHONE
                     touch_scroll();
 #endif
@@ -2288,8 +2300,8 @@ int overlay_input(unsigned held) {
         }
     }
     if (!g_quit_popup) {
-        if (pressed & OV_TAB_L) g_select_tab = (g_tab + 7) % 8;
-        if (pressed & OV_TAB_R) g_select_tab = (g_tab + 1) % 8;
+        if (pressed & OV_TAB_L) g_select_tab = (g_tab + settings_tab_count - 1) % settings_tab_count;
+        if (pressed & OV_TAB_R) g_select_tab = (g_tab + 1) % settings_tab_count;
     }
     feed(ImGuiKey_GamepadDpadUp, held, changed, OV_UP);
     feed(ImGuiKey_GamepadDpadDown, held, changed, OV_DOWN);

@@ -56,6 +56,10 @@ static void dispatch_all(Cpu* ic, void* arg) {
 }
 
 void os_raise_interrupt(int id) {
+#ifdef SR_STANDALONE_DOL
+    /* Standalone guests observe these level sources through PI and vector 0x500. */
+    if ((id >= 5 && id <= 7) || (id >= 9 && id <= 21) || id == 24) return;
+#endif
     if (id != 24) det_trace('R', (uint32_t)id);
     atomic_fetch_or(&g_pending, 0x80000000u >> id);
     if (!atomic_exchange(&g_posted, 1)) rt_irq_post(dispatch_all, NULL);

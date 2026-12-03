@@ -1,5 +1,15 @@
 # State (2026-12-02)
 
+## Edition import (Windows development, branch claude/edition-import)
+
+- Implemented: tools/import_edition.py and the launcher's Mods > Game Editions import a GameCube disc image whose
+  executable is one relinked DOL (file, ZIP or folder), translate it to native code (tools/recomp/edition.py) and
+  run it with hardware-level interrupts. Saves and settings stay in the edition's own folder.
+- Tested (2026-12-03, Windows): an imported disc reached its menus and the user played a full Metal City race at
+  60 fps with real controls; the Rebuilt overlay and bug report worked in the race. Vanilla PC perf route unchanged.
+- Not done: other modes, online, Switch/Android, editions with separate REL modules or patch formats, a second
+  imported executable. Not in a release.
+
 ## Latest release
 
 **[v0.12.1 · Online Quickfix](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.12.1)** includes the HD texture and countdown changes, Game Chat updates, balanced speed caps of 190/200/210 km/h, and the generated online save defaulting Announce off. Crossplay uses compatibility 20.

@@ -123,7 +123,10 @@ def translate(addr, w, ctx):
             cond = cond_expr(bo, bi)
             src = "c->lr" if xo == 16 else "c->ctr"
             if w & 1:
-                body = "{ uint32_t t = %s; c->lr = 0x%08Xu; c->pc = t; ppc_dispatch(c); }" % (src, addr + 4)
+                if hasattr(ctx, "indirect_call"):
+                    body = ctx.indirect_call(src, addr + 4)
+                else:
+                    body = "{ uint32_t t = %s; c->lr = 0x%08Xu; c->pc = t; ppc_dispatch(c); }" % (src, addr + 4)
             elif xo == 16:
                 body = ctx.ret()
             else:

@@ -98,11 +98,12 @@ void load_game(void) {
     mem_w32(0x80000038, fst_addr);
     mem_w32(0x8000003C, be32(h + 0x42C));
     uint32_t rel_end = g_rel_bss + g_rel_bss_size;
-    if (g_rel_base < 0x80000000u + MEM1_SIZE || rel_end > 0x80000000u + GUEST_RAM_SIZE)
+    if (g_rel_base && (g_rel_base < 0x80000000u + MEM1_SIZE || rel_end > 0x80000000u + GUEST_RAM_SIZE))
         rt_fatal("REL (%08X-%08X) must lie in the backed area above MEM1", g_rel_base, rel_end);
     mem_w32(0x80000030, 0);                             /* ArenaLo: OSInit uses __ArenaLo */
     mem_w32(0x80000034, fst_addr);                      /* ArenaHi */
 
+    if (!g_rel_base) return;  /* a relinked edition fits entirely in its DOL */
     uint32_t off, size;
     if (!disc_find("_Main.rel", &off, &size)) rt_fatal("_Main.rel not found on the disc");
     uint8_t* rel = malloc(size);

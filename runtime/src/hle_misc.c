@@ -7,6 +7,7 @@ void hle_nop(Cpu* c) { c->r[3] = 0; }
 /* The SDK's memcpy (overlap-safe, byte at a time), memset and memmove. Natively when both ranges
  * lie inside MEM1 or the locked cache; anything else (hardware registers, odd addresses) runs the
  * game's own code. Only r3 (the destination) is meaningful on return. */
+#ifndef SR_STANDALONE_DOL
 void f_80003540_orig(Cpu* c);  /* the game's own code (generated) */
 void f_8003A354_orig(Cpu* c);
 void f_80003458_orig(Cpu* c);
@@ -32,3 +33,4 @@ void hle_memset(Cpu* c) {
     if (!plain_range(d, n)) { f_80003458_orig(c); return; }
     memset(ppc_ptr(d), (int)(c->r[4] & 0xFF), n);
 }
+#endif

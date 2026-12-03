@@ -2826,3 +2826,48 @@ edits, builds, log deletion, rollout or release changes during this handoff.
 - [confirmed] Built the signed 64-bit standalone installer with the v0.12.1 online runtime. The S23 completed a fresh build and an in-place rebuild with disc, saves, settings and mods preserved. Windows and S23 both finished the private-relay race and matched 26,820 input and checksum records.
 - [confirmed] The separate 32-bit PowerVR test built and started as ARMv7 in the isolated S23 slot.
 - [uncertain] The affected Redmi A3 uses a different GPU. A completed race there is still pending in #45. Both signed ZIPs were published and their public SHA-256 digests matched the release bundle.
+### 2026-12-01 · Standalone executable development checkpoint
+
+- Implemented a static C backend with a central guest-PC dispatch loop for a standalone DOL. The local Windows smoke test reached startup and hardware initialization.
+- [Confirmed] A decrementer callback using the retail OS path returned without loading a context. Dispatch then failed before title. Opening the overlay in gameplay and completing a race remain untested.
+- Continue with a synthetic exception-entry and return test. The local agent handoff records the reproduction and earlier attempts.
+
+### 2026-12-01 · Standalone timer interrupt
+
+- [Confirmed] The synthetic regression delivered a decrementer interrupt to a copied guest handler, used its patched immediate and restored the interrupted instruction and processor state.
+- [Confirmed] The Windows fixture passed the previous exception dispatch failure and reached graphics initialization. The watchdog reproducibly stopped a startup loop. The reason for the loop remains open.
+
+### 2026-12-01 · Standalone external interrupts
+
+- [Confirmed] The standalone development runtime now exposes enabled device interrupt status through the processor interface and enters the guest external vector. The synthetic timer and external return tests pass.
+- [Confirmed] Windows renders the animated loading screen and the Rebuilt settings overlay. The initial disc reads complete, after which the game remains on loading. Slower transfers produced the same result.
+
+### 2026-12-01 · Generic Windows edition import
+
+- [Confirmed] The development importer accepts a single ready GameCube disc image as a file or inside a ZIP or folder. It validates the layout, isolates saves and builds, and rejects a mismatched disc at startup. Synthetic packaging and CPU exception tests pass.
+- [Confirmed] A real imported image built and rendered the loading screen with the compatible Rebuilt settings overlay. Title and race remain unverified.
+
+### 2026-12-03 · Standalone executable: time base writes, first race
+
+- What was wrong: after its last startup disc read the imported fixture idled forever on the loading screen. [confirmed]
+- How it was found: the fixture is a full relink built by GCC with a homebrew-style thread runtime, so the retail
+  thread dump (fixed SDK addresses, 0x800000DC) showed nothing. Reading the runtime's own thread records showed two
+  ready threads at the lowest priority behind a spinning idle thread; they only run when the 1 ms time slice fires.
+  Logging the timer registers showed the runtime arming its time slice (DEC 0x9E14), then setting the clock by
+  writing the time base (mttbu/mttbl). The recompiler runtime ignored time base writes, so the runtime's "now" and
+  the next slice disagreed and it parked the decrementer at 0x7FFFFFFF. [confirmed]
+- Fix: guest time base writes now move what the guest reads (an offset in cpu.c; ppc_timebase_raw() keeps the
+  runtime's own timing). Edition builds only for now: the retail executable has the instructions in its unused
+  OSSetTime and never runs them. [confirmed by instruction count; vanilla untouched]
+- Result on Windows (scripted input, captures): title, Mode Select, Free Race, Track Select, the extended Player
+  Entry, Metal City intro, countdown and a running race at 60 fps, the player's racer moving. [tested]
+- New diagnostics (edition builds): SR_TRACE_AFTER_DVD=1 (code pages entered after the last disc read),
+  SR_TIMELOG=1 (DEC/TBL/TBU writes), SR_DUMP_MEM=addr:len (raw words in the watchdog dump), a guest PC sampler in
+  the watchdog. SR_WATCHDOG=N always exits after N seconds; it is not a hang detector.
+- Same day, longer run (Windows, 4 min): Free Race on Metal City finished three laps in 2'18"03 with level-ups,
+  tricks and air; the Rebuilt settings overlay opened during the race, settings changed and a bug report was saved
+  from it. The race and overlay input was the user playing on the PC with real controls (confirmed by the user); the script only drove the menus. [tested]
+- Saves: the launcher runs an edition in its own folder (build/editions/<profile>/play), so its memory card and
+  settings.ini stay apart from the normal game's. [confirmed by code and files]
+- Unproven: other modes (Story, Grand Prix, Tag, Survival), online, Switch/Android builds of an edition, other
+  imported executables. [uncertain]

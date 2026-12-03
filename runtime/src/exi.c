@@ -37,6 +37,16 @@ struct Device {
 
 static struct { uint32_t csr, mar, len, cr, data; Device* dev; } g_ch[3];
 
+#ifdef SR_STANDALONE_DOL
+int exi_interrupt_asserted(void) {
+    for (unsigned ch = 0; ch < 3; ++ch) {
+        uint32_t csr = g_ch[ch].csr;
+        if ((csr & (csr << 1)) & CSR_INTS) return 1;
+    }
+    return 0;
+}
+#endif
+
 /* ---------------------------------------------------------------- memory card */
 static uint32_t rtc_now_for_card(void);
 typedef struct Ipl Ipl;

@@ -230,7 +230,7 @@ struct Child {
 };
 
 bool start_child(Child& c, const std::wstring& cmdline, const std::vector<std::pair<std::wstring, std::wstring>>& env,
-                 bool capture, bool hidden, void (*sink)(const std::string&)) {
+                 bool capture, bool hidden, void (*sink)(const std::string&), const wchar_t* cwd = nullptr) {
     for (auto& e : env) SetEnvironmentVariableW(e.first.c_str(), e.second.c_str());  /* inherited by the child */
     SECURITY_ATTRIBUTES sa = {sizeof sa, nullptr, TRUE};
     HANDLE rd = nullptr, wr = nullptr;
@@ -250,7 +250,7 @@ bool start_child(Child& c, const std::wstring& cmdline, const std::vector<std::p
     PROCESS_INFORMATION pi = {};
     std::wstring cl = cmdline;
     BOOL ok = CreateProcessW(nullptr, &cl[0], nullptr, nullptr, capture, hidden ? CREATE_NO_WINDOW : 0, nullptr,
-                             g_root.c_str(), &si, &pi);
+                             cwd ? cwd : g_root.c_str(), &si, &pi);
     for (auto& e : env) SetEnvironmentVariableW(e.first.c_str(), nullptr);
     if (wr) CloseHandle(wr);
     if (!ok) {
@@ -1622,7 +1622,72 @@ void texpack_ui(bool switch_installer) {
     s_seen = tps;
 }
 
+void edition_ui() {
+    section("GAME EDITIONS");
+    const auto profiles = path(L"build\\editions");
+    const auto active = read_text(profiles + L"\\active.txt");
+    const bool valid = active.size() == 31 && active.compare(0, 7, "import-") == 0 &&
+        active.find_first_not_of("0123456789abcdef", 7) == std::string::npos;
+    const auto profile = profiles + L"\\" + (valid ? widen(active) : L"");
+    const auto exe = profile + L"\\host-mingw\\sonicriders.exe";
+    const auto image = profile + L"\\game.iso";
+    const bool ready = valid && exists(exe) && exists(image);
+    const bool busy = child_running(g_game) || child_running(g_setup);
+    static bool preparing = false;
+    static bool failed = false;
+    static std::string status;
+    if (preparing && g_setup.done) {
+        preparing = false;
+        failed = g_setup.exit_code != 0 || !ready;
+        status = failed ? "Import failed." : "Edition ready for a native boot test.";
+    }
+
+    note("Import a standalone GameCube disc image, directly or inside a ZIP or folder.");
+    ImGui::BeginDisabled(busy);
+    std::wstring source;
+    if (ImGui::Button("Import file")) {
+        source = pick_file(GetActiveWindow(),
+                           L"Edition files (*.zip;*.iso;*.gcm)\0*.zip;*.iso;*.gcm\0All files (*.*)\0*.*\0",
+                           L"Select an edition package or disc image");
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Import folder"))
+        source = pick_folder(GetActiveWindow(), L"Select a folder containing one disc image");
+    if (!source.empty()) {
+        if (source.back() == L'\\') source += L".";
+        wchar_t local[MAX_PATH] = {};
+        GetEnvironmentVariableW(L"LOCALAPPDATA", local, MAX_PATH);
+        const auto python = std::wstring(local) + L"\\SonicRidersSetup\\tools\\python\\python.exe";
+        std::wstring cmd = exists(python) ? L"\"" + python + L"\"" : L"py -3";
+        cmd += L" -u \"" + path(L"tools\\import_edition.py") + L"\" \"" + source + L"\"";
+        { std::lock_guard<std::mutex> lk(g_log_mx); g_log.clear(); }
+        preparing = start_child(g_setup, cmd, {}, true, true, setup_sink);
+        failed = !preparing;
+        status = preparing ? "Preparing the edition..." : "Could not start Python. Run Windows PC setup first.";
+    }
+
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!ready);
+    if (ImGui::Button("Test imported edition")) {
+        const auto play = profile + L"\\play";
+        CreateDirectoryW(play.c_str(), nullptr);
+        if (start_child(g_game, L"\"" + exe + L"\" \"" + image + L"\"", {}, false, false, nullptr, play.c_str()))
+            status = "Started the native edition test.";
+        else status = "Could not start the edition.";
+        failed = false;
+    }
+    ImGui::EndDisabled();
+    ImGui::EndDisabled();
+    if (!status.empty()) ImGui::TextWrapped("%s", status.c_str());
+    if (preparing || failed) {
+        std::lock_guard<std::mutex> lk(g_log_mx);
+        if (!g_log.empty()) ImGui::TextWrapped("%s", g_log.back().c_str());
+    }
+}
+
 void page_mods(float w) {
+    edition_ui();
+    ImGui::Spacing();
     section("TEXTURE PACKS");
     texpack_ui(false);
     ImGui::Spacing();

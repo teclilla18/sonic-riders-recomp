@@ -5,6 +5,44 @@
 
 #include "runtime.h"
 
+#ifdef SR_STANDALONE_DOL
+#include <windows.h>
+#include <wincrypt.h>
+#include "edition_disc.h"
+
+static int hash_disc_region(FILE* disc, uint32_t offset, size_t left, HCRYPTHASH hash) {
+    BYTE buf[32768];
+    if (_fseeki64(disc, offset, SEEK_SET) != 0) return 0;
+    while (left) {
+        size_t count = left < sizeof buf ? left : sizeof buf;
+        if (fread(buf, 1, count, disc) != count || !CryptHashData(hash, buf, (DWORD)count, 0))
+            return 0;
+        left -= count;
+    }
+    return 1;
+}
+
+static int edition_disc_matches(FILE* disc, uint32_t dol_offset, uint32_t fst_offset, uint32_t fst_size) {
+    static const BYTE expected[32] = EDITION_DISC_DIGEST;
+    HCRYPTPROV provider = 0;
+    HCRYPTHASH hash = 0;
+    BYTE digest[32];
+    DWORD n = sizeof digest;
+    int ok = fst_size == EDITION_FST_SIZE && _fseeki64(disc, 0, SEEK_END) == 0 &&
+        _ftelli64(disc) == EDITION_DISC_SIZE &&
+        CryptAcquireContextW(&provider, NULL, NULL, PROV_RSA_AES, CRYPT_VERIFYCONTEXT) &&
+        CryptCreateHash(provider, CALG_SHA_256, 0, 0, &hash) &&
+        hash_disc_region(disc, 0, 0x440, hash) &&
+        hash_disc_region(disc, dol_offset, EDITION_DOL_SIZE, hash) &&
+        hash_disc_region(disc, fst_offset, fst_size, hash) &&
+        CryptGetHashParam(hash, HP_HASHVAL, digest, &n, 0) &&
+        n == sizeof expected && !memcmp(digest, expected, sizeof expected);
+    if (hash) CryptDestroyHash(hash);
+    if (provider) CryptReleaseContext(provider, 0);
+    return ok;
+}
+#endif
+
 static FILE* g_disc;
 static uint8_t g_header[0x440];
 static uint8_t* g_fst;
@@ -39,9 +77,15 @@ int disc_open(const char* path) {
     if (!g_disc) return 0;
     if (disc_read(0, g_header, sizeof g_header) != sizeof g_header) return 0;
     if (be32(g_header + 0x1C) != 0xC2339F3Du) rt_fatal("%s is not a GameCube disc image", path);
+#ifdef SR_STANDALONE_DOL
+    if (!edition_disc_matches(g_disc, be32(g_header + 0x420), be32(g_header + 0x424),
+                              be32(g_header + 0x428)))
+        rt_fatal("The disc layout does not match this edition build. Import the disc again.");
+#else
     if (memcmp(g_header, "GXEE8P", 6) != 0 || g_header[7] != 0)
         rt_fatal("%s is %.6s rev %d; this port is built for Sonic Riders USA (GXEE8P) rev 0", path,
                  (const char*)g_header, g_header[7]);
+#endif
     uint32_t fst_off = be32(g_header + 0x424);
     g_fst_size = be32(g_header + 0x428);
     g_fst = malloc(g_fst_size);
