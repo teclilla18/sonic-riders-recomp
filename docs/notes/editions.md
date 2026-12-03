@@ -16,8 +16,8 @@ character and game stat changes, which the edition controls.
 | Texture packs (Dolphin format) | texture hashes | same code | untested |
 | Fit to screen: wide 3D view | camera aspect patch (fn_800645DC) | gx.vert divides perspective x by k (GX_WIDE_GAME_43) | works |
 | Fit to screen: HUD at the edges in races | game mode / race phase addresses | gx_world_view(): 1200+ perspective draws/frame for 8 frames | works (captures 2026-12-03) |
-| Bloom in races only | game mode address | gx_world_view() | implemented, bloom seen in race captures |
-| Frame-drop reports (races) | in_race from game mode | gx_world_view() | implemented, bloom seen in race captures |
+| Bloom in races only | game mode address | gx_world_view() | implemented (not checked on its own) |
+| Frame-drop reports (races) | in_race from game mode | gx_world_view() | implemented (not checked on its own) |
 | Results screen rows kept together | race phase address | not yet: world view stays on over results | open |
 | Player Entry models in wide modes (#35) | menu screen address | off | open |
 | Frame rate modes (30 fps fallback, keep speed), PC in-between pictures | frame end hook (hle_frame_end) | off: needs a generic frame end (XFB copy) | open |
