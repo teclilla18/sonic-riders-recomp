@@ -2875,3 +2875,18 @@ edits, builds, log deletion, rollout or release changes during this handoff.
   perspective x by the screen factor when GX_WIDE_GAME_43 is set (edition builds), a wider view instead of a
   stretch; the HUD stays 4:3 in the middle there and retail game-state reads are skipped. Tested: 1280x720
   captures of menus and a race; vanilla perf route unchanged. [tested]
+
+### 2026-12-03 · Editions: lost draw-done freeze, race HUD at the edges
+
+- What was wrong: an imported edition sometimes froze (menus or race start, about 1 in 10 runs, more on a busy PC):
+  all its threads waited, the main one in the SDK's draw-done wait with "finished" still 0. [confirmed]
+- How it was found: SR_GPSLOW=4 made it freeze on the first try; a RAM dump of the frozen game showed the
+  waiting thread, and a ring of PE events showed the GP reaching draw done while a token interrupt was still
+  unacknowledged; the token handler acknowledged by writing back 000F, which cleared the draw-done status too.
+  On a console the CPU takes the token interrupt long before the frame's draw done. [confirmed]
+- Fix (gx_fifo.c pe_finish, edition builds): with a token interrupt still pending, the GP waits up to 5 ms for
+  the guest to acknowledge it before setting draw done. SR_GPSLOW=4: 6 of 6 runs fine (5 of 5 froze before). [tested]
+- Race HUD at the edges in Fit to screen, bloom and frame-drop reports now work in editions: gx_render.c detects a
+  3D world view from the draws (1200+ perspective draws a frame for 8 frames; menus 0, character select ~700,
+  races 2400-5500). Capture checked. [tested]
+- Diagnostics: SR_DRAWSTATS=1, SR_STALL_FRAME=N[:ms], SR_DUMP_RAM=1 (local only), PE event ring in the dump.

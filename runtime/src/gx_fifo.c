@@ -180,6 +180,16 @@ void gx_drawdone_stats(uint64_t* total, uint64_t* max, uint64_t* n) {
 void gx_decode_sync(void);  /* gx_render.c: queued vertex decodes finished */
 static _Atomic int g_pe_det_pending;  /* SR_DETCLOCK: PE updates waiting (gx_det_deliver) */
 static struct { int finish, token, tok_irq; uint16_t tok; } g_pe_det;  /* under g_pe_lock */
+#ifdef SR_STANDALONE_DOL
+/* the last PE interrupt events, for the watchdog dump: 'F' draw done reached, 'W' guest write to the status */
+static struct { char type; uint16_t before, after, val; uint32_t fn; uint64_t t; } g_pev[32];
+static unsigned g_pev_n;
+static void pev(char type, uint16_t before, uint16_t after, uint16_t val) {
+    unsigned i = g_pev_n++ % 32;
+    g_pev[i].type = type; g_pev[i].before = before; g_pev[i].after = after; g_pev[i].val = val;
+    g_pev[i].fn = g_ppc_cur_fn; g_pev[i].t = rt_ticks();
+}
+#endif
 static void pe_finish(void) {
     gx_decode_sync();  /* the game may reuse vertex arrays once it sees draw done */
     {
@@ -191,6 +201,16 @@ static void pe_finish(void) {
             if (d > atomic_load(&g_dd_max)) atomic_store(&g_dd_max, d);
         }
     }
+#ifdef SR_STANDALONE_DOL
+    /* A token interrupt still unacknowledged: on the console the CPU takes it within microseconds, long before
+     * the GP reaches the frame's draw done, so both status bits are never set together. An SDK token handler
+     * acknowledges by writing back what it read; with the finish bit set too, that write cleared the draw done
+     * and the game waited for it forever (fixture, busy host, 2026-12-03). Give the guest up to 5 ms. */
+    if ((atomic_load(&g_pe_irq_status) & 0x5) == 0x5) {
+        uint64_t until = rt_ticks() + 40500000ull / 200;
+        while ((atomic_load(&g_pe_irq_status) & 0x5) == 0x5 && rt_ticks() < until) platform_sleep_ns(50000);
+    }
+#endif
     mtx_lock(&g_pe_lock);
     gx_tl('F', 0);
     int ppc_detclock(void);
@@ -200,6 +220,9 @@ static void pe_finish(void) {
         atomic_store(&g_pe_det_pending, 1);
         return;
     }
+#ifdef SR_STANDALONE_DOL
+    pev('F', PE_INTRSR, PE_INTRSR | 0x8, 0);
+#endif
     PE_INTRSR |= 0x8;  /* finish status */
 #ifdef SR_STANDALONE_DOL
     atomic_store_explicit(&g_pe_irq_status, PE_INTRSR, memory_order_relaxed);
@@ -747,6 +770,9 @@ void gx_pe_write(uint32_t off, uint32_t v, int size) {
     off &= 0xFF;
     if (off == 0x0A) {  /* writing a 1 to a status bit clears it; the enable bits are stored */
         mtx_lock(&g_pe_lock);
+#ifdef SR_STANDALONE_DOL
+        pev('W', PE_INTRSR, (uint16_t)((PE_INTRSR & 0xC & ~v) | (v & 0x3)), (uint16_t)v);
+#endif
         PE_INTRSR = (uint16_t)((PE_INTRSR & 0xC & ~v) | (v & 0x3));
 #ifdef SR_STANDALONE_DOL
         atomic_store_explicit(&g_pe_irq_status, PE_INTRSR, memory_order_relaxed);
@@ -841,3 +867,19 @@ void gx_init(void) {
     cnd_init(&g_space_cv);
     rt_thread_start(gp_thread, NULL);
 }
+
+#ifdef SR_STANDALONE_DOL
+/* watchdog dump: the graphics interrupt state (edition builds) */
+void gx_irq_dump(void) {
+    size_t gx_gp_backlog(void);
+    rt_log("[gxirq] PE status/enable %04X (mirror %04X), PI cause %08X mask %08X, pipe bytes %d, GP backlog %zu, PE token %04X",
+           PE_INTRSR, (unsigned)atomic_load(&g_pe_irq_status), pi_cause(), g_pi_regs[1], g_wg_n, gx_gp_backlog(),
+           g_pe_mmio[0x0E >> 1]);
+    uint64_t now = rt_ticks();
+    for (unsigned k = g_pev_n > 32 ? g_pev_n - 32 : 0; k < g_pev_n; k++) {
+        unsigned i = k % 32;
+        rt_log("[gxirq] %c %04X -> %04X (wrote %04X) guest %08X, %.1f ms ago", g_pev[i].type, g_pev[i].before,
+               g_pev[i].after, g_pev[i].val, g_pev[i].fn, (double)(now - g_pev[i].t) / 40500.0);
+    }
+}
+#endif

@@ -32,7 +32,8 @@ static int watchdog(void* arg) {
     {   /* where the CPU spends its time now: 4000 samples of the code page / function entered last */
         enum { SLOTS = 64 };
         uint32_t pc[SLOTS] = {0}, lr[SLOTS] = {0}, hits[SLOTS] = {0};
-        for (int i = 0; i < 4000; i++) {
+        uint64_t t_end = rt_ticks() + 3ull * 40500000ull;  /* at most 3 s: Windows may round each sleep up to ~15 ms */
+        for (int i = 0; i < 4000 && rt_ticks() < t_end; i++) {
             uint32_t f = g_ppc_cur_fn, l = g_ppc_cur_lr;
             int k = 0;
             while (k < SLOTS && pc[k] && pc[k] != f) k++;

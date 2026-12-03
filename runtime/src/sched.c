@@ -691,6 +691,7 @@ void sched_dump(void) {
     dsp_dump();
     os_irq_dump();
 #ifdef SR_STANDALONE_DOL
+    { void gx_irq_dump(void); gx_irq_dump(); }
     extern void cpu_capture_write(void);
     cpu_capture_write();
     /* Layout-independent: executables built from SDK source by another compiler keep the thread list in
@@ -723,6 +724,11 @@ void sched_dump(void) {
         rt_log("[gthreads] %d thread records found; decrementer sets %llu (last %08X) fired %llu delivered %llu, now %08X",
                found, (unsigned long long)g_dec_sets, g_dec_last, (unsigned long long)g_dec_fired_total,
                (unsigned long long)g_dec_delivered, sched_get_decrementer());
+        /* SR_DUMP_RAM=1: the guest's MEM1 to ram.bin in the working folder (local analysis only, never shared) */
+        if (getenv("SR_DUMP_RAM")) {
+            FILE* f = fopen("ram.bin", "wb");
+            if (f) { fwrite(mem_phys(0), 1, MEM1_SIZE, f); fclose(f); rt_log("[mem] guest RAM written to ram.bin"); }
+        }
         /* SR_DUMP_MEM=addr:len[,addr:len...] (hex): raw guest words for diagnosis */
         const char* spec = getenv("SR_DUMP_MEM");
         while (spec && *spec) {

@@ -87,6 +87,7 @@ int gx_take_display_copy(int limit) {
     }
     return 1;
 }
+static void world_view_frame(void);
 static uint32_t g_nanch;  /* 2D draws of this frame remembered for wide_anchor */
 /* Player Entry's 3D models in a wide mode (#35, pe_models_frame): this frame's perspective draws and where they are */
 static int g_pe_models;
@@ -103,6 +104,7 @@ static GxFrame* frame(void) {
         /* the wide screen modes (gx_render.h GX_XR_WIDE_K): one factor for the whole frame */
         float k = settings_wide_k();
         g_frame->wide_k = k;
+        world_view_frame();
         memcpy(&g_gx.xf_reg[GX_XR_WIDE_K], &k, 4);
         /* fit window: the race HUD at the screen edges; menus stay 4:3 in the middle (their rows of
          * text and icons would come apart) */
@@ -112,10 +114,10 @@ static GxFrame* frame(void) {
         /* after the finish line (results screen: menu flag 0) the rank/name/time rows must stay together */
         menu_frames = ld32(GAME_MENU_FLAG) || ld32(GAME_RACE_PHASE) == GAME_RACE_FINISHED ? menu_frames + 1 : 0;
 #ifdef SR_STANDALONE_DOL
-        /* an imported executable: the retail game-state addresses mean nothing there, so no race-only
-         * choices (HUD at the edges, bloom, Player Entry models) */
+        /* an imported executable: the retail game-state addresses mean nothing there; a race is recognised
+         * from what is drawn (gx_world_view), for the HUD at the edges, bloom and frame-drop reports */
         (void)menu_frames;
-        int racing = 0;
+        int racing = gx_world_view();
 #else
         int racing = (GAME_MODE() == GAME_TOP_MODE_RACE ||
                       netplay_solo_count(ld32(GAME_HUMAN_COUNT))) && menu_frames < 8;
@@ -126,7 +128,7 @@ static GxFrame* frame(void) {
         static unsigned bloom_menu_frames;
         bloom_menu_frames = ld32(GAME_MENU_FLAG) ? bloom_menu_frames + 1 : 0;
 #ifdef SR_STANDALONE_DOL
-        g_frame->in_race = 0;
+        g_frame->in_race = racing;
         (void)bloom_menu_frames;
 #else
         g_frame->in_race = GAME_MODE() == GAME_TOP_MODE_RACE && bloom_menu_frames < 8;
@@ -824,8 +826,40 @@ static void pe_record(uint32_t cmd, const GxVertex* v, uint32_t count) {
     g_pe = grow(g_pe, &g_cap_pe, g_npe + 1, sizeof *g_pe);
     g_pe[g_npe++] = (PeDraw){cmd, count, x, y};
 }
+/* Generic scene detection (no game addresses): a 3D world view draws many perspective primitives, menus and
+ * result screens few. gx_world_view() says whether the last frames looked like gameplay (gx_render.h). */
+static uint32_t g_persp_draws, g_ortho_draws, g_persp_last, g_ortho_last;
+static unsigned g_world_in, g_world_out;
+static int g_world_view;
+#define WORLD_MIN_PERSP 1200u  /* perspective draws in a frame that count as a world view: measured 2026-12-03,
+                               * menus 0, character select with 3D models ~700, stage intro ~4500, races 2400-5500 */
+#define WORLD_FRAMES 8u        /* frames in a row to enter or leave it (no flicker on single frames) */
+static void world_view_frame(void) {
+    g_persp_last = g_persp_draws;
+    g_ortho_last = g_ortho_draws;
+    int world = g_persp_draws >= WORLD_MIN_PERSP;
+    g_world_in = world ? g_world_in + 1 : 0;
+    g_world_out = world ? 0 : g_world_out + 1;
+    if (!g_world_view && g_world_in >= WORLD_FRAMES) g_world_view = 1;
+    if (g_world_view && g_world_out >= WORLD_FRAMES) g_world_view = 0;
+    static int log = -1;
+    if (log < 0) log = getenv("SR_DRAWSTATS") != NULL;
+    static unsigned n;
+    if (log && n++ % 30 == 0) rt_log("[drawstats] perspective %u, orthographic %u, world view %d", g_persp_draws, g_ortho_draws, g_world_view);
+    g_persp_draws = g_ortho_draws = 0;
+}
+int gx_world_view(void) { return g_world_view; }
+
 static void draw_impl(int prim, int vat, uint32_t count, const uint8_t* vertices, uint32_t vertex_size) {
     if (!count) return;
+    if (g_gx.xf_reg[0x26] == 0) g_persp_draws++; else g_ortho_draws++;
+    {   /* SR_STALL_FRAME=N[:ms]: one long stall inside a draw of frame N (reproduces a busy host) */
+        static long long at = -2; static int ms = 120;
+        if (at == -2) { const char* e = getenv("SR_STALL_FRAME"); at = e ? atoll(e) : -1;
+                        if (e && strchr(e, ':')) ms = atoi(strchr(e, ':') + 1); }
+        if (at >= 0 && (long long)g_frames == at) { at = -1; rt_log("[stall] %d ms in frame %llu", ms, g_frames);
+                                                     platform_sleep_ns((uint64_t)ms * 1000000ull); }
+    }
     if (g_state_dirty) {
         uint64_t ts = rt_ticks();
         push_state();
