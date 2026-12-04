@@ -2928,3 +2928,13 @@ The sprint now holds the sole flat through mid-stance and tucks the recovering h
 - [confirmed, PC captures] The board's glowing streak is the gear's exhaust trail. With Blue Star's two trail
   counts poked to 0, the streak is gone and nothing else in the frame changes. Sonic's Shoes' own record will
   carry count 0.
+
+## 2026-12-04 - Sonic's Shoes Checkpoint 1 on Windows
+
+- [confirmed, PC Metal City] The stock run-up used the gear activation line to enter the riding state. The Shoes
+  enter the ground state when the countdown task signals GO. Scripted inputs kept Sonic's position fixed
+  over the countdown. His ground speed rose with the stick held after GO.
+- [confirmed, PC Metal City] Sonic kept running after the air meter was forced to zero. Blue Star matched
+  the release reference across six captured frames and 2,832 sampled changes.
+- Player Entry suppresses the Shoes' stock gear card and displays the Shoes panel. The custom icon,
+  skating-type rendering, other tracks and the player's assessment remain open.

@@ -1,4 +1,4 @@
-# State (2026-12-02)
+# State (2026-12-04)
 
 ## Latest release
 
@@ -37,6 +37,12 @@ The signed v0.12.1 64-bit Android No-PC installer and separate 32-bit PowerVR te
 - v1.0 scope also includes #37 volume sliders, achievements and music packs. The eight-player proposal and compatibility work are described in the [architecture roadmap](docs/notes/architecture-roadmap.md).
 
 ## Feature branches and other open items
+
+**Sonic's Shoes** (`claude/sonics-shoes`, `.local/sonics-shoes`) has a Windows Checkpoint 1 test build.
+The Shoes enter the ground state at GO and keep running with depleted air. PC Metal City coverage includes
+the countdown, boost, air depletion and a byte-identical Blue Star control against the v0.12.1 reference.
+Player feedback, the dedicated shoe icon and skating-type rendering remain open.
+See [the Shoes roadmap](docs/notes/sonics-shoes-roadmap.md).
 
 1. **Music packs** (`claude/music-loader`, worktree `.local/music-loader`, pushed): own songs per stage
    (`mods/<pack>/music/<stage>/`, MP3/OGG/FLAC/WAV/ADX), shuffle per race, D-pad hold picks song 1-4, Music tab in

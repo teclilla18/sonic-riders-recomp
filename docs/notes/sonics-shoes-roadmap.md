@@ -25,10 +25,10 @@ playtested · multiplayer verified · cross-platform verified · complete.
 | 2 | Gear research | **researched** (2026-12-04). See "Gear facts". |
 | 3 | Gear registration | **implemented + auto-tested (PC)**: gear 41 in the table, Player Entry stop, owned, own flag 76, Sonic's own model; name/picture sprites still the default gear's (an overlay panel shows the name). See "Hand-over" |
 | 4 | Gear-driven activation (no developer variables) | **implemented + auto-tested (PC)**: rr-anim and stick movement follow racer +0xBB == the shoes |
-| 5 | Movement from the stick and Auto Accelerate (F1, saved) | **implemented, compiled**: F1 > Gameplay > Auto Accelerate (settings `shoes_auto_accel`); not yet auto-tested |
-| 6 | Start line: stance from the countdown start, lock until GO, boost at GO, no board jump | the stance and blast-off are **implemented** (late stance); the rest is planned |
-| 7 | Energy floor (zero Air keeps him running) | planned |
-| 8 | Verification and the Checkpoint 1 build | planned |
+| 5 | Movement from the stick and Auto Accelerate (F1, saved) | **PC automated** with manual and saved Auto Accelerate settings. The on-screen toggle is available under F1 > Gameplay. |
+| 6 | Start line | **PC automated** in Metal City. Ready stance, gameplay movement lock and ground transition at GO. The Shoes use the native paid boost at GO. |
+| 7 | Energy floor | **PC automated**. A depleted meter still allows ground movement. |
+| 8 | Verification and the Checkpoint 1 build | **PC** build and Desktop shortcut. The stock Blue Star control matched the reference. Dedicated shoe icon and skating type remain open. |
 
 ## Requirement inventory (spec → done / inherit / new)
 
@@ -201,13 +201,40 @@ race5/st2 (same build): Player Entry timing is not fully deterministic. Check th
 7. Sprites (old step 5): name/picture for gear 41 still collide with Sonic's default (u16 table 0x819D37F8,
    index gear-1, or 40+char for gear 0).
 
+## Checkpoint 1 Windows build (2026-12-04)
+
+- The race director marks GO when its progress reaches race kind + 3. The Shoes keep native standing-state
+  setup during the countdown and suppress the stock run-up. On GO the start update sets racer +0x102A and
+  enters the normal ground state without the mount animation or the launch-line speed bonus.
+- B and X use the native boost path. A held button or a tap in the final 12 simulation steps can fire at GO.
+  The active gear level determines the price. The HUD uses the race's existing gauge.
+- The fuel updater keeps one internal unit at depletion for the Shoes. The gauge displays empty and ordinary
+  boost costs still apply.
+- Player Entry hides the colliding stock card and uses the Shoes panel for the name and description. The dedicated icon made from Sonic's own
+  shoe art remains open. The gear still uses the board type with the skate record's stats until the skate
+  model's rigid draw passes work with the running pose.
+- The local Desktop shortcut is named **Play Sonic's Shoes - Test Build**. Its target is
+  `build/host-mingw/sonicriders.exe` in this worktree. It launches using the local disc and this worktree's
+  own saves and settings. **Play Running Sonic.bat** remains available as the previous prototype.
+- PC verification used the minimized, silent Metal City runner in `build/rrtest`. The PS76 marker confirms
+  Shoes runs. The ordinary-gear run omits the RIGHT press and uses Blue Star. It matched six PNGs byte for
+  byte against the v0.12.1 Windows reference, whose runtime, recompiler, and configuration match
+  `origin/main` at 57b9c8d. All 2,832 compared gameplay samples matched across the countdown and early race.
+- The Shoes held the same position throughout 300 sampled countdown steps in both manual and Auto Accelerate
+  runs. The held B test reached 200 km/h at GO in the ground state. It initialized the native 120-step boost
+  timer, charged 22,000 air once at launch and used Hold to boost for the extension. The manual run kept
+  accelerating after a zero-air injection and coasted when the stick was released. The short-tap buffer
+  still needs a dedicated race test.
+- The local playtest writes `sonicriders.log` in this worktree when launched from the shortcut. Automated runs
+  write `out.txt` in their respective runner directories.
+
 ## Animation coverage table (spec §8). Keep current.
 
 | State | Source | Status |
 |---|---|---|
 | Standing, breathing | custom | implemented, visually inspected |
 | Walk / jog / run / sprint / boost | custom | implemented, visually inspected |
-| Countdown stance, ready, blast-off | custom | implemented (late start; must begin at countdown start) |
+| Countdown stance, ready, blast-off | custom | implemented. The Shoes enter the stance with the countdown and transition to ground running at GO. |
 | Coasting to a stop (stick released) | custom | implemented, auto-tested (159 to 136 km/h) |
 | Air launch / ready-to-land | custom | implemented |
 | Tricks | custom poses (experimental); **target: inherited skate tricks** | to do (Checkpoint 2) |

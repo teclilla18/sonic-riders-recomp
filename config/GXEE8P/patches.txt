@@ -353,12 +353,27 @@ decl void online_result_begin(unsigned racer_index);
 8192EF30 after online_hud_end();
 
 # ---- Sonic's Shoes (runtime/src/shoes_gear.c): the SDK's path lookup (DVDConvertPathToEntrynum, r3 = the name).
-# A racer file named after the shoes' model number (P<letter><NN>[M]) is served from the cloned skate's file.
+# A racer file named after the shoes' model number (P<letter><NN>[M]) is served from Sonic's default model.
 decl void shoes_path(uint32_t name);
 80012EA8 before shoes_path(c->r[3]);
-# Player Entry's per-frame model preview of a racer (f_81941020; at 81941060 r31 = the racer): the overlay shows the
-# shoes' own name and description while a player's choice is on them (their sprites are still the default's).
-decl void shoes_entry_seen(uint32_t racer);
+# Shoes enter the ordinary ground state when the race director signals GO. Skip the run-up, mount pose,
+# and launch-line speed bonus for shoes. Keep the race director and track flags in charge of everyone else.
+decl int shoes_racer_on(uint32_t racer);
+decl void shoes_start_reset(uint32_t racer);
+decl int shoes_start_step(uint32_t racer);
+decl int shoes_finish_start(Cpu* c, uint32_t racer);
+81872AC0 before shoes_start_reset(c->r[29]);
+81872BC8 before { int start = shoes_start_step(c->r[29]); if (start == 1) goto L_81872DB4; if (start == 2) goto L_81872C80; }
+81872CB8 after if (shoes_racer_on(c->r[29])) c->r[4] = 1;
+81872CF0 before if (shoes_finish_start(c, c->r[29])) goto L_81872DB4;
+
+# After the native fuel update, before the racer-state dispatch and its empty-tank fallback.
+decl void shoes_energy_floor(uint32_t racer);
+818160CC before shoes_energy_floor(c->r[29]);
+
+# Player Entry. The new id shares a sprite slot with Sonic's default gear, so use the Shoes overlay panel.
+decl int shoes_entry_seen(uint32_t racer);
 81941060 before shoes_entry_seen(c->r[31]);
-# ... and the gear card while the choice is being made (f_81940770; at 81940830 r4 = the racer)
-81940830 before shoes_entry_seen(c->r[4]);
+81940204 before if (shoes_entry_seen(c->r[3])) goto L_819402B4;
+819403D4 before if (shoes_entry_seen(c->r[5])) goto L_819404C8;
+81940830 before if (shoes_entry_seen(c->r[4])) { c->r[4] = c->r[31] + c->r[3]; goto L_81940908; }

@@ -249,6 +249,8 @@ static int rr_dev_switch(void) {
 /* the Animation tab's sliders: always available now that the shoes are a gear */
 int rr_tune_active(void) { return 1; }
 int shoes_racer_on(uint32_t racer);  /* shoes_gear.c */
+int shoes_race_started(void);
+int shoes_countdown_active(void);
 
 /* ---- the pose being built: world rotations / positions in model space, parents first ---- */
 typedef struct {
@@ -589,6 +591,7 @@ void rr_move_step(uint32_t racer) {
         }
     }
     if (netplay_in_session() || ld8(racer + GAME_RACER_CHARACTER) != 0) return;  /* Sonic only, offline */
+    if (shoes_racer_on(racer) && !shoes_race_started()) return;
     if (ld8(racer + R_STATE) != 5 || (ld32(racer + R_FLAGS) & F_BOOST)) return;
     int sx = (int8_t)ld8(pad + 0x18), sy = (int8_t)ld8(pad + 0x19);
     float kmh = ldf(racer + R_SPEED) * 216.0f, top = ldf(racer + 0xAB4u) * 216.0f;
@@ -668,7 +671,9 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
         st->boost += ((float)boosting - st->boost) * 0.16f;
         /* arms: by his sides standing, swinging walking, pumping running, then held back from ~100-145 km/h */
         /* blast-off: the on-foot start run (animation 67) after the ready stance: arms back, extra lean */
-        if (anim == 67 && st->last_anim_step != 67 && st->ready > 0.3f) st->launch = 1.0f;
+        int shoes = shoes_racer_on(sk->racer);
+        if (st->ready > 0.3f && (shoes ? st->last_state == 1 && rstate == 5 : anim == 67 && st->last_anim_step != 67))
+            st->launch = 1.0f;
         st->last_anim_step = anim;
         if (st->launch > 0) st->launch -= T.launch_time > 0.01f ? 1.0f / (60.0f * T.launch_time) : 1.0f;
         if (st->launch < 0) st->launch = 0;
@@ -677,7 +682,8 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
         /* Race start (PC log 2026-12-04): state 1 with animation 66 = standing at the line through the countdown
          * (4..0, START at about step 305) and until the player pushes off; 67 = the on-foot start run; 68 = the
          * jump onto the gear. Ready stance from T.ready_step until the start run. */
-        float rd = (st->race_scene && rstate == 1 && anim == 66 && (float)step >= T.ready_step) ? 1.0f : 0.0f;
+        float rd = rstate == 1 && anim == 66 &&
+                   (shoes ? shoes_countdown_active() : st->race_scene && (float)step >= T.ready_step) ? 1.0f : 0.0f;
         st->ready += (rd - st->ready) * (rd > st->ready ? 0.10f : 0.30f);
         st->idle_t += 1.0f / 60.0f;
         if (st->idle_t > 1000.0f) st->idle_t -= 1000.0f;

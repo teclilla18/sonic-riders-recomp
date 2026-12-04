@@ -1,5 +1,11 @@
 # Changelog
 
+## Sonic's Shoes (unreleased PC branch)
+
+- Equipped Shoes hold Sonic at the start until GO, then let him run or boost immediately.
+- Sonic keeps running when the air gauge empties.
+- Player Entry shows the Shoes name and description. F1 > Gameplay offers Auto Accelerate.
+
 ## Running Shoes prototype (unreleased PC branch)
 
 - Sonic's stride lengthens into a sprint as he gains speed. Boost pulls his arms in and lowers his stance.

@@ -22,7 +22,6 @@
 static int g_shoes = -1;  /* gear id of the shoes record, -1 = not added */
 static int g_clone = -1;  /* the skate gear it was cloned from */
 static int g_flag = -1;   /* its model / flag index */
-static int g_clone_model; /* the cloned gear's model / flag index (its files) */
 
 int shoes_gear_id(void) { return g_shoes; }
 int shoes_gear_clone(void) { return g_clone; }
@@ -85,7 +84,6 @@ void rel_moves_linked(void) {
     g_shoes = (int)n;
     g_clone = src;
     g_flag = top + 1;
-    g_clone_model = ld8(table + (uint32_t)src * GEAR_REC + 0x05);
     rt_log("[shoes] Sonic's Shoes added as gear %d (cloned from skate gear %d, flag %d)", g_shoes, g_clone, g_flag);
 }
 
@@ -101,6 +99,92 @@ void shoes_gear_frame(void) {
 /* is this racer (guest address) on Sonic's Shoes? */
 int shoes_racer_on(uint32_t racer) {
     return g_shoes >= 0 && (int8_t)ld8(racer + GAME_RACER_GEAR) == g_shoes;
+}
+
+enum {
+    R_AIR = 0x984,
+    R_BOOST_COST = 0x904,
+    R_LEVEL = 0x102E,
+    R_ACTION = 0xA28,
+    R_PREVIOUS_ACTION = 0xA2C,
+    R_ACCELERATION = 0xAA8,
+    R_SPEED = 0xAAC,
+    R_START_LINE = 0x102A,
+    BOOST_BUTTONS = 0x0006,
+    BOOST_ACTION = 0x2400,  /* paid boost request and active boost, as set by native B/X input */
+    BOOST_BUFFER_STEPS = 12,
+};
+
+/* The director sets progress to the race kind + 3 as the countdown reaches GO. */
+static const uint32_t RACE_KIND = 0x81A16CA0u;
+static const uint32_t RACE_PROGRESS = 0x81A16CA4u;
+static const uint32_t SCENE_STEP = 0x8021BB64u;
+static uint32_t boost_pressed[8];
+
+static int32_t shoes_start_phase(void) {
+    uint32_t kind = ld32(RACE_KIND);
+    return kind >= 200 ? (int32_t)(ld32(RACE_PROGRESS) - kind) : 0;
+}
+
+int shoes_countdown_active(void) { return shoes_start_phase() == 2; }
+int shoes_race_started(void) { return shoes_start_phase() >= 3; }
+
+static int shoes_local_racer(uint32_t racer) {
+    return shoes_racer_on(racer) && !netplay_in_session();
+}
+
+void shoes_start_reset(uint32_t racer) {
+    if (shoes_local_racer(racer)) boost_pressed[(racer - GAME_PLAYERS) / GAME_PLAYER_SIZE] = 0;
+}
+
+/* Called after the native standing-state setup. While waiting, skip its on-foot input and movement update. */
+int shoes_start_step(uint32_t racer) {
+    if (!shoes_local_racer(racer)) return 0;
+    uint32_t pad = ld32(racer);
+    if (pad >= GAME_PAD_BASE && pad < GAME_PAD_BASE + 4 * GAME_PAD_SIZE && (ld32(pad + 0xC) & BOOST_BUTTONS))
+        boost_pressed[(racer - GAME_PLAYERS) / GAME_PLAYER_SIZE] = ld32(SCENE_STEP) + 1;
+
+    st32(racer + R_ACCELERATION, 0);
+    st32(racer + R_SPEED, 0);
+    if (!shoes_race_started()) {
+        st8(racer + R_START_LINE, 0);
+        return 1;
+    }
+    st8(racer + R_START_LINE, 1);
+    return 2;
+}
+
+void f_8186E3A0(Cpu* c);
+void f_81895FF4(Cpu* c);
+
+int shoes_finish_start(Cpu* c, uint32_t racer) {
+    if (!shoes_local_racer(racer)) return 0;
+
+    /* Use the regular paid boost on GO. Recreate the action's rising edge for a held or recently tapped button. */
+    unsigned seat = (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE;
+    uint32_t pressed = boost_pressed[seat];
+    boost_pressed[seat] = 0;
+    uint32_t pad = ld32(racer);
+    if (pad >= GAME_PAD_BASE && pad < GAME_PAD_BASE + 4 * GAME_PAD_SIZE) {
+        int held = (ld32(pad + 8) & BOOST_BUTTONS) != 0;
+        int buffered = pressed && ld32(SCENE_STEP) + 1 - pressed <= BOOST_BUFFER_STEPS;
+        uint32_t cost = ld32(racer + R_BOOST_COST + 0x38u * ld8(racer + R_LEVEL));
+        if ((held || buffered) && cost && ld32(racer + R_AIR) >= cost) {
+            st32(racer + R_ACTION, ld32(racer + R_ACTION) | BOOST_ACTION);
+            st32(racer + R_PREVIOUS_ACTION, ld32(racer + R_PREVIOUS_ACTION) & ~BOOST_ACTION);
+            Cpu boost = *c;
+            boost.r[3] = racer;
+            f_81895FF4(&boost);  /* initialize the timer and effects before the first ground-state tick */
+            boost.r[3] = racer;
+            f_8186E3A0(&boost);
+        }
+    }
+    return 1;
+}
+
+/* One unit displays as empty, stays below the paid boost costs, and bypasses the stock on-foot fallback. */
+void shoes_energy_floor(uint32_t racer) {
+    if (shoes_local_racer(racer) && (int32_t)ld32(racer + R_AIR) <= 0) st32(racer + R_AIR, 1);
 }
 
 /* config patches.txt, the SDK's path lookup (DVDConvertPathToEntrynum): a racer file named after the shoes' model
@@ -128,13 +212,12 @@ void shoes_path(uint32_t name) {
                                len == 5 ? "M" : "");
 }
 
-/* Player Entry (patches.txt: the gear card and the model preview of a racer, each frame). The overlay (menu.cpp) shows the shoes'
- * name and description while any player's choice is on them; the game's own name and picture sprites for the
- * new gear are still its default gear's. */
-void shoes_entry_seen(uint32_t racer) {
+/* Show the Shoes panel while the Player Entry preview or gear card is updating for this racer. */
+int shoes_entry_seen(uint32_t racer) {
     uint32_t d = racer - GAME_PLAYERS;
-    if (d >= 8 * GAME_PLAYER_SIZE || d % GAME_PLAYER_SIZE || !shoes_racer_on(racer)) return;
+    if (d >= 8 * GAME_PLAYER_SIZE || d % GAME_PLAYER_SIZE || !shoes_local_racer(racer)) return 0;
     g_seen_frame[d / GAME_PLAYER_SIZE] = g_frames + 1;
+    return 1;
 }
 /* render thread: bit i = player i's choice is on the shoes (seen in the last few presented frames) */
 int shoes_entry_mask(void) {

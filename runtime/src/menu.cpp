@@ -1629,8 +1629,7 @@ void fps_counter() {
     dl->AddText(ImVec2(16, 12), IM_COL32(255, 210, 46, 255), t);
 }
 
-/* Sonic's Shoes in Player Entry (shoes_gear.c): its name and description while a player's choice is on it.
- * The game's own name and picture sprites for the new gear still show its default gear's. */
+/* Sonic's Shoes in Player Entry (shoes_gear.c): the gear name and description. */
 extern "C" int shoes_entry_mask(void);
 static int g_shoes_shown_mask;
 static void shoes_box() {
