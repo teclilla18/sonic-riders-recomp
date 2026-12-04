@@ -9,8 +9,8 @@ playtested · multiplayer verified · cross-platform verified · complete.
 
 ## Where the work is
 
-- **Branch:** `claude/modest-chaplygin-b6d01f`, pushed.
-- **Worktree:** `.claude/worktrees/modest-chaplygin-b6d01f`.
+- **Branch:** `claude/sonics-shoes`, pushed (from e8799de, the older branch `claude/modest-chaplygin-b6d01f`).
+- **Worktree:** `.local/sonics-shoes`.
 - **Base:** main 57b9c8d.
 - **Build:** `ninja build/host-mingw/sonicriders.exe`, using the setup tools ninja.
 - **Test runner:** `build/rrtest/run_until.py <name> <file-or-log-text> [VAR=val] [+IN=frame:button,...]`. It
@@ -23,9 +23,9 @@ playtested · multiplayer verified · cross-platform verified · complete.
 |---|---|---|
 | 1 | Board trail removed | **researched + auto-tested** (2026-12-04). See "Trail" below. Applied through the gear record in milestone 3. |
 | 2 | Gear research | **researched** (2026-12-04). See "Gear facts". |
-| 3 | Gear registration | **in progress**: tables moved (implemented, auto-tested), see "Milestone 3 progress" |
-| 4 | Gear-driven activation (no developer variables) | planned |
-| 5 | Movement from the stick and Auto Accelerate (F1, saved) | movement **implemented** for the prototype (`rr_move_step`); the toggle is planned |
+| 3 | Gear registration | **implemented + auto-tested (PC)**: gear 41 in the table, Player Entry stop, owned, own flag 76, Sonic's own model; name/picture sprites still the default gear's (an overlay panel shows the name). See "Hand-over" |
+| 4 | Gear-driven activation (no developer variables) | **implemented + auto-tested (PC)**: rr-anim and stick movement follow racer +0xBB == the shoes |
+| 5 | Movement from the stick and Auto Accelerate (F1, saved) | **implemented, compiled**: F1 > Gameplay > Auto Accelerate (settings `shoes_auto_accel`); not yet auto-tested |
 | 6 | Start line: stance from the countdown start, lock until GO, boost at GO, no board jump | the stance and blast-off are **implemented** (late stance); the rest is planned |
 | 7 | Energy floor (zero Air keeps him running) | planned |
 | 8 | Verification and the Checkpoint 1 build | planned |
@@ -149,21 +149,57 @@ Open questions for milestone 3:
 - The object right after the selector (0x819D56D0, a byte table used when +0x?? == 2) is not part of it and
   stays in place.
 
-**Next steps (cold start):**
+Steps 1-4 and 6 of the old cold-start list are done (commits 8616e59, 683d995). Step 5 (sprites) is open.
 
-1. Add an `imm.txt` (ADDRESS VALUE) loader in gcrecomp.py that fills the existing `imm_override` (ppc2c.py
-   line ~92), and set the 13 loop bounds to 42.
-2. Append the record in `rel_moves_linked()`:
-   - clone the first type-1 record whose mask includes Sonic (Darkness, 35);
-   - set the model/flag index to 76, mask Sonic-only, both exhaust-trail counts 0 (+0x149 and +0x1CD), shop
-     cost 0.
-3. Selector entry 54 = (76, -1). Then find the scroll code that moves `p[0x0B]` / `p[0x0F]` (wrap at 18 and 3)
-   and give the new index a place: a fourth row, or wrap by the moved count.
-4. Status byte 0x81AAD348+76 = owned when a save loads (game_mods.c already does this for the Chaos Emerald).
-5. Sprites 0x39 + 2*54 and 0x3A + 2*54: draw our name and picture (an icon from Sonic's shoe texture on the
-   player's disc) by intercepting that sprite draw in gx_render, or by redirecting it to a texture we upload.
-6. The gear model for index 76 (skate model file?): check what loads for model ids 70–75 and choose a safe
-   source; rr-anim hides the gear nodes anyway.
+## Hand-over (2026-12-04, Claude to Codex)
+
+**Done on `claude/sonics-shoes` 683d995** (all PC, scripted Metal City route, minimized and silent):
+
+- `config/GXEE8P/imm.txt` + `_load_imm` in gcrecomp.py: the 13 shop loops go 41 -> 42 and the Player Entry cycler's
+  wrap (819415DC, 819415F4) 40 -> 41. The random gear pick (mulli 41 at 81941614) stays 41: CPU racers never draw
+  the shoes.
+- moves.txt also moves the gear -> flag table (0x819D38B0, 41 bytes). `mods_data.c relocate()` follows moved
+  objects (gear-stat mods and Gecko codes wrote the old copy since ad53ed9).
+- `shoes_gear.c`: the record (gear 41, flag 76, Sonic only, type 0, no cost, no trails), owned every frame,
+  `shoes_racer_on()`, `shoes_path()` (PS76 -> PS00 at DVDConvertPathToEntrynum 80012EA8), Player Entry
+  "seen" hooks (81941060 r31, 81940830 r4) for the overlay panel (`menu.cpp shoes_box`).
+- Why type 0 and Sonic's own model: the skate model (PS70) and type 1 make the game draw the head/quills in
+  its skate pose over rr-anim [confirmed, PC]. Inheriting the skate tricks needs that solved (Checkpoint 2).
+- [auto-tested] Player Entry RIGHT stops on the shoes; race racer0 +0xBB = 41; race loads; rr-anim draws him.
+
+**Test-runner caveat:** with `+IN=3700:RIGHT,3708:-RIGHT` the pick worked in runs race4/st1 but missed in
+race5/st2 (same build): Player Entry timing is not fully deterministic. Check the out.txt for
+`[shoes] file PS76 served` before trusting a frame. Poking +0xBB at frame 5000 does not work (no file line).
+
+**Start line findings (milestone 6):**
+
+- Racer +0x1034 state: 1 = on foot before the line, 5 = racing, 6 = air, 8 = finish. Setter
+  `f_818D1AAC(racer, state)`; the state-1 routine is `f_81872A6C`; it calls the setter 1 -> 5 at 81872CEC
+  (animation 70 starts on that path) when +0x102A is set.
+- Without help the shoes racer leaves state 1 at step 796 (he walks to the line like any board racer, then
+  the game's blast-off). GO is around VI 8305 (step ~647).
+- `SR_POKEAT=8306:81A0E76A:01` (racer0 +0x102A = 1 at GO) moved 1 -> 5 to step 662, then 5 -> 6 at 695 and
+  6 -> 5 at 728 (a short hop: the "board jump" to remove). Not yet seen with the shoes actually picked.
+
+**Next steps (exact):**
+
+1. Rerun the start-line test until the out.txt has the PS76 line:
+   `py -3 run_until.py st4 build/shot_8640.png +IN=3700:RIGHT,3708:-RIGHT SR_POKEAT=8306:81A0E76A:01 SR_SCREENSHOT=8200,8320,8640 TIMEOUT=500`
+   (in `build/rrtest`; it sets SR_NOAUDIO=1 and runs minimized). A temporary state log helps:
+   patches.txt `818D1AAC before shoes_dbg_state(c->r[3], c->r[4], c->lr);` with a small logger in shoes_gear.c
+   (removed before commit).
+2. In code: when a shoes racer is in state 1 and the countdown reaches GO, set +0x102A (patch in f_81872A6C or
+   a per-frame check in `shoes_gear_frame`); skip the 5 -> 6 hop (or keep him grounded) so there is no board
+   jump; lock stick movement in rr_run.c until GO; buffer a boost press for GO.
+3. Stance from the countdown start (rr_anim stance currently starts late).
+4. Energy floor (milestone 7): when air reaches 0 a shoes racer keeps running (find the air value and the
+   "out of air" state switch; clamp for shoes racers only).
+5. Regression: same route without the RIGHT press must give frames identical to main's build.
+6. Desktop shortcut "Play Sonic's Shoes - Test Build" -> `.local/sonics-shoes/build/host-mingw/sonicriders.exe`
+   (no developer variables); keep the old "Play Running Sonic.bat" as the fallback; user instructions in the
+   Checkpoint 1 format of the spec.
+7. Sprites (old step 5): name/picture for gear 41 still collide with Sonic's default (u16 table 0x819D37F8,
+   index gear-1, or 40+char for gear 0).
 
 ## Animation coverage table (spec §8). Keep current.
 
