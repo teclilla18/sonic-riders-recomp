@@ -1,0 +1,8 @@
+# REL data objects the recompiler places elsewhere (tools/recomp/gcrecomp.py, _load_moves):
+# FROM SIZE TO CAPACITY NAME (hex). Every relocation into [FROM, FROM+SIZE) points to the same offset at TO; the
+# runtime copies the linked bytes there (loader.c) and may append records (shoes_gear.c). TO lies in the free
+# guest RAM above the REL bss (bss ends 81AB9A74; RAM is backed to 81C00000).
+# Extreme Gear table: 41 records of 0x1D0 -> room for 64 (Sonic's Shoes).
+819EA240 4A90 81AC0000 7400 gear_table
+# Player Entry gear selector: 54 entries (u16 model/flag index, s16 character) -> room for 128.
+819D55F8 D8 81AC8000 200 gear_selector

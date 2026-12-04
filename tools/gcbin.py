@@ -96,9 +96,10 @@ class Rel:
                 addrs[i] = bss_addr
         return addrs, bss_addr, bss_addr + self.bss_size
 
-    def link(self, base, dol_resolve=lambda sec, add: add):
+    def link(self, base, dol_resolve=lambda sec, add: add, retarget=lambda target: target):
         """Return (image bytes from base up to fix_size, section addrs, bss addr, applied relocs).
-        Module-0 (DOL) targets are absolute addresses in the addend."""
+        Module-0 (DOL) targets are absolute addresses in the addend. `retarget` maps a module-internal
+        target to its final address (data moved elsewhere, gcrecomp.py moves.txt)."""
         addrs, bss_addr, _ = self.layout(base)
         img = bytearray(self.raw[:self.fix_size])
         applied = []
@@ -106,7 +107,7 @@ class Rel:
             where = addrs[sec] + off
             p = where - base
             if mod == self.id:
-                target = (addrs[tsec] + add) & 0xFFFFFFFF
+                target = retarget((addrs[tsec] + add) & 0xFFFFFFFF)
             elif mod == 0:
                 target = dol_resolve(tsec, add) & 0xFFFFFFFF
             else:

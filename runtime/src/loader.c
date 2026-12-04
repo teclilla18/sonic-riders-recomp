@@ -6,6 +6,8 @@
 #include "recomp_table.h"
 #include "runtime.h"
 
+void rel_moves_linked(void);  /* shoes_gear.c: records appended to moved tables */
+
 static uint32_t be32(const uint8_t* p) { return (uint32_t)p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3]; }
 static uint16_t be16(const uint8_t* p) { return (uint16_t)(p[0] << 8 | p[1]); }
 static void put32(uint8_t* p, uint32_t v) { p[0] = v >> 24; p[1] = v >> 16; p[2] = v >> 8; p[3] = v; }
@@ -26,6 +28,13 @@ static void load_dol(void) {
      * pieces), so clearing it would wipe initialized small data. MEM1 was zeroed before loading,
      * and __init_data clears the real bss sections from _bss_init_info. */
     rt_log("[load] main.dol: entry %08X, bss %08X+%X", be32(dh + 0xE0), bss, bss_size);
+}
+
+/* data the recompiler moved (gcrecomp.py moves.txt): the same mapping as the generated code */
+static uint32_t rel_retarget(uint32_t t) {
+    for (unsigned i = 0; i < g_data_move_count; i++)
+        if (t - g_data_moves[i].from < g_data_moves[i].size) return t - g_data_moves[i].from + g_data_moves[i].to;
+    return t;
 }
 
 /* OSLink for a module at a fixed base; module 0 (the DOL) targets are absolute addends */
@@ -55,7 +64,7 @@ static void link_rel(const uint8_t* rel, uint32_t rel_size) {
             cur += o;
             if (t == 201) continue;                      /* R_DOLPHIN_NOP */
             uint32_t where = sec_addr[sec] + cur;
-            uint32_t target = mod == id ? sec_addr[ts] + add : add;
+            uint32_t target = mod == id ? rel_retarget(sec_addr[ts] + add) : add;
             uint8_t* q = mem_phys(where);
             switch (t) {
             case 1: put32(q, target); break;                                          /* ADDR32 */
@@ -72,6 +81,16 @@ static void link_rel(const uint8_t* rel, uint32_t rel_size) {
         }
     }
     rt_log("[load] _Main.rel linked at %08X (bss %08X+%X), %u relocations", base, g_rel_bss, g_rel_bss_size, applied);
+    /* moved objects: their linked bytes at the new place (the old copy stays, unused); room after them zeroed */
+    for (unsigned i = 0; i < g_data_move_count; i++) {
+        const RecompMove* m = &g_data_moves[i];
+        if (m->to < g_rel_bss + g_rel_bss_size || m->to + m->cap > 0x80000000u + GUEST_RAM_SIZE)
+            rt_fatal("moved data %08X -> %08X outside the free area", m->from, m->to);
+        memset(mem_phys(m->to), 0, m->cap);
+        memcpy(mem_phys(m->to), mem_phys(m->from), m->size);
+        rt_log("[load] data %08X+%X moved to %08X (room %X)", m->from, m->size, m->to, m->cap);
+    }
+    rel_moves_linked();
 }
 
 void load_game(void) {
