@@ -60,8 +60,16 @@ PROGRAMS_DK = (("gx_vert", "gx", "vert", "#define XF_UBO 1\n"), ("gx_frag", "gx"
 PRELUDE_VK = ("#version 460\n#define ATTR(n) layout(location = n)\n#define VARY(n) layout(location = n)\n"
               "#define SAMPLER(n) layout(set = 1, binding = n)\n#define BIND_UBO , set = 0, binding = 0\n"
               "#define BIND_UBO1 , set = 0, binding = 1\n#define CLIP_Y 1.0\n#define DEBUG_SHOW_ALPHA 0\n#define DEBUG_TEV 0\n"
-              "#define DEPTH_ZERO_ONE 1\n#define XFM_WORD(i) 0u\n#define gl_VertexID gl_VertexIndex\n")
-PROGRAMS_VK = (("gx_vert", "gx", "vert", "#define XF_UBO 1\n"), ("gx_frag", "gx", "frag", "#define GX_INDIRECT 0\n"),
+              "#define DEPTH_ZERO_ONE 1\n#define XFM_WORD(i) 0u\n#define gl_VertexID gl_VertexIndex\n"
+              "#define GX_FS_PRECOMP 1\n#define GX_FS_MEDIUMP 1\n")
+PROGRAMS_VK = (("gx_vert", "gx", "vert", "#define XF_UBO 1\n#define GX_VS_PRECOMP_FOV 1\n"),
+               ("gx_vert_2d", "gx", "vert", "#define XF_UBO 1\n#define GX_VS_PRECOMP_FOV 1\n#define GX_VS_NOLIGHT 1\n#define GX_VS_NODUALTEX 1\n#define GX_VS_MAXTEX2 1\n"),
+               ("gx_vert_lit1_diff", "gx", "vert", "#define XF_UBO 1\n#define GX_VS_PRECOMP_FOV 1\n#define GX_VS_MAXCHAN1 1\n#define GX_VS_NOALPHALIGHT 1\n#define GX_VS_DIFFONLY 1\n#define GX_VS_NODUALTEX 1\n#define GX_VS_MAXTEX2 1\n"),
+               ("gx_vert_lit1", "gx", "vert", "#define XF_UBO 1\n#define GX_VS_PRECOMP_FOV 1\n#define GX_VS_MAXCHAN1 1\n#define GX_VS_NOALPHALIGHT 1\n#define GX_VS_NODUALTEX 1\n#define GX_VS_MAXTEX2 1\n"),
+               ("gx_vert_lit2_2t", "gx", "vert", "#define XF_UBO 1\n#define GX_VS_PRECOMP_FOV 1\n#define GX_VS_NOALPHALIGHT 1\n#define GX_VS_NODUALTEX 1\n#define GX_VS_MAXTEX2 1\n"),
+               ("gx_vert_lit2_full", "gx", "vert", "#define XF_UBO 1\n#define GX_VS_PRECOMP_FOV 1\n#define GX_VS_NOALPHALIGHT 1\n"),
+               ("gx_vert_unlit", "gx", "vert", "#define XF_UBO 1\n#define GX_VS_PRECOMP_FOV 1\n#define GX_VS_NOLIGHT 1\n"),
+               ("gx_frag", "gx", "frag", "#define GX_INDIRECT 0\n"),
                ("gx_frag_ind", "gx", "frag", "#define GX_INDIRECT 1\n"),
                ("gx_frag_single", "gx", "frag", "#define GX_INDIRECT 0\n#define GX_SINGLE_SOURCE 1\n"),
                ("gx_frag_ind_single", "gx", "frag", "#define GX_INDIRECT 1\n#define GX_SINGLE_SOURCE 1\n"),
