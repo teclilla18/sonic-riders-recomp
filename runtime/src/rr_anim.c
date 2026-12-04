@@ -408,7 +408,7 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     if (getenv("SR_RRANIM_FEET") && n > 68) {  /* diagnostics: ankles and toes, model space relative to the root base */
         Mtx bi, a1, a2, t1, t2;
         if (m_inv(bi, base)) {
-            m_mul(a1, bi, g_mw[63]); m_mul(a2, bi, g_mw[68]); m_mul(t1, bi, g_mw[64]); m_mul(t2, bi, g_mw[69]);
+            m_mul(a1, bi, g_mw[62]); m_mul(a2, bi, g_mw[67]); m_mul(t1, bi, g_mw[64]); m_mul(t2, bi, g_mw[69]);
             rt_log("[feet] step %u A ankle %.2f %.2f %.2f toe %.2f %.2f %.2f | B ankle %.2f %.2f %.2f toe %.2f %.2f %.2f",
                    ld32(STEP_COUNTER), a1[0][3], a1[1][3], a1[2][3], t1[0][3], t1[1][3], t1[2][3], a2[0][3], a2[1][3],
                    a2[2][3], t2[0][3], t2[1][3], t2[2][3]);

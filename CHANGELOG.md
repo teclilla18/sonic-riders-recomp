@@ -1,5 +1,9 @@
 # Changelog
 
+## Running Shoes prototype (unreleased PC branch)
+
+- Sonic's stride lengthens into a sprint as he gains speed. Boost pulls his arms in and lowers his stance.
+
 ## v0.12.1 Android No-PC downloads (2026-12-02)
 
 - The 64-bit installer supports v0.12.1 crossplay and builds from your disc image on the phone. Updating keeps your disc, saves, settings and mods.

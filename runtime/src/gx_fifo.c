@@ -302,7 +302,7 @@ extern int g_dff_active;
 /* stream positions (bytes ever written to the GP stream, as the game thread wrote them): rr_anim.c marks where a
  * racer's override starts and ends; an indexed matrix load parsed between the two marks takes its matrices (the
  * GP thread parses later than the game thread writes, so a flag set on the game thread would be wrong here) */
-static uint64_t g_stream_w;     /* game thread: bytes sent out in bursts */
+static uint64_t g_stream_w;     /* game thread: bytes submitted to the GP parser */
 static uint64_t g_fed;          /* GP side: bytes fed to the parser */
 static uint64_t g_cmd_pos;      /* GP side: stream position of the top-level command being run */
 static uint64_t g_parse_base;   /* GP side: stream position of g_pend[0] */
@@ -682,9 +682,17 @@ static void pipe_write(uint32_t v, int size) {
 }
 
 uint64_t gx_cmd_pos(void) { return g_cmd_pos; }
-uint64_t gx_stream_pos(void) { return g_stream_w + (uint64_t)g_wg_n; }  /* game thread: the next byte's position */
+uint64_t gx_stream_pos(void) {
+    return g_stream_w + ((CP_CR & 0x11) == 0x11 ? (unsigned)g_wg_n : 0);
+}
+/* Keep the producer's draw boundaries in the same byte stream as gx_cmd_pos().
+ * Host markers reach the parser. Bursts recorded into a display list only reach RAM. */
+static void gp_submit(const uint8_t* data, size_t size) {
+    g_stream_w += size;
+    if (g_gx_async) ring_push(data, size);
+    else gp_feed(data, size);
+}
 static void burst_out(const uint8_t* gp, int size) {
-    g_stream_w += (uint64_t)size;
     const uint8_t* b = gp;  /* what RAM gets: the game's bytes */
     uint8_t ram[36];
     if (g_wg_nfix) {
@@ -717,8 +725,7 @@ static void burst_out(const uint8_t* gp, int size) {
         }
     }
     if ((CP_CR & 0x11) == 0x11) {  /* GP read enable + linked: immediate mode */
-        if (g_gx_async) ring_push(gp, (size_t)size);
-        else gp_feed(gp, (size_t)size);
+        gp_submit(gp, (size_t)size);
     }
 }
 
@@ -803,8 +810,7 @@ void gx_pipe_idle(void) { pipe_flush(); }
 static void gx_presentation_tag(uint8_t reg, unsigned tag) {
     const uint8_t marker[] = {0x10, 0, 0, 0x10, reg, 0, 0, 0, (uint8_t)tag};
     pipe_flush();
-    if (g_gx_async) ring_push(marker, sizeof marker);
-    else gp_feed(marker, sizeof marker);
+    gp_submit(marker, sizeof marker);
 }
 
 void gx_solo_hud_tag(unsigned tag) { gx_presentation_tag(GX_XR_HUD_SEAT, tag); }
@@ -824,8 +830,7 @@ void gx_hudtask_check(uint32_t target) {
     const uint8_t marker[] = {0x10, 0, 0, 0x10, 0x78, (uint8_t)(target >> 24), (uint8_t)(target >> 16),
                               (uint8_t)(target >> 8), (uint8_t)target};
     pipe_flush();
-    if (g_gx_async) ring_push(marker, sizeof marker);
-    else gp_feed(marker, sizeof marker);
+    gp_submit(marker, sizeof marker);
 }
 
 /* the CPU FIFO's bounds (PI FIFO base / end, physical): gx_dff.c */

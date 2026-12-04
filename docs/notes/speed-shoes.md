@@ -31,7 +31,7 @@ and an original run cycle (short captures or a test build).
   parses the FIFO on its own thread, so a swap must happen in the write-gather pipe on the game thread.
 - Sonic's race model: 71 nodes, 36 palette entries. 0 root, 1-2 gear (board = palette 0), 3 body root (y = board
   deck), 4 pelvis, 6-7 spine, 8 chest, 9 head (10-29 head / quills), 30 / 40 clavicles, 31-33 / 41-43 arm, 34-39 /
-  44-49 fingers, 50-59 back quills, 60 / 65 hip, 61 / 66 thigh, 62 / 67 knee, 63 / 68 ankle, 64 / 69 toe. Bones
+  44-49 fingers, 50-59 back quills, 60 / 65 hip, 61 / 66 knee, 62 / 67 ankle, 63 / 68 forefoot, 64 / 69 toe tip. Bones
   point along local +X. Model space: +Y up, +Z forward.
 - Racer fields read: +0xAAC speed (x216 = km/h), +0xA28 bit 0x400 boosting, +0x1034 state, +0x764 animation id,
   +0xBA character, +0xBB gear. Step counter 8021BB64.
@@ -66,6 +66,22 @@ compare a frame at the same step (`SR_DETCLOCK=1`) with the feature off.
    for commands between the skinning and the end of that racer's draw task (`rr_anim_skin_map`, stream positions
    like the matrix Windows; one pointer test per attribute otherwise).
 
+6. Ground gaits in `rr_run.c` share a stride phase. At a standstill the phase stops. Up to 115 km/h the arms
+   counter-swing more and cadence builds gradually. From 110 to 165 km/h the legs reach farther, the heels
+   recover higher and the torso leans into the sprint. The game's boost bit pulls the arms in, lowers the
+   hips and quickens the stride. Both transitions ease over game steps, including when boost ends mid-stride.
+   For a side-view comparison in Metal City, extend the scripted race input with `8610:B,8670:-B` and set
+   `SR_CAMERA=5`. Capture frames 8580/8584/8588/8592 for the sprint and 8632/8636/8640/8644 for boost.
+   Use the same inputs and camera for both runs. Check the shoes, gloves and torso together in successive frames.
+
+7. The skin copy and indexed matrix loads use positions in the GP command stream. `gp_submit` counts each byte
+   that the GP receives, including host HUD markers. Display-list recording goes only to RAM. Counting those
+   writes or overlooking the markers shifts the draw boundaries and lets a skinned mesh keep its riding pose.
+
+8. The two-bone leg solve ends at the ankle. The next joint is low and forward inside the shoe, and the terminal
+   node is at the toe. Treating the forefoot as the ankle folded the shoe when the knee bent. Grounded poses
+   turn the whole shoe toward the track and lift the heel for toe-off. The foot follows the shin in the air.
+
 ## Test variables (PC; see also docs/notes/debug-variables.md)
 
 `SR_RRANIM=1` turns it on (racer 0 only for now). `SR_RRRUN=0` keeps the game's pose (only test edits);
@@ -75,14 +91,14 @@ self-test; `SR_RRANIM_DUMP=1` node list (local only, never committed).
 
 ## Phases
 
-R0 hook research [done], R1 skeleton map [done for Sonic], P1 arms-back run [in progress], P2 sprint + boost run,
+R0 hook research [done], R1 skeleton map [done for Sonic], P1 arms-back run and P2 sprint + boost run [implemented on PC],
 P3 editor + format (Track G3-G6), P4 gear registration (Track E), P5 hold-to-boost + Boost Energy HUD, P6 all other
 states on foot, P7 boost presentation, P8 Blender (optional), P9 menus / icon, P10 balance, P11 editions (Track B
 capability), P12 multiplayer (gear rules synced as content; animation files cosmetic).
 
 ## Open
 
-- Tune the run from side views; then speed bands (jog / run / sprint / boost) and transitions.
+- Review the ground gaits in the offline playtest, especially foot contact and the hand position at boost speed.
 - Camera presets (render only, user question 2026-12-03 "graphics piled on top of each other"): 2D items the game
   places from its own camera (the "COM" name tags, other screen-space markers) stay where the game's camera would
   put them, and the side view (`SR_CAMERA=5`) can sit inside walls and pipes; the game still culls for its own

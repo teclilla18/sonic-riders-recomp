@@ -2874,3 +2874,15 @@ edits, builds, log deletion, rollout or release changes during this handoff.
 - [confirmed, PC, SR_DETCLOCK=1] RAMHASH feature on vs off: 0 of 8800 steps differ; frame 8580 on/off differs only
   around Sonic; countdown close-up (7620, SR_RRRUN_SPEED=160) and race frame show one whole running Sonic, no
   board. [uncertain] not played by the user; Switch / Android, split screen untested.
+
+## 2026-12-04 · Running Shoes sprint and boost (PC prototype)
+
+- Matched side views showed the gloves and shoes separating during the run at racing speed. The game thread
+  counted display-list recording as GP traffic and missed host HUD commands. Draw boundaries now use the
+  stream the parser actually receives. The leg solver also mistook the forefoot for the ankle and folded the shoe.
+- The run blends into a longer sprint from 110 to 165 km/h. The boost flag draws the arms in, lowers the hips
+  and quickens the stride. Both gaits share their phase through transitions.
+- [confirmed, offline PC] The Metal City route reached 155 km/h, boosted to 200 km/h, then took a ramp. The
+  on/off RAM hashes matched at all 8800 steps. In synchronous GP captures, the eight sprint and boost frames
+  differed only around Sonic and his board. Threaded captures also varied elsewhere in repeated feature-off
+  runs, particularly during boost. [uncertain] Player feel and other platforms still need playtesting.
