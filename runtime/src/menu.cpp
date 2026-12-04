@@ -1629,6 +1629,34 @@ void fps_counter() {
     dl->AddText(ImVec2(16, 12), IM_COL32(255, 210, 46, 255), t);
 }
 
+/* Sonic's Shoes in Player Entry (shoes_gear.c): its name and description while a player's choice is on it.
+ * The game's own name and picture sprites for the new gear still show its default gear's. */
+extern "C" int shoes_entry_mask(void);
+static int g_shoes_shown_mask;
+static void shoes_box() {
+    int m = g_shoes_shown_mask;
+    if (!m) return;
+    char who[64] = "";
+    int n = 0;
+    for (int i = 0; i < 8; i++)
+        if (m & 1 << i) n += snprintf(who + n, sizeof who - (size_t)n, "%sP%d", n ? ", " : "", i + 1);
+    const char* title = "Sonic's Shoes";
+    const char* line1 = "Sonic doesn't need Extreme Gear to prove he's the fastest thing alive.";
+    const char* line2 = "He runs on foot: push the stick up to run, B to boost. Auto Accelerate: F1 > Gameplay.";
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    float fs = ImGui::GetFontSize() * 1.15f, lh = fs + 6;
+    ImVec2 t1 = ImGui::GetFont()->CalcTextSizeA(fs, 1e9f, 0, line1), t2 = ImGui::GetFont()->CalcTextSizeA(fs, 1e9f, 0, line2);
+    float w = (t1.x > t2.x ? t1.x : t2.x) + 40, h = lh * 3 + 20;
+    float x0 = (OVERLAY_W - w) / 2, y0 = OVERLAY_H - h - 70;
+    dl->AddRectFilled(ImVec2(x0, y0), ImVec2(x0 + w, y0 + h), IM_COL32(2, 10, 40, 215), 10.0f);
+    dl->AddRect(ImVec2(x0, y0), ImVec2(x0 + w, y0 + h), IM_COL32(50, 118, 255, 230), 10.0f, 0, 2.0f);
+    dl->AddText(ImGui::GetFont(), fs * 1.2f, ImVec2(x0 + 20, y0 + 8), IM_COL32(255, 210, 46, 255), title);
+    ImVec2 tt = ImGui::GetFont()->CalcTextSizeA(fs * 1.2f, 1e9f, 0, title);
+    dl->AddText(ImGui::GetFont(), fs, ImVec2(x0 + 30 + tt.x, y0 + 8 + (tt.y - fs)), IM_COL32(160, 190, 255, 255), who);
+    dl->AddText(ImGui::GetFont(), fs, ImVec2(x0 + 20, y0 + 10 + lh * 1.2f), IM_COL32(255, 255, 255, 255), line1);
+    dl->AddText(ImGui::GetFont(), fs, ImVec2(x0 + 20, y0 + 10 + lh * 2.2f), IM_COL32(200, 215, 255, 255), line2);
+}
+
 static int g_conn_shown_key = -1;
 static int conn_key_now() {  /* what the indicator shows, as one number; -1 = nothing */
     int rtt, delay, level, bars;
@@ -1977,6 +2005,7 @@ void frame() {
         if (g_open) settings_window();
         fps_counter();
         connection_box();
+        shoes_box();
         vote_box();
         banner_box();
     }
@@ -2389,11 +2418,14 @@ const uint8_t* overlay_image(unsigned* version, int box[4]) {
     int conn = conn_key_now();
     bool conn_changed = conn != g_conn_shown_key;
     g_conn_shown_key = conn;
+    int shoes_m = online ? 0 : shoes_entry_mask();
+    conn_changed = conn_changed || shoes_m != g_shoes_shown_mask;
+    g_shoes_shown_mask = shoes_m;
     int vote = netplay_vote_key();
     conn_changed = conn_changed || vote != g_vote_shown_key;
     g_vote_shown_key = vote;
     bool shown = g_open || g_chat_open || g_chat_notice || g_settings.show_fps || g_banner[0] || g_join_notice[0] ||
-                 online || conn >= 0 || vote >= 0;
+                 online || conn >= 0 || vote >= 0 || shoes_m;
 #ifdef __ANDROID__
     static bool was_bubble;
     const bool bubble = chat_bubble_visible();

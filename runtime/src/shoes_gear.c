@@ -63,6 +63,10 @@ void rel_moves_linked(void) {
     uint32_t dst = table + n * GEAR_REC;
     memcpy(mem_phys(dst), mem_phys(table + (uint32_t)src * GEAR_REC), GEAR_REC);
     st32(dst + 0x00, 1u);                 /* Sonic only */
+    /* type 0 (board) for now: with type 1 the game draws some of Sonic's rigid parts (head, quills) in its own
+     * skating pose over rr-anim's running pose [PC, 2026-12-04]. The skate's stats stay; inheriting the skate
+     * tricks (Checkpoint 2) needs that draw path solved first. */
+    st8(dst + 0x04, 0);
     st8(dst + 0x05, (uint8_t)(top + 1));  /* own model / flag index */
     st16(dst + 0x06, 0);                  /* no shop cost */
     st8(dst + 0xC8 + 0x81, 0);            /* exhaust trails: none while cruising */
@@ -86,7 +90,9 @@ void rel_moves_linked(void) {
 }
 
 /* once a presented frame after the REL is linked: the shoes are owned from the start (in memory) */
+static volatile unsigned g_seen_frame[8], g_frames;
 void shoes_gear_frame(void) {
+    g_frames++;
     if (g_shoes < 0) return;
     uint32_t a = GAME_GEAR_STATUS + (uint32_t)g_flag;
     if (!(ld8(a) & 1)) st8(a, (uint8_t)(ld8(a) | 1));
@@ -99,7 +105,8 @@ int shoes_racer_on(uint32_t racer) {
 
 /* config patches.txt, the SDK's path lookup (DVDConvertPathToEntrynum): a racer file named after the shoes' model
  * number, "P" + character letter + two digits (+ "M" for the CPU / multiplayer version), is rewritten in place
- * (same length) to the cloned skate's number, so the shoes wear that skate's model until they get their own. */
+ * (same length) to "00", the character's own default gear file: Sonic with his real shoes (the board is hidden
+ * by rr-anim). The skate model files break the CPU-skinned body when rr-anim poses it [PC, 2026-12-04]. */
 void shoes_path(uint32_t name) {
     if (g_shoes < 0 || (name & 0xC0000000u) != 0x80000000u) return;
     char s[32];
@@ -114,9 +121,25 @@ void shoes_path(uint32_t name) {
     char was[8];
     memcpy(was, s + b, (size_t)len);
     was[len] = 0;
-    st8(name + (uint32_t)b + 2, (uint8_t)('0' + g_clone_model / 10));
-    st8(name + (uint32_t)b + 3, (uint8_t)('0' + g_clone_model % 10));
+    st8(name + (uint32_t)b + 2, '0');  /* the character's own default file: his real shoes, no skates */
+    st8(name + (uint32_t)b + 3, '0');
     static int logged;
-    if (logged++ < 16) rt_log("[shoes] file %s served as the cloned skate's %c%c%02d%s", was, s[b], s[b + 1], g_clone_model,
+    if (logged++ < 16) rt_log("[shoes] file %s served as the character's own %c%c00%s", was, s[b], s[b + 1],
                                len == 5 ? "M" : "");
+}
+
+/* Player Entry (patches.txt: the gear card and the model preview of a racer, each frame). The overlay (menu.cpp) shows the shoes'
+ * name and description while any player's choice is on them; the game's own name and picture sprites for the
+ * new gear are still its default gear's. */
+void shoes_entry_seen(uint32_t racer) {
+    uint32_t d = racer - GAME_PLAYERS;
+    if (d >= 8 * GAME_PLAYER_SIZE || d % GAME_PLAYER_SIZE || !shoes_racer_on(racer)) return;
+    g_seen_frame[d / GAME_PLAYER_SIZE] = g_frames + 1;
+}
+/* render thread: bit i = player i's choice is on the shoes (seen in the last few presented frames) */
+int shoes_entry_mask(void) {
+    int m = 0;
+    for (int i = 0; i < 8; i++)
+        if (g_seen_frame[i] && g_frames + 1 - g_seen_frame[i] < 4) m |= 1 << i;
+    return m;
 }

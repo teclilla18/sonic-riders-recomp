@@ -356,3 +356,9 @@ decl void online_result_begin(unsigned racer_index);
 # A racer file named after the shoes' model number (P<letter><NN>[M]) is served from the cloned skate's file.
 decl void shoes_path(uint32_t name);
 80012EA8 before shoes_path(c->r[3]);
+# Player Entry's per-frame model preview of a racer (f_81941020; at 81941060 r31 = the racer): the overlay shows the
+# shoes' own name and description while a player's choice is on them (their sprites are still the default's).
+decl void shoes_entry_seen(uint32_t racer);
+81941060 before shoes_entry_seen(c->r[31]);
+# ... and the gear card while the choice is being made (f_81940770; at 81940830 r4 = the racer)
+81940830 before shoes_entry_seen(c->r[4]);
