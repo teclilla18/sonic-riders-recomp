@@ -70,6 +70,6 @@ export SR_VK_HEIGHT=1080
 clear
 exit 0
 ```
-- **Controllers & In-Game Menu:** Native SDL2 `GameController` support for up to 4 players. Hold **Select / Back** on Controller 1 (or press **F1** on a keyboard) to open the settings overlay — you can switch internal resolution (`1x` / `1.25x` / `1.5x`), lock **`30 fps (full speed)`** for flat frame pacing, adjust aspect ratio, and remap buttons.
-- **FSR Note:** Keep Sharpness (FSR 1.0) at `0%` on Raspberry Pi 4 — `EASU + RCAS` adds `~23 ms` on V3D 4.2, making `1.0x + FSR` slower than native `1.5x` bilinear.
+- **Controllers & In-Game Menu:** Native SDL2 `GameController` support for up to 4 players. Hold **Select / Back** on Controller 1 (or press **F1** on a keyboard) to open the settings overlay — switch internal resolution live (`1x` / `1.25x` / `1.5x` / `2x`), lock **`30 fps (full speed)`** for flat frame pacing, adjust aspect ratio, and remap buttons. Press **Select + Start** anytime to cleanly exit back to EmulationStation / RetroPie.
+- **Recommended Pi 4 Settings:** **`1.25x`** internal resolution (4:3, bilinear output to 1080p) with Sharpness (FSR 1.0) at **`0%`** offers the best balance of crispness and smooth gameplay on Raspberry Pi 4 (`EASU + RCAS` adds `~23 ms` on V3D 4.2, so keep FSR off).
 - **Optional Overclock Tip (requires active cooling):** In `/boot/firmware/config.txt`, `arm_freq=2100`, `v3d_freq=750`, and `core_freq=750` (avoid raising `gpu_freq` so H.264 stays at stock clocks) yields +30–36% GPU throughput on V3D 4.2.

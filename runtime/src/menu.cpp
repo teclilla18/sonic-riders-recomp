@@ -50,7 +50,7 @@ const char* ios_bundle_id(void); /* ios_scene.m */
 #endif
 /* picture options (Display tab): each one shows only on platforms whose renderer does it
  * (docs/notes/picture-options-port.md). PC and Linux: render_gl.c has them all. */
-#if !defined(__SWITCH__) && !defined(SR_PHONE)
+#if !defined(__SWITCH__) && !defined(SR_PHONE) && !defined(SR_LINUX_VK)
 #define PIC_SCALE_SLIDER 1  /* 1x-4x */
 #define PIC_MSAA 1
 #define PIC_FSR 1
@@ -65,7 +65,7 @@ const char* ios_bundle_id(void); /* ios_scene.m */
 #define PIC_BLOOM 1
 #define PIC_GRADE 1
 #endif
-#if defined(__ANDROID__) || defined(SR_IOS)  /* render_vk.c (iOS: the same renderer on MoltenVK) */
+#if defined(__ANDROID__) || defined(SR_IOS) || defined(SR_LINUX_VK)  /* render_vk.c */
 #define PIC_RES_RADIO 1
 #define PIC_FSR 1
 #define PIC_BLOOM 1
