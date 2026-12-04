@@ -382,7 +382,7 @@ with open(os.path.join(ROOT, "build.ninja"), "w") as f:
         shader_src += ["runtime/shaders/vk_quad.vert", "runtime/shaders/vk_tex.frag", "runtime/shaders/vk_fill.frag",
                        "runtime/shaders/vk_touch.frag", "runtime/shaders/vk_bright.frag", "runtime/shaders/vk_blur.frag",
                        "runtime/shaders/vk_grade.frag", "runtime/shaders/vk_easu.frag", "runtime/shaders/vk_rcas.frag"]
-        n.rule("shaders", "%s tools/embed_shaders.py spv $out %s %s/shaders" % (py, glslc, OUT), description="GLSLC $out")
+        n.rule("shaders", "%s tools/embed_shaders.py spv %s$out %s %s/shaders" % (py, "--linux-vk " if host_vk else "", glslc, OUT), description="GLSLC $out")
         icons_h = None
         if not host_vk:
             # the touch controls' pictures (android/touch_icons; order = TOUCH_IMG_* in touch_android.h)
@@ -418,7 +418,7 @@ with open(os.path.join(ROOT, "build.ninja"), "w") as f:
         # the same specialized fragment shaders as SPIR-V (keys: config/GXEE8P/shader_keys.txt + build/shaderkeys/)
         key_files = ["config/GXEE8P/shader_keys.txt"] if android_runtime_only else shader_key_files()
         spec_h = OUT + "/gen/gx_spec_spv.h"
-        n.rule("specshaders", "%s tools/gen_shaders.py --vk $out %s %s/spec $in_keys" % (py, glslc, OUT),
+        n.rule("specshaders", "%s tools/gen_shaders.py --vk %s$out %s %s/spec $in_keys" % (py, "--linux-vk " if host_vk else "", glslc, OUT),
                description="SPEC $out")
         n.build(spec_h, "specshaders", ["tools/gen_shaders.py", "tools/embed_shaders.py", "runtime/shaders/gx.frag",
                                         "runtime/shaders/gx_common.glsl", "runtime/shaders/gx_light.glsl"] + key_files,

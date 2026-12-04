@@ -1549,12 +1549,14 @@ static void device_setup(void) {
 
     /* shaders */
     g_sm_vs = shader(k_gx_vert_spv, sizeof k_gx_vert_spv);
+#ifdef SR_LINUX_VK
     g_sm_vs_2d = shader(k_gx_vert_2d_spv, sizeof k_gx_vert_2d_spv);
     g_sm_vs_lit1_diff = shader(k_gx_vert_lit1_diff_spv, sizeof k_gx_vert_lit1_diff_spv);
     g_sm_vs_lit1 = shader(k_gx_vert_lit1_spv, sizeof k_gx_vert_lit1_spv);
     g_sm_vs_lit2_2t = shader(k_gx_vert_lit2_2t_spv, sizeof k_gx_vert_lit2_2t_spv);
     g_sm_vs_lit2_full = shader(k_gx_vert_lit2_full_spv, sizeof k_gx_vert_lit2_full_spv);
     g_sm_vs_unlit = shader(k_gx_vert_unlit_spv, sizeof k_gx_vert_unlit_spv);
+#endif
     g_sm_fs_single = shader(k_gx_frag_single_spv, sizeof k_gx_frag_single_spv);
     g_sm_fs_ind_single = shader(k_gx_frag_ind_single_spv, sizeof k_gx_frag_ind_single_spv);
     if (g_dual_src) {
@@ -1581,19 +1583,28 @@ static void device_setup(void) {
         for (int j = 0; j < i; j++) dup |= (k_spec_keys[j] & SPEC_TAG_MASK) == (k_spec_keys[i] & SPEC_TAG_MASK);
         if (!dup) {
             g_spec_single_sm[i] = shader(k_spec_single_spv + k_spec_single_off[i], (size_t)k_spec_single_words[i] * 4);
+#ifdef SR_LINUX_VK
             g_spec_single_nofog_sm[i] = shader(k_spec_single_nofog_spv + k_spec_single_nofog_off[i], (size_t)k_spec_single_nofog_words[i] * 4);
             g_spec_single_linfog_sm[i] = shader(k_spec_single_linfog_spv + k_spec_single_linfog_off[i], (size_t)k_spec_single_linfog_words[i] * 4);
+#endif
             if (g_dual_src) {
                 g_spec_sm[i] = shader(k_spec_spv + k_spec_off[i], (size_t)k_spec_words[i] * 4);
+#ifdef SR_LINUX_VK
                 g_spec_nofog_sm[i] = shader(k_spec_nofog_spv + k_spec_nofog_off[i], (size_t)k_spec_nofog_words[i] * 4);
+#endif
             } else {
                 g_spec_sm[i] = g_spec_single_sm[i];
                 g_spec_alpha_sm[i] = shader(k_spec_alpha_spv + k_spec_alpha_off[i], (size_t)k_spec_alpha_words[i] * 4);
             }
         }
     }
+#ifdef SR_LINUX_VK
     rt_log("[vk] %d specialized fragment shaders (+no-fog, +single-src, +lin-fog) + 7 vertex shader variants%s",
            GX_SPEC_COUNT, g_spec_on ? "" : g_mali_safe ? " (off: Mali safe mode)" : " (off: SR_NOSPEC)");
+#else
+    rt_log("[vk] %d specialized fragment shaders%s",
+           GX_SPEC_COUNT, g_spec_on ? "" : g_mali_safe ? " (off: Mali safe mode)" : " (off: SR_NOSPEC)");
+#endif
 
     /* descriptor layouts */
     VkDescriptorSetLayoutBinding ub[2] = {
@@ -1926,6 +1937,7 @@ static void quad(int kind, int target, VkColorComponentFlags mask, VkImageView t
 /* ---------------------------------------------------------------- per-draw state */
 static float f32(uint32_t u) { float f; memcpy(&f, &u, 4); return f; }
 
+#ifdef SR_LINUX_VK
 /* choose the leanest vertex shader variant that matches the current XF state (100% equivalent).
  * When pt_id_ok is set, XF post-matrix 61 (GX_PTIDENTITY at 0x5F4) was verified to be 3x4 identity,
  * so dual_tex with post==61 and normalize==0 is a provable no-op (true for 96% of Sonic Riders draws). */
@@ -1965,13 +1977,19 @@ static uint64_t vs_variant_bits(const GxUniforms* u, int pt_id_ok, int* out_proj
     }
     return 0;
 }
+#endif
 
 /* the specialized shader's pipeline-key bits for a state (0: the ubershader) */
 static uint64_t spec_bits(const GxUniforms* u, int pt_id_ok) {
+#ifdef SR_LINUX_VK
     int proj_tex = 1;
     uint64_t base = vs_variant_bits(u, pt_id_ok, &proj_tex);
     int need_dual = (((u->bp[0x42] >> 8) & 1u) != 0u) && (((u->bp[0x41] >> 4) & 1u) != 0u);
     if (!need_dual) base |= SINGLE_SRC_FLAG;
+#else
+    (void)pt_id_ok;
+    uint64_t base = 0;
+#endif
     if (!g_spec_on || !GX_SPEC_COUNT) return base;
     GxFragKey k;
     gx_frag_key(u->bp, &k);
@@ -1981,9 +1999,10 @@ static uint64_t spec_bits(const GxUniforms* u, int pt_id_ok) {
         if (k_spec_keys[mid] == k.hash) {
             if (!g_spec_sm[mid]) break;
             g_spec_hits++;
+            uint64_t ff = 0;
+#ifdef SR_LINUX_VK
             uint32_t f3 = u->bp[0xF1];
             uint32_t fsel = (f3 >> 21) & 7u;
-            uint64_t ff = 0;
             if (base & SINGLE_SRC_FLAG) {
                 if (!proj_tex) {
                     if (fsel == 0u && g_spec_single_nofog_sm[mid]) ff = NO_FOG_FLAG;
@@ -1992,6 +2011,7 @@ static uint64_t spec_bits(const GxUniforms* u, int pt_id_ok) {
             } else {
                 if (fsel == 0u && g_spec_nofog_sm[mid]) ff = NO_FOG_FLAG;
             }
+#endif
             return base | ff | SPEC_FLAG | (k.hash & SPEC_TAG_MASK) << SPEC_SHIFT;
         }
         if (k_spec_keys[mid] < k.hash) lo = mid + 1; else hi = mid - 1;
@@ -2969,12 +2989,15 @@ static void execute(GxFrame* f) {
     const uint32_t ustride = ((uint32_t)sizeof(GxUniforms) + align - 1) & ~(align - 1);
     int ubo_ok = f->nunis * ustride <= SLOT_UBO;
     if (ubo_ok) {
+#ifdef SR_LINUX_VK
         const float one_f = 1.0f;
         uint32_t one_u;
         memcpy(&one_u, &one_f, 4);
+#endif
         for (uint32_t i = 0; i < f->nunis; i++) {
             GxUniforms* dst = (GxUniforms*)(cpu + OFF_UBO + i * ustride);
             memcpy(dst, &f->unis[i], sizeof(GxUniforms));
+#ifdef SR_LINUX_VK
             if (dst->xfr[0x26] == 0u) {
                 float fs = f32(dst->xfr[0x7D]);
                 if (fs > 0.0f && fs != 1.0f) {
@@ -3040,6 +3063,7 @@ static void execute(GxFrame* f) {
                 };
                 memcpy(&dst->xfr[0x5C], fcv, 16);
             }
+#endif
         }
     }
 
