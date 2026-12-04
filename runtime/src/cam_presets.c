@@ -7,6 +7,10 @@
  * is the move "from where the game's camera is to where ours should be", which changes little from one frame to
  * the next (the GP thread may still be parsing the previous frame when a new D is published).
  *
+ * Right stick (C stick) looks around while it is held, in every preset: left / right swing the camera round the
+ * racer (full right = his right side), down looks back, up lifts the view; let go and it eases back to the
+ * preset's own place quickly and smoothly (first person turns the head instead of orbiting). Driving-game style.
+ *
  * SR_CAMERA=on turns the presets on (Y cycles, starting at the game's camera); SR_CAMERA=N (1-4) starts at
  * preset N (for tests). Off by default while this is a development aid. Only in races with one
  * view (split screen keeps the game's cameras). The game still culls with its own camera: far presets may show
@@ -30,6 +34,7 @@ static const float k_chase[CAM_N][4] = {
 
 static int g_env = -1;
 static int g_preset;
+static float g_yaw, g_pitch;  /* right-stick look-around, radians, smoothed */
 static uint16_t g_prev_buttons;
 
 /* D for the GP thread, double-buffered */
@@ -58,6 +63,57 @@ static void publish(const float m[3][4], int on) {
     atomic_store(&g_d_cur, n);
 }
 
+/* the right stick (C stick) -> look-around angles: the stick's direction picks where to look from (right = his right
+ * side, down = behind, up = a little higher); eased towards it while held, back to 0 on release */
+static void look_update(const GcPad* p, uint32_t step) {
+    static uint32_t last;
+    uint32_t n = step - last;
+    last = step;
+    if (n > 4) n = 1;
+    float sx = ((int)p->c_x - 128) / 100.0f, sy = ((int)p->c_y - 128) / 100.0f;
+    float mag = sqrtf(sx * sx + sy * sy);
+    float ty = 0, tp = 0, rate = 0.22f;  /* release: back to the preset in about a third of a second */
+    if (mag > 0.25f) {
+        if (mag > 1) mag = 1;
+        float m = (mag - 0.25f) / 0.75f;
+        ty = atan2f(sx, sy);                    /* up 0, right +90 degrees, down 180 (behind), left -90 */
+        if (sy > 0) tp = 0.45f * m * sy / mag;  /* up lifts the view */
+        rate = 0.18f;
+    }
+    for (uint32_t i = 0; i < n; i++) {
+        float d = ty - g_yaw;
+        while (d > 3.14159265f) d -= 6.2831853f;
+        while (d < -3.14159265f) d += 6.2831853f;
+        g_yaw += d * rate;
+        g_pitch += (tp - g_pitch) * rate;
+    }
+    if (g_yaw > 3.14159265f) g_yaw -= 6.2831853f;
+    if (g_yaw < -3.14159265f) g_yaw += 6.2831853f;
+    if (mag <= 0.25f && fabsf(g_yaw) < 2e-3f && fabsf(g_pitch) < 2e-3f) g_yaw = g_pitch = 0;
+}
+
+/* O: rotate the scene (view space) round pivot pv by the look-around angles: yaw round the racer's up, pitch round
+ * the side axis. sgn -1 = the camera orbits the pivot (the scene turns the other way), +1 = the camera turns in
+ * place at the pivot (first person) */
+static void orbit(float O[3][4], const float pv[3], const float up[3], const float fwd[3], float sgn) {
+    float side[3], qy[4], qp[4], q[4];
+    rr_cross(side, up, fwd);
+    rr_norm3(side);
+    rr_q_axis(qy, up, sgn * g_yaw);
+    rr_q_axis(qp, side, sgn * -g_pitch);
+    rr_q_mul(q, qy, qp);
+    float R[3][3];
+    for (int k = 0; k < 3; k++) {
+        float e[3] = {k == 0, k == 1, k == 2}, r[3];
+        rr_q_rotate(r, q, e);
+        for (int j = 0; j < 3; j++) R[j][k] = r[j];
+    }
+    for (int j = 0; j < 3; j++) {
+        for (int k = 0; k < 3; k++) O[j][k] = R[j][k];
+        O[j][3] = pv[j] - (R[j][0] * pv[0] + R[j][1] * pv[1] + R[j][2] * pv[2]);
+    }
+}
+
 /* rr_anim.c, at the first racer's draw (game thread): body and head in the game's view space, the racer's
  * up and forward (unit, view space), the body height in view units, and the step counter */
 void cam_presets_racer(const float body[3], const float head[3], const float up[3], const float fwd[3], float h,
@@ -73,7 +129,15 @@ void cam_presets_racer(const float body[3], const float head[3], const float up[
     g_prev_buttons = p.buttons;
     g_d_frame = step;
     static const float I[3][4] = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}};
-    if (g_preset == CAM_GAME || h <= 1e-6f) { publish(I, 0); return; }
+    look_update(&p, step);
+    if (h <= 1e-6f) { publish(I, 0); return; }
+    if (g_preset == CAM_GAME) {
+        if (fabsf(g_yaw) < 1e-3f && fabsf(g_pitch) < 1e-3f) { publish(I, 0); return; }
+        float O[3][4];
+        orbit(O, body, up, fwd, -1.0f);
+        publish(O, 1);
+        return;
+    }
 
     /* the forward direction, smoothed (it is in the game camera's space, which already follows the racer) */
     static float sf[3];
@@ -120,6 +184,14 @@ void cam_presets_racer(const float body[3], const float head[3], const float up[
     for (int r = 0; r < 3; r++) {
         for (int k = 0; k < 3; k++) D[r][k] = rows[r][k];
         D[r][3] = -rr_dot(rows[r], c);
+    }
+    if (fabsf(g_yaw) >= 1e-3f || fabsf(g_pitch) >= 1e-3f) {  /* look-around: orbit the scene round the pivot first */
+        float O[3][4], DO[3][4];
+        if (g_preset == CAM_FIRST) orbit(O, c, up, f, 1.0f);  /* turn the head: rotate round the eyes */
+        else orbit(O, body, up, f, -1.0f);
+        rr_m_mul(DO, (const float(*)[4])D, (const float(*)[4])O);
+        publish(DO, 1);
+        return;
     }
     publish(D, 1);
 }

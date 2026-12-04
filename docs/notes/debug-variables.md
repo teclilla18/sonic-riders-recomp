@@ -107,11 +107,13 @@ to 8 KB). "PC" = desktop build only. Details: grep the variable in this file and
 
 **Render-only animation and camera (rr-anim, docs/notes/speed-shoes.md)**
 - `SR_RRANIM=1`: the first racer drawn with our pose (render only). `SR_RRRUN=0` game pose + test edits only;
-  `SR_RRRUN_SPEED=<km/h>`, `SR_RRRUN_YAW=<deg>` (side views), `SR_RRRUN_LOG=1`; `SR_RRANIM_ROT="node:x,y,z;..."`,
+  `SR_RRRUN_SPEED=<km/h>`, `SR_RRRUN_YAW=<deg>` (side views), `SR_RRRUN_LOG=1` (=2: racer 0's state / animation changes); `SR_RRANIM_ROT="node:x,y,z;..."`,
   `SR_RRANIM_HIDE="a,b"`; `SR_RRANIM_STATS=1` (replaced-matrix counters), `SR_RRANIM_CHECK=1` (self-test),
   `SR_RRANIM_DUMP=1` (node list, local only).
 - `SR_CAMERA=on`: camera presets, Y on the first pad cycles game camera / near chase / high chase / far chase /
-  first person (render only; one view only). `SR_CAMERA=1..4` starts at that preset; `SR_CAMERA=5` a side view for animation work (not in the Y cycle). Log: `[camera] <preset>`.
+  first person (render only; one view only). `SR_CAMERA=1..4` starts at that preset; `SR_CAMERA=5` a side view for animation work (not in the Y cycle). Log: `[camera] <preset>`. Right stick (C stick)
+  looks around while held (direction = where to look from: right, left, down = behind, up = higher), eases back on
+  release; in first person it turns the head.
 
 ## Recompiler switches (RECOMP_*)
 

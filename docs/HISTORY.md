@@ -2842,3 +2842,21 @@ edits, builds, log deletion, rollout or release changes during this handoff.
   the GX FIFO lives in guest RAM and carried our matrices. Fix in gx_fifo.c: the write-gather buffer remembers the
   game's bytes where the GP copy was replaced, and burst_out writes those to RAM. Then off vs on (`SR_RRANIM=1
   SR_CAMERA=5`) = 0 of 8800 steps differ (off vs off also 0). Roadmap: Track G (Animation Studio).
+
+## 2026-12-04 — rr-anim: shared-buffer bug fixed, air tricks, right-stick camera (PC)
+
+- **Bug (user report: "graphics piled on top of each other", jiggling stage, blue sky, missing floors, NPC limbs
+  stacked on Sonic in the countdown, a board Sonic with extra arms):** the pose override stayed armed after Sonic's
+  draw (`rr_anim_draw_end` was empty, then hooked only at the task's return). The racer palette buffer is shared, so
+  later draws (stage, gimmicks, the other racers drawn by the same task) loaded Sonic's bones. Fix: disarm right
+  after the draw call (8180FEB8 / 8180F628, plus the task end) and at every new racer draw. RAMHASH had stayed equal
+  (guest RAM untouched), so only an on/off picture at the same step showed it; the earlier "blue sky" captures were
+  this bug, not the stage. [confirmed, PC: same-step frames on/off match except Sonic; countdown clean; SR_RAMHASH
+  0 of 8800 steps differ with SR_RRANIM=1 SR_CAMERA=on, SR_DETCLOCK=1]
+- **Air (user: tricks like Generations / Colors off a ramp):** air layer over the run in states 6-13 (launch pose,
+  ready-to-land pose, eased in / out); in trick jumps each start of the game's trick animation 73 plays one original
+  trick pose (tuck, star, tornado, split). The game turns the racer itself (its "F-F" flips), so ours add no turn.
+  [likely: PC clip looks right; poses not tuned]
+- **Right stick camera (user):** with `SR_CAMERA=on`, the C stick looks around (direction = where from; down =
+  behind) and eases back on release; first person turns the head. [implemented, not captured yet]
+- Unproven: Switch / Android, split screen, other racers with the override, the run's look (not accepted yet).

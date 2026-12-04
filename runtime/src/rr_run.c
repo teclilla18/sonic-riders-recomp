@@ -19,7 +19,8 @@
  *
  * Testing: SR_RRANIM=1 (racer 0) uses this style; SR_RRRUN=0 shows the game's pose instead;
  * SR_RRRUN_SPEED=<km/h> forces the speed (stride / lean tests); SR_RRRUN_YAW=<degrees> turns him on the spot (side
- * views from the race camera); SR_RRRUN_LOG=1 logs the calibration once. */
+ * views from the race camera); SR_RRRUN_LOG=1 logs the calibration once, =2 also every state / animation change of
+ * racer 0 (air and trick timing). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -46,11 +47,19 @@ typedef struct {
     uint32_t last_step;
     int started;
     float lean, boost; /* smoothed */
+    /* air: 1 while the game says the racer is in the air (states 6-13) */
+    int air, trick_jump, trick, trick_n, hold, pending;
+    uint32_t air_anim;
+    float air_w, air_t, trick_t;
+    uint32_t last_anim, last_state;
 } RunState;
+
+static const uint32_t R_STATE = 0x1034u, R_ANIM = 0x764u;
 
 static RunState g_run[8];
 static int g_env = -1, g_log, g_logged;
 static float g_force_kmh = -1, g_yaw;
+static int g_spin;
 
 static float ldf(uint32_t ea) {
     uint32_t v = ld32(ea);
@@ -64,9 +73,11 @@ static void env_init(void) {
     const char* e = getenv("SR_RRRUN");
     g_env = !(e && *e == '0');
     e = getenv("SR_RRRUN_LOG");
-    g_log = e && *e && *e != '0';
+    g_log = e && *e ? atoi(e) : 0;
     e = getenv("SR_RRRUN_YAW");
     if (e && *e) g_yaw = (float)atof(e);
+    e = getenv("SR_RRRUN_SPIN");
+    g_spin = e && *e == '1';
     e = getenv("SR_RRRUN_SPEED");
     if (e && *e) g_force_kmh = (float)atof(e);
 }
@@ -205,6 +216,166 @@ static void ik_knee(const float* h, float* a, float l1, float l2, const float* p
     for (int i = 0; i < 3; i++) k[i] = h[i] + l1 * (ca * dir[i] + sa * pp[i]);
 }
 
+/* ---- the air: original on-foot jumps and tricks (Colors / Generations-style: a spring launch off the ramp, then
+ * flips and spins one after another, then a ready-to-land pose). Directions in Sonic's body frame (+Y up, +Z
+ * forward, x > 0 = outward on that limb's side). ---- */
+typedef struct {
+    float au[3], af[3], bu[3], bf[3];          /* arm A / B: upper arm, forearm */
+    float at[3], as[3], bt[3], bs[3];          /* leg A / B: thigh, shin */
+    float lean, head;                           /* torso lean forward, head pitch (chin down) in radians */
+} AirPose;
+
+static const AirPose P_LAUNCH = {  /* springing up off the ramp: arms up and out, legs together */
+    {0.45f, 0.85f, 0.10f}, {0.30f, 0.95f, 0.15f}, {0.45f, 0.85f, 0.10f}, {0.30f, 0.95f, 0.15f},
+    {0.05f, -0.95f, 0.25f}, {0.0f, -0.90f, -0.40f}, {0.05f, -0.95f, 0.20f}, {0.0f, -0.90f, -0.45f}, -0.10f, -0.15f};
+static const AirPose P_FALL = {    /* ready to land: arms back and out, one leg reaching, one trailing */
+    {0.50f, -0.15f, -0.70f}, {0.35f, -0.20f, -0.90f}, {0.55f, -0.10f, -0.65f}, {0.40f, -0.15f, -0.85f},
+    {0.05f, -0.60f, 0.80f}, {0.0f, -1.0f, -0.10f}, {0.05f, -0.90f, -0.35f}, {0.0f, -0.40f, -0.90f}, 0.25f, 0.0f};
+static const AirPose P_TUCK = {    /* tucked flip: knees to the chest, hands at the shins */
+    {0.35f, -0.10f, 0.95f}, {-0.40f, -0.50f, 0.75f}, {0.35f, -0.10f, 0.95f}, {-0.40f, -0.50f, 0.75f},
+    {0.10f, 0.35f, 0.95f}, {0.0f, -0.95f, -0.30f}, {0.10f, 0.35f, 0.95f}, {0.0f, -0.95f, -0.30f}, 0.50f, 0.35f};
+static const AirPose P_STAR = {    /* stretched for a corkscrew */
+    {1.0f, 0.25f, 0.0f}, {1.0f, 0.30f, 0.0f}, {1.0f, 0.25f, 0.0f}, {1.0f, 0.30f, 0.0f},
+    {0.25f, -0.95f, 0.0f}, {0.20f, -1.0f, 0.0f}, {0.25f, -0.95f, 0.0f}, {0.20f, -1.0f, 0.0f}, 0.0f, 0.0f};
+static const AirPose P_TWIST = {   /* tornado spin: one arm straight up, one across the chest, a figure-four leg */
+    {0.15f, 1.0f, 0.0f}, {0.10f, 1.0f, 0.0f}, {-0.60f, -0.20f, 0.60f}, {-0.90f, 0.10f, 0.30f},
+    {0.05f, -1.0f, 0.0f}, {0.0f, -1.0f, 0.05f}, {0.30f, -0.30f, 0.90f}, {-0.60f, -0.60f, -0.40f}, 0.0f, -0.10f};
+static const AirPose P_SPLIT = {   /* back flip with the legs split */
+    {0.90f, 0.40f, -0.10f}, {0.90f, 0.50f, -0.10f}, {0.90f, 0.40f, -0.10f}, {0.90f, 0.50f, -0.10f},
+    {0.05f, -0.15f, 1.0f}, {0.0f, -0.10f, 1.0f}, {0.05f, -0.15f, -1.0f}, {0.0f, 0.10f, -1.0f}, -0.20f, -0.20f};
+
+typedef struct { const AirPose* pose; int axis; float turns; } Trick;  /* axis: 0 side (flip), 1 up (spin), 2 forward */
+static const Trick k_tricks[] = {
+    {&P_TUCK, 0, 1.0f},   /* front flip */
+    {&P_STAR, 2, 1.0f},   /* corkscrew */
+    {&P_TWIST, 1, 1.0f},  /* tornado spin */
+    {&P_SPLIT, 0, -1.0f}, /* back flip, legs split */
+    {&P_STAR, 2, -1.0f},  /* corkscrew the other way */
+};
+enum { N_TRICKS = (int)(sizeof k_tricks / sizeof k_tricks[0]) };
+static const uint32_t ANIM_TRICK = 73, ANIM_LANDING_SOON = 13;  /* the game's racer animations (+0x764) */
+static const float TRICK_SECONDS = 0.55f, TRICK_HOLD = 0.10f, LAUNCH_SECONDS = 0.28f;
+
+static float smooth01(float t) { t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); }
+static void v3lerp(float* o, const float* a, const float* b, float t) { for (int i = 0; i < 3; i++) o[i] = a[i] + (b[i] - a[i]) * t; }
+static void pose_lerp(AirPose* o, const AirPose* a, const AirPose* b, float t) {
+    const float* pa = &a->au[0]; const float* pb = &b->au[0]; float* po = &o->au[0];
+    for (int i = 0; i < 24; i++) po[i] = pa[i] + (pb[i] - pa[i]) * t;
+    o->lean = a->lean + (b->lean - a->lean) * t;
+    o->head = a->head + (b->head - a->head) * t;
+}
+
+/* per game step: follow the racer's air state, start tricks */
+static void air_step(RunState* st, uint32_t state, uint32_t anim) {
+    int in_air = state >= 6 && state <= 13;
+    int tj = state >= 8 && state <= 13;
+    if (in_air && !st->air) { st->air_t = 0; st->trick = -1; st->hold = 0; st->trick_jump = 0; st->pending = 0; }
+    st->air = in_air;
+    st->air_w += ((in_air ? 1.0f : 0.0f) - st->air_w) * (in_air ? 0.30f : 0.28f);
+    if (!in_air) { st->trick = -1; st->air_anim = anim; return; }
+    if (tj) st->trick_jump = 1;
+    /* the game's trick animation (73) starts with the take-off and again with each trick input: one of ours each */
+    if (tj && anim == ANIM_TRICK && st->air_anim != ANIM_TRICK && st->pending < 2) st->pending++;
+    if (anim == ANIM_LANDING_SOON) st->pending = 0;
+    st->air_anim = anim;
+    st->air_t += 1.0f / 60.0f;
+    if (st->trick >= 0) {
+        st->trick_t += 1.0f / (60.0f * TRICK_SECONDS);
+        if (st->trick_t >= 1.0f) { st->trick = -1; st->hold = (int)(TRICK_HOLD * 60); }
+    } else if (st->hold > 0) st->hold--;
+    /* the next trick: a pending input, or the game's trick still playing (a held trick keeps going) */
+    if (st->trick < 0 && st->hold <= 0 && tj && st->air_t >= LAUNCH_SECONDS &&
+        (st->pending > 0 || anim == ANIM_TRICK)) {
+        if (st->pending > 0) st->pending--;
+        st->trick = st->trick_n++ % N_TRICKS;
+        st->trick_t = 0;
+    }
+}
+
+/* the air pose, written over the run pose (the caller blends the two) */
+static void air_pose(Rig* g, RunState* st, float pelvis_rest, float side_sign_a, float hip_sign_a) {
+    RrPose* p = g->p;
+    const float side[3] = {1, 0, 0}, up[3] = {0, 1, 0}, fwd[3] = {0, 0, 1};
+    AirPose ap;
+    /* base: launch, easing into the ready-to-land pose */
+    pose_lerp(&ap, &P_LAUNCH, &P_FALL, smooth01((st->air_t - LAUNCH_SECONDS * 0.6f) / 0.35f));
+    float qb[4] = {0, 0, 0, 1};
+    if (st->trick >= 0) {
+        const Trick* tk = &k_tricks[st->trick];
+        float t = st->trick_t;
+        float in = smooth01(t / 0.22f) * (1.0f - smooth01((t - 0.78f) / 0.22f));
+        AirPose b = ap;
+        pose_lerp(&ap, &b, tk->pose, in);
+        /* the game turns the racer itself in a trick jump (its flips and spins, e.g. the F-F degrees on the HUD,
+         * PC capture 2026-12-03): our own turn would double it, so a trick only shapes the body. SR_RRRUN_SPIN=1
+         * adds our turn (tests). */
+        if (g_spin) {
+            const float* ax = tk->axis == 0 ? side : tk->axis == 1 ? up : fwd;
+            rr_q_axis(qb, ax, tk->turns * 2.0f * PI_F * smooth01(t));
+        }
+    }
+    /* body root: rotate round the pelvis */
+    {
+        float pv[3] = {0, pelvis_rest * 0.97f, 0}, off[3];
+        rr_q_rotate(off, qb, p->t[N_PELVIS]);
+        for (int k = 0; k < 3; k++) p->t[N_BODY][k] = pv[k] - off[k];
+        place(g, N_BODY, qb);
+    }
+    float ql[4];
+    rr_q_axis(ql, side, ap.lean * 0.5f);
+    {
+        float w[4], t[4];
+        rr_q_mul(t, qb, ql);
+        rr_q_mul(w, t, g->rq[N_PELVIS]);
+        place_world(g, N_PELVIS, w);
+    }
+    rest_with(g, 5, NULL);
+    {
+        float q1[4], qw[4];
+        rr_q_axis(q1, side, ap.lean * 0.25f);
+        rr_q_mul(qw, qb, q1);
+        float c[4] = {-qb[0], -qb[1], -qb[2], qb[3]}, d[4];  /* the lean in the body frame */
+        rr_q_mul(d, qw, c);
+        rest_with(g, N_SPINE1, d);
+        rest_with(g, N_SPINE2, d);
+        rest_with(g, N_CHEST, NULL);
+        float qh[4], dh[4];
+        rr_q_axis(qh, side, ap.head - ap.lean * 0.5f);
+        rr_q_mul(qw, qb, qh);
+        rr_q_mul(dh, qw, c);
+        rest_with(g, N_HEAD, dh);
+    }
+    for (int a = 0; a < 2; a++) {
+        int c0 = a ? N_ARM_B : N_ARM_A;
+        float sgn = a ? -side_sign_a : side_sign_a;
+        const float* u = a ? ap.bu : ap.au;
+        const float* f = a ? ap.bf : ap.af;
+        float du[3] = {u[0] * sgn, u[1], u[2]}, df[3] = {f[0] * sgn, f[1], f[2]};
+        rr_q_rotate(du, qb, du);
+        rr_q_rotate(df, qb, df);
+        rest_with(g, c0, NULL);
+        aim(g, c0 + 1, c0 + 2, du, NULL);
+        aim(g, c0 + 2, c0 + 3, df, NULL);
+        rest_with(g, c0 + 3, NULL);
+        for (int k = c0 + 4; k <= c0 + 9; k++) rest_with(g, k, NULL);
+    }
+    for (int l = 0; l < 2; l++) {
+        int h0 = l ? N_LEG_B : N_LEG_A;
+        float sgn = l ? -hip_sign_a : hip_sign_a;
+        const float* t = l ? ap.bt : ap.at;
+        const float* s = l ? ap.bs : ap.as;
+        float dt[3] = {t[0] * sgn, t[1], t[2]}, ds[3] = {s[0] * sgn, s[1], s[2]}, dfoot[3] = {0, -0.25f, 1};
+        rr_q_rotate(dt, qb, dt);
+        rr_q_rotate(ds, qb, ds);
+        rr_q_rotate(dfoot, qb, dfoot);
+        rest_with(g, h0, NULL);
+        aim(g, h0 + 1, h0 + 2, dt, NULL);
+        aim(g, h0 + 2, h0 + 3, ds, NULL);
+        aim(g, h0 + 3, h0 + 4, dfoot, NULL);
+        keep_game(g, h0 + 4);
+    }
+}
+
 static int is_running_sonic(const RrSkel* sk) {
     return sk->n == N_SONIC && sk->parent[N_LEG_A + 4] == N_LEG_A + 3 && sk->parent[N_ARM_B + 3] == N_ARM_B + 2 &&
            sk->parent[N_HEAD] == N_CHEST;
@@ -241,13 +412,20 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
     if (sp > 1.4f) sp = 1.4f;
     float hz = 1.4f + 2.6f * (sp > 1 ? 1 : sp) + (boosting ? 0.5f : 0.0f);  /* stride cycles per second */
     if (!st->started) { st->lean = 0; st->boost = 0; st->started = 1; }
+    uint32_t rstate = ld8(sk->racer + R_STATE), anim = ld32(sk->racer + R_ANIM);
+    if (g_log >= 2 && sk->index == 0 && (rstate != st->last_state || anim != st->last_anim))
+        rt_log("[rrrun] step %u: state %u -> %u, animation %u -> %u, %.0f km/h", step, st->last_state, rstate,
+               st->last_anim, anim, kmh);
     for (uint32_t s = 0; s < dsteps; s++) {
+        air_step(st, rstate, anim);
         st->phase += hz / 60.0f;
         st->phase -= floorf(st->phase);
         st->boost += ((boosting ? 1.0f : 0.0f) - st->boost) * 0.12f;
         float target = RAD(14.0f + 18.0f * (sp > 1 ? 1 : sp)) + st->boost * RAD(12.0f);
         st->lean += (target - st->lean) * 0.10f;
     }
+    st->last_state = rstate;
+    st->last_anim = anim;
     float ph = st->phase, lean = st->lean, bst = st->boost;
 
     /* ---- calibration from the bind pose ---- */
@@ -369,6 +547,19 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
         rr_q_rotate(dt, qt, dt);
         aim(&g, h0 + 3, h0 + 4, dt, NULL);
         keep_game(&g, h0 + 4);
+    }
+    /* ---- the air layer, blended over the run (take-off and landing ease in a few frames) ---- */
+    if (st->air_w > 0.002f) {
+        static float rq[RR_MAX_NODES][4], bt[3];
+        memcpy(rq, p->q, sizeof(float) * 4 * sk->n);
+        memcpy(bt, p->t[N_BODY], 12);
+        float sa = g.rp[N_ARM_A + 1][0] - g.rp[N_CHEST][0] >= 0 ? 1.0f : -1.0f;
+        float sh = g.rp[N_LEG_A + 1][0] >= 0 ? 1.0f : -1.0f;
+        air_pose(&g, st, pelvis_rest, sa, sh);
+        float w = smooth01(st->air_w);
+        for (int i = 0; i < sk->n; i++) rr_q_slerp(p->q[i], rq[i], p->q[i], w);
+        v3lerp(p->t[N_BODY], bt, p->t[N_BODY], w);
+        p->s[N_GEAR][0] = p->s[N_GEAR][1] = p->s[N_GEAR][2] = 0.0f;
     }
     if (g_yaw != 0.0f) rr_q_axis(p->q[0], up, RAD(g_yaw));  /* SR_RRRUN_YAW: the finished pose turned (tests) */
     (void)fwd;

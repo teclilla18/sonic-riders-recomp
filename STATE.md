@@ -59,8 +59,9 @@ The signed v0.12.1 64-bit Android No-PC installer and separate 32-bit PowerVR te
    caused 113 of 126 stalls on Switch 1 (and audio speed wobble, since everything follows game speed). A YouTube comment (2026-11-30) asks the same on PC (RTX 3090: HD packs stutter) and for a sharper 4-3-2-1 countdown.
 11. Super Sonic overhaul (Riders Rebuilt only; plan only). History-only CI failure: ask before changing `--history`.
 12. **Sonic's Running Shoes + rr-anim** (branch `claude/dazzling-leavitt-17014b`, plan docs/notes/speed-shoes.md,
-   long-term Track G of docs/notes/architecture-roadmap.md = the Animation Studio): render-only override proven on
-   PC (every bone matrix of racer 0 swapped in the write-gather pipe, guest RAM untouched); procedural arms-back
-   run rig in progress (not yet accepted). Guest RAM proven vanilla (RAMHASH on vs off equal, PC detclock).
-   Camera presets `SR_CAMERA` (Y cycles, PC tested by captures only). Next: tune the run from the side view
-   (`SR_CAMERA=5`), short captures for the user.
+   long-term Track G of docs/notes/architecture-roadmap.md = the Animation Studio): render-only override on PC
+   (racer 0's bone matrices swapped in the write-gather pipe, guest RAM untouched: RAMHASH 0 of 8800 differ).
+   2026-12-04 fixed: the override leaked into later draws (shared palette buffer: stage, sky, NPCs wrong); now it
+   ends right after Sonic's draw call (on/off frames match except Sonic). Arms-back run + air layer with trick
+   poses (the game does the flips) implemented, not accepted. Camera presets `SR_CAMERA` (Y cycles, right stick
+   looks around). Next: tune the run, start stance at 0 km/h, then P2 sprint / boost run.

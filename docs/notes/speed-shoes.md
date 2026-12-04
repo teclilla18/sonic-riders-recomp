@@ -38,6 +38,12 @@ and an original run cycle (short captures or a test build).
 
 ## How the override works [confirmed, PC]
 
+Bug fixed 2026-12-03 [confirmed, PC capture]: the override was meant to end when the racer's draw task returns,
+but `rr_anim_draw_end` was empty, so it stayed armed until his next draw. The palette buffer is shared: everything
+drawn later (floors, sky, gimmicks, other racers) loaded Sonic's bones (wrong places, jiggling, blue sky, extra
+limbs). RAMHASH stayed equal (guest RAM untouched), so only an on/off picture comparison catches this: always
+compare a frame at the same step (`SR_DETCLOCK=1`) with the feature off.
+
 1. At the racer's TRS call and draw (patches.txt, rr-anim section) `rr_anim.c` reads the nodes, the game's pose and
    the game's matrices, rebuilds them exactly (self-test `SR_RRANIM_CHECK=1`: difference 0.00000), lets the pose
    sources rewrite the pose (`rr_pose.c` test edits, `rr_run.c` the run), and builds our palette on the host.
@@ -66,5 +72,18 @@ capability), P12 multiplayer (gear rules synced as content; animation files cosm
 ## Open
 
 - Tune the run from side views; then speed bands (jog / run / sprint / boost) and transitions.
+- Camera presets (render only, user question 2026-12-03 "graphics piled on top of each other"): 2D items the game
+  places from its own camera (the "COM" name tags, other screen-space markers) stay where the game's camera would
+  put them, and the side view (`SR_CAMERA=5`) can sit inside walls and pipes; the game still culls for its own
+  camera. Fine for animation work, not for a release: tags would need moving to our camera (or hiding) and far
+  presets a wider cull.
 - Other racers, split screen, reflections / shadows: the hooks cover them, not yet checked by eye.
-- The run rig keeps running in the air (tricks, jumps): those states come in P6.
+- Air (implemented 2026-12-03, user: "air tricks like Generations / Colors when running off a ramp"): in states
+  6-13 an air layer is blended over the run (in about 5 steps, out in about 5): a spring launch (arms up, legs
+  together), then the ready-to-land pose (arms back, one leg reaching). In a trick jump (states 8-13) each start of
+  the game's trick animation 73 (with the take-off, then again per trick input; PC log 2026-12-03: 73 at take-off
+  for ~90 steps, 11, 73 again, 13 "about to land", state 15 landing, ~145 steps in all) starts one original trick,
+  0.55 s each with a 0.1 s hold, and a 73 still playing chains another; 13 cancels the queue. Tricks in turn: tucked
+  front flip, corkscrew, tornado spin (arm up, figure-four leg), back flip with split legs, reverse corkscrew. The
+  game turns the racer itself in a trick jump (flips / spins, the "F-F: n°" HUD counter), so our tricks only shape
+  the body (`SR_RRRUN_SPIN=1` adds our own turn for tests). Next: pick the pose from the game's turn axis. Open: grind / flight / spin / state 23 (a 80-step stumble) on foot.

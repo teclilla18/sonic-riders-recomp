@@ -37,8 +37,8 @@ static Capture g_cap[RR_RACERS];
 static uint32_t g_draws;
 static int g_env = -1, g_check, g_dumped;
 
-/* Armed overrides, one per racer. The game queues its draws: the GPU gets the matrices later in the frame, so a
- * racer's replacement stays armed until his next draw (or a few steps without one). Loads are matched by
+/* Armed overrides, one per racer: armed at the racer's draw call, disarmed when his draw task returns
+ * (rr_anim_draw_end; the matrix buffer is shared with everything drawn later). Loads are matched by
  * content (the game's palette entry they equal) or, for indexed loads, by address [lo, hi). */
 typedef struct {
     uint32_t lo, hi, step;
@@ -280,22 +280,37 @@ static int cam_frame(const Mtx X, const Mtx base, int n) {
     return cam_presets_first_person() && head != root ? head : -1;
 }
 
+/* SR_RRANIM_WHY=1: log each change of the reason racer 0's draw is or is not overridden (diagnostics) */
+static void why(int code, uint32_t obj) {
+    static int on = -1, last = -1;
+    if (on < 0) on = getenv("SR_RRANIM_WHY") != NULL;
+    if (!on || code == last) return;
+    last = code;
+    rt_log("[rranim] step %u: racer 0 draw %s (obj %08X, captured %08X)", ld32(STEP_COUNTER),
+           code == 0 ? "overridden" : code == 1 ? "skipped: other object than the captured one"
+           : code == 2 ? "skipped: no capture" : code == 3 ? "skipped: no X" : "skipped: other", obj, g_cap[0].obj);
+}
+
 static int wants(int racer) {
     return g_env && racer == 0;
 }
 
 /* patches.txt: just before the racer's nnDrawObjectExt / Ltd (obj, palette) */
+void rr_anim_draw_end(void);
 void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     env_init();
     g_draws++;
     int ri = racer_index(racer);
-    if (ri >= 0) g_arm[ri].np = 0;  /* rebuilt below, or off */
+    rr_anim_draw_end();  /* nothing armed from an earlier draw may reach this one (shared palette buffer) */
     arm_refresh();
     int cam = ri == 0 && cam_presets_enabled();
     if (ri < 0 || (!wants(ri) && !cam)) return;
     Armed* A = &g_arm[ri];
     Capture* cap = &g_cap[ri];
-    if (cap->obj != obj || !cap->matlist || !read_nodes(&g_nodes, obj)) return;
+    if (cap->obj != obj || !cap->matlist || !read_nodes(&g_nodes, obj)) {
+        if (ri == 0) why(cap->obj != obj ? 1 : !cap->matlist ? 2 : 4, obj);
+        return;
+    }
     int n = g_nodes.n;
     read_pose(&g_game_pose, cap->trs, n);
     for (int i = 0; i < n; i++) m_load(g_gw[i], cap->matlist + 0x30u * (uint32_t)i);
@@ -315,7 +330,8 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
         m_mul(X, f, inv);
         have_x = 1;
     }
-    if (!have_x) return;
+    if (!have_x) { if (ri == 0) why(3, obj); return; }
+    if (ri == 0) why(0, obj);
 
     /* the root base: base = M_game[root] * local_game[root]^-1 (any root node will do) */
     Mtx base;
@@ -408,8 +424,19 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     g_rr_override = 1;
 }
 
-/* patches.txt: right after the racer's draw call */
-void rr_anim_draw_end(void) {}
+/* patches.txt: right after the racer's draw call, and at its draw task's return. The override ends here: the matrix buffer is shared, and objects
+ * drawn later (the stage, other racers, gimmicks) load their own matrices from the same addresses (2026-12-03: left
+ * armed until the racer's next draw, they took Sonic's bones: floors, sky and objects drawn in the wrong places). */
+static const uint32_t* g_last;
+static int g_sub_state;
+int g_rr_pipe;
+void rr_anim_draw_end(void) {
+    for (int r = 0; r < RR_RACERS; r++) g_arm[r].np = 0;
+    g_rr_override = 0;
+    g_last = NULL;
+    g_sub_state = 0;
+    g_rr_pipe = 0;
+}
 
 /* The game's matrix cache (func_800526D8) loads a palette entry with GXLoadPosMtxImm(src, slot) 80034320, then
  * its inverse-transpose, built in a temp at 801D2D80, with GXLoadNrmMtxImm 80034370 (and GXLoadTexMtxImm
@@ -420,10 +447,10 @@ void rr_anim_draw_end(void) {}
 /* The substitution happens as the game thread writes the command into the write-gather pipe (the GP parses
  * the FIFO later, on its own thread, long after the next hook): XF load byte 0x10, a header word
  * ((n - 1) << 16 | address), then n data words. g_sub holds the words to send instead. */
-int g_rr_pipe;                    /* gx_fifo.c: call rr_anim_pipe for every pipe write */
+/* g_rr_pipe (above): gx_fifo.c calls rr_anim_pipe for every pipe write */
 static uint32_t g_sub[12];
 static uint32_t g_sub_keep;       /* bit k: send the game's word k (a texture matrix keeps its translation) */
-static int g_sub_state, g_sub_k, g_sub_n;
+static int g_sub_k, g_sub_n;
 static uint32_t g_sub_want;       /* the number of words the load must carry */
 static void sub_arm(uint32_t want) {
     g_sub_state = 1;
@@ -459,7 +486,7 @@ int rr_anim_pipe(uint32_t* v, int size) {
     return 0;
 }
 
-static const uint32_t* g_last;    /* our entry of the last position load, for its normal matrix */
+/* g_last (above): our entry of the last position load, for its normal matrix */
 static const uint32_t TEMP_IT = 0x801D2D80u;
 
 void rr_anim_gx_pos(uint32_t src) {
