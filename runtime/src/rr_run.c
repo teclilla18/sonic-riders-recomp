@@ -402,20 +402,6 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
         }
     }
 
-    if (getenv("SR_RRRUN_DET") && !g_logged) {  /* diagnostics: bind (rest) and game world determinants */
-        g_logged = 1;
-        for (int i = 0; i < sk->n; i++) {
-            const float(*r)[4] = sk->rest[i];
-            const float(*m)[4] = sk->game[i];
-            float dr = r[0][0] * (r[1][1] * r[2][2] - r[1][2] * r[2][1]) - r[0][1] * (r[1][0] * r[2][2] - r[1][2] * r[2][0]) +
-                       r[0][2] * (r[1][0] * r[2][1] - r[1][1] * r[2][0]);
-            float dm = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) +
-                       m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
-            rt_log("[det] %2d par %2d pal %2d rest %d det %.3f game det %.3f s %.2f %.2f %.2f q %.3f %.3f %.3f %.3f", i,
-                   sk->parent[i], sk->pal[i], sk->has_rest[i], dr, dm, p->s[i][0], p->s[i][1], p->s[i][2], p->q[i][0],
-                   p->q[i][1], p->q[i][2], p->q[i][3]);
-        }
-    }
     /* ---- state: speed, boost, stride phase (advances per game step) ---- */
     RunState* st = &g_run[sk->index];
     float kmh = ldf(sk->racer + R_SPEED) * 216.0f;

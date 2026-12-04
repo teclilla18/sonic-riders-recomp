@@ -14,6 +14,7 @@
 #include "overlay.h"
 #include "runtime.h"
 #include "drop_report.h"
+#include "rr_anim.h"
 
 void gx_texture_load_tlut(void);
 int gx_texture_lookup(int map);
@@ -419,7 +420,10 @@ static void col_6666(const uint8_t* p, float* o) {
 static void col_8888(const uint8_t* p, float* o) { o[0] = g_lut8[p[0]]; o[1] = g_lut8[p[1]]; o[2] = g_lut8[p[2]]; o[3] = g_lut8[p[3]]; }
 static const ColRd k_col[8] = {col_565, col_888, col_888, col_4444, col_6666, col_8888, col_8888, col_8888};
 
-typedef struct FastAttr { int type, adv; float scale; uint32_t base, stride; CompRd rd; } FastAttr;
+typedef struct FastAttr {
+    int type, adv; float scale; uint32_t base, stride; CompRd rd;
+    const uint8_t* host; uint32_t hlen;  /* indexed data read from a host copy instead (rr_anim_skin_map) */
+} FastAttr;
 typedef struct FastPlan {
     float pnmtx, tmtx[8];
     int pnmtx_direct, any_tmtx_direct, tmtx_direct[8];
@@ -433,6 +437,7 @@ typedef struct FastPlan {
 
 static void fast_attr(FastAttr* f, const DAttr* d, int n) {
     f->type = d->type; f->scale = d->scale; f->base = d->base; f->stride = d->stride;
+    f->host = NULL; f->hlen = 0;
     f->rd = rd_for(d->fmt, n);
     f->adv = d->type == 1 ? n * k_csize[d->fmt] : d->type == 2 ? 1 : 2;  /* direct data, or the index */
 }
@@ -475,6 +480,16 @@ static inline const uint8_t* fattr(const uint8_t** pp, int type, int adv, uint32
     return mem_phys(base + idx * stride);
 }
 
+/* the same for a position or normal, which may come from a racer's skinned copy (rr_anim.c, render only) */
+static inline const uint8_t* fattr_h(const uint8_t** pp, const FastAttr* d) {
+    if (__builtin_expect(d->host == NULL, 1)) return fattr(pp, d->type, d->adv, d->base, d->stride);
+    const uint8_t* p = *pp;
+    *pp = p + d->adv;
+    if (d->type == 1) return p;
+    uint32_t off = (d->type == 2 ? p[0] : rd16(p)) * d->stride;
+    return off < d->hlen ? d->host + off : mem_phys(d->base + off);
+}
+
 static void decode_fast(const uint8_t** pp, const FastPlan* fp, GxVertex* v) {
     const uint8_t* p = *pp;
     v->pos[3] = fp->pnmtx_direct ? (float)*p++ : fp->pnmtx;
@@ -484,10 +499,10 @@ static void decode_fast(const uint8_t** pp, const FastPlan* fp, GxVertex* v) {
         memcpy(v->tmtx, fp->tmtx, sizeof v->tmtx);
     }
     v->pos[0] = v->pos[1] = v->pos[2] = 0.0f;
-    if (fp->pos.type) fp->pos.rd(fattr(&p, fp->pos.type, fp->pos.adv, fp->pos.base, fp->pos.stride), fp->pos.scale, v->pos);
+    if (fp->pos.type) fp->pos.rd(fattr_h(&p, &fp->pos), fp->pos.scale, v->pos);
     v->nrm[0] = v->nrm[1] = v->nrm[2] = v->nrm[3] = 0.0f;
     if (fp->nrm.type) {
-        fp->nrm.rd(fattr(&p, fp->nrm.type, fp->nrm.adv, fp->nrm.base, fp->nrm.stride), fp->nrm.scale, v->nrm);
+        fp->nrm.rd(fattr_h(&p, &fp->nrm), fp->nrm.scale, v->nrm);
         p += fp->nrm_skip;
     }
     for (int c = 0; c < 2; c++) {
@@ -831,6 +846,12 @@ static void draw_impl(int prim, int vat, uint32_t count, const uint8_t* vertices
     plan_init(&plan, vat);
     FastPlan fplan;
     fast_plan_init(&fplan, &plan);
+    if (atomic_load_explicit(&g_rr_skin_any, memory_order_relaxed)) {  /* a racer's skinned body in our pose */
+        uint64_t pos = gx_cmd_pos();
+        FastAttr* fa[2] = {&fplan.pos, &fplan.nrm};
+        for (int k = 0; k < 2; k++)
+            if (fa[k]->type >= 2) fa[k]->host = rr_anim_skin_map(pos, fa[k]->base, &fa[k]->hlen);
+    }
     static int check = -1;
     if (check < 0) check = getenv("SR_DECODECHECK") != NULL;
     uint64_t td = rt_ticks();

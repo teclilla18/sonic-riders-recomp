@@ -64,4 +64,6 @@ The signed v0.12.1 64-bit Android No-PC installer and separate 32-bit PowerVR te
    2026-12-04 fixed: the override leaked into later draws (shared palette buffer: stage, sky, NPCs wrong); now it
    ends right after Sonic's draw call (on/off frames match except Sonic). Arms-back run + air layer with trick
    poses (the game does the flips) implemented, not accepted. Camera presets `SR_CAMERA` (Y cycles, right stick
-   looks around). Next: tune the run, start stance at 0 km/h, then P2 sprint / boost run.
+   looks around). 2026-12-04 later: the CPU-skinned body (8004EBCC) now runs too: skinned twice, our copy fed to
+   the GPU, RAM byte-identical (PC: RAMHASH 0 of 8800 differ, stage frames unchanged; branch claude/modest-chaplygin-b6d01f).
+   Not yet played by the user. Next: user playtest (build/Play-Running-Sonic.bat), tune the run, P2 sprint / boost run.

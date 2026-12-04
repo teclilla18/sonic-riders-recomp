@@ -12,6 +12,10 @@ extern int g_rr_override;  /* a racer's matrices are being replaced right now */
 /* gx_fifo.c (GP thread): an indexed matrix load at stream position pos reads guest [pa, pa + 4): 1 = *w is ours */
 int rr_anim_read(uint64_t pos, uint32_t pa, uint32_t* w);
 uint64_t gx_stream_pos(void);  /* gx_fifo.c, game thread */
+uint64_t gx_cmd_pos(void);     /* gx_fifo.c, GP thread: the stream position of the command being run */
+/* gx_render.c (GP thread): a racer's CPU-skinned vertices drawn in our pose (hle_rr_skin); NULL = read guest RAM */
+extern _Atomic int g_rr_skin_any;
+const uint8_t* rr_anim_skin_map(uint64_t pos, uint32_t base, uint32_t* len);
 /* gx_fifo.c: while g_rr_pipe, every write-gather pipe store (v, size) passes here first; v may be replaced */
 extern int g_rr_pipe;
 int rr_anim_pipe(uint32_t* v, int size);

@@ -55,6 +55,17 @@ compare a frame at the same step (`SR_DETCLOCK=1`) with the feature off.
 4. Result 2026-12-03: every matrix of the drawn racer replaced (e.g. 33346 replaced, 0 missed in a report window).
    Earlier attempts that swapped at GPU parse time caught under 1 % (the parse runs later on the GP thread).
 
+5. The body is skinned by the CPU (found 2026-12-04): most of Sonic (torso, arms, legs, main shoes) is bent into
+   shape by `f_8004EBCC` (hle.txt `rr_skin`, called from the draw task at 8180FC0C, before the draw) into a bump
+   arena (current pointer at r13-0x7728) and drawn with one plain matrix, so step 2 never reached it. r4 = the
+   object, r5 = a model-space palette (world x inverse bind; world alone for flag-8 nodes), 0x6C0 before the
+   matrix list. `hle_rr_skin` builds our pose there (before the skinning, so not a frame late), skins once with our
+   palette, copies the arena bytes it wrote to a host buffer (a `SkinWin`), puts every input back (palette, arena
+   bytes, 8 KB of stack below r1, the arena pointer, the registers) and lets the game skin again: guest RAM ends
+   byte-identical. `gx_render.c` reads positions / normals from our copy for array bases inside that range, only
+   for commands between the skinning and the end of that racer's draw task (`rr_anim_skin_map`, stream positions
+   like the matrix Windows; one pointer test per attribute otherwise).
+
 ## Test variables (PC; see also docs/notes/debug-variables.md)
 
 `SR_RRANIM=1` turns it on (racer 0 only for now). `SR_RRRUN=0` keeps the game's pose (only test edits);

@@ -681,6 +681,7 @@ static void pipe_write(uint32_t v, int size) {
     }
 }
 
+uint64_t gx_cmd_pos(void) { return g_cmd_pos; }
 uint64_t gx_stream_pos(void) { return g_stream_w + (uint64_t)g_wg_n; }  /* game thread: the next byte's position */
 static void burst_out(const uint8_t* gp, int size) {
     g_stream_w += (uint64_t)size;

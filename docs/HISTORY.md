@@ -2860,3 +2860,17 @@ edits, builds, log deletion, rollout or release changes during this handoff.
 - **Right stick camera (user):** with `SR_CAMERA=on`, the C stick looks around (direction = where from; down =
   behind) and eases back on release; first person turns the head. [implemented, not captured yet]
 - Unproven: Switch / Android, split screen, other racers with the override, the run's look (not accepted yet).
+
+## 2026-12-04 — rr-anim: Sonic's CPU-skinned body in the run pose, render only (PC)
+
+- **Problem:** most of Sonic's body is skinned by the CPU (8004EBCC, from 8180FC0C) and drawn with one plain matrix,
+  so the GPU matrix override only moved gloves, face and loose shoe pieces. Writing our palette into RAM worked but
+  changed guest RAM (online checksum).
+- **Fix:** the pose is built at the skinning (hle_rr_skin) instead of one frame later at the draw. The skinning runs
+  twice: once with our palette (arena output copied to a host buffer), then palette, arena bytes, 8 KB of stack,
+  arena pointer and registers are restored and the game skins normally. gx_render.c reads positions / normals
+  from our copy for arrays inside that range during that racer's draw task (stream positions). Diagnostic
+  switches SKINTEST / SKINLOG / KILLPAL / KILLMISS / RRRUN_DET removed.
+- [confirmed, PC, SR_DETCLOCK=1] RAMHASH feature on vs off: 0 of 8800 steps differ; frame 8580 on/off differs only
+  around Sonic; countdown close-up (7620, SR_RRRUN_SPEED=160) and race frame show one whole running Sonic, no
+  board. [uncertain] not played by the user; Switch / Android, split screen untested.

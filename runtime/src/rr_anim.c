@@ -30,6 +30,7 @@ typedef RrMtx Mtx;
 
 typedef struct {
     uint32_t matlist, obj, trs;  /* from the last nnCalcMatrixListTRSList call for this racer */
+    uint32_t racer;              /* guest address */
     uint32_t frame;              /* draw counter when captured */
 } Capture;
 
@@ -236,13 +237,16 @@ static void dump_nodes(int racer, uint32_t obj) {
 
 /* patches.txt: just before nnCalcMatrixListTRSList in a player draw task (out, obj, trs, base) */
 int cam_presets_enabled(void);
+static void skin_close(void);
 void rr_anim_trs(uint32_t racer, uint32_t out, uint32_t obj, uint32_t trs) {
     env_init();
+    skin_close();  /* a racer's draw task starts: the last one's skinned copy is no longer drawn */
     int i = racer_index(racer);
     if ((!g_env && !(i == 0 && cam_presets_enabled())) || i < 0) return;
     g_cap[i].matlist = out;
     g_cap[i].obj = obj;
     g_cap[i].trs = trs;
+    g_cap[i].racer = racer;
     g_cap[i].frame = g_draws;
 }
 
@@ -302,25 +306,72 @@ static int wants(int racer) {
     return g_env && racer == 0;
 }
 
+/* The game's pose of a racer this frame and the root base (base = M_game[root] * local_game[root]^-1), read at the
+ * racer's CPU skinning (hle_rr_skin) and again at its draw. 0 = read, else a why() code. */
+static Mtx g_base;
+static int g_hide[RR_RACERS] = {-1, -1, -1, -1, -1, -1, -1, -1};  /* first person: the head hidden at the last draw */
+static uint32_t g_built_obj;  /* g_pose / g_mw were built at this object's skinning, earlier in this draw task */
+static int g_built_ri = -1;
+static int read_game(int ri, uint32_t obj) {
+    Capture* cap = &g_cap[ri];
+    if (cap->obj != obj || !cap->matlist || !read_nodes(&g_nodes, obj)) return cap->obj != obj ? 1 : !cap->matlist ? 2 : 4;
+    int n = g_nodes.n;
+    read_pose(&g_game_pose, cap->trs, n);
+    for (int i = 0; i < n; i++) m_load(g_gw[i], cap->matlist + 0x30u * (uint32_t)i);
+    int root = 0;
+    while (root < n && g_nodes.parent[root] >= 0) root++;
+    if (root >= n) return 4;
+    Mtx l, li;
+    m_trs(l, g_game_pose.t[root], g_game_pose.q[root], g_game_pose.s[root]);
+    if (!m_inv(li, l)) return 4;
+    m_mul(g_base, g_gw[root], li);
+    return 0;
+}
+
+/* our pose (g_pose) and its world matrices (g_mw), once per draw task */
+static void build_pose(int ri, int anim, int hide_from) {
+    int n = g_nodes.n;
+    g_pose = g_game_pose;
+    if (anim) {   /* the running style (rr_run.c) */
+        static RrSkel sk;
+        sk.n = n;
+        sk.racer = g_cap[ri].racer;
+        sk.index = ri;
+        for (int i = 0; i < n; i++) {
+            Mtx ib;
+            sk.flags[i] = g_nodes.flags[i];
+            sk.pal[i] = g_nodes.pal[i];
+            sk.parent[i] = g_nodes.parent[i];
+            m_load(ib, g_nodes.node_ea[i] + 0x30u);
+            sk.has_rest[i] = m_inv(sk.rest[i], ib);
+            memcpy(sk.game[i], g_gw[i], sizeof(Mtx));
+        }
+        rr_run_apply(&sk, &g_pose);
+        rr_pose_apply(ri, &g_pose.t[0][0], &g_pose.q[0][0], &g_pose.s[0][0], n, g_nodes.parent);
+    }
+    if (hide_from >= 0 && hide_from < n)  /* first person: the head is not drawn (our pose, render only) */
+        g_pose.s[hide_from][0] = g_pose.s[hide_from][1] = g_pose.s[hide_from][2] = 0.0f;
+    world(g_mw, &g_nodes, &g_pose, g_base, g_cap[ri].matlist);
+}
+
 /* patches.txt: just before the racer's nnDrawObjectExt / Ltd (obj, palette) */
-void rr_anim_draw_end(void);
+static void arm_clear(void);
 void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     env_init();
     g_draws++;
     int ri = racer_index(racer);
-    rr_anim_draw_end();  /* nothing armed from an earlier draw may reach this one (shared palette buffer) */
+    arm_clear();  /* nothing armed from an earlier draw may reach this one (shared palette buffer) */
     arm_refresh();
     int cam = ri == 0 && cam_presets_enabled();
     if (ri < 0 || (!wants(ri) && !cam)) return;
     Armed* A = &g_arm[ri];
     Capture* cap = &g_cap[ri];
-    if (cap->obj != obj || !cap->matlist || !read_nodes(&g_nodes, obj)) {
-        if (ri == 0) why(cap->obj != obj ? 1 : !cap->matlist ? 2 : 4, obj);
+    int rc = read_game(ri, obj);
+    if (rc) {
+        if (ri == 0) why(rc, obj);
         return;
     }
     int n = g_nodes.n;
-    read_pose(&g_game_pose, cap->trs, n);
-    for (int i = 0; i < n; i++) m_load(g_gw[i], cap->matlist + 0x30u * (uint32_t)i);
 
     /* X from the first node that has a palette entry and an invertible matrix */
     Mtx X;
@@ -339,43 +390,21 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     }
     if (!have_x) { if (ri == 0) why(3, obj); return; }
     if (ri == 0) why(0, obj);
-
-    /* the root base: base = M_game[root] * local_game[root]^-1 (any root node will do) */
     Mtx base;
-    {
-        int root = 0;
-        while (root < n && g_nodes.parent[root] >= 0) root++;
-        if (root >= n) return;
-        Mtx l, li;
-        m_trs(l, g_game_pose.t[root], g_game_pose.q[root], g_game_pose.s[root]);
-        if (!m_inv(li, l)) return;
-        m_mul(base, g_gw[root], li);
-    }
+    memcpy(base, g_base, sizeof base);
 
     int anim = wants(ri), hide_from = cam ? cam_frame(X, base, n) : -1;
+    int built = g_built_obj == obj && g_built_ri == ri;
+    g_built_obj = 0;
+    g_hide[ri] = hide_from;
     if (!anim && hide_from < 0) return;
-    g_pose = g_game_pose;
-    if (anim) {   /* the running style (rr_run.c) */
-        static RrSkel sk;
-        sk.n = n;
-        sk.racer = racer;
-        sk.index = ri;
-        for (int i = 0; i < n; i++) {
-            Mtx ib;
-            sk.flags[i] = g_nodes.flags[i];
-            sk.pal[i] = g_nodes.pal[i];
-            sk.parent[i] = g_nodes.parent[i];
-            m_load(ib, g_nodes.node_ea[i] + 0x30u);
-            sk.has_rest[i] = m_inv(sk.rest[i], ib);
-            memcpy(sk.game[i], g_gw[i], sizeof(Mtx));
+    if (anim && built) {  /* built at the skinning (hle_rr_skin): the same pose, the head maybe hidden now */
+        if (hide_from >= 0 && hide_from < n) {
+            g_pose.s[hide_from][0] = g_pose.s[hide_from][1] = g_pose.s[hide_from][2] = 0.0f;
+            world(g_mw, &g_nodes, &g_pose, base, cap->matlist);
         }
-        rr_run_apply(&sk, &g_pose);
-    }
-    if (anim) rr_pose_apply(ri, &g_pose.t[0][0], &g_pose.q[0][0], &g_pose.s[0][0], n, g_nodes.parent);
-    if (hide_from >= 0) {  /* first person: the head is not drawn (our pose, render only) */
-        g_pose.s[hide_from][0] = g_pose.s[hide_from][1] = g_pose.s[hide_from][2] = 0.0f;
-    }
-    world(g_mw, &g_nodes, &g_pose, base, cap->matlist);
+    } else
+        build_pose(ri, anim, hide_from);
     if (getenv("SR_RRANIM_FEET") && n > 68) {  /* diagnostics: ankles and toes, model space relative to the root base */
         Mtx bi, a1, a2, t1, t2;
         if (m_inv(bi, base)) {
@@ -489,13 +518,17 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
 static const uint32_t* g_last;
 static int g_sub_state;
 int g_rr_pipe;
-void rr_anim_draw_end(void) {
+static void arm_clear(void) {
     win_close();
     for (int r = 0; r < RR_RACERS; r++) g_arm[r].np = 0;
     g_rr_override = 0;
     g_last = NULL;
     g_sub_state = 0;
     g_rr_pipe = 0;
+}
+void rr_anim_draw_end(void) {
+    arm_clear();
+    skin_close();
 }
 
 /* The game's matrix cache (func_800526D8) loads a palette entry with GXLoadPosMtxImm(src, slot) 80034320, then
@@ -560,12 +593,6 @@ void rr_anim_gx_pos(uint32_t src) {
         if (!A->np || src < A->lo || src >= A->hi || (src - A->lo) % 0x30u) continue;
         g_last = &A->ov[(src - A->lo) / 4u];
         memcpy(g_sub, g_last, 48);
-        {   /* SR_RRANIM_KILLPAL=a-b (diagnostics): palette entries a..b collapse to a point */
-            static int ka = -2, kb;
-            if (ka == -2) { const char* e = getenv("SR_RRANIM_KILLPAL"); ka = -1; if (e) { ka = atoi(e); const char* d = strchr(e, '-'); kb = d ? atoi(d + 1) : ka; } }
-            int pe = (int)((src - A->lo) / 0x30u);
-            if (ka >= 0 && pe >= ka && pe <= kb) memset(g_sub, 0, 48);
-        }
         g_sub_keep = 0;
         sub_arm(12);
         g_ptr_hits++;
@@ -592,11 +619,6 @@ void rr_anim_gx_pos(uint32_t src) {
         }
     }
     g_misses++;
-    {   /* SR_RRANIM_KILLMISS (diagnostics): loads that are not ours collapse to a point */
-        static int km = -1;
-        if (km < 0) km = getenv("SR_RRANIM_KILLMISS") != NULL;
-        if (km) { memset(g_sub, 0, 48); g_sub_keep = 0; sub_arm(12); }
-    }
     {   /* SR_RRANIM_WHY: the first loads during an armed draw that are not palette entries */
         static int on = -1, n;
         if (on < 0) on = getenv("SR_RRANIM_WHY") != NULL;
@@ -685,73 +707,139 @@ int rr_anim_read(uint64_t pos, uint32_t pa, uint32_t* w) {
     return 0;
 }
 
-/* ---- CPU skinning (hle.txt 8004EBCC): the model's multi-bone meshes are skinned by the CPU into a scratch arena
- * (bump allocator: current pointer at r13-0x7728) and drawn with one model matrix ---- */
+/* ---- CPU skinning (hle.txt 8004EBCC). The game skins a model's multi-bone meshes on the CPU (called from the draw
+ * task at 8180FC0C, before the draw) into a scratch arena (bump allocator: current pointer at r13-0x7728) and draws
+ * them with one plain matrix, so the GPU palette override never reaches them. r4 = the object, r5 = a model-space
+ * palette: one entry per palette index, world x inverse bind (world alone for flag-8 nodes).
+ *
+ * Render only: for an overridden racer the skinning runs twice. First with our palette; the arena bytes it wrote
+ * are copied to a host buffer (a SkinWin). Then every input is put back (palette, arena bytes, the stack below r1,
+ * the arena pointer, the registers) and the game's own skinning runs, so guest RAM ends byte-identical to the
+ * game's. The GP's vertex fetch (gx_render.c) reads our copy for array bases inside a copied range, only for
+ * commands between the skinning and the end of that racer's draw task (stream positions, like the matrix Windows). */
+typedef struct {
+    _Atomic uint64_t start, end;
+    _Atomic int nseg;
+    uint32_t lo[8], hi[8], off[8];  /* physical ranges, offset in data */
+    uint8_t* data;
+    uint32_t used;
+} SkinWin;
+enum { SW_N = 16, SW_BYTES = 192u << 10, SK_SNAP = 192u << 10, SK_STACK = 0x2000 };
+static SkinWin g_sw[SW_N];
+static unsigned g_sw_next;
+static SkinWin* g_sw_open;
+static uint32_t g_sw_obj;
+_Atomic int g_rr_skin_any;
+
+static void skin_close(void) {
+    if (!g_sw_open) return;
+    atomic_store_explicit(&g_sw_open->end, gx_stream_pos(), memory_order_release);
+    g_sw_open = NULL;
+}
+
+static SkinWin* skin_win(uint32_t obj) {
+    if (g_sw_open && g_sw_obj == obj) return g_sw_open;
+    skin_close();
+    SkinWin* W = &g_sw[g_sw_next % SW_N];
+    if (!W->data && !(W->data = malloc(SW_BYTES + 64))) return NULL;
+    g_sw_next++;
+    atomic_store_explicit(&W->end, 0, memory_order_release);  /* closed while it is rewritten */
+    atomic_store_explicit(&W->nseg, 0, memory_order_relaxed);
+    W->used = 0;
+    atomic_store_explicit(&W->start, gx_stream_pos(), memory_order_relaxed);
+    atomic_store_explicit(&W->end, UINT64_MAX, memory_order_release);
+    g_sw_open = W;
+    g_sw_obj = obj;
+    atomic_store_explicit(&g_rr_skin_any, 1, memory_order_release);
+    return W;
+}
+
+/* gx_render.c (GP thread, once per draw): an array at physical base, drawn by the command at stream position pos.
+ * Returns our copy of base's bytes and the bytes left in that range (*len), or NULL: read guest RAM. */
+const uint8_t* rr_anim_skin_map(uint64_t pos, uint32_t base, uint32_t* len) {
+    for (int k = 0; k < SW_N; k++) {
+        SkinWin* W = &g_sw[k];
+        uint64_t end = atomic_load_explicit(&W->end, memory_order_acquire);
+        if (pos >= end || pos < atomic_load_explicit(&W->start, memory_order_relaxed)) continue;
+        int ns = atomic_load_explicit(&W->nseg, memory_order_acquire);
+        for (int s = 0; s < ns; s++) {
+            if (base < W->lo[s] || base >= W->hi[s]) continue;
+            *len = W->hi[s] - base;
+            return W->data + W->off[s] + (base - W->lo[s]);
+        }
+    }
+    return NULL;
+}
+
 void f_8004EBCC_orig(Cpu* c);
 void hle_rr_skin(Cpu* c) {
-    static int on = -1, n;
-    if (on < 0) on = getenv("SR_RRANIM_SKINLOG") != NULL;
-    uint32_t r3 = c->r[3], r4 = c->r[4], r5 = c->r[5], ap = c->r[13] - 0x7728u;
-    uint32_t p0 = ld32(ap), lr0 = c->lr;
-    static int test = -1;
-    if (test < 0) test = getenv("SR_RRANIM_SKINTEST") != NULL;
-    const Armed* A = &g_arm[0];
-    if (test && (r4 & 0x3FFFFFFFu) == (g_cap[0].obj & 0x3FFFFFFFu) && g_nodes.n > 0) {  /* diagnostics: skin with our palette in RAM (RAM differs afterwards) */
-        /* r5: the model-space palette (world x inverse bind, or world for flag 8), one entry per palette index */
-        uint32_t ml = 0x80000000u | r5, n = 0, save[RR_MAX_NODES * 12];
-        for (int i = 0; i < g_nodes.n; i++) if (g_nodes.pal[i] >= 0 && (uint32_t)g_nodes.pal[i] + 1u > n) n = (uint32_t)g_nodes.pal[i] + 1u;
-        n *= 12u;
-        for (uint32_t i = 0; i < n; i++) save[i] = ld32(ml + 4u * i);
-        for (int i = 0; i < g_nodes.n; i++) {
-            int pi = g_nodes.pal[i];
-            if (pi < 0) continue;
-            Mtx ib, m;
-            m_load(ib, g_nodes.node_ea[i] + 0x30u);
-            if (g_nodes.flags[i] & 8u) memcpy(m, g_mw[i], sizeof m);
-            else m_mul(m, g_mw[i], ib);
-            for (int k = 0; k < 12; k++) { uint32_t w; memcpy(&w, &((const float*)m)[k], 4); st32(ml + 0x30u * (uint32_t)pi + 4u * (uint32_t)k, w); }
-        }
-        {   /* check: the same formula on the game's own matrices against what the game wrote */
-            static int cn;
-            for (int i = 0; i < g_nodes.n && cn < 40; i++) {
-                int pi = g_nodes.pal[i];
-                if (pi < 0) continue;
-                Mtx ib, m;
-                m_load(ib, g_nodes.node_ea[i] + 0x30u);
-                if (g_nodes.flags[i] & 8u) memcpy(m, g_gw[i], sizeof m);
-                else m_mul(m, g_gw[i], ib);
-                float e = 0;
-                for (int k = 0; k < 12; k++) {
-                    uint32_t w = save[pi * 12 + k];
-                    float f;
-                    memcpy(&f, &w, 4);
-                    float d = fabsf(f - ((const float*)m)[k]);
-                    if (d > e) e = d;
-                }
-                if (e > 1e-3f) {
-                    cn++;
-                    uint32_t* sv = &save[pi * 12];
-                    float g[12];
-                    memcpy(g, sv, 48);
-                    rt_log("[skin] node %d pal %d flags %08X err %.4f game t %.3f %.3f %.3f ours t %.3f %.3f %.3f", i, pi,
-                           g_nodes.flags[i], e, g[3], g[7], g[11], m[0][3], m[1][3], m[2][3]);
-                }
-            }
-            if (cn == 0) { cn = 1000; rt_log("[skin] palette formula matches the game's"); }
-        }
+    env_init();
+    uint32_t obj = c->r[4];
+    int ri = -1;
+    for (int r = 0; r < RR_RACERS && ri < 0; r++)  /* a racer we animate, inside his draw task (captured since his last draw) */
+        if (wants(r) && g_cap[r].obj && g_cap[r].frame == g_draws && ((g_cap[r].obj ^ obj) & 0x3FFFFFFFu) == 0) ri = r;
+    if (ri < 0) { f_8004EBCC_orig(c); return; }
+    if (g_built_obj != obj || g_built_ri != ri) {  /* our pose, before the game's skinning uses it */
+        if (read_game(ri, obj)) { f_8004EBCC_orig(c); return; }
+        build_pose(ri, 1, g_hide[ri]);
+        g_built_obj = obj;
+        g_built_ri = ri;
+    }
+    static uint32_t ours[RR_MAX_NODES * 12], save[RR_MAX_NODES * 12];
+    static uint8_t snap[SK_SNAP], stk[SK_STACK];
+    static int warned;
+    uint32_t pal = 0x80000000u | c->r[5], np = 0;
+    for (int i = 0; i < g_nodes.n; i++)
+        if (g_nodes.pal[i] >= 0 && (uint32_t)g_nodes.pal[i] + 1u > np) np = (uint32_t)g_nodes.pal[i] + 1u;
+    uint32_t ap = c->r[13] - 0x7728u, p0 = ld32(ap);
+    uint32_t a0 = p0 & 0x03FFFFFFu, sp = c->r[1] & 0x03FFFFFFu, pp = c->r[5] & 0x03FFFFFFu;
+    if (!np || a0 + SK_SNAP > GUEST_RAM_SIZE || sp < SK_STACK || sp > GUEST_RAM_SIZE || pp + 0x30u * np > GUEST_RAM_SIZE) {
         f_8004EBCC_orig(c);
-        for (uint32_t i = 0; i < n; i++) st32(ml + 4u * i, save[i]);
-        static int tn;
-        if (tn++ < 3) rt_log("[skin] test: swapped %u words at %08X for obj %08X, r5 %08X", n, ml, r4, r5);
-    } else
+        return;
+    }
+    for (uint32_t k = 0; k < np * 12u; k++) save[k] = ld32(pal + 4u * k);
+    memcpy(ours, save, 0x30u * np);
+    for (int i = 0; i < g_nodes.n; i++) {
+        int pi = g_nodes.pal[i];
+        if (pi < 0) continue;
+        Mtx ib, m;
+        m_load(ib, g_nodes.node_ea[i] + 0x30u);
+        if (g_nodes.flags[i] & 8u) memcpy(m, g_mw[i], sizeof m);
+        else m_mul(m, g_mw[i], ib);
+        memcpy(&ours[pi * 12], m, 48);
+    }
+    memcpy(snap, mem_phys(a0), SK_SNAP);
+    memcpy(stk, mem_phys(sp - SK_STACK), SK_STACK);
+    Cpu in = *c;
+    uint64_t s0 = gx_stream_pos();
+
+    for (uint32_t k = 0; k < np * 12u; k++) st32(pal + 4u * k, ours[k]);
+    f_8004EBCC_orig(c);  /* 1: our pose */
+    uint32_t p1 = ld32(ap), len = p1 - p0;
+    int ok = p1 >= p0 && len <= SK_SNAP && gx_stream_pos() == s0;
+    if (ok && len) {
+        SkinWin* W = skin_win(obj);
+        int ns = W ? atomic_load_explicit(&W->nseg, memory_order_relaxed) : 8;
+        if (ns < 8 && W->used + len <= SW_BYTES) {
+            memcpy(W->data + W->used, mem_phys(a0), len);
+            W->lo[ns] = a0;
+            W->hi[ns] = a0 + len;
+            W->off[ns] = W->used;
+            W->used += (len + 63u) & ~63u;
+            atomic_store_explicit(&W->nseg, ns + 1, memory_order_release);
+        }
+    }
+
+    /* everything back as it was, then 2: the game's own skinning (guest RAM byte-identical) */
+    for (uint32_t k = 0; k < np * 12u; k++) st32(pal + 4u * k, save[k]);
+    memcpy(mem_phys(a0), snap, SK_SNAP);
+    memcpy(mem_phys(sp - SK_STACK), stk, SK_STACK);
+    st32(ap, p0);
+    *c = in;
     f_8004EBCC_orig(c);
-    uint32_t stp = ld32(STEP_COUNTER);
-    static uint32_t s0;
-    if (!s0 && g_rr_override) s0 = stp + 20;
-    if (on && n < 80 && s0 && stp >= s0 && stp < s0 + 2) {
-        n++;
-        rt_log("[skin] step %u lr %08X armed %d", stp, lr0, g_rr_override);
-        rt_log("[skin] r3 %08X r4 %08X r5 %08X arena %08X -> %08X (armed palette %08X-%08X)", r3, r4, r5, p0, ld32(ap),
-               g_arm[0].lo, g_arm[0].hi);
+    if ((!ok || ld32(ap) != p1) && !warned) {
+        warned = 1;
+        rt_log("[rranim] skinning: unexpected (arena %08X -> %08X then %08X, GX bytes %d): the body keeps the game's pose",
+               p0, p1, ld32(ap), (int)(gx_stream_pos() != s0));
     }
 }
