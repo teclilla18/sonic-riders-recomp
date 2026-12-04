@@ -1,0 +1,24 @@
+# Immediate overrides applied by the recompiler (tools/recomp/gcrecomp.py, _load_imm): ADDRESS OLD NEW (hex).
+# The recompiler refuses a line whose instruction does not hold OLD, so a different build fails loudly.
+
+# ---- Sonic's Shoes (runtime/src/shoes_gear.c): the gear table holds 42 records (41 + the shoes), so the
+# Player Entry loops that look a gear up by its model/flag index (cmplwi rX, 41) search one more record.
+8199326C 29 2A
+819932A8 29 2A
+819934A8 29 2A
+819934E4 29 2A
+81993668 29 2A
+819936A4 29 2A
+819937A4 29 2A
+81993970 29 2A
+81993C94 29 2A
+81993CD0 29 2A
+81998D20 29 2A
+81998F3C 29 2A
+819992C8 29 2A
+
+# The Player Entry gear cycler (f_81941560) steps through gear ids 0..40: next wraps after 40, previous wraps to 40.
+# Both become 41 so Sonic's Shoes (gear 41) is a stop. The random pick (mulli 41 at 81941614) stays: CPU racers never
+# draw the shoes.
+819415DC 28 29
+819415F4 28 29

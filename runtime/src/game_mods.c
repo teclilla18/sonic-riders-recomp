@@ -11,6 +11,7 @@
 static int g_linked;  /* _Main.rel is in place (OSLink) */
 void mods_apply_link(void);   /* mods_data.c */
 void mods_apply_frame(void);
+void shoes_gear_frame(void);
 
 void game_mods_apply(void) {}
 
@@ -18,6 +19,7 @@ void game_mods_apply(void) {}
 void game_mods_frame(void) {
     if (!g_linked) return;  /* before OSLink the REL's bss is other memory (the OS arena) */
     mods_apply_frame();  /* Gecko codes from mods (mods_data.c) */
+    shoes_gear_frame();  /* Sonic's Shoes owned from the start (shoes_gear.c) */
     /* the Chaos Emerald gear unlocked: its status byte kept "owned" as the save loads */
     if (g_settings.chaos_emerald && ld8(GAME_GEAR_STATUS + GAME_GEAR_CHAOS_EMERALD) == 0)
         st8(GAME_GEAR_STATUS + GAME_GEAR_CHAOS_EMERALD, 2);

@@ -69,11 +69,12 @@ static size_t g_ngecko, g_capgecko;
 
 /* original GameCube addresses inside _Main.rel (text/data from 803FBD00, then its bss) move to where this
  * port keeps the module; one offset covers both (819FF380 - 805FB080 = 81800000 - 803FBD00) */
+uint32_t rel_retarget(uint32_t t);  /* loader.c */
 static uint32_t relocate(uint32_t a) {
     const uint32_t lo = 0x803FBD00u, delta = 0x81800000u - 0x803FBD00u;
     uint32_t bss = ld32(0x81800000u + 0x20);  /* the module header's bss size */
-    if (a >= lo && a < 0x805FB080u + bss) return a + delta;
-    return a;
+    if (a >= lo && a < 0x805FB080u + bss) a += delta;
+    return rel_retarget(a);  /* data the recompiler moved (moves.txt), e.g. the gear table */
 }
 
 static void add_poke(uint32_t addr, uint8_t size, uint32_t value, char op, char kind) {

@@ -6,3 +6,5 @@
 819EA240 4A90 81AC0000 7400 gear_table
 # Player Entry gear selector: 54 entries (u16 model/flag index, s16 character) -> room for 128.
 819D55F8 D8 81AC8000 200 gear_selector
+# Gear -> flag index (u8 per gear; Player Entry ownership check, f_81941560): 41 bytes -> room for 64.
+819D38B0 29 81AC8200 40 gear_flag

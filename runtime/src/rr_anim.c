@@ -235,6 +235,15 @@ static void dump_nodes(int racer, uint32_t obj) {
     rt_log("[rranim] node table of racer %d written to %s (%d nodes)", racer, path, g_nodes.n);
 }
 
+/* the running animation draws this racer: one on Sonic's Shoes (shoes_gear.c), or player 1 with the developer
+ * variable SR_RRANIM=1 (the prototype's switch, any gear) */
+int shoes_racer_on(uint32_t racer);
+static int wants(int racer) {
+    if (racer < 0 || racer >= RR_RACERS) return 0;
+    if (g_env) return racer == 0;
+    return shoes_racer_on(GAME_PLAYERS + (uint32_t)racer * GAME_PLAYER_SIZE);
+}
+
 /* patches.txt: just before nnCalcMatrixListTRSList in a player draw task (out, obj, trs, base) */
 int cam_presets_enabled(void);
 static void skin_close(void);
@@ -242,7 +251,7 @@ void rr_anim_trs(uint32_t racer, uint32_t out, uint32_t obj, uint32_t trs) {
     env_init();
     skin_close();  /* a racer's draw task starts: the last one's skinned copy is no longer drawn */
     int i = racer_index(racer);
-    if ((!g_env && !(i == 0 && cam_presets_enabled())) || i < 0) return;
+    if (i < 0 || !(wants(i) || (i == 0 && cam_presets_enabled()))) return;
     g_cap[i].matlist = out;
     g_cap[i].obj = obj;
     g_cap[i].trs = trs;
@@ -302,9 +311,6 @@ static void why(int code, uint32_t obj) {
            : code == 2 ? "skipped: no capture" : code == 3 ? "skipped: no X" : "skipped: other", obj, g_cap[0].obj);
 }
 
-static int wants(int racer) {
-    return g_env && racer == 0;
-}
 
 /* The game's pose of a racer this frame and the root base (base = M_game[root] * local_game[root]^-1), read at the
  * racer's CPU skinning (hle_rr_skin) and again at its draw. 0 = read, else a why() code. */

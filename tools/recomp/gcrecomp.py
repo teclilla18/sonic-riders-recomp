@@ -153,8 +153,28 @@ class GcRecompiler:
                 if where not in ("before", "after"):
                     raise SystemExit("%s:%d: expected before/after" % (pf, ln))
                 self.patches[int(addr, 16)][where == "after"] += " " + stmt
+        self.imm_override = self._load_imm(os.path.join(config_dir, "imm.txt"))
         self._fixpoint()
         self._assign_jump_tables()
+
+    # --- immediate overrides (imm.txt): ADDRESS OLD NEW (hex) replaces an instruction's 16-bit immediate ---
+    def _load_imm(self, path):
+        out = {}
+        if not os.path.exists(path):
+            return out
+        for ln, line in enumerate(open(path), 1):
+            line = line.split("#", 1)[0].strip()
+            if not line:
+                continue
+            addr, old, new = (int(x, 16) for x in line.split())
+            if not self.img.in_text(addr):
+                raise SystemExit("%s:%d: %08X is not code" % (path, ln, addr))
+            if self.img.word(addr) & 0xFFFF != old:
+                raise SystemExit("%s:%d: %08X immediate is %04X, expected %04X" % (
+                    path, ln, addr, self.img.word(addr) & 0xFFFF, old))
+            out[addr] = new & 0xFFFF
+        print("imm.txt: %d immediates overridden" % len(out), file=sys.stderr)
+        return out
 
     # --- data moves (moves.txt): a REL data object placed elsewhere, every relocation retargeted ---
     def _load_moves(self, path):

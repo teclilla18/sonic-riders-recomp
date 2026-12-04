@@ -732,6 +732,12 @@ void tab_gameplay() {
               "unlocked."))
         settings_apply();
     note("Buy it in the Shop, then pick it for Sonic in Player Entry.");
+    heading("Sonic's Shoes");
+    if (check("Auto Accelerate", &g_settings.shoes_auto_accel,
+              "Off by default. Sonic's Shoes is Sonic's own gear: he runs on foot. Off: push the Control Stick up to "
+              "run (further up = faster), let go to slow down, pull back to brake. On: he runs at full pace on his "
+              "own, like any other gear, and you steer; pulling back still brakes. Neither lets him leave before GO."))
+        settings_apply();
     heading("Races");
     if (netplay_in_session()) {
         ImGui::Text("Room rules: Riders Rebuilt %s, Ring Replenish %s, flight %s, Super Sonic %s, held boost %s.",

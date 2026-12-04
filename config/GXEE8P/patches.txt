@@ -351,3 +351,8 @@ decl void online_result_begin(unsigned racer_index);
 81931F94 after online_hud_end();
 8192DEA0 after online_result_begin(ld8(c->r[31] + 0x10));
 8192EF30 after online_hud_end();
+
+# ---- Sonic's Shoes (runtime/src/shoes_gear.c): the SDK's path lookup (DVDConvertPathToEntrynum, r3 = the name).
+# A racer file named after the shoes' model number (P<letter><NN>[M]) is served from the cloned skate's file.
+decl void shoes_path(uint32_t name);
+80012EA8 before shoes_path(c->r[3]);

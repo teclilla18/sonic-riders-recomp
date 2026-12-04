@@ -31,7 +31,7 @@ static void load_dol(void) {
 }
 
 /* data the recompiler moved (gcrecomp.py moves.txt): the same mapping as the generated code */
-static uint32_t rel_retarget(uint32_t t) {
+uint32_t rel_retarget(uint32_t t) {
     for (unsigned i = 0; i < g_data_move_count; i++)
         if (t - g_data_moves[i].from < g_data_moves[i].size) return t - g_data_moves[i].from + g_data_moves[i].to;
     return t;

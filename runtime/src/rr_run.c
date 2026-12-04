@@ -30,6 +30,7 @@
 #include "game_addrs.h"
 #include "runtime.h"
 #include "rr_anim.h"
+#include "settings.h"
 
 #define PI_F 3.14159265f
 #define RAD(d) ((d) * (PI_F / 180.0f))
@@ -240,10 +241,14 @@ void rr_tune_defaults(void) {
     for (int i = 0; i < N_TUNE; i++) g_tune[i].v = g_tune[i].def;
     tune_publish();
 }
-int rr_tune_active(void) {
+/* SR_RRANIM=1: the prototype's developer switch (player 1's Sonic on any gear) */
+static int rr_dev_switch(void) {
     const char* e = getenv("SR_RRANIM");
     return e && *e && *e != '0';
 }
+/* the Animation tab's sliders: always available now that the shoes are a gear */
+int rr_tune_active(void) { return 1; }
+int shoes_racer_on(uint32_t racer);  /* shoes_gear.c */
 
 /* ---- the pose being built: world rotations / positions in model space, parents first ---- */
 typedef struct {
@@ -563,9 +568,11 @@ void rr_move_step(uint32_t racer) {
     env_init();
     if (g_move < 0) {
         const char* e = getenv("SR_RRMOVE");
-        g_move = g_env && rr_tune_active() && !(e && e[0] == '0');
+        g_move = g_env && !(e && e[0] == '0');
     }
-    if (racer != GAME_PLAYERS || !g_move || T.move_on < 0.5f) return;
+    /* a racer on Sonic's Shoes (shoes_gear.c); the prototype switch SR_RRANIM=1 also takes player 1 on any gear */
+    if (!g_move || T.move_on < 0.5f) return;
+    if (!shoes_racer_on(racer) && !(racer == GAME_PLAYERS && rr_dev_switch())) return;
     uint32_t pad = ld32(racer);
     if (pad < GAME_PAD_BASE || pad >= GAME_PAD_BASE + 4 * GAME_PAD_SIZE) return;
     if (g_log >= 3) {  /* controller struct dump, when it changes */
@@ -588,6 +595,7 @@ void rr_move_step(uint32_t racer) {
     if (!(kmh >= 0) || !(top > 0)) return;
     float dead = T.move_dead, up = sy > dead ? ((float)sy - dead) / (80.0f - dead) : 0.0f;
     if (up > 1) up = 1;
+    if (g_settings.shoes_auto_accel) up = sy < -40 ? 0.0f : 1.0f;  /* Auto Accelerate (F1): full pace on his own; pulling back still brakes */
     float target = top * up;
     if ((sx > 40 || sx < -40) && sy > -24 && target < kmh) target = kmh;  /* steering keeps the pace */
     if (kmh <= target) return;  /* the game accelerates as usual */
