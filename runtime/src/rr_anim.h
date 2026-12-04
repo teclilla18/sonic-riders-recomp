@@ -1,0 +1,42 @@
+/* rr-anim: render-only character animation (rr_anim.c: the draw-time override; rr_pose.c: test tools;
+ * rr_run.c: the running style) */
+#ifndef RR_ANIM_H
+#define RR_ANIM_H
+#include <stdint.h>
+
+#include "rr_math.h"
+
+enum { RR_MAX_NODES = 160 };
+
+extern int g_rr_override;  /* a racer's matrices are being replaced right now */
+int rr_anim_read(uint32_t pa, uint32_t* w);
+/* gx_fifo.c: while g_rr_pipe, every write-gather pipe store (v, size) passes here first; v may be replaced */
+extern int g_rr_pipe;
+int rr_anim_pipe(uint32_t* v, int size);
+/* patches.txt: GXLoadPosMtxImm / GXLoadNrmMtxImm / GXLoadTexMtxImm entries (source matrix) */
+void rr_anim_gx_pos(uint32_t src);
+void rr_anim_gx_nrm(uint32_t src);
+void rr_anim_gx_tex(uint32_t src);
+
+/* one racer's skeleton as drawn this frame (model space = the game's matrix list space) */
+typedef struct {
+    int n;
+    uint32_t racer;                    /* guest address */
+    int index;                         /* 0..7 */
+    uint32_t flags[RR_MAX_NODES];
+    int16_t pal[RR_MAX_NODES], parent[RR_MAX_NODES];
+    RrMtx rest[RR_MAX_NODES];          /* bind pose world matrices (inverse of the inverse bind), model space */
+    int has_rest[RR_MAX_NODES];
+    RrMtx game[RR_MAX_NODES];          /* the game's world matrices this frame */
+} RrSkel;
+
+typedef struct {
+    float t[RR_MAX_NODES][3], q[RR_MAX_NODES][4], s[RR_MAX_NODES][3];
+} RrPose;
+
+/* rr_pose.c: test edits (SR_RRANIM_ROT / SR_RRANIM_HIDE) */
+void rr_pose_apply(int racer, float* t, float* q, float* s, int n, const int16_t* parent);
+/* rr_run.c: 1 = this racer is drawn in the running style (pose rewritten in place) */
+int rr_run_apply(const RrSkel* sk, RrPose* p);
+
+#endif

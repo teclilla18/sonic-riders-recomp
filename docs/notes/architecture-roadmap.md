@@ -34,6 +34,7 @@ every research item has an exit criterion.
 | D | Effective multiplayer compatibility | D1 now (small), D2 after B1 |
 | E | Extensible content | after B1 |
 | R | Long-term compatibility research (run-time code, Gecko, multi-REL, regions) | research only, after B2 |
+| G | Render-only animation (rr-anim) and the Riders Rebuilt Animation Studio (section 13) | G1-G2 now (Sonic's Running Shoes), the rest long-term |
 
 ## 2. Track L: loader safety and executable integrity
 
@@ -348,8 +349,13 @@ volume sliders.
 | 16 | E content (gear, then character) | E | 10 | content acceptance (below) |
 | 17 | C4 eight on devices, production 8P | C | 3, 15 | 5.4 C4 |
 | 18 | R1-R6 research | R | 14 | each item's exit criterion |
+| 19 | G1-G2 native override + arms-back run prototype | G | - | 13.6 G2 |
+| 20 | G3 `.rrmot` / `.rrprofile` format + shared evaluator | G | 19 | 13.6 G3 |
+| 21 | G4-G6 pose editor, timeline, live link to the game | G | 20 | 13.6 G6 |
+| 22 | G7-G8 standalone Studio, launcher pack manager | G | 21 | 13.6 G8 |
+| 23 | G9 other characters and supplied editions (skeleton discovery, retargeting) | G | 20, 10 | 13.6 G9 |
 
-Independent now: 1-3 (release line), 4, 7. Quick wins: 1, 4, 8, the Gecko-into-text message, a readable message
+Independent now: 1-3 (release line), 4, 7, 19. Quick wins: 1, 4, 8, the Gecko-into-text message, a readable message
 for an unknown dispatch target (cpu.c rt_fatal). High-risk (own plan-mode session, golden runs before and after):
 10, 14, 12, 16, any change of topology (15).
 
@@ -363,3 +369,85 @@ added content; `requires =` dependencies; content ids in the D2 fingerprint. No 
 storage (a byte gear id = 255). Acceptance: one added gear (then one character tile) selectable, stats applied,
 vanilla save loads without the mod, two machines with the content race equal, a third without it is refused with
 the content named. Eight players do not depend on this track.
+
+## 13. Track G: render-only animation and the Riders Rebuilt Animation Studio (user, 2026-12-03)
+
+Long-term objective: a public, visual animation editor for ordinary players (the **Riders Rebuilt Animation
+Studio**), opened from the launcher's Tools / Modding section, that makes and tests animations for any compatible
+character and gear and shares them as packs. The first user of the system is Sonic's Running Shoes (an original,
+Modern-Sonic-style run on foot; plan in docs/notes/speed-shoes.md). Every piece built for that gear must already fit
+the Studio, so nothing below may be hard-wired to Sonic, one gear, 71 nodes or one platform.
+
+### 13.1 What exists [confirmed, PC, 2026-12-03, branch of the Running Shoes work]
+
+- **Render-only override** (`runtime/src/rr_anim.c`): at the racer's draw the game's own pose is rebuilt exactly on
+  the host (self-test difference 0.00000), our pose replaces it, and our bone matrices are swapped into the GPU
+  command stream as the game thread writes them (the write-gather pipe), never into guest RAM. The game's pose,
+  RAM checksum, replays and online sync stay vanilla. Hooks: the racer draw tasks and the SDK matrix loads, listed
+  in `config/GXEE8P/patches.txt` (rr-anim section).
+- **Procedural run rig** (`runtime/src/rr_run.c`): key-pose foot path + two-bone leg IK, lean, arms back, gear hidden;
+  test tools `SR_RRANIM_ROT` / `SR_RRANIM_HIDE` (`runtime/src/rr_pose.c`).
+
+### 13.2 Design rules (so today's code does not block the Studio) [rec]
+
+1. **Render-only by default.** A cosmetic pack never writes guest RAM, never changes game state, and is never part
+   of the online fingerprint (Track D2): two players with different cosmetic packs race together. Check: golden
+   RAMHASH replay identical with packs on and off (Track F). Anything that changes gameplay (state timings, hit
+   boxes, a new gear's rules) is not an animation pack; it is content (Track E) and is synced as such.
+2. **One evaluator** (C, no platform code, no allocation per frame) used by the game on every platform and by the
+   Studio; the Studio never has its own interpretation of a file.
+3. **Skeleton signatures, not character ids.** A motion binds to a skeleton by node count + parent list +
+   rest-pose hash; characters, costumes and supplied editions are matched by signature (bring your own Riders).
+   Bones are addressed by index with optional readable labels from a per-signature label file.
+4. **No fixed caps** beyond the format's own limits: node count, clip count, states, layers and racers are counts in
+   the file or the session (eight racers and more, Track C).
+5. **Time from game steps**, never wall clock or render frames (same look at 30 / 60 fps and in replays).
+6. **Light:** the evaluator must fit the Switch, Switch 2 and Android frame budget with eight racers (measure on
+   hardware, state mode and clocks).
+7. **No copyrighted assets in packs:** packs hold our own numbers (keys, curves, parameters) and metadata only; no
+   meshes, textures or motions from the disc or from other games. Skeleton previews are read from the player's own
+   disc at run time.
+8. **Blender optional:** an exporter / importer may come later; nothing requires it.
+
+### 13.3 Formats [rec]
+
+- `.rrmot` (one clip, text, diffable): format version, skeleton signature, frame rate, loop, per-bone tracks
+  (rotation, optional translation / scale), interpolation per key (step / linear / eased / Bezier), optional
+  procedural layers (IK foot planting, lean, follow-through springs) with parameters.
+- `.rrprofile` (one character + gear, or a default for a skeleton): states (idle, start, run, sprint, boost, brake,
+  turn, drift, jump, air, trick, land, grind, fly, damage, turbulence, finish, victory, ...), the clip(s) per state,
+  speed bands and speed-dependent playback, transition blend times, layers.
+- Pack manifest: name, author, version, description, compatible skeleton signatures (and character names for
+  display only), states covered, dependencies, licence. The loader validates, reports conflicts (two packs for one
+  state), and supports enable / disable / restore defaults; one plain line explains every refusal.
+
+### 13.4 Studio features (grown in phases)
+
+3D preview from the player's own files (any compatible character, costumes, gear shown or hidden, camera
+controls, skeleton view); bone picking in the viewport and in a hierarchy with readable names; rotate / translate
+handles; reset bone / pose; keyframes, timeline, scrubbing, frame-by-frame, speed, loops; copy / paste and mirrored
+poses; undo / redo; onion skinning; interpolation and blending; IK and foot planting; procedural layers; joint limits
+with an override; project save / load; state assignment with speed-dependent playback and transitions, per
+character and per gear; in-game testing (live reload, real-time preview, test environment, slow motion /
+frame-by-frame, speed and transition tests) through the same evaluator; pack export.
+
+### 13.5 Editions and other characters [exp]
+
+Skeleton discovery on supplied games (Track B anchors find the draw hooks; the node list gives the signature),
+mapping labels per signature, retargeting research (mapping a motion between two skeletons by labelled bones and
+rest-pose differences), clear diagnostics for unsupported skeletons. Exit criterion for retargeting: a written
+yes / no / how with one tested pair.
+
+### 13.6 Phases (user's priority order) and acceptance
+
+| Phase | What | Acceptance |
+|---|---|---|
+| G1 | Prove the native override | every bone matrix of the drawn racer replaced (log counters), game RAM unchanged (RAMHASH equal with it on / off) |
+| G2 | Arms-back run prototype (Sonic's Running Shoes P1) | the user watches a capture of Sonic running through Metal City and accepts the look |
+| G3 | Reusable format + evaluator | the G2 run loaded from `.rrmot` / `.rrprofile` gives the same matrices as the built-in rig; signature mismatch refused with one line |
+| G4 | Skeleton / pose editor (in-game F1 first) | pick, rotate, reset, save a pose on a live racer |
+| G5 | Keyframes and timeline | a clip made from scratch, scrubbed and looped in a race |
+| G6 | Editor connected to the game runtime | live reload of a saved clip without restarting the race |
+| G7 | Standalone Studio (Windows first) | opens a project, previews from local files, exports a pack the game loads on PC, Switch and Android |
+| G8 | Launcher pack management | enable / disable / restore defaults / conflict report; online race with different packs on each side stays in sync |
+| G9 | More characters and editions | a second skeleton driven by a pack; an edition's character found by signature |

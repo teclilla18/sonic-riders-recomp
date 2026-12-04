@@ -105,6 +105,14 @@ to 8 KB). "PC" = desktop build only. Details: grep the variable in this file and
 - `SR_OWNVIEW=0|1|2` (online own view: half picture / full screen with more above and below, default / zoomed), `SR_OVLOG=<frame>` (that frame's own-view 2D moves); docs/ONLINE.md "Own view".
 - `SR_RECORD=<file>`, `SR_REPLAY=<file>`, `SR_NET=host:[<addr>:]<port>` / `join:<addr>:<port>`, `SR_NET_PLAYERS=<2|3|4>` (direct test host), `SR_NET_DELAY`, `SR_NET_TIMEOUT`, `SR_NET_TEST_DESYNC=<frame>`, `SR_ONLINE_SAVE=1`, `SR_VIEW=<1|2|3|4>`. `SR_DET_SKIP=1` (with `SR_DETCLOCK`): the game's own 30 fps mode on every frame (testing; ONLINE.md 2026-11-15).
 
+**Render-only animation and camera (rr-anim, docs/notes/speed-shoes.md)**
+- `SR_RRANIM=1`: the first racer drawn with our pose (render only). `SR_RRRUN=0` game pose + test edits only;
+  `SR_RRRUN_SPEED=<km/h>`, `SR_RRRUN_YAW=<deg>` (side views), `SR_RRRUN_LOG=1`; `SR_RRANIM_ROT="node:x,y,z;..."`,
+  `SR_RRANIM_HIDE="a,b"`; `SR_RRANIM_STATS=1` (replaced-matrix counters), `SR_RRANIM_CHECK=1` (self-test),
+  `SR_RRANIM_DUMP=1` (node list, local only).
+- `SR_CAMERA=on`: camera presets, Y on the first pad cycles game camera / near chase / high chase / far chase /
+  first person (render only; one view only). `SR_CAMERA=1..4` starts at that preset; `SR_CAMERA=5` a side view for animation work (not in the Y cycle). Log: `[camera] <preset>`.
+
 ## Recompiler switches (RECOMP_*)
 
 Environment variables read by `tools/recomp/gcrecomp.py` when generating code (all on by default unless noted):

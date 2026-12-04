@@ -23,6 +23,7 @@
 #include "gx.h"
 #include "gx_render.h"
 #include "runtime.h"
+#include "rr_anim.h"
 
 #define OS_INTERRUPT_PI_PE_TOKEN  18
 #define OS_INTERRUPT_PI_PE_FINISH 19
@@ -268,10 +269,17 @@ static void load_bp(uint32_t v) {
 
 void gx_state_dirty(void);
 
+void cam_presets_xf(uint32_t addr, uint32_t* w, uint32_t n, int persp);  /* cam_presets.c (render only) */
 static void load_xf(uint32_t addr, const uint8_t* data, uint32_t n) {
     int changed = 0;
+    uint32_t cw[12];
+    int cam = (n == 12 && addr < 0x78) || (n == 9 && addr >= 0x400 && addr < 0x460);
+    if (cam) {
+        for (uint32_t i = 0; i < n; i++) cw[i] = rd32(data + 4 * i);
+        cam_presets_xf(addr, cw, n, g_gx.xf_reg[0x26] == 0);
+    }
     for (uint32_t i = 0; i < n; i++, addr++) {
-        uint32_t v = rd32(data + 4 * i);
+        uint32_t v = cam ? cw[i] : rd32(data + 4 * i);
         if (addr < 0x1000) {
             if (g_gx.xf_mem[addr] == v) continue;
             g_gx.xf_mem[addr] = v;
@@ -297,7 +305,8 @@ static void load_indexed(int array, uint32_t v) {
     uint32_t src = 0x80000000u | (base + index * stride);
     if (g_dff_active) gx_dff_memory(src, n * 4);
     for (uint32_t i = 0; i < n && addr + i < 0x1000; i++) {
-        uint32_t w = ld32(src + 4 * i);
+        uint32_t w;
+        if (!(g_rr_override && rr_anim_read(src + 4 * i, &w))) w = ld32(src + 4 * i);  /* rr_anim.c */
         if (g_gx.xf_mem[addr + i] == w) continue;
         g_gx.xf_mem[addr + i] = w;
         g_gx.xfm_dirty |= 1u << (((addr + i) >> 6) & 31);
@@ -599,6 +608,7 @@ static void pipe_write(uint32_t v, int size);
 static uint8_t g_wg[32 + 4];  /* room for a store that crosses the 32-byte boundary */
 static int g_wg_n;
 void gx_pipe_write(uint32_t v, int size) {
+    if (g_rr_pipe) rr_anim_pipe(&v, size);  /* rr_anim.c: a racer's bone matrix replaced by ours (render only) */
     /* the common case first (most of the ~50,000 stores a busy frame makes): a word that neither
      * follows a BP prefix byte (tlut_watch has nothing to do) nor completes a burst */
     if (size == 4 && !g_prev_bp_prefix && g_wg_n <= 24) {

@@ -2826,3 +2826,16 @@ edits, builds, log deletion, rollout or release changes during this handoff.
 - [confirmed] Built the signed 64-bit standalone installer with the v0.12.1 online runtime. The S23 completed a fresh build and an in-place rebuild with disc, saves, settings and mods preserved. Windows and S23 both finished the private-relay race and matched 26,820 input and checksum records.
 - [confirmed] The separate 32-bit PowerVR test built and started as ARMv7 in the isolated S23 slot.
 - [uncertain] The affected Redmi A3 uses a different GPU. A completed race there is still pending in #45. Both signed ZIPs were published and their public SHA-256 digests matched the release bundle.
+
+## 2026-12-03 · rr-anim: render-only pose override, run rig, camera presets (Sonic's Running Shoes)
+
+- [confirmed, PC] The racer's pose is rebuilt exactly on the host at its draw (self-test difference 0.00000) and our
+  bone matrices replace the game's in the GPU command stream, never in guest RAM. First attempts swapped them when
+  the GP thread parsed the FIFO and caught under 1 % (the draw is queued; the parse runs later on another thread).
+  Fix: the SDK matrix-load hooks arm a swap that rewrites the next XF load in the write-gather pipe on the game
+  thread: 33346 of 33346 racer-0 matrix loads replaced in a report window.
+- [implemented] Procedural arms-back run rig (foot path + leg IK, lean, arms back, board hidden). Not yet tuned or
+  accepted; frames with the game camera show motion blur and odd angles, hence the side-view camera below.
+- [implemented, PC captures] Camera presets (`SR_CAMERA`): Y cycles near / high / far chase and first person, made by
+  multiplying 3D position and normal matrices at the GPU (render only; the game still culls with its own camera).
+- [uncertain] RAMHASH equality with the override on and off not measured yet. Roadmap: Track G (Animation Studio).

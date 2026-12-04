@@ -58,3 +58,8 @@ The signed v0.12.1 64-bit Android No-PC installer and separate 32-bit PowerVR te
 10. **Switch texture-pack first-appearance freezes**: decode on a worker (texpack.c, gx_texture.c). The user's 4K pack
    caused 113 of 126 stalls on Switch 1 (and audio speed wobble, since everything follows game speed). A YouTube comment (2026-11-30) asks the same on PC (RTX 3090: HD packs stutter) and for a sharper 4-3-2-1 countdown.
 11. Super Sonic overhaul (Riders Rebuilt only; plan only). History-only CI failure: ask before changing `--history`.
+12. **Sonic's Running Shoes + rr-anim** (branch `claude/dazzling-leavitt-17014b`, plan docs/notes/speed-shoes.md,
+   long-term Track G of docs/notes/architecture-roadmap.md = the Animation Studio): render-only override proven on
+   PC (every bone matrix of racer 0 swapped in the write-gather pipe, guest RAM untouched); procedural arms-back
+   run rig in progress (not yet accepted). Camera presets `SR_CAMERA` (Y cycles, PC tested by captures only).
+   Next: tune the run from the side view, captures for the user; RAMHASH on/off check.

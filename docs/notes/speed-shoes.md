@@ -1,0 +1,67 @@
+# Sonic's Running Shoes and rr-anim (render-only animation)
+
+Kind: Plan + facts. Started 2026-12-03. Long-term frame: docs/notes/architecture-roadmap.md section 13 (Track G,
+the Riders Rebuilt Animation Studio).
+
+## Goal (user, 2026-12-03)
+
+A Sonic-only gear, **Sonic's Running Shoes**: Sonic runs on foot the whole race in an original, Modern-Sonic-style
+run (arms back, forward lean, real strides, speed-matched playback, a sprint and a boost run, head / quill / torso
+follow-through). Skates may be the hidden physics base, but no skating, board or out-of-air pose ever shows. Air
+stays internally and is shown as Boost Energy; no passive drain; hold B to boost while energy remains (this gear
+only); zero energy ends the boost, never the running. Every animation is new and ours: the vanilla motions are
+studied, never used as the base; nothing from other games (references for the look only).
+
+First milestone for the user: Sonic running through Metal City in the arms-back posture, with his own shoes only
+and an original run cycle (short captures or a test build).
+
+## Ninja Next facts used (addresses: USA rev 0) [confirmed unless marked]
+
+- `NNS_Object`: +0x28 node count, +0x30 node list, +0x34 matrix palette count. Node record 0x80 bytes: +0 flags,
+  +4 palette index (s16, -1 none), +6 parent (s16), +0x30 inverse bind matrix (3x4). TRS record 0x28 bytes:
+  translation, quaternion (x y z w), scale.
+- `nnCalcMatrixListTRSList` 80070CD0 (out, obj, trs, base): world = parent (or base) x T; flag 0x1000 copies the
+  base rotation, otherwise flags 0x40000 / 0x80000 / 0x100000 normalise matrix columns 0 / 1 / 2; then x R(q) x S.
+  Flags 0x1E000 mark special (billboard) nodes.
+- `nnCalcMatrixPaletteMatrixList` 80070BF0: palette[i] = base x world x inverse bind (no inverse bind with flag 8).
+- Racer draw tasks: 1P 8180F738 (racer in r25): TRS list call 8180FAA0, palette 8180FB94, view multiply 8180FE58,
+  draws 8180FE9C / 8180FEB4. Split screen 8180ED78 (racer in r28): 8180F1F4, draws 8180F60C / 8180F624.
+- The draw is queued: the matrix cache (func 800526D8) loads palette entries later with GXLoadPosMtxImm 80034320,
+  the inverse-transpose (built at 801D2D80) with GXLoadNrmMtxImm 80034370 / GXLoadTexMtxImm 800343F4. The GPU
+  parses the FIFO on its own thread, so a swap must happen in the write-gather pipe on the game thread.
+- Sonic's race model: 71 nodes, 36 palette entries. 0 root, 1-2 gear (board = palette 0), 3 body root (y = board
+  deck), 4 pelvis, 6-7 spine, 8 chest, 9 head (10-29 head / quills), 30 / 40 clavicles, 31-33 / 41-43 arm, 34-39 /
+  44-49 fingers, 50-59 back quills, 60 / 65 hip, 61 / 66 thigh, 62 / 67 knee, 63 / 68 ankle, 64 / 69 toe. Bones
+  point along local +X. Model space: +Y up, +Z forward.
+- Racer fields read: +0xAAC speed (x216 = km/h), +0xA28 bit 0x400 boosting, +0x1034 state, +0x764 animation id,
+  +0xBA character, +0xBB gear. Step counter 8021BB64.
+
+## How the override works [confirmed, PC]
+
+1. At the racer's TRS call and draw (patches.txt, rr-anim section) `rr_anim.c` reads the nodes, the game's pose and
+   the game's matrices, rebuilds them exactly (self-test `SR_RRANIM_CHECK=1`: difference 0.00000), lets the pose
+   sources rewrite the pose (`rr_pose.c` test edits, `rr_run.c` the run), and builds our palette on the host.
+2. At each SDK matrix load whose source is that racer's palette entry, the next XF load in the write-gather pipe is
+   rewritten with ours (normal and texture matrices: our inverse-transpose). Guest RAM is never written.
+3. Result 2026-12-03: every matrix of the drawn racer replaced (e.g. 33346 replaced, 0 missed in a report window).
+   Earlier attempts that swapped at GPU parse time caught under 1 % (the parse runs later on the GP thread).
+
+## Test variables (PC; see also docs/notes/debug-variables.md)
+
+`SR_RRANIM=1` turns it on (racer 0 only for now). `SR_RRRUN=0` keeps the game's pose (only test edits);
+`SR_RRRUN_SPEED=<km/h>` fixed speed; `SR_RRRUN_YAW=<deg>` turns the model for side views; `SR_RRRUN_LOG=1`;
+`SR_RRANIM_ROT="node:x,y,z;..."`, `SR_RRANIM_HIDE="a,b"`; `SR_RRANIM_STATS=1` counters; `SR_RRANIM_CHECK=1`
+self-test; `SR_RRANIM_DUMP=1` node list (local only, never committed).
+
+## Phases
+
+R0 hook research [done], R1 skeleton map [done for Sonic], P1 arms-back run [in progress], P2 sprint + boost run,
+P3 editor + format (Track G3-G6), P4 gear registration (Track E), P5 hold-to-boost + Boost Energy HUD, P6 all other
+states on foot, P7 boost presentation, P8 Blender (optional), P9 menus / icon, P10 balance, P11 editions (Track B
+capability), P12 multiplayer (gear rules synced as content; animation files cosmetic).
+
+## Open
+
+- Tune the run from side views; then speed bands (jog / run / sprint / boost) and transitions.
+- Other racers, split screen, reflections / shadows: the hooks cover them, not yet checked by eye.
+- RAMHASH equality with `SR_RRANIM=1` on / off (Track F golden run) not yet measured.

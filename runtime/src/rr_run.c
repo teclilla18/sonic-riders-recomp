@@ -1,0 +1,376 @@
+/* rr-anim running style: Sonic on foot, Modern Sonic posture (Riders Rebuilt, "Sonic's Running Shoes" prototype,
+ * docs/notes/speed-shoes.md). Original work: a procedural rig, no motion data from any game.
+ *
+ * Render only (rr_anim.c): the pose is rebuilt every draw from the racer's state (speed, boost) and a stride
+ * phase that advances with game steps; nothing is written to guest memory.
+ *
+ * How a pose is made: bones are posed by directions in Sonic's model space (+Y up, +Z forward, X sideways),
+ * starting from his bind pose (the model's inverse bind matrices), so the rig does not depend on the bones'
+ * local axes:
+ *   - torso: pelvis lean and twist, extra chest lean, head counter-pitch (eyes stay on the road);
+ *   - legs: a looping ankle path per leg (contact, push, high back kick, knee drive, reach), two-bone IK with the
+ *     knee forward, toe pitch by phase, pelvis bob lowest at mid-stance;
+ *   - arms: swept back behind the body, nearly straight, a small counter-swing;
+ *   - the gear's bone (the board) is scaled away.
+ *
+ * Sonic's race model (71 nodes, ids found 2026-12-03 from the node tree): 3 body root, 4 pelvis, 5 pelvis frame,
+ * 6-8 spine and chest, 9 head, 30-33 / 40-43 clavicle, shoulder, elbow, wrist (+ fingers 34-39 / 44-49),
+ * 60-64 / 65-69 hip, thigh, knee, ankle, toe, 50-59 back quills, 2 the gear.
+ *
+ * Testing: SR_RRANIM=1 (racer 0) uses this style; SR_RRRUN=0 shows the game's pose instead;
+ * SR_RRRUN_SPEED=<km/h> forces the speed (stride / lean tests); SR_RRRUN_YAW=<degrees> turns him on the spot (side
+ * views from the race camera); SR_RRRUN_LOG=1 logs the calibration once. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "game_addrs.h"
+#include "runtime.h"
+#include "rr_anim.h"
+
+#define PI_F 3.14159265f
+#define RAD(d) ((d) * (PI_F / 180.0f))
+
+enum {
+    N_GEAR = 2, N_BODY = 3, N_PELVIS = 4, N_SPINE1 = 6, N_SPINE2 = 7, N_CHEST = 8, N_HEAD = 9,
+    N_ARM_A = 30, N_ARM_B = 40,  /* clavicle; +1 shoulder, +2 elbow, +3 wrist */
+    N_LEG_A = 60, N_LEG_B = 65,  /* hip; +1 thigh, +2 knee, +3 ankle, +4 toe */
+    N_SONIC = 71,
+};
+
+static const uint32_t R_SPEED = 0xAACu, R_FLAGS = 0xA28u, F_BOOST = 0x400u;
+static const uint32_t STEP_COUNTER = 0x8021BB64u;  /* scene step counter (resets per scene) */
+
+typedef struct {
+    float phase;       /* 0..1 stride cycle of leg A */
+    uint32_t last_step;
+    int started;
+    float lean, boost; /* smoothed */
+} RunState;
+
+static RunState g_run[8];
+static int g_env = -1, g_log, g_logged;
+static float g_force_kmh = -1, g_yaw;
+
+static float ldf(uint32_t ea) {
+    uint32_t v = ld32(ea);
+    float f;
+    memcpy(&f, &v, 4);
+    return f;
+}
+
+static void env_init(void) {
+    if (g_env >= 0) return;
+    const char* e = getenv("SR_RRRUN");
+    g_env = !(e && *e == '0');
+    e = getenv("SR_RRRUN_LOG");
+    g_log = e && *e && *e != '0';
+    e = getenv("SR_RRRUN_YAW");
+    if (e && *e) g_yaw = (float)atof(e);
+    e = getenv("SR_RRRUN_SPEED");
+    if (e && *e) g_force_kmh = (float)atof(e);
+}
+
+/* ---- the pose being built: world rotations / positions in model space, parents first ---- */
+typedef struct {
+    const RrSkel* sk;
+    RrPose* p;
+    float wq[RR_MAX_NODES][4], wp[RR_MAX_NODES][3];
+    float rq[RR_MAX_NODES][4], rp[RR_MAX_NODES][3];  /* bind pose world rotation / position */
+} Rig;
+
+static void rest_local(const Rig* g, int i, float* q) {
+    int par = g->sk->parent[i];
+    if (par < 0) { memcpy(q, g->rq[i], 16); return; }
+    float c[4] = {-g->rq[par][0], -g->rq[par][1], -g->rq[par][2], g->rq[par][3]};
+    rr_q_mul(q, c, g->rq[i]);
+    rr_q_norm(q);
+}
+
+/* set node i's local rotation and derive its world rotation / position */
+static void place(Rig* g, int i, const float* local_q) {
+    int par = g->sk->parent[i];
+    memcpy(g->p->q[i], local_q, 16);
+    if (par < 0) {
+        memcpy(g->wq[i], local_q, 16);
+        memcpy(g->wp[i], g->p->t[i], 12);
+        return;
+    }
+    rr_q_mul(g->wq[i], g->wq[par], local_q);
+    rr_q_norm(g->wq[i]);
+    float off[3];
+    rr_q_rotate(off, g->wq[par], g->p->t[i]);
+    for (int k = 0; k < 3; k++) g->wp[i][k] = g->wp[par][k] + off[k];
+}
+
+/* node i takes world rotation wq (absolute) */
+static void place_world(Rig* g, int i, const float* wq) {
+    int par = g->sk->parent[i];
+    float l[4];
+    if (par < 0) memcpy(l, wq, 16);
+    else {
+        float c[4] = {-g->wq[par][0], -g->wq[par][1], -g->wq[par][2], g->wq[par][3]};
+        rr_q_mul(l, c, wq);
+        rr_q_norm(l);
+    }
+    place(g, i, l);
+}
+
+/* node i: its bind-pose local rotation under the (posed) parent, then swung so the direction towards its child
+ * (local offset c) points along d; delta = an extra world rotation applied first (twist, lean) or NULL */
+static void aim(Rig* g, int i, int child, const float* d, const float* delta) {
+    int par = g->sk->parent[i];
+    float l[4], w[4], cur[3], sw[4], out[4];
+    rest_local(g, i, l);
+    if (par >= 0) rr_q_mul(w, g->wq[par], l);
+    else memcpy(w, l, 16);
+    if (delta) {
+        float t[4];
+        rr_q_mul(t, delta, w);
+        memcpy(w, t, 16);
+    }
+    rr_q_rotate(cur, w, g->p->t[child]);
+    rr_q_from_to(sw, cur, d);
+    rr_q_mul(out, sw, w);
+    rr_q_norm(out);
+    place_world(g, i, out);
+}
+
+/* rest pose under the posed parent, with an optional extra world rotation */
+static void rest_with(Rig* g, int i, const float* delta) {
+    float l[4];
+    rest_local(g, i, l);
+    if (!delta) { place(g, i, l); return; }
+    int par = g->sk->parent[i];
+    float w[4], t[4];
+    if (par >= 0) rr_q_mul(w, g->wq[par], l);
+    else memcpy(w, l, 16);
+    rr_q_mul(t, delta, w);
+    place_world(g, i, t);
+}
+
+static void keep_game(Rig* g, int i) { place(g, i, g->p->q[i]); }
+
+/* ---- motion curves ---- */
+typedef struct { float u, z, y, toe; } FootKey;  /* ankle path relative to the hip, in units of leg length */
+/* one stride of leg A (u = 0 foot strike). Sprint shape: short stance, high heel recovery, strong knee drive. */
+static const FootKey k_foot[] = {
+    {0.00f, 0.30f, 0.00f, 5.0f},    /* strike, slightly ahead of the hip, toe level */
+    {0.14f, 0.02f, -0.02f, 0.0f},   /* mid-stance, under the hip (lowest) */
+    {0.30f, -0.34f, 0.02f, -35.0f}, /* toe-off, behind */
+    {0.44f, -0.46f, 0.38f, -75.0f}, /* heel kicks up behind */
+    {0.60f, -0.12f, 0.58f, -40.0f}, /* knee drive, foot tucked under the seat */
+    {0.76f, 0.30f, 0.42f, 5.0f},    /* reach forward */
+    {0.90f, 0.40f, 0.14f, 15.0f},   /* extend, about to strike */
+    {1.00f, 0.30f, 0.00f, 5.0f},
+};
+
+static float cr(float p0, float p1, float p2, float p3, float t) {  /* Catmull-Rom */
+    float t2 = t * t, t3 = t2 * t;
+    return 0.5f * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
+}
+
+static void foot_at(float u, float* z, float* y, float* toe) {
+    const int n = (int)(sizeof k_foot / sizeof k_foot[0]) - 1;  /* last = first + 1 cycle */
+    u -= floorf(u);
+    int i = 0;
+    while (i < n - 1 && u >= k_foot[i + 1].u) i++;
+    float t = (u - k_foot[i].u) / (k_foot[i + 1].u - k_foot[i].u);
+    int a = (i + n - 1) % n, b = i, c = i + 1, d = (i + 2) % n;
+    if (c == n) c = 0;
+    *z = cr(k_foot[a].z, k_foot[b].z, k_foot[c].z, k_foot[d].z, t);
+    *y = cr(k_foot[a].y, k_foot[b].y, k_foot[c].y, k_foot[d].y, t);
+    *toe = cr(k_foot[a].toe, k_foot[b].toe, k_foot[c].toe, k_foot[d].toe, t);
+}
+
+/* two-bone IK: hip h, target a, lengths l1 l2, pole direction pole -> knee k */
+static void ik_knee(const float* h, float* a, float l1, float l2, const float* pole, float* k) {
+    float v[3] = {a[0] - h[0], a[1] - h[1], a[2] - h[2]};
+    float dist = rr_len3(v), maxd = (l1 + l2) * 0.999f, mind = fabsf(l1 - l2) * 1.01f + 1e-4f;
+    if (dist > maxd) {
+        for (int i = 0; i < 3; i++) a[i] = h[i] + v[i] * (maxd / dist);
+        dist = maxd;
+    }
+    if (dist < mind) dist = mind;
+    float dir[3] = {v[0], v[1], v[2]};
+    rr_norm3(dir);
+    float ca = (l1 * l1 + dist * dist - l2 * l2) / (2 * l1 * dist);
+    if (ca > 1) ca = 1;
+    if (ca < -1) ca = -1;
+    float sa = sqrtf(1 - ca * ca);
+    float pp[3];  /* pole made perpendicular to dir */
+    float pd = rr_dot(pole, dir);
+    for (int i = 0; i < 3; i++) pp[i] = pole[i] - dir[i] * pd;
+    rr_norm3(pp);
+    for (int i = 0; i < 3; i++) k[i] = h[i] + l1 * (ca * dir[i] + sa * pp[i]);
+}
+
+static int is_running_sonic(const RrSkel* sk) {
+    return sk->n == N_SONIC && sk->parent[N_LEG_A + 4] == N_LEG_A + 3 && sk->parent[N_ARM_B + 3] == N_ARM_B + 2 &&
+           sk->parent[N_HEAD] == N_CHEST;
+}
+
+int rr_run_apply(const RrSkel* sk, RrPose* p) {
+    env_init();
+    if (!g_env || !is_running_sonic(sk) || sk->index < 0 || sk->index >= 8) return 0;
+    static Rig g;
+    g.sk = sk;
+    g.p = p;
+    for (int i = 0; i < sk->n; i++) {
+        if (sk->has_rest[i]) {
+            rr_q_from_m(g.rq[i], sk->rest[i]);
+            for (int k = 0; k < 3; k++) g.rp[i][k] = sk->rest[i][k][3];
+        } else {
+            g.rq[i][0] = g.rq[i][1] = g.rq[i][2] = 0;
+            g.rq[i][3] = 1;
+            memset(g.rp[i], 0, 12);
+        }
+    }
+
+    /* ---- state: speed, boost, stride phase (advances per game step) ---- */
+    RunState* st = &g_run[sk->index];
+    float kmh = ldf(sk->racer + R_SPEED) * 216.0f;
+    if (g_force_kmh >= 0) kmh = g_force_kmh;
+    if (!(kmh >= 0)) kmh = 0;
+    int boosting = (ld32(sk->racer + R_FLAGS) & F_BOOST) != 0;
+    uint32_t step = ld32(STEP_COUNTER);
+    uint32_t dsteps = st->started ? step - st->last_step : 0;
+    if (dsteps > 6) dsteps = 1;  /* a new scene or a pause */
+    st->last_step = step;
+    float sp = kmh / 200.0f;  /* 0 standing .. 1 = 200 km/h */
+    if (sp > 1.4f) sp = 1.4f;
+    float hz = 1.4f + 2.6f * (sp > 1 ? 1 : sp) + (boosting ? 0.5f : 0.0f);  /* stride cycles per second */
+    if (!st->started) { st->lean = 0; st->boost = 0; st->started = 1; }
+    for (uint32_t s = 0; s < dsteps; s++) {
+        st->phase += hz / 60.0f;
+        st->phase -= floorf(st->phase);
+        st->boost += ((boosting ? 1.0f : 0.0f) - st->boost) * 0.12f;
+        float target = RAD(14.0f + 18.0f * (sp > 1 ? 1 : sp)) + st->boost * RAD(12.0f);
+        st->lean += (target - st->lean) * 0.10f;
+    }
+    float ph = st->phase, lean = st->lean, bst = st->boost;
+
+    /* ---- calibration from the bind pose ---- */
+    const float up[3] = {0, 1, 0}, fwd[3] = {0, 0, 1};
+    float leg_l1 = rr_len3(p->t[N_LEG_A + 2]), leg_l2 = rr_len3(p->t[N_LEG_A + 3]);
+    float leg = leg_l1 + leg_l2;
+    float ankle_h = g.rp[N_LEG_A + 3][1];       /* standing ankle height above the soles */
+    if (ankle_h < 0.02f || ankle_h > 0.3f) ankle_h = 0.08f;
+    float pelvis_rest = g.rp[N_PELVIS][1];
+    if (g_log && !g_logged) {
+        g_logged = 1;
+        rt_log("[rrrun] bind pose: pelvis y %.3f, hip A (%.3f %.3f %.3f), ankle A y %.3f, toe A (%.3f %.3f %.3f), "
+               "shoulder A x %.3f, head y %.3f; leg %.3f + %.3f",
+               pelvis_rest, g.rp[N_LEG_A + 1][0], g.rp[N_LEG_A + 1][1], g.rp[N_LEG_A + 1][2], ankle_h,
+               g.rp[N_LEG_A + 4][0], g.rp[N_LEG_A + 4][1], g.rp[N_LEG_A + 4][2], g.rp[N_ARM_A + 1][0],
+               g.rp[N_HEAD][1], leg_l1, leg_l2);
+    }
+
+    /* ---- root, body height and bob ---- */
+    float stance_a = 0, stance_b = 0;
+    {
+        float z, y, toe;
+        foot_at(ph, &z, &y, &toe);
+        stance_a = y;
+        foot_at(ph + 0.5f, &z, &y, &toe);
+        stance_b = y;
+    }
+    /* lowest at mid-stance (one foot loaded), highest in flight */
+    float load = 1.0f - fminf(fminf(stance_a, stance_b) / 0.08f, 1.0f);
+    float bob = (0.022f + 0.012f * sp) * (0.5f - load) * leg;
+    float crouch = 0.93f - 0.05f * sp - 0.03f * bst;
+    {
+        static const float q0[4] = {0, 0, 0, 1};
+        place(&g, 0, q0);
+        place(&g, 1, q0);
+        keep_game(&g, N_GEAR);
+        p->s[N_GEAR][0] = p->s[N_GEAR][1] = p->s[N_GEAR][2] = 0.0f;  /* no gear */
+        /* body root: the pelvis ends up at the running height above the ground (model y = 0) */
+        p->t[N_BODY][0] = 0;
+        p->t[N_BODY][2] = 0;
+        p->t[N_BODY][1] = pelvis_rest * crouch + bob - p->t[N_PELVIS][1];
+        place(&g, N_BODY, q0);
+    }
+
+    /* ---- torso ---- */
+    float twist = RAD(7.0f + 3.0f * sp) * sinf(2 * PI_F * (ph + 0.14f));  /* chest turns against the legs */
+    float side[3] = {1, 0, 0};
+    float qlean[4], qtw[4], qp[4];
+    rr_q_axis(qlean, side, lean * 0.6f);
+    rr_q_axis(qtw, up, -twist * 0.5f);
+    rr_q_mul(qp, qlean, qtw);
+    {
+        float l[4], w[4];
+        rest_local(&g, N_PELVIS, l);
+        rr_q_mul(w, qp, g.rq[N_PELVIS]);
+        (void)l;
+        place_world(&g, N_PELVIS, w);
+    }
+    rest_with(&g, 5, NULL);
+    {
+        float q1[4], q2[4], qt[4], qa[4];
+        rr_q_axis(q1, side, lean * 0.15f);
+        rest_with(&g, N_SPINE1, q1);
+        rr_q_axis(q2, side, lean * 0.2f);
+        rr_q_axis(qt, up, twist * 0.6f);
+        rr_q_mul(qa, q2, qt);
+        rest_with(&g, N_SPINE2, qa);
+        rr_q_axis(qt, up, twist * 0.6f);
+        rest_with(&g, N_CHEST, qt);
+    }
+    /* head: eyes on the road (undo most of the lean and twist), a slight chin-down for the aggressive look */
+    {
+        float qh[4], qht[4], qq[4];
+        rr_q_axis(qh, side, -lean * 0.75f + RAD(6.0f));
+        rr_q_axis(qht, up, -twist * 0.8f);
+        rr_q_mul(qq, qh, qht);
+        rest_with(&g, N_HEAD, qq);
+    }
+
+    /* ---- arms: swept back, nearly straight, hands trailing ---- */
+    for (int a = 0; a < 2; a++) {
+        int c0 = a ? N_ARM_B : N_ARM_A;
+        float sx = g.rp[c0 + 1][0] - g.rp[N_CHEST][0];
+        float sgn = sx >= 0 ? 1.0f : -1.0f;
+        float swing = sinf(2 * PI_F * (ph + (a ? 0.5f : 0.0f))) * RAD(6.0f) * (1.0f - 0.6f * bst);
+        rest_with(&g, c0, NULL);
+        float back = 0.80f + 0.1f * bst, down = 0.55f - 0.15f * bst;
+        float d_up[3] = {sgn * 0.28f, -down, -back};
+        float qs[4];
+        rr_q_axis(qs, side, swing);
+        rr_q_rotate(d_up, qs, d_up);
+        aim(&g, c0 + 1, c0 + 2, d_up, NULL);
+        float d_fore[3] = {sgn * 0.18f, -down * 0.55f, -1.0f};
+        rr_q_rotate(d_fore, qs, d_fore);
+        aim(&g, c0 + 2, c0 + 3, d_fore, NULL);
+        rest_with(&g, c0 + 3, NULL);
+        for (int f = c0 + 4; f <= c0 + 9; f++) rest_with(&g, f, NULL);  /* open hands */
+    }
+
+    /* ---- legs ---- */
+    for (int l = 0; l < 2; l++) {
+        int h0 = l ? N_LEG_B : N_LEG_A;
+        float u = ph + (l ? 0.5f : 0.0f);
+        float z, y, toe;
+        foot_at(u, &z, &y, &toe);
+        float stride = 0.55f + 0.5f * (sp > 1 ? 1 : sp) + 0.15f * bst;  /* longer strides when faster */
+        rest_with(&g, h0, NULL);       /* hip offset bone */
+        rest_with(&g, h0 + 1, NULL);   /* temporary, to know where the hip joint is */
+        float hip[3] = {g.wp[h0 + 1][0], g.wp[h0 + 1][1], g.wp[h0 + 1][2]};
+        float target[3] = {hip[0] * 0.75f, ankle_h + y * leg, hip[2] + z * leg * stride};
+        float knee[3], pole[3] = {hip[0] * 0.3f, 0.0f, 1.0f};
+        ik_knee(hip, target, leg_l1, leg_l2, pole, knee);
+        float d1[3] = {knee[0] - hip[0], knee[1] - hip[1], knee[2] - hip[2]};
+        aim(&g, h0 + 1, h0 + 2, d1, NULL);
+        float d2[3] = {target[0] - g.wp[h0 + 2][0], target[1] - g.wp[h0 + 2][1], target[2] - g.wp[h0 + 2][2]};
+        aim(&g, h0 + 2, h0 + 3, d2, NULL);
+        float qt[4], dt[3] = {0, 0, 1};
+        rr_q_axis(qt, side, -RAD(toe));
+        rr_q_rotate(dt, qt, dt);
+        aim(&g, h0 + 3, h0 + 4, dt, NULL);
+        keep_game(&g, h0 + 4);
+    }
+    if (g_yaw != 0.0f) rr_q_axis(p->q[0], up, RAD(g_yaw));  /* SR_RRRUN_YAW: the finished pose turned (tests) */
+    (void)fwd;
+    return 1;
+}

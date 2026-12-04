@@ -169,6 +169,31 @@ decl uint32_t super_flight_anim(uint32_t obj, uint32_t anim);
 818B6790 before c->r[4] = super_flight_anim(c->r[3], c->r[4]);
 818B6D24 before c->r[3] = super_flight_anim(c->r[26], c->r[3]);
 
+# ---- rr-anim (rr_anim.c, render only): the player draw tasks f_8180F738 (1P, racer r25) and f_8180ED78 (split
+# screen, racer r28) turn the racer's pose into matrices (nnCalcMatrixListTRSList 80070CD0: out, obj, trs) and
+# draw it (nnDrawObjectExt 8004F4C8 / Ltd 800501D4: obj, palette); the override lasts to the task's return (blr),
+# so the later translucent pass of the same model (board glow) uses it too
+decl void rr_anim_trs(uint32_t racer, uint32_t out, uint32_t obj, uint32_t trs);
+decl void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette);
+decl void rr_anim_draw_end(void);
+8180FAA0 before rr_anim_trs(c->r[25], c->r[3], c->r[4], c->r[5]);
+8180FE9C before rr_anim_draw(c->r[25], c->r[3], c->r[4]);
+8180FEB4 before rr_anim_draw(c->r[25], c->r[3], c->r[4]);
+8180FF5C before rr_anim_draw_end();
+8180F1F4 before rr_anim_trs(c->r[28], c->r[3], c->r[4], c->r[5]);
+8180F60C before rr_anim_draw(c->r[28], c->r[3], c->r[4]);
+8180F624 before rr_anim_draw(c->r[28], c->r[3], c->r[4]);
+8180F734 before rr_anim_draw_end();
+# the draw is queued: the GPU gets the matrices later, through the matrix cache (func_800526D8): GXLoadPosMtxImm
+# 80034320 (src r3), then the entry's inverse-transpose from a temp with GXLoadNrmMtxImm 80034370 / GXLoadTexMtxImm
+# 800343F4. The hooks mark the XF write that follows (gx_fifo.c load_xf) for our matrix.
+decl void rr_anim_gx_pos(uint32_t src);
+decl void rr_anim_gx_nrm(uint32_t src);
+decl void rr_anim_gx_tex(uint32_t src);
+80034320 before rr_anim_gx_pos(c->r[3]);
+80034370 before rr_anim_gx_nrm(c->r[3]);
+800343F4 before rr_anim_gx_tex(c->r[3]);
+
 # ---- Riders Rebuilt reward sources (game_levels.c lv_reward_site): every place the game adds to a racer's step air rewards
 # (+0x988). For a player's Super Sonic each gain is scaled by its kind (tricks by rank, flying, objects...); SR_BOOSTLOG
 # logs every site and amount. Sites found by their store (stw rB, 0x988(rA)).
