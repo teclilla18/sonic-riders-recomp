@@ -50,10 +50,12 @@ strong, b { color: #fff; }
 .bg {
   position: fixed; inset: 0; z-index: -2; pointer-events: none;
   background: var(--bg) url("../img/grid-tile.jpg") center top / 598px 864px repeat;
+  background-image: image-set(url("../img/grid-tile.webp") type("image/webp"), url("../img/grid-tile.jpg") type("image/jpeg"));
 }
 /* Phones and portrait tablets: the original portrait picture, whole, never stretched. */
 @media (max-aspect-ratio: 3/4) {
-  .bg { background: var(--bg) url("../img/grid-portrait.jpg") center / cover no-repeat; }
+  .bg { background: var(--bg) url("../img/grid-portrait.jpg") center / cover no-repeat;
+    background-image: image-set(url("../img/grid-portrait.webp") type("image/webp"), url("../img/grid-portrait.jpg") type("image/jpeg")); }
 }
 .bg::before { /* the glow at the top and bottom of the original picture, and a soft vignette */
   content: ""; position: absolute; inset: 0;
@@ -600,6 +602,15 @@ h3 { font: 700 1.25rem/1.2 var(--ui); margin: 0; }
 .race-panel h2 { font: 800 clamp(1.8rem, 4vw, 2.55rem)/1 var(--display); text-transform: uppercase; }
 .race-panel p { margin: 6px 0 0; color: var(--muted); }
 .race-status { margin: 0 0 14px; padding-block: 12px; }
+/* Keep the loaded panels' room while the Race Room connects, so the sections below don't jump down when the
+ * panels appear (PageSpeed mobile CLS 0.28; Lighthouse with devtools throttling 0.24, 2026-12-04). A failed
+ * connection shows only the status line. */
+.race-app #race-room-view:has(> #race-board[hidden]):not(:has(> #race-status[data-error])) { min-height: 960px; }
+@media (max-width: 760px) {
+  .race-app #race-room-view:has(> #race-board[hidden]):not(:has(> #race-status[data-error])) { min-height: 1900px; }
+}
+.race-intro { max-width: 760px; }
+.race-intro p:not(.lead) { margin: 10px 0 0; color: #cfe0f2; }
 .race-status[data-error] { border-color: var(--boost); }
 .race-app button { justify-self: start; }
 .race-app button:disabled { cursor: wait; opacity: .61; }
@@ -728,3 +739,9 @@ h3 { font: 700 1.25rem/1.2 var(--ui); margin: 0; }
 .race-stats-note{font-size:.88rem;opacity:.85;margin:.3rem 0 .8rem}
 .race-how{padding-left:1.2rem;margin:.3rem 0 .6rem}
 .race-how li{margin-bottom:.45rem}
+
+/* Online guide and download page additions (2026-12-04) */
+.compat-table td:last-child { color: var(--ink); }
+.compat-table .yes { color: var(--ok); font-weight: 700; }
+.compat-table .exp { color: var(--boost); font-weight: 700; }
+.compat-table .no { color: var(--muted); }

@@ -63,3 +63,8 @@ d8d432b8da8a8a35b25ecaf7131ad59e8620f533  assets/img/riders-plus/trick-rank-ss.j
 c02503fd7d6f88b77049d5b695505cab0fc6bb7b  assets/img/settings-display.jpg  (from main:docs/images/settings-display.jpg)
 ccbd00b191343185ca1d6a2145c82a1ebd9fe09d  assets/img/switch2-poster.jpg  (from main:docs/images/switch2-poster.jpg)
 f129cedbdcb85a73034e8369a40d640181d00cb0  assets/img/v0.10.0/online-crossplay.jpg  (from main:docs/images/v0.10.0/online-crossplay.jpg)
+b2e7388966b2c77571eba4c7f292896cb7cb318b  assets/img/logo-520.webp  (Painterly Riders Rebuilt logo supplied by the maintainer, resized to 520 px for phones, 2026-12-04)
+427e5e166179fba2bbd3519ded0e041976d8bc7e  assets/img/v0.10.0/online-crossplay.webp  (Online Crossplay art by the maintainer, WebP copy of online-crossplay.jpg, 2026-12-04)
+8cb920cb5c54625046e114569f01e0fe08deb8c9  assets/img/v0.10.0/online-crossplay-800.webp  (Online Crossplay art by the maintainer, 800 px WebP copy of online-crossplay.jpg, 2026-12-04)
+aad2e94892486d5911433702d1102d1ec178e57d  assets/img/grid-portrait.webp  (background grid supplied by the maintainer, WebP copy of grid-portrait.jpg, 2026-12-04)
+f2f3dee897b365f5b487ff50935332563f834695  assets/img/grid-tile.webp  (background grid supplied by the maintainer, WebP copy of grid-tile.jpg, 2026-12-04)

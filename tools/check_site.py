@@ -32,7 +32,7 @@ for name in filter(None, files):
         continue
     ext = p.suffix.lower()
     data = p.read_bytes()
-    if ext not in ALLOWED:
+    if ext not in ALLOWED and name != 'sitemap.xml':  # the search-engine sitemap (tools/build_site.py writes it)
         bad.append(f'{name}: file type {ext or "(none)"} is not allowed on the site')
         continue
     if len(data) > 2 * 1024 * 1024:

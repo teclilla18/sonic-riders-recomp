@@ -108,8 +108,9 @@
     byId('race-lobby-meta').textContent = '';
   }
 
+  // The 200 px animation as WebP: the same picture as 200.gif at about 40% of the bytes.
   function gifUrl(id) {
-    return /^[A-Za-z0-9]{5,40}$/.test(id) ? 'https://media.giphy.com/media/' + id + '/200.gif' : '';
+    return /^[A-Za-z0-9]{5,40}$/.test(id) ? 'https://media.giphy.com/media/' + id + '/200.webp' : '';
   }
 
   // Only Game Dev messages can hold links, pictures and videos (the server refuses links from everyone else).

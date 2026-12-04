@@ -1,10 +1,14 @@
-<!-- title="Download" nav="download" description="Download Riders Rebuilt (Sonic Riders, native) for Nintendo Switch 2, Switch, Windows, Android, Linux / Steam Deck and iPhone / iPad. Free, no account needed; you need your own Sonic Riders (USA) disc." -->
+<!-- title="Download Riders Rebuilt: Sonic Riders for PC, Switch and Android" nav="download" description="Download Riders Rebuilt, the free Sonic Riders native port, for Windows PC, Android, Nintendo Switch, Switch 2 (experimental), Linux / Steam Deck and iPhone / iPad. You need your own Sonic Riders (USA) GameCube disc image." -->
 <section class="page-hero">
   <p class="eyebrow">Free · no account needed</p>
-  <h1 class="display slant">Download</h1>
-  <p class="lead">Press the button for your device. It downloads one ZIP file straight from GitHub, where the project lives.
-    Then follow the guide linked under the button.</p>
-  <p class="note-line">Looking for multiplayer? <a href="race-room.html#race-public-title">Meet racers in public chat</a> or <a href="online.html#play">learn how to play online</a>.</p>
+  <h1 class="display slant">Download <span class="accent">Riders Rebuilt</span></h1>
+  <p class="lead">Press the button for your device. It downloads one setup ZIP straight from GitHub, where the project lives.
+    Then follow the install guide linked under the button.</p>
+  <p class="note-line"><b>You need your own game:</b> the downloads hold the installer, not the game. It builds Sonic Riders from
+    <a href="#need">your own Sonic Riders (USA) GameCube disc image</a>.</p>
+  <p class="note-line">Install guides: <a href="install.html#pc">Windows PC</a> · <a href="install.html#android">Android</a> ·
+    <a href="install-switch.html">Nintendo Switch</a> · <a href="install-switch2.html">Switch 2</a> · <a href="install.html#linux">Linux / Steam Deck</a> ·
+    <a href="install.html#ios">iPhone / iPad</a>. Playing with others? <a href="online.html#play">How to play online</a> · <a href="race-room.html">Race Room</a>.</p>
 </section>
 
 <section class="wrap">
@@ -17,11 +21,30 @@
 </section>
 
 <section class="section">
-  <div class="sec-head"><span class="lap">02 <i>/</i> BEFORE YOU START</span><h2 class="slant">What you <span class="accent">need</span></h2></div>
+  <div class="sec-head"><span class="lap">02 <i>/</i> WHICH DEVICE</span><h2 class="slant">Compatibility: install and <span class="accent">online</span></h2>
+    <p>Every device below can install and play offline. Online play needs the same version on every device in the room.</p></div>
+  <div class="panel">
+    <table class="cmp-table compat-table">
+      <thead><tr><th scope="col">Device</th><th scope="col">Install</th><th scope="col">Online play</th><th scope="col">Good to know</th></tr></thead>
+      <tbody>
+        <tr><th scope="row"><a href="install.html#pc">Windows PC</a></th><td data-l="Install"><span class="yes">Stable</span></td><td data-l="Online"><span class="yes">Yes</span></td><td data-l="Note">Windows 10 / 11, 64-bit, OpenGL 3.3</td></tr>
+        <tr><th scope="row"><a href="install.html#android">Android</a></th><td data-l="Install"><span class="yes">Stable</span> (with a PC) · beta without a PC</td><td data-l="Online"><span class="yes">Yes</span> (64-bit)</td><td data-l="Note">64-bit, Android 11+, Vulkan</td></tr>
+        <tr><th scope="row"><a href="install-switch.html">Nintendo Switch</a></th><td data-l="Install"><span class="yes">Stable</span></td><td data-l="Online"><span class="yes">Yes</span></td><td data-l="Note">Atmosphère homebrew; built on a Windows PC</td></tr>
+        <tr><th scope="row"><a href="install-switch2.html">Nintendo Switch 2</a></th><td data-l="Install"><span class="exp">Experimental alpha</span></td><td data-l="Online"><span class="exp">Experimental</span></td><td data-l="Note">Native Switch 2 homebrew; built on a Windows PC</td></tr>
+        <tr><th scope="row"><a href="install.html#linux">Linux / Steam Deck</a></th><td data-l="Install"><span class="yes">Test version</span></td><td data-l="Online"><span class="yes">Yes</span></td><td data-l="Note">x86_64; builds on the device itself</td></tr>
+        <tr><th scope="row"><a href="install.html#ios">iPhone / iPad</a></th><td data-l="Install"><span class="yes">Stable</span></td><td data-l="Online"><span class="no">Not yet</span></td><td data-l="Note">iOS 16+; built on an Apple silicon Mac</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="section" id="need">
+  <div class="sec-head"><span class="lap">03 <i>/</i> BEFORE YOU START</span><h2 class="slant">What you <span class="accent">need</span></h2></div>
   <div class="two-col">
     <div class="panel stack">
-      <h3>Your own game</h3>
-      <p class="muted">Your own copy of <b>Sonic Riders (USA)</b> for GameCube, saved as a disc image. Game ID <code>GXEE8P</code>, revision 0.</p>
+      <h3>Your own game (the GameCube disc)</h3>
+      <p class="muted">Riders Rebuilt contains no game files: the installer builds the game from a disc image you make yourself.
+        You need your own copy of <b>Sonic Riders (USA)</b> for GameCube, saved as a disc image. Game ID <code>GXEE8P</code>, revision 0.</p>
       <p class="muted">A full <code>.iso</code> or <code>.gcm</code>, or Dolphin's <code>.rvz</code> / <code>.wia</code>: the installer converts those for you.
         European, Japanese, trimmed or "Remove Junk Data" images don't work. The installer checks your file and tells you.</p>
       <p class="muted">No disc image yet? You can make one from your disc with a Wii and CleanRip
@@ -37,7 +60,7 @@
 </section>
 
 <section class="section">
-  <div class="sec-head"><span class="lap">03 <i>/</i> NEVER USED GITHUB?</span><h2 class="slant">Downloading from <span class="accent">GitHub</span></h2></div>
+  <div class="sec-head"><span class="lap">04 <i>/</i> NEVER USED GITHUB?</span><h2 class="slant">Downloading from <span class="accent">GitHub</span></h2></div>
   <div class="panel prose">
     <ol class="steps">
       <li>GitHub is the free website that stores this project. Reading and downloading never need an account.</li>

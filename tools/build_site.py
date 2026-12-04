@@ -60,31 +60,31 @@ PLATFORMS = [
     dict(id='switch2', online=True, experimental=True, name='Nintendo Switch 2', sub='Native homebrew', channel='stable',
          pattern=r'Switch2.*\.zip$', fallback='SonicRiders-Switch2-Setup-v0.11.0.zip',
          needs='Native Switch 2 homebrew (tested: kaiHEN through Seedsow) and a Windows 10/11 PC to build on.',
-         guide='install-switch2.html', guide_label='Illustrated booklet', icon='switch'),
+         guide='install-switch2.html', guide_label='Switch 2 illustrated booklet', icon='switch'),
     dict(id='switch', online=True, name='Nintendo Switch', sub='Switch · Lite · OLED', channel='stable',
          pattern=r'^SonicRiders-Switch-Setup-.*\.zip$', fallback='SonicRiders-Switch-Setup-v0.8.7.zip',
          needs='Atmosphère custom firmware with the Homebrew Menu, and a Windows 10/11 PC to build on.',
-         guide='install-switch.html', guide_label='Illustrated booklet', icon='switch'),
+         guide='install-switch.html', guide_label='Switch illustrated booklet', icon='switch'),
     dict(id='pc', online=True, name='Windows PC', sub='Windows 10 / 11, 64-bit', channel='stable',
          pattern=r'PC-Setup.*\.zip$', fallback='SonicRiders-PC-Setup-v0.8.7.zip',
          needs='A graphics card with OpenGL 3.3 and about 4 GB free. A controller is recommended.',
-         guide='install.html#pc', guide_label='Easy-read guide', icon='pc'),
+         guide='install.html#pc', guide_label='Windows PC install guide', icon='pc'),
     dict(id='android', online=True, name='Android', sub='64-bit, Android 11+', channel='stable',
          pattern=r'Android-Setup.*\.zip$', fallback='SonicRiders-Android-Setup-v0.8.7.zip',
          needs='A 64-bit phone with Vulkan, a USB cable, and a Windows 10/11 PC to build on.',
-         guide='install.html#android', guide_label='Easy-read guide', icon='phone'),
+         guide='install.html#android', guide_label='Android install guide', icon='phone'),
     dict(id='android-nopc', name='Android, no PC', sub='Beta · 64-bit, Android 11+', channel='stable',
          pattern=r'^RidersRebuilt-Android-NoPC-(?:64bit-)?v[0-9]+(?:\.[0-9]+){2}\.zip$', fallback='RidersRebuilt-Android-NoPC-v0.10.0.zip',
          needs='Builds on the phone itself from your own disc image. Vulkan 1.1 and about 2 GB free.',
-         guide='https://github.com/teclilla18/sonic-riders-recomp/blob/main/docs/ANDROID-NO-PC.md', guide_label='Setup guide', icon='phone'),
+         guide='https://github.com/teclilla18/sonic-riders-recomp/blob/main/docs/ANDROID-NO-PC.md', guide_label='Android No-PC setup guide', icon='phone'),
     dict(id='linux', online=True, name='Linux / Steam Deck', sub='x86_64 · test version', channel='stable',
          pattern=r'Linux-Setup.*\.zip$', fallback='SonicRiders-Linux-Setup-v0.8.7.zip',
          needs='Builds on the Linux machine or Steam Deck itself. No Windows needed.',
-         guide='install.html#linux', guide_label='Easy-read guide', icon='deck'),
+         guide='install.html#linux', guide_label='Linux / Steam Deck install guide', icon='deck'),
     dict(id='ios', name='iPhone / iPad', sub='iOS 16+, built on a Mac', channel='stable',
          pattern=r'iOS-Setup.*\.zip$', fallback='SonicRiders-iOS-Setup-v0.8.7.zip',
          needs='An Apple silicon Mac with Xcode. A free Apple ID works (renew every 7 days).',
-         guide='install.html#ios', guide_label='Easy-read guide', icon='tablet'),
+         guide='install.html#ios', guide_label='iPhone / iPad install guide', icon='tablet'),
 ]
 
 ICONS = {
@@ -398,9 +398,12 @@ def page_meta(text):
     return meta, text[m.end():] if m else text
 
 
+GOOGLE_VERIFY = '<meta name="google-site-verification" content="ivDc8GCXkra-zdh8JkriDIuWgkJfbulteV1pxNkLDj0" />'
+
+
 def render(name, body, meta, partials):
     title = meta.get('title', 'Riders Rebuilt')
-    full_title = title if title.startswith('Riders Rebuilt') else f'{title} · Riders Rebuilt'
+    full_title = title if 'Riders Rebuilt' in title else f'{title} · Riders Rebuilt'
     desc = meta.get('description', 'Sonic Riders, running natively on Switch 2, Switch, PC, Android, Linux and iPhone. '
                                    'An unofficial fan port built from your own disc.')
     canonical = SITE + ('' if name == 'index.html' else name)
@@ -412,6 +415,8 @@ def render(name, body, meta, partials):
     head = head.replace('{{analytics}}', analytics)
     if meta.get('noindex'):
         head += '\n<meta name="robots" content="noindex">'
+    if name == 'index.html':  # Google Search Console ownership check (keep: Google rechecks it)
+        head = GOOGLE_VERIFY + chr(10) + head
     if name == '404.html':  # served at any missing URL, so pin relative links to the site root
         head = '<base href="/sonic-riders-recomp/">\n' + head
     socials = load_socials()
@@ -460,8 +465,21 @@ def build():
             f'<meta http-equiv="refresh" content="0; url={new}"><link rel="canonical" href="{SITE}{new}">'
             f'<meta name="robots" content="noindex"></head><body><p>This guide moved to <a href="{new}">{new}</a>.</p></body></html>\n',
             encoding='utf-8', newline='\n')
-    print('built', len(list((SRC / 'pages').glob('*.html'))) + 2, 'pages +', len(REDIRECTS), 'redirects')
+    write_sitemap()
+    print('built', len(list((SRC / 'pages').glob('*.html'))) + 2, 'pages +', len(REDIRECTS), 'redirects + sitemap.xml')
 
+
+def write_sitemap():
+    """sitemap.xml for search engines: every built page that is indexable (no redirects, no 404, no noindex),
+    by its canonical URL. No lastmod: the build has no reliable content-change date."""
+    names = sorted(p.name for p in (SRC / 'pages').glob('*.html') if not page_meta(p.read_text(encoding='utf-8'))[0].get('noindex'))
+    names += ['install-switch.html', 'install-switch2.html']
+    order = ['index.html', 'online.html', 'race-room.html', 'download.html', 'guides.html', 'install.html']
+    names = [n for n in order if n in names] + sorted(n for n in names if n not in order)
+    urls = ''.join(f'  <url><loc>{SITE}{"" if n == "index.html" else n}</loc></url>\n' for n in names)
+    (ROOT / 'sitemap.xml').write_text('<?xml version="1.0" encoding="UTF-8"?>\n'
+                                      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + urls + '</urlset>\n',
+                                      encoding='utf-8', newline='\n')
 
 if __name__ == '__main__':
     cmd = sys.argv[1] if len(sys.argv) > 1 else 'build'
