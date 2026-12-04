@@ -165,16 +165,20 @@ static void keep_game(Rig* g, int i) { place(g, i, g->p->q[i]); }
 /* ---- motion curves ---- */
 typedef struct { float u, z, y, toe; } FootKey;  /* ankle path relative to the hip, in units of leg length */
 /* One stride of leg A (u = 0 foot strike). The loaded ankle stays at sole height. */
+/* 2026-12-04 (Claude): proportions checked against measured high-speed runs (local study, numbers only): a short
+ * stance (~20 % of the cycle), a long trailing leg that stays far behind the hip while the heel rises, then the
+ * heel tucked under the hip while the knee drives through, and a reach that pulls back just before the strike. */
 static const FootKey k_foot[] = {
-    {0.00f, 0.48f, 0.00f, 5.0f},    /* strike, ahead of the hip, toe level */
-    {0.13f, 0.04f, 0.00f, 0.0f},    /* sole loaded beneath the runner */
-    {0.22f, -0.26f, 0.00f, 0.0f},   /* stay planted until the hip has passed */
-    {0.32f, -0.53f, 0.12f, -38.0f}, /* roll forward off the toe */
-    {0.44f, -0.57f, 0.83f, -105.0f}, /* heel kicks up behind */
-    {0.55f, -0.36f, 0.80f, -76.0f}, /* tuck before bringing the knee through */
-    {0.70f, 0.38f, 0.52f, -12.0f},  /* knee leads; unfold the shoe on the reach */
-    {0.90f, 0.61f, 0.22f, 12.0f},   /* extend, about to strike */
-    {1.00f, 0.48f, 0.00f, 5.0f},
+    {0.00f, 0.40f, 0.00f, 5.0f},    /* strike, ahead of the hip, toe level */
+    {0.10f, 0.02f, 0.00f, 0.0f},    /* sole loaded beneath the runner */
+    {0.20f, -0.36f, 0.02f, -12.0f}, /* push: the heel starts to leave the ground */
+    {0.29f, -0.60f, 0.24f, -50.0f}, /* toe-off, leg long behind */
+    {0.39f, -0.64f, 0.84f, -100.0f}, /* trailing leg, heel high and far back */
+    {0.52f, -0.46f, 0.80f, -85.0f}, /* the thigh starts forward, the heel stays up */
+    {0.66f, -0.18f, 0.60f, -40.0f}, /* knee drives through, heel tucked under the hip */
+    {0.80f, 0.32f, 0.44f, 0.0f},    /* shin swings out */
+    {0.92f, 0.60f, 0.22f, 12.0f},   /* full reach, then pulls back into the strike */
+    {1.00f, 0.40f, 0.00f, 5.0f},
 };
 /* (2026-12-04: a first path lifted the foot to hip height; the folded leg made the knee flip between frames) */
 
@@ -440,7 +444,8 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
         float hz = (1.5f + 1.05f * run + 0.75f * st->sprint + 0.55f * st->boost) * smooth01(kmh / 12.0f);
         st->phase += hz / 60.0f;
         st->phase -= floorf(st->phase);
-        float target = RAD(10.0f + 24.0f * run + 21.0f * st->sprint + 5.0f * st->boost);
+        /* torso lean (whole spine): ~40 deg running, ~50 sprinting, ~70 boosting */
+        float target = RAD(12.0f + 30.0f * run + 10.0f * st->sprint + 22.0f * st->boost);
         st->lean += (target - st->lean) * 0.10f;
     }
     st->last_state = rstate;
@@ -475,8 +480,9 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
     float load = 1.0f - smooth01(fminf(stance_a, stance_b) / 0.08f);
     /* amp: how much of the stride shows (0 standing .. 1 from ~30 km/h): standing still, he stands ready */
     float amp = smooth01(kmh / 30.0f);
-    float bob = (0.045f - 0.015f * sprint - 0.010f * bst) * (0.5f - load) * leg * amp;
-    float crouch = 0.94f - 0.03f * run - 0.04f * sprint - 0.035f * bst;
+    /* a bouncy run, a flat sprint and boost; hips lower with speed (boost runs deep in the knees) */
+    float bob = (0.10f - 0.06f * sprint - 0.01f * bst) * (0.5f - load) * leg * amp;
+    float crouch = 0.94f - 0.04f * run - 0.09f * sprint - 0.12f * bst;
     {
         static const float q0[4] = {0, 0, 0, 1};
         place(&g, 0, q0);
@@ -491,7 +497,8 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
     }
 
     /* ---- torso ---- */
-    float twist = RAD(7.0f + 3.0f * sp) * sinf(2 * PI_F * (ph + 0.14f)) * amp;  /* chest turns against the legs */
+    /* the chest counter-turns a lot in the ordinary run, little once the arms are held back */
+    float twist = RAD((7.0f + 7.0f * run) * (1.0f - 0.65f * sprint) * (1.0f - 0.6f * bst) + 2.0f * sp) * sinf(2 * PI_F * (ph + 0.14f)) * amp;  /* chest turns against the legs */
     float side[3] = {1, 0, 0};
     float qlean[4], qtw[4], qp[4];
     rr_q_axis(qlean, side, lean * 0.6f);
@@ -530,16 +537,23 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
         int c0 = a ? N_ARM_B : N_ARM_A;
         float sx = g.rp[c0 + 1][0] - g.rp[N_CHEST][0];
         float sgn = sx >= 0 ? 1.0f : -1.0f;
-        float swing = sinf(2 * PI_F * (ph + (a ? 0.5f : 0.0f))) * RAD(14.0f - 6.0f * sprint) * (1.0f - 0.92f * bst) * amp;
+        /* Sprinting: arms held back and out at shoulder height, elbows straight, almost no swing. Boosting: further
+         * back and a little above the shoulders (local measurement study, 2026-12-04). */
+        float swing = sinf(2 * PI_F * (ph + (a ? 0.5f : 0.0f))) * RAD(14.0f - 11.0f * sprint) * (1.0f - 0.92f * bst) * amp;
         rest_with(&g, c0, NULL);
         float back = 0.64f + 0.20f * sprint + 0.14f * bst;
-        float down = 0.65f - 0.43f * run - 0.30f * sprint - 0.08f * bst;
-        float d_up[3] = {sgn * (0.30f - 0.12f * bst), -down, -back};
+        float down = 0.65f - 0.43f * run - 0.30f * sprint - 0.15f * bst;
+        float d_up[3] = {sgn * (0.30f + 0.25f * sprint - 0.05f * bst), -down, -back};
         float qs[4];
+        float d_arm[3] = {d_up[0], d_up[1], d_up[2]};  /* before the swing */
         rr_q_axis(qs, side, swing);
         rr_q_rotate(d_up, qs, d_up);
         aim(&g, c0 + 1, c0 + 2, d_up, NULL);
         float d_fore[3] = {sgn * (0.22f - 0.12f * bst), -down * 0.55f + 0.15f * run, -1.0f};
+        {   /* straighten the elbow as the sprint / boost builds */
+            float k = 0.85f * fmaxf(sprint, bst), lu = rr_len3(d_arm), lf = rr_len3(d_fore);
+            for (int i = 0; i < 3; i++) d_fore[i] = d_fore[i] / lf * (1.0f - k) + d_arm[i] / lu * k;
+        }
         rr_q_rotate(d_fore, qs, d_fore);
         aim(&g, c0 + 2, c0 + 3, d_fore, NULL);
         rest_with(&g, c0 + 3, NULL);
@@ -562,7 +576,7 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
             y = lift * (0.78f + 0.22f * sprint + 0.09f * bst) * amp;
             toe *= amp;
         }
-        float stride = 0.70f + 0.40f * run + 0.33f * sprint + 0.18f * bst;
+        float stride = 0.70f + 0.40f * run + 0.45f * sprint + 0.30f * bst;
         /* The two shoes point outward in the bind pose. Turn each sole toward the
          * track in model space so swinging the shin cannot roll it onto its edge. */
         int ankle = h0 + 2, toe_node = h0 + 4;

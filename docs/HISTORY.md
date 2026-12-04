@@ -2890,3 +2890,14 @@ edits, builds, log deletion, rollout or release changes during this handoff.
 ## 2026-12-04 · Running Shoes ground contact and boost timing
 
 The sprint now holds the sole flat through mid-stance and tucks the recovering heel before knee drive. Boost shortens stance and reduces arm swing. [confirmed, offline PC] Synchronized side captures of the previous and revised stride reached boost at the same race step. The revised run matched the feature-off control across 8800 RAM hashes. Player feel awaits playtesting.
+
+## 2026-12-04 · Running Shoes proportions from a measurement study (Claude)
+
+- Codex built a private, local reference library of high-speed running animations (outside the repo, never
+  committed). From its measurements: torso lean about 40 / 50 / 70 degrees (run / sprint / boost), lower hips with
+  speed, sprint arms locked straight, back and out at shoulder height, boost hands above the shoulders, a bouncy run
+  that flattens in the sprint, little chest twist at speed, and a foot path with a long, high trailing leg and a late
+  knee drive (rr_run.c; original procedural code, no reference data).
+- [confirmed, offline PC] Metal City route with the sprint and boost inputs: RAMHASH on vs off equal at all 8800
+  steps; side captures at the 8 sprint / boost frames show no folded knees or shoes. [uncertain] Feel, other
+  racers and other platforms not checked; the user has not played it.

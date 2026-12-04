@@ -91,6 +91,13 @@ self-test; `SR_RRANIM_DUMP=1` node list (local only, never committed).
 
 The revised PC run uses the side silhouette of the supplied running rig as a visual reference: hips behind the shoulders, hands trailing near shoulder height, a long forward reach and a high rear heel. Playback and transitions are procedural. Horizontal right-stick look is reversed across camera presets.
 
+Proportions retuned 2026-12-04 (Claude) from a private, local measurement study of high-speed running animations
+(numbers only; no reference data is in this repository): run / sprint / boost torso lean about 40 / 50 / 70
+degrees; hips lower with speed (boost deep in the knees); sprint arms locked straight, back and out at shoulder
+height with almost no swing, boost hands a little above the shoulders; a bouncy run that flattens in the sprint;
+chest counter-turn strong only in the ordinary run; the foot path keeps the trailing leg long and high behind and
+tucks the heel only while the knee drives through; the reach pulls back into the strike.
+
 ## Phases
 
 The ground path holds sole height through the first 22% of the ordinary leg cycle. After push-off the heel stays
