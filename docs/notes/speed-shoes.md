@@ -1,5 +1,8 @@
 # Sonic's Running Shoes and rr-anim (render-only animation)
 
+**Now Sonic's Shoes (2026-12-04):** the master spec is docs/SONICS_SHOES_MASTER_SPEC.md and the status and roadmap
+are in docs/notes/sonics-shoes-roadmap.md. This file keeps the animation details.
+
 Kind: Plan + facts. Started 2026-12-03. Long-term frame: docs/notes/architecture-roadmap.md section 13 (Track G,
 the Riders Rebuilt Animation Studio).
 
@@ -151,5 +154,5 @@ capability), P12 multiplayer (gear rules synced as content; animation files cosm
 - **The board's trail** (the glowing streak behind the feet) is still drawn. Debug aids added to gx_render.c:
   with `SR_HUDTASK=1`, `SR_TASKDRAW=1` logs draws per guest task and `SR_TASKHIDE=<hex,...>` leaves tasks out.
   Hiding the six race-only tasks (818AD598, 818CE120, 81898E6C, 818AED18, 8188043C, 8189ADD8) did not remove it,
-  so it comes from an always-on task (likely the racer's own draw task, 8180F738 region): next, split that task's
-  draws by texture or blend mode.
+  so it comes from an always-on task. **Found 2026-12-04:** it is the gear's exhaust trail (gear record +0xC8, count
+  at +0x81); see sonics-shoes-roadmap.md "Trail".

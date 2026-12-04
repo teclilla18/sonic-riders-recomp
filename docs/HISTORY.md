@@ -2915,3 +2915,16 @@ The sprint now holds the sole flat through mid-stance and tucks the recovering h
 - [confirmed, offline PC] side captures of the countdown, start run, sprint and coasting; the F1 page renders.
   Render-only check with movement off: the new animation run matched the earlier runs at all 8800 steps.
   [uncertain] The board trail is not removed yet (not one of the six race-only draw tasks); the user has not played it.
+
+## 2026-12-04 · Sonic's Shoes: master spec, roadmap, gear research, trail found (Claude)
+
+- The user wrote the master specification for **Sonic's Shoes**: a real Sonic-only skating-type gear with
+  Modern Sonic movement, a start-line boost, Boost Energy, inherited skate tricks, a built-in Super Sonic and
+  the Blender Animation Studio. Saved word for word as docs/SONICS_SHOES_MASTER_SPEC.md. The status lives in
+  docs/notes/sonics-shoes-roadmap.md.
+- [confirmed, PC RAM dump at a race] Gear table type byte +0x04: skates are records 35–40 (models 70–75), bikes
+  25–34. The selector has 54 entries keyed by model/flag index. Save flag indices 76–87 are free. Guest RAM
+  0x81AB9A74–0x81C00000 (above the REL bss) is unused.
+- [confirmed, PC captures] The board's glowing streak is the gear's exhaust trail. With Blue Star's two trail
+  counts poked to 0, the streak is gone and nothing else in the frame changes. Sonic's Shoes' own record will
+  carry count 0.
