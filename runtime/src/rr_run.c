@@ -167,11 +167,12 @@ typedef struct { float u, z, y, toe; } FootKey;  /* ankle path relative to the h
 /* One stride of leg A (u = 0 foot strike). The loaded ankle stays at sole height. */
 static const FootKey k_foot[] = {
     {0.00f, 0.48f, 0.00f, 5.0f},    /* strike, ahead of the hip, toe level */
-    {0.14f, 0.02f, 0.00f, 0.0f},    /* mid-stance, under the hip */
-    {0.30f, -0.45f, 0.10f, -30.0f}, /* toe-off, behind */
+    {0.13f, 0.04f, 0.00f, 0.0f},    /* sole loaded beneath the runner */
+    {0.22f, -0.26f, 0.00f, 0.0f},   /* stay planted until the hip has passed */
+    {0.32f, -0.53f, 0.12f, -38.0f}, /* roll forward off the toe */
     {0.44f, -0.57f, 0.83f, -105.0f}, /* heel kicks up behind */
-    {0.60f, -0.19f, 0.64f, -30.0f}, /* passing: the foot comes through under the body, raised */
-    {0.76f, 0.42f, 0.42f, 0.0f},    /* reach forward */
+    {0.55f, -0.36f, 0.80f, -76.0f}, /* tuck before bringing the knee through */
+    {0.70f, 0.38f, 0.52f, -12.0f},  /* knee leads; unfold the shoe on the reach */
     {0.90f, 0.61f, 0.22f, 12.0f},   /* extend, about to strike */
     {1.00f, 0.48f, 0.00f, 5.0f},
 };
@@ -182,9 +183,13 @@ static float cr(float p0, float p1, float p2, float p3, float t) {  /* Catmull-R
     return 0.5f * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
 }
 
-static void foot_at(float u, float* z, float* y, float* toe) {
+static void foot_at(float u, float boost, float* z, float* y, float* toe) {
     const int n = (int)(sizeof k_foot / sizeof k_foot[0]) - 1;  /* last = first + 1 cycle */
     u -= floorf(u);
+    /* Pass through toe-off earlier under boost and give the time to recovery.
+     * The offset and its slope vanish at strike, keeping the loop continuous. */
+    float wave = sinf(PI_F * u);
+    u += 0.13f * boost * wave * wave;
     int i = 0;
     while (i < n - 1 && u >= k_foot[i + 1].u) i++;
     float t = (u - k_foot[i].u) / (k_foot[i + 1].u - k_foot[i].u);
@@ -461,9 +466,9 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
     float stance_a = 0, stance_b = 0;
     {
         float z, y, toe;
-        foot_at(ph, &z, &y, &toe);
+        foot_at(ph, bst, &z, &y, &toe);
         stance_a = y;
-        foot_at(ph + 0.5f, &z, &y, &toe);
+        foot_at(ph + 0.5f, bst, &z, &y, &toe);
         stance_b = y;
     }
     /* lowest at mid-stance (one foot loaded), highest in flight */
@@ -525,7 +530,7 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
         int c0 = a ? N_ARM_B : N_ARM_A;
         float sx = g.rp[c0 + 1][0] - g.rp[N_CHEST][0];
         float sgn = sx >= 0 ? 1.0f : -1.0f;
-        float swing = sinf(2 * PI_F * (ph + (a ? 0.5f : 0.0f))) * RAD(14.0f - 6.0f * sprint - 5.0f * bst) * amp;
+        float swing = sinf(2 * PI_F * (ph + (a ? 0.5f : 0.0f))) * RAD(14.0f - 6.0f * sprint) * (1.0f - 0.92f * bst) * amp;
         rest_with(&g, c0, NULL);
         float back = 0.64f + 0.20f * sprint + 0.14f * bst;
         float down = 0.65f - 0.43f * run - 0.30f * sprint - 0.08f * bst;
@@ -546,7 +551,7 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
         int h0 = l ? N_LEG_B : N_LEG_A;
         float u = ph + (l ? 0.5f : 0.0f);
         float z, y, toe;
-        foot_at(u, &z, &y, &toe);
+        foot_at(u, bst, &z, &y, &toe);
         {   /* standing: feet flat on the ground, leg A a little forward, leg B a little back */
             float sz = l ? -0.12f : 0.10f;
             z = sz + (z - sz) * amp;

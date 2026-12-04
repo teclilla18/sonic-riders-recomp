@@ -93,6 +93,11 @@ The revised PC run uses the side silhouette of the supplied running rig as a vis
 
 ## Phases
 
+The ground path holds sole height through the first 22% of the ordinary leg cycle. After push-off the heel stays
+high while the knee comes through. Boost eases toe-off earlier in the same cycle. Both legs and the pelvis sample
+the same timing curve, and the opposing legs remain half a cycle apart. For a normal-speed side comparison,
+capture every second presented frame and play those samples at 30 fps.
+
 R0 hook research [done], R1 skeleton map [done for Sonic], P1 arms-back run and P2 sprint + boost run [implemented on PC],
 P3 editor + format (Track G3-G6), P4 gear registration (Track E), P5 hold-to-boost + Boost Energy HUD, P6 all other
 states on foot, P7 boost presentation, P8 Blender (optional), P9 menus / icon, P10 balance, P11 editions (Track B

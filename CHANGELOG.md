@@ -3,6 +3,7 @@
 ## Running Shoes prototype (unreleased PC branch)
 
 - Sonic's stride lengthens into a sprint as he gains speed. Boost pulls his arms in and lowers his stance.
+- Sprint holds the sole flat through mid-stance before rolling off the toe. During boost, Sonic leaves the ground earlier and keeps his arms steadier.
 
 ## v0.12.1 Android No-PC downloads (2026-12-02)
 

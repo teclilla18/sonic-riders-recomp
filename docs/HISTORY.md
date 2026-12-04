@@ -2886,3 +2886,7 @@ edits, builds, log deletion, rollout or release changes during this handoff.
   on/off RAM hashes matched at all 8800 steps. In synchronous GP captures, the eight sprint and boost frames
   differed only around Sonic and his board. Threaded captures also varied elsewhere in repeated feature-off
   runs, particularly during boost. [uncertain] Player feel and other platforms still need playtesting.
+
+## 2026-12-04 · Running Shoes ground contact and boost timing
+
+The sprint now holds the sole flat through mid-stance and tucks the recovering heel before knee drive. Boost shortens stance and reduces arm swing. [confirmed, offline PC] Synchronized side captures of the previous and revised stride reached boost at the same race step. The revised run matched the feature-off control across 8800 RAM hashes. Player feel awaits playtesting.

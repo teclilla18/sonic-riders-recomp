@@ -63,4 +63,4 @@ The signed v0.12.1 64-bit Android No-PC installer and separate 32-bit PowerVR te
    twice and the renderer uses the alternate vertices during his draw. Both sides count the same GPU command
    bytes. The leg solve ends at the ankle so the shoe keeps its shape. Tested in Metal City at 155 and 200 km/h,
    including entering boost and taking a ramp. On/off RAMHASH matched all 8800 steps. User playtest pending.
-   Reference-pose revision tested: deeper lean, longer reach and higher heel recovery. Horizontal camera look reversed. Offline launcher: build/Play-Running-Sonic.bat.
+   Reference-pose revision tested: deeper lean, longer reach and higher heel recovery. Horizontal camera look reversed. Stride timing revised and compared in matched sprint and boost loops. Offline launcher: build/Play-Running-Sonic-Flow.bat.
