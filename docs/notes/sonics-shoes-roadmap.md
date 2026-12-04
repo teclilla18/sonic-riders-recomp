@@ -23,7 +23,7 @@ playtested · multiplayer verified · cross-platform verified · complete.
 |---|---|---|
 | 1 | Board trail removed | **researched + auto-tested** (2026-12-04). See "Trail" below. Applied through the gear record in milestone 3. |
 | 2 | Gear research | **researched** (2026-12-04). See "Gear facts". |
-| 3 | Gear registration | planned. Design below. |
+| 3 | Gear registration | **in progress**: tables moved (implemented, auto-tested), see "Milestone 3 progress" |
 | 4 | Gear-driven activation (no developer variables) | planned |
 | 5 | Movement from the stick and Auto Accelerate (F1, saved) | movement **implemented** for the prototype (`rr_move_step`); the toggle is planned |
 | 6 | Start line: stance from the countdown start, lock until GO, boost at GO, no board jump | the stance and blast-off are **implemented** (late stance); the rest is planned |
@@ -115,6 +115,55 @@ Open questions for milestone 3:
 - where the names and pictures come from;
 - how the racer's gear id is derived from the selector's flag index (a search on +0x05?);
 - the gear shop and the "Default" per-character flag 0 rules.
+
+## Milestone 3 progress (2026-12-04)
+
+**Done:** recompiler data moves. `config/GXEE8P/moves.txt` lists `FROM SIZE TO CAPACITY NAME`.
+
+- `tools/recomp/gcrecomp.py` (`_load_moves`, `_retarget`, `_check_moves`) and `tools/gcbin.py`
+  (`Rel.link(retarget=)`) retarget every relocation into a moved object. The runtime does the same in
+  `loader.c` (`rel_retarget`), copies the linked bytes and calls `rel_moves_linked()` (`shoes_gear.c`, empty
+  for now).
+- `_check_moves` refuses a `lis` shared between a moved and an unmoved access.
+- Gear table → 0x81AC0000 (room for 64 records). Selector → 0x81AC8000 (room for 128 entries). 75 HA/LO pairs
+  are retargeted, with no shared halves.
+- [auto-tested, PC] Menus and the Metal City race give frames 8580/8640 byte-identical to the unmoved build.
+- Note: the build's recomp rule did not rerun on its own. Run
+  `py -3 tools/recomp/gcrecomp.py config/GXEE8P baserom build/gen` after changing moves.txt or gcrecomp.py.
+
+**Found (code_032 region, Player Entry):**
+
+- **Gear id from a selector entry:** 13 loops search the gear table for model == flag index, bounded by
+  `cmplwi 41`:
+  - 8199326C, 819932A8, 819934A8, 819934E4, 81993668, 819936A4, 819937A4, 81993970;
+  - 81993C94, 81993CD0, 81998D20, 81998F3C, 819992C8.
+  Other compares with 41 are not gear-table loops (8199311C walks 41 halfwords; 8192257C and 8003E11C are
+  unrelated).
+- **Gear to selector index:** 81997CDC–81997D18 walk the 54 selector entries (`cmplwi 54` at 81997CF0 and
+  81997D14) and store the index at work +0xB4.
+- **The panel's picture and name are two sprites per selector index:** `0x39 + 2*idx` and `0x3A + 2*idx`
+  (81997D44–81997D64, stored at +0x88/+0x8A/+0x94/+0x96).
+- **The cursor index is `(s8)p[0x0B] * 18 + (s8)p[0x0F]`** (81998C14–81998C30). That is 3 x 18 = 54, so the
+  scroll keeps a "row" and "column" internally; the screen shows one gear at a time with left/right.
+- The availability check is 81998C3C: flag 0 means the character is unlocked, else the status byte +0x348 bit 0.
+- The object right after the selector (0x819D56D0, a byte table used when +0x?? == 2) is not part of it and
+  stays in place.
+
+**Next steps (cold start):**
+
+1. Add an `imm.txt` (ADDRESS VALUE) loader in gcrecomp.py that fills the existing `imm_override` (ppc2c.py
+   line ~92), and set the 13 loop bounds to 42.
+2. Append the record in `rel_moves_linked()`:
+   - clone the first type-1 record whose mask includes Sonic (Darkness, 35);
+   - set the model/flag index to 76, mask Sonic-only, both exhaust-trail counts 0 (+0x149 and +0x1CD), shop
+     cost 0.
+3. Selector entry 54 = (76, -1). Then find the scroll code that moves `p[0x0B]` / `p[0x0F]` (wrap at 18 and 3)
+   and give the new index a place: a fourth row, or wrap by the moved count.
+4. Status byte 0x81AAD348+76 = owned when a save loads (game_mods.c already does this for the Chaos Emerald).
+5. Sprites 0x39 + 2*54 and 0x3A + 2*54: draw our name and picture (an icon from Sonic's shoe texture on the
+   player's disc) by intercepting that sprite draw in gx_render, or by redirecting it to a texture we upload.
+6. The gear model for index 76 (skate model file?): check what loads for model ids 70–75 and choose a safe
+   source; rr-anim hides the gear nodes anyway.
 
 ## Animation coverage table (spec §8). Keep current.
 
