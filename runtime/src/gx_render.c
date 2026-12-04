@@ -1480,6 +1480,47 @@ static void solo_camera_frame(GxFrame* f, int me, int seat) {
     }
 }
 
+/* Debug (with SR_HUDTASK=1, which marks each draw with the guest task that issued it): SR_TASKDRAW=1 logs the
+ * draws per task every 300 frames; SR_TASKHIDE=<hex>[,<hex>...] leaves those tasks' draws out (render only; used
+ * to find an effect's draw, 2026-12-04). */
+static void task_debug_frame(GxFrame* f) {
+    static int on = -1, nhide;
+    static uint32_t hide[16], tasks[128], counts[128], frames;
+    static int nt;
+    if (on < 0) {
+        on = getenv("SR_TASKDRAW") && atoi(getenv("SR_TASKDRAW")) > 0;
+        const char* h = getenv("SR_TASKHIDE");
+        while (h && *h && nhide < 16) {
+            hide[nhide++] = (uint32_t)strtoul(h, (char**)&h, 16);
+            if (*h == ',') h++; else break;
+        }
+        if (nhide) on |= 2;
+    }
+    if (!on) return;
+    uint32_t no = 0;
+    int cu = -1;
+    for (uint32_t i = 0; i < f->ncmds; i++) {
+        GxCmd* c = &f->cmds[i];
+        if (c->type == GXC_STATE) cu = (int)c->a;
+        if (c->type == GXC_DRAW && cu >= 0 && (uint32_t)cu < f->nunis) {
+            uint32_t t = f->unis[cu].xfr[0x78];
+            int k = 0;
+            while (k < nt && tasks[k] != t) k++;
+            if (k == nt && nt < 128) { tasks[nt] = t; counts[nt++] = 0; }
+            if (k < nt) counts[k]++;
+            int drop = 0;
+            for (int j = 0; j < nhide; j++) if (hide[j] == t) drop = 1;
+            if (drop) continue;
+        }
+        f->cmds[no++] = *c;
+    }
+    f->ncmds = no;
+    if ((on & 1) && ++frames % 300 == 0) {
+        for (int k = 0; k < nt; k++) rt_log("[taskdraw] task fn %08X: %u draws / 300 frames", tasks[k], counts[k]);
+        nt = 0;
+    }
+}
+
 static void ownview_frame(GxFrame* f, int me) {
     int mode = ownview_mode();
     uint32_t nu0 = f->nunis, nd = 0;
@@ -1770,6 +1811,7 @@ static void efb_copy(uint32_t v) {
         { static int noskip = -1; if (noskip < 0) noskip = getenv("SR_SOLO_NOSKIP") != NULL; g_solo_me = solo_camera && !noskip ? p : -1; }
         g_solo_seat = seat;
         pe_models_frame(g_frame);
+        task_debug_frame(g_frame);
         if (solo_camera && g_frames % 600 == 0) {
             static unsigned long long last;
             static unsigned long long kept0, seen0;

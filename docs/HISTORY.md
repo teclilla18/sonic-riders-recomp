@@ -2901,3 +2901,17 @@ The sprint now holds the sole flat through mid-stance and tucks the recovering h
 - [confirmed, offline PC] Metal City route with the sprint and boost inputs: RAMHASH on vs off equal at all 8800
   steps; side captures at the 8 sprint / boost frames show no folded knees or shoes. [uncertain] Feel, other
   racers and other platforms not checked; the user has not played it.
+
+## 2026-12-04 Â· Running Shoes: tuning page, gaits, race start, stick movement (Claude)
+
+- User feedback on the first build: closer to Modern Sonic, but the arms, standing pose and idle were missing, the
+  legs looked uneven standing, the board's trail still showed, and he moved forward on his own. Asked for "regular
+  people and experienced animators" to be able to adjust it themselves.
+- Every pose and movement number is now a named setting: F1 > Animation (sliders, live, Save) and
+  saves/running-shoes.ini (reloaded while the game runs). Gaits: standing (hands by the sides, legs straight and
+  level, breathing), walking swing, pumping run, then the arms-back pose from 100-145 km/h. Race start: a ready
+  stance late in the countdown and a blast-off into the start run. Stick movement (offline, Sonic, on the ground):
+  up = run, let go = coast to a stop, back = brake.
+- [confirmed, offline PC] side captures of the countdown, start run, sprint and coasting; the F1 page renders.
+  Render-only check with movement off: the new animation run matched the earlier runs at all 8800 steps.
+  [uncertain] The board trail is not removed yet (not one of the six race-only draw tasks); the user has not played it.

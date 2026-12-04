@@ -367,7 +367,9 @@ static void write_level(uint32_t racer, LvRacer* r, int ext) {
 }
 
 /* patches.txt: the per-frame racer loops, just before the game's own level update (game thread) */
+void rr_move_step(uint32_t racer);  /* rr_run.c */
 void lv_racer_update(uint32_t racer) {
+    rr_move_step(racer);  /* Running Shoes prototype (rr_run.c); does nothing unless SR_RRANIM=1 */
     int i = racer_index(racer);
     if (i < 0) return;
     LvRacer* r = &g_lv[i];

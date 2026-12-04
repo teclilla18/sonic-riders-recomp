@@ -44,5 +44,7 @@ typedef struct {
 void rr_pose_apply(int racer, float* t, float* q, float* s, int n, const int16_t* parent);
 /* rr_run.c: 1 = this racer is drawn in the running style (pose rewritten in place) */
 int rr_run_apply(const RrSkel* sk, RrPose* p);
+/* rr_run.c: once per racer per game step (game_levels.c lv_racer_update): Running Shoes movement */
+void rr_move_step(uint32_t racer);
 
 #endif

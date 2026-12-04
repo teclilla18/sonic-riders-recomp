@@ -128,3 +128,28 @@ capability), P12 multiplayer (gear rules synced as content; animation files cosm
   front flip, corkscrew, tornado spin (arm up, figure-four leg), back flip with split legs, reverse corkscrew. The
   game turns the racer itself in a trick jump (flips / spins, the "F-F: n°" HUD counter), so our tricks only shape
   the body (`SR_RRRUN_SPIN=1` adds our own turn for tests). Next: pick the pose from the game's turn axis. Open: grind / flight / spin / state 23 (a 80-step stumble) on foot.
+
+## Tuning, movement and race start (Claude, 2026-12-04)
+
+- **Everyone can tune it.** Every pose and movement number in `rr_run.c` is a named value (table `g_tune`):
+  F1 > Animation shows them as sliders grouped by body part (live), Save writes `saves/running-shoes.ini`, and an
+  edit to that file in a text editor is picked up while the game runs (checked about twice a second). Missing
+  lines or a missing file mean the defaults; out-of-range values are clamped. Only active with `SR_RRANIM=1`.
+  This is the first step towards the Animation Studio (Track G): the same names can become keyframe channels.
+- **Gaits.** Standing (hands by the sides, legs straight and level, a slow breath), walking swing, running with
+  pumping arms (elbow bent in front, straight behind), then the arms-back pose from 100 to 145 km/h (or boost).
+- **Race start** [likely, PC log]: state 1 animation 66 = standing at the line through the countdown (4..0, START
+  near step 305) until the player pushes off; 67 = the on-foot start run; 68 = the jump onto the gear; 70 = on the
+  gear. The race scene opens on animation 86 (the intro scene on 0), used to tell them apart. Ready stance (lean,
+  low hips, one leg back on its toes, one arm forward) from `ready_step`; leaving it into animation 67 is a
+  blast-off (arms back, extra lean for `launch_time` seconds).
+- **Movement (changes game memory, offline only):** `rr_move_step` (called from `lv_racer_update`, once per racer
+  per game step): player 1's Sonic on the ground (state 5), not boosting, not in an online room: the speed
+  (+0xAAC) is capped at a target that follows the stick (+0x19 up = run; sideways keeps the pace; let go = coast to
+  a stop; pulled back = brake). Controller struct: +0x18 stick x, +0x19 stick y, s8, up > 0 [confirmed, PC log].
+  `SR_RRMOVE=0` or `move_on = 0` turns it off; it needs `SR_RRANIM=1`.
+- **The board's trail** (the glowing streak behind the feet) is still drawn. Debug aids added to gx_render.c:
+  with `SR_HUDTASK=1`, `SR_TASKDRAW=1` logs draws per guest task and `SR_TASKHIDE=<hex,...>` leaves tasks out.
+  Hiding the six race-only tasks (818AD598, 818CE120, 81898E6C, 818AED18, 8188043C, 8189ADD8) did not remove it,
+  so it comes from an always-on task (likely the racer's own draw task, 8180F738 region): next, split that task's
+  draws by texture or blend mode.

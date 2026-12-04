@@ -24,6 +24,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <time.h>
 
 #include "game_addrs.h"
 #include "runtime.h"
@@ -47,6 +49,10 @@ typedef struct {
     uint32_t last_step;
     int started;
     float lean, sprint, boost; /* smoothed on game steps */
+    float armback, ready, idle_t; /* arms held back (speed / boost), countdown ready stance, idle clock (s) */
+    float launch;                 /* blast-off after the ready stance, 1 -> 0 */
+    int race_scene, scene_known;
+    uint32_t last_anim_step;
     /* air: 1 while the game says the racer is in the air (states 6-13) */
     int air, trick_jump, trick, trick_n, hold, pending;
     uint32_t air_anim;
@@ -80,6 +86,163 @@ static void env_init(void) {
     g_spin = e && *e == '1';
     e = getenv("SR_RRRUN_SPEED");
     if (e && *e) g_force_kmh = (float)atof(e);
+}
+
+/* ---- Tuning: every number a player or animator may want to change, by name (2026-12-04, user: "regular people
+ * like me and experienced animators should be able to adjust these themselves"). Saved in
+ * saves/running-shoes.ini (written with the defaults on first use, read again whenever the file changes, so an
+ * edit in Notepad shows in the running game) and editable live in the F1 menu (Animation tab). ---- */
+typedef struct {
+    const char *key, *group, *label;
+    float min, max, def, v;
+} RrTune;
+static RrTune g_tune[] = {
+    {"lean_stand", "Lean (degrees forward, whole body)", "Standing", -10, 40, 12},
+    {"lean_run", "Lean (degrees forward, whole body)", "Running", 0, 70, 42},
+    {"lean_sprint", "Lean (degrees forward, whole body)", "Sprinting (arms back)", 0, 80, 52},
+    {"lean_boost", "Lean (degrees forward, whole body)", "Boosting", 0, 90, 74},
+    {"lean_ready", "Lean (degrees forward, whole body)", "Countdown ready stance (extra)", 0, 60, 26},
+    {"head_up", "Lean (degrees forward, whole body)", "Head keeps eyes on the road (0-1)", 0, 1, 0.88f},
+    {"spd_walk", "When each gait starts (km/h)", "Walking swing fully in", 1, 40, 6},
+    {"spd_pump_start", "When each gait starts (km/h)", "Running arms (pumping) start", 0, 150, 30},
+    {"spd_pump_end", "When each gait starts (km/h)", "Running arms fully in", 1, 200, 80},
+    {"spd_run_full", "When each gait starts (km/h)", "Running body fully in", 10, 250, 115},
+    {"spd_armsback_start", "When each gait starts (km/h)", "Arms-back pose starts", 0, 250, 100},
+    {"spd_armsback_end", "When each gait starts (km/h)", "Arms-back pose fully in", 1, 300, 145},
+    {"spd_sprint_start", "When each gait starts (km/h)", "Sprint legs start", 0, 250, 110},
+    {"spd_sprint_end", "When each gait starts (km/h)", "Sprint legs fully in", 1, 300, 165},
+    {"spd_stride_show", "When each gait starts (km/h)", "Legs start striding", 1, 100, 30},
+    {"hip_stand", "Hips and bounce", "Hip height standing (1 = straight legs)", 0.6f, 1.0f, 0.975f},
+    {"hip_run", "Hips and bounce", "Hips lower when running", 0, 0.4f, 0.05f},
+    {"hip_sprint", "Hips and bounce", "Hips lower when sprinting", 0, 0.4f, 0.09f},
+    {"hip_boost", "Hips and bounce", "Hips lower when boosting", 0, 0.4f, 0.12f},
+    {"hip_ready", "Hips and bounce", "Hips lower in the ready stance", 0, 0.4f, 0.15f},
+    {"bounce_run", "Hips and bounce", "Bounce running (leg lengths)", 0, 0.3f, 0.10f},
+    {"bounce_sprint", "Hips and bounce", "Bounce sprinting", 0, 0.3f, 0.04f},
+    {"bounce_boost", "Hips and bounce", "Bounce boosting", 0, 0.3f, 0.03f},
+    {"breath", "Hips and bounce", "Breathing when standing", 0, 0.05f, 0.006f},
+    {"stride", "Legs", "Stride length walking", 0.2f, 2.0f, 0.70f},
+    {"stride_run", "Legs", "Stride added running", 0, 1.5f, 0.40f},
+    {"stride_sprint", "Legs", "Stride added sprinting", 0, 1.5f, 0.45f},
+    {"stride_boost", "Legs", "Stride added boosting", 0, 1.5f, 0.30f},
+    {"cadence", "Legs", "Steps per second walking (x2)", 0.3f, 5, 1.5f},
+    {"cadence_run", "Legs", "Cadence added running", 0, 4, 1.05f},
+    {"cadence_sprint", "Legs", "Cadence added sprinting", 0, 4, 0.75f},
+    {"cadence_boost", "Legs", "Cadence added boosting", 0, 4, 0.55f},
+    {"feet_stand", "Legs", "Feet forward (+) / back (-) standing", -0.5f, 0.5f, -0.03f},
+    {"twist_run", "Body twist", "Chest counter-turn running (degrees)", 0, 40, 14},
+    {"twist_sprint", "Body twist", "Twist kept when sprinting (0-1)", 0, 1, 0.35f},
+    {"twist_boost", "Body twist", "Twist kept when boosting (0-1)", 0, 1, 0.40f},
+    {"arm_stand_out", "Arms standing", "Hands out from the body", -0.5f, 1.5f, 0.42f},
+    {"arm_stand_back", "Arms standing", "Hands behind (+) / in front (-)", -1, 1, 0.12f},
+    {"arm_stand_elbow", "Arms standing", "Elbow bend", -0.5f, 1.5f, 0.30f},
+    {"arm_walk_swing", "Arms walking and running", "Walking swing", 0, 1.5f, 0.55f},
+    {"arm_run_swing", "Arms walking and running", "Running swing (pumping)", 0, 2.5f, 1.2f},
+    {"arm_run_elbow", "Arms walking and running", "Running elbow bend (0-1)", 0, 1, 0.75f},
+    {"arm_back", "Arms back (sprint and boost)", "How far back", 0, 2, 0.84f},
+    {"arm_up", "Arms back (sprint and boost)", "How high (+ above the shoulders)", -1, 1, 0.08f},
+    {"arm_out", "Arms back (sprint and boost)", "How far out (wings)", 0, 1.5f, 0.55f},
+    {"arm_boost_back", "Arms back (sprint and boost)", "Boost: further back", -1, 1, 0.14f},
+    {"arm_boost_up", "Arms back (sprint and boost)", "Boost: higher", -1, 1, 0.15f},
+    {"arm_swing", "Arms back (sprint and boost)", "Swing (degrees)", 0, 30, 3},
+    {"ready_step", "Race start", "Ready stance starts (steps after the countdown starts; 60 = 1 s)", 0, 400, 180},
+    {"launch_time", "Race start", "Blast-off pose lasts (seconds)", 0, 3, 1.0f},
+    {"move_on", "Movement (offline only)", "Move only when the stick is pushed (1 = on)", 0, 1, 1},
+    {"move_coast", "Movement (offline only)", "Slow-down with the stick let go (km/h per step)", 0, 10, 1.4f},
+    {"move_brake", "Movement (offline only)", "Slow-down with the stick pulled back", 0, 20, 4.0f},
+    {"move_dead", "Movement (offline only)", "Stick dead zone (0-60)", 0, 60, 8},
+};
+enum { N_TUNE = (int)(sizeof g_tune / sizeof g_tune[0]) };
+static struct {
+    float lean_stand, lean_run, lean_sprint, lean_boost, lean_ready, head_up, spd_walk, spd_pump_start, spd_pump_end,
+        spd_run_full, spd_armsback_start, spd_armsback_end, spd_sprint_start, spd_sprint_end, spd_stride_show,
+        hip_stand, hip_run, hip_sprint, hip_boost, hip_ready, bounce_run, bounce_sprint, bounce_boost, breath, stride,
+        stride_run, stride_sprint, stride_boost, cadence, cadence_run, cadence_sprint, cadence_boost, feet_stand,
+        twist_run, twist_sprint, twist_boost, arm_stand_out, arm_stand_back, arm_stand_elbow, arm_walk_swing,
+        arm_run_swing, arm_run_elbow, arm_back, arm_up, arm_out, arm_boost_back, arm_boost_up, arm_swing, ready_step,
+        launch_time, move_on, move_coast, move_brake, move_dead;
+} T;  /* the same order as g_tune */
+_Static_assert(sizeof T == sizeof(float) * N_TUNE, "g_tune and T must list the same values");
+
+static const char* tune_path(void) { return "saves/running-shoes.ini"; }
+static void tune_publish(void) {
+    float* t = (float*)&T;
+    for (int i = 0; i < N_TUNE; i++) t[i] = g_tune[i].v;
+}
+int rr_tune_save(void) {
+    FILE* f = fopen(tune_path(), "w");
+    if (!f) return 0;
+    fprintf(f, "; Sonic's Running Shoes: animation and movement settings (Riders Rebuilt test build).\n"
+               "; Change a number, save the file, and the game picks it up while it runs (or use F1 > Animation).\n"
+               "; Delete a line (or the whole file) to get the default back.\n");
+    const char* group = "";
+    for (int i = 0; i < N_TUNE; i++) {
+        if (strcmp(group, g_tune[i].group)) fprintf(f, "\n; ---- %s ----\n", group = g_tune[i].group);
+        fprintf(f, "%s = %g    ; %s (%g to %g, default %g)\n", g_tune[i].key, g_tune[i].v, g_tune[i].label,
+                g_tune[i].min, g_tune[i].max, g_tune[i].def);
+    }
+    fclose(f);
+    return 1;
+}
+static int g_tune_loaded;
+static void tune_load(void) {
+    g_tune_loaded = 1;
+    for (int i = 0; i < N_TUNE; i++) g_tune[i].v = g_tune[i].def;
+    FILE* f = fopen(tune_path(), "r");
+    if (!f) {
+        rr_tune_save();
+        tune_publish();
+        return;
+    }
+    char line[256];
+    while (fgets(line, sizeof line, f)) {
+        char key[64];
+        float v;
+        if (sscanf(line, " %63[a-z_0-9] = %f", key, &v) != 2) continue;
+        for (int i = 0; i < N_TUNE; i++)
+            if (!strcmp(key, g_tune[i].key)) g_tune[i].v = v < g_tune[i].min ? g_tune[i].min : v > g_tune[i].max ? g_tune[i].max : v;
+    }
+    fclose(f);
+    tune_publish();
+}
+static void tune_poll(void) {  /* reload when the file changes (checked about twice a second) */
+    static int calls = -1;
+    static time_t seen;
+    if (calls >= 0 && ++calls % 30) return;
+    struct stat s;
+    time_t m = stat(tune_path(), &s) == 0 ? s.st_mtime : 0;
+    if (calls < 0 && g_tune_loaded) {  /* already loaded (by the F1 menu): keep its unsaved edits */
+        seen = m;
+        calls = 0;
+        return;
+    }
+    if (calls < 0 || m != seen) {
+        tune_load();
+        if (calls >= 0) rt_log("[rrrun] settings reloaded from %s", tune_path());
+        stat(tune_path(), &s);
+        seen = s.st_mtime;
+        calls = 0;
+    }
+}
+/* F1 menu (menu.cpp): the list, live edits, save / defaults */
+int rr_tune_count(void) {
+    if (!g_tune_loaded) tune_load();
+    return N_TUNE;
+}
+int rr_tune_info(int i, const char** group, const char** label, float* min, float* max, float** value) {
+    if (i < 0 || i >= N_TUNE) return 0;
+    *group = g_tune[i].group, *label = g_tune[i].label, *min = g_tune[i].min, *max = g_tune[i].max, *value = &g_tune[i].v;
+    return 1;
+}
+void rr_tune_changed(void) { tune_publish(); }
+void rr_tune_defaults(void) {
+    g_tune_loaded = 1;
+    for (int i = 0; i < N_TUNE; i++) g_tune[i].v = g_tune[i].def;
+    tune_publish();
+}
+int rr_tune_active(void) {
+    const char* e = getenv("SR_RRANIM");
+    return e && *e && *e != '0';
 }
 
 /* ---- the pose being built: world rotations / positions in model space, parents first ---- */
@@ -388,6 +551,52 @@ static void air_pose(Rig* g, RunState* st, float pelvis_rest, float side_sign_a,
     }
 }
 
+/* ---- Running Shoes movement (offline prototype; user 2026-12-04: "he goes forward only when the stick points
+ * up, like the modern games"). Player 1's Sonic, on the ground (state 5), not boosting, never in an online room.
+ * The game still accelerates him up to its top speed; each game step this caps the speed at a target that follows
+ * the stick: up = run (how far up = how fast), sideways = steer without losing speed, let go = slow to a stop,
+ * down = brake. It changes game memory (racer +0xAAC), so it runs on game steps (deterministic) and is off with
+ * SR_RRMOVE=0. Controller struct (racer +0x0): +0x18 stick x, +0x19 stick y (s8, up > 0, about +-100)
+ * [confirmed, PC log 2026-12-04]. ---- */
+static int g_move = -1;
+void rr_move_step(uint32_t racer) {
+    env_init();
+    if (g_move < 0) {
+        const char* e = getenv("SR_RRMOVE");
+        g_move = g_env && rr_tune_active() && !(e && e[0] == '0');
+    }
+    if (racer != GAME_PLAYERS || !g_move || T.move_on < 0.5f) return;
+    uint32_t pad = ld32(racer);
+    if (pad < GAME_PAD_BASE || pad >= GAME_PAD_BASE + 4 * GAME_PAD_SIZE) return;
+    if (g_log >= 3) {  /* controller struct dump, when it changes */
+        static uint8_t prev[0x30];
+        uint8_t cur[0x30];
+        for (int i = 0; i < 0x30; i++) cur[i] = ld8(pad + (uint32_t)i);
+        if (memcmp(cur, prev, sizeof cur)) {
+            char line[200];
+            int n = 0;
+            for (int i = 0; i < 0x30; i++)
+                n += snprintf(line + n, sizeof line - (size_t)n, "%02x%s", cur[i], (i & 3) == 3 ? " " : "");
+            rt_log("[rrmove] step %u pad %s", ld32(STEP_COUNTER), line);
+            memcpy(prev, cur, sizeof prev);
+        }
+    }
+    if (netplay_in_session() || ld8(racer + GAME_RACER_CHARACTER) != 0) return;  /* Sonic only, offline */
+    if (ld8(racer + R_STATE) != 5 || (ld32(racer + R_FLAGS) & F_BOOST)) return;
+    int sx = (int8_t)ld8(pad + 0x18), sy = (int8_t)ld8(pad + 0x19);
+    float kmh = ldf(racer + R_SPEED) * 216.0f, top = ldf(racer + 0xAB4u) * 216.0f;
+    if (!(kmh >= 0) || !(top > 0)) return;
+    float dead = T.move_dead, up = sy > dead ? ((float)sy - dead) / (80.0f - dead) : 0.0f;
+    if (up > 1) up = 1;
+    float target = top * up;
+    if ((sx > 40 || sx < -40) && sy > -24 && target < kmh) target = kmh;  /* steering keeps the pace */
+    if (kmh <= target) return;  /* the game accelerates as usual */
+    float decel = sy < -40 ? T.move_brake : T.move_coast;  /* km/h per step: brake / coast to a stop */
+    float v = kmh - decel;
+    if (v < target) v = target;
+    st32(racer + R_SPEED, f32_as_u32(v / 216.0f));
+}
+
 static int is_running_sonic(const RrSkel* sk) {
     return sk->n == N_SONIC && sk->parent[N_LEG_A + 4] == N_LEG_A + 3 && sk->parent[N_ARM_B + 3] == N_ARM_B + 2 &&
            sk->parent[N_HEAD] == N_CHEST;
@@ -395,6 +604,7 @@ static int is_running_sonic(const RrSkel* sk) {
 
 int rr_run_apply(const RrSkel* sk, RrPose* p) {
     env_init();
+    tune_poll();
     if (!g_env || !is_running_sonic(sk) || sk->index < 0 || sk->index >= 8) return 0;
     static Rig g;
     g.sk = sk;
@@ -426,31 +636,56 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
     st->last_step = step;
     float sp = kmh / 200.0f;  /* 0 standing .. 1 = 200 km/h */
     if (sp > 1.4f) sp = 1.4f;
-    float run = smooth01(kmh / 115.0f);
-    float sprint_target = smooth01((kmh - 110.0f) / 55.0f);
+    float run = smooth01(kmh / T.spd_run_full);
+    float sprint_target = smooth01((kmh - T.spd_sprint_start) / fmaxf(T.spd_sprint_end - T.spd_sprint_start, 1.0f));
+    float ab_target = fmaxf(smooth01((kmh - T.spd_armsback_start) / fmaxf(T.spd_armsback_end - T.spd_armsback_start, 1.0f)),
+                            (float)boosting);
     if (!st->started) {
         st->sprint = sprint_target;
         st->boost = (float)boosting;
+        st->armback = ab_target;
         st->started = 1;
     }
     uint32_t rstate = ld8(sk->racer + R_STATE), anim = ld32(sk->racer + R_ANIM);
+    if (!st->scene_known) {  /* the race scene opens on animation 86 (the intro scene does not) [likely] */
+        st->race_scene = anim == 86;
+        st->scene_known = 1;
+    }
     if (g_log >= 2 && sk->index == 0 && (rstate != st->last_state || anim != st->last_anim))
-        rt_log("[rrrun] step %u: state %u -> %u, animation %u -> %u, %.0f km/h", step, st->last_state, rstate,
-               st->last_anim, anim, kmh);
+        rt_log("[rrrun] step %u (VI field %u): state %u -> %u, animation %u -> %u, %.0f km/h", step, vi_field_count(),
+               st->last_state, rstate, st->last_anim, anim, kmh);
     for (uint32_t s = 0; s < dsteps; s++) {
         air_step(st, rstate, anim);
         st->sprint += (sprint_target - st->sprint) * 0.12f;
         st->boost += ((float)boosting - st->boost) * 0.16f;
-        float hz = (1.5f + 1.05f * run + 0.75f * st->sprint + 0.55f * st->boost) * smooth01(kmh / 12.0f);
+        /* arms: by his sides standing, swinging walking, pumping running, then held back from ~100-145 km/h */
+        /* blast-off: the on-foot start run (animation 67) after the ready stance: arms back, extra lean */
+        if (anim == 67 && st->last_anim_step != 67 && st->ready > 0.3f) st->launch = 1.0f;
+        st->last_anim_step = anim;
+        if (st->launch > 0) st->launch -= T.launch_time > 0.01f ? 1.0f / (60.0f * T.launch_time) : 1.0f;
+        if (st->launch < 0) st->launch = 0;
+        float ab = fmaxf(ab_target, smooth01(st->launch * 2.0f));
+        st->armback += (ab - st->armback) * 0.08f;
+        /* Race start (PC log 2026-12-04): state 1 with animation 66 = standing at the line through the countdown
+         * (4..0, START at about step 305) and until the player pushes off; 67 = the on-foot start run; 68 = the
+         * jump onto the gear. Ready stance from T.ready_step until the start run. */
+        float rd = (st->race_scene && rstate == 1 && anim == 66 && (float)step >= T.ready_step) ? 1.0f : 0.0f;
+        st->ready += (rd - st->ready) * (rd > st->ready ? 0.10f : 0.30f);
+        st->idle_t += 1.0f / 60.0f;
+        if (st->idle_t > 1000.0f) st->idle_t -= 1000.0f;
+        float hz = (T.cadence + T.cadence_run * run + T.cadence_sprint * st->sprint + T.cadence_boost * st->boost) *
+                   smooth01(kmh / 12.0f);
         st->phase += hz / 60.0f;
         st->phase -= floorf(st->phase);
         /* torso lean (whole spine): ~40 deg running, ~50 sprinting, ~70 boosting */
-        float target = RAD(12.0f + 30.0f * run + 10.0f * st->sprint + 22.0f * st->boost);
+        float target = RAD(T.lean_stand + (T.lean_run - T.lean_stand) * run + (T.lean_sprint - T.lean_run) * st->sprint +
+                           (T.lean_boost - T.lean_sprint) * st->boost + T.lean_ready * st->ready + 12.0f * st->launch);
         st->lean += (target - st->lean) * 0.10f;
     }
     st->last_state = rstate;
     st->last_anim = anim;
-    float ph = st->phase, lean = st->lean, sprint = st->sprint, bst = st->boost;
+    float ph = st->phase, lean = st->lean, sprint = st->sprint, bst = st->boost, rdy = smooth01(st->ready);
+    float armback = smooth01(st->armback);
 
     /* ---- calibration from the bind pose ---- */
     const float up[3] = {0, 1, 0};
@@ -479,10 +714,13 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
     /* lowest at mid-stance (one foot loaded), highest in flight */
     float load = 1.0f - smooth01(fminf(stance_a, stance_b) / 0.08f);
     /* amp: how much of the stride shows (0 standing .. 1 from ~30 km/h): standing still, he stands ready */
-    float amp = smooth01(kmh / 30.0f);
+    float amp = smooth01(kmh / T.spd_stride_show);
     /* a bouncy run, a flat sprint and boost; hips lower with speed (boost runs deep in the knees) */
-    float bob = (0.10f - 0.06f * sprint - 0.01f * bst) * (0.5f - load) * leg * amp;
-    float crouch = 0.94f - 0.04f * run - 0.09f * sprint - 0.12f * bst;
+    float bob = (T.bounce_run + (T.bounce_sprint - T.bounce_run) * sprint + (T.bounce_boost - T.bounce_sprint) * bst) *
+                (0.5f - load) * leg * amp;
+    float crouch = T.hip_stand - T.hip_run * run - T.hip_sprint * sprint - T.hip_boost * bst - T.hip_ready * rdy;
+    /* standing: legs straight, a slow breath */
+    bob += sinf(2 * PI_F * st->idle_t / 2.6f) * T.breath * leg * (1.0f - amp) * (1.0f - rdy);
     {
         static const float q0[4] = {0, 0, 0, 1};
         place(&g, 0, q0);
@@ -498,7 +736,8 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
 
     /* ---- torso ---- */
     /* the chest counter-turns a lot in the ordinary run, little once the arms are held back */
-    float twist = RAD((7.0f + 7.0f * run) * (1.0f - 0.65f * sprint) * (1.0f - 0.6f * bst) + 2.0f * sp) * sinf(2 * PI_F * (ph + 0.14f)) * amp;  /* chest turns against the legs */
+    float twist = RAD(T.twist_run * (0.5f + 0.5f * run) * (1.0f - (1.0f - T.twist_sprint) * sprint) *
+                      (1.0f - (1.0f - T.twist_boost) * bst) + 2.0f * sp) * sinf(2 * PI_F * (ph + 0.14f)) * amp;  /* chest turns against the legs */
     float side[3] = {1, 0, 0};
     float qlean[4], qtw[4], qp[4];
     rr_q_axis(qlean, side, lean * 0.6f);
@@ -526,36 +765,73 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
     /* head: eyes on the road (undo most of the lean and twist), a slight chin-down for the aggressive look */
     {
         float qh[4], qht[4], qq[4];
-        rr_q_axis(qh, side, -lean * 0.88f + RAD(3.0f));
+        rr_q_axis(qh, side, -lean * T.head_up + RAD(3.0f));
         rr_q_axis(qht, up, -twist * 0.8f);
         rr_q_mul(qq, qh, qht);
         rest_with(&g, N_HEAD, qq);
     }
 
-    /* ---- arms: swept back, nearly straight, hands trailing ---- */
+    /* ---- arms. Four poses blended by speed (proportions from the local measurement study, 2026-12-04):
+     * standing = hands by the sides, a little out and back, elbows soft; walking = a relaxed swing; running = a
+     * pumping swing, elbow bent ~90 deg in front and nearly straight behind; arms back (sprint / boost) = straight,
+     * back and out like wings at shoulder height. The countdown ready stance puts one arm forward, one back. ---- */
+    float walk_w = smooth01(kmh / T.spd_walk),
+          pump_w = smooth01((kmh - T.spd_pump_start) / fmaxf(T.spd_pump_end - T.spd_pump_start, 1.0f));
     for (int a = 0; a < 2; a++) {
         int c0 = a ? N_ARM_B : N_ARM_A;
         float sx = g.rp[c0 + 1][0] - g.rp[N_CHEST][0];
         float sgn = sx >= 0 ? 1.0f : -1.0f;
-        /* Sprinting: arms held back and out at shoulder height, elbows straight, almost no swing. Boosting: further
-         * back and a little above the shoulders (local measurement study, 2026-12-04). */
-        float swing = sinf(2 * PI_F * (ph + (a ? 0.5f : 0.0f))) * RAD(14.0f - 11.0f * sprint) * (1.0f - 0.92f * bst) * amp;
         rest_with(&g, c0, NULL);
-        float back = 0.64f + 0.20f * sprint + 0.14f * bst;
-        float down = 0.65f - 0.43f * run - 0.30f * sprint - 0.15f * bst;
-        float d_up[3] = {sgn * (0.30f + 0.25f * sprint - 0.05f * bst), -down, -back};
-        float qs[4];
-        float d_arm[3] = {d_up[0], d_up[1], d_up[2]};  /* before the swing */
-        rr_q_axis(qs, side, swing);
-        rr_q_rotate(d_up, qs, d_up);
-        aim(&g, c0 + 1, c0 + 2, d_up, NULL);
-        float d_fore[3] = {sgn * (0.22f - 0.12f * bst), -down * 0.55f + 0.15f * run, -1.0f};
-        {   /* straighten the elbow as the sprint / boost builds */
-            float k = 0.85f * fmaxf(sprint, bst), lu = rr_len3(d_arm), lf = rr_len3(d_fore);
-            for (int i = 0; i < 3; i++) d_fore[i] = d_fore[i] / lf * (1.0f - k) + d_arm[i] / lu * k;
+        /* s > 0: this arm forward (it swings against the leg on its own side: leg A strikes at ph = 0) */
+        float s = -cosf(2 * PI_F * (ph + (a ? 0.5f : 0.0f) - 0.04f)) * walk_w;
+        float sf = s > 0 ? s : 0.0f;
+        float idle_u[3] = {sgn * T.arm_stand_out, -1.0f, -T.arm_stand_back};
+        float idle_f[3] = {sgn * T.arm_stand_out * 0.7f, -1.0f, -T.arm_stand_back + T.arm_stand_elbow + 0.12f};
+        float walk_u[3] = {sgn * 0.40f, -1.0f, T.arm_walk_swing * s - 0.05f};
+        float walk_f[3] = {sgn * 0.32f, -0.85f, T.arm_walk_swing * s + 0.45f + 0.25f * sf};
+        float pump_u[3] = {sgn * 0.30f, -1.0f, T.arm_run_swing * s - 0.2f};
+        float bent[3] = {-sgn * 0.25f * sf, 0.35f, 1.0f};
+        float e = (1.0f - T.arm_run_elbow) + T.arm_run_elbow * (0.5f + 0.5f * s / (walk_w > 0.01f ? walk_w : 1.0f));
+        float pump_f[3], du[3], df[3];
+        rr_norm3(pump_u);
+        rr_norm3(bent);
+        for (int i = 0; i < 3; i++) pump_f[i] = pump_u[i] * (1.0f - e) + bent[i] * e;
+        rr_norm3(idle_u); rr_norm3(idle_f); rr_norm3(walk_u); rr_norm3(walk_f); rr_norm3(pump_f);
+        for (int i = 0; i < 3; i++) {
+            float wu = idle_u[i] + (walk_u[i] - idle_u[i]) * walk_w, wf = idle_f[i] + (walk_f[i] - idle_f[i]) * walk_w;
+            du[i] = wu + (pump_u[i] - wu) * pump_w;
+            df[i] = wf + (pump_f[i] - wf) * pump_w;
         }
-        rr_q_rotate(d_fore, qs, d_fore);
-        aim(&g, c0 + 2, c0 + 3, d_fore, NULL);
+        /* arms back: straight, back and out at shoulder height (boost: further back, above the shoulders) */
+        float swing = sinf(2 * PI_F * (ph + (a ? 0.5f : 0.0f))) * RAD(T.arm_swing) * (1.0f - 0.9f * bst) * amp;
+        float back = T.arm_back + T.arm_boost_back * bst;
+        float down = -T.arm_up - T.arm_boost_up * bst;
+        float bu[3] = {sgn * (T.arm_out - 0.05f * bst), -down, -back}, qs[4];
+        rr_q_axis(qs, side, swing);
+        rr_q_rotate(bu, qs, bu);
+        rr_norm3(bu);
+        rr_norm3(du);
+        rr_norm3(df);
+        float bf[3];
+        for (int i = 0; i < 3; i++) bf[i] = bu[i];
+        bf[1] += 0.03f;  /* a hint of give at the elbow */
+        rr_norm3(bf);
+        for (int i = 0; i < 3; i++) {
+            du[i] += (bu[i] - du[i]) * armback;
+            df[i] += (bf[i] - df[i]) * armback;
+        }
+        if (rdy > 0.001f) {  /* ready stance: arm A back and straight, arm B forward with the elbow bent */
+            float ru[3] = {sgn * 0.30f, -0.60f, a ? 0.70f : -0.80f};
+            float rf[3] = {a ? -sgn * 0.10f : sgn * 0.25f, a ? 0.20f : -0.55f, a ? 1.0f : -0.80f};
+            rr_norm3(ru);
+            rr_norm3(rf);
+            for (int i = 0; i < 3; i++) {
+                du[i] += (ru[i] - du[i]) * rdy;
+                df[i] += (rf[i] - df[i]) * rdy;
+            }
+        }
+        aim(&g, c0 + 1, c0 + 2, du, NULL);
+        aim(&g, c0 + 2, c0 + 3, df, NULL);
         rest_with(&g, c0 + 3, NULL);
         for (int f = c0 + 4; f <= c0 + 9; f++) rest_with(&g, f, NULL);  /* open hands */
     }
@@ -567,7 +843,7 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
         float z, y, toe;
         foot_at(u, bst, &z, &y, &toe);
         {   /* standing: feet flat on the ground, leg A a little forward, leg B a little back */
-            float sz = l ? -0.12f : 0.10f;
+            float sz = T.feet_stand;  /* both feet level, just behind the hips (2026-12-04: no stagger) */
             z = sz + (z - sz) * amp;
             /* Keep stance planted while the sprint lifts the heel higher;
              * boost drives it farther behind the hip during recovery. */
@@ -575,8 +851,13 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
             z -= lift * (0.16f * sprint + 0.36f * bst) * amp;
             y = lift * (0.78f + 0.22f * sprint + 0.09f * bst) * amp;
             toe *= amp;
+            if (rdy > 0.001f) {  /* ready stance: leg A forward and bent, leg B back on its toes */
+                z += ((l ? -0.64f : 0.30f) - z) * rdy;
+                y += ((l ? 0.08f : 0.0f) - y) * rdy;
+                toe += ((l ? -35.0f : 0.0f) - toe) * rdy;
+            }
         }
-        float stride = 0.70f + 0.40f * run + 0.45f * sprint + 0.30f * bst;
+        float stride = T.stride + T.stride_run * run + T.stride_sprint * sprint + T.stride_boost * bst;
         /* The two shoes point outward in the bind pose. Turn each sole toward the
          * track in model space so swinging the shin cannot roll it onto its edge. */
         int ankle = h0 + 2, toe_node = h0 + 4;
