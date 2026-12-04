@@ -1,4 +1,4 @@
-﻿/* Forked from ZeldaWWHDRecomp runtime/include/ppc.h (commit f10b566), MPL-2.0. Modified for GameCube; see NOTES.md. */
+/* Forked from ZeldaWWHDRecomp runtime/include/ppc.h (commit f10b566), MPL-2.0. Modified for GameCube; see NOTES.md. */
 /* Espresso (Wii U PowerPC) CPU state and helpers used by recompiled code.
  *
  * Guest memory is a 4 GiB window mapped at a fixed host address, so a guest
@@ -26,7 +26,7 @@ extern "C" {
  * An effective address becomes physical with ea & 0x3FFFFFFF, which folds both RAM mirrors.
  * 0xC8000000-0xCFFFFFFF (EFB, hardware registers, the GX write-gather pipe at 0xCC008000) never
  * reaches the window: loads and stores there go to the runtime's device code (mmio.c). */
-#if defined(__SWITCH__) && defined(__aarch64__) && !defined(__cplusplus) && defined(PPC_GEN_CODE) && defined(PPC_BASE_X28)
+#if (defined(__SWITCH__) || defined(__linux__)) && defined(__aarch64__) && !defined(__cplusplus) && defined(PPC_GEN_CODE) && defined(PPC_BASE_X28)
 extern uint8_t* ppc_mem_base_var;
 /* Switch, generated code (configure.py): the base lives in x28 for the whole life of every guest
  * thread (as SwitchWakerHD's -DWWHD_SWITCH_BASE_REG), instead of an adrp+ldr in every basic block that
@@ -217,7 +217,7 @@ static inline PPC_ALWAYS_INLINE void st64r(uint32_t ea, uint64_t v) { v = __buil
 
 /* where a guest thread starts (main.c, sched.c): the Switch's generated code finds the base in x28 */
 static inline void ppc_enter_guest_thread(void) {
-#if defined(__SWITCH__) && defined(__aarch64__) && defined(PPC_FIXED_X28)
+#if (defined(__SWITCH__) || defined(__linux__)) && defined(__aarch64__) && defined(PPC_FIXED_X28)
     extern uint8_t* ppc_mem_base_var;
     __asm__ __volatile__("mov x28, %0" ::"r"(ppc_mem_base_var));
 #endif

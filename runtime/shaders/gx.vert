@@ -56,6 +56,7 @@ vec3 texgen(int i, vec3 pos_raw, vec3 n, vec4 c0, vec4 c1, float tmtx) {
     int a = int(tmtx) * 4;
     if (bits(info, 1, 1) != 0u) c = vec3(dot(row(a), s), dot(row(a + 4), s), dot(row(a + 8), s));
     else c = vec3(dot(row(a), s), dot(row(a + 4), s), 1.0);
+#ifndef GX_VS_NODUALTEX
     if (bits(XR(0x12), 0, 1) != 0u) {  /* dual texture transform: post matrix */
       uint post = XR(0x50 + i);
       if (bits(post, 8, 1) != 0u) c = normalize(c);
@@ -63,6 +64,7 @@ vec3 texgen(int i, vec3 pos_raw, vec3 n, vec4 c0, vec4 c1, float tmtx) {
       vec4 cc = vec4(c, 1.0);
       c = vec3(dot(row(p), cc), dot(row(p + 4), cc), dot(row(p + 8), cc));
     }
+#endif
   }
   return c;
 }
@@ -70,10 +72,28 @@ void main() {
   int pm = int(a_pos.w) * 4;
   vec4 p4 = vec4(a_pos.xyz, 1.0);
   vec3 pv = vec3(dot(row(pm), p4), dot(row(pm + 4), p4), dot(row(pm + 8), p4));
+#if !defined(GX_VS_NOLIGHT) || defined(PERPIXEL_LIGHT)
+#ifdef XF_UBO
+  /* 0x400 + (idx & 31) * 3 -> xfi = 0x100 + idx * 3; spans 3 consecutive uvec4s */
+  int ni = 0x100 + (int(a_pos.w) & 31) * 3;
+  int nq = ni >> 2;
+  int nr = ni & 3;
+  vec4 v0 = uintBitsToFloat(xf[nq]);
+  vec4 v1 = uintBitsToFloat(xf[nq + 1]);
+  vec4 v2 = uintBitsToFloat(xf[nq + 2]);
+  vec3 nr0 = nr == 0 ? v0.xyz : nr == 1 ? v0.yzw : nr == 2 ? vec3(v0.zw, v1.x) : vec3(v0.w, v1.xy);
+  vec3 nr1 = nr == 0 ? vec3(v0.w, v1.xy) : nr == 1 ? v1.xyz : nr == 2 ? v1.yzw : vec3(v1.zw, v2.x);
+  vec3 nr2 = nr == 0 ? vec3(v1.zw, v2.x) : nr == 1 ? vec3(v1.w, v2.xy) : nr == 2 ? v2.xyz : v2.yzw;
+  vec3 n = vec3(dot(nr0, a_nrm.xyz), dot(nr1, a_nrm.xyz), dot(nr2, a_nrm.xyz));
+#else
   int nm = 0x400 + (int(a_pos.w) & 31) * 3;
   vec3 n = vec3(dot(vec3(XM(nm), XM(nm + 1), XM(nm + 2)), a_nrm.xyz), dot(vec3(XM(nm + 3), XM(nm + 4), XM(nm + 5)), a_nrm.xyz),
                 dot(vec3(XM(nm + 6), XM(nm + 7), XM(nm + 8)), a_nrm.xyz));
+#endif
   if (dot(n, n) > 0.0) n = normalize(n);
+#else
+  vec3 n = vec3(0.0);
+#endif
   float P0 = uintBitsToFloat(XR(0x20)), P1 = uintBitsToFloat(XR(0x21)), P2 = uintBitsToFloat(XR(0x22));
   float P3 = uintBitsToFloat(XR(0x23)), P4 = uintBitsToFloat(XR(0x24)), P5 = uintBitsToFloat(XR(0x25));
   vec4 clip = XR(0x26) == 0u ? vec4(P0 * pv.x + P1 * pv.z, P2 * pv.y + P3 * pv.z, P4 * pv.z + P5, -pv.z)
@@ -88,11 +108,18 @@ void main() {
   float ac = uintBitsToFloat(XR(0x7C));
   if (XR(0x26) == 0u && ac > 1.0) clip.x = clip.x * ac;
   float fs = uintBitsToFloat(XR(0x7D));
+#ifdef GX_VS_PRECOMP_FOV
+  if (XR(0x26) == 0u && fs > 0.0 && fs != 1.0) {
+    clip.x = clip.x * fs;
+    clip.y = clip.y * fs;
+  }
+#else
   if (XR(0x26) == 0u && fs > 0.0 && fs != 1.0 && P2 != 0.0) {
     float m = 1.0 / (tan(fs * atan(1.0 / abs(P2))) * abs(P2));
     clip.x = clip.x * m;
     clip.y = clip.y * m;
   }
+#endif
   if (XR(0x26) != 0u && (XR(0x7F) & 1u) != 0u) {
     float wk = uintBitsToFloat(XR(0x7E));
     float an = a_nrm.w;
@@ -106,17 +133,27 @@ void main() {
 #endif
   uint nchan = bits(XR(0x09), 0, 2);
   v_col0 = nchan >= 1u ? channel(0, a_col0, pv, n) : vec4(0.0);
+#ifdef GX_VS_MAXCHAN1
+  v_col1 = vec4(0.0);
+#else
   v_col1 = nchan >= 2u ? channel(1, a_col1, pv, n) : vec4(0.0);
+#endif
 #ifdef PERPIXEL_LIGHT
   v_pv = pv; v_n = n; v_vc0 = a_col0; v_vc1 = a_col1;
 #endif
   uint ntex = bits(XR(0x3F), 0, 4);
   v_tex0 = ntex > 0u ? texgen(0, a_pos.xyz, a_nrm.xyz, v_col0, v_col1, a_tm0.x) : vec3(0, 0, 1);
   v_tex1 = ntex > 1u ? texgen(1, a_pos.xyz, a_nrm.xyz, v_col0, v_col1, a_tm0.y) : vec3(0, 0, 1);
+#ifdef GX_VS_MAXTEX2
+  v_tex2 = vec3(0, 0, 1); v_tex3 = vec3(0, 0, 1);
+  v_tex4 = vec3(0, 0, 1); v_tex5 = vec3(0, 0, 1);
+  v_tex6 = vec3(0, 0, 1); v_tex7 = vec3(0, 0, 1);
+#else
   v_tex2 = ntex > 2u ? texgen(2, a_pos.xyz, a_nrm.xyz, v_col0, v_col1, a_tm0.z) : vec3(0, 0, 1);
   v_tex3 = ntex > 3u ? texgen(3, a_pos.xyz, a_nrm.xyz, v_col0, v_col1, a_tm0.w) : vec3(0, 0, 1);
   v_tex4 = ntex > 4u ? texgen(4, a_pos.xyz, a_nrm.xyz, v_col0, v_col1, a_tm1.x) : vec3(0, 0, 1);
   v_tex5 = ntex > 5u ? texgen(5, a_pos.xyz, a_nrm.xyz, v_col0, v_col1, a_tm1.y) : vec3(0, 0, 1);
   v_tex6 = ntex > 6u ? texgen(6, a_pos.xyz, a_nrm.xyz, v_col0, v_col1, a_tm1.z) : vec3(0, 0, 1);
   v_tex7 = ntex > 7u ? texgen(7, a_pos.xyz, a_nrm.xyz, v_col0, v_col1, a_tm1.w) : vec3(0, 0, 1);
+#endif
 }
