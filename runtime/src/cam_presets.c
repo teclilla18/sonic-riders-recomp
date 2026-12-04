@@ -158,8 +158,10 @@ void cam_presets_racer(const float body[3], const float head[3], const float up[
         float side[3];
         rr_cross(side, up, f);
         rr_norm3(side);
+        static float dist = 0;  /* SR_CAMERA_SIDE=<body heights> (default 2; negative: the other side) */
+        if (dist == 0) { const char* e = getenv("SR_CAMERA_SIDE"); dist = e && atof(e) != 0 ? (float)atof(e) : 2.0f; }
         for (int i = 0; i < 3; i++) {
-            c[i] = body[i] + side[i] * 2.0f * h + up[i] * 0.1f * h;
+            c[i] = body[i] + side[i] * dist * h + up[i] * 0.1f * h;
             t[i] = body[i];
         }
     } else {

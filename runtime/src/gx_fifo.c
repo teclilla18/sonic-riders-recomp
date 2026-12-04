@@ -299,6 +299,13 @@ static void load_xf(uint32_t addr, const uint8_t* data, uint32_t n) {
 /* SR_DFF (gx_dff.c): memory the GP reads, recorded with the frame */
 void gx_dff_memory(uint32_t addr, uint32_t size);
 extern int g_dff_active;
+/* stream positions (bytes ever written to the GP stream, as the game thread wrote them): rr_anim.c marks where a
+ * racer's override starts and ends; an indexed matrix load parsed between the two marks takes its matrices (the
+ * GP thread parses later than the game thread writes, so a flag set on the game thread would be wrong here) */
+static uint64_t g_stream_w;     /* game thread: bytes sent out in bursts */
+static uint64_t g_fed;          /* GP side: bytes fed to the parser */
+static uint64_t g_cmd_pos;      /* GP side: stream position of the top-level command being run */
+static uint64_t g_parse_base;   /* GP side: stream position of g_pend[0] */
 static void load_indexed(int array, uint32_t v) {
     uint32_t index = v >> 16, n = ((v >> 12) & 0xF) + 1, addr = v & 0xFFF;
     uint32_t base = g_gx.cp[0xA0 + 12 + array] & 0x3FFFFFFF, stride = g_gx.cp[0xB0 + 12 + array] & 0xFF;
@@ -306,7 +313,7 @@ static void load_indexed(int array, uint32_t v) {
     if (g_dff_active) gx_dff_memory(src, n * 4);
     for (uint32_t i = 0; i < n && addr + i < 0x1000; i++) {
         uint32_t w;
-        if (!(g_rr_override && rr_anim_read(src + 4 * i, &w))) w = ld32(src + 4 * i);  /* rr_anim.c */
+        if (!rr_anim_read(g_cmd_pos, src + 4 * i, &w)) w = ld32(src + 4 * i);  /* rr_anim.c */
         if (g_gx.xf_mem[addr + i] == w) continue;
         g_gx.xf_mem[addr + i] = w;
         g_gx.xfm_dirty |= 1u << (((addr + i) >> 6) & 31);
@@ -338,6 +345,7 @@ static size_t parse(const uint8_t* p, size_t len, int depth) {
     while (i < len) {
         if (g_dff_active && depth == 0 && i > mark) gx_dff_cmd(p + mark, i - mark);
         mark = i;
+        if (depth == 0) g_cmd_pos = g_parse_base + i;
         uint8_t cmd = p[i];
         size_t left = len - i;
         if (cmd == 0x00) { i++; continue; }                             /* NOP */
@@ -405,7 +413,9 @@ unsigned long long g_pipe_stores, g_pipe_bytes;  /* for the [perf] line */
 
 static void gp_feed(const uint8_t* p, size_t n) {
     pend_push(p, n);
+    g_fed += n;
     if (g_pend_len < g_need) return;  /* the command being written is not complete yet */
+    g_parse_base = g_fed - g_pend_len;
     size_t used = parse(g_pend, g_pend_len, 0);
     if (used) {
         memmove(g_pend, g_pend + used, g_pend_len - used);
@@ -671,7 +681,9 @@ static void pipe_write(uint32_t v, int size) {
     }
 }
 
+uint64_t gx_stream_pos(void) { return g_stream_w + (uint64_t)g_wg_n; }  /* game thread: the next byte's position */
 static void burst_out(const uint8_t* gp, int size) {
+    g_stream_w += (uint64_t)size;
     const uint8_t* b = gp;  /* what RAM gets: the game's bytes */
     uint8_t ram[36];
     if (g_wg_nfix) {

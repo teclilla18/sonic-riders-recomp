@@ -171,21 +171,19 @@ decl uint32_t super_flight_anim(uint32_t obj, uint32_t anim);
 
 # ---- rr-anim (rr_anim.c, render only): the player draw tasks f_8180F738 (1P, racer r25) and f_8180ED78 (split
 # screen, racer r28) turn the racer's pose into matrices (nnCalcMatrixListTRSList 80070CD0: out, obj, trs) and
-# draw it (nnDrawObjectExt 8004F4C8 / Ltd 800501D4: obj, palette); the override ends right after that call
-# (8180FEB8 / 8180F628, where both draw branches meet) and again at the task's return: the palette buffer is shared
-# with everything drawn later (other racers at the start line, the stage)
+# draw it (nnDrawObjectExt 8004F4C8 / Ltd 800501D4: obj, palette); the override lasts to the task's return (the
+# model's later passes in the same task, e.g. parts of the shoes, need it) and ends there or at the next racer's
+# draw: the palette buffer is shared with everything drawn later (other racers, the stage)
 decl void rr_anim_trs(uint32_t racer, uint32_t out, uint32_t obj, uint32_t trs);
 decl void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette);
 decl void rr_anim_draw_end(void);
 8180FAA0 before rr_anim_trs(c->r[25], c->r[3], c->r[4], c->r[5]);
 8180FE9C before rr_anim_draw(c->r[25], c->r[3], c->r[4]);
 8180FEB4 before rr_anim_draw(c->r[25], c->r[3], c->r[4]);
-8180FEB8 before rr_anim_draw_end();
 8180FF5C before rr_anim_draw_end();
 8180F1F4 before rr_anim_trs(c->r[28], c->r[3], c->r[4], c->r[5]);
 8180F60C before rr_anim_draw(c->r[28], c->r[3], c->r[4]);
 8180F624 before rr_anim_draw(c->r[28], c->r[3], c->r[4]);
-8180F628 before rr_anim_draw_end();
 8180F734 before rr_anim_draw_end();
 # the draw is queued: the GPU gets the matrices later, through the matrix cache (func_800526D8): GXLoadPosMtxImm
 # 80034320 (src r3), then the entry's inverse-transpose from a temp with GXLoadNrmMtxImm 80034370 / GXLoadTexMtxImm

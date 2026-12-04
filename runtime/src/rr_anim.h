@@ -9,7 +9,9 @@
 enum { RR_MAX_NODES = 160 };
 
 extern int g_rr_override;  /* a racer's matrices are being replaced right now */
-int rr_anim_read(uint32_t pa, uint32_t* w);
+/* gx_fifo.c (GP thread): an indexed matrix load at stream position pos reads guest [pa, pa + 4): 1 = *w is ours */
+int rr_anim_read(uint64_t pos, uint32_t pa, uint32_t* w);
+uint64_t gx_stream_pos(void);  /* gx_fifo.c, game thread */
 /* gx_fifo.c: while g_rr_pipe, every write-gather pipe store (v, size) passes here first; v may be replaced */
 extern int g_rr_pipe;
 int rr_anim_pipe(uint32_t* v, int size);

@@ -166,15 +166,16 @@ static void keep_game(Rig* g, int i) { place(g, i, g->p->q[i]); }
 typedef struct { float u, z, y, toe; } FootKey;  /* ankle path relative to the hip, in units of leg length */
 /* one stride of leg A (u = 0 foot strike). Sprint shape: short stance, high heel recovery, strong knee drive. */
 static const FootKey k_foot[] = {
-    {0.00f, 0.30f, 0.00f, 5.0f},    /* strike, slightly ahead of the hip, toe level */
+    {0.00f, 0.30f, 0.00f, 5.0f},    /* strike, ahead of the hip, toe level */
     {0.14f, 0.02f, -0.02f, 0.0f},   /* mid-stance, under the hip (lowest) */
-    {0.30f, -0.34f, 0.02f, -35.0f}, /* toe-off, behind */
-    {0.44f, -0.46f, 0.38f, -75.0f}, /* heel kicks up behind */
-    {0.60f, -0.12f, 0.58f, -40.0f}, /* knee drive, foot tucked under the seat */
-    {0.76f, 0.30f, 0.42f, 5.0f},    /* reach forward */
-    {0.90f, 0.40f, 0.14f, 15.0f},   /* extend, about to strike */
+    {0.30f, -0.32f, 0.03f, -30.0f}, /* toe-off, behind */
+    {0.44f, -0.40f, 0.26f, -60.0f}, /* heel kicks up behind */
+    {0.60f, -0.05f, 0.34f, -30.0f}, /* passing: the foot comes through under the body, raised */
+    {0.76f, 0.30f, 0.24f, 0.0f},    /* reach forward */
+    {0.90f, 0.38f, 0.08f, 12.0f},   /* extend, about to strike */
     {1.00f, 0.30f, 0.00f, 5.0f},
 };
+/* (2026-12-04: a first path lifted the foot to hip height; the folded leg made the knee flip between frames) */
 
 static float cr(float p0, float p1, float p2, float p3, float t) {  /* Catmull-Rom */
     float t2 = t * t, t3 = t2 * t;
@@ -197,12 +198,15 @@ static void foot_at(float u, float* z, float* y, float* toe) {
 /* two-bone IK: hip h, target a, lengths l1 l2, pole direction pole -> knee k */
 static void ik_knee(const float* h, float* a, float l1, float l2, const float* pole, float* k) {
     float v[3] = {a[0] - h[0], a[1] - h[1], a[2] - h[2]};
-    float dist = rr_len3(v), maxd = (l1 + l2) * 0.999f, mind = fabsf(l1 - l2) * 1.01f + 1e-4f;
-    if (dist > maxd) {
-        for (int i = 0; i < 3; i++) a[i] = h[i] + v[i] * (maxd / dist);
-        dist = maxd;
+    /* the leg never folds past half its length: near full fold the knee direction is unstable */
+    float dist = rr_len3(v), maxd = (l1 + l2) * 0.999f, mind = (l1 + l2) * 0.5f;
+    if (dist < 1e-6f) { v[1] = -1e-3f; dist = 1e-3f; }
+    if (dist > maxd || dist < mind) {
+        float d2 = dist > maxd ? maxd : mind;
+        for (int i = 0; i < 3; i++) a[i] = h[i] + v[i] * (d2 / dist);
+        for (int i = 0; i < 3; i++) v[i] *= d2 / dist;
+        dist = d2;
     }
-    if (dist < mind) dist = mind;
     float dir[3] = {v[0], v[1], v[2]};
     rr_norm3(dir);
     float ca = (l1 * l1 + dist * dist - l2 * l2) / (2 * l1 * dist);
@@ -367,12 +371,12 @@ static void air_pose(Rig* g, RunState* st, float pelvis_rest, float side_sign_a,
         float dt[3] = {t[0] * sgn, t[1], t[2]}, ds[3] = {s[0] * sgn, s[1], s[2]}, dfoot[3] = {0, -0.25f, 1};
         rr_q_rotate(dt, qb, dt);
         rr_q_rotate(ds, qb, ds);
-        rr_q_rotate(dfoot, qb, dfoot);
+        (void)dfoot;
         rest_with(g, h0, NULL);
         aim(g, h0 + 1, h0 + 2, dt, NULL);
         aim(g, h0 + 2, h0 + 3, ds, NULL);
-        aim(g, h0 + 3, h0 + 4, dfoot, NULL);
-        keep_game(g, h0 + 4);
+        rest_with(g, h0 + 3, NULL);  /* foot: follows the shin (see the run's foot) */
+        rest_with(g, h0 + 4, NULL);
     }
 }
 
@@ -398,6 +402,20 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
         }
     }
 
+    if (getenv("SR_RRRUN_DET") && !g_logged) {  /* diagnostics: bind (rest) and game world determinants */
+        g_logged = 1;
+        for (int i = 0; i < sk->n; i++) {
+            const float(*r)[4] = sk->rest[i];
+            const float(*m)[4] = sk->game[i];
+            float dr = r[0][0] * (r[1][1] * r[2][2] - r[1][2] * r[2][1]) - r[0][1] * (r[1][0] * r[2][2] - r[1][2] * r[2][0]) +
+                       r[0][2] * (r[1][0] * r[2][1] - r[1][1] * r[2][0]);
+            float dm = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) +
+                       m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+            rt_log("[det] %2d par %2d pal %2d rest %d det %.3f game det %.3f s %.2f %.2f %.2f q %.3f %.3f %.3f %.3f", i,
+                   sk->parent[i], sk->pal[i], sk->has_rest[i], dr, dm, p->s[i][0], p->s[i][1], p->s[i][2], p->q[i][0],
+                   p->q[i][1], p->q[i][2], p->q[i][3]);
+        }
+    }
     /* ---- state: speed, boost, stride phase (advances per game step) ---- */
     RunState* st = &g_run[sk->index];
     float kmh = ldf(sk->racer + R_SPEED) * 216.0f;
@@ -455,7 +473,9 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
     }
     /* lowest at mid-stance (one foot loaded), highest in flight */
     float load = 1.0f - fminf(fminf(stance_a, stance_b) / 0.08f, 1.0f);
-    float bob = (0.022f + 0.012f * sp) * (0.5f - load) * leg;
+    /* amp: how much of the stride shows (0 standing .. 1 from ~30 km/h): standing still, he stands ready */
+    float amp = smooth01(kmh / 30.0f);
+    float bob = (0.022f + 0.012f * sp) * (0.5f - load) * leg * amp;
     float crouch = 0.93f - 0.05f * sp - 0.03f * bst;
     {
         static const float q0[4] = {0, 0, 0, 1};
@@ -471,7 +491,7 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
     }
 
     /* ---- torso ---- */
-    float twist = RAD(7.0f + 3.0f * sp) * sinf(2 * PI_F * (ph + 0.14f));  /* chest turns against the legs */
+    float twist = RAD(7.0f + 3.0f * sp) * sinf(2 * PI_F * (ph + 0.14f)) * amp;  /* chest turns against the legs */
     float side[3] = {1, 0, 0};
     float qlean[4], qtw[4], qp[4];
     rr_q_axis(qlean, side, lean * 0.6f);
@@ -510,7 +530,7 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
         int c0 = a ? N_ARM_B : N_ARM_A;
         float sx = g.rp[c0 + 1][0] - g.rp[N_CHEST][0];
         float sgn = sx >= 0 ? 1.0f : -1.0f;
-        float swing = sinf(2 * PI_F * (ph + (a ? 0.5f : 0.0f))) * RAD(6.0f) * (1.0f - 0.6f * bst);
+        float swing = sinf(2 * PI_F * (ph + (a ? 0.5f : 0.0f))) * RAD(6.0f) * (1.0f - 0.6f * bst) * amp;
         rest_with(&g, c0, NULL);
         float back = 0.80f + 0.1f * bst, down = 0.55f - 0.15f * bst;
         float d_up[3] = {sgn * 0.28f, -down, -back};
@@ -531,6 +551,12 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
         float u = ph + (l ? 0.5f : 0.0f);
         float z, y, toe;
         foot_at(u, &z, &y, &toe);
+        {   /* standing: feet flat on the ground, leg A a little forward, leg B a little back */
+            float sz = l ? -0.12f : 0.10f;
+            z = sz + (z - sz) * amp;
+            y *= amp;
+            toe *= amp;
+        }
         float stride = 0.55f + 0.5f * (sp > 1 ? 1 : sp) + 0.15f * bst;  /* longer strides when faster */
         rest_with(&g, h0, NULL);       /* hip offset bone */
         rest_with(&g, h0 + 1, NULL);   /* temporary, to know where the hip joint is */
@@ -542,11 +568,16 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
         aim(&g, h0 + 1, h0 + 2, d1, NULL);
         float d2[3] = {target[0] - g.wp[h0 + 2][0], target[1] - g.wp[h0 + 2][1], target[2] - g.wp[h0 + 2][2]};
         aim(&g, h0 + 2, h0 + 3, d2, NULL);
-        float qt[4], dt[3] = {0, 0, 1};
-        rr_q_axis(qt, side, -RAD(toe));
-        rr_q_rotate(dt, qt, dt);
-        aim(&g, h0 + 3, h0 + 4, dt, NULL);
-        keep_game(&g, h0 + 4);
+        /* the foot follows the shin (its bind angle to the shin) with a moderate ankle bend from the stride: a
+         * foot held at a fixed angle to the ground tore the shoe's cuff (on the shin bone) away from the shoe,
+         * and a foot aimed from the shin rolled over (PC side captures 2026-12-04) */
+        float qt[4];
+        float bend = toe * 0.45f;
+        if (bend > 25.0f) bend = 25.0f;
+        if (bend < -25.0f) bend = -25.0f;
+        rr_q_axis(qt, side, -RAD(bend));
+        rest_with(&g, h0 + 3, qt);
+        rest_with(&g, h0 + 4, NULL);
     }
     /* ---- the air layer, blended over the run (take-off and landing ease in a few frames) ---- */
     if (st->air_w > 0.002f) {

@@ -44,8 +44,15 @@ typedef struct {
     uint32_t lo, hi, step;
     int np;
     uint32_t ov[RR_MAX_NODES * 12], pal[RR_MAX_NODES * 12];
+    /* rigid parts (nodes without a palette entry, e.g. the shoes on the toe bones): the game builds view x node in
+     * a scratch matrix and loads that, so they are matched by value (game's) and replaced by ours */
+    int nr;
+    float rg[RR_MAX_NODES][12];
+    uint32_t ro[RR_MAX_NODES][12];
 } Armed;
 static Armed g_arm[RR_RACERS];
+static void win_open(const Armed* A);  /* below: stream windows for indexed loads */
+static void win_close(void);
 static const uint32_t STEP_COUNTER = 0x8021BB64u;
 static void arm_refresh(void) {
     uint32_t now = ld32(STEP_COUNTER);
@@ -369,6 +376,15 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
         g_pose.s[hide_from][0] = g_pose.s[hide_from][1] = g_pose.s[hide_from][2] = 0.0f;
     }
     world(g_mw, &g_nodes, &g_pose, base, cap->matlist);
+    if (getenv("SR_RRANIM_FEET") && n > 68) {  /* diagnostics: ankles and toes, model space relative to the root base */
+        Mtx bi, a1, a2, t1, t2;
+        if (m_inv(bi, base)) {
+            m_mul(a1, bi, g_mw[63]); m_mul(a2, bi, g_mw[68]); m_mul(t1, bi, g_mw[64]); m_mul(t2, bi, g_mw[69]);
+            rt_log("[feet] step %u A ankle %.2f %.2f %.2f toe %.2f %.2f %.2f | B ankle %.2f %.2f %.2f toe %.2f %.2f %.2f",
+                   ld32(STEP_COUNTER), a1[0][3], a1[1][3], a1[2][3], t1[0][3], t1[1][3], t1[2][3], a2[0][3], a2[1][3],
+                   a2[2][3], t2[0][3], t2[1][3], t2[2][3]);
+        }
+    }
 
     if (g_check) {  /* the self-test: our rebuild of the game's own pose against the game's matrices */
         static Mtx chk[RR_MAX_NODES];
@@ -417,20 +433,64 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
         for (int r = 0; r < 3; r++)
             for (int k = 0; k < 4; k++) memcpy(&A->ov[pi * 12 + r * 4 + k], &f[r][k], 4);
     }
+    if (getenv("SR_RRANIM_PALCHECK")) {  /* our palette formula on the game's own pose must give the game's palette */
+        static int done;
+        if (!done++) {
+            for (int i = 0; i < n; i++) {
+                int pi = g_nodes.pal[i];
+                if (pi < 0 || pi >= np) continue;
+                Mtx f, ib;
+                if (g_nodes.flags[i] & 8u) m_mul(f, X, g_gw[i]);
+                else { m_load(ib, g_nodes.node_ea[i] + 0x30u); m_mul(f, X, g_gw[i]); m_mul(f, f, ib); }
+                float err = 0;
+                for (int r = 0; r < 3; r++)
+                    for (int k = 0; k < 4; k++) {
+                        float gv;
+                        memcpy(&gv, &A->pal[pi * 12 + r * 4 + k], 4);
+                        float e = fabsf(gv - f[r][k]);
+                        if (e > err) err = e;
+                    }
+                rt_log("[palcheck] node %d palette %d flags %08X err %.5f", i, pi, g_nodes.flags[i], err);
+            }
+            int used[RR_MAX_NODES] = {0};
+            for (int i = 0; i < n; i++) if (g_nodes.pal[i] >= 0 && g_nodes.pal[i] < np) used[g_nodes.pal[i]]++;
+            for (int k = 0; k < np; k++) if (used[k] != 1) rt_log("[palcheck] palette %d is used by %d nodes", k, used[k]);
+        }
+    }
+    A->nr = 0;
+    for (int i = 0; i < n && A->nr < RR_MAX_NODES; i++) {
+        if (g_nodes.pal[i] >= 0) continue;
+        Mtx gv, ov;
+        m_mul(gv, X, g_gw[i]);
+        m_mul(ov, X, g_mw[i]);
+        int same = 1;  /* a node our pose leaves where the game has it needs no entry */
+        for (int r = 0; r < 3 && same; r++)
+            for (int k = 0; k < 4; k++)
+                if (fabsf(gv[r][k] - ov[r][k]) > 1e-5f * (1.0f + fabsf(gv[r][k]))) { same = 0; break; }
+        if (same) continue;
+        for (int r = 0; r < 3; r++)
+            for (int k = 0; k < 4; k++) {
+                A->rg[A->nr][r * 4 + k] = gv[r][k];
+                memcpy(&A->ro[A->nr][r * 4 + k], &ov[r][k], 4);
+            }
+        A->nr++;
+    }
     A->lo = palette & 0x3FFFFFFFu;
     A->hi = A->lo + 0x30u * (uint32_t)np;
     A->step = ld32(STEP_COUNTER);
     A->np = np;
     g_rr_override = 1;
+    win_open(A);
 }
 
-/* patches.txt: right after the racer's draw call, and at its draw task's return. The override ends here: the matrix buffer is shared, and objects
+/* patches.txt: the racer's draw task returns (rr_anim_draw also calls it first: the next racer). The override ends: the matrix buffer is shared, and objects
  * drawn later (the stage, other racers, gimmicks) load their own matrices from the same addresses (2026-12-03: left
  * armed until the racer's next draw, they took Sonic's bones: floors, sky and objects drawn in the wrong places). */
 static const uint32_t* g_last;
 static int g_sub_state;
 int g_rr_pipe;
 void rr_anim_draw_end(void) {
+    win_close();
     for (int r = 0; r < RR_RACERS; r++) g_arm[r].np = 0;
     g_rr_override = 0;
     g_last = NULL;
@@ -500,12 +560,59 @@ void rr_anim_gx_pos(uint32_t src) {
         if (!A->np || src < A->lo || src >= A->hi || (src - A->lo) % 0x30u) continue;
         g_last = &A->ov[(src - A->lo) / 4u];
         memcpy(g_sub, g_last, 48);
+        {   /* SR_RRANIM_KILLPAL=a-b (diagnostics): palette entries a..b collapse to a point */
+            static int ka = -2, kb;
+            if (ka == -2) { const char* e = getenv("SR_RRANIM_KILLPAL"); ka = -1; if (e) { ka = atoi(e); const char* d = strchr(e, '-'); kb = d ? atoi(d + 1) : ka; } }
+            int pe = (int)((src - A->lo) / 0x30u);
+            if (ka >= 0 && pe >= ka && pe <= kb) memset(g_sub, 0, 48);
+        }
         g_sub_keep = 0;
         sub_arm(12);
         g_ptr_hits++;
         return;
     }
+    for (int r = 0; r < RR_RACERS; r++) {  /* a rigid part: the scratch matrix equals the game's view x node */
+        Armed* A = &g_arm[r];
+        if (!A->np || !A->nr) continue;
+        float m[12];
+        for (int k = 0; k < 12; k++) {
+            uint32_t w = ld32(0x80000000u | (src + 4u * (uint32_t)k));
+            memcpy(&m[k], &w, 4);
+        }
+        for (int j = 0; j < A->nr; j++) {
+            int k = 0;
+            while (k < 12 && fabsf(m[k] - A->rg[j][k]) <= 1e-3f * (1.0f + fabsf(A->rg[j][k]))) k++;
+            if (k < 12) continue;
+            g_last = A->ro[j];
+            memcpy(g_sub, g_last, 48);
+            g_sub_keep = 0;
+            sub_arm(12);
+            g_val_hits++;
+            return;
+        }
+    }
     g_misses++;
+    {   /* SR_RRANIM_KILLMISS (diagnostics): loads that are not ours collapse to a point */
+        static int km = -1;
+        if (km < 0) km = getenv("SR_RRANIM_KILLMISS") != NULL;
+        if (km) { memset(g_sub, 0, 48); g_sub_keep = 0; sub_arm(12); }
+    }
+    {   /* SR_RRANIM_WHY: the first loads during an armed draw that are not palette entries */
+        static int on = -1, n;
+        if (on < 0) on = getenv("SR_RRANIM_WHY") != NULL;
+        if (on && n < 40) {
+            n++;
+            uint32_t ml = g_cap[0].matlist & 0x3FFFFFFFu;
+            rt_log("[rranim] miss: src %08X (palette %08X-%08X, matrix list %08X, list node %d)", src, g_arm[0].lo,
+                   g_arm[0].hi, ml, src >= ml && (src - ml) % 0x30u == 0 ? (int)((src - ml) / 0x30u) : -1);
+            float m[12];
+            for (int k = 0; k < 12; k++) { uint32_t w = ld32(0x80000000u | (src + 4u * (uint32_t)k)); memcpy(&m[k], &w, 4); }
+            rt_log("[rranim]   scratch t %.3f %.3f %.3f  row0 %.3f %.3f %.3f", m[3], m[7], m[11], m[0], m[1], m[2]);
+            for (int j = 0; j < g_arm[0].nr && j < 6; j++)
+                rt_log("[rranim]   rigid %d game t %.3f %.3f %.3f  row0 %.3f %.3f %.3f", j, g_arm[0].rg[j][3],
+                       g_arm[0].rg[j][7], g_arm[0].rg[j][11], g_arm[0].rg[j][0], g_arm[0].rg[j][1], g_arm[0].rg[j][2]);
+        }
+    }
 }
 
 /* the normal (or environment texture) matrix that follows: the inverse-transpose of ours */
@@ -534,14 +641,117 @@ static void pend_it(uint32_t src, int tex) {
 void rr_anim_gx_nrm(uint32_t src) { pend_it(src, 0); }
 void rr_anim_gx_tex(uint32_t src) { pend_it(src, 1); }
 
-/* gx_fifo.c: a GP read of guest memory [pa, pa + 4) while a racer is drawn; 1 = *w replaced */
-int rr_anim_read(uint32_t pa, uint32_t* w) {
-    static uint32_t hits;
+/* Indexed loads: the GP reads the palette from guest RAM when it parses the command, later than the game thread
+ * wrote it, so they are matched by stream position: a window [start, end) per armed draw (the bytes written while
+ * it was armed) with a copy of the matrices. 16 windows: the GP is never that many racer draws behind. */
+#include <stdatomic.h>
+typedef struct {
+    _Atomic uint64_t start, end;
+    uint32_t lo, hi;
+    uint32_t ov[RR_MAX_NODES * 12];
+} Window;
+static Window g_win[16];
+static unsigned g_win_next;
+static Window* g_win_open;
+static void win_open(const Armed* A) {
+    Window* W = &g_win[g_win_next++ & 15u];
+    atomic_store_explicit(&W->end, 0, memory_order_release);  /* closed while it is rewritten */
+    W->lo = A->lo;
+    W->hi = A->hi;
+    memcpy(W->ov, A->ov, sizeof(uint32_t) * 12u * (A->hi - A->lo) / 0x30u);
+    atomic_store_explicit(&W->start, gx_stream_pos(), memory_order_relaxed);
+    atomic_store_explicit(&W->end, UINT64_MAX, memory_order_release);
+    g_win_open = W;
+}
+static void win_close(void) {
+    if (!g_win_open) return;
+    atomic_store_explicit(&g_win_open->end, gx_stream_pos(), memory_order_release);
+    g_win_open = NULL;
+}
+
+/* gx_fifo.c (GP thread) */
+int rr_anim_read(uint64_t pos, uint32_t pa, uint32_t* w) {
+    static int logged;
     pa &= 0x3FFFFFFFu;
-    int r = 0;
-    while (r < RR_RACERS && !(g_arm[r].np && pa >= g_arm[r].lo && pa < g_arm[r].hi)) r++;
-    if (r == RR_RACERS) return 0;
-    *w = g_arm[r].ov[(pa - g_arm[r].lo) >> 2];
-    if (hits++ == 0) rt_log("[rranim] the GPU reads the racer's matrices through indexed loads (override active)");
-    return 1;
+    for (int k = 0; k < 16; k++) {
+        Window* W = &g_win[k];
+        uint64_t end = atomic_load_explicit(&W->end, memory_order_acquire);
+        if (pos >= end || pos < atomic_load_explicit(&W->start, memory_order_relaxed)) continue;
+        if (pa < W->lo || pa >= W->hi) continue;
+        *w = W->ov[(pa - W->lo) >> 2];
+        if (!logged) { logged = 1; rt_log("[rranim] the GPU reads the racer's matrices through indexed loads too"); }
+        return 1;
+    }
+    return 0;
+}
+
+/* ---- CPU skinning (hle.txt 8004EBCC): the model's multi-bone meshes are skinned by the CPU into a scratch arena
+ * (bump allocator: current pointer at r13-0x7728) and drawn with one model matrix ---- */
+void f_8004EBCC_orig(Cpu* c);
+void hle_rr_skin(Cpu* c) {
+    static int on = -1, n;
+    if (on < 0) on = getenv("SR_RRANIM_SKINLOG") != NULL;
+    uint32_t r3 = c->r[3], r4 = c->r[4], r5 = c->r[5], ap = c->r[13] - 0x7728u;
+    uint32_t p0 = ld32(ap), lr0 = c->lr;
+    static int test = -1;
+    if (test < 0) test = getenv("SR_RRANIM_SKINTEST") != NULL;
+    const Armed* A = &g_arm[0];
+    if (test && (r4 & 0x3FFFFFFFu) == (g_cap[0].obj & 0x3FFFFFFFu) && g_nodes.n > 0) {  /* diagnostics: skin with our palette in RAM (RAM differs afterwards) */
+        /* r5: the model-space palette (world x inverse bind, or world for flag 8), one entry per palette index */
+        uint32_t ml = 0x80000000u | r5, n = 0, save[RR_MAX_NODES * 12];
+        for (int i = 0; i < g_nodes.n; i++) if (g_nodes.pal[i] >= 0 && (uint32_t)g_nodes.pal[i] + 1u > n) n = (uint32_t)g_nodes.pal[i] + 1u;
+        n *= 12u;
+        for (uint32_t i = 0; i < n; i++) save[i] = ld32(ml + 4u * i);
+        for (int i = 0; i < g_nodes.n; i++) {
+            int pi = g_nodes.pal[i];
+            if (pi < 0) continue;
+            Mtx ib, m;
+            m_load(ib, g_nodes.node_ea[i] + 0x30u);
+            if (g_nodes.flags[i] & 8u) memcpy(m, g_mw[i], sizeof m);
+            else m_mul(m, g_mw[i], ib);
+            for (int k = 0; k < 12; k++) { uint32_t w; memcpy(&w, &((const float*)m)[k], 4); st32(ml + 0x30u * (uint32_t)pi + 4u * (uint32_t)k, w); }
+        }
+        {   /* check: the same formula on the game's own matrices against what the game wrote */
+            static int cn;
+            for (int i = 0; i < g_nodes.n && cn < 40; i++) {
+                int pi = g_nodes.pal[i];
+                if (pi < 0) continue;
+                Mtx ib, m;
+                m_load(ib, g_nodes.node_ea[i] + 0x30u);
+                if (g_nodes.flags[i] & 8u) memcpy(m, g_gw[i], sizeof m);
+                else m_mul(m, g_gw[i], ib);
+                float e = 0;
+                for (int k = 0; k < 12; k++) {
+                    uint32_t w = save[pi * 12 + k];
+                    float f;
+                    memcpy(&f, &w, 4);
+                    float d = fabsf(f - ((const float*)m)[k]);
+                    if (d > e) e = d;
+                }
+                if (e > 1e-3f) {
+                    cn++;
+                    uint32_t* sv = &save[pi * 12];
+                    float g[12];
+                    memcpy(g, sv, 48);
+                    rt_log("[skin] node %d pal %d flags %08X err %.4f game t %.3f %.3f %.3f ours t %.3f %.3f %.3f", i, pi,
+                           g_nodes.flags[i], e, g[3], g[7], g[11], m[0][3], m[1][3], m[2][3]);
+                }
+            }
+            if (cn == 0) { cn = 1000; rt_log("[skin] palette formula matches the game's"); }
+        }
+        f_8004EBCC_orig(c);
+        for (uint32_t i = 0; i < n; i++) st32(ml + 4u * i, save[i]);
+        static int tn;
+        if (tn++ < 3) rt_log("[skin] test: swapped %u words at %08X for obj %08X, r5 %08X", n, ml, r4, r5);
+    } else
+    f_8004EBCC_orig(c);
+    uint32_t stp = ld32(STEP_COUNTER);
+    static uint32_t s0;
+    if (!s0 && g_rr_override) s0 = stp + 20;
+    if (on && n < 80 && s0 && stp >= s0 && stp < s0 + 2) {
+        n++;
+        rt_log("[skin] step %u lr %08X armed %d", stp, lr0, g_rr_override);
+        rt_log("[skin] r3 %08X r4 %08X r5 %08X arena %08X -> %08X (armed palette %08X-%08X)", r3, r4, r5, p0, ld32(ap),
+               g_arm[0].lo, g_arm[0].hi);
+    }
 }
