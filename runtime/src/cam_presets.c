@@ -76,7 +76,7 @@ static void look_update(const GcPad* p, uint32_t step) {
     if (mag > 0.25f) {
         if (mag > 1) mag = 1;
         float m = (mag - 0.25f) / 0.75f;
-        ty = atan2f(sx, sy);                    /* up 0, right +90 degrees, down 180 (behind), left -90 */
+        ty = atan2f(-sx, sy);                    /* up 0, right -90 degrees, down 180 (behind), left +90 */
         if (sy > 0) tp = 0.45f * m * sy / mag;  /* up lifts the view */
         rate = 0.18f;
     }

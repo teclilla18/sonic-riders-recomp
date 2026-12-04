@@ -89,6 +89,8 @@ compare a frame at the same step (`SR_DETCLOCK=1`) with the feature off.
 `SR_RRANIM_ROT="node:x,y,z;..."`, `SR_RRANIM_HIDE="a,b"`; `SR_RRANIM_STATS=1` counters; `SR_RRANIM_CHECK=1`
 self-test; `SR_RRANIM_DUMP=1` node list (local only, never committed).
 
+The revised PC run uses the side silhouette of the supplied running rig as a visual reference: hips behind the shoulders, hands trailing near shoulder height, a long forward reach and a high rear heel. Playback and transitions are procedural. Horizontal right-stick look is reversed across camera presets.
+
 ## Phases
 
 R0 hook research [done], R1 skeleton map [done for Sonic], P1 arms-back run and P2 sprint + boost run [implemented on PC],
