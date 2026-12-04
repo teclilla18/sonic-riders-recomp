@@ -2838,4 +2838,7 @@ edits, builds, log deletion, rollout or release changes during this handoff.
   accepted; frames with the game camera show motion blur and odd angles, hence the side-view camera below.
 - [implemented, PC captures] Camera presets (`SR_CAMERA`): Y cycles near / high / far chase and first person, made by
   multiplying 3D position and normal matrices at the GPU (render only; the game still culls with its own camera).
-- [uncertain] RAMHASH equality with the override on and off not measured yet. Roadmap: Track G (Animation Studio).
+- [confirmed, PC, SR_DETCLOCK=1] Guest RAM stays vanilla: the first check found block 3 changed at step 7136, because
+  the GX FIFO lives in guest RAM and carried our matrices. Fix in gx_fifo.c: the write-gather buffer remembers the
+  game's bytes where the GP copy was replaced, and burst_out writes those to RAM. Then off vs on (`SR_RRANIM=1
+  SR_CAMERA=5`) = 0 of 8800 steps differ (off vs off also 0). Roadmap: Track G (Animation Studio).

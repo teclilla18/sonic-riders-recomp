@@ -61,5 +61,6 @@ The signed v0.12.1 64-bit Android No-PC installer and separate 32-bit PowerVR te
 12. **Sonic's Running Shoes + rr-anim** (branch `claude/dazzling-leavitt-17014b`, plan docs/notes/speed-shoes.md,
    long-term Track G of docs/notes/architecture-roadmap.md = the Animation Studio): render-only override proven on
    PC (every bone matrix of racer 0 swapped in the write-gather pipe, guest RAM untouched); procedural arms-back
-   run rig in progress (not yet accepted). Camera presets `SR_CAMERA` (Y cycles, PC tested by captures only).
-   Next: tune the run from the side view, captures for the user; RAMHASH on/off check.
+   run rig in progress (not yet accepted). Guest RAM proven vanilla (RAMHASH on vs off equal, PC detclock).
+   Camera presets `SR_CAMERA` (Y cycles, PC tested by captures only). Next: tune the run from the side view
+   (`SR_CAMERA=5`), short captures for the user.

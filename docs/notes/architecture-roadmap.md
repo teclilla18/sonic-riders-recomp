@@ -382,7 +382,8 @@ the Studio, so nothing below may be hard-wired to Sonic, one gear, 71 nodes or o
 
 - **Render-only override** (`runtime/src/rr_anim.c`): at the racer's draw the game's own pose is rebuilt exactly on
   the host (self-test difference 0.00000), our pose replaces it, and our bone matrices are swapped into the GPU
-  command stream as the game thread writes them (the write-gather pipe), never into guest RAM. The game's pose,
+  command stream as the game thread writes them (the write-gather pipe); guest RAM keeps the game's bytes (RAMHASH
+  on vs off equal over 8800 steps, PC). The game's pose,
   RAM checksum, replays and online sync stay vanilla. Hooks: the racer draw tasks and the SDK matrix loads, listed
   in `config/GXEE8P/patches.txt` (rr-anim section).
 - **Procedural run rig** (`runtime/src/rr_run.c`): key-pose foot path + two-bone leg IK, lean, arms back, gear hidden;

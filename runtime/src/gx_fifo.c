@@ -607,8 +607,23 @@ static void pipe_write(uint32_t v, int size);
 /* the write-gather buffer (see pipe_flush below) */
 static uint8_t g_wg[32 + 4];  /* room for a store that crosses the 32-byte boundary */
 static int g_wg_n;
+/* rr_anim.c replaces a racer's bone matrices on their way to the GP (render only). Guest RAM must keep the
+ * game's bytes (the FIFO is in RAM, and RAM is checksummed for online play): these are the game's bytes at
+ * buffer offsets whose GP copy was replaced; burst_out writes them to RAM instead. */
+static struct { uint8_t off, byte; } g_wg_fix[48];
+static int g_wg_nfix;
+static void wg_fix(int at, uint32_t orig) {
+    for (int k = 0; k < 4 && g_wg_nfix < 48; k++) {
+        g_wg_fix[g_wg_nfix].off = (uint8_t)(at + k);
+        g_wg_fix[g_wg_nfix++].byte = (uint8_t)(orig >> (24 - 8 * k));
+    }
+}
 void gx_pipe_write(uint32_t v, int size) {
-    if (g_rr_pipe) rr_anim_pipe(&v, size);  /* rr_anim.c: a racer's bone matrix replaced by ours (render only) */
+    if (g_rr_pipe) {
+        uint32_t orig = v;
+        rr_anim_pipe(&v, size);
+        if (v != orig) wg_fix(g_wg_n, orig);
+    }
     /* the common case first (most of the ~50,000 stores a busy frame makes): a word that neither
      * follows a BP prefix byte (tlut_watch has nothing to do) nor completes a burst */
     if (size == 4 && !g_prev_bp_prefix && g_wg_n <= 24) {
@@ -656,7 +671,19 @@ static void pipe_write(uint32_t v, int size) {
     }
 }
 
-static void burst_out(const uint8_t* b, int size) {
+static void burst_out(const uint8_t* gp, int size) {
+    const uint8_t* b = gp;  /* what RAM gets: the game's bytes */
+    uint8_t ram[36];
+    if (g_wg_nfix) {
+        memcpy(ram, gp, (size_t)size);
+        int keep = 0;
+        for (int i = 0; i < g_wg_nfix; i++) {
+            if (g_wg_fix[i].off < size) ram[g_wg_fix[i].off] = g_wg_fix[i].byte;
+            else { g_wg_fix[keep] = g_wg_fix[i]; g_wg_fix[keep++].off = (uint8_t)(g_wg_fix[i].off - size); }
+        }
+        g_wg_nfix = keep;
+        b = ram;
+    }
     /* into RAM at the PI write pointer: in one piece unless the FIFO wraps inside this burst */
     uint32_t w = g_pi_wptr & 0x03FFFFFF;
     uint32_t end = g_pi_end ? (g_pi_end & 0x03FFFFFF) + 32 : 0;  /* end is inclusive of the last 32 bytes */
@@ -677,8 +704,8 @@ static void burst_out(const uint8_t* b, int size) {
         }
     }
     if ((CP_CR & 0x11) == 0x11) {  /* GP read enable + linked: immediate mode */
-        if (g_gx_async) ring_push(b, (size_t)size);
-        else gp_feed(b, (size_t)size);
+        if (g_gx_async) ring_push(gp, (size_t)size);
+        else gp_feed(gp, (size_t)size);
     }
 }
 

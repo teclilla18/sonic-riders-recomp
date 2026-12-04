@@ -43,7 +43,10 @@ and an original run cycle (short captures or a test build).
    sources rewrite the pose (`rr_pose.c` test edits, `rr_run.c` the run), and builds our palette on the host.
 2. At each SDK matrix load whose source is that racer's palette entry, the next XF load in the write-gather pipe is
    rewritten with ours (normal and texture matrices: our inverse-transpose). Guest RAM is never written.
-3. Result 2026-12-03: every matrix of the drawn racer replaced (e.g. 33346 replaced, 0 missed in a report window).
+3. Guest RAM keeps the game's bytes: the GX FIFO is in guest RAM (and in the online checksum), so gx_fifo.c writes
+   the game's original words to RAM and sends ours only to the GP. RAMHASH with `SR_DETCLOCK=1`: override + camera
+   on vs off = 0 of 8800 steps differ [confirmed, PC].
+4. Result 2026-12-03: every matrix of the drawn racer replaced (e.g. 33346 replaced, 0 missed in a report window).
    Earlier attempts that swapped at GPU parse time caught under 1 % (the parse runs later on the GP thread).
 
 ## Test variables (PC; see also docs/notes/debug-variables.md)
@@ -64,4 +67,4 @@ capability), P12 multiplayer (gear rules synced as content; animation files cosm
 
 - Tune the run from side views; then speed bands (jog / run / sprint / boost) and transitions.
 - Other racers, split screen, reflections / shadows: the hooks cover them, not yet checked by eye.
-- RAMHASH equality with `SR_RRANIM=1` on / off (Track F golden run) not yet measured.
+- The run rig keeps running in the air (tricks, jumps): those states come in P6.
