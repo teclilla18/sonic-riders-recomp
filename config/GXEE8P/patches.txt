@@ -375,6 +375,15 @@ decl int shoes_finish_start(Cpu* c, uint32_t racer);
 # Filter horizontal input when the game copies it to the Shoes racer's ground-control state.
 decl uint32_t rr_stationary_steering(uint32_t racer, uint32_t raw);
 818A69C4 after c->r[0] = rr_stationary_steering(c->r[3], c->r[0]);
+# Supply the native Power bit only to breakable-object checks and keep their normal collision rules.
+decl uint32_t shoes_obstacle_types(uint32_t racer, uint32_t types, uint32_t site);
+81859578 after c->r[0] = shoes_obstacle_types(c->r[31], c->r[0], 0x81859578u);
+8188A510 after c->r[0] = shoes_obstacle_types(c->r[21], c->r[0], 0x8188A510u);
+8188A844 after c->r[0] = shoes_obstacle_types(c->r[21], c->r[0], 0x8188A844u);
+8188AA24 after c->r[0] = shoes_obstacle_types(c->r[21], c->r[0], 0x8188AA24u);
+8188B550 after c->r[0] = shoes_obstacle_types(c->r[21], c->r[0], 0x8188B550u);
+8188B6B8 after c->r[0] = shoes_obstacle_types(c->r[21], c->r[0], 0x8188B6B8u);
+819BC854 after c->r[0] = shoes_obstacle_types(c->r[3], c->r[0], 0x819BC854u);
 
 # A motion without a valid event table has nothing to scan backwards at the race finish.
 decl int motion_event_table_valid(uint32_t motion);

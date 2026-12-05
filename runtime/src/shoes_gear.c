@@ -112,6 +112,7 @@ enum {
     R_ACCELERATION = 0xAA8,
     R_SPEED = 0xAAC,
     BOOST_BUTTONS = 0x0006,
+    BOOST_ACTIVE = 0x0400,
     BOOST_ACTION = 0x2400,  /* paid boost request and active boost, as set by native B/X input */
     BOOST_BUFFER_STEPS = 20,  /* a tap released up to 1/3 s before GO still fires at GO */
 };
@@ -133,6 +134,23 @@ int shoes_race_started(void) { return shoes_start_phase() >= 3; }
 
 static int shoes_local_racer(uint32_t racer) {
     return shoes_racer_on(racer) && !netplay_in_session();
+}
+
+/* Read the added Power bit only at obstacle checks. The racer's stored class stays Speed. */
+uint32_t shoes_obstacle_types(uint32_t racer, uint32_t types, uint32_t site) {
+    const uint32_t power = 0x04u;
+    static int dbg = -1;
+    if (dbg < 0) dbg = getenv("SR_SHOES_OBSLOG") != NULL;
+    if (dbg) {  /* test aid: one line per site and frame */
+        static uint32_t last_site; static unsigned long long last_frame;
+        unsigned long long f = gx_frames_presented();
+        if (site != last_site || f != last_frame)
+            rt_log("[shoes-obs] frame %llu site %08X racer %08X types %08X boost %d shoes %d", f, site, racer, types,
+                   (ld32(racer + R_ACTION) & BOOST_ACTIVE) != 0, shoes_local_racer(racer));
+        last_site = site; last_frame = f;
+    }
+    if (!shoes_local_racer(racer)) return types;
+    return (types & ~power) | ((ld32(racer + R_ACTION) & BOOST_ACTIVE) ? power : 0u);
 }
 
 void shoes_start_reset(uint32_t racer) {
