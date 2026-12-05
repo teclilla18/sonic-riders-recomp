@@ -2826,3 +2826,9 @@ edits, builds, log deletion, rollout or release changes during this handoff.
 - [confirmed] Built the signed 64-bit standalone installer with the v0.12.1 online runtime. The S23 completed a fresh build and an in-place rebuild with disc, saves, settings and mods preserved. Windows and S23 both finished the private-relay race and matched 26,820 input and checksum records.
 - [confirmed] The separate 32-bit PowerVR test built and started as ARMv7 in the isolated S23 slot.
 - [uncertain] The affected Redmi A3 uses a different GPU. A completed race there is still pending in #45. Both signed ZIPs were published and their public SHA-256 digests matched the release bundle.
+
+## 2026-12-04 · Riders Online plan (accounts, ranked, community)
+
+- Plan only, nothing built or deployed: RIDERS-ONLINE-ROADMAP.md on branch claude/online-accounts-plan. Read the relay, Race Room Worker, netplay, launcher and website first.
+- Decisions: Cloudflare (Workers, D1, Durable Objects, R2) over Supabase (free projects pause, no free backups); Better Auth without passwords; consoles link with an Ed25519 device key and a QR/short code through the relay; rated results need lockstep consensus plus the relay as witness, with replay verification by a headless game build.
+- [uncertain] Vendor free-tier numbers were read from search results on 2026-12-04 and must be re-checked when used.
