@@ -30,6 +30,17 @@ struct Mesh {
     int hand_pose = -1;
     char hand_side = 0;
     char shoe_side = 0;
+    int material = -1;
+};
+
+// The game's material: lighting colours, see-through amount and every texture
+// stage (the first is the base colour; later stages are extra layers such as
+// a shine map, kept with their raw GX flags).
+struct Material {
+    std::array<float, 3> ambient{1, 1, 1}, diffuse{1, 1, 1}, specular{};
+    float alpha = 1, power = 0;
+    struct Stage { uint32_t flags; int texture; };
+    std::vector<Stage> stages;
 };
 
 struct Bone {
@@ -50,6 +61,7 @@ struct Model {
     std::vector<Mesh> meshes;
     std::vector<Bone> bones;
     std::vector<Texture> textures;
+    std::vector<Material> materials;
 };
 
 Model read_racer_model(std::span<const uint8_t> bytes, bool geometry_only = false);

@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cstdio>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -164,7 +165,11 @@ struct Glb {
         return textures.size()-1;
     }
 
-    std::string primitive(const Mesh& mesh, int texture, bool skin) {
+    // How a game material looks in glTF: base colour factor and see-through mode, plus the raw game values and
+    // any extra texture layers in extras (glTF has no slot for them; the images are still in the file).
+    struct Look { std::string alpha, factor, extras; };
+
+    std::string primitive(const Mesh& mesh, int texture, bool skin, const Look& look = {}) {
         std::vector<Vec3> positions, normals;
         std::vector<std::array<float, 2>> uv, shoe_ids;
         std::vector<std::array<uint16_t, 4>> joints;
@@ -187,10 +192,14 @@ struct Glb {
                 weights.push_back(v.weights);
             }
         }
-        std::string material = "{\"doubleSided\":true,\"alphaMode\":\"" + std::string(mesh.alpha)
+        std::string material = "{\"doubleSided\":true,\"alphaMode\":\""
+            + (look.alpha.empty() ? std::string(mesh.alpha) : look.alpha)
             + "\",\"pbrMetallicRoughness\":{\"metallicFactor\":0";
+        if (!look.factor.empty()) material += ",\"baseColorFactor\":" + look.factor;
         if (texture >= 0) material += ",\"baseColorTexture\":{\"index\":" + std::to_string(texture) + "}";
-        materials.push_back(material + "}}");
+        material += "}";
+        if (!look.extras.empty()) material += ",\"extras\":" + look.extras;
+        materials.push_back(material + "}");
         std::string result = "{\"attributes\":{\"POSITION\":" + attribute(positions, 5126, "VEC3",
             ",\"min\":" + numbers(min) + ",\"max\":" + numbers(max));
         result += ",\"NORMAL\":" + attribute(normals, 5126, "VEC3");
@@ -307,10 +316,39 @@ struct Glb {
             if (idx < 0) idx = int(image(model.textures[mesh.texture]));
             return idx;
         };
+        auto look = [&](const Mesh& mesh) {
+            Look out;
+            if (mesh.material < 0 || size_t(mesh.material) >= model.materials.size()) return out;
+            const Material& m = model.materials[mesh.material];
+            // The game lights its materials at about 0.75 grey; scale so that level reads as white and colours
+            // keep their hue (Shadow's teal lens 0, .59, .47 becomes 0, .78, .63).
+            const float top = std::max({m.diffuse[0], m.diffuse[1], m.diffuse[2], 0.75f});
+            std::array<float, 4> factor{m.diffuse[0]/top, m.diffuse[1]/top, m.diffuse[2]/top, m.alpha};
+            if (factor != std::array<float, 4>{1, 1, 1, 1} || mesh.texture < 0) out.factor = numbers(factor);  // always on plain colours
+            if (m.alpha < 1 && std::string_view(mesh.alpha) == "OPAQUE") out.alpha = "BLEND";
+            auto scalar = [](float v) { std::string t = numbers(std::array<float, 1>{v}); return t.substr(1, t.size()-2); };
+            std::string stages;
+            for (size_t i = 0; i < m.stages.size(); ++i) {
+                const auto& st = m.stages[i];
+                int idx = -1;
+                if (st.texture >= 0 && !model.textures[st.texture].rgba.empty()) {
+                    int& slot = image_indices[st.texture];
+                    if (slot < 0) slot = int(image(model.textures[st.texture]));
+                    idx = slot;
+                }
+                char flags[16];
+                snprintf(flags, sizeof flags, "0x%08X", unsigned(st.flags));
+                stages += std::string(i ? "," : "") + "{\"flags\":\"" + flags + "\",\"texture\":" + std::to_string(idx) + "}";
+            }
+            out.extras = "{\"riders_material\":{\"ambient\":" + numbers(m.ambient) + ",\"diffuse\":" + numbers(m.diffuse)
+                + ",\"specular\":" + numbers(m.specular) + ",\"power\":" + scalar(m.power)
+                + ",\"alpha\":" + scalar(m.alpha) + ",\"stages\":[" + stages + "]}}";
+            return out;
+        };
         for (const auto& mesh : model.meshes) {
             if (mesh.vertices.empty()) continue;
             if (mesh.shoe_side) {
-                shoes[mesh.shoe_side == 'R'].push_back(primitive(mesh,index_texture(mesh),false));
+                shoes[mesh.shoe_side == 'R'].push_back(primitive(mesh,index_texture(mesh),false,look(mesh)));
             } else if (mesh.hidden && skin) {
                 // Hand alternatives are rigid parts. In joint space they can
                 // follow the rig and be hidden with ordinary glTF node scale.
@@ -325,8 +363,8 @@ struct Glb {
                     float len=std::hypot(vertex.normal[0],vertex.normal[1],vertex.normal[2]);
                     if (len>0) for (auto& x:vertex.normal) x/=len;
                 }
-                by_bone[mesh.node].push_back(primitive(part,index_texture(mesh),false));
-            } else if (!mesh.hidden || show_selected) primitives.push_back(primitive(mesh,index_texture(mesh),skin));
+                by_bone[mesh.node].push_back(primitive(part,index_texture(mesh),false,look(mesh)));
+            } else if (!mesh.hidden || show_selected) primitives.push_back(primitive(mesh,index_texture(mesh),skin,look(mesh)));
         }
         const bool shoe_pair = !shoes[0].empty() && !shoes[1].empty();
         if (primitives.empty() && !shoe_pair) throw std::runtime_error("selection has no drawable meshes");

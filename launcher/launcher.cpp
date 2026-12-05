@@ -1652,7 +1652,7 @@ const char* racer_title(char racer) {
         {'S',"Sonic"}, {'T',"Tails"}, {'K',"Knuckles"}, {'A',"Amy"}, {'J',"Jet"},
         {'M',"Storm"}, {'W',"Wave"}, {'E',"Eggman"}, {'C',"Cream"}, {'R',"Rouge"},
         {'D',"Shadow"}, {'P',"Super Sonic"}, {'0',"NiGHTS"}, {'1',"AiAi"},
-        {'2',"Ulala"}, {'Z',"E-10000R"}, {'O',"E-10000G"}
+        {'2',"Ulala"}, {'Z',"E-10000G"}, {'O',"E-10000R"}
     };
     for (auto [key, name] : names) if (key == racer) return name;
     return "Racer";

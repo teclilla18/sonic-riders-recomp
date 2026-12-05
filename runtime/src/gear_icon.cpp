@@ -284,6 +284,31 @@ void read_legacy_strips(const File& f, size_t record, const VertexList& v,
     }
 }
 
+// Material record (23 words, then 5 words per texture stage): flags, ambient RGB, alpha, diffuse RGB,
+// specular RGB, specular power, ..., stages {0x400cXXXX flags, texture, ...}.
+// A record that doesn't read cleanly (edited files) gives the plain white default instead of failing the export.
+Material read_material(const File& f, size_t material, unsigned textures) try {
+    Material out;
+    size_t data = f.ptr(material + 4, 4);
+    if (data + 23*4 > f.model_end) return out;
+    for (size_t k = 0; k < 3; ++k) {
+        out.ambient[k] = std::clamp(f.f32(data + 4 + 4*k), 0.f, 1.f);
+        out.diffuse[k] = std::clamp(f.f32(data + 20 + 4*k), 0.f, 1.f);
+        out.specular[k] = std::clamp(f.f32(data + 32 + 4*k), 0.f, 1.f);
+    }
+    out.alpha = std::clamp(f.f32(data + 16), 0.f, 1.f);
+    out.power = f.f32(data + 44);
+    for (size_t at = data + 23*4; at + 8 <= f.model_end && out.stages.size() < 8; at += 20) {
+        uint32_t flags = f.be32(at);
+        if ((flags & 0xffff0000u) != 0x400c0000u) break;
+        int32_t texture = int32_t(f.be32(at + 4));
+        if (texture >= 0 && unsigned(texture) < textures) out.stages.push_back({flags, texture});
+    }
+    return out;
+} catch (const std::exception&) {
+    return {};
+}
+
 int material_texture(const File& f, size_t material) {
     size_t data = f.ptr(material + 4, 4);
     for (size_t i = 0; i < 28 && data + 8 <= f.model_end; ++i, data += 4)
@@ -338,6 +363,8 @@ Model read_racer_model(std::span<const uint8_t> bytes, bool geometry_only) {
     Model result;
     result.texture_start = textures;
     result.textures.resize(nt);
+    if (!geometry_only)
+        for (unsigned m = 0; m < nmat; ++m) result.materials.push_back(read_material(f, mats+8*m, nt));
     int gear_node = -1;
     float gear_radius = 0.6f * f.f32(obj+12);
     std::vector<int> palette(np, -1);
@@ -382,6 +409,7 @@ Model read_racer_model(std::span<const uint8_t> bytes, bool geometry_only) {
             unsigned blend = f.be32(group) & 0xff;
             Mesh& mesh = result.meshes.emplace_back(Mesh{node, texture,
                 blend == 2 ? "BLEND" : blend == 4 ? "MASK" : "OPAQUE", false, {}});
+            if (!geometry_only) mesh.material = int(mat);
             uint32_t array_type = f.be32(lists+8*vl);
             VertexList v{};
             size_t arrays = f.ptr(lists+8*vl+4, array_type == 0x10000 ? 64 : 56);
@@ -503,9 +531,20 @@ Model read_racer_model(std::span<const uint8_t> bytes, bool geometry_only) {
 
 void read_racer_textures(std::span<const uint8_t> bytes, Model& model) {
     File f{bytes};
-    for (const auto& mesh : model.meshes)
-        if (mesh.texture >= 0 && !mesh.vertices.empty() && model.textures[mesh.texture].rgba.empty())
-            model.textures[mesh.texture] = read_texture(f, model.texture_start, unsigned(mesh.texture));
+    auto load = [&](int texture, bool required) {
+        if (texture < 0 || !model.textures[texture].rgba.empty()) return;
+        try {
+            model.textures[texture] = read_texture(f, model.texture_start, unsigned(texture));
+        } catch (const std::exception&) {
+            if (required) throw;  // an extra layer the decoder can't read is left out
+        }
+    };
+    for (const auto& mesh : model.meshes) {
+        if (mesh.vertices.empty()) continue;
+        load(mesh.texture, true);
+        if (mesh.material >= 0)  // every stage the material draws with, not only the base
+            for (const auto& stage : model.materials[mesh.material].stages) load(stage.texture, false);
+    }
 }
 
 } // namespace modkit
