@@ -54,8 +54,16 @@
           <label><span class="sr-only">Year</span><select name="byear" required><option value="">Year</option></select></label>
         </div>
       </fieldset>
-      <fieldset class="rr-avatars"><legend>Pick a picture</legend><div class="rr-avatar-grid" id="rr-signup-avatars"></div></fieldset>
-      <p class="rr-small">You can upload your own picture later in Settings. You need to be 13 or older. Be kind: the <a href="race-room.html#race-rules">Race Room rules</a> apply to messages too.</p>
+      <fieldset class="rr-avatars"><legend>Your picture</legend>
+        <div class="rr-pic-row">
+          <span class="rr-avatar rr-avatar-lg" id="rr-signup-preview" aria-hidden="true" hidden></span>
+          <label class="btn btn-primary btn-sm rr-file"><span class="btn-in">Upload your own picture</span>
+            <input type="file" id="rr-signup-pic" accept="image/png,image/jpeg,image/webp,image/gif"></label>
+        </div>
+        <p class="rr-small">Or pick an emoji:</p>
+        <div class="rr-avatar-grid" id="rr-signup-avatars"></div>
+      </fieldset>
+      <p class="rr-small">Everyone can see your picture, so keep it friendly. You need to be 13 or older. Be kind: the <a href="race-room.html#race-rules">Race Room rules</a> apply to messages too.</p>
       <button class="btn btn-primary" type="submit"><span class="btn-in">Create my account</span></button>
       <button class="btn btn-ghost btn-sm" type="button" id="rr-signup-cancel"><span class="btn-in">Cancel</span></button>
     </form>
@@ -166,6 +174,6 @@
   </section>
 </section>
 
-<script src="assets/js/account-core.js?v=2026120501" defer></script>
-<script src="assets/js/chat-kit.js?v=2026120501" defer></script>
-<script src="assets/js/friends.js?v=2026120501" defer></script>
+<script src="assets/js/account-core.js?v=2026120503" defer></script>
+<script src="assets/js/chat-kit.js?v=2026120503" defer></script>
+<script src="assets/js/friends.js?v=2026120503" defer></script>

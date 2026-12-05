@@ -138,6 +138,22 @@
   })();
 
   let signupAvatar = '';
+  let signupPicture = ''; // data URL of an own picture, uploaded right after the account is made
+  byId('rr-signup-pic').addEventListener('change', async event => {
+    const file = event.target.files[0];
+    event.target.value = '';
+    if (!file) return;
+    try { signupPicture = await shrinkPicture(file); } catch (error) { say(error.message, true); return; }
+    const preview = byId('rr-signup-preview');
+    preview.replaceChildren();
+    const image = document.createElement('img');
+    image.src = signupPicture;
+    image.alt = '';
+    preview.append(image);
+    preview.hidden = false;
+    for (const b of byId('rr-signup-avatars').children) { b.classList.remove('is-on'); b.setAttribute('aria-pressed', 'false'); }
+    say('Nice picture! Now finish the rest and press Create my account.');
+  });
   function showSignup() {
     const ticket = A.signupTicket();
     if (!ticket) return showSignin();
@@ -146,7 +162,11 @@
     const form = byId('rr-signup-form');
     if (ticket.suggested && !form.username.value) form.username.value = ticket.suggested;
     signupAvatar = config.avatars[0];
-    avatarGrid(byId('rr-signup-avatars'), signupAvatar, a => { signupAvatar = a; });
+    avatarGrid(byId('rr-signup-avatars'), signupAvatar, a => {
+      signupAvatar = a;
+      signupPicture = '';
+      byId('rr-signup-preview').hidden = true;
+    });
     form.username.focus();
   }
   byId('rr-signup-form').addEventListener('submit', async event => {
@@ -164,6 +184,10 @@
     }
     A.clearSignup();
     A.handleResult(result);
+    if (signupPicture) {
+      await act(() => A.api('/picture', { data: signupPicture }));
+      signupPicture = '';
+    }
     loadHome();
   });
   byId('rr-signup-cancel').addEventListener('click', () => { A.clearSignup(); showSignin(); });
@@ -461,40 +485,40 @@
     byId('rr-show-online').checked = me.user.showOnline;
     byId('rr-settings-title').focus();
   });
-  // Own picture: cut to a centred square, shrunk to 128 x 128 here in the browser, then sent (a few KB).
+  // Own picture: cut to a centred square, shrunk to 128 x 128 here in the browser (a few KB), as a data URL.
+  async function shrinkPicture(file) {
+    if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type) || file.size > 15 * 1024 * 1024) {
+      throw new Error('Pick a PNG, JPEG, WebP or GIF picture (up to 15 MB).');
+    }
+    let bitmap;
+    try { bitmap = await createImageBitmap(file); } catch { throw new Error('That picture could not be opened. Try another one.'); }
+    const side = Math.min(bitmap.width, bitmap.height);
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 128;
+    const g = canvas.getContext('2d');
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, 128, 128);
+    const toBlob = (type, q) => new Promise(resolve => canvas.toBlob(resolve, type, q));
+    let blob = await toBlob('image/webp', 0.85);
+    if (!blob || blob.type !== 'image/webp') blob = await toBlob('image/jpeg', 0.85);
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error('That picture could not be opened. Try another one.'));
+      reader.readAsDataURL(blob);
+    });
+  }
   byId('rr-pic-file').addEventListener('change', async event => {
     const file = event.target.files[0];
     event.target.value = '';
     if (!file) return;
-    if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type) || file.size > 15 * 1024 * 1024) {
-      say('Pick a PNG, JPEG, WebP or GIF picture (up to 15 MB).', true);
-      return;
-    }
     say('Uploading your picture…');
-    try {
-      const bitmap = await createImageBitmap(file);
-      const side = Math.min(bitmap.width, bitmap.height);
-      const canvas = document.createElement('canvas');
-      canvas.width = canvas.height = 128;
-      const g = canvas.getContext('2d');
-      g.imageSmoothingQuality = 'high';
-      g.drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, 128, 128);
-      const toBlob = (type, q) => new Promise(resolve => canvas.toBlob(resolve, type, q));
-      let blob = await toBlob('image/webp', 0.85);
-      if (!blob || blob.type !== 'image/webp') blob = await toBlob('image/jpeg', 0.85);
-      const dataUrl = await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result);
-        reader.onerror = reject;
-        reader.readAsDataURL(blob);
-      });
-      const data = await act(() => A.api('/picture', { data: dataUrl }), 'Picture saved.');
-      if (data) {
-        drawMe(data);
-        for (const b of byId('rr-settings-avatars').children) { b.classList.remove('is-on'); b.setAttribute('aria-pressed', 'false'); }
-      }
-    } catch {
-      say('That picture could not be opened. Try another one.', true);
+    let dataUrl;
+    try { dataUrl = await shrinkPicture(file); } catch (error) { say(error.message, true); return; }
+    const data = await act(() => A.api('/picture', { data: dataUrl }), 'Picture saved.');
+    if (data) {
+      drawMe(data);
+      for (const b of byId('rr-settings-avatars').children) { b.classList.remove('is-on'); b.setAttribute('aria-pressed', 'false'); }
     }
   });
   byId('rr-pic-remove').addEventListener('click', async () => {
