@@ -363,23 +363,25 @@ void gx_texture_new_frame(void) {
 }
 
 /* the texture bound to texmap `map` by the current BP state; -1 if none */
-/* Shadow's stock atlas uses separate solid 8x8 swatches for fur and muzzle. Check both swatches
+/* Shadow's stock atlas uses separate solid 8x8 swatches for fur and skin. Check both swatches
  * before using the palette so even another 128px texture in the same model draw keeps its colors. */
 static int recolor_shadow_atlas(uint8_t* rgba) {
-    enum { WIDTH = SHADOW_ATLAS_SIZE, FUR_Y = SHADOW_FUR_Y, MUZZLE_Y = 112 };
+    enum { WIDTH = SHADOW_ATLAS_SIZE, FUR_Y = SHADOW_FUR_Y, SKIN_Y = SHADOW_SKIN_Y };
     const uint8_t* fur = rgba + (FUR_Y * WIDTH + 4) * 4;
-    const uint8_t* muzzle = rgba + (MUZZLE_Y * WIDTH + 4) * 4;
+    const uint8_t* skin = rgba + (SKIN_Y * WIDTH + 4) * 4;
     if (fur[0] < 36 || fur[0] > 46 || fur[1] < 40 || fur[1] > 50 || fur[2] < 36 || fur[2] > 46 ||
-        muzzle[0] < 250 || muzzle[1] < 202 || muzzle[1] > 212 || muzzle[2] < 79 || muzzle[2] > 89)
+        skin[0] < 250 || skin[1] < 202 || skin[1] > 212 || skin[2] < 79 || skin[2] > 89)
         return 0;
     for (unsigned y = 0; y < SHADOW_SWATCH_SIZE; y++) {
         for (unsigned x = 0; x < SHADOW_SWATCH_SIZE; x++) {
             uint8_t* gold = rgba + ((FUR_Y + y) * WIDTH + x) * 4;
-            uint8_t* white = rgba + ((MUZZLE_Y + y) * WIDTH + x) * 4;
-            uint8_t* shoe = rgba + ((SHADOW_SHOE_Y + y) * WIDTH + SHADOW_SHOE_X + x) * 4;
+            uint8_t* cream = rgba + ((SKIN_Y + y) * WIDTH + x) * 4;
+            uint8_t* charcoal = rgba + ((SHADOW_CHARCOAL_Y + y) * WIDTH + SHADOW_PATCH_X + x) * 4;
+            uint8_t* apricot = rgba + ((SHADOW_APRICOT_Y + y) * WIDTH + SHADOW_PATCH_X + x) * 4;
             gold[0] = 0xF5; gold[1] = 0xE6; gold[2] = 0xB8;
-            white[0] = 255; white[1] = 252; white[2] = 244;
-            shoe[0] = 0x14; shoe[1] = 0x16; shoe[2] = 0x19;
+            cream[0] = 255; cream[1] = 252; cream[2] = 244;
+            charcoal[0] = 0x14; charcoal[1] = 0x16; charcoal[2] = 0x19;
+            apricot[0] = 0xF5; apricot[1] = 0xBB; apricot[2] = 0x91;
         }
     }
     /* Darken the red iris in its own atlas region. Keep the pupil, rim and pale reflections. */

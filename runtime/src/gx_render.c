@@ -835,7 +835,7 @@ static void pe_record(uint32_t cmd, const GxVertex* v, uint32_t count) {
 }
 /* The skinned array preserves the original GNO position indices. Match its
  * original list by the unskinned TEX0 array, which both lists share. Rigid
- * meshes already draw from their original position arrays (including cuffs). */
+ * meshes already draw from their original position arrays. */
 static uint32_t shadow_bind_positions(uint32_t obj, const FastPlan* fp, uint32_t* count) {
     if (fp->pos.type < 2 || fp->pos.stride != 12 || fp->tex[0].type < 2 ||
         obj < 0x80000000u || obj > 0x80000000u + GUEST_RAM_SIZE - 0x20u)
@@ -853,51 +853,67 @@ static uint32_t shadow_bind_positions(uint32_t obj, const FastPlan* fp, uint32_t
         uint32_t format_count = rd32(desc);
         uint32_t pos = rd32(desc + 4) & PPC_PHYS_MASK;
         *count = format_count & 0xFFFFu;
-        if ((format_count >> 16) == 1 && pos && pos != fp->pos.base &&
+        if ((format_count >> 16) == 1 && pos &&
             pos < GUEST_RAM_SIZE && *count <= (GUEST_RAM_SIZE - pos) / 12u)
             return pos;
     }
     return 0;
 }
 
-static void shadow_shoe_uvs(GxFrame* f, uint32_t* indices, uint32_t count, const FastPlan* fp,
-                           const uint8_t* stream, uint32_t stride, uint32_t* next_vertex) {
+/* Select a swatch by the original UV and the vertex's position in the bind mesh. */
+static unsigned shadow_swatch(const GxVertex* v, const uint8_t* bind, int rigid) {
+    float u = v->tex[0][0] * SHADOW_ATLAS_SIZE;
+    float t = v->tex[0][1] * SHADOW_ATLAS_SIZE;
+    if (!(u >= 0 && u < SHADOW_SWATCH_SIZE)) return 0;
+    float y = rdf(bind + 4);
+    if (t >= SHADOW_SKIN_Y && t < SHADOW_SKIN_Y + SHADOW_SWATCH_SIZE) {
+        /* The muzzle and inner ears share the skin swatch, with a gap at this height. */
+        return y < 0.89f ? SHADOW_APRICOT_Y : 0;
+    }
+    if (!(t >= SHADOW_FUR_Y && t < SHADOW_FUR_Y + SHADOW_SWATCH_SIZE)) return 0;
+    if (!rigid) return y < 0.30f ? SHADOW_CHARCOAL_Y : 0;  /* shoe panels */
+    float x = fabsf(rdf(bind)), z = fabsf(rdf(bind + 8));
+    if (x > 0.30f && y > 0.64f && y < 0.81f && z < 0.10f)
+        return SHADOW_CHARCOAL_Y;  /* outer ends of the arms, inside the red cuff trim */
+    return 0;
+}
+
+static void shadow_palette_uvs(GxFrame* f, uint32_t* indices, uint32_t count, const FastPlan* fp,
+                              const uint8_t* stream, uint32_t stride, uint32_t* next_vertex) {
     uint32_t bind_count;
     uint32_t bind = shadow_bind_positions(g_gx.xf_reg[GX_XR_SHADOW_COLORS], fp, &bind_count);
     if (!bind) return;
 
     gx_decode_sync();
     const uint32_t first = f->nverts;
+    const int rigid = bind == fp->pos.base;
     unsigned pos_offset = fp->pnmtx_direct;
     for (int i = 0; i < 8; i++) pos_offset += fp->tmtx_direct[i];
 
     for (uint32_t i = 0; i < count; i += 3) {
-        int shoe = 1;
+        unsigned swatch = 0;
         for (int corner = 0; corner < 3; corner++) {
             uint32_t vertex = indices[i + corner];
-            const GxVertex* v = &f->verts[vertex];
             const uint8_t* src = stream + stride * (vertex - first) + pos_offset;
             uint32_t idx = fp->pos.type == 2 ? src[0] : rd16(src);
-            float u = v->tex[0][0] * SHADOW_ATLAS_SIZE;
-            float t = v->tex[0][1] * SHADOW_ATLAS_SIZE;
-            /* The gap between the shoe upper and leg in the bind mesh straddles 0.30. */
-            if (!(u >= 0 && u < SHADOW_SWATCH_SIZE && t >= SHADOW_FUR_Y &&
-                  t < SHADOW_FUR_Y + SHADOW_SWATCH_SIZE && idx < bind_count &&
-                  rdf(mem_phys(bind + 12u * idx + 4u)) < 0.30f)) {
-                shoe = 0;
+            unsigned match = idx < bind_count
+                ? shadow_swatch(&f->verts[vertex], mem_phys(bind + 12u * idx), rigid) : 0;
+            if (!match || (corner && match != swatch)) {
+                swatch = 0;
                 break;
             }
+            swatch = match;
         }
-        if (!shoe) continue;
+        if (!swatch) continue;
 
-        /* A strip can share a corner between shoe and leg triangles. Remap
-         * whole triangles so the sampler never interpolates across the atlas. */
+        /* A strip can share corners with neighbouring surfaces. Remap whole
+         * triangles so the sampler never interpolates across the atlas. */
         f->verts = grow(f->verts, &f->cap_verts, *next_vertex + 3, sizeof(GxVertex));
         for (int corner = 0; corner < 3; corner++) {
             GxVertex* v = &f->verts[*next_vertex];
             *v = f->verts[indices[i + corner]];
-            v->tex[0][0] = (SHADOW_SHOE_X + 4.0f) / SHADOW_ATLAS_SIZE;
-            v->tex[0][1] = (SHADOW_SHOE_Y + 4.0f) / SHADOW_ATLAS_SIZE;
+            v->tex[0][0] = (SHADOW_PATCH_X + 4.0f) / SHADOW_ATLAS_SIZE;
+            v->tex[0][1] = (swatch + 4.0f) / SHADOW_ATLAS_SIZE;
             indices[i + corner] = (*next_vertex)++;
         }
     }
@@ -1027,7 +1043,7 @@ static void draw_impl(int prim, int vat, uint32_t count, const uint8_t* vertices
         uint32_t order = g_gx.bp[0x28];
         GxTexture* texture = gx_texture_get(tc.tex[order & 7]);
         if ((order & 0x78u) == 0x40u && texture && texture->shadow_atlas)
-            shadow_shoe_uvs(f, o, k, &fplan, vertices, vertex_size, &next_vertex);
+            shadow_palette_uvs(f, o, k, &fplan, vertices, vertex_size, &next_vertex);
     }
     GxCmd* c = push_cmd(GXC_DRAW);
     c->prim = (uint8_t)kind;

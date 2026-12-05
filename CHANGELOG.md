@@ -2,7 +2,7 @@
 
 ## Super Shadow (unreleased PC branch)
 
-- Super Shadow's generated model uses warm cream-gold fur, charcoal shoe uppers, deep crimson eyes and emerald goggle lenses.
+- Super Shadow's generated model uses warm cream-gold fur, charcoal shoe uppers, deep crimson eyes and emerald goggle lenses. Its wrist cuffs have charcoal panels and the muzzle is apricot cream.
 
 ## Sonic's Shoes (unreleased PC branch)
 

@@ -16,7 +16,7 @@ The signed v0.12.1 64-bit Android No-PC installer and separate 32-bit PowerVR te
 
 ## Next tests and open work
 
-- Super Shadow's colour update is implemented on the Windows feature branch. Player Entry and Metal City captures show charcoal shoe uppers, cream-gold fur, crimson eyes and green lenses. Next, check the colours in a hands-on race before planning Chaos Control.
+- Super Shadow's colour update is implemented on the Windows feature branch. Player Entry and Metal City captures show charcoal shoe uppers, cream-gold fur, crimson eyes, green lenses, charcoal wrist panels and an apricot-cream muzzle. Next, check the colours in a hands-on race before planning Chaos Control.
 
 - Android No-PC v0.12.1 ARM64 is signed and tested on the S23. The fresh and in-place builds passed, the disc, saves, settings and mod hashes stayed identical across the update, and a complete Windows/S23 race matched 26,820 input and checksum records. The public ZIP checksum matches the signed release bundle.
 - Android No-PC v0.12.1 ARMv7 PowerVR test is signed and booted in the isolated 32-bit S23 slot. Keep it separate from the stable downloads. Issue #45 stays open until the reporter completes a race on the affected Redmi A3. The test link is posted in #45.

@@ -3001,3 +3001,7 @@ The sprint now holds the sole flat through mid-stance and tucks the recovering h
 ## 2026-12-05 - Super Shadow colours
 
 - [confirmed, Windows Player Entry and Metal City] The shoe uppers shared the texture swatch used by the fur. The generated model now uses bind-pose height to direct the shoe triangles to a charcoal swatch. Iris shading and the goggle lens material were updated independently.
+
+- [confirmed, Windows Player Entry and Metal City] A visual follow-up restored the charcoal wrist panels and gave
+  the muzzle its own apricot-cream swatch. The red cuff trim, gold rings and inner ears kept their colours. Normal
+  Shadow and the disc and mod PD18 controls produced identical captures to the previous build.

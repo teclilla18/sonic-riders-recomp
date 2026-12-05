@@ -78,7 +78,8 @@ typedef struct GxCmd {
 /* a decoded texture, created on the guest side, uploaded by the backend */
 /* Swatches in the generated Shadow atlas, in texels. */
 enum { SHADOW_ATLAS_SIZE = 128, SHADOW_FUR_Y = 96, SHADOW_SWATCH_SIZE = 8,
-       SHADOW_SHOE_X = 44, SHADOW_SHOE_Y = 64 };
+       SHADOW_SKIN_Y = 112, SHADOW_PATCH_X = 44, SHADOW_CHARCOAL_Y = 64,
+       SHADOW_APRICOT_Y = 72 };
 
 typedef struct GxTexture {
     int id;
