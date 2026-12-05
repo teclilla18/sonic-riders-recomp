@@ -449,15 +449,17 @@ static void sheet_preload(Cpu* c) {
     uint32_t done = ld32(PRE_STATE + 4) - ld32(PRE_STATE);
     rt_log("[shoes] PS00 unpacked by the game's decompressor: %u of %u bytes (returned %u)", done, out, g.r[3]);
     if (done != out) return;
-    /* the pair of shoes from his model, posed like the built-in skate pictures (Darkness as the reference): seen
-     * from above, toes toward the viewer and down-left, his right shoe in front and lower-left of the left one */
-    static const GearIconView k_view = {.yaw = 25.0f, .pitch = 36.0f, .roll = -3.0f,
-                                       .cut = 0.21f, .dx = 0.04f, .dz = 0.11f,
-                                       .fill = 0.88f, .toe_in = 13.0f, .ox = -0.06f, .oy = 0.12f};
+    /* the pair of shoes from his model, posed like the built-in skate pictures (Cannonball, Darkness): seen from the
+     * side and a little above, toes down-left and heels up-right on a diagonal, the second shoe behind and up-right,
+     * large enough to spill over the frame, with dark line art */
+    static const GearIconView k_view = {.yaw = -72.0f, .pitch = 24.0f, .roll = 20.0f,
+                                       .cut = 0.21f, .dx = 0.0f, .dz = -0.28f,
+                                       .fill = 0.76f, .toe_in = 13.0f, .ox = -0.06f, .oy = 0.03f,
+                                       .ink = 0.8f, .crease = 0.45f};
     GearIconView view = k_view;
-    const char* ve = getenv("SR_GEARICON_VIEW");  /* test aid: yaw,pitch,roll,cut,dx,dz,fill,toe_in[,ox,oy] */
-    if (ve && sscanf(ve, "%f,%f,%f,%f,%f,%f,%f,%f,%f,%f", &view.yaw, &view.pitch, &view.roll, &view.cut, &view.dx,
-                     &view.dz, &view.fill, &view.toe_in, &view.ox, &view.oy) >= 8)
+    const char* ve = getenv("SR_GEARICON_VIEW");  /* test aid: yaw,pitch,roll,cut,dx,dz,fill,toe_in[,ox,oy[,ink,crease]] */
+    if (ve && sscanf(ve, "%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f", &view.yaw, &view.pitch, &view.roll, &view.cut, &view.dx,
+                     &view.dz, &view.fill, &view.toe_in, &view.ox, &view.oy, &view.ink, &view.crease) >= 8)
         rt_log("[shoes] Player Entry picture view from SR_GEARICON_VIEW");
     if (gear_icon_render(PRE_DST, out, &view, NULL, 0, g_pic, PIC_W, PIC_H)) {
         g_sheet_ok = 1;

@@ -355,7 +355,8 @@ int gear_icon_render(uint32_t ea, uint32_t size, const GearIconView* view,
     float mx = (bx0 + bx1) / 2, my = (by0 + by1) / 2;
     float* zb = (float*)malloc(sizeof(float) * W * H);
     uint8_t* cb = (uint8_t*)calloc((size_t)W * H, 4);
-    if (!zb || !cb) { free(zb); free(cb); free(sc.t); return 0; }
+    float* nb = (float*)calloc((size_t)W * H * 3, sizeof(float));  /* surface normal per sample, for creases */
+    if (!zb || !cb || !nb) { free(zb); free(cb); free(nb); free(sc.t); return 0; }
     Tex tex[MAX_TEX] = {0};
     for (int i = 0; i < sc.n; i++) {
         int k = sc.t[i].tex;
@@ -399,11 +400,55 @@ int gear_icon_render(uint32_t ea, uint32_t size, const GearIconView* view,
                 float n[3], nl = 0;
                 for (int k = 0; k < 3; k++) { n[k] = w0 * t->n[0][k] + w1 * t->n[1][k] + w2 * t->n[2][k]; nl += n[k] * n[k]; }
                 float lam = nl > 0 ? (n[0] * L[0] + n[1] * L[1] + n[2] * L[2]) / sqrtf(nl) : 0;
+                if (nl > 0) for (int k = 0; k < 3; k++) nb[(y * W + x) * 3 + k] = n[k] / sqrtf(nl);
                 float shade = 0.8f + 0.3f * fmaxf(0, lam);
                 uint8_t* d = cb + (y * W + x) * 4;
                 for (int k = 0; k < 3; k++) d[k] = (uint8_t)fminf(255, c[k] * shade);
                 d[3] = 255;
             }
+    }
+    if (view->ink > 0.0f) {
+        /* Line art like the built-in gear pictures: a dark line on the outline (half of it outside the model),
+         * and thinner lines where one surface passes in front of another or the surface folds sharply. */
+        uint8_t* edge = (uint8_t*)calloc((size_t)W * H, 1);  /* 1 = outline / depth step, 2 = crease */
+        uint8_t* ink = (uint8_t*)calloc((size_t)W * H, 1);
+        if (edge && ink) {
+            float dz = 0.06f * span;
+            for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++) {
+                    int i = y * W + x;
+                    if (!cb[i * 4 + 3]) continue;
+                    static const int nx[4] = {1, -1, 0, 0}, ny[4] = {0, 0, 1, -1};
+                    for (int d = 0; d < 4 && edge[i] != 1; d++) {
+                        int xx = x + nx[d], yy = y + ny[d];
+                        if (xx < 0 || yy < 0 || xx >= W || yy >= H) { edge[i] = 1; break; }
+                        int j = yy * W + xx;
+                        if (!cb[j * 4 + 3]) { edge[i] = 1; break; }
+                        if (zb[j] - zb[i] > dz) { edge[i] = 1; break; }  /* the nearer surface keeps its line */
+                        const float* a = nb + i * 3; const float* b = nb + j * 3;
+                        if (a[0] * b[0] + a[1] * b[1] + a[2] * b[2] < view->crease) edge[i] = 2;
+                    }
+                }
+            float ro = view->ink * SS, ri = view->ink * 0.6f * SS;
+            for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++) {
+                    int e = edge[y * W + x];
+                    if (!e) continue;
+                    float r = e == 1 ? ro : ri;
+                    int R = (int)ceilf(r);
+                    for (int j = -R; j <= R; j++)
+                        for (int k = -R; k <= R; k++) {
+                            int xx = x + k, yy = y + j;
+                            if (xx < 0 || yy < 0 || xx >= W || yy >= H || j * j + k * k > r * r) continue;
+                            if (e == 2 && !cb[(yy * W + xx) * 4 + 3]) continue;  /* creases stay inside */
+                            ink[yy * W + xx] = 1;
+                        }
+                }
+            for (int i = 0; i < W * H; i++)
+                if (ink[i]) { cb[i * 4] = 28; cb[i * 4 + 1] = 30; cb[i * 4 + 2] = 40; cb[i * 4 + 3] = 255; }
+        }
+        free(edge);
+        free(ink);
     }
     /* down-sample: coverage is alpha, colour averaged over covered samples */
     for (int y = 0; y < h; y++)
@@ -424,6 +469,7 @@ int gear_icon_render(uint32_t ea, uint32_t size, const GearIconView* view,
     for (int k = 0; k < MAX_TEX; k++) { ntex += tex[k].px != NULL; free(tex[k].px); }
     free(zb);
     free(cb);
+    free(nb);
     free(sc.t);
     rt_log("[gearicon] %s rendered from the model: %d triangles, %d textures",
            meshes ? "selected meshes" : "feet", nkeep, ntex);

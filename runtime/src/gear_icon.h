@@ -10,6 +10,8 @@ typedef struct {
     float fill;              /* fraction of the picture the model spans */
     float toe_in;            /* degrees to align the feet of a splayed bind pose */
     float ox, oy;            /* move the framed model right / down, as fractions of the picture */
+    float ink;               /* outline width in output pixels (0: no line art) */
+    float crease;            /* normals closer than this cosine draw a crease line (e.g. 0.5) */
 } GearIconView;
 
 /* Zero-based indices in the converted model's NGOB sub-object and mesh-set tables. */
