@@ -1,4 +1,4 @@
-# State (2026-12-02)
+# State (2026-12-05)
 
 ## Latest release
 
@@ -37,6 +37,8 @@ The signed v0.12.1 64-bit Android No-PC installer and separate 32-bit PowerVR te
 - v1.0 scope also includes #37 volume sliders, achievements and music packs. The eight-player proposal and compatibility work are described in the [architecture roadmap](docs/notes/architecture-roadmap.md).
 
 ## Feature branches and other open items
+
+On `codex/modkit`, the Windows exporter produced separate GLBs for Sonic and Blue Star. Both passed local glTF validation and imported into Blender, where a joint edit deformed Sonic. Launcher integration follows review of the local previews. See [Modding toolkit](docs/notes/modkit.md).
 
 1. **Music packs** (`claude/music-loader`, worktree `.local/music-loader`, pushed): own songs per stage
    (`mods/<pack>/music/<stage>/`, MP3/OGG/FLAC/WAV/ADX), shuffle per race, D-pad hold picks song 1-4, Music tab in
