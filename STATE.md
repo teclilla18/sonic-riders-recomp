@@ -61,4 +61,4 @@ On `codex/modkit`, the Windows exporter produced separate GLBs for Sonic and Blu
    caused 113 of 126 stalls on Switch 1 (and audio speed wobble, since everything follows game speed). A YouTube comment (2026-11-30) asks the same on PC (RTX 3090: HD packs stutter) and for a sharper 4-3-2-1 countdown.
 11. Super Sonic overhaul (Riders Rebuilt only; plan only). History-only CI failure: ask before changing `--history`.
 
-The ModKit viewer now reads gear labels from the disc. All stock character entries load.
+The ModKit viewer uses stock gear labels. All 17 stock racers exported and passed glTF validation after the default hand visibility fix. Blender imported Sonic’s ten alternates as hidden meshes. The minimized launcher exported Sonic, Blue Star and Metal City under their menu names in Exports. Scratch files live in build/modkit-test. Model replacement still awaits review.

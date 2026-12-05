@@ -1,14 +1,14 @@
 # Modding toolkit
 
-Open **Models** in the Windows launcher to browse the full-detail racer packs found on the linked disc. **Choose disc** accepts a GameCube ISO or GCM. The character and gear lists reflect discovered packs. Filter the list, select a row, drag to orbit the preview, and scroll to zoom. **Export GLB** runs the same hidden game mode as the command below. **Open exports** opens the local output directory.
+Open **Models** in the Windows launcher to browse the full-detail racer packs found on the linked disc. **Choose disc** accepts a GameCube ISO or GCM. The character and gear lists reflect discovered packs. Filter the list, select a row, drag to orbit the preview, and scroll to zoom. **Export GLB** runs the same hidden game mode as the command below. After each export, **Open folder** reveals the saved file. **Open exports** reveals the last saved file, or opens the Exports folder before the first export. The game folder holds `Exports/Characters`, `Exports/Gear` and `Exports/Stages`. Files use the menu names. Animation clips go under `Exports/Characters/<Name>/animations` and use the motion set and clip number.
 
 The viewer uses the game build next to the launcher. Gear parts are identified by a separate low branch in the racer model when the format supports the split. Packs with a geometry layout the reader cannot identify report an error in the page.
 
 The Windows game executable has a hidden exporter for racer model packs from the same USA revision of the disc used by the game. Run it from the game worktree with the player's own disc image available. It exits after export. It starts before the renderer, audio, controller polling, and save loading. A normal launch follows the regular game path.
 
-Set `SR_EXPORT=<asset>,build/modkit`, where `<asset>` is a path in the disc filesystem. Optionally add `#node=N` to export just the geometry assigned to a node, or `#without-node=N` to export the rigged model with that geometry omitted. Use `#racer` or `#gear` for the same automatic split used by the launcher. The exit code is 0 on success and 2 for an invalid request or an unsupported pack. The GLB embeds the textures and includes the bind-pose skin for a rigged export.
+Set `SR_EXPORT=<asset>,build/modkit-test`, where `<asset>` is a path in the disc filesystem. Optionally add `#node=N` to export just the geometry assigned to a node, or `#without-node=N` to export the rigged model with that geometry omitted. Use `#racer` or `#gear` for the same automatic split used by the launcher. The exit code is 0 on success and 2 for an invalid request or an unsupported pack. The GLB embeds the textures and includes the bind-pose skin for a rigged export.
 
-Open the result with Blender's glTF importer. Keep GLBs, validation reports, and reference captures in the ignored `build/modkit/` directory. The initial format support covers indexed GX racer meshes, their rigid and weighted skinning, and non-paletted textures. Materials use the base texture and the geometry group's alpha mode. Importing edited GLBs is reserved for a later phase.
+Open the result with Blender's glTF importer. Keep development exports, validation reports and reference captures in the ignored `build/modkit-test/` directory. The exporter saves the model’s default hands. Alternate meshes are separate named nodes such as `hand_L_pose_1` with their scale set to zero. In Blender, set an alternate’s scale to 1 to reveal it. The initial format support covers indexed GX racer meshes, their rigid and weighted skinning, and non-paletted textures. Materials use the base texture and the geometry group's alpha mode. Importing edited GLBs is reserved for a later phase.
 
 ## Animation and stage viewing
 
@@ -16,7 +16,7 @@ In **Models**, select a character, choose the gear motion set and clip number, a
 
 Under **Stages**, select an archive for an orbitable collision preview. Turn on **Visual geometry** to inspect supported static meshes. **Export GLB** saves the current view for inspection in Blender. Stage visuals are currently untextured, and some archives only provide a collision preview.
 
-The equivalent worker requests are `SR_EXPORT=<racer>#motion=<set><index>,build/modkit` and `SR_EXPORT=stage/<number>,build/modkit`. Sets use B for bike, O for board, P for Opa Opa, and S for skates. Add `/visuals` to a stage request for the static geometry view.
+The equivalent worker requests are `SR_EXPORT=<racer>#motion=<set><index>,build/modkit-test` and `SR_EXPORT=stage/<number>,build/modkit-test`. Sets use B for bike, O for board, P for Opa Opa, and S for skates. Add `/visuals` to a stage request for the static geometry view.
 
 ## Fresh reference captures
 

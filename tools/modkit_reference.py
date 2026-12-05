@@ -101,10 +101,10 @@ def main():
     args.shots = sorted(set(args.shots or DEFAULT_SHOTS))
     if not 0 < args.shots[0] or len(args.shots) > 512:
         parser.error("choose up to 512 positive screenshot frames")
-    parent = ROOT / "build/modkit"
+    parent = ROOT / "build/modkit-test"
     work = parent / datetime.now().strftime("reference-%Y%m%d-%H%M%S-%f")
     if (ROOT / "build").is_symlink() or parent.is_symlink() or parent.resolve() != parent:
-        parser.error("build/modkit must be local to the worktree")
+        parser.error("build/modkit-test must be local to the worktree")
     work.mkdir(parents=True)
     try:
         for path in run(args, work):

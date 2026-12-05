@@ -37,6 +37,7 @@ assets_out/
 
 # Disassembly, recompiled output, analysis dumps (all derived from the game binary)
 build/
+/Exports/
 asm/
 gen/
 *.s

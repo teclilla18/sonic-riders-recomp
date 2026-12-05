@@ -352,7 +352,7 @@ Model read_racer_model(std::span<const uint8_t> bytes, bool geometry_only) {
         Vec3 euler{};
         for (size_t axis = 0; axis < 3; ++axis)
             euler[axis] = int32_t(f.be32(node+24+4*axis)) * (6.28318530718f/65536);
-        result.bones.push_back({parent, inverse, euler});
+        result.bones.push_back({parent, inverse, euler, f.be32(node)});
     }
     size_t total_vertices = 0;
     for (unsigned s = 0; s < nsub; ++s) {
@@ -418,6 +418,38 @@ Model read_racer_model(std::span<const uint8_t> bytes, bool geometry_only) {
             }
             total_vertices += mesh.vertices.size();
             if (total_vertices > 500000) throw std::runtime_error("too many exported vertices");
+        }
+    }
+    if (!geometry_only) {
+        constexpr uint32_t visibility_group = 0x00200000;
+        constexpr uint32_t initially_hidden = 0x00400000;
+        std::vector<bool> drawable(nb);
+        for (const auto& mesh : result.meshes)
+            if (!mesh.vertices.empty()) drawable[mesh.node] = true;
+        for (auto& mesh : result.meshes) {
+            if (mesh.vertices.empty()) continue;
+            const Bone& bone = result.bones[mesh.node];
+            if (bone.parent < 0 || !(bone.flags & visibility_group)) continue;
+            unsigned visible = 0, hidden = 0, ordinal = 0;
+            for (size_t n = 0; n < nb; ++n) {
+                const auto& variant = result.bones[n];
+                if (!drawable[n] || variant.parent != bone.parent ||
+                    !(variant.flags & visibility_group)) continue;
+                if (variant.flags & initially_hidden) {
+                    ++hidden;
+                    if (n <= size_t(mesh.node)) ++ordinal;
+                } else ++visible;
+            }
+            if (visible != 1 || !hidden) continue;
+            mesh.hidden = (bone.flags & initially_hidden) != 0;
+            float min_x = mesh.vertices.front().position[0], max_x = min_x;
+            for (const auto& v : mesh.vertices) {
+                min_x = std::min(min_x,v.position[0]);
+                max_x = std::max(max_x,v.position[0]);
+            }
+            if (min_x > .18f) mesh.hand_side = 'L';
+            if (max_x < -.18f) mesh.hand_side = 'R';
+            mesh.hand_pose = int(ordinal);
         }
     }
     // A low branch can contain several smaller rigid parts, such as skates.

@@ -6,6 +6,8 @@
 - Added a Windows launcher Models page with disc selection, an interactive racer and gear preview, and an Export GLB button.
 - Read the stock gear names from the disc and added support for Amy in the Models viewer.
 - Export supported skeletal motion clips and preview stage geometry and collision in Models.
+- Show the default hands in Models and keep alternate hand poses as separate hidden nodes in GLB exports.
+- Save exports under their menu names in the Exports folder next to the game and reveal the latest file from Models.
 
 
 ## v0.12.1 Android No-PC downloads (2026-12-02)

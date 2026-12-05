@@ -2844,3 +2844,8 @@ The Models page uses the disc gear-name sprites and supports Amy’s legacy inde
 ## 2026-12-05 · Skeletal motion and stage viewing
 
 - Exported a native Sonic board clip, Metal City static geometry, and Metal City collision. The local Khronos validator reported zero errors and warnings, and Blender verified animated mesh deformation. Both stage views ran in the minimized launcher.
+
+## 2026-12-05 · ModKit hand visibility and named exports
+
+- [confirmed] The renderer checks a per-node visibility bit before drawing. Apply the racer file’s default flags in the viewer and retain alternate meshes as zero-scale GLB nodes attached to the rig. Checked all 17 racers and imported Sonic in Blender.
+- [confirmed] Silent launcher exports saved Sonic, Blue Star and Metal City under their menu names in Exports. All three GLBs passed validation. Development output moved to build/modkit-test.

@@ -4,6 +4,7 @@
 #include "modkit_archive.h"
 #include "modkit_motion.h"
 #include "modkit_stage.h"
+#include "modkit_names.h"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -196,7 +197,8 @@ struct Glb {
         return result + "},\"material\":" + std::to_string(materials.size()-1) + "}";
     }
 
-    std::string rig(const Model& model, std::vector<int>& roots, std::vector<std::string>& nodes, bool animated) {
+    std::string rig(const Model& model, std::vector<int>& roots, std::vector<std::string>& nodes, bool animated,
+                    const std::vector<std::vector<int>>& variants) {
         std::vector<std::vector<int>> children(model.bones.size());
         std::vector<Matrix> binds;
         std::vector<int> joints;
@@ -215,6 +217,7 @@ struct Glb {
                 node += ",\"translation\":"+numbers(rest.translation)+",\"rotation\":"+numbers(rest.rotation)+
                         ",\"scale\":"+numbers(rest.scale);
             } else node += ",\"matrix\":" + numbers(local);
+            children[i].insert(children[i].end(),variants[i].begin(),variants[i].end());
             if (!children[i].empty()) node += ",\"children\":" + numbers(children[i]);
             nodes.push_back(node + '}');
         }
@@ -285,27 +288,56 @@ struct Glb {
     }
 
 
-    void save(const fs::path& file, const Model& model, bool skin, const Motion* motion = nullptr) {
-        std::vector<std::string> primitives;
+    void save(const fs::path& file, const Model& model, bool skin, const Motion* motion = nullptr, bool show_selected = false) {
+        std::vector<std::string> primitives, variant_nodes;
+        std::vector<std::vector<std::string>> by_bone(model.bones.size());
+        std::vector<std::vector<int>> variant_children(model.bones.size());
+        std::vector<std::string> gltf_meshes;
         std::vector<int> image_indices(model.textures.size(), -1);
+        auto index_texture = [&](const Mesh& mesh) {
+            if (mesh.texture < 0) return -1;
+            int& idx = image_indices[mesh.texture];
+            if (idx < 0) idx = int(image(model.textures[mesh.texture]));
+            return idx;
+        };
         for (const auto& mesh : model.meshes) {
             if (mesh.vertices.empty()) continue;
-            int texture = -1;
-            if (mesh.texture >= 0) {
-                int& index = image_indices[mesh.texture];
-                if (index < 0) index = int(image(model.textures[mesh.texture]));
-                texture = index;
-            }
-            primitives.push_back(primitive(mesh, texture, skin));
+            if (mesh.hidden && skin) {
+                // Hand alternatives are rigid parts. In joint space they can
+                // follow the rig and be hidden with ordinary glTF node scale.
+                Mesh part = mesh;
+                const Matrix& bind = model.bones[mesh.node].inverse_bind;
+                for (auto& vertex : part.vertices) {
+                    auto pos=vertex.position, normal=vertex.normal;
+                    for (size_t k=0;k<3;++k) {
+                        vertex.position[k]=bind[12+k]+bind[k]*pos[0]+bind[4+k]*pos[1]+bind[8+k]*pos[2];
+                        vertex.normal[k]=bind[k]*normal[0]+bind[4+k]*normal[1]+bind[8+k]*normal[2];
+                    }
+                    float len=std::hypot(vertex.normal[0],vertex.normal[1],vertex.normal[2]);
+                    if (len>0) for (auto& x:vertex.normal) x/=len;
+                }
+                by_bone[mesh.node].push_back(primitive(part,index_texture(mesh),false));
+            } else if (!mesh.hidden || show_selected) primitives.push_back(primitive(mesh,index_texture(mesh),skin));
         }
         if (primitives.empty()) throw std::runtime_error("selection has no drawable meshes");
-
+        gltf_meshes.push_back("{\"primitives\":"+array(primitives)+"}");
+        for (size_t bone=0;bone<by_bone.size();++bone) {
+            if (by_bone[bone].empty()) continue;
+            const auto it=std::ranges::find_if(model.meshes,[&](const Mesh& m){return m.hidden && m.node==int(bone);});
+            std::string name = it->hand_side ? std::string("hand_")+it->hand_side+"_pose_"+std::to_string(it->hand_pose)
+                : "mesh_variant_"+std::to_string(bone);
+            variant_children[bone].push_back(int(model.bones.size()+1+variant_nodes.size()));
+            variant_nodes.push_back("{\"name\":\""+name+"\",\"mesh\":"+std::to_string(gltf_meshes.size())+
+                                    ",\"scale\":[0,0,0],\"extras\":{\"defaultHidden\":true}}");
+            gltf_meshes.push_back("{\"name\":\""+name+"\",\"primitives\":"+array(by_bone[bone])+"}");
+        }
         std::vector<int> roots{0};
         std::vector<std::string> nodes{skin ? "{\"mesh\":0,\"skin\":0}" : "{\"mesh\":0}"};
-        std::string skin_json = skin ? rig(model, roots, nodes, motion != nullptr) : "";
+        std::string skin_json = skin ? rig(model,roots,nodes,motion!=nullptr,variant_children) : "";
+        nodes.insert(nodes.end(),variant_nodes.begin(),variant_nodes.end());
         std::string json = "{\"asset\":{\"version\":\"2.0\",\"generator\":\"Riders Rebuilt\"},\"scene\":0,\"scenes\":[{\"nodes\":"
             + numbers(roots) + "}],\"nodes\":" + array(nodes) + skin_json
-            + ",\"meshes\":[{\"primitives\":" + array(primitives) + "}]"
+            + ",\"meshes\":" + array(gltf_meshes)
             + ",\"materials\":" + array(materials);
         if (motion) json += animation(model,*motion);
         if (!images.empty()) json += ",\"images\":" + array(images) + ",\"textures\":" + array(textures);
@@ -316,7 +348,7 @@ struct Glb {
 
         wchar_t temporary[MAX_PATH];
         if (!GetTempFileNameW(file.parent_path().c_str(), L"rrg", 0, temporary))
-            throw std::runtime_error("could not stage GLB in build/modkit");
+            throw std::runtime_error("could not stage GLB in the output folder");
         try {
             std::ofstream stream(fs::path(temporary), std::ios::binary | std::ios::trunc);
             stream.exceptions(std::ios::failbit | std::ios::badbit);
@@ -337,18 +369,47 @@ struct Glb {
     }
 };
 
-fs::path export_dir(std::string_view requested) {
-    if (requested != "build/modkit" && requested != "build/modkit/" && requested != "build\\modkit")
-        throw std::runtime_error("export directory must be build/modkit");
-    for (const wchar_t* path : {L"build", L"build/modkit"}) {
-        if (!CreateDirectoryW(path, nullptr) && GetLastError() != ERROR_ALREADY_EXISTS)
-            throw std::runtime_error("could not create build/modkit");
-        DWORD attrs = GetFileAttributesW(path);
-        if (attrs == INVALID_FILE_ATTRIBUTES || !(attrs & FILE_ATTRIBUTE_DIRECTORY) ||
-            (attrs & FILE_ATTRIBUTE_REPARSE_POINT))
-            throw std::runtime_error("build/modkit must be a local directory");
+fs::path local_directory(const fs::path& relative) {
+    fs::path output;
+    for (const auto& part : relative) {
+        output /= part;
+        if (!CreateDirectoryW(output.c_str(),nullptr) && GetLastError()!=ERROR_ALREADY_EXISTS)
+            throw std::runtime_error("could not create output directory");
+        DWORD attrs = GetFileAttributesW(output.c_str());
+        if (attrs==INVALID_FILE_ATTRIBUTES || !(attrs&FILE_ATTRIBUTE_DIRECTORY) ||
+            (attrs&FILE_ATTRIBUTE_REPARSE_POINT))
+            throw std::runtime_error("output must be a local directory");
     }
-    return fs::absolute(L"build/modkit");
+    return fs::absolute(output);
+}
+
+fs::path export_path(std::string_view value) {
+    if (value=="build/modkit-test") return local_directory(L"build/modkit-test");
+    if (!value.starts_with("Exports/") || !value.ends_with(".glb") || value.size()>220)
+        throw std::runtime_error("expected a GLB path under Exports");
+    fs::path relative{std::string(value)};
+    unsigned count=0;
+    bool animations=false;
+    for (std::string_view piece=value; !piece.empty();) {
+        size_t end=piece.find('/');
+        std::string_view part=piece.substr(0,end);
+        if (++count==2 && part!="Characters" && part!="Gear" && part!="Stages")
+            throw std::runtime_error("invalid Exports category");
+        if (count==2) animations=part=="Characters";
+        if (part.empty() || part.size()>85 || part.front()=='.' || part.back()=='.' || part.back()==' ' ||
+            part.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 _-.'()")!=std::string_view::npos)
+            throw std::runtime_error("invalid export filename");
+        if (count==4 && (!animations || part!="animations"))
+            throw std::runtime_error("invalid animation folder");
+        if (end==std::string_view::npos) break;
+        piece.remove_prefix(end+1);
+    }
+    if (count!=3 && count!=5) throw std::runtime_error("invalid Exports path depth");
+    auto parent=local_directory(relative.parent_path());
+    DWORD attrs=GetFileAttributesW((parent/relative.filename()).c_str());
+    if (attrs!=INVALID_FILE_ATTRIBUTES && (attrs&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT)))
+        throw std::runtime_error("export must be a regular file");
+    return parent/relative.filename();
 }
 
 struct Selection {
@@ -479,6 +540,8 @@ void write_gear_names(const char* disc, std::ostream& out) {
                 }
             }
             out << '\n';
+            if (size_t(sprite) < std::size(kGearSpriteNames))
+                out << 'G' << digits[id/10] << digits[id%10] << kGearSpriteNames[sprite] << '\n';
         }
         return;
     }
@@ -489,6 +552,7 @@ void write_preview(std::ostream& out, const Model& model) {
     std::vector<int> remap(model.textures.size(), -1);
     uint32_t count = 0, textures = 0;
     for (const auto& mesh : model.meshes) {
+        if (mesh.hidden) continue;
         ++count;
         if (mesh.texture >= 0 && remap[mesh.texture] < 0) remap[mesh.texture] = textures++;
     }
@@ -502,6 +566,7 @@ void write_preview(std::ostream& out, const Model& model) {
         out.write(reinterpret_cast<const char*>(tex->rgba.data()), tex->rgba.size());
     }
     for (const auto& mesh : model.meshes) {
+        if (mesh.hidden) continue;
         write(out, ModkitPreviewMesh{uint32_t(mesh.vertices.size()), mesh.texture < 0 ? -1 : remap[mesh.texture],
                                     std::string_view(mesh.alpha) == "OPAQUE" ? 0u : 1u});
         for (const auto& v : mesh.vertices) {
@@ -522,15 +587,17 @@ extern "C" int modkit_export(const char* disc, const char* request) {
         std::string_view asset(request);
         size_t comma = asset.find(',');
         if (comma == std::string_view::npos)
-            throw std::runtime_error("use SR_EXPORT=<asset>,build/modkit");
-        fs::path output = export_dir(asset.substr(comma+1));
+            throw std::runtime_error("use SR_EXPORT=<asset>,build/modkit-test");
+        fs::path output = export_path(asset.substr(comma+1));
+        const bool scratch = asset.substr(comma+1)=="build/modkit-test";
         std::string_view target=asset.substr(0,comma);
         if (target.starts_with("stage/")) {
             auto stage=target.substr(6);
             auto model=load_stage(disc,stage);
             const bool visuals = stage.ends_with("/visuals");
             if (visuals) stage.remove_suffix(8);
-            Glb{}.save(output/("stage-"+std::string(stage)+(visuals ? "-visuals.glb" : "-collision.glb")),model,false);
+            if (scratch) output/= "stage-"+std::string(stage)+(visuals ? "-visuals.glb" : "-collision.glb");
+            Glb{}.save(output,model,false);
             return 0;
         }
         size_t at=target.find("#motion=");
@@ -549,7 +616,7 @@ extern "C" int modkit_export(const char* disc, const char* request) {
         auto selection = parse_selection(target);
         auto model = load_model(disc, selection);
         auto name = fs::path(selection.asset).filename().string();
-        output /= name + selection.suffix + ".glb";
+        if (scratch) output /= name + selection.suffix + ".glb";
         if (stance) {
             if (!selection.skinned() || name.size()!=4 || name.front()!='P')
                 throw std::runtime_error("motion requires a racer model");
@@ -559,9 +626,9 @@ extern "C" int modkit_export(const char* disc, const char* request) {
             if (!modkit_unpack(disc,motion_asset.c_str(),&bytes,&length))
                 throw std::runtime_error("motion archive not found on disc");
             auto motion=read_motion({{bytes,length}},clip,model.bones.size());
-            output=output.parent_path()/(name+"-motion-"+stance+std::to_string(clip)+".glb");
+            if (scratch) output=output.parent_path()/(name+"-motion-"+stance+std::to_string(clip)+".glb");
             Glb{}.save(output,model,true,&motion);
-        } else Glb{}.save(output, model, selection.skinned());
+        } else Glb{}.save(output, model, selection.skinned(), nullptr, selection.node >= 0 && !selection.exclude);
         return 0;
     } catch (const std::exception& error) {
         fprintf(stderr, "[export] %s\n", error.what());
@@ -579,7 +646,7 @@ extern "C" int modkit_query(const char* disc, const char* request) {
         std::string_view id = value.substr(comma+1);
         if (id.empty() || id.size() > 40 || id.find_first_not_of("0123456789-") != std::string_view::npos)
             throw std::runtime_error("invalid preview request ID");
-        output = export_dir("build/modkit") / ("query-" + std::string(id) + ".bin");
+        output = local_directory(L"build/modkit-test") / ("query-" + std::string(id) + ".bin");
         std::ofstream out(output, std::ios::binary | std::ios::trunc);
         out.exceptions(std::ios::failbit | std::ios::badbit);
         std::string_view target = value.substr(0, comma);

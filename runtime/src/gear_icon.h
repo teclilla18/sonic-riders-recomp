@@ -24,12 +24,16 @@ struct Mesh {
     const char* alpha;
     bool gear = false;
     std::vector<Vertex> vertices;
+    bool hidden = false;
+    int hand_pose = -1;
+    char hand_side = 0;
 };
 
 struct Bone {
     int parent;
     Matrix inverse_bind;
     Vec3 euler;
+    uint32_t flags;
 };
 
 struct Texture {

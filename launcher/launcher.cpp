@@ -20,6 +20,7 @@
 #include <dxgi.h>
 #include <shellapi.h>
 #include <shobjidl.h>
+#include <shlobj.h>
 #include <winioctl.h>
 #include <wincodec.h>
 #include <d2d1_3.h>
@@ -1633,6 +1634,8 @@ enum class ModelJob { None, Catalog, Preview, Export };
 Child g_model_child;
 ModelJob g_model_job = ModelJob::None;
 std::wstring g_model_disc, g_model_reply;
+std::filesystem::path g_export_pending, g_export_saved;
+std::string g_gear_titles[100];
 std::string g_model_selected, g_model_message, g_model_loaded;
 std::vector<std::string> g_model_chars, g_model_gear, g_model_stages;
 bool g_browse_stages, g_stage_visuals;
@@ -1655,11 +1658,26 @@ const char* racer_title(char racer) {
     return "Racer";
 }
 
+unsigned gear_suffix(const std::string& id);
+
+std::string stage_title(const std::string& asset) {
+    static constexpr const char* names[] = {
+        "Metal City","Splash Canyon","Egg Factory","Green Cave","Sand Ruins","Babylon Garden",
+        "Digital Dimension","SEGA Carnival","Night Chase","Red Canyon","Ice Factory","White Cave",
+        "Dark Desert","Sky Road","Babylon Guardian","SEGA Illusion"
+    };
+    int index = atoi(asset.c_str()+6);
+    return index>=1 && index<=int(std::size(names)) ? names[index-1] : "";
+}
+
 std::string model_label(const std::string& asset) {
-    if (asset.rfind("stage/",0)==0)
-        return asset=="stage/1" ? "Metal City" : "Stage " + asset.substr(6);
+    if (asset.rfind("stage/",0)==0) {
+        auto name=stage_title(asset);
+        return name.empty() ? "Unnamed stage ("+asset.substr(6)+")" : name;
+    }
     if (g_browse_gear) {
-        return "Disc model " + asset.substr(2);
+        const auto& name = g_gear_titles[gear_suffix(asset)];
+        return name.empty() ? "Unnamed gear" : name;
     }
     std::string name = racer_title(asset[1]);
     if (name == "Racer") name += std::string(" ") + asset[1];
@@ -1671,6 +1689,37 @@ void model_notice(const char* text, bool error = false) {
     g_model_bad = error;
 }
 
+std::filesystem::path model_export_path(const std::string& request) {
+    std::string name=model_label(g_model_selected);
+    if (g_browse_stages) {
+        name=stage_title(g_model_selected);
+        if (name.empty()) return {};
+        return std::filesystem::path("Exports/Stages") /
+            (name+(g_stage_visuals ? ".glb" : " - Collision.glb"));
+    }
+    if (g_browse_gear) {
+        if (g_gear_titles[gear_suffix(g_model_selected)].empty()) return {};
+        return std::filesystem::path("Exports/Gear")/(name+".glb");
+    }
+    if (std::string_view(racer_title(g_model_selected[1])) == "Racer") return {};
+    auto base=std::filesystem::path("Exports/Characters");
+    if (request.find("#motion=")==std::string::npos) return base/(name+".glb");
+    static constexpr const char* sets[]={"Bike","Board","Opa Opa","Skates"};
+    return base/name/"animations"/(std::string(sets[g_motion_stance])+" - Clip "+std::to_string(g_motion_clip)+".glb");
+}
+
+void reveal_model_export() {
+    if (!g_export_saved.empty() && exists(g_export_saved.wstring())) {
+        PIDLIST_ABSOLUTE item=nullptr;
+        if (SUCCEEDED(SHParseDisplayName(g_export_saved.c_str(),nullptr,&item,0,nullptr))) {
+            HRESULT result=SHOpenFolderAndSelectItems(item,0,nullptr,0);
+            CoTaskMemFree(item);
+            if (SUCCEEDED(result)) return;
+        }
+        open_in_explorer(g_export_saved.parent_path().wstring());
+    } else if (is_dir(path(L"Exports"))) open_in_explorer(path(L"Exports"));
+}
+
 bool start_model_job(ModelJob job, const std::string& request) {
     if (g_model_job != ModelJob::None || g_model_disc.empty()) return false;
     std::wstring exe = path(L"build\\host-mingw\\sonicriders.exe");
@@ -1680,12 +1729,19 @@ bool start_model_job(ModelJob job, const std::string& request) {
     }
     bool exporting = job == ModelJob::Export;
     std::wstring value = widen(request);
-    if (exporting) value += L",build/modkit";
-    else {
+    if (exporting) {
+        auto destination=model_export_path(request);
+        if (destination.empty()) {
+            model_notice("This model has no verified export name.",true);
+            return false;
+        }
+        g_export_pending=std::filesystem::path(g_root)/destination;
+        value += L"," + destination.generic_wstring();
+    } else {
         static unsigned serial;
         std::wstring token = std::to_wstring(GetCurrentProcessId()) + L"-" +
                              std::to_wstring(GetTickCount64()) + L"-" + std::to_wstring(++serial);
-        g_model_reply = path(L"build\\modkit\\") + L"query-" + token + L".bin";
+        g_model_reply = path(L"build\\modkit-test\\") + L"query-" + token + L".bin";
         value += L"," + token;
     }
     if (!start_child(g_model_child, qpath(exe) + L" " + qpath(g_model_disc),
@@ -1722,6 +1778,7 @@ void clear_gear_names() {
         if (tex.srv) tex.srv->Release();
         tex = {};
     }
+    for(auto& title:g_gear_titles) title.clear();
 }
 
 void load_gear_name(const std::string& row) {
@@ -1745,6 +1802,8 @@ void read_model_catalog() {
     auto ids = split_lines(read_text(file));
     for (const auto& row : ids) {
         load_gear_name(row);
+        if (row.size()>3 && row[0]=='G' && row[1]>='0' && row[1]<='9' && row[2]>='0' && row[2]<='9')
+            g_gear_titles[(row[1]-'0')*10+row[2]-'0']=row.substr(3);
         if (row.rfind("stage/",0)==0 && row.size()>6 && row.size()<=9 &&
             row.find_first_not_of("0123456789",6)==std::string::npos) g_model_stages.push_back(row);
     }
@@ -1805,10 +1864,18 @@ void finish_model_job() {
         DeleteFileW(g_model_reply.c_str());
         g_model_reply.clear();
     }
+    if (job==ModelJob::Export) {
+        ok=ok && exists(g_export_pending.wstring());
+        if (ok) g_export_saved=g_export_pending;
+        g_export_pending.clear();
+    }
     if (!ok) model_notice(job == ModelJob::Catalog ? "No compatible racer models found. Choose your GameCube ISO."
-                               : job == ModelJob::Export ? "Could not save the GLB in build/modkit."
+                               : job == ModelJob::Export ? "Could not save the GLB in Exports."
                                : "This model pack could not be decoded.", true);
-    else model_notice(job == ModelJob::Export ? "Saved in build/modkit." : "");
+    else if (job==ModelJob::Export) {
+        auto status="Saved "+narrow(g_export_saved.filename().wstring());
+        model_notice(status.c_str());
+    } else model_notice("");
 }
 
 void scan_model_disc(const std::wstring& disc) {
@@ -1847,9 +1914,9 @@ void page_models(float width) {
     if (!g_model_scanned) {
         if (g_model_test) {
             std::string_view test=g_model_test;
-            g_browse_gear = test=="gear";
-            g_browse_stages = test=="stage" || test=="visuals";
-            g_stage_visuals = test=="visuals";
+            g_browse_gear = test=="gear" || test=="gear-export";
+            g_browse_stages = test=="stage" || test=="visuals" || test=="stage-export";
+            g_stage_visuals = test=="visuals" || test=="stage-export";
         }
         scan_model_disc(g_ready.disc_path);
     }
@@ -1920,7 +1987,7 @@ void page_models(float width) {
     if (ImGui::Button("Reset view")) modkit_viewer::reset_camera();
     ImGui::EndDisabled();
     ImGui::SameLine();
-    if (is_dir(path(L"build\\modkit")) && ImGui::Button("Open exports")) open_in_explorer(path(L"build\\modkit"));
+    if (is_dir(path(L"Exports")) && ImGui::Button("Open exports")) reveal_model_export();
     if (preview && g_browse_stages) {
         ImGui::BeginDisabled(g_model_job != ModelJob::None);
         if (ImGui::Checkbox("Visual geometry", &g_stage_visuals)) select_model(g_model_selected);
@@ -1946,6 +2013,10 @@ void page_models(float width) {
     }
     if (!g_model_message.empty()) {
         ImGui::TextColored(g_model_bad ? ImVec4(1,.60f,.48f,1) : kDim, "%s", g_model_message.c_str());
+        if (g_model_message.rfind("Saved ",0)==0) {
+            ImGui::SameLine();
+            if (ImGui::SmallButton("Open folder")) reveal_model_export();
+        }
     } else if (preview) {
         ImGui::TextDisabled("Drag to rotate. Scroll to zoom.");
     }
@@ -1967,7 +2038,9 @@ void page_models(float width) {
         static bool acted;
         if (preview && !acted) {
             acted = true;
-            if (std::string_view(g_model_test) == "export") start_model_job(ModelJob::Export, model_request());
+            std::string_view test=g_model_test;
+            if (test=="export" || test=="gear-export" || test=="stage-export")
+                start_model_job(ModelJob::Export,model_request());
             if (std::string_view(g_model_test) == "orbit") {
                 modkit_viewer::orbit(90, 34);
                 modkit_viewer::zoom(2);
