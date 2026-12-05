@@ -120,6 +120,13 @@ tucks the heel only while the knee drives through; the reach pulls back into the
   the line between the shoulders matches the game's preview (he faces the viewer like the stock racer and sways with
   it), lifts him so the lower ankle is at the game's ankle height (standing where the stock racer stands on his board)
   and puts the hips over the game's hips. `SR_RRRUN_MENULOG=1` logs the turn.
+- Race intro and start (2026-12-05, user feedback round 3): in the intro scene (not the race scene: the race scene
+  opens on animation 86) the Shoes play the game's own intro motion with the gear hidden (`native_skate_pose`). In the
+  race scene, while the countdown runs, the start stance is a sprinter's crouch: `start_lean` (82 extra degrees),
+  `start_hips` (0.14 lower), `start_front` / `start_back` (feet 0.27 ahead / 0.92 behind the hips, leg lengths), both
+  hands planted on the ground by two-bone IK (`start_hands`, `start_hands_out`), knees pointed forward, head up.
+  `SR_RRRUN_MENUREADY=1` shows the stance in Player Entry (with `SR_RRRUN_YAW` for other sides); `SR_RRRUN_LOG=2`
+  logs scene, stance weight and lean every 30 steps.
 - Head seam (fixed 2026-12-05): the meshes the game skins on the CPU (the back quills, multi-bone) are drawn with the
   model's own matrix, which equals the root node's game matrix. The rigid-part matcher (`rr_anim_draw`, list `rg`)
   took that load for the root and moved those meshes a second time by our body offset: the quills split from the

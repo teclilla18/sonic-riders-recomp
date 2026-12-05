@@ -109,7 +109,8 @@ to 8 KB). "PC" = desktop build only. Details: grep the variable in this file and
 
 **Render-only animation and camera (rr-anim, docs/notes/speed-shoes.md)**
 - `SR_RRANIM=1`: the first racer drawn with our pose (render only). `SR_RRRUN=0` game pose + test edits only;
-  `SR_RRRUN_SPEED=<km/h>`, `SR_RRRUN_YAW=<deg>` (side views), `SR_RRRUN_SPEEDS="frame:kmh,..."` (speed keyframes on presented frames, linear) and `SR_RRRUN_YAWS="frame:deg,..."` (held) for one-run gait sweeps, `SR_RRRUN_LOG=1` (=2: racer 0's state / animation changes); `SR_RRRUN_MENULOG=1` (Player Entry turn);
+  `SR_RRRUN_SPEED=<km/h>`, `SR_RRRUN_YAW=<deg>` (side views), `SR_RRRUN_SPEEDS="frame:kmh,..."` (speed keyframes on presented frames, linear) and `SR_RRRUN_YAWS="frame:deg,..."` (held) for one-run gait sweeps, `SR_RRRUN_LOG=1` (=2: racer 0's state / animation changes); `SR_RRRUN_MENULOG=1` (Player Entry turn); `SR_RRRUN_MENUREADY=1` (the start stance in Player Entry);
+  `SR_CAMERA_SIDE=<dist>[,<camera height>[,<aim height>]]` (side camera, body heights);
   `SR_RRANIM_HIDE=<node>` (that subtree drawn at zero size), `SR_RRANIM_GAMENODES=a-b,c[:tqs]` (those nodes take the
   game's local translation / rotation / scale: find which part of our pose causes a defect); `SR_RRANIM_ROT="node:x,y,z;..."`,
   `SR_RRANIM_HIDE="a,b"`; `SR_RRANIM_STATS=1` (replaced-matrix counters), `SR_RRANIM_CHECK=1` (self-test),

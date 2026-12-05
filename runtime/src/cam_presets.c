@@ -15,6 +15,7 @@
  * preset N (for tests). Off by default while this is a development aid. Only in races with one
  * view (split screen keeps the game's cameras). The game still culls with its own camera: far presets may show
  * an object popping in at the edges. */
+#include <stdio.h>
 #include <math.h>
 #include <stdatomic.h>
 #include <stdint.h>
@@ -158,11 +159,16 @@ void cam_presets_racer(const float body[3], const float head[3], const float up[
         float side[3];
         rr_cross(side, up, f);
         rr_norm3(side);
-        static float dist = 0;  /* SR_CAMERA_SIDE=<body heights> (default 2; negative: the other side) */
-        if (dist == 0) { const char* e = getenv("SR_CAMERA_SIDE"); dist = e && atof(e) != 0 ? (float)atof(e) : 2.0f; }
+        /* SR_CAMERA_SIDE=<body heights>[,<camera height>[,<aim height>]] (default 2,0.1,0; negative: the other side) */
+        static float dist = 0, ch = 0.1f, th = 0;
+        if (dist == 0) {
+            const char* e = getenv("SR_CAMERA_SIDE");
+            if (e) sscanf(e, "%f,%f,%f", &dist, &ch, &th);
+            if (dist == 0) dist = 2.0f;
+        }
         for (int i = 0; i < 3; i++) {
-            c[i] = body[i] + side[i] * dist * h + up[i] * 0.1f * h;
-            t[i] = body[i];
+            c[i] = body[i] + side[i] * dist * h + up[i] * ch * h;
+            t[i] = body[i] + up[i] * th * h;
         }
     } else {
         const float* k = k_chase[g_preset];

@@ -83,6 +83,7 @@ static float ldf(uint32_t ea) {
  * one scripted run sweeps the gaits and turns the model for front / side / rear / three-quarter views. */
 unsigned long long gx_frames_presented(void);
 static const char *g_speeds, *g_yaws;
+static int g_menu_ready;
 static int key_eval(const char* s, int hold, float* out) {
     double f = (double)gx_frames_presented();
     double pf = -1, pv = 0;
@@ -119,6 +120,8 @@ static void env_init(void) {
     if (e && *e) g_force_kmh = (float)atof(e);
     g_speeds = getenv("SR_RRRUN_SPEEDS");
     g_yaws = getenv("SR_RRRUN_YAWS");
+    e = getenv("SR_RRRUN_MENUREADY");
+    g_menu_ready = e && *e == '1';
 }
 
 /* ---- Tuning: every number a player or animator may want to change, by name (2026-12-04, user: "regular people
@@ -134,7 +137,7 @@ static RrTune g_tune[] = {
     {"lean_run", "Lean (degrees forward, whole body)", "Running", 0, 70, 42},
     {"lean_sprint", "Lean (degrees forward, whole body)", "Sprinting (arms back)", 0, 80, 52},
     {"lean_boost", "Lean (degrees forward, whole body)", "Boosting", 0, 90, 74},
-    {"lean_ready", "Lean (degrees forward, whole body)", "Countdown ready stance (extra)", 0, 60, 26},
+    {"start_lean", "Race start", "Start stance (countdown): body lean forward (extra degrees)", 0, 90, 82},
     {"head_up", "Lean (degrees forward, whole body)", "Head keeps eyes on the road (0-1)", 0, 1, 0.88f},
     {"spd_walk", "When each gait starts (km/h)", "Walking swing fully in", 1, 40, 6},
     {"spd_pump_start", "When each gait starts (km/h)", "Running arms (pumping) start", 0, 150, 30},
@@ -150,7 +153,7 @@ static RrTune g_tune[] = {
     {"hip_run", "Hips and bounce", "Hips lower when running", 0, 0.4f, 0.05f},
     {"hip_sprint", "Hips and bounce", "Hips lower when sprinting", 0, 0.4f, 0.09f},
     {"hip_boost", "Hips and bounce", "Hips lower when boosting", 0, 0.4f, 0.12f},
-    {"hip_ready", "Hips and bounce", "Hips lower in the ready stance", 0, 0.4f, 0.15f},
+    {"start_hips", "Race start", "Start stance: hips lower (share of the leg)", 0, 0.7f, 0.14f},
     {"bounce_run", "Hips and bounce", "Bounce running (leg lengths)", 0, 0.3f, 0.10f},
     {"bounce_sprint", "Hips and bounce", "Bounce sprinting", 0, 0.3f, 0.04f},
     {"bounce_boost", "Hips and bounce", "Bounce boosting", 0, 0.3f, 0.03f},
@@ -182,6 +185,10 @@ static RrTune g_tune[] = {
     {"arm_fade", "Arms back (sprint and boost)", "Running swing has faded at this share of the change (0-1)", 0.05f, 1, 0.55f},
     {"arm_blend_time", "Arms back (sprint and boost)", "Change to arms back takes (seconds)", 0.05f, 2, 0.45f},
     {"ready_step", "Race start", "Ready stance starts (steps after the countdown starts; 60 = 1 s)", 0, 400, 180},
+    {"start_front", "Race start", "Start stance: front foot ahead of the hips (leg lengths)", -0.5f, 1.5f, 0.27f},
+    {"start_back", "Race start", "Start stance: back foot behind the hips (leg lengths)", 0, 1.5f, 0.92f},
+    {"start_hands", "Race start", "Start stance: hands ahead of the shoulders (leg lengths)", -0.3f, 0.6f, 0.04f},
+    {"start_hands_out", "Race start", "Start stance: hands out to the sides (leg lengths)", 0, 0.4f, 0.05f},
     {"launch_time", "Race start", "Blast-off pose lasts (seconds)", 0, 3, 1.0f},
     {"menu_jog_kmh", "Race start", "Player Entry: jogging speed shown once the shoes are confirmed (km/h)", 0, 250, 38},
     {"move_on", "Movement (offline only)", "Move only when the stick is pushed (1 = on)", 0, 1, 1},
@@ -191,13 +198,13 @@ static RrTune g_tune[] = {
 };
 enum { N_TUNE = (int)(sizeof g_tune / sizeof g_tune[0]) };
 static struct {
-    float lean_stand, lean_run, lean_sprint, lean_boost, lean_ready, head_up, spd_walk, spd_pump_start, spd_pump_end,
+    float lean_stand, lean_run, lean_sprint, lean_boost, start_lean, head_up, spd_walk, spd_pump_start, spd_pump_end,
         spd_run_full, spd_armsback_on, spd_armsback_off, spd_sprint_start, spd_sprint_end, spd_hyst, spd_stride_show,
-        hip_stand, hip_run, hip_sprint, hip_boost, hip_ready, bounce_run, bounce_sprint, bounce_boost, breath, stride,
+        hip_stand, hip_run, hip_sprint, hip_boost, start_hips, bounce_run, bounce_sprint, bounce_boost, breath, stride,
         stride_run, stride_sprint, stride_boost, cadence, cadence_run, cadence_sprint, cadence_boost, feet_stand,
         twist_run, twist_sprint, twist_boost, arm_stand_out, arm_stand_back, arm_stand_elbow, arm_walk_swing,
         arm_run_swing, arm_run_elbow, arm_back, arm_up, arm_out, arm_boost_back, arm_boost_up, arm_swing, arm_fade, arm_blend_time,
-        ready_step,
+        ready_step, start_front, start_back, start_hands, start_hands_out,
         launch_time, menu_jog_kmh, move_on, move_coast, move_brake, move_dead;
 } T;  /* the same order as g_tune */
 _Static_assert(sizeof T == sizeof(float) * N_TUNE, "g_tune and T must list the same values");
@@ -841,6 +848,9 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
         st->race_scene = anim == 86;
         st->scene_known = 1;
     }
+    /* The intro scene (the stage shots, then each racer's own intro, PC log 2026-12-05: state 1, animations 66 then
+     * 86 at step ~365): the Shoes keep Sonic's normal intro motion (user, 2026-12-05), with the gear hidden. */
+    if (shoes && !sk->menu && !st->race_scene && rstate == 1) native_skate_pose = 1;
     if (g_log >= 2 && sk->index == 0 && (rstate != st->last_state || anim != st->last_anim))
         rt_log("[rrrun] step %u (VI field %u): state %u -> %u, animation %u -> %u, %.0f km/h%s", step, vi_field_count(),
                st->last_state, rstate, st->last_anim, anim, kmh, native_skate_pose ? " (native skate pose)" : "");
@@ -867,6 +877,7 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
          * jump onto the gear. Ready stance from T.ready_step until the start run. */
         float rd = rstate == 1 && anim == 66 &&
                    (shoes ? shoes_countdown_active() : st->race_scene && (float)step >= T.ready_step) ? 1.0f : 0.0f;
+        if (sk->menu == 2 && g_menu_ready) rd = 1.0f;  /* SR_RRRUN_MENUREADY=1: the start stance in Player Entry (tests) */
         st->ready += (rd - st->ready) * (rd > st->ready ? 0.10f : 0.30f);
         st->idle_t += 1.0f / 60.0f;
         if (st->idle_t > 1000.0f) st->idle_t -= 1000.0f;
@@ -876,12 +887,15 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
         st->phase -= floorf(st->phase);
         /* torso lean (whole spine): ~40 deg running, ~50 sprinting, ~70 boosting */
         float target = RAD(T.lean_stand + (T.lean_run - T.lean_stand) * run + (T.lean_sprint - T.lean_run) * st->sprint +
-                           (T.lean_boost - T.lean_sprint) * st->boost + T.lean_ready * st->ready + 12.0f * st->launch);
+                           (T.lean_boost - T.lean_sprint) * st->boost + T.start_lean * st->ready + 12.0f * st->launch);
         st->lean += (target - st->lean) * 0.10f;
     }
     st->last_state = rstate;
     st->last_anim = anim;
     float ph = st->phase, lean = st->lean, sprint = st->sprint, bst = st->boost, rdy = smooth01(st->ready);
+    if (g_log >= 2 && sk->index == 0 && !sk->menu && step % 30 == 0)
+        rt_log("[rrrun] step %u: race scene %d, start stance %.2f, lean %.0f deg, native pose %.2f, countdown %d", step,
+               st->race_scene, rdy, lean * 57.3f, st->skate_pose_w, shoes_countdown_active());
     float armback = smooth01(st->armback);
     float skate_weight = smooth01(st->skate_pose_w);
     float skate_q[N_SONIC][4], skate_body[3];
@@ -933,7 +947,7 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
     /* a bouncy run, a flat sprint and boost; hips lower with speed (boost runs deep in the knees) */
     float bob = (T.bounce_run + (T.bounce_sprint - T.bounce_run) * sprint + (T.bounce_boost - T.bounce_sprint) * bst) *
                 (0.5f - load) * leg * amp;
-    float crouch = T.hip_stand - T.hip_run * run - T.hip_sprint * sprint - T.hip_boost * bst - T.hip_ready * rdy;
+    float crouch = T.hip_stand - T.hip_run * run - T.hip_sprint * sprint - T.hip_boost * bst - T.start_hips * rdy;
     /* standing: legs straight, a slow breath */
     bob += sinf(2 * PI_F * st->idle_t / 2.6f) * T.breath * leg * (1.0f - amp) * (1.0f - rdy);
     {
@@ -1038,9 +1052,22 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
          * arm travels down past the hip and back; the upper arm leads and the elbow straightens behind it. */
         arm_blend(du, bu, sgn, smooth01(fminf(armback * 1.25f, 1.0f)));
         arm_blend(df, bf, sgn, armback);
-        if (rdy > 0.001f) {  /* ready stance: arm A back and straight, arm B forward with the elbow bent */
-            float ru[3] = {sgn * 0.30f, -0.60f, a ? 0.70f : -0.80f};
-            float rf[3] = {a ? -sgn * 0.10f : sgn * 0.25f, a ? 0.20f : -0.55f, a ? 1.0f : -0.80f};
+        if (rdy > 0.001f) {  /* start stance (sprinter's crouch, user pictures 2026-12-05): both hands flat on the
+                              * ground just ahead of the shoulders, a little apart; the elbows give outward */
+            float off[3], sh[3], hand[3], elbow[3];
+            rr_q_rotate(off, g.wq[c0], p->t[c0 + 1]);
+            for (int i = 0; i < 3; i++) sh[i] = g.wp[c0][i] + off[i];
+            float l1 = rr_len3(p->t[c0 + 2]), l2 = rr_len3(p->t[c0 + 3]);
+            hand[0] = sh[0] + sgn * T.start_hands_out * leg;
+            hand[1] = 0.035f * leg;  /* the wrist just above the palm on the ground (model y = 0) */
+            hand[2] = sh[2] + T.start_hands * leg;
+            float pole[3] = {sgn, 0.0f, -0.4f};
+            ik_knee(sh, hand, l1, l2, pole, elbow);
+            float ru[3], rf[3];
+            for (int i = 0; i < 3; i++) {
+                ru[i] = elbow[i] - sh[i];
+                rf[i] = hand[i] - elbow[i];
+            }
             rr_norm3(ru);
             rr_norm3(rf);
             for (int i = 0; i < 3; i++) {
@@ -1069,10 +1096,11 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
             z -= lift * (0.16f * sprint + 0.36f * bst) * amp;
             y = lift * (0.78f + 0.22f * sprint + 0.09f * bst) * amp;
             toe *= amp;
-            if (rdy > 0.001f) {  /* ready stance: leg A forward and bent, leg B back on its toes */
-                z += ((l ? -0.64f : 0.30f) - z) * rdy;
-                y += ((l ? 0.08f : 0.0f) - y) * rdy;
-                toe += ((l ? -35.0f : 0.0f) - toe) * rdy;
+            if (rdy > 0.001f) {  /* start stance: leg A forward, foot flat; leg B far back on its toes */
+                float st_z = (l ? -T.start_back : T.start_front) / fmaxf(T.stride, 0.2f);
+                z += (st_z - z) * rdy;
+                y += ((l ? 0.06f : 0.0f) - y) * rdy;
+                toe += ((l ? -40.0f : 0.0f) - toe) * rdy;
             }
         }
         float stride = T.stride + T.stride_run * run + T.stride_sprint * sprint + T.stride_boost * bst;
@@ -1107,6 +1135,12 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
                     for (int i = 0; i < 3; i++) pole[i] += (rd[i] - pole[i]) * w;
                 }
             }
+        }
+        if (rdy > 0.001f) {  /* start stance: both knees forward and down (the back foot is far behind the hips) */
+            float kp[3] = {0.0f, -0.35f, 1.0f};
+            rr_norm3(kp);
+            rr_norm3(pole);
+            for (int i = 0; i < 3; i++) pole[i] += (kp[i] - pole[i]) * rdy;
         }
         ik_knee(hip, target, leg_l1, leg_l2, pole, knee);
         float d1[3] = {knee[0] - hip[0], knee[1] - hip[1], knee[2] - hip[2]};
