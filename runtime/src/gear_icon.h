@@ -8,6 +8,7 @@ typedef struct {
     float cut;               /* for automatic shoe extraction: fraction of the body height to keep */
     float dx, dz;            /* for automatic shoe extraction: stagger the shoe on the -x side */
     float fill;              /* fraction of the picture the model spans */
+    float toe_in;            /* degrees to align the feet of a splayed bind pose */
 } GearIconView;
 
 /* Zero-based indices in the converted model's NGOB sub-object and mesh-set tables. */

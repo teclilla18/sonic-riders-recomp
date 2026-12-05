@@ -15,6 +15,7 @@
 - At skate ramps, Sonic blends from his running pose into the native skate trick and back into his run after landing.
 - Fixed a crash when Sonic crosses the finish line wearing the Shoes.
 - In manual mode, Sonic stays stopped with the stick centered. Trigger inputs can steer into native drifts, and straight trigger presses still brake in Auto Accelerate.
+- The Player Entry picture shows both shoes at a matching three-quarter angle, with the heel surfaces visible.
 
 ## Running Shoes prototype (unreleased PC branch)
 

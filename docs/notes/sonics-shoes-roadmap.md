@@ -369,3 +369,7 @@ gameplay samples with the pre-effect build.
   leaves drift entry to the game, and the speed cap also yields to the native drift-dash request. The left
   and right scripted drift turns stayed above 80 km/h where the prior build reached 0 km/h. A straight trigger
   press still braked. A charged drift-dash release and physical-controller stick thresholds remain unverified.
+- Player Entry icon [visually checked, Windows]. Darkness was the framing reference. The renderer now
+  depth-tests both triangle windings so it keeps the near surfaces of mixed-winding shoe meshes. The same
+  two textures decoded in both runs. The view aligns the feet from their splayed bind pose, uses a steeper
+  three-quarter tilt, and keeps both shoes inside the card at 63% fill. This is separate from in-race seams.

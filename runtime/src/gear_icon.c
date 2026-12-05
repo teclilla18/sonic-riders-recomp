@@ -294,6 +294,27 @@ int gear_icon_render(uint32_t ea, uint32_t size, const GearIconView* view,
             for (int k = 0; k < 3; k++) { y0 = fminf(y0, sc.t[i].p[k][1]); y1 = fmaxf(y1, sc.t[i].p[k][1]); }
         ycut = y0 + view->cut * (y1 - y0);
     }
+    float center[2][2] = {{0}};
+    int samples[2] = {0};
+    if (!meshes && view->toe_in != 0.0f) {
+        for (int i = 0; i < sc.n; i++) {
+            const Tri* t = &sc.t[i];
+            if (t->p[0][1] > ycut || t->p[1][1] > ycut || t->p[2][1] > ycut) continue;
+            int left = t->p[0][0] + t->p[1][0] + t->p[2][0] < 0;
+            for (int k = 0; k < 3; k++) {
+                center[left][0] += t->p[k][0];
+                center[left][1] += t->p[k][2];
+                samples[left]++;
+            }
+        }
+        for (int side = 0; side < 2; side++) {
+            if (!samples[side]) continue;
+            center[side][0] /= samples[side];
+            center[side][1] /= samples[side];
+        }
+    }
+    const float toe_angle = view->toe_in * (3.14159265f / 180.0f);
+    const float toe_cos = cosf(toe_angle), toe_sin = sinf(toe_angle);
     int nkeep = 0;
     for (int i = 0; i < sc.n; i++) {
         Tri* t = &sc.t[i];
@@ -301,6 +322,15 @@ int gear_icon_render(uint32_t ea, uint32_t size, const GearIconView* view,
         int stagger = !meshes && t->p[0][0] + t->p[1][0] + t->p[2][0] < 0;
         for (int k = 0; k < 3; k++) {
             float m[3] = {t->p[k][0], t->p[k][1], t->p[k][2]};
+            if (samples[stagger]) {
+                float sin_yaw = stagger ? toe_sin : -toe_sin;
+                float x = m[0] - center[stagger][0], z = m[2] - center[stagger][1];
+                m[0] = center[stagger][0] + toe_cos * x + sin_yaw * z;
+                m[2] = center[stagger][1] - sin_yaw * x + toe_cos * z;
+                x = t->n[k][0]; z = t->n[k][2];
+                t->n[k][0] = toe_cos * x + sin_yaw * z;
+                t->n[k][2] = -sin_yaw * x + toe_cos * z;
+            }
             if (stagger) { m[0] += view->dx; m[2] += view->dz; }
             rot(view, m, t->p[k]);
             float nn[3];
@@ -345,7 +375,8 @@ int gear_icon_render(uint32_t ea, uint32_t size, const GearIconView* view,
             Z[k] = t->p[k][2];
         }
         float area = (X[1] - X[0]) * (Y[2] - Y[0]) - (X[2] - X[0]) * (Y[1] - Y[0]);
-        if (area <= 1e-9f) continue;  /* back face (and degenerate) */
+        /* The model can mix material cull modes. In the icon the nearer surface wins regardless of winding. */
+        if (fabsf(area) <= 1e-9f) continue;
         int x0 = (int)fmaxf(0, floorf(fminf(X[0], fminf(X[1], X[2]))));
         int x1 = (int)fminf((float)W - 1, ceilf(fmaxf(X[0], fmaxf(X[1], X[2]))));
         int yy0 = (int)fmaxf(0, floorf(fminf(Y[0], fminf(Y[1], Y[2]))));

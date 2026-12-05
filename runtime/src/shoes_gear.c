@@ -432,7 +432,9 @@ static void sheet_preload(Cpu* c) {
     rt_log("[shoes] PS00 unpacked by the game's decompressor: %u of %u bytes (returned %u)", done, out, g.r[3]);
     if (done != out) return;
     /* the pair of shoes from his model, at a three-quarter angle like the built-in gear pictures */
-    static const GearIconView k_view = {-60.0f, 20.0f, 12.0f, 0.21f, 0.05f, -0.18f, 0.60f};
+    static const GearIconView k_view = {.yaw = -52.0f, .pitch = 32.0f, .roll = 10.0f,
+                                       .cut = 0.21f, .dx = -0.075f, .dz = -0.105f,
+                                       .fill = 0.63f, .toe_in = 13.0f};
     if (gear_icon_render(PRE_DST, out, &k_view, NULL, 0, g_pic, PIC_W, PIC_H)) {
         g_sheet_ok = 1;
         g_art_dirty = 1;

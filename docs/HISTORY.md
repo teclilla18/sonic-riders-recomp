@@ -2991,3 +2991,9 @@ The sprint now holds the sole flat through mid-stance and tucks the recovering h
   a displayed 0 km/h. Clearing acceleration when the movement cap settles at zero held all three position
   coordinates fixed. The Shoes speed cap now yields during trigger steering and a native drift-dash request.
   Both scripted trigger turns kept moving, and straight-line braking still slowed Sonic.
+
+## 2026-12-04 - Sonic's Shoes Player Entry picture
+
+- [confirmed, visual PC check] The icon's single winding test clipped visible heel surfaces even though
+  both shoe textures decoded. Taking the nearest surface for either winding restored those surfaces. A
+  closer shoe stagger and aligned toes make the pair read at the stock skate cards' three-quarter angle.
