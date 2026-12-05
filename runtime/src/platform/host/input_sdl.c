@@ -328,6 +328,21 @@ void input_pump(void) {
             {SDL_CONTROLLER_BUTTON_B, OV_BACK}, {SDL_CONTROLLER_BUTTON_LEFTSHOULDER, OV_TAB_L},
             {SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, OV_TAB_R}, {SDL_CONTROLLER_BUTTON_Y, OV_CHAT_SPACE},
             {SDL_CONTROLLER_BUTTON_X, OV_CHAT_BACKSPACE}, {SDL_CONTROLLER_BUTTON_START, OV_CHAT_SEND}};
+#if defined(__linux__) && !defined(__ANDROID__)
+        {
+            static int quit_sent;
+            if (!quit_sent &&
+                SDL_GameControllerGetButton(g_ctl[0], SDL_CONTROLLER_BUTTON_BACK) &&
+                SDL_GameControllerGetButton(g_ctl[0], SDL_CONTROLLER_BUTTON_START)) {
+                quit_sent = 1;
+                rt_log("[input] Select+Start pressed: requesting clean exit");
+                SDL_Event qe;
+                memset(&qe, 0, sizeof qe);
+                qe.type = SDL_QUIT;
+                SDL_PushEvent(&qe);
+            }
+        }
+#endif
 #if !defined(__ANDROID__) && !defined(SR_IOS)
         if (SDL_GameControllerGetButton(g_ctl[0], SDL_CONTROLLER_BUTTON_BACK)) ov |= OV_CHAT_OPEN;
 #endif

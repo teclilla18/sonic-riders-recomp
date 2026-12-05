@@ -41,7 +41,9 @@ ap.add_argument("--llvm-mingw", default="", help="llvm-mingw folder (host, --too
 ap.add_argument("--sdl", default="", help="SDL2 development folder (host; default: build/ext/SDL2-*)")
 ap.add_argument("--devkitpro", default="", help="devkitPro folder (switch)")
 ap.add_argument("--ounce-sdk", default="", help="switch2: isolated ounce-devkit root (default: Phase 1 SDK)")
-ap.add_argument("--glslc", default="", help="switch2: shaderc glslc executable")
+ap.add_argument("--glslc", default="", help="switch2 / linux --vulkan: shaderc glslc executable")
+ap.add_argument("--vulkan", action="store_true", help="host, --toolchain linux: build with the Vulkan renderer (render_vk.c + specialized SPIR-V shaders)")
+ap.add_argument("--rpi4", action="store_true", help="host, --toolchain linux: Raspberry Pi 4 (Cortex-A72) tuning, -O3, fixed x28 guest base register")
 ap.add_argument("--imgui", default="", help="Dear ImGui v1.92.9b source folder (default: build/ext/imgui-1.92.9b; the setup downloads it)")
 ap.add_argument("--trace-loads", action="store_true", help="debug: build with the guest load tracer (SR_TRACE_LOADS, trace_loads.c) into build/<target>-trace")
 ap.add_argument("--no-base-reg", action="store_true", help="switch: keep the guest memory base out of x28 (for comparisons)")
@@ -116,8 +118,11 @@ if args.target in ("android", "ios"):
 for plat in plats:
     rt_c += sorted(os.path.relpath(p, ROOT).replace("\\", "/") for p in glob.glob(os.path.join(ROOT, plat, "*.c")))
     rt_cpp += sorted(os.path.relpath(p, ROOT).replace("\\", "/") for p in glob.glob(os.path.join(ROOT, plat, "*.cpp")))
+host_vk = args.target == "host" and args.toolchain == "linux" and args.vulkan
 if args.target in ("android", "ios"):
     rt_c = [p for p in rt_c if not p.endswith("/render_gl.c")]
+elif host_vk:
+    rt_c = [p for p in rt_c if not p.endswith("/render_gl.c")] + ["runtime/src/platform/android/render_vk.c"]
 # iOS: Objective-C glue (UIKit scene), compiled with ARC
 rt_m = sorted(os.path.relpath(p, ROOT).replace("\\", "/") for p in glob.glob(os.path.join(ROOT, "runtime/src/platform/ios/*.m"))) \
     if args.target == "ios" else []
@@ -243,14 +248,25 @@ with open(os.path.join(ROOT, "build.ninja"), "w") as f:
             n.variable("cc", cc)
             n.variable("cxx", cxx)
             hostinc = "%s -I%s -DSDL_MAIN_HANDLED -D_GNU_SOURCE -pthread" % (inc, sdl_inc)
-            n.variable("cflags", "-std=gnu11 -g " + hostinc)
-            n.variable("cxxflags", "-std=c++20 -g " + hostinc)
+            arch = ""
+            dbg = "-g "
+            if args.rpi4:
+                arch = "-mcpu=cortex-a72 -mtune=cortex-a72 "
+                dbg = ""
+                gen_flags = "-O3 -ffp-contract=off -fno-strict-aliasing -fwrapv -w"
+                if not args.no_base_reg:
+                    # keep the guest memory base in x28 (runtime/include/ppc.h): nothing we compile may use it
+                    arch += "-ffixed-x28 -DPPC_FIXED_X28 "
+                    gen_flags += " -DPPC_GEN_CODE -DPPC_BASE_X28"
+            n.variable("cflags", "-std=gnu11 %s%s%s" % (dbg, arch, hostinc))
+            n.variable("cxxflags", "-std=c++20 %s%s%s" % (dbg, arch, hostinc))
             # the program finds libSDL2 in the system (or next to itself: $ORIGIN); static C++ runtime
             # so a Steam Deck needs nothing besides SDL2 and OpenGL, which SteamOS has
             # zig's linker takes no -Map (and links its own libc++ statically anyway)
             is_zig = "zig" in os.path.basename(cxx.split()[0]) or cxx.split()[0] == "zig"
             static_rt = "" if args.shared_cxx_runtime else "-static-libstdc++ -static-libgcc "
-            n.variable("ldflags", "-g -pthread %s -ldl -lm -Wl,-rpath,'$$ORIGIN' %s" % (sdl_lib, "" if is_zig else
+            vk_lib = "-lvulkan " if host_vk else ""
+            n.variable("ldflags", "%s-pthread %s %s-ldl -lm -Wl,-rpath,'$$ORIGIN' %s" % (dbg, sdl_lib, vk_lib, "" if is_zig else
                        "%s-Wl,-Map=%s/sonicriders.map" % (static_rt, OUT)))
             sdl_dll = ""
         elif args.toolchain == "mingw":
@@ -354,21 +370,28 @@ with open(os.path.join(ROOT, "build.ninja"), "w") as f:
     # shaders: GL strings (host) or uam-compiled deko3d binaries (Switch)
     shader_src = ["runtime/shaders/gx_common.glsl", "runtime/shaders/gx_light.glsl", "runtime/shaders/gx.vert", "runtime/shaders/gx.frag",
                   "runtime/shaders/overlay.vert", "runtime/shaders/overlay.frag", "tools/embed_shaders.py"]
-    if args.target in ("android", "ios"):
-        glslc = atools.glslc if args.target == "android" else itools.glslc
-        # SPIR-V for the Vulkan backend (platform/android/render_vk.c), compiled with the NDK's glslc (iOS: shaderc's)
+    if args.target in ("android", "ios") or host_vk:
+        if host_vk:
+            glslc = cmd_path(args.glslc or shutil.which("glslc") or "", program=True)
+            if not glslc:
+                sys.exit("configure: --vulkan requires glslc (--glslc PATH or on PATH)")
+        else:
+            glslc = atools.glslc if args.target == "android" else itools.glslc
+        # SPIR-V for the Vulkan backend (platform/android/render_vk.c), compiled with glslc
         shader_h = OUT + "/gen/gx_shaders_spv.h"
         shader_src += ["runtime/shaders/vk_quad.vert", "runtime/shaders/vk_tex.frag", "runtime/shaders/vk_fill.frag",
                        "runtime/shaders/vk_touch.frag", "runtime/shaders/vk_bright.frag", "runtime/shaders/vk_blur.frag",
                        "runtime/shaders/vk_grade.frag", "runtime/shaders/vk_easu.frag", "runtime/shaders/vk_rcas.frag"]
-        n.rule("shaders", "%s tools/embed_shaders.py spv $out %s %s/shaders" % (py, glslc, OUT), description="GLSLC $out")
-        # the touch controls' pictures (android/touch_icons; order = TOUCH_IMG_* in touch_android.h)
-        icons = ["android/touch_icons/%s.png" % k for k in ("stick_base", "stick_knob", "jump_a", "boost_b", "drift_r", "tornado_lr")]
-        icons_h = OUT + "/gen/touch_icons.h"
-        n.rule("icons", "%s tools/embed_icons.py $out $in" % py, description="ICONS $out")
-        # optional: kept out of git (binary); missing -> drawn icons
-        icons = [p for p in icons if os.path.isfile(os.path.join(ROOT, p))] if all(os.path.isfile(os.path.join(ROOT, p)) for p in icons) else []
-        n.build(icons_h, "icons", icons, implicit=["tools/embed_icons.py"])
+        n.rule("shaders", "%s tools/embed_shaders.py spv %s$out %s %s/shaders" % (py, "--linux-vk " if host_vk else "", glslc, OUT), description="GLSLC $out")
+        icons_h = None
+        if not host_vk:
+            # the touch controls' pictures (android/touch_icons; order = TOUCH_IMG_* in touch_android.h)
+            icons = ["android/touch_icons/%s.png" % k for k in ("stick_base", "stick_knob", "jump_a", "boost_b", "drift_r", "tornado_lr")]
+            icons_h = OUT + "/gen/touch_icons.h"
+            n.rule("icons", "%s tools/embed_icons.py $out $in" % py, description="ICONS $out")
+            # optional: kept out of git (binary); missing -> drawn icons
+            icons = [p for p in icons if os.path.isfile(os.path.join(ROOT, p))] if all(os.path.isfile(os.path.join(ROOT, p)) for p in icons) else []
+            n.build(icons_h, "icons", icons, implicit=["tools/embed_icons.py"])
     elif args.target == "host":
         shader_h = OUT + "/gen/gx_shaders_gl.h"
         n.rule("shaders", "%s tools/embed_shaders.py gl $out" % py, description="SHADERS $out")
@@ -391,19 +414,21 @@ with open(os.path.join(ROOT, "build.ninja"), "w") as f:
                                         "runtime/shaders/gx_common.glsl", "runtime/shaders/gx_light.glsl"] + key_files,
                 variables={"in_keys": " ".join(key_files)})
         shader_h = [shader_h, spec_h]
-    elif args.target in ("android", "ios"):
+    elif args.target in ("android", "ios") or host_vk:
         # the same specialized fragment shaders as SPIR-V (keys: config/GXEE8P/shader_keys.txt + build/shaderkeys/)
         key_files = ["config/GXEE8P/shader_keys.txt"] if android_runtime_only else shader_key_files()
         spec_h = OUT + "/gen/gx_spec_spv.h"
-        n.rule("specshaders", "%s tools/gen_shaders.py --vk $out %s %s/spec $in_keys" % (py, glslc, OUT),
+        n.rule("specshaders", "%s tools/gen_shaders.py --vk %s$out %s %s/spec $in_keys" % (py, "--linux-vk " if host_vk else "", glslc, OUT),
                description="SPEC $out")
         n.build(spec_h, "specshaders", ["tools/gen_shaders.py", "tools/embed_shaders.py", "runtime/shaders/gx.frag",
                                         "runtime/shaders/gx_common.glsl", "runtime/shaders/gx_light.glsl"] + key_files,
                 variables={"in_keys": " ".join(key_files)})
-        shader_h = [shader_h, spec_h, icons_h]
+        shader_h = [shader_h, spec_h] + ([icons_h] if icons_h else [])
     else:
         shader_h = [shader_h] if shader_h else []
 
+    rt_opt = "-O3" if (args.target == "host" and args.toolchain == "linux" and args.rpi4) else "-O2"
+    rt_extra = ("%s -Wall -DSR_LINUX_VK" % rt_opt) if host_vk else ("%s -Wall" % rt_opt)
     objs = []
     for src in gen_c:
         o = "%s/obj/%s.o" % (OUT, src.replace("/", "_"))
@@ -411,7 +436,8 @@ with open(os.path.join(ROOT, "build.ninja"), "w") as f:
         objs.append(o)
     for src in rt_c:
         o = "%s/obj/%s.o" % (OUT, src.replace("/", "_"))
-        n.build(o, "cc", src, implicit=generated_headers + shader_h, variables={"extra": "-O2 -Wall"})
+        imp = generated_headers + (shader_h if os.path.basename(src).startswith("render_") else [])
+        n.build(o, "cc", src, implicit=imp, variables={"extra": rt_extra})
         objs.append(o)
     for src in rt_m:
         o = "%s/obj/%s.o" % (OUT, src.replace("/", "_"))
@@ -419,7 +445,7 @@ with open(os.path.join(ROOT, "build.ninja"), "w") as f:
         objs.append(o)
     for src in rt_cpp:
         o = "%s/obj/%s.o" % (OUT, src.replace("/", "_"))
-        n.build(o, "cxx", src, implicit=generated_headers + shader_h, variables={"extra": "-O2 -Wall"})
+        n.build(o, "cxx", src, implicit=generated_headers, variables={"extra": rt_extra})
         objs.append(o)
     # Dear ImGui (MIT, --imgui): the settings menu (runtime/src/menu.cpp)
     for src in ("imgui.cpp", "imgui_draw.cpp", "imgui_tables.cpp", "imgui_widgets.cpp"):
