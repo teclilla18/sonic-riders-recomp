@@ -823,3 +823,9 @@ h3 { font: 700 1.25rem/1.2 var(--ui); margin: 0; }
   .rr-home:not(.has-chat) .rr-chat{display:none}
   .rr-back{display:inline-flex}
 }
+/* Phones: the message box gets its own full line above the emoji / GIF / sticker / Send buttons. */
+@media (max-width:520px){
+  .race-compose-row{flex-wrap:wrap}
+  .race-app .race-input-wrap{flex:1 1 100%;order:-1}
+  .race-compose-row .race-send{margin-inline-start:auto}
+}
