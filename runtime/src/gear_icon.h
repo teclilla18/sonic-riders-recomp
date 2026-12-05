@@ -29,6 +29,7 @@ struct Mesh {
 struct Bone {
     int parent;
     Matrix inverse_bind;
+    Vec3 euler;
 };
 
 struct Texture {
@@ -44,7 +45,7 @@ struct Model {
     std::vector<Texture> textures;
 };
 
-Model read_racer_model(std::span<const uint8_t> bytes);
+Model read_racer_model(std::span<const uint8_t> bytes, bool geometry_only = false);
 void read_racer_textures(std::span<const uint8_t> bytes, Model& model);
 
 }

@@ -38,7 +38,7 @@ The signed v0.12.1 64-bit Android No-PC installer and separate 32-bit PowerVR te
 
 ## Feature branches and other open items
 
-On `codex/modkit`, the Windows exporter produced separate GLBs for Sonic and Blue Star. Both passed local glTF validation and imported into Blender, where a joint edit deformed Sonic. The Models page now browses the disc and previews or exports supported packs. Fresh quiet Player Entry captures work via the local software OpenGL path. Animation and stage export await viewer review. See [Modding toolkit](docs/notes/modkit.md).
+On `codex/modkit`, the Windows exporter produced separate GLBs for Sonic and Blue Star. Both passed local glTF validation and imported into Blender, where a joint edit deformed Sonic. The Models page now browses the disc and previews or exports supported packs. Fresh quiet Player Entry captures work via the local software OpenGL path. Sonic’s board motion and read-only Metal City geometry and collision now export to GLB. Model replacement awaits review. See [Modding toolkit](docs/notes/modkit.md).
 
 1. **Music packs** (`claude/music-loader`, worktree `.local/music-loader`, pushed): own songs per stage
    (`mods/<pack>/music/<stage>/`, MP3/OGG/FLAC/WAV/ADX), shuffle per race, D-pad hold picks song 1-4, Music tab in

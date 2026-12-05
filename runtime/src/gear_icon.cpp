@@ -308,7 +308,7 @@ Texture read_texture(const File& f, size_t pos, unsigned index) {
 
 } // namespace
 
-Model read_racer_model(std::span<const uint8_t> bytes) {
+Model read_racer_model(std::span<const uint8_t> bytes, bool geometry_only) {
     File f{bytes};
     size_t header = 0;
     while (header + 8 <= bytes.size() && f.be32(header) != 0x4e474946u) header += 16; // NGIF
@@ -349,7 +349,10 @@ Model read_racer_model(std::span<const uint8_t> bytes) {
         inverse[15] = 1;
         for (size_t r = 0; r < 3; ++r)
             for (size_t c = 0; c < 4; ++c) inverse[4*c+r] = f.f32(node+48+4*(4*r+c));
-        result.bones.push_back({parent, inverse});
+        Vec3 euler{};
+        for (size_t axis = 0; axis < 3; ++axis)
+            euler[axis] = int32_t(f.be32(node+24+4*axis)) * (6.28318530718f/65536);
+        result.bones.push_back({parent, inverse, euler});
     }
     size_t total_vertices = 0;
     for (unsigned s = 0; s < nsub; ++s) {
@@ -372,7 +375,7 @@ Model read_racer_model(std::span<const uint8_t> bytes) {
                 gear_node = node;
                 gear_radius = radius;
             }
-            int texture = material_texture(f, mats+8*mat);
+            int texture = geometry_only ? -1 : material_texture(f, mats+8*mat);
             if (texture < -1 || texture >= int(nt)) throw std::runtime_error("invalid GX texture reference");
             unsigned blend = f.be32(group) & 0xff;
             Mesh& mesh = result.meshes.emplace_back(Mesh{node, texture,

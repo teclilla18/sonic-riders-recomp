@@ -2840,3 +2840,7 @@ edits, builds, log deletion, rollout or release changes during this handoff.
 ## 2026-12-05 · Stock catalog coverage
 
 The Models page uses the disc gear-name sprites and supports Amy’s legacy indexed mesh. The Windows build exported Sonic, Amy and Blue Star with zero glTF validation errors or warnings.
+
+## 2026-12-05 · Skeletal motion and stage viewing
+
+- Exported a native Sonic board clip, Metal City static geometry, and Metal City collision. The local Khronos validator reported zero errors and warnings, and Blender verified animated mesh deformation. Both stage views ran in the minimized launcher.

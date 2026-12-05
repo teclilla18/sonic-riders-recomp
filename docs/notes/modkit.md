@@ -8,7 +8,15 @@ The Windows game executable has a hidden exporter for racer model packs from the
 
 Set `SR_EXPORT=<asset>,build/modkit`, where `<asset>` is a path in the disc filesystem. Optionally add `#node=N` to export just the geometry assigned to a node, or `#without-node=N` to export the rigged model with that geometry omitted. Use `#racer` or `#gear` for the same automatic split used by the launcher. The exit code is 0 on success and 2 for an invalid request or an unsupported pack. The GLB embeds the textures and includes the bind-pose skin for a rigged export.
 
-Open the result with Blender's glTF importer. Keep GLBs, validation reports, and reference captures in the ignored `build/modkit/` directory. The initial format support covers indexed GX racer meshes, their rigid and weighted skinning, and non-paletted textures. Materials use the base texture and the geometry group's alpha mode. Animation clips, stages, and importing edited GLBs are later phases.
+Open the result with Blender's glTF importer. Keep GLBs, validation reports, and reference captures in the ignored `build/modkit/` directory. The initial format support covers indexed GX racer meshes, their rigid and weighted skinning, and non-paletted textures. Materials use the base texture and the geometry group's alpha mode. Importing edited GLBs is reserved for a later phase.
+
+## Animation and stage viewing
+
+In **Models**, select a character, choose the gear motion set and clip number, and click **Export animation**. Open the result in Blender and play the imported action. The exporter reads the disc's node translations, rotations and scales and samples them at twice the source frame rate. Visibility, events and non-skeletal tracks are outside this export.
+
+Under **Stages**, select an archive for an orbitable collision preview. Turn on **Visual geometry** to inspect supported static meshes. **Export GLB** saves the current view for inspection in Blender. Stage visuals are currently untextured, and some archives only provide a collision preview.
+
+The equivalent worker requests are `SR_EXPORT=<racer>#motion=<set><index>,build/modkit` and `SR_EXPORT=stage/<number>,build/modkit`. Sets use B for bike, O for board, P for Opa Opa, and S for skates. Add `/visuals` to a stage request for the static geometry view.
 
 ## Fresh reference captures
 

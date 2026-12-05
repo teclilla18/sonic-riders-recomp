@@ -2,6 +2,8 @@
 #include "modkit.h"
 #include "modkit_preview.h"
 #include "modkit_archive.h"
+#include "modkit_motion.h"
+#include "modkit_stage.h"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -76,6 +78,47 @@ Matrix inverse(const Matrix& a) {
         m[12+r] = -(m[r]*a[12] + m[4+r]*a[13] + m[8+r]*a[14]);
     return m;
 }
+
+struct LocalPose {
+    Vec3 translation, scale;
+    Quat rotation;
+};
+
+LocalPose local_pose(const Matrix& m) {
+    LocalPose pose{{m[12],m[13],m[14]}, {}, {}};
+    Matrix r = m;
+    for (size_t col=0;col<3;++col) {
+        size_t k=4*col;
+        pose.scale[col]=std::sqrt(m[k]*m[k]+m[k+1]*m[k+1]+m[k+2]*m[k+2]);
+        if (!(pose.scale[col]>0)) throw std::runtime_error("invalid bind scale");
+        for (size_t i=0;i<3;++i) r[k+i] /= pose.scale[col];
+    }
+    auto& q=pose.rotation;
+    const float trace=r[0]+r[5]+r[10];
+    if (trace>0) {
+        float s=2*std::sqrt(1+trace);
+        q={(r[6]-r[9])/s,(r[8]-r[2])/s,(r[1]-r[4])/s,s/4};
+    } else {
+        unsigned i=r[5]>r[0] ? 1 : 0;
+        if (r[10]>r[5*i]) i=2;
+        unsigned j=(i+1)%3,k=(i+2)%3;
+        float s=2*std::sqrt(std::max(0.f,1+r[5*i]-r[5*j]-r[5*k]));
+        if (!(s>0)) throw std::runtime_error("invalid bind rotation");
+        q[i]=s/4;
+        q[j]=(r[4*i+j]+r[4*j+i])/s;
+        q[k]=(r[4*i+k]+r[4*k+i])/s;
+        q[3]=(r[4*j+k]-r[4*k+j])/s;
+    }
+    q=normalized(q);
+    return pose;
+}
+
+Matrix bind_local(const Model& model, size_t i) {
+    Matrix world = inverse(model.bones[i].inverse_bind);
+    int parent = model.bones[i].parent;
+    return parent < 0 ? world : multiply(model.bones[parent].inverse_bind,world);
+}
+
 
 struct Glb {
     std::vector<uint8_t> binary;
@@ -153,7 +196,7 @@ struct Glb {
         return result + "},\"material\":" + std::to_string(materials.size()-1) + "}";
     }
 
-    std::string rig(const Model& model, std::vector<int>& roots, std::vector<std::string>& nodes) {
+    std::string rig(const Model& model, std::vector<int>& roots, std::vector<std::string>& nodes, bool animated) {
         std::vector<std::vector<int>> children(model.bones.size());
         std::vector<Matrix> binds;
         std::vector<int> joints;
@@ -165,10 +208,13 @@ struct Glb {
             binds.push_back(model.bones[i].inverse_bind);
         }
         for (size_t i = 0; i < binds.size(); ++i) {
-            int parent = model.bones[i].parent;
-            Matrix local = inverse(binds[i]);
-            if (parent >= 0) local = multiply(binds[parent], local);
-            std::string node = "{\"name\":\"Joint " + std::to_string(i) + "\",\"matrix\":" + numbers(local);
+            Matrix local = bind_local(model,i);
+            std::string node = "{\"name\":\"Joint " + std::to_string(i) + "\"";
+            if (animated) {
+                auto rest=local_pose(local);
+                node += ",\"translation\":"+numbers(rest.translation)+",\"rotation\":"+numbers(rest.rotation)+
+                        ",\"scale\":"+numbers(rest.scale);
+            } else node += ",\"matrix\":" + numbers(local);
             if (!children[i].empty()) node += ",\"children\":" + numbers(children[i]);
             nodes.push_back(node + '}');
         }
@@ -176,7 +222,70 @@ struct Glb {
             + attribute(binds, 5126, "MAT4", {}, 0) + "}]";
     }
 
-    void save(const fs::path& file, const Model& model, bool skin) {
+    std::string animation(const Model& model,const Motion& motion) {
+        std::vector<std::string> samplers, channels;
+        unsigned frames = unsigned(std::ceil((motion.last-motion.first)*2));
+        std::vector<float> times;
+        for (unsigned i=0;i<=frames;++i)
+            times.push_back((motion.last-motion.first)*i/frames/motion.rate);
+        std::string input = attribute(times,5126,"SCALAR",
+            ",\"min\":[0],\"max\":"+numbers(std::array{times.back()}),0);
+        for (unsigned joint=0;joint<model.bones.size();++joint) {
+            std::vector<const MotionTrack*> tracks;
+            unsigned mask=0;
+            for (const auto& t:motion.tracks)
+                if (t.joint==joint) { tracks.push_back(&t); mask|=t.mask; }
+            if (tracks.empty()) continue;
+            auto rest=local_pose(bind_local(model,joint));
+            auto base_angles=model.bones[joint].euler;
+            std::array<int,3> order{0,1,2}, trial=order;
+            float score=-1;
+            do {
+                float match=std::abs(dot(rest.rotation,euler_rotation(base_angles,trial)));
+                if (match>score+1e-5f) { score=match; order=trial; }
+            } while (std::next_permutation(trial.begin(),trial.end()));
+            Quat base=euler_rotation(base_angles,order);
+            Quat correction=qmul(rest.rotation,{-base[0],-base[1],-base[2],base[3]});
+            std::vector<Vec3> translations, scales;
+            std::vector<Quat> rotations;
+            for (float seconds:times) {
+                float frame=motion.first+seconds*motion.rate;
+                Vec3 translation=rest.translation, scale=rest.scale, angles=base_angles;
+                Quat rotation{};
+                bool has_quat=false;
+                for (const auto* track:tracks) {
+                    Quat value=track->at(frame);
+                    if (track->mask==0x4000) { rotation=value; has_quat=true; continue; }
+                    unsigned component=0;
+                    for (unsigned axis=0;axis<3;++axis) {
+                        if (track->mask&(0x100u<<axis)) translation[axis]=value[component++];
+                        if (track->mask&(0x800u<<axis)) angles[axis]=value[component++];
+                        if (track->mask&(0x8000u<<axis)) scale[axis]=value[component++];
+                    }
+                }
+                if (!has_quat) rotation=normalized(qmul(correction,euler_rotation(angles,order)));
+                if (!rotations.empty()&&dot(rotations.back(),rotation)<0)
+                    for (auto& x:rotation) x=-x;
+                translations.push_back(translation);
+                scales.push_back(scale);
+                rotations.push_back(rotation);
+            }
+            auto emit=[&](const char* path,const std::string& output){
+                channels.push_back("{\"sampler\":"+std::to_string(samplers.size())+
+                    ",\"target\":{\"node\":"+std::to_string(joint+1)+",\"path\":\""+path+"\"}}");
+                samplers.push_back("{\"input\":"+input+",\"output\":"+output+",\"interpolation\":\"LINEAR\"}");
+            };
+            if (mask&0x700) emit("translation",attribute(translations,5126,"VEC3",{},0));
+            if (mask&0x7800) emit("rotation",attribute(rotations,5126,"VEC4",{},0));
+            if (mask&0x38000) emit("scale",attribute(scales,5126,"VEC3",{},0));
+        }
+        if (channels.empty()) throw std::runtime_error("motion has no supported bone channels");
+        return ",\"animations\":[{\"name\":\"Racer motion\",\"channels\":"+array(channels)+
+            ",\"samplers\":"+array(samplers)+"}]";
+    }
+
+
+    void save(const fs::path& file, const Model& model, bool skin, const Motion* motion = nullptr) {
         std::vector<std::string> primitives;
         std::vector<int> image_indices(model.textures.size(), -1);
         for (const auto& mesh : model.meshes) {
@@ -193,11 +302,12 @@ struct Glb {
 
         std::vector<int> roots{0};
         std::vector<std::string> nodes{skin ? "{\"mesh\":0,\"skin\":0}" : "{\"mesh\":0}"};
-        std::string skin_json = skin ? rig(model, roots, nodes) : "";
+        std::string skin_json = skin ? rig(model, roots, nodes, motion != nullptr) : "";
         std::string json = "{\"asset\":{\"version\":\"2.0\",\"generator\":\"Riders Rebuilt\"},\"scene\":0,\"scenes\":[{\"nodes\":"
             + numbers(roots) + "}],\"nodes\":" + array(nodes) + skin_json
             + ",\"meshes\":[{\"primitives\":" + array(primitives) + "}]"
             + ",\"materials\":" + array(materials);
+        if (motion) json += animation(model,*motion);
         if (!images.empty()) json += ",\"images\":" + array(images) + ",\"textures\":" + array(textures);
         while (binary.size() % 4) binary.push_back(0);
         json += ",\"bufferViews\":" + array(views) + ",\"accessors\":" + array(accessors)
@@ -303,6 +413,18 @@ Model load_model(const char* disc, Selection& selection) {
     return model;
 }
 
+Model load_stage(const char* disc,std::string_view stage) {
+    const bool visuals = stage.ends_with("/visuals");
+    if (visuals) stage.remove_suffix(8);
+    if (stage.empty() || stage.size()>3 || stage.find_first_not_of("0123456789")!=std::string_view::npos)
+        throw std::runtime_error("invalid stage ID");
+    const uint8_t* data;
+    size_t length;
+    if (!modkit_unpack(disc,std::string(stage).c_str(),&data,&length))
+        throw std::runtime_error("could not unpack stage archive");
+    return visuals ? stage_visuals({{data,length}}) : stage_collision({{data,length}});
+}
+
 void silence() {
     if (_putenv_s("SR_MINIMIZED", "1") || _putenv_s("SR_NOAUDIO", "1") || _putenv_s("SR_NOGAMEPADS", "1"))
         throw std::runtime_error("could not set export environment");
@@ -402,11 +524,44 @@ extern "C" int modkit_export(const char* disc, const char* request) {
         if (comma == std::string_view::npos)
             throw std::runtime_error("use SR_EXPORT=<asset>,build/modkit");
         fs::path output = export_dir(asset.substr(comma+1));
-        auto selection = parse_selection(asset.substr(0, comma));
+        std::string_view target=asset.substr(0,comma);
+        if (target.starts_with("stage/")) {
+            auto stage=target.substr(6);
+            auto model=load_stage(disc,stage);
+            const bool visuals = stage.ends_with("/visuals");
+            if (visuals) stage.remove_suffix(8);
+            Glb{}.save(output/("stage-"+std::string(stage)+(visuals ? "-visuals.glb" : "-collision.glb")),model,false);
+            return 0;
+        }
+        size_t at=target.find("#motion=");
+        unsigned clip=0;
+        char stance=0;
+        if (at!=std::string_view::npos) {
+            auto spec=target.substr(at+8);
+            if (spec.size()<2 || std::string_view("BOPS").find(spec.front())==std::string_view::npos)
+                throw std::runtime_error("use #motion=<B/O/P/S><clip index>");
+            stance=spec.front();
+            auto [end,error]=std::from_chars(spec.data()+1,spec.data()+spec.size(),clip);
+            if (error!=std::errc{} || end!=spec.data()+spec.size())
+                throw std::runtime_error("invalid motion clip index");
+            target=target.substr(0,at);
+        }
+        auto selection = parse_selection(target);
         auto model = load_model(disc, selection);
         auto name = fs::path(selection.asset).filename().string();
         output /= name + selection.suffix + ".glb";
-        Glb{}.save(output, model, selection.skinned());
+        if (stance) {
+            if (!selection.skinned() || name.size()!=4 || name.front()!='P')
+                throw std::runtime_error("motion requires a racer model");
+            std::string motion_asset=name.substr(0,2)+stance;
+            const uint8_t* bytes;
+            size_t length;
+            if (!modkit_unpack(disc,motion_asset.c_str(),&bytes,&length))
+                throw std::runtime_error("motion archive not found on disc");
+            auto motion=read_motion({{bytes,length}},clip,model.bones.size());
+            output=output.parent_path()/(name+"-motion-"+stance+std::to_string(clip)+".glb");
+            Glb{}.save(output,model,true,&motion);
+        } else Glb{}.save(output, model, selection.skinned());
         return 0;
     } catch (const std::exception& error) {
         fprintf(stderr, "[export] %s\n", error.what());
@@ -434,6 +589,8 @@ extern "C" int modkit_query(const char* disc, const char* request) {
             };
             if (!modkit_catalog(disc, add, &out)) throw std::runtime_error("could not read the disc catalog");
             write_gear_names(disc, out);
+        } else if (target.starts_with("stage/")) {
+            write_preview(out,load_stage(disc,target.substr(6)));
         } else {
             auto selection = parse_selection(target);
             auto model = load_model(disc, selection);

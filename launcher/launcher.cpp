@@ -1634,7 +1634,9 @@ Child g_model_child;
 ModelJob g_model_job = ModelJob::None;
 std::wstring g_model_disc, g_model_reply;
 std::string g_model_selected, g_model_message, g_model_loaded;
-std::vector<std::string> g_model_chars, g_model_gear;
+std::vector<std::string> g_model_chars, g_model_gear, g_model_stages;
+bool g_browse_stages, g_stage_visuals;
+int g_motion_clip, g_motion_stance = 1;
 Tex g_gear_names[100];
 ULONGLONG g_model_deadline;
 bool g_model_scanned, g_model_bad, g_browse_gear;
@@ -1654,6 +1656,8 @@ const char* racer_title(char racer) {
 }
 
 std::string model_label(const std::string& asset) {
+    if (asset.rfind("stage/",0)==0)
+        return asset=="stage/1" ? "Metal City" : "Stage " + asset.substr(6);
     if (g_browse_gear) {
         return "Disc model " + asset.substr(2);
     }
@@ -1739,7 +1743,16 @@ void load_gear_name(const std::string& row) {
 void read_model_catalog() {
     std::wstring file = g_model_reply;
     auto ids = split_lines(read_text(file));
-    for (const auto& row : ids) load_gear_name(row);
+    for (const auto& row : ids) {
+        load_gear_name(row);
+        if (row.rfind("stage/",0)==0 && row.size()>6 && row.size()<=9 &&
+            row.find_first_not_of("0123456789",6)==std::string::npos) g_model_stages.push_back(row);
+    }
+    std::sort(g_model_stages.begin(),g_model_stages.end(),[](const auto& a,const auto& b) {
+        const int left=std::stoi(a.substr(6)), right=std::stoi(b.substr(6));
+        if ((left==0)!=(right==0)) return right==0;
+        return left<right;
+    });
     ids.erase(std::remove_if(ids.begin(), ids.end(), [](const std::string& id) { return !racer_pack_id(id); }), ids.end());
     // Prefer Sonic's mesh when a stock gear occurs in more than one racer pack.
     std::sort(ids.begin(), ids.end(), [](const std::string& a, const std::string& b) {
@@ -1803,6 +1816,7 @@ void scan_model_disc(const std::wstring& disc) {
     g_model_disc = disc;
     g_model_chars.clear();
     g_model_gear.clear();
+    g_model_stages.clear();
     clear_gear_names();
     g_model_loaded.clear();
     g_model_selected.clear();
@@ -1811,7 +1825,15 @@ void scan_model_disc(const std::wstring& disc) {
     if (!disc.empty()) start_model_job(ModelJob::Catalog, "catalog");
 }
 
-std::string model_request() { return g_model_selected + (g_browse_gear ? "#gear" : "#racer"); }
+const std::vector<std::string>& model_catalog() {
+    if (g_browse_stages) return g_model_stages;
+    return g_browse_gear ? g_model_gear : g_model_chars;
+}
+
+std::string model_request() {
+    if (g_browse_stages) return g_model_selected + (g_stage_visuals ? "/visuals" : "");
+    return g_model_selected + (g_browse_gear ? "#gear" : "#racer");
+}
 
 void select_model(const std::string& id) {
     g_model_selected = id;
@@ -1823,11 +1845,16 @@ void select_model(const std::string& id) {
 void page_models(float width) {
     finish_model_job();
     if (!g_model_scanned) {
-        if (g_model_test && std::string_view(g_model_test) == "gear") g_browse_gear = true;
+        if (g_model_test) {
+            std::string_view test=g_model_test;
+            g_browse_gear = test=="gear";
+            g_browse_stages = test=="stage" || test=="visuals";
+            g_stage_visuals = test=="visuals";
+        }
         scan_model_disc(g_ready.disc_path);
     }
     if (g_model_job == ModelJob::None && !g_model_bad && g_model_selected.empty()) {
-        const auto& catalog = g_browse_gear ? g_model_gear : g_model_chars;
+        const auto& catalog = model_catalog();
         if (!catalog.empty()) select_model(catalog.front());
     }
     section("MODEL VIEWER");
@@ -1845,23 +1872,26 @@ void page_models(float width) {
     float height = std::clamp(ImGui::GetContentRegionAvail().y, 380*g_dpi, 650*g_dpi);
     ImGui::BeginChild("model catalog", ImVec2(left, height), ImGuiChildFlags_Borders);
     ImGui::BeginDisabled(g_model_job != ModelJob::None);
-    if (ImGui::RadioButton("Characters", !g_browse_gear) && g_browse_gear) {
-        g_browse_gear = false;
-        if (!g_model_chars.empty()) select_model(g_model_chars.front());
-    }
+    auto change_tab = [&](bool gear, bool stage) {
+        g_browse_gear = gear;
+        g_browse_stages = stage;
+        if (!model_catalog().empty()) select_model(model_catalog().front());
+        else { g_model_selected.clear(); g_model_loaded.clear(); modkit_viewer::clear(); }
+    };
+    if (ImGui::RadioButton("Characters", !g_browse_gear && !g_browse_stages) &&
+        (g_browse_gear || g_browse_stages)) change_tab(false,false);
     ImGui::SameLine();
-    if (ImGui::RadioButton("Gear", g_browse_gear) && !g_browse_gear) {
-        g_browse_gear = true;
-        if (!g_model_gear.empty()) select_model(g_model_gear.front());
-    }
-    if (!g_browse_gear) {
+    if (ImGui::RadioButton("Gear", g_browse_gear) && !g_browse_gear) change_tab(true,false);
+    ImGui::SameLine();
+    if (ImGui::RadioButton("Stages", g_browse_stages) && !g_browse_stages) change_tab(false,true);
+    if (!g_browse_gear && !g_browse_stages) {
         ImGui::SetNextItemWidth(-1);
         ImGui::InputTextWithHint("##model filter", "Filter models", g_model_filter, sizeof g_model_filter);
     }
     ImGui::Spacing();
-    for (const auto& id : g_browse_gear ? g_model_gear : g_model_chars) {
+    for (const auto& id : model_catalog()) {
         std::string label = model_label(id);
-        if (!g_browse_gear && *g_model_filter && model_lower(label).find(model_lower(g_model_filter)) == std::string::npos)
+        if (!g_browse_gear && !g_browse_stages && *g_model_filter && model_lower(label).find(model_lower(g_model_filter)) == std::string::npos)
             continue;
         ImGui::PushID(id.c_str());
         Tex tex = g_browse_gear ? g_gear_names[gear_suffix(id)] : Tex{};
@@ -1891,6 +1921,29 @@ void page_models(float width) {
     ImGui::EndDisabled();
     ImGui::SameLine();
     if (is_dir(path(L"build\\modkit")) && ImGui::Button("Open exports")) open_in_explorer(path(L"build\\modkit"));
+    if (preview && g_browse_stages) {
+        ImGui::BeginDisabled(g_model_job != ModelJob::None);
+        if (ImGui::Checkbox("Visual geometry", &g_stage_visuals)) select_model(g_model_selected);
+        ImGui::SameLine();
+        ImGui::TextDisabled(g_stage_visuals ? "Untextured" : "Collision");
+        ImGui::EndDisabled();
+    }
+    if (preview && !g_browse_gear && !g_browse_stages) {
+        const char* stances[]={"Bike","Board","Opa Opa","Skates"};
+        ImGui::SetNextItemWidth(130*g_dpi);
+        ImGui::Combo("##motion set",&g_motion_stance,stances,4);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(105*g_dpi);
+        ImGui::InputInt("Clip",&g_motion_clip);
+        g_motion_clip=std::clamp(g_motion_clip,0,255);
+        ImGui::SameLine();
+        ImGui::BeginDisabled(g_model_job != ModelJob::None);
+        if (ImGui::Button("Export animation")) {
+            auto request=g_model_selected+"#motion="+std::string(1,"BOPS"[g_motion_stance])+std::to_string(g_motion_clip);
+            start_model_job(ModelJob::Export,request);
+        }
+        ImGui::EndDisabled();
+    }
     if (!g_model_message.empty()) {
         ImGui::TextColored(g_model_bad ? ImVec4(1,.60f,.48f,1) : kDim, "%s", g_model_message.c_str());
     } else if (preview) {

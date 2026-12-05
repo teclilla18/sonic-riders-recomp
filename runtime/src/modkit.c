@@ -33,11 +33,20 @@ int modkit_catalog(const char* disc, void (*add)(const char*, void*), void* user
         uint32_t name_offset = be32(e) & 0xffffff;
         if (name_offset >= names_size || names_size-name_offset < 5) continue;
         const char* n = names + name_offset;
-        if (n[0] != 'P' || !((n[1] >= 'A' && n[1] <= 'Z') || (n[1] >= '0' && n[1] <= '9')) ||
-            n[2] < '0' || n[2] > '9' || n[3] < '0' || n[3] > '9' || n[4] != 0) continue;
+        unsigned digits = 0;
+        while (digits < 3 && n[digits] >= '0' && n[digits] <= '9') digits++;
+        int stage = digits && n[digits] == 0 && be32(e+8) > 100000;
+        if (!stage && (n[0] != 'P' || !((n[1] >= 'A' && n[1] <= 'Z') || (n[1] >= '0' && n[1] <= '9')) ||
+            n[2] < '0' || n[2] > '9' || n[3] < '0' || n[3] > '9' || n[4] != 0)) continue;
         uint8_t header[8];
         if (be32(e+8) > 0x20 && disc_read(be32(e+4), header, sizeof header) == sizeof header &&
-            (be32(header) & ~3u) == 0x80000000u && be32(header+4)) add(n, user);
+            (be32(header) & ~3u) == 0x80000000u && be32(header+4)) {
+            if (stage) {
+                char label[10] = "stage/";
+                memcpy(label+6,n,digits);
+                add(label,user);
+            } else add(n,user);
+        }
     }
     return 1;
 }
@@ -53,11 +62,15 @@ void modkit_gear_name_ids(int* labels, int* defaults) {
 }
 
 int modkit_unpack(const char* disc, const char* name, const uint8_t** bytes, size_t* unpacked) {
-    mem_init();
-    if (!disc_open_base(disc)) return 0;
+    static int loaded;
+    if (!loaded) {
+        mem_init();
+        if (!disc_open_base(disc)) return 0;
+        load_game();
+        loaded = 1;
+    }
     uint32_t offset, size;
     if (!disc_find(name, &offset, &size)) return 0;
-    load_game();
     /* Scratch in unused MEM1 at this point, before running the game boot code. */
     enum { state = 0x806F0000u, source = 0x80700000u, dest = 0x80D00000u };
     const uint32_t source_capacity = 6u * 1024u * 1024u;
