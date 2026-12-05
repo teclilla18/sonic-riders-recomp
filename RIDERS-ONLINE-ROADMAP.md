@@ -11,6 +11,29 @@ re-check on the vendor's page on the day it is used (free tiers change).
 
 ---
 
+## Start here: version 1 (user, 2026-12-04)
+
+The user chose a small first version. Everything else in this file waits until it is played and liked.
+
+**In version 1:**
+
+1. **Accounts:** sign in on the website (one method to start), pick a username, link a game with a QR code.
+2. **Best-times leaderboard:** best race time per track, from **online races only**. Every player's game must
+   agree on the time (lockstep already compares them), so no extra checker is needed yet.
+3. **Friends:** add by username, accept or decline, remove, block.
+4. **Direct messages:** between friends only, on the website.
+5. **Race requests:** "Race me" from the website or in the game sends your friend your room code.
+
+**Not in version 1:** ratings and ranked, seasons, forum threads, solo time-attack uploads, the replay checker,
+launcher messages, achievements.
+
+**Safety stays in, because messages are in:** block, report, friends-only messages, 13+ accounts, preset avatars.
+
+**Build order:** (a) accounts + game linking → (b) best times → (c) friends → (d) race requests → (e) messages.
+Each step is tested on PC, then shown to the user before the next.
+
+---
+
 ## 0. One-page summary
 
 **What we build.** An optional **Riders ID** (one account for the website, PC launcher, Windows, Linux, Switch,
