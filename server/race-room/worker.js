@@ -5,6 +5,10 @@
 // Deploy and maintenance: README.md in this folder.
 
 import { hasLink, cleanText, checkName, nameKey, MAX_TEXT } from './filter.js';
+import { HttpError, fail, MediaPicker, mediaKind, checkEmoji, toggleReaction, reactionView } from './media.js';
+import { Accounts } from './accounts.js';
+
+export { Accounts };
 
 const ORIGINS = [/^https:\/\/teclilla18\.github\.io$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
 const LIFETIME = 30 * 60 * 1000;
@@ -15,7 +19,6 @@ const BROWSING_WINDOW = 60 * 1000;            // a visitor counts as here for a 
 const ROOM_KEEP = 60;
 const PLATFORMS = ['PC', 'Switch', 'Android'];
 const DEV_NAME = 'Game Dev';
-const GIF_RATING = 'pg';
 
 function corsHeaders(request) {
   const origin = request.headers.get('Origin') || '';
@@ -28,7 +31,7 @@ function corsHeaders(request) {
   if (ORIGINS.some(pattern => pattern.test(origin))) {
     headers['Access-Control-Allow-Origin'] = origin;
     headers['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS';
-    headers['Access-Control-Allow-Headers'] = 'Authorization, Content-Type, X-Dev-Key';
+    headers['Access-Control-Allow-Headers'] = 'Authorization, Content-Type, X-Dev-Key, X-Session';
     headers['Access-Control-Max-Age'] = '86400';
   }
   return headers;
@@ -37,9 +40,29 @@ function corsHeaders(request) {
 export default {
   async fetch(request, env) {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(request) });
-    if (request.method === 'GET' && new URL(request.url).pathname.replace(/\/+$/, '') === '/online') return onlineCounts(request);
-    const stub = env.RACE_ROOM.get(env.RACE_ROOM.idFromName('main'));
-    const response = await stub.fetch(request);
+    const pathname = new URL(request.url).pathname.replace(/\/+$/, '');
+    if (request.method === 'GET' && pathname === '/online') return onlineCounts(request);
+    const accounts = env.ACCOUNTS.get(env.ACCOUNTS.idFromName('main'));
+    let response;
+    if (pathname === '/acct' || pathname.startsWith('/acct/')) {
+      // Riders accounts: sign-in, friends, direct messages. /acct/internal/* is only for this Worker.
+      if (pathname.startsWith('/acct/internal')) return new Response('{"error":"Not found."}', { status: 404, headers: corsHeaders(request) });
+      response = await accounts.fetch(request);
+    } else {
+      // Race Room: a signed-in rider's account rides along as X-RR-Account, which only this Worker can set.
+      const forward = new Request(request);
+      forward.headers.delete('X-RR-Account');
+      const session = request.headers.get('X-Session') || '';
+      if (/^[A-Za-z0-9_-]{20,80}$/.test(session)) {
+        const who = await accounts.fetch(new Request('https://accounts/acct/internal/whoami', { headers: { 'X-Session': session } }));
+        if (who.ok) {
+          const { id, username } = await who.json();
+          if (id) forward.headers.set('X-RR-Account', id + ':' + username);
+        }
+      }
+      const stub = env.RACE_ROOM.get(env.RACE_ROOM.idFromName('main'));
+      response = await stub.fetch(forward);
+    }
     const headers = new Headers(response.headers);
     for (const [key, value] of Object.entries(corsHeaders(request))) headers.set(key, value);
     return new Response(response.body, { status: response.status, headers });
@@ -62,10 +85,6 @@ async function onlineCounts(request) {
   }
 }
 
-class HttpError extends Error {
-  constructor(status, message) { super(message); this.status = status; }
-}
-const fail = (status, message) => { throw new HttpError(status, message); };
 
 async function sha256(text) {
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
@@ -89,7 +108,7 @@ export class RaceRoom {
     this.muted = {};    // user id or 'ip:<hash>' -> time muted
     this.nextId = 1;
     this.hits = new Map();     // rate-limit buckets (memory only)
-    this.gifCheck = new Map(); // GIPHY id -> { ok, w, h }
+    this.media = new MediaPicker(env);
     ctx.blockConcurrencyWhile(async () => {
       const saved = await ctx.storage.get('state');
       if (saved) Object.assign(this, saved);
@@ -155,7 +174,10 @@ export class RaceRoom {
     }
     user.seen = Date.now();
     user.ip = ip;
-    const me = { uid, ip, dev, user, name: dev ? DEV_NAME : user.name };
+    // A signed-in Riders account (set by the Worker in front, never by the browser): its username is the name.
+    const account = (request.headers.get('X-RR-Account') || '').match(/^([0-9a-f]{24}):([A-Za-z0-9_]{3,16})$/);
+    const acct = account ? { id: account[1], username: account[2] } : null;
+    const me = { uid, ip, dev, user, acct, who: acct ? 'a:' + acct.id : 'b:' + uid, name: dev ? DEV_NAME : acct ? acct.username : user.name };
 
     let body = {};
     if (request.method === 'POST') {
@@ -167,8 +189,9 @@ export class RaceRoom {
     const get = request.method === 'GET';
     let match;
     if (get && path === '/state') return Response.json(this.state(me));
-    if (get && path === '/gifs') return Response.json(await this.searchGifs(url.searchParams.get('q') || '', ip));
-    if (!get && path === '/name') return this.done(this.rename(me, body.name));
+    if (get && path === '/gifs') return Response.json(await this.searchGifs(url.searchParams.get('q') || '', ip, url.searchParams.get('kind')));
+    if (!get && path === '/react') return this.done(this.react(me, body));
+    if (!get && path === '/name') return this.done(await this.rename(me, body.name));
     if (!get && path === '/looking') { me.user.lfr = body.on ? Date.now() : 0; return this.done(this.state(me)); }
     if (!get && path === '/chat') return this.done(await this.post(me, this.messages, PUBLIC_KEEP, body));
     if (!get && path === '/lobbies') return this.done(this.createLobby(me, body));
@@ -206,6 +229,9 @@ export class RaceRoom {
     if (m.dev) out.dev = true;
     if (m.text) out.text = m.text;
     if (m.gif) out.gif = m.gif;
+    if (m.sticker) out.sticker = m.sticker;
+    if (m.acct) out.acct = true;
+    if (m.re && Object.keys(m.re).length) out.reactions = reactionView(m.re, me.who);
     if (m.edited) out.edited = m.edited;
     if (me.uid === m.uid) out.mine = true;
     if (this.isLooking(m.uid)) out.looking = true;
@@ -226,6 +252,7 @@ export class RaceRoom {
       rider: me.name,
       dev: me.dev,
       gifs: Boolean(this.env.GIPHY_KEY),
+      account: Boolean(me.acct),
       muted: this.isMuted(me),
       currentLobby: this.currentLobby(me.uid),
       browsing: Object.values(this.users).filter(u => Date.now() - u.seen < BROWSING_WINDOW).length,
@@ -243,8 +270,16 @@ export class RaceRoom {
     return !me.dev && Boolean(this.muted[me.uid] || this.muted['ip:' + me.ip]);
   }
 
-  rename(me, raw) {
+  async isAccountName(name) {
+    if (!this.env.ACCOUNTS || !/^[A-Za-z0-9_]{3,16}$/.test(name)) return false;
+    const stub = this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName('main'));
+    const r = await stub.fetch(new Request('https://accounts/acct/internal/taken?name=' + encodeURIComponent(name)));
+    return r.ok && (await r.json()).taken === true;
+  }
+
+  async rename(me, raw) {
     if (me.dev) fail(400, 'You always show as Game Dev while signed in as the Game Dev.');
+    if (me.acct) fail(400, 'Signed in, you show as your Riders username. Change it on your account page.');
     if (this.isMuted(me)) fail(403, 'You can’t change your name right now.');
     const checked = checkName(raw);
     if (checked.error) fail(400, checked.error);
@@ -252,6 +287,7 @@ export class RaceRoom {
     const now = Date.now();
     const taken = Object.entries(this.users).some(([id, u]) => id !== me.uid && u.key === checked.key && now - u.seen < 24 * 3600 * 1000);
     if (taken) fail(409, 'Someone is already using that name. Try another one.');
+    if (await this.isAccountName(checked.name)) fail(409, 'A Riders account uses that name. Try another one.');
     me.user.name = checked.name;
     me.user.key = checked.key;
     me.user.renamed = now;
@@ -263,69 +299,53 @@ export class RaceRoom {
     if (this.isMuted(me)) fail(403, 'You are muted in the Race Room.');
     const text = cleanText(body.text);
     const gifId = typeof body.gif === 'string' ? body.gif : '';
-    if (!text && !gifId) fail(400, 'Type a message first.');
+    const stickerId = gifId ? '' : typeof body.sticker === 'string' ? body.sticker : '';
+    if (!text && !gifId && !stickerId) fail(400, 'Type a message first.');
     if ([...text].length > MAX_TEXT) fail(400, 'Messages can be up to ' + MAX_TEXT + ' characters.');
     if (text && !me.dev && hasLink(text)) fail(400, 'Only the Game Dev can send links in the Race Room.');
     if (!me.dev) {
       this.limit('msg:' + me.uid, 1, 1500, 'Slow down a little.');
       this.limit('msg10:' + me.uid, 6, 20 * 1000, 'Slow down a little.');
       this.limit('msgip:' + me.ip, 12, 20 * 1000, 'Slow down a little.');
-      if (gifId) this.limit('gif:' + me.uid, 3, 60 * 1000, 'That’s a lot of GIFs. Wait a minute.');
+      if (gifId || stickerId) this.limit('gif:' + me.uid, 3, 60 * 1000, 'That’s a lot of GIFs and stickers. Wait a minute.');
       const last = [...list].reverse().find(m => m.uid === me.uid);
       if (last && text && last.text === text && Date.now() - last.t < 120 * 1000) fail(429, 'You just sent that.');
     }
-    let gif;
-    if (gifId) gif = await this.checkGif(gifId);
+    let gif, sticker;
+    if (gifId) gif = await this.media.check('gif', gifId);
+    if (stickerId) sticker = await this.media.check('sticker', stickerId);
     const message = { id: this.nextId++, uid: me.uid, rider: me.name, t: Date.now() };
     if (me.dev) message.dev = true;
+    else if (me.acct) message.acct = me.acct.id;
     if (text) message.text = text;
     if (gif) message.gif = gif;
+    if (sticker) message.sticker = sticker;
     list.push(message);
     if (list.length > keep) list.splice(0, list.length - keep);
     return { ok: true };
   }
 
-  async giphy(path, params) {
-    const key = this.env.GIPHY_KEY;
-    if (!key) fail(503, 'GIFs are not set up yet.');
-    const url = new URL('https://api.giphy.com/v1/gifs' + path);
-    url.searchParams.set('api_key', key);
-    for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
-    const response = await fetch(url, { cf: { cacheTtl: 300 } });
-    if (!response.ok) fail(response.status === 404 ? 400 : 502, response.status === 404 ? 'That GIF is not available.' : 'GIPHY did not answer. Try again.');
-    return response.json();
+  async searchGifs(query, ip, kind) {
+    kind = mediaKind(kind);
+    this.limit('gifsearch:' + ip, 30, 60 * 1000, 'Too many searches. Wait a minute.');
+    const items = await this.media.search(kind, query);
+    return kind === 'sticker' ? { stickers: items } : { gifs: items };
   }
 
-  static gifInfo(item) {
-    const image = item?.images?.fixed_height;
-    if (!item || item.type !== 'gif' || !/^[A-Za-z0-9]{5,40}$/.test(item.id || '') || !image) return null;
-    return { id: item.id, w: Number(image.width) || 200, h: Number(image.height) || 200, title: String(item.title || 'GIF').slice(0, 80) };
-  }
-
-  async searchGifs(query, ip) {
-    this.limit('gifsearch:' + ip, 30, 60 * 1000, 'Too many GIF searches. Wait a minute.');
-    const q = cleanText(query).slice(0, 50);
-    const data = q
-      ? await this.giphy('/search', { q, limit: '24', rating: GIF_RATING, lang: 'en', bundle: 'messaging_non_clips' })
-      : await this.giphy('/trending', { limit: '24', rating: GIF_RATING, bundle: 'messaging_non_clips' });
-    const gifs = (data.data || []).map(RaceRoom.gifInfo).filter(Boolean);
-    for (const gif of gifs) this.gifCheck.set(gif.id, gif);
-    return { gifs };
-  }
-
-  async checkGif(id) {
-    if (!/^[A-Za-z0-9]{5,40}$/.test(id)) fail(400, 'Only GIFs from the GIF picker can be sent.');
-    let gif = this.gifCheck.get(id);
-    if (!gif) {
-      const data = await this.giphy('/' + id, {});
-      const item = data.data;
-      if (!item || !['g', 'pg'].includes(item.rating)) fail(400, 'That GIF can’t be sent here.');
-      gif = RaceRoom.gifInfo(item);
-      if (!gif) fail(400, 'Only GIFs from the GIF picker can be sent.');
-      this.gifCheck.set(id, gif);
-      if (this.gifCheck.size > 3000) this.gifCheck.clear();
-    }
-    return { id: gif.id, w: gif.w, h: gif.h };
+  // Emoji reactions: anyone who can chat can react; signed-in riders react as their account.
+  react(me, body) {
+    if (this.isMuted(me)) fail(403, 'You are muted in the Race Room.');
+    const emoji = checkEmoji(body.emoji);
+    if (!emoji) fail(400, 'Pick one emoji to react with.');
+    const found = this.findMessage(Number(body.id));
+    if (!found) fail(404, 'That message is gone.');
+    const lobby = Object.values(this.lobbies).find(l => l.messages === found.list);
+    if (lobby && lobby.host !== me.uid && lobby.guest !== me.uid) fail(403, 'Join the lobby to react in it.');
+    this.limit('react:' + me.who, 30, 60 * 1000, 'That’s a lot of reactions. Wait a minute.');
+    this.limit('reactip:' + me.ip, 60, 60 * 1000, 'That’s a lot of reactions. Wait a minute.');
+    found.message.re = toggleReaction(found.message.re, emoji, me.who);
+    if (!Object.keys(found.message.re).length) delete found.message.re;
+    return { ok: true, reactions: reactionView(found.message.re, me.who) };
   }
 
   createLobby(me, body) {
@@ -399,7 +419,7 @@ export class RaceRoom {
     if (!message.dev || message.uid !== me.uid) fail(403, 'You can only edit your own Game Dev messages.');
     if (typeof body.text !== 'string') fail(400, 'Type a message first.');
     const text = cleanText(body.text);
-    if (!text && !message.gif) fail(400, 'Type a message first.');
+    if (!text && !message.gif && !message.sticker) fail(400, 'Type a message first.');
     if ([...text].length > MAX_TEXT) fail(400, 'Messages can be up to ' + MAX_TEXT + ' characters.');
     if (text !== (message.text || '')) {
       if (text) message.text = text;

@@ -3,8 +3,32 @@
   "main": "worker.js",
   "compatibility_date": "2026-11-01",
   "durable_objects": {
-    "bindings": [{ "name": "RACE_ROOM", "class_name": "RaceRoom" }]
+    "bindings": [
+      {
+        "name": "RACE_ROOM",
+        "class_name": "RaceRoom"
+      },
+      {
+        "name": "ACCOUNTS",
+        "class_name": "Accounts"
+      }
+    ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RaceRoom"] }],
-  "observability": { "enabled": true }
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "RaceRoom"
+      ]
+    },
+    {
+      "tag": "v2",
+      "new_sqlite_classes": [
+        "Accounts"
+      ]
+    }
+  ],
+  "observability": {
+    "enabled": true
+  }
 }
