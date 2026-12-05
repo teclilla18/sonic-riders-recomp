@@ -370,8 +370,8 @@ int gear_icon_render(uint32_t ea, uint32_t size, const GearIconView* view,
         const Tri* t = &sc.t[i];
         float X[3], Y[3], Z[3];
         for (int k = 0; k < 3; k++) {
-            X[k] = (t->p[k][0] - mx) * scale + W / 2.0f;
-            Y[k] = H / 2.0f - (t->p[k][1] - my) * scale;
+            X[k] = (t->p[k][0] - mx) * scale + W * (0.5f + view->ox);
+            Y[k] = H * (0.5f + view->oy) - (t->p[k][1] - my) * scale;
             Z[k] = t->p[k][2];
         }
         float area = (X[1] - X[0]) * (Y[2] - Y[0]) - (X[2] - X[0]) * (Y[1] - Y[0]);

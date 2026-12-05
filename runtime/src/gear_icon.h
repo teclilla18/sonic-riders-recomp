@@ -9,6 +9,7 @@ typedef struct {
     float dx, dz;            /* for automatic shoe extraction: stagger the shoe on the -x side */
     float fill;              /* fraction of the picture the model spans */
     float toe_in;            /* degrees to align the feet of a splayed bind pose */
+    float ox, oy;            /* move the framed model right / down, as fractions of the picture */
 } GearIconView;
 
 /* Zero-based indices in the converted model's NGOB sub-object and mesh-set tables. */
