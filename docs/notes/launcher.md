@@ -43,6 +43,10 @@ It holds no game code or data, so a ready-made copy can go in the PC release zip
   later Switch/Android pages. Done 2026-11-07: the exe in the PC zip (make_release.py builds it from the committed
   source), cold Sandbox install through the launcher PASS (`sandbox_test.py --launcher`, SR_LAUNCHER_INSTALL).
 
+## Windows model viewer
+
+The **Models** page scans the selected local disc with the game executable and previews supported characters and gear. Its export button launches the existing GLB export mode. See [Modding toolkit](modkit.md) for local output and the quiet reference capture command.
+
 ## Installer mode (Switch, Android; 2026-11-09)
 
 The same exe, shipped in the Switch / Android zips as `Install Sonic Riders (<Plat>).exe` (make_release.py), turns

@@ -35,11 +35,13 @@
 #include <cstring>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 
 #include "../runtime/src/update_core.h"  /* newest release on GitHub (WinHTTP) */
 #include "lobby.h"                        /* the Online page (UDP, its own thread) */
+#include "modkit_viewer.h"
 #include "imgui.h"
 #include "imgui_impl_dx11.h"
 #include "imgui_impl_win32.h"
@@ -311,11 +313,12 @@ enum { INST_IDLE, INST_RUNNING, INST_DONE, INST_FAILED };
 int g_install = INST_IDLE;
 std::string g_status;  /* bottom bar */
 
-std::wstring pick_disc(HWND owner) {
+std::wstring pick_disc(HWND owner, bool raw_only = false) {
     wchar_t file[MAX_PATH] = L"";
     OPENFILENAMEW ofn = {sizeof ofn};
     ofn.hwndOwner = owner;
-    ofn.lpstrFilter = L"GameCube disc image (*.iso;*.gcm;*.rvz;*.wia)\0*.iso;*.gcm;*.rvz;*.wia\0All files (*.*)\0*.*\0";
+    ofn.lpstrFilter = raw_only ? L"GameCube disc image (*.iso;*.gcm)\0*.iso;*.gcm\0"
+                              : L"GameCube disc image (*.iso;*.gcm;*.rvz;*.wia)\0*.iso;*.gcm;*.rvz;*.wia\0All files (*.*)\0*.*\0";
     ofn.lpstrFile = file;
     ofn.nMaxFile = MAX_PATH;
     ofn.lpstrTitle = L"Select your Sonic Riders (USA) disc image (GXEE8P)";
@@ -368,9 +371,11 @@ bool create_device(HWND hwnd) {
     sd.SwapEffect = DXGI_SWAP_EFFECT_DISCARD;
     D3D_FEATURE_LEVEL fl;
     const D3D_FEATURE_LEVEL levels[] = {D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_0};
-    HRESULT hr = D3D11CreateDeviceAndSwapChain(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, levels, 2, D3D11_SDK_VERSION,
+    bool model_capture = getenv("SR_LAUNCHER_MODEL_TEST") && getenv("SR_LAUNCHER_SHOT");
+    D3D_DRIVER_TYPE driver = model_capture ? D3D_DRIVER_TYPE_WARP : D3D_DRIVER_TYPE_HARDWARE;
+    HRESULT hr = D3D11CreateDeviceAndSwapChain(nullptr, driver, nullptr, 0, levels, 2, D3D11_SDK_VERSION,
                                                &sd, &g_swap, &g_dev, &fl, &g_ctx);
-    if (FAILED(hr))  /* no usable GPU driver: software rendering still shows the launcher */
+    if (FAILED(hr) && !model_capture)  /* no usable GPU driver: software rendering still shows the launcher */
         hr = D3D11CreateDeviceAndSwapChain(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, levels, 2, D3D11_SDK_VERSION, &sd,
                                            &g_swap, &g_dev, &fl, &g_ctx);
     if (FAILED(hr)) return false;
@@ -758,8 +763,8 @@ bool big_button(const char* t, ImVec2 size, bool primary, bool enabled) {
 
 /* ---------------------------------------------------------------- pages */
 
-enum Page { P_PLAY, P_ONLINE, P_GRAPHICS, P_GAME, P_MODS, P_CONTROLS, P_ABOUT, P_UPDATE, P_COUNT };  /* Update: only with one */
-const char* kPages[P_COUNT] = {"Play", "Online", "Graphics", "Game", "Mods", "Controls", "About", "Update"};
+enum Page { P_PLAY, P_ONLINE, P_GRAPHICS, P_GAME, P_MODS, P_CONTROLS, P_ABOUT, P_UPDATE, P_MODELS, P_COUNT };  /* Update: only with one */
+const char* kPages[P_COUNT] = {"Play", "Online", "Graphics", "Game", "Mods", "Controls", "About", "Update", "Models"};
 int g_page = P_PLAY;
 
 /* two screen options only (user, 2026-11-14): 4:3 and Fit to screen; the old 16:9 modes (1, 2) read as Fit */
@@ -1621,6 +1626,265 @@ void texpack_ui(bool switch_installer) {
     if (tps == 2 && s_seen != 2) { mods_load(); mods_save(); }  /* the new pack shows up, on, at the bottom */
     s_seen = tps;
 }
+
+/* ---------------------------------------------------------------- PC model viewer */
+
+enum class ModelJob { None, Catalog, Preview, Export };
+Child g_model_child;
+ModelJob g_model_job = ModelJob::None;
+std::wstring g_model_disc, g_model_reply;
+std::string g_model_selected, g_model_message, g_model_loaded;
+std::vector<std::string> g_model_chars, g_model_gear;
+ULONGLONG g_model_deadline;
+bool g_model_scanned, g_model_bad, g_browse_gear;
+const char* g_model_test;
+bool g_model_test_done, g_model_test_ok;
+char g_model_filter[80];
+
+const char* racer_title(char racer) {
+    constexpr std::pair<char, const char*> names[] = {
+        {'S',"Sonic"}, {'T',"Tails"}, {'K',"Knuckles"}, {'A',"Amy"}, {'J',"Jet"},
+        {'M',"Storm"}, {'W',"Wave"}, {'E',"Eggman"}, {'C',"Cream"}, {'R',"Rouge"},
+        {'D',"Shadow"}, {'P',"Super Sonic"}, {'0',"NiGHTS"}, {'1',"AiAi"},
+        {'2',"Ulala"}, {'Z',"E-10000R"}, {'O',"E-10000G"}
+    };
+    for (auto [key, name] : names) if (key == racer) return name;
+    return "Racer";
+}
+
+std::string model_label(const std::string& asset) {
+    if (g_browse_gear) {
+        if (asset == "PS00") return "Blue Star";
+        return "Gear variant " + asset.substr(2);
+    }
+    std::string name = racer_title(asset[1]);
+    if (name == "Racer") name += std::string(" ") + asset[1];
+    return name;
+}
+
+void model_notice(const char* text, bool error = false) {
+    g_model_message = text;
+    g_model_bad = error;
+}
+
+bool start_model_job(ModelJob job, const std::string& request) {
+    if (g_model_job != ModelJob::None || g_model_disc.empty()) return false;
+    std::wstring exe = path(L"build\\host-mingw\\sonicriders.exe");
+    if (job == ModelJob::Catalog && !file_contains(exe, "SR_MODKIT_QUERY")) {
+        model_notice("Build or update the PC game to use the model viewer.", true);
+        return false;
+    }
+    bool exporting = job == ModelJob::Export;
+    std::wstring value = widen(request);
+    if (exporting) value += L",build/modkit";
+    else {
+        static unsigned serial;
+        std::wstring token = std::to_wstring(GetCurrentProcessId()) + L"-" +
+                             std::to_wstring(GetTickCount64()) + L"-" + std::to_wstring(++serial);
+        g_model_reply = path(L"build\\modkit\\") + L"query-" + token + L".bin";
+        value += L"," + token;
+    }
+    if (!start_child(g_model_child, qpath(exe) + L" " + qpath(g_model_disc),
+                     {{exporting ? L"SR_EXPORT" : L"SR_MODKIT_QUERY", value},
+                      {L"SR_MINIMIZED",L"1"}, {L"SR_NOAUDIO",L"1"}, {L"SR_NOGAMEPADS",L"1"}},
+                     true, true, nullptr)) {
+        model_notice("Could not start the game's export mode.", true);
+        return false;
+    }
+    g_model_job = job;
+    g_model_deadline = GetTickCount64()+25000;
+    model_notice(job == ModelJob::Catalog ? "Reading disc..." :
+                 exporting ? "Exporting GLB..." : "Loading model...");
+    return true;
+}
+
+std::string model_lower(std::string value) {
+    for (char& ch : value) if (ch >= 'A' && ch <= 'Z') ch += 'a'-'A';
+    return value;
+}
+
+bool racer_pack_id(const std::string& value) {
+    return value.size() == 4 && value[0] == 'P' &&
+           ((value[1] >= 'A' && value[1] <= 'Z') || (value[1] >= '0' && value[1] <= '9')) &&
+           value[2] >= '0' && value[2] <= '9' && value[3] >= '0' && value[3] <= '9';
+}
+
+void read_model_catalog() {
+    std::wstring file = g_model_reply;
+    auto ids = split_lines(read_text(file));
+    ids.erase(std::remove_if(ids.begin(), ids.end(), [](const std::string& id) { return !racer_pack_id(id); }), ids.end());
+    // Prefer Sonic's mesh when a stock gear occurs in more than one racer pack.
+    std::sort(ids.begin(), ids.end(), [](const std::string& a, const std::string& b) {
+        if ((a[1] == 'S') != (b[1] == 'S')) return a[1] == 'S';
+        return a < b;
+    });
+    bool racer_seen[128]{}, gear_seen[100]{};
+    for (const auto& id : ids) {
+        unsigned racer = unsigned(id[1]);
+        unsigned gear = unsigned(id[2]-'0')*10 + unsigned(id[3]-'0');
+        if (!racer_seen[racer]) {
+            g_model_chars.push_back(id);
+            racer_seen[racer] = true;
+        }
+        if (!gear_seen[gear]) {
+            g_model_gear.push_back(id);
+            gear_seen[gear] = true;
+        }
+    }
+    std::sort(g_model_gear.begin(), g_model_gear.end(), [](const std::string& a, const std::string& b) {
+        return a.compare(2, 2, b, 2, 2) < 0;
+    });
+}
+
+void finish_model_job() {
+    if (g_model_job == ModelJob::None) return;
+    if (child_running(g_model_child)) {
+        if (GetTickCount64() >= g_model_deadline) stop_child(g_model_child);
+        return;
+    }
+    if (g_model_child.reader.joinable()) g_model_child.reader.join();
+    CloseHandle(g_model_child.proc);
+    g_model_child.proc = nullptr;
+
+    bool ok = g_model_child.exit_code == 0;
+    ModelJob job = g_model_job;
+    g_model_job = ModelJob::None;
+    if (ok && job == ModelJob::Catalog) {
+        read_model_catalog();
+        ok = !g_model_chars.empty();
+    }
+    if (ok && job == ModelJob::Preview) {
+        ok = modkit_viewer::load(g_model_reply);
+        if (ok) {
+            g_model_loaded = g_model_selected;
+            if (g_browse_gear) modkit_viewer::orbit(0, 26);
+        }
+    }
+    if (!g_model_reply.empty()) {
+        DeleteFileW(g_model_reply.c_str());
+        g_model_reply.clear();
+    }
+    if (!ok) model_notice(job == ModelJob::Catalog ? "No compatible racer models found. Choose your GameCube ISO."
+                               : job == ModelJob::Export ? "Could not save the GLB in build/modkit."
+                               : "This model pack could not be decoded.", true);
+    else model_notice(job == ModelJob::Export ? "Saved in build/modkit." : "");
+}
+
+void scan_model_disc(const std::wstring& disc) {
+    g_model_scanned = true;
+    g_model_disc = disc;
+    g_model_chars.clear();
+    g_model_gear.clear();
+    g_model_loaded.clear();
+    g_model_selected.clear();
+    modkit_viewer::clear();
+    model_notice("");
+    if (!disc.empty()) start_model_job(ModelJob::Catalog, "catalog");
+}
+
+std::string model_request() { return g_model_selected + (g_browse_gear ? "#gear" : "#racer"); }
+
+void select_model(const std::string& id) {
+    g_model_selected = id;
+    g_model_loaded.clear();
+    modkit_viewer::clear();
+    start_model_job(ModelJob::Preview, model_request());
+}
+
+void page_models(float width) {
+    finish_model_job();
+    if (!g_model_scanned) {
+        if (g_model_test && std::string_view(g_model_test) == "gear") g_browse_gear = true;
+        scan_model_disc(g_ready.disc_path);
+    }
+    if (g_model_job == ModelJob::None && !g_model_bad && g_model_selected.empty()) {
+        const auto& catalog = g_browse_gear ? g_model_gear : g_model_chars;
+        if (!catalog.empty()) select_model(catalog.front());
+    }
+    section("MODEL VIEWER");
+    ImGui::BeginDisabled(g_model_job != ModelJob::None);
+    if (ImGui::Button("Choose disc...")) {
+        std::wstring disc = pick_disc(GetActiveWindow(), true);
+        if (!disc.empty()) scan_model_disc(disc);
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::TextDisabled("%s", g_model_disc.empty() ? "Choose your GameCube disc image" : short_path(std::filesystem::path(g_model_disc).filename().wstring(), 54).c_str());
+    ImGui::Spacing();
+
+    float left = std::clamp(width*.30f, 185*g_dpi, 290*g_dpi);
+    float height = std::clamp(ImGui::GetContentRegionAvail().y, 380*g_dpi, 650*g_dpi);
+    ImGui::BeginChild("model catalog", ImVec2(left, height), ImGuiChildFlags_Borders);
+    ImGui::BeginDisabled(g_model_job != ModelJob::None);
+    if (ImGui::RadioButton("Characters", !g_browse_gear) && g_browse_gear) {
+        g_browse_gear = false;
+        if (!g_model_chars.empty()) select_model(g_model_chars.front());
+    }
+    ImGui::SameLine();
+    if (ImGui::RadioButton("Gear", g_browse_gear) && !g_browse_gear) {
+        g_browse_gear = true;
+        if (!g_model_gear.empty()) select_model(g_model_gear.front());
+    }
+    ImGui::SetNextItemWidth(-1);
+    ImGui::InputTextWithHint("##model filter", "Filter models", g_model_filter, sizeof g_model_filter);
+    ImGui::Spacing();
+    for (const auto& id : g_browse_gear ? g_model_gear : g_model_chars) {
+        std::string label = model_label(id);
+        if (*g_model_filter && model_lower(label).find(model_lower(g_model_filter)) == std::string::npos) continue;
+        ImGui::PushID(id.c_str());
+        if (ImGui::Selectable(label.c_str(), id == g_model_selected)) select_model(id);
+        ImGui::PopID();
+    }
+    ImGui::EndDisabled();
+    ImGui::EndChild();
+    ImGui::SameLine();
+    ImGui::BeginChild("model preview", ImVec2(0, height), ImGuiChildFlags_Borders);
+    bool preview = !g_model_loaded.empty();
+    if (preview) ImGui::TextUnformatted(model_label(g_model_loaded).c_str());
+    else ImGui::TextDisabled("3D preview");
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!preview || g_model_job != ModelJob::None);
+    if (ImGui::Button("Export GLB")) start_model_job(ModelJob::Export, model_request());
+    ImGui::SameLine();
+    if (ImGui::Button("Reset view")) modkit_viewer::reset_camera();
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (is_dir(path(L"build\\modkit")) && ImGui::Button("Open exports")) open_in_explorer(path(L"build\\modkit"));
+    if (!g_model_message.empty()) {
+        ImGui::TextColored(g_model_bad ? ImVec4(1,.60f,.48f,1) : kDim, "%s", g_model_message.c_str());
+    } else if (preview) {
+        ImGui::TextDisabled("Drag to rotate. Scroll to zoom.");
+    }
+    if (preview) {
+        float side = std::max(1.f, std::min(ImGui::GetContentRegionAvail().x, ImGui::GetContentRegionAvail().y));
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (ImGui::GetContentRegionAvail().x-side)*.5f);
+        ImGui::InvisibleButton("Orbit model", ImVec2(side,side));
+        const auto& io = ImGui::GetIO();
+        if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left))
+            modkit_viewer::orbit(io.MouseDelta.x, io.MouseDelta.y);
+        if (ImGui::IsItemHovered() && io.MouseWheel) modkit_viewer::zoom(io.MouseWheel);
+        if (auto* tex = modkit_viewer::picture(g_dev, g_ctx))
+            ImGui::GetWindowDrawList()->AddImage((ImTextureID)(intptr_t)tex, ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+        else if (g_model_test) model_notice("Could not draw preview.", true);
+    }
+    ImGui::EndChild();
+
+    if (g_model_test && g_model_job == ModelJob::None) {
+        static bool acted;
+        if (preview && !acted) {
+            acted = true;
+            if (std::string_view(g_model_test) == "export") start_model_job(ModelJob::Export, model_request());
+            if (std::string_view(g_model_test) == "orbit") {
+                modkit_viewer::orbit(90, 34);
+                modkit_viewer::zoom(2);
+            }
+        } else if (preview || g_model_bad || g_model_disc.empty()) {
+            g_model_test_done = true;
+            g_model_test_ok = preview && !g_model_bad;
+        }
+    }
+}
+
 
 void page_mods(float w) {
     section("TEXTURE PACKS");
@@ -2685,6 +2949,7 @@ void draw_ui(float W, float H) {
     case P_GRAPHICS: page_graphics(pw); break;
     case P_GAME: page_game(pw); break;
     case P_MODS: page_mods(pw); break;
+    case P_MODELS: page_models(pw); break;
     case P_CONTROLS: page_controls(pw); break;
     case P_ABOUT: page_about(pw); break;
     case P_UPDATE: page_update(pw); break;
@@ -3042,7 +3307,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
             ExitProcess(code);
         }
     }
-    if (!(getenv("SR_LAUNCHER_UI_TEST") && getenv("SR_LAUNCHER_SHOT"))) start_update_check();
+    if (!(getenv("SR_LAUNCHER_SHOT") && (getenv("SR_LAUNCHER_UI_TEST") || getenv("SR_LAUNCHER_MODEL_TEST"))))
+        start_update_check();
     else g_update_done = true;
     DeleteFileW((self_exe() + L".old").c_str());  /* left by an update (the exe that ran it) */
 
@@ -3072,9 +3338,13 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     g_install_test = getenv("SR_LAUNCHER_INSTALL");
     const char* upd_test = getenv("SR_LAUNCHER_UPDATE_TEST");
     if (const char* pg = getenv("SR_LAUNCHER_PAGE")) g_page = std::clamp(atoi(pg), 0, P_COUNT - 1);
+    g_model_test = g_shot_file && !installer() ? getenv("SR_LAUNCHER_MODEL_TEST") : nullptr;
+    if (g_model_test) g_page = P_MODELS;
+    RECT model_test_client{};
+    if (g_model_test) GetClientRect(hwnd, &model_test_client);
     if (g_shot_file || g_test || g_install_test || upd_test) {  /* drawn off-screen, without taking the focus */
         SetWindowPos(hwnd, nullptr, -10000, -10000, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
-        ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+        ShowWindow(hwnd, g_model_test ? SW_SHOWMINNOACTIVE : SW_SHOWNOACTIVATE);
     } else {
         ShowWindow(hwnd, show);
         UpdateWindow(hwnd);
@@ -3126,7 +3396,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
             if (msg.message == WM_QUIT) quit = true;
         }
         if (quit) break;
-        if (IsIconic(hwnd)) {
+        finish_model_job();
+        if (IsIconic(hwnd) && !g_model_test) {
             Sleep(50);
             poll_children();
             auto_build_after_update();  /* also when minimized */
@@ -3137,6 +3408,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
         auto_build_after_update();
         ImGui_ImplDX11_NewFrame();
         ImGui_ImplWin32_NewFrame();
+        if (g_model_test) ImGui::GetIO().DisplaySize = ImVec2((float)model_test_client.right, (float)model_test_client.bottom);
         if (ui_test && getenv("SR_LAUNCHER_UI_OPEN") && (frames == 10 || frames == 11)) {
             RECT client; GetClientRect(hwnd, &client);
             auto l = installer_layout::measure((float)client.right, (float)client.bottom, g_dpi);
@@ -3147,7 +3419,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
         }
         ImGui::NewFrame();
         RECT rc;
-        GetClientRect(hwnd, &rc);
+        if (g_model_test) rc = model_test_client;
+        else GetClientRect(hwnd, &rc);
         draw_ui((float)(rc.right - rc.left), (float)(rc.bottom - rc.top));
         ImGui::Render();
         const float clear[4] = {20 / 255.0f, 24 / 255.0f, 36 / 255.0f, 1};
@@ -3194,7 +3467,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
                 break;
             }
         }
-        if (g_shot_file && frames >= 20 && ((g_update_done && !notes_pictures_loading()) || frames >= 600)) {  /* fonts, textures, update check settled */
+        if (g_shot_file && frames >= 20 && (g_model_test ? g_model_test_done :
+            ((g_update_done && !notes_pictures_loading()) || frames >= 600))) {  /* fonts, textures, update check settled */
             save_backbuffer(widen(g_shot_file));
             if (ui_test) {
                 RECT client; GetClientRect(hwnd, &client);
@@ -3211,7 +3485,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
             }
             break;
         }
-        g_swap->Present(1, 0);
+        if (g_model_test) Sleep(12);
+        else g_swap->Present(1, 0);
         /* settings are written when they change (and before PLAY), so the game always reads the latest */
         static double last_save;
         if ((g_set_dirty || g_mods_dirty || g_ctl_dirty) && ImGui::GetTime() - last_save > 0.5) {
@@ -3225,11 +3500,17 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     if (g_mods_dirty) mods_save();
     if (g_ctl_dirty) controls_save();
     lobby::shutdown();
+    stop_child(g_model_child);
+    if (g_model_child.reader.joinable()) g_model_child.reader.join();
+    if (g_model_child.proc) CloseHandle(g_model_child.proc);
+    if (!g_model_reply.empty()) DeleteFileW(g_model_reply.c_str());
+    modkit_viewer::clear();
     ImGui_ImplDX11_Shutdown();
     ImGui_ImplWin32_Shutdown();
     ImGui::DestroyContext();
     if (g_setup.reader.joinable()) g_setup.reader.detach();
     if (g_game.reader.joinable()) g_game.reader.detach();
     if (g_upd_child.reader.joinable()) g_upd_child.reader.detach();
+    if (g_model_test) return g_model_test_ok ? 0 : 1;
     return g_install_test || upd_test ? g_install_test_exit : 0;
 }

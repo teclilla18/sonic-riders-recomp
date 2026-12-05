@@ -7,6 +7,7 @@
 #include <bit>
 #include <cmath>
 #include <stdexcept>
+#include <string>
 
 extern "C" int modkit_decode_gx_texture(uint8_t*, const uint8_t*, unsigned, unsigned, unsigned, size_t);
 
@@ -50,7 +51,7 @@ struct File {
 };
 
 struct Array {
-    unsigned count = 0, stride = 0;
+    unsigned count = 0, stride = 0, type = 0;
     size_t offset = 0;
 
     size_t entry(unsigned index) const {
@@ -63,31 +64,61 @@ Array read_array(const File& f, size_t at, std::initializer_list<unsigned> types
     unsigned type = f.be16(at), count = f.be16(at + 2);
     if (!count && !type) return {};
     if (type >= types.size() || !types.begin()[type])
-        throw std::runtime_error("unsupported GX vertex encoding");
+        throw std::runtime_error("unsupported GX vertex encoding " + std::to_string(type) +
+            " for array with " + std::to_string(types.size()) + " encoding slots");
     unsigned stride = types.begin()[type];
-    return {count, stride, f.ptr(at + 4, size_t(count) * stride)};
+    return {count, stride, type, f.ptr(at + 4, size_t(count) * stride)};
 }
 
 struct VertexList {
-    Array pos, normal, uv, weights;
+    Array pos, normal, uv, weights, weight_ranges;
 };
 
 Vertex read_vertex(const File& f, const VertexList& v, const std::array<unsigned, 12>& indices,
                    const std::vector<int>& palette, int rigid) {
     Vertex out{};
     size_t pos = v.pos.entry(indices[0]);
-    for (size_t k = 0; k < 3; ++k) out.position[k] = f.f32(pos + 4 * k);
+    for (size_t k = 0; k < 3; ++k) out.position[k] = v.pos.type == 1 ? f.f32(pos + 4*k) :
+        std::ldexp(float(int16_t(f.be16(pos + 2*k))), -2*(int(v.pos.type)-2));
     if (v.normal.count) {
         size_t n = v.normal.entry(indices[1]);
-        for (size_t k = 0; k < 3; ++k) out.normal[k] = int8_t(f.u8(n + k)) / 64.0f;
+        for (size_t k = 0; k < 3; ++k) {
+            if (v.normal.type == 1) out.normal[k] = f.f32(n+4*k);
+            else if (v.normal.type == 2) out.normal[k] = int16_t(f.be16(n+2*k)) / 16384.f;
+            else out.normal[k] = int8_t(f.u8(n+k)) / 64.f;
+        }
     }
     if (v.uv.count) {
         size_t uv = v.uv.entry(indices[4]);
-        for (size_t k = 0; k < 2; ++k) out.uv[k] = int16_t(f.be16(uv + 2 * k)) / 256.0f;
+        for (size_t k = 0; k < 2; ++k) out.uv[k] = v.uv.type == 1 ? f.f32(uv + 4*k) :
+            int16_t(f.be16(uv + 2*k)) / (v.uv.type == 2 ? 256.f : 1024.f);
     }
     if (rigid >= 0) {
         out.joints[0] = uint16_t(rigid);
         out.weights[0] = 1.0f;
+    } else if (v.weights.count && v.weights.type == 8) {
+        size_t range = v.weight_ranges.entry(indices[0]);
+        unsigned count = f.be16(range), first = f.be16(range+2);
+        unsigned used = 0;
+        float sum = 0.f;
+        for (unsigned i = 0; i < count; ++i) {
+            size_t skin = v.weights.entry(first+i);
+            unsigned joint = f.be16(skin), weight = f.be16(skin+2);
+            if (!weight) continue;
+            if (joint >= palette.size() || palette[joint] < 0 || weight > 16384)
+                throw std::runtime_error("invalid GX vertex joint or weight");
+            unsigned k = 0;
+            while (k < used && out.joints[k] != palette[joint]) ++k;
+            if (k == out.joints.size()) throw std::runtime_error("more than four GX vertex joints");
+            if (k == used) {
+                out.joints[k] = uint16_t(palette[joint]);
+                ++used;
+            }
+            out.weights[k] += float(weight);
+            sum += float(weight);
+        }
+        if (!used) throw std::runtime_error("vertex has no GX skin weight");
+        for (float& weight : out.weights) weight /= sum;
     } else if (v.weights.count) {
         size_t skin = v.weights.entry(indices[0]);
         unsigned weight = f.be16(skin + 2);
@@ -256,7 +287,10 @@ Model read_racer_model(std::span<const uint8_t> bytes) {
     size_t sub = f.ptr(obj+60, size_t(nsub)*20);
 
     Model result;
+    result.texture_start = textures;
     result.textures.resize(nt);
+    int gear_node = -1;
+    float gear_radius = 0.6f * f.f32(obj+12);
     std::vector<int> palette(np, -1);
     for (unsigned i = 0; i < nb; ++i) {
         size_t node = nodes + i*128;
@@ -284,14 +318,28 @@ Model read_racer_model(std::span<const uint8_t> bytes) {
             if (node < 0 || node >= int(nb) || bone < -1 || bone >= int(np) ||
                 mat >= nmat || vl >= nvl || prim >= nprim)
                 throw std::runtime_error("invalid NG mesh references");
+            // The stock card reader finds gear by its large, low rigid mesh.
+            // Use its visibility node to keep any companion mesh sets together.
+            float radius = f.f32(dst+12);
+            if (bone >= 0 && radius > gear_radius && f.f32(dst+4) < f.f32(obj+4)) {
+                gear_node = node;
+                gear_radius = radius;
+            }
             int texture = material_texture(f, mats+8*mat);
             if (texture < -1 || texture >= int(nt)) throw std::runtime_error("invalid GX texture reference");
             unsigned blend = f.be32(group) & 0xff;
             Mesh& mesh = result.meshes.emplace_back(Mesh{node, texture,
-                blend == 2 ? "BLEND" : blend == 4 ? "MASK" : "OPAQUE", {}});
+                blend == 2 ? "BLEND" : blend == 4 ? "MASK" : "OPAQUE", false, {}});
             size_t arrays = f.ptr(lists+8*vl+4, 56);
-            VertexList v{read_array(f, arrays, {0, 12}), read_array(f, arrays+8, {0, 0, 0, 3}),
-                         read_array(f, arrays+24, {0, 0, 4}), read_array(f, arrays+40, {0, 4})};
+            VertexList v{read_array(f, arrays, {0, 12, 6, 6, 6, 6, 6, 6, 6, 6, 6}),
+                         read_array(f, arrays+8, {0, 12, 6, 3}),
+                         read_array(f, arrays+24, {0, 8, 4, 4}),
+                         read_array(f, arrays+40, {0, 4, 0, 0, 0, 0, 0, 0, 4}), {}};
+            if (v.weights.type == 8) {
+                // The following descriptor holds one (count, first) pair per position.
+                unsigned count = f.be16(arrays+50);
+                v.weight_ranges = {count, 4, 0, f.ptr(arrays+52, size_t(count)*4)};
+            }
             size_t record = f.ptr(prims+8*prim+4, 12);
             size_t size = f.be32(record+8);
             int rigid = bone < 0 ? -1 : palette[bone];
@@ -300,11 +348,44 @@ Model read_racer_model(std::span<const uint8_t> bytes) {
             if (total_vertices > 500000) throw std::runtime_error("too many exported vertices");
         }
     }
-    // Only material references used by a drawable primitive need decoding.
-    for (const auto& mesh : result.meshes)
-        if (mesh.texture >= 0 && !mesh.vertices.empty() && result.textures[mesh.texture].rgba.empty())
-            result.textures[mesh.texture] = read_texture(f, textures, unsigned(mesh.texture));
+    // A low branch can contain several smaller rigid parts, such as skates.
+    auto branch = [&](int node) {
+        while (result.bones[node].parent > 0) node = result.bones[node].parent;
+        return node;
+    };
+    std::vector<float> upper(nb, -1e30f);
+    std::vector<size_t> points(nb);
+    float bottom = 1e30f, top = -1e30f;
+    for (const auto& mesh : result.meshes) {
+        int group = branch(mesh.node);
+        points[group] += mesh.vertices.size();
+        for (const auto& v : mesh.vertices) {
+            float y = v.position[1];
+            bottom = std::min(bottom, y);
+            top = std::max(top, y);
+            upper[group] = std::max(upper[group], y);
+        }
+    }
+    const float threshold = bottom + (top-bottom)*.48f;
+    int gear_group = gear_node >= 0 ? branch(gear_node) : -1;
+    if (gear_group >= 0 && upper[gear_group] > threshold) gear_group = -1;
+    if (gear_node < 0) {
+        for (size_t i = 1; i < nb; ++i)
+            if (points[i] && upper[i] <= threshold &&
+                (gear_group < 0 || points[i] > points[gear_group])) gear_group = int(i);
+    }
+    for (auto& mesh : result.meshes) {
+        mesh.gear = gear_group >= 0 ? branch(mesh.node) == gear_group : mesh.node == gear_node;
+        result.has_gear |= mesh.gear && !mesh.vertices.empty();
+    }
     return result;
+}
+
+void read_racer_textures(std::span<const uint8_t> bytes, Model& model) {
+    File f{bytes};
+    for (const auto& mesh : model.meshes)
+        if (mesh.texture >= 0 && !mesh.vertices.empty() && model.textures[mesh.texture].rgba.empty())
+            model.textures[mesh.texture] = read_texture(f, model.texture_start, unsigned(mesh.texture));
 }
 
 } // namespace modkit

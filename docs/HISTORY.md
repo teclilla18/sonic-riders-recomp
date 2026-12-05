@@ -2831,3 +2831,8 @@ edits, builds, log deletion, rollout or release changes during this handoff.
 
 - [confirmed] The Windows game can exit after exporting Sonic or Blue Star from a player's disc. Both GLBs passed local glTF validation with zero errors and warnings. Background Blender loaded the two files and a pose edit moved the expected skinned vertices.
 - [pending] Launcher integration awaits preview review.
+
+## 2026-12-05 · PC launcher model viewer
+
+- [confirmed] The Models page scans the local disc, renders the selected character or gear, and launches the hidden GLB export mode. Minimized viewer checks covered orbit, gear selection, export and focus.
+- [confirmed] Fresh silent Player Entry frames were captured with a process-local software OpenGL renderer. NVIDIA OpenGL stalled in draw execution on this test host, including with the window swap bypassed.

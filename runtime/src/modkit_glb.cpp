@@ -1,5 +1,6 @@
 #include "gear_icon.h"
 #include "modkit.h"
+#include "modkit_preview.h"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -172,12 +173,11 @@ struct Glb {
             + attribute(binds, 5126, "MAT4", {}, 0) + "}]";
     }
 
-    void save(const fs::path& file, const Model& model, int node, bool exclude) {
+    void save(const fs::path& file, const Model& model, bool skin) {
         std::vector<std::string> primitives;
         std::vector<int> image_indices(model.textures.size(), -1);
-        const bool skin = node < 0 || exclude;
         for (const auto& mesh : model.meshes) {
-            if (mesh.vertices.empty() || (node >= 0 && (mesh.node == node) == exclude)) continue;
+            if (mesh.vertices.empty()) continue;
             int texture = -1;
             if (mesh.texture >= 0) {
                 int& index = image_indices[mesh.texture];
@@ -238,48 +238,156 @@ fs::path export_dir(std::string_view requested) {
     return fs::absolute(L"build/modkit");
 }
 
+struct Selection {
+    std::string asset;
+    std::string suffix;
+    int node = -1;
+    bool exclude = false;
+
+    void resolve(const Model& model) {
+        if (suffix == "-gear" && !model.has_gear)
+            throw std::runtime_error("could not identify the gear mesh in this pack");
+        if (node >= int(model.bones.size())) throw std::runtime_error("mesh node out of range");
+    }
+
+    bool includes(const Mesh& mesh) const {
+        if (mesh.vertices.empty()) return false;
+        if (suffix == "-gear" || suffix == "-racer") return mesh.gear != exclude;
+        return node < 0 || (mesh.node == node) != exclude;
+    }
+
+    bool skinned() const { return suffix != "-gear" && (node < 0 || exclude); }
+};
+
+Selection parse_selection(std::string_view asset) {
+    Selection result;
+    size_t hash = asset.find('#');
+    if (hash != std::string_view::npos) {
+        std::string_view selector = asset.substr(hash+1);
+        if (selector == "gear" || selector == "racer") {
+            result.suffix = selector == "gear" ? "-gear" : "-racer";
+            result.exclude = selector == "racer";
+        } else {
+            result.exclude = selector.starts_with("without-node=");
+            if (!result.exclude && !selector.starts_with("node="))
+                throw std::runtime_error("unknown mesh selection");
+            selector.remove_prefix(result.exclude ? 13 : 5);
+            auto [end, error] = std::from_chars(selector.data(), selector.data()+selector.size(), result.node);
+            if (error != std::errc{} || end != selector.data()+selector.size() || result.node < 0)
+                throw std::runtime_error("invalid mesh node");
+            result.suffix = (result.exclude ? "-without-node-" : "-node-") + std::to_string(result.node);
+        }
+        asset = asset.substr(0, hash);
+    }
+    if (asset.empty() || asset.size() > 128 || asset.starts_with('/') || asset.ends_with('/') ||
+        asset.find("//") != std::string_view::npos ||
+        asset.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-/") != std::string_view::npos)
+        throw std::runtime_error("invalid racer asset path");
+    result.asset = asset;
+    return result;
+}
+
+Model load_model(const char* disc, Selection& selection) {
+    const uint8_t* bytes;
+    size_t size;
+    if (!modkit_unpack(disc, selection.asset.c_str(), &bytes, &size))
+        throw std::runtime_error("could not unpack racer asset");
+    std::span<const uint8_t> data(bytes, size);
+    Model model = read_racer_model(data);
+    selection.resolve(model);
+    std::erase_if(model.meshes, [&](const Mesh& mesh) { return !selection.includes(mesh); });
+    read_racer_textures(data, model);
+    return model;
+}
+
+void silence() {
+    if (_putenv_s("SR_MINIMIZED", "1") || _putenv_s("SR_NOAUDIO", "1") || _putenv_s("SR_NOGAMEPADS", "1"))
+        throw std::runtime_error("could not set export environment");
+}
+
+template <typename T> void write(std::ostream& out, const T& value) {
+    out.write(reinterpret_cast<const char*>(&value), sizeof value);
+}
+
+void write_preview(std::ostream& out, const Model& model) {
+    std::vector<int> remap(model.textures.size(), -1);
+    uint32_t count = 0, textures = 0;
+    for (const auto& mesh : model.meshes) {
+        ++count;
+        if (mesh.texture >= 0 && remap[mesh.texture] < 0) remap[mesh.texture] = textures++;
+    }
+    if (!count) throw std::runtime_error("selection has no drawable meshes");
+    write(out, ModkitPreviewHeader{MODKIT_PREVIEW_MAGIC, count, textures});
+    std::vector<const Texture*> ordered(textures);
+    for (size_t i = 0; i < remap.size(); ++i)
+        if (remap[i] >= 0) ordered[remap[i]] = &model.textures[i];
+    for (const auto* tex : ordered) {
+        write(out, ModkitPreviewTexture{tex->width, tex->height});
+        out.write(reinterpret_cast<const char*>(tex->rgba.data()), tex->rgba.size());
+    }
+    for (const auto& mesh : model.meshes) {
+        write(out, ModkitPreviewMesh{uint32_t(mesh.vertices.size()), mesh.texture < 0 ? -1 : remap[mesh.texture],
+                                    std::string_view(mesh.alpha) == "OPAQUE" ? 0u : 1u});
+        for (const auto& v : mesh.vertices) {
+            ModkitPreviewVertex record{};
+            std::ranges::copy(v.position, record.position);
+            std::ranges::copy(v.normal, record.normal);
+            std::ranges::copy(v.uv, record.uv);
+            write(out, record);
+        }
+    }
+}
+
 } // namespace
 
 extern "C" int modkit_export(const char* disc, const char* request) {
     try {
-        if (_putenv_s("SR_MINIMIZED", "1") || _putenv_s("SR_NOAUDIO", "1") || _putenv_s("SR_NOGAMEPADS", "1"))
-            throw std::runtime_error("could not set export environment");
+        silence();
         std::string_view asset(request);
         size_t comma = asset.find(',');
         if (comma == std::string_view::npos)
             throw std::runtime_error("use SR_EXPORT=<asset>,build/modkit");
         fs::path output = export_dir(asset.substr(comma+1));
-        asset = asset.substr(0, comma);
-        bool exclude = false;
-        int node = -1;
-        std::string suffix;
-        size_t hash = asset.find('#');
-        if (hash != std::string_view::npos) {
-            std::string_view selector = asset.substr(hash+1);
-            exclude = selector.starts_with("without-node=");
-            if (!exclude && !selector.starts_with("node=")) throw std::runtime_error("unknown mesh selection");
-            selector.remove_prefix(exclude ? 13 : 5);
-            auto [end, error] = std::from_chars(selector.data(), selector.data()+selector.size(), node);
-            if (error != std::errc{} || end != selector.data()+selector.size() || node < 0)
-                throw std::runtime_error("invalid mesh node");
-            suffix = (exclude ? "-without-node-" : "-node-") + std::to_string(node);
-            asset = asset.substr(0, hash);
-        }
-        if (asset.empty() || asset.size() > 128 || asset.starts_with('/') || asset.ends_with('/') ||
-            asset.find("//") != std::string_view::npos ||
-            asset.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-/") != std::string_view::npos)
-            throw std::runtime_error("invalid racer asset path");
-        fs::path name(std::string(asset.substr(asset.find_last_of('/')+1)));
-        const uint8_t* bytes;
-        size_t size;
-        if (!modkit_unpack(disc, std::string(asset).c_str(), &bytes, &size))
-            throw std::runtime_error("could not unpack racer asset");
-        auto model = read_racer_model({bytes, size});
-        if (node >= int(model.bones.size())) throw std::runtime_error("mesh node out of range");
-        output /= name.string() + suffix + ".glb";
-        Glb{}.save(output, model, node, exclude);
+        auto selection = parse_selection(asset.substr(0, comma));
+        auto model = load_model(disc, selection);
+        auto name = fs::path(selection.asset).filename().string();
+        output /= name + selection.suffix + ".glb";
+        Glb{}.save(output, model, selection.skinned());
         return 0;
     } catch (const std::exception& error) {
+        fprintf(stderr, "[export] %s\n", error.what());
+        return 2;
+    }
+}
+
+extern "C" int modkit_query(const char* disc, const char* request) {
+    fs::path output;
+    try {
+        silence();
+        std::string_view value(request);
+        size_t comma = value.find(',');
+        if (comma == std::string_view::npos) throw std::runtime_error("missing preview request ID");
+        std::string_view id = value.substr(comma+1);
+        if (id.empty() || id.size() > 40 || id.find_first_not_of("0123456789-") != std::string_view::npos)
+            throw std::runtime_error("invalid preview request ID");
+        output = export_dir("build/modkit") / ("query-" + std::string(id) + ".bin");
+        std::ofstream out(output, std::ios::binary | std::ios::trunc);
+        out.exceptions(std::ios::failbit | std::ios::badbit);
+        std::string_view target = value.substr(0, comma);
+        if (target == "catalog") {
+            auto add = [](const char* name, void* context) {
+                *static_cast<std::ostream*>(context) << name << '\n';
+            };
+            if (!modkit_catalog(disc, add, &out)) throw std::runtime_error("could not read the disc catalog");
+        } else {
+            auto selection = parse_selection(target);
+            auto model = load_model(disc, selection);
+            write_preview(out, model);
+        }
+        out.close();
+        return 0;
+    } catch (const std::exception& error) {
+        if (!output.empty()) DeleteFileW(output.c_str());
         fprintf(stderr, "[export] %s\n", error.what());
         return 2;
     }

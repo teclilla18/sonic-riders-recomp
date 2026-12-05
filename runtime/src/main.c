@@ -31,6 +31,9 @@ static int watchdog(void* arg) {
     thrd_sleep(&ts, NULL);
     rt_log("[watchdog] %d s elapsed", (int)(intptr_t)arg);
     cpu_dump_trace();
+#ifdef _WIN32
+    { void render_capture_watchdog(void); render_capture_watchdog(); }
+#endif
     mmio_dump();
     sched_dump();
     fflush(stderr);
@@ -162,6 +165,9 @@ int main(int argc, char** argv) {
     const char* export_request = getenv("SR_EXPORT");
     if (export_request)
         return modkit_export(argc > 1 ? argv[1] : platform_disc_path(), export_request);
+    const char* model_query = getenv("SR_MODKIT_QUERY");
+    if (model_query)
+        return modkit_query(argc > 1 ? argv[1] : platform_disc_path(), model_query);
 #endif
 #if defined(__ANDROID__) || defined(SR_IOS)
     argc = platform_android_args(argc, argv);  /* launch arguments KEY=VALUE -> environment */

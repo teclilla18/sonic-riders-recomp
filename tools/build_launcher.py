@@ -53,7 +53,7 @@ def main():
     if not os.path.isfile(cxx):
         sys.exit("build_launcher: no compiler at %s (--llvm-mingw)" % cxx)
     im = a.imgui
-    srcs = [os.path.join(ROOT, "launcher", f) for f in ("launcher.cpp", "lobby.cpp")]
+    srcs = [os.path.join(ROOT, "launcher", f) for f in ("launcher.cpp", "lobby.cpp", "modkit_viewer.cpp")]
     srcs += [os.path.join(im, f) for f in ("imgui.cpp", "imgui_draw.cpp", "imgui_tables.cpp", "imgui_widgets.cpp")]
     srcs += [os.path.join(im, "backends", f) for f in ("imgui_impl_win32.cpp", "imgui_impl_dx11.cpp")]
     out_dir = os.path.join(ROOT, "build", "launcher")

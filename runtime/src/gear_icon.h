@@ -22,6 +22,7 @@ struct Mesh {
     int node;
     int texture;
     const char* alpha;
+    bool gear = false;
     std::vector<Vertex> vertices;
 };
 
@@ -36,11 +37,14 @@ struct Texture {
 };
 
 struct Model {
+    bool has_gear = false;
+    size_t texture_start = 0;
     std::vector<Mesh> meshes;
     std::vector<Bone> bones;
     std::vector<Texture> textures;
 };
 
 Model read_racer_model(std::span<const uint8_t> bytes);
+void read_racer_textures(std::span<const uint8_t> bytes, Model& model);
 
 }

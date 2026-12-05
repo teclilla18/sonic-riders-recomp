@@ -7,6 +7,7 @@
 #include <SDL.h>
 #include <SDL_opengl.h>
 #include <math.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -108,7 +109,22 @@ static GxFrame* g_free[4];
 static int g_nfree;
 static GxFrame* g_pending;
 static volatile int g_quit;
-static int g_headless;
+static int g_headless, g_capture_only;
+#ifdef _WIN32
+static _Atomic(const char*) g_capture_stage;
+void render_capture_watchdog(void) {
+    const char* where = atomic_load_explicit(&g_capture_stage, memory_order_relaxed);
+    if (where) rt_log("[gl] offscreen capture stage: %s", where);
+}
+#endif
+
+static void capture_stage(const char* where) {
+#ifdef _WIN32
+    if (g_capture_only) atomic_store_explicit(&g_capture_stage, where, memory_order_relaxed);
+#else
+    (void)where;
+#endif
+}
 static int g_shot_at;
 static int g_shot_list[512 + 32], g_nshots;  /* SR_SCREENSHOT list (up to 512), + SR_SKIPSCAN's 32 */
 /* SR_SKIPSCAN=FRAME,STEP: from presented frame FRAME on, frame FRAME+k leaves out draws k*STEP up to
@@ -474,6 +490,15 @@ static void efb_copy(const GxCmd* c, const GxUniforms* u) {
     glDisable(GL_SCISSOR_TEST);
     if (c->copy[4]) {  /* to the XFB: show it */
         if (!g_headless && gx_take_display_copy(online_picture_limit())) {
+            /* In a no-window capture, compose the final picture only when a
+             * readback needs it. Keep the presentation index identical. */
+            int listed = 0;
+            unsigned next = g_presented + 1;
+            for (int k = 0; k < g_nshots; k++) listed |= next == (unsigned)g_shot_list[k];
+            if (g_capture_only && !listed && next != (unsigned)g_shot_at && g_same_k < 0) {
+                g_presented = next;
+                goto presented;
+            }
             int ww, wh;
             SDL_GetWindowSize(g_win, &ww, &wh);
             if (ww <= 0 || wh <= 0) { ww = 1280; wh = 960; }
@@ -523,10 +548,9 @@ static void efb_copy(const GxCmd* c, const GxUniforms* u) {
             }
             g_presented++;
             int menu_shot = menu_px != NULL;
-            int listed = 0;
-            for (int k = 0; k < g_nshots; k++) listed |= g_presented == (unsigned)g_shot_list[k];
             if (listed) g_shot_at = (int)g_presented;
             if (menu_shot || (g_shot_at && g_presented == (unsigned)g_shot_at)) {
+                uint64_t read_start = platform_now_ns();
                 uint8_t* px = menu_px;
                 if (!px) {
                     px = malloc((size_t)ww * wh * 4);
@@ -537,16 +561,20 @@ static void efb_copy(const GxCmd* c, const GxUniforms* u) {
                 for (size_t k = 3; k < (size_t)ww * wh * 4; k += 4) px[k] = 255;
                 char path[64];
                 snprintf(path, sizeof path, "build/shot_%u.png", menu_shot ? g_presented : (unsigned)g_shot_at);
+                uint64_t write_start = platform_now_ns();
                 save_png(path, ww, wh, px);
                 free(px);
-                rt_log("[gl] screenshot %s (VI field %u)", path, vi_field_count());
+                rt_log("[gl] screenshot %s (VI field %u, readback %.1f ms, write %.1f ms)", path, vi_field_count(),
+                       (write_start - read_start) / 1e6, (platform_now_ns() - write_start) / 1e6);
             }
-            if (!(SDL_GetWindowFlags(g_win) & SDL_WINDOW_MINIMIZED)) {
+            /* Reference captures come from the offscreen target above. An
+             * invisible drawable has nothing to present, and SwapWindow can stall. */
+            if (!g_capture_only && !(SDL_GetWindowFlags(g_win) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN))) {
                 p_glBindFramebuffer(GL_READ_FRAMEBUFFER, g_pres_fbo);
                 p_glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
                 p_glBlitFramebuffer(0, 0, ww, wh, 0, 0, ww, wh, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+                SDL_GL_SwapWindow(g_win);
             }
-            SDL_GL_SwapWindow(g_win);
         presented:;
         }
     } else if ((int)c->copy[8] >= 0) {  /* to a texture: render-to-texture */
@@ -1406,7 +1434,7 @@ static uint64_t g_ip_fps_t0;
 
 /* pictures per second wanted from in-between pictures: 0 = off (the game's own pacing) */
 static int ip_target(void) {
-    if (g_headless || g_settings.framerate == FR_30 || online_picture_limit()) return 0;
+    if (g_headless || g_capture_only || g_settings.framerate == FR_30 || online_picture_limit()) return 0;
     return g_settings.pc_fps;
 }
 
@@ -1540,8 +1568,12 @@ static int render_thread(void* arg) {
         SDL_DisplayMode dm;  /* Steam Deck / gamescope: the window as big as the screen (it is scaled to it) */
         if (!getenv("SR_WINDOW") && settings_handheld_pc() && SDL_GetDesktopDisplayMode(0, &dm) == 0 && dm.w >= 640)
             win_w = dm.w, win_h = dm.h;
-        g_win = SDL_CreateWindow("Sonic Riders (native)", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, win_w, win_h,
-                                 SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | (minimized ? SDL_WINDOW_MINIMIZED : 0));
+        g_capture_only = minimized && g_nshots > 0;
+        Uint32 window_flags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE;
+        if (g_capture_only) window_flags |= SDL_WINDOW_HIDDEN;
+        else if (minimized) window_flags |= SDL_WINDOW_MINIMIZED;
+        g_win = SDL_CreateWindow("Sonic Riders (native)", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+                                 win_w, win_h, window_flags);
         if (!g_win) rt_fatal("SDL_CreateWindow: %s", SDL_GetError());
         if (!SDL_GL_CreateContext(g_win)) rt_fatal("SDL_GL_CreateContext: %s", SDL_GetError());
         sync_fullscreen();
@@ -1572,7 +1604,7 @@ static int render_thread(void* arg) {
         mtx_lock(&g_lock);
         while (!g_pending) {
             mtx_unlock(&g_lock);
-            if (!g_headless) {
+            if (!g_headless && !g_capture_only) {
                 SDL_Event e;
                 while (SDL_PollEvent(&e)) handle_event(&e);
                 sync_fullscreen();
@@ -1599,10 +1631,13 @@ static int render_thread(void* arg) {
         if (g_headless) {
             for (uint32_t i = 0; i < f->nretired; i++) gx_texture_free(f->retired[i]);
         } else {
-            SDL_Event e;
-            while (SDL_PollEvent(&e)) handle_event(&e);
-            sync_fullscreen();
-            input_pump();
+            uint64_t begin = g_capture_only ? platform_now_ns() : 0;
+            if (!g_capture_only) {
+                SDL_Event e;
+                while (SDL_PollEvent(&e)) handle_event(&e);
+                sync_fullscreen();
+                input_pump();
+            }
             const char* dbg = getenv("SR_GXDEBUG");
             g_debug_frame = dbg && (unsigned)atoi(dbg) == g_presented + 1;
             if (g_same_at && g_presented + 1 == (unsigned)g_same_at) {
@@ -1613,8 +1648,18 @@ static int render_thread(void* arg) {
                 g_same_k = -1;
             }
             g_up_frame = NULL;  /* a recycled frame: new vertices */
+            capture_stage("executing GX commands");
             execute(f);
+            uint64_t done = g_capture_only ? platform_now_ns() : 0;
+            capture_stage("retiring frame textures");
             retire(f);
+            if (g_capture_only) {
+                uint64_t end = platform_now_ns();
+                if (end - begin > 200000000ull)
+                    rt_log("[gl] slow capture frame %u (draw %.1f ms, retire %.1f ms)",
+                           g_presented, (done - begin) / 1e6, (end - done) / 1e6);
+            }
+            capture_stage("waiting for the next frame");
             g_debug_frame = 0;
         }
         mtx_lock(&g_lock);
@@ -1658,7 +1703,7 @@ void render_start(void) {
     /* video and controllers start on the render thread (render_thread), which pumps the window
      * messages: on Windows SDL's controller input arrives as messages to the thread that started
      * it, so starting it here left controllers detected but always idle */
-    if (!g_headless && SDL_Init(SDL_INIT_AUDIO) != 0)
+    if (!g_headless && SDL_Init(getenv("SR_NOAUDIO") ? 0 : SDL_INIT_AUDIO) != 0)
         rt_fatal("SDL_Init: %s", SDL_GetError());
     input_init();
     rt_thread_start(render_thread, NULL);
