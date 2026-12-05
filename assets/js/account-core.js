@@ -27,6 +27,9 @@
     };
     const token = store.get(KEY);
     if (token) init.headers['X-Session'] = token;
+    // The Game Dev's browser (key saved by the Race Room) may use reserved usernames.
+    const devKey = store.get('riders-race-dev-key');
+    if (devKey) init.headers['X-Dev-Key'] = devKey;
     if (data !== undefined) {
       init.method = 'POST';
       init.headers['Content-Type'] = 'application/json';

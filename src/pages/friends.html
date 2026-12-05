@@ -44,13 +44,18 @@
     <h2 id="rr-signup-title">Pick your username</h2>
     <form id="rr-signup-form" class="race-form rr-stack">
       <label>Username (3 to 16 letters, numbers or _)
-        <input name="username" type="text" maxlength="16" pattern="[A-Za-z0-9_]{3,16}" autocomplete="username" required>
+        <input name="username" type="text" maxlength="16" pattern="[A-Za-z0-9_]{3,16}" autocomplete="username" required
+          title="3 to 16 letters, numbers or _ (no spaces)">
       </label>
-      <label>Date of birth (only your age group is kept)
-        <input name="birth" type="date" required>
-      </label>
+      <fieldset class="rr-birth"><legend>Date of birth (only your age group is kept)</legend>
+        <div class="rr-birth-row">
+          <label><span class="sr-only">Month</span><select name="bmonth" required><option value="">Month</option></select></label>
+          <label><span class="sr-only">Day</span><select name="bday" required><option value="">Day</option></select></label>
+          <label><span class="sr-only">Year</span><select name="byear" required><option value="">Year</option></select></label>
+        </div>
+      </fieldset>
       <fieldset class="rr-avatars"><legend>Pick a picture</legend><div class="rr-avatar-grid" id="rr-signup-avatars"></div></fieldset>
-      <p class="rr-small">You need to be 13 or older. Be kind: the <a href="race-room.html#race-rules">Race Room rules</a> apply to messages too.</p>
+      <p class="rr-small">You can upload your own picture later in Settings. You need to be 13 or older. Be kind: the <a href="race-room.html#race-rules">Race Room rules</a> apply to messages too.</p>
       <button class="btn btn-primary" type="submit"><span class="btn-in">Create my account</span></button>
       <button class="btn btn-ghost btn-sm" type="button" id="rr-signup-cancel"><span class="btn-in">Cancel</span></button>
     </form>
@@ -131,7 +136,16 @@
 
   <section id="rr-settings" class="panel race-panel rr-narrow" aria-labelledby="rr-settings-title" hidden>
     <h2 id="rr-settings-title" tabindex="-1">Settings</h2>
-    <fieldset class="rr-avatars"><legend>Your picture</legend><div class="rr-avatar-grid" id="rr-settings-avatars"></div></fieldset>
+    <fieldset class="rr-avatars"><legend>Your picture</legend>
+      <div class="rr-pic-row">
+        <span class="rr-avatar rr-avatar-lg" id="rr-pic-preview" aria-hidden="true"></span>
+        <label class="btn btn-primary btn-sm rr-file"><span class="btn-in">Upload your own picture</span>
+          <input type="file" id="rr-pic-file" accept="image/png,image/jpeg,image/webp,image/gif"></label>
+        <button id="rr-pic-remove" class="btn btn-ghost btn-sm" type="button" hidden><span class="btn-in">Remove picture</span></button>
+      </div>
+      <p class="rr-small">Square pictures look best. Everyone can see your picture, so keep it friendly: pictures that break the rules are removed. Or pick an emoji:</p>
+      <div class="rr-avatar-grid" id="rr-settings-avatars"></div>
+    </fieldset>
     <form id="rr-rename-form" class="race-form rr-stack">
       <label>Username (you can change it once every 30 days)
         <input name="username" type="text" maxlength="16" pattern="[A-Za-z0-9_]{3,16}" required>

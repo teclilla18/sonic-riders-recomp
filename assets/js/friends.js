@@ -51,6 +51,22 @@
     }
   }
 
+  // A rider's picture: their uploaded picture if they have one, otherwise their emoji.
+  function setAvatar(node, card) {
+    node.replaceChildren();
+    if (card.pic) {
+      const image = document.createElement('img');
+      image.src = A.base() + card.pic;
+      image.alt = '';
+      image.loading = 'lazy';
+      image.referrerPolicy = 'no-referrer';
+      image.addEventListener('error', () => { node.replaceChildren(); node.textContent = card.avatar; }, { once: true });
+      node.append(image);
+    } else node.textContent = card.avatar;
+    return node;
+  }
+  const avatarEl = card => setAvatar(el('span', 'rr-avatar'), card);
+
   function avatarGrid(box, current, pick) {
     box.replaceChildren();
     for (const a of config.avatars) {
@@ -111,6 +127,16 @@
     else if (next === 'signed-in') loadHome();
   }
 
+  // Date of birth: three plain drop-downs (Month, Day, Year) instead of the browser's calendar.
+  (() => {
+    const form = byId('rr-signup-form');
+    const names = Array.from({ length: 12 }, (_, i) => new Date(2000, i, 1).toLocaleString(undefined, { month: 'long' }));
+    names.forEach((name, i) => form.bmonth.add(new Option(name, String(i + 1).padStart(2, '0'))));
+    for (let d = 1; d <= 31; d++) form.bday.add(new Option(String(d), String(d).padStart(2, '0')));
+    const thisYear = new Date().getFullYear();
+    for (let y = thisYear - 5; y >= thisYear - 100; y--) form.byear.add(new Option(String(y), String(y)));
+  })();
+
   let signupAvatar = '';
   function showSignup() {
     const ticket = A.signupTicket();
@@ -129,7 +155,8 @@
     const ticket = A.signupTicket();
     if (!ticket) return showSignin();
     const result = await act(() => A.api('/signup', {
-      ticket: ticket.ticket, username: form.username.value.trim(), birth: form.birth.value, avatar: signupAvatar
+      ticket: ticket.ticket, username: form.username.value.trim(),
+      birth: form.byear.value + '-' + form.bmonth.value + '-' + form.bday.value, avatar: signupAvatar
     }));
     if (!result) {
       if (/expired|13 or older/.test(status.textContent)) A.clearSignup();
@@ -166,7 +193,10 @@
 
   function drawMe(data) {
     me = data;
-    byId('rr-my-avatar').textContent = data.user.avatar;
+    setAvatar(byId('rr-my-avatar'), data.user);
+    const preview = byId('rr-pic-preview');
+    if (preview) setAvatar(preview, data.user);
+    byId('rr-pic-remove').hidden = !data.user.pic;
     byId('rr-my-name').textContent = data.user.username;
     // Requests
     const incoming = byId('rr-incoming');
@@ -175,14 +205,14 @@
     outgoing.replaceChildren();
     for (const r of data.incoming) {
       const li = el('li', 'rr-row');
-      li.append(el('span', 'rr-avatar', r.avatar), el('span', 'rr-name', r.username),
+      li.append(avatarEl(r), el('span', 'rr-name', r.username),
         button('Accept', () => friend('accept', r.username, r.username + ' is now your friend!'), 'btn btn-primary btn-sm'),
         button('Decline', () => friend('decline', r.username)));
       incoming.append(li);
     }
     for (const r of data.outgoing) {
       const li = el('li', 'rr-row');
-      li.append(el('span', 'rr-avatar', r.avatar), el('span', 'rr-name', r.username), el('span', 'rr-small', 'Waiting'),
+      li.append(avatarEl(r), el('span', 'rr-name', r.username), el('span', 'rr-small', 'Waiting'),
         button('Cancel', () => friend('cancel', r.username)));
       outgoing.append(li);
     }
@@ -194,7 +224,7 @@
       const li = el('li');
       const b = el('button', 'rr-friend' + (f.username.toLowerCase() === peer.toLowerCase() ? ' is-open' : ''));
       b.type = 'button';
-      b.append(el('span', 'rr-avatar', f.avatar), el('span', 'rr-name', f.username));
+      b.append(avatarEl(f), el('span', 'rr-name', f.username));
       const dot = el('span', 'rr-dot' + (f.online ? ' is-on' : ''));
       dot.title = f.online ? 'Online' : 'Offline';
       b.append(dot);
@@ -284,7 +314,7 @@
   }
 
   function drawChat(data) {
-    byId('rr-peer-avatar').textContent = data.friend.avatar;
+    setAvatar(byId('rr-peer-avatar'), data.friend);
     byId('rr-peer-online').textContent = data.friend.online ? '● Online' : '';
     const key = data.messages.map(m => m.id + ':' + JSON.stringify(m.reactions || [])).join('|');
     if (key === lastDmKey) return;
@@ -421,14 +451,57 @@
   byId('rr-settings-open').addEventListener('click', () => {
     show('settings');
     say('');
-    avatarGrid(byId('rr-settings-avatars'), me.user.avatar, async a => {
-      const data = await act(() => A.api('/settings', { avatar: a }), 'Picture saved.');
+    avatarGrid(byId('rr-settings-avatars'), me.user.pic ? '' : me.user.avatar, async a => {
+      // Picking an emoji also takes away an uploaded picture.
+      let data = await act(() => A.api('/settings', { avatar: a }), 'Picture saved.');
+      if (data && data.user.pic) data = await act(() => A.api('/picture', { remove: true }), 'Picture saved.');
       if (data) drawMe(data);
     });
     byId('rr-rename-form').username.value = me.user.username;
     byId('rr-show-online').checked = me.user.showOnline;
     byId('rr-settings-title').focus();
   });
+  // Own picture: cut to a centred square, shrunk to 128 x 128 here in the browser, then sent (a few KB).
+  byId('rr-pic-file').addEventListener('change', async event => {
+    const file = event.target.files[0];
+    event.target.value = '';
+    if (!file) return;
+    if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type) || file.size > 15 * 1024 * 1024) {
+      say('Pick a PNG, JPEG, WebP or GIF picture (up to 15 MB).', true);
+      return;
+    }
+    say('Uploading your picture…');
+    try {
+      const bitmap = await createImageBitmap(file);
+      const side = Math.min(bitmap.width, bitmap.height);
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 128;
+      const g = canvas.getContext('2d');
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, 128, 128);
+      const toBlob = (type, q) => new Promise(resolve => canvas.toBlob(resolve, type, q));
+      let blob = await toBlob('image/webp', 0.85);
+      if (!blob || blob.type !== 'image/webp') blob = await toBlob('image/jpeg', 0.85);
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(blob);
+      });
+      const data = await act(() => A.api('/picture', { data: dataUrl }), 'Picture saved.');
+      if (data) {
+        drawMe(data);
+        for (const b of byId('rr-settings-avatars').children) { b.classList.remove('is-on'); b.setAttribute('aria-pressed', 'false'); }
+      }
+    } catch {
+      say('That picture could not be opened. Try another one.', true);
+    }
+  });
+  byId('rr-pic-remove').addEventListener('click', async () => {
+    const data = await act(() => A.api('/picture', { remove: true }), 'Picture removed.');
+    if (data) { drawMe(data); byId('rr-settings-open').click(); say('Picture removed.'); }
+  });
+
   byId('rr-settings-close').addEventListener('click', () => { show('home'); say(''); });
   byId('rr-rename-form').addEventListener('submit', async event => {
     event.preventDefault();
