@@ -376,7 +376,7 @@ static void recolor_shadow_atlas(uint8_t* rgba) {
         for (unsigned x = 0; x < 8; x++) {
             uint8_t* gold = rgba + ((FUR_Y + y) * WIDTH + x) * 4;
             uint8_t* white = rgba + ((MUZZLE_Y + y) * WIDTH + x) * 4;
-            gold[0] = 255; gold[1] = 243; gold[2] = 188;
+            gold[0] = 255; gold[1] = 239; gold[2] = 184;
             white[0] = 255; white[1] = 252; white[2] = 244;
         }
     }

@@ -215,13 +215,25 @@ static void push_state(void) {
     int new_regs = 0;
     if (g_gx.regs_dirty) {
         g_gx.regs_dirty = 0;
+        const uint32_t* xf = g_gx.xf_reg;
+        uint32_t shadow_xf[sizeof g_gx.xf_reg / sizeof *xf];
+        if (xf[GX_XR_SHADOW_COLORS]) {
+            memcpy(shadow_xf, xf, sizeof shadow_xf);
+            /* Raise the base brightness of the generated model's neutral material.
+             * Native lights still shade the surfaces and the alpha channel is preserved. */
+            for (int channel = 0x0C; channel <= 0x0D; channel++) {
+                if (shadow_xf[channel] >> 8 == 0xC0C0C0u)
+                    shadow_xf[channel] = 0xF5F5F500u | (shadow_xf[channel] & 255u);
+            }
+            xf = shadow_xf;
+        }
         const GxUniforms* p = f->nunis ? &f->unis[f->nunis - 1] : NULL;
-        if (!p || memcmp(p->bp, g_gx.bp, sizeof p->bp) || memcmp(p->xfr, g_gx.xf_reg, sizeof p->xfr) ||
+        if (!p || memcmp(p->bp, g_gx.bp, sizeof p->bp) || memcmp(p->xfr, xf, sizeof p->xfr) ||
             memcmp(p->konst, g_gx.konst, sizeof p->konst)) {
             f->unis = grow(f->unis, &f->cap_unis, f->nunis + 1, sizeof(GxUniforms));
             GxUniforms* u = &f->unis[f->nunis++];
             memcpy(u->bp, g_gx.bp, sizeof u->bp);
-            memcpy(u->xfr, g_gx.xf_reg, sizeof u->xfr);
+            memcpy(u->xfr, xf, sizeof u->xfr);
             /* Menu models share the cards' coordinate system regardless of race FOV. */
             if (u->xfr[GX_XR_ENTRY_PREVIEW]) u->xfr[GX_XR_FOV] = 0;
             memcpy(u->konst, g_gx.konst, sizeof u->konst);
