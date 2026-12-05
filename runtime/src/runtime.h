@@ -35,6 +35,8 @@ void rt_thread_raise_priority(void);  /* one step above the other threads: short
 void game_mods_linked(void);  /* game_mods.c: _Main.rel is linked; apply the gameplay options */
 void game_mods_apply(void);   /* after a settings change */
 void game_mods_frame(void);   /* once a presented frame (gx_render.c) */  /* below the device threads sharing its core (Switch); no-op elsewhere */
+int super_shadow_racer(uint32_t racer);
+int super_shadow_uses_default_model(void);
 
 /* log.c */
 void rt_log(const char* fmt, ...);

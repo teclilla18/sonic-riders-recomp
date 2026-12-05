@@ -12,6 +12,52 @@ static int g_linked;  /* _Main.rel is in place (OSLink) */
 void mods_apply_link(void);   /* mods_data.c */
 void mods_apply_frame(void);
 void shoes_gear_frame(void);
+uint32_t rel_retarget(uint32_t address);
+
+static uint32_t g_emerald_mask;
+static int g_shadow_allowed_by_disc;
+static int g_shadow_default_model = -1;
+
+static int super_shadow_offline(void) {
+    return !netplay_in_session() && !netplay_no_cpus();
+}
+
+int super_shadow_racer(uint32_t racer) {
+    return ld8(racer + GAME_RACER_CHARACTER) == GAME_CHAR_SHADOW &&
+           ld8(racer + GAME_RACER_GEAR) == GAME_GEAR_CHAOS_EMERALD &&
+           super_shadow_offline();
+}
+
+/* The stock gear-18 branches remap the character or its preview letter to Super Sonic. */
+uint32_t super_shadow_sonic_gear(uint32_t racer, uint32_t gear) {
+    return super_shadow_racer(racer) ? 0 : gear;
+}
+
+static int model_exists(const char* path) {
+    uint32_t offset, size;
+    return disc_find(path, &offset, &size);
+}
+
+int super_shadow_uses_default_model(void) {
+    if (g_shadow_default_model < 0) g_shadow_default_model = !model_exists("PD18");
+    return g_shadow_default_model;
+}
+
+/* DVDConvertPathToEntrynum sees the effective FST, including files from mods. Only substitute when
+ * the requested entry is missing. A supplied full model can also serve the lighter multiplayer request. */
+void super_shadow_path(uint32_t name) {
+    if (!super_shadow_offline() || (name & 0xC0000000u) != 0x80000000u) return;
+    if (ld8(name) != 'P' || ld8(name + 1) != 'D' || ld8(name + 2) != '1' || ld8(name + 3) != '8') return;
+    uint8_t suffix = ld8(name + 4);
+    if (suffix && (suffix != 'M' || ld8(name + 5))) return;
+    if (suffix && model_exists("PD18M")) return;
+    if (!super_shadow_uses_default_model()) {
+        if (suffix) st8(name + 4, 0);
+        return;
+    }
+    st8(name + 2, '0');
+    st8(name + 3, '0');
+}
 
 void game_mods_apply(void) {}
 
@@ -23,9 +69,18 @@ void game_mods_frame(void) {
     /* the Chaos Emerald gear unlocked: its status byte kept "owned" as the save loads */
     if (g_settings.chaos_emerald && ld8(GAME_GEAR_STATUS + GAME_GEAR_CHAOS_EMERALD) == 0)
         st8(GAME_GEAR_STATUS + GAME_GEAR_CHAOS_EMERALD, 2);
+    if (g_emerald_mask && !g_shadow_allowed_by_disc) {
+        const uint32_t shadow = 1u << GAME_CHAR_SHADOW;
+        uint32_t mask = ld32(g_emerald_mask);
+        uint32_t allowed = g_settings.chaos_emerald && super_shadow_offline() ? mask | shadow : mask & ~shadow;
+        if (allowed != mask) st32(g_emerald_mask, allowed);
+    }
 }
 
 void game_mods_linked(void) {
     g_linked = 1;
     mods_apply_link();  /* data mods (mods_data.c): gear stats, [memory] */
+    const uint32_t emerald = GAME_GEAR_CHAOS_EMERALD * 0x1D0u;
+    g_emerald_mask = rel_retarget(GAME_GEAR_TABLE + emerald);
+    g_shadow_allowed_by_disc = (ld32(g_emerald_mask) & (1u << GAME_CHAR_SHADOW)) != 0;
 }

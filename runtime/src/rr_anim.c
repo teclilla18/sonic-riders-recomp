@@ -239,10 +239,20 @@ static void dump_nodes(int racer, uint32_t obj) {
 /* the running animation draws this racer: one on Sonic's Shoes (shoes_gear.c), or player 1 with the developer
  * variable SR_RRANIM=1 (the prototype's switch, any gear) */
 int shoes_racer_on(uint32_t racer);
+static int shadow_board_hidden(uint32_t racer) {
+    return super_shadow_racer(racer) && super_shadow_uses_default_model();
+}
+
+static void hide_shadow_board(Pose* pose, int nodes) {
+    const int gear_bone = 2;
+    if (nodes > gear_bone) memset(pose->s[gear_bone], 0, sizeof pose->s[gear_bone]);
+}
+
 static int wants(int racer) {
     if (racer < 0 || racer >= RR_RACERS) return 0;
     if (g_env) return racer == 0;
-    return shoes_racer_on(GAME_PLAYERS + (uint32_t)racer * GAME_PLAYER_SIZE);
+    uint32_t player = GAME_PLAYERS + (uint32_t)racer * GAME_PLAYER_SIZE;
+    return shoes_racer_on(player) || shadow_board_hidden(player);
 }
 
 /* patches.txt: just before nnCalcMatrixListTRSList in a player draw task (out, obj, trs, base) */
@@ -339,7 +349,9 @@ static int read_game(int ri, uint32_t obj) {
 static void build_pose(int ri, int anim, int hide_from) {
     int n = g_nodes.n;
     g_pose = g_game_pose;
-    if (anim) {   /* the running style (rr_run.c) */
+    if (anim && shadow_board_hidden(g_cap[ri].racer)) {
+        hide_shadow_board(&g_pose, n);
+    } else if (anim) {   /* the running style (rr_run.c) */
         static RrSkel sk;
         sk.n = n;
         sk.racer = g_cap[ri].racer;
@@ -400,7 +412,8 @@ void rr_anim_menu(uint32_t player, uint32_t matlist, uint32_t obj) {
     env_init();
     if (player >= 4 || netplay_in_session()) return;
     uint32_t racer = GAME_PLAYERS + player * GAME_PLAYER_SIZE;
-    if (!shoes_racer_on(racer) || !read_nodes(&g_nodes, obj)) return;
+    const int hide_board = shadow_board_hidden(racer);
+    if ((!hide_board && !shoes_racer_on(racer)) || !read_nodes(&g_nodes, obj)) return;
     int n = g_nodes.n;
     for (int i = 0; i < n; i++) m_load(g_gw[i], matlist + 0x30u * (uint32_t)i);
     Mtx base;
@@ -440,7 +453,8 @@ void rr_anim_menu(uint32_t player, uint32_t matlist, uint32_t obj) {
         memcpy(sk.game[i], g_gw[i], sizeof(Mtx));
     }
     g_pose = g_game_pose;
-    if (!rr_run_apply(&sk, &g_pose)) return;
+    if (hide_board) hide_shadow_board(&g_pose, n);
+    else if (!rr_run_apply(&sk, &g_pose)) return;
     world(g_mw, &g_nodes, &g_pose, base, matlist);
     for (int i = 0; i < n; i++)
         for (int r = 0; r < 3; r++)
@@ -450,7 +464,7 @@ void rr_anim_menu(uint32_t player, uint32_t matlist, uint32_t obj) {
                 st32(matlist + 0x30u * (uint32_t)i + 4u * (uint32_t)(r * 4 + k), u);
             }
     static int logged[4];
-    if (!logged[player]++) rt_log("[rranim] Player Entry preview of P%u drawn in the running style", player + 1);
+    if (!hide_board && !logged[player]++) rt_log("[rranim] Player Entry preview of P%u drawn in the running style", player + 1);
 }
 
 /* patches.txt: just before the racer's nnDrawObjectExt / Ltd (obj, palette) */

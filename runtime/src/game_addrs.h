@@ -24,6 +24,7 @@
 #define GAME_GEAR_CHAOS_EMERALD 18
 #define GAME_RACER_GEAR       0xBBu
 #define GAME_RACER_CHARACTER  0xBAu
+#define GAME_CHAR_SHADOW      10
 #define GAME_CHAR_SUPER_SONIC 11
 #define GAME_CHAR_STATUS     0x81AAD3A0u
 #define GAME_PLAYERS         0x81A0D740u  /* _Main.rel bss: the 8 racers (code indexes it by i * 0x1080) */
