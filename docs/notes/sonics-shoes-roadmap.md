@@ -364,3 +364,8 @@ gameplay samples with the pre-effect build.
   reproduced the player crash in the original build. The reverse animation-event scan now checks that its
   table is present and fits in guest RAM before reading it. The same finish route survived on the Shoes and
   on Blue Star. This addresses the crash while finish and results animation polish remains open.
+- Windows Metal City controls [confirmed]. At rest, clear the pending native acceleration along with speed.
+  Manual mode held position before movement and after coasting. Trigger input with lateral steering now
+  leaves drift entry to the game, and the speed cap also yields to the native drift-dash request. The left
+  and right scripted drift turns stayed above 80 km/h where the prior build reached 0 km/h. A straight trigger
+  press still braked. A charged drift-dash release and physical-controller stick thresholds remain unverified.

@@ -42,7 +42,8 @@ enum {
     N_SONIC = 71,
 };
 
-static const uint32_t R_SPEED = 0xAACu, R_FLAGS = 0xA28u, F_BOOST = 0x400u;
+static const uint32_t R_ACCELERATION = 0xAA8u, R_SPEED = 0xAACu, R_FLAGS = 0xA28u;
+static const uint32_t F_BOOST = 0x400u, F_DRIFT_DASH = 0x4000u;
 static const uint32_t STEP_COUNTER = 0x8021BB64u;  /* scene step counter (resets per scene) */
 
 typedef struct {
@@ -643,22 +644,31 @@ void rr_move_step(uint32_t racer) {
     }
     if (netplay_in_session() || ld8(racer + GAME_RACER_CHARACTER) != 0) return;  /* Sonic only, offline */
     if (shoes_racer_on(racer) && !shoes_race_started()) return;
-    if (ld8(racer + R_STATE) != 5 || (ld32(racer + R_FLAGS) & F_BOOST)) return;
+    if (ld8(racer + R_STATE) != 5 || (ld32(racer + R_FLAGS) & (F_BOOST | F_DRIFT_DASH))) return;
     int sx = (int8_t)ld8(pad + 0x18), sy = (int8_t)ld8(pad + 0x19);
     float kmh = ldf(racer + R_SPEED) * 216.0f, top = ldf(racer + 0xAB4u) * 216.0f;
     if (!(kmh >= 0) || !(top > 0)) return;
     float dead = T.move_dead, up = sy > dead ? ((float)sy - dead) / (80.0f - dead) : 0.0f;
     if (up > 1) up = 1;
     const uint32_t brake_buttons = 0x0200u | 0x0400u;  /* L and R in the game's held button field */
+    int triggers = (ld32(pad + 8) & brake_buttons) != 0;
+    int steering = sx > T.move_dead || sx < -T.move_dead;
+    if (triggers && steering) return;  /* give the native drift handler the entry frame too */
     int braking = sy < -40;
     if (g_settings.shoes_auto_accel) {
-        braking = (ld32(pad + 8) & brake_buttons) != 0;
+        braking = triggers;
         up = braking ? 0.0f : 1.0f;
     }
     float target = top * up;
     if (!braking && (sx > 40 || sx < -40) && sy > -24 && target < kmh) target = kmh;  /* steering keeps the pace */
-    if (kmh <= target) return;  /* the game accelerates as usual */
     float decel = braking ? T.move_brake : T.move_coast;  /* km/h per step */
+    if (target == 0.0f && kmh <= decel) {
+        /* Clear the native acceleration at rest so the next step cannot creep forward. */
+        st32(racer + R_SPEED, 0);
+        st32(racer + R_ACCELERATION, 0);
+        return;
+    }
+    if (kmh <= target) return;  /* the game accelerates as usual */
     float v = kmh - decel;
     if (v < target) v = target;
     st32(racer + R_SPEED, f32_as_u32(v / 216.0f));

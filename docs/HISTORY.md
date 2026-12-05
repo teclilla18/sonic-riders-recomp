@@ -2984,3 +2984,10 @@ The sprint now holds the sole flat through mid-stance and tucks the recovering h
   scan with a missing table and invalid count. An unlocked-save route seeded the final lap and reproduced
   the same access violation as the player run. The guard treats an invalid table as having no events. Both
   the Shoes and Blue Star passed the accelerated finish route.
+
+## 2026-12-04 - Sonic's Shoes neutral-stick and drift regressions
+
+- [confirmed, Windows Metal City] Manual mode inherited enough forward acceleration to change position at
+  a displayed 0 km/h. Clearing acceleration when the movement cap settles at zero held all three position
+  coordinates fixed. The Shoes speed cap now yields during trigger steering and a native drift-dash request.
+  Both scripted trigger turns kept moving, and straight-line braking still slowed Sonic.

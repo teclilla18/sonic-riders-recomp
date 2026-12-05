@@ -14,6 +14,7 @@
 - While boosting on Sonic's Shoes, blue and cyan energy arcs sweep around Sonic.
 - At skate ramps, Sonic blends from his running pose into the native skate trick and back into his run after landing.
 - Fixed a crash when Sonic crosses the finish line wearing the Shoes.
+- In manual mode, Sonic stays stopped with the stick centered. Trigger inputs can steer into native drifts, and straight trigger presses still brake in Auto Accelerate.
 
 ## Running Shoes prototype (unreleased PC branch)
 
