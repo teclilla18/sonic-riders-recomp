@@ -1061,7 +1061,7 @@ void gx_draw_shoes_aura(const uint32_t* transform, uint32_t step) {
         float twist = 0.35f * (h0 - 0.5f);                   /* a slight spiral */
         float dash = fmodf(t * (0.028f + 0.02f * h1) + h2, 1.0f);
         float dash2 = fmodf(dash + 0.5f, 1.0f);
-        float wbase = (0.016f + 0.014f * h0) * grow;
+        float wbase = (0.026f + 0.020f * h0) * grow;
         int violet_line = (i % 6) == 3;
         float pts[FLOW_SEG + 1][3], al[FLOW_SEG + 1], wd[FLOW_SEG + 1];
         for (int k = 0; k <= FLOW_SEG; k++) {
@@ -1136,7 +1136,7 @@ void gx_draw_shoes_aura(const uint32_t* transform, uint32_t step) {
             uint32_t v = f->nverts;
             for (int k = 0; k < 4; k++) {
                 float n[3] = {sinf(vs[k]) * cosf(as[k]), sinf(vs[k]) * sinf(as[k]), cosf(vs[k])};  /* z = forward */
-                const float rad[3] = {0.52f, 0.58f, 0.78f};
+                const float rad[3] = {0.56f, 0.62f, 0.82f};
                 float p[3] = {n[0] * rad[0] * grow * pulse, AURA_CY + n[1] * rad[1] * grow * pulse,
                               (0.05f + n[2] * rad[2]) * grow * pulse};
                 float nn[3] = {n[0] / rad[0], n[1] / rad[1], n[2] / rad[2]};
@@ -1148,7 +1148,7 @@ void gx_draw_shoes_aura(const uint32_t* transform, uint32_t step) {
                 float front = n[2] > 0 ? n[2] : 0.0f;
                 float col[3];
                 aura_mix(col, blue, cyan, 0.4f + 0.6f * front);
-                aura_put(&a, p, col, 0.30f * soft * (0.7f + 0.3f * front) * onset * (1.0f + 0.6f * flash));
+                aura_put(&a, p, col, 0.38f * soft * (0.7f + 0.3f * front) * onset * (1.0f + 0.6f * flash));
             }
             aura_quad(&a, v);
         }
