@@ -142,6 +142,50 @@ Suggested description:
 
 Avoid hardcoding gear identifiers that could conflict with existing or imported Extreme Gears.
 
+### Native Extreme Gear integration (correction, 2026-12-04)
+
+Sonic's Shoes must be a real entry in the original game's own gear selection, the way Tournament Edition 3.0 adds its custom gears:
+
+* While Sonic browses gears in Player Entry he can highlight Sonic's Shoes like Blue Star or any other gear.
+* Before confirming, the original interface shows, in its own places, fonts, layout and navigation: the name "Sonic's Shoes", an icon made from Sonic's real red and white in-game shoes, a native description, the gear statistics, the skating type and Sonic-only compatibility. A gear model preview, if the screen has one, includes the shoes too.
+* The icon matches the original gear icons (size, texture format, transparency, orientation, framing, loading) and is built locally from the player's own game data (shoe textures, and textured shoe geometry where it helps). No AI art, generic shoes, placeholders or overlay-drawn substitutes.
+* No overlay presentation or selection: no overlay description, overlay icon, overlay gear picker, text-replaced existing gear, custom selection screen or developer toggle. The overlay stays for optional settings (Auto Accelerate, animation tuning, developer tests) only.
+* A genuine additional gear (never a replacement) that takes part in gear enumeration, menu navigation, selection, character restrictions, statistics, unlocking and availability, save data, race start, gear-specific gameplay, local and online multiplayer, and imported editions; skating-type foundation; every other requirement of this specification still applies.
+* Before asking the player to test, verify on our own: the shoes appear in the original gear menu with icon, description and statistics before confirming; the original UI highlights and selects them; other characters cannot equip them; every other gear is present and unchanged; the gear works without opening the overlay; selecting it turns the running system on and another gear turns it off; no menu crash, invalid gear index or save corruption. Keep screenshots of the native gear screen with the shoes highlighted but not yet selected.
+
+### Native gear-name lettering (correction, 2026-12-04)
+
+* The name "Sonic's Shoes" uses the same lettering as Blue Star and the other built-in names: the game stores those as pre-drawn name pictures (sprites in the Player Entry texture sheets), not as font text. Ours is built through the same system (a name picture in the same format, palette, size and placement, made from the game's own lettering) so it cannot be told apart from a built-in gear. A font-drawn label is only a fallback when the lettering source is not the known one.
+* Verify with screenshots: the shoes in the real gear menu, icon visible while browsing, the name matching Blue Star's style, the description in the native box.
+
+### Character selection preview (correction, 2026-12-04)
+
+* Skating is the gameplay archetype (tricks, scoring, ramps, physics), not the look. Sonic's own Modern Sonic animations are used for the selection preview, standing, walking, jogging, running, sprinting, boosting, the start-line stance and blast-off; Super Sonic uses his own flight animations.
+* Once Sonic's Shoes is confirmed, the ready-screen preview shows Sonic's full-speed arms-back run (the existing running system, asked for directly, not derived from a racer's speed), looping, framed in the original window, no board or skates, no foot sliding. Only for a player with the shoes confirmed; other characters, gears and menu elements unchanged; backing out restores the normal preview; works with several players; later accepts custom running animations from the Animation Studio.
+* Verify by a frame sequence of the whole sequence: highlight Sonic, select, browse, highlight the shoes, confirm, ready screen running, back out, pick a normal gear, original preview back.
+
+### Animation quality corrections (2026-12-04)
+
+* Standing: naturally extended legs (not locked, not crouched), knees aligned over the feet, feet planted, relaxed arms, a subtle breath, Modern Sonic silhouette. Check front, side, rear and three-quarter views against the reference idle measurements.
+* Run to arms-back (around 120 km/h): the swing dies down, the shoulders roll back, the elbows straighten, the arms travel behind the body and the torso leans in, as one coordinated, deliberate move; the same in reverse when slowing. No flailing, snapping, twisting or back-and-forth near the threshold (speed hysteresis). New transition settings appear in the Animation overlay; the defaults must already look right.
+* Review whole sequences in motion (standing, walking, jogging, 60 / 90 / 110 / 120 / 130 / 150 km/h, top running speed, boosting, slow acceleration and deceleration through the transition, speed wobbling around it) with the camera tools and the race harness; compare with the reference measurements.
+
+
+### Custom Extreme Gear framework (vision, 2026-12-04)
+
+Long-term goal: players and modders add their own Extreme Gears through the launcher, with no source changes, memory patching or recompiling. Riders Rebuilt provides an asset-neutral import framework only: it never ships, downloads or redistributes commercial models, textures or animations, and never provides ripping tools or extraction tutorials; public examples use original or openly licensed assets; the game-data guards stay.
+
+* Sonic's Shoes is built as the first gear of this framework: registration, ids, name, name lettering, description, icon, model and texture loading, stats, category, character compatibility, animation assignments, menu preview, availability, save data and multiplayer are made generic where practical. Its running, start-line boost, energy floor and Super Sonic stay gear-specific behaviours, not requirements for every gear.
+* Future launcher page "Extreme Gear Manager": view, create, import, edit, preview (model, textures, icon), enable/disable, export, remove, restore defaults, and clear messages for invalid packages. A creation wizard covers basic info (name, description, creator, version, credits, licence), visual assets (model, textures, icon generated from the textured model with framing/orientation/scale controls, native-looking name lettering), an archetype (board, skates, bike, ...) that supplies physics, animations and tricks, validated stats with sensible defaults, character compatibility (all, some, exclusive) and optional custom animations that fall back to the archetype's.
+* Formats: standard ones (glTF/GLB models, PNG textures and icons, the Animation Studio's formats, a documented text manifest); the launcher validates and converts. A portable package (manifest, model, textures, icon, optional animations, creator, licence, compatibility) that reuses the mods system; no manual internal ids, no changes to the original files.
+* In game every enabled gear is a native entry (navigation, name, lettering, icon before selection, description, stats, compatibility, preview, selection animation, race start); no overlay.
+* Registration is dynamic and safe: stable string ids, no overwriting, menu capacity, duplicates, conflicts, registration order, versions, coexistence with imported editions (Bring your own Riders). Removing a gear never corrupts a save; a missing gear falls back to a valid one.
+* Online: cosmetic assets are separate from gameplay data; gameplay configurations are hashed and must match (stable network ids, versions, stats, mechanics); no silent mismatches; assets are never sent between players; a player without the package gets a clear explanation. Exact policy decided in a later milestone.
+* Packages are declarative: no arbitrary code; gameplay comes from built-in behaviours.
+* A creator guide (Blender preparation, formats, orientation and scale, textures, attachment points, archetypes, stats, compatibility, animations, import, testing, export, online rules, troubleshooting) with an original example gear.
+* Milestone after the Sonic's Shoes checkpoints. Acceptance: an original test gear made in Blender, exported, imported in the launcher, given name, description, archetype, stats and icon, enabled; it appears natively in the gear menu, races, and can be disabled or removed without affecting other gears or saves; no code changes or recompiling.
+
+
 ## 5. Modern Sonic movement
 
 When Sonic's Shoes are equipped, Sonic should move and animate like Modern Sonic while preserving the existing structure and mechanics of Sonic Riders races.

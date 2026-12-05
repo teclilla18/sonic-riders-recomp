@@ -9,11 +9,17 @@
  *   - the gear -> flag table and the shop selector get the new flag.
  * Nothing here names a gear id: the source and the new id come from the data. Without the moves (another
  * edition) the tables keep their size and the shoes are not offered (shoes_gear_id() < 0). */
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "game_addrs.h"
+#include "gear_icon.h"
 #include "recomp_table.h"
 #include "runtime.h"
+
+unsigned long long gx_frames_presented(void);
 
 #define GEAR_REC 0x1D0u
 #define GEAR_FLAG_TABLE 0x819D38B0u   /* u8 per gear: its flag index (status byte), Player Entry ownership */
@@ -88,7 +94,7 @@ void rel_moves_linked(void) {
 }
 
 /* once a presented frame after the REL is linked: the shoes are owned from the start (in memory) */
-static volatile unsigned g_seen_frame[8], g_frames;
+static volatile unsigned g_frames;
 void shoes_gear_frame(void) {
     g_frames++;
     if (g_shoes < 0) return;
@@ -112,7 +118,7 @@ enum {
     R_START_LINE = 0x102A,
     BOOST_BUTTONS = 0x0006,
     BOOST_ACTION = 0x2400,  /* paid boost request and active boost, as set by native B/X input */
-    BOOST_BUFFER_STEPS = 12,
+    BOOST_BUFFER_STEPS = 20,  /* a tap released up to 1/3 s before GO still fires at GO */
 };
 
 /* The director sets progress to the race kind + 3 as the countdown reaches GO. */
@@ -120,6 +126,7 @@ static const uint32_t RACE_KIND = 0x81A16CA0u;
 static const uint32_t RACE_PROGRESS = 0x81A16CA4u;
 static const uint32_t SCENE_STEP = 0x8021BB64u;
 static uint32_t boost_pressed[8];
+static uint32_t boost_held[8];  /* B/X held on the previous countdown step: a new press is held now, not then */
 
 static int32_t shoes_start_phase(void) {
     uint32_t kind = ld32(RACE_KIND);
@@ -134,15 +141,22 @@ static int shoes_local_racer(uint32_t racer) {
 }
 
 void shoes_start_reset(uint32_t racer) {
-    if (shoes_local_racer(racer)) boost_pressed[(racer - GAME_PLAYERS) / GAME_PLAYER_SIZE] = 0;
+    if (!shoes_local_racer(racer)) return;
+    boost_pressed[(racer - GAME_PLAYERS) / GAME_PLAYER_SIZE] = 0;
+    boost_held[(racer - GAME_PLAYERS) / GAME_PLAYER_SIZE] = 0;
 }
 
 /* Called after the native standing-state setup. While waiting, skip its on-foot input and movement update. */
 int shoes_start_step(uint32_t racer) {
     if (!shoes_local_racer(racer)) return 0;
     uint32_t pad = ld32(racer);
-    if (pad >= GAME_PAD_BASE && pad < GAME_PAD_BASE + 4 * GAME_PAD_SIZE && (ld32(pad + 0xC) & BOOST_BUTTONS))
-        boost_pressed[(racer - GAME_PLAYERS) / GAME_PLAYER_SIZE] = ld32(SCENE_STEP) + 1;
+    unsigned seat = (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE;
+    if (pad >= GAME_PAD_BASE && pad < GAME_PAD_BASE + 4 * GAME_PAD_SIZE) {
+        /* the game's own "pressed" bits are not reliable here (a scripted tap was never seen): use the edge */
+        uint32_t held = ld32(pad + 8) & BOOST_BUTTONS;
+        if (held & ~boost_held[seat]) { boost_pressed[seat] = ld32(SCENE_STEP) + 1; }
+        boost_held[seat] = held;
+    }
 
     st32(racer + R_ACCELERATION, 0);
     st32(racer + R_SPEED, 0);
@@ -164,12 +178,15 @@ int shoes_finish_start(Cpu* c, uint32_t racer) {
     unsigned seat = (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE;
     uint32_t pressed = boost_pressed[seat];
     boost_pressed[seat] = 0;
+    boost_held[seat] = 0;
     uint32_t pad = ld32(racer);
     if (pad >= GAME_PAD_BASE && pad < GAME_PAD_BASE + 4 * GAME_PAD_SIZE) {
         int held = (ld32(pad + 8) & BOOST_BUTTONS) != 0;
         int buffered = pressed && ld32(SCENE_STEP) + 1 - pressed <= BOOST_BUFFER_STEPS;
         uint32_t cost = ld32(racer + R_BOOST_COST + 0x38u * ld8(racer + R_LEVEL));
-        if ((held || buffered) && cost && ld32(racer + R_AIR) >= cost) {
+        int fire = (held || buffered) && cost && ld32(racer + R_AIR) >= cost;
+        rt_log("[shoes] GO at step %u (frame %llu): P%u boost %s", ld32(SCENE_STEP), gx_frames_presented(), seat + 1, fire ? (held ? "held" : "tapped") : held || buffered ? "pressed, not enough air" : "not pressed");
+        if (fire) {
             st32(racer + R_ACTION, ld32(racer + R_ACTION) | BOOST_ACTION);
             st32(racer + R_PREVIOUS_ACTION, ld32(racer + R_PREVIOUS_ACTION) & ~BOOST_ACTION);
             Cpu boost = *c;
@@ -212,17 +229,452 @@ void shoes_path(uint32_t name) {
                                len == 5 ? "M" : "");
 }
 
-/* Show the Shoes panel while the Player Entry preview or gear card is updating for this racer. */
-int shoes_entry_seen(uint32_t racer) {
-    uint32_t d = racer - GAME_PLAYERS;
-    if (d >= 8 * GAME_PLAYER_SIZE || d % GAME_PLAYER_SIZE || !shoes_local_racer(racer)) return 0;
-    g_seen_frame[d / GAME_PLAYER_SIZE] = g_frames + 1;
+/* ---- Player Entry: the shoes as a native gear card --------------------------------------------------------------
+ *
+ * The card is the game's own 2D object (Sys2d, GraphicalObject 0xC0 bytes): its sprite slots (+0x88 picture,
+ * +0x90 name label in the browse path, +0x8E name in the confirmed path) index the menu file's sprite records
+ * (graphicalData +0xC: u32 count, u32, then 0x14-byte records {u32 texture, f32 x, y, w, h} in 0..1 of the texture),
+ * whose texture index picks a 0x40-byte entry of the menu's texture list (object +0x44: u32 count, ptr; entry +8
+ * id 0x2800 + index, +0xC u16 w/h, +0x10 GXTexObj, +0x30 image header). Per gear the game reads three tables built
+ * for 40 gears + 17 default gears (picture u8 at 819D3780, name u8 at 819D37BC, description text id u16 at
+ * 819D37F8, index gear - 1): the shoes' id would land on Sonic's default entries, so the three reads are hooked.
+ * The description is a string of the menu font (gasSubFont[1], 801AFCA8: header {u16, u16, glyph, u8 width,
+ * u8, u32 count}, then an array of string pointers; a glyph is (flags | width, cell), 0x80 0 ends, 0x80 2 = space).
+ *
+ * Nothing is replaced: the menu's texture list, sprite list and the font's string array are copied once per load
+ * into free guest RAM above the REL (moves.txt notes: backed up to 81C00000) with the shoes' entries appended, and
+ * the game's pointers and counts are pointed at the copies. The picture and the name label are RGBA8 textures
+ * written there too, made from the player's own disc: Sonic's shoe texture sheet (captured when the game creates
+ * its texture object) and the menu font's glyphs. */
+#define NATIVE_TEXLIST 0x81B00000u  /* texture entries, 0x40 each */
+#define NATIVE_TEXLIST_CAP 0x200u
+#define NATIVE_SPRITES 0x81B08000u  /* sprite list header + records */
+#define NATIVE_SPRITES_CAP 0x600u
+#define NATIVE_FONTPTR 0x81B10000u  /* the font's string pointers */
+#define NATIVE_FONTPTR_CAP 0x1000u
+#define NATIVE_TEXT 0x81B14000u     /* our description glyphs */
+#define NATIVE_PIC 0x81B20000u      /* 128 x 128 RGBA8 */
+#define NATIVE_LABEL 0x81B30000u    /* LABEL_W x LABEL_H RGBA8 */
+#define NATIVE_NAME4 0x81B34000u    /* LABEL_W x LABEL_H C4: the name in the game's own gear-name lettering */
+#define SUBFONT1 0x801AFCA8u
+enum { PIC_W = 128, PIC_H = 128, LABEL_W = 128, LABEL_H = 16 };
+
+static uint32_t g_inst_td, g_inst_gd, g_inst_fonthdr;  /* the loaded menu data we extended */
+static int g_pic_sprite = -1, g_name_sprite = -1, g_text_id = -1;
+static int g_sheet_ok, g_art_dirty;  /* g_sheet_ok: the picture is rendered */
+static uint8_t g_pic[128 * 128 * 4];
+
+void gx_decode_guest(uint8_t* out, uint32_t addr, int fmt, uint32_t w, uint32_t h);
+void f_80031E2C(Cpu* c);  /* GXInitTexObj */
+uint64_t texpack_xxh64(const uint8_t* p, size_t len);
+
+static void native_art(void);
+
+/* RGBA (straight) -> GX RGBA8 tiles in guest memory */
+static void put_rgba8(uint32_t addr, const uint8_t* px, int w, int h) {
+    for (int by = 0; by < h; by += 4)
+        for (int bx = 0; bx < w; bx += 4) {
+            for (int i = 0; i < 16; i++) {
+                const uint8_t* s = px + ((by + i / 4) * w + bx + i % 4) * 4;
+                st8(addr + 2 * (uint32_t)i, s[3]);
+                st8(addr + 2 * (uint32_t)i + 1, s[0]);
+                st8(addr + 32 + 2 * (uint32_t)i, s[1]);
+                st8(addr + 32 + 2 * (uint32_t)i + 1, s[2]);
+            }
+            addr += 64;
+        }
+}
+
+static const char k_name[] = "Sonic's Shoes";
+/* the game's own descriptions break their lines themselves (the box wraps mid-word); four lines fit the box */
+static const char k_desc[] = "Sonic doesn't need\nExtreme Gear to prove\nhe's the fastest thing\nalive. Sonic only.";
+
+/* The Player Entry menu font (subfont 1, USA rev 0): a 1024 x 32 C4 strip of glyph slots, charWidth (14) pixels wide
+ * and 16 tall, 73 per row, ordered by width. The cells of the letters we use, read from the strip; its own strings
+ * agree (Blue Star's "By Robotnik Corp." gives B 37, y 18, R 3C, o 26, b 20, t 08, n 25, i 00, k 14, C 38, r 0E ...).
+ * A disc with another strip is noticed by its hash and keeps its own texts (logged). */
+#define FONT_HASH_UNSET 0
+static uint64_t g_font_hash = FONT_HASH_UNSET;  /* filled on first sight, checked against k_font_hash */
+static const uint64_t k_font_hash = 0xa8465ca9686396dfull; /* USA rev 0 subfont strip */
+static int font_cell(char ch) {
+    static const char* const k_order = "il',.Ifjt!()/:r\"*-_cksvxyzFLTXYabdeghnopqu+0123456789?ABCEKPRSVDGHNUw";
+    if (ch == 'O') return 0x46;
+    if (ch == 'M') return 0x47;
+    if (ch == 'm') return 0x48;
+    const char* p = strchr(k_order, ch);
+    return p && ch ? (int)(p - k_order) : -1;
+}
+static uint8_t g_font_w[256];
+static uint32_t g_font_w_hdr;
+static int font_width(int cell) {
+    uint32_t fh = ld32(SUBFONT1), fp = ld32(SUBFONT1 + 4);
+    if (g_font_w_hdr != fh) {  /* every glyph in the font's strings carries its width */
+        memset(g_font_w, 0, sizeof g_font_w);
+        uint32_t n = ld32(fh + 8);
+        for (uint32_t i = 0; i < n && i < 4096; i++) {
+            uint32_t s = ld32(fp + 4 * i);
+            if (s >> 24 != 0x80 && s >> 24 != 0x81) continue;
+            for (uint32_t k = 0; k < 2048; k += 2) {
+                uint8_t f = ld8(s + k), c = ld8(s + k + 1);
+                if (f & 0x80) { if (!c) break; continue; }
+                if (f & 0x40) g_font_w[c] = f & 0x3F;
+            }
+        }
+        g_font_w_hdr = fh;
+    }
+    return g_font_w[cell & 0xFF] ? g_font_w[cell & 0xFF] : ld8(fh + 6);
+}
+
+/* the description as a font string; 0 if a character has no glyph */
+static int build_text(uint32_t at, uint32_t fonthdr) {
+    uint32_t n = 0;
+    for (const char* s = k_desc; *s; s++) {
+        if (*s == ' ' || *s == '\n') { st8(at + n, 0x80); st8(at + n + 1, *s == ' ' ? 2 : 1); n += 2; continue; }
+        int cell = font_cell(*s);
+        if (cell < 0) return 0;
+        st8(at + n, (uint8_t)(0x40 | font_width(cell)));
+        st8(at + n + 1, (uint8_t)cell);
+        n += 2;
+    }
+    st8(at + n, 0x80);
+    st8(at + n + 1, 0);
+    (void)fonthdr;
     return 1;
 }
-/* render thread: bit i = player i's choice is on the shoes (seen in the last few presented frames) */
-int shoes_entry_mask(void) {
-    int m = 0;
-    for (int i = 0; i < 8; i++)
-        if (g_seen_frame[i] && g_frames + 1 - g_seen_frame[i] < 4) m |= 1 << i;
-    return m;
+
+/* The name label: "Sonic's Shoes" drawn with the menu font's own glyphs (black, as the game's gear labels), 1:1.
+ * Returns the text width in pixels, 0 if the font is not there. */
+static int label_render(uint8_t* px) {
+    uint32_t tl = ld32(0x801AFC64u);  /* the subfont's texture list (gpasTexList_SubFont + 4) */
+    if (tl >> 24 != 0x80 && tl >> 24 != 0x81) return 0;
+    uint32_t e = ld32(tl + 4);
+    if (e >> 24 != 0x80 && e >> 24 != 0x81) return 0;
+    uint32_t img0 = ld32(e + 0x18), img3 = ld32(e + 0x1C), fmt = ld32(e + 0x24);
+    uint32_t tw = (img0 & 0x3FF) + 1, th = ((img0 >> 10) & 0x3FF) + 1, slot = ld8(ld32(SUBFONT1) + 6);
+    if (fmt != 8 || tw != 1024 || th != 32 || slot == 0) return 0;
+    const uint8_t* src = mem_phys((img3 & 0xFFFFFFu) << 5);
+    if (g_font_hash == FONT_HASH_UNSET) {
+        g_font_hash = texpack_xxh64(src, tw * th / 2);
+        rt_log("[shoes] menu font strip %016llx%s", (unsigned long long)g_font_hash,
+               g_font_hash == k_font_hash ? "" : " (not the known font: no Sonic's Shoes label)");
+    }
+    if (g_font_hash != k_font_hash) return 0;
+    int per_row = (int)(tw / slot), x = 1;
+    for (const char* s = k_name; *s; s++) {
+        if (*s == ' ') { x += (int)slot / 2; continue; }
+        int cell = font_cell(*s), w = cell < 0 ? 0 : font_width(cell);
+        if (cell < 0) return 0;
+        int sx = (cell % per_row) * (int)slot, sy = (cell / per_row) * 16;
+        for (int y = 0; y < 16 && y < LABEL_H; y++)
+            for (int xx = 0; xx < w && x + xx < LABEL_W; xx++) {
+                int u = sx + xx, v = sy + y;
+                uint8_t byte = src[((v / 8) * (int)(tw / 8) + u / 8) * 32 + (v % 8) * 4 + (u % 8) / 2];
+                int a = ((u & 1) ? byte & 15 : byte >> 4) * 17;
+                for (int k = 0; k < 2 && x + xx + k < LABEL_W; k++) {  /* bold: the glyph twice, a pixel apart */
+                    uint8_t* d = px + (y * LABEL_W + x + xx + k) * 4;
+                    if (a > d[3]) { d[0] = 22; d[1] = 30; d[2] = 64; d[3] = (uint8_t)a; }
+                }
+            }
+        x += w + 1;
+    }
+    return x + 2;
 }
+
+/* Extend the loaded Player Entry data once per load: texture entries, sprite records, the font string. */
+/* Sonic's own racer file (PS00, his default gear: the model with his real shoes) is unpacked by the game's own
+ * decompressor (the REL's streaming loader: init 81959DB8, unpack 819594F4; file header 0x20 bytes: {u32 0x80000000 | width,
+ * u32 unpacked size, ...}) into free RAM, and the card's picture is rendered from the shoes of that model (gear_icon.c) the first
+ * time it is highlighted (the game itself loads the file only once the gear is confirmed). Read through the
+ * virtual disc, so a replaced PS00 from the mods folder is the one used. */
+void f_81959DB8(Cpu* c);
+void f_819594F4(Cpu* c);
+#define PRE_STATE 0x81B3F000u
+#define PRE_SRC 0x81B40000u
+#define PRE_SRC_CAP 0x20000u
+#define PRE_DST 0x81B60000u
+#define PRE_DST_CAP 0x40000u
+#define PRE_SKIP 0x20u  /* the packed file's header; the stream follows */
+static void sheet_preload(Cpu* c) {
+    static int tried;
+    if (g_sheet_ok || tried++) return;
+    uint32_t off, size;
+    if (!disc_find("PS00", &off, &size) || size < 0x40 || size > PRE_SRC_CAP) {
+        rt_log("[shoes] Sonic's racer file not found: the card's picture waits for his model");
+        return;
+    }
+    uint8_t* raw = malloc(size);
+    if (!raw) return;
+    size_t got = disc_read(off, raw, size);
+    uint32_t h0 = (uint32_t)raw[0] << 24 | raw[1] << 16 | raw[2] << 8 | raw[3];
+    uint32_t out = (uint32_t)raw[4] << 24 | raw[5] << 16 | raw[6] << 8 | raw[7];
+    if (got != size || !(h0 & 0x80000000u) || out < 0x2000 || out > PRE_DST_CAP) {
+        rt_log("[shoes] Sonic's racer file is not a packed file (%08X %08X)", h0, out);
+        free(raw);
+        return;
+    }
+    mem_write_bytes(PRE_SRC, raw, size);
+    free(raw);
+    for (uint32_t i = 0; i < 0x50; i += 4) st32(PRE_STATE + i, 0);
+    st32(PRE_STATE + 0x40, size);  /* bytes arrived: all of them */
+    Cpu g = *c;
+    g.r[3] = PRE_STATE; g.r[4] = PRE_DST; g.r[5] = h0 & 3; g.r[6] = out; g.r[7] = 0; g.r[8] = 0;
+    f_81959DB8(&g);
+    g = *c;
+    g.r[3] = PRE_STATE; g.r[4] = PRE_SRC + PRE_SKIP; g.r[5] = size - PRE_SKIP; g.r[6] = PRE_STATE + 0x40;
+    g.r[7] = PRE_STATE + 0x44;
+    f_819594F4(&g);
+    uint32_t done = ld32(PRE_STATE + 4) - ld32(PRE_STATE);
+    rt_log("[shoes] PS00 unpacked by the game's decompressor: %u of %u bytes (returned %u)", done, out, g.r[3]);
+    if (done != out) return;
+    /* the pair of shoes from his model, at a three-quarter angle like the built-in gear pictures */
+    static const GearIconView k_view = {-60.0f, 20.0f, 12.0f, 0.21f, 0.05f, -0.18f, 0.80f};
+    if (gear_icon_feet(PRE_DST, out, &k_view, g_pic, PIC_W, PIC_H)) {
+        g_sheet_ok = 1;
+        g_art_dirty = 1;
+        rt_log("[shoes] Player Entry picture: Sonic's own shoes, rendered from his racer file");
+    } else {
+        rt_log("[shoes] Sonic's racer file has no model the picture renderer understands: the card has no picture");
+    }
+}
+
+/* ---- The name in the game's own gear-name lettering ----
+ * The built-in gear names are pre-drawn pictures: 94 x 15 cells of one C4 sheet (512 x 256, palette: low indices
+ * the soft shadow, 9 the dark outline, 0xB-0xF the white bevelled fill), one sprite record per name. "Sonic's Shoes"
+ * is put together from letters of those names (cut where the fill breaks, sharing the outline column between
+ * letters, as the game's own lettering does), squeezed to the cell width if needed and centred like the game's
+ * names; the result is a C4 texture that uses the sheet's own palette. Only for the known sheet (hash). */
+#define NAME_SHEET_HASH 0xda6f1be45b388f69ull  /* the USA rev 0 gear-name sheet (C4 indices) */
+static uint64_t g_sheet_name_hash;
+static int g_name4 = 0;  /* 1 = NATIVE_NAME4 holds the name */
+static uint32_t g_name_atlas = ~0u;
+static int c4_at(uint32_t img, uint32_t tw, uint32_t x, uint32_t y) {
+    uint32_t tile = (y / 8) * (tw / 8) + x / 8;
+    uint8_t v = ld8(img + tile * 32 + (y % 8) * 4 + (x % 8) / 2);
+    return (x & 1) ? v & 15 : v >> 4;
+}
+/* letter k (counted by fill runs) of the name in sprite record rec: its columns [s - 1, e] into out[], 15 rows */
+static int name_letter(uint32_t sp, uint32_t rec, int k, uint32_t img, uint32_t tw, uint32_t th, uint8_t out[][15],
+                       int cap, int apostrophe) {
+    uint32_t r = sp + 8 + rec * 0x14;
+    float fx, fy;
+    uint32_t u = ld32(r + 4); memcpy(&fx, &u, 4);
+    u = ld32(r + 8); memcpy(&fy, &u, 4);
+    int x0 = (int)(fx * (float)tw + 0.5f), y0 = (int)(fy * (float)th + 0.5f), n = 0, s = -1;
+    for (int x = 0; x <= 94; x++) {
+        int fill = 0;
+        for (int y = 0; y < 15 && x < 94; y++) fill |= c4_at(img, tw, (uint32_t)(x0 + x), (uint32_t)(y0 + y)) >= 13;
+        if (fill && s < 0) s = x;
+        if (!fill && s >= 0) {
+            if (n++ == k) {
+                int w = 0;
+                for (int cx = s - 1; cx <= x && w < cap; cx++, w++)
+                    for (int y = 0; y < 15; y++) {
+                        int v = cx < 0 ? 0 : c4_at(img, tw, (uint32_t)(x0 + cx), (uint32_t)(y0 + y));
+                        /* the apostrophe: the top of an "l" closed with that letter's own bottom rows */
+                        if (apostrophe) v = y < 6 ? v : y < 9 ? c4_at(img, tw, (uint32_t)(x0 + cx), (uint32_t)(y0 + y + 5)) : 0;
+                        out[w][y] = (uint8_t)v;
+                    }
+                return w;
+            }
+            s = -1;
+        }
+    }
+    return 0;
+}
+static void build_name4(uint32_t sp_game, uint32_t te_game) {
+    /* letters: sprite record, letter number (the cells of Smile 8, Access 16, Legend 22, Night Sky 32, Cover-S 43) */
+    static const struct { uint8_t rec, k, apos; } seq[] = {
+        {8, 0, 0}, {43, 1, 0}, {22, 4, 0}, {8, 2, 0}, {16, 1, 0}, {8, 3, 1}, {16, 4, 0}, {255, 0, 0},
+        {8, 0, 0}, {32, 3, 0}, {43, 1, 0}, {8, 4, 0}, {16, 5, 0}};
+    uint32_t tex = ld32(sp_game + 8 + 8 * 0x14);
+    for (unsigned i = 0; i < sizeof seq / sizeof seq[0]; i++)
+        if (seq[i].rec != 255 && ld32(sp_game + 8 + seq[i].rec * 0x14u) != tex) return;
+    uint32_t e = te_game + tex * 0x40u, img0 = ld32(e + 0x18), img = (ld32(e + 0x1C) & 0xFFFFFFu) << 5 | 0x80000000u;
+    uint32_t tw = (img0 & 0x3FF) + 1, th = ((img0 >> 10) & 0x3FF) + 1;
+    if (ld32(e + 0x24) != 8 || tw != 512 || th != 256) return;
+    if (!g_sheet_name_hash) {
+        g_sheet_name_hash = texpack_xxh64(mem_phys(img & 0x1FFFFFFFu), tw * th / 2);
+        rt_log("[shoes] gear-name sheet: texture %u, hash %016llx; entry %08X %08X %08X %08X %08X %08X %08X %08X %08X "
+               "%08X %08X %08X", tex, (unsigned long long)g_sheet_name_hash, ld32(e + 0x10), ld32(e + 0x14),
+               ld32(e + 0x18), ld32(e + 0x1C), ld32(e + 0x20), ld32(e + 0x24), ld32(e + 0x28), ld32(e + 0x2C),
+               ld32(e + 0x30), ld32(e + 0x34), ld32(e + 0x38), ld32(e + 0x3C));
+    }
+    if (NAME_SHEET_HASH && g_sheet_name_hash != NAME_SHEET_HASH) return;
+    static uint8_t cols[200][15];
+    int w = 0;
+    for (unsigned i = 0; i < sizeof seq / sizeof seq[0]; i++) {
+        if (seq[i].rec == 255) {  /* the space between the words */
+            for (int k = 0; k < 3 && w < 200; k++, w++) memset(cols[w], 0, 15);
+            continue;
+        }
+        static uint8_t g[40][15];
+        int gw = name_letter(sp_game, seq[i].rec, seq[i].k, img, tw, th, g, 40, seq[i].apos);
+        if (gw < 2) return;
+        int from = 0;
+        if (w > 0 && i > 0 && seq[i - 1].rec != 255) {  /* the shared outline column */
+            for (int y = 0; y < 15; y++) if (g[0][y] > cols[w - 1][y]) cols[w - 1][y] = g[0][y];
+            from = 1;
+        }
+        for (int k = from; k < gw && w < 200; k++, w++) memcpy(cols[w], g[k], 15);
+    }
+    int n = w < 94 ? w : 94, off = (94 - n) / 2;
+    for (uint32_t i = 0; i < LABEL_W * LABEL_H / 2; i++) st8(NATIVE_NAME4 + i, 0);
+    for (int x = 0; x < n; x++) {
+        int sx = x * w / n;
+        for (int y = 0; y < 15; y++) {
+            uint32_t X = (uint32_t)(off + x), Y = (uint32_t)y, tile = (Y / 8) * (LABEL_W / 8) + X / 8;
+            uint32_t a = NATIVE_NAME4 + tile * 32 + (Y % 8) * 4 + (X % 8) / 2;
+            uint8_t v = ld8(a), idx = cols[sx][y];
+            st8(a, (X & 1) ? (uint8_t)((v & 0xF0) | idx) : (uint8_t)((v & 0x0F) | idx << 4));
+        }
+    }
+    g_name4 = 1;
+    g_name_atlas = tex;
+    rt_log("[shoes] Player Entry: name built in the game's gear-name lettering (%d columns, shown %d)", w, n);
+}
+
+static void native_install(Cpu* c, uint32_t obj) {
+    sheet_preload(c);
+    uint32_t gd = ld32(obj + 0x40), td = ld32(obj + 0x44);
+    if ((gd >> 24 != 0x80 && gd >> 24 != 0x81) || (td >> 24 != 0x80 && td >> 24 != 0x81)) return;
+    if (gd != g_inst_gd || td != g_inst_td || ld32(gd + 0xC) != NATIVE_SPRITES || ld32(td + 4) != NATIVE_TEXLIST) {
+        uint32_t nt = ld32(td), te = ld32(td + 4), sp = ld32(gd + 0xC), ns = ld32(sp);
+        if (nt + 3 > NATIVE_TEXLIST_CAP || ns + 2 > NATIVE_SPRITES_CAP || te == NATIVE_TEXLIST || sp == NATIVE_SPRITES) {
+            if (gd != g_inst_gd) rt_log("[shoes] Player Entry data not extended (%u textures, %u sprites)", nt, ns);
+            g_inst_gd = gd;
+            g_inst_td = td;
+            return;
+        }
+        /* textures: the game's entries, then the picture and the name label (initialised by the game's own
+         * GXInitTexObj, RGBA8, clamped, no mipmaps; the first entry's filter setting is kept) */
+        for (uint32_t i = 0; i < nt * 0x40u; i += 4) st32(NATIVE_TEXLIST + i, ld32(te + i));
+        g_name4 = 0;
+        build_name4(sp, te);
+        for (int k = 0; k < 2; k++) {
+            uint32_t e = NATIVE_TEXLIST + (nt + (uint32_t)k) * 0x40u, img = k ? NATIVE_LABEL : NATIVE_PIC;
+            uint32_t w = k ? LABEL_W : PIC_W, h = k ? LABEL_H : PIC_H;
+            for (uint32_t i = 0; i < 0x40; i += 4) st32(e + i, 0);
+            st32(e + 8, 0x2800u + nt + (uint32_t)k);
+            st16(e + 0xC, (uint16_t)w);
+            st16(e + 0xE, (uint16_t)h);
+            Cpu g = *c;
+            g.r[3] = e + 0x10;
+            g.r[4] = img;
+            g.r[5] = w;
+            g.r[6] = h;
+            g.r[7] = 6;  /* GX_TF_RGBA8 */
+            g.r[8] = g.r[9] = 0;  /* clamp */
+            g.r[10] = 0;  /* no mipmaps */
+            f_80031E2C(&g);
+            st32(e + 0x10, ld32(te + 0x10));  /* mode0 (filters, wrap) as the menu's own pictures */
+            st32(e + 0x30, img - 0x20);
+        }
+        if (g_name4) {  /* the lettered name: the sheet's own entry (format, palette, filters), our size and image */
+            uint32_t e = NATIVE_TEXLIST + (nt + 2) * 0x40u, a = te + g_name_atlas * 0x40u;
+            for (uint32_t i = 0; i < 0x40; i += 4) st32(e + i, ld32(a + i));
+            st32(e + 8, 0x2800u + nt + 2);
+            st16(e + 0xC, LABEL_W);
+            st16(e + 0xE, LABEL_H);
+            st32(e + 0x18, (ld32(a + 0x18) & 0xFFF00000u) | (LABEL_W - 1) | (LABEL_H - 1) << 10);
+            st32(e + 0x1C, (ld32(a + 0x1C) & 0xFF000000u) | ((NATIVE_NAME4 & 0x1FFFFFFFu) >> 5));
+            uint32_t lc = ld16(a + 0x2C), atlas_tiles = 512 / 8 * (256 / 8), our_tiles = LABEL_W / 8 * (LABEL_H / 8);
+            st16(e + 0x2C, (uint16_t)(lc == atlas_tiles ? our_tiles : lc * our_tiles / atlas_tiles));
+            st32(e + 0x30, NATIVE_NAME4 - 0x20);
+            uint32_t hd = ld32(a + 0x30);  /* in front of the picture: its 16-colour palette (the menu loads it from there) */
+            for (uint32_t i = 0; i < 0x20; i += 4) st32(NATIVE_NAME4 - 0x20 + i, ld32(hd + i));
+        }
+        st32(td, nt + 2 + (uint32_t)g_name4);
+        st32(td + 4, NATIVE_TEXLIST);
+        /* sprites: the game's records, then the picture (whole texture) and the label (its text width) */
+        for (uint32_t i = 0; i < 8 + ns * 0x14u; i += 4) st32(NATIVE_SPRITES + i, ld32(sp + i));
+        g_pic_sprite = (int)ns;
+        g_name_sprite = (int)ns + 1;
+        uint32_t r = NATIVE_SPRITES + 8 + ns * 0x14u;
+        float one = 1.0f, zero = 0.0f;
+        uint32_t f1, f0;
+        memcpy(&f1, &one, 4);
+        memcpy(&f0, &zero, 4);
+        st32(r, nt); st32(r + 4, f0); st32(r + 8, f0); st32(r + 12, f1); st32(r + 16, f1);
+        st32(r + 0x14, nt + 1); st32(r + 0x18, f0); st32(r + 0x1C, f0); st32(r + 0x20, f1); st32(r + 0x24, f1);
+        if (g_name4) {  /* exactly the game's name size: 94 x 15 */
+            float nw = 94.0f / LABEL_W, nh = 15.0f / LABEL_H;
+            uint32_t uw, uh;
+            memcpy(&uw, &nw, 4);
+            memcpy(&uh, &nh, 4);
+            st32(r + 0x14, nt + 2); st32(r + 0x20, uw); st32(r + 0x24, uh);
+        }
+        st32(NATIVE_SPRITES, ns + 2);
+        st32(gd + 0xC, NATIVE_SPRITES);
+        g_inst_gd = gd;
+        g_inst_td = td;
+        g_art_dirty = 1;
+        rt_log("[shoes] Player Entry: texture %u and sprites %d, %d added", nt, g_pic_sprite, g_name_sprite);
+    }
+    /* the font: its string pointers, then ours */
+    uint32_t fh = ld32(SUBFONT1), fp = ld32(SUBFONT1 + 4);
+    if ((fh >> 24 == 0x80 || fh >> 24 == 0x81) && fp != NATIVE_FONTPTR) {
+        uint32_t n = ld32(fh + 8);
+        if (n + 1 <= NATIVE_FONTPTR_CAP && build_text(NATIVE_TEXT, fh)) {
+            for (uint32_t i = 0; i < n; i++) st32(NATIVE_FONTPTR + 4 * i, ld32(fp + 4 * i));
+            st32(NATIVE_FONTPTR + 4 * n, NATIVE_TEXT);
+            st32(fh + 8, n + 1);
+            st32(SUBFONT1 + 4, NATIVE_FONTPTR);
+            g_text_id = (int)n;
+            g_inst_fonthdr = fh;
+            g_art_dirty = 1;  /* the label uses the font texture */
+            rt_log("[shoes] Player Entry: description is text %d", g_text_id);
+        } else if (fh != g_inst_fonthdr) {
+            g_inst_fonthdr = fh;
+            rt_log("[shoes] Player Entry: the menu font has no glyph for the description, text left out");
+        }
+    }
+    if (g_art_dirty) native_art();
+}
+
+/* (Re)write the picture and the label into their textures */
+static void native_art(void) {
+    {
+        static uint8_t px[PIC_W * PIC_H * 4];
+        if (g_sheet_ok) memcpy(px, g_pic, sizeof px);
+        else memset(px, 0, sizeof px);
+        put_rgba8(NATIVE_PIC, px, PIC_W, PIC_H);
+        memset(px, 0, LABEL_W * LABEL_H * 4);
+        int tw = label_render(px);
+        put_rgba8(NATIVE_LABEL, px, LABEL_W, LABEL_H);
+        if (g_name_sprite >= 0 && tw > 0 && !g_name4) {  /* the label sprite covers the text, as the game's own labels do */
+            float fw = (float)tw / LABEL_W, fh2 = 15.0f / LABEL_H;
+            uint32_t r = NATIVE_SPRITES + 8 + (uint32_t)g_name_sprite * 0x14u, u;
+            memcpy(&u, &fw, 4); st32(r + 12, u);
+            memcpy(&u, &fh2, 4); st32(r + 16, u);
+        }
+        g_art_dirty = 0;
+    }
+}
+
+static int shoes_gear_value(uint32_t gear) { return g_shoes >= 0 && (int8_t)gear == g_shoes; }
+
+/* patches.txt, Player Entry card (browse path 81940898, before the slot stores): picture and name label */
+
+void shoes_card_browse(Cpu* c, uint32_t obj, uint32_t gear, uint32_t* pic, uint32_t* name) {
+    if (!shoes_gear_value(gear) || netplay_in_session()) return;
+    native_install(c, obj);
+    if (g_pic_sprite >= 0) *pic = (uint32_t)g_pic_sprite;
+    if (g_name_sprite >= 0) *name = (uint32_t)g_name_sprite;
+}
+/* the confirmed card (81940274): the name label */
+static unsigned long long g_confirm_frame[4];
+/* rr_anim.c: this Player Entry player has the shoes confirmed (their confirmed card was drawn just now) */
+int shoes_menu_confirmed(unsigned player) {
+    return player < 4 && g_confirm_frame[player] && gx_frames_presented() - g_confirm_frame[player] <= 3;
+}
+void shoes_card_confirmed(Cpu* c, uint32_t obj, uint32_t gear, uint32_t* name) {
+    if (!shoes_gear_value(gear) || netplay_in_session()) return;
+    if (ld8(obj + 0x37) < 4) g_confirm_frame[ld8(obj + 0x37)] = gx_frames_presented();
+    native_install(c, obj);
+    if (g_name_sprite >= 0) *name = (uint32_t)g_name_sprite;
+}
+/* the Information box (81940418): the description's text id */
+void shoes_card_text(uint32_t gear, uint32_t* text) {
+    if (shoes_gear_value(gear) && g_text_id >= 0 && ld32(SUBFONT1 + 4) == NATIVE_FONTPTR) *text = (uint32_t)g_text_id;
+}
+

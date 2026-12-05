@@ -52,6 +52,8 @@ typedef struct {
     float lean, sprint, boost; /* smoothed on game steps */
     float armback, ready, idle_t; /* arms held back (speed / boost), countdown ready stance, idle clock (s) */
     float launch;                 /* blast-off after the ready stance, 1 -> 0 */
+    int ab_on;                    /* arms-back latch */
+    float gait_kmh;               /* speed the gaits follow: moves only when the speed leaves a +-spd_hyst band */
     int race_scene, scene_known;
     uint32_t last_anim_step;
     /* air: 1 while the game says the racer is in the air (states 6-13) */
@@ -75,6 +77,32 @@ static float ldf(uint32_t ea) {
     return f;
 }
 
+/* Test keyframes "frame:value,frame:value,..." on presented frames (SR_RRRUN_SPEEDS linear, SR_RRRUN_YAWS held):
+ * one scripted run sweeps the gaits and turns the model for front / side / rear / three-quarter views. */
+unsigned long long gx_frames_presented(void);
+static const char *g_speeds, *g_yaws;
+static int key_eval(const char* s, int hold, float* out) {
+    double f = (double)gx_frames_presented();
+    double pf = -1, pv = 0;
+    while (s && *s) {
+        char* e;
+        double kf = strtod(s, &e);
+        if (*e != ':') return 0;
+        double kv = strtod(e + 1, &e);
+        if (f < kf) {
+            if (pf < 0) return 0;
+            *out = (float)(hold ? pv : pv + (kv - pv) * (f - pf) / (kf - pf));
+            return 1;
+        }
+        pf = kf;
+        pv = kv;
+        s = *e == ',' ? e + 1 : e;
+    }
+    if (pf < 0) return 0;
+    *out = (float)pv;
+    return 1;
+}
+
 static void env_init(void) {
     if (g_env >= 0) return;
     const char* e = getenv("SR_RRRUN");
@@ -87,6 +115,8 @@ static void env_init(void) {
     g_spin = e && *e == '1';
     e = getenv("SR_RRRUN_SPEED");
     if (e && *e) g_force_kmh = (float)atof(e);
+    g_speeds = getenv("SR_RRRUN_SPEEDS");
+    g_yaws = getenv("SR_RRRUN_YAWS");
 }
 
 /* ---- Tuning: every number a player or animator may want to change, by name (2026-12-04, user: "regular people
@@ -98,7 +128,7 @@ typedef struct {
     float min, max, def, v;
 } RrTune;
 static RrTune g_tune[] = {
-    {"lean_stand", "Lean (degrees forward, whole body)", "Standing", -10, 40, 12},
+    {"lean_stand", "Lean (degrees forward, whole body)", "Standing", -10, 40, 4},
     {"lean_run", "Lean (degrees forward, whole body)", "Running", 0, 70, 42},
     {"lean_sprint", "Lean (degrees forward, whole body)", "Sprinting (arms back)", 0, 80, 52},
     {"lean_boost", "Lean (degrees forward, whole body)", "Boosting", 0, 90, 74},
@@ -108,12 +138,13 @@ static RrTune g_tune[] = {
     {"spd_pump_start", "When each gait starts (km/h)", "Running arms (pumping) start", 0, 150, 30},
     {"spd_pump_end", "When each gait starts (km/h)", "Running arms fully in", 1, 200, 80},
     {"spd_run_full", "When each gait starts (km/h)", "Running body fully in", 10, 250, 115},
-    {"spd_armsback_start", "When each gait starts (km/h)", "Arms-back pose starts", 0, 250, 100},
-    {"spd_armsback_end", "When each gait starts (km/h)", "Arms-back pose fully in", 1, 300, 145},
+    {"spd_armsback_on", "When each gait starts (km/h)", "Arms go back above", 0, 300, 122},
+    {"spd_armsback_off", "When each gait starts (km/h)", "Arms come forward again below", 0, 300, 106},
     {"spd_sprint_start", "When each gait starts (km/h)", "Sprint legs start", 0, 250, 110},
     {"spd_sprint_end", "When each gait starts (km/h)", "Sprint legs fully in", 1, 300, 165},
+    {"spd_hyst", "When each gait starts (km/h)", "Speed wobble ignored by the gaits (km/h)", 0, 20, 6},
     {"spd_stride_show", "When each gait starts (km/h)", "Legs start striding", 1, 100, 30},
-    {"hip_stand", "Hips and bounce", "Hip height standing (1 = straight legs)", 0.6f, 1.0f, 0.975f},
+    {"hip_stand", "Hips and bounce", "Hip height standing (1 = straight legs)", 0.6f, 1.0f, 0.993f},
     {"hip_run", "Hips and bounce", "Hips lower when running", 0, 0.4f, 0.05f},
     {"hip_sprint", "Hips and bounce", "Hips lower when sprinting", 0, 0.4f, 0.09f},
     {"hip_boost", "Hips and bounce", "Hips lower when boosting", 0, 0.4f, 0.12f},
@@ -134,8 +165,8 @@ static RrTune g_tune[] = {
     {"twist_run", "Body twist", "Chest counter-turn running (degrees)", 0, 40, 14},
     {"twist_sprint", "Body twist", "Twist kept when sprinting (0-1)", 0, 1, 0.35f},
     {"twist_boost", "Body twist", "Twist kept when boosting (0-1)", 0, 1, 0.40f},
-    {"arm_stand_out", "Arms standing", "Hands out from the body", -0.5f, 1.5f, 0.42f},
-    {"arm_stand_back", "Arms standing", "Hands behind (+) / in front (-)", -1, 1, 0.12f},
+    {"arm_stand_out", "Arms standing", "Hands out from the body", -0.5f, 1.5f, 0.50f},
+    {"arm_stand_back", "Arms standing", "Hands behind (+) / in front (-)", -1, 1, 0.26f},
     {"arm_stand_elbow", "Arms standing", "Elbow bend", -0.5f, 1.5f, 0.30f},
     {"arm_walk_swing", "Arms walking and running", "Walking swing", 0, 1.5f, 0.55f},
     {"arm_run_swing", "Arms walking and running", "Running swing (pumping)", 0, 2.5f, 1.2f},
@@ -146,8 +177,11 @@ static RrTune g_tune[] = {
     {"arm_boost_back", "Arms back (sprint and boost)", "Boost: further back", -1, 1, 0.14f},
     {"arm_boost_up", "Arms back (sprint and boost)", "Boost: higher", -1, 1, 0.15f},
     {"arm_swing", "Arms back (sprint and boost)", "Swing (degrees)", 0, 30, 3},
+    {"arm_fade", "Arms back (sprint and boost)", "Running swing has faded at this share of the change (0-1)", 0.05f, 1, 0.55f},
+    {"arm_blend_time", "Arms back (sprint and boost)", "Change to arms back takes (seconds)", 0.05f, 2, 0.45f},
     {"ready_step", "Race start", "Ready stance starts (steps after the countdown starts; 60 = 1 s)", 0, 400, 180},
     {"launch_time", "Race start", "Blast-off pose lasts (seconds)", 0, 3, 1.0f},
+    {"menu_kmh", "Race start", "Player Entry: running speed shown once the shoes are confirmed (km/h)", 0, 250, 175},
     {"move_on", "Movement (offline only)", "Move only when the stick is pushed (1 = on)", 0, 1, 1},
     {"move_coast", "Movement (offline only)", "Slow-down with the stick let go (km/h per step)", 0, 10, 1.4f},
     {"move_brake", "Movement (offline only)", "Slow-down with the stick pulled back", 0, 20, 4.0f},
@@ -156,12 +190,13 @@ static RrTune g_tune[] = {
 enum { N_TUNE = (int)(sizeof g_tune / sizeof g_tune[0]) };
 static struct {
     float lean_stand, lean_run, lean_sprint, lean_boost, lean_ready, head_up, spd_walk, spd_pump_start, spd_pump_end,
-        spd_run_full, spd_armsback_start, spd_armsback_end, spd_sprint_start, spd_sprint_end, spd_stride_show,
+        spd_run_full, spd_armsback_on, spd_armsback_off, spd_sprint_start, spd_sprint_end, spd_hyst, spd_stride_show,
         hip_stand, hip_run, hip_sprint, hip_boost, hip_ready, bounce_run, bounce_sprint, bounce_boost, breath, stride,
         stride_run, stride_sprint, stride_boost, cadence, cadence_run, cadence_sprint, cadence_boost, feet_stand,
         twist_run, twist_sprint, twist_boost, arm_stand_out, arm_stand_back, arm_stand_elbow, arm_walk_swing,
-        arm_run_swing, arm_run_elbow, arm_back, arm_up, arm_out, arm_boost_back, arm_boost_up, arm_swing, ready_step,
-        launch_time, move_on, move_coast, move_brake, move_dead;
+        arm_run_swing, arm_run_elbow, arm_back, arm_up, arm_out, arm_boost_back, arm_boost_up, arm_swing, arm_fade, arm_blend_time,
+        ready_step,
+        launch_time, menu_kmh, move_on, move_coast, move_brake, move_dead;
 } T;  /* the same order as g_tune */
 _Static_assert(sizeof T == sizeof(float) * N_TUNE, "g_tune and T must list the same values");
 
@@ -439,6 +474,19 @@ enum { N_TRICKS = (int)(sizeof k_tricks / sizeof k_tricks[0]) };
 static const uint32_t ANIM_TRICK = 73, ANIM_LANDING_SOON = 13;  /* the game's racer animations (+0x764) */
 static const float TRICK_SECONDS = 0.55f, TRICK_HOLD = 0.10f, LAUNCH_SECONDS = 0.28f;
 
+static float smooth01(float t);
+/* direction d (model space, +y up, +z forward) moved toward t by sweep angle in the side plane and by spread */
+static void arm_blend(float* d, const float* t, float sgn, float w) {
+    if (w <= 0.0f) return;
+    float sd = atan2f(-d[2], -d[1]), st = atan2f(-t[2], -t[1]);  /* 0 = hanging down, + = behind, - = in front */
+    float od = d[0] * sgn, ot = t[0] * sgn;
+    float s = sd + (st - sd) * w, o = od + (ot - od) * w;
+    float r = sqrtf(fmaxf(1.0f - o * o, 0.0f));
+    if (fabsf(o) > 0.95f) { o = o > 0 ? 0.95f : -0.95f; r = sqrtf(1.0f - o * o); }
+    d[0] = o * sgn;
+    d[1] = -cosf(s) * r;
+    d[2] = -sinf(s) * r;
+}
 static float smooth01(float t) { t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); }
 static void v3lerp(float* o, const float* a, const float* b, float t) { for (int i = 0; i < 3; i++) o[i] = a[i] + (b[i] - a[i]) * t; }
 static void pose_lerp(AirPose* o, const AirPose* a, const AirPose* b, float t) {
@@ -634,10 +682,13 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
     /* ---- state: speed, boost, stride phase (advances per game step) ---- */
     RunState* st = &g_run[sk->index];
     float kmh = ldf(sk->racer + R_SPEED) * 216.0f;
+    if (sk->menu) kmh = sk->menu == 2 ? T.menu_kmh : 0.0f;  /* Player Entry: asked for, not the racer's speed */
     if (g_force_kmh >= 0) kmh = g_force_kmh;
+    if (g_speeds) key_eval(g_speeds, 0, &kmh);
     if (!(kmh >= 0)) kmh = 0;
-    int boosting = (ld32(sk->racer + R_FLAGS) & F_BOOST) != 0;
-    uint32_t step = ld32(STEP_COUNTER);
+    int boosting = !sk->menu && (ld32(sk->racer + R_FLAGS) & F_BOOST) != 0;
+    /* the menu has no race steps: one step per presented frame */
+    uint32_t step = sk->menu ? (uint32_t)gx_frames_presented() : ld32(STEP_COUNTER);
     uint32_t dsteps = st->started ? step - st->last_step : 0;
     if (st->started && step < st->last_step) {
         *st = (RunState){0};  /* a new scene starts with its own stride and air state */
@@ -647,17 +698,26 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
     st->last_step = step;
     float sp = kmh / 200.0f;  /* 0 standing .. 1 = 200 km/h */
     if (sp > 1.4f) sp = 1.4f;
+    /* the gait changes (sprint legs, arms back) follow a speed that ignores small wobbles: near a threshold a
+     * fluctuating speed no longer pumps the arms back and forth (backlash filter, +-spd_hyst km/h) */
+    if (!st->started) st->gait_kmh = kmh;
+    if (kmh > st->gait_kmh + T.spd_hyst) st->gait_kmh = kmh - T.spd_hyst;
+    if (kmh < st->gait_kmh - T.spd_hyst) st->gait_kmh = kmh + T.spd_hyst;
+    float gk = kmh < T.spd_hyst ? kmh : st->gait_kmh;
     float run = smooth01(kmh / T.spd_run_full);
-    float sprint_target = smooth01((kmh - T.spd_sprint_start) / fmaxf(T.spd_sprint_end - T.spd_sprint_start, 1.0f));
-    float ab_target = fmaxf(smooth01((kmh - T.spd_armsback_start) / fmaxf(T.spd_armsback_end - T.spd_armsback_start, 1.0f)),
-                            (float)boosting);
+    float sprint_target = smooth01((gk - T.spd_sprint_start) / fmaxf(T.spd_sprint_end - T.spd_sprint_start, 1.0f));
+    /* arms back is a latch with two thresholds: a speed wobbling between them never swings the arms back and forth
+     * (each change is one steady arm_blend_time move, gait-coordinated through the shared phase) */
+    if (gk > T.spd_armsback_on) st->ab_on = 1;
+    else if (gk < fminf(T.spd_armsback_off, T.spd_armsback_on)) st->ab_on = 0;
+    float ab_target = fmaxf((float)st->ab_on, (float)boosting);
     if (!st->started) {
         st->sprint = sprint_target;
         st->boost = (float)boosting;
         st->armback = ab_target;
         st->started = 1;
     }
-    uint32_t rstate = ld8(sk->racer + R_STATE), anim = ld32(sk->racer + R_ANIM);
+    uint32_t rstate = sk->menu ? 5u : ld8(sk->racer + R_STATE), anim = sk->menu ? 0u : ld32(sk->racer + R_ANIM);
     if (!st->scene_known) {  /* the race scene opens on animation 86 (the intro scene does not) [likely] */
         st->race_scene = anim == 86;
         st->scene_known = 1;
@@ -678,7 +738,10 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
         if (st->launch > 0) st->launch -= T.launch_time > 0.01f ? 1.0f / (60.0f * T.launch_time) : 1.0f;
         if (st->launch < 0) st->launch = 0;
         float ab = fmaxf(ab_target, smooth01(st->launch * 2.0f));
-        st->armback += (ab - st->armback) * 0.08f;
+        {   /* a steady rate (not a lag that rushes the start): the whole change takes arm_blend_time */
+            float rate = 1.0f / (60.0f * fmaxf(T.arm_blend_time, 0.05f)), d = ab - st->armback;
+            st->armback += d > rate ? rate : d < -rate ? -rate : d;
+        }
         /* Race start (PC log 2026-12-04): state 1 with animation 66 = standing at the line through the countdown
          * (4..0, START at about step 305) and until the player pushes off; 67 = the on-foot start run; 68 = the
          * jump onto the gear. Ready stance from T.ready_step until the start run. */
@@ -798,6 +861,7 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
         rest_with(&g, c0, NULL);
         /* s > 0: this arm forward (it swings against the leg on its own side: leg A strikes at ph = 0) */
         float s = -cosf(2 * PI_F * (ph + (a ? 0.5f : 0.0f) - 0.04f)) * walk_w;
+        s *= 1.0f - smooth01(armback / T.arm_fade);  /* going to arms back, the pumping swing dies down first */
         float sf = s > 0 ? s : 0.0f;
         float idle_u[3] = {sgn * T.arm_stand_out, -1.0f, -T.arm_stand_back};
         float idle_f[3] = {sgn * T.arm_stand_out * 0.7f, -1.0f, -T.arm_stand_back + T.arm_stand_elbow + 0.12f};
@@ -830,10 +894,12 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
         for (int i = 0; i < 3; i++) bf[i] = bu[i];
         bf[1] += 0.03f;  /* a hint of give at the elbow */
         rr_norm3(bf);
-        for (int i = 0; i < 3; i++) {
-            du[i] += (bu[i] - du[i]) * armback;
-            df[i] += (bf[i] - df[i]) * armback;
-        }
+        /* Into arms back by angle, not by mixing vectors: an arm swung forward and the arms-back pose point almost
+         * opposite ways, and their straight mix passes near zero, where its direction flips (the "flailing"
+         * seen at ~120 km/h, 2026-12-04). Each segment's sweep (down = 0, back > 0) and spread are blended, so the
+         * arm travels down past the hip and back; the upper arm leads and the elbow straightens behind it. */
+        arm_blend(du, bu, sgn, smooth01(fminf(armback * 1.25f, 1.0f)));
+        arm_blend(df, bf, sgn, armback);
         if (rdy > 0.001f) {  /* ready stance: arm A back and straight, arm B forward with the elbow bent */
             float ru[3] = {sgn * 0.30f, -0.60f, a ? 0.70f : -0.80f};
             float rf[3] = {a ? -sgn * 0.10f : sgn * 0.25f, a ? 0.20f : -0.55f, a ? 1.0f : -0.80f};
@@ -885,6 +951,25 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
         float target[3] = {g.rp[ankle][0] * (0.98f - 0.16f * sprint),
                            ankle_h + fmaxf(y * leg, toe_clearance), hip[2] + z * leg * stride};
         float knee[3], pole[3] = {0.0f, target[2] - hip[2], hip[1] - target[1]};
+        {   /* Standing, the knee points where Sonic's own bind pose points it (over the toes, a little out), not
+             * straight ahead as the running solve wants (2026-12-04: the standing knees looked twisted). */
+            float rk[3], ra[3], rd[3];
+            for (int i = 0; i < 3; i++) {
+                rk[i] = g.rp[h0 + 1][i] - g.rp[h0][i];
+                ra[i] = g.rp[ankle][i] - g.rp[h0][i];
+            }
+            float la = rr_len3(ra);
+            if (la > 1e-5f) {
+                float t = rr_dot(rk, ra) / (la * la);
+                for (int i = 0; i < 3; i++) rd[i] = rk[i] - ra[i] * t;
+                if (rr_len3(rd) > 0.02f * la && rd[2] > 0.0f) {
+                    rr_norm3(rd);
+                    rr_norm3(pole);
+                    float w = 1.0f - amp;
+                    for (int i = 0; i < 3; i++) pole[i] += (rd[i] - pole[i]) * w;
+                }
+            }
+        }
         ik_knee(hip, target, leg_l1, leg_l2, pole, knee);
         float d1[3] = {knee[0] - hip[0], knee[1] - hip[1], knee[2] - hip[2]};
         aim(&g, h0, h0 + 1, d1, NULL);
@@ -912,6 +997,8 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
         v3lerp(p->t[N_BODY], bt, p->t[N_BODY], w);
         p->s[N_GEAR][0] = p->s[N_GEAR][1] = p->s[N_GEAR][2] = 0.0f;
     }
-    if (g_yaw != 0.0f) rr_q_axis(p->q[0], up, RAD(g_yaw));  /* SR_RRRUN_YAW: the finished pose turned (tests) */
+    float yaw = g_yaw;
+    if (g_yaws) key_eval(g_yaws, 1, &yaw);
+    if (yaw != 0.0f) rr_q_axis(p->q[0], up, RAD(yaw));  /* SR_RRRUN_YAW: the finished pose turned (tests) */
     return 1;
 }

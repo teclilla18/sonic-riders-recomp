@@ -343,6 +343,7 @@ static void build_pose(int ri, int anim, int hide_from) {
         sk.n = n;
         sk.racer = g_cap[ri].racer;
         sk.index = ri;
+        sk.menu = 0;
         for (int i = 0; i < n; i++) {
             Mtx ib;
             sk.flags[i] = g_nodes.flags[i];
@@ -358,6 +359,69 @@ static void build_pose(int ri, int anim, int hide_from) {
     if (hide_from >= 0 && hide_from < n)  /* first person: the head is not drawn (our pose, render only) */
         g_pose.s[hide_from][0] = g_pose.s[hide_from][1] = g_pose.s[hide_from][2] = 0.0f;
     world(g_mw, &g_nodes, &g_pose, g_base, g_cap[ri].matlist);
+}
+
+/* The Player Entry preview (f_81941020, after its motion has filled the node matrices at 819413CC, before the
+ * palette is built from them): with Sonic's Shoes on this player, the matrices are rewritten in place with our
+ * running style (rr_run.c, menu mode: standing while the shoes are highlighted, the full-speed arms-back run once
+ * they are confirmed) instead of the gear type's motion (the skating preview). A menu model is drawn only here, so
+ * writing guest RAM is safe; never in an online session. The game's local pose is recovered from its matrices. */
+int shoes_menu_confirmed(unsigned player);
+void rr_anim_menu(uint32_t player, uint32_t matlist, uint32_t obj) {
+    env_init();
+    if (player >= 4 || netplay_in_session()) return;
+    uint32_t racer = GAME_PLAYERS + player * GAME_PLAYER_SIZE;
+    if (!shoes_racer_on(racer) || !read_nodes(&g_nodes, obj)) return;
+    int n = g_nodes.n;
+    for (int i = 0; i < n; i++) m_load(g_gw[i], matlist + 0x30u * (uint32_t)i);
+    Mtx base;
+    memcpy(base, g_gw[0], sizeof base);
+    for (int i = 0; i < n; i++) {  /* local TRS of the game's pose (node 0 is the base) */
+        int par = g_nodes.parent[i];
+        Mtx l, pi;
+        if (i == 0 || par < 0 || par >= i || !m_inv(pi, g_gw[par])) {
+            static const float t0[3] = {0, 0, 0}, q0[4] = {0, 0, 0, 1}, s1[3] = {1, 1, 1};
+            if (i == 0) {
+                memcpy(g_game_pose.t[i], t0, 12); memcpy(g_game_pose.q[i], q0, 16); memcpy(g_game_pose.s[i], s1, 12);
+                continue;
+            }
+            Mtx bi;
+            if (!m_inv(bi, base)) return;
+            m_mul(l, bi, g_gw[i]);
+        } else
+            m_mul(l, pi, g_gw[i]);
+        for (int k = 0; k < 3; k++) {
+            g_game_pose.t[i][k] = l[k][3];
+            g_game_pose.s[i][k] = sqrtf(l[0][k] * l[0][k] + l[1][k] * l[1][k] + l[2][k] * l[2][k]);
+        }
+        rr_q_from_m(g_game_pose.q[i], l);
+    }
+    static RrSkel sk;
+    sk.n = n;
+    sk.racer = racer;
+    sk.index = (int)player;
+    sk.menu = shoes_menu_confirmed(player) ? 2 : 1;
+    for (int i = 0; i < n; i++) {
+        Mtx ib;
+        sk.flags[i] = g_nodes.flags[i];
+        sk.pal[i] = g_nodes.pal[i];
+        sk.parent[i] = g_nodes.parent[i];
+        m_load(ib, g_nodes.node_ea[i] + 0x30u);
+        sk.has_rest[i] = m_inv(sk.rest[i], ib);
+        memcpy(sk.game[i], g_gw[i], sizeof(Mtx));
+    }
+    g_pose = g_game_pose;
+    if (!rr_run_apply(&sk, &g_pose)) return;
+    world(g_mw, &g_nodes, &g_pose, base, matlist);
+    for (int i = 0; i < n; i++)
+        for (int r = 0; r < 3; r++)
+            for (int k = 0; k < 4; k++) {
+                uint32_t u;
+                memcpy(&u, &g_mw[i][r][k], 4);
+                st32(matlist + 0x30u * (uint32_t)i + 4u * (uint32_t)(r * 4 + k), u);
+            }
+    static int logged[4];
+    if (!logged[player]++) rt_log("[rranim] Player Entry preview of P%u drawn in the running style", player + 1);
 }
 
 /* patches.txt: just before the racer's nnDrawObjectExt / Ltd (obj, palette) */

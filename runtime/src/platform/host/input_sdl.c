@@ -240,6 +240,9 @@ static void read_gamepad(SDL_GameController* c, int port, GcPad* p) {
 
 /* gamepads -> ports in the order they were opened; a detached one frees its port */
 static void update_gamepads(void) {
+    static int off = -1;  /* SR_NOGAMEPADS=1: never open real gamepads (scripted tests: no rumble, no stray input) */
+    if (off < 0) off = getenv("SR_NOGAMEPADS") && atoi(getenv("SR_NOGAMEPADS")) == 1;
+    if (off) return;
     for (int i = 0; i < PORTS; i++)
         if (g_ctl[i] && !SDL_GameControllerGetAttached(g_ctl[i])) {
             rt_log("[input] port %d: gamepad detached", i + 1);

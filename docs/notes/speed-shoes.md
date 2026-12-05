@@ -101,6 +101,23 @@ height with almost no swing, boost hands a little above the shoulders; a bouncy 
 chest counter-turn strong only in the ordinary run; the foot path keeps the trailing leg long and high behind and
 tucks the heel only while the knee drives through; the reach pulls back into the strike.
 
+### Standing and the arms-back transition (2026-12-04, user play-test feedback)
+
+- Standing: hips at 0.993 of the straight leg (knee ~13 deg, reference idle ~1 deg), whole-body lean 4 deg (reference
+  3.7), hands 18 deg behind with soft elbows. The knee's bend direction while standing comes from Sonic's own bind
+  pose (over the toes, a little out); the running IK pole (straight ahead) blends in with the stride amount. Before,
+  the running pole and a 2.5 % crouch gave ~25 deg bent knees pointing straight ahead (the "twisted knees").
+- Arms back: the old blend mixed two direction vectors; a forward-swung arm and the arms-back pose point almost
+  opposite ways, so the mix passed near zero and flipped (the flailing at ~120 km/h). Now each arm segment is blended
+  by sweep angle (down = 0, behind > 0) and spread, so the arm travels down past the hip and behind; the upper arm
+  leads, the elbow straightens after it, and the pumping swing dies down first (`arm_fade`). Arms back is a latch:
+  on above `spd_armsback_on` (122 km/h), off below `spd_armsback_off` (106), each change one steady
+  `arm_blend_time` (0.45 s) move; the sprint legs follow a speed with a +-`spd_hyst` (6 km/h) backlash.
+- Test sweep: `SR_RRRUN_SPEEDS` / `SR_RRRUN_YAWS` (keyframes on presented frames) in one scripted race run.
+- Player Entry: with the shoes confirmed, the ready-screen preview runs this style at `menu_kmh` (175) instead of
+  the gear type's skating motion (`rr_anim_menu`, hook 819413CC in f_81941020: the preview's node matrices are
+  rewritten after its motion; render only, never online).
+
 ## Phases
 
 The ground path holds sole height through the first 22% of the ordinary leg cycle. After push-off the heel stays
@@ -140,7 +157,7 @@ capability), P12 multiplayer (gear rules synced as content; animation files cosm
   lines or a missing file mean the defaults; out-of-range values are clamped. Only active with `SR_RRANIM=1`.
   This is the first step towards the Animation Studio (Track G): the same names can become keyframe channels.
 - **Gaits.** Standing (hands by the sides, legs straight and level, a slow breath), walking swing, running with
-  pumping arms (elbow bent in front, straight behind), then the arms-back pose from 100 to 145 km/h (or boost).
+  pumping arms (elbow bent in front, straight behind), then the arms-back pose (or boost).
 - **Race start** [likely, PC log]: state 1 animation 66 = standing at the line through the countdown (4..0, START
   near step 305) until the player pushes off; 67 = the on-foot start run; 68 = the jump onto the gear; 70 = on the
   gear. The race scene opens on animation 86 (the intro scene on 0), used to tell them apart. Ready stance (lean,

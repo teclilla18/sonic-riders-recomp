@@ -23,12 +23,12 @@ playtested · multiplayer verified · cross-platform verified · complete.
 |---|---|---|
 | 1 | Board trail removed | **researched + auto-tested** (2026-12-04). See "Trail" below. Applied through the gear record in milestone 3. |
 | 2 | Gear research | **researched** (2026-12-04). See "Gear facts". |
-| 3 | Gear registration | **implemented + auto-tested (PC)**: gear 41 in the table, Player Entry stop, owned, own flag 76, Sonic's own model; name/picture sprites still the default gear's (an overlay panel shows the name). See "Hand-over" |
+| 3 | Gear registration | **implemented + auto-tested (PC)**: gear 41 in the table, Player Entry stop, owned, own flag 76, Sonic's own model; **native Player Entry card** (picture from Sonic's own shoe texture, name in the menu font, description in the game's Information box; no overlay). See "Native Player Entry card" |
 | 4 | Gear-driven activation (no developer variables) | **implemented + auto-tested (PC)**: rr-anim and stick movement follow racer +0xBB == the shoes |
 | 5 | Movement from the stick and Auto Accelerate (F1, saved) | **PC automated** with manual and saved Auto Accelerate settings. The on-screen toggle is available under F1 > Gameplay. |
 | 6 | Start line | **PC automated** in Metal City. Ready stance, gameplay movement lock and ground transition at GO. The Shoes use the native paid boost at GO. |
 | 7 | Energy floor | **PC automated**. A depleted meter still allows ground movement. |
-| 8 | Verification and the Checkpoint 1 build | **PC** build and Desktop shortcut. The stock Blue Star control matched the reference. Dedicated shoe icon and skating type remain open. |
+| 8 | Verification and the Checkpoint 1 build | **PC** build and Desktop shortcut. The stock Blue Star control matched the reference. Skating type remains open (Checkpoint 2). |
 
 ## Requirement inventory (spec → done / inherit / new)
 
@@ -177,7 +177,8 @@ race5/st2 (same build): Player Entry timing is not fully deterministic. Check th
   `f_818D1AAC(racer, state)`; the state-1 routine is `f_81872A6C`; it calls the setter 1 -> 5 at 81872CEC
   (animation 70 starts on that path) when +0x102A is set.
 - Without help the shoes racer leaves state 1 at step 796 (he walks to the line like any board racer, then
-  the game's blast-off). GO is around VI 8305 (step ~647).
+  the game's blast-off). GO is at presented frame ~7946 (scene step 301) in the scripted route (the old
+  "VI 8305" was wrong).
 - `SR_POKEAT=8306:81A0E76A:01` (racer0 +0x102A = 1 at GO) moved 1 -> 5 to step 662, then 5 -> 6 at 695 and
   6 -> 5 at 728 (a short hop: the "board jump" to remove). Not yet seen with the shoes actually picked.
 
@@ -210,8 +211,7 @@ race5/st2 (same build): Player Entry timing is not fully deterministic. Check th
   The active gear level determines the price. The HUD uses the race's existing gauge.
 - The fuel updater keeps one internal unit at depletion for the Shoes. The gauge displays empty and ordinary
   boost costs still apply.
-- Player Entry hides the colliding stock card and uses the Shoes panel for the name and description. The dedicated icon made from Sonic's own
-  shoe art remains open. The gear still uses the board type with the skate record's stats until the skate
+- (Superseded 2026-12-04 by "Native Player Entry card": no overlay panel any more.) The gear still uses the board type with the skate record's stats until the skate
   model's rigid draw passes work with the running pose.
 - The local Desktop shortcut is named **Play Sonic's Shoes - Test Build**. Its target is
   `build/host-mingw/sonicriders.exe` in this worktree. It launches using the local disc and this worktree's
@@ -227,6 +227,37 @@ race5/st2 (same build): Player Entry timing is not fully deterministic. Check th
   still needs a dedicated race test.
 - The local playtest writes `sonicriders.log` in this worktree when launched from the shortcut. Automated runs
   write `out.txt` in their respective runner directories.
+
+## Native Player Entry card (requirement since 2026-12-04, user correction)
+
+**Rule:** Sonic's Shoes is a native Extreme Gear entry. Its name, picture, description and stats appear in the
+game's own Player Entry card, fonts and Information box, before the gear is confirmed. No overlay, no custom
+selection screen, no text replaced on another gear, no developer toggle. The F1 overlay is only for optional
+settings (Auto Accelerate, animation tuning, developer tests). See the master spec, "Native Extreme Gear integration".
+
+How it works (`runtime/src/shoes_gear.c`, "Player Entry" section; hooks in `config/GXEE8P/patches.txt`):
+
+- The card is the game's Sys2d object (0xC0 bytes): +0x40 sprite data, +0x44 texture list, sprite slots +0x88
+  (picture), +0x90 (name, browse path), +0x8E (name, confirmed path). Sprite record 0x14 bytes {u32 texture,
+  f32 x, y, w, h}; texture entry 0x40 bytes (+0x10 GXTexObj, +0x30 image - 0x20).
+- On first sight we copy the menu's texture list and sprite list to free RAM (0x81B00000 / 0x81B08000), add two
+  textures (picture 128x128 RGBA8, label 128x16 RGBA8, initialised by the game's own GXInitTexObj 80031E2C) and
+  two sprites, and repoint the object. Hooks: browse 81940898 (gear r27, picture r12, name r4), confirmed
+  81940274 (gear r10, name r0), description 81940418 after (gear r7, text id r30). Other gears untouched.
+- Description: a new string in the menu font's string table (subfont 1, 801AFCA8: copied to 0x81B10000, count
+  +1, string at 0x81B14000). Glyph pairs (0x40 | width, cell); 0x80 0x02 space, 0x80 0x01 newline, 0x80 0x00 end.
+  The game's box wraps mid-word, so our text carries its own line breaks (4 lines fit).
+- Name label: drawn with the menu font's own glyphs (1024x32 C4 strip at the subfont texture list 801AFC64,
+  14-px slots), only when the strip's hash is the known USA one (a8465ca9686396df); otherwise no label.
+- Picture: from Sonic's own eye/shoe texture (CMPR 128x128, decoded hash C3900225ED1F8246), the strap/buckle
+  region drawn rotated with a soft shadow. Taken from his racer file PS00 at menu time: unpacked by the game's
+  own decompressor (REL streaming loader: init 81959DB8(state, dst, header & 3, size, 0, 0), unpack
+  819594F4(state, src, len, &arrived, &abort); file header 0x20 bytes {u32 0x8000000x, u32 unpacked size}),
+  found at +0x1CA40 of the 133088 unpacked bytes [confirmed, PC]. PS00 is read through the virtual disc, so a
+  replaced file from the mods folder is used. Fallback: the GXInitTexObj hook takes it when his model loads.
+- Online: all card hooks do nothing in a netplay session (the gear stays hidden online until Checkpoint 5).
+- Open: a picture rendered from the shoe's real geometry (now texture-based); the label is a little lighter
+  than the game's bold labels.
 
 ## Animation coverage table (spec §8). Keep current.
 
@@ -252,3 +283,33 @@ race5/st2 (same build): Player Entry timing is not fully deterministic. Check th
 
 - Hiding the six race-only draw tasks to find the trail: the trail is not drawn there. It comes from the gear's
   exhaust-trail data.
+
+## Hand-over (2026-12-04 late, Claude to Codex): read this first
+
+Done and tested on PC this session (claude/sonics-shoes, unlocked save):
+- **3D gear picture** [confirmed, PC]: `runtime/src/gear_icon.c` (new, generic) renders the pair of shoes from Sonic's
+  own racer model at menu time (PS00 unpacked by the game's decompressor, see `sheet_preload` in shoes_gear.c):
+  skinned body feet + rigid toe/heel mesh sets, own textures (GVM archive after NEND), 3/4 view, 3x supersampled,
+  straight RGBA 128x128 into NATIVE_PIC. Format notes are in the file's header comment. Log: `[gearicon] feet
+  rendered from the racer model: 416 triangles, 2 textures`. The old flat texture crop, SHEET_HASH and the
+  GXInitTexObj hook (80031E2C) are removed. View: `k_view` in shoes_gear.c {yaw -60, pitch 20, roll 12, cut 0.21,
+  stagger dx 0.05 dz -0.18, fill 0.80}.
+- **Name** in the game's own gear-name lettering [confirmed, PC]; **ready-screen preview** runs (menu mode of
+  rr_run) and backing out to Blue Star restores the skate preview [confirmed, PC, back1].
+- **Arms-back latch** (spd_armsback_on 122 / off 106) [likely, PC sweep: arms stay back through 108-132 km/h].
+- Tests now use the **unlocked online save**: `build/rrtest/card.raw` (copied from the online test folder's
+  saves/card_a.raw; run_until.py copies it into every test). Route changes with it: the "start with Game Data 01?"
+  prompt costs one A, so character confirm is A at 3750 and gear confirm A at 4000; the Shoes are **LEFT** of Blue
+  Star (`+IN=3950:LEFT,3958:-LEFT`, highlighted frame 3990). Old scripts (RIGHT at 3700) need moving.
+- Player copy: `build/play/` (exe, SDL2.dll, saves/card_a.raw = unlocked save); Desktop `Play Running Sonic.bat`
+  starts it. Refresh with `cp build/host-mingw/sonicriders.exe build/play/` when the user is not running it.
+
+Next steps, in order:
+1. Picture overlaps the right arrow and the card's bottom edge: shrink the picture sprite rectangle (sprite record
+   for g_pic_sprite in native_install: w/h/x/y) or lower `fill`; check against Blue Star's frame; no overlap with
+   name, stats or arrows. Then verify highlight (3990) and confirm.
+2. Clean standing views (front, side, rear, 3/4) and a fresh speed sweep with the unlocked-save route.
+3. Multi-player ready screen check; docs: HISTORY entry, CHANGELOG (3D picture, lettering, preview, arm latch),
+   STATE.md, coverage table; master spec "Native Extreme Gear integration" (3D picture done).
+4. Framework: gear_icon.c is the seed of the Custom Extreme Gear Manager's icon generator (architecture-roadmap
+   12.1): next, accept a mesh selection from a gear package instead of "feet below a cut".

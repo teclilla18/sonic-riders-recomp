@@ -370,6 +370,30 @@ storage (a byte gear id = 255). Acceptance: one added gear (then one character t
 vanilla save loads without the mod, two machines with the content race equal, a third without it is refused with
 the content named. Eight players do not depend on this track.
 
+### 12.1 Custom Extreme Gear framework (user vision 2026-12-04; full text: docs/SONICS_SHOES_MASTER_SPEC.md)
+
+Sonic's Shoes is the first added gear and the test bed. What its code already does, and where each piece goes:
+
+| Piece | Now (claude/sonics-shoes) | Generic form [rec] |
+|---|---|---|
+| Table growth | moves.txt moves the gear table, selector, gear -> flag table; imm.txt raises the loop counts 41 -> 42 | count as a variable; N added gears; same relocation |
+| Record | cloned from an archetype record (skate 35), own flag 76, char mask Sonic only | archetype + manifest overrides (stats, chars, type) |
+| Player Entry card | menu texture and sprite lists copied to free RAM, 2 entries appended; hooks 81940898 / 81940274 / 81940418 return our sprite / text ids for the added gear | one appended texture + sprites per added gear, keyed by gear id |
+| Icon | built from the player's own shoe texture (unpacked from PS00 by the game's decompressor) | PNG from the package, or rendered from its textured model |
+| Name lettering | (in progress) built from the game's own name pictures, same format and palette | same, from the package's name string |
+| Description | new string in the menu font table (line breaks ours) | same, from the manifest |
+| Model | the file named after the gear number is served as the character's own file | file alias / package model converted at import |
+| Animation | rr-anim (render only), race and Player Entry preview | per-gear animation profile; archetype fallback |
+| Online | card hooks and the gear itself off in a session | content ids + gameplay hash in the D2 fingerprint |
+
+Rules: declarative packages only (no code); gameplay from built-in behaviours chosen by the archetype; stable
+string ids mapped to session indices; saves keep vanilla indices plus a side file; a missing gear falls back to its
+archetype's default; cosmetic data never enters the gameplay hash. Formats: glTF/GLB + PNG + a TOML/INI manifest,
+reusing the mods folder. Next step after the Shoes checkpoints: split `shoes_gear.c` into a gear registry
+(`gear_ext.c`: list of added gears, card/name/description/icon/model plumbing) and the Shoes behaviours.
+Acceptance: the test in the spec (original Blender gear imported through the launcher, native in the menu, races,
+removable without touching saves).
+
 ## 13. Track G: render-only animation and the Riders Rebuilt Animation Studio (user, 2026-12-03)
 
 Long-term objective: a public, visual animation editor for ordinary players (the **Riders Rebuilt Animation

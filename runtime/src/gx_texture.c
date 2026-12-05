@@ -292,6 +292,11 @@ static void decode(uint8_t* out, const uint8_t* src, int fmt, uint32_t w, uint32
         }
 }
 
+/* a guest texture in a format without palette, decoded to RGBA (shoes_gear.c builds its Player Entry art) */
+void gx_decode_guest(uint8_t* out, uint32_t addr, int fmt, uint32_t w, uint32_t h) {
+    decode(out, mem_phys(addr & GX_PHYS_MASK), fmt, w, h, NULL, 0);
+}
+
 static uint32_t g_last_tlut_src[0x400];  /* per TMEM TLUT slot: the RAM address last loaded there */
 /* BP 0x64/0x65: copy a TLUT from RAM into TMEM */
 void gx_texture_load_tlut(void) {

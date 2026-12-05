@@ -185,6 +185,10 @@ decl void rr_anim_draw_end(void);
 8180F60C before rr_anim_draw(c->r[28], c->r[3], c->r[4]);
 8180F624 before rr_anim_draw(c->r[28], c->r[3], c->r[4]);
 8180F734 before rr_anim_draw_end();
+# the Player Entry preview (f_81941020): its node matrices (r22, obj r24, player r27) right after its motion
+# filled them; with Sonic's Shoes the running style replaces the gear type's (skating) preview
+decl void rr_anim_menu(uint32_t player, uint32_t matlist, uint32_t obj);
+819413CC before rr_anim_menu(c->r[27], c->r[22], c->r[24]);
 # the draw is queued: the GPU gets the matrices later, through the matrix cache (func_800526D8): GXLoadPosMtxImm
 # 80034320 (src r3), then the entry's inverse-transpose from a temp with GXLoadNrmMtxImm 80034370 / GXLoadTexMtxImm
 # 800343F4. The hooks mark the XF write that follows (gx_fifo.c load_xf) for our matrix.
@@ -371,9 +375,13 @@ decl int shoes_finish_start(Cpu* c, uint32_t racer);
 decl void shoes_energy_floor(uint32_t racer);
 818160CC before shoes_energy_floor(c->r[29]);
 
-# Player Entry. The new id shares a sprite slot with Sonic's default gear, so use the Shoes overlay panel.
-decl int shoes_entry_seen(uint32_t racer);
-81941060 before shoes_entry_seen(c->r[31]);
-81940204 before if (shoes_entry_seen(c->r[3])) goto L_819402B4;
-819403D4 before if (shoes_entry_seen(c->r[5])) goto L_819404C8;
-81940830 before if (shoes_entry_seen(c->r[4])) { c->r[4] = c->r[31] + c->r[3]; goto L_81940908; }
+# Player Entry: the shoes as a native gear card. The game's picture, name and description tables hold 40 gears plus
+# the 17 default gears (index gear - 1), so the shoes' id would read Sonic's default entries: these three reads get
+# the shoes' own sprites and text, which shoes_gear.c appends to the loaded menu data (texture list, sprite list,
+# font strings).
+decl void shoes_card_browse(Cpu* c, uint32_t obj, uint32_t gear, uint32_t* pic, uint32_t* name);
+decl void shoes_card_confirmed(Cpu* c, uint32_t obj, uint32_t gear, uint32_t* name);
+decl void shoes_card_text(uint32_t gear, uint32_t* text);
+81940898 before shoes_card_browse(c, c->r[30], c->r[27], &c->r[12], &c->r[4]);
+81940274 before shoes_card_confirmed(c, c->r[30], c->r[10], &c->r[0]);
+81940418 after shoes_card_text(c->r[7], &c->r[30]);
