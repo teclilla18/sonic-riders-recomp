@@ -1928,7 +1928,13 @@ void page_models(float width) {
     }
     if (g_model_job == ModelJob::None && !g_model_bad && g_model_selected.empty()) {
         const auto& catalog = model_catalog();
-        if (g_model_test && std::string_view(g_model_test) == "shoe-export" &&
+        const std::string_view test = g_model_test ? g_model_test : "";
+        if (test.compare(0, 6, "racer-") == 0) {
+            const std::string racer(test.substr(6));
+            auto found = std::find(catalog.begin(), catalog.end(), racer);
+            if (found != catalog.end()) select_model(*found);
+            else model_notice("Requested test racer not found.", true);
+        } else if (test == "shoe-export" &&
             std::find(catalog.begin(),catalog.end(),kSonicsShoes) != catalog.end())
             select_model(std::string(kSonicsShoes));
         else if (!catalog.empty()) select_model(catalog.front());
@@ -2050,7 +2056,8 @@ void page_models(float width) {
             std::string_view test=g_model_test;
             if (test=="export" || test=="gear-export" || test=="stage-export" || test=="shoe-export")
                 start_model_job(ModelJob::Export,model_request());
-            if (std::string_view(g_model_test) == "orbit") {
+            if (test.compare(0, 6, "racer-") == 0) modkit_viewer::orbit(-100, -35);
+            if (test == "orbit") {
                 modkit_viewer::orbit(90, 34);
                 modkit_viewer::zoom(2);
             }

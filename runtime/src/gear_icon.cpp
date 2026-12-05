@@ -425,33 +425,47 @@ Model read_racer_model(std::span<const uint8_t> bytes, bool geometry_only) {
     if (!geometry_only) {
         constexpr uint32_t visibility_group = 0x00200000;
         constexpr uint32_t initially_hidden = 0x00400000;
+        std::vector<char> side(nb);
         std::vector<bool> drawable(nb);
-        for (const auto& mesh : result.meshes)
-            if (!mesh.vertices.empty()) drawable[mesh.node] = true;
-        for (auto& mesh : result.meshes) {
+        for (const auto& mesh : result.meshes) {
             if (mesh.vertices.empty()) continue;
-            const Bone& bone = result.bones[mesh.node];
-            if (bone.parent < 0 || !(bone.flags & visibility_group)) continue;
-            unsigned visible = 0, hidden = 0, ordinal = 0;
-            for (size_t n = 0; n < nb; ++n) {
-                const auto& variant = result.bones[n];
-                if (!drawable[n] || variant.parent != bone.parent ||
-                    !(variant.flags & visibility_group)) continue;
-                if (variant.flags & initially_hidden) {
-                    ++hidden;
-                    if (n <= size_t(mesh.node)) ++ordinal;
-                } else ++visible;
+            const bool left = std::ranges::all_of(mesh.vertices, [](const Vertex& v) { return v.position[0] > .18f; });
+            const bool right = std::ranges::all_of(mesh.vertices, [](const Vertex& v) { return v.position[0] < -.18f; });
+            const char mesh_side = left ? 'L' : right ? 'R' : 0;
+            side[mesh.node] = !drawable[mesh.node] || side[mesh.node] == mesh_side ? mesh_side : 0;
+            drawable[mesh.node] = true;
+        }
+        std::vector<std::vector<size_t>> siblings(nb);
+        for (size_t n = 0; n < nb; ++n) {
+            const auto& bone = result.bones[n];
+            if (drawable[n] && bone.parent >= 0 && (bone.flags & visibility_group))
+                siblings[bone.parent].push_back(n);
+        }
+        for (const auto& group : siblings) {
+            if (group.size() < 2) continue;
+            std::vector<size_t> visible;
+            for (size_t n : group)
+                if (!(result.bones[n].flags & initially_hidden)) visible.push_back(n);
+
+            // The full-detail stock racers carry six consecutive hand meshes
+            // on each wrist. Some packs leave several or all variants marked
+            // visible. Use one bind-pose hand in both the viewer and the GLB.
+            const char hand = side[group.front()];
+            const bool hand_group = hand && group.size() == 6 && group.back()-group.front() == 5 &&
+                std::ranges::all_of(group, [&](size_t n) { return side[n] == hand; });
+            if (!hand_group && visible.size() != 1) continue;
+            size_t primary = hand_group ? group[2] : visible.front();
+            if (visible.size() == 1 ||
+                (!visible.empty() && std::ranges::find(visible,primary) == visible.end()))
+                primary = visible.front();
+            for (size_t slot = 0; slot < group.size(); ++slot) {
+                for (auto& mesh : result.meshes) {
+                    if (mesh.vertices.empty() || mesh.node != int(group[slot])) continue;
+                    mesh.hidden = group[slot] != primary;
+                    mesh.hand_side = hand_group ? hand : 0;
+                    mesh.hand_pose = int(slot)+1;
+                }
             }
-            if (visible != 1 || !hidden) continue;
-            mesh.hidden = (bone.flags & initially_hidden) != 0;
-            float min_x = mesh.vertices.front().position[0], max_x = min_x;
-            for (const auto& v : mesh.vertices) {
-                min_x = std::min(min_x,v.position[0]);
-                max_x = std::max(max_x,v.position[0]);
-            }
-            if (min_x > .18f) mesh.hand_side = 'L';
-            if (max_x < -.18f) mesh.hand_side = 'R';
-            mesh.hand_pose = int(ordinal);
         }
     }
     // A low branch can contain several smaller rigid parts, such as skates.

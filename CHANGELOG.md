@@ -6,7 +6,7 @@
 - Added a Windows launcher Models page with disc selection, an interactive racer and gear preview, and an Export GLB button.
 - Read the stock gear names from the disc and added support for Amy in the Models viewer.
 - Export supported skeletal motion clips and preview stage geometry and collision in Models.
-- Show the default hands in Models and keep alternate hand poses as separate hidden nodes in GLB exports.
+- Show one hand pose per wrist for all 17 racers in Models and keep the other poses as separate hidden nodes in GLB exports.
 - Save exports under their menu names in the Exports folder next to the game and reveal the latest file from Models.
 - Export Sonic’s Shoes as a separate pair from Models and validate Blender position edits from an enabled mod pack. The export includes the complete tongues and ankle collars.
 

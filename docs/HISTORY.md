@@ -2860,3 +2860,8 @@ The Models page uses the disc gear-name sprites and supports Amy’s legacy inde
 
 - [confirmed] The height cutoff omitted the upper tongue and ankle collar. The exporter and reader now use the stock knee-to-toe joint weights to select the whole pair and omit hip-weighted shins.
 - [confirmed] Compared the 488 exported triangles against the full racer for identical positions, normals, UVs and materials. The fix restores 158 triangles. Quiet launcher export, Blender edit, mod application and re-export passed with zero Khronos errors.
+
+## 2026-12-05 · Hand groups on all 17 Models previews
+
+- [confirmed] All full-detail stock racers have six hand meshes per wrist. Packs that marked several or all variants as visible bypassed the previous filter. Preview and GLB now share the one-pose selection, preserving the alternates only as hidden GLB nodes.
+- [confirmed] Captured the minimized launcher for each racer and compared the preview positions, normals and UVs byte for byte with the visible GLB primitives. Khronos reported zero errors for all 17.
