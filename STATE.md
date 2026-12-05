@@ -41,7 +41,8 @@ The signed v0.12.1 64-bit Android No-PC installer and separate 32-bit PowerVR te
 **Sonic's Shoes** (`claude/sonics-shoes`, `.local/sonics-shoes`) has a Windows Checkpoint 1 test build.
 The Shoes enter the ground state at GO and keep running with depleted air. PC Metal City coverage includes
 the countdown, boost, air depletion and a byte-identical Blue Star control against the v0.12.1 reference.
-Player feedback, the dedicated shoe icon and skating-type rendering remain open.
+The native Player Entry card shows the 3D shoe picture and gear-name lettering. The ready screen runs the
+Shoes animation. Player feedback and skating-type rendering remain open.
 See [the Shoes roadmap](docs/notes/sonics-shoes-roadmap.md).
 
 1. **Music packs** (`claude/music-loader`, worktree `.local/music-loader`, pushed): own songs per stage

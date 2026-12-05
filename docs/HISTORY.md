@@ -2938,3 +2938,14 @@ The sprint now holds the sole flat through mid-stance and tucks the recovering h
   the release reference across six captured frames and 2,832 sampled changes.
 - Player Entry suppresses the Shoes' stock gear card and displays the Shoes panel. The custom icon,
   skating-type rendering, other tracks and the player's assessment remain open.
+
+## 2026-12-04 - Sonic's Shoes native card and ready screen
+
+- [confirmed, PC] Player Entry renders a 3D shoe picture from Sonic's model and uses the native gear-name
+  lettering. Reduced picture fill from 80% to 60% to give the navigation and card edges more room. A Blue Star
+  control and the Shoes highlight were captured at frame 3990. Confirming loaded PS76 and started the running
+  preview. The second player's ready-screen half matched the stock control across four frames.
+- [confirmed, PC] The unlocked-save run captured four standing angles and a 0–200–0 km/h pose sweep. The
+  arms-back latch held through swings from 108 to 132 km/h and released below its filtered threshold.
+- [confirmed, synthetic model] The picture renderer accepts a selection of mesh sets from a converted model.
+  A package importer, online gear support and the skating-type rendering work remain open.

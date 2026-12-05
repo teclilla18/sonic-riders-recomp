@@ -379,8 +379,8 @@ Sonic's Shoes is the first added gear and the test bed. What its code already do
 | Table growth | moves.txt moves the gear table, selector, gear -> flag table; imm.txt raises the loop counts 41 -> 42 | count as a variable; N added gears; same relocation |
 | Record | cloned from an archetype record (skate 35), own flag 76, char mask Sonic only | archetype + manifest overrides (stats, chars, type) |
 | Player Entry card | menu texture and sprite lists copied to free RAM, 2 entries appended; hooks 81940898 / 81940274 / 81940418 return our sprite / text ids for the added gear | one appended texture + sprites per added gear, keyed by gear id |
-| Icon | built from the player's own shoe texture (unpacked from PS00 by the game's decompressor) | PNG from the package, or rendered from its textured model |
-| Name lettering | (in progress) built from the game's own name pictures, same format and palette | same, from the package's name string |
+| Icon | `gear_icon_render` draws the textured shoe geometry from PS00. It also accepts explicit sub-object and mesh-set indices from a converted model. | PNG from the package, or render its converted model with the package's mesh selection |
+| Name lettering | built from the game's own name pictures, same format and palette | same, from the package's name string |
 | Description | new string in the menu font table (line breaks ours) | same, from the manifest |
 | Model | the file named after the gear number is served as the character's own file | file alias / package model converted at import |
 | Animation | rr-anim (render only), race and Player Entry preview | per-gear animation profile; archetype fallback |

@@ -222,8 +222,20 @@ static void rot(const GearIconView* v, const float in[3], float out[3]) {
     out[0] = x; out[1] = y; out[2] = z;
 }
 
-int gear_icon_feet(uint32_t ea, uint32_t size, const GearIconView* view, uint8_t* out, int w, int h) {
+static void read_mesh(Scene* scene, File* f, uint32_t mesh, uint32_t nmat, uint32_t pmat,
+                      uint32_t nvl, uint32_t pvl, uint32_t nprim, uint32_t pprim) {
+    uint32_t mat = p32(f, mesh + 24), vli = p32(f, mesh + 28), pri = p32(f, mesh + 32);
+    if (vli >= nvl || pri >= nprim) return;
+    VList vl = read_vlist(f, p32(f, pvl + 8 * vli + 4));
+    if (!vl.ok) return;
+    uint32_t pr = p32(f, pprim + 8 * pri + 4);
+    read_dlist(scene, f, &vl, p32(f, pr + 4), p32(f, pr + 8), material_texture(f, pmat, nmat, mat));
+}
+
+int gear_icon_render(uint32_t ea, uint32_t size, const GearIconView* view,
+                     const GearIconMesh* meshes, size_t mesh_count, uint8_t* out, int w, int h) {
     memset(out, 0, (size_t)w * h * 4);
+    if ((meshes == NULL) != (mesh_count == 0) || mesh_count > 16 * 256) return 0;
     File f = {ea, size, 0, 0};
     uint32_t ngif = 0;
     for (; ngif + 0x40 <= size; ngif += 0x10)
@@ -246,40 +258,50 @@ int gear_icon_feet(uint32_t ea, uint32_t size, const GearIconView* view, uint8_t
     float radius = pf(&f, ob + 12), cy = pf(&f, ob + 4);
     uint32_t nmat = p32(&f, ob + 16), pmat = p32(&f, ob + 20), nvl = p32(&f, ob + 24), pvl = p32(&f, ob + 28);
     uint32_t nprim = p32(&f, ob + 32), pprim = p32(&f, ob + 36), nsub = p32(&f, ob + 56), psub = p32(&f, ob + 60);
-    if (f.bad || nmat > 64 || nvl > 16 || nprim > 512 || nsub > 16 || !(radius > 0)) {
+    if (f.bad || nmat > 64 || nvl > 16 || nprim > 512 || nsub > 16 || (!meshes && !(radius > 0))) {
         rt_log("[gearicon] object header not understood");
         return 0;
     }
     Scene sc = {(Tri*)malloc(sizeof(Tri) * MAX_TRIS), 0};
     if (!sc.t) return 0;
+    size_t found = 0;
     for (uint32_t s = 0; s < nsub; s++) {
         uint32_t nms = p32(&f, psub + 20 * s + 4), pms = p32(&f, psub + 20 * s + 8);
         for (uint32_t m = 0; m < nms && m < 256; m++) {
             uint32_t q = pms + 0x24 * m;
-            float mcy = pf(&f, q + 4), mr = pf(&f, q + 12);
-            if (mr > 0.6f * radius && mcy < cy) continue;  /* the gear board: one big mesh at ground level */
-            uint32_t mat = p32(&f, q + 24), vli = p32(&f, q + 28), pri = p32(&f, q + 32);
-            if (vli >= nvl || pri >= nprim) continue;
-            VList vl = read_vlist(&f, p32(&f, pvl + 8 * vli + 4));
-            if (!vl.ok) continue;
-            uint32_t pr = p32(&f, pprim + 8 * pri + 4);
-            read_dlist(&sc, &f, &vl, p32(&f, pr + 4), p32(&f, pr + 8), material_texture(&f, pmat, nmat, mat));
+            if (meshes) {
+                size_t i = 0;
+                while (i < mesh_count && (meshes[i].subobject != s || meshes[i].meshset != m)) i++;
+                if (i == mesh_count) continue;
+            } else if (pf(&f, q + 12) > 0.6f * radius && pf(&f, q + 4) < cy) {
+                continue;  /* the gear board: one big mesh at ground level */
+            }
+            int before = sc.n;
+            read_mesh(&sc, &f, q, nmat, pmat, nvl, pvl, nprim, pprim);
+            found += sc.n > before;
         }
     }
-    if (sc.n < 8) { rt_log("[gearicon] only %d triangles read", sc.n); free(sc.t); return 0; }
-    /* the feet: triangles wholly below cut x body height */
-    float y0 = 1e9f, y1 = -1e9f;
-    for (int i = 0; i < sc.n; i++)
-        for (int k = 0; k < 3; k++) { y0 = fminf(y0, sc.t[i].p[k][1]); y1 = fmaxf(y1, sc.t[i].p[k][1]); }
-    float ycut = y0 + view->cut * (y1 - y0);
+    if (meshes && (f.bad || found != mesh_count || sc.n == MAX_TRIS)) {
+        rt_log("[gearicon] mesh selection could not be decoded (%zu of %zu meshes)", found, mesh_count);
+        free(sc.t);
+        return 0;
+    }
+    float ycut = 0.0f;
+    if (!meshes) {
+        /* The feet are the triangles wholly below cut x body height. */
+        float y0 = 1e9f, y1 = -1e9f;
+        for (int i = 0; i < sc.n; i++)
+            for (int k = 0; k < 3; k++) { y0 = fminf(y0, sc.t[i].p[k][1]); y1 = fmaxf(y1, sc.t[i].p[k][1]); }
+        ycut = y0 + view->cut * (y1 - y0);
+    }
     int nkeep = 0;
     for (int i = 0; i < sc.n; i++) {
         Tri* t = &sc.t[i];
-        if (t->p[0][1] > ycut || t->p[1][1] > ycut || t->p[2][1] > ycut) continue;
-        int left = t->p[0][0] + t->p[1][0] + t->p[2][0] < 0;
+        if (!meshes && (t->p[0][1] > ycut || t->p[1][1] > ycut || t->p[2][1] > ycut)) continue;
+        int stagger = !meshes && t->p[0][0] + t->p[1][0] + t->p[2][0] < 0;
         for (int k = 0; k < 3; k++) {
             float m[3] = {t->p[k][0], t->p[k][1], t->p[k][2]};
-            if (left) { m[0] += view->dx; m[2] += view->dz; }
+            if (stagger) { m[0] += view->dx; m[2] += view->dz; }
             rot(view, m, t->p[k]);
             float nn[3];
             rot(view, t->n[k], nn);
@@ -288,16 +310,7 @@ int gear_icon_feet(uint32_t ea, uint32_t size, const GearIconView* view, uint8_t
         sc.t[nkeep++] = *t;
     }
     sc.n = nkeep;
-    if (nkeep < 8) { rt_log("[gearicon] no feet below the cut"); free(sc.t); return 0; }
-    /* textures the feet use */
-    Tex tex[MAX_TEX];
-    memset(tex, 0, sizeof tex);
-    for (int i = 0; i < sc.n; i++) {
-        int k = sc.t[i].tex;
-        if (k >= 0 && k < MAX_TEX && !tex[k].px && !tex[k].w) {
-            if (!find_texture(&f, nend, k, &tex[k])) tex[k].w = -1;  /* missing: drawn plain */
-        }
-    }
+    if (!meshes && nkeep < 8) { rt_log("[gearicon] no feet below the cut"); free(sc.t); return 0; }
     /* framing */
     float bx0 = 1e9f, bx1 = -1e9f, by0 = 1e9f, by1 = -1e9f;
     for (int i = 0; i < sc.n; i++)
@@ -305,12 +318,21 @@ int gear_icon_feet(uint32_t ea, uint32_t size, const GearIconView* view, uint8_t
             bx0 = fminf(bx0, sc.t[i].p[k][0]); bx1 = fmaxf(bx1, sc.t[i].p[k][0]);
             by0 = fminf(by0, sc.t[i].p[k][1]); by1 = fmaxf(by1, sc.t[i].p[k][1]);
         }
+    float span = fmaxf(bx1 - bx0, by1 - by0);
+    if (!(span > 0.0f) || !isfinite(span)) { free(sc.t); return 0; }
     int W = w * SS, H = h * SS;
-    float scale = view->fill * (float)(W < H ? W : H) / fmaxf(bx1 - bx0, by1 - by0);
+    float scale = view->fill * (float)(W < H ? W : H) / span;
     float mx = (bx0 + bx1) / 2, my = (by0 + by1) / 2;
     float* zb = (float*)malloc(sizeof(float) * W * H);
     uint8_t* cb = (uint8_t*)calloc((size_t)W * H, 4);
     if (!zb || !cb) { free(zb); free(cb); free(sc.t); return 0; }
+    Tex tex[MAX_TEX] = {0};
+    for (int i = 0; i < sc.n; i++) {
+        int k = sc.t[i].tex;
+        if (k >= 0 && k < MAX_TEX && !tex[k].px && !tex[k].w) {
+            if (!find_texture(&f, nend, k, &tex[k])) tex[k].w = -1;  /* missing: drawn plain */
+        }
+    }
     for (int i = 0; i < W * H; i++) zb[i] = -1e9f;
     float L[3] = {-0.4f, 0.6f, 0.7f}, ll = sqrtf(L[0] * L[0] + L[1] * L[1] + L[2] * L[2]);
     for (int k = 0; k < 3; k++) L[k] /= ll;
@@ -372,6 +394,7 @@ int gear_icon_feet(uint32_t ea, uint32_t size, const GearIconView* view, uint8_t
     free(zb);
     free(cb);
     free(sc.t);
-    rt_log("[gearicon] feet rendered from the racer model: %d triangles, %d textures", nkeep, ntex);
+    rt_log("[gearicon] %s rendered from the model: %d triangles, %d textures",
+           meshes ? "selected meshes" : "feet", nkeep, ntex);
     return 1;
 }

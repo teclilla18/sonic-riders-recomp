@@ -427,8 +427,8 @@ static void sheet_preload(Cpu* c) {
     rt_log("[shoes] PS00 unpacked by the game's decompressor: %u of %u bytes (returned %u)", done, out, g.r[3]);
     if (done != out) return;
     /* the pair of shoes from his model, at a three-quarter angle like the built-in gear pictures */
-    static const GearIconView k_view = {-60.0f, 20.0f, 12.0f, 0.21f, 0.05f, -0.18f, 0.80f};
-    if (gear_icon_feet(PRE_DST, out, &k_view, g_pic, PIC_W, PIC_H)) {
+    static const GearIconView k_view = {-60.0f, 20.0f, 12.0f, 0.21f, 0.05f, -0.18f, 0.60f};
+    if (gear_icon_render(PRE_DST, out, &k_view, NULL, 0, g_pic, PIC_W, PIC_H)) {
         g_sheet_ok = 1;
         g_art_dirty = 1;
         rt_log("[shoes] Player Entry picture: Sonic's own shoes, rendered from his racer file");

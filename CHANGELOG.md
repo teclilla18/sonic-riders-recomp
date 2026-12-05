@@ -4,9 +4,9 @@
 
 - Equipped Shoes hold Sonic at the start until GO, then let him run or boost immediately.
 - Sonic keeps running when the air gauge empties.
-- Sonic's Shoes is a real gear in the game's own Player Entry card: its picture is a 3D render of Sonic's own shoes (made from his model on your disc), its name uses the game's own gear-name lettering and its description opens in the game's Information box. No overlay panel.
+- The Player Entry card shows a 3D picture rendered from Sonic's shoe geometry on your disc, with space around the card arrows. The name uses the game's gear lettering, and the description opens in the Information box.
 - With Sonic's Shoes confirmed, the ready screen shows Sonic running instead of skating.
-- The arms-back sprint pose no longer flickers around 110-130 km/h.
+- The arms-back sprint pose holds through small speed swings. Separate speed thresholds bring the arms back and forward.
 - A boost tap in the last third of a second before GO now fires at GO.
 - F1 > Gameplay offers Auto Accelerate.
 

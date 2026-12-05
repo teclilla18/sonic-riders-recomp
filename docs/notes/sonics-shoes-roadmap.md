@@ -23,7 +23,7 @@ playtested · multiplayer verified · cross-platform verified · complete.
 |---|---|---|
 | 1 | Board trail removed | **researched + auto-tested** (2026-12-04). See "Trail" below. Applied through the gear record in milestone 3. |
 | 2 | Gear research | **researched** (2026-12-04). See "Gear facts". |
-| 3 | Gear registration | **implemented + auto-tested (PC)**: gear 41 in the table, Player Entry stop, owned, own flag 76, Sonic's own model; **native Player Entry card** (picture from Sonic's own shoe texture, name in the menu font, description in the game's Information box; no overlay). See "Native Player Entry card" |
+| 3 | Gear registration | **implemented + auto-tested (PC)**: gear 41 in the table, Player Entry stop, owned, own flag 76, Sonic's own model; **native Player Entry card** with a 3D picture from Sonic's shoe geometry, gear-name lettering and a description in the Information box. See "Native Player Entry card". |
 | 4 | Gear-driven activation (no developer variables) | **implemented + auto-tested (PC)**: rr-anim and stick movement follow racer +0xBB == the shoes |
 | 5 | Movement from the stick and Auto Accelerate (F1, saved) | **PC automated** with manual and saved Auto Accelerate settings. The on-screen toggle is available under F1 > Gameplay. |
 | 6 | Start line | **PC automated** in Metal City. Ready stance, gameplay movement lock and ground transition at GO. The Shoes use the native paid boost at GO. |
@@ -240,31 +240,29 @@ How it works (`runtime/src/shoes_gear.c`, "Player Entry" section; hooks in `conf
 - The card is the game's Sys2d object (0xC0 bytes): +0x40 sprite data, +0x44 texture list, sprite slots +0x88
   (picture), +0x90 (name, browse path), +0x8E (name, confirmed path). Sprite record 0x14 bytes {u32 texture,
   f32 x, y, w, h}; texture entry 0x40 bytes (+0x10 GXTexObj, +0x30 image - 0x20).
-- On first sight we copy the menu's texture list and sprite list to free RAM (0x81B00000 / 0x81B08000), add two
-  textures (picture 128x128 RGBA8, label 128x16 RGBA8, initialised by the game's own GXInitTexObj 80031E2C) and
-  two sprites, and repoint the object. Hooks: browse 81940898 (gear r27, picture r12, name r4), confirmed
+- On first sight we copy the menu's texture list and sprite list to free RAM (0x81B00000 / 0x81B08000), add
+  the picture texture, the fallback label and the C4 lettering when its atlas is recognized, then append two
+  sprites and repoint the object. Hooks: browse 81940898 (gear r27, picture r12, name r4), confirmed
   81940274 (gear r10, name r0), description 81940418 after (gear r7, text id r30). Other gears untouched.
 - Description: a new string in the menu font's string table (subfont 1, 801AFCA8: copied to 0x81B10000, count
   +1, string at 0x81B14000). Glyph pairs (0x40 | width, cell); 0x80 0x02 space, 0x80 0x01 newline, 0x80 0x00 end.
   The game's box wraps mid-word, so our text carries its own line breaks (4 lines fit).
-- Name label: drawn with the menu font's own glyphs (1024x32 C4 strip at the subfont texture list 801AFC64,
-  14-px slots), only when the strip's hash is the known USA one (a8465ca9686396df); otherwise no label.
-- Picture: from Sonic's own eye/shoe texture (CMPR 128x128, decoded hash C3900225ED1F8246), the strap/buckle
-  region drawn rotated with a soft shadow. Taken from his racer file PS00 at menu time: unpacked by the game's
-  own decompressor (REL streaming loader: init 81959DB8(state, dst, header & 3, size, 0, 0), unpack
-  819594F4(state, src, len, &arrived, &abort); file header 0x20 bytes {u32 0x8000000x, u32 unpacked size}),
-  found at +0x1CA40 of the 133088 unpacked bytes [confirmed, PC]. PS00 is read through the virtual disc, so a
-  replaced file from the mods folder is used. Fallback: the GXInitTexObj hook takes it when his model loads.
+- Name label: a 94 x 15 sprite assembled from the native gear-name atlas with its original palette. The
+  fallback uses the menu's glyph strip when its hash is recognized.
+- Picture: `gear_icon_render` supersamples textured geometry into straight RGBA, then the runtime writes a
+  128 x 128 GX RGBA8 picture. The game's streaming decompressor unpacks PS00 at menu time. The virtual disc
+  allows a mod's PS00 replacement to supply the model. On PC the stock model yielded 416 shoe triangles and
+  two textures. The card displays them at 60% fill. An explicit mesh selection can render a converted gear
+  model through the same API. It uses zero-based sub-object and mesh-set indices and keeps the model's layout.
 - Online: all card hooks do nothing in a netplay session (the gear stays hidden online until Checkpoint 5).
-- Open: a picture rendered from the shoe's real geometry (now texture-based); the label is a little lighter
-  than the game's bold labels.
 
 ## Animation coverage table (spec §8). Keep current.
 
 | State | Source | Status |
 |---|---|---|
-| Standing, breathing | custom | implemented, visually inspected |
-| Walk / jog / run / sprint / boost | custom | implemented, visually inspected |
+| Standing, breathing | custom | implemented, previously visually inspected; four fresh PC angles captured at 0 km/h |
+| Walk / jog / run / sprint / boost | custom | implemented, previously visually inspected; fresh PC 0–200–0 km/h pose sweep confirms the arms-back latch |
+| Local two-player ready screen | custom for the Shoes | PC scripted check with P1 Shoes and P2 stock gear. P2 matched the Blue Star control pixel for pixel in all four frames. |
 | Countdown stance, ready, blast-off | custom | implemented. The Shoes enter the stance with the countdown and transition to ground running at GO. |
 | Coasting to a stop (stick released) | custom | implemented, auto-tested (159 to 136 km/h) |
 | Air launch / ready-to-land | custom | implemented |
@@ -313,3 +311,18 @@ Next steps, in order:
    STATE.md, coverage table; master spec "Native Extreme Gear integration" (3D picture done).
 4. Framework: gear_icon.c is the seed of the Custom Extreme Gear Manager's icon generator (architecture-roadmap
    12.1): next, accept a mesh selection from a gear package instead of "feet below a cut".
+
+### Windows follow-up (2026-12-04, Codex)
+
+- Set picture fill to 60% from 80% with the same native quad. At frame 3990, the before/after difference is
+  confined to the picture area. Blue Star was captured at the same frame. Confirming at input field 4000 loaded
+  PS76 and started the running preview. The renderer refactor reproduced the resized highlight byte for byte.
+- The unlocked-save Metal City route captured four standing angles at frames 8050, 8090, 8130 and 8170 with a
+  side camera and model yaw. The forced pose speed swept from 0 to 200 km/h and back to 0. The latch turned on at
+  filtered 122.5 km/h (raw 128.5), stayed on through the 108–132 km/h swings, and turned off at filtered
+  105.6 km/h (raw 99.6).
+- With two local controllers, P1 ran in the ready screen. The P2 half at frames 3990, 4100, 4360 and 4500
+  matched the same route with P1 on Blue Star.
+- `gear_icon_render` accepts sub-object and mesh-set indices for a converted gear model. A synthetic Windows
+  fixture rendered either of two meshes and the pair, and rejected missing and duplicate indices. The package
+  importer and manifest wiring remain future work.

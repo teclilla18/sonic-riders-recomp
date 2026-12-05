@@ -1,15 +1,22 @@
 /* gear_icon.h: Extreme Gear pictures rendered at run time from a racer model in the player's own game data. */
 #pragma once
+#include <stddef.h>
 #include <stdint.h>
 
 typedef struct {
     float yaw, pitch, roll;  /* degrees: turn about the up axis, tilt toward the camera, turn in the picture plane */
-    float cut;               /* keep triangles below this fraction of the body height (the feet) */
-    float dx, dz;            /* moves the shoe on the -x side, so the pair is staggered instead of side by side */
-    float fill;              /* fraction of the picture the pair spans */
+    float cut;               /* for automatic shoe extraction: fraction of the body height to keep */
+    float dx, dz;            /* for automatic shoe extraction: stagger the shoe on the -x side */
+    float fill;              /* fraction of the picture the model spans */
 } GearIconView;
 
-/* Renders the feet of the racer model in an unpacked racer file (guest memory ea, size bytes) into out (w x h
- * straight RGBA). Returns 1 on success; 0 when the file is not a model this renderer understands (out is then
- * cleared). Nothing is changed in guest memory. */
-int gear_icon_feet(uint32_t ea, uint32_t size, const GearIconView* v, uint8_t* out, int w, int h);
+/* Zero-based indices in the converted model's NGOB sub-object and mesh-set tables. */
+typedef struct {
+    uint16_t subobject, meshset;
+} GearIconMesh;
+
+/* Renders selected meshes from an unpacked model in guest memory into straight RGBA. A NULL selection and
+ * zero count request automatic shoe extraction from a racer model. Explicit selections bypass the shoe cut
+ * and stagger. Returns 1 on success; 0 leaves out clear. Nothing is changed in guest memory. */
+int gear_icon_render(uint32_t ea, uint32_t size, const GearIconView* view,
+                     const GearIconMesh* meshes, size_t mesh_count, uint8_t* out, int w, int h);

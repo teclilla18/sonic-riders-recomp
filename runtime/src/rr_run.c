@@ -708,8 +708,12 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
     float sprint_target = smooth01((gk - T.spd_sprint_start) / fmaxf(T.spd_sprint_end - T.spd_sprint_start, 1.0f));
     /* arms back is a latch with two thresholds: a speed wobbling between them never swings the arms back and forth
      * (each change is one steady arm_blend_time move, gait-coordinated through the shared phase) */
+    int arms_were_back = st->ab_on;
     if (gk > T.spd_armsback_on) st->ab_on = 1;
     else if (gk < fminf(T.spd_armsback_off, T.spd_armsback_on)) st->ab_on = 0;
+    if (g_log >= 2 && sk->index == 0 && !sk->menu && arms_were_back != st->ab_on)
+        rt_log("[rrrun] frame %llu: arms-back latch %s at %.1f km/h (filtered %.1f)",
+               gx_frames_presented(), st->ab_on ? "on" : "off", kmh, gk);
     float ab_target = fmaxf((float)st->ab_on, (float)boosting);
     if (!st->started) {
         st->sprint = sprint_target;
