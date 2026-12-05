@@ -2849,3 +2849,9 @@ The Models page uses the disc gear-name sprites and supports Amy’s legacy inde
 
 - [confirmed] The renderer checks a per-node visibility bit before drawing. Apply the racer file’s default flags in the viewer and retain alternate meshes as zero-scale GLB nodes attached to the rig. Checked all 17 racers and imported Sonic in Blender.
 - [confirmed] Silent launcher exports saved Sonic, Blue Star and Metal City under their menu names in Exports. All three GLBs passed validation. Development output moved to build/modkit-test.
+
+## 2026-12-05 · Sonic’s Shoes ModKit pilot
+
+- [confirmed] The standalone shoes export includes rigid parts and foot triangles from the skinned body. Blender imported two named shoes and round-tripped position edits using a second UV map for vertex IDs.
+- [confirmed] The quiet Windows worker applied the edit to original disc-model vertex positions. Checked that disabled packs and malformed edits were skipped, that the later pack wins, and that the source, Blender edit and reapplied exports passed Khronos validation.
+- [pending] Connect the reader to the Player Entry card and race model in the Sonic’s Shoes branch.

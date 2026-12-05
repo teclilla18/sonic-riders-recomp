@@ -5,6 +5,7 @@
 #include "modkit_motion.h"
 #include "modkit_stage.h"
 #include "modkit_names.h"
+#include "modkit_shoes.h"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -165,7 +166,7 @@ struct Glb {
 
     std::string primitive(const Mesh& mesh, int texture, bool skin) {
         std::vector<Vec3> positions, normals;
-        std::vector<std::array<float, 2>> uv;
+        std::vector<std::array<float, 2>> uv, shoe_ids;
         std::vector<std::array<uint16_t, 4>> joints;
         std::vector<std::array<float, 4>> weights;
         Vec3 min = mesh.vertices.front().position, max = min;
@@ -176,7 +177,11 @@ struct Glb {
             }
             positions.push_back(v.position);
             normals.push_back(v.normal);
-            if (texture >= 0) uv.push_back(v.uv);
+            if (texture >= 0 || mesh.shoe_side) uv.push_back(v.uv);
+            if (mesh.shoe_side) shoe_ids.push_back({
+                float(v.source_position % kShoeVertexGrid) / kShoeVertexGrid,
+                float(v.source_position / kShoeVertexGrid) / kShoeVertexGrid
+            });
             if (skin) {
                 joints.push_back(v.joints);
                 weights.push_back(v.weights);
@@ -190,6 +195,7 @@ struct Glb {
             ",\"min\":" + numbers(min) + ",\"max\":" + numbers(max));
         result += ",\"NORMAL\":" + attribute(normals, 5126, "VEC3");
         if (!uv.empty()) result += ",\"TEXCOORD_0\":" + attribute(uv, 5126, "VEC2");
+        if (!shoe_ids.empty()) result += ",\"TEXCOORD_1\":" + attribute(shoe_ids, 5126, "VEC2");
         if (skin) {
             result += ",\"JOINTS_0\":" + attribute(joints, 5123, "VEC4");
             result += ",\"WEIGHTS_0\":" + attribute(weights, 5126, "VEC4");
@@ -290,6 +296,7 @@ struct Glb {
 
     void save(const fs::path& file, const Model& model, bool skin, const Motion* motion = nullptr, bool show_selected = false) {
         std::vector<std::string> primitives, variant_nodes;
+        std::array<std::vector<std::string>, 2> shoes;
         std::vector<std::vector<std::string>> by_bone(model.bones.size());
         std::vector<std::vector<int>> variant_children(model.bones.size());
         std::vector<std::string> gltf_meshes;
@@ -302,7 +309,9 @@ struct Glb {
         };
         for (const auto& mesh : model.meshes) {
             if (mesh.vertices.empty()) continue;
-            if (mesh.hidden && skin) {
+            if (mesh.shoe_side) {
+                shoes[mesh.shoe_side == 'R'].push_back(primitive(mesh,index_texture(mesh),false));
+            } else if (mesh.hidden && skin) {
                 // Hand alternatives are rigid parts. In joint space they can
                 // follow the rig and be hidden with ordinary glTF node scale.
                 Mesh part = mesh;
@@ -319,8 +328,11 @@ struct Glb {
                 by_bone[mesh.node].push_back(primitive(part,index_texture(mesh),false));
             } else if (!mesh.hidden || show_selected) primitives.push_back(primitive(mesh,index_texture(mesh),skin));
         }
-        if (primitives.empty()) throw std::runtime_error("selection has no drawable meshes");
-        gltf_meshes.push_back("{\"primitives\":"+array(primitives)+"}");
+        const bool shoe_pair = !shoes[0].empty() && !shoes[1].empty();
+        if (primitives.empty() && !shoe_pair) throw std::runtime_error("selection has no drawable meshes");
+        if (shoe_pair) {
+            for (auto& shoe : shoes) gltf_meshes.push_back("{\"primitives\":"+array(shoe)+"}");
+        } else gltf_meshes.push_back("{\"primitives\":"+array(primitives)+"}");
         for (size_t bone=0;bone<by_bone.size();++bone) {
             if (by_bone[bone].empty()) continue;
             const auto it=std::ranges::find_if(model.meshes,[&](const Mesh& m){return m.hidden && m.node==int(bone);});
@@ -333,6 +345,10 @@ struct Glb {
         }
         std::vector<int> roots{0};
         std::vector<std::string> nodes{skin ? "{\"mesh\":0,\"skin\":0}" : "{\"mesh\":0}"};
+        if (shoe_pair) {
+            roots = {0,1};
+            nodes = {"{\"name\":\"shoe_L\",\"mesh\":0}", "{\"name\":\"shoe_R\",\"mesh\":1}"};
+        }
         std::string skin_json = skin ? rig(model,roots,nodes,motion!=nullptr,variant_children) : "";
         nodes.insert(nodes.end(),variant_nodes.begin(),variant_nodes.end());
         std::string json = "{\"asset\":{\"version\":\"2.0\",\"generator\":\"Riders Rebuilt\"},\"scene\":0,\"scenes\":[{\"nodes\":"
@@ -417,6 +433,7 @@ struct Selection {
     std::string suffix;
     int node = -1;
     bool exclude = false;
+    bool edited_shoes = false;
 
     void resolve(const Model& model) {
         if (suffix == "-gear" && !model.has_gear)
@@ -430,12 +447,18 @@ struct Selection {
         return node < 0 || (mesh.node == node) != exclude;
     }
 
-    bool skinned() const { return suffix != "-gear" && (node < 0 || exclude); }
+    bool skinned() const { return suffix != "-gear" && suffix != "-shoes" && (node < 0 || exclude); }
 };
 
 Selection parse_selection(std::string_view asset) {
     Selection result;
     size_t hash = asset.find('#');
+    if (asset == "sonics-shoes" || asset == "sonics-shoes-edited") {
+        result.edited_shoes = asset == "sonics-shoes-edited";
+        result.asset = "PS00";
+        result.suffix = "-shoes";
+        return result;
+    }
     if (hash != std::string_view::npos) {
         std::string_view selector = asset.substr(hash+1);
         if (selector == "gear" || selector == "racer") {
@@ -464,12 +487,21 @@ Selection parse_selection(std::string_view asset) {
 Model load_model(const char* disc, Selection& selection) {
     const uint8_t* bytes;
     size_t size;
-    if (!modkit_unpack(disc, selection.asset.c_str(), &bytes, &size))
+    auto unpack = selection.edited_shoes ? modkit_unpack_with_mods : modkit_unpack;
+    if (!unpack(disc, selection.asset.c_str(), &bytes, &size))
         throw std::runtime_error("could not unpack racer asset");
     std::span<const uint8_t> data(bytes, size);
+    std::vector<uint8_t> edited;
+    if (selection.edited_shoes) {
+        edited.assign(data.begin(), data.end());
+        if (modkit_apply_sonic_shoes(edited.data(), edited.size()) != 1)
+            throw std::runtime_error("no compatible Sonic's Shoes replacement is active");
+        data = edited;
+    }
     Model model = read_racer_model(data);
     selection.resolve(model);
-    std::erase_if(model.meshes, [&](const Mesh& mesh) { return !selection.includes(mesh); });
+    if (selection.suffix == "-shoes") select_sonic_shoes(model);
+    else std::erase_if(model.meshes, [&](const Mesh& mesh) { return !selection.includes(mesh); });
     read_racer_textures(data, model);
     return model;
 }
@@ -614,9 +646,11 @@ extern "C" int modkit_export(const char* disc, const char* request) {
             target=target.substr(0,at);
         }
         auto selection = parse_selection(target);
+        if (selection.edited_shoes && !scratch)
+            throw std::runtime_error("shoe replacement checks require build/modkit-test");
         auto model = load_model(disc, selection);
         auto name = fs::path(selection.asset).filename().string();
-        if (scratch) output /= name + selection.suffix + ".glb";
+        if (scratch) output /= name + selection.suffix + (selection.edited_shoes ? "-edited.glb" : ".glb");
         if (stance) {
             if (!selection.skinned() || name.size()!=4 || name.front()!='P')
                 throw std::runtime_error("motion requires a racer model");

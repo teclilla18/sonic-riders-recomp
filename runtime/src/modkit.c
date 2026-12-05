@@ -61,11 +61,11 @@ void modkit_gear_name_ids(int* labels, int* defaults) {
     for (unsigned i = 0; i < 17; ++i) defaults[i] = ld8(0x819D37BCu + 40 + i);
 }
 
-int modkit_unpack(const char* disc, const char* name, const uint8_t** bytes, size_t* unpacked) {
+static int unpack_racer(const char* disc, const char* name, const uint8_t** bytes, size_t* unpacked, int use_mods) {
     static int loaded;
     if (!loaded) {
         mem_init();
-        if (!disc_open_base(disc)) return 0;
+        if (!(use_mods ? disc_open(disc) : disc_open_base(disc))) return 0;
         load_game();
         loaded = 1;
     }
@@ -99,5 +99,13 @@ int modkit_unpack(const char* disc, const char* name, const uint8_t** bytes, siz
     *bytes = mem_phys(dest);
     *unpacked = length;
     return 1;
+}
+
+int modkit_unpack(const char* disc, const char* name, const uint8_t** bytes, size_t* unpacked) {
+    return unpack_racer(disc, name, bytes, unpacked, 0);
+}
+
+int modkit_unpack_with_mods(const char* disc, const char* name, const uint8_t** bytes, size_t* unpacked) {
+    return unpack_racer(disc, name, bytes, unpacked, 1);
 }
 #endif

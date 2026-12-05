@@ -79,6 +79,8 @@ Vertex read_vertex(const File& f, const VertexList& v, const std::array<unsigned
                    const std::vector<int>& palette, int rigid) {
     Vertex out{};
     size_t pos = v.pos.entry(indices[0]);
+    out.source_position = uint32_t(pos);
+    out.source_encoding = v.interleaved ? 1 : v.pos.type;
     for (size_t k = 0; k < 3; ++k) out.position[k] = (v.pos.type == 1 || v.interleaved) ? f.f32(pos + 4*k) :
         std::ldexp(float(int16_t(f.be16(pos + 2*k))), -2*(int(v.pos.type)-2));
     if (v.normal.count) {

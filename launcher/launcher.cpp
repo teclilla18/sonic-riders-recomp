@@ -1670,7 +1670,10 @@ std::string stage_title(const std::string& asset) {
     return index>=1 && index<=int(std::size(names)) ? names[index-1] : "";
 }
 
+constexpr std::string_view kSonicsShoes = "sonics-shoes";
+
 std::string model_label(const std::string& asset) {
+    if (asset == kSonicsShoes) return "Sonic's Shoes";
     if (asset.rfind("stage/",0)==0) {
         auto name=stage_title(asset);
         return name.empty() ? "Unnamed stage ("+asset.substr(6)+")" : name;
@@ -1698,7 +1701,7 @@ std::filesystem::path model_export_path(const std::string& request) {
             (name+(g_stage_visuals ? ".glb" : " - Collision.glb"));
     }
     if (g_browse_gear) {
-        if (g_gear_titles[gear_suffix(g_model_selected)].empty()) return {};
+        if (g_model_selected != kSonicsShoes && g_gear_titles[gear_suffix(g_model_selected)].empty()) return {};
         return std::filesystem::path("Exports/Gear")/(name+".glb");
     }
     if (std::string_view(racer_title(g_model_selected[1])) == "Racer") return {};
@@ -1834,6 +1837,8 @@ void read_model_catalog() {
     std::sort(g_model_gear.begin(), g_model_gear.end(), [](const std::string& a, const std::string& b) {
         return a.compare(2, 2, b, 2, 2) < 0;
     });
+    if (std::find(ids.begin(), ids.end(), "PS00") != ids.end())
+        g_model_gear.emplace_back(kSonicsShoes);
 }
 
 void finish_model_job() {
@@ -1898,6 +1903,7 @@ const std::vector<std::string>& model_catalog() {
 }
 
 std::string model_request() {
+    if (g_model_selected == kSonicsShoes) return g_model_selected;
     if (g_browse_stages) return g_model_selected + (g_stage_visuals ? "/visuals" : "");
     return g_model_selected + (g_browse_gear ? "#gear" : "#racer");
 }
@@ -1914,7 +1920,7 @@ void page_models(float width) {
     if (!g_model_scanned) {
         if (g_model_test) {
             std::string_view test=g_model_test;
-            g_browse_gear = test=="gear" || test=="gear-export";
+            g_browse_gear = test=="gear" || test=="gear-export" || test=="shoe-export";
             g_browse_stages = test=="stage" || test=="visuals" || test=="stage-export";
             g_stage_visuals = test=="visuals" || test=="stage-export";
         }
@@ -1922,7 +1928,10 @@ void page_models(float width) {
     }
     if (g_model_job == ModelJob::None && !g_model_bad && g_model_selected.empty()) {
         const auto& catalog = model_catalog();
-        if (!catalog.empty()) select_model(catalog.front());
+        if (g_model_test && std::string_view(g_model_test) == "shoe-export" &&
+            std::find(catalog.begin(),catalog.end(),kSonicsShoes) != catalog.end())
+            select_model(std::string(kSonicsShoes));
+        else if (!catalog.empty()) select_model(catalog.front());
     }
     section("MODEL VIEWER");
     ImGui::BeginDisabled(g_model_job != ModelJob::None);
@@ -1961,7 +1970,7 @@ void page_models(float width) {
         if (!g_browse_gear && !g_browse_stages && *g_model_filter && model_lower(label).find(model_lower(g_model_filter)) == std::string::npos)
             continue;
         ImGui::PushID(id.c_str());
-        Tex tex = g_browse_gear ? g_gear_names[gear_suffix(id)] : Tex{};
+        Tex tex = g_browse_gear && id != kSonicsShoes ? g_gear_names[gear_suffix(id)] : Tex{};
         if (ImGui::Selectable(tex.srv ? "##gear name" : label.c_str(), id == g_model_selected))
             select_model(id);
         if (tex.srv) {
@@ -1976,7 +1985,7 @@ void page_models(float width) {
     ImGui::SameLine();
     ImGui::BeginChild("model preview", ImVec2(0, height), ImGuiChildFlags_Borders);
     bool preview = !g_model_loaded.empty();
-    Tex name = preview && g_browse_gear ? g_gear_names[gear_suffix(g_model_loaded)] : Tex{};
+    Tex name = preview && g_browse_gear && g_model_loaded != kSonicsShoes ? g_gear_names[gear_suffix(g_model_loaded)] : Tex{};
     if (name.srv) ImGui::Image((ImTextureID)(intptr_t)name.srv, ImVec2(141*g_dpi,22.5f*g_dpi));
     else if (preview) ImGui::TextUnformatted(model_label(g_model_loaded).c_str());
     else ImGui::TextDisabled("3D preview");
@@ -2039,7 +2048,7 @@ void page_models(float width) {
         if (preview && !acted) {
             acted = true;
             std::string_view test=g_model_test;
-            if (test=="export" || test=="gear-export" || test=="stage-export")
+            if (test=="export" || test=="gear-export" || test=="stage-export" || test=="shoe-export")
                 start_model_job(ModelJob::Export,model_request());
             if (std::string_view(g_model_test) == "orbit") {
                 modkit_viewer::orbit(90, 34);

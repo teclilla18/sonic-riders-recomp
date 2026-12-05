@@ -38,7 +38,7 @@ The signed v0.12.1 64-bit Android No-PC installer and separate 32-bit PowerVR te
 
 ## Feature branches and other open items
 
-On `codex/modkit`, the Windows exporter produced separate GLBs for Sonic and Blue Star. Both passed local glTF validation and imported into Blender, where a joint edit deformed Sonic. The Models page now browses the disc and previews or exports supported packs. Fresh quiet Player Entry captures work via the local software OpenGL path. Sonic’s board motion and read-only Metal City geometry and collision now export to GLB. Model replacement awaits review. See [Modding toolkit](docs/notes/modkit.md).
+On `codex/modkit`, the Windows exporter produced separate GLBs for Sonic and Blue Star. Both passed local glTF validation and imported into Blender, where a joint edit deformed Sonic. The Models page now browses the disc and previews or exports supported packs. Fresh quiet Player Entry captures work via the local software OpenGL path. Sonic’s board motion and read-only Metal City geometry and collision now export to GLB. Sonic’s Shoes have a standalone export and a first replacement reader. See [Modding toolkit](docs/notes/modkit.md).
 
 1. **Music packs** (`claude/music-loader`, worktree `.local/music-loader`, pushed): own songs per stage
    (`mods/<pack>/music/<stage>/`, MP3/OGG/FLAC/WAV/ADX), shuffle per race, D-pad hold picks song 1-4, Music tab in
@@ -61,4 +61,4 @@ On `codex/modkit`, the Windows exporter produced separate GLBs for Sonic and Blu
    caused 113 of 126 stalls on Switch 1 (and audio speed wobble, since everything follows game speed). A YouTube comment (2026-11-30) asks the same on PC (RTX 3090: HD packs stutter) and for a sharper 4-3-2-1 countdown.
 11. Super Sonic overhaul (Riders Rebuilt only; plan only). History-only CI failure: ask before changing `--history`.
 
-The ModKit viewer uses stock gear labels. All 17 stock racers exported and passed glTF validation after the default hand visibility fix. Blender imported Sonic’s ten alternates as hidden meshes. The minimized launcher exported Sonic, Blue Star and Metal City under their menu names in Exports. Scratch files live in build/modkit-test. Model replacement still awaits review.
+The ModKit viewer uses stock gear labels. All 17 stock racers exported and passed glTF validation after the default hand visibility fix. Blender imported Sonic’s ten alternates as hidden meshes. The minimized launcher exported Sonic, Blue Star and Metal City under their menu names in Exports. Scratch files live in build/modkit-test. The Windows worker tested a Blender shoe edit loaded from a single-file mod pack, as well as disabled, malformed and competing packs. The Player Entry card and race integration remains on the Shoes branch.

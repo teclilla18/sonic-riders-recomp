@@ -16,6 +16,8 @@ struct Vertex {
     std::array<float, 2> uv;
     std::array<uint16_t, 4> joints{};
     std::array<float, 4> weights{};
+    uint32_t source_position = 0;
+    unsigned source_encoding = 0;
 };
 
 struct Mesh {
@@ -27,6 +29,7 @@ struct Mesh {
     bool hidden = false;
     int hand_pose = -1;
     char hand_side = 0;
+    char shoe_side = 0;
 };
 
 struct Bone {

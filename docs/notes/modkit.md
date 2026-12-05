@@ -8,7 +8,18 @@ The Windows game executable has a hidden exporter for racer model packs from the
 
 Set `SR_EXPORT=<asset>,build/modkit-test`, where `<asset>` is a path in the disc filesystem. Optionally add `#node=N` to export just the geometry assigned to a node, or `#without-node=N` to export the rigged model with that geometry omitted. Use `#racer` or `#gear` for the same automatic split used by the launcher. The exit code is 0 on success and 2 for an invalid request or an unsupported pack. The GLB embeds the textures and includes the bind-pose skin for a rigged export.
 
-Open the result with Blender's glTF importer. Keep development exports, validation reports and reference captures in the ignored `build/modkit-test/` directory. The exporter saves the model’s default hands. Alternate meshes are separate named nodes such as `hand_L_pose_1` with their scale set to zero. In Blender, set an alternate’s scale to 1 to reveal it. The initial format support covers indexed GX racer meshes, their rigid and weighted skinning, and non-paletted textures. Materials use the base texture and the geometry group's alpha mode. Importing edited GLBs is reserved for a later phase.
+Open the result with Blender's glTF importer. Keep development exports, validation reports and reference captures in the ignored `build/modkit-test/` directory. The exporter saves the model’s default hands. Alternate meshes are separate named nodes such as `hand_L_pose_1` with their scale set to zero. In Blender, set an alternate’s scale to 1 to reveal it. The initial format support covers indexed GX racer meshes, their rigid and weighted skinning, and non-paletted textures. Materials use the base texture and the geometry group's alpha mode. The first editable export is Sonic’s Shoes.
+
+## Edit Sonic’s Shoes
+
+1. Open **Models → Gear → Sonic's Shoes** in the Windows launcher. Click **Export GLB** to save `Exports/Gear/Sonic's Shoes.glb` next to the game.
+2. In Blender, import the file with **File → Import → glTF 2.0**. Select both shoes, switch to **Edit Mode**, and move or reshape the existing vertices. Keep both object names, both UV maps and all faces. The second UV map carries the IDs that attach edits to the original vertices. Move overlapping vertices together where the shoe material changes.
+3. Select the two shoes in Object Mode and export with **File → Export → glTF 2.0**. Set the format to **glTF Binary (.glb)** and enable **Selected Objects**. Save as `mods/My Shoe Edit/gear/Sonic's Shoes.glb` in the game folder. One GLB is enough to register the pack. Leave mesh compression off.
+4. Restart to load changes once the build has the Sonic’s Shoes replacement hook. Disable the pack in Mods and restart to restore the stock shoes.
+
+This first pass applies position edits to both shoes. It uses the original materials, UVs, normals, triangle layout and rig. A file with missing vertex IDs, different faces or inconsistent edits across a shared vertex falls back to stock. The last enabled pack with the file in `mods/mods.ini` takes precedence.
+
+The Windows reader is ready for the Shoes branch. Call `modkit_apply_sonic_shoes` after mod discovery and after decompressing the selected Sonic’s Shoes racer archive, before relocating the model or uploading its vertices. Pass the archive used to build the Player Entry card and the one used for the race when Sonic equips the Shoes. The reader validates both parts against the disc-model topology before changing any position bytes. The card and race render hooks are still pending on `claude/sonics-shoes`. The ModKit worker can check the same reader offline using `SR_EXPORT=sonics-shoes-edited,build/modkit-test`.
 
 ## Animation and stage viewing
 
