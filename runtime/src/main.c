@@ -11,6 +11,7 @@
 
 #include "gx.h"
 #include "gx_render.h"
+#include "modkit.h"
 #include "recomp_table.h"
 #include "runtime.h"
 #include "settings.h"
@@ -157,6 +158,11 @@ static int boot_after_render(void* arg) {
 }
 
 int main(int argc, char** argv) {
+#ifdef _WIN32
+    const char* export_request = getenv("SR_EXPORT");
+    if (export_request)
+        return modkit_export(argc > 1 ? argv[1] : platform_disc_path(), export_request);
+#endif
 #if defined(__ANDROID__) || defined(SR_IOS)
     argc = platform_android_args(argc, argv);  /* launch arguments KEY=VALUE -> environment */
 #endif

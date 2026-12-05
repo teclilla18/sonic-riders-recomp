@@ -1,0 +1,287 @@
+#include "gear_icon.h"
+#include "modkit.h"
+
+#ifdef _WIN32
+#include <windows.h>
+
+#include <algorithm>
+#include <charconv>
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <limits>
+#include <locale>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+
+#include "third_party/stb_image_write.h"
+
+namespace {
+using namespace modkit;
+namespace fs = std::filesystem;
+
+template<typename T>
+std::string numbers(const T& values) {
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    out.precision(std::numeric_limits<float>::max_digits10);
+    out << '[';
+    bool first = true;
+    for (auto v : values) {
+        if (!first) out << ',';
+        out << v;
+        first = false;
+    }
+    out << ']';
+    return out.str();
+}
+
+std::string array(const std::vector<std::string>& values) {
+    std::string s = "[";
+    for (size_t i = 0; i < values.size(); ++i) {
+        if (i) s += ',';
+        s += values[i];
+    }
+    return s + ']';
+}
+
+Matrix multiply(const Matrix& a, const Matrix& b) {
+    Matrix out{};
+    for (size_t c = 0; c < 4; ++c)
+        for (size_t r = 0; r < 4; ++r)
+            for (size_t k = 0; k < 4; ++k)
+                out[4*c+r] += a[4*k+r] * b[4*c+k];
+    return out;
+}
+
+Matrix inverse(const Matrix& a) {
+    const float det = a[0]*(a[5]*a[10]-a[6]*a[9])
+                    - a[4]*(a[1]*a[10]-a[2]*a[9])
+                    + a[8]*(a[1]*a[6]-a[2]*a[5]);
+    if (!std::isfinite(det) || std::abs(det) < 1e-10f)
+        throw std::runtime_error("singular inverse bind matrix");
+    Matrix m{
+        (a[5]*a[10]-a[6]*a[9])/det, (a[2]*a[9]-a[1]*a[10])/det, (a[1]*a[6]-a[2]*a[5])/det, 0,
+        (a[6]*a[8]-a[4]*a[10])/det, (a[0]*a[10]-a[2]*a[8])/det, (a[2]*a[4]-a[0]*a[6])/det, 0,
+        (a[4]*a[9]-a[5]*a[8])/det, (a[1]*a[8]-a[0]*a[9])/det, (a[0]*a[5]-a[1]*a[4])/det, 0,
+        0, 0, 0, 1
+    };
+    for (size_t r = 0; r < 3; ++r)
+        m[12+r] = -(m[r]*a[12] + m[4+r]*a[13] + m[8+r]*a[14]);
+    return m;
+}
+
+struct Glb {
+    std::vector<uint8_t> binary;
+    std::vector<std::string> views, accessors, materials, images, textures;
+
+    size_t view(const void* data, size_t size, unsigned target = 0) {
+        while (binary.size() % 4) binary.push_back(0);
+        size_t offset = binary.size();
+        const auto* first = static_cast<const uint8_t*>(data);
+        binary.insert(binary.end(), first, first + size);
+        std::string json = "{\"buffer\":0,\"byteOffset\":" + std::to_string(offset)
+                         + ",\"byteLength\":" + std::to_string(size);
+        if (target) json += ",\"target\":" + std::to_string(target);
+        views.push_back(json + '}');
+        return views.size()-1;
+    }
+
+    template<typename T>
+    std::string attribute(const std::vector<T>& data, unsigned component, const char* type,
+                          std::string bounds = {}, unsigned target = 34962) {
+        size_t id = view(data.data(), data.size()*sizeof(T), target);
+        accessors.push_back("{\"bufferView\":" + std::to_string(id)
+            + ",\"componentType\":" + std::to_string(component)
+            + ",\"count\":" + std::to_string(data.size()) + ",\"type\":\"" + type + "\"" + bounds + '}');
+        return std::to_string(accessors.size()-1);
+    }
+
+    size_t image(const Texture& texture) {
+        std::vector<uint8_t> png;
+        auto append = [](void* context, void* bytes, int size) {
+            auto& out = *static_cast<std::vector<uint8_t>*>(context);
+            auto* data = static_cast<const uint8_t*>(bytes);
+            out.insert(out.end(), data, data + size);
+        };
+        if (!stbi_write_png_to_func(append, &png, texture.width, texture.height, 4,
+                                    texture.rgba.data(), 4*texture.width))
+            throw std::runtime_error("PNG encoding failed");
+        size_t id = view(png.data(), png.size());
+        images.push_back("{\"bufferView\":" + std::to_string(id) + ",\"mimeType\":\"image/png\"}");
+        textures.push_back("{\"source\":" + std::to_string(images.size()-1) + "}");
+        return textures.size()-1;
+    }
+
+    std::string primitive(const Mesh& mesh, int texture, bool skin) {
+        std::vector<Vec3> positions, normals;
+        std::vector<std::array<float, 2>> uv;
+        std::vector<std::array<uint16_t, 4>> joints;
+        std::vector<std::array<float, 4>> weights;
+        Vec3 min = mesh.vertices.front().position, max = min;
+        for (const Vertex& v : mesh.vertices) {
+            for (size_t k = 0; k < 3; ++k) {
+                min[k] = std::min(min[k], v.position[k]);
+                max[k] = std::max(max[k], v.position[k]);
+            }
+            positions.push_back(v.position);
+            normals.push_back(v.normal);
+            if (texture >= 0) uv.push_back(v.uv);
+            if (skin) {
+                joints.push_back(v.joints);
+                weights.push_back(v.weights);
+            }
+        }
+        std::string material = "{\"doubleSided\":true,\"alphaMode\":\"" + std::string(mesh.alpha)
+            + "\",\"pbrMetallicRoughness\":{\"metallicFactor\":0";
+        if (texture >= 0) material += ",\"baseColorTexture\":{\"index\":" + std::to_string(texture) + "}";
+        materials.push_back(material + "}}");
+        std::string result = "{\"attributes\":{\"POSITION\":" + attribute(positions, 5126, "VEC3",
+            ",\"min\":" + numbers(min) + ",\"max\":" + numbers(max));
+        result += ",\"NORMAL\":" + attribute(normals, 5126, "VEC3");
+        if (!uv.empty()) result += ",\"TEXCOORD_0\":" + attribute(uv, 5126, "VEC2");
+        if (skin) {
+            result += ",\"JOINTS_0\":" + attribute(joints, 5123, "VEC4");
+            result += ",\"WEIGHTS_0\":" + attribute(weights, 5126, "VEC4");
+        }
+        return result + "},\"material\":" + std::to_string(materials.size()-1) + "}";
+    }
+
+    std::string rig(const Model& model, std::vector<int>& roots, std::vector<std::string>& nodes) {
+        std::vector<std::vector<int>> children(model.bones.size());
+        std::vector<Matrix> binds;
+        std::vector<int> joints;
+        for (size_t i = 0; i < model.bones.size(); ++i) {
+            int parent = model.bones[i].parent;
+            if (parent < 0) roots.push_back(int(i+1));
+            else children[parent].push_back(int(i+1));
+            joints.push_back(int(i+1));
+            binds.push_back(model.bones[i].inverse_bind);
+        }
+        for (size_t i = 0; i < binds.size(); ++i) {
+            int parent = model.bones[i].parent;
+            Matrix local = inverse(binds[i]);
+            if (parent >= 0) local = multiply(binds[parent], local);
+            std::string node = "{\"name\":\"Joint " + std::to_string(i) + "\",\"matrix\":" + numbers(local);
+            if (!children[i].empty()) node += ",\"children\":" + numbers(children[i]);
+            nodes.push_back(node + '}');
+        }
+        return ",\"skins\":[{\"joints\":" + numbers(joints) + ",\"inverseBindMatrices\":"
+            + attribute(binds, 5126, "MAT4", {}, 0) + "}]";
+    }
+
+    void save(const fs::path& file, const Model& model, int node, bool exclude) {
+        std::vector<std::string> primitives;
+        std::vector<int> image_indices(model.textures.size(), -1);
+        const bool skin = node < 0 || exclude;
+        for (const auto& mesh : model.meshes) {
+            if (mesh.vertices.empty() || (node >= 0 && (mesh.node == node) == exclude)) continue;
+            int texture = -1;
+            if (mesh.texture >= 0) {
+                int& index = image_indices[mesh.texture];
+                if (index < 0) index = int(image(model.textures[mesh.texture]));
+                texture = index;
+            }
+            primitives.push_back(primitive(mesh, texture, skin));
+        }
+        if (primitives.empty()) throw std::runtime_error("selection has no drawable meshes");
+
+        std::vector<int> roots{0};
+        std::vector<std::string> nodes{skin ? "{\"mesh\":0,\"skin\":0}" : "{\"mesh\":0}"};
+        std::string skin_json = skin ? rig(model, roots, nodes) : "";
+        std::string json = "{\"asset\":{\"version\":\"2.0\",\"generator\":\"Riders Rebuilt\"},\"scene\":0,\"scenes\":[{\"nodes\":"
+            + numbers(roots) + "}],\"nodes\":" + array(nodes) + skin_json
+            + ",\"meshes\":[{\"primitives\":" + array(primitives) + "}]"
+            + ",\"materials\":" + array(materials);
+        if (!images.empty()) json += ",\"images\":" + array(images) + ",\"textures\":" + array(textures);
+        while (binary.size() % 4) binary.push_back(0);
+        json += ",\"bufferViews\":" + array(views) + ",\"accessors\":" + array(accessors)
+              + ",\"buffers\":[{\"byteLength\":" + std::to_string(binary.size()) + "}]}";
+        while (json.size() % 4) json += ' ';
+
+        wchar_t temporary[MAX_PATH];
+        if (!GetTempFileNameW(file.parent_path().c_str(), L"rrg", 0, temporary))
+            throw std::runtime_error("could not stage GLB in build/modkit");
+        try {
+            std::ofstream stream(fs::path(temporary), std::ios::binary | std::ios::trunc);
+            stream.exceptions(std::ios::failbit | std::ios::badbit);
+            const uint32_t header[]{0x46546c67, 2, uint32_t(28 + json.size() + binary.size()),
+                                    uint32_t(json.size()), 0x4e4f534a};
+            stream.write(reinterpret_cast<const char*>(header), sizeof header);
+            stream.write(json.data(), json.size());
+            const uint32_t bin_header[]{uint32_t(binary.size()), 0x004e4942};
+            stream.write(reinterpret_cast<const char*>(bin_header), sizeof bin_header);
+            stream.write(reinterpret_cast<const char*>(binary.data()), binary.size());
+            stream.close();
+            if (!MoveFileExW(temporary, file.c_str(), MOVEFILE_REPLACE_EXISTING))
+                throw std::runtime_error("could not install completed GLB");
+        } catch (...) {
+            DeleteFileW(temporary);
+            throw;
+        }
+    }
+};
+
+fs::path export_dir(std::string_view requested) {
+    if (requested != "build/modkit" && requested != "build/modkit/" && requested != "build\\modkit")
+        throw std::runtime_error("export directory must be build/modkit");
+    for (const wchar_t* path : {L"build", L"build/modkit"}) {
+        if (!CreateDirectoryW(path, nullptr) && GetLastError() != ERROR_ALREADY_EXISTS)
+            throw std::runtime_error("could not create build/modkit");
+        DWORD attrs = GetFileAttributesW(path);
+        if (attrs == INVALID_FILE_ATTRIBUTES || !(attrs & FILE_ATTRIBUTE_DIRECTORY) ||
+            (attrs & FILE_ATTRIBUTE_REPARSE_POINT))
+            throw std::runtime_error("build/modkit must be a local directory");
+    }
+    return fs::absolute(L"build/modkit");
+}
+
+} // namespace
+
+extern "C" int modkit_export(const char* disc, const char* request) {
+    try {
+        if (_putenv_s("SR_MINIMIZED", "1") || _putenv_s("SR_NOAUDIO", "1") || _putenv_s("SR_NOGAMEPADS", "1"))
+            throw std::runtime_error("could not set export environment");
+        std::string_view asset(request);
+        size_t comma = asset.find(',');
+        if (comma == std::string_view::npos)
+            throw std::runtime_error("use SR_EXPORT=<asset>,build/modkit");
+        fs::path output = export_dir(asset.substr(comma+1));
+        asset = asset.substr(0, comma);
+        bool exclude = false;
+        int node = -1;
+        std::string suffix;
+        size_t hash = asset.find('#');
+        if (hash != std::string_view::npos) {
+            std::string_view selector = asset.substr(hash+1);
+            exclude = selector.starts_with("without-node=");
+            if (!exclude && !selector.starts_with("node=")) throw std::runtime_error("unknown mesh selection");
+            selector.remove_prefix(exclude ? 13 : 5);
+            auto [end, error] = std::from_chars(selector.data(), selector.data()+selector.size(), node);
+            if (error != std::errc{} || end != selector.data()+selector.size() || node < 0)
+                throw std::runtime_error("invalid mesh node");
+            suffix = (exclude ? "-without-node-" : "-node-") + std::to_string(node);
+            asset = asset.substr(0, hash);
+        }
+        if (asset.empty() || asset.size() > 128 || asset.starts_with('/') || asset.ends_with('/') ||
+            asset.find("//") != std::string_view::npos ||
+            asset.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-/") != std::string_view::npos)
+            throw std::runtime_error("invalid racer asset path");
+        fs::path name(std::string(asset.substr(asset.find_last_of('/')+1)));
+        const uint8_t* bytes;
+        size_t size;
+        if (!modkit_unpack(disc, std::string(asset).c_str(), &bytes, &size))
+            throw std::runtime_error("could not unpack racer asset");
+        auto model = read_racer_model({bytes, size});
+        if (node >= int(model.bones.size())) throw std::runtime_error("mesh node out of range");
+        output /= name.string() + suffix + ".glb";
+        Glb{}.save(output, model, node, exclude);
+        return 0;
+    } catch (const std::exception& error) {
+        fprintf(stderr, "[export] %s\n", error.what());
+        return 2;
+    }
+}
+#endif

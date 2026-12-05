@@ -1,0 +1,311 @@
+// Model-reading path adapted from the Sonic's Shoes card reader (gear_icon.c).
+// File offsets here stay relative to the NGIF base, with no guest pointers.
+#include "gear_icon.h"
+
+#ifdef _WIN32
+#include <algorithm>
+#include <bit>
+#include <cmath>
+#include <stdexcept>
+
+extern "C" int modkit_decode_gx_texture(uint8_t*, const uint8_t*, unsigned, unsigned, unsigned, size_t);
+
+namespace modkit {
+namespace {
+
+struct File {
+    std::span<const uint8_t> data;
+    size_t base = 0;
+    size_t model_end = 0;
+
+    std::span<const uint8_t> at(size_t off, size_t size) const {
+        if (off > data.size() || size > data.size() - off)
+            throw std::runtime_error("truncated racer model");
+        return data.subspan(off, size);
+    }
+    uint8_t u8(size_t off) const { return at(off, 1)[0]; }
+    uint16_t be16(size_t off) const {
+        auto v = at(off, 2);
+        return (v[0] << 8) | v[1];
+    }
+    uint32_t be32(size_t off) const {
+        auto v = at(off, 4);
+        return (uint32_t(v[0]) << 24) | (uint32_t(v[1]) << 16) | (v[2] << 8) | v[3];
+    }
+    uint32_t le32(size_t off) const {
+        auto v = at(off, 4);
+        return (uint32_t(v[3]) << 24) | (uint32_t(v[2]) << 16) | (v[1] << 8) | v[0];
+    }
+    float f32(size_t off) const {
+        float value = std::bit_cast<float>(be32(off));
+        if (!std::isfinite(value)) throw std::runtime_error("nonfinite model value");
+        return value;
+    }
+    size_t ptr(size_t field, size_t length) const {
+        size_t off = base + be32(field);
+        if (off > model_end || length > model_end - off)
+            throw std::runtime_error("invalid model pointer");
+        return off;
+    }
+};
+
+struct Array {
+    unsigned count = 0, stride = 0;
+    size_t offset = 0;
+
+    size_t entry(unsigned index) const {
+        if (index >= count) throw std::runtime_error("invalid GX array index");
+        return offset + size_t(index) * stride;
+    }
+};
+
+Array read_array(const File& f, size_t at, std::initializer_list<unsigned> types) {
+    unsigned type = f.be16(at), count = f.be16(at + 2);
+    if (!count && !type) return {};
+    if (type >= types.size() || !types.begin()[type])
+        throw std::runtime_error("unsupported GX vertex encoding");
+    unsigned stride = types.begin()[type];
+    return {count, stride, f.ptr(at + 4, size_t(count) * stride)};
+}
+
+struct VertexList {
+    Array pos, normal, uv, weights;
+};
+
+Vertex read_vertex(const File& f, const VertexList& v, const std::array<unsigned, 12>& indices,
+                   const std::vector<int>& palette, int rigid) {
+    Vertex out{};
+    size_t pos = v.pos.entry(indices[0]);
+    for (size_t k = 0; k < 3; ++k) out.position[k] = f.f32(pos + 4 * k);
+    if (v.normal.count) {
+        size_t n = v.normal.entry(indices[1]);
+        for (size_t k = 0; k < 3; ++k) out.normal[k] = int8_t(f.u8(n + k)) / 64.0f;
+    }
+    if (v.uv.count) {
+        size_t uv = v.uv.entry(indices[4]);
+        for (size_t k = 0; k < 2; ++k) out.uv[k] = int16_t(f.be16(uv + 2 * k)) / 256.0f;
+    }
+    if (rigid >= 0) {
+        out.joints[0] = uint16_t(rigid);
+        out.weights[0] = 1.0f;
+    } else if (v.weights.count) {
+        size_t skin = v.weights.entry(indices[0]);
+        unsigned weight = f.be16(skin + 2);
+        if (weight > 16384) throw std::runtime_error("invalid GX vertex weight");
+        for (size_t k = 0; k < 2; ++k) {
+            unsigned joint = f.u8(skin + k);
+            unsigned amount = k ? 16384 - weight : weight;
+            if (!amount) continue;
+            if (joint >= palette.size() || palette[joint] < 0)
+                throw std::runtime_error("invalid GX vertex joint");
+            out.joints[k] = uint16_t(palette[joint]);
+            out.weights[k] = amount / 16384.0f;
+        }
+        if (out.joints[0] == out.joints[1]) {
+            out.weights[0] += out.weights[1];
+            out.weights[1] = 0.0f;
+            out.joints[1] = 0;
+        }
+    } else {
+        throw std::runtime_error("mesh has neither a rigid joint nor skin weights");
+    }
+    return out;
+}
+
+float dot(Vec3 a, Vec3 b) { return a[0]*b[0] + a[1]*b[1] + a[2]*b[2]; }
+Vec3 difference(Vec3 a, Vec3 b) { return {a[0]-b[0], a[1]-b[1], a[2]-b[2]}; }
+Vec3 cross(Vec3 a, Vec3 b) {
+    return {a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]};
+}
+Vec3 unit(Vec3 a) {
+    float d = std::sqrt(dot(a, a));
+    return {a[0]/d, a[1]/d, a[2]/d};
+}
+
+void triangle(Mesh& mesh, Vertex a, Vertex b, Vertex c) {
+    Vec3 face = cross(difference(b.position, a.position), difference(c.position, a.position));
+    if (dot(face, face) < 1e-16f) return; // repeated vertices between strip segments
+    if (dot(face, a.normal) + dot(face, b.normal) + dot(face, c.normal) < 0) {
+        std::swap(b, c);
+        for (float& n : face) n = -n;
+    }
+    for (Vertex* vertex : {&a, &b, &c}) {
+        vertex->normal = unit(dot(vertex->normal, vertex->normal) > 0 ? vertex->normal : face);
+        mesh.vertices.push_back(*vertex);
+    }
+}
+
+// Same CP descriptor and indexed GX draw path as the card. Direct attributes
+// require VAT decoding and are rejected until a supported asset needs them.
+void read_display_list(const File& f, size_t start, size_t size, const VertexList& v,
+                       const std::vector<int>& palette, int rigid, Mesh& mesh) {
+    const size_t end = start + size;
+    size_t off = start;
+    auto consume = [&](size_t bytes) {
+        if (off > end || bytes > end - off) throw std::runtime_error("truncated GX display list");
+        size_t begin = off;
+        off += bytes;
+        return begin;
+    };
+    uint32_t lo = 0, hi = 0;
+    while (off < end) {
+        unsigned cmd = f.u8(consume(1));
+        if (!cmd) continue;
+        if (cmd == 0x08) {
+            unsigned reg = f.u8(consume(1));
+            uint32_t value = f.be32(consume(4));
+            if (reg == 0x50) lo = value;
+            if (reg == 0x60) hi = value;
+            continue;
+        }
+        if (cmd == 0x10) {
+            size_t words = f.be16(consume(4)) + 1u;
+            consume(4 * words);
+            continue;
+        }
+        if (cmd == 0x61 || (cmd >= 0x20 && cmd <= 0x38 && cmd % 8 == 0)) {
+            consume(4);
+            continue;
+        }
+        unsigned kind = cmd & 0xf8u;
+        if (kind != 0x80 && kind != 0x90 && kind != 0x98 && kind != 0xa0)
+            throw std::runtime_error("unsupported GX command");
+        unsigned count = f.be16(consume(2));
+        unsigned matrices = std::popcount(lo & 0x1ffu);
+        std::array<unsigned, 12> format{};
+        for (unsigned i = 0; i < 4; ++i) format[i] = (lo >> (9 + 2*i)) & 3u;
+        for (unsigned i = 0; i < 8; ++i) format[i+4] = (hi >> (2*i)) & 3u;
+        if (std::ranges::find(format, 1) != format.end() || !format[0])
+            throw std::runtime_error("unsupported direct GX vertex attributes");
+        std::vector<Vertex> verts;
+        verts.reserve(count);
+        for (unsigned i = 0; i < count; ++i) {
+            consume(matrices);
+            std::array<unsigned, 12> indices{};
+            for (size_t k = 0; k < format.size(); ++k) {
+                if (format[k] == 2) indices[k] = f.u8(consume(1));
+                if (format[k] == 3) indices[k] = f.be16(consume(2));
+            }
+            verts.push_back(read_vertex(f, v, indices, palette, rigid));
+        }
+        auto emit = [&](size_t a, size_t b, size_t c) { triangle(mesh, verts[a], verts[b], verts[c]); };
+        if (kind == 0x80) {
+            for (size_t i = 0; i + 3 < count; i += 4) {
+                emit(i, i+1, i+2);
+                emit(i, i+2, i+3);
+            }
+        } else if (kind == 0x90) {
+            for (size_t i = 0; i + 2 < count; i += 3) emit(i, i+1, i+2);
+        } else if (kind == 0x98) {
+            for (size_t i = 0; i + 2 < count; ++i) emit(i+(i&1), i+1-(i&1), i+2);
+        } else {
+            for (size_t i = 1; i + 1 < count; ++i) emit(0, i, i+1);
+        }
+    }
+}
+
+int material_texture(const File& f, size_t material) {
+    size_t data = f.ptr(material + 4, 4);
+    for (size_t i = 0; i < 28 && data + 8 <= f.model_end; ++i, data += 4)
+        if (f.be32(data) == 0x400c0101u) return int32_t(f.be32(data + 4));
+    return -1;
+}
+
+Texture read_texture(const File& f, size_t pos, unsigned index) {
+    for (size_t off = pos; off + 24 <= f.data.size(); off += 4) {
+        if (f.be32(off) != 0x47434958u || f.be32(off + 8) != index) continue; // GCIX
+        size_t hdr = off + 8 + f.le32(off + 4);
+        if (hdr < off + 12 || f.be32(hdr) != 0x47565254u) break; // GVRT
+        size_t size = f.le32(hdr + 4);
+        if (size < 8) break;
+        auto bytes = f.at(hdr + 16, size - 8);
+        unsigned fmt = f.u8(hdr + 11), w = f.be16(hdr + 12), h = f.be16(hdr + 14);
+        if (!w || !h || w > 1024 || h > 1024) break;
+        Texture tex{w, h, std::vector<uint8_t>(size_t(w) * h * 4)};
+        if (modkit_decode_gx_texture(tex.rgba.data(), bytes.data(), fmt, w, h, bytes.size())) return tex;
+        break;
+    }
+    throw std::runtime_error("missing or unsupported GX texture");
+}
+
+} // namespace
+
+Model read_racer_model(std::span<const uint8_t> bytes) {
+    File f{bytes};
+    size_t header = 0;
+    while (header + 8 <= bytes.size() && f.be32(header) != 0x4e474946u) header += 16; // NGIF
+    if (header + 8 > bytes.size()) throw std::runtime_error("no NGIF model in this asset");
+    f.base = header + 8 + f.le32(header + 4);
+    size_t object_chunk = 0, textures = 0;
+    for (size_t off = f.base; off + 8 <= bytes.size();) {
+        size_t next = off + 8 + f.le32(off + 4);
+        if (next > bytes.size()) throw std::runtime_error("invalid NG chunk size");
+        uint32_t type = f.be32(off);
+        if (type == 0x4e474f42u && !object_chunk) object_chunk = off; // NGOB
+        if (type == 0x4e454e44u) { textures = next; f.model_end = off; break; } // NEND
+        off = next;
+    }
+    if (!object_chunk || !textures) throw std::runtime_error("incomplete NG object");
+    size_t obj = f.ptr(object_chunk + 8, 68);
+    unsigned nmat = f.be32(obj+16), nvl = f.be32(obj+24), nprim = f.be32(obj+32);
+    unsigned nb = f.be32(obj+40), np = f.be32(obj+52), nsub = f.be32(obj+56), nt = f.be32(obj+64);
+    if (!nb || nb > 1024 || np > nb || nsub > 64 || nt > 256)
+        throw std::runtime_error("unsupported NG object counts");
+    size_t mats = f.ptr(obj+20, size_t(nmat)*8), lists = f.ptr(obj+28, size_t(nvl)*8);
+    size_t prims = f.ptr(obj+36, size_t(nprim)*8), nodes = f.ptr(obj+48, size_t(nb)*128);
+    size_t sub = f.ptr(obj+60, size_t(nsub)*20);
+
+    Model result;
+    result.textures.resize(nt);
+    std::vector<int> palette(np, -1);
+    for (unsigned i = 0; i < nb; ++i) {
+        size_t node = nodes + i*128;
+        int parent = int16_t(f.be16(node+6)), entry = int16_t(f.be16(node+4));
+        if (parent < -1 || parent >= int(i) || entry < -1 || entry >= int(np))
+            throw std::runtime_error("invalid NG node hierarchy");
+        if (entry >= 0) palette[entry] = int(i);
+        Matrix inverse{};
+        inverse[15] = 1;
+        for (size_t r = 0; r < 3; ++r)
+            for (size_t c = 0; c < 4; ++c) inverse[4*c+r] = f.f32(node+48+4*(4*r+c));
+        result.bones.push_back({parent, inverse});
+    }
+    size_t total_vertices = 0;
+    for (unsigned s = 0; s < nsub; ++s) {
+        size_t group = sub+s*20;
+        unsigned count = f.be32(group+4);
+        if (count > 1024 || result.meshes.size() + count > 4096)
+            throw std::runtime_error("too many NG mesh sets");
+        size_t meshes = f.ptr(group+8, size_t(count)*36);
+        for (unsigned m = 0; m < count; ++m) {
+            size_t dst = meshes + m*36;
+            int node = int32_t(f.be32(dst+16)), bone = int32_t(f.be32(dst+20));
+            unsigned mat = f.be32(dst+24), vl = f.be32(dst+28), prim = f.be32(dst+32);
+            if (node < 0 || node >= int(nb) || bone < -1 || bone >= int(np) ||
+                mat >= nmat || vl >= nvl || prim >= nprim)
+                throw std::runtime_error("invalid NG mesh references");
+            int texture = material_texture(f, mats+8*mat);
+            if (texture < -1 || texture >= int(nt)) throw std::runtime_error("invalid GX texture reference");
+            unsigned blend = f.be32(group) & 0xff;
+            Mesh& mesh = result.meshes.emplace_back(Mesh{node, texture,
+                blend == 2 ? "BLEND" : blend == 4 ? "MASK" : "OPAQUE", {}});
+            size_t arrays = f.ptr(lists+8*vl+4, 56);
+            VertexList v{read_array(f, arrays, {0, 12}), read_array(f, arrays+8, {0, 0, 0, 3}),
+                         read_array(f, arrays+24, {0, 0, 4}), read_array(f, arrays+40, {0, 4})};
+            size_t record = f.ptr(prims+8*prim+4, 12);
+            size_t size = f.be32(record+8);
+            int rigid = bone < 0 ? -1 : palette[bone];
+            read_display_list(f, f.ptr(record+4, size), size, v, palette, rigid, mesh);
+            total_vertices += mesh.vertices.size();
+            if (total_vertices > 500000) throw std::runtime_error("too many exported vertices");
+        }
+    }
+    // Only material references used by a drawable primitive need decoding.
+    for (const auto& mesh : result.meshes)
+        if (mesh.texture >= 0 && !mesh.vertices.empty() && result.textures[mesh.texture].rgba.empty())
+            result.textures[mesh.texture] = read_texture(f, textures, unsigned(mesh.texture));
+    return result;
+}
+
+} // namespace modkit
+#endif

@@ -291,6 +291,17 @@ static void decode(uint8_t* out, const uint8_t* src, int fmt, uint32_t w, uint32
             s += 32;
         }
 }
+#ifdef _WIN32
+/* Decode an offline, non-paletted GX image through the same path as gameplay. */
+int modkit_decode_gx_texture(uint8_t* rgba, const uint8_t* bytes, unsigned fmt,
+                            unsigned w, unsigned h, size_t available) {
+    if ((fmt > 6 && fmt != 14) || available < gx_texture_size((int)fmt, w, h))
+        return 0;
+    decode(rgba, bytes, (int)fmt, w, h, NULL, 0);
+    return 1;
+}
+#endif
+
 
 static uint32_t g_last_tlut_src[0x400];  /* per TMEM TLUT slot: the RAM address last loaded there */
 /* BP 0x64/0x65: copy a TLUT from RAM into TMEM */

@@ -34,7 +34,7 @@ size_t disc_read(uint64_t offset, void* dst, size_t n) {
     return fread(dst, 1, n, g_disc);
 }
 
-int disc_open(const char* path) {
+static int open_image(const char* path, int use_mods) {
     g_disc = fopen(path, "rb");
     if (!g_disc) return 0;
     if (disc_read(0, g_header, sizeof g_header) != sizeof g_header) return 0;
@@ -46,12 +46,20 @@ int disc_open(const char* path) {
     g_fst_size = be32(g_header + 0x428);
     g_fst = malloc(g_fst_size);
     disc_read(fst_off, g_fst, g_fst_size);
-    void mods_build_fst(uint8_t** fst, uint32_t* size);
-    mods_build_fst(&g_fst, &g_fst_size);  /* the mods folder (mods.c): a virtual disc */
+    if (use_mods) {
+        void mods_build_fst(uint8_t** fst, uint32_t* size);
+        mods_build_fst(&g_fst, &g_fst_size);  /* the mods folder (mods.c): a virtual disc */
+    }
     { void disc_cache_path(const char*); disc_cache_path(path); }
     rt_log("[disc] %s: %.6s \"%s\", FST %u bytes", path, (const char*)g_header, (const char*)g_header + 0x20, g_fst_size);
     return 1;
 }
+
+int disc_open(const char* path) { return open_image(path, 1); }
+
+#ifdef _WIN32
+int disc_open_base(const char* path) { return open_image(path, 0); }
+#endif
 
 const uint8_t* disc_header(void) { return g_header; }
 const uint8_t* disc_fst(uint32_t* size) { *size = g_fst_size; return g_fst; }

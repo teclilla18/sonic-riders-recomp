@@ -1523,7 +1523,10 @@ static int render_thread(void* arg) {
     rt_thread_pin(1);
     if (!g_headless) {
         SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, g_settings.pad_background ? "1" : "0");
-        if (SDL_InitSubSystem(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) != 0)
+        const char* no_gamepads = getenv("SR_NOGAMEPADS");
+        Uint32 subsystems = SDL_INIT_VIDEO;
+        if (!no_gamepads || strcmp(no_gamepads, "1") != 0) subsystems |= SDL_INIT_GAMECONTROLLER;
+        if (SDL_InitSubSystem(subsystems) != 0)
             rt_fatal("SDL_InitSubSystem: %s", SDL_GetError());
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);

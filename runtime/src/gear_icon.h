@@ -1,0 +1,46 @@
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <span>
+#include <vector>
+
+namespace modkit {
+
+using Vec3 = std::array<float, 3>;
+using Matrix = std::array<float, 16>; // column-major
+
+struct Vertex {
+    Vec3 position;
+    Vec3 normal;
+    std::array<float, 2> uv;
+    std::array<uint16_t, 4> joints{};
+    std::array<float, 4> weights{};
+};
+
+struct Mesh {
+    int node;
+    int texture;
+    const char* alpha;
+    std::vector<Vertex> vertices;
+};
+
+struct Bone {
+    int parent;
+    Matrix inverse_bind;
+};
+
+struct Texture {
+    unsigned width, height;
+    std::vector<uint8_t> rgba;
+};
+
+struct Model {
+    std::vector<Mesh> meshes;
+    std::vector<Bone> bones;
+    std::vector<Texture> textures;
+};
+
+Model read_racer_model(std::span<const uint8_t> bytes);
+
+}
