@@ -8,6 +8,7 @@
 uint8_t* ppc_mem_base_var;
 Settings g_settings;
 int settings_wide_k_fixed(void) { return 0; }
+int gx_texture_is_racer_tag(int id) { (void)id; return 0; }
 void rt_log(const char* fmt, ...) { (void)fmt; }
 void rt_fatal(const char* fmt, ...) { (void)fmt; abort(); }
 uint32_t mmio_read(uint32_t ea, int size) { (void)ea; (void)size; assert(0); return 0; }
@@ -188,7 +189,7 @@ static void check_solo_camera(void) {
         }
         copies[4].type = GXC_COPY;
         copies[4].copy[4] = 1;
-        solo_camera_frame(&frame, me);
+        solo_camera_frame(&frame, me, me);
         assert(memcmp(&hud, &uniforms[4], sizeof hud) == 0);
         assert(!copies[4].copy[11] && !copies[4].copy[12]);
         for (int seat = 0; seat < 4; seat++) {

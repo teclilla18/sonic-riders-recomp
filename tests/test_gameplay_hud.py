@@ -27,7 +27,9 @@ def main():
     helpers += section('static void* grow(', '/* host time')
     helpers += section('static float fbits(', '/* the viewport of')
     helpers += section('static void ov_bbox(', '/* Local split-screen HUD.')
-    helpers += section('/* Local split-screen HUD.', 'static void ownview_frame(')
+    helpers += section('/* Local split-screen HUD.', 'static int g_solo_me')
+    helpers += section('static HudView hud_player_view(', 'static void pe_models_frame(')
+    helpers += section('static void local_hud_frame(', 'static void ownview_frame(')
     out = ROOT / 'build/tests'
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out) as tmp:
@@ -39,6 +41,8 @@ def main():
                    '-I' + str(ROOT / 'runtime/include'), '-I' + str(ROOT / 'runtime/src')]
             if os.name == 'nt':
                 cmd += ['-I' + str(ROOT / 'runtime/include/compat')]
+            if test == 'game_levels':
+                cmd += [str(ROOT / 'runtime/src/boost_hold.c')]
             cmd += [str(ROOT / f'tests/test_{test}.c'), '-o', str(exe)]
             if os.name != 'nt':
                 cmd += ['-lm']

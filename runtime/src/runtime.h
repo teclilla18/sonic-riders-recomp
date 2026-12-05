@@ -37,6 +37,7 @@ void game_mods_apply(void);   /* after a settings change */
 void game_mods_frame(void);   /* once a presented frame (gx_render.c) */  /* below the device threads sharing its core (Switch); no-op elsewhere */
 int super_shadow_racer(uint32_t racer);
 int super_shadow_uses_default_model(void);
+int racer_uses_super_tuning(uint32_t racer);
 
 /* log.c */
 void rt_log(const char* fmt, ...);

@@ -7,9 +7,8 @@
  * index those blocks by the level byte and the racer's air sits right after the third block, so the byte
  * never goes past 2 here. Instead, while it is 2, Lv. 4 / Lv. 5 are kept in this file and the third
  * block's speeds are raised; they are put back when the racer drops below the threshold again.
- * Chaos Emerald is racer +0xBB (not +0x1034, an ability mask). Transformed Sonic (+0xBA == 11)
- * stays at native level 0 and uses block 1, including his own 182/100/250 baseline. Scale that block
- * without changing his native level or ring resource. The player's effect-only branch supplies feedback.
+ * Chaos Emerald users stay at native level 0 and use block 1. Scale that block while retaining their
+ * native level and ring resource. The player's effect-only branch supplies feedback.
  *
  * The HUD draws the level digit as a cell of its sprite table (lbl_1_data_9F4, x / y / w / h in the 512x512
  * HUD texture; the game reads a heap copy of it): the 1P HUD (fn_1_31670) entries 0x12 + level (16x16, the
@@ -81,9 +80,9 @@ static int racer_index(uint32_t racer) {
     return (int)(d / GAME_PLAYER_SIZE);
 }
 
-static int super_racer(uint32_t racer) {
+int racer_uses_super_tuning(uint32_t racer) {
     return ld8(racer + GAME_RACER_GEAR) == GAME_GEAR_CHAOS_EMERALD &&
-           ld8(racer + GAME_RACER_CHARACTER) == GAME_CHAR_SUPER_SONIC;
+           (ld8(racer + GAME_RACER_CHARACTER) == GAME_CHAR_SUPER_SONIC || !netplay_no_cpus());
 }
 
 static int active_race(void) {
@@ -246,11 +245,11 @@ static int magnet_racer(uint32_t task) {  /* the Super Sonic racer a Magnetic Ba
     uint32_t idx = ld8(work + 0x3Cu);
     if (idx >= 8) return 0;
     uint32_t racer = GAME_PLAYERS + idx * GAME_PLAYER_SIZE;
-    return super_racer(racer) ? (int)racer : 0;
+    return racer_uses_super_tuning(racer) ? (int)racer : 0;
 }
 
 void lv_magnet_spawn(Cpu* c, uint32_t sp, uint32_t racer) {
-    if (g_ring_cap == 100 || !super_racer(racer) || (ld32(racer + 0xBB0u) & 4u)) return;
+    if (g_ring_cap == 100 || !racer_uses_super_tuning(racer) || (ld32(racer + 0xBB0u) & 4u)) return;
     int i = racer_index(racer);
     if (i < 0) return;
     static Cpu saved;  /* game thread only */
@@ -277,7 +276,7 @@ uint32_t lv_super_rewards(uint32_t racer, uint32_t rewards, uint32_t original) {
     int i = d < 8 * GAME_PLAYER_SIZE && !(d % GAME_PLAYER_SIZE) ? (int)(d / GAME_PLAYER_SIZE) : -1;
     uint32_t paid = i >= 0 ? g_site_paid[i] : 0, raw = i >= 0 ? g_site_raw[i] : 0;
     if (i >= 0) g_site_paid[i] = g_site_raw[i] = 0;
-    if (!settings_ring_replenish() || !super_racer(racer) || (int32_t)rewards <= 0) return original;
+    if (!settings_ring_replenish() || !racer_uses_super_tuning(racer) || (int32_t)rewards <= 0) return original;
     /* The sites' part is already tuned. Landing ranks C through X award 20,000 to 100,000 units.
      * Super Sonic gets the same fraction of his tuned X-rank ring reward. */
     /* classic (v0.9.0): what the sites did not pay also counted as a trick; balanced: only real landings */
@@ -297,7 +296,7 @@ uint32_t lv_super_rewards(uint32_t racer, uint32_t rewards, uint32_t original) {
  * Keep that denominator and all costs intact; only extend the fuel clamp. Raising max_air itself
  * would dilute each ring and would still leave the mirror bounded to 100. */
 uint32_t lv_super_air_cap(uint32_t racer, uint32_t air, uint32_t max_air, uint32_t original) {
-    if (g_ring_cap == 100 || !super_racer(racer) || !max_air) return original;
+    if (g_ring_cap == 100 || !racer_uses_super_tuning(racer) || !max_air) return original;
     if ((int32_t)air < 0) return 0;
     if (racer == g_gain_racer) {
         g_gain_racer = 0;
@@ -343,7 +342,7 @@ void lv_race_reset(void) {
 
 static void write_level(uint32_t racer, LvRacer* r, int ext) {
     const float* k[3] = {k_top, k_drift, k_boost};
-    int balance = super_racer(racer) && g_ring_cap != 100;
+    int balance = racer_uses_super_tuning(racer) && g_ring_cap != 100;
     for (int f = 0; f < 3; f++) {
         float v = u32_as_f32(r->base[f]) * (balance ? k_super(f, ext) : k[f][ext]);
         r->wrote[f] = balance || ext ? f32_as_u32(v) : r->base[f];
@@ -379,7 +378,7 @@ void lv_racer_update(uint32_t racer) {
         if (r->valid) lv_racer_reset(racer);
         return;
     }
-    int super = super_racer(racer);
+    int super = racer_uses_super_tuning(racer);
     uint32_t block = super ? 0x8DCu : BLK3;
     uint32_t identity = ld8(racer + GAME_RACER_GEAR) | (uint32_t)ld8(racer + GAME_RACER_CHARACTER) << 8 |
                         (uint32_t)ld8(racer + 0xBFu) << 16;
@@ -540,7 +539,7 @@ void lv_racers_frame(void) {
     }
     for (int i = 0; i < 8; i++) {
         uint32_t p = GAME_PLAYERS + (uint32_t)i * GAME_PLAYER_SIZE;
-        if (super_racer(p) || g_lv[i].applied) lv_racer_update(p);
+        if (racer_uses_super_tuning(p) || g_lv[i].applied) lv_racer_update(p);
     }
 }
 
@@ -548,7 +547,7 @@ void lv_racers_frame(void) {
  * after all native level, max-speed and air-refill writes. No synthetic native level for Super. */
 int lv_super_player_update(uint32_t racer) {
     int i = racer_index(racer);
-    if (i < 0 || !super_racer(racer)) return 0;
+    if (i < 0 || !racer_uses_super_tuning(racer)) return 0;
     lv_racer_update(racer);
     if (!g_lv[i].ext || !g_lv[i].levelup) return 0;
     g_lv[i].levelup = 0;
@@ -562,7 +561,7 @@ void lv_player_update(uint32_t racer) {
     lv_racer_update(racer);
     int i = racer_index(racer);
     if (i < 0 || !g_lv[i].levelup) return;
-    if (super_racer(racer)) return;
+    if (racer_uses_super_tuning(racer)) return;
     g_lv[i].levelup = 0;
     if (ld8(racer + 0x102E) == 2 && ld32(racer + 0xB98) >= 60) st8(racer + 0x102E, 1);  /* the game raises it back */
 }
@@ -709,7 +708,7 @@ void lv_texture_decoded(GxTexture* t) {
  * gives him SPIN_FUEL here (1600, about 1.45 rings), up to the Riders Rebuilt ceiling (lv_super_air_cap). patches.txt: the turn is
  * counted at 818A78E8 (racer r3: +0xA04 bit 31), once per turn. */
 void lv_super_spin_turn(uint32_t racer) {
-    if (!settings_ring_replenish() || !super_racer(racer) || !super_tune()->spin_fuel) return;
+    if (!settings_ring_replenish() || !racer_uses_super_tuning(racer) || !super_tune()->spin_fuel) return;
     uint32_t max_air = ld32(racer + 0x8DCu + 0x1Cu), air = ld32(racer + 0x984u);
     if (!max_air || (int32_t)air < 0) return;
     uint64_t cap = (uint64_t)max_air * (uint32_t)g_ring_cap / 100u,

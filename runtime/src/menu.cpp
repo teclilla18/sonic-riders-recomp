@@ -727,11 +727,11 @@ void tab_controls() {
 void tab_gameplay() {
     heading("Unlocks");
     if (check("Chaos Emerald gear in the Shop for 0 rings", &g_settings.chaos_emerald,
-              "Off by default. When on, the Chaos Emerald gear (Super Sonic) shows up in the Shop for 0 rings: "
+              "Off by default. When on, the Chaos Emerald gear shows up in the Shop for 0 rings: "
               "buy it there once and it is yours, also in that save. Nothing else is "
               "unlocked."))
         settings_apply();
-    note("Buy it in the Shop, then pick it for Sonic in Player Entry.");
+    note("Pick the Chaos Emerald for Sonic or, in offline races with this option enabled, Shadow.");
     heading("Sonic's Shoes");
     if (check("Auto Accelerate", &g_settings.shoes_auto_accel,
               "Off by default. Sonic's Shoes is Sonic's own gear: he runs on foot. Off: push the Control Stick up to "
@@ -752,7 +752,7 @@ void tab_gameplay() {
     if (check("Riders Rebuilt", &g_settings.ring_cap_999,
               "On by default: a racer keeps collecting rings past 100, up to 999, and a hit from an opponent's "
               "boost or a fall off the course takes 100 rings instead of all of them. Two more gear levels: "
-              "Lv. 4 at 140 rings and Lv. 5 at 200, each with a higher top speed and boost. Super Sonic uses his own thresholds. The gold 100-ring "
+              "Lv. 4 at 140 rings and Lv. 5 at 200, each with a higher top speed and boost. The Chaos Emerald has its own thresholds. The gold 100-ring "
               "capsule comes back 25 seconds after it is taken (+100 each time), dash panels push you 25 km/h "
               "past your own speed instead of slowing you down, Speed Shoes add 80 km/h, and holding A to "
               "charge a jump keeps your speed for 0.75 seconds before it starts slowing you. Turn off for the "
@@ -772,17 +772,16 @@ void tab_gameplay() {
                   "On by default (with Riders Rebuilt). Keep B (or X) held after boosting and the boost goes on, like "
                   "nitrous: boost speed (it pulls you back up to it after a turn or a bump), the boost look and "
                   "boost attacks, taking air for as long as you hold it. Let go or run out of air and it ends. A "
-                  "quick tap is still the normal boost. Hold to boost applies to Super Sonic only with Limit Break. "
+                  "quick tap is still the normal boost. The Chaos Emerald gets Hold to boost with Limit Break enabled. "
                   "Online, the host's setting is used."))
             settings_apply();
         if (check("Ring Replenish", &g_settings.ring_replenish,
-                  "On by default (with Riders Rebuilt). Super Sonic's air is his rings, so the game gives him "
-                  "nothing where other racers refill air. With this on he gains rings instead: in the spin "
+                  "On by default (with Riders Rebuilt). With the Chaos Emerald, rings replace air. With this option, racers gain rings in "
                   "scenes, on rails, from tricks, from smashing objects, from flying and from air boxes (with "
-                  "Limit Break Super Sonic; balanced, only from tricks, and fewer). Online, the host's setting is used."))
+                  "Limit Break; balanced, only from tricks, and fewer). Online, the host's setting is used."))
             settings_apply();
-        if (check("Limit Break Super Sonic", &g_settings.super_classic,
-                  "Off by default. Off: the balanced Super Sonic, a little faster than the original game, boost "
+        if (check("Limit Break", &g_settings.super_classic,
+                  "Changes Chaos Emerald tuning for Super Sonic and Super Shadow. Off by default. Balanced boost speeds are "
                   "270 / 280 / 300 km/h at base, 120 and 180 rings. Boost costs 40 rings. Tricks pay up to 30 rings "
                   "at X rank. Turn on for the "
                   "overpowered Super Sonic from when he first joined (v0.9.0): much faster, held boost up to 350 "
@@ -803,9 +802,9 @@ void tab_gameplay() {
  * recordings or replays. */
 void tab_cheats() {
     heading("Cheats");
-    if (check("No ring decrease (Super Sonic)", &g_settings.no_ring_drain,
-              "Off by default. Your Super Sonic never loses rings: boosting, hits, falls and the steady drain "
-              "cost nothing, and he still gains them as usual. Not used in online races."))
+    if (check("No ring decrease (Chaos Emerald)", &g_settings.no_ring_drain,
+              "Off by default. While using the Chaos Emerald offline, boosting, hits, falls and the steady drain "
+              "cost nothing. Ring pickups still count."))
         settings_apply();
     note("Cheats are never used in online races.");
 }
