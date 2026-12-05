@@ -60,6 +60,7 @@ typedef struct {
     int air, trick_jump, trick, trick_n, hold, pending;
     uint32_t air_anim;
     float air_w, air_t, trick_t;
+    float skate_pose_w;            /* blend between running and the native skate trick and landing pose */
     uint32_t last_anim, last_state;
 } RunState;
 
@@ -497,7 +498,7 @@ static void pose_lerp(AirPose* o, const AirPose* a, const AirPose* b, float t) {
 }
 
 /* per game step: follow the racer's air state, start tricks */
-static void air_step(RunState* st, uint32_t state, uint32_t anim) {
+static void air_step(RunState* st, uint32_t state, uint32_t anim, int experimental_tricks) {
     int in_air = state >= 6 && state <= 13;
     int tj = state >= 8 && state <= 13;
     if (in_air && !st->air) { st->air_t = 0; st->trick = -1; st->hold = 0; st->trick_jump = 0; st->pending = 0; }
@@ -505,11 +506,12 @@ static void air_step(RunState* st, uint32_t state, uint32_t anim) {
     st->air_w += ((in_air ? 1.0f : 0.0f) - st->air_w) * (in_air ? 0.30f : 0.28f);
     if (!in_air) { st->trick = -1; st->air_anim = anim; return; }
     if (tj) st->trick_jump = 1;
+    st->air_t += 1.0f / 60.0f;
+    if (!experimental_tricks) return;
     /* the game's trick animation (73) starts with the take-off and again with each trick input: one of ours each */
     if (tj && anim == ANIM_TRICK && st->air_anim != ANIM_TRICK && st->pending < 2) st->pending++;
     if (anim == ANIM_LANDING_SOON) st->pending = 0;
     st->air_anim = anim;
-    st->air_t += 1.0f / 60.0f;
     if (st->trick >= 0) {
         st->trick_t += 1.0f / (60.0f * TRICK_SECONDS);
         if (st->trick_t >= 1.0f) { st->trick = -1; st->hold = (int)(TRICK_HOLD * 60); }
@@ -728,20 +730,23 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
         st->started = 1;
     }
     uint32_t rstate = sk->menu ? 5u : ld8(sk->racer + R_STATE), anim = sk->menu ? 0u : ld32(sk->racer + R_ANIM);
+    int shoes = shoes_racer_on(sk->racer);
+    int native_skate_pose = shoes && !sk->menu && ((rstate >= 8 && rstate <= 13) || rstate == 15);
     if (!st->scene_known) {  /* the race scene opens on animation 86 (the intro scene does not) [likely] */
         st->race_scene = anim == 86;
         st->scene_known = 1;
     }
     if (g_log >= 2 && sk->index == 0 && (rstate != st->last_state || anim != st->last_anim))
-        rt_log("[rrrun] step %u (VI field %u): state %u -> %u, animation %u -> %u, %.0f km/h", step, vi_field_count(),
-               st->last_state, rstate, st->last_anim, anim, kmh);
+        rt_log("[rrrun] step %u (VI field %u): state %u -> %u, animation %u -> %u, %.0f km/h%s", step, vi_field_count(),
+               st->last_state, rstate, st->last_anim, anim, kmh, native_skate_pose ? " (native skate pose)" : "");
     for (uint32_t s = 0; s < dsteps; s++) {
-        air_step(st, rstate, anim);
+        air_step(st, rstate, anim, !shoes);
+        st->skate_pose_w = native_skate_pose ? fminf(st->skate_pose_w + 0.20f, 1.0f) :
+                                               fmaxf(st->skate_pose_w - 0.125f, 0.0f);
         st->sprint += (sprint_target - st->sprint) * 0.12f;
         st->boost += ((float)boosting - st->boost) * 0.16f;
         /* arms: by his sides standing, swinging walking, pumping running, then held back from ~100-145 km/h */
         /* blast-off: the on-foot start run (animation 67) after the ready stance: arms back, extra lean */
-        int shoes = shoes_racer_on(sk->racer);
         if (st->ready > 0.3f && (shoes ? st->last_state == 1 && rstate == 5 : anim == 67 && st->last_anim_step != 67))
             st->launch = 1.0f;
         st->last_anim_step = anim;
@@ -773,9 +778,15 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
     st->last_anim = anim;
     float ph = st->phase, lean = st->lean, sprint = st->sprint, bst = st->boost, rdy = smooth01(st->ready);
     float armback = smooth01(st->armback);
+    float skate_weight = smooth01(st->skate_pose_w);
+    float skate_q[N_SONIC][4], skate_body[3];
+    if (skate_weight > 0.0f) {
+        memcpy(skate_q, p->q, sizeof skate_q);
+        memcpy(skate_body, p->t[N_BODY], sizeof skate_body);
+    }
 
     /* ---- calibration from the bind pose ---- */
-    if (!sk->menu && shoes_racer_on(sk->racer)) {
+    if (!sk->menu && shoes) {
         /* The skate motion can drive joint offsets and scale. The procedural rig uses the model's bind proportions. */
         for (int i = N_BODY + 1; i < sk->n; i++) {
             int parent = sk->parent[i];
@@ -1018,6 +1029,11 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
         for (int i = 0; i < sk->n; i++) rr_q_slerp(p->q[i], rq[i], p->q[i], w);
         v3lerp(p->t[N_BODY], bt, p->t[N_BODY], w);
         p->s[N_GEAR][0] = p->s[N_GEAR][1] = p->s[N_GEAR][2] = 0.0f;
+    }
+    if (skate_weight > 0.0f) {
+        /* Preserve the native choreography with the Shoes rig's bind proportions and hidden gear. */
+        for (int i = 0; i < sk->n; i++) rr_q_slerp(p->q[i], p->q[i], skate_q[i], skate_weight);
+        v3lerp(p->t[N_BODY], p->t[N_BODY], skate_body, skate_weight);
     }
     float yaw = g_yaw;
     if (g_yaws) key_eval(g_yaws, 1, &yaw);

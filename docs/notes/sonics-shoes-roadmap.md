@@ -264,7 +264,7 @@ How it works (`runtime/src/shoes_gear.c`, "Player Entry" section; hooks in `conf
 | Countdown stance, ready, blast-off | custom | implemented. The Shoes enter the stance with the countdown and transition to ground running at GO. |
 | Coasting to a stop (stick released) | custom | implemented, auto-tested (159 to 136 km/h) |
 | Air launch / ready-to-land | custom | implemented |
-| Tricks | custom poses (experimental); **target: inherited skate tricks** | to do (Checkpoint 2) |
+| Skate ramps and tricks | native skate rotations and body movement on the Shoes rig | implemented and PC-tested in Metal City |
 | Turning lean, skid, brake | none | missing |
 | Grind, damage, respawn, finish, results | none | missing (Checkpoint 2) |
 | Super Sonic states | none | missing (Checkpoint 3) |
@@ -348,3 +348,15 @@ the racer in the 3D view. The renderer queues it with the racer draw, uses addit
 the graphics state before returning to the game. The first-person camera hides the effect close to the eye.
 Windows chase and side captures show the arcs during boost. The isolated comparison matched 716 complete
 gameplay samples with the pre-effect build.
+
+## Checkpoint 2 (in progress)
+
+- The Shoes now blend into the game's skate rotations and body motion on trick ramps and keep that pose
+  through the native landing sequence. The running rig retains the model's bind proportions and hides gear.
+  The blend enters over five game steps and returns to running over eight. The experimental procedural trick
+  loop is still available through the original prototype. Ordinary jumps keep the procedural air pose.
+- The Windows Metal City ramp route with rightward stick input passed through state 8, recorded
+  native animations 73, 11 and 13 and returned to ground running. All 841 complete sampled gameplay states
+  matched the Checkpoint 1 build. A neutral ramp route reached state 15 and animation 17, then returned to
+  running with the game's rank C and +20 Air. A separate A-button jump exercised states 5 → 6 → 5.
+- Next, capture rail grinding, braking and skidding, damage, respawn and recovery on representative routes.

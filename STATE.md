@@ -41,7 +41,8 @@ The signed v0.12.1 64-bit Android No-PC installer and separate 32-bit PowerVR te
 **Sonic's Shoes** (`claude/sonics-shoes`, `.local/sonics-shoes`) completed Checkpoint 1 on Windows. The Shoes
 are a skating-type gear with a native card and running ready preview. Metal City tests covered the countdown,
 a released boost tap at GO, the first lap crossing, depleted air and a byte-identical Blue Star control.
-Auto Accelerate brakes with either trigger. Player feedback and Checkpoint 2 moves remain open.
+Auto Accelerate brakes with either trigger. Checkpoint 2 now blends into native skate tricks and landings on
+the tested Metal City ramp. Player feedback, grinding, damage and recovery remain open.
 See [the Shoes roadmap](docs/notes/sonics-shoes-roadmap.md).
 
 1. **Music packs** (`claude/music-loader`, worktree `.local/music-loader`, pushed): own songs per stage

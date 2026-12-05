@@ -2970,3 +2970,10 @@ The sprint now holds the sole flat through mid-stance and tucks the recovering h
 - [confirmed, Windows visual check] Added original procedural blue and cyan arcs around the boosting racer.
   The side and chase views show the effect, and the next frames after boost show the ordinary run. The
   comparison with the Checkpoint 1 build matched 716 complete gameplay samples.
+
+## 2026-12-04 - Sonic's Shoes skate tricks and landing
+
+- [confirmed, Windows Metal City] The Shoes use the native skate rotation and body motion through trick jumps
+  and landing. The running rig keeps its bind proportions. A rightward stick route visually showed the trick
+  and matched the previous build across 841 sampled gameplay states. The neutral route showed rank C and
+  +20 Air on landing, then returned to running. A flat A-button jump also returned to a run.
