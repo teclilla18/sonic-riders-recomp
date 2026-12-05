@@ -363,6 +363,25 @@ void gx_texture_new_frame(void) {
 }
 
 /* the texture bound to texmap `map` by the current BP state; -1 if none */
+/* Shadow's stock atlas uses separate solid 8x8 swatches for fur and muzzle. Check both swatches
+ * before using the palette so even another 128px texture in the same model draw keeps its colors. */
+static void recolor_shadow_atlas(uint8_t* rgba) {
+    enum { WIDTH = 128, FUR_Y = 96, MUZZLE_Y = 112 };
+    const uint8_t* fur = rgba + (FUR_Y * WIDTH + 4) * 4;
+    const uint8_t* muzzle = rgba + (MUZZLE_Y * WIDTH + 4) * 4;
+    if (fur[0] < 36 || fur[0] > 46 || fur[1] < 40 || fur[1] > 50 || fur[2] < 36 || fur[2] > 46 ||
+        muzzle[0] < 250 || muzzle[1] < 202 || muzzle[1] > 212 || muzzle[2] < 79 || muzzle[2] > 89)
+        return;
+    for (unsigned y = 0; y < 8; y++) {
+        for (unsigned x = 0; x < 8; x++) {
+            uint8_t* gold = rgba + ((FUR_Y + y) * WIDTH + x) * 4;
+            uint8_t* white = rgba + ((MUZZLE_Y + y) * WIDTH + x) * 4;
+            gold[0] = 255; gold[1] = 243; gold[2] = 188;
+            white[0] = 255; white[1] = 252; white[2] = 244;
+        }
+    }
+}
+
 int gx_texture_lookup(int map) {
     int hi = map >= 4, i = map & 3;
     uint32_t img0 = g_gx.bp[(hi ? 0xA8 : 0x88) + i], img3 = g_gx.bp[(hi ? 0xB4 : 0x94) + i];
@@ -428,6 +447,8 @@ int gx_texture_lookup(int map) {
     }
     uint64_t key = (uint64_t)addr << 32 ^ (uint64_t)fmt << 28 ^ (uint64_t)w << 14 ^ h ^ ((uint64_t)tfmt << 62) ^
                    th * 0xD6E8FEB86659FD93ull;
+    const int shadow_colors = g_gx.xf_reg[GX_XR_SHADOW_COLORS] && w == 128 && h == 128 && !tlut;
+    if (shadow_colors) key ^= UINT64_C(1) << 63;
     /* two-way set: slots i and i ^ 1 of a well-mixed index; a miss replaces the free or older one */
     uint64_t m = key * 0x9E3779B97F4A7C15ull;
     m = (m ^ (m >> 31)) * 0xBF58476D1CE4E5B9ull;
@@ -483,6 +504,7 @@ int gx_texture_lookup(int map) {
         lv_texture_decoded(t);  /* game_levels.c: the HUD's Lv. 4 / Lv. 5 digits */
         dump_texture(t, (int)fmt, tfmt, addr);
         if (pack) texpack_dump(pack_name, t->rgba, w, h);
+        if (shadow_colors) recolor_shadow_atlas(t->rgba);
 #if !defined(__SWITCH__) && !defined(__ANDROID__) && !defined(SR_IOS)
         /* This GX C8 atlas contains the stock countdown cells for this supported disc. */
         static int sharp_countdown = -1;

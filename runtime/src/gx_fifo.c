@@ -822,7 +822,17 @@ static void gx_presentation_tag(uint8_t reg, unsigned tag) {
 
 void gx_solo_hud_tag(unsigned tag) { gx_presentation_tag(GX_XR_HUD_SEAT, tag); }
 void gx_shared_standings(unsigned active) { gx_presentation_tag(GX_XR_STANDINGS, active); }
-void gx_entry_preview(unsigned active) { gx_presentation_tag(GX_XR_ENTRY_PREVIEW, active); }
+void gx_shadow_colors(int active) {
+    static int previous;
+    if (active == previous) return;
+    previous = active;
+    gx_presentation_tag(GX_XR_SHADOW_COLORS, (unsigned)active);
+}
+
+void gx_entry_preview(unsigned active) {
+    if (!active) gx_shadow_colors(0);
+    gx_presentation_tag(GX_XR_ENTRY_PREVIEW, active);
+}
 
 void gx_shoes_aura(const float* transform, uint32_t step) {
     uint8_t cmd[5 + 13 * 4] = {0x10, 0, 12, GX_XF_SHOES_AURA >> 8, GX_XF_SHOES_AURA & 255};

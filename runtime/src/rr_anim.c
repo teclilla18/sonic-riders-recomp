@@ -413,6 +413,7 @@ void rr_anim_menu(uint32_t player, uint32_t matlist, uint32_t obj) {
     if (player >= 4 || netplay_in_session()) return;
     uint32_t racer = GAME_PLAYERS + player * GAME_PLAYER_SIZE;
     const int hide_board = shadow_board_hidden(racer);
+    gx_shadow_colors(hide_board);
     if ((!hide_board && !shoes_racer_on(racer)) || !read_nodes(&g_nodes, obj)) return;
     int n = g_nodes.n;
     for (int i = 0; i < n; i++) m_load(g_gw[i], matlist + 0x30u * (uint32_t)i);
@@ -473,6 +474,7 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     env_init();
     g_draws++;
     int ri = racer_index(racer);
+    gx_shadow_colors(ri >= 0 && shadow_board_hidden(racer));
     arm_clear();  /* nothing armed from an earlier draw may reach this one (shared palette buffer) */
     arm_refresh();
     int cam = ri == 0 && cam_presets_enabled();
@@ -664,6 +666,7 @@ static void arm_clear(void) {
     g_rr_pipe = 0;
 }
 void rr_anim_draw_end(void) {
+    gx_shadow_colors(0);
     arm_clear();
     skin_close();
 }
