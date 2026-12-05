@@ -381,3 +381,8 @@ gameplay samples with the pre-effect build.
   Shoes below 1 km/h. A full-air replay held heading during short left and right taps. A deliberate
   turn from rest and gentle steering while moving both still worked.
 - Open: let the Shoes break eligible Power-type obstacles only while actively boosting.
+
+
+### Custom Player Entry card on Windows
+
+An enabled pack can supply `mods/<pack>/gear/Sonic's Shoes.glb`. The card reads the two named shoe objects from the GLB, applies their Blender object transforms, samples their embedded PNGs and uses the existing stock-skate view. Reopen the game after changing the file. When no pack provides a usable model, the card uses the disc racer. The race model still uses the native racer.

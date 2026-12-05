@@ -7,3 +7,5 @@
 | `bcdec.h` | github.com/iOrange/bcdec, commit 80859ed3b7af (main, 2026-11-16) | MIT or Unlicense, see the end of the file |
 
 Used by `texpack.c` (PNG and DDS texture packs, `SR_DUMPTEX_DOLPHIN`). Unmodified.
+
+- `cgltf.h` is [cgltf v1.15](https://github.com/jkuhlmann/cgltf/releases/tag/v1.15) (MIT). The Windows gear-icon renderer uses it to read locally supplied shoe GLBs.

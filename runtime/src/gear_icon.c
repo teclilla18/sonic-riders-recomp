@@ -27,6 +27,12 @@
 
 #include "runtime.h"
 
+#ifdef _WIN32
+#define CGLTF_IMPLEMENTATION
+#include "third_party/cgltf.h"
+#include "third_party/stb_image.h"
+#endif
+
 void gx_decode_guest(uint8_t* out, uint32_t addr, int fmt, uint32_t w, uint32_t h);
 
 typedef struct {
@@ -122,6 +128,7 @@ static VList read_vlist(File* f, uint32_t p) {
 typedef struct {
     float p[3][3], n[3][3], uv[3][2];
     int tex;
+    int side;
 } Tri;
 #define MAX_TRIS 16384
 typedef struct {
@@ -232,62 +239,11 @@ static void read_mesh(Scene* scene, File* f, uint32_t mesh, uint32_t nmat, uint3
     read_dlist(scene, f, &vl, p32(f, pr + 4), p32(f, pr + 8), material_texture(f, pmat, nmat, mat));
 }
 
-int gear_icon_render(uint32_t ea, uint32_t size, const GearIconView* view,
-                     const GearIconMesh* meshes, size_t mesh_count, uint8_t* out, int w, int h) {
-    memset(out, 0, (size_t)w * h * 4);
-    if ((meshes == NULL) != (mesh_count == 0) || mesh_count > 16 * 256) return 0;
-    File f = {ea, size, 0, 0};
-    uint32_t ngif = 0;
-    for (; ngif + 0x40 <= size; ngif += 0x10)
-        if (f32u(&f, ngif) == 0x4E474946u) break;  /* "NGIF" */
-    if (ngif + 0x40 > size) { rt_log("[gearicon] no model in the racer file"); return 0; }
-    f.base = ngif + 8 + le32(&f, ngif + 4);
-    uint32_t ngob = f.base, nend = 0;
-    while (ngob + 16 <= size && f32u(&f, ngob) != 0x4E474F42u) {  /* "NGOB" */
-        uint32_t l = le32(&f, ngob + 4);
-        if (!l || l > size) { ngob = size; break; }
-        ngob += 8 + l;
-    }
-    if (ngob + 16 > size) { rt_log("[gearicon] no object chunk in the racer file"); return 0; }
-    for (nend = ngob; nend + 8 <= size && f32u(&f, nend) != 0x4E454E44u;) {  /* "NEND" */
-        uint32_t l = le32(&f, nend + 4);
-        if (!l || l > size) break;
-        nend += 8 + l;
-    }
-    uint32_t ob = f32u(&f, ngob + 8);
-    float radius = pf(&f, ob + 12), cy = pf(&f, ob + 4);
-    uint32_t nmat = p32(&f, ob + 16), pmat = p32(&f, ob + 20), nvl = p32(&f, ob + 24), pvl = p32(&f, ob + 28);
-    uint32_t nprim = p32(&f, ob + 32), pprim = p32(&f, ob + 36), nsub = p32(&f, ob + 56), psub = p32(&f, ob + 60);
-    if (f.bad || nmat > 64 || nvl > 16 || nprim > 512 || nsub > 16 || (!meshes && !(radius > 0))) {
-        rt_log("[gearicon] object header not understood");
-        return 0;
-    }
-    Scene sc = {(Tri*)malloc(sizeof(Tri) * MAX_TRIS), 0};
-    if (!sc.t) return 0;
-    size_t found = 0;
-    for (uint32_t s = 0; s < nsub; s++) {
-        uint32_t nms = p32(&f, psub + 20 * s + 4), pms = p32(&f, psub + 20 * s + 8);
-        for (uint32_t m = 0; m < nms && m < 256; m++) {
-            uint32_t q = pms + 0x24 * m;
-            if (meshes) {
-                size_t i = 0;
-                while (i < mesh_count && (meshes[i].subobject != s || meshes[i].meshset != m)) i++;
-                if (i == mesh_count) continue;
-            } else if (pf(&f, q + 12) > 0.6f * radius && pf(&f, q + 4) < cy) {
-                continue;  /* the gear board: one big mesh at ground level */
-            }
-            int before = sc.n;
-            read_mesh(&sc, &f, q, nmat, pmat, nvl, pvl, nprim, pprim);
-            found += sc.n > before;
-        }
-    }
-    if (meshes && (f.bad || found != mesh_count || sc.n == MAX_TRIS)) {
-        rt_log("[gearicon] mesh selection could not be decoded (%zu of %zu meshes)", found, mesh_count);
-        free(sc.t);
-        return 0;
-    }
+static int render_scene(Scene sc, const GearIconView* view, int crop, int pose_shoes,
+                        Tex tex[MAX_TEX], File* texture_source, uint32_t nend,
+                        uint8_t* out, int w, int h) {
     float ycut = 0.0f;
-    if (!meshes) {
+    if (crop) {
         /* The feet are the triangles wholly below cut x body height. */
         float y0 = 1e9f, y1 = -1e9f;
         for (int i = 0; i < sc.n; i++)
@@ -296,11 +252,11 @@ int gear_icon_render(uint32_t ea, uint32_t size, const GearIconView* view,
     }
     float center[2][2] = {{0}};
     int samples[2] = {0};
-    if (!meshes && view->toe_in != 0.0f) {
+    if (pose_shoes && view->toe_in != 0.0f) {
         for (int i = 0; i < sc.n; i++) {
             const Tri* t = &sc.t[i];
-            if (t->p[0][1] > ycut || t->p[1][1] > ycut || t->p[2][1] > ycut) continue;
-            int left = t->p[0][0] + t->p[1][0] + t->p[2][0] < 0;
+            if (crop && (t->p[0][1] > ycut || t->p[1][1] > ycut || t->p[2][1] > ycut)) continue;
+            int left = crop ? t->p[0][0] + t->p[1][0] + t->p[2][0] < 0 : t->side;
             for (int k = 0; k < 3; k++) {
                 center[left][0] += t->p[k][0];
                 center[left][1] += t->p[k][2];
@@ -318,8 +274,8 @@ int gear_icon_render(uint32_t ea, uint32_t size, const GearIconView* view,
     int nkeep = 0;
     for (int i = 0; i < sc.n; i++) {
         Tri* t = &sc.t[i];
-        if (!meshes && (t->p[0][1] > ycut || t->p[1][1] > ycut || t->p[2][1] > ycut)) continue;
-        int stagger = !meshes && t->p[0][0] + t->p[1][0] + t->p[2][0] < 0;
+        if (crop && (t->p[0][1] > ycut || t->p[1][1] > ycut || t->p[2][1] > ycut)) continue;
+        int stagger = pose_shoes && (crop ? t->p[0][0] + t->p[1][0] + t->p[2][0] < 0 : t->side);
         for (int k = 0; k < 3; k++) {
             float m[3] = {t->p[k][0], t->p[k][1], t->p[k][2]};
             if (samples[stagger]) {
@@ -340,7 +296,7 @@ int gear_icon_render(uint32_t ea, uint32_t size, const GearIconView* view,
         sc.t[nkeep++] = *t;
     }
     sc.n = nkeep;
-    if (!meshes && nkeep < 8) { rt_log("[gearicon] no feet below the cut"); free(sc.t); return 0; }
+    if (crop && nkeep < 8) { rt_log("[gearicon] no feet below the cut"); return 0; }
     /* framing */
     float bx0 = 1e9f, bx1 = -1e9f, by0 = 1e9f, by1 = -1e9f;
     for (int i = 0; i < sc.n; i++)
@@ -349,19 +305,18 @@ int gear_icon_render(uint32_t ea, uint32_t size, const GearIconView* view,
             by0 = fminf(by0, sc.t[i].p[k][1]); by1 = fmaxf(by1, sc.t[i].p[k][1]);
         }
     float span = fmaxf(bx1 - bx0, by1 - by0);
-    if (!(span > 0.0f) || !isfinite(span)) { free(sc.t); return 0; }
+    if (!(span > 0.0f) || !isfinite(span)) { return 0; }
     int W = w * SS, H = h * SS;
     float scale = view->fill * (float)(W < H ? W : H) / span;
     float mx = (bx0 + bx1) / 2, my = (by0 + by1) / 2;
     float* zb = (float*)malloc(sizeof(float) * W * H);
     uint8_t* cb = (uint8_t*)calloc((size_t)W * H, 4);
     float* nb = (float*)calloc((size_t)W * H * 3, sizeof(float));  /* surface normal per sample, for creases */
-    if (!zb || !cb || !nb) { free(zb); free(cb); free(nb); free(sc.t); return 0; }
-    Tex tex[MAX_TEX] = {0};
+    if (!zb || !cb || !nb) { free(zb); free(cb); free(nb); return 0; }
     for (int i = 0; i < sc.n; i++) {
         int k = sc.t[i].tex;
-        if (k >= 0 && k < MAX_TEX && !tex[k].px && !tex[k].w) {
-            if (!find_texture(&f, nend, k, &tex[k])) tex[k].w = -1;  /* missing: drawn plain */
+        if (texture_source && k >= 0 && k < MAX_TEX && !tex[k].px && !tex[k].w) {
+            if (!find_texture(texture_source, nend, k, &tex[k])) tex[k].w = -1;  /* missing: drawn plain */
         }
     }
     for (int i = 0; i < W * H; i++) zb[i] = -1e9f;
@@ -465,13 +420,193 @@ int gear_icon_render(uint32_t ea, uint32_t size, const GearIconView* view,
             for (int k = 0; k < 3; k++) d[k] = (uint8_t)(acc[k] / acc[3]);
             d[3] = (uint8_t)(acc[3] * 255 / (SS * SS));
         }
-    int ntex = 0;
-    for (int k = 0; k < MAX_TEX; k++) { ntex += tex[k].px != NULL; free(tex[k].px); }
     free(zb);
     free(cb);
     free(nb);
-    free(sc.t);
-    rt_log("[gearicon] %s rendered from the model: %d triangles, %d textures",
-           meshes ? "selected meshes" : "feet", nkeep, ntex);
     return 1;
 }
+
+int gear_icon_render(uint32_t ea, uint32_t size, const GearIconView* view,
+                     const GearIconMesh* meshes, size_t mesh_count, uint8_t* out, int w, int h) {
+    memset(out, 0, (size_t)w * h * 4);
+    if ((meshes == NULL) != (mesh_count == 0) || mesh_count > 16 * 256) return 0;
+    File f = {ea, size, 0, 0};
+    uint32_t ngif = 0;
+    for (; ngif + 0x40 <= size; ngif += 0x10)
+        if (f32u(&f, ngif) == 0x4E474946u) break;  /* "NGIF" */
+    if (ngif + 0x40 > size) { rt_log("[gearicon] no model in the racer file"); return 0; }
+    f.base = ngif + 8 + le32(&f, ngif + 4);
+    uint32_t ngob = f.base, nend = 0;
+    while (ngob + 16 <= size && f32u(&f, ngob) != 0x4E474F42u) {  /* "NGOB" */
+        uint32_t l = le32(&f, ngob + 4);
+        if (!l || l > size) { ngob = size; break; }
+        ngob += 8 + l;
+    }
+    if (ngob + 16 > size) { rt_log("[gearicon] no object chunk in the racer file"); return 0; }
+    for (nend = ngob; nend + 8 <= size && f32u(&f, nend) != 0x4E454E44u;) {  /* "NEND" */
+        uint32_t l = le32(&f, nend + 4);
+        if (!l || l > size) break;
+        nend += 8 + l;
+    }
+    uint32_t ob = f32u(&f, ngob + 8);
+    float radius = pf(&f, ob + 12), cy = pf(&f, ob + 4);
+    uint32_t nmat = p32(&f, ob + 16), pmat = p32(&f, ob + 20), nvl = p32(&f, ob + 24), pvl = p32(&f, ob + 28);
+    uint32_t nprim = p32(&f, ob + 32), pprim = p32(&f, ob + 36), nsub = p32(&f, ob + 56), psub = p32(&f, ob + 60);
+    if (f.bad || nmat > 64 || nvl > 16 || nprim > 512 || nsub > 16 || (!meshes && !(radius > 0))) {
+        rt_log("[gearicon] object header not understood");
+        return 0;
+    }
+    Scene sc = {(Tri*)malloc(sizeof(Tri) * MAX_TRIS), 0};
+    if (!sc.t) return 0;
+    size_t found = 0;
+    for (uint32_t s = 0; s < nsub; s++) {
+        uint32_t nms = p32(&f, psub + 20 * s + 4), pms = p32(&f, psub + 20 * s + 8);
+        for (uint32_t m = 0; m < nms && m < 256; m++) {
+            uint32_t q = pms + 0x24 * m;
+            if (meshes) {
+                size_t i = 0;
+                while (i < mesh_count && (meshes[i].subobject != s || meshes[i].meshset != m)) i++;
+                if (i == mesh_count) continue;
+            } else if (pf(&f, q + 12) > 0.6f * radius && pf(&f, q + 4) < cy) {
+                continue;  /* the gear board: one big mesh at ground level */
+            }
+            int before = sc.n;
+            read_mesh(&sc, &f, q, nmat, pmat, nvl, pvl, nprim, pprim);
+            found += sc.n > before;
+        }
+    }
+    if (meshes && (f.bad || found != mesh_count || sc.n == MAX_TRIS)) {
+        rt_log("[gearicon] mesh selection could not be decoded (%zu of %zu meshes)", found, mesh_count);
+        free(sc.t);
+        return 0;
+    }
+    Tex tex[MAX_TEX] = {0};
+    int ok = render_scene(sc, view, !meshes, !meshes, tex, &f, nend, out, w, h);
+    for (int k = 0; k < MAX_TEX; k++) free(tex[k].px);
+    free(sc.t);
+    return ok;
+}
+#ifdef _WIN32
+static int glb_attribute(const cgltf_accessor* a, cgltf_type type) {
+    return a && a->type == type && a->component_type == cgltf_component_type_r_32f &&
+           !a->is_sparse && a->buffer_view && !a->buffer_view->has_meshopt_compression;
+}
+
+static int glb_texture(const cgltf_data* glb, const cgltf_primitive* p, Tex tex[MAX_TEX]) {
+    if (!p->material || !p->material->has_pbr_metallic_roughness) return -1;
+    const cgltf_texture_view* base = &p->material->pbr_metallic_roughness.base_color_texture;
+    if (base->texcoord || base->has_transform || !base->texture || !base->texture->image) return -1;
+    const cgltf_image* image = base->texture->image;
+    int index = (int)(image - glb->images);
+    if (index < 0 || index >= MAX_TEX || !image->buffer_view || !image->mime_type ||
+        strcmp(image->mime_type, "image/png")) return -1;
+    Tex* t = &tex[index];
+    if (t->px) return index;
+    const unsigned char* data = cgltf_buffer_view_data(image->buffer_view);
+    int length = (int)image->buffer_view->size, w, h;
+    if (!data || !stbi_info_from_memory(data, length, &w, &h, NULL) ||
+        w <= 0 || h <= 0 || w > 1024 || h > 1024) return -1;
+    t->px = stbi_load_from_memory(data, length, &t->w, &t->h, NULL, 4);
+    return t->px ? index : -1;
+}
+
+static int glb_shoe(const cgltf_data* glb, const cgltf_node* node, int side, Scene* sc, Tex tex[MAX_TEX]) {
+    float m[16];
+    cgltf_node_transform_local(node, m);
+    for (int i = 0; i < 16; ++i) if (!isfinite(m[i]) || fabsf(m[i]) > 100.0f) return 0;
+    // Cofactors transform normals correctly even when the object has a nonuniform scale.
+    float n[9] = {
+        m[5]*m[10]-m[6]*m[9], m[6]*m[8]-m[4]*m[10], m[4]*m[9]-m[5]*m[8],
+        m[9]*m[2]-m[10]*m[1], m[10]*m[0]-m[8]*m[2], m[8]*m[1]-m[9]*m[0],
+        m[1]*m[6]-m[2]*m[5], m[2]*m[4]-m[0]*m[6], m[0]*m[5]-m[1]*m[4],
+    };
+    const float det = m[0]*n[0] + m[1]*n[1] + m[2]*n[2];
+    if (fabsf(det) < 1e-10f) return 0;
+    for (int i = 0; i < 9; ++i) n[i] /= det;
+
+    int before = sc->n;
+    for (size_t k = 0; k < node->mesh->primitives_count; ++k) {
+        const cgltf_primitive* p = &node->mesh->primitives[k];
+        if (p->type != cgltf_primitive_type_triangles || p->has_draco_mesh_compression || p->targets_count) return 0;
+        const cgltf_accessor* pos = cgltf_find_accessor(p, cgltf_attribute_type_position, 0);
+        const cgltf_accessor* normal = cgltf_find_accessor(p, cgltf_attribute_type_normal, 0);
+        const cgltf_accessor* uv = cgltf_find_accessor(p, cgltf_attribute_type_texcoord, 0);
+        if (!glb_attribute(pos, cgltf_type_vec3) || !glb_attribute(normal, cgltf_type_vec3) ||
+            !glb_attribute(uv, cgltf_type_vec2) ||
+            pos->count != normal->count || pos->count != uv->count) return 0;
+        const cgltf_accessor* indices = p->indices;
+        if (indices && (!indices->buffer_view || indices->is_sparse ||
+                        indices->buffer_view->has_meshopt_compression)) return 0;
+        size_t count = indices ? indices->count : pos->count;
+        if (!count || count % 3 || count / 3 > (size_t)(MAX_TRIS - sc->n)) return 0;
+        int texture = glb_texture(glb, p, tex);
+        if (texture < 0) return 0;
+        for (size_t i = 0; i < count; i += 3) {
+            Tri* t = &sc->t[sc->n++];
+            t->side = side;
+            t->tex = texture;
+            for (size_t v = 0; v < 3; ++v) {
+                size_t ix = indices ? cgltf_accessor_read_index(indices, i+v) : i+v;
+                float pp[3], nn[3];
+                if (ix >= pos->count || !cgltf_accessor_read_float(pos, ix, pp, 3) ||
+                    !cgltf_accessor_read_float(normal, ix, nn, 3) ||
+                    !cgltf_accessor_read_float(uv, ix, t->uv[v], 2)) return 0;
+                for (int a = 0; a < 3; ++a) {
+                    t->p[v][a] = m[a]*pp[0] + m[4+a]*pp[1] + m[8+a]*pp[2] + m[12+a];
+                    t->n[v][a] = n[a]*nn[0] + n[3+a]*nn[1] + n[6+a]*nn[2];
+                    if (!isfinite(t->p[v][a]) || fabsf(t->p[v][a]) > 100.0f ||
+                        !isfinite(t->n[v][a]) || fabsf(t->n[v][a]) > 10000.0f) return 0;
+                }
+                for (int a = 0; a < 2; ++a)
+                    if (!isfinite(t->uv[v][a]) || fabsf(t->uv[v][a]) > 100.0f) return 0;
+            }
+        }
+    }
+    return sc->n > before;
+}
+
+int gear_icon_render_shoe_glb(const char* path, const GearIconView* view, uint8_t* out, int w, int h) {
+    FILE* file = fopen(path, "rb");
+    if (!file) return 0;
+    if (fseek(file, 0, SEEK_END)) { fclose(file); return 0; }
+    long size = ftell(file);
+    if (size <= 0 || size > 8*1024*1024) { fclose(file); return 0; }
+    rewind(file);
+    unsigned char* bytes = malloc((size_t)size);
+    if (!bytes) { fclose(file); return 0; }
+    size_t got = fread(bytes, 1, (size_t)size, file);
+    fclose(file);
+    cgltf_data* glb = NULL;
+    cgltf_options options = {0};
+    Scene sc = {NULL, 0};
+    Tex tex[MAX_TEX] = {0};
+    int ok = 0;
+    if (got != (size_t)size || cgltf_parse(&options, bytes, got, &glb) != cgltf_result_success ||
+        glb->file_type != cgltf_file_type_glb || glb->extensions_required_count || !glb->bin ||
+        glb->buffers_count != 1 || glb->buffers[0].uri || glb->nodes_count != 2 ||
+        cgltf_load_buffers(&options, glb, NULL) != cgltf_result_success ||
+        cgltf_validate(glb) != cgltf_result_success) goto done;
+
+    sc.t = malloc(sizeof(Tri) * MAX_TRIS);
+    if (!sc.t) goto done;
+    unsigned sides = 0;
+    for (size_t i = 0; i < glb->nodes_count; ++i) {
+        const cgltf_node* node = &glb->nodes[i];
+        if (!node->name || node->parent || !node->mesh || node->skin) goto done;
+        int side = !strcmp(node->name, "shoe_R");
+        if ((!side && strcmp(node->name, "shoe_L")) || (sides & (1u << side)) ||
+            !glb_shoe(glb, node, side, &sc, tex)) goto done;
+        sides |= 1u << side;
+    }
+
+    memset(out, 0, (size_t)w * h * 4);
+    ok = render_scene(sc, view, 0, 1, tex, NULL, 0, out, w, h);
+    if (ok) rt_log("[gearicon] user GLB rendered: %d triangles", sc.n);
+done:
+    for (int k = 0; k < MAX_TEX; ++k) stbi_image_free(tex[k].px);
+    free(sc.t);
+    if (glb) cgltf_free(glb);
+    free(bytes);
+    return ok;
+}
+#endif

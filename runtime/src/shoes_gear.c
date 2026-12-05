@@ -420,6 +420,38 @@ void f_819594F4(Cpu* c);
 static void sheet_preload(Cpu* c) {
     static int tried;
     if (g_sheet_ok || tried++) return;
+    /* the pair of shoes from his model, posed like the built-in skate pictures (Cannonball, Darkness): seen from the
+     * side and a little above, toes down-left and heels up-right on a diagonal, the second shoe behind and up-right,
+     * large enough to spill over the frame, with dark line art */
+    static const GearIconView k_view = {.yaw = -72.0f, .pitch = 24.0f, .roll = 20.0f,
+                                       .cut = 0.21f, .dx = 0.0f, .dz = -0.28f,
+                                       .fill = 0.76f, .toe_in = 13.0f, .ox = -0.06f, .oy = 0.03f,
+                                       .ink = 0.8f, .crease = 0.45f};
+    GearIconView view = k_view;
+    const char* ve = getenv("SR_GEARICON_VIEW");  /* test aid: yaw,pitch,roll,cut,dx,dz,fill,toe_in[,ox,oy[,ink,crease]] */
+    if (ve && sscanf(ve, "%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f", &view.yaw, &view.pitch, &view.roll, &view.cut, &view.dx,
+                     &view.dz, &view.fill, &view.toe_in, &view.ox, &view.oy, &view.ink, &view.crease) >= 8)
+        rt_log("[shoes] Player Entry picture view from SR_GEARICON_VIEW");
+#ifdef _WIN32
+    // An enabled gear-only pack can supply the menu image model. The race
+    // still uses the normal racer model and the icon falls back to it below.
+    int mods_count(void);
+    int mods_enabled(int);
+    const char* mods_base_dir(void);
+    const char* mods_folder(int);
+    for (int i = mods_count(); i-- > 0;) {
+        if (!mods_enabled(i)) continue;
+        char path[512];
+        int len = snprintf(path, sizeof path, "%s/%s/gear/Sonic's Shoes.glb",
+                           mods_base_dir(), mods_folder(i));
+        if (len < 0 || (size_t)len >= sizeof path) continue;
+        if (!gear_icon_render_shoe_glb(path, &view, g_pic, PIC_W, PIC_H)) continue;
+        g_sheet_ok = 1;
+        g_art_dirty = 1;
+        rt_log("[shoes] Player Entry picture from the shoe GLB in %s", mods_folder(i));
+        return;
+    }
+#endif
     uint32_t off, size;
     if (!disc_find("PS00", &off, &size) || size < 0x40 || size > PRE_SRC_CAP) {
         rt_log("[shoes] Sonic's racer file not found: the card's picture waits for his model");
@@ -449,18 +481,6 @@ static void sheet_preload(Cpu* c) {
     uint32_t done = ld32(PRE_STATE + 4) - ld32(PRE_STATE);
     rt_log("[shoes] PS00 unpacked by the game's decompressor: %u of %u bytes (returned %u)", done, out, g.r[3]);
     if (done != out) return;
-    /* the pair of shoes from his model, posed like the built-in skate pictures (Cannonball, Darkness): seen from the
-     * side and a little above, toes down-left and heels up-right on a diagonal, the second shoe behind and up-right,
-     * large enough to spill over the frame, with dark line art */
-    static const GearIconView k_view = {.yaw = -72.0f, .pitch = 24.0f, .roll = 20.0f,
-                                       .cut = 0.21f, .dx = 0.0f, .dz = -0.28f,
-                                       .fill = 0.76f, .toe_in = 13.0f, .ox = -0.06f, .oy = 0.03f,
-                                       .ink = 0.8f, .crease = 0.45f};
-    GearIconView view = k_view;
-    const char* ve = getenv("SR_GEARICON_VIEW");  /* test aid: yaw,pitch,roll,cut,dx,dz,fill,toe_in[,ox,oy[,ink,crease]] */
-    if (ve && sscanf(ve, "%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f", &view.yaw, &view.pitch, &view.roll, &view.cut, &view.dx,
-                     &view.dz, &view.fill, &view.toe_in, &view.ox, &view.oy, &view.ink, &view.crease) >= 8)
-        rt_log("[shoes] Player Entry picture view from SR_GEARICON_VIEW");
     if (gear_icon_render(PRE_DST, out, &view, NULL, 0, g_pic, PIC_W, PIC_H)) {
         g_sheet_ok = 1;
         g_art_dirty = 1;

@@ -24,3 +24,7 @@ typedef struct {
  * and stagger. Returns 1 on success; 0 leaves out clear. Nothing is changed in guest memory. */
 int gear_icon_render(uint32_t ea, uint32_t size, const GearIconView* view,
                      const GearIconMesh* meshes, size_t mesh_count, uint8_t* out, int w, int h);
+
+#ifdef _WIN32
+int gear_icon_render_shoe_glb(const char* path, const GearIconView* view, uint8_t* out, int w, int h);
+#endif
