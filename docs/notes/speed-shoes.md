@@ -148,6 +148,10 @@ capability), P12 multiplayer (gear rules synced as content; animation files cosm
 
 ## Open
 
+- Card name (2026-12-05, PC tested): the last "s" came from Access's final letter, which touches its cell's edge, so it
+  was cut; the name now uses Access's first "s" twice and is squeezed to 84 of the 94 columns by dropping repeated
+  columns inside letters first (never the word gap), centred like the stock names (`build_name4`, shoes_gear.c).
+
 - Review the ground gaits in the offline playtest, especially foot contact and the hand position at boost speed.
 - Camera presets (render only, user question 2026-12-03 "graphics piled on top of each other"): 2D items the game
   places from its own camera (the "COM" name tags, other screen-space markers) stay where the game's camera would

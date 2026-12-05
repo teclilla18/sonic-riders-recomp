@@ -499,6 +499,7 @@ static void sheet_preload(Cpu* c) {
 #define NAME_SHEET_HASH 0xda6f1be45b388f69ull  /* the USA rev 0 gear-name sheet (C4 indices) */
 static uint64_t g_sheet_name_hash;
 static int g_name4 = 0;  /* 1 = NATIVE_NAME4 holds the name */
+#define NAME_MAX_W 84  /* columns the name may take of the 94-wide name cell */
 static uint32_t g_name_atlas = ~0u;
 static int c4_at(uint32_t img, uint32_t tw, uint32_t x, uint32_t y) {
     uint32_t tile = (y / 8) * (tw / 8) + x / 8;
@@ -538,7 +539,7 @@ static void build_name4(uint32_t sp_game, uint32_t te_game) {
     /* letters: sprite record, letter number (the cells of Smile 8, Access 16, Legend 22, Night Sky 32, Cover-S 43) */
     static const struct { uint8_t rec, k, apos; } seq[] = {
         {8, 0, 0}, {43, 1, 0}, {22, 4, 0}, {8, 2, 0}, {16, 1, 0}, {8, 3, 1}, {16, 4, 0}, {255, 0, 0},
-        {8, 0, 0}, {32, 3, 0}, {43, 1, 0}, {8, 4, 0}, {16, 5, 0}};
+        {8, 0, 0}, {32, 3, 0}, {43, 1, 0}, {8, 4, 0}, {16, 4, 0}};  /* Access's first s: its last one touches the cell's edge */
     uint32_t tex = ld32(sp_game + 8 + 8 * 0x14);
     for (unsigned i = 0; i < sizeof seq / sizeof seq[0]; i++)
         if (seq[i].rec != 255 && ld32(sp_game + 8 + seq[i].rec * 0x14u) != tex) return;
@@ -570,7 +571,26 @@ static void build_name4(uint32_t sp_game, uint32_t te_game) {
         }
         for (int k = from; k < gw && w < 200; k++, w++) memcpy(cols[w], g[k], 15);
     }
-    int n = w < 94 ? w : 94, off = (94 - n) / 2;
+    /* the game's longest names keep a few pixels clear of the card's frame on each side; ours is longer, so it is
+     * squeezed to that width (SR_SHOES_NAME_W overrides, for tests) */
+    static int maxw = 0;
+    if (!maxw) {
+        const char* e = getenv("SR_SHOES_NAME_W");
+        maxw = e && atoi(e) >= 40 && atoi(e) <= 94 ? atoi(e) : NAME_MAX_W;
+    }
+    /* squeeze by first dropping columns that repeat their left neighbour (the flat middles of wide letters), spread
+     * along the name, so outlines and gaps stay; even sampling only for what is left */
+    for (int pass = 0; w > maxw; pass++) {
+        int dup[200], nd = 0;
+        static const uint8_t blank[15];
+        for (int j = 1; j < w; j++)  /* never the gap between the words */
+            if (!memcmp(cols[j], cols[j - 1], 15) && memcmp(cols[j], blank, 15)) dup[nd++] = j;
+        if (!nd) break;
+        int j = dup[(pass * 7) % nd];
+        memmove(cols[j], cols[j + 1], (size_t)(w - j - 1) * 15);
+        w--;
+    }
+    int n = w < maxw ? w : maxw, off = (94 - n) / 2;
     for (uint32_t i = 0; i < LABEL_W * LABEL_H / 2; i++) st8(NATIVE_NAME4 + i, 0);
     for (int x = 0; x < n; x++) {
         int sx = x * w / n;
