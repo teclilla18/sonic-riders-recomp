@@ -73,6 +73,8 @@
       signal: AbortSignal.timeout(9000)
     };
     if (devKey) options.headers['X-Dev-Key'] = devKey;
+    const session = window.RRAccount?.token();
+    if (session) options.headers['X-Session'] = session;
     if (data !== undefined) {
       options.method = 'POST';
       options.headers['Content-Type'] = 'application/json';
@@ -180,13 +182,13 @@
   }
 
   function drawMessages(list, messages) {
-    const version = message => String(message.edited || '');
+    const version = message => String(message.edited || '') + '|' + JSON.stringify(message.reactions || []);
     const key = (isDev ? 'dev|' : '') + messages.map(message => message.id + ':' + version(message)).join('|');
     if (logKeys.get(list) === key) return;
     logKeys.set(list, key);
     const nearEnd = list.scrollHeight - list.clientHeight - list.scrollTop < 80;
     // Signing in or out as the Game Dev adds or removes the Delete / Mute buttons: draw every row again.
-    const mode = isDev ? 'dev' : 'rider';
+    const mode = (isDev ? 'dev' : 'rider') + (muted ? '-muted' : '');
     if (list.dataset.mode !== mode) {
       list.dataset.mode = mode;
       list.replaceChildren();
@@ -206,6 +208,14 @@
       author.className = 'race-author';
       author.textContent = message.rider;
       row.append(author);
+      if (message.acct) {
+        const badge = document.createElement('span');
+        badge.className = 'rr-verified';
+        badge.title = 'Riders account';
+        badge.setAttribute('aria-label', 'Riders account');
+        badge.textContent = '✓';
+        row.append(badge);
+      }
       const sent = new Date(message.t);
       if (Number.isFinite(sent.getTime())) {
         const time = document.createElement('time');
@@ -240,12 +250,19 @@
         image.addEventListener('load', () => { if (nearEnd) list.scrollTop = list.scrollHeight; }, { once: true });
         row.append(image);
       }
+      const sticker = message.sticker && window.RRChat.mediaImage(message.sticker, 'sticker', () => { if (nearEnd) list.scrollTop = list.scrollHeight; });
+      if (sticker) row.append(sticker);
       if (message.edited) {
         const edited = document.createElement('span');
         edited.className = 'race-message-time';
         edited.textContent = 'Edited';
         row.append(edited);
       }
+      row.append(window.RRChat.reactionBar(message.reactions, async emoji => {
+        const result = await api('/react', { id: message.id, emoji });
+        lastActivity = Date.now();
+        return result;
+      }, !muted));
       if (isDev && (!message.dev || message.mine)) {
         const tools = document.createElement('span');
         tools.className = 'race-mod-tools';
@@ -320,15 +337,23 @@
     drawMessages(byId('race-lobby-log'), info.messages);
   }
 
+  let muted = false;
   function drawMe(data) {
     rider = data.rider;
     isDev = Boolean(data.dev);
     gifsReady = Boolean(data.gifs);
+    muted = Boolean(data.muted);
+    const account = Boolean(data.account);
+    const note = byId('race-account-note');
+    if (note) {
+      note.querySelector('.race-account-in').hidden = !account;
+      note.querySelector('.race-account-out').hidden = account;
+    }
     const name = byId('race-my-name');
     name.textContent = rider;
     name.classList.toggle('is-dev', isDev);
-    byId('race-name-edit').hidden = isDev;
-    for (const button of document.querySelectorAll('.race-gif-toggle')) button.hidden = !gifsReady;
+    byId('race-name-edit').hidden = isDev || account;
+    for (const button of document.querySelectorAll('.race-gif-toggle, .race-sticker-toggle')) button.hidden = !gifsReady;
     byId('race-muted').hidden = !data.muted;
     byId('race-dev-tools').hidden = !isDev;
     for (const input of document.querySelectorAll('.race-input')) input.dispatchEvent(new Event('input'));
@@ -462,6 +487,7 @@
     const count = form.querySelector('.race-count');
     const emojiBox = form.querySelector('.race-emoji');
     const gifBox = form.querySelector('.race-gifs');
+    const stickerBox = form.querySelector('.race-stickers');
     input.maxLength = MAX_TEXT * 2;
 
     function update() {
@@ -490,6 +516,7 @@
     function closePickers(except) {
       if (except !== emojiBox) emojiBox.hidden = true;
       if (except !== gifBox) gifBox.hidden = true;
+      if (except !== stickerBox) stickerBox.hidden = true;
     }
 
     for (const emoji of EMOJI) {
@@ -512,52 +539,23 @@
       emojiBox.hidden = !emojiBox.hidden;
     });
 
-    const gifSearch = gifBox.querySelector('input');
-    const gifGrid = gifBox.querySelector('.race-gif-grid');
-    const gifNote = gifBox.querySelector('.race-gif-note');
-    let gifTimer;
-    let gifQuery = null;
-    async function loadGifs() {
-      const q = gifSearch.value.trim();
-      if (q === gifQuery) return;
-      gifQuery = q;
-      gifNote.textContent = 'Loading GIFs…';
-      try {
-        const { gifs } = await api('/gifs?q=' + encodeURIComponent(q));
-        if (gifQuery !== q) return;
-        gifGrid.replaceChildren();
-        for (const gif of gifs) {
-          const button = document.createElement('button');
-          button.type = 'button';
-          button.title = gif.title || 'GIF';
-          const image = document.createElement('img');
-          image.src = gifUrl(gif.id);
-          image.alt = gif.title || 'GIF';
-          image.loading = 'lazy';
-          image.referrerPolicy = 'no-referrer';
-          button.append(image);
-          button.addEventListener('click', async () => {
-            if (await action(button, () => api(path(), { gif: gif.id }))) gifBox.hidden = true;
-          });
-          gifGrid.append(button);
-        }
-        gifNote.textContent = gifs.length ? '' : 'No GIFs found. Try another word.';
-      } catch (error) {
-        gifQuery = null;
-        gifNote.textContent = error.message || 'GIFs did not load. Try again.';
-      }
-    }
-    gifSearch.addEventListener('input', () => {
-      clearTimeout(gifTimer);
-      gifTimer = setTimeout(loadGifs, 450);
-    });
-    gifSearch.addEventListener('keydown', event => {
-      if (event.key === 'Enter') { event.preventDefault(); clearTimeout(gifTimer); loadGifs(); }
-    });
+    // GIFs and stickers (both from GIPHY): one picker each, shared with direct messages (chat-kit.js).
+    const searchMedia = async (kind, q) => {
+      const result = await api('/gifs?kind=' + kind + '&q=' + encodeURIComponent(q));
+      return (kind === 'sticker' ? result.stickers : result.gifs) || [];
+    };
+    const sendMedia = (kind, id) => action(null, () => api(path(), { [kind]: id }));
+    const gifPicker = window.RRChat.mediaPicker(gifBox, 'gif', searchMedia, sendMedia);
+    const stickerPicker = window.RRChat.mediaPicker(stickerBox, 'sticker', searchMedia, sendMedia);
     form.querySelector('.race-gif-toggle').addEventListener('click', () => {
-      closePickers(gifBox);
-      gifBox.hidden = !gifBox.hidden;
-      if (!gifBox.hidden) { loadGifs(); gifSearch.focus(); }
+      const show = gifBox.hidden;
+      closePickers();
+      if (show) gifPicker.open();
+    });
+    form.querySelector('.race-sticker-toggle').addEventListener('click', () => {
+      const show = stickerBox.hidden;
+      closePickers();
+      if (show) stickerPicker.open();
     });
     form.addEventListener('keydown', event => {
       if (event.key === 'Escape') closePickers();

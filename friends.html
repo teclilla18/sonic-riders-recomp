@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Friends and messages | Riders Rebuilt</title>
+<meta name="description" content="Sign in to Riders Rebuilt with Discord or an email code, pick a username, add friends and chat with them: emoji reactions, GIFs and stickers.">
+<link rel="canonical" href="https://teclilla18.github.io/sonic-riders-recomp/friends.html">
+<meta name="theme-color" content="#040a17">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Friends and messages | Riders Rebuilt">
+<meta property="og:description" content="Sign in to Riders Rebuilt with Discord or an email code, pick a username, add friends and chat with them: emoji reactions, GIFs and stickers.">
+<meta property="og:url" content="https://teclilla18.github.io/sonic-riders-recomp/friends.html">
+<meta property="og:image" content="https://teclilla18.github.io/sonic-riders-recomp/assets/img/compare/recomp-1.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/img/icon-64.png" type="image/png" sizes="64x64">
+<link rel="apple-touch-icon" href="assets/img/icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Saira+Condensed:wght@600;700;800&family=Saira:wght@500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/site.css">
+<script>document.documentElement.classList.add("js")</script>
+<meta name="referrer" content="no-referrer">
+
+</head>
+<body class="page-friends">
+<div class="bg" aria-hidden="true"></div>
+<a class="skip" href="#main">Skip to content</a>
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" href="./" aria-label="Riders Rebuilt home">
+      <img class="brand-logo" src="assets/img/logo-sm.webp" width="240" height="147" alt="">
+      <span class="brand-tag">Sonic Riders,<br>recompiled</span>
+    </a>
+    <nav class="nav" aria-label="Main">
+      <a href="online.html" data-nav="online" aria-current="page">Online</a>
+      <a href="download.html" data-nav="download">Download</a>
+      <a href="riders-rebuilt.html" data-nav="riders-rebuilt">Riders Rebuilt rules</a>
+      <a href="guides.html" data-nav="guides">Guides</a>
+      <a href="faq.html" data-nav="faq">FAQ</a>
+      <a href="community.html" data-nav="community">Community</a>
+    </nav>
+    <a class="btn btn-primary btn-sm topbar-cta" href="race-room.html#race-public-title"><span class="btn-in">💬 Public Chat</span></a>
+  </div>
+</header>
+
+<main id="main">
+<section class="page-hero race-heading">
+  <p class="eyebrow">Riders Rebuilt online</p>
+  <h1 class="slant">Friends and <span class="accent">messages</span></h1>
+  <div class="race-intro">
+    <p class="lead">Your Riders account: one username that stays yours, a friends list, and private chats with your friends. No password needed.</p>
+    <p>You don't need an account to play online or to chat in the <a href="race-room.html">Race Room</a>. It just makes finding your friends easier.</p>
+  </div>
+</section>
+
+<section class="wrap race-app rr-acct" id="rr-friends" data-api="https://riders-rebuilt-race-room.riders-rebuilt.workers.dev">
+  <p id="rr-status" class="panel race-status" role="status">Loading…</p>
+
+  <!-- Signed out -->
+  <section id="rr-signin" class="panel race-panel rr-narrow" aria-labelledby="rr-signin-title" hidden>
+    <h2 id="rr-signin-title">Sign in or create an account</h2>
+    <p>Pick one way. The first time, you choose a username. Next time, the same way signs you back in.</p>
+    <a id="rr-discord" class="btn btn-primary rr-discord" href="#" hidden><span class="btn-in">Sign in with Discord</span></a>
+    <form id="rr-email-form" class="race-form rr-stack" hidden>
+      <label>Or get a code by email
+        <input name="email" type="email" autocomplete="email" inputmode="email" maxlength="254" placeholder="you@example.com" required>
+      </label>
+      <button class="btn btn-ghost btn-sm" type="submit"><span class="btn-in">Email me a code</span></button>
+    </form>
+    <form id="rr-code-form" class="race-form rr-stack" hidden>
+      <label>Type the 6-digit code from the email
+        <input name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" pattern="[0-9 ]{6,7}" required>
+      </label>
+      <button class="btn btn-primary btn-sm" type="submit"><span class="btn-in">Sign in</span></button>
+      <button class="btn btn-ghost btn-sm" type="button" id="rr-code-back"><span class="btn-in">Use another email</span></button>
+    </form>
+    <form id="rr-test-form" class="race-form rr-stack rr-test" hidden>
+      <label>Test sign-in (this local test server only)
+        <input name="name" type="text" maxlength="40" required placeholder="Any test name">
+      </label>
+      <button class="btn btn-ghost btn-sm" type="submit"><span class="btn-in">Test sign-in</span></button>
+    </form>
+    <p id="rr-none" hidden>Sign-in is not switched on yet. Check back soon!</p>
+    <p class="rr-small">We keep your username, your picture choice, your friends and your messages (deleted after 180 days). We never see your Discord password, and we don't keep your email address, only a scrambled copy to recognise it next time.</p>
+  </section>
+
+  <!-- First sign-in: pick a username -->
+  <section id="rr-signup" class="panel race-panel rr-narrow" aria-labelledby="rr-signup-title" hidden>
+    <h2 id="rr-signup-title">Pick your username</h2>
+    <form id="rr-signup-form" class="race-form rr-stack">
+      <label>Username (3 to 16 letters, numbers or _)
+        <input name="username" type="text" maxlength="16" pattern="[A-Za-z0-9_]{3,16}" autocomplete="username" required>
+      </label>
+      <label>Date of birth (only your age group is kept)
+        <input name="birth" type="date" required>
+      </label>
+      <fieldset class="rr-avatars"><legend>Pick a picture</legend><div class="rr-avatar-grid" id="rr-signup-avatars"></div></fieldset>
+      <p class="rr-small">You need to be 13 or older. Be kind: the <a href="race-room.html#race-rules">Race Room rules</a> apply to messages too.</p>
+      <button class="btn btn-primary" type="submit"><span class="btn-in">Create my account</span></button>
+      <button class="btn btn-ghost btn-sm" type="button" id="rr-signup-cancel"><span class="btn-in">Cancel</span></button>
+    </form>
+  </section>
+
+  <!-- Signed in -->
+  <div id="rr-home" class="rr-home" hidden>
+    <aside class="panel race-panel rr-side" aria-label="Your friends">
+      <div class="rr-me">
+        <span class="rr-avatar" id="rr-my-avatar" aria-hidden="true"></span>
+        <strong id="rr-my-name" class="race-author"></strong>
+        <button id="rr-settings-open" class="btn btn-ghost btn-sm" type="button"><span class="btn-in">Settings</span></button>
+      </div>
+      <form id="rr-add-form" class="race-form rr-add">
+        <label>Add a friend by username
+          <input name="username" type="text" maxlength="16" pattern="[A-Za-z0-9_]{3,16}" autocomplete="off" required>
+        </label>
+        <button class="btn btn-primary btn-sm" type="submit"><span class="btn-in">Send request</span></button>
+      </form>
+      <div id="rr-requests" hidden>
+        <h3 class="rr-h3">Friend requests</h3>
+        <ul id="rr-incoming" class="rr-list"></ul>
+        <ul id="rr-outgoing" class="rr-list"></ul>
+      </div>
+      <h3 class="rr-h3">Friends <span id="rr-friend-count" class="rr-count"></span></h3>
+      <ul id="rr-friend-list" class="rr-list rr-friend-list"></ul>
+    </aside>
+
+    <section class="panel race-panel rr-chat" aria-labelledby="rr-chat-title">
+      <div id="rr-chat-empty" class="rr-chat-empty">
+        <h2 id="rr-chat-title">Messages</h2>
+        <p>Pick a friend on the left to chat. Messages are private between the two of you.</p>
+      </div>
+      <div id="rr-chat-open" hidden>
+        <div class="rr-chat-head">
+          <button id="rr-chat-back" class="btn btn-ghost btn-sm rr-back" type="button"><span class="btn-in">← Friends</span></button>
+          <span class="rr-avatar" id="rr-peer-avatar" aria-hidden="true"></span>
+          <h2 id="rr-peer-name" tabindex="-1"></h2>
+          <span id="rr-peer-online" class="rr-online-text"></span>
+          <details class="rr-menu">
+            <summary class="btn btn-ghost btn-sm"><span class="btn-in">More</span></summary>
+            <div class="rr-menu-items">
+              <button type="button" id="rr-remove">Remove friend</button>
+              <button type="button" id="rr-block">Block</button>
+              <button type="button" id="rr-report">Report and block</button>
+            </div>
+          </details>
+        </div>
+        <ol id="rr-dm-log" class="race-log rr-dm-log" role="log" aria-label="Messages" tabindex="0"></ol>
+        <form id="rr-dm-form" class="race-composer" autocomplete="off">
+          <div class="race-compose-row">
+            <button type="button" class="race-tool race-emoji-toggle" aria-label="Emoji">😀</button>
+            <button type="button" class="race-tool race-gif-toggle" aria-label="GIFs" hidden>GIF</button>
+            <button type="button" class="race-tool race-sticker-toggle" aria-label="Stickers" title="Stickers" hidden><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 3h10l6 6v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15 3v4a2 2 0 0 0 2 2h4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="11" r="1.2" fill="currentColor"/><circle cx="14" cy="11" r="1.2" fill="currentColor"/><path d="M8.5 15c1.8 1.6 4.2 1.6 6 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+            <label class="race-input-wrap"><span class="sr-only">Message</span>
+              <input class="race-input" type="text" enterkeyhint="send" maxlength="1000" placeholder="Message your friend…">
+            </label>
+            <button class="btn btn-primary btn-sm race-send" type="submit"><span class="btn-in">Send</span></button>
+          </div>
+          <span class="race-count" aria-live="polite"></span>
+          <div class="race-picker race-emoji" hidden><div class="race-emoji-grid"></div></div>
+          <div class="race-picker race-gifs" hidden>
+            <label>Search GIFs <input type="search" placeholder="Try: sonic, gg, fast" maxlength="50"></label>
+            <div class="race-gif-grid"></div>
+            <p class="race-gif-note"></p>
+            <p class="race-giphy">Powered by GIPHY</p>
+          </div>
+          <div class="race-picker race-gifs race-stickers" hidden>
+            <label>Search stickers <input type="search" placeholder="Try: gg, fire, wow" maxlength="50"></label>
+            <div class="race-gif-grid rr-sticker-grid"></div>
+            <p class="race-gif-note"></p>
+            <p class="race-giphy">Powered by GIPHY</p>
+          </div>
+        </form>
+      </div>
+    </section>
+  </div>
+
+  <section id="rr-settings" class="panel race-panel rr-narrow" aria-labelledby="rr-settings-title" hidden>
+    <h2 id="rr-settings-title" tabindex="-1">Settings</h2>
+    <fieldset class="rr-avatars"><legend>Your picture</legend><div class="rr-avatar-grid" id="rr-settings-avatars"></div></fieldset>
+    <form id="rr-rename-form" class="race-form rr-stack">
+      <label>Username (you can change it once every 30 days)
+        <input name="username" type="text" maxlength="16" pattern="[A-Za-z0-9_]{3,16}" required>
+      </label>
+      <button class="btn btn-ghost btn-sm" type="submit"><span class="btn-in">Save username</span></button>
+    </form>
+    <label class="rr-check"><input type="checkbox" id="rr-show-online"> Show friends when I'm online</label>
+    <div id="rr-blocked-box" hidden>
+      <h3 class="rr-h3">Blocked riders</h3>
+      <ul id="rr-blocked" class="rr-list"></ul>
+    </div>
+    <div class="race-member-actions">
+      <button id="rr-signout" class="btn btn-ghost btn-sm" type="button"><span class="btn-in">Sign out</span></button>
+      <button id="rr-signout-all" class="btn btn-ghost btn-sm" type="button"><span class="btn-in">Sign out on every device</span></button>
+      <button id="rr-delete" class="btn btn-ghost btn-sm rr-danger" type="button"><span class="btn-in">Delete my account</span></button>
+      <button id="rr-settings-close" class="btn btn-primary btn-sm" type="button"><span class="btn-in">Done</span></button>
+    </div>
+  </section>
+</section>
+
+<script src="assets/js/account-core.js?v=2026120501" defer></script>
+<script src="assets/js/chat-kit.js?v=2026120501" defer></script>
+<script src="assets/js/friends.js?v=2026120501" defer></script>
+
+</main>
+<footer class="footer">
+  <div class="footer-in">
+    <div class="footer-brand">
+      <img class="footer-logo" src="assets/img/logo-sm.webp" width="240" height="147" alt="Riders Rebuilt" loading="lazy">
+      <p class="muted">An unofficial fan project. Not affiliated with, endorsed or sponsored by SEGA or Nintendo.
+        Sonic Riders is © SEGA. No game files are included or downloaded: you build the game from your own disc.</p>
+    </div>
+    <nav class="footer-links" aria-label="Footer">
+      <div><p class="eyebrow">Play</p><a href="race-room.html#race-public-title">Public Chat · find racers</a><a href="download.html">Download</a><a href="guides.html">Install guides</a><a href="update.html">Updating</a><a href="faq.html">FAQ &amp; help</a></div>
+      <div><p class="eyebrow">Project</p><a href="riders-rebuilt.html">Riders Rebuilt rules</a><a href="./#road-to-v1">Road to v1.0</a><a href="community.html#credits">Credits</a><a href="community.html#legal">Legal</a><a href="community.html#privacy">Privacy</a></div>
+      <div><p class="eyebrow">Community</p><a href="https://github.com/teclilla18/sonic-riders-recomp">GitHub</a><a href="https://github.com/teclilla18/sonic-riders-recomp/issues/new?template=bug_report.yml">Report a bug</a><a href="https://github.com/teclilla18/sonic-riders-recomp/discussions">Discussions</a><a href="https://ko-fi.com/teclilla18">Support on Ko-fi</a><span data-socials="links"><a href="https://www.facebook.com/riderscrosswake" rel="me">Facebook</a></span><a href="mailto:ridersplusgame@gmail.com">E-mail us</a></div>
+    </nav>
+  </div>
+  <p class="footer-base muted">Code: <a href="https://github.com/teclilla18/sonic-riders-recomp/blob/main/LICENSE">MPL-2.0</a> · Site source: <a href="https://github.com/teclilla18/sonic-riders-recomp/tree/gh-pages">gh-pages branch</a></p>
+</footer>
+<aside class="analytics-choice" id="analytics-choice" aria-label="Website analytics" hidden>
+  <p>Allow Google Analytics to measure visits? It uses cookies. <a href="community.html#privacy">Privacy details</a></p>
+  <div class="analytics-actions">
+    <button class="btn btn-sm btn-ghost" type="button" data-analytics-choice="allow"><span class="btn-in">Allow analytics</span></button>
+    <button class="btn btn-sm btn-ghost" type="button" data-analytics-choice="decline"><span class="btn-in">Decline</span></button>
+  </div>
+</aside>
+
+<script src="assets/js/site.js" defer></script>
+</body>
+</html>

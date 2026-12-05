@@ -122,12 +122,16 @@
     <section class="panel race-panel" aria-labelledby="race-public-title">
       <div>
         <h2 id="race-public-title">Public chat</h2>
-        <p>Chat live with other riders. Emoji and GIFs are welcome. Only the Game Dev can post links, pictures and videos. <a href="#race-rules" data-open-rules>Read the rules</a>.</p>
+        <p>Chat live with other riders. Emoji, GIFs, stickers and reactions are welcome. Only the Game Dev can post links, pictures and videos. <a href="#race-rules" data-open-rules>Read the rules</a>.</p>
       </div>
       <div class="race-me">
         <span>Your name: <strong id="race-my-name" class="race-author">…</strong></span>
         <button id="race-name-edit" class="btn btn-ghost btn-sm" type="button"><span class="btn-in">Change name</span></button>
       </div>
+      <p id="race-account-note" class="race-account-note">
+        <span class="race-account-in" hidden><span class="rr-verified" aria-hidden="true">✓</span> Signed in with your Riders account. <a href="friends.html">Friends and messages</a></span>
+        <span class="race-account-out"><a href="friends.html">Sign in</a> to keep your username, add friends and send them messages.</span>
+      </p>
       <div class="race-pinned" role="note"><strong>📌 How to find a race</strong>
         <span>1. Press <em>Looking for a race</em> so others see you are free. 2. Choose <b>Create a room</b> in the game and post your in-game name here. Other racers can choose <b>Join</b> beside that name under <b>Open rooms</b>.</span></div>
       <div class="race-presence">
@@ -148,6 +152,7 @@
         <div class="race-compose-row">
           <button type="button" class="race-tool race-emoji-toggle" aria-label="Emoji">😀</button>
           <button type="button" class="race-tool race-gif-toggle" aria-label="GIFs" hidden>GIF</button>
+          <button type="button" class="race-tool race-sticker-toggle" aria-label="Stickers" title="Stickers" hidden><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 3h10l6 6v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15 3v4a2 2 0 0 0 2 2h4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="11" r="1.2" fill="currentColor"/><circle cx="14" cy="11" r="1.2" fill="currentColor"/><path d="M8.5 15c1.8 1.6 4.2 1.6 6 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
           <label class="race-input-wrap"><span class="sr-only">Message for everyone</span>
             <input class="race-input" type="text" enterkeyhint="send" placeholder="Type a message…">
           </label>
@@ -159,6 +164,12 @@
         <div class="race-picker race-gifs" hidden>
           <label>Search GIFs <input type="search" placeholder="Try: sonic, gg, fast" maxlength="50"></label>
           <div class="race-gif-grid"></div>
+          <p class="race-gif-note"></p>
+          <p class="race-giphy">Powered by GIPHY</p>
+        </div>
+        <div class="race-picker race-gifs race-stickers" hidden>
+          <label>Search stickers <input type="search" placeholder="Try: gg, fire, wow" maxlength="50"></label>
+          <div class="race-gif-grid rr-sticker-grid"></div>
           <p class="race-gif-note"></p>
           <p class="race-giphy">Powered by GIPHY</p>
         </div>
@@ -188,6 +199,7 @@
         <div class="race-compose-row">
           <button type="button" class="race-tool race-emoji-toggle" aria-label="Emoji">😀</button>
           <button type="button" class="race-tool race-gif-toggle" aria-label="GIFs" hidden>GIF</button>
+          <button type="button" class="race-tool race-sticker-toggle" aria-label="Stickers" title="Stickers" hidden><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 3h10l6 6v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15 3v4a2 2 0 0 0 2 2h4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="11" r="1.2" fill="currentColor"/><circle cx="14" cy="11" r="1.2" fill="currentColor"/><path d="M8.5 15c1.8 1.6 4.2 1.6 6 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
           <label class="race-input-wrap"><span class="sr-only">Message for your lobby</span>
             <input class="race-input" type="text" enterkeyhint="send" placeholder="Type a message…">
           </label>
@@ -199,6 +211,12 @@
         <div class="race-picker race-gifs" hidden>
           <label>Search GIFs <input type="search" placeholder="Try: sonic, gg, fast" maxlength="50"></label>
           <div class="race-gif-grid"></div>
+          <p class="race-gif-note"></p>
+          <p class="race-giphy">Powered by GIPHY</p>
+        </div>
+        <div class="race-picker race-gifs race-stickers" hidden>
+          <label>Search stickers <input type="search" placeholder="Try: gg, fire, wow" maxlength="50"></label>
+          <div class="race-gif-grid rr-sticker-grid"></div>
           <p class="race-gif-note"></p>
           <p class="race-giphy">Powered by GIPHY</p>
         </div>
@@ -240,9 +258,11 @@
 </section>
 
 <section class="section race-privacy">
-  <p>Race Room names are generated from a random browser ID. You can pick your own name. Public chat keeps the last 14 days; lobby details expire after 30 minutes. GIFs are shown from GIPHY. Lobby chat and game invites are visible to the host and their race partner.</p>
+  <p>Race Room names are generated from a random browser ID. You can pick your own name, or <a href="friends.html">sign in</a> to chat with your Riders username. Reactions show how many people picked each emoji. Public chat keeps the last 14 days; lobby details expire after 30 minutes. GIFs are shown from GIPHY. Lobby chat and game invites are visible to the host and their race partner.</p>
 </section>
-<script src="assets/js/race-room.js?v=2026120105" defer></script>
+<script src="assets/js/account-core.js?v=2026120501" defer></script>
+<script src="assets/js/chat-kit.js?v=2026120501" defer></script>
+<script src="assets/js/race-room.js?v=2026120501" defer></script>
 
 </main>
 <footer class="footer">
