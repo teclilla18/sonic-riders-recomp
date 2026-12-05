@@ -51,6 +51,11 @@ per id, hard-coded arrays), `src/handlers/ingame/customcss.cpp`, `src/gears/twea
   byte by byte (no format string). All opens go through the SDK's `DVDConvertPathToEntrynum` =
   **`fn_80012EA8`** (called from `DVDOpen` `fn_8001319C`), mostly from a CRI file-system thread (names on its
   stack around 0x8022C904): the single place where any file name can be redirected.
+- **Super Shadow on the Windows feature branch:** Shadow keeps character 10 when equipped with the Chaos Emerald.
+  The model loader uses a supplied `PD18` from the disc or a mod. If it falls back to `PD00`, the renderer tags
+  that object's preview and race draws. Its shoe triangles use the original position array and a separate atlas
+  swatch, so shoe colour stays independent of the fur even during CPU skinning. Texture-pack replacements still
+  take precedence over recolouring the stock atlas.
 - **Racer character id:** racer + 0xBA (signed byte; racer array 0x81A0D740, stride 0x1080); + 0xBF holds the
   same value for normal racers. Super Sonic: transformed +0xBA = 11, original +0xBF = 0, selected
   gear +0xBB = 18 [confirmed, PC RAM 2026-11-18]; +0x1034 is an ability mask, not his gear id.
