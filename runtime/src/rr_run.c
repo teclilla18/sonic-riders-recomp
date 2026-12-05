@@ -739,7 +739,7 @@ static int has_rider_rig(const RrSkel* sk) {
 }
 
 /* Render-only hover. The game continues to run Shadow's native motion, events and physics. */
-void rr_shadow_flight_apply(const RrSkel* sk, RrPose* p) {
+static void shadow_supplied_flight(const RrSkel* sk, RrPose* p) {
     unsigned action = ld8(sk->racer + 0x1034u);
     if (!sk->menu && action >= 8 && action <= 13) return;  /* keep the airborne trick choreography */
 
@@ -786,6 +786,105 @@ void rr_shadow_flight_apply(const RrSkel* sk, RrPose* p) {
         float foot[4];
         rr_q_mul(foot, toe, g.rq[hip + 2]);
         place_world(&g, hip + 2, foot);
+    }
+}
+
+typedef struct {
+    uint32_t step;
+    float speed, travel, drive, boost;
+} ShadowFlight;
+
+static ShadowFlight shadow_flight_state(const RrSkel* sk, uint32_t step) {
+    static ShadowFlight states[8];
+    if (sk->menu || sk->index < 0 || sk->index >= 8) return (ShadowFlight){0};
+    ShadowFlight* pose = &states[sk->index];
+    uint32_t elapsed = step - pose->step;
+    if (elapsed == 0) return *pose;
+
+    float speed = fabsf(ldf(sk->racer + R_SPEED)) * 216.0f;
+    int boosting = (ld32(sk->racer + R_FLAGS) & F_BOOST) != 0;
+    if (elapsed > 6) {
+        *pose = (ShadowFlight){.speed = speed};
+        elapsed = 1;
+    }
+    float dt = (float)elapsed;
+    float drive = smooth01((speed - pose->speed) / (1.0f * dt));
+    pose->step = step;
+    pose->speed = speed;
+    pose->travel += (smooth01(speed / 180.0f) - pose->travel) * fminf(1, 0.16f * dt);
+    pose->drive += (drive - pose->drive) * fminf(1, 0.18f * dt);
+    pose->boost = fminf(1, fmaxf(0, pose->boost + (boosting ? 0.20f : -0.115f) * dt));
+    return *pose;
+}
+
+/* Fixed bind lengths and model-space directions keep the limbs out of the torso as it pitches. */
+void rr_shadow_flight_apply(const RrSkel* sk, RrPose* p) {
+    if (!super_shadow_uses_default_model()) {
+        shadow_supplied_flight(sk, p);
+        return;
+    }
+    if (!sk->menu && !shoes_countdown_active() && !shoes_race_started()) return;
+    unsigned action = ld8(sk->racer + R_STATE);
+    uint32_t step = sk->menu ? (uint32_t)gx_frames_presented() : ld32(STEP_COUNTER);
+    ShadowFlight flight = shadow_flight_state(sk, step);
+    if (!sk->menu && action >= 8 && action <= 13) return;
+
+    float thrust = flight.drive * (1.0f - flight.travel);
+    float travel = flight.travel;
+    float boost = smooth01(flight.boost);
+    float cycle = sinf((float)(step % 168u) * (2.0f * PI_F / 168.0f));
+    float bob = cycle * (0.022f - 0.016f * travel);
+    if (!has_rider_rig(sk) || !sk->has_rest[N_HEAD]) {
+        p->t[0][1] += 0.10f + bob;
+        return;
+    }
+
+    static Rig g;
+    g.sk = sk;
+    g.p = p;
+    bind_pose(&g);
+    bind_offsets(&g);
+    for (int bone = 0; bone < N_BODY; bone++) keep_game(&g, bone);
+    p->t[N_BODY][1] = (sk->menu ? p->t[N_BODY][1] + 0.04f : 0.15f) + bob - 0.035f * boost;
+    static const float side[3] = {1, 0, 0};
+    float lean[4], gaze[4], toe[4];
+    rr_q_axis(lean, side, RAD(-3.0f + 30.0f * travel + 13.0f * thrust + 20.0f * boost));
+    rr_q_axis(gaze, side, RAD(2.0f - 22.0f * travel - 10.0f * thrust - 15.0f * boost));
+    rr_q_axis(toe, side, RAD(8.0f + 13.0f * travel + 9.0f * boost));
+    rest_with(&g, N_BODY, lean);
+    for (int bone = N_PELVIS; bone <= N_HEAD; bone++)
+        rest_with(&g, bone, bone == N_HEAD ? gaze : NULL);
+
+    for (int limb = 0; limb < 2; limb++) {
+        int clavicle = limb ? N_ARM_B : N_ARM_A;
+        int shoulder = clavicle + 1;
+        float out = g.rp[shoulder][0] < g.rp[N_CHEST][0] ? -1.0f : 1.0f;
+        float upper[3] = {out * (0.48f - 0.12f * travel + 0.14f * boost),
+                          -1.0f + 0.72f * travel + 0.16f * boost,
+                          -0.10f - 0.78f * travel - 0.35f * thrust};
+        float fore[3] = {out * (0.20f + 0.18f * boost),
+                         -1.0f + 0.67f * travel + 0.23f * boost,
+                         0.55f - 1.48f * travel - 0.39f * thrust - 0.37f * boost};
+        rest_with(&g, clavicle, NULL);
+        aim(&g, shoulder, shoulder + 1, upper, NULL);
+        aim(&g, shoulder + 1, shoulder + 2, fore, NULL);
+        for (int bone = shoulder + 2; bone <= clavicle + 9; bone++)
+            rest_with(&g, bone, NULL);
+
+        int hip = limb ? N_LEG_B : N_LEG_A;
+        out = g.rp[hip][0] < g.rp[N_PELVIS][0] ? -1.0f : 1.0f;
+        float trail = (limb ? 0.12f : 0.59f) * boost;
+        float thigh[3] = {out * 0.22f, -1.0f + 0.34f * travel,
+                          (limb ? 0.13f : -0.07f) - 0.44f * travel - 0.18f * thrust - trail};
+        float shin[3] = {out * 0.08f, -1.0f + 0.47f * travel + 0.77f * trail,
+                         (limb ? -0.12f : -0.27f) - 0.42f * travel - 0.21f * thrust - trail};
+        aim(&g, hip, hip + 1, thigh, NULL);
+        aim(&g, hip + 1, hip + 2, shin, NULL);
+        float foot[4];
+        rr_q_mul(foot, toe, g.rq[hip + 2]);
+        place_world(&g, hip + 2, foot);
+        rest_with(&g, hip + 3, NULL);
+        rest_with(&g, hip + 4, NULL);
     }
 }
 

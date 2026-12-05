@@ -56,6 +56,9 @@ per id, hard-coded arrays), `src/handlers/ingame/customcss.cpp`, `src/gears/twea
   that object's preview and race draws. The renderer uses the original position arrays to put the shoe uppers
   and wrist panels on a charcoal swatch and the muzzle on an apricot swatch. The wrist trim and inner ears
   keep their own colours. Texture-pack replacements take precedence over recolouring the stock atlas.
+  The generated model uses a render-only hover and flight pose. Acceleration and speed ease the torso forward, and
+  the native boost flag blends in the asymmetric skate pose and gold aura. The native board intro plays before
+  countdown. Shadow's default-skate intro uses a separate motion archive and still needs matching.
 - **Racer character id:** racer + 0xBA (signed byte; racer array 0x81A0D740, stride 0x1080); + 0xBF holds the
   same value for normal racers. Super Sonic: transformed +0xBA = 11, original +0xBF = 0, selected
   gear +0xBB = 18 [confirmed, PC RAM 2026-11-18]; +0x1034 is an ability mask, not his gear id.

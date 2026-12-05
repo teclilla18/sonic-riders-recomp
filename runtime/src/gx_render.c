@@ -1057,12 +1057,12 @@ static void draw_impl(int prim, int vat, uint32_t count, const uint8_t* vertices
 }
 
 
-/* Sonic's Shoes boost aura: an original procedural effect, additive vertex colour only (no textures).
- *  - a teardrop shell hugging Sonic: rounded front, tail stretched behind him; its glow sits on the silhouette
- *    edge (rim factor from the view direction), so the middle stays clear and Sonic stays readable;
+/* Racer boost aura: a procedural effect, additive vertex colour only (no textures).
+ *  - a teardrop shell hugging the racer: rounded front, tail stretched behind him; its glow sits on the silhouette
+ *    edge (rim factor from the view direction), so the middle stays clear and the model stays readable;
  *  - a brighter leading cap on the rounded front;
  *  - tapered streaks that start on the shell and stream backwards, camera-facing ribbons;
- *  - a few small violet/white sparks drifting back.
+ *  - a few small sparks drifting back.
  * Model space of the racer: y up, AURA_FWD along +z (front), units about Sonic's height (~0.9). */
 #define AURA_FWD 1.0f
 #define AURA_CY 0.48f      /* shell centre height */
@@ -1095,14 +1095,19 @@ static void aura_mix(float out[3], const float a[3], const float b[3], float t) 
     for (int i = 0; i < 3; i++) out[i] = a[i] + (b[i] - a[i]) * t;
 }
 
-void gx_draw_shoes_aura(const uint32_t* transform, uint32_t step) {
-    if (g_gx.xf_reg[0x26] != 0) return;
-    enum { FLOWS = 30, FLOW_SEG = 14, BOW_RINGS = 6, BOW_SIDES = 24, GLOW_RINGS = 14, GLOW_SIDES = 24, SPARKS = 4 };
+void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer, int gold) {
+    if (g_gx.xf_reg[0x26] != 0 || racer >= 8) return;
+    enum { FLOWS = 30, FLOW_SEG = 14, BOW_RINGS = 6, BOW_SIDES = 24, GLOW_RINGS = 14, GLOW_SIDES = 24 };
+    const int sparks = gold ? 12 : 4;
     const float FLOW_LEN = 2.3f, BOW_S = 0.22f;
-    static const float cyan[3] = {0.42f, 0.92f, 1.00f}, blue[3] = {0.14f, 0.40f, 1.00f};
-    static const float white[3] = {0.62f, 0.86f, 1.00f}, violet[3] = {0.52f, 0.40f, 0.95f};  /* soft, not glaring */
+    static const float palettes[2][4][3] = {
+        {{0.42f, 0.92f, 1.00f}, {0.14f, 0.40f, 1.00f}, {0.62f, 0.86f, 1.00f}, {0.52f, 0.40f, 0.95f}},
+        {{1.00f, 0.76f, 0.28f}, {0.95f, 0.38f, 0.09f}, {1.00f, 0.92f, 0.64f}, {1.00f, 0.57f, 0.24f}},
+    };
+    const float (*color)[3] = palettes[gold];
+    const float* edge = color[0], *tail = color[1], *core = color[2], *spark = color[3];
     GxFrame* f = frame();
-    const uint32_t nquad = FLOWS * FLOW_SEG + BOW_RINGS * BOW_SIDES + GLOW_RINGS * GLOW_SIDES + SPARKS;
+    const uint32_t nquad = FLOWS * FLOW_SEG + BOW_RINGS * BOW_SIDES + GLOW_RINGS * GLOW_SIDES + sparks;
     if (f->nverts + 4 * nquad > f->cap_verts) gx_decode_sync();
     f->verts = grow(f->verts, &f->cap_verts, f->nverts + 4 * nquad, sizeof(GxVertex));
     f->idx = grow(f->idx, &f->cap_idx, f->nidx + 6 * nquad, sizeof(uint32_t));
@@ -1111,7 +1116,7 @@ void gx_draw_shoes_aura(const uint32_t* transform, uint32_t step) {
     /* the camera in model space: view = M p + t, so p_cam = M^-1 (-t) */
     float m[12];
     memcpy(m, transform, sizeof m);
-    AuraCtx a = {{0, 0, 0}, {1, 1, 1}, 0.6f, f};
+    AuraCtx a = {{0, 0, 0}, {1, 1, 1}, gold ? 0.38f : 0.6f, f};
     {
         /* Take on the scene's light: the ambient and first light colour of the racer just drawn (RGBA8) give the
          * effect their hue (half strength) and dim it where the stage is dark. */
@@ -1146,11 +1151,11 @@ void gx_draw_shoes_aura(const uint32_t* transform, uint32_t step) {
         a.cam[2] = (i20 * tx + i21 * ty + i22 * tz) / det * AURA_FWD;
     }
 
-    /* onset: a boost that starts (no aura in the last few steps) swells out from Sonic with a short flash */
-    static uint32_t last_step, start_step;
-    if (step - last_step > 3u) start_step = step;
-    last_step = step;
-    float age = (float)(step - start_step);
+    /* The start of a boost briefly flares around the racer. */
+    static uint32_t last_step[8], start_step[8];
+    if (step - last_step[racer] > 3u) start_step[racer] = step;
+    last_step[racer] = step;
+    float age = (float)(step - start_step[racer]);
     float onset = fminf(1.0f, age / 9.0f);
     float flash = age < 14.0f ? 1.0f - age / 14.0f : 0.0f;
     float grow = 0.55f + 0.45f * (1.0f - (1.0f - onset) * (1.0f - onset)) + 0.06f * flash;
@@ -1163,13 +1168,13 @@ void gx_draw_shoes_aura(const uint32_t* transform, uint32_t step) {
     for (int i = 0; i < FLOWS; i++) {
         float h0 = aura_hash(500u + i), h1 = aura_hash(600u + i), h2 = aura_hash(700u + i);
         float ang = 6.2831853f * (i + 0.6f * (h0 - 0.5f)) / FLOWS;
-        float reach = (0.85f + 0.3f * h1) * grow;           /* how far out the line flares */
+        float reach = (0.85f + 0.3f * h1) * grow * (gold ? 0.78f : 1.0f);           /* how far out the line flares */
         float len = FLOW_LEN * (0.65f + 0.45f * h2) * (0.6f + 0.4f * onset);
         float twist = 0.35f * (h0 - 0.5f);                   /* a slight spiral */
         float dash = fmodf(t * (0.028f + 0.02f * h1) + h2, 1.0f);
         float dash2 = fmodf(dash + 0.5f, 1.0f);
         float wbase = (0.026f + 0.020f * h0) * grow;
-        int violet_line = (i % 6) == 3;
+        int accent = (i % 6) == 3;
         float pts[FLOW_SEG + 1][3], al[FLOW_SEG + 1], wd[FLOW_SEG + 1];
         for (int k = 0; k <= FLOW_SEG; k++) {
             float s = (float)k / FLOW_SEG;
@@ -1193,9 +1198,9 @@ void gx_draw_shoes_aura(const uint32_t* transform, uint32_t step) {
             sx /= sl; sy /= sl; sz /= sl;
             float s0 = (float)k / FLOW_SEG;
             float col[3];
-            aura_mix(col, white, cyan, fminf(1.0f, s0 * 2.5f));
-            aura_mix(col, col, blue, fmaxf(0.0f, s0 - 0.5f) * 1.4f);
-            if (violet_line) aura_mix(col, col, violet, 0.55f);
+            aura_mix(col, core, edge, fminf(1.0f, s0 * 2.5f));
+            aura_mix(col, col, tail, fmaxf(0.0f, s0 - 0.5f) * 1.4f);
+            if (accent) aura_mix(col, col, spark, 0.55f);
             uint32_t v = f->nverts;
             float p0[3] = {pts[k][0] + sx * wd[k], pts[k][1] + sy * wd[k], pts[k][2] + sz * wd[k]};
             float p1[3] = {pts[k + 1][0] + sx * wd[k + 1], pts[k + 1][1] + sy * wd[k + 1], pts[k + 1][2] + sz * wd[k + 1]};
@@ -1226,7 +1231,7 @@ void gx_draw_shoes_aura(const uint32_t* transform, uint32_t step) {
                 float rim = powf(1.0f - facing, 1.5f);
                 float fade = 1.0f - s / BOW_S;
                 float col[3];
-                aura_mix(col, white, cyan, s / BOW_S);
+                aura_mix(col, core, edge, s / BOW_S);
                 aura_put(&a, p, col, (0.10f + 0.40f * rim) * fade * fade * onset * (1.0f + flash));
             }
             aura_quad(&a, v);
@@ -1254,7 +1259,7 @@ void gx_draw_shoes_aura(const uint32_t* transform, uint32_t step) {
                 float soft = 2.4f * (1.0f - facing) * powf(facing, 0.9f);
                 float front = n[2] > 0 ? n[2] : 0.0f;
                 float col[3];
-                aura_mix(col, blue, cyan, 0.4f + 0.6f * front);
+                aura_mix(col, tail, edge, 0.4f + 0.6f * front);
                 aura_put(&a, p, col, 0.38f * soft * (0.7f + 0.3f * front) * onset * (1.0f + 0.6f * flash));
             }
             aura_quad(&a, v);
@@ -1262,13 +1267,19 @@ void gx_draw_shoes_aura(const uint32_t* transform, uint32_t step) {
     }
 
     /* sparks: small camera-facing diamonds drifting back past the shell */
-    for (int i = 0; i < SPARKS; i++) {
+    for (int i = 0; i < sparks; i++) {
         float h0 = aura_hash(100u + i), h1 = aura_hash(200u + i), h2 = aura_hash(300u + i);
         float cycle = fmodf(t * (0.022f + 0.015f * h1) + h0, 1.0f);
         float ang = 6.2831853f * h2;
         float p[3] = {cosf(ang) * 0.55f * (1.05f + 0.25f * h1) * grow,
                       AURA_CY + sinf(ang) * 0.60f * (1.05f + 0.25f * h1) * grow,
                       (AURA_FRONT * 0.3f - cycle * 1.6f) * grow};
+        if (gold && i >= 4) {
+            /* A low spray of small embers behind the skates. */
+            p[0] = ((i & 1) ? 0.17f : -0.17f) + cosf(ang) * 0.16f * cycle;
+            p[1] = 0.14f + 0.11f * h2 + 0.07f * sinf(ang) * cycle;
+            p[2] = -0.14f - cycle * (1.1f + 0.5f * h1);
+        }
         float e[3] = {a.cam[0] - p[0], a.cam[1] - p[1], a.cam[2] - p[2]};
         float le = sqrtf(e[0] * e[0] + e[1] * e[1] + e[2] * e[2]);
         if (le < 1e-6f) le = 1;
@@ -1279,8 +1290,8 @@ void gx_draw_shoes_aura(const uint32_t* transform, uint32_t step) {
         ux[0] /= ul; ux[2] /= ul;
         float uy[3] = {d[1] * ux[2], d[2] * ux[0] - d[0] * ux[2], -d[1] * ux[0]};
         float s = 0.016f * (1.0f + 0.5f * h1);
-        float al = 0.35f * sinf(cycle * 3.1415927f) * onset;
-        const float* col = (i & 1) ? violet : white;
+        float al = (gold ? 0.72f : 0.35f) * sinf(cycle * 3.1415927f) * onset;
+        const float* col = (i & 1) ? spark : core;
         uint32_t v = f->nverts;
         float q[4][3];
         for (int k = 0; k < 3; k++) {

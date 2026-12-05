@@ -652,10 +652,12 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     A->np = np;
     g_rr_override = 1;
     win_open(A);
-    if (shoes_racer_on(racer) && (ld32(racer + 0xA28u) & 0x400u) && !(cam && cam_presets_first_person())) {
+    const int shadow_aura = super_shadow_racer(racer) && super_shadow_uses_default_model();
+    if ((shoes_racer_on(racer) || shadow_aura) && (ld32(racer + 0xA28u) & 0x400u) &&
+        !(cam && cam_presets_first_person())) {
         Mtx aura;
         m_mul(aura, X, base);
-        gx_shoes_aura(&aura[0][0], A->step);
+        gx_boost_aura(&aura[0][0], A->step, (unsigned)ri, shadow_aura);
     }
 }
 

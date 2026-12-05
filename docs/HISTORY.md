@@ -3005,3 +3005,8 @@ The sprint now holds the sole flat through mid-stance and tucks the recovering h
 - [confirmed, Windows Player Entry and Metal City] A visual follow-up restored the charcoal wrist panels and gave
   the muzzle its own apricot-cream swatch. The red cuff trim, gold rings and inner ears kept their colours. Normal
   Shadow and the disc and mod PD18 controls produced identical captures to the previous build.
+
+## 2026-12-05 - Super Shadow flight
+
+- Authored a steadier hover with fixed bind lengths, deliberate arm and skate placement, and speed-dependent flight. Boost eases the skates into a staggered pose and adds a gold aura and heel sparks.
+- The pre-countdown flyover uses the native board animation. A direct switch to the skate motion archive crashed during race loading.
