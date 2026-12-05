@@ -17,7 +17,7 @@ playtested · multiplayer verified · cross-platform verified · complete.
   runs the scripted Metal City route minimized with the deterministic clock (local, not committed).
 - **Old prototype shortcut:** Desktop "Play Running Sonic.bat" (SR_RRANIM=1, offline).
 
-## Current checkpoint: 1 (Sonic's Shoes is a real, playable gear). In progress.
+## Checkpoint 1 complete on Windows (Sonic's Shoes is a real, playable gear)
 
 | # | Milestone | Status |
 |---|---|---|
@@ -28,7 +28,7 @@ playtested · multiplayer verified · cross-platform verified · complete.
 | 5 | Movement from the stick and Auto Accelerate (F1, saved) | **PC automated** with the unlocked save. In Auto Accelerate, L or R brakes and pulling the stick back leaves acceleration on. The toggle is under F1 > Gameplay. |
 | 6 | Start line | **PC automated** in Metal City. Ready stance, gameplay movement lock and ground transition at GO. The Shoes use the native paid boost at GO. |
 | 7 | Energy floor | **PC automated**. A depleted meter still allows ground movement. |
-| 8 | Verification and the Checkpoint 1 build | **PC** build and Desktop shortcut. The stock Blue Star control matched the reference. Skating type remains open (Checkpoint 2). |
+| 8 | Verification and the Checkpoint 1 build | **PC** build and Desktop shortcut. Blue Star matched the release reference. Checkpoint 2 covers the rest of the skating mechanics. |
 
 ## Requirement inventory (spec → done / inherit / new)
 
@@ -163,8 +163,9 @@ Steps 1-4 and 6 of the old cold-start list are done (commits 8616e59, 683d995). 
 - `shoes_gear.c`: the record (gear 41, flag 76, Sonic only, type 0, no cost, no trails), owned every frame,
   `shoes_racer_on()`, `shoes_path()` (PS76 -> PS00 at DVDConvertPathToEntrynum 80012EA8), Player Entry
   "seen" hooks (81941060 r31, 81940830 r4) for the overlay panel (`menu.cpp shoes_box`).
-- Why type 0 and Sonic's own model: the skate model (PS70) and type 1 make the game draw the head/quills in
-  its skate pose over rr-anim [confirmed, PC]. Inheriting the skate tricks needs that solved (Checkpoint 2).
+- The first build used type 0 because type 1 drive motions displaced parts of the procedural rig. The current
+  build retains the cloned skate's type and uses Sonic's PS00 model. For race poses, the running rig derives
+  joint offsets from bind matrices and uses unit scale for those joints. Advanced tricks remain Checkpoint 2.
 - [auto-tested] Player Entry RIGHT stops on the shoes; race racer0 +0xBB = 41; race loads; rr-anim draws him.
 
 **Test-runner caveat:** with `+IN=3700:RIGHT,3708:-RIGHT` the pick worked in runs race4/st1 but missed in
@@ -205,17 +206,14 @@ race5/st2 (same build): Player Entry timing is not fully deterministic. Check th
 ## Checkpoint 1 Windows build (2026-12-04)
 
 - The race director marks GO when its progress reaches race kind + 3. The Shoes keep native standing-state
-  setup during the countdown and suppress the stock run-up. On GO the start update sets racer +0x102A and
-  enters the normal ground state without the mount animation or the launch-line speed bonus.
-- B and X use the native boost path. A held button or a tap in the final 12 simulation steps can fire at GO.
+  setup during the countdown and suppress the stock run-up. On GO the start hook takes the grounded path
+  without the mount animation or the launch-line speed bonus. The track updates lap +0x102A at the gate.
+- B and X use the native boost path. A held button or a tap in the final 20 simulation steps can fire at GO.
   The active gear level determines the price. The HUD uses the race's existing gauge.
 - The fuel updater keeps one internal unit at depletion for the Shoes. The gauge displays empty and ordinary
   boost costs still apply.
-- (Superseded 2026-12-04 by "Native Player Entry card": no overlay panel any more.) The gear still uses the board type with the skate record's stats until the skate
-  model's rigid draw passes work with the running pose.
-- The local Desktop shortcut is named **Play Sonic's Shoes - Test Build**. Its target is
-  `build/host-mingw/sonicriders.exe` in this worktree. It launches using the local disc and this worktree's
-  own saves and settings. **Play Running Sonic.bat** remains available as the previous prototype.
+- The Desktop shortcut **Play Sonic's Shoes - Test Build** opens **Play Running Sonic.bat**. The batch file
+  launches the local disc from `build/play`, enables camera presets and uses the unlocked save in that folder.
 - PC verification used the minimized, silent Metal City runner in `build/rrtest`. The PS76 marker confirms
   Shoes runs. The ordinary-gear run omits the RIGHT press and uses Blue Star. It matched six PNGs byte for
   byte against the v0.12.1 Windows reference, whose runtime, recompiler, and configuration match
@@ -223,10 +221,10 @@ race5/st2 (same build): Player Entry timing is not fully deterministic. Check th
 - The Shoes held the same position throughout 300 sampled countdown steps in both manual and Auto Accelerate
   runs. The held B test reached 200 km/h at GO in the ground state. It initialized the native 120-step boost
   timer, charged 22,000 air once at launch and used Hold to boost for the extension. The manual run kept
-  accelerating after a zero-air injection and coasted when the stick was released. The short-tap buffer
-  still needs a dedicated race test.
-- The local playtest writes `sonicriders.log` in this worktree when launched from the shortcut. Automated runs
-  write `out.txt` in their respective runner directories.
+  accelerating after a zero-air injection and coasted when the stick was released. The skating-type short-tap
+  run released B before GO and verified the native 120-step boost and one charge.
+- The local playtest writes `sonicriders.log` under `build/play`. Automated runs write `out.txt` in their
+  respective runner directories.
 
 ## Native Player Entry card (requirement since 2026-12-04, user correction)
 
@@ -333,5 +331,12 @@ Next steps, in order:
   stood at 0 km/h at frame 8160; the corrected build showed 129 km/h. L and R each slowed Sonic and releasing
   them resumed acceleration. Manual stick braking is unchanged. Both desktop launch paths use the unlocked
   save and enable the camera presets.
-- Setting the gear record to skating type with PS00 still caused detached rigid parts in the race. The ready
-  preview drew normally. Keep the player build on the verified setup while the race draw path is checked.
+- A skating-type probe with PS00 showed detached parts in race play. Using bind-pose offsets and scales for
+  the running rig closed the visible gaps in standing, running and airborne captures. The native ready
+  preview used the existing menu pose throughout.
+- The final track test held position for 300 countdown steps. A released B tap launched at 200 km/h, set the
+  120-step timer and charged 22,000 energy once. The HUD stayed on lap 0 at GO and reached lap 1 at the first
+  gate crossing. With forced depletion, Sonic stayed grounded and accelerated from 75 to 100 km/h. Blue Star
+  matched the release reference across six PNGs and 843 complete gameplay samples.
+- The next hands-on check is how the acceleration, boost and skating-type handling feel in a normal race.
+  Checkpoint 2 covers inherited tricks, rails, damage and recovery.

@@ -68,10 +68,6 @@ void rel_moves_linked(void) {
     uint32_t dst = table + n * GEAR_REC;
     memcpy(mem_phys(dst), mem_phys(table + (uint32_t)src * GEAR_REC), GEAR_REC);
     st32(dst + 0x00, 1u);                 /* Sonic only */
-    /* type 0 (board) for now: with type 1 the game draws some of Sonic's rigid parts (head, quills) in its own
-     * skating pose over rr-anim's running pose [PC, 2026-12-04]. The skate's stats stay; inheriting the skate
-     * tricks (Checkpoint 2) needs that draw path solved first. */
-    st8(dst + 0x04, 0);
     st8(dst + 0x05, (uint8_t)(top + 1));  /* own model / flag index */
     st16(dst + 0x06, 0);                  /* no shop cost */
     st8(dst + 0xC8 + 0x81, 0);            /* exhaust trails: none while cruising */
@@ -115,7 +111,6 @@ enum {
     R_PREVIOUS_ACTION = 0xA2C,
     R_ACCELERATION = 0xAA8,
     R_SPEED = 0xAAC,
-    R_START_LINE = 0x102A,
     BOOST_BUTTONS = 0x0006,
     BOOST_ACTION = 0x2400,  /* paid boost request and active boost, as set by native B/X input */
     BOOST_BUFFER_STEPS = 20,  /* a tap released up to 1/3 s before GO still fires at GO */
@@ -160,12 +155,8 @@ int shoes_start_step(uint32_t racer) {
 
     st32(racer + R_ACCELERATION, 0);
     st32(racer + R_SPEED, 0);
-    if (!shoes_race_started()) {
-        st8(racer + R_START_LINE, 0);
-        return 1;
-    }
-    st8(racer + R_START_LINE, 1);
-    return 2;
+    /* The start hook takes the ground transition directly. Lap counting stays with the track. */
+    return shoes_race_started() ? 2 : 1;
 }
 
 void f_8186E3A0(Cpu* c);

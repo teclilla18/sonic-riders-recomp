@@ -775,6 +775,18 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
     float armback = smooth01(st->armback);
 
     /* ---- calibration from the bind pose ---- */
+    if (!sk->menu && shoes_racer_on(sk->racer)) {
+        /* The skate motion can drive joint offsets and scale. The procedural rig uses the model's bind proportions. */
+        for (int i = N_BODY + 1; i < sk->n; i++) {
+            int parent = sk->parent[i];
+            if (parent < N_BODY || !sk->has_rest[i] || !sk->has_rest[parent] || (sk->flags[i] & 0x1E000u)) continue;
+            float offset[3];
+            for (int j = 0; j < 3; j++) offset[j] = g.rp[i][j] - g.rp[parent][j];
+            const float inverse[4] = {-g.rq[parent][0], -g.rq[parent][1], -g.rq[parent][2], g.rq[parent][3]};
+            rr_q_rotate(p->t[i], inverse, offset);
+            p->s[i][0] = p->s[i][1] = p->s[i][2] = 1.0f;
+        }
+    }
     const float up[3] = {0, 1, 0};
     float leg_l1 = rr_len3(p->t[N_LEG_A + 1]), leg_l2 = rr_len3(p->t[N_LEG_A + 2]);
     float leg = leg_l1 + leg_l2;

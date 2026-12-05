@@ -2955,3 +2955,12 @@ The sprint now holds the sole flat through mid-stance and tucks the recovering h
 - [confirmed, PC Metal City] Pulling the stick back stopped Sonic with Auto Accelerate on. The corrected build
   reads L and R from the game's held-button field and continued at 129 km/h on the same frame. Scripted L and
   R presses each slowed Sonic and releasing either resumed acceleration.
+
+## 2026-12-04 - Sonic's Shoes Checkpoint 1 complete on Windows
+
+- [confirmed, visual PC check] The native skate motion supplied joint offsets that separated pieces of the
+  running model. Using bind-pose offsets and scales in the running rig restored the standing, running and
+  airborne poses with the cloned skate gear type.
+- [confirmed, PC Metal City] The start hook now takes the grounded transition without writing the lap counter.
+  A released B tap launched at GO at 200 km/h and paid once. Lap 1 began at the first gate. Sonic kept running
+  through a forced zero-energy event. Blue Star matched six screenshots and 843 complete gameplay samples.

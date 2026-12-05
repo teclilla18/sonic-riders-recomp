@@ -10,6 +10,7 @@
 - A boost tap in the last third of a second before GO now fires at GO.
 - F1 > Gameplay offers Auto Accelerate.
 - With Auto Accelerate on, hold L or R to brake. Pulling the stick back keeps Sonic running.
+- Sonic's Shoes use the skate gear type. The running pose keeps Sonic’s model together, and the lap counter advances at the track gate.
 
 ## Running Shoes prototype (unreleased PC branch)
 
