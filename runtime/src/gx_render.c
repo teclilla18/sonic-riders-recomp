@@ -950,62 +950,227 @@ static void draw_impl(int prim, int vat, uint32_t count, const uint8_t* vertices
 }
 
 
-typedef struct {
-    float depth, radius, sweep, offset;
-    float rgb[3];
-} AuraBand;
+/* Sonic's Shoes boost aura: an original procedural effect, additive vertex colour only (no textures).
+ *  - a teardrop shell hugging Sonic: rounded front, tail stretched behind him; its glow sits on the silhouette
+ *    edge (rim factor from the view direction), so the middle stays clear and Sonic stays readable;
+ *  - a brighter leading cap on the rounded front;
+ *  - tapered streaks that start on the shell and stream backwards, camera-facing ribbons;
+ *  - a few small violet/white sparks drifting back.
+ * Model space of the racer: y up, AURA_FWD along +z (front), units about Sonic's height (~0.9). */
+#define AURA_FWD 1.0f
+#define AURA_CY 0.48f      /* shell centre height */
+#define AURA_FRONT 0.62f   /* front tip, ahead of the centre */
+#define AURA_BACK 1.75f    /* tail tip, behind the centre */
+#define AURA_RX 0.50f      /* half width */
+#define AURA_RY 0.56f      /* half height */
 
-static GxVertex aura_vertex(const AuraBand* band, float angle, float across, float alpha) {
-    float s = sinf(angle), c = cosf(angle);
-    float radius = band->radius + across;
-    GxVertex v = {0};
-    v.pos[0] = radius * c * 0.77f;
-    v.pos[1] = 0.49f + radius * s * 0.69f;
-    v.pos[2] = band->depth + band->sweep * c;
-    v.nrm[1] = 1.0f;
-    memcpy(v.col[0], band->rgb, sizeof band->rgb);
-    v.col[0][3] = alpha;
-    return v;
+typedef struct { float cam[3]; GxFrame* f; } AuraCtx;
+
+static void aura_put(AuraCtx* a, const float p[3], const float rgb[3], float alpha) {
+    GxVertex* v = &a->f->verts[a->f->nverts++];
+    memset(v, 0, sizeof *v);
+    v->pos[0] = p[0]; v->pos[1] = p[1]; v->pos[2] = p[2] * AURA_FWD;
+    v->nrm[1] = 1.0f;
+    memcpy(v->col[0], rgb, 3 * sizeof(float));
+    v->col[0][3] = alpha < 0.0f ? 0.0f : alpha > 1.0f ? 1.0f : alpha;
+}
+
+static void aura_quad(AuraCtx* a, uint32_t v) {
+    const uint32_t indices[] = {v, v + 1, v + 2, v, v + 2, v + 3};
+    memcpy(a->f->idx + a->f->nidx, indices, sizeof indices);
+    a->f->nidx += 6;
+}
+
+/* the shell profile: u = 0 front tip .. 1 tail tip; returns the axial position and the radius scale */
+static void aura_profile(float u, float* z, float* r) {
+    const float k = 0.32f;  /* front part (rounded) up to the widest ring */
+    if (u < k) {
+        float t = u / k;  /* quarter ellipse */
+        *z = AURA_FRONT * (1.0f - t);
+        *r = sqrtf(fmaxf(0.0f, 1.0f - (1.0f - t) * (1.0f - t)));
+    } else {
+        float t = (u - k) / (1.0f - k);
+        *z = -AURA_BACK * t;
+        *r = powf(cosf(t * 1.5707963f), 0.75f);
+    }
+}
+
+static void aura_point(float u, float ang, float grow, float out[3]) {
+    float z, r;
+    aura_profile(u, &z, &r);
+    out[0] = cosf(ang) * AURA_RX * r * grow;
+    out[1] = AURA_CY + sinf(ang) * AURA_RY * r * grow;
+    out[2] = z * grow;
+}
+
+static float aura_hash(uint32_t x) {
+    x ^= x >> 16; x *= 0x7FEB352Du; x ^= x >> 15; x *= 0x846CA68Bu; x ^= x >> 16;
+    return (float)(x & 0xFFFFFF) / 16777216.0f;
+}
+
+static void aura_mix(float out[3], const float a[3], const float b[3], float t) {
+    for (int i = 0; i < 3; i++) out[i] = a[i] + (b[i] - a[i]) * t;
 }
 
 void gx_draw_shoes_aura(const uint32_t* transform, uint32_t step) {
     if (g_gx.xf_reg[0x26] != 0) return;
-    /* Three offset crescents with a narrow luminous edge and a soft additive falloff. */
-    static const AuraBand bands[] = {
-        { 0.34f, 0.57f, 0.28f, 0.0f, {0.30f, 0.88f, 1.00f}},
-        {-0.09f, 0.64f, 0.34f, 1.9f, {0.16f, 0.47f, 1.00f}},
-        {-0.56f, 0.53f, 0.38f, 3.8f, {0.18f, 0.76f, 0.96f}},
-    };
-    enum { BAND_COUNT = sizeof bands / sizeof bands[0], SEGMENTS = 18, STRIPS = 3 };
-    static const float widths[] = {-0.13f, -0.019f, 0.019f, 0.13f};
-    static const float opacity[] = {0.0f, 0.40f, 0.40f, 0.0f};
+    enum { LAYERS = 2, RINGS = 18, SIDES = 24, STREAKS = 22, STREAK_SEG = 6, SPARKS = 12 };
+    static const float cyan[3] = {0.42f, 0.92f, 1.00f}, blue[3] = {0.14f, 0.40f, 1.00f};
+    static const float white[3] = {0.85f, 0.97f, 1.00f}, violet[3] = {0.62f, 0.38f, 1.00f};
     GxFrame* f = frame();
-    const uint32_t nquad = BAND_COUNT * SEGMENTS * STRIPS;
+    const uint32_t nquad = LAYERS * RINGS * SIDES + STREAKS * STREAK_SEG + SPARKS;
     if (f->nverts + 4 * nquad > f->cap_verts) gx_decode_sync();
     f->verts = grow(f->verts, &f->cap_verts, f->nverts + 4 * nquad, sizeof(GxVertex));
     f->idx = grow(f->idx, &f->cap_idx, f->nidx + 6 * nquad, sizeof(uint32_t));
     uint32_t first = f->nidx;
-    float phase = (float)(step % 90) * (6.2831853f / 90.0f);
-    for (unsigned b = 0; b < BAND_COUNT; ++b) {
-        const AuraBand* band = &bands[b];
-        float start = phase + band->offset;
-        for (int i = 0; i < SEGMENTS; ++i) {
-            float u = (float)i / SEGMENTS, next = (float)(i + 1) / SEGMENTS;
-            float a = start + u * 4.25f, c = start + next * 4.25f;
-            float fade_a = sinf(u * 3.1415927f), fade_c = sinf(next * 3.1415927f);
-            if (b == 2) { fade_a *= 0.56f; fade_c *= 0.56f; }
-            for (int strip = 0; strip < STRIPS; ++strip) {
-                uint32_t v = f->nverts;
-                f->verts[v]     = aura_vertex(band, a, widths[strip], opacity[strip] * fade_a);
-                f->verts[v + 1] = aura_vertex(band, c, widths[strip], opacity[strip] * fade_c);
-                f->verts[v + 2] = aura_vertex(band, c, widths[strip + 1], opacity[strip + 1] * fade_c);
-                f->verts[v + 3] = aura_vertex(band, a, widths[strip + 1], opacity[strip + 1] * fade_a);
-                const uint32_t indices[] = {v, v + 1, v + 2, v, v + 2, v + 3};
-                memcpy(f->idx + f->nidx, indices, sizeof indices);
-                f->nverts += 4;
-                f->nidx += 6;
+
+    /* the camera in model space: view = M p + t, so p_cam = M^-1 (-t) */
+    float m[12];
+    memcpy(m, transform, sizeof m);
+    AuraCtx a = {{0, 0, 0}, f};
+    {
+        float r00 = m[0], r01 = m[1], r02 = m[2], r10 = m[4], r11 = m[5], r12 = m[6], r20 = m[8], r21 = m[9], r22 = m[10];
+        float det = r00 * (r11 * r22 - r12 * r21) - r01 * (r10 * r22 - r12 * r20) + r02 * (r10 * r21 - r11 * r20);
+        if (fabsf(det) < 1e-12f) return;
+        float tx = -m[3], ty = -m[7], tz = -m[11];
+        float i00 = (r11 * r22 - r12 * r21), i01 = (r02 * r21 - r01 * r22), i02 = (r01 * r12 - r02 * r11);
+        float i10 = (r12 * r20 - r10 * r22), i11 = (r00 * r22 - r02 * r20), i12 = (r02 * r10 - r00 * r12);
+        float i20 = (r10 * r21 - r11 * r20), i21 = (r01 * r20 - r00 * r21), i22 = (r00 * r11 - r01 * r10);
+        a.cam[0] = (i00 * tx + i01 * ty + i02 * tz) / det;
+        a.cam[1] = (i10 * tx + i11 * ty + i12 * tz) / det;
+        a.cam[2] = (i20 * tx + i21 * ty + i22 * tz) / det * AURA_FWD;
+    }
+
+    /* onset: a boost that starts (no aura in the last few steps) swells out from Sonic with a short flash */
+    static uint32_t last_step, start_step;
+    if (step - last_step > 3u) start_step = step;
+    last_step = step;
+    float age = (float)(step - start_step);
+    float onset = fminf(1.0f, age / 9.0f);
+    float flash = age < 14.0f ? 1.0f - age / 14.0f : 0.0f;
+    float grow = 0.55f + 0.45f * (1.0f - (1.0f - onset) * (1.0f - onset)) + 0.06f * flash;
+    float pulse = 1.0f + 0.06f * sinf((float)step * 0.45f);
+    float t = (float)step;
+
+    /* shell: a core layer and a larger, fainter halo for a soft falloff */
+    for (int layer = 0; layer < LAYERS; layer++)
+    for (int i = 0; i < RINGS; i++) {
+        float u0 = (float)i / RINGS, u1 = (float)(i + 1) / RINGS;
+        for (int s = 0; s < SIDES; s++) {
+            float a0 = 6.2831853f * s / SIDES, a1 = 6.2831853f * (s + 1) / SIDES;
+            const float us[4] = {u0, u0, u1, u1}, as[4] = {a0, a1, a1, a0};
+            uint32_t v = f->nverts;
+            for (int k = 0; k < 4; k++) {
+                float p[3], pu[3], pa[3], du = 0.01f;
+                float g = grow * pulse * (layer ? 1.2f : 1.0f);
+                aura_point(us[k], as[k], g, p);
+                aura_point(fminf(us[k] + du, 1.0f), as[k], g, pu);
+                aura_point(us[k], as[k] + 0.05f, g, pa);
+                if (us[k] + du > 1.0f) aura_point(us[k] - du, as[k], g, pu), pu[0] = 2 * p[0] - pu[0],
+                    pu[1] = 2 * p[1] - pu[1], pu[2] = 2 * p[2] - pu[2];
+                float tu[3] = {pu[0] - p[0], pu[1] - p[1], pu[2] - p[2]}, ta[3] = {pa[0] - p[0], pa[1] - p[1], pa[2] - p[2]};
+                float n[3] = {tu[1] * ta[2] - tu[2] * ta[1], tu[2] * ta[0] - tu[0] * ta[2], tu[0] * ta[1] - tu[1] * ta[0]};
+                float e[3] = {a.cam[0] - p[0], a.cam[1] - p[1], a.cam[2] - p[2]};
+                float ln = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]), le = sqrtf(e[0] * e[0] + e[1] * e[1] + e[2] * e[2]);
+                float facing = (ln > 0 && le > 0) ? fabsf(n[0] * e[0] + n[1] * e[1] + n[2] * e[2]) / (ln * le) : 1.0f;
+                /* core: brightest on its silhouette; halo: fades to nothing at its own outer edge (a soft falloff, no line) */
+                float rim = layer ? 2.6f * (1.0f - facing) * powf(facing, 0.8f) : powf(1.0f - facing, 1.7f);
+                float u = us[k];
+                float front = u < 0.30f ? 1.0f - u / 0.30f : 0.0f;               /* leading cap */
+                float tail = u > 0.32f ? (u - 0.32f) / 0.68f : 0.0f;            /* fades along the tail */
+                float ripple = 0.85f + 0.15f * sinf(as[k] * 5.0f + t * 0.31f - u * 9.0f);
+                float alpha = (0.62f * rim + 0.06f) * (1.0f - tail * tail) * ripple + 0.6f * front * front * (0.35f + 0.65f * rim);
+                alpha *= onset * (1.0f + 0.8f * flash) * (layer ? 0.38f : 1.0f);
+                float col[3];
+                aura_mix(col, cyan, blue, fminf(1.0f, tail * 1.3f));
+                if (front > 0.0f) aura_mix(col, col, white, 0.55f * front);
+                float vio = 0.5f + 0.5f * sinf(as[k] * 3.0f - t * 0.13f);
+                aura_mix(col, col, violet, 0.22f * vio * vio * tail);
+                aura_put(&a, p, col, alpha);
             }
+            aura_quad(&a, v);
         }
+    }
+
+    /* streaks: ribbons along -z that start near the shell and slide back, widest at the head, tapering to a point */
+    for (int i = 0; i < STREAKS; i++) {
+        float h0 = aura_hash(i * 3u + 1u), h1 = aura_hash(i * 3u + 2u), h2 = aura_hash(i * 3u + 3u);
+        float cycle = fmodf(t * (0.030f + 0.020f * h1) + h0, 1.0f);
+        float ang = 6.2831853f * (i + 0.5f * h2) / STREAKS;
+        float rad = 0.85f + 0.25f * h1;
+        float head = -0.15f - cycle * 0.9f;  /* from behind his body */
+        float len = (1.3f + 1.2f * h2) * (0.5f + 0.5f * onset);
+        float env = sinf(cycle * 3.1415927f) * onset;
+        float width = (0.018f + 0.022f * h0) * grow;
+        for (int sgm = 0; sgm < STREAK_SEG; sgm++) {
+            float q0 = (float)sgm / STREAK_SEG, q1 = (float)(sgm + 1) / STREAK_SEG;
+            const float qs[2] = {q0, q1};
+            float c[2][3], w[2], al[2];
+            for (int k = 0; k < 2; k++) {
+                float z = head - qs[k] * len;
+                float u = z >= 0 ? 0.32f * (1.0f - z / AURA_FRONT) : 0.32f + 0.68f * fminf(1.0f, -z / AURA_BACK);
+                float zz, r;
+                aura_profile(u, &zz, &r);
+                float rr = rad * fmaxf(r, 0.55f) * grow * (1.0f + 0.9f * qs[k]);  /* flares out behind */
+                c[k][0] = cosf(ang) * AURA_RX * rr;
+                c[k][1] = AURA_CY + sinf(ang) * AURA_RY * rr;
+                c[k][2] = z * grow;
+                w[k] = width * (1.0f - qs[k]);
+                al[k] = 0.5f * env * (1.0f - qs[k]) * fminf(1.0f, qs[k] * 6.0f + 0.2f);
+            }
+            /* ribbon side: perpendicular to the streak (z) and to the view direction */
+            float e[3] = {a.cam[0] - c[0][0], a.cam[1] - c[0][1], a.cam[2] - c[0][2]};
+            float sx = e[1], sy = -e[0];  /* (0,0,1) x e */
+            float sl = sqrtf(sx * sx + sy * sy);
+            if (sl < 1e-6f) { sx = 1; sy = 0; sl = 1; }
+            sx /= sl; sy /= sl;
+            /* seen from behind the streaks point at the camera: widen and brighten them into rays */
+            float el = sqrtf(e[0] * e[0] + e[1] * e[1] + e[2] * e[2]);
+            float endon = el > 1e-6f ? fabsf(e[2]) / el : 0.0f;
+            for (int k = 0; k < 2; k++) { w[k] *= 1.0f + 1.6f * endon; al[k] *= 1.0f + 0.5f * endon; }
+            float col[3];
+            aura_mix(col, cyan, blue, q0);
+            if (i % 4 == 1) aura_mix(col, col, white, 0.5f * (1.0f - q0));
+            if (i % 5 == 2) aura_mix(col, col, violet, 0.5f);
+            uint32_t v = f->nverts;
+            float p0[3] = {c[0][0] + sx * w[0], c[0][1] + sy * w[0], c[0][2]};
+            float p1[3] = {c[1][0] + sx * w[1], c[1][1] + sy * w[1], c[1][2]};
+            float p2[3] = {c[1][0] - sx * w[1], c[1][1] - sy * w[1], c[1][2]};
+            float p3[3] = {c[0][0] - sx * w[0], c[0][1] - sy * w[0], c[0][2]};
+            aura_put(&a, p0, col, al[0]); aura_put(&a, p1, col, al[1]);
+            aura_put(&a, p2, col, al[1]); aura_put(&a, p3, col, al[0]);
+            aura_quad(&a, v);
+        }
+    }
+
+    /* sparks: small camera-facing diamonds drifting back past the shell */
+    for (int i = 0; i < SPARKS; i++) {
+        float h0 = aura_hash(100u + i), h1 = aura_hash(200u + i), h2 = aura_hash(300u + i);
+        float cycle = fmodf(t * (0.022f + 0.015f * h1) + h0, 1.0f);
+        float ang = 6.2831853f * h2;
+        float p[3] = {cosf(ang) * AURA_RX * (1.05f + 0.25f * h1) * grow,
+                      AURA_CY + sinf(ang) * AURA_RY * (1.05f + 0.25f * h1) * grow,
+                      (AURA_FRONT * 0.3f - cycle * 1.6f) * grow};
+        float e[3] = {a.cam[0] - p[0], a.cam[1] - p[1], a.cam[2] - p[2]};
+        float le = sqrtf(e[0] * e[0] + e[1] * e[1] + e[2] * e[2]);
+        if (le < 1e-6f) le = 1;
+        float d[3] = {e[0] / le, e[1] / le, e[2] / le};
+        float ux[3] = {d[2], 0, -d[0]};  /* a side axis */
+        float ul = sqrtf(ux[0] * ux[0] + ux[2] * ux[2]);
+        if (ul < 1e-6f) { ux[0] = 1; ux[2] = 0; ul = 1; }
+        ux[0] /= ul; ux[2] /= ul;
+        float uy[3] = {d[1] * ux[2], d[2] * ux[0] - d[0] * ux[2], -d[1] * ux[0]};
+        float s = 0.028f * (1.0f + h1);
+        float al = 0.9f * sinf(cycle * 3.1415927f) * onset;
+        const float* col = (i & 1) ? violet : white;
+        uint32_t v = f->nverts;
+        float q[4][3];
+        for (int k = 0; k < 3; k++) {
+            q[0][k] = p[k] + ux[k] * s; q[1][k] = p[k] + uy[k] * s;
+            q[2][k] = p[k] - ux[k] * s; q[3][k] = p[k] - uy[k] * s;
+        }
+        for (int k = 0; k < 4; k++) aura_put(&a, q[k], col, al);
+        aura_quad(&a, v);
     }
 
     /* Keep the guest viewport and depth. Use one vertex-color TEV stage and restore the draw state after the effect. */
