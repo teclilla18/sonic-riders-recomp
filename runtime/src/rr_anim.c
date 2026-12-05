@@ -359,6 +359,34 @@ static void build_pose(int ri, int anim, int hide_from) {
     }
     if (hide_from >= 0 && hide_from < n)  /* first person: the head is not drawn (our pose, render only) */
         g_pose.s[hide_from][0] = g_pose.s[hide_from][1] = g_pose.s[hide_from][2] = 0.0f;
+    {   /* diagnostics (render only). SR_RRANIM_HIDE=<node>: that node's subtree drawn at zero size (what stays was drawn
+         * from somewhere else). SR_RRANIM_GAMENODES=a-b,c[:tqs]: those nodes take the game's local translation /
+         * rotation / scale, to find which part of our pose causes a defect (how the 2026-12-05 head seam was found). */
+        static int on = -1, hide = -1;
+        static const char* gn;
+        if (on < 0) {
+            const char* e = getenv("SR_RRANIM_HIDE");
+            hide = e && *e ? atoi(e) : -1;
+            gn = getenv("SR_RRANIM_GAMENODES");
+            on = hide >= 0 || (gn && *gn);
+        }
+        if (on && hide >= 0 && hide < n) g_pose.s[hide][0] = g_pose.s[hide][1] = g_pose.s[hide][2] = 0.0f;
+        if (on && gn && *gn) {
+            char buf[128];
+            snprintf(buf, sizeof buf, "%s", gn);
+            char* colon = strchr(buf, ':');
+            const char* what = colon ? colon + 1 : "tqs";
+            if (colon) *colon = 0;
+            for (char* tok = strtok(buf, ","); tok; tok = strtok(NULL, ",")) {
+                int a = atoi(tok), b = strchr(tok, '-') ? atoi(strchr(tok, '-') + 1) : a;
+                for (int i = a < 0 ? 0 : a; i <= b && i < n; i++) {
+                    if (strchr(what, 't')) memcpy(g_pose.t[i], g_game_pose.t[i], 12);
+                    if (strchr(what, 'q')) memcpy(g_pose.q[i], g_game_pose.q[i], 16);
+                    if (strchr(what, 's')) memcpy(g_pose.s[i], g_game_pose.s[i], 12);
+                }
+            }
+        }
+    }
     world(g_mw, &g_nodes, &g_pose, g_base, g_cap[ri].matlist);
 }
 
@@ -568,6 +596,25 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
             for (int k = 0; k < 4; k++)
                 if (fabsf(gv[r][k] - ov[r][k]) > 1e-5f * (1.0f + fabsf(gv[r][k]))) { same = 0; break; }
         if (same) continue;
+        /* Ambiguous: the game's matrix of this node equals the model's own matrix (X) or that of a node our pose leaves
+         * where the game has it. A load of that value may be either; the meshes the game skins on the CPU are drawn
+         * with the model's matrix, and the root (node 3, the game's identity) matched it, so those meshes were moved
+         * twice: the back quills dropped away from the head (2026-12-05). Such loads keep the game's matrix. */
+        int amb = 1;
+        for (int r = 0; r < 3 && amb; r++)
+            for (int k = 0; k < 4; k++)
+                if (fabsf(gv[r][k] - X[r][k]) > 1e-4f * (1.0f + fabsf(X[r][k]))) { amb = 0; break; }
+        for (int j = 0; j < n && !amb; j++) {
+            if (j == i) continue;
+            int eq = 1, un = 1;
+            for (int r = 0; r < 3 && (eq || un); r++)
+                for (int k = 0; k < 4; k++) {
+                    if (fabsf(g_gw[j][r][k] - g_gw[i][r][k]) > 1e-4f * (1.0f + fabsf(g_gw[i][r][k]))) eq = 0;
+                    if (fabsf(g_gw[j][r][k] - g_mw[j][r][k]) > 1e-5f * (1.0f + fabsf(g_gw[j][r][k]))) un = 0;
+                }
+            amb = eq && un;
+        }
+        if (amb) continue;
         for (int r = 0; r < 3; r++)
             for (int k = 0; k < 4; k++) {
                 A->rg[A->nr][r * 4 + k] = gv[r][k];
