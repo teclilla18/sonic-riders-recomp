@@ -114,9 +114,18 @@ tucks the heel only while the knee drives through; the reach pulls back into the
   on above `spd_armsback_on` (122 km/h), off below `spd_armsback_off` (106), each change one steady
   `arm_blend_time` (0.45 s) move; the sprint legs follow a speed with a +-`spd_hyst` (6 km/h) backlash.
 - Test sweep: `SR_RRRUN_SPEEDS` / `SR_RRRUN_YAWS` (keyframes on presented frames) in one scripted race run.
-- Player Entry: with the shoes confirmed, the ready-screen preview runs this style at `menu_kmh` (175) instead of
+- Player Entry: with the shoes confirmed, the ready-screen preview jogs at `menu_jog_kmh` (38) instead of
   the gear type's skating motion (`rr_anim_menu`, hook 819413CC in f_81941020: the preview's node matrices are
-  rewritten after its motion; render only, never online).
+  rewritten after its motion; render only, never online). `menu_fit` (rr_run.c, 2026-12-05) turns the whole pose so
+  the line between the shoulders matches the game's preview (he faces the viewer like the stock racer and sways with
+  it), lifts him so the lower ankle is at the game's ankle height (standing where the stock racer stands on his board)
+  and puts the hips over the game's hips. `SR_RRRUN_MENULOG=1` logs the turn.
+- Head seam (fixed 2026-12-05): the meshes the game skins on the CPU (the back quills, multi-bone) are drawn with the
+  model's own matrix, which equals the root node's game matrix. The rigid-part matcher (`rr_anim_draw`, list `rg`)
+  took that load for the root and moved those meshes a second time by our body offset: the quills split from the
+  face. Loads whose game matrix also belongs to an unchanged node, or is the model matrix X, keep the game's matrix.
+  Found with `SR_RRANIM_HIDE=<node>` (subtree drawn at zero size) and `SR_RRANIM_GAMENODES=a-b[:tqs]` (those nodes
+  take the game's local values): the seam went away only with the game's translations on nodes 3-5.
 
 ## Phases
 

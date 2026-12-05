@@ -183,7 +183,7 @@ static RrTune g_tune[] = {
     {"arm_blend_time", "Arms back (sprint and boost)", "Change to arms back takes (seconds)", 0.05f, 2, 0.45f},
     {"ready_step", "Race start", "Ready stance starts (steps after the countdown starts; 60 = 1 s)", 0, 400, 180},
     {"launch_time", "Race start", "Blast-off pose lasts (seconds)", 0, 3, 1.0f},
-    {"menu_kmh", "Race start", "Player Entry: running speed shown once the shoes are confirmed (km/h)", 0, 250, 175},
+    {"menu_jog_kmh", "Race start", "Player Entry: jogging speed shown once the shoes are confirmed (km/h)", 0, 250, 38},
     {"move_on", "Movement (offline only)", "Move only when the stick is pushed (1 = on)", 0, 1, 1},
     {"move_coast", "Movement (offline only)", "Slow-down with the stick let go (km/h per step)", 0, 10, 1.4f},
     {"move_brake", "Movement (offline only)", "Slow-down when braking", 0, 20, 4.0f},
@@ -198,7 +198,7 @@ static struct {
         twist_run, twist_sprint, twist_boost, arm_stand_out, arm_stand_back, arm_stand_elbow, arm_walk_swing,
         arm_run_swing, arm_run_elbow, arm_back, arm_up, arm_out, arm_boost_back, arm_boost_up, arm_swing, arm_fade, arm_blend_time,
         ready_step,
-        launch_time, menu_kmh, move_on, move_coast, move_brake, move_dead;
+        launch_time, menu_jog_kmh, move_on, move_coast, move_brake, move_dead;
 } T;  /* the same order as g_tune */
 _Static_assert(sizeof T == sizeof(float) * N_TUNE, "g_tune and T must list the same values");
 
@@ -704,6 +704,74 @@ static int is_running_sonic(const RrSkel* sk) {
            sk->parent[N_HEAD] == N_CHEST;
 }
 
+/* Player Entry (2026-12-05, user: the Shoes preview faced away and stood too low): the stock card shows the racer
+ * standing on his board, chest turned three quarters towards the viewer. Our pose faces the board's direction on the
+ * ground, so the whole pose is turned (node 0) until the chest faces where the game's own preview chest faces, and
+ * lifted so the lower ankle is as high as the game's (he stands where the stock racer stands). Model space, before
+ * the base; the game's matrices relative to node 0 (the base) give its pose. */
+static void menu_fit(const RrSkel* sk, RrPose* p) {
+    int n = sk->n;
+    if (n <= N_LEG_B + 2 || n > RR_MAX_NODES) return;
+    static float wq[RR_MAX_NODES][4], wp[RR_MAX_NODES][3];
+    for (int i = 0; i < n; i++) {
+        int par = sk->parent[i];
+        if (par < 0 || par >= i) {
+            memcpy(wq[i], p->q[i], 16);
+            memcpy(wp[i], p->t[i], 12);
+            continue;
+        }
+        float o[3];
+        rr_q_mul(wq[i], wq[par], p->q[i]);
+        rr_q_norm(wq[i]);
+        rr_q_rotate(o, wq[par], p->t[i]);
+        for (int k = 0; k < 3; k++) wp[i][k] = wp[par][k] + o[k];
+    }
+    RrMtx b0i, sa, sb, ankle;
+    if (!rr_m_inv(b0i, sk->game[0])) return;
+    /* the facing: the line between the shoulders, seen from above (the same two bones in both poses) */
+    static const float upv[3] = {0, 1, 0};
+    rr_m_mul(sa, b0i, sk->game[N_ARM_A + 1]);
+    rr_m_mul(sb, b0i, sk->game[N_ARM_B + 1]);
+    float ours[3], game[3];
+    for (int k = 0; k < 3; k++) {
+        ours[k] = wp[N_ARM_A + 1][k] - wp[N_ARM_B + 1][k];
+        game[k] = sa[k][3] - sb[k][3];
+    }
+    if (game[0] * game[0] + game[2] * game[2] < 1e-8f || ours[0] * ours[0] + ours[2] * ours[2] < 1e-8f) return;
+    float yaw = atan2f(game[0], game[2]) - atan2f(ours[0], ours[2]);
+    static int mlog = -1;
+    if (mlog < 0) mlog = getenv("SR_RRRUN_MENULOG") != NULL;
+    if (mlog) {
+        static unsigned k;
+        if (k++ % 30 == 0) {
+            rt_log("[menufit] shoulders ours %.2f %.2f %.2f game %.2f %.2f %.2f yaw %.0f", ours[0], ours[1], ours[2],
+                   game[0], game[1], game[2], yaw * 57.3f);
+        }
+    }
+    float qy[4], q0[4];
+    rr_q_axis(qy, upv, yaw);
+    rr_q_mul(q0, qy, p->q[0]);
+    rr_q_norm(q0);
+    memcpy(p->q[0], q0, 16);
+    /* height: the lower ankle where the game's lower ankle is (rotation about y keeps heights) */
+    float game_low = 1e9f, ours_low = 1e9f;
+    for (int s = 0; s < 2; s++) {
+        int i = (s ? N_LEG_B : N_LEG_A) + 2;
+        rr_m_mul(ankle, b0i, sk->game[i]);
+        if (ankle[1][3] < game_low) game_low = ankle[1][3];
+        if (wp[i][1] < ours_low) ours_low = wp[i][1];
+    }
+    if (game_low < 1e8f && ours_low < 1e8f) p->t[0][1] += game_low - ours_low;
+    /* across the card: the hips where the game's hips are (node 0 turns about its own position) */
+    RrMtx hp;
+    rr_m_mul(hp, b0i, sk->game[N_PELVIS]);
+    float rel[3], rot[3];
+    for (int k = 0; k < 3; k++) rel[k] = wp[N_PELVIS][k] - p->t[0][k];
+    rr_q_rotate(rot, qy, rel);
+    p->t[0][0] += hp[0][3] - (p->t[0][0] + rot[0]);
+    p->t[0][2] += hp[2][3] - (p->t[0][2] + rot[2]);
+}
+
 int rr_run_apply(const RrSkel* sk, RrPose* p) {
     env_init();
     tune_poll();
@@ -727,7 +795,7 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
     float kmh = ldf(sk->racer + R_SPEED) * 216.0f;
     int reversing = !sk->menu && shoes_racer_on(sk->racer) && kmh < 0.0f;
     if (reversing) kmh = -kmh;
-    if (sk->menu) kmh = sk->menu == 2 ? T.menu_kmh : 0.0f;  /* Player Entry: asked for, not the racer's speed */
+    if (sk->menu) kmh = sk->menu == 2 ? T.menu_jog_kmh : 0.0f;  /* Player Entry: asked for, not the racer's speed */
     if (g_force_kmh >= 0) kmh = g_force_kmh;
     if (g_speeds) key_eval(g_speeds, 0, &kmh);
     if (!(kmh >= 0)) kmh = 0;
@@ -1072,6 +1140,7 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
         for (int i = 0; i < sk->n; i++) rr_q_slerp(p->q[i], p->q[i], skate_q[i], skate_weight);
         v3lerp(p->t[N_BODY], p->t[N_BODY], skate_body, skate_weight);
     }
+    if (sk->menu) menu_fit(sk, p);
     float yaw = g_yaw;
     if (g_yaws) key_eval(g_yaws, 1, &yaw);
     if (yaw != 0.0f) rr_q_axis(p->q[0], up, RAD(yaw));  /* SR_RRRUN_YAW: the finished pose turned (tests) */
