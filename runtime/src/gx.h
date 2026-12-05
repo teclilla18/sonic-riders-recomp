@@ -44,6 +44,10 @@ void gx_pi_write(uint32_t off, uint32_t v, int size);
 
 /* renderer hooks (gx_render*.c) */
 void gx_draw(int prim, int vat, uint32_t count, const uint8_t* vertices, uint32_t vertex_size);
+/* Host-only XF command carrying a racer-to-view matrix and the race step. */
+#define GX_XF_SHOES_AURA 0x10FEu
+void gx_shoes_aura(const float* transform, uint32_t step);
+void gx_draw_shoes_aura(const uint32_t* transform, uint32_t step);
 void gx_bp_written(uint32_t reg, uint32_t value);  /* e.g. EFB copies (0x52), texture loads */
 
 #ifdef __cplusplus

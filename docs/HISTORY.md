@@ -2964,3 +2964,9 @@ The sprint now holds the sole flat through mid-stance and tucks the recovering h
 - [confirmed, PC Metal City] The start hook now takes the grounded transition without writing the lap counter.
   A released B tap launched at GO at 200 km/h and paid once. Lap 1 began at the first gate. Sonic kept running
   through a forced zero-energy event. Blue Star matched six screenshots and 843 complete gameplay samples.
+
+## 2026-12-04 - Sonic's Shoes boost aura
+
+- [confirmed, Windows visual check] Added original procedural blue and cyan arcs around the boosting racer.
+  The side and chase views show the effect, and the next frames after boost show the ordinary run. The
+  comparison with the Checkpoint 1 build matched 716 complete gameplay samples.

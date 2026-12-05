@@ -1,4 +1,4 @@
-﻿/* Guest side of the renderer: decodes draws and EFB copies from the GX command stream into the
+/* Guest side of the renderer: decodes draws and EFB copies from the GX command stream into the
  * current frame's command list (gx_render.h). Runs on the guest thread that writes the FIFO. */
 #include <stdatomic.h>
 #include <stdio.h>
@@ -947,6 +947,99 @@ static void draw_impl(int prim, int vat, uint32_t count, const uint8_t* vertices
     f->nverts += count;
     f->nidx += k;
     g_verts_total += count;
+}
+
+
+typedef struct {
+    float depth, radius, sweep, offset;
+    float rgb[3];
+} AuraBand;
+
+static GxVertex aura_vertex(const AuraBand* band, float angle, float across, float alpha) {
+    float s = sinf(angle), c = cosf(angle);
+    float radius = band->radius + across;
+    GxVertex v = {0};
+    v.pos[0] = radius * c * 0.77f;
+    v.pos[1] = 0.49f + radius * s * 0.69f;
+    v.pos[2] = band->depth + band->sweep * c;
+    v.nrm[1] = 1.0f;
+    memcpy(v.col[0], band->rgb, sizeof band->rgb);
+    v.col[0][3] = alpha;
+    return v;
+}
+
+void gx_draw_shoes_aura(const uint32_t* transform, uint32_t step) {
+    if (g_gx.xf_reg[0x26] != 0) return;
+    /* Three offset crescents with a narrow luminous edge and a soft additive falloff. */
+    static const AuraBand bands[] = {
+        { 0.34f, 0.57f, 0.28f, 0.0f, {0.30f, 0.88f, 1.00f}},
+        {-0.09f, 0.64f, 0.34f, 1.9f, {0.16f, 0.47f, 1.00f}},
+        {-0.56f, 0.53f, 0.38f, 3.8f, {0.18f, 0.76f, 0.96f}},
+    };
+    enum { BAND_COUNT = sizeof bands / sizeof bands[0], SEGMENTS = 18, STRIPS = 3 };
+    static const float widths[] = {-0.13f, -0.019f, 0.019f, 0.13f};
+    static const float opacity[] = {0.0f, 0.40f, 0.40f, 0.0f};
+    GxFrame* f = frame();
+    const uint32_t nquad = BAND_COUNT * SEGMENTS * STRIPS;
+    if (f->nverts + 4 * nquad > f->cap_verts) gx_decode_sync();
+    f->verts = grow(f->verts, &f->cap_verts, f->nverts + 4 * nquad, sizeof(GxVertex));
+    f->idx = grow(f->idx, &f->cap_idx, f->nidx + 6 * nquad, sizeof(uint32_t));
+    uint32_t first = f->nidx;
+    float phase = (float)(step % 90) * (6.2831853f / 90.0f);
+    for (unsigned b = 0; b < BAND_COUNT; ++b) {
+        const AuraBand* band = &bands[b];
+        float start = phase + band->offset;
+        for (int i = 0; i < SEGMENTS; ++i) {
+            float u = (float)i / SEGMENTS, next = (float)(i + 1) / SEGMENTS;
+            float a = start + u * 4.25f, c = start + next * 4.25f;
+            float fade_a = sinf(u * 3.1415927f), fade_c = sinf(next * 3.1415927f);
+            if (b == 2) { fade_a *= 0.56f; fade_c *= 0.56f; }
+            for (int strip = 0; strip < STRIPS; ++strip) {
+                uint32_t v = f->nverts;
+                f->verts[v]     = aura_vertex(band, a, widths[strip], opacity[strip] * fade_a);
+                f->verts[v + 1] = aura_vertex(band, c, widths[strip], opacity[strip] * fade_c);
+                f->verts[v + 2] = aura_vertex(band, c, widths[strip + 1], opacity[strip + 1] * fade_c);
+                f->verts[v + 3] = aura_vertex(band, a, widths[strip + 1], opacity[strip + 1] * fade_a);
+                const uint32_t indices[] = {v, v + 1, v + 2, v, v + 2, v + 3};
+                memcpy(f->idx + f->nidx, indices, sizeof indices);
+                f->nverts += 4;
+                f->nidx += 6;
+            }
+        }
+    }
+
+    /* Keep the guest viewport and depth. Use one vertex-color TEV stage and restore the draw state after the effect. */
+    uint32_t saved_bp[256], saved_xfr[128], saved_matrix[12];
+    memcpy(saved_bp, g_gx.bp, sizeof saved_bp);
+    memcpy(saved_xfr, g_gx.xf_reg, sizeof saved_xfr);
+    memcpy(saved_matrix, g_gx.xf_mem, sizeof saved_matrix);
+    memcpy(g_gx.xf_mem, transform, sizeof saved_matrix);
+    g_gx.xf_reg[0x09] = 1;  /* one raster channel */
+    g_gx.xf_reg[0x0E] = g_gx.xf_reg[0x10] = 1;  /* unlit vertex RGB and alpha */
+    g_gx.xf_reg[0x3F] = 0;  /* no texture coordinates */
+    g_gx.bp[0x00] = g_gx.bp[0x28] = 0;  /* one TEV stage, channel 0, no texture */
+    g_gx.bp[0x40] = 1 | (3 << 1);  /* depth test LEQUAL, no depth write */
+    g_gx.bp[0x41] = 1 | (1 << 3) | (1 << 5) | (4 << 8);  /* add src alpha * src color, RGB only */
+    g_gx.bp[0x42] = 0;
+    g_gx.bp[0xC0] = (1 << 19) | 0xFFFA;  /* RGB = raster RGB */
+    g_gx.bp[0xC1] = (1 << 19) | 0xFFD0;  /* alpha = raster alpha */
+    g_gx.bp[0xF1] = g_gx.bp[0xF4] = 0;
+    g_gx.bp[0xF3] = (7 << 16) | (7 << 19);  /* always accept alpha */
+    g_gx.bp[0xF6] = 4; g_gx.bp[0xF7] = 14;  /* identity raster swizzle */
+    g_gx.xfm_dirty |= 1;
+    g_gx.regs_dirty = 1;
+    push_state();
+    GxCmd* draw = push_cmd(GXC_DRAW);
+    draw->prim = GXP_TRIANGLES;
+    draw->a = first;
+    draw->b = f->nidx - first;
+    for (int i = 0; i < 8; ++i) draw->tex[i] = -1;
+    memcpy(g_gx.bp, saved_bp, sizeof saved_bp);
+    memcpy(g_gx.xf_reg, saved_xfr, sizeof saved_xfr);
+    memcpy(g_gx.xf_mem, saved_matrix, sizeof saved_matrix);
+    g_gx.xfm_dirty |= 1;
+    g_gx.regs_dirty = 1;
+    push_state();
 }
 
 /* BP 0x52: copy the EFB (or a part) to an XFB or a texture, optionally clearing it */

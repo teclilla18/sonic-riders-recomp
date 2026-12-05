@@ -340,3 +340,11 @@ Next steps, in order:
   matched the release reference across six PNGs and 843 complete gameplay samples.
 - The next hands-on check is how the acceleration, boost and skating-type handling feel in a normal race.
   Checkpoint 2 covers inherited tricks, rails, damage and recovery.
+
+### Original boost aura (Windows)
+
+Three procedural energy arcs sweep around Sonic while the Shoes are actively boosting. The effect follows
+the racer in the 3D view. The renderer queues it with the racer draw, uses additive vertex colors and restores
+the graphics state before returning to the game. The first-person camera hides the effect close to the eye.
+Windows chase and side captures show the arcs during boost. The isolated comparison matched 716 complete
+gameplay samples with the pre-effect build.

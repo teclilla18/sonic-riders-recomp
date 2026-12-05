@@ -271,6 +271,13 @@ void gx_state_dirty(void);
 
 void cam_presets_xf(uint32_t addr, uint32_t* w, uint32_t n, int persp);  /* cam_presets.c (render only) */
 static void load_xf(uint32_t addr, const uint8_t* data, uint32_t n) {
+    if (addr == GX_XF_SHOES_AURA && n == 13) {
+        uint32_t matrix[12];
+        for (int i = 0; i < 12; i++) matrix[i] = rd32(data + 4 * i);
+        cam_presets_xf(0, matrix, 12, g_gx.xf_reg[0x26] == 0);
+        gx_draw_shoes_aura(matrix, rd32(data + 48));
+        return;
+    }
     int changed = 0;
     uint32_t cw[12];
     int cam = (n == 12 && addr < 0x78) || (n == 9 && addr >= 0x400 && addr < 0x460);
@@ -816,6 +823,18 @@ static void gx_presentation_tag(uint8_t reg, unsigned tag) {
 void gx_solo_hud_tag(unsigned tag) { gx_presentation_tag(GX_XR_HUD_SEAT, tag); }
 void gx_shared_standings(unsigned active) { gx_presentation_tag(GX_XR_STANDINGS, active); }
 void gx_entry_preview(unsigned active) { gx_presentation_tag(GX_XR_ENTRY_PREVIEW, active); }
+
+void gx_shoes_aura(const float* transform, uint32_t step) {
+    uint8_t cmd[5 + 13 * 4] = {0x10, 0, 12, GX_XF_SHOES_AURA >> 8, GX_XF_SHOES_AURA & 255};
+    uint32_t words[13];
+    memcpy(words, transform, 12 * sizeof(uint32_t));
+    words[12] = step;
+    for (int i = 0; i < 13; i++)
+        for (int byte = 0; byte < 4; byte++)
+            cmd[5 + 4 * i + byte] = (uint8_t)(words[i] >> (24 - 8 * byte));
+    pipe_flush();
+    gp_submit(cmd, sizeof cmd);
+}
 
 /* SR_HUDTASK=1 (debug, presentation only): when the guest's current task (8021C314) changes, cpu.c's dispatch puts
  * a marker between the game's calls (XF 0x1078 = the first function the new task calls: its callback or first
