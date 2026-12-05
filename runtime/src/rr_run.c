@@ -304,6 +304,33 @@ typedef struct {
     float rq[RR_MAX_NODES][4], rp[RR_MAX_NODES][3];  /* bind pose world rotation / position */
 } Rig;
 
+static void bind_pose(Rig* g) {
+    const RrSkel* sk = g->sk;
+    for (int i = 0; i < sk->n; i++) {
+        if (sk->has_rest[i]) {
+            rr_q_from_m(g->rq[i], sk->rest[i]);
+            for (int k = 0; k < 3; k++) g->rp[i][k] = sk->rest[i][k][3];
+        } else {
+            g->rq[i][0] = g->rq[i][1] = g->rq[i][2] = 0;
+            g->rq[i][3] = 1;
+            memset(g->rp[i], 0, sizeof g->rp[i]);
+        }
+    }
+}
+
+static void bind_offsets(Rig* g) {
+    const RrSkel* sk = g->sk;
+    for (int i = N_BODY + 1; i < sk->n; i++) {
+        int parent = sk->parent[i];
+        if (parent < N_BODY || !sk->has_rest[i] || !sk->has_rest[parent] || (sk->flags[i] & 0x1E000u)) continue;
+        float offset[3];
+        for (int j = 0; j < 3; j++) offset[j] = g->rp[i][j] - g->rp[parent][j];
+        const float inverse[4] = {-g->rq[parent][0], -g->rq[parent][1], -g->rq[parent][2], g->rq[parent][3]};
+        rr_q_rotate(g->p->t[i], inverse, offset);
+        g->p->s[i][0] = g->p->s[i][1] = g->p->s[i][2] = 1.0f;
+    }
+}
+
 static void rest_local(const Rig* g, int i, float* q) {
     int par = g->sk->parent[i];
     if (par < 0) { memcpy(q, g->rq[i], 16); return; }
@@ -706,9 +733,60 @@ uint32_t rr_stationary_steering(uint32_t racer, uint32_t raw) {
     return (uint8_t)(stick < 0 ? -scaled : scaled);
 }
 
-static int is_running_sonic(const RrSkel* sk) {
+static int has_rider_rig(const RrSkel* sk) {
     return sk->n == N_SONIC && sk->parent[N_LEG_A + 4] == N_LEG_A + 3 && sk->parent[N_ARM_B + 3] == N_ARM_B + 2 &&
            sk->parent[N_HEAD] == N_CHEST;
+}
+
+/* Render-only hover. The game continues to run Shadow's native motion, events and physics. */
+void rr_shadow_flight_apply(const RrSkel* sk, RrPose* p) {
+    unsigned action = ld8(sk->racer + 0x1034u);
+    if (!sk->menu && action >= 8 && action <= 13) return;  /* keep the airborne trick choreography */
+
+    float speed = sk->menu ? 0 : fabsf(ldf(sk->racer + R_SPEED)) * 216.0f;
+    float moving = smooth01(speed / 170.0f);
+    uint32_t step = sk->menu ? (uint32_t)gx_frames_presented() : ld32(STEP_COUNTER);
+    float bob = sinf((float)(step % 156u) * (2.0f * PI_F / 156.0f)) * (0.035f - 0.026f * moving);
+    if (!has_rider_rig(sk) || !sk->has_rest[N_HEAD]) {
+        p->t[0][1] += 0.10f + bob;
+        return;
+    }
+
+    static Rig g;
+    g.sk = sk;
+    g.p = p;
+    bind_pose(&g);
+    bind_offsets(&g);
+    keep_game(&g, 0);
+    p->t[N_BODY][1] = (sk->menu ? p->t[N_BODY][1] + 0.035f : 0.15f) + bob;
+    static const float side[3] = {1, 0, 0};
+    float lean[4], gaze[4], toe[4];
+    rr_q_axis(lean, side, RAD(24.0f * moving));
+    rr_q_axis(gaze, side, RAD(-19.0f * moving + 2.0f));
+    rr_q_axis(toe, side, RAD(5.0f + 12.0f * moving));
+    rest_with(&g, N_BODY, lean);
+    for (int bone = N_PELVIS; bone <= N_HEAD; bone++)
+        rest_with(&g, bone, bone == N_HEAD ? gaze : NULL);
+
+    for (int limb = 0; limb < 2; limb++) {
+        int shoulder = (limb ? N_ARM_B : N_ARM_A) + 1;
+        float outward = g.rp[shoulder][0] < 0 ? -1.0f : 1.0f;
+        float upper_arm[3] = {outward * 0.16f, -1.0f + 0.62f * moving, -0.12f - 0.84f * moving};
+        float forearm[3] = {outward * 0.10f, -1.0f + 0.78f * moving, 0.16f - 1.16f * moving};
+        rest_with(&g, shoulder - 1, NULL);
+        aim(&g, shoulder, shoulder + 1, upper_arm, NULL);
+        aim(&g, shoulder + 1, shoulder + 2, forearm, NULL);
+        rest_with(&g, shoulder + 2, NULL);
+
+        int hip = limb ? N_LEG_B : N_LEG_A;
+        float thigh[3] = {outward * 0.14f, -1.0f, (limb ? 0.04f : 0.13f) - 0.48f * moving};
+        float shin[3] = {outward * 0.06f, -1.0f, (limb ? -0.34f : -0.20f) - 0.55f * moving};
+        aim(&g, hip, hip + 1, thigh, NULL);
+        aim(&g, hip + 1, hip + 2, shin, NULL);
+        float foot[4];
+        rr_q_mul(foot, toe, g.rq[hip + 2]);
+        place_world(&g, hip + 2, foot);
+    }
 }
 
 /* Player Entry (2026-12-05, user: the Shoes preview faced away and stood too low): the stock card shows the racer
@@ -782,20 +860,11 @@ static void menu_fit(const RrSkel* sk, RrPose* p) {
 int rr_run_apply(const RrSkel* sk, RrPose* p) {
     env_init();
     tune_poll();
-    if (!g_env || !is_running_sonic(sk) || sk->index < 0 || sk->index >= 8) return 0;
+    if (!g_env || !has_rider_rig(sk) || sk->index < 0 || sk->index >= 8) return 0;
     static Rig g;
     g.sk = sk;
     g.p = p;
-    for (int i = 0; i < sk->n; i++) {
-        if (sk->has_rest[i]) {
-            rr_q_from_m(g.rq[i], sk->rest[i]);
-            for (int k = 0; k < 3; k++) g.rp[i][k] = sk->rest[i][k][3];
-        } else {
-            g.rq[i][0] = g.rq[i][1] = g.rq[i][2] = 0;
-            g.rq[i][3] = 1;
-            memset(g.rp[i], 0, 12);
-        }
-    }
+    bind_pose(&g);
 
     /* ---- state: speed, boost, stride phase (advances per game step) ---- */
     RunState* st = &g_run[sk->index];
@@ -905,18 +974,8 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
     }
 
     /* ---- calibration from the bind pose ---- */
-    if (!sk->menu && shoes) {
-        /* The skate motion can drive joint offsets and scale. The procedural rig uses the model's bind proportions. */
-        for (int i = N_BODY + 1; i < sk->n; i++) {
-            int parent = sk->parent[i];
-            if (parent < N_BODY || !sk->has_rest[i] || !sk->has_rest[parent] || (sk->flags[i] & 0x1E000u)) continue;
-            float offset[3];
-            for (int j = 0; j < 3; j++) offset[j] = g.rp[i][j] - g.rp[parent][j];
-            const float inverse[4] = {-g.rq[parent][0], -g.rq[parent][1], -g.rq[parent][2], g.rq[parent][3]};
-            rr_q_rotate(p->t[i], inverse, offset);
-            p->s[i][0] = p->s[i][1] = p->s[i][2] = 1.0f;
-        }
-    }
+    /* The skate animation drives offsets and scale. Use the model's bind proportions for procedural poses. */
+    if (!sk->menu && shoes) bind_offsets(&g);
     const float up[3] = {0, 1, 0};
     float leg_l1 = rr_len3(p->t[N_LEG_A + 1]), leg_l2 = rr_len3(p->t[N_LEG_A + 2]);
     float leg = leg_l1 + leg_l2;

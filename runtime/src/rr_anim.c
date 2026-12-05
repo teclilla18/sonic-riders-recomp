@@ -252,7 +252,7 @@ static int wants(int racer) {
     if (racer < 0 || racer >= RR_RACERS) return 0;
     if (g_env) return racer == 0;
     uint32_t player = GAME_PLAYERS + (uint32_t)racer * GAME_PLAYER_SIZE;
-    return shoes_racer_on(player) || shadow_board_hidden(player);
+    return shoes_racer_on(player) || super_shadow_racer(player);
 }
 
 /* patches.txt: just before nnCalcMatrixListTRSList in a player draw task (out, obj, trs, base) */
@@ -349,9 +349,7 @@ static int read_game(int ri, uint32_t obj) {
 static void build_pose(int ri, int anim, int hide_from) {
     int n = g_nodes.n;
     g_pose = g_game_pose;
-    if (anim && shadow_board_hidden(g_cap[ri].racer)) {
-        hide_shadow_board(&g_pose, n);
-    } else if (anim) {   /* the running style (rr_run.c) */
+    if (anim) {
         static RrSkel sk;
         sk.n = n;
         sk.racer = g_cap[ri].racer;
@@ -366,7 +364,12 @@ static void build_pose(int ri, int anim, int hide_from) {
             sk.has_rest[i] = m_inv(sk.rest[i], ib);
             memcpy(sk.game[i], g_gw[i], sizeof(Mtx));
         }
-        rr_run_apply(&sk, &g_pose);
+        if (super_shadow_racer(sk.racer)) {
+            rr_shadow_flight_apply(&sk, &g_pose);
+            if (shadow_board_hidden(sk.racer)) hide_shadow_board(&g_pose, n);
+        } else {
+            rr_run_apply(&sk, &g_pose);
+        }
         rr_pose_apply(ri, &g_pose.t[0][0], &g_pose.q[0][0], &g_pose.s[0][0], n, g_nodes.parent);
     }
     if (hide_from >= 0 && hide_from < n)  /* first person: the head is not drawn (our pose, render only) */
@@ -412,9 +415,10 @@ void rr_anim_menu(uint32_t player, uint32_t matlist, uint32_t obj) {
     env_init();
     if (player >= 4 || netplay_in_session()) return;
     uint32_t racer = GAME_PLAYERS + player * GAME_PLAYER_SIZE;
+    const int shadow = super_shadow_racer(racer);
     const int hide_board = shadow_board_hidden(racer);
     gx_shadow_colors(hide_board);
-    if ((!hide_board && !shoes_racer_on(racer)) || !read_nodes(&g_nodes, obj)) return;
+    if ((!shadow && !shoes_racer_on(racer)) || !read_nodes(&g_nodes, obj)) return;
     int n = g_nodes.n;
     for (int i = 0; i < n; i++) m_load(g_gw[i], matlist + 0x30u * (uint32_t)i);
     Mtx base;
@@ -443,7 +447,7 @@ void rr_anim_menu(uint32_t player, uint32_t matlist, uint32_t obj) {
     sk.n = n;
     sk.racer = racer;
     sk.index = (int)player;
-    sk.menu = shoes_menu_confirmed(player) ? 2 : 1;
+    sk.menu = shadow || !shoes_menu_confirmed(player) ? 1 : 2;
     for (int i = 0; i < n; i++) {
         Mtx ib;
         sk.flags[i] = g_nodes.flags[i];
@@ -454,8 +458,12 @@ void rr_anim_menu(uint32_t player, uint32_t matlist, uint32_t obj) {
         memcpy(sk.game[i], g_gw[i], sizeof(Mtx));
     }
     g_pose = g_game_pose;
-    if (hide_board) hide_shadow_board(&g_pose, n);
-    else if (!rr_run_apply(&sk, &g_pose)) return;
+    if (shadow) {
+        rr_shadow_flight_apply(&sk, &g_pose);
+        if (hide_board) hide_shadow_board(&g_pose, n);
+    } else if (!rr_run_apply(&sk, &g_pose)) {
+        return;
+    }
     world(g_mw, &g_nodes, &g_pose, base, matlist);
     for (int i = 0; i < n; i++)
         for (int r = 0; r < 3; r++)
@@ -465,7 +473,7 @@ void rr_anim_menu(uint32_t player, uint32_t matlist, uint32_t obj) {
                 st32(matlist + 0x30u * (uint32_t)i + 4u * (uint32_t)(r * 4 + k), u);
             }
     static int logged[4];
-    if (!hide_board && !logged[player]++) rt_log("[rranim] Player Entry preview of P%u drawn in the running style", player + 1);
+    if (!shadow && !logged[player]++) rt_log("[rranim] Player Entry preview of P%u drawn in the running style", player + 1);
 }
 
 /* patches.txt: just before the racer's nnDrawObjectExt / Ltd (obj, palette) */
