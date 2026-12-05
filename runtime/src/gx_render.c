@@ -960,18 +960,16 @@ static void draw_impl(int prim, int vat, uint32_t count, const uint8_t* vertices
 #define AURA_FWD 1.0f
 #define AURA_CY 0.48f      /* shell centre height */
 #define AURA_FRONT 0.62f   /* front tip, ahead of the centre */
-#define AURA_BACK 1.75f    /* tail tip, behind the centre */
-#define AURA_RX 0.50f      /* half width */
-#define AURA_RY 0.56f      /* half height */
 
-typedef struct { float cam[3]; GxFrame* f; } AuraCtx;
+typedef struct { float cam[3]; float tint[3]; float gain; GxFrame* f; } AuraCtx;
 
 static void aura_put(AuraCtx* a, const float p[3], const float rgb[3], float alpha) {
     GxVertex* v = &a->f->verts[a->f->nverts++];
     memset(v, 0, sizeof *v);
     v->pos[0] = p[0]; v->pos[1] = p[1]; v->pos[2] = p[2] * AURA_FWD;
     v->nrm[1] = 1.0f;
-    memcpy(v->col[0], rgb, 3 * sizeof(float));
+    for (int i = 0; i < 3; i++) v->col[0][i] = rgb[i] * a->tint[i];
+    alpha *= a->gain;
     v->col[0][3] = alpha < 0.0f ? 0.0f : alpha > 1.0f ? 1.0f : alpha;
 }
 
@@ -979,28 +977,6 @@ static void aura_quad(AuraCtx* a, uint32_t v) {
     const uint32_t indices[] = {v, v + 1, v + 2, v, v + 2, v + 3};
     memcpy(a->f->idx + a->f->nidx, indices, sizeof indices);
     a->f->nidx += 6;
-}
-
-/* the shell profile: u = 0 front tip .. 1 tail tip; returns the axial position and the radius scale */
-static void aura_profile(float u, float* z, float* r) {
-    const float k = 0.32f;  /* front part (rounded) up to the widest ring */
-    if (u < k) {
-        float t = u / k;  /* quarter ellipse */
-        *z = AURA_FRONT * (1.0f - t);
-        *r = sqrtf(fmaxf(0.0f, 1.0f - (1.0f - t) * (1.0f - t)));
-    } else {
-        float t = (u - k) / (1.0f - k);
-        *z = -AURA_BACK * t;
-        *r = powf(cosf(t * 1.5707963f), 0.75f);
-    }
-}
-
-static void aura_point(float u, float ang, float grow, float out[3]) {
-    float z, r;
-    aura_profile(u, &z, &r);
-    out[0] = cosf(ang) * AURA_RX * r * grow;
-    out[1] = AURA_CY + sinf(ang) * AURA_RY * r * grow;
-    out[2] = z * grow;
 }
 
 static float aura_hash(uint32_t x) {
@@ -1014,11 +990,12 @@ static void aura_mix(float out[3], const float a[3], const float b[3], float t) 
 
 void gx_draw_shoes_aura(const uint32_t* transform, uint32_t step) {
     if (g_gx.xf_reg[0x26] != 0) return;
-    enum { LAYERS = 2, RINGS = 18, SIDES = 24, STREAKS = 22, STREAK_SEG = 6, SPARKS = 12 };
+    enum { FLOWS = 30, FLOW_SEG = 14, BOW_RINGS = 6, BOW_SIDES = 24, GLOW_RINGS = 14, GLOW_SIDES = 24, SPARKS = 4 };
+    const float FLOW_LEN = 2.3f, BOW_S = 0.22f;
     static const float cyan[3] = {0.42f, 0.92f, 1.00f}, blue[3] = {0.14f, 0.40f, 1.00f};
-    static const float white[3] = {0.85f, 0.97f, 1.00f}, violet[3] = {0.62f, 0.38f, 1.00f};
+    static const float white[3] = {0.62f, 0.86f, 1.00f}, violet[3] = {0.52f, 0.40f, 0.95f};  /* soft, not glaring */
     GxFrame* f = frame();
-    const uint32_t nquad = LAYERS * RINGS * SIDES + STREAKS * STREAK_SEG + SPARKS;
+    const uint32_t nquad = FLOWS * FLOW_SEG + BOW_RINGS * BOW_SIDES + GLOW_RINGS * GLOW_SIDES + SPARKS;
     if (f->nverts + 4 * nquad > f->cap_verts) gx_decode_sync();
     f->verts = grow(f->verts, &f->cap_verts, f->nverts + 4 * nquad, sizeof(GxVertex));
     f->idx = grow(f->idx, &f->cap_idx, f->nidx + 6 * nquad, sizeof(uint32_t));
@@ -1027,7 +1004,28 @@ void gx_draw_shoes_aura(const uint32_t* transform, uint32_t step) {
     /* the camera in model space: view = M p + t, so p_cam = M^-1 (-t) */
     float m[12];
     memcpy(m, transform, sizeof m);
-    AuraCtx a = {{0, 0, 0}, f};
+    AuraCtx a = {{0, 0, 0}, {1, 1, 1}, 0.6f, f};
+    {
+        /* Take on the scene's light: the ambient and first light colour of the racer just drawn (RGBA8) give the
+         * effect their hue (half strength) and dim it where the stage is dark. */
+        uint32_t amb = g_gx.xf_reg[0x0A], l0 = g_gx.xf_mem[0x603];
+        float L[3], peak = 0;
+        for (int i = 0; i < 3; i++) {
+            int sh = 24 - 8 * i;
+            L[i] = 0.35f * (float)((amb >> sh) & 255) / 255.0f + (float)((l0 >> sh) & 255) / 255.0f;
+            peak = fmaxf(peak, L[i]);
+        }
+        if (peak > 0.02f) {
+            for (int i = 0; i < 3; i++) a.tint[i] = 0.35f + 0.65f * (L[i] / peak);
+            float lum = (0.3f * L[0] + 0.59f * L[1] + 0.11f * L[2]) / 1.35f;
+            a.gain *= fminf(1.0f, fmaxf(0.5f, lum));
+        }
+        static int log_on = -1;
+        if (log_on < 0) log_on = getenv("SR_AURALOG") != NULL;
+        if (log_on && step % 60 == 0)
+            rt_log("[aura] ambient %08X light0 %08X -> tint %.2f %.2f %.2f gain %.2f", amb, l0, a.tint[0], a.tint[1],
+                   a.tint[2], a.gain);
+    }
     {
         float r00 = m[0], r01 = m[1], r02 = m[2], r10 = m[4], r11 = m[5], r12 = m[6], r20 = m[8], r21 = m[9], r22 = m[10];
         float det = r00 * (r11 * r22 - r12 * r21) - r01 * (r10 * r22 - r12 * r20) + r02 * (r10 * r21 - r11 * r20);
@@ -1052,93 +1050,106 @@ void gx_draw_shoes_aura(const uint32_t* transform, uint32_t step) {
     float pulse = 1.0f + 0.06f * sinf((float)step * 0.45f);
     float t = (float)step;
 
-    /* shell: a core layer and a larger, fainter halo for a soft falloff */
-    for (int layer = 0; layer < LAYERS; layer++)
-    for (int i = 0; i < RINGS; i++) {
-        float u0 = (float)i / RINGS, u1 = (float)(i + 1) / RINGS;
-        for (int s = 0; s < SIDES; s++) {
-            float a0 = 6.2831853f * s / SIDES, a1 = 6.2831853f * (s + 1) / SIDES;
-            const float us[4] = {u0, u0, u1, u1}, as[4] = {a0, a1, a1, a0};
+    /* airflow: lines that meet a little ahead of his nose and sweep back round him like a bow wave, flaring out
+     * behind (an open paraboloid, not a closed shell). Each line is faint along its length with bright pulses
+     * running from the nose to the tail. Camera-facing ribbons, widest in the middle. */
+    for (int i = 0; i < FLOWS; i++) {
+        float h0 = aura_hash(500u + i), h1 = aura_hash(600u + i), h2 = aura_hash(700u + i);
+        float ang = 6.2831853f * (i + 0.6f * (h0 - 0.5f)) / FLOWS;
+        float reach = (0.85f + 0.3f * h1) * grow;           /* how far out the line flares */
+        float len = FLOW_LEN * (0.65f + 0.45f * h2) * (0.6f + 0.4f * onset);
+        float twist = 0.35f * (h0 - 0.5f);                   /* a slight spiral */
+        float dash = fmodf(t * (0.028f + 0.02f * h1) + h2, 1.0f);
+        float dash2 = fmodf(dash + 0.5f, 1.0f);
+        float wbase = (0.016f + 0.014f * h0) * grow;
+        int violet_line = (i % 6) == 3;
+        float pts[FLOW_SEG + 1][3], al[FLOW_SEG + 1], wd[FLOW_SEG + 1];
+        for (int k = 0; k <= FLOW_SEG; k++) {
+            float s = (float)k / FLOW_SEG;
+            float r = reach * sqrtf(s * len / FLOW_LEN) * (1.0f + 0.12f * s);
+            float a2 = ang + twist * s;
+            pts[k][0] = cosf(a2) * r * 0.95f;
+            pts[k][1] = AURA_CY + sinf(a2) * r * 0.85f;
+            pts[k][2] = (AURA_FRONT - s * len) * grow;
+            float g1 = (s - dash) / 0.10f, g2 = (s - dash2) / 0.10f;
+            float pulse = expf(-g1 * g1) + 0.6f * expf(-g2 * g2);
+            float fade = fminf(1.0f, s * 8.0f) * (1.0f - s);  /* soft at the nose and the tail */
+            al[k] = (0.16f + 0.75f * pulse) * fade * onset * (1.0f + 0.8f * flash);
+            wd[k] = wbase * (0.5f + 0.9f * sinf(3.1415927f * fminf(1.0f, s * 1.3f)));
+        }
+        for (int k = 0; k < FLOW_SEG; k++) {
+            float d[3] = {pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1], pts[k + 1][2] - pts[k][2]};
+            float e[3] = {a.cam[0] - pts[k][0], a.cam[1] - pts[k][1], a.cam[2] - pts[k][2]};
+            float sx = d[1] * e[2] - d[2] * e[1], sy = d[2] * e[0] - d[0] * e[2], sz = d[0] * e[1] - d[1] * e[0];
+            float sl = sqrtf(sx * sx + sy * sy + sz * sz);
+            if (sl < 1e-9f) continue;
+            sx /= sl; sy /= sl; sz /= sl;
+            float s0 = (float)k / FLOW_SEG;
+            float col[3];
+            aura_mix(col, white, cyan, fminf(1.0f, s0 * 2.5f));
+            aura_mix(col, col, blue, fmaxf(0.0f, s0 - 0.5f) * 1.4f);
+            if (violet_line) aura_mix(col, col, violet, 0.55f);
+            uint32_t v = f->nverts;
+            float p0[3] = {pts[k][0] + sx * wd[k], pts[k][1] + sy * wd[k], pts[k][2] + sz * wd[k]};
+            float p1[3] = {pts[k + 1][0] + sx * wd[k + 1], pts[k + 1][1] + sy * wd[k + 1], pts[k + 1][2] + sz * wd[k + 1]};
+            float p2[3] = {pts[k + 1][0] - sx * wd[k + 1], pts[k + 1][1] - sy * wd[k + 1], pts[k + 1][2] - sz * wd[k + 1]};
+            float p3[3] = {pts[k][0] - sx * wd[k], pts[k][1] - sy * wd[k], pts[k][2] - sz * wd[k]};
+            aura_put(&a, p0, col, al[k]); aura_put(&a, p1, col, al[k + 1]);
+            aura_put(&a, p2, col, al[k + 1]); aura_put(&a, p3, col, al[k]);
+            aura_quad(&a, v);
+        }
+    }
+
+    /* the bow: a faint glow on the front of the same paraboloid only, brightest on its silhouette */
+    for (int i = 0; i < BOW_RINGS; i++) {
+        float s0 = BOW_S * i / BOW_RINGS, s1 = BOW_S * (i + 1) / BOW_RINGS;
+        for (int sd = 0; sd < BOW_SIDES; sd++) {
+            float a0 = 6.2831853f * sd / BOW_SIDES, a1 = 6.2831853f * (sd + 1) / BOW_SIDES;
+            const float ss[4] = {s0, s0, s1, s1}, as[4] = {a0, a1, a1, a0};
             uint32_t v = f->nverts;
             for (int k = 0; k < 4; k++) {
-                float p[3], pu[3], pa[3], du = 0.01f;
-                float g = grow * pulse * (layer ? 1.2f : 1.0f);
-                aura_point(us[k], as[k], g, p);
-                aura_point(fminf(us[k] + du, 1.0f), as[k], g, pu);
-                aura_point(us[k], as[k] + 0.05f, g, pa);
-                if (us[k] + du > 1.0f) aura_point(us[k] - du, as[k], g, pu), pu[0] = 2 * p[0] - pu[0],
-                    pu[1] = 2 * p[1] - pu[1], pu[2] = 2 * p[2] - pu[2];
-                float tu[3] = {pu[0] - p[0], pu[1] - p[1], pu[2] - p[2]}, ta[3] = {pa[0] - p[0], pa[1] - p[1], pa[2] - p[2]};
-                float n[3] = {tu[1] * ta[2] - tu[2] * ta[1], tu[2] * ta[0] - tu[0] * ta[2], tu[0] * ta[1] - tu[1] * ta[0]};
+                float s = ss[k], r = 0.9f * grow * sqrtf(s) * pulse;
+                float p[3] = {cosf(as[k]) * r * 0.95f, AURA_CY + sinf(as[k]) * r * 0.85f, (AURA_FRONT - s * FLOW_LEN) * grow};
+                /* normal of r = c sqrt(s): radial component and a forward component that grows near the tip */
+                float dz = 0.5f * 0.9f * grow / sqrtf(fmaxf(s, 1e-3f)) / (FLOW_LEN * grow);
+                float n[3] = {cosf(as[k]), sinf(as[k]), dz};
                 float e[3] = {a.cam[0] - p[0], a.cam[1] - p[1], a.cam[2] - p[2]};
                 float ln = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]), le = sqrtf(e[0] * e[0] + e[1] * e[1] + e[2] * e[2]);
-                float facing = (ln > 0 && le > 0) ? fabsf(n[0] * e[0] + n[1] * e[1] + n[2] * e[2]) / (ln * le) : 1.0f;
-                /* core: brightest on its silhouette; halo: fades to nothing at its own outer edge (a soft falloff, no line) */
-                float rim = layer ? 2.6f * (1.0f - facing) * powf(facing, 0.8f) : powf(1.0f - facing, 1.7f);
-                float u = us[k];
-                float front = u < 0.30f ? 1.0f - u / 0.30f : 0.0f;               /* leading cap */
-                float tail = u > 0.32f ? (u - 0.32f) / 0.68f : 0.0f;            /* fades along the tail */
-                float ripple = 0.85f + 0.15f * sinf(as[k] * 5.0f + t * 0.31f - u * 9.0f);
-                float alpha = (0.62f * rim + 0.06f) * (1.0f - tail * tail) * ripple + 0.6f * front * front * (0.35f + 0.65f * rim);
-                alpha *= onset * (1.0f + 0.8f * flash) * (layer ? 0.38f : 1.0f);
+                float facing = le > 0 ? fabsf(n[0] * e[0] + n[1] * e[1] + n[2] * e[2]) / (ln * le) : 1.0f;
+                float rim = powf(1.0f - facing, 1.5f);
+                float fade = 1.0f - s / BOW_S;
                 float col[3];
-                aura_mix(col, cyan, blue, fminf(1.0f, tail * 1.3f));
-                if (front > 0.0f) aura_mix(col, col, white, 0.55f * front);
-                float vio = 0.5f + 0.5f * sinf(as[k] * 3.0f - t * 0.13f);
-                aura_mix(col, col, violet, 0.22f * vio * vio * tail);
-                aura_put(&a, p, col, alpha);
+                aura_mix(col, white, cyan, s / BOW_S);
+                aura_put(&a, p, col, (0.10f + 0.40f * rim) * fade * fade * onset * (1.0f + flash));
             }
             aura_quad(&a, v);
         }
     }
 
-    /* streaks: ribbons along -z that start near the shell and slide back, widest at the head, tapering to a point */
-    for (int i = 0; i < STREAKS; i++) {
-        float h0 = aura_hash(i * 3u + 1u), h1 = aura_hash(i * 3u + 2u), h2 = aura_hash(i * 3u + 3u);
-        float cycle = fmodf(t * (0.030f + 0.020f * h1) + h0, 1.0f);
-        float ang = 6.2831853f * (i + 0.5f * h2) / STREAKS;
-        float rad = 0.85f + 0.25f * h1;
-        float head = -0.15f - cycle * 0.9f;  /* from behind his body */
-        float len = (1.3f + 1.2f * h2) * (0.5f + 0.5f * onset);
-        float env = sinf(cycle * 3.1415927f) * onset;
-        float width = (0.018f + 0.022f * h0) * grow;
-        for (int sgm = 0; sgm < STREAK_SEG; sgm++) {
-            float q0 = (float)sgm / STREAK_SEG, q1 = (float)(sgm + 1) / STREAK_SEG;
-            const float qs[2] = {q0, q1};
-            float c[2][3], w[2], al[2];
-            for (int k = 0; k < 2; k++) {
-                float z = head - qs[k] * len;
-                float u = z >= 0 ? 0.32f * (1.0f - z / AURA_FRONT) : 0.32f + 0.68f * fminf(1.0f, -z / AURA_BACK);
-                float zz, r;
-                aura_profile(u, &zz, &r);
-                float rr = rad * fmaxf(r, 0.55f) * grow * (1.0f + 0.9f * qs[k]);  /* flares out behind */
-                c[k][0] = cosf(ang) * AURA_RX * rr;
-                c[k][1] = AURA_CY + sinf(ang) * AURA_RY * rr;
-                c[k][2] = z * grow;
-                w[k] = width * (1.0f - qs[k]);
-                al[k] = 0.5f * env * (1.0f - qs[k]) * fminf(1.0f, qs[k] * 6.0f + 0.2f);
-            }
-            /* ribbon side: perpendicular to the streak (z) and to the view direction */
-            float e[3] = {a.cam[0] - c[0][0], a.cam[1] - c[0][1], a.cam[2] - c[0][2]};
-            float sx = e[1], sy = -e[0];  /* (0,0,1) x e */
-            float sl = sqrtf(sx * sx + sy * sy);
-            if (sl < 1e-6f) { sx = 1; sy = 0; sl = 1; }
-            sx /= sl; sy /= sl;
-            /* seen from behind the streaks point at the camera: widen and brighten them into rays */
-            float el = sqrtf(e[0] * e[0] + e[1] * e[1] + e[2] * e[2]);
-            float endon = el > 1e-6f ? fabsf(e[2]) / el : 0.0f;
-            for (int k = 0; k < 2; k++) { w[k] *= 1.0f + 1.6f * endon; al[k] *= 1.0f + 0.5f * endon; }
-            float col[3];
-            aura_mix(col, cyan, blue, q0);
-            if (i % 4 == 1) aura_mix(col, col, white, 0.5f * (1.0f - q0));
-            if (i % 5 == 2) aura_mix(col, col, violet, 0.5f);
+    /* the glow: a soft ellipsoid round his body that is clearest in the middle and fades to nothing at its own
+     * outline (no hard bubble edge), brightest part of the falloff a little inside the silhouette */
+    for (int i = 0; i < GLOW_RINGS; i++) {
+        float v0 = 3.1415927f * i / GLOW_RINGS, v1 = 3.1415927f * (i + 1) / GLOW_RINGS;
+        for (int sd = 0; sd < GLOW_SIDES; sd++) {
+            float a0 = 6.2831853f * sd / GLOW_SIDES, a1 = 6.2831853f * (sd + 1) / GLOW_SIDES;
+            const float vs[4] = {v0, v0, v1, v1}, as[4] = {a0, a1, a1, a0};
             uint32_t v = f->nverts;
-            float p0[3] = {c[0][0] + sx * w[0], c[0][1] + sy * w[0], c[0][2]};
-            float p1[3] = {c[1][0] + sx * w[1], c[1][1] + sy * w[1], c[1][2]};
-            float p2[3] = {c[1][0] - sx * w[1], c[1][1] - sy * w[1], c[1][2]};
-            float p3[3] = {c[0][0] - sx * w[0], c[0][1] - sy * w[0], c[0][2]};
-            aura_put(&a, p0, col, al[0]); aura_put(&a, p1, col, al[1]);
-            aura_put(&a, p2, col, al[1]); aura_put(&a, p3, col, al[0]);
+            for (int k = 0; k < 4; k++) {
+                float n[3] = {sinf(vs[k]) * cosf(as[k]), sinf(vs[k]) * sinf(as[k]), cosf(vs[k])};  /* z = forward */
+                const float rad[3] = {0.52f, 0.58f, 0.78f};
+                float p[3] = {n[0] * rad[0] * grow * pulse, AURA_CY + n[1] * rad[1] * grow * pulse,
+                              (0.05f + n[2] * rad[2]) * grow * pulse};
+                float nn[3] = {n[0] / rad[0], n[1] / rad[1], n[2] / rad[2]};
+                float e[3] = {a.cam[0] - p[0], a.cam[1] - p[1], a.cam[2] - p[2]};
+                float ln = sqrtf(nn[0] * nn[0] + nn[1] * nn[1] + nn[2] * nn[2]);
+                float le = sqrtf(e[0] * e[0] + e[1] * e[1] + e[2] * e[2]);
+                float facing = le > 0 ? fabsf(nn[0] * e[0] + nn[1] * e[1] + nn[2] * e[2]) / (ln * le) : 1.0f;
+                float soft = 2.4f * (1.0f - facing) * powf(facing, 0.9f);
+                float front = n[2] > 0 ? n[2] : 0.0f;
+                float col[3];
+                aura_mix(col, blue, cyan, 0.4f + 0.6f * front);
+                aura_put(&a, p, col, 0.30f * soft * (0.7f + 0.3f * front) * onset * (1.0f + 0.6f * flash));
+            }
             aura_quad(&a, v);
         }
     }
@@ -1148,8 +1159,8 @@ void gx_draw_shoes_aura(const uint32_t* transform, uint32_t step) {
         float h0 = aura_hash(100u + i), h1 = aura_hash(200u + i), h2 = aura_hash(300u + i);
         float cycle = fmodf(t * (0.022f + 0.015f * h1) + h0, 1.0f);
         float ang = 6.2831853f * h2;
-        float p[3] = {cosf(ang) * AURA_RX * (1.05f + 0.25f * h1) * grow,
-                      AURA_CY + sinf(ang) * AURA_RY * (1.05f + 0.25f * h1) * grow,
+        float p[3] = {cosf(ang) * 0.55f * (1.05f + 0.25f * h1) * grow,
+                      AURA_CY + sinf(ang) * 0.60f * (1.05f + 0.25f * h1) * grow,
                       (AURA_FRONT * 0.3f - cycle * 1.6f) * grow};
         float e[3] = {a.cam[0] - p[0], a.cam[1] - p[1], a.cam[2] - p[2]};
         float le = sqrtf(e[0] * e[0] + e[1] * e[1] + e[2] * e[2]);
@@ -1160,8 +1171,8 @@ void gx_draw_shoes_aura(const uint32_t* transform, uint32_t step) {
         if (ul < 1e-6f) { ux[0] = 1; ux[2] = 0; ul = 1; }
         ux[0] /= ul; ux[2] /= ul;
         float uy[3] = {d[1] * ux[2], d[2] * ux[0] - d[0] * ux[2], -d[1] * ux[0]};
-        float s = 0.028f * (1.0f + h1);
-        float al = 0.9f * sinf(cycle * 3.1415927f) * onset;
+        float s = 0.016f * (1.0f + 0.5f * h1);
+        float al = 0.35f * sinf(cycle * 3.1415927f) * onset;
         const float* col = (i & 1) ? violet : white;
         uint32_t v = f->nverts;
         float q[4][3];
