@@ -12,7 +12,7 @@ Open the result with Blender's glTF importer. Keep development exports, validati
 
 ## Edit Sonic’s Shoes
 
-1. Open **Models → Gear → Sonic's Shoes** in the Windows launcher. Click **Export GLB** to save `Exports/Gear/Sonic's Shoes.glb` next to the game.
+1. Open **Models → Gear → Sonic's Shoes** in the Windows launcher. Click **Export GLB** to save `Exports/Gear/Sonic's Shoes.glb` next to the game. The pair includes the full tongue and collar. Export a fresh copy if you have an older GLB with clipped uppers.
 2. In Blender, import the file with **File → Import → glTF 2.0**. Select both shoes, switch to **Edit Mode**, and move or reshape the existing vertices. Keep both object names, both UV maps and all faces. The second UV map carries the IDs that attach edits to the original vertices. Move overlapping vertices together where the shoe material changes.
 3. Select the two shoes in Object Mode and export with **File → Export → glTF 2.0**. Set the format to **glTF Binary (.glb)** and enable **Selected Objects**. Save as `mods/My Shoe Edit/gear/Sonic's Shoes.glb` in the game folder. One GLB is enough to register the pack. Leave mesh compression off.
 4. Restart to load changes once the build has the Sonic’s Shoes replacement hook. Disable the pack in Mods and restart to restore the stock shoes.

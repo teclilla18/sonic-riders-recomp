@@ -8,7 +8,7 @@
 - Export supported skeletal motion clips and preview stage geometry and collision in Models.
 - Show the default hands in Models and keep alternate hand poses as separate hidden nodes in GLB exports.
 - Save exports under their menu names in the Exports folder next to the game and reveal the latest file from Models.
-- Export Sonic’s Shoes as a separate pair from Models and validate Blender position edits from an enabled mod pack.
+- Export Sonic’s Shoes as a separate pair from Models and validate Blender position edits from an enabled mod pack. The export includes the complete tongues and ankle collars.
 
 
 ## v0.12.1 Android No-PC downloads (2026-12-02)

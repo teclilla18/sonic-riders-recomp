@@ -2855,3 +2855,8 @@ The Models page uses the disc gear-name sprites and supports Amy’s legacy inde
 - [confirmed] The standalone shoes export includes rigid parts and foot triangles from the skinned body. Blender imported two named shoes and round-tripped position edits using a second UV map for vertex IDs.
 - [confirmed] The quiet Windows worker applied the edit to original disc-model vertex positions. Checked that disabled packs and malformed edits were skipped, that the later pack wins, and that the source, Blender edit and reapplied exports passed Khronos validation.
 - [pending] Connect the reader to the Player Entry card and race model in the Sonic’s Shoes branch.
+
+## 2026-12-05 · Complete Sonic’s Shoes geometry
+
+- [confirmed] The height cutoff omitted the upper tongue and ankle collar. The exporter and reader now use the stock knee-to-toe joint weights to select the whole pair and omit hip-weighted shins.
+- [confirmed] Compared the 488 exported triangles against the full racer for identical positions, normals, UVs and materials. The fix restores 158 triangles. Quiet launcher export, Blender edit, mod application and re-export passed with zero Khronos errors.

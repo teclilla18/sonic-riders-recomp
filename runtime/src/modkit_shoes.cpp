@@ -25,16 +25,10 @@ void rt_log(const char*, ...);
 namespace modkit {
 
 void select_sonic_shoes(Model& model) {
-    // Match the stock card's lower-body cutoff, with the board excluded.
-    float bottom = 1e9f, top = -1e9f;
-    for (const auto& mesh : model.meshes) {
-        if (mesh.gear || mesh.hidden) continue;
-        for (const auto& vertex : mesh.vertices) {
-            bottom = std::min(bottom, vertex.position[1]);
-            top = std::max(top, vertex.position[1]);
-        }
-    }
-    const float cutoff = bottom + 0.21f * (top - bottom);
+    // PS00's knees start the shoe chains. The collar and tongue share the
+    // knee weights, while triangles up the blue shins also use the hip.
+    constexpr unsigned knee[] = {61, 66};
+    constexpr unsigned knee_to_toe = 3;
     std::vector<Mesh> shoes;
     unsigned sides = 0;
     for (const auto& mesh : model.meshes) {
@@ -45,9 +39,20 @@ void select_sonic_shoes(Model& model) {
         half[1].shoe_side = 'R';
         for (size_t i = 0; i + 2 < mesh.vertices.size(); i += 3) {
             auto tri = std::span(mesh.vertices).subspan(i, 3);
-            if (std::ranges::any_of(tri, [=](const Vertex& v) { return v.position[1] > cutoff; })) continue;
-            const unsigned side = tri[0].position[0] + tri[1].position[0] + tri[2].position[0] < 0;
-            half[side].vertices.insert(half[side].vertices.end(), tri.begin(), tri.end());
+            for (unsigned side = 0; side < std::size(half); ++side) {
+                const unsigned first = knee[side], last = first + knee_to_toe;
+                const bool attached_to_shoe = std::ranges::all_of(tri, [=](const Vertex& vertex) {
+                    bool attached = false;
+                    for (size_t k = 0; k < vertex.weights.size(); ++k) {
+                        if (vertex.weights[k] <= 0) continue;
+                        if (vertex.joints[k] < first || vertex.joints[k] > last) return false;
+                        attached = true;
+                    }
+                    return attached;
+                });
+                if (attached_to_shoe)
+                    half[side].vertices.insert(half[side].vertices.end(), tri.begin(), tri.end());
+            }
         }
         for (unsigned i = 0; i < 2; ++i) {
             if (half[i].vertices.empty()) continue;
