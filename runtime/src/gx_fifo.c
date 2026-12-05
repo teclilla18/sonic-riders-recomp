@@ -815,18 +815,19 @@ void gx_pipe_idle(void) { pipe_flush(); }
 /* Queue a host presentation register in order with the guest's GX commands.
  * The guest FIFO RAM and write pointer receive only the original command bytes. */
 static void gx_presentation_tag(uint8_t reg, unsigned tag) {
-    const uint8_t marker[] = {0x10, 0, 0, 0x10, reg, 0, 0, 0, (uint8_t)tag};
+    const uint8_t marker[] = {0x10, 0, 0, 0x10, reg, (uint8_t)(tag >> 24), (uint8_t)(tag >> 16),
+                              (uint8_t)(tag >> 8), (uint8_t)tag};
     pipe_flush();
     gp_submit(marker, sizeof marker);
 }
 
 void gx_solo_hud_tag(unsigned tag) { gx_presentation_tag(GX_XR_HUD_SEAT, tag); }
 void gx_shared_standings(unsigned active) { gx_presentation_tag(GX_XR_STANDINGS, active); }
-void gx_shadow_colors(int active) {
-    static int previous;
-    if (active == previous) return;
-    previous = active;
-    gx_presentation_tag(GX_XR_SHADOW_COLORS, (unsigned)active);
+void gx_shadow_colors(uint32_t object) {
+    static uint32_t previous;
+    if (object == previous) return;
+    previous = object;
+    gx_presentation_tag(GX_XR_SHADOW_COLORS, object);
 }
 
 void gx_entry_preview(unsigned active) {

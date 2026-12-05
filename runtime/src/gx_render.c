@@ -219,11 +219,13 @@ static void push_state(void) {
         uint32_t shadow_xf[sizeof g_gx.xf_reg / sizeof *xf];
         if (xf[GX_XR_SHADOW_COLORS]) {
             memcpy(shadow_xf, xf, sizeof shadow_xf);
-            /* Raise the base brightness of the generated model's neutral material.
-             * Native lights still shade the surfaces and the alpha channel is preserved. */
+            /* Keep the native lighting and alpha on the generated model. The lens
+             * material reaches GX as teal with 70% opacity. */
             for (int channel = 0x0C; channel <= 0x0D; channel++) {
-                if (shadow_xf[channel] >> 8 == 0xC0C0C0u)
-                    shadow_xf[channel] = 0xF5F5F500u | (shadow_xf[channel] & 255u);
+                if (xf[channel] >> 8 == 0xC0C0C0u)
+                    shadow_xf[channel] = 0xF5F5F500u | (xf[channel] & 255u);
+                else if (xf[channel] == 0x009678B2u)
+                    shadow_xf[channel] = 0x1E8C3AB2u;
             }
             xf = shadow_xf;
         }
@@ -831,6 +833,76 @@ static void pe_record(uint32_t cmd, const GxVertex* v, uint32_t count) {
     g_pe = grow(g_pe, &g_cap_pe, g_npe + 1, sizeof *g_pe);
     g_pe[g_npe++] = (PeDraw){cmd, count, x, y};
 }
+/* The skinned array preserves the original GNO position indices. Match its
+ * original list by the unskinned TEX0 array, which both lists share. Rigid
+ * meshes already draw from their original position arrays (including cuffs). */
+static uint32_t shadow_bind_positions(uint32_t obj, const FastPlan* fp, uint32_t* count) {
+    if (fp->pos.type < 2 || fp->pos.stride != 12 || fp->tex[0].type < 2 ||
+        obj < 0x80000000u || obj > 0x80000000u + GUEST_RAM_SIZE - 0x20u)
+        return 0;
+    uint32_t lists = ld32(obj + 0x18);
+    uint32_t table = ld32(obj + 0x1C) & PPC_PHYS_MASK;
+    if (!table || table >= GUEST_RAM_SIZE || lists > (GUEST_RAM_SIZE - table) / 8u)
+        return 0;
+    for (uint32_t i = 0; i < lists; i++) {
+        const uint8_t* entry = mem_phys(table + i * 8u);
+        uint32_t list = rd32(entry + 4) & PPC_PHYS_MASK;
+        if (rd32(entry) != 1 || !list || list > GUEST_RAM_SIZE - 0x20u) continue;
+        const uint8_t* desc = mem_phys(list);
+        if ((rd32(desc + 0x1C) & PPC_PHYS_MASK) != fp->tex[0].base) continue;
+        uint32_t format_count = rd32(desc);
+        uint32_t pos = rd32(desc + 4) & PPC_PHYS_MASK;
+        *count = format_count & 0xFFFFu;
+        if ((format_count >> 16) == 1 && pos && pos != fp->pos.base &&
+            pos < GUEST_RAM_SIZE && *count <= (GUEST_RAM_SIZE - pos) / 12u)
+            return pos;
+    }
+    return 0;
+}
+
+static void shadow_shoe_uvs(GxFrame* f, uint32_t* indices, uint32_t count, const FastPlan* fp,
+                           const uint8_t* stream, uint32_t stride, uint32_t* next_vertex) {
+    uint32_t bind_count;
+    uint32_t bind = shadow_bind_positions(g_gx.xf_reg[GX_XR_SHADOW_COLORS], fp, &bind_count);
+    if (!bind) return;
+
+    gx_decode_sync();
+    const uint32_t first = f->nverts;
+    unsigned pos_offset = fp->pnmtx_direct;
+    for (int i = 0; i < 8; i++) pos_offset += fp->tmtx_direct[i];
+
+    for (uint32_t i = 0; i < count; i += 3) {
+        int shoe = 1;
+        for (int corner = 0; corner < 3; corner++) {
+            uint32_t vertex = indices[i + corner];
+            const GxVertex* v = &f->verts[vertex];
+            const uint8_t* src = stream + stride * (vertex - first) + pos_offset;
+            uint32_t idx = fp->pos.type == 2 ? src[0] : rd16(src);
+            float u = v->tex[0][0] * SHADOW_ATLAS_SIZE;
+            float t = v->tex[0][1] * SHADOW_ATLAS_SIZE;
+            /* The gap between the shoe upper and leg in the bind mesh straddles 0.30. */
+            if (!(u >= 0 && u < SHADOW_SWATCH_SIZE && t >= SHADOW_FUR_Y &&
+                  t < SHADOW_FUR_Y + SHADOW_SWATCH_SIZE && idx < bind_count &&
+                  rdf(mem_phys(bind + 12u * idx + 4u)) < 0.30f)) {
+                shoe = 0;
+                break;
+            }
+        }
+        if (!shoe) continue;
+
+        /* A strip can share a corner between shoe and leg triangles. Remap
+         * whole triangles so the sampler never interpolates across the atlas. */
+        f->verts = grow(f->verts, &f->cap_verts, *next_vertex + 3, sizeof(GxVertex));
+        for (int corner = 0; corner < 3; corner++) {
+            GxVertex* v = &f->verts[*next_vertex];
+            *v = f->verts[indices[i + corner]];
+            v->tex[0][0] = (SHADOW_SHOE_X + 4.0f) / SHADOW_ATLAS_SIZE;
+            v->tex[0][1] = (SHADOW_SHOE_Y + 4.0f) / SHADOW_ATLAS_SIZE;
+            indices[i + corner] = (*next_vertex)++;
+        }
+    }
+}
+
 static void draw_impl(int prim, int vat, uint32_t count, const uint8_t* vertices, uint32_t vertex_size) {
     if (!count) return;
     if (g_state_dirty) {
@@ -950,13 +1022,20 @@ static void draw_impl(int prim, int vat, uint32_t count, const uint8_t* vertices
             b->copy[0] = (uint32_t)bs; b->copy[1] = (uint32_t)bd; b->copy[2] = bw; b->copy[3] = bh;
         }
     }
+    uint32_t next_vertex = v0 + count;
+    if (kind == GXP_TRIANGLES && g_gx.xf_reg[GX_XR_SHADOW_COLORS]) {
+        uint32_t order = g_gx.bp[0x28];
+        GxTexture* texture = gx_texture_get(tc.tex[order & 7]);
+        if ((order & 0x78u) == 0x40u && texture && texture->shadow_atlas)
+            shadow_shoe_uvs(f, o, k, &fplan, vertices, vertex_size, &next_vertex);
+    }
     GxCmd* c = push_cmd(GXC_DRAW);
     c->prim = (uint8_t)kind;
     c->a = f->nidx;
     c->b = k;
     memcpy(c->tex, tc.tex, sizeof c->tex);
     if (pe) pe_record((uint32_t)(c - f->cmds), &f->verts[f->nverts], count);
-    f->nverts += count;
+    f->nverts = next_vertex;
     f->nidx += k;
     g_verts_total += count;
 }

@@ -9,7 +9,7 @@
 extern "C" {
 #endif
 
-#define GX_XR_SHADOW_COLORS 0x78 /* disc-derived Super Shadow material variant */
+#define GX_XR_SHADOW_COLORS 0x77 /* guest object address for the generated Super Shadow variant */
 #define GX_XR_STANDINGS 0x79 /* native shared final results table */
 #define GX_XR_ENTRY_PREVIEW 0x7A /* Player Entry character or board in a menu card */
 #define GX_XR_HUD_SEAT 0x7B   /* host FIFO marker: 0 outside the personal solo HUD, else seat + 1 */
@@ -76,12 +76,17 @@ typedef struct GxCmd {
 } GxCmd;
 
 /* a decoded texture, created on the guest side, uploaded by the backend */
+/* Swatches in the generated Shadow atlas, in texels. */
+enum { SHADOW_ATLAS_SIZE = 128, SHADOW_FUR_Y = 96, SHADOW_SWATCH_SIZE = 8,
+       SHADOW_SHOE_X = 44, SHADOW_SHOE_Y = 64 };
+
 typedef struct GxTexture {
     int id;
     uint32_t width, height;
     uint8_t* rgba;            /* width*height*4, owned by the cache; NULL for EFB-copy targets */
     int is_copy;              /* render target filled by an EFB copy */
     int is_replacement;       /* texture pack replacement */
+    int shadow_atlas;         /* carries the generated Super Shadow swatches */
     uint32_t gen;             /* bumped when the pixels change (backend re-uploads) */
 } GxTexture;
 

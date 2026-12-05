@@ -2997,3 +2997,7 @@ The sprint now holds the sole flat through mid-stance and tucks the recovering h
 - [confirmed, visual PC check] The icon's single winding test clipped visible heel surfaces even though
   both shoe textures decoded. Taking the nearest surface for either winding restored those surfaces. A
   closer shoe stagger and aligned toes make the pair read at the stock skate cards' three-quarter angle.
+
+## 2026-12-05 - Super Shadow colours
+
+- [confirmed, Windows Player Entry and Metal City] The shoe uppers shared the texture swatch used by the fur. The generated model now uses bind-pose height to direct the shoe triangles to a charcoal swatch. Iris shading and the goggle lens material were updated independently.

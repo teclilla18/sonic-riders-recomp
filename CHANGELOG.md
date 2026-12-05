@@ -1,5 +1,9 @@
 # Changelog
 
+## Super Shadow (unreleased PC branch)
+
+- Super Shadow's generated model uses warm cream-gold fur, charcoal shoe uppers, deep crimson eyes and emerald goggle lenses.
+
 ## Sonic's Shoes (unreleased PC branch)
 
 - Equipped Shoes hold Sonic at the start until GO, then let him run or boost immediately.
