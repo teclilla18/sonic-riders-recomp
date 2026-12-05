@@ -3010,3 +3010,4 @@ The sprint now holds the sole flat through mid-stance and tucks the recovering h
 
 - Authored a steadier hover with fixed bind lengths, deliberate arm and skate placement, and speed-dependent flight. Boost eases the skates into a staggered pose and adds a gold aura and heel sparks.
 - The pre-countdown flyover uses the native board animation. A direct switch to the skate motion archive crashed during race loading.
+- A live Frontiers flight reference informed raised gloves and lowered toes at hover, an earlier arm sweep as acceleration starts, and a tighter leg tuck at speed.

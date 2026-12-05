@@ -845,12 +845,15 @@ void rr_shadow_flight_apply(const RrSkel* sk, RrPose* p) {
     bind_pose(&g);
     bind_offsets(&g);
     for (int bone = 0; bone < N_BODY; bone++) keep_game(&g, bone);
-    p->t[N_BODY][1] = (sk->menu ? p->t[N_BODY][1] + 0.04f : 0.15f) + bob - 0.035f * boost;
+    /* Lift the body as the idle toes point down, then settle towards the track at speed. */
+    float hover_clearance = 0.055f * (1.0f - travel);
+    p->t[N_BODY][1] = (sk->menu ? p->t[N_BODY][1] + 0.04f : 0.15f) +
+                      hover_clearance + bob - 0.035f * boost;
     static const float side[3] = {1, 0, 0};
     float lean[4], gaze[4], toe[4];
-    rr_q_axis(lean, side, RAD(-3.0f + 30.0f * travel + 13.0f * thrust + 20.0f * boost));
-    rr_q_axis(gaze, side, RAD(2.0f - 22.0f * travel - 10.0f * thrust - 15.0f * boost));
-    rr_q_axis(toe, side, RAD(8.0f + 13.0f * travel + 9.0f * boost));
+    rr_q_axis(lean, side, RAD(-4.0f + 34.0f * travel + 15.0f * thrust + 16.0f * boost));
+    rr_q_axis(gaze, side, RAD(5.0f - 25.0f * travel - 11.0f * thrust - 14.0f * boost));
+    rr_q_axis(toe, side, RAD(29.0f - 9.0f * travel + 10.0f * boost));
     rest_with(&g, N_BODY, lean);
     for (int bone = N_PELVIS; bone <= N_HEAD; bone++)
         rest_with(&g, bone, bone == N_HEAD ? gaze : NULL);
@@ -859,12 +862,13 @@ void rr_shadow_flight_apply(const RrSkel* sk, RrPose* p) {
         int clavicle = limb ? N_ARM_B : N_ARM_A;
         int shoulder = clavicle + 1;
         float out = g.rp[shoulder][0] < g.rp[N_CHEST][0] ? -1.0f : 1.0f;
-        float upper[3] = {out * (0.48f - 0.12f * travel + 0.14f * boost),
+        /* Bent elbows keep the gloves beside the waist at idle. Thrust leads the sweep into flight. */
+        float upper[3] = {out * (0.46f - 0.10f * travel + 0.14f * boost),
                           -1.0f + 0.72f * travel + 0.16f * boost,
-                          -0.10f - 0.78f * travel - 0.35f * thrust};
+                          -0.23f - 0.65f * travel - 0.51f * thrust};
         float fore[3] = {out * (0.20f + 0.18f * boost),
-                         -1.0f + 0.67f * travel + 0.23f * boost,
-                         0.55f - 1.48f * travel - 0.39f * thrust - 0.37f * boost};
+                         -0.57f + 0.24f * travel + 0.23f * boost,
+                         0.66f - 1.59f * travel - 0.79f * thrust - 0.37f * boost};
         rest_with(&g, clavicle, NULL);
         aim(&g, shoulder, shoulder + 1, upper, NULL);
         aim(&g, shoulder + 1, shoulder + 2, fore, NULL);
@@ -876,7 +880,7 @@ void rr_shadow_flight_apply(const RrSkel* sk, RrPose* p) {
         float trail = (limb ? 0.12f : 0.59f) * boost;
         float thigh[3] = {out * 0.22f, -1.0f + 0.34f * travel,
                           (limb ? 0.13f : -0.07f) - 0.44f * travel - 0.18f * thrust - trail};
-        float shin[3] = {out * 0.08f, -1.0f + 0.47f * travel + 0.77f * trail,
+        float shin[3] = {out * 0.08f, -1.0f + 0.56f * travel + 0.69f * trail,
                          (limb ? -0.12f : -0.27f) - 0.42f * travel - 0.21f * thrust - trail};
         aim(&g, hip, hip + 1, thigh, NULL);
         aim(&g, hip + 1, hip + 2, shin, NULL);

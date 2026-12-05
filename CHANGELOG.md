@@ -4,7 +4,7 @@
 
 - Super Shadow's generated model uses warm cream-gold fur, charcoal shoe uppers, deep crimson eyes and emerald goggle lenses. Its wrist cuffs have charcoal panels and the muzzle is apricot cream.
 
-- Super Shadow settles into a steadier hover, leans into acceleration and tucks into a faster flight pose. Boost adds a lifted trailing skate, a gold aura and heel sparks.
+- Super Shadow hovers with bent elbows and lowered toes, leans into acceleration and tucks into a faster flight pose. Boost adds a lifted trailing skate, a gold aura and heel sparks.
 
 ## Sonic's Shoes (unreleased PC branch)
 
