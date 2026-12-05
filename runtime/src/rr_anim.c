@@ -410,6 +410,67 @@ static void build_pose(int ri, int anim, int hide_from) {
  * running style (rr_run.c, menu mode: standing while the shoes are highlighted, the full-speed arms-back run once
  * they are confirmed) instead of the gear type's motion (the skating preview). A menu model is drawn only here, so
  * writing guest RAM is safe; never in an online session. The game's local pose is recovered from its matrices. */
+/* Player Entry camera (2026-12-05): the card draws the model with matrices V * node * inverse bind, written straight
+ * to the GPU (gx_fifo.c collects them while GX_XR_ENTRY_PREVIEW is on). V (the card's view and placement; the game's
+ * node 0 is the identity) is the one matrix that explains them from the node matrices we wrote the frame before.
+ * Measured once per card and re-checked every second; the game thread reads what the GPU side collected. */
+extern uint32_t g_ep_mtx[32][12];
+extern volatile int g_ep_n;
+static Mtx g_entry_prev[4][RR_MAX_NODES], g_entry_view[4];
+static int g_entry_prev_n[4], g_entry_view_ok[4];
+static void entry_view_measure(unsigned player, int n, const Mtx base) {
+    static unsigned frames[4];
+    (void)base;
+    int nm = g_ep_n;
+    if (nm > 32) nm = 32;
+    if (g_entry_prev_n[player] != n || nm < 4 || (g_entry_view_ok[player] && frames[player]++ % 60)) { g_ep_n = 0; return; }
+    static Mtx M[32], W[RR_MAX_NODES];
+    static int wv[RR_MAX_NODES];
+    for (int a = 0; a < nm; a++) memcpy(M[a], g_ep_mtx[a], sizeof(Mtx));
+    g_ep_n = 0;
+    for (int i = 0; i < n; i++) {
+        wv[i] = 0;
+        if (g_nodes.pal[i] < 0) continue;
+        Mtx ib;
+        m_load(ib, g_nodes.node_ea[i] + 0x30u);
+        if (g_nodes.flags[i] & 8u) memcpy(W[i], g_entry_prev[player][i], sizeof(Mtx));
+        else m_mul(W[i], g_entry_prev[player][i], ib);
+        wv[i] = 1;
+    }
+    int bestc = 0;
+    Mtx best;
+    for (int a0 = 0; a0 < nm && bestc < nm / 2; a0++) {  /* anchor: a GPU matrix (hidden nodes are scaled to zero) */
+        for (int i = 0; i < n; i++) {
+            if (!wv[i]) continue;
+            Mtx wi, V;
+            if (!m_inv(wi, W[i])) continue;
+            m_mul(V, M[a0], wi);
+            int cnt = 0;
+            for (int a = 0; a < nm; a++) {
+                if (a == a0) continue;
+                for (int j = 0; j < n; j++) {
+                    if (!wv[j]) continue;
+                    Mtx f;
+                    m_mul(f, V, W[j]);
+                    float e = 0;
+                    for (int r = 0; r < 3; r++)
+                        for (int k = 0; k < 4; k++) e = fmaxf(e, fabsf(f[r][k] - M[a][r][k]));
+                    if (e < 2e-3f * (1.0f + fabsf(M[a][2][3]))) { cnt++; break; }
+                }
+            }
+            if (cnt > bestc) { bestc = cnt; memcpy(best, V, sizeof best); }
+        }
+    }
+    if (bestc * 2 >= nm - 1 && bestc >= 3 && fabsf(best[0][0] * best[0][0] + best[1][0] * best[1][0] + best[2][0] * best[2][0] - 1.0f) < 0.05f) {
+        memcpy(g_entry_view[player], best, sizeof best);
+        if (!g_entry_view_ok[player] || getenv("SR_ENTRYCAM"))
+            rt_log("[entrycam] P%u card view: %d of %d matrices; model x(%.3f %.3f %.3f) y(%.3f %.3f %.3f) z(%.3f %.3f %.3f) at (%.3f %.3f %.3f)",
+                   player + 1, bestc, nm - 1, best[0][0], best[1][0], best[2][0], best[0][1], best[1][1], best[2][1], best[0][2],
+                   best[1][2], best[2][2], best[0][3], best[1][3], best[2][3]);
+        g_entry_view_ok[player] = 1;
+    }
+}
+
 int shoes_menu_confirmed(unsigned player);
 void rr_anim_menu(uint32_t player, uint32_t matlist, uint32_t obj) {
     env_init();
@@ -457,6 +518,9 @@ void rr_anim_menu(uint32_t player, uint32_t matlist, uint32_t obj) {
         sk.has_rest[i] = m_inv(sk.rest[i], ib);
         memcpy(sk.game[i], g_gw[i], sizeof(Mtx));
     }
+    entry_view_measure(player, n, base);
+    sk.has_view = g_entry_view_ok[player];
+    if (sk.has_view) memcpy(sk.view, g_entry_view[player], sizeof sk.view);
     g_pose = g_game_pose;
     if (shadow) {
         rr_shadow_flight_apply(&sk, &g_pose);
@@ -465,6 +529,8 @@ void rr_anim_menu(uint32_t player, uint32_t matlist, uint32_t obj) {
         return;
     }
     world(g_mw, &g_nodes, &g_pose, base, matlist);
+    memcpy(g_entry_prev[player], g_mw, sizeof(Mtx) * (size_t)n);
+    g_entry_prev_n[player] = n;
     for (int i = 0; i < n; i++)
         for (int r = 0; r < 3; r++)
             for (int k = 0; k < 4; k++) {

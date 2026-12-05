@@ -973,10 +973,183 @@ static void menu_fit(const RrSkel* sk, RrPose* p) {
     p->t[0][2] += hp[2][3] - (p->t[0][2] + rot[2]);
 }
 
+/* Player Entry, Shoes confirmed (user reference 2026-12-05: a four-point sprinter's set position, facing the viewer).
+ * A dedicated pose: every bone is set here, nothing of the game's skating preview motion is kept.
+ * Model space: +y up, +z forward (the toes), leg A / arm A on one side of x. Ground = y 0 (the soles).
+ * Feet nearly side by side under the hips, knees bent forward; the torso leans until the arms, almost straight,
+ * reach hands planted wide outside the shoes; the head is upright so the face looks forward. The root then turns
+ * the whole model so its forward axis points at the card's camera, seen from slightly above (sk->view, measured
+ * from the matrices the card sends to the GPU). */
+static void shoes_menu_stance(const RrSkel* sk, RrPose* p) {
+    static Rig g;
+    g.sk = sk;
+    g.p = p;
+    bind_pose(&g);
+    bind_offsets(&g);
+    static const float side[3] = {1, 0, 0}, ident[4] = {0, 0, 0, 1};
+    const float leg_l1 = rr_len3(p->t[N_LEG_A + 1]), leg_l2 = rr_len3(p->t[N_LEG_A + 2]);
+    const float leg = leg_l1 + leg_l2, ankle_h = g.rp[N_LEG_A + 2][1];
+    const float arm = rr_len3(p->t[N_ARM_A + 2]) + rr_len3(p->t[N_ARM_A + 3]);
+    /* root and gear nodes: identity (the root is turned to the camera at the end) */
+    memset(p->t[0], 0, 12);
+    memcpy(p->q[0], ident, 16);
+    place(&g, 0, ident);
+    for (int b = 1; b < N_BODY; b++) rest_with(&g, b, NULL);
+    p->s[N_GEAR][0] = p->s[N_GEAR][1] = p->s[N_GEAR][2] = 0.0f;  /* no gear (the Shoes) */
+    /* hips low and a little behind the feet */
+    const float hip_y = ankle_h + 0.40f * leg, hip_z = -0.15f * leg;
+    float hands[2][3], lean_deg = 40.0f;
+    for (int pass = 0; pass < 2; pass++) {
+        float lean[4];
+        rr_q_axis(lean, side, RAD(lean_deg));
+        p->t[N_BODY][0] = 0;
+        p->t[N_BODY][1] = hip_y - (g.rp[N_PELVIS][1] - g.rp[N_BODY][1]);
+        p->t[N_BODY][2] = hip_z;
+        rest_with(&g, N_BODY, lean);
+        for (int b = N_PELVIS; b < N_HEAD; b++) rest_with(&g, b, NULL);
+        if (pass) break;
+        /* the lean at which the shoulders sit 0.94 arm lengths from the planted hands (nearly straight arms) */
+        float best = 1e9f;
+        for (float d = 10.0f; d <= 55.0f; d += 1.0f) {  /* above ~55 deg the chest leaves the front view */
+            float q[4];
+            rr_q_axis(q, side, RAD(d));
+            p->t[N_BODY][1] = hip_y - (g.rp[N_PELVIS][1] - g.rp[N_BODY][1]);
+            p->t[N_BODY][2] = hip_z;
+            rest_with(&g, N_BODY, q);
+            for (int b = N_PELVIS; b < N_HEAD; b++) rest_with(&g, b, NULL);
+            float err = 0;
+            for (int l = 0; l < 2; l++) {
+                int sh = (l ? N_ARM_B : N_ARM_A) + 1;
+                rest_with(&g, sh - 1, NULL);
+                rest_with(&g, sh, NULL);
+                float sgn = g.wp[sh][0] >= g.wp[N_CHEST][0] ? 1.0f : -1.0f;
+                float h[3] = {sgn * 0.62f * leg, 0.035f * leg, 0.55f * leg};
+                float v[3] = {h[0] - g.wp[sh][0], h[1] - g.wp[sh][1], h[2] - g.wp[sh][2]};
+                err += fabsf(rr_len3(v) - 0.94f * arm);
+            }
+            if (err < best) { best = err; lean_deg = d; }
+        }
+    }
+    /* head upright, face forward (no turn of its own), lifted towards the camera */
+    {
+        float tilt[4], hq[4];
+        rr_q_axis(tilt, side, RAD(-12.0f));  /* chin up to the camera, which sits above his horizon */
+        rr_q_mul(hq, tilt, g.rq[N_HEAD]);
+        rr_q_norm(hq);
+        place_world(&g, N_HEAD, hq);
+    }
+    /* arms: shoulder to the planted hand, elbow giving slightly outward and back */
+    for (int l = 0; l < 2; l++) {
+        int c0 = l ? N_ARM_B : N_ARM_A;
+        rest_with(&g, c0, NULL);
+        rest_with(&g, c0 + 1, NULL);
+        float sgn = g.wp[c0 + 1][0] >= g.wp[N_CHEST][0] ? 1.0f : -1.0f;
+        float* h = hands[l];
+        h[0] = sgn * 0.62f * leg;
+        h[1] = 0.035f * leg;
+        h[2] = 0.55f * leg;
+        float l1 = rr_len3(p->t[c0 + 2]), l2 = rr_len3(p->t[c0 + 3]);
+        float sh[3] = {g.wp[c0 + 1][0], g.wp[c0 + 1][1], g.wp[c0 + 1][2]}, elbow[3];
+        float pole[3] = {sgn, 0.0f, -0.6f};
+        ik_knee(sh, h, l1, l2, pole, elbow);
+        float du[3], df[3];
+        for (int i = 0; i < 3; i++) { du[i] = elbow[i] - sh[i]; df[i] = h[i] - elbow[i]; }
+        aim(&g, c0 + 1, c0 + 2, du, NULL);
+        aim(&g, c0 + 2, c0 + 3, df, NULL);
+        /* glove flat: the wrist's x axis (the glove's length) forward and out, back of the hand up */
+        static const float xaxis[3] = {1, 0, 0};
+        float fd[3], want[3] = {sgn * 0.45f, -0.08f, 0.89f}, sw[4], flat[4];
+        rr_q_rotate(fd, g.rq[c0 + 3], xaxis);
+        rr_norm3(want);
+        rr_q_from_to(sw, fd, want);
+        rr_q_mul(flat, sw, g.rq[c0 + 3]);  /* no extra roll: the bind glove's palm side then faces the track */
+        rr_q_norm(flat);
+        place_world(&g, c0 + 3, flat);
+        for (int f = c0 + 4; f <= c0 + 9; f++) rest_with(&g, f, NULL);
+    }
+    /* legs: ankles nearly side by side (A a little ahead), knees forward and slightly out, shoes flat, toes forward */
+    for (int l = 0; l < 2; l++) {
+        int h0 = l ? N_LEG_B : N_LEG_A;
+        float sgn = g.rp[h0][0] >= g.rp[N_PELVIS][0] ? 1.0f : -1.0f;
+        float a[3] = {sgn * 0.30f * leg, ankle_h, (l ? -0.10f : 0.08f) * leg}, knee[3];
+        float hp[3] = {g.wp[h0][0], g.wp[h0][1], g.wp[h0][2]};
+        float pole[3] = {sgn * 0.35f, 0.0f, 1.0f};
+        ik_knee(hp, a, leg_l1, leg_l2, pole, knee);
+        float dt[3], ds[3];
+        for (int i = 0; i < 3; i++) { dt[i] = knee[i] - hp[i]; ds[i] = a[i] - knee[i]; }
+        aim(&g, h0, h0 + 1, dt, NULL);
+        aim(&g, h0 + 1, h0 + 2, ds, NULL);
+        /* the bind shoe points out to the side: turn it about y until the toe points straight ahead */
+        float toe[3], fwd[3] = {0, 0, 1}, yaw[4], foot[4];
+        for (int i = 0; i < 3; i++) toe[i] = g.rp[h0 + 4][i] - g.rp[h0 + 2][i];
+        toe[1] = 0;
+        if (rr_len3(toe) > 1e-5f) { rr_norm3(toe); rr_q_from_to(yaw, toe, fwd); }
+        else memcpy(yaw, ident, 16);
+        rr_q_mul(foot, yaw, g.rq[h0 + 2]);
+        rr_q_norm(foot);
+        place_world(&g, h0 + 2, foot);
+        rest_with(&g, h0 + 3, NULL);
+        rest_with(&g, h0 + 4, NULL);
+    }
+    /* any other node (the gear, accessories): bind pose under its parent */
+    for (int b = N_HEAD + 1; b < sk->n; b++) {
+        if ((b >= N_ARM_A && b <= N_ARM_A + 9) || (b >= N_ARM_B && b <= N_ARM_B + 9) ||
+            (b >= N_LEG_A && b <= N_LEG_A + 4) || (b >= N_LEG_B && b <= N_LEG_B + 4)) continue;
+        int par = sk->parent[b];
+        if (par >= 0 && par < b) rest_with(&g, b, NULL);
+    }
+    /* the root: forward towards the card's camera, the camera 12 degrees above his horizon, no roll */
+    if (sk->has_view) {
+        const float (*V)[4] = sk->view;
+        float pos[3] = {V[0][3], V[1][3], V[2][3]}, d[3] = {-pos[0], -pos[1], -pos[2]};
+        rr_norm3(d);
+        float cu[3] = {0, 1, 0}, u0[3];
+        float k = rr_dot(cu, d);
+        for (int i = 0; i < 3; i++) u0[i] = cu[i] - k * d[i];
+        rr_norm3(u0);
+        float az = 0.0f, el = 12.0f;  /* SR_ENTRYCAM_ORBIT=<azimuth>,<elevation> degrees: test views of the same pose */
+        const char* ev = getenv("SR_ENTRYCAM_ORBIT");
+        if (ev) sscanf(ev, "%f,%f", &az, &el);
+        const float e = RAD(el);
+        float f[3], u[3], x[3];
+        for (int i = 0; i < 3; i++) {
+            f[i] = cosf(e) * d[i] - sinf(e) * u0[i];
+            u[i] = sinf(e) * d[i] + cosf(e) * u0[i];
+        }
+        rr_cross(x, u, f);  /* model x = y cross z */
+        if (az != 0.0f) {  /* turn the model about its own up axis: the camera seen from his side */
+            float q[4], f2[3], x2[3];
+            rr_q_axis(q, u, RAD(az));
+            rr_q_rotate(f2, q, f);
+            rr_q_rotate(x2, q, x);
+            memcpy(f, f2, 12);
+            memcpy(x, x2, 12);
+        }
+        /* R_root = R_V^T * R_des (columns of R_des: x, u, f in view space) */
+        RrMtx R;
+        for (int r = 0; r < 3; r++)
+            for (int c = 0; c < 3; c++) {
+                const float* col = c == 0 ? x : c == 1 ? u : f;
+                R[r][c] = V[0][r] * col[0] + V[1][r] * col[1] + V[2][r] * col[2];
+            }
+        R[0][3] = R[1][3] = R[2][3] = 0;
+        rr_q_from_m(p->q[0], R);
+        rr_q_norm(p->q[0]);
+        /* the crouch is lower than the stock rider on his board: lift it along the camera's up so it sits in the card
+         * where the stock model's body sits (model units, measured in the card) */
+        const float lift = 0.30f;
+        for (int i = 0; i < 3; i++) p->t[0][i] = (V[0][i] * u0[0] + V[1][i] * u0[1] + V[2][i] * u0[2]) * lift;
+    }
+}
+
 int rr_run_apply(const RrSkel* sk, RrPose* p) {
     env_init();
     tune_poll();
     if (!g_env || !has_rider_rig(sk) || sk->index < 0 || sk->index >= 8) return 0;
+    if (sk->menu == 2) {  /* confirmed in Player Entry: the dedicated set position */
+        shoes_menu_stance(sk, p);
+        return 1;
+    }
     static Rig g;
     g.sk = sk;
     g.p = p;
@@ -1062,7 +1235,7 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
          * jump onto the gear. Ready stance from T.ready_step until the start run. */
         float rd = rstate == 1 && anim == 66 &&
                    (shoes ? shoes_countdown_active() : st->race_scene && (float)step >= T.ready_step) ? 1.0f : 0.0f;
-        if (sk->menu == 2 || (sk->menu && g_menu_ready)) rd = 1.0f;  /* confirmed in Player Entry: the start stance */
+        if (sk->menu && g_menu_ready) rd = 1.0f;  /* SR_RRRUN_MENUREADY=1: the countdown stance in Player Entry (tests) */
         st->ready += (rd - st->ready) * (rd > st->ready ? 0.10f : 0.30f);
         st->idle_t += 1.0f / 60.0f;
         if (st->idle_t > 1000.0f) st->idle_t -= 1000.0f;
@@ -1267,12 +1440,8 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
                 rr_norm3(want);
                 rr_q_from_to(sw, fd, want);
                 rr_q_mul(flat, sw, g.rq[c0 + 3]);
-                {   /* palm down, fingers spread: a half turn about the glove line (rolls 0/90/180/270 compared in Player Entry) */
-                    float r[4], t[4];
-                    rr_q_axis(r, want, RAD(180.0f));
-                    rr_q_mul(t, r, flat);
-                    memcpy(flat, t, 16);
-                }
+                /* no roll about the glove line: the bind glove's palm side then faces the track (a half turn showed
+                 * the palm up: top-down renders put the thumb on the outside) */
                 float dot = 0;
                 for (int i = 0; i < 4; i++) dot += flat[i] * g.wq[c0 + 3][i];
                 for (int i = 0; i < 4; i++)
@@ -1379,9 +1548,6 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
     }
     if (sk->menu) menu_fit(sk, p);
     float yaw = g_yaw;
-    /* confirmed in Player Entry: the start stance turned to face the camera (user picture 2026-12-05; -30 deg was
-     * straight on in the card, tested at -90/-60/-30/-10) */
-    if (sk->menu == 2 && yaw == 0.0f && !g_yaws) yaw = -30.0f;
     if (g_yaws) key_eval(g_yaws, 1, &yaw);
     if (yaw != 0.0f) rr_q_axis(p->q[0], up, RAD(yaw));  /* SR_RRRUN_YAW: the finished pose turned (tests) */
     return 1;

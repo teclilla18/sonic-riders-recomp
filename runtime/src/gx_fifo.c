@@ -24,6 +24,8 @@
 #include "gx_render.h"
 #include "runtime.h"
 #include "rr_anim.h"
+uint32_t g_ep_mtx[32][12];  /* Player Entry model matrices sent to the GPU (rr_anim.c entry_view_measure) */
+volatile int g_ep_n;
 
 #define OS_INTERRUPT_PI_PE_TOKEN  18
 #define OS_INTERRUPT_PI_PE_FINISH 19
@@ -284,6 +286,10 @@ static void load_xf(uint32_t addr, const uint8_t* data, uint32_t n) {
     int cam = (n == 12 && addr < 0x78) || (n == 9 && addr >= 0x400 && addr < 0x460);
     if (cam) {
         for (uint32_t i = 0; i < n; i++) cw[i] = rd32(data + 4 * i);
+        if (n == 12 && addr < 0x78 && g_gx.xf_reg[0x7A] && g_ep_n < 32) {  /* Player Entry: kept for the card view */
+            memcpy(g_ep_mtx[g_ep_n], cw, sizeof cw);
+            g_ep_n++;
+        }
         cam_presets_xf(addr, cw, n, g_gx.xf_reg[0x26] == 0);
     }
     for (uint32_t i = 0; i < n; i++, addr++) {

@@ -3013,3 +3013,18 @@ The sprint now holds the sole flat through mid-stance and tucks the recovering h
 - A live Frontiers flight reference informed raised gloves and lowered toes at hover, an earlier arm sweep as acceleration starts, and a tighter leg tuck at speed.
 - Pose round 3 (Claude, evening): limb directions are now written in the torso frame and turned with it, so arms and legs no longer sweep into the body as he leans. The body pose depends only on speed (full at 125 km/h) and acceleration; boost no longer moves the body. Silent Metal City side-camera run: the 130 km/h cruise, held boost at 331 km/h and post-boost frames show the same body [confirmed]. Normal Shadow and disc/mod PD18 Player Entry and intro PNGs match the previous build by SHA-256 [confirmed]. The slow-down back to hover was not captured (braking run went into a ramp trick) [uncertain].
 - Sonic's Shoes (Claude, evening, user feedback): start stance gloves turned flat along the wrist axis with a 180 deg roll (palm down, fingers spread; rolls 0/90/180/270 compared in Player Entry; nodes 34-39 / 44-49 are hand shapes on the wrist, not finger joints) and set wider (start_hands 0.10, start_hands_out 0.22). Confirmed Player Entry shows the stance at a -30 deg turn (straight at the camera; tested -90/-60/-30/-10) instead of the jog. Countdown already held the stance from 4 to GO [confirmed, PC capture]. Boost attacks: logged the attacker entering state 21 / animation 34 for ~56 steps (200 -> 162 km/h); fn 81896E54 chooses that or a pass-through branch by attack entry +0x24; Shoes forced to pass through. PC route: no state 21, 200 km/h held, next ramp 10 steps sooner [confirmed]; the rival is hit in the shared tail [likely, from the code; not checked in RAM].
+
+## 2026-12-05 - Sonic's Shoes gear-select stance (night)
+
+- What was wrong: after confirming the Shoes in Player Entry, Sonic stood three-quarter on, kept the skating
+  motion, and the camera looked up at him. [confirmed] Causes: the old fit aligned our pose to the game's
+  animated skate-preview shoulders every frame (the three-quarter turn and the skate motion), and the card
+  camera sits about 10.6 deg below his horizon with about 14 deg roll (measured from the GPU matrices).
+- Fix: a dedicated static four-point stance built from the bind pose (no game animation is read), and only the root
+  is turned to face the card camera measured from the position matrices sent while the preview draws
+  (camera 12 deg above his horizon, no roll; head and skeleton not twisted). [confirmed, Windows renders front,
+  side and elevated; frames 4080 and 4140 show the same pose]
+- Palms: the earlier 180 deg glove roll showed the palm up (top-down renders put the thumb outside). No roll now
+  in both the gear-select stance and the countdown stance. Only one of the six hand meshes (nodes 34-39 / 44-49)
+  draws; the others carry the node hide flag 0x400000, and the game picks which one. [confirmed]
+- Controls: Super Shadow, normal Shadow, disc and mod PD18 captures at 4231 and 4981 are identical to the last build.

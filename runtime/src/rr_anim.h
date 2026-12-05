@@ -35,6 +35,8 @@ typedef struct {
     RrMtx rest[RR_MAX_NODES];          /* bind pose world matrices (inverse of the inverse bind), model space */
     int has_rest[RR_MAX_NODES];
     RrMtx game[RR_MAX_NODES];          /* the game's world matrices this frame */
+    RrMtx view;                        /* Player Entry: the card's model-to-view matrix (measured, has_view) */
+    int has_view;
 } RrSkel;
 
 typedef struct {
