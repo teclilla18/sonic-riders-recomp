@@ -811,7 +811,7 @@ static ShadowFlight shadow_flight_state(const RrSkel* sk, uint32_t step) {
     float drive = smooth01((speed - pose->speed) / (1.0f * dt));
     pose->step = step;
     pose->speed = speed;
-    pose->travel += (smooth01(speed / 180.0f) - pose->travel) * fminf(1, 0.16f * dt);
+    pose->travel += (smooth01(speed / 125.0f) - pose->travel) * fminf(1, 0.16f * dt);
     pose->drive += (drive - pose->drive) * fminf(1, 0.18f * dt);
     pose->boost = fminf(1, fmaxf(0, pose->boost + (boosting ? 0.20f : -0.115f) * dt));
     return *pose;
@@ -829,11 +829,13 @@ void rr_shadow_flight_apply(const RrSkel* sk, RrPose* p) {
     ShadowFlight flight = shadow_flight_state(sk, step);
     if (!sk->menu && action >= 8 && action <= 13) return;
 
+    /* 2026-12-05 (user): one body pose driven by speed and acceleration only. Full-speed flight and boost share it;
+     * boost changes only the aura, trail and sparks (gx/rr_anim). Limb directions are written in the torso's own
+     * frame (x out, y towards the head, z forward) and turned with it, so the limbs can't swing into the body. */
     float thrust = flight.drive * (1.0f - flight.travel);
     float travel = flight.travel;
-    float boost = smooth01(flight.boost);
     float cycle = sinf((float)(step % 168u) * (2.0f * PI_F / 168.0f));
-    float bob = cycle * (0.022f - 0.016f * travel);
+    float bob = cycle * (0.020f - 0.016f * travel);
     if (!has_rider_rig(sk) || !sk->has_rest[N_HEAD]) {
         p->t[0][1] += 0.10f + bob;
         return;
@@ -846,29 +848,31 @@ void rr_shadow_flight_apply(const RrSkel* sk, RrPose* p) {
     bind_offsets(&g);
     for (int bone = 0; bone < N_BODY; bone++) keep_game(&g, bone);
     /* Lift the body as the idle toes point down, then settle towards the track at speed. */
-    float hover_clearance = 0.055f * (1.0f - travel);
-    p->t[N_BODY][1] = (sk->menu ? p->t[N_BODY][1] + 0.04f : 0.15f) +
-                      hover_clearance + bob - 0.035f * boost;
+    float hover_clearance = 0.06f * (1.0f - travel);
+    p->t[N_BODY][1] = (sk->menu ? p->t[N_BODY][1] + 0.04f : 0.15f) + hover_clearance + bob;
     static const float side[3] = {1, 0, 0};
+    /* Hover: chest up and slightly back (imposing). Flight: a long forward lean with the face kept on the road. */
+    float pitch = -7.0f + 52.0f * travel + 12.0f * thrust;
     float lean[4], gaze[4], toe[4];
-    rr_q_axis(lean, side, RAD(-4.0f + 34.0f * travel + 15.0f * thrust + 16.0f * boost));
-    rr_q_axis(gaze, side, RAD(5.0f - 25.0f * travel - 11.0f * thrust - 14.0f * boost));
-    rr_q_axis(toe, side, RAD(29.0f - 9.0f * travel + 10.0f * boost));
+    rr_q_axis(lean, side, RAD(pitch));
+    rr_q_axis(gaze, side, RAD(9.0f - 0.80f * (pitch + 7.0f) - 4.0f * thrust));
+    rr_q_axis(toe, side, RAD(32.0f - 4.0f * travel));
     rest_with(&g, N_BODY, lean);
     for (int bone = N_PELVIS; bone <= N_HEAD; bone++)
         rest_with(&g, bone, bone == N_HEAD ? gaze : NULL);
+
+    /* body-frame direction: hover a, flight b, extra while accelerating c; then turned with the torso */
+#define SHADOW_DIR(out_v, ax, ay, az, bx, by, bz, cz) do {                                              float d_[3] = {(ax) + ((bx) - (ax)) * travel, (ay) + ((by) - (ay)) * travel,                                      (az) + ((bz) - (az)) * travel + (cz) * thrust};                                     rr_q_rotate(out_v, lean, d_);                                                                  } while (0)
 
     for (int limb = 0; limb < 2; limb++) {
         int clavicle = limb ? N_ARM_B : N_ARM_A;
         int shoulder = clavicle + 1;
         float out = g.rp[shoulder][0] < g.rp[N_CHEST][0] ? -1.0f : 1.0f;
-        /* Bent elbows keep the gloves beside the waist at idle. Thrust leads the sweep into flight. */
-        float upper[3] = {out * (0.46f - 0.10f * travel + 0.14f * boost),
-                          -1.0f + 0.72f * travel + 0.16f * boost,
-                          -0.23f - 0.65f * travel - 0.51f * thrust};
-        float fore[3] = {out * (0.20f + 0.18f * boost),
-                         -0.57f + 0.24f * travel + 0.23f * boost,
-                         0.66f - 1.59f * travel - 0.79f * thrust - 0.37f * boost};
+        /* Hover: elbows held wide and a little back, gloves beside the hips, clear of the torso and face.
+         * Flight: arms swept back along the sides, hands open behind the hips. Acceleration leads the sweep. */
+        float upper[3], fore[3];
+        SHADOW_DIR(upper, out * 0.62f, -0.78f, -0.22f, out * 0.34f, -0.86f, -0.40f, -0.35f);
+        SHADOW_DIR(fore, out * 0.30f, -0.80f, 0.42f, out * 0.26f, -0.80f, -0.52f, -0.60f);
         rest_with(&g, clavicle, NULL);
         aim(&g, shoulder, shoulder + 1, upper, NULL);
         aim(&g, shoulder + 1, shoulder + 2, fore, NULL);
@@ -877,19 +881,28 @@ void rr_shadow_flight_apply(const RrSkel* sk, RrPose* p) {
 
         int hip = limb ? N_LEG_B : N_LEG_A;
         out = g.rp[hip][0] < g.rp[N_PELVIS][0] ? -1.0f : 1.0f;
-        float trail = (limb ? 0.12f : 0.59f) * boost;
-        float thigh[3] = {out * 0.22f, -1.0f + 0.34f * travel,
-                          (limb ? 0.13f : -0.07f) - 0.44f * travel - 0.18f * thrust - trail};
-        float shin[3] = {out * 0.08f, -1.0f + 0.56f * travel + 0.69f * trail,
-                         (limb ? -0.12f : -0.27f) - 0.42f * travel - 0.21f * thrust - trail};
+        /* Hover: one leg nearly straight, the other knee eased forward, toes pointed down.
+         * Flight: leg A low and long, leg B bent with the skate lifted behind (the fast silhouette). */
+        float thigh[3], shin[3];
+        if (limb) {
+            SHADOW_DIR(thigh, out * 0.16f, -1.0f, 0.22f, out * 0.14f, -0.92f, 0.18f, 0.0f);
+            SHADOW_DIR(shin, out * 0.06f, -1.0f, -0.20f, out * 0.06f, -0.62f, -0.78f, 0.0f);
+        } else {
+            SHADOW_DIR(thigh, out * 0.20f, -1.0f, 0.02f, out * 0.12f, -1.0f, -0.10f, 0.0f);
+            SHADOW_DIR(shin, out * 0.07f, -1.0f, -0.06f, out * 0.05f, -0.96f, -0.34f, 0.0f);
+        }
         aim(&g, hip, hip + 1, thigh, NULL);
         aim(&g, hip + 1, hip + 2, shin, NULL);
         float foot[4];
         rr_q_mul(foot, toe, g.rq[hip + 2]);
-        place_world(&g, hip + 2, foot);
+        float turned[4];
+        rr_q_mul(turned, lean, foot);
+        rr_q_norm(turned);
+        place_world(&g, hip + 2, turned);
         rest_with(&g, hip + 3, NULL);
         rest_with(&g, hip + 4, NULL);
     }
+#undef SHADOW_DIR
 }
 
 /* Player Entry (2026-12-05, user: the Shoes preview faced away and stood too low): the stock card shows the racer
