@@ -15,3 +15,5 @@ Open the result with Blender's glTF importer. Keep GLBs, validation reports, and
 Run `py -3 tools/modkit_reference.py --disc <local-iso> --card <isolated-test-card> --software-gl <mesa-x64-dir>`. The tool copies the PC executable, SDL2, and the two x64 Mesa OpenGL DLLs into an ignored reference folder. It uses software OpenGL at 1x scale, a hidden drawable, scripted input, no audio, and no physical gamepads. A copy of the test card is used for the entire run. Add `--shot <frame>` for each alternate frame you need.
 
 On the tested Windows NVIDIA setup, the renderer stalled during draw execution even with the minimized window swap removed. Mesa llvmpipe completed the quiet Player Entry shots without using that OpenGL driver. The software DLLs are local test inputs and do not ship with the game or launcher.
+
+Gear labels use the name indices and sprites from the local disc. Amy’s legacy indexed strips and interleaved weights are supported.

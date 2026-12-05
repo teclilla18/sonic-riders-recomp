@@ -2836,3 +2836,7 @@ edits, builds, log deletion, rollout or release changes during this handoff.
 
 - [confirmed] The Models page scans the local disc, renders the selected character or gear, and launches the hidden GLB export mode. Minimized viewer checks covered orbit, gear selection, export and focus.
 - [confirmed] Fresh silent Player Entry frames were captured with a process-local software OpenGL renderer. NVIDIA OpenGL stalled in draw execution on this test host, including with the window swap bypassed.
+
+## 2026-12-05 · Stock catalog coverage
+
+The Models page uses the disc gear-name sprites and supports Amy’s legacy indexed mesh. The Windows build exported Sonic, Amy and Blue Star with zero glTF validation errors or warnings.

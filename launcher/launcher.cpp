@@ -1635,6 +1635,7 @@ ModelJob g_model_job = ModelJob::None;
 std::wstring g_model_disc, g_model_reply;
 std::string g_model_selected, g_model_message, g_model_loaded;
 std::vector<std::string> g_model_chars, g_model_gear;
+Tex g_gear_names[100];
 ULONGLONG g_model_deadline;
 bool g_model_scanned, g_model_bad, g_browse_gear;
 const char* g_model_test;
@@ -1654,8 +1655,7 @@ const char* racer_title(char racer) {
 
 std::string model_label(const std::string& asset) {
     if (g_browse_gear) {
-        if (asset == "PS00") return "Blue Star";
-        return "Gear variant " + asset.substr(2);
+        return "Disc model " + asset.substr(2);
     }
     std::string name = racer_title(asset[1]);
     if (name == "Racer") name += std::string(" ") + asset[1];
@@ -1709,9 +1709,37 @@ bool racer_pack_id(const std::string& value) {
            value[2] >= '0' && value[2] <= '9' && value[3] >= '0' && value[3] <= '9';
 }
 
+unsigned gear_suffix(const std::string& id) {
+    return unsigned(id[2]-'0')*10+unsigned(id[3]-'0');
+}
+
+void clear_gear_names() {
+    for (auto& tex : g_gear_names) {
+        if (tex.srv) tex.srv->Release();
+        tex = {};
+    }
+}
+
+void load_gear_name(const std::string& row) {
+    if (row.size() != 3+94*15 || row[0] != 'N' ||
+        row[1] < '0' || row[1] > '9' || row[2] < '0' || row[2] > '9') return;
+    unsigned index = unsigned(row[1]-'0')*10+unsigned(row[2]-'0');
+    if (g_gear_names[index].srv) return;
+    Pixels pixels{{},94,15};
+    pixels.px.reserve(94*15*4);
+    for (size_t i = 3; i < row.size(); ++i) {
+        int n = row[i] >= 'a' ? row[i]-'a'+10 : row[i]-'0';
+        if (n < 0 || n > 15) return;
+        uint8_t shade = n <= 9 ? 0 : uint8_t(120 + (n-10)*27);
+        pixels.px.insert(pixels.px.end(), {shade,shade,shade,n ? uint8_t(255) : uint8_t(0)});
+    }
+    g_gear_names[index] = make_texture(pixels);
+}
+
 void read_model_catalog() {
     std::wstring file = g_model_reply;
     auto ids = split_lines(read_text(file));
+    for (const auto& row : ids) load_gear_name(row);
     ids.erase(std::remove_if(ids.begin(), ids.end(), [](const std::string& id) { return !racer_pack_id(id); }), ids.end());
     // Prefer Sonic's mesh when a stock gear occurs in more than one racer pack.
     std::sort(ids.begin(), ids.end(), [](const std::string& a, const std::string& b) {
@@ -1775,6 +1803,7 @@ void scan_model_disc(const std::wstring& disc) {
     g_model_disc = disc;
     g_model_chars.clear();
     g_model_gear.clear();
+    clear_gear_names();
     g_model_loaded.clear();
     g_model_selected.clear();
     modkit_viewer::clear();
@@ -1825,14 +1854,24 @@ void page_models(float width) {
         g_browse_gear = true;
         if (!g_model_gear.empty()) select_model(g_model_gear.front());
     }
-    ImGui::SetNextItemWidth(-1);
-    ImGui::InputTextWithHint("##model filter", "Filter models", g_model_filter, sizeof g_model_filter);
+    if (!g_browse_gear) {
+        ImGui::SetNextItemWidth(-1);
+        ImGui::InputTextWithHint("##model filter", "Filter models", g_model_filter, sizeof g_model_filter);
+    }
     ImGui::Spacing();
     for (const auto& id : g_browse_gear ? g_model_gear : g_model_chars) {
         std::string label = model_label(id);
-        if (*g_model_filter && model_lower(label).find(model_lower(g_model_filter)) == std::string::npos) continue;
+        if (!g_browse_gear && *g_model_filter && model_lower(label).find(model_lower(g_model_filter)) == std::string::npos)
+            continue;
         ImGui::PushID(id.c_str());
-        if (ImGui::Selectable(label.c_str(), id == g_model_selected)) select_model(id);
+        Tex tex = g_browse_gear ? g_gear_names[gear_suffix(id)] : Tex{};
+        if (ImGui::Selectable(tex.srv ? "##gear name" : label.c_str(), id == g_model_selected))
+            select_model(id);
+        if (tex.srv) {
+            ImVec2 at = ImGui::GetItemRectMin();
+            ImGui::GetWindowDrawList()->AddImage((ImTextureID)(intptr_t)tex.srv, ImVec2(at.x+4*g_dpi,at.y+2*g_dpi),
+                                                ImVec2(at.x+145*g_dpi,at.y+24.5f*g_dpi));
+        }
         ImGui::PopID();
     }
     ImGui::EndDisabled();
@@ -1840,7 +1879,9 @@ void page_models(float width) {
     ImGui::SameLine();
     ImGui::BeginChild("model preview", ImVec2(0, height), ImGuiChildFlags_Borders);
     bool preview = !g_model_loaded.empty();
-    if (preview) ImGui::TextUnformatted(model_label(g_model_loaded).c_str());
+    Tex name = preview && g_browse_gear ? g_gear_names[gear_suffix(g_model_loaded)] : Tex{};
+    if (name.srv) ImGui::Image((ImTextureID)(intptr_t)name.srv, ImVec2(141*g_dpi,22.5f*g_dpi));
+    else if (preview) ImGui::TextUnformatted(model_label(g_model_loaded).c_str());
     else ImGui::TextDisabled("3D preview");
     ImGui::SameLine();
     ImGui::BeginDisabled(!preview || g_model_job != ModelJob::None);
@@ -3505,6 +3546,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     if (g_model_child.proc) CloseHandle(g_model_child.proc);
     if (!g_model_reply.empty()) DeleteFileW(g_model_reply.c_str());
     modkit_viewer::clear();
+    clear_gear_names();
     ImGui_ImplDX11_Shutdown();
     ImGui_ImplWin32_Shutdown();
     ImGui::DestroyContext();

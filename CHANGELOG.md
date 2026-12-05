@@ -4,6 +4,8 @@
 
 - Added a hidden Windows mode that exports supported racer models, rigs, and textures from a player's own disc as GLB files for Blender.
 - Added a Windows launcher Models page with disc selection, an interactive racer and gear preview, and an Export GLB button.
+- Read the stock gear names from the disc and added support for Amy in the Models viewer.
+
 
 ## v0.12.1 Android No-PC downloads (2026-12-02)
 

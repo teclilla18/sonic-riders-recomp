@@ -72,13 +72,14 @@ Array read_array(const File& f, size_t at, std::initializer_list<unsigned> types
 
 struct VertexList {
     Array pos, normal, uv, weights, weight_ranges;
+    bool interleaved = false;
 };
 
 Vertex read_vertex(const File& f, const VertexList& v, const std::array<unsigned, 12>& indices,
                    const std::vector<int>& palette, int rigid) {
     Vertex out{};
     size_t pos = v.pos.entry(indices[0]);
-    for (size_t k = 0; k < 3; ++k) out.position[k] = v.pos.type == 1 ? f.f32(pos + 4*k) :
+    for (size_t k = 0; k < 3; ++k) out.position[k] = (v.pos.type == 1 || v.interleaved) ? f.f32(pos + 4*k) :
         std::ldexp(float(int16_t(f.be16(pos + 2*k))), -2*(int(v.pos.type)-2));
     if (v.normal.count) {
         size_t n = v.normal.entry(indices[1]);
@@ -96,6 +97,23 @@ Vertex read_vertex(const File& f, const VertexList& v, const std::array<unsigned
     if (rigid >= 0) {
         out.joints[0] = uint16_t(rigid);
         out.weights[0] = 1.0f;
+    } else if (v.interleaved) {
+        const float weight = f.f32(pos+20);
+        if (weight < 0.f || weight > 1.f) throw std::runtime_error("invalid interleaved GX weight");
+        for (unsigned k = 0; k < 2; ++k) {
+            float amount = k ? 1.f-weight : weight;
+            unsigned joint = f.be32(pos+12+4*k);
+            if (amount == 0) continue;
+            if (joint >= palette.size() || palette[joint] < 0)
+                throw std::runtime_error("invalid interleaved GX joint");
+            out.joints[k] = uint16_t(palette[joint]);
+            out.weights[k] = amount;
+        }
+        if (out.joints[0] == out.joints[1]) {
+            out.weights[0] += out.weights[1];
+            out.weights[1] = 0;
+            out.joints[1] = 0;
+        }
     } else if (v.weights.count && v.weights.type == 8) {
         size_t range = v.weight_ranges.entry(indices[0]);
         unsigned count = f.be16(range), first = f.be16(range+2);
@@ -235,6 +253,35 @@ void read_display_list(const File& f, size_t start, size_t size, const VertexLis
     }
 }
 
+void read_legacy_strips(const File& f, size_t record, const VertexList& v,
+                        const std::vector<int>& palette, int rigid, Mesh& mesh) {
+    const unsigned fields = f.be32(record+4), count = f.be32(record+8);
+    if ((fields != 1 && fields != 3) || count > 16384)
+        throw std::runtime_error("unsupported legacy GX strips");
+    const size_t lengths = f.ptr(record+12, size_t(count)*2);
+    size_t indices = f.ptr(record+16, 0);
+    for (unsigned strip = 0; strip < count; ++strip) {
+        unsigned n = f.be16(lengths+2*strip);
+        size_t bytes = size_t(n)*2*fields;
+        if (bytes > f.model_end-indices) throw std::runtime_error("truncated legacy GX strips");
+        std::vector<Vertex> verts;
+        verts.reserve(n);
+        for (unsigned i = 0; i < n; ++i) {
+            std::array<unsigned, 12> attr{};
+            size_t index = indices+2*fields*i;
+            attr[0] = f.be16(index);
+            if (fields == 3) {
+                attr[1] = f.be16(index+2);
+                attr[4] = f.be16(index+4);
+            }
+            verts.push_back(read_vertex(f, v, attr, palette, rigid));
+        }
+        for (size_t i=0; i+2<n; ++i)
+            triangle(mesh, verts[i+(i&1)], verts[i+1-(i&1)], verts[i+2]);
+        indices += bytes;
+    }
+}
+
 int material_texture(const File& f, size_t material) {
     size_t data = f.ptr(material + 4, 4);
     for (size_t i = 0; i < 28 && data + 8 <= f.model_end; ++i, data += 4)
@@ -330,20 +377,42 @@ Model read_racer_model(std::span<const uint8_t> bytes) {
             unsigned blend = f.be32(group) & 0xff;
             Mesh& mesh = result.meshes.emplace_back(Mesh{node, texture,
                 blend == 2 ? "BLEND" : blend == 4 ? "MASK" : "OPAQUE", false, {}});
-            size_t arrays = f.ptr(lists+8*vl+4, 56);
-            VertexList v{read_array(f, arrays, {0, 12, 6, 6, 6, 6, 6, 6, 6, 6, 6}),
-                         read_array(f, arrays+8, {0, 12, 6, 3}),
-                         read_array(f, arrays+24, {0, 8, 4, 4}),
-                         read_array(f, arrays+40, {0, 4, 0, 0, 0, 0, 0, 0, 4}), {}};
-            if (v.weights.type == 8) {
-                // The following descriptor holds one (count, first) pair per position.
-                unsigned count = f.be16(arrays+50);
-                v.weight_ranges = {count, 4, 0, f.ptr(arrays+52, size_t(count)*4)};
+            uint32_t array_type = f.be32(lists+8*vl);
+            VertexList v{};
+            size_t arrays = f.ptr(lists+8*vl+4, array_type == 0x10000 ? 64 : 56);
+            if (array_type == 0x10000) {
+                // Wide descriptors use 32-bit fields and optional weights in
+                // the position record instead of a separate GX array.
+                for (size_t k = 0; k < 4; ++k) {
+                    size_t desc = arrays+16*k;
+                    unsigned type = f.be32(desc), n = f.be32(desc+4), stride = f.be32(desc+8);
+                    if (!type && !n) continue;
+                    Array arr{n, stride, 1, f.ptr(desc+12, size_t(n)*stride)};
+                    if ((type == 1 && stride == 12) || (type == 1025 && stride == 24)) {
+                        v.pos = arr;
+                        v.interleaved = type == 1025;
+                    } else if (type == 2 && stride == 12) v.normal = arr;
+                    else if (type == 32 && stride == 8) v.uv = arr;
+                    else throw std::runtime_error("unsupported wide GX descriptor");
+                }
+            } else {
+                v = {read_array(f, arrays, {0, 12, 6, 6, 6, 6, 6, 6, 6, 6, 6}),
+                     read_array(f, arrays+8, {0, 12, 6, 3}),
+                     read_array(f, arrays+24, {0, 8, 4, 4}),
+                     read_array(f, arrays+40, {0, 4, 0, 0, 0, 0, 0, 0, 4}), {}, false};
+                if (v.weights.type == 8) {
+                    unsigned count = f.be16(arrays+50);
+                    v.weight_ranges = {count, 4, 0, f.ptr(arrays+52, size_t(count)*4)};
+                }
             }
-            size_t record = f.ptr(prims+8*prim+4, 12);
-            size_t size = f.be32(record+8);
+            bool legacy = f.be32(prims+8*prim) == 0x10000;
+            size_t record = f.ptr(prims+8*prim+4, legacy ? 20 : 12);
             int rigid = bone < 0 ? -1 : palette[bone];
-            read_display_list(f, f.ptr(record+4, size), size, v, palette, rigid, mesh);
+            if (legacy) read_legacy_strips(f, record, v, palette, rigid, mesh);
+            else {
+                size_t size = f.be32(record+8);
+                read_display_list(f, f.ptr(record+4, size), size, v, palette, rigid, mesh);
+            }
             total_vertices += mesh.vertices.size();
             if (total_vertices > 500000) throw std::runtime_error("too many exported vertices");
         }

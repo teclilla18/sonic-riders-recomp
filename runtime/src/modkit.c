@@ -42,6 +42,16 @@ int modkit_catalog(const char* disc, void (*add)(const char*, void*), void* user
     return 1;
 }
 
+/* Player Entry pairs flag indices with sprite indices in the linked REL. */
+void modkit_gear_name_ids(int* labels, int* defaults) {
+    for (unsigned i = 0; i < 100; ++i) labels[i] = -1;
+    for (unsigned id = 1; id <= 40; ++id) {
+        unsigned flag = ld8(0x819D38B0u + id);
+        if (flag < 100) labels[flag] = ld8(0x819D37BCu + id - 1);
+    }
+    for (unsigned i = 0; i < 17; ++i) defaults[i] = ld8(0x819D37BCu + 40 + i);
+}
+
 int modkit_unpack(const char* disc, const char* name, const uint8_t** bytes, size_t* unpacked) {
     mem_init();
     if (!disc_open_base(disc)) return 0;
@@ -49,11 +59,12 @@ int modkit_unpack(const char* disc, const char* name, const uint8_t** bytes, siz
     if (!disc_find(name, &offset, &size)) return 0;
     load_game();
     /* Scratch in unused MEM1 at this point, before running the game boot code. */
-    enum { state = 0x81200000u, source = 0x81210000u, dest = 0x81500000u };
-    const uint32_t capacity = 2u * 1024u * 1024u;
-    if (size <= 0x20 || size > capacity || disc_read(offset, mem_phys(source), size) != size) return 0;
+    enum { state = 0x806F0000u, source = 0x80700000u, dest = 0x80D00000u };
+    const uint32_t source_capacity = 6u * 1024u * 1024u;
+    const uint32_t dest_capacity = 10u * 1024u * 1024u;
+    if (size <= 0x20 || size > source_capacity || disc_read(offset, mem_phys(source), size) != size) return 0;
     uint32_t flags = ld32(source), length = ld32(source + 4);
-    if ((flags & ~3u) != 0x80000000u || !length || length > capacity) return 0;
+    if ((flags & ~3u) != 0x80000000u || !length || length > dest_capacity) return 0;
 
     memset(mem_phys(state), 0, 0x50);
     st32(state + 0x40, size);

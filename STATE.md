@@ -60,3 +60,5 @@ On `codex/modkit`, the Windows exporter produced separate GLBs for Sonic and Blu
 10. **Switch texture-pack first-appearance freezes**: decode on a worker (texpack.c, gx_texture.c). The user's 4K pack
    caused 113 of 126 stalls on Switch 1 (and audio speed wobble, since everything follows game speed). A YouTube comment (2026-11-30) asks the same on PC (RTX 3090: HD packs stutter) and for a sharper 4-3-2-1 countdown.
 11. Super Sonic overhaul (Riders Rebuilt only; plan only). History-only CI failure: ask before changing `--history`.
+
+The ModKit viewer now reads gear labels from the disc. All stock character entries load.

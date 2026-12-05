@@ -1,6 +1,7 @@
 #include "gear_icon.h"
 #include "modkit.h"
 #include "modkit_preview.h"
+#include "modkit_archive.h"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -18,6 +19,8 @@
 #include <string_view>
 
 #include "third_party/stb_image_write.h"
+
+extern "C" void modkit_gear_name_ids(int*, int*);
 
 namespace {
 using namespace modkit;
@@ -309,6 +312,57 @@ template <typename T> void write(std::ostream& out, const T& value) {
     out.write(reinterpret_cast<const char*>(&value), sizeof value);
 }
 
+void write_gear_names(const char* disc, std::ostream& out) {
+    const uint8_t* data;
+    size_t size;
+    if (!modkit_unpack(disc, "TSGME", &data, &size)) return;
+    auto parts = archive_parts({{data,size}});
+    int labels[100], defaults[17];
+    modkit_gear_name_ids(labels, defaults);
+    labels[0] = defaults[0]; // The catalog's representative for default gear is Sonic.
+
+    for (size_t i = 0; i + 1 < parts.size(); ++i) {
+        const auto& a = parts[i];
+        const auto& b = parts[i+1];
+        if (a.group != 40016 || b.group != a.group || b.slot != a.slot+1 || a.slot%2) continue;
+        Bytes menu = a.bytes, textures = b.bytes;
+        size_t sprites = menu.u32(12);
+        if (sprites > menu.data.size()-8 || menu.u32(sprites) < 54) continue;
+        size_t first = sprites+8;
+        if (menu.f32(first+12) != 94.f/512 || menu.f32(first+16) != 15.f/256) continue;
+        unsigned slot = menu.u32(first);
+        if (slot >= textures.u16(0)) continue;
+        size_t gcix = textures.u32(4+4*slot);
+        if (textures.u32(gcix) != 0x47434958u) continue;
+        size_t gvr = gcix+8+textures.le32(gcix+4);
+        if (textures.u32(gvr) != 0x47565254u || textures.u8(gvr+11) != 8 ||
+            textures.u16(gvr+12) != 512 || textures.u16(gvr+14) != 256 ||
+            textures.le32(gvr+4) < 40+65536) continue;
+        auto c4 = textures.sub(gvr+48,65536);
+        constexpr char digits[] = "0123456789abcdef";
+        for (unsigned id = 0; id < 100; ++id) {
+            int sprite = labels[id];
+            if (sprite < 0 || unsigned(sprite) >= menu.u32(sprites)) continue;
+            size_t row = first+size_t(sprite)*20;
+            if (menu.u32(row) != slot || menu.f32(row+12) != 94.f/512 ||
+                menu.f32(row+16) != 15.f/256) continue;
+            float px = menu.f32(row+4)*512, py = menu.f32(row+8)*256;
+            if (!(px >= 0 && px <= 512-94 && py >= 0 && py <= 256-15)) continue;
+            unsigned x0 = unsigned(std::round(px)), y0 = unsigned(std::round(py));
+            out << 'N' << digits[id/10] << digits[id%10];
+            for (unsigned y = y0; y < y0+15; ++y) {
+                for (unsigned x = x0; x < x0+94; ++x) {
+                    size_t at = ((y/8)*64+x/8)*32+(y%8)*4+(x%8)/2;
+                    out << digits[(c4.u8(at) >> (x%2 ? 0 : 4)) & 15];
+                }
+            }
+            out << '\n';
+        }
+        return;
+    }
+}
+
+
 void write_preview(std::ostream& out, const Model& model) {
     std::vector<int> remap(model.textures.size(), -1);
     uint32_t count = 0, textures = 0;
@@ -379,6 +433,7 @@ extern "C" int modkit_query(const char* disc, const char* request) {
                 *static_cast<std::ostream*>(context) << name << '\n';
             };
             if (!modkit_catalog(disc, add, &out)) throw std::runtime_error("could not read the disc catalog");
+            write_gear_names(disc, out);
         } else {
             auto selection = parse_selection(target);
             auto model = load_model(disc, selection);
