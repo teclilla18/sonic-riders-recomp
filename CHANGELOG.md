@@ -17,6 +17,7 @@
 - In manual mode, Sonic stays stopped with the stick centered. Trigger inputs can steer into native drifts, and straight trigger presses still brake in Auto Accelerate.
 - The Player Entry picture shows both shoes at a matching three-quarter angle, with the heel surfaces visible.
 - With Auto Accelerate off, pull back to slow down and walk backward. Release the stick to stop.
+- Small side-to-side stick movements no longer rock Sonic while he is standing still in the Shoes.
 
 ## Running Shoes prototype (unreleased PC branch)
 

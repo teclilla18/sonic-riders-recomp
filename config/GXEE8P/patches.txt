@@ -372,6 +372,9 @@ decl int shoes_finish_start(Cpu* c, uint32_t racer);
 81872C80 after if (shoes_racer_on(c->r[29])) c->r[0] = 1;
 81872CB8 after if (shoes_racer_on(c->r[29])) c->r[4] = 1;
 81872CF0 before if (shoes_finish_start(c, c->r[29])) goto L_81872DB4;
+# Filter horizontal input when the game copies it to the Shoes racer's ground-control state.
+decl uint32_t rr_stationary_steering(uint32_t racer, uint32_t raw);
+818A69C4 after c->r[0] = rr_stationary_steering(c->r[3], c->r[0]);
 
 # A motion without a valid event table has nothing to scan backwards at the race finish.
 decl int motion_event_table_valid(uint32_t motion);

@@ -685,6 +685,20 @@ void rr_move_step(uint32_t racer) {
     st32(racer + R_SPEED, f32_as_u32(v / 216.0f));
 }
 
+/* Native steering can turn the whole body even when the Shoes are stopped. */
+uint32_t rr_stationary_steering(uint32_t racer, uint32_t raw) {
+    if (!shoes_racer_on(racer) || netplay_in_session() || !shoes_race_started() ||
+        ld8(racer + R_STATE) != 5 || (ld32(racer + R_FLAGS) & (F_BOOST | F_DRIFT_DASH)) ||
+        !(fabsf(ldf(racer + R_SPEED)) < 1.0f / 216.0f)) return raw;
+    const int dead = 25, full = 80;
+    int stick = (int8_t)raw;
+    int mag = abs(stick);
+    if (mag <= dead) return 0;
+    if (mag >= full) return raw;
+    int scaled = (mag - dead) * full / (full - dead);
+    return (uint8_t)(stick < 0 ? -scaled : scaled);
+}
+
 static int is_running_sonic(const RrSkel* sk) {
     return sk->n == N_SONIC && sk->parent[N_LEG_A + 4] == N_LEG_A + 3 && sk->parent[N_ARM_B + 3] == N_ARM_B + 2 &&
            sk->parent[N_HEAD] == N_CHEST;

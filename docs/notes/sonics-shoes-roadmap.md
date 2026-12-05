@@ -377,5 +377,7 @@ gameplay samples with the pre-effect build.
   up to 24 km/h backward at full stick. The walking cycle plays in reverse. Releasing the stick settles
   to zero speed and fixed position. Holding forward resumes running, and Auto Accelerate keeps moving
   forward with the stick held down. A side-view screenshot confirmed a 024 speed display in reverse.
-- Open playtest feedback: investigate pronounced rocking from small stick movements while stationary
-  with air remaining. Make the Shoes break eligible Power-type obstacles only while actively boosting.
+- Stationary steering [confirmed, Windows Metal City]. Apply a wider horizontal dead zone to the
+  Shoes below 1 km/h. A full-air replay held heading during short left and right taps. A deliberate
+  turn from rest and gentle steering while moving both still worked.
+- Open: let the Shoes break eligible Power-type obstacles only while actively boosting.
