@@ -1,5 +1,9 @@
 # Changelog
 
+## Sonic's Shoes (unreleased PC branch)
+
+- Sonic's Shoes: the start stance puts both gloves flat on the track, fingers spread, outside the shoes. Once the Shoes are confirmed in Player Entry, Sonic takes that stance facing the camera instead of jogging. A boost attack no longer stops him: like Super Sonic he flies past and the rival is knocked down.
+
 ## Super Shadow (unreleased PC branch)
 
 - Super Shadow's generated model uses warm cream-gold fur, charcoal shoe uppers, deep crimson eyes and emerald goggle lenses. Its wrist cuffs have charcoal panels and the muzzle is apricot cream.

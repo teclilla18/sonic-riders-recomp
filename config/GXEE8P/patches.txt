@@ -408,3 +408,8 @@ decl void shoes_card_text(uint32_t gear, uint32_t* text);
 81940898 before shoes_card_browse(c, c->r[30], c->r[27], &c->r[12], &c->r[4]);
 81940274 before shoes_card_confirmed(c, c->r[30], c->r[10], &c->r[0]);
 81940418 after shoes_card_text(c->r[7], &c->r[30]);
+# Boost attack (fn 81896E54, attacker r28, victim r29): the attack entry byte +0x24 (table 819E73E4, by attack type
+# 81A17304[racer*2+1] and level) picks the pass-through branch (attacker keeps boost and speed, victim still hit at the
+# shared tail 818972B8) over the stopping attack (attacker state 21, animation 34). The Shoes pass through like Super Sonic.
+decl uint32_t shoes_attack_pass(uint32_t racer, uint32_t flag);
+81897094 after c->r[0] = shoes_attack_pass(c->r[28], c->r[0]);

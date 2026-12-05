@@ -751,3 +751,10 @@ void shoes_card_text(uint32_t gear, uint32_t* text) {
     if (shoes_gear_value(gear) && g_text_id >= 0 && ld32(SUBFONT1 + 4) == NATIVE_FONTPTR) *text = (uint32_t)g_text_id;
 }
 
+/* patches.txt 81897094: boost attacks by the Shoes take the native pass-through branch (user, 2026-12-05: like Super
+ * Sonic, he flies past and the rival is still knocked down). Offline only, like the rest of the Shoes. */
+uint32_t shoes_attack_pass(uint32_t racer, uint32_t flag) {
+    if (!shoes_racer_on(racer)) return flag;
+    if (!flag) rt_log("[shoes] boost attack passes through (racer %08X)", racer);
+    return 1u;
+}

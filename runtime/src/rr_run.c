@@ -187,8 +187,8 @@ static RrTune g_tune[] = {
     {"ready_step", "Race start", "Ready stance starts (steps after the countdown starts; 60 = 1 s)", 0, 400, 180},
     {"start_front", "Race start", "Start stance: front foot ahead of the hips (leg lengths)", -0.5f, 1.5f, 0.27f},
     {"start_back", "Race start", "Start stance: back foot behind the hips (leg lengths)", 0, 1.5f, 0.92f},
-    {"start_hands", "Race start", "Start stance: hands ahead of the shoulders (leg lengths)", -0.3f, 0.6f, 0.04f},
-    {"start_hands_out", "Race start", "Start stance: hands out to the sides (leg lengths)", 0, 0.4f, 0.05f},
+    {"start_hands", "Race start", "Start stance: hands ahead of the shoulders (leg lengths)", -0.3f, 0.6f, 0.10f},
+    {"start_hands_out", "Race start", "Start stance: hands out to the sides (leg lengths)", 0, 0.4f, 0.22f},
     {"launch_time", "Race start", "Blast-off pose lasts (seconds)", 0, 3, 1.0f},
     {"menu_jog_kmh", "Race start", "Player Entry: jogging speed shown once the shoes are confirmed (km/h)", 0, 250, 38},
     {"move_on", "Movement (offline only)", "Move only when the stick is pushed (1 = on)", 0, 1, 1},
@@ -987,7 +987,7 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
     float kmh = ldf(sk->racer + R_SPEED) * 216.0f;
     int reversing = !sk->menu && shoes_racer_on(sk->racer) && kmh < 0.0f;
     if (reversing) kmh = -kmh;
-    if (sk->menu) kmh = sk->menu == 2 ? T.menu_jog_kmh : 0.0f;  /* Player Entry: asked for, not the racer's speed */
+    if (sk->menu) kmh = 0.0f;  /* Player Entry: standing, then the start stance once confirmed (user, 2026-12-05) */
     if (g_force_kmh >= 0) kmh = g_force_kmh;
     if (g_speeds) key_eval(g_speeds, 0, &kmh);
     if (!(kmh >= 0)) kmh = 0;
@@ -1062,7 +1062,7 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
          * jump onto the gear. Ready stance from T.ready_step until the start run. */
         float rd = rstate == 1 && anim == 66 &&
                    (shoes ? shoes_countdown_active() : st->race_scene && (float)step >= T.ready_step) ? 1.0f : 0.0f;
-        if (sk->menu == 2 && g_menu_ready) rd = 1.0f;  /* SR_RRRUN_MENUREADY=1: the start stance in Player Entry (tests) */
+        if (sk->menu == 2 || (sk->menu && g_menu_ready)) rd = 1.0f;  /* confirmed in Player Entry: the start stance */
         st->ready += (rd - st->ready) * (rd > st->ready ? 0.10f : 0.30f);
         st->idle_t += 1.0f / 60.0f;
         if (st->idle_t > 1000.0f) st->idle_t -= 1000.0f;
@@ -1253,6 +1253,34 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
         aim(&g, c0 + 1, c0 + 2, du, NULL);
         aim(&g, c0 + 2, c0 + 3, df, NULL);
         rest_with(&g, c0 + 3, NULL);
+        if (rdy > 0.001f) {  /* start stance (user picture 2026-12-05): each glove flat on the track, fingers spread
+                              * forward and outward, outside the shoes; turns the bind-pose fingers (wrist to the
+                              * middle of its finger joints) onto that direction */
+            /* the glove runs along the wrist's own x axis, like the arm chain (nodes c0+4..9 are hand shapes that sit
+             * on the wrist, not finger joints) */
+            static const float xaxis[3] = {1, 0, 0};
+            float fd[3];
+            rr_q_rotate(fd, g.rq[c0 + 3], xaxis);
+            if (rr_len3(fd) > 1e-6f) {
+                rr_norm3(fd);
+                float want[3] = {sgn * 0.45f, -0.08f, 0.89f}, sw[4], flat[4], mix[4];
+                rr_norm3(want);
+                rr_q_from_to(sw, fd, want);
+                rr_q_mul(flat, sw, g.rq[c0 + 3]);
+                {   /* palm down, fingers spread: a half turn about the glove line (rolls 0/90/180/270 compared in Player Entry) */
+                    float r[4], t[4];
+                    rr_q_axis(r, want, RAD(180.0f));
+                    rr_q_mul(t, r, flat);
+                    memcpy(flat, t, 16);
+                }
+                float dot = 0;
+                for (int i = 0; i < 4; i++) dot += flat[i] * g.wq[c0 + 3][i];
+                for (int i = 0; i < 4; i++)
+                    mix[i] = g.wq[c0 + 3][i] + ((dot < 0 ? -flat[i] : flat[i]) - g.wq[c0 + 3][i]) * rdy;
+                rr_q_norm(mix);
+                place_world(&g, c0 + 3, mix);
+            }
+        }
         for (int f = c0 + 4; f <= c0 + 9; f++) rest_with(&g, f, NULL);  /* open hands */
     }
 
@@ -1351,6 +1379,9 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
     }
     if (sk->menu) menu_fit(sk, p);
     float yaw = g_yaw;
+    /* confirmed in Player Entry: the start stance turned to face the camera (user picture 2026-12-05; -30 deg was
+     * straight on in the card, tested at -90/-60/-30/-10) */
+    if (sk->menu == 2 && yaw == 0.0f && !g_yaws) yaw = -30.0f;
     if (g_yaws) key_eval(g_yaws, 1, &yaw);
     if (yaw != 0.0f) rr_q_axis(p->q[0], up, RAD(yaw));  /* SR_RRRUN_YAW: the finished pose turned (tests) */
     return 1;
