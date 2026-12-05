@@ -233,7 +233,7 @@ It should be easy to find and usable on supported platforms.
 
 * Sonic automatically accelerates during normal racing, similar to conventional Sonic Riders gameplay.
 * Players can focus on steering, boosting, jumping, tricks and shortcuts.
-* Pulling backward still allows braking.
+* Holding L or R brakes. Pulling backward on the analog stick does not slow Sonic down.
 * Auto Accelerate cannot bypass the starting countdown movement lock.
 
 Use manual acceleration as the initial default, subject to future gameplay testing.

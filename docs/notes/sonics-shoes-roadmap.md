@@ -25,7 +25,7 @@ playtested · multiplayer verified · cross-platform verified · complete.
 | 2 | Gear research | **researched** (2026-12-04). See "Gear facts". |
 | 3 | Gear registration | **implemented + auto-tested (PC)**: gear 41 in the table, Player Entry stop, owned, own flag 76, Sonic's own model; **native Player Entry card** with a 3D picture from Sonic's shoe geometry, gear-name lettering and a description in the Information box. See "Native Player Entry card". |
 | 4 | Gear-driven activation (no developer variables) | **implemented + auto-tested (PC)**: rr-anim and stick movement follow racer +0xBB == the shoes |
-| 5 | Movement from the stick and Auto Accelerate (F1, saved) | **PC automated** with manual and saved Auto Accelerate settings. The on-screen toggle is available under F1 > Gameplay. |
+| 5 | Movement from the stick and Auto Accelerate (F1, saved) | **PC automated** with the unlocked save. In Auto Accelerate, L or R brakes and pulling the stick back leaves acceleration on. The toggle is under F1 > Gameplay. |
 | 6 | Start line | **PC automated** in Metal City. Ready stance, gameplay movement lock and ground transition at GO. The Shoes use the native paid boost at GO. |
 | 7 | Energy floor | **PC automated**. A depleted meter still allows ground movement. |
 | 8 | Verification and the Checkpoint 1 build | **PC** build and Desktop shortcut. The stock Blue Star control matched the reference. Skating type remains open (Checkpoint 2). |
@@ -326,3 +326,12 @@ Next steps, in order:
 - `gear_icon_render` accepts sub-object and mesh-set indices for a converted gear model. A synthetic Windows
   fixture rendered either of two meshes and the pair, and rejected missing and duplicate indices. The package
   importer and manifest wiring remain future work.
+
+### Checkpoint 1 feedback (2026-12-04)
+
+- The unlocked-save Auto Accelerate route holds the stick back at input fields 8100–8179. The old build
+  stood at 0 km/h at frame 8160; the corrected build showed 129 km/h. L and R each slowed Sonic and releasing
+  them resumed acceleration. Manual stick braking is unchanged. Both desktop launch paths use the unlocked
+  save and enable the camera presets.
+- Setting the gear record to skating type with PS00 still caused detached rigid parts in the race. The ready
+  preview drew normally. Keep the player build on the verified setup while the race draw path is checked.

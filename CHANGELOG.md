@@ -9,6 +9,7 @@
 - The arms-back sprint pose holds through small speed swings. Separate speed thresholds bring the arms back and forward.
 - A boost tap in the last third of a second before GO now fires at GO.
 - F1 > Gameplay offers Auto Accelerate.
+- With Auto Accelerate on, hold L or R to brake. Pulling the stick back keeps Sonic running.
 
 ## Running Shoes prototype (unreleased PC branch)
 

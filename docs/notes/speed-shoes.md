@@ -166,7 +166,9 @@ capability), P12 multiplayer (gear rules synced as content; animation files cosm
 - **Movement (changes game memory, offline only):** `rr_move_step` (called from `lv_racer_update`, once per racer
   per game step): player 1's Sonic on the ground (state 5), not boosting, not in an online room: the speed
   (+0xAAC) is capped at a target that follows the stick (+0x19 up = run; sideways keeps the pace; let go = coast to
-  a stop; pulled back = brake). Controller struct: +0x18 stick x, +0x19 stick y, s8, up > 0 [confirmed, PC log].
+  a stop; pulled back = brake in manual mode). Auto Accelerate uses L or R to brake. Controller struct:
+  +0x18 stick x and +0x19 stick y, signed 8-bit, positive y is up. Held bits at +0x8 are 0x0200 for L and
+  0x0400 for R [confirmed, PC samples].
   `SR_RRMOVE=0` or `move_on = 0` turns it off; it needs `SR_RRANIM=1`.
 - **The board's trail** (the glowing streak behind the feet) is still drawn. Debug aids added to gx_render.c:
   with `SR_HUDTASK=1`, `SR_TASKDRAW=1` logs draws per guest task and `SR_TASKHIDE=<hex,...>` leaves tasks out.

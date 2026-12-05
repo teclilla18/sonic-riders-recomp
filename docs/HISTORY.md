@@ -2949,3 +2949,9 @@ The sprint now holds the sole flat through mid-stance and tucks the recovering h
   arms-back latch held through swings from 108 to 132 km/h and released below its filtered threshold.
 - [confirmed, synthetic model] The picture renderer accepts a selection of mesh sets from a converted model.
   A package importer, online gear support and the skating-type rendering work remain open.
+
+## 2026-12-04 - Sonic's Shoes Auto Accelerate brake control
+
+- [confirmed, PC Metal City] Pulling the stick back stopped Sonic with Auto Accelerate on. The corrected build
+  reads L and R from the game's held-button field and continued at 129 km/h on the same frame. Scripted L and
+  R presses each slowed Sonic and releasing either resumed acceleration.

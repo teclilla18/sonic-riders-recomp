@@ -184,7 +184,7 @@ static RrTune g_tune[] = {
     {"menu_kmh", "Race start", "Player Entry: running speed shown once the shoes are confirmed (km/h)", 0, 250, 175},
     {"move_on", "Movement (offline only)", "Move only when the stick is pushed (1 = on)", 0, 1, 1},
     {"move_coast", "Movement (offline only)", "Slow-down with the stick let go (km/h per step)", 0, 10, 1.4f},
-    {"move_brake", "Movement (offline only)", "Slow-down with the stick pulled back", 0, 20, 4.0f},
+    {"move_brake", "Movement (offline only)", "Slow-down when braking", 0, 20, 4.0f},
     {"move_dead", "Movement (offline only)", "Stick dead zone (0-60)", 0, 60, 8},
 };
 enum { N_TUNE = (int)(sizeof g_tune / sizeof g_tune[0]) };
@@ -610,7 +610,8 @@ static void air_pose(Rig* g, RunState* st, float pelvis_rest, float side_sign_a,
  * up, like the modern games"). Player 1's Sonic, on the ground (state 5), not boosting, never in an online room.
  * The game still accelerates him up to its top speed; each game step this caps the speed at a target that follows
  * the stick: up = run (how far up = how fast), sideways = steer without losing speed, let go = slow to a stop,
- * down = brake. It changes game memory (racer +0xAAC), so it runs on game steps (deterministic) and is off with
+ * down = brake in manual mode. Auto Accelerate uses L or R instead. It changes game memory (racer +0xAAC),
+ * so it runs on game steps (deterministic) and is off with
  * SR_RRMOVE=0. Controller struct (racer +0x0): +0x18 stick x, +0x19 stick y (s8, up > 0, about +-100)
  * [confirmed, PC log 2026-12-04]. ---- */
 static int g_move = -1;
@@ -646,11 +647,16 @@ void rr_move_step(uint32_t racer) {
     if (!(kmh >= 0) || !(top > 0)) return;
     float dead = T.move_dead, up = sy > dead ? ((float)sy - dead) / (80.0f - dead) : 0.0f;
     if (up > 1) up = 1;
-    if (g_settings.shoes_auto_accel) up = sy < -40 ? 0.0f : 1.0f;  /* Auto Accelerate (F1): full pace on his own; pulling back still brakes */
+    const uint32_t brake_buttons = 0x0200u | 0x0400u;  /* L and R in the game's held button field */
+    int braking = sy < -40;
+    if (g_settings.shoes_auto_accel) {
+        braking = (ld32(pad + 8) & brake_buttons) != 0;
+        up = braking ? 0.0f : 1.0f;
+    }
     float target = top * up;
-    if ((sx > 40 || sx < -40) && sy > -24 && target < kmh) target = kmh;  /* steering keeps the pace */
+    if (!braking && (sx > 40 || sx < -40) && sy > -24 && target < kmh) target = kmh;  /* steering keeps the pace */
     if (kmh <= target) return;  /* the game accelerates as usual */
-    float decel = sy < -40 ? T.move_brake : T.move_coast;  /* km/h per step: brake / coast to a stop */
+    float decel = braking ? T.move_brake : T.move_coast;  /* km/h per step */
     float v = kmh - decel;
     if (v < target) v = target;
     st32(racer + R_SPEED, f32_as_u32(v / 216.0f));
