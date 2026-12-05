@@ -613,7 +613,8 @@ static void air_pose(Rig* g, RunState* st, float pelvis_rest, float side_sign_a,
  * up, like the modern games"). Player 1's Sonic, on the ground (state 5), not boosting, never in an online room.
  * The game still accelerates him up to its top speed; each game step this caps the speed at a target that follows
  * the stick: up = run (how far up = how fast), sideways = steer without losing speed, let go = slow to a stop,
- * down = brake in manual mode. Auto Accelerate uses L or R instead. It changes game memory (racer +0xAAC),
+ * down = brake, then walk backward on the Shoes in manual mode. Auto Accelerate uses L or R instead.
+ * It changes game memory (racer +0xAAC),
  * so it runs on game steps (deterministic) and is off with
  * SR_RRMOVE=0. Controller struct (racer +0x0): +0x18 stick x, +0x19 stick y (s8, up > 0, about +-100)
  * [confirmed, PC log 2026-12-04]. ---- */
@@ -626,7 +627,8 @@ void rr_move_step(uint32_t racer) {
     }
     /* a racer on Sonic's Shoes (shoes_gear.c); the prototype switch SR_RRANIM=1 also takes player 1 on any gear */
     if (!g_move || T.move_on < 0.5f) return;
-    if (!shoes_racer_on(racer) && !(racer == GAME_PLAYERS && rr_dev_switch())) return;
+    int shoes = shoes_racer_on(racer);
+    if (!shoes && !(racer == GAME_PLAYERS && rr_dev_switch())) return;
     uint32_t pad = ld32(racer);
     if (pad < GAME_PAD_BASE || pad >= GAME_PAD_BASE + 4 * GAME_PAD_SIZE) return;
     if (g_log >= 3) {  /* controller struct dump, when it changes */
@@ -643,17 +645,26 @@ void rr_move_step(uint32_t racer) {
         }
     }
     if (netplay_in_session() || ld8(racer + GAME_RACER_CHARACTER) != 0) return;  /* Sonic only, offline */
-    if (shoes_racer_on(racer) && !shoes_race_started()) return;
+    if (shoes && !shoes_race_started()) return;
     if (ld8(racer + R_STATE) != 5 || (ld32(racer + R_FLAGS) & (F_BOOST | F_DRIFT_DASH))) return;
     int sx = (int8_t)ld8(pad + 0x18), sy = (int8_t)ld8(pad + 0x19);
     float kmh = ldf(racer + R_SPEED) * 216.0f, top = ldf(racer + 0xAB4u) * 216.0f;
-    if (!(kmh >= 0) || !(top > 0)) return;
+    if (!isfinite(kmh) || !(top > 0)) return;
     float dead = T.move_dead, up = sy > dead ? ((float)sy - dead) / (80.0f - dead) : 0.0f;
     if (up > 1) up = 1;
     const uint32_t brake_buttons = 0x0200u | 0x0400u;  /* L and R in the game's held button field */
     int triggers = (ld32(pad + 8) & brake_buttons) != 0;
     int steering = sx > T.move_dead || sx < -T.move_dead;
     if (triggers && steering) return;  /* give the native drift handler the entry frame too */
+    const float reverse_max = 24.0f, reverse_entry = 40.0f;
+    int reverse = shoes && !g_settings.shoes_auto_accel && sy < -reverse_entry;
+    if ((reverse && kmh <= T.move_brake) || kmh < 0.0f) {
+        float target = reverse ? -reverse_max * fminf((-sy - reverse_entry) / (80.0f - reverse_entry), 1.0f) : 0.0f;
+        float v = fminf(kmh + 1.0f, fmaxf(kmh - 1.0f, target));
+        st32(racer + R_SPEED, f32_as_u32(v / 216.0f));
+        st32(racer + R_ACCELERATION, 0);
+        return;
+    }
     int braking = sy < -40;
     if (g_settings.shoes_auto_accel) {
         braking = triggers;
@@ -700,6 +711,8 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
     /* ---- state: speed, boost, stride phase (advances per game step) ---- */
     RunState* st = &g_run[sk->index];
     float kmh = ldf(sk->racer + R_SPEED) * 216.0f;
+    int reversing = !sk->menu && shoes_racer_on(sk->racer) && kmh < 0.0f;
+    if (reversing) kmh = -kmh;
     if (sk->menu) kmh = sk->menu == 2 ? T.menu_kmh : 0.0f;  /* Player Entry: asked for, not the racer's speed */
     if (g_force_kmh >= 0) kmh = g_force_kmh;
     if (g_speeds) key_eval(g_speeds, 0, &kmh);
@@ -777,7 +790,7 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
         if (st->idle_t > 1000.0f) st->idle_t -= 1000.0f;
         float hz = (T.cadence + T.cadence_run * run + T.cadence_sprint * st->sprint + T.cadence_boost * st->boost) *
                    smooth01(kmh / 12.0f);
-        st->phase += hz / 60.0f;
+        st->phase += (reversing ? -hz : hz) / 60.0f;
         st->phase -= floorf(st->phase);
         /* torso lean (whole spine): ~40 deg running, ~50 sprinting, ~70 boosting */
         float target = RAD(T.lean_stand + (T.lean_run - T.lean_stand) * run + (T.lean_sprint - T.lean_run) * st->sprint +

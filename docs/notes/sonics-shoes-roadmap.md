@@ -373,3 +373,9 @@ gameplay samples with the pre-effect build.
   depth-tests both triangle windings so it keeps the near surfaces of mixed-winding shoe meshes. The same
   two textures decoded in both runs. The view aligns the feet from their splayed bind pose, uses a steeper
   three-quarter tilt, and keeps both shoes inside the card at 63% fill. This is separate from in-race seams.
+- Manual backward walking [confirmed, Windows Metal City]. Pulling back brakes forward motion, then ramps
+  up to 24 km/h backward at full stick. The walking cycle plays in reverse. Releasing the stick settles
+  to zero speed and fixed position. Holding forward resumes running, and Auto Accelerate keeps moving
+  forward with the stick held down. A side-view screenshot confirmed a 024 speed display in reverse.
+- Open playtest feedback: investigate pronounced rocking from small stick movements while stationary
+  with air remaining. Make the Shoes break eligible Power-type obstacles only while actively boosting.
