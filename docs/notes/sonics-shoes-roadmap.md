@@ -360,3 +360,7 @@ gameplay samples with the pre-effect build.
   matched the Checkpoint 1 build. A neutral ramp route reached state 15 and animation 17, then returned to
   running with the game's rank C and +20 Air. A separate A-button jump exercised states 5 → 6 → 5.
 - Next, capture rail grinding, braking and skidding, damage, respawn and recovery on representative routes.
+- Finish-line crash [confirmed, Windows Metal City]. Seeding the final lap and crossing the real finish gate
+  reproduced the player crash in the original build. The reverse animation-event scan now checks that its
+  table is present and fits in guest RAM before reading it. The same finish route survived on the Shoes and
+  on Blue Star. This addresses the crash while finish and results animation polish remains open.

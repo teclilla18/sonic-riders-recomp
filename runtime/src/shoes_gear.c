@@ -195,6 +195,20 @@ void shoes_energy_floor(uint32_t racer) {
     if (shoes_local_racer(racer) && (int32_t)ld32(racer + R_AIR) <= 0) st32(racer + R_AIR, 1);
 }
 
+/* The native reverse event scan starts at the last 0x30-byte record. An absent or invalid table has no events. */
+int motion_event_table_valid(uint32_t motion) {
+    uint32_t events = ld32(motion + 0x0Cu), count = ld32(motion + 0x20u);
+    if (!count) return 0;
+    uint32_t physical = events & PPC_PHYS_MASK;
+    if (events && physical < GUEST_RAM_SIZE && count <= (GUEST_RAM_SIZE - physical) / 0x30u) return 1;
+    static unsigned logged;
+    if (logged < 4) {
+        logged++;
+        rt_log("[motion] skipped invalid event table (base %08X, count %u)", events, count);
+    }
+    return 0;
+}
+
 /* config patches.txt, the SDK's path lookup (DVDConvertPathToEntrynum): a racer file named after the shoes' model
  * number, "P" + character letter + two digits (+ "M" for the CPU / multiplayer version), is rewritten in place
  * (same length) to "00", the character's own default gear file: Sonic with his real shoes (the board is hidden

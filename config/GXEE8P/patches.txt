@@ -373,6 +373,10 @@ decl int shoes_finish_start(Cpu* c, uint32_t racer);
 81872CB8 after if (shoes_racer_on(c->r[29])) c->r[4] = 1;
 81872CF0 before if (shoes_finish_start(c, c->r[29])) goto L_81872DB4;
 
+# A motion without a valid event table has nothing to scan backwards at the race finish.
+decl int motion_event_table_valid(uint32_t motion);
+8189E21C before if (!motion_event_table_valid(c->r[29])) { st16(c->r[25] + 0x10u, 1); goto L_8189E410; }
+
 # After the native fuel update, before the racer-state dispatch and its empty-tank fallback.
 decl void shoes_energy_floor(uint32_t racer);
 818160CC before shoes_energy_floor(c->r[29]);

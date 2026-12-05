@@ -2977,3 +2977,10 @@ The sprint now holds the sole flat through mid-stance and tucks the recovering h
   and landing. The running rig keeps its bind proportions. A rightward stick route visually showed the trick
   and matched the previous build across 841 sampled gameplay states. The neutral route showed rank C and
   +20 Air on landing, then returned to running. A flat A-button jump also returned to a run.
+
+## 2026-12-04 - Sonic's Shoes finish-line crash
+
+- [confirmed, Windows Metal City] Crossing the final gate on the Shoes could start the reverse motion-event
+  scan with a missing table and invalid count. An unlocked-save route seeded the final lap and reproduced
+  the same access violation as the player run. The guard treats an invalid table as having no events. Both
+  the Shoes and Blue Star passed the accelerated finish route.

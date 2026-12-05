@@ -42,7 +42,8 @@ The signed v0.12.1 64-bit Android No-PC installer and separate 32-bit PowerVR te
 are a skating-type gear with a native card and running ready preview. Metal City tests covered the countdown,
 a released boost tap at GO, the first lap crossing, depleted air and a byte-identical Blue Star control.
 Auto Accelerate brakes with either trigger. Checkpoint 2 now blends into native skate tricks and landings on
-the tested Metal City ramp. Player feedback, grinding, damage and recovery remain open.
+the tested Metal City ramp. The Windows finish-line crash is fixed. Player feedback, grinding, damage and
+recovery remain open.
 See [the Shoes roadmap](docs/notes/sonics-shoes-roadmap.md).
 
 1. **Music packs** (`claude/music-loader`, worktree `.local/music-loader`, pushed): own songs per stage
