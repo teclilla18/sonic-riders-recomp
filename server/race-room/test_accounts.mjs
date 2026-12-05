@@ -45,6 +45,9 @@ async function signUp(name, birth = '2000-01-01') {
 assert.equal(checkUsername('ab').error !== undefined, true);
 assert.equal(checkUsername('Sonic_Fan99').name, 'Sonic_Fan99');
 assert.ok(checkUsername('GameDev').error);
+assert.equal(checkUsername('GameDev', true).name, 'GameDev');
+assert.match(checkUsername('Game Dev', true).error, /spaces/);
+assert.ok(checkUsername('admin<x>', true).error);
 assert.ok(ageBand('2020-01-01').error);
 assert.equal(ageBand('2012-06-01', new Date(Date.UTC(2026, 11, 5))).band, '13-15');
 assert.equal(ageBand('1990-02-30').error !== undefined, true);
@@ -66,6 +69,11 @@ const knux = await signUp('Knuckles');
 assert.equal((await call('/me', { session: sonic })).data.user.username, 'Sonic');
 // Same identity signs back in instead of signing up again.
 assert.ok((await call('/dev-login', { body: { name: 'sonic' } })).data.session);
+// Reserved names: refused, but allowed with the Game Dev key.
+const gd = await call('/dev-login', { body: { name: 'Owner' } });
+assert.equal((await call('/signup', { body: { ticket: gd.data.signup, username: 'GameDev', birth: '1990-01-01' } })).status, 400);
+assert.equal((await call('/signup', { body: { ticket: gd.data.signup, username: 'GameDev', birth: '1990-01-01' }, headers: { 'X-Dev-Key': 'wrong-key-123' } })).status, 400);
+assert.equal((await call('/signup', { body: { ticket: gd.data.signup, username: 'GameDev', birth: '1990-01-01' }, headers: { 'X-Dev-Key': 'dev-test-key' } })).status, 200);
 // Taken username, under 13, bad ticket.
 const again = await call('/dev-login', { body: { name: 'Other' } });
 assert.equal((await call('/signup', { body: { ticket: again.data.signup, username: 'SONIC', birth: '2000-01-01' } })).status, 409);
@@ -133,6 +141,22 @@ assert.equal((await call('/reports')).status, 403);
 const reports = await call('/reports', { headers: { 'X-Dev-Key': 'dev-test-key' } });
 assert.equal(reports.data.reports[0].target, 'Sonic');
 assert.equal(reports.data.reports[0].snapshot[0].text, 'Race me at Metal City!');
+
+// Own picture: PNG/JPEG/WebP by their first bytes, size cap, public URL, removal by owner and Game Dev.
+const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]).toString('base64');
+assert.equal((await call('/picture', { session: sonic, body: { data: Buffer.from('<svg onload=alert(1)>').toString('base64') } })).status, 400);
+assert.equal((await call('/picture', { session: sonic, body: { data: Buffer.alloc(70000, 1).toString('base64') } })).status, 400);
+view = await call('/picture', { session: sonic, body: { data: 'data:image/png;base64,' + png } });
+assert.match(view.data.user.pic, /^\/acct\/pic\/[0-9a-f]{24}\?v=\d+$/);
+assert.equal((await call('/me', { session: knux })).data.friends.find(f => f.username === 'Sonic').pic, view.data.user.pic);
+const picResponse = await accounts.fetch(new Request('https://api.test' + view.data.user.pic));
+assert.equal(picResponse.headers.get('Content-Type'), 'image/png');
+assert.equal((await picResponse.arrayBuffer()).byteLength, 11);
+assert.equal((await call('/admin/remove-picture', { session: knux, body: { username: 'Sonic' } })).status, 403);
+assert.equal((await call('/admin/remove-picture', { body: { username: 'Sonic' }, headers: { 'X-Dev-Key': 'dev-test-key' } })).status, 200);
+assert.equal((await call('/me', { session: sonic })).data.user.pic, undefined);
+await call('/picture', { session: sonic, body: { data: png } });
+assert.equal((await call('/picture', { session: sonic, body: { remove: true } })).data.user.pic, undefined);
 
 // Settings and rename
 assert.equal((await call('/settings', { session: sonic, body: { avatar: 'nope' } })).status, 400);

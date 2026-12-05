@@ -21,6 +21,12 @@ const MAX_OUTGOING = 50;
 const DM_MAX = 1000;                  // characters
 const DM_KEEP = 180 * DAY;
 const DM_PAGE = 100;
+const PIC_MAX = 64 * 1024;            // bytes; the page sends a 128x128 square
+const PIC_TYPES = [                   // checked by the file's first bytes, never by what the browser claims
+  { type: 'image/png', test: b => b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 },
+  { type: 'image/jpeg', test: b => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
+  { type: 'image/webp', test: b => b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50 }
+];
 export const AVATARS = ['🦔', '🦊', '🦅', '🐺', '🐱', '🤖', '🐢', '🐰', '🦇', '🐝', '⚡', '🔥', '🌀', '💨', '🏁', '🏆',
   '💍', '⭐', '💎', '🎮', '🚀', '🌪️', '🌊', '🌙'];
 
@@ -46,11 +52,13 @@ function sameSecret(a, b) {
 }
 
 // Usernames: 3-16 letters, digits or _, unique ignoring case, never reserved or link-looking.
-export function checkUsername(raw) {
+// The Game Dev (request with the DEV_KEY) may take a reserved name such as GameDev.
+export function checkUsername(raw, allowReserved = false) {
   const name = String(raw ?? '').trim();
+  if (/\s/.test(name)) return { error: 'Usernames can’t have spaces. Try ' + name.replace(/\s+/g, '_').slice(0, 16) + '.' };
   if (!/^[A-Za-z0-9_]{3,16}$/.test(name)) return { error: 'Usernames are 3 to 16 letters, numbers or _.' };
   const checked = checkName(name);
-  if (checked.error) return { error: checked.error };
+  if (checked.error && !(allowReserved && /reserved/.test(checked.error))) return { error: checked.error };
   return { name, key: name.toLowerCase() };
 }
 
@@ -100,6 +108,12 @@ export class Accounts {
       CREATE TABLE IF NOT EXISTS reports (id INTEGER PRIMARY KEY AUTOINCREMENT, reporter TEXT NOT NULL,
         target TEXT NOT NULL, reason TEXT, snapshot TEXT NOT NULL, t INTEGER NOT NULL);
     `);
+    this.migrate();
+  }
+
+  migrate() {
+    this.sql.exec('CREATE TABLE IF NOT EXISTS pics (user_id TEXT PRIMARY KEY, data BLOB NOT NULL, type TEXT NOT NULL, t INTEGER NOT NULL)');
+    try { this.sql.exec('ALTER TABLE users ADD COLUMN pic INTEGER NOT NULL DEFAULT 0'); } catch { /* already there */ }
   }
 
   rows(query, ...args) { return [...this.sql.exec(query, ...args)]; }
@@ -135,6 +149,8 @@ export class Accounts {
       const user = await this.sessionUser(request);
       return Response.json(user ? { id: user.id, username: user.username } : {});
     }
+    let pm;
+    if (request.method === 'GET' && (pm = path.match(/^\/pic\/([0-9a-f]{24})$/))) return this.servePicture(pm[1]);
     if (path === '/internal/taken') {
       const name = url.searchParams.get('name') || '';
       return Response.json({ taken: Boolean(this.one('SELECT 1 AS x FROM users WHERE ukey = ?', name.toLowerCase())) });
@@ -156,8 +172,15 @@ export class Accounts {
     if (!get && path === '/email/verify') return Response.json(await this.emailVerify(body, ip));
     if (!get && path === '/dev-login') return Response.json(await this.devLogin(body));
     if (!get && path === '/exchange') return Response.json(await this.exchange(body, ip));
-    if (!get && path === '/signup') return Response.json(await this.signup(body, ip));
+    const dev = sameSecret(request.headers.get('X-Dev-Key') || '', this.env.DEV_KEY || '');
+    if (!get && path === '/signup') return Response.json(await this.signup(body, ip, dev));
     if (get && path === '/reports') return Response.json(this.reportList(request));
+    if (!get && path === '/admin/remove-picture') {
+      if (!dev) fail(403, 'Only the Game Dev can do that.');
+      const user = this.userByName(body.username);
+      this.removePicture(user.id);
+      return Response.json({ ok: true });
+    }
 
     // Everything below needs a signed-in rider.
     const me = await this.sessionUser(request, true);
@@ -173,8 +196,9 @@ export class Accounts {
       this.sql.exec('DELETE FROM sessions WHERE user_id = ?', me.id);
       return Response.json({ ok: true });
     }
-    if (!get && path === '/settings') return Response.json(this.settings(me, body));
+    if (!get && path === '/settings') return Response.json(this.settings(me, body, dev));
     if (!get && path === '/delete') return Response.json(this.deleteAccount(me, body));
+    if (!get && path === '/picture') return Response.json(this.setPicture(me, body));
     if (!get && (m = path.match(/^\/friends\/(request|accept|decline|cancel|remove|block|unblock)$/))) {
       this.friendAction(me, m[1], body.username);
       return Response.json(this.meView(me));
@@ -390,7 +414,7 @@ export class Accounts {
     return this.finishIdentity('test', name.toLowerCase(), name);
   }
 
-  async signup(body, ip) {
+  async signup(body, ip, dev = false) {
     const ticket = await this.takeTicket(body.ticket, 'signup');
     if (!ticket) fail(400, 'This sign-up expired. Sign in again.');
     this.limit('signup:' + ip, 10, 3600 * 1000, 'Too many new accounts from your connection. Try later.');
@@ -399,7 +423,7 @@ export class Accounts {
       if (age.band === undefined && /13 or older/.test(age.error)) this.sql.exec('DELETE FROM tickets WHERE hash = ?', ticket.hash);
       fail(400, age.error);
     }
-    const name = checkUsername(body.username);
+    const name = checkUsername(body.username, dev);
     if (name.error) fail(400, name.error);
     if (this.userByName(name.name, false)) fail(409, 'That username is taken. Try another one.');
     if (this.one('SELECT 1 AS x FROM identities WHERE provider = ? AND subject = ?', ticket.provider, ticket.subject)) {
@@ -428,7 +452,46 @@ export class Accounts {
   }
 
   card(user) {
-    return { username: user.username, avatar: user.avatar };
+    const out = { username: user.username, avatar: user.avatar };
+    if (user.pic) out.pic = '/acct/pic/' + user.id + '?v=' + user.pic;
+    return out;
+  }
+
+  // ---- own profile pictures ----
+
+  setPicture(me, body) {
+    if (body.remove) {
+      this.removePicture(me.id);
+      return this.meView(this.one('SELECT * FROM users WHERE id = ?', me.id));
+    }
+    this.limit('pic:' + me.id, 6, 3600 * 1000, 'You changed your picture a lot. Try again later.');
+    const b64 = typeof body.data === 'string' ? body.data.replace(/^data:[^,]*,/, '') : '';
+    if (!b64 || b64.length > PIC_MAX * 1.4 || !/^[A-Za-z0-9+/]+=*$/.test(b64)) fail(400, 'That picture is too big. Try another one.');
+    let bytes;
+    try { bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0)); } catch { fail(400, 'That picture could not be read.'); }
+    if (bytes.length > PIC_MAX) fail(400, 'That picture is too big. Try another one.');
+    const kind = PIC_TYPES.find(k => k.test(bytes));
+    if (!kind) fail(400, 'Use a PNG, JPEG or WebP picture.');
+    const now = Date.now();
+    this.sql.exec('INSERT OR REPLACE INTO pics (user_id, data, type, t) VALUES (?, ?, ?, ?)', me.id, bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), kind.type, now);
+    this.sql.exec('UPDATE users SET pic = ? WHERE id = ?', now, me.id);
+    return this.meView(this.one('SELECT * FROM users WHERE id = ?', me.id));
+  }
+
+  removePicture(userId) {
+    this.sql.exec('DELETE FROM pics WHERE user_id = ?', userId);
+    this.sql.exec('UPDATE users SET pic = 0 WHERE id = ?', userId);
+  }
+
+  servePicture(userId) {
+    const row = this.one('SELECT data, type FROM pics WHERE user_id = ?', userId);
+    if (!row) return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+    return new Response(new Uint8Array(row.data), {
+      headers: {
+        'Content-Type': row.type, 'Cache-Control': 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': "default-src 'none'", 'Cross-Origin-Resource-Policy': 'cross-origin'
+      }
+    });
   }
 
   meView(me) {
@@ -443,7 +506,7 @@ export class Accounts {
     }).sort((a, b) => b.last - a.last || Number(b.online) - Number(a.online) || a.username.localeCompare(b.username));
     const names = q => this.rows(q, me.id).map(u => this.card(u));
     return {
-      user: { username: me.username, avatar: me.avatar, created: me.created, showOnline: Boolean(me.show_online),
+      user: { ...this.card(me), created: me.created, showOnline: Boolean(me.show_online),
         canRename: Date.now() - me.renamed > 30 * DAY, teen: me.band !== '18+' },
       friends,
       incoming: names('SELECT u.* FROM requests r JOIN users u ON u.id = r.from_id WHERE r.to_id = ? ORDER BY r.created DESC'),
@@ -452,14 +515,14 @@ export class Accounts {
     };
   }
 
-  settings(me, body) {
+  settings(me, body, dev = false) {
     if (body.avatar !== undefined) {
       if (!AVATARS.includes(body.avatar)) fail(400, 'Pick one of the pictures.');
       this.sql.exec('UPDATE users SET avatar = ? WHERE id = ?', body.avatar, me.id);
     }
     if (body.showOnline !== undefined) this.sql.exec('UPDATE users SET show_online = ? WHERE id = ?', body.showOnline ? 1 : 0, me.id);
     if (body.username !== undefined && body.username !== me.username) {
-      const name = checkUsername(body.username);
+      const name = checkUsername(body.username, dev);
       if (name.error) fail(400, name.error);
       const other = this.userByName(name.name, false);
       if (other && other.id !== me.id) fail(409, 'That username is taken. Try another one.');
@@ -475,7 +538,7 @@ export class Accounts {
     for (const q of ['DELETE FROM sessions WHERE user_id = ?', 'DELETE FROM identities WHERE user_id = ?',
       'DELETE FROM friends WHERE a = ?1 OR b = ?1', 'DELETE FROM requests WHERE from_id = ?1 OR to_id = ?1',
       'DELETE FROM blocks WHERE blocker = ?1 OR blocked = ?1', 'DELETE FROM dm_read WHERE user_id = ?1 OR peer_id = ?1',
-      "DELETE FROM dms WHERE pair LIKE '%' || ?1 || '%'", 'DELETE FROM users WHERE id = ?']) {
+      "DELETE FROM dms WHERE pair LIKE '%' || ?1 || '%'", 'DELETE FROM pics WHERE user_id = ?', 'DELETE FROM users WHERE id = ?']) {
       this.sql.exec(q, me.id);
     }
     return { ok: true };

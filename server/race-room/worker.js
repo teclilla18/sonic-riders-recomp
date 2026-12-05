@@ -64,7 +64,9 @@ export default {
       response = await stub.fetch(forward);
     }
     const headers = new Headers(response.headers);
-    for (const [key, value] of Object.entries(corsHeaders(request))) headers.set(key, value);
+    // Pictures keep their own type and caching; everything else is JSON and never cached.
+    const keepOwn = ['content-type', 'cache-control'].filter(k => response.headers.has(k) && !/json/.test(response.headers.get('content-type') || ''));
+    for (const [key, value] of Object.entries(corsHeaders(request))) if (!keepOwn.includes(key.toLowerCase())) headers.set(key, value);
     return new Response(response.body, { status: response.status, headers });
   }
 };
