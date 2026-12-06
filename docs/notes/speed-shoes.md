@@ -166,7 +166,7 @@ capability), P12 multiplayer (gear rules synced as content; animation files cosm
   0.55 s each with a 0.1 s hold, and a 73 still playing chains another; 13 cancels the queue. Tricks in turn: tucked
   front flip, corkscrew, tornado spin (arm up, figure-four leg), back flip with split legs, reverse corkscrew. The
   game turns the racer itself in a trick jump (flips / spins, the "F-F: n°" HUD counter), so our tricks only shape
-  the body (`SR_RRRUN_SPIN=1` adds our own turn for tests). Next: pick the pose from the game's turn axis. Open: grind / flight / spin / state 23 (a 80-step stumble) on foot.
+  the body (`SR_RRRUN_SPIN=1` adds our own turn for tests). Next: pick the pose from the game's turn axis. Grind rails and automatic trails now use the native skate pose on the Shoes. Flight and state 23 (an 80-step stumble) on foot remain open.
 
 ## Tuning, movement and race start (Claude, 2026-12-04)
 

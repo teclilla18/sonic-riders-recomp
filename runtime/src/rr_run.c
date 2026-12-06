@@ -1155,7 +1155,10 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
          (old_start == 1.0f) != (st->authored_start == 1.0f)))
         rt_log("[rrmot] step %u field %u countdown %d blend %.3f", step, vi_field_count(),
                countdown, st->authored_start);
-    int native_skate_pose = shoes && !sk->menu && ((rstate >= 8 && rstate <= 13) || rstate == 15);
+    /* Match the auto-spin state/flag check, including stages that use state 0. */
+    int on_skate_course = shoes && !sk->menu && (rstate == 18 || racer_on_auto_trail(sk->racer));
+    int native_skate_pose = on_skate_course ||
+                            (shoes && !sk->menu && ((rstate >= 8 && rstate <= 13) || rstate == 15));
     if (!st->scene_known) {  /* the race scene opens on animation 86 (the intro scene does not) [likely] */
         st->race_scene = anim == 86;
         st->scene_known = 1;
@@ -1211,6 +1214,12 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
             rt_log("[rrmot] race P%d uses native pose: model signature %08x (%d nodes)",
                    sk->index + 1, sk->signature, sk->n);
         return applied;
+    }
+    if (on_skate_course) {
+        /* Keep the native skate movement, including its joint offsets and scaling. */
+        st->skate_pose_w = 1.0f;
+        memset(p->s[N_GEAR], 0, sizeof p->s[N_GEAR]);
+        return 1;
     }
     float ph = st->phase, lean = st->lean, sprint = st->sprint, bst = st->boost;
     float rdy = authored ? 0.0f : smooth01(st->ready);

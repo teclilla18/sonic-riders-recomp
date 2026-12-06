@@ -151,6 +151,7 @@ typedef struct GcPad {
 } GcPad;
 void input_get_pad(int chan, GcPad* out);
 /* auto_spin.c: turns the stick of port `port` in a spin scene (frame >= 0: the game frame it is for) */
+int racer_on_auto_trail(uint32_t racer);
 void auto_spin_pad(int port, GcPad* p, int64_t frame);
 int input_connected(int chan);  /* GameCube port 0-3 has a controller (port 0 always does) */
 /* SDL builds: row i of the button map (GameCube input, key, controller button); 0 past the end */

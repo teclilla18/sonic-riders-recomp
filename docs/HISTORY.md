@@ -3066,3 +3066,8 @@ The sprint now holds the sole flat through mid-stance and tucks the recovering h
 
 - Removed Y camera cycling and numeric view presets. Right-stick look keeps the native camera as its starting point. The race director controls the stage flyby and racer intros before the countdown.
 - Pressed Y and held right stick during the Night Chase flyby in a silent offline Windows replay. The original flyby remained visible. Camera trace then recorded right-stick look during the countdown and race, followed by its return toward the native view. Metal City also reached the authored Shoes hold and GO. [confirmed, Windows]
+
+## 2026-12-06 - Sonic's Shoes skate states and local boost aura
+
+- The running override now preserves the native skate pose on grind rails and automatic trails. Automatic trails share the spin flag and state check used by auto-spin input. The pose keeps native joint translation, rotation and scale, with the separate gear node hidden. The countdown pose still takes priority. [confirmed, source inspection]
+- The optional local Windows boost aura loads its triangles and embedded base colour and emission from a self-contained GLB. Captured the supplied model in a Metal City launch boost after confirming the Shoes. The asset stays in the private offline test folder. [confirmed, Windows]

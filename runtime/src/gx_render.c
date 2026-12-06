@@ -15,6 +15,10 @@
 #include "runtime.h"
 #include "drop_report.h"
 #include "rr_anim.h"
+#ifdef _WIN32
+#include "gear_icon.h"
+int gx_texture_from_rgba(uint32_t w, uint32_t h, uint8_t* rgba);
+#endif
 
 void gx_texture_load_tlut(void);
 int gx_texture_lookup(int map);
@@ -1123,8 +1127,91 @@ static void aura_mix(float out[3], const float a[3], const float b[3], float t) 
     for (int i = 0; i < 3; i++) out[i] = a[i] + (b[i] - a[i]) * t;
 }
 
+static void aura_submit(GxFrame* f, const uint32_t* transform, uint32_t first, int texture) {
+    /* Keep the guest viewport and depth. Restore the draw state after the effect. */
+    uint32_t saved_bp[256], saved_xfr[128], saved_matrix[12];
+    memcpy(saved_bp, g_gx.bp, sizeof saved_bp);
+    memcpy(saved_xfr, g_gx.xf_reg, sizeof saved_xfr);
+    memcpy(saved_matrix, g_gx.xf_mem, sizeof saved_matrix);
+    memcpy(g_gx.xf_mem, transform, sizeof saved_matrix);
+    g_gx.xf_reg[0x09] = 1;  /* one raster channel */
+    g_gx.xf_reg[0x0E] = g_gx.xf_reg[0x10] = 1;  /* unlit vertex RGB and alpha */
+    g_gx.xf_reg[0x3F] = 0;  /* no texture coordinates */
+    g_gx.bp[0x00] = g_gx.bp[0x28] = 0;  /* one TEV stage, channel 0, no texture */
+    g_gx.bp[0x40] = 1 | (3 << 1);  /* depth test LEQUAL, no depth write */
+    g_gx.bp[0x41] = 1 | (1 << 3) | (1 << 5) | (4 << 8);  /* add src alpha * src color, RGB only */
+    g_gx.bp[0x42] = 0;
+    g_gx.bp[0xC0] = (1 << 19) | 0xFFFA;  /* RGB = raster RGB */
+    g_gx.bp[0xC1] = (1 << 19) | 0xFFD0;  /* alpha = raster alpha */
+    g_gx.bp[0xF1] = g_gx.bp[0xF4] = 0;
+    g_gx.bp[0xF3] = (7 << 16) | (7 << 19);  /* always accept alpha */
+    g_gx.bp[0xF6] = 4; g_gx.bp[0xF7] = 14;  /* identity raster swizzle */
+    if (texture >= 0) {
+        g_gx.xf_reg[0x3F] = 1;
+        g_gx.xf_reg[0x40] = (5u << 7) | (1u << 4); /* pass UV0 through */
+        g_gx.bp[0x28] = 1u << 6;                   /* texmap 0, texcoord 0 */
+        g_gx.bp[0x80] = 1 | (1 << 2) | (1 << 4) | (4 << 5);  /* repeat, linear */
+        g_gx.bp[0xC0] = (1 << 19) | 0xFFF8;        /* texture RGB */
+        g_gx.bp[0xC1] = (1 << 19) | 0xFFC0;        /* texture alpha */
+    }
+    g_gx.xfm_dirty |= 1;
+    g_gx.regs_dirty = 1;
+    push_state();
+    GxCmd* draw = push_cmd(GXC_DRAW);
+    draw->prim = GXP_TRIANGLES;
+    draw->a = first;
+    draw->b = f->nidx - first;
+    for (int i = 0; i < 8; ++i) draw->tex[i] = -1;
+    draw->tex[0] = texture;
+    memcpy(g_gx.bp, saved_bp, sizeof saved_bp);
+    memcpy(g_gx.xf_reg, saved_xfr, sizeof saved_xfr);
+    memcpy(g_gx.xf_mem, saved_matrix, sizeof saved_matrix);
+    g_gx.xfm_dirty |= 1;
+    g_gx.regs_dirty = 1;
+    push_state();
+}
+
+#ifdef _WIN32
+static int draw_shoes_aura(const uint32_t* transform) {
+    static ShoesAura aura;
+    static int attempted, texture;
+    if (!attempted) {
+        attempted = 1;
+        if (gear_icon_load_boost_aura("sonic-shoes-boost-aura.glb", &aura)) {
+            texture = gx_texture_from_rgba(aura.width, aura.height, aura.rgba);
+            rt_log("[shoes] supplied boost aura loaded: %u triangles, %dx%d",
+                   aura.count / 3, aura.width, aura.height);
+        }
+    }
+    if (!aura.count) return 0;
+
+    GxFrame* f = frame();
+    if (f->nverts + aura.count > f->cap_verts) gx_decode_sync();
+    f->verts = grow(f->verts, &f->cap_verts, f->nverts + aura.count, sizeof *f->verts);
+    f->idx = grow(f->idx, &f->cap_idx, f->nidx + aura.count, sizeof *f->idx);
+    uint32_t first = f->nidx;
+    for (uint32_t i = 0; i < aura.count; ++i) {
+        const ShoesAuraVertex* source = &aura.vertices[i];
+        f->idx[f->nidx++] = f->nverts;
+        GxVertex* vertex = &f->verts[f->nverts++];
+        memset(vertex, 0, sizeof *vertex);
+        /* Place the supplied shell around Sonic's model-space boost centre. */
+        const float scale = 0.72f;
+        vertex->pos[0] = source->pos[0] * scale;
+        vertex->pos[1] = AURA_CY + (source->pos[1] - 0.64621544f) * scale;
+        vertex->pos[2] = AURA_FWD * ((source->pos[2] - 0.52196f) * scale + 0.2f);
+        memcpy(vertex->tex[0], source->uv, sizeof source->uv);
+    }
+    aura_submit(f, transform, first, texture);
+    return 1;
+}
+#endif
+
 void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer, int gold) {
     if (g_gx.xf_reg[0x26] != 0 || racer >= 8) return;
+#ifdef _WIN32
+    if (!gold && draw_shoes_aura(transform)) return;
+#endif
     enum { FLOWS = 30, FLOW_SEG = 14, BOW_RINGS = 6, BOW_SIDES = 24, GLOW_RINGS = 14, GLOW_SIDES = 24 };
     const int sparks = gold ? 12 : 4;
     const float FLOW_LEN = 2.3f, BOW_S = 0.22f;
@@ -1330,38 +1417,7 @@ void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer
         aura_quad(&a, v);
     }
 
-    /* Keep the guest viewport and depth. Use one vertex-color TEV stage and restore the draw state after the effect. */
-    uint32_t saved_bp[256], saved_xfr[128], saved_matrix[12];
-    memcpy(saved_bp, g_gx.bp, sizeof saved_bp);
-    memcpy(saved_xfr, g_gx.xf_reg, sizeof saved_xfr);
-    memcpy(saved_matrix, g_gx.xf_mem, sizeof saved_matrix);
-    memcpy(g_gx.xf_mem, transform, sizeof saved_matrix);
-    g_gx.xf_reg[0x09] = 1;  /* one raster channel */
-    g_gx.xf_reg[0x0E] = g_gx.xf_reg[0x10] = 1;  /* unlit vertex RGB and alpha */
-    g_gx.xf_reg[0x3F] = 0;  /* no texture coordinates */
-    g_gx.bp[0x00] = g_gx.bp[0x28] = 0;  /* one TEV stage, channel 0, no texture */
-    g_gx.bp[0x40] = 1 | (3 << 1);  /* depth test LEQUAL, no depth write */
-    g_gx.bp[0x41] = 1 | (1 << 3) | (1 << 5) | (4 << 8);  /* add src alpha * src color, RGB only */
-    g_gx.bp[0x42] = 0;
-    g_gx.bp[0xC0] = (1 << 19) | 0xFFFA;  /* RGB = raster RGB */
-    g_gx.bp[0xC1] = (1 << 19) | 0xFFD0;  /* alpha = raster alpha */
-    g_gx.bp[0xF1] = g_gx.bp[0xF4] = 0;
-    g_gx.bp[0xF3] = (7 << 16) | (7 << 19);  /* always accept alpha */
-    g_gx.bp[0xF6] = 4; g_gx.bp[0xF7] = 14;  /* identity raster swizzle */
-    g_gx.xfm_dirty |= 1;
-    g_gx.regs_dirty = 1;
-    push_state();
-    GxCmd* draw = push_cmd(GXC_DRAW);
-    draw->prim = GXP_TRIANGLES;
-    draw->a = first;
-    draw->b = f->nidx - first;
-    for (int i = 0; i < 8; ++i) draw->tex[i] = -1;
-    memcpy(g_gx.bp, saved_bp, sizeof saved_bp);
-    memcpy(g_gx.xf_reg, saved_xfr, sizeof saved_xfr);
-    memcpy(g_gx.xf_mem, saved_matrix, sizeof saved_matrix);
-    g_gx.xfm_dirty |= 1;
-    g_gx.regs_dirty = 1;
-    push_state();
+    aura_submit(f, transform, first, -1);
 }
 
 /* BP 0x52: copy the EFB (or a part) to an XFB or a texture, optionally clearing it */

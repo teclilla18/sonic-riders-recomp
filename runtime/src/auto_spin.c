@@ -70,7 +70,7 @@ static void log_section(uint64_t frame, int port, uint32_t racer, int section, c
            ld8(racer + RACER_STATE), ld16(racer + RACER_SPIN));
 }
 
-static int spinning(uint32_t racer) {
+int racer_on_auto_trail(uint32_t racer) {
     uint8_t state = ld8(racer + RACER_STATE);
     return ld16(racer + RACER_SPIN) == 1 && (state == STATE_AUTO_PATH || state == STATE_SPIN);
 }
@@ -90,7 +90,7 @@ void auto_spin_pad(int port, GcPad* p, int64_t frame) {
     if (port < 0 || port > 3) return;
     uint64_t frame_no = frame >= 0 ? (uint64_t)frame : (uint64_t)ppc_detclock_steps() + 1;
     uint32_t r = settings_auto_spin() ? port_racer(port) : 0;
-    if (r && (!in_race(frame_no, r) || !spinning(r))) r = 0;
+    if (r && (!in_race(frame_no, r) || !racer_on_auto_trail(r))) r = 0;
     int section = r ? (int)(int16_t)ld16(r + SPIN_SECTION) : 0;
     uint64_t t = frame >= 0 ? (uint64_t)frame : vi_field_count();
     int changed = r != s_racer[port] || section != s_section[port];

@@ -565,27 +565,127 @@ static int glb_shoe(const cgltf_data* glb, const cgltf_node* node, int side, Sce
     return sc->n > before;
 }
 
-int gear_icon_render_shoe_glb(const char* path, const GearIconView* view, uint8_t* out, int w, int h) {
+static cgltf_data* load_embedded_glb(const char* path, unsigned char** storage) {
     FILE* file = fopen(path, "rb");
-    if (!file) return 0;
-    if (fseek(file, 0, SEEK_END)) { fclose(file); return 0; }
+    if (!file) return NULL;
+    if (fseek(file, 0, SEEK_END)) { fclose(file); return NULL; }
     long size = ftell(file);
-    if (size <= 0 || size > 8*1024*1024) { fclose(file); return 0; }
+    if (size <= 0 || size > 8*1024*1024) { fclose(file); return NULL; }
     rewind(file);
     unsigned char* bytes = malloc((size_t)size);
-    if (!bytes) { fclose(file); return 0; }
+    if (!bytes) { fclose(file); return NULL; }
     size_t got = fread(bytes, 1, (size_t)size, file);
     fclose(file);
     cgltf_data* glb = NULL;
     cgltf_options options = {0};
+    if (got != (size_t)size || cgltf_parse(&options, bytes, got, &glb) != cgltf_result_success ||
+        glb->file_type != cgltf_file_type_glb || glb->extensions_required_count || !glb->bin ||
+        glb->buffers_count != 1 || glb->buffers[0].uri ||
+        cgltf_load_buffers(&options, glb, NULL) != cgltf_result_success ||
+        cgltf_validate(glb) != cgltf_result_success) {
+        cgltf_free(glb);
+        free(bytes);
+        return NULL;
+    }
+    *storage = bytes;
+    return glb;
+}
+
+static uint8_t* aura_pixels(const cgltf_texture_view* view, int* w, int* h) {
+    if (view->texcoord || view->has_transform || !view->texture || !view->texture->image) return NULL;
+    const cgltf_buffer_view* buffer = view->texture->image->buffer_view;
+    if (!buffer || buffer->has_meshopt_compression) return NULL;
+    const uint8_t* data = cgltf_buffer_view_data(buffer);
+    int length = (int)buffer->size;
+    if (!data || !stbi_info_from_memory(data, length, w, h, NULL) ||
+        *w <= 0 || *h <= 0 || *w > 2048 || *h > 2048) return NULL;
+    return stbi_load_from_memory(data, length, w, h, NULL, 4);
+}
+
+int gear_icon_load_boost_aura(const char* path, ShoesAura* aura) {
+    enum { MAX_VERTICES = 8192 };
+    unsigned char* bytes;
+    cgltf_data* glb = load_embedded_glb(path, &bytes);
+    if (!glb) return 0;
+    ShoesAura result = {0};
+    result.vertices = malloc(MAX_VERTICES * sizeof *result.vertices);
+    const cgltf_material* material = NULL;
+    int ok = 0;
+    if (!result.vertices) goto done;
+    for (size_t i = 0; i < glb->nodes_count; ++i) {
+        const cgltf_node* node = &glb->nodes[i];
+        if (!node->mesh) continue;
+        if (node->skin || node->has_mesh_gpu_instancing) goto done;
+        float transform[16];
+        cgltf_node_transform_world(node, transform);
+        for (size_t j = 0; j < node->mesh->primitives_count; ++j) {
+            const cgltf_primitive* prim = &node->mesh->primitives[j];
+            if (!material) material = prim->material;
+            if (!material || prim->material != material || prim->type != cgltf_primitive_type_triangles ||
+                prim->has_draco_mesh_compression || prim->targets_count) goto done;
+            const cgltf_accessor* pos = cgltf_find_accessor(prim, cgltf_attribute_type_position, 0);
+            const cgltf_accessor* uv = cgltf_find_accessor(prim, cgltf_attribute_type_texcoord, 0);
+            if (!glb_attribute(pos, cgltf_type_vec3) || !glb_attribute(uv, cgltf_type_vec2) ||
+                pos->count != uv->count) goto done;
+            const cgltf_accessor* indices = prim->indices;
+            if (indices && (!indices->buffer_view || indices->is_sparse ||
+                            indices->buffer_view->has_meshopt_compression)) goto done;
+            size_t count = indices ? indices->count : pos->count;
+            if (count % 3 || count > MAX_VERTICES - result.count) goto done;
+            for (size_t k = 0; k < count; ++k) {
+                size_t index = indices ? cgltf_accessor_read_index(indices, k) : k;
+                ShoesAuraVertex* vertex = &result.vertices[result.count++];
+                float local[3];
+                if (index >= pos->count || !cgltf_accessor_read_float(pos, index, local, 3) ||
+                    !cgltf_accessor_read_float(uv, index, vertex->uv, 2) ||
+                    !isfinite(vertex->uv[0]) || !isfinite(vertex->uv[1])) goto done;
+                for (int axis = 0; axis < 3; ++axis) {
+                    vertex->pos[axis] = transform[axis] * local[0] + transform[4 + axis] * local[1] +
+                                        transform[8 + axis] * local[2] + transform[12 + axis];
+                    if (!isfinite(vertex->pos[axis]) || fabsf(vertex->pos[axis]) > 20.0f) goto done;
+                }
+            }
+        }
+    }
+    if (!result.count || !material->has_pbr_metallic_roughness || material->alpha_mode != cgltf_alpha_mode_mask ||
+        !isfinite(material->alpha_cutoff)) goto done;
+    result.rgba = aura_pixels(&material->pbr_metallic_roughness.base_color_texture, &result.width, &result.height);
+    if (!result.rgba) goto done;
+    int ew, eh;
+    uint8_t* emission = aura_pixels(&material->emissive_texture, &ew, &eh);
+    if (!emission) goto done;
+    for (int y = 0; y < result.height; ++y) {
+        for (int x = 0; x < result.width; ++x) {
+            uint8_t* base = result.rgba + 4 * (y * result.width + x);
+            const uint8_t* light = emission + 4 * ((y * eh / result.height) * ew + x * ew / result.width);
+            if (base[3] / 255.0f < material->alpha_cutoff) base[3] = 0;
+            for (int c = 0; c < 3; ++c) {
+                int rgb = base[c] + light[c];
+                base[c] = rgb > 255 ? 255 : rgb;
+            }
+        }
+    }
+    stbi_image_free(emission);
+    *aura = result;
+    ok = 1;
+done:
+    if (!ok) {
+        free(result.vertices);
+        stbi_image_free(result.rgba);
+    }
+    cgltf_free(glb);
+    free(bytes);
+    return ok;
+}
+
+int gear_icon_render_shoe_glb(const char* path, const GearIconView* view, uint8_t* out, int w, int h) {
+    unsigned char* bytes;
+    cgltf_data* glb = load_embedded_glb(path, &bytes);
+    if (!glb) return 0;
     Scene sc = {NULL, 0};
     Tex tex[MAX_TEX] = {0};
     int ok = 0;
-    if (got != (size_t)size || cgltf_parse(&options, bytes, got, &glb) != cgltf_result_success ||
-        glb->file_type != cgltf_file_type_glb || glb->extensions_required_count || !glb->bin ||
-        glb->buffers_count != 1 || glb->buffers[0].uri || glb->nodes_count != 2 ||
-        cgltf_load_buffers(&options, glb, NULL) != cgltf_result_success ||
-        cgltf_validate(glb) != cgltf_result_success) goto done;
+    if (glb->nodes_count != 2) goto done;
 
     sc.t = malloc(sizeof(Tri) * MAX_TRIS);
     if (!sc.t) goto done;
