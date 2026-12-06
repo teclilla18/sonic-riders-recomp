@@ -26,6 +26,30 @@ void gx_texture_new_frame(void);
 
 static GxFrame* g_frame;
 static int g_state_dirty = 1;
+
+/* Card centers and interior bounds measured in the native 640x480 Player
+ * Entry layout. The shader receives card-local orthographic x/y from the
+ * matrix list. The backend still uses the game's viewport and scissor. */
+static void shoes_preview_projection(GxUniforms* u, unsigned seat, float wide) {
+    float vp[5];
+    memcpy(vp, &u->xfr[0x1A], sizeof vp);
+    if (vp[0] == 0.0f || vp[1] == 0.0f) return;
+    float x = (seat & 1u) ? 548.0f : 253.25f;
+    float y = (seat & 2u) ? 327.75f : 196.5f;
+    if (wide < 1.0f) wide = 1.0f;
+    float card_wide = (u->xfr[GX_XR_WIDE_FLAGS] & GX_WIDE_HUD_43) ? wide : 1.0f;
+    x = 320.0f + (x - 320.0f) / card_wide;
+    float vx = vp[3] - 2.0f * (float)(u->bp[0x59] & 0x3FF);
+    float vy = vp[4] - 2.0f * (float)((u->bp[0x59] >> 10) & 0x3FF);
+    const float projection[6] = {
+        46.25f / (wide * vp[0]), (x - vx) / vp[0],
+        -47.0f / vp[1], (y - vy) / vp[1],
+        -1.0f / 999.9f, -1000.0f / 999.9f
+    };
+    memcpy(&u->xfr[0x20], projection, sizeof projection);
+    u->xfr[0x26] = 1;
+    u->xfr[GX_XR_WIDE_FLAGS] &= ~GX_WIDE_HUD_43;
+}
 static unsigned long long g_frames;
 
 void gx_state_dirty(void) { g_state_dirty = 1; }
@@ -238,6 +262,9 @@ static void push_state(void) {
             memcpy(u->xfr, xf, sizeof u->xfr);
             /* Menu models share the cards' coordinate system regardless of race FOV. */
             if (u->xfr[GX_XR_ENTRY_PREVIEW]) u->xfr[GX_XR_FOV] = 0;
+            unsigned entry = u->xfr[GX_XR_ENTRY_PREVIEW];
+            if ((entry & 3u) == GX_ENTRY_PREVIEW_ORTHO)
+                shoes_preview_projection(u, (entry >> GX_ENTRY_PREVIEW_SEAT_SHIFT) - 1, f->wide_k);
             memcpy(u->konst, g_gx.konst, sizeof u->konst);
             new_regs = 1;
             note_split_view();

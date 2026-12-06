@@ -241,3 +241,19 @@ The Shadow blend is render-only and uses ten game steps against its existing
 native pose at entry and exit. This preserves the gameplay animation state,
 ring handling, boost and transformation. Unsupported rigs or source data retain
 their earlier flight fallback. The native Super Sonic queue is unchanged.
+
+## Private Shoes Player Entry loop
+
+The confirmed PS00 Shoes card can load a local sampled rrmot and a separate
+orthographic rrprofile from the working directory. The display evaluates one
+sample per VI tick, with an independent loop clock per card. The exporter
+reads the saved Blender Action, restores native model-space joint matrices,
+and converts the presentation and camera into card-local coordinates. The
+card projection is applied only to the tagged menu draw. The race animation
+and the base game's countdown path use their own data.
+
+Export with Blender's background Python and the local unpacked PS00 skeleton.
+Keep both output files and any Blender projects private. The loader validates
+PS00's native signature, node count, sample rate and complete file lengths.
+If the files or signature are unavailable, the earlier menu behavior remains.
+The game needs only the two exported files. No Blender or Python runtime is required.

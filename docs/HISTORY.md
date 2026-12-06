@@ -3055,3 +3055,9 @@ The sprint now holds the sole flat through mid-stance and tucks the recovering h
 - Traced Super Sonic's flight queue to PPO clip 27. Super Shadow now samples the same motion with the native evaluator and retargets it to his own 71-node bind pose. A live Super Sonic trace confirmed half-frame playback steps. Shadow uses a ten-step visual blend in and out of the clip. [confirmed, Windows]
 - Captured both characters from four angles and compared sampled racer animation state against the previous Windows build. The visual comparisons use the same camera offsets. Exact phase alignment across the captures remains unverified.
 - The private Blender handoff bakes 24 consecutive Shoes samples at 60 Hz. The existing Player Entry and countdown pose stay in place while the user frames the run.
+
+## 2026-12-06 - Approved Sonic's Shoes Player Entry run
+
+- The offline test preview replays the 37 native full-speed samples. The saved Action exported byte-for-byte identically before and after the camera framing edit. Its orthographic card projection is separate from the clip. [confirmed, Blender 5.1.2 and Windows]
+- Captured the loop at 4:3 and four confirmed cards in ultrawide Fit to Screen. The race still holds the separate crouch at step 18 and completes the transition back to gameplay at step 314. [confirmed, Windows]
+- The test uses local preview files and includes the prior Super Shadow native-flight work. Live online and other platforms were outside this test.

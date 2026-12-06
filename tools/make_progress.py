@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 
 VERSION = "v0.12.1 Online Quickfix"
-UPDATED = "2026-12-05"
+UPDATED = "2026-12-06"
 
 # (label, weight, percent done); labels must match the README table's first column
 AREAS = [
@@ -29,7 +29,7 @@ AREAS = [
     ("Switch performance",             15, 70),
     ("Platforms",                      15, 88),
     ("Online play",                    15, 85),
-    ("Features and polish",            15, 78),
+    ("Features and polish",            15, 79),
 ]
 
 W = 720

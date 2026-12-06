@@ -2,7 +2,8 @@
 
 ## Sonic's Shoes (unreleased PC branch)
 
-- Sonic's Shoes use the Blender-authored running-start pose. Sonic holds the pose facing left after confirming the Shoes in Player Entry. In the race he eases into it during the countdown, holds it until GO, and blends into his run.
+- The offline Sonic's Shoes test preview plays the full-speed running loop with the saved Blender camera and character framing after gear confirmation.
+- In the race, Sonic eases into the separate Blender-authored crouch, holds it until GO, and blends into his run.
 - A boost attack no longer stops Sonic on the Shoes. He flies past, and the rival stays knocked down for the usual duration.
 
 ## Super Shadow (unreleased PC branch)

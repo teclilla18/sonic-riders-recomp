@@ -488,6 +488,84 @@ static void entry_view_measure(unsigned player, int n) {
     }
 }
 
+/* Private rrmot model-space samples and a separate rrprofile presentation.
+ * Both are optional. The rest of the game still uses its native animation. */
+enum { ENTRY_NODES = 71, ENTRY_MAX_TICKS = 240 };
+static struct {
+    int status;
+    uint32_t signature, ticks;
+    Mtx camera;
+    Mtx pose[ENTRY_MAX_TICKS][ENTRY_NODES];
+} entry_run;
+
+static int entry_word(FILE* file, uint32_t* value) {
+    uint8_t b[4];
+    if (fread(b, sizeof b, 1, file) != 1) return 0;
+    *value = b[0] | (uint32_t)b[1] << 8 | (uint32_t)b[2] << 16 | (uint32_t)b[3] << 24;
+    return 1;
+}
+
+static int entry_matrix(FILE* file, Mtx m) {
+    for (int row = 0; row < 3; row++)
+        for (int col = 0; col < 4; col++) {
+            uint32_t bits;
+            if (!entry_word(file, &bits)) return 0;
+            memcpy(&m[row][col], &bits, sizeof bits);
+            if (!isfinite(m[row][col]) || fabsf(m[row][col]) > 1000.0f) return 0;
+        }
+    return 1;
+}
+
+static int entry_load_run(void) {
+    if (entry_run.status) return entry_run.status > 0;
+    entry_run.status = -1;
+    FILE* mot = fopen("sonic-shoes-preview.rrmot", "rb");
+    if (!mot) return 0;
+    uint32_t magic, nodes, hz;
+    int valid = entry_word(mot, &magic) && magic == 0x31504D52u &&
+        entry_word(mot, &entry_run.signature) && entry_word(mot, &nodes) && nodes == ENTRY_NODES &&
+        entry_word(mot, &hz) && hz == 60 &&
+        entry_word(mot, &entry_run.ticks) && entry_run.ticks > 1 && entry_run.ticks <= ENTRY_MAX_TICKS;
+    for (unsigned tick = 0; valid && tick < entry_run.ticks; tick++)
+        for (unsigned node = 0; valid && node < ENTRY_NODES; node++)
+            valid = entry_matrix(mot, entry_run.pose[tick][node]);
+    valid = valid && fgetc(mot) == EOF;
+    fclose(mot);
+    if (!valid) return 0;
+
+    FILE* profile = fopen("sonic-shoes-preview.rrprofile", "rb");
+    if (!profile) return 0;
+    Mtx camera_inverse;
+    valid = entry_word(profile, &magic) && magic == 0x31504652u &&
+        entry_matrix(profile, entry_run.camera) && fgetc(profile) == EOF &&
+        m_inv(camera_inverse, entry_run.camera);
+    fclose(profile);
+    if (!valid) return 0;
+    entry_run.status = 1;
+    rt_log("[rrmot] Player Entry loaded %u native Shoes samples at 60 Hz", entry_run.ticks);
+    return 1;
+}
+
+static int entry_run_matrices(const RrSkel* sk, unsigned player) {
+    if (!entry_load_run() || sk->n != ENTRY_NODES || sk->signature != entry_run.signature ||
+        !sk->has_view) return 0;
+    Mtx inverse, presentation;
+    if (!m_inv(inverse, sk->view)) return 0;
+    m_mul(presentation, inverse, entry_run.camera);
+    static uint32_t start[4], last[4];
+    static int initialized[4];
+    uint32_t now = vi_field_count();
+    if (!initialized[player] || now - last[player] > 6) start[player] = now;
+    initialized[player] = 1;
+    last[player] = now;
+    unsigned tick = (now - start[player]) % entry_run.ticks;
+    for (int node = 0; node < sk->n; node++)
+        m_mul(g_mw[node], presentation, entry_run.pose[tick][node]);
+    if (getenv("SR_ENTRYRUN_TRACE"))
+        rt_log("[entryrun] P%u field %u tick %u/%u", player + 1, now, tick, entry_run.ticks);
+    return 1;
+}
+
 int shoes_menu_confirmed(unsigned player);
 void gx_entry_preview(unsigned active);
 void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
@@ -546,17 +624,22 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
     if (!shadow) entry_view_measure(player, n);
     sk.has_view = !shadow && g_entry_view_ok[player];
     if (sk.has_view) memcpy(sk.view, g_entry_view[player], sizeof sk.view);
-    g_pose = g_game_pose;
-    if (shadow) {
-        rr_shadow_flight_apply(&sk, &g_pose);
-        if (hide_board) hide_shadow_board(&g_pose, n);
-    } else if (!rr_run_apply(&sk, &g_pose)) {
-        memcpy(g_entry_prev[player], g_gw, sizeof(Mtx) * (size_t)n);
-        g_entry_prev_n[player] = n;
-        return;
+    int framed_run = sk.menu == 2 && entry_run_matrices(&sk, player);
+    if (!framed_run) {
+        g_pose = g_game_pose;
+        if (shadow) {
+            rr_shadow_flight_apply(&sk, &g_pose);
+            if (hide_board) hide_shadow_board(&g_pose, n);
+        } else if (!rr_run_apply(&sk, &g_pose)) {
+            memcpy(g_entry_prev[player], g_gw, sizeof(Mtx) * (size_t)n);
+            g_entry_prev_n[player] = n;
+            return;
+        }
+        world(g_mw, &g_nodes, &g_pose, base, matlist);
     }
-    world(g_mw, &g_nodes, &g_pose, base, matlist);
-    if (sk.menu == 2) {
+    if (framed_run) {
+        gx_entry_preview(seat_tag | GX_ENTRY_PREVIEW_ORTHO);
+    } else if (sk.menu == 2) {
         /* Scale the rendered object around its root after hierarchy evaluation.
          * The native no-inherited-scale flags must not change body proportions. */
         for (int i = 0; i < n; i++)
