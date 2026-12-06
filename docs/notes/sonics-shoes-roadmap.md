@@ -213,7 +213,7 @@ race5/st2 (same build): Player Entry timing is not fully deterministic. Check th
 - The fuel updater keeps one internal unit at depletion for the Shoes. The gauge displays empty and ordinary
   boost costs still apply.
 - The Desktop shortcut **Play Sonic's Shoes - Test Build** opens **Play Running Sonic.bat**. The batch file
-  launches the local disc from `build/play`, enables camera presets and uses the unlocked save in that folder.
+  launches the local disc from `build/play`, enables right-stick camera look and uses the unlocked save in that folder.
 - PC verification used the minimized, silent Metal City runner in `build/rrtest`. The PS76 marker confirms
   Shoes runs. The ordinary-gear run omits the RIGHT press and uses Blue Star. It matched six PNGs byte for
   byte against the v0.12.1 Windows reference, whose runtime, recompiler, and configuration match
@@ -330,7 +330,7 @@ Next steps, in order:
 - The unlocked-save Auto Accelerate route holds the stick back at input fields 8100–8179. The old build
   stood at 0 km/h at frame 8160; the corrected build showed 129 km/h. L and R each slowed Sonic and releasing
   them resumed acceleration. Manual stick braking is unchanged. Both desktop launch paths use the unlocked
-  save and enable the camera presets.
+  save and enable right-stick camera look.
 - A skating-type probe with PS00 showed detached parts in race play. Using bind-pose offsets and scales for
   the running rig closed the visible gaps in standing, running and airborne captures. The native ready
   preview used the existing menu pose throughout.

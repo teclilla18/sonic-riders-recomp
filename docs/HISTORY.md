@@ -3061,3 +3061,8 @@ The sprint now holds the sole flat through mid-stance and tucks the recovering h
 - The offline test preview replays the 37 native full-speed samples. The saved Action exported byte-for-byte identically before and after the camera framing edit. Its orthographic card projection is separate from the clip. [confirmed, Blender 5.1.2 and Windows]
 - Captured the loop at 4:3 and four confirmed cards in ultrawide Fit to Screen. The race still holds the separate crouch at step 18 and completes the transition back to gameplay at step 314. [confirmed, Windows]
 - The test uses local preview files and includes the prior Super Shadow native-flight work. Live online and other platforms were outside this test.
+
+## 2026-12-06 - Right-stick-only test camera
+
+- Removed Y camera cycling and numeric view presets. Right-stick look keeps the native camera as its starting point. The race director controls the stage flyby and racer intros before the countdown.
+- Pressed Y and held right stick during the Night Chase flyby in a silent offline Windows replay. The original flyby remained visible. Camera trace then recorded right-stick look during the countdown and race, followed by its return toward the native view. Metal City also reached the authored Shoes hold and GO. [confirmed, Windows]

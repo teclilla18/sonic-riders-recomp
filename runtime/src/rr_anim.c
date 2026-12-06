@@ -270,13 +270,13 @@ static int wants(int racer) {
 }
 
 /* patches.txt: just before nnCalcMatrixListTRSList in a player draw task (out, obj, trs, base) */
-int cam_presets_enabled(void);
+int cam_look_enabled(void);
 static void skin_close(void);
 void rr_anim_trs(uint32_t racer, uint32_t out, uint32_t obj, uint32_t trs) {
     env_init();
     skin_close();  /* a racer's draw task starts: the last one's skinned copy is no longer drawn */
     int i = racer_index(racer);
-    if (i < 0 || !(wants(i) || (i == 0 && cam_presets_enabled()))) return;
+    if (i < 0 || !(wants(i) || (i == 0 && cam_look_enabled()))) return;
     g_cap[i].matlist = out;
     g_cap[i].obj = obj;
     g_cap[i].trs = trs;
@@ -284,45 +284,31 @@ void rr_anim_trs(uint32_t racer, uint32_t out, uint32_t obj, uint32_t trs) {
     g_cap[i].frame = g_draws;
 }
 
-/* cam_presets.c: the first racer's body for the camera presets. Returns the node whose subtree is hidden in
- * first person (the head), or -1. Uses the game's matrices (g_gw), the model-to-view X and the racer base. */
-int cam_presets_enabled(void);
-int cam_presets_first_person(void);
-void cam_presets_racer(const float body[3], const float head[3], const float up[3], const float fwd[3], float h,
-                       uint32_t step);
-static int cam_frame(const Mtx X, const Mtx base, int n) {
-    Mtx xb, v[RR_MAX_NODES];
+/* The orbit pivot follows the first racer's body in the game's view space. */
+int cam_look_race(void);
+void cam_look_racer(const float body[3], const float up[3], const float fwd[3], uint32_t step);
+static void cam_frame(const Mtx X, const Mtx base, int n) {
+    if (!cam_look_race()) return;
+    Mtx xb, root_view;
     m_mul(xb, X, base);
     float up[3] = {xb[0][1], xb[1][1], xb[2][1]}, fwd[3] = {xb[0][2], xb[1][2], xb[2][2]};
     rr_norm3(up);
     rr_norm3(fwd);
     int root = 0;
     while (root < n && g_nodes.parent[root] >= 0) root++;
-    if (root >= n) return -1;
-    float h = 0;
-    int top = root;
+    if (root >= n) return;
+    m_mul(root_view, X, g_gw[root]);
+    float height = 0.0f;
     for (int i = 0; i < n; i++) {
-        m_mul(v[i], X, g_gw[i]);
-        float d[3] = {v[i][0][3] - v[root][0][3], v[i][1][3] - v[root][1][3], v[i][2][3] - v[root][2][3]};
-        float y = rr_dot(d, up);
-        if (y > h) { h = y; top = i; }
+        Mtx view;
+        m_mul(view, X, g_gw[i]);
+        float d[3] = {view[0][3] - root_view[0][3], view[1][3] - root_view[1][3], view[2][3] - root_view[2][3]};
+        height = fmaxf(height, rr_dot(d, up));
     }
-    /* the head: walk up from the top node while still above three quarters of the height */
-    int head = top;
-    for (;;) {
-        int p = g_nodes.parent[head];
-        if (p < 0) break;
-        float d[3] = {v[p][0][3] - v[root][0][3], v[p][1][3] - v[root][1][3], v[p][2][3] - v[root][2][3]};
-        if (rr_dot(d, up) < 0.75f * h) break;
-        head = p;
-    }
-    float body[3], hp[3];
-    for (int i = 0; i < 3; i++) {
-        body[i] = v[root][i][3] + up[i] * 0.5f * h;
-        hp[i] = v[head][i][3];
-    }
-    cam_presets_racer(body, hp, up, fwd, h, ld32(STEP_COUNTER));
-    return cam_presets_first_person() && head != root ? head : -1;
+    if (height <= 1e-6f) return;
+    float body[3];
+    for (int i = 0; i < 3; i++) body[i] = root_view[i][3] + up[i] * 0.5f * height;
+    cam_look_racer(body, up, fwd, ld32(STEP_COUNTER));
 }
 
 /* SR_RRANIM_WHY=1: log each change of the reason racer 0's draw is or is not overridden (diagnostics) */
@@ -340,7 +326,6 @@ static void why(int code, uint32_t obj) {
 /* The game's pose of a racer this frame and the root base (base = M_game[root] * local_game[root]^-1), read at the
  * racer's CPU skinning (hle_rr_skin) and again at its draw. 0 = read, else a why() code. */
 static Mtx g_base;
-static int g_hide[RR_RACERS] = {-1, -1, -1, -1, -1, -1, -1, -1};  /* first person: the head hidden at the last draw */
 static uint32_t g_built_obj;  /* g_pose / g_mw were built at this object's skinning, earlier in this draw task */
 static int g_built_ri = -1;
 static int read_game(int ri, uint32_t obj) {
@@ -360,35 +345,31 @@ static int read_game(int ri, uint32_t obj) {
 }
 
 /* our pose (g_pose) and its world matrices (g_mw), once per draw task */
-static void build_pose(int ri, int anim, int hide_from) {
+static void build_pose(int ri) {
     int n = g_nodes.n;
     g_pose = g_game_pose;
-    if (anim) {
-        static RrSkel sk;
-        sk.n = n;
-        sk.racer = g_cap[ri].racer;
-        sk.index = ri;
-        sk.menu = 0;
-        sk.signature = shoes_racer_on(sk.racer) ? skeleton_signature(&g_nodes) : 0;
-        for (int i = 0; i < n; i++) {
-            Mtx ib;
-            sk.flags[i] = g_nodes.flags[i];
-            sk.pal[i] = g_nodes.pal[i];
-            sk.parent[i] = g_nodes.parent[i];
-            m_load(ib, g_nodes.node_ea[i] + 0x30u);
-            sk.has_rest[i] = m_inv(sk.rest[i], ib);
-            memcpy(sk.game[i], g_gw[i], sizeof(Mtx));
-        }
-        if (super_shadow_racer(sk.racer)) {
-            rr_shadow_flight_apply(&sk, &g_pose);
-            if (shadow_board_hidden(sk.racer)) hide_shadow_board(&g_pose, n);
-        } else {
-            rr_run_apply(&sk, &g_pose);
-        }
-        rr_pose_apply(ri, &g_pose.t[0][0], &g_pose.q[0][0], &g_pose.s[0][0], n, g_nodes.parent);
+    static RrSkel sk;
+    sk.n = n;
+    sk.racer = g_cap[ri].racer;
+    sk.index = ri;
+    sk.menu = 0;
+    sk.signature = shoes_racer_on(sk.racer) ? skeleton_signature(&g_nodes) : 0;
+    for (int i = 0; i < n; i++) {
+        Mtx ib;
+        sk.flags[i] = g_nodes.flags[i];
+        sk.pal[i] = g_nodes.pal[i];
+        sk.parent[i] = g_nodes.parent[i];
+        m_load(ib, g_nodes.node_ea[i] + 0x30u);
+        sk.has_rest[i] = m_inv(sk.rest[i], ib);
+        memcpy(sk.game[i], g_gw[i], sizeof(Mtx));
     }
-    if (hide_from >= 0 && hide_from < n)  /* first person: the head is not drawn (our pose, render only) */
-        g_pose.s[hide_from][0] = g_pose.s[hide_from][1] = g_pose.s[hide_from][2] = 0.0f;
+    if (super_shadow_racer(sk.racer)) {
+        rr_shadow_flight_apply(&sk, &g_pose);
+        if (shadow_board_hidden(sk.racer)) hide_shadow_board(&g_pose, n);
+    } else {
+        rr_run_apply(&sk, &g_pose);
+    }
+    rr_pose_apply(ri, &g_pose.t[0][0], &g_pose.q[0][0], &g_pose.s[0][0], n, g_nodes.parent);
     {   /* diagnostics (render only). SR_RRANIM_HIDE=<node>: that node's subtree drawn at zero size (what stays was drawn
          * from somewhere else). SR_RRANIM_GAMENODES=a-b,c[:tqs]: those nodes take the game's local translation /
          * rotation / scale, to find which part of our pose causes a defect (how the 2026-12-05 head seam was found). */
@@ -672,7 +653,7 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     gx_shadow_colors(ri >= 0 && shadow_board_hidden(racer) ? obj : 0);
     arm_clear();  /* nothing armed from an earlier draw may reach this one (shared palette buffer) */
     arm_refresh();
-    int cam = ri == 0 && cam_presets_enabled();
+    int cam = ri == 0 && cam_look_enabled();
     if (ri < 0 || (!wants(ri) && !cam)) return;
     Armed* A = &g_arm[ri];
     Capture* cap = &g_cap[ri];
@@ -703,18 +684,11 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     Mtx base;
     memcpy(base, g_base, sizeof base);
 
-    int anim = wants(ri), hide_from = cam ? cam_frame(X, base, n) : -1;
+    if (cam) cam_frame(X, base, n);
     int built = g_built_obj == obj && g_built_ri == ri;
     g_built_obj = 0;
-    g_hide[ri] = hide_from;
-    if (!anim && hide_from < 0) return;
-    if (anim && built) {  /* built at the skinning (hle_rr_skin): the same pose, the head maybe hidden now */
-        if (hide_from >= 0 && hide_from < n) {
-            g_pose.s[hide_from][0] = g_pose.s[hide_from][1] = g_pose.s[hide_from][2] = 0.0f;
-            world(g_mw, &g_nodes, &g_pose, base, cap->matlist);
-        }
-    } else
-        build_pose(ri, anim, hide_from);
+    if (!wants(ri)) return;
+    if (!built) build_pose(ri);
     if (getenv("SR_RRANIM_FEET") && n > 68) {  /* diagnostics: ankles and toes, model space relative to the root base */
         Mtx bi, a1, a2, t1, t2;
         if (m_inv(bi, base)) {
@@ -840,8 +814,7 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     g_rr_override = 1;
     win_open(A);
     const int shadow_aura = super_shadow_racer(racer) && super_shadow_uses_default_model();
-    if ((shoes_racer_on(racer) || shadow_aura) && (ld32(racer + 0xA28u) & 0x400u) &&
-        !(cam && cam_presets_first_person())) {
+    if ((shoes_racer_on(racer) || shadow_aura) && (ld32(racer + 0xA28u) & 0x400u)) {
         Mtx aura;
         m_mul(aura, X, base);
         gx_boost_aura(&aura[0][0], A->step, (unsigned)ri, shadow_aura);
@@ -1119,7 +1092,7 @@ void hle_rr_skin(Cpu* c) {
     if (super_shadow_racer(g_cap[ri].racer)) rr_flight_prepare(c);
     if (g_built_obj != obj || g_built_ri != ri) {  /* our pose, before the game's skinning uses it */
         if (read_game(ri, obj)) { f_8004EBCC_orig(c); return; }
-        build_pose(ri, 1, g_hide[ri]);
+        build_pose(ri);
         g_built_obj = obj;
         g_built_ri = ri;
     }

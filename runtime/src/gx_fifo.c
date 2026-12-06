@@ -271,12 +271,12 @@ static void load_bp(uint32_t v) {
 
 void gx_state_dirty(void);
 
-void cam_presets_xf(uint32_t addr, uint32_t* w, uint32_t n, int persp);  /* cam_presets.c (render only) */
+void cam_look_xf(uint32_t addr, uint32_t* w, uint32_t n, int persp);  /* cam_presets.c (render only) */
 static void load_xf(uint32_t addr, const uint8_t* data, uint32_t n) {
     if (addr == GX_XF_BOOST_AURA && n == 14) {
         uint32_t matrix[12];
         for (int i = 0; i < 12; i++) matrix[i] = rd32(data + 4 * i);
-        cam_presets_xf(0, matrix, 12, g_gx.xf_reg[0x26] == 0);
+        cam_look_xf(0, matrix, 12, g_gx.xf_reg[0x26] == 0);
         uint32_t style = rd32(data + 52);
         gx_draw_boost_aura(matrix, rd32(data + 48), style >> 1, style & 1u);
         return;
@@ -295,7 +295,7 @@ static void load_xf(uint32_t addr, const uint8_t* data, uint32_t n) {
                 g_ep_n[player] = count + 1;
             }
         }
-        cam_presets_xf(addr, cw, n, g_gx.xf_reg[0x26] == 0);
+        cam_look_xf(addr, cw, n, g_gx.xf_reg[0x26] == 0);
     }
     for (uint32_t i = 0; i < n; i++, addr++) {
         uint32_t v = cam ? cw[i] : rd32(data + 4 * i);

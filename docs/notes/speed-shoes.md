@@ -73,8 +73,7 @@ compare a frame at the same step (`SR_DETCLOCK=1`) with the feature off.
    counter-swing more and cadence builds gradually. From 110 to 165 km/h the legs reach farther, the heels
    recover higher and the torso leans into the sprint. The game's boost bit pulls the arms in, lowers the
    hips and quickens the stride. Both transitions ease over game steps, including when boost ends mid-stride.
-   For a side-view comparison in Metal City, extend the scripted race input with `8610:B,8670:-B` and set
-   `SR_CAMERA=5`. Capture frames 8580/8584/8588/8592 for the sprint and 8632/8636/8640/8644 for boost.
+   For a side-view comparison in Metal City, use `SR_CAMERA=on` and hold the right stick during the race. The scripted input supports `CX=95` and `CX=0` for the hold and release.
    Use the same inputs and camera for both runs. Check the shoes, gloves and torso together in successive frames.
 
 7. The skin copy and indexed matrix loads use positions in the GP command stream. `gp_submit` counts each byte
@@ -92,7 +91,7 @@ compare a frame at the same step (`SR_DETCLOCK=1`) with the feature off.
 `SR_RRANIM_ROT="node:x,y,z;..."`, `SR_RRANIM_HIDE="a,b"`; `SR_RRANIM_STATS=1` counters; `SR_RRANIM_CHECK=1`
 self-test; `SR_RRANIM_DUMP=1` node list (local only, never committed).
 
-The revised PC run uses the side silhouette of the supplied running rig as a visual reference: hips behind the shoulders, hands trailing near shoulder height, a long forward reach and a high rear heel. Playback and transitions are procedural. Horizontal right-stick look is reversed across camera presets.
+The revised PC run uses the side silhouette of the supplied running rig as a visual reference: hips behind the shoulders, hands trailing near shoulder height, a long forward reach and a high rear heel. Playback and transitions are procedural. The right stick orbits the native race camera, then eases back on release.
 
 Proportions retuned 2026-12-04 (Claude) from a private, local measurement study of high-speed running animations
 (numbers only; no reference data is in this repository): run / sprint / boost torso lean about 40 / 50 / 70
@@ -155,7 +154,7 @@ capability), P12 multiplayer (gear rules synced as content; animation files cosm
 - Review the ground gaits in the offline playtest, especially foot contact and the hand position at boost speed.
 - Camera presets (render only, user question 2026-12-03 "graphics piled on top of each other"): 2D items the game
   places from its own camera (the "COM" name tags, other screen-space markers) stay where the game's camera would
-  put them, and the side view (`SR_CAMERA=5`) can sit inside walls and pipes; the game still culls for its own
+  put them, and right-stick look can see inside walls and pipes; the game still culls for its own
   camera. Fine for animation work, not for a release: tags would need moving to our camera (or hiding) and far
   presets a wider cull.
 - Other racers, split screen, reflections / shadows: the hooks cover them, not yet checked by eye.
@@ -219,8 +218,7 @@ parent links and different inverse binds, so the authored clip declines it.
 The card's scale, lift and -74 degree orbit are presentation transforms. The countdown runs through
 the standard race skinning path. Only the display pose blends. The director's phase starts an
 18-step ease-in, holds the keyframe, and starts a 14-step ease-out at GO. The feature keeps its
-offline-only Shoes policy. `SR_RRRUN_LOG=2` logs blend boundaries and `SR_CAMERA_SIDE` accepts an
-optional fourth argument for the test orbit angle from the front.
+offline-only Shoes policy. `SR_RRRUN_LOG=2` logs blend boundaries. Right-stick look uses the same race director phase to leave the stage flyby alone.
 
 ## Native Super Shadow flight
 

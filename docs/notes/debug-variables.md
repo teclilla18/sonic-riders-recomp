@@ -110,15 +110,12 @@ to 8 KB). "PC" = desktop build only. Details: grep the variable in this file and
 **Render-only animation and camera (rr-anim, docs/notes/speed-shoes.md)**
 - `SR_RRANIM=1`: the first racer drawn with our pose (render only). `SR_RRRUN=0` game pose + test edits only;
   `SR_RRRUN_SPEED=<km/h>`, `SR_RRRUN_YAW=<deg>` (side views), `SR_RRRUN_SPEEDS="frame:kmh,..."` (speed keyframes on presented frames, linear) and `SR_RRRUN_YAWS="frame:deg,..."` (held) for one-run gait sweeps, `SR_RRRUN_LOG=1` (=2: racer 0's state / animation changes); `SR_RRRUN_MENULOG=1` (Player Entry turn); `SR_RRRUN_MENUREADY=1` (the start stance in Player Entry);
-  `SR_CAMERA_SIDE=<dist>[,<camera height>[,<aim height>]]` (side camera, body heights); `SR_SHOES_NAME_W=<40-94>` (columns of the Player Entry name cell the Shoes name may use, default 84);
+  `SR_SHOES_NAME_W=<40-94>` (columns of the Player Entry name cell the Shoes name may use, default 84);
   `SR_RRANIM_HIDE=<node>` (that subtree drawn at zero size), `SR_RRANIM_GAMENODES=a-b,c[:tqs]` (those nodes take the
   game's local translation / rotation / scale: find which part of our pose causes a defect); `SR_RRANIM_ROT="node:x,y,z;..."`,
   `SR_RRANIM_HIDE="a,b"`; `SR_RRANIM_STATS=1` (replaced-matrix counters), `SR_RRANIM_CHECK=1` (self-test),
   `SR_RRANIM_DUMP=1` (node list, local only).
-- `SR_CAMERA=on`: camera presets, Y on the first pad cycles game camera / near chase / high chase / far chase /
-  first person (render only; one view only). `SR_CAMERA=1..4` starts at that preset; `SR_CAMERA=5` a side view for animation work (not in the Y cycle). Log: `[camera] <preset>`. Right stick (C stick)
-  looks around while held (direction = where to look from: right, left, down = behind, up = higher), eases back on
-  release; in first person it turns the head.
+- `SR_CAMERA=on`: right-stick look during the offline race and countdown. The camera eases back when the stick is released. The stage intro keeps the scripted view. `SR_CAMERA_TRACE=1` logs active look angles by scene step.
 
 ## Recompiler switches (RECOMP_*)
 

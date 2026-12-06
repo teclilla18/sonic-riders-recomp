@@ -2,6 +2,7 @@
 
 ## Sonic's Shoes (unreleased PC branch)
 
+- Removed the test camera presets. Right-stick look starts at the countdown, so the stage intro uses the original camera.
 - The offline Sonic's Shoes test preview plays the full-speed running loop with the saved Blender camera and character framing after gear confirmation.
 - In the race, Sonic eases into the separate Blender-authored crouch, holds it until GO, and blends into his run.
 - A boost attack no longer stops Sonic on the Shoes. He flies past, and the rival stays knocked down for the usual duration.
