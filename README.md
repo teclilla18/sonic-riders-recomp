@@ -207,7 +207,7 @@ rest 15 % each), judged by hand at each release; `tools/make_progress.py` draws 
 | Switch performance | 70 % | 60 fps at stock clocks (#1), 3-4 player races at 60 with an overclock (#2) (done on main: heavy 1P views hold 60 at 1.5x with picture options, overclocked) |
 | Platforms | 88 % | Android No-PC v0.12.1 tested on S23. Redmi A3 PowerVR (#45), physical Steam Deck, and Switch Lite / original / docked reports (#9) still need coverage. |
 | Online play | 85 % | Four-player crossplay shipped in v0.11.0. Remaining work includes misplaced HUD elements in 3–4 player rooms, texture-pack stalls and iOS online. |
-| Features and polish | 76 % | Auto spin option (#23) in, played on PC; responsive installers, DPI/completion and output-folder action tested. Remaining: custom music, right-stick camera, code mods/new characters and background texture-pack loading on Switch. |
+| Features and polish | 77 % | Auto spin and installer improvements tested on PC. Sonic's Shoes preview and Blender-authored countdown verified on the Windows feature branch. Remaining: custom music, right-stick camera, code mods/new characters and background texture-pack loading on Switch. |
 
 Playable from boot to races, story mode and 4-player Free Race, with sound.
 

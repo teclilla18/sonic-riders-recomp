@@ -3043,3 +3043,9 @@ The sprint now holds the sole flat through mid-stance and tucks the recovering h
 - Blender posing copy for the user (ModKit export of PS00, rig of 71 joints, every major bone deforms the mesh,
   rest pose kept): outside the repo, never committed.
 
+## 2026-12-05 - Blender-authored Sonic's Shoes start pose
+
+- Replaced the fitted Player Entry stance and the Shoes' procedural countdown crouch with the user's one-keyframe pose. The converter verifies the native rig and writes authored corrections for 17 of 71 nodes, plus a visual root offset. The full-detail PS00 hierarchy matches the Blender reference. PS00M shares the hierarchy but has different bind matrices, so it uses the native fallback. [confirmed, model inspection]
+- The confirmed card uses the saved Blender Layout orbit and separate card framing. The race uses the original grid transform. It reaches the held pose on countdown step 18 and finishes blending out 14 steps after GO. [confirmed, Windows Metal City]
+- The C evaluator matches the converted Blender matrices within 0.00000152 per component, with the hidden gear node excluded. Nine Windows normal Shadow and disc/mod PD18 control captures match the earlier baselines byte for byte. The feature is unreleased. See the animation notes for conversion and verification.
+

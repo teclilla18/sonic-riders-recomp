@@ -22,6 +22,7 @@
 
 #include "game_addrs.h"
 #include "gx.h"
+#include "gx_render.h"
 #include "runtime.h"
 #include "rr_anim.h"
 
@@ -151,6 +152,19 @@ static int read_nodes(Nodes* nd, uint32_t obj) {
         nd->parent[i] = (int16_t)ld16(ea + 6u);
     }
     return 1;
+}
+
+static uint32_t skeleton_signature(const Nodes* nodes) {
+    uint32_t h = (2166136261u ^ (uint32_t)nodes->n) * 16777619u;
+    for (int i = 0; i < nodes->n; i++) {
+        h = (h ^ (uint16_t)nodes->parent[i]) * 16777619u;
+        h = (h ^ nodes->flags[i]) * 16777619u;
+        for (int j = 0; j < 12; j++) {
+            uint32_t word = ld32(nodes->node_ea[i] + 0x30u + 4u * (uint32_t)j);
+            h = (h ^ (word == 0x80000000u ? 0u : word)) * 16777619u;
+        }
+    }
+    return h;
 }
 
 static void read_pose(Pose* p, uint32_t trs, int n) {
@@ -355,6 +369,7 @@ static void build_pose(int ri, int anim, int hide_from) {
         sk.racer = g_cap[ri].racer;
         sk.index = ri;
         sk.menu = 0;
+        sk.signature = shoes_racer_on(sk.racer) ? skeleton_signature(&g_nodes) : 0;
         for (int i = 0; i < n; i++) {
             Mtx ib;
             sk.flags[i] = g_nodes.flags[i];
@@ -472,6 +487,7 @@ static void entry_view_measure(unsigned player, int n, const Mtx base) {
 }
 
 int shoes_menu_confirmed(unsigned player);
+void gx_entry_preview(unsigned active);
 void rr_anim_menu(uint32_t player, uint32_t matlist, uint32_t obj) {
     env_init();
     if (player >= 4 || netplay_in_session()) return;
@@ -509,6 +525,7 @@ void rr_anim_menu(uint32_t player, uint32_t matlist, uint32_t obj) {
     sk.racer = racer;
     sk.index = (int)player;
     sk.menu = shadow || !shoes_menu_confirmed(player) ? 1 : 2;
+    sk.signature = sk.menu == 2 ? skeleton_signature(&g_nodes) : 0;
     for (int i = 0; i < n; i++) {
         Mtx ib;
         sk.flags[i] = g_nodes.flags[i];
@@ -526,9 +543,22 @@ void rr_anim_menu(uint32_t player, uint32_t matlist, uint32_t obj) {
         rr_shadow_flight_apply(&sk, &g_pose);
         if (hide_board) hide_shadow_board(&g_pose, n);
     } else if (!rr_run_apply(&sk, &g_pose)) {
+        memcpy(g_entry_prev[player], g_gw, sizeof(Mtx) * (size_t)n);
+        g_entry_prev_n[player] = n;
         return;
     }
     world(g_mw, &g_nodes, &g_pose, base, matlist);
+    if (sk.menu == 2) {
+        /* Scale the rendered object around its root after hierarchy evaluation.
+         * The native no-inherited-scale flags must not change body proportions. */
+        for (int i = 0; i < n; i++)
+            for (int r = 0; r < 3; r++) {
+                for (int k = 0; k < 3; k++) g_mw[i][r][k] *= RR_SHOES_ENTRY_SCALE;
+                float center = g_mw[0][r][3];
+                g_mw[i][r][3] = center + (g_mw[i][r][3] - center) * RR_SHOES_ENTRY_SCALE;
+            }
+        gx_entry_preview(GX_ENTRY_PREVIEW_PLACED);
+    }
     memcpy(g_entry_prev[player], g_mw, sizeof(Mtx) * (size_t)n);
     g_entry_prev_n[player] = n;
     for (int i = 0; i < n; i++)

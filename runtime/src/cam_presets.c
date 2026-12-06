@@ -159,15 +159,19 @@ void cam_presets_racer(const float body[3], const float head[3], const float up[
         float side[3];
         rr_cross(side, up, f);
         rr_norm3(side);
-        /* SR_CAMERA_SIDE=<body heights>[,<camera height>[,<aim height>]] (default 2,0.1,0; negative: the other side) */
-        static float dist = 0, ch = 0.1f, th = 0;
+        /* SR_CAMERA_SIDE=distance[,camera height[,aim height[,azimuth from the front]]].
+         * Distances use body heights; a negative distance uses the opposite side. */
+        static float dist = 0, ch = 0.1f, th = 0, azimuth = 90.0f;
         if (dist == 0) {
             const char* e = getenv("SR_CAMERA_SIDE");
-            if (e) sscanf(e, "%f,%f,%f", &dist, &ch, &th);
+            if (e) sscanf(e, "%f,%f,%f,%f", &dist, &ch, &th, &azimuth);
             if (dist == 0) dist = 2.0f;
         }
+        float radians = azimuth * (3.14159265358979323846f / 180.0f);
+        float lateral = azimuth == 90.0f ? 1.0f : sinf(radians);
+        float forward = azimuth == 90.0f ? 0.0f : cosf(radians);
         for (int i = 0; i < 3; i++) {
-            c[i] = body[i] + side[i] * dist * h + up[i] * ch * h;
+            c[i] = body[i] + (side[i] * lateral + f[i] * forward) * dist * h + up[i] * ch * h;
             t[i] = body[i] + up[i] * th * h;
         }
     } else {

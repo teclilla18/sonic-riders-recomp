@@ -7,6 +7,7 @@
 #include "rr_math.h"
 
 enum { RR_MAX_NODES = 160 };
+#define RR_SHOES_ENTRY_SCALE 0.72f
 
 extern int g_rr_override;  /* a racer's matrices are being replaced right now */
 /* gx_fifo.c (GP thread): an indexed matrix load at stream position pos reads guest [pa, pa + 4): 1 = *w is ours */
@@ -34,6 +35,7 @@ typedef struct {
     int16_t pal[RR_MAX_NODES], parent[RR_MAX_NODES];
     RrMtx rest[RR_MAX_NODES];          /* bind pose world matrices (inverse of the inverse bind), model space */
     int has_rest[RR_MAX_NODES];
+    uint32_t signature;                /* native node count, parents, flags and inverse binds */
     RrMtx game[RR_MAX_NODES];          /* the game's world matrices this frame */
     RrMtx view;                        /* Player Entry: the card's model-to-view matrix (measured, has_view) */
     int has_view;

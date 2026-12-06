@@ -195,3 +195,29 @@ capability), P12 multiplayer (gear rules synced as content; animation files cosm
   Hiding the six race-only tasks (818AD598, 818CE120, 81898E6C, 818AED18, 8188043C, 8189ADD8) did not remove it,
   so it comes from an always-on task. **Found 2026-12-04:** it is the gear's exhaust trail (gear record +0xC8, count
   at +0x81); see sonics-shoes-roadmap.md "Trail".
+## Blender-authored start pose
+
+The Shoes start uses the compiled one-keyframe subset of the proposed `.rrmot` format. The Shoes'
+confirmed-card and countdown states select it in `rr_run.c`, where a future `.rrprofile` can bind
+the same clip. Players use the compiled data and their own game's skinning. Blender and Python
+run on the author's machine.
+
+`tools/blender_rrmot.py <inspection.json> "<blend file name>" <unpacked PS00> <output.h>` accepts
+an evaluated Blender rig inspection and a local unpacked Ninja Next model. It checks the node IDs,
+parent links, converted bind positions and TRS representability. It writes a skeleton signature,
+authored joint-local corrections expressed in model axes, and a separate visual root translation.
+It does not write the mesh, bind skeleton, textures or original motion data. Unchanged tracks use
+the model's own bind pose. Inputs, captures and numerical fixtures stay private.
+
+The converter uses `(x, z, -y)` to map Blender coordinates to game model coordinates. Each track
+conjugates the authored local change by its converted Blender rest basis. The runtime applies the
+correction to the native joint bind and resolves the result relative to its native parent. `Joint 30`
+keeps its authored local translation. The root offset remains -0.0172739215 model units along game Y.
+Compatible native node flags and inverse binds are required. PS00M on USA rev 0 has the same 71
+parent links and different inverse binds, so the authored clip declines it.
+
+The card's scale, lift and -74 degree orbit are presentation transforms. The countdown runs through
+the standard race skinning path. Only the display pose blends. The director's phase starts an
+18-step ease-in, holds the keyframe, and starts a 14-step ease-out at GO. The feature keeps its
+offline-only Shoes policy. `SR_RRRUN_LOG=2` logs blend boundaries and `SR_CAMERA_SIDE` accepts an
+optional fourth argument for the test orbit angle from the front.

@@ -2,7 +2,8 @@
 
 ## Sonic's Shoes (unreleased PC branch)
 
-- Sonic's Shoes: the start stance puts both gloves flat on the track, fingers spread, outside the shoes. Once the Shoes are confirmed in Player Entry, Sonic holds a still four-point stance facing the camera directly, palms down and hands planted wide, instead of skating. A boost attack no longer stops him: like Super Sonic he flies past, and the rival is now really knocked down (before, it recovered at once).
+- Sonic's Shoes use the Blender-authored running-start pose. Sonic holds the pose facing left after confirming the Shoes in Player Entry. In the race he eases into it during the countdown, holds it until GO, and blends into his run.
+- A boost attack no longer stops Sonic on the Shoes. He flies past, and the rival stays knocked down for the usual duration.
 
 ## Super Shadow (unreleased PC branch)
 
