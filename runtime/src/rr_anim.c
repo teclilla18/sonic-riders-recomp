@@ -270,45 +270,17 @@ static int wants(int racer) {
 }
 
 /* patches.txt: just before nnCalcMatrixListTRSList in a player draw task (out, obj, trs, base) */
-int cam_look_enabled(void);
 static void skin_close(void);
 void rr_anim_trs(uint32_t racer, uint32_t out, uint32_t obj, uint32_t trs) {
     env_init();
     skin_close();  /* a racer's draw task starts: the last one's skinned copy is no longer drawn */
     int i = racer_index(racer);
-    if (i < 0 || !(wants(i) || (i == 0 && cam_look_enabled()))) return;
+    if (i < 0 || !wants(i)) return;
     g_cap[i].matlist = out;
     g_cap[i].obj = obj;
     g_cap[i].trs = trs;
     g_cap[i].racer = racer;
     g_cap[i].frame = g_draws;
-}
-
-/* The orbit pivot follows the first racer's body in the game's view space. */
-int cam_look_race(void);
-void cam_look_racer(const float body[3], const float up[3], const float fwd[3], uint32_t step);
-static void cam_frame(const Mtx X, const Mtx base, int n) {
-    if (!cam_look_race()) return;
-    Mtx xb, root_view;
-    m_mul(xb, X, base);
-    float up[3] = {xb[0][1], xb[1][1], xb[2][1]}, fwd[3] = {xb[0][2], xb[1][2], xb[2][2]};
-    rr_norm3(up);
-    rr_norm3(fwd);
-    int root = 0;
-    while (root < n && g_nodes.parent[root] >= 0) root++;
-    if (root >= n) return;
-    m_mul(root_view, X, g_gw[root]);
-    float height = 0.0f;
-    for (int i = 0; i < n; i++) {
-        Mtx view;
-        m_mul(view, X, g_gw[i]);
-        float d[3] = {view[0][3] - root_view[0][3], view[1][3] - root_view[1][3], view[2][3] - root_view[2][3]};
-        height = fmaxf(height, rr_dot(d, up));
-    }
-    if (height <= 1e-6f) return;
-    float body[3];
-    for (int i = 0; i < 3; i++) body[i] = root_view[i][3] + up[i] * 0.5f * height;
-    cam_look_racer(body, up, fwd, ld32(STEP_COUNTER));
 }
 
 /* SR_RRANIM_WHY=1: log each change of the reason racer 0's draw is or is not overridden (diagnostics) */
@@ -653,8 +625,7 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     gx_shadow_colors(ri >= 0 && shadow_board_hidden(racer) ? obj : 0);
     arm_clear();  /* nothing armed from an earlier draw may reach this one (shared palette buffer) */
     arm_refresh();
-    int cam = ri == 0 && cam_look_enabled();
-    if (ri < 0 || (!wants(ri) && !cam)) return;
+    if (ri < 0 || !wants(ri)) return;
     Armed* A = &g_arm[ri];
     Capture* cap = &g_cap[ri];
     int rc = read_game(ri, obj);
@@ -684,7 +655,6 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     Mtx base;
     memcpy(base, g_base, sizeof base);
 
-    if (cam) cam_frame(X, base, n);
     int built = g_built_obj == obj && g_built_ri == ri;
     g_built_obj = 0;
     if (!wants(ri)) return;

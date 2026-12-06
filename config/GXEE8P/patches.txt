@@ -416,3 +416,10 @@ decl uint32_t shoes_attack_entry(uint32_t racer, uint32_t victim, uint32_t entry
 decl uint32_t shoes_knock_hold(uint32_t victim, uint32_t attacker, uint32_t keep_flag);
 818C8918 before c->r[4] = shoes_knock_hold(c->r[27], c->r[28], c->r[4]);
 81897094 after c->r[5] = shoes_attack_entry(c->r[28], c->r[29], c->r[5]); c->r[0] = shoes_attack_pass(c->r[28], c->r[0]);
+
+# ---- Right-stick look (cam_presets.c, SR_CAMERA=on): both camera apply steps (race scene 81802434, other
+# scenes 818B5900) have just built the viewport's view matrix (0x81A0583C + viewport * 0x30) from its camera; turn
+# it there, before the frustum, the Ninja view and every model-view are derived from it.
+decl void cam_look_view(uint32_t view);
+81802904 before cam_look_view(c->r[26]);
+818B5A40 before cam_look_view(c->r[25]);

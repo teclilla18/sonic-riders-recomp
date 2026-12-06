@@ -1151,8 +1151,8 @@ static void aura_submit(GxFrame* f, const uint32_t* transform, uint32_t first, i
         g_gx.xf_reg[0x40] = (5u << 7) | (1u << 4); /* pass UV0 through */
         g_gx.bp[0x28] = 1u << 6;                   /* texmap 0, texcoord 0 */
         g_gx.bp[0x80] = 1 | (1 << 2) | (1 << 4) | (4 << 5);  /* repeat, linear */
-        g_gx.bp[0xC0] = (1 << 19) | 0xFFF8;        /* texture RGB */
-        g_gx.bp[0xC1] = (1 << 19) | 0xFFC0;        /* texture alpha */
+        g_gx.bp[0xC0] = (1 << 19) | 0xF8AF;        /* texture RGB x vertex RGB */
+        g_gx.bp[0xC1] = (1 << 19) | 0xF2F0;        /* texture alpha x vertex alpha */
     }
     g_gx.xfm_dirty |= 1;
     g_gx.regs_dirty = 1;
@@ -1172,35 +1172,79 @@ static void aura_submit(GxFrame* f, const uint32_t* transform, uint32_t first, i
 }
 
 #ifdef _WIN32
-static int draw_shoes_aura(const uint32_t* transform) {
+unsigned long long gx_frames_presented(void);
+/* The supplied boost shell, animated: two layers of the same shell shimmer out of phase, ripples run from the
+ * nose to the tail, the brightness flickers, and a new boost opens with a short burst. step = game steps. */
+static int draw_shoes_aura(const uint32_t* transform, uint32_t step) {
     static ShoesAura aura;
     static int attempted, texture;
+    static uint32_t last_step, boost_start;
+    static float zmin, zmax;
     if (!attempted) {
         attempted = 1;
         if (gear_icon_load_boost_aura("sonic-shoes-boost-aura.glb", &aura)) {
             texture = gx_texture_from_rgba(aura.width, aura.height, aura.rgba);
+            zmin = 1e9f; zmax = -1e9f;
+            for (uint32_t i = 0; i < aura.count; ++i) {
+                zmin = fminf(zmin, aura.vertices[i].pos[2]);
+                zmax = fmaxf(zmax, aura.vertices[i].pos[2]);
+            }
             rt_log("[shoes] supplied boost aura loaded: %u triangles, %dx%d",
                    aura.count / 3, aura.width, aura.height);
         }
     }
     if (!aura.count) return 0;
+    if (step - last_step > 3) boost_start = step;  /* the aura was not drawn just before: a new boost */
+    last_step = step;
 
+    /* sub-step time from the presented frames keeps the motion smooth in the faster frame-rate modes */
+    static unsigned long long last_frame;
+    static float sub;
+    static uint32_t sub_step;
+    unsigned long long fr = gx_frames_presented();
+    if (step != sub_step) { sub_step = step; sub = 0.0f; }
+    else if (fr != last_frame) sub = fminf(sub + 0.5f, 0.95f);
+    last_frame = fr;
+    const float t = (float)(step - boost_start) + sub;  /* steps since this boost began */
+    const float burst = t < 10.0f ? 1.0f - t / 10.0f : 0.0f;  /* 1 -> 0 over the first 10 steps */
+    const float open = 0.55f + 0.45f * (1.0f - burst * burst);  /* grows out from the body */
+    const float ts = (float)(step % 100000u) + sub;              /* continuous clock for the waves */
+    const float zspan = zmax - zmin > 1e-4f ? zmax - zmin : 1.0f;
+
+    enum { LAYERS = 2 };
+    const uint32_t total = aura.count * LAYERS;
     GxFrame* f = frame();
-    if (f->nverts + aura.count > f->cap_verts) gx_decode_sync();
-    f->verts = grow(f->verts, &f->cap_verts, f->nverts + aura.count, sizeof *f->verts);
-    f->idx = grow(f->idx, &f->cap_idx, f->nidx + aura.count, sizeof *f->idx);
+    if (f->nverts + total > f->cap_verts) gx_decode_sync();
+    f->verts = grow(f->verts, &f->cap_verts, f->nverts + total, sizeof *f->verts);
+    f->idx = grow(f->idx, &f->cap_idx, f->nidx + total, sizeof *f->idx);
     uint32_t first = f->nidx;
-    for (uint32_t i = 0; i < aura.count; ++i) {
-        const ShoesAuraVertex* source = &aura.vertices[i];
-        f->idx[f->nidx++] = f->nverts;
-        GxVertex* vertex = &f->verts[f->nverts++];
-        memset(vertex, 0, sizeof *vertex);
-        /* Place the supplied shell around Sonic's model-space boost centre. */
-        const float scale = 0.72f;
-        vertex->pos[0] = source->pos[0] * scale;
-        vertex->pos[1] = AURA_CY + (source->pos[1] - 0.64621544f) * scale;
-        vertex->pos[2] = AURA_FWD * ((source->pos[2] - 0.52196f) * scale + 0.2f);
-        memcpy(vertex->tex[0], source->uv, sizeof source->uv);
+    for (int layer = 0; layer < LAYERS; ++layer) {
+        const float lscale = layer ? 1.10f : 1.0f, lalpha = layer ? 0.45f : 1.0f, lphase = layer ? 2.1f : 0.0f;
+        /* whole-shell flicker: a few incommensurate waves, never fully off */
+        const float flick = 0.80f + 0.12f * sinf(ts * 0.91f + lphase) + 0.08f * sinf(ts * 2.37f + 1.3f * lphase);
+        for (uint32_t i = 0; i < aura.count; ++i) {
+            const ShoesAuraVertex* source = &aura.vertices[i];
+            f->idx[f->nidx++] = f->nverts;
+            GxVertex* vertex = &f->verts[f->nverts++];
+            memset(vertex, 0, sizeof *vertex);
+            float x = source->pos[0], y = source->pos[1] - 0.64621544f, z = source->pos[2] - 0.52196f;
+            const float along = (source->pos[2] - zmin) / zspan;  /* 0 at the tail, 1 at the nose */
+            const float ang = atan2f(y, x);
+            /* ripples travelling nose -> tail, twisting a little around the body */
+            const float wave = sinf(ts * 0.55f + along * 9.0f + ang * 3.0f + lphase);
+            const float swell = 1.0f + (0.05f + 0.06f * (1.0f - along)) * wave;
+            /* the tail streams back and stretches with the rhythm */
+            const float stretch = 1.0f + 0.10f * (1.0f - along) * (0.5f + 0.5f * sinf(ts * 0.37f + lphase));
+            const float scale = 0.72f * open * lscale;
+            vertex->pos[0] = x * swell * scale;
+            vertex->pos[1] = AURA_CY + y * swell * scale;
+            vertex->pos[2] = AURA_FWD * ((z < 0.0f ? z * stretch : z) * scale + 0.2f);
+            memcpy(vertex->tex[0], source->uv, sizeof source->uv);
+            vertex->tex[0][0] += layer ? 0.004f * sinf(ts * 0.8f) : 0.0f;
+            float a = lalpha * flick * (0.82f + 0.18f * wave) + 0.6f * burst;
+            vertex->col[0][0] = vertex->col[0][1] = vertex->col[0][2] = 1.0f;
+            vertex->col[0][3] = a < 0.0f ? 0.0f : a > 1.0f ? 1.0f : a;
+        }
     }
     aura_submit(f, transform, first, texture);
     return 1;
@@ -1210,7 +1254,7 @@ static int draw_shoes_aura(const uint32_t* transform) {
 void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer, int gold) {
     if (g_gx.xf_reg[0x26] != 0 || racer >= 8) return;
 #ifdef _WIN32
-    if (!gold && draw_shoes_aura(transform)) return;
+    if (!gold && draw_shoes_aura(transform, step)) return;
 #endif
     enum { FLOWS = 30, FLOW_SEG = 14, BOW_RINGS = 6, BOW_SIDES = 24, GLOW_RINGS = 14, GLOW_SIDES = 24 };
     const int sparks = gold ? 12 : 4;

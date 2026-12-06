@@ -1,8 +1,13 @@
-/* Right-stick look around the game's solo race camera.
- * The game keeps its own camera and culling. Only the rendered view and
- * normal matrices are rotated. The director owns the intro and any stage flybys. */
+/* Right-stick look around the game's solo race camera (SR_CAMERA=on).
+ *
+ * The game builds each viewport's view matrix from its camera block in one place (818B5900: camera
+ * 0x81A05D74 + vp * 0x38 -> view 0x81A0583C + vp * 0x30), then derives the culling frustum, the Ninja view
+ * and every object's model-view from that matrix. patches.txt calls cam_look_view right after the view is
+ * built, so the look-around rotation is part of the game's own camera: stage culling, environment and
+ * projected textures, skinned and indexed geometry all agree. (The earlier version rotated position
+ * matrices in the GX FIFO; geometry that did not pass through those loads smeared across the screen.)
+ * The director still owns the intro and the stage flyby: look is allowed from the countdown on. */
 #include <math.h>
-#include <stdatomic.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -11,13 +16,15 @@
 #include "runtime.h"
 #include "rr_math.h"
 
+enum {
+    CAM_VIEW = 0x81A0583Cu,        /* view matrices, 0x30 per viewport */
+    CAM_STEP = 0x8021BB64u,        /* game step counter */
+    RACER_POS = 0x1E4u,            /* racer world position */
+};
+
 static int g_env = -1;
 static float g_yaw, g_pitch;
 static uint32_t g_last_step;
-
-typedef struct { float m[3][4]; int on; uint32_t step; } CamD;
-static CamD g_d[2];
-static _Atomic int g_d_cur;
 
 int cam_look_enabled(void) {
     if (g_env < 0) {
@@ -37,26 +44,13 @@ static int race_look_allowed(void) {
            !netplay_in_session();
 }
 
-int cam_look_race(void) {
-    if (race_look_allowed()) return 1;
-    g_yaw = g_pitch = 0.0f;
-    g_last_step = 0;
-    return 0;
-}
-
-static void publish(const float m[3][4], int on, uint32_t step) {
-    int n = 1 - atomic_load(&g_d_cur);
-    memcpy(g_d[n].m, m, sizeof g_d[n].m);
-    g_d[n].on = on;
-    g_d[n].step = step;
-    atomic_store(&g_d_cur, n);
-}
-
-/* the right stick (C stick) -> look-around angles: the stick's direction picks where to look from (right = his right
- * side, down = behind, up = a little higher); eased towards it while held, back to 0 on release */
+/* the right stick (C stick) -> look-around angles: the stick's direction picks where to look from (right = his
+ * right side, down = behind, up = a little higher); eased towards it while held, back to 0 on release.
+ * Advanced once per game step, so faster frame-rate modes ease at the same speed. */
 static void look_update(const GcPad* p, uint32_t step) {
     uint32_t n = step - g_last_step;
     g_last_step = step;
+    if (n == 0) return;
     if (n > 4) {
         g_yaw = g_pitch = 0.0f;
         n = 1;
@@ -83,10 +77,9 @@ static void look_update(const GcPad* p, uint32_t step) {
     if (mag <= 0.25f && fabsf(g_yaw) < 2e-3f && fabsf(g_pitch) < 2e-3f) g_yaw = g_pitch = 0;
 }
 
-/* Rotate the scene in view space around the racer. */
-static void orbit(float O[3][4], const float pv[3], const float up[3], const float fwd[3]) {
-    float side[3], qy[4], qp[4], q[4];
-    rr_cross(side, up, fwd);
+/* O: a rotation in view space about pv (yaw about up, pitch about side). */
+static void orbit(float O[3][4], const float pv[3], const float up[3], const float side_in[3]) {
+    float side[3] = {side_in[0], side_in[1], side_in[2]}, qy[4], qp[4], q[4];
     rr_norm3(side);
     rr_q_axis(qy, up, -g_yaw);
     rr_q_axis(qp, side, g_pitch);
@@ -103,36 +96,43 @@ static void orbit(float O[3][4], const float pv[3], const float up[3], const flo
     }
 }
 
-void cam_look_racer(const float body[3], const float up[3], const float fwd[3], uint32_t step) {
+/* patches.txt (818B5A40): the viewport's view matrix at `view` was just built from its camera. */
+void cam_look_view(uint32_t view) {
+    if (!cam_look_enabled()) return;
+    static int trace = -1;
+    if (trace < 0) trace = getenv("SR_CAMERA_TRACE") != NULL;
+    if (trace && ld32(CAM_STEP) % 120 == 0)
+        rt_log("[camera] view %08X allowed %d mode %u menu %u phase %u", view, race_look_allowed(), GAME_MODE(),
+               ld32(GAME_MENU_FLAG), ld32(GAME_RACE_PHASE));
+    if (view != CAM_VIEW) return;  /* viewport 0 (player 1) only */
+    if (!race_look_allowed()) {
+        g_yaw = g_pitch = 0.0f;
+        g_last_step = 0;
+        return;
+    }
     GcPad p;
     input_get_pad(0, &p);
-    look_update(&p, step);
-    float matrix[3][4];
-    orbit(matrix, body, up, fwd);
-    int on = fabsf(g_yaw) >= 1e-3f || fabsf(g_pitch) >= 1e-3f;
-    publish(matrix, on, step);
-    if (getenv("SR_CAMERA_TRACE") && on)
-        rt_log("[camera] right stick at step %u, yaw %.3f pitch %.3f", step, g_yaw, g_pitch);
-}
+    look_update(&p, ld32(CAM_STEP));
+    if (fabsf(g_yaw) < 1e-3f && fabsf(g_pitch) < 1e-3f) return;
 
-/* gx_fifo.c (GP thread): an XF load of n words at addr; persp = the projection now is perspective. Rewrites
- * position matrices (0x000-0x077, 12 words) and normal matrices (0x400-0x45F, 9 words) in place (host-endian
- * words, already read from the FIFO). */
-void cam_look_xf(uint32_t addr, uint32_t* w, uint32_t n, int persp) {
-    if (!persp) return;
-    const CamD* d = &g_d[atomic_load(&g_d_cur)];
-    if (!d->on || ld32(0x8021BB64u) - d->step > 8 || !race_look_allowed()) return;
-    if (addr < 0x78 && n == 12 && addr % 4 == 0) {
-        float m[3][4], o[3][4];
-        memcpy(m, w, sizeof m);
-        rr_m_mul(o, (const float(*)[4])d->m, (const float(*)[4])m);
-        memcpy(w, o, sizeof o);
-    } else if (addr >= 0x400 && addr < 0x460 && n == 9) {
-        float m[3][3], o[3][3];
-        memcpy(m, w, sizeof m);
-        for (int r = 0; r < 3; r++)
-            for (int k = 0; k < 3; k++) o[r][k] = d->m[r][0] * m[0][k] + d->m[r][1] * m[1][k] + d->m[r][2] * m[2][k];
-        memcpy(w, o, sizeof o);
+    float V[3][4];
+    for (int j = 0; j < 3; j++)
+        for (int k = 0; k < 4; k++) V[j][k] = ldf32(view + 4 * (4 * j + k));
+    uint32_t racer = GAME_PLAYERS;
+    float pw[3] = {ldf32(racer + RACER_POS), ldf32(racer + RACER_POS + 4), ldf32(racer + RACER_POS + 8)};
+    if (!isfinite(pw[0]) || !isfinite(pw[1]) || !isfinite(pw[2])) return;
+    float pv[3], up[3];
+    for (int j = 0; j < 3; j++) {
+        pv[j] = V[j][0] * pw[0] + V[j][1] * pw[1] + V[j][2] * pw[2] + V[j][3];
+        up[j] = V[j][1];  /* world up in view space */
     }
+    float sv[3] = {1, 0, 0};  /* the camera's own horizontal axis */
+    rr_norm3(up);
+    float O[3][4], R[3][4];
+    orbit(O, pv, up, sv);
+    rr_m_mul(R, (const float(*)[4])O, (const float(*)[4])V);
+    for (int j = 0; j < 3; j++)
+        for (int k = 0; k < 4; k++) stf32(view + 4 * (4 * j + k), R[j][k]);
+    if (trace)
+        rt_log("[camera] right stick at step %u, yaw %.3f pitch %.3f", ld32(CAM_STEP), g_yaw, g_pitch);
 }
-
