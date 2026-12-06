@@ -812,3 +812,33 @@ void shoes_attack_trace(void) {  /* SR_ATKLOG: the rival's state for 1.5 s after
     if (g_atk_frames % 2 == 0)
         rt_log("[atklog] victim %08X state %u speed %.1f; attacker state %u", g_atk_victim, ld8(g_atk_victim + 0x1034), ldf32(g_atk_victim + 0xAAC), ld8(GAME_PLAYERS + 0x1034));
 }
+
+/* patches.txt (80089120, the game's sound request; r3 = sound id): Sonic's Shoes come from a skate gear whose
+ * level-2 boost requests a spin-dash sound (user, 2026-12-06: not wanted). SR_SELOG=1 logs every request with
+ * player 1's boost state, to identify ids. The muted ids are only dropped while player 1 rides the Shoes and has
+ * just started a boost. SR_SHOES_MUTE=<hex>,<hex> replaces the built-in list (testing). */
+static uint32_t g_mute[8];
+static int g_nmute = -1;
+int shoes_sound_drop(uint32_t id, uint32_t lr) {
+    static int log = -1;
+    if (log < 0) log = getenv("SR_SELOG") != NULL;
+    if (g_nmute < 0) {
+        g_nmute = 0;
+        const char* e = getenv("SR_SHOES_MUTE");
+        while (e && *e && g_nmute < 8) {
+            char* end;
+            g_mute[g_nmute++] = (uint32_t)strtoul(e, &end, 16);
+            e = *end == ',' ? end + 1 : NULL;
+        }
+    }
+    const uint32_t racer = GAME_PLAYERS;
+    if (!shoes_local_racer(racer)) return 0;
+    const int boost = (ld32(racer + R_ACTION) & BOOST_ACTIVE) != 0;
+    static unsigned boost_lines;  /* temporary (2026-12-06): boost requests are logged without the variable */
+    if (log || (boost && boost_lines++ < 400))
+        rt_log("[se] step %u id %08X from %08X boost %d level %u", ld32(0x8021BB64u), id, lr, boost, ld8(racer + 0x102E));
+    if (!boost) return 0;
+    for (int i = 0; i < g_nmute; i++)
+        if (g_mute[i] == id) return 1;
+    return 0;
+}

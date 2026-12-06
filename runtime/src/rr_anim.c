@@ -253,6 +253,7 @@ static void dump_nodes(int racer, uint32_t obj) {
 /* the running animation draws this racer: one on Sonic's Shoes (shoes_gear.c), or player 1 with the developer
  * variable SR_RRANIM=1 (the prototype's switch, any gear) */
 int shoes_racer_on(uint32_t racer);
+int shoes_race_started(void);
 static int shadow_board_hidden(uint32_t racer) {
     return super_shadow_racer(racer) && super_shadow_uses_default_model();
 }
@@ -260,6 +261,12 @@ static int shadow_board_hidden(uint32_t racer) {
 static void hide_shadow_board(Pose* pose, int nodes) {
     const int gear_bone = 2;
     if (nodes > gear_bone) memset(pose->s[gear_bone], 0, sizeof pose->s[gear_bone]);
+}
+
+/* Super Sonic on the Chaos Emerald: his own native pose, only the boost aura is drawn (gold) */
+static int aura_only(uint32_t racer) {
+    return ld8(racer + GAME_RACER_CHARACTER) == GAME_CHAR_SUPER_SONIC &&
+           ld8(racer + GAME_RACER_GEAR) == GAME_GEAR_CHAOS_EMERALD && !netplay_in_session();
 }
 
 static int wants(int racer) {
@@ -275,7 +282,7 @@ void rr_anim_trs(uint32_t racer, uint32_t out, uint32_t obj, uint32_t trs) {
     env_init();
     skin_close();  /* a racer's draw task starts: the last one's skinned copy is no longer drawn */
     int i = racer_index(racer);
-    if (i < 0 || !wants(i)) return;
+    if (i < 0 || !(wants(i) || aura_only(racer))) return;
     g_cap[i].matlist = out;
     g_cap[i].obj = obj;
     g_cap[i].trs = trs;
@@ -317,6 +324,112 @@ static int read_game(int ri, uint32_t obj) {
 }
 
 /* our pose (g_pose) and its world matrices (g_mw), once per draw task */
+/* Super Shadow on his own skates (user, 2026-12-06). The Chaos Emerald gear loads the board motions, so the skate
+ * motions of Shadow's skates model (PD70) are sampled once from the player's own disc into a local file
+ * (shadow-skates-native.rrmot: 71 nodes x 87 clips, two samples per frame, never shipped). Each board clip plays the
+ * skate clip with the same number, mapped by phase: how far the game's clock is through the board motion picks the
+ * same point of the skate motion, so clips of different lengths no longer stall at their end (the choppy look).
+ * Samples are interpolated, and the game's own blend between two clips (+0x77C) is kept. */
+enum { SKATE_NODES = 71, SKATE_CLIPS = 87, SKATE_SIGNATURE = 3738174205u, MOTION_TABLE = 0x81A09A24u };
+static float* g_skate_clip[SKATE_CLIPS];
+static unsigned g_skate_samples[SKATE_CLIPS];
+
+int shadow_skates_ready(void) {
+    static int state;
+    if (state) return state > 0;
+    state = -1;
+    FILE* f = fopen("shadow-skates-native.rrmot", "rb");
+    if (!f) return 0;
+    uint32_t hdr[4];
+    int ok = fread(hdr, sizeof hdr, 1, f) == 1 && hdr[0] == 0x31545352u && hdr[1] == SKATE_NODES &&
+             hdr[2] == SKATE_CLIPS && hdr[3] == 60;
+    for (int i = 0; ok && i < SKATE_CLIPS; ++i) {
+        unsigned n;
+        ok = fread(&n, sizeof n, 1, f) == 1 && n > 0 && n <= 601;
+        if (!ok) break;
+        g_skate_samples[i] = n;
+        size_t bytes = (size_t)n * SKATE_NODES * 10 * sizeof(float);
+        g_skate_clip[i] = malloc(bytes);
+        ok = g_skate_clip[i] && fread(g_skate_clip[i], bytes, 1, f) == 1;
+    }
+    ok = ok && fgetc(f) == EOF;
+    fclose(f);
+    if (ok) state = 1;
+    rt_log("[skates] Super Shadow skate motions %s", ok ? "ready" : "unreadable, board model kept");
+    return ok;
+}
+
+int shadow_on_skates(uint32_t racer) {
+    return super_shadow_racer(racer) && super_shadow_uses_default_model() && shadow_skates_ready();
+}
+
+/* sample position (0 .. samples-1) of `frame` in board clip `clip` of this racer, by phase */
+static float skate_position(uint32_t racer, unsigned clip, float frame) {
+    unsigned n = g_skate_samples[clip];
+    if (!isfinite(frame)) return 0;
+    unsigned slot = ld16(racer + 12u + 2u * clip);
+    uint32_t motion = slot < 512 ? ld32(MOTION_TABLE + 4u * slot) : 0;
+    if (motion >= 0x80000000u && motion < 0x81800000u - 24) {
+        float s = ldf32(motion + 4), e = ldf32(motion + 8);
+        if (isfinite(s) && isfinite(e) && e > s) {
+            float ph = (frame - s) / (e - s);
+            ph = ph < 0 ? 0 : ph > 1 ? 1 : ph;
+            return ph * (float)(n - 1);
+        }
+    }
+    float t = frame * 2;
+    return t < 0 ? 0 : t > (float)(n - 1) ? (float)(n - 1) : t;
+}
+
+static void skate_sample(uint32_t racer, unsigned clip, float frame, int node, float t[3], float q[4], float s[3]) {
+    float pos = skate_position(racer, clip, frame);
+    unsigned i0 = (unsigned)pos, n = g_skate_samples[clip];
+    unsigned i1 = i0 + 1 < n ? i0 + 1 : i0;
+    float w = pos - (float)i0;
+    const float* a = g_skate_clip[clip] + ((size_t)i0 * SKATE_NODES + (size_t)node) * 10;
+    const float* b = g_skate_clip[clip] + ((size_t)i1 * SKATE_NODES + (size_t)node) * 10;
+    for (int k = 0; k < 3; k++) {
+        t[k] = a[k] + (b[k] - a[k]) * w;
+        s[k] = a[7 + k] + (b[7 + k] - a[7 + k]) * w;
+    }
+    rr_q_slerp(q, a + 3, b + 3, w);
+}
+
+static int skate_pose(uint32_t racer, int nodes, Pose* p) {
+    static uint32_t sig_nodes_ea;
+    static int sig_ok;
+    if (nodes != SKATE_NODES || !shadow_on_skates(racer)) return 0;
+    if (sig_nodes_ea != g_nodes.node_ea[0]) {
+        sig_nodes_ea = g_nodes.node_ea[0];
+        sig_ok = skeleton_signature(&g_nodes) == SKATE_SIGNATURE;
+    }
+    if (!sig_ok) return 0;
+    unsigned clip = ld32(racer + 0x760u), next = ld32(racer + 0x764u);
+    if (clip >= SKATE_CLIPS) return 0;
+    float fa = ldf32(racer + 0x770u), fb = ldf32(racer + 0x774u);
+    float w = next == clip || next >= SKATE_CLIPS ? 0.0f : ldf32(racer + 0x77Cu);
+    if (!isfinite(w)) w = 0;
+    w = w < 0 ? 0 : w > 1 ? 1 : w;
+    for (int i = 0; i < nodes; i++) {
+        float t[3], q[4], s[3];
+        skate_sample(racer, clip, fa, i, t, q, s);
+        if (w > 0) {
+            float t2[3], q2[4], s2[3];
+            skate_sample(racer, next, fb, i, t2, q2, s2);
+            for (int k = 0; k < 3; k++) {
+                t[k] += (t2[k] - t[k]) * w;
+                s[k] += (s2[k] - s[k]) * w;
+            }
+            float qa[4] = {q[0], q[1], q[2], q[3]};
+            rr_q_slerp(q, qa, q2, w);
+        }
+        memcpy(p->t[i], t, sizeof t);
+        memcpy(p->q[i], q, sizeof q);
+        memcpy(p->s[i], s, sizeof s);
+    }
+    return 1;
+}
+
 static void build_pose(int ri) {
     int n = g_nodes.n;
     g_pose = g_game_pose;
@@ -336,8 +449,9 @@ static void build_pose(int ri) {
         memcpy(sk.game[i], g_gw[i], sizeof(Mtx));
     }
     if (super_shadow_racer(sk.racer)) {
+        int skates = skate_pose(sk.racer, n, &g_pose);
         rr_shadow_flight_apply(&sk, &g_pose);
-        if (shadow_board_hidden(sk.racer)) hide_shadow_board(&g_pose, n);
+        if (!skates && shadow_board_hidden(sk.racer)) hide_shadow_board(&g_pose, n);
     } else {
         rr_run_apply(&sk, &g_pose);
     }
@@ -530,8 +644,9 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
     if (player != 0 && !confirmed) return;
     uint32_t racer = GAME_PLAYERS + player * GAME_PLAYER_SIZE;
     const int shadow = player == 0 && super_shadow_racer(racer);
-    const int hide_board = shadow && shadow_board_hidden(racer);
-    gx_shadow_colors(hide_board ? obj : 0);
+    const int hide_board = shadow && shadow_board_hidden(racer) && !shadow_on_skates(racer);
+    const int gold = shadow && shadow_board_hidden(racer);
+    gx_shadow_colors(gold ? obj : 0);
     if ((!shadow && !confirmed && !shoes_racer_on(racer)) || !read_nodes(&g_nodes, obj)) return;
     unsigned seat_tag = (player + 1) << GX_ENTRY_PREVIEW_SEAT_SHIFT;
     if (!shadow) gx_entry_preview(seat_tag | 1u);
@@ -622,10 +737,12 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     env_init();
     g_draws++;
     int ri = racer_index(racer);
-    gx_shadow_colors(ri >= 0 && shadow_board_hidden(racer) ? obj : 0);
+    /* gold while he has rings; out of rings he is plain black Shadow until he collects more */
+    gx_shadow_colors(ri >= 0 && shadow_board_hidden(racer) &&
+                     (!shoes_race_started() || ld32(racer + 0xB98u) > 0) ? obj : 0);
     arm_clear();  /* nothing armed from an earlier draw may reach this one (shared palette buffer) */
     arm_refresh();
-    if (ri < 0 || !wants(ri)) return;
+    if (ri < 0 || !(wants(ri) || aura_only(racer))) return;
     Armed* A = &g_arm[ri];
     Capture* cap = &g_cap[ri];
     int rc = read_game(ri, obj);
@@ -657,7 +774,14 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
 
     int built = g_built_obj == obj && g_built_ri == ri;
     g_built_obj = 0;
-    if (!wants(ri)) return;
+    if (!wants(ri)) {  /* aura only: the game's own pose stays */
+        if (ld32(racer + 0xA28u) & 0x400u) {
+            Mtx aura;
+            m_mul(aura, X, base);
+            gx_boost_aura(&aura[0][0], ld32(STEP_COUNTER), (unsigned)ri, 1);
+        }
+        return;
+    }
     if (!built) build_pose(ri);
     if (getenv("SR_RRANIM_FEET") && n > 68) {  /* diagnostics: ankles and toes, model space relative to the root base */
         Mtx bi, a1, a2, t1, t2;

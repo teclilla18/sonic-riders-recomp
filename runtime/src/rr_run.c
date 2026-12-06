@@ -65,6 +65,10 @@ typedef struct {
     float air_w, air_t, trick_t;
     float skate_pose_w;            /* blend between running and the native skate trick and landing pose */
     uint32_t last_anim, last_state;
+    /* Shoes spin-ball jump: player 1 released A and left the ground within a few steps */
+    int a_held, ball;
+    uint32_t a_release_age;
+    float ball_t, unroll;
 } RunState;
 
 static const uint32_t R_STATE = 0x1034u, R_ANIM = 0x764u;
@@ -487,6 +491,9 @@ static const AirPose P_LAUNCH = {  /* springing up off the ramp: arms up and out
 static const AirPose P_FALL = {    /* ready to land: arms back and out, one leg reaching, one trailing */
     {0.50f, -0.15f, -0.70f}, {0.35f, -0.20f, -0.90f}, {0.55f, -0.10f, -0.65f}, {0.40f, -0.15f, -0.85f},
     {0.05f, -0.60f, 0.80f}, {0.0f, -1.0f, -0.10f}, {0.05f, -0.90f, -0.35f}, {0.0f, -0.40f, -0.90f}, 0.25f, 0.0f};
+static const AirPose P_BALL = {    /* spin ball: curled tight, knees to the chest, arms round the shins, head down */
+    {0.30f, -0.35f, 0.90f}, {-0.55f, -0.55f, 0.60f}, {0.30f, -0.35f, 0.90f}, {-0.55f, -0.55f, 0.60f},
+    {0.10f, 0.55f, 0.85f}, {0.0f, -0.85f, -0.50f}, {0.10f, 0.55f, 0.85f}, {0.0f, -0.85f, -0.50f}, 1.15f, 0.65f};
 static const AirPose P_TUCK = {    /* tucked flip: knees to the chest, hands at the shins */
     {0.35f, -0.10f, 0.95f}, {-0.40f, -0.50f, 0.75f}, {0.35f, -0.10f, 0.95f}, {-0.40f, -0.50f, 0.75f},
     {0.10f, 0.35f, 0.95f}, {0.0f, -0.95f, -0.30f}, {0.10f, 0.35f, 0.95f}, {0.0f, -0.95f, -0.30f}, 0.50f, 0.35f};
@@ -535,10 +542,21 @@ static void pose_lerp(AirPose* o, const AirPose* a, const AirPose* b, float t) {
 }
 
 /* per game step: follow the racer's air state, start tricks */
-static void air_step(RunState* st, uint32_t state, uint32_t anim, int experimental_tricks) {
+static const float BALL_MAX_SECONDS = 1.3f, UNROLL_SECONDS = 0.22f;
+static void air_step(RunState* st, uint32_t state, uint32_t anim, int experimental_tricks, int ball_ok) {
     int in_air = state >= 6 && state <= 13;
     int tj = state >= 8 && state <= 13;
-    if (in_air && !st->air) { st->air_t = 0; st->trick = -1; st->hold = 0; st->trick_jump = 0; st->pending = 0; }
+    if (in_air && !st->air) {
+        st->air_t = 0; st->trick = -1; st->hold = 0; st->trick_jump = 0; st->pending = 0;
+        st->ball = ball_ok && !tj;
+        st->ball_t = st->unroll = 0;
+    }
+    if (!in_air || tj) st->ball = 0;
+    if (st->ball) {
+        st->ball_t += 1.0f / 60.0f;
+        if (anim == ANIM_LANDING_SOON || st->ball_t > BALL_MAX_SECONDS || st->unroll > 0.0f)
+            st->unroll = fminf(1.0f, st->unroll + 1.0f / (60.0f * UNROLL_SECONDS));
+    }
     st->air = in_air;
     st->air_w += ((in_air ? 1.0f : 0.0f) - st->air_w) * (in_air ? 0.30f : 0.28f);
     if (!in_air) { st->trick = -1; st->air_anim = anim; return; }
@@ -570,6 +588,19 @@ static void air_pose(Rig* g, RunState* st, float pelvis_rest, float side_sign_a,
     /* base: launch, easing into the ready-to-land pose */
     pose_lerp(&ap, &P_LAUNCH, &P_FALL, smooth01((st->air_t - LAUNCH_SECONDS * 0.6f) / 0.35f));
     float qb[4] = {0, 0, 0, 1};
+    if (st->ball) {  /* forward roll, about 2.5 turns a second; unrolls upright into the landing pose */
+        const float u = smooth01(st->unroll), turns = 2.5f;
+        float a = st->ball_t * turns * 2.0f * PI_F;
+        if (u > 0.0f) {
+            float whole = ceilf(a / (2.0f * PI_F)) * 2.0f * PI_F;  /* finish the turn, land upright */
+            a += (whole - a) * u;
+        }
+        float in = smooth01(st->ball_t / 0.06f);
+        AirPose b;
+        pose_lerp(&b, &P_LAUNCH, &P_BALL, in);
+        pose_lerp(&ap, &b, &P_FALL, u);
+        rr_q_axis(qb, side, a);
+    }
     if (st->trick >= 0) {
         const Trick* tk = &k_tricks[st->trick];
         float t = st->trick_t;
@@ -833,6 +864,9 @@ void rr_shadow_flight_apply(const RrSkel* sk, RrPose* p) {
         uint32_t state = ld8(sk->racer + R_STATE);
         uint32_t anim = ld32(sk->racer + R_ANIM);
         int active = super_flight_uses_clip(state, anim);
+        /* on skates: he flies only with the flight option, like Super Sonic, and only while he has rings */
+        const int skates = shadow_on_skates(sk->racer);
+        if (skates) active = active && settings_super_flight() && ld32(sk->racer + 0xB98u) > 0;
         uint32_t step = ld32(STEP_COUNTER);
         unsigned seat = (unsigned)sk->index;
         uint32_t dt = step - blend[seat].step;
@@ -853,7 +887,7 @@ void rr_shadow_flight_apply(const RrSkel* sk, RrPose* p) {
         }
         if (!blend[seat].elapsed) return;
         float weight = smooth01((float)blend[seat].elapsed / FLIGHT_BLEND_STEPS);
-        if (rr_flight_retarget(sk, p, blend[seat].tick, weight)) return;
+        if (rr_flight_retarget(sk, p, blend[seat].tick, weight) || skates) return;
     }
     if (!super_shadow_uses_default_model()) {
         shadow_supplied_flight(sk, p);
@@ -1169,8 +1203,18 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
     if (g_log >= 2 && sk->index == 0 && (rstate != st->last_state || anim != st->last_anim))
         rt_log("[rrrun] step %u (VI field %u): state %u -> %u, animation %u -> %u, %.0f km/h%s", step, vi_field_count(),
                st->last_state, rstate, st->last_anim, anim, kmh, native_skate_pose ? " (native skate pose)" : "");
+    int ball_ok = 0;
+    if (shoes && !sk->menu && sk->index == 0 && dsteps) {  /* A released (the jump) just now */
+        GcPad pad;
+        input_get_pad(0, &pad);
+        int held = (pad.buttons & 0x100) != 0;
+        if (st->a_held && !held) st->a_release_age = 0;
+        else if (st->a_release_age < 1000) st->a_release_age += dsteps;
+        st->a_held = held;
+        ball_ok = st->a_release_age <= 8;
+    }
     for (uint32_t s = 0; s < dsteps; s++) {
-        air_step(st, rstate, anim, !shoes);
+        air_step(st, rstate, anim, !shoes, ball_ok);
         st->skate_pose_w = native_skate_pose ? fminf(st->skate_pose_w + 0.20f, 1.0f) :
                                                fmaxf(st->skate_pose_w - 0.125f, 0.0f);
         st->sprint += (sprint_target - st->sprint) * 0.12f;

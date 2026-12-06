@@ -1175,37 +1175,50 @@ static void aura_submit(GxFrame* f, const uint32_t* transform, uint32_t first, i
 unsigned long long gx_frames_presented(void);
 /* The supplied boost shell, animated: two layers of the same shell shimmer out of phase, ripples run from the
  * nose to the tail, the brightness flickers, and a new boost opens with a short burst. step = game steps. */
-static int draw_shoes_aura(const uint32_t* transform, uint32_t step) {
-    static ShoesAura aura;
-    static int attempted, texture;
-    static uint32_t last_step, boost_start;
-    static float zmin, zmax;
-    if (!attempted) {
-        attempted = 1;
-        if (gear_icon_load_boost_aura("sonic-shoes-boost-aura.glb", &aura)) {
-            texture = gx_texture_from_rgba(aura.width, aura.height, aura.rgba);
-            zmin = 1e9f; zmax = -1e9f;
+typedef struct {
+    ShoesAura aura;
+    int attempted, texture;
+    uint32_t last_step, boost_start;
+    float zmin, zmax;
+    unsigned long long last_frame;
+    float sub;
+    uint32_t sub_step;
+} SuppliedAura;
+
+/* gold = 0: the Shoes' blue shell (sonic-shoes-boost-aura.glb); 1: Super Sonic and Super Shadow
+ * (super-boost-aura.glb, the same shell coloured gold). Each file is optional. */
+static int draw_shoes_aura(const uint32_t* transform, uint32_t step, int gold) {
+    static SuppliedAura slots[2];
+    static const char* const files[2] = {"sonic-shoes-boost-aura.glb", "super-boost-aura.glb"};
+    SuppliedAura* S = &slots[gold ? 1 : 0];
+    ShoesAura aura = S->aura;
+    if (!S->attempted) {
+        S->attempted = 1;
+        if (gear_icon_load_boost_aura(files[gold ? 1 : 0], &S->aura)) {
+            aura = S->aura;
+            S->texture = gx_texture_from_rgba(aura.width, aura.height, aura.rgba);
+            S->zmin = 1e9f; S->zmax = -1e9f;
             for (uint32_t i = 0; i < aura.count; ++i) {
-                zmin = fminf(zmin, aura.vertices[i].pos[2]);
-                zmax = fmaxf(zmax, aura.vertices[i].pos[2]);
+                S->zmin = fminf(S->zmin, aura.vertices[i].pos[2]);
+                S->zmax = fmaxf(S->zmax, aura.vertices[i].pos[2]);
             }
-            rt_log("[shoes] supplied boost aura loaded: %u triangles, %dx%d",
+            rt_log("[aura] supplied %s boost aura loaded: %u triangles, %dx%d", gold ? "gold" : "blue",
                    aura.count / 3, aura.width, aura.height);
         }
     }
     if (!aura.count) return 0;
-    if (step - last_step > 3) boost_start = step;  /* the aura was not drawn just before: a new boost */
-    last_step = step;
+    const int texture = S->texture;
+    const float zmin = S->zmin, zmax = S->zmax;
+    if (step - S->last_step > 3) S->boost_start = step;  /* the aura was not drawn just before: a new boost */
+    S->last_step = step;
 
     /* sub-step time from the presented frames keeps the motion smooth in the faster frame-rate modes */
-    static unsigned long long last_frame;
-    static float sub;
-    static uint32_t sub_step;
     unsigned long long fr = gx_frames_presented();
-    if (step != sub_step) { sub_step = step; sub = 0.0f; }
-    else if (fr != last_frame) sub = fminf(sub + 0.5f, 0.95f);
-    last_frame = fr;
-    const float t = (float)(step - boost_start) + sub;  /* steps since this boost began */
+    if (step != S->sub_step) { S->sub_step = step; S->sub = 0.0f; }
+    else if (fr != S->last_frame) S->sub = fminf(S->sub + 0.5f, 0.95f);
+    S->last_frame = fr;
+    const float sub = S->sub;
+    const float t = (float)(step - S->boost_start) + sub;  /* steps since this boost began */
     const float burst = t < 10.0f ? 1.0f - t / 10.0f : 0.0f;  /* 1 -> 0 over the first 10 steps */
     const float open = 0.55f + 0.45f * (1.0f - burst * burst);  /* grows out from the body */
     const float ts = (float)(step % 100000u) + sub;              /* continuous clock for the waves */
@@ -1254,7 +1267,7 @@ static int draw_shoes_aura(const uint32_t* transform, uint32_t step) {
 void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer, int gold) {
     if (g_gx.xf_reg[0x26] != 0 || racer >= 8) return;
 #ifdef _WIN32
-    if (!gold && draw_shoes_aura(transform, step)) return;
+    if (draw_shoes_aura(transform, step, gold)) return;
 #endif
     enum { FLOWS = 30, FLOW_SEG = 14, BOW_RINGS = 6, BOW_SIDES = 24, GLOW_RINGS = 14, GLOW_SIDES = 24 };
     const int sparks = gold ? 12 : 4;

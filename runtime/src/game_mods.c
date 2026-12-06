@@ -55,7 +55,9 @@ void super_shadow_path(uint32_t name) {
         if (suffix) st8(name + 4, 0);
         return;
     }
-    st8(name + 2, '0');
+    /* his own skates model when the skate motions are ready (rr_anim.c), else the board model with the board hidden */
+    const char model = shadow_skates_ready() ? '7' : '0';
+    st8(name + 2, (uint8_t)model);
     st8(name + 3, '0');
 }
 
