@@ -432,3 +432,7 @@ decl int shoes_sound_drop(uint32_t id, uint32_t lr);
 decl int shadow_on_skates(uint32_t racer);
 8180FDD8 after { if (shadow_on_skates(c->r[25])) c->r[9] = 70; }
 8180F548 after { if (shadow_on_skates(c->r[28])) c->r[3] = 70; }
+# Super Shadow's authored card stance: the chosen hand shapes (rr_anim.c rr_anim_menu_hands)
+decl void rr_anim_menu_hands(uint32_t obj, uint32_t status);
+81941434 before rr_anim_menu_hands(c->r[3], c->r[5]);
+8194144C before rr_anim_menu_hands(c->r[3], c->r[5]);

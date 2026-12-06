@@ -638,6 +638,37 @@ static int entry_run_matrices(const RrSkel* sk, unsigned player) {
     return 1;
 }
 
+
+/* patches.txt 81941434 / 8194144C (the card's draw, r5 = node status list, one word per joint): the motion shows one
+ * hand shape joint per hand and hides the others. For Super Shadow's authored stance the chosen shapes are shown
+ * instead, with the words the game itself uses for a shown and a hidden shape. */
+int rr_shadow_card_hand(int side);
+static int g_card_hands;
+void rr_anim_menu_hands(uint32_t obj, uint32_t status) {
+    if (!g_card_hands) return;
+    g_card_hands = 0;
+    if ((status & 0xC0000000u) != 0x80000000u || ld32(obj + 0x28u) != 71u) return;
+    static const int first[2] = {34, 44};
+    for (int side = 0; side < 2; side++) {
+        int want = rr_shadow_card_hand(side);
+        if (want < first[side] || want >= first[side] + 6) continue;
+        /* the odd one out is the shown shape */
+        uint32_t w0 = ld32(status + 4u * (uint32_t)first[side]), w1 = ld32(status + 4u * (uint32_t)(first[side] + 1));
+        uint32_t w2 = ld32(status + 4u * (uint32_t)(first[side] + 2));
+        uint32_t hide_word = (w0 == w1 || w0 == w2) ? w0 : w1;
+        uint32_t show_word = hide_word;
+        for (int k = 0; k < 6; k++) {
+            uint32_t w = ld32(status + 4u * (uint32_t)(first[side] + k));
+            if (w != hide_word) show_word = w;
+        }
+        if (show_word == hide_word) continue;  /* all alike: nothing to tell shown from hidden */
+        static int logged[2];
+        if (!logged[side]++) rt_log("[card] hand %d: shown word %08X, hidden %08X, joint %d shown", side, show_word, hide_word, want);
+        for (int k = 0; k < 6; k++)
+            st32(status + 4u * (uint32_t)(first[side] + k), first[side] + k == want ? show_word : hide_word);
+    }
+}
+
 int shoes_menu_confirmed(unsigned player);
 void gx_entry_preview(unsigned active);
 void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
@@ -651,6 +682,7 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
     const int shadow = player == 0 && super_shadow_racer(racer);
     const int hide_board = shadow && shadow_board_hidden(racer) && !shadow_on_skates(racer);
     const int gold = shadow && shadow_board_hidden(racer);
+    g_card_hands = shadow && rr_shadow_card_hand(0) + rr_shadow_card_hand(1) > -2;
     gx_shadow_colors(gold ? obj : 0);
     if ((!shadow && !confirmed && !shoes_racer_on(racer)) || !read_nodes(&g_nodes, obj)) return;
     unsigned seat_tag = (player + 1) << GX_ENTRY_PREVIEW_SEAT_SHIFT;

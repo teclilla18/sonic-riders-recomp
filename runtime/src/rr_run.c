@@ -850,6 +850,80 @@ static ShadowFlight shadow_flight_state(const RrSkel* sk, uint32_t step) {
     return *pose;
 }
 
+/* Super Shadow's Player Entry stance, authored in Blender by the user (2026-12-06; tools/blender_shadow_card.py writes
+ * the local file super-shadow-card.rrpose). Per joint: the rotation away from the rest pose (model space) and any
+ * extra movement. Applied to the model the card draws, with that model's own bone lengths; the root keeps the game's
+ * card placement, so he has the size and framing of his other gears. Joint 2 (the gear) keeps the game's pose. */
+static struct {
+    int state, n, hand[2];
+    float q[RR_MAX_NODES][4], e[RR_MAX_NODES][3];
+} g_card;
+
+static int card_load(void) {
+    if (g_card.state) return g_card.state > 0;
+    g_card.state = -1;
+    FILE* f = fopen("super-shadow-card.rrpose", "rb");
+    if (!f) return 0;
+    char magic[4];
+    int32_t head[3];
+    int ok = fread(magic, 4, 1, f) == 1 && !memcmp(magic, "RSC1", 4) && fread(head, sizeof head, 1, f) == 1 &&
+             head[0] > 0 && head[0] <= RR_MAX_NODES;
+    for (int i = 0; ok && i < head[0]; i++) {
+        float v[7];
+        ok = fread(v, sizeof v, 1, f) == 1;
+        for (int k = 0; ok && k < 7; k++) ok = isfinite(v[k]);
+        if (!ok) break;
+        memcpy(g_card.q[i], v, sizeof g_card.q[i]);
+        memcpy(g_card.e[i], v + 4, sizeof g_card.e[i]);
+        rr_q_norm(g_card.q[i]);
+    }
+    fclose(f);
+    if (!ok) {
+        rt_log("[card] super-shadow-card.rrpose unreadable, the floating stance is kept");
+        return 0;
+    }
+    g_card.n = head[0];
+    g_card.hand[0] = head[1];
+    g_card.hand[1] = head[2];
+    g_card.state = 1;
+    rt_log("[card] Super Shadow's authored stance loaded (%d joints, hands %d / %d)", g_card.n, head[1], head[2]);
+    return 1;
+}
+
+/* the hand shape joints the stance shows (side 0 left, 1 right), -1 = the game's */
+int rr_shadow_card_hand(int side) {
+    return card_load() && side >= 0 && side < 2 ? g_card.hand[side] : -1;
+}
+
+static int shadow_card_pose(const RrSkel* sk, RrPose* p) {
+    if (!card_load() || sk->n != g_card.n) return 0;
+    static float T[RR_MAX_NODES][4], P[RR_MAX_NODES][3];
+    for (int i = 0; i < sk->n; i++)
+        if (!sk->has_rest[i] || sk->parent[i] >= i) return 0;
+    for (int i = 0; i < sk->n; i++) {
+        int par = sk->parent[i];
+        float rq[4];
+        rr_q_from_m(rq, sk->rest[i]);
+        rr_q_mul(T[i], g_card.q[i], rq);
+        rr_q_norm(T[i]);
+        if (par < 0) {
+            for (int k = 0; k < 3; k++) P[i][k] = sk->rest[i][k][3] + g_card.e[i][k];
+            continue;
+        }
+        float d[3], r[3];
+        for (int k = 0; k < 3; k++) d[k] = sk->rest[i][k][3] - sk->rest[par][k][3];
+        rr_q_rotate(r, g_card.q[par], d);
+        for (int k = 0; k < 3; k++) P[i][k] = P[par][k] + r[k] + g_card.e[i][k];
+        if (i == N_GEAR) continue;
+        const float inv[4] = {-T[par][0], -T[par][1], -T[par][2], T[par][3]};
+        float rel[3];
+        for (int k = 0; k < 3; k++) rel[k] = P[i][k] - P[par][k];
+        rr_q_mul(p->q[i], inv, T[i]);
+        rr_q_rotate(p->t[i], inv, rel);
+    }
+    return 1;
+}
+
 /* Fixed bind lengths and model-space directions keep the limbs out of the torso as it pitches. */
 void rr_shadow_flight_apply(const RrSkel* sk, RrPose* p) {
     if (!sk->menu) {
@@ -888,6 +962,13 @@ void rr_shadow_flight_apply(const RrSkel* sk, RrPose* p) {
         if (!blend[seat].elapsed) return;
         float weight = smooth01((float)blend[seat].elapsed / FLIGHT_BLEND_STEPS);
         if (rr_flight_retarget(sk, p, blend[seat].tick, weight) || skates) return;
+    }
+    if (sk->menu && shadow_card_pose(sk, p)) {
+        /* Presentation only: the authored pose already floats (raised hips), so no extra hover lift; lowered a little
+         * so his raised hand stays inside the portrait like his other gears' cards, plus the slow float. */
+        float cycle = sinf((float)(gx_frames_presented() % 168u) * (2.0f * PI_F / 168.0f));
+        p->t[N_BODY][1] += -0.08f + cycle * 0.020f;
+        return;
     }
     if (!super_shadow_uses_default_model()) {
         shadow_supplied_flight(sk, p);
