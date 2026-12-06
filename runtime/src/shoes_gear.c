@@ -91,8 +91,10 @@ void rel_moves_linked(void) {
 
 /* once a presented frame after the REL is linked: the shoes are owned from the start (in memory) */
 static volatile unsigned g_frames;
+void shoes_attack_trace(void);
 void shoes_gear_frame(void) {
     g_frames++;
+    shoes_attack_trace();
     if (g_shoes < 0) return;
     uint32_t a = GAME_GEAR_STATUS + (uint32_t)g_flag;
     if (!(ld8(a) & 1)) st8(a, (uint8_t)(ld8(a) | 1));
@@ -753,8 +755,60 @@ void shoes_card_text(uint32_t gear, uint32_t* text) {
 
 /* patches.txt 81897094: boost attacks by the Shoes take the native pass-through branch (user, 2026-12-05: like Super
  * Sonic, he flies past and the rival is still knocked down). Offline only, like the rest of the Shoes. */
+static uint32_t g_atk_victim, g_atk_frames;
 uint32_t shoes_attack_pass(uint32_t racer, uint32_t flag) {
     if (!shoes_racer_on(racer)) return flag;
     if (!flag) rt_log("[shoes] boost attack passes through (racer %08X)", racer);
     return 1u;
+}
+
+/* The rival's reaction comes from the attack entry the game stores on it (+0xF40): the Shoes' own type (a skate entry)
+ * is a stopping attack whose knockdown waits on the attacker's attack animation, so a pass-through left the rival
+ * untouched (user, 2026-12-05). The Shoes use the entry of the attack type that passes through at every level (Super
+ * Sonic's kind), found in the table by that property, at the racer's level. Entry = table + type x 0x9C + level x 0x34;
+ * type = byte 81A17304[racer x 2 + 1]. */
+/* The rival's knockdown (state 22) lasts while its attacker is in the stopping attack (state 21, its target link
+ * +0xF3C set) or while the rival's own hold flag +0x8DA is set; 818C8868 ends it otherwise. A pass-through attacker
+ * never enters state 21, so the knockdown ended on the next frame (user, 2026-12-05: the Shoes' boost went through
+ * rivals without hurting them). For a hit by the Shoes the knockdown is held for the length of a stopping attack. */
+#define SHOES_KNOCK_STEPS 56
+static uint32_t g_knock_victim[8], g_knock_attacker[8], g_knock_until[8];
+uint32_t shoes_attack_entry(uint32_t racer, uint32_t victim, uint32_t entry) {
+    if (getenv("SR_ATKLOG")) {
+        rt_log("[atklog] attack by %08X (state %u) on %08X (state %u): entry %08X pass %u", racer, ld8(racer + 0x1034), victim,
+               ld8(victim + 0x1034), entry, ld8(entry + 0x24));
+        g_atk_victim = victim;
+        g_atk_frames = 90;
+    }
+    if (!shoes_racer_on(racer)) return entry;
+    uint32_t v = (victim - GAME_PLAYERS) / 0x1080u;
+    if (v < 8) {
+        g_knock_victim[v] = victim;
+        g_knock_attacker[v] = racer;
+        g_knock_until[v] = g_frames + SHOES_KNOCK_STEPS;
+    }
+    return entry;
+}
+
+/* patches.txt 818C8918 (before): r4 = this, 0 keeps the knockdown going */
+uint32_t shoes_knock_hold(uint32_t victim, uint32_t attacker, uint32_t keep_flag) {
+    uint32_t v = (victim - GAME_PLAYERS) / 0x1080u;
+    if (v >= 8 || g_knock_victim[v] != victim || g_knock_attacker[v] != attacker) return keep_flag;
+    if ((int32_t)(g_knock_until[v] - g_frames) <= 0) { g_knock_victim[v] = 0; return keep_flag; }
+    return 0;
+}
+
+void shoes_attack_after(uint32_t victim) {
+    if (getenv("SR_ATKLOG")) rt_log("[atklog] after set-state: victim %08X state %u prev %u +1037 %u", victim, ld8(victim + 0x1034), ld8(victim + 0x1035), ld8(victim + 0x1037));
+}
+
+void shoes_state_probe(uint32_t racer, uint32_t state, uint32_t lr) {
+    if (g_atk_frames && racer == g_atk_victim) rt_log("[atklog] set-state %08X -> %u from %08X (now %u)", racer, state, lr, ld8(racer + 0x1034));
+}
+
+void shoes_attack_trace(void) {  /* SR_ATKLOG: the rival's state for 1.5 s after the hit */
+    if (!g_atk_frames) return;
+    g_atk_frames--;
+    if (g_atk_frames % 2 == 0)
+        rt_log("[atklog] victim %08X state %u speed %.1f; attacker state %u", g_atk_victim, ld8(g_atk_victim + 0x1034), ldf32(g_atk_victim + 0xAAC), ld8(GAME_PLAYERS + 0x1034));
 }

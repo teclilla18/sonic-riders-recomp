@@ -986,50 +986,34 @@ static void shoes_menu_stance(const RrSkel* sk, RrPose* p) {
     g.p = p;
     bind_pose(&g);
     bind_offsets(&g);
+    { static int once; if (!once && getenv("SR_STANCE_DUMP")) { once = 1;
+        for (int i = 0; i < sk->n; i++)
+            rt_log("[stancedump] %d %d %.5f %.5f %.5f q %.5f %.5f %.5f %.5f", i, sk->parent[i], g.rp[i][0], g.rp[i][1], g.rp[i][2],
+                   g.rq[i][0], g.rq[i][1], g.rq[i][2], g.rq[i][3]); } }
     static const float side[3] = {1, 0, 0}, ident[4] = {0, 0, 0, 1};
     const float leg_l1 = rr_len3(p->t[N_LEG_A + 1]), leg_l2 = rr_len3(p->t[N_LEG_A + 2]);
     const float leg = leg_l1 + leg_l2, ankle_h = g.rp[N_LEG_A + 2][1];
-    const float arm = rr_len3(p->t[N_ARM_A + 2]) + rr_len3(p->t[N_ARM_A + 3]);
     /* root and gear nodes: identity (the root is turned to the camera at the end) */
     memset(p->t[0], 0, 12);
     memcpy(p->q[0], ident, 16);
     place(&g, 0, ident);
     for (int b = 1; b < N_BODY; b++) rest_with(&g, b, NULL);
     p->s[N_GEAR][0] = p->s[N_GEAR][1] = p->s[N_GEAR][2] = 0.0f;  /* no gear (the Shoes) */
-    /* hips low and a little behind the feet */
-    const float hip_y = ankle_h + 0.40f * leg, hip_z = -0.15f * leg;
-    float hands[2][3], lean_deg = 40.0f;
-    for (int pass = 0; pass < 2; pass++) {
+    /* IMAGE A (user, 2026-12-05), fitted offline: the reference's landmarks (shoulders, elbows, wrists, hands, pelvis,
+     * knees, shoes, neck) measured in the picture and matched by this skeleton seen through the card camera, with the
+     * side view held to a sprinter stance (shoulders over the hands, knees ahead of the hips, feet behind the knees).
+     * Lengths in leg lengths, so another skeleton scales with it. */
+    const float lean_deg = 42.0f;
+    {
         float lean[4];
         rr_q_axis(lean, side, RAD(lean_deg));
         p->t[N_BODY][0] = 0;
-        p->t[N_BODY][1] = hip_y - (g.rp[N_PELVIS][1] - g.rp[N_BODY][1]);
-        p->t[N_BODY][2] = hip_z;
+        p->t[N_BODY][1] = -0.413f * leg;
+        p->t[N_BODY][2] = -0.340f * leg;
         rest_with(&g, N_BODY, lean);
         for (int b = N_PELVIS; b < N_HEAD; b++) rest_with(&g, b, NULL);
-        if (pass) break;
-        /* the lean at which the shoulders sit 0.94 arm lengths from the planted hands (nearly straight arms) */
-        float best = 1e9f;
-        for (float d = 10.0f; d <= 55.0f; d += 1.0f) {  /* above ~55 deg the chest leaves the front view */
-            float q[4];
-            rr_q_axis(q, side, RAD(d));
-            p->t[N_BODY][1] = hip_y - (g.rp[N_PELVIS][1] - g.rp[N_BODY][1]);
-            p->t[N_BODY][2] = hip_z;
-            rest_with(&g, N_BODY, q);
-            for (int b = N_PELVIS; b < N_HEAD; b++) rest_with(&g, b, NULL);
-            float err = 0;
-            for (int l = 0; l < 2; l++) {
-                int sh = (l ? N_ARM_B : N_ARM_A) + 1;
-                rest_with(&g, sh - 1, NULL);
-                rest_with(&g, sh, NULL);
-                float sgn = g.wp[sh][0] >= g.wp[N_CHEST][0] ? 1.0f : -1.0f;
-                float h[3] = {sgn * 0.62f * leg, 0.035f * leg, 0.55f * leg};
-                float v[3] = {h[0] - g.wp[sh][0], h[1] - g.wp[sh][1], h[2] - g.wp[sh][2]};
-                err += fabsf(rr_len3(v) - 0.94f * arm);
-            }
-            if (err < best) { best = err; lean_deg = d; }
-        }
     }
+    float hands[2][3];
     /* head upright, face forward (no turn of its own), lifted towards the camera */
     {
         float tilt[4], hq[4];
@@ -1045,9 +1029,9 @@ static void shoes_menu_stance(const RrSkel* sk, RrPose* p) {
         rest_with(&g, c0 + 1, NULL);
         float sgn = g.wp[c0 + 1][0] >= g.wp[N_CHEST][0] ? 1.0f : -1.0f;
         float* h = hands[l];
-        h[0] = sgn * 0.62f * leg;
-        h[1] = 0.035f * leg;
-        h[2] = 0.55f * leg;
+        h[0] = sgn * 0.749f * leg;  /* wrists wide, ahead under the shoulders, raised: the glove rests on its fingers */
+        h[1] = 0.298f * leg;
+        h[2] = 1.026f * leg;
         float l1 = rr_len3(p->t[c0 + 2]), l2 = rr_len3(p->t[c0 + 3]);
         float sh[3] = {g.wp[c0 + 1][0], g.wp[c0 + 1][1], g.wp[c0 + 1][2]}, elbow[3];
         float pole[3] = {sgn, 0.0f, -0.6f};
@@ -1058,7 +1042,7 @@ static void shoes_menu_stance(const RrSkel* sk, RrPose* p) {
         aim(&g, c0 + 2, c0 + 3, df, NULL);
         /* glove flat: the wrist's x axis (the glove's length) forward and out, back of the hand up */
         static const float xaxis[3] = {1, 0, 0};
-        float fd[3], want[3] = {sgn * 0.45f, -0.08f, 0.89f}, sw[4], flat[4];
+        float fd[3], want[3] = {sgn * 0.50f, -0.45f, 0.74f}, sw[4], flat[4];  /* forward, out and down to the fingertips */
         rr_q_rotate(fd, g.rq[c0 + 3], xaxis);
         rr_norm3(want);
         rr_q_from_to(sw, fd, want);
@@ -1067,11 +1051,13 @@ static void shoes_menu_stance(const RrSkel* sk, RrPose* p) {
         place_world(&g, c0 + 3, flat);
         for (int f = c0 + 4; f <= c0 + 9; f++) rest_with(&g, f, NULL);
     }
-    /* legs: ankles nearly side by side (A a little ahead), knees forward and slightly out, shoes flat, toes forward */
+    /* legs: knees forward under the torso and slightly out, toes forward */
     for (int l = 0; l < 2; l++) {
         int h0 = l ? N_LEG_B : N_LEG_A;
         float sgn = g.rp[h0][0] >= g.rp[N_PELVIS][0] ? 1.0f : -1.0f;
-        float a[3] = {sgn * 0.30f * leg, ankle_h, (l ? -0.10f : 0.08f) * leg}, knee[3];
+        /* A (his left) the front foot, flat; B the rear foot a little behind, heel raised */
+        float a[3] = {sgn * (l ? 0.321f : 0.360f) * leg, ankle_h + (l ? 0.10f : 0.0f) * leg, (l ? 0.214f : 0.328f) * leg}, knee[3];
+        rest_with(&g, h0, NULL);  /* the hip under the posed pelvis first: its position is read below */
         float hp[3] = {g.wp[h0][0], g.wp[h0][1], g.wp[h0][2]};
         float pole[3] = {sgn * 0.35f, 0.0f, 1.0f};
         ik_knee(hp, a, leg_l1, leg_l2, pole, knee);
@@ -1098,6 +1084,9 @@ static void shoes_menu_stance(const RrSkel* sk, RrPose* p) {
         int par = sk->parent[b];
         if (par >= 0 && par < b) rest_with(&g, b, NULL);
     }
+    { static int once; if (!once && getenv("SR_STANCE_DUMP")) { once = 1;
+        static const int k[] = {4, 9, 31, 32, 33, 41, 42, 43, 61, 62, 66, 67};
+        for (int i = 0; i < 12; i++) rt_log("[stancepose] %d %.4f %.4f %.4f", k[i], g.wp[k[i]][0], g.wp[k[i]][1], g.wp[k[i]][2]); } }
     /* the root: forward towards the card's camera, the camera 12 degrees above his horizon, no roll */
     if (sk->has_view) {
         const float (*V)[4] = sk->view;
@@ -1137,7 +1126,7 @@ static void shoes_menu_stance(const RrSkel* sk, RrPose* p) {
         rr_q_norm(p->q[0]);
         /* the crouch is lower than the stock rider on his board: lift it along the camera's up so it sits in the card
          * where the stock model's body sits (model units, measured in the card) */
-        const float lift = 0.30f;
+        const float lift = 0.36f;  /* the planted gloves stay inside the card */
         for (int i = 0; i < 3; i++) p->t[0][i] = (V[0][i] * u0[0] + V[1][i] * u0[1] + V[2][i] * u0[2]) * lift;
     }
 }

@@ -412,4 +412,7 @@ decl void shoes_card_text(uint32_t gear, uint32_t* text);
 # 81A17304[racer*2+1] and level) picks the pass-through branch (attacker keeps boost and speed, victim still hit at the
 # shared tail 818972B8) over the stopping attack (attacker state 21, animation 34). The Shoes pass through like Super Sonic.
 decl uint32_t shoes_attack_pass(uint32_t racer, uint32_t flag);
-81897094 after c->r[0] = shoes_attack_pass(c->r[28], c->r[0]);
+decl uint32_t shoes_attack_entry(uint32_t racer, uint32_t victim, uint32_t entry);
+decl uint32_t shoes_knock_hold(uint32_t victim, uint32_t attacker, uint32_t keep_flag);
+818C8918 before c->r[4] = shoes_knock_hold(c->r[27], c->r[28], c->r[4]);
+81897094 after c->r[5] = shoes_attack_entry(c->r[28], c->r[29], c->r[5]); c->r[0] = shoes_attack_pass(c->r[28], c->r[0]);

@@ -3028,3 +3028,18 @@ The sprint now holds the sole flat through mid-stance and tucks the recovering h
   in both the gear-select stance and the countdown stance. Only one of the six hand meshes (nodes 34-39 / 44-49)
   draws; the others carry the node hide flag 0x400000, and the game picks which one. [confirmed]
 - Controls: Super Shadow, normal Shadow, disc and mod PD18 captures at 4231 and 4981 are identical to the last build.
+
+## 2026-12-05 - Sonic's Shoes stance fitted to the user's picture; boost knockdown (late night)
+
+- Gear-select stance rebuilt from landmarks measured in the user's reference picture (shoulders, elbows, wrists,
+  hands, pelvis, knees, shoes, neck), fitted offline with the same IK seen through the card camera, side view held to
+  a sprinter stance. [confirmed, Windows front/side/high renders] Found on the way: the leg IK read the hip position
+  before the hip was placed that frame (stale value from the last frame); fixed.
+- Boost attack: a rival stays knocked down (state 22) only while its attacker is in the stopping attack (state 21
+  with target link +0xF3C) or its flag +0x8DA is set (check at 818C8918 in 818C8868); a pass-through attacker never
+  enters state 21, so the rival recovered on the next frame. For a hit by the Shoes the knockdown is now held 56
+  frames (the stopping attack's length). [confirmed, PC: state 22 held ~54 frames, then 5] Whether Super Sonic's own
+  victims behave the same in vanilla was not checked.
+- Blender posing copy for the user (ModKit export of PS00, rig of 71 joints, every major bone deforms the mesh,
+  rest pose kept): outside the repo, never committed.
+
