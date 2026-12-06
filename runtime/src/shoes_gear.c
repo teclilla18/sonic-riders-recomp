@@ -18,6 +18,7 @@
 #include "gear_icon.h"
 #include "recomp_table.h"
 #include "runtime.h"
+#include "settings.h"
 
 unsigned long long gx_frames_presented(void);
 
@@ -756,8 +757,15 @@ void shoes_card_text(uint32_t gear, uint32_t* text) {
 /* patches.txt 81897094: boost attacks by the Shoes take the native pass-through branch (user, 2026-12-05: like Super
  * Sonic, he flies past and the rival is still knocked down). Offline only, like the rest of the Shoes. */
 static uint32_t g_atk_victim, g_atk_frames;
+/* Super Shadow with the flight option flies through rivals like Super Sonic instead of stopping in his attack (user,
+ * 2026-12-06), while he has rings (out of rings he is plain Shadow on his skates). */
+static int pass_through_racer(uint32_t racer) {
+    return shoes_racer_on(racer) ||
+           (super_shadow_racer(racer) && settings_super_flight() && ld32(racer + 0xB98u) > 0);
+}
+
 uint32_t shoes_attack_pass(uint32_t racer, uint32_t flag) {
-    if (!shoes_racer_on(racer)) return flag;
+    if (!pass_through_racer(racer)) return flag;
     if (!flag) rt_log("[shoes] boost attack passes through (racer %08X)", racer);
     return 1u;
 }
@@ -780,7 +788,7 @@ uint32_t shoes_attack_entry(uint32_t racer, uint32_t victim, uint32_t entry) {
         g_atk_victim = victim;
         g_atk_frames = 90;
     }
-    if (!shoes_racer_on(racer)) return entry;
+    if (!pass_through_racer(racer)) return entry;
     uint32_t v = (victim - GAME_PLAYERS) / 0x1080u;
     if (v < 8) {
         g_knock_victim[v] = victim;

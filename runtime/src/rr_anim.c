@@ -451,6 +451,11 @@ static void build_pose(int ri) {
     if (super_shadow_racer(sk.racer)) {
         int skates = skate_pose(sk.racer, n, &g_pose);
         rr_shadow_flight_apply(&sk, &g_pose);
+        /* parts the game hides this frame (spare hand shapes, the small sphere) stay hidden on skates and in flight */
+        if (skates)
+            for (int i = 0; i < n; i++)
+                if (fabsf(g_game_pose.s[i][0]) + fabsf(g_game_pose.s[i][1]) + fabsf(g_game_pose.s[i][2]) < 1e-4f)
+                    memset(g_pose.s[i], 0, sizeof g_pose.s[i]);
         if (!skates && shadow_board_hidden(sk.racer)) hide_shadow_board(&g_pose, n);
     } else {
         rr_run_apply(&sk, &g_pose);
