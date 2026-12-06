@@ -54,6 +54,10 @@ static int board_state(uint32_t st) {  /* on the board on purpose: tricks, spin 
     return (st >= 8 && st <= 13) || st == 17 || st == 18;
 }
 
+int super_flight_uses_clip(uint32_t state, uint32_t animation) {
+    return !board_state(state) && (riding_state(state) ? !keep_anim(animation) : riding_anim(animation));
+}
+
 uint32_t super_flight_anim(uint32_t obj, uint32_t anim) {
     uint32_t d = obj - GAME_PLAYERS;
     if (d >= 8 * GAME_PLAYER_SIZE || d % GAME_PLAYER_SIZE) return anim;  /* not a racer */
@@ -66,7 +70,6 @@ uint32_t super_flight_anim(uint32_t obj, uint32_t anim) {
     int super = ld8(obj + GAME_RACER_GEAR) == GAME_GEAR_CHAOS_EMERALD &&
                 ld8(obj + GAME_RACER_CHARACTER) == GAME_CHAR_SUPER_SONIC;
     if (t >= 0 ? d != 0 : !(super && settings_super_flight())) return anim;
-    if (board_state(st)) return anim;
-    if (riding_state(st) ? keep_anim(anim) : !riding_anim(anim)) return anim;
+    if (!super_flight_uses_clip(st, anim)) return anim;
     return t >= 0 ? (uint32_t)t : FLIGHT_POSE;
 }

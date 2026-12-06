@@ -7,7 +7,7 @@
 <p align="center"><a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.12.1"><b>Download v0.12.1 · Online Quickfix</b></a></p>
 
 <p align="center">
-  <a href="#status"><img src="docs/images/progress-bar.svg" width="100%" alt="Road to v1.0: 82% done"></a>
+  <a href="#status"><img src="docs/images/progress-bar.svg" width="100%" alt="Road to v1.0: 83% done"></a>
 </p>
 
 <h3 align="center">Sonic Riders, running natively. No emulator.<br>Race with up to three friends on Windows, Linux / Steam Deck, Android, Switch and Switch 2 (experimental).</h3>
@@ -191,7 +191,7 @@ Details and making your own: [docs/MODDING.md](docs/MODDING.md#texture-packs).
 
 ## Status
 
-<p align="center"><img src="docs/images/progress.svg" width="720" alt="Road to v1.0: 82% done"></p>
+<p align="center"><img src="docs/images/progress.svg" width="720" alt="Road to v1.0: 83% done"></p>
 
 <details>
 <summary><b>What v1.0 means, what each bar still needs, and performance per platform</b></summary>
@@ -207,7 +207,7 @@ rest 15 % each), judged by hand at each release; `tools/make_progress.py` draws 
 | Switch performance | 70 % | 60 fps at stock clocks (#1), 3-4 player races at 60 with an overclock (#2) (done on main: heavy 1P views hold 60 at 1.5x with picture options, overclocked) |
 | Platforms | 88 % | Android No-PC v0.12.1 tested on S23. Redmi A3 PowerVR (#45), physical Steam Deck, and Switch Lite / original / docked reports (#9) still need coverage. |
 | Online play | 85 % | Four-player crossplay shipped in v0.11.0. Remaining work includes misplaced HUD elements in 3–4 player rooms, texture-pack stalls and iOS online. |
-| Features and polish | 77 % | Auto spin and installer improvements tested on PC. Sonic's Shoes preview and Blender-authored countdown verified on the Windows feature branch. Remaining: custom music, right-stick camera, code mods/new characters and background texture-pack loading on Switch. |
+| Features and polish | 78 % | Auto spin and installer improvements tested on PC. Sonic's Shoes preview, Blender-authored countdown and native Super Shadow flight verified on Windows. Remaining: custom music, right-stick camera, code mods/new characters and background texture-pack loading on Switch. |
 
 Playable from boot to races, story mode and 4-player Free Race, with sound.
 

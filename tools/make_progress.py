@@ -29,7 +29,7 @@ AREAS = [
     ("Switch performance",             15, 70),
     ("Platforms",                      15, 88),
     ("Online play",                    15, 85),
-    ("Features and polish",            15, 77),
+    ("Features and polish",            15, 78),
 ]
 
 W = 720

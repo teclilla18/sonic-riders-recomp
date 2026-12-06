@@ -3050,3 +3050,8 @@ The sprint now holds the sole flat through mid-stance and tucks the recovering h
 - The C evaluator matches the converted Blender matrices within 0.00000152 per component, with the hidden gear node excluded. Nine Windows normal Shadow and disc/mod PD18 control captures match the earlier baselines byte for byte. The feature is unreleased. See the animation notes for conversion and verification.
 - The Player Entry hook receives a byte offset into a table of 16-byte card entries. Decode the seat before matching its camera matrices. Two- and four-player ultrawide captures show all confirmed Shoes previews inside their own cards. The split-screen race verified the PS00M native fallback, and a separate solo replay verified a buffered boost at GO. [confirmed, Windows]
 
+## 2026-12-05 - Native Super Shadow flight and private running bake
+
+- Traced Super Sonic's flight queue to PPO clip 27. Super Shadow now samples the same motion with the native evaluator and retargets it to his own 71-node bind pose. A live Super Sonic trace confirmed half-frame playback steps. Shadow uses a ten-step visual blend in and out of the clip. [confirmed, Windows]
+- Captured both characters from four angles and compared sampled racer animation state against the previous Windows build. The visual comparisons use the same camera offsets. Exact phase alignment across the captures remains unverified.
+- The private Blender handoff bakes 24 consecutive Shoes samples at 60 Hz. The existing Player Entry and countdown pose stay in place while the user frames the run.

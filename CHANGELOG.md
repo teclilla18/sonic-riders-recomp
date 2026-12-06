@@ -9,7 +9,7 @@
 
 - Super Shadow's generated model uses warm cream-gold fur, charcoal shoe uppers, deep crimson eyes and emerald goggle lenses. Its wrist cuffs have charcoal panels and the muzzle is apricot cream.
 
-- Super Shadow hovers upright with his chest out, elbows wide and fists at his hips. He leans into acceleration and settles into one flight pose with a lifted trailing skate. Boost keeps that pose and adds a gold aura and heel sparks.
+- In races, compatible Super Shadow models use Super Sonic’s native looping flight clip with their own bind poses and proportions. Player Entry keeps its existing hover, and boosting keeps its gold effects.
 
 ## Sonic's Shoes (unreleased PC branch)
 

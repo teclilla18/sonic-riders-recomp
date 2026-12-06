@@ -221,3 +221,23 @@ the standard race skinning path. Only the display pose blends. The director's ph
 18-step ease-in, holds the keyframe, and starts a 14-step ease-out at GO. The feature keeps its
 offline-only Shoes policy. `SR_RRRUN_LOG=2` logs blend boundaries and `SR_CAMERA_SIDE` accepts an
 optional fourth argument for the test orbit angle from the front.
+
+## Native Super Shadow flight
+
+Super Sonic's Chaos Emerald flight chooses animation ID 34 at the three native
+animation-queue hooks. USA rev 0 maps it to motion-table slot 114 and PPO
+archive entry 27. The original sampler advances the clip by half a source frame
+per 60 Hz game step. The archive stores a 0–40 frame loop at 30 fps.
+
+`rr_flight_source.c` reads the motion and source skeleton from the effective
+disc. It validates the archive, resolves Ninja Next offsets, and samples with
+the original evaluator. It restores its scratch guest memory and keeps only the
+evaluated TRS in a host cache. Super Shadow shares the flight-state predicate
+and uses model-space rotational deltas and parent-space translation deltas
+relative to the native binds. The 71-node hierarchies match, while 34 of the
+inverse binds differ. The target retains its own model and bind proportions.
+
+The Shadow blend is render-only and uses ten game steps against its existing
+native pose at entry and exit. This preserves the gameplay animation state,
+ring handling, boost and transformation. Unsupported rigs or source data retain
+their earlier flight fallback. The native Super Sonic queue is unchanged.

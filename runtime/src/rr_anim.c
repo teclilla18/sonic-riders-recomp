@@ -1033,6 +1033,7 @@ void hle_rr_skin(Cpu* c) {
     for (int r = 0; r < RR_RACERS && ri < 0; r++)  /* a racer we animate, inside his draw task (captured since his last draw) */
         if (wants(r) && g_cap[r].obj && g_cap[r].frame == g_draws && ((g_cap[r].obj ^ obj) & 0x3FFFFFFFu) == 0) ri = r;
     if (ri < 0) { f_8004EBCC_orig(c); return; }
+    if (super_shadow_racer(g_cap[ri].racer)) rr_flight_prepare(c);
     if (g_built_obj != obj || g_built_ri != ri) {  /* our pose, before the game's skinning uses it */
         if (read_game(ri, obj)) { f_8004EBCC_orig(c); return; }
         build_pose(ri, 1, g_hide[ri]);

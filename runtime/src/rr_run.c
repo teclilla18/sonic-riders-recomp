@@ -821,6 +821,40 @@ static ShadowFlight shadow_flight_state(const RrSkel* sk, uint32_t step) {
 
 /* Fixed bind lengths and model-space directions keep the limbs out of the torso as it pitches. */
 void rr_shadow_flight_apply(const RrSkel* sk, RrPose* p) {
+    if (!sk->menu) {
+        static struct {
+            uint32_t step, elapsed, tick;
+            int active;
+        } blend[8];
+        if (!shoes_race_started() && !shoes_countdown_active()) {
+            memset(&blend[sk->index], 0, sizeof blend[0]);
+            return;
+        }
+        uint32_t state = ld8(sk->racer + R_STATE);
+        uint32_t anim = ld32(sk->racer + R_ANIM);
+        int active = super_flight_uses_clip(state, anim);
+        uint32_t step = ld32(STEP_COUNTER);
+        unsigned seat = (unsigned)sk->index;
+        uint32_t dt = step - blend[seat].step;
+        if (dt > 6) {
+            memset(&blend[seat], 0, sizeof blend[0]);
+            dt = 1;
+        }
+        blend[seat].step = step;
+        if (active && !blend[seat].active) blend[seat].tick = 0;
+        else if (blend[seat].elapsed) blend[seat].tick += dt;
+        blend[seat].active = active;
+        enum { FLIGHT_BLEND_STEPS = 10 };
+        if (active) {
+            blend[seat].elapsed += dt;
+            if (blend[seat].elapsed > FLIGHT_BLEND_STEPS) blend[seat].elapsed = FLIGHT_BLEND_STEPS;
+        } else {
+            blend[seat].elapsed -= dt < blend[seat].elapsed ? dt : blend[seat].elapsed;
+        }
+        if (!blend[seat].elapsed) return;
+        float weight = smooth01((float)blend[seat].elapsed / FLIGHT_BLEND_STEPS);
+        if (rr_flight_retarget(sk, p, blend[seat].tick, weight)) return;
+    }
     if (!super_shadow_uses_default_model()) {
         shadow_supplied_flight(sk, p);
         return;

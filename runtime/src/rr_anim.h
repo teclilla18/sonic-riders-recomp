@@ -50,6 +50,10 @@ void rr_pose_apply(int racer, float* t, float* q, float* s, int n, const int16_t
 /* rr_run.c: 1 = this racer is drawn in the running style (pose rewritten in place) */
 int rr_run_apply(const RrSkel* sk, RrPose* p);
 void rr_shadow_flight_apply(const RrSkel* sk, RrPose* p);
+struct Cpu;
+void rr_flight_prepare(const struct Cpu* cpu);
+int rr_flight_retarget(const RrSkel* sk, RrPose* pose, unsigned tick, float weight);
+int super_flight_uses_clip(uint32_t state, uint32_t animation);
 /* rr_run.c: once per racer per game step (game_levels.c lv_racer_update): Running Shoes movement */
 void rr_move_step(uint32_t racer);
 /* patches.txt, the Player Entry preview (f_81941020): the model's node matrices, just computed from its motion */
