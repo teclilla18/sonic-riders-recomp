@@ -16,7 +16,7 @@ The signed v0.12.1 64-bit Android No-PC installer and separate 32-bit PowerVR te
 
 ## Next tests and open work
 
-- Sonic's Shoes use the user's Blender-authored PS00 pose in confirmed Player Entry and the race countdown. Windows captures and the pose-conversion check are local. Device builds, live online checks, and player installation are pending. See the [animation notes](docs/notes/speed-shoes.md#blender-authored-start-pose).
+- Sonic's Shoes use the user's Blender-authored PS00 pose in confirmed Player Entry and the race countdown. Windows visual checks and native PS00M fallback passed. Switch compiled, and the changed C files compiled for Android ARM64 and ARMv7. Device gameplay, live online checks, and player installation are pending. See the [animation notes](docs/notes/speed-shoes.md#blender-authored-start-pose).
 
 - Super Shadow's colour update is implemented on the Windows feature branch. Player Entry and Metal City captures show charcoal shoe uppers, cream-gold fur, crimson eyes, green lenses, charcoal wrist panels and an apricot-cream muzzle. The generated model also has a revised hover, speed-driven flight and a gold boost aura. Next, check flight in a hands-on race and trace the native skate motion setup for the pre-countdown intro.
 

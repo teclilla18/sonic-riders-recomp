@@ -958,7 +958,7 @@ static void draw_impl(int prim, int vat, uint32_t count, const uint8_t* vertices
     /* 2D in a wide mode: decoded here, the anchor needs the positions (wide_anchor) */
     int anchor = g_gx.xf_reg[0x26] != 0 && (g_gx.xf_reg[GX_XR_WIDE_FLAGS] & GX_WIDE_HUD_43) && f->wide_k > 1.0f;
     int pe = g_pe_models && g_gx.xf_reg[0x26] == 0 && count &&
-             g_gx.xf_reg[GX_XR_ENTRY_PREVIEW] != GX_ENTRY_PREVIEW_PLACED;
+             !(g_gx.xf_reg[GX_XR_ENTRY_PREVIEW] & GX_ENTRY_PREVIEW_PLACED);
     if (!check) {
         if (anchor || pe || !dj_queue(&fplan, &f->verts[f->nverts], count, vertices, count * vertex_size))
             for (uint32_t i = 0; i < count; i++) decode_fast(&p, &fplan, &f->verts[f->nverts + i]);

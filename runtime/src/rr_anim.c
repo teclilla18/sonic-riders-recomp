@@ -429,20 +429,22 @@ static void build_pose(int ri, int anim, int hide_from) {
  * to the GPU (gx_fifo.c collects them while GX_XR_ENTRY_PREVIEW is on). V (the card's view and placement; the game's
  * node 0 is the identity) is the one matrix that explains them from the node matrices we wrote the frame before.
  * Measured once per card and re-checked every second; the game thread reads what the GPU side collected. */
-extern uint32_t g_ep_mtx[32][12];
-extern volatile int g_ep_n;
+extern uint32_t g_ep_mtx[4][32][12];
+extern _Atomic int g_ep_n[4];
 static Mtx g_entry_prev[4][RR_MAX_NODES], g_entry_view[4];
 static int g_entry_prev_n[4], g_entry_view_ok[4];
-static void entry_view_measure(unsigned player, int n, const Mtx base) {
+static void entry_view_measure(unsigned player, int n) {
     static unsigned frames[4];
-    (void)base;
-    int nm = g_ep_n;
+    int nm = g_ep_n[player];
     if (nm > 32) nm = 32;
-    if (g_entry_prev_n[player] != n || nm < 4 || (g_entry_view_ok[player] && frames[player]++ % 60)) { g_ep_n = 0; return; }
+    if (g_entry_prev_n[player] != n || nm < 4 || (g_entry_view_ok[player] && frames[player]++ % 60)) {
+        g_ep_n[player] = 0;
+        return;
+    }
     static Mtx M[32], W[RR_MAX_NODES];
     static int wv[RR_MAX_NODES];
-    for (int a = 0; a < nm; a++) memcpy(M[a], g_ep_mtx[a], sizeof(Mtx));
-    g_ep_n = 0;
+    for (int a = 0; a < nm; a++) memcpy(M[a], g_ep_mtx[player][a], sizeof(Mtx));
+    g_ep_n[player] = 0;
     for (int i = 0; i < n; i++) {
         wv[i] = 0;
         if (g_nodes.pal[i] < 0) continue;
@@ -488,14 +490,20 @@ static void entry_view_measure(unsigned player, int n, const Mtx base) {
 
 int shoes_menu_confirmed(unsigned player);
 void gx_entry_preview(unsigned active);
-void rr_anim_menu(uint32_t player, uint32_t matlist, uint32_t obj) {
+void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
     env_init();
-    if (player >= 4 || netplay_in_session()) return;
+    /* 819411C8 has already multiplied the seat by the card table's 16-byte stride. */
+    unsigned player = player_offset / 16u;
+    if (player_offset % 16u || player >= 4 || netplay_in_session()) return;
+    const int confirmed = shoes_menu_confirmed(player);
+    if (player != 0 && !confirmed) return;
     uint32_t racer = GAME_PLAYERS + player * GAME_PLAYER_SIZE;
-    const int shadow = super_shadow_racer(racer);
-    const int hide_board = shadow_board_hidden(racer);
+    const int shadow = player == 0 && super_shadow_racer(racer);
+    const int hide_board = shadow && shadow_board_hidden(racer);
     gx_shadow_colors(hide_board ? obj : 0);
-    if ((!shadow && !shoes_racer_on(racer)) || !read_nodes(&g_nodes, obj)) return;
+    if ((!shadow && !confirmed && !shoes_racer_on(racer)) || !read_nodes(&g_nodes, obj)) return;
+    unsigned seat_tag = (player + 1) << GX_ENTRY_PREVIEW_SEAT_SHIFT;
+    if (!shadow) gx_entry_preview(seat_tag | 1u);
     int n = g_nodes.n;
     for (int i = 0; i < n; i++) m_load(g_gw[i], matlist + 0x30u * (uint32_t)i);
     Mtx base;
@@ -524,7 +532,7 @@ void rr_anim_menu(uint32_t player, uint32_t matlist, uint32_t obj) {
     sk.n = n;
     sk.racer = racer;
     sk.index = (int)player;
-    sk.menu = shadow || !shoes_menu_confirmed(player) ? 1 : 2;
+    sk.menu = !shadow && confirmed ? 2 : 1;
     sk.signature = sk.menu == 2 ? skeleton_signature(&g_nodes) : 0;
     for (int i = 0; i < n; i++) {
         Mtx ib;
@@ -535,8 +543,8 @@ void rr_anim_menu(uint32_t player, uint32_t matlist, uint32_t obj) {
         sk.has_rest[i] = m_inv(sk.rest[i], ib);
         memcpy(sk.game[i], g_gw[i], sizeof(Mtx));
     }
-    entry_view_measure(player, n, base);
-    sk.has_view = g_entry_view_ok[player];
+    if (!shadow) entry_view_measure(player, n);
+    sk.has_view = !shadow && g_entry_view_ok[player];
     if (sk.has_view) memcpy(sk.view, g_entry_view[player], sizeof sk.view);
     g_pose = g_game_pose;
     if (shadow) {
@@ -557,7 +565,7 @@ void rr_anim_menu(uint32_t player, uint32_t matlist, uint32_t obj) {
                 float center = g_mw[0][r][3];
                 g_mw[i][r][3] = center + (g_mw[i][r][3] - center) * RR_SHOES_ENTRY_SCALE;
             }
-        gx_entry_preview(GX_ENTRY_PREVIEW_PLACED);
+        gx_entry_preview(seat_tag | GX_ENTRY_PREVIEW_PLACED);
     }
     memcpy(g_entry_prev[player], g_mw, sizeof(Mtx) * (size_t)n);
     g_entry_prev_n[player] = n;

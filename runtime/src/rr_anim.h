@@ -53,6 +53,6 @@ void rr_shadow_flight_apply(const RrSkel* sk, RrPose* p);
 /* rr_run.c: once per racer per game step (game_levels.c lv_racer_update): Running Shoes movement */
 void rr_move_step(uint32_t racer);
 /* patches.txt, the Player Entry preview (f_81941020): the model's node matrices, just computed from its motion */
-void rr_anim_menu(uint32_t player, uint32_t matlist, uint32_t obj);
+void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj);
 
 #endif

@@ -1011,8 +1011,11 @@ static void shoes_entry_placement(const RrSkel* sk, RrPose* p) {
     rr_q_mul(p->q[0], placement, p->q[0]);
     for (int i = 0; i < 3; i++) p->t[0][i] *= RR_SHOES_ENTRY_SCALE;
     rr_q_rotate(p->t[0], placement, p->t[0]);
+    /* The stock right camera is aimed off-center. The lower row sits under the START banner. */
+    float shift = (sk->index & 1) ? -0.18f : 0.0f;
+    float lift = sk->index < 2 ? 0.54f : 0.35f;
     for (int i = 0; i < 3; i++)
-        p->t[0][i] += (V[0][i] * u0[0] + V[1][i] * u0[1] + V[2][i] * u0[2]) * 0.54f;
+        p->t[0][i] += (V[0][i] * u0[0] + V[1][i] * u0[1] + V[2][i] * u0[2]) * lift + V[0][i] * shift;
 }
 
 static int blend_authored_start(const RrSkel* sk, RrPose* p, float weight) {
@@ -1168,8 +1171,13 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
     }
     st->last_state = rstate;
     st->last_anim = anim;
-    if (countdown)
-        return blend_authored_start(sk, p, smooth01(st->authored_start));
+    if (countdown) {
+        int applied = blend_authored_start(sk, p, smooth01(st->authored_start));
+        if (!applied && g_log >= 2 && old_start == 0.0f && st->authored_start > 0.0f)
+            rt_log("[rrmot] race P%d uses native pose: model signature %08x (%d nodes)",
+                   sk->index + 1, sk->signature, sk->n);
+        return applied;
+    }
     float ph = st->phase, lean = st->lean, sprint = st->sprint, bst = st->boost;
     float rdy = authored ? 0.0f : smooth01(st->ready);
     if (g_log >= 2 && sk->index == 0 && !sk->menu && step % 30 == 0)
