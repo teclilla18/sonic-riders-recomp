@@ -293,10 +293,7 @@ def main():
     ])
     if args.qa and not key.is_file():
         android_build.step_keystore(jdk, str(key))
-    icon = ROOT / "setup/icon.png"
-    if args.release_keystore:
-        icon = WORK / "standalone-release-icon.png"
-        write_release_icon(icon)
+    icon = ROOT / "setup/icon.png"  # the game icon on every build, release-signed too
     android_build.step_apk(SimpleNamespace(
         out=str(out), manifest=str(HERE / "AndroidManifest.xml.in"),
         package=PACKAGE + (".qa" if args.qa else ""), label="Riders Rebuilt QA" if args.qa else "Riders Rebuilt",
