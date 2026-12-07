@@ -3084,3 +3084,7 @@ The sprint now holds the sole flat through mid-stance and tucks the recovering h
 ## 2026-12-06 - Flying boost knockdown
 
 - With flight enabled, Super Shadow used the skate knockdown reaction on two Metal City CPU riders while passing through on boost. The same recorded inputs with flight disabled retained the stopping attack. The test uses the supplied Blender stance for Player Entry. [confirmed, Windows]
+
+## 2026-12-06 - Super Shadow skate blend
+
+- Bridged abrupt changes in the native skate clip with a short local-pose blend. The Windows Metal City ramp requested clips 73, 11, 73, and 13 on both normal Shadow's skate gear and Chaos Emerald. The candidate and previous flight replay matched all 503 shared gameplay trace entries. [confirmed, Windows]

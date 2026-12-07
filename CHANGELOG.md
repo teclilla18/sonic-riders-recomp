@@ -15,6 +15,7 @@
 - Chaos Emerald riders start offline races with 50 rings.
 - Super Shadow’s skate animation follows the full stride when he runs out of rings at speed.
 - Super Shadow’s flying boost knocks rivals down as he passes through them.
+- Super Shadow blends abrupt skate animation changes over a short transition.
 - Super Shadow's generated model uses warm cream-gold fur, charcoal shoe uppers, deep crimson eyes and emerald goggle lenses. Its wrist cuffs have charcoal panels and the muzzle is apricot cream.
 
 - In races, compatible Super Shadow models use Super Sonic’s native looping flight clip with their own bind poses and proportions. Player Entry keeps its existing hover, and boosting keeps its gold effects.

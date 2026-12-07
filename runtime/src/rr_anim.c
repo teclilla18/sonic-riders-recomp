@@ -386,8 +386,7 @@ static float skate_position(uint32_t racer, unsigned clip, float frame) {
     return t < 0 ? 0 : t > (float)(n - 1) ? (float)(n - 1) : t;
 }
 
-static void skate_sample(uint32_t racer, unsigned clip, float frame, int node, float t[3], float q[4], float s[3]) {
-    float pos = skate_position(racer, clip, frame);
+static void skate_sample(unsigned clip, float pos, int node, float t[3], float q[4], float s[3]) {
     unsigned i0 = (unsigned)pos, n = g_skate_samples[clip];
     unsigned i1 = i0 + 1 < n ? i0 + 1 : i0;
     float w = pos - (float)i0;
@@ -400,9 +399,16 @@ static void skate_sample(uint32_t racer, unsigned clip, float frame, int node, f
     rr_q_slerp(q, a + 3, b + 3, w);
 }
 
-static int skate_pose(uint32_t racer, int nodes, Pose* p) {
+static int skate_pose(const RrSkel* sk, int nodes, Pose* p) {
     static uint32_t sig_nodes_ea;
     static int sig_ok;
+    enum { FADE_STEPS = 6 };
+    static struct {
+        uint32_t step, object;
+        unsigned clip, from_clip, remaining;
+        float pos, from_pos, native_blend;
+    } fade[RR_RACERS];
+    uint32_t racer = sk->racer;
     if (nodes != SKATE_NODES || !shadow_on_skates(racer)) return 0;
     if (sig_nodes_ea != g_nodes.node_ea[0]) {
         sig_nodes_ea = g_nodes.node_ea[0];
@@ -415,12 +421,41 @@ static int skate_pose(uint32_t racer, int nodes, Pose* p) {
     float w = next == clip || next >= SKATE_CLIPS ? 0.0f : ldf32(racer + 0x77Cu);
     if (!isfinite(w)) w = 0;
     w = w < 0 ? 0 : w > 1 ? 1 : w;
+    float pos = skate_position(racer, clip, fa);
+    float next_pos = w > 0 ? skate_position(racer, next, fb) : 0;
+
+    /* Only bridge cuts the native animation leaves unblended. Retain the previous sample in
+     * local bone space so the current racer's position and course orientation still apply. */
+    unsigned seat = (unsigned)sk->index;
+    uint32_t step = ld32(STEP_COUNTER);
+    uint32_t dt = step - fade[seat].step;
+    uint32_t object = g_nodes.node_ea[0];
+    if (fade[seat].object != object || dt > FADE_STEPS || w > 0 || fade[seat].native_blend > 0) {
+        fade[seat].remaining = 0;
+    } else if (clip != fade[seat].clip) {
+        fade[seat].from_clip = fade[seat].clip;
+        fade[seat].from_pos = fade[seat].pos;
+        fade[seat].remaining = FADE_STEPS;
+    } else {
+        fade[seat].remaining -= dt < fade[seat].remaining ? dt : fade[seat].remaining;
+    }
+    fade[seat].object = object;
+    fade[seat].step = step;
+    fade[seat].clip = clip;
+    fade[seat].pos = pos;
+    fade[seat].native_blend = w;
+    if (fade[seat].remaining) {
+        next = fade[seat].from_clip;
+        next_pos = fade[seat].from_pos;
+        w = (float)fade[seat].remaining / (FADE_STEPS + 1);
+    }
+
     for (int i = 0; i < nodes; i++) {
         float t[3], q[4], s[3];
-        skate_sample(racer, clip, fa, i, t, q, s);
+        skate_sample(clip, pos, i, t, q, s);
         if (w > 0) {
             float t2[3], q2[4], s2[3];
-            skate_sample(racer, next, fb, i, t2, q2, s2);
+            skate_sample(next, next_pos, i, t2, q2, s2);
             for (int k = 0; k < 3; k++) {
                 t[k] += (t2[k] - t[k]) * w;
                 s[k] += (s2[k] - s[k]) * w;
@@ -454,7 +489,7 @@ static void build_pose(int ri) {
         memcpy(sk.game[i], g_gw[i], sizeof(Mtx));
     }
     if (super_shadow_racer(sk.racer)) {
-        int skates = skate_pose(sk.racer, n, &g_pose);
+        int skates = skate_pose(&sk, n, &g_pose);
         rr_shadow_flight_apply(&sk, &g_pose);
         /* parts the game hides this frame (spare hand shapes, the small sphere) stay hidden on skates and in flight */
         if (skates)
