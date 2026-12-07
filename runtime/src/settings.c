@@ -80,6 +80,28 @@ float settings_wide_k(void) { return g_wide_k; }
 /* the camera aspect the game itself uses (game state: the room's in an online session, a recording's in a replay) */
 float settings_game_k(void) { return (float)g_aspect_scale; }
 
+/* Projections the game built earlier with another screen setting (Player Entry builds its card view once): the
+ * aspect each projection was made with (patches.txt 800645DC), so the renderer can bring an outdated one to the
+ * current width (user, 2026-12-06: switching Fit -> 4:3 on the card made every character thin). */
+static struct { float built, base, k; } g_proj[16];
+static unsigned g_nproj;
+void settings_note_projection(double base, double k) {
+    float built = (float)(base * k);
+    for (unsigned i = 0; i < g_nproj && i < 16; i++)
+        if (g_proj[i].built == built && g_proj[i].k == (float)k) return;
+    g_proj[g_nproj++ % 16] = (typeof(g_proj[0])){built, (float)base, (float)k};
+}
+float settings_projection_fix(float built) {  /* factor for P0 (1 = up to date) */
+    float now = (float)g_aspect_scale, fix = 1.0f;
+    if (!(built > 0.0f)) return 1.0f;
+    for (unsigned i = 0; i < g_nproj && i < 16; i++) {
+        if (fabsf(g_proj[i].built - built) > 1e-3f * built) continue;
+        if (fabsf(g_proj[i].k - now) < 1e-4f) return 1.0f;  /* made with the current setting */
+        fix = g_proj[i].k / now;
+    }
+    return fix;
+}
+
 /* the log says what was on, at start-up and after each change in the menu (hardware test reports) */
 static void settings_log(const char* when) {
     rt_log("[settings] %sscreen: %s (%.3f), HUD %s, field of view %d%%, fps counter %s, resolution %s, frame rate %s, PC pictures %d/s, "

@@ -15,6 +15,7 @@
  *    SR_GX_SYNC=1 parses on the game thread instead, as before (comparisons, debugging).
  *
  * Command formats follow YAGCD / Dolphin's OpcodeDecoding and VertexLoader (vertex sizes). */
+#include <math.h>
 #include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
@@ -304,6 +305,22 @@ static void load_xf(uint32_t addr, const uint8_t* data, uint32_t n) {
         } else if (addr < 0x1100 && (addr < 0x1000 + GX_XR_ASPECT || addr > 0x1000 + GX_XR_WIDE_FLAGS)) {
             if (g_gx.xf_reg[addr - 0x1000] == v) continue;
             g_gx.xf_reg[addr - 0x1000] = v;
+            g_gx.regs_dirty = 1;
+            changed = 1;
+        }
+    }
+    /* a perspective projection the game built with an earlier screen setting: the current width
+     * (settings.c settings_projection_fix) */
+    uint32_t first = addr - n;
+    if (first <= 0x1020 && addr > 0x1022 && g_gx.xf_reg[0x26] == 0) {
+        float p0, p2;
+        memcpy(&p0, &g_gx.xf_reg[0x20], 4);
+        memcpy(&p2, &g_gx.xf_reg[0x22], 4);
+        float settings_projection_fix(float built);
+        float fx = p0 != 0.0f ? settings_projection_fix(fabsf(p2 / p0)) : 1.0f;
+        if (fx != 1.0f) {
+            p0 *= fx;
+            memcpy(&g_gx.xf_reg[0x20], &p0, 4);
             g_gx.regs_dirty = 1;
             changed = 1;
         }

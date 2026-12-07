@@ -7,7 +7,8 @@
 # Gecko code for GXEE8P (Dolphin wiki, Sonic Riders), which multiplies by 0.6666667f then by 2.
 decl extern volatile double g_aspect_scale;
 # projection setup (fn_800645DC): f1 is the aspect ratio on entry
-800645DC before { double k = g_aspect_scale; if (k != 1.0) { double v = to_single(c->f[1].ps0 * k); c->f[1].ps0 = v; c->f[1].ps1 = v; } }
+decl void settings_note_projection(double base, double k);
+800645DC before { double k = g_aspect_scale; settings_note_projection(c->f[1].ps0, k); if (k != 1.0) { double v = to_single(c->f[1].ps0 * k); c->f[1].ps0 = v; c->f[1].ps1 = v; } }
 # Player Entry 81941218 computes the model's X translation in its card. Leave
 # the original slot positions intact; the wide projection already sets its scale.
 decl void gx_entry_preview(unsigned active);
