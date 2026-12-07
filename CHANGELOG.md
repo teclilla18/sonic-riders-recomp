@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.13.5 · Shoes and Shadow Everywhere (2026-12-07)
+
+**Now on Switch, Switch 2 and Android too**
+- Sonic's Shoes, Unleashed-style drifting, Super Shadow (with flight) and the new boost auras now work on every platform, not only PC.
+- The Shoes gear card shows the real shoe picture on every platform (it looked cut up outside PC).
+- The setup copies the drift, aura and card files to the Switch and Switch 2 SD card and to the phone. Nothing to copy by hand.
+
+**Android without a PC**
+- Sonic's Shoes are back: the v0.13.0 no-PC app left them out.
+- The app has the Riders Rebuilt game icon again.
+- The app installs the drift, aura and card files by itself. A file you replaced with your own is kept.
+
+**Coming next:** these features come to Online Mode in the next update. Online races still play as before.
+
 ## v0.13.0 · Shoes and Shadow (2026-12-07)
 
 **Sonic's Shoes (new gear for Sonic, offline races)**

@@ -3096,3 +3096,10 @@ The sprint now holds the sole flat through mid-stance and tucks the recovering h
 ## 2026-12-07 - v0.13.0 · Shoes and Shadow release
 
 - Release commit da237db (codex/super-shadow 7e7aac4 plus origin/main; the Lv. 2 spin roll left out). Disc-derived sidecars are no longer needed: Super Shadow samples his 87 skate motions from the player's disc into memory, and the Shoes preview binds the authored deltas to the disc's PS00 skeleton (6b7a65b). Windows fresh runs matched the reference captures byte for byte [confirmed, PC]. Seven targets built; cold Sandbox PC and PC-assisted Android passed on both paths [confirmed]. Physical Switch, Switch 2 and Android gameplay not run [uncertain]. Drift pose only while L or R is held (7e7aac4, PC A/B captures, user confirmed). Credits: brianuuuSonic's Unleashed Drift (README).
+
+## 2026-12-07 - v0.13.5 · Shoes and Shadow Everywhere
+
+- Problem: the v0.13.0 no-PC Android zips had no Sonic's Shoes and were pulled. The phone bundle lacked config moves.txt + imm.txt, so the gear table was never moved ("Sonic's Shoes not added") [confirmed by S23 log before/after]. Release-signed no-PC APKs also used a generated R+ icon.
+- Problem: the Shoes GLB card, supplied auras, RGBA texture upload, User Shoes mod detection and JPEG decoding (the aura's glow layer) were behind `#ifdef _WIN32`; consoles and phones drew the cut-out racer shoes and the built-in glow. No setup copied the drift/aura/card files off PC [confirmed: OLED log "aura ... not loaded" before, "supplied blue boost aura loaded" after].
+- Fix (main f85d2b5, 7e8d35e, 2fbcdcc): guards removed; setup.ps1 copies the extras to the SD card and the PC-assisted phone; package_poc.py --extras packs them into the no-PC APK, which copies them next to the saves (keeps a player-replaced file).
+- Tested on OLED handheld, S23 (both apps), cold Sandbox PC + PC-assisted Android. Switch 2 hardware and 32-bit gameplay unverified [uncertain]. Texture packs can turn Super Shadow's fur black (OLED, two packs) [confirmed].

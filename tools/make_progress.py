@@ -19,7 +19,7 @@ import re
 import sys
 from pathlib import Path
 
-VERSION = "v0.13.0 Shoes and Shadow"
+VERSION = "v0.13.5 Shoes and Shadow Everywhere"
 UPDATED = "2026-12-07"
 
 # (label, weight, percent done); labels must match the README table's first column
