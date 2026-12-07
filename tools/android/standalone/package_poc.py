@@ -53,6 +53,25 @@ DEB_HASH = {
     "zlib": "e3027565ae50bcd8ba5113c988b589754ae192c9cc3e6afbe3e4ed7c06b2598e",
     "zstd": "c487af7d68664585cc5187330acc7a7a054614cb742fcbb1d8a62e214bb3368a",
 }
+# Tracked recompiler inputs the phone needs. gcrecomp skips a missing file silently, so a file left out here
+# builds a module without its rules (v0.13.0 shipped without moves.txt / imm.txt: no Sonic's Shoes on the phone).
+# config_inputs_check() fails the package when gcrecomp reads a tracked config file this list does not ship.
+RECOMP_CONFIG = ("config.yml", "hle.txt", "patches.txt", "hot_functions.txt", "imm.txt", "moves.txt")
+# shader_keys: Switch deko3d only. symbols / splits: dtk output, made on the phone, never shipped (game data).
+RECOMP_CONFIG_SKIP = ("shader_keys.txt", "symbols.txt", "splits.txt")
+
+
+def config_inputs_check():
+    import re
+    source = (ROOT / "tools/recomp/gcrecomp.py").read_text(encoding="utf-8")
+    read = set(re.findall(r'"([a-z_]+\.txt)"', source))
+    tracked = {p.name for p in (ROOT / "config/GXEE8P").iterdir() if p.is_file()} - set(RECOMP_CONFIG_SKIP)
+    missing = sorted((read & tracked) - set(RECOMP_CONFIG))
+    absent = sorted(n for n in RECOMP_CONFIG if not (ROOT / "config/GXEE8P" / n).is_file())
+    if missing or absent:
+        raise SystemExit(f"package_poc: recompiler config not shipped {missing}, missing on disk {absent}")
+
+
 # 32-bit ARM phones (#33/#45): the same Termux 21.1.8-3 package versions, built for arm.
 DEB_HASH_ARM = {
     "clang": "7f3659870dcaed013f084cb718cf569e12fb328199096e0557fc2244283b5310",
@@ -181,6 +200,7 @@ def main():
     parser.add_argument("--qa-remapped", action="store_true", help="Use the beta's remapped native inputs in the QA package.")
     parser.add_argument("--release-keystore", type=Path, help=f"Use the protected standalone signer. Set {SIGNING_PASSWORD}.")
     args = parser.parse_args()
+    config_inputs_check()
     global ABI
     ABI = ABIS[args.abi]
     t = args.tools.resolve()
@@ -240,10 +260,8 @@ def main():
         if args.qa_rebuild:
             worker = worker.replace(b'"--build-id=sha1"', b'"--build-id=md5"', 1)
         z.writestr("build_on_phone.py", worker)
-        for name in ("config.yml", "hle.txt", "patches.txt", "hot_functions.txt"):
-            path = ROOT / "config/GXEE8P" / name
-            if path.is_file():
-                z.write(path, f"config/GXEE8P/{name}")
+        for name in RECOMP_CONFIG:
+            z.write(ROOT / "config/GXEE8P" / name, f"config/GXEE8P/{name}")
         for name in ("extract_iso.py", "gcbin.py", "recomp/gcrecomp.py", "recomp/ppc2c.py",
                      "recomp/crlive.py", "recomp/leaflocal.py", "recomp/singleflow.py"):
             z.write(ROOT / "tools" / name, "tools/" + name)

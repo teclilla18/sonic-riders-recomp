@@ -3105,3 +3105,16 @@ The sprint now holds the sole flat through mid-stance and tucks the recovering h
 - Fix: ANDROID-NO-PC.md now links v0.13.0 and has a "Sonic's Shoes and Super Shadow" section (update + Build
   update, offline race, pick Sonic and scroll to Sonic's Shoes, Super Shadow steps). Guide blurbs gained "nothing
   to install, pick Sonic, then scroll to Sonic's Shoes". Docs only; the hosted guide artifacts are not republished yet.
+
+## 2026-12-07 · No-PC Android v0.13.0 has no Sonic's Shoes (missing moves.txt / imm.txt)
+
+- Reported by the user on the S23 No-PC app: no Sonic's Shoes at gear select. Cause [confirmed]: the v0.13.0
+  NoPC-64bit APK's `assets/standalone-tools.zip` holds only config.yml, hle.txt, patches.txt, hot_functions.txt;
+  `package_poc.py` had a fixed list from before moves.txt / imm.txt existed (both added 2026-12-05 for the Shoes).
+  gcrecomp tolerates their absence, so the phone module has no gear-table move and `rel_moves_linked` adds nothing.
+- Fix (implemented, not built or tested): ship both files; `config_inputs_check()` fails packaging if a config file
+  gcrecomp reads is left out. Needs a signed NoPC 64/32-bit rebuild on the maintainer PC, then an S23 check for
+  `[shoes] Sonic's Shoes added` in the log and the gear in game. 32-bit APK presumably has the same gap [likely].
+- Also asked: the No-PC app is a separate package (`net.srnative.sonicriders.standalone`, public signing key), so
+  Android keeps its saves apart from the PC-built app and there is no save import yet; its icon is the generated
+  "R+" lettermark (the fan icon was left out over an unverified redistribution license). Awaiting the user's choice.

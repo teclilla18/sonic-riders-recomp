@@ -29,6 +29,10 @@ changes the game, the app shows **Prepare this version**: tap **Build update** (
 
 These are **built into v0.13.0**. There is no separate mod or file to install.
 
+> ⚠️ **Known issue:** the first v0.13.0 no-PC download is missing two of the game's rule files, so Sonic's Shoes
+> doesn't show up at gear select. A fixed no-PC download is coming. The Windows, Switch and PC-assisted Android
+> builds are not affected.
+
 1. Make sure you have **v0.13.0**: install the v0.13.0 `.apk` over your old app, then tap **Build update**.
 2. Start an **offline** race (Free Race, Time Attack or Story). Online races don't have them yet.
 3. **Sonic's Shoes:** pick **Sonic**, then scroll his gear list to **Sonic's Shoes**. Sonic waits in his start

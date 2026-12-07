@@ -283,3 +283,13 @@ activity with advancing render frames. The race and overlay changes were tested 
 - Release-signed: `build/standalone/sign-release-armv7.ps1`. Tested on the S23 in 32-bit only (race ~43-47 fps).
 
 The v0.12.1 64-bit No-PC ZIP passed fresh build, in-place update, and a complete S23/Windows race. The separate ARMv7 PowerVR test passed startup on the S23 and awaits a full Redmi A3 race in #45.
+
+## Recompiler config shipped to the phone (2026-12-07)
+
+- `package_poc.py` copies `RECOMP_CONFIG` (config.yml, hle.txt, patches.txt, hot_functions.txt, imm.txt, moves.txt)
+  into `assets/standalone-tools.zip`. gcrecomp skips a missing config file silently, so the v0.13.0 APK (which
+  shipped only the first four) built a module with no data moves: the runtime logs `[shoes] the gear table is not
+  moved: Sonic's Shoes not added` and the gear never appears [confirmed from the release APK's asset list].
+- `config_inputs_check()` now stops packaging when gcrecomp reads a `config/GXEE8P/*.txt` that is on disk but
+  neither shipped nor in `RECOMP_CONFIG_SKIP` (shader_keys: Switch only; symbols/splits: dtk output, never shipped).
+- The module key covers the assets, so a fixed APK shows **Prepare this version** and rebuilds on the phone.
