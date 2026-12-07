@@ -17,7 +17,6 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 import android_build
-from make_icon import png
 
 WORK = ROOT / "build/standalone"
 DEPS = WORK / "deps"
@@ -158,26 +157,6 @@ def module_key(bundle, native):
     return digest.hexdigest()
 
 
-def write_release_icon(path):
-    """Original lettermark in the Riders Plus website palette."""
-    navy = (4, 10, 23, 255)
-    white = (233, 244, 255, 255)
-    cyan = (63, 227, 255, 255)
-    pixels = [[navy] * 128 for _ in range(128)]
-    for y in range(32, 96):
-        for x in range(24, 108):
-            stem = x < 36
-            bars = x < 69 and (y < 43 or 56 <= y < 67)
-            bowl = 58 <= x < 71 and 37 <= y < 63
-            leg = y >= 63 and abs(x - (49 + (y - 63) * 3 // 4)) < 7
-            plus = (82 <= x < 107 and 58 <= y < 69) or (89 <= x < 100 and 51 <= y < 76)
-            if stem or bars or bowl or leg:
-                pixels[y][x] = white
-            if plus:
-                pixels[y][x] = cyan
-    path.write_bytes(png(pixels))
-
-
 def check_release_paths(paths):
     home = os.environ.get("USERPROFILE") or os.environ.get("HOME")
     if not home:
@@ -311,10 +290,7 @@ def main():
     ])
     if args.qa and not key.is_file():
         android_build.step_keystore(jdk, str(key))
-    icon = ROOT / "setup/icon.png"
-    if args.release_keystore:
-        icon = WORK / "standalone-release-icon.png"
-        write_release_icon(icon)
+    icon = ROOT / "setup/icon.png"  # the same game icon as every other build (user, 2026-12-07)
     android_build.step_apk(SimpleNamespace(
         out=str(out), manifest=str(HERE / "AndroidManifest.xml.in"),
         package=PACKAGE + (".qa" if args.qa else ""), label="Riders Rebuilt QA" if args.qa else "Riders Rebuilt",

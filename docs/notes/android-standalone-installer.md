@@ -219,8 +219,8 @@ activity with advancing render frames. The race and overlay changes were tested 
 - The release build uses the existing standalone signing certificate through a protected keystore copy.
   `--release-keystore` requires the notice archive and accepts the password through
   `RIDERSPLUS_STANDALONE_SIGNING_PASSWORD`. The password is absent from signing commands and logs.
-  The APK includes the redistribution archive and an original Riders Plus lettermark. It omits the
-  v0.2 credited fan icon because the original artwork's redistribution license was unverified.
+  The APK includes the redistribution archive. Since 2026-12-07 (user) it uses the same game icon as every other
+  build, `setup/icon.png` (cedry2kio's fan icon, credited in the README); the earlier "R+" lettermark is gone.
 - The release artifacts use a path-remapped dtk, SDL2 and runtime object. Pass
   `--remap-path-prefix=<home>=/build` to rustc through `CARGO_ENCODED_RUSTFLAGS`, and set the Cargo target
   directory to `build/standalone/release-inputs/rust-target`.

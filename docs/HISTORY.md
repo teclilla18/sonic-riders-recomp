@@ -3118,3 +3118,5 @@ The sprint now holds the sole flat through mid-stance and tucks the recovering h
 - Also asked: the No-PC app is a separate package (`net.srnative.sonicriders.standalone`, public signing key), so
   Android keeps its saves apart from the PC-built app and there is no save import yet; its icon is the generated
   "R+" lettermark (the fan icon was left out over an unverified redistribution license). Awaiting the user's choice.
+- Icon (user, same day): the No-PC APK now uses `setup/icon.png` like every other build; `write_release_icon`
+  (the "R+" lettermark) removed from package_poc.py. Implemented, not built; check the S23 home screen after rebuild.
