@@ -882,12 +882,32 @@ static int card_load(void) {
         rt_log("[card] super-shadow-card.rrpose unreadable, the floating stance is kept");
         return 0;
     }
+    /* Joint 0's own turn is not used (the card turn is fixed, rr_shadow_card_yaw): take it out of every joint */
+    {
+        const float inv0[4] = {-g_card.q[0][0], -g_card.q[0][1], -g_card.q[0][2], g_card.q[0][3]};
+        for (int i = 0; i < head[0]; i++) {
+            float q[4], e[3];
+            rr_q_mul(q, inv0, g_card.q[i]);
+            rr_q_norm(q);
+            memcpy(g_card.q[i], q, sizeof q);
+            rr_q_rotate(e, inv0, g_card.e[i]);
+            memcpy(g_card.e[i], e, sizeof e);
+        }
+    }
     g_card.n = head[0];
     g_card.hand[0] = head[1];
     g_card.hand[1] = head[2];
     g_card.state = 1;
     rt_log("[card] Super Shadow's authored stance loaded (%d joints, hands %d / %d)", g_card.n, head[1], head[2]);
     return 1;
+}
+
+/* The card turn (user, 2026-12-06: -20 degrees about the vertical, picked from captures; Blender's front view is not
+ * the game's card camera, so Joint 0's rotation in the .blend is not used). SR_CARD_YAW=<degrees> for testing. */
+float rr_shadow_card_yaw(void) {
+    if (!card_load()) return 0;
+    const char* yaw = getenv("SR_CARD_YAW");
+    return (yaw ? (float)atof(yaw) : 20.0f) * (PI_F / 180.0f);  /* world turn; the card placement is mirrored */
 }
 
 /* the hand shape joints the stance shows (side 0 left, 1 right), -1 = the game's */
@@ -915,20 +935,14 @@ static int shadow_card_pose(const RrSkel* sk, RrPose* p) {
             float r0[4], r0i[4], a[4], b[4], q[4], g[4], e[3];
             rr_q_from_m(r0, sk->rest[i]);
             memcpy(r0i, (float[4]){-r0[0], -r0[1], -r0[2], r0[3]}, sizeof r0i);
-            /* The card turn is fixed here (user, 2026-12-06: -20 degrees about the vertical axis, picked from captures):
-             * Blender's front view is not the game's card camera, so Joint 0's rotation in the .blend is not used.
-             * SR_CARD_YAW=<degrees> overrides it for testing. */
-            const char* yaw = getenv("SR_CARD_YAW");
-            float h = (yaw ? (float)atof(yaw) : -20.0f) * (PI_F / 360.0f);
-            float d0[4] = {0, sinf(h), 0, cosf(h)};
-            rr_q_mul(a, r0i, d0);
-            rr_q_mul(b, a, r0);
-            rr_q_mul(q, p->q[i], b);
-            rr_q_norm(q);
-            rr_q_mul(g, p->q[i], r0i);
-            rr_q_rotate(e, g, g_card.e[i]);
-            for (int k = 0; k < 3; k++) p->t[i][k] += e[k];
-            memcpy(p->q[i], q, sizeof q);
+            /* the root keeps the game's card placement; only the authored extra movement is added (the card turn is
+             * applied to the finished model in rr_anim.c, rr_shadow_card_yaw) */
+            for (int k = 0; k < 3; k++) p->t[i][k] += g_card.e[i][k];
+            {
+                float qr[4];
+                rr_q_from_m(qr, sk->rest[i]);
+                memcpy(T[i], qr, sizeof qr);  /* children are placed relative to the rest root */
+            }
             continue;
         }
         float d[3], r[3];

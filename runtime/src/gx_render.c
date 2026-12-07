@@ -860,6 +860,27 @@ static void pe_record(uint32_t cmd, const GxVertex* v, uint32_t count) {
     memcpy(&xs, &g_gx.xf_reg[0x1A], 4);
     if (!(r2[3] < 0.0f)) return;  /* not in front of the camera */
     float x = -(P[0] * r0[3] + P[1] * r2[3]) / r2[3], y = -(P[2] * r1[3] + P[3] * r2[3]) / r2[3];
+    if (g_gx.xf_reg[GX_XR_SHADOW_COLORS] && count) {
+        /* Super Shadow's card: a strongly posed rig moves its skinning matrices' origins far from the body, so the
+         * place is taken from the mesh itself (first, middle and last vertex, projected) (user, 2026-12-06) */
+        float sx = 0, sy = 0;
+        int n = 0;
+        const uint32_t pick[3] = {0, count / 2, count - 1};
+        for (int k = 0; k < 3; k++) {
+            const GxVertex* w = v + pick[k];
+            uint32_t m = ((uint32_t)w->pos[3] * 4) & 0xFFC;
+            float a[12];
+            memcpy(a, &g_gx.xf_mem[m], sizeof a);
+            float vx = a[0] * w->pos[0] + a[1] * w->pos[1] + a[2] * w->pos[2] + a[3];
+            float vy = a[4] * w->pos[0] + a[5] * w->pos[1] + a[6] * w->pos[2] + a[7];
+            float vz = a[8] * w->pos[0] + a[9] * w->pos[1] + a[10] * w->pos[2] + a[11];
+            if (!(vz < 0.0f)) continue;
+            sx += -(P[0] * vx + P[1] * vz) / vz;
+            sy += -(P[2] * vy + P[3] * vz) / vz;
+            n++;
+        }
+        if (n) { x = sx / (float)n; y = sy / (float)n; }
+    }
     if (xs < 0.0f) x = -x;  /* a mirrored viewport */
     g_pe = grow(g_pe, &g_cap_pe, g_npe + 1, sizeof *g_pe);
     g_pe[g_npe++] = (PeDraw){cmd, count, x, y};

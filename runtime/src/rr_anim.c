@@ -755,6 +755,31 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
             }
         gx_entry_preview(seat_tag | GX_ENTRY_PREVIEW_PLACED);
     }
+    if (shadow) {
+        /* the card turn, applied to the finished model as one rigid piece around its root: turning inside the
+         * card's placement (not scaled evenly) squeezed him (user, 2026-12-06) */
+        float rr_shadow_card_yaw(void);
+        float yaw = rr_shadow_card_yaw();
+        float up[3] = {base[0][1], base[1][1], base[2][1]}, c[3] = {g_mw[0][0][3], g_mw[0][1][3], g_mw[0][2][3]};
+        float len = sqrtf(up[0] * up[0] + up[1] * up[1] + up[2] * up[2]);
+        if (yaw != 0 && len > 1e-6f) {
+            float q[4];
+            for (int k = 0; k < 3; k++) up[k] /= len;
+            rr_q_axis(q, up, yaw);
+            Mtx R;
+            for (int k = 0; k < 3; k++) {
+                float e[3] = {k == 0, k == 1, k == 2}, r[3];
+                rr_q_rotate(r, q, e);
+                for (int j = 0; j < 3; j++) R[j][k] = r[j];
+            }
+            for (int j = 0; j < 3; j++) R[j][3] = c[j] - (R[j][0] * c[0] + R[j][1] * c[1] + R[j][2] * c[2]);
+            for (int i = 0; i < n; i++) {
+                Mtx m;
+                m_mul(m, R, g_mw[i]);
+                memcpy(g_mw[i], m, sizeof m);
+            }
+        }
+    }
     if (shadow && n == 71) {
         /* Hand shape joints: the card motion moves the shapes it hides anywhere, so every shape joint is placed where
          * the game puts its shown default shape (joint 36 / 46) relative to the wrist, on our wrist. */
