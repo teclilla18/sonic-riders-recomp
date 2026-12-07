@@ -79,6 +79,10 @@ PLATFORMS = [
          pattern=r'^RidersRebuilt-Android-NoPC-(?:64bit-)?v[0-9]+(?:\.[0-9]+){2}\.zip$', fallback='RidersRebuilt-Android-NoPC-v0.10.0.zip',
          needs='Builds on the phone itself from your own disc image. Vulkan 1.1 and about 2 GB free.',
          guide='https://github.com/teclilla18/sonic-riders-recomp/blob/main/docs/ANDROID-NO-PC.md', guide_label='Android No-PC setup guide', icon='phone'),
+    dict(id='android-nopc-32', name='Android, no PC (32-bit)', sub='Test build · Android 11+', channel='stable',
+         pattern=r'^RidersRebuilt-Android-NoPC-32bit-v[0-9]+(?:\.[0-9]+){2}\.zip$', fallback='RidersRebuilt-Android-NoPC-32bit-v0.13.5.zip',
+         needs='For 32-bit ARM phones with Vulkan. Some PowerVR phones can stall when a race loads.',
+         guide='https://github.com/teclilla18/sonic-riders-recomp/issues/45', guide_label='32-bit Android compatibility and known issues', icon='phone'),
     dict(id='linux', online=True, name='Linux / Steam Deck', sub='x86_64 · test version', channel='stable',
          pattern=r'Linux-Setup.*\.zip$', fallback='SonicRiders-Linux-Setup-v0.8.7.zip',
          needs='Builds on the Linux machine or Steam Deck itself. No Windows needed.',
@@ -457,9 +461,16 @@ def build():
     data = load_guide_data()
     for native in (False, True):
         g = data.guide(native)
+        platform = next(p for p in PLATFORMS if p['id'] == g['mode'])
+        release, archive = find_asset(snap['releases'], platform)
+        body = booklet(g)
+        if archive:
+            # The vendored booklet is also used by main, where it carries a fixed release.
+            body = body.replace(E(g['download']), E(archive['url'])).replace(E(g['release']), E(release['url']))
+            body = body.replace(E(g['version']), E(release['tag']))
         meta = dict(title=f'{g["platform"]} installation booklet', nav='guides',
                     description=f'Illustrated, beginner-friendly installation booklet for Sonic Riders on {g["platform"]} (Riders Rebuilt) ({g["edition"]}).')
-        (ROOT / f'install-{g["mode"]}.html').write_text(render(f'install-{g["mode"]}.html', booklet(g), meta, partials),
+        (ROOT / f'install-{g["mode"]}.html').write_text(render(f'install-{g["mode"]}.html', body, meta, partials),
                                                        encoding='utf-8', newline='\n')
     for old, new in REDIRECTS.items():
         (ROOT / old).write_text(
