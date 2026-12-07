@@ -759,9 +759,12 @@ void shoes_card_text(uint32_t gear, uint32_t* text) {
 static uint32_t g_atk_victim, g_atk_frames;
 /* Super Shadow with the flight option flies through rivals like Super Sonic instead of stopping in his attack (user,
  * 2026-12-06), while he has rings (out of rings he is plain Shadow on his skates). */
+static int shadow_pass_through(uint32_t racer) {
+    return super_shadow_racer(racer) && settings_super_flight() && ld32(racer + 0xB98u) > 0;
+}
+
 static int pass_through_racer(uint32_t racer) {
-    return shoes_racer_on(racer) ||
-           (super_shadow_racer(racer) && settings_super_flight() && ld32(racer + 0xB98u) > 0);
+    return shoes_racer_on(racer) || shadow_pass_through(racer);
 }
 
 uint32_t shoes_attack_pass(uint32_t racer, uint32_t flag) {
@@ -770,17 +773,20 @@ uint32_t shoes_attack_pass(uint32_t racer, uint32_t flag) {
     return 1u;
 }
 
-/* The rival's reaction comes from the attack entry the game stores on it (+0xF40): the Shoes' own type (a skate entry)
- * is a stopping attack whose knockdown waits on the attacker's attack animation, so a pass-through left the rival
- * untouched (user, 2026-12-05). The Shoes use the entry of the attack type that passes through at every level (Super
- * Sonic's kind), found in the table by that property, at the racer's level. Entry = table + type x 0x9C + level x 0x34;
- * type = byte 81A17304[racer x 2 + 1]. */
+/* The rival's reaction uses the entry stored at +0xF40. For flying Shadow, use the same skate attack
+ * reaction as the Shoes (type 0). The separate branch hook keeps the attacker's pass-through. */
+#define SKATE_ATTACK_TABLE 0x819E73E4u
+#define ATTACK_LEVEL_SIZE 0x34u
 /* The rival's knockdown (state 22) lasts while its attacker is in the stopping attack (state 21, its target link
  * +0xF3C set) or while the rival's own hold flag +0x8DA is set; 818C8868 ends it otherwise. A pass-through attacker
  * never enters state 21, so the knockdown ended on the next frame (user, 2026-12-05: the Shoes' boost went through
  * rivals without hurting them). For a hit by the Shoes the knockdown is held for the length of a stopping attack. */
 #define SHOES_KNOCK_STEPS 56
 static uint32_t g_knock_victim[8], g_knock_attacker[8], g_knock_until[8];
+static int knock_matches(uint32_t seat, uint32_t victim, uint32_t attacker) {
+    return seat < 8 && g_knock_victim[seat] == victim && g_knock_attacker[seat] == attacker;
+}
+
 uint32_t shoes_attack_entry(uint32_t racer, uint32_t victim, uint32_t entry) {
     if (getenv("SR_ATKLOG")) {
         rt_log("[atklog] attack by %08X (state %u) on %08X (state %u): entry %08X pass %u", racer, ld8(racer + 0x1034), victim,
@@ -788,20 +794,32 @@ uint32_t shoes_attack_entry(uint32_t racer, uint32_t victim, uint32_t entry) {
         g_atk_victim = victim;
         g_atk_frames = 90;
     }
-    if (!pass_through_racer(racer)) return entry;
-    uint32_t v = (victim - GAME_PLAYERS) / 0x1080u;
+    uint32_t v = (victim - GAME_PLAYERS) / GAME_PLAYER_SIZE;
+    int shadow = shadow_pass_through(racer);
+    if (!shadow && !shoes_racer_on(racer)) {
+        if (knock_matches(v, victim, racer)) g_knock_victim[v] = 0;
+        return entry;
+    }
     if (v < 8) {
         g_knock_victim[v] = victim;
         g_knock_attacker[v] = racer;
         g_knock_until[v] = g_frames + SHOES_KNOCK_STEPS;
     }
-    return entry;
+    if (!shadow) return entry;
+    uint32_t level = ld8(racer + 0x102Eu);
+    return SKATE_ATTACK_TABLE + level * ATTACK_LEVEL_SIZE;
+}
+
+uint32_t shoes_knock_type(uint32_t victim, uint32_t type) {
+    uint32_t v = (victim - GAME_PLAYERS) / GAME_PLAYER_SIZE;
+    uint32_t attacker = ld32(victim + 0xF38u);
+    return knock_matches(v, victim, attacker) && super_shadow_racer(attacker) ? 0u : type;
 }
 
 /* patches.txt 818C8918 (before): r4 = this, 0 keeps the knockdown going */
 uint32_t shoes_knock_hold(uint32_t victim, uint32_t attacker, uint32_t keep_flag) {
-    uint32_t v = (victim - GAME_PLAYERS) / 0x1080u;
-    if (v >= 8 || g_knock_victim[v] != victim || g_knock_attacker[v] != attacker) return keep_flag;
+    uint32_t v = (victim - GAME_PLAYERS) / GAME_PLAYER_SIZE;
+    if (!knock_matches(v, victim, attacker)) return keep_flag;
     if ((int32_t)(g_knock_until[v] - g_frames) <= 0) { g_knock_victim[v] = 0; return keep_flag; }
     return 0;
 }

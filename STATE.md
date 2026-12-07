@@ -16,7 +16,9 @@ The signed v0.12.1 64-bit Android No-PC installer and separate 32-bit PowerVR te
 
 ## Next tests and open work
 
-- Chaos Emerald starts offline with 50 rings. Windows Metal City verified Super Shadow in Balanced and Limit Break, and the synthetic gameplay test verified both riders plus the regular gear and legacy rules controls. The pass-through knockdown still needs a collision reproduction.
+- Chaos Emerald starts offline with 50 rings. Windows Metal City verified Super Shadow in Balanced and Limit Break, and the synthetic gameplay test verified both riders plus the regular gear and legacy rules controls.
+
+- A flying Super Shadow boost knocked down two CPU racers on the Windows Metal City replay while keeping the boost active. With flight off, the control retained the native stopping attack.
 
 - The Super Shadow skate renderer uses the active animation bank to map the board clock to the full skate stride. Windows zero-ring tests reached 119–129 km/h and matched the control’s complete racer state at four sampled frames. The Limit Break stat test confirms both Chaos Emerald riders use the same base, Lv. 4, and Lv. 5 targets.
 
