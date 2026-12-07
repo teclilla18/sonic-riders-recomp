@@ -902,10 +902,11 @@ static unsigned shadow_swatch(const GxVertex* v, const uint8_t* bind, int rigid)
         return y < 0.89f ? SHADOW_APRICOT_Y : 0;
     }
     if (!(t >= SHADOW_FUR_Y && t < SHADOW_FUR_Y + SHADOW_SWATCH_SIZE)) return 0;
-    if (!rigid) return y < 0.30f ? SHADOW_CHARCOAL_Y : 0;  /* shoe panels */
     float x = fabsf(rdf(bind)), z = fabsf(rdf(bind + 8));
-    if (x > 0.30f && y > 0.64f && y < 0.81f && z < 0.10f)
-        return SHADOW_CHARCOAL_Y;  /* outer ends of the arms, inside the red cuff trim */
+    /* outer ends of the arms, inside the red cuff trim: separate rigid pieces on the board model, part of the
+     * skinned mesh on the skates model (2026-12-06), so checked for both */
+    if (x > 0.30f && y > 0.64f && y < 0.81f && z < 0.10f) return SHADOW_CHARCOAL_Y;
+    if (!rigid) return y < 0.30f ? SHADOW_CHARCOAL_Y : 0;  /* shoe panels */
     return 0;
 }
 
