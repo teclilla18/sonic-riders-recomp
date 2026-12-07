@@ -1448,6 +1448,14 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
         rt_log("[rrrun] step %u (VI field %u): state %u -> %u, animation %u -> %u, %.0f km/h%s", step, vi_field_count(),
                st->last_state, rstate, st->last_anim, anim, kmh, native_skate_pose ? " (native skate pose)" : "");
     drift_load();
+    /* the drift pose needs L or R held (any pressure), not only a turn: the game's left/right bits (+0xA28 0x1/0x2)
+     * are also set by steering alone */
+    int drift_trigger = 0;
+    if (!sk->menu && sk->index >= 0 && sk->index < 4) {
+        GcPad dp;
+        input_get_pad((int)sk->index, &dp);
+        drift_trigger = (dp.buttons & 0x60) != 0 || dp.trig_l > 10 || dp.trig_r > 10;
+    }
     int ball_ok = 0;
     if (shoes && !sk->menu && sk->index == 0 && dsteps) {  /* A released (the jump) just now */
         GcPad pad;
@@ -1460,7 +1468,7 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
     }
     for (uint32_t s = 0; s < dsteps; s++) {
         air_step(st, rstate, anim, !shoes, ball_ok);
-        if (!sk->menu && g_drift.ok) drift_step(st, rstate, ld32(sk->racer + R_FLAGS));
+        if (!sk->menu && g_drift.ok) drift_step(st, rstate, drift_trigger ? ld32(sk->racer + R_FLAGS) : 0u);
         st->skate_pose_w = native_skate_pose ? fminf(st->skate_pose_w + 0.20f, 1.0f) :
                                                fmaxf(st->skate_pose_w - 0.125f, 0.0f);
         st->sprint += (sprint_target - st->sprint) * 0.12f;
