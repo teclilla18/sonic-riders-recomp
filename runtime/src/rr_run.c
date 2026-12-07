@@ -910,11 +910,24 @@ static int shadow_card_pose(const RrSkel* sk, RrPose* p) {
             for (int k = 0; k < 3; k++) P[i][k] = sk->rest[i][k][3] + g_card.e[i][k];
             /* the root (Joint 0) is the presentation handle: turning or moving it in Blender turns or moves him on
              * the card around the game's own placement */
-            float q[4], t[3];
-            rr_q_mul(q, g_card.q[i], p->q[i]);
+            /* game root G * rest R0 = its local now; the authored turn D0 is applied inside it: G * D0 * R0
+             * (local = q_game * R0^-1 * D0 * R0), so the card's own tilt keeps its axis */
+            float r0[4], r0i[4], a[4], b[4], q[4], g[4], e[3];
+            rr_q_from_m(r0, sk->rest[i]);
+            memcpy(r0i, (float[4]){-r0[0], -r0[1], -r0[2], r0[3]}, sizeof r0i);
+            /* The card turn is fixed here (user, 2026-12-06: -20 degrees about the vertical axis, picked from captures):
+             * Blender's front view is not the game's card camera, so Joint 0's rotation in the .blend is not used.
+             * SR_CARD_YAW=<degrees> overrides it for testing. */
+            const char* yaw = getenv("SR_CARD_YAW");
+            float h = (yaw ? (float)atof(yaw) : -20.0f) * (PI_F / 360.0f);
+            float d0[4] = {0, sinf(h), 0, cosf(h)};
+            rr_q_mul(a, r0i, d0);
+            rr_q_mul(b, a, r0);
+            rr_q_mul(q, p->q[i], b);
             rr_q_norm(q);
-            rr_q_rotate(t, g_card.q[i], p->t[i]);
-            for (int k = 0; k < 3; k++) p->t[i][k] = t[k] + g_card.e[i][k];
+            rr_q_mul(g, p->q[i], r0i);
+            rr_q_rotate(e, g, g_card.e[i]);
+            for (int k = 0; k < 3; k++) p->t[i][k] += e[k];
             memcpy(p->q[i], q, sizeof q);
             continue;
         }
