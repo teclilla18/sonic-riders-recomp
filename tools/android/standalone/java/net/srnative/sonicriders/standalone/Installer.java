@@ -134,12 +134,12 @@ final class Installer {
     String compatibility() {
         if (arm32 ? !Arrays.asList(Build.SUPPORTED_32_BIT_ABIS).contains("armeabi-v7a")
                   : !Arrays.asList(Build.SUPPORTED_64_BIT_ABIS).contains("arm64-v8a"))
-            return arm32 ? "This version of Riders Rebuilt is for 32-bit ARM phones."
-                         : "Riders Rebuilt requires a 64-bit ARM device.";
+            return arm32 ? "This version of Sonic Riders is for 32-bit ARM phones."
+                         : "Sonic Riders requires a 64-bit ARM device.";
         if (Os.sysconf(OsConstants._SC_PAGESIZE) != 4096)
             return "This build requires 4 KB memory pages. A 16 KB build is not available yet.";
         if (!context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION, 0x401000))
-            return "Riders Rebuilt requires a device with Vulkan 1.1 support.";
+            return "Sonic Riders requires a device with Vulkan 1.1 support.";
         return "";
     }
 
@@ -339,7 +339,7 @@ final class Installer {
             }
         }
         long elapsed = preferences.getLong("elapsed", -1);
-        return "Riders Rebuilt · " + version
+        return "Sonic Riders · " + version
             + "\n" + Build.MODEL + " · Android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")"
             + "\n" + Os.sysconf(OsConstants._SC_PAGESIZE) + "-byte pages · "
             + (context.getFilesDir().getUsableSpace() / (1024 * 1024)) + " MiB free"

@@ -3120,3 +3120,7 @@ The sprint now holds the sole flat through mid-stance and tucks the recovering h
   "R+" lettermark (the fan icon was left out over an unverified redistribution license). Awaiting the user's choice.
 - Icon (user, same day): the No-PC APK now uses `setup/icon.png` like every other build; `write_release_icon`
   (the "R+" lettermark) removed from package_poc.py. Implemented, not built; check the S23 home screen after rebuild.
+- Same day (user): the no-PC app is named **Sonic Riders** (launcher label and setup/error texts in package_poc.py,
+  the standalone Java and build_on_phone.py). The user asked to remove the v0.13.0 NoPC 64/32-bit zips until the
+  fixed rebuild: this session may not edit releases (HTTP 403), so the user deletes them by hand. CHANGELOG top note,
+  ANDROID-NO-PC.md and both guides now point no-PC players to v0.12.1 for now.

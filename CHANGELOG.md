@@ -1,5 +1,10 @@
 # Changelog
 
+> ⚠️ **Android No-PC v0.13.0 downloads removed (2026-12-07).** The no-PC zips (64-bit and 32-bit) were taken
+> down because of a bug: Sonic's Shoes didn't show up in them. They will be released again later with the fix.
+> Until then, the [v0.12.1 no-PC download](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.12.1)
+> still works (no Shoes or Super Shadow). Windows, Switch, Switch 2, Linux and Android with a PC are not affected.
+
 ## v0.13.0 · Shoes and Shadow (2026-12-07)
 
 **Sonic's Shoes (new gear for Sonic, offline races)**
@@ -22,6 +27,7 @@
 - Look around with the right stick during the countdown and the race. Push it the way you want to look; let go and the camera eases back.
 
 **Also new**
+- The no-PC Android app is now called **Sonic Riders** and uses the same icon as the other builds (in the re-released no-PC zips).
 - Chaos Emerald riders start offline races with 50 rings.
 - Changing the screen mode while a gear card is showing no longer makes characters look thin.
 - Super Shadow's skates and the Shoes gear-select run are made from your own disc the first time they are needed. Nothing to set up.

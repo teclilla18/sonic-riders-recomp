@@ -20,7 +20,7 @@ The signed v0.12.1 64-bit Android No-PC installer and separate 32-bit PowerVR te
 
 ## Next tests and open work
 
-- **No-PC Android v0.13.0 has no Sonic's Shoes** (APK lacked moves.txt / imm.txt). Packaging fix on branch `claude/peaceful-davinci-i5b44k`; needs signed NoPC 64/32-bit rebuilds on the maintainer PC, an S23 check (`[shoes] ... added` + gear in game), then replace the release assets. The same rebuild switches the no-PC icon to `setup/icon.png` (user). Open: a save import from the PC-built app.
+- **No-PC Android v0.13.0 has no Sonic's Shoes** (APK lacked moves.txt / imm.txt). Packaging fix on branch `claude/peaceful-davinci-i5b44k`; needs signed NoPC 64/32-bit rebuilds on the maintainer PC, an S23 check (`[shoes] ... added` + gear in game), then replace the release assets. The same rebuild switches the no-PC icon to `setup/icon.png` and the name to Sonic Riders (user). The v0.13.0 NoPC zips are to be removed from the release by the user (sessions can't edit releases); docs point to v0.12.1 meanwhile. Open: a save import from the PC-built app.
 
 - Chaos Emerald starts offline with 50 rings. Windows Metal City verified Super Shadow in Balanced and Limit Break, and the synthetic gameplay test verified both riders plus the regular gear and legacy rules controls.
 
