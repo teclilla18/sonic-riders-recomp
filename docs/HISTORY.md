@@ -3096,3 +3096,12 @@ The sprint now holds the sole flat through mid-stance and tucks the recovering h
 ## 2026-12-07 - v0.13.0 · Shoes and Shadow release
 
 - Release commit da237db (codex/super-shadow 7e7aac4 plus origin/main; the Lv. 2 spin roll left out). Disc-derived sidecars are no longer needed: Super Shadow samples his 87 skate motions from the player's disc into memory, and the Shoes preview binds the authored deltas to the disc's PS00 skeleton (6b7a65b). Windows fresh runs matched the reference captures byte for byte [confirmed, PC]. Seven targets built; cold Sandbox PC and PC-assisted Android passed on both paths [confirmed]. Physical Switch, Switch 2 and Android gameplay not run [uncertain]. Drift pose only while L or R is held (7e7aac4, PC A/B captures, user confirmed). Credits: brianuuuSonic's Unleashed Drift (README).
+
+## 2026-12-07 · Docs: how to get Sonic's Shoes on Android No-PC
+
+- Problem: an S23 No-PC player found no instructions for "applying" Sonic's Shoes. Cause [confirmed]: the Shoes
+  are built into v0.13.0 (no separate mod), but `docs/ANDROID-NO-PC.md` still linked the v0.12.1 APK and never
+  said how to pick the gear; the install/update guide blurbs described it without saying how to select it.
+- Fix: ANDROID-NO-PC.md now links v0.13.0 and has a "Sonic's Shoes and Super Shadow" section (update + Build
+  update, offline race, pick Sonic and scroll to Sonic's Shoes, Super Shadow steps). Guide blurbs gained "nothing
+  to install, pick Sonic, then scroll to Sonic's Shoes". Docs only; the hosted guide artifacts are not republished yet.
