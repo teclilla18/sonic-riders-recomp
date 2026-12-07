@@ -220,6 +220,12 @@ the standard race skinning path. Only the display pose blends. The director's ph
 18-step ease-in, holds the keyframe, and starts a 14-step ease-out at GO. The feature keeps its
 offline-only Shoes policy. `SR_RRRUN_LOG=2` logs blend boundaries. Right-stick look uses the same race director phase to leave the stage flyby alone.
 
+## Supplied boost auras
+
+Windows loads `sonic-shoes-boost-aura.glb` for the Shoes and `super-boost-aura.glb` for both Super riders.
+The renderer gives the two layers independent opacity and uses counter-travelling waves to deform the shell and
+shift its texture coordinates. The two local files remain optional.
+
 ## Native Super Shadow flight
 
 Super Sonic's Chaos Emerald flight chooses animation ID 34 at the three native

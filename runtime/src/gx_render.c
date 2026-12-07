@@ -1254,7 +1254,7 @@ static int draw_shoes_aura(const uint32_t* transform, uint32_t step, int gold) {
     f->idx = grow(f->idx, &f->cap_idx, f->nidx + total, sizeof *f->idx);
     uint32_t first = f->nidx;
     for (int layer = 0; layer < LAYERS; ++layer) {
-        const float lscale = layer ? 1.10f : 1.0f, lalpha = layer ? 0.45f : 1.0f, lphase = layer ? 2.1f : 0.0f;
+        const float lscale = layer ? 1.10f : 1.0f, lalpha = layer ? 0.32f : 0.78f, lphase = layer ? 2.1f : 0.0f;
         /* whole-shell flicker: a few incommensurate waves, never fully off */
         const float flick = 0.80f + 0.12f * sinf(ts * 0.91f + lphase) + 0.08f * sinf(ts * 2.37f + 1.3f * lphase);
         for (uint32_t i = 0; i < aura.count; ++i) {
@@ -1266,18 +1266,19 @@ static int draw_shoes_aura(const uint32_t* transform, uint32_t step, int gold) {
             const float along = (source->pos[2] - zmin) / zspan;  /* 0 at the tail, 1 at the nose */
             const float ang = atan2f(y, x);
             /* ripples travelling nose -> tail, twisting a little around the body */
-            const float wave = sinf(ts * 0.55f + along * 9.0f + ang * 3.0f + lphase);
-            const float swell = 1.0f + (0.05f + 0.06f * (1.0f - along)) * wave;
+            const float wave = sinf(ts * 0.67f + along * 9.0f + ang * 3.0f + lphase);
+            const float sweep = sinf(ts * 0.31f - along * 15.0f - ang * 2.0f + lphase);
+            const float swell = 1.0f + (0.07f + 0.08f * (1.0f - along)) * wave + 0.035f * sweep;
             /* the tail streams back and stretches with the rhythm */
-            const float stretch = 1.0f + 0.10f * (1.0f - along) * (0.5f + 0.5f * sinf(ts * 0.37f + lphase));
+            const float stretch = 1.0f + 0.16f * (1.0f - along) * (0.5f + 0.5f * sinf(ts * 0.43f + lphase));
             const float scale = 0.72f * open * lscale;
             vertex->pos[0] = x * swell * scale;
             vertex->pos[1] = AURA_CY + y * swell * scale;
             vertex->pos[2] = AURA_FWD * ((z < 0.0f ? z * stretch : z) * scale + 0.2f);
             memcpy(vertex->tex[0], source->uv, sizeof source->uv);
-            vertex->tex[0][0] += layer ? 0.004f * sinf(ts * 0.8f) : 0.0f;
-            float a = lalpha * flick * (0.82f + 0.18f * wave) + 0.6f * burst;
-            vertex->col[0][0] = vertex->col[0][1] = vertex->col[0][2] = 1.0f;
+            vertex->tex[0][0] += (layer ? 0.013f : 0.008f) * sweep;
+            float a = lalpha * flick * (0.78f + 0.15f * wave + 0.07f * sweep) + 0.26f * burst;
+            vertex->col[0][0] = vertex->col[0][1] = vertex->col[0][2] = 0.84f;
             vertex->col[0][3] = a < 0.0f ? 0.0f : a > 1.0f ? 1.0f : a;
         }
     }

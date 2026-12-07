@@ -24,6 +24,8 @@ The signed v0.12.1 64-bit Android No-PC installer and separate 32-bit PowerVR te
 
 - Super Shadow's skate renderer adds a six-step blend for abrupt clip changes that have no native blend. The Windows Metal City ramp used the same trick request sequence as Shadow on his normal skates. Wider trick and course coverage remains open.
 
+- Windows Metal City captures show the softer supplied boost auras on Sonic's Shoes, Super Sonic, and Super Shadow. The local GLBs are loaded by the same entry points.
+
 - The Windows offline Shoes test uses the native skate pose on grind rails and automatic trails. The optional local GLB aura rendered during the Metal City launch boost. Check the rail and trail transitions in a hands-on race.
 
 - The offline Shoes camera now uses right-stick look during the countdown and race. The stage intro keeps the director's camera. The Y preset cycle and numbered presets were removed.

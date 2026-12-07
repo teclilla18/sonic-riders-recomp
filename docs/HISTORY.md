@@ -3088,3 +3088,7 @@ The sprint now holds the sole flat through mid-stance and tucks the recovering h
 ## 2026-12-06 - Super Shadow skate blend
 
 - Bridged abrupt changes in the native skate clip with a short local-pose blend. The Windows Metal City ramp requested clips 73, 11, 73, and 13 on both normal Shadow's skate gear and Chaos Emerald. The candidate and previous flight replay matched all 503 shared gameplay trace entries. [confirmed, Windows]
+
+## 2026-12-06 - Supplied boost-aura tuning
+
+- Lowered brightness and opacity on both supplied boost shells. Added a counter-travelling wave and stronger tail motion. Metal City captures at the user's Fit settings show the effect on Super Shadow, Super Sonic, and Sonic's Shoes. [confirmed, Windows]
