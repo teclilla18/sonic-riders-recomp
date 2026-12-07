@@ -330,7 +330,8 @@ static int read_game(int ri, uint32_t obj) {
  * skate clip with the same number, mapped by phase: how far the game's clock is through the board motion picks the
  * same point of the skate motion, so clips of different lengths no longer stall at their end (the choppy look).
  * Samples are interpolated, and the game's own blend between two clips (+0x77C) is kept. */
-enum { SKATE_NODES = 71, SKATE_CLIPS = 87, SKATE_SIGNATURE = 3738174205u, MOTION_TABLE = 0x81A09A24u };
+enum { SKATE_NODES = 71, SKATE_CLIPS = 87, SKATE_SIGNATURE = 3738174205u };
+enum { MOTION_TABLE = 0x81A09224u, MOTION_BANK_SIZE = 0x800u };
 static float* g_skate_clip[SKATE_CLIPS];
 static unsigned g_skate_samples[SKATE_CLIPS];
 
@@ -368,7 +369,11 @@ static float skate_position(uint32_t racer, unsigned clip, float frame) {
     unsigned n = g_skate_samples[clip];
     if (!isfinite(frame)) return 0;
     unsigned slot = ld16(racer + 12u + 2u * clip);
-    uint32_t motion = slot < 512 ? ld32(MOTION_TABLE + 4u * slot) : 0;
+    /* The native clock resolves slots in the racer's live bank (+0xBE). The baked skates are bank 1,
+     * while the Chaos Emerald clock is normally bank 0. */
+    unsigned bank = ld8(racer + 0xBEu);
+    uint32_t motion = slot < MOTION_BANK_SIZE / 4u
+        ? ld32(MOTION_TABLE + MOTION_BANK_SIZE * bank + 4u * slot) : 0;
     if (motion >= 0x80000000u && motion < 0x81800000u - 24) {
         float s = ldf32(motion + 4), e = ldf32(motion + 8);
         if (isfinite(s) && isfinite(e) && e > s) {

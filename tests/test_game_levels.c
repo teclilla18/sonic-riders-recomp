@@ -67,6 +67,33 @@ static void emerald_starting_fuel(void) {
     assert(lv_starting_fuel(p, 33000) == 33000);
 }
 
+static void limit_break_super_progression(uint32_t character) {
+    const uint32_t p = player(0), block = 0x8DC;
+    lv_race_reset();
+    classic = 1;
+    st32(GAME_TOP_MODE, GAME_TOP_MODE_RACE);
+    st32(GAME_RACE_PHASE, 14);
+    st8(p + GAME_RACER_CHARACTER, character);
+    st8(p + GAME_RACER_GEAR, GAME_GEAR_CHAOS_EMERALD);
+    st8(p + 0xBC, 0);
+    stats(p, block, 182, 100, 250);
+    st32(p + block + OFF_COST, 20000);
+    const uint32_t rings[] = {199, 200, 299, 300, 199};
+    const int tier[] = {0, 1, 1, 2, 0};
+    const float top[] = {195, 220, 240};
+    const float drift[] = {110, 125, 140};
+    const float boost[] = {270, 300, 330};
+    for (unsigned i = 0; i < sizeof rings / sizeof *rings; i++) {
+        st32(p + 0xB98, rings[i]);
+        lv_racer_update(p);
+        assert(lv_tier(p) == tier[i]);
+        assert(ld32(p + block + OFF_COST) == 20000);
+        expect(p, block, OFF_TOP, top[tier[i]]);
+        expect(p, block, OFF_DRIFT, drift[tier[i]]);
+        expect(p, block, OFF_BOOST, boost[tier[i]]);
+    }
+}
+
 static void balanced_super_progression(uint32_t character) {
     const uint32_t p = player(0), block = 0x8DC;
     classic = 0;
@@ -342,6 +369,8 @@ int main(void) {
     online = 0;
     roster_progression();
     emerald_starting_fuel();
+    limit_break_super_progression(GAME_CHAR_SUPER_SONIC);
+    limit_break_super_progression(GAME_CHAR_SHADOW);
     balanced_super_progression(GAME_CHAR_SUPER_SONIC);
     balanced_super_progression(GAME_CHAR_SHADOW);
     shadow_held_boost();

@@ -3075,3 +3075,8 @@ The sprint now holds the sole flat through mid-stance and tucks the recovering h
 ## 2026-12-06 - Chaos Emerald starting rings
 
 - Set the starting fuel for offline Chaos Emerald riders in the native stat constructor. The replay header records the new rule to preserve earlier recordings. Super Shadow entered Metal City's countdown with 50 rings in both Balanced and Limit Break. The synthetic test also covers Super Sonic, non-Emerald gear, and the original 30-ring rule. [confirmed, Windows]
+
+## 2026-12-06 - Super Shadow skate timing and Limit Break checks
+
+- The skate renderer now scales by the board clip's duration from the racer's active bank. Black Shadow used state 25 at 119–129 km/h in the Windows Metal City test. The control and fix matched the entire racer state at four sampled frames. [confirmed, Windows]
+- Super Shadow and Super Sonic both pass the same Limit Break tests for speed, drift, boost, cost, and tier thresholds. Super Shadow also reached the Lv. 5 boost target of 330 km/h in the Metal City test. [confirmed, Windows]

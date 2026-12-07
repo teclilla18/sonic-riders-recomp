@@ -18,6 +18,8 @@ The signed v0.12.1 64-bit Android No-PC installer and separate 32-bit PowerVR te
 
 - Chaos Emerald starts offline with 50 rings. Windows Metal City verified Super Shadow in Balanced and Limit Break, and the synthetic gameplay test verified both riders plus the regular gear and legacy rules controls. The pass-through knockdown still needs a collision reproduction.
 
+- The Super Shadow skate renderer uses the active animation bank to map the board clock to the full skate stride. Windows zero-ring tests reached 119–129 km/h and matched the control’s complete racer state at four sampled frames. The Limit Break stat test confirms both Chaos Emerald riders use the same base, Lv. 4, and Lv. 5 targets.
+
 - The Windows offline Shoes test uses the native skate pose on grind rails and automatic trails. The optional local GLB aura rendered during the Metal City launch boost. Check the rail and trail transitions in a hands-on race.
 
 - The offline Shoes camera now uses right-stick look during the countdown and race. The stage intro keeps the director's camera. The Y preset cycle and numbered presets were removed.
