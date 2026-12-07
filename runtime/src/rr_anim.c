@@ -755,6 +755,19 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
             }
         gx_entry_preview(seat_tag | GX_ENTRY_PREVIEW_PLACED);
     }
+    if (shadow && n == 71) {
+        /* Hand shape joints: the card motion moves the shapes it hides anywhere, so every shape joint is placed where
+         * the game puts its shown default shape (joint 36 / 46) relative to the wrist, on our wrist. */
+        static const int shown[2] = {36, 46};
+        for (int side = 0; side < 2; side++) {
+            int d = shown[side], par = g_nodes.parent[d];
+            Mtx inv, rel;
+            if (par < 0 || !m_inv(inv, g_gw[par])) continue;
+            m_mul(rel, inv, g_gw[d]);
+            for (int i = d - 2; i <= d + 3; i++)
+                if (g_nodes.parent[i] == par) m_mul(g_mw[i], g_mw[par], rel);
+        }
+    }
     memcpy(g_entry_prev[player], g_mw, sizeof(Mtx) * (size_t)n);
     g_entry_prev_n[player] = n;
     for (int i = 0; i < n; i++)

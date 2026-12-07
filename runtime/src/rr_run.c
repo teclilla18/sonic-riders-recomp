@@ -908,6 +908,14 @@ static int shadow_card_pose(const RrSkel* sk, RrPose* p) {
         rr_q_norm(T[i]);
         if (par < 0) {
             for (int k = 0; k < 3; k++) P[i][k] = sk->rest[i][k][3] + g_card.e[i][k];
+            /* the root (Joint 0) is the presentation handle: turning or moving it in Blender turns or moves him on
+             * the card around the game's own placement */
+            float q[4], t[3];
+            rr_q_mul(q, g_card.q[i], p->q[i]);
+            rr_q_norm(q);
+            rr_q_rotate(t, g_card.q[i], p->t[i]);
+            for (int k = 0; k < 3; k++) p->t[i][k] = t[k] + g_card.e[i][k];
+            memcpy(p->q[i], q, sizeof q);
             continue;
         }
         float d[3], r[3];
