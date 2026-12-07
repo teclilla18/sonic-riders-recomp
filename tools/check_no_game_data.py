@@ -49,7 +49,7 @@ HOME_OK = re.compile(r"(?i)(users[\\/](?:<[^>]+>|(?:you|name|username|me|public)
 # maintainer's own art (not from the game), exactly these files with exactly this content. A new or changed
 # picture is refused until its SHA-1 is put here. The temporary art notices are also listed by exact hash.
 OWN_ART = {
-    "docs/images/v0.13.0/shoes-and-shadow.jpg": "8f0dd0eb8c2a19e161ff2bb77015c778b60bf59d",  # Maintainer's own gameplay screenshots, collage approved for v0.13.0
+    "docs/images/v0.13.0/shoes-and-shadow.jpg": "1bc83ae14a7b61495234763f7413852fe4cc6eeb",  # Maintainer's own gameplay screenshots, collage approved for v0.13.0
     "docs/images/v0.11.0/riders-online-crossplay.jpg": "5396d6ed51e5203ba9f9e6511807f8559c1f8ab7",  # Maintainer's Canva artwork (v0.11.0 Riders Online Crossplay release banner), supplied 2026-12-01
     "docs/images/v0.10.0/online-crossplay.jpg": "f129cedbdcb85a73034e8369a40d640181d00cb0",  # Maintainer's Canva artwork (v0.10.0 Online Crossplay) using their gameplay capture
     "docs/images/v0.9.0/riders-rebuilt-overview.jpg": "367159e2206ec59ffcba9181a18b0c29b865df58",  # Maintainer's Canva artwork using their gameplay capture
