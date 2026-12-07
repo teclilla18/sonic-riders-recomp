@@ -6,6 +6,7 @@
 <p align="center">Looking for someone to race? Say hello, choose <b>Looking for a race</b>, and meet in an open room in-game.</p>
 <p align="center"><a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.13.0"><b>Download v0.13.0 · Shoes and Shadow</b></a></p>
 <p align="center">New: <b>Sonic's Shoes</b> (run on foot, Unleashed-style drifting) and <b>Super Shadow</b> on the Chaos Emerald.</p>
+<p align="center"><a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.13.0"><img src="docs/images/v0.13.0/shoes-and-shadow.jpg" width="70%" alt="Sonic's Shoes and Super Shadow in v0.13.0"></a></p>
 
 <p align="center">
   <a href="#status"><img src="docs/images/progress-bar.svg" width="100%" alt="Road to v1.0: 83% done"></a>

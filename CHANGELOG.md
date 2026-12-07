@@ -16,6 +16,7 @@
 - He turns gold, skates on his own model, flies with the flight option on, and turns black when his rings run out.
 - His boost passes through rivals and knocks them down. Limit Break gives him the same numbers as Super Sonic.
 - He has his own gear-select pose and a gold boost aura.
+- Known issue: his animations are still buggy and are being worked on.
 
 **Camera control (offline races)**
 - Look around with the right stick during the countdown and the race. Push it the way you want to look; let go and the camera eases back.
