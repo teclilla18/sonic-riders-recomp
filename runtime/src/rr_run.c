@@ -69,6 +69,9 @@ typedef struct {
     int a_held, ball;
     uint32_t a_release_age;
     float ball_t, unroll;
+    /* drift: side 1 left / 2 right (0 none), phase 0 start / 1 loop / 2 end, clip time, blend weight */
+    int drift_side, drift_phase;
+    float drift_t, drift_w;
 } RunState;
 
 static const uint32_t R_STATE = 0x1034u, R_ANIM = 0x764u;
@@ -671,6 +674,131 @@ static void air_pose(Rig* g, RunState* st, float pelvis_rest, float side_sign_a,
         aim(g, h0, h0 + 1, dt, NULL);
         aim(g, h0 + 1, h0 + 2, ds, NULL);
         rest_with(g, h0 + 2, NULL);  /* in the air the shoe follows the shin through the trick */
+        rest_with(g, h0 + 3, NULL);
+        rest_with(g, h0 + 4, NULL);
+    }
+}
+
+/* ---- Drift (user, 2026-12-06): a supplied drift animation, played while the game says the racer drifts (racer
+ * +0xA28 bit 0x1 = drifting left, 0x2 = right, whichever trigger; PC RAM samples 2026-12-06). The local file
+ * sonic-drift.rrdrift (never in the repo) is made by a converter from an animation the player supplies: six clips
+ * (left start / loop / end, right start / loop / end), per frame the hips position (in hip heights), eight world
+ * rotations relative to the source rest pose (hips, spine, chest, head, shoulder and hand per side) and ten limb
+ * directions (upper arm, forearm per side; thigh, shin, foot per side), model space +Y up, +Z forward, +X the
+ * left side. Without the file nothing changes. ---- */
+enum { DRIFT_CLIPS = 6, DRIFT_F = 3 + 4 * 8 + 3 * 10 };
+static struct { int tried, ok, n[DRIFT_CLIPS]; float fps[DRIFT_CLIPS]; float* d[DRIFT_CLIPS]; } g_drift;
+static void drift_load(void) {
+    if (g_drift.tried) return;
+    g_drift.tried = 1;
+    FILE* f = fopen("sonic-drift.rrdrift", "rb");
+    if (!f) return;
+    char magic[4];
+    uint32_t clips = 0, per = 0;
+    int ok = fread(magic, 1, 4, f) == 4 && !memcmp(magic, "RDR1", 4) && fread(&clips, 4, 1, f) == 1 &&
+             fread(&per, 4, 1, f) == 1 && clips == DRIFT_CLIPS && per == DRIFT_F;
+    for (int c = 0; ok && c < DRIFT_CLIPS; c++) {
+        uint32_t n = 0;
+        ok = fread(&n, 4, 1, f) == 1 && fread(&g_drift.fps[c], 4, 1, f) == 1 && n > 0 && n < 4096 &&
+             g_drift.fps[c] > 1.0f && g_drift.fps[c] < 240.0f;
+        if (!ok) break;
+        g_drift.n[c] = (int)n;
+        g_drift.d[c] = malloc(sizeof(float) * DRIFT_F * n);
+        ok = g_drift.d[c] && fread(g_drift.d[c], sizeof(float) * DRIFT_F, n, f) == n;
+    }
+    fclose(f);
+    g_drift.ok = ok;
+    rt_log("[rrrun] drift animation %s (sonic-drift.rrdrift)", ok ? "loaded" : "not usable");
+}
+static float drift_len(int c) { return (float)g_drift.n[c] / g_drift.fps[c]; }
+/* per game step: side 1 left / 2 right, phase 0 start, 1 loop, 2 end */
+static void drift_step(RunState* st, uint32_t state, uint32_t flags) {
+    const float dt = 1.0f / 60.0f;
+    uint32_t side = state == 5 ? flags & 3u : 0u;
+    if (side == 3u) side = st->drift_side ? (uint32_t)st->drift_side : 1u;
+    if (side && (st->drift_side != (int)side || st->drift_phase == 2)) {
+        st->drift_side = (int)side;
+        st->drift_phase = 0;
+        st->drift_t = 0;
+    } else if (!side && st->drift_side && st->drift_phase != 2) {
+        st->drift_phase = 2;
+        st->drift_t = 0;
+    } else if (st->drift_side) {
+        st->drift_t += dt;
+        int c = (st->drift_side - 1) * 3 + st->drift_phase;
+        if (st->drift_phase == 0 && st->drift_t >= drift_len(c)) {
+            st->drift_t -= drift_len(c);
+            st->drift_phase = 1;
+        } else if (st->drift_phase == 1) {
+            st->drift_t = fmodf(st->drift_t, drift_len(c));
+        } else if (st->drift_phase == 2 && st->drift_t >= drift_len(c)) {
+            st->drift_side = 0;
+        }
+    }
+    float target = 0.0f;
+    if (st->drift_side) {
+        int c = (st->drift_side - 1) * 3 + 2;
+        target = st->drift_phase < 2 ? 1.0f : 1.0f - smooth01((st->drift_t - drift_len(c) * 0.6f) / (drift_len(c) * 0.4f));
+    }
+    st->drift_w += (target - st->drift_w) * (target > st->drift_w ? 0.35f : 0.25f);
+}
+static void drift_row(const RunState* st, float* out) {
+    int c = (st->drift_side ? st->drift_side - 1 : 0) * 3 + (st->drift_side ? st->drift_phase : 2);
+    int n = g_drift.n[c];
+    float x = (st->drift_side ? st->drift_t : drift_len(c)) * g_drift.fps[c];
+    int i = (int)x;
+    float u = x - (float)i;
+    int j = i + 1;
+    if (c % 3 == 1) { i %= n; j %= n; }
+    else { if (i > n - 1) i = n - 1; if (j > n - 1) j = n - 1; }
+    const float *a = g_drift.d[c] + DRIFT_F * i, *b = g_drift.d[c] + DRIFT_F * j;
+    for (int k = 0; k < 3; k++) out[k] = a[k] + (b[k] - a[k]) * u;
+    for (int q = 0; q < 8; q++) {
+        const float *qa = a + 3 + 4 * q, *qb = b + 3 + 4 * q;
+        float dot = qa[0] * qb[0] + qa[1] * qb[1] + qa[2] * qb[2] + qa[3] * qb[3], sg = dot < 0 ? -1.0f : 1.0f;
+        float* o = out + 3 + 4 * q;
+        for (int k = 0; k < 4; k++) o[k] = qa[k] + (sg * qb[k] - qa[k]) * u;
+        rr_q_norm(o);
+    }
+    for (int v = 0; v < 10; v++) {
+        const float *va = a + 35 + 3 * v, *vb = b + 35 + 3 * v;
+        float* o = out + 35 + 3 * v;
+        for (int k = 0; k < 3; k++) o[k] = va[k] + (vb[k] - va[k]) * u;
+        rr_norm3(o);
+    }
+}
+static void place_delta(Rig* g, int i, const float* d) {
+    float w[4];
+    rr_q_mul(w, d, g->rq[i]);
+    rr_q_norm(w);
+    place_world(g, i, w);
+}
+static void drift_pose(Rig* g, const float* r, float pelvis_rest, float side_sign_a, float hip_sign_a) {
+    RrPose* p = g->p;
+    const float *D = r + 3, *V = r + 35;
+    static const float q0[4] = {0, 0, 0, 1};
+    for (int k = 0; k < 3; k++) p->t[N_BODY][k] = r[k] * pelvis_rest - p->t[N_PELVIS][k];
+    place(g, N_BODY, q0);
+    place_delta(g, N_PELVIS, D);
+    rest_with(g, 5, NULL);
+    place_delta(g, N_SPINE1, D + 4);
+    place_delta(g, N_SPINE2, D + 8);
+    place_delta(g, N_CHEST, D + 8);
+    place_delta(g, N_HEAD, D + 12);
+    for (int a = 0; a < 2; a++) {
+        int c0 = a ? N_ARM_B : N_ARM_A, left = (a == 0) == (side_sign_a > 0);
+        place_delta(g, c0, D + (left ? 16 : 24));
+        aim(g, c0 + 1, c0 + 2, V + (left ? 0 : 6), NULL);
+        aim(g, c0 + 2, c0 + 3, V + (left ? 3 : 9), NULL);
+        place_delta(g, c0 + 3, D + (left ? 20 : 28));
+        for (int k = c0 + 4; k <= c0 + 9; k++) rest_with(g, k, NULL);
+    }
+    for (int l = 0; l < 2; l++) {
+        int h0 = l ? N_LEG_B : N_LEG_A, left = (l == 0) == (hip_sign_a > 0);
+        const float* v = V + (left ? 12 : 21);
+        aim(g, h0, h0 + 1, v, NULL);
+        aim(g, h0 + 1, h0 + 2, v + 3, NULL);
+        aim(g, h0 + 2, h0 + 3, v + 6, NULL);
         rest_with(g, h0 + 3, NULL);
         rest_with(g, h0 + 4, NULL);
     }
@@ -1319,6 +1447,7 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
     if (g_log >= 2 && sk->index == 0 && (rstate != st->last_state || anim != st->last_anim))
         rt_log("[rrrun] step %u (VI field %u): state %u -> %u, animation %u -> %u, %.0f km/h%s", step, vi_field_count(),
                st->last_state, rstate, st->last_anim, anim, kmh, native_skate_pose ? " (native skate pose)" : "");
+    drift_load();
     int ball_ok = 0;
     if (shoes && !sk->menu && sk->index == 0 && dsteps) {  /* A released (the jump) just now */
         GcPad pad;
@@ -1331,6 +1460,7 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
     }
     for (uint32_t s = 0; s < dsteps; s++) {
         air_step(st, rstate, anim, !shoes, ball_ok);
+        if (!sk->menu && g_drift.ok) drift_step(st, rstate, ld32(sk->racer + R_FLAGS));
         st->skate_pose_w = native_skate_pose ? fminf(st->skate_pose_w + 0.20f, 1.0f) :
                                                fmaxf(st->skate_pose_w - 0.125f, 0.0f);
         st->sprint += (sprint_target - st->sprint) * 0.12f;
@@ -1669,6 +1799,20 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
         float sh = g.rp[N_LEG_A][0] >= 0 ? 1.0f : -1.0f;
         air_pose(&g, st, pelvis_rest, sa, sh);
         float w = smooth01(st->air_w);
+        for (int i = 0; i < sk->n; i++) rr_q_slerp(p->q[i], rq[i], p->q[i], w);
+        v3lerp(p->t[N_BODY], bt, p->t[N_BODY], w);
+        p->s[N_GEAR][0] = p->s[N_GEAR][1] = p->s[N_GEAR][2] = 0.0f;
+    }
+    if (!sk->menu && g_drift.ok && st->drift_w > 0.002f) {
+        static float rq[RR_MAX_NODES][4], bt[3];
+        float row[DRIFT_F];
+        memcpy(rq, p->q, sizeof(float) * 4 * sk->n);
+        memcpy(bt, p->t[N_BODY], 12);
+        float sa = g.rp[N_ARM_A + 1][0] - g.rp[N_CHEST][0] >= 0 ? 1.0f : -1.0f;
+        float sh = g.rp[N_LEG_A][0] >= 0 ? 1.0f : -1.0f;
+        drift_row(st, row);
+        drift_pose(&g, row, pelvis_rest, sa, sh);
+        float w = smooth01(st->drift_w);
         for (int i = 0; i < sk->n; i++) rr_q_slerp(p->q[i], rq[i], p->q[i], w);
         v3lerp(p->t[N_BODY], bt, p->t[N_BODY], w);
         p->s[N_GEAR][0] = p->s[N_GEAR][1] = p->s[N_GEAR][2] = 0.0f;
