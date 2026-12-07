@@ -9,9 +9,9 @@
 enum {
     FLIGHT_NODES = 71,
     FLIGHT_SAMPLES = 128,
-    SCRATCH_STATE = 0x81B3F000u,
-    SCRATCH_IN = 0x81B40000u,
-    SCRATCH_OUT = 0x81B86000u,
+    SCRATCH_STATE = 0x81B04000u,
+    SCRATCH_IN = 0x81B04100u,
+    SCRATCH_OUT = 0x81B52000u,
     SCRATCH_MODEL = 0x81BF8000u,
     SCRATCH_TRS = 0x81BFB000u,
     SCRATCH_STACK = 0x81BFFF00u,
@@ -26,6 +26,7 @@ static RrMtx flight_bind[FLIGHT_NODES], flight_local_bind[FLIGHT_NODES];
 void f_81959DB8(Cpu* c);
 void f_819594F4(Cpu* c);
 void f_80074164(Cpu* c);
+void f_80074D58(Cpu* c);
 
 static float flight_float(uint32_t addr) {
     uint32_t word = ld32(addr);
@@ -39,7 +40,7 @@ static uint32_t flight_le32(uint32_t addr) {
            (uint32_t)ld8(addr + 2) << 16 | (uint32_t)ld8(addr + 3) << 24;
 }
 
-static uint32_t flight_unpack(const Cpu* cpu, const char* name) {
+static uint32_t native_unpack(const Cpu* cpu, const char* name) {
     uint32_t offset, size;
     if (!disc_find(name, &offset, &size) || size <= 32 || size > SCRATCH_OUT - SCRATCH_IN ||
         disc_read(offset, mem_phys(SCRATCH_IN), size) != size) return 0;
@@ -67,13 +68,13 @@ static uint32_t flight_unpack(const Cpu* cpu, const char* name) {
     return ld32(SCRATCH_STATE + 4) - ld32(SCRATCH_STATE) == length ? length : 0;
 }
 
-static uint32_t flight_chunk_base(uint32_t file, uint32_t end) {
+static uint32_t native_chunk_base(uint32_t file, uint32_t end) {
     if (file >= end || end - file < 32 || ld32(file) != 0x4E474946u) return 0;  /* NGIF */
     uint32_t size = flight_le32(file + 4);
     return size <= end - file - 20 ? file + 8 + size : 0;
 }
 
-static uint32_t flight_chunk(uint32_t base, uint32_t end, uint32_t kind) {
+static uint32_t native_chunk(uint32_t base, uint32_t end, uint32_t kind) {
     for (uint32_t pos = base; pos && pos <= end - 12;) {
         uint32_t size = flight_le32(pos + 4);
         if (size > end - pos - 8) break;
@@ -83,13 +84,13 @@ static uint32_t flight_chunk(uint32_t base, uint32_t end, uint32_t kind) {
     return 0;
 }
 
-static int flight_source_model(const Cpu* cpu) {
-    uint32_t bytes = flight_unpack(cpu, "PP18");
+static int native_model(const Cpu* cpu, const char* name) {
+    uint32_t bytes = native_unpack(cpu, name);
     if (!bytes) return 0;
     uint32_t end = SCRATCH_OUT + bytes, file = SCRATCH_OUT;
     while (file <= end - 32 && ld32(file) != 0x4E474946u) file += 16;
-    uint32_t base = flight_chunk_base(file, end);
-    uint32_t chunk = flight_chunk(base, end, 0x4E474F42u);  /* NGOB */
+    uint32_t base = native_chunk_base(file, end);
+    uint32_t chunk = native_chunk(base, end, 0x4E474F42u);  /* NGOB */
     if (!chunk || end - base < 0x34 || ld32(chunk + 8) > end - base - 0x34) return 0;
     uint32_t object = base + ld32(chunk + 8);
     uint32_t offset = ld32(object + 0x30), node_bytes = 0x80 * FLIGHT_NODES;
@@ -101,6 +102,12 @@ static int flight_source_model(const Cpu* cpu) {
     st32(SCRATCH_MODEL + 0x28, FLIGHT_NODES);
     st32(SCRATCH_MODEL + 0x30, copy);
     memcpy(mem_phys(copy), mem_phys(nodes), node_bytes);
+    return 1;
+}
+
+static int flight_source_model(const Cpu* cpu) {
+    if (!native_model(cpu, "PP18")) return 0;
+    uint32_t copy = ld32(SCRATCH_MODEL + 0x30);
     for (int i = 0; i < FLIGHT_NODES; i++) {
         uint32_t node = copy + 0x80 * (uint32_t)i;
         int parent = (int16_t)ld16(node + 6);
@@ -123,23 +130,28 @@ static int flight_source_model(const Cpu* cpu) {
     return 1;
 }
 
-static uint32_t flight_source_motion(const Cpu* cpu) {
-    uint32_t bytes = flight_unpack(cpu, "PPO");
-    if (!bytes) return 0;
-    uint32_t end = SCRATCH_OUT + bytes;
-    unsigned groups = ld32(SCRATCH_OUT);
-    /* The board bank binds logic ID 34 (runtime motion table slot 114) to
-     * skeletal entry 27. Check the archive and Ninja metadata before use. */
-    unsigned entry = 27;
-    if (groups != 1 || ld8(SCRATCH_OUT + 4) <= entry + 1 || ld16(SCRATCH_OUT + 10) != 10) return 0;
-    uint32_t start = ld32(SCRATCH_OUT + 12 + 4 * entry);
-    uint32_t stop = ld32(SCRATCH_OUT + 12 + 4 * (entry + 1));
-    if (start >= stop || stop > bytes) return 0;
-    end = SCRATCH_OUT + stop;
-    uint32_t base = flight_chunk_base(SCRATCH_OUT + start, end);
-    uint32_t chunk = flight_chunk(base, end, 0x4E474D4Fu);  /* NGMO */
-    uint32_t nof = flight_chunk(base, end, 0x4E4F4630u);  /* NOF0 */
-    if (!chunk || !nof || nof - base < 24 || ld32(chunk + 8) > nof - base - 24) return 0;
+/* Motion packs contain a group header followed by archive offsets. MS has a
+ * second group-info word, so its offset table begins one word later. */
+static uint32_t native_motion(uint32_t bytes, unsigned entry, unsigned offsets) {
+    if (bytes < offsets || ld32(SCRATCH_OUT) != 1 ||
+        ld16(SCRATCH_OUT + 10) != (offsets == 16 ? 20 : 10)) return 0;
+    unsigned count = ld8(SCRATCH_OUT + 4);
+    if (entry >= count || offsets + 4 * count > bytes) return 0;
+    uint32_t start = ld32(SCRATCH_OUT + offsets + 4 * entry);
+    if (start < offsets + 4 * count || start >= bytes) return 0;
+    uint32_t stop = bytes;
+    for (unsigned next = entry + 1; next < count; next++) {
+        uint32_t offset = ld32(SCRATCH_OUT + offsets + 4 * next);
+        if (!offset) continue;  /* unused slot */
+        if (offset <= start || offset > bytes) return 0;
+        stop = offset;
+        break;
+    }
+    uint32_t end = SCRATCH_OUT + stop;
+    uint32_t base = native_chunk_base(SCRATCH_OUT + start, end);
+    uint32_t chunk = native_chunk(base, end, 0x4E474D4Fu);  /* NGMO */
+    uint32_t nof = native_chunk(base, end, 0x4E4F4630u);  /* NOF0 */
+    if (!chunk || !nof || nof <= base || nof - base < 24 || ld32(chunk + 8) > nof - base - 24) return 0;
     uint32_t motion = base + ld32(chunk + 8);
     if (ld32(motion) != 0x10020001u) return 0;  /* looping node motion with a stored frame rate */
     unsigned tracks = ld32(motion + 12);
@@ -154,7 +166,7 @@ static uint32_t flight_source_motion(const Cpu* cpu) {
     }
     uint32_t nof_bytes = flight_le32(nof + 4);
     uint32_t fixups = ld32(nof + 8);
-    if (nof_bytes < 8 || fixups > (nof_bytes - 8) / 4) return 0;
+    if (nof_bytes < 8 || nof_bytes > end - nof - 8 || fixups > (nof_bytes - 8) / 4) return 0;
     for (unsigned i = 0; i < fixups; i++) {
         uint32_t field = ld32(nof + 16 + i * 4);
         if (field > nof - base - 4 || (field & 3)) return 0;
@@ -162,6 +174,13 @@ static uint32_t flight_source_motion(const Cpu* cpu) {
         if (relative > nof - base - 4) return 0;
         st32(base + field, base + relative);
     }
+    return motion;
+}
+
+static uint32_t flight_source_motion(const Cpu* cpu) {
+    /* The native Super Sonic flight uses skeletal entry 27 of PPO. */
+    uint32_t motion = native_motion(native_unpack(cpu, "PPO"), 27, 12);
+    if (!motion) return 0;
     flight_first = flight_float(motion + 4);
     flight_last = flight_float(motion + 8);
     flight_rate = flight_float(motion + 20);
@@ -225,6 +244,110 @@ void rr_flight_prepare(const Cpu* cpu) {
     g_ppc_cur_fn = saved_fn;
     g_ppc_cur_lr = saved_lr;
     free(backup);
+}
+
+/* The skate bank is kept separate from the live board bank used for gameplay.
+ * Sample the player's original clips through the native evaluator. */
+static int sample_skate_clip(const Cpu* cpu, uint32_t motion, float** data, unsigned* samples) {
+    float first = flight_float(motion + 4), last = flight_float(motion + 8);
+    if (!isfinite(first) || !isfinite(last) || last <= first ||
+        last - first > 300 || flight_float(motion + 20) != 30.0f) return 0;
+    unsigned count = (unsigned)ceilf((last - first) * 2.0f) + 1;
+    enum { WORDS = RR_SKATE_NODES * 10 };
+    float* clip = malloc((size_t)count * WORDS * sizeof *clip);
+    if (!clip) return 0;
+    for (unsigned step = 0; step < count; step++) {
+        Cpu c = *cpu;
+        c.r[1] = SCRATCH_STACK;
+        c.r[3] = SCRATCH_TRS;
+        c.r[4] = RR_SKATE_NODES;
+        c.r[5] = 0;
+        f_80074D58(&c);
+        c = *cpu;
+        c.r[1] = SCRATCH_STACK;
+        c.r[3] = SCRATCH_TRS;
+        c.r[4] = SCRATCH_MODEL;
+        c.r[5] = motion;
+        c.f[1].ps0 = fminf(first + step * 0.5f, last - 0.001f);
+        f_80074164(&c);
+        for (unsigned i = 0; i < WORDS; i++)
+            clip[step * WORDS + i] = flight_float(SCRATCH_TRS + i * 4);
+    }
+    *data = clip;
+    *samples = count;
+    return 1;
+}
+
+static int skate_bank(const Cpu* cpu, const char* file, unsigned first, unsigned last,
+                      unsigned offsets, const uint16_t slots[RR_SKATE_CLIPS],
+                      float* clips[RR_SKATE_CLIPS], unsigned samples[RR_SKATE_CLIPS]) {
+    uint32_t bytes = native_unpack(cpu, file);
+    if (!bytes) {
+        rt_log("[skates] Could not unpack %s", file);
+        return 0;
+    }
+    uint32_t motions[RR_SKATE_CLIPS] = {0};
+    for (unsigned i = 0; i < RR_SKATE_CLIPS; i++) {
+        unsigned slot = slots[i];
+        if (slot < first || slot > last) continue;
+        unsigned entry = slot - first;
+        if (entry >= RR_SKATE_CLIPS) return 0;
+        if (!motions[entry]) motions[entry] = native_motion(bytes, entry, offsets);
+        if (!motions[entry] || !sample_skate_clip(cpu, motions[entry], &clips[i], &samples[i])) {
+            rt_log("[skates] Could not sample %s entry %u for clip %u", file, entry, i);
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static int skate_slots(uint16_t slots[RR_SKATE_CLIPS]) {
+    /* The stock skate action table and Shadow's complete PDS override list.
+     * Game code applies the four action aliases after loading the banks. */
+    const uint32_t skate_actions = 0x80118B70u;
+    const uint32_t shadow_actions = 0x819CEDDCu;
+    const unsigned first_shadow_slot = 87;
+    const unsigned shadow_actions_count = 31;
+    for (unsigned i = 0; i < RR_SKATE_CLIPS; i++) {
+        unsigned slot = ld16(skate_actions + i * 2);
+        if (slot >= first_shadow_slot) return 0;
+        slots[i] = (uint16_t)slot;
+    }
+    if (ld8(shadow_actions + shadow_actions_count) != UINT8_MAX) return 0;
+    for (unsigned entry = 0; entry < shadow_actions_count; entry++) {
+        unsigned logical = ld8(shadow_actions + entry);
+        if (logical >= RR_SKATE_CLIPS) return 0;
+        slots[logical] = (uint16_t)(first_shadow_slot + entry);
+    }
+    slots[0] = slots[66];
+    slots[23] = slots[22];
+    slots[70] = slots[71] = slots[1];
+    return 1;
+}
+
+int rr_skate_source(const Cpu* cpu, float* clips[RR_SKATE_CLIPS], unsigned samples[RR_SKATE_CLIPS]) {
+    size_t bytes = 0x81C00000u - SCRATCH_STATE;
+    uint8_t* backup = malloc(bytes);
+    if (!backup) return 0;
+    memcpy(backup, mem_phys(SCRATCH_STATE), bytes);
+    uint32_t globals = cpu->r[13] - 0x7660u;
+    uint8_t saved_globals[16];
+    memcpy(saved_globals, mem_phys(globals), sizeof saved_globals);
+    uint32_t saved_fn = g_ppc_cur_fn, saved_lr = g_ppc_cur_lr;
+
+    uint16_t slots[RR_SKATE_CLIPS];
+    int ready = skate_slots(slots);
+    if (!ready) rt_log("[skates] Unknown skate action table");
+    if (ready && !(ready = native_model(cpu, "PD70"))) rt_log("[skates] Could not load PD70 skeleton");
+    ready = ready && skate_bank(cpu, "MS", 1, 86, 16, slots, clips, samples) &&
+                skate_bank(cpu, "PDS", 87, 133, 12, slots, clips, samples);
+    for (int i = 0; i < RR_SKATE_CLIPS; i++) ready &= clips[i] != NULL;
+    memcpy(mem_phys(globals), saved_globals, sizeof saved_globals);
+    memcpy(mem_phys(SCRATCH_STATE), backup, bytes);
+    g_ppc_cur_fn = saved_fn;
+    g_ppc_cur_lr = saved_lr;
+    free(backup);
+    return ready;
 }
 
 static void flight_mix(float* dest, const float* source, int n, float weight) {

@@ -826,48 +826,6 @@ void tab_mods() {
     else if (n) note("Mods load in this order (mods/mods.ini).");
 }
 
-/* Animation tab: Sonic's Running Shoes test build (rr_run.c). Every value changes the running game at once;
- * Save writes saves/running-shoes.ini, which can also be edited in a text editor. */
-extern "C" {
-int rr_tune_count(void);
-int rr_tune_info(int i, const char** group, const char** label, float* min, float* max, float** value);
-void rr_tune_changed(void);
-void rr_tune_defaults(void);
-int rr_tune_save(void);
-int rr_tune_active(void);
-}
-void tab_animation() {
-    if (!rr_tune_active()) {
-        heading("Sonic's Running Shoes");
-        note("This page tunes Sonic's on-foot running animation. It is only active in the Running Sonic test build "
-             "(start the game with Play Running Sonic).");
-        return;
-    }
-    heading("Sonic's Running Shoes");
-    note("Drag a slider and watch Sonic change right away. Save keeps your values in saves/running-shoes.ini "
-         "(you can also edit that file in Notepad while the game runs). Ctrl+click a slider to type a number.");
-    static double saved_at = -10;
-    if (ImGui::Button("Save")) { if (rr_tune_save()) saved_at = ImGui::GetTime(); }
-    ImGui::SameLine();
-    if (ImGui::Button("Reset all to defaults")) rr_tune_defaults();
-    if (ImGui::GetTime() - saved_at < 2.5) { ImGui::SameLine(); ImGui::TextUnformatted("Saved."); }
-    const char* group = "";
-    bool changed = false;
-    for (int i = 0; i < rr_tune_count(); i++) {
-        const char *g, *label;
-        float mn, mx, *v;
-        if (!rr_tune_info(i, &g, &label, &mn, &mx, &v)) break;
-        if (strcmp(g, group)) heading(group = g);
-        ImGui::PushID(i);
-        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.45f);
-        changed |= ImGui::SliderFloat("##v", v, mn, mx, mx - mn > 20 ? "%.0f" : "%.3f");
-        ImGui::SameLine();
-        ImGui::TextUnformatted(label);
-        ImGui::PopID();
-    }
-    if (changed) rr_tune_changed();
-}
-
 void tab_about() {
     heading("Sonic Riders native port");
     ImGui::Text("Version: %s", g_build_version);
@@ -1586,7 +1544,7 @@ void settings_window() {
         }
         static const Tab tabs[] = {{"Display", tab_display}, {"Performance", tab_performance}, {"Controls", tab_controls},
                                    {"Gameplay", tab_gameplay}, {"Cheats", tab_cheats},     {"Mods", tab_mods},
-                                   {"Online", tab_online}, {"About", tab_about}, {"Animation", tab_animation}};
+                                   {"Online", tab_online}, {"About", tab_about}};
         const int ntabs = (int)(sizeof tabs / sizeof tabs[0]);
         if (ImGui::BeginTabBar("tabs", ImGuiTabBarFlags_FittingPolicyShrink)) {
             for (int i = 0; i < ntabs; i++) {

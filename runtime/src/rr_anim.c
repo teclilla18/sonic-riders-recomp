@@ -325,20 +325,27 @@ static int read_game(int ri, uint32_t obj) {
 
 /* our pose (g_pose) and its world matrices (g_mw), once per draw task */
 /* Super Shadow on his own skates (user, 2026-12-06). The Chaos Emerald gear loads the board motions, so the skate
- * motions of Shadow's skates model (PD70) are sampled once from the player's own disc into a local file
- * (shadow-skates-native.rrmot: 71 nodes x 87 clips, two samples per frame, never shipped). Each board clip plays the
+ * motions of Shadow's skates model (PD70) are sampled in memory from the player's own disc.
+ * Legacy local shadow-skates-native.rrmot overrides can still be used. Each board clip plays the
  * skate clip with the same number, mapped by phase: how far the game's clock is through the board motion picks the
  * same point of the skate motion, so clips of different lengths no longer stall at their end (the choppy look).
  * Samples are interpolated, and the game's own blend between two clips (+0x77C) is kept. */
-enum { SKATE_NODES = 71, SKATE_CLIPS = 87, SKATE_SIGNATURE = 3738174205u };
+enum { SKATE_NODES = RR_SKATE_NODES, SKATE_CLIPS = RR_SKATE_CLIPS, SKATE_SIGNATURE = 3738174205u };
 enum { MOTION_TABLE = 0x81A09224u, MOTION_BANK_SIZE = 0x800u };
 static float* g_skate_clip[SKATE_CLIPS];
 static unsigned g_skate_samples[SKATE_CLIPS];
 
-int shadow_skates_ready(void) {
-    static int state;
-    if (state) return state > 0;
-    state = -1;
+static int g_skate_state;
+
+static void clear_skates(void) {
+    for (int i = 0; i < SKATE_CLIPS; i++) {
+        free(g_skate_clip[i]);
+        g_skate_clip[i] = NULL;
+        g_skate_samples[i] = 0;
+    }
+}
+
+static int load_skate_override(void) {
     FILE* f = fopen("shadow-skates-native.rrmot", "rb");
     if (!f) return 0;
     uint32_t hdr[4];
@@ -355,9 +362,27 @@ int shadow_skates_ready(void) {
     }
     ok = ok && fgetc(f) == EOF;
     fclose(f);
-    if (ok) state = 1;
-    rt_log("[skates] Super Shadow skate motions %s", ok ? "ready" : "unreadable, board model kept");
+    if (!ok) clear_skates();
     return ok;
+}
+
+int shadow_skates_ready(void) { return g_skate_state > 0; }
+
+void shadow_skates_prepare(const Cpu* cpu) {
+    if (g_skate_state) return;
+    g_skate_state = -1;
+    if (load_skate_override()) {
+        g_skate_state = 1;
+        rt_log("[skates] Super Shadow skate motions ready (local override)");
+        return;
+    }
+    if (rr_skate_source(cpu, g_skate_clip, g_skate_samples)) {
+        g_skate_state = 1;
+        rt_log("[skates] Super Shadow skate motions ready (player disc)");
+    } else {
+        clear_skates();
+        rt_log("[skates] Could not load disc motions; using the board model");
+    }
 }
 
 int shadow_on_skates(uint32_t racer) {
@@ -600,9 +625,12 @@ static void entry_view_measure(unsigned player, int n) {
     }
 }
 
-/* Private rrmot model-space samples and a separate rrprofile presentation.
- * Both are optional. The rest of the game still uses its native animation. */
+/* The built-in loop combines authored deltas with the live PS00 bind pose.
+ * Keep support for an optional local preview exported by the Blender tool. */
 enum { ENTRY_NODES = 71, ENTRY_MAX_TICKS = 240 };
+enum { ENTRY_SIGNATURE = 489514650u };
+#include "rr_entry_preview.h"
+enum { ENTRY_TICKS = sizeof shoes_preview_delta / sizeof shoes_preview_delta[0] };
 static struct {
     int status;
     uint32_t signature, ticks;
@@ -659,22 +687,40 @@ static int entry_load_run(void) {
 }
 
 static int entry_run_matrices(const RrSkel* sk, unsigned player) {
-    if (!entry_load_run() || sk->n != ENTRY_NODES || sk->signature != entry_run.signature ||
-        !sk->has_view) return 0;
+    if (sk->n != ENTRY_NODES || !sk->has_view) return 0;
+    int local = entry_load_run() && sk->signature == entry_run.signature;
+    if (!local && sk->signature != ENTRY_SIGNATURE) return 0;
     Mtx inverse, presentation;
     if (!m_inv(inverse, sk->view)) return 0;
-    m_mul(presentation, inverse, entry_run.camera);
+    m_mul(presentation, inverse, local ? entry_run.camera : shoes_preview_camera);
+    if (!local) {
+        for (int node = 0; node < sk->n; node++)
+            if (!sk->has_rest[node]) return 0;
+        static int logged;
+        if (!logged) {
+            logged = 1;
+            rt_log("[rrmot] Player Entry bound authored Shoes preview to PS00");
+        }
+    }
     static uint32_t start[4], last[4];
     static int initialized[4];
     uint32_t now = vi_field_count();
     if (!initialized[player] || now - last[player] > 6) start[player] = now;
     initialized[player] = 1;
     last[player] = now;
-    unsigned tick = (now - start[player]) % entry_run.ticks;
-    for (int node = 0; node < sk->n; node++)
-        m_mul(g_mw[node], presentation, entry_run.pose[tick][node]);
+    unsigned ticks = local ? entry_run.ticks : ENTRY_TICKS;
+    unsigned tick = (now - start[player]) % ticks;
+    for (int node = 0; node < sk->n; node++) {
+        if (local) {
+            m_mul(g_mw[node], presentation, entry_run.pose[tick][node]);
+        } else {
+            Mtx pose;
+            m_mul(pose, shoes_preview_delta[tick][node], sk->rest[node]);
+            m_mul(g_mw[node], presentation, pose);
+        }
+    }
     if (getenv("SR_ENTRYRUN_TRACE"))
-        rt_log("[entryrun] P%u field %u tick %u/%u", player + 1, now, tick, entry_run.ticks);
+        rt_log("[entryrun] P%u field %u tick %u/%u", player + 1, now, tick, ticks);
     return 1;
 }
 

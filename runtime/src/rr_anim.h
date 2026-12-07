@@ -51,6 +51,8 @@ void rr_pose_apply(int racer, float* t, float* q, float* s, int n, const int16_t
 int rr_run_apply(const RrSkel* sk, RrPose* p);
 void rr_shadow_flight_apply(const RrSkel* sk, RrPose* p);
 struct Cpu;
+enum { RR_SKATE_NODES = 71, RR_SKATE_CLIPS = 87 };
+int rr_skate_source(const struct Cpu* cpu, float* clips[RR_SKATE_CLIPS], unsigned samples[RR_SKATE_CLIPS]);
 void rr_flight_prepare(const struct Cpu* cpu);
 int rr_flight_retarget(const RrSkel* sk, RrPose* pose, unsigned tick, float weight);
 int super_flight_uses_clip(uint32_t state, uint32_t animation);

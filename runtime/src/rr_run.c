@@ -136,7 +136,7 @@ static void env_init(void) {
 /* ---- Tuning: every number a player or animator may want to change, by name (2026-12-04, user: "regular people
  * like me and experienced animators should be able to adjust these themselves"). Saved in
  * saves/running-shoes.ini (written with the defaults on first use, read again whenever the file changes, so an
- * edit in Notepad shows in the running game) and editable live in the F1 menu (Animation tab). ---- */
+ * edit in a text editor shows in the running game). ---- */
 typedef struct {
     const char *key, *group, *label;
     float min, max, def, v;
@@ -223,11 +223,11 @@ static void tune_publish(void) {
     float* t = (float*)&T;
     for (int i = 0; i < N_TUNE; i++) t[i] = g_tune[i].v;
 }
-int rr_tune_save(void) {
+static int tune_save(void) {
     FILE* f = fopen(tune_path(), "w");
     if (!f) return 0;
     fprintf(f, "; Sonic's Running Shoes: animation and movement settings (Riders Rebuilt test build).\n"
-               "; Change a number, save the file, and the game picks it up while it runs (or use F1 > Animation).\n"
+               "; Change a number, save the file, and the game picks it up while it runs.\n"
                "; Delete a line (or the whole file) to get the default back.\n");
     const char* group = "";
     for (int i = 0; i < N_TUNE; i++) {
@@ -238,13 +238,11 @@ int rr_tune_save(void) {
     fclose(f);
     return 1;
 }
-static int g_tune_loaded;
 static void tune_load(void) {
-    g_tune_loaded = 1;
     for (int i = 0; i < N_TUNE; i++) g_tune[i].v = g_tune[i].def;
     FILE* f = fopen(tune_path(), "r");
     if (!f) {
-        rr_tune_save();
+        tune_save();
         tune_publish();
         return;
     }
@@ -265,11 +263,6 @@ static void tune_poll(void) {  /* reload when the file changes (checked about tw
     if (calls >= 0 && ++calls % 30) return;
     struct stat s;
     time_t m = stat(tune_path(), &s) == 0 ? s.st_mtime : 0;
-    if (calls < 0 && g_tune_loaded) {  /* already loaded (by the F1 menu): keep its unsaved edits */
-        seen = m;
-        calls = 0;
-        return;
-    }
     if (calls < 0 || m != seen) {
         tune_load();
         if (calls >= 0) rt_log("[rrrun] settings reloaded from %s", tune_path());
@@ -278,29 +271,11 @@ static void tune_poll(void) {  /* reload when the file changes (checked about tw
         calls = 0;
     }
 }
-/* F1 menu (menu.cpp): the list, live edits, save / defaults */
-int rr_tune_count(void) {
-    if (!g_tune_loaded) tune_load();
-    return N_TUNE;
-}
-int rr_tune_info(int i, const char** group, const char** label, float* min, float* max, float** value) {
-    if (i < 0 || i >= N_TUNE) return 0;
-    *group = g_tune[i].group, *label = g_tune[i].label, *min = g_tune[i].min, *max = g_tune[i].max, *value = &g_tune[i].v;
-    return 1;
-}
-void rr_tune_changed(void) { tune_publish(); }
-void rr_tune_defaults(void) {
-    g_tune_loaded = 1;
-    for (int i = 0; i < N_TUNE; i++) g_tune[i].v = g_tune[i].def;
-    tune_publish();
-}
 /* SR_RRANIM=1: the prototype's developer switch (player 1's Sonic on any gear) */
 static int rr_dev_switch(void) {
     const char* e = getenv("SR_RRANIM");
     return e && *e && *e != '0';
 }
-/* the Animation tab's sliders: always available now that the shoes are a gear */
-int rr_tune_active(void) { return 1; }
 int shoes_racer_on(uint32_t racer);  /* shoes_gear.c */
 int shoes_race_started(void);
 int shoes_countdown_active(void);

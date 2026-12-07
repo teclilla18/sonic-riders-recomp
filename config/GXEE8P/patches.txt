@@ -363,8 +363,8 @@ decl void online_result_begin(unsigned racer_index);
 # ---- Sonic's Shoes (runtime/src/shoes_gear.c): the SDK's path lookup (DVDConvertPathToEntrynum, r3 = the name).
 # A racer file named after the shoes' model number (P<letter><NN>[M]) is served from Sonic's default model.
 decl void shoes_path(uint32_t name);
-decl void super_shadow_path(uint32_t name);
-80012EA8 before { super_shadow_path(c->r[3]); shoes_path(c->r[3]); }
+decl void super_shadow_path(Cpu* c);
+80012EA8 before { super_shadow_path(c); shoes_path(c->r[3]); }
 # Use Shadow's native character and preview letter when he selects the Chaos Emerald.
 decl uint32_t super_shadow_sonic_gear(uint32_t racer, uint32_t gear);
 8193F478 after c->r[0] = super_shadow_sonic_gear(c->r[15], c->r[0]);

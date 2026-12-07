@@ -45,7 +45,8 @@ int super_shadow_uses_default_model(void) {
 
 /* DVDConvertPathToEntrynum sees the effective FST, including files from mods. Only substitute when
  * the requested entry is missing. A supplied full model can also serve the lighter multiplayer request. */
-void super_shadow_path(uint32_t name) {
+void super_shadow_path(Cpu* cpu) {
+    uint32_t name = cpu->r[3];
     if (!super_shadow_offline() || (name & 0xC0000000u) != 0x80000000u) return;
     if (ld8(name) != 'P' || ld8(name + 1) != 'D' || ld8(name + 2) != '1' || ld8(name + 3) != '8') return;
     uint8_t suffix = ld8(name + 4);
@@ -56,6 +57,7 @@ void super_shadow_path(uint32_t name) {
         return;
     }
     /* his own skates model when the skate motions are ready (rr_anim.c), else the board model with the board hidden */
+    shadow_skates_prepare(cpu);
     const char model = shadow_skates_ready() ? '7' : '0';
     st8(name + 2, (uint8_t)model);
     st8(name + 3, '0');

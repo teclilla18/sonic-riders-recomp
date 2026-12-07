@@ -37,7 +37,8 @@ void game_mods_apply(void);   /* after a settings change */
 void game_mods_frame(void);   /* once a presented frame (gx_render.c) */  /* below the device threads sharing its core (Switch); no-op elsewhere */
 int super_shadow_racer(uint32_t racer);
 int super_shadow_uses_default_model(void);
-int shadow_skates_ready(void);  /* rr_anim.c: the local skate motion file loaded */
+int shadow_skates_ready(void);
+void shadow_skates_prepare(const Cpu* cpu);
 int shadow_on_skates(uint32_t racer);
 int racer_uses_super_tuning(uint32_t racer);
 
