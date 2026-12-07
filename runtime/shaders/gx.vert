@@ -73,7 +73,7 @@ void main() {
   vec4 p4 = vec4(a_pos.xyz, 1.0);
   vec3 pv = vec3(dot(row(pm), p4), dot(row(pm + 4), p4), dot(row(pm + 8), p4));
 #if !defined(GX_VS_NOLIGHT) || defined(PERPIXEL_LIGHT)
-#ifdef XF_UBO
+#if defined(XF_UBO) && defined(GX_LINUX_VK)
   /* 0x400 + (idx & 31) * 3 -> xfi = 0x100 + idx * 3; spans 3 consecutive uvec4s */
   int ni = 0x100 + (int(a_pos.w) & 31) * 3;
   int nq = ni >> 2;

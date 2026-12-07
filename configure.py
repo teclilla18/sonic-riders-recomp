@@ -122,7 +122,7 @@ host_vk = args.target == "host" and args.toolchain == "linux" and args.vulkan
 if args.target in ("android", "ios"):
     rt_c = [p for p in rt_c if not p.endswith("/render_gl.c")]
 elif host_vk:
-    rt_c = [p for p in rt_c if not p.endswith("/render_gl.c")] + ["runtime/src/platform/android/render_vk.c"]
+    rt_c = [p for p in rt_c if not p.endswith("/render_gl.c")] + ["runtime/src/platform/linux/render_vk.c"]
 # iOS: Objective-C glue (UIKit scene), compiled with ARC
 rt_m = sorted(os.path.relpath(p, ROOT).replace("\\", "/") for p in glob.glob(os.path.join(ROOT, "runtime/src/platform/ios/*.m"))) \
     if args.target == "ios" else []

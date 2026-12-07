@@ -61,7 +61,7 @@ PRELUDE_VK = ("#version 460\n#define ATTR(n) layout(location = n)\n#define VARY(
               "#define SAMPLER(n) layout(set = 1, binding = n)\n#define BIND_UBO , set = 0, binding = 0\n"
               "#define BIND_UBO1 , set = 0, binding = 1\n#define CLIP_Y 1.0\n#define DEBUG_SHOW_ALPHA 0\n#define DEBUG_TEV 0\n"
               "#define DEPTH_ZERO_ONE 1\n#define XFM_WORD(i) 0u\n#define gl_VertexID gl_VertexIndex\n")
-PRELUDE_VK_LINUX = PRELUDE_VK + "#define GX_FS_PRECOMP 1\n#define GX_FS_MEDIUMP 1\n"
+PRELUDE_VK_LINUX = PRELUDE_VK + "#define GX_LINUX_VK 1\n#define GX_FS_PRECOMP 1\n#define GX_FS_MEDIUMP 1\n"
 PROGRAMS_VK = (("gx_vert", "gx", "vert", "#define XF_UBO 1\n"),
                ("gx_frag", "gx", "frag", "#define GX_INDIRECT 0\n"),
                ("gx_frag_ind", "gx", "frag", "#define GX_INDIRECT 1\n"),

@@ -14,7 +14,7 @@ vec4 lights(uint ctrl, vec3 pos, vec3 n, vec4 amb) {
 #endif
     for (int i = 0; i < 8; i++) {
       if ((mask & (1u << uint(i))) != 0u) {
-#ifdef XF_UBO
+#if defined(XF_UBO) && defined(GX_LINUX_VK)
         /* 0x600 + i*16 -> xfi = 0x280 + i*16 -> uvec4 index q = 160 + i*4 */
         int q = 160 + i * 4;
         uvec4 w0 = xf[q];
