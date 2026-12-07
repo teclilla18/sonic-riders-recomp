@@ -3124,3 +3124,4 @@ The sprint now holds the sole flat through mid-stance and tucks the recovering h
   the standalone Java and build_on_phone.py). The user asked to remove the v0.13.0 NoPC 64/32-bit zips until the
   fixed rebuild: this session may not edit releases (HTTP 403), so the user deletes them by hand. CHANGELOG top note,
   ANDROID-NO-PC.md and both guides now point no-PC players to v0.12.1 for now.
+- Both easy-read guides republished to their same URLs (no-PC link to v0.12.1 with a takedown note; Shoes how-to line).
