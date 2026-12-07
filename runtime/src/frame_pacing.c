@@ -350,6 +350,15 @@ static void shot_step(void) {
             overlay_request_screenshot();
             rt_log("[det] screenshot requested at game frame %u", step);
         }
+    /* SR_SCREENAT=<frame>:<screen mode>[,...] (testing): change the screen setting at that game frame, as the
+     * menu does (not saved) */
+    static const char* sw = (const char*)1;
+    if (sw == (const char*)1) sw = getenv("SR_SCREENAT");
+    for (const char* q = sw; q && *q; q = strchr(q, ',') ? strchr(q, ',') + 1 : NULL)
+        if ((unsigned)atoi(q) == step && strchr(q, ':')) {
+            void settings_test_screen(int mode);
+            settings_test_screen(atoi(strchr(q, ':') + 1));
+        }
 }
 
 /* SR_POKEAT=<frame>:<addr>:<hex bytes>[,...] (testing): write guest memory at the end of that game frame

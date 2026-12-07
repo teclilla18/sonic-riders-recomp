@@ -275,6 +275,13 @@ void settings_set_window_aspect(float aspect) {
     }
 }
 
+void settings_test_screen(int mode) {  /* SR_SCREENAT (frame_pacing.c): like the menu, not saved */
+    if (mode < 0 || mode >= SCREEN_MODES) return;
+    g_settings.screen = mode;
+    apply();
+    settings_log("changed (test): ");
+}
+
 void settings_apply(void) {
     apply();
     settings_log("changed: ");
