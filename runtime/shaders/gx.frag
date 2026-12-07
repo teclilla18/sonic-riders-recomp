@@ -319,15 +319,14 @@ void main() {
       ? fa * 16777216.0 / float(int(bits(BP(0xEF), 0, 24)) - int(zi >> bits(BP(0xF0), 0, 5)))
       : fa * float(zi) / 16777216.0;
     float fog = clamp(ze - fc, 0.0, 1.0);
-    if (fsel >= 4u) {
-      float t = (fsel <= 5u) ? fog : (1.0 - fog);
-      if ((fsel & 1u) != 0u) t *= t;
-      float e = exp2(-8.0 * t);
-      fog = (fsel <= 5u) ? (1.0 - e) : e;
-    }
+    if (fsel == 4u) fog = 1.0 - exp2(-8.0 * fog);
+    else if (fsel == 5u) fog = 1.0 - exp2(-8.0 * fog * fog);
+    else if (fsel == 6u) fog = exp2(-8.0 * (1.0 - fog));
+    else if (fsel == 7u) { float r = 1.0 - fog; fog = exp2(-8.0 * r * r); }
+    float ifog = floor(fog * 256.0 + 0.5);
     uint fcol = BP(0xF2);
-    MP vec3 fogc = vec3(float(bits(fcol, 16, 8)), float(bits(fcol, 8, 8)), float(bits(fcol, 0, 8))) * (1.0 / 255.0);
-    o.rgb = mix(o.rgb, fogc, fog);
+    vec3 fogc = vec3(float(bits(fcol, 16, 8)), float(bits(fcol, 8, 8)), float(bits(fcol, 0, 8)));
+    o.rgb = floor((floor(o.rgb * 255.0 + 0.5) * (256.0 - ifog) + fogc * ifog) / 256.0) / 255.0;
     if (DEBUG_TEV == 11) o.rgb = vec3(clamp((gl_FragCoord.z - 0.9) * 10.0, 0.0, 1.0), float(bits(BP(0xEF), 0, 24)) / 8388608.0, fa * 5000.0);
     if (DEBUG_TEV == 10) o.rgb = vec3(fog, gl_FragCoord.z > 0.999 ? 1.0 : 0.0, ze > 1.0 ? 1.0 : 0.0);  /* debugging: fog amount */
 #endif

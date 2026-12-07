@@ -251,7 +251,7 @@ with open(os.path.join(ROOT, "build.ninja"), "w") as f:
             arch = ""
             dbg = "-g "
             if args.rpi4:
-                arch = "-mcpu=cortex-a72 -mtune=cortex-a72 "
+                arch = "-mcpu=cortex-a72 -mtune=cortex-a72 -DSR_RPI4 "
                 dbg = ""
                 gen_flags = "-O3 -ffp-contract=off -fno-strict-aliasing -fwrapv -w"
                 if not args.no_base_reg:

@@ -625,8 +625,8 @@ void rt_thread_pin(int core) {
 }
 void rt_thread_lower_priority(void) { pthread_set_qos_class_self_np(QOS_CLASS_USER_INITIATED, 0); }
 void rt_thread_raise_priority(void) { pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0); }
-#elif defined(__linux__)
-/* Linux (e.g. Raspberry Pi 4): pin the runtime's 4 logical roles to dedicated physical cores,
+#elif defined(__linux__) && defined(SR_RPI4)
+/* Raspberry Pi 4 (--rpi4): pin the runtime's 4 logical roles to dedicated physical cores,
  * keeping Game (0) and Render/DSP (1) off CPU 0 where Linux hardware IRQs default.
  * SR_NOPIN=1 disables pinning for A/B testing. */
 #include <sched.h>
