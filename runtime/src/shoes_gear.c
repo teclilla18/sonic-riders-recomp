@@ -435,7 +435,6 @@ static void sheet_preload(Cpu* c) {
     if (ve && sscanf(ve, "%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f", &view.yaw, &view.pitch, &view.roll, &view.cut, &view.dx,
                      &view.dz, &view.fill, &view.toe_in, &view.ox, &view.oy, &view.ink, &view.crease) >= 8)
         rt_log("[shoes] Player Entry picture view from SR_GEARICON_VIEW");
-#ifdef _WIN32
     // An enabled gear-only pack can supply the menu image model. The race
     // still uses the normal racer model and the icon falls back to it below.
     int mods_count(void);
@@ -454,7 +453,6 @@ static void sheet_preload(Cpu* c) {
         rt_log("[shoes] Player Entry picture from the shoe GLB in %s", mods_folder(i));
         return;
     }
-#endif
     uint32_t off, size;
     if (!disc_find("PS00", &off, &size) || size < 0x40 || size > PRE_SRC_CAP) {
         rt_log("[shoes] Sonic's racer file not found: the card's picture waits for his model");

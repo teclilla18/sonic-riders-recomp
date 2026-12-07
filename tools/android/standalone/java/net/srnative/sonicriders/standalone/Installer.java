@@ -86,6 +86,52 @@ final class Installer {
         return value;
     }
 
+    /** Copies the optional files packed with the app (standalone-extras.zip: drift animation, aura models,
+     *  card pose) next to the saves, where the game reads them. A file is written when it is missing or is still
+     *  the copy this app wrote before (.bundled-extras), so a player's own replacement is kept. */
+    void installExtras() {
+        File root = gameData();
+        File record = new File(root, ".bundled-extras");
+        Properties written = new Properties();
+        try (var in = new FileInputStream(record)) { written.load(in); } catch (IOException ignored) {}
+        boolean changed = false;
+        try (ZipInputStream archive = new ZipInputStream(context.getAssets().open("standalone-extras.zip"))) {
+            ZipEntry entry;
+            byte[] buffer = new byte[65536];
+            while ((entry = archive.getNextEntry()) != null) {
+                if (entry.isDirectory()) continue;
+                Path destination = root.toPath().resolve(entry.getName()).normalize();
+                if (!destination.startsWith(root.toPath())) continue;
+                var bytes = new java.io.ByteArrayOutputStream();
+                for (int n; (n = archive.read(buffer)) > 0; ) bytes.write(buffer, 0, n);
+                byte[] data = bytes.toByteArray();
+                String crc = crc(data), name = entry.getName();
+                File file = destination.toFile();
+                if (file.isFile()) {
+                    String now = crc(Files.readAllBytes(destination));
+                    if (now.equals(crc)) {
+                        if (!crc.equals(written.getProperty(name))) { written.setProperty(name, crc); changed = true; }
+                        continue;
+                    }
+                    if (!now.equals(written.getProperty(name))) continue;  // the player's own file
+                }
+                Files.createDirectories(destination.getParent());
+                Files.write(destination, data);
+                written.setProperty(name, crc);
+                changed = true;
+            }
+        } catch (IOException ignored) {
+            return;  // a build without extras, or storage not ready: the game runs without them
+        }
+        if (changed) try (var out = new java.io.FileOutputStream(record)) { written.store(out, null); } catch (IOException ignored) {}
+    }
+
+    private static String crc(byte[] data) {
+        var sum = new java.util.zip.CRC32();
+        sum.update(data);
+        return Long.toHexString(sum.getValue());
+    }
+
     File gameData() {
         File storage = context.getExternalFilesDir(null);
         return storage == null ? context.getFilesDir() : storage;

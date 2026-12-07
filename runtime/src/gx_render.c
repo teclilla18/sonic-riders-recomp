@@ -15,10 +15,8 @@
 #include "runtime.h"
 #include "drop_report.h"
 #include "rr_anim.h"
-#ifdef _WIN32
 #include "gear_icon.h"
 int gx_texture_from_rgba(uint32_t w, uint32_t h, uint8_t* rgba);
-#endif
 
 void gx_texture_load_tlut(void);
 int gx_texture_lookup(int map);
@@ -1193,7 +1191,6 @@ static void aura_submit(GxFrame* f, const uint32_t* transform, uint32_t first, i
     push_state();
 }
 
-#ifdef _WIN32
 unsigned long long gx_frames_presented(void);
 /* The supplied boost shell, animated: two layers of the same shell shimmer out of phase, ripples run from the
  * nose to the tail, the brightness flickers, and a new boost opens with a short burst. step = game steps. */
@@ -1226,6 +1223,8 @@ static int draw_shoes_aura(const uint32_t* transform, uint32_t step, int gold) {
             }
             rt_log("[aura] supplied %s boost aura loaded: %u triangles, %dx%d", gold ? "gold" : "blue",
                    aura.count / 3, aura.width, aura.height);
+        } else {
+            rt_log("[aura] %s not loaded: the built-in glow is used", files[gold ? 1 : 0]);
         }
     }
     if (!aura.count) return 0;
@@ -1285,13 +1284,10 @@ static int draw_shoes_aura(const uint32_t* transform, uint32_t step, int gold) {
     aura_submit(f, transform, first, texture);
     return 1;
 }
-#endif
 
 void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer, int gold) {
     if (g_gx.xf_reg[0x26] != 0 || racer >= 8) return;
-#ifdef _WIN32
     if (draw_shoes_aura(transform, step, gold)) return;
-#endif
     enum { FLOWS = 30, FLOW_SEG = 14, BOW_RINGS = 6, BOW_SIDES = 24, GLOW_RINGS = 14, GLOW_SIDES = 24 };
     const int sparks = gold ? 12 : 4;
     const float FLOW_LEN = 2.3f, BOW_S = 0.22f;

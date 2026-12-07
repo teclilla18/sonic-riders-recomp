@@ -13,6 +13,7 @@ public final class GameActivity extends SonicRidersActivity {
     @Override
     public void loadLibraries() {
         super.loadLibraries();
+        Installer.get(this).installExtras();
         try {
             System.load(getMainSharedObject());
         } catch (UnsatisfiedLinkError error) {

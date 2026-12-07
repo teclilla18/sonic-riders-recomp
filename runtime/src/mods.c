@@ -142,10 +142,8 @@ static int is_mod_dir(const char* base, const char* name) {
     struct stat st;
     snprintf(p, sizeof p, "%s/%s/files", base, name);
     if (stat(p, &st) == 0 && S_ISDIR(st.st_mode)) return 1;
-#ifdef _WIN32
     snprintf(p, sizeof p, "%s/%s/gear/Sonic's Shoes.glb", base, name);
     if (stat(p, &st) == 0 && S_ISREG(st.st_mode)) return 1;
-#endif
     snprintf(p, sizeof p, "%s/%s/mod.ini", base, name);
     return stat(p, &st) == 0;
 }

@@ -29,9 +29,7 @@
 #include "runtime.h"
 
 #define STBI_ONLY_PNG
-#ifdef _WIN32
-#define STBI_ONLY_JPEG  /* embedded boost aura emission */
-#endif
+#define STBI_ONLY_JPEG  /* embedded boost aura emission (every platform) */
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ASSERT(x) ((void)0)

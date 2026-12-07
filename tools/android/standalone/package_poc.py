@@ -11,7 +11,7 @@ import subprocess
 import sys
 import tarfile
 from types import SimpleNamespace
-from zipfile import ZIP_DEFLATED, ZipFile
+from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
@@ -179,6 +179,7 @@ def main():
     parser.add_argument("--qa", action="store_true", help="Build an isolated test package with synthetic storage limits.")
     parser.add_argument("--qa-rebuild", action="store_true", help="Change the QA linker build ID to invalidate the module.")
     parser.add_argument("--qa-remapped", action="store_true", help="Use the beta's remapped native inputs in the QA package.")
+    parser.add_argument("--extras", type=Path, help="Folder of approved optional files (drift animation, aura models, card pose) the app copies next to the saves.")
     parser.add_argument("--release-keystore", type=Path, help=f"Use the protected standalone signer. Set {SIGNING_PASSWORD}.")
     args = parser.parse_args()
     global ABI
@@ -283,6 +284,12 @@ def main():
     apk_libs = [stripped / library.name for library in apk_libs]
     if remapped:
         check_release_paths([runtime, *apk_libs])
+    extras = []
+    if args.extras:
+        extras = [WORK / "standalone-extras.zip"]
+        with ZipFile(extras[0], "w", ZIP_STORED) as z:
+            for path in sorted(p for p in args.extras.rglob("*") if p.is_file()):
+                z.write(path, path.relative_to(args.extras).as_posix())
     metadata = WORK / "installer.properties"
     current_key = module_key(assets, [(p.name, p.read_bytes()) for p in apk_libs])
     bundle_key = hashlib.sha256(current_key.encode() + b"\0" + worker).hexdigest()
@@ -302,7 +309,7 @@ def main():
         jdk=jdk, dex=str(dex), keystore=str(key), strip="",
         password=f"env:{SIGNING_PASSWORD}" if args.release_keystore else "pass:android",
         lib=[f"{args.abi}={path}" for path in apk_libs],
-        asset=[str(assets), str(metadata)] + ([str(notices)] if args.release_keystore else []),
+        asset=[str(assets), str(metadata)] + [str(p) for p in extras] + ([str(notices)] if args.release_keystore else []),
     ))
     if args.release_keystore:
         signatures = subprocess.check_output([

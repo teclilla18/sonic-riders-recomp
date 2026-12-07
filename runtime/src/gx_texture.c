@@ -109,12 +109,10 @@ static GxTexture* new_texture(uint32_t w, uint32_t h, int is_copy, uint8_t* pixe
     return t;
 }
 
-#ifdef _WIN32
 /* Ownership of the decoded pixels transfers to GX. */
 int gx_texture_from_rgba(uint32_t w, uint32_t h, uint8_t* rgba) {
     return new_texture(w, h, 0, rgba)->id;
 }
-#endif
 
 static uint64_t hash_bytes(const uint8_t* p, size_t n) {
     uint64_t h = 0x9E3779B97F4A7C15ull ^ n;

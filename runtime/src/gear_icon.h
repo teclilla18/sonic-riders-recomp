@@ -25,7 +25,6 @@ typedef struct {
 int gear_icon_render(uint32_t ea, uint32_t size, const GearIconView* view,
                      const GearIconMesh* meshes, size_t mesh_count, uint8_t* out, int w, int h);
 
-#ifdef _WIN32
 typedef struct {
     float pos[3], uv[2];
 } ShoesAuraVertex;
@@ -40,4 +39,3 @@ typedef struct {
 /* Read static triangles and an embedded material from a self-contained GLB. */
 int gear_icon_load_boost_aura(const char* path, ShoesAura* aura);
 int gear_icon_render_shoe_glb(const char* path, const GearIconView* view, uint8_t* out, int w, int h);
-#endif

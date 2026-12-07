@@ -642,6 +642,11 @@ if ($doAndroid) {
 
 $RunDir = $null
 
+# Optional files shipped next to this setup (drift animation, boost aura models, Super Shadow's card pose):
+# the game reads them from its own folder on every platform. The Shoes card model rides along in mods\User Shoes.
+$Extras = @(@("sonic-drift.rrdrift", "sonic-shoes-boost-aura.glb", "super-boost-aura.glb", "super-shadow-card.rrpose") |
+    Where-Object { Test-Path -LiteralPath (Join-Path $Root $_) -PathType Leaf })
+
 # ---------------------------------------------------------------- install
 Step "7/7  Installing"
 if ($sdDir) {
@@ -674,6 +679,12 @@ if ($sdDir) {
         $global:LASTEXITCODE = 0
         Log "Mods on the SD card are up to date." "Green"
     }
+    foreach ($x in $Extras) {
+        $dst = Join-Path $sdDir $x
+        Copy-Item -LiteralPath (Join-Path $Root $x) $dst -Force
+        if ((Get-FileHash -LiteralPath $dst -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath (Join-Path $Root $x) -Algorithm SHA256).Hash) { Fail "The copy of $x on the SD card does not match." }
+    }
+    if ($Extras.Count) { Log "Copied the drift, aura and card files to the SD card (verified)." }
     if ($CopyIso -eq "yes") {
         $isoSd = Join-Path $sdDir ([IO.Path]::GetFileName($Iso))
         $sdFree = (Get-PSDrive -Name ($sdDir.Substring(0, 1)) -ErrorAction SilentlyContinue).Free
@@ -802,6 +813,15 @@ if ($builtApks.Count -gt 0) {
             if ($have -notmatch $IsoSha1) { Fail "The disc image on the phone does not match (storage full?)." }
             Log "Disc image on the phone verified." "Green"
         }
+        $phoneFiles = "/sdcard/Android/data/net.srnative.sonicriders/files"
+        $shoesGlb = Join-Path $Root "mods\User Shoes\gear\Sonic's Shoes.glb"
+        $push = @($Extras | ForEach-Object { ,@((Join-Path $Root $_), "$phoneFiles/$_") })
+        if (Test-Path -LiteralPath $shoesGlb) {
+            Run "make the Shoes mod folder on the phone" $adb @("shell", "mkdir -p '$phoneFiles/mods/User Shoes/gear'")
+            $push += ,@($shoesGlb, "$phoneFiles/mods/User Shoes/gear/Sonic's Shoes.glb")
+        }
+        foreach ($pair in $push) { Run "copy $(Split-Path $pair[0] -Leaf) to the phone" $adb @("push", $pair[0], $pair[1]) }
+        if ($push.Count) { Log "Copied the drift, aura, card and Shoes files to the phone." }
         Log "Installed. Start 'Sonic Riders' from the phone's app list. Tap the top-left button for the settings menu." "Green"
     } else {
         Log "Android: install $phoneApk with 'adb install -r' (USB debugging on)." "Green"

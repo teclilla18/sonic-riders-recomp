@@ -27,11 +27,9 @@
 
 #include "runtime.h"
 
-#ifdef _WIN32
 #define CGLTF_IMPLEMENTATION
 #include "third_party/cgltf.h"
 #include "third_party/stb_image.h"
-#endif
 
 void gx_decode_guest(uint8_t* out, uint32_t addr, int fmt, uint32_t w, uint32_t h);
 
@@ -486,7 +484,6 @@ int gear_icon_render(uint32_t ea, uint32_t size, const GearIconView* view,
     free(sc.t);
     return ok;
 }
-#ifdef _WIN32
 static int glb_attribute(const cgltf_accessor* a, cgltf_type type) {
     return a && a->type == type && a->component_type == cgltf_component_type_r_32f &&
            !a->is_sparse && a->buffer_view && !a->buffer_view->has_meshopt_compression;
@@ -709,4 +706,3 @@ done:
     free(bytes);
     return ok;
 }
-#endif
