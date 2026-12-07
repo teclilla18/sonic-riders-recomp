@@ -1,4 +1,4 @@
-/* Right-stick look around the game's solo race camera (SR_CAMERA=on).
+/* Right-stick look around the game's solo race camera (on by default since v0.13.0; SR_CAMERA=off turns it off).
  *
  * The game builds each viewport's view matrix from its camera block in one place (818B5900: camera
  * 0x81A05D74 + vp * 0x38 -> view 0x81A0583C + vp * 0x30), then derives the culling frustum, the Ninja view
@@ -29,7 +29,7 @@ static uint32_t g_last_step;
 int cam_look_enabled(void) {
     if (g_env < 0) {
         const char* e = getenv("SR_CAMERA");
-        g_env = e && !strcmp(e, "on");
+        g_env = !(e && !strcmp(e, "off"));
     }
     return g_env;
 }

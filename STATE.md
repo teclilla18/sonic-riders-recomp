@@ -1,6 +1,10 @@
-# State (2026-12-06)
+# State (2026-12-07)
 
 ## Latest release
+
+**[v0.13.0 · Shoes and Shadow](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.13.0)** (December 7) adds Sonic's Shoes (Sonic runs on foot, Unleashed-style drifting, offline) and Super Shadow on the Chaos Emerald (offline), 50 starting rings for offline Chaos Emerald riders, and the screen-mode fix for gear cards. Super Shadow's skates and the Shoes gear-select run are made from the player's own disc at run time; no disc-derived files ship. Online compatibility stays 20.
+- Tested: seven builds (Windows, Linux, Switch, Switch 2, Android PC-assisted, Android No-PC 64/32-bit); Windows fresh-run skate and Shoes captures equal to the reference; Linux WSL Shoes smoke; Switch Eden boot; cold Sandbox PC and PC-assisted Android, both paths. Not tested: physical Switch, Switch 2 and Android gameplay.
+- Accepted (user): right-stick camera (needs SR_CAMERA=on, no menu option yet), Shoes boost aura, drift trigger fix. Pending user verdicts: Super Shadow card, drift look. Not in this release: Lv. 2 Shoes spin roll (uncommitted in .local/super-shadow), idle skate sound fix.
 
 **[v0.12.1 · Online Quickfix](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.12.1)** includes the HD texture and countdown changes, Game Chat updates, balanced speed caps of 190/200/210 km/h, and the generated online save defaulting Announce off. Crossplay uses compatibility 20.
 

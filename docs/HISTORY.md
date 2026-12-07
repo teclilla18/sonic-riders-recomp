@@ -3092,3 +3092,7 @@ The sprint now holds the sole flat through mid-stance and tucks the recovering h
 ## 2026-12-06 - Supplied boost-aura tuning
 
 - Lowered brightness and opacity on both supplied boost shells. Added a counter-travelling wave and stronger tail motion. Metal City captures at the user's Fit settings show the effect on Super Shadow, Super Sonic, and Sonic's Shoes. [confirmed, Windows]
+
+## 2026-12-07 - v0.13.0 · Shoes and Shadow release
+
+- Release commit da237db (codex/super-shadow 7e7aac4 plus origin/main; the Lv. 2 spin roll left out). Disc-derived sidecars are no longer needed: Super Shadow samples his 87 skate motions from the player's disc into memory, and the Shoes preview binds the authored deltas to the disc's PS00 skeleton (6b7a65b). Windows fresh runs matched the reference captures byte for byte [confirmed, PC]. Seven targets built; cold Sandbox PC and PC-assisted Android passed on both paths [confirmed]. Physical Switch, Switch 2 and Android gameplay not run [uncertain]. Drift pose only while L or R is held (7e7aac4, PC A/B captures, user confirmed). Credits: brianuuuSonic's Unleashed Drift (README).

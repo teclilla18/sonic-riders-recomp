@@ -115,7 +115,7 @@ to 8 KB). "PC" = desktop build only. Details: grep the variable in this file and
   game's local translation / rotation / scale: find which part of our pose causes a defect); `SR_RRANIM_ROT="node:x,y,z;..."`,
   `SR_RRANIM_HIDE="a,b"`; `SR_RRANIM_STATS=1` (replaced-matrix counters), `SR_RRANIM_CHECK=1` (self-test),
   `SR_RRANIM_DUMP=1` (node list, local only).
-- `SR_CAMERA=on`: right-stick look during the offline race and countdown. The camera eases back when the stick is released. The stage intro keeps the scripted view. `SR_CAMERA_TRACE=1` logs active look angles by scene step.
+- Right-stick look during the offline race and countdown is on by default (v0.13.0); `SR_CAMERA=off` turns it off. The camera eases back when the stick is released. The stage intro keeps the scripted view. `SR_CAMERA_TRACE=1` logs active look angles by scene step.
 
 ## Recompiler switches (RECOMP_*)
 

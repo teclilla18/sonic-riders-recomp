@@ -1,49 +1,29 @@
 # Changelog
 
-## Sonic's Shoes (unreleased PC branch)
+## v0.13.0 · Shoes and Shadow (2026-12-07)
 
-- While grinding or riding an automatic trail, Sonic's Shoes use the game's skate animation with Sonic's shoes visible.
-- The Windows offline build can render a local textured GLB as the Shoes' boost aura.
+**Sonic's Shoes (new gear for Sonic, offline races)**
+- Sonic runs on foot. His stride lengthens into a sprint, boosting pulls his arms back, and he keeps running when the air gauge is empty.
+- Unleashed-style drifting: hold L or R in a turn and Sonic slides low into the drift.
+- Boosting smashes obstacles like Power racers and knocks rivals down as Sonic passes them.
+- Skate ramps, grinds and automatic trails blend into the game's own skate moves, then back into the run.
+- Gear select shows Sonic's shoes on the card and Sonic running. Races start from a sprinter's stance and go at GO.
+- New option, F1 > Gameplay > Auto Accelerate. With it on, hold L or R to brake. With it off, pull back to slow down and walk backward.
+- On PC, the boost aura and the gear card picture use the included models.
 
-- Removed the test camera presets. Right-stick look starts at the countdown, so the stage intro uses the original camera.
-- The offline Sonic's Shoes test preview plays the full-speed running loop with the saved Blender camera and character framing after gear confirmation.
-- In the race, Sonic eases into the separate Blender-authored crouch, holds it until GO, and blends into his run.
-- A boost attack no longer stops Sonic on the Shoes. He flies past, and the rival stays knocked down for the usual duration.
+**Super Shadow (offline races)**
+- Shadow can ride the Chaos Emerald gear. Turn on F1 > Gameplay > "Chaos Emerald gear in the Shop for 0 rings" first.
+- He turns gold, skates on his own model, flies with the flight option on, and turns black when his rings run out.
+- His boost passes through rivals and knocks them down. Limit Break gives him the same numbers as Super Sonic.
+- He has his own gear-select pose and a gold boost aura.
 
-## Super Shadow (unreleased PC branch)
+**Camera control (offline races)**
+- Look around with the right stick during the countdown and the race. Push it the way you want to look; let go and the camera eases back.
 
+**Also new**
 - Chaos Emerald riders start offline races with 50 rings.
-- Super Shadow’s skate animation follows the full stride when he runs out of rings at speed.
-- Super Shadow’s flying boost knocks rivals down as he passes through them.
-- Super Shadow blends abrupt skate animation changes over a short transition.
-- The supplied gold and blue boost auras are dimmer and more transparent, with more movement along the shell.
-- Super Shadow's generated model uses warm cream-gold fur, charcoal shoe uppers, deep crimson eyes and emerald goggle lenses. Its wrist cuffs have charcoal panels and the muzzle is apricot cream.
-
-- In races, compatible Super Shadow models use Super Sonic’s native looping flight clip with their own bind poses and proportions. Player Entry keeps its existing hover, and boosting keeps its gold effects.
-
-## Sonic's Shoes (unreleased PC branch)
-
-- Equipped Shoes hold Sonic at the start until GO, then let him run or boost immediately.
-- Sonic keeps running when the air gauge empties.
-- The Player Entry card shows a 3D picture rendered from Sonic's shoe geometry on your disc, with space around the card arrows. The name uses the game's gear lettering, and the description opens in the Information box.
-- With Sonic's Shoes confirmed, the ready screen shows Sonic running instead of skating.
-- The arms-back sprint pose holds through small speed swings. Separate speed thresholds bring the arms back and forward.
-- A boost tap in the last third of a second before GO now fires at GO.
-- F1 > Gameplay offers Auto Accelerate.
-- With Auto Accelerate on, hold L or R to brake. Pulling the stick back keeps Sonic running.
-- Sonic's Shoes use the skate gear type. The running pose keeps Sonic’s model together, and the lap counter advances at the track gate.
-- While boosting on Sonic's Shoes, blue and cyan energy arcs sweep around Sonic.
-- At skate ramps, Sonic blends from his running pose into the native skate trick and back into his run after landing.
-- Fixed a crash when Sonic crosses the finish line wearing the Shoes.
-- In manual mode, Sonic stays stopped with the stick centered. Trigger inputs can steer into native drifts, and straight trigger presses still brake in Auto Accelerate.
-- The Player Entry picture shows both shoes at a matching three-quarter angle, with the heel surfaces visible.
-- With Auto Accelerate off, pull back to slow down and walk backward. Release the stick to stop.
-- Small side-to-side stick movements no longer rock Sonic while he is standing still in the Shoes.
-
-## Running Shoes prototype (unreleased PC branch)
-
-- Sonic's stride lengthens into a sprint as he gains speed. Boost pulls his arms in and lowers his stance.
-- Sprint holds the sole flat through mid-stance before rolling off the toe. During boost, Sonic leaves the ground earlier and keeps his arms steadier.
+- Changing the screen mode while a gear card is showing no longer makes characters look thin.
+- Super Shadow's skates and the Shoes gear-select run are made from your own disc the first time they are needed. Nothing to set up.
 
 ## v0.12.1 Android No-PC downloads (2026-12-02)
 
