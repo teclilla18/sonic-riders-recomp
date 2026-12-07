@@ -96,7 +96,9 @@ static uint32_t get32(const uint8_t* b) { return (uint32_t)b[0] | (uint32_t)b[1]
  * ports x 8 bytes (buttons u16, stick x/y, C x/y, L/R). Little-endian. */
 #define REC_HEADER 64
 enum { REC_BALANCED_SUPER = 128, REC_SUPER_RING_BUFF = 256, REC_ROSTER_LEVEL_BUFF = 512, REC_RELEASE_THRESHOLDS = 1024, REC_SUPER_TOP_FIRST_TEST = 2048, REC_SUPER_TOP_CURRENT = 4096, REC_ONLINE_ANNOUNCER_OFF = 8192 };
+enum { REC_EMERALD_START_50 = 16384 };
 static int g_online_rules;  /* online_rules applies (a session, SR_ONLINE_RULES=1, or a recording made with them) */
+static int g_recorded_emerald_start_50 = 1;
 static FILE* g_rec;
 static FILE* g_rep;
 static int g_rep_ended;
@@ -119,7 +121,8 @@ static void rec_open(const char* path, int flags) {
           (settings_test_ring_thresholds() ? 0u : REC_RELEASE_THRESHOLDS) |
           (settings_super_top_speed_revision() >= SUPER_TOP_FIRST_TEST ? REC_SUPER_TOP_FIRST_TEST : 0u) |
           (settings_super_top_speed_revision() >= SUPER_TOP_CURRENT ? REC_SUPER_TOP_CURRENT : 0u) |
-          (g_online_announcer_off ? REC_ONLINE_ANNOUNCER_OFF : 0u));
+          (g_online_announcer_off ? REC_ONLINE_ANNOUNCER_OFF : 0u) |
+          (netplay_emerald_start_50() ? REC_EMERALD_START_50 : 0u));
     float k = settings_game_k();  /* the game's camera aspect (an online session's: the room's) */
     uint32_t kb;
     memcpy(&kb, &k, 4);
@@ -156,6 +159,7 @@ static int rep_open(const char* path) {
     settings_fix_ring_replenish(get32(h + 16) & 32 ? 1 : 0);  /* and Ring Replenish (older: off) */
     settings_fix_super_flight(get32(h + 16) & 64 ? 1 : 0);    /* and Super Sonic flight (older: off) */
     uint32_t super_flags = get32(h + 16);
+    g_recorded_emerald_start_50 = (super_flags & REC_EMERALD_START_50) != 0;
     g_online_announcer_off = (super_flags & REC_ONLINE_ANNOUNCER_OFF) != 0;
     settings_fix_super_classic(!(super_flags & REC_BALANCED_SUPER));  /* oldest recordings used Limit Break */
     settings_fix_legacy_super_balance((super_flags & REC_BALANCED_SUPER) && !(super_flags & REC_SUPER_RING_BUFF));
@@ -1116,6 +1120,7 @@ int netplay_online_save(void) { return g_online_save; }  /* main(): a fresh card
 /* patches.txt (Player Entry's racer count): online races have only the players, no CPU racers (user, 2026-11-22).
  * The same on every machine of a session, and in a recording made with the online rules */
 int netplay_no_cpus(void) { return g_online_rules; }
+int netplay_emerald_start_50(void) { return !g_online_rules && g_recorded_emerald_start_50; }
 /* three or four humans online: every peer runs the solo HUD per seat and shows only its own racer full screen */
 int netplay_solo_count(uint32_t n) { return g_online_rules && (n == 3 || n == 4); }
 

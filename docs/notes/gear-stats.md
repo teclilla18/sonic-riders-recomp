@@ -11,6 +11,8 @@ Blue Star in RAM: +0x08 162/162/180, +0x34 200/230/250, +0x30 (drift dash) 50/80
 
 Super Sonic (Chaos Emerald, internal gear 18) uses the first live block and stays at native level 0.
 Unmodified baseline measured on PC: top 182, drift dash 100, boost 250; max-air/fuel scale 110000.
+Offline Chaos Emerald users start with 50 rings. The stat constructor initializes their fuel to half
+the active block's maximum. Online races and recordings made with the earlier starting fuel use 30.
 Riders Rebuilt multiplies these live values, including stat mods, rather than substituting the gear-table row:
 Balanced Super Sonic targets, top/boost/drift in km/h: base 190/270/102, Lv. 4 200/280/105 at 120 rings,
 and Lv. 5 210/300/108 at 180 rings. Boost costs 40 rings. The optional Limit Break preset reaches Lv. 4 at

@@ -16,6 +16,8 @@ The signed v0.12.1 64-bit Android No-PC installer and separate 32-bit PowerVR te
 
 ## Next tests and open work
 
+- Chaos Emerald starts offline with 50 rings. Windows Metal City verified Super Shadow in Balanced and Limit Break, and the synthetic gameplay test verified both riders plus the regular gear and legacy rules controls. The pass-through knockdown still needs a collision reproduction.
+
 - The Windows offline Shoes test uses the native skate pose on grind rails and automatic trails. The optional local GLB aura rendered during the Metal City launch boost. Check the rail and trail transitions in a hands-on race.
 
 - The offline Shoes camera now uses right-stick look during the countdown and race. The stage intro keeps the director's camera. The Y preset cycle and numbered presets were removed.

@@ -104,6 +104,7 @@ uint32_t vi_field_count(void);
 int netplay_in_session(void);
 int netplay_connection(int* rtt_ms, int* delay, int* level, int* bars); /* online race: 1 = show the indicator */
 int netplay_no_cpus(void);
+int netplay_emerald_start_50(void);
 int netplay_solo_count(uint32_t n);
 void netplay_leave(void);
 int netplay_vote(int* seconds, int* cursor, int* mine, int* result, int votes[4], int* players, int* me);

@@ -109,6 +109,9 @@ decl void lv_race_reset(void);
 decl void lv_racer_reset(uint32_t racer);
 818EE43C before lv_race_reset();
 818F2008 before lv_racer_reset(c->r[3]);
+# Starting fuel for ring-powered gear, before the native stat constructor stores it.
+decl uint32_t lv_starting_fuel(uint32_t racer, uint32_t original);
+818F2524 before c->r[0] = lv_starting_fuel(c->r[3], c->r[0]);
 # Ring-powered fuel is clamped before conversion back to rings. Super keeps his own max-air
 # denominator (and per-ring cost); only the ceiling is extended, never the stat's resource scale.
 decl uint32_t lv_super_air_cap(uint32_t racer, uint32_t air, uint32_t max_air, uint32_t original);

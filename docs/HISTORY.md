@@ -3071,3 +3071,7 @@ The sprint now holds the sole flat through mid-stance and tucks the recovering h
 
 - The running override now preserves the native skate pose on grind rails and automatic trails. Automatic trails share the spin flag and state check used by auto-spin input. The pose keeps native joint translation, rotation and scale, with the separate gear node hidden. The countdown pose still takes priority. [confirmed, source inspection]
 - The optional local Windows boost aura loads its triangles and embedded base colour and emission from a self-contained GLB. Captured the supplied model in a Metal City launch boost after confirming the Shoes. The asset stays in the private offline test folder. [confirmed, Windows]
+
+## 2026-12-06 - Chaos Emerald starting rings
+
+- Set the starting fuel for offline Chaos Emerald riders in the native stat constructor. The replay header records the new rule to preserve earlier recordings. Super Shadow entered Metal City's countdown with 50 rings in both Balanced and Limit Break. The synthetic test also covers Super Sonic, non-Emerald gear, and the original 30-ring rule. [confirmed, Windows]

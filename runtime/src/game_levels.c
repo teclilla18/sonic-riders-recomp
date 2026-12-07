@@ -85,6 +85,14 @@ int racer_uses_super_tuning(uint32_t racer) {
            (ld8(racer + GAME_RACER_CHARACTER) == GAME_CHAR_SUPER_SONIC || !netplay_no_cpus());
 }
 
+uint32_t lv_starting_fuel(uint32_t racer, uint32_t original) {
+    if (ld8(racer + GAME_RACER_GEAR) != GAME_GEAR_CHAOS_EMERALD || !netplay_emerald_start_50())
+        return original;
+    uint32_t level = ld8(racer + 0x102Eu);
+    uint32_t max_air = ld32(racer + 0x8F8u + level * 0x38u);
+    return max_air / 2u + max_air % 2u;
+}
+
 static int active_race(void) {
     uint32_t mode = GAME_MODE();
     return (mode == GAME_TOP_MODE_RACE || mode == GAME_TOP_MODE_MULTIPLAYER) &&

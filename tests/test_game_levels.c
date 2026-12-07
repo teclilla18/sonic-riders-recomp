@@ -10,6 +10,7 @@
 uint8_t* ppc_mem_base_var;
 volatile int g_ring_cap = 999;
 static int online;
+static int legacy_emerald_start;
 static int enable_flight;
 static int classic = 1;
 static int legacy_balance;
@@ -22,6 +23,7 @@ int settings_auto_spin(void) { return 1; }
 uint32_t ppc_detclock_steps(void) { return 0; }
 uint32_t vi_field_count(void) { return 0; }
 int netplay_no_cpus(void) { return online; }
+int netplay_emerald_start_50(void) { return !online && !legacy_emerald_start; }
 int settings_ring_replenish(void) { return replenish; }
 int settings_super_classic(void) { return classic; }
 int settings_boost_hold(void) { return 1; }
@@ -45,6 +47,26 @@ static void stats(uint32_t p, uint32_t block, float top, float drift, float boos
 static void expect(uint32_t p, uint32_t block, uint32_t off, float shown) {
     assert(fabsf(u32_as_f32(ld32(p + block + off)) * 216.0f - shown) < 0.001f);
 }
+
+static void emerald_starting_fuel(void) {
+    const uint32_t p = player(0);
+    st8(p + 0x102E, 0);
+    st32(p + 0x8DC + 0x1C, 110000);
+    st8(p + GAME_RACER_GEAR, GAME_GEAR_CHAOS_EMERALD);
+    for (uint32_t character = GAME_CHAR_SHADOW; character <= GAME_CHAR_SUPER_SONIC; character++) {
+        st8(p + GAME_RACER_CHARACTER, character);
+        assert(lv_starting_fuel(p, 33000) == 55000);
+    }
+    online = 1;
+    assert(lv_starting_fuel(p, 33000) == 33000);
+    online = 0;
+    legacy_emerald_start = 1;
+    assert(lv_starting_fuel(p, 33000) == 33000);
+    legacy_emerald_start = 0;
+    st8(p + GAME_RACER_GEAR, 0);
+    assert(lv_starting_fuel(p, 33000) == 33000);
+}
+
 static void balanced_super_progression(uint32_t character) {
     const uint32_t p = player(0), block = 0x8DC;
     classic = 0;
@@ -319,6 +341,7 @@ int main(void) {
     assert(!g_lv[1].ext && !g_lv[1].applied);
     online = 0;
     roster_progression();
+    emerald_starting_fuel();
     balanced_super_progression(GAME_CHAR_SUPER_SONIC);
     balanced_super_progression(GAME_CHAR_SHADOW);
     shadow_held_boost();
