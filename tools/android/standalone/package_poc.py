@@ -240,7 +240,7 @@ def main():
         if args.qa_rebuild:
             worker = worker.replace(b'"--build-id=sha1"', b'"--build-id=md5"', 1)
         z.writestr("build_on_phone.py", worker)
-        for name in ("config.yml", "hle.txt", "patches.txt", "hot_functions.txt"):
+        for name in ("config.yml", "hle.txt", "patches.txt", "hot_functions.txt", "moves.txt", "imm.txt"):
             path = ROOT / "config/GXEE8P" / name
             if path.is_file():
                 z.write(path, f"config/GXEE8P/{name}")

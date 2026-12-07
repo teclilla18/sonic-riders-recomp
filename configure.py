@@ -345,7 +345,7 @@ with open(os.path.join(ROOT, "build.ninja"), "w") as f:
 
     recomp_inputs = ["tools/recomp/gcrecomp.py", "tools/recomp/ppc2c.py", "tools/recomp/crlive.py",
                      "tools/recomp/leaflocal.py", "tools/recomp/singleflow.py", "tools/gcbin.py", "config/GXEE8P/symbols.txt",
-                     "config/GXEE8P/_Main/symbols.txt"] + [p for p in ("config/GXEE8P/hle.txt", "config/GXEE8P/patches.txt", "config/GXEE8P/hot_functions.txt", "config/GXEE8P/moves.txt")
+                     "config/GXEE8P/_Main/symbols.txt"] + [p for p in ("config/GXEE8P/hle.txt", "config/GXEE8P/patches.txt", "config/GXEE8P/hot_functions.txt", "config/GXEE8P/moves.txt", "config/GXEE8P/imm.txt")
                                                            if os.path.exists(os.path.join(ROOT, p))]
     generated_headers = [] if android_runtime_only else [GEN + "/funcs.h"]
     if gen_c:
