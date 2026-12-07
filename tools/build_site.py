@@ -35,6 +35,7 @@ IMAGES = [
     ('docs/images/switch2-poster.jpg', 'assets/img/switch2-poster.jpg'),
     ('docs/images/riders-plus/riders-plus-banner.jpg', 'assets/img/riders-plus/banner.jpg'),
     ('docs/images/v0.13.0/shoes-and-shadow.jpg', 'assets/img/riders-plus/shoes-and-shadow.jpg'),
+    ('docs/images/v0.13.5/shoes-and-shadow-labeled.jpg', 'assets/img/riders-plus/shoes-and-shadow-labeled.jpg'),
     ('docs/images/riders-plus/lv4-level-up.jpg', 'assets/img/riders-plus/lv4-level-up.jpg'),
     ('docs/images/riders-plus/lv5-level-up.jpg', 'assets/img/riders-plus/lv5-level-up.jpg'),
     ('docs/images/riders-plus/gold-capsule-298.jpg', 'assets/img/riders-plus/gold-capsule-298.jpg'),
