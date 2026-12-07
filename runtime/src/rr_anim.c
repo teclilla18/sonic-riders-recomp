@@ -780,17 +780,43 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
             }
         }
     }
+    if (shadow) {
+        /* the card is centred on his body: his authored stance leans and steps aside, so his body is moved
+         * (sideways only, along the floor) to where the game's own pose puts it (user, 2026-12-06: too far right) */
+        static const int body[] = {3, 4, 6, 7, 8, 9};
+        float up[3] = {base[0][1], base[1][1], base[2][1]}, d[3] = {0, 0, 0};
+        float len = sqrtf(up[0] * up[0] + up[1] * up[1] + up[2] * up[2]);
+        int cnt = 0;
+        for (int b = 0; b < 6; b++)
+            if (body[b] < n) {
+                for (int k = 0; k < 3; k++) d[k] += g_gw[body[b]][k][3] - g_mw[body[b]][k][3];
+                cnt++;
+            }
+        if (cnt && len > 1e-6f) {
+            float dot = 0;
+            for (int k = 0; k < 3; k++) d[k] /= (float)cnt, up[k] /= len, dot += d[k] * up[k];
+            for (int k = 0; k < 3; k++) d[k] -= dot * up[k];
+            for (int i = 0; i < n; i++)
+                for (int k = 0; k < 3; k++) g_mw[i][k][3] += d[k];
+        }
+    }
     if (shadow && n == 71) {
-        /* Hand shape joints: the card motion moves the shapes it hides anywhere, so every shape joint is placed where
-         * the game puts its shown default shape (joint 36 / 46) relative to the wrist, on our wrist. */
+        /* Hand shape joints stay on the wrist exactly as in the model's rest pose (the user's stance keeps them
+         * there): following the game's card motion made the glove turn away from the cuff (user, 2026-12-06). */
         static const int shown[2] = {36, 46};
         for (int side = 0; side < 2; side++) {
-            int d = shown[side], par = g_nodes.parent[d];
-            Mtx inv, rel;
-            if (par < 0 || !m_inv(inv, g_gw[par])) continue;
-            m_mul(rel, inv, g_gw[d]);
-            for (int i = d - 2; i <= d + 3; i++)
-                if (g_nodes.parent[i] == par) m_mul(g_mw[i], g_mw[par], rel);
+            int dd = shown[side], par = g_nodes.parent[dd];
+            if (par < 0 || (g_nodes.flags[par] & 8u)) continue;
+            Mtx ibp;
+            m_load(ibp, g_nodes.node_ea[par] + 0x30u);
+            for (int i = dd - 2; i <= dd + 3; i++) {
+                if (g_nodes.parent[i] != par || (g_nodes.flags[i] & 8u)) continue;
+                Mtx ibi, bi, rel;
+                m_load(ibi, g_nodes.node_ea[i] + 0x30u);
+                if (!m_inv(bi, ibi)) continue;
+                m_mul(rel, ibp, bi);
+                m_mul(g_mw[i], g_mw[par], rel);
+            }
         }
     }
     memcpy(g_entry_prev[player], g_mw, sizeof(Mtx) * (size_t)n);
