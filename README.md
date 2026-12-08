@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title"><img src="docs/images/v0.11.0/riders-online-crossplay.jpg" width="80%" alt="Sonic wearing his goggles beside the words Riders Online Crossplay. Open the public Race Room chat."></a>
+  <a href="https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title"><img width="2048" height="916" alt="RR Logo banner" src="https://github.com/user-attachments/assets/21524198-7114-4794-b1ea-de89a87fafbf" /></a>
 </p>
 
 <h2 align="center">💬 <a href="https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title">Join the public Race Room chat</a></h2>
