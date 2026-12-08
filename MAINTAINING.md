@@ -72,9 +72,10 @@ Text that is still written by hand and may need a touch after big changes: the R
 
 ## Brand pictures and the background
 
-- The site uses the maintainer-supplied Painterly Riders Rebuilt logo in `assets/img/logo.webp` and
-  `assets/img/logo-sm.webp`. The site icons use the existing placeholders.
-- The maintainer approved the supplied logo and the Skyway Adventure composite. Skyway Adventure
+- The homepage, shared header and footer use the maintainer's handmade Riders Rebuilt logo.
+  The responsive WebP files are named `riders-rebuilt-logo*.webp`. The favicon and Apple touch icon
+  use PNG versions of the same logo. All five files are under `assets/img/`.
+- The maintainer approved the Skyway Adventure composite. Skyway Adventure
   combines the maintainer's screenshot with the Sonic Riders logo using ChatGPT and is approved for
   the rules header and homepage rules teaser. Use commissioned art, credited online art, in-game
   screenshots, or screenshots edited by the maintainer for other placements.
