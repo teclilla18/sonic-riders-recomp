@@ -61,8 +61,8 @@ void diag_frame(const DropFrame* f, int in_race, int paused) {
     double gpu = platform_gpu_frame_ms();
     int at30 = frame_pacing_at_30();
     pthread_mutex_lock(&g_frames_lock);
-    fprintf(g_frames, "%.3f,%d,%d,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%u,%u,%.2f,%d\n", now_s() - g_t0, in_race,
-            paused, g_settings.pc_scale, f->total, f->game, f->idle, f->draws, f->tex, f->wait, f->disc, f->ndraws,
+    fprintf(g_frames, "%.3f,%d,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%u,%u,%.2f,%d\n", now_s() - g_t0, in_race,
+            paused, (double)settings_internal_scale(), f->total, f->game, f->idle, f->draws, f->tex, f->wait, f->disc, f->ndraws,
             f->newtex, gpu, at30);
     pthread_mutex_unlock(&g_frames_lock);
     pthread_mutex_lock(&g_win_lock);
@@ -284,9 +284,9 @@ static void* sensor_thread(void* arg) {
                 char gpu[24] = "n/a";
                 if (g_win.gpun) snprintf(gpu, sizeof gpu, "%.1f", g_win.gpu / g_win.gpun);
                 rt_log("[diag] last 10 s: %.1f fps, %u frames over 17.5 ms, %u over 34 ms, worst %.0f ms, at 30: %.0f%%; "
-                       "avg ms game %.1f draws %.1f wait %.1f GPU %s; scale %dx; busy threads:%s",
+                       "avg ms game %.1f draws %.1f wait %.1f GPU %s; resolution %.2fx; busy threads:%s",
                        g_win.n * 1000.0 / g_win.total, g_win.over17, g_win.over34, g_win.worst, 100.0 * g_win.at30 / g_win.n,
-                       g_win.game / g_win.n, g_win.draws / g_win.n, g_win.wait / g_win.n, gpu, g_settings.pc_scale, busy);
+                       g_win.game / g_win.n, g_win.draws / g_win.n, g_win.wait / g_win.n, gpu, (double)settings_internal_scale(), busy);
             }
             memset(&g_win, 0, sizeof g_win);
             pthread_mutex_unlock(&g_win_lock);
@@ -307,10 +307,10 @@ void diag_start(void) {
     snprintf(name, sizeof name, "diag/frames-%s.csv", g_session);
     g_frames = fopen(name, "w");
     if (g_frames)
-        fprintf(g_frames, "t,in_race,paused,scale,total_ms,game_ms,idle_ms,draws_ms,tex_ms,wait_ms,disc_ms,draws,new_textures,gpu_ms,pacing_at_30\n");
+        fprintf(g_frames, "t,in_race,paused,resolution_x,total_ms,game_ms,idle_ms,draws_ms,tex_ms,wait_ms,disc_ms,draws,new_textures,gpu_ms,pacing_at_30\n");
     rt_log("[diag] diagnostic capture on (SR_DIAG), session %s, build %s; files in diag/", g_session, g_build_version);
-    rt_log("[diag] settings: framerate %d, picture rate %d, resolution %d, scale %dx, MSAA %d, bloom %d",
-           g_settings.framerate, g_settings.pc_fps, g_settings.resolution, g_settings.pc_scale, g_settings.msaa,
+    rt_log("[diag] settings: framerate %d, picture rate %d, resolution %d (%.2fx), MSAA %d, bloom %d",
+           g_settings.framerate, g_settings.pc_fps, g_settings.resolution, (double)settings_internal_scale(), g_settings.msaa,
            g_settings.bloom);
     pthread_t th;
     pthread_create(&th, NULL, sensor_thread, NULL);
