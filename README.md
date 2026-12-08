@@ -1,4 +1,5 @@
-<p align="center">
+<h3 align="center">NEW HUMAN MADE LOGO :D</h3>
+
   <a href="https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title"><img width="2048" height="916" alt="RR Logo banner" src="https://github.com/user-attachments/assets/21524198-7114-4794-b1ea-de89a87fafbf" /></a>
 </p>
 
