@@ -177,6 +177,7 @@ def main():
     parser.add_argument("--version-code", type=int, default=2)
     parser.add_argument("--version-name", default="0.2")
     parser.add_argument("--qa", action="store_true", help="Build an isolated test package with synthetic storage limits.")
+    parser.add_argument("--diag", action="store_true", help="Build the diagnostic app (package .diag, own data, SR_DIAG capture) for one player's device.")
     parser.add_argument("--qa-rebuild", action="store_true", help="Change the QA linker build ID to invalidate the module.")
     parser.add_argument("--qa-remapped", action="store_true", help="Use the beta's remapped native inputs in the QA package.")
     parser.add_argument("--extras", type=Path, help="Folder of approved optional files (drift animation, aura models, card pose) the app copies next to the saves.")
@@ -192,7 +193,9 @@ def main():
     ndk = sdk / "ndk/27.3.13750724/toolchains/llvm/prebuilt" / android_build.HOST_TAG
     exe = ".exe" if sys.platform == "win32" else ""
     sysroot = ndk / "sysroot/usr"
-    qualifier = "-QA" if args.qa else "-Beta" if args.release_keystore else ""
+    qualifier = "-Diag" if args.diag else "-QA" if args.qa else "-Beta" if args.release_keystore else ""
+    if args.diag and args.qa:
+        parser.error("--diag and --qa are separate packages")
     out = WORK / f"RidersPlus-Android-Standalone{qualifier}-v{args.version_name}-{ABI.suffix}.apk"
     assets = WORK / "standalone-tools.zip"
     key = args.release_keystore or WORK / ("qa.keystore" if args.qa else "local.keystore")
@@ -303,7 +306,8 @@ def main():
     icon = ROOT / "setup/icon.png"  # the game icon on every build, release-signed too
     android_build.step_apk(SimpleNamespace(
         out=str(out), manifest=str(HERE / "AndroidManifest.xml.in"),
-        package=PACKAGE + (".qa" if args.qa else ""), label="Riders Rebuilt QA" if args.qa else "Riders Rebuilt",
+        package=PACKAGE + (".diag" if args.diag else ".qa" if args.qa else ""),
+        label="Riders Rebuilt Diag" if args.diag else "Riders Rebuilt QA" if args.qa else "Riders Rebuilt",
         version_code=str(args.version_code), version_name=args.version_name,
         icon=str(icon), build_tools=bt, platform=platform,
         jdk=jdk, dex=str(dex), keystore=str(key), strip="",
