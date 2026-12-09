@@ -1,7 +1,11 @@
 <h3 align="center">NEW HUMAN MADE LOGO :D</h3>
 
-  <a href="https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title"><img width="2048" height="916" alt="RR Logo banner" src="https://github.com/user-attachments/assets/21524198-7114-4794-b1ea-de89a87fafbf" /></a>
+<p align="center">
+  <a href="https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title">
+    <img width="2048" height="916" alt="Riders Rebuilt Banner" src="https://github.com/user-attachments/assets/03c0c04d-b4b9-4850-964c-cbb636541a58" />
+  </a>
 </p>
+
 
 <h2 align="center">💬 <a href="https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title">Join the public Race Room chat</a></h2>
 <p align="center">Looking for someone to race? Say hello, choose <b>Looking for a race</b>, and meet in an open room in-game.</p>
