@@ -28,6 +28,10 @@ MODULE_RECIPE = b"android-arm64-gx-recomp-v1"
 LEGACY_MODULE_KEY = "3c7dcd45092d2578c4e9ce0c341719b0cea241fa2890ba5a6be92ec238616768"
 SIGNER_SHA256 = "988da477c6a0ff9d842bfc8c4f5733bcce97d2deb557c30bc0757a5c1d00c8b8"
 SIGNING_PASSWORD = "RIDERSPLUS_STANDALONE_SIGNING_PASSWORD"
+DISC_TOOLS = {
+    "convert_disc.py": HERE / "convert_disc.py",
+    "rvz2iso.py": ROOT / "tools/rvz2iso.py",
+}
 NATIVE = {
     "clang": ("clang-21", "libsr_clang.so"),
     "lld": ("lld", "libsr_lld.so"),
@@ -130,7 +134,7 @@ def module_key(bundle, native):
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "run":
                 digest.update(ast.dump(node.args[1]).encode() + b"\0")
         for name in sorted(z.namelist()):
-            if name == "build_on_phone.py" or name.startswith("notices/"):
+            if name == "build_on_phone.py" or name in DISC_TOOLS or name.startswith("notices/"):
                 continue
             with z.open(name) as entry:
                 digest.update(name.encode() + b"\0" + hashlib.file_digest(entry, "sha256").digest())
@@ -214,6 +218,7 @@ def main():
     runtime = inputs / f"android-{args.abi}/runtime.o"
     python_zip = verify(DEPS / ABI.python[0], ABI.python[1])
     stdlib = verify(DEPS / ABI.stdlib[0], ABI.stdlib[1])
+    disc_tools = {name: path.read_bytes() for name, path in DISC_TOOLS.items()}
     with ZipFile(assets, "w", ZIP_DEFLATED) as z:
         for package in DEB_HASH:
             package_deb(z, package)
@@ -241,6 +246,8 @@ def main():
         if args.qa_rebuild:
             worker = worker.replace(b'"--build-id=sha1"', b'"--build-id=md5"', 1)
         z.writestr("build_on_phone.py", worker)
+        for name, data in disc_tools.items():
+            z.writestr(name, data)
         for name in ("config.yml", "hle.txt", "patches.txt", "hot_functions.txt", "moves.txt", "imm.txt"):
             path = ROOT / "config/GXEE8P" / name
             if path.is_file():
@@ -292,7 +299,10 @@ def main():
                 z.write(path, path.relative_to(args.extras).as_posix())
     metadata = WORK / "installer.properties"
     current_key = module_key(assets, [(p.name, p.read_bytes()) for p in apk_libs])
-    bundle_key = hashlib.sha256(current_key.encode() + b"\0" + worker).hexdigest()
+    bundle_hash = hashlib.sha256(current_key.encode() + b"\0" + worker)
+    for name, data in sorted(disc_tools.items()):
+        bundle_hash.update(name.encode() + b"\0" + hashlib.sha256(data).digest())
+    bundle_key = bundle_hash.hexdigest()
     metadata.write_text(f"module={current_key}\nlegacy={LEGACY_MODULE_KEY}\nbundle={bundle_key}\n"
                         f"version={args.version_name} ({args.version_code})\nabi={args.abi}\n", encoding="ascii")
     android_build.step_dex(jdk, bt, platform, str(dex), [

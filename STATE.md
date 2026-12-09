@@ -1,4 +1,4 @@
-# State (2026-12-07)
+# State (2026-12-09)
 
 ## Latest release
 
@@ -23,6 +23,8 @@
 The signed v0.12.1 64-bit Android No-PC installer and separate 32-bit PowerVR test are on the v0.12.1 release. Older downloads are still available.
 
 ## Next tests and open work
+
+- Android No-PC RVZ/WIA import (#52) is implemented on `codex/android-rvz`. All six codecs reconstructed the verified ISO on Windows. The S23 ARM64 QA app passed synthetic Zstandard conversion through SHA-1 rejection, malformed image handling, low-storage preflight, cancellation and force-stop cleanup. Both signed APKs retain the v0.13.5 game module fingerprint. Next test: import a clean RVZ/WIA and ISO through the picker, build and launch on ARM64 and ARMv7, and monitor the non-seekable provider fallback.
 
 - Chaos Emerald starts offline with 50 rings. Windows Metal City verified Super Shadow in Balanced and Limit Break, and the synthetic gameplay test verified both riders plus the regular gear and legacy rules controls.
 

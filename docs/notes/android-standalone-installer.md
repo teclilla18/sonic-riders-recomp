@@ -3,6 +3,18 @@
 Phase 1 feasibility, 2026-11-25. Source reviewed at `2f1d028`. The existing Android game runs on the S23 Ultra
 (see [Android notes](android.md)). The synthetic probe and first full-game launch passed on the S23 Ultra.
 
+## On-device compressed disc import
+
+The standalone ARM64 and ARMv7 apps use the same RVZ/WIA decoder as desktop setup. The Android
+worker reads ranges from the selected document and streams ISO bytes into the installer's temporary
+file. A file provider that only offers a stream needs enough extra space for one temporary compressed
+copy. The installer checks the full ISO size and SHA-1 before keeping it. Cancelling or restarting an
+interrupted import discards temporary files. If the ISO was already verified, setup can continue from it.
+
+The existing embedded Python supplies bzip2 and LZMA, and the existing Android tool bundle supplies
+libzstd. WIA purge blocks and RVZ packed junk are decoded by `tools/rvz2iso.py`. Import code changes
+refresh the tool bundle without invalidating an already prepared game module.
+
 ## What the Windows installer does today
 
 | Step | Repository evidence and disc dependency |

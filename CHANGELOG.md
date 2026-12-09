@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The Android No-PC installer accepts ISO, RVZ and WIA on ARM64 and ARMv7. Choose a disc image and setup converts it on the phone, then verifies the full ISO. You can cancel import or retry it after an interruption.
+
 ## v0.13.5 · Shoes and Shadow Everywhere (2026-12-07)
 
 **Now on Switch, Switch 2 and Android too**

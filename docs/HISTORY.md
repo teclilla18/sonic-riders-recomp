@@ -3103,3 +3103,9 @@ The sprint now holds the sole flat through mid-stance and tucks the recovering h
 - Problem: the Shoes GLB card, supplied auras, RGBA texture upload, User Shoes mod detection and JPEG decoding (the aura's glow layer) were behind `#ifdef _WIN32`; consoles and phones drew the cut-out racer shoes and the built-in glow. No setup copied the drift/aura/card files off PC [confirmed: OLED log "aura ... not loaded" before, "supplied blue boost aura loaded" after].
 - Fix (main f85d2b5, 7e8d35e, 2fbcdcc): guards removed; setup.ps1 copies the extras to the SD card and the PC-assisted phone; package_poc.py --extras packs them into the no-PC APK, which copies them next to the saves (keeps a player-replaced file).
 - Tested on OLED handheld, S23 (both apps), cold Sandbox PC + PC-assisted Android. Switch 2 hardware and 32-bit gameplay unverified [uncertain]. Texture packs can turn Super Shadow's fur black (OLED, two packs) [confirmed].
+
+## 2026-12-09 - Android No-PC RVZ and WIA import
+
+- The No-PC picker passed compressed images to the ISO-only copy path (#52). The standalone app now uses the shared decoder with its packaged libraries and verifies the imported ISO before keeping it.
+- Six codecs matched the verified ISO on Windows. The S23 ARM64 QA app exercised synthetic Zstandard and junk decoding, malformed files, storage preflight, cancellation, interruption recovery and plain ISO rejection [confirmed]. Both signed APKs retained the prepared-game fingerprints from v0.13.5 [confirmed].
+- Fresh installation and gameplay from a verified game image, ARMv7 device execution, and the non-seekable picker fallback still need hardware validation [uncertain].

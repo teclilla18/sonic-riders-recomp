@@ -91,38 +91,74 @@ def rvz_unpack(data, disc_offset, out_len):
             raise Bad("packed group ends early")
         size, = struct.unpack_from(">I", data, p)
         p += 4
-        if size & 0x80000000:
-            size &= 0x7FFFFFFF
+        junk = size & 0x80000000
+        size &= 0x7FFFFFFF
+        stored = SEED_WORDS * 4 if junk else size
+        if not size or size > out_len - len(out) or p + stored > len(data):
+            raise Bad("packed group has an invalid run")
+        if junk:
             j = Junk(bytes(data[p:p + SEED_WORDS * 4]))
-            p += SEED_WORDS * 4
             j.skip(off % BLOCK)
             out += j.take(size)
         else:
             out += data[p:p + size]
-            p += size
+        p += stored
         off += size
-    if len(out) != out_len:
+    if p != len(data):
         raise Bad("packed group has the wrong size")
     return out
 
 
 # ---------------------------------------------------------------- decompression
-def make_decompressor(ctype, cdata, zstd_dir):
+def native_zstd(library):
+    # Android already ships this library for its build tools, on both ABIs.
+    import ctypes
+
+    try:
+        zstd = ctypes.CDLL(library)
+    except OSError as error:
+        raise Bad("the bundled Zstandard decoder could not start") from error
+    decompress = zstd.ZSTD_decompress
+    decompress.argtypes = (ctypes.c_void_p, ctypes.c_size_t, ctypes.c_char_p, ctypes.c_size_t)
+    decompress.restype = ctypes.c_size_t
+    is_error = zstd.ZSTD_isError
+    is_error.argtypes = (ctypes.c_size_t,)
+    is_error.restype = ctypes.c_uint
+
+    def decode(data, size):
+        output = bytearray(size)
+        buffer = (ctypes.c_char * size).from_buffer(output)
+        length = decompress(buffer, size, data, len(data))
+        if is_error(length) or length != size:
+            raise Bad("invalid Zstandard block")
+        return output
+
+    return decode
+
+
+def make_decompressor(ctype, cdata, zstd_dir, zstd_library=None, max_buffer=None):
     if ctype == 0:
         return lambda d, n: d
     if ctype == 1:
         def purge(d, n):  # segments (u32 offset, u32 size, data), then a SHA-1; the rest is zeros
             out = bytearray(n)
             p = 0
-            while p < len(d) - 20:
+            end = len(d) - 20
+            if end < 0:
+                raise Bad("purge block ends early")
+            while p < end:
+                if end - p < 8:
+                    raise Bad("purge segment ends early")
                 o, s = struct.unpack_from(">II", d, p)
                 p += 8
+                if s > end - p or o + s > n:
+                    raise Bad("purge segment exceeds its block")
                 out[o:o + s] = d[p:p + s]
                 p += s
             return out
         return purge
     if ctype == 2:
-        return lambda d, n: bz2.decompress(d)
+        return lambda d, n: bz2.BZ2Decompressor().decompress(d, max_length=n + 1)
     if ctype in (3, 4):
         if ctype == 3:
             if len(cdata) < 5:
@@ -137,8 +173,13 @@ def make_decompressor(ctype, cdata, zstd_dir):
             p = cdata[0]
             dsz = 0xFFFFFFFF if p >= 40 else (2 | (p & 1)) << (p // 2 + 11)
             filt = {"id": lzma.FILTER_LZMA2, "dict_size": dsz}
-        return lambda d, n: lzma.LZMADecompressor(format=lzma.FORMAT_RAW, filters=[filt]).decompress(d)
+        if max_buffer is not None and filt["dict_size"] > max_buffer:
+            raise Bad("LZMA dictionary is too large for this device")
+        return lambda d, n: lzma.LZMADecompressor(format=lzma.FORMAT_RAW, filters=[filt]).decompress(
+            d, max_length=n + 1)
     if ctype == 5:
+        if zstd_library is not None:
+            return native_zstd(zstd_library)
         try:
             from compression import zstd as z  # Python 3.14+
             return lambda d, n: z.ZstdDecompressor().decompress(d)
@@ -157,15 +198,31 @@ def make_decompressor(ctype, cdata, zstd_dir):
 
 
 # ---------------------------------------------------------------- the image
-def convert(src, dst, want_sha1=None, zstd_dir=None, progress=True):
-    f = open(src, "rb")
-    h1 = f.read(0x48)
+def convert_image(read, file_size, write, *, expected_size=None, zstd_dir=None, zstd_library=None,
+                  max_buffer=None, on_header=None):
+    """Decode bounded reads from a seekable source and emit the ISO in disc order."""
+    def check_buffer(n):
+        if max_buffer is not None and n > max_buffer:
+            raise Bad("a compressed block is too large for this device")
+
+    def read_at(off, n):
+        check_buffer(n)
+        if off + n > file_size:
+            raise Bad("the image file is incomplete (truncated download or copy?)")
+        data = read(off, n)
+        if len(data) != n:
+            raise Bad("the image file is incomplete (truncated download or copy?)")
+        return data
+
+    h1 = read_at(0, 0x48)
     if len(h1) < 0x48 or h1[:4] not in (b"RVZ\x01", b"WIA\x01"):
         raise Bad("not an RVZ or WIA image")
     rvz = h1[:4] == b"RVZ\x01"
     h2_size, = struct.unpack_from(">I", h1, 12)
     iso_size, = struct.unpack_from(">Q", h1, 0x24)
-    h2 = f.read(h2_size)
+    if iso_size < 0x80 or (expected_size is not None and iso_size != expected_size):
+        raise Bad("the image does not contain a full-size GameCube ISO")
+    h2 = read_at(0x48, h2_size)
     if len(h2) < 0xDC:
         raise Bad("header too short (file incomplete?)")
     disc_type, ctype, _level, chunk = struct.unpack_from(">IIiI", h2, 0)
@@ -178,20 +235,23 @@ def convert(src, dst, want_sha1=None, zstd_dir=None, progress=True):
         raise Bad("this is a Wii image; only GameCube discs are supported")
     if chunk == 0 or chunk % BLOCK:
         raise Bad("unusual block size %d" % chunk)
-    dec = make_decompressor(ctype, cdata, zstd_dir)
-    fsize = os.fstat(f.fileno()).st_size
+    if on_header is not None:
+        on_header(rvz, ctype, chunk, iso_size)
+    check_buffer(chunk)
+    dec = make_decompressor(ctype, cdata, zstd_dir, zstd_library, max_buffer)
 
-    def read_at(off, n):
-        if off + n > fsize:
-            raise Bad("the image file is incomplete (truncated download or copy?)")
-        f.seek(off)
-        return f.read(n)
+    def decode(data, size):
+        check_buffer(size)
+        result = dec(data, size)
+        if len(result) != size:
+            raise Bad("decompressed block has the wrong size")
+        return result
 
-    raw_ent = dec(read_at(raw_off, raw_size), n_raw * 24)
+    if max_buffer is not None and n_raw > (iso_size + BLOCK - 1) // BLOCK:
+        raise Bad("too many raw data entries")
+    raw_ent = decode(read_at(raw_off, raw_size), n_raw * 24)
     gsz = 12 if rvz else 8
-    grp_ent = dec(read_at(grp_off, grp_size), n_grp * gsz)
-    if len(raw_ent) < n_raw * 24 or len(grp_ent) < n_grp * gsz:
-        raise Bad("entry tables are damaged")
+    grp_ent = decode(read_at(grp_off, grp_size), n_grp * gsz)
     raws = sorted(struct.unpack_from(">QQII", raw_ent, i * 24) for i in range(n_raw))
 
     def group(i, disc_off, n):
@@ -208,59 +268,76 @@ def convert(src, dst, want_sha1=None, zstd_dir=None, progress=True):
             return bytes(n)
         d = read_at(o4 * 4, dsize)
         if compressed:
-            d = dec(d, packed or n)
+            d = decode(d, packed or n)
         if packed:
             d = rvz_unpack(d, disc_off, n)
         if len(d) != n:
             raise Bad("group %d decompressed to %d bytes, expected %d" % (i, len(d), n))
         return d
 
-    print("Converting %s (%s, %s, %d KiB blocks) to ISO..." % (os.path.basename(src), "RVZ" if rvz else "WIA",
-          COMP_NAMES.get(ctype, "?"), chunk // 1024), flush=True)
+    pos = 0
+
+    def emit(data):
+        nonlocal pos
+        write(data)
+        pos += len(data)
+
+    def fill(upto):
+        while pos < upto:
+            emit(bytes(min(upto - pos, 1 << 20)))
+
+    emit(dhead)
+    for off, size, gi, ng in raws:
+        end = min(off + size, iso_size)
+        start = off - off % BLOCK  # entries start at a 32 KiB boundary inside their first group
+        for g in range(ng):
+            gs = start + g * chunk
+            if gs >= end:
+                break
+            d = group(gi + g, gs, min(chunk, end - gs))
+            lo = max(off, gs)
+            if gs + len(d) > pos:
+                fill(lo)
+                emit(memoryview(d)[max(lo, pos) - gs:])
+    fill(iso_size)
+    if pos != iso_size:
+        raise Bad("output size %d differs from the ISO size %d" % (pos, iso_size))
+
+
+def convert(src, dst, want_sha1=None, zstd_dir=None, progress=True):
     part = dst + ".part"
     sha = hashlib.sha1()
     t0 = time.time()
-    last = [t0]
-    with open(part, "wb") as out:
-        pos = [0]
+    last = t0
+    iso_size = 0
+    with open(src, "rb") as source, open(part, "wb") as out:
+        file_size = os.fstat(source.fileno()).st_size
+        pos = 0
+
+        def read_at(offset, size):
+            source.seek(offset)
+            return source.read(size)
+
+        def describe(rvz, ctype, chunk, size):
+            nonlocal iso_size
+            iso_size = size
+            print("Converting %s (%s, %s, %d KiB blocks) to ISO..." % (
+                os.path.basename(src), "RVZ" if rvz else "WIA", COMP_NAMES.get(ctype, "?"), chunk // 1024),
+                flush=True)
 
         def emit(b):
+            nonlocal pos, last
             out.write(b)
             sha.update(b)
-            pos[0] += len(b)
+            pos += len(b)
             now = time.time()
-            if progress and now - last[0] >= 5:
-                last[0] = now
-                print("  %3d%% (%d MB)" % (pos[0] * 100 // iso_size, pos[0] >> 20), flush=True)
+            if progress and now - last >= 5:
+                last = now
+                print("  %3d%% (%d MB)" % (pos * 100 // iso_size, pos >> 20), flush=True)
 
-        def emit_range(b, start):  # b holds disc bytes from `start`; write what lies past pos
-            if start + len(b) <= pos[0]:
-                return
-            if start > pos[0]:
-                fill(start)
-            emit(b[pos[0] - start:])
-
-        def fill(upto):
-            while pos[0] < upto:
-                emit(bytes(min(upto - pos[0], 1 << 20)))
-
-        emit(dhead)
-        for off, size, gi, ng in raws:
-            end = min(off + size, iso_size)
-            start = off - off % BLOCK  # entries start at a 32 KiB boundary inside their first group
-            for g in range(ng):
-                gs = start + g * chunk
-                if gs >= end:
-                    break
-                d = group(gi + g, gs, min(chunk, end - gs))
-                lo = max(off, gs)
-                emit_range(memoryview(d)[lo - gs:], lo)
-        fill(iso_size)
-        if pos[0] != iso_size:
-            raise Bad("output size %d differs from the ISO size %d" % (pos[0], iso_size))
-    f.close()
+        convert_image(read_at, file_size, emit, zstd_dir=zstd_dir, on_header=describe)
     digest = sha.hexdigest()
-    print("Done in %.0f s: %d bytes, SHA-1 %s" % (time.time() - t0, iso_size, digest), flush=True)
+    print("Done in %.0f s: %d bytes, SHA-1 %s" % (time.time() - t0, pos, digest), flush=True)
     if want_sha1 and digest != want_sha1.lower():
         os.remove(part)
         raise Bad("the converted image does not match the known-good dump (SHA-1 %s). The RVZ was probably "
@@ -285,7 +362,7 @@ def main():
         sys.exit("error: the output must be a different file")
     try:
         convert(a.src, a.dst, a.sha1, a.zstd_dir)
-    except (Bad, OSError, lzma.LZMAError, ValueError) as e:
+    except (Bad, OSError, lzma.LZMAError, ValueError, EOFError) as e:
         try:
             os.remove(a.dst + ".part")
         except OSError:

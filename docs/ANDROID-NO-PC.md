@@ -7,16 +7,16 @@ own disc image. This is a beta: it has been tested on a Galaxy S23 Ultra so far.
 
 ## What you need
 
-- A **64-bit** Android phone with **Vulkan 1.1** (most phones from 2019 on), Android 11 or newer.
-- About **2 GB** of free space (the disc image is copied into the app).
-- Your own **Sonic Riders (USA)** disc image (`GXEE8P`, a full `.iso`) on the phone.
+- An Android 11 or newer phone with **Vulkan 1.1** and the APK for your device's ARM architecture.
+- About **2 GB** of free space. If the file provider cannot seek in a compressed image, setup also needs room for a temporary copy of that image.
+- Your own clean **Sonic Riders (USA)** GameCube disc image (`GXEE8P`, revision 0) on the phone. Builds with **Choose disc image** accept ISO, RVZ and WIA. Use a lossless image with Dolphin's **Remove Junk Data** option off.
 
 ## Install
 
 1. Download [`RidersRebuilt-Android-NoPC-64bit-v0.12.1.zip`](https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.12.1/RidersRebuilt-Android-NoPC-64bit-v0.12.1.zip)
    and open it. Inside is the app (`.apk`) and its source code (`-source.zip`, you don't need it to play).
 2. Tap the `.apk` and allow the install (Android asks once to allow installs from your browser or file app).
-3. Open **Riders Rebuilt**, tap **Choose an ISO** and pick your disc image. The app checks that it is the right game.
+3. Open **Riders Rebuilt** and tap **Choose disc image**. Select your own Sonic Riders USA revision 0 ISO, RVZ or WIA. If your app shows **Choose an ISO** (v0.13.5 or earlier), select an ISO.
 4. Tap **Build game**. Keep the app open: the phone builds the game in about **5 minutes**.
 5. Tap **PLAY**.
 
@@ -27,8 +27,7 @@ changes the game, the app shows **Prepare this version**: tap **Build update** (
 
 ## If something goes wrong
 
-- **The build stopped** (the app was closed or the phone ran out of battery): open the app again: it shows
-  **Continue installation**; tap **Continue**. Your disc image is kept.
+- **Import stopped**: reopen the app and select the original disc image again. If import had already finished, tap **Continue** to build from the verified ISO.
 - **"Not enough space"**: free up space and try again.
 - **"Requires a 64-bit ARM device" / "Vulkan 1.1"**: the 64-bit standalone app needs both. The [v0.10.2 assets](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.10.2) also include a 32-bit test build. Some PowerVR phones freeze when a stage loads ([#45](https://github.com/teclilla18/sonic-riders-recomp/issues/45)).
 - Anything else: in the app, copy the **diagnostic report** and paste it into a

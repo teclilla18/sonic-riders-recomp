@@ -3,17 +3,27 @@ package net.srnative.sonicriders.standalone;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.res.AssetFileDescriptor;
 import android.net.Uri;
 import android.os.Build;
+import android.os.CancellationSignal;
 import android.os.SystemClock;
 import android.system.Os;
 import android.system.OsConstants;
 
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
 import java.io.BufferedReader;
+import java.io.DataInputStream;
+import java.io.EOFException;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.FileInputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
@@ -41,6 +51,9 @@ final class Installer {
     final SharedPreferences preferences;
     private volatile Progress progress;
     private volatile String qaStorageLimit = "";
+    private volatile boolean importing, importCancelled;
+    private CancellationSignal openDisc;
+    private Process converter;
 
     static synchronized Installer get(Context context) {
         if (instance == null) instance = new Installer(context.getApplicationContext());
@@ -76,6 +89,8 @@ final class Installer {
         output = new File(root, "prepared/" + moduleKey);
         tools = new File(root, "toolset");
         preferences = context.getSharedPreferences("installer", Context.MODE_PRIVATE);
+        pendingIso().delete();
+        pendingSource().delete();
     }
 
     private final boolean arm32;  /* this APK carries the 32-bit ARM tools (installer.properties abi=) */
@@ -190,10 +205,10 @@ final class Installer {
     }
 
     String spaceCheck(boolean importing) {
-        long discSpace = qaStorageLimit.equals("disc") ? 0 : gameData().getUsableSpace() + pendingIso().length();
+        long reclaimable = importing ? pendingIso().length() + pendingSource().length() : 0;
+        long discSpace = qaStorageLimit.equals("disc") ? 0 : gameData().getUsableSpace() + reclaimable;
         if (importing && discSpace < IMPORT_SPACE)
             return "Free at least 1.5 GB for the imported disc image and try again.";
-        long reclaimable = importing ? pendingIso().length() : 0;
         long workSpace = qaStorageLimit.equals("build") ? 0 : context.getFilesDir().getUsableSpace() + reclaimable;
         if (workSpace < WORK_SPACE)
             return "Free at least 512 MiB for the build workspace and try again.";
@@ -215,8 +230,27 @@ final class Installer {
     synchronized void start(Uri uri) {
         if (progress != null) return;
         preferences.edit().putBoolean("interrupted", true).remove("error").commit();
+        importCancelled = false;
+        importing = uri != null;
         progress = new Progress(0, "Getting ready", SystemClock.elapsedRealtime());
         new Thread(() -> prepare(uri), "riders-install").start();
+    }
+
+    boolean canCancelImport() { return importing && !importCancelled; }
+
+    void cancelImport() {
+        CancellationSignal request;
+        synchronized (this) {
+            if (!canCancelImport()) return;
+            importCancelled = true;
+            if (converter != null) converter.destroyForcibly();
+            request = openDisc;
+        }
+        if (request != null) new Thread(request::cancel, "riders-disc-cancel").start();
+    }
+
+    private void checkImport() throws IOException {
+        if (importCancelled) throw new IOException("Disc import cancelled. Choose a disc image to try again.");
     }
 
     void repair() {
@@ -238,16 +272,19 @@ final class Installer {
             require(compatibility());
             require(spaceCheck(source != null));
             if (source != null) importDisc(source);
-            if (!hasIso()) throw new IOException("Choose a clean Sonic Riders USA revision 0 ISO to continue.");
+            if (!hasIso()) throw new IOException("Choose a clean Sonic Riders USA revision 0 disc image to continue.");
             require(spaceCheck(false));
+            update(14, "Getting the build tools ready");
             prepareTools();
             buildGame();
             if (!complete(output)) throw new IOException("The build ended without a complete game. Try again.");
             preferences.edit().putBoolean("repair", false).apply();
         } catch (Exception e) {
             String message = e.getMessage();
-            failure = message == null ? "Installation stopped. Open Diagnostics and try again." : message;
+            failure = importCancelled ? "Disc import cancelled. Choose a disc image to try again."
+                : message == null ? "Installation stopped. Open Diagnostics and try again." : message;
         } finally {
+            importing = false;
             long seconds = (SystemClock.elapsedRealtime() - progress.start) / 1000;
             preferences.edit().putBoolean("interrupted", false).putString("error", failure)
                 .putLong("elapsed", seconds).commit();
@@ -263,36 +300,219 @@ final class Installer {
         File disc = iso();
         Files.createDirectories(disc.getParentFile().toPath());
         File pending = pendingIso();
-        MessageDigest hash = MessageDigest.getInstance("SHA-1");
+        File staged = pendingSource();
+        Files.deleteIfExists(pending.toPath());
+        Files.deleteIfExists(staged.toPath());
         update(1, "Checking your disc image");
-        try {
-            long total = 0;
-            int displayed = 0;
-            try (var input = context.getContentResolver().openInputStream(source);
-                 var contents = Files.newOutputStream(pending.toPath())) {
-                if (input == null) throw new IOException("The selected file could not be opened.");
-                byte[] buffer = new byte[1024 * 1024];
-                int length;
-                while ((length = input.read(buffer)) != -1) {
-                    total += length;
-                    if (total > ISO_SIZE) throw new IOException("Choose a complete Sonic Riders ISO (1.46 GB).");
-                    hash.update(buffer, 0, length);
-                    contents.write(buffer, 0, length);
-                    int percent = 1 + (int)(total * 11 / ISO_SIZE);
-                    if (percent != displayed) {
-                        displayed = percent;
-                        update(percent, "Checking and copying your disc");
+        try (var document = openDisc(source)) {
+            if (document == null) throw new IOException("The selected file could not be opened. Choose a local copy.");
+            try (FileInputStream descriptor = document.createInputStream();
+                 var input = new BufferedInputStream(descriptor)) {
+                input.mark(4);
+                byte[] header = new byte[4];
+                new DataInputStream(input).readFully(header);
+                input.reset();
+                String kind = new String(header, 0, 3, StandardCharsets.US_ASCII);
+                boolean compressed = header[3] == 1 && (kind.equals("RVZ") || kind.equals("WIA"));
+                if (compressed) {
+                    update(1, "Getting the disc converter ready");
+                    prepareTools();
+                    require(spaceCheck(true));
+                }
+                try (var contents = Files.newOutputStream(pending.toPath())) {
+                    var output = new DiscOutput(contents, compressed ? "Converting " + kind + " to ISO"
+                        : "Checking and copying your disc");
+                    if (compressed) {
+                        convertDisc(document, descriptor.getChannel(), input, staged, output);
+                    } else {
+                        copyDisc(input, output);
                     }
+                    output.verify(compressed);
+                }
+                finishImport(pending, disc);
+            }
+        } catch (EOFException e) {
+            throw new IOException("The disc image ended early. Choose a complete local ISO, RVZ or WIA file.", e);
+        } catch (IOException e) {
+            if (e.getMessage() != null && (e.getMessage().contains("ENOSPC")
+                    || e.getMessage().contains("No space left on device")))
+                throw new IOException("The phone ran out of storage during disc import. Free space and try again.", e);
+            throw e;
+        } finally {
+            try {
+                Files.deleteIfExists(pending.toPath());
+            } finally {
+                Files.deleteIfExists(staged.toPath());
+            }
+        }
+    }
+
+    private AssetFileDescriptor openDisc(Uri source) throws IOException {
+        CancellationSignal signal = new CancellationSignal();
+        synchronized (this) {
+            checkImport();
+            openDisc = signal;
+        }
+        try {
+            return context.getContentResolver().openAssetFileDescriptor(source, "r", signal);
+        } catch (java.io.FileNotFoundException | SecurityException e) {
+            throw new IOException("The disc image could not be opened. Choose a readable local copy.", e);
+        } finally {
+            synchronized (this) {
+                openDisc = null;
+            }
+        }
+    }
+
+    private synchronized void finishImport(File pending, File disc) throws IOException {
+        checkImport();
+        Files.move(pending.toPath(), disc.toPath(), StandardCopyOption.ATOMIC_MOVE,
+            StandardCopyOption.REPLACE_EXISTING);
+        importing = false;
+    }
+
+    private final class DiscOutput {
+        private final OutputStream contents;
+        private final String title;
+        private final MessageDigest sha1 = MessageDigest.getInstance("SHA-1");
+        private long total;
+        private int displayed;
+
+        DiscOutput(OutputStream contents, String title) throws java.security.NoSuchAlgorithmException {
+            this.contents = contents;
+            this.title = title;
+        }
+
+        void write(byte[] buffer, int length) throws IOException {
+            checkImport();
+            total += length;
+            if (total > ISO_SIZE) throw new IOException("Choose a complete Sonic Riders disc image (1.46 GB as ISO).");
+            contents.write(buffer, 0, length);
+            sha1.update(buffer, 0, length);
+            int percent = 1 + (int)(total * 11 / ISO_SIZE);
+            if (percent != displayed) {
+                displayed = percent;
+                update(percent, title);
+            }
+        }
+
+        void verify(boolean compressed) throws IOException {
+            StringBuilder digest = new StringBuilder();
+            for (byte part : sha1.digest()) digest.append(String.format(Locale.ROOT, "%02x", part & 0xff));
+            if (total == ISO_SIZE && ISO_SHA1.contentEquals(digest)) return;
+            throw new IOException(compressed
+                ? "The converted image does not match Sonic Riders USA revision 0. Choose a clean dump. If you use Dolphin, leave Remove Junk Data off."
+                : "This file is not the clean USA revision 0 ISO. Choose a different disc image.");
+        }
+    }
+
+    private void copyDisc(InputStream input, DiscOutput output) throws IOException {
+        byte[] buffer = new byte[1 << 20];
+        int length;
+        while ((length = input.read(buffer)) != -1) output.write(buffer, length);
+    }
+
+    private void convertDisc(AssetFileDescriptor document, FileChannel channel, InputStream input,
+                             File staged, DiscOutput output) throws IOException, InterruptedException {
+        long start = document.getStartOffset();
+        long size;
+        try {
+            channel.position(); // Probe seeking without disturbing the buffered stream used for a fallback.
+            long declared = document.getDeclaredLength();
+            size = declared >= 0 ? declared : channel.size() - start;
+        } catch (IOException e) {
+            size = 0; // A provider may supply a pipe instead of a seekable file.
+        }
+        if (size > 0) {
+            decodeDisc(channel, start, size, output);
+            return;
+        }
+
+        long available = gameData().getUsableSpace() - IMPORT_SPACE;
+        long declared = document.getDeclaredLength();
+        String storageError = "This file provider needs a temporary copy of the compressed image. Free more space or pick the image from local storage.";
+        if (available <= 0 || declared > available) throw new IOException(storageError);
+        update(1, "Reading the compressed disc image");
+        long total = 0;
+        try (var copy = Files.newOutputStream(staged.toPath())) {
+            byte[] buffer = new byte[1 << 20];
+            int length;
+            while ((length = input.read(buffer)) != -1) {
+                checkImport();
+                total += length;
+                if (total > available) throw new IOException(storageError);
+                copy.write(buffer, 0, length);
+            }
+        }
+        if (gameData().getUsableSpace() < IMPORT_SPACE) throw new IOException(storageError);
+        try (var copy = new FileInputStream(staged)) {
+            decodeDisc(copy.getChannel(), 0, total, output);
+        }
+    }
+
+    private void decodeDisc(FileChannel source, long start, long size, DiscOutput output)
+            throws IOException, InterruptedException {
+        ProcessBuilder command = pythonCommand("convert_disc.py",
+            new File(tools, "tool_libs/libzstd.so.1").getPath(), Long.toString(size), Long.toString(ISO_SIZE));
+        command.redirectError(new File("/dev/null"));
+        Process process;
+        synchronized (this) {
+            checkImport();
+            process = command.start();
+            converter = process;
+        }
+        try (var replies = new DataInputStream(new BufferedInputStream(process.getInputStream()));
+             var requests = new BufferedOutputStream(process.getOutputStream())) {
+            byte[] buffer = new byte[1 << 20];
+            while (true) {
+                checkImport();
+                switch (replies.read()) {
+                    case 'R': {
+                        long offset = replies.readLong();
+                        int length = replies.readInt();
+                        if (offset < 0 || length < 0 || offset > size - length)
+                            throw new IOException("The compressed disc image contains an invalid data range.");
+                        while (length > 0) {
+                            checkImport();
+                            int amount = source.read(ByteBuffer.wrap(buffer, 0, Math.min(length, buffer.length)),
+                                start + offset);
+                            if (amount <= 0) throw new EOFException();
+                            requests.write(buffer, 0, amount);
+                            length -= amount;
+                            offset += amount;
+                        }
+                        requests.flush();
+                        break;
+                    }
+                    case 'W': {
+                        int length = replies.readInt();
+                        if (length <= 0 || length > buffer.length)
+                            throw new IOException("The disc converter returned an invalid block.");
+                        replies.readFully(buffer, 0, length);
+                        output.write(buffer, length);
+                        break;
+                    }
+                    case 'E': {
+                        int length = replies.readInt();
+                        if (length <= 0 || length > 256)
+                            throw new IOException("The disc converter returned an invalid error.");
+                        replies.readFully(buffer, 0, length);
+                        throw new IOException("Could not convert this RVZ/WIA: "
+                            + new String(buffer, 0, length, StandardCharsets.UTF_8)
+                            + ". Choose a complete, lossless GameCube disc image.");
+                    }
+                    case 'D':
+                        if (process.waitFor() == 0) return;
+                        throw new IOException("The disc converter stopped. Try again with a local disc image.");
+                    default:
+                        throw new IOException("The disc converter stopped. Try again with a local disc image.");
                 }
             }
-            StringBuilder digest = new StringBuilder();
-            for (byte part : hash.digest()) digest.append(String.format(Locale.ROOT, "%02x", part & 0xff));
-            if (total != ISO_SIZE || !ISO_SHA1.contentEquals(digest))
-                throw new IOException("This file is not the clean USA revision 0 ISO. Choose a different disc image.");
-            Files.move(pending.toPath(), disc.toPath(), StandardCopyOption.ATOMIC_MOVE,
-                StandardCopyOption.REPLACE_EXISTING);
         } finally {
-            Files.deleteIfExists(pending.toPath());
+            process.destroyForcibly();
+            synchronized (this) {
+                converter = null;
+            }
         }
     }
 
@@ -300,11 +520,14 @@ final class Installer {
         return new File(iso().getParentFile(), "import.pending");
     }
 
+    private File pendingSource() {
+        return new File(iso().getParentFile(), "import.source.pending");
+    }
+
     private void prepareTools() throws IOException {
         File marker = new File(tools, "tools-ready");
         if (marker.isFile() && new String(Files.readAllBytes(marker.toPath()), StandardCharsets.US_ASCII)
             .equals(bundleKey)) return;
-        update(14, "Getting the build tools ready");
         if (tools.exists()) {
             Files.walkFileTree(tools.toPath(), new SimpleFileVisitor<Path>() {
                 @Override
@@ -338,11 +561,13 @@ final class Installer {
         Files.move(pending, marker.toPath(), StandardCopyOption.ATOMIC_MOVE);
     }
 
-    private void buildGame() throws IOException, InterruptedException {
+    private ProcessBuilder pythonCommand(String script, String... arguments) {
         String libs = context.getApplicationInfo().nativeLibraryDir;
-        ProcessBuilder command = new ProcessBuilder(libs + "/libsr_python.so",
-            new File(tools, "build_on_phone.py").getPath(), tools.getPath(), libs, iso().getPath(), output.getPath());
-        command.redirectErrorStream(true);
+        String[] argv = new String[2 + arguments.length];
+        argv[0] = libs + "/libsr_python.so";
+        argv[1] = new File(tools, script).getPath();
+        System.arraycopy(arguments, 0, argv, 2, arguments.length);
+        ProcessBuilder command = new ProcessBuilder(argv);
         var env = command.environment();
         env.put("LD_LIBRARY_PATH", new File(tools, "tool_libs").getPath() + ":" + libs);
         env.put("PYTHONHOME", new File(tools, "python").getPath());
@@ -350,6 +575,13 @@ final class Installer {
         env.put("PYTHONDONTWRITEBYTECODE", "1");
         env.put("PYTHONNOUSERSITE", "1");
         env.put("TMPDIR", tools.getPath());
+        return command;
+    }
+
+    private void buildGame() throws IOException, InterruptedException {
+        String libs = context.getApplicationInfo().nativeLibraryDir;
+        ProcessBuilder command = pythonCommand("build_on_phone.py", tools.getPath(), libs, iso().getPath(), output.getPath());
+        command.redirectErrorStream(true);
         update(17, "Starting the game build");
         Process process = command.start();
         String failure = "";

@@ -52,7 +52,7 @@ public final class SetupActivity extends Activity {
     private Installer installer;
     private TextView state, title, description, elapsed;
     private ProgressBar bar;
-    private Button primary;
+    private Button primary, cancelImport;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -140,6 +140,12 @@ public final class SetupActivity extends Activity {
         primary = button("", true);
         primary.setOnClickListener(view -> primaryAction());
         add(card, primary, 20);
+        cancelImport = button("Cancel import", false);
+        cancelImport.setOnClickListener(view -> {
+            installer.cancelImport();
+            render();
+        });
+        add(card, cancelImport, 12);
 
         LinearLayout actions = new LinearLayout(this);
         Button diagnostics = button("Diagnostics", false);
@@ -162,8 +168,12 @@ public final class SetupActivity extends Activity {
         bar.setVisibility(active ? View.VISIBLE : View.GONE);
         elapsed.setVisibility(active ? View.VISIBLE : View.GONE);
         primary.setVisibility(active ? View.GONE : View.VISIBLE);
+        boolean importing = active && installer.canCancelImport();
+        cancelImport.setVisibility(importing ? View.VISIBLE : View.GONE);
         if (active) {
-            display("INSTALLING", progress.title, "Keep Riders Rebuilt open while your phone builds the game.", "");
+            display("INSTALLING", progress.title, importing
+                ? "Keep Riders Rebuilt open while your phone imports the disc."
+                : "Keep Riders Rebuilt open while your phone prepares the game.", "");
             bar.setProgress(progress.percent);
             long seconds = (SystemClock.elapsedRealtime() - progress.start) / 1000;
             setText(elapsed, String.format(Locale.ROOT, "%d%%   ·   %d:%02d elapsed",
@@ -178,20 +188,20 @@ public final class SetupActivity extends Activity {
             display("INSTALLED", "Ready to play", "Your game is ready. Your disc, saves, settings and mods stay on this phone.", "PLAY");
         } else if (!installer.error().isEmpty()) {
             display("SETUP STOPPED", "Installation needs attention", installer.error(),
-                installer.hasIso() ? "Try again" : "Choose an ISO");
+                installer.hasIso() ? "Try again" : "Choose disc image");
         } else if (installer.interrupted()) {
             display("SETUP INTERRUPTED", "Continue installation",
                 installer.hasIso() ? "Your verified disc is safe. Continue to rebuild the game."
-                    : "Choose your disc image again to restart the interrupted copy.",
-                installer.hasIso() ? "Continue" : "Choose an ISO");
+                    : "Choose your disc image again to restart the interrupted import.",
+                installer.hasIso() ? "Continue" : "Choose disc image");
         } else if (installer.needsUpdateBuild()) {
             display("UPDATE READY", "Prepare this version", "This update needs a new game build. Your disc, saves, settings and mods will stay in place.", "Build update");
         } else if (installer.hasIso()) {
             display("DISC READY", "Build Riders Rebuilt", "Your verified disc is on this phone. The build takes a few minutes.", "Build game");
         } else {
             display("FIRST-TIME SETUP", "Choose your disc image",
-                "Select your own Sonic Riders ISO for GameCube (USA, revision 0). Keep about 2 GB free for setup. The build runs offline on this phone.",
-                "Select ISO");
+                "Select your own Sonic Riders GameCube disc image (USA, revision 0) in ISO, RVZ or WIA format. Keep about 2 GB free for setup. The build runs offline on this phone.",
+                "Choose disc image");
         }
     }
 
