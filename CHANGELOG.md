@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Android without a PC: the app is called Sonic Riders, like the app the PC setup builds.
+
 - The Android No-PC installer accepts ISO, RVZ and WIA on ARM64 and ARMv7. Choose a disc image and setup converts it on the phone, then verifies the full ISO. You can cancel import or retry it after an interruption.
 
 - New menu: the Riders Rebuilt menu (hold F1, Back / View, or Minus) is now a see-through panel on the left, so the game stays visible. Home lists the pages; A opens one, B goes back, L / R step through the pages. The selected option's explanation shows at the bottom, with the buttons of your device.

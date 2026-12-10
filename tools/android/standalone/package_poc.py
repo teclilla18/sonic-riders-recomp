@@ -313,7 +313,7 @@ def main():
     icon = ROOT / "setup/icon.png"  # the game icon on every build, release-signed too
     android_build.step_apk(SimpleNamespace(
         out=str(out), manifest=str(HERE / "AndroidManifest.xml.in"),
-        package=PACKAGE + (".qa" if args.qa else ""), label="Riders Rebuilt QA" if args.qa else "Riders Rebuilt",
+        package=PACKAGE + (".qa" if args.qa else ""), label="Sonic Riders QA" if args.qa else "Sonic Riders",
         version_code=str(args.version_code), version_name=args.version_name,
         icon=str(icon), build_tools=bt, platform=platform,
         jdk=jdk, dex=str(dex), keystore=str(key), strip="",

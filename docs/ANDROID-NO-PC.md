@@ -2,7 +2,7 @@
 
 [Join the public Race Room chat](https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title) to find other players, then follow the [online play guide](MULTIPLAYER.md) to join their race.
 
-Install **Riders Rebuilt** on an Android phone without a computer. The phone builds the game itself from your
+Install **Sonic Riders** on an Android phone without a computer. The phone builds the game itself from your
 own disc image. This is a beta: it has been tested on a Galaxy S23 Ultra so far.
 
 ## What you need
@@ -16,7 +16,7 @@ own disc image. This is a beta: it has been tested on a Galaxy S23 Ultra so far.
 1. Download [`RidersRebuilt-Android-NoPC-64bit-v0.12.1.zip`](https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.12.1/RidersRebuilt-Android-NoPC-64bit-v0.12.1.zip)
    and open it. Inside is the app (`.apk`) and its source code (`-source.zip`, you don't need it to play).
 2. Tap the `.apk` and allow the install (Android asks once to allow installs from your browser or file app).
-3. Open **Riders Rebuilt** and tap **Choose disc image**. Select your own Sonic Riders USA revision 0 ISO, RVZ or WIA. If your app shows **Choose an ISO** (v0.13.5 or earlier), select an ISO.
+3. Open **Sonic Riders** and tap **Choose disc image**. Select your own Sonic Riders USA revision 0 ISO, RVZ or WIA. If your app shows **Choose an ISO** (v0.13.5 or earlier), select an ISO.
 4. Tap **Build game**. Keep the app open: the phone builds the game in about **5 minutes**.
 5. Tap **PLAY**.
 
