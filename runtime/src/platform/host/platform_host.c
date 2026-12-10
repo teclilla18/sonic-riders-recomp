@@ -4,6 +4,7 @@
 #endif
 #include <stdio.h>
 #include <stdlib.h>
+#include <errno.h>
 #include <string.h>
 #include <wchar.h>
 #include <time.h>
@@ -663,7 +664,10 @@ void rt_thread_lower_priority(void) {
      * raising nice to +4 caused render-thread copy-in hitches against nice-0 kworkers/DSP. Leave at nice 0. */
 }
 void rt_thread_raise_priority(void) {
-    (void)setpriority(PRIO_PROCESS, (id_t)syscall(SYS_gettid), -5);
+    /* needs RLIMIT_NICE / CAP_SYS_NICE: without it (default user, ulimit -e 0) this fails and the audio
+     * mixer shares cpu3 with the render thread at equal priority (late mixes) */
+    if (setpriority(PRIO_PROCESS, (id_t)syscall(SYS_gettid), -5))
+        rt_log("[linux] setpriority(-5) denied (errno %d): audio mixer at nice 0", errno);
 }
 #else
 void rt_thread_pin(int core) { (void)core; }

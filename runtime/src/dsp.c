@@ -107,7 +107,14 @@ static void ax_mix(uint32_t addr, uint32_t size) {
 
 static int ax_thread(void* arg) {
     (void)arg;
+#ifdef SR_RPI4
+    { /* SR_AX_CORE=<logical core 0-3> moves the mixer off the render thread's cpu3 (A/B; default 1 = as before) */
+        const char* c = getenv("SR_AX_CORE");
+        rt_thread_pin(c ? atoi(c) & 3 : 1);
+    }
+#else
     rt_thread_pin(1);  /* the Switch's render-thread core (the game has core 0, the GP thread core 2) */
+#endif
     /* above the render thread: Horizon does not time-slice equal priorities, and a render frame (30+ ms
      * at stock clocks) kept mixes waiting past their 5 ms deadline (hardware test 27: ~10% of audio
      * frames dropped in races, crackling) */
