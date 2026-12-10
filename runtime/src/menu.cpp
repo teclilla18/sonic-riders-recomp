@@ -1878,13 +1878,17 @@ void settings_window() {
             ImGui::TextColored(kAccent, "Menu");
         } else {
             ImGui::PushItemFlag(ImGuiItemFlags_NoNavDefaultFocus, true);  /* a page opens with the cursor on its first option */
-            if (ImGui::SmallButton("< Back")) {
+            /* A click on Back leaves the page: the name is taken first. Reading it after g_page became -1 used
+             * kPages[-1] and crashed in the text formatter (user's crash, 2026-12-10: mouse click on "< Back"). */
+            const char* const page_name = kPages[g_page].name;
+            const bool back = ImGui::SmallButton("< Back");
+            ImGui::PopItemFlag();
+            ImGui::SameLine();
+            ImGui::TextColored(kAccent, "%s", page_name);
+            if (back) {
                 g_focus_home = g_page;
                 g_page = -1;
             }
-            ImGui::PopItemFlag();
-            ImGui::SameLine();
-            ImGui::TextColored(kAccent, "%s", kPages[g_page].name);
         }
         ImGui::Separator();
         /* ---- the list ---- */
