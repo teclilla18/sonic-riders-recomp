@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.13.7 · Direct links (2026-12-10)
+
+- Online rooms now try a direct connection between the players. Players who live close to each other (for example two in Europe) no longer go through our US server, so ping and input delay drop a lot. If a router blocks it, the race stays on the server like before. Players in the same room learn each other's internet address for this.
+- New releases are announced in the Discord #announcements channel automatically.
+
 ## v0.13.6 · Online delay fix (2026-12-10)
 
 - Online with two players far apart (for example Europe and America): the game now picks a long enough input delay by itself, so the race no longer slows down to about 45 fps. Only the host needs this version; it still races players on v0.13.5.

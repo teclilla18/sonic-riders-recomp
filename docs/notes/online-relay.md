@@ -69,6 +69,26 @@ Windows, Linux and Android use their existing Online restart path. The original 
 - **Privacy:** other players see only names. The server keeps sessions in memory only, never writes player ids or
   addresses to disk or logs (logs hold counts and a daily-salted hash for abuse). Counts are the only public data.
 
+## Direct links (2026-12-10)
+
+Why: every Online room went through the one server in Ashburn, so two players in Europe paid EU -> US -> EU
+(~170 ms) instead of ~20-40 ms. A second server in Europe is not free (Oracle Always Free runs only in the home
+region); direct links are (plan: `.local/plans/2026-12-10-eu-relay-plan.md`, user chose this option).
+
+- HELLO capability bit 8. Type 26 PEERS: the client sends an empty request about once a second while in a room;
+  the server answers only members with the capability: room key u64 (random per room), own seat u8, count u8, and
+  per other capable member seat u8 + IPv4 (network order) + port u16 (little-endian), the address the server sees.
+- The games send PUNCH (`'R' 'R' 1 40`, key u64, from seat u8, answer u8, time u64; 22 bytes) straight to each
+  other from the same socket: 10 a second for 3 s, then 2 a second; 4 a second once up. A seat is **up** while
+  answers keep coming (one within 1 s); then lobby pings and race packets for it go straight there, unwrapped. A
+  packet from an address counts only after a PUNCH with the room key and that seat came from it, and only game
+  packets (`'S' 'R'`). Down = back to the server at once; the server session never closes.
+- The lobby measures ping on whatever path is up, so the automatic input delay follows the direct link.
+- Mixed builds: an old client never announces bit 8, so it is never listed and never punched; it races through the
+  server as before. No NET_COMPAT change.
+- `SR_DIRECT=0` turns direct links off; `SR_DIRECT_DROP_AFTER=<s>` (test hook) makes a game ignore direct packets
+  that long after its first link came up. Log lines: `[direct] seat N: ...` (never the address).
+
 ## Status endpoint
 
 `GET /status` → `{"up":true,"version":"…","players_online":n,"public_rooms":n,"players_racing":n,
