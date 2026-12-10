@@ -17,6 +17,7 @@ where code lives: [MAP.md](MAP.md). Open only the note you need, and grep inside
 | [notes/loading-hang.md](notes/loading-hang.md) | Investigation | #6 historical CRI/DI evidence, Green Cave/Tails Mali report and remaining diagnostic work |
 | [notes/debug-variables.md](notes/debug-variables.md) | Reference | every `SR_*` debug variable, `RECOMP_*` switches |
 | [notes/game-addresses.md](notes/game-addresses.md) | Reference | game addresses (modes, players, gear, SDK map pointers) |
+| [notes/leaderboards.md](notes/leaderboards.md) | Reference | Time Attack leaderboards: server routes, run record, run statuses, linking a game, Game Dev tools, Discord posts, what is not done |
 | [notes/gear-stats.md](notes/gear-stats.md) | Reference | vanilla top speed / boost per gear and level (GameFAQs guide numbers) |
 | [notes/riders-plus-local-hud.md](notes/riders-plus-local-hud.md) | Reference | Super Sonic's fuel ceiling, live-stat ownership, split HUD placement, separate #29 digit path and local validation |
 | [notes/switch2-mtp.md](notes/switch2-mtp.md) | Local workflow | OunceMTP/WPD detection, verified backups, temporary probes, explicit deployment, SHA-256 readback and FTP fallback |

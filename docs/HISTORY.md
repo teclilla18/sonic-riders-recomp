@@ -3103,3 +3103,11 @@ The sprint now holds the sole flat through mid-stance and tucks the recovering h
 - Problem: the Shoes GLB card, supplied auras, RGBA texture upload, User Shoes mod detection and JPEG decoding (the aura's glow layer) were behind `#ifdef _WIN32`; consoles and phones drew the cut-out racer shoes and the built-in glow. No setup copied the drift/aura/card files off PC [confirmed: OLED log "aura ... not loaded" before, "supplied blue boost aura loaded" after].
 - Fix (main f85d2b5, 7e8d35e, 2fbcdcc): guards removed; setup.ps1 copies the extras to the SD card and the PC-assisted phone; package_poc.py --extras packs them into the no-PC APK, which copies them next to the saves (keeps a player-replaced file).
 - Tested on OLED handheld, S23 (both apps), cold Sandbox PC + PC-assisted Android. Switch 2 hardware and 32-bit gameplay unverified [uncertain]. Texture packs can turn Super Shadow's fur black (OLED, two packs) [confirmed].
+
+## 2026-12-10 - v0.13.6 · Online delay fix and v0.13.7 · Direct links and Leaderboards
+
+- Problem: EU players far from the US relay raced at ~45 fps; the automatic input delay covered one way, not the round trip [confirmed, PC netem 197 ms: 8 frames gave 49 fps]. Fix: delay = full round trip (host side). Released as v0.13.6 (tag f20bbf7).
+- Direct links: the relay tells room members each other's address (PEERS), the games punch UDP holes and switch to the direct path; any 1 s silence falls back to the relay. Windows tests: direct 5,501 of 5,505 packets direct, blocked path and a cut at 45 s both kept checksums equal [confirmed PC only].
+- Time Attack upload: time_trial.c reads the race clock 0x81A16E40 at each laps-done step (racer +0x102B; the clock keeps running after the line), track byte 0x81A16CAB; run_upload.c links with a website code and posts runs (WinHTTP / curl). Tested end to end on Windows against dev_server.mjs (3'25"21 Metal City run, rank 1). Linux compile only.
+- v0.13.6 setup zips had missed the maintainer's five asset files (Shoes GLB, drift, two auras, card pose); v0.13.7 zips carry them again (staging script .local only).
+- v0.13.7 tag on 705bc3e (branch claude/v0.13.7), merged into main. Live relay updated to v0.13.7. No-PC code 21.

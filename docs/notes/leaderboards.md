@@ -1,7 +1,8 @@
 # Time Attack leaderboards
 
-Status (2026-12-10): the **server and the website page are implemented and tested on a PC only** (Node tests and
-a local page check). Nothing is deployed, and the game does not record or upload runs yet.
+Status (2026-12-10): server deployed (Worker), page live. **Game side implemented in v0.13.7 for Windows and Linux**
+(`runtime/src/time_trial.c`, `runtime/src/run_upload.c`, F1 > Leaderboards); tested on a Windows PC against
+`dev_server.mjs` (see "Game side" below). Phones and consoles cannot upload yet (no HTTPS piece there).
 
 ## What exists
 
@@ -88,10 +89,42 @@ bigger one for a new track record. Posts never mention anyone. Without the secre
 60 uploads per rider per hour (kept in storage), 6 link codes per address per ten minutes, 400 runs kept per
 rider (personal bests are never dropped).
 
+## Game side (v0.13.7)
+
+- **Option:** F1 > Leaderboards > "Upload my Time Attack runs" (`upload_runs`, off by default). Read at start-up:
+  when on, the game starts in the fixed-timing mode online races use (`ppc_detclock_force`, so frame-rate options
+  above 60 stay off and the cheat is off) and the record says `deterministic: true`.
+- **Link:** "Link this game" asks `/lb/link/start` and shows the six-character code; the player types it on the
+  website's Leaderboards page; the game polls and keeps the token in `<saves>/lb_token.txt` (line 1 token, line 2
+  username). "Unlink this game" deletes the file (the website can remove the game from the account too).
+- **What is read from the game** (PC RAM dumps 2026-12-10, USA rev 0):
+  - Time Attack: the racer count word `GAME_TOP_MODE` (0x8021B8C0) is 1 (8 in a 1-2 player Free Race) [confirmed];
+    one human player (`GAME_HUMAN_COUNT`).
+  - Track: byte 0x81A16CAB = the game's stage number (1 Metal City, 2 Splash Canyon, 3 Egg Factory seen)
+    [confirmed for those; the rest assumed the same order]. Byte 0x8021BC15 is the 0-based Track Select index.
+  - Clock: 0x81A16E40 hundredths, +1 seconds, +2 minutes = the whole race (the HUD's TIME) [confirmed]; racer
+    +0xFF8 is the same for the current lap. Hundredths are steps x 100 / 60 rounded down, so
+    steps = min x 3600 + s x 60 + ceil(hundredths x 3 / 5). The clock starts at GO.
+  - Laps done: racer +0x102B (+0x102A is the current lap, 1 at the start line). **The total clock keeps running
+    after the line** and the race phase turns 0xA three steps later, so each lap end (and the run's time) is the
+    total clock at the step laps done goes up. Metal City test: lap ends 4360 / 8723 / 12313 steps (3'25"21).
+  - Character racer +0xBA, gear +0xBB, gear type byte +0x04 of the gear's record (0 board, 1 skates, 2 bike).
+- **Record:** `<saves>/runs/queue/<run id>.json` (schema 1, no input log yet). The ruleset is `rebuilt` when any
+  Riders Rebuilt option is in effect (ring cap 999 is on by default). `flags.mods` = an enabled mod with a
+  `files/` folder or [memory] / [gecko] / gear changes (texture packs do not count).
+- **Upload:** a background thread posts the queue (WinHTTP on Windows, the system's `curl` on Linux, headers and
+  body from files so the token is not on a command line); network errors retry with back-off; any final answer
+  moves the run to `runs/sent/` with the answer in `<id>.answer.txt`. The menu shows the last answer.
+- **Test:** `py -3 tools/test_time_trial.py --exe build/host-mingw/sonicriders.exe --iso <disc> --server
+  <dir of dev_server.mjs>`: new save, Time Attack Metal City by stick-forward (~5 min), links a test rider, checks
+  the upload and the board. Hooks: `SR_LB_URL=http://127.0.0.1:8787`, `SR_LB_LINK=1` (link at start-up, code in
+  the log), `SR_LBLOG=1` (lap lines even with uploads off).
+- **Each release that may upload needs its version approved:** `POST /lb/admin/build {version, allowed: true}`
+  with the Game Dev key (the version is the first word of the game's build string, e.g. `v0.13.7`).
+
 ## Not done yet
 
-- Game side: finding the Time Attack mode flag, the race clock and lap times in memory; the run record writer;
-  the "Upload my time trial runs" option (off by default); the upload queue; HTTPS on every platform.
-- Deploy: `wrangler.json` has the new `BOARDS` binding and migration `v3`. Deploy the Worker before the page
-  goes live, then approve the release's game version.
+- HTTPS on Android (Java), Switch / Switch 2 (libcurl or the system's ssl service), iOS / macOS.
+- The input log in the record (for replay checks later); Story / mission modes are not told apart from Time
+  Attack beyond "one racer, three laps" [uncertain].
 - Gear names on the page (only the gear type is shown), the roadmap's replay check.

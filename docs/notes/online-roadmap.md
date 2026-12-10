@@ -172,7 +172,7 @@ Nothing goes public (main, release, deployed server) without the user's OK.
 - **Connection box** (netplay.c `ping_tick` / `conn_update`, menu.cpp `connection_box`): new race-time messages
   M_PING 6 / M_PONG 7, four times a second to every machine we talk to (older builds ignore unknown types, so
   NET_COMPAT is unchanged; nothing touches guest memory). Round trip = median of the last 5 samples. Colour is
-  from lockstep's own limit, not fixed ping bands: margin = input delay x 16.7 ms - RTT / 2. Red: margin < 0,
+  from lockstep's own limit, not fixed ping bands: margin = input delay x 16.7 ms - RTT (through the host, since 2026-12-10). Red: margin < 0,
   10 %+ of the last 120 frames waited over 3 ms, RTT > 250 ms, or nothing heard for 1.5 s. Yellow: margin under one
   frame, 2 %+ frames waited, or RTT > 150 ms. Green otherwise (4 bars up to 80 ms, else 3). A colour changes only
   after holding 4 samples (1 s). Setting `hide_connection` (Performance page), default shown. Redraws only when
