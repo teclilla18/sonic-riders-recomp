@@ -1409,7 +1409,7 @@ void lobby_window() {
     ImGui::EndDisabled();
     if (v->state == LAN_IDLE) {
         /* a room rule in plain sight: the host's choice applies to everyone in the room */
-        if (check("CPU racers", &g_settings.online_cpus, "On: computer racers fill the empty places (8 racers with 1-2 players, 4 with 3-4). Off: only the players race. If you host, this applies to the whole room.")) settings_apply();
+        if (check("CPU racers", &g_settings.online_cpus, "On: computer racers fill the empty places, so every race has 8 racers. Off: only the players race. If you host, this applies to the whole room.")) settings_apply();
     }
     if (v->state == LAN_IDLE && ImGui::TreeNode("Gameplay settings")) {
         ImGui::TextWrapped("If you host, these rules apply to everyone until the room closes.");

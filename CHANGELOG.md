@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Online: CPU racers are back as a room rule, on by default. With them, computer racers fill the empty places (8 racers with 1-2 players, 4 with 3-4). The host turns them off with the new "CPU racers" box in the race lobby. Online compatibility is now 21.
+- Online: CPU racers are back as a room rule, on by default. With them, computer racers fill the empty places: every online race has 8 racers, also in rooms of 3 or 4 players. The host turns them off with the new "CPU racers" box in the race lobby. Online compatibility is now 21.
 
 ## v0.13.5 · Shoes and Shadow Everywhere (2026-12-07)
 
