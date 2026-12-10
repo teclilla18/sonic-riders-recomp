@@ -128,6 +128,7 @@ h3 { font: 700 1.25rem/1.2 var(--ui); margin: 0; }
 .btn-ghost { color: var(--ink); }
 .btn-ghost:hover { color: #fff; }
 .btn-ghost .btn-in { background: rgba(63, 227, 255, .1); box-shadow: inset 0 0 0 1px rgba(63, 227, 255, .55); }
+.btn-boost .btn-in { background: linear-gradient(100deg, var(--boost), #ffc06a 60%, var(--boost)); box-shadow: 0 0 0 1px rgba(255, 143, 46, .5); }
 .btn-gold .btn-in { background: linear-gradient(100deg, var(--gold), #fff0a6 60%, var(--gold)); }
 .btn-sm .btn-in { min-height: 38px; padding: 8px 18px; font-size: .86rem; }
 .btn-wide { display: flex; margin: 18px 0; }
