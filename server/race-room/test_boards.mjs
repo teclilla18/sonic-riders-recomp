@@ -93,10 +93,20 @@ assert.equal(TRACKS.length, 15);
 
 const posts = [];
 let hookStatus = 204;
+const githubAsks = [], releases = { 'v0.13.7': 'published', 'v0.13.9': 'draft' };
+let githubDown = false;
 let alarmAt = null;
 const env = {
   DEV_LOGIN: '1', DEV_KEY: 'dev-test-key', DISCORD_PB_WEBHOOK_URL: 'https://discord.com/api/webhooks/1/test',
-  FETCH: async (url, init) => { posts.push(JSON.parse(init.body)); return new Response(null, { status: hookStatus }); }
+  FETCH: async (url, init) => {
+    if (url.startsWith('https://api.github.com/')) {  // GitHub's release-by-tag API, as far as the Boards object reads it
+      githubAsks.push(url);
+      if (githubDown) throw new Error('offline');
+      const tag = decodeURIComponent(url.split('/').pop()), release = releases[tag];
+      return release ? Response.json({ tag_name: tag, draft: release === 'draft' }) : new Response('{"message":"Not Found"}', { status: 404 });
+    }
+    posts.push(JSON.parse(init.body)); return new Response(null, { status: hookStatus });
+  }
 };
 const boards = new Boards({ storage: { sql: sqlStorage(), setAlarm: async t => { alarmAt = t; }, getAlarm: async () => alarmAt } }, env);
 const accounts = new Accounts({ storage: { sql: sqlStorage() } }, env);
@@ -349,5 +359,32 @@ for (let i = 0; i < 8; i++) {
   if (r.status === 429) limited++;
 }
 assert.equal(limited, 2);
+
+// A version with a published GitHub release is approved by itself on its first upload.
+boards.hits.clear();
+const rouge = await signUp('Rouge'), rougePc = await linkGame(rouge, 'Rouge PC');
+const asksBefore = githubAsks.length;
+const released = await upload(rougePc, { time_frames: 7000, build: { version: 'v0.13.7', platform: 'windows' } });
+assert.equal(released.data.status, 'auto_accepted', JSON.stringify(released.data));
+assert.equal(githubAsks.length, asksBefore + 1);
+assert.equal((await upload(rougePc, { time_frames: 6900, build: { version: 'v0.13.7', platform: 'windows' } })).data.status, 'auto_accepted');
+assert.equal(githubAsks.length, asksBefore + 1);                         // now on the list: GitHub is not asked again
+// A draft release, a test build and an unknown version wait; GitHub is asked once per version per ten minutes.
+assert.equal((await upload(rougePc, { time_frames: 6800, build: { version: 'v0.13.9', platform: 'windows' } })).data.status, 'pending_review');
+assert.equal((await upload(rougePc, { time_frames: 6800, build: { version: 'v0.13.7-2-g5f2a0f18', platform: 'windows' } })).data.status, 'pending_review');
+assert.equal(githubAsks.length, asksBefore + 2);                         // the test build is never looked up
+githubDown = true;
+assert.equal((await upload(rougePc, { time_frames: 6700, build: { version: 'v0.15.0', platform: 'windows' } })).data.status, 'pending_review');
+assert.equal((await upload(rougePc, { time_frames: 6600, build: { version: 'v0.15.0', platform: 'windows' } })).data.status, 'pending_review');
+assert.equal(githubAsks.length, asksBefore + 3);
+githubDown = false;
+// After ten minutes it asks again; the release now exists, and the waiting run is accepted with it.
+releases['v0.15.0'] = 'published';
+boards.releaseChecked.set('v0.15.0', Date.now() - 11 * 60 * 1000);
+assert.equal((await upload(rougePc, { time_frames: 6500, build: { version: 'v0.15.0', platform: 'windows' } })).data.status, 'auto_accepted');
+assert.equal((await call('/lb/admin/pending', { dev: 'dev-test-key' })).data.runs.filter(r => r.build === 'v0.15.0').length, 0);
+// A version the Game Dev refused stays refused, release or not.
+await call('/lb/admin/build', { dev: 'dev-test-key', body: { version: 'v0.13.7', allowed: false } });
+assert.equal((await upload(rougePc, { time_frames: 6400, build: { version: 'v0.13.7', platform: 'windows' } })).data.status, 'rejected');
 
 console.log('Leaderboards: run rules, linking, personal bests, ranks, filters, privacy, deletion, limits, Game Dev tools and Discord posts passed.');

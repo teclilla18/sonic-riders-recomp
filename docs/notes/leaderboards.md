@@ -74,7 +74,10 @@ Platforms: windows, linux, android, switch, switch2, ios, macos.
 ## Game Dev tools (header `X-Dev-Key`)
 
 - `POST /lb/admin/build {version, allowed}`: approve or refuse a game version (waiting runs follow).
-  **Each release that may upload needs its version approved here.**
+  Released versions approve themselves (since 2026-12-10): on the first upload of a version `vX.Y.Z` that is not on
+  the list, the server asks GitHub's release API for that tag; a published (not draft) release adds it as allowed
+  and accepts its waiting runs. Unknown or test versions (`v0.13.6-2-g5f2a0f18`) wait; GitHub is asked again
+  after ten minutes; a version the Game Dev refused stays refused. `LB_AUTO_APPROVE=0` turns it off.
 - `POST /lb/admin/min-time {track, ruleset, min_frames}`, `POST /lb/admin/run {id, status, reason}`,
   `GET /lb/admin/pending`, `GET /lb/admin/input?run=<id>`.
 
@@ -120,8 +123,8 @@ rider (personal bests are never dropped).
   <dir of dev_server.mjs>`: new save, Time Attack Metal City by stick-forward (~5 min), links a test rider, checks
   the upload and the board. Hooks: `SR_LB_URL=http://127.0.0.1:8787`, `SR_LB_LINK=1` (link at start-up, code in
   the log), `SR_LBLOG=1` (lap lines even with uploads off).
-- **Each release that may upload needs its version approved:** `POST /lb/admin/build {version, allowed: true}`
-  with the Game Dev key (the version is the first word of the game's build string, e.g. `v0.13.7`).
+- **Release versions approve themselves** (the version is the first word of the game's build string, e.g. `v0.13.7`,
+  matched against the GitHub release tag); `POST /lb/admin/build` with the Game Dev key is for anything else.
 
 ## Not done yet
 

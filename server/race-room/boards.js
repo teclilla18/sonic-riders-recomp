@@ -29,6 +29,11 @@ const ANNOUNCE_BATCH = 3;           // posts per batch (well under Discord's web
 const ANNOUNCE_LIFE = DAY;
 const ANNOUNCE_TRIES = 5;
 const SITE = 'https://teclilla18.github.io/sonic-riders-recomp/';
+// A game version with a published GitHub release of the same name (tag vX.Y.Z) is approved by itself on its first
+// upload: no Game Dev step after a release. Other versions (test builds such as v0.13.6-2-g5f2a0f18) still wait.
+// A version GitHub does not know is asked about again after RELEASE_RECHECK. LB_AUTO_APPROVE=0 turns it off.
+const RELEASES_API = 'https://api.github.com/repos/teclilla18/sonic-riders-recomp/releases/tags/';
+const RELEASE_RECHECK = 10 * MINUTE;
 const COUNTED_SQL = COUNTED.map(s => "'" + s + "'").join(', ');
 
 function hex(buffer) {
@@ -66,6 +71,7 @@ export class Boards {
     this.env = env;
     this.sql = ctx.storage.sql;
     this.hits = new Map();
+    this.releaseChecked = new Map(); // version -> when GitHub was last asked
     this.sql.exec(`
       CREATE TABLE IF NOT EXISTS riders (user_id TEXT PRIMARY KEY, username TEXT NOT NULL, ukey TEXT NOT NULL,
         avatar TEXT NOT NULL DEFAULT '', pic INTEGER NOT NULL DEFAULT 0, public INTEGER NOT NULL DEFAULT 0,
@@ -291,6 +297,7 @@ export class Boards {
     this.sql.exec('INSERT INTO upload_counts (user_id, win, n) VALUES (?, ?, 1) ON CONFLICT (user_id, win) DO UPDATE SET n = n + 1', rider.user_id, win);
 
     const builds = new Map(this.rows('SELECT version, allowed FROM builds').map(b => [b.version, Boolean(b.allowed)]));
+    await this.approveIfReleased(String(record?.build?.version ?? ''), builds);
     const minFrames = this.one('SELECT min_frames FROM min_times WHERE track = ? AND ruleset = ?',
       Number(record.track) || 0, String(record.ruleset))?.min_frames || 0;
     const checked = checkRun(record, { now, builds, minFrames });
@@ -328,6 +335,33 @@ export class Boards {
       await this.wake(1000);
     }
     return this.uploadAnswer(row, rider, isPb, isRecord);
+  }
+
+  // Allow or refuse a game version; runs of that version that were waiting follow. Returns how many changed.
+  setBuild(version, allowed) {
+    this.sql.exec('INSERT INTO builds (version, allowed, added) VALUES (?, ?, ?) ON CONFLICT (version) DO UPDATE SET allowed = excluded.allowed',
+      version, allowed ? 1 : 0, Date.now());
+    const waiting = this.rows("SELECT * FROM runs WHERE build = ? AND status = 'pending_review'", version);
+    for (const run of waiting) this.setStatus(run, allowed ? 'auto_accepted' : 'rejected', allowed ? '' : 'Runs from game version ' + version + ' are not accepted.');
+    return waiting.length;
+  }
+
+  async approveIfReleased(version, builds) {
+    if (builds.has(version) || !/^v\d+\.\d+\.\d+$/.test(version) || this.env.LB_AUTO_APPROVE === '0') return;
+    const now = Date.now();
+    if (now - (this.releaseChecked.get(version) || 0) < RELEASE_RECHECK) return;
+    this.releaseChecked.set(version, now);
+    if (this.releaseChecked.size > 200) this.releaseChecked.clear();
+    let release = null;
+    try {
+      const response = await (this.env.FETCH || fetch)(RELEASES_API + version, {
+        headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'riders-rebuilt-race-room' } });
+      if (response.ok) release = await response.json();
+    } catch { return; } // GitHub unreachable: the run waits, the next upload asks again after RELEASE_RECHECK
+    if (!release || release.draft || release.tag_name !== version) return;
+    if (this.one('SELECT 1 AS x FROM builds WHERE version = ?', version)) return; // decided meanwhile
+    this.setBuild(version, true);
+    builds.set(version, true);
   }
 
   uploadAnswer(row, rider, isPb, isRecord) {
@@ -480,12 +514,7 @@ export class Boards {
         this.sql.exec('DELETE FROM builds WHERE version = ?', version);
         return { ok: true };
       }
-      const allowed = body.allowed !== false;
-      this.sql.exec('INSERT INTO builds (version, allowed, added) VALUES (?, ?, ?) ON CONFLICT (version) DO UPDATE SET allowed = excluded.allowed',
-        version, allowed ? 1 : 0, Date.now());
-      const waiting = this.rows("SELECT * FROM runs WHERE build = ? AND status = 'pending_review'", version);
-      for (const run of waiting) this.setStatus(run, allowed ? 'auto_accepted' : 'rejected', allowed ? '' : 'Runs from game version ' + version + ' are not accepted.');
-      return { ok: true, changed: waiting.length };
+      return { ok: true, changed: this.setBuild(version, body.allowed !== false) };
     }
     if (!get && path === 'min-time') {
       const track = Number(body.track), frames = Number(body.min_frames);
