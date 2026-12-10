@@ -651,6 +651,11 @@ static int air_category(const RrSkel* sk, AirHist* h, uint32_t step, int reset) 
         h->land_until = step;
     }
     if (flags & 0x1000u) return CAT_NATIVE;  /* jump charge (hold A) */
+    {   /* L and R together = the tornado: the game's own skate animation (user, 2026-12-10) */
+        uint32_t pad = ld32(racer);
+        if (pad >= GAME_PAD_BASE && pad < GAME_PAD_BASE + 4 * GAME_PAD_SIZE && (ld32(pad + 8) & 0x0600u) == 0x0600u)
+            return CAT_NATIVE;
+    }
     if (flags & 0x400u) return air_clip[AIR_BOOST].frames ? CAT_BOOST : CAT_NATIVE;
     /* a real drift (L or R held): the game's own skate drift, blended in and out like every native state
      * (user, 2026-12-10) */

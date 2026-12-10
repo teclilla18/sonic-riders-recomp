@@ -1446,6 +1446,11 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
         GcPad dp;
         input_get_pad((int)sk->index, &dp);
         drift_trigger = (dp.buttons & 0x60) != 0 || dp.trig_l > 10 || dp.trig_r > 10;
+        /* L and R together = the tornado: the skate gear's own animation (user, 2026-12-10), not the drift pose */
+        if (shoes && (((dp.buttons & 0x60) == 0x60) || (dp.trig_l > 10 && dp.trig_r > 10))) {
+            native_skate_pose = 1;
+            drift_trigger = 0;
+        }
     }
     int ball_ok = 0;
     if (shoes && !sk->menu && sk->index == 0 && dsteps) {  /* A released (the jump) just now */

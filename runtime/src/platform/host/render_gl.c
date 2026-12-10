@@ -908,7 +908,11 @@ static void ip_pair_words(const GxFrame* a, const GxFrame* b, uint32_t xa, uint3
         float fa = ip_f(a->xchunks[sa[k]]), fb = ip_f(b->xchunks[sb[k]]);
         if (!isfinite(fa) || !isfinite(fb)) return;
         /* the 3x3 part of a position matrix (not the translation column 3/7/11) */
-        if (rot_check && (k & 3) != 3 && fabsf(fa - fb) > 0.35f * fmaxf(1.0f, fmaxf(fabsf(fa), fabsf(fb)))) return;
+        /* 1.5: only a change no motion makes (was 0.35: a fast-running leg's joints turned past that between two
+         * game pictures and stayed at B's pose while the skinned shoe between them was blended, so the shoe tore
+         * into pieces in the in-between pictures; user video, 2026-12-10). Blended matrices and blended skinned
+         * vertices stay consistent with each other. */
+        if (rot_check && (k & 3) != 3 && fabsf(fa - fb) > 1.5f * fmaxf(1.0f, fmaxf(fabsf(fa), fabsf(fb)))) return;
     }
     for (int k = 0; k < n; k++) {
         if (g_ip_mark[sb[k]]) continue;
@@ -946,7 +950,7 @@ static void ip_match(const GxFrame* a, const IpInfo* ia, const GxFrame* b, const
         if (sa[i].key > sb[j].key) { j++; continue; }
         const IpDraw *da = &sa[i++], *db = &sb[j++];
         g_ip_matched++;
-        if (da->count == db->count && da->count >= 12 && (uint64_t)da->first + da->count <= a->nidx &&
+        if (da->count == db->count && da->count >= 3 && (uint64_t)da->first + da->count <= a->nidx &&
             (uint64_t)db->first + db->count <= b->nidx) {
             /* moved vertices of this draw; none when anything in it jumped (not the same mesh after all) */
             float lo[3] = {1e30f, 1e30f, 1e30f}, hi[3] = {-1e30f, -1e30f, -1e30f}, far2 = 0;
@@ -967,9 +971,12 @@ static void ip_match(const GxFrame* a, const IpInfo* ia, const GxFrame* b, const
                 if (d2 > 0) moved = 1;
             }
             float diag2 = (hi[0] - lo[0]) * (hi[0] - lo[0]) + (hi[1] - lo[1]) * (hi[1] - lo[1]) + (hi[2] - lo[2]) * (hi[2] - lo[2]);
-            /* up to 60% of the mesh's size in one game picture: a fast run moves the quills a lot, and frames
-             * that failed a tighter limit flickered apart for one picture (user, 2026-12-10) */
-            if (!bad && moved && far2 <= 0.36f * diag2)
+            /* No limit on how far a mesh may move: small pieces (a shoe's buckle, a quill tip) move several
+             * times their own size in one game picture of a fast run, and any piece left out stays at B's pose
+             * while its neighbours are blended, which tore the shoes apart (user video and 180 fps captures,
+             * 2026-12-10). Straight-line blending of every piece keeps shared edges together. */
+            (void)far2; (void)diag2;
+            if (!bad && moved)
                 for (uint32_t k = 0; k < db->count; k++) {
                     uint32_t va = a->idx[da->first + k], vb = b->idx[db->first + k];
                     if (g_ip_vmark[vb]) continue;
