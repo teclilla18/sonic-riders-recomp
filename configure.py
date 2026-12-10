@@ -44,6 +44,9 @@ ap.add_argument("--ounce-sdk", default="", help="switch2: isolated ounce-devkit 
 ap.add_argument("--glslc", default="", help="switch2 / linux --vulkan: shaderc glslc executable")
 ap.add_argument("--vulkan", action="store_true", help="host, --toolchain linux: build with the Vulkan renderer (render_vk.c + specialized SPIR-V shaders)")
 ap.add_argument("--rpi4", action="store_true", help="host, --toolchain linux: Raspberry Pi 4 (Cortex-A72) tuning, -O3, fixed x28 guest base register")
+ap.add_argument("--pgo", choices=["gen", "use"], default="", help="host, --toolchain linux --rpi4, clang: profile-guided optimisation (gen: instrumented build; use: apply --pgo-profile). Omit = no PGO")
+ap.add_argument("--pgo-scope", choices=["all", "gen"], default="all", help="--pgo: all = runtime + recompiled code; gen = recompiled code only (build/gen)")
+ap.add_argument("--pgo-profile", default="", help="--pgo use: merged .profdata (llvm-profdata merge)")
 ap.add_argument("--imgui", default="", help="Dear ImGui v1.92.9b source folder (default: build/ext/imgui-1.92.9b; the setup downloads it)")
 ap.add_argument("--trace-loads", action="store_true", help="debug: build with the guest load tracer (SR_TRACE_LOADS, trace_loads.c) into build/<target>-trace")
 ap.add_argument("--no-base-reg", action="store_true", help="switch: keep the guest memory base out of x28 (for comparisons)")
@@ -94,6 +97,8 @@ if args.android_remap_prefix:
     OUT = "build/standalone/release-inputs/android-" + args.abi
 if args.trace_loads:
     OUT += "-trace"
+if args.pgo:
+    OUT += "-pgo" + args.pgo + ("" if args.pgo_scope == "all" else args.pgo_scope)
 py = sys.executable.replace("\\", "/")
 if " " in py:
     py = '"%s"' % py  # a Python installed under a folder with spaces
@@ -258,6 +263,20 @@ with open(os.path.join(ROOT, "build.ninja"), "w") as f:
                     # keep the guest memory base in x28 (runtime/include/ppc.h): nothing we compile may use it
                     arch += "-ffixed-x28 -DPPC_FIXED_X28 "
                     gen_flags += " -DPPC_GEN_CODE -DPPC_BASE_X28"
+                if args.pgo:
+                    if "clang" not in cc:
+                        sys.exit("configure: --pgo needs clang (--cc clang-19)")
+                    if args.pgo == "gen":
+                        pgo_flag = "-fprofile-generate"
+                    else:
+                        if not args.pgo_profile or not os.path.isfile(args.pgo_profile):
+                            sys.exit("configure: --pgo use needs --pgo-profile FILE.profdata")
+                        pgo_flag = ("-fprofile-use=%s -Wno-profile-instr-unprofiled -Wno-profile-instr-out-of-date "
+                                    "-Wno-profile-instr-missing -Wno-backend-plugin" % os.path.abspath(args.pgo_profile))
+                    if args.pgo_scope == "all":
+                        arch += pgo_flag + " "  # cflags: runtime and the recompiled code alike
+                    else:
+                        gen_flags += " " + pgo_flag  # recompiled code only
             n.variable("cflags", "-std=gnu11 %s%s%s" % (dbg, arch, hostinc))
             n.variable("cxxflags", "-std=c++20 %s%s%s" % (dbg, arch, hostinc))
             # the program finds libSDL2 in the system (or next to itself: $ORIGIN); static C++ runtime
@@ -266,6 +285,8 @@ with open(os.path.join(ROOT, "build.ninja"), "w") as f:
             is_zig = "zig" in os.path.basename(cxx.split()[0]) or cxx.split()[0] == "zig"
             static_rt = "" if args.shared_cxx_runtime else "-static-libstdc++ -static-libgcc "
             vk_lib = "-lvulkan " if host_vk else ""
+            if args.rpi4 and args.pgo == "gen":
+                dbg += "-fprofile-generate "
             n.variable("ldflags", "%s-pthread %s %s-ldl -lm -Wl,-rpath,'$$ORIGIN' %s" % (dbg, sdl_lib, vk_lib, "" if is_zig else
                        "%s-Wl,-Map=%s/sonicriders.map" % (static_rt, OUT)))
             sdl_dll = ""
