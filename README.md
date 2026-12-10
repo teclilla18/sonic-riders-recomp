@@ -33,6 +33,8 @@
 <p align="center">
   <a href="https://teclilla18.github.io/sonic-riders-recomp/">Riders Rebuilt website</a>
   &nbsp;·&nbsp;
+  <a href="https://discord.gg/nUuvcCXcRj">Discord server</a>
+  &nbsp;·&nbsp;
   <a href="https://www.facebook.com/riderscrosswake">Facebook</a>
 </p>
 
@@ -54,6 +56,7 @@
   <img src="https://img.shields.io/badge/Recompiler-gcrecomp-orange" alt="Recompiler: gcrecomp (this repo)">
   <img src="https://img.shields.io/badge/Focus-Game%20Preservation-pink" alt="Focus: game preservation">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MPL--2.0-blue" alt="License: MPL-2.0"></a>
+  <a href="https://discord.gg/nUuvcCXcRj"><img src="https://img.shields.io/badge/Discord-Join%20the%20server-5865F2?logo=discord&logoColor=white" alt="Join the Riders Rebuilt Discord server"></a>
   <a href="https://ko-fi.com/teclilla18"><img src="https://img.shields.io/badge/Support%20on-Ko--fi-FF5E5B?logo=ko-fi&logoColor=white" alt="Support on Ko-fi"></a>
 </p>
 
