@@ -146,7 +146,13 @@ frames cover all of it at 1/28 of the cost (~0.1 ms a frame on PC). A recording 
 itself every frame (`[replay] frame N DIFFERS ...`, and a line at the end). Lockstep machines send each other
 their last 8 checksums with every packet; a mismatch ends the session on both machines with a message on screen
 ("Desync: the two games no longer match (frame N). The online session has ended.") and in the log (the frame,
-the memory block, both checksums). A desync is found within 28 frames of the memory changing. After a session
+the memory block, both checksums). A desync is found within 28 frames of the memory changing. The checked
+block is the frame number modulo 28 (1 MiB blocks from 0x80000000), so even a log that only says "found by the
+other machine" names it. Since v0.13.8 each machine also keeps a hash of every 4 KiB page of the checked block:
+on a desync it logs its 256 page hashes, and the desync message carries their low 16 bits (524 bytes; older builds
+read only the first 12), so the machine told about it logs which pages differ from the sender ("N of 256 pages
+differ ... 80xxx000"). `py -3 tools/compare_desync_logs.py <log A> <log B>` lists the differing pages from any
+two players' logs. After a session
 ends (desync, the other player left, connection lost) the game goes on alone with the other player's controller
 neutral.
 
@@ -155,7 +161,10 @@ machines when they differ. Every machine plays on the generated online save (bel
 no card file is read or written during a session.
 
 Testing: `SR_NET_TEST_DESYNC=<frame>` changes one byte of that machine's game memory at that frame (in the DOL's
-code, which only the recompiled copy runs, so the game itself is unaffected), to see the desync check work.
+code, which only the recompiled copy runs, so the game itself is unaffected), to see the desync check work. `tools/test_online_room.py --desync-at <frame> --desync-seat <n>` does it in a room
+(3 players, seat 2 at frame 3000: both page tables differ only at 80010000-80010FFF; the third machine, told by
+the host, logged "0 of 256 pages differ"). `--track <1-16>` votes for a track, `--user-rules` turns on hold to
+boost, ring replenish and auto spin.
 
 **Status (2026-10-30) [measured, PC]:**
 
