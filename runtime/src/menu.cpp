@@ -1762,6 +1762,21 @@ void settings_window() {
             ImGui::TextUnformatted("Page");
         }
         g_just_opened = false;
+        /* up from the first item goes to the last and down from the last to the first (user, 2026-12-10) */
+        /* ImGui's own wrapping looks at this window's size, but the list scrolls inside a child: the cursor left
+         * the visible rows without scrolling. Done here: an up / down press that found nothing further is sent
+         * again from far below / above the list, which lands on its last / first item and scrolls to it. */
+        if (!g_quit_popup) {
+            ImGuiContext& g = *GImGui;
+            ImGuiWindow* win = ImGui::GetCurrentWindow();
+            if (g.NavWindow && g.NavWindow->RootWindow == win && g.NavLayer == ImGuiNavLayer_Main && ImGui::NavMoveRequestButNoResultYet() &&
+                !(g.NavMoveFlags & ImGuiNavMoveFlags_Forwarded) && (g.NavMoveDir == ImGuiDir_Up || g.NavMoveDir == ImGuiDir_Down)) {
+                ImRect r = g.NavWindow->NavRectRel[ImGuiNavLayer_Main];
+                r.Min.y = r.Max.y = g.NavMoveDir == ImGuiDir_Up ? 100000.0f : -100000.0f;
+                g.NavWindow->NavRectRel[ImGuiNavLayer_Main] = r;
+                ImGui::NavMoveRequestForward(g.NavMoveDir, g.NavMoveClipDir, g.NavMoveFlags | ImGuiNavMoveFlags_WrapY, g.NavMoveScrollFlags);
+            }
+        }
         /* the panel's right edge */
         dl->AddLine(ImVec2(kPanelW - 1.0f, 0), ImVec2(kPanelW - 1.0f, (float)OVERLAY_H), IM_COL32(255, 255, 255, 60));
     }

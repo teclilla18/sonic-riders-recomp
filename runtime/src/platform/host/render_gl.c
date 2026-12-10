@@ -993,6 +993,10 @@ static void ip_match(const GxFrame* a, const IpInfo* ia, const GxFrame* b, const
              * while its neighbours are blended, which tore the shoes apart (user video and 180 fps captures,
              * 2026-12-10). Straight-line blending of every piece keeps shared edges together. */
             (void)far2; (void)diag2;
+            /* Only models in the 3D scene. Flat pictures (orthographic draws: menus, the HUD) are laid out anew each
+             * game picture and their pieces only look alike to the pairing: blending them made menu parts jump and
+             * stretch for single in-between pictures (user video, Player Entry at 180 pictures a second, 2026-12-10). */
+            if (db->uni >= b->nunis || da->uni >= a->nunis || b->unis[db->uni].xfr[0x26] != 0 || a->unis[da->uni].xfr[0x26] != 0) bad = 1;
             if (!bad && moved)
                 for (uint32_t k = 0; k < db->count; k++) {
                     uint32_t va = a->idx[da->first + k], vb = b->idx[db->first + k];

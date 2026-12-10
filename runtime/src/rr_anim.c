@@ -427,6 +427,8 @@ static void skate_sample(unsigned clip, float pos, int node, float t[3], float q
     rr_q_slerp(q, a + 3, b + 3, w);
 }
 
+#define SS_CARD_YAW  -18.0f  /* from PC captures beside default Shadow's card (qa-card-new/yaw2.jpg, 2026-12-10) */
+#define SS_CARD_LIFT 0.05f
 static int skate_pose(const RrSkel* sk, int nodes, Pose* p) {
     static uint32_t sig_nodes_ea;
     static int sig_ok;
@@ -449,18 +451,37 @@ static int skate_pose(const RrSkel* sk, int nodes, Pose* p) {
     unsigned clip = ld32(racer + 0x760u), next = ld32(racer + 0x764u);
     if (clip >= SKATE_CLIPS) return 0;
     float fa = ldf32(racer + 0x770u), fb = ldf32(racer + 0x774u);
-    float w = next == clip || next >= SKATE_CLIPS ? 0.0f : ldf32(racer + 0x77Cu);
+    /* The game blends from (clip, frame A) to (next, frame B) by +0x77C. In a trick both are the same clip: it holds
+     * a few key frames of clip 73 and blends from one to the next (default Shadow on his skates, PC log 2026-12-10:
+     * frames 33 -> 1 -> 2, about 23 steps each). Leaving that blend out froze each pose, and playing the clip from
+     * its start instead showed movements the game never shows there (user: "completely broken"). */
+    float w = next >= SKATE_CLIPS || (next == clip && ldf32(racer + 0x774u) == ldf32(racer + 0x770u)) ? 0.0f : ldf32(racer + 0x77Cu);
     if (!isfinite(w)) w = 0;
     w = w < 0 ? 0 : w > 1 ? 1 : w;
     float pos = skate_position(racer, clip, fa);
     float next_pos = w > 0 ? skate_position(racer, next, fb) : 0;
+    {
+        /* jumps and tricks name exact key frames of the clip (33, 1, 2, ...): the same frame of the skate clip, two
+         * samples a frame, not the board clip's phase (the board's clip has another length) */
+        unsigned st = sk->menu ? 0 : ld8(racer + 0x1034u);
+        if (st >= 6 && st <= 13) {
+            #define SKATE_FRAME(c, f) fminf(fmaxf((f) * 2.0f, 0.0f), (float)(g_skate_samples[c] > 0 ? g_skate_samples[c] - 1 : 0))
+            if (clip == 73) pos = SKATE_FRAME(clip, fa);
+            if (w > 0 && next == 73) next_pos = SKATE_FRAME(next, fb);
+            #undef SKATE_FRAME
+        }
+    }
     if (sk->menu && g_skate_samples[clip] > 1) {
         /* Player Entry: the card's racer does not run its clock, so the clip is played here as a loop (Super
          * Shadow's card on his skates, user 2026-12-10). SR_SHADOWCARD_CLIP=<n> picks another clip (tests). */
         static int pick = -2;
         if (pick == -2) { const char* e = getenv("SR_SHADOWCARD_CLIP"); pick = e ? atoi(e) : -1; }
+        /* Super Shadow's card skates like default Shadow's (user video, 2026-12-10): the skating run, clip 68 (the
+         * card's racer holds no clip of its own), at the clip's own speed (two samples a frame) */
+        float rate = 0.5f;
         if (pick >= 0 && pick < SKATE_CLIPS && g_skate_samples[pick] > 1) clip = (unsigned)pick;
-        pos = fmodf((float)vi_field_count() * 0.5f, (float)(g_skate_samples[clip] - 1));
+        else if (super_shadow_racer(racer) && g_skate_samples[68] > 1) { clip = 68; rate = 2.0f; }
+        pos = fmodf((float)vi_field_count() * rate, (float)(g_skate_samples[clip] - 1));
         w = 0;
     }
 
@@ -469,8 +490,8 @@ static int skate_pose(const RrSkel* sk, int nodes, Pose* p) {
         if (lg < 0) lg = getenv("SR_SKATELOG") != NULL;
         if (lg && !sk->menu && sk->index == 0 && ld32(STEP_COUNTER) != last) {
             last = ld32(STEP_COUNTER);
-            rt_log("[skate] step %u state %u clip %u/%u frame %.2f/%.2f blend %.2f pos %.2f of %u (slot %u)", last, ld8(racer + 0x1034u), clip, next,
-                   fa, fb, w, pos, g_skate_samples[clip], ld16(racer + 12u + 2u * clip));
+            rt_log("[skate] step %u state %u clip %u/%u frame %.2f/%.2f blend %.2f (raw %.2f) pos %.2f of %u (slot %u)", last, ld8(racer + 0x1034u), clip, next,
+                   fa, fb, w, (double)ldf32(racer + 0x77Cu), pos, g_skate_samples[clip], ld16(racer + 12u + 2u * clip));
         }
     }
     /* Only bridge cuts the native animation leaves unblended. Retain the previous sample in
@@ -492,11 +513,9 @@ static int skate_pose(const RrSkel* sk, int nodes, Pose* p) {
         } else if (fa == fade[seat].held_frame) fade[seat].held_steps += dt;
         else fade[seat].held_steps = 0;
         fade[seat].held_frame = fa;
-        if (fade[seat].held_steps >= 2 && state >= 6 && state <= 13 && g_skate_samples[clip] > 1)
-            pos = fminf((float)(step - fade[seat].held_since), (float)(g_skate_samples[clip] - 1));
         /* out of rings he runs on foot (state 25): above ~80 km/h that clip's clock stood still as well and he
          * froze in one pose until he slowed (user report, 2026-12-06). A run is a loop: keep it turning. */
-        else if (fade[seat].held_steps >= 2 && state == 25 && g_skate_samples[clip] > 1)
+        if (fade[seat].held_steps >= 2 && state == 25 && g_skate_samples[clip] > 1)
             pos = fmodf((float)(step - fade[seat].held_since), (float)(g_skate_samples[clip] - 1));
     }
     if (fade[seat].object != object || dt > FADE_STEPS || w > 0 || fade[seat].native_blend > 0) {
@@ -1682,8 +1701,26 @@ void rr_anim_menu_hands(uint32_t obj, uint32_t status) {
 
 int shoes_menu_confirmed(unsigned player);
 void gx_entry_preview(unsigned active);
+/* SR_CLIPLOG=1: player 1's state and animation clips on every change, any character and gear (which clips does a
+ * gear play in Player Entry and in tricks?). base = the racer in a race, the card's object in Player Entry. */
+static void clip_log(uint32_t base, uint32_t racer, int menu) {
+    static int lg = -1; static uint32_t lc = ~0u, ln = ~0u, ls = ~0u;
+    if (lg < 0) lg = getenv("SR_CLIPLOG") != NULL;
+    if (!lg || !base) return;
+    uint32_t c0 = ld32(base + 0x760u), c1 = ld32(base + 0x764u), st = (racer ? ld8(racer + 0x1034u) : 0) | (uint32_t)menu << 8;
+    static uint32_t lf;
+    static uint32_t lstep;
+    int air = !menu && (st & 0xFF) >= 6 && (st & 0xFF) <= 13 && ld32(STEP_COUNTER) != lstep;  /* every step of a jump or trick */
+    lstep = ld32(STEP_COUNTER);
+    if (!air && c0 == lc && c1 == ln && st == ls && (!menu || vi_field_count() - lf < 20)) return;
+    lc = c0; ln = c1; ls = st; lf = vi_field_count();
+    rt_log("[clip] step %u field %u menu %d state %u gear %u clip %u/%u frame %.1f/%.1f blend %.2f", ld32(STEP_COUNTER), vi_field_count(), menu,
+           st & 0xFF, racer ? ld8(racer + 0xBBu) : 0, c0, c1, (double)ldf32(base + 0x770u), (double)ldf32(base + 0x774u), (double)ldf32(base + 0x77Cu));
+}
+
 void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
     env_init();
+    if (player_offset == 0) clip_log(obj, GAME_PLAYERS, 1);
     /* 819411C8 has already multiplied the seat by the card table's 16-byte stride. */
     unsigned player = player_offset / 16u;
     if (player_offset % 16u || player >= 4 || netplay_in_session()) return;
@@ -1782,7 +1819,37 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
         }
         if (shared_run) sonic_clip_pose(&sk, &g_pose);
         world(g_mw, &g_nodes, &g_pose, base, matlist);
-        if (((air_shoes && confirmed) || shadow_native_card) && n == SKATE_NODES) {
+        if (shadow_native_card && n == SKATE_NODES) {
+            /* Super Shadow's card: the game's own framing (from the knees up), turned and lifted to where default
+             * Shadow's card shows him (side on, running left). SR_SSCARD=<yaw degrees>,<lift> for tests. */
+            static float yaw = 1e9f, lift;
+            if (yaw == 1e9f) {
+                yaw = SS_CARD_YAW; lift = SS_CARD_LIFT;
+                const char* e = getenv("SR_SSCARD");
+                if (e) sscanf(e, "%f,%f", &yaw, &lift);
+            }
+            float up[3] = {base[0][1], base[1][1], base[2][1]}, c[3] = {g_mw[0][0][3], g_mw[0][1][3], g_mw[0][2][3]};
+            float ul = sqrtf(up[0] * up[0] + up[1] * up[1] + up[2] * up[2]);
+            if (ul > 1e-6f) {
+                float ax[3] = {up[0] / ul, up[1] / ul, up[2] / ul}, a = yaw * 3.14159265f / 180.0f, cs = cosf(a), sn = sinf(a);
+                float R[3][3];
+                for (int r = 0; r < 3; r++)
+                    for (int k = 0; k < 3; k++)
+                        R[r][k] = cs * (r == k) + (1 - cs) * ax[r] * ax[k] +
+                                  sn * ((r == 0 && k == 1) ? -ax[2] : (r == 0 && k == 2) ? ax[1] : (r == 1 && k == 0) ? ax[2] :
+                                        (r == 1 && k == 2) ? -ax[0] : (r == 2 && k == 0) ? -ax[1] : (r == 2 && k == 1) ? ax[0] : 0.0f);
+                for (int i = 0; i < n; i++) {
+                    float m[3][4];
+                    for (int r = 0; r < 3; r++) {
+                        for (int k = 0; k < 3; k++) m[r][k] = R[r][0] * g_mw[i][0][k] + R[r][1] * g_mw[i][1][k] + R[r][2] * g_mw[i][2][k];
+                        float d[3] = {g_mw[i][0][3] - c[0], g_mw[i][1][3] - c[1], g_mw[i][2][3] - c[2]};
+                        m[r][3] = c[r] + R[r][0] * d[0] + R[r][1] * d[1] + R[r][2] * d[2] + up[r] * lift;
+                    }
+                    memcpy(g_mw[i], m, sizeof m);
+                }
+            }
+        }
+        if (air_shoes && confirmed && n == SKATE_NODES) {
             /* Confirmed Shadow's Shoes card: the whole skater in view through the stride (user, 2026-12-09). The
              * card's own camera frames a standing rider from the knees up, and the modern dash crouches low, so
              * the finished model is made smaller around its root and lifted along the card's up axis. The Air
@@ -1989,6 +2056,7 @@ void rr_anim_menu_air_shoes(uint32_t racer, uint32_t palette, uint32_t view_addr
 
 void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     env_init();
+    if (racer == GAME_PLAYERS) clip_log(racer, racer, 0);
     g_draws++;
     int ri = racer_index(racer);
     /* gold while he has rings; out of rings he is plain black Shadow until he collects more */

@@ -7,7 +7,7 @@
 - New boost sound, played together with the game's own: it rises in pitch when a boost starts, holds its highest pitch for as long as you keep boosting, and fades out quickly when the boost ends.
 - Online with 3 or 4 players: another player's red blinking empty-air warning no longer shows on your screen. It has its own volume and an on/off option; off gives the game's own boost sound.
 - A tip screen at start-up (offline) says how to open the menu on your device. After 3 seconds A or START closes it; it closes by itself after 15 seconds.
-- The menu has its own Report a bug page (bug report, screenshot, FPS drop reports), and on screens wider than 16:9 the menu sits at the screen's left edge.
+- The menu has its own Report a bug page (bug report, screenshot, FPS drop reports), and on screens wider than 16:9 the menu sits at the screen's left edge. Up from the first item goes to the last, and down from the last to the first.
 
 - Fit to screen: the pause menu's Retry and Quit questions keep all their text inside the box, and the pause box's top right corner is drawn in its place (#53).
 
@@ -16,12 +16,12 @@
 - Running Sonic: his own jump, fall and aerial boost poses in the air, and a short landing when he touches down.
 - Sonic's Shoes drift follows the triggers: it starts on any L or R press, keeps its side for the whole drift, and a quick second press continues it. New option: F1 > Sonic's Shoes > Custom Drift Animation.
 - Shadow's Shoes: skating that changes with speed, the same start stance as Sonic's Shoes, smooth air tricks, closed fists while boosting, small flames under the shoes while skating, and the stock ankle cuffs no longer cover the Air Shoes.
-- Super Shadow: his Player Entry card shows him on his skates with the gold fur, and his air tricks keep moving.
+- Super Shadow: his Player Entry card shows him skating on his default skates with the gold fur, and his air tricks are the same as Shadow's on his skates.
 - One shared boost effect for Sonic's Shoes (blue), Super Sonic and Super Shadow (gold) and Shadow's Shoes (red and orange), when the local effect file is present; without it the earlier auras are used.
 - Both Shoes show the skate gear's own animation in turbulence and in a tornado (L and R together), and take the start stance in an air pit.
 - Riders Rebuilt mode: holding A to charge a jump keeps your speed for 0.45 seconds (was 0.75).
 - Hold to boost takes more air at higher levels: 15% more at level 2, 18% at level 3, 25% at levels 4 and 5.
-- PC, more than 60 pictures a second: quills and shoes no longer split or tear during fast animations.
+- PC, more than 60 pictures a second: quills and shoes no longer split or tear during fast animations, and menus no longer flicker.
 
 - Fix fragmented Air Shoe exports and keep Shadow’s replacement footwear aligned with his body in ultrawide Player Entry.
 
