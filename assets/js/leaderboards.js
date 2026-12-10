@@ -32,6 +32,8 @@
     try { response = await fetch(A.base() + '/lb' + path, init); }
     catch { throw new Error('Could not reach the server. Check your connection and try again.'); }
     const result = await response.json().catch(() => ({}));
+    // An old sign-in: forget it quietly; the page then shows the signed-out box.
+    if (response.status === 401 && init.headers['X-Session']) A.setSession('');
     if (!response.ok) throw Object.assign(new Error(result.error || 'Something went wrong.'), { status: response.status });
     return result;
   }
@@ -176,7 +178,7 @@
       if (data && data.runs) drawMine(data);
       if (done) say(done);
       return data;
-    } catch (error) { say(error.message, true); return null; }
+    } catch (error) { say(error.status === 401 ? '' : error.message, error.status !== 401); return null; }
   }
   async function loadMine() {
     const signedIn = A.signedIn();
