@@ -39,9 +39,9 @@ ported as fresh commits, that branch is never merged.
 - Stage songs: 8 files, `S1.ADX`-`S8.ADX`; stage *k* and *k+8* share `S<k>` [confirmed on PC and Switch 1,
   2026-11-20]. Menu songs found with `SR_DVDLOG=1` on a scripted PC route (2026-12-10): **`S24.ADX` starts at the
   title screen, `S20.ADX` at the main menu and keeps playing through the menus and character select (one song, so
-  "Character select" cannot be its own category), `S30.ADX` after the finish line (results)**; `S32.ADX` is a short
-  jingle during the race (not a category). [confirmed: custom songs in Title screen and Main menu were read at those
-  points; Results: see Tests]
+  "Character select" cannot be its own category), `S30.ADX` about two seconds after the finish line (rank and save
+  message; about 14 s in the test route before the next race's song)**; `S32.ADX` is the final-lap jingle (not a
+  category). [confirmed: custom songs in all three were picked and read at those points on PC]
 - `mods.c` turns each such file into a **music slot** (`music_slot_for`, `music_vfile`): FST size = its largest song
   (48 MB while a song is not converted yet; reads past the served file return zeros). `mods_read` calls
   `music_pick(slot)` when a read starts at offset 0 after another slot or a 2 s gap (a loop back to the start while

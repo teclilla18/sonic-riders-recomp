@@ -3136,7 +3136,12 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
   points; with `vol_music=0` the title song is silent; in-game page captured (list and one stage, a step saved to
   music.ini); two copies over localhost, host with songs in four categories and joiner with none: 8,400 checksums
   equal into the race, no `[music]` picks; Android arm64 app builds with the new screen.
-- Not tested [uncertain]: the Results category in a race (the scripted run was too slow to reach the finish in its
-  time limit; a longer run was started), dropping files on the window and the Add songs dialog (the add code itself
+- Later the same day [confirmed]: a full scripted race picked and read the Results song at the finish (S30 starts
+  about two seconds after the finish line, plays through the rank and the save message, about 14 s in that route,
+  then the next race's song starts; S32 is the final-lap jingle). Linux build in WSL: the game made the 19 folders and
+  `How to add songs.txt`, converted an OGG the first time it was picked and read it at the title screen. Switch,
+  Switch 2 (built only: no Switch 2 hardware test for this release, user 2026-12-10), Android arm64 and armeabi-v7a
+  all compile and link from f75b8f9; the Shoes branch's newest commits were merged afterwards (fa35e5c, PC rebuilt).
+- Not tested [uncertain]: dropping files on the window and the Add songs dialog (the add code itself
   ran through a test switch), preview sound (decode ran, playback was muted in tests), anything on a phone or a
   console, Linux, songs with non-ASCII names copied by hand.
