@@ -1596,29 +1596,33 @@ bool row(const char* label, const char* value, const char* tip = nullptr, bool f
     return base_row(label, value, kAccent, tip, 0, 22.0f, focus);
 }
 
-void quit_popup() {
-    ImGui::SetNextWindowPos(ImVec2(OVERLAY_W * 0.5f, OVERLAY_H * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-    if (ImGui::BeginPopupModal("Quit Sonic Riders?", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove)) {
-        note("Progress since your last save in the game is lost.");
-        ImGui::Spacing();
-        if (ImGui::Button("Cancel", ImVec2(140, 0)) || !g_quit_popup) {
-            g_quit_popup = false;
-            ImGui::CloseCurrentPopup();
-        }
-        ImGui::SetItemDefaultFocus();  /* A straight away cancels */
-        ImGui::SameLine();
-        if (ImGui::Button("Quit", ImVec2(140, 0))) {
-            g_quit_popup = false;
-            ImGui::CloseCurrentPopup();
-            close_menu();
-            g_quit_request = 1;
-        }
-        ImGui::EndPopup();
+/* The quit confirmation, inside the panel like every other page (user, 2026-12-10: the centred dialog was "the old
+ * one"). Cancel is selected first; B also cancels (overlay input: g_quit_popup). */
+bool g_quit_enter;
+void quit_confirm() {
+    heading("Quit Sonic Riders?");
+    note("Progress since your last save in the game is lost.");
+    ImGui::Spacing();
+    const bool first = g_quit_enter;
+    g_quit_enter = false;
+    if (row("Cancel", BTN_BACK, "Go back to the menu.", first)) {
+        g_quit_popup = false;
+        g_focus_home = -2;
     }
+    ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
+    if (row("Quit", "", "Close Sonic Riders now.")) {
+        g_quit_popup = false;
+        close_menu();
+        g_quit_request = 1;
+    }
+    ImGui::PopStyleColor();
 }
 
 void page_home() {
     char value[48];
+    if (g_quit_popup) { quit_confirm(); return; }
+    const bool quit_focus = g_focus_home == -2;  /* back from the quit confirmation */
+    if (quit_focus) g_focus_home = -1;
     bool first = g_just_opened || g_page_entered;
     if (row("Resume", BTN_BACK, "Close this menu and go back to the game.", first && g_focus_home < 0)) close_menu();
     for (int k = 0; k < kNHome; k++) {
@@ -1636,12 +1640,11 @@ void page_home() {
     g_focus_home = -1;
 #if !(defined(__SWITCH__) && !defined(__SWITCH2__))  /* games on the Switch are closed from the HOME menu */
     ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
-    if (row("Quit Game", "", "Close Sonic Riders. Progress since your last save in the game is lost.")) {
+    if (row("Quit Game", "", "Close Sonic Riders. Progress since your last save in the game is lost.", quit_focus)) {
         g_quit_popup = true;
-        ImGui::OpenPopup("Quit Sonic Riders?");
+        g_quit_enter = true;
     }
     ImGui::PopStyleColor();
-    quit_popup();
 #endif
 }
 
@@ -2610,7 +2613,7 @@ int overlay_input(unsigned held) {
         return 1;
     }
     if (pressed & OV_BACK) {
-        if (g_quit_popup) g_quit_popup = false;  /* the dialog closes itself next frame */
+        if (g_quit_popup) { g_quit_popup = false; g_focus_home = -2; }  /* back to the Home list, on Quit Game */
         else if (!ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId)) {
             if (g_page >= 0) {  /* from a page back to Home, cursor on that page's row */
                 g_focus_home = g_page;

@@ -306,6 +306,24 @@ static void process_pb_list(uint32_t addr) {
     unsigned voices = 0, running = 0, streaming = 0, pcm16 = 0, updates = 0;
     unsigned detailed = 0, pcm_detailed = 0;
 #endif
+    /* SR_VOICELOG=1 (investigation): one line when a voice starts playing a sample it was not playing in the list
+     * before, with the game step: which sounds start when. */
+    static int voicelog = -1;
+    static struct { uint32_t pb, end; } was[96], is[96];
+    static unsigned nwas;
+    unsigned nis = 0;
+    if (voicelog < 0) voicelog = getenv("SR_VOICELOG") != NULL;
+    for (uint32_t a = voicelog ? addr : 0, n = 0; a >= 0x80000000u && a < 0x81800000u && n < 256 && nis < 96; n++) {
+        if (ld16(a + 14) == 1) {
+            uint32_t end = (uint32_t)ld16(a + 2 * 59) << 16 | ld16(a + 2 * 60);
+            int old = 0;
+            for (unsigned i = 0; i < nwas; i++) old |= was[i].pb == a && was[i].end == end;
+            if (!old) rt_log("[voice] step %u list %u: pb %08X starts, end %08X", ld32(0x8021BB64u), (unsigned)g_lists, a, end);
+            is[nis].pb = a; is[nis++].end = end;
+        }
+        a = (uint32_t)ld16(a) << 16 | ld16(a + 2);
+    }
+    if (voicelog) { memcpy(was, is, sizeof was); nwas = nis; }
     while (addr && guard++ < 256) {
         PB pb, orig;
         read_pb(addr, &pb);

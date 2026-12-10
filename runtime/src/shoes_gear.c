@@ -953,14 +953,14 @@ void se_probe(Cpu* c) {
     static int on = -1;
     if (on < 0) { const char* e = getenv("SR_SELOG"); on = e && e[0] == '2'; }
     if (!on) return;
-    static struct { uint32_t key, caller; unsigned n; } seen[96];
+    static struct { uint32_t key, caller; unsigned n; } seen[160];
     static int nseen;
     uint32_t id = c->r[3], sp = c->r[1], up = sp >= 0x80000000u && sp < 0x81800000u ? ld32(sp) : 0;
     uint32_t caller = up >= 0x80000000u && up < 0x81800000u ? ld32(up + 4) : 0;
-    uint32_t key = id & 0xFFF00000u;
+    uint32_t key = (id >> 24) == 0xA9u ? id : id & 0xFFF00000u;  /* one-shot sounds: each id */
     for (int i = 0; i < nseen; i++)
         if (seen[i].key == key && seen[i].caller == caller) { seen[i].n++; return; }
-    if (nseen == 96) return;
+    if (nseen == 160) return;
     seen[nseen].key = key; seen[nseen].caller = caller; seen[nseen++].n = 1;
     rt_log("[se2] step %u id %08X lr %08X caller %08X r28 %08X r29 %08X r30 %08X r31 %08X", ld32(0x8021BB64u), id, c->lr, caller, c->r[28], c->r[29],
            c->r[30], c->r[31]);
