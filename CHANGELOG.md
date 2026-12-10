@@ -4,8 +4,8 @@
 
 - New menu: the Riders Rebuilt menu (hold F1, Back / View, or Minus) is now a see-through panel on the left, so the game stays visible. Home lists the pages; A opens one, B goes back, L / R step through the pages. The selected option's explanation shows at the bottom, with the buttons of your device.
 - Volume controls: Master, Music, Sound effects, Voices and Boost sound, in the menu under Audio. They only change your own device; in online races every player keeps their own.
-- New boost sound, played together with the game's own: it rises in pitch when a boost starts, holds its highest pitch for as long as you keep boosting, and fades out quickly when the boost ends.
-- Online with 3 or 4 players: another player's red blinking empty-air warning no longer shows on your screen. It has its own volume and an on/off option; off gives the game's own boost sound.
+- New boost sound, played together with the game's own: it rises in pitch when a boost starts, holds its highest pitch for as long as you keep boosting, and fades out quickly when the boost ends. It has its own volume and an on/off option.
+- Online with 3 or 4 players: another player's red blinking empty-air warning no longer shows on your screen.
 - A tip screen at start-up (offline) says how to open the menu on your device. After 3 seconds A or START closes it; it closes by itself after 15 seconds.
 - The menu has its own Report a bug page (bug report, screenshot, FPS drop reports), and on screens wider than 16:9 the menu sits at the screen's left edge. Up from the first item goes to the last, and down from the last to the first.
 
