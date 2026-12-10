@@ -42,12 +42,15 @@ typedef struct Settings {
     int super_classic;  /* Classic Super Sonic: v0.9.0 numbers (super_tuning.h); off = balanced; host selects for online */
     int super_flight;   /* experimental: Super Sonic flies off his board (super_flight.c); off by default, host selects for online */
     int no_ring_drain;  /* cheat: a player's Super Sonic never loses rings (game_levels.c); off online */
+    int online_cpus;     /* online races: 1 = CPU racers fill the empty places (the host's choice applies to the room) */
     int hide_connection; /* online races: 1 = no connection indicator (signal bars, ping, input delay); 0 = shown */
     int drop_reports;   /* races: save a short report when the frame rate drops (drop_report.c), on by default */
     int shoes_auto_accel; /* Sonic's Shoes: 1 = he runs on his own (classic Riders), 0 = the stick sets his pace */
     int shoes_plain_drift; /* Sonic's Shoes: 1 = no custom drift animation (picture only; default 0 = shown) */
     int vol_master, vol_music, vol_effects, vol_voices, vol_boost; /* 0..100, this device only (audio_out.c) */
     int boost_sound;    /* 1 = the custom boost sound (boost_sfx.c) replaces the game's for this device's players */
+    int upload_runs;    /* Time Attack leaderboards: upload finished runs (time_trial.c, run_upload.c); off by default.
+                         * On = the game starts in the fixed-timing mode online races use (read at start-up). */
     char online_name[21]; /* chosen by the player; never a device/account name */
 } Settings;
 

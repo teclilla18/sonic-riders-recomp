@@ -1,14 +1,16 @@
 // Riders Rebuilt Race Room server (Cloudflare Worker + one Durable Object).
 // Public chat with typing, chosen names, emoji and GIPHY GIFs; links are refused here, on the server.
 // Race lobbies with an in-game invite code expire after 30 minutes; the public chat keeps 14 days (newest 200).
-// Secrets (set with `npx wrangler secret put <NAME>`): DEV_KEY (the Game Dev's key), GIPHY_KEY.
+// Secrets (set with `npx wrangler secret put <NAME>`): DEV_KEY (the Game Dev's key), GIPHY_KEY,
+// DISCORD_PB_WEBHOOK_URL (leaderboard personal-best posts; see boards.js).
 // Deploy and maintenance: README.md in this folder.
 
 import { hasLink, cleanText, checkName, nameKey, MAX_TEXT } from './filter.js';
 import { HttpError, fail, MediaPicker, mediaKind, checkEmoji, toggleReaction, reactionView } from './media.js';
 import { Accounts } from './accounts.js';
+import { Boards, riderHeader } from './boards.js';
 
-export { Accounts };
+export { Accounts, Boards };
 
 const ORIGINS = [/^https:\/\/teclilla18\.github\.io$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
 const LIFETIME = 30 * 60 * 1000;
@@ -48,6 +50,21 @@ export default {
       // Riders accounts: sign-in, friends, direct messages. /acct/internal/* is only for this Worker.
       if (pathname.startsWith('/acct/internal')) return new Response('{"error":"Not found."}', { status: 404, headers: corsHeaders(request) });
       response = await accounts.fetch(request);
+    } else if (pathname === '/lb' || pathname.startsWith('/lb/')) {
+      // Time-trial leaderboards. /lb/internal/* is only for the Accounts object. A signed-in rider's account
+      // rides along as X-LB-Account, which only this Worker can set.
+      if (pathname.startsWith('/lb/internal')) return new Response('{"error":"Not found."}', { status: 404, headers: corsHeaders(request) });
+      const forward = new Request(request);
+      forward.headers.delete('X-LB-Account');
+      const session = request.headers.get('X-Session') || '';
+      if (/^[A-Za-z0-9_-]{20,80}$/.test(session)) {
+        const who = await accounts.fetch(new Request('https://accounts/acct/internal/whoami', { headers: { 'X-Session': session } }));
+        if (who.ok) {
+          const account = await who.json();
+          if (account.id) forward.headers.set('X-LB-Account', riderHeader(account));
+        }
+      }
+      response = await env.BOARDS.get(env.BOARDS.idFromName('main')).fetch(forward);
     } else {
       // Race Room: a signed-in rider's account rides along as X-RR-Account, which only this Worker can set.
       const forward = new Request(request);

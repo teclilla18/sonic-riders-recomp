@@ -3151,3 +3151,18 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
 - Not tested [uncertain]: dropping files on the window and the Add songs dialog (the add code itself
   ran through a test switch), preview sound (decode ran, playback was muted in tests), anything on a phone or a
   console, Linux, songs with non-ASCII names copied by hand.
+## 2026-12-10 - v0.13.6 · Online delay fix and v0.13.7 · Direct links and Leaderboards
+
+- Problem: EU players far from the US relay raced at ~45 fps; the automatic input delay covered one way, not the round trip [confirmed, PC netem 197 ms: 8 frames gave 49 fps]. Fix: delay = full round trip (host side). Released as v0.13.6 (tag f20bbf7).
+- Direct links: the relay tells room members each other's address (PEERS), the games punch UDP holes and switch to the direct path; any 1 s silence falls back to the relay. Windows tests: direct 5,501 of 5,505 packets direct, blocked path and a cut at 45 s both kept checksums equal [confirmed PC only].
+- Time Attack upload: time_trial.c reads the race clock 0x81A16E40 at each laps-done step (racer +0x102B; the clock keeps running after the line), track byte 0x81A16CAB; run_upload.c links with a website code and posts runs (WinHTTP / curl). Tested end to end on Windows against dev_server.mjs (3'25"21 Metal City run, rank 1). Linux compile only.
+- v0.13.6 setup zips had missed the maintainer's five asset files (Shoes GLB, drift, two auras, card pose); v0.13.7 zips carry them again (staging script .local only).
+- v0.13.7 tag on 705bc3e (branch claude/v0.13.7), merged into main. Live relay updated to v0.13.7. No-PC code 21.
+
+## 2026-12-10 - Leaderboard server and page, handmade logo, Discord links
+
+- New: Time Attack leaderboard server (`server/race-room/boards.js`, `run_rules.js`, Durable Object `Boards`, routes `/lb/*`): link a game with a short code, run uploads, personal bests and ranks per track and ruleset, character / gear-type filters, two privacy opt-ins (off by default), delete my data, Game Dev tools, throttled Discord personal-best queue. Tested with `node test_boards.mjs` and a full sign-up, link, upload, board, delete flow on local workerd [confirmed]; deployed and live routes checked [confirmed]; no real player upload or Discord post seen yet [uncertain].
+- Found by the game-side test: the board rounded hundredths (3:25.22) while the game's clock cuts them off (3'25"21). Fix 9efe2a6: `formatTime` uses floor [confirmed by test].
+- `leaderboards.html` on gh-pages: boards, rider pages, link box, privacy switches. Two reports checked on the live page: a "Sign in again" box (came from a stale local test sign-in; an expired sign-in is now forgotten quietly) and "6 riders" (was "0 riders" in a slashed-zero font; the count is hidden without times) [confirmed].
+- Handmade Riders Rebuilt logo in the launcher sidebar, launcher icon and release banner (714e280; launcher captures) and Discord links in README, launcher About and F1 About (2950404; the F1 line was syntax-checked only). `.github/workflows/discord-release.yml` announces published releases (first real post: v0.13.7).
+- Unproven: phones and consoles cannot upload yet; gear names are not shown on the page; runs are trust-based until replay checks exist.

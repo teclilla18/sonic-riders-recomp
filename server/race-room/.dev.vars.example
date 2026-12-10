@@ -1,0 +1,6 @@
+# Local settings for `npx wrangler@4 dev`. Copy this file to `.dev.vars` (ignored by git) and fill it in.
+# Never put real values in this example file. On the live server use `npx wrangler@4 secret put <NAME>`.
+DEV_KEY=any-test-key
+DEV_LOGIN=1
+# Leaderboards: the Discord webhook that gets personal-best posts. Leave it out to post nothing.
+DISCORD_PB_WEBHOOK_URL=https://discord.com/api/webhooks/<id>/<token>

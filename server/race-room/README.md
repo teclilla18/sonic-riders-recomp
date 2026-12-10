@@ -7,6 +7,12 @@ It is a Cloudflare Worker with one Durable Object (`RaceRoom`, SQLite storage), 
 - `accounts.js`: Riders accounts (Durable Object `Accounts`, SQLite): sign-in with Discord or an email code,
   usernames, friends, private messages between friends (reactions, GIFs, stickers), block, report. The website
   page is `friends.html`. Plan: `RIDERS-ONLINE-ROADMAP.md` on the `claude/online-accounts-plan` branch.
+- `boards.js`: Time Attack leaderboards (Durable Object `Boards`, SQLite): linking a game with a short code, run
+  uploads, personal bests and ranks, privacy opt-ins, Game Dev tools, Discord personal-best posts. Rules in
+  `run_rules.js`. The website page is `leaderboards.html`. Notes: `docs/notes/leaderboards.md`.
+- `test_boards.mjs`: `node test_boards.mjs` checks all of that through the Worker's routes.
+- `dev_server.mjs`: `node dev_server.mjs 8787 --seed` runs the whole Worker in Node (in memory, test sign-in
+  on) for trying the website pages without Cloudflare.
 - `media.js`: GIPHY GIFs and stickers, and emoji reaction rules, shared by both.
 - `filter.js`: link filter, text cleaning and name rules. The page has a small copy of `hasLink()` only to grey out
   Send early; this server is the one that refuses links.
@@ -37,6 +43,8 @@ last 30 messages of that chat) are read with the Game Dev key: `GET /acct/report
 - `RESEND_KEY`, `MAIL_FROM`: email sign-in codes through resend.com (free plan). `MAIL_FROM` is the sender, for
   example `Riders Rebuilt <login@your-domain>` (Resend needs a domain you own for real sending). Without them the
   email form hides.
+- `DISCORD_PB_WEBHOOK_URL`: the Discord webhook for leaderboard personal-best posts. Without it nothing is
+  posted. Example names for local use are in `.dev.vars.example`.
 - `EMAIL_SALT` (optional): any long random text; emails are kept only as a salted hash.
 - `DEV_LOGIN`: only for local tests (`.dev.vars`: `DEV_LOGIN=1`). It adds a "Test sign-in" and shows email codes
   on screen. **Never set it on the live server.**

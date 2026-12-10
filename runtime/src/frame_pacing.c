@@ -65,6 +65,7 @@ static double g_gp_ms = -1.0;              /* GP thread work per drawn frame, sm
 static uint64_t g_gp_prev;
 /* 60 fps mode's steady-30 state */
 static int g_s30;
+int frame_pacing_at_30(void) { return g_s30; }  /* diag.c */
 static uint32_t g_s30_since, g_s30_hold = S30_HOLD_MIN, g_win_field;
 static int g_win_trouble, g_win_rebase;
 static unsigned g_n_s30_iter, g_n_s30_switch, g_n_s30_total;
@@ -415,6 +416,7 @@ void hle_frame_end(Cpu* c) {
 
 static void frame_end_body(Cpu* c) {
     { void lv_racers_frame(void); lv_racers_frame(); }
+    { void time_trial_frame(void); time_trial_frame(); }  /* Time Attack leaderboard runs (time_trial.c) */
     poke_at();
     ram_hash();
     { void netplay_frame_start(void); netplay_frame_start(); }  /* the state checksum for record/replay/online */
@@ -493,6 +495,8 @@ static void hle_frame_end_mode(Cpu* c, int mode, int skipped) {
         int fits = g_busy_ms >= 0 && g_busy_ms < S30_FIT_MS && g_gp_ms < S30_FIT_MS && gpu < S30_FIT_MS;
         /* back to 60 after an undrawn iteration (the next one draws, covering both steps) */
         if (skipped && f - g_s30_since >= g_s30_hold && fits) {
+            rt_log("[pace] back to 60 after %.1f s at 30: game %.1f ms, GP thread %.1f ms, GPU %.1f ms (limit %.1f)",
+                   (f - g_s30_since) / 60.0, g_busy_ms, g_gp_ms, gpu, S30_FIT_MS);
             g_s30 = 0;
             g_s30_since = g_win_field = f;
             g_win_trouble = g_win_rebase = 0;
@@ -533,6 +537,9 @@ static void hle_frame_end_mode(Cpu* c, int mode, int skipped) {
                 else if (f - g_s30_since >= 2 * S30_SHORT)
                     g_s30_hold = S30_HOLD_MIN;
                 g_s30 = 1;
+                rt_log("[pace] switch to 30: %d late frames in 60 retraces; game %.1f ms, GP thread %.1f ms, GPU %.1f ms; "
+                       "next try at 60 after %.0f s", g_win_trouble, g_busy_ms, g_gp_ms, platform_gpu_frame_ms(),
+                       g_s30_hold / 60.0);
                 g_s30_since = f;
                 g_n_s30_switch++;
                 g_n_s30_total++;

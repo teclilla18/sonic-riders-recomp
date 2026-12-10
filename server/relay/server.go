@@ -97,6 +97,7 @@ type Session struct {
 	lastChat    time.Time
 
 	partyReturn  bool
+	directLinks  bool // HELLO capability 8: receives PEERS
 	returning    bool
 	resumedWith  uint64
 	returnNotice time.Time
@@ -123,6 +124,7 @@ type Room struct {
 	members [maxSeats]*Session
 
 	returnUntil time.Time
+	directKey   uint64 // random per room: proves a direct packet comes from a member (PEERS)
 }
 
 func (r *Room) count() int {
@@ -306,6 +308,8 @@ func (s *Server) Handle(p []byte, from netip.AddrPort, now time.Time) {
 		s.quick(ss, body, now)
 	case tData:
 		s.data(ss, body)
+	case tPeers:
+		s.peers(ss, body)
 	default:
 		s.refuse("unknown type", p)
 	}
@@ -390,7 +394,7 @@ func (s *Server) hello(p []byte, from netip.AddrPort, now time.Time) {
 	}
 	ss := &Session{token: randU64(), addr: from, id: id, name: name, compat: compat, build: build,
 		platform: platform, last: now, joinNotices: capabilities&1 != 0, roomChat: capabilities&2 != 0,
-		partyReturn: capabilities&4 != 0}
+		partyReturn: capabilities&4 != 0, directLinks: capabilities&directLinksCap != 0}
 	for s.sessions[ss.token] != nil || ss.token == 0 {
 		ss.token = randU64()
 	}
@@ -451,7 +455,8 @@ func (s *Server) newCode() string {
 }
 
 func (s *Server) newRoom(host *Session, public bool, seats int, rules uint32, name string) *Room {
-	r := &Room{id: s.nextRoom, public: public, seats: seats, rules: rules, name: name, compat: host.compat, build: host.build}
+	r := &Room{id: s.nextRoom, public: public, seats: seats, rules: rules, name: name, compat: host.compat, build: host.build,
+		directKey: randU64()}
 	s.nextRoom++
 	if s.nextRoom == 0 {
 		s.nextRoom = 1
@@ -757,6 +762,36 @@ func (s *Server) start(ss *Session, b []byte, now time.Time) {
 		}
 	}
 	s.roomState(r)
+}
+
+// PEERS (direct links): a member that announced capability 8 asks for the room key and the public IPv4 address
+// and port the server sees for every other member that also announced it, so the games can try to reach each
+// other without the detour through this server (the relay keeps forwarding DATA either way). Only members of the
+// same room learn each other's address. Answer: key u64, own seat u8, count u8, then per member: seat u8,
+// IPv4 (4 bytes, network order), port u16 (little-endian).
+func (s *Server) peers(ss *Session, b []byte) {
+	r := ss.room
+	if r == nil || !ss.directLinks || len(b) != 0 {
+		return
+	}
+	w := newPacket(tPeers).u64(r.directKey).u8(byte(ss.seat))
+	at := len(w.b)
+	w.u8(0)
+	count := 0
+	for i, m := range r.members {
+		if m == nil || i == ss.seat || !m.directLinks {
+			continue
+		}
+		a := m.addr.Addr().Unmap()
+		if !a.Is4() {
+			continue
+		}
+		ip := a.As4()
+		w.u8(byte(i)).raw(ip[:]).u16(m.addr.Port())
+		count++
+	}
+	w.b[at] = byte(count)
+	s.send(ss.addr, w.b)
 }
 
 // RETURN_ROOM is authenticated with the current session token. Each member proves ownership

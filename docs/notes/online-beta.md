@@ -51,8 +51,9 @@ failure and exit paths, or the lobby when leaving). LAN mode is unchanged (ports
 - **Both codes**: a host behind a NAT that drops unsolicited packets adds the joiner's own code (shown on the
   joiner's screen): the host sends PUNCH to it (10/s for 3 s, then 4/s, up to 60 s) while the joiner keeps
   sending JOIN. Carrier NATs that change ports per destination cannot be traversed without a relay.
-- **Delay**: median RTT and jitter (mean absolute deviation) of up to 16 pings; delay = ceil((rtt/2 + 2 x
-  jitter) / 16.7 ms) + 1, 2..15 frames, - / + / Auto on the host; fixed when Start is pressed (carried in START and
+- **Delay**: median RTT and jitter (mean absolute deviation) of up to 16 pings; delay = ceil(2 x (rtt/2 + 2 x
+  jitter) / 16.7 ms) + 1 on the slowest leg (a full round trip: the host answers only once every guest's
+  input is in; until 2026-12-10 two-player rooms counted half of it and stalled every D+1 frames), 2..15 frames, - / + / Auto on the host; fixed when Start is pressed (carried in START and
   WELCOME). The game handshake only accepts the exact address the lobby let in.
 - **Privacy**: public addresses are written as a.b.x.x in logs (logs are attached to public issues).
 - Test hooks: `SR_LOBBY_TEST=inet-host` (lets the first asker in, starts after 12 pings) and

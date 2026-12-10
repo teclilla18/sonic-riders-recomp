@@ -541,6 +541,8 @@ int inet_recv(unsigned char* b, int cap, void* from_v) {
 void inet_send(const void* b, int n, const void* to) {
     Sock s = sock();
     if (s == BAD) return;
+    struct sockaddr_in real;
+    if (relay_direct_to(to, &real)) { sendto(s, (const char*)b, n, 0, (const struct sockaddr*)&real, sizeof real); return; }
     if (relay_seat_of(to) >= 0) { /* another player through the online server */
         unsigned char w[1600];
         int k = relay_wrap(b, n, to, w, sizeof w);

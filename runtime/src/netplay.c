@@ -96,7 +96,8 @@ static uint32_t get32(const uint8_t* b) { return (uint32_t)b[0] | (uint32_t)b[1]
  * ports x 8 bytes (buttons u16, stick x/y, C x/y, L/R). Little-endian. */
 #define REC_HEADER 64
 enum { REC_BALANCED_SUPER = 128, REC_SUPER_RING_BUFF = 256, REC_ROSTER_LEVEL_BUFF = 512, REC_RELEASE_THRESHOLDS = 1024, REC_SUPER_TOP_FIRST_TEST = 2048, REC_SUPER_TOP_CURRENT = 4096, REC_ONLINE_ANNOUNCER_OFF = 8192 };
-enum { REC_EMERALD_START_50 = 16384 };
+enum { REC_EMERALD_START_50 = 16384, REC_ONLINE_CPUS = 32768 };
+static int g_online_cpus;   /* CPU racers in this online race (the host's room rule; recordings carry it) */
 static int g_online_rules;  /* online_rules applies (a session, SR_ONLINE_RULES=1, or a recording made with them) */
 static int g_recorded_emerald_start_50 = 1;
 static FILE* g_rec;
@@ -121,7 +122,7 @@ static void rec_open(const char* path, int flags) {
           (settings_test_ring_thresholds() ? 0u : REC_RELEASE_THRESHOLDS) |
           (settings_super_top_speed_revision() >= SUPER_TOP_FIRST_TEST ? REC_SUPER_TOP_FIRST_TEST : 0u) |
           (settings_super_top_speed_revision() >= SUPER_TOP_CURRENT ? REC_SUPER_TOP_CURRENT : 0u) |
-          (g_online_announcer_off ? REC_ONLINE_ANNOUNCER_OFF : 0u) |
+          (g_online_announcer_off ? REC_ONLINE_ANNOUNCER_OFF : 0u) | (g_online_cpus ? REC_ONLINE_CPUS : 0u) |
           (netplay_emerald_start_50() ? REC_EMERALD_START_50 : 0u));
     float k = settings_game_k();  /* the game's camera aspect (an online session's: the room's) */
     uint32_t kb;
@@ -161,6 +162,7 @@ static int rep_open(const char* path) {
     uint32_t super_flags = get32(h + 16);
     g_recorded_emerald_start_50 = (super_flags & REC_EMERALD_START_50) != 0;
     g_online_announcer_off = (super_flags & REC_ONLINE_ANNOUNCER_OFF) != 0;
+    g_online_cpus = (super_flags & REC_ONLINE_CPUS) != 0;  /* older recordings: no CPU racers online */
     settings_fix_super_classic(!(super_flags & REC_BALANCED_SUPER));  /* oldest recordings used Limit Break */
     settings_fix_legacy_super_balance((super_flags & REC_BALANCED_SUPER) && !(super_flags & REC_SUPER_RING_BUFF));
     settings_fix_legacy_gear_levels(!(super_flags & REC_ROSTER_LEVEL_BUFF));
@@ -240,6 +242,39 @@ static uint32_t g_in_f[MAXP][RING];   /* which frame each slot holds (0: none) *
 static uint32_t g_local_upto;         /* our own inputs are decided up to this frame */
 static uint32_t g_sum_upto;           /* our checksums are known up to this frame */
 static uint32_t g_sum_mine[RING], g_sum_mine_f[RING];
+/* Desync detail: a hash of every 4 KiB page of the checked block, per frame (same frames as g_sum_mine). A desync
+ * message carries the low 16 bits of the sender's pages for that frame (524 bytes: the relay passes up to 1024;
+ * older builds read only the first 12 bytes), so the machine
+ * told about it logs which pages differ, and both log their own pages. */
+#define NPAGES 256
+static uint32_t g_page_next[NPAGES], g_pages[RING][NPAGES];
+static void page_hashes(uint32_t blk, uint32_t* out) {
+    const uint64_t* q = (const uint64_t*)(mem_phys(0) + ((size_t)blk << 20));
+    for (int pg = 0; pg < NPAGES; pg++, q += 4096 / 8) {
+        uint64_t h = 0xCBF29CE484222325ull;
+        for (int i = 0; i < 4096 / 8; i++) h = (h ^ q[i]) * 0x100000001B3ull;
+        out[pg] = (uint32_t)(h ^ (h >> 32));
+    }
+}
+static void log_pages(uint32_t f, const uint32_t* pg, const char* whose) {
+    rt_log("[net] desync detail: %s page hashes of block %u (%08X-%08X) at frame %u:", whose, f % NBLOCKS,
+           0x80000000u + (f % NBLOCKS) * 0x100000u, 0x80000000u + (f % NBLOCKS) * 0x100000u + 0xFFFFFu, f);
+    for (int row = 0; row < NPAGES; row += 16) {
+        char line[200]; int n = 0;
+        for (int i = row; i < row + 16; i++) n += snprintf(line + n, sizeof line - (size_t)n, " %08X", pg[i]);
+        rt_log("[net]   %02X:%s", row, line);
+    }
+}
+static void compare_pages(uint32_t f, const uint32_t* mine, const uint8_t* theirs, int who) {
+    char line[400]; int n = 0, bad = 0;
+    for (int i = 0; i < NPAGES; i++) {
+        uint32_t t = (uint32_t)theirs[i * 2] | (uint32_t)theirs[i * 2 + 1] << 8;
+        if (t == (mine[i] & 0xFFFFu)) continue;
+        if (bad++ < 24 && n < (int)sizeof line - 12) n += snprintf(line + n, sizeof line - (size_t)n, " %08X", 0x80000000u + (f % NBLOCKS) * 0x100000u + (uint32_t)i * 4096u);
+    }
+    rt_log("[net] desync detail: %d of %d pages (4 KiB) differ from player %d at frame %u:%s%s", bad, NPAGES, who + 1, f,
+           bad ? line : " none: this machine matches that player here, so the difference is on another player's machine", bad > 24 ? " ..." : "");
+}
 static unsigned g_sums_compared;
 static uint64_t g_last_send_ns;
 
@@ -275,8 +310,9 @@ static void conn_update(uint64_t now) {
     if (worst < 0) level = 0, bars = 0;
     else {
         int rtt = worst / 1000;
-        /* time an input has before it is needed, minus one way of the trip: under 0 the game must wait */
-        int margin_ms = g_delay * 1000 / 60 - rtt / 2;
+        /* time an input has before it is needed, minus the round trip through the host (input_ready: the host
+         * answers only once every guest's input is in): under 0 the game must wait */
+        int margin_ms = g_delay * 1000 / 60 - rtt;
         if (worst == 1 << 30 || margin_ms < 0 || wait_pct >= 20 || rtt > 250) level = 1;
         else if (margin_ms < 17 || wait_pct >= 5 || rtt > 150) level = 2;
         else level = 3;
@@ -346,6 +382,12 @@ static int ka_thread(void* arg) {
 /* Relay mode (relay.c): a peer is a virtual seat address and everything goes through the online server. */
 static void net_sendto(const void* msg, int len, const struct sockaddr_in* addr) {
     int input = len > 2 && ((const uint8_t*)msg)[2] == M_INPUT;
+    struct sockaddr_in real;
+    if (relay_direct_to(addr, &real)) { /* a direct link to that seat (relay.c): straight there, unwrapped */
+        sendto(g_sock, (const char*)msg, len, 0, (const struct sockaddr*)&real, sizeof real);
+        if (input) ka_remember(msg, len, addr, &real);
+        return;
+    }
     if (relay_seat_of(addr) >= 0) {
         uint8_t w[1600];
         int k = relay_wrap(msg, len, addr, w, sizeof w);
@@ -436,10 +478,18 @@ static void net_end(int why, uint32_t frame, const char* log_text, const char* b
         snprintf(report,sizeof report,"%s\nPlease report it with sonicriders.log from each machine.",banner);
         overlay_set_banner(report);
     } else overlay_set_banner(banner);
-    uint8_t b[12] = {'S', 'R', M_BYE, (uint8_t)g_me, (uint8_t)why};  /* tell the other machine why */
+    uint8_t b[12 + NPAGES * 2] = {'S', 'R', M_BYE, (uint8_t)g_me, (uint8_t)why};  /* tell the other machine why */
     put32(b + 8, frame);
+    size_t len = 12;
+    if (why == BYE_DESYNC && g_sum_mine_f[frame % RING] == frame) {  /* + our page hashes (b[5] = 1) */
+        const uint32_t* pg = g_pages[frame % RING];
+        log_pages(frame, pg, "this machine's");
+        b[5] = 1;
+        for (int i = 0; i < NPAGES; i++) { b[12 + i * 2] = (uint8_t)pg[i]; b[13 + i * 2] = (uint8_t)(pg[i] >> 8); }
+        len = sizeof b;
+    }
     for (int i = 0; i < 3 && g_sock != SOCK_BAD; i++)
-        for (int p = g_is_host; p < (g_is_host ? g_players : 1); p++) if (!g_gone[p]) send_peer(p, b, sizeof b);
+        for (int p = g_is_host; p < (g_is_host ? g_players : 1); p++) if (!g_gone[p]) send_peer(p, b, (int)len);
 }
 
 static void sum_check(int p, uint32_t f) {
@@ -499,7 +549,7 @@ static void net_send_welcome(int p) {
     uint8_t m[80] = {'S', 'R', M_WELCOME, (uint8_t)p, (uint8_t)g_delay, (uint8_t)g_players,
                      (uint8_t)((settings_ring_cap() == 999) | (settings_boost_hold() ? 2 : 0) |
                                (settings_ring_replenish() ? 4 : 0) | (settings_super_flight() ? 8 : 0) |
-                               (settings_super_classic() ? 16 : 0)), 0};
+                               (settings_super_classic() ? 16 : 0) | (g_online_cpus ? 32 : 0)), 0};
     float k = settings_game_k();
     uint32_t kb;
     memcpy(&kb, &k, 4);
@@ -690,7 +740,11 @@ static void net_handle(const uint8_t* m, int len, const struct sockaddr_in* from
         if (len < 12 || m[3] != p) return;
         if (m[4] == BYE_DESYNC) {
             char t[160], b[200];
-            snprintf(t, sizeof t, "DESYNC at frame %u (found by the other machine)", get32(m + 8));
+            snprintf(t, sizeof t, "DESYNC at frame %u (found by the other machine): memory block %u", get32(m + 8), get32(m + 8) % NBLOCKS);
+            {   uint32_t f = get32(m + 8);
+                if (len >= 12 + NPAGES * 2 && m[5] == 1 && g_sum_mine_f[f % RING] == f && !g_net_ended)
+                    compare_pages(f, g_pages[f % RING], m + 12, p);
+            }
             snprintf(b, sizeof b, "Desync: the two games no longer match (frame %u).\nThe online session has ended.", get32(m + 8));
             net_end(BYE_DESYNC, get32(m + 8), t, b);
         } else if (!drop_seat(p, "left")) {
@@ -786,6 +840,7 @@ static void net_frame(GcPad* pads) {
     static uint64_t wait_total_ns, waits;
     while (f > (uint32_t)g_delay && input_ready() < f && !g_net_ended) {
         net_poll(2);
+        if (g_inet) relay_direct_pump();  /* a direct link that went quiet must fall back to the server here too */
         vi_det_keepalive();  /* the game is held on purpose: no backstops */
         uint64_t now = platform_now_ns();
         if (now - g_last_send_ns > 15000000ull) net_send_input();  /* resend (UDP loses packets) */
@@ -1051,6 +1106,7 @@ static int net_connect(const char* spec) {
                 settings_fix_ring_replenish(m[6] & 4 ? 1 : 0);  /* and Ring Replenish */
                 settings_fix_super_flight(m[6] & 8 ? 1 : 0);    /* and Super Sonic flight */
                 settings_fix_super_classic(m[6] & 16 ? 1 : 0);  /* and Classic Super Sonic */
+                g_online_cpus = m[6] & 32 ? 1 : 0;              /* and CPU racers */
                 break;
             }
         }
@@ -1083,6 +1139,11 @@ void netplay_init(void) {  /* main(), before the devices: the modes decide SR_DE
     if (net || (os && atoi(os))) g_online_save = 1;
     const char* orl = getenv("SR_ONLINE_RULES");
     if (net || (orl && atoi(orl))) g_online_rules = 1;
+    {   /* CPU racers: this machine's choice (a joiner takes the host's from WELCOME, a replay its recording's).
+         * SR_ONLINE_CPUS=0|1 overrides the setting (tests). */
+        const char* oc = getenv("SR_ONLINE_CPUS");
+        g_online_cpus = oc ? atoi(oc) != 0 : g_settings.online_cpus != 0;
+    }
     if (!rec && !rep && !net && !g_online_save) return;
     if (rep && net) rt_fatal("SR_REPLAY and SR_NET cannot be used together");
     ppc_detclock_force();
@@ -1111,6 +1172,7 @@ void netplay_connect(void) {  /* main(), after the memory card is loaded, before
     if (g_net) rt_log("[room-rules] P%d cap=%d hold=%d replenish=%d flight=%d super-classic=%d local-auto-spin=%d",
                       g_me+1, settings_ring_cap(), settings_boost_hold(), settings_ring_replenish(),
                       settings_super_flight(), settings_super_classic(), settings_auto_spin());
+    if (g_net) rt_log("[room-rules] CPU racers %s", g_online_cpus ? "on" : "off");
     const char* rec = getenv("SR_RECORD");
     if (rec) rec_open(rec, g_net | g_online_save << 1);
 }
@@ -1120,6 +1182,8 @@ int netplay_online_save(void) { return g_online_save; }  /* main(): a fresh card
 /* patches.txt (Player Entry's racer count): online races have only the players, no CPU racers (user, 2026-11-22).
  * The same on every machine of a session, and in a recording made with the online rules */
 int netplay_no_cpus(void) { return g_online_rules; }
+/* the online rules apply and the room races with CPU racers in the empty places */
+int netplay_online_cpus(void) { return g_online_rules && g_online_cpus; }
 int netplay_emerald_start_50(void) { return !g_online_rules && g_recorded_emerald_start_50; }
 /* three or four humans online: every peer runs the solo HUD per seat and shows only its own racer full screen */
 int netplay_solo_count(uint32_t n) { return g_online_rules && (n == 3 || n == 4); }
@@ -1352,6 +1416,7 @@ void netplay_frame_start(void) {
         }
     }
     g_sum_next = ram_block_hash((g_frame + 1) % NBLOCKS);
+    if (g_net) page_hashes((g_frame + 1) % NBLOCKS, g_page_next);
 }
 
 /* Online rules (user, 2026-11-14: "similar rules to Mario Kart"), applied to the controllers of the next frame on
@@ -1519,6 +1584,7 @@ void netplay_latch(GcPad* pads) {
     } else if (g_net) {
         g_sum_mine[f % RING] = sum;
         g_sum_mine_f[f % RING] = f;
+        memcpy(g_pages[f % RING], g_page_next, sizeof g_page_next);
         g_sum_upto = f;  /* net_frame sends it */
         for (int p = g_is_host; p < (g_is_host ? g_players : 1); p++) sum_check(p, f);
         net_frame(pads);

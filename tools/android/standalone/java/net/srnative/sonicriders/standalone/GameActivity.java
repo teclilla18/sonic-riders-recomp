@@ -31,12 +31,26 @@ public final class GameActivity extends SonicRidersActivity {
     }
 
     @Override
+    protected void onCreate(android.os.Bundle state) {
+        super.onCreate(state);
+        DiagCapture.start(this);  // diagnostic app only
+    }
+
+    @Override
+    protected void onStop() {
+        DiagCapture.save(this);  // diagnostic app only: the zip in Download/SonicRiders
+        super.onStop();
+    }
+
+    @Override
     protected String[] getArguments() {
         // the disc, then any launch arguments (Open Online restarts with "SR_ONLINE=1")
         String[] extra = super.getArguments();
-        String[] all = new String[extra.length + 1];
+        boolean diag = DiagCapture.on(this);
+        String[] all = new String[extra.length + (diag ? 2 : 1)];
         all[0] = Installer.get(this).iso().getAbsolutePath();
         System.arraycopy(extra, 0, all, 1, extra.length);
+        if (diag) all[all.length - 1] = "SR_DIAG=1";
         return all;
     }
 }

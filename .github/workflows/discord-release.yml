@@ -1,0 +1,79 @@
+# Posts every published GitHub release to the Discord #announcements channel.
+# Setup: repo Settings > Secrets and variables > Actions
+#   Secret   DISCORD_RELEASE_WEBHOOK  = webhook URL from #announcements
+#   Variable DISCORD_PING_ROLE_ID     = Update Pings role ID (optional; leave unset for no ping)
+name: Announce release on Discord
+
+on:
+  release:
+    types: [published]
+
+jobs:
+  discord:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Post to Discord
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_RELEASE_WEBHOOK }}
+          ROLE_ID: ${{ vars.DISCORD_PING_ROLE_ID }}
+          TAG: ${{ github.event.release.tag_name }}
+          NAME: ${{ github.event.release.name }}
+          URL: ${{ github.event.release.html_url }}
+          BODY: ${{ github.event.release.body }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [ -z "${WEBHOOK}" ]; then echo "DISCORD_RELEASE_WEBHOOK not set, skipping"; exit 0; fi
+
+          # Discord embed descriptions max out at 4096 chars; keep room for the footer link.
+          # Release notes use HTML (banner picture, centred title, folded test details) that Discord shows as raw
+          # text: drop the folded details, pictures and tags, and keep the Markdown.
+          CLEAN="$(printf '%s' "${BODY}" | perl -0pe 's/\r//g; s/<details>.*?<\/details>//gs; s/!\[[^\]]*\]\([^)]*\)//g; s/<[^>]+>//g; s/[ \t]+\n/\n/g; s/\n{3,}/\n\n/g; s/^\s+//; s/\s+$//')"
+          CHANGELOG="${CLEAN:-No changelog this time.}"
+          if [ "${#CHANGELOG}" -gt 3500 ]; then
+            CHANGELOG="${CHANGELOG:0:3500}"$'\n\n'"…changelog continues on GitHub."
+          fi
+          CHANGELOG="${CHANGELOG}"$'\n\n'"**[Download ${TAG}](${URL})** · [Website](https://teclilla18.github.io/sonic-riders-recomp/) · [Ko-fi](https://ko-fi.com/teclilla18)"
+
+          TITLE="Riders Rebuilt ${TAG}"
+          if [ -n "${NAME}" ] && [ "${NAME}" != "${TAG}" ]; then TITLE="${TITLE} — ${NAME}"; fi
+
+          if [ "${PRERELEASE}" = "true" ]; then
+            HEADLINE="🧪 New test build is up!"
+            COLOR=16753920   # orange
+          else
+            HEADLINE="🏁 New release is out!"
+            COLOR=3447003    # blue
+          fi
+
+          if [ -n "${ROLE_ID}" ]; then
+            CONTENT="<@&${ROLE_ID}> ${HEADLINE}"
+            ROLES="[\"${ROLE_ID}\"]"
+          else
+            CONTENT="${HEADLINE}"
+            ROLES="[]"
+          fi
+
+          jq -n \
+            --arg content "$CONTENT" \
+            --arg title "$TITLE" \
+            --arg url "$URL" \
+            --arg desc "$CHANGELOG" \
+            --arg repo "$REPO" \
+            --argjson color "$COLOR" \
+            --argjson roles "$ROLES" \
+            '{
+              content: $content,
+              allowed_mentions: { parse: [], roles: $roles },
+              embeds: [{
+                title: $title,
+                url: $url,
+                description: $desc,
+                color: $color,
+                footer: { text: ("github.com/" + $repo) },
+                timestamp: (now | todate)
+              }]
+            }' > payload.json
+
+          curl -fsS -H "Content-Type: application/json" -d @payload.json "${WEBHOOK}"

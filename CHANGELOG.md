@@ -8,6 +8,7 @@
 - Custom Music is not used in online races: every player hears the game's own music there, so all games stay in step.
 
 - New menu: the Riders Rebuilt menu (hold F1, Back / View, or Minus) is now a see-through panel on the left, so the game stays visible. Home lists the pages (Picture, Sound, Frame rate, Controls, Game rules, Mods, Online, Report a problem, About); A opens one, B goes back, L / R step through the pages. Every option is one row with its state at the right, and the selected option's explanation shows at the bottom, with the buttons of your device. The panel always fills the left side of the screen from top to bottom. Quit Game asks for confirmation inside the panel. The game's X button (the GameCube X, wherever it is on your controller or keyboard) is a shortcut to it from any page, shown with the other buttons at the bottom.
+- PC and Android: every connected controller can open and use the menu, not only the first one.
 - Volume controls: Master, Music, Sound effects and Voices, in the menu under Sound. They only change your own device; in online races every player keeps their own.
 - Online with 3 or 4 players: another player's red blinking empty-air warning no longer shows on your screen.
 - Android without a PC: the app is called Sonic Riders, like the app the PC setup builds.
@@ -23,7 +24,7 @@
 
 - Fit to screen: the pause menu's Retry and Quit questions keep all their text inside the box, and the pause box's top right corner is drawn in its place (#53).
 
-- Online: Sonic's Shoes, Shadow's Shoes and Super Shadow can be used in online races (online version 21: everyone needs this version). Online, Sonic's Shoes accelerate by themselves and the Player Entry card shows a stand-in picture and name.
+- Online: Sonic's Shoes, Shadow's Shoes and Super Shadow can be used in online races (online version 22: everyone needs this version). Online, Sonic's Shoes accelerate by themselves and the Player Entry card shows a stand-in picture and name.
 - Running Sonic: new walking, running, dashing, idle and boost animations that follow his real speed, with a lean when steering. The confirmed Player Entry card shows the same dash.
 - Running Sonic: his own jump, fall and aerial boost poses in the air, and a short landing when he touches down.
 - Sonic's Shoes drift follows the triggers: it starts on any L or R press, keeps its side for the whole drift, and a quick second press continues it. New option: F1 > Sonic's Shoes > Custom Drift Animation.
@@ -46,6 +47,26 @@
 - Fix fragmented Air Shoe exports and keep Shadow’s replacement footwear aligned with his body in ultrawide Player Entry.
 
 - Shadow's Shoes is a separate offline gear for Shadow. The local development build has a native gear card, boardless skating, and separate boost presentation. The supplied Air Shoes and gold ankle cuffs are used for the card and in-race footwear. The confirmed card shows the complete footwear throughout the shared race skating loop, and Shadow’s boost hits opponents while passing through them.
+## v0.13.7 · Direct links and Leaderboards (2026-12-10)
+## Unreleased
+
+- Online desync reports now name the exact 4 KB part of game memory that differed, on every player's machine, so one player's bug report is enough to find the cause.
+
+## v0.13.7 · Direct links (2026-12-10)
+
+- Online rooms now try a direct connection between the players. Players who live close to each other (for example two in Europe) no longer go through our US server, so ping and input delay drop a lot. If a router blocks it, the race stays on the server like before. Players in the same room learn each other's internet address for this.
+- Time Attack leaderboards: turn on F1 > Leaderboards > "Upload my Time Attack runs", link the game to your website account with the code it shows, and every finished three-lap Time Attack goes to the leaderboards on the website. Off by default. Uploads use the same fixed timing as online races. Windows and Linux in this version; phones and consoles later.
+- New releases are announced in the Discord #announcements channel automatically.
+- The Sonic's Shoes model, drift animation, boost auras and Super Shadow card pose are back in every download (fresh v0.13.6 installs were missing them).
+- The official Discord server (discord.gg/nUuvcCXcRj) is linked in the launcher's About page and the game's F1 > About tab.
+- New handmade Riders Rebuilt logo (drawn by the project maintainer) in the launcher sidebar, the launcher icon and the release banner.
+
+## v0.13.6 · Online delay fix (2026-12-10)
+
+- Online with two players far apart (for example Europe and America): the game now picks a long enough input delay by itself, so the race no longer slows down to about 45 fps. Only the host needs this version; it still races players on v0.13.5.
+## Unreleased
+
+- Online: CPU racers are back as a room rule, on by default. With them, computer racers fill the empty places: every online race has 8 racers, also in rooms of 3 or 4 players. The host turns them off with the new "CPU racers" box in the race lobby. Online compatibility is now 21.
 
 ## v0.13.5 · Shoes and Shadow Everywhere (2026-12-07)
 
