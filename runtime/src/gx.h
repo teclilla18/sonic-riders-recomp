@@ -49,8 +49,8 @@ void gx_draw(int prim, int vat, uint32_t count, const uint8_t* vertices, uint32_
 void gx_air_shoe(const float* transform, unsigned side);
 void gx_draw_air_shoe(const uint32_t* transform, unsigned side);
 #define GX_XF_BOOST_AURA 0x10FEu
-void gx_boost_aura(const float* transform, uint32_t step, unsigned racer, int gold);
-void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer, int gold);
+void gx_boost_aura(const float* transform, uint32_t step, unsigned racer, int gold, unsigned flags);
+void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer, int gold, unsigned flags);
 void gx_shadow_colors(uint32_t object);
 void gx_bp_written(uint32_t reg, uint32_t value);  /* e.g. EFB copies (0x52), texture loads */
 

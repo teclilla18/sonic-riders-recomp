@@ -283,7 +283,7 @@ static void load_xf(uint32_t addr, const uint8_t* data, uint32_t n) {
         uint32_t matrix[12];
         for (int i = 0; i < 12; i++) matrix[i] = rd32(data + 4 * i);
         uint32_t style = rd32(data + 52);
-        gx_draw_boost_aura(matrix, rd32(data + 48), style >> 2, style & 3u);
+        gx_draw_boost_aura(matrix, rd32(data + 48), (style >> 2) & 7u, style & 3u, style >> 8);
         return;
     }
     int changed = 0;
@@ -879,12 +879,12 @@ void gx_air_shoe(const float* transform, unsigned side) {
     gp_submit(cmd, sizeof cmd);
 }
 
-void gx_boost_aura(const float* transform, uint32_t step, unsigned racer, int gold) {
+void gx_boost_aura(const float* transform, uint32_t step, unsigned racer, int gold, unsigned flags) {
     uint8_t cmd[5 + 14 * 4] = {0x10, 0, 13, GX_XF_BOOST_AURA >> 8, GX_XF_BOOST_AURA & 255};
     uint32_t words[14];
     memcpy(words, transform, 12 * sizeof(uint32_t));
     words[12] = step;
-    words[13] = (racer << 2) | (unsigned)gold;
+    words[13] = (flags << 8) | ((racer & 7u) << 2) | (unsigned)gold;
     for (int i = 0; i < 14; i++)
         for (int byte = 0; byte < 4; byte++)
             cmd[5 + 4 * i + byte] = (uint8_t)(words[i] >> (24 - 8 * byte));

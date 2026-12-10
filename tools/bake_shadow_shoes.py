@@ -87,6 +87,7 @@ def bake(args):
     rest_rotation = [matrix.to_quaternion() for matrix in rest]
     target = target_rig(scene, parents, rest)
     dump = {}
+    boost_spine = 0.0
     stream = bytearray(struct.pack("<4sIII", b"RSK2", signature, len(BONES), len(CLIPS)))
     stream.extend(sorted(BONES))
     for name in CLIPS:
@@ -116,8 +117,23 @@ def bake(args):
                     v = (actor.matrix_world @ actor.pose.bones[left].head) - (actor.matrix_world @ actor.pose.bones[right].head)
                     yaws.append(math.atan2(v.y, v.x))
             mean = math.atan2(sum(map(math.sin, yaws)), sum(map(math.cos, yaws)))
+            if name == "Ground Boost":
+                # The straight boost twists hips and shoulders opposite ways, so their mean faces forward while the
+                # spine (hips to head) still points a little to one side: he looked off-centre to the right going
+                # straight (user, 2026-12-10). The spine's own heading is taken out too, and the same amount from
+                # the left / right boosts so they stay symmetric about it.
+                spines = []
+                for frame in range(first, last + 1):
+                    scene.frame_set(frame)
+                    v = (actor.matrix_world @ actor.pose.bones["Head"].head) - (actor.matrix_world @ actor.pose.bones["Hips"].head)
+                    spines.append(math.atan2(v.y, v.x) + math.pi / 2)
+                spine = math.atan2(sum(map(math.sin, spines)), sum(map(math.cos, spines)))
+                boost_spine = math.atan2(math.sin(spine - mean), math.cos(spine - mean))
+                print(f"{name}: spine heading {math.degrees(boost_spine):+.1f} degrees off the body's mean")
+            if name.startswith("Ground Boost"):
+                mean += boost_spine
             facing = Quaternion((0, 0, 1), -mean)
-            print(f"{name}: mean body yaw {math.degrees(mean):+.1f} degrees removed")
+            print(f"{name}: body yaw {math.degrees(mean):+.1f} degrees removed")
         output = bpy.data.actions.new("Riders - " + name)
         output.use_fake_user = True
         target.animation_data.action = output

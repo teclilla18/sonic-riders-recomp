@@ -1423,6 +1423,18 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
     if (!shadow && !logged[player]++) rt_log("[rranim] Player Entry preview of P%u drawn in the running style", player + 1);
 }
 
+/* The shared boost effect keeps being drawn for a moment after a boost ends, so it fades instead of vanishing.
+ * 0 = boosting, 1 = just ended (still fading), -1 = nothing to draw. Per racer; render only. */
+static int boost_fx_ended(int ri, int boosting, uint32_t step) {
+    static uint32_t last[RR_RACERS];
+    static uint8_t seen[RR_RACERS];
+    if (ri < 0 || ri >= RR_RACERS) return -1;
+    if (boosting) { last[ri] = step; seen[ri] = 1; return 0; }
+    if (seen[ri] && step - last[ri] <= 14) return 1;
+    seen[ri] = 0;
+    return -1;
+}
+
 /* patches.txt: just before the racer's nnDrawObjectExt / Ltd (obj, palette) */
 static void arm_clear(void);
 static void draw_air_assembly(const Mtx view, int boosting) {
@@ -1524,10 +1536,11 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     int built = g_built_obj == obj && g_built_ri == ri;
     g_built_obj = 0;
     if (!wants(ri)) {  /* aura only: the game's own pose stays */
-        if (ld32(racer + 0xA28u) & 0x400u) {
+        int ended = boost_fx_ended(ri, (ld32(racer + 0xA28u) & 0x400u) != 0, ld32(STEP_COUNTER));
+        if (ended >= 0) {  /* Super Sonic: boosting, or the shared effect is still fading out */
             Mtx aura;
             m_mul(aura, X, base);
-            gx_boost_aura(&aura[0][0], ld32(STEP_COUNTER), (unsigned)ri, 1);
+            gx_boost_aura(&aura[0][0], ld32(STEP_COUNTER), (unsigned)ri, 1, 3u | (ended ? 8u : 0u));
         }
         return;
     }
@@ -1660,10 +1673,14 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     const int shadow_aura = super_shadow_racer(racer) && super_shadow_uses_default_model();
     const int air_shoes = shadow_shoes_racer(racer);
     const int boosting = (ld32(racer + 0xA28u) & 0x400u) != 0;
-    if (air_shoes || ((shoes_racer_on(racer) || shadow_aura) && boosting)) {
+    const int fx_user = air_shoes || shoes_racer_on(racer) || shadow_aura;
+    const int ended = fx_user ? boost_fx_ended(ri, boosting, A->step) : -1;
+    if (air_shoes || ended >= 0) {
         Mtx aura;
         m_mul(aura, X, base);
-        gx_boost_aura(&aura[0][0], A->step, (unsigned)ri, air_shoes ? (boosting ? 2 : 3) : shadow_aura);
+        /* the effect profile: 0 Sonic's Shoes (blue), 1 Super Shadow (gold), 2 Shadow's Shoes (its own colours) */
+        gx_boost_aura(&aura[0][0], A->step, (unsigned)ri, air_shoes ? (boosting ? 2 : 3) : shadow_aura,
+                      (air_shoes ? 2u : shadow_aura ? 1u : 0u) | (ended > 0 ? 8u : 0u));
     }
 }
 
