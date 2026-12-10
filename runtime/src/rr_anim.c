@@ -435,6 +435,9 @@ static int skate_pose(const RrSkel* sk, int nodes, Pose* p) {
         uint32_t step, object;
         unsigned clip, from_clip, remaining;
         float pos, from_pos, native_blend;
+        unsigned held_clip, held_steps;   /* the board clip whose clock stands still, and for how many steps */
+        uint32_t held_since;
+        float held_frame;
     } fade[RR_RACERS];
     uint32_t racer = sk->racer;
     if (nodes != SKATE_NODES || !shadow_on_skates(racer)) return 0;
@@ -451,13 +454,51 @@ static int skate_pose(const RrSkel* sk, int nodes, Pose* p) {
     w = w < 0 ? 0 : w > 1 ? 1 : w;
     float pos = skate_position(racer, clip, fa);
     float next_pos = w > 0 ? skate_position(racer, next, fb) : 0;
+    if (sk->menu && g_skate_samples[clip] > 1) {
+        /* Player Entry: the card's racer does not run its clock, so the clip is played here as a loop (Super
+         * Shadow's card on his skates, user 2026-12-10). SR_SHADOWCARD_CLIP=<n> picks another clip (tests). */
+        static int pick = -2;
+        if (pick == -2) { const char* e = getenv("SR_SHADOWCARD_CLIP"); pick = e ? atoi(e) : -1; }
+        if (pick >= 0 && pick < SKATE_CLIPS && g_skate_samples[pick] > 1) clip = (unsigned)pick;
+        pos = fmodf((float)vi_field_count() * 0.5f, (float)(g_skate_samples[clip] - 1));
+        w = 0;
+    }
 
+    {   /* SR_SKATELOG=1: player 1's clip, clocks and sample position every step (diagnostics) */
+        static int lg = -1; static uint32_t last;
+        if (lg < 0) lg = getenv("SR_SKATELOG") != NULL;
+        if (lg && !sk->menu && sk->index == 0 && ld32(STEP_COUNTER) != last) {
+            last = ld32(STEP_COUNTER);
+            rt_log("[skate] step %u state %u clip %u/%u frame %.2f/%.2f blend %.2f pos %.2f of %u (slot %u)", last, ld8(racer + 0x1034u), clip, next,
+                   fa, fb, w, pos, g_skate_samples[clip], ld16(racer + 12u + 2u * clip));
+        }
+    }
     /* Only bridge cuts the native animation leaves unblended. Retain the previous sample in
      * local bone space so the current racer's position and course orientation still apply. */
     unsigned seat = (unsigned)sk->index;
     uint32_t step = ld32(STEP_COUNTER);
     uint32_t dt = step - fade[seat].step;
     uint32_t object = g_nodes.node_ea[0];
+    if (!sk->menu && dt) {
+        /* Air tricks on the board gear hold one frame of the board clip (its clock stands still, PC log 2026-12-10:
+         * clip 73 at frame 33.00 for the whole trick) while the game turns the rider. Mapped by phase, the skate
+         * clip stood still too: the "slideshow" tricks. While the board clock stands still in the air, the skate
+         * clip runs on its own clock from its start (one sample a step, its natural speed) and holds its end. */
+        unsigned state = ld8(racer + 0x1034u);
+        if (clip != fade[seat].held_clip || fade[seat].object != object) {
+            fade[seat].held_clip = clip;
+            fade[seat].held_since = step;
+            fade[seat].held_steps = 0;
+        } else if (fa == fade[seat].held_frame) fade[seat].held_steps += dt;
+        else fade[seat].held_steps = 0;
+        fade[seat].held_frame = fa;
+        if (fade[seat].held_steps >= 2 && state >= 6 && state <= 13 && g_skate_samples[clip] > 1)
+            pos = fminf((float)(step - fade[seat].held_since), (float)(g_skate_samples[clip] - 1));
+        /* out of rings he runs on foot (state 25): above ~80 km/h that clip's clock stood still as well and he
+         * froze in one pose until he slowed (user report, 2026-12-06). A run is a loop: keep it turning. */
+        else if (fade[seat].held_steps >= 2 && state == 25 && g_skate_samples[clip] > 1)
+            pos = fmodf((float)(step - fade[seat].held_since), (float)(g_skate_samples[clip] - 1));
+    }
     if (fade[seat].object != object || dt > FADE_STEPS || w > 0 || fade[seat].native_blend > 0) {
         fade[seat].remaining = 0;
     } else if (clip != fade[seat].clip) {
@@ -1263,8 +1304,10 @@ static void build_pose(int ri) {
          * SR_SHADOW_BAKEDPOSE=1 = the baked copy again (comparison). */
         static int baked = -1;
         if (baked < 0) baked = getenv("SR_SHADOW_BAKEDPOSE") != NULL;
-        int own_pose = !baked && shadow_shoes_racer(sk.racer) && n == SKATE_NODES &&
-                       skeleton_signature(&g_nodes) == SKATE_SIGNATURE;
+        /* Super Shadow: the same, once the game itself plays his skate motions (racer motion bank +0xBE = 1, the
+         * skate gear's bank; set by game_mods.c super_shadow_skate_bank) */
+        int own_pose = !baked && n == SKATE_NODES && skeleton_signature(&g_nodes) == SKATE_SIGNATURE &&
+                       (shadow_shoes_racer(sk.racer) || (super_shadow_racer(sk.racer) && ld8(sk.racer + 0xBEu) == 1));
         int skates = own_pose ? 1 : skate_pose(&sk, n, &g_pose);
         if (skates && shadow_shoes_racer(sk.racer)) { air_pose(&sk, &g_pose); shadow_start_pose(&sk, &g_pose); }
         if (super_shadow_racer(sk.racer)) rr_shadow_flight_apply(&sk, &g_pose);
@@ -1527,7 +1570,10 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
     const int shadow = player == 0 && super_shadow_racer(racer);
     const int hide_board = shadow && shadow_board_hidden(racer) && !shadow_on_skates(racer);
     const int gold = shadow && shadow_board_hidden(racer);
-    g_card_hands = shadow && rr_shadow_card_hand(0) + rr_shadow_card_hand(1) > -2;
+    static int stance_env = -1;
+    if (stance_env < 0) stance_env = getenv("SR_SHADOWCARD_STANCE") != NULL;
+    const int shadow_native_card = shadow && !stance_env;
+    g_card_hands = shadow && !shadow_native_card && rr_shadow_card_hand(0) + rr_shadow_card_hand(1) > -2;
     gx_shadow_colors(gold ? obj : 0);
     if ((!shadow && !air_shoes && !confirmed && !shoes_racer_on(racer)) || !read_nodes(&g_nodes, obj)) return;
     unsigned seat_tag = (player + 1) << GX_ENTRY_PREVIEW_SEAT_SHIFT;
@@ -1593,7 +1639,11 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
     int framed_run = !air_shoes && sk.menu == 2 && !shared_run && entry_run_matrices(&sk, player);
     if (!framed_run) {
         g_pose = g_game_pose;
-        if (shadow) {
+        if (shadow && shadow_native_card) {
+            /* Super Shadow's card (user, 2026-12-10): his ordinary skate preview on his default skates, with the
+             * gold fur; the authored stance is no longer used (SR_SHADOWCARD_STANCE=1 shows it again) */
+            if (!skate_pose(&sk, n, &g_pose)) hide_shadow_board(&g_pose, n);
+        } else if (shadow) {
             rr_shadow_flight_apply(&sk, &g_pose);
             if (hide_board) hide_shadow_board(&g_pose, n);
         } else if (air_shoes) {
@@ -1607,7 +1657,7 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
         }
         if (shared_run) sonic_clip_pose(&sk, &g_pose);
         world(g_mw, &g_nodes, &g_pose, base, matlist);
-        if (air_shoes && confirmed && n == SKATE_NODES) {
+        if (((air_shoes && confirmed) || shadow_native_card) && n == SKATE_NODES) {
             /* Confirmed Shadow's Shoes card: the whole skater in view through the stride (user, 2026-12-09). The
              * card's own camera frames a standing rider from the knees up, and the modern dash crouches low, so
              * the finished model is made smaller around its root and lifted along the card's up axis. The Air
@@ -1649,7 +1699,7 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
             }
         gx_entry_preview(seat_tag | GX_ENTRY_PREVIEW_PLACED);
     }
-    if (shadow) {
+    if (shadow && !shadow_native_card) {
         /* the card turn, applied to the finished model as one rigid piece around its root: turning inside the
          * card's placement (not scaled evenly) squeezed him (user, 2026-12-06) */
         float rr_shadow_card_yaw(void);
@@ -1674,7 +1724,7 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
             }
         }
     }
-    if (shadow) {
+    if (shadow && !shadow_native_card) {
         /* the card is centred on his body: his authored stance leans and steps aside, so his body is moved
          * (sideways only, along the floor) to where the game's own pose puts it (user, 2026-12-06: too far right) */
         static const int body[] = {3, 4, 6, 7, 8, 9};
