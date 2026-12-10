@@ -134,6 +134,14 @@ PAST_ART = {
 }
 
 
+# One third-party source file is larger than MAX_BYTES: the public-domain FLAC decoder used by the song converter
+# (runtime/src/music_convert.c; github.com/mackron/dr_libs v0.13.5, see runtime/src/third_party/README.md). Only this
+# exact content is let through, and only for the size rule: every other check still runs on it. The user allowed
+# the decoder on 2026-11-20 (then by raising MAX_BYTES to 1 MB on the music branch; this is narrower).
+BIG_SOURCE = {"runtime/src/third_party/dr_flac.h": {"272d110d41977fbda711512da916c91a2094abb9",    # as stored (LF)
+                                                     "025caf9e45afdf6ac8daaeeb7495e6c0520d3db7"}}   # a Windows checkout (CRLF)
+
+
 def check(path, data, past=False):
     if past and hashlib.sha1(data).hexdigest() in PAST_ART.get(path, ()) and (data[:8] == b"\x89PNG\r\n\x1a\n" or data[:3] == b"\xff\xd8\xff") and len(data) <= MAX_BYTES:
         return []
@@ -149,9 +157,9 @@ def check(path, data, past=False):
         if low.endswith(e):
             problems.append("forbidden file type (%s)" % e)
             break
-    if len(data) > MAX_BYTES:
-        problems.append("%d bytes > %d (possible game data)" % (len(data), MAX_BYTES))
     sha = hashlib.sha1(data).hexdigest()
+    if len(data) > MAX_BYTES and sha not in BIG_SOURCE.get(path, ()):
+        problems.append("%d bytes > %d (possible game data)" % (len(data), MAX_BYTES))
     if sha in GAME_SHA1:
         problems.append("this is %s" % GAME_SHA1[sha])
     if b"\0" in data:
