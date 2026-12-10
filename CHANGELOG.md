@@ -3,6 +3,7 @@
 ## v0.13.7 · Direct links (2026-12-10)
 
 - Online rooms now try a direct connection between the players. Players who live close to each other (for example two in Europe) no longer go through our US server, so ping and input delay drop a lot. If a router blocks it, the race stays on the server like before. Players in the same room learn each other's internet address for this.
+- Time Attack leaderboards: turn on F1 > Leaderboards > "Upload my Time Attack runs", link the game to your website account with the code it shows, and every finished three-lap Time Attack goes to the leaderboards on the website. Off by default. Uploads use the same fixed timing as online races. Windows and Linux in this version; phones and consoles later.
 - New releases are announced in the Discord #announcements channel automatically.
 - The official Discord server (discord.gg/nUuvcCXcRj) is linked in the launcher's About page and the game's F1 > About tab.
 - New handmade Riders Rebuilt logo (drawn by the project maintainer) in the launcher sidebar, the launcher icon and the release banner.

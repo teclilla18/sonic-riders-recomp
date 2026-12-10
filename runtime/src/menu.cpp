@@ -1051,6 +1051,60 @@ void tab_online() {
     ImGui::TextWrapped("The host chooses the menus; everyone votes for the track and chooses their character. Music packs are off online.");
 }
 
+/* Time Attack leaderboards (time_trial.c, run_upload.c, docs/notes/leaderboards.md). */
+extern "C" {
+int run_upload_supported(void);
+void run_upload_link(void);
+void run_upload_unlink(void);
+int run_upload_status(char* linked, size_t nl, char* code, size_t nc, char* msg, size_t nm, int* waiting);
+const char* run_upload_page(void);
+int time_trial_on(void);
+const char* time_trial_last(void);
+}
+
+void tab_leaderboards() {
+    heading("Time Attack leaderboards");
+    ImGui::TextWrapped("Upload your Time Attack times (three laps, one player) to the leaderboards on the Riders "
+                       "Rebuilt website.");
+#if !defined(__SWITCH__) && !defined(__ANDROID__) && !defined(SR_IOS)
+    if (ImGui::Button("Open the Leaderboards page")) SDL_OpenURL(run_upload_page());
+#else
+    ImGui::TextUnformatted("teclilla18.github.io/sonic-riders-recomp/leaderboards.html");
+#endif
+    if (!run_upload_supported()) {
+        note("Uploading works on PC (Windows and Linux) in this version. Phones and consoles come in a later update.");
+        return;
+    }
+    ImGui::Spacing();
+    if (check("Upload my Time Attack runs", &g_settings.upload_runs,
+              "Off by default. Uploads use the same fixed timing as online races (the game runs at 60 steps a "
+              "second; frame rate options above 60 stay off). Starts the next time the game opens."))
+        settings_apply();
+    if (g_settings.upload_runs && !time_trial_on()) warn("Restart the game to start uploading runs.");
+    if (!g_settings.upload_runs && time_trial_on()) warn("Uploads stop when the game restarts.");
+    char user[64], code[16], msg[200];
+    int waiting = 0;
+    bool linked = run_upload_status(user, sizeof user, code, sizeof code, msg, sizeof msg, &waiting) != 0;
+    heading("Your account");
+    if (linked) {
+        ImGui::Text("Linked to %s.", user);
+        if (ImGui::Button("Unlink this game")) run_upload_unlink();
+    } else if (code[0]) {
+        ImGui::TextUnformatted("Your code:");
+        ImGui::SetWindowFontScale(2.0f);
+        ImGui::TextUnformatted(code);
+        ImGui::SetWindowFontScale(1.0f);
+        ImGui::TextWrapped("Sign in on the website's Leaderboards page and type this code there.");
+    } else {
+        ImGui::TextWrapped("Link this game to your Riders Rebuilt website account (sign in with Discord there).");
+        if (ImGui::Button("Link this game")) run_upload_link();
+    }
+    if (msg[0]) ImGui::TextWrapped("%s", msg);
+    if (time_trial_last()[0]) ImGui::TextWrapped("Last run: %s", time_trial_last());
+    if (waiting) ImGui::Text("%d run%s waiting to upload.", waiting, waiting == 1 ? "" : "s");
+    note("Runs with gameplay mods or cheats are not counted. On the website you choose whether others see your times.");
+}
+
 /* Internet races: a number pad for invite codes (10 or 15 digits), the code screen, approval and input delay. */
 #ifdef SR_PHONE  /* fingers: keys about 2.3x the PC size (the S23 showed 5 mm keys), bigger digits */
 #define PAD_KEY ImVec2(150,110)
@@ -1552,7 +1606,7 @@ void settings_window() {
         }
         static const Tab tabs[] = {{"Display", tab_display}, {"Performance", tab_performance}, {"Controls", tab_controls},
                                    {"Gameplay", tab_gameplay}, {"Cheats", tab_cheats},     {"Mods", tab_mods},
-                                   {"Online", tab_online}, {"About", tab_about}};
+                                   {"Online", tab_online}, {"Leaderboards", tab_leaderboards}, {"About", tab_about}};
         const int ntabs = (int)(sizeof tabs / sizeof tabs[0]);
         if (ImGui::BeginTabBar("tabs", ImGuiTabBarFlags_FittingPolicyShrink)) {
             for (int i = 0; i < ntabs; i++) {
