@@ -1,0 +1,96 @@
+<!-- title="Time Attack leaderboards | Riders Rebuilt" nav="leaderboards" noanalytics="1" description="Riders Rebuilt Time Attack leaderboards: the fastest three-lap times on every Sonic Riders track, by character and gear type, uploaded from the game." share_image="assets/img/compare/recomp-1.jpg" -->
+<section class="page-hero race-heading">
+  <p class="eyebrow">Riders Rebuilt online</p>
+  <h1 class="slant">Time Attack <span class="accent">leaderboards</span></h1>
+  <div class="race-intro">
+    <p class="lead">The fastest three-lap times on every track, sent straight from the game.</p>
+    <p>Uploading is off until you switch it on in the game, and your name only shows here if you say so. <a href="#lb-how">How it works</a></p>
+  </div>
+</section>
+
+<section class="wrap race-app lb-app" id="lb-app" data-api="https://riders-rebuilt-race-room.riders-rebuilt.workers.dev">
+  <p id="lb-status" class="panel race-status" role="status">Loading…</p>
+
+  <!-- One rider's best times (?u=name) -->
+  <section id="lb-player" class="panel race-panel" hidden>
+    <h2 id="lb-player-name"></h2>
+    <div class="lb-scroll"><table class="lb-table"><thead><tr><th>Track</th><th>Rules</th><th>Place</th><th>Time</th><th>Character</th><th>Gear</th><th>Date</th></tr></thead>
+      <tbody id="lb-player-rows"></tbody></table></div>
+    <p class="note-line"><a href="leaderboards.html">All tracks</a></p>
+  </section>
+
+  <!-- Boards -->
+  <section id="lb-boards" class="panel race-panel" hidden>
+    <div class="lb-filters">
+      <label>Track <select id="lb-track"><option value="">All tracks</option></select></label>
+      <label>Rules <select id="lb-ruleset"><option value="vanilla">Original rules</option><option value="rebuilt">Riders Rebuilt rules</option></select></label>
+      <label class="lb-board-only">Character <select id="lb-character"><option value="">Any character</option></select></label>
+      <label class="lb-board-only">Gear type <select id="lb-gear"><option value="">Any gear</option><option value="board">Board</option><option value="skate">Skates</option><option value="bike">Bike</option></select></label>
+    </div>
+    <div id="lb-index" class="lb-grid"></div>
+    <div id="lb-board" hidden>
+      <h2 id="lb-board-title"></h2>
+      <div class="lb-scroll"><table class="lb-table"><thead><tr><th>Place</th><th>Rider</th><th>Time</th><th>Laps</th><th>Character</th><th>Gear</th><th>Played on</th><th>Date</th></tr></thead>
+        <tbody id="lb-rows"></tbody></table></div>
+      <p id="lb-empty" class="muted" hidden>No times here yet. Be the first!</p>
+      <div class="race-member-actions">
+        <button id="lb-prev" class="btn btn-ghost btn-sm" type="button" hidden><span class="btn-in">Faster times</span></button>
+        <button id="lb-next" class="btn btn-ghost btn-sm" type="button" hidden><span class="btn-in">More times</span></button>
+      </div>
+    </div>
+  </section>
+
+  <!-- My runs -->
+  <section id="link" class="panel race-panel" aria-labelledby="lb-mine-title">
+    <h2 id="lb-mine-title">Your times</h2>
+    <div id="lb-signedout" hidden>
+      <p>Sign in to link your game and send your Time Attack times.</p>
+      <a class="btn btn-primary btn-sm" href="friends.html"><span class="btn-in">Sign in or create an account</span></a>
+    </div>
+    <div id="lb-mine" hidden>
+      <form id="lb-link-form" class="race-form rr-stack">
+        <label>Link a game: type the code the game shows
+          <input name="code" type="text" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC234" required>
+        </label>
+        <button class="btn btn-primary btn-sm" type="submit"><span class="btn-in">Link this game</span></button>
+      </form>
+      <p class="muted">In the game: open the menu, go to <b>Online</b>, switch on <b>Upload my time trial runs</b> and choose <b>Link to my account</b>.</p>
+
+      <h3 class="rr-h3">Privacy</h3>
+      <label class="rr-check"><input type="checkbox" id="lb-public"> Show me on the leaderboards</label>
+      <label class="rr-check"><input type="checkbox" id="lb-discord"> Post my new best times in the Discord server</label>
+      <p class="muted">Both are off until you tick them. Without the first one, only you can see your times.</p>
+
+      <h3 class="rr-h3">Your best times</h3>
+      <div class="lb-scroll"><table class="lb-table"><thead><tr><th>Track</th><th>Rules</th><th>Place</th><th>Time</th><th>Character</th><th>Gear</th><th>Date</th></tr></thead>
+        <tbody id="lb-my-bests"></tbody></table></div>
+      <p id="lb-my-none" class="muted" hidden>No times yet. Finish a Time Attack run with uploads switched on.</p>
+
+      <details class="more"><summary>Latest uploads</summary>
+        <div class="lb-scroll"><table class="lb-table"><thead><tr><th>Track</th><th>Rules</th><th>Time</th><th>Result</th><th>Date</th></tr></thead>
+          <tbody id="lb-my-runs"></tbody></table></div>
+      </details>
+
+      <h3 class="rr-h3">Linked games</h3>
+      <ul id="lb-devices" class="rr-list"></ul>
+      <div class="race-member-actions">
+        <button id="lb-forget" class="btn btn-ghost btn-sm rr-danger" type="button"><span class="btn-in">Delete my leaderboard data</span></button>
+      </div>
+    </div>
+  </section>
+
+  <section id="lb-how" class="panel race-panel">
+    <h2>How it works</h2>
+    <ul>
+      <li><b>Time Attack only.</b> Three laps, one rider, the game's own Time Attack mode.</li>
+      <li><b>Two boards per track.</b> Original rules, and Riders Rebuilt rules (any Rebuilt gameplay option on).</li>
+      <li><b>Fair runs only.</b> Runs with gameplay mods, cheats, changed game speed or save states do not count.</li>
+      <li><b>Your choice.</b> Uploading is off by default. Showing your name here and Discord posts are each a separate switch, both off by default.</li>
+      <li><b>Your data.</b> We keep your times and the button presses of your best runs (to check records later). Delete everything any time with the button above. Deleting your account deletes it too.</li>
+    </ul>
+    <p class="muted">Free and made by fans. Not affiliated with SEGA.</p>
+  </section>
+</section>
+
+<script src="assets/js/account-core.js?v=2026120503" defer></script>
+<script src="assets/js/leaderboards.js?v=2026121001" defer></script>
