@@ -72,6 +72,8 @@ typedef struct {
     /* drift: side 1 left / 2 right (0 none), phase 0 start / 1 loop / 2 end, clip time, blend weight */
     int drift_side, drift_phase;
     float drift_t, drift_w;
+    float drift_xf;       /* 0..1 cross-fade from drift_from after a phase change made by the player */
+    float drift_from[65]; /* one drift row (DRIFT_F floats) */
 } RunState;
 
 static const uint32_t R_STATE = 0x1034u, R_ANIM = 0x764u;
@@ -663,6 +665,7 @@ static void air_pose(Rig* g, RunState* st, float pelvis_rest, float side_sign_a,
  * directions (upper arm, forearm per side; thigh, shin, foot per side), model space +Y up, +Z forward, +X the
  * left side. Without the file nothing changes. ---- */
 enum { DRIFT_CLIPS = 6, DRIFT_F = 3 + 4 * 8 + 3 * 10 };
+_Static_assert(DRIFT_F == 65, "RunState.drift_from holds one drift row");
 static struct { int tried, ok, n[DRIFT_CLIPS]; float fps[DRIFT_CLIPS]; float* d[DRIFT_CLIPS]; } g_drift;
 static void drift_load(void) {
     if (g_drift.tried) return;
@@ -687,18 +690,41 @@ static void drift_load(void) {
     rt_log("[rrrun] drift animation %s (sonic-drift.rrdrift)", ok ? "loaded" : "not usable");
 }
 static float drift_len(int c) { return (float)g_drift.n[c] / g_drift.fps[c]; }
-/* per game step: side 1 left / 2 right, phase 0 start, 1 loop, 2 end */
-static void drift_step(RunState* st, uint32_t state, uint32_t flags) {
+static void drift_row(const RunState* st, float* out);
+/* per game step: side 1 left / 2 right, phase 0 start, 1 loop, 2 end.
+ * The drift logic (user's note, 2026-12-09): the animation follows the triggers, not the stick. It starts on any
+ * L or R press, even a light tap. Its side is chosen once, when it starts (the way the game says he is turning,
+ * else the trigger pressed), and stays for that whole drift however the stick moves. On release it plays the
+ * exit; a new press during the exit goes back into the loop from the pose shown at that moment (short cross-fade),
+ * on the same side. Only when an exit has finished can the next drift pick a new side. */
+static void drift_step(RunState* st, uint32_t state, int on, uint32_t flags, int trigger_side) {
     const float dt = 1.0f / 60.0f;
-    uint32_t side = state == 5 ? flags & 3u : 0u;
-    if (side == 3u) side = st->drift_side ? (uint32_t)st->drift_side : 1u;
-    if (side && (st->drift_side != (int)side || st->drift_phase == 2)) {
-        st->drift_side = (int)side;
+    on = on && state == 5 && !g_settings.shoes_plain_drift;
+    if (st->drift_xf < 1.0f) st->drift_xf = fminf(1.0f, st->drift_xf + 1.0f / 8.0f);
+    if (on && !st->drift_side) {
+        uint32_t turning = flags & 3u;
+        st->drift_side = turning == 1u ? 1 : turning == 2u ? 2 : trigger_side ? trigger_side : 1;
         st->drift_phase = 0;
         st->drift_t = 0;
-    } else if (!side && st->drift_side && st->drift_phase != 2) {
+        st->drift_xf = 1.0f;
+    } else if (on && st->drift_phase == 2) {
+        /* pressed again while leaving. Within the first fifth of a second, on the same side: the same drift goes
+         * on, back into its loop. Later, or with the other trigger: a fresh drift that picks its side anew. Either
+         * way it starts from the pose shown now (the exit clip runs well over half a second: waiting for its end
+         * made an opposite drift come out on the old side, PC test 2026-12-10). */
+        uint32_t turning = flags & 3u;
+        int fresh_side = turning == 1u ? 1 : turning == 2u ? 2 : trigger_side ? trigger_side : st->drift_side;
+        int resume = st->drift_t < 0.2f && (!trigger_side || trigger_side == st->drift_side);
+        drift_row(st, st->drift_from);
+        if (!resume) st->drift_side = fresh_side;
+        st->drift_phase = resume ? 1 : 0;
+        st->drift_t = 0;
+        st->drift_xf = 0.0f;
+    } else if (!on && st->drift_side && st->drift_phase != 2) {
+        drift_row(st, st->drift_from);
         st->drift_phase = 2;
         st->drift_t = 0;
+        st->drift_xf = 0.0f;
     } else if (st->drift_side) {
         st->drift_t += dt;
         int c = (st->drift_side - 1) * 3 + st->drift_phase;
@@ -709,6 +735,7 @@ static void drift_step(RunState* st, uint32_t state, uint32_t flags) {
             st->drift_t = fmodf(st->drift_t, drift_len(c));
         } else if (st->drift_phase == 2 && st->drift_t >= drift_len(c)) {
             st->drift_side = 0;
+            st->drift_xf = 1.0f;
         }
     }
     float target = 0.0f;
@@ -717,8 +744,33 @@ static void drift_step(RunState* st, uint32_t state, uint32_t flags) {
         target = st->drift_phase < 2 ? 1.0f : 1.0f - smooth01((st->drift_t - drift_len(c) * 0.6f) / (drift_len(c) * 0.4f));
     }
     st->drift_w += (target - st->drift_w) * (target > st->drift_w ? 0.35f : 0.25f);
+    {   /* SR_DRIFTLOG=1: one line per change of the drift's side or phase */
+        static int lg = -1, last = -1;
+        if (lg < 0) lg = getenv("SR_DRIFTLOG") != NULL;
+        int now = st->drift_side * 10 + st->drift_phase + (on ? 100 : 0);
+        if (lg && st == &g_run[0] && now != last) {
+            last = now;
+            rt_log("[drift] step %u: held %d, side %d, phase %d, state %u, turning flags %u, trigger side %d", ld32(STEP_COUNTER), on,
+                   st->drift_side, st->drift_phase, state, flags & 3u, trigger_side);
+        }
+    }
 }
+static void drift_row_raw(const RunState* st, float* out);
 static void drift_row(const RunState* st, float* out) {
+    drift_row_raw(st, out);
+    if (st->drift_xf >= 1.0f) return;
+    /* cross-fade from the pose shown when the phase changed by hand (release, or a press during the exit) */
+    float u = smooth01(st->drift_xf);
+    const float* a = st->drift_from;
+    for (int k = 0; k < 3; k++) out[k] = a[k] + (out[k] - a[k]) * u;
+    for (int q = 0; q < 8; q++) rr_q_slerp(out + 3 + 4 * q, a + 3 + 4 * q, out + 3 + 4 * q, u);
+    for (int v = 0; v < 10; v++) {
+        float* o = out + 35 + 3 * v;
+        for (int k = 0; k < 3; k++) o[k] = a[35 + 3 * v + k] + (o[k] - a[35 + 3 * v + k]) * u;
+        rr_norm3(o);
+    }
+}
+static void drift_row_raw(const RunState* st, float* out) {
     int c = (st->drift_side ? st->drift_side - 1 : 0) * 3 + (st->drift_side ? st->drift_phase : 2);
     int n = g_drift.n[c];
     float x = (st->drift_side ? st->drift_t : drift_len(c)) * g_drift.fps[c];
@@ -1441,11 +1493,12 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
     drift_load();
     /* the drift pose needs L or R held (any pressure), not only a turn: the game's left/right bits (+0xA28 0x1/0x2)
      * are also set by steering alone */
-    int drift_trigger = 0;
+    int drift_trigger = 0, drift_side_hint = 0;
     if (!sk->menu && sk->index >= 0 && sk->index < 4) {
         GcPad dp;
         input_get_pad((int)sk->index, &dp);
         drift_trigger = (dp.buttons & 0x60) != 0 || dp.trig_l > 10 || dp.trig_r > 10;
+        drift_side_hint = ((dp.buttons & 0x40) || dp.trig_l > 10) ? 1 : ((dp.buttons & 0x20) || dp.trig_r > 10) ? 2 : 0;
         /* L and R together = the tornado: the skate gear's own animation (user, 2026-12-10), not the drift pose */
         if (shoes && (((dp.buttons & 0x60) == 0x60) || (dp.trig_l > 10 && dp.trig_r > 10))) {
             native_skate_pose = 1;
@@ -1464,7 +1517,7 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
     }
     for (uint32_t s = 0; s < dsteps; s++) {
         air_step(st, rstate, anim, !shoes, ball_ok);
-        if (!sk->menu && g_drift.ok) drift_step(st, rstate, drift_trigger ? ld32(sk->racer + R_FLAGS) : 0u);
+        if (!sk->menu && g_drift.ok) drift_step(st, rstate, drift_trigger, ld32(sk->racer + R_FLAGS), drift_side_hint);
         st->skate_pose_w = native_skate_pose ? fminf(st->skate_pose_w + 0.20f, 1.0f) :
                                                fmaxf(st->skate_pose_w - 0.125f, 0.0f);
         st->sprint += (sprint_target - st->sprint) * 0.12f;

@@ -45,6 +45,7 @@ typedef struct Settings {
     int hide_connection; /* online races: 1 = no connection indicator (signal bars, ping, input delay); 0 = shown */
     int drop_reports;   /* races: save a short report when the frame rate drops (drop_report.c), on by default */
     int shoes_auto_accel; /* Sonic's Shoes: 1 = he runs on his own (classic Riders), 0 = the stick sets his pace */
+    int shoes_plain_drift; /* Sonic's Shoes: 1 = no custom drift animation (picture only; default 0 = shown) */
     char online_name[21]; /* chosen by the player; never a device/account name */
 } Settings;
 

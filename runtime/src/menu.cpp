@@ -733,6 +733,15 @@ void tab_gameplay() {
         settings_apply();
     note("Pick the Chaos Emerald for Sonic or, in offline races with this option enabled, Shadow.");
     heading("Sonic's Shoes");
+    {
+        int custom_drift = !g_settings.shoes_plain_drift;
+        if (check("Custom Drift Animation", &custom_drift,
+                  "On by default. Sonic's Shoes show their own drift animation while L or R is held. Off: he keeps "
+                  "running through the drift. Only the picture changes.")) {
+            g_settings.shoes_plain_drift = !custom_drift;
+            settings_apply();
+        }
+    }
     if (check("Auto Accelerate", &g_settings.shoes_auto_accel,
               "Off by default. Sonic's Shoes is Sonic's own gear: he runs on foot. Off: push the Control Stick up to "
               "run (further up = faster), let go to slow down, pull back to brake. On: he runs at full pace on his "
