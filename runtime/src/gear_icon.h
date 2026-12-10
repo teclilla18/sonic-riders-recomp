@@ -36,6 +36,9 @@ typedef struct {
     int width, height;
 } ShoesAura;
 
+const ShoesAura* gear_air_shoes(void);
+const float (*gear_air_jets(unsigned side))[3];
+
 /* Read static triangles and an embedded material from a self-contained GLB. */
 int gear_icon_load_boost_aura(const char* path, ShoesAura* aura);
 int gear_icon_render_shoe_glb(const char* path, const GearIconView* view, uint8_t* out, int w, int h);

@@ -501,7 +501,11 @@ static void sheet_preload(Cpu* c) {
     if (ve && sscanf(ve, "%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f", &view.yaw, &view.pitch, &view.roll, &view.cut, &view.dx,
                      &view.dz, &view.fill, &view.toe_in, &view.ox, &view.oy, &view.ink, &view.crease) >= 8)
         rt_log("[shoes] Player Entry picture view from SR_GEARICON_VIEW");
-    disc_picture(c, "PD00", &view, g_shadow_pic);
+    GearIconView air_view = view;
+    air_view.fill = 0.63f;
+    air_view.oy = 0.08f;
+    if (!gear_icon_render_shoe_glb("shadow-air-shoes.glb", &air_view, g_shadow_pic, PIC_W, PIC_H))
+        disc_picture(c, "PD00", &view, g_shadow_pic);
     // An enabled gear-only pack can supply the menu image model. The race
     // still uses the normal racer model and the icon falls back to it below.
     int mods_count(void);
@@ -818,7 +822,8 @@ static int shadow_pass_through(uint32_t racer) {
 }
 
 static int pass_through_racer(uint32_t racer) {
-    return shoes_racer_on(racer) || shadow_pass_through(racer);
+    const int air_shoes_boost = shadow_shoes_racer(racer) && (ld32(racer + R_ACTION) & BOOST_ACTIVE);
+    return shoes_racer_on(racer) || air_shoes_boost || shadow_pass_through(racer);
 }
 
 uint32_t shoes_attack_pass(uint32_t racer, uint32_t flag) {
@@ -850,7 +855,7 @@ uint32_t shoes_attack_entry(uint32_t racer, uint32_t victim, uint32_t entry) {
     }
     uint32_t v = (victim - GAME_PLAYERS) / GAME_PLAYER_SIZE;
     int shadow = shadow_pass_through(racer);
-    if (!shadow && !shoes_racer_on(racer)) {
+    if (!pass_through_racer(racer)) {
         if (knock_matches(v, victim, racer)) g_knock_victim[v] = 0;
         return entry;
     }

@@ -127,6 +127,7 @@ typedef struct {
     float p[3][3], n[3][3], uv[3][2];
     int tex;
     int side;
+    int cuff;
 } Tri;
 #define MAX_TRIS 16384
 typedef struct {
@@ -541,6 +542,7 @@ static int glb_shoe(const cgltf_data* glb, const cgltf_node* node, int side, Sce
         for (size_t i = 0; i < count; i += 3) {
             Tri* t = &sc->t[sc->n++];
             t->side = side;
+            t->cuff = p->material->name && !strcmp(p->material->name, "Air Shoe cuffs");
             t->tex = texture;
             for (size_t v = 0; v < 3; ++v) {
                 size_t ix = indices ? cgltf_accessor_read_index(indices, i+v) : i+v;
@@ -675,13 +677,11 @@ done:
     return ok;
 }
 
-int gear_icon_render_shoe_glb(const char* path, const GearIconView* view, uint8_t* out, int w, int h) {
+static int load_shoe_scene(const char* path, Scene* scene, Tex tex[MAX_TEX]) {
     unsigned char* bytes;
     cgltf_data* glb = load_embedded_glb(path, &bytes);
     if (!glb) return 0;
     Scene sc = {NULL, 0};
-    Tex tex[MAX_TEX] = {0};
-    int ok = 0;
     if (glb->nodes_count != 2) goto done;
 
     sc.t = malloc(sizeof(Tri) * MAX_TRIS);
@@ -696,13 +696,95 @@ int gear_icon_render_shoe_glb(const char* path, const GearIconView* view, uint8_
         sides |= 1u << side;
     }
 
-    memset(out, 0, (size_t)w * h * 4);
-    ok = render_scene(sc, view, 0, 1, tex, NULL, 0, out, w, h);
-    if (ok) rt_log("[gearicon] user GLB rendered: %d triangles", sc.n);
-done:
-    for (int k = 0; k < MAX_TEX; ++k) stbi_image_free(tex[k].px);
-    free(sc.t);
-    if (glb) cgltf_free(glb);
+    *scene = sc;
+    cgltf_free(glb);
     free(bytes);
+    return sides == 3;
+done:
+    free(sc.t);
+    cgltf_free(glb);
+    free(bytes);
+    return 0;
+}
+
+int gear_icon_render_shoe_glb(const char* path, const GearIconView* view, uint8_t* out, int w, int h) {
+    Scene scene;
+    Tex textures[MAX_TEX] = {0};
+    int ok = load_shoe_scene(path, &scene, textures);
+    if (ok) {
+        memset(out, 0, (size_t)w * h * 4);
+        ok = render_scene(scene, view, 0, 1, textures, NULL, 0, out, w, h);
+        if (ok) rt_log("[gearicon] user GLB rendered: %d triangles", scene.n);
+        free(scene.t);
+    }
+    for (int k = 0; k < MAX_TEX; ++k) stbi_image_free(textures[k].px);
     return ok;
+}
+
+static ShoesAura air_shoes[4];
+static float air_jet_positions[2][5][3];
+static int air_jets_ready;
+
+static void load_air_jets(void) {
+    FILE* file = fopen("shadow-air-shoes.rrjets", "rb");
+    if (!file) return;
+    char tag[4];
+    int ok = fread(tag, 1, 4, file) == 4 && !memcmp(tag, "AJT1", 4) &&
+             fread(air_jet_positions, sizeof air_jet_positions, 1, file) == 1 && fgetc(file) == EOF;
+    fclose(file);
+    for (unsigned side = 0; ok && side < 2; ++side)
+        for (unsigned jet = 0; ok && jet < 5; ++jet)
+            for (unsigned axis = 0; axis < 3; ++axis)
+                if (!isfinite(air_jet_positions[side][jet][axis]) ||
+                    fabsf(air_jet_positions[side][jet][axis]) > 2.0f) ok = 0;
+    air_jets_ready = ok;
+}
+
+const float (*gear_air_jets(unsigned side))[3] {
+    return air_jets_ready && side < 2 ? air_jet_positions[side] : NULL;
+}
+
+const ShoesAura* gear_air_shoes(void) {
+    static int loaded;
+    if (loaded) return loaded > 0 ? air_shoes : NULL;
+    loaded = -1;
+    Scene scene;
+    Tex textures[MAX_TEX] = {0};
+    if (!load_shoe_scene("shadow-air-shoes.glb", &scene, textures)) goto done;
+    int texture = scene.t[0].tex;
+    unsigned counts[4] = {0};
+    for (int i = 0; i < scene.n; ++i) {
+        if (scene.t[i].tex != texture) goto release_scene;
+        counts[scene.t[i].side + 2 * scene.t[i].cuff] += 3;
+    }
+    if (!counts[0] || !counts[1] || !counts[2] || !counts[3]) goto release_scene;
+    for (int part = 0; part < 4; ++part) {
+        ShoesAura* mesh = &air_shoes[part];
+        mesh->vertices = malloc(counts[part] * sizeof *mesh->vertices);
+        if (!mesh->vertices) goto release_scene;
+        mesh->width = textures[texture].w;
+        mesh->height = textures[texture].h;
+        mesh->rgba = textures[texture].px;
+    }
+    for (int i = 0; i < scene.n; ++i) {
+        const Tri* triangle = &scene.t[i];
+        ShoesAura* mesh = &air_shoes[triangle->side + 2 * triangle->cuff];
+        for (int v = 0; v < 3; ++v) {
+            ShoesAuraVertex* vertex = &mesh->vertices[mesh->count++];
+            memcpy(vertex->pos, triangle->p[v], sizeof vertex->pos);
+            memcpy(vertex->uv, triangle->uv[v], sizeof vertex->uv);
+        }
+    }
+    textures[texture].px = NULL; /* shared by both shoes */
+    load_air_jets();
+    loaded = 1;
+    rt_log("[shoes] replacement Air Shoes loaded (%u triangles)", scene.n);
+release_scene:
+    if (loaded < 0) {
+        for (int part = 0; part < 4; ++part) free(air_shoes[part].vertices);
+    }
+    free(scene.t);
+done:
+    for (int k = 0; k < MAX_TEX; ++k) stbi_image_free(textures[k].px);
+    return loaded > 0 ? air_shoes : NULL;
 }

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Shadow's Shoes is a separate offline gear for Shadow. The local development build has a native gear card, boardless skating, and separate boost presentation.
+- Shadow's Shoes is a separate offline gear for Shadow. The local development build has a native gear card, boardless skating, and separate boost presentation. The supplied Air Shoes and gold ankle cuffs are used for the card and in-race footwear. The confirmed card plays the shared race skating loop, and Shadow’s boost hits opponents while passing through them.
 
 ## v0.13.5 · Shoes and Shadow Everywhere (2026-12-07)
 

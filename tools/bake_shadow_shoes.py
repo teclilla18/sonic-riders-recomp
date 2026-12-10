@@ -62,7 +62,7 @@ def bake(args):
                       for parent, matrix in zip(parents, rest)]
     rest_rotation = [matrix.to_quaternion() for matrix in rest]
     target = target_rig(scene, parents, rest)
-    stream = bytearray(struct.pack("<4sIII", b"RSK1", signature, len(BONES), len(CLIPS)))
+    stream = bytearray(struct.pack("<4sIII", b"RSK2", signature, len(BONES), len(CLIPS)))
     stream.extend(sorted(BONES))
     for name in CLIPS:
         if args.clip and name != args.clip:
@@ -86,8 +86,10 @@ def bake(args):
         output.use_fake_user = True
         target.animation_data.action = output
         previous = {}
+        heights = []
         for frame in range(first, last + 1):
             scene.frame_set(frame)
+            heights.append((actor.matrix_world @ actor.pose.bones["Hips"].head).z)
             world = []
             for i, parent in enumerate(parents):
                 parent_rotation = world[parent] if parent >= 0 else Quaternion()
@@ -106,6 +108,16 @@ def bake(args):
                     target_bone.rotation_quaternion = local_rotation[i].inverted() @ rotation
                     target_bone.keyframe_insert("rotation_quaternion", frame=frame - first, group=target_bone.name)
                 world.append(parent_rotation @ rotation)
+        if name == "Normal Dash" and len(heights) > 1:
+            # Preserve periodic vertical motion; remove any vertical offset between the seam samples.
+            span = len(heights) - 1
+            drift = heights[-1] - heights[0]
+            body = [(h - drift * i / span) for i, h in enumerate(heights)]
+            center = sum(body[:-1]) / span
+            offsets = [1.18 * (h - center) for h in body]
+        else:
+            offsets = [0.0] * len(heights)
+        stream.extend(struct.pack(f"<{len(offsets)}f", *offsets))
         print(f"Baked {name} at {args.fps:g} fps, {last - first + 1} samples")
     args.out.write_bytes(stream)
     target.animation_data.action = bpy.data.actions["Riders - " + (args.clip or "Normal Dash")]

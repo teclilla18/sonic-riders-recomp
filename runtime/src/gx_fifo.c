@@ -273,6 +273,12 @@ static void load_bp(uint32_t v) {
 void gx_state_dirty(void);
 
 static void load_xf(uint32_t addr, const uint8_t* data, uint32_t n) {
+    if (addr == GX_XF_AIR_SHOE && n == 13) {
+        uint32_t matrix[12];
+        for (int i = 0; i < 12; ++i) matrix[i] = rd32(data + 4 * i);
+        gx_draw_air_shoe(matrix, rd32(data + 48));
+        return;
+    }
     if (addr == GX_XF_BOOST_AURA && n == 14) {
         uint32_t matrix[12];
         for (int i = 0; i < 12; i++) matrix[i] = rd32(data + 4 * i);
@@ -859,6 +865,18 @@ void gx_shadow_colors(uint32_t object) {
 void gx_entry_preview(unsigned active) {
     if (!active) gx_shadow_colors(0);
     gx_presentation_tag(GX_XR_ENTRY_PREVIEW, active);
+}
+
+void gx_air_shoe(const float* transform, unsigned side) {
+    uint8_t cmd[5 + 13 * 4] = {0x10, 0, 12, GX_XF_AIR_SHOE >> 8, GX_XF_AIR_SHOE & 255};
+    uint32_t words[13];
+    memcpy(words, transform, 12 * sizeof(uint32_t));
+    words[12] = side;
+    for (int i = 0; i < 13; ++i)
+        for (int b = 0; b < 4; ++b)
+            cmd[5 + 4 * i + b] = (uint8_t)(words[i] >> (24 - 8 * b));
+    pipe_flush();
+    gp_submit(cmd, sizeof cmd);
 }
 
 void gx_boost_aura(const float* transform, uint32_t step, unsigned racer, int gold) {

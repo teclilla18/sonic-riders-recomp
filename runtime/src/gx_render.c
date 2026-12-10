@@ -1147,7 +1147,7 @@ static void aura_mix(float out[3], const float a[3], const float b[3], float t) 
     for (int i = 0; i < 3; i++) out[i] = a[i] + (b[i] - a[i]) * t;
 }
 
-static void aura_submit(GxFrame* f, const uint32_t* transform, uint32_t first, int texture) {
+static void aura_submit(GxFrame* f, const uint32_t* transform, uint32_t first, int texture, int opaque) {
     /* Keep the guest viewport and depth. Restore the draw state after the effect. */
     uint32_t saved_bp[256], saved_xfr[128], saved_matrix[12];
     memcpy(saved_bp, g_gx.bp, sizeof saved_bp);
@@ -1174,6 +1174,10 @@ static void aura_submit(GxFrame* f, const uint32_t* transform, uint32_t first, i
         g_gx.bp[0xC0] = (1 << 19) | 0xF8AF;        /* texture RGB x vertex RGB */
         g_gx.bp[0xC1] = (1 << 19) | 0xF2F0;        /* texture alpha x vertex alpha */
     }
+    if (opaque) {
+        g_gx.bp[0x40] |= 1 << 4;  /* write depth for the textured mesh */
+        g_gx.bp[0x41] = (1 << 3) | (1 << 4);
+    }
     g_gx.xfm_dirty |= 1;
     g_gx.regs_dirty = 1;
     push_state();
@@ -1192,6 +1196,65 @@ static void aura_submit(GxFrame* f, const uint32_t* transform, uint32_t first, i
 }
 
 unsigned long long gx_frames_presented(void);
+
+static void draw_air_jets(const uint32_t* transform, unsigned side) {
+    const float (*jets)[3] = gear_air_jets(side);
+    if (!jets) return;
+    GxFrame* f = frame();
+    enum { VERTICES = 5 * 2 * 4, INDICES = 5 * 2 * 6 };
+    if (f->nverts + VERTICES > f->cap_verts) gx_decode_sync();
+    f->verts = grow(f->verts, &f->cap_verts, f->nverts + VERTICES, sizeof *f->verts);
+    f->idx = grow(f->idx, &f->cap_idx, f->nidx + INDICES, sizeof *f->idx);
+    uint32_t first = f->nidx;
+    AuraCtx context = {{0}, {1, 1, 1}, 1, f};
+    const float pulse = 0.88f + 0.12f * sinf((float)(gx_frames_presented() % 32) * 0.7f);
+    const float core[3] = {0.78f, 0.90f, 1.0f}, tail[3] = {1.0f, 0.44f, 0.13f};
+    for (int jet = 0; jet < 5; ++jet)
+        for (int plane = 0; plane < 2; ++plane) {
+            uint32_t first_vertex = f->nverts;
+            for (int v = 0; v < 4; ++v) {
+                float point[3];
+                memcpy(point, jets[jet], sizeof point);
+                float width = (v == 0 || v == 3 ? -1.0f : 1.0f) * (v < 2 ? 0.022f : 0.052f);
+                point[plane * 2] += width;
+                if (v >= 2) {
+                    point[1] -= 0.20f * pulse;
+                    point[2] -= 0.25f * pulse;
+                }
+                point[2] *= AURA_FWD; /* aura_put maps its own forward convention back to model Z */
+                aura_put(&context, point, v < 2 ? core : tail, v < 2 ? 0.7f : 0.0f);
+            }
+            aura_quad(&context, first_vertex);
+        }
+    aura_submit(f, transform, first, -1, 0);
+}
+
+void gx_draw_air_shoe(const uint32_t* transform, unsigned mode) {
+    const unsigned side = mode & 1u;
+    static int texture = -1;
+    const ShoesAura* shoes = gear_air_shoes();
+    if (!shoes || side >= 2) return;
+    const ShoesAura* mesh = &shoes[side + ((mode & 4u) >> 1)];
+    if (texture < 0) texture = gx_texture_from_rgba(mesh->width, mesh->height, mesh->rgba);
+    if (texture < 0) return;
+    GxFrame* f = frame();
+    if (f->nverts + mesh->count > f->cap_verts) gx_decode_sync();
+    f->verts = grow(f->verts, &f->cap_verts, f->nverts + mesh->count, sizeof *f->verts);
+    f->idx = grow(f->idx, &f->cap_idx, f->nidx + mesh->count, sizeof *f->idx);
+    uint32_t first = f->nidx;
+    for (uint32_t i = 0; i < mesh->count; ++i) {
+        const ShoesAuraVertex* point = &mesh->vertices[i];
+        f->idx[f->nidx++] = f->nverts;
+        GxVertex* vertex = &f->verts[f->nverts++];
+        memset(vertex, 0, sizeof *vertex);
+        memcpy(vertex->pos, point->pos, sizeof point->pos);
+        memcpy(vertex->tex[0], point->uv, sizeof point->uv);
+        for (int c = 0; c < 4; ++c) vertex->col[0][c] = 1.0f;
+    }
+    aura_submit(f, transform, first, texture, 1);
+    if ((mode & 6u) == 2u) draw_air_jets(transform, side);
+}
+
 /* The supplied boost shell, animated: two layers of the same shell shimmer out of phase, ripples run from the
  * nose to the tail, the brightness flickers, and a new boost opens with a short burst. step = game steps. */
 typedef struct {
@@ -1281,7 +1344,7 @@ static int draw_shoes_aura(const uint32_t* transform, uint32_t step, int gold) {
             vertex->col[0][3] = a < 0.0f ? 0.0f : a > 1.0f ? 1.0f : a;
         }
     }
-    aura_submit(f, transform, first, texture);
+    aura_submit(f, transform, first, texture, 0);
     return 1;
 }
 
@@ -1503,7 +1566,7 @@ void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer
         aura_quad(&a, v);
     }
 
-    aura_submit(f, transform, first, -1);
+    aura_submit(f, transform, first, -1, 0);
 }
 
 /* BP 0x52: copy the EFB (or a part) to an XFB or a texture, optionally clearing it */
