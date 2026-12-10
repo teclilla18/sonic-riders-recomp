@@ -18,6 +18,7 @@
 - Super Shadow: his Player Entry card is Shadow's own skating card with the gold fur, and his air tricks move from pose to pose like Shadow's on his skates.
 - A boost that passes through a rival (Sonic's Shoes, Shadow's Shoes, Super Shadow with flight) slows the rival at once.
 - One shared boost effect for Sonic's Shoes (blue), Super Sonic and Super Shadow (gold) and Shadow's Shoes (red and orange), when the local effect file is present; without it the earlier auras are used.
+- Sonic's Shoes and Shadow's Shoes no longer play the skate gear's rolling sound.
 - Both Shoes show the skate gear's own animation in turbulence and in a tornado (L and R together), and take the start stance in an air pit.
 - Riders Rebuilt mode: holding A to charge a jump keeps your speed for 0.45 seconds (was 0.75).
 - Hold to boost takes more air at higher levels: 25% more at level 2, 28% at level 3, 35% at levels 4 and 5.
