@@ -9,7 +9,7 @@ import subprocess
 import threading
 import time
 
-from net_route_2p import p1_online, p2_online
+from net_route_2p import p1_online, p2_online, press
 
 
 def verify_race_results(args, logs):
@@ -151,6 +151,8 @@ def race(args):
                 if args.riders_plus:
                     host = int(slot == 0)
                     settings += f"ring_cap_999={host}\nboost_hold=1\nring_replenish={host}\nsuper_flight={host}\nsuper_classic={host}\nauto_spin=1\n"
+                elif args.user_rules:  # the defaults most players race with: hold to boost, ring replenish, auto spin
+                    settings += "ring_cap_999=1\nboost_hold=1\nring_replenish=1\nauto_spin=1\n"
                 (out / "saves/settings.ini").write_text(settings)
                 recording = out / "race.srr"
                 recording.unlink(missing_ok=True)
@@ -158,6 +160,13 @@ def race(args):
                 route = p1_online() if slot == 0 else p2_online("")
                 # Stagger steering so each guest contributes a distinguishable input stream.
                 route = [entry for entry in route if int(entry.split(":")[0]) < 4300]
+                if args.track > 1:  # every player votes: move the cursor in panel order (1, 9, 2, 10, ... 8, 16), then A
+                    steps = (args.track - 1) * 2 if args.track <= 8 else (args.track - 9) * 2 + 1
+                    # voting opens when the host's A at 1720 opens Track Select (on every machine): move, then the next A votes
+                    route = [e for e in route if not (1730 <= int(e.split(":")[0]) < 1780 + 16 * steps + 30)]
+                    for i in range(steps):
+                        route += press(1780 + 16 * i, "RIGHT")
+                    route.sort(key=lambda e: int(e.split(":")[0]))
                 route += [f"{4300 + 25 * slot}:SY=100", f"{4400 + 25 * slot}:SX={60 - 35 * slot}",
                           f"{4480 + 25 * slot}:SX=0", f"{4600 + 25 * slot}:A", f"{4640 + 25 * slot}:-A"]
                 if args.finish:
@@ -171,6 +180,8 @@ def race(args):
                 else:
                     peer_ip = host_ip if linux else "127.0.0.1"
                 env = dict(common, SR_INPUT=",".join(route), SR_RECORD=wsl_path(recording) if linux else str(recording))
+                if args.desync_at and slot + 1 == args.desync_seat:  # one machine's memory changed: a forced desync
+                    env["SR_NET_TEST_DESYNC"] = str(args.desync_at)
                 if args.riders_plus:
                     env["SR_LEVELLOG"] = "1"
                     env["SR_POKEAT"] = ",".join(
@@ -297,6 +308,10 @@ if __name__ == "__main__":
                              "203.0.113.7 makes the joiner find the host through the same-house probe)")
     parser.add_argument("--code-format", choices=("old", "new"), default="old", help="inet mode: invite code format")
     parser.add_argument("--frames", type=int, default=5400)
+    parser.add_argument("--track", type=int, default=1, help="vote for this track (1-16, the vote panel's numbering)")
+    parser.add_argument("--desync-at", type=int, default=0, help="change a byte of one seat's game memory at this frame")
+    parser.add_argument("--desync-seat", type=int, default=2, help="the seat --desync-at changes")
+    parser.add_argument("--user-rules", action="store_true", help="hold to boost, ring replenish and auto spin on for every player")
     parser.add_argument("--riders-plus", action="store_true", help="test host rules and each seat crossing 140 and 200 rings")
     parser.add_argument("--finish", action="store_true", help="require every racer to finish within --frames")
     parser.add_argument("--mixed", action="store_true", help="different window ratios and picture rates")

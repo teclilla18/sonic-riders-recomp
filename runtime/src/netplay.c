@@ -240,6 +240,39 @@ static uint32_t g_in_f[MAXP][RING];   /* which frame each slot holds (0: none) *
 static uint32_t g_local_upto;         /* our own inputs are decided up to this frame */
 static uint32_t g_sum_upto;           /* our checksums are known up to this frame */
 static uint32_t g_sum_mine[RING], g_sum_mine_f[RING];
+/* Desync detail: a hash of every 4 KiB page of the checked block, per frame (same frames as g_sum_mine). A desync
+ * message carries the low 16 bits of the sender's pages for that frame (524 bytes: the relay passes up to 1024;
+ * older builds read only the first 12 bytes), so the machine
+ * told about it logs which pages differ, and both log their own pages. */
+#define NPAGES 256
+static uint32_t g_page_next[NPAGES], g_pages[RING][NPAGES];
+static void page_hashes(uint32_t blk, uint32_t* out) {
+    const uint64_t* q = (const uint64_t*)(mem_phys(0) + ((size_t)blk << 20));
+    for (int pg = 0; pg < NPAGES; pg++, q += 4096 / 8) {
+        uint64_t h = 0xCBF29CE484222325ull;
+        for (int i = 0; i < 4096 / 8; i++) h = (h ^ q[i]) * 0x100000001B3ull;
+        out[pg] = (uint32_t)(h ^ (h >> 32));
+    }
+}
+static void log_pages(uint32_t f, const uint32_t* pg, const char* whose) {
+    rt_log("[net] desync detail: %s page hashes of block %u (%08X-%08X) at frame %u:", whose, f % NBLOCKS,
+           0x80000000u + (f % NBLOCKS) * 0x100000u, 0x80000000u + (f % NBLOCKS) * 0x100000u + 0xFFFFFu, f);
+    for (int row = 0; row < NPAGES; row += 16) {
+        char line[200]; int n = 0;
+        for (int i = row; i < row + 16; i++) n += snprintf(line + n, sizeof line - (size_t)n, " %08X", pg[i]);
+        rt_log("[net]   %02X:%s", row, line);
+    }
+}
+static void compare_pages(uint32_t f, const uint32_t* mine, const uint8_t* theirs, int who) {
+    char line[400]; int n = 0, bad = 0;
+    for (int i = 0; i < NPAGES; i++) {
+        uint32_t t = (uint32_t)theirs[i * 2] | (uint32_t)theirs[i * 2 + 1] << 8;
+        if (t == (mine[i] & 0xFFFFu)) continue;
+        if (bad++ < 24 && n < (int)sizeof line - 12) n += snprintf(line + n, sizeof line - (size_t)n, " %08X", 0x80000000u + (f % NBLOCKS) * 0x100000u + (uint32_t)i * 4096u);
+    }
+    rt_log("[net] desync detail: %d of %d pages (4 KiB) differ from player %d at frame %u:%s%s", bad, NPAGES, who + 1, f,
+           bad ? line : " none: this machine matches that player here, so the difference is on another player's machine", bad > 24 ? " ..." : "");
+}
 static unsigned g_sums_compared;
 static uint64_t g_last_send_ns;
 
@@ -443,10 +476,18 @@ static void net_end(int why, uint32_t frame, const char* log_text, const char* b
         snprintf(report,sizeof report,"%s\nPlease report it with sonicriders.log from each machine.",banner);
         overlay_set_banner(report);
     } else overlay_set_banner(banner);
-    uint8_t b[12] = {'S', 'R', M_BYE, (uint8_t)g_me, (uint8_t)why};  /* tell the other machine why */
+    uint8_t b[12 + NPAGES * 2] = {'S', 'R', M_BYE, (uint8_t)g_me, (uint8_t)why};  /* tell the other machine why */
     put32(b + 8, frame);
+    size_t len = 12;
+    if (why == BYE_DESYNC && g_sum_mine_f[frame % RING] == frame) {  /* + our page hashes (b[5] = 1) */
+        const uint32_t* pg = g_pages[frame % RING];
+        log_pages(frame, pg, "this machine's");
+        b[5] = 1;
+        for (int i = 0; i < NPAGES; i++) { b[12 + i * 2] = (uint8_t)pg[i]; b[13 + i * 2] = (uint8_t)(pg[i] >> 8); }
+        len = sizeof b;
+    }
     for (int i = 0; i < 3 && g_sock != SOCK_BAD; i++)
-        for (int p = g_is_host; p < (g_is_host ? g_players : 1); p++) if (!g_gone[p]) send_peer(p, b, sizeof b);
+        for (int p = g_is_host; p < (g_is_host ? g_players : 1); p++) if (!g_gone[p]) send_peer(p, b, (int)len);
 }
 
 static void sum_check(int p, uint32_t f) {
@@ -697,7 +738,11 @@ static void net_handle(const uint8_t* m, int len, const struct sockaddr_in* from
         if (len < 12 || m[3] != p) return;
         if (m[4] == BYE_DESYNC) {
             char t[160], b[200];
-            snprintf(t, sizeof t, "DESYNC at frame %u (found by the other machine)", get32(m + 8));
+            snprintf(t, sizeof t, "DESYNC at frame %u (found by the other machine): memory block %u", get32(m + 8), get32(m + 8) % NBLOCKS);
+            {   uint32_t f = get32(m + 8);
+                if (len >= 12 + NPAGES * 2 && m[5] == 1 && g_sum_mine_f[f % RING] == f && !g_net_ended)
+                    compare_pages(f, g_pages[f % RING], m + 12, p);
+            }
             snprintf(b, sizeof b, "Desync: the two games no longer match (frame %u).\nThe online session has ended.", get32(m + 8));
             net_end(BYE_DESYNC, get32(m + 8), t, b);
         } else if (!drop_seat(p, "left")) {
@@ -1360,6 +1405,7 @@ void netplay_frame_start(void) {
         }
     }
     g_sum_next = ram_block_hash((g_frame + 1) % NBLOCKS);
+    if (g_net) page_hashes((g_frame + 1) % NBLOCKS, g_page_next);
 }
 
 /* Online rules (user, 2026-11-14: "similar rules to Mario Kart"), applied to the controllers of the next frame on
@@ -1527,6 +1573,7 @@ void netplay_latch(GcPad* pads) {
     } else if (g_net) {
         g_sum_mine[f % RING] = sum;
         g_sum_mine_f[f % RING] = f;
+        memcpy(g_pages[f % RING], g_page_next, sizeof g_page_next);
         g_sum_upto = f;  /* net_frame sends it */
         for (int p = g_is_host; p < (g_is_host ? g_players : 1); p++) sum_check(p, f);
         net_frame(pads);
