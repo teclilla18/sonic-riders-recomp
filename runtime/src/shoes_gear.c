@@ -891,7 +891,38 @@ void shoes_state_probe(uint32_t racer, uint32_t state, uint32_t lr) {
     if (g_atk_frames && racer == g_atk_victim) rt_log("[atklog] set-state %08X -> %u from %08X (now %u)", racer, state, lr, ld8(racer + 0x1034));
 }
 
+/* SR_HITTEST=<steps after GO> (test aid, off by default; the only place here that moves a racer): at that step
+ * player 1 is put 0.6 units from the nearest other racer, on the line towards it, so a scripted boost meets a
+ * rival for certain. Used with SR_ATKLOG=1 to check the knockdown of a pass-through boost. */
+static void hit_test_aim(void) {
+    static int at = -2, since;
+    if (at == -2) { const char* e = getenv("SR_HITTEST"); at = e ? atoi(e) : -1; }
+    if (at < 0 || !shoes_race_started() || since++ != at) return;
+    uint32_t me = GAME_PLAYERS, best = 0;
+    float mine[3], best_d = 1e30f, to[3] = {0, 0, 0};
+    for (int k = 0; k < 3; k++) mine[k] = ldf32(me + 0x1E4u + 4u * (uint32_t)k);
+    for (uint32_t r = 1; r < 8; r++) {
+        uint32_t other = GAME_PLAYERS + r * GAME_PLAYER_SIZE;
+        float d[3], d2 = 0;
+        for (int k = 0; k < 3; k++) { d[k] = ldf32(other + 0x1E4u + 4u * (uint32_t)k) - mine[k]; d2 += d[k] * d[k]; }
+        if (!(d2 > 0.01f) || d2 >= best_d) continue;
+        best_d = d2; best = other;
+        memcpy(to, d, sizeof to);
+    }
+    if (!best) return;
+    float len = sqrtf(best_d);
+    for (int k = 0; k < 3; k++) {
+        float v = mine[k] + to[k] * (len > 0.6f ? (len - 0.6f) / len : 0.0f);
+        uint32_t u;
+        memcpy(&u, &v, 4);
+        st32(me + 0x1E4u + 4u * (uint32_t)k, u);
+    }
+    rt_log("[atklog] hit test: player 1 moved %.1f units towards racer %08X (state %u)", len > 0.6f ? len - 0.6f : 0.0f, best,
+           ld8(best + 0x1034));
+}
+
 void shoes_attack_trace(void) {  /* SR_ATKLOG: the rival's state for 1.5 s after the hit */
+    hit_test_aim();
     if (!g_atk_frames) return;
     g_atk_frames--;
     if (g_atk_frames % 2 == 0)

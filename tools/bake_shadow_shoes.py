@@ -1,4 +1,5 @@
 """Bake supplied Blender actions for the native Shadow skate skeleton."""
+import json
 import argparse
 import math
 from pathlib import Path
@@ -13,13 +14,17 @@ from blender_rrmot import load_skeleton
 
 CLIPS = ("Idle", "Normal Dash", "Ground Boost", "Ground Boost Left", "Ground Boost Right",
          "Boost Brake", "Boost Brake Exit", "Normal Fall", "Aerial Boost",
-         "SA2 Run", "SA2 Dash Left", "SA2 Dash Right")
+         "SA2 Run", "SA2 Dash Left", "SA2 Dash Right", "Modern Dash")
+# "Normal Dash" (clip 1) holds Anonymaus's SA2 dash when --sa2-dash is given; "Modern Dash" (clip 12) is always the
+# user's own Shadow Generations-style skating from Animations/Normal Dash.blend (user, 2026-12-09).
+SOURCE_FILE = {"Modern Dash": "Normal Dash"}
 # Anonymaus's SA2-style skating clips (imported from PXD by the private importer), by clip name
 SA2 = {"Normal Dash": "sa2_dash", "SA2 Run": "sa2_run", "SA2 Dash Left": "sa2_dash_l", "SA2 Dash Right": "sa2_dash_r"}
 # Ground clips turned back to face the racing direction: their mean body yaw (hips and shoulders) is removed, so a
 # directional clip leans and turns the head without pivoting the whole body sideways (user, 2026-12-09).
+DUMP = ("Normal Dash", "SA2 Run", "Modern Dash")  # skating loops traced by --dump
 FACE_FORWARD = {"Normal Dash", "Ground Boost", "Ground Boost Left", "Ground Boost Right",
-                "SA2 Run", "SA2 Dash Left", "SA2 Dash Right"}
+                "SA2 Run", "SA2 Dash Left", "SA2 Dash Right", "Modern Dash"}
 BONES = {4: "Hips", 6: "Spine", 7: "Spine1", 8: "Neck", 9: "Head"}
 for arm, leg, side in ((30, 60, "_L"), (40, 65, "_R")):
     for start, names in ((arm, ("Shoulder", "UpperArm", "ForeArm", "Hand")),
@@ -81,6 +86,7 @@ def bake(args):
                       for parent, matrix in zip(parents, rest)]
     rest_rotation = [matrix.to_quaternion() for matrix in rest]
     target = target_rig(scene, parents, rest)
+    dump = {}
     stream = bytearray(struct.pack("<4sIII", b"RSK2", signature, len(BONES), len(CLIPS)))
     stream.extend(sorted(BONES))
     for name in CLIPS:
@@ -91,7 +97,7 @@ def bake(args):
         if actor == sa2:
             action = sa2_actions[name]
         else:
-            with bpy.data.libraries.load(str(args.actions / (name + ".blend"))) as (available, selected):
+            with bpy.data.libraries.load(str(args.actions / (SOURCE_FILE.get(name, name) + ".blend"))) as (available, selected):
                 if len(available.actions) != 1:
                     raise ValueError(f"{name}: expected a single animation")
                 selected.actions = available.actions
@@ -117,8 +123,15 @@ def bake(args):
         target.animation_data.action = output
         previous = {}
         heights = []
+        traced = dump.setdefault(name, []) if name in DUMP else None
         for frame in range(first, last + 1):
             scene.frame_set(frame)
+            if traced is not None:  # source joints for the comparison previews (x right, y up, z forward after AXES)
+                row = {}
+                for bone_name in set(BONES.values()):
+                    point = AXES @ facing @ (actor.matrix_world @ actor.pose.bones[bone_name].head)
+                    row[bone_name] = [round(v, 5) for v in point]
+                traced.append(row)
             heights.append((actor.matrix_world @ actor.pose.bones["Hips"].head).z)
             world = []
             for i, parent in enumerate(parents):
@@ -138,7 +151,7 @@ def bake(args):
                     target_bone.rotation_quaternion = local_rotation[i].inverted() @ rotation
                     target_bone.keyframe_insert("rotation_quaternion", frame=frame - first, group=target_bone.name)
                 world.append(parent_rotation @ rotation)
-        if name in ("Normal Dash", "SA2 Run") and len(heights) > 1:
+        if name in ("Normal Dash", "SA2 Run", "Modern Dash") and len(heights) > 1:
             # Preserve periodic vertical motion; remove any vertical offset between the seam samples.
             span = len(heights) - 1
             drift = heights[-1] - heights[0]
@@ -150,6 +163,8 @@ def bake(args):
         stream.extend(struct.pack(f"<{len(offsets)}f", *offsets))
         print(f"Baked {name} at {args.fps:g} fps, {last - first + 1} samples")
     args.out.write_bytes(stream)
+    if args.dump:
+        args.dump.write_text(json.dumps(dump))
     target.animation_data.action = bpy.data.actions["Riders - " + (args.clip or "Normal Dash")]
     source.animation_data.action = None
     for obj in scene.objects:
@@ -168,6 +183,7 @@ if __name__ == "__main__":
         parser.add_argument("--" + name, type=Path, required=True)
     for name in ("sa2-dash", "sa2-run", "sa2-dash-l", "sa2-dash-r"):
         parser.add_argument("--" + name, type=Path)
+    parser.add_argument("--dump", type=Path, help="write the source joints of the skating loops (comparison previews)")
     parser.add_argument("--clip", choices=CLIPS)
     parser.add_argument("--fps", type=float, default=60)
     bake(parser.parse_args(sys.argv[sys.argv.index("--") + 1:]))
