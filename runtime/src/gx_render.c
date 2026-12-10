@@ -806,22 +806,55 @@ static void wide_anchor(GxFrame* f, uint32_t v0, uint32_t count) {
      * At the edges the letters left of the dead zone went left and the others right, tearing subtitles
      * and dialog lines apart; the whole run of letters is anchored by the middle of the line instead */
     if ((fl & GX_WIDE_HUD_EDGES) && code != GX_ANCHOR_STRETCH) {
-        static struct { GxFrame* f; unsigned long long frame; uint32_t v0, vend; float lo, hi, y0, y1; } run;
+        /* A paragraph: the next line of a left-aligned block starts right after the last one, at the same left
+         * edge, on another row. Its lines are anchored together by the middle of the whole block: alone, a short
+         * last line ("the track.", "OK?" in the pause menu's Retry question, #53) lay left of the dead zone and
+         * went to the screen's left edge, out of its box. */
+        static struct { GxFrame* f; unsigned long long frame; uint32_t v0, vend, pv0; float lo, hi, y0, y1, start, plo, phi; } run;
         float h = yhi - ylo, gap = lo - run.hi;
         int narrow = hi - lo < ANCHOR_LETTER_W && h > 0.0f;
-        if (narrow && run.f == f && run.frame == g_frames && run.vend == v0 && fabsf(ylo - run.y0) < 0.25f * h &&
-            fabsf(yhi - run.y1) < 0.25f * h && gap > -0.02f && gap < ANCHOR_LETTER_GAP) {
+        int follows = narrow && run.f == f && run.frame == g_frames && run.vend == v0;
+        int in_text = 0;
+        if (follows && fabsf(ylo - run.y0) < 0.25f * h && fabsf(yhi - run.y1) < 0.25f * h && gap > -0.02f &&
+            gap < ANCHOR_LETTER_GAP) {
+            in_text = 1;
             if (lo < run.lo) run.lo = lo;
             if (hi > run.hi) run.hi = hi;
+            if (hi > run.phi) run.phi = hi;
             run.vend = v0 + count;
-            float mid = 0.5f * (run.lo + run.hi);
+            float mid = 0.5f * (run.plo + run.phi);
             code = mid < -ANCHOR_DEAD_ZONE ? GX_ANCHOR_LEFT : mid > ANCHOR_DEAD_ZONE ? GX_ANCHOR_RIGHT : GX_ANCHOR_MIDDLE;
-            for (uint32_t i = run.v0; i < v0; i++) f->verts[i].nrm[3] = (float)code;
-        } else if (narrow) {
-            run.f = f; run.frame = g_frames; run.v0 = v0; run.vend = v0 + count;
+            for (uint32_t i = run.pv0; i < v0; i++) f->verts[i].nrm[3] = (float)code;
+        } else if (follows && fabsf(lo - run.start) < 0.03f && fabsf(ylo - run.y0) >= 0.5f * h &&
+                   fabsf(h - (run.y1 - run.y0)) < 0.25f * h) {
+            in_text = 1;
+            run.v0 = v0; run.vend = v0 + count;  /* the paragraph's next line */
             run.lo = lo; run.hi = hi; run.y0 = ylo; run.y1 = yhi;
+            if (hi > run.phi) run.phi = hi;
+            float mid = 0.5f * (run.plo + run.phi);
+            code = mid < -ANCHOR_DEAD_ZONE ? GX_ANCHOR_LEFT : mid > ANCHOR_DEAD_ZONE ? GX_ANCHOR_RIGHT : GX_ANCHOR_MIDDLE;
+            for (uint32_t i = run.pv0; i < v0; i++) f->verts[i].nrm[3] = (float)code;
+        } else if (narrow) {
+            run.f = f; run.frame = g_frames; run.v0 = run.pv0 = v0; run.vend = v0 + count;
+            run.lo = run.start = run.plo = lo; run.hi = run.phi = hi; run.y0 = ylo; run.y1 = yhi;
         } else
             run.f = NULL;
+        /* A strip: a piece drawn right after another at the same height, edge to edge (the pause box's header and
+         * its slanted corner, #53: the corner alone lay just right of the dead zone and flew to the screen's
+         * right edge). The pieces are anchored together by the middle of the whole strip. */
+        static struct { GxFrame* f; unsigned long long frame; uint32_t v0, vend; float lo, hi, y0, y1; } strip;
+        if (!in_text && strip.f == f && strip.frame == g_frames && strip.vend == v0 && fabsf(ylo - strip.y0) < 0.005f &&
+            fabsf(yhi - strip.y1) < 0.005f && (fabsf(lo - strip.hi) < 0.01f || fabsf(hi - strip.lo) < 0.01f)) {
+            if (lo < strip.lo) strip.lo = lo;
+            if (hi > strip.hi) strip.hi = hi;
+            strip.vend = v0 + count;
+            float mid = 0.5f * (strip.lo + strip.hi);
+            code = mid < -ANCHOR_DEAD_ZONE ? GX_ANCHOR_LEFT : mid > ANCHOR_DEAD_ZONE ? GX_ANCHOR_RIGHT : GX_ANCHOR_MIDDLE;
+            for (uint32_t i = strip.v0; i < v0; i++) f->verts[i].nrm[3] = (float)code;
+        } else {
+            strip.f = f; strip.frame = g_frames; strip.v0 = v0; strip.vend = v0 + count;
+            strip.lo = lo; strip.hi = hi; strip.y0 = ylo; strip.y1 = yhi;
+        }
     }
     Anchored* me = &g_anch[g_nanch++];
     if (anchor_log())

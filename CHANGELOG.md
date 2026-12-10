@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fit to screen: the pause menu's Retry and Quit questions keep all their text inside the box, and the pause box's top right corner is drawn in its place (#53).
+
 - Online: Sonic's Shoes, Shadow's Shoes and Super Shadow can be used in online races (online version 21: everyone needs this version). Online, Sonic's Shoes accelerate by themselves and the Player Entry card shows a stand-in picture and name.
 - Running Sonic: new walking, running, dashing, idle and boost animations that follow his real speed, with a lean when steering. The confirmed Player Entry card shows the same dash.
 - Running Sonic: his own jump, fall and aerial boost poses in the air, and a short landing when he touches down.
