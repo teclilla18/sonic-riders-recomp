@@ -14,7 +14,8 @@
  * is one voice and one "tail" (the previous instance fading out), so a new boost right after another never stacks
  * two full sounds: the old one is gone within 60 ms while the new rise starts. A pause (the game step stands still)
  * and the end of the race fade it out as well; after a pause a boost that is still on comes back in its loop.
- * SR_BOOSTSFX=off disables it, SR_BOOSTSFX_LOG=1 logs starts and ends. */
+ * SR_BOOSTSFX=off disables it, SR_BOOSTSFX_LOG=1 logs starts and ends, SR_BOOSTSFX_TEST=<from>:<to> holds player 1's
+ * sound on for those game steps (tests of the loop). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -114,6 +115,11 @@ int boost_sfx_mix(int16_t* lr, unsigned frames, float volume) {
     for (int i = 0; i < 8; i++) {
         uint32_t racer = GAME_PLAYERS + (uint32_t)i * GAME_PLAYER_SIZE;
         int boost = running && mine(i) && (ld32(racer + R_FLAGS) & F_BOOST) != 0;
+        {   /* SR_BOOSTSFX_TEST=<from step>:<to step> (tests): player 1's sound plays as if boosting for those steps */
+            static int t0 = -1, t1;
+            if (t0 < 0) { const char* e = getenv("SR_BOOSTSFX_TEST"); t0 = 0; if (e) sscanf(e, "%d:%d", &t0, &t1); }
+            if (t0 && i == 0 && running && step >= (uint32_t)t0 && step < (uint32_t)t1) boost = 1;
+        }
         Voice* v = &g_v[i].now;
         const int flag = (ld32(racer + R_FLAGS) & F_BOOST) != 0;
         if (boost && !g_v[i].boosting) {

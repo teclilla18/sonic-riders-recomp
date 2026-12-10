@@ -42,8 +42,10 @@ def resample(x, sr, to):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("source"); ap.add_argument("out")
-    ap.add_argument("--hold", type=float, default=4.4, help="seconds: the rise plays to here, then the pitch holds")
-    ap.add_argument("--steady", type=float, nargs=2, default=[2.2, 5.0], help="seconds: the stretch of even loudness")
+    ap.add_argument("--hold", type=float, default=5.1,
+                    help="seconds: the rise plays to here unchanged, then its pitch holds (the source's top pitch at full "
+                         "loudness; after it the source fades out)")
+    ap.add_argument("--steady", type=float, nargs=2, default=[2.2, 5.1], help="seconds: the stretch of even loudness")
     ap.add_argument("--fade", type=float, default=0.35, help="seconds: loop cross-fade")
     ap.add_argument("--join", type=float, default=0.25, help="seconds: cross-fade from the rise into the texture")
     ap.add_argument("--rate", type=int, default=32000)
