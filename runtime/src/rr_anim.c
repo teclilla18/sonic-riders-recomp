@@ -1486,8 +1486,17 @@ static void build_pose(int ri) {
             memset(g_pose.s[70], 0, sizeof g_pose.s[70]);  /* the skate rig's auxiliary attack mesh */
         if (!skates && (shadow_board_hidden(sk.racer) || shadow_shoes_racer(sk.racer))) hide_shadow_board(&g_pose, n);
     } else {
-        rr_run_apply(&sk, &g_pose);
-        if (shoes_racer_on(sk.racer) && ld8(sk.racer + GAME_RACER_CHARACTER) == 0) { sonic_clip_pose(&sk, &g_pose); sonic_air_pose(&sk, &g_pose); }
+        /* Sonic's Shoes, a boost at Lv. 2 on the ground: the game's own animation for it, his spin ball, is shown as
+         * it is (user, 2026-12-10: "use his default spinball animation that he does when boosting at level 2").
+         * Level byte +0x102E: 1 = Lv. 2. SR_SONICANIM=noball: our boost run at every level (comparison). */
+        static int noball = -1;
+        if (noball < 0) { const char* e = getenv("SR_SONICANIM"); noball = e && !strcmp(e, "noball"); }
+        int own_ball = !noball && shoes_racer_on(sk.racer) && ld8(sk.racer + GAME_RACER_CHARACTER) == 0 &&
+                       ld8(sk.racer + 0x102Eu) == 1 && ld8(sk.racer + 0x1034u) == 5 && (ld32(sk.racer + 0xA28u) & 0x400u);
+        if (!own_ball) {
+            rr_run_apply(&sk, &g_pose);
+            if (shoes_racer_on(sk.racer) && ld8(sk.racer + GAME_RACER_CHARACTER) == 0) { sonic_clip_pose(&sk, &g_pose); sonic_air_pose(&sk, &g_pose); }
+        }
     }
     rr_pose_apply(ri, &g_pose.t[0][0], &g_pose.q[0][0], &g_pose.s[0][0], n, g_nodes.parent);
     {   /* diagnostics (render only). SR_RRANIM_HIDE=<node>: that node's subtree drawn at zero size (what stays was drawn
