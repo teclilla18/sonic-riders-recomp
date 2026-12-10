@@ -177,7 +177,7 @@ static unsigned g_draw_lo, g_draw_hi = ~0u;
 static int g_one_pipe;
 static unsigned g_fr_binds, g_binds_sum;  /* GX pipeline switches this frame, and summed for the report */
 static uint64_t g_last_gpu_ns;  /* the last measured frame's GPU time (for the [hitch] line) */
-#ifdef __SWITCH2__
+#if defined(__SWITCH2__) || defined(__ANDROID__)  /* the frame pacer needs it to know when 60 fits again */
 double platform_gpu_frame_ms(void) { return g_last_gpu_ns ? (double)g_last_gpu_ns / 1e6 : -1.0; }
 #endif
 

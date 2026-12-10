@@ -520,7 +520,9 @@ void rt_thread_start(int (*fn)(void*), void* arg) {
 }
 #endif
 
+#ifndef __ANDROID__  /* Android: render_vk.c measures it */
 double platform_gpu_frame_ms(void) { return -1.0; }  /* not measured by the GL renderer */
+#endif
 #ifdef __ANDROID__
 /* Android (#14: 50-150 ms game-thread stalls on an Adreno 810 phone, even on the title): the scheduler may park
  * a thread on a little core or behind other work. The threads the runtime pins (game 0, render 1, GP / devices 2,
