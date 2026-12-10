@@ -1594,6 +1594,23 @@ constexpr int kNHome = (int)(sizeof kHomeOrder / sizeof kHomeOrder[0]);
 #define BTN_QUIT "X"
 #endif
 
+/* what the game's X button is on this device (the quit shortcut), for the footer */
+const char* quit_button_name() {
+#if defined(__SWITCH__)
+    return BTN_QUIT;
+#else
+    static char name[48];
+    const char *gc, *key, *pad;
+    if (!input_map_row(2, &gc, &key, &pad)) return BTN_QUIT;  /* row 2 = X */
+#if defined(SR_PHONE)
+    snprintf(name, sizeof name, "%s", pad);
+#else
+    snprintf(name, sizeof name, "%s / %s", pad, key);
+#endif
+    return name;
+#endif
+}
+
 /* a Home row: label left, value right */
 bool row(const char* label, const char* value, const char* tip = nullptr, bool focus = false) {
     return base_row(label, value, kAccent, tip, 0, 22.0f, focus);
@@ -1788,7 +1805,7 @@ void settings_window() {
 #if !(defined(__SWITCH__) && !defined(__SWITCH2__))
         if (!g_quit_popup) {
             ImGui::SameLine(0, 22);
-            ImGui::TextColored(kAccent, BTN_QUIT);
+            ImGui::TextColored(kAccent, "%s", quit_button_name());
             ImGui::SameLine(0, 6);
             ImGui::TextUnformatted("Quit");
         }
@@ -2624,9 +2641,10 @@ int overlay_input(unsigned held) {
         return 1;
     }
 #if !(defined(__SWITCH__) && !defined(__SWITCH2__))
-    /* X: straight to the quit confirmation, from Home or any page (user, 2026-12-10). Not while a code pad or
-     * another dialog is open, or while typing (X is the erase key there). */
-    if ((pressed & OV_CHAT_BACKSPACE) && !g_quit_popup && !overlay_text_typing() &&
+    /* The game's X button (the GameCube X, wherever the player has it on this device): straight to the quit
+     * confirmation, from Home or any page (user, 2026-12-10). Not while a code pad or another dialog is open, or
+     * while typing. */
+    if ((pressed & OV_GAME_X) && !g_quit_popup && !overlay_text_typing() &&
         !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId)) {
         g_page = -1;
         g_quit_popup = true;

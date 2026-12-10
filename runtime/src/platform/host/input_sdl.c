@@ -322,7 +322,6 @@ void input_pump(void) {
         if (k[SDL_SCANCODE_ESCAPE] || (letters && k[SDL_SCANCODE_K])) ov |= OV_BACK;
         if ((letters && k[SDL_SCANCODE_Q]) || k[SDL_SCANCODE_PAGEUP]) ov |= OV_TAB_L;
         if ((letters && k[SDL_SCANCODE_E]) || k[SDL_SCANCODE_PAGEDOWN]) ov |= OV_TAB_R;
-        if (letters && k[SDL_SCANCODE_X]) ov |= OV_CHAT_BACKSPACE;  /* X: the quit shortcut in the menu */
     }
     if (g_ctl[0]) {
         static const struct { SDL_GameControllerButton b; unsigned m; } om[] = {
@@ -351,6 +350,8 @@ void input_pump(void) {
      * switch tabs too, like L / R / ZL / ZR on the Switch */
     if ((g_ctl[0] && pad_mapped_down(g_ctl[0], IN_L)) || (k && key_down(k, IN_L))) ov |= OV_TAB_L;
     if ((g_ctl[0] && pad_mapped_down(g_ctl[0], IN_R)) || (k && key_down(k, IN_R))) ov |= OV_TAB_R;
+    /* the game's X (GameCube X) as mapped: the menu's quit shortcut */
+    if ((g_ctl[0] && pad_mapped_down(g_ctl[0], IN_X)) || (k && key_down(k, IN_X))) ov |= OV_GAME_X;
     /* the first input changes go to the log (bug reports: does a controller/F1 reach the game?) */
     static int logged;
     static uint16_t prev_btn[PORTS];
