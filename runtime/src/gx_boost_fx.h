@@ -204,11 +204,11 @@ static int boost_fx_draw(const uint32_t* transform, uint32_t step, unsigned race
                     f->idx[f->nidx++] = f->nverts;
                     GxVertex* o = &f->verts[f->nverts++];
                     memset(o, 0, sizeof *o);
-                    /* the effect's forward (its +z after the root turn) is the racer's -z here (PC side view,
-                     * 2026-12-10: it sat behind him otherwise); x flips with it to keep the mesh's winding */
-                    o->pos[0] = P->pos[0] - P->scale * (p[0] + L[78]);
+                    /* racer model space: +z is his front. The domes' closed end leads and the tube trails behind
+                     * him (user screenshots, 2026-12-10: turned the other way the cap sat at his back). */
+                    o->pos[0] = P->pos[0] + P->scale * (p[0] + L[78]);
                     o->pos[1] = P->pos[1] + P->scale * (p[1] + L[79]);
-                    o->pos[2] = P->pos[2] - P->scale * (p[2] + L[80]);
+                    o->pos[2] = P->pos[2] + P->scale * (p[2] + L[80]);
                     o->nrm[1] = 1.0f;
                     o->tex[0][0] = s[3] * L[31] + L[33];
                     o->tex[0][1] = s[4] * L[32] + L[34];

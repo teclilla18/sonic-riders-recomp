@@ -666,6 +666,11 @@ static float air_loop_position(int clip, float phase) {  /* a loop's seam sample
     return phase * (float)period;
 }
 
+/* Off (-1) until the right shape is known: a PC test (2026-12-10, SR_SHADOW_FIST=cycle) showed that giving another
+ * shape joint the shown one's size hides the hand instead: the game picks the drawn shape elsewhere (as on the
+ * card, through its node status list), so the race draw needs that same switch. */
+enum { AIR_FIST_SHAPE = -1 };
+static uint8_t air_show[RR_MAX_NODES];  /* shape joints air_pose shows although the game hides them this frame */
 static void air_pose(const RrSkel* sk, Pose* pose) {
     if (sk->n != SKATE_NODES || !air_clips_ready()) return;
     static AirHist history[2][RR_RACERS];
@@ -828,6 +833,33 @@ static void air_pose(const RrSkel* sk, Pose* pose) {
         rr_q_slerp(native, h->from[i], target, fade);
         memcpy(h->previous[i], native, sizeof target);
     }
+    /* Closed fists while the custom boost shows (user, 2026-12-10). Each hand has six shape joints (34-39 left,
+     * 44-49 right); the game shows one and draws the rest at zero size. The fist joint takes the shown shape's
+     * place. SR_SHADOW_FIST=<0..5> picks another shape, "cycle" steps through them (to find one), -1 = off. */
+    memset(air_show, 0, sizeof air_show);
+    if (cat == CAT_BOOST && fade > 0.5f) {
+        static int fist = -2;
+        if (fist == -2) {
+            const char* e = getenv("SR_SHADOW_FIST");
+            fist = !e ? AIR_FIST_SHAPE : !strcmp(e, "cycle") ? 99 : atoi(e);
+        }
+        int pick = fist == 99 ? (int)((step / 20u) % 6u) : fist;
+        if (fist == 99 && !mode && seat == 0 && dsteps && step % 20u == 0) rt_log("[shoes] fist test: shape %d from step %u", pick, step);
+        static const int first[2] = {34, 44};
+        for (int side = 0; side < 2 && pick >= 0 && pick < 6; side++) {
+            int shown = -1, want = first[side] + pick;
+            for (int k = 0; k < 6; k++) {
+                const float* sc = pose->s[first[side] + k];
+                if (fabsf(sc[0]) + fabsf(sc[1]) + fabsf(sc[2]) > 1e-4f) { shown = first[side] + k; break; }
+            }
+            if (shown < 0 || shown == want) continue;
+            memcpy(pose->t[want], pose->t[shown], sizeof pose->t[0]);
+            memcpy(pose->q[want], pose->q[shown], sizeof pose->q[0]);
+            memcpy(pose->s[want], pose->s[shown], sizeof pose->s[0]);
+            memset(pose->s[shown], 0, sizeof pose->s[0]);
+            air_show[want] = 1;
+        }
+    }
 }
 
 
@@ -959,7 +991,8 @@ static void build_pose(int ri) {
         /* parts the game hides this frame (spare hand shapes, the small sphere) stay hidden on skates and in flight */
         if (skates)
             for (int i = 0; i < n; i++)
-                if (fabsf(g_game_pose.s[i][0]) + fabsf(g_game_pose.s[i][1]) + fabsf(g_game_pose.s[i][2]) < 1e-4f)
+                if (fabsf(g_game_pose.s[i][0]) + fabsf(g_game_pose.s[i][1]) + fabsf(g_game_pose.s[i][2]) < 1e-4f &&
+                    !(air_show[i] && shadow_shoes_racer(sk.racer)))
                     memset(g_pose.s[i], 0, sizeof g_pose.s[i]);
         if (skates && shadow_shoes_racer(sk.racer) && (ld32(sk.racer + 0xA28u) & 0x400u))
             memset(g_pose.s[70], 0, sizeof g_pose.s[70]);  /* the skate rig's auxiliary attack mesh */
