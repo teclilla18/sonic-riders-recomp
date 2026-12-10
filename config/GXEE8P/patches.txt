@@ -257,8 +257,11 @@ decl uint32_t lv_reward_site(uint32_t site, uint32_t racer, uint32_t value);
 # every machine and in recordings made with them). Player Entry (fn_1_13D2F0) sets the racer count 8021B8C0 when the
 # race starts: 8 with 1-2 players, else 4 (li r0 8 / li r0 4, r17 = the human players). Online it becomes r17, so the
 # game creates only the players' racers. Offline it is unchanged. The runtime reads 8021B8C0 through GAME_MODE().
+# Since 2026-12-10 CPU racers are a room rule (default on, netplay_online_cpus): with it the native count stays
+# (8 racers with 1-2 players, 4 with 3-4), without it only the players race.
 decl int netplay_no_cpus(void);
-8193F6DC before { if (netplay_no_cpus()) c->r[0] = c->r[17]; }
+decl int netplay_online_cpus(void);
+8193F6DC before { if (netplay_no_cpus() && !netplay_online_cpus()) c->r[0] = c->r[17]; }
 
 
 # ---- Super Sonic's invisible ring magnet (game_levels.c lv_magnet_*): the Magnetic Barrier item's task kept on for him,
