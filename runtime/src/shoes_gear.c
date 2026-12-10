@@ -867,9 +867,12 @@ uint32_t shoes_attack_entry(uint32_t racer, uint32_t victim, uint32_t entry) {
         g_knock_attacker[v] = racer;
         g_knock_until[v] = g_frames + SHOES_KNOCK_STEPS;
     }
-    if (!shadow) return entry;
-    uint32_t level = ld8(racer + 0x102Eu);
-    return SKATE_ATTACK_TABLE + level * ATTACK_LEVEL_SIZE;
+    /* Every pass-through attacker uses the skate attack's Lv. 1 entry, at every level. The Lv. 2 and Lv. 3 entries
+     * (native pass-through ones) throw the rival forward at full speed instead of stopping it: in the user's play
+     * log a rival hit at Lv. 2 stayed at 1.1 to 1.3 (240 to 280 km/h) through its whole knockdown, against 0.8
+     * falling to 0.2 at Lv. 1 ("boost at level 2 and higher ... don't damage anyone", 2026-12-10). */
+    (void)shadow;
+    return SKATE_ATTACK_TABLE;
 }
 
 uint32_t shoes_knock_type(uint32_t victim, uint32_t type) {

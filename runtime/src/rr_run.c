@@ -1519,6 +1519,19 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
         input_get_pad((int)sk->index, &dp);
         drift_trigger = (dp.buttons & 0x60) != 0 || dp.trig_l > 10 || dp.trig_r > 10;
         drift_side_hint = ((dp.buttons & 0x40) || dp.trig_l > 10) ? 1 : ((dp.buttons & 0x20) || dp.trig_r > 10) ? 2 : 0;
+        /* User, 2026-12-10: L or R alone only slows him down (run, walk, stop) and shows no drift. The drift pose
+         * starts when a direction is added at speed, and ends when he gets slow. */
+        {
+            const float start_kmh = 60.0f, keep_kmh = 30.0f;
+            float kmh = ldf(sk->racer + R_SPEED) * 216.0f;
+            int drifting = st->drift_side && st->drift_phase != 2;
+            int sx = (int)dp.stick_x - 0x80;  /* 0x80 = centre */
+            if (dp.buttons & 0x1) sx = -100;
+            if (dp.buttons & 0x2) sx = 100;
+            int steering = sx > 28 || sx < -28;
+            if (drifting ? kmh < keep_kmh : (!steering || kmh < start_kmh)) drift_trigger = 0;
+            else if (!drifting && steering) drift_side_hint = sx < 0 ? 1 : 2;
+        }
         /* L and R together = the tornado: the skate gear's own animation (user, 2026-12-10), not the drift pose */
         if (shoes && (((dp.buttons & 0x60) == 0x60) || (dp.trig_l > 10 && dp.trig_r > 10))) {
             native_skate_pose = 1;

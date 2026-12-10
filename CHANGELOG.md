@@ -21,6 +21,8 @@
 - Sonic's Shoes and Shadow's Shoes no longer play the skate gear's rolling sound or its wheel sounds when starting slowly.
 - Super Shadow's quills move in the wind while he flies, like Super Sonic's.
 - Sonic's Shoes: a boost at Lv. 2 shows Sonic's own spin ball.
+- Sonic's Shoes: holding L or R without a direction only slows Sonic down; his drift pose starts when a direction is added at 60 km/h or more.
+- Boosts through rivals by Sonic's Shoes, Shadow's Shoes and Super Shadow stop the rival at every level, not only at Lv. 1.
 - Auto Accelerate (was "Run by himself") now also works for Shadow's Shoes.
 - Shadow's Shoes: the cuff of each shoe follows his shin, so his legs stay inside the shoes when he leans (stage intro).
 - Both Shoes show the skate gear's own animation in turbulence and in a tornado (L and R together), and take the start stance in an air pit.
