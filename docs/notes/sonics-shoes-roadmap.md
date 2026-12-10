@@ -1,5 +1,9 @@
 # Sonic's Shoes: roadmap and status (single source of truth)
 
+## Shadow's Shoes development
+
+The second record uses gear 42 and ownership flag 77 on GXEE8P. It starts with the Sonic's Shoes skate baseline. Local data mods can override its statistics through `[gear.Shadow's Shoes]`. The runtime uses the native Shadow skate model and motion cache. A valid `shadow-shoes.rrskate` sidecar adds retargeted rotations on the 71-node skate skeleton, with native motions for unsupported states or absent clips. `tools/bake_shadow_shoes.py` reads the supplied Blender bind rig and actions plus a locally unpacked native skate model and can accept a separately imported SA2-inspired dash. Keep those inputs, the sidecar and the Blender inspection project local.
+
 Kind: roadmap + status. The spec is [docs/SONICS_SHOES_MASTER_SPEC.md](../SONICS_SHOES_MASTER_SPEC.md) (the
 user's words). The animation details are in [speed-shoes.md](speed-shoes.md). The long-term frame is Track G in
 architecture-roadmap.md §13. Update this file at every milestone.

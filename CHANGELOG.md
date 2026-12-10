@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Shadow's Shoes is a separate offline gear for Shadow. The local development build has a native gear card, boardless skating, and separate boost presentation.
+
 ## v0.13.5 · Shoes and Shadow Everywhere (2026-12-07)
 
 **Now on Switch, Switch 2 and Android too**

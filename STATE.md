@@ -1,5 +1,9 @@
 # State (2026-12-07)
 
+## Shadow's Shoes development branch
+
+Windows builds and scripted Metal City tests exercise Shadow's native gear, separate card, boardless preview, race start, skating and boost. The optional local animation bake uses the permitted SA2-inspired stride and the supplied modern actions. Device and multiplayer validation are pending.
+
 ## Latest release
 
 **[v0.13.5 · Shoes and Shadow Everywhere](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.13.5)** (December 7) brings Sonic's Shoes, drifting, Super Shadow and the supplied boost auras to Switch, Switch 2 and Android (they were PC-only in practice), restores the Shoes in the no-PC Android app (v0.13.0 no-PC zips were pulled), and gives that app the game icon. Online Mode gets these features in the next update.

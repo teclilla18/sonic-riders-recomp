@@ -253,6 +253,7 @@ static void dump_nodes(int racer, uint32_t obj) {
 /* the running animation draws this racer: one on Sonic's Shoes (shoes_gear.c), or player 1 with the developer
  * variable SR_RRANIM=1 (the prototype's switch, any gear) */
 int shoes_racer_on(uint32_t racer);
+int shadow_shoes_racer(uint32_t racer);
 int shoes_race_started(void);
 static int shadow_board_hidden(uint32_t racer) {
     return super_shadow_racer(racer) && super_shadow_uses_default_model();
@@ -273,7 +274,7 @@ static int wants(int racer) {
     if (racer < 0 || racer >= RR_RACERS) return 0;
     if (g_env) return racer == 0;
     uint32_t player = GAME_PLAYERS + (uint32_t)racer * GAME_PLAYER_SIZE;
-    return shoes_racer_on(player) || super_shadow_racer(player);
+    return shoes_racer_on(player) || shadow_shoes_racer(player) || super_shadow_racer(player);
 }
 
 /* patches.txt: just before nnCalcMatrixListTRSList in a player draw task (out, obj, trs, base) */
@@ -386,7 +387,7 @@ void shadow_skates_prepare(const Cpu* cpu) {
 }
 
 int shadow_on_skates(uint32_t racer) {
-    return super_shadow_racer(racer) && super_shadow_uses_default_model() && shadow_skates_ready();
+    return (shadow_shoes_racer(racer) || (super_shadow_racer(racer) && super_shadow_uses_default_model())) && shadow_skates_ready();
 }
 
 /* sample position (0 .. samples-1) of `frame` in board clip `clip` of this racer, by phase */
@@ -495,6 +496,138 @@ static int skate_pose(const RrSkel* sk, int nodes, Pose* p) {
     return 1;
 }
 
+unsigned long long gx_frames_presented(void);
+
+enum { AIR_IDLE, AIR_DASH, AIR_BOOST, AIR_LEFT, AIR_RIGHT, AIR_BRAKE, AIR_RELEASE,
+       AIR_FALL, AIR_AERIAL, AIR_CLIPS, AIR_BONES = 21 };
+static struct { uint32_t frames; float fps; float* rotations; } air_clip[AIR_CLIPS];
+static uint8_t air_bones[AIR_BONES];
+
+static int air_clips_ready(void) {
+    static int result;
+    if (result) return result > 0;
+    result = -1;
+    FILE* file = fopen("shadow-shoes.rrskate", "rb");
+    if (!file) return 0;
+    uint32_t header[4];
+    int ok = fread(header, sizeof header, 1, file) == 1 && header[0] == 0x314B5352u &&
+             header[1] == SKATE_SIGNATURE && header[2] == AIR_BONES && header[3] == AIR_CLIPS &&
+             fread(air_bones, sizeof air_bones, 1, file) == 1;
+    for (unsigned i = 0; ok && i < AIR_BONES; ++i)
+        ok = air_bones[i] > 2 && air_bones[i] < SKATE_NODES &&
+             (!i || air_bones[i] > air_bones[i - 1]);
+    for (unsigned i = 0; ok && i < AIR_CLIPS; ++i) {
+        uint32_t frames;
+        float fps;
+        ok = fread(&frames, 4, 1, file) == 1 && fread(&fps, 4, 1, file) == 1 && frames <= 1200;
+        if (!ok || !frames) continue;
+        if (!(fps >= 1.0f && fps <= 240.0f)) { ok = 0; break; }
+        size_t count = (size_t)frames * AIR_BONES * 4;
+        float* rotations = malloc(count * sizeof(float));
+        air_clip[i].rotations = rotations;
+        air_clip[i].frames = frames;
+        air_clip[i].fps = fps;
+        ok = rotations && fread(rotations, sizeof(float), count, file) == count;
+        for (size_t j = 0; ok && j < count; j += 4) {
+            const float* q = rotations + j;
+            float length = q[0]*q[0] + q[1]*q[1] + q[2]*q[2] + q[3]*q[3];
+            ok = length >= 0.98f && length <= 1.02f;
+        }
+    }
+    ok = ok && fgetc(file) == EOF;
+    fclose(file);
+    if (!ok) {
+        for (unsigned i = 0; i < AIR_CLIPS; ++i) free(air_clip[i].rotations);
+        rt_log("[shoes] Shadow animation sidecar rejected");
+        return 0;
+    }
+    result = 1;
+    rt_log("[shoes] Shadow animation sidecar loaded");
+    return 1;
+}
+
+static int air_clip_for(const RrSkel* sk) {
+    if (sk->menu) return AIR_IDLE;
+    uint32_t racer = sk->racer;
+    unsigned state = ld8(racer + 0x1034u);
+    unsigned flags = ld32(racer + 0xA28u);
+    if (state == 1) return AIR_IDLE;
+    if (state == 6) return flags & 0x400u ? AIR_AERIAL : AIR_FALL;
+    if (state != 5) return -1;
+    if (flags & 1u) return flags & 0x400u ? AIR_LEFT : AIR_BRAKE;
+    if (flags & 2u) return flags & 0x400u ? AIR_RIGHT : AIR_BRAKE;
+    if (flags & 0x400u) {
+        uint32_t pad = ld32(racer);
+        if (pad >= GAME_PAD_BASE && pad < GAME_PAD_BASE + 4 * GAME_PAD_SIZE) {
+            int steer = (int8_t)ld8(pad + 0x18);
+            if (steer < -35) return AIR_LEFT;
+            if (steer > 35) return AIR_RIGHT;
+        }
+        return AIR_BOOST;
+    }
+    return fabs(ldf32(racer + 0xAACu)) > 0.04f ? AIR_DASH : AIR_IDLE;
+}
+
+static void air_pose(const RrSkel* sk, Pose* pose) {
+    if (sk->n != SKATE_NODES || !air_clips_ready()) return;
+    static struct {
+        uint32_t obj, last, start;
+        int clip;
+        float from[AIR_BONES][4], previous[AIR_BONES][4];
+    } history[2][RR_RACERS];
+    unsigned mode = sk->menu != 0, seat = (unsigned)sk->index;
+    uint32_t obj = g_nodes.node_ea[0];
+    uint32_t step = mode ? (uint32_t)gx_frames_presented() : ld32(STEP_COUNTER);
+    int clip = air_clip_for(sk);
+    if (clip >= 0 && !air_clip[clip].frames) clip = -1;
+    uint32_t last = history[mode][seat].last;
+    int reset = obj != history[mode][seat].obj || step - last > 12;
+    int previous = history[mode][seat].clip;
+    if (!reset && (clip == AIR_DASH || clip == AIR_IDLE) && air_clip[AIR_RELEASE].frames) {
+        if (previous >= AIR_BOOST && previous <= AIR_BRAKE) clip = AIR_RELEASE;
+        if (previous == AIR_RELEASE &&
+            (step - history[mode][seat].start) * air_clip[AIR_RELEASE].fps / 60.0f <
+                air_clip[AIR_RELEASE].frames) clip = AIR_RELEASE;
+    }
+    if (reset || clip != previous) {
+        history[mode][seat].obj = obj;
+        history[mode][seat].start = step;
+        history[mode][seat].clip = clip;
+        for (unsigned i = 0; i < AIR_BONES; ++i)
+            memcpy(history[mode][seat].from[i],
+                   reset ? pose->q[air_bones[i]] : history[mode][seat].previous[i], 4 * sizeof(float));
+    }
+    history[mode][seat].last = step;
+    float elapsed = (float)(step - history[mode][seat].start);
+    float fade = fminf(elapsed / 8.0f, 1.0f);
+    float position = 0;
+    unsigned first = 0, next = 0;
+    if (clip >= 0) {
+        unsigned frames = air_clip[clip].frames;
+        float play = elapsed * air_clip[clip].fps / 60.0f;
+        const int once = clip == AIR_RELEASE || clip == AIR_FALL;
+        position = once ? fminf(play, (float)(frames - 1)) : fmodf(play, (float)frames);
+        first = (unsigned)position;
+        next = (first + 1) % frames;
+    }
+    for (unsigned i = 0; i < AIR_BONES; ++i) {
+        float* native = pose->q[air_bones[i]];
+        float target[4];
+        memcpy(target, native, sizeof target);
+        if (clip >= 0) {
+            const float* samples = air_clip[clip].rotations;
+            float authored[4];
+            rr_q_slerp(authored, samples + (first * AIR_BONES + i) * 4,
+                       samples + (next * AIR_BONES + i) * 4, position - first);
+            rr_q_slerp(target, native, authored, 0.72f);
+        }
+        rr_q_slerp(native, history[mode][seat].from[i], target, fade);
+        memcpy(history[mode][seat].previous[i], native, sizeof target);
+    }
+}
+
+
+
 static void build_pose(int ri) {
     int n = g_nodes.n;
     g_pose = g_game_pose;
@@ -513,15 +646,16 @@ static void build_pose(int ri) {
         sk.has_rest[i] = m_inv(sk.rest[i], ib);
         memcpy(sk.game[i], g_gw[i], sizeof(Mtx));
     }
-    if (super_shadow_racer(sk.racer)) {
+    if (super_shadow_racer(sk.racer) || shadow_shoes_racer(sk.racer)) {
         int skates = skate_pose(&sk, n, &g_pose);
-        rr_shadow_flight_apply(&sk, &g_pose);
+        if (skates && shadow_shoes_racer(sk.racer)) air_pose(&sk, &g_pose);
+        if (super_shadow_racer(sk.racer)) rr_shadow_flight_apply(&sk, &g_pose);
         /* parts the game hides this frame (spare hand shapes, the small sphere) stay hidden on skates and in flight */
         if (skates)
             for (int i = 0; i < n; i++)
                 if (fabsf(g_game_pose.s[i][0]) + fabsf(g_game_pose.s[i][1]) + fabsf(g_game_pose.s[i][2]) < 1e-4f)
                     memset(g_pose.s[i], 0, sizeof g_pose.s[i]);
-        if (!skates && shadow_board_hidden(sk.racer)) hide_shadow_board(&g_pose, n);
+        if (!skates && (shadow_board_hidden(sk.racer) || shadow_shoes_racer(sk.racer))) hide_shadow_board(&g_pose, n);
     } else {
         rr_run_apply(&sk, &g_pose);
     }
@@ -763,14 +897,16 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
     unsigned player = player_offset / 16u;
     if (player_offset % 16u || player >= 4 || netplay_in_session()) return;
     const int confirmed = shoes_menu_confirmed(player);
-    if (player != 0 && !confirmed) return;
+
     uint32_t racer = GAME_PLAYERS + player * GAME_PLAYER_SIZE;
+    const int air_shoes = shadow_shoes_racer(racer);
+    if (player != 0 && !confirmed && !air_shoes) return;
     const int shadow = player == 0 && super_shadow_racer(racer);
     const int hide_board = shadow && shadow_board_hidden(racer) && !shadow_on_skates(racer);
     const int gold = shadow && shadow_board_hidden(racer);
     g_card_hands = shadow && rr_shadow_card_hand(0) + rr_shadow_card_hand(1) > -2;
     gx_shadow_colors(gold ? obj : 0);
-    if ((!shadow && !confirmed && !shoes_racer_on(racer)) || !read_nodes(&g_nodes, obj)) return;
+    if ((!shadow && !air_shoes && !confirmed && !shoes_racer_on(racer)) || !read_nodes(&g_nodes, obj)) return;
     unsigned seat_tag = (player + 1) << GX_ENTRY_PREVIEW_SEAT_SHIFT;
     if (!shadow) gx_entry_preview(seat_tag | 1u);
     int n = g_nodes.n;
@@ -801,7 +937,7 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
     sk.n = n;
     sk.racer = racer;
     sk.index = (int)player;
-    sk.menu = !shadow && confirmed ? 2 : 1;
+    sk.menu = !shadow && !air_shoes && confirmed ? 2 : 1;
     sk.signature = sk.menu == 2 ? skeleton_signature(&g_nodes) : 0;
     for (int i = 0; i < n; i++) {
         Mtx ib;
@@ -821,6 +957,9 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
         if (shadow) {
             rr_shadow_flight_apply(&sk, &g_pose);
             if (hide_board) hide_shadow_board(&g_pose, n);
+        } else if (air_shoes) {
+            if (skate_pose(&sk, n, &g_pose)) air_pose(&sk, &g_pose);
+            else hide_shadow_board(&g_pose, n);
         } else if (!rr_run_apply(&sk, &g_pose)) {
             memcpy(g_entry_prev[player], g_gw, sizeof(Mtx) * (size_t)n);
             g_entry_prev_n[player] = n;
@@ -1095,10 +1234,12 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     g_rr_override = 1;
     win_open(A);
     const int shadow_aura = super_shadow_racer(racer) && super_shadow_uses_default_model();
-    if ((shoes_racer_on(racer) || shadow_aura) && (ld32(racer + 0xA28u) & 0x400u)) {
+    const int air_shoes = shadow_shoes_racer(racer);
+    const int boosting = (ld32(racer + 0xA28u) & 0x400u) != 0;
+    if (air_shoes || ((shoes_racer_on(racer) || shadow_aura) && boosting)) {
         Mtx aura;
         m_mul(aura, X, base);
-        gx_boost_aura(&aura[0][0], A->step, (unsigned)ri, shadow_aura);
+        gx_boost_aura(&aura[0][0], A->step, (unsigned)ri, air_shoes ? (boosting ? 2 : 3) : shadow_aura);
     }
 }
 

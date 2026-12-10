@@ -1286,14 +1286,23 @@ static int draw_shoes_aura(const uint32_t* transform, uint32_t step, int gold) {
 }
 
 void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer, int gold) {
-    if (g_gx.xf_reg[0x26] != 0 || racer >= 8) return;
-    if (draw_shoes_aura(transform, step, gold)) return;
+    if (g_gx.xf_reg[0x26] != 0 || racer >= 8 || (unsigned)gold >= 4) return;
+    const int releasing = gold == 3;
+    const int shadow_shoes = gold >= 2;
+    static uint32_t shadow_boost_step[8];
+    if (gold == 2) shadow_boost_step[racer] = step;
+    uint32_t release_age = step - shadow_boost_step[racer];
+    if (releasing && (!shadow_boost_step[racer] || release_age >= 10)) return;
+    if (shadow_shoes) gold = 2;
+    if (!shadow_shoes && draw_shoes_aura(transform, step, gold)) return;
     enum { FLOWS = 30, FLOW_SEG = 14, BOW_RINGS = 6, BOW_SIDES = 24, GLOW_RINGS = 14, GLOW_SIDES = 24 };
-    const int sparks = gold ? 12 : 4;
-    const float FLOW_LEN = 2.3f, BOW_S = 0.22f;
-    static const float palettes[2][4][3] = {
+    const int sparks = shadow_shoes ? 18 : gold ? 12 : 4;
+    const float FLOW_LEN = shadow_shoes ? 2.9f : 2.3f, BOW_S = 0.22f;
+    static const float palettes[3][4][3] = {
         {{0.42f, 0.92f, 1.00f}, {0.14f, 0.40f, 1.00f}, {0.62f, 0.86f, 1.00f}, {0.52f, 0.40f, 0.95f}},
         {{1.00f, 0.76f, 0.28f}, {0.95f, 0.38f, 0.09f}, {1.00f, 0.92f, 0.64f}, {1.00f, 0.57f, 0.24f}},
+        /* Warm particle body, blue electrical accents from the supplied boost study. */
+        {{0.90f, 0.49f, 0.28f}, {0.68f, 0.14f, 0.06f}, {1.00f, 0.83f, 0.62f}, {0.42f, 0.76f, 1.00f}},
     };
     const float (*color)[3] = palettes[gold];
     const float* edge = color[0], *tail = color[1], *core = color[2], *spark = color[3];
@@ -1308,6 +1317,7 @@ void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer
     float m[12];
     memcpy(m, transform, sizeof m);
     AuraCtx a = {{0, 0, 0}, {1, 1, 1}, gold ? 0.38f : 0.6f, f};
+    if (releasing) a.gain *= 1.0f - release_age / 10.0f;
     {
         /* Take on the scene's light: the ambient and first light colour of the racer just drawn (RGBA8) give the
          * effect their hue (half strength) and dim it where the stage is dark. */
