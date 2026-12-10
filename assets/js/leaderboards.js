@@ -108,7 +108,7 @@
       const board = track[ruleset];
       card.append(el('h3', track.name));
       card.append(board.best ? el('p', board.best.time + ' · ' + board.best.rider.username, 'lb-best') : el('p', 'No times yet', 'muted'));
-      card.append(el('p', board.riders === 1 ? '1 rider' : board.riders + ' riders', 'muted'));
+      if (board.riders) card.append(el('p', board.riders === 1 ? '1 rider' : board.riders + ' riders', 'muted'));
       return card;
     }));
   }
