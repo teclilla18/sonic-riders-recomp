@@ -1488,6 +1488,10 @@ void lobby_window() {
     if (want!=typing) { if (want) SDL_StartTextInput(); else SDL_StopTextInput(); typing=want; }
 #endif
     ImGui::EndDisabled();
+    if (v->state == LAN_IDLE) {
+        /* a room rule in plain sight: the host's choice applies to everyone in the room */
+        if (check("CPU racers", &g_settings.online_cpus, "On: computer racers fill the empty places, so every race has 8 racers. Off: only the players race. If you host, this applies to the whole room.")) settings_apply();
+    }
     if (v->state == LAN_IDLE && ImGui::TreeNode("Gameplay settings")) {
         ImGui::TextWrapped("If you host, these rules apply to everyone until the room closes.");
         if (check("Riders Rebuilt", &g_settings.ring_cap_999, "999 rings and gear levels 4 and 5.")) settings_apply();

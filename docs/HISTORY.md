@@ -3104,7 +3104,6 @@ The sprint now holds the sole flat through mid-stance and tucks the recovering h
 - Fix (main f85d2b5, 7e8d35e, 2fbcdcc): guards removed; setup.ps1 copies the extras to the SD card and the PC-assisted phone; package_poc.py --extras packs them into the no-PC APK, which copies them next to the saves (keeps a player-replaced file).
 - Tested on OLED handheld, S23 (both apps), cold Sandbox PC + PC-assisted Android. Switch 2 hardware and 32-bit gameplay unverified [uncertain]. Texture packs can turn Super Shadow's fur black (OLED, two packs) [confirmed].
 
-<<<<<<< HEAD
 ## 2026-12-09 • Shadow's Shoes development
 
 [confirmed] The relocated gear table accepted a second shoes record. A Windows script selected gear 42 for Shadow, displayed its own gear card, loaded the optional baked animation, and reached Metal City and an active boost. The private bake combines an 183-track SA2-inspired source with modern Blender actions on the native skate skeleton. Device and multiplayer coverage remain open.
@@ -3146,7 +3145,6 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
 - Not tested [uncertain]: dropping files on the window and the Add songs dialog (the add code itself
   ran through a test switch), preview sound (decode ran, playback was muted in tests), anything on a phone or a
   console, Linux, songs with non-ASCII names copied by hand.
-=======
 ## 2026-12-10 - v0.13.6 · Online delay fix and v0.13.7 · Direct links and Leaderboards
 
 - Problem: EU players far from the US relay raced at ~45 fps; the automatic input delay covered one way, not the round trip [confirmed, PC netem 197 ms: 8 frames gave 49 fps]. Fix: delay = full round trip (host side). Released as v0.13.6 (tag f20bbf7).
@@ -3162,4 +3160,3 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
 - `leaderboards.html` on gh-pages: boards, rider pages, link box, privacy switches. Two reports checked on the live page: a "Sign in again" box (came from a stale local test sign-in; an expired sign-in is now forgotten quietly) and "6 riders" (was "0 riders" in a slashed-zero font; the count is hidden without times) [confirmed].
 - Handmade Riders Rebuilt logo in the launcher sidebar, launcher icon and release banner (714e280; launcher captures) and Discord links in README, launcher About and F1 About (2950404; the F1 line was syntax-checked only). `.github/workflows/discord-release.yml` announces published releases (first real post: v0.13.7).
 - Unproven: phones and consoles cannot upload yet; gear names are not shown on the page; runs are trust-based until replay checks exist.
->>>>>>> origin/main

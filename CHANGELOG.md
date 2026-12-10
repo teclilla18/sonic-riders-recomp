@@ -1,6 +1,5 @@
 # Changelog
 
-<<<<<<< HEAD
 ## Unreleased
 
 - Custom Music: your own songs for every stage, the title screen, the main menu and the results screen (MP3, OGG, FLAC, WAV or ADX; no songs are included). On a PC the launcher has a new **Custom Music** page: drop songs on a stage or click Add songs, set each song to Off / Rare / Normal / Often, turn Shuffle every race on or off, listen to a song, see each song's chance and five example races. The launcher gets the songs ready in the background. Guide: [docs/MUSIC.md](docs/MUSIC.md).
@@ -17,7 +16,7 @@
 
 - Fit to screen: the pause menu's Retry and Quit questions keep all their text inside the box, and the pause box's top right corner is drawn in its place (#53).
 
-- Online: Sonic's Shoes, Shadow's Shoes and Super Shadow can be used in online races (online version 21: everyone needs this version). Online, Sonic's Shoes accelerate by themselves and the Player Entry card shows a stand-in picture and name.
+- Online: Sonic's Shoes, Shadow's Shoes and Super Shadow can be used in online races (online version 22: everyone needs this version). Online, Sonic's Shoes accelerate by themselves and the Player Entry card shows a stand-in picture and name.
 - Running Sonic: new walking, running, dashing, idle and boost animations that follow his real speed, with a lean when steering. The confirmed Player Entry card shows the same dash.
 - Running Sonic: his own jump, fall and aerial boost poses in the air, and a short landing when he touches down.
 - Sonic's Shoes drift follows the triggers: it starts on any L or R press, keeps its side for the whole drift, and a quick second press continues it. New option: F1 > Sonic's Shoes > Custom Drift Animation.
@@ -41,7 +40,6 @@
 
 - Shadow's Shoes is a separate offline gear for Shadow. The local development build has a native gear card, boardless skating, and separate boost presentation. The supplied Air Shoes and gold ankle cuffs are used for the card and in-race footwear. The confirmed card shows the complete footwear throughout the shared race skating loop, and Shadow’s boost hits opponents while passing through them.
 ## v0.13.7 · Direct links and Leaderboards (2026-12-10)
-=======
 ## Unreleased
 
 - Online desync reports now name the exact 4 KB part of game memory that differed, on every player's machine, so one player's bug report is enough to find the cause.
@@ -58,7 +56,9 @@
 ## v0.13.6 · Online delay fix (2026-12-10)
 
 - Online with two players far apart (for example Europe and America): the game now picks a long enough input delay by itself, so the race no longer slows down to about 45 fps. Only the host needs this version; it still races players on v0.13.5.
->>>>>>> origin/main
+## Unreleased
+
+- Online: CPU racers are back as a room rule, on by default. With them, computer racers fill the empty places: every online race has 8 racers, also in rooms of 3 or 4 players. The host turns them off with the new "CPU racers" box in the race lobby. Online compatibility is now 21.
 
 ## v0.13.5 · Shoes and Shadow Everywhere (2026-12-07)
 

@@ -1,4 +1,4 @@
 /* Shared by the runtime and PC launcher. Bump for changes to guest memory or deterministic
  * execution (recompiler, HLE, patches, gameplay). Platform/presentation changes need no bump. */
 #pragma once
-#define NET_COMPAT 21u  /* Shoes gears, Super Shadow and the held-boost drain steps online. 20: Online announcer default. 19: Super Sonic 190/200/210. 18: first speed test. */
+#define NET_COMPAT 22u  /* 22: the Shadow release: Shoes gears, Super Shadow, held-boost drain steps, pass-through hits, CPU racers room rule (21 was used by two different test lines). 20: Online announcer default. 19: Super Sonic 190/200/210. 18: first speed test. */
