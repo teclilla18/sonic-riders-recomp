@@ -29,6 +29,7 @@ import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.util.Log;
 import android.view.Display;
+import android.widget.Toast;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -93,6 +94,15 @@ final class DiagCapture {
                 handler.postDelayed(this, 2000);
             }
         });
+        // also every minute while playing: a file exists even if leaving the app never saves one
+        Context app = a.getApplicationContext();
+        handler.postDelayed(new Runnable() {
+            @Override public void run() {
+                trySave(app, null);
+                handler.postDelayed(this, 60000);
+            }
+        }, 60000);
+        toast(a, "Riders Rebuilt Diag: recording. The file is saved to Download/SonicRiders every minute and when you leave.");
         if (!offered) {
             offered = true;
             offerLast(a);
@@ -207,21 +217,39 @@ final class DiagCapture {
         Context c = a.getApplicationContext();
         new Thread(() -> {
             try {
-                if (handler != null) handler.post(() -> {
-                    try {
-                        if (csv != null) csv.flush();
-                    } catch (Throwable ignored) {
-                    }
-                });
                 Thread.sleep(300);  // the game flushes its log on pause; let it land
-                writeZip(c);
-            } catch (Throwable e) {
-                Log.w(TAG, "save", e);
+            } catch (InterruptedException ignored) {
             }
+            trySave(c, a);
         }, "RidersDiagSave").start();
     }
 
-    private static synchronized void writeZip(Context c) throws Exception {
+    // announce != null: tell the player where the file went, or why it could not be saved
+    private static void trySave(Context c, Activity announce) {
+        try {
+            if (csv != null) csv.flush();
+            String name = writeZip(c);
+            if (announce != null) toast(announce, "Diagnostic file saved: Download/SonicRiders/" + name);
+        } catch (Throwable e) {
+            Log.w(TAG, "save", e);
+            try (FileWriter w = new FileWriter(new File(new File(dir(c), "diag"), "save-error.txt"), true)) {
+                w.write(new Date() + " " + Log.getStackTraceString(e) + "\n");
+            } catch (Throwable ignored) {
+            }
+            if (announce != null) toast(announce, "Could not save the diagnostic file: " + e);
+        }
+    }
+
+    private static void toast(Activity a, String text) {
+        a.runOnUiThread(() -> {
+            try {
+                Toast.makeText(a.getApplicationContext(), text, Toast.LENGTH_LONG).show();
+            } catch (Throwable ignored) {
+            }
+        });
+    }
+
+    private static synchronized String writeZip(Context c) throws Exception {
         File base = dir(c);
         List<File> files = new ArrayList<>();
         File[] diag = new File(base, "diag").listFiles();
@@ -249,7 +277,7 @@ final class DiagCapture {
         v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/SonicRiders");
         v.put(MediaStore.MediaColumns.IS_PENDING, 1);
         Uri u = c.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
-        if (u == null) return;
+        if (u == null) throw new java.io.IOException("Android refused a new file in Download/SonicRiders");
         try (OutputStream o = c.getContentResolver().openOutputStream(u); ZipOutputStream z = new ZipOutputStream(o)) {
             byte[] buf = new byte[65536];
             for (File f : files) {
@@ -276,6 +304,7 @@ final class DiagCapture {
         p.edit().putString("uri_" + session, u.toString()).putString("last_uri", u.toString())
          .putString("last_name", name).apply();
         Log.i(TAG, "saved Download/SonicRiders/" + name);
+        return name;
     }
 
     // at the next start: the zip from the last session is ready to send
