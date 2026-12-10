@@ -502,21 +502,32 @@ unsigned long long gx_frames_presented(void);
 
 enum { AIR_IDLE, AIR_DASH, AIR_BOOST, AIR_LEFT, AIR_RIGHT, AIR_BRAKE, AIR_RELEASE,
        AIR_FALL, AIR_AERIAL, AIR_RUN, AIR_DASH_L, AIR_DASH_R, AIR_MODERN, AIR_CLIPS, AIR_BONES = 21 };
-static struct { uint32_t frames; float fps; float* rotations; float* vertical; } air_clip[AIR_CLIPS];
-static uint8_t air_bones[AIR_BONES];
+/* Two clip sets share the sampling code: 0 = Shadow's Shoes, 1 = Running Sonic (Sonic's Shoes). air_set_ready()
+ * selects the set the helpers below read (game thread only). */
+typedef struct { uint32_t frames; float fps; float* rotations; float* vertical; } AirClip;
+enum { AIR_SET_CLIPS = 16 };
+static AirClip air_sets[2][AIR_SET_CLIPS];
+static uint8_t air_bone_sets[2][AIR_BONES];
+static AirClip* air_clip = air_sets[0];
+static uint8_t* air_bones = air_bone_sets[0];
 
-static int air_clips_ready(void) {
-    static int result;
-    if (result) return result > 0;
-    result = -1;
-    FILE* file = fopen("shadow-shoes.rrskate", "rb");
+static int air_set_ready(int set) {
+    static int results[2];
+    static const char* const files[2] = {"shadow-shoes.rrskate", "sonic-shoes.rrskate"};
+    static const uint32_t signatures[2] = {SKATE_SIGNATURE, 0x1D2D669Au};
+    air_clip = air_sets[set];
+    air_bones = air_bone_sets[set];
+    if (results[set]) return results[set] > 0;
+    results[set] = -1;
+    FILE* file = fopen(files[set], "rb");
     if (!file) return 0;
     uint32_t header[4];
     /* 9 clips: the first sidecars; 12: plus Anonymaus's run and directional dash loops; 13: plus the user's modern
      * (Shadow Generations-style) dash as its own clip, all skating loops on one stride phase */
     int ok = fread(header, sizeof header, 1, file) == 1 && (header[0] == 0x314B5352u || header[0] == 0x324B5352u) &&
-             header[1] == SKATE_SIGNATURE && header[2] == AIR_BONES && (header[3] == 9 || header[3] == 12 || header[3] == AIR_CLIPS) &&
-             fread(air_bones, sizeof air_bones, 1, file) == 1;
+             header[1] == signatures[set] && header[2] == AIR_BONES &&
+             (set ? header[3] == 12 : (header[3] == 9 || header[3] == 12 || header[3] == AIR_CLIPS)) &&
+             fread(air_bones, AIR_BONES, 1, file) == 1;
     for (unsigned i = 0; ok && i < AIR_BONES; ++i)
         ok = air_bones[i] > 2 && air_bones[i] < SKATE_NODES &&
              (!i || air_bones[i] > air_bones[i - 1]);
@@ -548,19 +559,20 @@ static int air_clips_ready(void) {
     ok = ok && fgetc(file) == EOF;
     fclose(file);
     if (!ok) {
-        for (unsigned i = 0; i < AIR_CLIPS; ++i) {
+        for (unsigned i = 0; i < AIR_SET_CLIPS; ++i) {
             free(air_clip[i].rotations);
             free(air_clip[i].vertical);
             air_clip[i].rotations = air_clip[i].vertical = NULL;
             air_clip[i].frames = 0;
         }
-        rt_log("[shoes] Shadow animation sidecar rejected");
+        rt_log("[shoes] animation sidecar %s rejected", files[set]);
         return 0;
     }
-    result = 1;
-    rt_log("[shoes] Shadow animation sidecar loaded (%u clips)", header[3]);
+    results[set] = 1;
+    rt_log("[shoes] %s animation sidecar loaded (%u clips)", set ? "Sonic" : "Shadow", header[3]);
     return 1;
 }
+static int air_clips_ready(void) { return air_set_ready(0); }
 
 /* Which animation Shadow's Shoes show (render only; guest state is only read).
  * NATIVE: the game's own Shadow skate animation (skate_pose) - the intro and run-up (state 1), the jump charge (hold
@@ -863,6 +875,168 @@ static void air_pose(const RrSkel* sk, Pose* pose) {
 }
 
 
+/* ---- Running Sonic (Sonic's Shoes): sampled animations from the local sonic-shoes.rrskate (tools/bake_shadow_shoes.py
+ * --profile sonic). rr_run.c still builds his whole pose first (the start stance, the air, tricks, the drift, the
+ * native skate poses on rails and paths); where that pose is its ordinary ground run, these clips take over:
+ * walk -> run -> dash by speed on one stride phase, idle at rest, the boost with left / right, and a torso lean when
+ * steering. Render only, per racer. SR_SONICANIM=off keeps the procedural run; SR_SONICANIM_LOG=1 logs player 1. */
+enum { S_IDLE, S_WALK, S_RUN, S_DASH, S_BOOST, S_BOOST_L, S_BOOST_R, S_BRAKE, S_AIRBOOST, S_FALL, S_JUMP, S_LAND };
+float rr_run_ground_weight(int index);
+typedef struct {
+    uint32_t obj, last;
+    float stride, idle_phase, side, kmh, boost, idle, gate;
+    float rest_low;       /* lowest toe / ankle of the rest pose below the body joint */
+    int rest_ok;
+} SonicHist;
+
+static void sonic_chain(const Pose* pose, int node, const int16_t* parent, float q[4], float p[3]) {
+    /* rotation and position of a joint relative to the body joint (node 3), from local rotations and offsets */
+    int path[12], n = 0;
+    for (int i = node; i > 3 && n < 12; i = parent[i]) path[n++] = i;
+    float wq[4] = {0, 0, 0, 1}, wp[3] = {0, 0, 0};
+    for (int k = n - 1; k >= 0; k--) {
+        float o[3], nq[4];
+        rr_q_rotate(o, wq, pose->t[path[k]]);
+        for (int a = 0; a < 3; a++) wp[a] += o[a];
+        rr_q_mul(nq, wq, pose->q[path[k]]);
+        rr_q_norm(nq);
+        memcpy(wq, nq, sizeof nq);
+    }
+    memcpy(q, wq, 4 * sizeof(float));
+    memcpy(p, wp, 3 * sizeof(float));
+}
+static float sonic_lowest(const Pose* pose, const int16_t* parent) {  /* lowest of both ankles and toes, below node 3 */
+    static const int feet[4] = {62, 63, 67, 68};
+    float low = 1e9f, q[4], p[3], b[3];
+    for (int k = 0; k < 4; k++) {
+        sonic_chain(pose, feet[k], parent, q, p);
+        rr_q_rotate(b, pose->q[3], p);
+        if (b[1] < low) low = b[1];
+    }
+    return low;
+}
+
+static void sonic_clip_pose(const RrSkel* sk, Pose* pose) {
+    static int off = -1, logging;
+    if (off < 0) {
+        const char* e = getenv("SR_SONICANIM");
+        off = e && !strcmp(e, "off");
+        logging = getenv("SR_SONICANIM_LOG") != NULL;
+    }
+    if (off || sk->menu || sk->n != SKATE_NODES || sk->index < 0 || sk->index >= RR_RACERS) return;
+    static SonicHist hist[RR_RACERS];
+    static uint32_t sig_obj;
+    static int sig_ok;
+    uint32_t obj = g_nodes.node_ea[0];
+    if (obj != sig_obj) { sig_obj = obj; sig_ok = skeleton_signature(&g_nodes) == 0x1D2D669Au; }
+    if (!sig_ok || !air_set_ready(1) || !air_clip[S_RUN].frames || !air_clip[S_DASH].frames) return;
+    SonicHist* h = &hist[sk->index];
+    uint32_t racer = sk->racer, step = ld32(STEP_COUNTER), dsteps = step - h->last;
+    int reset = obj != h->obj || dsteps > 12;
+    if (reset) { dsteps = 0; h->obj = obj; h->rest_ok = 0; }
+    h->last = step;
+    unsigned state = ld8(racer + 0x1034u), flags = ld32(racer + 0xA28u);
+    float kmh = fabsf((float)ldf32(racer + 0xAACu)) * 216.0f;
+    if (!isfinite(kmh)) kmh = 0.0f;
+    int boosting = (flags & 0x400u) != 0 && air_clip[S_BOOST].frames;
+    int ground = shoes_race_started() && state == 5 && !(flags & 0x1000u);  /* not the jump charge (hold A) */
+    float side = air_stick(racer);
+    if (reset) { h->side = side; h->kmh = kmh; h->boost = (float)boosting; h->gate = (float)ground; h->idle = kmh < 3.0f; }
+    for (uint32_t i = 0; i < dsteps; i++) {
+        h->side += (side - h->side) * 0.14f;
+        h->kmh += (kmh - h->kmh) * 0.10f;
+        h->boost += ((float)boosting - h->boost) * 0.14f;
+        h->idle += ((kmh < 3.0f ? 1.0f : 0.0f) - h->idle) * 0.10f;
+        h->gate += ground ? fminf(1.0f - h->gate, 0.12f) : -fminf(h->gate, 0.15f);
+    }
+    float W = h->gate * rr_run_ground_weight(sk->index);
+    if (W <= 0.001f) return;
+    W = W * W * (3.0f - 2.0f * W);
+    /* gaits by (smoothed) speed: walking up to ~20 km/h, running from there, the dash from ~90, all of it by ~140 */
+    float k = h->kmh;
+    float w_run = fminf(fmaxf((k - 18.0f) / 27.0f, 0.0f), 1.0f), w_dash = fminf(fmaxf((k - 88.0f) / 52.0f, 0.0f), 1.0f);
+    w_run = w_run * w_run * (3.0f - 2.0f * w_run);
+    w_dash = w_dash * w_dash * (3.0f - 2.0f * w_dash);
+    if (!air_clip[S_WALK].frames) w_run = 1.0f;
+    /* the stride follows the real speed: slow steps walking, quicker running, quickest in the dash */
+    float rate = 0.55f + fminf(k, 30.0f) / 30.0f * 0.45f + fminf(fmaxf(k - 30.0f, 0.0f), 150.0f) / 150.0f * 0.55f;
+    rate += (1.25f - rate) * h->boost;
+    float period = (float)(air_clip[S_RUN].frames > 1 ? air_clip[S_RUN].frames - 1 : 1);
+    h->stride = fmodf(h->stride + (float)dsteps * rate / period, 1.0f);
+    if (air_clip[S_IDLE].frames > 1)
+        h->idle_phase = fmodf(h->idle_phase + (float)dsteps / (float)(air_clip[S_IDLE].frames - 1), 1.0f);
+    if (logging && sk->index == 0 && dsteps && step % 15u == 0)
+        rt_log("[shoes] Sonic animation: step %u state %u W %.2f %.0f km/h run %.2f dash %.2f boost %.2f idle %.2f side %.2f rate %.2f",
+               step, state, W, kmh, w_run, w_dash, h->boost, h->idle, h->side, rate);
+
+    Pose target = *pose;
+    const int dir = h->side < 0 ? S_BOOST_L : S_BOOST_R;
+    const int steer = air_clip[dir].frames && fabsf(h->side) > 0.001f && air_clip[S_BOOST].frames;
+    for (unsigned i = 0; i < AIR_BONES; i++) {
+        float q[4], a[4], lean_from[4], lean_to[4];
+        if (air_clip[S_WALK].frames) {
+            air_sample(q, S_WALK, i, air_loop_position(S_WALK, h->stride));
+            air_sample(a, S_RUN, i, air_loop_position(S_RUN, h->stride));
+            rr_q_slerp(q, q, a, w_run);
+        } else air_sample(q, S_RUN, i, air_loop_position(S_RUN, h->stride));
+        air_sample(a, S_DASH, i, air_loop_position(S_DASH, h->stride));
+        rr_q_slerp(q, q, a, w_dash);
+        if (steer) {
+            air_sample(lean_from, S_BOOST, i, air_loop_position(S_BOOST, h->stride));
+            air_sample(lean_to, dir, i, air_loop_position(dir, h->stride));
+            /* ordinary steering: the run keeps its stride; hips, spine, neck and head take the lean of the boost
+             * left / right (their difference from the straight boost, in the parent's frame) */
+            if (air_bones[i] <= 9) {
+                float inverse[4] = {-lean_from[0], -lean_from[1], -lean_from[2], lean_from[3]}, lean[4], leaned[4];
+                rr_q_mul(lean, lean_to, inverse);
+                rr_q_mul(leaned, lean, q);
+                rr_q_norm(leaned);
+                rr_q_slerp(q, q, leaned, fabsf(h->side) * 0.6f);
+            }
+        }
+        if (h->idle > 0.001f && air_clip[S_IDLE].frames) {
+            air_sample(a, S_IDLE, i, air_loop_position(S_IDLE, h->idle_phase));
+            rr_q_slerp(q, q, a, h->idle);
+        }
+        if (h->boost > 0.001f) {
+            air_sample(a, S_BOOST, i, air_loop_position(S_BOOST, h->stride));
+            if (steer) rr_q_slerp(a, a, lean_to, fabsf(h->side));
+            rr_q_slerp(q, q, a, h->boost);
+        }
+        memcpy(target.q[air_bones[i]], q, sizeof q);
+    }
+    /* the clips are whole-body poses on the rest skeleton: the joints around them go back to their rest offsets,
+     * and the body is set so the lower foot stands where the rest pose's feet stand (no floating, no sinking) */
+    for (int node = 3; node < sk->n; node++) {
+        int clip_bone = node == 3 || node == 5;
+        for (unsigned i = 0; i < AIR_BONES && !clip_bone; i++) clip_bone = air_bones[i] == node;
+        if (!clip_bone) continue;
+        int parent = sk->parent[node];
+        Mtx local, inverse;
+        if (parent < 0 || !sk->has_rest[node] || !sk->has_rest[parent] || !rr_m_inv(inverse, sk->rest[parent])) return;
+        rr_m_mul(local, inverse, sk->rest[node]);
+        for (int a = 0; a < 3; a++) target.t[node][a] = local[a][3];
+        if (node == 3 || node == 5) rr_q_from_m(target.q[node], local);
+    }
+    if (!h->rest_ok) {
+        Pose rest = target;
+        for (unsigned i = 0; i < AIR_BONES; i++) {
+            int node = air_bones[i], parent = sk->parent[node];
+            Mtx local, inverse;
+            if (parent < 0 || !rr_m_inv(inverse, sk->rest[parent])) return;
+            rr_m_mul(local, inverse, sk->rest[node]);
+            rr_q_from_m(rest.q[node], local);
+        }
+        h->rest_low = sonic_lowest(&rest, sk->parent);
+        h->rest_ok = 1;
+    }
+    target.t[3][1] += h->rest_low - sonic_lowest(&target, sk->parent);
+    for (int node = 3; node < sk->n; node++) {
+        rr_q_slerp(pose->q[node], pose->q[node], target.q[node], W);
+        for (int a = 0; a < 3; a++) pose->t[node][a] += (target.t[node][a] - pose->t[node][a]) * W;
+    }
+}
+
 #include "rr_mot.h"
 
 /* Shadow's Shoes: the same sprinter start stance Sonic's Shoes show through the countdown (user, 2026-12-09).
@@ -999,6 +1173,7 @@ static void build_pose(int ri) {
         if (!skates && (shadow_board_hidden(sk.racer) || shadow_shoes_racer(sk.racer))) hide_shadow_board(&g_pose, n);
     } else {
         rr_run_apply(&sk, &g_pose);
+        if (shoes_racer_on(sk.racer) && ld8(sk.racer + GAME_RACER_CHARACTER) == 0) sonic_clip_pose(&sk, &g_pose);
     }
     rr_pose_apply(ri, &g_pose.t[0][0], &g_pose.q[0][0], &g_pose.s[0][0], n, g_nodes.parent);
     {   /* diagnostics (render only). SR_RRANIM_HIDE=<node>: that node's subtree drawn at zero size (what stays was drawn

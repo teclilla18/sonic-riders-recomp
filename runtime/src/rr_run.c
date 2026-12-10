@@ -1323,6 +1323,18 @@ static int blend_authored_start(const RrSkel* sk, RrPose* p, float weight) {
     return 1;
 }
 
+/* 0..1: how much of this racer's pose is the ordinary ground run (1), as opposed to the air, a trick or the ball,
+ * a drift, the native skate pose (rails, paths, landings) or the start stance. rr_anim.c lays Running Sonic's
+ * sampled clips over the pose by this weight, so every other state keeps what it shows today. */
+float rr_run_ground_weight(int index) {
+    if (index < 0 || index >= 8) return 0.0f;
+    const RunState* st = &g_run[index];
+    if (st->ball) return 0.0f;
+    float w = (1.0f - smooth01(st->air_w)) * (1.0f - smooth01(st->drift_w)) * (1.0f - st->skate_pose_w) *
+              (1.0f - smooth01(st->authored_start));
+    return w < 0.0f ? 0.0f : w > 1.0f ? 1.0f : w;
+}
+
 int rr_run_apply(const RrSkel* sk, RrPose* p) {
     env_init();
     tune_poll();

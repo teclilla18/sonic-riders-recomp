@@ -22,7 +22,14 @@ SOURCE_FILE = {"Modern Dash": "Normal Dash"}
 SA2 = {"Normal Dash": "sa2_dash", "SA2 Run": "sa2_run", "SA2 Dash Left": "sa2_dash_l", "SA2 Dash Right": "sa2_dash_r"}
 # Ground clips turned back to face the racing direction: their mean body yaw (hips and shoulders) is removed, so a
 # directional clip leans and turns the head without pivoting the whole body sideways (user, 2026-12-09).
-DUMP = ("Normal Dash", "SA2 Run", "Modern Dash")  # skating loops traced by --dump
+DUMP = ("Normal Dash", "SA2 Run", "Modern Dash", "Walk", "Run", "Dash")  # loops traced by --dump
+# --profile sonic: Running Sonic (Sonic's Shoes). The .blend holds one armature per scene and every action, named
+# "<clip> [<source id>]"; the source rig uses the same bone names as BONES. Clip order = the runtime's Sonic set.
+SONIC_CLIPS = ("Idle", "Walk", "Run", "Dash", "Ground Boost", "Boost Left", "Boost Right", "Boost Brake Loop",
+               "Aerial Boost", "Fall", "Jump Loop", "Landing")
+SONIC_FORWARD = {"Walk", "Run", "Dash", "Ground Boost", "Boost Left", "Boost Right"}
+SONIC_VERTICAL = {"Walk", "Run", "Dash", "Ground Boost"}
+SIGNATURES = {"shadow": 3738174205, "sonic": 0x1D2D669A}
 FACE_FORWARD = {"Normal Dash", "Ground Boost", "Ground Boost Left", "Ground Boost Right",
                 "SA2 Run", "SA2 Dash Left", "SA2 Dash Right", "Modern Dash"}
 BONES = {4: "Hips", 6: "Spine", 7: "Spine1", 8: "Neck", 9: "Head"}
@@ -56,8 +63,11 @@ def target_rig(scene, parents, rest):
 
 def bake(args):
     signature, parents, bind = load_skeleton(args.target.read_bytes())
-    if signature != 3738174205 or len(parents) != 71:
-        raise ValueError("Unexpected native Shadow skate skeleton")
+    sonic = args.profile == "sonic"
+    clips = SONIC_CLIPS if sonic else CLIPS
+    forward = SONIC_FORWARD if sonic else FACE_FORWARD
+    if signature != SIGNATURES[args.profile] or len(parents) != 71:
+        raise ValueError("Unexpected native skeleton for this profile")
     scene = bpy.context.scene
     source = next(obj for obj in scene.objects if obj.type == "ARMATURE")
     source.animation_data_create()
@@ -88,15 +98,21 @@ def bake(args):
     target = target_rig(scene, parents, rest)
     dump = {}
     boost_spine = 0.0
-    stream = bytearray(struct.pack("<4sIII", b"RSK2", signature, len(BONES), len(CLIPS)))
+    stream = bytearray(struct.pack("<4sIII", b"RSK2", signature, len(BONES), len(clips)))
     stream.extend(sorted(BONES))
-    for name in CLIPS:
-        if (args.clip and name != args.clip) or (name in SA2 and name != "Normal Dash" and name not in sa2_actions):
+    for name in clips:
+        if (args.clip and name != args.clip) or (not sonic and name in SA2 and name != "Normal Dash" and name not in sa2_actions):
             stream.extend(struct.pack("<If", 0, 0))
             continue
         actor = sa2 if name in sa2_actions else source
         if actor == sa2:
             action = sa2_actions[name]
+        elif sonic:
+            action = next((a for a in bpy.data.actions if a.name.startswith(name + " [")), None)
+            if action is None:
+                stream.extend(struct.pack("<If", 0, 0))
+                print(f"{name}: no action in this file, left empty")
+                continue
         else:
             with bpy.data.libraries.load(str(args.actions / (SOURCE_FILE.get(name, name) + ".blend"))) as (available, selected):
                 if len(available.actions) != 1:
@@ -109,7 +125,7 @@ def bake(args):
         first, last = map(int, action.frame_range)
         stream.extend(struct.pack("<If", last - first + 1, args.fps))
         facing = Quaternion()
-        if name in FACE_FORWARD:
+        if name in forward:
             yaws = []
             for frame in range(first, last + 1):
                 scene.frame_set(frame)
@@ -130,7 +146,7 @@ def bake(args):
                 spine = math.atan2(sum(map(math.sin, spines)), sum(map(math.cos, spines)))
                 boost_spine = math.atan2(math.sin(spine - mean), math.cos(spine - mean))
                 print(f"{name}: spine heading {math.degrees(boost_spine):+.1f} degrees off the body's mean")
-            if name.startswith("Ground Boost"):
+            if name.startswith("Ground Boost") or (sonic and name.startswith("Boost ")):
                 mean += boost_spine
             facing = Quaternion((0, 0, 1), -mean)
             print(f"{name}: body yaw {math.degrees(mean):+.1f} degrees removed")
@@ -167,7 +183,7 @@ def bake(args):
                     target_bone.rotation_quaternion = local_rotation[i].inverted() @ rotation
                     target_bone.keyframe_insert("rotation_quaternion", frame=frame - first, group=target_bone.name)
                 world.append(parent_rotation @ rotation)
-        if name in ("Normal Dash", "SA2 Run", "Modern Dash") and len(heights) > 1:
+        if name in (SONIC_VERTICAL if sonic else ("Normal Dash", "SA2 Run", "Modern Dash")) and len(heights) > 1:
             # Preserve periodic vertical motion; remove any vertical offset between the seam samples.
             span = len(heights) - 1
             drift = heights[-1] - heights[0]
@@ -181,7 +197,7 @@ def bake(args):
     args.out.write_bytes(stream)
     if args.dump:
         args.dump.write_text(json.dumps(dump))
-    target.animation_data.action = bpy.data.actions["Riders - " + (args.clip or "Normal Dash")]
+    target.animation_data.action = bpy.data.actions["Riders - " + (args.clip or ("Run" if sonic else "Normal Dash"))]
     source.animation_data.action = None
     for obj in scene.objects:
         if obj != target:
@@ -195,11 +211,13 @@ def bake(args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    for name in ("actions", "target", "out", "project"):
+    for name in ("target", "out", "project"):
         parser.add_argument("--" + name, type=Path, required=True)
+    parser.add_argument("--actions", type=Path, help="folder of one-action .blend files (profile shadow)")
     for name in ("sa2-dash", "sa2-run", "sa2-dash-l", "sa2-dash-r"):
         parser.add_argument("--" + name, type=Path)
     parser.add_argument("--dump", type=Path, help="write the source joints of the skating loops (comparison previews)")
-    parser.add_argument("--clip", choices=CLIPS)
+    parser.add_argument("--clip", choices=CLIPS + SONIC_CLIPS)
+    parser.add_argument("--profile", choices=("shadow", "sonic"), default="shadow")
     parser.add_argument("--fps", type=float, default=60)
     bake(parser.parse_args(sys.argv[sys.argv.index("--") + 1:]))

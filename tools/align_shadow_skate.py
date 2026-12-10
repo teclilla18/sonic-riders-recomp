@@ -5,7 +5,7 @@ the stride. Blending them by speed needs the same leg forward at the same phase,
 Each loop is shifted in time (cyclic, resampled) so its left foot is furthest forward at the phase of the reference
 loop (clip 1). Poses are unchanged; only where the loop starts.
 
-usage: align_shadow_skate.py <in.rrskate> <native skeleton .bin> <out.rrskate>
+usage: align_shadow_skate.py <in.rrskate> <native skeleton .bin> <out.rrskate> [<reference clip> <loop clip> ...]
 """
 import math
 import struct
@@ -29,7 +29,7 @@ def q2m(q):
                      [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
 
 
-def main(source, skeleton, out):
+def main(source, skeleton, out, reference=REFERENCE, loops=LOOPS):
     _, parents, bind = load_skeleton(Path(skeleton).read_bytes())
     rest = [np.array(m) for m in bind]
     local = [np.linalg.inv(rest[p]) @ rest[i] if p >= 0 else rest[i] for i, p in enumerate(parents)]
@@ -63,8 +63,9 @@ def main(source, skeleton, out):
         s = np.array(signal)
         return (-np.angle(np.fft.rfft(s - s.mean())[1]) / (2 * math.pi)) % 1.0
 
-    reference = peak(clips[REFERENCE][2])
-    for c in LOOPS:
+    reference_clip = reference
+    reference = peak(clips[reference_clip][2])
+    for c in loops:
         if c >= nclips or clips[c][0] < 3:
             continue
         frames, _, q, v = clips[c]
@@ -93,4 +94,6 @@ def main(source, skeleton, out):
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:4])
+    # optional: <reference clip> <loop clip> ... (defaults: Shadow's set)
+    extra = [int(x) for x in sys.argv[4:]]
+    main(*sys.argv[1:4], *([extra[0], tuple(extra[1:])] if extra else []))
