@@ -291,7 +291,7 @@ static void load_xf(uint32_t addr, const uint8_t* data, uint32_t n) {
     int cam = (n == 12 && addr < 0x78) || (n == 9 && addr >= 0x400 && addr < 0x460);
     if (cam) {
         for (uint32_t i = 0; i < n; i++) cw[i] = rd32(data + 4 * i);
-        unsigned seat = g_gx.xf_reg[GX_XR_ENTRY_PREVIEW] >> GX_ENTRY_PREVIEW_SEAT_SHIFT;
+        unsigned seat = (g_gx.xf_reg[GX_XR_ENTRY_PREVIEW] & ~GX_ENTRY_PREVIEW_AIR_SHOES) >> GX_ENTRY_PREVIEW_SEAT_SHIFT;
         if (n == 12 && addr < 0x78 && seat >= 1 && seat <= 4) {
             unsigned player = seat - 1;
             int count = g_ep_n[player];

@@ -3111,3 +3111,5 @@ The sprint now holds the sole flat through mid-stance and tucks the recovering h
 The local Air Shoes import shares the textured shoe bodies, cuff rings and sock shells between the icon and posed footwear, with jet origins from the supplied rig. The confirmed card uses the race’s skating clip at the stock skate view angle. Native boost hit reactions remain active when the gear uses the pass-through branch.
 
 [confirmed] Player Entry now draws the Air Shoes after the native body using the live camera. Nine Windows captures completed and the QA runner closed its game instance.
+
+[confirmed] Shared source shoe triangles cross the bind centerline, so partition by the authored foot groups. The final two ankle palettes agreed with view × animated world × inverse bind to 1.2e-7. The projective Player Entry offset only reached native draws until the two Air Shoe draws joined the same per-seat adjustment. Windows 180-picture ultrawide captures verified the corrected attachment. Fullscreen freeze report remains separate.

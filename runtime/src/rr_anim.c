@@ -658,25 +658,52 @@ static void air_pose(const RrSkel* sk, Pose* pose) {
 
 
 
-static Mtx air_shoe_skin[4];
+static Mtx air_shoe_skin[2];
 static int air_shoe_show;
-static void fit_air_shoes(uint32_t racer) {
+static uint32_t air_shoe_object;
+static uint32_t air_shoe_mesh_counts, air_shoe_mesh_slot;
+static uint8_t air_shoe_mesh_saved[0x24];
+
+void rr_anim_native_feet_begin(uint32_t obj) {
+    if (!air_shoe_show || obj != air_shoe_object || ld32(obj + 0x38u) != 3) return;
+    uint32_t sub = ld32(obj + 0x3Cu);
+    if ((sub & 0xC0000000u) != 0x80000000u || ld32(sub + 4) != 24 ||
+        ld32(sub + 0x18u) != 4) return;
+    // PD70 shares this material between the lower legs and shoes.
+    // Retain the calf sets (18 and 21), and leave the native skeleton intact.
+    uint32_t rigid = ld32(sub + 8), skinned = ld32(sub + 0x1Cu);
+    if ((rigid & 0xC0000000u) != 0x80000000u || (skinned & 0xC0000000u) != 0x80000000u ||
+        (rigid & PPC_PHYS_MASK) > GUEST_RAM_SIZE - 24 * 0x24u ||
+        (skinned & PPC_PHYS_MASK) > GUEST_RAM_SIZE - 4 * 0x24u) return;
+    for (int i = 18; i < 24; ++i)
+        if (ld32(rigid + i * 0x24u + 0x18u) != 4) return;
+    if (ld32(skinned + 3 * 0x24u + 0x18u) != 4) return;
+    air_shoe_mesh_counts = sub;
+    air_shoe_mesh_slot = rigid + 19 * 0x24u;
+    memcpy(air_shoe_mesh_saved, mem_phys(air_shoe_mesh_slot), sizeof air_shoe_mesh_saved);
+    memcpy(mem_phys(air_shoe_mesh_slot), mem_phys(rigid + 21 * 0x24u), sizeof air_shoe_mesh_saved);
+    st32(sub + 4, 20);
+    st32(sub + 0x18u, 3);
+}
+
+void rr_anim_native_feet_end(void) {
+    if (!air_shoe_mesh_counts) return;
+    memcpy(mem_phys(air_shoe_mesh_slot), air_shoe_mesh_saved, sizeof air_shoe_mesh_saved);
+    st32(air_shoe_mesh_counts + 4, 24);
+    st32(air_shoe_mesh_counts + 0x18u, 4);
+    air_shoe_mesh_counts = 0;
+}
+static void fit_air_shoes(uint32_t racer, uint32_t obj) {
     air_shoe_show = shadow_shoes_racer(racer) && g_nodes.n == SKATE_NODES &&
                    skeleton_signature(&g_nodes) == SKATE_SIGNATURE && gear_air_shoes();
     if (!air_shoe_show) return;
+    air_shoe_object = obj;
     for (int side = 0; side < 2; ++side) {
         int ankle = 62 + 5 * side;
         Mtx inverse_bind;
         m_load(inverse_bind, g_nodes.node_ea[ankle] + 0x30u);
         m_mul(air_shoe_skin[side], g_mw[ankle], inverse_bind);
-        m_load(inverse_bind, g_nodes.node_ea[ankle - 1] + 0x30u);
-        m_mul(air_shoe_skin[side + 2], g_mw[ankle - 1], inverse_bind);
-        for (int node = ankle; node <= ankle + 2; ++node) {
-            for (int axis = 0; axis < 3; ++axis) {
-                memset(g_mw[node][axis], 0, 3 * sizeof(float));
-                g_mw[node][axis][3] = g_mw[ankle][axis][3];
-            }
-        }
+
     }
 }
 
@@ -743,7 +770,7 @@ static void build_pose(int ri) {
         }
     }
     world(g_mw, &g_nodes, &g_pose, g_base, g_cap[ri].matlist);
-    fit_air_shoes(sk.racer);
+    fit_air_shoes(sk.racer, g_cap[ri].obj);
 }
 
 /* The Player Entry preview (f_81941020, after its motion has filled the node matrices at 819413CC, before the
@@ -963,7 +990,7 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
     gx_shadow_colors(gold ? obj : 0);
     if ((!shadow && !air_shoes && !confirmed && !shoes_racer_on(racer)) || !read_nodes(&g_nodes, obj)) return;
     unsigned seat_tag = (player + 1) << GX_ENTRY_PREVIEW_SEAT_SHIFT;
-    if (!shadow) gx_entry_preview(seat_tag | 1u);
+    if (!shadow) gx_entry_preview(seat_tag | 1u | (air_shoes ? GX_ENTRY_PREVIEW_AIR_SHOES : 0u));
     int n = g_nodes.n;
     for (int i = 0; i < n; i++) m_load(g_gw[i], matlist + 0x30u * (uint32_t)i);
     Mtx base;
@@ -1108,7 +1135,20 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
             }
         }
     }
-    if (air_shoes) fit_air_shoes(racer);
+    if (air_shoes && confirmed) {
+        // Keep the stock view and shrink around the native root to fit the
+        // arm and shoe extents of the shared skating cycle in the card.
+        const float scale = 0.84f;
+        Mtx native_root;
+        memcpy(native_root, g_mw[0], sizeof native_root);
+        for (int i = 0; i < n; ++i)
+            for (int row = 0; row < 3; ++row) {
+                for (int col = 0; col < 3; ++col) g_mw[i][row][col] *= scale;
+                g_mw[i][row][3] = native_root[row][3] +
+                    (g_mw[i][row][3] - native_root[row][3]) * scale + native_root[row][1] * 0.12f;
+            }
+    }
+    if (air_shoes) fit_air_shoes(racer, obj);
     else air_shoe_show = 0;
     memcpy(g_entry_prev[player], g_mw, sizeof(Mtx) * (size_t)n);
     g_entry_prev_n[player] = n;
@@ -1127,19 +1167,58 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
 static void arm_clear(void);
 static void draw_air_assembly(const Mtx view, int boosting) {
     if (!air_shoe_show) return;
-    for (unsigned part = 0; part < 4; ++part) {
+    for (unsigned part = 0; part < 2; ++part) {
         Mtx transform;
         m_mul(transform, view, air_shoe_skin[part]);
-        const unsigned mode = (part & 1u) | ((part & 2u) << 1) | (boosting ? 2u : 0u);
+        const unsigned mode = part | (boosting ? 2u : 0u);
         gx_air_shoe(&transform[0][0], mode);
     }
 }
 
-void rr_anim_menu_air_shoes(uint32_t racer, uint32_t view_address) {
+void rr_anim_menu_air_shoes(uint32_t racer, uint32_t palette, uint32_t view_address) {
     if (!air_shoe_show || !shadow_shoes_racer(racer)) return;
-    Mtx view;
-    m_load(view, view_address);
-    draw_air_assembly(view, 0);
+    for (unsigned side = 0; side < 2; ++side) {
+        int slot = g_nodes.pal[62 + 5 * side];
+        if (slot < 0) continue;
+        Mtx shoe;
+        m_load(shoe, palette + 0x30u * (uint32_t)slot);
+        gx_air_shoe(&shoe[0][0], side);
+        if (getenv("SR_AIR_SHOE_DIAG")) {
+            Mtx view, computed, joint, native;
+            m_load(view, view_address);
+            m_mul(computed, view, air_shoe_skin[side]);
+            float error = 0;
+            for (int row = 0; row < 3; ++row)
+                for (int col = 0; col < 4; ++col)
+                    error = fmaxf(error, fabsf(computed[row][col] - shoe[row][col]));
+            int ankle = 62 + 5 * (int)side;
+            Mtx inverse_bind, bind;
+            m_load(inverse_bind, g_nodes.node_ea[ankle] + 0x30u);
+            if (m_inv(bind, inverse_bind)) {
+                m_mul(joint, shoe, bind);
+                gx_air_shoe(&joint[0][0], 11);
+                m_mul(native, view, g_gw[ankle]);
+                gx_air_shoe(&native[0][0], 8);
+                m_mul(joint, view, g_mw[ankle]);
+                gx_air_shoe(&joint[0][0], 9);
+            }
+            for (int node = ankle + 1; node <= ankle + 2; ++node) {
+                m_mul(joint, view, g_mw[node]);
+                gx_air_shoe(&joint[0][0], 10);
+            }
+            const float (*jets)[3] = gear_air_jets(side);
+            if (jets) {
+                memcpy(joint, shoe, sizeof joint);
+                for (int row = 0; row < 3; ++row)
+                    for (int col = 0; col < 3; ++col)
+                        joint[row][3] += shoe[row][col] * jets[0][col];
+                gx_air_shoe(&joint[0][0], 11);
+            }
+            if (vi_field_count() % 10 == 0)
+                rt_log("[airshoe-diag] VI %u side %u ankle %d slot %d palette vs view*pose*bind %.7g shoe view-space translation (%.4f %.4f %.4f)",
+                       vi_field_count(), side, ankle, slot, error, shoe[0][3], shoe[1][3], shoe[2][3]);
+        }
+    }
     air_shoe_show = 0;
 }
 

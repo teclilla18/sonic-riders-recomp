@@ -14,6 +14,7 @@ extern "C" {
 #define GX_XR_ENTRY_PREVIEW 0x7A /* Player Entry character or board in a menu card */
 #define GX_ENTRY_PREVIEW_PLACED 2u /* the authored Shoes preview uses its own card framing */
 #define GX_ENTRY_PREVIEW_ORTHO 3u /* card-local orthographic Shoes preview */
+#define GX_ENTRY_PREVIEW_AIR_SHOES 0x100u /* share the native card panel projection */
 #define GX_ENTRY_PREVIEW_SEAT_SHIFT 2 /* one-based local seat in the upper bits */
 #define GX_XR_HUD_SEAT 0x7B   /* host FIFO marker: 0 outside the personal solo HUD, else seat + 1 */
 #define EFB_WIDTH 640

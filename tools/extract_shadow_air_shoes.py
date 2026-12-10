@@ -33,7 +33,7 @@ cuffs.name = "Air Shoe cuffs"
 
 bpy.ops.object.select_all(action="DESELECT")
 outlets = bytearray(b"AJT1")
-for side, node, sign in (("L", 62, 1), ("R", 67, -1)):
+for side, node in (("L", 62), ("R", 67)):
     ankle = rig.matrix_world @ rig.data.bones["Foot_" + side].head_local
     anchor = Vector(tuple(bind[node][axis][3] for axis in (0, 2, 1)))
     anchor.y *= -1
@@ -44,11 +44,17 @@ for side, node, sign in (("L", 62, 1), ("R", 67, -1)):
         if name not in {"chr_shadow_shoes", "chr_shadow_ring", "chr_shadow_handparts"}:
             continue
         coords = [source.matrix_world @ source.data.vertices[i].co for i in tri.vertices]
-        # The handparts and ring materials are shared with the wrists.
-        # Keep their complete ankle components, including the calf-weighted outer edge.
-        if name != "chr_shadow_shoes" and max(co.z for co in coords) > ankle.z + 0.12:
-            continue
-        if sum(co.x for co in coords) * sign <= 0:
+        # Both shoes extend across the centerline in the source bind. Geometry
+        # position cannot identify the foot. The original skin groups do.
+        stems = {"Foot", "Toe"} if name == "chr_shadow_shoes" else {"Socks", "SocksRing"}
+        weights = {foot: 0.0 for foot in ("L", "R")}
+        for index in tri.vertices:
+            for influence in source.data.vertices[index].groups:
+                group, _, foot = source.vertex_groups[influence.group].name.rpartition("_")
+                if group in stems and foot in weights:
+                    weights[foot] += influence.weight
+        other = "R" if side == "L" else "L"
+        if weights[side] <= weights[other]:
             continue
         pieces.add(name)
         is_cuff.append(name != "chr_shadow_shoes")

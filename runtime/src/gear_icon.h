@@ -26,7 +26,7 @@ int gear_icon_render(uint32_t ea, uint32_t size, const GearIconView* view,
                      const GearIconMesh* meshes, size_t mesh_count, uint8_t* out, int w, int h);
 
 typedef struct {
-    float pos[3], uv[2];
+    float pos[3], uv[2], normal[3];
 } ShoesAuraVertex;
 
 typedef struct {

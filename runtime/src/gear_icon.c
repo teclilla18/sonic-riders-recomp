@@ -721,7 +721,7 @@ int gear_icon_render_shoe_glb(const char* path, const GearIconView* view, uint8_
     return ok;
 }
 
-static ShoesAura air_shoes[4];
+static ShoesAura air_shoes[2];
 static float air_jet_positions[2][5][3];
 static int air_jets_ready;
 
@@ -758,9 +758,9 @@ const ShoesAura* gear_air_shoes(void) {
         counts[scene.t[i].side + 2 * scene.t[i].cuff] += 3;
     }
     if (!counts[0] || !counts[1] || !counts[2] || !counts[3]) goto release_scene;
-    for (int part = 0; part < 4; ++part) {
+    for (int part = 0; part < 2; ++part) {
         ShoesAura* mesh = &air_shoes[part];
-        mesh->vertices = malloc(counts[part] * sizeof *mesh->vertices);
+        mesh->vertices = malloc((counts[part] + counts[part + 2]) * sizeof *mesh->vertices);
         if (!mesh->vertices) goto release_scene;
         mesh->width = textures[texture].w;
         mesh->height = textures[texture].h;
@@ -768,11 +768,12 @@ const ShoesAura* gear_air_shoes(void) {
     }
     for (int i = 0; i < scene.n; ++i) {
         const Tri* triangle = &scene.t[i];
-        ShoesAura* mesh = &air_shoes[triangle->side + 2 * triangle->cuff];
+        ShoesAura* mesh = &air_shoes[triangle->side];
         for (int v = 0; v < 3; ++v) {
             ShoesAuraVertex* vertex = &mesh->vertices[mesh->count++];
             memcpy(vertex->pos, triangle->p[v], sizeof vertex->pos);
             memcpy(vertex->uv, triangle->uv[v], sizeof vertex->uv);
+            memcpy(vertex->normal, triangle->n[v], sizeof vertex->normal);
         }
     }
     textures[texture].px = NULL; /* shared by both shoes */
@@ -781,7 +782,7 @@ const ShoesAura* gear_air_shoes(void) {
     rt_log("[shoes] replacement Air Shoes loaded (%u triangles)", scene.n);
 release_scene:
     if (loaded < 0) {
-        for (int part = 0; part < 4; ++part) free(air_shoes[part].vertices);
+        for (int part = 0; part < 2; ++part) free(air_shoes[part].vertices);
     }
     free(scene.t);
 done:
