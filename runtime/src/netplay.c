@@ -793,6 +793,7 @@ static void net_frame(GcPad* pads) {
     static uint64_t wait_total_ns, waits;
     while (f > (uint32_t)g_delay && input_ready() < f && !g_net_ended) {
         net_poll(2);
+        if (g_inet) relay_direct_pump();  /* a direct link that went quiet must fall back to the server here too */
         vi_det_keepalive();  /* the game is held on purpose: no backstops */
         uint64_t now = platform_now_ns();
         if (now - g_last_send_ns > 15000000ull) net_send_input();  /* resend (UDP loses packets) */

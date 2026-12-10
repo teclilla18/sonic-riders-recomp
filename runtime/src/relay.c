@@ -301,6 +301,7 @@ static int direct_in(unsigned char* b, int n, struct sockaddr_in* from) {
     direct_got++;
     return n;
 }
+void relay_direct_pump(void) { direct_pump(platform_now_ns()); }
 int relay_direct_to(const void* to, void* real_out) {
     int s = relay_seat_of(to);
     if (s < 0 || !direct[s].up) return 0;

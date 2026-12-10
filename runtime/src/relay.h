@@ -64,6 +64,7 @@ const void* relay_server(void);                     /* struct sockaddr_in* of th
 /* Direct links: 1 and the seat's own public address when a virtual seat address can be reached straight (send the
  * payload there unwrapped), 0 = send through the server. */
 int relay_direct_to(const void* to_sockaddr_in, void* real_sockaddr_in_out);
+void relay_direct_pump(void);                       /* network owner: probes, and falls back when a link goes quiet */
 #ifdef __cplusplus
 }
 #endif
