@@ -758,6 +758,26 @@ void platform_open_game_folder(void) {
 
 /* F1 > Bug reports > Share the last FPS drop report (drop_report.c). Android: the activity copies it to
  * Download/SonicRiders and opens the share sheet; elsewhere the folder opens. */
+/* the in-game Music page > Add songs, on Android: the app's own screen with the system file picker
+ * (MusicActivity.java). Returns 1 when it was opened. Other platforms: 0 (the page explains where songs go). */
+int platform_open_music(void) {
+#ifdef __ANDROID__
+    JNIEnv* env = (JNIEnv*)SDL_AndroidGetJNIEnv();
+    jobject activity = (jobject)SDL_AndroidGetActivity();
+    if (!env || !activity) return 0;
+    jclass cls = (*env)->GetObjectClass(env, activity);
+    jmethodID method = (*env)->GetMethodID(env, cls, "openMusic", "()V");
+    int ok = method != NULL;
+    if (method) (*env)->CallVoidMethod(env, activity, method);
+    if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); ok = 0; }
+    (*env)->DeleteLocalRef(env, cls);
+    (*env)->DeleteLocalRef(env, activity);
+    return ok;
+#else
+    return 0;
+#endif
+}
+
 void platform_share_drop_report(const char* path) {
     char dir[1024];
 #ifdef _WIN32

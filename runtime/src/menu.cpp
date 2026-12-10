@@ -1550,6 +1550,7 @@ bool g_page_entered;      /* the page was just opened: cursor on its first item,
 
 void tab_audio();
 void tab_report();
+void tab_music();
 struct Page {
     const char* name;
     const char* about;
@@ -1565,9 +1566,10 @@ const Page kPages[] = {{"Picture", "Screen shape, fullscreen, sharpness, glow an
                        {"Online", "Race with others, room chat, connection indicator", tab_online},
                        {"About", "Version and updates", tab_about},
                        {"Sound", "Volume of music, sound effects and voices", tab_audio},
-                       {"Report a problem", "Save a bug report, a screenshot or a frame rate report", tab_report}};
+                       {"Report a problem", "Save a bug report, a screenshot or a frame rate report", tab_report},
+                       {"Music", "Your own songs for each stage and menu, and how often they play", tab_music}};
 constexpr int kNPages = (int)(sizeof kPages / sizeof kPages[0]);
-const int kHomeOrder[] = {0, 8, 1, 2, 3, 5, 6, 9, 7};
+const int kHomeOrder[] = {0, 8, 10, 1, 2, 3, 5, 6, 9, 7};
 constexpr int kNHome = (int)(sizeof kHomeOrder / sizeof kHomeOrder[0]);
 
 /* the buttons of the device in use, for the footer and the start-up tip */
@@ -1638,6 +1640,139 @@ void quit_confirm() {
     ImGui::PopStyleColor();
 }
 
+/* Music (music.c): your own songs for each stage and menu, how often each plays, shuffle. Changes are saved at once
+ * (music.ini next to settings.ini) and apply the next time that music starts. Categories 0-15 are the stages, then
+ * the menus. Two views: the list of stages and menus, then one of them (g_music_cat). */
+extern "C" {
+int music_cat_count(void);
+int music_cat_is_menu(int c);
+const char* music_cat_name(int c);
+int music_songs(int c);
+const char* music_song_title(int c, int i);
+const char* music_song_pack(int c, int i);
+int music_song_weight(int c, int i);
+void music_set_song_weight(int c, int i, int w);
+int music_shuffle(int c);
+void music_set_shuffle(int c, int on);
+int music_original(int c);
+void music_set_original(int c, int w);
+int music_fixed(int c);
+void music_set_fixed(int c, int i);
+int music_chance(int c, int i);
+const char* music_off_reason(void);
+int platform_open_music(void);  /* platform_host.c: Android's "add songs" screen */
+}
+int g_music_cat = -1;   /* the stage or menu shown, -1 the list */
+int g_music_focus = -1; /* list row to put the cursor on after "All stages and menus" */
+/* one song: A steps through Off, Rare, Normal, Often; the value shows the word and its chance */
+static bool how_often_row(const char* label, int w, int chance, int* out) {
+    static const char* const words[4] = {"Off", "Rare", "Normal", "Often"};
+    char value[48];
+    if (w) snprintf(value, sizeof value, "%s  %d%%", words[w & 3], chance);
+    else snprintf(value, sizeof value, "Off");
+    const bool hit = base_row(label, value, w ? kAccent : kDim, "How often this song plays. Press " BTN_OK " to change: Off, Rare, Normal, Often. "
+                              "The number is its chance in each race.", 0, 16.0f);
+    if (hit) *out = (w + 1) & 3;
+    return hit;
+}
+void tab_music() {
+    const int ncat = music_cat_count();
+    int with_songs = 0;
+    for (int c = 0; c < ncat; c++) with_songs += music_songs(c) > 0;
+    if (const char* why = music_off_reason()) {
+        warn(why);
+        ImGui::Spacing();
+    }
+    if (g_music_cat >= 0 && (g_music_cat >= ncat || !music_songs(g_music_cat))) g_music_cat = -1;
+    if (g_page_entered) g_music_cat = -1;
+    {  /* SR_TEST_MUSIC=<category 1-19>[:step] (tests): open that stage or menu; "step": one press on its first song */
+        static bool tested;
+        const char* t = tested ? nullptr : getenv("SR_TEST_MUSIC");
+        tested = true;
+        if (t && atoi(t) >= 1 && atoi(t) <= ncat && music_songs(atoi(t) - 1)) {
+            g_music_cat = atoi(t) - 1;
+            if (strstr(t, ":step")) music_set_song_weight(g_music_cat, 0, (music_song_weight(g_music_cat, 0) + 1) & 3);
+        }
+    }
+    if (g_music_cat < 0) {
+#if defined(__ANDROID__)
+        heading("Your own songs");
+        if (row("Add songs", ">", "Choose songs from your phone (MP3, OGG, FLAC, WAV or ADX) for a stage or a menu. "
+                                  "New songs play after you close the game and start it again."))
+            platform_open_music();
+        if (!with_songs) {
+            note("No songs added yet. No songs come with the game: add music you own or downloaded yourself.");
+            return;
+        }
+#endif
+        if (!with_songs) {
+            heading("Your own songs");
+#if defined(_WIN32)
+            note("No songs added yet. Close the game, open the launcher and choose Custom Music: drop your songs on a "
+                 "stage there. No songs come with the game.");
+#else
+            char text[420];
+            snprintf(text, sizeof text,
+                     "No songs added yet. Copy your songs (MP3, OGG, FLAC, WAV or ADX) into a stage's folder in\n%s/My Music/music/\n"
+                     "(for example \"01 Metal City\" or \"Main menu\"), then start the game again. No songs come with the game.",
+                     platform_mods_dir());
+            note(text);
+#endif
+            return;
+        }
+        for (int group = 0; group < 2; group++) {
+            bool any = false;
+            for (int c = 0; c < ncat; c++) {
+                const int n = music_songs(c);
+                if (!n || music_cat_is_menu(c) != group) continue;
+                if (!any) heading(group ? "Menus" : "Stages");
+                any = true;
+                char label[96], value[64];
+                snprintf(label, sizeof label, "%s##cat%d", music_cat_name(c), c);
+                snprintf(value, sizeof value, "%d song%s%s  >", n, n == 1 ? "" : "s", music_shuffle(c) ? ", shuffle" : "");
+                if (row(label, value, "Choose which of your songs play here, and how often.", g_music_focus == c)) g_music_cat = c;
+            }
+        }
+        g_music_focus = -1;
+        ImGui::Spacing();
+        note("Stages and menus without songs of yours play the game's own music. Changes apply the next time the music starts.");
+        return;
+    }
+    const int c = g_music_cat, n = music_songs(c);
+    if (row("All stages and menus", "<", "Back to the list.")) {
+        g_music_focus = c;
+        g_music_cat = -1;
+        return;
+    }
+    heading(music_cat_name(c));
+    int sh = music_shuffle(c);
+    if (check("Shuffle every race", &sh,
+              "On: a new song each time, each as often as you set it, never the same one twice in a row. "
+              "Off: always the one song you choose."))
+        music_set_shuffle(c, sh);
+    char label[220];
+    int w;
+    if (sh) {
+        heading("How often each song plays");
+        if (how_often_row("Original game song##orig", music_original(c), music_chance(c, -1), &w)) music_set_original(c, w);
+        for (int i = 0; i < n; i++) {
+            snprintf(label, sizeof label, "%s##song%d", music_song_title(c, i), i);
+            if (how_often_row(label, music_song_weight(c, i), music_chance(c, i), &w)) music_set_song_weight(c, i, w);
+        }
+    } else {
+        heading("The song that plays");
+        const int fixed = music_fixed(c);
+        if (radio("Original game song##orig", fixed < 0, "The game's own music.")) music_set_fixed(c, -1);
+        for (int i = 0; i < n; i++) {
+            snprintf(label, sizeof label, "%s##song%d", music_song_title(c, i), i);
+            if (radio(label, fixed == i, "Always play this song here.")) music_set_fixed(c, i);
+        }
+    }
+    ImGui::Spacing();
+    if (!music_cat_is_menu(c) && n > 1)
+        note("Tip: hold a direction on the D-pad while the race loads to pick song 1 to 4 yourself.");
+}
+
 void page_home() {
     char value[48];
     if (g_quit_popup) { quit_confirm(); return; }
@@ -1651,6 +1786,11 @@ void page_home() {
         if (i == 0) snprintf(value, sizeof value, "%s", g_settings.screen == SCREEN_4_3 ? "4:3" : "Fit to screen");
         else if (i == 8) snprintf(value, sizeof value, "%d%%", g_settings.vol_master);
         else if (i == 5) snprintf(value, sizeof value, "%d", mods_count());
+        else if (i == 10) {
+            int songs = 0;
+            for (int c = 0; c < music_cat_count(); c++) songs += music_songs(c);
+            if (songs) snprintf(value, sizeof value, "%d song%s", songs, songs == 1 ? "" : "s");
+        }
         else if (i == 3) snprintf(value, sizeof value, "%s", g_settings.ring_cap_999 ? "Riders Rebuilt" : "Original");
         else if (i == 1) snprintf(value, sizeof value, "%s", g_settings.framerate == FR_30 ? "30 fps" : g_settings.pc_fps > 0 ? "smoother" : g_settings.pc_fps < 0 ? "unlimited" : "60 fps");
         if (row(kPages[i].name, value[0] ? value : ">", kPages[i].about, g_focus_home == i)) {
