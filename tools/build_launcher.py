@@ -81,6 +81,13 @@ def main():
     windres = os.path.join(a.llvm_mingw, "bin", "x86_64-w64-mingw32-windres.exe")
     subprocess.run([windres, rc, "-O", "coff", "-o", res], check=True)
     srcs.append(res)
+    # the song converter of the game (MP3/OGG/FLAC/WAV -> the game's ADX), for the Custom Music page
+    cc = os.path.join(a.llvm_mingw, "bin", "x86_64-w64-mingw32-clang.exe")
+    conv = os.path.join(out_dir, "music_convert.o")
+    subprocess.run([cc, "-O2", "-w", "-DMUSIC_STANDALONE", "-ffile-prefix-map=" + ROOT + "=.",
+                    "-ffile-prefix-map=" + ROOT.replace("\\", "/") + "=.",
+                    "-c", os.path.join(ROOT, "runtime", "src", "music_convert.c"), "-o", conv], check=True)
+    srcs.append(conv)
     cmd = [cxx, "-std=c++17", "-O2", "-Wl,--no-insert-timestamp", "-municode", "-mwindows", "-static", "-s",
            "-DUNICODE", "-D_UNICODE", "-D_WIN32_WINNT=0x0A00", "-DWINVER=0x0A00", "-DIMGUI_DISABLE_OBSOLETE_FUNCTIONS",
            "-ffile-prefix-map=" + ROOT + "=.", "-ffile-prefix-map=" + ROOT.replace("\\", "/") + "=.",
@@ -88,7 +95,7 @@ def main():
            "-DIMGUI_USE_WCHAR32",  # emoji are above U+FFFF
            "-I", im, "-I", os.path.join(im, "backends")] + srcs + [
            "-o", out, "-ld3d11", "-ldxgi", "-ld3dcompiler", "-ldwmapi", "-lole32", "-lwindowscodecs", "-ld2d1", "-ldwrite",
-           "-lcomdlg32", "-lshell32", "-lgdi32", "-luuid", "-lwinhttp", "-lws2_32", "-liphlpapi"]
+           "-lcomdlg32", "-lshell32", "-lgdi32", "-luuid", "-lwinhttp", "-lws2_32", "-liphlpapi", "-lwinmm"]
     print("build_launcher: compiling (about a minute)...")
     r = subprocess.run(cmd)
     if r.returncode:

@@ -14,6 +14,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include <mmsystem.h>
 #include <commdlg.h>
 #include <d3d11.h>
 #include <dwmapi.h>
@@ -41,6 +42,7 @@
 #include "../runtime/src/update_core.h"  /* newest release on GitHub (WinHTTP) */
 #include "lobby.h"                        /* the Online page (UDP, its own thread) */
 #include "imgui.h"
+#include "imgui_internal.h"  /* gradients on rounded shapes (the Custom Music page) */
 #include "imgui_impl_dx11.h"
 #include "imgui_impl_win32.h"
 
@@ -606,6 +608,7 @@ ImFont* g_font;
 ImFont* g_font_bold;
 ImFont* g_font_title;
 ImFont* g_font_small;
+ImFont* g_font_mono;  /* small labels on the Custom Music page */
 float g_dpi = 1.0f;
 /* ImGui 1.92 fonts scale freely: these are the sizes used (before the DPI scale) */
 constexpr float kSize = 20.0f, kSizeSmall = 16.5f, kSizeTitle = 40.0f, kSizeLogo = 28.0f;
@@ -648,6 +651,8 @@ void load_fonts(float dpi) {
     g_font_title = font("segoeuib.ttf", false);
     if (!g_font_title) g_font_title = g_font_bold;
     g_font_small = g_font;
+    g_font_mono = font("consola.ttf", false);
+    if (!g_font_mono) g_font_mono = g_font;
     io.FontDefault = g_font;
 }
 
@@ -758,8 +763,8 @@ bool big_button(const char* t, ImVec2 size, bool primary, bool enabled) {
 
 /* ---------------------------------------------------------------- pages */
 
-enum Page { P_PLAY, P_ONLINE, P_GRAPHICS, P_GAME, P_MODS, P_CONTROLS, P_ABOUT, P_UPDATE, P_COUNT };  /* Update: only with one */
-const char* kPages[P_COUNT] = {"Play", "Online", "Graphics", "Game", "Mods", "Controls", "About", "Update"};
+enum Page { P_PLAY, P_ONLINE, P_GRAPHICS, P_GAME, P_MODS, P_MUSIC, P_CONTROLS, P_ABOUT, P_UPDATE, P_COUNT };  /* Update: only with one */
+const char* kPages[P_COUNT] = {"Play", "Online", "Graphics", "Game", "Mods", "Custom Music", "Controls", "About", "Update"};
 int g_page = P_PLAY;
 
 /* two screen options only (user, 2026-11-14): 4:3 and Fit to screen; the old 16:9 modes (1, 2) read as Fit */
@@ -1652,6 +1657,1079 @@ void page_mods(float w) {
     }
     ImGui::SameLine();
     if (ImGui::Button("Look again")) mods_load();
+}
+
+/* ---------------------------------------------------------------- Custom Music: mods\<pack>\music\<stage or menu>\,
+ * saves\music.ini. The same rules as the game (runtime/src/music.c): the songs of every mod that is on, in mods.ini
+ * order, each folder sorted by name; a pack's music.ini sets defaults, the player's saves\music.ini (written here and
+ * by the in-game Music page) wins. Shuffle on: each song (and the game's own) plays as often as its weight, never
+ * twice in a row; off: the one song chosen ("play = "). Changes apply the next time that music starts.
+ * The page is drawn by hand to match the design the user approved (three columns: stages and menus, the chosen one's
+ * songs, "What plays next"). Songs added here are copied into mods\My Music and converted in the background with the
+ * game's own converter (runtime/src/music_convert.c, built into the launcher). */
+extern "C" {
+int music_convert(const char* src, const char* dst);
+int16_t* music_decode_pcm(const char* src, unsigned* channels, unsigned* rate, uint64_t* frames);
+void rt_log(const char*, ...) {}
+uint64_t platform_now_ns(void) { return GetTickCount64() * 1000000ull; }
+}
+
+struct MusCat { const char* name; const char* tile; ImU32 c1, c2; bool menu; };
+#define MC(a, b) IM_COL32(((a) >> 16) & 255, ((a) >> 8) & 255, (a) & 255, 255), IM_COL32(((b) >> 16) & 255, ((b) >> 8) & 255, (b) & 255, 255)
+constexpr int kNStages = 16, kNCats = 19;
+const MusCat kCats[kNCats] = {
+    {"Metal City", "MC", MC(0x1E6BD6, 0x7A3CF0), false},        {"Splash Canyon", "SC", MC(0x11A3A3, 0x3B82F6), false},
+    {"Egg Factory", "EF", MC(0xD24B2A, 0x7C2D12), false},       {"Green Cave", "GC", MC(0x1F9D55, 0x14532D), false},
+    {"Sand Ruins", "SR", MC(0xD99A2B, 0x9A3412), false},        {"Babylon Garden", "BG", MC(0x3BA776, 0xC7A33A), false},
+    {"Digital Dimension", "DD", MC(0x13B5C8, 0x1D2B8F), false}, {"Sega Carnival", "SC", MC(0xE2468E, 0xF59E0B), false},
+    {"Night Chase", "NC", MC(0x3B3FB6, 0x0F172A), false},       {"Red Canyon", "RC", MC(0xC2410C, 0x7F1D1D), false},
+    {"Ice Factory", "IF", MC(0x5BB5E8, 0x1E3A8A), false},       {"White Cave", "WC", MC(0x9FB3C8, 0x334155), false},
+    {"Dark Desert", "DD", MC(0x8B5E34, 0x1C1917), false},       {"Sky Road", "SR", MC(0x38BDF8, 0xE0F2FE), false},
+    {"Babylon Guardian", "BG", MC(0xB88A2A, 0x3F3A12), false},  {"Sega Illusion", "SI", MC(0xA855F7, 0xEC4899), false},
+    {"Title screen", "TS", MC(0x64748B, 0x1E293B), true},       {"Main menu", "MM", MC(0xE3A82B, 0x7C4A03), true},
+    {"Results", "RS", MC(0x22C55E, 0x14532D), true}};
+#undef MC
+const char* const kWeights[4] = {"off", "rare", "normal", "often"};
+/* state: 0 ready to play in the game, 1 being converted, 2 could not be converted here (the game tries again) */
+struct MusicSong { std::string pack, pack_title, file, key, title; std::wstring full, adx; int w = 2, len = -1, state = 0; };
+struct MusicStage { std::vector<MusicSong> songs; bool shuffle = true; int orig = 1, fixed = 0; };
+MusicStage g_mus[kNCats];
+int g_mus_sel;
+bool g_mus_loaded;
+std::string g_mus_msg;
+std::vector<std::wstring> g_mus_dropped;  /* files dropped on the window (WM_DROPFILES) */
+std::vector<std::string> g_mus_races;     /* "Try 5 races": the songs of five sample races */
+char g_mus_find[64];
+
+MusicStage music_default(int cat) {
+    MusicStage m;
+    m.shuffle = !kCats[cat].menu;
+    m.orig = kCats[cat].menu ? 2 : 1;
+    return m;
+}
+std::string music_letters(const std::string& s) {
+    std::string out;
+    for (char c : s) if (isalpha((unsigned char)c)) out += (char)tolower((unsigned char)c);
+    return out;
+}
+int music_cat_of(const std::string& dir) {  /* "01 Metal City", "1", "metal-city", "Main menu" -> 0-18, else -1 */
+    size_t p = dir.find_first_of("0123456789");
+    if (p != std::string::npos) {
+        int v = atoi(dir.c_str() + p);
+        if (v >= 1 && v <= kNStages) return v - 1;
+    }
+    std::string have = music_letters(dir);
+    for (int s = 0; s < kNCats; s++)
+        if (have.find(music_letters(kCats[s].name)) != std::string::npos) return s;
+    return -1;
+}
+int music_weight_word(std::string v) {
+    for (char& c : v) c = (char)tolower((unsigned char)c);
+    if (!v.compare(0, 6, "normal") || !v.compare(0, 2, "on") || !v.compare(0, 3, "yes")) return 2;
+    if (!v.compare(0, 3, "off") || !v.compare(0, 2, "no") || (!v.empty() && v[0] == '0')) return 0;
+    if (!v.compare(0, 4, "rare") || (!v.empty() && v[0] == '1')) return 1;
+    if (!v.compare(0, 5, "often") || (!v.empty() && v[0] == '3')) return 3;
+    return 2;
+}
+std::string music_ext(const std::string& f) {
+    size_t dot = f.find_last_of('.');
+    std::string e = dot == std::string::npos ? "" : f.substr(dot);
+    for (char& c : e) c = (char)tolower((unsigned char)c);
+    return e;
+}
+bool music_ext_ok(const std::string& f) {
+    std::string e = music_ext(f);
+    return e == ".adx" || e == ".mp3" || e == ".ogg" || e == ".flac" || e == ".wav";
+}
+std::string music_title(const std::string& file) {  /* "my_cool-song.mp3" -> "my cool song" (as music.c title_of) */
+    std::string t = file;
+    size_t dot = t.find_last_of('.');
+    if (dot != std::string::npos && dot) t.erase(dot);
+    for (size_t i = 0; i < t.size(); i++)
+        if (t[i] == '_' || (t[i] == '-' && i && i + 1 < t.size() && t[i - 1] != ' ' && t[i + 1] != ' ')) t[i] = ' ';
+    return t;
+}
+std::vector<std::pair<std::string, bool>> list_dir(const std::wstring& dir) {  /* (name, is a folder) */
+    std::vector<std::pair<std::string, bool>> v;
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW((dir + L"\\*").c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return v;
+    do {
+        if (fd.cFileName[0] == L'.') continue;
+        bool d = (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+        if (!d && fd.nFileSizeHigh == 0 && fd.nFileSizeLow < 0x40) continue;
+        v.push_back({narrow(fd.cFileName), d});
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+    return v;
+}
+uint64_t file_size(const std::wstring& p) {
+    WIN32_FILE_ATTRIBUTE_DATA d;
+    if (!GetFileAttributesExW(p.c_str(), GetFileExInfoStandard, &d)) return 0;
+    return (uint64_t)d.nFileSizeHigh << 32 | d.nFileSizeLow;
+}
+int adx_seconds(const std::wstring& p) {  /* the length in an ADX header: samples / rate */
+    FILE* f = _wfopen(p.c_str(), L"rb");
+    if (!f) return -1;
+    unsigned char h[16];
+    size_t n = fread(h, 1, 16, f);
+    fclose(f);
+    if (n < 16 || h[0] != 0x80) return -1;
+    uint32_t rate = (uint32_t)h[8] << 24 | h[9] << 16 | h[10] << 8 | h[11], samples = (uint32_t)h[12] << 24 | h[13] << 16 | h[14] << 8 | h[15];
+    return rate ? (int)(samples / rate) : -1;
+}
+/* a path the C library's fopen can open (the converter): the system code page, else the folder's short name */
+bool music_cpath(const std::wstring& w, std::string& out) {
+    auto acp = [](const std::wstring& s, std::string& o) {
+        BOOL lossy = FALSE;
+        char buf[1024];
+        int n = WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, s.c_str(), -1, buf, sizeof buf, nullptr, &lossy);
+        if (n <= 0 || lossy) return false;
+        o = buf;
+        return true;
+    };
+    std::wstring rel = w;
+    if (rel.compare(0, g_root.size() + 1, g_root + L"\\") == 0) rel = rel.substr(g_root.size() + 1);  /* the launcher runs in g_root */
+    if (acp(rel, out)) return true;
+    size_t cut = w.find_last_of(L'\\');
+    wchar_t sh[MAX_PATH];
+    if (cut == std::wstring::npos || !GetShortPathNameW(w.substr(0, cut).c_str(), sh, MAX_PATH)) return false;
+    return acp(std::wstring(sh) + w.substr(cut), out);
+}
+
+/* ---- background conversion (one worker; results picked up by the page) ---- */
+struct MusicJob { std::wstring src, dst; };
+std::mutex g_conv_mu;
+std::vector<MusicJob> g_conv_jobs;
+std::map<std::wstring, int> g_conv_done;  /* dst -> 1 converted, -1 failed */
+bool g_conv_running;
+void make_dirs(const std::wstring& d) {  /* every missing folder of d */
+    for (size_t i = d.find(L'\\', 3); i != std::wstring::npos; i = d.find(L'\\', i + 1))
+        CreateDirectoryW(d.substr(0, i).c_str(), nullptr);
+    CreateDirectoryW(d.c_str(), nullptr);
+}
+void music_convert_worker() {
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+    for (;;) {
+        MusicJob j;
+        {
+            std::lock_guard<std::mutex> lk(g_conv_mu);
+            if (g_conv_jobs.empty()) { g_conv_running = false; return; }
+            j = g_conv_jobs.front();
+            g_conv_jobs.erase(g_conv_jobs.begin());
+        }
+        int ok = -1;
+        std::string s, d;
+        make_dirs(j.dst.substr(0, j.dst.find_last_of(L'\\')));
+        std::wstring tmp = j.dst + L".part";  /* a half-written file is never taken for a finished one */
+        if (music_cpath(j.src, s) && music_cpath(tmp, d) && music_convert(s.c_str(), d.c_str()) &&
+            MoveFileExW(tmp.c_str(), j.dst.c_str(), MOVEFILE_REPLACE_EXISTING))
+            ok = 1;
+        else
+            DeleteFileW(tmp.c_str());
+        std::lock_guard<std::mutex> lk(g_conv_mu);
+        g_conv_done[j.dst] = ok;
+    }
+}
+void music_convert_queue(const std::wstring& src, const std::wstring& dst) {
+    std::lock_guard<std::mutex> lk(g_conv_mu);
+    if (g_conv_done.count(dst)) return;
+    for (const MusicJob& j : g_conv_jobs) if (j.dst == dst) return;
+    g_conv_done[dst] = 0;
+    g_conv_jobs.push_back({src, dst});
+    if (!g_conv_running) {
+        g_conv_running = true;
+        std::thread(music_convert_worker).detach();
+    }
+}
+
+void music_load() {
+    for (int c = 0; c < kNCats; c++) g_mus[c] = music_default(c);
+    for (const Mod& mod : g_mods) {
+        if (!mod.on) continue;
+        std::wstring base = path(L"mods\\") + widen(mod.folder) + L"\\music";
+        for (const auto& sub : list_dir(base)) {
+            int ci = sub.second ? music_cat_of(sub.first) : -1;
+            if (ci < 0) continue;
+            MusicStage& m = g_mus[ci];
+            std::wstring dir = base + L"\\" + widen(sub.first);
+            size_t first = m.songs.size();
+            for (const auto& f : list_dir(dir)) {
+                if (f.second || !music_ext_ok(f.first)) continue;
+                MusicSong g;
+                g.pack = mod.folder, g.pack_title = mod.title, g.file = f.first, g.key = mod.folder + "/" + f.first;
+                g.title = music_title(f.first);
+                g.full = dir + L"\\" + widen(f.first);
+                if (music_ext(f.first) == ".adx") g.adx = g.full;
+                else {  /* the converted copy, named as music.c names it */
+                    g.adx = dir + L"\\.converted\\" + widen(f.first) + L"." + std::to_wstring(file_size(g.full)) + L".adx";
+                    if (file_size(g.adx) <= 0x400) {
+                        g.state = 1;
+                        music_convert_queue(g.full, g.adx);
+                    }
+                }
+                if (!g.state) g.len = adx_seconds(g.adx);
+                m.songs.push_back(g);
+            }
+            std::sort(m.songs.begin() + first, m.songs.end(), [](const MusicSong& a, const MusicSong& b) { return a.file < b.file; });
+            for (const std::string& l : split_lines(read_text(dir + L"\\music.ini"))) {  /* the pack's defaults */
+                size_t eq = l.find('=');
+                if (eq == std::string::npos || l[0] == '#' || l[0] == ';' || l[0] == '[') continue;
+                std::string k = l.substr(0, eq), v = l.substr(eq + 1);
+                while (!k.empty() && (k.back() == ' ' || k.back() == '\t')) k.pop_back();
+                while (!k.empty() && (k[0] == ' ' || k[0] == '\t')) k.erase(0, 1);
+                while (!v.empty() && (v[0] == ' ' || v[0] == '\t')) v.erase(0, 1);
+                if (k == "shuffle") m.shuffle = music_weight_word(v) != 0;
+                else if (k == "original") m.orig = music_weight_word(v);
+                else if (k == "play") {
+                    if (v == "original") m.fixed = -1;
+                    for (size_t i = first; i < m.songs.size(); i++) if (m.songs[i].file == v) m.fixed = (int)i;
+                } else
+                    for (size_t i = first; i < m.songs.size(); i++)
+                        if (m.songs[i].file == k) m.songs[i].w = music_weight_word(v);
+            }
+        }
+    }
+    MusicStage* cur = nullptr;  /* the player's choices */
+    for (const std::string& l : split_lines(read_text(path(L"saves\\music.ini")))) {
+        if (!l.empty() && l[0] == '[') {
+            size_t e = l.find(']');
+            int ci = music_cat_of(l.substr(1, e == std::string::npos ? std::string::npos : e - 1));
+            cur = ci >= 0 ? &g_mus[ci] : nullptr;
+            continue;
+        }
+        size_t eq = l.find(" = ");
+        if (!cur || eq == std::string::npos) continue;
+        std::string k = l.substr(0, eq), v = l.substr(eq + 3);
+        if (k == "shuffle") cur->shuffle = music_weight_word(v) != 0;
+        else if (k == "original") cur->orig = music_weight_word(v);
+        else if (k == "play") {
+            if (v == "original") cur->fixed = -1;
+            for (size_t i = 0; i < cur->songs.size(); i++) if (cur->songs[i].key == v) cur->fixed = (int)i;
+        } else
+            for (MusicSong& s : cur->songs)
+                if (s.key == k) s.w = music_weight_word(v);
+    }
+    for (MusicStage& m : g_mus) if (m.fixed >= (int)m.songs.size()) m.fixed = m.songs.empty() ? -1 : 0;
+    g_mus_loaded = true;
+}
+void music_save() {  /* the format of music.c user_save */
+    std::string s = "# Your music choices (the Music page). Songs live in mods/<pack>/music/<stage or menu>/.\n";
+    for (int i = 0; i < kNCats; i++) {
+        const MusicStage& m = g_mus[i];
+        const MusicStage d = music_default(i);
+        if (m.songs.empty() && m.shuffle == d.shuffle && m.orig == d.orig) continue;
+        s += std::string("\n[") + kCats[i].name + "]\nshuffle = " + (m.shuffle ? "on" : "off") + "\noriginal = " + kWeights[m.orig & 3] +
+             "\nplay = " + (m.fixed >= 0 && m.fixed < (int)m.songs.size() ? m.songs[m.fixed].key : std::string("original")) + "\n";
+        for (const MusicSong& g : m.songs) s += g.key + " = " + kWeights[g.w & 3] + "\n";
+    }
+    CreateDirectoryW(path(L"saves").c_str(), nullptr);
+    if (!write_text(path(L"saves\\music.ini"), s)) g_mus_msg = "Could not write saves\\music.ini.";
+}
+std::wstring music_my_dir(int cat) {  /* mods\My Music\music\01 Metal City, ...\Main menu */
+    char n[64];
+    if (kCats[cat].menu) snprintf(n, sizeof n, "%s", kCats[cat].name);
+    else snprintf(n, sizeof n, "%02d %s", cat + 1, kCats[cat].name);
+    return path(L"mods\\My Music\\music\\") + widen(n);
+}
+
+/* what the game does for one race: `last` is the entry of the race before (-1 none); entry 0 = the original */
+int music_weight(const MusicStage& m, int e) { return e == 0 ? m.orig : m.songs[e - 1].w; }
+int music_sim_pick(const MusicStage& m, int last) {
+    int n = (int)m.songs.size() + 1;
+    if (!m.shuffle) return m.fixed + 1;
+    int alive = 0;
+    for (int e = 0; e < n; e++) alive += music_weight(m, e) > 0;
+    for (int pass = 0; pass < 2; pass++) {
+        int tot = 0;
+        for (int e = 0; e < n; e++) tot += (pass == 0 && alive > 1 && e == last) ? 0 : music_weight(m, e);
+        if (!tot) continue;
+        int r = rand() % tot;
+        for (int e = 0; e < n; e++) {
+            int w = (pass == 0 && alive > 1 && e == last) ? 0 : music_weight(m, e);
+            if (r < w) return e;
+            r -= w;
+        }
+    }
+    return 0;
+}
+/* each entry's share of the races, 0-1 (the formula of music.c music_chance: no song plays twice in a row) */
+std::vector<float> music_chances(const MusicStage& m) {
+    int n = (int)m.songs.size() + 1;
+    std::vector<float> p(n, 0.0f);
+    if (!m.shuffle) { p[m.fixed + 1] = 1; return p; }
+    int tot = 0, alive = 0;
+    for (int e = 0; e < n; e++) { tot += music_weight(m, e); alive += music_weight(m, e) > 0; }
+    if (!tot) { p[0] = 1; return p; }
+    float sum = 0;
+    for (int e = 0; e < n; e++) {
+        int w = music_weight(m, e);
+        p[e] = alive < 2 ? (w ? 1.0f : 0.0f) : (float)(w * (tot - w));
+        sum += p[e];
+    }
+    for (float& x : p) x /= sum;
+    return p;
+}
+void music_try_races() {
+    const MusicStage& m = g_mus[g_mus_sel];
+    g_mus_races.clear();
+    int last = -1;
+    for (int r = 0; r < 5; r++) {
+        last = music_sim_pick(m, last);
+        g_mus_races.push_back(last == 0 ? "Original game song" : m.songs[last - 1].title);
+    }
+}
+/* SR_LAUNCHER_MUSIC_SIM=<category 1-19>:<races> (testing): shares of that many simulated races against the chances
+ * the page shows, written to <SR_LAUNCHER_SHOT>.sim.txt */
+std::string music_sim_report(int cat, int races) {
+    const MusicStage& m = g_mus[cat];
+    std::vector<float> p = music_chances(m);
+    std::vector<int> count(p.size(), 0);
+    int last = -1, repeats = 0;
+    for (int r = 0; r < races; r++) {
+        int e = music_sim_pick(m, last);
+        repeats += e == last;
+        last = e;
+        count[e]++;
+    }
+    char t[300];
+    snprintf(t, sizeof t, "%s: %d races, %d repeats\n", kCats[cat].name, races, repeats);
+    std::string out = t;
+    for (size_t e = 0; e < p.size(); e++) {
+        snprintf(t, sizeof t, "  %s: shown %.0f%%, simulated %.1f%%\n", e ? m.songs[e - 1].file.c_str() : "original", p[e] * 100, 100.0 * count[e] / races);
+        out += t;
+    }
+    return out;
+}
+
+void music_refresh_mods() {  /* a new mod folder (My Music) shows up, on, at the bottom */
+    bool known = false;
+    for (const Mod& m : g_mods) known |= m.folder == "My Music";
+    if (!known) {
+        if (g_mods_dirty) mods_save();
+        mods_load();
+        mods_save();
+    }
+}
+void music_add(const std::vector<std::wstring>& files, int cat) {
+    std::wstring dir = music_my_dir(cat);
+    make_dirs(dir);
+    int added = 0, skipped = 0, there = 0;
+    std::string first_key;
+    for (const std::wstring& f : files) {
+        std::wstring name = f.substr(f.find_last_of(L"\\/") + 1);
+        if (!music_ext_ok(narrow(name))) { skipped++; continue; }
+        for (wchar_t& ch : name)  /* the game opens files by plain names: other letters become "_" */
+            if (ch > 126 || ch < 32) ch = L'_';
+        if (exists(dir + L"\\" + name)) { there++; continue; }
+        if (!CopyFileW(f.c_str(), (dir + L"\\" + name).c_str(), TRUE)) { skipped++; continue; }
+        if (first_key.empty()) first_key = "My Music/" + narrow(name);
+        added++;
+    }
+    bool was_empty = g_mus[cat].songs.empty();
+    music_refresh_mods();
+    for (Mod& m : g_mods)
+        if (m.folder == "My Music" && !m.on && added) { m.on = true; mods_save(); }  /* adding songs turns the pack back on */
+    music_load();
+    MusicStage& m = g_mus[cat];
+    if (was_empty && added && !m.shuffle)  /* a menu's first song: play it (not the original) */
+        for (size_t i = 0; i < m.songs.size(); i++) if (m.songs[i].key == first_key) m.fixed = (int)i;
+    music_save();
+    char t[260];
+    if (added) snprintf(t, sizeof t, "%d song%s added to %s.", added, added == 1 ? "" : "s", kCats[cat].name);
+    else snprintf(t, sizeof t, "No songs added.");
+    g_mus_msg = t;
+    if (there) g_mus_msg += there == 1 ? " One was already there." : " Some were already there.";
+    if (skipped) g_mus_msg += " Some files were skipped: only MP3, OGG, FLAC, WAV and ADX songs work.";
+    music_try_races();
+}
+void music_remove(int cat, int i) {  /* a song of My Music: its file and its converted copy */
+    MusicSong g = g_mus[cat].songs[i];
+    DeleteFileW(g.full.c_str());
+    if (g.adx != g.full) DeleteFileW(g.adx.c_str());
+    music_load();
+    music_save();
+    g_mus_msg = "Removed " + g.title + " from " + kCats[cat].name + ".";
+    music_try_races();
+}
+std::vector<std::wstring> pick_songs(HWND owner) {
+    std::vector<wchar_t> buf(64 * 1024, 0);
+    OPENFILENAMEW ofn = {sizeof ofn};
+    ofn.hwndOwner = owner;
+    ofn.lpstrFilter = L"Songs (*.mp3;*.ogg;*.flac;*.wav;*.adx)\0*.mp3;*.ogg;*.flac;*.wav;*.adx\0All files (*.*)\0*.*\0";
+    ofn.lpstrFile = buf.data();
+    ofn.nMaxFile = (DWORD)buf.size();
+    ofn.lpstrTitle = L"Add songs";
+    ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_ALLOWMULTISELECT | OFN_EXPLORER;
+    std::vector<std::wstring> out;
+    if (!GetOpenFileNameW(&ofn)) return out;
+    std::wstring dir = buf.data();
+    const wchar_t* p = buf.data() + dir.size() + 1;
+    if (!*p) { out.push_back(dir); return out; }  /* one file: its whole path */
+    for (; *p; p += wcslen(p) + 1) out.push_back(dir + L"\\" + p);
+    return out;
+}
+
+/* ---- preview: the song decoded on a thread, played through waveOut ---- */
+std::vector<int16_t> adx_decode(const std::wstring& p, unsigned* ch, unsigned* rate) {  /* CRI ADX, 4-bit ADPCM */
+    std::vector<int16_t> out;
+    FILE* f = _wfopen(p.c_str(), L"rb");
+    if (!f) return out;
+    std::vector<unsigned char> d;
+    unsigned char buf[65536];
+    for (size_t n; (n = fread(buf, 1, sizeof buf, f)) > 0;) d.insert(d.end(), buf, buf + n);
+    fclose(f);
+    if (d.size() < 0x20 || d[0] != 0x80 || d[5] != 18 || d[6] != 4 || !d[7] || d[7] > 2) return out;
+    size_t at = ((size_t)d[2] << 8 | d[3]) + 4;
+    *ch = d[7];
+    *rate = (uint32_t)d[8] << 24 | d[9] << 16 | d[10] << 8 | d[11];
+    uint32_t samples = (uint32_t)d[12] << 24 | d[13] << 16 | d[14] << 8 | d[15];
+    double hp = (double)(d[16] << 8 | d[17]), z = cos(2.0 * 3.14159265358979 * hp / *rate), a = 1.41421356237 - z, b = 1.41421356237 - 1.0;
+    double c = (a - sqrt((a + b) * (a - b))) / b;
+    int c1 = (int)floor(c * 8192.0), c2 = (int)floor(c * c * -4096.0), h1[2] = {0, 0}, h2[2] = {0, 0};
+    if (!*rate || samples > 48000u * 60 * 20) return out;
+    out.resize((size_t)samples * *ch);
+    for (uint32_t s = 0; s < samples; s += 32) {
+        for (unsigned k = 0; k < *ch; k++, at += 18) {
+            if (at + 18 > d.size()) return out;
+            int scale = ((d[at] << 8 | d[at + 1]) & 0x1FFF) + 1;
+            for (int i = 0; i < 32 && s + i < samples; i++) {
+                int nib = (d[at + 2 + i / 2] >> (i & 1 ? 0 : 4)) & 15;
+                if (nib & 8) nib -= 16;
+                int v = nib * scale + ((c1 * h1[k] + c2 * h2[k]) >> 12);
+                v = std::clamp(v, -32768, 32767);
+                h2[k] = h1[k], h1[k] = v;
+                out[(size_t)(s + i) * *ch + k] = (int16_t)v;
+            }
+        }
+    }
+    return out;
+}
+struct MusicPreview {
+    std::string key;            /* "<category>:<song key>" playing or being decoded, empty none */
+    std::atomic<int> ready{0};  /* 1 decoded, -1 failed */
+    std::vector<int16_t> pcm;
+    unsigned ch = 0, rate = 0;
+    int gen = 0;
+    HWAVEOUT out = nullptr;
+    WAVEHDR hdr = {};
+    bool playing = false;
+} g_prev;
+std::mutex g_prev_mu;
+void preview_stop() {
+    if (g_prev.out) {
+        waveOutReset(g_prev.out);
+        waveOutUnprepareHeader(g_prev.out, &g_prev.hdr, sizeof g_prev.hdr);
+        waveOutClose(g_prev.out);
+        g_prev.out = nullptr;
+    }
+    std::lock_guard<std::mutex> lk(g_prev_mu);
+    g_prev.gen++;
+    g_prev.playing = false;
+    g_prev.key.clear();
+    g_prev.ready = 0;
+}
+void preview_start(const std::string& key, const MusicSong& g) {
+    preview_stop();
+    int gen;
+    {
+        std::lock_guard<std::mutex> lk(g_prev_mu);
+        g_prev.key = key;
+        gen = g_prev.gen;
+    }
+    std::wstring src = g.full;
+    std::thread([src, gen] {
+        std::vector<int16_t> pcm;
+        unsigned ch = 0, rate = 0;
+        if (music_ext(narrow(src)) == ".adx") pcm = adx_decode(src, &ch, &rate);
+        else {
+            std::string c;
+            uint64_t frames = 0;
+            int16_t* p = music_cpath(src, c) ? music_decode_pcm(c.c_str(), &ch, &rate, &frames) : nullptr;
+            if (p) { pcm.assign(p, p + frames * ch); free(p); }
+        }
+        std::lock_guard<std::mutex> lk(g_prev_mu);
+        if (gen != g_prev.gen) return;  /* stopped or another song chosen meanwhile */
+        g_prev.pcm.swap(pcm);
+        g_prev.ch = ch, g_prev.rate = rate;
+        g_prev.ready = g_prev.pcm.empty() ? -1 : 1;
+    }).detach();
+}
+void preview_poll() {
+    if (g_prev.playing && (g_prev.hdr.dwFlags & WHDR_DONE)) preview_stop();  /* the song ended */
+    if (g_prev.key.empty() || g_prev.playing) return;
+    int r = g_prev.ready;
+    if (r < 0) { preview_stop(); g_mus_msg = "This song could not be played here."; return; }
+    if (r == 0) return;
+    WAVEFORMATEX wf = {};
+    wf.wFormatTag = WAVE_FORMAT_PCM, wf.nChannels = (WORD)g_prev.ch, wf.nSamplesPerSec = g_prev.rate, wf.wBitsPerSample = 16;
+    wf.nBlockAlign = (WORD)(2 * g_prev.ch), wf.nAvgBytesPerSec = g_prev.rate * wf.nBlockAlign;
+    if (getenv("SR_LAUNCHER_SHOT") || waveOutOpen(&g_prev.out, WAVE_MAPPER, &wf, 0, 0, CALLBACK_NULL) != MMSYSERR_NOERROR) {
+        g_prev.out = nullptr;  /* tests make no sound */
+        if (!getenv("SR_LAUNCHER_SHOT")) { preview_stop(); g_mus_msg = "No sound device to play the song on."; return; }
+        g_prev.playing = true;
+        g_prev.hdr = {};
+        return;
+    }
+    g_prev.hdr = {};
+    g_prev.hdr.lpData = (LPSTR)g_prev.pcm.data();
+    g_prev.hdr.dwBufferLength = (DWORD)(g_prev.pcm.size() * 2);
+    waveOutPrepareHeader(g_prev.out, &g_prev.hdr, sizeof g_prev.hdr);
+    waveOutWrite(g_prev.out, &g_prev.hdr, sizeof g_prev.hdr);
+    g_prev.playing = true;
+}
+
+/* ---- drawing ---- */
+namespace mu {
+const ImU32 night = IM_COL32(0x0E, 0x12, 0x22, 255), panel = IM_COL32(0x16, 0x1B, 0x30, 255), panel2 = IM_COL32(0x1E, 0x24, 0x40, 255),
+            line = IM_COL32(0x2A, 0x31, 0x50, 255), ink = IM_COL32(0xE8, 0xEA, 0xF3, 255), ink2 = IM_COL32(0xA9, 0xAE, 0xC4, 255),
+            ink3 = IM_COL32(0x6F, 0x75, 0x93, 255), gold = IM_COL32(0xE3, 0xA8, 0x2B, 255), gold_ink = IM_COL32(0x1A, 0x14, 0x05, 255),
+            boost = IM_COL32(0x4F, 0xC3, 0xF7, 255), ok = IM_COL32(0x6F, 0xD3, 0x9B, 255);
+const ImU32 palette[7] = {IM_COL32(0xE3, 0xA8, 0x2B, 255), IM_COL32(0x4F, 0xC3, 0xF7, 255), IM_COL32(0x6F, 0xD3, 0x9B, 255), IM_COL32(0xE2, 0x46, 0x8E, 255),
+                          IM_COL32(0xA7, 0x8B, 0xFA, 255), IM_COL32(0xF9, 0x73, 0x16, 255), IM_COL32(0x94, 0xA3, 0xB8, 255)};
+float u = 1;  /* one design pixel on screen */
+ImDrawList* dl;
+ImU32 fade(ImU32 c, float a) { return (c & 0x00FFFFFF) | ((ImU32)((c >> 24) * a) << 24); }
+float width(ImFont* f, float px, const char* t, float spacing = 0) {
+    float w = f->CalcTextSizeA(px * u, FLT_MAX, 0, t).x;
+    return spacing > 0 ? w + spacing * px * u * (float)strlen(t) : w;
+}
+/* text at (x, y); maxw > 0 clips it; spacing: extra space between letters in em (the design's small capital labels) */
+float text(ImFont* f, float px, float x, float y, ImU32 col, const char* t, float maxw = 0, float spacing = 0) {
+    if (maxw > 0) dl->PushClipRect(ImVec2(x, y - 2), ImVec2(x + maxw, y + px * u * 1.6f), true);
+    float w = 0;
+    if (spacing > 0) {
+        for (const char* p = t; *p; p++) {
+            char one[2] = {*p, 0};
+            dl->AddText(f, px * u, ImVec2(x + w, y), col, one);
+            w += f->CalcTextSizeA(px * u, FLT_MAX, 0, one).x + spacing * px * u;
+        }
+    } else {
+        dl->AddText(f, px * u, ImVec2(x, y), col, t);
+        w = f->CalcTextSizeA(px * u, FLT_MAX, 0, t).x;
+    }
+    if (maxw > 0) dl->PopClipRect();
+    return maxw > 0 ? std::min(w, maxw) : w;
+}
+void gradient(ImVec2 a, ImVec2 b, ImU32 c1, ImU32 c2, float r, ImDrawFlags fl = 0, int alpha = 255, bool diagonal = true) {
+    int v0 = dl->VtxBuffer.Size;
+    dl->AddRectFilled(a, b, IM_COL32(255, 255, 255, alpha), r, fl);
+    ImGui::ShadeVertsLinearColorGradientKeepAlpha(dl, v0, dl->VtxBuffer.Size, a, diagonal ? b : ImVec2(b.x, a.y), c1, c2);
+}
+void box(ImVec2 a, ImVec2 b, ImU32 fill, ImU32 border, float r) {
+    if (fill >> 24) dl->AddRectFilled(a, b, fill, r);
+    if (border >> 24) dl->AddRect(a, b, border, r, 1.0f);
+}
+bool hit(const char* id, ImVec2 a, ImVec2 b, bool* hover = nullptr) {
+    ImGui::SetCursorScreenPos(a);
+    bool h = ImGui::InvisibleButton(id, ImVec2(std::max(1.0f, b.x - a.x), std::max(1.0f, b.y - a.y)));
+    if (hover) *hover = ImGui::IsItemHovered();
+    if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    return h;
+}
+void dashed(ImVec2 a, ImVec2 b, ImU32 col, float r) {  /* a rounded box with a dashed border */
+    float dash = 6 * u, gap = 4 * u, th = 1.5f;
+    auto run = [&](ImVec2 p, ImVec2 q) {
+        float len = sqrtf((q.x - p.x) * (q.x - p.x) + (q.y - p.y) * (q.y - p.y));
+        ImVec2 d((q.x - p.x) / len, (q.y - p.y) / len);
+        for (float t = 0; t < len; t += dash + gap) {
+            float e = std::min(len, t + dash);
+            dl->AddLine(ImVec2(p.x + d.x * t, p.y + d.y * t), ImVec2(p.x + d.x * e, p.y + d.y * e), col, th);
+        }
+    };
+    run(ImVec2(a.x + r, a.y), ImVec2(b.x - r, a.y));
+    run(ImVec2(a.x + r, b.y), ImVec2(b.x - r, b.y));
+    run(ImVec2(a.x, a.y + r), ImVec2(a.x, b.y - r));
+    run(ImVec2(b.x, a.y + r), ImVec2(b.x, b.y - r));
+    const float pi = 3.14159265f;
+    dl->PathArcTo(ImVec2(a.x + r, a.y + r), r, pi, pi * 1.5f); dl->PathStroke(col, th);
+    dl->PathArcTo(ImVec2(b.x - r, a.y + r), r, pi * 1.5f, pi * 2); dl->PathStroke(col, th);
+    dl->PathArcTo(ImVec2(b.x - r, b.y - r), r, 0, pi * 0.5f); dl->PathStroke(col, th);
+    dl->PathArcTo(ImVec2(a.x + r, b.y - r), r, pi * 0.5f, pi); dl->PathStroke(col, th);
+}
+void shuffle_icon(float x, float y, float s, ImU32 col) {  /* two crossing arrows */
+    dl->AddLine(ImVec2(x, y), ImVec2(x + s, y + s), col, 1.3f);
+    dl->AddLine(ImVec2(x, y + s), ImVec2(x + s, y), col, 1.3f);
+    dl->AddLine(ImVec2(x + s, y), ImVec2(x + s - 3, y), col, 1.3f);
+    dl->AddLine(ImVec2(x + s, y), ImVec2(x + s, y + 3), col, 1.3f);
+    dl->AddLine(ImVec2(x + s, y + s), ImVec2(x + s - 3, y + s), col, 1.3f);
+    dl->AddLine(ImVec2(x + s, y + s), ImVec2(x + s, y + s - 3), col, 1.3f);
+}
+std::string upper(std::string s) {
+    for (char& c : s) c = (char)toupper((unsigned char)c);
+    return s;
+}
+}  // namespace mu
+
+bool music_busy() {  /* a conversion or a preview is still being prepared (SR_LAUNCHER_SHOT waits) */
+    std::lock_guard<std::mutex> lk(g_conv_mu);
+    return g_conv_running || (!g_prev.key.empty() && !g_prev.playing);
+}
+void music_test_setup() {
+    mods_load();
+    music_load();
+    if (const char* c = getenv("SR_LAUNCHER_MUSIC_CAT")) g_mus_sel = std::clamp(atoi(c) - 1, 0, kNCats - 1);
+    if (const wchar_t* add = _wgetenv(L"SR_LAUNCHER_MUSIC_ADD")) {
+        std::vector<std::wstring> files;
+        std::wstring all = add;
+        for (size_t a = 0; a <= all.size();) {
+            size_t e = all.find(L';', a);
+            if (e == std::wstring::npos) e = all.size();
+            if (e > a) files.push_back(all.substr(a, e - a));
+            a = e + 1;
+        }
+        music_add(files, g_mus_sel);
+    }
+    MusicStage& m = g_mus[g_mus_sel];
+    if (const char* set = getenv("SR_LAUNCHER_MUSIC_SET")) {
+        for (const char* p = set; *p;) {
+            int e = 0, v = 0;
+            if (sscanf(p, "shuffle=%d", &v) == 1) m.shuffle = v != 0;
+            else if (sscanf(p, "play=%d", &v) == 1) m.fixed = std::clamp(v - 1, -1, (int)m.songs.size() - 1);
+            else if (sscanf(p, "%d=%d", &e, &v) == 2 && e >= 0 && e <= (int)m.songs.size()) (e ? m.songs[e - 1].w : m.orig) = v & 3;
+            p += strcspn(p, ",");
+            if (*p) p++;
+        }
+        music_save();
+    }
+    music_try_races();
+    if (const char* pl = getenv("SR_LAUNCHER_MUSIC_PLAY")) {
+        int e = atoi(pl);
+        if (e >= 1 && e <= (int)m.songs.size()) preview_start(std::to_string(g_mus_sel) + ":" + m.songs[e - 1].key, m.songs[e - 1]);
+    }
+    if (const char* sim = getenv("SR_LAUNCHER_MUSIC_SIM"))
+        write_text(widen(std::string(getenv("SR_LAUNCHER_SHOT")) + ".sim.txt"), music_sim_report(g_mus_sel, std::max(1, atoi(sim))));
+}
+
+void page_music(float) {
+    using namespace mu;
+    if (!g_mus_loaded) {
+        music_load();
+        music_try_races();
+    }
+    if (!g_mus_dropped.empty()) { music_add(g_mus_dropped, g_mus_sel); g_mus_dropped.clear(); }
+    {  /* conversions finished since the last frame */
+        std::lock_guard<std::mutex> lk(g_conv_mu);
+        for (MusicStage& m : g_mus)
+            for (MusicSong& g : m.songs) {
+                if (g.state != 1) continue;
+                auto it = g_conv_done.find(g.adx);
+                if (it == g_conv_done.end() || it->second == 0) continue;
+                g.state = it->second > 0 ? 0 : 2;
+            }
+    }
+    for (MusicStage& m : g_mus)
+        for (MusicSong& g : m.songs)
+            if (!g.state && g.len < 0) g.len = std::max(0, adx_seconds(g.adx));
+    preview_poll();
+
+    ImFont *body = g_font, *semi = g_font_bold, *disp = g_font_title, *mono = g_font_mono;
+    const ImVec2 org = ImGui::GetCursorScreenPos();
+    const ImVec2 avail = ImGui::GetContentRegionAvail();
+    u = std::clamp(avail.x / 1040.0f, 0.70f, 1.45f);
+    const float W = std::min(avail.x, 1040.0f * u), x0 = org.x + (avail.x - W) * 0.5f, y0 = org.y;
+    dl = ImGui::GetWindowDrawList();
+    MusicStage& m = g_mus[g_mus_sel];
+    const MusCat& cat = kCats[g_mus_sel];
+    bool changed = false;
+
+    /* top bar: the mark, the title, the search box */
+    gradient(ImVec2(x0, y0), ImVec2(x0 + 38 * u, y0 + 38 * u), gold, IM_COL32(0xF6, 0xD2, 0x71, 255), 10 * u);
+    {  /* a note */
+        float nx = x0 + 11 * u, ny = y0 + 9 * u;
+        dl->AddCircleFilled(ImVec2(nx + 3 * u, ny + 16 * u), 3.2f * u, gold_ink);
+        dl->AddCircleFilled(ImVec2(nx + 13 * u, ny + 13.5f * u), 3.2f * u, gold_ink);
+        dl->AddLine(ImVec2(nx + 5.6f * u, ny + 16 * u), ImVec2(nx + 5.6f * u, ny + 3.5f * u), gold_ink, 1.8f * u);
+        dl->AddLine(ImVec2(nx + 15.6f * u, ny + 13.5f * u), ImVec2(nx + 15.6f * u, ny + 1 * u), gold_ink, 1.8f * u);
+        dl->AddQuadFilled(ImVec2(nx + 4.7f * u, ny + 3 * u), ImVec2(nx + 16.5f * u, ny + 0.4f * u), ImVec2(nx + 16.5f * u, ny + 4.4f * u), ImVec2(nx + 4.7f * u, ny + 7 * u), gold_ink);
+    }
+    text(disp, 22, x0 + 50 * u, y0 - 3 * u, ink, "Music");
+    text(body, 12.5f, x0 + 50 * u, y0 + 23 * u, ink3, "Your own songs for every stage and menu. Changes apply at the next race.");
+    {
+        float sw = 260 * u, sx = x0 + W - sw, sh = 34 * u;
+        box(ImVec2(sx, y0 + 2 * u), ImVec2(sx + sw, y0 + 2 * u + sh), panel, line, 10 * u);
+        dl->AddCircle(ImVec2(sx + 18 * u, y0 + 2 * u + sh * 0.5f - 1 * u), 4.6f * u, ink2, 20, 1.6f * u);
+        dl->AddLine(ImVec2(sx + 21.5f * u, y0 + 2 * u + sh * 0.5f + 2.5f * u), ImVec2(sx + 25 * u, y0 + 2 * u + sh * 0.5f + 6 * u), ink2, 1.6f * u);
+        ImGui::PushFont(body, 14 * u);
+        ImGui::PushStyleColor(ImGuiCol_FrameBg, 0);
+        ImGui::PushStyleColor(ImGuiCol_Text, ink);
+        ImGui::PushStyleColor(ImGuiCol_TextDisabled, ink3);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(2 * u, (sh - 14 * u * 1.25f) * 0.5f));
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0);
+        ImGui::SetCursorScreenPos(ImVec2(sx + 32 * u, y0 + 2 * u));
+        ImGui::SetNextItemWidth(sw - 40 * u);
+        ImGui::InputTextWithHint("##find", "Find a song or stage", g_mus_find, sizeof g_mus_find);
+        ImGui::PopStyleVar(2);
+        ImGui::PopStyleColor(3);
+        ImGui::PopFont();
+    }
+
+    const float foot_h = 24 * u, top = y0 + 50 * u, col_h = std::max(200.0f, avail.y - 50 * u - foot_h);
+    const float rail_w = 220 * u, odds_w = 240 * u, gap = 16 * u, main_x = x0 + rail_w + gap, main_w = W - rail_w - odds_w - 2 * gap;
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, 0);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 8 * u);
+
+    /* ---- left: stages and menus ---- */
+    std::string find = g_mus_find;
+    for (char& c : find) c = (char)tolower((unsigned char)c);
+    auto matches = [&](int c) {
+        if (find.empty()) return true;
+        std::string n = kCats[c].name;
+        for (char& ch : n) ch = (char)tolower((unsigned char)ch);
+        if (n.find(find) != std::string::npos) return true;
+        for (const MusicSong& g : g_mus[c].songs) {
+            std::string t = g.title;
+            for (char& ch : t) ch = (char)tolower((unsigned char)ch);
+            if (t.find(find) != std::string::npos) return true;
+        }
+        return false;
+    };
+    {
+        int shown = 0;
+        for (int c = 0; c < kNCats; c++) shown += matches(c);
+        float item = 26 * u, need = 16 * u + shown * (item + 1 * u) + 2 * 30 * u;
+        float h = std::min(col_h, need);
+        box(ImVec2(x0, top), ImVec2(x0 + rail_w, top + h), panel, line, 14 * u);
+        ImGui::SetCursorScreenPos(ImVec2(x0, top + 1));
+        ImGui::BeginChild("mus_rail", ImVec2(rail_w, h - 2), ImGuiChildFlags_None);
+        dl = ImGui::GetWindowDrawList();
+        float x = x0 + 10 * u, y = ImGui::GetCursorScreenPos().y + 6 * u, w = rail_w - 20 * u;
+        for (int group = 0; group < 2; group++) {
+            bool any = false;
+            for (int c = 0; c < kNCats; c++) {
+                if (kCats[c].menu != (group == 1) || !matches(c)) continue;
+                if (!any) {
+                    y += group ? 10 * u : 4 * u;
+                    text(disp, 11, x + 8 * u, y, ink3, group ? "MENUS" : "STAGES", 0, 0.14f);
+                    y += 11 * u + 8 * u;
+                    any = true;
+                }
+                ImGui::PushID(c);
+                bool hov = false, sel = c == g_mus_sel;
+                ImVec2 a(x, y), b(x + w, y + item);
+                if (hit("cat", a, b, &hov) && !sel) {
+                    g_mus_sel = c;
+                    g_mus_msg.clear();
+                    music_try_races();
+                }
+                if (sel || hov) box(a, b, panel2, sel ? line : 0, 9 * u);
+                float cs = 22 * u, cy = y + (item - cs) * 0.5f;
+                gradient(ImVec2(x + 8 * u, cy), ImVec2(x + 8 * u + cs, cy + cs), kCats[c].c1, kCats[c].c2, 7 * u);
+                float tw = width(disp, 10.5f, kCats[c].tile);
+                text(disp, 10.5f, x + 8 * u + (cs - tw) * 0.5f + 0.5f, cy + (cs - 10.5f * u * 1.25f) * 0.5f + 1, IM_COL32(0, 0, 0, 90), kCats[c].tile);
+                text(disp, 10.5f, x + 8 * u + (cs - tw) * 0.5f, cy + (cs - 10.5f * u * 1.25f) * 0.5f, IM_COL32_WHITE, kCats[c].tile);
+                int n = (int)g_mus[c].songs.size();
+                text(body, 14, x + 8 * u + cs + 10 * u, y + (item - 14 * u * 1.3f) * 0.5f, sel || hov ? ink : ink2, kCats[c].name, w - cs - 62 * u);
+                if (n) {
+                    char t[8];
+                    snprintf(t, sizeof t, "%d", n);
+                    float nw = width(mono, 11, t);
+                    text(mono, 11, b.x - 8 * u - nw, y + (item - 11 * u * 1.2f) * 0.5f, ink3, t);
+                    if (g_mus[c].shuffle) {
+                        if (body->IsGlyphInFont((ImWchar)0x292E)) text(body, 12, b.x - 8 * u - nw - 15 * u, y + (item - 12 * u * 1.3f) * 0.5f, boost, "\xE2\xA4\xAE");
+                        else shuffle_icon(b.x - 8 * u - nw - 13 * u, y + item * 0.5f - 3 * u, 6 * u, boost);
+                    }
+                }
+                ImGui::PopID();
+                y += item + 1 * u;
+            }
+        }
+        if (!shown) text(body, 13, x + 8 * u, y + 6 * u, ink3, "Nothing found.");
+        ImGui::SetCursorScreenPos(ImVec2(x0, y + 2 * u));
+        ImGui::Dummy(ImVec2(1, 1));
+        ImGui::EndChild();
+    }
+
+    /* ---- middle: the chosen stage or menu ---- */
+    std::vector<float> chance = music_chances(m);
+    const int entries = (int)m.songs.size() + 1;
+    {
+        const float hero_h = 128 * u, bar_h = 50 * u, row_h = 50 * u, row_gap = 4 * u, drop_h = 78 * u;
+        float need = hero_h + bar_h + entries * (row_h + row_gap) + 6 * u + drop_h + 22 * u + (g_mus_msg.empty() ? 0 : 24 * u);
+        float h = std::min(col_h, need);
+        dl = ImGui::GetWindowDrawList();
+        box(ImVec2(main_x, top), ImVec2(main_x + main_w, top + h), panel, line, 14 * u);
+        ImGui::SetCursorScreenPos(ImVec2(main_x + 1, top + 1));
+        ImGui::BeginChild("mus_main", ImVec2(main_w - 2, h - 2), ImGuiChildFlags_None);
+        dl = ImGui::GetWindowDrawList();
+        const float mx = main_x + 1, mw = main_w - 2;
+        float y = ImGui::GetCursorScreenPos().y;
+        /* hero */
+        gradient(ImVec2(mx, y), ImVec2(mx + mw, y + hero_h), cat.c1, cat.c2, 13 * u, ImDrawFlags_RoundCornersTop, 140, false);
+        dl->AddRectFilledMultiColor(ImVec2(mx, y + hero_h * 0.2f), ImVec2(mx + mw, y + hero_h + 1), fade(panel, 0), fade(panel, 0), panel, panel);
+        float cv = 92 * u, cx = mx + 22 * u, cy = y + 22 * u;
+        dl->AddRectFilled(ImVec2(cx + 2 * u, cy + 8 * u), ImVec2(cx + cv + 2 * u, cy + cv + 10 * u), IM_COL32(0, 0, 0, 60), 16 * u);
+        gradient(ImVec2(cx, cy), ImVec2(cx + cv, cy + cv), cat.c1, cat.c2, 14 * u);
+        float tw = width(disp, 30, cat.tile);
+        text(disp, 30, cx + (cv - tw) * 0.5f, cy + (cv - 30 * u * 1.25f) * 0.5f, IM_COL32_WHITE, cat.tile);
+        float hx = cx + cv + 18 * u;
+        text(disp, 11, hx, cy + 16 * u, ink2, cat.menu ? "MENU" : "STAGE", 0, 0.14f);
+        text(disp, 32, hx, cy + 30 * u, ink, cat.name, mx + mw - hx - 16 * u);
+        char sub[160];
+        int ns = (int)m.songs.size();
+        if (cat.menu) snprintf(sub, sizeof sub, "Menu music \xC2\xB7 %d song%s added", ns, ns == 1 ? "" : "s");
+        else snprintf(sub, sizeof sub, "Stage %d \xC2\xB7 %s half of the Grand Prix \xC2\xB7 %d song%s added", g_mus_sel + 1, g_mus_sel < 8 ? "first" : "second", ns, ns == 1 ? "" : "s");
+        text(body, 13, hx, cy + 72 * u, ink2, sub, mx + mw - hx - 16 * u);
+        y += hero_h;
+        /* shuffle switch, Try 5 races */
+        {
+            float bx = mx + 22 * u, by = y + 4 * u, bh = 34 * u;
+            float lw = width(semi, 14, "Shuffle every race"), tgw = 6 * u + 38 * u + 10 * u + lw + 14 * u;
+            bool hov;
+            if (hit("shuffle", ImVec2(bx, by), ImVec2(bx + tgw, by + bh), &hov)) {
+                m.shuffle = !m.shuffle;
+                changed = true;
+            }
+            box(ImVec2(bx, by), ImVec2(bx + tgw, by + bh), panel2, hov ? ink3 : line, bh * 0.5f);
+            float sy = by + (bh - 22 * u) * 0.5f;
+            dl->AddRectFilled(ImVec2(bx + 6 * u, sy), ImVec2(bx + 44 * u, sy + 22 * u), m.shuffle ? boost : line, 11 * u);
+            dl->AddCircleFilled(ImVec2(bx + 6 * u + (m.shuffle ? 27 : 11) * u, sy + 11 * u), 8 * u, IM_COL32_WHITE, 24);
+            text(semi, 14, bx + 54 * u, by + (bh - 14 * u * 1.3f) * 0.5f, ink, "Shuffle every race");
+            float tx = bx + tgw + 10 * u, tbw = width(semi, 14, "Try 5 races") + 28 * u;
+            if (hit("try", ImVec2(tx, by), ImVec2(tx + tbw, by + bh), &hov)) music_try_races();
+            box(ImVec2(tx, by), ImVec2(tx + tbw, by + bh), panel2, hov ? ink3 : line, 10 * u);
+            text(semi, 14, tx + 14 * u, by + (bh - 14 * u * 1.3f) * 0.5f, ink, "Try 5 races");
+            const char* nt = m.shuffle ? "Each song plays as often as you set it." : "Always plays the song you choose.";
+            float nw = width(body, 12.5f, nt), nx = mx + mw - 22 * u - nw;
+            if (nx > tx + tbw + 10 * u) text(body, 12.5f, nx, by + (bh - 12.5f * u * 1.3f) * 0.5f, ink3, nt);
+        }
+        y += bar_h;
+        /* the songs */
+        static const char* const kNames[4] = {"Off", "Rare", "Normal", "Often"};
+        int remove = -1;
+        for (int e = 0; e < entries; e++) {
+            ImGui::PushID(e);
+            MusicSong* g = e ? &m.songs[e - 1] : nullptr;
+            int wv = music_weight(m, e);
+            bool off = m.shuffle && wv == 0;
+            ImVec2 a(mx + 12 * u, y), b(mx + mw - 12 * u, y + row_h);
+            bool row_hov = ImGui::IsMouseHoveringRect(a, b) && ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
+            if (row_hov) box(a, b, panel2, 0, 10 * u);
+            /* right to left: the control, the tag */
+            float right = b.x - 10 * u;
+            if (m.shuffle) {
+                float bw[4], total = 4 * u;
+                for (int k = 0; k < 4; k++) { bw[k] = width(semi, 12, kNames[k]) + 16 * u; total += bw[k]; }
+                float sx = right - total, sy = y + (row_h - 28 * u) * 0.5f;
+                box(ImVec2(sx, sy), ImVec2(right, sy + 28 * u), night, line, 8 * u);
+                float kx = sx + 2 * u;
+                for (int k = 0; k < 4; k++) {
+                    ImGui::PushID(k);
+                    bool hov;
+                    ImVec2 ka(kx, sy + 2 * u), kb(kx + bw[k], sy + 26 * u);
+                    if (hit("w", ka, kb, &hov) && wv != k) {
+                        if (g) g->w = k; else m.orig = k;
+                        changed = true;
+                    }
+                    bool on = wv == k;
+                    if (on) box(ka, kb, panel2, line, 6 * u);
+                    text(semi, 12, kx + 8 * u, sy + (28 * u - 12 * u * 1.3f) * 0.5f, on ? (k == 3 ? gold : k == 0 ? ink3 : ink) : hov ? ink2 : ink3, kNames[k]);
+                    ImGui::PopID();
+                    kx += bw[k];
+                }
+                right = sx - 12 * u;
+            } else {
+                bool chosen = m.fixed == e - 1;
+                const char* lab = chosen ? "Playing" : "Use this";
+                float pw2 = width(semi, 12, lab) + 20 * u, sy = y + (row_h - 28 * u) * 0.5f;
+                bool hov;
+                if (hit("use", ImVec2(right - pw2, sy), ImVec2(right, sy + 28 * u), &hov) && !chosen) {
+                    m.fixed = e - 1;
+                    changed = true;
+                }
+                box(ImVec2(right - pw2, sy), ImVec2(right, sy + 28 * u), chosen ? gold : night, chosen ? gold : hov ? ink3 : line, 8 * u);
+                text(semi, 12, right - pw2 + 10 * u, sy + (28 * u - 12 * u * 1.3f) * 0.5f, chosen ? gold_ink : ink2, lab);
+                right -= pw2 + 12 * u;
+            }
+            {
+                std::string tag = "ORIGINAL";
+                ImU32 tc = gold, tb = fade(gold, 0.4f);
+                if (g) {
+                    bool mine = g->pack == "My Music";
+                    if (g->state == 1) tag = "CONVERTING", tc = boost, tb = fade(boost, 0.35f);
+                    else if (mine) tag = "MY SONGS", tc = ok, tb = fade(ok, 0.35f);
+                    else {
+                        tag = upper(g->pack_title.size() > 20 ? g->pack_title.substr(0, 19) + "." : g->pack_title);
+                        tc = ink2, tb = line;
+                    }
+                }
+                float tgw = width(mono, 10.5f, tag.c_str()) + 12 * u, th = 20 * u, ty = y + (row_h - th) * 0.5f;
+                if (right - tgw > a.x + 190 * u) {
+                    box(ImVec2(right - tgw, ty), ImVec2(right, ty + th), 0, tb, 5 * u);
+                    text(mono, 10.5f, right - tgw + 6 * u, ty + (th - 10.5f * u * 1.2f) * 0.5f, tc, tag.c_str());
+                    right -= tgw + 12 * u;
+                }
+            }
+            /* play */
+            float pr = 17 * u;
+            ImVec2 pc(a.x + 10 * u + pr, y + row_h * 0.5f);
+            std::string pkey = g ? std::to_string(g_mus_sel) + ":" + g->key : "";
+            bool is_on = g && g_prev.key == pkey;
+            bool hov = false;
+            if (g && hit("play", ImVec2(pc.x - pr, pc.y - pr), ImVec2(pc.x + pr, pc.y + pr), &hov)) {
+                if (is_on) preview_stop();
+                else preview_start(pkey, *g);
+            }
+            float al = off ? 0.45f : 1.0f;
+            dl->AddCircleFilled(pc, pr, is_on ? gold : night, 32);
+            dl->AddCircle(pc, pr, is_on ? gold : hov ? ink3 : line, 32, 1.0f);
+            ImU32 gc = fade(is_on ? gold_ink : g ? ink : ink3, al);
+            if (is_on && g_prev.playing) {
+                dl->AddRectFilled(ImVec2(pc.x - 4.5f * u, pc.y - 5 * u), ImVec2(pc.x - 1.5f * u, pc.y + 5 * u), gc, 1);
+                dl->AddRectFilled(ImVec2(pc.x + 1.5f * u, pc.y - 5 * u), ImVec2(pc.x + 4.5f * u, pc.y + 5 * u), gc, 1);
+            } else if (is_on) {  /* being read */
+                for (int k = 0; k < 3; k++) dl->AddCircleFilled(ImVec2(pc.x + (k - 1) * 5 * u, pc.y), 1.6f * u, gc);
+            } else
+                dl->AddTriangleFilled(ImVec2(pc.x - 3.5f * u, pc.y - 5.5f * u), ImVec2(pc.x - 3.5f * u, pc.y + 5.5f * u), ImVec2(pc.x + 6 * u, pc.y), gc);
+            if (hov) ImGui::SetTooltip("%s", is_on ? "Stop" : "Listen to this song");
+            /* title, file and length */
+            float tx = a.x + 10 * u + 2 * pr + 12 * u, tmax = right - tx;
+            std::string second = "Kept from the disc";
+            if (g) {
+                second = g->file;
+                if (g->len >= 0) {
+                    char t[24];
+                    snprintf(t, sizeof t, " \xC2\xB7 %d:%02d", g->len / 60, g->len % 60);
+                    second += t;
+                } else if (g->state == 2) second += " \xC2\xB7 converted the first time it plays";
+            }
+            text(semi, 14, tx, y + 7 * u, fade(ink, al), g ? g->title.c_str() : "Original game song", tmax);
+            text(body, 12.5f, tx, y + 27 * u, fade(ink3, al), second.c_str(), tmax);
+            if (g && g->pack == "My Music" && row_hov && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) ImGui::OpenPopup("song");
+            ImGui::PushFont(body, 14 * u);
+            if (ImGui::BeginPopup("song")) {
+                if (ImGui::MenuItem("Remove this song")) remove = e - 1;
+                if (ImGui::MenuItem("Show it in its folder")) open_in_explorer(music_my_dir(g_mus_sel));
+                ImGui::EndPopup();
+            }
+            ImGui::PopFont();
+            ImGui::PopID();
+            y += row_h + row_gap;
+        }
+        /* the drop zone */
+        y += 6 * u;
+        {
+            ImVec2 a(mx + 12 * u, y), b(mx + mw - 12 * u, y + drop_h);
+            dashed(a, b, line, 12 * u);
+            float ix = a.x + 18 * u, iy = y + (drop_h - 28 * u) * 0.5f;  /* the upload icon */
+            dl->AddLine(ImVec2(ix + 14 * u, iy + 17 * u), ImVec2(ix + 14 * u, iy + 4 * u), ink2, 1.8f * u);
+            dl->AddLine(ImVec2(ix + 14 * u, iy + 4 * u), ImVec2(ix + 9 * u, iy + 9 * u), ink2, 1.8f * u);
+            dl->AddLine(ImVec2(ix + 14 * u, iy + 4 * u), ImVec2(ix + 19 * u, iy + 9 * u), ink2, 1.8f * u);
+            dl->AddLine(ImVec2(ix + 5 * u, iy + 17 * u), ImVec2(ix + 5 * u, iy + 23 * u), ink2, 1.8f * u);
+            dl->AddLine(ImVec2(ix + 5 * u, iy + 23 * u), ImVec2(ix + 23 * u, iy + 23 * u), ink2, 1.8f * u);
+            dl->AddLine(ImVec2(ix + 23 * u, iy + 23 * u), ImVec2(ix + 23 * u, iy + 17 * u), ink2, 1.8f * u);
+            float bw = width(semi, 14, "Add songs\xE2\x80\xA6") + 28 * u, bh = 34 * u;
+            ImVec2 ba(b.x - 16 * u - bw, y + (drop_h - bh) * 0.5f), bb(b.x - 16 * u, y + (drop_h + bh) * 0.5f);
+            bool hov;
+            if (hit("add", ba, bb, &hov)) {
+                std::vector<std::wstring> f = pick_songs(GetActiveWindow());
+                if (!f.empty()) g_mus_dropped = f;  /* added at the start of the next frame */
+            }
+            box(ba, bb, hov ? IM_COL32(0xF0, 0xBA, 0x45, 255) : gold, 0, 10 * u);
+            text(semi, 14, ba.x + 14 * u, ba.y + (bh - 14 * u * 1.3f) * 0.5f, gold_ink, "Add songs\xE2\x80\xA6");
+            float tx = ix + 28 * u + 14 * u, tmax = ba.x - tx - 10 * u, ty = y + (drop_h - 40 * u) * 0.5f;
+            dl->PushClipRect(ImVec2(tx, y), ImVec2(tx + tmax, y + drop_h), true);
+            float w1 = text(semi, 14, tx, ty, ink, "Drop songs here");
+            char t[96];
+            snprintf(t, sizeof t, " to add them to %s.", cat.name);
+            text(body, 14, tx + w1, ty, ink2, t);
+            const char* fmts = "MP3 \xC2\xB7 OGG \xC2\xB7 FLAC \xC2\xB7 WAV \xC2\xB7 ADX \xE2\x80\x94 converted once, kept for next time";
+            float fpx = 11;
+            while (fpx > 8.5f && width(mono, fpx, fmts) > tmax) fpx -= 0.5f;  /* narrow windows: smaller, never cut off */
+            text(mono, fpx, tx, ty + 24 * u, ink3, fmts);
+            dl->PopClipRect();
+        }
+        y += drop_h + 8 * u;
+        if (!g_mus_msg.empty()) {
+            text(body, 13, mx + 14 * u, y, ok, g_mus_msg.c_str(), mw - 28 * u);
+            y += 22 * u;
+        }
+        ImGui::SetCursorScreenPos(ImVec2(mx, y + 4 * u));
+        ImGui::Dummy(ImVec2(1, 1));
+        ImGui::EndChild();
+        if (remove >= 0) {
+            preview_stop();
+            music_remove(g_mus_sel, remove);
+        }
+    }
+
+    /* ---- right: what plays next ---- */
+    {
+        MusicStage& mm = g_mus[g_mus_sel];  /* (music_remove reloads the lists) */
+        if (changed) {
+            music_save();
+            music_try_races();
+        }
+        chance = music_chances(mm);
+        const int n = (int)mm.songs.size() + 1;
+        float ox = x0 + W - odds_w, pad = 16 * u, iw = odds_w - 2 * pad;
+        float need = pad + 62 * u + 14 * u + 12 * u + 14 * u + n * 22 * u + 10 * u + (float)g_mus_races.size() * 38 * u + pad;
+        float h = std::min(col_h, need);
+        dl = ImGui::GetWindowDrawList();
+        box(ImVec2(ox, top), ImVec2(ox + odds_w, top + h), panel, line, 14 * u);
+        ImGui::SetCursorScreenPos(ImVec2(ox + 1, top + 1));
+        ImGui::BeginChild("mus_odds", ImVec2(odds_w - 2, h - 2), ImGuiChildFlags_None);
+        dl = ImGui::GetWindowDrawList();
+        float x = ox + pad, y = ImGui::GetCursorScreenPos().y + pad;
+        text(disp, 15, x, y - 2 * u, ink, "What plays next");
+        ImGui::SetCursorScreenPos(ImVec2(x, y + 20 * u));
+        ImGui::PushFont(body, 12.5f * u);
+        ImGui::PushStyleColor(ImGuiCol_Text, ink3);
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + iw);
+        if (mm.shuffle) ImGui::Text("Chance for each race at %s. The same song never plays twice in a row.", kCats[g_mus_sel].name);
+        else ImGui::TextUnformatted("Shuffle is off: one song every time.");
+        ImGui::PopTextWrapPos();
+        ImGui::PopStyleColor();
+        ImGui::PopFont();
+        y = ImGui::GetCursorScreenPos().y + 12 * u;
+        dl->AddRectFilled(ImVec2(x, y), ImVec2(x + iw, y + 12 * u), night, 6 * u);
+        {
+            float sx = x;
+            int firstv = -1, lastv = -1;
+            for (int e = 0; e < n; e++) if (chance[e] > 0) { if (firstv < 0) firstv = e; lastv = e; }
+            for (int e = 0; e < n; e++) {
+                if (chance[e] <= 0) continue;
+                float sw = iw * chance[e];
+                ImDrawFlags fl = (e == firstv ? ImDrawFlags_RoundCornersLeft : 0) | (e == lastv ? ImDrawFlags_RoundCornersRight : 0);
+                dl->AddRectFilled(ImVec2(sx, y), ImVec2(std::min(x + iw, sx + sw + 0.5f), y + 12 * u), palette[e % 7], fl ? 6 * u : 0, fl ? fl : ImDrawFlags_RoundCornersNone);
+                sx += sw;
+            }
+        }
+        y += 12 * u + 14 * u;
+        for (int e = 0; e < n; e++) {
+            dl->AddRectFilled(ImVec2(x, y + 3 * u), ImVec2(x + 10 * u, y + 13 * u), chance[e] > 0 ? palette[e % 7] : line, 3 * u);
+            char t[12];
+            snprintf(t, sizeof t, "%d%%", (int)(chance[e] * 100 + 0.5f));
+            float pw2 = width(mono, 12, t);
+            text(body, 12.5f, x + 18 * u, y, ink2, e ? mm.songs[e - 1].title.c_str() : "Original game song", iw - 18 * u - pw2 - 8 * u);
+            text(mono, 12, x + iw - pw2, y + 1 * u, ink, t);
+            y += 22 * u;
+        }
+        y += 6 * u;
+        for (size_t r = 0; r < g_mus_races.size(); r++) {
+            box(ImVec2(x, y), ImVec2(x + iw, y + 32 * u), night, line, 9 * u);
+            char t[16];
+            snprintf(t, sizeof t, "RACE %d", (int)r + 1);
+            text(disp, 11, x + 10 * u, y + (32 * u - 11 * u * 1.25f) * 0.5f, ink3, t, 0, 0.1f);
+            text(body, 12.5f, x + 72 * u, y + (32 * u - 12.5f * u * 1.3f) * 0.5f, ink, g_mus_races[r].c_str(), iw - 80 * u);
+            y += 38 * u;
+        }
+        ImGui::SetCursorScreenPos(ImVec2(ox, y + pad - 6 * u));
+        ImGui::Dummy(ImVec2(1, 1));
+        ImGui::EndChild();
+    }
+    ImGui::PopStyleVar(2);
+    ImGui::PopStyleColor();
+
+    /* footer */
+    dl = ImGui::GetWindowDrawList();
+    float fy = y0 + avail.y - foot_h + 10 * u;
+    float fx = x0 + text(semi, 12.5f, x0, fy, ink2, "No songs are included.");
+    fx += text(body, 12.5f, fx, fy, ink3, " Add music you own or downloaded yourself.") + 22 * u;
+    text(body, 12.5f, fx, fy, ink3, "Songs live in mods\\<pack>\\music\\<stage or menu>\\, so packs turn on and off like other mods.", x0 + W - fx);
+    ImGui::SetCursorScreenPos(ImVec2(org.x, org.y + avail.y - 2));
+    ImGui::Dummy(ImVec2(1, 1));
 }
 
 /* ---------------------------------------------------------------- saves\controls.ini (the game's button map) */
@@ -2583,6 +3661,8 @@ void draw_ui(float W, float H) {
     float s = g_dpi;
     const auto layout = installer_layout::measure(W, H, s);
     float side = layout.side, banner = layout.banner, bar = layout.bar;
+    const bool music_page = g_page == P_MUSIC && !installer();  /* the Custom Music page uses the banner's room too */
+    if (music_page) banner = 0;
 
     /* sidebar */
     dl->AddRectFilled(ImVec2(0, 0), ImVec2(side, H), kSide);
@@ -2609,7 +3689,10 @@ void draw_ui(float W, float H) {
         ImGui::SetCursorPos(ImVec2(0, y));
         ImGui::PushID(i);
         bool sel = g_page == i;
-        if (ImGui::InvisibleButton("nav", ImVec2(side - 1, 40 * s))) g_page = i;
+        if (ImGui::InvisibleButton("nav", ImVec2(side - 1, 40 * s))) {
+            g_page = i;
+            if (i == P_MUSIC) g_mus_loaded = false;  /* mods may have been turned on or off, songs copied in by hand */
+        }
         bool hov = ImGui::IsItemHovered();
         ImVec2 nav = ImGui::GetItemRectMin();
         ImDrawList* nav_dl = ImGui::GetWindowDrawList();
@@ -2651,6 +3734,7 @@ void draw_ui(float W, float H) {
     ImGui::PopStyleColor();
 
     /* banner: the picture from the player's disc (or a plain gradient), darkened on the left under the title */
+    if (!music_page) {
     float bx = side + 1, bw = W - bx;
     if (g_banner.srv) {
         // Contain the complete composition: no stretching or UV cropping on ultrawide windows.
@@ -2673,18 +3757,27 @@ void draw_ui(float W, float H) {
                                      : g_mode == M_ANDROID ? "Static recompilation for Android  \xC2\xB7  GXEE8P"
                                                            : "Static recompilation for PC  \xC2\xB7  GXEE8P");
     ImGui::PopFont();
+    }
 
     /* page */
     float pad = layout.pad;
+    if (music_page) {  /* its own dark page, edge to edge */
+        dl->AddRectFilled(ImVec2(side + 1, 0), ImVec2(W, H - bar), IM_COL32(0x0E, 0x12, 0x22, 255));
+        ImGui::SetCursorPos(ImVec2(side + 1 + 16 * s, 16 * s));
+        ImGui::BeginChild("page", ImVec2(std::max(1.0f, W - side - 1 - 32 * s), std::max(1.0f, H - bar - 22 * s)), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    } else {
     ImGui::SetCursorPos(ImVec2(layout.content_x, banner + 20 * s));
     ImGui::BeginChild("page", ImVec2(layout.content_w, std::max(1.0f, H - banner - bar - 28 * s)), ImGuiChildFlags_None);
+    }
     float pw = ImGui::GetContentRegionAvail().x;
+    if ((g_page != P_MUSIC || child_running(g_game)) && !g_prev.key.empty()) preview_stop();  /* a song being listened to stops with the page, and when the game starts */
     switch (g_page) {
     case P_PLAY: installer() ? page_installer(pw) : page_play(pw); break;
     case P_ONLINE: page_online(pw); break;
     case P_GRAPHICS: page_graphics(pw); break;
     case P_GAME: page_game(pw); break;
     case P_MODS: page_mods(pw); break;
+    case P_MUSIC: page_music(pw); break;
     case P_CONTROLS: page_controls(pw); break;
     case P_ABOUT: page_about(pw); break;
     case P_UPDATE: page_update(pw); break;
@@ -2692,7 +3785,7 @@ void draw_ui(float W, float H) {
     ImGui::EndChild();
 
     /* bottom bar: status, Stop, PLAY / INSTALL AND PLAY */
-    dl->AddLine(ImVec2(bx, H - bar), ImVec2(W, H - bar), kLine);
+    dl->AddLine(ImVec2(side + 1, H - bar), ImVec2(W, H - bar), kLine);
     float bh = 42 * s;
     ImGui::SetCursorPos(ImVec2(layout.content_x, H - bar + 10 * s));
     bool game_on = child_running(g_game), setup_on = child_running(g_setup);
@@ -2966,6 +4059,17 @@ LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
         mm->ptMinTrackSize.y = std::min<LONG>(MulDiv(560, dpi, 96), mi.rcWork.bottom - mi.rcWork.top);
         return 0;
     }
+    case WM_DROPFILES: {  /* songs dropped on the Music page */
+        HDROP d = (HDROP)w;
+        UINT n = DragQueryFileW(d, 0xFFFFFFFF, nullptr, 0);
+        for (UINT i = 0; i < n; i++) {
+            wchar_t f[MAX_PATH];
+            if (DragQueryFileW(d, i, f, MAX_PATH)) g_mus_dropped.push_back(f);
+        }
+        DragFinish(d);
+        if (g_page != P_MUSIC) { g_mus_dropped.clear(); g_status = "Open Custom Music first, then drop your songs on it."; }
+        return 0;
+    }
     case WM_DESTROY: PostQuitMessage(0); return 0;
     }
     return DefWindowProcW(h, m, w, l);
@@ -3061,6 +4165,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
                            : g_mode == M_ANDROID ? L"Sonic Riders - Android installer" : L"Sonic Riders";
     HWND hwnd = CreateWindowW(wc.lpszClassName, title, WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, ww, wh,
                               nullptr, nullptr, inst, nullptr);
+    DragAcceptFiles(hwnd, TRUE);  /* songs dropped on the Music page (WM_DROPFILES) */
     BOOL dark = TRUE;  /* dark title bar (Windows 10 2004+ / 11) */
     DwmSetWindowAttribute(hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof dark);
     if (!create_device(hwnd)) {
@@ -3072,6 +4177,11 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     g_install_test = getenv("SR_LAUNCHER_INSTALL");
     const char* upd_test = getenv("SR_LAUNCHER_UPDATE_TEST");
     if (const char* pg = getenv("SR_LAUNCHER_PAGE")) g_page = std::clamp(atoi(pg), 0, P_COUNT - 1);
+    /* testing the Custom Music page: SR_LAUNCHER_MUSIC_CAT=<1-19> chooses the stage or menu, SR_LAUNCHER_MUSIC_ADD=
+     * <file>;<file> adds songs as a drop would, SR_LAUNCHER_MUSIC_SET="<entry>=<0-3>,shuffle=<0|1>,play=<entry>" clicks
+     * choices (entry 0 = the original), SR_LAUNCHER_MUSIC_PLAY=<entry> starts a preview (silent with SR_LAUNCHER_SHOT),
+     * SR_LAUNCHER_MUSIC_SIM=<races> writes simulated shares next to the picture */
+    if (g_page == P_MUSIC && g_shot_file) music_test_setup();
     if (g_shot_file || g_test || g_install_test || upd_test) {  /* drawn off-screen, without taking the focus */
         SetWindowPos(hwnd, nullptr, -10000, -10000, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
         ShowWindow(hwnd, SW_SHOWNOACTIVATE);
@@ -3194,7 +4304,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
                 break;
             }
         }
-        if (g_shot_file && frames >= 20 && ((g_update_done && !notes_pictures_loading()) || frames >= 600)) {  /* fonts, textures, update check settled */
+        if (g_shot_file && frames >= 20 && ((g_update_done && !notes_pictures_loading() && !music_busy()) || frames >= 3000)) {  /* fonts, textures, update check settled */
             save_backbuffer(widen(g_shot_file));
             if (ui_test) {
                 RECT client; GetClientRect(hwnd, &client);
