@@ -1,6 +1,6 @@
 /* The custom boost sound (user, 2026-12-10): a rise in pitch when a boost starts, a steady loop for as long as the
  * boost lasts (a held boost goes on until the button is released or the air runs out), and a quick fade when it ends
- * for any reason. It replaces the game's own boost sound for the players of this device; other racers keep theirs.
+ * for any reason. It plays on top of the game's own boost sound, for the players of this device only.
  *
  * Everything here is host sound only. The game still asks for its own sound and plays it in its own mix (so online
  * peers stay equal, with or without this file and at any volume); ax.c leaves that one voice out of the host's copy
@@ -81,7 +81,9 @@ void boost_sfx_request(int phase, uint32_t racer, uint32_t id) {
     uint32_t d = racer - GAME_PLAYERS;
     int i = d < 8 * GAME_PLAYER_SIZE && d % GAME_PLAYER_SIZE == 0 ? (int)(d / GAME_PLAYER_SIZE) : -1;
     if (!phase && getenv("SR_SELOG")) rt_log("[se] boost sound request: racer %d id %08X step %u", i, id, ld32(STEP_COUNTER));
-    ax_voice_watch(phase, ready() && mine(i) && g_settings.vol_boost > 0);
+    /* the game's own boost sound keeps playing under the custom one (user, 2026-12-10: both together); the
+     * watch only names the voice in the log */
+    ax_voice_watch(phase, 0);
 }
 
 typedef struct { uint32_t pos; float gain; int on; } Voice;

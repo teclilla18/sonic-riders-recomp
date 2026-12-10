@@ -839,7 +839,7 @@ void tab_audio() {
     changed |= volume("Voices", &g_settings.vol_voices, "The characters' and the announcer's lines.");
     changed |= volume("Boost sound", &g_settings.vol_boost, "The Riders Rebuilt boost sound: it rises when a boost starts, holds while you keep boosting and fades when the boost ends.");
     if (check("Riders Rebuilt boost sound", &g_settings.boost_sound,
-              "On: your boosts play the new boost sound in place of the game's. Off: the game's own boost sound."))
+              "On: your boosts play the new boost sound together with the game's own. Off: only the game's own boost sound."))
         changed = true;
     if (changed) settings_apply();
     ImGui::Spacing();
@@ -930,7 +930,12 @@ void tab_about() {
     }
 #endif
     note("A fan-made native port built from your own disc. Not affiliated with SEGA or Nintendo.");
-    heading("Bug reports");
+}
+
+/* its own page (user, 2026-12-10): everything for telling us about a problem */
+void tab_report() {
+    note("Something wrong? Save a report here, then send it on our Discord or attach it to an issue on GitHub.");
+    heading("Bug report");
     if (ImGui::Button("Save screenshot")) {
         close_menu();
         g_shot_request = 1;
@@ -939,7 +944,6 @@ void tab_about() {
 #ifdef HAVE_BUG_REPORT
     static char report[64];
     static int report_failed;
-    ImGui::SameLine();
     if (ImGui::Button("Save a bug report")) {
         report_failed = platform_bug_report(report, sizeof report) != 0;
         if (!report_failed) platform_open_game_folder();
@@ -1525,6 +1529,7 @@ int g_focus_home = -1;    /* Home row to put the cursor on (after B from a page)
 bool g_page_entered;      /* the page was just opened: cursor on its first item, scrolled to the top */
 
 void tab_audio();
+void tab_report();
 struct Page {
     const char* name;
     const char* about;
@@ -1538,10 +1543,11 @@ const Page kPages[] = {{"Display", "Screen mode, resolution, picture options", t
                        {"Cheats", "Offline extras", tab_cheats},
                        {"Mods", "Texture packs and mods", tab_mods},
                        {"Online", "Play with others", tab_online},
-                       {"About", "Version, reports, links", tab_about},
-                       {"Audio", "Volume of music, effects, voices and the boost", tab_audio}};
+                       {"About", "Version and updates", tab_about},
+                       {"Audio", "Volume of music, effects, voices and the boost", tab_audio},
+                       {"Report a bug", "Save a bug report, a screenshot or an FPS drop report", tab_report}};
 constexpr int kNPages = (int)(sizeof kPages / sizeof kPages[0]);
-const int kHomeOrder[] = {0, 8, 1, 2, 3, 5, 6, 4, 7};
+const int kHomeOrder[] = {0, 8, 1, 2, 3, 5, 6, 9, 4, 7};
 
 /* the buttons of the device in use, for the footer and the start-up tip */
 #if defined(__SWITCH__)
@@ -1549,16 +1555,19 @@ const int kHomeOrder[] = {0, 8, 1, 2, 3, 5, 6, 4, 7};
 #define BTN_BACK "B"
 #define BTN_PAGE "L / R"
 #define BTN_MENU "Hold  -  (Minus)"
+#define BTN_SKIP "Press A or +"
 #elif defined(SR_PHONE)
 #define BTN_OK "Tap"
 #define BTN_BACK "Back"
 #define BTN_PAGE "LB / RB"
 #define BTN_MENU "Tap the menu button, or hold Back / Select on a controller"
+#define BTN_SKIP "Tap the screen, or press A / Start"
 #else
 #define BTN_OK "A / Enter"
 #define BTN_BACK "B / Esc"
 #define BTN_PAGE "LB RB / Q E"
 #define BTN_MENU "Hold F1 on the keyboard, or Back / View on a controller"
+#define BTN_SKIP "Press A / Start, or Enter"
 #endif
 
 /* one full-width row of a list: label left, value right in the accent colour, a thin line under it */
@@ -1761,17 +1770,27 @@ void settings_window() {
     ImGui::PopStyleVar(3);
 }
 
-/* ---- the start-up tip (user, 2026-12-10): a black screen for about three seconds when the game starts offline,
- * saying how to open this menu on the device in use. The game boots behind it. SR_NOTIP=1 skips it. ---- */
-uint64_t g_tip_from;  /* 0 = not decided, 1 = no tip, else when it began */
+/* ---- the start-up tip (user, 2026-12-10): a black screen when the game starts offline, saying how to open this
+ * menu on the device in use. It cannot be skipped for 3 seconds; after that A / START (Enter, a tap) closes it, and
+ * it closes by itself after 15 seconds. The game boots behind it and sees no buttons meanwhile. SR_NOTIP=1: none. */
+constexpr uint64_t kTipLockNs = 3000000000ull, kTipEndNs = 15000000000ull;
+uint64_t g_tip_from;  /* 0 = not decided, 1 = no tip (or closed), else when it began */
+/* 0 = no tip, 1 = showing and locked, 2 = showing, may be skipped */
+int tip_phase();
+void tip_skip() {
+    if (tip_phase() != 2) return;
+    g_tip_from = 1;
+    rt_log("[menu] start-up tip closed by the player");
+}
 bool tip_active() {
     if (g_tip_from == 0) {
         const char* e = getenv("SR_NOTIP");
         bool online = online_lobby_visible() || online_loading() || getenv("SR_NET") || netplay_in_session();
         g_tip_from = (e && *e && *e != '0') || online ? 1 : platform_now_ns();
     }
-    return g_tip_from > 1 && platform_now_ns() - g_tip_from < 3000000000ull;
+    return g_tip_from > 1 && platform_now_ns() - g_tip_from < kTipEndNs;
 }
+int tip_phase() { return !tip_active() ? 0 : platform_now_ns() - g_tip_from < kTipLockNs ? 1 : 2; }
 void tip_window() {
     ImGui::SetNextWindowPos(ImVec2(0, 0), ImGuiCond_Always);
     ImGui::SetNextWindowSize(ImVec2((float)OVERLAY_W, (float)OVERLAY_H), ImGuiCond_Always);
@@ -1796,6 +1815,7 @@ void tip_window() {
         centred("Tip", 360.0f, 1.0f, kAccent);
         centred(BTN_MENU " to open the Riders Rebuilt menu.", 390.0f, 1.25f, ImVec4(1, 1, 1, 1));
         centred("Volume, display, controls and more are in there, at any time.", 432.0f, 1.0f, kNote);
+        if (tip_phase() == 2) centred(BTN_SKIP " to continue", 560.0f, 1.0f, kAccent);
     }
     ImGui::End();
     ImGui::PopStyleColor();
@@ -2322,6 +2342,28 @@ int overlay_take_screenshot_request(void) {
 
 int overlay_menu_open(void) { return g_open || g_chat_open || online_lobby_visible(); }
 
+/* The settings panel sits at the overlay picture's left edge. On a screen wider than 16:9 the backend draws that
+ * strip at the screen's own left edge and the rest of the picture in the 16:9 middle as before (user, 2026-12-10:
+ * in Fit to screen on an ultrawide monitor the panel floated inside the middle). 0 = no panel in the picture. */
+int overlay_left_panel(void) {
+    return (g_open || g_front_open) && !online_lobby_visible() && !online_loading() && !tip_phase() ? (int)kPanelW : 0;
+}
+/* the start-up tip is a black screen: the backend blacks out the screen outside the 16:9 middle too */
+int overlay_covers_screen(void) { return tip_phase() != 0; }
+/* a point of the screen (x, y in pixels of a w x h screen) -> overlay pixels, the way the backends place the
+ * picture: 16:9 in the middle, the panel strip at the left edge */
+void overlay_from_screen(float x, float y, float w, float h, float* ox, float* oy) {
+    float vw = w, vh = w * 9.0f / 16.0f;
+    if (vh > h) { vh = h; vw = h * 16.0f / 9.0f; }
+    if (vw < 1.0f) vw = 1.0f;
+    if (vh < 1.0f) vh = 1.0f;
+    const float scale = (float)OVERLAY_W / vw, left = (float)overlay_left_panel();
+    *oy = (y - (h - vh) * 0.5f) * (float)OVERLAY_H / vh;
+    if (left > 0.0f && x * scale < left) { *ox = x * scale; return; }
+    *ox = (x - (w - vw) * 0.5f) * scale;
+    if (left > 0.0f && *ox < left) *ox = left;  /* the middle's copy of the strip is not drawn */
+}
+
 /* a touch control's menu button: open or close at once (no hold) */
 void overlay_menu_toggle(void) {
     if (g_chat_open) { close_room_chat(); return; }
@@ -2336,6 +2378,7 @@ void overlay_menu_toggle(void) {
 
 /* a finger on the open menu, in overlay pixels (OVERLAY_W x OVERLAY_H); down = 0 when lifted */
 void overlay_pointer(float x, float y, int down) {
+    if (down) tip_skip();  /* a tap closes the start-up tip once it may be skipped */
     init();
     ImGuiIO& io = ImGui::GetIO();
     io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
@@ -2423,6 +2466,14 @@ int overlay_take_quit_request(void) {
 
 int overlay_input(unsigned held) {
     if (online_loading()) return 1;
+    if (int tp = tip_phase()) {  /* the start-up tip: the game sees nothing; A / START closes it once it may be skipped */
+        if (tp == 2 && (held & ~g_prev & (OV_ACCEPT | OV_CHAT_SEND))) {
+            tip_skip();
+            g_gate = true;  /* the button that closed it stays away from the game until it is let go */
+        }
+        g_prev = held;
+        return 1;
+    }
     const uint32_t room = g_chat_room.load();
 #if defined(__SWITCH__) || defined(__ANDROID__) || defined(SR_IOS)
     constexpr unsigned chat_button = OV_MENU;
@@ -2584,8 +2635,8 @@ const uint8_t* overlay_image(unsigned* version, int box[4]) {
     int vote = netplay_vote_key();
     conn_changed = conn_changed || vote != g_vote_shown_key;
     g_vote_shown_key = vote;
-    static bool was_tip;
-    const bool tip = !online && tip_active();
+    static int was_tip;
+    const int tip = online ? 0 : tip_phase();
     const bool tip_changed = tip != was_tip;
     was_tip = tip;
     bool shown = g_open || g_chat_open || g_chat_notice || g_settings.show_fps || g_banner[0] || g_join_notice[0] ||

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Make the boost sound file the game plays (boost-sound.rrsnd) from a WAV whose pitch rises all the way through.
 
-Default (--mode overlap): the source is not altered. It is started again every P seconds, so while its top pitch
-fades away the next start swells in underneath (the user's wish, 2026-12-10). --mode hold is the earlier way,
-described below.
+Default (--mode hold, described below): the rise plays once and its top pitch is held by a steady loop. In the
+game this is what the user chose (2026-12-10). --mode overlap leaves the source unaltered and starts it again every
+P seconds under its own fading top; in the game that was heard as the sound restarting during a held boost.
 
 The source rises in pitch from start to end, so no part of it can be repeated as it is: the jump back in pitch would be
 heard on every repeat. The rise is a change of playback speed, so it can be undone: the stretch after the rise-in is
@@ -53,8 +53,8 @@ def main():
     ap.add_argument("--fade", type=float, default=0.35, help="seconds: loop cross-fade")
     ap.add_argument("--join", type=float, default=0.25, help="seconds: cross-fade from the rise into the texture")
     ap.add_argument("--rate", type=int, default=32000)
-    ap.add_argument("--mode", choices=["overlap", "hold"], default="overlap",
-                    help="overlap (default): the whole source plays; while its top pitch fades away, the source starts "
+    ap.add_argument("--mode", choices=["overlap", "hold"], default="hold",
+                    help="overlap: the whole source plays; while its top pitch fades away, the source starts "
                          "again from the beginning underneath, and so on (the source is not altered at all). "
                          "hold: the pitch reached at --hold is held by a steady loop.")
     ap.add_argument("--period", type=float, default=0.0,

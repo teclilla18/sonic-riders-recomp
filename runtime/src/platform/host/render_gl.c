@@ -438,7 +438,7 @@ static void draw_overlay(int ww, int wh) {
         g_ov_version = version;
     }
     p_glUseProgram(g_ov_prog);
-    if (online_loading()) { /* black outside the menu's 16:9 rectangle too */
+    if (online_loading() || overlay_covers_screen()) { /* black outside the menu's 16:9 rectangle too */
         glDisable(GL_SCISSOR_TEST); glColorMask(1,1,1,1);
         glClearColor(0,0,0,1); glClear(GL_COLOR_BUFFER_BIT);
     }
@@ -455,7 +455,24 @@ static void draw_overlay(int ww, int wh) {
     glEnable(GL_BLEND);
     p_glBlendEquation(0x8006 /* GL_FUNC_ADD */);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);  /* premultiplied alpha (menu_raster.cpp) */
-    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    {
+        /* wider than 16:9 with the settings panel open: the panel's strip goes to the window's left edge, the rest
+         * of the picture stays in the middle (overlay.h overlay_left_panel) */
+        int vw = ww, vh = ww * 9 / 16;
+        if (vh > wh) vh = wh, vw = wh * 16 / 9;
+        int left = overlay_left_panel(), strip = left * vw / OVERLAY_W, x0 = (ww - vw) / 2, y0 = (wh - vh) / 2;
+        if (left > 0 && x0 > 0) {
+            glEnable(GL_SCISSOR_TEST);
+            glViewport(0, y0, vw, vh);
+            glScissor(0, y0, strip, vh);
+            glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+            glViewport(x0, y0, vw, vh);
+            glScissor(x0 + strip, y0, vw - strip, vh);
+            glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+            glDisable(GL_SCISSOR_TEST);
+        } else
+            glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    }
     p_glUseProgram(g_prog);  /* the GX state is set again by the next state command (apply_state) */
 }
 
@@ -1415,11 +1432,7 @@ int render_poll_quit(void) { return g_quit; }
 static void mouse_to_overlay(int mx, int my, float* ox, float* oy) {
     int ww, wh;
     SDL_GetWindowSize(g_win, &ww, &wh);
-    int vw = ww, vh = ww * 9 / 16;
-    if (vh > wh) vh = wh, vw = wh * 16 / 9;
-    if (vw <= 0 || vh <= 0) vw = vh = 1;
-    *ox = (float)(mx - (ww - vw) / 2) * (float)OVERLAY_W / (float)vw;
-    *oy = (float)(my - (wh - vh) / 2) * (float)OVERLAY_H / (float)vh;
+    overlay_from_screen((float)mx, (float)my, (float)ww, (float)wh, ox, oy);
 }
 
 static void handle_event(const SDL_Event* e) {

@@ -54,6 +54,10 @@ void overlay_request_quit(void);
 /* Render thread only, after its last overlay call: stop the raster helper before ImGui/SDL teardown. */
 void overlay_shutdown(void);
 int overlay_menu_open(void);
+/* wide screens: width (overlay pixels) of the settings panel strip the backend draws at the screen's left edge, 0 = none */
+int overlay_left_panel(void);
+int overlay_covers_screen(void);                   /* 1 = black out the whole screen under the picture (start-up tip) */
+void overlay_from_screen(float x, float y, float w, float h, float* ox, float* oy);  /* screen point -> overlay pixels */
 void overlay_menu_toggle(void);                    /* touch controls: open/close the menu at once */
 void overlay_pointer(float x, float y, int down);  /* touch on the open menu (overlay pixels) */
 /* PC mouse on the open menu (overlay pixels; button 0 left, 1 right, 2 middle; wheel in lines, + = up) */

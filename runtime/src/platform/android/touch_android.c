@@ -177,6 +177,12 @@ static int finger_slot(SDL_FingerID id, int make) {
 static void to_overlay(float x, float y, float* ox, float* oy) {
     *ox = (x - g_ov[0]) / (g_ov[2] - g_ov[0]) * OVERLAY_W;
     *oy = (y - g_ov[1]) / (g_ov[3] - g_ov[1]) * OVERLAY_H;
+    /* the settings panel's strip is drawn at the screen's left edge on screens wider than 16:9 (render_vk.c) */
+    float left = (float)overlay_left_panel(), sx = x / (g_ov[2] - g_ov[0]) * OVERLAY_W;
+    if (left > 0.0f && g_ov[0] > 0.5f) {
+        if (sx < left) *ox = sx;
+        else if (*ox < left) *ox = left;
+    }
 }
 
 void touch_set_overlay_rect(float x0, float y0, float x1, float y1) {
