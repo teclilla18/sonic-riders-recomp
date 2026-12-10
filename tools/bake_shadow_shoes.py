@@ -1,5 +1,6 @@
 """Bake supplied Blender actions for the native Shadow skate skeleton."""
 import argparse
+import math
 from pathlib import Path
 import struct
 import sys
@@ -11,7 +12,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from blender_rrmot import load_skeleton
 
 CLIPS = ("Idle", "Normal Dash", "Ground Boost", "Ground Boost Left", "Ground Boost Right",
-         "Boost Brake", "Boost Brake Exit", "Normal Fall", "Aerial Boost")
+         "Boost Brake", "Boost Brake Exit", "Normal Fall", "Aerial Boost",
+         "SA2 Run", "SA2 Dash Left", "SA2 Dash Right")
+# Anonymaus's SA2-style skating clips (imported from PXD by the private importer), by clip name
+SA2 = {"Normal Dash": "sa2_dash", "SA2 Run": "sa2_run", "SA2 Dash Left": "sa2_dash_l", "SA2 Dash Right": "sa2_dash_r"}
+# Ground clips turned back to face the racing direction: their mean body yaw (hips and shoulders) is removed, so a
+# directional clip leans and turns the head without pivoting the whole body sideways (user, 2026-12-09).
+FACE_FORWARD = {"Normal Dash", "Ground Boost", "Ground Boost Left", "Ground Boost Right",
+                "SA2 Run", "SA2 Dash Left", "SA2 Dash Right"}
 BONES = {4: "Hips", 6: "Spine", 7: "Spine1", 8: "Neck", 9: "Head"}
 for arm, leg, side in ((30, 60, "_L"), (40, 65, "_R")):
     for start, names in ((arm, ("Shoulder", "UpperArm", "ForeArm", "Hand")),
@@ -49,6 +57,7 @@ def bake(args):
     source = next(obj for obj in scene.objects if obj.type == "ARMATURE")
     source.animation_data_create()
     sa2 = None
+    sa2_actions = {}
     if args.sa2_dash:
         with bpy.data.libraries.load(str(args.sa2_dash)) as (available, selected):
             selected.objects = [name for name in available.objects if name == "chr_shadow_skeleton"]
@@ -56,6 +65,16 @@ def bake(args):
         scene.collection.objects.link(sa2)
         if len(sa2.data.bones) != 183:
             raise ValueError("Expected the exact SA2 animation source skeleton")
+        sa2_actions["Normal Dash"] = sa2.animation_data.action
+        for name, arg in SA2.items():
+            path = getattr(args, arg)
+            if name == "Normal Dash" or not path:
+                continue
+            with bpy.data.libraries.load(str(path)) as (available, selected):
+                if len(available.actions) != 1:
+                    raise ValueError(f"{name}: expected a single animation")
+                selected.actions = available.actions
+            sa2_actions[name] = selected.actions[0]
 
     rest = [Matrix(matrix) for matrix in bind]
     local_rotation = [(rest[parent].inverted() @ matrix if parent >= 0 else matrix).to_quaternion()
@@ -65,12 +84,12 @@ def bake(args):
     stream = bytearray(struct.pack("<4sIII", b"RSK2", signature, len(BONES), len(CLIPS)))
     stream.extend(sorted(BONES))
     for name in CLIPS:
-        if args.clip and name != args.clip:
+        if (args.clip and name != args.clip) or (name in SA2 and name != "Normal Dash" and name not in sa2_actions):
             stream.extend(struct.pack("<If", 0, 0))
             continue
-        actor = sa2 if sa2 and name == "Normal Dash" else source
+        actor = sa2 if name in sa2_actions else source
         if actor == sa2:
-            action = sa2.animation_data.action
+            action = sa2_actions[name]
         else:
             with bpy.data.libraries.load(str(args.actions / (name + ".blend"))) as (available, selected):
                 if len(available.actions) != 1:
@@ -82,6 +101,17 @@ def bake(args):
         basis = actor.matrix_world.to_quaternion()
         first, last = map(int, action.frame_range)
         stream.extend(struct.pack("<If", last - first + 1, args.fps))
+        facing = Quaternion()
+        if name in FACE_FORWARD:
+            yaws = []
+            for frame in range(first, last + 1):
+                scene.frame_set(frame)
+                for left, right in (("Thigh_L", "Thigh_R"), ("UpperArm_L", "UpperArm_R")):
+                    v = (actor.matrix_world @ actor.pose.bones[left].head) - (actor.matrix_world @ actor.pose.bones[right].head)
+                    yaws.append(math.atan2(v.y, v.x))
+            mean = math.atan2(sum(map(math.sin, yaws)), sum(map(math.cos, yaws)))
+            facing = Quaternion((0, 0, 1), -mean)
+            print(f"{name}: mean body yaw {math.degrees(mean):+.1f} degrees removed")
         output = bpy.data.actions.new("Riders - " + name)
         output.use_fake_user = True
         target.animation_data.action = output
@@ -98,7 +128,7 @@ def bake(args):
                     source_bone = actor.pose.bones[BONES[i]]
                     delta = source_bone.matrix.to_quaternion() @ source_bone.bone.matrix_local.to_quaternion().inverted()
                     orientation = AXES @ basis
-                    desired = orientation @ delta @ orientation.inverted() @ rest_rotation[i]
+                    desired = AXES @ facing @ basis @ delta @ orientation.inverted() @ rest_rotation[i]
                     rotation = (parent_rotation.inverted() @ desired).normalized()
                     if i in previous:
                         rotation.make_compatible(previous[i])
@@ -108,7 +138,7 @@ def bake(args):
                     target_bone.rotation_quaternion = local_rotation[i].inverted() @ rotation
                     target_bone.keyframe_insert("rotation_quaternion", frame=frame - first, group=target_bone.name)
                 world.append(parent_rotation @ rotation)
-        if name == "Normal Dash" and len(heights) > 1:
+        if name in ("Normal Dash", "SA2 Run") and len(heights) > 1:
             # Preserve periodic vertical motion; remove any vertical offset between the seam samples.
             span = len(heights) - 1
             drift = heights[-1] - heights[0]
@@ -136,7 +166,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     for name in ("actions", "target", "out", "project"):
         parser.add_argument("--" + name, type=Path, required=True)
-    parser.add_argument("--sa2-dash", type=Path)
+    for name in ("sa2-dash", "sa2-run", "sa2-dash-l", "sa2-dash-r"):
+        parser.add_argument("--" + name, type=Path)
     parser.add_argument("--clip", choices=CLIPS)
     parser.add_argument("--fps", type=float, default=60)
     bake(parser.parse_args(sys.argv[sys.argv.index("--") + 1:]))

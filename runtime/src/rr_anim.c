@@ -500,7 +500,7 @@ static int skate_pose(const RrSkel* sk, int nodes, Pose* p) {
 unsigned long long gx_frames_presented(void);
 
 enum { AIR_IDLE, AIR_DASH, AIR_BOOST, AIR_LEFT, AIR_RIGHT, AIR_BRAKE, AIR_RELEASE,
-       AIR_FALL, AIR_AERIAL, AIR_CLIPS, AIR_BONES = 21 };
+       AIR_FALL, AIR_AERIAL, AIR_RUN, AIR_DASH_L, AIR_DASH_R, AIR_CLIPS, AIR_BONES = 21 };
 static struct { uint32_t frames; float fps; float* rotations; float* vertical; } air_clip[AIR_CLIPS];
 static uint8_t air_bones[AIR_BONES];
 
@@ -511,13 +511,14 @@ static int air_clips_ready(void) {
     FILE* file = fopen("shadow-shoes.rrskate", "rb");
     if (!file) return 0;
     uint32_t header[4];
+    /* 9 clips: the first sidecars; 12: plus Anonymaus's run and directional dash loops */
     int ok = fread(header, sizeof header, 1, file) == 1 && (header[0] == 0x314B5352u || header[0] == 0x324B5352u) &&
-             header[1] == SKATE_SIGNATURE && header[2] == AIR_BONES && header[3] == AIR_CLIPS &&
+             header[1] == SKATE_SIGNATURE && header[2] == AIR_BONES && (header[3] == 9 || header[3] == AIR_CLIPS) &&
              fread(air_bones, sizeof air_bones, 1, file) == 1;
     for (unsigned i = 0; ok && i < AIR_BONES; ++i)
         ok = air_bones[i] > 2 && air_bones[i] < SKATE_NODES &&
              (!i || air_bones[i] > air_bones[i - 1]);
-    for (unsigned i = 0; ok && i < AIR_CLIPS; ++i) {
+    for (unsigned i = 0; ok && i < header[3]; ++i) {
         uint32_t frames;
         float fps;
         ok = fread(&frames, 4, 1, file) == 1 && fread(&fps, 4, 1, file) == 1 && frames <= 1200;
@@ -548,114 +549,244 @@ static int air_clips_ready(void) {
         for (unsigned i = 0; i < AIR_CLIPS; ++i) {
             free(air_clip[i].rotations);
             free(air_clip[i].vertical);
+            air_clip[i].rotations = air_clip[i].vertical = NULL;
+            air_clip[i].frames = 0;
         }
         rt_log("[shoes] Shadow animation sidecar rejected");
         return 0;
     }
     result = 1;
-    rt_log("[shoes] Shadow animation sidecar loaded");
+    rt_log("[shoes] Shadow animation sidecar loaded (%u clips)", header[3]);
     return 1;
 }
 
-static int air_clip_for(const RrSkel* sk) {
-    if (sk->menu) return sk->menu == 2 ? AIR_DASH : AIR_IDLE;
-    uint32_t racer = sk->racer;
-    unsigned state = ld8(racer + 0x1034u);
-    unsigned flags = ld32(racer + 0xA28u);
-    if (state == 1) return AIR_IDLE;
-    if (state == 6) return flags & 0x400u ? AIR_AERIAL : AIR_FALL;
-    if (state != 5) return -1;
-    if (flags & 1u) return flags & 0x400u ? AIR_LEFT : AIR_BRAKE;
-    if (flags & 2u) return flags & 0x400u ? AIR_RIGHT : AIR_BRAKE;
-    if (flags & 0x400u) {
-        uint32_t pad = ld32(racer);
-        if (pad >= GAME_PAD_BASE && pad < GAME_PAD_BASE + 4 * GAME_PAD_SIZE) {
-            int steer = (int8_t)ld8(pad + 0x18);
-            if (steer < -35) return AIR_LEFT;
-            if (steer > 35) return AIR_RIGHT;
-        }
-        return AIR_BOOST;
+/* Which animation Shadow's Shoes show (render only; guest state is only read).
+ * NATIVE: the game's own Shadow skate animation (skate_pose) - the intro and run-up (state 1), the jump charge (hold
+ * A), jumps, tricks and falls (6-13), spins, rails (18), turbulence and paths, damage (21/22), and the landing or
+ * recovery clip the game plays when he comes back to the ground. The custom clips only replace ordinary skating on the
+ * ground (state 5): RIDE (Anonymaus's run -> dash by speed, dash left/right by the stick), BOOST (the user's ground
+ * boost, left/right by the stick), BRAKE (a real drift: L or R held), RELEASE (boost brake exit). */
+enum { CAT_NATIVE = -1, CAT_IDLE, CAT_RIDE, CAT_BOOST, CAT_BRAKE, CAT_RELEASE };
+enum { AIR_LAND_MAX = 50 };  /* steps the game's landing / recovery clip may keep the native pose at most */
+
+typedef struct {
+    uint32_t obj, last, start;
+    int cat;
+    float base_height;
+    float stride, boost_phase, side, run;  /* stride / boost phases 0..1, smoothed stick side and run weight */
+    unsigned prev_state, land_anim;
+    uint32_t land_until;
+    float from[AIR_BONES][4], previous[AIR_BONES][4];
+} AirHist;
+
+static int air_log(void) {  /* SR_SHADOWANIM_LOG=1: category changes of player 1 */
+    static int on = -1;
+    if (on < 0) on = getenv("SR_SHADOWANIM_LOG") != NULL;
+    return on;
+}
+
+static float air_stick(uint32_t racer) {  /* stick X of this racer's controller, -1 (left) .. 1 (right) */
+    uint32_t pad = ld32(racer);
+    if (pad < GAME_PAD_BASE || pad >= GAME_PAD_BASE + 4 * GAME_PAD_SIZE) return 0.0f;
+    int sx = (int8_t)ld8(pad + 0x18);
+    if (!shoes_race_started() && getenv("SR_SHADOWANIM_FORCE")) {  /* test aid: the game reads no stick before GO */
+        GcPad gp;
+        input_get_pad((int)((pad - GAME_PAD_BASE) / GAME_PAD_SIZE), &gp);
+        sx = (int)gp.stick_x - 128;
+
     }
-    return fabs(ldf32(racer + 0xAACu)) > 0.04f ? AIR_DASH : AIR_IDLE;
+    /* the game's controller struct holds about -50 .. 50 at full tilt (PC RAM, 2026-12-09) */
+    float v = sx > 0 ? (sx - 8) / 38.0f : sx < 0 ? (sx + 8) / 38.0f : 0.0f;
+    if ((sx > 0) != (v > 0)) v = 0.0f;
+    return fmaxf(-1.0f, fminf(1.0f, v));
+}
+
+static int air_triggers(uint32_t racer) {  /* L or R held (the game's held bits; a drift, not just a turn) */
+    uint32_t pad = ld32(racer);
+    if (pad < GAME_PAD_BASE || pad >= GAME_PAD_BASE + 4 * GAME_PAD_SIZE) return 0;
+    return (ld32(pad + 8) & 0x0600u) != 0;
+}
+
+static int air_category(const RrSkel* sk, AirHist* h, uint32_t step, int reset) {
+    if (sk->menu) return CAT_RIDE;
+    uint32_t racer = sk->racer;
+    unsigned state = ld8(racer + 0x1034u), anim = ld32(racer + 0x764u);
+    unsigned flags = ld32(racer + 0xA28u);
+    unsigned prev = reset ? state : h->prev_state;
+    h->prev_state = state;
+    if (!shoes_race_started()) {
+        /* the stage intro and countdown keep the game's own animation. SR_SHADOWANIM_FORCE=boost|ride (test aid):
+         * show that custom pose here instead, steered by the stick, where the countdown camera is close */
+        static const char* force = (const char*)1;
+        if (force == (const char*)1) force = getenv("SR_SHADOWANIM_FORCE");
+        if (force && !strcmp(force, "boost")) return CAT_BOOST;
+        if (force && !strcmp(force, "ride")) return CAT_RIDE;
+        return CAT_NATIVE;
+    }
+    if (state != 5) return CAT_NATIVE;
+    /* back on the ground from the air, a trick, a spin, a rail, turbulence or a hit: the game's landing / recovery
+     * clip plays first (the animation it had when he touched down), then skating blends in */
+    if (prev != 5 && prev != 1) {
+        h->land_anim = anim;
+        h->land_until = step + AIR_LAND_MAX;
+    }
+    if ((int32_t)(h->land_until - step) > 0) {
+        if (anim == h->land_anim) return CAT_NATIVE;
+        h->land_until = step;
+    }
+    if (flags & 0x1000u) return CAT_NATIVE;  /* jump charge (hold A) */
+    if (flags & 0x400u) return air_clip[AIR_BOOST].frames ? CAT_BOOST : CAT_NATIVE;
+    if ((flags & 3u) && air_triggers(racer)) return air_clip[AIR_BRAKE].frames ? CAT_BRAKE : CAT_NATIVE;
+    if (h->cat == CAT_BOOST || h->cat == CAT_BRAKE) return air_clip[AIR_RELEASE].frames ? CAT_RELEASE : CAT_RIDE;
+    if (h->cat == CAT_RELEASE && (step - h->start) * air_clip[AIR_RELEASE].fps / 60.0f < air_clip[AIR_RELEASE].frames)
+        return CAT_RELEASE;
+    return fabsf((float)ldf32(racer + 0xAACu)) * 216.0f > 8.0f ? CAT_RIDE : CAT_IDLE;
+}
+
+/* sample one bone of a clip at a phase 0..1 (looping) or a frame position (once) */
+static void air_sample(float* out, int clip, unsigned bone, float position) {
+    unsigned frames = air_clip[clip].frames;
+    unsigned first = (unsigned)position % frames, next = (first + 1) % frames;
+    const float* s = air_clip[clip].rotations;
+    rr_q_slerp(out, s + (first * AIR_BONES + bone) * 4, s + (next * AIR_BONES + bone) * 4, position - floorf(position));
+}
+static float air_vertical(int clip, float position) {
+    const float* v = air_clip[clip].vertical;
+    if (!v) return 0.0f;
+    unsigned frames = air_clip[clip].frames, first = (unsigned)position % frames, next = (first + 1) % frames;
+    return v[first] + (position - floorf(position)) * (v[next] - v[first]);
+}
+static float air_loop_position(int clip, float phase) {  /* a loop's seam sample equals its first: period frames-1 */
+    unsigned frames = air_clip[clip].frames;
+    unsigned period = frames > 1 ? frames - 1 : 1;
+    return phase * (float)period;
 }
 
 static void air_pose(const RrSkel* sk, Pose* pose) {
     if (sk->n != SKATE_NODES || !air_clips_ready()) return;
-    static struct {
-        uint32_t obj, last, start;
-        int clip;
-        float base_height;
-        float from[AIR_BONES][4], previous[AIR_BONES][4];
-    } history[2][RR_RACERS];
+    static AirHist history[2][RR_RACERS];
     static Pose card_stance[4];
     unsigned mode = sk->menu != 0, seat = (unsigned)sk->index;
+    AirHist* h = &history[mode][seat];
     uint32_t obj = g_nodes.node_ea[0];
     uint32_t step = mode ? vi_field_count() : ld32(STEP_COUNTER);
-    int clip = air_clip_for(sk);
-    if (clip >= 0 && !air_clip[clip].frames) clip = -1;
-    uint32_t last = history[mode][seat].last;
-    int reset = obj != history[mode][seat].obj || step - last > 12;
-    int previous = history[mode][seat].clip;
-    if (!reset && (clip == AIR_DASH || clip == AIR_IDLE) && air_clip[AIR_RELEASE].frames) {
-        if (previous >= AIR_BOOST && previous <= AIR_BRAKE) clip = AIR_RELEASE;
-        if (previous == AIR_RELEASE &&
-            (step - history[mode][seat].start) * air_clip[AIR_RELEASE].fps / 60.0f <
-                air_clip[AIR_RELEASE].frames) clip = AIR_RELEASE;
+    uint32_t dsteps = step - h->last;
+    int reset = obj != h->obj || dsteps > 12;
+    if (reset) dsteps = 0;
+    int cat = air_category(sk, h, step, reset);
+    if (cat == CAT_RIDE && !air_clip[AIR_DASH].frames) cat = CAT_NATIVE;
+    if (cat == CAT_IDLE && !air_clip[AIR_IDLE].frames) cat = CAT_NATIVE;
+    float kmh = mode ? 160.0f : fabsf((float)ldf32(sk->racer + 0xAACu)) * 216.0f;
+    if (!isfinite(kmh)) kmh = 0.0f;
+
+    /* stick side and run weight, smoothed so a flick of the stick or a speed change never snaps the pose */
+    float side = mode ? 0.0f : air_stick(sk->racer);
+    float run_target = air_clip[AIR_RUN].frames ? fminf(fmaxf((115.0f - kmh) / 55.0f, 0.0f), 1.0f) : 0.0f;
+    if (reset) { h->side = side; h->run = run_target; h->stride = 0; h->boost_phase = 0; }
+    for (uint32_t s = 0; s < dsteps; ++s) {
+        h->side += (side - h->side) * 0.14f;
+        h->run += (run_target - h->run) * 0.06f;
     }
-    if (reset || clip != previous) {
-        history[mode][seat].base_height = pose->t[3][1];
-        if (mode && seat < 4 && clip == AIR_DASH) card_stance[seat] = *pose;
-        history[mode][seat].obj = obj;
-        history[mode][seat].start = step;
-        history[mode][seat].clip = clip;
+    /* stride rate grows a little, exponentially, with speed (slower when slow), 0.55x .. 1.35x */
+    float rate = fminf(fmaxf(expf(0.55f * (kmh - 160.0f) / 100.0f), 0.55f), 1.35f);
+    if (mode) rate = 1.0f;
+    {
+        float period_dash = (float)(air_clip[AIR_DASH].frames > 1 ? air_clip[AIR_DASH].frames - 1 : 1);
+        float period_run = air_clip[AIR_RUN].frames > 1 ? (float)(air_clip[AIR_RUN].frames - 1) : period_dash;
+        float period = period_dash + (period_run - period_dash) * h->run;
+        float fps = air_clip[AIR_DASH].fps > 0 ? air_clip[AIR_DASH].fps : 60.0f;
+        h->stride = fmodf(h->stride + (float)dsteps * rate * fps / 60.0f / period, 1.0f);
+        if (air_clip[AIR_BOOST].frames > 1)
+            h->boost_phase = fmodf(h->boost_phase + (float)dsteps * air_clip[AIR_BOOST].fps / 60.0f /
+                                   (float)(air_clip[AIR_BOOST].frames - 1), 1.0f);
+    }
+
+    if (reset || cat != h->cat) {
+        h->base_height = pose->t[3][1];
+        if (mode && seat < 4 && cat == CAT_RIDE) card_stance[seat] = *pose;
+        h->obj = obj;
+        h->start = step;
+        if (mode && cat == CAT_RIDE) h->stride = 0;
         for (unsigned i = 0; i < AIR_BONES; ++i)
-            memcpy(history[mode][seat].from[i],
-                   reset ? pose->q[air_bones[i]] : history[mode][seat].previous[i], 4 * sizeof(float));
+            memcpy(h->from[i], reset ? pose->q[air_bones[i]] : h->previous[i], 4 * sizeof(float));
+        if (!mode && seat == 0 && air_log())
+            rt_log("[shoes] Shadow animation: step %u category %d -> %d (state %u, anim %u, %.0f km/h)", step, h->cat,
+                   cat, ld8(sk->racer + 0x1034u), ld32(sk->racer + 0x764u), kmh);
+        h->cat = cat;
     }
-    history[mode][seat].last = step;
-    if (mode && seat < 4 && clip == AIR_DASH) *pose = card_stance[seat];
-    float elapsed = (float)(step - history[mode][seat].start);
-    float fade = fminf(elapsed / 8.0f, 1.0f);
-    float position = 0;
-    unsigned first = 0, next = 0;
-    if (clip >= 0) {
-        unsigned frames = air_clip[clip].frames;
-        float play = elapsed * air_clip[clip].fps / 60.0f;
-        const int once = clip == AIR_RELEASE || clip == AIR_FALL;
-        unsigned period = clip == AIR_DASH && frames > 1 ? frames - 1 : frames;
-        position = once ? fminf(play, (float)(frames - 1)) : fmodf(play, (float)period);
-        first = (unsigned)position;
-        next = (first + 1) % frames;
-        if (clip == AIR_DASH) {
-            if (mode) {
-                pose->t[3][0] = 0.0f;
-                pose->t[3][1] = history[mode][seat].base_height;
-                pose->t[3][2] = 0.0f;
-            }
-            const float* vertical = air_clip[clip].vertical;
-            if (vertical)
-                pose->t[3][1] += (vertical[first] + (position - first) * (vertical[next] - vertical[first])) * fade;
-            if (mode && getenv("SR_ENTRYRUN_TRACE") && first == 0 && step != last)
-                rt_log("[shoes] Player Entry Shadow dash cycle: seat %u field %u phase %.2f",
-                       seat + 1, step, position);
+    if (!mode && seat == 0 && air_log() && dsteps && step / 15u != h->last / 15u) {
+        uint32_t pad = ld32(sk->racer);
+        rt_log("[shoes] Shadow animation: step %u category %d state %u anim %u side %.2f (stick %d) run %.2f %.0f km/h rate %.2f", step,
+               cat, ld8(sk->racer + 0x1034u), ld32(sk->racer + 0x764u), h->side, pad >= GAME_PAD_BASE && pad < GAME_PAD_BASE + 4 * GAME_PAD_SIZE ? (int8_t)ld8(pad + 0x18) : 999,
+               h->run, kmh, rate);
+    }
+    h->last = step;
+    if (mode && seat < 4 && cat == CAT_RIDE) *pose = card_stance[seat];
+    float elapsed = (float)(step - h->start);
+    /* native -> custom blends a little longer (landing into skating), the rest 8 steps */
+    float fade = fminf(elapsed / (cat == CAT_NATIVE ? 7.0f : 9.0f), 1.0f);
+    fade = fade * fade * (3.0f - 2.0f * fade);
+
+    if (cat == CAT_RIDE) {
+        float vertical = air_vertical(AIR_DASH, air_loop_position(AIR_DASH, h->stride));
+        if (air_clip[AIR_RUN].frames && air_clip[AIR_RUN].vertical)
+            vertical += (air_vertical(AIR_RUN, air_loop_position(AIR_RUN, h->stride)) - vertical) * h->run;
+        if (mode) {
+            pose->t[3][0] = 0.0f;
+            pose->t[3][1] = h->base_height;
+            pose->t[3][2] = 0.0f;
         }
+        pose->t[3][1] += vertical * fade;
+        if (mode && getenv("SR_ENTRYRUN_TRACE") && h->stride * 80.0f < 1.0f && dsteps)
+            rt_log("[shoes] Player Entry Shadow dash cycle: seat %u field %u phase %.2f", seat + 1, step, h->stride);
     }
     for (unsigned i = 0; i < AIR_BONES; ++i) {
         float* native = pose->q[air_bones[i]];
-        float target[4];
+        float target[4], a[4], b[4];
         memcpy(target, native, sizeof target);
-        if (clip >= 0) {
-            const float* samples = air_clip[clip].rotations;
-            float authored[4];
-            rr_q_slerp(authored, samples + (first * AIR_BONES + i) * 4,
-                       samples + (next * AIR_BONES + i) * 4, position - first);
-            rr_q_slerp(target, native, authored, clip == AIR_DASH ? 1.0f : 0.72f);
+        switch (cat) {
+        case CAT_RIDE: {
+            air_sample(target, AIR_DASH, i, air_loop_position(AIR_DASH, h->stride));
+            if (h->run > 0.001f) {
+                air_sample(a, AIR_RUN, i, air_loop_position(AIR_RUN, h->stride));
+                rr_q_slerp(target, target, a, h->run);
+            }
+            int dir = h->side < 0 ? AIR_DASH_L : AIR_DASH_R;
+            if (air_clip[dir].frames && fabsf(h->side) > 0.001f) {
+                air_sample(b, dir, i, air_loop_position(dir, h->stride));
+                rr_q_slerp(target, target, b, fabsf(h->side) * 0.85f);
+            }
+            break;
         }
-        rr_q_slerp(native, history[mode][seat].from[i], target, fade);
-        memcpy(history[mode][seat].previous[i], native, sizeof target);
+        case CAT_BOOST: {
+            air_sample(target, AIR_BOOST, i, air_loop_position(AIR_BOOST, h->boost_phase));
+            int dir = h->side < 0 ? AIR_LEFT : AIR_RIGHT;
+            if (air_clip[dir].frames && fabsf(h->side) > 0.001f) {
+                air_sample(b, dir, i, air_loop_position(dir, h->boost_phase));
+                rr_q_slerp(target, target, b, fabsf(h->side));
+            }
+            break;
+        }
+        case CAT_IDLE:
+            air_sample(a, AIR_IDLE, i, air_loop_position(AIR_IDLE, fmodf(elapsed * air_clip[AIR_IDLE].fps / 60.0f /
+                                                          (float)(air_clip[AIR_IDLE].frames > 1 ? air_clip[AIR_IDLE].frames - 1 : 1), 1.0f)));
+            rr_q_slerp(target, native, a, 0.85f);
+            break;
+        case CAT_BRAKE:
+            air_sample(a, AIR_BRAKE, i, fmodf(elapsed * air_clip[AIR_BRAKE].fps / 60.0f, (float)air_clip[AIR_BRAKE].frames));
+            rr_q_slerp(target, native, a, 0.8f);
+            break;
+        case CAT_RELEASE:
+            air_sample(a, AIR_RELEASE, i, fminf(elapsed * air_clip[AIR_RELEASE].fps / 60.0f,
+                                                (float)(air_clip[AIR_RELEASE].frames - 1)));
+            rr_q_slerp(target, native, a, 0.8f);
+            break;
+        default: break;
+        }
+        rr_q_slerp(native, h->from[i], target, fade);
+        memcpy(h->previous[i], native, sizeof target);
     }
 }
-
 
 
 static Mtx air_shoe_skin[2];
