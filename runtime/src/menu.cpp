@@ -1577,18 +1577,21 @@ constexpr int kNHome = (int)(sizeof kHomeOrder / sizeof kHomeOrder[0]);
 #define BTN_PAGE "L / R"
 #define BTN_MENU "Hold  -  (Minus)"
 #define BTN_SKIP "Press A or +"
+#define BTN_QUIT "X"
 #elif defined(SR_PHONE)
 #define BTN_OK "Tap"
 #define BTN_BACK "Back"
 #define BTN_PAGE "LB / RB"
 #define BTN_MENU "Tap the menu button, or hold Back / Select on a controller"
 #define BTN_SKIP "Tap the screen, or press A / Start"
+#define BTN_QUIT "X"
 #else
 #define BTN_OK "A / Enter"
 #define BTN_BACK "B / Esc"
 #define BTN_PAGE "LB RB / Q E"
 #define BTN_MENU "Hold F1 on the keyboard, or Back / View on a controller"
 #define BTN_SKIP "Press A / Start, or Enter"
+#define BTN_QUIT "X"
 #endif
 
 /* a Home row: label left, value right */
@@ -1782,6 +1785,14 @@ void settings_window() {
             ImGui::SameLine(0, 6);
             ImGui::TextUnformatted("Page");
         }
+#if !(defined(__SWITCH__) && !defined(__SWITCH2__))
+        if (!g_quit_popup) {
+            ImGui::SameLine(0, 22);
+            ImGui::TextColored(kAccent, BTN_QUIT);
+            ImGui::SameLine(0, 6);
+            ImGui::TextUnformatted("Quit");
+        }
+#endif
         g_just_opened = false;
         g_popup_shown = ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId);
         /* up from the first item goes to the last and down from the last to the first (user, 2026-12-10) */
@@ -2612,6 +2623,16 @@ int overlay_input(unsigned held) {
         close_menu();
         return 1;
     }
+#if !(defined(__SWITCH__) && !defined(__SWITCH2__))
+    /* X: straight to the quit confirmation, from Home or any page (user, 2026-12-10). Not while a code pad or
+     * another dialog is open, or while typing (X is the erase key there). */
+    if ((pressed & OV_CHAT_BACKSPACE) && !g_quit_popup && !overlay_text_typing() &&
+        !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId)) {
+        g_page = -1;
+        g_quit_popup = true;
+        g_quit_enter = true;
+    }
+#endif
     if (pressed & OV_BACK) {
         if (g_quit_popup) { g_quit_popup = false; g_focus_home = -2; }  /* back to the Home list, on Quit Game */
         else if (!ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId)) {

@@ -322,6 +322,7 @@ void input_pump(void) {
         if (k[SDL_SCANCODE_ESCAPE] || (letters && k[SDL_SCANCODE_K])) ov |= OV_BACK;
         if ((letters && k[SDL_SCANCODE_Q]) || k[SDL_SCANCODE_PAGEUP]) ov |= OV_TAB_L;
         if ((letters && k[SDL_SCANCODE_E]) || k[SDL_SCANCODE_PAGEDOWN]) ov |= OV_TAB_R;
+        if (letters && k[SDL_SCANCODE_X]) ov |= OV_CHAT_BACKSPACE;  /* X: the quit shortcut in the menu */
     }
     if (g_ctl[0]) {
         static const struct { SDL_GameControllerButton b; unsigned m; } om[] = {

@@ -5,7 +5,7 @@
  * run and on every machine); names: A B X Y START L R Z UP DOWN LEFT RIGHT, prefixed "2." .. "4." for
  * ports 2-4 ("1500:2.START"); "SX=<n>" / "SY=<n>" set the main stick's offset from centre; "CX=<n>" and "CY=<n>" set the right stick. Prefix "M." for the
  * settings menu's buttons (overlay.h): M.MENU (hold 0.5 s to open) M.UP M.DOWN M.LEFT M.RIGHT M.ACCEPT M.BACK
- * M.TABL M.TABR, e.g. "600:M.MENU,640:-M.MENU,700:M.DOWN,705:-M.DOWN". */
+ * M.TABL M.TABR M.X, e.g. "600:M.MENU,640:-M.MENU,700:M.DOWN,705:-M.DOWN". */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -41,7 +41,7 @@ static uint16_t button_mask(const char* n) {
 static uint16_t menu_mask(const char* n) {
     static const struct { const char* name; uint16_t m; } t[] = {
         {"MENU", OV_MENU}, {"UP", OV_UP}, {"DOWN", OV_DOWN}, {"LEFT", OV_LEFT}, {"RIGHT", OV_RIGHT},
-        {"ACCEPT", OV_ACCEPT}, {"BACK", OV_BACK}, {"TABL", OV_TAB_L}, {"TABR", OV_TAB_R}};
+        {"ACCEPT", OV_ACCEPT}, {"BACK", OV_BACK}, {"TABL", OV_TAB_L}, {"TABR", OV_TAB_R}, {"X", OV_CHAT_BACKSPACE}};
     for (size_t i = 0; i < sizeof t / sizeof t[0]; i++)
         if (!strcmp(n, t[i].name)) return t[i].m;
     return 0;
