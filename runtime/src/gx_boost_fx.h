@@ -20,10 +20,11 @@ static FxRacer g_fx_racer[8];
  * SR_BOOSTFX="<profile>:<x>,<y>,<z>,<scale>,<gain>" overrides one profile (tuning). */
 typedef struct { float pos[3], scale, gain; int palette; } FxProfile;
 static FxProfile g_fx_profile[4] = {
-    {{0.0f, 0.0f, 0.0f}, 1.25f, 0.8f, 2},  /* 0 Sonic's Shoes: blue */
-    {{0.0f, 0.0f, 0.0f}, 1.25f, 0.8f, 1},  /* 1 Super Shadow: gold */
-    {{0.0f, 0.0f, 0.0f}, 1.25f, 0.8f, 0},  /* 2 Shadow's Shoes: the effect's own red and orange */
-    {{0.0f, 0.0f, 0.0f}, 1.25f, 0.8f, 1},  /* 3 Super Sonic: gold */
+    /* the head of the effect sits closer and wraps the racer (user, 2026-12-10): moved back and a little larger */
+    {{0.0f, 0.05f, -0.50f}, 1.38f, 0.8f, 2},  /* 0 Sonic's Shoes: blue */
+    {{0.0f, 0.05f, -0.50f}, 1.38f, 0.8f, 1},  /* 1 Super Shadow: gold */
+    {{0.0f, 0.05f, -0.50f}, 1.38f, 0.8f, 0},  /* 2 Shadow's Shoes: the effect's own red and orange */
+    {{0.0f, 0.05f, -0.50f}, 1.38f, 0.8f, 1},  /* 3 Super Sonic: gold */
 };
 
 static int fx_load(void) {
