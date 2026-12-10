@@ -475,3 +475,9 @@ decl void rr_anim_menu_air_shoes(uint32_t racer, uint32_t palette, uint32_t view
 decl void boost_sfx_request(int phase, uint32_t racer, uint32_t id);
 8186E648 before boost_sfx_request(0, c->r[30], c->r[3]);
 8186E64C before boost_sfx_request(1, c->r[30], 0);
+# ---- Online, one picture per player (3-4 players): the empty-air warning task 818185F4 (work r29, +0x0B = player
+# index) draws its red blinking tank for every player at the same spot. Tag its draws with that player's seat, so
+# each machine shows only its own (netplay.c online_air_warning_begin). Presentation only.
+decl void online_air_warning_begin(uint32_t work);
+81818618 before online_air_warning_begin(c->r[29]);
+81818A44 before online_hud_end();

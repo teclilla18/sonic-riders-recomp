@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Make the boost sound file the game plays (boost-sound.rrsnd) from a WAV whose pitch rises all the way through.
 
+Default (--mode overlap): the source is not altered. It is started again every P seconds, so while its top pitch
+fades away the next start swells in underneath (the user's wish, 2026-12-10). --mode hold is the earlier way,
+described below.
+
 The source rises in pitch from start to end, so no part of it can be repeated as it is: the jump back in pitch would be
 heard on every repeat. The rise is a change of playback speed, so it can be undone: the stretch after the rise-in is
 read back at a counter speed that holds the pitch it has at --hold seconds. That gives a steady texture, which loops
@@ -49,11 +53,53 @@ def main():
     ap.add_argument("--fade", type=float, default=0.35, help="seconds: loop cross-fade")
     ap.add_argument("--join", type=float, default=0.25, help="seconds: cross-fade from the rise into the texture")
     ap.add_argument("--rate", type=int, default=32000)
+    ap.add_argument("--mode", choices=["overlap", "hold"], default="overlap",
+                    help="overlap (default): the whole source plays; while its top pitch fades away, the source starts "
+                         "again from the beginning underneath, and so on (the source is not altered at all). "
+                         "hold: the pitch reached at --hold is held by a steady loop.")
+    ap.add_argument("--period", type=float, default=0.0,
+                    help="overlap: seconds between starts (0 = the value with the most even loudness)")
     ap.add_argument("--preview", default="", help="also write a WAV: the rise and three turns of the loop")
     a = ap.parse_args()
     w = wave.open(a.source)
     sr = w.getframerate()
     d = np.frombuffer(w.readframes(w.getnframes()), dtype="<i2").reshape(-1, w.getnchannels()).astype(float).mean(axis=1)
+    if a.mode == "overlap":
+        # y(t) = the sum of the source started every P seconds. The source swells in over its first seconds and fades
+        # over its last ones, so with the right P the fading top and the new start add up to an even loudness.
+        x = resample(d, sr, a.rate)
+        def body(P):
+            n = int(P * a.rate)
+            b = x[:n].copy()
+            tail = x[n:2 * n]
+            b[: len(tail)] += tail
+            return b
+        def spread(P):
+            b = body(P)
+            k = a.rate // 10
+            r = np.array([np.sqrt((b[i:i + k] ** 2).mean()) for i in range(0, len(b) - k, k // 2)])
+            return 20 * np.log10(r.max() / r.min())
+        if a.period > 0: P = a.period
+        else:
+            lo = max(len(x) / a.rate / 2 + 0.05, 3.0)
+            P = min(np.arange(lo, len(x) / a.rate - 1.0, 0.02), key=spread)
+        n = int(P * a.rate)
+        pcm = np.concatenate([x[:n], body(P)])
+        loop_start, loop_end = n, 2 * n
+        pcm = np.clip(pcm * (30000.0 / np.abs(pcm).max()), -32767, 32767)
+        for i in range(min(64, len(pcm))): pcm[i] *= i / 64.0
+        data = pcm.astype("<i2")
+        with open(a.out, "wb") as o:
+            o.write(struct.pack("<4s5I", b"RSND", 1, a.rate, len(data), loop_start, loop_end))
+            o.write(data.tobytes())
+        print(f"{a.out}: starts every {P:.2f} s, loudness of a turn within {spread(P):.1f} dB; "
+              f"{len(data) / a.rate:.2f} s, loop {loop_start / a.rate:.2f}..{loop_end / a.rate:.2f} s")
+        if a.preview:
+            turn = data[loop_start:loop_end]
+            end = turn[: a.rate // 5].astype(float) * np.linspace(1, 0, a.rate // 5)
+            p = wave.open(a.preview, "wb"); p.setnchannels(1); p.setsampwidth(2); p.setframerate(a.rate)
+            p.writeframes(np.concatenate([data, turn, turn, end.astype("<i2")]).tobytes()); p.close()
+        return
     c = pitch_track(d, sr)
     f = lambda t: np.polyval(c, t)
     print(f"pitch: {f(0):.0f} Hz at 0 s, {f(a.hold):.0f} Hz at {a.hold} s, {f(a.steady[1]):.0f} Hz at {a.steady[1]} s")
