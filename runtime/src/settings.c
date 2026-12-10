@@ -305,6 +305,13 @@ void settings_set_window_aspect(float aspect) {
     }
 }
 
+void settings_test_scale(int scale) {  /* SR_SCALEAT (frame_pacing.c): like the Picture page, not saved */
+    if (scale < 1 || scale > 4) return;
+    g_settings.pc_scale = scale;
+    apply();
+    settings_log("changed (test): ");
+}
+
 void settings_test_screen(int mode) {  /* SR_SCREENAT (frame_pacing.c): like the menu, not saved */
     if (mode < 0 || mode >= SCREEN_MODES) return;
     g_settings.screen = mode;
