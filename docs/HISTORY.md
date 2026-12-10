@@ -3103,3 +3103,17 @@ The sprint now holds the sole flat through mid-stance and tucks the recovering h
 - Problem: the Shoes GLB card, supplied auras, RGBA texture upload, User Shoes mod detection and JPEG decoding (the aura's glow layer) were behind `#ifdef _WIN32`; consoles and phones drew the cut-out racer shoes and the built-in glow. No setup copied the drift/aura/card files off PC [confirmed: OLED log "aura ... not loaded" before, "supplied blue boost aura loaded" after].
 - Fix (main f85d2b5, 7e8d35e, 2fbcdcc): guards removed; setup.ps1 copies the extras to the SD card and the PC-assisted phone; package_poc.py --extras packs them into the no-PC APK, which copies them next to the saves (keeps a player-replaced file).
 - Tested on OLED handheld, S23 (both apps), cold Sandbox PC + PC-assisted Android. Switch 2 hardware and 32-bit gameplay unverified [uncertain]. Texture packs can turn Super Shadow's fur black (OLED, two packs) [confirmed].
+
+## 2026-12-10 · 2-player online rooms ran at ~45 fps over long distance (automatic input delay)
+
+- Problem: two PC players (EU and US, 176 ms ping, RTX 3060 / RTX 5070 Ti) raced at ~45 fps on v0.13.5. Both bug reports: a
+  ~56 ms wait every 8 frames, 18 ms per frame for remote inputs, solo runs at 60 fps. The same host earlier ran a
+  3-player room at 203 ms with 15 frames at 60 fps [confirmed].
+- Cause: the host sends its frames only once every guest's input is in (netplay.c input_ready), so a guest waits a
+  full round trip; lan_lobby.c update_delay added the two longest one-way legs, and with one guest the second was
+  0: 7 frames for 176 ms [confirmed].
+- Fix (claude/net-delay c850eb3): delay = 2 x slowest leg; the connection indicator margin uses the full round trip.
+  Host-side, no NET_COMPAT change. Shared as v0.13.6 (v0.13.5 + this fix, claude/v0.13.6-hotfix f20bbf7).
+- Tested on PC: relay + tools/netem_proxy.py 44 ms each way (197 ms ping): 14 frames, 0.02 ms wait, 60 fps, 3000
+  checksums equal; control SR_NET_DELAY=8 reproduced 17 ms wait, ~49 fps [confirmed]. Not tested: real internet,
+  Switch / Android, 3-4 players (their delay is about the same as before) [uncertain].
