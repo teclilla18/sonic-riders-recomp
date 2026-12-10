@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- New handmade Riders Rebuilt logo (drawn by the project maintainer) in the launcher sidebar, the launcher icon and the release banner.
+
 ## v0.13.5 · Shoes and Shadow Everywhere (2026-12-07)
 
 **Now on Switch, Switch 2 and Android too**

@@ -391,6 +391,7 @@ bool create_device(HWND hwnd) {
 
 struct Tex { ID3D11ShaderResourceView* srv = nullptr; int w = 0, h = 0; };
 Tex g_banner;
+Tex g_logo;  /* launcher\logo.png: the maintainer's handmade Riders Rebuilt logo (sidebar title) */
 
 /* RGBA pixels (straight alpha) of a picture */
 struct Pixels { std::vector<uint8_t> px; int w = 0, h = 0; };
@@ -598,6 +599,10 @@ void reload_banner() {
     g_banner = Tex();
     std::wstring p = path(L"launcher\\banner.jpg");
     if (exists(p)) g_banner = load_texture(p);
+    if (g_logo.srv) g_logo.srv->Release();
+    g_logo = Tex();
+    std::wstring lp = path(L"launcher\\logo.png");
+    if (exists(lp)) g_logo = load_texture(lp);
 }
 
 /* ---------------------------------------------------------------- look */
@@ -2589,13 +2594,21 @@ void draw_ui(float W, float H) {
     dl->AddLine(ImVec2(side, 0), ImVec2(side, H), kLine);
     ImGui::SetCursorPos(ImVec2(0, 0));
     ImGui::BeginChild("navigation", ImVec2(side, H - 64 * s), ImGuiChildFlags_None);
-    ImGui::SetCursorPos(ImVec2(26 * s, 30 * s));
-    ImGui::TextColored(kDim, "Sonic");
-    ImGui::SetCursorPos(ImVec2(26 * s, 50 * s));
-    ImGui::PushFont(g_font_title, kSizeLogo * g_dpi);
-    ImGui::TextColored(kGoldV, "RIDERS");
-    ImGui::PopFont();
-    ImGui::SetCursorPos(ImVec2(26 * s, 84 * s));
+    float sub_y = 84 * s;
+    if (g_logo.srv && g_logo.w > 0) {
+        /* the handmade logo, as wide as the sidebar allows; the subtitle goes under it */
+        float lw = side - 24 * s, lh = lw * (float)g_logo.h / (float)g_logo.w;
+        dl->AddImage((ImTextureID)(intptr_t)g_logo.srv, ImVec2(12 * s, 20 * s), ImVec2(12 * s + lw, 20 * s + lh));
+        sub_y = 20 * s + lh + 4 * s;
+    } else {
+        ImGui::SetCursorPos(ImVec2(26 * s, 30 * s));
+        ImGui::TextColored(kDim, "Sonic");
+        ImGui::SetCursorPos(ImVec2(26 * s, 50 * s));
+        ImGui::PushFont(g_font_title, kSizeLogo * g_dpi);
+        ImGui::TextColored(kGoldV, "RIDERS");
+        ImGui::PopFont();
+    }
+    ImGui::SetCursorPos(ImVec2(26 * s, sub_y));
     ImGui::PushFont(g_font_bold, kSize * g_dpi);
     ImGui::PushTextWrapPos(side - 18 * s);
     ImGui::TextColored(ImVec4(0.55f, 0.68f, 0.95f, 1), "%s",
