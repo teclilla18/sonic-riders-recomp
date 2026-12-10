@@ -83,7 +83,10 @@ void game_mods_frame(void) {
     if (g_emerald_mask && !g_shadow_allowed_by_disc) {
         const uint32_t shadow = 1u << GAME_CHAR_SHADOW;
         uint32_t mask = ld32(g_emerald_mask);
-        uint32_t allowed = g_settings.chaos_emerald && super_shadow_offline() ? mask | shadow : mask & ~shadow;
+        /* in an online session the gear table is the same on every machine: Shadow may take the Emerald there
+         * whatever the local option says (game memory may not follow a local option) */
+        uint32_t allowed = (g_settings.chaos_emerald || netplay_in_session()) && super_shadow_offline() ? mask | shadow
+                                                                                                         : mask & ~shadow;
         if (allowed != mask) st32(g_emerald_mask, allowed);
     }
 }
