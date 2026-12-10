@@ -188,21 +188,29 @@ static int linux_create_display_surface(void) {
     uint32_t want_w = (ew && atoi(ew) > 0) ? (uint32_t)atoi(ew) : 0u;
     uint32_t want_h = (eh && atoi(eh) > 0) ? (uint32_t)atoi(eh) : 0u;
     uint32_t best = 0;
+    int found = 0;
     if (want_w && want_h) {
         uint32_t best_rr = 0;
         for (uint32_t i = 0; i < nm; i++) {
             VkExtent2D r = modes[i].parameters.visibleRegion;
             uint32_t rr = modes[i].parameters.refreshRate;
-            if (r.width == want_w && r.height == want_h && rr > best_rr) { best = i; best_rr = rr; }
+            if (r.width == want_w && r.height == want_h && rr > best_rr) { best = i; best_rr = rr; found = 1; }
         }
-    } else {
-        /* Prefer highest resolution with >= 59 Hz refresh rate (or mode 0 if none). */
+        if (!found) rt_log("[vk] display mode %ux%u not offered; picking automatically", want_w, want_h);
+    }
+    if (!found) {
+        /* Prefer highest resolution with >= 59 Hz refresh rate (or mode 0 if none). 4K TVs list 3840x2160 and
+         * 4096x2160 first; scanning those out on the Pi 4 costs fillrate for nothing, so modes larger than
+         * 1920x1080 are skipped unless SR_NO_DISPLAY_CAP=1 (or SR_VK_WIDTH/HEIGHT ask for one). */
+        const char* nc = getenv("SR_NO_DISPLAY_CAP");
+        int cap = !(nc && atoi(nc));
         uint64_t best_area = 0;
         uint32_t best_rr = 0;
         for (uint32_t i = 0; i < nm; i++) {
             VkExtent2D r = modes[i].parameters.visibleRegion;
             uint32_t rr = modes[i].parameters.refreshRate;
             uint64_t area = (uint64_t)r.width * r.height;
+            if (cap && (r.width > 1920u || r.height > 1080u)) continue;
             if (rr >= 59000u && (area > best_area || (area == best_area && rr > best_rr))) {
                 best = i; best_area = area; best_rr = rr;
             }
