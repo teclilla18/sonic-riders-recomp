@@ -1242,6 +1242,15 @@ static void racer_tag(uint32_t racer, unsigned flags) {
  * with its view (GX_HUD_SEAT_QUARTER) */
 void online_racer_tag(uint32_t racer) { racer_tag(racer, 0x10); }
 
+/* The empty-air warning (task 818185F4, one per player: work +0x0B = the player's index): the red blinking tank
+ * drawn over the air gauge. In the one-picture view every player's instance draws at the same spot, so each machine
+ * showed the red tank whenever any player ran out of air (user, 4-player online, 2026-12-10; PC test with one seat's
+ * air kept at 0: red tank on all four screens). Its draws carry that player's seat, like the trick rank's. */
+void online_air_warning_begin(uint32_t work) {
+    unsigned idx = ld8(work + 0x0B);
+    if (idx < 8) racer_tag(GAME_PLAYERS + idx * GAME_PLAYER_SIZE, 0);
+}
+
 /* trick rank task 8181F020 (patches.txt 8181F050): tag its draws with the racer's seat (a CPU racer's: none).
  * SR_TRICKLOG=1 logs its work block on each new state (layout study). */
 void online_trick_begin(uint32_t work) {

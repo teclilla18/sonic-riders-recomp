@@ -268,6 +268,8 @@ Licensed under the [Mozilla Public License 2.0](LICENSE). The translator license
 
 ## Credits
 
+- Anonymaus (GameBanana) gave permission to use their fan-made Shadow skating animations in Shadow's Shoes.
+
 - README header: Sonic Riders promotional artwork © [SEGA](https://sonic.sega.jp/riders/).
 - Riders Rebuilt section animation: [Sonic Riders GIF hosted on Reddit](https://i.redd.it/20rt6qvlpr1e1.gif).
 - Thanks to the Switch 2 homebrew developers who made the alpha possible, including the teams behind ouncebrew/ounce-devkit, libounce, OunceVK, kaiHEN, Seedsow and OunceShell. See the [alpha guide](docs/SWITCH2-ALPHA.md#credits-and-transparency).

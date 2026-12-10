@@ -45,7 +45,7 @@ static int wx(int x) { return (int)((float)x * g_wide_k + 0.5f) * EFB_SCALE; }  
 
 /* ---- GL functions beyond 1.1 ---- */
 #define GLFUNCS(X) \
-    X(PFNGLGENBUFFERSPROC, glGenBuffers) X(PFNGLBINDBUFFERPROC, glBindBuffer) X(PFNGLBUFFERDATAPROC, glBufferData) \
+    X(PFNGLGENBUFFERSPROC, glGenBuffers) X(PFNGLBINDBUFFERPROC, glBindBuffer) X(PFNGLBUFFERDATAPROC, glBufferData) X(PFNGLBUFFERSUBDATAPROC, glBufferSubData) \
     X(PFNGLBUFFERSUBDATAPROC, glBufferSubData) X(PFNGLBINDBUFFERRANGEPROC, glBindBufferRange) \
     X(PFNGLGENVERTEXARRAYSPROC, glGenVertexArrays) X(PFNGLBINDVERTEXARRAYPROC, glBindVertexArray) \
     X(PFNGLENABLEVERTEXATTRIBARRAYPROC, glEnableVertexAttribArray) X(PFNGLVERTEXATTRIBPOINTERPROC, glVertexAttribPointer) \
@@ -438,7 +438,7 @@ static void draw_overlay(int ww, int wh) {
         g_ov_version = version;
     }
     p_glUseProgram(g_ov_prog);
-    if (online_loading()) { /* black outside the menu's 16:9 rectangle too */
+    if (online_loading() || overlay_covers_screen()) { /* black outside the menu's 16:9 rectangle too */
         glDisable(GL_SCISSOR_TEST); glColorMask(1,1,1,1);
         glClearColor(0,0,0,1); glClear(GL_COLOR_BUFFER_BIT);
     }
@@ -455,7 +455,24 @@ static void draw_overlay(int ww, int wh) {
     glEnable(GL_BLEND);
     p_glBlendEquation(0x8006 /* GL_FUNC_ADD */);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);  /* premultiplied alpha (menu_raster.cpp) */
-    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    {
+        /* wider than 16:9 with the settings panel open: the panel's strip goes to the window's left edge, the rest
+         * of the picture stays in the middle (overlay.h overlay_left_panel) */
+        int vw = ww, vh = ww * 9 / 16;
+        if (vh > wh) vh = wh, vw = wh * 16 / 9;
+        int left = overlay_left_panel(), strip = left * vw / OVERLAY_W, x0 = (ww - vw) / 2, y0 = (wh - vh) / 2;
+        if (left > 0 && x0 > 0) {
+            glEnable(GL_SCISSOR_TEST);
+            glViewport(0, y0, vw, vh);
+            glScissor(0, y0, strip, vh);
+            glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+            glViewport(x0, y0, vw, vh);
+            glScissor(x0 + strip, y0, vw - strip, vh);
+            glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+            glDisable(GL_SCISSOR_TEST);
+        } else
+            glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    }
     p_glUseProgram(g_prog);  /* the GX state is set again by the next state command (apply_state) */
 }
 
@@ -831,8 +848,20 @@ static int fsr_present(int sx, int sy, int sw, int sh, int dx, int dy, int dw, i
  * its vertices use); the k-th draw with a key in B pairs with the k-th in A. Only the matrices a paired
  * draw uses are blended (position rows 0x000-0x0FF and their normal matrices), and the projection;
  * texture matrices (scrolling textures would sweep back) and lights stay B's. A matrix that turned
- * more than a little between A and B (a camera cut, a respawn) stays B's. */
-typedef struct IpDraw { uint64_t key, pmask; uint32_t uni, xt, order; } IpDraw;
+ * more than a little between A and B (a camera cut, a respawn) stays B's.
+ * Vertices: a mesh the game skins on the CPU (a character's quills) has new positions every game picture and
+ * one plain matrix, so blending matrices alone left it at B's pose while the rigid parts next to it (the face)
+ * were drawn between A and B: a gap opened between them during fast motion at more than 60 pictures a second
+ * (2026-12-09). A paired draw's vertices that moved a little between A and B are blended the same way. */
+typedef struct IpDraw { uint64_t key, pmask; uint32_t uni, xt, order, first, count; } IpDraw;
+static uint32_t* g_ip_vpairs;           /* (B vertex, A vertex) of paired draws whose positions moved */
+static uint32_t g_ip_nvpairs, g_ip_cap_vpairs, g_ip_vlo, g_ip_vhi;
+static uint8_t* g_ip_vmark;
+static size_t g_ip_cap_vmark;
+static const GxFrame* g_ip_vframe;      /* the B those pairs belong to */
+static GxVertex* g_ip_vscratch;
+static size_t g_ip_cap_vscratch;
+static int g_ip_vdirty;                 /* the vertex buffer holds blended positions */
 typedef struct IpInfo { IpDraw* d; uint32_t n, cap; } IpInfo;
 static IpInfo g_ip_info[4];             /* per g_frames entry */
 static uint32_t* g_ip_pairs;            /* (B pool word, A pool word) */
@@ -870,7 +899,7 @@ static void ip_frame_info(const GxFrame* f, IpInfo* in) {
         for (int t = 0; t < 8; t++) h = ip_hash(h, (uint32_t)c->tex[t]);
         h = ip_hash(h, pm);
         if (in->n == in->cap) in->d = realloc(in->d, (in->cap = in->cap ? in->cap * 2 : 1024) * sizeof *in->d);
-        in->d[in->n] = (IpDraw){h, pm, uni, xt, in->n};
+        in->d[in->n] = (IpDraw){h, pm, uni, xt, in->n, c->a, c->b};
         in->n++;
     }
 }
@@ -896,7 +925,11 @@ static void ip_pair_words(const GxFrame* a, const GxFrame* b, uint32_t xa, uint3
         float fa = ip_f(a->xchunks[sa[k]]), fb = ip_f(b->xchunks[sb[k]]);
         if (!isfinite(fa) || !isfinite(fb)) return;
         /* the 3x3 part of a position matrix (not the translation column 3/7/11) */
-        if (rot_check && (k & 3) != 3 && fabsf(fa - fb) > 0.35f * fmaxf(1.0f, fmaxf(fabsf(fa), fabsf(fb)))) return;
+        /* 1.5: only a change no motion makes (was 0.35: a fast-running leg's joints turned past that between two
+         * game pictures and stayed at B's pose while the skinned shoe between them was blended, so the shoe tore
+         * into pieces in the in-between pictures; user video, 2026-12-10). Blended matrices and blended skinned
+         * vertices stay consistent with each other. */
+        if (rot_check && (k & 3) != 3 && fabsf(fa - fb) > 1.5f * fmaxf(1.0f, fmaxf(fabsf(fa), fabsf(fb)))) return;
     }
     for (int k = 0; k < n; k++) {
         if (g_ip_mark[sb[k]]) continue;
@@ -916,6 +949,9 @@ static void ip_match(const GxFrame* a, const IpInfo* ia, const GxFrame* b, const
     if (need > g_ip_cap_mark) g_ip_mark = realloc(g_ip_mark, g_ip_cap_mark = need * 2);
     memset(g_ip_mark, 0, need);
     uint8_t* umark = g_ip_mark + (size_t)b->nxchunks * GX_XFM_CHUNK;
+    g_ip_nvpairs = 0, g_ip_vlo = UINT32_MAX, g_ip_vhi = 0, g_ip_vframe = b;
+    if ((size_t)b->nverts + 1 > g_ip_cap_vmark) g_ip_vmark = realloc(g_ip_vmark, g_ip_cap_vmark = ((size_t)b->nverts + 1) * 2);
+    memset(g_ip_vmark, 0, (size_t)b->nverts + 1);
     /* sorted copies (key, then order) */
     static IpDraw *sa, *sb;
     static uint32_t cap_a, cap_b;
@@ -931,6 +967,49 @@ static void ip_match(const GxFrame* a, const IpInfo* ia, const GxFrame* b, const
         if (sa[i].key > sb[j].key) { j++; continue; }
         const IpDraw *da = &sa[i++], *db = &sb[j++];
         g_ip_matched++;
+        if (da->count == db->count && da->count >= 3 && (uint64_t)da->first + da->count <= a->nidx &&
+            (uint64_t)db->first + db->count <= b->nidx) {
+            /* moved vertices of this draw; none when anything in it jumped (not the same mesh after all) */
+            float lo[3] = {1e30f, 1e30f, 1e30f}, hi[3] = {-1e30f, -1e30f, -1e30f}, far2 = 0;
+            int moved = 0, bad = 0;
+            for (uint32_t k = 0; k < db->count && !bad; k++) {
+                uint32_t va = a->idx[da->first + k], vb = b->idx[db->first + k];
+                if (va >= a->nverts || vb >= b->nverts) { bad = 1; break; }
+                const float *pa = a->verts[va].pos, *pb = b->verts[vb].pos;
+                if (pa[3] != pb[3] || !isfinite(pa[0] + pa[1] + pa[2] + pb[0] + pb[1] + pb[2])) { bad = 1; break; }
+                float d2 = 0;
+                for (int q = 0; q < 3; q++) {
+                    float d = pb[q] - pa[q];
+                    d2 += d * d;
+                    if (pb[q] < lo[q]) lo[q] = pb[q];
+                    if (pb[q] > hi[q]) hi[q] = pb[q];
+                }
+                if (d2 > far2) far2 = d2;
+                if (d2 > 0) moved = 1;
+            }
+            float diag2 = (hi[0] - lo[0]) * (hi[0] - lo[0]) + (hi[1] - lo[1]) * (hi[1] - lo[1]) + (hi[2] - lo[2]) * (hi[2] - lo[2]);
+            /* No limit on how far a mesh may move: small pieces (a shoe's buckle, a quill tip) move several
+             * times their own size in one game picture of a fast run, and any piece left out stays at B's pose
+             * while its neighbours are blended, which tore the shoes apart (user video and 180 fps captures,
+             * 2026-12-10). Straight-line blending of every piece keeps shared edges together. */
+            (void)far2; (void)diag2;
+            /* Only models in the 3D scene. Flat pictures (orthographic draws: menus, the HUD) are laid out anew each
+             * game picture and their pieces only look alike to the pairing: blending them made menu parts jump and
+             * stretch for single in-between pictures (user video, Player Entry at 180 pictures a second, 2026-12-10). */
+            if (db->uni >= b->nunis || da->uni >= a->nunis || b->unis[db->uni].xfr[0x26] != 0 || a->unis[da->uni].xfr[0x26] != 0) bad = 1;
+            if (!bad && moved)
+                for (uint32_t k = 0; k < db->count; k++) {
+                    uint32_t va = a->idx[da->first + k], vb = b->idx[db->first + k];
+                    if (g_ip_vmark[vb]) continue;
+                    g_ip_vmark[vb] = 1;
+                    if (g_ip_nvpairs + 2 > g_ip_cap_vpairs)
+                        g_ip_vpairs = realloc(g_ip_vpairs, (size_t)(g_ip_cap_vpairs = g_ip_cap_vpairs ? g_ip_cap_vpairs * 2 : 16384) * 4);
+                    g_ip_vpairs[g_ip_nvpairs++] = vb;
+                    g_ip_vpairs[g_ip_nvpairs++] = va;
+                    if (vb < g_ip_vlo) g_ip_vlo = vb;
+                    if (vb > g_ip_vhi) g_ip_vhi = vb;
+                }
+        }
         for (uint64_t pm = db->pmask; pm; pm &= pm - 1) {
             int m = __builtin_ctzll(pm);
             ip_pair_words(a, b, da->xt, db->xt, (uint32_t)m * 4, 12, 1);
@@ -1023,6 +1102,26 @@ static void execute(GxFrame* f) {
         p_glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)f->nverts * sizeof(GxVertex), f->verts, GL_STREAM_DRAW);
         p_glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)f->nidx * 4, f->idx, GL_STREAM_DRAW);
         g_up_frame = f;
+        g_ip_vdirty = 0;
+    }
+    if (f == g_ip_vframe && g_ip_nvpairs && g_ip_vhi < f->nverts && (g_ip_on || g_ip_vdirty)) {
+        /* the moved vertices of paired draws, between A's and B's positions (B's own when not in between) */
+        size_t n = (size_t)g_ip_vhi - g_ip_vlo + 1;
+        if (n > g_ip_cap_vscratch) g_ip_vscratch = realloc(g_ip_vscratch, (g_ip_cap_vscratch = n) * sizeof(GxVertex));
+        memcpy(g_ip_vscratch, f->verts + g_ip_vlo, n * sizeof(GxVertex));
+        if (g_ip_on && g_ip_a)
+            for (uint32_t k = 0; k < g_ip_nvpairs; k += 2) {
+                uint32_t vb = g_ip_vpairs[k], va = g_ip_vpairs[k + 1];
+                if (va >= g_ip_a->nverts) continue;
+                GxVertex* o = &g_ip_vscratch[vb - g_ip_vlo];
+                const GxVertex* pa = &g_ip_a->verts[va];
+                for (int q = 0; q < 3; q++) {
+                    o->pos[q] = pa->pos[q] + (o->pos[q] - pa->pos[q]) * g_ip_t;
+                    o->nrm[q] = pa->nrm[q] + (o->nrm[q] - pa->nrm[q]) * g_ip_t;
+                }
+            }
+        p_glBufferSubData(GL_ARRAY_BUFFER, (GLintptr)((size_t)g_ip_vlo * sizeof(GxVertex)), (GLsizeiptr)(n * sizeof(GxVertex)), g_ip_vscratch);
+        g_ip_vdirty = g_ip_on;
     }
     size_t stride = (sizeof(GxUniforms) + (size_t)g_ubo_align - 1) / (size_t)g_ubo_align * (size_t)g_ubo_align;
     /* the states, packed at the UBO offset alignment, in one upload */
@@ -1337,11 +1436,7 @@ int render_poll_quit(void) { return g_quit; }
 static void mouse_to_overlay(int mx, int my, float* ox, float* oy) {
     int ww, wh;
     SDL_GetWindowSize(g_win, &ww, &wh);
-    int vw = ww, vh = ww * 9 / 16;
-    if (vh > wh) vh = wh, vw = wh * 16 / 9;
-    if (vw <= 0 || vh <= 0) vw = vh = 1;
-    *ox = (float)(mx - (ww - vw) / 2) * (float)OVERLAY_W / (float)vw;
-    *oy = (float)(my - (wh - vh) / 2) * (float)OVERLAY_H / (float)vh;
+    overlay_from_screen((float)mx, (float)my, (float)ww, (float)wh, ox, oy);
 }
 
 static void handle_event(const SDL_Event* e) {
@@ -1474,6 +1569,7 @@ static void ip_round(int target) {
         g_ip_fa = g_ip_fb;
         g_ip_fb = nf;
         g_up_frame = NULL;  /* new vertices */
+        g_ip_vframe = NULL, g_ip_nvpairs = 0;
         /* steady arrivals keep a steady time base (jitter would shake the blend) */
         uint64_t expect = g_ip_tb + IP_GAME_NS;
         g_ip_tb = g_ip_fa && now + 4000000 > expect && now < expect + 4000000 ? expect : now;
@@ -1610,6 +1706,7 @@ static int render_thread(void* arg) {
                 g_same_k = -1;
             }
             g_up_frame = NULL;  /* a recycled frame: new vertices */
+            g_ip_vframe = NULL, g_ip_nvpairs = 0;
             execute(f);
             retire(f);
             g_debug_frame = 0;

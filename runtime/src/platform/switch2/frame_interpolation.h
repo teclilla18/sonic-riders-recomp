@@ -10,9 +10,18 @@
  * draw uses are blended (position rows 0x000-0x0FF and their normal matrices), and the projection;
  * texture matrices (scrolling textures would sweep back) and lights stay B's. A matrix that turned
  * more than a little between A and B (a camera cut, a respawn) stays B's. */
-typedef struct IpDraw { uint64_t key, pmask; uint32_t uni, xt, order; } IpDraw;
+typedef struct IpDraw { uint64_t key, pmask; uint32_t uni, xt, order, first, count; } IpDraw;
 typedef struct IpInfo { IpDraw* d; uint32_t n, cap; } IpInfo;
 static IpInfo g_ip_info[4];             /* per g_frames entry */
+/* Vertices too, as on the PC (render_gl.c, 2026-12-09/10): a character's head, quills and shoes are skinned on the
+ * CPU and drawn with one plain matrix, so blending matrices alone left them at B's pose while the rigid parts
+ * beside them were drawn in between: gaps opened in fast motion above 60 pictures a second. The moved vertices
+ * of paired 3D draws are blended in the staged copy (ip_verts). Flat pictures (orthographic draws) are left out:
+ * their pieces only look alike to the pairing, and blending them made menus flicker on the PC. */
+static uint32_t* g_ip_vpairs;           /* (B vertex, A vertex) */
+static uint32_t g_ip_nvpairs, g_ip_cap_vpairs;
+static uint8_t* g_ip_vmark;
+static size_t g_ip_cap_vmark;
 static uint32_t* g_ip_pairs;            /* (B pool word, A pool word) */
 static uint32_t g_ip_npairs, g_ip_cap_pairs;
 static uint32_t* g_ip_upairs;           /* (B state, A state) for the projection */
@@ -48,7 +57,7 @@ static void ip_frame_info(const GxFrame* f, IpInfo* in) {
         for (int t = 0; t < 8; t++) h = ip_hash(h, (uint32_t)c->tex[t]);
         h = ip_hash(h, pm);
         if (in->n == in->cap) in->d = realloc(in->d, (in->cap = in->cap ? in->cap * 2 : 1024) * sizeof *in->d);
-        in->d[in->n] = (IpDraw){h, pm, uni, xt, in->n};
+        in->d[in->n] = (IpDraw){h, pm, uni, xt, in->n, c->a, c->b};
         in->n++;
     }
 }
@@ -94,6 +103,9 @@ static void ip_match(const GxFrame* a, const IpInfo* ia, const GxFrame* b, const
     if (need > g_ip_cap_mark) g_ip_mark = realloc(g_ip_mark, g_ip_cap_mark = need * 2);
     memset(g_ip_mark, 0, need);
     uint8_t* umark = g_ip_mark + (size_t)b->nxchunks * GX_XFM_CHUNK;
+    g_ip_nvpairs = 0;
+    if ((size_t)b->nverts + 1 > g_ip_cap_vmark) g_ip_vmark = realloc(g_ip_vmark, g_ip_cap_vmark = ((size_t)b->nverts + 1) * 2);
+    memset(g_ip_vmark, 0, (size_t)b->nverts + 1);
     /* sorted copies (key, then order) */
     static IpDraw *sa, *sb;
     static uint32_t cap_a, cap_b;
@@ -109,6 +121,28 @@ static void ip_match(const GxFrame* a, const IpInfo* ia, const GxFrame* b, const
         if (sa[i].key > sb[j].key) { j++; continue; }
         const IpDraw *da = &sa[i++], *db = &sb[j++];
         g_ip_matched++;
+        if (da->count == db->count && da->count >= 3 && (uint64_t)da->first + da->count <= a->nidx &&
+            (uint64_t)db->first + db->count <= b->nidx && db->uni < b->nunis && da->uni < a->nunis &&
+            b->unis[db->uni].xfr[0x26] == 0 && a->unis[da->uni].xfr[0x26] == 0) {
+            int moved = 0, bad = 0;
+            for (uint32_t k = 0; k < db->count && !bad; k++) {
+                uint32_t va = a->idx[da->first + k], vb = b->idx[db->first + k];
+                if (va >= a->nverts || vb >= b->nverts) { bad = 1; break; }
+                const float *pa = a->verts[va].pos, *pb = b->verts[vb].pos;
+                if (pa[3] != pb[3] || !isfinite(pa[0] + pa[1] + pa[2] + pb[0] + pb[1] + pb[2])) { bad = 1; break; }
+                if (pa[0] != pb[0] || pa[1] != pb[1] || pa[2] != pb[2]) moved = 1;
+            }
+            if (!bad && moved)
+                for (uint32_t k = 0; k < db->count; k++) {
+                    uint32_t va = a->idx[da->first + k], vb = b->idx[db->first + k];
+                    if (g_ip_vmark[vb]) continue;
+                    g_ip_vmark[vb] = 1;
+                    if (g_ip_nvpairs + 2 > g_ip_cap_vpairs)
+                        g_ip_vpairs = realloc(g_ip_vpairs, (size_t)(g_ip_cap_vpairs = g_ip_cap_vpairs ? g_ip_cap_vpairs * 2 : 16384) * 4);
+                    g_ip_vpairs[g_ip_nvpairs++] = vb;
+                    g_ip_vpairs[g_ip_nvpairs++] = va;
+                }
+        }
         for (uint64_t pm = db->pmask; pm; pm &= pm - 1) {
             int m = __builtin_ctzll(pm);
             ip_pair_words(a, b, da->xt, db->xt, (uint32_t)m * 4, 12, 1);
@@ -142,6 +176,19 @@ static const uint32_t* ip_chunks(const GxFrame* b) {
     for (uint32_t k = 0; k < g_ip_npairs; k += 2)
         g_ip_chunks[g_ip_pairs[k]] = ip_lerp(g_ip_a->xchunks[g_ip_pairs[k + 1]], b->xchunks[g_ip_pairs[k]], g_ip_t);
     return g_ip_chunks;
+}
+
+/* the moved vertices of paired 3D draws, between A's and B's positions, in the staged copy of B's vertices */
+static void ip_verts(GxVertex* staged, uint32_t count) {
+    for (uint32_t k = 0; k < g_ip_nvpairs; k += 2) {
+        uint32_t vb = g_ip_vpairs[k], va = g_ip_vpairs[k + 1];
+        if (vb >= count || va >= g_ip_a->nverts) continue;
+        const GxVertex* pa = &g_ip_a->verts[va];
+        for (int q = 0; q < 3; q++) {
+            staged[vb].pos[q] = pa->pos[q] + (staged[vb].pos[q] - pa->pos[q]) * g_ip_t;
+            staged[vb].nrm[q] = pa->nrm[q] + (staged[vb].nrm[q] - pa->nrm[q]) * g_ip_t;
+        }
+    }
 }
 
 /* the paired states' projection (XF 0x1020-0x1025), blended in the staged copy */

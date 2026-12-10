@@ -644,7 +644,10 @@ $RunDir = $null
 
 # Optional files shipped next to this setup (drift animation, boost aura models, Super Shadow's card pose):
 # the game reads them from its own folder on every platform. The Shoes card model rides along in mods\User Shoes.
-$Extras = @(@("sonic-drift.rrdrift", "sonic-shoes-boost-aura.glb", "super-boost-aura.glb", "super-shadow-card.rrpose") |
+# Since 2026-12-10 also the maintainer's own animation and effect files: Running Sonic and Shadow's Shoes clips, the
+# shared boost effect, Shadow's Air Shoes model and its flame points.
+$Extras = @(@("sonic-drift.rrdrift", "sonic-shoes-boost-aura.glb", "super-boost-aura.glb", "super-shadow-card.rrpose",
+              "sonic-shoes.rrskate", "shadow-shoes.rrskate", "boost-fx.rrfx", "shadow-air-shoes.glb", "shadow-air-shoes.rrjets", "boost-sound.rrsnd") |
     Where-Object { Test-Path -LiteralPath (Join-Path $Root $_) -PathType Leaf })
 
 # ---------------------------------------------------------------- install
@@ -684,7 +687,7 @@ if ($sdDir) {
         Copy-Item -LiteralPath (Join-Path $Root $x) $dst -Force
         if ((Get-FileHash -LiteralPath $dst -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath (Join-Path $Root $x) -Algorithm SHA256).Hash) { Fail "The copy of $x on the SD card does not match." }
     }
-    if ($Extras.Count) { Log "Copied the drift, aura and card files to the SD card (verified)." }
+    if ($Extras.Count) { Log "Copied the animation, effect and card files to the SD card (verified)." }
     if ($CopyIso -eq "yes") {
         $isoSd = Join-Path $sdDir ([IO.Path]::GetFileName($Iso))
         $sdFree = (Get-PSDrive -Name ($sdDir.Substring(0, 1)) -ErrorAction SilentlyContinue).Free

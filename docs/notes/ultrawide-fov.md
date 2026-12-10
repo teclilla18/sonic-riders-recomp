@@ -67,6 +67,9 @@ changed), a Fit race pixel-identical at four frames. Not seen on a Switch yet.
   - **Text lines** (2026-11-07): the game draws each letter as its own draw. Consecutive narrow draws
     (< 0.15 wide) on the same row (Y within a quarter of the height, gaps under 0.15) are one line and get the
     anchor of the line's middle (the race's quit dialog was torn apart before).
+    Paragraphs (2026-12-10, #53): a line that starts right after the last one at the same left edge on another
+    row is anchored with the whole block (a short last line went to the left edge). Strips: a piece drawn right
+    after another at the same height, edge to edge, shares the strip's anchor (the pause header's corner).
   - Bands of thin pieces (< 0.15 high) may share only 35 % of their height (the menus' dark bars are offset
     pieces, 43 % shared); bigger pieces still need half (the round menu backgrounds must not join).
   - Flags: Fit = HUD_43 | EDGES (in races); 16:9 = HUD_43, or 0 with hud_stretch (everything stretched).

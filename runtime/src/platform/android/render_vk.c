@@ -2023,12 +2023,22 @@ static void draw_overlay_and_touch(void) {
     if (!(img && g_ov_box[0] < g_ov_box[2]) && !nt) return;
     barrier(g_simg[g_swap_idx], VK_IMAGE_ASPECT_COLOR_BIT, &g_slayout[g_swap_idx], VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
     target_begin(g_sview[g_swap_idx], g_img_ext.width, g_img_ext.height, 0);
-    if (online_loading()) {
+    if (online_loading() || overlay_covers_screen()) {
         VkClearAttachment black={VK_IMAGE_ASPECT_COLOR_BIT,0,{.color={{0,0,0,1}}}};
         VkClearRect rect={{{0,0},g_ext},0,1};
         vkCmdClearAttachments(g_cmd,1,&black,1,&rect);
     }
-    if (img && g_ov_box[0] < g_ov_box[2]) quad(Q_TEX_OVER, TGT_SWAP, 15, g_ov.view, g_samp_lin, W, H, ov, NULL, NULL, NULL);
+    if (img && g_ov_box[0] < g_ov_box[2]) {
+        /* wider than 16:9 with the settings panel open: its strip at the screen's left edge, the rest in the middle */
+        float left = (float)overlay_left_panel(), strip = left * (ov[2] - ov[0]) / (float)OVERLAY_W;
+        if (left > 0.0f && ov[0] > 0.5f) {
+            float a[4] = {0.0f, ov[1], strip, ov[3]}, auv[4] = {0.0f, 0.0f, left / (float)OVERLAY_W, 1.0f};
+            float b[4] = {ov[0] + strip, ov[1], ov[2], ov[3]}, buv[4] = {left / (float)OVERLAY_W, 0.0f, 1.0f, 1.0f};
+            quad(Q_TEX_OVER, TGT_SWAP, 15, g_ov.view, g_samp_lin, W, H, a, auv, NULL, NULL);
+            quad(Q_TEX_OVER, TGT_SWAP, 15, g_ov.view, g_samp_lin, W, H, b, buv, NULL, NULL);
+        } else
+            quad(Q_TEX_OVER, TGT_SWAP, 15, g_ov.view, g_samp_lin, W, H, ov, NULL, NULL, NULL);
+    }
 #ifndef __SWITCH2__
     for (int i = 0; i < nt; i++) {
         float px[4] = {ts[i].cx - ts[i].r, ts[i].cy - ts[i].r, ts[i].cx + ts[i].r, ts[i].cy + ts[i].r};
@@ -2407,6 +2417,9 @@ static void execute(GxFrame* f) {
         vbytes = SLOT_VTX / 2 / sizeof(GxVertex) * sizeof(GxVertex);
     }
     memcpy(cpu + OFF_VTX, f->verts, vbytes);
+#ifdef __SWITCH2__
+    if (g_ip_on && g_ip_a) ip_verts((GxVertex*)(cpu + OFF_VTX), vbytes / (uint32_t)sizeof(GxVertex));
+#endif
     uint32_t ioff = (OFF_VTX + vbytes + 255) & ~255u;
     uint32_t icap = (SLOT_VTX - ioff) / 4, ncopy = f->nidx < icap ? f->nidx : icap;
     memcpy(cpu + ioff, f->idx, (size_t)ncopy * 4);

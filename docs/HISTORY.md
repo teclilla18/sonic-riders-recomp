@@ -3109,3 +3109,13 @@ The sprint now holds the sole flat through mid-stance and tucks the recovering h
 - The No-PC picker passed compressed images to the ISO-only copy path (#52). The standalone app now uses the shared decoder with its packaged libraries and verifies the imported ISO before keeping it.
 - Six codecs matched the verified ISO on Windows. The S23 ARM64 QA app exercised synthetic Zstandard and junk decoding, malformed files, storage preflight, cancellation, interruption recovery and plain ISO rejection [confirmed]. Both signed APKs retained the prepared-game fingerprints from v0.13.5 [confirmed].
 - Fresh installation and gameplay from a verified game image, ARMv7 device execution, and the non-seekable picker fallback still need hardware validation [uncertain].
+
+## 2026-12-09 • Shadow's Shoes development
+
+[confirmed] The relocated gear table accepted a second shoes record. A Windows script selected gear 42 for Shadow, displayed its own gear card, loaded the optional baked animation, and reached Metal City and an active boost. The private bake combines an 183-track SA2-inspired source with modern Blender actions on the native skate skeleton. Device and multiplayer coverage remain open.
+
+The local Air Shoes import shares the textured shoe bodies, cuff rings and sock shells between the icon and posed footwear, with jet origins from the supplied rig. The confirmed card uses the race’s skating clip at the stock skate view angle. Native boost hit reactions remain active when the gear uses the pass-through branch.
+
+[confirmed] Player Entry now draws the Air Shoes after the native body using the live camera. Nine Windows captures completed and the QA runner closed its game instance.
+
+[confirmed] Shared source shoe triangles cross the bind centerline, so partition by the authored foot groups. The final two ankle palettes agreed with view × animated world × inverse bind to 1.2e-7. The projective Player Entry offset only reached native draws until the two Air Shoe draws joined the same per-seat adjustment. Windows 180-picture ultrawide captures verified the corrected attachment. Fullscreen freeze report remains separate.

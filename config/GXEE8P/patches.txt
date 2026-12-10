@@ -147,7 +147,7 @@ decl uint32_t lv_hud_cell(uint32_t racer, uint32_t cell, int kind);
 81831148 after c->r[9] = lv_hud_cell(c->r[21], c->r[9], 0);
 81831178 after c->r[9] = lv_hud_cell(c->r[21], c->r[9], 0);
 # ---- Charge jump (game_levels.c; with the 999 ring cap, "Riders Rebuilt"): the slowdown while A charges a jump
-# starts 0.75 s after the charge does. fn_1_6D5D4, racer r30: count at entry (after mr r30, r3), then the
+# starts 0.45 s after the charge does. fn_1_6D5D4, racer r30: count at entry (after mr r30, r3), then the
 # slowdown's t/50 in f0 just before it is squared (fmuls f0, f0, f0; then speed += -0.009259 * f0)
 decl void jump_charge_step(uint32_t racer);
 decl double jump_charge_scale(uint32_t racer, double orig);
@@ -162,7 +162,7 @@ decl void boost_hold_tick(uint32_t racer);
 decl void lv_super_spin_turn(uint32_t racer);
 818A78EC before lv_super_spin_turn(c->r[3]);
 # a charge right after a boost: the decay above top speed (racer r24; f3 = speed, f0 = speed - decay, stored
-# by stfs f0, 0xaac(r24)) waits during the same 0.75 s
+# by stfs f0, 0xaac(r24)) waits during the same 0.45 s
 decl int jump_charge_grace(uint32_t racer);
 81815ABC before { if (jump_charge_grace(c->r[24])) { c->f[0].ps0 = c->f[3].ps0; c->f[0].ps1 = c->f[3].ps0; } }
 # ---- Super Sonic in constant flight (super_flight.c, Riders Rebuilt): an object's playing animation +0x764 is set from
@@ -181,13 +181,20 @@ decl uint32_t super_flight_anim(uint32_t obj, uint32_t anim);
 decl void rr_anim_trs(uint32_t racer, uint32_t out, uint32_t obj, uint32_t trs);
 decl void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette);
 decl void rr_anim_draw_end(void);
+decl void rr_anim_native_feet_begin(uint32_t obj);
+decl void rr_anim_race_hands(uint32_t obj, uint32_t status);
+decl void rr_anim_native_feet_end(void);
 8180FAA0 before rr_anim_trs(c->r[25], c->r[3], c->r[4], c->r[5]);
-8180FE9C before rr_anim_draw(c->r[25], c->r[3], c->r[4]);
-8180FEB4 before rr_anim_draw(c->r[25], c->r[3], c->r[4]);
+8180FE9C before { rr_anim_draw(c->r[25], c->r[3], c->r[4]); rr_anim_native_feet_begin(c->r[3]); rr_anim_race_hands(c->r[3], c->r[5]); }
+8180FE9C after rr_anim_native_feet_end();
+8180FEB4 before { rr_anim_draw(c->r[25], c->r[3], c->r[4]); rr_anim_native_feet_begin(c->r[3]); rr_anim_race_hands(c->r[3], c->r[5]); }
+8180FEB4 after rr_anim_native_feet_end();
 8180FF5C before rr_anim_draw_end();
 8180F1F4 before rr_anim_trs(c->r[28], c->r[3], c->r[4], c->r[5]);
-8180F60C before rr_anim_draw(c->r[28], c->r[3], c->r[4]);
-8180F624 before rr_anim_draw(c->r[28], c->r[3], c->r[4]);
+8180F60C before { rr_anim_draw(c->r[28], c->r[3], c->r[4]); rr_anim_native_feet_begin(c->r[3]); rr_anim_race_hands(c->r[3], c->r[5]); }
+8180F60C after rr_anim_native_feet_end();
+8180F624 before { rr_anim_draw(c->r[28], c->r[3], c->r[4]); rr_anim_native_feet_begin(c->r[3]); }
+8180F624 after rr_anim_native_feet_end();
 8180F734 before rr_anim_draw_end();
 # the Player Entry preview (f_81941020): its node matrices (r22, obj r24, player r27) right after its motion
 # filled them; with Sonic's Shoes the running style replaces the gear type's (skating) preview
@@ -362,15 +369,16 @@ decl void online_result_begin(unsigned racer_index);
 
 # ---- Sonic's Shoes (runtime/src/shoes_gear.c): the SDK's path lookup (DVDConvertPathToEntrynum, r3 = the name).
 # A racer file named after the shoes' model number (P<letter><NN>[M]) is served from Sonic's default model.
-decl void shoes_path(uint32_t name);
+decl void shoes_path(Cpu* cpu);
 decl void super_shadow_path(Cpu* c);
-80012EA8 before { super_shadow_path(c); shoes_path(c->r[3]); }
+80012EA8 before { super_shadow_path(c); shoes_path(c); }
 # Use Shadow's native character and preview letter when he selects the Chaos Emerald.
 decl uint32_t super_shadow_sonic_gear(uint32_t racer, uint32_t gear);
 8193F478 after c->r[0] = super_shadow_sonic_gear(c->r[15], c->r[0]);
 8193F904 after c->r[0] = super_shadow_sonic_gear(c->r[31], c->r[0]);
 # Shoes enter the ordinary ground state when the race director signals GO. Skip the run-up, mount pose,
 # and launch-line speed bonus for shoes. Keep the race director and track flags in charge of everyone else.
+decl int shadow_shoes_racer(uint32_t racer);
 decl int shoes_racer_on(uint32_t racer);
 decl void shoes_start_reset(uint32_t racer);
 decl int shoes_start_step(uint32_t racer);
@@ -378,8 +386,8 @@ decl int shoes_finish_start(Cpu* c, uint32_t racer);
 81872AC0 before shoes_start_reset(c->r[29]);
 81872BC8 before { int start = shoes_start_step(c->r[29]); if (start == 1) goto L_81872DB4; if (start == 2) goto L_81872C80; }
 # Take the same transition at GO while leaving the actual lap count to the track gate.
-81872C80 after if (shoes_racer_on(c->r[29])) c->r[0] = 1;
-81872CB8 after if (shoes_racer_on(c->r[29])) c->r[4] = 1;
+81872C80 after if (shoes_racer_on(c->r[29]) || shadow_shoes_racer(c->r[29])) c->r[0] = 1;
+81872CB8 after if (shoes_racer_on(c->r[29]) || shadow_shoes_racer(c->r[29])) c->r[4] = 1;
 81872CF0 before if (shoes_finish_start(c, c->r[29])) goto L_81872DB4;
 # Filter horizontal input when the game copies it to the Shoes racer's ground-control state.
 decl uint32_t rr_stationary_steering(uint32_t racer, uint32_t raw);
@@ -422,6 +430,17 @@ decl uint32_t shoes_knock_type(uint32_t victim, uint32_t type);
 818C8918 before c->r[4] = shoes_knock_hold(c->r[27], c->r[28], c->r[4]);
 81897034 before c->r[5] = shoes_attack_entry(c->r[28], c->r[29], c->r[5]);
 81897094 after c->r[0] = shoes_attack_pass(c->r[28], c->r[0]);
+# Skip native boost sprite objects on each boost-start path. Continue at the gameplay update.
+818960BC before if (shadow_shoes_racer(c->r[28])) goto L_818961E4;
+81896274 before if (shadow_shoes_racer(c->r[28])) goto L_8189639C;
+81896B20 before if (shadow_shoes_racer(c->r[28])) goto L_81896C48;
+# Skip the two extra boost effects selected in the native setup for particular types.
+81897524 before if (shadow_shoes_racer(c->r[25])) goto L_81897554;
+81897584 before if (shadow_shoes_racer(c->r[25])) goto L_81897614;
+# The boost effect task at 818976F8 draws the level-specific attack art; the actual hit is handled above.
+# Preserve the sound and prior setup, then return the normal boost result without spawning this task.
+818976C0 before if (shadow_shoes_racer(c->r[25])) { c->r[3] = c->r[26]; goto shadow_no_attack_art; }
+81897718 before shadow_no_attack_art: ;
 # State 22 selects its update and pose from the attacker's type independently of the stored entry.
 81891710 after c->r[0] = shoes_knock_type(c->r[31], c->r[0]);
 8180F234 after c->r[0] = shoes_knock_type(c->r[28], c->r[0]);
@@ -444,5 +463,21 @@ decl int shadow_on_skates(uint32_t racer);
 8180F548 after { if (shadow_on_skates(c->r[28])) c->r[3] = 70; }
 # Super Shadow's authored card stance: the chosen hand shapes (rr_anim.c rr_anim_menu_hands)
 decl void rr_anim_menu_hands(uint32_t obj, uint32_t status);
-81941434 before rr_anim_menu_hands(c->r[3], c->r[5]);
-8194144C before rr_anim_menu_hands(c->r[3], c->r[5]);
+decl void rr_anim_menu_air_shoes(uint32_t racer, uint32_t palette, uint32_t view);
+81941434 before { rr_anim_menu_hands(c->r[3], c->r[5]); rr_anim_native_feet_begin(c->r[3]); }
+81941434 after rr_anim_native_feet_end();
+8194144C before { rr_anim_menu_hands(c->r[3], c->r[5]); rr_anim_native_feet_begin(c->r[3]); }
+8194144C after rr_anim_native_feet_end();
+81941450 before rr_anim_menu_air_shoes(c->r[31], c->r[21], c->r[1] + 0x3Cu);
+# ---- Custom boost sound (boost_sfx.c): the game asks for its own boost sound at 8186E648 (bl 80089120, racer r30,
+# id r3). Nothing is changed here (online peers stay equal): the runtime only notes which voice that request starts,
+# so the host can leave it out of what this device plays while the custom sound plays instead.
+decl void boost_sfx_request(int phase, uint32_t racer, uint32_t id);
+8186E648 before boost_sfx_request(0, c->r[30], c->r[3]);
+8186E64C before boost_sfx_request(1, c->r[30], 0);
+# ---- Online, one picture per player (3-4 players): the empty-air warning task 818185F4 (work r29, +0x0B = player
+# index) draws its red blinking tank for every player at the same spot. Tag its draws with that player's seat, so
+# each machine shows only its own (netplay.c online_air_warning_begin). Presentation only.
+decl void online_air_warning_begin(uint32_t work);
+81818618 before online_air_warning_begin(c->r[29]);
+81818A44 before online_hud_end();

@@ -273,11 +273,17 @@ static void load_bp(uint32_t v) {
 void gx_state_dirty(void);
 
 static void load_xf(uint32_t addr, const uint8_t* data, uint32_t n) {
+    if (addr == GX_XF_AIR_SHOE && n == 13) {
+        uint32_t matrix[12];
+        for (int i = 0; i < 12; ++i) matrix[i] = rd32(data + 4 * i);
+        gx_draw_air_shoe(matrix, rd32(data + 48));
+        return;
+    }
     if (addr == GX_XF_BOOST_AURA && n == 14) {
         uint32_t matrix[12];
         for (int i = 0; i < 12; i++) matrix[i] = rd32(data + 4 * i);
         uint32_t style = rd32(data + 52);
-        gx_draw_boost_aura(matrix, rd32(data + 48), style >> 1, style & 1u);
+        gx_draw_boost_aura(matrix, rd32(data + 48), (style >> 2) & 7u, style & 3u, style >> 8);
         return;
     }
     int changed = 0;
@@ -285,7 +291,7 @@ static void load_xf(uint32_t addr, const uint8_t* data, uint32_t n) {
     int cam = (n == 12 && addr < 0x78) || (n == 9 && addr >= 0x400 && addr < 0x460);
     if (cam) {
         for (uint32_t i = 0; i < n; i++) cw[i] = rd32(data + 4 * i);
-        unsigned seat = g_gx.xf_reg[GX_XR_ENTRY_PREVIEW] >> GX_ENTRY_PREVIEW_SEAT_SHIFT;
+        unsigned seat = (g_gx.xf_reg[GX_XR_ENTRY_PREVIEW] & ~GX_ENTRY_PREVIEW_AIR_SHOES) >> GX_ENTRY_PREVIEW_SEAT_SHIFT;
         if (n == 12 && addr < 0x78 && seat >= 1 && seat <= 4) {
             unsigned player = seat - 1;
             int count = g_ep_n[player];
@@ -861,12 +867,24 @@ void gx_entry_preview(unsigned active) {
     gx_presentation_tag(GX_XR_ENTRY_PREVIEW, active);
 }
 
-void gx_boost_aura(const float* transform, uint32_t step, unsigned racer, int gold) {
+void gx_air_shoe(const float* transform, unsigned side) {
+    uint8_t cmd[5 + 13 * 4] = {0x10, 0, 12, GX_XF_AIR_SHOE >> 8, GX_XF_AIR_SHOE & 255};
+    uint32_t words[13];
+    memcpy(words, transform, 12 * sizeof(uint32_t));
+    words[12] = side;
+    for (int i = 0; i < 13; ++i)
+        for (int b = 0; b < 4; ++b)
+            cmd[5 + 4 * i + b] = (uint8_t)(words[i] >> (24 - 8 * b));
+    pipe_flush();
+    gp_submit(cmd, sizeof cmd);
+}
+
+void gx_boost_aura(const float* transform, uint32_t step, unsigned racer, int gold, unsigned flags) {
     uint8_t cmd[5 + 14 * 4] = {0x10, 0, 13, GX_XF_BOOST_AURA >> 8, GX_XF_BOOST_AURA & 255};
     uint32_t words[14];
     memcpy(words, transform, 12 * sizeof(uint32_t));
     words[12] = step;
-    words[13] = (racer << 1) | (unsigned)gold;
+    words[13] = (flags << 8) | ((racer & 7u) << 2) | (unsigned)gold;
     for (int i = 0; i < 14; i++)
         for (int byte = 0; byte < 4; byte++)
             cmd[5 + 4 * i + byte] = (uint8_t)(words[i] >> (24 - 8 * byte));
