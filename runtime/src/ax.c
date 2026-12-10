@@ -85,6 +85,7 @@ static uint32_t g_pb_head;  /* the newest voice list (ax_voice_watch) */
 #define WATCH_MAX 96
 static struct { uint32_t pb, end; } g_seen[WATCH_MAX], g_muted[8];
 static unsigned g_nseen;
+static int g_watch_pending;  /* watched sounds not found yet (two requests can come before the first shows up) */
 static int g_watch_lists, g_watch_mute;  /* lists left in which a voice not in g_seen is the watched sound */
 static int g_voicelog = -1;
 static void mute_add(uint32_t pb, uint32_t end) {
@@ -101,6 +102,7 @@ static void mute_add(uint32_t pb, uint32_t end) {
 void ax_voice_watch(int phase, int mute) {
     if (g_voicelog < 0) g_voicelog = getenv("SR_SELOG") != NULL;
     if (!phase) {
+        if (g_watch_lists > 0 && g_watch_pending > 0) return;  /* an earlier one is still awaited: keep its snapshot */
         g_nseen = 0;
         int guard = 0;
         for (uint32_t a = g_pb_head; a && guard++ < 256 && g_nseen < WATCH_MAX;) {
@@ -113,6 +115,7 @@ void ax_voice_watch(int phase, int mute) {
         }
         return;
     }
+    g_watch_pending = g_watch_lists > 0 && g_watch_pending > 0 ? g_watch_pending + 1 : 1;
     g_watch_lists = 12;  /* 60 ms */
     g_watch_mute = mute;
 }
@@ -370,7 +373,7 @@ static void process_pb_list(uint32_t addr) {
             if (bus == BUS_NONE && g_watch_lists > 0 && pb.running == 1 && pb.sample_format != 0xA && !voice_seen(addr, end)) {
                 if (g_voicelog) rt_log("[se] watched sound: voice %08X end %08X loop %u%s", addr, end, pb.looping, g_watch_mute ? " (host: muted)" : "");
                 if (g_watch_mute) { mute_add(addr, end); bus = BUS_MUTED; }
-                g_watch_lists = 0;
+                if (--g_watch_pending <= 0) g_watch_lists = 0;
             }
             if (bus == BUS_NONE && pb.sample_format == 0xA) {
                 int l = (pb.mixer_control & 1) && pb.main_l.volume, r = (pb.mixer_control & 2) && pb.main_r.volume;

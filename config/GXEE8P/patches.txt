@@ -458,6 +458,15 @@ decl void cam_look_view(uint32_t view);
 decl int shoes_sound_drop(uint32_t id, uint32_t lr);
 decl void se_probe(Cpu* c);
 decl int shoes_loop_drop(Cpu* c);
+# The skate gear's wheel sounds, one per foot (id AE010400 through 8008D78C at 81816364 and 818163E8, racer r29;
+# handles at racer +0xF44 / +0xF48): they start when a skater pushes off slowly, also under the Shoes (user,
+# 2026-12-10: "when starting up skating after having stopped and moving slow"). The game still starts them, so its
+# memory is the same on every machine; this machine leaves them out of what it plays (ax.c ax_voice_watch).
+decl void ax_voice_watch(int phase, int mute);
+81816364 before { if (shoes_racer_on(c->r[29]) || shadow_shoes_racer(c->r[29])) ax_voice_watch(0, 0); }
+81816368 before { if (shoes_racer_on(c->r[29]) || shadow_shoes_racer(c->r[29])) ax_voice_watch(1, 1); }
+818163E8 before { if (shoes_racer_on(c->r[29]) || shadow_shoes_racer(c->r[29])) ax_voice_watch(0, 0); }
+818163EC before { if (shoes_racer_on(c->r[29]) || shadow_shoes_racer(c->r[29])) ax_voice_watch(1, 1); }
 80089120 before { se_probe(c); if (shoes_loop_drop(c) || shoes_sound_drop(c->r[3], c->lr)) { c->r[3] = 0xFFFFFFFDu; return; } }
 # Super Shadow on his skates model: the draw flag the model was loaded with (rr_anim.c shadow_on_skates)
 decl int shadow_on_skates(uint32_t racer);
