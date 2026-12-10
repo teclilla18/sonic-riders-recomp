@@ -15,10 +15,10 @@ from blender_rrmot import load_skeleton
 CLIPS = ("Idle", "Normal Dash", "Ground Boost", "Ground Boost Left", "Ground Boost Right",
          "Boost Brake", "Boost Brake Exit", "Normal Fall", "Aerial Boost",
          "SA2 Run", "SA2 Dash Left", "SA2 Dash Right", "Modern Dash")
-# "Normal Dash" (clip 1) holds Anonymaus's SA2 dash when --sa2-dash is given; "Modern Dash" (clip 12) is always the
+# "Normal Dash" (clip 1) holds the SA2-style dash when --sa2-dash is given; "Modern Dash" (clip 12) is always the
 # user's own Shadow Generations-style skating from Animations/Normal Dash.blend (user, 2026-12-09).
 SOURCE_FILE = {"Modern Dash": "Normal Dash"}
-# Anonymaus's SA2-style skating clips (imported from PXD by the private importer), by clip name
+# the SA2-style skating clips (imported from PXD by the private importer), by clip name
 SA2 = {"Normal Dash": "sa2_dash", "SA2 Run": "sa2_run", "SA2 Dash Left": "sa2_dash_l", "SA2 Dash Right": "sa2_dash_r"}
 # Ground clips turned back to face the racing direction: their mean body yaw (hips and shoulders) is removed, so a
 # directional clip leans and turns the head without pivoting the whole body sideways (user, 2026-12-09).

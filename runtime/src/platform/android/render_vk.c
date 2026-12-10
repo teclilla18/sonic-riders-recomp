@@ -2417,6 +2417,9 @@ static void execute(GxFrame* f) {
         vbytes = SLOT_VTX / 2 / sizeof(GxVertex) * sizeof(GxVertex);
     }
     memcpy(cpu + OFF_VTX, f->verts, vbytes);
+#ifdef __SWITCH2__
+    if (g_ip_on && g_ip_a) ip_verts((GxVertex*)(cpu + OFF_VTX), vbytes / (uint32_t)sizeof(GxVertex));
+#endif
     uint32_t ioff = (OFF_VTX + vbytes + 255) & ~255u;
     uint32_t icap = (SLOT_VTX - ioff) / 4, ncopy = f->nidx < icap ? f->nidx : icap;
     memcpy(cpu + ioff, f->idx, (size_t)ncopy * 4);

@@ -582,7 +582,7 @@ static int air_set_ready(int set) {
     FILE* file = fopen(files[set], "rb");
     if (!file) return 0;
     uint32_t header[4];
-    /* 9 clips: the first sidecars; 12: plus Anonymaus's run and directional dash loops; 13: plus the user's modern
+    /* 9 clips: the first sidecars; 12: plus the SA2-style run and directional dash loops; 13: plus the user's modern
      * (Shadow Generations-style) dash as its own clip, all skating loops on one stride phase */
     int ok = fread(header, sizeof header, 1, file) == 1 && (header[0] == 0x314B5352u || header[0] == 0x324B5352u) &&
              header[1] == signatures[set] && header[2] == AIR_BONES &&
@@ -638,7 +638,7 @@ static int air_clips_ready(void) { return air_set_ready(0); }
  * NATIVE: the game's own Shadow skate animation (skate_pose) - the intro and run-up (state 1), the jump charge (hold
  * A), jumps, tricks and falls (6-13), spins, rails (18), turbulence and paths, damage (21/22), and the landing or
  * recovery clip the game plays when he comes back to the ground. The custom clips only replace ordinary skating on the
- * ground (state 5): RIDE (by speed: Anonymaus's SA2-style run, then his dash, then the user's modern dash at normal
+ * ground (state 5): RIDE (by speed: the SA2-style run, then the SA2-style dash, then the user's modern dash at normal
  * and high speed; the SA2 dash left/right lean is added on top by the stick), BOOST (the user's ground
  * boost, left/right by the stick), BRAKE (a real drift: L or R held), RELEASE (boost brake exit). */
 enum { CAT_NATIVE = -1, CAT_IDLE, CAT_RIDE, CAT_BOOST, CAT_BRAKE, CAT_RELEASE };
@@ -867,7 +867,7 @@ static void air_pose(const RrSkel* sk, Pose* pose) {
                 air_sample(a, AIR_RUN, i, air_loop_position(AIR_RUN, h->stride));
                 rr_q_slerp(target, target, a, h->run);
             }
-            /* steering. SA2 styles: towards Anonymaus's dash left / right loop (same stride phase). Modern dash: its
+            /* steering. SA2 styles: towards the SA2-style dash left / right loop (same stride phase). Modern dash: its
              * own stride and arms stay; only the hips, spine, neck and head take the lean, as the difference between
              * the SA2 dash left / right and the SA2 dash (in the parent's frame). Adding that difference to the
              * modern arms and legs threw the arms up (PC side view, 2026-12-09). */
