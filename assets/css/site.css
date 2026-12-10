@@ -628,7 +628,7 @@ h3 { font: 700 1.25rem/1.2 var(--ui); margin: 0; }
 .race-log li:last-child, .race-lobbies li:last-child { border-bottom: 0; }
 .race-log strong { color: var(--cyan); margin-right: 8px; }
 .race-lobbies li { display: flex; justify-content: space-between; gap: 16px; align-items: center; }
-.race-log { height: clamp(240px, 42vh, 380px); }
+.race-log { height: clamp(420px, 70vh, 760px); }
 .race-log li.is-dev { background: rgba(255, 210, 63, .07); }
 .race-empty { color: var(--dim); font-style: italic; }
 .race-author.is-dev, .race-log .is-dev .race-author {
@@ -711,7 +711,7 @@ h3 { font: 700 1.25rem/1.2 var(--ui); margin: 0; }
 @media (max-width: 760px) {
   .race-layout { grid-template-columns: 1fr; }
   .race-app .race-tabs button { flex: 1; padding-inline: 8px; }
-  .race-log { height: clamp(220px, 50vh, 360px); }
+  .race-log { height: clamp(320px, 65vh, 560px); }
   .race-gif-grid { grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); }
   .race-app .race-gif-grid button { height: 80px; }
 }
@@ -738,6 +738,9 @@ h3 { font: 700 1.25rem/1.2 var(--ui); margin: 0; }
 .race-stats b{display:block;font-size:clamp(1.6rem,3vw,2.2rem);line-height:1.05;font-variant-numeric:tabular-nums}
 .race-stats span{font-size:.85rem;opacity:.85}
 .race-stats-note{font-size:.88rem;opacity:.85;margin:.3rem 0 .8rem}
+.race-discord{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:16px 0 4px}
+.race-discord span{opacity:.85}
+.race-discord .btn{font-size:1.05rem}
 .race-how{padding-left:1.2rem;margin:.3rem 0 .6rem}
 .race-how li{margin-bottom:.45rem}
 
