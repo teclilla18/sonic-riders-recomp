@@ -1154,8 +1154,9 @@ static void shadow_start_pose(const RrSkel* sk, Pose* pose) {
 static Mtx air_shoe_skin[2];
 static int air_shoe_show;
 static uint32_t air_shoe_object;
-static uint32_t air_shoe_mesh_counts, air_shoe_mesh_slot;
-static uint8_t air_shoe_mesh_saved[0x24];
+static uint32_t air_shoe_mesh_counts, air_shoe_rigid, air_shoe_skinned;
+static uint8_t air_shoe_saved_rigid[24 * 0x24], air_shoe_saved_skinned[4 * 0x24];
+#define AIR_SHOE_HIDDEN_SETS ((1u << 18) | (1u << 19) | (1u << 20) | (1u << 21) | (1u << 22) | (1u << 23) | (1u << 27))
 
 void rr_anim_native_feet_begin(uint32_t obj) {
     if (!air_shoe_show || obj != air_shoe_object || ld32(obj + 0x38u) != 3) return;
@@ -1172,19 +1173,48 @@ void rr_anim_native_feet_begin(uint32_t obj) {
         if (ld32(rigid + i * 0x24u + 0x18u) != 4) return;
     if (ld32(skinned + 3 * 0x24u + 0x18u) != 4) return;
     air_shoe_mesh_counts = sub;
-    air_shoe_mesh_slot = rigid + 19 * 0x24u;
-    memcpy(air_shoe_mesh_saved, mem_phys(air_shoe_mesh_slot), sizeof air_shoe_mesh_saved);
-    memcpy(mem_phys(air_shoe_mesh_slot), mem_phys(rigid + 21 * 0x24u), sizeof air_shoe_mesh_saved);
-    /* SR_SHADOW_CALVES=0 (test): drop the two calf sets as well (the stock cuffs sit on them) */
-    static int calves = -1;
-    if (calves < 0) { const char* e = getenv("SR_SHADOW_CALVES"); calves = !e || atoi(e) != 0; }
-    st32(sub + 4, calves ? 20 : 18);
-    st32(sub + 0x18u, 3);
+    air_shoe_rigid = rigid;
+    air_shoe_skinned = skinned;
+    memcpy(air_shoe_saved_rigid, mem_phys(rigid), sizeof air_shoe_saved_rigid);
+    memcpy(air_shoe_saved_skinned, mem_phys(skinned), sizeof air_shoe_saved_skinned);
+    /* Stock mesh sets not drawn under the Air Shoes: bits 0-23 the rigid sets, 24-27 the skinned ones. The stock
+     * shoes are rigid 19, 20, 22, 23 and skinned 3. Sets 18 and 21 were kept as "calves", but they are the stock
+     * ankle cuffs (black, with the gold stud): they covered the Air Shoes' own cuffs, and the legs are whole without
+     * them (PC close-up from behind, 2026-12-10; user report).
+     * SR_SHADOW_HIDESETS="a,b,..." hides more (tests); "cycle" hides one more set at a time, 20 steps each, and
+     * logs it (to find which set a part belongs to). */
+    static uint32_t extra;
+    static int mode = -1;
+    if (mode < 0) {
+        const char* e = getenv("SR_SHADOW_HIDESETS");
+        mode = e && !strcmp(e, "cycle") ? 2 : e ? 1 : 0;
+        for (const char* q = mode == 1 ? e : NULL; q && *q; q = strchr(q, ',') ? strchr(q, ',') + 1 : NULL) {
+            int k = atoi(q);
+            if (k >= 0 && k < 28) extra |= 1u << k;
+        }
+    }
+    uint32_t hide = AIR_SHOE_HIDDEN_SETS | extra;
+    if (mode == 2) {
+        static uint32_t logged = ~0u;
+        static int first = -1;  /* SR_SHADOW_HIDESETS_FIRST=<n>: the cycle starts at set n */
+        if (first < 0) { const char* o = getenv("SR_SHADOW_HIDESETS_FIRST"); first = o ? atoi(o) : 0; }
+        uint32_t k = (ld32(STEP_COUNTER) / 20u + (uint32_t)first) % 28u;
+        hide |= 1u << k;
+        if (k != logged) { logged = k; rt_log("[shoes] set test: %s set %u hidden from step %u", k < 24 ? "rigid" : "skinned", k < 24 ? k : k - 24, ld32(STEP_COUNTER)); }
+    }
+    uint32_t nr = 0, ns = 0;
+    for (uint32_t k = 0; k < 24; k++)
+        if (!(hide >> k & 1u)) memcpy(mem_phys(rigid + nr++ * 0x24u), air_shoe_saved_rigid + k * 0x24u, 0x24);
+    for (uint32_t k = 0; k < 4; k++)
+        if (!(hide >> (24 + k) & 1u)) memcpy(mem_phys(skinned + ns++ * 0x24u), air_shoe_saved_skinned + k * 0x24u, 0x24);
+    st32(sub + 4, nr);
+    st32(sub + 0x18u, ns);
 }
 
 void rr_anim_native_feet_end(void) {
     if (!air_shoe_mesh_counts) return;
-    memcpy(mem_phys(air_shoe_mesh_slot), air_shoe_mesh_saved, sizeof air_shoe_mesh_saved);
+    memcpy(mem_phys(air_shoe_rigid), air_shoe_saved_rigid, sizeof air_shoe_saved_rigid);
+    memcpy(mem_phys(air_shoe_skinned), air_shoe_saved_skinned, sizeof air_shoe_saved_skinned);
     st32(air_shoe_mesh_counts + 4, 24);
     st32(air_shoe_mesh_counts + 0x18u, 4);
     air_shoe_mesh_counts = 0;

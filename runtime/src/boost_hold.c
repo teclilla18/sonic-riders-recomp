@@ -208,6 +208,9 @@ void boost_hold_tick(uint32_t racer) {
     uint32_t frames = (uint32_t)(HOLD_T - (t < -1 ? -1 : t));
     uint32_t need = (uint32_t)(((uint64_t)frames * cost + BOOST_FRAMES - 1) / BOOST_FRAMES);  /* rounded up */
     if (racer_uses_super_tuning(racer)) need = (uint32_t)((uint64_t)need * super_tune()->hold_cost_num / super_tune()->hold_cost_den);
+    /* from level 2 up a held boost takes 10% more than the gear's own rate: it drained too slowly there (user,
+     * 2026-12-10). Level 1 and tapped boosts are unchanged. Game state: online peers need the same build. */
+    if (lv >= 1) need = (uint32_t)(((uint64_t)need * 11u + 9u) / 10u);
     int32_t air = (int32_t)ld32(racer + R_AIR);
     if (air <= 0 || (uint32_t)air < need) { stop(i, racer, "out of air"); return; }
     st32(racer + R_AIR, (uint32_t)(air - (int32_t)need));
