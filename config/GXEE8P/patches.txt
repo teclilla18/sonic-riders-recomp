@@ -469,3 +469,9 @@ decl void rr_anim_menu_air_shoes(uint32_t racer, uint32_t palette, uint32_t view
 8194144C before { rr_anim_menu_hands(c->r[3], c->r[5]); rr_anim_native_feet_begin(c->r[3]); }
 8194144C after rr_anim_native_feet_end();
 81941450 before rr_anim_menu_air_shoes(c->r[31], c->r[21], c->r[1] + 0x3Cu);
+# ---- Custom boost sound (boost_sfx.c): the game asks for its own boost sound at 8186E648 (bl 80089120, racer r30,
+# id r3). Nothing is changed here (online peers stay equal): the runtime only notes which voice that request starts,
+# so the host can leave it out of what this device plays while the custom sound plays instead.
+decl void boost_sfx_request(int phase, uint32_t racer, uint32_t id);
+8186E648 before boost_sfx_request(0, c->r[30], c->r[3]);
+8186E64C before boost_sfx_request(1, c->r[30], 0);

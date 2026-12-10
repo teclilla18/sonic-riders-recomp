@@ -71,6 +71,56 @@ static void write_pb(uint32_t addr, const PB* pb) {
 #define FRAME 160
 enum { MAIN_L, MAIN_R, MAIN_S, AUXA_L, AUXA_R, AUXA_S, AUXB_L, AUXB_R, AUXB_S, NBUF };
 static int32_t g_buf[NBUF][FRAME];
+
+/* ---- Host-side volume groups (never written to guest RAM: the game's own mix stays as it is, so online peers with
+ * other volume settings still agree). Each running voice's share of the main left / right mix is also added to its
+ * group's bus; the host's copy of the frame is then built from the game's mix and the buses (output()).
+ *   music: 16-bit PCM voices sent to one side only (the two halves of a stereo ADX stream)
+ *   voice: 16-bit PCM voices sent to both sides (mono ADX: character and announcer lines)
+ *   muted: voices replaced by a host sound (the game's boost sound under the custom one, boost_sfx.c)
+ * Everything else (ADPCM voices from the sound banks, the effect returns) is "sound effects". */
+enum { BUS_NONE = -1, BUS_MUSIC, BUS_VOICE, BUS_MUTED, NBUS };
+static int32_t g_bus[NBUS][2][FRAME];
+static uint32_t g_pb_head;  /* the newest voice list (ax_voice_watch) */
+#define WATCH_MAX 96
+static struct { uint32_t pb, end; } g_seen[WATCH_MAX], g_muted[8];
+static unsigned g_nseen;
+static int g_watch_lists, g_watch_mute;  /* lists left in which a voice not in g_seen is the watched sound */
+static int g_voicelog = -1;
+static void mute_add(uint32_t pb, uint32_t end) {
+    int free_slot = -1;
+    for (int i = 0; i < 8; i++) {
+        if (g_muted[i].pb == pb) { g_muted[i].end = end; return; }
+        if (!g_muted[i].pb && free_slot < 0) free_slot = i;
+    }
+    if (free_slot >= 0) { g_muted[free_slot].pb = pb; g_muted[free_slot].end = end; }
+}
+/* boost_sfx.c, around the game's own request for the boost sound: phase 0 just before it (remember the voices that
+ * exist), phase 1 just after (a voice that is new or plays another sample now is that sound; with mute it only
+ * plays in the game's mix, not in the host's). A voice that starts a few lists later counts too. */
+void ax_voice_watch(int phase, int mute) {
+    if (g_voicelog < 0) g_voicelog = getenv("SR_SELOG") != NULL;
+    if (!phase) {
+        g_nseen = 0;
+        int guard = 0;
+        for (uint32_t a = g_pb_head; a && guard++ < 256 && g_nseen < WATCH_MAX;) {
+            if (a < 0x80000000u || a >= 0x81800000u) break;
+            if (ld16(a + 14) == 1) {  /* running */
+                g_seen[g_nseen].pb = a;
+                g_seen[g_nseen++].end = (uint32_t)ld16(a + 2 * 59) << 16 | ld16(a + 2 * 60);
+            }
+            a = (uint32_t)ld16(a) << 16 | ld16(a + 2);
+        }
+        return;
+    }
+    g_watch_lists = 12;  /* 60 ms */
+    g_watch_mute = mute;
+}
+static int voice_seen(uint32_t pb, uint32_t end) {
+    for (unsigned i = 0; i < g_nseen; i++)
+        if (g_seen[i].pb == pb && g_seen[i].end == end) return 1;
+    return 0;
+}
 static uint32_t g_compressor_pos;
 
 static int16_t clamp16(int64_t v) { return (int16_t)(v < -32768 ? -32768 : v > 32767 ? 32767 : v); }
@@ -190,11 +240,12 @@ static void get_input(PB* p, int16_t* out, int count) {
     p->pred_scale = a.pred_scale;
 }
 
-static void mix_add(int32_t* out, const int16_t* in, int count, Vol* v, int16_t* dpop, int ramp) {
+static void mix_add(int32_t* out, const int16_t* in, int count, Vol* v, int16_t* dpop, int ramp, int32_t* also) {
     uint16_t vol = v->volume, delta = ramp ? v->delta : 0;
     for (int i = 0; i < count; i++) {
         int16_t s = clamp16(((int64_t)in[i] * vol) >> 15);
         out[i] += s;
+        if (also) also[i] += s;
         vol += delta;
         *dpop = s;
     }
@@ -204,7 +255,7 @@ static void mix_add(int32_t* out, const int16_t* in, int count, Vol* v, int16_t*
 /* mixer-control bits of the newer GameCube ucodes */
 #define MC(bit) (mc & (bit))
 
-static void process_voice(PB* p, int32_t* const* bufs, int count) {
+static void process_voice(PB* p, int32_t* const* bufs, int count, int32_t* bus_l, int32_t* bus_r) {
     if (p->running != 1) return;
     int16_t s[32];
     get_input(p, s, count);
@@ -217,15 +268,15 @@ static void process_voice(PB* p, int32_t* const* bufs, int count) {
             p->lpf_yn1 = s[i] = clamp16(((int32_t)p->lpf_a0 * s[i] + (int32_t)p->lpf_b0 * p->lpf_yn1) >> 15);
     }
     uint16_t mc = p->mixer_control;
-    if (MC(0x0001)) mix_add(bufs[MAIN_L], s, count, &p->main_l, &p->dpop_main_l, MC(0x0008) != 0);
-    if (MC(0x0002)) mix_add(bufs[MAIN_R], s, count, &p->main_r, &p->dpop_main_r, MC(0x0008) != 0);
-    if (MC(0x0004)) mix_add(bufs[MAIN_S], s, count, &p->main_s, &p->dpop_main_s, MC(0x0008) != 0);
-    if (MC(0x0010)) mix_add(bufs[AUXA_L], s, count, &p->auxa_l, &p->dpop_auxa_l, MC(0x0040) != 0);
-    if (MC(0x0020)) mix_add(bufs[AUXA_R], s, count, &p->auxa_r, &p->dpop_auxa_r, MC(0x0040) != 0);
-    if (MC(0x0080)) mix_add(bufs[AUXA_S], s, count, &p->auxa_s, &p->dpop_auxa_s, MC(0x0100) != 0);
-    if (MC(0x0200)) mix_add(bufs[AUXB_L], s, count, &p->auxb_l, &p->dpop_auxb_l, MC(0x0800) != 0);
-    if (MC(0x0400)) mix_add(bufs[AUXB_R], s, count, &p->auxb_r, &p->dpop_auxb_r, MC(0x0800) != 0);
-    if (MC(0x1000)) mix_add(bufs[AUXB_S], s, count, &p->auxb_s, &p->dpop_auxb_s, MC(0x2000) != 0);
+    if (MC(0x0001)) mix_add(bufs[MAIN_L], s, count, &p->main_l, &p->dpop_main_l, MC(0x0008) != 0, bus_l);
+    if (MC(0x0002)) mix_add(bufs[MAIN_R], s, count, &p->main_r, &p->dpop_main_r, MC(0x0008) != 0, bus_r);
+    if (MC(0x0004)) mix_add(bufs[MAIN_S], s, count, &p->main_s, &p->dpop_main_s, MC(0x0008) != 0, NULL);
+    if (MC(0x0010)) mix_add(bufs[AUXA_L], s, count, &p->auxa_l, &p->dpop_auxa_l, MC(0x0040) != 0, NULL);
+    if (MC(0x0020)) mix_add(bufs[AUXA_R], s, count, &p->auxa_r, &p->dpop_auxa_r, MC(0x0040) != 0, NULL);
+    if (MC(0x0080)) mix_add(bufs[AUXA_S], s, count, &p->auxa_s, &p->dpop_auxa_s, MC(0x0100) != 0, NULL);
+    if (MC(0x0200)) mix_add(bufs[AUXB_L], s, count, &p->auxb_l, &p->dpop_auxb_l, MC(0x0800) != 0, NULL);
+    if (MC(0x0400)) mix_add(bufs[AUXB_R], s, count, &p->auxb_r, &p->dpop_auxb_r, MC(0x0800) != 0, NULL);
+    if (MC(0x1000)) mix_add(bufs[AUXB_S], s, count, &p->auxb_s, &p->dpop_auxb_s, MC(0x2000) != 0, NULL);
 }
 
 /* per-millisecond parameter updates (pb word offset, value), read from main RAM */
@@ -243,6 +294,7 @@ static void apply_updates(PB* p, int ms, const uint16_t* upd) {
 static int g_axlog = -1;  /* SR_AXLOG=1: dump the running voices every 400 frames (2 s) */
 static void process_pb_list(uint32_t addr) {
     int guard = 0;
+    g_pb_head = addr;
     if (g_axlog < 0) g_axlog = getenv("SR_AXLOG") != NULL;
     int dump = g_axlog && g_lists % 400 == 1;
 #ifdef __SWITCH2__
@@ -289,11 +341,29 @@ static void process_pb_list(uint32_t addr) {
             addr = (uint32_t)pb.next_hi << 16 | pb.next_lo;
             continue;
         }
+        int bus = BUS_NONE;
+        {
+            uint32_t end = (uint32_t)pb.end_hi << 16 | pb.end_lo;
+            for (int i = 0; i < 8; i++)
+                if (g_muted[i].pb == addr) {
+                    if (pb.running == 1 && g_muted[i].end == end) bus = BUS_MUTED;
+                    else g_muted[i].pb = 0;  /* the voice ended or plays something else now */
+                }
+            if (bus == BUS_NONE && g_watch_lists > 0 && pb.running == 1 && pb.sample_format != 0xA && !voice_seen(addr, end)) {
+                if (g_voicelog) rt_log("[se] watched sound: voice %08X end %08X loop %u%s", addr, end, pb.looping, g_watch_mute ? " (host: muted)" : "");
+                if (g_watch_mute) { mute_add(addr, end); bus = BUS_MUTED; }
+                g_watch_lists = 0;
+            }
+            if (bus == BUS_NONE && pb.sample_format == 0xA) {
+                int l = (pb.mixer_control & 1) && pb.main_l.volume, r = (pb.mixer_control & 2) && pb.main_r.volume;
+                bus = l != r ? BUS_MUSIC : BUS_VOICE;
+            }
+        }
         for (int ms = 0; ms < 5; ms++) {
             if (any_upd) apply_updates(&pb, ms, upd);
             int32_t* bufs[NBUF];
             for (int b = 0; b < NBUF; b++) bufs[b] = g_buf[b] + ms * 32;
-            process_voice(&pb, bufs, 32);
+            process_voice(&pb, bufs, 32, bus == BUS_NONE ? NULL : g_bus[bus][0] + ms * 32, bus == BUS_NONE ? NULL : g_bus[bus][1] + ms * 32);
         }
 #ifdef __SWITCH2__
         stopped += orig.running == 1 && pb.running != 1;
@@ -301,6 +371,7 @@ static void process_pb_list(uint32_t addr) {
         if (memcmp(&pb, &orig, sizeof pb)) write_pb(addr, &pb);
         addr = (uint32_t)pb.next_hi << 16 | pb.next_lo;
     }
+    if (g_watch_lists > 0) g_watch_lists--;
 #ifdef __SWITCH2__
     if (snapshot) {
         rt_log("[voice2] ns=%llu list=%u voices=%u active=%u streaming=%u pcm16=%u updated=%u stopped_since=%u details_capped=8PCM_plus8other",
@@ -356,6 +427,28 @@ static void output(uint32_t surround_addr, uint32_t lr_addr) {
         st16(lr_addr + 4 * i + 2, (uint16_t)l);
         host[2 * i] = l;
         host[2 * i + 1] = r;
+    }
+    /* the host's copy with the player's volumes: effects x (mix - muted) + the music and voice buses at their own
+     * volumes; gains ramp over the frame (a moved slider makes no steps) */
+    {
+        static float was[3] = {1.0f, 1.0f, 1.0f};
+        float now[3];
+        int muted = 0;
+        audio_volumes(now);  /* effects, music, voices; each already x master */
+        for (int i = 0; i < 8; i++) muted |= g_muted[i].pb != 0;
+        if (muted || now[0] != 1.0f || now[1] != 1.0f || now[2] != 1.0f || was[0] != 1.0f || was[1] != 1.0f || was[2] != 1.0f) {
+            for (int i = 0; i < FRAME; i++) {
+                float t = (float)(i + 1) / FRAME, g[3];
+                for (int k = 0; k < 3; k++) g[k] = was[k] + (now[k] - was[k]) * t;
+                for (int c = 0; c < 2; c++) {
+                    float fx = (float)host[2 * i + c] - (float)g_bus[BUS_MUTED][c][i];
+                    float v = g[0] * fx + (g[1] - g[0]) * (float)g_bus[BUS_MUSIC][c][i] + (g[2] - g[0]) * (float)g_bus[BUS_VOICE][c][i];
+                    host[2 * i + c] = clamp16((int64_t)v);
+                }
+            }
+        }
+        memcpy(was, now, sizeof was);
+        memset(g_bus, 0, sizeof g_bus);
     }
     /* the host plays each mixed frame once, in order: taking it from the AI DMA address instead
      * repeated or skipped frames whenever the game's AI interrupt handler (which sets the next

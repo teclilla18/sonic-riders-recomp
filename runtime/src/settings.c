@@ -9,7 +9,8 @@
 
 /* the Chaos Emerald unlock starts off: players who want to earn it themselves (user, 2026-11-07) */
 /* the 999 ring cap starts on, the original 100 one menu switch away (user, 2026-11-12) */
-Settings g_settings = {SCREEN_4_3, 0, RES_1X, 0, 0, FR_AUTO, 1, 0, 100, 2, 1, 0, 0, 100, 100, 0, 0, 0, 1, 0, 1, 1, 1, 1, 1, .drop_reports = 1};
+Settings g_settings = {SCREEN_4_3, 0, RES_1X, 0, 0, FR_AUTO, 1, 0, 100, 2, 1, 0, 0, 100, 100, 0, 0, 0, 1, 0, 1, 1, 1, 1, 1, .drop_reports = 1,
+                       .vol_master = 100, .vol_music = 100, .vol_effects = 100, .vol_voices = 100, .vol_boost = 75, .boost_sound = 1};
 volatile int g_ring_cap = 999;  /* patches.txt: the most rings a racer holds */
 static int g_fixed_ring_cap;    /* settings_fix_ring_cap, 0 = the setting's */
 static int g_boost_hold;        /* Hold to boost in effect */
@@ -186,6 +187,12 @@ void settings_load(void) {
             else if (!strcmp(line, "super_classic")) g_settings.super_classic = v != 0;
             else if (!strcmp(line, "shoes_auto_accel")) g_settings.shoes_auto_accel = v != 0;
             else if (!strcmp(line, "shoes_plain_drift")) g_settings.shoes_plain_drift = v != 0;
+            else if (!strcmp(line, "vol_master")) g_settings.vol_master = v < 0 ? 0 : v > 100 ? 100 : v;
+            else if (!strcmp(line, "vol_music")) g_settings.vol_music = v < 0 ? 0 : v > 100 ? 100 : v;
+            else if (!strcmp(line, "vol_effects")) g_settings.vol_effects = v < 0 ? 0 : v > 100 ? 100 : v;
+            else if (!strcmp(line, "vol_voices")) g_settings.vol_voices = v < 0 ? 0 : v > 100 ? 100 : v;
+            else if (!strcmp(line, "vol_boost")) g_settings.vol_boost = v < 0 ? 0 : v > 100 ? 100 : v;
+            else if (!strcmp(line, "boost_sound")) g_settings.boost_sound = v != 0;
             else if (!strcmp(line, "no_ring_drain")) g_settings.no_ring_drain = v != 0;
         }
         fclose(f);
@@ -325,6 +332,8 @@ void settings_apply(void) {
     fprintf(f, "super_classic=%d\n", g_settings.super_classic);
     fprintf(f, "shoes_auto_accel=%d\n", g_settings.shoes_auto_accel);
     fprintf(f, "shoes_plain_drift=%d\n", g_settings.shoes_plain_drift);
+    fprintf(f, "vol_master=%d\nvol_music=%d\nvol_effects=%d\nvol_voices=%d\nvol_boost=%d\nboost_sound=%d\n", g_settings.vol_master,
+            g_settings.vol_music, g_settings.vol_effects, g_settings.vol_voices, g_settings.vol_boost, g_settings.boost_sound);
     fprintf(f, "hide_connection=%d\n", g_settings.hide_connection);
     fprintf(f, "drop_reports=%d\n", g_settings.drop_reports);
     fprintf(f, "online_name=%s\n", g_settings.online_name);
