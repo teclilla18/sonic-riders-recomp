@@ -217,7 +217,7 @@ void touch_event(const SDL_Event* e, int win_w, int win_h) {
         if (c == C_MENU) {
             g_f[s].role = 3;
             overlay_menu_toggle();
-        } else if (overlay_menu_open()) {
+        } else if (overlay_menu_open() || overlay_covers_screen()) {  /* the menu, or the start-up tip (a tap closes it) */
             g_f[s].role = 2;
             overlay_pointer(ox, oy, 1);
         } else if (c >= 0) {
