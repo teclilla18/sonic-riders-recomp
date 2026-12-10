@@ -168,13 +168,15 @@ static void read_ini(const char* dir, Cat* c, int first_new) {
 
 static int cmp_song(const void* a, const void* b) { return strcmp(((const Song*)a)->name, ((const Song*)b)->name); }
 
-/* "my_cool-song.mp3" -> "my cool song" (what the pages show) */
+/* what the pages show: "my_cool_song.mp3" -> "my cool song", "Last-Lap-Lights.wav" -> "Last Lap Lights"; a name
+ * that already has spaces keeps its hyphens */
 static void title_of(const char* file, char* out, size_t n) {
     snprintf(out, n, "%s", file);
     char* dot = strrchr(out, '.');
     if (dot && dot != out) *dot = 0;
+    const int spaced = strchr(out, ' ') != NULL;
     for (char* q = out; *q; q++)
-        if (*q == '_' || (*q == '-' && q != out && q[1] && q[-1] != ' ' && q[1] != ' ')) *q = ' ';
+        if (*q == '_' || (*q == '-' && !spaced)) *q = ' ';
 }
 
 static void make_dir(const char* p) {

@@ -1674,6 +1674,10 @@ void rt_log(const char*, ...) {}
 uint64_t platform_now_ns(void) { return GetTickCount64() * 1000000ull; }
 }
 
+/* The page's design is 1040 units wide; one unit is at least kMusicScale pixels (times the screen's scaling), and the
+ * launcher window cannot be made narrower than that plus the sidebar (kMusicWindowW, WM_GETMINMAXINFO). */
+constexpr float kMusicScale = 1.2f;
+constexpr int kMusicWindowW = 1520;  /* 220 sidebar + 1 + 2 x 16 margin + 1040 x 1.2, + the window frame */
 struct MusCat { const char* name; const char* tile; ImU32 c1, c2; bool menu; };
 #define MC(a, b) IM_COL32(((a) >> 16) & 255, ((a) >> 8) & 255, (a) & 255, 255), IM_COL32(((b) >> 16) & 255, ((b) >> 8) & 255, (b) & 255, 255)
 constexpr int kNStages = 16, kNCats = 19;
@@ -1741,12 +1745,15 @@ bool music_ext_ok(const std::string& f) {
     std::string e = music_ext(f);
     return e == ".adx" || e == ".mp3" || e == ".ogg" || e == ".flac" || e == ".wav";
 }
-std::string music_title(const std::string& file) {  /* "my_cool-song.mp3" -> "my cool song" (as music.c title_of) */
+/* "my_cool_song.mp3" -> "my cool song", "Last-Lap-Lights.wav" -> "Last Lap Lights"; a name that already has spaces
+ * keeps its hyphens ("Un-Gravitify (Remix)") (as music.c title_of) */
+std::string music_title(const std::string& file) {
     std::string t = file;
     size_t dot = t.find_last_of('.');
     if (dot != std::string::npos && dot) t.erase(dot);
+    const bool spaced = t.find(' ') != std::string::npos;
     for (size_t i = 0; i < t.size(); i++)
-        if (t[i] == '_' || (t[i] == '-' && i && i + 1 < t.size() && t[i - 1] != ' ' && t[i + 1] != ' ')) t[i] = ' ';
+        if (t[i] == '_' || (t[i] == '-' && !spaced)) t[i] = ' ';
     return t;
 }
 std::vector<std::pair<std::string, bool>> list_dir(const std::wstring& dir) {  /* (name, is a folder) */
@@ -2194,8 +2201,37 @@ float width(ImFont* f, float px, const char* t, float spacing = 0) {
     float w = f->CalcTextSizeA(px * u, FLT_MAX, 0, t).x;
     return spacing > 0 ? w + spacing * px * u * (float)strlen(t) : w;
 }
-/* text at (x, y); maxw > 0 clips it; spacing: extra space between letters in em (the design's small capital labels) */
-float text(ImFont* f, float px, float x, float y, ImU32 col, const char* t, float maxw = 0, float spacing = 0) {
+/* text at (x, y); maxw > 0: a text that does not fit ends in "..." (slide = true, used while the mouse is on a
+ * song's row: it moves slowly to its end and back instead, so a long name can be read in full; the user liked both,
+ * 2026-12-10). The page itself never scrolls sideways: the window cannot be narrower than the page.
+ * spacing: extra space between letters in em (the design's small capital labels) */
+float text(ImFont* f, float px, float x, float y, ImU32 col, const char* t, float maxw = 0, float spacing = 0, bool slide = false) {
+    if (maxw > 0 && spacing <= 0) {
+        const float full = f->CalcTextSizeA(px * u, FLT_MAX, 0, t).x;
+        if (full > maxw && slide) {
+            const float over = full - maxw + 6 * u, speed = 45 * u, pause = 0.9f;  /* pause, move, pause, move back */
+            const float span = over / speed, cycle = 2 * (pause + span);
+            float ph = fmodf((float)ImGui::GetTime(), cycle);
+            float off = ph < pause ? 0 : ph < pause + span ? (ph - pause) * speed : ph < 2 * pause + span ? over : over - (ph - 2 * pause - span) * speed;
+            dl->PushClipRect(ImVec2(x, y - 2), ImVec2(x + maxw, y + px * u * 1.6f), true);
+            dl->AddText(f, px * u, ImVec2(x - off, y), col, t);
+            dl->PopClipRect();
+            return maxw;
+        }
+        if (full > maxw) {
+            const float dots = f->CalcTextSizeA(px * u, FLT_MAX, 0, "\xE2\x80\xA6").x;
+            size_t n = strlen(t), keep = 0;
+            for (size_t i = 1; i <= n; i++) {
+                if (i < n && ((unsigned char)t[i] & 0xC0) == 0x80) continue;  /* not inside a UTF-8 letter */
+                if (f->CalcTextSizeA(px * u, FLT_MAX, 0, t, t + i).x + dots > maxw) break;
+                keep = i;
+            }
+            while (keep && t[keep - 1] == ' ') keep--;
+            std::string cut = std::string(t, keep) + "\xE2\x80\xA6";
+            dl->AddText(f, px * u, ImVec2(x, y), col, cut.c_str());
+            return f->CalcTextSizeA(px * u, FLT_MAX, 0, cut.c_str()).x;
+        }
+    }
     if (maxw > 0) dl->PushClipRect(ImVec2(x, y - 2), ImVec2(x + maxw, y + px * u * 1.6f), true);
     float w = 0;
     if (spacing > 0) {
@@ -2301,6 +2337,22 @@ void music_test_setup() {
         write_text(widen(std::string(getenv("SR_LAUNCHER_SHOT")) + ".sim.txt"), music_sim_report(g_mus_sel, std::max(1, atoi(sim))));
 }
 
+/* Scrolling wraps around, as the in-game menu's Up / Down does (user, 2026-12-10): the wheel turned down again at
+ * the bottom of a list jumps to its top, and up at the top jumps to the bottom. A short rest at the edge is needed
+ * first, so one long spin of the wheel stops at the edge instead of jumping. Call inside the scrolling child. */
+void music_wrap_scroll() {
+    static std::map<ImGuiID, double> last_wheel;
+    const float wheel = ImGui::GetIO().MouseWheel, max_y = ImGui::GetScrollMaxY(), y = ImGui::GetScrollY();
+    if (wheel == 0 || max_y <= 0 || !ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem)) return;
+    double& t = last_wheel[ImGui::GetCurrentWindow()->ID];
+    const double now = ImGui::GetTime();
+    const bool rested = now - t > 0.35;
+    t = now;
+    if (!rested) return;
+    if (wheel < 0 && y >= max_y - 0.5f) ImGui::SetScrollY(0);
+    else if (wheel > 0 && y <= 0.5f) ImGui::SetScrollY(max_y);
+}
+
 void page_music(float) {
     using namespace mu;
     if (!g_mus_loaded) {
@@ -2326,8 +2378,12 @@ void page_music(float) {
     ImFont *body = g_font, *semi = g_font_bold, *disp = g_font_title, *mono = g_font_mono;
     const ImVec2 org = ImGui::GetCursorScreenPos();
     const ImVec2 avail = ImGui::GetContentRegionAvail();
-    u = std::clamp(avail.x / 1040.0f, 0.70f, 1.45f);
-    const float W = std::min(avail.x, 1040.0f * u), x0 = org.x + (avail.x - W) * 0.5f, y0 = org.y;
+    /* Sizes follow the window, never smaller than comfortable to read (user, 2026-12-10: "it looks too small.
+     * Scrolling is okay"): in a window too narrow for three columns at that size, "What plays next" goes under the
+     * songs and the middle column scrolls. */
+    const bool three = avail.x >= 1040.0f * kMusicScale * g_dpi - 2;  /* false only on screens narrower than kMusicWindowW */
+    u = three ? std::min(avail.x / 1040.0f, 1.45f * g_dpi) : std::clamp(avail.x / 800.0f, 0.9f * g_dpi, 1.3f * g_dpi);
+    const float W = three ? std::min(avail.x, 1240.0f * u) : avail.x, x0 = org.x + (avail.x - W) * 0.5f, y0 = org.y;
     dl = ImGui::GetWindowDrawList();
     MusicStage& m = g_mus[g_mus_sel];
     const MusCat& cat = kCats[g_mus_sel];
@@ -2344,7 +2400,7 @@ void page_music(float) {
         dl->AddQuadFilled(ImVec2(nx + 4.7f * u, ny + 3 * u), ImVec2(nx + 16.5f * u, ny + 0.4f * u), ImVec2(nx + 16.5f * u, ny + 4.4f * u), ImVec2(nx + 4.7f * u, ny + 7 * u), gold_ink);
     }
     text(disp, 22, x0 + 50 * u, y0 - 3 * u, ink, "Music");
-    text(body, 12.5f, x0 + 50 * u, y0 + 23 * u, ink3, "Your own songs for every stage and menu. Changes apply at the next race.");
+    text(body, 12.5f, x0 + 50 * u, y0 + 23 * u, ink3, "Your own songs for every stage and menu. Changes apply at the next race.", W - 50 * u - 276 * u);
     {
         float sw = 260 * u, sx = x0 + W - sw, sh = 34 * u;
         box(ImVec2(sx, y0 + 2 * u), ImVec2(sx + sw, y0 + 2 * u + sh), panel, line, 10 * u);
@@ -2365,7 +2421,8 @@ void page_music(float) {
     }
 
     const float foot_h = 24 * u, top = y0 + 50 * u, col_h = std::max(200.0f, avail.y - 50 * u - foot_h);
-    const float rail_w = 220 * u, odds_w = 240 * u, gap = 16 * u, main_x = x0 + rail_w + gap, main_w = W - rail_w - odds_w - 2 * gap;
+    const float rail_w = 220 * u, odds_w = 260 * u, gap = 16 * u, main_x = x0 + rail_w + gap;
+    const float main_w = three ? W - rail_w - odds_w - 2 * gap : W - rail_w - gap;
     ImGui::PushStyleColor(ImGuiCol_ChildBg, 0);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
     ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 8 * u);
@@ -2394,7 +2451,7 @@ void page_music(float) {
         ImGui::SetCursorScreenPos(ImVec2(x0, top + 1));
         ImGui::BeginChild("mus_rail", ImVec2(rail_w, h - 2), ImGuiChildFlags_None);
         dl = ImGui::GetWindowDrawList();
-        float x = x0 + 10 * u, y = ImGui::GetCursorScreenPos().y + 6 * u, w = rail_w - 20 * u;
+        float x = x0 + 10 * u, y = ImGui::GetCursorScreenPos().y + 6 * u, w = rail_w - 20 * u - (need > col_h ? 6 * u : 0);  /* room for the scroll bar */
         for (int group = 0; group < 2; group++) {
             bool any = false;
             for (int c = 0; c < kNCats; c++) {
@@ -2438,8 +2495,71 @@ void page_music(float) {
         if (!shown) text(body, 13, x + 8 * u, y + 6 * u, ink3, "Nothing found.");
         ImGui::SetCursorScreenPos(ImVec2(x0, y + 2 * u));
         ImGui::Dummy(ImVec2(1, 1));
+        music_wrap_scroll();
         ImGui::EndChild();
     }
+
+    /* ---- "What plays next": a panel at (ox, oy), ow wide, drawn in the current window; returns its bottom. `wide`:
+     * the five sample races go beside the chances instead of under them. ---- */
+    auto draw_odds = [&](float ox, float oy, float ow, bool wide) -> float {
+        MusicStage& mm = g_mus[g_mus_sel];
+        std::vector<float> ch2 = music_chances(mm);
+        const int n = (int)mm.songs.size() + 1;
+        const float pad = 16 * u, iw = ow - 2 * pad, lw = wide ? (iw - 20 * u) * 0.5f : iw;
+        dl = ImGui::GetWindowDrawList();
+        dl->ChannelsSplit(2);
+        dl->ChannelsSetCurrent(1);
+        float x = ox + pad, y = oy + pad;
+        text(disp, 15, x, y - 2 * u, ink, "What plays next");
+        ImGui::SetCursorScreenPos(ImVec2(x, y + 20 * u));
+        ImGui::PushFont(body, 12.5f * u);
+        ImGui::PushStyleColor(ImGuiCol_Text, ink3);
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + lw);
+        if (mm.shuffle) ImGui::Text("Chance for each race at %s. The same song never plays twice in a row.", kCats[g_mus_sel].name);
+        else ImGui::TextUnformatted("Shuffle is off: one song every time.");
+        ImGui::PopTextWrapPos();
+        ImGui::PopStyleColor();
+        ImGui::PopFont();
+        y = ImGui::GetCursorScreenPos().y + 12 * u;
+        dl->AddRectFilled(ImVec2(x, y), ImVec2(x + lw, y + 12 * u), night, 6 * u);
+        {
+            float sx = x;
+            int firstv = -1, lastv = -1;
+            for (int e = 0; e < n; e++) if (ch2[e] > 0) { if (firstv < 0) firstv = e; lastv = e; }
+            for (int e = 0; e < n; e++) {
+                if (ch2[e] <= 0) continue;
+                float sw = lw * ch2[e];
+                ImDrawFlags fl = (e == firstv ? ImDrawFlags_RoundCornersLeft : 0) | (e == lastv ? ImDrawFlags_RoundCornersRight : 0);
+                dl->AddRectFilled(ImVec2(sx, y), ImVec2(std::min(x + lw, sx + sw + 0.5f), y + 12 * u), palette[e % 7], fl ? 6 * u : 0, fl ? fl : ImDrawFlags_RoundCornersNone);
+                sx += sw;
+            }
+        }
+        y += 12 * u + 14 * u;
+        for (int e = 0; e < n; e++) {
+            dl->AddRectFilled(ImVec2(x, y + 3 * u), ImVec2(x + 10 * u, y + 13 * u), ch2[e] > 0 ? palette[e % 7] : line, 3 * u);
+            char t[12];
+            snprintf(t, sizeof t, "%d%%", (int)(ch2[e] * 100 + 0.5f));
+            float pw2 = width(mono, 12, t);
+            text(body, 12.5f, x + 18 * u, y, ink2, e ? mm.songs[e - 1].title.c_str() : "Original game song", lw - 18 * u - pw2 - 8 * u);
+            text(mono, 12, x + lw - pw2, y + 1 * u, ink, t);
+            y += 22 * u;
+        }
+        float rx = x, ry = y + 6 * u, rw = iw;
+        if (wide) rx = x + lw + 20 * u, ry = oy + pad, rw = iw - lw - 20 * u;
+        for (size_t r = 0; r < g_mus_races.size(); r++) {
+            box(ImVec2(rx, ry), ImVec2(rx + rw, ry + 32 * u), night, line, 9 * u);
+            char t[16];
+            snprintf(t, sizeof t, "RACE %d", (int)r + 1);
+            text(disp, 11, rx + 10 * u, ry + (32 * u - 11 * u * 1.25f) * 0.5f, ink3, t, 0, 0.1f);
+            text(body, 12.5f, rx + 72 * u, ry + (32 * u - 12.5f * u * 1.3f) * 0.5f, ink, g_mus_races[r].c_str(), rw - 80 * u);
+            ry += 38 * u;
+        }
+        float bottom = std::max(y, ry - 6 * u) + pad - 4 * u;
+        dl->ChannelsSetCurrent(0);
+        box(ImVec2(ox, oy), ImVec2(ox + ow, bottom), panel, line, 14 * u);
+        dl->ChannelsMerge();
+        return bottom;
+    };
 
     /* ---- middle: the chosen stage or menu ---- */
     std::vector<float> chance = music_chances(m);
@@ -2447,13 +2567,11 @@ void page_music(float) {
     {
         const float hero_h = 128 * u, bar_h = 50 * u, row_h = 50 * u, row_gap = 4 * u, drop_h = 78 * u;
         float need = hero_h + bar_h + entries * (row_h + row_gap) + 6 * u + drop_h + 22 * u + (g_mus_msg.empty() ? 0 : 24 * u);
-        float h = std::min(col_h, need);
-        dl = ImGui::GetWindowDrawList();
-        box(ImVec2(main_x, top), ImVec2(main_x + main_w, top + h), panel, line, 14 * u);
-        ImGui::SetCursorScreenPos(ImVec2(main_x + 1, top + 1));
-        ImGui::BeginChild("mus_main", ImVec2(main_w - 2, h - 2), ImGuiChildFlags_None);
+        ImGui::SetCursorScreenPos(ImVec2(main_x, top));
+        ImGui::BeginChild("mus_main", ImVec2(main_w, col_h), ImGuiChildFlags_None);
         dl = ImGui::GetWindowDrawList();
         const float mx = main_x + 1, mw = main_w - 2;
+        box(ImVec2(main_x, ImGui::GetCursorScreenPos().y), ImVec2(main_x + main_w, ImGui::GetCursorScreenPos().y + need), panel, line, 14 * u);
         float y = ImGui::GetCursorScreenPos().y;
         /* hero */
         gradient(ImVec2(mx, y), ImVec2(mx + mw, y + hero_h), cat.c1, cat.c2, 13 * u, ImDrawFlags_RoundCornersTop, 140, false);
@@ -2594,8 +2712,8 @@ void page_music(float) {
                     second += t;
                 } else if (g->state == 2) second += " \xC2\xB7 converted the first time it plays";
             }
-            text(semi, 14, tx, y + 7 * u, fade(ink, al), g ? g->title.c_str() : "Original game song", tmax);
-            text(body, 12.5f, tx, y + 27 * u, fade(ink3, al), second.c_str(), tmax);
+            text(semi, 14, tx, y + 7 * u, fade(ink, al), g ? g->title.c_str() : "Original game song", tmax, 0, row_hov);
+            text(body, 12.5f, tx, y + 27 * u, fade(ink3, al), second.c_str(), tmax, 0, row_hov);
             if (g && g->pack == "My Music" && row_hov && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) ImGui::OpenPopup("song");
             ImGui::PushFont(body, 14 * u);
             if (ImGui::BeginPopup("song")) {
@@ -2645,8 +2763,26 @@ void page_music(float) {
             text(body, 13, mx + 14 * u, y, ok, g_mus_msg.c_str(), mw - 28 * u);
             y += 22 * u;
         }
+        if (changed) {
+            music_save();
+            music_try_races();
+        }
+        if (!three) y = draw_odds(main_x, y + 30 * u, main_w, true);  /* under the songs; this column scrolls */
         ImGui::SetCursorScreenPos(ImVec2(mx, y + 4 * u));
         ImGui::Dummy(ImVec2(1, 1));
+        if (const char* sc = getenv("SR_LAUNCHER_SHOT") ? getenv("SR_LAUNCHER_MUSIC_SCROLL") : nullptr) {
+            /* testing: "1" shows the lower part; "wrap" goes to the bottom, then turns the wheel down once more
+             * (the picture must show the top again) */
+            static int frame;
+            frame++;
+            if (!strcmp(sc, "wrap")) {
+                if (frame == 3) ImGui::SetScrollY(ImGui::GetScrollMaxY());
+                if (frame >= 3) ImGui::GetIO().AddMousePosEvent(main_x + main_w * 0.5f, top + col_h * 0.5f);
+                if (frame == 12) ImGui::GetIO().AddMouseWheelEvent(0, -1);
+            } else
+                ImGui::SetScrollY(ImGui::GetScrollMaxY());
+        }
+        music_wrap_scroll();
         ImGui::EndChild();
         if (remove >= 0) {
             preview_stop();
@@ -2654,68 +2790,13 @@ void page_music(float) {
         }
     }
 
-    /* ---- right: what plays next ---- */
-    {
-        MusicStage& mm = g_mus[g_mus_sel];  /* (music_remove reloads the lists) */
-        if (changed) {
-            music_save();
-            music_try_races();
-        }
-        chance = music_chances(mm);
-        const int n = (int)mm.songs.size() + 1;
-        float ox = x0 + W - odds_w, pad = 16 * u, iw = odds_w - 2 * pad;
-        float need = pad + 62 * u + 14 * u + 12 * u + 14 * u + n * 22 * u + 10 * u + (float)g_mus_races.size() * 38 * u + pad;
-        float h = std::min(col_h, need);
-        dl = ImGui::GetWindowDrawList();
-        box(ImVec2(ox, top), ImVec2(ox + odds_w, top + h), panel, line, 14 * u);
-        ImGui::SetCursorScreenPos(ImVec2(ox + 1, top + 1));
-        ImGui::BeginChild("mus_odds", ImVec2(odds_w - 2, h - 2), ImGuiChildFlags_None);
-        dl = ImGui::GetWindowDrawList();
-        float x = ox + pad, y = ImGui::GetCursorScreenPos().y + pad;
-        text(disp, 15, x, y - 2 * u, ink, "What plays next");
-        ImGui::SetCursorScreenPos(ImVec2(x, y + 20 * u));
-        ImGui::PushFont(body, 12.5f * u);
-        ImGui::PushStyleColor(ImGuiCol_Text, ink3);
-        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + iw);
-        if (mm.shuffle) ImGui::Text("Chance for each race at %s. The same song never plays twice in a row.", kCats[g_mus_sel].name);
-        else ImGui::TextUnformatted("Shuffle is off: one song every time.");
-        ImGui::PopTextWrapPos();
-        ImGui::PopStyleColor();
-        ImGui::PopFont();
-        y = ImGui::GetCursorScreenPos().y + 12 * u;
-        dl->AddRectFilled(ImVec2(x, y), ImVec2(x + iw, y + 12 * u), night, 6 * u);
-        {
-            float sx = x;
-            int firstv = -1, lastv = -1;
-            for (int e = 0; e < n; e++) if (chance[e] > 0) { if (firstv < 0) firstv = e; lastv = e; }
-            for (int e = 0; e < n; e++) {
-                if (chance[e] <= 0) continue;
-                float sw = iw * chance[e];
-                ImDrawFlags fl = (e == firstv ? ImDrawFlags_RoundCornersLeft : 0) | (e == lastv ? ImDrawFlags_RoundCornersRight : 0);
-                dl->AddRectFilled(ImVec2(sx, y), ImVec2(std::min(x + iw, sx + sw + 0.5f), y + 12 * u), palette[e % 7], fl ? 6 * u : 0, fl ? fl : ImDrawFlags_RoundCornersNone);
-                sx += sw;
-            }
-        }
-        y += 12 * u + 14 * u;
-        for (int e = 0; e < n; e++) {
-            dl->AddRectFilled(ImVec2(x, y + 3 * u), ImVec2(x + 10 * u, y + 13 * u), chance[e] > 0 ? palette[e % 7] : line, 3 * u);
-            char t[12];
-            snprintf(t, sizeof t, "%d%%", (int)(chance[e] * 100 + 0.5f));
-            float pw2 = width(mono, 12, t);
-            text(body, 12.5f, x + 18 * u, y, ink2, e ? mm.songs[e - 1].title.c_str() : "Original game song", iw - 18 * u - pw2 - 8 * u);
-            text(mono, 12, x + iw - pw2, y + 1 * u, ink, t);
-            y += 22 * u;
-        }
-        y += 6 * u;
-        for (size_t r = 0; r < g_mus_races.size(); r++) {
-            box(ImVec2(x, y), ImVec2(x + iw, y + 32 * u), night, line, 9 * u);
-            char t[16];
-            snprintf(t, sizeof t, "RACE %d", (int)r + 1);
-            text(disp, 11, x + 10 * u, y + (32 * u - 11 * u * 1.25f) * 0.5f, ink3, t, 0, 0.1f);
-            text(body, 12.5f, x + 72 * u, y + (32 * u - 12.5f * u * 1.3f) * 0.5f, ink, g_mus_races[r].c_str(), iw - 80 * u);
-            y += 38 * u;
-        }
-        ImGui::SetCursorScreenPos(ImVec2(ox, y + pad - 6 * u));
+    /* ---- right (wide windows): what plays next ---- */
+    if (three) {
+        float ox = x0 + W - odds_w;
+        ImGui::SetCursorScreenPos(ImVec2(ox, top));
+        ImGui::BeginChild("mus_odds", ImVec2(odds_w, col_h), ImGuiChildFlags_None);
+        float bottom = draw_odds(ox, ImGui::GetCursorScreenPos().y, odds_w, false);
+        ImGui::SetCursorScreenPos(ImVec2(ox, bottom));
         ImGui::Dummy(ImVec2(1, 1));
         ImGui::EndChild();
     }
@@ -4055,7 +4136,9 @@ LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
             mm->ptMaxTrackSize.x = 10000;
             mm->ptMaxTrackSize.y = 10000;
         }
-        mm->ptMinTrackSize.x = std::min<LONG>(MulDiv(860, dpi, 96), mi.rcWork.right - mi.rcWork.left);
+        /* never narrower than the Custom Music page's three columns at a comfortable size (user, 2026-12-10); the
+         * installers have no such page */
+        mm->ptMinTrackSize.x = std::min<LONG>(MulDiv(installer() ? 860 : kMusicWindowW, dpi, 96), mi.rcWork.right - mi.rcWork.left);
         mm->ptMinTrackSize.y = std::min<LONG>(MulDiv(560, dpi, 96), mi.rcWork.bottom - mi.rcWork.top);
         return 0;
     }
@@ -4155,7 +4238,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     RegisterClassExW(&wc);
     float dpi = GetDpiForSystem() / 96.0f;
     g_dpi = dpi;
-    int ww = (int)(1280 * dpi), wh = (int)(820 * dpi);
+    int ww = (int)((installer() ? 1280 : kMusicWindowW) * dpi), wh = (int)((installer() ? 820 : 880) * dpi);
     RECT work;  /* not bigger than the screen's free area (taskbar excluded) */
     if (SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0)) {
         ww = std::min(ww, (int)(work.right - work.left));
