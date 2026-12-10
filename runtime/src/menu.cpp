@@ -438,6 +438,11 @@ static void touch_scroll() {
 
 /* ---- tabs ---- */
 void tab_display() {
+#ifdef PIC_WINDOW
+    /* first on the page (user, 2026-12-10) */
+    if (check("Fullscreen", &g_settings.fullscreen, "Borderless fullscreen on the current display."))
+        settings_apply();
+#endif
     heading("Screen shape");
     static const int modes[2] = {SCREEN_4_3, SCREEN_FIT};
     static const char* const tips[2] = {
@@ -452,11 +457,6 @@ void tab_display() {
     }
     if (settings_wide_k_fixed() && !netplay_in_session())
         note("The camera shape is fixed for this recording or replay.");
-#ifdef PIC_WINDOW
-    
-    if (check("Fullscreen", &g_settings.fullscreen, "Borderless fullscreen on the current display."))
-        settings_apply();
-#endif
     heading("Camera width (field of view)");
     ImGui::SetNextItemWidth(-90.0f);
     ImGui::SliderInt("##fov", &g_settings.fov, FOV_MIN, FOV_MAX, "%d%%");
@@ -619,11 +619,14 @@ static void pc_frame_rate() {
     }
     note("Above 60 fps the PC draws extra pictures between the game's own; a display that refreshes at least that "
          "fast shows them. The game's speed and timing do not change. If the counter stays below the choice, lower the "
-         "resolution or anti-aliasing (Display).");
+         "resolution or anti-aliasing (Picture).");
 }
 #endif
 
 void tab_performance() {
+    /* first on the page (user, 2026-12-10) */
+    if (check("FPS counter", &g_settings.show_fps, "Shows the frames drawn per second in the top left corner."))
+        settings_apply();
     heading("Frame rate");
 #if !defined(__SWITCH__) && !defined(SR_PHONE)
     pc_frame_rate();
@@ -677,9 +680,6 @@ void tab_performance() {
 #endif  /* old Unlimited switch */
 #endif
 #endif
-    heading("Counter");
-    if (check("Show the frame rate in the corner", &g_settings.show_fps, "Frames drawn per second, top left."))
-        settings_apply();
 #if defined(__SWITCH__) && !defined(__SWITCH2__)
     heading("Handheld graphics");
     if (check("Nintendo's 384 MHz graphics setting in handheld", &g_settings.handheld_gpu,
