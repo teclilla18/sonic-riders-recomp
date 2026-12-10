@@ -886,6 +886,7 @@ typedef struct {
     uint32_t obj, last;
     float stride, idle_phase, side, kmh, boost, idle, gate;
     float rest_low;       /* lowest toe / ankle of the rest pose below the body joint */
+    float clip_off[12];   /* body height per clip that puts its lowest footfall of the cycle on the ground */
     int rest_ok;
 } SonicHist;
 
@@ -923,24 +924,27 @@ static void sonic_clip_pose(const RrSkel* sk, Pose* pose) {
         off = e && !strcmp(e, "off");
         logging = getenv("SR_SONICANIM_LOG") != NULL;
     }
-    if (off || sk->menu || sk->n != SKATE_NODES || sk->index < 0 || sk->index >= RR_RACERS) return;
-    static SonicHist hist[RR_RACERS];
+    /* menu 2 = the confirmed Player Entry card: the same dash clip the race shows, as a loop (no second animation) */
+    const int card = sk->menu == 2;
+    if (off || (sk->menu && !card) || sk->n != SKATE_NODES || sk->index < 0 || sk->index >= RR_RACERS) return;
+    static SonicHist hists[2][RR_RACERS];
+    SonicHist* const hist = hists[card];
     static uint32_t sig_obj;
     static int sig_ok;
     uint32_t obj = g_nodes.node_ea[0];
     if (obj != sig_obj) { sig_obj = obj; sig_ok = skeleton_signature(&g_nodes) == 0x1D2D669Au; }
     if (!sig_ok || !air_set_ready(1) || !air_clip[S_RUN].frames || !air_clip[S_DASH].frames) return;
     SonicHist* h = &hist[sk->index];
-    uint32_t racer = sk->racer, step = ld32(STEP_COUNTER), dsteps = step - h->last;
+    uint32_t racer = sk->racer, step = card ? vi_field_count() : ld32(STEP_COUNTER), dsteps = step - h->last;
     int reset = obj != h->obj || dsteps > 12;
     if (reset) { dsteps = 0; h->obj = obj; h->rest_ok = 0; }
     h->last = step;
-    unsigned state = ld8(racer + 0x1034u), flags = ld32(racer + 0xA28u);
-    float kmh = fabsf((float)ldf32(racer + 0xAACu)) * 216.0f;
+    unsigned state = card ? 5u : ld8(racer + 0x1034u), flags = card ? 0u : ld32(racer + 0xA28u);
+    float kmh = card ? 150.0f : fabsf((float)ldf32(racer + 0xAACu)) * 216.0f;
     if (!isfinite(kmh)) kmh = 0.0f;
     int boosting = (flags & 0x400u) != 0 && air_clip[S_BOOST].frames;
-    int ground = shoes_race_started() && state == 5 && !(flags & 0x1000u);  /* not the jump charge (hold A) */
-    float side = air_stick(racer);
+    int ground = card || (shoes_race_started() && state == 5 && !(flags & 0x1000u));  /* not the jump charge (hold A) */
+    float side = card ? 0.0f : air_stick(racer);
     if (reset) { h->side = side; h->kmh = kmh; h->boost = (float)boosting; h->gate = (float)ground; h->idle = kmh < 3.0f; }
     for (uint32_t i = 0; i < dsteps; i++) {
         h->side += (side - h->side) * 0.14f;
@@ -949,7 +953,7 @@ static void sonic_clip_pose(const RrSkel* sk, Pose* pose) {
         h->idle += ((kmh < 3.0f ? 1.0f : 0.0f) - h->idle) * 0.10f;
         h->gate += ground ? fminf(1.0f - h->gate, 0.12f) : -fminf(h->gate, 0.15f);
     }
-    float W = h->gate * rr_run_ground_weight(sk->index);
+    float W = card ? 1.0f : h->gate * rr_run_ground_weight(sk->index);
     if (W <= 0.001f) return;
     W = W * W * (3.0f - 2.0f * W);
     /* gaits by (smoothed) speed: walking up to ~20 km/h, running from there, the dash from ~90, all of it by ~140 */
@@ -961,6 +965,7 @@ static void sonic_clip_pose(const RrSkel* sk, Pose* pose) {
     /* the stride follows the real speed: slow steps walking, quicker running, quickest in the dash */
     float rate = 0.55f + fminf(k, 30.0f) / 30.0f * 0.45f + fminf(fmaxf(k - 30.0f, 0.0f), 150.0f) / 150.0f * 0.55f;
     rate += (1.25f - rate) * h->boost;
+    if (card) rate = 1.0f;  /* the clip at its own speed */
     float period = (float)(air_clip[S_RUN].frames > 1 ? air_clip[S_RUN].frames - 1 : 1);
     h->stride = fmodf(h->stride + (float)dsteps * rate / period, 1.0f);
     if (air_clip[S_IDLE].frames > 1)
@@ -1028,9 +1033,35 @@ static void sonic_clip_pose(const RrSkel* sk, Pose* pose) {
             rr_q_from_m(rest.q[node], local);
         }
         h->rest_low = sonic_lowest(&rest, sk->parent);
+        /* Each clip keeps its own rise and fall (the source's hip height over the stride); it is set once so the
+         * lowest footfall of its cycle stands where the rest pose's feet stand. Pinning the lower foot every frame
+         * instead made the body jump by a fifth of his height in the dash (Player Entry capture, 2026-12-10). */
+        for (int c = 0; c < 12; c++) {
+            h->clip_off[c] = 0.0f;
+            if (!air_clip[c].frames) continue;
+            float low = 1e9f;
+            for (int ph = 0; ph < 16; ph++) {
+                float pos = air_loop_position(c, (float)ph / 16.0f);
+                for (unsigned i = 0; i < AIR_BONES; i++) air_sample(rest.q[air_bones[i]], c, i, pos);
+                low = fminf(low, sonic_lowest(&rest, sk->parent) + air_vertical(c, pos));
+            }
+            h->clip_off[c] = h->rest_low - low;
+        }
         h->rest_ok = 1;
     }
-    target.t[3][1] += h->rest_low - sonic_lowest(&target, sk->parent);
+    {
+        float sp = h->stride;
+        #define SONIC_Y(c, phase) (h->clip_off[c] + air_vertical(c, air_loop_position(c, phase)))
+        float y = air_clip[S_WALK].frames ? SONIC_Y(S_WALK, sp) + (SONIC_Y(S_RUN, sp) - SONIC_Y(S_WALK, sp)) * w_run
+                                          : SONIC_Y(S_RUN, sp);
+        y += (SONIC_Y(S_DASH, sp) - y) * w_dash;
+        if (h->idle > 0.001f && air_clip[S_IDLE].frames) y += (SONIC_Y(S_IDLE, h->idle_phase) - y) * h->idle;
+        if (h->boost > 0.001f) y += (SONIC_Y(S_BOOST, sp) - y) * h->boost;
+        #undef SONIC_Y
+        target.t[3][1] += y;
+    }
+    if (card && getenv("SR_ENTRYRUN_TRACE") && h->stride * period < 1.0f && dsteps)
+        rt_log("[shoes] Player Entry Sonic dash cycle: seat %d field %u", sk->index + 1, step);
     for (int node = 3; node < sk->n; node++) {
         rr_q_slerp(pose->q[node], pose->q[node], target.q[node], W);
         for (int a = 0; a < 3; a++) pose->t[node][a] += (target.t[node][a] - pose->t[node][a]) * W;
@@ -1481,7 +1512,10 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
     if (!shadow && (!air_shoes || !g_entry_view_ok[player])) entry_view_measure(player, n);
     sk.has_view = !shadow && g_entry_view_ok[player];
     if (sk.has_view) memcpy(sk.view, g_entry_view[player], sizeof sk.view);
-    int framed_run = !air_shoes && sk.menu == 2 && entry_run_matrices(&sk, player);
+    /* Sonic's Shoes, confirmed: the shared dash clip when the local sidecar is there, else the older private loop */
+    const int shared_run = !shadow && !air_shoes && sk.menu == 2 && ld8(racer + GAME_RACER_CHARACTER) == 0 &&
+                           n == SKATE_NODES && air_set_ready(1) && air_clip[S_DASH].frames && !getenv("SR_SONICCARD_OLD");
+    int framed_run = !air_shoes && sk.menu == 2 && !shared_run && entry_run_matrices(&sk, player);
     if (!framed_run) {
         g_pose = g_game_pose;
         if (shadow) {
@@ -1496,6 +1530,7 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
             g_entry_prev_n[player] = n;
             return;
         }
+        if (shared_run) sonic_clip_pose(&sk, &g_pose);
         world(g_mw, &g_nodes, &g_pose, base, matlist);
         if (air_shoes && confirmed && n == SKATE_NODES) {
             /* Confirmed Shadow's Shoes card: the whole skater in view through the stride (user, 2026-12-09). The
