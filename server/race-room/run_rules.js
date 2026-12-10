@@ -40,9 +40,10 @@ export const OPTIONS = ['ring_cap_999', 'auto_spin', 'boost_hold', 'ring_repleni
 export function framesToMs(frames) {
   return Math.round(frames * 1000 / FPS);
 }
-// 5423 -> "1:30.38" (hundredths, like the game shows).
+// 5423 -> "1:30.38". Hundredths are cut off, never rounded up: the game's own clock does the same, so the
+// board shows the time the player saw (12313 steps is 3'25"21 in the game and 3:25.21 here).
 export function formatTime(frames) {
-  const cs = Math.round(frames * 100 / FPS);
+  const cs = Math.floor(frames * 100 / FPS);
   const m = Math.floor(cs / 6000), s = Math.floor(cs / 100) % 60, c = cs % 100;
   return m + ':' + String(s).padStart(2, '0') + '.' + String(c).padStart(2, '0');
 }

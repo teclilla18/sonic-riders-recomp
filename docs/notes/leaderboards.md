@@ -22,7 +22,7 @@ a local page check). Nothing is deployed, and the game does not record or upload
   or `rebuilt` (any Riders Rebuilt gameplay option on). Only the game's Time Attack mode, three laps.
 - A rider's place is their fastest counted run on the board. The character and gear-type filters (board /
   skate / bike) use the same personal-best rows (one row per rider, track, ruleset, character, gear type).
-- Times are counted in game steps at 60 per second (`time_frames`); the shown time is rounded to hundredths.
+- Times are counted in game steps at 60 per second (`time_frames`); the shown time cuts the hundredths off (never rounds up), like the game's own clock.
   Equal times share a place.
 - Only riders who switched on "Show me on the leaderboards" appear to others. A private rider still sees their
   own times and the place they would have.

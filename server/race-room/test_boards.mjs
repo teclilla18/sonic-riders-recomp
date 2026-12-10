@@ -47,6 +47,8 @@ const allowed = { now: NOW, builds: new Map([['v0.14.0', true], ['v0.1.0', false
 
 assert.equal(formatTime(5423), '1:30.38');
 assert.equal(formatTime(3600), '1:00.00');
+assert.equal(formatTime(12313), '3:25.21');           // cut off like the game's clock, not rounded to .22
+assert.equal(formatTime(3599), '0:59.98');
 assert.equal(framesToMs(5423), 90383);
 assert.equal(checkRun(record(), allowed).status, 'auto_accepted');
 assert.equal(checkRun(record(), allowed).run.time_ms, 90383);
@@ -208,7 +210,7 @@ assert.deepEqual([t1.data.pb, t1.data.record, t1.data.rank], [true, false, 2]);
 const k1 = await upload(knuxPc, { time_frames: 5000, character: 2, gear_type: 'bike', gear: 30 });
 assert.deepEqual([k1.data.pb, k1.data.record, k1.data.rank, k1.data.public], [true, false, null, false]);
 board = (await call('/lb/track/1')).data;
-assert.deepEqual(board.rows.map(r => [r.rank, r.rider.username, r.time]), [[1, 'Sonic', '1:30.00'], [2, 'Tails', '1:31.67']]);
+assert.deepEqual(board.rows.map(r => [r.rank, r.rider.username, r.time]), [[1, 'Sonic', '1:30.00'], [2, 'Tails', '1:31.66']]);
 assert.equal((await call('/lb/mine', { session: knux })).data.bests[0].rank, 1); // where Knuckles would stand
 assert.equal((await call('/lb/player/Knuckles')).status, 404);
 // Equal times share a rank.
@@ -276,7 +278,7 @@ const text = JSON.stringify(posts);
 assert.match(text, /New track record: Metal City/);
 assert.match(text, /Tails.* personal best/);
 assert.doesNotMatch(text, /Knuckles/);
-assert.doesNotMatch(text, /1:26\.67/);                       // the removed 5200 run was never announced
+assert.doesNotMatch(text, /1:26\.66/);                       // the removed 5200 run was never announced
 assert.ok(posts.every(p => p.allowed_mentions.parse.length === 0));
 // Discord says "slow down": the post stays queued and is sent later.
 posts.length = 0;
