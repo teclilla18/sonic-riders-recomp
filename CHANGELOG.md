@@ -2,6 +2,13 @@
 
 ## v0.14.0 · Shadow the Hedgehog (2026-12-10)
 
+**Everything works online now**
+- Until now Sonic's Shoes and Super Shadow were offline only. Every gear and character now plays the same online and offline, on every device.
+- Sonic's Shoes, Shadow's Shoes and Super Shadow can be used in online races. Online version 22: everyone in a room needs this version.
+- Online: CPU racers are back as a room rule, on by default. With them, computer racers fill the empty places: every online race has 8 racers, also in rooms of 3 or 4 players. The host turns them off with the new "CPU racers" box in the race lobby. Online compatibility is now 21.
+- Online desync reports now name the exact 4 KB part of game memory that differed, on every player's machine, so one player's bug report is enough to find the cause.
+- With 3 or 4 players, another player's red blinking empty-air warning no longer shows on your screen.
+
 **Shadow's Shoes (new gear for Shadow)**
 - Shadow leaves the board behind: his Air Shoes are their own gear with a gear card, skating that changes with his speed, his own start stance, air tricks, closed fists while boosting and small flames under the shoes.
 - Red and orange boost effect. The cuff of each shoe follows his shin, so his legs stay inside the shoes when he leans.
@@ -36,13 +43,6 @@
 - Custom Music in the game: the Riders Rebuilt menu has a **Music** page with the same choices for each stage and menu. Hold the D-pad while a stage loads to pick song 1 to 4 yourself. The Music volume also applies to your songs.
 - Custom Music without a PC: on Android the Music page has **Add songs**, which opens the phone's file picker (the No-PC app also has a Custom Music button on its start screen). On Switch, Switch 2 and Linux the game makes a folder for every stage and menu in `mods/My Music/music/`; copy songs in and start the game.
 - Custom Music is not used in online races: every player hears the game's own music there, so all games stay in step.
-
-**Online**
-- Sonic's Shoes, Shadow's Shoes and Super Shadow can be used in online races. Online version 22: everyone in a room needs this version.
-
-- Online: CPU racers are back as a room rule, on by default. With them, computer racers fill the empty places: every online race has 8 racers, also in rooms of 3 or 4 players. The host turns them off with the new "CPU racers" box in the race lobby. Online compatibility is now 21.
-- Online desync reports now name the exact 4 KB part of game memory that differed, on every player's machine, so one player's bug report is enough to find the cause.
-- With 3 or 4 players, another player's red blinking empty-air warning no longer shows on your screen.
 
 **Fixes**
 - Fit to screen: the pause menu's Retry and Quit questions keep all their text inside the box, and the pause box's top right corner is drawn in its place (#53).
