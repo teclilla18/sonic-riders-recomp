@@ -27,6 +27,7 @@ functions or macros (line numbers drift). Sizes are approximate line counts.
 | Settings menu (ImGui) | menu.cpp (760) | `tab_display`, `tab_controls`, `quit_row`, `close_menu`, `overlay_input`, `overlay_pointer`, `overlay_image` |
 | Menu software rasterizer | menu_raster.cpp | |
 | Mods | mods.c, mods_data.c, game_mods.c | |
+| Custom music | music.c (categories, picks, music.ini), music_convert.c (MP3/OGG/FLAC/WAV -> ADX), mods.c (music slots), menu.cpp `tab_music`, launcher.cpp `page_music`, android `MusicActivity.java` | docs/notes/music.md |
 | Texture packs (Dolphin names, PNG/DDS, Switch 512 cap) | texpack.c, called from gx_texture.c on a cache miss | `texpack_load`, `load_dds`, `texpack_name` |
 | Add texture pack (launcher + Switch installer) | launcher/launcher.cpp | `texpack_install`, `texpack_ui` |
 | Gear Lv. 4 / 5 (999 rings, Super Sonic) | game_levels.c, config/GXEE8P/patches.txt, frame_pacing.c | `lv_racer_update`, `lv_racer_reset`, `lv_race_reset`, `lv_super_air_cap`, `lv_super_player_update`, `lv_racers_frame`, `lv_hud_cell`, `lv_texture_decoded` |

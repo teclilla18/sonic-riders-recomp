@@ -3113,3 +3113,30 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
 [confirmed] Player Entry now draws the Air Shoes after the native body using the live camera. Nine Windows captures completed and the QA runner closed its game instance.
 
 [confirmed] Shared source shoe triangles cross the bind centerline, so partition by the authored foot groups. The final two ankle palettes agreed with view × animated world × inverse bind to 1.2e-7. The projective Player Entry offset only reached native draws until the two Air Shoe draws joined the same per-seat adjustment. Windows 180-picture ultrawide captures verified the corrected attachment. Fullscreen freeze report remains separate.
+
+## 2026-12-10 • Custom Music (branch claude/custom-music, from claude/sonic-shoes-anim)
+
+- Goal: the launcher's Custom Music page as the approved mockup, the same choices in the game, and a way to add songs
+  without a PC. The first music branch (2026-11-20, old base) was ported as fresh code, not merged.
+- Game: 16 stage categories plus Title screen, Main menu, Results. The menu song files were found with `SR_DVDLOG=1`
+  on a scripted PC route: S24 title, S20 main menu (it keeps playing through character select, so that is not its own
+  category), S30 after the finish line, S32 a short race jingle. Shuffle off now has an explicit `play` song.
+  Chances shown are the real long-run shares of the no-repeat shuffle, w(T-w) / sum. Custom music is off when
+  `SR_NET` or `SR_REPLAY` is set.
+- Launcher page drawn by hand (launcher.cpp `page_music`); songs converted on a background thread with the game's
+  converter built into the launcher; listen button (waveOut). In-game page in the new panel (`tab_music`). Android:
+  `MusicActivity` with the system file picker, opened from the in-game page and the No-PC start screen. Other devices:
+  the game makes `mods/My Music/music/<category>/` folders.
+- Guard: `dr_flac.h` (public domain, 550 KB) is over the 512 KB limit; the guard now lets exactly that file through by
+  hash, for the size rule only (the user allowed the decoder on 2026-11-20 by a 1 MB limit on the old branch).
+- Tested on PC by script [confirmed]: launcher page drawn, four songs (OGG, FLAC, MP3, WAV) added through the page's
+  add code and converted, menu songs added to three menus; 100,000 simulated races in the launcher and 100,000 picks
+  in the game match the shown chances within 0.6 points with 0 repeats; a scripted game run read the chosen files at
+  the title, the main menu and Metal City, and its recorded sound (`SR_WAVOUT`) holds the test songs' tones at those
+  points; with `vol_music=0` the title song is silent; in-game page captured (list and one stage, a step saved to
+  music.ini); two copies over localhost, host with songs in four categories and joiner with none: 8,400 checksums
+  equal into the race, no `[music]` picks; Android arm64 app builds with the new screen.
+- Not tested [uncertain]: the Results category in a race (the scripted run was too slow to reach the finish in its
+  time limit; a longer run was started), dropping files on the window and the Add songs dialog (the add code itself
+  ran through a test switch), preview sound (decode ran, playback was muted in tests), anything on a phone or a
+  console, Linux, songs with non-ASCII names copied by hand.

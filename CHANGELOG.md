@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Custom Music: your own songs for every stage, the title screen, the main menu and the results screen (MP3, OGG, FLAC, WAV or ADX; no songs are included). On a PC the launcher has a new **Custom Music** page: drop songs on a stage or click Add songs, set each song to Off / Rare / Normal / Often, turn Shuffle every race on or off, listen to a song, see each song's chance and five example races. The launcher gets the songs ready in the background. Guide: [docs/MUSIC.md](docs/MUSIC.md).
+- Custom Music in the game: the Riders Rebuilt menu has a **Music** page with the same choices for each stage and menu. Hold the D-pad while a stage loads to pick song 1 to 4 yourself. The Music volume also applies to your songs.
+- Custom Music without a PC: on Android the Music page has **Add songs**, which opens the phone's file picker (the No-PC app also has a Custom Music button on its start screen). On Switch, Switch 2 and Linux the game makes a folder for every stage and menu in `mods/My Music/music/`; copy songs in and start the game.
+- Custom Music is not used in online races: every player hears the game's own music there, so all games stay in step.
+
 - New menu: the Riders Rebuilt menu (hold F1, Back / View, or Minus) is now a see-through panel on the left, so the game stays visible. Home lists the pages (Picture, Sound, Frame rate, Controls, Game rules, Mods, Online, Report a problem, About); A opens one, B goes back, L / R step through the pages. Every option is one row with its state at the right, and the selected option's explanation shows at the bottom, with the buttons of your device. The panel always fills the left side of the screen from top to bottom. Quit Game asks for confirmation inside the panel. The game's X button (the GameCube X, wherever it is on your controller or keyboard) is a shortcut to it from any page, shown with the other buttons at the bottom.
 - Volume controls: Master, Music, Sound effects and Voices, in the menu under Sound. They only change your own device; in online races every player keeps their own.
 - Online with 3 or 4 players: another player's red blinking empty-air warning no longer shows on your screen.
