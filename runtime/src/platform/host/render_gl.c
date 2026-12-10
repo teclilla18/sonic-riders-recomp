@@ -456,19 +456,24 @@ static void draw_overlay(int ww, int wh) {
     p_glBlendEquation(0x8006 /* GL_FUNC_ADD */);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);  /* premultiplied alpha (menu_raster.cpp) */
     {
-        /* wider than 16:9 with the settings panel open: the panel's strip goes to the window's left edge, the rest
-         * of the picture stays in the middle (overlay.h overlay_left_panel) */
+        /* the settings panel's strip fills the window's full height at its left edge (in any window shape); the
+         * rest of the picture stays in the 16:9 middle (overlay.h overlay_left_panel) */
         int vw = ww, vh = ww * 9 / 16;
         if (vh > wh) vh = wh, vw = wh * 16 / 9;
-        int left = overlay_left_panel(), strip = left * vw / OVERLAY_W, x0 = (ww - vw) / 2, y0 = (wh - vh) / 2;
-        if (left > 0 && x0 > 0) {
+        int left = overlay_left_panel(), x0 = (ww - vw) / 2, y0 = (wh - vh) / 2;
+        if (left > 0) {
+            int sw = wh * 16 / 9, strip = left * sw / OVERLAY_W;
             glEnable(GL_SCISSOR_TEST);
-            glViewport(0, y0, vw, vh);
-            glScissor(0, y0, strip, vh);
+            glViewport(0, 0, sw, wh);
+            glScissor(0, 0, strip, wh);
             glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-            glViewport(x0, y0, vw, vh);
-            glScissor(x0 + strip, y0, vw - strip, vh);
-            glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+            int rest = x0 + left * vw / OVERLAY_W;
+            if (rest < strip) rest = strip;
+            if (left < OVERLAY_W && rest < x0 + vw) {
+                glViewport(x0, y0, vw, vh);
+                glScissor(rest, y0, x0 + vw - rest, vh);
+                glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+            }
             glDisable(GL_SCISSOR_TEST);
         } else
             glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);

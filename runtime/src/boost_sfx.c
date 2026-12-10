@@ -64,9 +64,15 @@ static int load(void) {
     rt_log("[boostsfx] boost-sound.rrsnd %s", ok ? "loaded" : "not usable (the game's own boost sound stays)");
     return ok;
 }
+/* Shelved (user, 2026-12-10: the sound did not come out as wanted; another file in a later release). The player
+ * stays in the code, switched off: no menu option, the setup ships no sound file. SR_BOOSTSFX=on plays a local
+ * boost-sound.rrsnd again for tests. */
 static int ready(void) {
+    static int test = -1;
+    if (test < 0) { const char* e = getenv("SR_BOOSTSFX"); test = e && !strcmp(e, "on"); }
+    if (!test) return 0;
     if (g_state < 0) g_state = load();
-    return g_state && g_settings.boost_sound;
+    return g_state;
 }
 
 /* the racers whose boosts this device voices: its own seat online; offline every human racer (split screen) */

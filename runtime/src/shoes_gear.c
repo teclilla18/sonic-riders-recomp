@@ -883,6 +883,14 @@ uint32_t shoes_knock_hold(uint32_t victim, uint32_t attacker, uint32_t keep_flag
     uint32_t v = (victim - GAME_PLAYERS) / GAME_PLAYER_SIZE;
     if (!knock_matches(v, victim, attacker)) return keep_flag;
     if ((int32_t)(g_knock_until[v] - g_frames) <= 0) { g_knock_victim[v] = 0; return keep_flag; }
+    /* A rival hit by a pass-through boost kept its full speed for the whole hold and only slowed when it ended, far
+     * behind the attacker: it looked as if nothing had happened (user, 2026-12-10; play log: state 22 at 0.9 for
+     * 54 steps, then 0.2). It loses its speed from the first step of the hit instead, down to the speed the game
+     * leaves it with. Game state, the same on every machine. */
+    {
+        float sp = ldf32(victim + 0xAACu);
+        if (isfinite(sp) && sp > 0.2f) stf32(victim + 0xAACu, sp * 0.90f > 0.2f ? sp * 0.90f : 0.2f);
+    }
     return 0;
 }
 

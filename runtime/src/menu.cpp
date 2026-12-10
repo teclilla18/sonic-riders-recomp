@@ -104,6 +104,7 @@ std::atomic<int> g_fps10{0};
 int g_shown_fps10 = -1;
 int g_tab, g_select_tab = -1;
 int g_page = -1;  /* the menu panel: -1 = Home, else the page (settings_window) */
+bool g_popup_shown;  /* a dialog (quit confirmation, a code pad) is open over the panel */
 bool g_mods_changed;
 int g_shot_request, g_pads_request, g_quit_request;
 bool g_just_opened;
@@ -333,16 +334,26 @@ void init() {
     g_last_ns = platform_now_ns();
 }
 
-/* ---- widgets: SwitchWakerHD's look ---- */
+/* ---- widgets (2026-12-10 revamp): one row style for everything, as the Switch's Ultrahand lists. A section
+ * title, then full-width rows: a choice (dot at the left, filled when chosen), an on / off option ("On" / "Off" at
+ * the right), a full-width slider under its label. The selected row's explanation shows at the bottom. ---- */
+const ImVec4 kAccent(0.30f, 0.66f, 1.00f, 1.0f);  /* Sonic blue: values, section titles, the title's second word */
+const ImVec4 kDim(0.55f, 0.60f, 0.70f, 1.0f);
+void help(const char* text);
 void heading(const char* text) {
-    ImGui::Spacing();
-    ImGui::PushStyleColor(ImGuiCol_Text, kGold);
-    ImGui::SeparatorText(text);
+    ImGui::Dummy(ImVec2(0, 8.0f));
+    ImGui::PushStyleColor(ImGuiCol_Text, kAccent);
+    ImGui::TextUnformatted(text);
     ImGui::PopStyleColor();
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    ImGui::GetWindowDrawList()->AddLine(ImVec2(p.x, p.y), ImVec2(p.x + ImGui::GetContentRegionAvail().x, p.y), IM_COL32(77, 168, 255, 110));
+    ImGui::Dummy(ImVec2(0, 3.0f));
 }
 void note(const char* text) {
     ImGui::PushStyleColor(ImGuiCol_Text, kNote);
+    ImGui::SetWindowFontScale(ImGui::GetCurrentWindow()->FontWindowScale * 0.90f);
     ImGui::TextWrapped("%s", text);
+    ImGui::SetWindowFontScale(ImGui::GetCurrentWindow()->FontWindowScale / 0.90f);
     ImGui::PopStyleColor();
 }
 void warn(const char* text) {
@@ -350,22 +361,49 @@ void warn(const char* text) {
     ImGui::TextWrapped("%s", text);
     ImGui::PopStyleColor();
 }
-/* the explanation of the item just drawn, while it is selected */
+/* one full-width row. marker: 0 none, 1 an empty dot, 2 a filled dot (choices). right: text at the right edge. */
+bool base_row(const char* id, const char* right, const ImVec4& right_col, const char* tip, int marker, float pad, bool focus = false) {
+    char shown[128];
+    snprintf(shown, sizeof shown, "%s", id);
+    if (char* cut = strstr(shown, "##")) *cut = 0;  /* "Label##id": the part after ## only tells rows apart */
+    const float h = ImGui::GetTextLineHeight() + pad;
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    const float w = ImGui::GetContentRegionAvail().x;
+    ImGui::PushID(id);
+    if (focus) ImGui::SetKeyboardFocusHere();
+    bool hit = ImGui::Selectable("##row", false, 0, ImVec2(w, h));
+    ImGui::PopID();
+    if (tip) help(tip);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const float ty = p.y + (h - ImGui::GetTextLineHeight()) * 0.5f;
+    float tx = p.x + 12.0f;
+    if (marker) {
+        const ImVec2 c(p.x + 18.0f, p.y + h * 0.5f);
+        dl->AddCircle(c, 7.0f, ImGui::GetColorU32(marker == 2 ? kAccent : kDim), 20, 1.6f);
+        if (marker == 2) dl->AddCircleFilled(c, 4.0f, ImGui::GetColorU32(kAccent), 16);
+        tx = p.x + 36.0f;
+    }
+    const bool off = ImGui::GetCurrentContext()->CurrentItemFlags & ImGuiItemFlags_Disabled;
+    dl->AddText(ImVec2(tx, ty), ImGui::GetColorU32(off ? ImGuiCol_TextDisabled : ImGuiCol_Text), shown);
+    if (right && *right)
+        dl->AddText(ImVec2(p.x + w - 12.0f - ImGui::CalcTextSize(right).x, ty), ImGui::GetColorU32(off ? kDim : right_col), right);
+    dl->AddLine(ImVec2(p.x, p.y + h + 2.0f), ImVec2(p.x + w, p.y + h + 2.0f), IM_COL32(255, 255, 255, 28));
+    ImGui::Dummy(ImVec2(0, 1.0f));
+    return hit;
+}
 const char* g_help_next;  /* the focused item's explanation: drawn at the bottom of the panel (settings_window) */
 void help(const char* text) {
     if (ImGui::IsItemFocused() || ImGui::IsItemHovered()) g_help_next = text;
 }
+/* a choice: the row with the filled dot is the one in use */
 bool radio(const char* label, bool active, const char* tip = nullptr) {
-    bool clicked = ImGui::RadioButton(label, active) && !active;
-    if (tip) help(tip);
-    return clicked;
+    return base_row(label, active ? "selected" : "", kAccent, tip, active ? 2 : 1, 14.0f) && !active;
 }
+/* on / off */
 bool check(const char* label, int* value, const char* tip = nullptr) {
-    bool v = *value != 0;
-    bool changed = ImGui::Checkbox(label, &v);
-    if (tip) help(tip);
-    if (changed) *value = v;
-    return changed;
+    bool hit = base_row(label, *value ? "On" : "Off", *value ? kAccent : kDim, tip, 0, 16.0f);
+    if (hit) *value = !*value;
+    return hit;
 }
 
 void close_menu() {
@@ -400,14 +438,13 @@ static void touch_scroll() {
 
 /* ---- tabs ---- */
 void tab_display() {
-    heading("Screen");
+    heading("Screen shape");
     static const int modes[2] = {SCREEN_4_3, SCREEN_FIT};
     static const char* const tips[2] = {
         "The original 4:3 picture with black bars at the sides.",
         "The cameras see as wide as your window or screen (from 4:3 up to 32:9: 16:9, 16:10, 21:9 ultrawide, 32:9), "
         "drawn wider, not stretched. The HUD moves to the edges of the screen."};
     for (int i = 0; i < 2; i++) {
-        if (i) ImGui::SameLine();
         if (radio(settings_screen_name(modes[i]), g_settings.screen == modes[i], tips[i])) {
             g_settings.screen = modes[i];
             settings_apply();
@@ -415,8 +452,13 @@ void tab_display() {
     }
     if (settings_wide_k_fixed() && !netplay_in_session())
         note("The camera shape is fixed for this recording or replay.");
-    heading("Field of view");
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14);
+#ifdef PIC_WINDOW
+    
+    if (check("Fullscreen", &g_settings.fullscreen, "Borderless fullscreen on the current display."))
+        settings_apply();
+#endif
+    heading("Camera width (field of view)");
+    ImGui::SetNextItemWidth(-90.0f);
     ImGui::SliderInt("##fov", &g_settings.fov, FOV_MIN, FOV_MAX, "%d%%");
     help("How much the cameras see; 100% is the game's own view. Higher shows more around you.");
     if (ImGui::IsItemDeactivatedAfterEdit()) settings_apply();
@@ -448,7 +490,6 @@ void tab_display() {
             "Sharpest; needs a fast phone in busy races.",
             "A little sharper than 1x; lighter than 1.5x in busy races."};
 #endif
-        if (i) ImGui::SameLine();
         if (radio(names[r], g_settings.resolution == r, tips[r])) {
             g_settings.resolution = r;
             settings_apply();
@@ -465,7 +506,7 @@ void tab_display() {
     {
         char fmt[48];
         snprintf(fmt, sizeof fmt, "%%dx  (%dx%d)", 640 * g_settings.pc_scale, 528 * g_settings.pc_scale);
-        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14);
+        ImGui::SetNextItemWidth(-1.0f);
         ImGui::SliderInt("##pcscale", &g_settings.pc_scale, PC_SCALE_MIN, PC_SCALE_MAX, fmt);
         help("The size the game is drawn at, in times the GameCube's 640x528. 2x was the only choice before. "
              "Higher is sharper and needs a stronger graphics card; 3x suits 1440p, 4x suits 4K (the most).");
@@ -473,11 +514,10 @@ void tab_display() {
     }
 #endif
 #ifdef PIC_MSAA
-    heading("Anti-aliasing");
+    heading("Smooth edges (anti-aliasing)");
     for (int i = 0; i < 4; i++) {
         static const int samples[4] = {1, 2, 4, 8};
         static const char* const names[4] = {"Off", "2x MSAA", "4x MSAA", "8x MSAA"};
-        if (i) ImGui::SameLine();
         if (radio(names[i], g_settings.msaa == samples[i],
                   i ? "Smooths jagged edges of 3D models; more samples are smoother and cost more."
                     : "No smoothing (the game's own look).")) {
@@ -488,25 +528,25 @@ void tab_display() {
 #endif
     /* bloom and colour grading (post-processing): the 3D picture only, the HUD stays as drawn */
     auto slider = [](const char* id, int* v, int lo, int hi, const char* fmt, const char* tip) {
-        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14);
+        ImGui::SetNextItemWidth(-1.0f);
         ImGui::SliderInt(id, v, lo, hi, fmt);
         help(tip);
         if (ImGui::IsItemDeactivatedAfterEdit()) settings_apply();
     };
     (void)slider;
 #ifdef PIC_FSR
-    heading("Sharpness (AMD FSR 1)");
+    heading("Sharpen (AMD FSR 1)");
     slider("##sharp", &g_settings.sharpness, 0, 100, g_settings.sharpness ? "%d%%" : "Off",
            "Sharpens the final picture (FSR 1 RCAS). When the screen is bigger than the resolution above, FSR also "
            "does the upscaling (EASU) instead of a plain stretch. Off = the picture as before.");
 #endif
 #ifdef PIC_BLOOM
-    heading("Bloom");
+    heading("Glow (bloom)");
     slider("##bloom", &g_settings.bloom, 0, 100, g_settings.bloom ? "%d%%" : "Off",
            "A soft glow around bright parts of the picture (sky, lights, boost). The HUD does not glow.");
 #endif
 #ifdef PIC_GRADE
-    heading("Colour");
+    heading("Colours");
     {
         struct Preset { const char* name; int bright, contrast, sat, warm; const char* tip; };
         static const Preset presets[] = {
@@ -521,8 +561,7 @@ void tab_display() {
             const Preset& p = presets[i];
             int on = g_settings.grade_bright == p.bright && g_settings.grade_contrast == p.contrast &&
                      g_settings.grade_sat == p.sat && g_settings.grade_warm == p.warm;
-            if (i) ImGui::SameLine();
-            if (radio(p.name, on, p.tip)) {
+                if (radio(p.name, on, p.tip)) {
                 g_settings.grade_bright = p.bright, g_settings.grade_contrast = p.contrast;
                 g_settings.grade_sat = p.sat, g_settings.grade_warm = p.warm;
                 settings_apply();
@@ -541,17 +580,11 @@ void tab_display() {
         g_settings.char_light = 0;
         settings_apply();
     }
-    ImGui::SameLine();
     if (radio("Smooth (per pixel)##light", g_settings.char_light != 0,
               "Lighting worked out for every pixel: smoother shading and highlights on characters and boards.")) {
         g_settings.char_light = 1;
         settings_apply();
     }
-#endif
-#ifdef PIC_WINDOW
-    heading("Window");
-    if (check("Fullscreen  (F11 / Alt+Enter)", &g_settings.fullscreen, "Borderless fullscreen on the current display."))
-        settings_apply();
 #endif
 }
 
@@ -573,7 +606,6 @@ static void pc_frame_rate() {
                                 "for smoother motion. Vsync is used when the display runs at this rate.";
         if (netplay_in_session() && (v == 30 || v == 45))
             tip = "Limit the pictures displayed on this PC. The race stays on the shared simulation clock.";
-        if (i % 4) ImGui::SameLine(0, 18);
         if (radio(label, cur == v, tip)) {
             if (v == 30) {
                 g_settings.framerate = FR_30;
@@ -621,7 +653,6 @@ void tab_performance() {
         for (int i = 0; i < 3; i++) {
             char label[24];
             snprintf(label, sizeof label, rates[i] == 60 ? "60 fps (game)" : "%d fps", rates[i]);
-            if (i) ImGui::SameLine(0, 18);
             if (radio(label, cur == rates[i],
                       rates[i] == 60 ? "The game's own frame rate. The default."
                                      : "The game still runs at 60 steps a second; the console draws extra pictures in "
@@ -646,19 +677,9 @@ void tab_performance() {
 #endif  /* old Unlimited switch */
 #endif
 #endif
-    heading("Frame counter");
+    heading("Counter");
     if (check("Show the frame rate in the corner", &g_settings.show_fps, "Frames drawn per second, top left."))
         settings_apply();
-    heading("Online connection");
-    {
-        int shown = !g_settings.hide_connection;
-        if (check("Show the connection in online races", &shown,
-                  "Signal bars, ping and input delay, top left. Green: smooth. Yellow: the race may slow a little. "
-                  "Red: inputs arrive late and the race slows down.")) {
-            g_settings.hide_connection = !shown;
-            settings_apply();
-        }
-    }
 #if defined(__SWITCH__) && !defined(__SWITCH2__)
     heading("Handheld graphics");
     if (check("Nintendo's 384 MHz graphics setting in handheld", &g_settings.handheld_gpu,
@@ -723,86 +744,79 @@ void tab_controls() {
 }
 
 void tab_gameplay() {
-    heading("Unlocks");
-    if (check("Chaos Emerald gear in the Shop for 0 rings", &g_settings.chaos_emerald,
-              "Off by default. When on, the Chaos Emerald gear shows up in the Shop for 0 rings: "
-              "buy it there once and it is yours, also in that save. Nothing else is "
-              "unlocked."))
+    const bool online = netplay_in_session() != 0;
+    if (online) {
+        heading("This room's rules (set by the host)");
+        char line[200];
+        snprintf(line, sizeof line, "Riders Rebuilt %s  -  Hold to boost %s  -  Ring Replenish %s  -  Super Sonic: %s  -  Flight %s",
+                 settings_ring_cap() == 999 ? "on" : "off", settings_boost_hold() ? "on" : "off",
+                 settings_ring_replenish() ? "on" : "off", settings_super_classic() ? "Limit Break" : "balanced",
+                 settings_super_flight() ? "on" : "off");
+        note(line);
+        heading("Your own helper");
+        ImGui::BeginDisabled(settings_ring_cap() == 100);
+        if (check("Auto spin", &g_settings.auto_spin, "Spins the stick for you in the spin sections. Only your own racer.")) settings_apply();
+        ImGui::EndDisabled();
+        return;
+    }
+    heading("Rules");
+    if (check("Riders Rebuilt rules", &g_settings.ring_cap_999,
+              "On: up to 999 rings, gear levels 4 and 5 (at 140 and 200 rings), a hit takes 100 rings instead of all, "
+              "dash panels and Speed Shoes add speed, and a jump charge keeps your speed for 0.45 seconds. "
+              "Off: the original game's rules."))
         settings_apply();
-    note("Pick the Chaos Emerald for Sonic or, in offline races with this option enabled, Shadow.");
+    ImGui::BeginDisabled(!g_settings.ring_cap_999);
+    if (check("Hold to boost", &g_settings.boost_hold,
+              "Keep B (or X) held after boosting and the boost goes on, taking air, until you let go or run out. "
+              "A quick tap is still the normal boost. Online, the host's choice is used."))
+        settings_apply();
+    if (check("Auto spin", &g_settings.auto_spin,
+              "In the automatic trails that ask you to spin the stick, it is spun for you at a fast player's pace. "
+              "Only your own racers, never the CPUs."))
+        settings_apply();
+    ImGui::EndDisabled();
+    if (!g_settings.ring_cap_999) note("Hold to boost and Auto spin need the Riders Rebuilt rules.");
+
+    heading("Chaos Emerald (Super Sonic, Super Shadow)");
+    if (check("Chaos Emerald in the Shop for 0 rings", &g_settings.chaos_emerald,
+              "Shows the Chaos Emerald gear in the Shop for 0 rings. Buy it once, then pick it for Sonic, or for "
+              "Shadow. Nothing else is unlocked."))
+        settings_apply();
+    ImGui::BeginDisabled(!g_settings.ring_cap_999);
+    if (check("Ring Replenish", &g_settings.ring_replenish,
+              "With the Chaos Emerald, rings are your air. On: you also gain rings from tricks, rails, smashed "
+              "objects and air boxes. Online, the host's choice is used."))
+        settings_apply();
+    if (check("Limit Break", &g_settings.super_classic,
+              "Off: balanced, fair in races (boost 270 to 300 km/h, a boost costs 40 rings). On: the overpowered "
+              "version, much faster, for fun. Online, the host's choice is used."))
+        settings_apply();
+    if (check("Flight (experimental)", &g_settings.super_flight,
+              "Super Sonic and Super Shadow fly off the board, except on rails, in tricks and in spin sections. "
+              "Online, the host's choice is used."))
+        settings_apply();
+    ImGui::EndDisabled();
+
     heading("Sonic's Shoes");
     {
         int custom_drift = !g_settings.shoes_plain_drift;
-        if (check("Custom Drift Animation", &custom_drift,
-                  "On by default. Sonic's Shoes show their own drift animation while L or R is held. Off: he keeps "
-                  "running through the drift. Only the picture changes.")) {
+        if (check("Drift animation", &custom_drift,
+                  "On: Sonic shows his own drift pose while L or R is held. Off: he keeps running through the "
+                  "drift. Only the picture changes.")) {
             g_settings.shoes_plain_drift = !custom_drift;
             settings_apply();
         }
     }
-    if (check("Auto Accelerate", &g_settings.shoes_auto_accel,
-              "Off by default. Sonic's Shoes is Sonic's own gear: he runs on foot. Off: push the Control Stick up to "
-              "run (further up = faster), let go to slow down, pull back to brake. On: he runs at full pace on his "
-              "own, like any other gear, and you steer; pulling back still brakes. Neither lets him leave before GO."))
+    if (check("Run by himself", &g_settings.shoes_auto_accel,
+              "Off: push the stick up to run, further up is faster. On: he runs at full pace by himself, like any "
+              "other gear, and you only steer. Pulling back always brakes."))
         settings_apply();
-    heading("Races");
-    if (netplay_in_session()) {
-        ImGui::Text("Room rules: Riders Rebuilt %s, Ring Replenish %s, flight %s, Super Sonic %s, held boost %s.",
-                    settings_ring_cap() == 999 ? "on" : "off", settings_ring_replenish() ? "on" : "off",
-                    settings_super_flight() ? "on" : "off", settings_super_classic() ? "Limit Break" : "balanced",
-                    settings_boost_hold() ? (settings_super_classic() ? "on" : "on (not Super Sonic)") : "off");
-        ImGui::BeginDisabled(settings_ring_cap() == 100);
-        if (check("Auto spin", &g_settings.auto_spin, "Assist this controller in spin sections.")) settings_apply();
-        ImGui::EndDisabled();
-        return;
-    }
-    if (check("Riders Rebuilt", &g_settings.ring_cap_999,
-              "On by default: a racer keeps collecting rings past 100, up to 999, and a hit from an opponent's "
-              "boost or a fall off the course takes 100 rings instead of all of them. Two more gear levels: "
-              "Lv. 4 at 140 rings and Lv. 5 at 200, each with a higher top speed and boost. The Chaos Emerald has its own thresholds. The gold 100-ring "
-              "capsule comes back 25 seconds after it is taken (+100 each time), dash panels push you 25 km/h "
-              "past your own speed instead of slowing you down, Speed Shoes add 80 km/h, and holding A to "
-              "charge a jump keeps your speed for 0.45 seconds before it starts slowing you. Turn off for the "
-              "original game: at most 100 rings and Lv. 3, a hit or a fall takes them all, the gold capsule is "
-              "gone once taken, panels and shoes set a fixed speed, and a jump charge slows you at once."))
+
+    heading("Cheats (offline only)");
+    if (check("Rings never go down (Chaos Emerald)", &g_settings.no_ring_drain,
+              "With the Chaos Emerald, boosting, hits, falls and the steady drain cost nothing. Never used in "
+              "online races."))
         settings_apply();
-    /* the Riders Rebuilt extras: a fold-out list under its check box, each on by default, active only with it */
-    if (ImGui::TreeNode("Riders Rebuilt features")) {
-        ImGui::BeginDisabled(!g_settings.ring_cap_999);
-        if (check("Auto spin", &g_settings.auto_spin,
-                  "On by default (with Riders Rebuilt). In the Automatic Trails, where the game takes over and asks you "
-                  "to rotate the Control Stick as fast as you can, it is spun for you at a fast player's pace (7 turns "
-                  "a second): your speed and air climb, and no more wrecking your sticks. Only your own racers, never "
-                  "the CPUs."))
-            settings_apply();
-        if (check("Hold to boost", &g_settings.boost_hold,
-                  "On by default (with Riders Rebuilt). Keep B (or X) held after boosting and the boost goes on, like "
-                  "nitrous: boost speed (it pulls you back up to it after a turn or a bump), the boost look and "
-                  "boost attacks, taking air for as long as you hold it. Let go or run out of air and it ends. A "
-                  "quick tap is still the normal boost. The Chaos Emerald gets Hold to boost with Limit Break enabled. "
-                  "Online, the host's setting is used."))
-            settings_apply();
-        if (check("Ring Replenish", &g_settings.ring_replenish,
-                  "On by default (with Riders Rebuilt). With the Chaos Emerald, rings replace air. With this option, racers gain rings in "
-                  "scenes, on rails, from tricks, from smashing objects, from flying and from air boxes (with "
-                  "Limit Break; balanced, only from tricks, and fewer). Online, the host's setting is used."))
-            settings_apply();
-        if (check("Limit Break", &g_settings.super_classic,
-                  "Changes Chaos Emerald tuning for Super Sonic and Super Shadow. Off by default. Balanced boost speeds are "
-                  "270 / 280 / 300 km/h at base, 120 and 180 rings. Boost costs 40 rings. Tricks pay up to 30 rings "
-                  "at X rank. Turn on for the "
-                  "overpowered Super Sonic from when he first joined (v0.9.0): much faster, held boost up to 350 "
-                  "km/h, rings from almost everything. For fun, not for fair races. Online, the host's setting is used."))
-            settings_apply();
-        if (check("Super Sonic flight (experimental)", &g_settings.super_flight,
-                  "Off by default (experimental). Super Sonic rides off his board in a flying pose, except on "
-                  "rails, in tricks, in the spin scenes and while charging a jump. Known issue: after an air trick "
-                  "he can stay on his board until your next move; a fix is coming. Online, the host's setting is used."))
-            settings_apply();
-        ImGui::EndDisabled();
-        if (!g_settings.ring_cap_999) note("Turn on Riders Rebuilt to use these.");
-        ImGui::TreePop();
-    }
 }
 
 /* Cheats (the user, 2026-11-20: their own tab). Each is off by default and never used in online races,
@@ -837,10 +851,6 @@ void tab_audio() {
     changed |= volume("Music", &g_settings.vol_music, "The stage and menu music, and the music of the movies.");
     changed |= volume("Sound effects", &g_settings.vol_effects, "Gear, rings, tricks, attacks, menu sounds.");
     changed |= volume("Voices", &g_settings.vol_voices, "The characters' and the announcer's lines.");
-    changed |= volume("Boost sound", &g_settings.vol_boost, "The Riders Rebuilt boost sound: it rises when a boost starts, holds while you keep boosting and fades when the boost ends.");
-    if (check("Riders Rebuilt boost sound", &g_settings.boost_sound,
-              "On: your boosts play the new boost sound together with the game's own. Off: only the game's own boost sound."))
-        changed = true;
     if (changed) settings_apply();
     ImGui::Spacing();
     note("These volumes are for this device only. In online races every player keeps their own.");
@@ -856,14 +866,14 @@ void tab_cheats() {
 }
 
 void tab_mods() {
-    heading("Installed mods");
+    heading("Your mods");
     int n = mods_count();
     if (!n) note("No mods installed. See docs/MODDING.md for how to add them.");
     for (int i = 0; i < n; i++) {
-        bool on = mods_enabled(i) != 0;
+        int on = mods_enabled(i) != 0;
         char label[128];
         snprintf(label, sizeof label, "%s##mod%d", mods_title(i), i);
-        if (ImGui::Checkbox(label, &on)) {
+        if (check(label, &on, "On: this mod loads the next time the game starts.")) {
             mods_set_enabled(i, on);
             g_mods_changed = true;
         }
@@ -873,7 +883,7 @@ void tab_mods() {
 }
 
 void tab_about() {
-    heading("Sonic Riders native port");
+    heading("Riders Rebuilt");
     ImGui::Text("Version: %s", g_build_version);
 #ifdef _WIN32
     if (const char* unpacked = update_unbuilt()) {
@@ -900,13 +910,10 @@ void tab_about() {
     if (getenv("RECOMPLAUNCHER")) {  /* RecompLauncher installs the updates (no check, no banner) */
         ImGui::TextUnformatted("RecompLauncher keeps this up to date.");
     } else {
-        bool check = g_settings.update_check != 0;
-        if (ImGui::Checkbox("Check for updates at start-up", &check)) {
-            g_settings.update_check = check;
+        if (::check("Check for updates at start-up", &g_settings.update_check,
+                    "Asks GitHub once at start-up whether a newer version exists and says so at the top of the "
+                    "screen. Only the version number is downloaded."))
             settings_apply();
-        }
-        help("Asks GitHub once at start-up whether a newer version of the port exists and says so at the top of the "
-             "screen. Only the newest version number is downloaded.");
     }
 #endif
 #ifdef SR_IOS
@@ -991,6 +998,19 @@ void tab_report() {
 enum { WRAP_NONE, WRAP_BOTTOM, WRAP_TOP };
 static int g_wrap;
 
+static void online_connection_option() {
+    heading("Connection indicator");
+    {
+        int shown = !g_settings.hide_connection;
+        if (check("Show the connection in online races", &shown,
+                  "Signal bars, ping and input delay, top left. Green: smooth. Yellow: the race may slow a little. "
+                  "Red: inputs arrive late and the race slows down.")) {
+            g_settings.hide_connection = !shown;
+            settings_apply();
+        }
+    }
+}
+
 void tab_online() {
     heading("Online");
     ImGui::TextWrapped("Race with 2 to 4 players, at home or over the internet. Each device needs its own copy of the game.");
@@ -1038,6 +1058,7 @@ void tab_online() {
 #endif
     }
     ImGui::TextWrapped("The host chooses the menus; everyone votes for the track and chooses their character. Music packs are off online.");
+    online_connection_option();
 }
 
 /* Internet races: a number pad for invite codes (10 or 15 digits), the code screen, approval and input delay. */
@@ -1524,7 +1545,6 @@ constexpr float kPanelW =
 #else
     520.0f;
 #endif
-const ImVec4 kAccent(0.30f, 0.66f, 1.00f, 1.0f);  /* Sonic blue: values and the second word of the title */
 int g_focus_home = -1;    /* Home row to put the cursor on (after B from a page) */
 bool g_page_entered;      /* the page was just opened: cursor on its first item, scrolled to the top */
 
@@ -1536,18 +1556,19 @@ struct Page {
     void (*draw)();
 };
 /* indices are kept from the old tab bar (SR_TEST_MENU=<n>, L / R); Home shows them in kHomeOrder */
-const Page kPages[] = {{"Display", "Screen mode, resolution, picture options", tab_display},
-                       {"Performance", "Frame rate and speed", tab_performance},
-                       {"Controls", "Buttons, sticks and rumble", tab_controls},
-                       {"Gameplay", "Riders Rebuilt rules and helpers", tab_gameplay},
-                       {"Cheats", "Offline extras", tab_cheats},
-                       {"Mods", "Texture packs and mods", tab_mods},
-                       {"Online", "Play with others", tab_online},
+const Page kPages[] = {{"Picture", "Screen shape, fullscreen, sharpness, glow and colours", tab_display},
+                       {"Frame rate", "How many pictures a second, and the counter", tab_performance},
+                       {"Controls", "Buttons, sticks and controllers", tab_controls},
+                       {"Game rules", "Riders Rebuilt rules, Chaos Emerald, Sonic's Shoes, cheats", tab_gameplay},
+                       {"Cheats", "Offline extras", tab_cheats},  /* not on Home: folded into Game rules */
+                       {"Mods", "Turn your mods and texture packs on or off", tab_mods},
+                       {"Online", "Race with others, room chat, connection indicator", tab_online},
                        {"About", "Version and updates", tab_about},
-                       {"Audio", "Volume of music, effects, voices and the boost", tab_audio},
-                       {"Report a bug", "Save a bug report, a screenshot or an FPS drop report", tab_report}};
+                       {"Sound", "Volume of music, sound effects and voices", tab_audio},
+                       {"Report a problem", "Save a bug report, a screenshot or a frame rate report", tab_report}};
 constexpr int kNPages = (int)(sizeof kPages / sizeof kPages[0]);
-const int kHomeOrder[] = {0, 8, 1, 2, 3, 5, 6, 9, 4, 7};
+const int kHomeOrder[] = {0, 8, 1, 2, 3, 5, 6, 9, 7};
+constexpr int kNHome = (int)(sizeof kHomeOrder / sizeof kHomeOrder[0]);
 
 /* the buttons of the device in use, for the footer and the start-up tip */
 #if defined(__SWITCH__)
@@ -1570,24 +1591,9 @@ const int kHomeOrder[] = {0, 8, 1, 2, 3, 5, 6, 9, 4, 7};
 #define BTN_SKIP "Press A / Start, or Enter"
 #endif
 
-/* one full-width row of a list: label left, value right in the accent colour, a thin line under it */
+/* a Home row: label left, value right */
 bool row(const char* label, const char* value, const char* tip = nullptr, bool focus = false) {
-    const float h = ImGui::GetTextLineHeight() + 22.0f;
-    const ImVec2 p = ImGui::GetCursorScreenPos();
-    const float w = ImGui::GetContentRegionAvail().x;
-    ImGui::PushID(label);
-    if (focus) ImGui::SetKeyboardFocusHere();
-    bool hit = ImGui::Selectable("##row", false, 0, ImVec2(w, h));
-    ImGui::PopID();
-    if (tip) help(tip);
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    const float ty = p.y + (h - ImGui::GetTextLineHeight()) * 0.5f;
-    dl->AddText(ImVec2(p.x + 12.0f, ty), ImGui::GetColorU32(ImGuiCol_Text), label);
-    if (value && *value)
-        dl->AddText(ImVec2(p.x + w - 12.0f - ImGui::CalcTextSize(value).x, ty), ImGui::GetColorU32(kAccent), value);
-    dl->AddLine(ImVec2(p.x, p.y + h + 3.0f), ImVec2(p.x + w, p.y + h + 3.0f), IM_COL32(255, 255, 255, 38));
-    ImGui::Dummy(ImVec2(0, 2.0f));
-    return hit;
+    return base_row(label, value, kAccent, tip, 0, 22.0f, focus);
 }
 
 void quit_popup() {
@@ -1615,12 +1621,14 @@ void page_home() {
     char value[48];
     bool first = g_just_opened || g_page_entered;
     if (row("Resume", BTN_BACK, "Close this menu and go back to the game.", first && g_focus_home < 0)) close_menu();
-    for (int k = 0; k < kNPages; k++) {
+    for (int k = 0; k < kNHome; k++) {
         const int i = kHomeOrder[k];
         value[0] = 0;
         if (i == 0) snprintf(value, sizeof value, "%s", g_settings.screen == SCREEN_4_3 ? "4:3" : "Fit to screen");
         else if (i == 8) snprintf(value, sizeof value, "%d%%", g_settings.vol_master);
         else if (i == 5) snprintf(value, sizeof value, "%d", mods_count());
+        else if (i == 3) snprintf(value, sizeof value, "%s", g_settings.ring_cap_999 ? "Riders Rebuilt" : "Original");
+        else if (i == 1) snprintf(value, sizeof value, "%s", g_settings.framerate == FR_30 ? "30 fps" : g_settings.pc_fps > 0 ? "smoother" : g_settings.pc_fps < 0 ? "unlimited" : "60 fps");
         if (row(kPages[i].name, value[0] ? value : ">", kPages[i].about, g_focus_home == i)) {
             g_select_tab = i;  /* opened at the start of the next frame (settings_window) */
         }
@@ -1706,18 +1714,21 @@ void settings_window() {
         if (g_page < 0) {
             ImGui::TextColored(kAccent, "Menu");
         } else {
+            ImGui::PushItemFlag(ImGuiItemFlags_NoNavDefaultFocus, true);  /* a page opens with the cursor on its first option */
             if (ImGui::SmallButton("< Back")) {
                 g_focus_home = g_page;
                 g_page = -1;
             }
+            ImGui::PopItemFlag();
             ImGui::SameLine();
             ImGui::TextColored(kAccent, "%s", kPages[g_page].name);
         }
         ImGui::Separator();
         /* ---- the list ---- */
-        const float foot = ImGui::GetTextLineHeightWithSpacing() * 4.0f + 14.0f;
+        const float foot = ImGui::GetTextLineHeightWithSpacing() * 5.0f + 14.0f;
         g_help_next = nullptr;
         ImGui::BeginChild("page", ImVec2(0, -foot), ImGuiChildFlags_NavFlattened);
+        ImGuiWindow* const list = ImGui::GetCurrentWindow();
         ImGui::SetWindowFontScale(1.08f);
         if (g_page < 0) page_home();
         else {
@@ -1726,7 +1737,14 @@ void settings_window() {
                 ImGui::SetScrollY(0.0f);
                 /* cursor on the page's first item that can take it (pages start with headings and labels, which a
                  * plain focus request would be lost on) */
-                ImGui::NavInitWindow(ImGui::GetCurrentWindow(), true);
+                {
+                    /* NavInitWindow wants the window that has the cursor (it asserts otherwise: a page opened
+                     * straight at start-up crashed test builds). The panel and this list are one navigation area. */
+                    ImGuiContext& g = *GImGui;
+                    ImGuiWindow* here = ImGui::GetCurrentWindow();
+                    if (!g.NavWindow || g.NavWindow->RootWindow != here->RootWindow) ImGui::FocusWindow(here);
+                    if (g.NavWindow) ImGui::NavInitWindow(g.NavWindow, true);
+                }
                 settle = 3;
             }
             kPages[g_page].draw();
@@ -1741,7 +1759,7 @@ void settings_window() {
         ImGui::EndChild();
         /* ---- the selected item's explanation, then the buttons ---- */
         ImGui::Separator();
-        ImGui::BeginChild("help", ImVec2(0, ImGui::GetTextLineHeightWithSpacing() * 3.0f), 0, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoNav);
+        ImGui::BeginChild("help", ImVec2(0, ImGui::GetTextLineHeightWithSpacing() * 4.0f), 0, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoNav);
         ImGui::PushStyleColor(ImGuiCol_Text, kNote);
         ImGui::SetWindowFontScale(0.88f);
         ImGui::TextWrapped("%s", g_help_next ? g_help_next : "");
@@ -1762,6 +1780,7 @@ void settings_window() {
             ImGui::TextUnformatted("Page");
         }
         g_just_opened = false;
+        g_popup_shown = ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId);
         /* up from the first item goes to the last and down from the last to the first (user, 2026-12-10) */
         /* ImGui's own wrapping looks at this window's size, but the list scrolls inside a child: the cursor left
          * the visible rows without scrolling. Done here: an up / down press that found nothing further is sent
@@ -1774,6 +1793,10 @@ void settings_window() {
                 ImRect r = g.NavWindow->NavRectRel[ImGuiNavLayer_Main];
                 r.Min.y = r.Max.y = g.NavMoveDir == ImGuiDir_Up ? 100000.0f : -100000.0f;
                 g.NavWindow->NavRectRel[ImGuiNavLayer_Main] = r;
+                /* with the cursor on the Back button (outside the list) only the list's visible rows count, so the
+                 * list is scrolled to its end / start first: the repeated press, a frame later, finds the real
+                 * last / first row (user, 2026-12-10: wrapping broke on pages that scroll) */
+                ImGui::SetScrollY(list, g.NavMoveDir == ImGuiDir_Up ? list->ScrollMax.y : 0.0f);
                 ImGui::NavMoveRequestForward(g.NavMoveDir, g.NavMoveClipDir, g.NavMoveFlags | ImGuiNavMoveFlags_WrapY, g.NavMoveScrollFlags);
             }
         }
@@ -2361,7 +2384,10 @@ int overlay_menu_open(void) { return g_open || g_chat_open || online_lobby_visib
  * strip at the screen's own left edge and the rest of the picture in the 16:9 middle as before (user, 2026-12-10:
  * in Fit to screen on an ultrawide monitor the panel floated inside the middle). 0 = no panel in the picture. */
 int overlay_left_panel(void) {
-    return (g_open || g_front_open) && !online_lobby_visible() && !online_loading() && !tip_phase() ? (int)kPanelW : 0;
+    if (!((g_open || g_front_open) && !online_lobby_visible() && !online_loading() && !tip_phase())) return 0;
+    /* with a dialog open the whole picture is drawn from the left edge, so the dialog is not cut in two between the
+     * strip and the middle (user, 2026-12-10: the quit confirmation on an ultrawide screen) */
+    return g_popup_shown ? OVERLAY_W : (int)kPanelW;
 }
 /* the start-up tip is a black screen: the backend blacks out the screen outside the 16:9 middle too */
 int overlay_covers_screen(void) { return tip_phase() != 0; }
@@ -2372,9 +2398,13 @@ void overlay_from_screen(float x, float y, float w, float h, float* ox, float* o
     if (vh > h) { vh = h; vw = h * 16.0f / 9.0f; }
     if (vw < 1.0f) vw = 1.0f;
     if (vh < 1.0f) vh = 1.0f;
+    if (h < 1.0f) h = 1.0f;
     const float scale = (float)OVERLAY_W / vw, left = (float)overlay_left_panel();
+    /* the panel strip: the screen's full height, from the left edge (user, 2026-12-10: "always the full top and
+     * bottom of the left side", also in a 4:3 window) */
+    const float strip = (float)OVERLAY_H / h;
+    if (left > 0.0f && x * strip < left) { *ox = x * strip; *oy = y * strip; return; }
     *oy = (y - (h - vh) * 0.5f) * (float)OVERLAY_H / vh;
-    if (left > 0.0f && x * scale < left) { *ox = x * scale; return; }
     *ox = (x - (w - vw) * 0.5f) * scale;
     if (left > 0.0f && *ox < left) *ox = left;  /* the middle's copy of the strip is not drawn */
 }
@@ -2593,9 +2623,9 @@ int overlay_input(unsigned held) {
     }
     if (!g_quit_popup && g_page >= 0) {  /* L / R: the next page, in Home's order */
         int at = 0;
-        for (int k = 0; k < kNPages; k++) if (kHomeOrder[k] == g_page) at = k;
-        if (pressed & OV_TAB_L) g_select_tab = kHomeOrder[(at + kNPages - 1) % kNPages];
-        if (pressed & OV_TAB_R) g_select_tab = kHomeOrder[(at + 1) % kNPages];
+        for (int k = 0; k < kNHome; k++) if (kHomeOrder[k] == g_page) at = k;
+        if (pressed & OV_TAB_L) g_select_tab = kHomeOrder[(at + kNHome - 1) % kNHome];
+        if (pressed & OV_TAB_R) g_select_tab = kHomeOrder[(at + 1) % kNHome];
     }
     feed(ImGuiKey_GamepadDpadUp, held, changed, OV_UP);
     feed(ImGuiKey_GamepadDpadDown, held, changed, OV_DOWN);

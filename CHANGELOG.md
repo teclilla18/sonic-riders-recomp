@@ -2,9 +2,8 @@
 
 ## Unreleased
 
-- New menu: the Riders Rebuilt menu (hold F1, Back / View, or Minus) is now a see-through panel on the left, so the game stays visible. Home lists the pages; A opens one, B goes back, L / R step through the pages. The selected option's explanation shows at the bottom, with the buttons of your device.
-- Volume controls: Master, Music, Sound effects, Voices and Boost sound, in the menu under Audio. They only change your own device; in online races every player keeps their own.
-- New boost sound, played together with the game's own: it rises in pitch when a boost starts, holds its highest pitch for as long as you keep boosting, and fades out quickly when the boost ends. It has its own volume and an on/off option.
+- New menu: the Riders Rebuilt menu (hold F1, Back / View, or Minus) is now a see-through panel on the left, so the game stays visible. Home lists the pages (Picture, Sound, Frame rate, Controls, Game rules, Mods, Online, Report a problem, About); A opens one, B goes back, L / R step through the pages. Every option is one row with its state at the right, and the selected option's explanation shows at the bottom, with the buttons of your device. The panel always fills the left side of the screen from top to bottom.
+- Volume controls: Master, Music, Sound effects and Voices, in the menu under Sound. They only change your own device; in online races every player keeps their own.
 - Online with 3 or 4 players: another player's red blinking empty-air warning no longer shows on your screen.
 - A tip screen at start-up (offline) says how to open the menu on your device. After 3 seconds A or START closes it; it closes by itself after 15 seconds.
 - The menu has its own Report a bug page (bug report, screenshot, FPS drop reports), and on screens wider than 16:9 the menu sits at the screen's left edge. Up from the first item goes to the last, and down from the last to the first.
@@ -16,11 +15,12 @@
 - Running Sonic: his own jump, fall and aerial boost poses in the air, and a short landing when he touches down.
 - Sonic's Shoes drift follows the triggers: it starts on any L or R press, keeps its side for the whole drift, and a quick second press continues it. New option: F1 > Sonic's Shoes > Custom Drift Animation.
 - Shadow's Shoes: skating that changes with speed, the same start stance as Sonic's Shoes, smooth air tricks, closed fists while boosting, small flames under the shoes while skating, and the stock ankle cuffs no longer cover the Air Shoes.
-- Super Shadow: his Player Entry card shows him skating on his default skates with the gold fur, and his air tricks are the same as Shadow's on his skates.
+- Super Shadow: his Player Entry card is Shadow's own skating card with the gold fur, and his air tricks move from pose to pose like Shadow's on his skates.
+- A boost that passes through a rival (Sonic's Shoes, Shadow's Shoes, Super Shadow with flight) slows the rival at once.
 - One shared boost effect for Sonic's Shoes (blue), Super Sonic and Super Shadow (gold) and Shadow's Shoes (red and orange), when the local effect file is present; without it the earlier auras are used.
 - Both Shoes show the skate gear's own animation in turbulence and in a tornado (L and R together), and take the start stance in an air pit.
 - Riders Rebuilt mode: holding A to charge a jump keeps your speed for 0.45 seconds (was 0.75).
-- Hold to boost takes more air at higher levels: 15% more at level 2, 18% at level 3, 25% at levels 4 and 5.
+- Hold to boost takes more air at higher levels: 25% more at level 2, 28% at level 3, 35% at levels 4 and 5.
 - PC, more than 60 pictures a second: quills and shoes no longer split or tear during fast animations, and menus no longer flicker.
 
 - Fix fragmented Air Shoe exports and keep Shadow’s replacement footwear aligned with his body in ultrawide Player Entry.
