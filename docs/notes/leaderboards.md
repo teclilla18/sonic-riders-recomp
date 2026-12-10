@@ -12,7 +12,8 @@ Status (2026-12-10): server deployed (Worker), page live. **Game side implemente
 - Accounts: two opt-ins on the user, both off at the start: `lbPublic` (show me on the leaderboards) and
   `lbDiscord` (post my personal bests in Discord; needs the first one). Changed through `/acct/settings`.
   Deleting the account also deletes all leaderboard data.
-- Website (branch `claude/leaderboards-site`, not live): `leaderboards.html` + `assets/js/leaderboards.js`.
+- Website (gh-pages, live): `leaderboards.html` + `assets/js/leaderboards.js`. Version v0.13.7 is approved on the
+  live server; no real player upload or Discord post has been seen yet.
 - Local test server: `node server/race-room/dev_server.mjs 8787 --seed` runs the whole Worker in Node, in
   memory, with the test sign-in on and three example riders. Open a locally served page with
   `?api=http://127.0.0.1:8787`.
