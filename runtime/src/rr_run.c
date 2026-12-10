@@ -279,6 +279,7 @@ static int rr_dev_switch(void) {
 int shoes_racer_on(uint32_t racer);  /* shoes_gear.c */
 int shoes_race_started(void);
 int shoes_countdown_active(void);
+int shoes_refuelling(uint32_t racer);  /* rr_anim.c */
 
 /* ---- the pose being built: world rotations / positions in model space, parents first ---- */
 typedef struct {
@@ -1404,7 +1405,7 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
     uint32_t rstate = sk->menu ? 5u : ld8(sk->racer + R_STATE), anim = sk->menu ? 0u : ld32(sk->racer + R_ANIM);
     int shoes = shoes_racer_on(sk->racer);
     int authored = shoes && !sk->menu && !netplay_in_session();
-    int countdown = authored && shoes_countdown_active();
+    int countdown = authored && (shoes_countdown_active() || shoes_refuelling(sk->racer));  /* air pit: same stance */
     float old_start = st->authored_start;
     if (countdown) {
         st->authored_start = fminf(1.0f, old_start + (float)dsteps / 18.0f);
@@ -1422,8 +1423,11 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
                countdown, st->authored_start);
     /* Match the auto-spin state/flag check, including stages that use state 0. */
     int on_skate_course = shoes && !sk->menu && (rstate == 18 || racer_on_auto_trail(sk->racer));
+    /* every state past the ordinary ground run, jump and fall shows the skate gear's own animation: ramp tricks
+     * (8-13), and turbulence, hits and the rest (14 and up; user, 2026-12-10: turbulence like the jumps). 25 = on
+     * foot out of air stays the run. */
     int native_skate_pose = on_skate_course ||
-                            (shoes && !sk->menu && ((rstate >= 8 && rstate <= 13) || rstate == 15));
+                            (shoes && !sk->menu && ((rstate >= 8 && rstate <= 13) || (rstate >= 14 && rstate != 25)));
     if (!st->scene_known) {  /* the race scene opens on animation 86 (the intro scene does not) [likely] */
         st->race_scene = anim == 86;
         st->scene_known = 1;

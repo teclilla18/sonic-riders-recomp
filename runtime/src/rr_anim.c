@@ -652,7 +652,9 @@ static int air_category(const RrSkel* sk, AirHist* h, uint32_t step, int reset) 
     }
     if (flags & 0x1000u) return CAT_NATIVE;  /* jump charge (hold A) */
     if (flags & 0x400u) return air_clip[AIR_BOOST].frames ? CAT_BOOST : CAT_NATIVE;
-    if ((flags & 3u) && air_triggers(racer)) return air_clip[AIR_BRAKE].frames ? CAT_BRAKE : CAT_NATIVE;
+    /* a real drift (L or R held): the game's own skate drift, blended in and out like every native state
+     * (user, 2026-12-10) */
+    if ((flags & 3u) && air_triggers(racer)) return CAT_NATIVE;
     if (h->cat == CAT_BOOST || h->cat == CAT_BRAKE) return air_clip[AIR_RELEASE].frames ? CAT_RELEASE : CAT_RIDE;
     if (h->cat == CAT_RELEASE && (step - h->start) * air_clip[AIR_RELEASE].fps / 60.0f < air_clip[AIR_RELEASE].frames)
         return CAT_RELEASE;
@@ -706,8 +708,10 @@ static void air_pose(const RrSkel* sk, Pose* pose) {
      * by ~85; the modern dash comes in from ~75 and is the whole pose from ~130 km/h (cruising is 120-165). The
      * loops share one stride phase (tools/align_shadow_skate.py), so the legs stay matched while the weights move,
      * both ways. Player Entry shows the modern dash alone. */
-    float run_target = air_clip[AIR_RUN].frames ? fminf(fmaxf((85.0f - kmh) / 45.0f, 0.0f), 1.0f) : 0.0f;
-    float modern_target = air_clip[AIR_MODERN].frames ? fminf(fmaxf((kmh - 75.0f) / 55.0f, 0.0f), 1.0f) : 0.0f;
+    /* The SA2-style run-up is not used any more: at the slow start before the line its side-to-side push read as a
+     * wobble, at any cadence (user, twice). He pushes off in the SA2-style dash and is in the modern dash by 85. */
+    float run_target = 0.0f;
+    float modern_target = air_clip[AIR_MODERN].frames ? fminf(fmaxf((kmh - 30.0f) / 55.0f, 0.0f), 1.0f) : 0.0f;
     modern_target = modern_target * modern_target * (3.0f - 2.0f * modern_target);
     if (mode) { run_target = 0.0f; modern_target = air_clip[AIR_MODERN].frames ? 1.0f : 0.0f; }
     if (reset) { h->side = side; h->run = run_target; h->modern = modern_target; h->stride = 0; h->boost_phase = 0; }
@@ -718,7 +722,7 @@ static void air_pose(const RrSkel* sk, Pose* pose) {
     }
     float w_modern = h->modern, w_run = (1.0f - w_modern) * h->run;
     /* stride rate grows a little, exponentially, with speed (slower when slow), 0.55x .. 1.35x */
-    float rate = fminf(fmaxf(expf(0.55f * (kmh - 160.0f) / 100.0f), 0.55f), 1.35f);
+    float rate = fminf(fmaxf(expf(0.55f * (kmh - 160.0f) / 100.0f), 0.80f), 1.35f);
     /* the run-up after GO keeps a brisk running cadence of its own: at the skating rate for 0-60 km/h (0.55x) the
      * run clip read as a slow side-to-side wobble (user, 2026-12-09) */
     rate += (fminf(1.0f + kmh / 300.0f, 1.2f) - rate) * w_run;
@@ -819,7 +823,9 @@ static void air_pose(const RrSkel* sk, Pose* pose) {
         }
         case CAT_BOOST: {
             air_sample(target, AIR_BOOST, i, air_loop_position(AIR_BOOST, h->boost_phase));
-            int dir = h->side < 0 ? AIR_LEFT : AIR_RIGHT;
+            /* stick left shows the clip that looks and leans left in the game: the source's "Right" (user,
+             * 2026-12-10: holding left he looked right, and the other way round) */
+            int dir = h->side < 0 ? AIR_RIGHT : AIR_LEFT;
             if (air_clip[dir].frames && fabsf(h->side) > 0.001f) {
                 air_sample(b, dir, i, air_loop_position(dir, h->boost_phase));
                 rr_q_slerp(target, target, b, fabsf(h->side));
@@ -963,9 +969,11 @@ static void sonic_clip_pose(const RrSkel* sk, Pose* pose) {
     w_dash = w_dash * w_dash * (3.0f - 2.0f * w_dash);
     if (!air_clip[S_WALK].frames) w_run = 1.0f;
     /* the stride follows the real speed: slow steps walking, quicker running, quickest in the dash */
-    float rate = 0.55f + fminf(k, 30.0f) / 30.0f * 0.45f + fminf(fmaxf(k - 30.0f, 0.0f), 150.0f) / 150.0f * 0.55f;
-    rate += (1.25f - rate) * h->boost;
-    if (card) rate = 1.0f;  /* the clip at its own speed */
+    /* (user, 2026-12-10: at the clips' own speed he ran in slow motion and the legs ignored the speed). The clip
+     * is one stride pair in 1.33 s; his legs turn over about 1.3x a second walking and about 4x at full speed. */
+    float rate = fminf(0.9f + k / 55.0f, 3.3f);
+    rate += (3.4f - rate) * h->boost;
+    if (card) rate = 2.7f;  /* the card shows him at full speed */
     float period = (float)(air_clip[S_RUN].frames > 1 ? air_clip[S_RUN].frames - 1 : 1);
     h->stride = fmodf(h->stride + (float)dsteps * rate / period, 1.0f);
     if (air_clip[S_IDLE].frames > 1)
@@ -1074,6 +1082,26 @@ static void sonic_clip_pose(const RrSkel* sk, Pose* pose) {
  * Both riders use the same 71-node rig layout, so Sonic's authored corrections (model-space turns of the rest pose)
  * are applied to Shadow's own rest pose: each tracked joint turns about Shadow's own joint, the hips also take the
  * authored drop. Render only. Blends in over 18 steps of the countdown and out over 14 after GO. */
+/* In an air pit (user, 2026-12-10): Sonic's and Shadow's Shoes wait in their start stance while the air is refilled
+ * and leave it when they drive out. The pit has no known state id, so it is read from what it does: the air value
+ * rises step after step while the racer is slow. Render only; called from both riders' pose code. */
+int shoes_refuelling(uint32_t racer) {
+    static struct { uint32_t step, air; int score; } h[RR_RACERS];
+    int ri = racer_index(racer);
+    if (ri < 0 || ri >= RR_RACERS || !shoes_race_started()) return 0;
+    uint32_t step = ld32(STEP_COUNTER), air = ld32(racer + 0x984u);
+    if (step != h[ri].step) {
+        if (step - h[ri].step > 12) h[ri].score = 0;
+        else h[ri].score += (int32_t)(air - h[ri].air) > 0 ? 1 : -1;
+        if (h[ri].score < 0) h[ri].score = 0;
+        if (h[ri].score > 10) h[ri].score = 10;
+        h[ri].step = step;
+        h[ri].air = air;
+    }
+    float kmh = fabsf((float)ldf32(racer + 0xAACu)) * 216.0f;
+    return h[ri].score >= 5 && kmh < 90.0f;
+}
+
 static void shadow_start_pose(const RrSkel* sk, Pose* pose) {
     (void)rr_mot_sonic_start;
     if (sk->menu || sk->n != SKATE_NODES || sk->index < 0 || sk->index >= RR_RACERS) return;
@@ -1086,7 +1114,8 @@ static void shadow_start_pose(const RrSkel* sk, Pose* pose) {
     uint32_t step = ld32(STEP_COUNTER), d = step - last[sk->index];
     last[sk->index] = step;
     if (d > 12) { d = 0; *w = 0.0f; }
-    if (shoes_countdown_active() && ld8(sk->racer + 0x1034u) == 1) *w = fminf(1.0f, *w + (float)d / 18.0f);
+    if ((shoes_countdown_active() && ld8(sk->racer + 0x1034u) == 1) || shoes_refuelling(sk->racer))
+        *w = fminf(1.0f, *w + (float)d / 18.0f);
     else if (shoes_race_started()) *w = fmaxf(0.0f, *w - (float)d / 14.0f);
     else *w = 0.0f;
     if (*w <= 0.0f) return;
@@ -1146,7 +1175,10 @@ void rr_anim_native_feet_begin(uint32_t obj) {
     air_shoe_mesh_slot = rigid + 19 * 0x24u;
     memcpy(air_shoe_mesh_saved, mem_phys(air_shoe_mesh_slot), sizeof air_shoe_mesh_saved);
     memcpy(mem_phys(air_shoe_mesh_slot), mem_phys(rigid + 21 * 0x24u), sizeof air_shoe_mesh_saved);
-    st32(sub + 4, 20);
+    /* SR_SHADOW_CALVES=0 (test): drop the two calf sets as well (the stock cuffs sit on them) */
+    static int calves = -1;
+    if (calves < 0) { const char* e = getenv("SR_SHADOW_CALVES"); calves = !e || atoi(e) != 0; }
+    st32(sub + 4, calves ? 20 : 18);
     st32(sub + 0x18u, 3);
 }
 
@@ -1190,7 +1222,15 @@ static void build_pose(int ri) {
         memcpy(sk.game[i], g_gw[i], sizeof(Mtx));
     }
     if (super_shadow_racer(sk.racer) || shadow_shoes_racer(sk.racer)) {
-        int skates = skate_pose(&sk, n, &g_pose);
+        /* Shadow's Shoes are a skate gear: the game already plays his skate animations, so its own pose is used
+         * as it is (as Sonic's Shoes do for ramp tricks). The baked copy of those animations (skate_pose) is for
+         * Super Shadow on the Chaos Emerald; resampled, the tricks looked like a slideshow (user, 2026-12-10).
+         * SR_SHADOW_BAKEDPOSE=1 = the baked copy again (comparison). */
+        static int baked = -1;
+        if (baked < 0) baked = getenv("SR_SHADOW_BAKEDPOSE") != NULL;
+        int own_pose = !baked && shadow_shoes_racer(sk.racer) && n == SKATE_NODES &&
+                       skeleton_signature(&g_nodes) == SKATE_SIGNATURE;
+        int skates = own_pose ? 1 : skate_pose(&sk, n, &g_pose);
         if (skates && shadow_shoes_racer(sk.racer)) { air_pose(&sk, &g_pose); shadow_start_pose(&sk, &g_pose); }
         if (super_shadow_racer(sk.racer)) rr_shadow_flight_apply(&sk, &g_pose);
         /* parts the game hides this frame (spare hand shapes, the small sphere) stay hidden on skates and in flight */

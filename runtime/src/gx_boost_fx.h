@@ -200,7 +200,9 @@ static int boost_fx_draw(const uint32_t* transform, uint32_t step, unsigned race
                     float p[3] = {s[0] * scale[0], s[1] * scale[1], s[2] * scale[2]};
                     fx_apply(p, elem, p);
                     fx_apply(p, emitter, p);
-                    for (int a = 0; a < 3; a++) p[a] += L[9 + a];
+                    /* the start burst sits on the body, not ahead of it (user, 2026-12-10): its own forward
+                     * offsets (up to 3 units for the ring) are left out */
+                    for (int a = 0; a < (impact ? 2 : 3); a++) p[a] += L[9 + a];
                     fx_apply(p, root, p);
                     f->idx[f->nidx++] = f->nverts;
                     GxVertex* o = &f->verts[f->nverts++];
@@ -209,7 +211,7 @@ static int boost_fx_draw(const uint32_t* transform, uint32_t step, unsigned race
                      * him (user screenshots, 2026-12-10: turned the other way the cap sat at his back). */
                     o->pos[0] = P->pos[0] + P->scale * (p[0] + L[78]);
                     o->pos[1] = P->pos[1] + P->scale * (p[1] + L[79]);
-                    o->pos[2] = P->pos[2] + P->scale * (p[2] + L[80]);
+                    o->pos[2] = P->pos[2] + P->scale * (p[2] + (impact ? 0.45f : L[80]));
                     o->nrm[1] = 1.0f;
                     o->tex[0][0] = s[3] * L[31] + L[33];
                     o->tex[0][1] = s[4] * L[32] + L[34];

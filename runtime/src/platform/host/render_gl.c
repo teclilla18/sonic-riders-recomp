@@ -967,7 +967,9 @@ static void ip_match(const GxFrame* a, const IpInfo* ia, const GxFrame* b, const
                 if (d2 > 0) moved = 1;
             }
             float diag2 = (hi[0] - lo[0]) * (hi[0] - lo[0]) + (hi[1] - lo[1]) * (hi[1] - lo[1]) + (hi[2] - lo[2]) * (hi[2] - lo[2]);
-            if (!bad && moved && far2 <= 0.0625f * diag2)
+            /* up to 60% of the mesh's size in one game picture: a fast run moves the quills a lot, and frames
+             * that failed a tighter limit flickered apart for one picture (user, 2026-12-10) */
+            if (!bad && moved && far2 <= 0.36f * diag2)
                 for (uint32_t k = 0; k < db->count; k++) {
                     uint32_t va = a->idx[da->first + k], vb = b->idx[db->first + k];
                     if (g_ip_vmark[vb]) continue;
