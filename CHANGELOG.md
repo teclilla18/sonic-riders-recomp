@@ -8,6 +8,7 @@
 - Custom Music is not used in online races: every player hears the game's own music there, so all games stay in step.
 
 - New menu: the Riders Rebuilt menu (hold F1, Back / View, or Minus) is now a see-through panel on the left, so the game stays visible. Home lists the pages (Picture, Sound, Frame rate, Controls, Game rules, Mods, Online, Report a problem, About); A opens one, B goes back, L / R step through the pages. Every option is one row with its state at the right, and the selected option's explanation shows at the bottom, with the buttons of your device. The panel always fills the left side of the screen from top to bottom. Quit Game asks for confirmation inside the panel. The game's X button (the GameCube X, wherever it is on your controller or keyboard) is a shortcut to it from any page, shown with the other buttons at the bottom.
+- PC and Android: every connected controller can open and use the menu, not only the first one.
 - Volume controls: Master, Music, Sound effects and Voices, in the menu under Sound. They only change your own device; in online races every player keeps their own.
 - Online with 3 or 4 players: another player's red blinking empty-air warning no longer shows on your screen.
 - A tip screen at start-up (offline) says how to open the menu on your device. After 3 seconds A or START closes it; it closes by itself after 15 seconds.
