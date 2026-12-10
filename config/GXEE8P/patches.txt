@@ -182,15 +182,16 @@ decl void rr_anim_trs(uint32_t racer, uint32_t out, uint32_t obj, uint32_t trs);
 decl void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette);
 decl void rr_anim_draw_end(void);
 decl void rr_anim_native_feet_begin(uint32_t obj);
+decl void rr_anim_race_hands(uint32_t obj, uint32_t status);
 decl void rr_anim_native_feet_end(void);
 8180FAA0 before rr_anim_trs(c->r[25], c->r[3], c->r[4], c->r[5]);
-8180FE9C before { rr_anim_draw(c->r[25], c->r[3], c->r[4]); rr_anim_native_feet_begin(c->r[3]); }
+8180FE9C before { rr_anim_draw(c->r[25], c->r[3], c->r[4]); rr_anim_native_feet_begin(c->r[3]); rr_anim_race_hands(c->r[3], c->r[5]); }
 8180FE9C after rr_anim_native_feet_end();
-8180FEB4 before { rr_anim_draw(c->r[25], c->r[3], c->r[4]); rr_anim_native_feet_begin(c->r[3]); }
+8180FEB4 before { rr_anim_draw(c->r[25], c->r[3], c->r[4]); rr_anim_native_feet_begin(c->r[3]); rr_anim_race_hands(c->r[3], c->r[5]); }
 8180FEB4 after rr_anim_native_feet_end();
 8180FF5C before rr_anim_draw_end();
 8180F1F4 before rr_anim_trs(c->r[28], c->r[3], c->r[4], c->r[5]);
-8180F60C before { rr_anim_draw(c->r[28], c->r[3], c->r[4]); rr_anim_native_feet_begin(c->r[3]); }
+8180F60C before { rr_anim_draw(c->r[28], c->r[3], c->r[4]); rr_anim_native_feet_begin(c->r[3]); rr_anim_race_hands(c->r[3], c->r[5]); }
 8180F60C after rr_anim_native_feet_end();
 8180F624 before { rr_anim_draw(c->r[28], c->r[3], c->r[4]); rr_anim_native_feet_begin(c->r[3]); }
 8180F624 after rr_anim_native_feet_end();

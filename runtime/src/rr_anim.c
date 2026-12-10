@@ -729,7 +729,11 @@ static float air_loop_position(int clip, float phase) {  /* a loop's seam sample
 /* Off (-1) until the right shape is known: a PC test (2026-12-10, SR_SHADOW_FIST=cycle) showed that giving another
  * shape joint the shown one's size hides the hand instead: the game picks the drawn shape elsewhere (as on the
  * card, through its node status list), so the race draw needs that same switch. */
-enum { AIR_FIST_SHAPE = -1 };
+/* Hand shape 3 of the six is the closed fist (PC close-up of all six, 2026-12-10: 0 grabbing, 1 flat, 2 spread,
+ * 3 fist, 4 open, 5 pointing). */
+enum { AIR_FIST_SHAPE = -1, AIR_FIST_DRAWN = 3 };
+static int air_fist_now;                   /* the pose just built wants closed fists */
+static uint32_t air_fist_object[RR_RACERS]; /* per racer: its model object while fists are wanted, else 0 */
 static uint8_t air_show[RR_MAX_NODES];  /* shape joints air_pose shows although the game hides them this frame */
 static void air_pose(const RrSkel* sk, Pose* pose) {
     if (sk->n != SKATE_NODES || !air_clips_ready()) return;
@@ -897,33 +901,10 @@ static void air_pose(const RrSkel* sk, Pose* pose) {
         rr_q_slerp(native, h->from[i], target, fade);
         memcpy(h->previous[i], native, sizeof target);
     }
-    /* Closed fists while the custom boost shows (user, 2026-12-10). Each hand has six shape joints (34-39 left,
-     * 44-49 right); the game shows one and draws the rest at zero size. The fist joint takes the shown shape's
-     * place. SR_SHADOW_FIST=<0..5> picks another shape, "cycle" steps through them (to find one), -1 = off. */
+    /* Closed fists while the custom boost shows (user, 2026-12-10): asked for here, done at the draw
+     * (rr_anim_race_hands), where the game's own list says which hand shape is drawn. */
     memset(air_show, 0, sizeof air_show);
-    if (cat == CAT_BOOST && fade > 0.5f) {
-        static int fist = -2;
-        if (fist == -2) {
-            const char* e = getenv("SR_SHADOW_FIST");
-            fist = !e ? AIR_FIST_SHAPE : !strcmp(e, "cycle") ? 99 : atoi(e);
-        }
-        int pick = fist == 99 ? (int)((step / 20u) % 6u) : fist;
-        if (fist == 99 && !mode && seat == 0 && dsteps && step % 20u == 0) rt_log("[shoes] fist test: shape %d from step %u", pick, step);
-        static const int first[2] = {34, 44};
-        for (int side = 0; side < 2 && pick >= 0 && pick < 6; side++) {
-            int shown = -1, want = first[side] + pick;
-            for (int k = 0; k < 6; k++) {
-                const float* sc = pose->s[first[side] + k];
-                if (fabsf(sc[0]) + fabsf(sc[1]) + fabsf(sc[2]) > 1e-4f) { shown = first[side] + k; break; }
-            }
-            if (shown < 0 || shown == want) continue;
-            memcpy(pose->t[want], pose->t[shown], sizeof pose->t[0]);
-            memcpy(pose->q[want], pose->q[shown], sizeof pose->q[0]);
-            memcpy(pose->s[want], pose->s[shown], sizeof pose->s[0]);
-            memset(pose->s[shown], 0, sizeof pose->s[0]);
-            air_show[want] = 1;
-        }
-    }
+    air_fist_now = !mode && cat == CAT_BOOST && fade > 0.5f;
 }
 
 
@@ -1204,6 +1185,42 @@ static uint32_t air_shoe_mesh_counts, air_shoe_rigid, air_shoe_skinned;
 static uint8_t air_shoe_saved_rigid[24 * 0x24], air_shoe_saved_skinned[4 * 0x24];
 #define AIR_SHOE_HIDDEN_SETS ((1u << 18) | (1u << 19) | (1u << 20) | (1u << 21) | (1u << 22) | (1u << 23) | (1u << 27))
 
+/* patches.txt, the racer's draw (r5 = the node status list, one word per joint, as on the card): each hand has six
+ * shape joints (34-39 left, 44-49 right); the game marks one as drawn. While Shadow's custom boost shows, the
+ * fist shape is marked instead and the list is put back after the draw (rr_anim_native_feet_end), so game memory
+ * is unchanged afterwards. SR_SHADOW_FIST=<0..5> picks the shape, "cycle" steps through them (20 steps each). */
+static uint32_t race_hands_status, race_hands_saved[16];
+void rr_anim_race_hands(uint32_t obj, uint32_t status) {
+    static int fist = -2;
+    if (fist == -2) {
+        const char* e = getenv("SR_SHADOW_FIST");
+        fist = !e ? AIR_FIST_DRAWN : !strcmp(e, "cycle") ? 99 : atoi(e);
+    }
+    race_hands_status = 0;
+    int wanted = 0;
+    for (int r = 0; r < RR_RACERS; r++) wanted |= air_fist_object[r] && air_fist_object[r] == obj;
+    if (!wanted || fist < 0 || (status & 0xC0000000u) != 0x80000000u || ld32(obj + 0x28u) != 71u) return;
+    int pick = fist == 99 ? (int)((ld32(STEP_COUNTER) / 20u) % 6u) : fist;
+    if (fist == 99) {
+        static int logged = -1;
+        if (pick != logged) { logged = pick; rt_log("[shoes] fist test: shape %d from step %u", pick, ld32(STEP_COUNTER)); }
+    }
+    static const int first[2] = {34, 44};
+    for (int k = 0; k < 16; k++) race_hands_saved[k] = ld32(status + 4u * (uint32_t)(34 + k));
+    race_hands_status = status;
+    for (int side = 0; side < 2 && pick < 6; side++) {
+        uint32_t w0 = ld32(status + 4u * (uint32_t)first[side]), w1 = ld32(status + 4u * (uint32_t)(first[side] + 1));
+        uint32_t w2 = ld32(status + 4u * (uint32_t)(first[side] + 2));
+        uint32_t hide_word = (w0 == w1 || w0 == w2) ? w0 : w1, show_word = hide_word;
+        for (int k = 0; k < 6; k++) {
+            uint32_t w = ld32(status + 4u * (uint32_t)(first[side] + k));
+            if (w != hide_word) show_word = w;
+        }
+        if (show_word == hide_word) continue;
+        for (int k = 0; k < 6; k++) st32(status + 4u * (uint32_t)(first[side] + k), k == pick ? show_word : hide_word);
+    }
+}
+
 void rr_anim_native_feet_begin(uint32_t obj) {
     if (!air_shoe_show || obj != air_shoe_object || ld32(obj + 0x38u) != 3) return;
     uint32_t sub = ld32(obj + 0x3Cu);
@@ -1258,6 +1275,10 @@ void rr_anim_native_feet_begin(uint32_t obj) {
 }
 
 void rr_anim_native_feet_end(void) {
+    if (race_hands_status) {
+        for (int k = 0; k < 16; k++) st32(race_hands_status + 4u * (uint32_t)(34 + k), race_hands_saved[k]);
+        race_hands_status = 0;
+    }
     if (!air_shoe_mesh_counts) return;
     memcpy(mem_phys(air_shoe_rigid), air_shoe_saved_rigid, sizeof air_shoe_saved_rigid);
     memcpy(mem_phys(air_shoe_skinned), air_shoe_saved_skinned, sizeof air_shoe_saved_skinned);
@@ -1310,6 +1331,7 @@ static void build_pose(int ri) {
                        (shadow_shoes_racer(sk.racer) || (super_shadow_racer(sk.racer) && ld8(sk.racer + 0xBEu) == 1));
         int skates = own_pose ? 1 : skate_pose(&sk, n, &g_pose);
         if (skates && shadow_shoes_racer(sk.racer)) { air_pose(&sk, &g_pose); shadow_start_pose(&sk, &g_pose); }
+        if (ri >= 0 && ri < RR_RACERS) air_fist_object[ri] = skates && shadow_shoes_racer(sk.racer) && air_fist_now ? g_cap[ri].obj : 0;
         if (super_shadow_racer(sk.racer)) rr_shadow_flight_apply(&sk, &g_pose);
         /* parts the game hides this frame (spare hand shapes, the small sphere) stay hidden on skates and in flight */
         if (skates)
