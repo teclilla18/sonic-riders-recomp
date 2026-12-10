@@ -103,11 +103,15 @@ uint32_t shadow_shoes_gear_record(void) {
 /* once a presented frame after the REL is linked: the shoes are owned from the start (in memory) */
 static volatile unsigned g_frames;
 void shoes_attack_trace(void);
+int shadow_skate_model(void);  /* game_mods.c */
 void shoes_gear_frame(void) {
     g_frames++;
     shoes_attack_trace();
     if (g_shoes < 0) return;
-    uint32_t allowed = netplay_in_session() || netplay_no_cpus() ? 0 : 1u << GAME_CHAR_SHADOW;
+    /* Online too since NET_COMPAT 21: both Shoes are ordinary game state, the same on every machine. Everything
+     * that changes game memory for them follows only game memory and the session's fixed settings, never a local
+     * file or a local option (the skate model: shadow_skate_model; Sonic's pace: rr_run.c). */
+    uint32_t allowed = 1u << GAME_CHAR_SHADOW;
     st32(shadow_shoes_gear_record(), allowed);
     uint32_t shadow_status = GAME_GEAR_STATUS + (uint32_t)g_shadow_flag;
     if (!(ld8(shadow_status) & 1)) st8(shadow_status, ld8(shadow_status) | 1);
@@ -122,8 +126,7 @@ int shoes_racer_on(uint32_t racer) {
 
 int shadow_shoes_racer(uint32_t racer) {
     return g_shadow_shoes >= 0 && ld8(racer + GAME_RACER_GEAR) == g_shadow_shoes &&
-           ld8(racer + GAME_RACER_CHARACTER) == GAME_CHAR_SHADOW &&
-           !netplay_in_session() && !netplay_no_cpus();
+           ld8(racer + GAME_RACER_CHARACTER) == GAME_CHAR_SHADOW;
 }
 
 enum {
@@ -156,7 +159,7 @@ int shoes_countdown_active(void) { return shoes_start_phase() == 2; }
 int shoes_race_started(void) { return shoes_start_phase() >= 3; }
 
 static int shoes_local_racer(uint32_t racer) {
-    return (shoes_racer_on(racer) || shadow_shoes_racer(racer)) && !netplay_in_session();
+    return shoes_racer_on(racer) || shadow_shoes_racer(racer);
 }
 
 /* Read the added Power bit only at obstacle checks. The racer's stored class stays Speed. */
@@ -268,7 +271,7 @@ void shoes_path(Cpu* cpu) {
     int flag = (s[b + 2] - '0') * 10 + (s[b + 3] - '0');
     if (flag == g_shadow_flag && (s[b + 1] == 'D' || s[b + 1] == 'd')) {
         shadow_skates_prepare(cpu);
-        st8(name + (uint32_t)b + 2, shadow_skates_ready() ? '7' : '0');
+        st8(name + (uint32_t)b + 2, shadow_skate_model() ? '7' : '0');
         st8(name + (uint32_t)b + 3, '0');
         return;
     }

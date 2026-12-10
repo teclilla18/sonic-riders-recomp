@@ -18,8 +18,15 @@ static uint32_t g_emerald_mask;
 static int g_shadow_allowed_by_disc;
 static int g_shadow_default_model = -1;
 
+/* Super Shadow is allowed online too since NET_COMPAT 21 (the name is kept: every caller asks "may he be used") */
 static int super_shadow_offline(void) {
-    return !netplay_in_session() && !netplay_no_cpus();
+    return 1;
+}
+/* Which Shadow model the game loads for the skates: his skate model when the local skate motions are there. In an
+ * online session it is always the skate model, so the choice never depends on a file one player may not have
+ * (game memory must match on every machine). */
+int shadow_skate_model(void) {
+    return netplay_in_session() || shadow_skates_ready();
 }
 
 int super_shadow_racer(uint32_t racer) {
@@ -58,7 +65,7 @@ void super_shadow_path(Cpu* cpu) {
     }
     /* his own skates model when the skate motions are ready (rr_anim.c), else the board model with the board hidden */
     shadow_skates_prepare(cpu);
-    const char model = shadow_skates_ready() ? '7' : '0';
+    const char model = shadow_skate_model() ? '7' : '0';
     st8(name + 2, (uint8_t)model);
     st8(name + 3, '0');
 }

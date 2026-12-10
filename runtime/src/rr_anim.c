@@ -269,7 +269,7 @@ static void hide_shadow_board(Pose* pose, int nodes) {
 /* Super Sonic on the Chaos Emerald: his own native pose, only the boost aura is drawn (gold) */
 static int aura_only(uint32_t racer) {
     return ld8(racer + GAME_RACER_CHARACTER) == GAME_CHAR_SUPER_SONIC &&
-           ld8(racer + GAME_RACER_GEAR) == GAME_GEAR_CHAOS_EMERALD && !netplay_in_session();
+           ld8(racer + GAME_RACER_GEAR) == GAME_GEAR_CHAOS_EMERALD;
 }
 
 static int wants(int racer) {

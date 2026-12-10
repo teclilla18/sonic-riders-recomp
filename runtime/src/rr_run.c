@@ -867,7 +867,10 @@ void rr_move_step(uint32_t racer) {
             memcpy(prev, cur, sizeof prev);
         }
     }
-    if (netplay_in_session() || ld8(racer + GAME_RACER_CHARACTER) != 0) return;  /* Sonic only, offline */
+    /* Sonic only. Online he keeps the game's own pace (accelerates by himself, like any gear): this stick pace
+     * follows a local option and a local tuning file, which game memory may not follow in a session. */
+    if (netplay_in_session() || ld8(racer + GAME_RACER_CHARACTER) != 0) return;
+    const int auto_accel = g_settings.shoes_auto_accel;
     if (shoes && !shoes_race_started()) return;
     if (ld8(racer + R_STATE) != 5 || (ld32(racer + R_FLAGS) & (F_BOOST | F_DRIFT_DASH))) return;
     int sx = (int8_t)ld8(pad + 0x18), sy = (int8_t)ld8(pad + 0x19);
@@ -880,7 +883,7 @@ void rr_move_step(uint32_t racer) {
     int steering = sx > T.move_dead || sx < -T.move_dead;
     if (triggers && steering) return;  /* give the native drift handler the entry frame too */
     const float reverse_max = 24.0f, reverse_entry = 40.0f;
-    int reverse = shoes && !g_settings.shoes_auto_accel && sy < -reverse_entry;
+    int reverse = shoes && !auto_accel && sy < -reverse_entry;
     if ((reverse && kmh <= T.move_brake) || kmh < 0.0f) {
         float target = reverse ? -reverse_max * fminf((-sy - reverse_entry) / (80.0f - reverse_entry), 1.0f) : 0.0f;
         float v = fminf(kmh + 1.0f, fmaxf(kmh - 1.0f, target));
@@ -889,7 +892,7 @@ void rr_move_step(uint32_t racer) {
         return;
     }
     int braking = sy < -40;
-    if (g_settings.shoes_auto_accel) {
+    if (auto_accel) {
         braking = triggers;
         up = braking ? 0.0f : 1.0f;
     }
@@ -910,7 +913,7 @@ void rr_move_step(uint32_t racer) {
 
 /* Native steering can turn the whole body even when the Shoes are stopped. */
 uint32_t rr_stationary_steering(uint32_t racer, uint32_t raw) {
-    if (!shoes_racer_on(racer) || netplay_in_session() || !shoes_race_started() ||
+    if (!shoes_racer_on(racer) || !shoes_race_started() ||
         ld8(racer + R_STATE) != 5 || (ld32(racer + R_FLAGS) & (F_BOOST | F_DRIFT_DASH)) ||
         !(fabsf(ldf(racer + R_SPEED)) < 1.0f / 216.0f)) return raw;
     const int dead = 25, full = 80;
@@ -1456,7 +1459,7 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
     }
     uint32_t rstate = sk->menu ? 5u : ld8(sk->racer + R_STATE), anim = sk->menu ? 0u : ld32(sk->racer + R_ANIM);
     int shoes = shoes_racer_on(sk->racer);
-    int authored = shoes && !sk->menu && !netplay_in_session();
+    int authored = shoes && !sk->menu;
     int countdown = authored && (shoes_countdown_active() || shoes_refuelling(sk->racer));  /* air pit: same stance */
     float old_start = st->authored_start;
     if (countdown) {
