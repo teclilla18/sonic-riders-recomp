@@ -6,6 +6,8 @@
 
 **[Join the public Race Room chat](https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title).** Select **Looking for a race** so other players know you’re available. Agree on an open room in chat, then select it in the game.
 
+You can also meet players on the [official Discord server](https://discord.gg/nUuvcCXcRj).
+
 Two to four people can race together on Windows, Linux / Steam Deck, Android, Nintendo Switch and Switch 2 (experimental). Each player needs v0.11.0, their own device and a working offline installation.
 
 ## Open the online lobby
@@ -22,7 +24,7 @@ Pick a name on your first visit. Online uses a separate save.
 | --- | --- |
 | Anyone | Select **Quick race** for matchmaking, or **Join** beside a race under **Open rooms**. |
 | People you met in public chat | Choose **Create a room** and tell the chat your in-game name. Other players can find your room by that name under **Open rooms**. |
-| Invited friends | Choose **Private room**. Send the room code to your friends, who select **Join with a room code**. The server-issued code keeps your network address private. |
+| Invited friends | Choose **Private room**. Send the room code to your friends, who select **Join with a room code**. The server-issued code keeps your network address away from everyone outside the room. |
 | Players on your Wi-Fi or router | Select **Home network**. One person chooses **Host a race** and the others join from **Races on your network**. |
 
 When everyone is in the room and ready, the host selects **Start race**.
@@ -60,6 +62,14 @@ On Windows, change the **Room chat** key in the launcher's **Controls** page. Yo
   (**120 rings**) and level 5 (**180 rings**). His ring magnet collects rings and trick landings award up to **30 rings**
   for X rank. **Limit Break Super Sonic** brings back held boost and the
   overpowered Super Sonic from v0.9.0.
+
+### Faster links between nearby players
+
+In an **Online** room the games also try to reach each other directly, so players who live close together don't
+send every button press through the server first (for example two players in Europe and our server in the USA).
+It happens by itself: when it works, the ping in the room drops and the game picks a shorter input delay. When a
+router or mobile data blocks it, the race simply stays on the server, as before. To do this, the players in the
+same room learn each other's internet address. Nobody outside the room does.
 
 ### Using a direct connection
 

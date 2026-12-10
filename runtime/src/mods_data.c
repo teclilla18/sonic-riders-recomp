@@ -66,6 +66,8 @@ static size_t g_npokes, g_cappokes;
 typedef struct { uint32_t a, b; } Gecko;
 static Gecko* g_gecko;
 static size_t g_ngecko, g_capgecko;
+/* time_trial.c: 1 when enabled mods change game data or code ([gear.*], [memory] or [gecko] entries). */
+int mods_data_changes(void) { return g_npokes > 0 || g_ngecko > 0; }
 
 /* original GameCube addresses inside _Main.rel (text/data from 803FBD00, then its bss) move to where this
  * port keeps the module; one offset covers both (819FF380 - 805FB080 = 81800000 - 803FBD00) */

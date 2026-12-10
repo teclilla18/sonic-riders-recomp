@@ -114,6 +114,9 @@ export class Accounts {
   migrate() {
     this.sql.exec('CREATE TABLE IF NOT EXISTS pics (user_id TEXT PRIMARY KEY, data BLOB NOT NULL, type TEXT NOT NULL, t INTEGER NOT NULL)');
     try { this.sql.exec('ALTER TABLE users ADD COLUMN pic INTEGER NOT NULL DEFAULT 0'); } catch { /* already there */ }
+    // Time-trial leaderboards: both opt-ins start off (show me on the boards; post my personal bests in Discord).
+    try { this.sql.exec('ALTER TABLE users ADD COLUMN lb_public INTEGER NOT NULL DEFAULT 0'); } catch { /* already there */ }
+    try { this.sql.exec('ALTER TABLE users ADD COLUMN lb_discord INTEGER NOT NULL DEFAULT 0'); } catch { /* already there */ }
   }
 
   rows(query, ...args) { return [...this.sql.exec(query, ...args)]; }
@@ -147,7 +150,7 @@ export class Accounts {
 
     if (path === '/internal/whoami') {
       const user = await this.sessionUser(request);
-      return Response.json(user ? { id: user.id, username: user.username } : {});
+      return Response.json(user ? this.riderView(user) : {});
     }
     let pm;
     if (request.method === 'GET' && (pm = path.match(/^\/pic\/([0-9a-f]{24})$/))) return this.servePicture(pm[1]);
@@ -196,9 +199,13 @@ export class Accounts {
       this.sql.exec('DELETE FROM sessions WHERE user_id = ?', me.id);
       return Response.json({ ok: true });
     }
-    if (!get && path === '/settings') return Response.json(this.settings(me, body, dev));
-    if (!get && path === '/delete') return Response.json(this.deleteAccount(me, body));
-    if (!get && path === '/picture') return Response.json(this.setPicture(me, body));
+    if (!get && path === '/settings') return Response.json(await this.tellBoards(me.id, this.settings(me, body, dev)));
+    if (!get && path === '/delete') {
+      const done = this.deleteAccount(me, body);
+      await this.boards('/lb/internal/forget', { id: me.id });
+      return Response.json(done);
+    }
+    if (!get && path === '/picture') return Response.json(await this.tellBoards(me.id, this.setPicture(me, body)));
     if (!get && (m = path.match(/^\/friends\/(request|accept|decline|cancel|remove|block|unblock)$/))) {
       this.friendAction(me, m[1], body.username);
       return Response.json(this.meView(me));
@@ -494,6 +501,26 @@ export class Accounts {
     });
   }
 
+  // What the leaderboards keep about a rider: the name and picture to show, and the two opt-ins.
+  riderView(user) {
+    return { id: user.id, username: user.username, avatar: user.avatar, pic: user.pic || 0,
+      lbPublic: Boolean(user.lb_public), lbDiscord: Boolean(user.lb_public && user.lb_discord) };
+  }
+
+  // Calls the Boards object (leaderboards). A failure there never breaks the account action.
+  async boards(path, body) {
+    if (!this.env.BOARDS) return;
+    try {
+      const stub = this.env.BOARDS.get(this.env.BOARDS.idFromName('main'));
+      await stub.fetch(new Request('https://boards' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }));
+    } catch (error) { console.error(error); }
+  }
+  async tellBoards(userId, result) {
+    const user = this.one('SELECT * FROM users WHERE id = ?', userId);
+    if (user) await this.boards('/lb/internal/rider', this.riderView(user));
+    return result;
+  }
+
   meView(me) {
     const friendRows = this.rows(`SELECT u.* FROM friends f JOIN users u ON u.id = (CASE WHEN f.a = ? THEN f.b ELSE f.a END)
       WHERE f.a = ? OR f.b = ?`, me.id, me.id, me.id);
@@ -507,6 +534,7 @@ export class Accounts {
     const names = q => this.rows(q, me.id).map(u => this.card(u));
     return {
       user: { ...this.card(me), created: me.created, showOnline: Boolean(me.show_online),
+        lbPublic: Boolean(me.lb_public), lbDiscord: Boolean(me.lb_public && me.lb_discord),
         canRename: Date.now() - me.renamed > 30 * DAY, teen: me.band !== '18+' },
       friends,
       incoming: names('SELECT u.* FROM requests r JOIN users u ON u.id = r.from_id WHERE r.to_id = ? ORDER BY r.created DESC'),
@@ -521,6 +549,8 @@ export class Accounts {
       this.sql.exec('UPDATE users SET avatar = ? WHERE id = ?', body.avatar, me.id);
     }
     if (body.showOnline !== undefined) this.sql.exec('UPDATE users SET show_online = ? WHERE id = ?', body.showOnline ? 1 : 0, me.id);
+    if (body.lbPublic !== undefined) this.sql.exec('UPDATE users SET lb_public = ? WHERE id = ?', body.lbPublic ? 1 : 0, me.id);
+    if (body.lbDiscord !== undefined) this.sql.exec('UPDATE users SET lb_discord = ? WHERE id = ?', body.lbDiscord ? 1 : 0, me.id);
     if (body.username !== undefined && body.username !== me.username) {
       const name = checkUsername(body.username, dev);
       if (name.error) fail(400, name.error);

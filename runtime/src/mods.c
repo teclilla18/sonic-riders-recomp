@@ -171,6 +171,18 @@ static int is_mod_dir(const char* base, const char* name) {
     return stat(p, &st) == 0;
 }
 
+/* time_trial.c: 1 when an enabled mod replaces or adds disc files (a files/ folder). */
+int mods_replace_files(void) {
+    struct stat st;
+    char p[512];
+    for (int i = 0; i < g_nmods; i++) {
+        if (!g_on[i]) continue;
+        snprintf(p, sizeof p, "%s/%s/files", g_base, g_names[i]);
+        if (stat(p, &st) == 0 && S_ISDIR(st.st_mode)) return 1;
+    }
+    return 0;
+}
+
 static void read_order(const char* base) {
     char path[512];
     snprintf(path, sizeof path, "%s/mods.ini", base);

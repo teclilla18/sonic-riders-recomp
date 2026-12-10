@@ -1,10 +1,16 @@
-# State (2026-12-07)
+# State (2026-12-10)
 
 ## Shadow's Shoes development branch
 
 Windows builds and scripted Metal City tests exercise Shadow's native gear, separate card, boardless preview, race start, skating and boost. The optional local animation bake uses the permitted SA2-inspired stride and the supplied modern actions. The local Air Shoes GLB supplies both shoe bodies, sock cuffs and gold ankle rings to the icon and footwear renderer. A confirmed card uses the same normal-skating clip on the independent Player Entry clock and renders the complete shoes after the native body using the stock Shadow skate camera. The supplied footwear uses its original side weights, the final native ankle palette, and the same ultrawide card projection as the character. Fullscreen freeze reproduction and broader device and multiplayer validation are pending.
 
 ## Latest release
+
+**[v0.13.7 · Direct links and Leaderboards](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.13.7)** (December 10) connects online players directly when their routers allow it (server path as fallback, 2-4 players), adds the in-game Time Attack leaderboard upload (F1 > Leaderboards, Windows and Linux only), the handmade logo and Discord links, and puts the Shoes/aura/card files back in the setup zips (v0.13.6 setup zips had missed them).
+- Tested: Windows two-copy relay races (direct 3,000 frames equal; blocked direct path 3,000 equal; link cut at 45 s: 0.77 s pause, 5,400 equal); full Time Attack upload against a local copy of the leaderboard server. Not tested: live leaderboard upload, a real two-home direct link, consoles, phones, Sandbox. Live relay runs v0.13.7. Version v0.13.7 is approved on the leaderboard server (maintainer, December 10).
+- Leaderboard server and page: Worker `server/race-room/boards.js` deployed (times cut off to hundredths like the game's clock), `leaderboards.html` live, Discord personal-best webhook set. Tested: `node test_boards.mjs`, a full flow on local workerd, live routes. Not seen yet: a real player upload or a real Discord post. Each later release that uploads needs its version approved (`POST /lb/admin/build`, Game Dev key). Notes: [docs/notes/leaderboards.md](docs/notes/leaderboards.md).
+
+**[v0.13.6 · Online delay fix](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.13.6)** (December 10): the automatic online input delay covers the full round trip, so far-apart players no longer drop to ~45 fps. PC relay with 197 ms added delay: 60 fps, checksums equal.
 
 **[v0.13.5 · Shoes and Shadow Everywhere](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.13.5)** (December 7) brings Sonic's Shoes, drifting, Super Shadow and the supplied boost auras to Switch, Switch 2 and Android (they were PC-only in practice), restores the Shoes in the no-PC Android app (v0.13.0 no-PC zips were pulled), and gives that app the game icon. Online Mode gets these features in the next update.
 - Tested: OLED handheld (CPU 1785 / GPU 614.4 / RAM 2133): Shoes GLB card, drift, blue and gold auras, Super Shadow card. S23 no-PC ARM64 and PC-assisted: same checks, both auras in the logs. No-PC ARMv7: package checks. Cold Sandbox PC and PC-assisted Android, both paths. Not tested: Switch 2 hardware (no homebrew access), 32-bit gameplay.

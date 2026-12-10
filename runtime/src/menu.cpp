@@ -84,6 +84,7 @@ const char* update_unbuilt(void);    /* update_check.c: a newer version unpacked
 const char* update_notes(void);      /* its release notes, or NULL */
 int SDL_OpenURL(const char* url);
 #define UPDATE_PAGE "https://github.com/teclilla18/sonic-riders-recomp/releases/latest"
+#define DISCORD_PAGE "https://discord.gg/nUuvcCXcRj"
 #endif
 }
 
@@ -938,6 +939,13 @@ void tab_about() {
     }
 #endif
     note("A fan-made native port built from your own disc. Not affiliated with SEGA or Nintendo.");
+    heading("Community");
+    ImGui::TextUnformatted("Discord: discord.gg/nUuvcCXcRj");
+#ifdef _WIN32
+    ImGui::SameLine();
+    if (ImGui::Button("Open Discord")) SDL_OpenURL(DISCORD_PAGE);
+#endif
+    help("The official Riders Rebuilt server: find races, get help and follow updates.");
 }
 
 /* its own page (user, 2026-12-10): everything for telling us about a problem */
@@ -1060,6 +1068,60 @@ void tab_online() {
     }
     ImGui::TextWrapped("The host chooses the menus; everyone votes for the track and chooses their character. Music packs are off online.");
     online_connection_option();
+}
+
+/* Time Attack leaderboards (time_trial.c, run_upload.c, docs/notes/leaderboards.md). */
+extern "C" {
+int run_upload_supported(void);
+void run_upload_link(void);
+void run_upload_unlink(void);
+int run_upload_status(char* linked, size_t nl, char* code, size_t nc, char* msg, size_t nm, int* waiting);
+const char* run_upload_page(void);
+int time_trial_on(void);
+const char* time_trial_last(void);
+}
+
+void tab_leaderboards() {
+    heading("Time Attack leaderboards");
+    ImGui::TextWrapped("Upload your Time Attack times (three laps, one player) to the leaderboards on the Riders "
+                       "Rebuilt website.");
+#if !defined(__SWITCH__) && !defined(__ANDROID__) && !defined(SR_IOS)
+    if (ImGui::Button("Open the Leaderboards page")) SDL_OpenURL(run_upload_page());
+#else
+    ImGui::TextUnformatted("teclilla18.github.io/sonic-riders-recomp/leaderboards.html");
+#endif
+    if (!run_upload_supported()) {
+        note("Uploading works on PC (Windows and Linux) in this version. Phones and consoles come in a later update.");
+        return;
+    }
+    ImGui::Spacing();
+    if (check("Upload my Time Attack runs", &g_settings.upload_runs,
+              "Off by default. Uploads use the same fixed timing as online races (the game runs at 60 steps a "
+              "second; frame rate options above 60 stay off). Starts the next time the game opens."))
+        settings_apply();
+    if (g_settings.upload_runs && !time_trial_on()) warn("Restart the game to start uploading runs.");
+    if (!g_settings.upload_runs && time_trial_on()) warn("Uploads stop when the game restarts.");
+    char user[64], code[16], msg[200];
+    int waiting = 0;
+    bool linked = run_upload_status(user, sizeof user, code, sizeof code, msg, sizeof msg, &waiting) != 0;
+    heading("Your account");
+    if (linked) {
+        ImGui::Text("Linked to %s.", user);
+        if (ImGui::Button("Unlink this game")) run_upload_unlink();
+    } else if (code[0]) {
+        ImGui::TextUnformatted("Your code:");
+        ImGui::SetWindowFontScale(2.0f);
+        ImGui::TextUnformatted(code);
+        ImGui::SetWindowFontScale(1.0f);
+        ImGui::TextWrapped("Sign in on the website's Leaderboards page and type this code there.");
+    } else {
+        ImGui::TextWrapped("Link this game to your Riders Rebuilt website account (sign in with Discord there).");
+        if (ImGui::Button("Link this game")) run_upload_link();
+    }
+    if (msg[0]) ImGui::TextWrapped("%s", msg);
+    if (time_trial_last()[0]) ImGui::TextWrapped("Last run: %s", time_trial_last());
+    if (waiting) ImGui::Text("%d run%s waiting to upload.", waiting, waiting == 1 ? "" : "s");
+    note("Runs with gameplay mods or cheats are not counted. On the website you choose whether others see your times.");
 }
 
 /* Internet races: a number pad for invite codes (10 or 15 digits), the code screen, approval and input delay. */
@@ -1568,9 +1630,10 @@ const Page kPages[] = {{"Picture", "Screen shape, fullscreen, sharpness, glow an
                        {"About", "Version and updates", tab_about},
                        {"Sound", "Volume of music, sound effects and voices", tab_audio},
                        {"Report a problem", "Save a bug report, a screenshot or a frame rate report", tab_report},
-                       {"Music", "Your own songs for each stage and menu, and how often they play", tab_music}};
+                       {"Music", "Your own songs for each stage and menu, and how often they play", tab_music},
+                       {"Leaderboards", "Upload your Time Attack times to the website", tab_leaderboards}};
 constexpr int kNPages = (int)(sizeof kPages / sizeof kPages[0]);
-const int kHomeOrder[] = {0, 8, 10, 1, 2, 3, 5, 6, 9, 7};
+const int kHomeOrder[] = {0, 8, 10, 1, 2, 3, 5, 6, 11, 9, 7};
 constexpr int kNHome = (int)(sizeof kHomeOrder / sizeof kHomeOrder[0]);
 
 /* the buttons of the device in use, for the footer and the start-up tip */

@@ -48,6 +48,8 @@ typedef struct Settings {
     int shoes_plain_drift; /* Sonic's Shoes: 1 = no custom drift animation (picture only; default 0 = shown) */
     int vol_master, vol_music, vol_effects, vol_voices, vol_boost; /* 0..100, this device only (audio_out.c) */
     int boost_sound;    /* 1 = the custom boost sound (boost_sfx.c) replaces the game's for this device's players */
+    int upload_runs;    /* Time Attack leaderboards: upload finished runs (time_trial.c, run_upload.c); off by default.
+                         * On = the game starts in the fixed-timing mode online races use (read at start-up). */
     char online_name[21]; /* chosen by the player; never a device/account name */
 } Settings;
 

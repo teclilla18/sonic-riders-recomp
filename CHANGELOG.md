@@ -1,5 +1,6 @@
 # Changelog
 
+<<<<<<< HEAD
 ## Unreleased
 
 - Custom Music: your own songs for every stage, the title screen, the main menu and the results screen (MP3, OGG, FLAC, WAV or ADX; no songs are included). On a PC the launcher has a new **Custom Music** page: drop songs on a stage or click Add songs, set each song to Off / Rare / Normal / Often, turn Shuffle every race on or off, listen to a song, see each song's chance and five example races. The launcher gets the songs ready in the background. Guide: [docs/MUSIC.md](docs/MUSIC.md).
@@ -39,6 +40,20 @@
 - Fix fragmented Air Shoe exports and keep Shadow’s replacement footwear aligned with his body in ultrawide Player Entry.
 
 - Shadow's Shoes is a separate offline gear for Shadow. The local development build has a native gear card, boardless skating, and separate boost presentation. The supplied Air Shoes and gold ankle cuffs are used for the card and in-race footwear. The confirmed card shows the complete footwear throughout the shared race skating loop, and Shadow’s boost hits opponents while passing through them.
+=======
+## v0.13.7 · Direct links and Leaderboards (2026-12-10)
+
+- Online rooms now try a direct connection between the players. Players who live close to each other (for example two in Europe) no longer go through our US server, so ping and input delay drop a lot. If a router blocks it, the race stays on the server like before. Players in the same room learn each other's internet address for this.
+- Time Attack leaderboards: turn on F1 > Leaderboards > "Upload my Time Attack runs", link the game to your website account with the code it shows, and every finished three-lap Time Attack goes to the leaderboards on the website. Off by default. Uploads use the same fixed timing as online races. Windows and Linux in this version; phones and consoles later.
+- New releases are announced in the Discord #announcements channel automatically.
+- The Sonic's Shoes model, drift animation, boost auras and Super Shadow card pose are back in every download (fresh v0.13.6 installs were missing them).
+- The official Discord server (discord.gg/nUuvcCXcRj) is linked in the launcher's About page and the game's F1 > About tab.
+- New handmade Riders Rebuilt logo (drawn by the project maintainer) in the launcher sidebar, the launcher icon and the release banner.
+
+## v0.13.6 · Online delay fix (2026-12-10)
+
+- Online with two players far apart (for example Europe and America): the game now picks a long enough input delay by itself, so the race no longer slows down to about 45 fps. Only the host needs this version; it still races players on v0.13.5.
+>>>>>>> origin/main
 
 ## v0.13.5 · Shoes and Shadow Everywhere (2026-12-07)
 

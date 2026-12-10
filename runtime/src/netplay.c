@@ -275,8 +275,9 @@ static void conn_update(uint64_t now) {
     if (worst < 0) level = 0, bars = 0;
     else {
         int rtt = worst / 1000;
-        /* time an input has before it is needed, minus one way of the trip: under 0 the game must wait */
-        int margin_ms = g_delay * 1000 / 60 - rtt / 2;
+        /* time an input has before it is needed, minus the round trip through the host (input_ready: the host
+         * answers only once every guest's input is in): under 0 the game must wait */
+        int margin_ms = g_delay * 1000 / 60 - rtt;
         if (worst == 1 << 30 || margin_ms < 0 || wait_pct >= 20 || rtt > 250) level = 1;
         else if (margin_ms < 17 || wait_pct >= 5 || rtt > 150) level = 2;
         else level = 3;
@@ -346,6 +347,12 @@ static int ka_thread(void* arg) {
 /* Relay mode (relay.c): a peer is a virtual seat address and everything goes through the online server. */
 static void net_sendto(const void* msg, int len, const struct sockaddr_in* addr) {
     int input = len > 2 && ((const uint8_t*)msg)[2] == M_INPUT;
+    struct sockaddr_in real;
+    if (relay_direct_to(addr, &real)) { /* a direct link to that seat (relay.c): straight there, unwrapped */
+        sendto(g_sock, (const char*)msg, len, 0, (const struct sockaddr*)&real, sizeof real);
+        if (input) ka_remember(msg, len, addr, &real);
+        return;
+    }
     if (relay_seat_of(addr) >= 0) {
         uint8_t w[1600];
         int k = relay_wrap(msg, len, addr, w, sizeof w);
@@ -786,6 +793,7 @@ static void net_frame(GcPad* pads) {
     static uint64_t wait_total_ns, waits;
     while (f > (uint32_t)g_delay && input_ready() < f && !g_net_ended) {
         net_poll(2);
+        if (g_inet) relay_direct_pump();  /* a direct link that went quiet must fall back to the server here too */
         vi_det_keepalive();  /* the game is held on purpose: no backstops */
         uint64_t now = platform_now_ns();
         if (now - g_last_send_ns > 15000000ull) net_send_input();  /* resend (UDP loses packets) */

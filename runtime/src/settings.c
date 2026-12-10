@@ -194,6 +194,7 @@ void settings_load(void) {
             else if (!strcmp(line, "vol_boost")) g_settings.vol_boost = v < 0 ? 0 : v > 100 ? 100 : v;
             else if (!strcmp(line, "boost_sound")) g_settings.boost_sound = v != 0;
             else if (!strcmp(line, "no_ring_drain")) g_settings.no_ring_drain = v != 0;
+            else if (!strcmp(line, "upload_runs")) g_settings.upload_runs = v != 0;
         }
         fclose(f);
     } else if (settings_handheld_pc()) {
@@ -342,6 +343,7 @@ void settings_apply(void) {
     fprintf(f, "vol_master=%d\nvol_music=%d\nvol_effects=%d\nvol_voices=%d\nvol_boost=%d\nboost_sound=%d\n", g_settings.vol_master,
             g_settings.vol_music, g_settings.vol_effects, g_settings.vol_voices, g_settings.vol_boost, g_settings.boost_sound);
     fprintf(f, "hide_connection=%d\n", g_settings.hide_connection);
+    fprintf(f, "upload_runs=%d\n", g_settings.upload_runs);
     fprintf(f, "drop_reports=%d\n", g_settings.drop_reports);
     fprintf(f, "online_name=%s\n", g_settings.online_name);
     fclose(f);

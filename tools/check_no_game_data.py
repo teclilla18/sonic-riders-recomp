@@ -71,7 +71,7 @@ OWN_ART = {
     "docs/images/installation/switch2-select-disc.png": "eff37dd176652aa70c7c8977d04d0e95f70abfcb",
     "docs/images/switch2-alpha1-banner.jpg": "50f383f932945e183f8a2ab34c8d84d9083e9887",  # Temporary commissioned-art notice
     "docs/images/switch2-poster.jpg": "ccbd00b191343185ca1d6a2145c82a1ebd9fe09d",  # Maintainer-approved Switch 2 composite with blue background
-    "docs/images/riders-plus/riders-plus-banner.jpg": "7fa3b8313fe95d24cd5c040a76954685fef24315",  # Temporary commissioned-art notice
+    "docs/images/riders-plus/riders-plus-banner.jpg": "065f4b4a5abb043bf441df1faba65dddb3d70d26",  # the maintainer's handmade Riders Rebuilt logo (Procreate, 2026-12-08)
     "docs/images/v0.9.0/super-sonic-banner.jpg": "79a2665eb5b64fbce7f0c94920175405cf4e656e",  # Temporary commissioned-art notice
     "launcher/banner.jpg": "a1d51fb7890668be5dfd126311b946aec8744339",  # the original banner again: official-style art, not AI (user, 2026-11-26)
     # README comparison screenshots, original vs this port (the user's OK, 2026-11-11): exactly these four
@@ -92,8 +92,9 @@ OWN_ART = {
     "docs/images/riders-plus/lv5-boost.jpg": "56cefaa56117aa79fc437d676cc7f10fe9287daa",
     "docs/images/riders-plus/trick-rank-ss.jpg": "d8d432b8da8a8a35b25ecaf7131ad59e8620f533",
     "docs/images/riders-plus/tunnel-294.jpg": "8ac53a61c267a2e2cbb103b35d38f4c7b229803d",
-    "launcher/icon_256.png": "aaf442318fc0c29a1f378ef7650db4a6fa47ded8",  # "RR" from the Riders Rebuilt logo (maintainer-approved, 2026-11-26)
-    "launcher/icon_32.png": "1ab1e760b6743d71eb7b37359346e99703ab4242",  # "RR" from the Riders Rebuilt logo (maintainer-approved, 2026-11-26)
+    "launcher/icon_256.png": "c8bac521a6eb2731b692121dfe2969232bb87092",  # the maintainer's handmade Riders Rebuilt logo (Procreate, 2026-12-08)
+    "launcher/icon_32.png": "45c0804c28c078d7b787cb3706a0741e9a669b80",  # the maintainer's handmade Riders Rebuilt logo (Procreate, 2026-12-08)
+    "launcher/logo.png": "5c3997ef9559cab47a5f2314ac6955657f2d68b2",  # the maintainer's handmade Riders Rebuilt logo (Procreate, 2026-12-08)
     "setup/icon.png": "b84f997daba5df2563d0c3526cf633aa87151ebf",  # game icon: cedry2kio's fan-made icon (user's OK, 2026-11-10; README credits)
     "setup/icon_256.jpg": "4ab58b2f4da4418a9febadea57937eae7f2da5a6",  # the same, 256 x 256 for the Switch NRO
     # "Sonic Riders Online" icon (the maintainer's picture, user's OK 2026-11-26): Online NRO + HOME-screen icon
@@ -119,13 +120,13 @@ PAST_ART = {
     "docs/images/installation/switch-completion.png": {"117e009d71e381fddb4c4cb6332ece8c87c3f63d"},
     "docs/images/installation/switch2-installer.png": {"2d0427e65a7c73bfdd9d84250ac27995cd60bf60"},
     "docs/images/installation/switch2-completion.png": {"871abff16aa48ed974e3197b4ff43e4ed9fcfb43"},
-    "docs/images/riders-plus/riders-plus-banner.jpg": {"db92bc23219a1cc21e32f950d26c205b56a49c11"},
+    "docs/images/riders-plus/riders-plus-banner.jpg": {"db92bc23219a1cc21e32f950d26c205b56a49c11", "7fa3b8313fe95d24cd5c040a76954685fef24315"},
     "docs/images/v0.9.0/super-sonic-banner.jpg": {"66e4eda38e8f110669f51927ebde8a326b82d195"},
     "docs/images/v0.8.2/riders-plus-banner.jpg": {"74a6b9d10125473c5be6130b8520b29aabc5c750"},
     "docs/images/v0.8.2/online-coming-soon.jpg": {"2d581b0f9a375a972d77d26a7d870cfeade37af2"},
     "docs/images/switch2-alpha1-banner.jpg": {"b4be7ce0f7e34e3b56735283781a58c775fc5161"},
-    "launcher/icon_256.png": {"f9b393122164043da06b4002970f1a78aee9d7af", "80541e60eb82d9440c001da3bc4c7240bda2b111"},
-    "launcher/icon_32.png": {"086786f3ba04dfc99c50e9956dd6614db8327640", "24e3018e7e6651be4cbba8228f81364bf9d0a70e"},
+    "launcher/icon_256.png": {"f9b393122164043da06b4002970f1a78aee9d7af", "80541e60eb82d9440c001da3bc4c7240bda2b111", "aaf442318fc0c29a1f378ef7650db4a6fa47ded8"},
+    "launcher/icon_32.png": {"086786f3ba04dfc99c50e9956dd6614db8327640", "24e3018e7e6651be4cbba8228f81364bf9d0a70e", "1ab1e760b6743d71eb7b37359346e99703ab4242"},
     "docs/images/banner.jpg": {"54c9de3ff1b1c31237fc9649449e1f4bdfae4f9b", "4c0e681fef3ff69d583129825b1023f00a86f0c5"},  # removed from README 2026-11-19
     "launcher/banner.jpg": {"0c0d252792e9f873acabec1def46d38675b10f8f"},  # the 2026-11-25 placeholder notice
     "setup/icon.png": {"b84f997daba5df2563d0c3526cf633aa87151ebf", "b42362f551138986cd53dda64721510c101a80e2"},
