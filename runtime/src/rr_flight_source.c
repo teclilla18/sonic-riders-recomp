@@ -1,6 +1,7 @@
 /* Load the flight source from the player's disc and sample it with Ninja Next.
  * This is a render-only cache. The game animation queue, motion banks, and
  * character model stay owned by the game. */
+#include <stdio.h>
 #include <stdlib.h>
 
 #include "runtime.h"
@@ -236,6 +237,23 @@ void rr_flight_prepare(const Cpu* cpu) {
     if (valid) {
         flight_loaded = 1;
         rt_log("[flight] shared native clip: %.1f to %.1f at %.1f fps", flight_first, flight_last, flight_rate);
+        if (getenv("SR_FLYLOG"))  /* which joints the clip moves: largest turn / shift / scale change over its frames */
+            for (int i = 0; i < FLIGHT_NODES; i++) {
+                float turn = 0, shift = 0, scale = 0;
+                for (int f = 1; f < flight_frames; f++) {
+                    const RrPose* a = &flight_pose[0]; const RrPose* b = &flight_pose[f];
+                    float d = fabsf(a->q[i][0] * b->q[i][0] + a->q[i][1] * b->q[i][1] + a->q[i][2] * b->q[i][2] + a->q[i][3] * b->q[i][3]);
+                    float ang = 2.0f * acosf(d > 1 ? 1 : d) * 57.2958f;
+                    if (ang > turn) turn = ang;
+                    for (int j = 0; j < 3; j++) {
+                        float t = fabsf(a->t[i][j] - b->t[i][j]), k = fabsf(a->s[i][j] - b->s[i][j]);
+                        if (t > shift) shift = t;
+                        if (k > scale) scale = k;
+                    }
+                }
+                rt_log("[flight] joint %d parent %d: turn %.1f deg, shift %.3f, scale %.3f (frame 0 scale %.2f %.2f %.2f)", i, flight_parent[i], turn, shift,
+                       scale, flight_pose[0].s[i][0], flight_pose[0].s[i][1], flight_pose[0].s[i][2]);
+            }
     } else {
         rt_log("[flight] native Super Sonic clip or source skeleton unavailable");
     }
@@ -354,6 +372,49 @@ static void flight_mix(float* dest, const float* source, int n, float weight) {
     for (int i = 0; i < n; i++) dest[i] += (source[i] - dest[i]) * weight;
 }
 
+/* Quills in flight. Super Sonic's flight clip does not move his quills (SR_FLYLOG: joints 10-29 and 50-59 turn
+ * under 0.4 degrees over the clip); the flutter seen on him is the game's own, on his model. Shadow's quills stayed
+ * rigid (user, 2026-12-10). Here they get the same kind of motion, shaped for him: his quills curve up and back, so
+ * the air lays them a little further back along the body and a wave runs from each root to its tip, larger toward
+ * the tip, each quill out of step with its neighbours, with a smaller side-to-side part. More at speed.
+ * Chains: three head quills (11-13, 14-16, 17-19), the side pair (20; 21-23, 24-26), the back spines (50; 51-53,
+ * 54-56, 57-59). Turned about the body's side and up axes, written in each joint's own bind frame.
+ * Picture only (the pose we draw). SR_QUILL=<lay>,<wave>,<speed> (degrees per joint, degrees per joint, x): tuning. */
+static void flight_quills(const RrSkel* sk, RrPose* pose, float weight) {
+    static float lay = 2.0f, wave = 6.0f, rate = 1.0f;
+    static int read;
+    if (!read) {
+        read = 1;
+        const char* e = getenv("SR_QUILL");
+        if (e) sscanf(e, "%f,%f,%f", &lay, &wave, &rate);
+    }
+    float kmh = fabsf((float)ldf32(sk->racer + 0xAACu)) * 216.0f;
+    float wind = 0.35f + 0.65f * (kmh > 220.0f ? 1.0f : kmh / 220.0f);
+    float t = (float)(ld32(0x8021BB64u) % 36000u) * (1.0f / 60.0f) * rate;
+    for (int i = 10; i < FLIGHT_NODES; i++) {
+        if (!((i >= 11 && i <= 26) || (i >= 50 && i <= 59))) continue;
+        int depth = 0, root = i;
+        for (int j = i; j >= 0 && j != 9 && j != 6; j = flight_parent[j]) { depth++; root = j; }
+        if (i == 20 || i == 50) depth = 0;          /* the shared roots only carry their quills */
+        else if (root == 20 || root == 50) depth--;
+        if (depth <= 0) continue;
+        int quill = i >= 50 ? 5 + (i - 51) / 3 : i >= 21 ? 3 + (i - 21) / 3 : (i - 11) / 3;
+        float phase = t * 6.2832f * 3.1f - (float)depth * 0.9f + (float)quill * 1.7f;
+        float slow = sinf(t * 6.2832f * 0.7f + (float)quill * 2.3f);
+        float up = (-lay + wave * (0.75f * sinf(phase) + 0.25f * slow)) * wind * weight * 0.0174533f;
+        float side = wave * 0.35f * sinf(phase * 1.31f + 1.0f) * wind * weight * 0.0174533f;
+        /* the body's side (x) and up (y) axes in this joint's bind frame: rows of its bind rotation */
+        float ax[3] = {sk->rest[i][0][0], sk->rest[i][0][1], sk->rest[i][0][2]};
+        float ay[3] = {sk->rest[i][1][0], sk->rest[i][1][1], sk->rest[i][1][2]};
+        float qa[4], qb[4], q[4];
+        rr_q_axis(qa, ax, up);
+        rr_q_axis(qb, ay, side);
+        rr_q_mul(q, pose->q[i], qa);
+        rr_q_mul(pose->q[i], q, qb);
+        rr_q_norm(pose->q[i]);
+    }
+}
+
 int rr_flight_retarget(const RrSkel* sk, RrPose* pose, unsigned tick, float weight) {
     if (flight_loaded != 1 || sk->n != FLIGHT_NODES) return 0;
     for (int i = 0; i < FLIGHT_NODES; i++)
@@ -409,5 +470,6 @@ int rr_flight_retarget(const RrSkel* sk, RrPose* pose, unsigned tick, float weig
             flight_mix(pose->s[i], source->s[i], 3, weight);
         }
     }
+    flight_quills(sk, pose, weight);
     return 1;
 }

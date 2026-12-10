@@ -1306,7 +1306,10 @@ static void draw_air_joint_marker(const uint32_t* transform, unsigned mode) {
     aura_submit(f, transform, first, -2, 0);
 }
 
-void gx_draw_air_shoe(const uint32_t* transform, unsigned mode) {
+/* bend: the shin's placement of the shoe's space relative to the foot's (rr_anim.c fit_air_shoes). The shoe is
+ * fixed to the foot; its cuff and tongue (the upper part) follow the shin, blended over the ankle, so a leaning
+ * shin stays inside the cuff (stage intro, user 2026-12-10). */
+void gx_draw_air_shoe(const uint32_t* transform, unsigned mode, const uint32_t* bend) {
     if (mode & 8u) { draw_air_joint_marker(transform, mode); return; }
     const unsigned side = mode & 1u;
     static int texture = -1;
@@ -1320,14 +1323,35 @@ void gx_draw_air_shoe(const uint32_t* transform, unsigned mode) {
     f->verts = grow(f->verts, &f->cap_verts, f->nverts + mesh->count, sizeof *f->verts);
     f->idx = grow(f->idx, &f->cap_idx, f->nidx + mesh->count, sizeof *f->idx);
     uint32_t first = f->nidx;
-    float camera[12];
+    float camera[12], shin[12];
     memcpy(camera, transform, sizeof camera);
+    static float low[2], high[2];
+    static int measured[2];
+    if (!measured[side]) {
+        measured[side] = 1;
+        low[side] = 1e9f; high[side] = -1e9f;
+        for (uint32_t i = 0; i < mesh->count; ++i) {
+            float y = mesh->vertices[i].pos[1];
+            if (y < low[side]) low[side] = y;
+            if (y > high[side]) high[side] = y;
+        }
+    }
+    if (bend) memcpy(shin, bend, sizeof shin);
+    const float y0 = low[side] + 0.50f * (high[side] - low[side]), y1 = low[side] + 0.74f * (high[side] - low[side]);
     for (uint32_t i = 0; i < mesh->count; ++i) {
         const ShoesAuraVertex* point = &mesh->vertices[i];
         f->idx[f->nidx++] = f->nverts;
         GxVertex* vertex = &f->verts[f->nverts++];
         memset(vertex, 0, sizeof *vertex);
         memcpy(vertex->pos, point->pos, sizeof point->pos);
+        if (bend && point->pos[1] > y0) {
+            float w = point->pos[1] >= y1 ? 1.0f : (point->pos[1] - y0) / (y1 - y0);
+            w = w * w * (3.0f - 2.0f * w);
+            for (int r = 0; r < 3; ++r) {
+                float moved = shin[r * 4] * point->pos[0] + shin[r * 4 + 1] * point->pos[1] + shin[r * 4 + 2] * point->pos[2] + shin[r * 4 + 3];
+                vertex->pos[r] += (moved - point->pos[r]) * w;
+            }
+        }
         memcpy(vertex->tex[0], point->uv, sizeof point->uv);
         float normal[3] = {0};
         for (int r = 0; r < 3; ++r)

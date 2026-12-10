@@ -1310,6 +1310,8 @@ static void shadow_start_pose(const RrSkel* sk, Pose* pose) {
 }
 
 static Mtx air_shoe_skin[2];
+static Mtx air_shoe_bend[2];  /* the shin's placement of the shoe's space, relative to the foot's (the cuff follows it) */
+static int air_shoe_bend_on = -1;
 static int air_shoe_show;
 static uint32_t air_shoe_object;
 static uint32_t air_shoe_mesh_counts, air_shoe_rigid, air_shoe_skinned;
@@ -1427,7 +1429,17 @@ static void fit_air_shoes(uint32_t racer, uint32_t obj) {
         Mtx inverse_bind;
         m_load(inverse_bind, g_nodes.node_ea[ankle] + 0x30u);
         m_mul(air_shoe_skin[side], g_mw[ankle], inverse_bind);
-
+        /* the same space as the shin (the ankle's parent) places it; relative to the foot */
+        int shin = g_nodes.parent[ankle];
+        Mtx shin_bind, shin_skin, foot_inverse;
+        static const Mtx identity = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}};
+        memcpy(air_shoe_bend[side], identity, sizeof identity);
+        if (air_shoe_bend_on < 0) { const char* e = getenv("SR_AIRSHOE_BEND"); air_shoe_bend_on = !(e && e[0] == '0'); }
+        if (air_shoe_bend_on && shin >= 0 && m_inv(foot_inverse, air_shoe_skin[side])) {
+            m_load(shin_bind, g_nodes.node_ea[shin] + 0x30u);
+            m_mul(shin_skin, g_mw[shin], shin_bind);
+            m_mul(air_shoe_bend[side], foot_inverse, shin_skin);
+        }
     }
 }
 
@@ -2066,7 +2078,7 @@ static void draw_air_assembly(const Mtx view, int boosting) {
         Mtx transform;
         m_mul(transform, view, air_shoe_skin[part]);
         const unsigned mode = part | (boosting == 2 ? 2u : boosting == 1 ? 4u : 0u);  /* 2 = boost jets, 1 = small */
-        gx_air_shoe(&transform[0][0], mode);
+        gx_air_shoe(&transform[0][0], mode, &air_shoe_bend[part][0][0]);
     }
 }
 
@@ -2077,7 +2089,7 @@ void rr_anim_menu_air_shoes(uint32_t racer, uint32_t palette, uint32_t view_addr
         if (slot < 0) continue;
         Mtx shoe;
         m_load(shoe, palette + 0x30u * (uint32_t)slot);
-        gx_air_shoe(&shoe[0][0], side);
+        gx_air_shoe(&shoe[0][0], side, &air_shoe_bend[side][0][0]);
         if (getenv("SR_AIR_SHOE_DIAG")) {
             Mtx view, computed, joint, native;
             m_load(view, view_address);
@@ -2091,15 +2103,15 @@ void rr_anim_menu_air_shoes(uint32_t racer, uint32_t palette, uint32_t view_addr
             m_load(inverse_bind, g_nodes.node_ea[ankle] + 0x30u);
             if (m_inv(bind, inverse_bind)) {
                 m_mul(joint, shoe, bind);
-                gx_air_shoe(&joint[0][0], 11);
+                gx_air_shoe(&joint[0][0], 11, NULL);
                 m_mul(native, view, g_gw[ankle]);
-                gx_air_shoe(&native[0][0], 8);
+                gx_air_shoe(&native[0][0], 8, NULL);
                 m_mul(joint, view, g_mw[ankle]);
-                gx_air_shoe(&joint[0][0], 9);
+                gx_air_shoe(&joint[0][0], 9, NULL);
             }
             for (int node = ankle + 1; node <= ankle + 2; ++node) {
                 m_mul(joint, view, g_mw[node]);
-                gx_air_shoe(&joint[0][0], 10);
+                gx_air_shoe(&joint[0][0], 10, NULL);
             }
             const float (*jets)[3] = gear_air_jets(side);
             if (jets) {
@@ -2107,7 +2119,7 @@ void rr_anim_menu_air_shoes(uint32_t racer, uint32_t palette, uint32_t view_addr
                 for (int row = 0; row < 3; ++row)
                     for (int col = 0; col < 3; ++col)
                         joint[row][3] += shoe[row][col] * jets[0][col];
-                gx_air_shoe(&joint[0][0], 11);
+                gx_air_shoe(&joint[0][0], 11, NULL);
             }
             if (vi_field_count() % 10 == 0)
                 rt_log("[airshoe-diag] VI %u side %u ankle %d slot %d palette vs view*pose*bind %.7g shoe view-space translation (%.4f %.4f %.4f)",

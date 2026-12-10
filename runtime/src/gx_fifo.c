@@ -273,10 +273,11 @@ static void load_bp(uint32_t v) {
 void gx_state_dirty(void);
 
 static void load_xf(uint32_t addr, const uint8_t* data, uint32_t n) {
-    if (addr == GX_XF_AIR_SHOE && n == 13) {
-        uint32_t matrix[12];
+    if (addr == GX_XF_AIR_SHOE && (n == 13 || n == 25)) {
+        uint32_t matrix[12], bend[12];
         for (int i = 0; i < 12; ++i) matrix[i] = rd32(data + 4 * i);
-        gx_draw_air_shoe(matrix, rd32(data + 48));
+        for (int i = 0; n == 25 && i < 12; ++i) bend[i] = rd32(data + 52 + 4 * i);
+        gx_draw_air_shoe(matrix, rd32(data + 48), n == 25 ? bend : NULL);
         return;
     }
     if (addr == GX_XF_BOOST_AURA && n == 14) {
@@ -867,16 +868,19 @@ void gx_entry_preview(unsigned active) {
     gx_presentation_tag(GX_XR_ENTRY_PREVIEW, active);
 }
 
-void gx_air_shoe(const float* transform, unsigned side) {
-    uint8_t cmd[5 + 13 * 4] = {0x10, 0, 12, GX_XF_AIR_SHOE >> 8, GX_XF_AIR_SHOE & 255};
-    uint32_t words[13];
+/* bend (optional, 3x4): where the shin puts the shoe's own space, relative to the foot (the cuff follows it) */
+void gx_air_shoe(const float* transform, unsigned side, const float* bend) {
+    const int n = bend ? 25 : 13;
+    uint8_t cmd[5 + 25 * 4] = {0x10, 0, (uint8_t)(n - 1), GX_XF_AIR_SHOE >> 8, GX_XF_AIR_SHOE & 255};
+    uint32_t words[25];
     memcpy(words, transform, 12 * sizeof(uint32_t));
     words[12] = side;
-    for (int i = 0; i < 13; ++i)
+    if (bend) memcpy(words + 13, bend, 12 * sizeof(uint32_t));
+    for (int i = 0; i < n; ++i)
         for (int b = 0; b < 4; ++b)
             cmd[5 + 4 * i + b] = (uint8_t)(words[i] >> (24 - 8 * b));
     pipe_flush();
-    gp_submit(cmd, sizeof cmd);
+    gp_submit(cmd, (size_t)(5 + 4 * n));
 }
 
 void gx_boost_aura(const float* transform, uint32_t step, unsigned racer, int gold, unsigned flags) {

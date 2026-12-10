@@ -797,19 +797,19 @@ void tab_gameplay() {
         settings_apply();
     ImGui::EndDisabled();
 
-    heading("Sonic's Shoes");
+    heading("Running gear (Sonic's Shoes, Shadow's Shoes)");
     {
         int custom_drift = !g_settings.shoes_plain_drift;
-        if (check("Drift animation", &custom_drift,
+        if (check("Sonic's drift animation", &custom_drift,
                   "On: Sonic shows his own drift pose while L or R is held. Off: he keeps running through the "
                   "drift. Only the picture changes.")) {
             g_settings.shoes_plain_drift = !custom_drift;
             settings_apply();
         }
     }
-    if (check("Run by himself", &g_settings.shoes_auto_accel,
-              "Off: push the stick up to run, further up is faster. On: he runs at full pace by himself, like any "
-              "other gear, and you only steer. Pulling back always brakes."))
+    if (check("Auto Accelerate", &g_settings.shoes_auto_accel,
+              "On: the racer runs at full pace by himself, like any other gear, and you only steer; L or R brakes. "
+              "Off: push the stick up to run, further up is faster, and pull back to brake. Offline races."))
         settings_apply();
 
     heading("Cheats (offline only)");

@@ -842,6 +842,7 @@ static void drift_pose(Rig* g, const float* r, float pelvis_rest, float side_sig
  * SR_RRMOVE=0. Controller struct (racer +0x0): +0x18 stick x, +0x19 stick y (s8, up > 0, about +-100)
  * [confirmed, PC log 2026-12-04]. ---- */
 static int g_move = -1;
+int shadow_shoes_racer(uint32_t racer);  /* shoes_gear.c */
 void rr_move_step(uint32_t racer) {
     env_init();
     if (g_move < 0) {
@@ -850,7 +851,8 @@ void rr_move_step(uint32_t racer) {
     }
     /* a racer on Sonic's Shoes (shoes_gear.c); the prototype switch SR_RRANIM=1 also takes player 1 on any gear */
     if (!g_move || T.move_on < 0.5f) return;
-    int shoes = shoes_racer_on(racer);
+    int shadow = shadow_shoes_racer(racer);  /* Shadow's Shoes follow the same option (user, 2026-12-10) */
+    int shoes = shoes_racer_on(racer) || shadow;
     if (!shoes && !(racer == GAME_PLAYERS && rr_dev_switch())) return;
     uint32_t pad = ld32(racer);
     if (pad < GAME_PAD_BASE || pad >= GAME_PAD_BASE + 4 * GAME_PAD_SIZE) return;
@@ -867,9 +869,9 @@ void rr_move_step(uint32_t racer) {
             memcpy(prev, cur, sizeof prev);
         }
     }
-    /* Sonic only. Online he keeps the game's own pace (accelerates by himself, like any gear): this stick pace
+    /* Sonic, and Shadow on his Shoes. Online he keeps the game's own pace (accelerates by himself, like any gear): this stick pace
      * follows a local option and a local tuning file, which game memory may not follow in a session. */
-    if (netplay_in_session() || ld8(racer + GAME_RACER_CHARACTER) != 0) return;
+    if (netplay_in_session() || (ld8(racer + GAME_RACER_CHARACTER) != 0 && !shadow)) return;
     const int auto_accel = g_settings.shoes_auto_accel;
     if (shoes && !shoes_race_started()) return;
     if (ld8(racer + R_STATE) != 5 || (ld32(racer + R_FLAGS) & (F_BOOST | F_DRIFT_DASH))) return;
