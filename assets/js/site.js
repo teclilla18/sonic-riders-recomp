@@ -107,7 +107,7 @@
         $all('[data-social]', parent).forEach(function (a) { a.remove(); });
         var html = items.map(function (i) {
           return '<a class="comm panel' + (reveal ? ' reveal in-view' : '') + '" href="' + esc(i.url) + '" rel="me" data-social><h3>' + esc(i.name) +
-            '</h3><p>' + esc(i.about || '') + '</p><span class="go">Follow →</span></a>';
+            '</h3><p>' + esc(i.about || '') + '</p><span class="go">' + esc(i.go || 'Follow') + ' →</span></a>';
         }).join('');
         slot.insertAdjacentHTML('afterend', html);
       });

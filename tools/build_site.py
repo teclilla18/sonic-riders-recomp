@@ -391,7 +391,7 @@ def load_socials():
 def social_cards(items, reveal):
     cls = 'comm panel reveal' if reveal else 'comm panel'
     return '\n'.join(f'    <a class="{cls}" href="{E(i["url"])}" rel="me" data-social><h3>{E(i["name"])}</h3>'
-                     f'<p>{E(i.get("about", ""))}</p><span class="go">Follow →</span></a>' for i in items)
+                     f'<p>{E(i.get("about", ""))}</p><span class="go">{E(i.get("go") or "Follow")} →</span></a>' for i in items)
 
 
 def social_links(items):
