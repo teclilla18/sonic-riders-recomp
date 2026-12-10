@@ -3109,3 +3109,5 @@ The sprint now holds the sole flat through mid-stance and tucks the recovering h
 [confirmed] The relocated gear table accepted a second shoes record. A Windows script selected gear 42 for Shadow, displayed its own gear card, loaded the optional baked animation, and reached Metal City and an active boost. The private bake combines an 183-track SA2-inspired source with modern Blender actions on the native skate skeleton. Device and multiplayer coverage remain open.
 
 The local Air Shoes import shares the textured shoe bodies, cuff rings and sock shells between the icon and posed footwear, with jet origins from the supplied rig. The confirmed card uses the race’s skating clip at the stock skate view angle. Native boost hit reactions remain active when the gear uses the pass-through branch.
+
+[confirmed] Player Entry now draws the Air Shoes after the native body using the live camera. Nine Windows captures completed and the QA runner closed its game instance.

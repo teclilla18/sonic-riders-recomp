@@ -457,5 +457,6 @@ decl int shadow_on_skates(uint32_t racer);
 # Super Shadow's authored card stance: the chosen hand shapes (rr_anim.c rr_anim_menu_hands)
 decl void rr_anim_menu_hands(uint32_t obj, uint32_t status);
 decl void rr_anim_menu_air_shoes(uint32_t racer, uint32_t view);
-81941434 before { rr_anim_menu_hands(c->r[3], c->r[5]); rr_anim_menu_air_shoes(c->r[31], c->r[1] + 0x3Cu); }
-8194144C before { rr_anim_menu_hands(c->r[3], c->r[5]); rr_anim_menu_air_shoes(c->r[31], c->r[1] + 0x3Cu); }
+81941434 before rr_anim_menu_hands(c->r[3], c->r[5]);
+8194144C before rr_anim_menu_hands(c->r[3], c->r[5]);
+81941450 before rr_anim_menu_air_shoes(c->r[31], c->r[1] + 0x3Cu);

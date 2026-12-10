@@ -1108,7 +1108,7 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
             }
         }
     }
-    if (air_shoes && g_entry_view_ok[player]) fit_air_shoes(racer);
+    if (air_shoes) fit_air_shoes(racer);
     else air_shoe_show = 0;
     memcpy(g_entry_prev[player], g_mw, sizeof(Mtx) * (size_t)n);
     g_entry_prev_n[player] = n;
@@ -1137,10 +1137,9 @@ static void draw_air_assembly(const Mtx view, int boosting) {
 
 void rr_anim_menu_air_shoes(uint32_t racer, uint32_t view_address) {
     if (!air_shoe_show || !shadow_shoes_racer(racer)) return;
-    (void)view_address;
-    unsigned player = (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE;
-    if (player < 4 && g_entry_view_ok[player])
-        draw_air_assembly(g_entry_view[player], 0);
+    Mtx view;
+    m_load(view, view_address);
+    draw_air_assembly(view, 0);
     air_shoe_show = 0;
 }
 

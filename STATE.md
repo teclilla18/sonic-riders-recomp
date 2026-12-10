@@ -2,7 +2,7 @@
 
 ## Shadow's Shoes development branch
 
-Windows builds and scripted Metal City tests exercise Shadow's native gear, separate card, boardless preview, race start, skating and boost. The optional local animation bake uses the permitted SA2-inspired stride and the supplied modern actions. The local Air Shoes GLB supplies both shoe bodies, sock cuffs and gold ankle rings to the icon and footwear renderer. A confirmed card uses the same normal-skating clip on the independent Player Entry clock and retains the stock Shadow skate camera. Device and multiplayer validation are pending.
+Windows builds and scripted Metal City tests exercise Shadow's native gear, separate card, boardless preview, race start, skating and boost. The optional local animation bake uses the permitted SA2-inspired stride and the supplied modern actions. The local Air Shoes GLB supplies both shoe bodies, sock cuffs and gold ankle rings to the icon and footwear renderer. A confirmed card uses the same normal-skating clip on the independent Player Entry clock and renders the complete shoes after the native body using the stock Shadow skate camera. Device and multiplayer validation are pending.
 
 ## Latest release
 
