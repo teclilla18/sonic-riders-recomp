@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Online rooms now try a direct connection between the players. Players who live close to each other (for example two in Europe) no longer go through our US server, so ping and input delay drop a lot. If a router blocks it, the race stays on the server like before. Players in the same room learn each other's internet address for this.
 - Online with players far apart (for example Europe and America): the game now picks a long enough input delay by itself, so the race no longer slows down to about 45 fps. This affected 2-player rooms, and 3-4 player rooms when one player was much farther away. Released as the v0.13.6 quick fix.
 - The official Discord server (discord.gg/nUuvcCXcRj) is linked in the launcher's About page and the game's F1 > About tab.
 - New handmade Riders Rebuilt logo (drawn by the project maintainer) in the launcher sidebar, the launcher icon and the release banner.

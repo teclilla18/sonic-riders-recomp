@@ -27,10 +27,12 @@ extern const char g_build_version[];
 
 enum { T_HELLO = 1, T_COOKIE, T_WELCOME, T_KEEPALIVE, T_COUNTS, T_CREATE = 10, T_ROOM, T_LIST, T_ROOMS, T_JOIN, T_ERROR,
        T_LEAVE, T_READY, T_START, T_QUICK, T_JOIN_REQUEST, T_JOIN_NOTICE, T_CHAT_SEND, T_CHAT_LINE, T_CHAT_ERROR, T_RETURN_ROOM,
-       T_DATA = 30, T_FROM };
+       T_PEERS, T_DATA = 30, T_FROM, T_PUNCH = 40 };
 enum { HELLO_SIZE = 128, BUILD = 40, COOKIE = 16, CODE = 10, VIRT_NET = 0x7F580000u /* 127.88.0.0 */, VIRT_PORT = 7777 };
 
 static RelayInfo ri;
+static int direct_off(void);
+static void direct_reset(void);
 static struct sockaddr_in server;
 static char server_name[128], my_name[RELAY_NAME];
 static uint8_t cookie[COOKIE], player_id[16];
@@ -166,7 +168,7 @@ static void send_hello(void) {
     field(b + n, RELAY_NAME, my_name); n += RELAY_NAME;
     b[n++] = (uint8_t)platform_code();
     memcpy(b + n, cookie, COOKIE);
-    b[n + COOKIE] = 7; /* join notices, room chat and party return */
+    b[n + COOKIE] = direct_off() ? 7 : 15; /* join notices, room chat, party return, direct links (8) */
     if (resume_token && !strcmp(server_name, resume_server))
         put64(b + n + COOKIE + 1, resume_token);
     send_server(b, HELLO_SIZE);
@@ -180,7 +182,135 @@ static void send_simple(int type, const uint8_t* body, int len) {
     send_server(b, n + len);
 }
 
+/* ---- Direct links (server PEERS, HELLO capability 8; docs/notes/online-relay.md "Direct links").
+ * While players share a room, the server tells each game the public address it sees for the other members and a
+ * random room key. The games send small PUNCH packets straight to each other (UDP hole punching, from the same
+ * socket the server knows). A seat whose PUNCH answers keep arriving is "up": lobby and race packets for it go
+ * straight there instead of through the server, which saves the detour (EU <-> US server <-> EU). Without answers
+ * for DIRECT_DOWN_NS the seat goes back to the server at once; the server session stays open all the time.
+ * Packets from an address are accepted only after a PUNCH with the room key and that seat came from it. Nothing in
+ * the lockstep changes: a direct packet is handed over with the seat's virtual address, like FROM. SR_DIRECT=0
+ * turns it off (tests, or a player who wants the server path). */
+enum { DIRECT_PUNCH_SIZE = 22 };
+#define DIRECT_DOWN_NS 1000000000ull
+typedef struct { struct sockaddr_in addr; int known, verified, up, rtt_ms; uint64_t since, heard_answer, sent; } Direct;
+static Direct direct[RELAY_SEATS];
+static uint64_t direct_key, peers_asked, direct_log;
+static unsigned direct_sent, direct_got; /* game packets on direct links (SR_RELAYLOG=1 logs them every 5 s) */
+static int direct_seat = -1;
+static int direct_off(void) {
+    static int off = -1;
+    if (off < 0) off = getenv("SR_DIRECT") && !atoi(getenv("SR_DIRECT"));
+    return off;
+}
+static void direct_reset(void) {
+    for (int s = 0; s < RELAY_SEATS; s++)
+        if (direct[s].up) rt_log("[direct] seat %d: back through the online server (left the room)", s + 1);
+    memset(direct, 0, sizeof direct);
+    direct_key = 0; direct_seat = -1; peers_asked = 0;
+}
+static void direct_send_punch(int s, int answer, uint64_t t) {
+    uint8_t b[DIRECT_PUNCH_SIZE];
+    head(b, T_PUNCH, 0);
+    put64(b + 4, direct_key); b[12] = (uint8_t)direct_seat; b[13] = (uint8_t)answer; put64(b + 14, t);
+    inet_send(b, sizeof b, &direct[s].addr);
+}
+static void direct_pump(uint64_t now) {
+    if (direct_off() || ri.state != RELAY_ONLINE || !ri.in_room || ri.room_state == RELAY_ROOM_RETURNING) {
+        if (direct_key || direct_seat >= 0) direct_reset();
+        return;
+    }
+    if (now - peers_asked > 1000000000ull) { peers_asked = now; send_simple(T_PEERS, NULL, 0); } /* members change */
+    if (!direct_key || direct_seat < 0) return;
+    static int verbose = -1;
+    if (verbose < 0) verbose = getenv("SR_RELAYLOG") && atoi(getenv("SR_RELAYLOG")) > 0;
+    if (verbose && now - direct_log > 5000000000ull) {
+        direct_log = now;
+        rt_log("[direct] game packets direct: sent %u, received %u; through the server: sent %u, received %u",
+               direct_sent, direct_got, data_out, data_in);
+    }
+    for (int s = 0; s < RELAY_SEATS; s++) {
+        Direct* d = &direct[s];
+        if (!d->known) continue;
+        if (d->up && now - d->heard_answer > DIRECT_DOWN_NS) {
+            d->up = 0;
+            rt_log("[direct] seat %d: no answer for 1 s, back through the online server", s + 1);
+        }
+        /* fast while trying (10 a second for 3 s, then 2), 4 a second once up: keeps the router's door open */
+        uint64_t gap = d->up ? 250000000ull : now - d->since < 3000000000ull ? 100000000ull : 500000000ull;
+        if (now - d->sent > gap) { d->sent = now; direct_send_punch(s, 0, now); }
+    }
+}
+static void direct_peers(const uint8_t* b, int n, uint64_t now) { /* T_PEERS body: key, my seat, count, entries */
+    if (direct_off() || n < 10) return;
+    uint64_t key = get64(b); int me = b[8], count = b[9];
+    if (me >= RELAY_SEATS || n < 10 + count * 7) return;
+    if (key != direct_key) { direct_reset(); direct_key = key; }
+    direct_seat = me;
+    int listed[RELAY_SEATS] = {0};
+    for (int i = 0; i < count; i++) {
+        const uint8_t* e = b + 10 + i * 7;
+        int s = e[0];
+        if (s >= RELAY_SEATS || s == me) continue;
+        struct sockaddr_in a; memset(&a, 0, sizeof a);
+        a.sin_family = AF_INET; memcpy(&a.sin_addr.s_addr, e + 1, 4); a.sin_port = htons((uint16_t)get16(e + 5));
+        listed[s] = 1;
+        Direct* d = &direct[s];
+        if (!d->known || d->addr.sin_addr.s_addr != a.sin_addr.s_addr || d->addr.sin_port != a.sin_port) {
+            if (d->up) rt_log("[direct] seat %d moved: trying again", s + 1);
+            memset(d, 0, sizeof *d);
+            d->addr = a; d->known = 1; d->since = now;
+            rt_log("[direct] seat %d: trying a direct link", s + 1);
+        }
+    }
+    for (int s = 0; s < RELAY_SEATS; s++)
+        if (!listed[s] && direct[s].known) {
+            if (direct[s].up) rt_log("[direct] seat %d left: direct link closed", s + 1);
+            memset(&direct[s], 0, sizeof direct[s]);
+        }
+}
+/* A datagram that did not come from the server: a PUNCH, or lobby / race data from a verified seat. */
+static int direct_in(unsigned char* b, int n, struct sockaddr_in* from) {
+    int s = -1;
+    for (int i = 0; i < RELAY_SEATS && s < 0; i++)
+        if (direct[i].known && direct[i].addr.sin_addr.s_addr == from->sin_addr.s_addr && direct[i].addr.sin_port == from->sin_port) s = i;
+    if (s < 0) return -1; /* not ours: the caller handles it as before */
+    Direct* d = &direct[s];
+    uint64_t now = platform_now_ns();
+    static uint64_t drop_ns = 1, first_up; /* SR_DIRECT_DROP_AFTER=<s>: test hook, this game goes deaf to direct
+                                             * packets that long after the first link came up (fallback test) */
+    if (drop_ns == 1) drop_ns = getenv("SR_DIRECT_DROP_AFTER") ? (uint64_t)atoi(getenv("SR_DIRECT_DROP_AFTER")) * 1000000000ull : 0;
+    if (drop_ns && first_up && now - first_up > drop_ns) return 0;
+    if (n == DIRECT_PUNCH_SIZE && b[0] == 'R' && b[1] == 'R' && b[2] == 1 && b[3] == T_PUNCH) {
+        if (get64(b + 4) != direct_key || b[12] != s) return 0;
+        d->verified = 1;
+        if (!b[13]) { direct_send_punch(s, 1, get64(b + 14)); return 0; }
+        uint64_t t = get64(b + 14);
+        if (t > now || now - t > 5000000000ull) return 0;
+        d->rtt_ms = (int)((now - t) / 1000000);
+        d->heard_answer = now;
+        if (!d->up) {
+            d->up = 1;
+            if (!first_up) first_up = now;
+            rt_log("[direct] seat %d: direct link up, %d ms round trip (online server %d ms from here)", s + 1, d->rtt_ms, ri.rtt_ms);
+        }
+        return 0;
+    }
+    if (!d->verified || n < 2 || b[0] != 'S' || b[1] != 'R') return 0; /* only game packets, only after a PUNCH */
+    relay_seat_addr(s, from);
+    direct_got++;
+    return n;
+}
+int relay_direct_to(const void* to, void* real_out) {
+    int s = relay_seat_of(to);
+    if (s < 0 || !direct[s].up) return 0;
+    memcpy(real_out, &direct[s].addr, sizeof direct[s].addr);
+    direct_sent++;
+    return 1;
+}
+
 void relay_chat_pump(void) {
+    direct_pump(platform_now_ns());
     if (ri.state != RELAY_ONLINE || !ri.in_room) return;
     char text[ROOM_CHAT_BYTES + 1];
     if (!overlay_chat_take(ri.room_id, text)) return;
@@ -274,6 +404,7 @@ const RelayInfo* relay_poll(void) {
 void relay_end(void) {
     if (ri.state == RELAY_ONLINE) send_simple(T_LEAVE, NULL, 0);
     ri.state = RELAY_OFF; ri.in_room = 0; ri.counts_ok = 0;
+    direct_reset();
     atomic_store(&return_allowed, 0);
     overlay_chat_room(0);
     memset(&server, 0, sizeof server);
@@ -371,13 +502,15 @@ static void counts(const uint8_t* p) {
 
 int relay_unwrap(unsigned char* b, int n, void* from_v) {
     struct sockaddr_in* from = from_v;
-    if (ri.state == RELAY_OFF || !server.sin_port || from->sin_addr.s_addr != server.sin_addr.s_addr ||
-        from->sin_port != server.sin_port)
-        return -1;
+    if (ri.state == RELAY_OFF || !server.sin_port) return -1;
+    if (from->sin_addr.s_addr != server.sin_addr.s_addr || from->sin_port != server.sin_port) return direct_in(b, n, from);
     if (n < 4 || b[0] != 'R' || b[1] != 'R' || b[2] != 1) return 0;
     uint64_t now = platform_now_ns();
     heard = now;
     switch (b[3]) {
+    case T_PEERS:
+        direct_peers(b + 4, n - 4, now);
+        return 0;
     case T_FROM:
         if (n < 5 || b[4] >= RELAY_SEATS) return 0;
         data_in++;

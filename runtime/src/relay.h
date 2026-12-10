@@ -2,7 +2,8 @@
  * the lobby and netplay keep their own protocols and see each other seat as a virtual address
  * (127.88.0.<seat+1>:7777); relay.c wraps what they send into DATA for the server and unwraps FROM.
  * Lobby thread only until the socket is handed to netplay; after that, only netplay calls relay_wrap /
- * relay_unwrap. No other player ever learns this device's address. */
+ * relay_unwrap. Only the other members of the same room learn this device's public address (direct links:
+ * relay.c, PEERS), and only when both games support them. */
 #pragma once
 #include <stdint.h>
 #ifdef __cplusplus
@@ -60,6 +61,9 @@ int relay_unwrap(unsigned char* b, int n, void* from_sockaddr_in);
  * seat address. */
 int relay_wrap(const void* payload, int n, const void* to_sockaddr_in, unsigned char* out, int cap);
 const void* relay_server(void);                     /* struct sockaddr_in* of the server */
+/* Direct links: 1 and the seat's own public address when a virtual seat address can be reached straight (send the
+ * payload there unwrapped), 0 = send through the server. */
+int relay_direct_to(const void* to_sockaddr_in, void* real_sockaddr_in_out);
 #ifdef __cplusplus
 }
 #endif

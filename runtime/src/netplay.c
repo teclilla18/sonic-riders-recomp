@@ -347,6 +347,12 @@ static int ka_thread(void* arg) {
 /* Relay mode (relay.c): a peer is a virtual seat address and everything goes through the online server. */
 static void net_sendto(const void* msg, int len, const struct sockaddr_in* addr) {
     int input = len > 2 && ((const uint8_t*)msg)[2] == M_INPUT;
+    struct sockaddr_in real;
+    if (relay_direct_to(addr, &real)) { /* a direct link to that seat (relay.c): straight there, unwrapped */
+        sendto(g_sock, (const char*)msg, len, 0, (const struct sockaddr*)&real, sizeof real);
+        if (input) ka_remember(msg, len, addr, &real);
+        return;
+    }
     if (relay_seat_of(addr) >= 0) {
         uint8_t w[1600];
         int k = relay_wrap(msg, len, addr, w, sizeof w);
