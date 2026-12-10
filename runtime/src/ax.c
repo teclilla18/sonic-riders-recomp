@@ -85,6 +85,7 @@ static uint32_t g_pb_head;  /* the newest voice list (ax_voice_watch) */
 #define WATCH_MAX 96
 static struct { uint32_t pb, end; } g_seen[WATCH_MAX], g_muted[8];
 static unsigned g_nseen;
+static int g_watch_pending;  /* watched sounds not found yet (two requests can come before the first shows up) */
 static int g_watch_lists, g_watch_mute;  /* lists left in which a voice not in g_seen is the watched sound */
 static int g_voicelog = -1;
 static void mute_add(uint32_t pb, uint32_t end) {
@@ -101,6 +102,7 @@ static void mute_add(uint32_t pb, uint32_t end) {
 void ax_voice_watch(int phase, int mute) {
     if (g_voicelog < 0) g_voicelog = getenv("SR_SELOG") != NULL;
     if (!phase) {
+        if (g_watch_lists > 0 && g_watch_pending > 0) return;  /* an earlier one is still awaited: keep its snapshot */
         g_nseen = 0;
         int guard = 0;
         for (uint32_t a = g_pb_head; a && guard++ < 256 && g_nseen < WATCH_MAX;) {
@@ -113,6 +115,7 @@ void ax_voice_watch(int phase, int mute) {
         }
         return;
     }
+    g_watch_pending = g_watch_lists > 0 && g_watch_pending > 0 ? g_watch_pending + 1 : 1;
     g_watch_lists = 12;  /* 60 ms */
     g_watch_mute = mute;
 }
@@ -306,6 +309,24 @@ static void process_pb_list(uint32_t addr) {
     unsigned voices = 0, running = 0, streaming = 0, pcm16 = 0, updates = 0;
     unsigned detailed = 0, pcm_detailed = 0;
 #endif
+    /* SR_VOICELOG=1 (investigation): one line when a voice starts playing a sample it was not playing in the list
+     * before, with the game step: which sounds start when. */
+    static int voicelog = -1;
+    static struct { uint32_t pb, end; } was[96], is[96];
+    static unsigned nwas;
+    unsigned nis = 0;
+    if (voicelog < 0) voicelog = getenv("SR_VOICELOG") != NULL;
+    for (uint32_t a = voicelog ? addr : 0, n = 0; a >= 0x80000000u && a < 0x81800000u && n < 256 && nis < 96; n++) {
+        if (ld16(a + 14) == 1) {
+            uint32_t end = (uint32_t)ld16(a + 2 * 59) << 16 | ld16(a + 2 * 60);
+            int old = 0;
+            for (unsigned i = 0; i < nwas; i++) old |= was[i].pb == a && was[i].end == end;
+            if (!old) rt_log("[voice] step %u list %u: pb %08X starts, end %08X", ld32(0x8021BB64u), (unsigned)g_lists, a, end);
+            is[nis].pb = a; is[nis++].end = end;
+        }
+        a = (uint32_t)ld16(a) << 16 | ld16(a + 2);
+    }
+    if (voicelog) { memcpy(was, is, sizeof was); nwas = nis; }
     while (addr && guard++ < 256) {
         PB pb, orig;
         read_pb(addr, &pb);
@@ -352,7 +373,7 @@ static void process_pb_list(uint32_t addr) {
             if (bus == BUS_NONE && g_watch_lists > 0 && pb.running == 1 && pb.sample_format != 0xA && !voice_seen(addr, end)) {
                 if (g_voicelog) rt_log("[se] watched sound: voice %08X end %08X loop %u%s", addr, end, pb.looping, g_watch_mute ? " (host: muted)" : "");
                 if (g_watch_mute) { mute_add(addr, end); bus = BUS_MUTED; }
-                g_watch_lists = 0;
+                if (--g_watch_pending <= 0) g_watch_lists = 0;
             }
             if (bus == BUS_NONE && pb.sample_format == 0xA) {
                 int l = (pb.mixer_control & 1) && pb.main_l.volume, r = (pb.mixer_control & 2) && pb.main_r.volume;

@@ -46,8 +46,8 @@ void gx_pi_write(uint32_t off, uint32_t v, int size);
 void gx_draw(int prim, int vat, uint32_t count, const uint8_t* vertices, uint32_t vertex_size);
 /* Host-only XF command carrying a racer-to-view matrix and the race step. */
 #define GX_XF_AIR_SHOE 0x10FDu
-void gx_air_shoe(const float* transform, unsigned side);
-void gx_draw_air_shoe(const uint32_t* transform, unsigned side);
+void gx_air_shoe(const float* transform, unsigned side, const float* bend);
+void gx_draw_air_shoe(const uint32_t* transform, unsigned side, const uint32_t* bend);
 #define GX_XF_BOOST_AURA 0x10FEu
 void gx_boost_aura(const float* transform, uint32_t step, unsigned racer, int gold, unsigned flags);
 void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer, int gold, unsigned flags);

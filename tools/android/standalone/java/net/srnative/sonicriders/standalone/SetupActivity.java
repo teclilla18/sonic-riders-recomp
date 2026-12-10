@@ -157,6 +157,11 @@ public final class SetupActivity extends Activity {
         second.leftMargin = dp(10);
         actions.addView(updates, second);
         add(page, actions, 14);
+        // your own songs (MusicActivity, shared with the PC-assisted app): the game's music folder cannot be
+        // reached with a phone file manager, so songs are added here with Android's file picker
+        Button music = button("Custom Music", false);
+        music.setOnClickListener(view -> startActivity(new Intent(this, net.srnative.sonicriders.MusicActivity.class)));
+        add(page, music, 10);
         render();
     }
 

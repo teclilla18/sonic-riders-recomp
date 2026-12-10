@@ -359,6 +359,15 @@ static void shot_step(void) {
             void settings_test_screen(int mode);
             settings_test_screen(atoi(strchr(q, ':') + 1));
         }
+    /* SR_SCALEAT=<frame>:<scale>[,...] (testing, PC): change the internal resolution at that game frame, as the
+     * Picture page does (not saved) */
+    static const char* sc = (const char*)1;
+    if (sc == (const char*)1) sc = getenv("SR_SCALEAT");
+    for (const char* q = sc; q && *q; q = strchr(q, ',') ? strchr(q, ',') + 1 : NULL)
+        if ((unsigned)atoi(q) == step && strchr(q, ':')) {
+            void settings_test_scale(int scale);
+            settings_test_scale(atoi(strchr(q, ':') + 1));
+        }
 }
 
 /* SR_POKEAT=<frame>:<addr>:<hex bytes>[,...] (testing): write guest memory at the end of that game frame

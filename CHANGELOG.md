@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Custom Music: your own songs for every stage, the title screen, the main menu and the results screen (MP3, OGG, FLAC, WAV or ADX; no songs are included). On a PC the launcher has a new **Custom Music** page: drop songs on a stage or click Add songs, set each song to Off / Rare / Normal / Often, turn Shuffle every race on or off, listen to a song, see each song's chance and five example races. The launcher gets the songs ready in the background. Guide: [docs/MUSIC.md](docs/MUSIC.md).
+- Custom Music in the game: the Riders Rebuilt menu has a **Music** page with the same choices for each stage and menu. Hold the D-pad while a stage loads to pick song 1 to 4 yourself. The Music volume also applies to your songs.
+- Custom Music without a PC: on Android the Music page has **Add songs**, which opens the phone's file picker (the No-PC app also has a Custom Music button on its start screen). On Switch, Switch 2 and Linux the game makes a folder for every stage and menu in `mods/My Music/music/`; copy songs in and start the game.
+- Custom Music is not used in online races: every player hears the game's own music there, so all games stay in step.
+
+- New menu: the Riders Rebuilt menu (hold F1, Back / View, or Minus) is now a see-through panel on the left, so the game stays visible. Home lists the pages (Picture, Sound, Frame rate, Controls, Game rules, Mods, Online, Report a problem, About); A opens one, B goes back, L / R step through the pages. Every option is one row with its state at the right, and the selected option's explanation shows at the bottom, with the buttons of your device. The panel always fills the left side of the screen from top to bottom. Quit Game asks for confirmation inside the panel. The game's X button (the GameCube X, wherever it is on your controller or keyboard) is a shortcut to it from any page, shown with the other buttons at the bottom.
+- Volume controls: Master, Music, Sound effects and Voices, in the menu under Sound. They only change your own device; in online races every player keeps their own.
+- Online with 3 or 4 players: another player's red blinking empty-air warning no longer shows on your screen.
 - Android without a PC: the app is called Sonic Riders, like the app the PC setup builds.
 
 - The Android No-PC installer accepts ISO, RVZ and WIA on ARM64 and ARMv7. Choose a disc image and setup converts it on the phone, then verifies the full ISO. You can cancel import or retry it after an interruption.
@@ -20,11 +28,19 @@
 - Running Sonic: his own jump, fall and aerial boost poses in the air, and a short landing when he touches down.
 - Sonic's Shoes drift follows the triggers: it starts on any L or R press, keeps its side for the whole drift, and a quick second press continues it. New option: F1 > Sonic's Shoes > Custom Drift Animation.
 - Shadow's Shoes: skating that changes with speed, the same start stance as Sonic's Shoes, smooth air tricks, closed fists while boosting, small flames under the shoes while skating, and the stock ankle cuffs no longer cover the Air Shoes.
-- Super Shadow: his Player Entry card shows him skating on his default skates with the gold fur, and his air tricks are the same as Shadow's on his skates.
+- Super Shadow: his Player Entry card is Shadow's own skating card with the gold fur, and his air tricks move from pose to pose like Shadow's on his skates.
+- A boost that passes through a rival (Sonic's Shoes, Shadow's Shoes, Super Shadow with flight) slows the rival at once.
 - One shared boost effect for Sonic's Shoes (blue), Super Sonic and Super Shadow (gold) and Shadow's Shoes (red and orange), when the local effect file is present; without it the earlier auras are used.
+- Sonic's Shoes and Shadow's Shoes no longer play the skate gear's rolling sound or its wheel sounds when starting slowly.
+- Super Shadow's quills move in the wind while he flies, like Super Sonic's.
+- Sonic's Shoes: a boost at Lv. 2 shows Sonic's own spin ball.
+- Sonic's Shoes: holding L or R without a direction only slows Sonic down; his drift pose starts when a direction is added at 60 km/h or more.
+- Boosts through rivals by Sonic's Shoes, Shadow's Shoes and Super Shadow stop the rival at every level, not only at Lv. 1.
+- Auto Accelerate (was "Run by himself") now also works for Shadow's Shoes.
+- Shadow's Shoes: the cuff of each shoe follows his shin, so his legs stay inside the shoes when he leans (stage intro).
 - Both Shoes show the skate gear's own animation in turbulence and in a tornado (L and R together), and take the start stance in an air pit.
 - Riders Rebuilt mode: holding A to charge a jump keeps your speed for 0.45 seconds (was 0.75).
-- Hold to boost takes more air at higher levels: 15% more at level 2, 18% at level 3, 25% at levels 4 and 5.
+- Hold to boost takes more air at higher levels: 25% more at level 2, 28% at level 3, 35% at levels 4 and 5.
 - PC, more than 60 pictures a second: quills and shoes no longer split or tear during fast animations, and menus no longer flicker.
 
 - Fix fragmented Air Shoe exports and keep Shadow’s replacement footwear aligned with his body in ultrawide Player Entry.

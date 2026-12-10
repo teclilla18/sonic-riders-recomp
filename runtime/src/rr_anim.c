@@ -427,8 +427,10 @@ static void skate_sample(unsigned clip, float pos, int node, float t[3], float q
     rr_q_slerp(q, a + 3, b + 3, w);
 }
 
-#define SS_CARD_YAW  -18.0f  /* from PC captures beside default Shadow's card (qa-card-new/yaw2.jpg, 2026-12-10) */
-#define SS_CARD_LIFT 0.05f
+#define SHADOW_CARD_SIDE 0.08f  /* along the card's side axis: + is left on screen (PC captures qa-shc-*) */
+#define SONIC_CARD_DROP 0.30f  /* set from PC captures (qa-soniccard) */
+#define SS_CARD_YAW  0.0f   /* clip 1 is the card's own animation: no turn or lift needed (was -18 / 0.05 for clip 68) */
+#define SS_CARD_LIFT 0.0f
 static int skate_pose(const RrSkel* sk, int nodes, Pose* p) {
     static uint32_t sig_nodes_ea;
     static int sig_ok;
@@ -464,10 +466,16 @@ static int skate_pose(const RrSkel* sk, int nodes, Pose* p) {
         /* jumps and tricks name exact key frames of the clip (33, 1, 2, ...): the same frame of the skate clip, two
          * samples a frame, not the board clip's phase (the board's clip has another length) */
         unsigned st = sk->menu ? 0 : ld8(racer + 0x1034u);
-        if (st >= 6 && st <= 13) {
+        if (st >= 6 && st <= 13 && clip == 73 && next == 73) {
+            /* The game shows frame A (+0x770) moving to frame B (+0x774) by the fraction at +0x778, which climbs by
+             * +0x780 a step (default Shadow on his skates, PC log 2026-12-10: 33 -> 1 over about 21 steps, then
+             * 1 -> 2, ...). +0x77C stays 0 there. Following only frame A cut from pose to pose ("cuts in between
+             * directional input", user). */
             #define SKATE_FRAME(c, f) fminf(fmaxf((f) * 2.0f, 0.0f), (float)(g_skate_samples[c] > 0 ? g_skate_samples[c] - 1 : 0))
-            if (clip == 73) pos = SKATE_FRAME(clip, fa);
-            if (w > 0 && next == 73) next_pos = SKATE_FRAME(next, fb);
+            float t = ldf32(racer + 0x778u);
+            pos = SKATE_FRAME(clip, fa);
+            next_pos = SKATE_FRAME(next, fb);
+            w = !isfinite(t) || t < 0 ? 0.0f : t > 1 ? 1.0f : t;
             #undef SKATE_FRAME
         }
     }
@@ -476,11 +484,12 @@ static int skate_pose(const RrSkel* sk, int nodes, Pose* p) {
          * Shadow's card on his skates, user 2026-12-10). SR_SHADOWCARD_CLIP=<n> picks another clip (tests). */
         static int pick = -2;
         if (pick == -2) { const char* e = getenv("SR_SHADOWCARD_CLIP"); pick = e ? atoi(e) : -1; }
-        /* Super Shadow's card skates like default Shadow's (user video, 2026-12-10): the skating run, clip 68 (the
-         * card's racer holds no clip of its own), at the clip's own speed (two samples a frame) */
+        /* Super Shadow's card is default Shadow's card with the gold fur: skate clip 1, one sample a field. Measured,
+         * not guessed (SR_CARDMATCH=1 on default Shadow's own card, PC 2026-12-10: the game's pose is clip 1,
+         * samples 18 -> 23 -> 30 -> 3 at 6-field steps; clip 68, an earlier pick by eye, is his run-up) */
         float rate = 0.5f;
         if (pick >= 0 && pick < SKATE_CLIPS && g_skate_samples[pick] > 1) clip = (unsigned)pick;
-        else if (super_shadow_racer(racer) && g_skate_samples[68] > 1) { clip = 68; rate = 2.0f; }
+        else if (super_shadow_racer(racer) && g_skate_samples[1] > 1) { clip = 1; rate = 1.0f; }
         pos = fmodf((float)vi_field_count() * rate, (float)(g_skate_samples[clip] - 1));
         w = 0;
     }
@@ -1301,6 +1310,8 @@ static void shadow_start_pose(const RrSkel* sk, Pose* pose) {
 }
 
 static Mtx air_shoe_skin[2];
+static Mtx air_shoe_bend[2];  /* the shin's placement of the shoe's space, relative to the foot's (the cuff follows it) */
+static int air_shoe_bend_on = -1;
 static int air_shoe_show;
 static uint32_t air_shoe_object;
 static uint32_t air_shoe_mesh_counts, air_shoe_rigid, air_shoe_skinned;
@@ -1418,7 +1429,17 @@ static void fit_air_shoes(uint32_t racer, uint32_t obj) {
         Mtx inverse_bind;
         m_load(inverse_bind, g_nodes.node_ea[ankle] + 0x30u);
         m_mul(air_shoe_skin[side], g_mw[ankle], inverse_bind);
-
+        /* the same space as the shin (the ankle's parent) places it; relative to the foot */
+        int shin = g_nodes.parent[ankle];
+        Mtx shin_bind, shin_skin, foot_inverse;
+        static const Mtx identity = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}};
+        memcpy(air_shoe_bend[side], identity, sizeof identity);
+        if (air_shoe_bend_on < 0) { const char* e = getenv("SR_AIRSHOE_BEND"); air_shoe_bend_on = !(e && e[0] == '0'); }
+        if (air_shoe_bend_on && shin >= 0 && m_inv(foot_inverse, air_shoe_skin[side])) {
+            m_load(shin_bind, g_nodes.node_ea[shin] + 0x30u);
+            m_mul(shin_skin, g_mw[shin], shin_bind);
+            m_mul(air_shoe_bend[side], foot_inverse, shin_skin);
+        }
     }
 }
 
@@ -1465,8 +1486,17 @@ static void build_pose(int ri) {
             memset(g_pose.s[70], 0, sizeof g_pose.s[70]);  /* the skate rig's auxiliary attack mesh */
         if (!skates && (shadow_board_hidden(sk.racer) || shadow_shoes_racer(sk.racer))) hide_shadow_board(&g_pose, n);
     } else {
-        rr_run_apply(&sk, &g_pose);
-        if (shoes_racer_on(sk.racer) && ld8(sk.racer + GAME_RACER_CHARACTER) == 0) { sonic_clip_pose(&sk, &g_pose); sonic_air_pose(&sk, &g_pose); }
+        /* Sonic's Shoes, a boost at Lv. 2 on the ground: the game's own animation for it, his spin ball, is shown as
+         * it is (user, 2026-12-10: "use his default spinball animation that he does when boosting at level 2").
+         * Level byte +0x102E: 1 = Lv. 2. SR_SONICANIM=noball: our boost run at every level (comparison). */
+        static int noball = -1;
+        if (noball < 0) { const char* e = getenv("SR_SONICANIM"); noball = e && !strcmp(e, "noball"); }
+        int own_ball = !noball && shoes_racer_on(sk.racer) && ld8(sk.racer + GAME_RACER_CHARACTER) == 0 &&
+                       ld8(sk.racer + 0x102Eu) == 1 && ld8(sk.racer + 0x1034u) == 5 && (ld32(sk.racer + 0xA28u) & 0x400u);
+        if (!own_ball) {
+            rr_run_apply(&sk, &g_pose);
+            if (shoes_racer_on(sk.racer) && ld8(sk.racer + GAME_RACER_CHARACTER) == 0) { sonic_clip_pose(&sk, &g_pose); sonic_air_pose(&sk, &g_pose); }
+        }
     }
     rr_pose_apply(ri, &g_pose.t[0][0], &g_pose.q[0][0], &g_pose.s[0][0], n, g_nodes.parent);
     {   /* diagnostics (render only). SR_RRANIM_HIDE=<node>: that node's subtree drawn at zero size (what stays was drawn
@@ -1716,6 +1746,16 @@ static void clip_log(uint32_t base, uint32_t racer, int menu) {
     lc = c0; ln = c1; ls = st; lf = vi_field_count();
     rt_log("[clip] step %u field %u menu %d state %u gear %u clip %u/%u frame %.1f/%.1f blend %.2f", ld32(STEP_COUNTER), vi_field_count(), menu,
            st & 0xFF, racer ? ld8(racer + 0xBBu) : 0, c0, c1, (double)ldf32(base + 0x770u), (double)ldf32(base + 0x774u), (double)ldf32(base + 0x77Cu));
+    if (air && getenv("SR_CLIPLOG")[0] == '2') {  /* SR_CLIPLOG=2: the words around the clip fields, to find what drives a blend */
+        char line[400]; int k = 0;
+        for (uint32_t o = 0x740u; o < 0x7D0u && k < 380; o += 4) {
+            uint32_t w = ld32(base + o); float f = ldf32(base + o);
+            if (w == 0) continue;
+            if (isfinite(f) && fabsf(f) > 1e-4f && fabsf(f) < 1e5f) k += snprintf(line + k, sizeof line - (size_t)k, " %03X=%.3f", o, (double)f);
+            else k += snprintf(line + k, sizeof line - (size_t)k, " %03X=#%X", o, w);
+        }
+        rt_log("[clipw]%s", line);
+    }
 }
 
 void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
@@ -1737,7 +1777,13 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
     const int shadow_native_card = shadow && !stance_env;
     g_card_hands = shadow && !shadow_native_card && rr_shadow_card_hand(0) + rr_shadow_card_hand(1) > -2;
     gx_shadow_colors(gold ? obj : 0);
-    if ((!shadow && !air_shoes && !confirmed && !shoes_racer_on(racer)) || !read_nodes(&g_nodes, obj)) return;
+    /* SR_CARDMATCH=1 (tests): for player 1's card of any racer on the skate rig, log which skate clip and sample
+     * the game's own card pose is closest to (which animation does default Shadow's card play?) */
+    static int cardmatch = -1;
+    if (cardmatch < 0) cardmatch = getenv("SR_CARDMATCH") != NULL;
+    if (cardmatch && !g_skate_state && load_skate_override()) g_skate_state = 1;
+    const int matching = cardmatch && player == 0 && !shadow && !air_shoes && shadow_skates_ready();
+    if ((!matching && !shadow && !air_shoes && !confirmed && !shoes_racer_on(racer)) || !read_nodes(&g_nodes, obj)) return;
     unsigned seat_tag = (player + 1) << GX_ENTRY_PREVIEW_SEAT_SHIFT;
     if (!shadow) gx_entry_preview(seat_tag | 1u | (air_shoes ? GX_ENTRY_PREVIEW_AIR_SHOES : 0u));
     int n = g_nodes.n;
@@ -1768,6 +1814,35 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
         static int lg = -1; static unsigned cnt;
         if (lg < 0) lg = getenv("SR_SKINLOG") != NULL;
         if (lg && cnt++ < 4000) rt_log("[skinlog] menu obj %08X matlist %08X field %u", obj, matlist, vi_field_count());
+    }
+    if (matching) {
+        if (g_nodes.n == SKATE_NODES && vi_field_count() % 6u == 0) {
+            float best[3] = {1e9f, 1e9f, 1e9f}, bpos[3] = {0, 0, 0};
+            int bclip[3] = {-1, -1, -1};
+            for (int c = 0; c < SKATE_CLIPS; c++) {
+                if (g_skate_samples[c] < 2) continue;
+                float cb = 1e9f, cp = 0;
+                for (unsigned j = 0; j < g_skate_samples[c]; j++) {
+                    float e = 0;
+                    for (int i = 4; i < SKATE_NODES; i++) {
+                        float t[3], q[4], sc[3];
+                        skate_sample((unsigned)c, (float)j, i, t, q, sc);
+                        const float* g = g_game_pose.q[i];
+                        e += 1.0f - fabsf(q[0] * g[0] + q[1] * g[1] + q[2] * g[2] + q[3] * g[3]);
+                    }
+                    if (e < cb) { cb = e; cp = (float)j; }
+                }
+                for (int k = 0; k < 3; k++)
+                    if (cb < best[k]) {
+                        for (int m = 2; m > k; m--) { best[m] = best[m - 1]; bclip[m] = bclip[m - 1]; bpos[m] = bpos[m - 1]; }
+                        best[k] = cb; bclip[k] = c; bpos[k] = cp;
+                        break;
+                    }
+            }
+            rt_log("[cardmatch] field %u gear %u: clip %d sample %.0f of %u (error %.4f); next clip %d sample %.0f (%.4f), clip %d (%.4f)",
+                   vi_field_count(), ld8(racer + 0xBBu), bclip[0], bpos[0], bclip[0] >= 0 ? g_skate_samples[bclip[0]] : 0, best[0], bclip[1], bpos[1], best[1], bclip[2], best[2]);
+        }
+        return;
     }
     static RrSkel sk;
     sk.n = n;
@@ -1854,11 +1929,12 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
              * card's own camera frames a standing rider from the knees up, and the modern dash crouches low, so
              * the finished model is made smaller around its root and lifted along the card's up axis. The Air
              * Shoes follow: the game builds their palette entries from these matrices. */
-            static float card_scale = 0.0f, card_lift;
+            static float card_scale = 0.0f, card_lift, card_side;
             if (card_scale == 0.0f) {
                 card_scale = 0.82f; card_lift = 0.42f;
+                card_side = SHADOW_CARD_SIDE;  /* user, 2026-12-10: "just a tad bit to the left" */
                 const char* e = getenv("SR_SHADOWCARD");
-                if (e) sscanf(e, "%f,%f", &card_scale, &card_lift);
+                if (e) sscanf(e, "%f,%f,%f", &card_scale, &card_lift, &card_side);
             }
             float up[3] = {base[0][1], base[1][1], base[2][1]}, c[3] = {g_mw[0][0][3], g_mw[0][1][3], g_mw[0][2][3]};
             static int told;
@@ -1874,7 +1950,7 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
             for (int i = 0; i < n; i++)
                 for (int r = 0; r < 3; r++) {
                     for (int k = 0; k < 3; k++) g_mw[i][r][k] *= card_scale;
-                    g_mw[i][r][3] = c[r] + (g_mw[i][r][3] - c[r]) * card_scale + up[r] * card_lift;
+                    g_mw[i][r][3] = c[r] + (g_mw[i][r][3] - c[r]) * card_scale + up[r] * card_lift + base[r][0] * card_side;
                 }
         }
     }
@@ -1889,6 +1965,14 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
                 float center = g_mw[0][r][3];
                 g_mw[i][r][3] = center + (g_mw[i][r][3] - center) * RR_SHOES_ENTRY_SCALE;
             }
+        if (shared_run) {
+            /* Running Sonic's dash on the confirmed card sat near the top of his box (user, 2026-12-10: "move
+             * Sonic down more to the middle"): lowered along the card's up axis. SR_SONICCARD=<drop> for tests. */
+            static float drop = -1.0f;
+            if (drop < 0.0f) { const char* e = getenv("SR_SONICCARD"); drop = e ? (float)atof(e) : SONIC_CARD_DROP; }
+            for (int i = 0; i < n; i++)
+                for (int r = 0; r < 3; r++) g_mw[i][r][3] -= base[r][1] * drop;
+        }
         gx_entry_preview(seat_tag | GX_ENTRY_PREVIEW_PLACED);
     }
     if (shadow && !shadow_native_card) {
@@ -2003,7 +2087,7 @@ static void draw_air_assembly(const Mtx view, int boosting) {
         Mtx transform;
         m_mul(transform, view, air_shoe_skin[part]);
         const unsigned mode = part | (boosting == 2 ? 2u : boosting == 1 ? 4u : 0u);  /* 2 = boost jets, 1 = small */
-        gx_air_shoe(&transform[0][0], mode);
+        gx_air_shoe(&transform[0][0], mode, &air_shoe_bend[part][0][0]);
     }
 }
 
@@ -2014,7 +2098,7 @@ void rr_anim_menu_air_shoes(uint32_t racer, uint32_t palette, uint32_t view_addr
         if (slot < 0) continue;
         Mtx shoe;
         m_load(shoe, palette + 0x30u * (uint32_t)slot);
-        gx_air_shoe(&shoe[0][0], side);
+        gx_air_shoe(&shoe[0][0], side, &air_shoe_bend[side][0][0]);
         if (getenv("SR_AIR_SHOE_DIAG")) {
             Mtx view, computed, joint, native;
             m_load(view, view_address);
@@ -2028,15 +2112,15 @@ void rr_anim_menu_air_shoes(uint32_t racer, uint32_t palette, uint32_t view_addr
             m_load(inverse_bind, g_nodes.node_ea[ankle] + 0x30u);
             if (m_inv(bind, inverse_bind)) {
                 m_mul(joint, shoe, bind);
-                gx_air_shoe(&joint[0][0], 11);
+                gx_air_shoe(&joint[0][0], 11, NULL);
                 m_mul(native, view, g_gw[ankle]);
-                gx_air_shoe(&native[0][0], 8);
+                gx_air_shoe(&native[0][0], 8, NULL);
                 m_mul(joint, view, g_mw[ankle]);
-                gx_air_shoe(&joint[0][0], 9);
+                gx_air_shoe(&joint[0][0], 9, NULL);
             }
             for (int node = ankle + 1; node <= ankle + 2; ++node) {
                 m_mul(joint, view, g_mw[node]);
-                gx_air_shoe(&joint[0][0], 10);
+                gx_air_shoe(&joint[0][0], 10, NULL);
             }
             const float (*jets)[3] = gear_air_jets(side);
             if (jets) {
@@ -2044,7 +2128,7 @@ void rr_anim_menu_air_shoes(uint32_t racer, uint32_t palette, uint32_t view_addr
                 for (int row = 0; row < 3; ++row)
                     for (int col = 0; col < 3; ++col)
                         joint[row][3] += shoe[row][col] * jets[0][col];
-                gx_air_shoe(&joint[0][0], 11);
+                gx_air_shoe(&joint[0][0], 11, NULL);
             }
             if (vi_field_count() % 10 == 0)
                 rt_log("[airshoe-diag] VI %u side %u ankle %d slot %d palette vs view*pose*bind %.7g shoe view-space translation (%.4f %.4f %.4f)",

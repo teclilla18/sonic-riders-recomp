@@ -208,12 +208,13 @@ void boost_hold_tick(uint32_t racer) {
     uint32_t frames = (uint32_t)(HOLD_T - (t < -1 ? -1 : t));
     uint32_t need = (uint32_t)(((uint64_t)frames * cost + BOOST_FRAMES - 1) / BOOST_FRAMES);  /* rounded up */
     if (racer_uses_super_tuning(racer)) need = (uint32_t)((uint64_t)need * super_tune()->hold_cost_num / super_tune()->hold_cost_den);
-    /* A held boost drained too slowly at the higher levels (user, 2026-12-10): it takes 15% more than the gear's
-     * own rate at level 2, 18% at level 3 and 25% at Riders Rebuilt's levels 4 and 5. Level 1 and tapped boosts
+    /* A held boost drained too slowly at the higher levels (user, 2026-12-10): it takes 25% more than the gear's
+     * own rate at level 2, 28% at level 3 and 35% at Riders Rebuilt's levels 4 and 5 (10 points more on each
+     * since the same day: 15 / 18 / 25 still felt too slow). Level 1 and tapped boosts
      * are unchanged. Game state: online peers need the same build. */
     {
         int lv_tier(uint32_t racer);  /* game_levels.c: 1 = Lv. 4, 2 = Lv. 5 */
-        uint32_t extra = lv_tier(racer) >= 1 ? 25u : lv == 2 ? 18u : lv == 1 ? 15u : 0u;
+        uint32_t extra = lv_tier(racer) >= 1 ? 35u : lv == 2 ? 28u : lv == 1 ? 25u : 0u;
         need = (uint32_t)(((uint64_t)need * (100u + extra) + 99u) / 100u);
     }
     int32_t air = (int32_t)ld32(racer + R_AIR);

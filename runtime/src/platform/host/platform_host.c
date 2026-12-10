@@ -53,6 +53,35 @@ static LONG WINAPI crash_handler(EXCEPTION_POINTERS* ep) {
         rt_log("[crash] %s address %p (guest window offset %llX)", r->ExceptionInformation[0] ? "writing" : "reading",
                (void*)r->ExceptionInformation[1],
                (unsigned long long)((uintptr_t)r->ExceptionInformation[1] - (uintptr_t)ppc_mem_base_var));
+    /* Which module the crash is in and the host call stack, each frame as module+offset: a crash inside a DLL
+     * said nothing about who called it (user's crash, 2026-12-10). */
+#if defined(_M_X64) || defined(__x86_64__)
+    {
+        CONTEXT ctx = *ep->ContextRecord;
+        for (int depth = 0; depth < 24 && ctx.Rip; depth++) {
+            HMODULE at = NULL;
+            char path[MAX_PATH] = "?";
+            const char* name = path;
+            if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                   (LPCSTR)(uintptr_t)ctx.Rip, &at) && at && GetModuleFileNameA(at, path, sizeof path)) {
+                const char* slash = strrchr(path, 92);
+                if (slash) name = slash + 1;
+            }
+            rt_log("[crash]   #%d %s+%llX", depth, name, (unsigned long long)(ctx.Rip - (uintptr_t)at));
+            DWORD64 base = 0;
+            PRUNTIME_FUNCTION fn = RtlLookupFunctionEntry(ctx.Rip, &base, NULL);
+            if (!fn) {  /* a leaf: the return address is on top of the stack */
+                if (IsBadReadPtr((void*)(uintptr_t)ctx.Rsp, 8)) break;
+                ctx.Rip = *(DWORD64*)(uintptr_t)ctx.Rsp;
+                ctx.Rsp += 8;
+                continue;
+            }
+            void* handler_data = NULL;
+            DWORD64 establisher = 0;
+            RtlVirtualUnwind(UNW_FLAG_NHANDLER, base, ctx.Rip, fn, &ctx, &handler_data, &establisher, NULL);
+        }
+    }
+#endif
     if (g_ppc_trace) cpu_dump_trace();
     mmio_dump();
     sched_dump();
@@ -758,6 +787,26 @@ void platform_open_game_folder(void) {
 
 /* F1 > Bug reports > Share the last FPS drop report (drop_report.c). Android: the activity copies it to
  * Download/SonicRiders and opens the share sheet; elsewhere the folder opens. */
+/* the in-game Music page > Add songs, on Android: the app's own screen with the system file picker
+ * (MusicActivity.java). Returns 1 when it was opened. Other platforms: 0 (the page explains where songs go). */
+int platform_open_music(void) {
+#ifdef __ANDROID__
+    JNIEnv* env = (JNIEnv*)SDL_AndroidGetJNIEnv();
+    jobject activity = (jobject)SDL_AndroidGetActivity();
+    if (!env || !activity) return 0;
+    jclass cls = (*env)->GetObjectClass(env, activity);
+    jmethodID method = (*env)->GetMethodID(env, cls, "openMusic", "()V");
+    int ok = method != NULL;
+    if (method) (*env)->CallVoidMethod(env, activity, method);
+    if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); ok = 0; }
+    (*env)->DeleteLocalRef(env, cls);
+    (*env)->DeleteLocalRef(env, activity);
+    return ok;
+#else
+    return 0;
+#endif
+}
+
 void platform_share_drop_report(const char* path) {
     char dir[1024];
 #ifdef _WIN32

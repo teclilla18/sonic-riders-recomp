@@ -19,6 +19,11 @@
             android:excludeFromRecents="true"
             android:screenOrientation="sensorLandscape"
             android:exported="false" />
+        <!-- Custom Music: add your own songs with the system file picker (android/java MusicActivity.java) -->
+        <activity android:name="net.srnative.sonicriders.MusicActivity"
+            android:label="Custom Music"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="false" />
         <activity android:name="net.srnative.sonicriders.standalone.GameActivity"
             android:exported="false" android:screenOrientation="sensorLandscape"
             android:configChanges="layoutDirection|locale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"

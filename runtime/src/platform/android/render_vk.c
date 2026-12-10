@@ -2029,13 +2029,18 @@ static void draw_overlay_and_touch(void) {
         vkCmdClearAttachments(g_cmd,1,&black,1,&rect);
     }
     if (img && g_ov_box[0] < g_ov_box[2]) {
-        /* wider than 16:9 with the settings panel open: its strip at the screen's left edge, the rest in the middle */
-        float left = (float)overlay_left_panel(), strip = left * (ov[2] - ov[0]) / (float)OVERLAY_W;
-        if (left > 0.0f && ov[0] > 0.5f) {
-            float a[4] = {0.0f, ov[1], strip, ov[3]}, auv[4] = {0.0f, 0.0f, left / (float)OVERLAY_W, 1.0f};
-            float b[4] = {ov[0] + strip, ov[1], ov[2], ov[3]}, buv[4] = {left / (float)OVERLAY_W, 0.0f, 1.0f, 1.0f};
+        /* the settings panel's strip fills the screen's full height at its left edge; the rest stays in the middle */
+        float left = (float)overlay_left_panel();
+        if (left > 0.0f) {
+            float strip = left * H / (float)OVERLAY_H, lu = left / (float)OVERLAY_W;
+            float a[4] = {0.0f, 0.0f, strip, H}, auv[4] = {0.0f, 0.0f, lu, 1.0f};
             quad(Q_TEX_OVER, TGT_SWAP, 15, g_ov.view, g_samp_lin, W, H, a, auv, NULL, NULL);
-            quad(Q_TEX_OVER, TGT_SWAP, 15, g_ov.view, g_samp_lin, W, H, b, buv, NULL, NULL);
+            float rest = ov[0] + lu * (ov[2] - ov[0]);
+            if (rest < strip) rest = strip;
+            if (left < (float)OVERLAY_W && rest < ov[2]) {
+                float b[4] = {rest, ov[1], ov[2], ov[3]}, buv[4] = {(rest - ov[0]) / (ov[2] - ov[0]), 0.0f, 1.0f, 1.0f};
+                quad(Q_TEX_OVER, TGT_SWAP, 15, g_ov.view, g_samp_lin, W, H, b, buv, NULL, NULL);
+            }
         } else
             quad(Q_TEX_OVER, TGT_SWAP, 15, g_ov.view, g_samp_lin, W, H, ov, NULL, NULL, NULL);
     }

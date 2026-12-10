@@ -867,9 +867,12 @@ uint32_t shoes_attack_entry(uint32_t racer, uint32_t victim, uint32_t entry) {
         g_knock_attacker[v] = racer;
         g_knock_until[v] = g_frames + SHOES_KNOCK_STEPS;
     }
-    if (!shadow) return entry;
-    uint32_t level = ld8(racer + 0x102Eu);
-    return SKATE_ATTACK_TABLE + level * ATTACK_LEVEL_SIZE;
+    /* Every pass-through attacker uses the skate attack's Lv. 1 entry, at every level. The Lv. 2 and Lv. 3 entries
+     * (native pass-through ones) throw the rival forward at full speed instead of stopping it: in the user's play
+     * log a rival hit at Lv. 2 stayed at 1.1 to 1.3 (240 to 280 km/h) through its whole knockdown, against 0.8
+     * falling to 0.2 at Lv. 1 ("boost at level 2 and higher ... don't damage anyone", 2026-12-10). */
+    (void)shadow;
+    return SKATE_ATTACK_TABLE;
 }
 
 uint32_t shoes_knock_type(uint32_t victim, uint32_t type) {
@@ -883,6 +886,14 @@ uint32_t shoes_knock_hold(uint32_t victim, uint32_t attacker, uint32_t keep_flag
     uint32_t v = (victim - GAME_PLAYERS) / GAME_PLAYER_SIZE;
     if (!knock_matches(v, victim, attacker)) return keep_flag;
     if ((int32_t)(g_knock_until[v] - g_frames) <= 0) { g_knock_victim[v] = 0; return keep_flag; }
+    /* A rival hit by a pass-through boost kept its full speed for the whole hold and only slowed when it ended, far
+     * behind the attacker: it looked as if nothing had happened (user, 2026-12-10; play log: state 22 at 0.9 for
+     * 54 steps, then 0.2). It loses its speed from the first step of the hit instead, down to the speed the game
+     * leaves it with. Game state, the same on every machine. */
+    {
+        float sp = ldf32(victim + 0xAACu);
+        if (isfinite(sp) && sp > 0.2f) stf32(victim + 0xAACu, sp * 0.90f > 0.2f ? sp * 0.90f : 0.2f);
+    }
     return 0;
 }
 
@@ -938,6 +949,52 @@ void shoes_attack_trace(void) {  /* SR_ATKLOG: the rival's state for 1.5 s after
  * just started a boost. SR_SHOES_MUTE=<hex>,<hex> replaces the built-in list (testing). */
 static uint32_t g_mute[8];
 static int g_nmute = -1;
+/* SR_SELOG=2 (tests): every sound request with who asked for it: the caller behind the request wrapper (its
+ * return address is in the frame above) and the callee-saved registers, which often hold the racer. One line per
+ * distinct (id class, caller); used to find which request is a gear's rolling sound. */
+void se_probe(Cpu* c) {
+    static int on = -1;
+    if (on < 0) { const char* e = getenv("SR_SELOG"); on = e && e[0] == '2'; }
+    if (!on) return;
+    static struct { uint32_t key, caller; unsigned n; } seen[160];
+    static int nseen;
+    uint32_t id = c->r[3], sp = c->r[1], up = sp >= 0x80000000u && sp < 0x81800000u ? ld32(sp) : 0;
+    uint32_t caller = up >= 0x80000000u && up < 0x81800000u ? ld32(up + 4) : 0;
+    uint32_t key = (id >> 24) == 0xA9u ? id : id & 0xFFF00000u;  /* one-shot sounds: each id */
+    for (int i = 0; i < nseen; i++)
+        if (seen[i].key == key && seen[i].caller == caller) { seen[i].n++; return; }
+    if (nseen == 160) return;
+    seen[nseen].key = key; seen[nseen].caller = caller; seen[nseen++].n = 1;
+    rt_log("[se2] step %u id %08X lr %08X caller %08X r28 %08X r29 %08X r30 %08X r31 %08X", ld32(0x8021BB64u), id, c->lr, caller, c->r[28], c->r[29],
+           c->r[30], c->r[31]);
+}
+
+/* The gear's own loop sound. Each racer gets one when the race is set up (requests A5000000, A6000000, A5100000
+ * from 818170A0 / B0 / C0, racer in r29) and the game updates its pitch and volume every step (A60000vv, A51000vv
+ * from 81815D74 / 84, racer in r29). For a skate-type gear that loop is the rolling of the skates, which the Shoes
+ * are built on: it played while Sonic ran, stood still or rode turbulence, and under Shadow's Air Shoes (user,
+ * 2026-12-10). For a racer on Sonic's or Shadow's Shoes these requests are not made at all. The choice depends only
+ * on the racer's gear, so every machine of an online race drops the same requests. SR_SHOES_LOOP=keep: as before. */
+int shoes_loop_drop(Cpu* c) {
+    static int keep = -1;
+    if (keep < 0) { const char* e = getenv("SR_SHOES_LOOP"); keep = e && !strcmp(e, "keep"); }
+    if (keep) return 0;
+    uint32_t id = c->r[3], top = id >> 20;
+    if (top != 0xA50u && top != 0xA60u && top != 0xA51u && top != 0xA57u) return 0;  /* A57: asked with the others at set-up */
+    uint32_t sp = c->r[1], up = sp >= 0x80000000u && sp < 0x81800000u ? ld32(sp) : 0;
+    uint32_t caller = up >= 0x80000000u && up < 0x81800000u ? ld32(up + 4) : 0;
+    if (caller != 0x818170A0u && caller != 0x818170B0u && caller != 0x818170C0u && caller != 0x81815D74u && caller != 0x81815D84u) return 0;
+    uint32_t racer = c->r[29], d = racer - GAME_PLAYERS;
+    if (d >= 8u * GAME_PLAYER_SIZE || d % GAME_PLAYER_SIZE) return 0;
+    int drop = shoes_local_racer(racer);
+    static unsigned told;
+    if (getenv("SR_SELOG") && told < 12) {
+        told++;
+        rt_log("[se] gear loop request %08X from %08X for racer %d (gear %u): %s", id, caller, (int)(d / GAME_PLAYER_SIZE), ld8(racer + 0xBBu), drop ? "dropped" : "kept");
+    }
+    return drop;
+}
+
 int shoes_sound_drop(uint32_t id, uint32_t lr) {
     static int log = -1;
     if (log < 0) log = getenv("SR_SELOG") != NULL;
