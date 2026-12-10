@@ -1391,6 +1391,21 @@ float rr_run_ground_weight(int index) {
     return w < 0.0f ? 0.0f : w > 1.0f ? 1.0f : w;
 }
 
+/* 0..1: how much of this racer's pose is the plain air pose (no spin ball, no trick shape). free_layers gets how
+ * much is left by the drift, the native skate pose and the start stance. For Running Sonic's air and landing clips. */
+float rr_run_plain_air_weight(int index, float* free_layers) {
+    if (free_layers) *free_layers = 0.0f;
+    if (index < 0 || index >= 8) return 0.0f;
+    const RunState* st = &g_run[index];
+    float f = (1.0f - smooth01(st->drift_w)) * (1.0f - st->skate_pose_w) * (1.0f - smooth01(st->authored_start));
+    f = f < 0.0f ? 0.0f : f > 1.0f ? 1.0f : f;
+    if (free_layers) *free_layers = f;
+    float w = f * smooth01(st->air_w);
+    if (st->ball) w *= smooth01(st->unroll);
+    if (st->trick >= 0) w *= 1.0f - smooth01(st->trick_t / 0.22f) * (1.0f - smooth01((st->trick_t - 0.78f) / 0.22f));
+    return w;
+}
+
 int rr_run_apply(const RrSkel* sk, RrPose* p) {
     env_init();
     tune_poll();

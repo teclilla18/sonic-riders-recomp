@@ -950,6 +950,7 @@ static float sonic_lowest(const Pose* pose, const int16_t* parent) {  /* lowest 
     return low;
 }
 
+static SonicHist sonic_hists[2][RR_RACERS];  /* [1] = the Player Entry card */
 static void sonic_clip_pose(const RrSkel* sk, Pose* pose) {
     static int off = -1, logging;
     if (off < 0) {
@@ -960,8 +961,7 @@ static void sonic_clip_pose(const RrSkel* sk, Pose* pose) {
     /* menu 2 = the confirmed Player Entry card: the same dash clip the race shows, as a loop (no second animation) */
     const int card = sk->menu == 2;
     if (off || (sk->menu && !card) || sk->n != SKATE_NODES || sk->index < 0 || sk->index >= RR_RACERS) return;
-    static SonicHist hists[2][RR_RACERS];
-    SonicHist* const hist = hists[card];
+    SonicHist* const hist = sonic_hists[card];
     static uint32_t sig_obj;
     static int sig_ok;
     uint32_t obj = g_nodes.node_ea[0];
@@ -1101,6 +1101,109 @@ static void sonic_clip_pose(const RrSkel* sk, Pose* pose) {
         rr_q_slerp(pose->q[node], pose->q[node], target.q[node], W);
         for (int a = 0; a < 3; a++) pose->t[node][a] += (target.t[node][a] - pose->t[node][a]) * W;
     }
+}
+
+/* Running Sonic in the air and touching down: the jump loop while he rises, the fall loop on the way down, the
+ * aerial boost while the boost is on, and the landing clip once over the first steps back on the ground. Only where
+ * rr_run.c shows its plain air pose: the spin ball, tricks, rails and paths keep what they show. Render only. */
+float rr_run_plain_air_weight(int index, float* free_layers);
+static void sonic_air_pose(const RrSkel* sk, Pose* pose) {
+    static int off = -1;
+    if (off < 0) { const char* e = getenv("SR_SONICANIM"); off = e && (!strcmp(e, "off") || !strcmp(e, "noair")); }
+    if (off || sk->menu || sk->n != SKATE_NODES || sk->index < 0 || sk->index >= RR_RACERS) return;
+    static uint32_t sig_obj;
+    static int sig_ok;
+    uint32_t obj = g_nodes.node_ea[0];
+    if (obj != sig_obj) { sig_obj = obj; sig_ok = skeleton_signature(&g_nodes) == 0x1D2D669Au; }
+    if (!sig_ok || !air_set_ready(1) || !air_clip[S_FALL].frames) return;
+    static struct { uint32_t obj, last; float phase, rise, boost; int land, was_air; } hs[RR_RACERS];
+    uint32_t racer = sk->racer, step = ld32(STEP_COUNTER), dsteps = step - hs[sk->index].last;
+    if (obj != hs[sk->index].obj || dsteps > 12) {
+        memset(&hs[sk->index], 0, sizeof hs[0]);
+        hs[sk->index].obj = obj; hs[sk->index].land = -1; dsteps = 0;
+    }
+    hs[sk->index].last = step;
+    unsigned state = ld8(racer + 0x1034u), flags = ld32(racer + 0xA28u);
+    int air = shoes_race_started() && (state == 6 || state == 7);
+    float free_layers = 0.0f, aw = rr_run_plain_air_weight(sk->index, &free_layers);
+    for (uint32_t i = 0; i < dsteps; i++) {
+        hs[sk->index].rise += ((state == 6 ? 1.0f : 0.0f) - hs[sk->index].rise) * 0.15f;
+        hs[sk->index].boost += (((flags & 0x400u) && air_clip[S_AIRBOOST].frames ? 1.0f : 0.0f) - hs[sk->index].boost) * 0.14f;
+        hs[sk->index].phase += 1.0f / 60.0f;
+        if (hs[sk->index].land >= 0) hs[sk->index].land++;
+    }
+    if (dsteps) {
+        /* touching down from a jump or a fall (also out of the spin ball) starts the landing; anything but the
+         * ground run ends it. Trick jumps land through the skate gear's own landing. */
+        if (!air && state == 5 && hs[sk->index].was_air && air_clip[S_LAND].frames) hs[sk->index].land = 0;
+        hs[sk->index].was_air = air;
+        if (state != 5) hs[sk->index].land = -1;
+    }
+    float land_w = 0.0f, land_pos = 0.0f;
+    if (hs[sk->index].land >= 0) {
+        unsigned frames = air_clip[S_LAND].frames;
+        land_pos = (float)hs[sk->index].land;
+        if (land_pos >= (float)(frames - 1)) hs[sk->index].land = -1;
+        else {
+            float out = (land_pos - (float)frames * 0.45f) / ((float)frames * 0.5f);
+            out = out < 0.0f ? 0.0f : out > 1.0f ? 1.0f : out;
+            land_w = (1.0f - out * out * (3.0f - 2.0f * out)) * free_layers;
+            /* the clip lands standing; at speed it only shapes the first steps (full under 40 km/h, 45% from 120:
+             * a full-weight landing stood him upright in the middle of a 160 km/h run, PC capture 2026-12-10) */
+            float kmh = fabsf((float)ldf32(racer + 0xAACu)) * 216.0f, fast = (kmh - 40.0f) / 80.0f;
+            fast = !isfinite(fast) || fast < 0.0f ? 0.0f : fast > 1.0f ? 1.0f : fast;
+            land_w *= 1.0f - 0.55f * fast;
+        }
+    }
+    if (!air) aw = 0.0f;
+    if (aw <= 0.001f && land_w <= 0.001f) return;
+    Pose target = *pose;
+    const float t = hs[sk->index].phase;
+    #define SONIC_LOOP(c) air_loop_position(c, fmodf(t * 60.0f / (float)(air_clip[c].frames > 1 ? air_clip[c].frames - 1 : 1), 1.0f))
+    for (unsigned i = 0; i < AIR_BONES; i++) {
+        float q[4], a[4];
+        if (land_w > 0.001f) air_sample(q, S_LAND, i, land_pos);
+        else {
+            air_sample(q, S_FALL, i, SONIC_LOOP(S_FALL));
+            if (air_clip[S_JUMP].frames && hs[sk->index].rise > 0.001f) {
+                air_sample(a, S_JUMP, i, SONIC_LOOP(S_JUMP));
+                rr_q_slerp(q, q, a, hs[sk->index].rise);
+            }
+            if (hs[sk->index].boost > 0.001f) {
+                air_sample(a, S_AIRBOOST, i, SONIC_LOOP(S_AIRBOOST));
+                rr_q_slerp(q, q, a, hs[sk->index].boost);
+            }
+        }
+        memcpy(target.q[air_bones[i]], q, sizeof q);
+    }
+    #undef SONIC_LOOP
+    for (int node = 3; node < sk->n; node++) {  /* the joints the clips cover go back to their rest offsets */
+        int clip_bone = node == 5;
+        for (unsigned i = 0; i < AIR_BONES && !clip_bone; i++) clip_bone = air_bones[i] == node;
+        if (!clip_bone) continue;
+        int parent = sk->parent[node];
+        Mtx local, inverse;
+        if (parent < 0 || !sk->has_rest[node] || !sk->has_rest[parent] || !rr_m_inv(inverse, sk->rest[parent])) return;
+        rr_m_mul(local, inverse, sk->rest[node]);
+        for (int a = 0; a < 3; a++) target.t[node][a] = local[a][3];
+        if (node == 5) rr_q_from_m(target.q[node], local);
+    }
+    float W = land_w > 0.001f ? land_w : aw;
+    if (land_w > 0.001f) {  /* the landing lowers the body with its crouch; in the air rr_run.c's body position stays */
+        const SonicHist* h = &sonic_hists[0][sk->index];
+        int parent = sk->parent[3];
+        Mtx local, inverse;
+        if (h->rest_ok && parent >= 0 && sk->has_rest[3] && sk->has_rest[parent] && rr_m_inv(inverse, sk->rest[parent])) {
+            rr_m_mul(local, inverse, sk->rest[3]);
+            target.t[3][1] = local[1][3] + h->clip_off[S_LAND] + air_vertical(S_LAND, land_pos);
+        }
+    }
+    W = W * W * (3.0f - 2.0f * W);
+    for (int node = 4; node < sk->n; node++) {
+        rr_q_slerp(pose->q[node], pose->q[node], target.q[node], W);
+        for (int a = 0; a < 3; a++) pose->t[node][a] += (target.t[node][a] - pose->t[node][a]) * W;
+    }
+    if (land_w > 0.001f) pose->t[3][1] += (target.t[3][1] - pose->t[3][1]) * W;
 }
 
 #include "rr_mot.h"
@@ -1344,7 +1447,7 @@ static void build_pose(int ri) {
         if (!skates && (shadow_board_hidden(sk.racer) || shadow_shoes_racer(sk.racer))) hide_shadow_board(&g_pose, n);
     } else {
         rr_run_apply(&sk, &g_pose);
-        if (shoes_racer_on(sk.racer) && ld8(sk.racer + GAME_RACER_CHARACTER) == 0) sonic_clip_pose(&sk, &g_pose);
+        if (shoes_racer_on(sk.racer) && ld8(sk.racer + GAME_RACER_CHARACTER) == 0) { sonic_clip_pose(&sk, &g_pose); sonic_air_pose(&sk, &g_pose); }
     }
     rr_pose_apply(ri, &g_pose.t[0][0], &g_pose.q[0][0], &g_pose.s[0][0], n, g_nodes.parent);
     {   /* diagnostics (render only). SR_RRANIM_HIDE=<node>: that node's subtree drawn at zero size (what stays was drawn
