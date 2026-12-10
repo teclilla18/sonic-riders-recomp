@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Online: Sonic's Shoes, Shadow's Shoes and Super Shadow can be used in online races (online version 21: everyone needs this version). Online, Sonic's Shoes accelerate by themselves and the Player Entry card shows a stand-in picture and name.
+- Running Sonic: new walking, running, dashing, idle and boost animations that follow his real speed, with a lean when steering. The confirmed Player Entry card shows the same dash.
+- Sonic's Shoes drift follows the triggers: it starts on any L or R press, keeps its side for the whole drift, and a quick second press continues it. New option: F1 > Sonic's Shoes > Custom Drift Animation.
+- Shadow's Shoes: skating that changes with speed, the same start stance as Sonic's Shoes, smooth air tricks, closed fists while boosting, small flames under the shoes while skating, and the stock ankle cuffs no longer cover the Air Shoes.
+- Super Shadow: his Player Entry card shows him on his skates with the gold fur, and his air tricks keep moving.
+- One shared boost effect for Sonic's Shoes (blue), Super Sonic and Super Shadow (gold) and Shadow's Shoes (red and orange), when the local effect file is present; without it the earlier auras are used.
+- Both Shoes show the skate gear's own animation in turbulence and in a tornado (L and R together), and take the start stance in an air pit.
+- Hold to boost takes more air at higher levels: 15% more at level 2, 18% at level 3, 25% at levels 4 and 5.
+- PC, more than 60 pictures a second: quills and shoes no longer split or tear during fast animations.
+
 - Fix fragmented Air Shoe exports and keep Shadow’s replacement footwear aligned with his body in ultrawide Player Entry.
 
 - Shadow's Shoes is a separate offline gear for Shadow. The local development build has a native gear card, boardless skating, and separate boost presentation. The supplied Air Shoes and gold ankle cuffs are used for the card and in-race footwear. The confirmed card shows the complete footwear throughout the shared race skating loop, and Shadow’s boost hits opponents while passing through them.
