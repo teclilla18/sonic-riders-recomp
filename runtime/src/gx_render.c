@@ -1214,7 +1214,8 @@ static void aura_submit(GxFrame* f, const uint32_t* transform, uint32_t first, i
 
 unsigned long long gx_frames_presented(void);
 
-static void draw_air_jets(const uint32_t* transform, unsigned side) {
+/* small = the low flames while he simply skates (user, 2026-12-10); full size while boosting */
+static void draw_air_jets(const uint32_t* transform, unsigned side, int small) {
     const float (*jets)[3] = gear_air_jets(side);
     if (!jets) return;
     GxFrame* f = frame();
@@ -1224,7 +1225,9 @@ static void draw_air_jets(const uint32_t* transform, unsigned side) {
     f->idx = grow(f->idx, &f->cap_idx, f->nidx + INDICES, sizeof *f->idx);
     uint32_t first = f->nidx;
     AuraCtx context = {{0}, {1, 1, 1}, 1, f};
-    const float pulse = 0.88f + 0.12f * sinf((float)(gx_frames_presented() % 32) * 0.7f);
+    const float size = small ? 0.42f : 1.0f, glow = small ? 0.55f : 0.7f;
+    const float pulse = size * ((small ? 0.80f : 0.88f) + (small ? 0.20f : 0.12f) *
+                                sinf((float)(gx_frames_presented() % 32) * (small ? 1.1f : 0.7f) + (float)side));
     const float core[3] = {0.78f, 0.90f, 1.0f}, tail[3] = {1.0f, 0.44f, 0.13f};
     for (int jet = 0; jet < 5; ++jet)
         for (int plane = 0; plane < 2; ++plane) {
@@ -1232,14 +1235,14 @@ static void draw_air_jets(const uint32_t* transform, unsigned side) {
             for (int v = 0; v < 4; ++v) {
                 float point[3];
                 memcpy(point, jets[jet], sizeof point);
-                float width = (v == 0 || v == 3 ? -1.0f : 1.0f) * (v < 2 ? 0.022f : 0.052f);
+                float width = (v == 0 || v == 3 ? -1.0f : 1.0f) * (v < 2 ? 0.022f : 0.052f) * (small ? 0.7f : 1.0f);
                 point[plane * 2] += width;
                 if (v >= 2) {
                     point[1] -= 0.20f * pulse;
                     point[2] -= 0.25f * pulse;
                 }
                 point[2] *= AURA_FWD; /* aura_put maps its own forward convention back to model Z */
-                aura_put(&context, point, v < 2 ? core : tail, v < 2 ? 0.7f : 0.0f);
+                aura_put(&context, point, v < 2 ? core : tail, v < 2 ? glow : 0.0f);
             }
             aura_quad(&context, first_vertex);
         }
@@ -1304,7 +1307,8 @@ void gx_draw_air_shoe(const uint32_t* transform, unsigned mode) {
         vertex->col[0][3] = 1.0f;
     }
     aura_submit(f, transform, first, texture, 1);
-    if (mode & 2u) draw_air_jets(transform, side);
+    if (mode & 2u) draw_air_jets(transform, side, 0);
+    else if (mode & 4u) draw_air_jets(transform, side, 1);
 }
 
 /* The supplied boost shell, animated: two layers of the same shell shimmer out of phase, ripples run from the

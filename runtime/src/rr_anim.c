@@ -971,9 +971,9 @@ static void sonic_clip_pose(const RrSkel* sk, Pose* pose) {
     /* the stride follows the real speed: slow steps walking, quicker running, quickest in the dash */
     /* (user, 2026-12-10: at the clips' own speed he ran in slow motion and the legs ignored the speed). The clip
      * is one stride pair in 1.33 s; his legs turn over about 1.3x a second walking and about 4x at full speed. */
-    float rate = fminf(0.9f + k / 55.0f, 3.3f);
-    rate += (3.4f - rate) * h->boost;
-    if (card) rate = 2.7f;  /* the card shows him at full speed */
+    float rate = fminf(1.1f + k / 40.0f, 4.6f);
+    rate += (5.8f - rate) * h->boost;  /* faster still in the boost (user, second round) */
+    if (card) rate = 3.8f;  /* the card shows him at full speed */
     float period = (float)(air_clip[S_RUN].frames > 1 ? air_clip[S_RUN].frames - 1 : 1);
     h->stride = fmodf(h->stride + (float)dsteps * rate / period, 1.0f);
     if (air_clip[S_IDLE].frames > 1)
@@ -1755,7 +1755,7 @@ static void draw_air_assembly(const Mtx view, int boosting) {
     for (unsigned part = 0; part < 2; ++part) {
         Mtx transform;
         m_mul(transform, view, air_shoe_skin[part]);
-        const unsigned mode = part | (boosting ? 2u : 0u);
+        const unsigned mode = part | (boosting == 2 ? 2u : boosting == 1 ? 4u : 0u);  /* 2 = boost jets, 1 = small */
         gx_air_shoe(&transform[0][0], mode);
     }
 }
@@ -1858,7 +1858,9 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
         return;
     }
     if (!built) build_pose(ri);
-    draw_air_assembly(X, (ld32(racer + 0xA28u) & 0x400u) != 0);
+    /* flames: full while boosting, small while he is skating along (race running, moving) */
+    draw_air_assembly(X, (ld32(racer + 0xA28u) & 0x400u) ? 2 :
+                         shoes_race_started() && fabsf((float)ldf32(racer + 0xAACu)) * 216.0f > 15.0f ? 1 : 0);
     if (getenv("SR_RRANIM_FEET") && n > 68) {  /* diagnostics: ankles and toes, model space relative to the root base */
         Mtx bi, a1, a2, t1, t2;
         if (m_inv(bi, base)) {
