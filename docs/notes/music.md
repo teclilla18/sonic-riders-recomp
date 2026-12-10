@@ -67,7 +67,12 @@ Drawn by hand to match the approved mockup (https://claude.ai/artifact/Xd8GembqJ
 left list (stages, menus, coloured tiles, song counts, shuffle mark), the chosen category's card (Shuffle every
 race, Try 5 races, one row per song with listen button, tag, Off / Rare / Normal / Often or Use this / Playing, the
 drop zone and Add songs), and "What plays next" (chance bar, list, five sample races). The page hides the banner
-and scales with the window (design width 1040). Differences from the mockup, on purpose: no "PC launcher / In
+and scales with the window: the design is 1040 units wide and a unit is never under 1.2 pixels (user, 2026-12-10:
+the first size "looks too small"), so the launcher window opens at 1520 x 880 and cannot be made narrower than
+that (no sideways scroll bar, ever). Only on a screen narrower than that does "What plays next" go under the songs.
+The stage list and the middle column scroll up and down when they need to, and the wheel wraps around after a
+short rest at the edge (bottom to top, top to bottom), as Up / Down do in the in-game menu. Long names end in "..."
+and move slowly to their end and back while the mouse is on the song's row. Differences from the mockup, on purpose: no "PC launcher / In
 game" switch (it was a mockup control), real chances (see above), three menu categories instead of four, no
 EXAMPLE rows. Extras: right-click a song of My Music to remove it or open its folder; listen works for every added
 song (decoded on a thread, played with waveOut; ADX through a small decoder), not for the game's own song.

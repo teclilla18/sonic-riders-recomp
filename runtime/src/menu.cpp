@@ -19,6 +19,7 @@
 
 #include "imgui.h"
 #include "imgui_internal.h"  /* ClearActiveID: touch scrolling (phones) */
+#include <string>
 #include "menu_raster.h"
 #include "overlay.h"
 #include <time.h>
@@ -1675,6 +1676,20 @@ static bool how_often_row(const char* label, int w, int chance, int* out) {
     if (hit) *out = (w + 1) & 3;
     return hit;
 }
+/* a song name for a row: cut to "..." so it never runs into the value at the right (reserve: that value's room) */
+static void song_label(char* out, size_t n, const char* title, float reserve, const char* id, int i) {
+    const float room = ImGui::GetContentRegionAvail().x - reserve - 24.0f;
+    std::string t = title;
+    if (ImGui::CalcTextSize(t.c_str()).x > room) {
+        while (t.size() > 1 && ImGui::CalcTextSize((t + "...").c_str()).x > room) {
+            t.pop_back();
+            while (!t.empty() && ((unsigned char)t.back() & 0xC0) == 0x80) t.pop_back();  /* whole UTF-8 letters */
+        }
+        while (!t.empty() && t.back() == ' ') t.pop_back();
+        t += "...";
+    }
+    snprintf(out, n, "%s##%s%d", t.c_str(), id, i);
+}
 void tab_music() {
     const int ncat = music_cat_count();
     int with_songs = 0;
@@ -1756,7 +1771,7 @@ void tab_music() {
         heading("How often each song plays");
         if (how_often_row("Original game song##orig", music_original(c), music_chance(c, -1), &w)) music_set_original(c, w);
         for (int i = 0; i < n; i++) {
-            snprintf(label, sizeof label, "%s##song%d", music_song_title(c, i), i);
+            song_label(label, sizeof label, music_song_title(c, i), ImGui::CalcTextSize("Normal  100%").x, "song", i);
             if (how_often_row(label, music_song_weight(c, i), music_chance(c, i), &w)) music_set_song_weight(c, i, w);
         }
     } else {
@@ -1764,7 +1779,7 @@ void tab_music() {
         const int fixed = music_fixed(c);
         if (radio("Original game song##orig", fixed < 0, "The game's own music.")) music_set_fixed(c, -1);
         for (int i = 0; i < n; i++) {
-            snprintf(label, sizeof label, "%s##song%d", music_song_title(c, i), i);
+            song_label(label, sizeof label, music_song_title(c, i), ImGui::CalcTextSize("selected").x + 24.0f, "song", i);
             if (radio(label, fixed == i, "Always play this song here.")) music_set_fixed(c, i);
         }
     }
