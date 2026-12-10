@@ -6,6 +6,8 @@
 
 **[Join the public Race Room chat](https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title).** Select **Looking for a race** so other players know you’re available. Agree on an open room in chat, then select it in the game.
 
+You can also meet players on the [official Discord server](https://discord.gg/nUuvcCXcRj).
+
 Two to four people can race together on Windows, Linux / Steam Deck, Android, Nintendo Switch and Switch 2 (experimental). Each player needs v0.11.0, their own device and a working offline installation.
 
 ## Open the online lobby

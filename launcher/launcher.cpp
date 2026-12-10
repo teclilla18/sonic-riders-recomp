@@ -2367,6 +2367,8 @@ void page_about(float w) {
     ImGui::SameLine();
     if (ImGui::Button("Report a problem")) ShellExecuteW(nullptr, L"open", L"https://github.com/teclilla18/sonic-riders-recomp/issues", nullptr, nullptr, SW_SHOWNORMAL);
     ImGui::SameLine();
+    if (ImGui::Button("Discord")) ShellExecuteW(nullptr, L"open", L"https://discord.gg/nUuvcCXcRj", nullptr, nullptr, SW_SHOWNORMAL);
+    ImGui::SameLine();
     if (ImGui::Button("Open the game folder")) open_in_explorer(g_root);
     note("For a bug report, attach sonicriders.log from the game folder (or use F1 > About > Save a bug report in "
          "the game).");

@@ -82,6 +82,7 @@ const char* update_unbuilt(void);    /* update_check.c: a newer version unpacked
 const char* update_notes(void);      /* its release notes, or NULL */
 int SDL_OpenURL(const char* url);
 #define UPDATE_PAGE "https://github.com/teclilla18/sonic-riders-recomp/releases/latest"
+#define DISCORD_PAGE "https://discord.gg/nUuvcCXcRj"
 #endif
 }
 
@@ -884,6 +885,13 @@ void tab_about() {
     }
 #endif
     note("A fan-made native port built from your own disc. Not affiliated with SEGA or Nintendo.");
+    heading("Community");
+    ImGui::TextUnformatted("Discord: discord.gg/nUuvcCXcRj");
+#ifdef _WIN32
+    ImGui::SameLine();
+    if (ImGui::Button("Open Discord")) SDL_OpenURL(DISCORD_PAGE);
+#endif
+    help("The official Riders Rebuilt server: find races, get help and follow updates.");
     heading("Bug reports");
     if (ImGui::Button("Save screenshot")) {
         close_menu();
