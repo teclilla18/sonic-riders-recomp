@@ -339,20 +339,22 @@ void lan_lobby_start(void) {
                           v.rtt_ms,v.jitter_ms,v.samples,v.delay,v.delay_manual?" (chosen by hand)":" (automatic)");
 }
 static void update_delay(void) {
-    int longest=0, next_longest=0, rtt=0, jitter=0;
+    int longest=0, rtt=0, jitter=0;
     v.samples=v.me==0 && v.players<2?0:16;
     for (int i=v.me==0; i<(v.me==0?v.players:1); i++) {
         const LobbyPeer* p=&peers[i];
         int leg=p->median/2+2*p->jitter;
-        if (leg>longest) { next_longest=longest; longest=leg; }
-        else if (leg>next_longest) next_longest=leg;
+        if (leg>longest) longest=leg;
         if (p->median>rtt) rtt=p->median;
         if (p->jitter>jitter) jitter=p->jitter;
         if (p->rtt_n<v.samples) v.samples=p->rtt_n;
     }
     v.rtt_ms=(rtt+500)/1000; v.jitter_ms=(jitter+500)/1000;
-    /* A guest's input travels up to the host and back down to another guest. */
-    int d=(longest+next_longest+16666)/16667+1;
+    /* The host sends its frames only once every guest's input for them has arrived (netplay.c input_ready), so a
+     * guest waits for its own input to reach the host and the host's answer to come back down: a full round trip
+     * on the slowest leg, also with only two players. Half of it (the old formula with no second guest) left
+     * 2-player internet rooms waiting every D+1 frames: 176 ms ping got 7 frames and ran at 45 fps (2026-12-10). */
+    int d=(2*longest+16666)/16667+1;
     v.delay_auto=d<2?2:d>15?15:d;
     if (v.state!=LAN_STARTING) v.delay=v.delay_manual?v.delay_manual:v.delay_auto; /* fixed once Start is pressed */
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.13.6 · Online delay fix (2026-12-10)
+
+- Online with two players far apart (for example Europe and America): the game now picks a long enough input delay by itself, so the race no longer slows down to about 45 fps. Only the host needs this version; it still races players on v0.13.5.
+
 ## v0.13.5 · Shoes and Shadow Everywhere (2026-12-07)
 
 **Now on Switch, Switch 2 and Android too**

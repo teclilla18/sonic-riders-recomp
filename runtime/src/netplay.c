@@ -275,8 +275,9 @@ static void conn_update(uint64_t now) {
     if (worst < 0) level = 0, bars = 0;
     else {
         int rtt = worst / 1000;
-        /* time an input has before it is needed, minus one way of the trip: under 0 the game must wait */
-        int margin_ms = g_delay * 1000 / 60 - rtt / 2;
+        /* time an input has before it is needed, minus the round trip through the host (input_ready: the host
+         * answers only once every guest's input is in): under 0 the game must wait */
+        int margin_ms = g_delay * 1000 / 60 - rtt;
         if (worst == 1 << 30 || margin_ms < 0 || wait_pct >= 20 || rtt > 250) level = 1;
         else if (margin_ms < 17 || wait_pct >= 5 || rtt > 150) level = 2;
         else level = 3;
