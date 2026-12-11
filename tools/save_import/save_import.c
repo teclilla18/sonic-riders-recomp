@@ -5,7 +5,7 @@
  * finds the game's folder by itself (the folder it sits in, the usual PC folders, a Switch SD card), backs up the
  * old card next to it and writes the save in, replacing the Sonic Riders save that was there.
  *
- * Windows: double-click (a file picker opens) or drop the save file onto the program. No console window.
+ * The Windows window (website style) is importer_ui.cpp; this file is the card logic (save_import.h).
  * Command line (any system; on Windows built with -DSAVE_IMPORT_CLI): save_import <save file> <game folder or card file>
  *
  * Card layout (YAGCD / Dolphin GCMemcard): block 0 header, blocks 1-2 directory (two copies), 3-4 block allocation
@@ -16,6 +16,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+
+#include "save_import.h"
 
 #define BLOCK 0x2000u
 #define CARD_MBITS 4u
@@ -51,23 +53,13 @@ static int checksum_ok(const uint8_t* p, uint32_t len, const uint8_t* stored) {
 }
 
 /* ---------------------------------------------------------------- messages */
-static char g_msg[2048];
+char g_msg[2048];
 static int fail(const char* fmt, const char* a) {
     snprintf(g_msg, sizeof g_msg, fmt, a ? a : "");
     return 0;
 }
 
 /* ---------------------------------------------------------------- reading the save */
-typedef struct {
-    uint8_t entry[ENTRY];  /* the directory entry as it is on a card */
-    uint8_t* data;         /* blockcount * BLOCK */
-    unsigned blocks;
-} Save;
-#define MAX_FILES 8  /* the game makes two: SONICRIDERS_GAMEDATA_01 and SONICRIDERS_GHOSTDATA_01 */
-typedef struct {
-    Save f[MAX_FILES];
-    int n;
-} Saves;
 
 static uint8_t* read_file(const char* path, size_t* size);
 
@@ -127,7 +119,8 @@ static int save_from_card(const uint8_t* card, size_t size, Saves* all) {
     return fail("There is no Sonic Riders save on this memory card.", NULL);
 }
 
-static int load_save(const char* path, Saves* all) {
+int load_save(const char* path, Saves* all) {
+    memset(all, 0, sizeof *all);
     size_t size;
     uint8_t* f = read_file(path, &size);
     if (!f) return fail("Could not open the save file:\n%s", path);
@@ -344,14 +337,14 @@ static int write_file(const char* path, const uint8_t* b, size_t n) {
 }
 
 /* folder -> its card path: <folder>/saves/card_a.raw (PC, Linux, Switch: the same layout) */
-static void card_path_of(const char* folder, char* out, size_t n) {
+void card_path_of(const char* folder, char* out, size_t n) {
     size_t len = strlen(folder);
     int slash = len && (folder[len - 1] == '\\' || folder[len - 1] == '/');
     snprintf(out, n, "%s%ssaves" SEP "card_a.raw", folder, slash ? "" : SEP);
 }
 
 /* does this folder look like a Riders Rebuilt game folder? */
-static int game_folder(const char* folder) {
+int game_folder(const char* folder) {
     static const char* marks[] = {
         "saves" SEP "card_a.raw", "build" SEP "host-mingw" SEP "sonicriders.exe", "sonicriders.nro",
         "sonicriders-switch2.nro", "build" SEP "host-linux" SEP "sonicriders", "SonicRidersLauncher.exe", "settings.ini",
@@ -367,7 +360,7 @@ static int game_folder(const char* folder) {
 }
 
 /* the import itself: card = the card file to change (made if it does not exist) */
-static int import_into(const Saves* s, const char* card_path, char* backup, size_t bn) {
+int import_into(const Saves* s, const char* card_path, char* backup, size_t bn) {
     backup[0] = 0;
     uint8_t* card = NULL;
     size_t size = 0;
@@ -406,7 +399,7 @@ static int import_into(const Saves* s, const char* card_path, char* backup, size
     return ok;
 }
 
-static void save_titles(const Saves* all, char* out, size_t n) {  /* "game data and ghost data" */
+void save_titles(const Saves* all, char* out, size_t n) {  /* "game data and ghost data" */
     out[0] = 0;
     for (int f = 0; f < all->n; f++) {
         char name[33];
@@ -418,60 +411,17 @@ static void save_titles(const Saves* all, char* out, size_t n) {  /* "game data 
     }
 }
 
-/* ---------------------------------------------------------------- Windows: one click */
-#if defined(_WIN32) && !defined(SAVE_IMPORT_CLI)
-static const wchar_t* TITLE = L"Riders Rebuilt Save Importer";
-
-static void say(const char* text, UINT icon) {
-    wchar_t* w = wide(text);
-    MessageBoxW(NULL, w, TITLE, MB_OK | icon | MB_SETFOREGROUND);
-    free(w);
-}
-static int ask(const char* text) {
-    wchar_t* w = wide(text);
-    int r = MessageBoxW(NULL, w, TITLE, MB_YESNOCANCEL | MB_ICONQUESTION | MB_SETFOREGROUND);
-    free(w);
-    return r;
-}
-
-static char* pick_save(void) {
-    wchar_t file[MAX_PATH * 4] = L"";
-    OPENFILENAMEW o;
-    memset(&o, 0, sizeof o);
-    o.lStructSize = sizeof o;
-    o.lpstrFilter = L"Sonic Riders save (*.gci, *.gcs, *.raw)\0*.gci;*.gcs;*.raw\0All files\0*.*\0";
-    o.lpstrFile = file;
-    o.nMaxFile = MAX_PATH * 4;
-    o.lpstrTitle = L"Pick the Sonic Riders save you downloaded";
-    o.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
-    if (!GetOpenFileNameW(&o)) return NULL;
-    return narrow(file);
-}
-
-static char* pick_folder(void) {
-    BROWSEINFOW b;
-    memset(&b, 0, sizeof b);
-    b.lpszTitle = L"Pick your Riders Rebuilt folder.\n"
-                  L"PC: the folder you installed the game in. Switch: the SD card's switch\\sonicriders folder.";
-    b.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
-    PIDLIST_ABSOLUTE id = SHBrowseForFolderW(&b);
-    if (!id) return NULL;
-    wchar_t path[MAX_PATH * 4];
-    BOOL ok = SHGetPathFromIDListW(id, path);
-    CoTaskMemFree(id);
-    return ok ? narrow(path) : NULL;
-}
-
+/* ---------------------------------------------------------------- Windows: where the game usually is */
+#ifdef _WIN32
 /* places the game is usually in */
-#define MAX_FOUND 16
 static int add_found(char found[][1024], int n, const char* folder) {
-    if (n >= MAX_FOUND || !game_folder(folder)) return n;
+    if (n >= SI_MAX_FOUND || !game_folder(folder)) return n;
     for (int i = 0; i < n; i++)
         if (!_stricmp(found[i], folder)) return n;
     snprintf(found[n], 1024, "%s", folder);
     return n + 1;
 }
-static int find_folders(char found[][1024]) {
+int find_folders(char found[][1024]) {
     int n = 0;
     wchar_t self[MAX_PATH * 4];
     GetModuleFileNameW(NULL, self, MAX_PATH * 4);
@@ -516,69 +466,9 @@ static int find_folders(char found[][1024]) {
     return n;
 }
 
-int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
-    (void)inst; (void)prev; (void)cmd; (void)show;
-    CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
-    int argc = 0;
-    wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc);
-    char* save_path = argc > 1 ? narrow(argv[1]) : NULL;
-    char* target = argc > 2 ? narrow(argv[2]) : NULL;
-    if (!save_path) {
-        say("This puts a Sonic Riders save you downloaded (for example a 100% save) into Riders Rebuilt.\n\n"
-            "Close the game first. Next, pick the save file (.gci).", MB_ICONINFORMATION);
-        save_path = pick_save();
-        if (!save_path) return 0;
-    }
-    static Saves s;
-    if (!load_save(save_path, &s)) { say(g_msg, MB_ICONERROR); return 1; }
+#endif
 
-    char card[1100];
-    if (target) {
-        size_t tl = strlen(target);
-        if (tl > 4 && !_stricmp(target + tl - 4, ".raw")) snprintf(card, sizeof card, "%s", target);
-        else card_path_of(target, card, sizeof card);
-    } else {
-        char found[MAX_FOUND][1024];
-        int n = find_folders(found), chosen = -1;
-        for (int i = 0; i < n && chosen < 0; i++) {
-            char q[1400];
-            snprintf(q, sizeof q, "Found Riders Rebuilt here:\n\n%s\n\nPut the save into this game?%s", found[i],
-                     i + 1 < n ? "\n\n(No = look at the next place I found)" : "\n\n(No = pick the folder yourself)");
-            int r = ask(q);
-            if (r == IDCANCEL) return 0;
-            if (r == IDYES) chosen = i;
-        }
-        if (chosen >= 0) card_path_of(found[chosen], card, sizeof card);
-        else {
-            if (!n) say("I could not find Riders Rebuilt by myself. Next, pick the game's folder.\n\n"
-                        "PC: the folder you installed the game in.\n"
-                        "Switch: put the SD card in the PC and pick its switch\\sonicriders folder.", MB_ICONINFORMATION);
-            for (;;) {
-                char* f = pick_folder();
-                if (!f) return 0;
-                if (game_folder(f)) { card_path_of(f, card, sizeof card); free(f); break; }
-                char q[1400];
-                snprintf(q, sizeof q, "This doesn't look like a Riders Rebuilt folder:\n\n%s\n\n"
-                         "Use it anyway? (No = pick another folder)", f);
-                int r = ask(q);
-                if (r == IDCANCEL) { free(f); return 0; }
-                if (r == IDYES) { card_path_of(f, card, sizeof card); free(f); break; }
-                free(f);
-            }
-        }
-    }
-
-    char backup[1200];
-    if (!import_into(&s, card, backup, sizeof backup)) { say(g_msg, MB_ICONERROR); return 1; }
-    char titles[400], done[3000];
-    save_titles(&s, titles, sizeof titles);
-    snprintf(done, sizeof done, "Done! Put into your game's memory card:\n%s\n%s\n\n%s%s%s\nStart the game and play as usual.", titles, card,
-             backup[0] ? "Your old memory card is kept here, in case you want it back:\n" : "", backup,
-             backup[0] ? "\n" : "");
-    say(done, MB_ICONINFORMATION);
-    return 0;
-}
-#else
+#ifdef SAVE_IMPORT_CLI
 int main(int argc, char** argv) {
     if (argc < 3) {
         fprintf(stderr, "usage: %s <save .gci/.gcs/.raw> <game folder or card_a.raw>\n", argv[0]);
