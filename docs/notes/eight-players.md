@@ -164,7 +164,7 @@ with `SR_ONLINE_SAVE=1 SR_ONLINE_RULES=1 SR_ONLINE_CPUS=1` (opens at Track Selec
   seats. Online, seat i joins as port i automatically (no "Press A to join"). Seats 5-8 are human because their
   +0xBC is cleared at the end stage; the human count stays the number of views. (Rejected alternative: a second
   Player Entry instance for seats 5-8: two end stages, shared taken bytes, double timing.)
-- **Picture A, eight panels (recommended):** the same screen re-laid out as 2 rows x 4 smaller panels under the
+- **Picture A, eight panels (CHOSEN by the user, 2026-12-11):** the same screen re-laid out as 2 rows x 4 smaller panels under the
   character grid (positions from the panel position table, scale on the panel draws), "5P"-"8P" labels and seat
   colours as new textures in the game's style. Every device shows the same screen, as in the game today; your own
   panel is the one your controller moves (optionally highlighted). One picture, no per-device cropping.
@@ -240,8 +240,7 @@ name tag, map marker and results row comes from the seat list.
     structs 0-7 (seats 5-8 through structs 4-7, E1). Its menu input loops (`cmplwi rX, 4` at `819141EC`,
     `819236B8`, `81939290`, `81939708`, `81939ABC`, `8193B7E4`) and its per-player work arrays must cover 8 seats;
     its racer setup already loops all 8 racers (`8193D634`).
-  - Picture: either 8 smaller panels on the game's screen (option A, recommended) or each device's own panel
-    enlarged (option B); new "5P"-"8P" label textures in the game's style (E6a).
+  - Picture: 8 smaller panels (2 rows x 4) on the game's own screen (option A, the user's choice 2026-12-11); new "5P"-"8P" label textures in the game's style (E6a).
   - Ready / start: the race starts when every seat is ready, through the game's own "Are you ready?" step.
   - Findings and the two picture options: E6a in section 5.
 
