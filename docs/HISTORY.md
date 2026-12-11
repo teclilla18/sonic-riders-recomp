@@ -3217,3 +3217,15 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
 - Auto Accelerate on by default (new key `shoes_auto_accel2`), not tested. Auto spin (#54): lets go of the stick on Start; latch through spin parts whose flag drops after one frame (Green Cave: enter 7510, leave 7785 on PC). Pause test with the Start fix, Sand Ruins / White Cave / Babylon Garden: not run.
 - settings.h: three mali-perf fields had been inserted mid-struct, shifting every positional default (32x MSAA, no 3D picture on a fresh install). Moved to the end. Same bug in `claude/mali-perf`, `claude/nopc-mali-perf` and the test zips built from them.
 - Open: online Player Entry still shows stand-in cards for both Shoes; stage voting must be Free Race only; no chat in LAN rooms; #51; Shadow's Shoes Lv. 4/5 in split screen; #88 start-line dips. Handoff: `.local/handoff-log/2026-12-11-claude-v0142-switch-fixes.md` (local).
+
+## 2026-12-11: eight human racers, audit and first experiments (Track C, research only)
+
+- Audit of every 4-player limit in the game, runtime and online code: `docs/notes/eight-players.md`.
+- The game owns 8 controller structs (`801AF9F0`, 0x180 bytes) and Player Entry binds racer i to struct i for all
+  8 racers (`8193D5F8`); the game's controller update `fn_80006778` fills only structs 0-3; CPU racers never
+  write their struct [confirmed, PC RAM samples].
+- E1 [confirmed, PC]: clearing racer 5's CPU flag (+0xBC) and writing a stick into struct 4 makes struct 4 steer
+  racer 5 (left / right runs mirror each other about the CPU line); the two human racers stayed identical.
+- E3 [uncertain]: the look-around perturbation never engaged in the online-rules route, so camera vs simulation
+  is still open; camera block layout written down (`81A05D74`, no racer pointer). Next: a test-only camera-follow
+  hook, after the user's OK. No code changed.
