@@ -3173,3 +3173,10 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
   Lv. 2+ used an attack entry that threw the rival forward instead of stopping it; the skate gear's wheel sounds come
   through a second sound API (8008D78C, id AE010400).
 - Not tested: Switch 2 hardware, races on consoles or phones with the release build.
+
+## 2026-12-10 (night): v0.14.1, custom song stops after one pass
+
+- Report (Discord): custom music stops when a race is longer than about 3 laps. Reproduced on PC with a 12 s song and `SR_DVDLOG=1`: after the first pass the game read sector 0 (0x800 bytes), then 0xE800 bytes, then nothing [confirmed].
+- Cause: the game's ADX player restarts a loop at the disc sector that holds the loop's first frame and takes the sector's first byte as that frame. The game's own `S1.ADX` has its loop start at byte 0xB9800 (a sector); converted songs looped from byte 0x334 [confirmed by the fix].
+- Fix (music_convert.c): silence in front (at most 0.34 s) so the loop start is on a sector; copies named `.v2.adx`, old copies removed (music.c, launcher.cpp). Tested on PC: reads restart at +0x1000 every 12 s for the whole race, no second pick. Not checked by ear; no device test.
+- Same report, not looked at: CPU racers stuck at one spot (Shadow in Sand Ruins, offline).

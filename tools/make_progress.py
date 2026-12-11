@@ -19,7 +19,7 @@ import re
 import sys
 from pathlib import Path
 
-VERSION = "v0.14.0 Shadow the Hedgehog"
+VERSION = "v0.14.1 Shadow the Hedgehog"
 UPDATED = "2026-12-10"
 
 # (label, weight, percent done); labels must match the README table's first column

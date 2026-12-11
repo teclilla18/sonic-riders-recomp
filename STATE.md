@@ -6,6 +6,9 @@ Windows builds and scripted Metal City tests exercise Shadow's native gear, sepa
 
 ## Latest release
 
+**[v0.14.1 · Shadow the Hedgehog, music fix](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.14.1)** (December 10): v0.14.0 plus one fix. A custom song went silent after it had played once (races longer than the song, about 3 laps); converted songs now loop. Online version stays 22.
+- Tested: PC, a 12-second song looped for a whole Metal City race (read log, not by ear). All seven builds compile. Not tested: any console or phone, the launcher's converter by hand, Sandbox.
+
 **[v0.14.0 · Shadow the Hedgehog](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.14.0)** (December 10): everything works online now. Sonic's Shoes, the new Shadow's Shoes and Super Shadow race online and offline (online version 22), CPU racers fill online rooms, the Riders Rebuilt menu is a new left panel with a Sound page, and Custom Music plays your own songs per stage (launcher page, in-game Music page, Add songs on Android). Details: [CHANGELOG.md](CHANGELOG.md).
 - Tested: PC, scripted, on the release code: two-copy online race with both Shoes and CPU racers (6,600 checksums equal); 3 and 4 players on LAN and 4 players over the relay (5,400 matching records each); forced desync reported with its memory page; Custom Music (launcher page, a song in a race, music off online with checksums equal). All seven builds compile (Windows, Linux, Switch, Switch 2, Android PC-assisted 64-bit and 32-bit, Android No-PC 64-bit and 32-bit signed). OLED: the release build boots at 60 fps.
 - Accepted (user, on PC test builds during development): the new menu, Shadow's Shoes, Super Shadow's flight quills, Sonic's Shoes changes, the launcher's Custom Music page.

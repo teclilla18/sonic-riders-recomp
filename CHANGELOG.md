@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.14.1 · Shadow the Hedgehog, music fix (2026-12-10)
 
 - Custom Music: a song no longer goes silent after it has played once. Before, in a race longer than the song (more than about 3 laps), the music stopped. Songs added earlier are converted again by themselves the next time they are used.
 
