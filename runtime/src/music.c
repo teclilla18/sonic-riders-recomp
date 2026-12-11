@@ -15,7 +15,7 @@
  *   - otherwise, with shuffle on, a weighted random pick that never repeats the last song;
  *   - shuffle off: the one song chosen (`play = original` or `play = <pack>/<file>`; default the first song).
  * The stage is the race setup's stage number (REL bss +0x17928, 1-16). No songs are shipped: people add their own.
- * SR_MUSIC=0 turns it off; it is also off in online sessions and replays (every machine must read the same data).
+ * SR_MUSIC=0 turns it off; it is also off in online sessions (also when the online lobby opens at start, before SR_NET is set) and replays (every machine must read the same data).
  * Formats: ADX (the game's own) and MP3, OGG, FLAC, WAV (music_convert.c, converted once into
  * <category folder>/.converted/, by the launcher when added or by the game the first time a song is picked). */
 #include <ctype.h>
@@ -30,6 +30,7 @@
 
 #include "recomp_table.h"
 #include "runtime.h"
+#include "online_boot.h" /* the online app opens its lobby before the disc is set up: music slots would change the file table */
 
 #define STAGES 16
 #define MENUS 3
@@ -78,7 +79,7 @@ static int disabled(void) {
         const char* e = getenv("SR_MUSIC");
         g_off = 0;
         if (e && *e == '0') { g_off = 1; g_off_why = "Custom music is turned off (SR_MUSIC=0)."; }
-        else if (getenv("SR_NET")) { g_off = 1; g_off_why = "Custom music is off in online races: every player hears the game's own songs."; }
+        else if (getenv("SR_NET") || online_lobby_visible()) { g_off = 1; g_off_why = "Custom music is off in online races: every player hears the game's own songs."; }
         else if (getenv("SR_REPLAY")) { g_off = 1; g_off_why = "Custom music is off while a recording plays."; }
         for (int i = 0; i < CATS; i++) cat_init(&g_cat[i], i);
     }
