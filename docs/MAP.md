@@ -27,6 +27,7 @@ functions or macros (line numbers drift). Sizes are approximate line counts.
 | Settings menu (ImGui) | menu.cpp (760) | `tab_display`, `tab_controls`, `quit_row`, `close_menu`, `overlay_input`, `overlay_pointer`, `overlay_image` |
 | Menu software rasterizer | menu_raster.cpp | |
 | Mods | mods.c, mods_data.c, game_mods.c | |
+| Import save | save_import.c (card logic; `save_import_boot`: saves/import at start, called by exi.c `exi_init`), menu.cpp `tab_saves`, launcher.cpp `import_save_section` (Play page, Switch installer), android `SaveImportActivity.java` | save_import.c header |
 | Custom music | music.c (categories, picks, music.ini), music_convert.c (MP3/OGG/FLAC/WAV -> ADX), mods.c (music slots), menu.cpp `tab_music`, launcher.cpp `page_music`, android `MusicActivity.java` | docs/notes/music.md |
 | Texture packs (Dolphin names, PNG/DDS, Switch 512 cap) | texpack.c, called from gx_texture.c on a cache miss | `texpack_load`, `load_dds`, `texpack_name` |
 | Add texture pack (launcher + Switch installer) | launcher/launcher.cpp | `texpack_install`, `texpack_ui` |

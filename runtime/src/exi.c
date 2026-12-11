@@ -14,6 +14,7 @@
 #include <time.h>
 
 #include "runtime.h"
+#include "save_import.h"
 
 #define OS_INTERRUPT_EXI_0_EXI 9   /* +3 per channel: EXI, TC, EXT */
 
@@ -427,5 +428,6 @@ void exi_write(uint32_t ea, uint32_t v, int size) {
 
 void exi_init(const char* card_path) {  /* NULL: a fresh card in memory */
     ipl_init();
+    if (card_path) save_import_boot(card_path);  /* saves/import: a downloaded save goes onto the card first */
     card_init(&g_card_a, 0, card_path, g_ipl.sram);
 }
