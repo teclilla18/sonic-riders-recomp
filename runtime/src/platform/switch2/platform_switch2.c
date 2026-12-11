@@ -136,6 +136,10 @@ void platform_init(void) {
     static char logbuf[64 * 1024];
     setvbuf(stderr, logbuf, _IOFBF, sizeof logbuf);
     mkdir(BASE_DIR "/saves", 0777);
+    /* Files beside the game (the Shoes and Shadow animations, auras, card poses, ...) are opened by their short
+     * name. The working folder is the started program's own folder, so the online app in sonicriders-online/ (or a
+     * forwarder) found none of them: no custom animations, no start stance, a wrong Shadow's Shoes model. */
+    if (chdir(BASE_DIR) != 0) rt_log("[switch] could not enter %s", BASE_DIR);
     FILE* f = fopen(BASE_DIR "/env.txt", "r");
     if (f) {
         char line[8192];
