@@ -643,11 +643,12 @@ if ($doAndroid) {
 $RunDir = $null
 
 # Optional files shipped next to this setup (drift animation, boost aura models, Super Shadow's card pose):
-# the game reads them from its own folder on every platform. The Shoes card model rides along in mods\User Shoes.
+# the game reads them from its own folder on every platform. The Shoes card model is sonic-shoes-card.glb (before v0.14.2: mods\User Shoes).
 # Since 2026-12-10 also the maintainer's own animation and effect files: Running Sonic and Shadow's Shoes clips, the
 # shared boost effect, Shadow's Air Shoes model and its flame points.
 $Extras = @(@("sonic-drift.rrdrift", "sonic-shoes-boost-aura.glb", "super-boost-aura.glb", "super-shadow-card.rrpose",
-              "sonic-shoes.rrskate", "shadow-shoes.rrskate", "boost-fx.rrfx", "shadow-air-shoes.glb", "shadow-air-shoes.rrjets") |
+              "sonic-shoes.rrskate", "shadow-shoes.rrskate", "boost-fx.rrfx", "shadow-air-shoes.glb", "shadow-air-shoes.rrjets",
+              "sonic-shoes-card.glb") |
     Where-Object { Test-Path -LiteralPath (Join-Path $Root $_) -PathType Leaf })
 
 # ---------------------------------------------------------------- install

@@ -527,6 +527,14 @@ static void sheet_preload(Cpu* c) {
         rt_log("[shoes] Player Entry picture from the shoe GLB in %s", mods_folder(i));
         return;
     }
+    // The shipped card model, next to the game like the other own files: it does not depend on the mods list
+    // (a player who turned every mod off got the plain picture made from the racer model, 2026-12-11).
+    if (gear_icon_render_shoe_glb("sonic-shoes-card.glb", &view, g_pic, PIC_W, PIC_H)) {
+        g_sheet_ok = 1;
+        g_art_dirty = 1;
+        rt_log("[shoes] Player Entry picture from sonic-shoes-card.glb");
+        return;
+    }
     if (disc_picture(c, "PS00", &view, g_pic)) {
         g_sheet_ok = 1;
         g_art_dirty = 1;

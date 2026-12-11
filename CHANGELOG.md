@@ -3,6 +3,7 @@
 ## Unreleased
 
 - New: **Import save**. Put a Sonic Riders save you downloaded (for example a 100% save: a `.gci` or `.gcs` file, or a whole Dolphin memory card) into your game. PC: the launcher's Play page has an **Import save** button (it also works for a Switch or Switch 2 SD card in the PC, also from the Switch setup launcher). Android (both apps): F1 menu > **Saves** > Import save. Any device: copy the file into `saves/import/` and start the game. Your old memory card is kept as a backup, and only the Sonic Riders file of the same kind is replaced (game data or Time Attack ghosts). USA saves only; online races keep using their own save.
+- Sonic's Shoes: the picture on the gear card no longer depends on the mods list. Before, it came from a mod folder (User Shoes); with that mod switched off, the card showed a plain flat-coloured shoe.
 
 ## v0.14.1 · Shadow the Hedgehog, music fix (2026-12-10)
 
