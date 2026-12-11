@@ -203,6 +203,10 @@ Legend: **[confirmed]** = verified directly; **[likely]** = strong evidence, not
   path that fails alone stays off. `cache` and `prewarm` are proven only by a run that loaded a cache / prewarmed.
   A new driver version starts over. Tested on the S23 with `SR_VK_MALI_TRIAL=1` and `SR_VK_TRIALCRASH=300`
   (simulated crash): all four steps behaved as described [confirmed on the S23]; never run on a Mali.
+- **Menu** (Picture page, Android, "Drawing speed"): Automatic (the above) / Safe (all five off) / Choose by hand
+  (one tick per path); saved as `vk_mode` 0-2 and `vk_off` (bit set = off: 1 dualsrc, 2 push, 4 spec, 8 cache,
+  16 prewarm) in settings.ini, used at the next start. By hand + a crash on a drawing thread = back to Safe. The
+  page shows the chip and the paths that are off in this run (`render_vk_paths`). The variables win over the menu.
 - **Merged draws**: the game sends one strip or fan per draw (about 4,000 per race frame, about 200 state changes).
   `execute` now sends consecutive draws with the same state, textures and primitive as one `vkCmdDrawIndexed`
   (their indices already follow each other). S23: about 2,900 of 4,000 draws merged; GPU 15.2 -> 10.6 ms per frame,

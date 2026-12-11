@@ -38,6 +38,9 @@
 
 extern "C" {
 extern const char g_build_version[];
+#if defined(__ANDROID__)
+const char* render_vk_paths(void); /* render_vk.c: graphics chip and the drawing paths that are off */
+#endif
 void platform_share_drop_report(const char* path); /* platform_host.c; Switch: none, the path is shown */
 int mods_count(void);
 const char* mods_title(int i);
@@ -508,6 +511,34 @@ void tab_display() {
     note("Switch 2 Alpha: live resolution changes are disabled. Fresh default: 2x. Close the game, edit resolution in settings.ini (0=1x, 2=2x), then restart. Existing saved choices are retained.");
 #endif
     note("Higher resolutions make the picture sharper but can lower the frame rate in races.");
+#if defined(__ANDROID__)
+    {   /* render_vk.c safe_setup: the drawing paths some graphics drivers cannot take (#42, #56, #57) */
+        heading("Drawing speed");
+        static const char* const modes[3] = {"Automatic", "Safe (slowest)", "Choose by hand"};
+        static const char* const mode_tips[3] = {
+            "The game uses the fast ways to draw and checks by itself that this phone's graphics chip is fine with them.",
+            "Everything fast is off. Use it if the game closes by itself in races.",
+            "For testing: pick each fast way yourself. If the game closes, it goes back to Safe."};
+        for (int m = 0; m < 3; m++)
+            if (radio(modes[m], g_settings.vk_mode == m, mode_tips[m])) {
+                g_settings.vk_mode = m;
+                settings_apply();
+            }
+        if (g_settings.vk_mode == 2) {
+            static const char* const names[5] = {"Two-colour blending", "Quick texture switching", "Fast shaders (biggest gain)",
+                                                 "Saved shader file", "Shader warm-up at start"};
+            for (int b = 2; b != 5; b = b == 4 ? 1 : b == 1 ? 0 : b == 0 ? 5 : b + 1) {
+                int on = !(g_settings.vk_off & (1 << b));
+                if (check(names[b], &on)) {
+                    g_settings.vk_off = on ? g_settings.vk_off & ~(1 << b) : g_settings.vk_off | (1 << b);
+                    settings_apply();
+                }
+            }
+        }
+        note("Changes here start working the next time you open the game.");
+        note(render_vk_paths());
+    }
+#endif
 #endif
 #ifdef PIC_SCALE_SLIDER
     heading("Resolution");

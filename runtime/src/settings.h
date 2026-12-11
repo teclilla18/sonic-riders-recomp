@@ -13,6 +13,8 @@ typedef struct Settings {
     int screen;    /* SCREEN_*: 4:3 letterboxed, 16:9 widescreen (patched cameras), 16:9 stretched, fit window */
     int show_fps;  /* frame counter in the corner */
     int perf_auto; /* settings_weak_gpu has made its one-time choice */
+    int vk_mode;   /* Android drawing paths (render_vk.c safe_setup): 0 automatic, 1 safe (all off), 2 by hand */
+    int vk_off;    /* by hand: the SAFE_* paths that are off */
     int resolution;  /* RES_*: internal resolution of the Switch renderer (the PC build keeps 2x) */
     int chaos_emerald;  /* the Chaos Emerald gear (Super Sonic) is unlocked; nothing else is (gx_render.c) */
     int fullscreen;     /* PC: borderless fullscreen window (F11 / Alt+Enter, or the menu); unused on the Switch */
@@ -66,6 +68,7 @@ int settings_pc_fps_valid(int v);
 enum { RES_1X, RES_1_5X, RES_2X, RES_1_25X, RES_0_75X, RES_0_5X, RES_MODES };
 /* render_vk.c found a weak graphics chip: once per install, the light picture choices (the Picture page changes them) */
 void settings_weak_gpu(const char* gpu);
+void settings_save(void);  /* write the file only (no game changes): for a thread that is not the game thread */
 
 enum { FOV_MIN = 80, FOV_MAX = 130 };
 enum { PC_SCALE_MIN = 1, PC_SCALE_MAX = 4 };  /* 5x-6x tanked the fps on the maintainer's PC (2026-11-07) */
