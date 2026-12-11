@@ -45,6 +45,7 @@ param(
     [string]$Icon,
     [ValidateSet("", "yes", "no")][string]$HomeIcon = "",
     [string]$Keys,
+    [string]$SkipMods = "",  # Switch: mod / texture pack folder names (separated by |) kept off the SD card
     [switch]$Yes
 )
 
@@ -643,11 +644,12 @@ if ($doAndroid) {
 $RunDir = $null
 
 # Optional files shipped next to this setup (drift animation, boost aura models, Super Shadow's card pose):
-# the game reads them from its own folder on every platform. The Shoes card model rides along in mods\User Shoes.
+# the game reads them from its own folder on every platform. The Shoes card model is sonic-shoes-card.glb (before v0.14.2: mods\User Shoes).
 # Since 2026-12-10 also the maintainer's own animation and effect files: Running Sonic and Shadow's Shoes clips, the
 # shared boost effect, Shadow's Air Shoes model and its flame points.
 $Extras = @(@("sonic-drift.rrdrift", "sonic-shoes-boost-aura.glb", "super-boost-aura.glb", "super-shadow-card.rrpose",
-              "sonic-shoes.rrskate", "shadow-shoes.rrskate", "boost-fx.rrfx", "shadow-air-shoes.glb", "shadow-air-shoes.rrjets") |
+              "sonic-shoes.rrskate", "shadow-shoes.rrskate", "boost-fx.rrfx", "shadow-air-shoes.glb", "shadow-air-shoes.rrjets",
+              "sonic-shoes-card.glb") |
     Where-Object { Test-Path -LiteralPath (Join-Path $Root $_) -PathType Leaf })
 
 # ---------------------------------------------------------------- install
@@ -674,10 +676,25 @@ if ($sdDir) {
         Log "Copied sonicriders-online.nro (Sonic Riders Online) to $onlineDir (verified)."
     }
     $modsSrc = Join-Path $Root "mods"
+    # Packs the player unticked in the installer (-SkipMods "a|b"): taken off the card and not copied; this PC keeps
+    # its own copy. Only plain folder names directly inside the card's mods folder are accepted.
+    $skip = @($SkipMods -split '\|' | ForEach-Object { $_.Trim() } |
+              Where-Object { $_ -and $_ -ne "." -and $_ -ne ".." -and $_ -notmatch '[\\/:*?"<>|]' })
+    $sdMods = Join-Path $sdDir "mods"
+    foreach ($m in $skip) {
+        $p = Join-Path $sdMods $m
+        if (Test-Path -LiteralPath $p -PathType Container) {
+            Log "Taking $m off the SD card (unticked in the installer)..."
+            Remove-Item -LiteralPath $p -Recurse -Force
+            Log "Removed $m from the SD card."
+        }
+    }
     if (Test-Path -LiteralPath $modsSrc -PathType Container) {
         # mods\ (texture packs added in the installer) -> /switch/sonicriders/mods/; only new or changed files are copied
         Log "Copying your mods and texture packs to the SD card (big packs: a few minutes the first time)..."
-        & robocopy $modsSrc (Join-Path $sdDir "mods") /E /XD .unpacking /R:2 /W:2 /NFL /NDL /NJH /NJS /NP | Out-Null
+        if ($skip.Count) { Log ("Not copied (unticked): " + ($skip -join ", ")) }
+        $xd = @(".unpacking") + @($skip | ForEach-Object { Join-Path $modsSrc $_ })
+        & robocopy $modsSrc $sdMods /E /XD @xd /R:2 /W:2 /NFL /NDL /NJH /NJS /NP | Out-Null
         if ($LASTEXITCODE -ge 8) { Fail "Copying the mods folder to the SD card failed (card full?)." }
         $global:LASTEXITCODE = 0
         Log "Mods on the SD card are up to date." "Green"

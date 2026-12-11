@@ -3207,3 +3207,9 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
   [confirmed] S23, push descriptors and dual-source forced off: picture identical, 60 fps, GPU 10.6 ms; the set
   cache halves the sets made (about 55 -> 39 per frame in the race), no measurable time gain on the S23.
   [uncertain] whether any of the three guards changes anything on a real Mali: none was tested there.
+
+## 2026-12-11 · v0.14.2 prep: half the online delay, Switch installer mod list
+
+- **Online delay between continents** [confirmed on PC]: the host sent a frame only once every guest's input for it was in (netplay.c `input_ready`), so each guest paid a full round trip and the automatic delay was sized for it (capped at 15). Fix: PROTO 7 / NET_COMPAT 23, inputs per player, sent at once and forwarded at once; delay = one leg (2P) or two legs (3-4P) + jitter + 1, cap 20. PC relay + netem: 2P 214 ms ping 8 frames (was 14), 60 fps; 2P 412 ms 14 frames 59.9 fps (old code would need 26, over the cap); 3P 216 ms 16 frames; 4P no delay; every run 3,000 matching records. Unproven: real internet, consoles, phones, direct links (tests used an older relay without them), the 3-4P guest-left path with the new forwarding.
+- **Switch installer mod list** [confirmed on PC]: section 5 lists the mods / texture packs on the PC and on the SD card with sizes; unticked ones go to setup.ps1 `-SkipMods` (removed from the card, robocopy /XD), remembered in last_install.txt. Picture checked with a fake card; the setup block checked against a fake card (removal, skip, bad names refused). Not run: a full Switch install.
+- Launcher `--prepare` (RecompLauncher Easy Setup) passed `setupsetup.ps1` (missing backslash escape since 2026-12-01); fixed, not re-run.
