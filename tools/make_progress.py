@@ -19,8 +19,8 @@ import re
 import sys
 from pathlib import Path
 
-VERSION = "v0.13.5 Shoes and Shadow Everywhere"
-UPDATED = "2026-12-07"
+VERSION = "v0.14.0 Shadow the Hedgehog"
+UPDATED = "2026-12-10"
 
 # (label, weight, percent done); labels must match the README table's first column
 AREAS = [
@@ -28,8 +28,8 @@ AREAS = [
     ("Graphics match the GameCube",    15, 80),
     ("Switch performance",             15, 70),
     ("Platforms",                      15, 88),
-    ("Online play",                    15, 85),
-    ("Features and polish",            15, 79),
+    ("Online play",                    15, 89),
+    ("Features and polish",            15, 84),
 ]
 
 W = 720
