@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- New: **Save Importer** (Windows), a small separate program that puts a Sonic Riders save you downloaded (for example a 100% save, `.gci` or `.gcs`, or a whole Dolphin memory card) into your game. It finds the game by itself (PC folder or a Switch SD card in the PC), keeps a backup of your old memory card, and only replaces the Sonic Riders file of the same kind (game data or Time Attack ghosts). USA saves only.
+
 ## v0.14.1 · Shadow the Hedgehog, music fix (2026-12-10)
 
 - Custom Music: a song no longer goes silent after it has played once. Before, in a race longer than the song (more than about 3 laps), the music stopped. Songs added earlier are converted again by themselves the next time they are used.
