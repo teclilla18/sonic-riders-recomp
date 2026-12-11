@@ -1,6 +1,11 @@
+<h3 align="center">NEW HUMAN MADE LOGO :D</h3>
+
 <p align="center">
-  <a href="https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title"><img src="docs/images/v0.11.0/riders-online-crossplay.jpg" width="80%" alt="Sonic wearing his goggles beside the words Riders Online Crossplay. Open the public Race Room chat."></a>
+  <a href="https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title">
+    <img width="2048" height="916" alt="Riders Rebuilt Banner" src="https://github.com/user-attachments/assets/03c0c04d-b4b9-4850-964c-cbb636541a58" />
+  </a>
 </p>
+
 
 <h2 align="center">💬 <a href="https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title">Join the public Race Room chat</a></h2>
 <p align="center">Looking for someone to race? Say hello, choose <b>Looking for a race</b>, and meet in an open room in-game.</p>
@@ -33,6 +38,8 @@
 <p align="center">
   <a href="https://teclilla18.github.io/sonic-riders-recomp/">Riders Rebuilt website</a>
   &nbsp;·&nbsp;
+  <a href="https://discord.gg/nUuvcCXcRj">Discord server</a>
+  &nbsp;·&nbsp;
   <a href="https://www.facebook.com/riderscrosswake">Facebook</a>
 </p>
 
@@ -54,6 +61,7 @@
   <img src="https://img.shields.io/badge/Recompiler-gcrecomp-orange" alt="Recompiler: gcrecomp (this repo)">
   <img src="https://img.shields.io/badge/Focus-Game%20Preservation-pink" alt="Focus: game preservation">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MPL--2.0-blue" alt="License: MPL-2.0"></a>
+  <a href="https://discord.gg/nUuvcCXcRj"><img src="https://img.shields.io/badge/Discord-Join%20the%20server-5865F2?logo=discord&logoColor=white" alt="Join the Riders Rebuilt Discord server"></a>
   <a href="https://ko-fi.com/teclilla18"><img src="https://img.shields.io/badge/Support%20on-Ko--fi-FF5E5B?logo=ko-fi&logoColor=white" alt="Support on Ko-fi"></a>
 </p>
 

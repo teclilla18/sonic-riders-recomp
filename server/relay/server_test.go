@@ -614,3 +614,74 @@ func TestWrongCodesAreLimited(t *testing.T) {
 		t.Fatal("after a minute the right code should work")
 	}
 }
+
+// connectCaps is connect with HELLO capability bits (the byte after the cookie).
+func (h *harness) connectCaps(i int, compat uint64, name string, caps byte) *client {
+	a := addr(i)
+	with := func(ck []byte) []byte {
+		b := hello(compat, byte(i), name, ck)
+		b[headerSize+8+buildSize+16+nameSize+1+cookieSize] = caps
+		return b
+	}
+	h.s.Handle(with(nil), a, h.now)
+	got := h.take(a)
+	if len(got) != 1 || got[0].b[3] != tCookie {
+		h.t.Fatalf("expected a cookie, got %v", got)
+	}
+	h.s.Handle(with(got[0].b[4:4+cookieSize]), a, h.now)
+	got = h.take(a)
+	if len(got) != 1 || got[0].b[3] != tWelcome {
+		h.t.Fatalf("expected welcome, got %v", got)
+	}
+	return &client{h: h, a: a, token: binary.LittleEndian.Uint64(got[0].b[4:])}
+}
+
+func TestPeersOnlyInsideTheRoomAndOnlyCapable(t *testing.T) {
+	h := newHarness(t)
+	host := h.connectCaps(1, 7, "Sonic", directLinksCap)
+	guest := h.connectCaps(2, 7, "Knuckles", directLinksCap)
+	old := h.connectCaps(3, 7, "Tails", 0)
+	stranger := h.connectCaps(4, 7, "Amy", directLinksCap)
+	host.send(tCreate, create(false, 4)...)
+	code := roomCode(host.last(tRoom))
+	for _, c := range []*client{guest, old} {
+		c.send(tJoin, append([]byte{1}, append([]byte(code), 0)...)...)
+		if c.last(tRoom) == nil {
+			t.Fatalf("not seated")
+		}
+	}
+	h.out = nil
+
+	host.send(tPeers)
+	p := host.last(tPeers)
+	if len(p) != 4+8+2+7 || p[12] != 0 || p[13] != 1 {
+		t.Fatalf("host peers: want own seat 0 and one capable member, got %v", p)
+	}
+	key := binary.LittleEndian.Uint64(p[4:])
+	if p[14] != 1 || netip.AddrFrom4([4]byte(p[15:19])) != addr(2).Addr() || binary.LittleEndian.Uint16(p[19:]) != addr(2).Port() {
+		t.Fatalf("host peers: guest entry wrong: %v", p[14:])
+	}
+	guest.send(tPeers)
+	g := guest.last(tPeers)
+	if len(g) != 4+8+2+7 || g[12] != 1 || g[14] != 0 || binary.LittleEndian.Uint64(g[4:]) != key {
+		t.Fatalf("guest peers: want the host and the same key, got %v", g)
+	}
+	// a member without the capability gets nothing and is never listed; nobody outside the room gets anything
+	old.send(tPeers)
+	stranger.send(tPeers)
+	if old.last(tPeers) != nil || stranger.last(tPeers) != nil {
+		t.Fatalf("peers sent to a member without the capability or to a stranger")
+	}
+	// a request with a body is ignored
+	host.send(tPeers, 1)
+	if host.last(tPeers) != nil {
+		t.Fatalf("peers answered a malformed request")
+	}
+	// another room has another key
+	stranger.send(tCreate, create(false, 2)...)
+	stranger.last(tRoom)
+	stranger.send(tPeers)
+	if o := stranger.last(tPeers); o == nil || binary.LittleEndian.Uint64(o[4:]) == key || o[13] != 0 {
+		t.Fatalf("second room: want a different key and no members, got %v", o)
+	}
+}

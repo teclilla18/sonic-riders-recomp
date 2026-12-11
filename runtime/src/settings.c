@@ -186,6 +186,7 @@ void settings_load(void) {
             else if (!strcmp(line, "super_classic")) g_settings.super_classic = v != 0;
             else if (!strcmp(line, "shoes_auto_accel")) g_settings.shoes_auto_accel = v != 0;
             else if (!strcmp(line, "no_ring_drain")) g_settings.no_ring_drain = v != 0;
+            else if (!strcmp(line, "upload_runs")) g_settings.upload_runs = v != 0;
         }
         fclose(f);
     } else if (settings_handheld_pc()) {
@@ -324,6 +325,7 @@ void settings_apply(void) {
     fprintf(f, "super_classic=%d\n", g_settings.super_classic);
     fprintf(f, "shoes_auto_accel=%d\n", g_settings.shoes_auto_accel);
     fprintf(f, "hide_connection=%d\n", g_settings.hide_connection);
+    fprintf(f, "upload_runs=%d\n", g_settings.upload_runs);
     fprintf(f, "drop_reports=%d\n", g_settings.drop_reports);
     fprintf(f, "online_name=%s\n", g_settings.online_name);
     fclose(f);

@@ -17,6 +17,7 @@ where code lives: [MAP.md](MAP.md). Open only the note you need, and grep inside
 | [notes/loading-hang.md](notes/loading-hang.md) | Investigation | #6 historical CRI/DI evidence, Green Cave/Tails Mali report and remaining diagnostic work |
 | [notes/debug-variables.md](notes/debug-variables.md) | Reference | every `SR_*` debug variable, `RECOMP_*` switches |
 | [notes/game-addresses.md](notes/game-addresses.md) | Reference | game addresses (modes, players, gear, SDK map pointers) |
+| [notes/leaderboards.md](notes/leaderboards.md) | Reference | Time Attack leaderboards: server routes, run record, run statuses, linking a game, Game Dev tools, Discord posts, what is not done |
 | [notes/gear-stats.md](notes/gear-stats.md) | Reference | vanilla top speed / boost per gear and level (GameFAQs guide numbers) |
 | [notes/riders-plus-local-hud.md](notes/riders-plus-local-hud.md) | Reference | Super Sonic's fuel ceiling, live-stat ownership, split HUD placement, separate #29 digit path and local validation |
 | [notes/switch2-mtp.md](notes/switch2-mtp.md) | Local workflow | OunceMTP/WPD detection, verified backups, temporary probes, explicit deployment, SHA-256 readback and FTP fallback |
@@ -24,6 +25,7 @@ where code lives: [MAP.md](MAP.md). Open only the note you need, and grep inside
 | [notes/architecture.md](notes/architecture.md) | Reference | project goal, GLSL (uam) rules, device/HLE boundary, shader cache plan, architecture decisions, SDK map, naming |
 | [ONLINE.md](ONLINE.md), [PERF.md](PERF.md), [MODDING.md](MODDING.md), [ANDROID_PLAN.md](ANDROID_PLAN.md) | Reference | online play, perf test, mods, Android plan |
 | [notes/online-research.md](notes/online-research.md) | Draft | online play and cross-play research (2026-11-14): how Dolphin, Slippi, Anchor, CoopNet, Ryujinx connect players; recommended lobby codes + hole punching + relay server; steps |
+| [notes/leaderboards.md](notes/leaderboards.md) | Reference | Time Attack leaderboards: server routes, run record, run statuses, linking a game, Game Dev tools, Discord posts, what is not done |
 | [notes/online-beta.md](notes/online-beta.md) | Reference | LAN lobby, pre-game launch/restart, compatibility version, deterministic disc read-ahead and Beta 1 test limits |
 | [notes/ultrawide-fov.md](notes/ultrawide-fov.md) | Plan | ultrawide without stretching (fit-window mode, wider EFB, 2D at 4:3 proportions) and a FOV setting; FOV input of `fn_800645DC` |
 | [notes/picture-options-port.md](notes/picture-options-port.md) | Draft | PC picture options on Linux / Android / Switch: what exists, agreed order, Android (Vulkan) pass design |

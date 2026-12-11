@@ -33,6 +33,7 @@ const (
 	tChatLine    = 23
 	tChatError   = 24
 	tReturnRoom  = 25
+	tPeers       = 26 // client: empty request; server: the room key and the other capable members' public addresses
 
 	helloSize    = 128 // HELLO is padded to this: the server never answers with more bytes than it got
 	headerSize   = 4
@@ -48,6 +49,7 @@ const (
 	joinNoticeFlag  = 2 // rooms list only: the racing host can display join requests
 	roomChatFlag    = 1 // optional byte after the ROOM member list
 	partyReturnFlag = 2
+	directLinksCap  = 8 // HELLO capability: the game tries direct links to the other racers (PEERS)
 	maxChatBytes    = 160
 )
 

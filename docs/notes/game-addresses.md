@@ -41,6 +41,7 @@ Guest addresses as the port sees them (REL linked at 0x81800000; original GameCu
 | r13 set / GQR clear | 80003334 / 8000A33C | |
 | Menu task / screen | task list head pointer 8021C30C (nodes linked through +0x08); the menu task has update fn 819130B8 at +0x00, work pointer +0x10, screen = byte at +0x14 | 0x0D save screens + title, 0x10 Normal Race, 0x0F Mode Select, 0x13 Tag step, 0x14 Survival submenu, 0x15/0x19/0x24 Shop, 0x16 Track Select, 0x18 Player Entry (all modes); no menu task in loading/races. Work +0xB8 + player = Player Entry state (0 not joined, 1 character, 2 board, 4 done, 5 all ready). Player 2's B at state 0 goes back to Track Select. RAM dumps of the 2P route, 2026-11-14 (netplay.c online_rules) |
 | Player Entry task | update fn 8193D3AC, work = menu work + 0x80 (803E2958 in the menus seen) | work +0x20 + character: "taken" bytes (set when picked, 8193DF8C; the cursor skips taken ones, 8193DE9C; character unlock read at 81AAD3A0 + character); +0x38 + player: entry state; +0x3C + player: character under the cursor |
+| Time Attack race clock | 81A16E40 | hundredths, seconds, minutes of the whole race (HUD TIME; keeps running after the line); racer +0xFF8 = current lap; laps done racer +0x102B, current lap +0x102A; track (stage number 1-16) byte 81A16CAB; Time Attack = racer count 8021B8C0 == 1 [confirmed PC 2026-12-10, notes/leaderboards.md] |
 | Player count | 8021B8C8 | stage suffix table REL rodata 0x2DA8+8 = "VMM" |
 | Scene counter | 8021BB64 | resets per scene (perf test) |
 | OS controller type | 80122014 | |

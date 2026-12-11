@@ -133,3 +133,5 @@ sonicriders.prev[2-4].log
 # third-party reference texts kept locally only (not ours to redistribute)
 docs/local/
 fps-drop-reports/
+# local Worker settings (secrets)
+.dev.vars
