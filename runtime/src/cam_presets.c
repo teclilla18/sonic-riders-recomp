@@ -97,7 +97,39 @@ static void orbit(float O[3][4], const float pv[3], const float up[3], const flo
 }
 
 /* patches.txt (818B5A40): the viewport's view matrix at `view` was just built from its camera. */
+/* SR_CAMFOLLOW=<racer 1-8>[,<from step>] (testing only: eight-players E3, docs/notes/eight-players.md): from that
+ * game step on, viewport 0's view is moved so it is centred on that racer instead of racer 1 (same orientation,
+ * world shifted by racer 1's position minus the racer's). The game then culls, picks detail levels and draws from
+ * there, so two runs of the same script show whether the camera's place changes the race. Never set in play. */
+uint32_t ppc_detclock_steps(void);
+static void cam_follow_view(uint32_t view) {
+    static int racer = -1;
+    static uint32_t from;
+    if (racer < 0) {
+        const char* e = getenv("SR_CAMFOLLOW");
+        racer = e ? atoi(e) - 1 : 0;
+        if (racer < 0 || racer > 7) racer = 0;
+        const char* c = e ? strchr(e, ',') : NULL;
+        from = c ? (uint32_t)atoi(c + 1) : 0;
+        if (racer) rt_log("[camfollow] viewport 0 follows racer %d from step %u", racer + 1, from);
+    }
+    /* the runtime's step count (CAM_STEP is the scene's own counter and restarts with each scene) */
+    if (!racer || view != CAM_VIEW || GAME_MODE() != GAME_TOP_MODE_RACE || ppc_detclock_steps() < from) return;
+    uint32_t r0 = GAME_PLAYERS, rn = GAME_PLAYERS + (uint32_t)racer * GAME_PLAYER_SIZE;
+    float d[3];
+    for (int k = 0; k < 3; k++) {
+        d[k] = ldf32(r0 + RACER_POS + 4 * k) - ldf32(rn + RACER_POS + 4 * k);
+        if (!isfinite(d[k])) return;
+    }
+    for (int j = 0; j < 3; j++) {
+        float t = ldf32(view + 4 * (4 * j + 3));
+        for (int k = 0; k < 3; k++) t += ldf32(view + 4 * (4 * j + k)) * d[k];
+        stf32(view + 4 * (4 * j + 3), t);
+    }
+}
+
 void cam_look_view(uint32_t view) {
+    cam_follow_view(view);
     if (!cam_look_enabled()) return;
     static int trace = -1;
     if (trace < 0) trace = getenv("SR_CAMERA_TRACE") != NULL;

@@ -3226,6 +3226,8 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
   write their struct [confirmed, PC RAM samples].
 - E1 [confirmed, PC]: clearing racer 5's CPU flag (+0xBC) and writing a stick into struct 4 makes struct 4 steer
   racer 5 (left / right runs mirror each other about the CPU line); the two human racers stayed identical.
-- E3 [uncertain]: the look-around perturbation never engaged in the online-rules route, so camera vs simulation
-  is still open; camera block layout written down (`81A05D74`, no racer pointer). Next: a test-only camera-follow
-  hook, after the user's OK. No code changed.
+- E3 [likely, PC]: test-only hook `SR_CAMFOLLOW` (cam_presets.c) moved player 1's view onto racer 5 from step
+  4400 of a 2-player race; all 8 racer records stayed byte-identical at 4600 / 5200 / 6000, while view matrices,
+  ~512 KB of draw buffers and 5 unknown REL words differed. A per-device camera (one full screen for every
+  seat) looks possible; full races and other tracks still to test. First try never switched on: `8021BB64`
+  restarts with each scene, so the hook uses the runtime's step count.

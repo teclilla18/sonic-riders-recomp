@@ -70,6 +70,7 @@ to 8 KB). "PC" = desktop build only. Details: grep the variable in this file and
   `SR_TRACE_LOADS_NAMES=1` (with `_FN=80012EA8`, the SDK's path lookup) logs every file name the game opens.
   Details and how to read the results: notes/roster.md "Tools".
 - `SR_PEEK`, `SR_POKE` (per present, one byte), `SR_POKEAT=<frame>:<addr>:<hex>[,...]` (deterministic), `SR_DUMPRAM` (PC).
+- `SR_CAMFOLLOW=<racer 1-8>[,<from step>]` (testing, eight-players E3): viewport 0's view is moved to centre on that racer from that runtime step (cam_presets.c `cam_follow_view`); camera vs simulation tests only, never in play.
 - `SR_GPTL=<field>`: timeline of game idle / PE finish / tokens / retraces. `SR_GPSLOW=<factor>`: slower GP thread (imitates the Switch).
 - `SR_GX_SYNC=1`: no GP thread (old path). `SR_DSP_SYNC=1`: AX mixing on the game thread (old path). `SR_DECODE_HELPER=0`: no vertex-decode helper thread.
 - `SR_DECODECHECK=1`: run old and new vertex decoders and compare. `SR_NOTLUTSNAP=1`: no palette snapshot at issue time.

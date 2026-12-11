@@ -17,7 +17,7 @@ run-time addresses (REL code = dtk offset + 0x818000BC, REL bss base 0x819FF380)
   view matrices `81A0583C` (5 x 0x30). Today's 3-4 player online rooms run the game's own 4-way split on every
   device and each device shows only its own view. Racers 5-8 have no view at all. Eight players therefore
   need a per-device camera that is **not** part of the shared deterministic state, or a proof that a camera
-  can differ per device without changing the race. E3 is not answered yet (section 5).
+  can differ per device without changing the race. E3 (section 5): moving a camera changed no racer over 1,600 steps.
 - Everything else (seats, packets, lobby, relay, HUD, results, character choice) is our own code and scales by
   design work, not by a constant.
 
@@ -104,25 +104,31 @@ with `SR_ONLINE_SAVE=1 SR_ONLINE_RULES=1 SR_ONLINE_CPUS=1` (opens at Track Selec
   1-2 player races vs 3-4 player races (the racer count is 4 there: see E6).
 
 
-### E3: can the camera differ per device without changing the race? **Not answered yet** [uncertain]
+### E3: can the camera differ per device without changing the race? **Racers say yes** [likely, PC, 2026-12-11]
 
-- E3a, look-around as the perturbation (C0 vs C1: 1 human, Metal City, same script; C1 adds the right stick held
-  down from field 4600 to turn the view behind the racer through `cam_look_view`): all 28 RAM blocks hashed every
-  step to 6,400 and three full dumps (4590, 5200, 6000) were **identical**, and so were the captures: the look
-  never turned on in this route (`race_look_allowed`, cam_presets.c, did not pass with the online save /
-  online rules [likely]). So E3a proves nothing either way.
-- Camera layout found (dump at step 5200): block `81A05D74` + vp x 0x38 = +0x4 FOV (s16 angle, 0x3D43 in 1P,
-  0x2AAA unused), +0x8 aspect 1.333, +0xC near 0.5, +0x10 far 10000, +0x14 eye (3 floats), +0x20 target, +0x2C up.
-  No racer pointer: a camera director elsewhere writes eye / target each frame from the racer. Viewports 1-4 hold
-  defaults in a 1P race. So retargeting needs a hook where the director runs (find its writer of +0x14 / +0x20).
-- Static warning: the view matrices `81A0583C` are read by ~300 REL functions, including object code (collision
-  `81888D3C`, capsules `81880088`). Some of these may be culling only, some may gate simulation work. Until
-  measured, assume a per-device camera **can** change the race (design 6.3 B is the safe default).
-- Next E3 step (needs the user's OK: a test-only hook, no gameplay change): `SR_CAMFOLLOW=<racer>` in
-  cam_presets.c that, after the view is built, rebuilds viewport 0's eye / target behind another racer; then
-  two runs of the same script (follow racer 1 vs racer 5) with `SR_RAMHASH` all blocks + `SR_RAMDUMPAT`, classify
-  every differing range, and check racer positions / RNG / object states over a full race.
-
+- Test hook `SR_CAMFOLLOW=<racer>[,<from step>]` (cam_presets.c `cam_follow_view`, test only): right after the
+  game builds viewport 0's view (patches.txt `81802904` / `818B5A40`, before culling and drawing) the view is
+  shifted so it is centred on another racer. The step must be the runtime's (`ppc_detclock_steps`): `8021BB64`
+  is the scene's own counter and restarts with each scene (a first run never switched on because of that).
+- D0 vs D1: the same 2-player script (`net_route_2p.py online-both`, 2 humans + 6 CPU, Metal City); D1 moves
+  player 1's view onto racer 5 (a CPU racer far ahead) from step 4400. All 28 RAM blocks hashed every step to
+  6,100, full dumps at 4390 / 4600 / 5200 / 6000.
+- Result: **all 8 racer records (0x1080 bytes each) byte-identical at 4600, 5200 and 6000**, 1,600 steps after
+  the camera moved. What differed (step 6000): the view matrices `81A05848`-`81A05ABC` (the camera itself),
+  `819E6B40`-`819E6B90` (a copy of the view [likely]), ~512 KB of heap `8035xxxx`-`803Dxxxx` (draw buffers
+  [likely]), SDK / GX memory in main.dol (`80125E00`, `801AFD50`-`801D7xxx`), and 5 unknown REL bss words
+  (`81A17284`, `81A1732C`, `81A86F3C`, `81A86F5C`, `81A86F64`) [uncertain]. The first differing step was 4398 in
+  blocks `801`-`803`, `810`, `81A` (the camera frame itself).
+- E3a (look-around as the perturbation, 1 human): the look never engaged in the online-rules route, so it proved
+  nothing; camera block layout from that run: `81A05D74` + vp x 0x38 = +0x4 FOV, +0x8 aspect, +0xC near, +0x10
+  far, +0x14 eye, +0x20 target, +0x2C up; no racer pointer (a director writes eye / target each frame).
+- Meaning: moving one device's camera did not change any racer over 1,600 steps, so a per-device camera (design
+  6.3 A, one full screen for everyone) is the likely path. It is not yet proof for a whole race, other tracks,
+  items and objects, or the 5 unknown words. And the full-memory checksum **does** change, so the camera and
+  draw data must be moved out of the shared checksum by design (a defined simulation set, or presentation state
+  kept in device-local memory), never by hiding ranges.
+- Next E3 runs: full race to the results on 2-3 tracks with items, follow each of racers 2-8 in turn, and track the
+  5 unknown words (`SR_RAMSAMPLE`) to name them.
 
 ## 6. Design (proposed, not built)
 
@@ -197,7 +203,7 @@ the next starts. Nothing ships until the user plays it.
 |---|---|---|---|
 | C0 audit | this note | - | user agrees with the plan |
 | C1a E1b | confirm `fn_80006778` is the only writer of structs 0-3 and write down its field rules (held / pressed / released / repeat / stick) | `SR_RAMSAMPLE` on struct 0 while a script presses each button | a C function that fills a struct identically, checked byte for byte against the game's for struct 0 over a whole race |
-| C1b E3 full | camera retarget (follow another racer) in a 1P and a 4P race; classify every differing RAM range | two `SR_RAMHASH` runs + `SR_RAMDUMPAT` diffs, full race | every differing range named presentation or simulation |
+| C1b E3 full | `SR_CAMFOLLOW` (exists) over full races, 2-3 tracks, each racer followed in turn; name the 5 unknown REL words | `SR_RAMHASH` + `SR_RAMDUMPAT` diffs | racers / objects / RNG equal to the finish; every differing range named presentation or simulation |
 | C1c E4/E6 | HUD source per seat; Player Entry, results and Retry with 8 humans (pokes) | PC route + captures | written answers with addresses |
 | C2 logical inputs | `racer_input.c`: seats 5-8 -> structs 4-7, `SR_INPUT 5.-8.`, recording format with seat count, human tests (`boost_hold`, `game_levels`) over 8 structs | offline scripted race: 8 input streams, each racer's input-driven state logged until its own finish; two runs equal RAMHASH | C2 of roadmap 5.4 |
 | C3 seats | `NET_MAX_SEATS`, PROTO 8 (acks/masks/votes by seat count), lobby + relay client arrays from seats, relay server room size; still capped at 4 in release builds | `tools/test_online_protocol.py` + `tests/net_budget_test.c` at 4 and 8 seats; malformed / truncated packets | 2-4 player rooms unchanged (golden replays); 8-seat protocol tests pass |
