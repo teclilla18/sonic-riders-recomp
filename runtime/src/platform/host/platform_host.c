@@ -809,6 +809,26 @@ int platform_open_music(void) {
 #endif
 }
 
+/* F1 > Saves > Import save, on Android: the app's own screen (SaveImportActivity.java) copies the picked file into
+ * saves/import and restarts the game, which puts it on the card (save_import.c). Returns 1 when it was opened. */
+int platform_open_save_import(void) {
+#ifdef __ANDROID__
+    JNIEnv* env = (JNIEnv*)SDL_AndroidGetJNIEnv();
+    jobject activity = (jobject)SDL_AndroidGetActivity();
+    if (!env || !activity) return 0;
+    jclass cls = (*env)->GetObjectClass(env, activity);
+    jmethodID method = (*env)->GetMethodID(env, cls, "openSaveImport", "()V");
+    int ok = method != NULL;
+    if (method) (*env)->CallVoidMethod(env, activity, method);
+    if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); ok = 0; }
+    (*env)->DeleteLocalRef(env, cls);
+    (*env)->DeleteLocalRef(env, activity);
+    return ok;
+#else
+    return 0;
+#endif
+}
+
 void platform_share_drop_report(const char* path) {
     char dir[1024];
 #ifdef _WIN32

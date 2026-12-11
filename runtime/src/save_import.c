@@ -1,12 +1,18 @@
-/* Riders Rebuilt Save Importer: puts a downloaded Sonic Riders (USA) save into the game's memory card.
+/* Import save: puts a downloaded Sonic Riders (USA) save (e.g. a 100% save) into the game's memory card.
  *
- * The game keeps its memory card in saves/card_a.raw: a 59-block GameCube card image (512 KiB, runtime/src/exi.c).
- * This program takes a save file (.gci, .gcs, or a whole Dolphin memory card .raw holding a Sonic Riders save),
- * finds the game's folder by itself (the folder it sits in, the usual PC folders, a Switch SD card), backs up the
- * old card next to it and writes the save in, replacing the Sonic Riders save that was there.
+ * The game keeps its memory card in saves/card_a.raw: a 59-block GameCube card image (512 KiB, exi.c). A save file
+ * (.gci, .gcs, or a whole Dolphin memory card .raw holding a Sonic Riders save) replaces the Sonic Riders files with
+ * the same names (game data, ghost data); other files stay; the old card is copied to
+ * saves/card_a.before-import-<date>.raw first. With no card yet one is formatted exactly as the game does.
  *
- * The Windows window (website style) is importer_ui.cpp; this file is the card logic (save_import.h).
- * Command line (any system; on Windows built with -DSAVE_IMPORT_CLI): save_import <save file> <game folder or card file>
+ * Two ways in (user, 2026-12-11: an "Import save" button in the launcher of every version, Android No-PC included):
+ * - save_import_boot (exi_init): every file in saves/import/ is put in when the game starts, then moved to
+ *   saves/import/done/ (or saves/import/not-imported/). The Android apps' Import save screen
+ *   (SaveImportActivity.java) copies the picked file there and restarts the game; on any device a player can also
+ *   copy a file there by hand (Linux, Switch SD card). The F1 menu's Saves page shows the result.
+ * - the PC launcher's Import save button calls load_save / import_into directly (the game is closed then), also for
+ *   a Switch SD card in the PC (find_folders, built with SAVE_IMPORT_FIND).
+ * Command line for tests (built with -DSAVE_IMPORT_CLI): save_import <save file> <game folder or card file>
  *
  * Card layout (YAGCD / Dolphin GCMemcard): block 0 header, blocks 1-2 directory (two copies), 3-4 block allocation
  * table (two copies), data from block 5. The copy with the higher update counter is the live one; the program writes
@@ -53,9 +59,9 @@ static int checksum_ok(const uint8_t* p, uint32_t len, const uint8_t* stored) {
 }
 
 /* ---------------------------------------------------------------- messages */
-char g_msg[2048];
+char save_import_msg[2048];
 static int fail(const char* fmt, const char* a) {
-    snprintf(g_msg, sizeof g_msg, fmt, a ? a : "");
+    snprintf(save_import_msg, sizeof save_import_msg, fmt, a ? a : "");
     return 0;
 }
 
@@ -262,9 +268,9 @@ static int put_saves(uint8_t* card, const Saves* all) {
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
-#include <commdlg.h>
+#ifdef SAVE_IMPORT_FIND
 #include <shlobj.h>
-#include <shellapi.h>
+#endif
 static wchar_t* wide(const char* s) {
     int n = MultiByteToWideChar(CP_UTF8, 0, s, -1, NULL, 0);
     wchar_t* w = malloc(sizeof(wchar_t) * (size_t)n);
@@ -314,6 +320,13 @@ static int make_dir(const char* path) { return mkdir(path, 0755) == 0 || exists(
 static int replace_file(const char* from, const char* to) { return rename(from, to) == 0; }
 #define SEP "/"
 #endif
+
+static char* last_sep(char* p) {  /* the last / or \\ (Windows takes both) */
+    char* r = NULL;
+    for (; *p; p++)
+        if (*p == '/' || *p == '\\') r = p;
+    return r;
+}
 
 static uint8_t* read_file(const char* path, size_t* size) {
     FILE* f = open_utf8(path, "rb");
@@ -383,7 +396,7 @@ int import_into(const Saves* s, const char* card_path, char* backup, size_t bn) 
     } else {
         char dir[1024];
         snprintf(dir, sizeof dir, "%s", card_path);
-        char* cut = strrchr(dir, SEP[0]);
+        char* cut = last_sep(dir);
         if (cut) { *cut = 0; make_dir(dir); }
         card = malloc(CARD_SIZE);
         format_card(card);
@@ -411,8 +424,88 @@ void save_titles(const Saves* all, char* out, size_t n) {  /* "game data and gho
     }
 }
 
-/* ---------------------------------------------------------------- Windows: where the game usually is */
+/* ---------------------------------------------------------------- saves/import, when the game starts */
 #ifdef _WIN32
+static int list_import(const char* dir, char names[][260], int max) {
+    char pat[1100];
+    snprintf(pat, sizeof pat, "%s\\*", dir);
+    wchar_t* w = wide(pat);
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW(w, &fd);
+    free(w);
+    int n = 0;
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    do {
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+        char* nm = narrow(fd.cFileName);
+        if (nm[0] != '.' && strlen(nm) < 260 && n < max) snprintf(names[n++], 260, "%s", nm);
+        free(nm);
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+    return n;
+}
+#else
+#include <dirent.h>
+static int list_import(const char* dir, char names[][260], int max) {
+    DIR* d = opendir(dir);
+    if (!d) return 0;
+    int n = 0;
+    struct dirent* e;
+    while ((e = readdir(d)) && n < max) {
+        char p[1400];
+        struct stat st;
+        snprintf(p, sizeof p, "%s/%s", dir, e->d_name);
+        if (e->d_name[0] == '.' || strlen(e->d_name) >= 260 || stat(p, &st) != 0 || !S_ISREG(st.st_mode)) continue;
+        snprintf(names[n++], 260, "%s", e->d_name);
+    }
+    closedir(d);
+    return n;
+}
+#endif
+
+static char g_result[1600];
+const char* save_import_result(void) { return g_result[0] ? g_result : NULL; }
+
+int save_import_boot(const char* card_path) {
+    char dir[1024], sub[1100], from[1400], to[1400];
+    snprintf(dir, sizeof dir, "%s", card_path);
+    char* cut = last_sep(dir);
+    if (cut) *cut = 0; else snprintf(dir, sizeof dir, ".");
+    snprintf(sub, sizeof sub, "%s" SEP "import", dir);
+    static char names[16][260];
+    int n = list_import(sub, names, 16);
+    int done = 0;
+    for (int i = 0; i < n; i++) {
+        static Saves all;
+        char backup[1200], what[400];
+        snprintf(from, sizeof from, "%s" SEP "%s", sub, names[i]);
+        int ok = load_save(from, &all) && import_into(&all, card_path, backup, sizeof backup);
+        size_t l = strlen(g_result);
+        if (ok) {
+            const char* bn = backup;  /* the backup's file name (card paths use / or \\) */
+            for (const char* c = backup; *c; c++)
+                if (*c == '/' || *c == '\\') bn = c + 1;
+            save_titles(&all, what, sizeof what);
+            snprintf(g_result + l, sizeof g_result - l, "Imported %s:\n%s%s%s%s", names[i], what,
+                     backup[0] ? "Your old memory card was kept as " : "", bn,
+                     backup[0] ? "\n" : "");
+            done++;
+        } else {
+            snprintf(g_result + l, sizeof g_result - l, "Not imported: %s\n%s\n", names[i], save_import_msg);
+        }
+        for (int f = 0; f < all.n; f++) free(all.f[f].data);
+        memset(&all, 0, sizeof all);
+        snprintf(to, sizeof to, "%s" SEP "%s", sub, ok ? "done" : "not-imported");
+        make_dir(to);
+        snprintf(to + strlen(to), sizeof to - strlen(to), SEP "%s", names[i]);
+        replace_file(from, to);
+    }
+    if (n) fprintf(stderr, "[save-import] %d of %d file(s) imported\n%s", done, n, g_result);
+    return done;
+}
+
+/* ---------------------------------------------------------------- Windows: where the game usually is */
+#if defined(_WIN32) && defined(SAVE_IMPORT_FIND)
 /* places the game is usually in */
 static int add_found(char found[][1024], int n, const char* folder) {
     if (n >= SI_MAX_FOUND || !game_folder(folder)) return n;
@@ -475,12 +568,12 @@ int main(int argc, char** argv) {
         return 2;
     }
     static Saves s;
-    if (!load_save(argv[1], &s)) { fprintf(stderr, "%s\n", g_msg); return 1; }
+    if (!load_save(argv[1], &s)) { fprintf(stderr, "%s\n", save_import_msg); return 1; }
     char card[1100], backup[1200];
     size_t tl = strlen(argv[2]);
     if (tl > 4 && !strcmp(argv[2] + tl - 4, ".raw")) snprintf(card, sizeof card, "%s", argv[2]);
     else card_path_of(argv[2], card, sizeof card);
-    if (!import_into(&s, card, backup, sizeof backup)) { fprintf(stderr, "%s\n", g_msg); return 1; }
+    if (!import_into(&s, card, backup, sizeof backup)) { fprintf(stderr, "%s\n", save_import_msg); return 1; }
     char titles[400];
     save_titles(&s, titles, sizeof titles);
     printf("%simported into %s%s%s\n", titles, card, backup[0] ? ", old card kept as " : "", backup);

@@ -1618,6 +1618,7 @@ bool g_page_entered;      /* the page was just opened: cursor on its first item,
 void tab_audio();
 void tab_report();
 void tab_music();
+void tab_saves();
 struct Page {
     const char* name;
     const char* about;
@@ -1635,9 +1636,10 @@ const Page kPages[] = {{"Picture", "Screen shape, fullscreen, sharpness, glow an
                        {"Sound", "Volume of music, sound effects and voices", tab_audio},
                        {"Report a problem", "Save a bug report, a screenshot or a frame rate report", tab_report},
                        {"Music", "Your own songs for each stage and menu, and how often they play", tab_music},
-                       {"Leaderboards", "Upload your Time Attack times to the website", tab_leaderboards}};
+                       {"Leaderboards", "Upload your Time Attack times to the website", tab_leaderboards},
+                       {"Saves", "Import a downloaded save, for example a 100% save", tab_saves}};
 constexpr int kNPages = (int)(sizeof kPages / sizeof kPages[0]);
-const int kHomeOrder[] = {0, 8, 10, 1, 2, 3, 5, 6, 11, 9, 7};
+const int kHomeOrder[] = {0, 8, 10, 1, 2, 3, 5, 6, 11, 12, 9, 7};
 constexpr int kNHome = (int)(sizeof kHomeOrder / sizeof kHomeOrder[0]);
 
 /* the buttons of the device in use, for the footer and the start-up tip */
@@ -1757,6 +1759,42 @@ static void song_label(char* out, size_t n, const char* title, float reserve, co
     }
     snprintf(out, n, "%s##%s%d", t.c_str(), id, i);
 }
+extern "C" {
+const char* save_import_result(void);  /* save_import.c: what this start imported from saves/import */
+const char* platform_save_path(void);
+int platform_open_save_import(void);   /* platform_host.c: Android's Import save screen */
+}
+/* Import save (user, 2026-12-11): a downloaded Sonic Riders (USA) save onto this device's memory card */
+void tab_saves() {
+    if (const char* r = save_import_result()) {
+        heading("Imported when the game started");
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextUnformatted(r);
+        ImGui::PopTextWrapPos();
+    }
+    heading("Import a save");
+#if defined(__ANDROID__)
+    if (row("Import save", ">", "Pick a Sonic Riders (USA) save from your phone: a .gci or .gcs file, or a whole memory "
+                                "card (.raw). The game restarts to put it in. Your old memory card is kept as a backup."))
+        platform_open_save_import();
+    note("Only the Sonic Riders save is replaced (game data, and ghost data if the file has it). Online races always "
+         "use their own save.");
+#elif defined(_WIN32)
+    note("Close the game, open the launcher and press Import save on the Play page. It also works for a Switch SD "
+         "card in this PC. Your old memory card is kept as a backup.");
+#else
+    char dir[1024], text[1400];
+    snprintf(dir, sizeof dir, "%s", platform_save_path());
+    char* cut = strrchr(dir, '/');
+    if (cut) *cut = 0; else snprintf(dir, sizeof dir, "saves");
+    snprintf(text, sizeof text,
+             "Copy the save file (.gci, .gcs or a memory card .raw, Sonic Riders USA) into\n%s/import/\nand start the "
+             "game again: it goes onto the memory card. Your old card is kept as a backup. A PC can do it for a Switch "
+             "SD card: the launcher's Import save button.", dir);
+    note(text);
+#endif
+}
+
 void tab_music() {
     const int ncat = music_cat_count();
     int with_songs = 0;

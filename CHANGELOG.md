@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- New: **Save Importer** (Windows), a small separate program that puts a Sonic Riders save you downloaded (for example a 100% save, `.gci` or `.gcs`, or a whole Dolphin memory card) into your game. It finds the game by itself (PC folder or a Switch SD card in the PC), keeps a backup of your old memory card, and only replaces the Sonic Riders file of the same kind (game data or Time Attack ghosts). USA saves only.
+- New: **Import save**. Put a Sonic Riders save you downloaded (for example a 100% save: a `.gci` or `.gcs` file, or a whole Dolphin memory card) into your game. PC: the launcher's Play page has an **Import save** button (it also works for a Switch or Switch 2 SD card in the PC, also from the Switch setup launcher). Android (both apps): F1 menu > **Saves** > Import save. Any device: copy the file into `saves/import/` and start the game. Your old memory card is kept as a backup, and only the Sonic Riders file of the same kind is replaced (game data or Time Attack ghosts). USA saves only; online races keep using their own save.
 
 ## v0.14.1 · Shadow the Hedgehog, music fix (2026-12-10)
 

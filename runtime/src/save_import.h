@@ -1,5 +1,5 @@
-/* Save Importer: the memory card logic (save_import.c), used by the window (importer_ui.cpp) and the
- * command-line test build (-DSAVE_IMPORT_CLI). Paths are UTF-8. */
+/* Import save: the memory card logic (save_import.c), used by the game at start (saves/import), the PC launcher's
+ * Import save button and the command-line test build (-DSAVE_IMPORT_CLI). Paths are UTF-8. */
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
@@ -22,14 +22,16 @@ typedef struct {
 
 #define SI_MAX_FOUND 16
 
-extern char g_msg[2048];  /* the plain-language reason when a call returns 0 */
+extern char save_import_msg[2048];  /* the plain-language reason when a call returns 0 */
 
 int load_save(const char* path, Saves* all);                                     /* .gci / .gcs / card .raw */
 void card_path_of(const char* folder, char* out, size_t n);                      /* <folder>/saves/card_a.raw */
 int game_folder(const char* folder);                                             /* looks like a game folder? */
 int import_into(const Saves* s, const char* card_path, char* backup, size_t bn); /* backup: "" if new card */
 void save_titles(const Saves* all, char* out, size_t n);                         /* "- game data ...\n" lines */
-#ifdef _WIN32
+int save_import_boot(const char* card_path);  /* saves/import -> the card; returns how many were imported */
+const char* save_import_result(void);         /* what the last start imported, NULL if nothing */
+#if defined(_WIN32) && defined(SAVE_IMPORT_FIND)
 int find_folders(char found[][1024]);                                            /* up to SI_MAX_FOUND */
 #endif
 

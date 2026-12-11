@@ -41,6 +41,7 @@
 
 #include "../runtime/src/update_core.h"  /* newest release on GitHub (WinHTTP) */
 #include "lobby.h"                        /* the Online page (UDP, its own thread) */
+#include "../runtime/src/save_import.h"   /* Import save (the Play page) */
 #include "imgui.h"
 #include "imgui_internal.h"  /* gradients on rounded shapes (the Custom Music page) */
 #include "imgui_impl_dx11.h"
@@ -1178,6 +1179,7 @@ void installer_next_steps() {
 }
 
 void texpack_ui(bool switch_installer);
+void import_save_section();  /* Import save, below: also on the Switch installer */
 void page_installer(float w) {
     // On small windows, put the successful install's instructions before the historical log.
     if (g_install == INST_DONE && installer_layout::columns(w, g_dpi) == 1) {
@@ -1242,6 +1244,8 @@ void page_installer(float w) {
                 ImGui::Checkbox("Copy the disc image too", &g_ic.copy_iso);
                 note("1.4 GB; needed once (skipped if it is already on the card).");
             }
+            ImGui::Spacing();
+            import_save_section();  /* onto the SD card's game (it must be installed there) */
         } else {
             section("2. YOUR PHONE");
             ImGui::TextWrapped("64-bit Android 11 or newer with Vulkan. Turn on USB debugging (Settings > About phone > "
@@ -1326,6 +1330,110 @@ void page_installer(float w) {
     ImGui::PopStyleVar();
 }
 
+/* ---------------------------------------------------------------- Import save (user, 2026-12-11)
+ * A downloaded Sonic Riders (USA) save (.gci, .gcs or a whole memory card .raw, e.g. a 100% save) onto this game's
+ * memory card, or onto a Switch / Switch 2 SD card in this PC. The card work is runtime/src/save_import.c: only the
+ * Sonic Riders files with the same names are replaced, the old card is kept as card_a.before-import-<date>.raw. */
+struct ImportTarget { std::string label, card; };
+Saves g_imp;
+std::vector<ImportTarget> g_imp_targets;
+std::string g_imp_file, g_imp_msg;
+bool g_imp_ok;
+
+std::wstring pick_save_file(HWND owner) {
+    wchar_t file[MAX_PATH * 4] = L"";
+    OPENFILENAMEW ofn = {sizeof ofn};
+    ofn.hwndOwner = owner;
+    ofn.lpstrFilter = L"Sonic Riders save (*.gci;*.gcs;*.raw)\0*.gci;*.gcs;*.raw\0All files (*.*)\0*.*\0";
+    ofn.lpstrFile = file;
+    ofn.nMaxFile = MAX_PATH * 4;
+    ofn.lpstrTitle = L"Select the Sonic Riders (USA) save you downloaded";
+    ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+    return GetOpenFileNameW(&ofn) ? std::wstring(file) : L"";
+}
+
+void import_targets() {
+    g_imp_targets.clear();
+    char card[1100];
+    if (!installer()) {  /* the Switch / Android setup zips' launcher is not a game folder */
+        card_path_of(narrow(g_root).c_str(), card, sizeof card);
+        g_imp_targets.push_back({"This PC", card});
+    }
+    for (wchar_t d = L'D'; d <= L'Z'; d++) {  /* an SD card in the PC: <drive>:\switch\sonicriders(-switch2) */
+        const wchar_t* subs[2] = {L":\\switch\\sonicriders", L":\\switch\\sonicriders-switch2"};
+        for (int k = 0; k < 2; k++) {
+            std::wstring dir = std::wstring(1, d) + subs[k];
+            DWORD a = GetFileAttributesW(dir.c_str());
+            if (a == INVALID_FILE_ATTRIBUTES || !(a & FILE_ATTRIBUTE_DIRECTORY)) continue;
+            card_path_of(narrow(dir).c_str(), card, sizeof card);
+            g_imp_targets.push_back({std::string(k ? "Switch 2 SD card (" : "Switch SD card (") + (char)d + ":)", card});
+        }
+    }
+}
+
+void import_free() {
+    for (int f = 0; f < g_imp.n; f++) free(g_imp.f[f].data);
+    memset(&g_imp, 0, sizeof g_imp);
+}
+
+bool import_load(const std::string& file) {
+    import_free();
+    g_imp_file = file;
+    if (load_save(file.c_str(), &g_imp)) return true;
+    g_imp_msg = save_import_msg;
+    g_imp_ok = false;
+    return false;
+}
+
+void import_now(const ImportTarget& t) {
+    char backup[1200], titles[400];
+    g_imp_ok = import_into(&g_imp, t.card.c_str(), backup, sizeof backup) != 0;
+    if (g_imp_ok) {
+        save_titles(&g_imp, titles, sizeof titles);
+        g_imp_msg = "Done! Put into " + t.label + ":\n" + titles;
+        if (backup[0]) {
+            const char* b = strrchr(backup, '\\');
+            g_imp_msg += std::string("Your old memory card was kept as ") + (b ? b + 1 : backup) + ".";
+        }
+    } else {
+        g_imp_msg = save_import_msg;
+    }
+    g_ready.saves = exists(path(L"saves\\card_a.raw"));
+}
+
+void import_save_section() {
+    section("IMPORT A SAVE");
+    ImGui::TextWrapped("Got a downloaded Sonic Riders (USA) save, for example a 100%% save? Put it on your memory card "
+                       "(.gci, .gcs or a whole memory card .raw). Your old card is kept as a backup.");
+    const bool busy = child_running(g_game) || child_running(g_setup);
+    ImGui::BeginDisabled(busy);
+    if (ImGui::Button("Import save...")) {
+        std::wstring f = pick_save_file(GetActiveWindow());
+        if (!f.empty() && import_load(narrow(f))) {
+            import_targets();
+            if (g_imp_targets.empty()) {
+                g_imp_ok = false;
+                g_imp_msg = "No Switch SD card with Riders Rebuilt found. Put the SD card in this PC and try again.";
+            } else if (g_imp_targets.size() == 1) import_now(g_imp_targets[0]);
+            else ImGui::OpenPopup("Import where");
+        }
+    }
+    ImGui::EndDisabled();
+    if (busy) ImGui::TextColored(kDim, "Close the game first.");
+    if (ImGui::BeginPopup("Import where")) {
+        const char* base = strrchr(g_imp_file.c_str(), '\\');
+        ImGui::Text("Put %s on which memory card?", base ? base + 1 : g_imp_file.c_str());
+        for (size_t i = 0; i < g_imp_targets.size(); i++)
+            if (ImGui::Button((g_imp_targets[i].label + "##imp" + std::to_string(i)).c_str())) {
+                import_now(g_imp_targets[i]);
+                ImGui::CloseCurrentPopup();
+            }
+        if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+    }
+    if (!g_imp_msg.empty()) ImGui::TextColored(g_imp_ok ? kGreen : kRed, "%s", g_imp_msg.c_str());
+}
+
 void page_play(float w) {
     ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(10 * g_dpi, 0));
     if (!ImGui::BeginTable("play_columns", installer_layout::columns(w, g_dpi),
@@ -1375,6 +1483,8 @@ void page_play(float w) {
         std::string sum = std::string(kScreens[screen_to_idx(g_set.screen)]) + "  \xC2\xB7  " + kWindow[g_set.fullscreen ? 1 : 0] +
                           "  \xC2\xB7  " + kFramerates[fps_to_idx()];
         check_line(true, sum);
+        ImGui::Spacing();
+        import_save_section();
     }
     ImGui::PopTextWrapPos();
     ImGui::EndGroup();
@@ -4302,6 +4412,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     mods_load();
     controls_load();
     refresh_ready();
+    if (const char* f = getenv("SR_LAUNCHER_IMPORT")) {  /* testing: Import save into this PC's card, as the button does */
+        if (import_load(f)) { import_targets(); import_now(g_imp_targets[0]); }
+    }
     reload_banner();
 
     // Render-only regression matrix. Production installs use the real child-process state above.

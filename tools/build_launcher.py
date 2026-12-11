@@ -88,6 +88,12 @@ def main():
                     "-ffile-prefix-map=" + ROOT.replace("\\", "/") + "=.",
                     "-c", os.path.join(ROOT, "runtime", "src", "music_convert.c"), "-o", conv], check=True)
     srcs.append(conv)
+    # Import save (runtime/src/save_import.c): the Play page's Import save button
+    imp = os.path.join(out_dir, "save_import.o")
+    subprocess.run([cc, "-O2", "-Wall", "-ffile-prefix-map=" + ROOT + "=.",
+                    "-ffile-prefix-map=" + ROOT.replace("\\", "/") + "=.",
+                    "-c", os.path.join(ROOT, "runtime", "src", "save_import.c"), "-o", imp], check=True)
+    srcs.append(imp)
     cmd = [cxx, "-std=c++17", "-O2", "-Wl,--no-insert-timestamp", "-municode", "-mwindows", "-static", "-s",
            "-DUNICODE", "-D_UNICODE", "-D_WIN32_WINNT=0x0A00", "-DWINVER=0x0A00", "-DIMGUI_DISABLE_OBSOLETE_FUNCTIONS",
            "-ffile-prefix-map=" + ROOT + "=.", "-ffile-prefix-map=" + ROOT.replace("\\", "/") + "=.",
