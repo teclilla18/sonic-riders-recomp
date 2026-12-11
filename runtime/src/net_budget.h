@@ -10,6 +10,14 @@
 
 enum { NET_SAFE_UDP = 1200, NET_INPUT_HEADER = 14, NET_SUMS_ROOM = 8 * 8, NET_MAX_BATCH = 32 };
 
+/* PROTO 7 (netplay.c net_send_input_to): a 24-byte header (MAXP = 4 acknowledgements) and one section per player
+ * (6-byte head + 8 bytes a frame); every section carries the same number of frames at most. */
+enum { NET_INPUT_HEADER_V7 = 8 + 4 * 4, NET_SECTION_HEAD = 6 };
+static inline uint32_t netplay_input_batch_v7(int sections, int budget) {
+    int s = sections > 0 ? sections : 1;
+    int n = (budget - NET_INPUT_HEADER_V7 - NET_SUMS_ROOM - s * NET_SECTION_HEAD) / (s * 8);
+    return n < 1 ? 1u : n > NET_MAX_BATCH ? (uint32_t)NET_MAX_BATCH : (uint32_t)n;
+}
 static inline uint32_t netplay_input_batch(int seats, int budget) {
     int per_frame = (seats > 0 ? seats : 1) * 8;
     int n = (budget - NET_INPUT_HEADER - NET_SUMS_ROOM) / per_frame;

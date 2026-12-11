@@ -879,6 +879,7 @@ struct InstallerChoices {
     std::wstring keys;
     bool phone_install = true;           /* Android: install on the connected phone */
     bool license = false;                /* Android SDK License accepted */
+    std::vector<std::wstring> mods_off;  /* Switch: mods / texture packs (folder names) kept off the SD card */
 } g_ic;
 
 void find_sd_cards() {
@@ -893,6 +894,7 @@ void find_sd_cards() {
             g_ic.sd_found.push_back(root);
     }
     if (g_ic.sd.empty() && !g_ic.sd_found.empty()) g_ic.sd = g_ic.sd_found[0];
+    if (getenv("SR_LAUNCHER_SHOT") && getenv("SR_INSTALLER_SD")) g_ic.sd = widen(getenv("SR_INSTALLER_SD"));  /* UI pictures */
     /* where Lockpick_RCM users keep the keys (the setup looks there too) */
     wchar_t prof[MAX_PATH];
     if (g_ic.keys.empty() && GetEnvironmentVariableW(L"USERPROFILE", prof, MAX_PATH) &&
@@ -957,6 +959,9 @@ void save_install_choices() {
     std::string s = "disc=" + narrow(g_disc_choice) + "\nsd=" + narrow(g_ic.sd) + "\ncopy_iso=" + (g_ic.copy_iso ? "1" : "0") +
                     "\nown_icon=" + (g_ic.own_icon ? "1" : "0") + "\nicon=" + narrow(g_ic.icon) +
                     "\nphone_install=" + (g_ic.phone_install ? "1" : "0") + "\nlicense=" + (g_ic.license ? "1" : "0") + "\n";
+    std::string off;
+    for (const std::wstring& m : g_ic.mods_off) off += (off.empty() ? "" : "|") + narrow(m);
+    s += "mods_off=" + off + "\n";
     CreateDirectoryW(path(L"build").c_str(), nullptr);
     CreateDirectoryW(path(L"build\\launcher").c_str(), nullptr);
     write_text(path(L"build\\launcher\\last_install.txt"), s);
@@ -977,8 +982,137 @@ void load_install_choices() {
         else if (k == "icon" && !v.empty() && exists(widen(v))) g_ic.icon = widen(v);
         else if (k == "phone_install") g_ic.phone_install = v == "1";
         else if (k == "license") g_ic.license = v == "1";
+        else if (k == "mods_off") {
+            g_ic.mods_off.clear();
+            size_t a = 0;
+            while (a <= v.size()) {
+                size_t b = v.find('|', a);
+                if (b == std::string::npos) b = v.size();
+                if (b > a) g_ic.mods_off.push_back(widen(v.substr(a, b - a)));
+                a = b + 1;
+            }
+        }
     }
     if (g_ic.own_icon && g_ic.icon.empty()) g_ic.own_icon = false;
+}
+
+/* ---------------------------------------------------------------- Mods on the SD card (user, 2026-12-11)
+ * The Switch installer lists the mods and texture packs the SD card would hold after the install: the ones in this
+ * PC's mods\ folder (the setup copies them) and the ones already in /switch/sonicriders(-switch2)/mods/ on the card.
+ * An unticked one is taken off the card and not copied (setup.ps1 -SkipMods), so a big texture pack no longer makes
+ * every update long. This PC keeps its own copy: ticking it again puts it back with the next install. Remembered
+ * in last_install.txt, so an update keeps the choice. */
+extern std::atomic<int> g_tp_state;  /* Add texture pack: 2 = a pack was just added */
+struct SdMod { std::wstring name; bool on_pc = false, on_sd = false, sized = false; unsigned long long bytes = 0; };
+std::mutex g_sdm_mu;
+std::vector<SdMod> g_sdm;
+std::wstring g_sdm_for;  /* the SD card and mode the list was read for */
+std::atomic<int> g_sdm_gen{0};
+
+std::wstring sd_game_dir() {
+    std::wstring sd = g_ic.sd;
+    if (!sd.empty() && sd.back() != L'\\') sd += L'\\';
+    return sd + L"switch\\" + (g_mode == M_SWITCH2 ? L"sonicriders-switch2" : L"sonicriders");
+}
+void list_subfolders(const std::wstring& dir, std::vector<std::wstring>& out) {
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW((dir + L"\\*").c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return;
+    do {
+        if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && fd.cFileName[0] != L'.') out.push_back(fd.cFileName);
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+}
+unsigned long long folder_bytes(const std::wstring& dir) {
+    unsigned long long n = 0;
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW((dir + L"\\*").c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    do {
+        if (!wcscmp(fd.cFileName, L".") || !wcscmp(fd.cFileName, L"..")) continue;
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+            if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) n += folder_bytes(dir + L"\\" + fd.cFileName);
+        } else n += ((unsigned long long)fd.nFileSizeHigh << 32) | fd.nFileSizeLow;
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+    return n;
+}
+void sd_mods_scan() {
+    std::vector<SdMod> list;
+    auto add = [&](const std::wstring& n, bool pc) {
+        for (SdMod& m : list)
+            if (!_wcsicmp(m.name.c_str(), n.c_str())) { (pc ? m.on_pc : m.on_sd) = true; return; }
+        SdMod m; m.name = n; (pc ? m.on_pc : m.on_sd) = true;
+        list.push_back(m);
+    };
+    std::vector<std::wstring> pc, sd;
+    list_subfolders(path(L"mods"), pc);
+    if (!g_ic.sd.empty()) list_subfolders(sd_game_dir() + L"\\mods", sd);
+    for (const std::wstring& n : pc) add(n, true);
+    for (const std::wstring& n : sd) add(n, false);
+    std::sort(list.begin(), list.end(), [](const SdMod& a, const SdMod& b) { return _wcsicmp(a.name.c_str(), b.name.c_str()) < 0; });
+    int gen = ++g_sdm_gen;
+    {
+        std::lock_guard<std::mutex> lk(g_sdm_mu);
+        g_sdm = list;
+        g_sdm_for = g_ic.sd + L"|" + std::to_wstring(g_mode);
+    }
+    std::wstring pcdir = path(L"mods"), sddir = sd_game_dir() + L"\\mods";
+    std::thread([gen, list, pcdir, sddir]() {  /* sizes: a big pack on a slow card takes a while */
+        for (const SdMod& m : list) {
+            unsigned long long b = folder_bytes((m.on_pc ? pcdir : sddir) + L"\\" + m.name);
+            std::lock_guard<std::mutex> lk(g_sdm_mu);
+            if (gen != g_sdm_gen) return;
+            for (SdMod& x : g_sdm)
+                if (x.name == m.name) { x.bytes = b; x.sized = true; }
+        }
+    }).detach();
+}
+bool sd_mod_off(const std::wstring& n) {
+    for (const std::wstring& m : g_ic.mods_off)
+        if (!_wcsicmp(m.c_str(), n.c_str())) return true;
+    return false;
+}
+void sd_mods_ui() {
+    if (g_ic.sd.empty()) return;
+    std::vector<SdMod> list;
+    {
+        std::lock_guard<std::mutex> lk(g_sdm_mu);
+        if (g_sdm_for != g_ic.sd + L"|" + std::to_wstring(g_mode)) g_sdm_for.clear();
+        list = g_sdm;
+    }
+    static int s_tp_seen = 0;
+    bool rescan = g_sdm_for.empty() || (g_tp_state == 2 && s_tp_seen != 2);  /* new card, or a pack was just added */
+    s_tp_seen = g_tp_state;
+    if (rescan) { sd_mods_scan(); return; }
+    ImGui::Spacing();
+    section("5. MODS AND TEXTURE PACKS ON THE SD CARD");
+    if (getenv("SR_LAUNCHER_SHOT") && getenv("SR_INSTALLER_SD")) ImGui::SetScrollHereY(0.0f);  /* UI pictures */
+    note("Untick a pack you don't want on the Switch: it is taken off the SD card and not copied, so installing and "
+         "updating are quicker. Packs added on this PC stay on this PC: tick one again later to put it back.");
+    if (list.empty()) note("No mods or texture packs yet.");
+    for (size_t i = 0; i < list.size(); i++) {
+        const SdMod& m = list[i];
+        ImGui::PushID((int)i);
+        bool on = !sd_mod_off(m.name);
+        if (ImGui::Checkbox(narrow(m.name).c_str(), &on)) {
+            auto& v = g_ic.mods_off;
+            v.erase(std::remove_if(v.begin(), v.end(), [&](const std::wstring& x) { return !_wcsicmp(x.c_str(), m.name.c_str()); }), v.end());
+            if (!on) v.push_back(m.name);
+            save_install_choices();
+        }
+        char size[48];
+        if (!m.sized) snprintf(size, sizeof size, "size...");
+        else if (m.bytes >= (1ull << 30)) snprintf(size, sizeof size, "%.1f GB", m.bytes / 1073741824.0);
+        else snprintf(size, sizeof size, "%.0f MB", m.bytes / 1048576.0 < 1 ? 1.0 : m.bytes / 1048576.0);
+        const char* where = !m.on_pc ? (on ? "only on the SD card" : "only on the SD card: unticked, it is deleted from the card")
+                          : m.on_sd ? (on ? "on the SD card" : "will be taken off the SD card")
+                                    : (on ? "copied with the next install" : "stays on this PC only");
+        ImGui::SameLine();
+        ImGui::TextColored(on || m.on_pc ? kDim : ImVec4(1.0f, 0.55f, 0.45f, 1), "%s, %s", size, where);
+        ImGui::PopID();
+    }
+    if (ImGui::SmallButton("Read the list again")) sd_mods_scan();
 }
 
 void start_installer() {
@@ -994,7 +1128,12 @@ void start_installer() {
     if (switch_installer()) {
         cmd += g_mode == M_SWITCH2 ? L" -Target switch2 -AcceptAndroidSdkLicense" : L" -Target switch";
         if (g_ic.sd.empty()) cmd += L" -NoSd";
-        else cmd += L" -Sd " + qpath(g_ic.sd) + L" -CopyIso " + (g_ic.copy_iso ? L"yes" : L"no");
+        else {
+            cmd += L" -Sd " + qpath(g_ic.sd) + L" -CopyIso " + (g_ic.copy_iso ? L"yes" : L"no");
+            std::wstring off;
+            for (const std::wstring& m : g_ic.mods_off) off += (off.empty() ? L"" : L"|") + m;
+            if (!off.empty()) cmd += L" -SkipMods \"" + off + L"\"";
+        }
         if (g_mode == M_SWITCH && g_ic.home_icon) cmd += L" -HomeIcon yes -Keys " + qpath(g_ic.keys);
         else cmd += L" -HomeIcon no";
     } else {
@@ -1316,6 +1455,7 @@ void page_installer(float w) {
             ImGui::Spacing();
             section("4. TEXTURE PACKS (OPTIONAL)");
             texpack_ui(true);
+            sd_mods_ui();
         }
         if (g_install == INST_FAILED) {
             ImGui::Spacing();
@@ -4341,7 +4481,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
          * as "Install and play", without a window; the exit code is the setup's (0 = the game is built) */
         if (prepare) {
             if (g_disc_choice.empty()) ExitProcess(2);
-            std::wstring cmd = L"powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"" + path(L"setup\setup.ps1") +
+            std::wstring cmd = L"powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"" + path(L"setup\\setup.ps1") +
                                L"\" -Target pc -NoSd -Yes -DesktopShortcut no -Iso \"" + g_disc_choice + L"\"";
             SetEnvironmentVariableW(L"SR_NOPAUSE", L"1");
             STARTUPINFOW si = {sizeof si};

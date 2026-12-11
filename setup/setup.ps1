@@ -45,6 +45,7 @@ param(
     [string]$Icon,
     [ValidateSet("", "yes", "no")][string]$HomeIcon = "",
     [string]$Keys,
+    [string]$SkipMods = "",  # Switch: mod / texture pack folder names (separated by |) kept off the SD card
     [switch]$Yes
 )
 
@@ -675,10 +676,25 @@ if ($sdDir) {
         Log "Copied sonicriders-online.nro (Sonic Riders Online) to $onlineDir (verified)."
     }
     $modsSrc = Join-Path $Root "mods"
+    # Packs the player unticked in the installer (-SkipMods "a|b"): taken off the card and not copied; this PC keeps
+    # its own copy. Only plain folder names directly inside the card's mods folder are accepted.
+    $skip = @($SkipMods -split '\|' | ForEach-Object { $_.Trim() } |
+              Where-Object { $_ -and $_ -ne "." -and $_ -ne ".." -and $_ -notmatch '[\\/:*?"<>|]' })
+    $sdMods = Join-Path $sdDir "mods"
+    foreach ($m in $skip) {
+        $p = Join-Path $sdMods $m
+        if (Test-Path -LiteralPath $p -PathType Container) {
+            Log "Taking $m off the SD card (unticked in the installer)..."
+            Remove-Item -LiteralPath $p -Recurse -Force
+            Log "Removed $m from the SD card."
+        }
+    }
     if (Test-Path -LiteralPath $modsSrc -PathType Container) {
         # mods\ (texture packs added in the installer) -> /switch/sonicriders/mods/; only new or changed files are copied
         Log "Copying your mods and texture packs to the SD card (big packs: a few minutes the first time)..."
-        & robocopy $modsSrc (Join-Path $sdDir "mods") /E /XD .unpacking /R:2 /W:2 /NFL /NDL /NJH /NJS /NP | Out-Null
+        if ($skip.Count) { Log ("Not copied (unticked): " + ($skip -join ", ")) }
+        $xd = @(".unpacking") + @($skip | ForEach-Object { Join-Path $modsSrc $_ })
+        & robocopy $modsSrc $sdMods /E /XD @xd /R:2 /W:2 /NFL /NDL /NJH /NJS /NP | Out-Null
         if ($LASTEXITCODE -ge 8) { Fail "Copying the mods folder to the SD card failed (card full?)." }
         $global:LASTEXITCODE = 0
         Log "Mods on the SD card are up to date." "Green"
