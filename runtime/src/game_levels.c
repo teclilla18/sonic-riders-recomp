@@ -32,6 +32,7 @@
 #include "super_tuning.h"
 
 extern volatile int g_ring_cap;
+extern volatile int g_keep_level;
 
 #define LV4_RINGS 140
 #define LV5_RINGS 200
@@ -73,6 +74,10 @@ int lv_tier(uint32_t racer) {
     return g_lv[d / GAME_PLAYER_SIZE].ext;
 }
 static const uint32_t k_off[3] = {OFF_TOP, OFF_DRIFT, OFF_BOOST};
+
+/* patches.txt: "Keep gear level" for this racer (not for a Chaos Emerald rider, whose rings are the air) */
+int racer_uses_super_tuning(uint32_t racer);
+int lv_keep_level(uint32_t racer) { return g_keep_level && !racer_uses_super_tuning(racer); }
 
 static int racer_index(uint32_t racer) {
     uint32_t d = racer - GAME_PLAYERS;
@@ -414,6 +419,8 @@ void lv_racer_update(uint32_t racer) {
         uint32_t lv4 = tune ? tune->lv4_rings : (legacy ? 200 : settings_test_ring_thresholds() ? 100 : LV4_RINGS);
         uint32_t lv5 = tune ? tune->lv5_rings : (legacy ? 300 : LV5_RINGS);
         want = rings >= lv5 ? 2 : rings >= lv4 ? 1 : 0;
+        if (!super && !settings_levels45()) want = 0;           /* #55: levels 4 and 5 switched off */
+        if (!super && g_keep_level && want < r->ext) want = r->ext;  /* #55: a level reached is kept */
     }
     int apply = want || (super && g_ring_cap != 100);
     if (want != r->ext || changed || apply != r->applied) write_level(racer, r, want);
@@ -532,7 +539,9 @@ static void super_diag2(void) {
     rt_log("%s", line);
 }
 
+void prize_step(void);  /* prize_rings.c */
 void lv_racers_frame(void) {
+    prize_step();
     super_diag();
     super_diag2();
     unsigned count = ld32(GAME_TOP_MODE);

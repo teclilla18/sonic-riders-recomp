@@ -1320,6 +1320,7 @@ static Mtx air_shoe_skin[2];
 static Mtx air_shoe_bend[2];  /* the shin's placement of the shoe's space, relative to the foot's (the cuff follows it) */
 static int air_shoe_bend_on = -1;
 static int air_shoe_show;
+static uint32_t air_shoe_racer;  /* the racer air_shoe_show was set for (#58) */
 static uint32_t air_shoe_object;
 static uint32_t air_shoe_mesh_counts, air_shoe_rigid, air_shoe_skinned;
 static uint8_t air_shoe_saved_rigid[24 * 0x24], air_shoe_saved_skinned[4 * 0x24];
@@ -1362,7 +1363,9 @@ void rr_anim_race_hands(uint32_t obj, uint32_t status) {
 }
 
 void rr_anim_native_feet_begin(uint32_t obj) {
-    if (!air_shoe_show || obj != air_shoe_object || ld32(obj + 0x38u) != 3) return;
+    /* #58: air_shoe_show can stay set from a Shadow's Shoes draw; the Darkness skates use the same skate model (and
+     * often the same object), so its stock shoes were hidden. Only while that racer is still on Shadow's Shoes. */
+    if (!air_shoe_show || obj != air_shoe_object || !shadow_shoes_racer(air_shoe_racer) || ld32(obj + 0x38u) != 3) return;
     uint32_t sub = ld32(obj + 0x3Cu);
     if ((sub & 0xC0000000u) != 0x80000000u || ld32(sub + 4) != 24 ||
         ld32(sub + 0x18u) != 4) return;
@@ -1427,6 +1430,7 @@ void rr_anim_native_feet_end(void) {
     air_shoe_mesh_counts = 0;
 }
 static void fit_air_shoes(uint32_t racer, uint32_t obj) {
+    air_shoe_racer = racer;
     air_shoe_show = shadow_shoes_racer(racer) && g_nodes.n == SKATE_NODES &&
                    skeleton_signature(&g_nodes) == SKATE_SIGNATURE && gear_air_shoes();
     if (!air_shoe_show) return;

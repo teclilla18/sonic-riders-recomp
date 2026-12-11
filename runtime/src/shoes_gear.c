@@ -119,6 +119,13 @@ void shoes_gear_frame(void) {
     if (!(ld8(a) & 1)) st8(a, (uint8_t)(ld8(a) | 1));
 }
 
+/* a gear id for a game list that holds only the game's own gears (#59): the Shoes read the entry of the skate gear
+ * they were cloned from */
+uint32_t shoes_side_gear(uint32_t gear) {
+    if (g_shoes >= 0 && ((int32_t)gear == g_shoes || (int32_t)gear == g_shadow_shoes)) return (uint32_t)g_clone;
+    return gear;
+}
+
 /* is this racer (guest address) on Sonic's Shoes? */
 int shoes_racer_on(uint32_t racer) {
     return g_shoes >= 0 && (int8_t)ld8(racer + GAME_RACER_GEAR) == g_shoes;

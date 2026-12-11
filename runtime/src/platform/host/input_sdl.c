@@ -276,6 +276,46 @@ static void update_gamepads(void) {
     }
 }
 
+/* any button of a gamepad down (triggers half pressed count too) */
+static int pad_any_button(SDL_GameController* c) {
+    for (int b = 0; b < SDL_CONTROLLER_BUTTON_MAX; b++)
+        if (SDL_GameControllerGetButton(c, (SDL_GameControllerButton)b)) return 1;
+    return SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 16000 ||
+           SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 16000;
+}
+
+/* #86: the controller you press first becomes player 1. Windows can keep listing a switched-off controller (its
+ * Bluetooth link) as connected; it took port 1, the controller in the player's hands port 2, and menus and races
+ * only read port 1. While port 1's controller has not pressed anything, the first other controller that does
+ * swaps places with it. Once port 1's controller has been used, the order stays for the session. Local only:
+ * online play sends the player's inputs, not port numbers. SR_PADORDER=0 turns it off. */
+static void first_press_is_player1(void) {
+    static int locked = -1;
+    if (locked < 0) locked = getenv("SR_PADORDER") && atoi(getenv("SR_PADORDER")) == 0;
+    if (locked || !g_ctl[0]) return;
+    if (pad_any_button(g_ctl[0])) {
+        locked = 1;
+        return;
+    }
+    for (int i = 1; i < PORTS; i++) {
+        if (!g_ctl[i] || !pad_any_button(g_ctl[i])) continue;
+        SDL_GameController* t = g_ctl[0];
+        g_ctl[0] = g_ctl[i];
+        g_ctl[i] = t;
+        int tp[2];
+        memcpy(tp, g_trig_peak[0], sizeof tp); memcpy(g_trig_peak[0], g_trig_peak[i], sizeof tp); memcpy(g_trig_peak[i], tp, sizeof tp);
+        memcpy(tp, g_trig_press[0], sizeof tp); memcpy(g_trig_press[0], g_trig_press[i], sizeof tp); memcpy(g_trig_press[i], tp, sizeof tp);
+        memcpy(tp, g_trig_logged[0], sizeof tp); memcpy(g_trig_logged[0], g_trig_logged[i], sizeof tp); memcpy(g_trig_logged[i], tp, sizeof tp);
+        const char* name = SDL_GameControllerName(g_ctl[0]);
+        rt_log("[input] port 1 had not been used; %s (port %d) pressed first and is now player 1", name ? name : "a controller", i + 1);
+        char msg[160];
+        snprintf(msg, sizeof msg, "%s is now player 1", name ? name : "This controller");
+        overlay_join_notice(msg);
+        locked = 1;
+        return;
+    }
+}
+
 /* called on the render thread after SDL events were pumped */
 void input_pump(void) {
     GcPad p = {0, 0x80, 0x80, 0x80, 0x80, 0, 0};
@@ -305,6 +345,7 @@ void input_pump(void) {
         if (key_down(k, IN_R)) p.trig_r = 0xFF;
     }
     update_gamepads();
+    first_press_is_player1();
     GcPad pads[PORTS];
 #if defined(__ANDROID__) || defined(SR_IOS)
     { void touch_apply(GcPad* p); touch_apply(&p); }  /* the touch controls (platform/android/touch_android.c) */

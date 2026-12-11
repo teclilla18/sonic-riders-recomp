@@ -18,6 +18,12 @@
 - **Online: custom music no longer causes a desync at the start.** The online app opens its lobby straight away, and custom songs could still be set up at that moment, so the race went out of step at once. Custom Music now stays off as soon as the online lobby is open.
 - **Auto Accelerate is on by default** for Sonic's Shoes and Shadow's Shoes (also for players who had it off before; switch it off on the Riders Rebuilt menu if you prefer).
 - **Auto spin (#54):** it now keeps turning through spin sections that only tell the game about the spin for a moment (for example in Green Cave), and it lets go of the stick when you press Start, so the pause menu cursor no longer moves by itself.
+- **The controller you press first becomes player 1 (#86).** Windows can keep listing a switched-off controller (for example a PS4 controller's Bluetooth link) as connected. The game put it on port 1, and the controller in your hands did nothing in menus and races. Now, while player 1's controller has not been used, the first other controller that presses a button takes its place, with a short message. Once player 1's controller has been used, the order stays.
+- **Computer driving after the finish line on Sonic's Shoes and Shadow's Shoes (#59).** After you finish, the game drives your racer for you. On the Shoes it ran off the course: the computer driver read its gear data from past the end of the game's own gear list. It now uses the data of the skates the Shoes are made from, and stays on the track.
+- **Shadow's Darkness skates no longer vanish after using Shadow's Shoes (#58).**
+- **Custom Music: your song comes back after an invincibility capsule or the final-lap jingle (#60).** Before, the stage went back to the game's own song.
+- **Ring settings (#55)** on the Riders Rebuilt menu's Game rules: **Hold up to 999 rings** (off: 100 at most, like the original games, the other Riders Rebuilt rules stay), **Gear levels 4 and 5** (off: Lv. 3 is the highest), **Keep gear level** (a level you reached stays for the rest of the race even after you lose rings), and **Prize rings** (rings for the Shop after a race by your place: 1st 200, 2nd 140, 3rd 100, 4th 60, 5th to 8th 20; not in Time Attack). Online rooms always use the standard set.
+- Launcher, Custom Music page: the mouse wheel stops at the top and the bottom of a list instead of jumping to the other end (#85). With a controller or the arrow keys the lists still wrap around.
 
 ## v0.14.1 · Shadow the Hedgehog, music fix (2026-12-10)
 
