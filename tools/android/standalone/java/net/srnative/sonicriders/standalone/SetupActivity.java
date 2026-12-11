@@ -162,6 +162,11 @@ public final class SetupActivity extends Activity {
         Button music = button("Custom Music", false);
         music.setOnClickListener(view -> startActivity(new Intent(this, net.srnative.sonicriders.MusicActivity.class)));
         add(page, music, 10);
+        // Import save (user, 2026-12-11): a downloaded save (e.g. 100%) goes into the game's saves/import folder and
+        // onto the memory card when Play starts the game (SaveImportActivity, runtime/src/save_import.c)
+        Button importSave = button("Import save", false);
+        importSave.setOnClickListener(view -> startActivity(new Intent(this, net.srnative.sonicriders.SaveImportActivity.class)));
+        add(page, importSave, 10);
         render();
     }
 
