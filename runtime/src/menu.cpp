@@ -38,6 +38,9 @@
 
 extern "C" {
 extern const char g_build_version[];
+#if defined(__ANDROID__)
+const char* render_vk_paths(void); /* render_vk.c: graphics chip and the drawing paths that are off */
+#endif
 void platform_share_drop_report(const char* path); /* platform_host.c; Switch: none, the path is shown */
 int mods_count(void);
 const char* mods_title(int i);
@@ -474,23 +477,29 @@ void tab_display() {
 #ifdef __SWITCH2__
     ImGui::BeginDisabled();
 #endif
-    for (int i = 0; i < RES_MODES; i++) {
-        static const int order[RES_MODES] = {RES_1X, RES_1_25X, RES_1_5X, RES_2X};  /* smallest first */
+#if defined(__ANDROID__)
+    static const int order[] = {RES_0_5X, RES_0_75X, RES_1X, RES_1_25X, RES_1_5X, RES_2X};  /* smallest first */
+#else
+    static const int order[] = {RES_1X, RES_1_25X, RES_1_5X, RES_2X};
+#endif
+    for (int i = 0; i < (int)(sizeof order / sizeof order[0]); i++) {
         const int r = order[i];
         static const char* const names[RES_MODES] = {"1x  (640x528)", "1.5x  (960x792)", "2x  (1280x1056)",
-                                                     "1.25x  (800x660)"};
+                                                     "1.25x  (800x660)", "0.75x  (480x396)", "0.5x  (320x264)"};
 #ifdef __SWITCH__
         static const char* const tips[RES_MODES] = {
             "The GameCube's own resolution: the fastest, best for playing without an overclock.",
             "Sharper; needs more from the graphics chip.",
             "Sharpest; needs an overclocked console in busy races.",
-            "A little sharper than 1x; lighter than 1.5x in busy races."};
+            "A little sharper than 1x; lighter than 1.5x in busy races.", "", ""};
 #else
         static const char* const tips[RES_MODES] = {
             "The GameCube's own resolution: the fastest and easiest on the battery.",
             "Sharper; needs more from the graphics chip.",
             "Sharpest; needs a fast phone in busy races.",
-            "A little sharper than 1x; lighter than 1.5x in busy races."};
+            "A little sharper than 1x; lighter than 1.5x in busy races.",
+            "Softer picture, faster: for phones that cannot hold the speed at 1x.",
+            "The fastest and the softest: for the slowest phones."};
 #endif
         if (radio(names[r], g_settings.resolution == r, tips[r])) {
             g_settings.resolution = r;
@@ -502,6 +511,34 @@ void tab_display() {
     note("Switch 2 Alpha: live resolution changes are disabled. Fresh default: 2x. Close the game, edit resolution in settings.ini (0=1x, 2=2x), then restart. Existing saved choices are retained.");
 #endif
     note("Higher resolutions make the picture sharper but can lower the frame rate in races.");
+#if defined(__ANDROID__)
+    {   /* render_vk.c safe_setup: the drawing paths some graphics drivers cannot take (#42, #56, #57) */
+        heading("Drawing speed");
+        static const char* const modes[3] = {"Automatic", "Safe (slowest)", "Choose by hand"};
+        static const char* const mode_tips[3] = {
+            "The game uses the fast ways to draw and checks by itself that this phone's graphics chip is fine with them.",
+            "Everything fast is off. Use it if the game closes by itself in races.",
+            "For testing: pick each fast way yourself. If the game closes, it goes back to Safe."};
+        for (int m = 0; m < 3; m++)
+            if (radio(modes[m], g_settings.vk_mode == m, mode_tips[m])) {
+                g_settings.vk_mode = m;
+                settings_apply();
+            }
+        if (g_settings.vk_mode == 2) {
+            static const char* const names[5] = {"Two-colour blending", "Quick texture switching", "Fast shaders (biggest gain)",
+                                                 "Saved shader file", "Shader warm-up at start"};
+            for (int b = 2; b != 5; b = b == 4 ? 1 : b == 1 ? 0 : b == 0 ? 5 : b + 1) {
+                int on = !(g_settings.vk_off & (1 << b));
+                if (check(names[b], &on)) {
+                    g_settings.vk_off = on ? g_settings.vk_off & ~(1 << b) : g_settings.vk_off | (1 << b);
+                    settings_apply();
+                }
+            }
+        }
+        note("Changes here start working the next time you open the game.");
+        note(render_vk_paths());
+    }
+#endif
 #endif
 #ifdef PIC_SCALE_SLIDER
     heading("Resolution");
