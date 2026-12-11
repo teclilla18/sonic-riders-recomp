@@ -49,6 +49,9 @@ HOME_OK = re.compile(r"(?i)(users[\\/](?:<[^>]+>|(?:you|name|username|me|public)
 # maintainer's own art (not from the game), exactly these files with exactly this content. A new or changed
 # picture is refused until its SHA-1 is put here. The temporary art notices are also listed by exact hash.
 OWN_ART = {
+    "docs/images/v0.14.0/shadow-the-hedgehog.jpg": "6152ad3eeff668721812ff3b4ac252efe2b89cae",  # v0.14.0 hero and strip made from the maintainer's own screenshots (2026-12-10), supplied for the release page
+    "docs/images/v0.14.0/shoes-and-boosts.jpg": "3393bc4616e7ae1c09d573234418f93dd0aab848",  # v0.14.0 picture row made from the maintainer's own gameplay screenshots
+    "docs/images/v0.14.0/menu-and-music.jpg": "c326e00cccaba7a25662d307a1f6d954a7a877b7",  # v0.14.0: the maintainer's screenshots of the new menu and the launcher's Custom Music page (song name replaced by a neutral one)
     "docs/images/v0.13.5/super-shadow-toggle.jpg": "5ff73c078b875a31bf2876631c7ccbc6c09f7e30",  # Maintainer overlay screenshot (Gameplay tab, Shadow underlined), requested for the v0.13.5 notes 2026-12-07
     "docs/images/v0.13.5/shoes-and-shadow-labeled.jpg": "6e89f5efce94ec7d9128510a04e8a2f062ac649c",  # v0.13.0 collage (maintainer screenshots) with labels, approved for v0.13.5
     "docs/images/v0.13.0/shoes-and-shadow.jpg": "1bc83ae14a7b61495234763f7413852fe4cc6eeb",  # Maintainer's own gameplay screenshots, collage approved for v0.13.0

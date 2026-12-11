@@ -3166,3 +3166,23 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
 - `leaderboards.html` on gh-pages: boards, rider pages, link box, privacy switches. Two reports checked on the live page: a "Sign in again" box (came from a stale local test sign-in; an expired sign-in is now forgotten quietly) and "6 riders" (was "0 riders" in a slashed-zero font; the count is hidden without times) [confirmed].
 - Handmade Riders Rebuilt logo in the launcher sidebar, launcher icon and release banner (714e280; launcher captures) and Discord links in README, launcher About and F1 About (2950404; the F1 line was syntax-checked only). `.github/workflows/discord-release.yml` announces published releases (first real post: v0.13.7).
 - Unproven: phones and consoles cannot upload yet; gear names are not shown on the page; runs are trust-based until replay checks exist.
+
+## 2026-12-10 (evening): v0.14.0 release branch
+
+- `claude/release-shadow` = the Shoes / Super Shadow / new menu work + Custom Music + main (v0.13.7) + desync page
+  reports + online CPU racers + the Android frame-pacer fix. NET_COMPAT 22. Leaderboards became a page of the new menu.
+- Tested (PC, scripted, merged code): 2-copy online race with both Shoes and CPU racers, 6,600 checksums equal;
+  `tools/test_online_room.py` 4P LAN, 3P LAN and 4P relay, 5,400 matching records each; forced desync reported with
+  page hashes; offline Shoes race 60 fps. All platform builds compile. OLED boot of the release build: 60 fps.
+- Found on the way: a mouse click on the menu's "< Back" crashed (page name read after leaving the page); the menu
+  listened to port 1's controller only (with two controllers the held one can be port 2); a boost through a rival at
+  Lv. 2+ used an attack entry that threw the rival forward instead of stopping it; the skate gear's wheel sounds come
+  through a second sound API (8008D78C, id AE010400).
+- Not tested: Switch 2 hardware, races on consoles or phones with the release build.
+
+## 2026-12-10 (night): v0.14.1, custom song stops after one pass
+
+- Report (Discord): custom music stops when a race is longer than about 3 laps. Reproduced on PC with a 12 s song and `SR_DVDLOG=1`: after the first pass the game read sector 0 (0x800 bytes), then 0xE800 bytes, then nothing [confirmed].
+- Cause: the game's ADX player restarts a loop at the disc sector that holds the loop's first frame and takes the sector's first byte as that frame. The game's own `S1.ADX` has its loop start at byte 0xB9800 (a sector); converted songs looped from byte 0x334 [confirmed by the fix].
+- Fix (music_convert.c): silence in front (at most 0.34 s) so the loop start is on a sector; copies named `.v2.adx`, old copies removed (music.c, launcher.cpp). Tested on PC: reads restart at +0x1000 every 12 s for the whole race, no second pick. Not checked by ear; no device test.
+- Same report, not looked at: CPU racers stuck at one spot (Shadow in Sand Ruins, offline).

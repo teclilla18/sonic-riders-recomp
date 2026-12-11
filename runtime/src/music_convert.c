@@ -197,8 +197,24 @@ int music_convert(const char* src, const char* dst) {
     pcm_free(p.pcm);
     if (!s || n < 32) { free(s); return 0; }
     if (le > (int64_t)n) le = (int64_t)n;
-    ls &= ~31;  /* the loop starts on a frame */
     if (ls >= le) ls = 0;
+    /* The game's player restarts a loop by reading from the disc sector that holds the loop's first frame, and
+     * takes that sector's first byte as the frame: its own songs are padded so the loop starts on a sector
+     * (S1.ADX: byte 0xB9800). A loop from byte 0x334 played about one second after the first pass and then went
+     * silent (reported 2026-12-10: the song stops in races longer than the song). Silence in front of the song
+     * (at most 0.34 s, heard once) moves the loop start onto a sector. */
+    {
+        int64_t k = 0;
+        while ((DATA_AT + k * 36) % 2048) k++;
+        const int64_t period = 2048 / 4 * 32;  /* sector-aligned frames repeat every 512 frames */
+        int64_t pad = ((k * 32 - ls) % period + period) % period;
+        int16_t* s2 = calloc((size_t)(n + (uint64_t)pad + 1) * 2, sizeof(int16_t));
+        if (!s2) { free(s); return 0; }
+        memcpy(s2 + pad * 2, s, (size_t)n * 2 * sizeof(int16_t));
+        free(s);
+        s = s2;
+        n += (uint64_t)pad, ls += pad, le += pad;
+    }
     uint64_t frames = (n + 31) / 32;
     size_t size = DATA_AT + frames * 36 + 18;
     uint8_t* o = calloc(1, size);

@@ -274,7 +274,10 @@ void music_scan(const char* music_dir, const char* mod_name) {
                 s->size = src_size;
             } else {  /* converted once; the copy's name holds the source's size, so a changed song is redone */
                 snprintf(s->src, sizeof s->src, "%s", p);
+                /* "v2": copies made before the loop fix (music_convert.c) stop after one pass; they are removed */
                 snprintf(s->path, sizeof s->path, "%s/.converted/%s.%llu.adx", sub, f->d_name, (unsigned long long)src_size);
+                remove(s->path);
+                snprintf(s->path, sizeof s->path, "%s/.converted/%s.%llu.v2.adx", sub, f->d_name, (unsigned long long)src_size);
                 if (stat(s->path, &st) == 0 && st.st_size > 0x400) s->size = (uint64_t)st.st_size;
                 else { s->conv = 1; s->size = PENDING_SIZE; }
             }

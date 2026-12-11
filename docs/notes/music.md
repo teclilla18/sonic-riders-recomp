@@ -53,7 +53,12 @@ ported as fresh commits, that branch is never merged.
 ## Conversion (music_convert.c)
 
 - dr_mp3 / dr_flac / dr_wav / stb_vorbis -> stereo -> 48 kHz -> ADX v3 (the layout of the game's `S1.ADX`), whole-song
-  loop or the OGG's LOOPSTART/LOOPLENGTH/LOOPEND. Cached as `<category folder>/.converted/<file>.<size>.adx`.
+  loop or the OGG's LOOPSTART/LOOPLENGTH/LOOPEND. Cached as `<category folder>/.converted/<file>.<size>.v2.adx`.
+- Loop start must be on a disc sector (2026-12-10 fix): the game's player restarts a loop at the sector holding the
+  loop's first frame and takes its first byte as the frame (stock `S1.ADX`: loop start byte 0xB9800). A loop from byte
+  0x334 played ~1 s of the second pass, then silence. The converter puts up to 0.34 s of silence in front so the loop
+  start lands on a sector; old copies (`.adx` without `v2`) are deleted. Test: `SR_DVDLOG=1`, a 12 s song, reads
+  restart at +1000 every 12 s for a whole race [confirmed on PC by the read log, not by ear].
 - The PC launcher builds the same file (`-DMUSIC_STANDALONE`, tools/build_launcher.py) and converts on a
   background thread when songs are added or found unconverted, so the game has nothing left to do. Without the
   launcher the game converts a song the first time it is picked (during loading). Switch conversion time: not measured.
