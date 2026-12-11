@@ -146,6 +146,11 @@ MP float q8(MP float v) { return floor(clamp(v, 0.0, 1.0) * 255.0 + 0.5); }
    clamped inputs (a and d ZERO, no bias, scale 1, add), because a rounded product of two values in [0,1]
    stays in [0,1]. g_u0c / g_u0a: PREV (r0) rgb / alpha holds such a value, so the output clamp is skipped. */
 layout(constant_id = 0) const bool UNIT_SKIP = true;
+/* constant 1 (SR_NO_RASCLAMP=1 turns it off): the raster colour is not clamped either. Every vertex colour the
+   VS outputs is already in [0,1] (UNORM attributes, clamped lighting), so only interpolation rounding can step
+   past the range, by a few ulps; every later use clamps or rounds it back (q8, unorm output). */
+layout(constant_id = 1) const bool RAS_SKIP = true;
+#define RASCLAMP(v) (RAS_SKIP ? (v) : clamp((v), 0.0, 1.0))
 bool g_u0c = false, g_u0a = false;
 bool cunit(uint i) { return UNIT_SKIP && i >= 8u && i != 14u; }
 bool aunit(uint i) { return UNIT_SKIP && (i == 4u || i == 5u || i == 7u); }
@@ -154,6 +159,7 @@ bool aunit(uint i) { return UNIT_SKIP && (i == 4u || i == 5u || i == 7u); }
 #else
 #define CCLAMP(i, v) clamp((v), 0.0, 1.0)
 #define ACLAMP(i, v) clamp((v), 0.0, 1.0)
+#define RASCLAMP(v) clamp((v), 0.0, 1.0)
 #endif
 MP vec4 reg(MP vec4 r0, MP vec4 r1, MP vec4 r2, MP vec4 r3, uint i) { return i == 0u ? r0 : i == 1u ? r1 : i == 2u ? r2 : r3; }
 /* TEV color input (0-15): PREV, APREV, C0, A0, C1, A1, C2, A2, TEXC, TEXA, RASC, RASA, ONE, HALF, KONST, ZERO */
@@ -201,7 +207,7 @@ void tev_stage(int s, inout MP vec4 r0, inout MP vec4 r1, inout MP vec4 r2, inou
     }
     uint ch = bits(order, 7, 3);
     MP vec4 ras = ch == 0u ? COL0 : ch == 1u ? COL1 : vec4(0.0);
-    ras = swizzle(clamp(ras, 0.0, 1.0), bits(aenv, 0, 2));
+    ras = swizzle(RASCLAMP(ras), bits(aenv, 0, 2));
     uint ksel = CBP(0xF6 + s / 2);
     MP vec3 kc = kcolor(bits(ksel, (s & 1) != 0 ? 14 : 4, 5));
     MP float ka = kalpha(bits(ksel, (s & 1) != 0 ? 19 : 9, 5));

@@ -775,10 +775,14 @@ static VkPipeline pipe_build(VkShaderModule vs, VkShaderModule fs, VkPipelineLay
 #ifdef SR_LINUX_VK
     /* fragment specialization constant 0 (gx.frag UNIT_SKIP): leave out clamps of values already in [0,1].
      * SR_NO_UNITCLAMP=1 turns it off. Shaders without the constant ignore it. */
-    static VkBool32 unit_skip = 2;
-    if (unit_skip == 2) unit_skip = !(getenv("SR_NO_UNITCLAMP") && atoi(getenv("SR_NO_UNITCLAMP")));
-    static const VkSpecializationMapEntry unit_entry = {0, 0, sizeof(VkBool32)};
-    VkSpecializationInfo unit_spec = {1, &unit_entry, sizeof(VkBool32), &unit_skip};
+    /* constant 1 (gx.frag RAS_SKIP): no clamp of the raster colour either; SR_NO_RASCLAMP=1 turns it off. */
+    static VkBool32 unit_skip[2] = {2, 2};
+    if (unit_skip[0] == 2) {
+        unit_skip[0] = !(getenv("SR_NO_UNITCLAMP") && atoi(getenv("SR_NO_UNITCLAMP")));
+        unit_skip[1] = unit_skip[0] && !(getenv("SR_NO_RASCLAMP") && atoi(getenv("SR_NO_RASCLAMP")));
+    }
+    static const VkSpecializationMapEntry unit_entry[2] = {{0, 0, sizeof(VkBool32)}, {1, sizeof(VkBool32), sizeof(VkBool32)}};
+    VkSpecializationInfo unit_spec = {2, unit_entry, sizeof(unit_skip), unit_skip};
     st[1].pSpecializationInfo = &unit_spec;
 #endif
     VkVertexInputBindingDescription vb = {0, sizeof(GxVertex), VK_VERTEX_INPUT_RATE_VERTEX};
