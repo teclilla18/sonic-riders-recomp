@@ -127,6 +127,11 @@ static unsigned g_tr_frames, g_tr_cache_loaded, g_tr_prewarmed;
 static int g_tr_manual;  /* paths chosen by hand in the menu: a driver crash puts the menu back on Safe */
 static char g_safe_status[256];  /* for the menu (render_vk_paths) */
 static int g_pipe_log;
+/* ARM Mali drivers before r44p1 can lose the viewport and scissor when another pipeline is bound (Arm erratum
+ * 3809538): on Mali both are sent again after every bind. SR_VK_REDYN=1/0 forces it on any GPU / off. */
+static int g_redyn;
+static int g_setc_on = 1;  /* SR_VK_NOSETCACHE=1 (test): a new descriptor set for every texture change, as before */
+static uint32_t g_fr_set_new, g_fr_set_hit;
 static int g_merge = 1;  /* SR_VK_NOMERGE=1 (test): one vkCmdDrawIndexed per game draw, as before */
 static unsigned g_fr_merged, g_merged_total;
 static PFN_vkCmdBeginRenderingKHR p_begin_rendering;
@@ -514,7 +519,9 @@ static VkFramebuffer legacy_framebuffer(VkRenderPass pass, VkImageView color, Vk
 
 /* Called only when the image's existing fence/idle retirement permits destroying its view.
  * A null view drops every framebuffer at device teardown, after prewarm and GPU work have stopped. */
+static void setc_clear(void);
 static void legacy_forget_view(VkImageView view) {
+    setc_clear();  /* a remembered descriptor set may name this view */
     for (LegacyFramebuffer** pp = &g_legacy_fbs; *pp;) {
         LegacyFramebuffer* f = *pp;
         if (!view || f->color == view || f->depth == view) {
@@ -1378,6 +1385,9 @@ static void vk_setup(void) {
         if (g_safe & SAFE_DUALSRC) g_dual_src = 0;
         if (g_safe & SAFE_PUSH) g_push_desc = 0;
         if (getenv("SR_VK_NOMERGE")) g_merge = 0;
+        if (getenv("SR_VK_NOSETCACHE")) g_setc_on = 0;
+        g_redyn = g_props.vendorID == 0x13B5;
+        if (getenv("SR_VK_REDYN")) g_redyn = atoi(getenv("SR_VK_REDYN")) != 0;
         int pvr = g_props.vendorID == 0x1010;
         const char* fa = getenv("SR_VK_FULLAREA");
         const char* qc = getenv("SR_VK_QUADCLEAR");
@@ -1536,6 +1546,14 @@ static void device_setup(void) {
             data = malloc(len ? len : 1);
             if (fread(data, 1, len, fc) != len) len = 0;
             fclose(fc);
+            /* only a file this chip and driver wrote (the header Vulkan defines): another one is dropped unread */
+            uint32_t hd[4] = {0, 0, 0, 0};
+            if (len >= 32) memcpy(hd, data, sizeof hd);
+            if (len && (len < 32 || hd[0] != 32 || hd[1] != VK_PIPELINE_CACHE_HEADER_VERSION_ONE || hd[2] != g_props.vendorID ||
+                        hd[3] != g_props.deviceID || memcmp((const uint8_t*)data + 16, g_props.pipelineCacheUUID, VK_UUID_SIZE))) {
+                rt_log("[vk] the saved pipeline cache is from another driver or damaged: not used");
+                len = 0;
+            }
             g_tr_cache_loaded = len != 0;
         }
         VkPipelineCacheCreateInfo ci = {VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO, NULL, 0, len, data};
@@ -1885,6 +1903,7 @@ static uint64_t state_key(const GxUniforms* u, int prim) {
     if (force & 8) zt = 1;
     if (force & 16) zw = 1;
     if ((force & 32) && !zt) zt = 1, zc = VK_COMPARE_OP_ALWAYS;  /* test off = test on, always passing */
+    if (zt && zc == VK_COMPARE_OP_NEVER) zw = 0;  /* nothing passes, so nothing is written; Mali drivers crash on write + NEVER */
     if (force & 4) blend = 1, revsub = 0, s = sa = VK_BLEND_FACTOR_SRC_ALPHA, d = dA = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, mask = 15;
     return ind | blend << 1 | revsub << 2 | s << 3 | d << 8 | sa << 13 | dA << 18 | mask << 23 | zt << 27 | zw << 28 | zc << 29 |
            cv << 32 | topo << 34 | alpha_pass;
@@ -1920,6 +1939,18 @@ static void apply_dynamic(const GxUniforms* u) {
     g_dyn_valid = 1;
 }
 
+/* Without push descriptors (most Mali phones): one descriptor set per texture combination of the frame, found
+ * again by its views and samplers, instead of a new set for every change. Emptied with the frame's pool and
+ * whenever an image view is destroyed. SR_VK_NOSETCACHE=1 turns it off (comparison runs). */
+#define SETC_N 2048
+typedef struct { VkImageView v[8]; VkSampler s[8]; VkDescriptorSet set; } SetC;
+static SetC g_setc[SETC_N];
+static uint32_t g_setc_used;
+static void setc_clear(void) {
+    if (g_setc_used) memset(g_setc, 0, sizeof g_setc);
+    g_setc_used = 0;
+}
+
 static void bind_textures(const GxCmd* c, const GxUniforms* u) {
     VkImageView v[8];
     VkSampler s[8];
@@ -1946,8 +1977,39 @@ static void bind_textures(const GxCmd* c, const GxUniforms* u) {
         p_push_desc(g_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_pl_gx, 1, 1, &wd);
     } else {
         VkDescriptorSet set;
+        SetC* e = NULL;
+        if (g_setc_on) {
+            uint64_t h = 1469598103934665603ull;
+            for (int m = 0; m < 8; m++) {
+                h = (h ^ (uint64_t)(uintptr_t)v[m]) * 1099511628211ull;
+                h = (h ^ (uint64_t)(uintptr_t)s[m]) * 1099511628211ull;
+            }
+            uint32_t at = (uint32_t)(h ^ h >> 32) & (SETC_N - 1);
+            for (int probe = 0; probe < 8; probe++, at = (at + 1) & (SETC_N - 1)) {
+                SetC* x = &g_setc[at];
+                if (x->set == VK_NULL_HANDLE) {
+                    if (g_setc_used < SETC_N / 2) e = x;
+                    break;
+                }
+                if (!memcmp(x->v, v, sizeof v) && !memcmp(x->s, s, sizeof s)) {
+                    g_fr_set_hit++;
+                    vkCmdBindDescriptorSets(g_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_pl_gx, 1, 1, &x->set, 0, NULL);
+                    return;
+                }
+            }
+        }
+        g_fr_set_new++;
         VkDescriptorSetAllocateInfo ai = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, NULL, g_dpool_frame[g_slot], 1, &g_dsl_tex};
-        if (vkAllocateDescriptorSets(g_dev, &ai, &set) != VK_SUCCESS) return;
+        if (vkAllocateDescriptorSets(g_dev, &ai, &set) != VK_SUCCESS) {
+            g_tex_valid = 0;
+            return;
+        }
+        if (e) {
+            memcpy(e->v, v, sizeof v);
+            memcpy(e->s, s, sizeof s);
+            e->set = set;
+            g_setc_used++;
+        }
         VkWriteDescriptorSet wd = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, NULL, set, 0, 0, 8, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, ii, NULL, NULL};
         vkUpdateDescriptorSets(g_dev, 1, &wd, 0, NULL);
         vkCmdBindDescriptorSets(g_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_pl_gx, 1, 1, &set, 0, NULL);
@@ -2595,7 +2657,10 @@ static void execute(GxFrame* f) {
     g_k = f->wide_k > 1.0f ? (f->wide_k < WIDE_K_MAX ? f->wide_k : WIDE_K_MAX) : 1.0f;
     g_cmd = g_cb[g_slot];
     vkResetCommandBuffer(g_cmd, 0);
-    if (!g_push_desc) vkResetDescriptorPool(g_dev, g_dpool_frame[g_slot], 0);
+    if (!g_push_desc) {
+        vkResetDescriptorPool(g_dev, g_dpool_frame[g_slot], 0);
+        setc_clear();
+    }
     VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, NULL, VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
     VKC(vkBeginCommandBuffer(g_cmd, &bi));
     if (g_qpool) {
@@ -2725,6 +2790,7 @@ static void execute(GxFrame* f) {
                     VK_STEP("draw: vkCmdBindPipeline (key)", key);
                     vkCmdBindPipeline(g_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p);
                     g_bound = p;
+                    if (g_redyn) g_dyn_valid = 0;  /* apply_dynamic below sends both again */
                 }
                 g_cur_key = key;
             }
@@ -2766,6 +2832,10 @@ static void execute(GxFrame* f) {
                     VkPipeline ap = gx_pipe(key | ALPHA_PASS_FLAG);
                     VK_STEP("draw: alpha pass vkCmdBindPipeline (key)", key | ALPHA_PASS_FLAG);
                     vkCmdBindPipeline(g_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, ap);
+                    if (g_redyn) {
+                        vkCmdSetViewport(g_cmd, 0, 1, &g_cur_vp);
+                        vkCmdSetScissor(g_cmd, 0, 1, &g_cur_sc);
+                    }
                     g_fr_binds++;
                     vkCmdDrawIndexed(g_cmd, count, 1, first, 0, 0);
                     g_bound = VK_NULL_HANDLE;
@@ -2917,6 +2987,9 @@ static void execute(GxFrame* f) {
                "draws merged into the one before %u", g_cnt[0] / 300, g_cnt[1] / 300, g_cnt[2] / 300, g_cnt[3] / 300,
                g_cnt[4] / 300, g_merged_total / 300);
         g_merged_total = 0;
+        if (!g_push_desc)
+            rt_log("[vk]   per frame: texture descriptor sets made %u, found again %u", g_fr_set_new / 300, g_fr_set_hit / 300);
+        g_fr_set_new = g_fr_set_hit = 0;
         memset(g_cnt, 0, sizeof g_cnt);
         g_gpu_ns_sum = g_gpu_ns_max = 0;
         g_gpu_frames = g_passes_sum = 0;

@@ -3199,3 +3199,11 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
 - Tested: S23 only, PC-assisted app; simulated crash for the self-test. PC and Android builds compile.
 - Not tested: any Mali or PowerVR phone, the No-PC apps, 32-bit, Switch 2 (shares render_vk.c), online
   (renderer-only change, no game state touched; no two-copy run was made).
+- Same day, later: Arm's Mali Offline Compiler run on all shaders (local results only) and a web check of how
+  Dolphin, PPSSPP, Azahar, DuckStation, ANGLE and Skia handle Mali. From it, in render_vk.c: viewport + scissor
+  sent again after every pipeline bind on Mali (Arm erratum 3809538, drivers before r44p1; `SR_VK_REDYN`), depth
+  write off when the compare is NEVER (PPSSPP: driver crash), pipeline cache header checked before loading, and
+  without push descriptors one descriptor set per texture combination of the frame (`SR_VK_NOSETCACHE=1` = before).
+  [confirmed] S23, push descriptors and dual-source forced off: picture identical, 60 fps, GPU 10.6 ms; the set
+  cache halves the sets made (about 55 -> 39 per frame in the race), no measurable time gain on the S23.
+  [uncertain] whether any of the three guards changes anything on a real Mali: none was tested there.
