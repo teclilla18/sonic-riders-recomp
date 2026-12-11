@@ -346,13 +346,95 @@ static int vk_ok(VkResult r, const char* what) {
 static VkBuffer g_sbuf[2];
 static VkDeviceMemory g_smem[2];
 static uint8_t* g_smap[2];
+#ifdef SR_LINUX_VK
+/* Zero-copy vertices: a frame's vertex array is a region of a GPU buffer, which the decoder fills in place
+ * (gx_render.c decode_many: L1 batches, one sequential copy each, as the mapping is write-combined), instead
+ * of a heap array copied into the slot at copy-in (~36k x 160 B a frame: 6-9 ms of the render thread on the Pi 4,
+ * and four passes over DRAM where one is left). A region is attached to a frame when the game takes it, in
+ * flight from the frame's submission until its slot's fence, then free; with none free a frame keeps a heap
+ * array (copied as before). A frame past the region's size moves to the heap (gx_render.c grow). After a
+ * device loss the regions stay mapped (frames may still point into them) and the copy path is used from then
+ * on. SR_NO_VZEROCOPY=1: the heap arrays and the copy, as before. */
+#define VZ_N 4
+#define VZ_BYTES (SLOT_VTX / 2 / sizeof(GxVertex) * sizeof(GxVertex))
+static VkBuffer g_vz_buf;
+static VkDeviceMemory g_vz_mem;
+static uint8_t* g_vz_map;                 /* this device's regions; NULL: off */
+static uint8_t* _Atomic g_vz_lo;          /* the range ever mapped (kept after a device loss) */
+static uint8_t* g_vz_hi;
+static _Atomic int g_vz_state[VZ_N];      /* -1 free, 0 attached to a frame, 1 + slot: in flight on that slot */
+static uint32_t g_vz_frames, g_vz_heap;   /* frames drawn from a region / from a heap array (300-frame report) */
+
+int render_vk_vz_owns(const void* p) {
+    uint8_t* lo = atomic_load_explicit(&g_vz_lo, memory_order_acquire);
+    return lo && (const uint8_t*)p >= lo && (const uint8_t*)p < g_vz_hi;
+}
+static int vz_region(const void* p) { return (int)(((const uint8_t*)p - atomic_load(&g_vz_lo)) / VZ_BYTES); }
+
+/* gx_render.c grow: the frame outgrew its region (all its decodes finished): the vertices move to the heap */
+void* render_vk_vz_spill(void* p, size_t bytes) {
+    void* h = malloc(bytes ? bytes : 1);
+    if (!h) rt_fatal("out of memory (frame)");
+    memcpy(h, p, bytes);
+    int r = vz_region(p), att = 0;
+    atomic_compare_exchange_strong(&g_vz_state[r], &att, -1);
+    rt_log("[vk] frame outgrew its vertex region (%zu bytes): heap array from here on", bytes);
+    return h;
+}
+
+/* render_take_free_frame (frame queue lock held): a free region for the frame's vertices */
+static void vz_attach(GxFrame* f) {
+    if (render_vk_vz_owns(f->verts)) {
+        if (g_vz_map && atomic_load(&g_vz_state[vz_region(f->verts)]) == 0) return;  /* still its own */
+        f->verts = NULL;  /* a region of a lost device, or one in flight: not the frame's any more */
+        f->cap_verts = 0;
+    }
+    if (!g_vz_map) return;
+    for (int r = 0; r < VZ_N; r++) {
+        int fr = -1;
+        if (atomic_compare_exchange_strong(&g_vz_state[r], &fr, 0)) {
+            free(f->verts);
+            f->verts = (GxVertex*)(g_vz_map + (size_t)r * VZ_BYTES);
+            f->cap_verts = (uint32_t)(VZ_BYTES / sizeof(GxVertex));
+            return;
+        }
+    }
+}
+
+/* the frame went back to the free list: a region in flight is not its own any more */
+static void vz_detach(GxFrame* f) {
+    if (g_vz_map && render_vk_vz_owns(f->verts) && atomic_load(&g_vz_state[vz_region(f->verts)]) > 0) {
+        f->verts = NULL;
+        f->cap_verts = 0;
+    }
+}
+
+/* slot_reclaim: the GPU is done with the slot's frame, and so with its region */
+static void vz_release(unsigned slot) {
+    if (!g_vz_map) return;
+    for (int r = 0; r < VZ_N; r++) {
+        int s = 1 + (int)slot;
+        atomic_compare_exchange_strong(&g_vz_state[r], &s, -1);
+    }
+}
+#endif
 static VkCommandPool g_cpool;
 static VkCommandBuffer g_cb[2];
 static VkCommandBuffer g_cmd;  /* this frame's */
 static VkFence g_fence[2];
 static int g_fenced[2];
 static VkSemaphore g_acq[2];
-static VkDescriptorPool g_dpool_static, g_dpool_frame[2];
+static VkDescriptorPool g_dpool_static;
+/* without push descriptors (V3DV): per slot, a chain of small texture-descriptor pools. V3DV's
+ * vkResetDescriptorPool zeroes the pool's whole host memory, in proportion to maxSets: one pool of
+ * 16384 sets cost 2-5 ms a frame on the render thread for the ~30-110 sets a frame uses. Small pools,
+ * the next one made when one fills, and only the ones used this frame reset. SR_NO_DPOOLCHAIN=1: the
+ * single big pool, as before. */
+#define DPOOL_SETS 256
+#define DPOOL_MAX 64  /* 64 x 256 = 16384 sets a slot, the single pool's size */
+static VkDescriptorPool g_dpool_frame[2][DPOOL_MAX];
+static uint32_t g_dpool_n[2], g_dpool_cur[2];
+static int g_dpool_big = -1;
 static VkDescriptorSet g_ubo_set[2];
 static unsigned g_slot;
 static int* g_retired[2];
@@ -394,7 +476,10 @@ static uint32_t g_nkeys, g_keys_cap, g_keys_saved;
 /* this frame's render-thread costs, for the [hitch] line */
 static uint64_t g_fr_pipe_ns, g_fr_wait_ns, g_fr_img_ns, g_fr_acq_ns;
 /* frame phases summed over the 300-frame report: copy-in, recording, submit, present */
-static uint64_t g_ph_in, g_ph_rec, g_ph_sub, g_ph_pres, g_ph_acq;
+static uint64_t g_ph_in, g_ph_rec, g_ph_sub, g_ph_pres, g_ph_acq, g_ph_wait;
+/* copy-in split over the same frames: descriptor pool reset, vertices+indices, XF images, register blocks,
+ * textures; and the amounts (texture sets made, vertices, XF images, register blocks) */
+static uint64_t g_ci_dpool, g_ci_vtx, g_ci_xf, g_ci_ubo, g_ci_tex, g_ci_nds, g_ci_nv, g_ci_nx, g_ci_nu;
 /* GPU time per frame: a timestamp at the start and the end of each slot's command buffer */
 static VkQueryPool g_qpool;
 static int g_ts_written[2];
@@ -546,6 +631,37 @@ static uint32_t mem_type(uint32_t bits, VkMemoryPropertyFlags want, VkMemoryProp
             if ((bits & (1u << i)) && (f & want) == want && (pass || (f & prefer) == prefer)) return i;
         }
     rt_fatal("[vk] no memory type for bits %X flags %X", bits, want);
+}
+
+static VkResult dpool_new(uint32_t sets, VkDescriptorPool* out) {
+    VkDescriptorPoolSize ts = {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 8 * sets};
+    VkDescriptorPoolCreateInfo ci = {VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, NULL, 0, sets, 1, &ts};
+    return vkCreateDescriptorPool(g_dev, &ci, NULL, out);
+}
+
+/* a set from this slot's pools, for this frame only; VK_NULL_HANDLE when every pool is full */
+static VkDescriptorSet dset_alloc(VkDescriptorSetLayout layout) {
+    for (;;) {
+        uint32_t c = g_dpool_cur[g_slot];
+        if (c >= g_dpool_n[g_slot]) {
+            if (g_dpool_big || c >= DPOOL_MAX || dpool_new(DPOOL_SETS, &g_dpool_frame[g_slot][c]) != VK_SUCCESS)
+                return VK_NULL_HANDLE;
+            g_dpool_n[g_slot] = c + 1;
+        }
+        VkDescriptorSet set;
+        VkDescriptorSetAllocateInfo ai = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, NULL, g_dpool_frame[g_slot][c], 1, &layout};
+        VkResult r = vkAllocateDescriptorSets(g_dev, &ai, &set);
+        if (r == VK_SUCCESS) return set;
+        if (r != VK_ERROR_OUT_OF_POOL_MEMORY && r != VK_ERROR_FRAGMENTED_POOL) return VK_NULL_HANDLE;
+        g_dpool_cur[g_slot] = c + 1;
+    }
+}
+
+/* the start of a frame: the pools this slot used last time, emptied */
+static void dpool_reset(void) {
+    for (uint32_t i = 0; i <= g_dpool_cur[g_slot] && i < g_dpool_n[g_slot]; i++)
+        vkResetDescriptorPool(g_dev, g_dpool_frame[g_slot][i], 0);
+    g_dpool_cur[g_slot] = 0;
 }
 
 static VkShaderModule shader(const uint32_t* code, size_t bytes) {
@@ -1750,7 +1866,33 @@ static void device_setup(void) {
         VkSemaphoreCreateInfo si = {VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
         VKC(vkCreateSemaphore(g_dev, &si, NULL, &g_acq[i]));
     }
-    VkCommandPoolCreateInfo cpi = {VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, NULL, VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT, g_qfi};
+#ifdef SR_LINUX_VK
+    /* zero-copy vertex regions (see g_vz_map): the first device only */
+    if (!atomic_load(&g_vz_lo) && !(getenv("SR_NO_VZEROCOPY") && atoi(getenv("SR_NO_VZEROCOPY")))) {
+        VkBufferCreateInfo bi = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, NULL, 0, (VkDeviceSize)VZ_N * VZ_BYTES,
+                                 VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, VK_SHARING_MODE_EXCLUSIVE};
+        VKC(vkCreateBuffer(g_dev, &bi, NULL, &g_vz_buf));
+        VkMemoryRequirements mr;
+        vkGetBufferMemoryRequirements(g_dev, g_vz_buf, &mr);
+        VkMemoryAllocateInfo ai = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, NULL, mr.size,
+                                   mem_type(mr.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                                            VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)};
+        uint8_t* map = NULL;
+        if (vkAllocateMemory(g_dev, &ai, NULL, &g_vz_mem) == VK_SUCCESS && vkBindBufferMemory(g_dev, g_vz_buf, g_vz_mem, 0) == VK_SUCCESS &&
+            vkMapMemory(g_dev, g_vz_mem, 0, VK_WHOLE_SIZE, 0, (void**)&map) == VK_SUCCESS) {
+            for (int r = 0; r < VZ_N; r++) atomic_store(&g_vz_state[r], -1);
+            g_vz_hi = map + (size_t)VZ_N * VZ_BYTES;
+            atomic_store_explicit(&g_vz_lo, map, memory_order_release);
+            g_vz_map = map;
+            rt_log("[vk] zero-copy vertices: %d regions of %u KB (SR_NO_VZEROCOPY=1 turns them off)", VZ_N, (unsigned)(VZ_BYTES >> 10));
+        } else {
+            rt_log("[vk] zero-copy vertices: no memory for the regions, copying as before");
+            vkDestroyBuffer(g_dev, g_vz_buf, NULL);
+            g_vz_buf = VK_NULL_HANDLE;
+        }
+    }
+#endif
+    VkCommandPoolCreateInfo cpi ={VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, NULL, VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT, g_qfi};
     VKC(vkCreateCommandPool(g_dev, &cpi, NULL, &g_cpool));
     VkCommandBufferAllocateInfo cai = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, NULL, g_cpool, VK_COMMAND_BUFFER_LEVEL_PRIMARY, 2};
     VKC(vkAllocateCommandBuffers(g_dev, &cai, g_cb));
@@ -1770,9 +1912,15 @@ static void device_setup(void) {
             {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, NULL, g_ubo_set[i], 1, 0, 1, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, NULL, &b1, NULL}};
         vkUpdateDescriptorSets(g_dev, 2, w, 0, NULL);
         if (!g_push_desc) {
-            VkDescriptorPoolSize ts = {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 8 * 16384};
-            VkDescriptorPoolCreateInfo tpi = {VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, NULL, 0, 16384, 1, &ts};
-            VKC(vkCreateDescriptorPool(g_dev, &tpi, NULL, &g_dpool_frame[i]));
+            if (g_dpool_big < 0) {
+                const char* e = getenv("SR_NO_DPOOLCHAIN");
+                g_dpool_big = e && atoi(e) == 1;
+                rt_log("[vk] texture descriptor pools: %s", g_dpool_big ? "one of 16384 sets a slot (SR_NO_DPOOLCHAIN=1)"
+                                                                            : "a chain of 256-set pools a slot");
+            }
+            VKC(dpool_new(g_dpool_big ? DPOOL_SETS * DPOOL_MAX : DPOOL_SETS, &g_dpool_frame[i][0]));
+            g_dpool_n[i] = 1;
+            g_dpool_cur[i] = 0;
         }
     }
 
@@ -1993,9 +2141,8 @@ static void quad(int kind, int target, VkColorComponentFlags mask, VkImageView t
                                    VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, &ii, NULL, NULL};
         p_push_desc(g_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_pl_quad, 0, 1, &wd);
     } else {
-        VkDescriptorSet s;
-        VkDescriptorSetAllocateInfo ai = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, NULL, g_dpool_frame[g_slot], 1, &g_dsl_one};
-        if (vkAllocateDescriptorSets(g_dev, &ai, &s) != VK_SUCCESS) return;
+        VkDescriptorSet s = dset_alloc(g_dsl_one);
+        if (!s) return;
         VkWriteDescriptorSet wd = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, NULL, s, 0, 0, 1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, &ii, NULL, NULL};
         vkUpdateDescriptorSets(g_dev, 1, &wd, 0, NULL);
         vkCmdBindDescriptorSets(g_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_pl_quad, 0, 1, &s, 0, NULL);
@@ -2242,9 +2389,9 @@ static void bind_textures(const GxCmd* c, const GxUniforms* u) {
         }
         VkDescriptorImageInfo ii[8];
         for (int m = 0; m < 8; m++) ii[m] = (VkDescriptorImageInfo){s[m], v[m], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-        VkDescriptorSet set;
-        VkDescriptorSetAllocateInfo ai = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, NULL, g_dpool_frame[g_slot], 1, &g_dsl_tex};
-        if (vkAllocateDescriptorSets(g_dev, &ai, &set) != VK_SUCCESS) return;
+        VkDescriptorSet set = dset_alloc(g_dsl_tex);
+        if (!set) return;
+        g_ci_nds++;
         VkWriteDescriptorSet wd = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, NULL, set, 0, 0, 8, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, ii, NULL, NULL};
         vkUpdateDescriptorSets(g_dev, 1, &wd, 0, NULL);
         vkCmdBindDescriptorSets(g_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_pl_gx, 1, 1, &set, 0, NULL);
@@ -2745,6 +2892,9 @@ static void slot_reclaim(unsigned slot) {
         vkResetFences(g_dev, 1, &g_fence[slot]);
         g_fenced[slot] = 0;
     }
+#ifdef SR_LINUX_VK
+    vz_release(slot);
+#endif
     for (uint32_t i = 0; i < g_nretired[slot]; i++) {
         tex_destroy(g_retired[slot][i]);
         gx_texture_free(g_retired[slot][i]);
@@ -2954,6 +3104,11 @@ static void img_destroy(VkImg* t) {  /* an image outside the pool, or (pool gone
 /* everything device_setup made (and what frames made since), in reverse order; the instance and surface stay */
 static void device_teardown(void) {
     vkDeviceWaitIdle(g_dev);  /* returns at once on a lost device */
+#ifdef SR_LINUX_VK
+    /* frames may still point into the vertex regions: their memory stays mapped, unused from here on */
+    if (g_vz_map) rt_log("[vk] zero-copy vertices off (device torn down): copying from here on");
+    g_vz_map = NULL;
+#endif
     for (uint32_t i = 0; i < g_pipes_cap; i++)
         if (g_pipes[i].p) vkDestroyPipeline(g_dev, g_pipes[i].p, NULL);
     if (g_pipes) memset(g_pipes, 0, g_pipes_cap * sizeof *g_pipes);
@@ -2987,8 +3142,11 @@ static void device_teardown(void) {
     g_pr_n[0] = g_pr_n[1] = 0;
     vkDestroyDescriptorPool(g_dev, g_dpool_static, NULL);
     for (int i = 0; i < 2; i++) {
-        if (g_dpool_frame[i]) vkDestroyDescriptorPool(g_dev, g_dpool_frame[i], NULL);
-        g_dpool_frame[i] = VK_NULL_HANDLE;
+        for (uint32_t k = 0; k < g_dpool_n[i]; k++) {
+            vkDestroyDescriptorPool(g_dev, g_dpool_frame[i][k], NULL);
+            g_dpool_frame[i][k] = VK_NULL_HANDLE;
+        }
+        g_dpool_n[i] = g_dpool_cur[i] = 0;
     }
     tcache_reset();
     vkDestroyCommandPool(g_dev, g_cpool, NULL);
@@ -3104,8 +3262,10 @@ static void execute(GxFrame* f) {
     g_cmd = g_cb[g_slot];
     vkResetCommandBuffer(g_cmd, 0);
     if (!g_push_desc) {
-        vkResetDescriptorPool(g_dev, g_dpool_frame[g_slot], 0);
+        uint64_t t_dp = platform_now_ns();
+        dpool_reset();
         tcache_reset();
+        g_ci_dpool += platform_now_ns() - t_dp;
     }
     VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, NULL, VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
     VKC(vkBeginCommandBuffer(g_cmd, &bi));
@@ -3129,14 +3289,36 @@ static void execute(GxFrame* f) {
 
     /* vertices, then the index lists (draws past what fits are dropped) */
     uint32_t vbytes = f->nverts * (uint32_t)sizeof(GxVertex);
-    if (vbytes > SLOT_VTX / 2) {
-        rt_log("[vk] frame has %u vertices, more than the buffer holds; truncated", f->nverts);
-        vbytes = SLOT_VTX / 2 / sizeof(GxVertex) * sizeof(GxVertex);
+    VkBuffer vb_buf = g_sbuf[g_slot];
+    VkDeviceSize vb_off = OFF_VTX;
+    uint32_t ioff;
+    uint64_t t_ci0 = platform_now_ns();
+#ifdef SR_LINUX_VK
+    if (g_vz_map && render_vk_vz_owns(f->verts)) {  /* zero-copy: the GPU reads the frame's region (g_vz_map) */
+        int r = vz_region(f->verts);
+        atomic_store(&g_vz_state[r], 1 + (int)g_slot);
+        vb_buf = g_vz_buf;
+        vb_off = (VkDeviceSize)r * VZ_BYTES;
+        ioff = OFF_VTX;
+        g_vz_frames++;
+    } else
+#endif
+    {
+        if (vbytes > SLOT_VTX / 2) {
+            rt_log("[vk] frame has %u vertices, more than the buffer holds; truncated", f->nverts);
+            vbytes = SLOT_VTX / 2 / sizeof(GxVertex) * sizeof(GxVertex);
+        }
+        memcpy(cpu + OFF_VTX, f->verts, vbytes);
+        ioff = (OFF_VTX + vbytes + 255) & ~255u;
+#ifdef SR_LINUX_VK
+        g_vz_heap++;
+#endif
     }
-    memcpy(cpu + OFF_VTX, f->verts, vbytes);
-    uint32_t ioff = (OFF_VTX + vbytes + 255) & ~255u;
     uint32_t icap = (SLOT_VTX - ioff) / 4, ncopy = f->nidx < icap ? f->nidx : icap;
     memcpy(cpu + ioff, f->idx, (size_t)ncopy * 4);
+    uint64_t t_ci1 = platform_now_ns();
+    g_ci_vtx += t_ci1 - t_ci0;
+    g_ci_nv += f->nverts;
     /* XF memory images, one per chunk table (as render_deko.c), plus verify GX_PTIDENTITY (0x5F4 -> word 0x274) */
     uint32_t nximg = f->nxtabs < SLOT_XFI / XF_IMAGE_BYTES ? f->nxtabs : SLOT_XFI / XF_IMAGE_BYTES;
     const uint32_t* chunks = f->xchunks;
@@ -3159,6 +3341,9 @@ static void execute(GxFrame* f) {
         }
         xtab_pt_id[t] = (memcmp(dst + 0x274 * 4, k_id3x4, sizeof k_id3x4) == 0);
     }
+    uint64_t t_ci2 = platform_now_ns();
+    g_ci_xf += t_ci2 - t_ci1;
+    g_ci_nx += nximg;
     /* register blocks at the uniform alignment (CPU precomp for GX_VS_PRECOMP_FOV and GX_FS_PRECOMP) */
     uint32_t align = (uint32_t)g_props.limits.minUniformBufferOffsetAlignment;
     if (align < 16) align = 16;
@@ -3247,6 +3432,9 @@ static void execute(GxFrame* f) {
     if (ubo_ok && g_ip_on) ip_states(cpu + OFF_UBO, ustride);
 #endif
 
+    uint64_t t_ci3 = platform_now_ns();
+    g_ci_ubo += t_ci3 - t_ci2;
+    g_ci_nu += f->nunis;
     /* textures this frame uses, before any rendering */
     int has_texblit = 0;
     for (uint32_t i = 0; i < f->ncmds; i++) {
@@ -3270,6 +3458,7 @@ static void execute(GxFrame* f) {
 
     prof_mark(PR_START);  /* texture uploads and hoisted blits before the first draw */
     uint64_t t_rec = platform_now_ns();
+    g_ci_tex += t_rec - t_ci3;
     const GxUniforms* cur = NULL;
     uint32_t cur_regs = ~0u, cur_xtab = ~0u;
     int cur_pt_id = 0;
@@ -3378,8 +3567,7 @@ static void execute(GxFrame* f) {
                 }
                 efb_begin_ex(disc_d);
                 dd_pass++;
-                VkDeviceSize zero = 0;
-                vkCmdBindVertexBuffers(g_cmd, 0, 1, &g_sbuf[g_slot], &zero);
+                vkCmdBindVertexBuffers(g_cmd, 0, 1, &vb_buf, &vb_off);
                 vkCmdBindIndexBuffer(g_cmd, g_sbuf[g_slot], ioff, VK_INDEX_TYPE_UINT32);
                 g_tex_valid = 0;
                 sets_bound = 0;
@@ -3582,6 +3770,7 @@ static void execute(GxFrame* f) {
 #endif
     uint64_t t_end = platform_now_ns(), busy = t_end - t_start;
     g_ph_in += t_rec - t_start;
+    g_ph_wait += g_fr_wait_ns;
     g_ph_rec += t_sub - t_rec - g_fr_acq_ns;
     g_ph_acq += g_fr_acq_ns;
     g_ph_sub += t_pres - t_sub;
@@ -3602,9 +3791,21 @@ static void execute(GxFrame* f) {
                "specialized shaders for %llu of %llu states", g_busy_ns / 300 / 1e6,
                g_draws_sum / 300, g_vk_draws_sum / 300, g_binds_sum / 300, g_pipes_total, g_presented, g_spec_hits, g_spec_hits + g_spec_misses);
         g_spec_hits = g_spec_misses = 0;
-        rt_log("[vk]   parts, ms/frame: copy-in %.2f, recording %.2f, acquire %.2f, submit %.2f, present %.2f",
-               g_ph_in / 300 / 1e6, g_ph_rec / 300 / 1e6, g_ph_acq / 300 / 1e6, g_ph_sub / 300 / 1e6, g_ph_pres / 300 / 1e6);
-        g_ph_in = g_ph_rec = g_ph_acq = g_ph_sub = g_ph_pres = 0;
+        rt_log("[vk]   parts, ms/frame: copy-in %.2f (fence wait %.2f), recording %.2f, acquire %.2f, submit %.2f, present %.2f",
+               g_ph_in / 300 / 1e6, g_ph_wait / 300 / 1e6, g_ph_rec / 300 / 1e6, g_ph_acq / 300 / 1e6, g_ph_sub / 300 / 1e6,
+               g_ph_pres / 300 / 1e6);
+        g_ph_in = g_ph_rec = g_ph_acq = g_ph_sub = g_ph_pres = g_ph_wait = 0;
+        rt_log("[vk]   copy-in split, ms/frame: descriptor pool reset %.2f (%llu texture sets/frame), vertices %.2f (%llu/frame), "
+               "XF images %.2f (%llu), register blocks %.2f (%llu), textures %.2f",
+               g_ci_dpool / 300 / 1e6, (unsigned long long)(g_ci_nds / 300), g_ci_vtx / 300 / 1e6, (unsigned long long)(g_ci_nv / 300),
+               g_ci_xf / 300 / 1e6, (unsigned long long)(g_ci_nx / 300), g_ci_ubo / 300 / 1e6, (unsigned long long)(g_ci_nu / 300),
+               g_ci_tex / 300 / 1e6);
+        g_ci_dpool = g_ci_vtx = g_ci_xf = g_ci_ubo = g_ci_tex = g_ci_nds = g_ci_nv = g_ci_nx = g_ci_nu = 0;
+#ifdef SR_LINUX_VK
+        rt_log("[vk]   zero-copy vertices: %u frames from a region, %u copied (vertices above: index copy only when in a region)",
+               g_vz_frames, g_vz_heap);
+        g_vz_frames = g_vz_heap = 0;
+#endif
         if (g_gpu_frames)
             rt_log("[vk]   GPU %.2f ms/frame (max %.2f), %.1f EFB passes/frame (%.1f tex copies, %.1f disp copies)",
                    g_gpu_ns_sum / g_gpu_frames / 1e6, g_gpu_ns_max / 1e6,
@@ -3671,6 +3872,9 @@ GxFrame* render_take_free_frame(void) {
     mtx_lock(&g_lock);
     while (!g_nfree || g_stopping) cnd_wait(&g_cv, &g_lock);
     GxFrame* f = g_free[--g_nfree];
+#ifdef SR_LINUX_VK
+    vz_attach(f);
+#endif
     mtx_unlock(&g_lock);
     return f;
 }
@@ -3891,6 +4095,9 @@ static int render_thread(void* arg) {
         execute(f);
         mtx_lock(&g_lock);
         g_pending = NULL;
+#ifdef SR_LINUX_VK
+        vz_detach(f);
+#endif
         g_free[g_nfree++] = f;
         cnd_broadcast(&g_cv);
         mtx_unlock(&g_lock);
