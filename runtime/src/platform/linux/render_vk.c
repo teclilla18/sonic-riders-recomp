@@ -392,6 +392,20 @@ static VkQueryPool g_qpool;
 static int g_ts_written[2];
 static uint64_t g_gpu_ns_sum, g_gpu_ns_max;
 static unsigned g_gpu_frames, g_passes, g_passes_sum;
+/* SR_GPU_PROF=1 (diagnostic, off by default): a timestamp after each GPU segment, outside render passes,
+ * summed per kind over the 300-frame report. On V3DV each timestamp is a CPU job that waits for the queue,
+ * so it removes bin/render overlap between jobs: the shares are what to read, not the absolute total. */
+enum { PR_START, PR_EFB, PR_TEXCOPY, PR_DISP, PR_POST, PR_TEXBLIT, PR_END, PR_KINDS };
+#define PR_MAX 64
+#define PR_EFB_ORD 6  /* EFB passes split by their order in the frame */
+static const char* const k_pr_name[PR_KINDS] = {"start", "efb", "texcopy", "disp", "post", "texblit", "end"};
+static VkQueryPool g_ppool;
+static int g_prof = -1, g_prof_hold;
+static uint32_t g_pr_n[2];
+static uint8_t g_pr_lab[2][PR_MAX];
+static unsigned g_pr_efb_ord;
+static uint64_t g_pr_ns[PR_KINDS], g_pr_efb_ns[PR_EFB_ORD], g_pr_tot_ns;
+static unsigned g_pr_cnt[PR_KINDS], g_pr_efb_cnt[PR_EFB_ORD], g_pr_frames;
 static unsigned g_fr_pipe_n, g_fr_img_n;
 static VkSampler g_samp[36], g_samp_lin, g_samp_near;
 
@@ -1814,6 +1828,12 @@ static void device_setup(void) {
     if (g_props.limits.timestampComputeAndGraphics) {
         VkQueryPoolCreateInfo qi = {VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO, NULL, 0, VK_QUERY_TYPE_TIMESTAMP, 4, 0};
         if (vkCreateQueryPool(g_dev, &qi, NULL, &g_qpool) != VK_SUCCESS) g_qpool = VK_NULL_HANDLE;
+        if (g_prof < 0) g_prof = getenv("SR_GPU_PROF") && atoi(getenv("SR_GPU_PROF")) > 0;
+        if (g_prof) {
+            VkQueryPoolCreateInfo pq = {VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO, NULL, 0, VK_QUERY_TYPE_TIMESTAMP, 2 * PR_MAX, 0};
+            if (vkCreateQueryPool(g_dev, &pq, NULL, &g_ppool) != VK_SUCCESS) g_ppool = VK_NULL_HANDLE;
+            rt_log("[vk] SR_GPU_PROF: per-segment GPU timestamps %s", g_ppool ? "on" : "unavailable");
+        }
     }
     rt_log("[vk] ready: EFB %dx%d, depth format %d", EFB_W, EFB_H, g_depth_fmt);
 }
@@ -1874,19 +1894,30 @@ static void efb_begin_ex(int discard_depth_store) {
 
 static void efb_begin(void) { efb_begin_ex(0); }
 
+/* SR_GPU_PROF: close the segment just recorded as `kind` (only outside any rendering) */
+static void prof_mark(int kind) {
+    if (!g_ppool || g_prof_hold || g_pr_n[g_slot] >= PR_MAX) return;
+    uint32_t n = g_pr_n[g_slot];
+    if (kind == PR_EFB) kind |= (g_pr_efb_ord < PR_EFB_ORD ? g_pr_efb_ord++ : PR_EFB_ORD - 1) << 4;
+    g_pr_lab[g_slot][n] = (uint8_t)kind;
+    vkCmdWriteTimestamp(g_cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, g_ppool, g_slot * PR_MAX + n);
+    g_pr_n[g_slot] = n + 1;
+}
+
 static void efb_end(void) {
     if (!g_in_efb) return;
     rendering_end();
     g_in_efb = 0;
+    prof_mark(PR_EFB);
 }
 
 /* rendering into a colour image of its own (a copy texture, the screen) */
-static void target_begin(VkImageView v, uint32_t w, uint32_t h, int clear) {
+static void target_begin_area(VkImageView v, uint32_t w, uint32_t h, VkRect2D area, int clear) {
     VkRenderingAttachmentInfoKHR ca = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO_KHR, NULL, v, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                                        VK_RESOLVE_MODE_NONE, VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED,
                                        clear ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD, VK_ATTACHMENT_STORE_OP_STORE,
                                        {{{0, 0, 0, 1}}}};
-    VkRenderingInfoKHR ri = {VK_STRUCTURE_TYPE_RENDERING_INFO_KHR, NULL, 0, {{0, 0}, {w, h}}, 1, 0, 1, &ca, NULL, NULL};
+    VkRenderingInfoKHR ri = {VK_STRUCTURE_TYPE_RENDERING_INFO_KHR, NULL, 0, area, 1, 0, 1, &ca, NULL, NULL};
     if (g_dynamic) p_begin_rendering(g_cmd, &ri);
     else {
         VkFormat format = VK_FORMAT_R8G8B8A8_UNORM;
@@ -1900,6 +1931,13 @@ static void target_begin(VkImageView v, uint32_t w, uint32_t h, int clear) {
     }
 }
 
+static void target_begin(VkImageView v, uint32_t w, uint32_t h, int clear) {
+    VkRect2D all = {{0, 0}, {w, h}};
+    target_begin_area(v, w, h, all, clear);
+}
+
+static const VkRect2D* g_quad_clip;  /* a scissor for the next quad (the overlay's box), else the whole target */
+
 /* one screen-space quad (vk_quad.vert); rect in pixels of a w x h target */
 static void quad(int kind, int target, VkColorComponentFlags mask, VkImageView tex, VkSampler samp, float w, float h,
                  const float px[4], const float uv[4], const float color[4], const float shape[4]) {
@@ -1911,6 +1949,7 @@ static void quad(int kind, int target, VkColorComponentFlags mask, VkImageView t
     float vw = rot ? (float)g_img_ext.width : w, vh = rot ? (float)g_img_ext.height : h;
     VkViewport vp = {0, 0, vw, vh, 0, 1};
     VkRect2D sc = {{0, 0}, {(uint32_t)vw, (uint32_t)vh}};
+    if (g_quad_clip) sc = *g_quad_clip;
     vkCmdSetViewport(g_cmd, 0, 1, &vp);
     vkCmdSetScissor(g_cmd, 0, 1, &sc);
     g_dyn_valid = 0;
@@ -2287,6 +2326,7 @@ static void post_process(int in_race) {
                g_settings.grade_contrast, g_settings.grade_sat, g_settings.grade_warm);
     }
     efb_end();
+    g_prof_hold = 1;  /* the bloom / grade passes below count as one "post" segment */
     float px[4] = {0, 0, (float)uw, (float)uh};
     if (bloom > 0.0f) {
         for (int i = 0; i < 4; i++)
@@ -2338,6 +2378,8 @@ static void post_process(int in_race) {
         quad(Q_GRADE, TGT_EFB, RGB_MASK, g_scene.view, g_samp_near, EFB_W, EFB_H, px, uv, g, NULL);
         efb_end();
     }
+    g_prof_hold = 0;
+    prof_mark(PR_POST);
     g_bound = VK_NULL_HANDLE;
     g_dyn_valid = 0;
     g_tex_valid = 0;
@@ -2454,6 +2496,36 @@ static void draw_overlay_and_touch(void) {
 #endif
     if (!(img && g_ov_box[0] < g_ov_box[2]) && !nt) return;
     barrier(g_simg[g_swap_idx], VK_IMAGE_ASPECT_COLOR_BIT, &g_slayout[g_swap_idx], VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    /* Only the overlay's opaque box (overlay.h: transparent outside it), padded for the linear filter: on a
+     * tiler a full-screen LOAD + STORE of the screen just for the FPS counter cost ~1.6 ms/frame at 720p
+     * (SR_GPU_PROF). Same pixels: the quad keeps the full rect's UV mapping. SR_NO_OVCLIP=1: the full screen. */
+    static int no_clip = -1;
+    if (no_clip < 0) no_clip = getenv("SR_NO_OVCLIP") && atoi(getenv("SR_NO_OVCLIP")) > 0;
+    float ovw = ov[2] - ov[0], ovh = ov[3] - ov[1];
+    if (!no_clip && !nt && img && !online_loading() && ovw > 0.0f && ovh > 0.0f &&
+        g_img_ext.width == g_ext.width && g_img_ext.height == g_ext.height) {
+        float pad = ceilf(ovw / (float)OVERLAY_W) + 1.0f;
+        float r[4] = {floorf(ov[0] + (float)g_ov_box[0] * ovw / OVERLAY_W - pad), floorf(ov[1] + (float)g_ov_box[1] * ovh / OVERLAY_H - pad),
+                      ceilf(ov[0] + (float)g_ov_box[2] * ovw / OVERLAY_W + pad), ceilf(ov[1] + (float)g_ov_box[3] * ovh / OVERLAY_H + pad)};
+        for (int i = 0; i < 2; i++) {  /* never past the full quad's own edges (they may be fractional) */
+            if (r[i] < ov[i]) r[i] = ov[i];
+            if (r[i + 2] > ov[i + 2]) r[i + 2] = ov[i + 2];
+        }
+        float a[4] = {floorf(r[0]), floorf(r[1]), ceilf(r[2]), ceilf(r[3])};
+        if (a[0] < 0.0f) a[0] = 0.0f;
+        if (a[1] < 0.0f) a[1] = 0.0f;
+        if (a[2] > W) a[2] = W;
+        if (a[3] > H) a[3] = H;
+        if (r[2] > r[0] && r[3] > r[1] && a[2] > a[0] && a[3] > a[1]) {
+            VkRect2D area = {{(int32_t)a[0], (int32_t)a[1]}, {(uint32_t)(a[2] - a[0]), (uint32_t)(a[3] - a[1])}};
+            target_begin_area(g_sview[g_swap_idx], g_img_ext.width, g_img_ext.height, area, 0);
+            g_quad_clip = &area;  /* the same quad as the full path, only scissored: bit-identical pixels */
+            quad(Q_TEX_OVER, TGT_SWAP, 15, g_ov.view, g_samp_lin, W, H, ov, NULL, NULL, NULL);
+            g_quad_clip = NULL;
+            rendering_end();
+        }
+        return;
+    }
     target_begin(g_sview[g_swap_idx], g_img_ext.width, g_img_ext.height, 0);
     if (online_loading()) {
         VkClearAttachment black={VK_IMAGE_ASPECT_COLOR_BIT,0,{.color={{0,0,0,1}}}};
@@ -2589,6 +2661,26 @@ static void slot_reclaim(unsigned slot) {
             }
             g_ts_written[slot] = 0;
         }
+        uint32_t pn = g_pr_n[slot];
+        uint64_t pts[PR_MAX];
+        if (g_ppool && wr == VK_SUCCESS && pn > 1 &&
+            vkGetQueryPoolResults(g_dev, g_ppool, slot * PR_MAX, pn, sizeof pts, pts, 8, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
+            double per = g_props.limits.timestampPeriod;
+            for (uint32_t k = 1; k < pn; k++) {
+                if (pts[k] < pts[k - 1]) continue;
+                uint64_t d = (uint64_t)((double)(pts[k] - pts[k - 1]) * per);
+                unsigned lab = g_pr_lab[slot][k], kind = lab & 15u;
+                g_pr_ns[kind] += d;
+                g_pr_cnt[kind]++;
+                if (kind == PR_EFB) {
+                    g_pr_efb_ns[lab >> 4] += d;
+                    g_pr_efb_cnt[lab >> 4]++;
+                }
+            }
+            if (pts[pn - 1] > pts[0]) g_pr_tot_ns += (uint64_t)((double)(pts[pn - 1] - pts[0]) * per);
+            g_pr_frames++;
+        }
+        g_pr_n[slot] = 0;
         vkResetFences(g_dev, 1, &g_fence[slot]);
         g_fenced[slot] = 0;
     }
@@ -2611,7 +2703,10 @@ static void efb_copy(const GxCmd* c, const GxUniforms* u) {
         g_disp_copies_sum++;
         int limit = gx_online_picture_limit(0);
         g_render_counts_fps = limit != 0;
-        if (gx_take_display_copy(limit)) present_picture(c);
+        if (gx_take_display_copy(limit)) {
+            present_picture(c);
+            prof_mark(PR_DISP);
+        }
     } else if ((int)c->copy[8] >= 0) {
         g_tex_copies_sum++;
         VkImg* t = tex_prepare((int)c->copy[8]);
@@ -2637,6 +2732,7 @@ static void efb_copy(const GxCmd* c, const GxUniforms* u) {
             }
             to_layout(t, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
             g_tex_valid = 0;
+            prof_mark(PR_TEXCOPY);
         }
     }
     if (c->copy[5]) {  /* clear the copied rectangle */
@@ -2726,6 +2822,7 @@ static void do_texblit(const GxCmd* c) {
     to_layout(s, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     to_layout(d, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     g_tex_valid = 0;
+    prof_mark(PR_TEXBLIT);
 }
 
 /* Hoist upcoming GXC_TEXBLITs while outside an EFB render pass (g_in_efb == 0) so they never split
@@ -2824,6 +2921,9 @@ static void device_teardown(void) {
     }
     if (g_qpool) vkDestroyQueryPool(g_dev, g_qpool, NULL);
     g_qpool = VK_NULL_HANDLE;
+    if (g_ppool) vkDestroyQueryPool(g_dev, g_ppool, NULL);
+    g_ppool = VK_NULL_HANDLE;
+    g_pr_n[0] = g_pr_n[1] = 0;
     vkDestroyDescriptorPool(g_dev, g_dpool_static, NULL);
     for (int i = 0; i < 2; i++) {
         if (g_dpool_frame[i]) vkDestroyDescriptorPool(g_dev, g_dpool_frame[i], NULL);
@@ -2951,6 +3051,13 @@ static void execute(GxFrame* f) {
     if (g_qpool) {
         vkCmdResetQueryPool(g_cmd, g_qpool, g_slot * 2, 2);
         vkCmdWriteTimestamp(g_cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, g_qpool, g_slot * 2);
+    }
+    if (g_ppool) {
+        vkCmdResetQueryPool(g_cmd, g_ppool, g_slot * PR_MAX, PR_MAX);
+        g_pr_n[g_slot] = 0;
+        g_pr_efb_ord = 0;
+        g_prof_hold = 0;
+        prof_mark(PR_START);  /* the reference: its own label is not counted */
     }
     g_passes = 0;
     g_stage_off = 0;
@@ -3100,6 +3207,7 @@ static void execute(GxFrame* f) {
         hoist_texblits(f, 0, blit_done);
     }
 
+    prof_mark(PR_START);  /* texture uploads and hoisted blits before the first draw */
     uint64_t t_rec = platform_now_ns();
     const GxUniforms* cur = NULL;
     uint32_t cur_regs = ~0u, cur_xtab = ~0u;
@@ -3303,6 +3411,7 @@ static void execute(GxFrame* f) {
         shot_request();
         if (wsi_present) barrier(g_simg[g_swap_idx], VK_IMAGE_ASPECT_COLOR_BIT, &g_slayout[g_swap_idx], VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
     }
+    prof_mark(PR_END);  /* overlay, screenshot copy, last barriers */
     if (g_qpool) {
         vkCmdWriteTimestamp(g_cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, g_qpool, g_slot * 2 + 1);
         g_ts_written[g_slot] = 1;
@@ -3395,6 +3504,27 @@ static void execute(GxFrame* f) {
             rt_log("[vk]   GPU %.2f ms/frame (max %.2f), %.1f EFB passes/frame (%.1f tex copies, %.1f disp copies)",
                    g_gpu_ns_sum / g_gpu_frames / 1e6, g_gpu_ns_max / 1e6,
                    g_passes_sum / 300.0, g_tex_copies_sum / 300.0, g_disp_copies_sum / 300.0);
+        if (g_pr_frames) {
+            char b[512];
+            int o = snprintf(b, sizeof b, "[vk]   GPU segments ms/frame (%u frames, total %.2f):", g_pr_frames, g_pr_tot_ns / g_pr_frames / 1e6);
+            for (int k = 1; k < PR_KINDS && o < (int)sizeof b; k++)
+                if (g_pr_cnt[k])
+                    o += snprintf(b + o, sizeof b - o, " %s %.2f (x%.1f)", k_pr_name[k], g_pr_ns[k] / g_pr_frames / 1e6,
+                                  (double)g_pr_cnt[k] / g_pr_frames);
+            if (g_pr_cnt[PR_START] && o < (int)sizeof b)
+                o += snprintf(b + o, sizeof b - o, " start %.2f", g_pr_ns[PR_START] / g_pr_frames / 1e6);
+            for (int k = 0; k < PR_EFB_ORD && o < (int)sizeof b; k++)
+                if (g_pr_efb_cnt[k])
+                    o += snprintf(b + o, sizeof b - o, " | efb#%d %.2f ms in %u%%", k, g_pr_efb_ns[k] / (double)g_pr_efb_cnt[k] / 1e6,
+                                  g_pr_efb_cnt[k] * 100 / g_pr_frames);
+            rt_log("%s", b);
+            memset(g_pr_ns, 0, sizeof g_pr_ns);
+            memset(g_pr_cnt, 0, sizeof g_pr_cnt);
+            memset(g_pr_efb_ns, 0, sizeof g_pr_efb_ns);
+            memset(g_pr_efb_cnt, 0, sizeof g_pr_efb_cnt);
+            g_pr_tot_ns = 0;
+            g_pr_frames = 0;
+        }
         g_gpu_ns_sum = g_gpu_ns_max = 0;
         g_gpu_frames = g_passes_sum = g_tex_copies_sum = g_disp_copies_sum = 0;
         g_busy_ns = 0;
