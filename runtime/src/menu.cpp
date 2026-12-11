@@ -474,23 +474,29 @@ void tab_display() {
 #ifdef __SWITCH2__
     ImGui::BeginDisabled();
 #endif
-    for (int i = 0; i < RES_MODES; i++) {
-        static const int order[RES_MODES] = {RES_1X, RES_1_25X, RES_1_5X, RES_2X};  /* smallest first */
+#if defined(__ANDROID__)
+    static const int order[] = {RES_0_5X, RES_0_75X, RES_1X, RES_1_25X, RES_1_5X, RES_2X};  /* smallest first */
+#else
+    static const int order[] = {RES_1X, RES_1_25X, RES_1_5X, RES_2X};
+#endif
+    for (int i = 0; i < (int)(sizeof order / sizeof order[0]); i++) {
         const int r = order[i];
         static const char* const names[RES_MODES] = {"1x  (640x528)", "1.5x  (960x792)", "2x  (1280x1056)",
-                                                     "1.25x  (800x660)"};
+                                                     "1.25x  (800x660)", "0.75x  (480x396)", "0.5x  (320x264)"};
 #ifdef __SWITCH__
         static const char* const tips[RES_MODES] = {
             "The GameCube's own resolution: the fastest, best for playing without an overclock.",
             "Sharper; needs more from the graphics chip.",
             "Sharpest; needs an overclocked console in busy races.",
-            "A little sharper than 1x; lighter than 1.5x in busy races."};
+            "A little sharper than 1x; lighter than 1.5x in busy races.", "", ""};
 #else
         static const char* const tips[RES_MODES] = {
             "The GameCube's own resolution: the fastest and easiest on the battery.",
             "Sharper; needs more from the graphics chip.",
             "Sharpest; needs a fast phone in busy races.",
-            "A little sharper than 1x; lighter than 1.5x in busy races."};
+            "A little sharper than 1x; lighter than 1.5x in busy races.",
+            "Softer picture, faster: for phones that cannot hold the speed at 1x.",
+            "The fastest and the softest: for the slowest phones."};
 #endif
         if (radio(names[r], g_settings.resolution == r, tips[r])) {
             g_settings.resolution = r;

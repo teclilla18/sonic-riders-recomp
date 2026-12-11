@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Android: faster on phones with an ARM Mali graphics chip (#56, #57).** Since v0.10.2 these phones used a slow, safe drawing mode because one Mali phone crashed at race start (#42). The game now tries the fast drawing paths by itself. If the phone's driver crashes with them, the game notices at the next start and switches off only the part that failed, so the worst case is one or two crashes on the first races. Not yet tested on a Mali phone.
+- Android: draws that share the same settings are sent to the graphics chip as one (fewer, larger draws).
+- Android: two lower resolutions, 0.75x and 0.5x, on the Picture page (#66). Phones with a weak graphics chip start at 0.75x; you can change it back.
+
 ## v0.14.1 · Shadow the Hedgehog, music fix (2026-12-10)
 
 - Custom Music: a song no longer goes silent after it has played once. Before, in a race longer than the song (more than about 3 laps), the music stopped. Songs added earlier are converted again by themselves the next time they are used.

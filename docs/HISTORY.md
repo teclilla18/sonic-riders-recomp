@@ -3180,3 +3180,16 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
 - Cause: the game's ADX player restarts a loop at the disc sector that holds the loop's first frame and takes the sector's first byte as that frame. The game's own `S1.ADX` has its loop start at byte 0xB9800 (a sector); converted songs looped from byte 0x334 [confirmed by the fix].
 - Fix (music_convert.c): silence in front (at most 0.34 s) so the loop start is on a sector; copies named `.v2.adx`, old copies removed (music.c, launcher.cpp). Tested on PC: reads restart at +0x1000 every 12 s for the whole race, no second pick. Not checked by ear; no device test.
 - Same report, not looked at: CPU racers stuck at one spot (Shadow in Sand Ruins, offline).
+
+## 2026-12-11: Mali phones at 15-25 fps (#56, #57): safe mode split, merged draws, low resolutions (branch claude/mali-perf)
+
+- Problem: since the #42 fix every ARM Mali phone runs with five fast paths off; reporters see 15-25 fps.
+- Measured on the S23 Ultra (Adreno 740; perf test, 1x, 4:3): only "specialized shaders off" costs GPU time
+  (14.7 -> 17.5 ms per frame); dual-source blending off and push descriptors off cost nothing [confirmed, S23].
+- Changes (render_vk.c, settings, menu): safe mode is five separate switches (`SR_VK_SAFE=<list>`); on Mali the
+  game tries the fast paths by itself and keeps only a path that crashed off (state in `vk_fast_mode.txt`);
+  consecutive same-state draws go out as one (GPU 15.2 -> 10.6 ms, 54 -> 60 fps on the S23, picture identical);
+  resolutions 0.75x and 0.5x, chosen once on weak chips. Details: docs/notes/android.md "Weak phones".
+- Tested: S23 only, PC-assisted app; simulated crash for the self-test. PC and Android builds compile.
+- Not tested: any Mali or PowerVR phone, the No-PC apps, 32-bit, Switch 2 (shares render_vk.c), online
+  (renderer-only change, no game state touched; no two-copy run was made).
