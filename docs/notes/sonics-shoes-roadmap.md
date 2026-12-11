@@ -1,5 +1,11 @@
 # Sonic's Shoes: roadmap and status (single source of truth)
 
+## Shadow's Shoes development
+
+The second record uses gear 42 and ownership flag 77 on GXEE8P. It starts with the Sonic's Shoes skate baseline. Local data mods can override its statistics through `[gear.Shadow's Shoes]`. The runtime uses the native Shadow skate model and motion cache. A valid `shadow-shoes.rrskate` sidecar adds retargeted rotations on the 71-node skate skeleton, with native motions for unsupported states or absent clips. `tools/bake_shadow_shoes.py` reads the supplied Blender bind rig and actions plus a locally unpacked native skate model and can accept a separately imported SA2-inspired dash. Keep those inputs, the sidecar and the Blender inspection project local.
+
+`tools/extract_shadow_air_shoes.py` exports `shadow-air-shoes.glb` and its `.rrjets` anchors from the supplied textured bind rig and the same native skate bind. The GLB supplies the icon and the complete shoe and cuff meshes on each ankle. The two render paths use one embedded albedo. Use source foot and sock weights when isolating each shoe because the meshes cross the source bind centerline. The native mesh filter retains the calves and replaces the footwear only for the signed skate layout. In ultrawide Player Entry, the complete shoes share the native body's seat-specific projection shift. The native final ankle palettes drive placement. The confirmed preview plays the same dash data as the race using the Player Entry field clock and the game’s live skate view transform. Draw the footwear after either native character draw branch so the card projection is active. The sidecar retains periodic vertical body motion and omits cumulative travel.
+
 Kind: roadmap + status. The spec is [docs/SONICS_SHOES_MASTER_SPEC.md](../SONICS_SHOES_MASTER_SPEC.md) (the
 user's words). The animation details are in [speed-shoes.md](speed-shoes.md). The long-term frame is Track G in
 architecture-roadmap.md §13. Update this file at every milestone.

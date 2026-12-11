@@ -336,6 +336,10 @@ def main():
     ap.add_argument("--ref", default="HEAD", help="commit to package (default: HEAD)")
     ap.add_argument("--out", default=os.path.join("build", "release"), help="output folder")
     ap.add_argument("--flavor", choices=["switch", "switch2", "pc", "android", "linux", "ios", "source"], default="source")
+    ap.add_argument("--extras", default="",
+                    help="folder of the maintainer's optional files that are not in git (animations, effect, models, the "
+                         "boost sound, mods/User Shoes/...): every file in it goes into the zip, next to the setup, which "
+                         "copies them to the game / SD card / phone. Not for the source or iOS zips.")
     args = ap.parse_args()
 
     root = git("rev-parse", "--show-toplevel").decode().strip()
@@ -415,6 +419,23 @@ def main():
                 return 1
             files.append(("SonicRidersLauncher.exe" if args.flavor == "pc" else "Install Sonic Riders (%s).exe" % plat, exe))
         files.append(("README-FIRST.txt", readme_first(args.flavor, args.version)))
+    if args.extras and args.flavor not in ("source", "ios"):
+        have = {n for n, *_ in files}
+        added = 0
+        for dirpath, _, names in os.walk(args.extras):
+            for name in sorted(names):
+                full = os.path.join(dirpath, name)
+                rel = os.path.relpath(full, args.extras).replace(os.sep, "/")
+                if rel in have:
+                    print("make_release: extras file %s is already in the zip; no zip written." % rel)
+                    return 1
+                with open(full, "rb") as f:
+                    files.append((rel, f.read()))
+                added += 1
+        if not added:
+            print("make_release: no files in the extras folder %s; no zip written." % args.extras)
+            return 1
+        print("make_release: %d extras file(s) from %s" % (added, args.extras))
     os.makedirs(args.out, exist_ok=True)
     path = os.path.join(args.out, zipname)
     tmp = path + ".part"

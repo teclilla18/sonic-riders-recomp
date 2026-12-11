@@ -3104,6 +3104,47 @@ The sprint now holds the sole flat through mid-stance and tucks the recovering h
 - Fix (main f85d2b5, 7e8d35e, 2fbcdcc): guards removed; setup.ps1 copies the extras to the SD card and the PC-assisted phone; package_poc.py --extras packs them into the no-PC APK, which copies them next to the saves (keeps a player-replaced file).
 - Tested on OLED handheld, S23 (both apps), cold Sandbox PC + PC-assisted Android. Switch 2 hardware and 32-bit gameplay unverified [uncertain]. Texture packs can turn Super Shadow's fur black (OLED, two packs) [confirmed].
 
+## 2026-12-09 • Shadow's Shoes development
+
+[confirmed] The relocated gear table accepted a second shoes record. A Windows script selected gear 42 for Shadow, displayed its own gear card, loaded the optional baked animation, and reached Metal City and an active boost. The private bake combines an 183-track SA2-inspired source with modern Blender actions on the native skate skeleton. Device and multiplayer coverage remain open.
+
+The local Air Shoes import shares the textured shoe bodies, cuff rings and sock shells between the icon and posed footwear, with jet origins from the supplied rig. The confirmed card uses the race’s skating clip at the stock skate view angle. Native boost hit reactions remain active when the gear uses the pass-through branch.
+
+[confirmed] Player Entry now draws the Air Shoes after the native body using the live camera. Nine Windows captures completed and the QA runner closed its game instance.
+
+[confirmed] Shared source shoe triangles cross the bind centerline, so partition by the authored foot groups. The final two ankle palettes agreed with view × animated world × inverse bind to 1.2e-7. The projective Player Entry offset only reached native draws until the two Air Shoe draws joined the same per-seat adjustment. Windows 180-picture ultrawide captures verified the corrected attachment. Fullscreen freeze report remains separate.
+
+## 2026-12-10 • Custom Music (branch claude/custom-music, from claude/sonic-shoes-anim)
+
+- Goal: the launcher's Custom Music page as the approved mockup, the same choices in the game, and a way to add songs
+  without a PC. The first music branch (2026-11-20, old base) was ported as fresh code, not merged.
+- Game: 16 stage categories plus Title screen, Main menu, Results. The menu song files were found with `SR_DVDLOG=1`
+  on a scripted PC route: S24 title, S20 main menu (it keeps playing through character select, so that is not its own
+  category), S30 after the finish line, S32 a short race jingle. Shuffle off now has an explicit `play` song.
+  Chances shown are the real long-run shares of the no-repeat shuffle, w(T-w) / sum. Custom music is off when
+  `SR_NET` or `SR_REPLAY` is set.
+- Launcher page drawn by hand (launcher.cpp `page_music`); songs converted on a background thread with the game's
+  converter built into the launcher; listen button (waveOut). In-game page in the new panel (`tab_music`). Android:
+  `MusicActivity` with the system file picker, opened from the in-game page and the No-PC start screen. Other devices:
+  the game makes `mods/My Music/music/<category>/` folders.
+- Guard: `dr_flac.h` (public domain, 550 KB) is over the 512 KB limit; the guard now lets exactly that file through by
+  hash, for the size rule only (the user allowed the decoder on 2026-11-20 by a 1 MB limit on the old branch).
+- Tested on PC by script [confirmed]: launcher page drawn, four songs (OGG, FLAC, MP3, WAV) added through the page's
+  add code and converted, menu songs added to three menus; 100,000 simulated races in the launcher and 100,000 picks
+  in the game match the shown chances within 0.6 points with 0 repeats; a scripted game run read the chosen files at
+  the title, the main menu and Metal City, and its recorded sound (`SR_WAVOUT`) holds the test songs' tones at those
+  points; with `vol_music=0` the title song is silent; in-game page captured (list and one stage, a step saved to
+  music.ini); two copies over localhost, host with songs in four categories and joiner with none: 8,400 checksums
+  equal into the race, no `[music]` picks; Android arm64 app builds with the new screen.
+- Later the same day [confirmed]: a full scripted race picked and read the Results song at the finish (S30 starts
+  about two seconds after the finish line, plays through the rank and the save message, about 14 s in that route,
+  then the next race's song starts; S32 is the final-lap jingle). Linux build in WSL: the game made the 19 folders and
+  `How to add songs.txt`, converted an OGG the first time it was picked and read it at the title screen. Switch,
+  Switch 2 (built only: no Switch 2 hardware test for this release, user 2026-12-10), Android arm64 and armeabi-v7a
+  all compile and link from f75b8f9; the Shoes branch's newest commits were merged afterwards (fa35e5c, PC rebuilt).
+- Not tested [uncertain]: dropping files on the window and the Add songs dialog (the add code itself
+  ran through a test switch), preview sound (decode ran, playback was muted in tests), anything on a phone or a
+  console, Linux, songs with non-ASCII names copied by hand.
 ## 2026-12-10 - v0.13.6 · Online delay fix and v0.13.7 · Direct links and Leaderboards
 
 - Problem: EU players far from the US relay raced at ~45 fps; the automatic input delay covered one way, not the round trip [confirmed, PC netem 197 ms: 8 frames gave 49 fps]. Fix: delay = full round trip (host side). Released as v0.13.6 (tag f20bbf7).
@@ -3119,3 +3160,23 @@ The sprint now holds the sole flat through mid-stance and tucks the recovering h
 - `leaderboards.html` on gh-pages: boards, rider pages, link box, privacy switches. Two reports checked on the live page: a "Sign in again" box (came from a stale local test sign-in; an expired sign-in is now forgotten quietly) and "6 riders" (was "0 riders" in a slashed-zero font; the count is hidden without times) [confirmed].
 - Handmade Riders Rebuilt logo in the launcher sidebar, launcher icon and release banner (714e280; launcher captures) and Discord links in README, launcher About and F1 About (2950404; the F1 line was syntax-checked only). `.github/workflows/discord-release.yml` announces published releases (first real post: v0.13.7).
 - Unproven: phones and consoles cannot upload yet; gear names are not shown on the page; runs are trust-based until replay checks exist.
+
+## 2026-12-10 (evening): v0.14.0 release branch
+
+- `claude/release-shadow` = the Shoes / Super Shadow / new menu work + Custom Music + main (v0.13.7) + desync page
+  reports + online CPU racers + the Android frame-pacer fix. NET_COMPAT 22. Leaderboards became a page of the new menu.
+- Tested (PC, scripted, merged code): 2-copy online race with both Shoes and CPU racers, 6,600 checksums equal;
+  `tools/test_online_room.py` 4P LAN, 3P LAN and 4P relay, 5,400 matching records each; forced desync reported with
+  page hashes; offline Shoes race 60 fps. All platform builds compile. OLED boot of the release build: 60 fps.
+- Found on the way: a mouse click on the menu's "< Back" crashed (page name read after leaving the page); the menu
+  listened to port 1's controller only (with two controllers the held one can be port 2); a boost through a rival at
+  Lv. 2+ used an attack entry that threw the rival forward instead of stopping it; the skate gear's wheel sounds come
+  through a second sound API (8008D78C, id AE010400).
+- Not tested: Switch 2 hardware, races on consoles or phones with the release build.
+
+## 2026-12-10 (night): v0.14.1, custom song stops after one pass
+
+- Report (Discord): custom music stops when a race is longer than about 3 laps. Reproduced on PC with a 12 s song and `SR_DVDLOG=1`: after the first pass the game read sector 0 (0x800 bytes), then 0xE800 bytes, then nothing [confirmed].
+- Cause: the game's ADX player restarts a loop at the disc sector that holds the loop's first frame and takes the sector's first byte as that frame. The game's own `S1.ADX` has its loop start at byte 0xB9800 (a sector); converted songs looped from byte 0x334 [confirmed by the fix].
+- Fix (music_convert.c): silence in front (at most 0.34 s) so the loop start is on a sector; copies named `.v2.adx`, old copies removed (music.c, launcher.cpp). Tested on PC: reads restart at +0x1000 every 12 s for the whole race, no second pick. Not checked by ear; no device test.
+- Same report, not looked at: CPU racers stuck at one spot (Shadow in Sand Ruins, offline).

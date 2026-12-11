@@ -1,6 +1,20 @@
 # State (2026-12-10)
 
+## Shadow's Shoes development branch
+
+Windows builds and scripted Metal City tests exercise Shadow's native gear, separate card, boardless preview, race start, skating and boost. The optional local animation bake uses the permitted SA2-inspired stride and the supplied modern actions. The local Air Shoes GLB supplies both shoe bodies, sock cuffs and gold ankle rings to the icon and footwear renderer. A confirmed card uses the same normal-skating clip on the independent Player Entry clock and renders the complete shoes after the native body using the stock Shadow skate camera. The supplied footwear uses its original side weights, the final native ankle palette, and the same ultrawide card projection as the character. Fullscreen freeze reproduction and broader device and multiplayer validation are pending.
+
 ## Latest release
+
+**[v0.14.1 · Shadow the Hedgehog, music fix](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.14.1)** (December 10): v0.14.0 plus one fix. A custom song went silent after it had played once (races longer than the song, about 3 laps); converted songs now loop. Online version stays 22.
+- Tested: PC, a 12-second song looped for a whole Metal City race (read log, not by ear). All seven builds compile. Not tested: any console or phone, the launcher's converter by hand, Sandbox.
+
+**[v0.14.0 · Shadow the Hedgehog](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.14.0)** (December 10): everything works online now. Sonic's Shoes, the new Shadow's Shoes and Super Shadow race online and offline (online version 22), CPU racers fill online rooms, the Riders Rebuilt menu is a new left panel with a Sound page, and Custom Music plays your own songs per stage (launcher page, in-game Music page, Add songs on Android). Details: [CHANGELOG.md](CHANGELOG.md).
+- Tested: PC, scripted, on the release code: two-copy online race with both Shoes and CPU racers (6,600 checksums equal); 3 and 4 players on LAN and 4 players over the relay (5,400 matching records each); forced desync reported with its memory page; Custom Music (launcher page, a song in a race, music off online with checksums equal). All seven builds compile (Windows, Linux, Switch, Switch 2, Android PC-assisted 64-bit and 32-bit, Android No-PC 64-bit and 32-bit signed). OLED: the release build boots at 60 fps.
+- Accepted (user, on PC test builds during development): the new menu, Shadow's Shoes, Super Shadow's flight quills, Sonic's Shoes changes, the launcher's Custom Music page.
+- Not tested: Switch 2 hardware (user decision: ships untested), a race on any console or phone with the release build, the No-PC apps on a phone, a Steam Deck, internet rooms with real players on this version.
+- Known: Shadow's animations still need polish (ships as it is); #51 Super Shadow's fur on Switch; #45 PowerVR phones.
+
 
 **[v0.13.7 · Direct links and Leaderboards](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.13.7)** (December 10) connects online players directly when their routers allow it (server path as fallback, 2-4 players), adds the in-game Time Attack leaderboard upload (F1 > Leaderboards, Windows and Linux only), the handmade logo and Discord links, and puts the Shoes/aura/card files back in the setup zips (v0.13.6 setup zips had missed them).
 - Tested: Windows two-copy relay races (direct 3,000 frames equal; blocked direct path 3,000 equal; link cut at 45 s: 0.77 s pause, 5,400 equal); full Time Attack upload against a local copy of the leaderboard server. Not tested: live leaderboard upload, a real two-home direct link, consoles, phones, Sandbox. Live relay runs v0.13.7. Version v0.13.7 is approved on the leaderboard server (maintainer, December 10).

@@ -209,6 +209,11 @@ static int pad_mapped_down(SDL_GameController* c, int in) {
         return SDL_GameControllerGetAxis(c, src == PAD_RT ? SDL_CONTROLLER_AXIS_TRIGGERRIGHT : SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 16000;
     return SDL_GameControllerGetButton(c, (SDL_GameControllerButton)src);
 }
+static int any_pad_mapped_down(int in) {
+    for (int pad = 0; pad < PORTS; pad++)
+        if (g_ctl[pad] && pad_mapped_down(g_ctl[pad], in)) return 1;
+    return 0;
+}
 
 static void read_gamepad(SDL_GameController* c, int port, GcPad* p) {
     int lx = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTX), ly = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTY);
@@ -323,7 +328,11 @@ void input_pump(void) {
         if ((letters && k[SDL_SCANCODE_Q]) || k[SDL_SCANCODE_PAGEUP]) ov |= OV_TAB_L;
         if ((letters && k[SDL_SCANCODE_E]) || k[SDL_SCANCODE_PAGEDOWN]) ov |= OV_TAB_R;
     }
-    if (g_ctl[0]) {
+    /* Every connected controller works the menu, not only the one on port 1: with two controllers plugged in the
+     * order changes from start to start, and Back did nothing on the one that landed on port 2 (user, 2026-12-10). */
+    for (int pad = 0; pad < PORTS; pad++) {
+        SDL_GameController* const ctl = g_ctl[pad];
+        if (!ctl) continue;
         static const struct { SDL_GameControllerButton b; unsigned m; } om[] = {
             {SDL_CONTROLLER_BUTTON_BACK, OV_MENU}, {SDL_CONTROLLER_BUTTON_DPAD_UP, OV_UP},
             {SDL_CONTROLLER_BUTTON_DPAD_DOWN, OV_DOWN}, {SDL_CONTROLLER_BUTTON_DPAD_LEFT, OV_LEFT},
@@ -347,14 +356,14 @@ void input_pump(void) {
         }
 #endif
 #if !defined(__ANDROID__) && !defined(SR_IOS)
-        if (SDL_GameControllerGetButton(g_ctl[0], SDL_CONTROLLER_BUTTON_BACK)) ov |= OV_CHAT_OPEN;
+        if (SDL_GameControllerGetButton(ctl, SDL_CONTROLLER_BUTTON_BACK)) ov |= OV_CHAT_OPEN;
 #endif
         for (size_t i = 0; i < sizeof om / sizeof om[0]; i++)
-            if (SDL_GameControllerGetButton(g_ctl[0], om[i].b)) ov |= om[i].m;
+            if (SDL_GameControllerGetButton(ctl, om[i].b)) ov |= om[i].m;
         if (overlay_menu_open()) {
             const int threshold = 16000;
-            int x = SDL_GameControllerGetAxis(g_ctl[0], SDL_CONTROLLER_AXIS_LEFTX);
-            int y = SDL_GameControllerGetAxis(g_ctl[0], SDL_CONTROLLER_AXIS_LEFTY);
+            int x = SDL_GameControllerGetAxis(ctl, SDL_CONTROLLER_AXIS_LEFTX);
+            int y = SDL_GameControllerGetAxis(ctl, SDL_CONTROLLER_AXIS_LEFTY);
             if (x < -threshold) ov |= OV_LEFT;
             if (x >  threshold) ov |= OV_RIGHT;
             if (y < -threshold) ov |= OV_UP;
@@ -363,8 +372,10 @@ void input_pump(void) {
     }
     /* the game's own L / R as the player mapped them (a controller's triggers, the keyboard's U / O by default)
      * switch tabs too, like L / R / ZL / ZR on the Switch */
-    if ((g_ctl[0] && pad_mapped_down(g_ctl[0], IN_L)) || (k && key_down(k, IN_L))) ov |= OV_TAB_L;
-    if ((g_ctl[0] && pad_mapped_down(g_ctl[0], IN_R)) || (k && key_down(k, IN_R))) ov |= OV_TAB_R;
+    if (any_pad_mapped_down(IN_L) || (k && key_down(k, IN_L))) ov |= OV_TAB_L;
+    if (any_pad_mapped_down(IN_R) || (k && key_down(k, IN_R))) ov |= OV_TAB_R;
+    /* the game's X (GameCube X) as mapped: the menu's quit shortcut */
+    if (any_pad_mapped_down(IN_X) || (k && key_down(k, IN_X))) ov |= OV_GAME_X;
     /* the first input changes go to the log (bug reports: does a controller/F1 reach the game?) */
     static int logged;
     static uint16_t prev_btn[PORTS];

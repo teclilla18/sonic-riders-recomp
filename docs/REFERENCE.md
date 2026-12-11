@@ -11,6 +11,7 @@ where code lives: [MAP.md](MAP.md). Open only the note you need, and grep inside
 | [notes/console-booklets.md](notes/console-booklets.md) | Reference | Booklet content/generator, offline fonts, screenshot provenance, GitHub Pages and maintenance checks |
 | [notes/build-and-test.md](notes/build-and-test.md) | Reference | **Quick commands** (configure/build/run for every target, phone runs, RAM tools), Switch / PC builds, setup, releases, GitHub, Eden / Dolphin / test routes |
 | [SWITCH2-ALPHA.md](SWITCH2-ALPHA.md) | Guide | Separate native Switch 2 alpha download, compatibility, installation, manual updates and known issues |
+| [notes/music.md](notes/music.md) | Reference | Custom music: folders, music.ini, which disc files are the stage and menu songs, picks and chances, conversion, the launcher / in-game / Android pages, the no-PC design, test switches |
 | [notes/android.md](notes/android.md) | Reference | Android build, install, test, touch controls, app icon, triggers, phone facts |
 | [notes/android-standalone-installer.md](notes/android-standalone-installer.md) | Plan | Phone-only install feasibility, on-device native module build, S23 Ultra probe and acceptance criteria |
 | [notes/vulkan-legacy.md](notes/vulkan-legacy.md) | Reference | #32 Vulkan 1.1 fallback/shutdown, tests, exact public Android source/hash and reproduction |

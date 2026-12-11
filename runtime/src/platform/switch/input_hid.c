@@ -182,7 +182,7 @@ static GcPad read_player(int i, unsigned* ov) {
         else rt_log("[input] player %d: disconnected", i + 1);
     }
     if (p.buttons & B_Y) o |= OV_CHAT_SPACE;
-    if (p.buttons & B_X) o |= OV_CHAT_BACKSPACE;
+    if (p.buttons & B_X) o |= OV_CHAT_BACKSPACE | OV_GAME_X;
     if ((p.buttons & B_START) && !(o & OV_MENU)) o |= OV_CHAT_SEND;
     *ov = o;
     return p;
@@ -195,7 +195,8 @@ static void touch_menu(void) {
     static float lx, ly;
     HidTouchScreenState t = {0};
     int n = hidGetTouchScreenStates(&t, 1) ? t.count : 0;
-    if (!overlay_menu_open()) { if (down) overlay_pointer(lx, ly, 0); down = 0; return; }
+    /* also while the start-up tip shows: a tap closes it once it may be skipped (overlay_pointer) */
+    if (!overlay_menu_open() && !overlay_covers_screen()) { if (down) overlay_pointer(lx, ly, 0); down = 0; return; }
     if (n > 0) {
         lx = (float)t.touches[0].x * OVERLAY_W / 1280.0f;
         ly = (float)t.touches[0].y * OVERLAY_H / 720.0f;

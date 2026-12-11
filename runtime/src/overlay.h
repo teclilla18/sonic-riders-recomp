@@ -15,7 +15,8 @@ extern "C" {
 #define OVERLAY_W 1280
 #define OVERLAY_H 720
 
-enum { OV_UP = 1, OV_DOWN = 2, OV_LEFT = 4, OV_RIGHT = 8, OV_ACCEPT = 16, OV_BACK = 32, OV_MENU = 64, OV_TAB_L = 128, OV_TAB_R = 256, OV_CHAT_SPACE = 512, OV_CHAT_BACKSPACE = 1024, OV_CHAT_SEND = 2048, OV_CHAT_OPEN = 4096 };
+enum { OV_UP = 1, OV_DOWN = 2, OV_LEFT = 4, OV_RIGHT = 8, OV_ACCEPT = 16, OV_BACK = 32, OV_MENU = 64, OV_TAB_L = 128, OV_TAB_R = 256, OV_CHAT_SPACE = 512, OV_CHAT_BACKSPACE = 1024, OV_CHAT_SEND = 2048, OV_CHAT_OPEN = 4096,
+       OV_GAME_X = 8192 /* the game's X button as the player has it mapped (the menu's quit shortcut) */ };
 
 /* each input poll, with the OV_* buttons held: 1 while the game must see a neutral controller */
 int overlay_input(unsigned held);
@@ -54,6 +55,10 @@ void overlay_request_quit(void);
 /* Render thread only, after its last overlay call: stop the raster helper before ImGui/SDL teardown. */
 void overlay_shutdown(void);
 int overlay_menu_open(void);
+/* wide screens: width (overlay pixels) of the settings panel strip the backend draws at the screen's left edge, 0 = none */
+int overlay_left_panel(void);
+int overlay_covers_screen(void);                   /* 1 = black out the whole screen under the picture (start-up tip) */
+void overlay_from_screen(float x, float y, float w, float h, float* ox, float* oy);  /* screen point -> overlay pixels */
 void overlay_menu_toggle(void);                    /* touch controls: open/close the menu at once */
 void overlay_pointer(float x, float y, int down);  /* touch on the open menu (overlay pixels) */
 /* PC mouse on the open menu (overlay pixels; button 0 left, 1 right, 2 middle; wheel in lines, + = up) */

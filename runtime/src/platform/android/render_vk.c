@@ -175,9 +175,10 @@ static int g_lost;
  * each frame to the GPU; SR_VK_ONEPIPE=1 keeps a pass's first pipeline (wrong picture) */
 static unsigned g_draw_lo, g_draw_hi = ~0u;
 static int g_one_pipe;
+static unsigned g_cnt[5];  /* per-draw state changes over the report's 300 frames: uniform rebinds, texture changes, viewports, scissors, alpha passes */
 static unsigned g_fr_binds, g_binds_sum;  /* GX pipeline switches this frame, and summed for the report */
 static uint64_t g_last_gpu_ns;  /* the last measured frame's GPU time (for the [hitch] line) */
-#ifdef __SWITCH2__
+#if defined(__SWITCH2__) || defined(__ANDROID__)  /* the frame pacer needs it to know when 60 fits again */
 double platform_gpu_frame_ms(void) { return g_last_gpu_ns ? (double)g_last_gpu_ns / 1e6 : -1.0; }
 #endif
 
@@ -1718,10 +1719,12 @@ static void apply_dynamic(const GxUniforms* u) {
     if (tiny) sc.extent.width = sc.extent.width ? 1 : 0, sc.extent.height = sc.extent.height ? 1 : 0;
     if (!g_dyn_valid || memcmp(&vp, &g_cur_vp, sizeof vp)) {
         vkCmdSetViewport(g_cmd, 0, 1, &vp);
+        g_cnt[2]++;
         g_cur_vp = vp;
     }
     if (!g_dyn_valid || memcmp(&sc, &g_cur_sc, sizeof sc)) {
         vkCmdSetScissor(g_cmd, 0, 1, &sc);
+        g_cnt[3]++;
         g_cur_sc = sc;
     }
     g_dyn_valid = 1;
@@ -1743,6 +1746,7 @@ static void bind_textures(const GxCmd* c, const GxUniforms* u) {
     memcpy(g_cur_tex, v, sizeof v);
     memcpy(g_cur_samp, s, sizeof s);
     g_tex_valid = 1;
+    g_cnt[1]++;
     VkDescriptorImageInfo ii[8];
     for (int m = 0; m < 8; m++) ii[m] = (VkDescriptorImageInfo){s[m], v[m], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
     VK_STEP("draw: texture descriptors (texture 0 id)", (unsigned)c->tex[0]);
@@ -2023,12 +2027,27 @@ static void draw_overlay_and_touch(void) {
     if (!(img && g_ov_box[0] < g_ov_box[2]) && !nt) return;
     barrier(g_simg[g_swap_idx], VK_IMAGE_ASPECT_COLOR_BIT, &g_slayout[g_swap_idx], VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
     target_begin(g_sview[g_swap_idx], g_img_ext.width, g_img_ext.height, 0);
-    if (online_loading()) {
+    if (online_loading() || overlay_covers_screen()) {
         VkClearAttachment black={VK_IMAGE_ASPECT_COLOR_BIT,0,{.color={{0,0,0,1}}}};
         VkClearRect rect={{{0,0},g_ext},0,1};
         vkCmdClearAttachments(g_cmd,1,&black,1,&rect);
     }
-    if (img && g_ov_box[0] < g_ov_box[2]) quad(Q_TEX_OVER, TGT_SWAP, 15, g_ov.view, g_samp_lin, W, H, ov, NULL, NULL, NULL);
+    if (img && g_ov_box[0] < g_ov_box[2]) {
+        /* the settings panel's strip fills the screen's full height at its left edge; the rest stays in the middle */
+        float left = (float)overlay_left_panel();
+        if (left > 0.0f) {
+            float strip = left * H / (float)OVERLAY_H, lu = left / (float)OVERLAY_W;
+            float a[4] = {0.0f, 0.0f, strip, H}, auv[4] = {0.0f, 0.0f, lu, 1.0f};
+            quad(Q_TEX_OVER, TGT_SWAP, 15, g_ov.view, g_samp_lin, W, H, a, auv, NULL, NULL);
+            float rest = ov[0] + lu * (ov[2] - ov[0]);
+            if (rest < strip) rest = strip;
+            if (left < (float)OVERLAY_W && rest < ov[2]) {
+                float b[4] = {rest, ov[1], ov[2], ov[3]}, buv[4] = {(rest - ov[0]) / (ov[2] - ov[0]), 0.0f, 1.0f, 1.0f};
+                quad(Q_TEX_OVER, TGT_SWAP, 15, g_ov.view, g_samp_lin, W, H, b, buv, NULL, NULL);
+            }
+        } else
+            quad(Q_TEX_OVER, TGT_SWAP, 15, g_ov.view, g_samp_lin, W, H, ov, NULL, NULL, NULL);
+    }
 #ifndef __SWITCH2__
     for (int i = 0; i < nt; i++) {
         float px[4] = {ts[i].cx - ts[i].r, ts[i].cy - ts[i].r, ts[i].cx + ts[i].r, ts[i].cy + ts[i].r};
@@ -2407,6 +2426,9 @@ static void execute(GxFrame* f) {
         vbytes = SLOT_VTX / 2 / sizeof(GxVertex) * sizeof(GxVertex);
     }
     memcpy(cpu + OFF_VTX, f->verts, vbytes);
+#ifdef __SWITCH2__
+    if (g_ip_on && g_ip_a) ip_verts((GxVertex*)(cpu + OFF_VTX), vbytes / (uint32_t)sizeof(GxVertex));
+#endif
     uint32_t ioff = (OFF_VTX + vbytes + 255) & ~255u;
     uint32_t icap = (SLOT_VTX - ioff) / 4, ncopy = f->nidx < icap ? f->nidx : icap;
     memcpy(cpu + ioff, f->idx, (size_t)ncopy * 4);
@@ -2519,6 +2541,7 @@ static void execute(GxFrame* f) {
             if (!sets_bound) {
                 VK_STEP("draw: vkCmdBindDescriptorSets uniforms (frame slot)", g_slot);
                 vkCmdBindDescriptorSets(g_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_pl_gx, 0, 1, &g_ubo_set[g_slot], 2, dyn);
+                g_cnt[0]++;
                 sets_bound = 1;
             }
             VK_STEP("draw: viewport + scissor (draw number)", draws);
@@ -2526,10 +2549,13 @@ static void execute(GxFrame* f) {
             bind_textures(c, cur);
             if (draws >= g_draw_lo && draws < g_draw_hi) {
                 VK_STEP("draw: vkCmdDrawIndexed (draw number)", draws);
-                vkCmdDrawIndexed(g_cmd, c->b, 1, c->a, 0, 0);
+                static int tiny_draw = -1;  /* SR_VK_TINYDRAW=1 (GPU cost test): one triangle per draw, so only per-draw work remains */
+                if (tiny_draw < 0) tiny_draw = getenv("SR_VK_TINYDRAW") != NULL;
+                vkCmdDrawIndexed(g_cmd, tiny_draw && c->b > 3 ? 3 : c->b, 1, c->a, 0, 0);
                 if (key & CONST_ALPHA_FLAG) {
                     /* Blend colour with TEV alpha, then store BP42's alpha separately:
                      * preserve the floor-opacity fix without dual-source blend hardware. */
+                    g_cnt[4]++;
                     VkPipeline ap = gx_pipe(key | ALPHA_PASS_FLAG);
                     VK_STEP("draw: alpha pass vkCmdBindPipeline (key)", key | ALPHA_PASS_FLAG);
                     vkCmdBindPipeline(g_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, ap);
@@ -2677,6 +2703,9 @@ static void execute(GxFrame* f) {
         if (g_gpu_frames)
             rt_log("[vk]   GPU %.2f ms/frame (max %.2f), %.1f EFB passes/frame", g_gpu_ns_sum / g_gpu_frames / 1e6, g_gpu_ns_max / 1e6,
                    g_passes_sum / 300.0);
+        rt_log("[vk]   per frame: uniform rebinds %u, texture changes %u, viewports %u, scissors %u, alpha passes %u",
+               g_cnt[0] / 300, g_cnt[1] / 300, g_cnt[2] / 300, g_cnt[3] / 300, g_cnt[4] / 300);
+        memset(g_cnt, 0, sizeof g_cnt);
         g_gpu_ns_sum = g_gpu_ns_max = 0;
         g_gpu_frames = g_passes_sum = 0;
         g_busy_ns = 0;

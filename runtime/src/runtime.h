@@ -105,6 +105,7 @@ uint32_t vi_field_count(void);
 int netplay_in_session(void);
 int netplay_connection(int* rtt_ms, int* delay, int* level, int* bars); /* online race: 1 = show the indicator */
 int netplay_no_cpus(void);
+int netplay_online_cpus(void);
 int netplay_emerald_start_50(void);
 int netplay_solo_count(uint32_t n);
 void netplay_leave(void);
@@ -175,6 +176,8 @@ void ax_process_command_list(uint32_t addr, uint32_t size);
 void audio_submit(uint32_t addr, uint32_t bytes);
 void platform_audio_push(const int16_t* lr, unsigned frames);  /* 32 kHz stereo (left, right) to the host device */
 unsigned long long ax_list_count(void);
+void audio_volumes(float* effects_music_voices);  /* audio_out.c: the player's volumes x master, 0..1 each */
+void ax_voice_watch(int phase, int mute);  /* ax.c: find (and mute for the host) the voice of one sound request */
 void audio_frame(const int16_t* lr, unsigned frames);  /* a mixed AX frame (32 kHz, left/right) for the host */
 
 #ifdef __cplusplus

@@ -19,6 +19,12 @@ public class SonicRidersActivity extends SDLActivity {
         runOnUiThread(() -> CrashReport.shareFile(this, path, "Sonic Riders FPS drop report"));
     }
 
+    // The in-game Music page > Add songs (platform_host.c platform_open_music): the screen that copies songs into
+    // the game's own folder with Android's file picker.
+    public void openMusic() {
+        runOnUiThread(() -> startActivity(new Intent(this, MusicActivity.class)));
+    }
+
     // A new process starts lockstep at frame 1; SDL's native state cannot be reused mid-game.
     public void restartOnline() {
         runOnUiThread(() -> {

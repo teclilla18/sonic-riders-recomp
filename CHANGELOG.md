@@ -1,6 +1,63 @@
 # Changelog
 
+## v0.14.1 · Shadow the Hedgehog, music fix (2026-12-10)
+
+- Custom Music: a song no longer goes silent after it has played once. Before, in a race longer than the song (more than about 3 laps), the music stopped. Songs added earlier are converted again by themselves the next time they are used.
+
+## v0.14.0 · Shadow the Hedgehog (2026-12-10)
+
+**Everything works online now**
+- Until now Sonic's Shoes and Super Shadow were offline only. Every gear and character now plays the same online and offline, on every device.
+- Sonic's Shoes, Shadow's Shoes and Super Shadow can be used in online races. Online version 22: everyone in a room needs this version.
+- Online: CPU racers are back as a room rule, on by default. With them, computer racers fill the empty places: every online race has 8 racers, also in rooms of 3 or 4 players. The host turns them off with the new "CPU racers" box in the race lobby. Online compatibility is now 21.
+- Online desync reports now name the exact 4 KB part of game memory that differed, on every player's machine, so one player's bug report is enough to find the cause.
+- With 3 or 4 players, another player's red blinking empty-air warning no longer shows on your screen.
+
+**Shadow's Shoes (new gear for Shadow)**
+- Shadow leaves the board behind: his Air Shoes are their own gear with a gear card, skating that changes with his speed, his own start stance, air tricks, closed fists while boosting and small flames under the shoes.
+- Red and orange boost effect. The cuff of each shoe follows his shin, so his legs stay inside the shoes when he leans.
+- Auto Accelerate (Game rules > Running gear) works for both Shoes: on, the racer runs by himself and L or R brakes; off, the stick sets the pace.
+
+**Super Shadow**
+- His Player Entry card is Shadow's own skating card in gold, and his air tricks move from pose to pose like Shadow's on his skates.
+- His quills move in the wind while he flies, like Super Sonic's.
+
+**Sonic's Shoes**
+- New walking, running, dashing, idle and boost animations that follow his real speed, with a lean when steering. His own jump, fall, aerial boost and landing.
+- A boost at Lv. 2 shows Sonic's own spin ball.
+- Drifting: holding L or R without a direction only slows Sonic down; his drift pose starts when a direction is added at 60 km/h or more. Option: Game rules > Sonic's drift animation.
+- Both Shoes show the skate gear's own animation in turbulence and in a tornado (L and R together), and no longer play the skate gear's rolling and wheel sounds.
+
+**Boosting**
+- One shared boost effect: blue for Sonic's Shoes, gold for Super Sonic and Super Shadow, red and orange for Shadow's Shoes.
+- A boost through a rival (Sonic's Shoes, Shadow's Shoes, Super Shadow with flight) stops the rival at once, at every level.
+- Hold to boost takes more air at higher levels: 25% more at level 2, 28% at level 3, 35% at levels 4 and 5.
+- Riders Rebuilt mode: holding A to charge a jump keeps your speed for 0.45 seconds (was 0.75).
+
+**A new menu**
+- The Riders Rebuilt menu (hold F1, Back / View, or Minus) is now a see-through panel on the left, so the game stays visible. Home lists the pages: Picture, Sound, Music, Frame rate, Controls, Game rules, Mods, Online, Leaderboards, Report a problem, About. Every option is one row with its state at the right and a plain explanation at the bottom, with the buttons of your device.
+- Sound page: Master, Music, Sound effects and Voices. They only change your own device, also in online races.
+- Report a problem has its own page (bug report, screenshot, FPS drop reports). Quit Game asks for confirmation inside the panel; the game's X button is a shortcut to it.
+- Up from the first item goes to the last and down from the last to the first. Every connected controller can use the menu, not only the first one.
+- A tip at start-up (offline) says how to open the menu on your device. After 3 seconds A or START closes it; it closes by itself after 15 seconds.
+
+**Custom Music**
+
+- Custom Music: your own songs for every stage, the title screen, the main menu and the results screen (MP3, OGG, FLAC, WAV or ADX; no songs are included). On a PC the launcher has a new **Custom Music** page: drop songs on a stage or click Add songs, set each song to Off / Rare / Normal / Often, turn Shuffle every race on or off, listen to a song, see each song's chance and five example races. The launcher gets the songs ready in the background. Guide: [docs/MUSIC.md](docs/MUSIC.md).
+- Custom Music in the game: the Riders Rebuilt menu has a **Music** page with the same choices for each stage and menu. Hold the D-pad while a stage loads to pick song 1 to 4 yourself. The Music volume also applies to your songs.
+- Custom Music without a PC: on Android the Music page has **Add songs**, which opens the phone's file picker (the No-PC app also has a Custom Music button on its start screen). On Switch, Switch 2 and Linux the game makes a folder for every stage and menu in `mods/My Music/music/`; copy songs in and start the game.
+- Custom Music is not used in online races: every player hears the game's own music there, so all games stay in step.
+
+**Fixes**
+- Fit to screen: the pause menu's Retry and Quit questions keep all their text inside the box, and the pause box's top right corner is drawn in its place (#53).
+- PC, more than 60 pictures a second: quills and shoes no longer split or tear during fast animations, and menus no longer flicker.
+- Android: the frame pacer now counts the GPU's time, for steadier frame pacing on phones that are limited by the GPU.
+- Shadow's Air Shoes stay aligned with his body in ultrawide Player Entry.
+
+**Not played on hardware:** Switch 2 (built with everything above).
+
 ## v0.13.7 · Direct links and Leaderboards (2026-12-10)
+
 
 - Online rooms now try a direct connection between the players. Players who live close to each other (for example two in Europe) no longer go through our US server, so ping and input delay drop a lot. If a router blocks it, the race stays on the server like before. Players in the same room learn each other's internet address for this.
 - Time Attack leaderboards: turn on F1 > Leaderboards > "Upload my Time Attack runs", link the game to your website account with the code it shows, and every finished three-lap Time Attack goes to the leaderboards on the website. Off by default. Uploads use the same fixed timing as online races. Windows and Linux in this version; phones and consoles later.
@@ -10,7 +67,6 @@
 - New handmade Riders Rebuilt logo (drawn by the project maintainer) in the launcher sidebar, the launcher icon and the release banner.
 
 ## v0.13.6 · Online delay fix (2026-12-10)
-
 - Online with two players far apart (for example Europe and America): the game now picks a long enough input delay by itself, so the race no longer slows down to about 45 fps. Only the host needs this version; it still races players on v0.13.5.
 
 ## v0.13.5 · Shoes and Shadow Everywhere (2026-12-07)

@@ -130,7 +130,8 @@ void profile_dump(void) {
     rt_log("[profile] %lld samples written to %s (tools/profile_report.py)", (long long)g_samples, out);
 }
 #else
+void diag_start(void);
 void profile_register_thread(void) {}
-void profile_start(void) {}
+void profile_start(void) { diag_start(); }  /* SR_DIAG (diag.c) */
 void profile_dump(void) {}
 #endif

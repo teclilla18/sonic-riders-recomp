@@ -2534,7 +2534,7 @@ static void draw_overlay_and_touch(void) {
     static int no_clip = -1;
     if (no_clip < 0) no_clip = getenv("SR_NO_OVCLIP") && atoi(getenv("SR_NO_OVCLIP")) > 0;
     float ovw = ov[2] - ov[0], ovh = ov[3] - ov[1];
-    if (!no_clip && !nt && img && !online_loading() && ovw > 0.0f && ovh > 0.0f &&
+    if (!no_clip && !nt && img && !online_loading() && !overlay_covers_screen() && overlay_left_panel() <= 0 && ovw > 0.0f && ovh > 0.0f &&
         g_img_ext.width == g_ext.width && g_img_ext.height == g_ext.height) {
         float pad = ceilf(ovw / (float)OVERLAY_W) + 1.0f;
         float r[4] = {floorf(ov[0] + (float)g_ov_box[0] * ovw / OVERLAY_W - pad), floorf(ov[1] + (float)g_ov_box[1] * ovh / OVERLAY_H - pad),
@@ -2559,12 +2559,27 @@ static void draw_overlay_and_touch(void) {
         return;
     }
     target_begin(g_sview[g_swap_idx], g_img_ext.width, g_img_ext.height, 0);
-    if (online_loading()) {
+    if (online_loading() || overlay_covers_screen()) {
         VkClearAttachment black={VK_IMAGE_ASPECT_COLOR_BIT,0,{.color={{0,0,0,1}}}};
         VkClearRect rect={{{0,0},g_ext},0,1};
         vkCmdClearAttachments(g_cmd,1,&black,1,&rect);
     }
-    if (img && g_ov_box[0] < g_ov_box[2]) quad(Q_TEX_OVER, TGT_SWAP, 15, g_ov.view, g_samp_lin, W, H, ov, NULL, NULL, NULL);
+    if (img && g_ov_box[0] < g_ov_box[2]) {
+        /* the settings panel's strip fills the screen's full height at its left edge; the rest stays in the middle */
+        float left = (float)overlay_left_panel();
+        if (left > 0.0f) {
+            float strip = left * H / (float)OVERLAY_H, lu = left / (float)OVERLAY_W;
+            float a[4] = {0.0f, 0.0f, strip, H}, auv[4] = {0.0f, 0.0f, lu, 1.0f};
+            quad(Q_TEX_OVER, TGT_SWAP, 15, g_ov.view, g_samp_lin, W, H, a, auv, NULL, NULL);
+            float rest = ov[0] + lu * (ov[2] - ov[0]);
+            if (rest < strip) rest = strip;
+            if (left < (float)OVERLAY_W && rest < ov[2]) {
+                float b[4] = {rest, ov[1], ov[2], ov[3]}, buv[4] = {(rest - ov[0]) / (ov[2] - ov[0]), 0.0f, 1.0f, 1.0f};
+                quad(Q_TEX_OVER, TGT_SWAP, 15, g_ov.view, g_samp_lin, W, H, b, buv, NULL, NULL);
+            }
+        } else
+            quad(Q_TEX_OVER, TGT_SWAP, 15, g_ov.view, g_samp_lin, W, H, ov, NULL, NULL, NULL);
+    }
 #ifdef SR_VK_TOUCH
     for (int i = 0; i < nt; i++) {
         float px[4] = {ts[i].cx - ts[i].r, ts[i].cy - ts[i].r, ts[i].cx + ts[i].r, ts[i].cy + ts[i].r};

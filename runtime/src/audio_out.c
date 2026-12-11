@@ -10,6 +10,8 @@
 #include "runtime.h"
 #include "settings.h"
 
+int boost_sfx_mix(int16_t* lr, unsigned frames, float volume);  /* boost_sfx.c: 1 = something was added */
+
 /* ---- Super Sonic's held boost, "like Need for Speed nitrous" (the user, 2026-11-20): with the speed view's
  * strength b (0..1, boost_hold_audio), the whole mix is muffled (a low-pass that closes from 16 kHz to about
  * 1.5 kHz) and driven into a soft clip whose drive rises with b squared, so the grit builds slowly and then
@@ -77,6 +79,16 @@ static void wav_header(FILE* f, uint32_t data_bytes) {
 /* the AI DMA played a block: the host output takes the frames from the mixer instead (audio_frame) */
 void audio_submit(uint32_t addr, uint32_t bytes) { (void)addr; (void)bytes; }
 
+/* The player's volumes (settings, 0..100 each; F1 > Audio). Only the host's sound changes: nothing here reaches
+ * the game's memory, so every player of an online race keeps their own. */
+static float vol01(int v) { return v <= 0 ? 0.0f : v >= 100 ? 1.0f : (float)v * (float)v / 10000.0f; }  /* squared: an even-sounding slider */
+void audio_volumes(float* g) {
+    float master = vol01(g_settings.vol_master);
+    g[0] = master * vol01(g_settings.vol_effects);
+    g[1] = master * vol01(g_settings.vol_music);
+    g[2] = master * vol01(g_settings.vol_voices);
+}
+
 /* one mixed AX frame, 32 kHz stereo (left, right) */
 void audio_frame(const int16_t* lr, unsigned frames) {
     static int16_t nos_buf[2 * 2048];
@@ -85,6 +97,14 @@ void audio_frame(const int16_t* lr, unsigned frames) {
         memcpy(nos_buf, lr, frames * 4u);
         nos_process(nos_buf, frames, b);
         lr = nos_buf;
+    }
+    if (frames <= 2048) {  /* the custom boost sound (boost_sfx.c), mixed on top */
+        static int16_t fx_buf[2 * 2048];
+        if (lr != fx_buf) memcpy(fx_buf, lr, frames * 4u);
+        static int solo = -1;  /* SR_BOOSTSFX_SOLO=1 (tests): only the custom boost sound reaches the output and SR_WAVOUT */
+        if (solo < 0) solo = getenv("SR_BOOSTSFX_SOLO") != NULL;
+        if (solo) memset(fx_buf, 0, frames * 4u);
+        if (boost_sfx_mix(fx_buf, frames, vol01(g_settings.vol_master) * vol01(g_settings.vol_boost)) || solo) lr = fx_buf;
     }
     platform_audio_push(lr, frames);
     if (!g_wav_init) {

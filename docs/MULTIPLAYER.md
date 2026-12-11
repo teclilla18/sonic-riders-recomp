@@ -49,6 +49,8 @@ Press **Start** on a controller to send your draft. On Switch and Switch 2, use 
 
 **Keyboard** on PC and Switch has a QWERTY layout, a **Caps** toggle, with **Y** for Space and **X** for Backspace on the controller. **Quick chat** sends phrases such as “Good luck!” and “Nice trick!” with one selection.
 
+During play, the latest message appears at the middle left for seven seconds. Longer messages wrap within the preview. Open **Room chat** to read earlier messages.
+
 On Windows, change the **Room chat** key in the launcher's **Controls** page. You can also set `key.CHAT=F8` in `saves/controls.ini` before opening the game. Use `key.CHAT=none` to disable the shortcut.
 
 ### Rules in an online race

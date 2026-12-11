@@ -726,13 +726,13 @@ void lv_super_spin_turn(uint32_t racer) {
     if (getenv("SR_BOOSTLOG")) rt_log("[spin] Super Sonic turn: fuel %u -> %u", air, (uint32_t)now);
 }
 
-/* Charge jump (also part of the option): holding A to charge a jump keeps the racer's speed for 0.75 s before
+/* Charge jump (also part of the option): holding A to charge a jump keeps the racer's speed for 0.45 s before
  * the game's slowdown starts. fn_1_6D5D4 (racer r30), while racer +0xA28 bit 0x1000 (charging) is set, counts
  * the charge t at racer +0x9F4 (+1 per step, at most 50) and each step takes 0.009259 x (t/50)^2 (up to 2 km/h)
  * off the speed (+0xAAC), down to 80 km/h, with the acceleration (+0xAA8) at 0. Here the slowdown's t/50 is
- * replaced by the same curve 0.75 s later; the jump's own charge (+0x9F4) is untouched. Counted in 60ths of a
+ * replaced by the same curve 0.45 s later; the jump's own charge (+0x9F4) is untouched. Counted in 60ths of a
  * second (the game's frame advance), so 30 fps mode holds as long. */
-#define JUMP_HOLD_60THS 45
+#define JUMP_HOLD_60THS 27  /* 0.45 s (user, 2026-12-09; it was 0.75 s up to v0.13.5) */
 #define GAME_FRAME_ADV  0x8021B8D4u  /* u32, as frame_pacing.c */
 static uint32_t g_jump_held[8];
 
@@ -741,6 +741,11 @@ void jump_charge_step(uint32_t racer) {  /* every call of fn_1_6D5D4, so the cou
     if (i < 0) return;
     if (ld32(racer + 0xA28u) & 0x1000u) g_jump_held[i] += ld32(GAME_FRAME_ADV);
     else g_jump_held[i] = 0;
+    static int logging = -1;
+    if (logging < 0) logging = getenv("SR_JUMPLOG") != NULL;
+    if (logging && i == 0 && g_jump_held[0])
+        rt_log("[jump] charge held %u/60 s, %.1f km/h, charge t %d", g_jump_held[0], (double)ldf32(racer + 0xAACu) * 216.0,
+               (int)(int16_t)ld16(racer + 0x9F4u));
 }
 
 double jump_charge_scale(uint32_t racer, double orig) {  /* t/50 for the slowdown */
@@ -756,7 +761,7 @@ double jump_charge_scale(uint32_t racer, double orig) {  /* t/50 for the slowdow
 
 /* Starting a charge also ends a boost (+0xA28 bit 0x400 cleared), and a racer above its top speed (+0xAB4) is
  * then eased back down by the game's general decay (fn at 818159F4.., racer r24: speed -= c + k x over^2,
- * stored at 81815ABC). During the same 0.75 s of a charge that decay waits too, so a jump charged right after a
+ * stored at 81815ABC). During the same 0.45 s of a charge that decay waits too, so a jump charged right after a
  * boost keeps the boost speed for that time. */
 int jump_charge_grace(uint32_t racer) {
     int i = racer_index(racer);

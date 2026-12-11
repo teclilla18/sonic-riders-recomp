@@ -113,6 +113,8 @@ static uint32_t parse_value(const Field* f, const char* v, char op, int* ok) {
     return (uint32_t)x;
 }
 
+uint32_t shadow_shoes_gear_record(void);
+
 static int gear_index(const char* name) {
     char* end;
     long n = strtol(name, &end, 10);
@@ -126,7 +128,8 @@ static void data_entry(const char* mod, const char* section, const char* key, co
     if (!strncmp(section, "gear.", 5) || !strncmp(section, "Gear.", 5)) {
         /* [gear.*] (or [gear.all]): every gear */
         int all = !strcmp(section + 5, "*") || ieq(section + 5, "all");
-        int g = all ? 0 : gear_index(section + 5);
+        const uint32_t shadow_record = ieq(section + 5, "Shadow's Shoes") ? shadow_shoes_gear_record() : 0;
+        int g = all || shadow_record ? 0 : gear_index(section + 5);
         if (g < 0) { rt_log("[mods] %s: unknown gear \"%s\"", mod, section + 5); return; }
         const Field* f = NULL;
         uint32_t off = 0;
@@ -144,8 +147,12 @@ static void data_entry(const char* mod, const char* section, const char* key, co
         if (!ok) { rt_log("[mods] %s: [%s] %s: \"%s\" is not a number (or km/h on a field that is not a speed)", mod, section, key, val); return; }
         uint8_t size = f->type == 'b' || f->type == 's' ? 1 : 4;
         char kind = f->type == 'f' || f->type == 'k' ? 'f' : 'i';
-        for (int i = all ? 0 : g; i <= (all ? 40 : g); i++)
-            add_poke(GAME_GEAR_TABLE + (uint32_t)i * 0x1D0 + off + f->off, size, v, op, kind);
+        if (shadow_record) {
+            add_poke(shadow_record + off + f->off, size, v, op, kind);
+        } else {
+            for (int i = all ? 0 : g; i <= (all ? 40 : g); i++)
+                add_poke(GAME_GEAR_TABLE + (uint32_t)i * 0x1D0 + off + f->off, size, v, op, kind);
+        }
         return;
     }
     if (ieq(section, "memory")) {  /* ADDRESS = VALUE in hex; 2, 4 or 8 digits: byte, halfword, word */

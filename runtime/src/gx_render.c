@@ -117,9 +117,21 @@ int gx_take_display_copy(int limit) {
 static uint32_t g_nanch;  /* 2D draws of this frame remembered for wide_anchor */
 /* Player Entry's 3D models in a wide mode (#35, pe_models_frame): this frame's perspective draws and where they are */
 static int g_pe_models;
-typedef struct { uint32_t cmd, n; float x, y; } PeDraw;
+typedef struct { uint32_t cmd, n; float x; unsigned panel; } PeDraw;
+
 static PeDraw* g_pe;
 static uint32_t g_npe, g_cap_pe;
+static void pe_add(uint32_t cmd, uint32_t weight, float x, unsigned panel) {
+    g_pe = grow(g_pe, &g_cap_pe, g_npe + 1, sizeof *g_pe);
+    g_pe[g_npe++] = (PeDraw){cmd, weight, x, panel};
+}
+
+static int air_shoes_card_panel(void) {
+    unsigned entry = g_gx.xf_reg[GX_XR_ENTRY_PREVIEW];
+    if (!(entry & GX_ENTRY_PREVIEW_AIR_SHOES)) return -1;
+    unsigned seat = (entry & ~GX_ENTRY_PREVIEW_AIR_SHOES) >> GX_ENTRY_PREVIEW_SEAT_SHIFT;
+    return seat >= 1 && seat <= 4 ? (int)seat - 1 : -1;
+}
 static GxFrame* frame(void) {
     if (!g_frame) {
         uint64_t t = rt_ticks();
@@ -794,22 +806,55 @@ static void wide_anchor(GxFrame* f, uint32_t v0, uint32_t count) {
      * At the edges the letters left of the dead zone went left and the others right, tearing subtitles
      * and dialog lines apart; the whole run of letters is anchored by the middle of the line instead */
     if ((fl & GX_WIDE_HUD_EDGES) && code != GX_ANCHOR_STRETCH) {
-        static struct { GxFrame* f; unsigned long long frame; uint32_t v0, vend; float lo, hi, y0, y1; } run;
+        /* A paragraph: the next line of a left-aligned block starts right after the last one, at the same left
+         * edge, on another row. Its lines are anchored together by the middle of the whole block: alone, a short
+         * last line ("the track.", "OK?" in the pause menu's Retry question, #53) lay left of the dead zone and
+         * went to the screen's left edge, out of its box. */
+        static struct { GxFrame* f; unsigned long long frame; uint32_t v0, vend, pv0; float lo, hi, y0, y1, start, plo, phi; } run;
         float h = yhi - ylo, gap = lo - run.hi;
         int narrow = hi - lo < ANCHOR_LETTER_W && h > 0.0f;
-        if (narrow && run.f == f && run.frame == g_frames && run.vend == v0 && fabsf(ylo - run.y0) < 0.25f * h &&
-            fabsf(yhi - run.y1) < 0.25f * h && gap > -0.02f && gap < ANCHOR_LETTER_GAP) {
+        int follows = narrow && run.f == f && run.frame == g_frames && run.vend == v0;
+        int in_text = 0;
+        if (follows && fabsf(ylo - run.y0) < 0.25f * h && fabsf(yhi - run.y1) < 0.25f * h && gap > -0.02f &&
+            gap < ANCHOR_LETTER_GAP) {
+            in_text = 1;
             if (lo < run.lo) run.lo = lo;
             if (hi > run.hi) run.hi = hi;
+            if (hi > run.phi) run.phi = hi;
             run.vend = v0 + count;
-            float mid = 0.5f * (run.lo + run.hi);
+            float mid = 0.5f * (run.plo + run.phi);
             code = mid < -ANCHOR_DEAD_ZONE ? GX_ANCHOR_LEFT : mid > ANCHOR_DEAD_ZONE ? GX_ANCHOR_RIGHT : GX_ANCHOR_MIDDLE;
-            for (uint32_t i = run.v0; i < v0; i++) f->verts[i].nrm[3] = (float)code;
-        } else if (narrow) {
-            run.f = f; run.frame = g_frames; run.v0 = v0; run.vend = v0 + count;
+            for (uint32_t i = run.pv0; i < v0; i++) f->verts[i].nrm[3] = (float)code;
+        } else if (follows && fabsf(lo - run.start) < 0.03f && fabsf(ylo - run.y0) >= 0.5f * h &&
+                   fabsf(h - (run.y1 - run.y0)) < 0.25f * h) {
+            in_text = 1;
+            run.v0 = v0; run.vend = v0 + count;  /* the paragraph's next line */
             run.lo = lo; run.hi = hi; run.y0 = ylo; run.y1 = yhi;
+            if (hi > run.phi) run.phi = hi;
+            float mid = 0.5f * (run.plo + run.phi);
+            code = mid < -ANCHOR_DEAD_ZONE ? GX_ANCHOR_LEFT : mid > ANCHOR_DEAD_ZONE ? GX_ANCHOR_RIGHT : GX_ANCHOR_MIDDLE;
+            for (uint32_t i = run.pv0; i < v0; i++) f->verts[i].nrm[3] = (float)code;
+        } else if (narrow) {
+            run.f = f; run.frame = g_frames; run.v0 = run.pv0 = v0; run.vend = v0 + count;
+            run.lo = run.start = run.plo = lo; run.hi = run.phi = hi; run.y0 = ylo; run.y1 = yhi;
         } else
             run.f = NULL;
+        /* A strip: a piece drawn right after another at the same height, edge to edge (the pause box's header and
+         * its slanted corner, #53: the corner alone lay just right of the dead zone and flew to the screen's
+         * right edge). The pieces are anchored together by the middle of the whole strip. */
+        static struct { GxFrame* f; unsigned long long frame; uint32_t v0, vend; float lo, hi, y0, y1; } strip;
+        if (!in_text && strip.f == f && strip.frame == g_frames && strip.vend == v0 && fabsf(ylo - strip.y0) < 0.005f &&
+            fabsf(yhi - strip.y1) < 0.005f && (fabsf(lo - strip.hi) < 0.01f || fabsf(hi - strip.lo) < 0.01f)) {
+            if (lo < strip.lo) strip.lo = lo;
+            if (hi > strip.hi) strip.hi = hi;
+            strip.vend = v0 + count;
+            float mid = 0.5f * (strip.lo + strip.hi);
+            code = mid < -ANCHOR_DEAD_ZONE ? GX_ANCHOR_LEFT : mid > ANCHOR_DEAD_ZONE ? GX_ANCHOR_RIGHT : GX_ANCHOR_MIDDLE;
+            for (uint32_t i = strip.v0; i < v0; i++) f->verts[i].nrm[3] = (float)code;
+        } else {
+            strip.f = f; strip.frame = g_frames; strip.v0 = v0; strip.vend = v0 + count;
+            strip.lo = lo; strip.hi = hi; strip.y0 = ylo; strip.y1 = yhi;
+        }
     }
     Anchored* me = &g_anch[g_nanch++];
     if (anchor_log())
@@ -880,8 +925,8 @@ static void pe_record(uint32_t cmd, const GxVertex* v, uint32_t count) {
         if (n) { x = sx / (float)n; y = sy / (float)n; }
     }
     if (xs < 0.0f) x = -x;  /* a mirrored viewport */
-    g_pe = grow(g_pe, &g_cap_pe, g_npe + 1, sizeof *g_pe);
-    g_pe[g_npe++] = (PeDraw){cmd, count, x, y};
+    int panel = air_shoes_card_panel();
+    pe_add(cmd, count, x, panel >= 0 ? (unsigned)panel : (unsigned)((x > 0.0f) | (y < 0.0f) << 1));
 }
 /* The skinned array preserves the original GNO position indices. Match its
  * original list by the unskinned TEX0 array, which both lists share. Rigid
@@ -1147,7 +1192,7 @@ static void aura_mix(float out[3], const float a[3], const float b[3], float t) 
     for (int i = 0; i < 3; i++) out[i] = a[i] + (b[i] - a[i]) * t;
 }
 
-static void aura_submit(GxFrame* f, const uint32_t* transform, uint32_t first, int texture) {
+static void aura_submit(GxFrame* f, const uint32_t* transform, uint32_t first, int texture, int opaque) {
     /* Keep the guest viewport and depth. Restore the draw state after the effect. */
     uint32_t saved_bp[256], saved_xfr[128], saved_matrix[12];
     memcpy(saved_bp, g_gx.bp, sizeof saved_bp);
@@ -1174,6 +1219,10 @@ static void aura_submit(GxFrame* f, const uint32_t* transform, uint32_t first, i
         g_gx.bp[0xC0] = (1 << 19) | 0xF8AF;        /* texture RGB x vertex RGB */
         g_gx.bp[0xC1] = (1 << 19) | 0xF2F0;        /* texture alpha x vertex alpha */
     }
+    if (opaque) {
+        g_gx.bp[0x40] |= 1 << 4;  /* write depth for the textured mesh */
+        g_gx.bp[0x41] = (1 << 3) | (1 << 4);
+    }
     g_gx.xfm_dirty |= 1;
     g_gx.regs_dirty = 1;
     push_state();
@@ -1183,6 +1232,11 @@ static void aura_submit(GxFrame* f, const uint32_t* transform, uint32_t first, i
     draw->b = f->nidx - first;
     for (int i = 0; i < 8; ++i) draw->tex[i] = -1;
     draw->tex[0] = texture;
+    if (opaque || texture == -2) {
+        int panel = air_shoes_card_panel();
+        if (g_pe_models && panel >= 0) pe_add((uint32_t)(draw - f->cmds), 0, 0.0f, (unsigned)panel);
+        if (texture == -2) draw->tex[0] = -1;
+    }
     memcpy(g_gx.bp, saved_bp, sizeof saved_bp);
     memcpy(g_gx.xf_reg, saved_xfr, sizeof saved_xfr);
     memcpy(g_gx.xf_mem, saved_matrix, sizeof saved_matrix);
@@ -1192,6 +1246,128 @@ static void aura_submit(GxFrame* f, const uint32_t* transform, uint32_t first, i
 }
 
 unsigned long long gx_frames_presented(void);
+
+/* small = the low flames while he simply skates (user, 2026-12-10); full size while boosting */
+static void draw_air_jets(const uint32_t* transform, unsigned side, int small) {
+    const float (*jets)[3] = gear_air_jets(side);
+    if (!jets) return;
+    GxFrame* f = frame();
+    enum { VERTICES = 5 * 2 * 4, INDICES = 5 * 2 * 6 };
+    if (f->nverts + VERTICES > f->cap_verts) gx_decode_sync();
+    f->verts = grow(f->verts, &f->cap_verts, f->nverts + VERTICES, sizeof *f->verts);
+    f->idx = grow(f->idx, &f->cap_idx, f->nidx + INDICES, sizeof *f->idx);
+    uint32_t first = f->nidx;
+    AuraCtx context = {{0}, {1, 1, 1}, 1, f};
+    const float size = small ? 0.42f : 1.0f, glow = small ? 0.55f : 0.7f;
+    const float pulse = size * ((small ? 0.80f : 0.88f) + (small ? 0.20f : 0.12f) *
+                                sinf((float)(gx_frames_presented() % 32) * (small ? 1.1f : 0.7f) + (float)side));
+    const float core[3] = {0.78f, 0.90f, 1.0f}, tail[3] = {1.0f, 0.44f, 0.13f};
+    for (int jet = 0; jet < 5; ++jet)
+        for (int plane = 0; plane < 2; ++plane) {
+            uint32_t first_vertex = f->nverts;
+            for (int v = 0; v < 4; ++v) {
+                float point[3];
+                memcpy(point, jets[jet], sizeof point);
+                float width = (v == 0 || v == 3 ? -1.0f : 1.0f) * (v < 2 ? 0.022f : 0.052f) * (small ? 0.7f : 1.0f);
+                point[plane * 2] += width;
+                if (v >= 2) {
+                    point[1] -= 0.20f * pulse;
+                    point[2] -= 0.25f * pulse;
+                }
+                point[2] *= AURA_FWD; /* aura_put maps its own forward convention back to model Z */
+                aura_put(&context, point, v < 2 ? core : tail, v < 2 ? glow : 0.0f);
+            }
+            aura_quad(&context, first_vertex);
+        }
+    aura_submit(f, transform, first, -1, 0);
+}
+
+/* SR_AIR_SHOE_DIAG markers use view-space coordinates, like the
+ * native palette, and enter the same card projection queue as footwear. */
+static void draw_air_joint_marker(const uint32_t* transform, unsigned mode) {
+    GxFrame* f = frame();
+    enum { VERTS = 12 };
+    if (f->nverts + VERTS > f->cap_verts) gx_decode_sync();
+    f->verts = grow(f->verts, &f->cap_verts, f->nverts + VERTS, sizeof *f->verts);
+    f->idx = grow(f->idx, &f->cap_idx, f->nidx + 18, sizeof *f->idx);
+    uint32_t first = f->nidx;
+    const float color[4][3] = {{1,0.13f,0.08f}, {0.15f,1,0.22f}, {0.1f,0.7f,1}, {1,0.8f,0.1f}};
+    AuraCtx context = {{0}, {1,1,1}, 1, f};
+    for (int plane = 0; plane < 3; ++plane) {
+        uint32_t v = f->nverts;
+        for (int corner = 0; corner < 4; ++corner) {
+            float p[3] = {0};
+            p[plane] = corner == 0 || corner == 3 ? -0.044f : 0.044f;
+            p[(plane + 1) % 3] = corner < 2 ? -0.008f : 0.008f;
+            aura_put(&context, p, color[mode & 3u], 0.95f);
+        }
+        aura_quad(&context, v);
+    }
+    aura_submit(f, transform, first, -2, 0);
+}
+
+/* bend: the shin's placement of the shoe's space relative to the foot's (rr_anim.c fit_air_shoes). The shoe is
+ * fixed to the foot; its cuff and tongue (the upper part) follow the shin, blended over the ankle, so a leaning
+ * shin stays inside the cuff (stage intro, user 2026-12-10). */
+void gx_draw_air_shoe(const uint32_t* transform, unsigned mode, const uint32_t* bend) {
+    if (mode & 8u) { draw_air_joint_marker(transform, mode); return; }
+    const unsigned side = mode & 1u;
+    static int texture = -1;
+    const ShoesAura* shoes = gear_air_shoes();
+    if (!shoes || side >= 2) return;
+    const ShoesAura* mesh = &shoes[side];
+    if (texture < 0) texture = gx_texture_from_rgba(mesh->width, mesh->height, mesh->rgba);
+    if (texture < 0) return;
+    GxFrame* f = frame();
+    if (f->nverts + mesh->count > f->cap_verts) gx_decode_sync();
+    f->verts = grow(f->verts, &f->cap_verts, f->nverts + mesh->count, sizeof *f->verts);
+    f->idx = grow(f->idx, &f->cap_idx, f->nidx + mesh->count, sizeof *f->idx);
+    uint32_t first = f->nidx;
+    float camera[12], shin[12];
+    memcpy(camera, transform, sizeof camera);
+    static float low[2], high[2];
+    static int measured[2];
+    if (!measured[side]) {
+        measured[side] = 1;
+        low[side] = 1e9f; high[side] = -1e9f;
+        for (uint32_t i = 0; i < mesh->count; ++i) {
+            float y = mesh->vertices[i].pos[1];
+            if (y < low[side]) low[side] = y;
+            if (y > high[side]) high[side] = y;
+        }
+    }
+    if (bend) memcpy(shin, bend, sizeof shin);
+    const float y0 = low[side] + 0.50f * (high[side] - low[side]), y1 = low[side] + 0.74f * (high[side] - low[side]);
+    for (uint32_t i = 0; i < mesh->count; ++i) {
+        const ShoesAuraVertex* point = &mesh->vertices[i];
+        f->idx[f->nidx++] = f->nverts;
+        GxVertex* vertex = &f->verts[f->nverts++];
+        memset(vertex, 0, sizeof *vertex);
+        memcpy(vertex->pos, point->pos, sizeof point->pos);
+        if (bend && point->pos[1] > y0) {
+            float w = point->pos[1] >= y1 ? 1.0f : (point->pos[1] - y0) / (y1 - y0);
+            w = w * w * (3.0f - 2.0f * w);
+            for (int r = 0; r < 3; ++r) {
+                float moved = shin[r * 4] * point->pos[0] + shin[r * 4 + 1] * point->pos[1] + shin[r * 4 + 2] * point->pos[2] + shin[r * 4 + 3];
+                vertex->pos[r] += (moved - point->pos[r]) * w;
+            }
+        }
+        memcpy(vertex->tex[0], point->uv, sizeof point->uv);
+        float normal[3] = {0};
+        for (int r = 0; r < 3; ++r)
+            for (int c = 0; c < 3; ++c)
+                normal[r] += camera[r * 4 + c] * point->normal[c];
+        float length = sqrtf(normal[0]*normal[0] + normal[1]*normal[1] + normal[2]*normal[2]);
+        float facing = length > 1e-5f ? (0.25f*normal[0] + 0.62f*normal[1] + 0.74f*normal[2]) / length : 0;
+        float illumination = 0.55f + 0.41f * fmaxf(facing, 0.0f);
+        for (int c = 0; c < 3; ++c) vertex->col[0][c] = illumination;
+        vertex->col[0][3] = 1.0f;
+    }
+    aura_submit(f, transform, first, texture, 1);
+    if (mode & 2u) draw_air_jets(transform, side, 0);
+    else if (mode & 4u) draw_air_jets(transform, side, 1);
+}
+
 /* The supplied boost shell, animated: two layers of the same shell shimmer out of phase, ripples run from the
  * nose to the tail, the brightness flickers, and a new boost opens with a short burst. step = game steps. */
 typedef struct {
@@ -1281,19 +1457,35 @@ static int draw_shoes_aura(const uint32_t* transform, uint32_t step, int gold) {
             vertex->col[0][3] = a < 0.0f ? 0.0f : a > 1.0f ? 1.0f : a;
         }
     }
-    aura_submit(f, transform, first, texture);
+    aura_submit(f, transform, first, texture, 0);
     return 1;
 }
 
-void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer, int gold) {
-    if (g_gx.xf_reg[0x26] != 0 || racer >= 8) return;
-    if (draw_shoes_aura(transform, step, gold)) return;
+#include "gx_boost_fx.h"
+
+/* flags: bits 0-2 the effect profile (0 Sonic's Shoes, 1 Super Shadow, 2 Shadow's Shoes, 3 Super Sonic), bit 3 = the
+ * boost has ended (the shared effect fades out; the older auras draw nothing then, except the Air Shoes' release) */
+void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer, int gold, unsigned flags) {
+    if (g_gx.xf_reg[0x26] != 0 || racer >= 8 || (unsigned)gold >= 4) return;
+    const int ended = (flags & 8u) != 0 || gold == 3;
+    if (boost_fx_draw(transform, step, racer, flags & 7u, !ended)) return;
+    if ((flags & 8u) && gold != 3) return;
+    const int releasing = gold == 3;
+    const int shadow_shoes = gold >= 2;
+    static uint32_t shadow_boost_step[8];
+    if (gold == 2) shadow_boost_step[racer] = step;
+    uint32_t release_age = step - shadow_boost_step[racer];
+    if (releasing && (!shadow_boost_step[racer] || release_age >= 10)) return;
+    if (shadow_shoes) gold = 2;
+    if (!shadow_shoes && draw_shoes_aura(transform, step, gold)) return;
     enum { FLOWS = 30, FLOW_SEG = 14, BOW_RINGS = 6, BOW_SIDES = 24, GLOW_RINGS = 14, GLOW_SIDES = 24 };
-    const int sparks = gold ? 12 : 4;
-    const float FLOW_LEN = 2.3f, BOW_S = 0.22f;
-    static const float palettes[2][4][3] = {
+    const int sparks = shadow_shoes ? 18 : gold ? 12 : 4;
+    const float FLOW_LEN = shadow_shoes ? 2.9f : 2.3f, BOW_S = 0.22f;
+    static const float palettes[3][4][3] = {
         {{0.42f, 0.92f, 1.00f}, {0.14f, 0.40f, 1.00f}, {0.62f, 0.86f, 1.00f}, {0.52f, 0.40f, 0.95f}},
         {{1.00f, 0.76f, 0.28f}, {0.95f, 0.38f, 0.09f}, {1.00f, 0.92f, 0.64f}, {1.00f, 0.57f, 0.24f}},
+        /* Warm particle body, blue electrical accents from the supplied boost study. */
+        {{0.90f, 0.49f, 0.28f}, {0.68f, 0.14f, 0.06f}, {1.00f, 0.83f, 0.62f}, {0.42f, 0.76f, 1.00f}},
     };
     const float (*color)[3] = palettes[gold];
     const float* edge = color[0], *tail = color[1], *core = color[2], *spark = color[3];
@@ -1308,6 +1500,7 @@ void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer
     float m[12];
     memcpy(m, transform, sizeof m);
     AuraCtx a = {{0, 0, 0}, {1, 1, 1}, gold ? 0.38f : 0.6f, f};
+    if (releasing) a.gain *= 1.0f - release_age / 10.0f;
     {
         /* Take on the scene's light: the ambient and first light colour of the racer just drawn (RGBA8) give the
          * effect their hue (half strength) and dim it where the stage is dark. */
@@ -1493,7 +1686,7 @@ void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer
         aura_quad(&a, v);
     }
 
-    aura_submit(f, transform, first, -1);
+    aura_submit(f, transform, first, -1, 0);
 }
 
 /* BP 0x52: copy the EFB (or a part) to an XFB or a texture, optionally clearing it */
@@ -1706,7 +1899,7 @@ static void pe_models_frame(GxFrame* f) {
      * vertex-weighted average of its draws */
     double sx[4] = {0}, sn[4] = {0};
     for (uint32_t i = 0; i < g_npe; i++) {
-        int g = (g_pe[i].x > 0.0f) | (g_pe[i].y < 0.0f) << 1;
+        unsigned g = g_pe[i].panel;
         sx[g] += (double)g_pe[i].x * g_pe[i].n;
         sn[g] += g_pe[i].n;
     }
@@ -1728,7 +1921,7 @@ static void pe_models_frame(GxFrame* f) {
         int want = cu;
         while (di < g_npe && g_pe[di].cmd < i) di++;
         if (di < g_npe && g_pe[di].cmd == i && cu >= 0) {
-            int g = (g_pe[di].x > 0.0f) | (g_pe[di].y < 0.0f) << 1;
+            int g = (int)g_pe[di].panel;
             unsigned j = 0;
             while (j < nc && !(cache[j].src == (uint32_t)cu && cache[j].g == g)) j++;
             if (j < nc) want = (int)cache[j].dst;

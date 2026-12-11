@@ -174,9 +174,15 @@ static int finger_slot(SDL_FingerID id, int make) {
     return -1;
 }
 
+static int g_touch_w = 1, g_touch_h = 1;  /* the window, for overlay_from_screen */
 static void to_overlay(float x, float y, float* ox, float* oy) {
+    /* the same placement as render_vk.c draws: the settings panel's strip over the screen's full height at the left
+     * edge, the rest of the picture in its 16:9 rectangle */
+    float left = (float)overlay_left_panel(), strip = (float)OVERLAY_H / (float)(g_touch_h > 0 ? g_touch_h : 1);
+    if (left > 0.0f && x * strip < left) { *ox = x * strip; *oy = y * strip; return; }
     *ox = (x - g_ov[0]) / (g_ov[2] - g_ov[0]) * OVERLAY_W;
     *oy = (y - g_ov[1]) / (g_ov[3] - g_ov[1]) * OVERLAY_H;
+    if (left > 0.0f && *ox < left) *ox = left;
 }
 
 void touch_set_overlay_rect(float x0, float y0, float x1, float y1) {
@@ -185,6 +191,7 @@ void touch_set_overlay_rect(float x0, float y0, float x1, float y1) {
 
 void touch_event(const SDL_Event* e, int win_w, int win_h) {
     if (win_w <= 0 || win_h <= 0) return;
+    g_touch_w = win_w; g_touch_h = win_h;
     layout(win_w, win_h);
     if (e->type == SDL_CONTROLLERBUTTONDOWN || (e->type == SDL_CONTROLLERAXISMOTION && abs(e->caxis.value) > 16000)) {
         if (g_visible) rt_log("[touch] a controller is in use: touch controls hidden until the screen is touched");
@@ -211,7 +218,7 @@ void touch_event(const SDL_Event* e, int win_w, int win_h) {
         if (c == C_MENU) {
             g_f[s].role = 3;
             overlay_menu_toggle();
-        } else if (overlay_menu_open()) {
+        } else if (overlay_menu_open() || overlay_covers_screen()) {  /* the menu, or the start-up tip (a tap closes it) */
             g_f[s].role = 2;
             overlay_pointer(ox, oy, 1);
         } else if (c >= 0) {

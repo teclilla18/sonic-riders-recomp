@@ -49,6 +49,9 @@ HOME_OK = re.compile(r"(?i)(users[\\/](?:<[^>]+>|(?:you|name|username|me|public)
 # maintainer's own art (not from the game), exactly these files with exactly this content. A new or changed
 # picture is refused until its SHA-1 is put here. The temporary art notices are also listed by exact hash.
 OWN_ART = {
+    "docs/images/v0.14.0/shadow-the-hedgehog.jpg": "6152ad3eeff668721812ff3b4ac252efe2b89cae",  # v0.14.0 hero and strip made from the maintainer's own screenshots (2026-12-10), supplied for the release page
+    "docs/images/v0.14.0/shoes-and-boosts.jpg": "3393bc4616e7ae1c09d573234418f93dd0aab848",  # v0.14.0 picture row made from the maintainer's own gameplay screenshots
+    "docs/images/v0.14.0/menu-and-music.jpg": "c326e00cccaba7a25662d307a1f6d954a7a877b7",  # v0.14.0: the maintainer's screenshots of the new menu and the launcher's Custom Music page (song name replaced by a neutral one)
     "docs/images/v0.13.5/super-shadow-toggle.jpg": "5ff73c078b875a31bf2876631c7ccbc6c09f7e30",  # Maintainer overlay screenshot (Gameplay tab, Shadow underlined), requested for the v0.13.5 notes 2026-12-07
     "docs/images/v0.13.5/shoes-and-shadow-labeled.jpg": "6e89f5efce94ec7d9128510a04e8a2f062ac649c",  # v0.13.0 collage (maintainer screenshots) with labels, approved for v0.13.5
     "docs/images/v0.13.0/shoes-and-shadow.jpg": "1bc83ae14a7b61495234763f7413852fe4cc6eeb",  # Maintainer's own gameplay screenshots, collage approved for v0.13.0
@@ -135,6 +138,14 @@ PAST_ART = {
 }
 
 
+# One third-party source file is larger than MAX_BYTES: the public-domain FLAC decoder used by the song converter
+# (runtime/src/music_convert.c; github.com/mackron/dr_libs v0.13.5, see runtime/src/third_party/README.md). Only this
+# exact content is let through, and only for the size rule: every other check still runs on it. The user allowed
+# the decoder on 2026-11-20 (then by raising MAX_BYTES to 1 MB on the music branch; this is narrower).
+BIG_SOURCE = {"runtime/src/third_party/dr_flac.h": {"272d110d41977fbda711512da916c91a2094abb9",    # as stored (LF)
+                                                     "025caf9e45afdf6ac8daaeeb7495e6c0520d3db7"}}   # a Windows checkout (CRLF)
+
+
 def check(path, data, past=False):
     if past and hashlib.sha1(data).hexdigest() in PAST_ART.get(path, ()) and (data[:8] == b"\x89PNG\r\n\x1a\n" or data[:3] == b"\xff\xd8\xff") and len(data) <= MAX_BYTES:
         return []
@@ -150,9 +161,9 @@ def check(path, data, past=False):
         if low.endswith(e):
             problems.append("forbidden file type (%s)" % e)
             break
-    if len(data) > MAX_BYTES:
-        problems.append("%d bytes > %d (possible game data)" % (len(data), MAX_BYTES))
     sha = hashlib.sha1(data).hexdigest()
+    if len(data) > MAX_BYTES and sha not in BIG_SOURCE.get(path, ()):
+        problems.append("%d bytes > %d (possible game data)" % (len(data), MAX_BYTES))
     if sha in GAME_SHA1:
         problems.append("this is %s" % GAME_SHA1[sha])
     if b"\0" in data:
