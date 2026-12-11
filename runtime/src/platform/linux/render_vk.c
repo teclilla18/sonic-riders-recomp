@@ -772,6 +772,15 @@ static VkPipeline pipe_build(VkShaderModule vs, VkShaderModule fs, VkPipelineLay
     VkPipelineShaderStageCreateInfo st[2] = {
         {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, NULL, 0, VK_SHADER_STAGE_VERTEX_BIT, vs, "main", NULL},
         {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, NULL, 0, VK_SHADER_STAGE_FRAGMENT_BIT, fs, "main", NULL}};
+#ifdef SR_LINUX_VK
+    /* fragment specialization constant 0 (gx.frag UNIT_SKIP): leave out clamps of values already in [0,1].
+     * SR_NO_UNITCLAMP=1 turns it off. Shaders without the constant ignore it. */
+    static VkBool32 unit_skip = 2;
+    if (unit_skip == 2) unit_skip = !(getenv("SR_NO_UNITCLAMP") && atoi(getenv("SR_NO_UNITCLAMP")));
+    static const VkSpecializationMapEntry unit_entry = {0, 0, sizeof(VkBool32)};
+    VkSpecializationInfo unit_spec = {1, &unit_entry, sizeof(VkBool32), &unit_skip};
+    st[1].pSpecializationInfo = &unit_spec;
+#endif
     VkVertexInputBindingDescription vb = {0, sizeof(GxVertex), VK_VERTEX_INPUT_RATE_VERTEX};
     static const uint32_t offs[10] = {
         offsetof(GxVertex, pos), offsetof(GxVertex, nrm), offsetof(GxVertex, col[0]), offsetof(GxVertex, col[1]),
