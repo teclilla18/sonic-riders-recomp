@@ -158,6 +158,7 @@ volatile unsigned long long g_crash_step_val;
  * guest state; then the previous handler (Android's debuggerd: tombstone) runs. On Android the app
  * folder's crash.txt and sonicriders.log are picked up on the next launch (CrashReport.java). */
 static struct sigaction crash_old[NSIG];
+void (*volatile g_crash_hook)(void);  /* render_vk.c: notes that a fast drawing path was on trial (async-signal-safe) */
 static char crash_buf[16384];
 static int crash_len;
 
@@ -196,6 +197,8 @@ static void crash_signal(int sig, siginfo_t* si, void* uctx) {
     sigaction(sig, &crash_old[sig], NULL);  /* returning re-runs the fault (or abort) into the old handler */
     if (once) return;
     once = 1;
+    void (*hook)(void) = g_crash_hook;
+    if (hook) hook();
     const char* name = sig == SIGSEGV ? "SIGSEGV" : sig == SIGBUS ? "SIGBUS" : sig == SIGILL ? "SIGILL"
                      : sig == SIGFPE ? "SIGFPE" : sig == SIGABRT ? "SIGABRT" : "signal";
     crash_add("[crash] %s (%d) code %d, build %s\n", name, sig, si->si_code, g_build_version);

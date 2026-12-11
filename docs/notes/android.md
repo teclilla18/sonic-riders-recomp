@@ -184,3 +184,31 @@ Legend: **[confirmed]** = verified directly; **[likely]** = strong evidence, not
   libndk_translation crashes in `ExecuteGuest` jumping to a low address (Thumb, ARM mode and emulated TLS all
   crash). A dev-only `--abi x86` build (same 32-bit pointers, no translator) ran both scenes there at 60 fps.
   Use real ARM hardware for armeabi-v7a; the x86 build only checks 32-bit pointer/format issues.
+
+## Weak phones: ARM Mali safe mode, merged draws, low resolutions (#42, #56, #57, #66; 2026-12-11, branch `claude/mali-perf`)
+
+- **Safe mode is five switches** (render_vk.c `g_safe`, `safe_setup`): `dualsrc` (dual-source blending), `push` (push
+  descriptors), `spec` (specialized fragment shaders), `cache` (pipeline cache file), `prewarm` (pipeline thread).
+  A switch in the set = that fast path is off. `SR_VK_SAFE=<list>` sets them by hand (`none` = all fast paths on),
+  `SR_VK_MALI_SAFE=1/0` all / none.
+- **Which switch costs speed** (S23 Ultra, Adreno 740, perf test demo_1p, 1x, 4:3, GPU ms per frame, v0.14.1 code):
+  none off 14.7, all off 17.5, only `spec` off 17.5, only `dualsrc` off 14.2, only `push` off 14.5 [confirmed on
+  the S23]. So the whole cost of safe mode is the ubershader. Not measured on a Mali, where the ubershader should
+  cost far more [likely].
+- **Self-test on ARM Mali** (no variable set): `dualsrc` stays off; the other four are switched on together and
+  written down as proven after 600 race frames (`vk_fast_mode.txt` in the app folder: version, driver version,
+  proven, failed, on trial, one-at-a-time flag, starts that reached a race). A crash on a drawing thread while a
+  trial runs (crash handler hook `g_crash_hook` leaves `vk_fast_mode.crashed`), or three starts that reach a race
+  without finishing the trial, makes the next starts try one path at a time (order spec, cache, prewarm, push); a
+  path that fails alone stays off. `cache` and `prewarm` are proven only by a run that loaded a cache / prewarmed.
+  A new driver version starts over. Tested on the S23 with `SR_VK_MALI_TRIAL=1` and `SR_VK_TRIALCRASH=300`
+  (simulated crash): all four steps behaved as described [confirmed on the S23]; never run on a Mali.
+- **Merged draws**: the game sends one strip or fan per draw (about 4,000 per race frame, about 200 state changes).
+  `execute` now sends consecutive draws with the same state, textures and primitive as one `vkCmdDrawIndexed`
+  (their indices already follow each other). S23: about 2,900 of 4,000 draws merged; GPU 15.2 -> 10.6 ms per frame,
+  presented 54.3 -> 59.9 fps (same build, `SR_VK_NOMERGE=1` vs default); two deterministic captures identical
+  outside the fps counter's box [confirmed on the S23]. With all safe switches on: 17.5 -> 13.2 ms.
+- **Resolutions 0.75x and 0.5x** (`RES_0_75X`, `RES_0_5X`; Picture page on Android; `SR_RES=4/5`). The S23 is not
+  pixel-bound (10.4 / 10.0 ms vs 10.6), so their gain is unmeasured. `settings_weak_gpu` (called from render_vk.c
+  for Mali-T / G3x / G5x, every PowerVR, Adreno 5xx and 610-613): once per install, 1x becomes 0.75x and glow
+  goes off; `perf_auto=1` in settings.ini remembers it. `SR_PERF_AUTO=0/1` never / always.
