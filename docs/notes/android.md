@@ -216,3 +216,13 @@ Legend: **[confirmed]** = verified directly; **[likely]** = strong evidence, not
   pixel-bound (10.4 / 10.0 ms vs 10.6), so their gain is unmeasured. `settings_weak_gpu` (called from render_vk.c
   for Mali-T / G3x / G5x, every PowerVR, Adreno 5xx and 610-613): once per install, 1x becomes 0.75x and glow
   goes off; `perf_auto=1` in settings.ini remembers it. `SR_PERF_AUTO=0/1` never / always.
+- **Known Mali driver faults guarded (2026-12-11, from other projects' workarounds; none seen by us):** viewport and
+  scissor are sent again after every pipeline bind on Mali (lost on drivers before r44p1, Arm erratum 3809538;
+  `SR_VK_REDYN`); depth write is off when the compare is NEVER (driver crash, PPSSPP); a pipeline cache file
+  whose header names another vendor / device / driver UUID is not loaded. Facts for reading tester logs: Mali-G52
+  phones (drivers up to r51) have no push descriptors and mostly no dual-source blending, so the `push` and
+  `dualsrc` switches change nothing there; old Mali drivers create pipelines under one lock (a prewarm thread
+  gives no speed-up). Without push descriptors the frame's descriptor sets are reused per texture combination.
+  Open ideas, by expected gain: a no-discard shader variant where the alpha test cannot fail (the game leaves
+  the alpha test on for 29 of 32 shader keys, which blocks Mali's hidden-surface removal), fewer or cheaper EFB
+  passes (6 per frame, each a load + store of colour and depth), mediump in the specialized shaders.
