@@ -383,8 +383,13 @@ void shadow_skates_prepare(const Cpu* cpu) {
         g_skate_state = 1;
         rt_log("[skates] Super Shadow skate motions ready (player disc)");
     } else {
+        /* not for the whole session: tried again at later calls (a few times), then the board model stays */
+        static int tries;
         clear_skates();
-        rt_log("[skates] Could not load disc motions; using the board model");
+        if (++tries < 8) {
+            g_skate_state = 0;
+            rt_log("[skates] Could not load disc motions (try %d); trying again", tries);
+        } else rt_log("[skates] Could not load disc motions; using the board model");
     }
 }
 
