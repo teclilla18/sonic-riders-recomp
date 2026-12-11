@@ -189,9 +189,21 @@ name tag, map marker and results row comes from the seat list.
   mask beyond; vote messages sized by seats; HELLO/WELCOME carry the seat count; the relay server takes the
   room size from CREATE (2..its own `maxSeats`) and reports its payload budget in WELCOME.
 - Input batches already follow the transport budget (net_budget.h); add tests at 8 seats.
-- Character and gear choice for seats 5-8: the game's Player Entry has 4 cursors, so all seats pick in our own
-  lobby screen and the host writes the picks into racers 0-7 (character +0xBA, gear +0xBB, plus whatever
-  Player Entry derives) before the race starts, identically on every machine (E6).
+- Character and gear choice: **the game's own Player Entry, extended for online** (user, 2026-12-11: no
+  selection or lobby screens of our own; code and texture changes for online mode are fine). Plan:
+  - Shared state: Player Entry keeps one entry per seat in the shared, deterministic game, fed by controller
+    structs 0-7 (seats 5-8 through structs 4-7, E1). Its menu input loops (`cmplwi rX, 4` at `819141EC`,
+    `819236B8`, `81939290`, `81939708`, `81939ABC`, `8193B7E4`) and its per-player work arrays must cover 8 seats;
+    its racer setup already loops all 8 racers (`8193D634`).
+  - Picture: like the race, **each device shows its own seat's panel full screen**, using the game's own
+    1-player Player Entry layout (big character art, gear card, stats); the game's work for the other seats still
+    runs on every device, only their draws are left out (as the one-picture race does today). Other players'
+    progress (choosing / ready) shown as small game-style markers: new textures for 5P-8P labels and seat colours,
+    made in the game's style.
+  - Ready / start: the race starts when every seat is ready, through the game's own "Are you ready?" step.
+  - Research before building (E6): the work-array layout of Player Entry (`fn_1_13D2F0` work +0x38 / +0x40 /
+    +0x48 bytes per player: 4 or 8 wide?), where its 4 panels are laid out and drawn, how it hands picks to the
+    racers (+0xBA character, +0xBB gear), and the textures it uses for "1P"-"4P".
 
 
 ## 7. Phased plan with tests and acceptance
@@ -204,7 +216,7 @@ the next starts. Nothing ships until the user plays it.
 | C0 audit | this note | - | user agrees with the plan |
 | C1a E1b | confirm `fn_80006778` is the only writer of structs 0-3 and write down its field rules (held / pressed / released / repeat / stick) | `SR_RAMSAMPLE` on struct 0 while a script presses each button | a C function that fills a struct identically, checked byte for byte against the game's for struct 0 over a whole race |
 | C1b E3 full | `SR_CAMFOLLOW` (exists) over full races, 2-3 tracks, each racer followed in turn; name the 5 unknown REL words | `SR_RAMHASH` + `SR_RAMDUMPAT` diffs | racers / objects / RNG equal to the finish; every differing range named presentation or simulation |
-| C1c E4/E6 | HUD source per seat; Player Entry, results and Retry with 8 humans (pokes) | PC route + captures | written answers with addresses |
+| C1c E4/E6 | HUD source per seat; Player Entry for 8 seats (work arrays, input loops, panel draw, 1P-4P textures), results and Retry with 8 humans | PC route + captures + RAM samples | written answers with addresses; a mock-up capture of one seat's own panel full screen |
 | C2 logical inputs | `racer_input.c`: seats 5-8 -> structs 4-7, `SR_INPUT 5.-8.`, recording format with seat count, human tests (`boost_hold`, `game_levels`) over 8 structs | offline scripted race: 8 input streams, each racer's input-driven state logged until its own finish; two runs equal RAMHASH | C2 of roadmap 5.4 |
 | C3 seats | `NET_MAX_SEATS`, PROTO 8 (acks/masks/votes by seat count), lobby + relay client arrays from seats, relay server room size; still capped at 4 in release builds | `tools/test_online_protocol.py` + `tests/net_budget_test.c` at 4 and 8 seats; malformed / truncated packets | 2-4 player rooms unchanged (golden replays); 8-seat protocol tests pass |
 | C4 picture | per-device own view for any seat (6.3 A or B), HUD and results by seat map | 8 copies on one PC (`tools/test_online_room.py --players 8`), each capture shows its own racer | C3 of roadmap 5.4: full race, all checksums equal |
