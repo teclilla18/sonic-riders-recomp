@@ -124,6 +124,8 @@ enum { SAFE_DUALSRC = 1, SAFE_PUSH = 2, SAFE_SPEC = 4, SAFE_CACHE = 8, SAFE_PREW
 static unsigned g_safe;
 static unsigned g_tr_good, g_tr_bad, g_tr_try, g_tr_single, g_tr_armed;  /* SAFE_FILE: paths proven, failed, on trial */
 static unsigned g_tr_frames, g_tr_cache_loaded, g_tr_prewarmed;
+static int g_tr_manual;  /* paths chosen by hand in the menu: a driver crash puts the menu back on Safe */
+static char g_safe_status[256];  /* for the menu (render_vk_paths) */
 static int g_pipe_log;
 static int g_merge = 1;  /* SR_VK_NOMERGE=1 (test): one vkCmdDrawIndexed per game draw, as before */
 static unsigned g_fr_merged, g_merged_total;
@@ -163,13 +165,28 @@ static void safe_write(void) {
 extern void (*volatile g_crash_hook)(void);  /* platform_host.c: called first by the crash handler */
 static _Thread_local int t_vk_thread;  /* this thread calls the Vulkan driver (render thread, prewarm thread) */
 static void safe_crash_hook(void) {  /* async-signal-safe: open and close only */
-    if (!g_tr_try || !t_vk_thread) return;  /* a crash in game code says nothing about the driver */
+    if ((!g_tr_try && !g_tr_manual) || !t_vk_thread) return;  /* a crash in game code says nothing about the driver */
     int fd = open(SAFE_CRASH_FILE, O_WRONLY | O_CREAT | O_TRUNC, 0644);
     if (fd >= 0) close(fd);
 }
 #endif
 
+const char* render_vk_paths(void) { return g_safe_status; }
+
+static void safe_setup_inner(void);
 static void safe_setup(void) {
+    safe_setup_inner();
+    char off[64];
+    safe_describe(off, sizeof off, g_safe);
+    if (g_tr_try) {
+        char t[64];
+        safe_describe(t, sizeof t, g_tr_try);
+        snprintf(g_safe_status, sizeof g_safe_status, "%s. Off in this run: %s. Being tested now: %s.", g_props.deviceName, off, t);
+    } else
+        snprintf(g_safe_status, sizeof g_safe_status, "%s. Off in this run: %s.", g_props.deviceName, off);
+}
+
+static void safe_setup_inner(void) {
     char a[64], b[64], c[64];
     const char* list = getenv("SR_VK_SAFE");
     const char* ms = getenv("SR_VK_MALI_SAFE");
@@ -181,6 +198,29 @@ static void safe_setup(void) {
         } else if (atoi(ms)) g_safe = SAFE_ALL;
         safe_describe(a, sizeof a, g_safe);
         rt_log("[vk] safe mode set by %s: fast paths off: %s", list ? "SR_VK_SAFE" : "SR_VK_MALI_SAFE", a);
+        return;
+    }
+    if (g_settings.vk_mode == 2) {  /* by hand (Picture page) */
+        FILE* mf = fopen(SAFE_CRASH_FILE, "r");
+        if (mf) {
+            fclose(mf);
+            remove(SAFE_CRASH_FILE);
+            g_settings.vk_mode = 1;
+            settings_save();
+            rt_log("[vk] safe mode: the last run crashed in the graphics driver with the paths chosen by hand; the menu is back on Safe");
+        }
+    }
+    if (g_settings.vk_mode) {
+        g_safe = g_settings.vk_mode == 1 ? SAFE_ALL : (unsigned)g_settings.vk_off & SAFE_ALL;
+        safe_describe(a, sizeof a, g_safe);
+        rt_log("[vk] drawing paths set in the menu (%s): fast paths off: %s", g_settings.vk_mode == 1 ? "Safe" : "by hand", a);
+#ifdef __ANDROID__
+        if (g_settings.vk_mode == 2) {
+            g_tr_manual = 1;
+            t_vk_thread = 1;
+            g_crash_hook = safe_crash_hook;
+        }
+#endif
         return;
     }
     if (g_props.vendorID != 0x13B5 && !getenv("SR_VK_MALI_TRIAL")) return;  /* the variable: test the trial on another GPU */

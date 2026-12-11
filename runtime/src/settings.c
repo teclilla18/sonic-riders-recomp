@@ -159,6 +159,8 @@ void settings_load(void) {
             else if (!strcmp(line, "screen") && v >= 0 && v < SCREEN_MODES) g_settings.screen = v;
             else if (!strcmp(line, "show_fps")) g_settings.show_fps = v != 0;
             else if (!strcmp(line, "perf_auto")) g_settings.perf_auto = v != 0;
+            else if (!strcmp(line, "vk_mode") && v >= 0 && v <= 2) g_settings.vk_mode = v;
+            else if (!strcmp(line, "vk_off") && v >= 0 && v <= 31) g_settings.vk_off = v;
             else if (!strcmp(line, "hide_connection")) g_settings.hide_connection = v != 0;
             else if (!strcmp(line, "online_cpus")) g_settings.online_cpus = v != 0;
             else if (!strcmp(line, "drop_reports")) g_settings.drop_reports = v != 0;
@@ -342,6 +344,8 @@ void settings_weak_gpu(const char* gpu) {
     save_file();
 }
 
+void settings_save(void) { save_file(); }
+
 static void save_file(void) {
     FILE* f = fopen(platform_settings_path(), "w");
     if (!f) {
@@ -356,7 +360,8 @@ static void save_file(void) {
             g_settings.char_light, g_settings.pc_fps, g_settings.pad_background, g_settings.sharpness, g_settings.update_check,
             g_settings.ring_cap_999, g_settings.auto_spin, g_settings.boost_hold,
             g_settings.ring_replenish, g_settings.no_ring_drain, g_settings.super_flight);
-    fprintf(f, "super_classic=%d\nperf_auto=%d\n", g_settings.super_classic, g_settings.perf_auto);
+    fprintf(f, "super_classic=%d\nperf_auto=%d\nvk_mode=%d\nvk_off=%d\n", g_settings.super_classic, g_settings.perf_auto,
+            g_settings.vk_mode, g_settings.vk_off);
     fprintf(f, "shoes_auto_accel=%d\n", g_settings.shoes_auto_accel);
     fprintf(f, "shoes_plain_drift=%d\n", g_settings.shoes_plain_drift);
     fprintf(f, "vol_master=%d\nvol_music=%d\nvol_effects=%d\nvol_voices=%d\nvol_boost=%d\nboost_sound=%d\n", g_settings.vol_master,
