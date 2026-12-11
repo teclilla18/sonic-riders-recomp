@@ -85,8 +85,19 @@
         the 60 fps setting reaches 60 in lighter parts. <b>Switch overclocked</b> (CPU 1785 / GPU 1152 / memory 2133 MHz, at your own risk):
         1–2 players mostly 60 fps. <b>Android:</b> 60 fps on a Galaxy S23 Ultra. <b>iPhone / iPad:</b> 60 fps on an iPhone 17 Pro and recent iPads.</p></div></details>
     <details class="panel"><summary>How many players?</summary><div class="ans">
-      <p>Up to 4 on one screen on Switch and PC, 2 on one phone. Online races between PC and Switch work on a home network today;
-        internet play with room codes is the next big step on the Road to v1.0.</p></div></details>
+      <p>Up to 4 on one screen on Switch and PC, 2 on one phone. Online: rooms of 2 to 4 players over the internet or your home network,
+        across PC, Linux / Steam Deck, Switch and Android. See <a href="online.html">how to play online</a>.</p></div></details>
+    <details class="panel"><summary>Do Sonic's Shoes, Shadow's Shoes and Super Shadow work online?</summary><div class="ans">
+      <p>Yes, since v0.14.0. Every gear and character plays the same online and offline, on every device. Everyone in the room needs v0.14.0.</p>
+      <p>The right-stick camera and cheats stay offline only.</p></div></details>
+    <details class="panel"><summary>Are there CPU racers online?</summary><div class="ans">
+      <p>Yes, since v0.14.0. CPU racers fill the empty places, so every online race has 8 racers. The host can turn them off with the
+        <b>CPU racers</b> box in the race lobby.</p></div></details>
+    <details class="panel"><summary>How do I add my own music?</summary><div class="ans">
+      <p><b>PC:</b> open the launcher's <b>Custom Music</b> page, pick a stage or menu and add songs. Set each song to Off, Rare, Normal or Often.</p>
+      <p><b>Android:</b> open the game's menu, then <b>Music</b>, then <b>Add songs</b>.</p>
+      <p><b>Switch, Switch 2 and Linux:</b> start the game once. It makes a folder for every stage in <code>mods/My Music/music/</code>. Copy your songs in.</p>
+      <p>MP3, OGG, FLAC, WAV or ADX. No songs are included. Online races keep the game's own music.</p></div></details>
     <details class="panel"><summary>How do I update? Will I lose my saves?</summary><div class="ans">
       <p>On v0.8.3 or newer, open the installer or launcher and press <span class="k-btn">UPDATE NOW</span>. Saves, settings and your disc image stay.
         Step by step: <a href="update.html">update guide</a>. On Android, never uninstall the app to update.</p></div></details>
@@ -95,9 +106,11 @@
         then add it on the launcher's <b>Mods</b> page (PC) or under <b>Texture packs</b> in the Switch installer. On a Switch, pick the
         pack's smallest size: it loads faster. <a href="https://github.com/teclilla18/sonic-riders-recomp/blob/main/docs/TEXTURE-PACKS.md">The easy
         texture pack guide</a> has pictures for each device.</p></div></details>
-    <details class="panel"><summary>How do I open the settings menu?</summary><div class="ans">
-      <p>Hold <span class="k-key">−</span> on Switch, <span class="k-key">F1</span> or Back on PC, View on Steam Deck, or tap the top-left button on Android.
-        The version number is in the <b>About</b> tab. <a href="https://github.com/teclilla18/sonic-riders-recomp/blob/main/docs/PLAYING.md">All controls</a>.</p></div></details>
+    <details class="panel"><summary>How do I open the Riders Rebuilt menu?</summary><div class="ans">
+      <p>Hold <span class="k-key">−</span> on Switch, <span class="k-key">F1</span> or Back on PC, View on Steam Deck, or tap the menu button on Android.
+        Since v0.14.0 it is a see-through panel on the left, so the game stays visible.</p>
+      <p>Its pages: Picture, Sound, Music, Frame rate, Controls, Game rules, Mods, Online, Leaderboards, Report a problem and About.
+        <b>Sound</b> has Master, Music, Sound effects and Voices volumes. The version number is on the <b>About</b> page. <a href="https://github.com/teclilla18/sonic-riders-recomp/blob/main/docs/PLAYING.md">All controls</a>.</p></div></details>
     <details class="panel"><summary>Is this official?</summary><div class="ans">
       <p>No. It is an unofficial fan project, not affiliated with, endorsed or sponsored by SEGA or Nintendo. See <a href="community.html#legal">Legal</a>.</p></div></details>
   </div>
@@ -128,7 +141,8 @@
         <tr><th scope="row"><span class="plat-tag">Android</span>"signatures do not match"</th><td>The installed app was built on another PC. Uninstall it (this deletes its saves) and install again.</td></tr>
         <tr><th scope="row"><span class="plat-tag">Online</span>3-4 player races slow down at the start line</th><td>Fixed in v0.11.0: each device now draws only its own view. Update every device.</td></tr>
         <tr><th scope="row"><span class="plat-tag">Online</span>The air tank shows half full in 3-4 player rooms</th><td>Fixed in v0.11.0.</td></tr>
-        <tr><th scope="row"><span class="plat-tag">Online</span>"Different online version" when joining</th><td>Update every device in the room to <span data-latest="stable">v0.13.7</span>, then press Quick race again.</td></tr>
+        <tr><th scope="row"><span class="plat-tag">Online</span>My own songs don't play online</th><td>On purpose. Online races keep the game's own music, so every player stays in step.</td></tr>
+        <tr><th scope="row"><span class="plat-tag">Online</span>"Different online version" when joining</th><td>Update every device in the room to <span data-latest="stable">v0.14.0</span>, then press Quick race again.</td></tr>
         <tr><th scope="row"><span class="plat-tag">Switch</span>Online &gt; Open Online closes the game</th><td>Fixed in v0.10.2. Update with the installer, then start <b>Sonic Riders Online</b> (Homebrew Menu, or its HOME-screen icon) to play online.</td></tr>
         <tr><th scope="row"><span class="plat-tag">Android</span>v0.10.0 closes when a race or Story Mode starts</th><td>v0.11.0 enables a safe rendering mode on ARM Mali GPUs (#42). Update the app; the no-PC app installs over the old one, then tap <b>Build update</b>.</td></tr>
         <tr><th scope="row"><span class="plat-tag">Android</span>The game closes on launch or while playing</th><td>Open it again and tap <b>Share report</b> (also saved in <code>Download/SonicRiders/</code>), and attach it to a bug report. Screen recording during races is not supported.</td></tr>

@@ -70,3 +70,6 @@ d8d432b8da8a8a35b25ecaf7131ad59e8620f533  assets/img/riders-plus/trick-rank-ss.j
 c02503fd7d6f88b77049d5b695505cab0fc6bb7b  assets/img/settings-display.jpg  (from main:docs/images/settings-display.jpg)
 ccbd00b191343185ca1d6a2145c82a1ebd9fe09d  assets/img/switch2-poster.jpg  (from main:docs/images/switch2-poster.jpg)
 f129cedbdcb85a73034e8369a40d640181d00cb0  assets/img/v0.10.0/online-crossplay.jpg  (from main:docs/images/v0.10.0/online-crossplay.jpg)
+c326e00cccaba7a25662d307a1f6d954a7a877b7  assets/img/v0.14.0/menu-and-music.jpg  (from main:docs/images/v0.14.0/menu-and-music.jpg)
+6152ad3eeff668721812ff3b4ac252efe2b89cae  assets/img/v0.14.0/shadow-the-hedgehog.jpg  (from main:docs/images/v0.14.0/shadow-the-hedgehog.jpg)
+3393bc4616e7ae1c09d573234418f93dd0aab848  assets/img/v0.14.0/shoes-and-boosts.jpg  (from main:docs/images/v0.14.0/shoes-and-boosts.jpg)
