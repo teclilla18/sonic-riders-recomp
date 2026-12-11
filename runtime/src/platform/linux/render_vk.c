@@ -317,6 +317,14 @@ static int g_lost;
  * each frame to the GPU; SR_VK_ONEPIPE=1 keeps a pass's first pipeline (wrong picture) */
 static unsigned g_draw_lo, g_draw_hi = ~0u;
 static int g_one_pipe;
+/* SR_VK_DRAWDUMP=n (diagnostic, off by default): in the n-th race frame, a precise occlusion query around each
+ * GX draw; after its fence, one [dd] line per draw (pipeline key, TEV stages, textures, fog, samples passed) */
+#define DD_MAX 4096
+typedef struct { uint64_t key; uint32_t draw, merged, nidx, st, ntex, pass, fsel, sc; } DDRec;
+static DDRec g_dd[DD_MAX];
+static VkQueryPool g_dd_pool;
+static int g_dd_target = -2, g_dd_slot = -1;
+static uint32_t g_dd_n, g_dd_race;
 static unsigned g_fr_binds, g_binds_sum;  /* GX pipeline switches this frame, and summed for the report */
 static uint64_t g_last_gpu_ns;  /* the last measured frame's GPU time (for the [hitch] line) */
 #if defined(__SWITCH2__) || defined(SR_LINUX_VK)
@@ -2650,6 +2658,20 @@ static void slot_reclaim(unsigned slot) {
             vk_ok(wr, "vkWaitForFences");
             g_ts_written[slot] = 0;
         }
+        if (g_dd_slot == (int)slot && wr == VK_SUCCESS) {
+            g_dd_slot = -3;  /* done: one dump per run */
+            static uint64_t px[DD_MAX];
+            if (g_dd_n && vkGetQueryPoolResults(g_dev, g_dd_pool, 0, g_dd_n, sizeof px, px, 8,
+                                                VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT) == VK_SUCCESS)
+                for (uint32_t k = 0; k < g_dd_n; k++) {
+                    const DDRec* r = &g_dd[k];
+                    rt_log("[dd] %u draw=%u m=%u pass=%u key=%016llX tag=%05X st=%u tex=%u fsel=%u idx=%u sc=%u px=%llu",
+                           k, r->draw, r->merged, r->pass, (unsigned long long)r->key,
+                           (unsigned)((r->key >> SPEC_SHIFT) & SPEC_TAG_MASK), r->st, r->ntex, r->fsel, r->nidx, r->sc,
+                           (unsigned long long)px[k]);
+                }
+            rt_log("[dd] end: %u draws", g_dd_n);
+        }
         if (g_qpool && g_ts_written[slot]) {
             uint64_t ts[2];
             if (vkGetQueryPoolResults(g_dev, g_qpool, slot * 2, 2, sizeof ts, ts, 8, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS && ts[1] > ts[0]) {
@@ -3217,6 +3239,18 @@ static void execute(GxFrame* f) {
     int sets_bound = 0;
     unsigned draws = 0, vk_draws = 0;
     g_fr_binds = 0;
+    int dd_on = 0;
+    uint32_t dd_pass = 0;
+    if (g_dd_target == -2) g_dd_target = getenv("SR_VK_DRAWDUMP") ? atoi(getenv("SR_VK_DRAWDUMP")) : -1;
+    if (g_dd_target >= 0 && g_dd_slot == -1 && f->in_race && g_dd_race++ == (uint32_t)g_dd_target) {
+        VkQueryPoolCreateInfo qi = {VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO, NULL, 0, VK_QUERY_TYPE_OCCLUSION, DD_MAX, 0};
+        if (g_dd_pool || vkCreateQueryPool(g_dev, &qi, NULL, &g_dd_pool) == VK_SUCCESS) {
+            vkCmdResetQueryPool(g_cmd, g_dd_pool, 0, DD_MAX);
+            dd_on = 1;
+            g_dd_n = 0;
+            g_dd_slot = (int)g_slot;
+        }
+    }
     /* bloom / grading (post_process): after the last 3D draw before each picture (XFB copy), as render_gl.c */
     static uint32_t* post_at;
     static uint32_t post_cap;
@@ -3304,6 +3338,7 @@ static void execute(GxFrame* f) {
                     }
                 }
                 efb_begin_ex(disc_d);
+                dd_pass++;
                 VkDeviceSize zero = 0;
                 vkCmdBindVertexBuffers(g_cmd, 0, 1, &g_sbuf[g_slot], &zero);
                 vkCmdBindIndexBuffer(g_cmd, g_sbuf[g_slot], ioff, VK_INDEX_TYPE_UINT32);
@@ -3311,6 +3346,14 @@ static void execute(GxFrame* f) {
                 sets_bound = 0;
             }
             uint64_t key = state_key(cur, c->prim) | cur_spec;
+#ifdef SR_LINUX_VK
+            /* RGB not written (alpha-only passes, e.g. full-screen destination-alpha quads): fog only changes
+             * o.rgb, so the no-fog shader gives the same alpha and blend alpha. SR_NO_MASKFOG=1 turns it off. */
+            static int maskfog = -1;
+            if (maskfog < 0) maskfog = !(getenv("SR_NO_MASKFOG") && atoi(getenv("SR_NO_MASKFOG")));
+            if (maskfog && (key & SPEC_FLAG) && !(key & NO_FOG_FLAG) && ((key >> 23) & 7) == 0)
+                key = (key & ~LIN_FOG_FLAG) | NO_FOG_FLAG;
+#endif
             if (!g_bound || key != g_cur_key) {
                 VkPipeline p = gx_pipe(key);
                 if (p != g_bound && !(g_bound && g_one_pipe)) {  /* SR_VK_ONEPIPE (test) */
@@ -3358,7 +3401,19 @@ static void execute(GxFrame* f) {
                     break;
                 }
                 VK_STEP("draw: vkCmdDrawIndexed (draw number)", draws);
+                int dd_q = dd_on && g_dd_n < DD_MAX;
+                if (dd_q) vkCmdBeginQuery(g_cmd, g_dd_pool, g_dd_n, VK_QUERY_CONTROL_PRECISE_BIT);
                 vkCmdDrawIndexed(g_cmd, total_idx, 1, first_idx, 0, 0);
+                if (dd_q) {
+                    vkCmdEndQuery(g_cmd, g_dd_pool, g_dd_n);
+                    DDRec* r = &g_dd[g_dd_n++];
+                    r->key = key, r->draw = draws, r->merged = merged, r->nidx = total_idx, r->pass = dd_pass;
+                    r->st = ((cur->bp[0x00] >> 10) & 15) + 1;
+                    r->ntex = 0;
+                    for (int m = 0; m < 8; m++) r->ntex += c->tex[m] >= 0;
+                    r->fsel = (cur->bp[0xF1] >> 21) & 7;
+                    r->sc = g_cur_sc.extent.width * g_cur_sc.extent.height;
+                }
                 vk_draws++;
                 if (key & CONST_ALPHA_FLAG) {
                     /* Blend colour with TEV alpha, then store BP42's alpha separately:
