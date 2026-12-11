@@ -4,6 +4,10 @@
 
 - New: **Import save**. Put a Sonic Riders save you downloaded (for example a 100% save: a `.gci` or `.gcs` file, or a whole Dolphin memory card) into your game. PC: the launcher's Play page has an **Import save** button (it also works for a Switch or Switch 2 SD card in the PC, also from the Switch setup launcher). Android (both apps): F1 menu > **Saves** > Import save. Any device: copy the file into `saves/import/` and start the game. Your old memory card is kept as a backup, and only the Sonic Riders file of the same kind is replaced (game data or Time Attack ghosts). USA saves only; online races keep using their own save.
 - Sonic's Shoes: the picture on the gear card no longer depends on the mods list. Before, it came from a mod folder (User Shoes); with that mod switched off, the card showed a plain flat-coloured shoe.
+- **Android: faster on phones with an ARM Mali graphics chip (#56, #57).** Since v0.10.2 these phones used a slow, safe drawing mode because one Mali phone crashed at race start (#42). The game now tries the fast drawing paths by itself. If the phone's driver crashes with them, the game notices at the next start and switches off only the part that failed, so the worst case is one or two crashes on the first races. Not yet tested on a Mali phone. The Picture page has a new "Drawing speed" choice (Automatic, Safe, or choose by hand) that works from the next start.
+- Android: draws that share the same settings are sent to the graphics chip as one (fewer, larger draws).
+- Android, ARM Mali: three guards against known Mali driver faults (picture settings sent again after each shader switch, no depth writing with a test that never passes, a saved shader file from another driver is not loaded). Not yet tried on a Mali phone.
+- Android: two lower resolutions, 0.75x and 0.5x, on the Picture page (#66). Phones with a weak graphics chip start at 0.75x; you can change it back.
 
 ## v0.14.1 · Shadow the Hedgehog, music fix (2026-12-10)
 

@@ -36,8 +36,8 @@ const char* settings_screen_name(int mode) {
 }
 
 const char* settings_resolution_name(int res) {
-    static const char* const names[RES_MODES] = {"1x (640x528, fastest)", "1.5x (960x792)", "2x (1280x1056)",
-                                                         "1.25x (800x660)"};
+    static const char* const names[RES_MODES] = {"1x (640x528)", "1.5x (960x792)", "2x (1280x1056)",
+                                                         "1.25x (800x660)", "0.75x (480x396)", "0.5x (320x264, fastest)"};
     return res >= 0 && res < RES_MODES ? names[res] : "?";
 }
 
@@ -54,7 +54,7 @@ const char* settings_framerate_name(int mode) {
     return mode >= 0 && mode < FR_MODES ? names[mode] : "?";
 }
 
-float settings_internal_scale(void) { return g_settings.resolution == RES_2X ? 2.0f : g_settings.resolution == RES_1_5X ? 1.5f : g_settings.resolution == RES_1_25X ? 1.25f : 1.0f; }
+float settings_internal_scale(void) { return g_settings.resolution == RES_2X ? 2.0f : g_settings.resolution == RES_1_5X ? 1.5f : g_settings.resolution == RES_1_25X ? 1.25f : g_settings.resolution == RES_0_75X ? 0.75f : g_settings.resolution == RES_0_5X ? 0.5f : 1.0f; }
 
 /* an aspect from 4:3 to 32:9, rounded so the EFB is a whole number of
  * (even) pixels wide: 640 x k */
@@ -158,6 +158,9 @@ void settings_load(void) {
             }
             else if (!strcmp(line, "screen") && v >= 0 && v < SCREEN_MODES) g_settings.screen = v;
             else if (!strcmp(line, "show_fps")) g_settings.show_fps = v != 0;
+            else if (!strcmp(line, "perf_auto")) g_settings.perf_auto = v != 0;
+            else if (!strcmp(line, "vk_mode") && v >= 0 && v <= 2) g_settings.vk_mode = v;
+            else if (!strcmp(line, "vk_off") && v >= 0 && v <= 31) g_settings.vk_off = v;
             else if (!strcmp(line, "hide_connection")) g_settings.hide_connection = v != 0;
             else if (!strcmp(line, "online_cpus")) g_settings.online_cpus = v != 0;
             else if (!strcmp(line, "drop_reports")) g_settings.drop_reports = v != 0;
@@ -322,10 +325,28 @@ void settings_test_screen(int mode) {  /* SR_SCREENAT (frame_pacing.c): like the
     settings_log("changed (test): ");
 }
 
+static void save_file(void);
 void settings_apply(void) {
     apply();
     settings_log("changed: ");
     game_mods_apply();
+    save_file();
+}
+
+void settings_weak_gpu(const char* gpu) {
+    const char* e = getenv("SR_PERF_AUTO");  /* test: 0 = never, 1 = as if the chip were weak (render_vk.c) */
+    if (g_settings.perf_auto || getenv("SR_RES") || (e && !atoi(e))) return;
+    g_settings.perf_auto = 1;
+    if (g_settings.resolution == RES_1X) g_settings.resolution = RES_0_75X;
+    g_settings.bloom = 0;
+    rt_log("[settings] %s is on the weak graphics chip list: resolution %s and glow off, chosen once (Picture page changes them)",
+           gpu, settings_resolution_name(g_settings.resolution));
+    save_file();
+}
+
+void settings_save(void) { save_file(); }
+
+static void save_file(void) {
     FILE* f = fopen(platform_settings_path(), "w");
     if (!f) {
         rt_log("[settings] cannot write %s", platform_settings_path());
@@ -339,7 +360,8 @@ void settings_apply(void) {
             g_settings.char_light, g_settings.pc_fps, g_settings.pad_background, g_settings.sharpness, g_settings.update_check,
             g_settings.ring_cap_999, g_settings.auto_spin, g_settings.boost_hold,
             g_settings.ring_replenish, g_settings.no_ring_drain, g_settings.super_flight);
-    fprintf(f, "super_classic=%d\n", g_settings.super_classic);
+    fprintf(f, "super_classic=%d\nperf_auto=%d\nvk_mode=%d\nvk_off=%d\n", g_settings.super_classic, g_settings.perf_auto,
+            g_settings.vk_mode, g_settings.vk_off);
     fprintf(f, "shoes_auto_accel=%d\n", g_settings.shoes_auto_accel);
     fprintf(f, "shoes_plain_drift=%d\n", g_settings.shoes_plain_drift);
     fprintf(f, "vol_master=%d\nvol_music=%d\nvol_effects=%d\nvol_voices=%d\nvol_boost=%d\nboost_sound=%d\n", g_settings.vol_master,
