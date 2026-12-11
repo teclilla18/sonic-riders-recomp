@@ -273,6 +273,10 @@ void shoes_path(Cpu* cpu) {
         shadow_skates_prepare(cpu);
         st8(name + (uint32_t)b + 2, shadow_skate_model() ? '7' : '0');
         st8(name + (uint32_t)b + 3, '0');
+        /* Two or more players (split screen, online): the game asks for the lighter "M" model. Its skeleton is not the
+         * one the custom animations were made on (the signature check failed, so every multiplayer race fell back to
+         * the stock skating animations and had no start stance). The Shoes racers get the full model there too. */
+        if (len == 5) st8(name + (uint32_t)b + 4, 0);
         return;
     }
     if (flag != g_flag) return;
@@ -281,9 +285,10 @@ void shoes_path(Cpu* cpu) {
     was[len] = 0;
     st8(name + (uint32_t)b + 2, '0');  /* the character's own default file: his real shoes, no skates */
     st8(name + (uint32_t)b + 3, '0');
+    if (len == 5) st8(name + (uint32_t)b + 4, 0);  /* the full model in multiplayer too (see Shadow's above) */
     static int logged;
     if (logged++ < 16) rt_log("[shoes] file %s served as the character's own %c%c00%s", was, s[b], s[b + 1],
-                               len == 5 ? "M" : "");
+                               len == 5 ? " (full model instead of the multiplayer one)" : "");
 }
 
 /* ---- Player Entry: the shoes as a native gear card --------------------------------------------------------------
