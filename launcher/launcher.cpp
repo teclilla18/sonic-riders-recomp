@@ -1875,6 +1875,8 @@ void music_load() {
                 if (music_ext(f.first) == ".adx") g.adx = g.full;
                 else {  /* the converted copy, named as music.c names it */
                     g.adx = dir + L"\\.converted\\" + widen(f.first) + L"." + std::to_wstring(file_size(g.full)) + L".adx";
+                    DeleteFileW(g.adx.c_str());  /* a copy from before the loop fix (stops after one pass) */
+                    g.adx = dir + L"\\.converted\\" + widen(f.first) + L"." + std::to_wstring(file_size(g.full)) + L".v2.adx";
                     if (file_size(g.adx) <= 0x400) {
                         g.state = 1;
                         music_convert_queue(g.full, g.adx);
