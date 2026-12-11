@@ -3231,3 +3231,7 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
   ~512 KB of draw buffers and 5 unknown REL words differed. A per-device camera (one full screen for every
   seat) looks possible; full races and other tracks still to test. First try never switched on: `8021BB64`
   restarts with each scene, so the hook uses the runtime's step count.
+- Player Entry study (E6a, same day): its work block holds 4-wide per-player arrays (+0x38..+0x47) and the port of
+  each entry (+0x4B..), 33 loops stop at 4, but racer and controller struct are both chosen by port number, so
+  ports 4-7 would map to racers 5-8. Its end stage already loops all 8 racers. Options written in
+  notes/eight-players.md (8 smaller panels on the game's own screen, or each device's own panel enlarged).

@@ -130,6 +130,51 @@ with `SR_ONLINE_SAVE=1 SR_ONLINE_RULES=1 SR_ONLINE_CPUS=1` (opens at Track Selec
 - Next E3 runs: full race to the results on 2-3 tracks with items, follow each of racers 2-8 in turn, and track the
   5 unknown words (`SR_RAMSAMPLE`) to name them.
 
+### E6a: Player Entry for 8 seats (static study + one 2-player capture, 2026-12-11)
+
+- Screen (2P online-rules route, step 2300): one 640x480 picture, character grid (2 x 8 tiles) on top and **4
+  panels in a 2 x 2 grid**; joined panels show the pick, gear and "1P OK!" / "2P"; the others show "COM" and
+  "Press A". The 4-panel layout is used even with 2 players [confirmed, capture].
+- Main function `fn_1_13D2F0` (`8193D3AC`, 0x239C bytes); helpers `fn_1_13F7F8`, `fn_1_13F960`, `fn_1_14008C`,
+  `fn_1_1406B4`, `fn_1_1409E0`, `fn_1_140F64` (panel preview draw, X from a position table at `81941218`),
+  `fn_1_1414A4`, cursor `fn_1_141720` (notes/roster.md). Work block = task +0x10 (heap; at `803E2958` in the
+  roster study's route).
+- Work block layout [likely, from the code]: +0x20 one "taken" byte per character id; +0x34 pointer;
+  **four per-entry arrays of 4 bytes: +0x38, +0x3C (cursor highlight), +0x40, +0x44**; +0x48 joined count,
+  +0x49, +0x4A layout (1, 2 or 4, set at `8193D5C4`-`8193D5E4`), **+0x4B..+0x4E the port of each entry**. All
+  per-player data is 4 wide and packed, so 8 entries cannot fit without moving fields.
+- 33 loops in the main function stop at 4 (`8193D804`, `8193D934`, ... `8193F420`); ~285 instructions in Player
+  Entry touch work +0x38..+0x4E (rough count). Joining: a port joins when its controller struct +0xC bit 0 is
+  newly pressed and it is not yet in +0x4B.. (`8193D7D4`-`8193D808`, ports 0-3 only).
+- **Port number is the key everywhere**: the racer is `81A0D740` + port x 0x1080 and the controller struct
+  `801AF9F0` + port x 0x30 (`8193D67C`-`8193D694`, `8193DC04`-`8193DC0C`). Ports 4-7 would therefore select
+  racers 5-8 and structs 4-7 with no further change.
+- Picks go straight into the racer records while choosing (+0xBA character, +0xBB gear, notes/roster.md). The
+  end stage (`8193F4F0`-`8193F6DC`) already loops all 8 racers: CPU racers (+0xBC = 1) get a character nobody
+  took; the human count `8021B8C8` is written at `8193F5BC` (must stay the number of **views**, at most 4); a
+  shuffle swaps whole racer setups (pad pointer, +0xBC, +0xBB, +0xBA: the starting grid [likely]); the racer count
+  is stored at `8193F6DC` (our online patch).
+- Files read on that screen: `TSGME`, `TSTS`, `MEXPE` (menu archives; the "1P"-"4P", "OK!", "COM", "Press A"
+  art is in one of them [uncertain]: find it with `SR_DUMPTEX`), and the highlighted character's `PS00`.
+
+**Options for the game's own Player Entry with 8 seats** (both keep the game's screen, code and art style):
+
+- **Logic (both pictures need it): widen Player Entry to 8 entries.** Move the per-entry arrays (+0x38..+0x47,
+  +0x4B..) to 8-wide copies in a bigger work block, and make the 33 loops and the join loop cover the room's
+  seats. Online, seat i joins as port i automatically (no "Press A to join"). Seats 5-8 are human because their
+  +0xBC is cleared at the end stage; the human count stays the number of views. (Rejected alternative: a second
+  Player Entry instance for seats 5-8: two end stages, shared taken bytes, double timing.)
+- **Picture A, eight panels (recommended):** the same screen re-laid out as 2 rows x 4 smaller panels under the
+  character grid (positions from the panel position table, scale on the panel draws), "5P"-"8P" labels and seat
+  colours as new textures in the game's style. Every device shows the same screen, as in the game today; your own
+  panel is the one your controller moves (optionally highlighted). One picture, no per-device cropping.
+- **Picture B, own panel big:** every device draws all 8 entries but shows only its own panel, enlarged to fill the
+  area under the grid (like the race picture), plus small markers for the others' ready state. Bigger art for
+  you, but the panels' 2D art is quarter-screen size, so it is enlarged about x2 (soft unless HD textures).
+- Research still open before building: the exact meaning of +0x38 / +0x40 / +0x44, the work block size and where
+  it is allocated, the panel position table (base `r28` / offsets `r29 + r27` at `819411E8`-`81941210`), which
+  archive holds the labels, and whether the grid shuffle touches anything seat-specific.
+
 ## 6. Design (proposed, not built)
 
 ### 6.1 Limits, each with one owner (roadmap 5.2, refined by the audit)
@@ -195,15 +240,10 @@ name tag, map marker and results row comes from the seat list.
     structs 0-7 (seats 5-8 through structs 4-7, E1). Its menu input loops (`cmplwi rX, 4` at `819141EC`,
     `819236B8`, `81939290`, `81939708`, `81939ABC`, `8193B7E4`) and its per-player work arrays must cover 8 seats;
     its racer setup already loops all 8 racers (`8193D634`).
-  - Picture: like the race, **each device shows its own seat's panel full screen**, using the game's own
-    1-player Player Entry layout (big character art, gear card, stats); the game's work for the other seats still
-    runs on every device, only their draws are left out (as the one-picture race does today). Other players'
-    progress (choosing / ready) shown as small game-style markers: new textures for 5P-8P labels and seat colours,
-    made in the game's style.
+  - Picture: either 8 smaller panels on the game's screen (option A, recommended) or each device's own panel
+    enlarged (option B); new "5P"-"8P" label textures in the game's style (E6a).
   - Ready / start: the race starts when every seat is ready, through the game's own "Are you ready?" step.
-  - Research before building (E6): the work-array layout of Player Entry (`fn_1_13D2F0` work +0x38 / +0x40 /
-    +0x48 bytes per player: 4 or 8 wide?), where its 4 panels are laid out and drawn, how it hands picks to the
-    racers (+0xBA character, +0xBB gear), and the textures it uses for "1P"-"4P".
+  - Findings and the two picture options: E6a in section 5.
 
 
 ## 7. Phased plan with tests and acceptance
