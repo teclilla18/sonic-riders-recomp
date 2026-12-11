@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- New: **Import save**. Put a Sonic Riders save you downloaded (for example a 100% save: a `.gci` or `.gcs` file, or a whole Dolphin memory card) into your game. PC: the launcher's Play page has an **Import save** button (it also works for a Switch or Switch 2 SD card in the PC, also from the Switch setup launcher). Android (both apps): F1 menu > **Saves** > Import save. Any device: copy the file into `saves/import/` and start the game. Your old memory card is kept as a backup, and only the Sonic Riders file of the same kind is replaced (game data or Time Attack ghosts). USA saves only; online races keep using their own save.
+
 ## v0.14.1 · Shadow the Hedgehog, music fix (2026-12-10)
 
 - Custom Music: a song no longer goes silent after it has played once. Before, in a race longer than the song (more than about 3 laps), the music stopped. Songs added earlier are converted again by themselves the next time they are used.
