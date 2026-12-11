@@ -56,8 +56,17 @@ static unsigned long long g_frames;
 
 void gx_state_dirty(void) { g_state_dirty = 1; }
 
+#ifdef SR_LINUX_VK
+/* render_vk.c (Linux Vulkan): a frame's vertex array may be a region of GPU memory, filled in place */
+int render_vk_vz_owns(const void* p);
+void* render_vk_vz_spill(void* p, size_t bytes);
+#endif
+
 static void* grow(void* p, uint32_t* cap, uint32_t need, size_t elem) {
     if (need <= *cap) return p;
+#ifdef SR_LINUX_VK
+    if (render_vk_vz_owns(p)) p = render_vk_vz_spill(p, (size_t)*cap * elem);  /* moved to the heap, then grown */
+#endif
     uint32_t n = *cap ? *cap : 256;
     while (n < need) n *= 2;
     p = realloc(p, n * elem);
@@ -572,6 +581,24 @@ static void decode_fast(const uint8_t** pp, const FastPlan* fp, GxVertex* v) {
     *pp = p;
 }
 
+/* count vertices into out. Linux Vulkan: out may be write-combined GPU memory (render_vk.c vertex regions),
+ * where decode_fast's scattered stores cost 4x a copy: decoded in L1-sized batches, each copied out in one
+ * sequential run. */
+static void decode_many(const uint8_t** pp, const FastPlan* fp, GxVertex* out, uint32_t count) {
+#ifdef SR_LINUX_VK
+    if (render_vk_vz_owns(out)) {
+        GxVertex b[64];
+        for (uint32_t i = 0; i < count; i += 64) {
+            uint32_t n = count - i < 64 ? count - i : 64;
+            for (uint32_t k = 0; k < n; k++) decode_fast(pp, fp, &b[k]);
+            memcpy(out + i, b, n * sizeof *b);
+        }
+        return;
+    }
+#endif
+    for (uint32_t i = 0; i < count; i++) decode_fast(pp, fp, out + i);
+}
+
 /* ---- the vertex decode helper ----
  * With the GP thread on (gx_async), a draw's vertices are decoded by a helper thread (on the render
  * thread's core, below it in priority: that core idles while the render thread waits for the GPU)
@@ -602,7 +629,7 @@ static int dj_run_one(int helper) {
     uint64_t t = helper ? rt_ticks() : 0;
     const DecJob* j = &g_dj[i];
     const uint8_t* p = g_dj_bytes + j->src;
-    for (uint32_t k = 0; k < j->count; k++) decode_fast(&p, &j->fp, j->out + k);
+    decode_many(&p, &j->fp, j->out, j->count);
     if (helper) atomic_fetch_add_explicit(&g_dj_helper_ticks, rt_ticks() - t, memory_order_relaxed);
     atomic_fetch_add_explicit(&g_dj_done, 1, memory_order_release);
     return 1;
@@ -1057,7 +1084,7 @@ static void draw_impl(int prim, int vat, uint32_t count, const uint8_t* vertices
              !(g_gx.xf_reg[GX_XR_ENTRY_PREVIEW] & GX_ENTRY_PREVIEW_PLACED);
     if (!check) {
         if (anchor || pe || !dj_queue(&fplan, &f->verts[f->nverts], count, vertices, count * vertex_size))
-            for (uint32_t i = 0; i < count; i++) decode_fast(&p, &fplan, &f->verts[f->nverts + i]);
+            decode_many(&p, &fplan, &f->verts[f->nverts], count);
     } else {  /* SR_DECODECHECK: the reference decoder too, compared bit for bit */
         static unsigned long long checked, bad;
         const uint8_t* q = vertices;

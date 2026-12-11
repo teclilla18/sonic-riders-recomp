@@ -134,33 +134,63 @@ def compile_spv(glslc, work, src):
     return open(spv, "rb").read(), None
 
 
-def main_vk(out, glslc, work, key_files):
+def main_vk(out, glslc, work, key_files, linux_vk=False):
     """the same specialized fragment shaders as SPIR-V, embedded as one uint32 blob + a table sorted by key hash"""
     keys = parse_keys(key_files)
     os.makedirs(work, exist_ok=True)
     items = sorted(keys.items())
+    prelude = embed_shaders.PRELUDE_VK_LINUX if linux_vk else embed_shaders.PRELUDE_VK
     results = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as ex:
-        futs = [(ex.submit(compile_spv, glslc, work, specialized_source(regs, embed_shaders.PRELUDE_VK)),
-                 ex.submit(compile_spv, glslc, work, specialized_source(regs, embed_shaders.PRELUDE_VK + "#define GX_SINGLE_SOURCE 1\n")),
-                 ex.submit(compile_spv, glslc, work, specialized_source(regs, embed_shaders.PRELUDE_VK + "#define GX_SINGLE_SOURCE 1\n#define GX_ALPHA_PASS 1\n")))
-                for _, regs in items]
-        for (h, _), (fut, single_fut, alpha_fut) in zip(items, futs):
-            data, err = fut.result()
-            single, single_err = single_fut.result()
-            alpha, alpha_err = alpha_fut.result()
-            if err or single_err or alpha_err:
-                print(err or single_err or alpha_err, file=sys.stderr)
-                continue
-            results.append((h, data, single, alpha))
-    words, table, single_words, single_table, alpha_words, alpha_table = [], [], [], [], [], []
-    for h, data, single, alpha in results:
+        if linux_vk:
+            futs = [(ex.submit(compile_spv, glslc, work, specialized_source(regs, prelude)),
+                     ex.submit(compile_spv, glslc, work, specialized_source(regs, prelude + "#define GX_NO_FOG 1\n")),
+                     ex.submit(compile_spv, glslc, work, specialized_source(regs, prelude + "#define GX_SINGLE_SOURCE 1\n")),
+                     ex.submit(compile_spv, glslc, work, specialized_source(regs, prelude + "#define GX_SINGLE_SOURCE 1\n#define GX_NO_FOG 1\n#define GX_FS_NOPROJ_UV 1\n")),
+                     ex.submit(compile_spv, glslc, work, specialized_source(regs, prelude + "#define GX_SINGLE_SOURCE 1\n#define GX_LINEAR_FOG 1\n#define GX_FS_NOPROJ_UV 1\n")),
+                     ex.submit(compile_spv, glslc, work, specialized_source(regs, prelude + "#define GX_SINGLE_SOURCE 1\n#define GX_ALPHA_PASS 1\n")))
+                    for _, regs in items]
+            for (h, _), (fut, nofog_fut, single_fut, snofog_fut, slinfog_fut, alpha_fut) in zip(items, futs):
+                data, err = fut.result()
+                nofog, nofog_err = nofog_fut.result()
+                single, single_err = single_fut.result()
+                snofog, snofog_err = snofog_fut.result()
+                slinfog, slinfog_err = slinfog_fut.result()
+                alpha, alpha_err = alpha_fut.result()
+                if err or nofog_err or single_err or snofog_err or slinfog_err or alpha_err:
+                    print(err or nofog_err or single_err or snofog_err or slinfog_err or alpha_err, file=sys.stderr)
+                    continue
+                results.append((h, data, nofog, single, snofog, slinfog, alpha))
+        else:
+            futs = [(ex.submit(compile_spv, glslc, work, specialized_source(regs, prelude)),
+                     ex.submit(compile_spv, glslc, work, specialized_source(regs, prelude + "#define GX_SINGLE_SOURCE 1\n")),
+                     ex.submit(compile_spv, glslc, work, specialized_source(regs, prelude + "#define GX_SINGLE_SOURCE 1\n#define GX_ALPHA_PASS 1\n")))
+                    for _, regs in items]
+            for (h, _), (fut, single_fut, alpha_fut) in zip(items, futs):
+                data, err = fut.result()
+                single, single_err = single_fut.result()
+                alpha, alpha_err = alpha_fut.result()
+                if err or single_err or alpha_err:
+                    print(err or single_err or alpha_err, file=sys.stderr)
+                    continue
+                results.append((h, data, b"", single, b"", b"", alpha))
+    words, table, nofog_words, nofog_table = [], [], [], []
+    single_words, single_table, snofog_words, snofog_table = [], [], [], []
+    slinfog_words, slinfog_table, alpha_words, alpha_table = [], [], [], []
+    for h, data, nofog, single, snofog, slinfog, alpha in results:
         table.append((h, len(words), len(data) // 4))
         words += [int.from_bytes(data[i:i + 4], "little") for i in range(0, len(data), 4)]
         single_table.append((len(single_words), len(single) // 4))
         single_words += [int.from_bytes(single[i:i + 4], "little") for i in range(0, len(single), 4)]
         alpha_table.append((len(alpha_words), len(alpha) // 4))
         alpha_words += [int.from_bytes(alpha[i:i + 4], "little") for i in range(0, len(alpha), 4)]
+        if linux_vk:
+            nofog_table.append((len(nofog_words), len(nofog) // 4))
+            nofog_words += [int.from_bytes(nofog[i:i + 4], "little") for i in range(0, len(nofog), 4)]
+            snofog_table.append((len(snofog_words), len(snofog) // 4))
+            snofog_words += [int.from_bytes(snofog[i:i + 4], "little") for i in range(0, len(snofog), 4)]
+            slinfog_table.append((len(slinfog_words), len(slinfog) // 4))
+            slinfog_words += [int.from_bytes(slinfog[i:i + 4], "little") for i in range(0, len(slinfog), 4)]
     n = max(len(table), 1)
     text = ["/* generated by tools/gen_shaders.py --vk: %d specialized fragment shaders (SPIR-V) */" % len(table),
             "#pragma once", "#include <stdint.h>", "#define GX_SPEC_COUNT %d" % len(table),
@@ -189,13 +219,45 @@ def main_vk(out, glslc, work, key_files):
     if not single_words:
         text.append("    0")
     text.append("};")
+    if linux_vk:
+        text += ["static const uint32_t k_spec_nofog_off[%d] = {%s};" % (n, ", ".join(str(o) for o, _ in nofog_table) or "0"),
+                 "static const uint32_t k_spec_nofog_words[%d] = {%s};" % (n, ", ".join(str(w) for _, w in nofog_table) or "0"),
+                 "static const uint32_t k_spec_nofog_spv[%d] = {" % max(len(nofog_words), 1)]
+        for i in range(0, len(nofog_words), 8):
+            text.append("    " + ", ".join("0x%08X" % w for w in nofog_words[i:i + 8]) + ",")
+        if not nofog_words:
+            text.append("    0")
+        text.append("};")
+        text += ["static const uint32_t k_spec_single_nofog_off[%d] = {%s};" % (n, ", ".join(str(o) for o, _ in snofog_table) or "0"),
+                 "static const uint32_t k_spec_single_nofog_words[%d] = {%s};" % (n, ", ".join(str(w) for _, w in snofog_table) or "0"),
+                 "static const uint32_t k_spec_single_nofog_spv[%d] = {" % max(len(snofog_words), 1)]
+        for i in range(0, len(snofog_words), 8):
+            text.append("    " + ", ".join("0x%08X" % w for w in snofog_words[i:i + 8]) + ",")
+        if not snofog_words:
+            text.append("    0")
+        text.append("};")
+        text += ["static const uint32_t k_spec_single_linfog_off[%d] = {%s};" % (n, ", ".join(str(o) for o, _ in slinfog_table) or "0"),
+                 "static const uint32_t k_spec_single_linfog_words[%d] = {%s};" % (n, ", ".join(str(w) for _, w in slinfog_table) or "0"),
+                 "static const uint32_t k_spec_single_linfog_spv[%d] = {" % max(len(slinfog_words), 1)]
+        for i in range(0, len(slinfog_words), 8):
+            text.append("    " + ", ".join("0x%08X" % w for w in slinfog_words[i:i + 8]) + ",")
+        if not slinfog_words:
+            text.append("    0")
+        text.append("};")
     embed_shaders.write_if_changed(out, "\n".join(text) + "\n")
-    print("gen_shaders --vk: %d keys, %d shaders (%d KB)" % (len(keys), len(table), len(words) * 4 // 1024))
+    if linux_vk:
+        print("gen_shaders --vk --linux-vk: %d keys, %d shaders (%d KB + %d KB no-fog + %d KB single-nofog + %d KB single-linfog)" % (
+            len(keys), len(table), len(words) * 4 // 1024, len(nofog_words) * 4 // 1024,
+            len(snofog_words) * 4 // 1024, len(slinfog_words) * 4 // 1024))
+    else:
+        print("gen_shaders --vk: %d keys, %d shaders (%d KB)" % (len(keys), len(table), len(words) * 4 // 1024))
 
 
 def main():
     if sys.argv[1] == "--vk":
-        return main_vk(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5:])
+        if len(sys.argv) > 2 and sys.argv[2] == "--linux-vk":
+            return main_vk(sys.argv[3], sys.argv[4], sys.argv[5], sys.argv[6:], linux_vk=True)
+        return main_vk(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5:], linux_vk=False)
     out, uam, work = sys.argv[1], sys.argv[2], sys.argv[3]
     keys = parse_keys(sys.argv[4:])
     os.makedirs(work, exist_ok=True)

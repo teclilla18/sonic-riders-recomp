@@ -4,6 +4,7 @@
 #endif
 #include <stdio.h>
 #include <stdlib.h>
+#include <errno.h>
 #include <string.h>
 #include <wchar.h>
 #include <time.h>
@@ -549,7 +550,7 @@ void rt_thread_start(int (*fn)(void*), void* arg) {
 }
 #endif
 
-#ifndef __ANDROID__  /* Android: render_vk.c measures it */
+#if !defined(__ANDROID__) && !defined(SR_LINUX_VK)  /* Android and Linux Vulkan: render_vk.c measures it */
 double platform_gpu_frame_ms(void) { return -1.0; }  /* not measured by the GL renderer */
 #endif
 #ifdef __ANDROID__
@@ -654,6 +655,49 @@ void rt_thread_pin(int core) {
 }
 void rt_thread_lower_priority(void) { pthread_set_qos_class_self_np(QOS_CLASS_USER_INITIATED, 0); }
 void rt_thread_raise_priority(void) { pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0); }
+#elif defined(__linux__) && defined(SR_RPI4)
+/* Raspberry Pi 4 (--rpi4): pin the runtime's 4 logical roles to dedicated physical cores,
+ * keeping Game (0) and Render/DSP (1) off CPU 0 where Linux hardware IRQs default.
+ * SR_NOPIN=1 disables pinning for A/B testing. */
+#include <sched.h>
+#include <sys/resource.h>
+#include <sys/syscall.h>
+static int g_linux_ncpu;
+static void linux_pin_init(void) {
+    if (getenv("SR_NOPIN")) {
+        rt_log("[linux] thread pinning off (SR_NOPIN)");
+        return;
+    }
+    long n = sysconf(_SC_NPROCESSORS_ONLN);
+    if (n < 4) {
+        rt_log("[linux] %ld CPUs (<4): thread pinning skipped", n);
+        return;
+    }
+    g_linux_ncpu = (int)n;
+    rt_log("[linux] %d CPUs: pinning game->cpu2, render/dsp->cpu3, fifo/io->cpu1, watchdog->cpu0", g_linux_ncpu);
+}
+void rt_thread_pin(int core) {
+    static pthread_once_t once = PTHREAD_ONCE_INIT;
+    pthread_once(&once, linux_pin_init);
+    if (!g_linux_ncpu) return;
+    static const int map[4] = {2, 3, 1, 0};
+    int phys = (core >= 0 && core < 4) ? map[core] : (core % g_linux_ncpu);
+    cpu_set_t set;
+    CPU_ZERO(&set);
+    CPU_SET(phys, &set);
+    if (sched_setaffinity(0, sizeof set, &set))
+        rt_log("[linux] sched_setaffinity(core=%d -> cpu%d) failed", core, phys);
+}
+void rt_thread_lower_priority(void) {
+    /* On Linux with 4 dedicated cores, Render (cpu3) and GP (cpu1) are already isolated from Game (cpu2);
+     * raising nice to +4 caused render-thread copy-in hitches against nice-0 kworkers/DSP. Leave at nice 0. */
+}
+void rt_thread_raise_priority(void) {
+    /* needs RLIMIT_NICE / CAP_SYS_NICE: without it (default user, ulimit -e 0) this fails and the audio
+     * mixer shares cpu3 with the render thread at equal priority (late mixes) */
+    if (setpriority(PRIO_PROCESS, (id_t)syscall(SYS_gettid), -5))
+        rt_log("[linux] setpriority(-5) denied (errno %d): audio mixer at nice 0", errno);
+}
 #else
 void rt_thread_pin(int core) { (void)core; }
 void rt_thread_lower_priority(void) {}
