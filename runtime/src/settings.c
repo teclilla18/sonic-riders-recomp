@@ -11,7 +11,7 @@
 /* the 999 ring cap starts on, the original 100 one menu switch away (user, 2026-11-12) */
 Settings g_settings = {SCREEN_4_3, 0, RES_1X, 0, 0, FR_AUTO, 1, 0, 100, 2, 1, 0, 0, 100, 100, 0, 0, 0, 1, 0, 1, 1, 1, 1, 1, .drop_reports = 1,
                        .vol_master = 100, .vol_music = 100, .vol_effects = 100, .vol_voices = 100, .vol_boost = 75, .boost_sound = 0,
-                       .online_cpus = 1};
+                       .online_cpus = 1, .shoes_auto_accel = 1};
 volatile int g_ring_cap = 999;  /* patches.txt: the most rings a racer holds */
 static int g_fixed_ring_cap;    /* settings_fix_ring_cap, 0 = the setting's */
 static int g_boost_hold;        /* Hold to boost in effect */
@@ -190,7 +190,9 @@ void settings_load(void) {
             else if (!strcmp(line, "ring_replenish")) g_settings.ring_replenish = v != 0;
             else if (!strcmp(line, "super_flight")) g_settings.super_flight = v != 0;
             else if (!strcmp(line, "super_classic")) g_settings.super_classic = v != 0;
-            else if (!strcmp(line, "shoes_auto_accel")) g_settings.shoes_auto_accel = v != 0;
+            /* Auto Accelerate is on for everyone since 2026-12-11 (user): the old key, saved as 0 by every earlier
+             * version whether chosen or not, is no longer read; a choice made from now on is saved under the new key */
+            else if (!strcmp(line, "shoes_auto_accel2")) g_settings.shoes_auto_accel = v != 0;
             else if (!strcmp(line, "shoes_plain_drift")) g_settings.shoes_plain_drift = v != 0;
             else if (!strcmp(line, "vol_master")) g_settings.vol_master = v < 0 ? 0 : v > 100 ? 100 : v;
             else if (!strcmp(line, "vol_music")) g_settings.vol_music = v < 0 ? 0 : v > 100 ? 100 : v;
@@ -362,7 +364,7 @@ static void save_file(void) {
             g_settings.ring_replenish, g_settings.no_ring_drain, g_settings.super_flight);
     fprintf(f, "super_classic=%d\nperf_auto=%d\nvk_mode=%d\nvk_off=%d\n", g_settings.super_classic, g_settings.perf_auto,
             g_settings.vk_mode, g_settings.vk_off);
-    fprintf(f, "shoes_auto_accel=%d\n", g_settings.shoes_auto_accel);
+    fprintf(f, "shoes_auto_accel2=%d\n", g_settings.shoes_auto_accel);
     fprintf(f, "shoes_plain_drift=%d\n", g_settings.shoes_plain_drift);
     fprintf(f, "vol_master=%d\nvol_music=%d\nvol_effects=%d\nvol_voices=%d\nvol_boost=%d\nboost_sound=%d\n", g_settings.vol_master,
             g_settings.vol_music, g_settings.vol_effects, g_settings.vol_voices, g_settings.vol_boost, g_settings.boost_sound);

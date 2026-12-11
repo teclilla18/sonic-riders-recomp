@@ -116,7 +116,18 @@ void auto_spin_pad(int port, GcPad* p, int64_t frame) {
     if (port == 0 && frame >= 0) spin_log((uint64_t)frame);
     uint64_t frame_no = frame >= 0 ? (uint64_t)frame : (uint64_t)ppc_detclock_steps() + 1;
     uint32_t r = settings_auto_spin() ? port_racer(port) : 0;
-    if (r && (!in_race(frame_no, r) || !racer_on_auto_trail(r))) r = 0;
+    /* Some stages (Green Cave: seen with SR_SPINLOG) set the spin flag for one frame only and then run the whole
+     * spin part with the flag at 0, the racer staying in the automatic-path state. So once a part was entered with
+     * the flag, it lasts until the racer leaves that state or the flag reads 3 (part over). */
+    static uint32_t s_latch[4];
+    if (r && in_race(frame_no, r)) {
+        uint8_t state = ld8(r + RACER_STATE);
+        uint16_t flag = ld16(r + RACER_SPIN);
+        int path = state == STATE_AUTO_PATH || state == STATE_SPIN;
+        if (path && flag == 1) s_latch[port] = r;
+        else if (!path || flag != 0 || s_latch[port] != r) s_latch[port] = 0;
+        if (!s_latch[port]) r = 0;
+    } else { r = 0; s_latch[port] = 0; }
     int section = r ? (int)(int16_t)ld16(r + SPIN_SECTION) : 0;
     uint64_t t = frame >= 0 ? (uint64_t)frame : vi_field_count();
     int changed = r != s_racer[port] || section != s_section[port];
@@ -143,7 +154,7 @@ void auto_spin_pad(int port, GcPad* p, int64_t frame) {
         s_moved[port] = t;  /* no "no turns counted" while paused */
         return;             /* the player's own stick drives the pause menu */
     }
-    uint16_t count = ld16(r + 0xA20u);
+    uint16_t count = (uint16_t)(ld16(r + 0xA20u) ^ (ld16(r + 0x626u) << 4));  /* turns counted or the part moving on */
     if (changed || count != s_count[port]) { s_moved[port] = t; s_count[port] = count; }
     if (t > s_moved[port] + STUCK_TICKS) {
         s_given_back[port] = 1;

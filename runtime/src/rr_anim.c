@@ -988,12 +988,14 @@ static void sonic_clip_pose(const RrSkel* sk, Pose* pose) {
     }
     /* menu 2 = the confirmed Player Entry card: the same dash clip the race shows, as a loop (no second animation) */
     const int card = sk->menu == 2;
+    if (getenv("SR_SONICWHY")) { static int told2 = -99; int code = off * 1000 + sk->menu * 100 + (sk->n != SKATE_NODES) * 10 + (sk->index < 0); if (code != told2) { told2 = code; rt_log("[sonicwhy] entry: off %d menu %d nodes %d (skate %d) index %d", off, sk->menu, sk->n, SKATE_NODES, sk->index); } }
     if (off || (sk->menu && !card) || sk->n != SKATE_NODES || sk->index < 0 || sk->index >= RR_RACERS) return;
     SonicHist* const hist = sonic_hists[card];
     static uint32_t sig_obj;
     static int sig_ok;
     uint32_t obj = g_nodes.node_ea[0];
     if (obj != sig_obj) { sig_obj = obj; sig_ok = skeleton_signature(&g_nodes) == 0x1D2D669Au; }
+    if (getenv("SR_SONICWHY")) { static int told = -1; int code = sig_ok ? 1 : 0; if (code != told) { told = code; rt_log("[sonicwhy] sig_ok %d signature %08X nodes %d menu %d index %d", sig_ok, skeleton_signature(&g_nodes), sk->n, sk->menu, sk->index); } }
     if (!sig_ok || !air_set_ready(1) || !air_clip[S_RUN].frames || !air_clip[S_DASH].frames) return;
     SonicHist* h = &hist[sk->index];
     uint32_t racer = sk->racer, step = card ? vi_field_count() : ld32(STEP_COUNTER), dsteps = step - h->last;

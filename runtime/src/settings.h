@@ -12,9 +12,6 @@ enum { SCREEN_4_3, SCREEN_WIDE, SCREEN_REMOVED_2, SCREEN_FIT, SCREEN_MODES };
 typedef struct Settings {
     int screen;    /* SCREEN_*: 4:3 letterboxed, 16:9 widescreen (patched cameras), 16:9 stretched, fit window */
     int show_fps;  /* frame counter in the corner */
-    int perf_auto; /* settings_weak_gpu has made its one-time choice */
-    int vk_mode;   /* Android drawing paths (render_vk.c safe_setup): 0 automatic, 1 safe (all off), 2 by hand */
-    int vk_off;    /* by hand: the SAFE_* paths that are off */
     int resolution;  /* RES_*: internal resolution of the Switch renderer (the PC build keeps 2x) */
     int chaos_emerald;  /* the Chaos Emerald gear (Super Sonic) is unlocked; nothing else is (gx_render.c) */
     int fullscreen;     /* PC: borderless fullscreen window (F11 / Alt+Enter, or the menu); unused on the Switch */
@@ -55,6 +52,11 @@ typedef struct Settings {
     int upload_runs;    /* Time Attack leaderboards: upload finished runs (time_trial.c, run_upload.c); off by default.
                          * On = the game starts in the fixed-timing mode online races use (read at start-up). */
     char online_name[21]; /* chosen by the player; never a device/account name */
+    /* New fields go HERE, at the end: g_settings (settings.c) sets its defaults by position. Three fields added
+     * after show_fps (2026-12-11) shifted every default by three (32x anti-aliasing, no 3D picture on a new install). */
+    int perf_auto; /* settings_weak_gpu has made its one-time choice */
+    int vk_mode;   /* Android drawing paths (render_vk.c safe_setup): 0 automatic, 1 safe (all off), 2 by hand */
+    int vk_off;    /* by hand: the SAFE_* paths that are off */
 } Settings;
 
 enum { FR_60, FR_AUTO, FR_30, FR_MODES };
