@@ -379,5 +379,8 @@ void main() {
   if (DEBUG_TEV == 8 && bits(XR(0x0F), 1, 1) != 0u) { o = vec4(clamp(v_col1.rgb, 0.0, 1.0), 1.0); o_blend = vec4(1.0); }  /* debugging: lit colour 1, where it is lit */
   if (DEBUG_TEV == 1) { o = vec4(clamp(v_col0.rgb, 0.0, 1.0), 1.0); o_blend = vec4(1.0); }  /* debugging: lit colour 0 */
   if (DEBUG_SHOW_ALPHA != 0) { o = vec4(vec3(clamp(r0.a, 0.0, 1.0)), 1.0); o_blend = vec4(1.0); }  /* the TEV alpha as gray */
+#if defined(GX_LINUX_VK) && defined(GX_ALPHA_PASS)
+  o.rgb = vec3(0.0);  /* the alpha pass writes only alpha (colorWriteMask A): drop the colour TEV and fog */
+#endif
   o_color = o;
 }

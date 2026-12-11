@@ -842,6 +842,9 @@ static VkBlendFactor src1_ok_ex(VkBlendFactor f, int force_single) {
 static VkPipeline gx_pipe_make(uint64_t key) {
     int alpha_pass = (key & ALPHA_PASS_FLAG) != 0;
     int single_src = (!g_dual_src) || ((key & SINGLE_SRC_FLAG) != 0 && !alpha_pass);
+#ifdef SR_LINUX_VK
+    if (alpha_pass) single_src = 1;  /* alpha-only dual-source draws (see the draw loop): RGB masked, no SRC1 */
+#endif
     int ind = key & 1, blend_on = (key >> 1) & 1, revsub = (key >> 2) & 1;
     VkPipelineColorBlendAttachmentState b = {0};
     b.blendEnable = blend_on;
@@ -1604,6 +1607,11 @@ static void device_setup(void) {
     } else {
         g_sm_fs = g_sm_fs_single;
         g_sm_fs_ind = g_sm_fs_ind_single;
+    }
+#ifndef SR_LINUX_VK
+    if (!g_dual_src)
+#endif
+    {
         g_sm_fs_alpha = shader(k_gx_frag_alpha_spv, sizeof k_gx_frag_alpha_spv);
         g_sm_fs_ind_alpha = shader(k_gx_frag_ind_alpha_spv, sizeof k_gx_frag_ind_alpha_spv);
     }
@@ -1633,8 +1641,11 @@ static void device_setup(void) {
 #endif
             } else {
                 g_spec_sm[i] = g_spec_single_sm[i];
-                g_spec_alpha_sm[i] = shader(k_spec_alpha_spv + k_spec_alpha_off[i], (size_t)k_spec_alpha_words[i] * 4);
             }
+#ifndef SR_LINUX_VK
+            if (!g_dual_src)
+#endif
+                g_spec_alpha_sm[i] = shader(k_spec_alpha_spv + k_spec_alpha_off[i], (size_t)k_spec_alpha_words[i] * 4);
         }
     }
 #ifdef SR_LINUX_VK
@@ -3362,6 +3373,17 @@ static void execute(GxFrame* f) {
             if (maskfog < 0) maskfog = !(getenv("SR_NO_MASKFOG") && atoi(getenv("SR_NO_MASKFOG")));
             if (maskfog && (key & SPEC_FLAG) && !(key & NO_FOG_FLAG) && ((key >> 23) & 7) == 0)
                 key = (key & ~LIN_FOG_FLAG) | NO_FOG_FLAG;
+            /* Dual-source draw that writes only alpha (constant alpha on, RGB masked): the SRC1 colour factors
+             * never reach the EFB, and the stored alpha is BP42's (alpha factors ONE/ZERO or the subtract mode's
+             * ONE/ONE). V3D has no dual-source hardware: Mesa reads the tile buffer and blends in the shader.
+             * The alpha-pass shader (single source, o.a = BP42 alpha, same alpha test) stores the same alpha.
+             * Depth-writing draws keep the old path (the alpha pass re-tests depth with EQUAL).
+             * SR_NO_ALPHAONLY=1 turns it off. */
+            static int alphaonly = -1;
+            if (alphaonly < 0) alphaonly = !(getenv("SR_NO_ALPHAONLY") && atoi(getenv("SR_NO_ALPHAONLY")));
+            if (alphaonly && g_dual_src && !(key & (SINGLE_SRC_FLAG | CONST_ALPHA_FLAG | ALPHA_PASS_FLAG)) &&
+                ((key >> 23) & 15) == VK_COLOR_COMPONENT_A_BIT && !((key >> 28) & 1))
+                key |= ALPHA_PASS_FLAG;
 #endif
             if (!g_bound || key != g_cur_key) {
                 VkPipeline p = gx_pipe(key);
