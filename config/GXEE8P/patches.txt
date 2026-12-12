@@ -500,11 +500,13 @@ decl int shadow_on_skates(uint32_t racer);
 # Super Shadow's authored card stance: the chosen hand shapes (rr_anim.c rr_anim_menu_hands)
 decl void rr_anim_menu_hands(uint32_t obj, uint32_t status);
 decl void rr_anim_menu_air_shoes(uint32_t racer, uint32_t palette, uint32_t view);
-81941434 before { rr_anim_menu_hands(c->r[3], c->r[5]); rr_anim_native_feet_begin(c->r[3]); }
+decl void rr_anim_menu_draw(uint32_t obj, uint32_t palette);
+decl void rr_anim_menu_draw_end(void);
+81941434 before { rr_anim_menu_draw(c->r[3], c->r[4]); rr_anim_menu_hands(c->r[3], c->r[5]); rr_anim_native_feet_begin(c->r[3]); }
 81941434 after rr_anim_native_feet_end();
-8194144C before { rr_anim_menu_hands(c->r[3], c->r[5]); rr_anim_native_feet_begin(c->r[3]); }
+8194144C before { rr_anim_menu_draw(c->r[3], c->r[4]); rr_anim_menu_hands(c->r[3], c->r[5]); rr_anim_native_feet_begin(c->r[3]); }
 8194144C after rr_anim_native_feet_end();
-81941450 before rr_anim_menu_air_shoes(c->r[31], c->r[21], c->r[1] + 0x3Cu);
+81941450 before { rr_anim_menu_air_shoes(c->r[31], c->r[21], c->r[1] + 0x3Cu); rr_anim_menu_draw_end(); }
 # ---- Custom boost sound (boost_sfx.c): the game asks for its own boost sound at 8186E648 (bl 80089120, racer r30,
 # id r3). Nothing is changed here (online peers stay equal): the runtime only notes which voice that request starts,
 # so the host can leave it out of what this device plays while the custom sound plays instead.

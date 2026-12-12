@@ -1722,6 +1722,8 @@ static int entry_run_matrices(const RrSkel* sk, unsigned player) {
  * instead, with the words the game itself uses for a shown and a hidden shape. */
 int rr_shadow_card_hand(int side);
 static int g_card_hands;
+static uint32_t g_menu_obj;  /* the card whose draw gets our pose (render-only), until its draw ends */
+static int g_menu_slot;
 void rr_anim_menu_hands(uint32_t obj, uint32_t status) {
     if (!g_card_hands) return;
     g_card_hands = 0;
@@ -1742,9 +1744,9 @@ void rr_anim_menu_hands(uint32_t obj, uint32_t status) {
         if (show_word == hide_word) continue;  /* all alike: nothing to tell shown from hidden */
         static int logged[2];
         if (!logged[side]++) rt_log("[card] hand %d: shown word %08X, hidden %08X, joint %d shown", side, show_word, hide_word, want);
-        if (netplay_in_session()) {
-            void ram_hash_keep(uint32_t addr, uint32_t len);
-            ram_hash_keep(status + 4u * (uint32_t)first[side], 24);
+        if (!race_hands_status) {  /* put back when the draw ends (rr_anim_native_feet_end): render-only */
+            for (int k = 0; k < 16; k++) race_hands_saved[k] = ld32(status + 4u * (uint32_t)(34 + k));
+            race_hands_status = status;
         }
         for (int k = 0; k < 6; k++)
             st32(status + 4u * (uint32_t)(first[side] + k), first[side] + k == want ? show_word : hide_word);
@@ -1785,8 +1787,9 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
     if (player_offset == 0) clip_log(obj, GAME_PLAYERS, 1);
     /* 819411C8 has already multiplied the seat by the card table's 16-byte stride. */
     unsigned player = player_offset / 16u;
-    /* online too since v0.14.3 (the cards looked plain in online rooms): the posed matrices are only drawn, and the
-     * online checksum sees the game's own (ram_hash_keep below) */
+    /* Online too. Since v0.14.4 the pose is render-only, like the race: the game's matrices stay as the game made
+     * them, and the card's draw (rr_anim_menu_draw) swaps in ours on the way to the GPU. v0.14.3 wrote them into game
+     * memory, and devices whose maths differ (a Steam Deck against Windows) desynced at Player Entry. */
     if (player_offset % 16u || player >= 4) return;
     const int confirmed = shoes_menu_confirmed(player);
 
@@ -2080,17 +2083,20 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
     else air_shoe_show = 0;
     memcpy(g_entry_prev[player], g_mw, sizeof(Mtx) * (size_t)n);
     g_entry_prev_n[player] = n;
-    if (netplay_in_session()) {
-        void ram_hash_keep(uint32_t addr, uint32_t len);
-        ram_hash_keep(matlist, 0x30u * (uint32_t)n);
+    static int write_env = -1;  /* SR_CARD_WRITE=1 (tests): the old way, our matrices written into game memory */
+    if (write_env < 0) write_env = getenv("SR_CARD_WRITE") != NULL;
+    if (write_env && !netplay_in_session()) {
+        for (int i = 0; i < n; i++)
+            for (int r = 0; r < 3; r++)
+                for (int k = 0; k < 4; k++) {
+                    uint32_t u;
+                    memcpy(&u, &g_mw[i][r][k], 4);
+                    st32(matlist + 0x30u * (uint32_t)i + 4u * (uint32_t)(r * 4 + k), u);
+                }
+    } else {
+        g_menu_obj = obj;  /* rr_anim_menu_draw arms the swap for this card's draw (g_gw, g_mw, g_nodes stay set) */
+        g_menu_slot = (int)player;
     }
-    for (int i = 0; i < n; i++)
-        for (int r = 0; r < 3; r++)
-            for (int k = 0; k < 4; k++) {
-                uint32_t u;
-                memcpy(&u, &g_mw[i][r][k], 4);
-                st32(matlist + 0x30u * (uint32_t)i + 4u * (uint32_t)(r * 4 + k), u);
-            }
     static int logged[4];
     if (!shadow && !logged[player]++) rt_log("[rranim] Player Entry preview of P%u drawn in the running style", player + 1);
 }
@@ -2125,7 +2131,9 @@ void rr_anim_menu_air_shoes(uint32_t racer, uint32_t palette, uint32_t view_addr
         int slot = g_nodes.pal[62 + 5 * side];
         if (slot < 0) continue;
         Mtx shoe;
-        m_load(shoe, palette + 0x30u * (uint32_t)slot);
+        const Armed* A = g_menu_obj ? &g_arm[g_menu_slot] : NULL;
+        if (A && A->np > slot && A->lo == (palette & 0x3FFFFFFFu)) memcpy(shoe, &A->ov[slot * 12], sizeof shoe);
+        else m_load(shoe, palette + 0x30u * (uint32_t)slot);
         gx_air_shoe(&shoe[0][0], side, &air_shoe_bend[side][0][0]);
         if (getenv("SR_AIR_SHOE_DIAG")) {
             Mtx view, computed, joint, native;
@@ -2164,6 +2172,98 @@ void rr_anim_menu_air_shoes(uint32_t racer, uint32_t palette, uint32_t view_addr
         }
     }
     air_shoe_show = 0;
+}
+
+static void win_open(const Armed* A);
+/* Our pose (g_mw against the game's g_gw, model matrix X) armed for one draw of obj: its palette entries and rigid nodes are
+ * swapped on the way to the GPU (rr_anim_gx_pos, rr_anim_read). Guest memory is not touched. */
+static int arm_pose(Armed* A, uint32_t obj, uint32_t palette, Mtx X) {
+    int n = g_nodes.n;
+    /* the palette */
+    int np = (int)ld32(obj + 0x34u);
+    if (np <= 0 || np > RR_MAX_NODES) return 0;
+    for (int k = 0; k < np * 12; k++) A->ov[k] = A->pal[k] = ld32(palette + 4u * (uint32_t)k);
+    for (int i = 0; i < n; i++) {
+        int pi = g_nodes.pal[i];
+        if (pi < 0 || pi >= np) continue;
+        Mtx f, ib;
+        if (g_nodes.flags[i] & 8u) m_mul(f, X, g_mw[i]);
+        else {
+            m_load(ib, g_nodes.node_ea[i] + 0x30u);
+            m_mul(f, X, g_mw[i]);
+            m_mul(f, f, ib);
+        }
+        for (int r = 0; r < 3; r++)
+            for (int k = 0; k < 4; k++) memcpy(&A->ov[pi * 12 + r * 4 + k], &f[r][k], 4);
+    }
+    if (getenv("SR_RRANIM_PALCHECK")) {  /* our palette formula on the game's own pose must give the game's palette */
+        static int done;
+        if (!done++) {
+            for (int i = 0; i < n; i++) {
+                int pi = g_nodes.pal[i];
+                if (pi < 0 || pi >= np) continue;
+                Mtx f, ib;
+                if (g_nodes.flags[i] & 8u) m_mul(f, X, g_gw[i]);
+                else { m_load(ib, g_nodes.node_ea[i] + 0x30u); m_mul(f, X, g_gw[i]); m_mul(f, f, ib); }
+                float err = 0;
+                for (int r = 0; r < 3; r++)
+                    for (int k = 0; k < 4; k++) {
+                        float gv;
+                        memcpy(&gv, &A->pal[pi * 12 + r * 4 + k], 4);
+                        float e = fabsf(gv - f[r][k]);
+                        if (e > err) err = e;
+                    }
+                rt_log("[palcheck] node %d palette %d flags %08X err %.5f", i, pi, g_nodes.flags[i], err);
+            }
+            int used[RR_MAX_NODES] = {0};
+            for (int i = 0; i < n; i++) if (g_nodes.pal[i] >= 0 && g_nodes.pal[i] < np) used[g_nodes.pal[i]]++;
+            for (int k = 0; k < np; k++) if (used[k] != 1) rt_log("[palcheck] palette %d is used by %d nodes", k, used[k]);
+        }
+    }
+    A->nr = 0;
+    for (int i = 0; i < n && A->nr < RR_MAX_NODES; i++) {
+        if (g_nodes.pal[i] >= 0) continue;
+        Mtx gv, ov;
+        m_mul(gv, X, g_gw[i]);
+        m_mul(ov, X, g_mw[i]);
+        int same = 1;  /* a node our pose leaves where the game has it needs no entry */
+        for (int r = 0; r < 3 && same; r++)
+            for (int k = 0; k < 4; k++)
+                if (fabsf(gv[r][k] - ov[r][k]) > 1e-5f * (1.0f + fabsf(gv[r][k]))) { same = 0; break; }
+        if (same) continue;
+        /* Ambiguous: the game's matrix of this node equals the model's own matrix (X) or that of a node our pose leaves
+         * where the game has it. A load of that value may be either; the meshes the game skins on the CPU are drawn
+         * with the model's matrix, and the root (node 3, the game's identity) matched it, so those meshes were moved
+         * twice: the back quills dropped away from the head (2026-12-05). Such loads keep the game's matrix. */
+        int amb = 1;
+        for (int r = 0; r < 3 && amb; r++)
+            for (int k = 0; k < 4; k++)
+                if (fabsf(gv[r][k] - X[r][k]) > 1e-4f * (1.0f + fabsf(X[r][k]))) { amb = 0; break; }
+        for (int j = 0; j < n && !amb; j++) {
+            if (j == i) continue;
+            int eq = 1, un = 1;
+            for (int r = 0; r < 3 && (eq || un); r++)
+                for (int k = 0; k < 4; k++) {
+                    if (fabsf(g_gw[j][r][k] - g_gw[i][r][k]) > 1e-4f * (1.0f + fabsf(g_gw[i][r][k]))) eq = 0;
+                    if (fabsf(g_gw[j][r][k] - g_mw[j][r][k]) > 1e-5f * (1.0f + fabsf(g_gw[j][r][k]))) un = 0;
+                }
+            amb = eq && un;
+        }
+        if (amb) continue;
+        for (int r = 0; r < 3; r++)
+            for (int k = 0; k < 4; k++) {
+                A->rg[A->nr][r * 4 + k] = gv[r][k];
+                memcpy(&A->ro[A->nr][r * 4 + k], &ov[r][k], 4);
+            }
+        A->nr++;
+    }
+    A->lo = palette & 0x3FFFFFFFu;
+    A->hi = A->lo + 0x30u * (uint32_t)np;
+    A->step = ld32(STEP_COUNTER);
+    A->np = np;
+    g_rr_override = 1;
+    win_open(A);
+    return 1;
 }
 
 void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
@@ -2261,90 +2361,7 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
         }
     }
 
-    /* the palette */
-    int np = (int)ld32(obj + 0x34u);
-    if (np <= 0 || np > RR_MAX_NODES) return;
-    for (int k = 0; k < np * 12; k++) A->ov[k] = A->pal[k] = ld32(palette + 4u * (uint32_t)k);
-    for (int i = 0; i < n; i++) {
-        int pi = g_nodes.pal[i];
-        if (pi < 0 || pi >= np) continue;
-        Mtx f, ib;
-        if (g_nodes.flags[i] & 8u) m_mul(f, X, g_mw[i]);
-        else {
-            m_load(ib, g_nodes.node_ea[i] + 0x30u);
-            m_mul(f, X, g_mw[i]);
-            m_mul(f, f, ib);
-        }
-        for (int r = 0; r < 3; r++)
-            for (int k = 0; k < 4; k++) memcpy(&A->ov[pi * 12 + r * 4 + k], &f[r][k], 4);
-    }
-    if (getenv("SR_RRANIM_PALCHECK")) {  /* our palette formula on the game's own pose must give the game's palette */
-        static int done;
-        if (!done++) {
-            for (int i = 0; i < n; i++) {
-                int pi = g_nodes.pal[i];
-                if (pi < 0 || pi >= np) continue;
-                Mtx f, ib;
-                if (g_nodes.flags[i] & 8u) m_mul(f, X, g_gw[i]);
-                else { m_load(ib, g_nodes.node_ea[i] + 0x30u); m_mul(f, X, g_gw[i]); m_mul(f, f, ib); }
-                float err = 0;
-                for (int r = 0; r < 3; r++)
-                    for (int k = 0; k < 4; k++) {
-                        float gv;
-                        memcpy(&gv, &A->pal[pi * 12 + r * 4 + k], 4);
-                        float e = fabsf(gv - f[r][k]);
-                        if (e > err) err = e;
-                    }
-                rt_log("[palcheck] node %d palette %d flags %08X err %.5f", i, pi, g_nodes.flags[i], err);
-            }
-            int used[RR_MAX_NODES] = {0};
-            for (int i = 0; i < n; i++) if (g_nodes.pal[i] >= 0 && g_nodes.pal[i] < np) used[g_nodes.pal[i]]++;
-            for (int k = 0; k < np; k++) if (used[k] != 1) rt_log("[palcheck] palette %d is used by %d nodes", k, used[k]);
-        }
-    }
-    A->nr = 0;
-    for (int i = 0; i < n && A->nr < RR_MAX_NODES; i++) {
-        if (g_nodes.pal[i] >= 0) continue;
-        Mtx gv, ov;
-        m_mul(gv, X, g_gw[i]);
-        m_mul(ov, X, g_mw[i]);
-        int same = 1;  /* a node our pose leaves where the game has it needs no entry */
-        for (int r = 0; r < 3 && same; r++)
-            for (int k = 0; k < 4; k++)
-                if (fabsf(gv[r][k] - ov[r][k]) > 1e-5f * (1.0f + fabsf(gv[r][k]))) { same = 0; break; }
-        if (same) continue;
-        /* Ambiguous: the game's matrix of this node equals the model's own matrix (X) or that of a node our pose leaves
-         * where the game has it. A load of that value may be either; the meshes the game skins on the CPU are drawn
-         * with the model's matrix, and the root (node 3, the game's identity) matched it, so those meshes were moved
-         * twice: the back quills dropped away from the head (2026-12-05). Such loads keep the game's matrix. */
-        int amb = 1;
-        for (int r = 0; r < 3 && amb; r++)
-            for (int k = 0; k < 4; k++)
-                if (fabsf(gv[r][k] - X[r][k]) > 1e-4f * (1.0f + fabsf(X[r][k]))) { amb = 0; break; }
-        for (int j = 0; j < n && !amb; j++) {
-            if (j == i) continue;
-            int eq = 1, un = 1;
-            for (int r = 0; r < 3 && (eq || un); r++)
-                for (int k = 0; k < 4; k++) {
-                    if (fabsf(g_gw[j][r][k] - g_gw[i][r][k]) > 1e-4f * (1.0f + fabsf(g_gw[i][r][k]))) eq = 0;
-                    if (fabsf(g_gw[j][r][k] - g_mw[j][r][k]) > 1e-5f * (1.0f + fabsf(g_gw[j][r][k]))) un = 0;
-                }
-            amb = eq && un;
-        }
-        if (amb) continue;
-        for (int r = 0; r < 3; r++)
-            for (int k = 0; k < 4; k++) {
-                A->rg[A->nr][r * 4 + k] = gv[r][k];
-                memcpy(&A->ro[A->nr][r * 4 + k], &ov[r][k], 4);
-            }
-        A->nr++;
-    }
-    A->lo = palette & 0x3FFFFFFFu;
-    A->hi = A->lo + 0x30u * (uint32_t)np;
-    A->step = ld32(STEP_COUNTER);
-    A->np = np;
-    g_rr_override = 1;
-    win_open(A);
+    if (!arm_pose(A, obj, palette, X)) return;
     const int shadow_aura = super_shadow_racer(racer) && super_shadow_uses_default_model();
     const int air_shoes = shadow_shoes_racer(racer);
     const int boosting = (ld32(racer + 0xA28u) & 0x400u) != 0;
@@ -2372,6 +2389,44 @@ static void arm_clear(void) {
     g_last = NULL;
     g_sub_state = 0;
     g_rr_pipe = 0;
+}
+/* patches.txt: just before the Player Entry card's draws (81941434, 8194144C: obj r3, palette r4). The card's pose
+ * (rr_anim_menu) is swapped in on the way to the GPU, like a racer's; the card's draw end puts it away. */
+void rr_anim_menu_draw(uint32_t obj, uint32_t palette) {
+    static int ignored;
+    if (!ignored++) {  /* the game's draw state: its cache of the last set GX state (801D2B30-801D2C88: counts, texture
+                        * ids) and temporary draw matrices (801D2C88-801D2E10, incl. the inverse-transpose at 801D2D80).
+                        * What the last drawn mesh left there depends on which meshes a device drew (Shadow's Air Shoes
+                        * hide his stock shoes only where the file is present). Draw-only: left out of the checksums. */
+        void ram_hash_ignore(uint32_t lo, uint32_t hi);
+        ram_hash_ignore(0x801D2B30u, 0x801D2E10u);
+    }
+    if (!g_menu_obj || ((g_menu_obj ^ obj) & 0x3FFFFFFFu)) return;
+    int n = g_nodes.n, have_x = 0;
+    Mtx X;
+    for (int i = 0; i < n && !have_x; i++) {
+        int pi = g_nodes.pal[i];
+        if (pi < 0) continue;
+        Mtx ib, mib, inv, f;
+        m_load(ib, g_nodes.node_ea[i] + 0x30u);
+        if (g_nodes.flags[i] & 8u) memcpy(mib, g_gw[i], sizeof(Mtx));
+        else m_mul(mib, g_gw[i], ib);
+        if (!m_inv(inv, mib)) continue;
+        m_load(f, palette + 0x30u * (uint32_t)pi);
+        m_mul(X, f, inv);
+        have_x = 1;
+    }
+    win_close();
+    for (int r = 0; r < RR_RACERS; r++) g_arm[r].np = 0;
+    if (!have_x || !arm_pose(&g_arm[g_menu_slot], obj, palette, X)) return;
+    static int logged;
+    if (!logged++) rt_log("[rranim] Player Entry card pose drawn render-only (game memory untouched)");
+}
+void rr_anim_menu_draw_end(void) {
+    if (!g_menu_obj) return;
+    g_menu_obj = 0;
+    arm_clear();
+    skin_close();
 }
 void rr_anim_draw_end(void) {
     gx_shadow_colors(0);
@@ -2632,9 +2687,10 @@ void hle_rr_skin(Cpu* c) {
         if (lg && cnt++ < 4000)
             rt_log("[skinlog] skin obj %08X palette %08X lr %08X field %u ri %d", obj, c->r[5], (uint32_t)c->lr, vi_field_count(), ri);
     }
-    if (ri < 0) { f_8004EBCC_orig(c); return; }
-    if (super_shadow_racer(g_cap[ri].racer)) rr_flight_prepare(c);
-    if (g_built_obj != obj || g_built_ri != ri) {  /* our pose, before the game's skinning uses it */
+    const int card = ri < 0 && g_menu_obj && ((g_menu_obj ^ obj) & 0x3FFFFFFFu) == 0;  /* the card: g_mw is set */
+    if (ri < 0 && !card) { f_8004EBCC_orig(c); return; }
+    if (!card && super_shadow_racer(g_cap[ri].racer)) rr_flight_prepare(c);
+    if (!card && (g_built_obj != obj || g_built_ri != ri)) {  /* our pose, before the game's skinning uses it */
         if (read_game(ri, obj)) { f_8004EBCC_orig(c); return; }
         build_pose(ri);
         g_built_obj = obj;
