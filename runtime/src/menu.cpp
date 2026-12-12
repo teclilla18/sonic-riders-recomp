@@ -472,6 +472,16 @@ void tab_display() {
         g_settings.fov = 100;
         settings_apply();
     }
+    heading("Camera width on the Running Shoes");
+    ImGui::SetNextItemWidth(-90.0f);
+    ImGui::SliderInt("##shoes_fov", &g_settings.shoes_fov, FOV_MIN, FOV_MAX, "%d%%");
+    help("In a race on Sonic's Shoes or Shadow's Shoes the camera uses this width instead. 120% shows the runners best.");
+    if (ImGui::IsItemDeactivatedAfterEdit()) settings_apply();
+    ImGui::SameLine();
+    if (ImGui::Button("Reset##shoes_fov") && g_settings.shoes_fov != 120) {
+        g_settings.shoes_fov = 120;
+        settings_apply();
+    }
 #ifdef PIC_RES_RADIO
     heading("Resolution");
 #ifdef __SWITCH2__
