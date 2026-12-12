@@ -1,11 +1,11 @@
-# State (2026-12-11)
+# State (2026-12-11, v0.14.2 released)
 
-## Next release: v0.14.2 (branch `claude/release-0142`, not released, not merged)
+## Latest release: v0.14.2 · Look Around (2026-12-11)
 
-Implemented: half the online input delay (inputs per player, PROTO 7), Import save, Switch installer mod list, Sonic's Shoes card file without the mod switch, the Mali/Android drawing work (#56, #57, #66, Ayn Thor), custom music off in the online lobby (frame-23 desync), the Shoes full model in split screen and online, disc reads taking turns (Shadow's Shoes animations on Switch), online picture skipping for slow devices, Auto Accelerate on by default, Auto spin fixes (#54). Online version 24.
-- Tested: PC, scripted: 2P relay at 214 / 412 ms ping, 3P and 4P LAN (also all four on Shoes), 5,400 matching records each; music desync fix on 2P LAN. Switch (user, two consoles, on the v0.14.1-based hotfix build): Shoes model online and Shadow's Shoes animations on the V2 correct.
-- Not tested: Switch, Android, Linux and Switch 2 builds of the release branch itself; any Mali phone; picture skipping on a console; a real internet race; Sandbox. The No-PC line (`claude/nopc-release-0142`) still needs today's work merged in.
-- Open before or after the release: online Player Entry shows stand-in cards for the Shoes; stage voting should apply to Free Race only; chat in LAN rooms; #51; #88.
+[Release page](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.14.2), tag v0.14.2 = 6827211, seven zips (No-PC apps code 25 from `claude/nopc-release-0142`, not main). Online version 26 (NET_COMPAT 26).
+- In it: right-stick camera online and in split screen, per-player online inputs (about half the delay), slow device skips pictures, 100-ring capsules room rule, voting only in Free Race, Chaos Emerald unlock without the Shop, ring rules (#55), Import save, Shoes full model in multiplayer, Shoes Auto Accelerate default on, Mali/Android drawing work (#56 #57 #66), controller-you-press-first is player 1 (#86), #58 #59 #60 #85, Auto spin (#54, Sand Ruins arrow shot), 3-4 views + CPU racers track fix, Running Shoes camera width setting (120% default, not in the notes by user choice), handmade logo on the tip screen and menu, long menu labels cut with "..." and sliding.
+- Tested: PC scripted (online 2-4 players, long-distance delay, Auto spin on 4 tracks, Shoes camera, Chaos Emerald byte); cold Sandbox PC + Android PASS (on c481883; it first caught a missing logo file in the setup build folder, fixed); OLED (handheld, CPU 1785 / GPU 614 / MEM 2133) vs S23 online race on b3ebb12 (15,000 equal). Final build installed on the user's PC (installer update), OLED (both NROs) and S23 (both apps, No-PC on-phone build + boot OK). Not tested: an online race on the final build, any Mali phone, Switch 2 hardware.
+- Next: #92 title screen logo (plan `.local/plans/2026-12-11-title-screen-logo.md`, on by default); eight players on `claude/eight-players-b227cf` (merge main first).
 
 ## Shadow's Shoes development branch
 

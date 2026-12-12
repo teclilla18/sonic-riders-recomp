@@ -128,6 +128,7 @@ static void cam_follow_view(uint32_t view) {
     }
 }
 
+/* patches.txt (818B5A40): the viewport's view matrix at `view` was just built from its camera. */
 void cam_look_view(uint32_t view) {
     cam_follow_view(view);
     if (!cam_look_enabled()) return;

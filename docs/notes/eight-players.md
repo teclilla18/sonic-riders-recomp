@@ -299,7 +299,7 @@ with `SR_ONLINE_SAVE=1 SR_ONLINE_RULES=1 SR_ONLINE_CPUS=1` (opens at Track Selec
   zone. Fix: skip those writes for racer index >= 4 when there are 3-4 views. Found by tracing readers of view
   matrix 1 with and without CPU racers (`fn_1_48A88` / `fn_1_48DA4` read it far less / not at all). Tested: player
   1's view draws the track, 4 games online with CPU racers in sync. Needs NET_COMPAT bump (memory differs).
-  This branch (8 players) still has the old patches.txt: take the fix when v0.14.2 is merged.
+  Released in v0.14.2; this branch has it since the merge of main (495b69d).
 
 ### C3b: recordings, lobby and relay for rooms of 5-8 (2026-12-11, implemented, tested on PC)
 

@@ -3218,6 +3218,68 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
 - settings.h: three mali-perf fields had been inserted mid-struct, shifting every positional default (32x MSAA, no 3D picture on a fresh install). Moved to the end. Same bug in `claude/mali-perf`, `claude/nopc-mali-perf` and the test zips built from them.
 - Open: online Player Entry still shows stand-in cards for both Shoes; stage voting must be Free Race only; no chat in LAN rooms; #51; Shadow's Shoes Lv. 4/5 in split screen; #88 start-line dips. Handoff: `.local/handoff-log/2026-12-11-claude-v0142-switch-fixes.md` (local).
 
+## 2026-12-11 (night) · v0.14.2: six more fixes (#85, #86, #60, #55, #58, #59)
+
+- **#59 CPU driving a Shoes racer left the course** [confirmed PC]: not our steering code (an A/B with the Shoes pace code gated on racer +0xBC gave identical frames). Darkness on the same inputs drove normally, the Shoes went onto the grass even with no stick: a per-gear word list at 81A86DD4 (read at 81816D8C) holds only the game's gears and the Shoes' ids read past it. patches.txt maps the Shoes to their cloned skate gear there (`shoes_side_gear`). CPU-driven Sonic's and Shadow's Shoes now race on the track (6th, 152 km/h; 5th, ramp trick). Other gear-indexed reads were listed but not all checked.
+- **#58 Darkness skates invisible after Shadow's Shoes** [confirmed PC]: rr_anim.c `air_shoe_show` (hide the stock shoe meshes under the Air Shoes) could stay set; Darkness uses the same skate model and object. The hide now also needs the racer to be on Shadow's Shoes. Gear switched mid-race 2A -> 23: old build no skates, new build skates drawn.
+- **#55 ring settings** [confirmed PC, HUD captures]: the paused 2026-12-10 patch applied (fields moved to the end of Settings: the positional-defaults trap again); 999 off caps at 100, Lv. 4/5 off stays Lv. 3 at 195 rings, Keep gear level holds Lv. 5 at 0 rings. Prize rings (prize_rings.c): Shop total found at save +0x6E8 (memory card search for the results number 7821, then a poke shown on the results screen); +200 for 1st on a finish (7821 -> 8021 on the results screen). The finish is racer +0xBC going 0 -> 1. Not built: the Grand Prix bonus (World Grand Prix cannot yet be told from Free Race in memory; SR_MODELOG values are identical).
+- **#60 custom song after capsule / final lap**: music.c keeps the stage's pick while the race clock runs (81A16E40). Implemented; normal picks unchanged on PC, but the restart case was NOT reproduced (pause does not restart the stage stream; a poked lap crossing did not either) [uncertain].
+- **#86 first pressed controller is player 1** (input_sdl.c `first_press_is_player1`, SR_PADORDER=0 off): compiles; NOT tested (needs two real controllers).
+- **#85** launcher lists: the mouse wheel stops at the ends, controller / arrow keys wrap (ImGui nav wrapping). Picture check: wheel at the bottom no longer jumps to the top; controller wrap not tested.
+
+## 2026-12-11 (late night) · v0.14.2: track voting only in Free Race, 100-ring capsules room rule
+
+- **Voting only in Free Race** (user request) [confirmed PC menu routes, likely online]: the Normal Race menu's work
+  (menu task +0x10) byte +0x0E holds the race kind picked on the way to Track Select: 0 Free Race, 1 Time Attack,
+  2 World Grand Prix, 3 Tag Mode, 4 Survival (+0x0D and +0x3C follow it for Normal Race). Found by dumping the menu
+  work at each screen on five scripted routes (GAME_TOP_MODE is 1 in all of them). World Grand Prix never shows
+  Track Select and Time Attack is 1P only, so online the vote was only reachable in Free Race, Tag and Survival.
+  netplay.c vote_frame opens the vote only when +0x0E is 0. 2P LAN test: the vote still opens in Free Race. Not
+  tested: an online Tag or Survival route (no vote expected; the host's controller picks).
+  Script lesson: SR_INPUT events must be in frame order (shad6.ps1 now sorts them); out-of-order events were ignored.
+- **100-ring capsules room rule** (user request; online version 25): lobby checkbox next to CPU racers, setting
+  `online_ring_capsules` (default on), WELCOME byte 6 bit 64 (set = off), recording flag 65536 (set = off).
+  patches.txt 81880458 (capsule update, before the state byte read) calls game_levels.c capsule_check: a capsule
+  with item type 12 (u16 at task +0x1A; the gold one, work +0x50 = 0x11) in state 3 goes to state 0, the game's own
+  path for a taken gold capsule (object +0x88 bit 8, then state 1 and the object freed). Only state 3: state 2 is the
+  first update that makes the object. PC: Metal City has one type-12 capsule; with the rule off it is state 1 with
+  no object at frame 6000, with it on state 3 [confirmed]; 2P LAN with the rule off: 6,000 matching records on both
+  peers, both log "100-ring capsules off" [confirmed]. Not tested: a host-only choice reaching a joiner (both copies
+  had the test variable; same WELCOME path as CPU racers), the checkbox on screen, the capsule seen in a capture.
+
+## 2026-12-11 (late night) · v0.14.2 b3ebb12 on OLED and S23
+
+- Builds from claude/release-0142 b3ebb12: Switch NROs (offline sha 7b402cde..., online cc8569b9...), Android
+  PC-assisted arm64 (e1779041...). OLED: both NROs installed and read back equal; rollbacks
+  `sonicriders.hotfix-4cbe73f.nro` and `sonicriders-online.nro.before-v0142-b3ebb12`; sonic-shoes-card.glb copied
+  to both folders. S23 PC-assisted app updated in place (readback equal), rollback APK in the worktree
+  build/old/phone-backup (v0.14.1 0f2bb35); its env.txt held an old test relay line (SR_RELAY=10.0.0.32:17791, the
+  reason it said "the online server is not answering"), now emptied (backup env.txt.before-relay-cleanup-20261211).
+- OLED offline (handheld, CPU 1785 / GPU 614 / MEM 2133): boots 60 fps, Game rules page shows the new #55 rows with
+  the right defaults, Sonic's Shoes card 3D shoe, Metal City race on the Shoes 60 fps, log clean [confirmed]. Race
+  left before the finish (the user's save untouched).
+- OLED host vs S23 joiner, home network, 2P (OLED handheld, same clocks): host's "100-ring capsules" off reached the
+  S23, whose own setting was on (both logs: "100-ring capsules off") [confirmed]; the vote opened twice in Free Race
+  and not at Tag Mode's Track Select [confirmed]; a Metal City race, 15,000 checksums equal on both, session ended
+  cleanly [confirmed]. OLED showed 30 fps for a moment at the start line, 60 in the race; game-code hitches of
+  100-181 ms at race load. Not checked: the gold capsule's spot by eye, a finish with prize rings, #86 with two pads.
+
+## 2026-12-11 (night) · v0.14.2 released
+
+- Last changes before the tag: Running Shoes camera width (own setting, 120% default) [confirmed by PC captures at
+  100/120/130%]; handmade logo on the start-up tip and the menu title (embedded with .incbin) [confirmed, PC capture];
+  Auto spin also in the automatic-path state with the spin flag at 3 (Sand Ruins' arrow shot; the user's recording
+  showed state 0 flag 3 for the whole crossbow part) [confirmed: Sand Ruins captures 69 vs 24 rings; tracks 1, 4, 6:
+  no new sections at the race start]; long menu labels cut with "..." and slid while selected (the Chaos Emerald row
+  overlapped "On" on the Switch) [likely: PC test build with a narrowed row]; 3-4 views + CPU racers track fix from the
+  eight-player session (NET_COMPAT 26).
+- The cold Sandbox test failed first: setup builds in a separate folder (tools/build_workdir.py INPUTS) that did not
+  copy launcher/logo.png, so logo_embed.c could not compile on every setup platform [confirmed]. Fixed by adding the
+  file to INPUTS; PC and Android cold installs then passed [confirmed].
+- No-PC apps: built with a local VERSION file ("v0.14.2 (hash)"); without it they reported "v0.14.1-55-...-dirty",
+  which the update check would have read as older than v0.14.2 [confirmed in the phone log].
+- Released: tag v0.14.2 at 6827211, seven zips (digests equal), Discord workflow OK, v0.14.1 page newer-version line,
+  both guides republished. Not tested: an online race on the final build, Mali phones, Switch 2 hardware.
 ## 2026-12-11: eight human racers, audit and first experiments (Track C, research only)
 
 - Audit of every 4-player limit in the game, runtime and online code: `docs/notes/eight-players.md`.
