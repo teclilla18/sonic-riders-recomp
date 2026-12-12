@@ -3293,5 +3293,5 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
   SR_CARD_WRITE=1 (offline tests) brings back the old memory write for comparison.
 - Faster updates: gcrecomp writes funcs.h/table.c only when their text changed, and funcs.h is an order-only input
   of the runtime (no runtime file includes it) [confirmed: Linux update 51 s, user PC 44 s on the test PC].
-- Open [uncertain]: a guest without shadow-air-shoes.glb still differs in 801D2B34/801D2C40/801D2C5C area? (now ignored)
-  then at block 2 with Shadow's Shoes; only matters if a player deletes the file.
+- Open [uncertain]: a guest without shadow-air-shoes.glb still desyncs with Shadow's Shoes (first in
+  801D2B30-801D2C88, now ignored; then in block 2). Only matters if a player deletes the file.
