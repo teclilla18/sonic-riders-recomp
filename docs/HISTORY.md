@@ -3264,3 +3264,19 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
   cleanly [confirmed]. OLED showed 30 fps for a moment at the start line, 60 in the race; game-code hitches of
   100-181 ms at race load. Not checked: the gold capsule's spot by eye, a finish with prize rings, #86 with two pads.
 
+## 2026-12-11 (night) · v0.14.2 released
+
+- Last changes before the tag: Running Shoes camera width (own setting, 120% default) [confirmed by PC captures at
+  100/120/130%]; handmade logo on the start-up tip and the menu title (embedded with .incbin) [confirmed, PC capture];
+  Auto spin also in the automatic-path state with the spin flag at 3 (Sand Ruins' arrow shot; the user's recording
+  showed state 0 flag 3 for the whole crossbow part) [confirmed: Sand Ruins captures 69 vs 24 rings; tracks 1, 4, 6:
+  no new sections at the race start]; long menu labels cut with "..." and slid while selected (the Chaos Emerald row
+  overlapped "On" on the Switch) [likely: PC test build with a narrowed row]; 3-4 views + CPU racers track fix from the
+  eight-player session (NET_COMPAT 26).
+- The cold Sandbox test failed first: setup builds in a separate folder (tools/build_workdir.py INPUTS) that did not
+  copy launcher/logo.png, so logo_embed.c could not compile on every setup platform [confirmed]. Fixed by adding the
+  file to INPUTS; PC and Android cold installs then passed [confirmed].
+- No-PC apps: built with a local VERSION file ("v0.14.2 (hash)"); without it they reported "v0.14.1-55-...-dirty",
+  which the update check would have read as older than v0.14.2 [confirmed in the phone log].
+- Released: tag v0.14.2 at 6827211, seven zips (digests equal), Discord workflow OK, v0.14.1 page newer-version line,
+  both guides republished. Not tested: an online race on the final build, Mali phones, Switch 2 hardware.
