@@ -1,8 +1,9 @@
 # Changelog
 
-## v0.14.3 (2026-12-12)
+## v0.14.4 (2026-12-12)
 
-- **Online: the Shoes now look right at character select.** Sonic's Shoes and Shadow's Shoes showed a plain card in online rooms (no gear picture, no name, no shoes on the character, no running animation). They now look the same as offline. Online version 27: everyone in a room needs v0.14.3.
+- **Online: the Shoes look right at character select, on every device.** Sonic's Shoes and Shadow's Shoes show their gear picture, name, shoes and running animation in online rooms, and picking them no longer ends the online session when players are on different devices (for example a Steam Deck and a Windows PC). Online version 28: everyone needs v0.14.4. (v0.14.3 had this desync and was withdrawn.)
+- **Faster updates on PC, Linux / Steam Deck and the Switch setup:** an update now rebuilds only the parts of the game that changed instead of the whole game.
 - Everything else is in v0.14.2; see its notes below.
 
 ## v0.14.2 (2026-12-11)
