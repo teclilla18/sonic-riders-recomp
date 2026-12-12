@@ -916,14 +916,6 @@ void tab_gameplay() {
               "On: the racer runs at full pace by himself, like any other gear, and you only steer; L or R brakes. "
               "Off: push the stick up to run, further up is faster, and pull back to brake. Offline races."))
         settings_apply();
-
-    heading("Cheats (offline only)");
-    void cheat_air_rings();
-    if (check("Rings never go down (Chaos Emerald)", &g_settings.no_ring_drain,
-              "With the Chaos Emerald, boosting, hits, falls and the steady drain cost nothing. Never used in "
-              "online races."))
-        settings_apply();
-    cheat_air_rings();
 }
 
 /* Infinite air / Infinite rings (cheats.c; the user, 2026-12-12): offline only, off by default */
@@ -976,7 +968,7 @@ void tab_audio() {
 }
 
 void tab_cheats() {
-    heading("Cheats");
+    heading("Cheats (offline only)");
     cheat_air_rings();
     if (check("No ring decrease (Chaos Emerald)", &g_settings.no_ring_drain,
               "Off by default. While using the Chaos Emerald offline, boosting, hits, falls and the steady drain "
@@ -1747,8 +1739,8 @@ struct Page {
 const Page kPages[] = {{"Picture", "Screen shape, fullscreen, sharpness, glow and colours", tab_display},
                        {"Frame rate", "How many pictures a second, and the counter", tab_performance},
                        {"Controls", "Buttons, sticks and controllers", tab_controls},
-                       {"Game rules", "Riders Rebuilt rules, Chaos Emerald, Sonic's Shoes, cheats", tab_gameplay},
-                       {"Cheats", "Offline extras", tab_cheats},  /* not on Home: folded into Game rules */
+                       {"Game rules", "Riders Rebuilt rules, Chaos Emerald, Sonic's Shoes", tab_gameplay},
+                       {"Cheats", "Infinite air, infinite rings and more, for offline races", tab_cheats},
                        {"Mods", "Turn your mods and texture packs on or off", tab_mods},
                        {"Online", "Race with others, room chat, connection indicator", tab_online},
                        {"About", "Version and updates", tab_about},
@@ -1758,7 +1750,7 @@ const Page kPages[] = {{"Picture", "Screen shape, fullscreen, sharpness, glow an
                        {"Leaderboards", "Upload your Time Attack times to the website", tab_leaderboards},
                        {"Saves", "Import a downloaded save, for example a 100% save", tab_saves}};
 constexpr int kNPages = (int)(sizeof kPages / sizeof kPages[0]);
-const int kHomeOrder[] = {0, 8, 10, 1, 2, 3, 5, 6, 11, 12, 9, 7};
+const int kHomeOrder[] = {0, 8, 10, 1, 2, 3, 4, 5, 6, 11, 12, 9, 7};  /* Cheats right after Game rules */
 constexpr int kNHome = (int)(sizeof kHomeOrder / sizeof kHomeOrder[0]);
 
 /* the buttons of the device in use, for the footer and the start-up tip */
