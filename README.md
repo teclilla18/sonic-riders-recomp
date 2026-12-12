@@ -162,7 +162,8 @@ Updating? Stable versions update with one press of **UPDATE NOW** in the app (th
 
 Easy-read guides for every platform: [first install](https://claude.ai/artifact/4PSHvwKrxWKTqAp5tDCu6W) ·
 [updating](https://claude.ai/artifact/FtNxFJFBdtLqmMFW7QjXFN) ·
-[HD texture packs, every device, with pictures](docs/TEXTURE-PACKS.md).
+[HD texture packs, every device, with pictures](docs/TEXTURE-PACKS.md) ·
+[🎵 your own music, every device](docs/MUSIC.md).
 
 **In short:** extract the zip, double-click `Install Sonic Riders`, pick your disc image, and wait 10-30 minutes
 the first time. **You need** your own **Sonic Riders (USA)** disc image (`GXEE8P`, a full `.iso` or Dolphin's
@@ -246,6 +247,7 @@ Known issues: [Issues](../../issues). What changed in each version: [CHANGELOG](
 | [Installing, updating, troubleshooting](docs/INSTALL.md) | Requirements, step-by-step setup, fixes for common problems |
 | [Playing](docs/PLAYING.md) | Controls, settings menu, multiplayer, debug options |
 | [Reporting bugs](docs/REPORTING-BUGS.md) | What to include, logs, screenshots |
+| [Your own music](docs/MUSIC.md) | Play your own songs on any stage or menu, on every device |
 | [Modding](docs/MODDING.md) | Swapping characters, changing stats, custom tracks (PC, in progress) |
 | [Building from source](docs/BUILDING.md) | For developers |
 | [Contributing](CONTRIBUTING.md) | Help is welcome from players and developers; coding agents can use [CLAUDE.md](CLAUDE.md) |
