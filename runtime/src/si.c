@@ -30,6 +30,13 @@ static void get_pad(int ch, GcPad* p) {
     }
 }
 
+/* the pad a viewport's right-stick look reads (cam_presets.c): the step's latched pad under the deterministic clock
+ * (online, recordings: the same on every machine), else the live pad */
+void si_camera_pad(int ch, GcPad* p) {
+    int ppc_detclock(void);
+    if (ppc_detclock()) *p = g_det_latch[ch & 3];
+    else input_get_pad(ch, p);
+}
 static uint32_t g_out[4];        /* SICnOUTBUF: the poll command (0x40 0x03 motor) */
 static uint32_t g_poll, g_comcsr, g_status, g_exilk;
 static uint8_t g_buf[128];       /* SI I/O buffer for SITransfer */

@@ -212,6 +212,26 @@ with `SR_ONLINE_SAVE=1 SR_ONLINE_RULES=1 SR_ONLINE_CPUS=1` (opens at Track Selec
   it is allocated, the panel position table (base `r28` / offsets `r29 + r27` at `819411E8`-`81941210`), which
   archive holds the labels, and whether the grid shuffle touches anything seat-specific.
 
+### Right-stick look online (2026-12-11, implemented, tested on PC only)
+
+- `cam_presets.c`: each viewport v (< human count, < 4) turns by its own player's right stick, read with
+  `si_camera_pad` (si.c: the latched pad under the deterministic clock, so online and in recordings every
+  machine sees the same stick). The look is part of the simulation: every machine computes every player's view
+  the same way, so the full-RAM checksum stays equal. Bit-identical math: only + - * / and `sqrtf`, no libm
+  angles, fused multiply-add switched off in that file by pragma. The racer is the one whose record holds port
+  v's controller struct. Online, `SR_CAMERA=off` is ignored (it would differ between machines).
+- New feel (user request): flat orbit around the racer, no tilt (the old "up lifts the view" is gone); a target
+  more than 90 degrees away is reached through the stick's side, so circling the stick circles the camera.
+- Test [confirmed, PC]: two games over localhost (`online-p1` / `online-p2local` + right-stick scripts: player 1
+  circles, player 2 holds down then left), 6,300 frames, "6000 checksums compared, all equal" on both; both logs
+  show the same look directions per step. Not tested: PC against Switch / Android (cross-platform float
+  equality is designed for, not proven), the user's hands-on feel.
+- Scenery: turned views can show the flat low-detail backdrop (also seen with `SR_CAMFOLLOW`). Traced readers of
+  the camera blocks (`81A05D74` + v x 0x38) and of the game's current-camera copy (`801D2D40`, filled by
+  `fn_80052BBC`): only camera setup, projection and the view build read them, so the scenery choice does not come
+  from the camera [likely]. Next suspect: per-track-section draw lists chosen from the view's racer's place on the
+  course (what a forward camera can see); not found yet.
+
 ## 6. Design (proposed, not built)
 
 ### 6.1 Limits, each with one owner (roadmap 5.2, refined by the audit)

@@ -3245,3 +3245,8 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
   sits in drawing code: per-racer lighting (`fn_1_A20C`, +0xDC4..+0xE73, +0xFD8, +0x1036), model animation
   (`fn_1_D8400` / `fn_1_DAE0C`, +0x37C..+0x393, +0x105E) and effects (+0x8B4, +0x8D4); the respawn only resets
   them. Nothing in movement, collisions, items or AI read them [likely, one route, 12,000 steps].
+- Right-stick look online (same day, implemented, PC-tested): every player's viewport turns by that player's
+  latched right stick, computed the same on every machine (no libm angles, no fused multiply-add), so the
+  full-RAM checksum stays equal; flat orbit, no tilt (user request). Two games over localhost: 6,000 checksums
+  equal [confirmed, PC]. Cross-platform equality untested. Turned views still show low-detail scenery; the
+  camera blocks and the current-camera copy are not what picks it [likely].
