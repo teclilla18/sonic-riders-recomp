@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **New cheats: Infinite air and Infinite rings** (F1 menu > Cheats, off by default, offline races only). Infinite air keeps your air tank full (with the Chaos Emerald you never drop under 100 rings). Infinite rings keeps your rings at the most you can hold: 999 with "999 rings" on, otherwise 100, so you reach the top gear level at once.
+- **No more wrong-way fall** (offline races). Riding the wrong way for about 5 seconds used to make you fall, lose your rings and start again on the track, with a turn-around sign and a warning beep. Now none of that happens. To get the original back, untick **No wrong-way fall** in Game rules. Online races keep the original rule.
+
 ## v0.14.4 (2026-12-12)
 
 - **Online: the Shoes look right at character select, on every device.** Sonic's Shoes and Shadow's Shoes show their gear picture, name, shoes and running animation in online rooms, and picking them no longer ends the online session when players are on different devices (for example a Steam Deck and a Windows PC). Online version 28: everyone needs v0.14.4. (v0.14.3 had this desync and was withdrawn.)

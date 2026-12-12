@@ -42,6 +42,8 @@ typedef struct Settings {
     int super_classic;  /* Classic Super Sonic: v0.9.0 numbers (super_tuning.h); off = balanced; host selects for online */
     int super_flight;   /* experimental: Super Sonic flies off his board (super_flight.c); off by default, host selects for online */
     int no_ring_drain;  /* cheat: a player's Super Sonic never loses rings (game_levels.c); off online */
+    int inf_air;        /* cheat: a player's air tank stays full (cheats.c); off online */
+    int inf_rings;      /* cheat: a player's rings stay at the most they can hold (cheats.c); off online */
     int online_cpus;     /* online races: 1 = CPU racers fill the empty places (the host's choice applies to the room) */
     int hide_connection; /* online races: 1 = no connection indicator (signal bars, ping, input delay); 0 = shown */
     int drop_reports;   /* races: save a short report when the frame rate drops (drop_report.c), on by default */
@@ -61,6 +63,7 @@ typedef struct Settings {
     int rings_999;      /* with Riders Rebuilt: hold up to 999 rings (off: 100, the rest of the rules stay; #55) */
     int levels_45;      /* with Riders Rebuilt and 999 rings: gear levels 4 and 5 (#55) */
     int keep_level;     /* a racer keeps the gear level reached after losing rings (#55); offline */
+    int ww_no_fall;     /* no fall after 5 s the wrong way, no turn-around sign or sound (cheats.c); on by default, offline */
     int prize_rings;    /* offline: rings for the Shop by finishing place (prize_rings.c, #55) */
     int online_ring_capsules; /* online races: 1 = the 100-ring capsules are on the course (the host's choice) */
     int shoes_fov;      /* field of view in a race on the Running Shoes (Sonic's / Shadow's Shoes), FOV_MIN..FOV_MAX; 120 by
@@ -135,6 +138,8 @@ int settings_legacy_gear_levels(void);
 void settings_fix_legacy_gear_levels(int on);
 int settings_test_ring_thresholds(void); /* recordings from the pre-release balance builds */
 void settings_fix_test_ring_thresholds(int on);
+int settings_inf_air(void);    /* the cheats in effect: on, and not online / recording / replaying */
+int settings_inf_rings(void);
 int settings_no_ring_drain(void);  /* the cheat in effect: on, and not online / recording / replaying */  /* in effect (needs Riders Rebuilt): 1 = on */
 int settings_wide_k_fixed(void);
 const char* settings_resolution_name(int res);

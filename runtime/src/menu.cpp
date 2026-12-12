@@ -876,6 +876,11 @@ void tab_gameplay() {
               "On: a gear level you reached stays for the rest of the race, even after you lose rings. Off: you "
               "drop a level when your rings fall under it. Offline races only."))
         settings_apply();
+    if (check("No wrong-way fall", &g_settings.ww_no_fall,
+              "On (default): riding the wrong way never makes you fall, so you keep your rings and level, and there "
+              "is no turn-around sign or warning sound. Off: after about 5 seconds the wrong way you fall and start "
+              "again on the track, as in the original. Offline races only."))
+        settings_apply();
     if (check("Prize rings", &g_settings.prize_rings,
               "After a race you get rings for the Shop by your place: 1st 200, 2nd 140, 3rd 100, 4th 60, 5th to "
               "8th 20. Not in Time Attack. Offline only."))
@@ -913,9 +918,23 @@ void tab_gameplay() {
         settings_apply();
 
     heading("Cheats (offline only)");
+    void cheat_air_rings();
     if (check("Rings never go down (Chaos Emerald)", &g_settings.no_ring_drain,
               "With the Chaos Emerald, boosting, hits, falls and the steady drain cost nothing. Never used in "
               "online races."))
+        settings_apply();
+    cheat_air_rings();
+}
+
+/* Infinite air / Infinite rings (cheats.c; the user, 2026-12-12): offline only, off by default */
+void cheat_air_rings() {
+    if (check("Infinite air", &g_settings.inf_air,
+              "Off by default. Your air tank stays full: boost, attack and run as much as you like. With the Chaos "
+              "Emerald you never drop below 100 rings. Offline races only."))
+        settings_apply();
+    if (check("Infinite rings", &g_settings.inf_rings,
+              "Off by default. Your rings stay at the most you can hold (999 with \"999 rings\" on, else 100), so you "
+              "reach the top gear level at once. Offline races only."))
         settings_apply();
 }
 
@@ -958,6 +977,7 @@ void tab_audio() {
 
 void tab_cheats() {
     heading("Cheats");
+    cheat_air_rings();
     if (check("No ring decrease (Chaos Emerald)", &g_settings.no_ring_drain,
               "Off by default. While using the Chaos Emerald offline, boosting, hits, falls and the steady drain "
               "cost nothing. Ring pickups still count."))

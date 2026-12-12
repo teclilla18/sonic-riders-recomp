@@ -173,6 +173,21 @@ decl void boost_hold_tick(uint32_t racer);
 # fills Super Sonic's ring fuel
 decl void lv_super_spin_turn(uint32_t racer);
 818A78EC before lv_super_spin_turn(c->r[3]);
+# ---- Cheats (cheats.c, F1 > Cheats, offline only): "Infinite air" / "Infinite rings" refill a local player's air
+# (+0x984) and rings (+0xB98) at the end of the racer's fuel step (fn 81815C2C, racer r29), after the fuel and
+# ring clamps and the ring-gear mirror, before the state handler. Nothing changes while both are off.
+decl void cheats_fuel_step(uint32_t racer);
+81816108 before cheats_fuel_step(c->r[29]);
+# ---- Wrong way (cheats.c, Game rules "No wrong-way fall", on by default, offline; also hides the sign): the racer update
+# fn 81810A20 (racer r30) counts racer +0xFEC while the racer faces the wrong way (+0xBA8 bit 0x10000000) and at
+# 81812BF4 compares it (r3) with 5 seconds of steps (r0): at or above it the racer falls (state 3, rings lost,
+# respawn). With the option the count is held just under the limit, so the native "not yet" path runs.
+decl int ww_no_fall(uint32_t racer);
+decl int ww_no_sign(uint32_t racer);
+81812BF4 before { if (ww_no_fall(c->r[30]) && c->r[3] >= c->r[0]) { c->r[3] = c->r[0] - 1u; st32(c->r[30] + 0xFECu, c->r[3]); } }
+# the turn-around sign: both race HUDs test the same bit (and r0 = bit, cr0) and skip the sign when it is clear
+818232C4 after { if (ww_no_sign(c->r[22])) c->cr[2] = 1; }
+81821628 after { if (ww_no_sign(c->r[29])) c->cr[2] = 1; }
 # a charge right after a boost: the decay above top speed (racer r24; f3 = speed, f0 = speed - decay, stored
 # by stfs f0, 0xaac(r24)) waits during the same 0.45 s
 decl int jump_charge_grace(uint32_t racer);

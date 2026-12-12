@@ -3295,3 +3295,19 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
   of the runtime (no runtime file includes it) [confirmed: Linux update 51 s, user PC 44 s on the test PC].
 - Open [uncertain]: a guest without shadow-air-shoes.glb still desyncs with Shadow's Shoes (first in
   801D2B30-801D2C88, now ignored; then in block 2). Only matters if a player deletes the file.
+
+## 2026-12-12 · Wrong-way fall off, Infinite air / rings cheats (#94, #95, #96; branch claude/race-cheats)
+
+- Found the wrong-way fall by a scripted PC Metal City race (hard drift turn after GO, the whole racer struct
+  sampled): racer +0xFEC counts steps while +0xBA8 bit 0x10000000 (facing against the course) is set; at 300
+  (5 s) fn 81810A20 sets state 3, whose handler respawns the racer with rings lost [confirmed]. The 1P HUD draws the
+  turn-around sign and requests sound A9010F00 from the same bit (818232C4 block) [confirmed]. Details:
+  docs/notes/game-addresses.md "Wrong way".
+- "No wrong-way fall" (Game rules, on by default, offline; user decision): the count is held under 300 and the
+  sign + sound are skipped. PC: timer stopped at 299, no state 3, no sign in captures, no A9010F00 request
+  [confirmed]. With it off the run is RAMHASH-identical to the unchanged build for 6,700 steps, fall included.
+- Cheats "Infinite air" and "Infinite rings" (F1 > Cheats, off, offline: not with the deterministic clock, so never
+  online / recordings): cheats.c at the end of the fuel step (81816108). PC: Sonic (board) 999 rings, Lv. 5, full
+  air; Shadow on the Chaos Emerald Super at Lv. 5 with 999 rings [confirmed in captures and RAM samples].
+  Untested: Sonic's Shoes, the empty-air run state, split screen (the 2P HUD has its own sign test at 81821628,
+  not captured), Switch / Android. Ring-gear fuel flickers 999/1000 rings within a step (HUD capped) [likely harmless].
