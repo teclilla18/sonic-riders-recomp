@@ -3241,3 +3241,7 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
   camera changes simulation memory without (yet) changing the race. Next: trace who reads those fields.
   Test runner lesson: `kill` from Git Bash left two game windows at the results screen; runners now close the game
   by its Windows PID and check it is gone.
+- E3 load trace (same day): a `--trace-loads` build showed every reader of the ~45 camera-dependent racer fields
+  sits in drawing code: per-racer lighting (`fn_1_A20C`, +0xDC4..+0xE73, +0xFD8, +0x1036), model animation
+  (`fn_1_D8400` / `fn_1_DAE0C`, +0x37C..+0x393, +0x105E) and effects (+0x8B4, +0x8D4); the respawn only resets
+  them. Nothing in movement, collisions, items or AI read them [likely, one route, 12,000 steps].

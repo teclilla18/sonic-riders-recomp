@@ -142,13 +142,25 @@ with `SR_ONLINE_SAVE=1 SR_ONLINE_RULES=1 SR_ONLINE_CPUS=1` (opens at Track Selec
   - Outside the racers: view matrices, `819E6B40`-`819E6B90`, `819FAA58`, some words at `81A0D2xx`-`81A0D3xx`
     and in racer-adjacent bss, ~140,000 words of heap (draw buffers [likely]) and ~4,000 words of main.dol
     bss / SDK memory.
-- Conclusion: a per-device camera did not change the race in three full races, but it does change simulation
-  memory, so 6.3 A is only safe once each of those fields is shown never to feed back into movement, collisions,
-  items or AI (a write / read trace of the offsets above). Until then the plan is 6.3 B (shared deterministic
-  cameras, private render pass with the camera writes snapshotted and restored) or A with those fields kept out
-  of the shared state by design. Either way the online checksum needs a defined simulation set.
-- Next: (1) name the differing racer fields with the load tracer (`SR_TRACE_LOADS` on `81A0D740` + racer x
-  0x1080 + those offsets: who reads them); (2) repeat on 2 more tracks (fix the Track Select route first).
+- **Who reads those fields (load tracer, 2026-12-11):** a `--trace-loads` build, `SR_TRACE_LOADS=81A0D740,8400,1080`,
+  same route with `SR_CAMFOLLOW=5,4400`, to step 12,000. Every load that touches a differing byte, by owner:
+  - +0xDC4-+0xE73, +0xFD8, +0x1036 = **per-racer lighting**: `fn_1_A20C` (`8180A2C8`, racer, viewport) blends the
+    0x58-byte light block at +0xDC4 toward the zone light (+0x1036 = target zone, -1 when settled; +0xFD8 = blend
+    time) and loads it into GX lights. Called by the multiplayer renderer `8180ED78`, the Player Entry preview
+    (`fn_1_95748`) and the respawn (`fn_1_171A8`, which resets it); copies in `fn_1_9F3DC`, `fn_1_A6680`,
+    `fn_1_71C50`, `fn_1_16B9C` (setup / reset). It writes only these fields and GX state.
+  - +0x37C-+0x393, +0x105E = **model animation**: `fn_1_DAE0C` and its caller `fn_1_D8400` (all reads, including
+    the SDK vector helpers), reached only from `fn_1_B6334`, which the renderers call (`8180F148` multiplayer,
+    `8180FA1C` solo, `8183CB68`). The respawn also resets them.
+  - +0x8B4, +0x8D4 = effects drawn by `fn_1_94104` / `fn_1_94250` / `fn_1_95190`, called from the renderers
+    (`8180F500`, `8180F658`, `8180FD90`, `8180FEE8`) and a draw callback (`fn_1_F2C24`).
+  - Racer movement, collisions, items and AI read none of them in this run [likely: one route, Metal City,
+    12,000 steps; loads only].
+- Conclusion: the camera-dependent racer fields are **presentation state kept inside the racer record** (lighting,
+  animation pose, effects), written while a racer is drawn. A per-device camera (6.3 A) is safe for the race if
+  these fields are left out of the online checksum (or saved and restored around the private draw). Before
+  building: the same trace on another track and through an item / attack hit, and a short list of these offsets
+  in the checksum code.
 
 ### E6a: Player Entry for 8 seats (static study + one 2-player capture, 2026-12-11)
 
