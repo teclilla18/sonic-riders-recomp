@@ -44,6 +44,7 @@ Guest addresses as the port sees them (REL linked at 0x81800000; original GameCu
 | Time Attack race clock | 81A16E40 | hundredths, seconds, minutes of the whole race (HUD TIME; keeps running after the line); racer +0xFF8 = current lap; laps done racer +0x102B, current lap +0x102A; track (stage number 1-16) byte 81A16CAB; Time Attack = racer count 8021B8C0 == 1 [confirmed PC 2026-12-10, notes/leaderboards.md] |
 | Per-gear word list | 81A86DD4 (bss, u32 per gear id, read at 81816D8C) | holds the game's own gears only; ids past it (the Shoes) read other data: the computer driving a Shoes racer left the course (#59; patches.txt maps the Shoes to their cloned skate gear) [confirmed PC 2026-12-11] |
 | Finished racer | racer +0xBC | set when the game takes over a racer after the finish line (as for a CPU racer); prize_rings.c uses its 0 -> 1 change as the finish [confirmed PC 2026-12-11] |
+| Menu race kind | menu work (menu task +0x10) +0x0E | 0 Free Race, 1 Time Attack, 2 World Grand Prix, 3 Tag Mode, 4 Survival; set at the Normal Race / Mode Select screens and kept through Player Entry [confirmed PC 2026-12-11] |
 | Player count | 8021B8C8 | stage suffix table REL rodata 0x2DA8+8 = "VMM" |
 | Scene counter | 8021BB64 | resets per scene (perf test) |
 | OS controller type | 80122014 | |

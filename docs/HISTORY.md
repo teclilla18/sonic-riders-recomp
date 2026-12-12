@@ -3226,3 +3226,23 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
 - **#60 custom song after capsule / final lap**: music.c keeps the stage's pick while the race clock runs (81A16E40). Implemented; normal picks unchanged on PC, but the restart case was NOT reproduced (pause does not restart the stage stream; a poked lap crossing did not either) [uncertain].
 - **#86 first pressed controller is player 1** (input_sdl.c `first_press_is_player1`, SR_PADORDER=0 off): compiles; NOT tested (needs two real controllers).
 - **#85** launcher lists: the mouse wheel stops at the ends, controller / arrow keys wrap (ImGui nav wrapping). Picture check: wheel at the bottom no longer jumps to the top; controller wrap not tested.
+
+## 2026-12-11 (late night) · v0.14.2: track voting only in Free Race, 100-ring capsules room rule
+
+- **Voting only in Free Race** (user request) [confirmed PC menu routes, likely online]: the Normal Race menu's work
+  (menu task +0x10) byte +0x0E holds the race kind picked on the way to Track Select: 0 Free Race, 1 Time Attack,
+  2 World Grand Prix, 3 Tag Mode, 4 Survival (+0x0D and +0x3C follow it for Normal Race). Found by dumping the menu
+  work at each screen on five scripted routes (GAME_TOP_MODE is 1 in all of them). World Grand Prix never shows
+  Track Select and Time Attack is 1P only, so online the vote was only reachable in Free Race, Tag and Survival.
+  netplay.c vote_frame opens the vote only when +0x0E is 0. 2P LAN test: the vote still opens in Free Race. Not
+  tested: an online Tag or Survival route (no vote expected; the host's controller picks).
+  Script lesson: SR_INPUT events must be in frame order (shad6.ps1 now sorts them); out-of-order events were ignored.
+- **100-ring capsules room rule** (user request; online version 25): lobby checkbox next to CPU racers, setting
+  `online_ring_capsules` (default on), WELCOME byte 6 bit 64 (set = off), recording flag 65536 (set = off).
+  patches.txt 81880458 (capsule update, before the state byte read) calls game_levels.c capsule_check: a capsule
+  with item type 12 (u16 at task +0x1A; the gold one, work +0x50 = 0x11) in state 3 goes to state 0, the game's own
+  path for a taken gold capsule (object +0x88 bit 8, then state 1 and the object freed). Only state 3: state 2 is the
+  first update that makes the object. PC: Metal City has one type-12 capsule; with the rule off it is state 1 with
+  no object at frame 6000, with it on state 3 [confirmed]; 2P LAN with the rule off: 6,000 matching records on both
+  peers, both log "100-ring capsules off" [confirmed]. Not tested: a host-only choice reaching a joiner (both copies
+  had the test variable; same WELCOME path as CPU racers), the checkbox on screen, the capsule seen in a capture.

@@ -281,6 +281,10 @@ decl uint32_t lv_reward_site(uint32_t site, uint32_t racer, uint32_t value);
 # racers fill the places in a full room too (user, 2026-12-10). Without it only the players race.
 decl int netplay_no_cpus(void);
 decl int netplay_online_cpus(void);
+# Online room rule "100-ring capsules" off (user, 2026-12-11): the capsule update (fn 8188043C) is about to read the
+# task's state byte; a 100-ring capsule (type 12) goes to state 0 (gone for the race). game_levels.c capsule_check
+decl void capsule_check(uint32_t task);
+81880458 before { capsule_check(c->r[4]); }
 8193F6DC before { if (netplay_no_cpus()) c->r[0] = netplay_online_cpus() ? 8 : c->r[17]; }
 
 

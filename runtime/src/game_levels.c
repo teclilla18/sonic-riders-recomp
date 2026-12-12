@@ -540,6 +540,32 @@ static void super_diag2(void) {
 }
 
 void prize_step(void);  /* prize_rings.c */
+/* patches.txt, the capsule update (fn 8188043C, before it reads the task's state byte +0x14): with the online room
+ * rule "100-ring capsules" off, a 100-ring capsule (item type 12, u16 task +0x1A) goes to state 0, gone for the race,
+ * one update after it is set up (before the countdown). The max-air capsule (type 13) and the others stay. The rule is the same on every machine
+ * of a session (WELCOME bit 64) and in its recordings. SR_CAPLOG=1 logs each capsule once. */
+void capsule_check(uint32_t task) {
+    int netplay_no_ring_capsules(void);
+    static int log = -1;
+    static uint32_t seen[64];
+    static int nseen;
+    if (log < 0) log = getenv("SR_CAPLOG") && atoi(getenv("SR_CAPLOG"));
+    if (task < 0x80000000u || task >= 0x81C00000u) return;
+    if (log) {
+        int k = 0;
+        while (k < nseen && seen[k] != task) k++;
+        if (k == nseen && nseen < 64) {
+            seen[nseen++] = task;
+            uint32_t w = ld32(task + 0x10u);
+            rt_log("[caps] task %08X state %u type %u/%u work +0x50 %08X", task, ld8(task + 0x14u), ld8(task + 0x1Au),
+                   ld16(task + 0x1Au), w >= 0x80000000u && w < 0x81C00000u ? ld32(w + 0x50u) : 0u);
+        }
+    }
+    /* state 2 is the first update, which makes the capsule's object (work +0x24); state 0 hides that object (+0x88
+     * bit 8), the game's own path for a taken gold capsule, then 1. So only a capsule already set up (3) is removed */
+    if (netplay_no_ring_capsules() && ld16(task + 0x1Au) == 12u && ld8(task + 0x14u) == 3) st8(task + 0x14u, 0);
+}
+
 void lv_racers_frame(void) {
     prize_step();
     super_diag();

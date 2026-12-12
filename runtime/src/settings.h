@@ -62,6 +62,7 @@ typedef struct Settings {
     int levels_45;      /* with Riders Rebuilt and 999 rings: gear levels 4 and 5 (#55) */
     int keep_level;     /* a racer keeps the gear level reached after losing rings (#55); offline */
     int prize_rings;    /* offline: rings for the Shop by finishing place (prize_rings.c, #55) */
+    int online_ring_capsules; /* online races: 1 = the 100-ring capsules are on the course (the host's choice) */
 } Settings;
 
 enum { FR_60, FR_AUTO, FR_30, FR_MODES };
