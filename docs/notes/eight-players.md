@@ -286,14 +286,15 @@ with `SR_ONLINE_SAVE=1 SR_ONLINE_RULES=1 SR_ONLINE_CPUS=1` (opens at Track Selec
 - **Not right yet (needs game patches, patches.txt):** the followed racer is drawn as the small far-racer marker,
   because the renderer decides model or marker by the distance from the viewport's own racer (`8180EFB0`-
   `8180F0E8`, own racer = racer index == viewport index); the HUD still shows player 1's numbers.
-- **Open bug found on the way (also in the build before this work; rooms of 3-4 players with CPU racers are
-  released):** with **4 views and 8 racers** (4 humans + CPU racers) viewport 1 draws no track, only the far
-  city backdrop; viewports 2-4 are fine; 4 humans without CPU racers and 2 humans with CPU racers are fine.
-  Repro offline: `SR_ONLINE_RULES=1 SR_ONLINE_CPUS=1 SR_PADS=4`, four scripted players, `SR_VIEW=1`. Racer 1 is
-  on the track (position and camera blocks equal to the good run), so it is the stage draw of viewport 1.
-  Ruled out: our view filter (also without it), `SR_CAMERA=off`, poking the racer count back to 4 mid-race,
-  camera blocks / projection / view arrays overflowing (bss equal to the no-CPU run). Cause not found.
-  Seats 5-8 use viewport 1, so their picture has the same fault until this is fixed.
+- **Bug found on the way, fixed for v0.14.2 (branch `claude/fix-4view-track-0142`, ce7fce7):** with **4 views and
+  8 racers** (3-4 humans + the online CPU-racer rule) viewport 1 drew only the far city backdrop. Cause: the racer
+  update (`81812A00`-`81812AC0`, racer r30, index +0x1029) writes three per-view zone tables of 4 entries
+  (`17B48` u32, `17B44` u8, `17B24` u32; REL bss offsets) by racer index; racers 5-8 wrote past them and
+  `17B48[4]` is `17B58[0]`, viewport 1's zone, which the object draw (`fn_1_48A88`) compares with each object's
+  zone. Fix: skip those writes for racer index >= 4 when there are 3-4 views. Found by tracing readers of view
+  matrix 1 with and without CPU racers (`fn_1_48A88` / `fn_1_48DA4` read it far less / not at all). Tested: player
+  1's view draws the track, 4 games online with CPU racers in sync. Needs NET_COMPAT bump (memory differs).
+  This branch (8 players) still has the old patches.txt: take the fix when v0.14.2 is merged.
 
 ## 6. Design (proposed, not built)
 

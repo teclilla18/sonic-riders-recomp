@@ -3265,3 +3265,7 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
   5 games in sync with seat 5 on its own camera [confirmed, PC]. Open: followed racer drawn as a marker, HUD of
   player 1 (need patches.txt). Bug found, also before this work: 4 views + 8 racers (3-4 humans with CPU
   racers, a released room rule) draws no track in viewport 1; cause not found yet.
+- The 4-view + 8-racer missing track (same day): racers 5-8 wrote past three 4-entry per-view zone tables, onto
+  viewport 1's zone (17B48[4] = 17B58[0]). Fix (one patches.txt line, 3-4 views only) on branch
+  claude/fix-4view-track-0142 for v0.14.2, with the right-stick camera on claude/camera-look-0142; both handed to
+  the release session. Tested on PC: track back on player 1's view, 4 games online in sync [confirmed, PC].
