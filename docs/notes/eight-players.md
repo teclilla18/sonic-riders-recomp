@@ -253,6 +253,23 @@ with `SR_ONLINE_SAVE=1 SR_ONLINE_RULES=1 SR_ONLINE_CPUS=1` (opens at Track Selec
 - Not done: seats from the session / protocol (C3), recordings with more than 4 pads, pause and menus for seats
   5-8, races with 3-4 views (racer count 4 there), Switch / Android builds of this change.
 
+### C3a: lockstep core for up to 8 seats (2026-12-11, implemented, tested on PC over localhost)
+
+- `netplay.c`: `MAXP` 8 (was the lobby's 4), `SI_PORTS` 4. Rooms of up to 4 keep the PROTO 7 packet byte for
+  byte (4 acknowledgement slots); rooms of 5-8 use 8 slots (`ACK_SLOTS`, `INPUT_HEADER`), no other wire change,
+  `NET_COMPAT` unchanged. `SR_NET_PLAYERS` accepts 2-8 (direct test host). `si.c` latches 8 pads; 5-8 go to
+  seats.c (`netplay_extra_seats`). A room of 5-8 always races with 8 racers (`netplay_online_cpus`): seats 1-4
+  through the game's Player Entry as today, seats 5-8 take the racers the game filled as CPU, made human when
+  the race begins (`seats_frame`, once, at race phase 0xE), the rest stay CPU. Menus hear ports 1-4 only.
+- Interim, until the 8-panel Player Entry and the per-seat picture exist: seats 5-8 cannot pick a character or
+  gear, and their device shows player 1's view without a HUD.
+- Tests [confirmed, PC, localhost, delay 4, Metal City]: 5 games to frame 8,800 and **8 games to frame 8,800**
+  (race from 5,213, racers 5-8 "driven by seat 5-8"), every machine "checksums compared, all equal" (host
+  58,791 comparisons); 2 games (regression) 6,000 equal. Host waited 0.7-0.8 ms per frame for inputs with 8.
+- Not done: lobbies / relay / launcher for rooms above 4 (`LAN_MAX_PLAYERS`, `RELAY_SEATS`, server), recordings
+  of 5-8 seat sessions replayed, leaving and finishing for seats 5-8 (code paths are generic, untested), real
+  networks, Switch / Android.
+
 ## 6. Design (proposed, not built)
 
 ### 6.1 Limits, each with one owner (roadmap 5.2, refined by the audit)

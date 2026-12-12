@@ -38,8 +38,11 @@ void si_extra_pad(int seat, GcPad* p);
 
 static int g_pass2;
 
-/* seats in play beyond the console's 4 ports: 0-4 */
+/* seats in play beyond the console's 4 ports: 0-4 (the session's, else SR_SEATS) */
 int seats_extra(void) {
+    int netplay_extra_seats(void);
+    int net = netplay_extra_seats();
+    if (net) return net;
     static int n = -1;
     if (n < 0) {
         const char* e = getenv("SR_SEATS");
@@ -100,14 +103,24 @@ void hle_pad_update(Cpu* c) {
     *c = saved;
 }
 
-/* frame end (si_det_latch): racers of the extra seats are human while a race runs (test switch; the session's
- * seat list does this once the game's own Player Entry holds 8 seats) */
+/* frame end (si_det_latch), the same on every machine: when each race begins, the racers bound to the extra
+ * seats' controller structs become human (CPU flag off). Only then: at its own finish the game hands a human's
+ * racer to the CPU, and a seat that left is handed over too (netplay.c). Until the game's Player Entry holds 8
+ * seats their characters are the ones the game gave those CPU racers. */
 void seats_frame(void) {
     int n = seats_extra();
-    if (!n || GAME_MODE() != GAME_TOP_MODE_RACE) return;
-    for (int i = 0; i < n; i++) {
-        uint32_t racer = GAME_PLAYERS + (uint32_t)(GAME_SI_PORTS + i) * GAME_PLAYER_SIZE;
-        if (ld32(racer) == GAME_PAD_BASE + (uint32_t)(GAME_SI_PORTS + i) * PAD_STRUCT && ld8(racer + RACER_CPU) == 1)
+    static uint32_t last_phase;
+    uint32_t phase = ld32(GAME_RACE_PHASE), was = last_phase;
+    last_phase = phase;
+    if (!n || phase != 0xEu || was == 0xEu) return;  /* once, when a race's racing phase begins (before the countdown) */
+    for (int r = 0; r < GAME_RACERS; r++) {
+        uint32_t racer = GAME_PLAYERS + (uint32_t)r * GAME_PLAYER_SIZE, pad = ld32(racer);
+        if (pad < GAME_PAD_BASE + GAME_SI_PORTS * PAD_STRUCT || pad >= GAME_PAD_BASE + (uint32_t)(GAME_SI_PORTS + n) * PAD_STRUCT ||
+            (pad - GAME_PAD_BASE) % PAD_STRUCT)
+            continue;
+        if (ld8(racer + RACER_CPU) == 1) {
             st8(racer + RACER_CPU, 0);
+            rt_log("[seats] racer %d is driven by seat %u", r + 1, (pad - GAME_PAD_BASE) / PAD_STRUCT + 1);
+        }
     }
 }

@@ -70,7 +70,14 @@ void ppc_detclock_force(void);
 uint32_t ppc_detclock_steps(void);
 
 #define NBLOCKS (GUEST_RAM_SIZE >> 20)
-#define MAXP LAN_MAX_PLAYERS
+/* Seats of a session. 1-4 are the console's controller ports; 5-8 are logical seats (seats.c): their racers read
+ * controller structs 4-7. The game has 8 racers, so 8 is the game's limit, not the protocol's: everything below
+ * is sized by MAXP. Lobbies (lan_lobby.c, relay.c) still make rooms of up to LAN_MAX_PLAYERS. */
+#define MAXP 8
+#define SI_PORTS 4
+/* acknowledgement slots in M_INPUT: 4 as in PROTO 7 for rooms of up to 4, MAXP for larger rooms */
+#define ACK_SLOTS (g_players > SI_PORTS ? MAXP : SI_PORTS)
+#define INPUT_HEADER (8 + 4 * ACK_SLOTS)
 #define RING 256  /* frames kept for inputs and checksums (more than twice the largest delay) */
 
 static const GcPad k_neutral = {0, 0x80, 0x80, 0x80, 0x80, 0, 0};
@@ -518,19 +525,24 @@ static void sum_check(int p, uint32_t f) {
 /* M_INPUT (PROTO 7): 'S' 'R' M_INPUT sender | sections u8 | checksums u8 | 0 0 | MAXP x u32: frames of each player
  * the sender holds (acknowledgements) | per section: player u8, first frame u32, count u8, count x 8 bytes |
  * checksums (frame u32, sum u32). A guest sends its own player; the host sends every player but the receiver's. */
+static uint32_t input_batch(int sections, int budget) {
+    int sec = sections > 0 ? sections : 1;
+    int n = (budget - INPUT_HEADER - NET_SUMS_ROOM - sec * NET_SECTION_HEAD) / (sec * 8);
+    return n < 1 ? 1u : n > NET_MAX_BATCH ? (uint32_t)NET_MAX_BATCH : (uint32_t)n;
+}
 static void net_send_input_to(int p, uint32_t upto_unused) {
     (void)upto_unused;
-    uint8_t m[NET_INPUT_HEADER_V7 + MAXP * (NET_SECTION_HEAD + NET_MAX_BATCH * 8) + NET_SUMS_ROOM];
+    uint8_t m[8 + 4 * MAXP + MAXP * (NET_SECTION_HEAD + NET_MAX_BATCH * 8) + NET_SUMS_ROOM];
     NetPeer* peer = &g_peers[p];
     int slots[MAXP], nsec = 0;
     for (int s = 0; s < g_players; s++)
         if (g_is_host ? s != p : s == g_me) slots[nsec++] = s;
     int budget = relay_seat_of(&peer->addr) >= 0 ? RELAY_MAX_PAYLOAD : NET_SAFE_UDP;
-    uint32_t max_frames = netplay_input_batch_v7(nsec, budget);
+    uint32_t max_frames = input_batch(nsec, budget);
     m[0] = 'S'; m[1] = 'R'; m[2] = M_INPUT; m[3] = (uint8_t)g_me;
     m[4] = (uint8_t)nsec; m[6] = m[7] = 0;
-    for (int s = 0; s < MAXP; s++) put32(m + 8 + s * 4, s < g_players ? have_of(s) : 0);
-    size_t len = NET_INPUT_HEADER_V7;
+    for (int s = 0; s < ACK_SLOTS; s++) put32(m + 8 + s * 4, s < g_players ? have_of(s) : 0);
+    size_t len = (size_t)INPUT_HEADER;
     for (int i = 0; i < nsec; i++) {
         int s = slots[i];
         uint32_t from = peer->ack[s] + 1;
@@ -612,7 +624,7 @@ static void vote_send(void) {  /* four times a second while voting */
     if (now - g_vote_sent_ns < 250000000ull) return;
     g_vote_sent_ns = now;
     if (g_is_host) {
-        uint8_t m[12] = {'S', 'R', M_VOTES, (uint8_t)g_me, (uint8_t)((g_vote_left + 59) / 60), (uint8_t)g_vote_result,
+        uint8_t m[8 + MAXP] = {'S', 'R', M_VOTES, (uint8_t)g_me, (uint8_t)((g_vote_left + 59) / 60), (uint8_t)g_vote_result,
                          (uint8_t)g_players, 0};
         for (int p = 0; p < MAXP; p++) m[8 + p] = (uint8_t)g_votes[p];
         for (int p = 1; p < g_players; p++) if (!g_gone[p]) send_peer(p, m, sizeof m);
@@ -737,7 +749,7 @@ static void net_handle(const uint8_t* m, int len, const struct sockaddr_in* from
             g_vote_left = m[4] * 60;
             if (m[5] && !g_vote_result) rt_log("[vote] the room chose track %d", m[5]);
             g_vote_result = m[5] <= VOTE_TRACKS ? m[5] : 0;
-            for (int q = 0; q < MAXP; q++) g_votes[q] = m[8 + q] <= VOTE_TRACKS ? m[8 + q] : 0;
+            for (int q = 0; q < MAXP; q++) g_votes[q] = 8 + q < len && m[8 + q] <= VOTE_TRACKS ? m[8 + q] : 0;
         }
         break;
     case M_PONG: {
@@ -770,9 +782,9 @@ static void net_handle(const uint8_t* m, int len, const struct sockaddr_in* from
         }
         break;
     case M_INPUT: {
-        if (len < NET_INPUT_HEADER_V7 || m[3] != p) return;
+        if (len < INPUT_HEADER || m[3] != p) return;
         uint32_t nsec = m[4], ns = m[5];
-        size_t pos = NET_INPUT_HEADER_V7;  /* check the whole layout before using any of it */
+        size_t pos = (size_t)INPUT_HEADER;  /* check the whole layout before using any of it */
         for (uint32_t i = 0; i < nsec; i++) {
             if (pos + NET_SECTION_HEAD > (size_t)len) return;
             pos += NET_SECTION_HEAD + (size_t)m[pos + 5] * 8;
@@ -783,7 +795,7 @@ static void net_handle(const uint8_t* m, int len, const struct sockaddr_in* from
             uint32_t ack = get32(m + 8 + s * 4);
             if (ack > peer->ack[s] && ack <= have_of(s)) peer->ack[s] = ack;
         }
-        pos = NET_INPUT_HEADER_V7;
+        pos = (size_t)INPUT_HEADER;
         for (uint32_t i = 0; i < nsec; i++) {
             int s = m[pos];
             uint32_t f0 = get32(m + pos + 1), n = m[pos + 5];
@@ -1018,7 +1030,7 @@ static int net_connect(const char* spec) {
         g_me = 0;
         if (!from_lobby && getenv("SR_NET_PLAYERS")) {
             g_players = atoi(getenv("SR_NET_PLAYERS"));
-            if (g_players < 2 || g_players > MAXP) return net_fail("SR_NET_PLAYERS must be 2, 3 or 4");
+            if (g_players < 2 || g_players > MAXP) return net_fail("SR_NET_PLAYERS must be 2 to 8");
         }
         g_delay = getenv("SR_NET_DELAY") ? atoi(getenv("SR_NET_DELAY")) : lobby_delay;
         if (g_delay < 1) g_delay = 1;
@@ -1185,7 +1197,7 @@ void netplay_init(void) {  /* main(), before the devices: the modes decide SR_DE
     ppc_detclock_force();
     g_active = 1;
     const char* n = getenv("SR_PADS");
-    g_ports = n && atoi(n) > 1 ? (atoi(n) > MAXP ? MAXP : atoi(n)) : 1;
+    g_ports = n && atoi(n) > 1 ? (atoi(n) > SI_PORTS ? SI_PORTS : atoi(n)) : 1;
     if (rep && !rep_open(rep)) rt_fatal("SR_REPLAY: cannot replay %s", rep);
     rt_atexit(rec_close);
 }
@@ -1219,7 +1231,10 @@ int netplay_online_save(void) { return g_online_save; }  /* main(): a fresh card
  * The same on every machine of a session, and in a recording made with the online rules */
 int netplay_no_cpus(void) { return g_online_rules; }
 /* the online rules apply and the room races with CPU racers in the empty places */
-int netplay_online_cpus(void) { return g_online_rules && g_online_cpus; }
+int netplay_online_cpus(void) { return g_online_rules && (g_online_cpus || (g_net && g_players > SI_PORTS)); }
+/* seats beyond the console's 4 ports in this session (seats.c drives their racers): a room of 5-8 always races
+ * with all 8 racers, the players' and CPU racers in the empty places */
+int netplay_extra_seats(void) { return g_net && g_players > SI_PORTS ? g_players - SI_PORTS : 0; }
 int netplay_emerald_start_50(void) { return !g_online_rules && g_recorded_emerald_start_50; }
 /* three or four humans online: every peer runs the solo HUD per seat and shows only its own racer full screen */
 int netplay_solo_count(uint32_t n) { return g_online_rules && (n == 3 || n == 4); }
@@ -1408,7 +1423,8 @@ int netplay_view_player(void) {
         unsigned i = (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE;
         if (i < 4) return (int)i;
     }
-    return g_me;
+    /* seats 5-8 have no view of their own in the game yet (docs/notes/eight-players.md 6.3): player 1's view */
+    return g_me < SI_PORTS ? g_me : 0;
 }
 int netplay_seat(void) { return g_net ? g_me : netplay_view_player(); }
 
@@ -1549,7 +1565,7 @@ static void online_rules(GcPad* pads) {
     }
     if (screen >= 0) {
         for (int p = 1; p < g_ports && p < MAXP; p++) {
-            if (screen != SCREEN_PLAYER_ENTRY) { pads[p] = neutral; continue; }
+            if (screen != SCREEN_PLAYER_ENTRY || p >= SI_PORTS) { pads[p] = neutral; continue; }  /* menus: ports 1-4 */
             uint8_t st = work >= 0x80000000u && work < 0x81C00000u ? (uint8_t)(ld32(work + 0xB8 + (uint32_t)p) >> 24) : 0;
             if (st == 0) pads[p].buttons &= (uint16_t)~0x0200u;  /* B */
             pads[p].buttons &= (uint16_t)~0x1000u;  /* START ("Are you ready?"): player 1 starts the race */
@@ -1599,7 +1615,7 @@ void netplay_latch(GcPad* pads) {
 #endif
     for (int ch = 0; ch < MAXP; ch++) pads[ch] = k_neutral;
     if (!g_active) {
-        for (int ch = 0; ch < MAXP; ch++) { input_get_pad(ch, &pads[ch]); auto_spin_pad(ch, &pads[ch], ppc_detclock_steps()); }
+        for (int ch = 0; ch < SI_PORTS; ch++) { input_get_pad(ch, &pads[ch]); auto_spin_pad(ch, &pads[ch], ppc_detclock_steps()); }
         return;
     }
     uint32_t f = g_frame + 1, sum = g_sum_next;
