@@ -156,6 +156,11 @@ with `SR_ONLINE_SAVE=1 SR_ONLINE_RULES=1 SR_ONLINE_CPUS=1` (opens at Track Selec
     (`8180F500`, `8180F658`, `8180FD90`, `8180FEE8`) and a draw callback (`fn_1_F2C24`).
   - Racer movement, collisions, items and AI read none of them in this run [likely: one route, Metal City,
     12,000 steps; loads only].
+- Pictures (SR_CAMFOLLOW, steps 4300-5700): the moved view shows flat, low-detail city ground and blocky buildings
+  where the track should be. The game picks which track pieces / detail level to draw from **the view's own racer**
+  (player 1), not from where the camera is, so near racer 5 only the far-away backdrop is drawn [likely, not
+  traced]. A real per-device camera must also move that per-view track selection (and the HUD markers) to the
+  followed racer; the test hook does not.
 - Conclusion: the camera-dependent racer fields are **presentation state kept inside the racer record** (lighting,
   animation pose, effects), written while a racer is drawn. A per-device camera (6.3 A) is safe for the race if
   these fields are left out of the online checksum (or saved and restored around the private draw). Before
