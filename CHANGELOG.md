@@ -2,7 +2,7 @@
 
 ## v0.14.2 (2026-12-11)
 
-- **Online: about half the input delay between far-apart players.** Each player's buttons are now sent the moment they are pressed, and the host passes them on at once. Before, the host waited until every player's buttons had arrived, so they crossed the internet twice. Example: with a 200 ms ping (Europe to the Americas) a 2-player race now uses about 8 frames of delay instead of 14. Online version 24: everyone in a room needs this version.
+- **Online: about half the input delay between far-apart players.** Each player's buttons are now sent the moment they are pressed, and the host passes them on at once. Before, the host waited until every player's buttons had arrived, so they crossed the internet twice. Example: with a 200 ms ping (Europe to the Americas) a 2-player race now uses about 8 frames of delay instead of 14. Online version 25: everyone in a room needs this version.
 - Online: the automatic input delay can now go up to 20 frames (was 15), so players very far apart (for example Europe and South America) keep 60 fps instead of the game slowing down.
 - **Switch installer: choose which mods and texture packs go on the SD card.** After it reads your SD card, the installer lists every mod and texture pack (with its size). Untick one and it is taken off the SD card and no longer copied, so installs and updates are quicker. The copy on your PC stays, so you can tick it again later.
 - Launcher: RecompLauncher's Easy Setup step pointed to a wrong setup file name; fixed.
