@@ -36,7 +36,7 @@ static volatile float g_wide_k = 1.0f;
 static float g_fixed_k;  /* settings_fix_wide_k */
 
 const char* settings_screen_name(int mode) {
-    static const char* const names[SCREEN_MODES] = {"4:3 (original)", "16:9 widescreen", "16:9 stretched (removed)", "Fit to screen"};
+    static const char* const names[SCREEN_MODES] = {"4:3 (original)", "16:9", "16:9 stretched (removed)", "Fit to screen"};
     return mode >= 0 && mode < SCREEN_MODES ? names[mode] : "?";
 }
 
@@ -250,9 +250,10 @@ void settings_load(void) {
     /* testing, not saved unless changed in the menu: SR_SCREEN=0 or 3 (SCREEN_*), SR_FOV=80-130 */
     const char* sc = getenv("SR_SCREEN");
     if (sc && atoi(sc) >= 0 && atoi(sc) < SCREEN_MODES) g_settings.screen = atoi(sc);
-    /* two screen options only (user, 2026-11-14): 4:3 and Fit to screen (HUD at the edges). The old "16:9
-     * widescreen" (1) and "16:9 stretched" (2) read as Fit; the HUD is never stretched */
-    if (g_settings.screen == SCREEN_WIDE || g_settings.screen == SCREEN_REMOVED_2) g_settings.screen = SCREEN_FIT;
+    /* screen options: 4:3, 16:9 and Fit to screen, HUD at the edges in both wide ones (16:9 back 2026-12-12, user:
+     * a fixed 16:9 picture for recording on an ultrawide monitor). The removed "16:9 stretched" (2) reads as Fit;
+     * the HUD is never stretched */
+    if (g_settings.screen == SCREEN_REMOVED_2) g_settings.screen = SCREEN_FIT;
     g_settings.hud_stretch = 0;
     const char* fv = getenv("SR_FOV");
     if (fv && atoi(fv) >= FOV_MIN && atoi(fv) <= FOV_MAX) g_settings.fov = atoi(fv);

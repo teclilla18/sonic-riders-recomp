@@ -170,7 +170,7 @@ static GxFrame* frame(void) {
         g_frame->in_race = GAME_MODE() == GAME_TOP_MODE_RACE && bloom_menu_frames < 8;
         /* the HUD goes to the edges whenever the picture is wide: Fit to screen, or an online session or recording
          * whose (host's) camera is wide on a machine set to 4:3 (the joiner's HUD stayed in the middle, 2026-11-14) */
-        int fit = g_settings.screen == SCREEN_FIT || (settings_wide_k_fixed() && k > 1.0f);
+        int fit = g_settings.screen == SCREEN_FIT || g_settings.screen == SCREEN_WIDE || (settings_wide_k_fixed() && k > 1.0f);
         g_gx.xf_reg[GX_XR_WIDE_FLAGS] =
             fit ? GX_WIDE_HUD_43 | (racing ? GX_WIDE_HUD_EDGES : 0u) : g_settings.hud_stretch ? 0u : GX_WIDE_HUD_43;
         {
@@ -1984,7 +1984,7 @@ static void local_hud_frame(GxFrame* f, int own_quad) {
     if ((mode != GAME_TOP_MODE_RACE && mode != GAME_TOP_MODE_MULTIPLAYER) ||
         (own_quad < 0 && ld32(GAME_RACE_PHASE) == GAME_RACE_FINISHED)) return;
     /* Respect original 4:3, menus/results, and the online picture-aspect policy. */
-    if (g_settings.screen != SCREEN_FIT && !settings_wide_k_fixed()) return;
+    if (g_settings.screen != SCREEN_FIT && g_settings.screen != SCREEN_WIDE && !settings_wide_k_fixed()) return;
     unsigned halves = 0, quarters = 0;
     for (uint32_t i = 0; i < f->nunis; i++) {
         const GxUniforms* u = &f->unis[i];

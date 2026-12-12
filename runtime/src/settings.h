@@ -6,7 +6,7 @@ extern "C" {
 #endif
 
 /* SCREEN_FIT: the window's (or screen's) aspect, 4:3 to 32:9, with a wider picture (not stretched) */
-/* 2 was "16:9 stretched" (removed 2026-11-06): a saved 2 reads as SCREEN_WIDE */
+/* SCREEN_WIDE: a fixed 16:9 picture, HUD at its edges. 2 was "16:9 stretched" (removed 2026-11-06): a saved 2 reads as SCREEN_FIT */
 enum { SCREEN_4_3, SCREEN_WIDE, SCREEN_REMOVED_2, SCREEN_FIT, SCREEN_MODES };
 
 typedef struct Settings {

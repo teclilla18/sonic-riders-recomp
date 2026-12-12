@@ -482,12 +482,14 @@ void tab_display() {
         settings_apply();
 #endif
     heading("Screen shape");
-    static const int modes[2] = {SCREEN_4_3, SCREEN_FIT};
-    static const char* const tips[2] = {
+    static const int modes[3] = {SCREEN_4_3, SCREEN_WIDE, SCREEN_FIT};
+    static const char* const tips[3] = {
         "The original 4:3 picture with black bars at the sides.",
+        "Always a 16:9 picture, drawn wider, not stretched, with the HUD at its edges. On an ultrawide monitor it "
+        "has black bars at the sides, handy for recording a 16:9 video.",
         "The cameras see as wide as your window or screen (from 4:3 up to 32:9: 16:9, 16:10, 21:9 ultrawide, 32:9), "
         "drawn wider, not stretched. The HUD moves to the edges of the screen."};
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < 3; i++) {
         if (radio(settings_screen_name(modes[i]), g_settings.screen == modes[i], tips[i])) {
             g_settings.screen = modes[i];
             settings_apply();
@@ -2014,7 +2016,7 @@ void page_home() {
     for (int k = 0; k < kNHome; k++) {
         const int i = kHomeOrder[k];
         value[0] = 0;
-        if (i == 0) snprintf(value, sizeof value, "%s", g_settings.screen == SCREEN_4_3 ? "4:3" : "Fit to screen");
+        if (i == 0) snprintf(value, sizeof value, "%s", g_settings.screen == SCREEN_4_3 ? "4:3" : g_settings.screen == SCREEN_WIDE ? "16:9" : "Fit to screen");
         else if (i == 8) snprintf(value, sizeof value, "%d%%", g_settings.vol_master);
         else if (i == 5) snprintf(value, sizeof value, "%d", mods_count());
         else if (i == 10) {
