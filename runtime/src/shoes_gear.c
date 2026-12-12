@@ -501,9 +501,28 @@ static int disc_picture(Cpu* c, const char* path, const GearIconView* view, uint
     return gear_icon_render(PRE_DST, out, view, NULL, 0, picture, PIC_W, PIC_H);
 }
 
+/* The card pixels come from each player's own files (a mod's shoe model, the shipped GLBs), and only the GPU reads
+ * them: the online and SR_RAMHASH checksums count those bytes as zero. */
+static void shoes_ignore_pixels(void) {
+    void ram_hash_ignore(uint32_t lo, uint32_t hi);
+    ram_hash_ignore(SHADOW_PIC, SHADOW_PIC + PIC_W * PIC_H * 4);
+    ram_hash_ignore(SHADOW_LABEL, SHADOW_LABEL + LABEL_W * LABEL_H * 4);
+    ram_hash_ignore(NATIVE_PIC, NATIVE_PIC + PIC_W * PIC_H * 4);
+    ram_hash_ignore(NATIVE_LABEL, NATIVE_LABEL + LABEL_W * LABEL_H * 4);
+}
 static void sheet_preload(Cpu* c) {
     static int tried;
-    if (g_sheet_ok || tried++) return;
+    int netplay_in_session(void);
+    const int online = netplay_in_session();
+    static int online_tried;
+    if (g_sheet_ok || tried || (online && online_tried++)) return;
+    /* Online (2026-12-11: the cards showed no picture in an online room): the pictures come only from the shipped
+     * GLB files. The disc fallback runs the game's decompressor, which only machines without those files would run,
+     * so their game memory would differ. The pixels themselves are left out of the online checksum
+     * (shoes_ignore_pixels). Offline the fallback is tried later as before. */
+    if (!online) tried = 1;
+    static int ignored;
+    if (!ignored++) shoes_ignore_pixels();
     /* the pair of shoes from his model, posed like the built-in skate pictures (Cannonball, Darkness): seen from the
      * side and a little above, toes down-left and heels up-right on a diagonal, the second shoe behind and up-right,
      * large enough to spill over the frame, with dark line art */
@@ -519,8 +538,9 @@ static void sheet_preload(Cpu* c) {
     GearIconView air_view = view;
     air_view.fill = 0.63f;
     air_view.oy = 0.08f;
-    if (!gear_icon_render_shoe_glb("shadow-air-shoes.glb", &air_view, g_shadow_pic, PIC_W, PIC_H))
-        disc_picture(c, "PD00", &view, g_shadow_pic);
+    static int shadow_ok;
+    if (!shadow_ok && gear_icon_render_shoe_glb("shadow-air-shoes.glb", &air_view, g_shadow_pic, PIC_W, PIC_H)) shadow_ok = 1;
+    if (!shadow_ok && !online) shadow_ok = disc_picture(c, "PD00", &view, g_shadow_pic);
     // An enabled gear-only pack can supply the menu image model. The race
     // still uses the normal racer model and the icon falls back to it below.
     int mods_count(void);
@@ -547,7 +567,7 @@ static void sheet_preload(Cpu* c) {
         rt_log("[shoes] Player Entry picture from sonic-shoes-card.glb");
         return;
     }
-    if (disc_picture(c, "PS00", &view, g_pic)) {
+    if (!online && disc_picture(c, "PS00", &view, g_pic)) {
         g_sheet_ok = 1;
         g_art_dirty = 1;
     }
@@ -813,7 +833,7 @@ static int shoes_gear_value(uint32_t gear) { return g_shoes >= 0 && ((int8_t)gea
 /* patches.txt, Player Entry card (browse path 81940898, before the slot stores): picture and name label */
 
 void shoes_card_browse(Cpu* c, uint32_t obj, uint32_t gear, uint32_t* pic, uint32_t* name) {
-    if (!shoes_gear_value(gear) || netplay_in_session()) return;
+    if (!shoes_gear_value(gear)) return;
     native_install(c, obj);
     if (g_pic_sprite >= 0) *pic = (uint32_t)g_pic_sprite + ((int8_t)gear == g_shadow_shoes ? 2 : 0);
     if (g_name_sprite >= 0) *name = (uint32_t)g_name_sprite + ((int8_t)gear == g_shadow_shoes ? 2 : 0);
@@ -821,12 +841,13 @@ void shoes_card_browse(Cpu* c, uint32_t obj, uint32_t gear, uint32_t* pic, uint3
 /* the confirmed card (81940274): the name label */
 static unsigned long long g_confirm_frame[4];
 /* rr_anim.c: this Player Entry player has the shoes confirmed (their confirmed card was drawn just now) */
+extern unsigned long long g_game_frames_done;  /* game frames, not pictures: the same on every machine online */
 int shoes_menu_confirmed(unsigned player) {
-    return player < 4 && g_confirm_frame[player] && gx_frames_presented() - g_confirm_frame[player] <= 3;
+    return player < 4 && g_confirm_frame[player] && g_game_frames_done - g_confirm_frame[player] <= 3;
 }
 void shoes_card_confirmed(Cpu* c, uint32_t obj, uint32_t gear, uint32_t* name) {
-    if (!shoes_gear_value(gear) || netplay_in_session()) return;
-    if (ld8(obj + 0x37) < 4) g_confirm_frame[ld8(obj + 0x37)] = gx_frames_presented();
+    if (!shoes_gear_value(gear)) return;
+    if (ld8(obj + 0x37) < 4) g_confirm_frame[ld8(obj + 0x37)] = g_game_frames_done;
     native_install(c, obj);
     if (g_name_sprite >= 0) *name = (uint32_t)g_name_sprite + ((int8_t)gear == g_shadow_shoes ? 2 : 0);
 }

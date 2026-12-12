@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.14.3 (2026-12-12)
+
+- **Online: the Shoes now look right at character select.** Sonic's Shoes and Shadow's Shoes showed a plain card in online rooms (no gear picture, no name, no shoes on the character, no running animation). They now look the same as offline. Online version 27: everyone in a room needs v0.14.3.
+- Everything else is in v0.14.2; see its notes below.
+
 ## v0.14.2 (2026-12-11)
 
 - **Right-stick camera now works online and for every player in split screen.** Point the right stick where you want to look (down looks behind you); the camera turns flat around your racer, so circling the stick circles the camera. Holding up no longer gives a view from above.
