@@ -3246,3 +3246,21 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
   no object at frame 6000, with it on state 3 [confirmed]; 2P LAN with the rule off: 6,000 matching records on both
   peers, both log "100-ring capsules off" [confirmed]. Not tested: a host-only choice reaching a joiner (both copies
   had the test variable; same WELCOME path as CPU racers), the checkbox on screen, the capsule seen in a capture.
+
+## 2026-12-11 (late night) · v0.14.2 b3ebb12 on OLED and S23
+
+- Builds from claude/release-0142 b3ebb12: Switch NROs (offline sha 7b402cde..., online cc8569b9...), Android
+  PC-assisted arm64 (e1779041...). OLED: both NROs installed and read back equal; rollbacks
+  `sonicriders.hotfix-4cbe73f.nro` and `sonicriders-online.nro.before-v0142-b3ebb12`; sonic-shoes-card.glb copied
+  to both folders. S23 PC-assisted app updated in place (readback equal), rollback APK in the worktree
+  build/old/phone-backup (v0.14.1 0f2bb35); its env.txt held an old test relay line (SR_RELAY=10.0.0.32:17791, the
+  reason it said "the online server is not answering"), now emptied (backup env.txt.before-relay-cleanup-20261211).
+- OLED offline (handheld, CPU 1785 / GPU 614 / MEM 2133): boots 60 fps, Game rules page shows the new #55 rows with
+  the right defaults, Sonic's Shoes card 3D shoe, Metal City race on the Shoes 60 fps, log clean [confirmed]. Race
+  left before the finish (the user's save untouched).
+- OLED host vs S23 joiner, home network, 2P (OLED handheld, same clocks): host's "100-ring capsules" off reached the
+  S23, whose own setting was on (both logs: "100-ring capsules off") [confirmed]; the vote opened twice in Free Race
+  and not at Tag Mode's Track Select [confirmed]; a Metal City race, 15,000 checksums equal on both, session ended
+  cleanly [confirmed]. OLED showed 30 fps for a moment at the start line, 60 in the race; game-code hitches of
+  100-181 ms at race load. Not checked: the gold capsule's spot by eye, a finish with prize rings, #86 with two pads.
+
