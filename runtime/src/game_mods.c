@@ -103,11 +103,14 @@ void game_mods_frame(void) {
     if (g_emerald_mask && !g_shadow_allowed_by_disc) {
         const uint32_t shadow = 1u << GAME_CHAR_SHADOW;
         uint32_t mask = ld32(g_emerald_mask);
-        /* in an online session the gear table is the same on every machine: Shadow may take the Emerald there
-         * whatever the local option says (game memory may not follow a local option) */
-        uint32_t allowed = (g_settings.chaos_emerald || netplay_in_session()) && super_shadow_offline() ? mask | shadow
-                                                                                                         : mask & ~shadow;
-        if (allowed != mask) st32(g_emerald_mask, allowed);
+        /* Shadow may always take the Emerald (Super Shadow): the gear list only shows it once it is owned, whether
+         * earned in the game or unlocked by the option (user, 2026-12-11). The same on every machine online. */
+        uint32_t allowed = super_shadow_offline() ? mask | shadow : mask & ~shadow;
+        if (allowed != mask) {
+            st32(g_emerald_mask, allowed);
+            rt_log("[emerald] riders allowed on the Chaos Emerald: %08X -> %08X (owned %u)", mask, allowed,
+                   ld8(GAME_GEAR_STATUS + GAME_GEAR_CHAOS_EMERALD) & 1u);
+        }
     }
 }
 
