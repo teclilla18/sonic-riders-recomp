@@ -187,6 +187,11 @@ static GxFrame* frame(void) {
             g_npe = 0;
         }
         float fov = (float)g_fov_scale * boost_hold_fov();  /* Super Sonic's held boost widens the view */
+        /* Running Shoes (Sonic's / Shadow's Shoes): the widest view in a race, whatever the setting (user, 2026-12-11:
+         * they look best that way). Only when every view this screen shows is a Shoes racer: online the own racer,
+         * offline every human racer. Picture only; other gears keep the player's setting. */
+        int shoes_view_racers(void);
+        if (racing && shoes_view_racers()) fov = (float)FOV_MAX / 100.0f * boost_hold_fov();
         memcpy(&g_gx.xf_reg[GX_XR_FOV], &fov, 4);
         float asp = settings_game_k() / k;  /* render the local view within the game's shared visibility */
         memcpy(&g_gx.xf_reg[GX_XR_ASPECT], &asp, 4);
@@ -197,6 +202,19 @@ static GxFrame* frame(void) {
         g_nanch = 0;
     }
     return g_frame;
+}
+
+/* every racer this screen shows rides Running Shoes (see the FOV above) */
+int shoes_view_racers(void) {
+    int shoes_racer_on(uint32_t racer), shadow_shoes_racer(uint32_t racer), netplay_view_player(void);
+    int v = netplay_view_player();
+    unsigned from = v >= 0 ? (unsigned)v : 0u, to = v >= 0 ? (unsigned)v + 1u : ld32(GAME_HUMAN_COUNT);
+    if (to > 8u || from >= to) return 0;
+    for (unsigned i = from; i < to; i++) {
+        uint32_t r = GAME_PLAYERS + i * GAME_PLAYER_SIZE;
+        if (!shoes_racer_on(r) && !shadow_shoes_racer(r)) return 0;
+    }
+    return 1;
 }
 
 void gx_frame_retire(int id) {

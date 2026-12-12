@@ -1984,6 +1984,61 @@ void page_home() {
 #endif
 }
 
+/* The handmade logo (logo_embed.c) decoded once and scaled down with an area filter to the asked width (tip screen, menu panel title)
+ * (the overlay rasterizer samples the nearest texel). NULL when it cannot be read: the text title is drawn instead. */
+extern "C" const unsigned char* sr_logo_png(size_t* size);
+extern "C" unsigned char* stbi_load_from_memory(const unsigned char* buffer, int len, int* x, int* y, int* comp, int req_comp);
+extern "C" void stbi_image_free(void* retval_from_stbi_load);
+static ImTextureData* logo_texture(int tw) {
+    static ImTextureData* cache[2];
+    static int cache_w[2], failed;
+    for (int i = 0; i < 2; i++)
+        if (cache[i] && cache_w[i] == tw) return cache[i];
+    if (failed) return nullptr;
+    size_t n = 0;
+    const unsigned char* png = sr_logo_png(&n);
+    int w = 0, h = 0, comp = 0;
+    unsigned char* src = n ? stbi_load_from_memory(png, (int)n, &w, &h, &comp, 4) : nullptr;
+    if (!src || w <= 0 || h <= 0) {
+        rt_log("[menu] Riders Rebuilt logo not readable (%zu bytes): text title instead", n);
+        if (src) stbi_image_free(src);
+        failed = 1;
+        return nullptr;
+    }
+    const int th = (int)((double)h * tw / w + 0.5);
+    const int slot = cache[0] ? 1 : 0;
+    if (cache[slot]) return cache[slot];  /* two sizes only */
+    ImTextureData* tex = IM_NEW(ImTextureData)();
+    tex->Create(ImTextureFormat_RGBA32, tw, th);
+    unsigned char* dst = (unsigned char*)tex->Pixels;
+    for (int y = 0; y < th; y++) {
+        const int y0 = y * h / th, y1 = (y + 1) * h / th > y0 ? (y + 1) * h / th : y0 + 1;
+        for (int x = 0; x < tw; x++) {
+            const int x0 = x * w / tw, x1 = (x + 1) * w / tw > x0 ? (x + 1) * w / tw : x0 + 1;
+            double r = 0, g = 0, b = 0, a = 0;  /* premultiplied while averaging: no dark fringes */
+            for (int sy = y0; sy < y1; sy++)
+                for (int sx = x0; sx < x1; sx++) {
+                    const unsigned char* p = src + ((size_t)sy * w + sx) * 4;
+                    const double pa = p[3];
+                    r += p[0] * pa; g += p[1] * pa; b += p[2] * pa; a += pa;
+                }
+            unsigned char* d = dst + ((size_t)y * tw + x) * 4;
+            const double cnt = (double)(x1 - x0) * (y1 - y0);
+            d[0] = a > 0 ? (unsigned char)(r / a + 0.5) : 0;
+            d[1] = a > 0 ? (unsigned char)(g / a + 0.5) : 0;
+            d[2] = a > 0 ? (unsigned char)(b / a + 0.5) : 0;
+            d[3] = (unsigned char)(a / cnt + 0.5);
+        }
+    }
+    stbi_image_free(src);
+    tex->SetTexID((ImTextureID)(uintptr_t)tex);
+    tex->SetStatus(ImTextureStatus_OK);
+    rt_log("[menu] Riders Rebuilt logo %dx%d shown as %dx%d", w, h, tw, th);
+    cache[slot] = tex;
+    cache_w[slot] = tw;
+    return tex;
+}
+
 void settings_window() {
     ImGuiStyle& st = ImGui::GetStyle();
     /* the cursor's outline runs through the rainbow like Ultrahand's (12 steps a second: the picture is drawn in
@@ -2029,11 +2084,18 @@ void settings_window() {
         /* ---- title, version, clock ---- */
         {
             const ImVec2 p = ImGui::GetCursorScreenPos();
-            ImGui::SetWindowFontScale(1.75f);
-            ImGui::TextUnformatted("Riders");
-            ImGui::SameLine(0, 7);
-            ImGui::TextColored(kAccent, "Rebuilt");
-            const float title_h = ImGui::GetTextLineHeight();
+            float title_h;
+            if (ImTextureData* logo = logo_texture(150)) {  /* the handmade logo as the title */
+                const ImVec2 sz((float)logo->Width, (float)logo->Height);
+                ImGui::Image(ImTextureRef((ImTextureID)(uintptr_t)logo), sz);
+                title_h = sz.y;
+            } else {
+                ImGui::SetWindowFontScale(1.75f);
+                ImGui::TextUnformatted("Riders");
+                ImGui::SameLine(0, 7);
+                ImGui::TextColored(kAccent, "Rebuilt");
+                title_h = ImGui::GetTextLineHeight();
+            }
             ImGui::SetWindowFontScale(0.80f);
             ImGui::PushStyleColor(ImGuiCol_Text, kNote);
             ImGui::TextUnformatted(g_build_version);
@@ -2194,13 +2256,19 @@ void tip_window() {
             ImGui::TextColored(col, "%s", text);
             ImGui::SetWindowFontScale(1.0f);
         };
-        ImGui::SetWindowFontScale(2.6f);
-        const float w1 = ImGui::CalcTextSize("Riders").x, w2 = ImGui::CalcTextSize("Rebuilt").x;
-        ImGui::SetCursorPos(ImVec2((OVERLAY_W - w1 - w2 - 10.0f) * 0.5f, 250.0f));
-        ImGui::TextUnformatted("Riders");
-        ImGui::SameLine(0, 10);
-        ImGui::TextColored(kAccent, "Rebuilt");
-        ImGui::SetWindowFontScale(1.0f);
+        if (ImTextureData* logo = logo_texture(500)) {  /* the handmade logo, drawn at its prepared size */
+            const float x = (OVERLAY_W - (float)logo->Width) * 0.5f, y = 330.0f - (float)logo->Height;
+            ImGui::GetWindowDrawList()->AddImage(ImTextureRef((ImTextureID)(uintptr_t)logo), ImVec2(x, y),
+                                                 ImVec2(x + (float)logo->Width, y + (float)logo->Height));
+        } else {
+            ImGui::SetWindowFontScale(2.6f);
+            const float w1 = ImGui::CalcTextSize("Riders").x, w2 = ImGui::CalcTextSize("Rebuilt").x;
+            ImGui::SetCursorPos(ImVec2((OVERLAY_W - w1 - w2 - 10.0f) * 0.5f, 250.0f));
+            ImGui::TextUnformatted("Riders");
+            ImGui::SameLine(0, 10);
+            ImGui::TextColored(kAccent, "Rebuilt");
+            ImGui::SetWindowFontScale(1.0f);
+        }
         centred("Tip", 360.0f, 1.0f, kAccent);
         centred(BTN_MENU " to open the Riders Rebuilt menu.", 390.0f, 1.25f, ImVec4(1, 1, 1, 1));
         centred("Volume, display, controls and more are in there, at any time.", 432.0f, 1.0f, kNote);

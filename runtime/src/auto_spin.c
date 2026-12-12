@@ -126,7 +126,10 @@ void auto_spin_pad(int port, GcPad* p, int64_t frame) {
         int path = state == STATE_AUTO_PATH || state == STATE_SPIN;
         if (path && flag == 1) s_latch[port] = r;
         else if (!path || flag != 0 || s_latch[port] != r) s_latch[port] = 0;
-        if (!s_latch[port]) r = 0;
+        /* Sand Ruins' arrow shot runs in the automatic-path state with the flag still 3 from the part before
+         * (SR_SPINLOG and a user recording, 2026-12-11; grind rails are state 18). The same state with the flag at 0
+         * is the race start and other automatic paths (Green Cave, track 6), so it counts only with the flag at 3. */
+        if (!s_latch[port] && !(state == STATE_AUTO_PATH && flag == 3)) r = 0;
     } else { r = 0; s_latch[port] = 0; }
     int section = r ? (int)(int16_t)ld16(r + SPIN_SECTION) : 0;
     uint64_t t = frame >= 0 ? (uint64_t)frame : vi_field_count();
