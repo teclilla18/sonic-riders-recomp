@@ -1,6 +1,14 @@
-# State (2026-12-11, v0.14.2 released)
+# State (2026-12-12, v0.14.4 released)
 
-## Latest release: v0.14.2 · Look Around (2026-12-11)
+## Latest release: v0.14.4 · Look Around (fix) (2026-12-12)
+
+[Release page](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.14.4), tag v0.14.4 = 7175793, seven zips (No-PC apps code 27 from `claude/nopc-release-0142` e75e9a2). Online version 28.
+- Fixes: the Shoes card at online character select is drawn render-only (game memory untouched), so Steam Deck/Linux and Windows no longer desync when the Shoes are picked; faster updates (recompiler writes funcs.h/table.c only when changed; funcs.h order-only for runtime files).
+- v0.14.3 (card pose written into game memory) desynced across devices; its GitHub release was deleted at the user's request (tag kept).
+- Tested: PC vs Linux (Steam Deck-style install in WSL, no system compiler): v0.14.3 reproduced the desync (page 80B1E000); v0.14.4 Sonic's and Shadow's Shoes all checks equal into the race (~4,000 frames). PC two copies with the user's files equal. User PC install updated (44 s rebuild). S23 both apps installed (readback equal; No-PC on-phone build not run yet, phone locked). NOT tested: OLED (asleep), a real Steam Deck, Sandbox, a race between real players.
+- Known: a player who deletes shadow-air-shoes.glb can still desync with Shadow's Shoes (draw-state difference); every zip has the file.
+
+## Previous: v0.14.2 · Look Around (2026-12-11)
 
 [Release page](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.14.2), tag v0.14.2 = 6827211, seven zips (No-PC apps code 25 from `claude/nopc-release-0142`, not main). Online version 26 (NET_COMPAT 26).
 - In it: right-stick camera online and in split screen, per-player online inputs (about half the delay), slow device skips pictures, 100-ring capsules room rule, voting only in Free Race, Chaos Emerald unlock without the Shop, ring rules (#55), Import save, Shoes full model in multiplayer, Shoes Auto Accelerate default on, Mali/Android drawing work (#56 #57 #66), controller-you-press-first is player 1 (#86), #58 #59 #60 #85, Auto spin (#54, Sand Ruins arrow shot), 3-4 views + CPU racers track fix, Running Shoes camera width setting (120% default, not in the notes by user choice), handmade logo on the tip screen and menu, long menu labels cut with "..." and sliding.

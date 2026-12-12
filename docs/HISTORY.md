@@ -3280,3 +3280,18 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
   which the update check would have read as older than v0.14.2 [confirmed in the phone log].
 - Released: tag v0.14.2 at 6827211, seven zips (digests equal), Discord workflow OK, v0.14.1 page newer-version line,
   both guides republished. Not tested: an online race on the final build, Mali phones, Switch 2 hardware.
+
+## 2026-12-12: v0.14.3 and v0.14.4 (Shoes card online)
+
+- v0.14.3 made the Shoes card show online by writing its posed matrices into game memory. A real room (PC host, a
+  Steam Deck-like guest) desynced at the Shoes pick: the game derives its queued matrices, draw temporaries and
+  skinned vertices from those, and different maths per device gives different memory [confirmed: PC vs a Linux
+  install in WSL reproduced it at frame 2223, page 80B1E000].
+- Fix (v0.14.4): the card pose is render-only like the race (rr_anim_menu_draw at 81941434/8194144C swaps the
+  matrices on the way to the GPU, CPU skinning twice, hands restored after the draw); the game's draw-state cache
+  801D2B30-801D2E10 is left out of the checksums. PC vs Linux, both Shoes: all checks equal [confirmed].
+  SR_CARD_WRITE=1 (offline tests) brings back the old memory write for comparison.
+- Faster updates: gcrecomp writes funcs.h/table.c only when their text changed, and funcs.h is an order-only input
+  of the runtime (no runtime file includes it) [confirmed: Linux update 51 s, user PC 44 s on the test PC].
+- Open [uncertain]: a guest without shadow-air-shoes.glb still differs in 801D2B34/801D2C40/801D2C5C area? (now ignored)
+  then at block 2 with Shadow's Shoes; only matters if a player deletes the file.
