@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.14.3 (2026-12-12)
+
+- **Online: the Shoes now look right at character select.** Sonic's Shoes and Shadow's Shoes showed a plain card in online rooms (no gear picture, no name, no shoes on the character, no running animation). They now look the same as offline. Online version 27: everyone in a room needs v0.14.3.
+- Everything else is in v0.14.2; see its notes below.
+
 ## v0.14.2 (2026-12-11)
 
 - **Right-stick camera now works online and for every player in split screen.** Point the right stick where you want to look (down looks behind you); the camera turns flat around your racer, so circling the stick circles the camera. Holding up no longer gives a view from above.
@@ -29,7 +34,7 @@
 - **Ring settings (#55)** on the Riders Rebuilt menu's Game rules: **Hold up to 999 rings** (off: 100 at most, like the original games, the other Riders Rebuilt rules stay), **Gear levels 4 and 5** (off: Lv. 3 is the highest), **Keep gear level** (a level you reached stays for the rest of the race even after you lose rings), and **Prize rings** (rings for the Shop after a race by your place: 1st 200, 2nd 140, 3rd 100, 4th 60, 5th to 8th 20; not in Time Attack). Online rooms always use the standard set.
 - Launcher, Custom Music page: the mouse wheel stops at the top and the bottom of a list instead of jumping to the other end (#85). With a controller or the arrow keys the lists still wrap around.
 - Online: track voting only happens in Free Race. In Tag Mode and Survival Mode the host picks the track, as before voting existed.
-- Online: a new room rule next to CPU racers, **100-ring capsules**. Turn it off to take the gold 100-ring capsules off the course; the air capsules stay. The host's choice applies to the whole room (online version 25).
+- Online: a new room rule next to CPU racers, **100-ring capsules**. Turn it off to take the gold 100-ring capsules off the course; the air capsules stay. The host's choice applies to the whole room.
 
 ## v0.14.1 · Shadow the Hedgehog, music fix (2026-12-10)
 

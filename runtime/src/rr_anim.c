@@ -37,6 +37,13 @@ typedef struct {
     uint32_t frame;              /* draw counter when captured */
 } Capture;
 
+/* The Player Entry card's clock: online, game frames (the same on every machine; the card's pose ends up in game
+ * memory, which the online checksum compares); offline, video fields as before. */
+static uint32_t menu_fields(void) {
+    int netplay_in_session(void);
+    uint32_t vi_field_count(void), netplay_game_frame(void);
+    return netplay_in_session() ? netplay_game_frame() : vi_field_count();
+}
 static Capture g_cap[RR_RACERS];
 static uint32_t g_draws;
 static int g_env = -1, g_check, g_dumped;
@@ -495,7 +502,7 @@ static int skate_pose(const RrSkel* sk, int nodes, Pose* p) {
         float rate = 0.5f;
         if (pick >= 0 && pick < SKATE_CLIPS && g_skate_samples[pick] > 1) clip = (unsigned)pick;
         else if (super_shadow_racer(racer) && g_skate_samples[1] > 1) { clip = 1; rate = 1.0f; }
-        pos = fmodf((float)vi_field_count() * rate, (float)(g_skate_samples[clip] - 1));
+        pos = fmodf((float)menu_fields() * rate, (float)(g_skate_samples[clip] - 1));
         w = 0;
     }
 
@@ -775,7 +782,7 @@ static void air_pose(const RrSkel* sk, Pose* pose) {
     unsigned mode = sk->menu != 0, seat = (unsigned)sk->index;
     AirHist* h = &history[mode][seat];
     uint32_t obj = g_nodes.node_ea[0];
-    uint32_t step = mode ? vi_field_count() : ld32(STEP_COUNTER);
+    uint32_t step = mode ? menu_fields() : ld32(STEP_COUNTER);
     uint32_t dsteps = step - h->last;
     int reset = obj != h->obj || dsteps > 12;
     if (reset) dsteps = 0;
@@ -1003,7 +1010,7 @@ static void sonic_clip_pose(const RrSkel* sk, Pose* pose) {
     if (getenv("SR_SONICWHY")) { static int told = -1; int code = sig_ok ? 1 : 0; if (code != told) { told = code; rt_log("[sonicwhy] sig_ok %d signature %08X nodes %d menu %d index %d", sig_ok, skeleton_signature(&g_nodes), sk->n, sk->menu, sk->index); } }
     if (!sig_ok || !air_set_ready(1) || !air_clip[S_RUN].frames || !air_clip[S_DASH].frames) return;
     SonicHist* h = &hist[sk->index];
-    uint32_t racer = sk->racer, step = card ? vi_field_count() : ld32(STEP_COUNTER), dsteps = step - h->last;
+    uint32_t racer = sk->racer, step = card ? menu_fields() : ld32(STEP_COUNTER), dsteps = step - h->last;
     int reset = obj != h->obj || dsteps > 12;
     if (reset) { dsteps = 0; h->obj = obj; h->rest_ok = 0; }
     h->last = step;
@@ -1735,6 +1742,10 @@ void rr_anim_menu_hands(uint32_t obj, uint32_t status) {
         if (show_word == hide_word) continue;  /* all alike: nothing to tell shown from hidden */
         static int logged[2];
         if (!logged[side]++) rt_log("[card] hand %d: shown word %08X, hidden %08X, joint %d shown", side, show_word, hide_word, want);
+        if (netplay_in_session()) {
+            void ram_hash_keep(uint32_t addr, uint32_t len);
+            ram_hash_keep(status + 4u * (uint32_t)first[side], 24);
+        }
         for (int k = 0; k < 6; k++)
             st32(status + 4u * (uint32_t)(first[side] + k), first[side] + k == want ? show_word : hide_word);
     }
@@ -1774,7 +1785,9 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
     if (player_offset == 0) clip_log(obj, GAME_PLAYERS, 1);
     /* 819411C8 has already multiplied the seat by the card table's 16-byte stride. */
     unsigned player = player_offset / 16u;
-    if (player_offset % 16u || player >= 4 || netplay_in_session()) return;
+    /* online too since v0.14.3 (the cards looked plain in online rooms): the posed matrices are only drawn, and the
+     * online checksum sees the game's own (ram_hash_keep below) */
+    if (player_offset % 16u || player >= 4) return;
     const int confirmed = shoes_menu_confirmed(player);
 
     uint32_t racer = GAME_PLAYERS + player * GAME_PLAYER_SIZE;
@@ -2067,6 +2080,10 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
     else air_shoe_show = 0;
     memcpy(g_entry_prev[player], g_mw, sizeof(Mtx) * (size_t)n);
     g_entry_prev_n[player] = n;
+    if (netplay_in_session()) {
+        void ram_hash_keep(uint32_t addr, uint32_t len);
+        ram_hash_keep(matlist, 0x30u * (uint32_t)n);
+    }
     for (int i = 0; i < n; i++)
         for (int r = 0; r < 3; r++)
             for (int k = 0; k < 4; k++) {

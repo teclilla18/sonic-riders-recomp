@@ -256,8 +256,10 @@ static uint32_t g_sum_mine[RING], g_sum_mine_f[RING];
  * told about it logs which pages differ, and both log their own pages. */
 #define NPAGES 256
 static uint32_t g_page_next[NPAGES], g_pages[RING][NPAGES];
+const uint8_t* ram_block_view(uint32_t blk);
+void ram_hash_keep_clear(void);
 static void page_hashes(uint32_t blk, uint32_t* out) {
-    const uint64_t* q = (const uint64_t*)(mem_phys(0) + ((size_t)blk << 20));
+    const uint64_t* q = (const uint64_t*)ram_block_view(blk);
     for (int pg = 0; pg < NPAGES; pg++, q += 4096 / 8) {
         uint64_t h = 0xCBF29CE484222325ull;
         for (int i = 0; i < 4096 / 8; i++) h = (h ^ q[i]) * 0x100000001B3ull;
@@ -1467,6 +1469,7 @@ void netplay_frame_start(void) {
     }
     g_sum_next = ram_block_hash((g_frame + 1) % NBLOCKS);
     if (g_net) page_hashes((g_frame + 1) % NBLOCKS, g_page_next);
+    ram_hash_keep_clear();
 }
 
 /* Online rules (user, 2026-11-14: "similar rules to Mario Kart"), applied to the controllers of the next frame on
@@ -1496,6 +1499,8 @@ static int menu_screen(uint32_t* work) {
     }
     return -1;
 }
+/* the session's frame number: the same on every machine (presentation clocks are not) */
+uint32_t netplay_game_frame(void) { return g_frame; }
 uint32_t netplay_menu_work(void) { uint32_t w = 0; return menu_screen(&w) >= 0 ? w : 0; }
 int game_menu_screen(void) { return menu_screen(NULL); }  /* gx_render.c: Player Entry's models (#35) */
 /* the racer driven by controller port p has crossed the finish line (the game hands it to the CPU: +0xBC = 1) */
