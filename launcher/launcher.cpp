@@ -2594,20 +2594,11 @@ void music_test_setup() {
         write_text(widen(std::string(getenv("SR_LAUNCHER_SHOT")) + ".sim.txt"), music_sim_report(g_mus_sel, std::max(1, atoi(sim))));
 }
 
-/* Scrolling wraps around, as the in-game menu's Up / Down does (user, 2026-12-10): the wheel turned down again at
- * the bottom of a list jumps to its top, and up at the top jumps to the bottom. A short rest at the edge is needed
- * first, so one long spin of the wheel stops at the edge instead of jumping. Call inside the scrolling child. */
+/* Lists wrap around with a controller or the arrow keys, as the in-game menu's Up / Down does (user, 2026-12-10):
+ * Down on the last row goes to the first, Up on the first to the last. The mouse wheel simply stops at the top and
+ * the bottom (#85). Call inside the scrolling child, after its rows. */
 void music_wrap_scroll() {
-    static std::map<ImGuiID, double> last_wheel;
-    const float wheel = ImGui::GetIO().MouseWheel, max_y = ImGui::GetScrollMaxY(), y = ImGui::GetScrollY();
-    if (wheel == 0 || max_y <= 0 || !ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem)) return;
-    double& t = last_wheel[ImGui::GetCurrentWindow()->ID];
-    const double now = ImGui::GetTime();
-    const bool rested = now - t > 0.35;
-    t = now;
-    if (!rested) return;
-    if (wheel < 0 && y >= max_y - 0.5f) ImGui::SetScrollY(0);
-    else if (wheel > 0 && y <= 0.5f) ImGui::SetScrollY(max_y);
+    ImGui::NavMoveRequestTryWrapping(ImGui::GetCurrentWindow(), ImGuiNavMoveFlags_WrapY);
 }
 
 void page_music(float) {
@@ -3029,7 +3020,7 @@ void page_music(float) {
         ImGui::Dummy(ImVec2(1, 1));
         if (const char* sc = getenv("SR_LAUNCHER_SHOT") ? getenv("SR_LAUNCHER_MUSIC_SCROLL") : nullptr) {
             /* testing: "1" shows the lower part; "wrap" goes to the bottom, then turns the wheel down once more
-             * (the picture must show the top again) */
+             * (the picture must still show the bottom: the wheel stops at the end, #85) */
             static int frame;
             frame++;
             if (!strcmp(sc, "wrap")) {

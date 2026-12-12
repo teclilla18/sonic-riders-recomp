@@ -18,6 +18,7 @@
 #include <stdint.h>
 #include <inttypes.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include "game_addrs.h"
 #include "runtime.h"
 #include "settings.h"
@@ -29,6 +30,7 @@
 #define RACER_STATE   0x1034u      /* u8: current movement state */
 #define STATE_AUTO_PATH 0u         /* observed in the Metal City stick-spin section */
 #define STATE_SPIN    17u
+#define RACE_CLOCK    0x81A16E40u  /* race clock (game-addresses.md): stands still while the game is paused */
 #define QUARTERS 7                /* quarter turns per 15 frames: 7 turns a second at 60 frames */
 
 /* clockwise: up, right, down, left */
@@ -80,6 +82,25 @@ int racer_on_auto_trail(uint32_t racer) {
 /* Safety: the game counts each accepted quarter step in racer +0xA20. If that has not moved for STUCK_TICKS
  * while the stick is being turned, the game is not running a spin there (seen once, 2026-11-20: the stick stayed
  * taken until the race ended), so the player gets the stick back until the racer leaves that section. */
+/* SR_SPINLOG=1: every racer's spin flag, movement state, section and turn counter whenever one of the first three
+ * changes during a race (finding the stick-spin scenes of every stage; CPU racers drive through them too) */
+static void spin_log(uint64_t frame) {
+    static int on = -1;
+    static uint32_t s_key[8];
+    if (on < 0) on = getenv("SR_SPINLOG") && atoi(getenv("SR_SPINLOG"));
+    if (!on) return;
+    uint32_t mode = GAME_MODE();
+    if (mode != GAME_TOP_MODE_RACE && mode != GAME_TOP_MODE_MULTIPLAYER) return;
+    for (int i = 0; i < 8; i++) {
+        uint32_t r = GAME_PLAYERS + (uint32_t)i * GAME_PLAYER_SIZE;
+        uint32_t key = (uint32_t)ld16(r + RACER_SPIN) << 24 ^ (uint32_t)ld8(r + RACER_STATE) << 16 ^ ld16(r + SPIN_SECTION);
+        if (key == s_key[i]) continue;
+        s_key[i] = key;
+        rt_log("[spinlog] frame %" PRIu64 " racer %d: spin flag %u state %u section %d progress %u turns %d cpu %u",
+               frame, i, ld16(r + RACER_SPIN), ld8(r + RACER_STATE), (int)(int16_t)ld16(r + SPIN_SECTION),
+               ld16(r + 0x626u), (int)(int16_t)ld16(r + 0xA20u), ld8(r + 0xBCu));
+    }
+}
 #define STUCK_TICKS 120  /* frames (or 60 Hz fields): 2 s */
 void auto_spin_pad(int port, GcPad* p, int64_t frame) {
     static uint64_t s_moved[4];     /* tick when +0xA20 last changed */
@@ -87,10 +108,26 @@ void auto_spin_pad(int port, GcPad* p, int64_t frame) {
     static uint8_t s_given_back[4];
     static uint32_t s_racer[4];
     static int s_section[4];
+    static uint32_t s_clock[4];
+    static uint64_t s_clock_t[4];
+    static uint8_t s_clock_run[4];
+    static uint64_t s_start_t[4];   /* tick of the last Start press: the pause opens on it */
     if (port < 0 || port > 3) return;
+    if (port == 0 && frame >= 0) spin_log((uint64_t)frame);
     uint64_t frame_no = frame >= 0 ? (uint64_t)frame : (uint64_t)ppc_detclock_steps() + 1;
     uint32_t r = settings_auto_spin() ? port_racer(port) : 0;
-    if (r && (!in_race(frame_no, r) || !racer_on_auto_trail(r))) r = 0;
+    /* Some stages (Green Cave: seen with SR_SPINLOG) set the spin flag for one frame only and then run the whole
+     * spin part with the flag at 0, the racer staying in the automatic-path state. So once a part was entered with
+     * the flag, it lasts until the racer leaves that state or the flag reads 3 (part over). */
+    static uint32_t s_latch[4];
+    if (r && in_race(frame_no, r)) {
+        uint8_t state = ld8(r + RACER_STATE);
+        uint16_t flag = ld16(r + RACER_SPIN);
+        int path = state == STATE_AUTO_PATH || state == STATE_SPIN;
+        if (path && flag == 1) s_latch[port] = r;
+        else if (!path || flag != 0 || s_latch[port] != r) s_latch[port] = 0;
+        if (!s_latch[port]) r = 0;
+    } else { r = 0; s_latch[port] = 0; }
     int section = r ? (int)(int16_t)ld16(r + SPIN_SECTION) : 0;
     uint64_t t = frame >= 0 ? (uint64_t)frame : vi_field_count();
     int changed = r != s_racer[port] || section != s_section[port];
@@ -100,9 +137,24 @@ void auto_spin_pad(int port, GcPad* p, int64_t frame) {
         s_racer[port] = r;
         s_section[port] = section;
         s_given_back[port] = 0;
+        s_clock_t[port] = 0;
+        s_clock_run[port] = 0;
     }
-    if (!r || s_given_back[port]) return;
-    uint16_t count = ld16(r + 0xA20u);
+    if (!r || s_given_back[port]) { s_clock_run[port] = 0; return; }
+    /* Paused: the race clock stands still while the spin flag stays set. Turning the stick then ran the pause
+     * menu's cursor through the options until the watchdog below gave up (#54, ~2 s). The clock counts only once
+     * it has been seen running in this section (a mode without a running clock keeps Auto spin). */
+    uint32_t clock = ld32(RACE_CLOCK);
+    if (clock != s_clock[port]) { s_clock_run[port] = s_clock_t[port] != 0 || s_clock_run[port]; s_clock[port] = clock; s_clock_t[port] = t; }
+    /* Start opens the pause menu at once, before the clock is seen standing still: let go of the stick from that
+     * press on, or the first turn after it already moved the menu cursor one option (Cancel -> Quit). */
+    if (p->buttons & 0x1000u) s_start_t[port] = t;
+    if (s_start_t[port] && t <= s_start_t[port] + 4) { s_moved[port] = t; return; }
+    if (s_clock_run[port] && t > s_clock_t[port] + 2) {
+        s_moved[port] = t;  /* no "no turns counted" while paused */
+        return;             /* the player's own stick drives the pause menu */
+    }
+    uint16_t count = (uint16_t)(ld16(r + 0xA20u) ^ (ld16(r + 0x626u) << 4));  /* turns counted or the part moving on */
     if (changed || count != s_count[port]) { s_moved[port] = t; s_count[port] = count; }
     if (t > s_moved[port] + STUCK_TICKS) {
         s_given_back[port] = 1;

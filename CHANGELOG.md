@@ -1,9 +1,9 @@
 # Changelog
 
-## Unreleased
+## v0.14.2 (2026-12-11)
 
 - New: **Import save**. Put a Sonic Riders save you downloaded (for example a 100% save: a `.gci` or `.gcs` file, or a whole Dolphin memory card) into your game. PC: the launcher's Play page has an **Import save** button (it also works for a Switch or Switch 2 SD card in the PC, also from the Switch setup launcher). Android (both apps): F1 menu > **Saves** > Import save. Any device: copy the file into `saves/import/` and start the game. Your old memory card is kept as a backup, and only the Sonic Riders file of the same kind is replaced (game data or Time Attack ghosts). USA saves only; online races keep using their own save.
-- **Online: about half the input delay between far-apart players.** Each player's buttons are now sent the moment they are pressed, and the host passes them on at once. Before, the host waited until every player's buttons had arrived, so they crossed the internet twice. Example: with a 200 ms ping (Europe to the Americas) a 2-player race now uses about 8 frames of delay instead of 14. Online version 23: everyone in a room needs this version.
+- **Online: about half the input delay between far-apart players.** Each player's buttons are now sent the moment they are pressed, and the host passes them on at once. Before, the host waited until every player's buttons had arrived, so they crossed the internet twice. Example: with a 200 ms ping (Europe to the Americas) a 2-player race now uses about 8 frames of delay instead of 14. Online version 25: everyone in a room needs this version.
 - Online: the automatic input delay can now go up to 20 frames (was 15), so players very far apart (for example Europe and South America) keep 60 fps instead of the game slowing down.
 - **Switch installer: choose which mods and texture packs go on the SD card.** After it reads your SD card, the installer lists every mod and texture pack (with its size). Untick one and it is taken off the SD card and no longer copied, so installs and updates are quicker. The copy on your PC stays, so you can tick it again later.
 - Launcher: RecompLauncher's Easy Setup step pointed to a wrong setup file name; fixed.
@@ -12,6 +12,20 @@
 - Android: draws that share the same settings are sent to the graphics chip as one (fewer, larger draws).
 - Android, ARM Mali: three guards against known Mali driver faults (picture settings sent again after each shader switch, no depth writing with a test that never passes, a saved shader file from another driver is not loaded). Not yet tried on a Mali phone.
 - Android: two lower resolutions, 0.75x and 0.5x, on the Picture page (#66). Phones with a weak graphics chip start at 0.75x; you can change it back.
+- **Sonic's Shoes and Shadow's Shoes in split screen and online: the full character model.** With two or more players the game loads a lighter racer model, and the Shoes' own animations and start stance did not fit it, so the Shoes racers ran with plain animations there. They now use the full model, like in a 1-player race.
+- **Shadow's Shoes on Switch: the custom animations always load.** Two parts of the game could read the disc at the same moment and one of the reads failed, so Shadow sometimes skated with no custom animations. Disc reads now take turns, and a failed animation load is tried again.
+- **Online: a slow device no longer slows the whole room.** When a device cannot draw every picture in time, it now leaves out a picture now and then instead of making everyone wait. The race itself stays exactly in step.
+- **Online: custom music no longer causes a desync at the start.** The online app opens its lobby straight away, and custom songs could still be set up at that moment, so the race went out of step at once. Custom Music now stays off as soon as the online lobby is open.
+- **Auto Accelerate is on by default** for Sonic's Shoes and Shadow's Shoes (also for players who had it off before; switch it off on the Riders Rebuilt menu if you prefer).
+- **Auto spin (#54):** it now keeps turning through spin sections that only tell the game about the spin for a moment (for example in Green Cave), and it lets go of the stick when you press Start, so the pause menu cursor no longer moves by itself.
+- **The controller you press first becomes player 1 (#86).** Windows can keep listing a switched-off controller (for example a PS4 controller's Bluetooth link) as connected. The game put it on port 1, and the controller in your hands did nothing in menus and races. Now, while player 1's controller has not been used, the first other controller that presses a button takes its place, with a short message. Once player 1's controller has been used, the order stays.
+- **Computer driving after the finish line on Sonic's Shoes and Shadow's Shoes (#59).** After you finish, the game drives your racer for you. On the Shoes it ran off the course: the computer driver read its gear data from past the end of the game's own gear list. It now uses the data of the skates the Shoes are made from, and stays on the track.
+- **Shadow's Darkness skates no longer vanish after using Shadow's Shoes (#58).**
+- **Custom Music: your song comes back after an invincibility capsule or the final-lap jingle (#60).** Before, the stage went back to the game's own song.
+- **Ring settings (#55)** on the Riders Rebuilt menu's Game rules: **Hold up to 999 rings** (off: 100 at most, like the original games, the other Riders Rebuilt rules stay), **Gear levels 4 and 5** (off: Lv. 3 is the highest), **Keep gear level** (a level you reached stays for the rest of the race even after you lose rings), and **Prize rings** (rings for the Shop after a race by your place: 1st 200, 2nd 140, 3rd 100, 4th 60, 5th to 8th 20; not in Time Attack). Online rooms always use the standard set.
+- Launcher, Custom Music page: the mouse wheel stops at the top and the bottom of a list instead of jumping to the other end (#85). With a controller or the arrow keys the lists still wrap around.
+- Online: track voting only happens in Free Race. In Tag Mode and Survival Mode the host picks the track, as before voting existed.
+- Online: a new room rule next to CPU racers, **100-ring capsules**. Turn it off to take the gold 100-ring capsules off the course; the air capsules stay. The host's choice applies to the whole room (online version 25).
 
 ## v0.14.1 · Shadow the Hedgehog, music fix (2026-12-10)
 

@@ -119,6 +119,13 @@ void shoes_gear_frame(void) {
     if (!(ld8(a) & 1)) st8(a, (uint8_t)(ld8(a) | 1));
 }
 
+/* a gear id for a game list that holds only the game's own gears (#59): the Shoes read the entry of the skate gear
+ * they were cloned from */
+uint32_t shoes_side_gear(uint32_t gear) {
+    if (g_shoes >= 0 && ((int32_t)gear == g_shoes || (int32_t)gear == g_shadow_shoes)) return (uint32_t)g_clone;
+    return gear;
+}
+
 /* is this racer (guest address) on Sonic's Shoes? */
 int shoes_racer_on(uint32_t racer) {
     return g_shoes >= 0 && (int8_t)ld8(racer + GAME_RACER_GEAR) == g_shoes;
@@ -273,6 +280,10 @@ void shoes_path(Cpu* cpu) {
         shadow_skates_prepare(cpu);
         st8(name + (uint32_t)b + 2, shadow_skate_model() ? '7' : '0');
         st8(name + (uint32_t)b + 3, '0');
+        /* Two or more players (split screen, online): the game asks for the lighter "M" model. Its skeleton is not the
+         * one the custom animations were made on (the signature check failed, so every multiplayer race fell back to
+         * the stock skating animations and had no start stance). The Shoes racers get the full model there too. */
+        if (len == 5) st8(name + (uint32_t)b + 4, 0);
         return;
     }
     if (flag != g_flag) return;
@@ -281,9 +292,10 @@ void shoes_path(Cpu* cpu) {
     was[len] = 0;
     st8(name + (uint32_t)b + 2, '0');  /* the character's own default file: his real shoes, no skates */
     st8(name + (uint32_t)b + 3, '0');
+    if (len == 5) st8(name + (uint32_t)b + 4, 0);  /* the full model in multiplayer too (see Shadow's above) */
     static int logged;
     if (logged++ < 16) rt_log("[shoes] file %s served as the character's own %c%c00%s", was, s[b], s[b + 1],
-                               len == 5 ? "M" : "");
+                               len == 5 ? " (full model instead of the multiplayer one)" : "");
 }
 
 /* ---- Player Entry: the shoes as a native gear card --------------------------------------------------------------

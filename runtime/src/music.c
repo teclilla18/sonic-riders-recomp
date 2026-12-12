@@ -15,7 +15,7 @@
  *   - otherwise, with shuffle on, a weighted random pick that never repeats the last song;
  *   - shuffle off: the one song chosen (`play = original` or `play = <pack>/<file>`; default the first song).
  * The stage is the race setup's stage number (REL bss +0x17928, 1-16). No songs are shipped: people add their own.
- * SR_MUSIC=0 turns it off; it is also off in online sessions and replays (every machine must read the same data).
+ * SR_MUSIC=0 turns it off; it is also off in online sessions (also when the online lobby opens at start, before SR_NET is set) and replays (every machine must read the same data).
  * Formats: ADX (the game's own) and MP3, OGG, FLAC, WAV (music_convert.c, converted once into
  * <category folder>/.converted/, by the launcher when added or by the game the first time a song is picked). */
 #include <ctype.h>
@@ -30,6 +30,7 @@
 
 #include "recomp_table.h"
 #include "runtime.h"
+#include "online_boot.h" /* the online app opens its lobby before the disc is set up: music slots would change the file table */
 
 #define STAGES 16
 #define MENUS 3
@@ -37,6 +38,7 @@
 /* race setup: stage number, 1-16 for the Grand Prix stages: REL bss +0x17928 (0x806129A8 in the original game, where
  * the module's bss follows its image) */
 #define STAGE_BSS_OFF 0x17928u
+#define RACE_CLOCK 0x81A16E40u   /* race clock: hundredths, seconds, minutes (game-addresses.md); 0 before the start */
 #define PAD1_HELD 0x801AF9F8u    /* player 1's controller struct (0x801AF9F0) +0x8: held buttons */
 
 static const char* const CAT_NAMES[CATS] = {
@@ -78,7 +80,7 @@ static int disabled(void) {
         const char* e = getenv("SR_MUSIC");
         g_off = 0;
         if (e && *e == '0') { g_off = 1; g_off_why = "Custom music is turned off (SR_MUSIC=0)."; }
-        else if (getenv("SR_NET")) { g_off = 1; g_off_why = "Custom music is off in online races: every player hears the game's own songs."; }
+        else if (getenv("SR_NET") || online_lobby_visible()) { g_off = 1; g_off_why = "Custom music is off in online races: every player hears the game's own songs."; }
         else if (getenv("SR_REPLAY")) { g_off = 1; g_off_why = "Custom music is off while a recording plays."; }
         for (int i = 0; i < CATS; i++) cat_init(&g_cat[i], i);
     }
@@ -488,7 +490,22 @@ const char* music_pick(int k, uint64_t* size) {
         return NULL;
     }
     const char* how = "";
-    int pick = pick_for(c, held, &how);
+    int pick;
+    /* #60: inside one race the stage song starts again after the invincibility song or the final-lap jingle. Keep the
+     * stage's pick then: picking again would make the no-repeat rule play the original. A new race (clock back to
+     * 0, or a clock lower than at the pick) picks again. */
+    static int race_ci = -1;
+    static uint32_t race_clock;
+    uint32_t clk = 0;
+    if (k <= 8) {
+        clk = (uint32_t)ld8(RACE_CLOCK + 2) << 16 | (uint32_t)ld8(RACE_CLOCK + 1) << 8 | ld8(RACE_CLOCK);
+    }
+    if (k <= 8 && ci == race_ci && clk != 0 && clk >= race_clock && c->last != -3) {
+        pick = c->last;
+        how = "same race, the stage's song again";
+    } else
+        pick = pick_for(c, held, &how);
+    if (k <= 8) { race_ci = ci; race_clock = clk; }
     if (pick >= 0 && c->songs[pick].conv == 1) {  /* first time: convert it now (during the loading) */
         Song* s = &c->songs[pick];
         char dir[600];

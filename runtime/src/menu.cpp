@@ -800,11 +800,20 @@ void tab_gameplay() {
     }
     heading("Rules");
     if (check("Riders Rebuilt rules", &g_settings.ring_cap_999,
-              "On: up to 999 rings, gear levels 4 and 5 (at 140 and 200 rings), a hit takes 100 rings instead of all, "
-              "dash panels and Speed Shoes add speed, and a jump charge keeps your speed for 0.45 seconds. "
-              "Off: the original game's rules."))
+              "On: the new rules. A hit takes 100 rings instead of all, dash panels and Speed Shoes add speed, a jump "
+              "charge keeps your speed for 0.45 seconds, and the options below. Off: the original game's rules."))
         settings_apply();
     ImGui::BeginDisabled(!g_settings.ring_cap_999);
+    if (check("Hold up to 999 rings", &g_settings.rings_999,
+              "On: a racer holds up to 999 rings. Off: 100 at most, like the original games; the other Riders "
+              "Rebuilt rules stay. Online, rooms always use 999."))
+        settings_apply();
+    ImGui::BeginDisabled(!g_settings.rings_999);
+    if (check("Gear levels 4 and 5", &g_settings.levels_45,
+              "On: Lv. 4 at 140 rings and Lv. 5 at 200 rings, faster than Lv. 3. Off: Lv. 3 is the highest, like "
+              "the original games. Needs 999 rings. Online, rooms always have them."))
+        settings_apply();
+    ImGui::EndDisabled();
     if (check("Hold to boost", &g_settings.boost_hold,
               "Keep B (or X) held after boosting and the boost goes on, taking air, until you let go or run out. "
               "A quick tap is still the normal boost. Online, the host's choice is used."))
@@ -814,7 +823,15 @@ void tab_gameplay() {
               "Only your own racers, never the CPUs."))
         settings_apply();
     ImGui::EndDisabled();
-    if (!g_settings.ring_cap_999) note("Hold to boost and Auto spin need the Riders Rebuilt rules.");
+    if (!g_settings.ring_cap_999) note("The four options above need the Riders Rebuilt rules.");
+    if (check("Keep gear level", &g_settings.keep_level,
+              "On: a gear level you reached stays for the rest of the race, even after you lose rings. Off: you "
+              "drop a level when your rings fall under it. Offline races only."))
+        settings_apply();
+    if (check("Prize rings", &g_settings.prize_rings,
+              "After a race you get rings for the Shop by your place: 1st 200, 2nd 140, 3rd 100, 4th 60, 5th to "
+              "8th 20. Not in Time Attack. Offline only."))
+        settings_apply();
 
     heading("Chaos Emerald (Super Sonic, Super Shadow)");
     if (check("Chaos Emerald in the Shop for 0 rings", &g_settings.chaos_emerald,
@@ -1528,6 +1545,7 @@ void lobby_window() {
     if (v->state == LAN_IDLE) {
         /* a room rule in plain sight: the host's choice applies to everyone in the room */
         if (check("CPU racers", &g_settings.online_cpus, "On: computer racers fill the empty places, so every race has 8 racers. Off: only the players race. If you host, this applies to the whole room.")) settings_apply();
+        if (check("100-ring capsules", &g_settings.online_ring_capsules, "On: the gold capsules that give 100 rings are on the course. Off: they are removed (the air capsules stay). If you host, this applies to the whole room.")) settings_apply();
     }
     if (v->state == LAN_IDLE && ImGui::TreeNode("Gameplay settings")) {
         ImGui::TextWrapped("If you host, these rules apply to everyone until the room closes.");

@@ -4,6 +4,8 @@
  * at GAME_GEAR_TABLE: +0x00 the characters that may ride the gear, +0x10 a top speed modifier, three
  * per-level blocks at +0x64/+0x80/+0x9C with the boost speed at +0x18; speeds x216 = speedometer) and
  * the racers (GAME_PLAYERS). */
+#include <stdio.h>
+#include <stdlib.h>
 #include "game_addrs.h"
 #include "runtime.h"
 #include "settings.h"
@@ -77,6 +79,23 @@ void game_mods_frame(void) {
     if (!g_linked) return;  /* before OSLink the REL's bss is other memory (the OS arena) */
     mods_apply_frame();  /* Gecko codes from mods (mods_data.c) */
     shoes_gear_frame();  /* Sonic's Shoes owned from the start (shoes_gear.c) */
+    {   /* SR_MODELOG=1: a line per menu screen change with the mode word (which race mode a menu belongs to) */
+        static int on = -1, last = -2;
+        if (on < 0) on = getenv("SR_MODELOG") && atoi(getenv("SR_MODELOG"));
+        int game_menu_screen(void);
+        int screen = on ? game_menu_screen() : -2;
+        if (on && screen != last) {
+            last = screen;
+            rt_log("[modelog] screen %d top mode %u", screen, ld32(GAME_TOP_MODE));
+            uint32_t netplay_menu_work(void);
+            uint32_t w = netplay_menu_work();
+            if (w >= 0x80000000u && w < 0x81C00000u) {
+                char hex[0x180 * 2 + 1];
+                for (unsigned i = 0; i < 0x180; i++) snprintf(hex + i * 2, 3, "%02X", ld8(w + i));
+                rt_log("[modelog] work %08X %s", w, hex);
+            }
+        }
+    }
     /* the Chaos Emerald gear unlocked: its status byte kept "owned" as the save loads */
     if (g_settings.chaos_emerald && ld8(GAME_GEAR_STATUS + GAME_GEAR_CHAOS_EMERALD) == 0)
         st8(GAME_GEAR_STATUS + GAME_GEAR_CHAOS_EMERALD, 2);

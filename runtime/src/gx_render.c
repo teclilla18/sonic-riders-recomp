@@ -71,6 +71,16 @@ static uint64_t g_wait_ticks, g_tex_ticks;
 static uint64_t g_wait_total, g_tex_total;  /* never reset ([hitch] deltas) */
 uint64_t gx_render_wait_total(void) { return g_wait_total; }  /* read by the GP thread itself (gx_fifo.c) */
 static unsigned long long g_verts_total;  /* vertices emitted (after primitive expansion) */
+/* Online races, a device that cannot draw 60 pictures a second: lockstep made the whole room wait for it (two
+ * Switches, 2026-12-11: 26 fps for everyone at the start line, the cost was draw processing). Such a device now leaves
+ * out the DRAWING of some frames: the game still runs every step and writes every draw command (game memory and the
+ * checksums are untouched), the host just does not process or present that frame. Host side only. */
+static int g_drop;            /* this frame's draws are left out */
+static int g_drop_row;        /* frames left out in a row */
+static unsigned g_drop_hold;  /* frames until dropping is allowed again (a render-to-texture copy was seen) */
+static double g_drop_work;    /* smoothed draw processing per drawn frame, ms */
+static unsigned long long g_drop_count;
+int gx_frame_dropping(void) { return g_drop; }
 static uint64_t g_draw_total;              /* time in gx_draw (decode, state, lookups) */
 static uint64_t g_decode_ticks, g_state_ticks;  /* parts of it: vertex decode, state snapshots ([perf]) */
 static unsigned g_state_pushes;
@@ -697,6 +707,7 @@ static void draw_impl(int prim, int vat, uint32_t count, const uint8_t* vertices
 static int solo_skip_draw(void);
 static void draw(int prim, int vat, uint32_t count, const uint8_t* vertices, uint32_t vertex_size) {
     if (g_gx.xf_reg[GX_XR_STANDINGS] && count) g_shared_standings = 1;
+    if (g_drop) return;
     if (count && solo_skip_draw()) return;
     if (gx_async()) {  /* on the GP thread: the profiler's variable is the game core's */
         draw_impl(prim, vat, count, vertices, vertex_size);
@@ -1310,6 +1321,7 @@ static void draw_air_joint_marker(const uint32_t* transform, unsigned mode) {
  * fixed to the foot; its cuff and tongue (the upper part) follow the shin, blended over the ankle, so a leaning
  * shin stays inside the cuff (stage intro, user 2026-12-10). */
 void gx_draw_air_shoe(const uint32_t* transform, unsigned mode, const uint32_t* bend) {
+    if (g_drop) return;
     if (mode & 8u) { draw_air_joint_marker(transform, mode); return; }
     const unsigned side = mode & 1u;
     static int texture = -1;
@@ -1466,6 +1478,7 @@ static int draw_shoes_aura(const uint32_t* transform, uint32_t step, int gold) {
 /* flags: bits 0-2 the effect profile (0 Sonic's Shoes, 1 Super Shadow, 2 Shadow's Shoes, 3 Super Sonic), bit 3 = the
  * boost has ended (the shared effect fades out; the older auras draw nothing then, except the Air Shoes' release) */
 void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer, int gold, unsigned flags) {
+    if (g_drop) return;
     if (g_gx.xf_reg[0x26] != 0 || racer >= 8 || (unsigned)gold >= 4) return;
     const int ended = (flags & 8u) != 0 || gold == 3;
     if (boost_fx_draw(transform, step, racer, flags & 7u, !ended)) return;
@@ -2496,6 +2509,43 @@ static void efb_copy(uint32_t v) {
     uint32_t x = tl & 0x3FF, y = (tl >> 10) & 0x3FF, w = (wh & 0x3FF) + 1, h = ((wh >> 10) & 0x3FF) + 1;
     uint32_t dest = ((g_gx.bp[0x4B] & 0xFFFFFF) << 5) & GX_PHYS_MASK;
     int to_xfb = (v >> 14) & 1, clear = (v >> 11) & 1, half = (v >> 9) & 1;
+    /* a left-out frame makes no picture-to-texture copy either: the effect that uses it (the game copies the picture
+     * every race frame) keeps the last drawn frame's for one more frame */
+    if (!to_xfb && g_drop) return;
+    if (to_xfb) {
+        /* decide for the next frame; a dropped frame ends here without a picture */
+        static uint64_t work0;
+        static int off = -1;
+        int netplay_in_session(void);
+        if (off < 0) { const char* e = getenv("SR_NETDROP"); off = e && !atoi(e); }
+        int was = g_drop;
+        if (!was) {
+            double ms = (double)(g_draw_total - work0) * (1000.0 / 40500000.0);
+            { static double slow; if (!slow) { const char* e = getenv("SR_GPSLOW"); slow = e && atof(e) > 1.0 ? atof(e) : 1.0; } ms *= slow; }  /* tests: the emulated slow CPU (gx_fifo.c) */
+            g_drop_work = g_drop_work ? g_drop_work * 0.8 + ms * 0.2 : ms;
+        }
+        work0 = g_draw_total;
+        if (g_drop_hold) g_drop_hold--;
+        int racing = GAME_MODE() == GAME_TOP_MODE_RACE || GAME_MODE() == GAME_TOP_MODE_MULTIPLAYER;
+        int limit = g_drop_work > 27.0 ? 2 : g_drop_work > 12.5 ? 1 : 0;  /* 20 or 30 pictures a second at worst */
+        if (off || !netplay_in_session() || !racing || g_drop_hold) limit = 0;
+        {
+            static unsigned n;
+            static unsigned long long told;
+            if (++n % 600 == 0 && g_drop_count != told) {
+                rt_log("[gx] online: %llu of the last 600 pictures left out to keep the room at full speed (draw work %.1f ms a picture)",
+                       g_drop_count - told, g_drop_work);
+                told = g_drop_count;
+            }
+        }
+        if (getenv("SR_NETDROP_LOG")) { static unsigned m; if (++m % 300 == 0) rt_log("[gxdrop] work %.2f ms hold %u racing %d session %d limit %d mode %u", g_drop_work, g_drop_hold, racing, netplay_in_session(), limit, GAME_MODE()); }
+        if (was) g_drop_row++; else g_drop_row = 0;
+        g_drop = g_drop_row < limit;
+        if (was) {
+            g_drop_count++;
+            return;
+        }
+    }
     if (!to_xfb) {  /* render-to-texture copies, for the [perf] line: from depth, and target formats */
         g_feat_copies++;
         if ((g_gx.bp[0x43] & 7) == 3) g_feat_copy_z++;

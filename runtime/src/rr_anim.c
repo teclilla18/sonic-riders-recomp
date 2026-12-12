@@ -383,8 +383,13 @@ void shadow_skates_prepare(const Cpu* cpu) {
         g_skate_state = 1;
         rt_log("[skates] Super Shadow skate motions ready (player disc)");
     } else {
+        /* not for the whole session: tried again at later calls (a few times), then the board model stays */
+        static int tries;
         clear_skates();
-        rt_log("[skates] Could not load disc motions; using the board model");
+        if (++tries < 8) {
+            g_skate_state = 0;
+            rt_log("[skates] Could not load disc motions (try %d); trying again", tries);
+        } else rt_log("[skates] Could not load disc motions; using the board model");
     }
 }
 
@@ -988,12 +993,14 @@ static void sonic_clip_pose(const RrSkel* sk, Pose* pose) {
     }
     /* menu 2 = the confirmed Player Entry card: the same dash clip the race shows, as a loop (no second animation) */
     const int card = sk->menu == 2;
+    if (getenv("SR_SONICWHY")) { static int told2 = -99; int code = off * 1000 + sk->menu * 100 + (sk->n != SKATE_NODES) * 10 + (sk->index < 0); if (code != told2) { told2 = code; rt_log("[sonicwhy] entry: off %d menu %d nodes %d (skate %d) index %d", off, sk->menu, sk->n, SKATE_NODES, sk->index); } }
     if (off || (sk->menu && !card) || sk->n != SKATE_NODES || sk->index < 0 || sk->index >= RR_RACERS) return;
     SonicHist* const hist = sonic_hists[card];
     static uint32_t sig_obj;
     static int sig_ok;
     uint32_t obj = g_nodes.node_ea[0];
     if (obj != sig_obj) { sig_obj = obj; sig_ok = skeleton_signature(&g_nodes) == 0x1D2D669Au; }
+    if (getenv("SR_SONICWHY")) { static int told = -1; int code = sig_ok ? 1 : 0; if (code != told) { told = code; rt_log("[sonicwhy] sig_ok %d signature %08X nodes %d menu %d index %d", sig_ok, skeleton_signature(&g_nodes), sk->n, sk->menu, sk->index); } }
     if (!sig_ok || !air_set_ready(1) || !air_clip[S_RUN].frames || !air_clip[S_DASH].frames) return;
     SonicHist* h = &hist[sk->index];
     uint32_t racer = sk->racer, step = card ? vi_field_count() : ld32(STEP_COUNTER), dsteps = step - h->last;
@@ -1313,6 +1320,7 @@ static Mtx air_shoe_skin[2];
 static Mtx air_shoe_bend[2];  /* the shin's placement of the shoe's space, relative to the foot's (the cuff follows it) */
 static int air_shoe_bend_on = -1;
 static int air_shoe_show;
+static uint32_t air_shoe_racer;  /* the racer air_shoe_show was set for (#58) */
 static uint32_t air_shoe_object;
 static uint32_t air_shoe_mesh_counts, air_shoe_rigid, air_shoe_skinned;
 static uint8_t air_shoe_saved_rigid[24 * 0x24], air_shoe_saved_skinned[4 * 0x24];
@@ -1355,7 +1363,9 @@ void rr_anim_race_hands(uint32_t obj, uint32_t status) {
 }
 
 void rr_anim_native_feet_begin(uint32_t obj) {
-    if (!air_shoe_show || obj != air_shoe_object || ld32(obj + 0x38u) != 3) return;
+    /* #58: air_shoe_show can stay set from a Shadow's Shoes draw; the Darkness skates use the same skate model (and
+     * often the same object), so its stock shoes were hidden. Only while that racer is still on Shadow's Shoes. */
+    if (!air_shoe_show || obj != air_shoe_object || !shadow_shoes_racer(air_shoe_racer) || ld32(obj + 0x38u) != 3) return;
     uint32_t sub = ld32(obj + 0x3Cu);
     if ((sub & 0xC0000000u) != 0x80000000u || ld32(sub + 4) != 24 ||
         ld32(sub + 0x18u) != 4) return;
@@ -1420,6 +1430,7 @@ void rr_anim_native_feet_end(void) {
     air_shoe_mesh_counts = 0;
 }
 static void fit_air_shoes(uint32_t racer, uint32_t obj) {
+    air_shoe_racer = racer;
     air_shoe_show = shadow_shoes_racer(racer) && g_nodes.n == SKATE_NODES &&
                    skeleton_signature(&g_nodes) == SKATE_SIGNATURE && gear_air_shoes();
     if (!air_shoe_show) return;
