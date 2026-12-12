@@ -19,7 +19,7 @@ import re
 import sys
 from pathlib import Path
 
-VERSION = "v0.14.3 Look Around"
+VERSION = "v0.14.4 Look Around"
 UPDATED = "2026-12-12"
 
 # (label, weight, percent done); labels must match the README table's first column
