@@ -69,6 +69,17 @@ def branch_target(addr, w):
     return None
 
 
+
+def write_if_changed(path, text):
+    """Write only a changed file: an unchanged funcs.h kept its date, else every code file (all include it) and the
+    runtime are compiled again on each update (10-30 minutes on a Steam Deck)."""
+    if os.path.exists(path):
+        with open(path) as f:
+            if f.read() == text:
+                return
+    with open(path, "w") as f:
+        f.write(text)
+
 class Image:
     """All guest code: the DOL's text sections and the linked REL's executable section."""
 
@@ -582,7 +593,7 @@ class GcRecompiler:
         lines.append("\n/* native replacements (config/GXEE8P/hle.txt) */")
         for a, name in sorted(self.hooks.items()):
             lines.append("void f_%08X_orig(Cpu* __restrict c);\nvoid hle_%s(Cpu* c);" % (a, name))
-        open(os.path.join(outdir, "funcs.h"), "w").write("\n".join(lines) + "\n")
+        write_if_changed(os.path.join(outdir, "funcs.h"), "\n".join(lines) + "\n")
 
         t = ['#include "funcs.h"\n#include "recomp_table.h"\n']
         t.append("const RecompEntry g_recomp_funcs[] = {")
@@ -599,7 +610,7 @@ class GcRecompiler:
         t.append("const uint32_t g_rel_prolog = 0x%08Xu;" % (self.rel_addrs[self.rel.prolog_section] + self.rel.prolog))
         t.append("const RecompRange g_code_ranges[] = {%s};\nconst unsigned g_code_range_count = %d;" % (
             ", ".join("{0x%08Xu, 0x%08Xu}" % (lo, hi) for lo, hi, _ in self.img.regions), len(self.img.regions)))
-        open(os.path.join(outdir, "table.c"), "w").write("\n".join(t) + "\n")
+        write_if_changed(os.path.join(outdir, "table.c"), "\n".join(t) + "\n")
 
     def write_report(self, outdir, nfiles):
         with open(os.path.join(outdir, "report.txt"), "w") as f:
