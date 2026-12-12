@@ -377,6 +377,8 @@ bool base_row(const char* id, const char* right, const ImVec4& right_col, const 
     ImGui::PushID(id);
     if (focus) ImGui::SetKeyboardFocusHere();
     bool hit = ImGui::Selectable("##row", false, 0, ImVec2(w, h));
+    const bool selected = ImGui::IsItemFocused() || ImGui::IsItemHovered();
+    const ImGuiID row_id = ImGui::GetItemID();
     ImGui::PopID();
     if (tip) help(tip);
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -389,7 +391,38 @@ bool base_row(const char* id, const char* right, const ImVec4& right_col, const 
         tx = p.x + 36.0f;
     }
     const bool off = ImGui::GetCurrentContext()->CurrentItemFlags & ImGuiItemFlags_Disabled;
-    dl->AddText(ImVec2(tx, ty), ImGui::GetColorU32(off ? ImGuiCol_TextDisabled : ImGuiCol_Text), shown);
+    /* a label longer than the room left of the value: cut with "..." and, while the row is selected, slid slowly
+     * across and back (user, 2026-12-11: the Chaos Emerald row ran into "On") */
+    const float right_w = right && *right ? ImGui::CalcTextSize(right).x + 16.0f : 0.0f;
+    const float room = p.x + w - 12.0f - right_w - tx;
+    const float text_w = ImGui::CalcTextSize(shown).x;
+    const ImU32 text_col = ImGui::GetColorU32(off ? ImGuiCol_TextDisabled : ImGuiCol_Text);
+    if (text_w <= room || room <= 20.0f) {
+        dl->AddText(ImVec2(tx, ty), text_col, shown);
+    } else if (selected) {
+        static ImGuiID slide_id;
+        static double slide_start;
+        const double now = ImGui::GetTime();
+        if (slide_id != row_id) { slide_id = row_id; slide_start = now; }
+        const float over = text_w - room, speed = 40.0f, hold = 1.2f;  /* pixels a second; pause at each end */
+        const float run = over / speed, cycle = 2.0f * (hold + run);
+        float t = fmodf((float)(now - slide_start), cycle), x;
+        if (t < hold) x = 0.0f;
+        else if (t < hold + run) x = (t - hold) * speed;
+        else if (t < 2.0f * hold + run) x = over;
+        else x = over - (t - 2.0f * hold - run) * speed;
+        dl->PushClipRect(ImVec2(tx, p.y), ImVec2(tx + room, p.y + h), true);
+        dl->AddText(ImVec2(tx - x, ty), text_col, shown);
+        dl->PopClipRect();
+    } else {
+        const float dots = ImGui::CalcTextSize("...").x;
+        size_t n = strlen(shown);
+        while (n > 0 && ImGui::CalcTextSize(shown, shown + n).x + dots > room) n--;
+        while (n > 0 && ((unsigned char)shown[n] & 0xC0) == 0x80) n--;  /* not inside a UTF-8 letter */
+        while (n > 0 && shown[n - 1] == ' ') n--;
+        snprintf(shown + n, sizeof shown - n, "...");
+        dl->AddText(ImVec2(tx, ty), text_col, shown);
+    }
     if (right && *right)
         dl->AddText(ImVec2(p.x + w - 12.0f - ImGui::CalcTextSize(right).x, ty), ImGui::GetColorU32(off ? kDim : right_col), right);
     dl->AddLine(ImVec2(p.x, p.y + h + 2.0f), ImVec2(p.x + w, p.y + h + 2.0f), IM_COL32(255, 255, 255, 28));
