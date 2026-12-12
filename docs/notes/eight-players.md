@@ -270,6 +270,31 @@ with `SR_ONLINE_SAVE=1 SR_ONLINE_RULES=1 SR_ONLINE_CPUS=1` (opens at Track Selec
   of 5-8 seat sessions replayed, leaving and finishing for seats 5-8 (code paths are generic, untested), real
   networks, Switch / Android.
 
+### C4a: a device's own camera for seats 5-8 (2026-12-11, partly working, PC)
+
+- **Camera target found:** camera work `81A06028` + viewport x 0x25C, byte +0x249 = index of the racer that
+  viewport's chase camera follows (`81802434` reads it; the game sets it at race setup `81839318` and changes it
+  itself at `818021A0` / `81838FA8`). Writing it makes the game's own camera follow any racer, with the full
+  track drawn (2 views and 1 view, pictures) [confirmed]. `SR_CAMTARGET=<racer>` (test), `seats_camera_frame`.
+- **Race unchanged:** a whole Metal City race with viewport 1 following racer 5: finish steps, positions and
+  speeds identical; only the known presentation fields of the racers differ, plus the per-view "drawn" bytes
+  +0x1000..+0x1003 [confirmed, PC, one track].
+- **Simulation checksum for rooms of 5-8** (`seats_sim_hash`, netplay_frame_start): the 8 racer records without
+  those fields + race phase + counts, instead of the 1 MB block rotation. 5 games over localhost with seat 5's
+  device following its own racer: 8,400 checksums equal [confirmed]. Weaker than the full-memory check by
+  design (a difference outside the racers shows only once it reaches a racer); rooms of up to 4 keep the full one.
+- **Not right yet (needs game patches, patches.txt):** the followed racer is drawn as the small far-racer marker,
+  because the renderer decides model or marker by the distance from the viewport's own racer (`8180EFB0`-
+  `8180F0E8`, own racer = racer index == viewport index); the HUD still shows player 1's numbers.
+- **Open bug found on the way (also in the build before this work; rooms of 3-4 players with CPU racers are
+  released):** with **4 views and 8 racers** (4 humans + CPU racers) viewport 1 draws no track, only the far
+  city backdrop; viewports 2-4 are fine; 4 humans without CPU racers and 2 humans with CPU racers are fine.
+  Repro offline: `SR_ONLINE_RULES=1 SR_ONLINE_CPUS=1 SR_PADS=4`, four scripted players, `SR_VIEW=1`. Racer 1 is
+  on the track (position and camera blocks equal to the good run), so it is the stage draw of viewport 1.
+  Ruled out: our view filter (also without it), `SR_CAMERA=off`, poking the racer count back to 4 mid-race,
+  camera blocks / projection / view arrays overflowing (bss equal to the no-CPU run). Cause not found.
+  Seats 5-8 use viewport 1, so their picture has the same fault until this is fixed.
+
 ## 6. Design (proposed, not built)
 
 ### 6.1 Limits, each with one owner (roadmap 5.2, refined by the audit)

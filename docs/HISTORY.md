@@ -3260,3 +3260,8 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
   8 acknowledgement slots, rooms of up to 4 unchanged on the wire. Eight games over localhost raced 3,500 frames
   with racers 5-8 driven by seats 5-8 and all checksums equal [confirmed, PC]. Seats 5-8 have no character
   select and no own picture yet.
+- C4a (same day): the camera's racer index (camera work +0x249) makes the game's own camera follow any racer; a
+  whole race stayed identical; rooms of 5-8 compare a simulation checksum (racers without presentation fields);
+  5 games in sync with seat 5 on its own camera [confirmed, PC]. Open: followed racer drawn as a marker, HUD of
+  player 1 (need patches.txt). Bug found, also before this work: 4 views + 8 racers (3-4 humans with CPU
+  racers, a released room rule) draws no track in viewport 1; cause not found yet.

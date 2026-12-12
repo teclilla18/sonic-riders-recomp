@@ -22,6 +22,7 @@ void si_det_latch(void) {
     void netplay_latch(GcPad* pads);
     int seats_extra(void), netplay_extra_seats(void);
     void seats_frame(void);
+    int seats_camera_frame(void);
     netplay_latch(g_det_latch);  /* live, recorded, replayed or exchanged with another machine (netplay.c) */
     if (!netplay_extra_seats())  /* SR_SEATS (tests): seats 5-8 from the input script */
         for (int i = 0; i < seats_extra(); i++) {
@@ -30,6 +31,7 @@ void si_det_latch(void) {
             g_det_latch[4 + i] = p;
         }
     seats_frame();
+    seats_camera_frame();
 }
 void si_extra_pad(int seat, GcPad* p) { *p = g_det_latch[4 + (seat & 3)]; }
 static void get_pad(int ch, GcPad* p) {

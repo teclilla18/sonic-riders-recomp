@@ -29,6 +29,9 @@ enum {
     PAD_WORDS_LEN = 0x20,
     PAD_STATUS = 12,               /* sizeof(PADStatus) */
     RACER_CPU = 0xBCu,             /* 1 = CPU racer */
+    CAM_WORK = 0x81A06028u,        /* camera work, 0x25C per viewport (_Main.rel bss + 0x6CA8) */
+    CAM_WORK_SIZE = 0x25C,
+    CAM_TARGET = 0x249,            /* index of the racer the viewport's camera follows (camera fn 81802434) */
 };
 
 void f_80006778_orig(Cpu* c);  /* the game's controller update */
@@ -123,4 +126,47 @@ void seats_frame(void) {
             rt_log("[seats] racer %d is driven by seat %u", r + 1, (pad - GAME_PAD_BASE) / PAD_STRUCT + 1);
         }
     }
+}
+
+/* The picture of a seat without a view of its own (seats 5-8): this device points viewport 1's camera, the game's
+ * own chase camera, at its player's racer (camera work +0x249 = racer index; the game sets it to 0 when a race
+ * is set up). Device-local presentation: the other machines keep player 1's camera there, so rooms with such
+ * seats compare a simulation checksum, not all of memory (netplay.c). SR_CAMTARGET=<racer 1-8> does it for
+ * tests. Returns the racer index followed, or -1. */
+int seats_camera_frame(void) {
+    int netplay_seat(void), netplay_extra_seats(void);
+    static int forced = -2;
+    if (forced == -2) forced = getenv("SR_CAMTARGET") ? atoi(getenv("SR_CAMTARGET")) - 1 : -1;
+    int idx = forced;
+    if (idx < 0 && netplay_extra_seats() && netplay_seat() >= GAME_SI_PORTS) {
+        uint32_t pad = GAME_PAD_BASE + (uint32_t)netplay_seat() * PAD_STRUCT;
+        for (int r = 0; r < GAME_RACERS; r++)
+            if (ld32(GAME_PLAYERS + (uint32_t)r * GAME_PLAYER_SIZE) == pad) idx = r;
+    }
+    if (idx < 0 || idx >= GAME_RACERS || GAME_MODE() != GAME_TOP_MODE_RACE) return -1;
+    if (ld8(CAM_WORK + CAM_TARGET) != (uint8_t)idx) st8(CAM_WORK + CAM_TARGET, (uint8_t)idx);
+    return idx;
+}
+
+/* The state checksum of rooms with seats 5-8 (netplay.c). Their devices point a camera at their own racer, so
+ * presentation memory (cameras, draw buffers, lighting and animation state) differs between machines by design;
+ * the race itself must not. Compared: the 8 racer records without the fields the drawing code keeps in them
+ * (lighting +0xDC4..+0xE73, +0xFD8, +0x1036; model animation +0x37C..+0x393, +0x105E..+0x105F; effects +0x8B4,
+ * +0x8D4; the per-view "drawn" bytes +0x1000..+0x1003: docs/notes/eight-players.md E3), the race phase and the racer and human counts. */
+uint32_t seats_sim_hash(void) {
+    static const struct { uint16_t from, to; } skip[] = {
+        {0x37C, 0x394}, {0x8B4, 0x8B8}, {0x8D4, 0x8D5}, {0xDC4, 0xE74}, {0xFD8, 0xFDC}, {0x1000, 0x1004}, {0x1036, 0x1037}, {0x105E, 0x1060}};
+    uint64_t h = 0xCBF29CE484222325ull;
+    for (int r = 0; r < GAME_RACERS; r++) {
+        const uint8_t* q = mem_phys(GAME_PLAYERS + (uint32_t)r * GAME_PLAYER_SIZE);
+        uint32_t o = 0;
+        for (unsigned k = 0; k <= sizeof skip / sizeof skip[0]; k++) {
+            uint32_t end = k < sizeof skip / sizeof skip[0] ? skip[k].from : GAME_PLAYER_SIZE;
+            for (; o < end; o++) h = (h ^ q[o]) * 0x100000001B3ull;
+            if (k < sizeof skip / sizeof skip[0]) o = skip[k].to;
+        }
+    }
+    const uint32_t words[] = {ld32(GAME_RACE_PHASE), ld32(GAME_HUMAN_COUNT), ld32(0x8021B8C0u)};
+    for (unsigned k = 0; k < 3; k++) h = (h ^ words[k]) * 0x100000001B3ull;
+    return (uint32_t)(h ^ (h >> 32));
 }

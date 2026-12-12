@@ -1467,7 +1467,10 @@ void netplay_frame_start(void) {
             rt_log("[net] SR_NET_TEST_DESYNC: changed a byte of game memory at frame %u", g_frame + 1);
         }
     }
-    g_sum_next = ram_block_hash((g_frame + 1) % NBLOCKS);
+    {   /* rooms with seats 5-8: the simulation checksum (seats.c), since their devices' pictures differ by design */
+        uint32_t seats_sim_hash(void);
+        g_sum_next = g_net && g_players > SI_PORTS ? seats_sim_hash() : ram_block_hash((g_frame + 1) % NBLOCKS);
+    }
     if (g_net) page_hashes((g_frame + 1) % NBLOCKS, g_page_next);
 }
 
