@@ -3250,3 +3250,6 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
   full-RAM checksum stays equal; flat orbit, no tilt (user request). Two games over localhost: 6,000 checksums
   equal [confirmed, PC]. Cross-platform equality untested. Turned views still show low-detail scenery; the
   camera blocks and the current-camera copy are not what picks it [likely].
+- Scenery hunt (same day): no camera- or course-based scenery picker found; looking behind shows the full track,
+  so the flat city ground in sideways views is most likely the stage's own far backdrop seen off the course
+  [likely]. Racer +0xF74 turned out to be a speed-driven animation counter.

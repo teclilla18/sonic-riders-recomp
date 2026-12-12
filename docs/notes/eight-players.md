@@ -226,11 +226,15 @@ with `SR_ONLINE_SAVE=1 SR_ONLINE_RULES=1 SR_ONLINE_CPUS=1` (opens at Track Selec
   circles, player 2 holds down then left), 6,300 frames, "6000 checksums compared, all equal" on both; both logs
   show the same look directions per step. Not tested: PC against Switch / Android (cross-platform float
   equality is designed for, not proven), the user's hands-on feel.
-- Scenery: turned views can show the flat low-detail backdrop (also seen with `SR_CAMFOLLOW`). Traced readers of
-  the camera blocks (`81A05D74` + v x 0x38) and of the game's current-camera copy (`801D2D40`, filled by
-  `fn_80052BBC`): only camera setup, projection and the view build read them, so the scenery choice does not come
-  from the camera [likely]. Next suspect: per-track-section draw lists chosen from the view's racer's place on the
-  course (what a forward camera can see); not found yet.
+- Scenery: turned views can show flat, low-detail city ground. Hunt (2026-12-11): the camera blocks, the view
+  build, the projection copies (`801D2D40` = the current projection, copied from `81A05C00` + v x 0x40 by
+  `fn_80052BBC`) and the per-racer course counters do not pick stage pieces (racer +0xF74 is a speed-driven
+  animation counter read by `fn_1_DBB84`, +0xFF8/+0xFF9 lap and checkpoint for the HUD). The look-behind frames
+  show the track behind in full detail, which a forward-only draw list would have dropped. So the flat ground is
+  most likely the stage's own far backdrop (the city below the raised course, never seen up close by the game's
+  camera), seen when the view points off the course [likely]. Same for the `SR_CAMFOLLOW` pictures, whose
+  camera kept player 1's direction and often pointed off the course. No fix needed unless hands-on play shows
+  missing track pieces.
 
 ## 6. Design (proposed, not built)
 
