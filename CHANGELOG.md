@@ -1,13 +1,10 @@
 # Changelog
 
-## Unreleased
-
-- **Switch updates no longer copy the disc image again** when it is already on the SD card (the installer always asked for it, so every update spent a few minutes copying 1.4 GB).
-
 ## v0.14.4 (2026-12-12)
 
 - **Online: the Shoes look right at character select, on every device.** Sonic's Shoes and Shadow's Shoes show their gear picture, name, shoes and running animation in online rooms, and picking them no longer ends the online session when players are on different devices (for example a Steam Deck and a Windows PC). Online version 28: everyone needs v0.14.4. (v0.14.3 had this desync and was withdrawn.)
 - **Faster updates on PC, Linux / Steam Deck and the Switch setup:** an update now rebuilds only the parts of the game that changed instead of the whole game.
+- **Switch and Switch 2 updates no longer copy the disc image again** when it is already on the SD card (added to the v0.14.4 downloads the same day).
 - Everything else is in v0.14.2; see its notes below.
 
 ## v0.14.2 (2026-12-11)
