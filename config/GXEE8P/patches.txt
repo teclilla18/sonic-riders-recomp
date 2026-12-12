@@ -517,3 +517,11 @@ decl void boost_sfx_request(int phase, uint32_t racer, uint32_t id);
 decl void online_air_warning_begin(uint32_t work);
 81818618 before online_air_warning_begin(c->r[29]);
 81818A44 before online_hud_end();
+
+# ---- Four views and eight racers (3-4 players online with CPU racers, room rule since 2026-12-10): the racer update
+# (fn 81812264 area, racer r30, its index = racer +0x1029) keeps three per-view zone tables of 4 entries (17B48 u32,
+# 17B44 u8, 17B24 u32: what each viewport's camera can see) next to the per-racer zone table 17B58. The game never had
+# more racers than views with 3-4 views, so racers 5-8 wrote entries 4-7 past those tables: 17B48[4] is 17B58[0],
+# and player 1's view then drew only the far backdrop (no track). Racers 5-8 have no view: skip those writes, only
+# with 3-4 views (8 racers there come only from the online room rule), so 1-2 player races stay the game's own.
+81812A00 before if (ld8(c->r[30] + 0x1029u) >= 4 && ld32(0x8021B8C8u) >= 3) goto L_81812AC0;
