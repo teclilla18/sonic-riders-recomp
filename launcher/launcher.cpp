@@ -1723,12 +1723,73 @@ void page_graphics(float w) {
     if (ImGui::Checkbox("Frame counter in the corner", &fps)) { g_set.show_fps = fps; g_set_dirty = true; }
 }
 
+/* a game option kept in settings.ini that the launcher has no field for (g_set.other); def = the game's default
+ * (runtime/src/settings.c g_settings) */
+bool opt_get(const char* key, bool def) {
+    for (auto& kv : g_set.other)
+        if (kv.first == key) return atoi(kv.second.c_str()) != 0;
+    return def;
+}
+void opt_set(const char* key, bool on) {
+    for (auto& kv : g_set.other)
+        if (kv.first == key) { kv.second = on ? "1" : "0"; g_set_dirty = true; return; }
+    g_set.other.push_back({key, on ? "1" : "0"});
+    g_set_dirty = true;
+}
+/* a checkbox for one option, its explanation as the hover tip; invert: the box shows the opposite of the key */
+void opt_box(const char* label, const char* key, bool def, const char* tip, bool invert = false) {
+    bool v = opt_get(key, def) != invert;
+    if (ImGui::Checkbox(label, &v)) opt_set(key, v != invert);
+    ImGui::SetItemTooltip("%s", tip);
+}
+
+/* The game's rules and cheats, in the same groups and order as the in-game F1 menu (Game rules, Cheats). The game
+ * reads them from saves\settings.ini at its next start (user, 2026-12-12: the same choices in both places). */
 void page_game(float w) {
     (void)w;
-    section("UNLOCKS");
+    section("SUPER SONIC AND SUPER SHADOW");
     bool ce = g_set.chaos_emerald_shop != 0;
     if (ImGui::Checkbox("Unlock the Chaos Emerald (Super Sonic, Super Shadow)", &ce)) { g_set.chaos_emerald_shop = ce; g_set_dirty = true; }
     note("Normally earned in the game. When on, it is in the gear list at once (no Shop): pick it for Sonic or Shadow. Nothing else is unlocked.");
+    ImGui::Spacing();
+    section("RUNNING GEAR (SONIC'S SHOES, SHADOW'S SHOES)");
+    opt_box("Sonic's drift animation", "shoes_plain_drift", false,
+            "On: Sonic shows his own drift pose while L or R is held. Off: he keeps running through the drift.", true);
+    opt_box("Auto Accelerate", "shoes_auto_accel2", true,
+            "On: the racer runs at full pace by himself and you only steer; L or R brakes. Off: push the stick up to run.");
+    ImGui::Spacing();
+    section("RULES");
+    opt_box("Riders Rebuilt rules", "ring_cap_999", true,
+            "On: the new rules (a hit takes 100 rings instead of all, dash panels and Speed Shoes add speed, and the "
+            "options below). Off: the original game's rules.");
+    const bool rules = opt_get("ring_cap_999", true);
+    ImGui::BeginDisabled(!rules);
+    opt_box("Hold up to 999 rings", "rings_999", true, "On: a racer holds up to 999 rings. Off: 100 at most.");
+    ImGui::BeginDisabled(!opt_get("rings_999", true));
+    opt_box("Gear levels 4 and 5", "levels_45", true, "Lv. 4 at 140 rings and Lv. 5 at 200 rings. Needs 999 rings.");
+    ImGui::EndDisabled();
+    opt_box("Hold to boost", "boost_hold", true, "Keep B (or X) held after boosting and the boost goes on, taking air.");
+    opt_box("Auto spin", "auto_spin", true, "The spin sections spin the stick for you. Only your own racers.");
+    ImGui::EndDisabled();
+    opt_box("No wrong-way respawn", "ww_no_fall", true,
+            "On: riding the wrong way never sends you back onto the track, with no turn-around sign or warning "
+            "sound. Off: after about 5 seconds you are put back and lose your rings, as in the original. Offline races.");
+    opt_box("Prize rings", "prize_rings", true, "Rings for the Shop after a race by your place. Offline only.");
+    ImGui::Spacing();
+    section("CHAOS EMERALD (SUPER SONIC, SUPER SHADOW)");
+    ImGui::BeginDisabled(!rules);
+    opt_box("Ring Replenish", "ring_replenish", true, "Also gain rings from tricks, rails, smashed objects and air boxes.");
+    opt_box("Limit Break", "super_classic", false, "On: the overpowered version, much faster, for fun. Off: balanced.");
+    opt_box("Flight", "super_flight", false, "Super Sonic and Super Shadow fly off the board, except on rails, in tricks and in spin sections.");
+    ImGui::EndDisabled();
+    if (!rules) note("Most rules need Riders Rebuilt rules.");
+    ImGui::Spacing();
+    section("CHEATS (OFFLINE ONLY)");
+    opt_box("Infinite air", "inf_air", false, "Your air tank stays full. With the Chaos Emerald you never drop below 100 rings.");
+    opt_box("Infinite rings", "inf_rings", false, "Your rings stay at the most you can hold, so you reach the top gear level at once.");
+    opt_box("No ring decrease (Chaos Emerald)", "no_ring_drain", false, "With the Chaos Emerald, boosting, hits, falls and the steady drain cost nothing.");
+    opt_box("Keep gear level", "keep_level", false, "A gear level you reached stays for the rest of the race, even after you lose rings.");
+    note("Cheats are never used in online races. Point at an option to read what it does.");
     ImGui::Spacing();
     section("SAVES");
     note("Your memory card and settings live in the saves folder here. Back it up before trying mods.");

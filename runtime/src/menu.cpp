@@ -849,6 +849,22 @@ void tab_gameplay() {
               "On: the Chaos Emerald is in the gear list at once (no Shop). Pick it for Sonic to ride as Super Sonic, "
               "or for Shadow to ride as Super Shadow. Off: earn it in the game as usual. Nothing else is unlocked."))
         settings_apply();
+
+    heading("Running gear (Sonic's Shoes, Shadow's Shoes)");
+    {
+        int custom_drift = !g_settings.shoes_plain_drift;
+        if (check("Sonic's drift animation", &custom_drift,
+                  "On: Sonic shows his own drift pose while L or R is held. Off: he keeps running through the "
+                  "drift. Only the picture changes.")) {
+            g_settings.shoes_plain_drift = !custom_drift;
+            settings_apply();
+        }
+    }
+    if (check("Auto Accelerate", &g_settings.shoes_auto_accel,
+              "On: the racer runs at full pace by himself, like any other gear, and you only steer; L or R brakes. "
+              "Off: push the stick up to run, further up is faster, and pull back to brake. Offline races."))
+        settings_apply();
+
     heading("Rules");
     if (check("Riders Rebuilt rules", &g_settings.ring_cap_999,
               "On: the new rules. A hit takes 100 rings instead of all, dash panels and Speed Shoes add speed, a jump "
@@ -875,14 +891,10 @@ void tab_gameplay() {
         settings_apply();
     ImGui::EndDisabled();
     if (!g_settings.ring_cap_999) note("The four options above need the Riders Rebuilt rules.");
-    if (check("Keep gear level", &g_settings.keep_level,
-              "On: a gear level you reached stays for the rest of the race, even after you lose rings. Off: you "
-              "drop a level when your rings fall under it. Offline races only."))
-        settings_apply();
-    if (check("No wrong-way fall", &g_settings.ww_no_fall,
-              "On (default): riding the wrong way never makes you fall, so you keep your rings and level, and there "
-              "is no turn-around sign or warning sound. Off: after about 5 seconds the wrong way you fall and start "
-              "again on the track, as in the original. Offline races only."))
+    if (check("No wrong-way respawn", &g_settings.ww_no_fall,
+              "On (default): riding the wrong way never sends you back onto the track, so you keep your rings and "
+              "level, and there is no turn-around sign or warning sound. Off: after about 5 seconds the wrong way "
+              "you are put back on the track and lose your rings, as in the original. Offline races only."))
         settings_apply();
     if (check("Prize rings", &g_settings.prize_rings,
               "After a race you get rings for the Shop by your place: 1st 200, 2nd 140, 3rd 100, 4th 60, 5th to "
@@ -899,26 +911,11 @@ void tab_gameplay() {
               "Off: balanced, fair in races (boost 270 to 300 km/h, a boost costs 40 rings). On: the overpowered "
               "version, much faster, for fun. Online, the host's choice is used."))
         settings_apply();
-    if (check("Flight (experimental)", &g_settings.super_flight,
+    if (check("Flight", &g_settings.super_flight,
               "Super Sonic and Super Shadow fly off the board, except on rails, in tricks and in spin sections. "
               "Online, the host's choice is used."))
         settings_apply();
     ImGui::EndDisabled();
-
-    heading("Running gear (Sonic's Shoes, Shadow's Shoes)");
-    {
-        int custom_drift = !g_settings.shoes_plain_drift;
-        if (check("Sonic's drift animation", &custom_drift,
-                  "On: Sonic shows his own drift pose while L or R is held. Off: he keeps running through the "
-                  "drift. Only the picture changes.")) {
-            g_settings.shoes_plain_drift = !custom_drift;
-            settings_apply();
-        }
-    }
-    if (check("Auto Accelerate", &g_settings.shoes_auto_accel,
-              "On: the racer runs at full pace by himself, like any other gear, and you only steer; L or R brakes. "
-              "Off: push the stick up to run, further up is faster, and pull back to brake. Offline races."))
-        settings_apply();
 }
 
 /* Infinite air / Infinite rings (cheats.c; the user, 2026-12-12): offline only, off by default */
@@ -973,6 +970,10 @@ void tab_audio() {
 void tab_cheats() {
     heading("Cheats (offline only)");
     cheat_air_rings();
+    if (check("Keep gear level", &g_settings.keep_level,
+              "On: a gear level you reached stays for the rest of the race, even after you lose rings. Off: you "
+              "drop a level when your rings fall under it. Offline races only."))
+        settings_apply();
     if (check("No ring decrease (Chaos Emerald)", &g_settings.no_ring_drain,
               "Off by default. While using the Chaos Emerald offline, boosting, hits, falls and the steady drain "
               "cost nothing. Ring pickups still count."))

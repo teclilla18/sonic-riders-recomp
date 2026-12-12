@@ -3,9 +3,10 @@
 ## Unreleased
 
 - **New cheats: Infinite air and Infinite rings** (F1 menu > Cheats, off by default, offline races only). Infinite air keeps your air tank full (with the Chaos Emerald you never drop under 100 rings). Infinite rings keeps your rings at the most you can hold: 999 with "999 rings" on, otherwise 100, so you reach the top gear level at once.
-- **No more wrong-way fall** (offline races). Riding the wrong way for about 5 seconds used to make you fall, lose your rings and start again on the track, with a turn-around sign and a warning beep. Now none of that happens. To get the original back, untick **No wrong-way fall** in Game rules. Online races keep the original rule.
+- **No more wrong-way respawn** (offline races). Riding the wrong way for about 5 seconds used to put you back on the track and lose your rings, with a turn-around sign and a warning beep. Now none of that happens. To get the original back, untick **No wrong-way respawn** in Game rules. Online races keep the original rule.
 - **16:9 screen option is back** (F1 > Picture > Screen shape, and the PC launcher's Graphics page). Pick it to always get a 16:9 picture, with the HUD at its edges, even on an ultrawide monitor (black bars at the sides). Handy for recording 16:9 videos. Fit to screen still fills any screen shape.
 - **Cheats have their own page** in the F1 menu, right after Game rules.
+- **Game rules tidied** (F1 menu and the launcher's Game page, now the same): Running gear options sit right under Super Sonic and Super Shadow, **Keep gear level** moved to Cheats, and **Flight** is no longer marked experimental. The launcher's Game page now has all the rules and cheats too.
 - **Mods sorted by kind.** The Mods page (F1 menu and launcher) now lists **Textures**, **Characters and gear** and **Stages** apart instead of one long list. Song packs moved to the Music pages (in the launcher: the **Song packs** button on Custom Music). Mods sort themselves by what is inside them; mod makers can also set `type =` in `mod.ini`.
 
 ## v0.14.4 (2026-12-12)

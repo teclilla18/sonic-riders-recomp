@@ -40,7 +40,7 @@ typedef struct Settings {
     int boost_hold;     /* races: a boost lasts while B (or X) is held, taking air (boost_hold.c) */
     int ring_replenish; /* races: Super Sonic gains rings where others gain air (game_levels.c) */
     int super_classic;  /* Classic Super Sonic: v0.9.0 numbers (super_tuning.h); off = balanced; host selects for online */
-    int super_flight;   /* experimental: Super Sonic flies off his board (super_flight.c); off by default, host selects for online */
+    int super_flight;   /* Super Sonic and Super Shadow fly off his board (super_flight.c); off by default, host selects for online */
     int no_ring_drain;  /* cheat: a player's Super Sonic never loses rings (game_levels.c); off online */
     int inf_air;        /* cheat: a player's air tank stays full (cheats.c); off online */
     int inf_rings;      /* cheat: a player's rings stay at the most they can hold (cheats.c); off online */
