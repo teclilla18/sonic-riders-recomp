@@ -411,7 +411,9 @@ with open(os.path.join(ROOT, "build.ninja"), "w") as f:
         objs.append(o)
     for src in rt_c:
         o = "%s/obj/%s.o" % (OUT, src.replace("/", "_"))
-        n.build(o, "cc", src, implicit=generated_headers + shader_h, variables={"extra": "-O2 -Wall"})
+        # funcs.h only has to exist first (no runtime file includes it; depfiles track real includes): a changed
+        # funcs.h no longer compiles the whole runtime again on an update
+        n.build(o, "cc", src, implicit=shader_h, order_only=generated_headers, variables={"extra": "-O2 -Wall"})
         objs.append(o)
     for src in rt_m:
         o = "%s/obj/%s.o" % (OUT, src.replace("/", "_"))
@@ -419,7 +421,7 @@ with open(os.path.join(ROOT, "build.ninja"), "w") as f:
         objs.append(o)
     for src in rt_cpp:
         o = "%s/obj/%s.o" % (OUT, src.replace("/", "_"))
-        n.build(o, "cxx", src, implicit=generated_headers + shader_h, variables={"extra": "-O2 -Wall"})
+        n.build(o, "cxx", src, implicit=shader_h, order_only=generated_headers, variables={"extra": "-O2 -Wall"})
         objs.append(o)
     # Dear ImGui (MIT, --imgui): the settings menu (runtime/src/menu.cpp)
     for src in ("imgui.cpp", "imgui_draw.cpp", "imgui_tables.cpp", "imgui_widgets.cpp"):
