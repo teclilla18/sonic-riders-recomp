@@ -310,6 +310,8 @@ with `SR_ONLINE_SAVE=1 SR_ONLINE_RULES=1 SR_ONLINE_CPUS=1` (opens at Track Selec
 - `tools/test_online_room.py --players 2-8` (5-8 set `SR_ROOM_SEATS`). Tests [confirmed, PC]: 8 players over the
   LAN lobby and 8 over a local relay, "5400 matching input/checksum records per peer"; 4 over the relay
   (regression) passes.
+- Leaving [confirmed, PC]: 8 over the relay with seat 8 killed at frame 4,700 (no goodbye): the 7 others saw it
+  leave at frame 4,766, its racer went to the CPU, 6,000 matching records on each.
 - To do in menu.cpp (blocked until v0.14.2 merges): the direct-invite screen hides the code when
   `players < LAN_MAX_PLAYERS` is false; with capacity 8 a full room of 4 still shows its code (a 5th player is
   then told "This race is full"); use `lan_room_limit()` there. Room size choice for players: later.
