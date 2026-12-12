@@ -35,6 +35,7 @@
 #endif
 
 #include "drop_report.h"
+#include "mods_kind.h"
 
 extern "C" {
 extern const char g_build_version[];
@@ -979,21 +980,54 @@ void tab_cheats() {
     note("Cheats are never used in online races.");
 }
 
-void tab_mods() {
-    heading("Your mods");
-    int n = mods_count();
-    if (!n) note("No mods installed. See docs/MODDING.md for how to add them.");
-    for (int i = 0; i < n; i++) {
+/* one on/off row per mod of a kind (mods_kind: sorted by what the mod folder holds); returns how many */
+static int mod_rows(int kind, const char* tip) {
+    int shown = 0;
+    for (int i = 0; i < mods_count(); i++) {
+        if (mods_kind(i) != kind) continue;
         int on = mods_enabled(i) != 0;
-        char label[128];
+        char label[160];
         snprintf(label, sizeof label, "%s##mod%d", mods_title(i), i);
-        if (check(label, &on, "On: this mod loads the next time the game starts.")) {
+        if (check(label, &on, tip)) {
             mods_set_enabled(i, on);
             g_mods_changed = true;
         }
+        shown++;
     }
+    return shown;
+}
+
+/* Mods by kind (user, 2026-12-12: one long list of texture packs, songs and gear was a jumble). Music packs are on
+ * the Music page. Every kind keeps its heading, so players see where a new mod would show up. */
+void tab_mods() {
+    static const struct { int kind; const char* title; const char* empty; const char* tip; } kKinds[] = {
+        {MOD_KIND_TEXTURES, "Textures", "No texture packs. HD packs made for Dolphin work: add one in the launcher's Mods page, or put it in the mods folder.",
+         "A texture pack: new pictures for the game's textures. When two packs change the same texture, the one lower in the launcher's list wins."},
+        {MOD_KIND_GEAR, "Characters and gear", "No character or gear mods.",
+         "Changes characters, Extreme Gear models or gear stats."},
+        {MOD_KIND_STAGES, "Stages", "No stage mods.", "Changes the stages."},
+        {MOD_KIND_OTHER, nullptr, nullptr, "Other changes: game data, codes or files."},
+    };
+    for (const auto& k : kKinds) {
+        bool any = false;
+        for (int i = 0; i < mods_count() && !any; i++) any = mods_kind(i) == k.kind;
+        if (!k.title && !any) continue;  /* "Other" only when there is one */
+        heading(k.title ? k.title : "Other");
+        if (!mod_rows(k.kind, k.tip)) note(k.empty);
+    }
+    ImGui::Spacing();
     if (g_mods_changed) warn("Restart the game to apply the changes.");
-    else if (n) note("Mods load in this order (mods/mods.ini).");
+    else note("Turned on or off here, a mod changes the next time the game starts. Song packs are on the Music page.");
+}
+
+/* the Music page's song packs: mods holding songs (My Music and any others) */
+static void music_packs() {
+    bool any = false;
+    for (int i = 0; i < mods_count() && !any; i++) any = mods_kind(i) == MOD_KIND_MUSIC;
+    if (!any) return;
+    heading("Song packs");
+    mod_rows(MOD_KIND_MUSIC, "A pack of songs. Off: its songs do not play. Applies the next time the game starts.");
+    if (g_mods_changed) warn("Restart the game to apply the changes.");
 }
 
 void tab_about() {
@@ -1743,12 +1777,12 @@ const Page kPages[] = {{"Picture", "Screen shape, fullscreen, sharpness, glow an
                        {"Controls", "Buttons, sticks and controllers", tab_controls},
                        {"Game rules", "Riders Rebuilt rules, Chaos Emerald, Sonic's Shoes", tab_gameplay},
                        {"Cheats", "Infinite air, infinite rings and more, for offline races", tab_cheats},
-                       {"Mods", "Turn your mods and texture packs on or off", tab_mods},
+                       {"Mods", "Textures, characters and gear, stages: turn them on or off", tab_mods},
                        {"Online", "Race with others, room chat, connection indicator", tab_online},
                        {"About", "Version and updates", tab_about},
                        {"Sound", "Volume of music, sound effects and voices", tab_audio},
                        {"Report a problem", "Save a bug report, a screenshot or a frame rate report", tab_report},
-                       {"Music", "Your own songs for each stage and menu, and how often they play", tab_music},
+                       {"Music", "Your own songs and song packs, for each stage and menu", tab_music},
                        {"Leaderboards", "Upload your Time Attack times to the website", tab_leaderboards},
                        {"Saves", "Import a downloaded save, for example a 100% save", tab_saves}};
 constexpr int kNPages = (int)(sizeof kPages / sizeof kPages[0]);
@@ -1935,6 +1969,7 @@ void tab_music() {
             platform_open_music();
         if (!with_songs) {
             note("No songs added yet. No songs come with the game: add music you own or downloaded yourself.");
+            music_packs();
             return;
         }
 #endif
@@ -1951,6 +1986,7 @@ void tab_music() {
                      platform_mods_dir());
             note(text);
 #endif
+            music_packs();
             return;
         }
         for (int group = 0; group < 2; group++) {
@@ -1969,6 +2005,7 @@ void tab_music() {
         g_music_focus = -1;
         ImGui::Spacing();
         note("Stages and menus without songs of yours play the game's own music. Changes apply the next time the music starts.");
+        music_packs();
         return;
     }
     const int c = g_music_cat, n = music_songs(c);

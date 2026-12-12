@@ -176,7 +176,9 @@ void settings_save() {
 
 /* ---------------------------------------------------------------- mods\mods.ini (order, "#" = off) */
 
-struct Mod { std::string folder, title; bool on; };
+/* kind: the same rules as the game's mods_kind (runtime/src/mods.c), by what the folder holds */
+enum { MK_TEXTURES, MK_GEAR, MK_STAGES, MK_MUSIC, MK_OTHER, MK_COUNT };
+struct Mod { std::string folder, title; bool on; int kind; };
 std::vector<Mod> g_mods;
 bool g_mods_dirty;
 
@@ -185,6 +187,57 @@ std::string mod_title(const std::string& folder) {
     for (const std::string& l : split_lines(read_text(ini)))
         if (l.rfind("name=", 0) == 0 && l.size() > 5) return l.substr(5);
     return folder;
+}
+bool ieq_ascii(const std::string& a, const char* b) {
+    size_t n = strlen(b);
+    if (a.size() != n) return false;
+    for (size_t i = 0; i < n; i++)
+        if (tolower((unsigned char)a[i]) != tolower((unsigned char)b[i])) return false;
+    return true;
+}
+int mod_kind(const std::string& folder) {
+    const std::wstring dir = path(L"mods\\") + widen(folder);
+    const std::string ini = read_text(dir + L"\\mod.ini");
+    for (std::string l : split_lines(ini)) {  /* mod.ini "type = ..." wins */
+        while (!l.empty() && (l[0] == ' ' || l[0] == '\t')) l.erase(0, 1);
+        if (l.rfind("type", 0) != 0) continue;
+        size_t eq = l.find('=');
+        if (eq == std::string::npos) continue;
+        std::string v = l.substr(eq + 1);
+        while (!v.empty() && (v[0] == ' ' || v[0] == '\t')) v.erase(0, 1);
+        while (!v.empty() && (v.back() == ' ' || v.back() == '\r' || v.back() == '\t')) v.pop_back();
+        static const char* const kNames[MK_COUNT] = {"textures", "gear", "stages", "music", "other"};
+        for (int k = 0; k < MK_COUNT; k++)
+            if (ieq_ascii(v, kNames[k])) return k;
+        if (ieq_ascii(v, "characters") || ieq_ascii(v, "character")) return MK_GEAR;
+    }
+    int votes[MK_COUNT] = {0};
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW((dir + L"\\files\\*").c_str(), &fd);
+    if (h != INVALID_HANDLE_VALUE) {
+        do {
+            std::string n = narrow(fd.cFileName);
+            if (n.empty() || n[0] == '.') continue;
+            size_t l = n.size();
+            if (l > 4 && ieq_ascii(n.substr(l - 4), ".adx")) votes[MK_MUSIC]++;
+            else if (l > 4 && ieq_ascii(n.substr(l - 4), ".dat")) votes[MK_GEAR]++;
+            else if ((n[0] == 'P' || n[0] == 'p') && l > 1) votes[MK_GEAR]++;
+            else if (n[0] >= '0' && n[0] <= '9') votes[MK_STAGES]++;
+        } while (FindNextFileW(h, &fd));
+        FindClose(h);
+    }
+    if (is_dir(dir + L"\\gear")) votes[MK_GEAR]++;
+    if (is_dir(dir + L"\\music")) votes[MK_MUSIC]++;
+    if (is_dir(dir + L"\\textures")) votes[MK_TEXTURES]++;
+    for (std::string l : split_lines(ini)) {
+        while (!l.empty() && (l[0] == ' ' || l[0] == '\t')) l.erase(0, 1);
+        if (l.size() > 6 && l[0] == '[' && (l[1] == 'g' || l[1] == 'G') && l.compare(2, 4, "ear.") == 0) { votes[MK_GEAR]++; break; }
+    }
+    static const int kTie[] = {MK_STAGES, MK_GEAR, MK_MUSIC, MK_TEXTURES};  /* a tie: the first of these */
+    int best = MK_OTHER, most = 0;
+    for (int k : kTie)
+        if (votes[k] > most) most = votes[best = k];
+    return best;
 }
 void mods_load() {
     g_mods.clear();
@@ -200,7 +253,7 @@ void mods_load() {
         }
         if (l.empty() || !is_dir(path(L"mods\\") + widen(l))) continue;  /* comments, removed mods */
         seen.push_back(l);
-        g_mods.push_back({l, mod_title(l), on});
+        g_mods.push_back({l, mod_title(l), on, mod_kind(l)});
     }
     WIN32_FIND_DATAW fd;  /* folders not listed yet: at the end, on (as the game does) */
     HANDLE h = FindFirstFileW(path(L"mods\\*").c_str(), &fd);
@@ -208,7 +261,7 @@ void mods_load() {
         do {
             if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || fd.cFileName[0] == L'.') continue;
             std::string n = narrow(fd.cFileName);
-            if (std::find(seen.begin(), seen.end(), n) == seen.end()) g_mods.push_back({n, mod_title(n), true});
+            if (std::find(seen.begin(), seen.end(), n) == seen.end()) g_mods.push_back({n, mod_title(n), true, mod_kind(n)});
         } while (FindNextFileW(h, &fd));
         FindClose(h);
     }
@@ -1884,30 +1937,58 @@ void texpack_ui(bool switch_installer) {
     s_seen = tps;
 }
 
-void page_mods(float w) {
-    section("TEXTURE PACKS");
-    texpack_ui(false);
-    ImGui::Spacing();
-    section("INSTALLED MODS");
-    if (g_mods.empty()) note("No mods installed. Put each mod in its own folder inside mods\\ (docs\\MODDING.md).");
-    float cw = std::min(w, 620.0f);
+/* the mods of one kind: on/off and order (up / down move past the next mod of the same kind; mods.ini keeps one list).
+ * Returns how many were shown. */
+int mod_list(int kind, float cw) {
+    int shown = 0;
     for (int i = 0; i < (int)g_mods.size(); i++) {
+        if (g_mods[i].kind != kind) continue;
+        int prev = -1, next = -1;
+        for (int j = i - 1; j >= 0 && prev < 0; j--) if (g_mods[j].kind == kind) prev = j;
+        for (int j = i + 1; j < (int)g_mods.size() && next < 0; j++) if (g_mods[j].kind == kind) next = j;
         ImGui::PushID(i);
         bool on = g_mods[i].on;
         if (ImGui::Checkbox("##on", &on)) { g_mods[i].on = on; g_mods_dirty = true; }
         ImGui::SameLine();
         ImGui::TextUnformatted(g_mods[i].title.c_str());
         ImGui::SameLine(cw - 90);
-        ImGui::BeginDisabled(i == 0);
-        if (ImGui::ArrowButton("up", ImGuiDir_Up)) { std::swap(g_mods[i], g_mods[i - 1]); g_mods_dirty = true; }
+        ImGui::BeginDisabled(prev < 0);
+        if (ImGui::ArrowButton("up", ImGuiDir_Up)) { std::swap(g_mods[i], g_mods[prev]); g_mods_dirty = true; }
         ImGui::EndDisabled();
         ImGui::SameLine();
-        ImGui::BeginDisabled(i == (int)g_mods.size() - 1);
-        if (ImGui::ArrowButton("down", ImGuiDir_Down)) { std::swap(g_mods[i], g_mods[i + 1]); g_mods_dirty = true; }
+        ImGui::BeginDisabled(next < 0);
+        if (ImGui::ArrowButton("down", ImGuiDir_Down)) { std::swap(g_mods[i], g_mods[next]); g_mods_dirty = true; }
         ImGui::EndDisabled();
         ImGui::PopID();
+        shown++;
     }
-    note("Applied top to bottom: when two mods replace the same file, the lower one wins.");
+    return shown;
+}
+
+/* Mods sorted by kind (user, 2026-12-12: one list mixing texture packs, songs and gear was a jumble). The kind comes
+ * from what each mod folder holds (mod_kind); song packs are on the Custom Music page. */
+void page_mods(float w) {
+    float cw = std::min(w, 620.0f);
+    section("TEXTURES");
+    texpack_ui(false);
+    ImGui::Spacing();
+    if (mod_list(MK_TEXTURES, cw) > 1) note("When two packs change the same texture, the lower one wins.");
+    ImGui::Spacing();
+    section("CHARACTERS AND GEAR");
+    if (!mod_list(MK_GEAR, cw)) note("None yet. Character models, Extreme Gear models and gear stats show up here.");
+    ImGui::Spacing();
+    section("STAGES");
+    if (!mod_list(MK_STAGES, cw)) note("None yet. Mods that change the stages show up here.");
+    bool other = false;
+    for (const Mod& m : g_mods) other |= m.kind == MK_OTHER;
+    if (other) {
+        ImGui::Spacing();
+        section("OTHER");
+        mod_list(MK_OTHER, cw);
+    }
+    ImGui::Spacing();
+    note("Song packs are on the Custom Music page. Each mod sits in its own folder inside mods\\ (docs\\MODDING.md); "
+         "changes apply the next time the game starts.");
     if (ImGui::Button("Open the mods folder")) {
         CreateDirectoryW(path(L"mods").c_str(), nullptr);
         open_in_explorer(path(L"mods"));
@@ -3058,7 +3139,33 @@ void page_music(float) {
     float fy = y0 + avail.y - foot_h + 10 * u;
     float fx = x0 + text(semi, 12.5f, x0, fy, ink2, "No songs are included.");
     fx += text(body, 12.5f, fx, fy, ink3, " Add music you own or downloaded yourself.") + 22 * u;
-    text(body, 12.5f, fx, fy, ink3, "Songs live in mods\\<pack>\\music\\<stage or menu>\\, so packs turn on and off like other mods.", x0 + W - fx);
+    /* song packs on / off here (user, 2026-12-12: music has its own page, not the Mods list) */
+    int packs = 0, packs_on = 0;
+    for (const Mod& m : g_mods) if (m.kind == MK_MUSIC) { packs++; packs_on += m.on; }
+    if (packs) {
+        char lbl[64];
+        snprintf(lbl, sizeof lbl, "Song packs (%d of %d on)", packs_on, packs);
+        ImGui::SetCursorScreenPos(ImVec2(fx, fy - 4 * u));
+        if (ImGui::SmallButton(lbl)) ImGui::OpenPopup("song_packs");
+        fx += ImGui::GetItemRectSize().x + 16 * u;
+        if (ImGui::BeginPopup("song_packs")) {
+            ImGui::TextUnformatted("Song packs: off = their songs do not play");
+            ImGui::Separator();
+            for (int i = 0; i < (int)g_mods.size(); i++) {
+                if (g_mods[i].kind != MK_MUSIC) continue;
+                ImGui::PushID(i);
+                bool on = g_mods[i].on;
+                if (ImGui::Checkbox(g_mods[i].title.c_str(), &on)) {
+                    g_mods[i].on = on;
+                    mods_save();
+                    g_mus_loaded = false;  /* the page reads the songs again */
+                }
+                ImGui::PopID();
+            }
+            ImGui::EndPopup();
+        }
+    }
+    text(body, 12.5f, fx, fy, ink3, "Each pack is a folder in mods\\ with songs in music\\<stage or menu>\\.", x0 + W - fx);
     ImGui::SetCursorScreenPos(ImVec2(org.x, org.y + avail.y - 2));
     ImGui::Dummy(ImVec2(1, 1));
 }
