@@ -705,6 +705,10 @@ if ($sdDir) {
         if ((Get-FileHash -LiteralPath $dst -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath (Join-Path $Root $x) -Algorithm SHA256).Hash) { Fail "The copy of $x on the SD card does not match." }
     }
     if ($Extras.Count) { Log "Copied the animation, effect and card files to the SD card (verified)." }
+    if ($CopyIso -eq "yes") {  # the installer always asks for it: an image of the same size already there is kept (updates)
+        $onCard = Get-ChildItem -LiteralPath $sdDir -Filter *.iso -ErrorAction SilentlyContinue | Where-Object { $_.Length -eq $isoSize }
+        if ($onCard) { $CopyIso = "no"; Log "The disc image is already on the SD card ($($onCard[0].Name)): not copied again." }
+    }
     if ($CopyIso -eq "yes") {
         $isoSd = Join-Path $sdDir ([IO.Path]::GetFileName($Iso))
         $sdFree = (Get-PSDrive -Name ($sdDir.Substring(0, 1)) -ErrorAction SilentlyContinue).Free
