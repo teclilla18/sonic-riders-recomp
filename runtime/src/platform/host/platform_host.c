@@ -692,6 +692,20 @@ void rt_thread_lower_priority(void) {
     /* On Linux with 4 dedicated cores, Render (cpu3) and GP (cpu1) are already isolated from Game (cpu2);
      * raising nice to +4 caused render-thread copy-in hitches against nice-0 kworkers/DSP. Leave at nice 0. */
 }
+/* a timer thread that shares a core with a busy one (the audio and retrace clocks with the GP thread on cpu1):
+ * a short EEVDF slice (sched_attr.sched_runtime, kernel 6.12+) lets its wakeup preempt the busy thread at once
+ * (PREEMPT_SHORT) instead of after the running slice, which lasts up to the next 4 ms tick. Plain
+ * SCHED_OTHER, no privilege. `optout` set (SR_NO_AISLICE, SR_NO_VISLICE): the default slice (A/B) */
+void rt_thread_short_slice(const char* who, const char* optout) {
+    if (getenv(optout)) { rt_log("[linux] %s: default scheduler slice (%s)", who, optout); return; }
+    struct { uint32_t size, policy; uint64_t flags; int32_t nice; uint32_t priority; uint64_t runtime, deadline, period; } a;
+    memset(&a, 0, sizeof a);
+    a.size = sizeof a;  /* SCHED_ATTR_SIZE_VER0 (48) */
+    a.policy = SCHED_OTHER;
+    a.runtime = 100000;  /* 0.1 ms, the kernel's minimum */
+    if (syscall(SYS_sched_setattr, 0, &a, 0)) rt_log("[linux] %s: sched_setattr failed (errno %d)", who, errno);
+    else rt_log("[linux] %s: 0.1 ms scheduler slice", who);
+}
 void rt_thread_raise_priority(void) {
     /* needs RLIMIT_NICE / CAP_SYS_NICE: without it (default user, ulimit -e 0) this fails and the audio
      * mixer shares cpu3 with the render thread at equal priority (late mixes) */

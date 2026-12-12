@@ -278,6 +278,10 @@ void vi_det_frame_wait(uint32_t thread) {
 static int vi_thread(void* arg) {
     (void)arg;
     rt_thread_pin(2);
+#ifdef SR_RPI4
+    /* the retrace clock shares cpu1 with the GP thread too (see dsp.c's ai_thread) */
+    { void rt_thread_short_slice(const char*, const char*); rt_thread_short_slice("retrace clock", "SR_NO_VISLICE"); }
+#endif
     g_field_start = rt_ticks();
     for (;;) {
         uint64_t next = g_field_start + TICKS_PER_FIELD;

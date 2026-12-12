@@ -138,9 +138,11 @@ static VkDeviceSize g_max_alloc;
 /* ---- swapchain ---- */
 static VkSurfaceKHR g_surf;
 #ifdef SR_LINUX_VK
-enum { VK_MODE_SDL = 0, VK_MODE_DISPLAY = 1, VK_MODE_HEADLESS = 2 };
+/* VK_MODE_KMS: own KMS presentation, the picture scaled by the display controller (kms_present.h) */
+enum { VK_MODE_SDL = 0, VK_MODE_DISPLAY = 1, VK_MODE_HEADLESS = 2, VK_MODE_KMS = 3 };
 static int g_vk_mode;
 static uint32_t g_disp_w = 1920, g_disp_h = 1080;
+#include "kms_present.h"
 
 static int linux_create_headless_surface(void) {
     PFN_vkCreateHeadlessSurfaceEXT fn =
@@ -149,6 +151,7 @@ static int linux_create_headless_surface(void) {
     VkHeadlessSurfaceCreateInfoEXT ci = {VK_STRUCTURE_TYPE_HEADLESS_SURFACE_CREATE_INFO_EXT, NULL, 0};
     VkResult rc = fn(g_inst, &ci, NULL, &g_surf);
     if (rc != VK_SUCCESS) { rt_log("[vk] vkCreateHeadlessSurfaceEXT failed: %d", (int)rc); return 0; }
+    if (g_vk_mode == VK_MODE_KMS) return 1;  /* only for the queue checks: the screen is the KMS mode's */
     const char* ew = getenv("SR_VK_WIDTH"), *eh = getenv("SR_VK_HEIGHT");
     g_disp_w = (ew && atoi(ew) > 0) ? (uint32_t)atoi(ew) : 1920u;
     g_disp_h = (eh && atoi(eh) > 0) ? (uint32_t)atoi(eh) : 1080u;
@@ -277,7 +280,7 @@ static int surface_create(void) {
     rt_log("[switch2] native surface rc=%d", rc);
     return rc == VK_SUCCESS;
 #elif defined(SR_LINUX_VK)
-    if (g_vk_mode == VK_MODE_HEADLESS) return linux_create_headless_surface();
+    if (g_vk_mode == VK_MODE_HEADLESS || g_vk_mode == VK_MODE_KMS) return linux_create_headless_surface();
     if (g_vk_mode == VK_MODE_DISPLAY) return linux_create_display_surface();
     return SDL_Vulkan_CreateSurface(g_win, g_inst, &g_surf);
 #else
@@ -484,6 +487,17 @@ static uint64_t g_ci_dpool, g_ci_vtx, g_ci_xf, g_ci_ubo, g_ci_tex, g_ci_nds, g_c
 static VkQueryPool g_qpool;
 static int g_ts_written[2];
 static uint64_t g_gpu_ns_sum, g_gpu_ns_max;
+#ifdef SR_LINUX_VK
+/* SR_VK_TIMELINE=1 (diagnostic, off by default): V3DV timestamps are CLOCK_MONOTONIC ns, the same clock as
+ * platform_now_ns, so each frame's GPU start/end can be put next to the CPU's execute start and submit. Sums over
+ * the 300-frame report: GPU idle between frames, the part of it where the frame was not submitted yet, the lag from
+ * submit to GPU start, the fence wake-up after the GPU end, and the render thread waiting for the next frame. */
+static int g_tl = -1;
+static uint64_t g_tl_sub[2], g_tl_prev_end, g_tl_exec_end;
+static uint64_t g_tl_idle, g_tl_late, g_tl_lag, g_tl_wake, g_tl_starve, g_tl_period, g_tl_prev_beg;
+static int64_t g_tl_skew_min = INT64_MAX;
+static unsigned g_tl_n, g_tl_nlate, g_tl_nwake, g_tl_nper;
+#endif
 static unsigned g_gpu_frames, g_passes, g_passes_sum;
 /* SR_GPU_PROF=1 (diagnostic, off by default): a timestamp after each GPU segment, outside render passes,
  * summed per kind over the 300-frame report. On V3DV each timestamp is a CPU job that waits for the queue,
@@ -882,6 +896,17 @@ static void pipe_put(uint64_t key, VkPipeline p) {
     g_pipes_total++;
 }
 
+#ifdef SR_LINUX_VK
+/* vertex specialization constant 0 (gx.vert VS_TEX01): the 2-coordinate variants read only TEX0/TEX1, so V3D
+ * fetches 48 fewer bytes a vertex (it runs the vertex shader again for each tile a primitive touches);
+ * vs_variant_bits sends states whose texgens read TEX2-7 to the full variants. SR_NO_VSTEX01=1 turns it off. */
+static int vs_tex01_on(void) {
+    static int on = -1;
+    if (on < 0) on = !(getenv("SR_NO_VSTEX01") && atoi(getenv("SR_NO_VSTEX01")) > 0);
+    return on;
+}
+#endif
+
 static VkPipeline pipe_build(VkShaderModule vs, VkShaderModule fs, VkPipelineLayout layout, int gx_vertices,
                              VkPrimitiveTopology topo, const VkPipelineColorBlendAttachmentState* blend,
                              const VkPipelineDepthStencilStateCreateInfo* ds, VkCullModeFlags cull, int target) {
@@ -900,6 +925,10 @@ static VkPipeline pipe_build(VkShaderModule vs, VkShaderModule fs, VkPipelineLay
     static const VkSpecializationMapEntry unit_entry[2] = {{0, 0, sizeof(VkBool32)}, {1, sizeof(VkBool32), sizeof(VkBool32)}};
     VkSpecializationInfo unit_spec = {2, unit_entry, sizeof(unit_skip), unit_skip};
     st[1].pSpecializationInfo = &unit_spec;
+    VkBool32 tex01 = (VkBool32)vs_tex01_on();
+    static const VkSpecializationMapEntry tex01_entry = {0, 0, sizeof(VkBool32)};
+    VkSpecializationInfo tex01_spec = {1, &tex01_entry, sizeof tex01, &tex01};
+    st[0].pSpecializationInfo = &tex01_spec;
 #endif
     VkVertexInputBindingDescription vb = {0, sizeof(GxVertex), VK_VERTEX_INPUT_RATE_VERTEX};
     static const uint32_t offs[10] = {
@@ -1301,6 +1330,132 @@ static void pcache_save(int force) {
 /* ---------------------------------------------------------------- setup */
 #ifdef SR_LINUX_VK
 static VkImg g_hl_img[2];
+/* VK_MODE_KMS: 3 screen buffers of the display device (on screen, pending flip, being drawn), each with an overlay
+ * buffer (the FPS counter / overlay box, CPU-written, on the overlay plane) */
+static KmsBuf g_kms_buf[3], g_kms_ovb[3];
+static VkImg g_kms_img[3];
+static unsigned g_kms_ov_ver[3];
+static int g_kms_ov_box[3][4];
+static int g_kms_front = -1, g_kms_pend = -1;
+static int g_kms_scale = 1;        /* SR_KMS_FULL=1: KMS presentation, the GPU still scales (A/B) */
+static int g_kms_scaled;           /* this frame: the picture at its own size, scaled by the display controller */
+static int g_kms_force_full;       /* a menu screenshot waits for a full frame */
+static int g_kms_ov_use;
+static KmsLayer g_kms_pic, g_kms_ovl;
+static unsigned g_kms_n[3];        /* presents: scaled, full, with the overlay plane */
+static VkSemaphore g_kms_sem[2];   /* signalled by the frame's submit, exported as the flip's IN_FENCE_FD */
+/* The flips run on a thread of their own (as Mesa's WSI): the render thread hands over a finished frame and goes on
+ * with the next one; the thread waits for the previous flip and commits at once. A buffer is busy from acquire
+ * until a later buffer has replaced it on screen; acquire waits only when all 3 are busy (as the FIFO swapchain). */
+typedef struct KmsItem { int valid, idx, fd, scaled, has_ov; KmsLayer pic, ov; } KmsItem;
+static mtx_t g_kq_lock;
+static cnd_t g_kq_cv;
+static thrd_t g_kq_thr;
+static int g_kq_started, g_kq_working;
+static int g_kq_busy[3];
+static KmsItem g_kq;
+static PFN_vkGetMemoryFdPropertiesKHR p_get_mem_fd_props;
+static PFN_vkGetSemaphoreFdKHR p_get_sem_fd;
+
+static void kms_device_setup(void) {
+    p_get_mem_fd_props = (PFN_vkGetMemoryFdPropertiesKHR)vkGetDeviceProcAddr(g_dev, "vkGetMemoryFdPropertiesKHR");
+    p_get_sem_fd = (PFN_vkGetSemaphoreFdKHR)vkGetDeviceProcAddr(g_dev, "vkGetSemaphoreFdKHR");
+    if (!p_get_mem_fd_props) rt_fatal("[kms] vkGetMemoryFdPropertiesKHR missing (SR_NO_KMSSCALE=1: VK_KHR_display)");
+    VkPhysicalDeviceExternalSemaphoreInfo qi = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_SEMAPHORE_INFO, NULL,
+                                                VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT};
+    VkExternalSemaphoreProperties ep = {VK_STRUCTURE_TYPE_EXTERNAL_SEMAPHORE_PROPERTIES};
+    vkGetPhysicalDeviceExternalSemaphoreProperties(g_pd, &qi, &ep);
+    int ok = p_get_sem_fd && (ep.externalSemaphoreFeatures & VK_EXTERNAL_SEMAPHORE_FEATURE_EXPORTABLE_BIT);
+    for (int i = 0; i < 2; i++) {
+        g_kms_sem[i] = VK_NULL_HANDLE;
+        if (!ok) continue;
+        VkExportSemaphoreCreateInfo es = {VK_STRUCTURE_TYPE_EXPORT_SEMAPHORE_CREATE_INFO, NULL, VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT};
+        VkSemaphoreCreateInfo si = {VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO, &es};
+        if (vkCreateSemaphore(g_dev, &si, NULL, &g_kms_sem[i]) != VK_SUCCESS) g_kms_sem[i] = VK_NULL_HANDLE;
+    }
+    rt_log("[kms] flips wait for the GPU %s", g_kms_sem[0] ? "in the kernel (sync_file as IN_FENCE_FD)" : "on the CPU (no sync_file export)");
+}
+
+static int kms_thread(void* arg) {
+    (void)arg;
+    rt_thread_pin(2);  /* cpu1 (fifo/io): off the render thread and the audio mixer's core; it mostly sleeps in poll() */
+    mtx_lock(&g_kq_lock);
+    for (;;) {
+        while (!g_kq.valid) cnd_wait(&g_kq_cv, &g_kq_lock);
+        KmsItem it = g_kq;
+        g_kq.valid = 0;
+        g_kq_working = 1;
+        mtx_unlock(&g_kq_lock);
+        kms_wait_flip();  /* the frame before is on screen: the one before that is free */
+        mtx_lock(&g_kq_lock);
+        if (g_kms_pend >= 0) {
+            if (g_kms_front >= 0) g_kq_busy[g_kms_front] = 0;
+            g_kms_front = g_kms_pend;
+            g_kms_pend = -1;
+            cnd_broadcast(&g_kq_cv);
+        }
+        int modeset = g_kms.need_modeset;
+        mtx_unlock(&g_kq_lock);
+        int ok = kms_present(&it.pic, it.has_ov ? &it.ov : NULL, it.fd);
+        if (it.fd >= 0) close(it.fd);
+        mtx_lock(&g_kq_lock);
+        if (!ok) g_kq_busy[it.idx] = 0;  /* not shown */
+        else if (modeset) {  /* blocking: on screen now */
+            if (g_kms_front >= 0 && g_kms_front != it.idx) g_kq_busy[g_kms_front] = 0;
+            g_kms_front = it.idx;
+        } else g_kms_pend = it.idx;
+        if (ok) {
+            g_kms_n[it.scaled ? 0 : 1]++;
+            if (it.scaled && it.has_ov) g_kms_n[2]++;
+            if ((g_kms_n[0] + g_kms_n[1]) % 3600 == 1)
+                rt_log("[kms] presents: %u scaled by the display (%u with the overlay plane), %u full", g_kms_n[0], g_kms_n[2], g_kms_n[1]);
+        }
+        g_kq_working = 0;
+        cnd_broadcast(&g_kq_cv);
+    }
+    return 0;
+}
+
+/* a display buffer as a linear Vulkan image (its dma-buf: Vulkan owns it from here) */
+static int kms_import(VkImg* t, KmsBuf* b, int can_read) {
+    memset(t, 0, sizeof *t);
+    VkExternalMemoryImageCreateInfo ext = {VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO, NULL, VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT};
+    VkSubresourceLayout pl = {0, 0, b->pitch, 0, 0};
+    VkImageDrmFormatModifierExplicitCreateInfoEXT mod = {VK_STRUCTURE_TYPE_IMAGE_DRM_FORMAT_MODIFIER_EXPLICIT_CREATE_INFO_EXT, &ext,
+                                                         DRM_FORMAT_MOD_LINEAR, 1, &pl};
+    VkImageCreateInfo ci = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, &mod, 0, VK_IMAGE_TYPE_2D, VK_FORMAT_R8G8B8A8_UNORM, {b->w, b->h, 1}, 1, 1,
+                            VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_TILING_DRM_FORMAT_MODIFIER_EXT,
+                            VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | (can_read ? VK_IMAGE_USAGE_TRANSFER_SRC_BIT : 0),
+                            VK_SHARING_MODE_EXCLUSIVE, 0, NULL, VK_IMAGE_LAYOUT_UNDEFINED};
+    if (vkCreateImage(g_dev, &ci, NULL, &t->img) != VK_SUCCESS) return 0;
+    VkMemoryFdPropertiesKHR fp = {VK_STRUCTURE_TYPE_MEMORY_FD_PROPERTIES_KHR};
+    VkMemoryRequirements mr;
+    vkGetImageMemoryRequirements(g_dev, t->img, &mr);
+    uint32_t bits = mr.memoryTypeBits;
+    if (p_get_mem_fd_props(g_dev, VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT, b->dmabuf, &fp) == VK_SUCCESS) bits &= fp.memoryTypeBits;
+    uint32_t type = 0;
+    while (type < 32 && !(bits & (1u << type))) type++;
+    VkMemoryDedicatedAllocateInfo ded = {VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO, NULL, t->img, VK_NULL_HANDLE};
+    VkImportMemoryFdInfoKHR imp = {VK_STRUCTURE_TYPE_IMPORT_MEMORY_FD_INFO_KHR, &ded, VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT, b->dmabuf};
+    VkMemoryAllocateInfo ai = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, &imp, mr.size, type};
+    if (type >= 32 || vkAllocateMemory(g_dev, &ai, NULL, &t->mem) != VK_SUCCESS) {
+        vkDestroyImage(g_dev, t->img, NULL);
+        memset(t, 0, sizeof *t);
+        return 0;
+    }
+    b->dmabuf = -1;
+    VKC(vkBindImageMemory(g_dev, t->img, t->mem, 0));
+    VkImageViewCreateInfo vi = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, NULL, 0, t->img, VK_IMAGE_VIEW_TYPE_2D, VK_FORMAT_R8G8B8A8_UNORM,
+                                {0, 0, 0, 0}, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1}};
+    VKC(vkCreateImageView(g_dev, &vi, NULL, &t->view));
+    t->layout = VK_IMAGE_LAYOUT_UNDEFINED;
+    t->w = b->w;
+    t->h = b->h;
+    t->off = UINT32_MAX;
+    t->live = 1;
+    t->gen = 0xFFFFFFFFu;
+    return 1;
+}
 static void img_destroy(VkImg* t);
 #endif
 static void swap_destroy(void) {
@@ -1309,6 +1464,26 @@ static void swap_destroy(void) {
         if (!g_nimg) return;
         vkDeviceWaitIdle(g_dev);
         for (int i = 0; i < 2; i++) img_destroy(&g_hl_img[i]);
+        g_nimg = 0;
+        return;
+    }
+    if (g_vk_mode == VK_MODE_KMS) {
+        if (!g_nimg) return;
+        vkDeviceWaitIdle(g_dev);
+        if (g_kq_started) {  /* the present thread idle: no frame handed over or in its hands */
+            mtx_lock(&g_kq_lock);
+            while (g_kq.valid || g_kq_working) cnd_wait(&g_kq_cv, &g_kq_lock);
+            mtx_unlock(&g_kq_lock);
+        }
+        kms_wait_flip();
+        memset(g_kq_busy, 0, sizeof g_kq_busy);
+        for (int i = 0; i < 3; i++) {
+            img_destroy(&g_kms_img[i]);
+            kms_buf_destroy(&g_kms_buf[i]);  /* the one on screen too: the plane goes off, the next present sets the mode */
+            kms_buf_destroy(&g_kms_ovb[i]);
+        }
+        g_kms.need_modeset = 1;
+        g_kms_front = g_kms_pend = -1;
         g_nimg = 0;
         return;
     }
@@ -1341,6 +1516,44 @@ static int swap_create(void) {
             g_slayout[i] = VK_IMAGE_LAYOUT_UNDEFINED;
         }
         rt_log("[vk] headless offscreen target %ux%u (2 V3DV images)", g_disp_w, g_disp_h);
+        g_swap_bad = 0;
+        return 1;
+    }
+    if (g_vk_mode == VK_MODE_KMS) {
+        g_swap_fmt = VK_FORMAT_R8G8B8A8_UNORM;  /* DRM_FORMAT_XBGR8888 */
+        g_ext = g_img_ext = (VkExtent2D){g_disp_w, g_disp_h};
+        g_rot[0] = 1; g_rot[1] = 0; g_rot[2] = 0; g_rot[3] = 1;
+        g_swap_can_read = 1;
+        int ov = g_kms.overlay != 0;
+        for (int i = 0; i < 3; i++) {
+            if (!kms_buf_create(&g_kms_buf[i], g_disp_w, g_disp_h, 0))
+                rt_fatal("[kms] no display buffer %ux%u (SR_NO_KMSSCALE=1: VK_KHR_display)", g_disp_w, g_disp_h);
+            if (!kms_import(&g_kms_img[i], &g_kms_buf[i], g_swap_can_read)) {
+                g_swap_can_read = 0;  /* no screenshots from linear images then */
+                if (!kms_import(&g_kms_img[i], &g_kms_buf[i], 0))
+                    rt_fatal("[kms] the display buffer cannot be a Vulkan image (SR_NO_KMSSCALE=1: VK_KHR_display)");
+            }
+            g_simg[i] = g_kms_img[i].img;
+            g_sview[i] = g_kms_img[i].view;
+            g_slayout[i] = VK_IMAGE_LAYOUT_UNDEFINED;
+            if (ov && !kms_buf_create(&g_kms_ovb[i], OVERLAY_W, OVERLAY_H, 1)) ov = 0;
+            g_kms_ov_ver[i] = ~0u;
+            memset(g_kms_ov_box[i], 0, sizeof g_kms_ov_box[i]);
+        }
+        if (!ov)
+            for (int i = 0; i < 3; i++) kms_buf_destroy(&g_kms_ovb[i]);
+        g_nimg = 3;
+        g_kms_front = g_kms_pend = -1;
+        g_kms.need_modeset = 1;
+        memset(g_kq_busy, 0, sizeof g_kq_busy);
+        if (!g_kq_started) {
+            mtx_init(&g_kq_lock, mtx_plain);
+            cnd_init(&g_kq_cv);
+            if (thrd_create(&g_kq_thr, kms_thread, NULL) != thrd_success) rt_fatal("[kms] present thread");
+            g_kq_started = 1;
+        }
+        rt_log("[kms] screen %ux%u: 3 display buffers (pitch %u), overlay plane %s, picture %s", g_disp_w, g_disp_h, g_kms_buf[0].pitch,
+               ov ? "on" : "off", g_kms_scale ? "at its own size, scaled by the display controller" : "scaled by the GPU (SR_KMS_FULL)");
         g_swap_bad = 0;
         return 1;
     }
@@ -1508,7 +1721,7 @@ static void vk_setup(void) {
 #elif defined(SR_LINUX_VK)
     unsigned n = 0;
     const char* ie[16];
-    if (g_vk_mode == VK_MODE_HEADLESS) {
+    if (g_vk_mode == VK_MODE_HEADLESS || g_vk_mode == VK_MODE_KMS) {
         ie[n++] = VK_KHR_SURFACE_EXTENSION_NAME;
         ie[n++] = VK_EXT_HEADLESS_SURFACE_EXTENSION_NAME;
     } else if (g_vk_mode == VK_MODE_DISPLAY) {
@@ -1658,9 +1871,17 @@ static void device_setup(void) {
     int core13 = g_core13;
     float prio = 1.0f;
     VkDeviceQueueCreateInfo qci = {VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, NULL, 0, g_qfi, 1, &prio};
-    const char* dext[7];
+    const char* dext[12];
     uint32_t ndx = 0;
     dext[ndx++] = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
+#ifdef SR_LINUX_VK
+    if (g_vk_mode == VK_MODE_KMS) {  /* the display's buffers as linear images, the frame's sync_file for the flip */
+        dext[ndx++] = VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME;
+        dext[ndx++] = VK_EXT_EXTERNAL_MEMORY_DMA_BUF_EXTENSION_NAME;
+        dext[ndx++] = VK_EXT_IMAGE_DRM_FORMAT_MODIFIER_EXTENSION_NAME;
+        dext[ndx++] = VK_KHR_EXTERNAL_SEMAPHORE_FD_EXTENSION_NAME;
+    }
+#endif
 #ifdef __APPLE__
     if (g_portability) dext[ndx++] = "VK_KHR_portability_subset";
 #endif
@@ -1686,6 +1907,9 @@ static void device_setup(void) {
     if (g_push_desc) p_push_desc = (PFN_vkCmdPushDescriptorSetKHR)vkGetDeviceProcAddr(g_dev, "vkCmdPushDescriptorSetKHR");
     if (g_dynamic && (!p_begin_rendering || !p_end_rendering)) rt_fatal("[vk] dynamic rendering entry points missing");
     if (g_push_desc && !p_push_desc) g_push_desc = 0;
+#ifdef SR_LINUX_VK
+    if (g_vk_mode == VK_MODE_KMS) kms_device_setup();
+#endif
     rt_log("[vk] %s, Vulkan %u.%u.%u, driver %08X; dual-source blending %s, push descriptors %s", g_props.deviceName,
            VK_VERSION_MAJOR(g_props.apiVersion), VK_VERSION_MINOR(g_props.apiVersion), VK_VERSION_PATCH(g_props.apiVersion),
            g_props.driverVersion, g_dual_src ? "yes" : "no (separate alpha pass)", g_push_desc ? "yes" : "no (descriptor pool)");
@@ -2188,6 +2412,12 @@ static uint64_t vs_variant_bits(const GxUniforms* u, int pt_id_ok, int* out_proj
         }
     }
     if (out_proj_tex) *out_proj_tex = proj_tex;
+    /* VS_TEX01 (vs_tex01_on): the 2-coordinate variants fetch only TEX0/TEX1; a texgen reading TEX2-7
+     * (source row 7-12 and up, XF 0x40 bits 7-11) needs a full variant */
+    if (vs_tex01_on() && ntex <= 2u) {
+        for (uint32_t t = 0; t < ntex; t++)
+            if (((u->xfr[0x40 + t] >> 7) & 31u) > 6u) { ntex = 3u; break; }
+    }
     int lit_c0 = (nchan >= 1u) && ((u->xfr[0x0E] >> 1) & 1u);
     int lit_a0 = (nchan >= 1u) && ((u->xfr[0x10] >> 1) & 1u);
     int lit_c1 = (nchan >= 2u) && ((u->xfr[0x0F] >> 1) & 1u);
@@ -2412,6 +2642,25 @@ static int acquire(void) {
         g_swap_idx = (int)g_slot;
         return 1;
     }
+    if (g_vk_mode == VK_MODE_KMS) {  /* the buffer neither on screen nor waiting to flip */
+        if (!g_nimg && !swap_create()) return 0;
+        uint64_t t0 = platform_now_ns();
+        mtx_lock(&g_kq_lock);
+        for (;;) {
+            int i = 0;
+            while (i < 3 && g_kq_busy[i]) i++;
+            if (i < 3) {
+                g_kq_busy[i] = 1;
+                g_swap_idx = i;
+                break;
+            }
+            cnd_wait(&g_kq_cv, &g_kq_lock);
+        }
+        mtx_unlock(&g_kq_lock);
+        g_fr_acq_ns += platform_now_ns() - t0;
+        g_kms_scaled = 0;
+        return 1;
+    }
 #endif
     if (g_swap_bad || !g_swap) {
         if (!swap_recreate()) return 0;
@@ -2602,6 +2851,211 @@ static int fsr_present(uint32_t sx, uint32_t sy, uint32_t sw, uint32_t sh, float
     return 1;
 }
 
+#ifdef SR_LINUX_VK
+/* Present on the picture's tiles only (SR_NO_DISPAREA=1: the whole screen, as before). On V3D every tile of a
+ * render pass is cleared and stored: at 1080p 4:3 the black bars are a quarter of the screen, rewritten black on
+ * every frame (SR_GPU_PROF: disp 3.6-4.9 ms/frame). Per screen image: the whole-pixel picture rect its bars were
+ * cleared for (any other rect, a new image or a full-screen overlay: one full clear again), and the overlay box
+ * drawn on it since (the FPS counter sits in the bar), which the next overlay pass on that image clears first.
+ * Same pixels: black outside the picture, the same quad inside. Only with whole-pixel edges (no partial pixels). */
+static int g_da = -1;
+static uint8_t g_da_ok[8];
+static int32_t g_da_pic[8][4];
+static VkRect2D g_da_dirty[8];
+static unsigned g_da_parts, g_da_fulls;
+static int da_on(void) {
+    if (g_da < 0) {
+        g_da = !(getenv("SR_NO_DISPAREA") && atoi(getenv("SR_NO_DISPAREA")) > 0);
+        rt_log("[vk] present on the picture's tiles only (bars kept black per screen image): %s", g_da ? "on" : "off (SR_NO_DISPAREA)");
+    }
+    return g_da;
+}
+/* the screen image's bars are black for this picture rect */
+static int da_valid(int idx) {
+    return idx >= 0 && idx < 8 && g_da_ok[idx] && g_slayout[idx] != VK_IMAGE_LAYOUT_UNDEFINED;
+}
+static VkRect2D da_union(VkRect2D a, VkRect2D b) {
+    if (!b.extent.width || !b.extent.height) return a;
+    int32_t x0 = a.offset.x < b.offset.x ? a.offset.x : b.offset.x, y0 = a.offset.y < b.offset.y ? a.offset.y : b.offset.y;
+    int32_t ax1 = a.offset.x + (int32_t)a.extent.width, bx1 = b.offset.x + (int32_t)b.extent.width;
+    int32_t ay1 = a.offset.y + (int32_t)a.extent.height, by1 = b.offset.y + (int32_t)b.extent.height;
+    VkRect2D u = {{x0, y0}, {(uint32_t)((ax1 > bx1 ? ax1 : bx1) - x0), (uint32_t)((ay1 > by1 ? ay1 : by1) - y0)}};
+    return u;
+}
+/* inside a render pass: black on r's pixels outside screen image idx's picture rect */
+static void da_clear_outside(int idx, VkRect2D r) {
+    const int32_t* p = g_da_pic[idx];
+    int32_t x0 = r.offset.x, y0 = r.offset.y, x1 = x0 + (int32_t)r.extent.width, y1 = y0 + (int32_t)r.extent.height;
+    VkClearRect cr[4];
+    uint32_t n = 0;
+#define DA_RECT(a, b, c, d) do { if ((c) > (a) && (d) > (b)) { VkClearRect t = {{{(a), (b)}, {(uint32_t)((c) - (a)), (uint32_t)((d) - (b))}}, 0, 1}; cr[n++] = t; } } while (0)
+    int32_t lx = x1 < p[0] ? x1 : p[0], rx = x0 > p[2] ? x0 : p[2];
+    DA_RECT(x0, y0, lx, y1);                                          /* left of the picture */
+    DA_RECT(rx, y0, x1, y1);                                          /* right */
+    int32_t mx0 = x0 > p[0] ? x0 : p[0], mx1 = x1 < p[2] ? x1 : p[2];
+    DA_RECT(mx0, y0, mx1, y1 < p[1] ? y1 : p[1]);                     /* above, between them */
+    DA_RECT(mx0, y0 > p[3] ? y0 : p[3], mx1, y1);                     /* below */
+#undef DA_RECT
+    if (!n) return;
+    VkClearAttachment black = {VK_IMAGE_ASPECT_COLOR_BIT, 0, {.color = {{0, 0, 0, 1}}}};
+    vkCmdClearAttachments(g_cmd, 1, &black, n, cr);
+}
+/* the render area for the present: the picture's 64-pixel tiles when the bars are already black, else all */
+static VkRect2D da_present_area(const GxCmd* c, const float px[4]) {
+    int idx = g_swap_idx;
+    VkRect2D all = {{0, 0}, g_img_ext};
+    if (!da_on() || idx < 0 || idx >= 8) return all;
+    int32_t W = (int32_t)g_ext.width, H = (int32_t)g_ext.height, r[4];
+    int whole = !c->copy[11] && !c->copy[12] && g_img_ext.width == g_ext.width && g_img_ext.height == g_ext.height;
+    for (int i = 0; i < 4 && whole; i++) {
+        if (px[i] != floorf(px[i])) whole = 0;
+        r[i] = (int32_t)px[i];
+    }
+    if (!whole || r[0] < 0 || r[1] < 0 || r[2] > W || r[3] > H || r[0] >= r[2] || r[1] >= r[3] ||
+        (r[0] == 0 && r[1] == 0 && r[2] == W && r[3] == H)) {
+        g_da_ok[idx] = 0;
+        return all;
+    }
+    if (da_valid(idx) && !memcmp(g_da_pic[idx], r, sizeof r)) {
+        int32_t x0 = r[0] & ~63, y0 = r[1] & ~63, x1 = (r[2] + 63) & ~63, y1 = (r[3] + 63) & ~63;
+        if (x1 > W) x1 = W;
+        if (y1 > H) y1 = H;
+        VkRect2D a = {{x0, y0}, {(uint32_t)(x1 - x0), (uint32_t)(y1 - y0)}};
+        g_da_parts++;
+        return a;
+    }
+    memcpy(g_da_pic[idx], r, sizeof r);  /* this present clears the whole image: bars black from now on */
+    g_da_ok[idx] = 1;
+    memset(&g_da_dirty[idx], 0, sizeof g_da_dirty[idx]);
+    g_da_fulls++;
+    return all;
+}
+#endif
+
+#ifdef SR_LINUX_VK
+/* the frame's overlay image, fetched once (overlay_image renders the menu): VK_MODE_KMS looks at it when the
+ * picture is copied, to choose between the scaled and the full present; draw_overlay_and_touch takes it */
+static int g_ovf_have;
+static const uint8_t* g_ovf_img;
+static unsigned g_ovf_ver;
+static int g_ovf_box[4];
+static const uint8_t* ov_peek(unsigned* version, int box[4]) {
+    if (!g_ovf_have) {
+        g_ovf_img = overlay_image(&g_ovf_ver, g_ovf_box);
+        g_ovf_have = 1;
+    }
+    *version = g_ovf_ver;
+    memcpy(box, g_ovf_box, sizeof g_ovf_box);
+    return g_ovf_img;
+}
+
+/* the display controller's scaling filter reads a few pixels past the source rect's right and bottom edges: that
+ * many copies of the last column / row follow the picture in the buffer (clamp to edge, as the GPU's sampler) */
+#define KMS_GUARD 4
+/* the picture can be shown at its own size (sw x sh) on the primary plane, scaled to px by the display controller:
+ * no picture options pass on it (FSR), no split screen, nothing drawn over it but the overlay's box */
+static int kms_scaled_ok(const GxCmd* c, float sw, float sh, const float px[4]) {
+    float W = (float)g_img_ext.width, H = (float)g_img_ext.height;
+    if (!g_kms_scale || g_kms_force_full || g_settings.sharpness > 0 || c->copy[11] || c->copy[12]) return 0;
+    if (sw < 1.0f || sh < 1.0f || sw + KMS_GUARD > W || sh + KMS_GUARD > H) return 0;
+    if (px[0] < -0.5f || px[1] < -0.5f || px[2] > W + 0.5f || px[3] > H + 0.5f || px[2] - px[0] < 1.0f || px[3] - px[1] < 1.0f) return 0;
+#ifdef SR_VK_TOUCH
+    return 0;
+#endif
+    unsigned v;
+    int box[4];
+    const uint8_t* img = ov_peek(&v, box);
+    if (img && box[0] < box[2] && box[1] < box[3]) {
+        if (!g_kms_ovb[0].map) return 0;
+        if (online_loading() || overlay_covers_screen() || overlay_left_panel() > 0) return 0;  /* the full menu: GPU */
+    }
+    return 1;
+}
+
+/* the overlay's box on the overlay plane: the buffer of this screen image gets the changed rows (old box and new
+ * box: transparent outside the box), the plane shows the padded box mapped through the overlay's 16:9 rect as the
+ * GPU path maps it (the display controller scales it) */
+static void kms_overlay(const uint8_t* img, unsigned version, const int box[4]) {
+    int i = g_swap_idx;
+    KmsBuf* b = &g_kms_ovb[i];
+    g_kms_ov_use = 0;
+    if (!img || box[0] >= box[2] || box[1] >= box[3] || !b->map) return;
+    if (g_kms_ov_ver[i] != version) {
+        int u[4] = {box[0], box[1], box[2], box[3]};
+        const int* o = g_kms_ov_box[i];
+        if (o[0] < o[2] && o[1] < o[3]) {
+            if (o[0] < u[0]) u[0] = o[0];
+            if (o[1] < u[1]) u[1] = o[1];
+            if (o[2] > u[2]) u[2] = o[2];
+            if (o[3] > u[3]) u[3] = o[3];
+        }
+        for (int y = u[1]; y < u[3]; y++)
+            memcpy(b->map + (size_t)y * b->pitch + (size_t)u[0] * 4, img + ((size_t)y * OVERLAY_W + u[0]) * 4, (size_t)(u[2] - u[0]) * 4);
+        g_kms_ov_ver[i] = version;
+        memcpy(g_kms_ov_box[i], box, sizeof g_kms_ov_box[i]);
+    }
+    float ov[4];
+    picture_rect(16.0f / 9.0f, ov);
+    float kx = (ov[2] - ov[0]) / (float)OVERLAY_W, ky = (ov[3] - ov[1]) / (float)OVERLAY_H;
+    int sx0 = box[0] > 2 ? box[0] - 2 : 0, sy0 = box[1] > 2 ? box[1] - 2 : 0;
+    int sx1 = box[2] + 2 < OVERLAY_W ? box[2] + 2 : OVERLAY_W, sy1 = box[3] + 2 < OVERLAY_H ? box[3] + 2 : OVERLAY_H;
+    int W = (int)g_img_ext.width, H = (int)g_img_ext.height;
+    int dx0 = (int)floorf(ov[0] + sx0 * kx), dy0 = (int)floorf(ov[1] + sy0 * ky);
+    int dx1 = (int)ceilf(ov[0] + sx1 * kx), dy1 = (int)ceilf(ov[1] + sy1 * ky);
+    if (dx0 < 0) dx0 = 0;
+    if (dy0 < 0) dy0 = 0;
+    if (dx1 > W) dx1 = W;
+    if (dy1 > H) dy1 = H;
+    if (dx1 <= dx0 || dy1 <= dy0) return;
+    /* the source rect that lands exactly on those whole screen pixels */
+    double fx0 = (dx0 - ov[0]) / kx, fy0 = (dy0 - ov[1]) / ky, fx1 = (dx1 - ov[0]) / kx, fy1 = (dy1 - ov[1]) / ky;
+    if (fx0 < 0) fx0 = 0;
+    if (fy0 < 0) fy0 = 0;
+    if (fx1 > OVERLAY_W) fx1 = OVERLAY_W;
+    if (fy1 > OVERLAY_H) fy1 = OVERLAY_H;
+    if (fx1 <= fx0 || fy1 <= fy0) return;
+    KmsLayer l = {b->fb, (uint32_t)(fx0 * 65536.0), (uint32_t)(fy0 * 65536.0), (uint32_t)((fx1 - fx0) * 65536.0),
+                  (uint32_t)((fy1 - fy0) * 65536.0), dx0, dy0, (uint32_t)(dx1 - dx0), (uint32_t)(dy1 - dy0)};
+    g_kms_ovl = l;
+    g_kms_ov_use = 1;
+}
+
+/* after the frame's submit: the present thread flips to this screen buffer once its GPU work is done */
+static void kms_frame_present(void) {
+    int idx = g_swap_idx, fd = -1;
+    if (g_kms_sem[g_slot]) {
+        VkSemaphoreGetFdInfoKHR gi = {VK_STRUCTURE_TYPE_SEMAPHORE_GET_FD_INFO_KHR, NULL, g_kms_sem[g_slot],
+                                      VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT};
+        if (p_get_sem_fd(g_dev, &gi, &fd) != VK_SUCCESS) fd = -1;
+    }
+    if (fd < 0 && g_fenced[g_slot]) vkWaitForFences(g_dev, 1, &g_fence[g_slot], VK_TRUE, UINT64_MAX);  /* no sync_file */
+    uint32_t W = g_img_ext.width, H = g_img_ext.height;
+    KmsItem it = {1, idx, fd, g_kms_scaled, g_kms_scaled && g_kms_ov_use, {0}, g_kms_ovl};
+    KmsLayer full = {0, 0, 0, W << 16, H << 16, 0, 0, W, H};
+    it.pic = g_kms_scaled ? g_kms_pic : full;
+    it.pic.fb = g_kms_buf[idx].fb;
+    mtx_lock(&g_kq_lock);
+    while (g_kq.valid) cnd_wait(&g_kq_cv, &g_kq_lock);
+    g_kq = it;
+    cnd_broadcast(&g_kq_cv);
+    mtx_unlock(&g_kq_lock);
+    if (!g_kms_scaled) g_kms_force_full = 0;
+    g_kms_scaled = 0;
+}
+
+/* an acquired buffer that will not be shown (the frame was lost) */
+static void kms_frame_drop(void) {
+    if (g_swap_idx >= 0 && g_swap_idx < 3) {
+        mtx_lock(&g_kq_lock);
+        g_kq_busy[g_swap_idx] = 0;
+        cnd_broadcast(&g_kq_cv);
+        mtx_unlock(&g_kq_lock);
+    }
+    g_swap_idx = -1;  /* the next frame acquires again */
+    g_kms_scaled = 0;
+}
+#endif
+
 /* the XFB copy: the EFB's picture onto the screen image, letterboxed to the chosen aspect */
 static void present_picture(const GxCmd* c) {
     if (!acquire()) return;
@@ -2621,10 +3075,48 @@ static void present_picture(const GxCmd* c) {
     float uv[4] = {(float)XSC(x) / EFB_W, sy / EFB_H, (float)XSC(x + w) / EFB_W, (sy + sh) / EFB_H};
     float px[4];
     picture_rect(aspect, px);
+#ifdef SR_LINUX_VK
+    if (g_settings.sharpness > 0 && g_swap_idx >= 0 && g_swap_idx < 8) g_da_ok[g_swap_idx] = 0;  /* FSR: its own full pass */
+    float ksw = (float)(XSC(x + w) - XSC(x));
+    if (g_vk_mode == VK_MODE_KMS && kms_scaled_ok(c, ksw, sh, px)) {
+        /* the picture 1:1 at the top left (nearest at texel centres: an exact copy), the plane scales it to px */
+        int idx = g_swap_idx;
+        g_kms_scaled = 1;
+        g_da_ok[idx] = 0;  /* this image no longer holds the bars around a full-size picture */
+        to_layout(&g_efb, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        barrier(g_simg[idx], VK_IMAGE_ASPECT_COLOR_BIT, &g_slayout[idx], VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        VkRect2D a = {{0, 0}, {(uint32_t)ksw + KMS_GUARD, (uint32_t)sh + KMS_GUARD}};
+        target_begin_area(g_sview[idx], g_img_ext.width, g_img_ext.height, a, 1);
+        float spx[4] = {0.0f, 0.0f, ksw, sh};
+        quad(Q_TEX_OPAQUE, TGT_SWAP, 15, g_efb.view, g_samp_near, (float)g_ext.width, (float)g_ext.height, spx, uv, NULL, NULL);
+        /* the guard: the last column to the right, the last row below (and the corner), nearest at their centres */
+        float ulast = uv[2] - 0.5f / (float)EFB_W, vlast = uv[3] - 0.5f / (float)EFB_H, G = (float)KMS_GUARD;
+        float rpx[4] = {ksw, 0.0f, ksw + G, sh}, ruv[4] = {ulast, uv[1], ulast, uv[3]};
+        float bpx[4] = {0.0f, sh, ksw, sh + G}, buv[4] = {uv[0], vlast, uv[2], vlast};
+        float cpx[4] = {ksw, sh, ksw + G, sh + G}, cuv[4] = {ulast, vlast, ulast, vlast};
+        quad(Q_TEX_OPAQUE, TGT_SWAP, 15, g_efb.view, g_samp_near, (float)g_ext.width, (float)g_ext.height, rpx, ruv, NULL, NULL);
+        quad(Q_TEX_OPAQUE, TGT_SWAP, 15, g_efb.view, g_samp_near, (float)g_ext.width, (float)g_ext.height, bpx, buv, NULL, NULL);
+        quad(Q_TEX_OPAQUE, TGT_SWAP, 15, g_efb.view, g_samp_near, (float)g_ext.width, (float)g_ext.height, cpx, cuv, NULL, NULL);
+        rendering_end();
+        to_layout(&g_efb, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        int32_t x0 = (int32_t)lroundf(px[0]), y0 = (int32_t)lroundf(px[1]), x1 = (int32_t)lroundf(px[2]), y1 = (int32_t)lroundf(px[3]);
+        KmsLayer l = {0, 0, 0, (uint32_t)ksw << 16, (uint32_t)sh << 16, x0, y0, (uint32_t)(x1 - x0), (uint32_t)(y1 - y0)};
+        g_kms_pic = l;
+        return;
+    }
+    if (g_vk_mode == VK_MODE_KMS) g_kms_scaled = 0;  /* a second picture this frame may not qualify */
+#endif
     if (fsr_present(XSC(x), (uint32_t)sy, XSC(x + w) - XSC(x), (uint32_t)sh, px)) return;
     to_layout(&g_efb, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+#ifdef SR_LINUX_VK
+    VkRect2D area = da_present_area(c, px);  /* before the barrier: it reads the image's kept layout */
+#endif
     barrier(g_simg[g_swap_idx], VK_IMAGE_ASPECT_COLOR_BIT, &g_slayout[g_swap_idx], VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+#ifdef SR_LINUX_VK
+    target_begin_area(g_sview[g_swap_idx], g_img_ext.width, g_img_ext.height, area, 1);
+#else
     target_begin(g_sview[g_swap_idx], g_img_ext.width, g_img_ext.height, 1);
+#endif
     quad(Q_TEX_OPAQUE, TGT_SWAP, 15, g_efb.view, g_samp_lin, (float)g_ext.width, (float)g_ext.height, px, uv, NULL, NULL);
     rendering_end();
     to_layout(&g_efb, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
@@ -2634,7 +3126,12 @@ static void present_picture(const GxCmd* c) {
 static void draw_overlay_and_touch(void) {
     unsigned version;
     int box[4];
+#ifdef SR_LINUX_VK
+    const uint8_t* img = ov_peek(&version, box);
+    g_ovf_have = 0;  /* taken: the next frame fetches again */
+#else
     const uint8_t* img = overlay_image(&version, box);
+#endif
     if (img && version != g_ov_version) {
         int u[4] = {box[0], box[1], box[2], box[3]};
         if (g_ov_box[0] < g_ov_box[2]) {  /* also what the old content covered */
@@ -2663,6 +3160,12 @@ static void draw_overlay_and_touch(void) {
         }
     }
     if (!img) memset(g_ov_box, 0, sizeof g_ov_box);
+#ifdef SR_LINUX_VK
+    if (g_kms_scaled) {
+        kms_overlay(img, version, box);
+        return;
+    }
+#endif
     float W = (float)g_ext.width, H = (float)g_ext.height;
     float ov[4];
     picture_rect(16.0f / 9.0f, ov);  /* the menu keeps its own 16:9 shape */
@@ -2673,7 +3176,22 @@ static void draw_overlay_and_touch(void) {
 #else
     int nt = 0;
 #endif
+#ifdef SR_LINUX_VK
+    int da = g_da > 0 && da_valid(g_swap_idx);  /* this image's bars stay black between presents */
+    if (!(img && g_ov_box[0] < g_ov_box[2]) && !nt) {
+        if (da && g_da_dirty[g_swap_idx].extent.width) {  /* the overlay left: its old pixels in the bar go */
+            VkRect2D d = g_da_dirty[g_swap_idx];
+            barrier(g_simg[g_swap_idx], VK_IMAGE_ASPECT_COLOR_BIT, &g_slayout[g_swap_idx], VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+            target_begin_area(g_sview[g_swap_idx], g_img_ext.width, g_img_ext.height, d, 0);
+            da_clear_outside(g_swap_idx, d);
+            rendering_end();
+            memset(&g_da_dirty[g_swap_idx], 0, sizeof d);
+        }
+        return;
+    }
+#else
     if (!(img && g_ov_box[0] < g_ov_box[2]) && !nt) return;
+#endif
     barrier(g_simg[g_swap_idx], VK_IMAGE_ASPECT_COLOR_BIT, &g_slayout[g_swap_idx], VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
     /* Only the overlay's opaque box (overlay.h: transparent outside it), padded for the linear filter: on a
      * tiler a full-screen LOAD + STORE of the screen just for the FPS counter cost ~1.6 ms/frame at 720p
@@ -2697,14 +3215,28 @@ static void draw_overlay_and_touch(void) {
         if (a[3] > H) a[3] = H;
         if (r[2] > r[0] && r[3] > r[1] && a[2] > a[0] && a[3] > a[1]) {
             VkRect2D area = {{(int32_t)a[0], (int32_t)a[1]}, {(uint32_t)(a[2] - a[0]), (uint32_t)(a[3] - a[1])}};
+#ifdef SR_LINUX_VK
+            if (da) {  /* the bar under this box and under the box drawn on this image last time: black first */
+                VkRect2D all = da_union(area, g_da_dirty[g_swap_idx]);
+                target_begin_area(g_sview[g_swap_idx], g_img_ext.width, g_img_ext.height, all, 0);
+                da_clear_outside(g_swap_idx, all);
+                g_da_dirty[g_swap_idx] = area;
+            } else
+#endif
             target_begin_area(g_sview[g_swap_idx], g_img_ext.width, g_img_ext.height, area, 0);
             g_quad_clip = &area;  /* the same quad as the full path, only scissored: bit-identical pixels */
             quad(Q_TEX_OVER, TGT_SWAP, 15, g_ov.view, g_samp_lin, W, H, ov, NULL, NULL, NULL);
             g_quad_clip = NULL;
             rendering_end();
         }
+#ifdef SR_LINUX_VK
+        else if (da) g_da_ok[g_swap_idx] = 0;  /* not drawn: the next present clears the whole image */
+#endif
         return;
     }
+#ifdef SR_LINUX_VK
+    if (g_swap_idx >= 0 && g_swap_idx < 8) g_da_ok[g_swap_idx] = 0;  /* the full overlay may draw anywhere */
+#endif
     target_begin(g_sview[g_swap_idx], g_img_ext.width, g_img_ext.height, 0);
     if (online_loading() || overlay_covers_screen()) {
         VkClearAttachment black={VK_IMAGE_ASPECT_COLOR_BIT,0,{.color={{0,0,0,1}}}};
@@ -2769,6 +3301,12 @@ static int shot_wanted(unsigned n) {
 }
 
 static void shot_request(void) {
+#ifdef SR_LINUX_VK
+    if (g_kms_scaled) {  /* the screen image holds only the unscaled picture: take it next frame, full */
+        if (g_menu_shot) g_kms_force_full = 1;
+        return;
+    }
+#endif
     unsigned n = g_presented;
     if (!shot_wanted(n) || !g_swap_can_read) return;
     uint32_t bytes = g_img_ext.width * g_img_ext.height * 4;
@@ -2862,6 +3400,21 @@ static void slot_reclaim(unsigned slot) {
             uint64_t ts[2];
             if (vkGetQueryPoolResults(g_dev, g_qpool, slot * 2, 2, sizeof ts, ts, 8, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS && ts[1] > ts[0]) {
                 uint64_t ns = (uint64_t)((double)(ts[1] - ts[0]) * g_props.limits.timestampPeriod);
+#ifdef SR_LINUX_VK
+                if (g_tl > 0 && wr == VK_SUCCESS) {
+                    uint64_t now = platform_now_ns();
+                    int64_t lag = (int64_t)(ts[0] - g_tl_sub[slot]);  /* < 0 only if the clocks differ */
+                    if (lag < g_tl_skew_min) g_tl_skew_min = lag;
+                    if (lag > 0) g_tl_lag += (uint64_t)lag;
+                    if (g_tl_prev_end && ts[0] > g_tl_prev_end) {
+                        g_tl_idle += ts[0] - g_tl_prev_end;
+                        if (g_tl_sub[slot] > g_tl_prev_end) { g_tl_late += g_tl_sub[slot] - g_tl_prev_end; g_tl_nlate++; }
+                    }
+                    if (g_fr_wait_ns > 100000 && now > ts[1]) { g_tl_wake += now - ts[1]; g_tl_nwake++; }
+                    g_tl_prev_end = ts[1];
+                    g_tl_n++;
+                }
+#endif
                 g_gpu_ns_sum += ns;
                 g_last_gpu_ns = ns;
                 if (ns > g_gpu_ns_max) g_gpu_ns_max = ns;
@@ -3156,6 +3709,10 @@ static void device_teardown(void) {
         vkFreeMemory(g_dev, g_smem[i], NULL);
         vkDestroyFence(g_dev, g_fence[i], NULL);
         vkDestroySemaphore(g_dev, g_acq[i], NULL);
+#ifdef SR_LINUX_VK
+        if (g_kms_sem[i]) vkDestroySemaphore(g_dev, g_kms_sem[i], NULL);
+        g_kms_sem[i] = VK_NULL_HANDLE;
+#endif
         g_cb[i] = VK_NULL_HANDLE;
     }
     for (int i = 0; i < 36; i++) vkDestroySampler(g_dev, g_samp[i], NULL);
@@ -3247,6 +3804,14 @@ static void device_recover(void) {
 
 static void execute(GxFrame* f) {
     uint64_t t_start = platform_now_ns();
+#ifdef SR_LINUX_VK
+    if (g_tl < 0) g_tl = getenv("SR_VK_TIMELINE") && atoi(getenv("SR_VK_TIMELINE")) > 0;
+    if (g_tl > 0) {
+        if (g_tl_exec_end && t_start > g_tl_exec_end) g_tl_starve += t_start - g_tl_exec_end;
+        if (g_tl_prev_beg) { g_tl_period += t_start - g_tl_prev_beg; g_tl_nper++; }
+        g_tl_prev_beg = t_start;
+    }
+#endif
     g_fr_pipe_ns = g_fr_wait_ns = g_fr_img_ns = g_fr_acq_ns = 0;
     g_fr_pipe_n = g_fr_img_n = 0;
     if (g_lost) device_recover();
@@ -3696,6 +4261,8 @@ static void execute(GxFrame* f) {
     int wsi_present = presenting;
 #ifdef SR_LINUX_VK
     if (g_vk_mode == VK_MODE_HEADLESS) wsi_present = 0;
+    int kms_now = g_vk_mode == VK_MODE_KMS && presenting;
+    if (g_vk_mode == VK_MODE_KMS) wsi_present = 0;
 #endif
     if (presenting) {
         g_presented++;
@@ -3703,6 +4270,9 @@ static void execute(GxFrame* f) {
         draw_overlay_and_touch();
         shot_request();
         if (wsi_present) barrier(g_simg[g_swap_idx], VK_IMAGE_ASPECT_COLOR_BIT, &g_slayout[g_swap_idx], VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+#ifdef SR_LINUX_VK
+        if (kms_now) barrier(g_simg[g_swap_idx], VK_IMAGE_ASPECT_COLOR_BIT, &g_slayout[g_swap_idx], VK_IMAGE_LAYOUT_GENERAL);
+#endif
     }
     prof_mark(PR_END);  /* overlay, screenshot copy, last barriers */
     if (g_qpool) {
@@ -3715,10 +4285,23 @@ static void execute(GxFrame* f) {
     VkPipelineStageFlags wst = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
     VkSubmitInfo si = {VK_STRUCTURE_TYPE_SUBMIT_INFO, NULL, wsi_present ? 1u : 0u, &g_acq[g_slot], &wst, 1, &g_cmd,
                        wsi_present ? 1u : 0u, wsi_present ? &g_sdone[g_swap_idx] : NULL};
+#ifdef SR_LINUX_VK
+    if (kms_now && g_kms_sem[g_slot]) {
+        si.signalSemaphoreCount = 1;
+        si.pSignalSemaphores = &g_kms_sem[g_slot];
+    }
+#endif
     if (ended && vk_ok(vkQueueSubmit(g_q, 1, &si, g_fence[g_slot]), "vkQueueSubmit")) g_fenced[g_slot] = 1;
     else { presenting = 0; wsi_present = 0; }  /* lost: the frame is dropped */
     uint64_t t_pres = platform_now_ns();
+#ifdef SR_LINUX_VK
+    if (g_tl > 0) g_tl_sub[g_slot] = t_sub;
+#endif
     tl_mark('S', g_frames_done, (uint32_t)((t_pres - t_sub) / 1000), g_fr_binds);
+#ifdef SR_LINUX_VK
+    if (kms_now && presenting) kms_frame_present();
+    else if (kms_now) kms_frame_drop();
+#endif
     if (wsi_present) {
         uint32_t idx = (uint32_t)g_swap_idx;
         VkPresentInfoKHR pi = {VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, NULL, 1, &g_sdone[idx], 1, &g_swap, &idx, NULL};
@@ -3727,9 +4310,15 @@ static void execute(GxFrame* f) {
         VK_STEP("after vkQueuePresentKHR", 0);
         if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_ERROR_SURFACE_LOST_KHR) g_swap_bad = 1;
         if (r == VK_ERROR_DEVICE_LOST) vk_ok(r, "vkQueuePresentKHR");
+#ifdef SR_LINUX_VK
+        if (!da_valid((int)idx))  /* else the bars are kept: the next present starts from PRESENT_SRC */
+#endif
         g_slayout[idx] = VK_IMAGE_LAYOUT_UNDEFINED;  /* contents not kept between frames */
         g_swap_idx = -1;
     } else if (presenting) {
+#ifdef SR_LINUX_VK
+        if (!da_valid(g_swap_idx))
+#endif
         g_slayout[g_swap_idx] = VK_IMAGE_LAYOUT_UNDEFINED;
         g_swap_idx = -1;
     }
@@ -3769,6 +4358,9 @@ static void execute(GxFrame* f) {
                (native_cache_start - native_present_end) / 1e6, (native_cache_end - native_cache_start) / 1e6);
 #endif
     uint64_t t_end = platform_now_ns(), busy = t_end - t_start;
+#ifdef SR_LINUX_VK
+    if (g_tl > 0) g_tl_exec_end = t_end;
+#endif
     g_ph_in += t_rec - t_start;
     g_ph_wait += g_fr_wait_ns;
     g_ph_rec += t_sub - t_rec - g_fr_acq_ns;
@@ -3810,6 +4402,23 @@ static void execute(GxFrame* f) {
             rt_log("[vk]   GPU %.2f ms/frame (max %.2f), %.1f EFB passes/frame (%.1f tex copies, %.1f disp copies)",
                    g_gpu_ns_sum / g_gpu_frames / 1e6, g_gpu_ns_max / 1e6,
                    g_passes_sum / 300.0, g_tex_copies_sum / 300.0, g_disp_copies_sum / 300.0);
+#ifdef SR_LINUX_VK
+        if (g_da > 0) {
+            rt_log("[vk]   present area: %u on the picture's tiles, %u full (bars cleared)", g_da_parts, g_da_fulls);
+            g_da_parts = g_da_fulls = 0;
+        }
+        if (g_tl > 0 && g_tl_n) {
+            rt_log("[vk]   timeline, ms/frame over %u: period %.2f, GPU idle between frames %.2f (submit after the previous "
+                   "GPU end in %u frames: %.2f of it), submit->GPU start %.2f, GPU end->fence wake %.2f (%u waits), "
+                   "render thread waiting for a frame %.2f; clock check: min submit->start %.3f ms",
+                   g_tl_n, g_tl_nper ? g_tl_period / g_tl_nper / 1e6 : 0.0, g_tl_idle / g_tl_n / 1e6, g_tl_nlate,
+                   g_tl_late / g_tl_n / 1e6, g_tl_lag / g_tl_n / 1e6, g_tl_nwake ? g_tl_wake / g_tl_nwake / 1e6 : 0.0,
+                   g_tl_nwake, g_tl_starve / 300 / 1e6, g_tl_skew_min / 1e6);
+            g_tl_idle = g_tl_late = g_tl_lag = g_tl_wake = g_tl_starve = g_tl_period = 0;
+            g_tl_n = g_tl_nlate = g_tl_nwake = g_tl_nper = 0;
+            g_tl_skew_min = INT64_MAX;
+        }
+#endif
         if (g_pr_frames) {
             char b[512];
             int o = snprintf(b, sizeof b, "[vk]   GPU segments ms/frame (%u frames, total %.2f):", g_pr_frames, g_pr_tot_ns / g_pr_frames / 1e6);
@@ -4035,6 +4644,25 @@ static int render_thread(void* arg) {
         g_vk_mode = VK_MODE_HEADLESS;
     } else if (!getenv("DISPLAY") && !getenv("WAYLAND_DISPLAY")) {
         g_vk_mode = VK_MODE_DISPLAY;
+        /* default: own KMS, the picture at its own size scaled by the display controller (+15% fps on the TV at
+         * 1080p 1.25x); SR_NO_KMSSCALE=1: VK_KHR_display, the GPU scales the picture */
+        const char* nk = getenv("SR_NO_KMSSCALE");
+        if (nk && atoi(nk) > 0) rt_log("[kms] off (SR_NO_KMSSCALE): VK_KHR_display, the GPU scales the picture");
+        else {
+            const char* ew = getenv("SR_VK_WIDTH"), *eh = getenv("SR_VK_HEIGHT"), *nc = getenv("SR_NO_DISPLAY_CAP");
+            uint32_t ww = (ew && atoi(ew) > 0) ? (uint32_t)atoi(ew) : 0u, wh = (eh && atoi(eh) > 0) ? (uint32_t)atoi(eh) : 0u;
+            if (kms_open(ww, wh, !(nc && atoi(nc)), &g_disp_w, &g_disp_h)) {
+                g_vk_mode = VK_MODE_KMS;
+                const char* kf = getenv("SR_KMS_FULL");
+                g_kms_scale = !(kf && atoi(kf) > 0);
+                if (g_kms_scale && (getenv("SR_SHOTS") || getenv("SR_SCREENSHOT"))) {
+                    g_kms_scale = 0;
+                    rt_log("[kms] SR_SHOTS: every frame full (screenshots of the screen image)");
+                }
+                rt_log("[kms] direct KMS: %ux%u @ %u Hz, connector %u, crtc %u, primary plane %u, overlay plane %u", g_disp_w, g_disp_h,
+                       g_kms.mode.vrefresh, g_kms.conn, g_kms.crtc, g_kms.primary, g_kms.overlay);
+            } else rt_log("[kms] not available: VK_KHR_display, the GPU scales the picture");
+        }
     } else {
         g_vk_mode = VK_MODE_SDL;
     }

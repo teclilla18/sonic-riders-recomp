@@ -25,6 +25,10 @@ VARY(6) out vec3 v_tex4;
 out vec3 v_pv; out vec3 v_n; out vec4 v_vc0; out vec4 v_vc1;
 #endif
 
+#ifdef GX_VS_MAXTEX2
+/* Linux Vulkan, constant 0 (SR_NO_VSTEX01=1 turns it off): texgens read only TEX0/TEX1 */
+layout(constant_id = 0) const bool VS_TEX01 = true;
+#endif
 #ifdef XF_UBO
 vec4 row(int a) { return uintBitsToFloat(xf[xfi(a) >> 2]); }  /* a is a multiple of 4: one vector */
 #else
@@ -39,10 +43,17 @@ vec3 texgen(int i, vec3 pos_raw, vec3 n, vec4 c0, vec4 c1, float tmtx) {
   else if (src <= 4u) s = vec4(n, 1.0);
   else {
     int k = int(src) - 5;
-    vec4 t = k == 0 ? vec4(a_tex01.xy, 1, 1) : k == 1 ? vec4(a_tex01.zw, 1, 1) : k == 2 ? vec4(a_tex23.xy, 1, 1) :
-             k == 3 ? vec4(a_tex23.zw, 1, 1) : k == 4 ? vec4(a_tex45.xy, 1, 1) : k == 5 ? vec4(a_tex45.zw, 1, 1) :
-             k == 6 ? vec4(a_tex67.xy, 1, 1) : vec4(a_tex67.zw, 1, 1);
-    s = t;
+#ifdef GX_VS_MAXTEX2
+    /* VS_TEX01: the state reads only TEX0/TEX1 (render_vk.c vs_variant_bits), so the others are not fetched */
+    if (VS_TEX01) s = k == 0 ? vec4(a_tex01.xy, 1, 1) : vec4(a_tex01.zw, 1, 1);
+    else
+#endif
+    {
+      vec4 t = k == 0 ? vec4(a_tex01.xy, 1, 1) : k == 1 ? vec4(a_tex01.zw, 1, 1) : k == 2 ? vec4(a_tex23.xy, 1, 1) :
+               k == 3 ? vec4(a_tex23.zw, 1, 1) : k == 4 ? vec4(a_tex45.xy, 1, 1) : k == 5 ? vec4(a_tex45.zw, 1, 1) :
+               k == 6 ? vec4(a_tex67.xy, 1, 1) : vec4(a_tex67.zw, 1, 1);
+      s = t;
+    }
   }
   if (bits(info, 2, 1) == 0u) s.z = 1.0;  /* AB11 */
 #ifdef GX_TEST_NOTEXGEN

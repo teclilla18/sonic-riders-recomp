@@ -232,6 +232,11 @@ int ai_det_try_raise(void) {  /* 1: one was raised or is being handled (the retr
 static int ai_thread(void* arg) {
     (void)arg;
     rt_thread_pin(2);
+#ifdef SR_RPI4
+    /* the audio clock shares cpu1 with the GP thread: with the scheduler's default slice it woke up to ~6 ms
+     * late in races, then raised two AI interrupts back to back and the second was lost (5 ms of sound) */
+    { void rt_thread_short_slice(const char*, const char*); rt_thread_short_slice("audio clock", "SR_NO_AISLICE"); }
+#endif
     uint64_t next = rt_ticks();
     for (;;) {
         if (!atomic_load(&g_ai_dma_on)) {
