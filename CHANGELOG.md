@@ -3,8 +3,6 @@
 ## v0.14.2 (2026-12-11)
 
 - **Right-stick camera now works online and for every player in split screen.** Point the right stick where you want to look (down looks behind you); the camera turns flat around your racer, so circling the stick circles the camera. Holding up no longer gives a view from above.
-- **Running Shoes get the widest camera view.** In a race on Sonic's Shoes or Shadow's Shoes the camera uses the widest field of view, because the runners look best that way. Every other gear keeps the field of view you set.
-- **The Riders Rebuilt logo** now shows on the start-up tip screen and at the top of the Riders Rebuilt menu.
 - **Online, 3-4 players with CPU racers: player 1's screen showed only the city far below, without the track.** Fixed: the game wrote the extra CPU racers' data over player 1's view.
 - Auto spin now also works in Sand Ruins' arrow shot (the giant crossbow).
 - **Chaos Emerald: no more Shop step.** The option is now called **Unlock the Chaos Emerald (Super Sonic, Super Shadow)** and sits at the top of Game rules (also on the PC launcher's Game page). Tick it and the Chaos Emerald is in the gear list at once: pick it for Sonic (Super Sonic) or Shadow (Super Shadow). Before, it only put the emerald in the Shop for 0 rings, and many players did not find that step. It stays off by default, so you can still earn it in the game.
