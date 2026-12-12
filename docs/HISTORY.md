@@ -3235,3 +3235,9 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
   each entry (+0x4B..), 33 loops stop at 4, but racer and controller struct are both chosen by port number, so
   ports 4-7 would map to racers 5-8. Its end stage already loops all 8 racers. Options written in
   notes/eight-players.md (8 smaller panels on the game's own screen, or each device's own panel enlarged).
+- E3 full races (same day): three pairs of whole Metal City races with and without `SR_CAMFOLLOW` (racers 5, 8, 2):
+  finish steps, positions and speeds identical in every pair [confirmed, PC], but a fixed set of ~45 racer fields
+  (+0x37C-0x390, +0x8B4, +0x8D4, +0xDC4-0xE70, +0xFD8, +0x1036, +0x105C) differed on and off [confirmed]: the
+  camera changes simulation memory without (yet) changing the race. Next: trace who reads those fields.
+  Test runner lesson: `kill` from Git Bash left two game windows at the results screen; runners now close the game
+  by its Windows PID and check it is gone.

@@ -104,7 +104,7 @@ with `SR_ONLINE_SAVE=1 SR_ONLINE_RULES=1 SR_ONLINE_CPUS=1` (opens at Track Selec
   1-2 player races vs 3-4 player races (the racer count is 4 there: see E6).
 
 
-### E3: can the camera differ per device without changing the race? **Racers say yes** [likely, PC, 2026-12-11]
+### E3: can the camera differ per device without changing the race? **The race: yes so far; memory: no** [PC, 2026-12-11]
 
 - Test hook `SR_CAMFOLLOW=<racer>[,<from step>]` (cam_presets.c `cam_follow_view`, test only): right after the
   game builds viewport 0's view (patches.txt `81802904` / `818B5A40`, before culling and drawing) the view is
@@ -127,8 +127,28 @@ with `SR_ONLINE_SAVE=1 SR_ONLINE_RULES=1 SR_ONLINE_CPUS=1` (opens at Track Selec
   items and objects, or the 5 unknown words. And the full-memory checksum **does** change, so the camera and
   draw data must be moved out of the shared checksum by design (a defined simulation set, or presentation state
   kept in device-local memory), never by hiding ranges.
-- Next E3 runs: full race to the results on 2-3 tracks with items, follow each of racers 2-8 in turn, and track the
-  5 unknown words (`SR_RAMSAMPLE`) to name them.
+- **Full races (2026-12-11, PC, headless at 60 steps/s):** three pairs of whole 3-lap races to the results
+  (30,500 steps), each pair = the same script with and without `SR_CAMFOLLOW` from step 4400, following racer 5,
+  racer 8 and racer 2 (the second human). All three were on Metal City (the Track Select presses did not move the
+  cursor: stage word `81A16CA8` = 1 in all runs), with different routes and finish times. Dumps at 12000 / 18000
+  / 24000 / 30000.
+  - **Finish steps, race phase and every racer's position (+0x1E4) and speed (+0xAAC) identical** in all three
+    pairs (finishes 23,847 / 25,897; 22,911 / 23,791; 22,968 / ...).
+  - But the camera **does** change a fixed set of racer fields (union over the three pairs, at most ~35 words of
+    a racer at once): +0x37C-+0x390 (floats, e.g. -0.75 / -1 vs 0), +0x8B4 (float 13.5 vs 9.5), +0x8D4 (flags),
+    +0xDC4-+0xE70 (a block of floats), +0xFD8 (float 1.5 vs 0), the byte at +0x1036 (0xFF vs 0) and +0x105C. They
+    come and go (a racer differs at one dump and matches at the next) [confirmed]. Likely what the game computes
+    only for racers near or in view: animation blending, effects, sound [uncertain until each is named].
+  - Outside the racers: view matrices, `819E6B40`-`819E6B90`, `819FAA58`, some words at `81A0D2xx`-`81A0D3xx`
+    and in racer-adjacent bss, ~140,000 words of heap (draw buffers [likely]) and ~4,000 words of main.dol
+    bss / SDK memory.
+- Conclusion: a per-device camera did not change the race in three full races, but it does change simulation
+  memory, so 6.3 A is only safe once each of those fields is shown never to feed back into movement, collisions,
+  items or AI (a write / read trace of the offsets above). Until then the plan is 6.3 B (shared deterministic
+  cameras, private render pass with the camera writes snapshotted and restored) or A with those fields kept out
+  of the shared state by design. Either way the online checksum needs a defined simulation set.
+- Next: (1) name the differing racer fields with the load tracer (`SR_TRACE_LOADS` on `81A0D740` + racer x
+  0x1080 + those offsets: who reads them); (2) repeat on 2 more tracks (fix the Track Select route first).
 
 ### E6a: Player Entry for 8 seats (static study + one 2-player capture, 2026-12-11)
 
