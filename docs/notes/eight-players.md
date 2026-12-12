@@ -276,6 +276,11 @@ with `SR_ONLINE_SAVE=1 SR_ONLINE_RULES=1 SR_ONLINE_CPUS=1` (opens at Track Selec
   viewport's chase camera follows (`81802434` reads it; the game sets it at race setup `81839318` and changes it
   itself at `818021A0` / `81838FA8`). Writing it makes the game's own camera follow any racer, with the full
   track drawn (2 views and 1 view, pictures) [confirmed]. `SR_CAMTARGET=<racer>` (test), `seats_camera_frame`.
+- **Followed racer drawn as a marker, the planned fix (patches.txt, after v0.14.2):** the multiplayer scene
+  `8180ED78` loops viewports in r22 and racers in r23 and treats "r22 == r23" as the viewport's own racer (full
+  model, no distance cut) at `8180EFB0` and `8180F490` (`cmplw r22, r23`). Plan: an `after` hook on both that sets
+  `c->cr[2]` (cr0.eq) to "racer r23 is the racer viewport r22's camera follows" (camera work +0x249), so the
+  followed racer is drawn like one's own; the viewport index itself stays as it is.
 - **Race unchanged:** a whole Metal City race with viewport 1 following racer 5: finish steps, positions and
   speeds identical; only the known presentation fields of the racers differ, plus the per-view "drawn" bytes
   +0x1000..+0x1003 [confirmed, PC, one track].
