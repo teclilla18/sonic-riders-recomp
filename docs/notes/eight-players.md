@@ -296,6 +296,24 @@ with `SR_ONLINE_SAVE=1 SR_ONLINE_RULES=1 SR_ONLINE_CPUS=1` (opens at Track Selec
   1's view draws the track, 4 games online with CPU racers in sync. Needs NET_COMPAT bump (memory differs).
   This branch (8 players) still has the old patches.txt: take the fix when v0.14.2 is merged.
 
+### C3b: recordings, lobby and relay for rooms of 5-8 (2026-12-11, implemented, tested on PC)
+
+- Recordings: a session of 5-8 records all its pads (the header's port count is the seat count); a replay of it
+  turns the extra seats, the CPU-racer rule and the simulation checksum on by itself (`big_room()` in netplay.c:
+  more than 4 ports and a session or a replay). Test [confirmed, PC]: the host's recording of an 8-game session
+  replayed offline, "all 8940 checksums matched", racers 5-8 driven by seats 5-8.
+- Lobby / relay capacities: `LAN_MAX_PLAYERS` 8, `RELAY_SEATS` 8, server `maxSeats` 8 (+ `TestEightSeats`: a room
+  of 8 fills, a 9th is refused, data reaches seat 7, no room of 9; `go test` passes). Rooms are still made for
+  **4** (`lan_room_limit()`, `LAN_ROOM_DEFAULT`) until seats 5-8 have character select and their own picture;
+  `SR_ROOM_SEATS=<2-8>` makes bigger rooms for tests. The server needs a redeploy before real 8-seat rooms
+  (backward compatible: older games create rooms of 2-4).
+- `tools/test_online_room.py --players 2-8` (5-8 set `SR_ROOM_SEATS`). Tests [confirmed, PC]: 8 players over the
+  LAN lobby and 8 over a local relay, "5400 matching input/checksum records per peer"; 4 over the relay
+  (regression) passes.
+- To do in menu.cpp (blocked until v0.14.2 merges): the direct-invite screen hides the code when
+  `players < LAN_MAX_PLAYERS` is false; with capacity 8 a full room of 4 still shows its code (a 5th player is
+  then told "This race is full"); use `lan_room_limit()` there. Room size choice for players: later.
+
 ## 6. Design (proposed, not built)
 
 ### 6.1 Limits, each with one owner (roadmap 5.2, refined by the audit)

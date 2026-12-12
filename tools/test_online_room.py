@@ -180,6 +180,8 @@ def race(args):
                 else:
                     peer_ip = host_ip if linux else "127.0.0.1"
                 env = dict(common, SR_INPUT=",".join(route), SR_RECORD=wsl_path(recording) if linux else str(recording))
+                if args.players > 4:
+                    env["SR_ROOM_SEATS"] = str(args.players)
                 if args.desync_at and slot + 1 == args.desync_seat:  # one machine's memory changed: a forced desync
                     env["SR_NET_TEST_DESYNC"] = str(args.desync_at)
                 if args.riders_plus:
@@ -293,7 +295,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--exe", required=True, type=Path)
     parser.add_argument("--iso", required=True, type=Path)
-    parser.add_argument("--players", type=int, choices=(2, 3, 4), default=4)
+    parser.add_argument("--players", type=int, choices=range(2, 9), default=4)  # 5-8: rooms of SR_ROOM_SEATS seats (seats.c)
     parser.add_argument("--mode", choices=("lan", "inet", "direct", "relay"), default="lan")
     parser.add_argument("--relay-exe", type=Path, default=Path("../build/riders-relay.exe"))
     parser.add_argument("--relay-port", type=int, default=17790)

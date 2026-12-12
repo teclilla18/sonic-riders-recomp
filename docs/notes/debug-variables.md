@@ -71,6 +71,7 @@ to 8 KB). "PC" = desktop build only. Details: grep the variable in this file and
   Details and how to read the results: notes/roster.md "Tools".
 - `SR_SEATS=<5-8>` (testing, seats.c): logical controllers 5-8 on; their pads come from `SR_INPUT` ports `5.`-`8.` and racers 5-8 become human during races (notes/eight-players.md C2).
 - `SR_CAMTARGET=<racer 1-8>` (testing, seats.c): viewport 1's own chase camera follows that racer (camera work +0x249).
+- `SR_ROOM_SEATS=<2-8>` (testing, lan_lobby.c): rooms made on this machine (LAN, relay) admit that many players (default 4).
 - `SR_PEEK`, `SR_POKE` (per present, one byte), `SR_POKEAT=<frame>:<addr>:<hex>[,...]` (deterministic), `SR_DUMPRAM` (PC).
 - `SR_CAMFOLLOW=<racer 1-8>[,<from step>]` (testing, eight-players E3): viewport 0's view is moved to centre on that racer from that runtime step (cam_presets.c `cam_follow_view`); camera vs simulation tests only, never in play.
 - `SR_GPTL=<field>`: timeline of game idle / PE finish / tokens / retraces. `SR_GPSLOW=<factor>`: slower GP thread (imitates the Switch).

@@ -1231,10 +1231,12 @@ int netplay_online_save(void) { return g_online_save; }  /* main(): a fresh card
  * The same on every machine of a session, and in a recording made with the online rules */
 int netplay_no_cpus(void) { return g_online_rules; }
 /* the online rules apply and the room races with CPU racers in the empty places */
-int netplay_online_cpus(void) { return g_online_rules && (g_online_cpus || (g_net && g_players > SI_PORTS)); }
+/* a room of 5-8 seats: in a session, and in its replay (the recording keeps the seat count) */
+static int big_room(void) { return g_ports > SI_PORTS && (g_net || g_rep); }
+int netplay_online_cpus(void) { return g_online_rules && (g_online_cpus || big_room()); }
 /* seats beyond the console's 4 ports in this session (seats.c drives their racers): a room of 5-8 always races
  * with all 8 racers, the players' and CPU racers in the empty places */
-int netplay_extra_seats(void) { return g_net && g_players > SI_PORTS ? g_players - SI_PORTS : 0; }
+int netplay_extra_seats(void) { return big_room() ? g_ports - SI_PORTS : 0; }
 int netplay_emerald_start_50(void) { return !g_online_rules && g_recorded_emerald_start_50; }
 /* three or four humans online: every peer runs the solo HUD per seat and shows only its own racer full screen */
 int netplay_solo_count(uint32_t n) { return g_online_rules && (n == 3 || n == 4); }
@@ -1469,7 +1471,7 @@ void netplay_frame_start(void) {
     }
     {   /* rooms with seats 5-8: the simulation checksum (seats.c), since their devices' pictures differ by design */
         uint32_t seats_sim_hash(void);
-        g_sum_next = g_net && g_players > SI_PORTS ? seats_sim_hash() : ram_block_hash((g_frame + 1) % NBLOCKS);
+        g_sum_next = big_room() ? seats_sim_hash() : ram_block_hash((g_frame + 1) % NBLOCKS);
     }
     if (g_net) page_hashes((g_frame + 1) % NBLOCKS, g_page_next);
 }

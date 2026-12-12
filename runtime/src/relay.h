@@ -10,7 +10,7 @@
 extern "C" {
 #endif
 enum { RELAY_OFF, RELAY_CONNECTING, RELAY_ONLINE, RELAY_FAILED };
-enum { RELAY_SEATS = 4, RELAY_NAME = 21 };
+enum { RELAY_SEATS = 8, RELAY_NAME = 21 };  /* the server's maxSeats; rooms are created with lan_room_limit() */
 enum { RELAY_ROOM_OPEN, RELAY_ROOM_RACING, RELAY_ROOM_RETURNING };
 typedef struct {
     int state;               /* RELAY_* */
