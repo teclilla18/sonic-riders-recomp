@@ -1672,8 +1672,8 @@ void page_game(float w) {
     (void)w;
     section("UNLOCKS");
     bool ce = g_set.chaos_emerald_shop != 0;
-    if (ImGui::Checkbox("Chaos Emerald gear in the shop (Super Sonic)", &ce)) { g_set.chaos_emerald_shop = ce; g_set_dirty = true; }
-    note("Normally earned by finishing the story. When on, the Shop sells it for 0 rings; nothing else is unlocked.");
+    if (ImGui::Checkbox("Unlock the Chaos Emerald (Super Sonic, Super Shadow)", &ce)) { g_set.chaos_emerald_shop = ce; g_set_dirty = true; }
+    note("Normally earned in the game. When on, it is in the gear list at once (no Shop): pick it for Sonic or Shadow. Nothing else is unlocked.");
     ImGui::Spacing();
     section("SAVES");
     note("Your memory card and settings live in the saves folder here. Back it up before trying mods.");
