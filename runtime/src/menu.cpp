@@ -798,6 +798,11 @@ void tab_gameplay() {
         ImGui::EndDisabled();
         return;
     }
+    heading("Super Sonic and Super Shadow");
+    if (check("Unlock the Chaos Emerald (Super Sonic, Super Shadow)", &g_settings.chaos_emerald,
+              "On: the Chaos Emerald is in the gear list at once (no Shop). Pick it for Sonic to ride as Super Sonic, "
+              "or for Shadow to ride as Super Shadow. Off: earn it in the game as usual. Nothing else is unlocked."))
+        settings_apply();
     heading("Rules");
     if (check("Riders Rebuilt rules", &g_settings.ring_cap_999,
               "On: the new rules. A hit takes 100 rings instead of all, dash panels and Speed Shoes add speed, a jump "
@@ -834,10 +839,6 @@ void tab_gameplay() {
         settings_apply();
 
     heading("Chaos Emerald (Super Sonic, Super Shadow)");
-    if (check("Chaos Emerald in the Shop for 0 rings", &g_settings.chaos_emerald,
-              "Shows the Chaos Emerald gear in the Shop for 0 rings. Buy it once, then pick it for Sonic, or for "
-              "Shadow. Nothing else is unlocked."))
-        settings_apply();
     ImGui::BeginDisabled(!g_settings.ring_cap_999);
     if (check("Ring Replenish", &g_settings.ring_replenish,
               "With the Chaos Emerald, rings are your air. On: you also gain rings from tricks, rails, smashed "
