@@ -3,7 +3,7 @@
  * SR_INPUT="900:START,910:-START,1500:A" presses (or releases, "-") buttons at the given VI field
  * counts (with SR_DETCLOCK, game frames, so a script gives the same input on the same frame in every
  * run and on every machine); names: A B X Y START L R Z UP DOWN LEFT RIGHT, prefixed "2." .. "4." for
- * ports 2-4 ("1500:2.START"); "SX=<n>" / "SY=<n>" set the main stick's offset from centre; "CX=<n>" and "CY=<n>" set the right stick. Prefix "M." for the
+ * ports 2-8 ("1500:2.START"; 5-8 are the logical seats of seats.c); "SX=<n>" / "SY=<n>" set the main stick's offset from centre; "CX=<n>" and "CY=<n>" set the right stick. Prefix "M." for the
  * settings menu's buttons (overlay.h): M.MENU (hold 0.5 s to open) M.UP M.DOWN M.LEFT M.RIGHT M.ACCEPT M.BACK
  * M.TABL M.TABR M.X, e.g. "600:M.MENU,640:-M.MENU,700:M.DOWN,705:-M.DOWN". */
 #include <stdio.h>
@@ -16,9 +16,9 @@
 enum { B_LEFT = 0x1, B_RIGHT = 0x2, B_DOWN = 0x4, B_UP = 0x8, B_Z = 0x10, B_R = 0x20, B_L = 0x40,
        B_A = 0x100, B_B = 0x200, B_X = 0x400, B_Y = 0x800, B_START = 0x1000 };
 
-#define PORTS 4
+#define PORTS 8  /* 1-4: the console's ports; 5-8: logical seats (seats.c) */
 typedef struct { uint32_t field; uint16_t mask; int press, port, axis, value; } Step;  /* axes 1-4: SX, SY, CX, CY */
-static Step g_script[1024];
+static Step g_script[8192];
 static int g_nscript;
 static uint16_t g_script_held[PORTS];
 static int g_script_stick[PORTS][4];
@@ -53,16 +53,16 @@ unsigned input_script_menu(void) { return g_script_menu; }
 void input_script_init(void) {
     const char* s = getenv("SR_INPUT");
     if (!s) return;
-    static char buf[16384];
+    static char buf[131072];
     snprintf(buf, sizeof buf, "%s", s);
-    for (char* tok = strtok(buf, ","); tok && g_nscript < 1024; tok = strtok(NULL, ",")) {
+    for (char* tok = strtok(buf, ","); tok && g_nscript < 8192; tok = strtok(NULL, ",")) {
         char* colon = strchr(tok, ':');
         if (!colon) continue;
         *colon = 0;
         const char* name = colon + 1;
         int press = 1, port = 0;
         if (*name == '-') { press = 0; name++; }
-        if (name[0] >= '1' && name[0] <= '4' && name[1] == '.') { port = name[0] - '1'; name += 2; }
+        if (name[0] >= '1' && name[0] <= '8' && name[1] == '.') { port = name[0] - '1'; name += 2; }
         else if (name[0] == 'M' && name[1] == '.') { port = -1; name += 2; }
         int axis = 0;
         if ((name[0] == 'S' || name[0] == 'C') && (name[1] == 'X' || name[1] == 'Y') && name[2] == '=')
@@ -75,7 +75,7 @@ void input_script_init(void) {
 /* adds the scripted buttons/stick for that port to *out (called where the game reads a pad) */
 void input_script_apply(int chan, GcPad* out) {
     if (!g_nscript) return;
-    chan &= 3;
+    if (chan < 0 || chan >= PORTS) return;
     uint32_t f = ppc_detclock() ? ppc_detclock_steps() : vi_field_count();
     static int next;
     while (next < g_nscript && g_script[next].field <= f) {

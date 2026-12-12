@@ -236,6 +236,23 @@ with `SR_ONLINE_SAVE=1 SR_ONLINE_RULES=1 SR_ONLINE_CPUS=1` (opens at Track Selec
   camera kept player 1's direction and often pointed off the course. No fix needed unless hands-on play shows
   missing track pieces.
 
+### C2: logical controllers 5-8 (2026-12-11, implemented, tested on PC)
+
+- `runtime/src/seats.c` + `hle.txt` (`80006778` pad_update, `80019170` pad_read = PADRead, `80019470` pad_motor
+  = PADControlMotor): after the game's controller update, the same game function runs a second pass with structs
+  4-7 in the place of 0-3 and PADRead answering from the extra seats' pads; structs 0-3, the PAD buffers and the
+  menus' "any port" words (`8021BB40`-`8021BB5F`) are put back, rumble of that pass is dropped. So structs 4-7
+  get the game's own format (held, pressed, released, repeat, sticks) and the menus still see ports 1-4.
+- Pads of seats 5-8 are latched with the others (`si_det_latch`); for now they come only from the input script
+  (`SR_INPUT` ports `5.`-`8.`; script limits raised to 8 ports / 8192 steps). Test switch `SR_SEATS=<5-8>`:
+  seats on, and during races the racers of those seats get +0xBC = 0. Off (default) nothing changes.
+- Tests [confirmed, PC, 2P online-rules route with CPU racers, 6,100 steps]: without `SR_SEATS` all of guest RAM
+  at step 6000 is byte-identical to the build before this change; with `SR_SEATS=8` struct 5-8 words show held
+  and one-step "pressed" pulses, racers 5-8 all drive (different lines from different sticks) and two runs are
+  byte-identical at 4700 / 5300 / 6000. A seat racer needs forward stick at the start like any human.
+- Not done: seats from the session / protocol (C3), recordings with more than 4 pads, pause and menus for seats
+  5-8, races with 3-4 views (racer count 4 there), Switch / Android builds of this change.
+
 ## 6. Design (proposed, not built)
 
 ### 6.1 Limits, each with one owner (roadmap 5.2, refined by the audit)

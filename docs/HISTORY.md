@@ -3253,3 +3253,6 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
 - Scenery hunt (same day): no camera- or course-based scenery picker found; looking behind shows the full track,
   so the flat city ground in sideways views is most likely the stage's own far backdrop seen off the course
   [likely]. Racer +0xF74 turned out to be a speed-driven animation counter.
+- C2 logical controllers 5-8 (same day, implemented, PC-tested): seats.c runs the game's own controller update a
+  second time for structs 4-7 (three hle.txt entries); `SR_SEATS=8` with scripted ports 5-8 drove racers 5-8,
+  two runs byte-identical, and with the switch off guest RAM equals the previous build [confirmed, PC].

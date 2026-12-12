@@ -16,10 +16,23 @@
  * on the same frame in every run, whenever its own polls happen */
 static GcPad g_det_latch[4] = {{0, 0x80, 0x80, 0x80, 0x80, 0, 0}, {0, 0x80, 0x80, 0x80, 0x80, 0, 0},
                                {0, 0x80, 0x80, 0x80, 0x80, 0, 0}, {0, 0x80, 0x80, 0x80, 0x80, 0, 0}};
+/* logical seats 5-8 (seats.c): no SI port; latched with the others. Until the session carries them (PROTO 8)
+ * their pads come from the input script (tests). */
+static GcPad g_extra_latch[4] = {{0, 0x80, 0x80, 0x80, 0x80, 0, 0}, {0, 0x80, 0x80, 0x80, 0x80, 0, 0},
+                                 {0, 0x80, 0x80, 0x80, 0x80, 0, 0}, {0, 0x80, 0x80, 0x80, 0x80, 0, 0}};
 void si_det_latch(void) {
     void netplay_latch(GcPad* pads);
+    int seats_extra(void);
+    void seats_frame(void);
     netplay_latch(g_det_latch);  /* live, recorded, replayed or exchanged with another machine (netplay.c) */
+    for (int i = 0; i < seats_extra(); i++) {
+        GcPad p = {0, 0x80, 0x80, 0x80, 0x80, 0, 0};
+        input_script_apply(4 + i, &p);
+        g_extra_latch[i] = p;
+    }
+    seats_frame();
 }
+void si_extra_pad(int seat, GcPad* p) { *p = g_extra_latch[seat & 3]; }
 static void get_pad(int ch, GcPad* p) {
     int ppc_detclock(void); int perftest_on(void); void perftest_pad(GcPad* p);
     if (perftest_on()) perftest_pad(p);  /* SR_PERFTEST: no controllers (perftest.c) */
