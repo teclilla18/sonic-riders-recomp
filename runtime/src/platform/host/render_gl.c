@@ -149,6 +149,8 @@ static void efb_resize(float k) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glBindTexture(GL_TEXTURE_2D, g_efb_depth);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, w, EFB_H, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, NULL);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);  /* complete, so ambient occlusion can read it */
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     p_glBindFramebuffer(GL_FRAMEBUFFER, g_fbo);
     p_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g_efb_color, 0);
     p_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, g_efb_depth, 0);
@@ -295,6 +297,8 @@ static void gl_setup(void) {
 }
 
 /* ---- textures ---- */
+static uint8_t* g_gltex_mip;  /* 1 = this texture's mipmaps match its pixels (setting aniso) */
+
 static GLuint gl_texture(int id) {
     GxTexture* t = gx_texture_get(id);
     if (!t) return 0;
@@ -303,6 +307,8 @@ static GLuint gl_texture(int id) {
         while (n <= id) n *= 2;
         g_gltex = realloc(g_gltex, n * sizeof *g_gltex);
         g_gltex_gen = realloc(g_gltex_gen, n * sizeof *g_gltex_gen);
+        g_gltex_mip = realloc(g_gltex_mip, n);
+        memset(g_gltex_mip + g_gltex_cap, 0, n - g_gltex_cap);
         memset(g_gltex + g_gltex_cap, 0, (n - g_gltex_cap) * sizeof *g_gltex);
         memset(g_gltex_gen + g_gltex_cap, 0xFF, (n - g_gltex_cap) * sizeof *g_gltex_gen);
         g_gltex_cap = n;
@@ -325,6 +331,7 @@ static GLuint gl_texture(int id) {
             rt_log("[hd-profile] upload frame=%u replacement=%d w=%u h=%u us=%llu", g_presented,
                    t->is_replacement, t->width, t->height, (unsigned long long)((platform_now_ns() - start) / 1000));
         g_gltex_gen[id] = t->gen;
+        g_gltex_mip[id] = 0;  /* new pixels: mipmaps made again when wanted (bind_textures) */
     }
     return g_gltex[id];
 }
@@ -341,7 +348,21 @@ static void bind_textures(const GxCmd* c, const GxUniforms* u) {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrap_mode(mode0 & 3));
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap_mode((mode0 >> 2) & 3));
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, (mode0 >> 4) & 1 ? GL_LINEAR : GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, ((mode0 >> 5) & 7) >= 4 ? GL_LINEAR : GL_NEAREST);
+        /* Sharp distant textures (setting aniso): every smooth-filtered texture of a 3D draw (TexMode0 min filter
+         * linear, or with a mip mode) gets mipmaps made from its full-size picture and anisotropic filtering, so far
+         * track surfaces neither shimmer nor smear. The game's own smaller levels are not decoded (gx_texture.c keeps
+         * level 0 only). Render-target copies and 2D draws (HUD, menus) stay as drawn. */
+        uint32_t minf = (mode0 >> 5) & 7;
+        int mip = g_settings.aniso > 0 && (minf >= 4 || (minf & 3) != 0) && u->xfr[0x26] == 0 &&
+                  !gx_texture_get(c->tex[m])->is_copy;
+        if (mip && !g_gltex_mip[c->tex[m]]) {
+            p_glGenerateMipmap(GL_TEXTURE_2D);
+            g_gltex_mip[c->tex[m]] = 1;
+        }
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
+                        mip ? (minf >= 4 ? GL_LINEAR_MIPMAP_LINEAR : GL_NEAREST_MIPMAP_LINEAR)
+                            : minf >= 4 ? GL_LINEAR : GL_NEAREST);
+        glTexParameterf(GL_TEXTURE_2D, 0x84FE /* GL_TEXTURE_MAX_ANISOTROPY */, mip ? (float)g_settings.aniso : 1.0f);
     }
     p_glActiveTexture(GL_TEXTURE0);
 }
@@ -632,11 +653,12 @@ static const char k_post_blur[] =  /* 9-tap Gaussian in 5 linear fetches */
     "}\n";
 static const char k_post_comp[] =
     "in vec2 v_uv; out vec4 o;\n"
-    "uniform sampler2D u_scene, u_b0, u_b1; uniform float u_bloom; uniform vec4 u_grade;\n"
+    "uniform sampler2D u_scene, u_b0, u_b1, u_ao; uniform float u_bloom, u_aos; uniform vec4 u_grade;\n"
     "void main() {\n"
     "  vec4 s = textureLod(u_scene, v_uv, 0.0);\n"
     "  vec3 b = clamp(u_bloom * (texture(u_b0, v_uv).rgb + texture(u_b1, v_uv).rgb), 0.0, 1.0);\n"
-    "  vec3 c = 1.0 - (1.0 - s.rgb) * (1.0 - b);\n"
+    "  vec3 c = u_aos > 1.5 ? vec3(texture(u_ao, v_uv).r) : s.rgb * mix(1.0, texture(u_ao, v_uv).r, u_aos);\n"
+    "  c = 1.0 - (1.0 - c) * (1.0 - b);\n"
     "  c *= u_grade.x;\n"
     "  c = (c - 0.5) * u_grade.y + 0.5;\n"
     "  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));\n"
@@ -644,12 +666,68 @@ static const char k_post_comp[] =
     "  c *= vec3(1.0 + u_grade.w, 1.0, 1.0 - u_grade.w);\n"
     "  o = vec4(clamp(c, 0.0, 1.0), s.a);\n"
     "}\n";
-enum { PP_BRIGHT, PP_BLUR, PP_COMP, PP_N };
-static GLuint g_pp_prog[PP_N], g_pp_vao, g_scene_tex, g_scene_fbo, g_bl_tex[4], g_bl_fbo[4];
-static int g_scene_w, g_scene_h, g_bl_w[2], g_bl_h[2];
+/* ---- ambient occlusion (PC only; setting ao) ----
+ * Soft shading where surfaces meet (under rails, in corners, around the racers), made from the EFB depth alone, so
+ * it needs no knowledge of the game: depth -> distance with the last 3D draw's projection (XF P4/P5) and depth
+ * viewport (zscale/zoffset, the inverse of gx.vert's gl_Position.z), view position from the P0..P3 projection, the
+ * normal from the nearer of each pair of neighbours (no halos at edges), 12 samples on a spiral in a sphere of
+ * u_rad world units (SAO-style: occlusion = how much of the nearby geometry sits above the surface). Computed at half
+ * resolution, then a depth-aware blur in two directions; multiplied into the 3D picture before bloom and grading. */
+static const char k_post_ao[] =
+    "in vec2 v_uv; out vec4 o; uniform sampler2D u_tex; uniform vec4 u_pj; uniform vec4 u_dz; uniform vec2 u_size;\n"
+    "uniform float u_rad, u_px;\n"
+    "float dist(ivec2 p) {\n"
+    "  float d = texelFetch(u_tex, clamp(p, ivec2(0), ivec2(u_size) - 1), 0).r;\n"
+    "  return abs(u_dz.z / ((d - u_dz.x) * u_dz.y + u_dz.w));\n"
+    "}\n"
+    "vec3 vpos(ivec2 p) {\n"
+    "  float l = dist(p);\n"
+    "  vec2 n = (vec2(p) + 0.5) / u_size * 2.0 - 1.0;\n"
+    "  return vec3((n.x + u_pj.y) / u_pj.x * l, (n.y + u_pj.w) / u_pj.z * l, -l);\n"
+    "}\n"
+    "void main() {\n"
+    "  ivec2 p = ivec2(v_uv * u_size);\n"
+    "  if (texelFetch(u_tex, p, 0).r >= 0.99999) { o = vec4(1.0); return; }\n"
+    "  vec3 c = vpos(p);\n"
+    "  vec3 l = vpos(p - ivec2(1, 0)), r = vpos(p + ivec2(1, 0)), d = vpos(p - ivec2(0, 1)), u = vpos(p + ivec2(0, 1));\n"
+    "  vec3 dx = abs(r.z - c.z) < abs(c.z - l.z) ? r - c : c - l;\n"
+    "  vec3 dy = abs(u.z - c.z) < abs(c.z - d.z) ? u - c : c - d;\n"
+    "  vec3 nrm = normalize(cross(dx, dy));\n"
+    "  if (dot(nrm, -c) < 0.0) nrm = -nrm;\n"
+    "  float rpx = u_rad * u_px / -c.z;\n"
+    "  if (rpx < 1.0) { o = vec4(1.0); return; }\n"
+    "  rpx = min(rpx, 0.12 * u_size.y);\n"
+    "  float a0 = 6.2831853 * fract(52.9829189 * fract(dot(vec2(p), vec2(0.06711056, 0.00583715))));\n"
+    "  float occ = 0.0;\n"
+    "  for (int i = 0; i < 12; i++) {\n"
+    "    float t = (float(i) + 0.5) / 12.0;\n"
+    "    float a = a0 + t * 6.2831853 * 7.0;\n"
+    "    vec3 s = vpos(p + ivec2(vec2(cos(a), sin(a)) * t * rpx));\n"
+    "    vec3 v = s - c;\n"
+    "    float vv = dot(v, v), vn = dot(v, nrm);\n"
+    "    float f = max(u_rad * u_rad - vv, 0.0) / (u_rad * u_rad);\n"
+    "    occ += f * f * f * max((vn - 0.01 * -c.z) * inversesqrt(vv + 0.0001), 0.0);\n"
+    "  }\n"
+    "  o = vec4(vec3(clamp(1.0 - occ * (4.0 / 12.0), 0.0, 1.0)), 1.0);\n"
+    "}\n";
+static const char k_post_aoblur[] =  /* depth-aware 9-tap blur; u_tex = AO, u_dep = EFB depth */
+    "in vec2 v_uv; out vec4 o; uniform sampler2D u_tex, u_dep; uniform vec2 u_dir;\n"
+    "void main() {\n"
+    "  float z0 = texture(u_dep, v_uv).r, s = 0.0, w = 0.0;\n"
+    "  for (int i = -4; i <= 4; i++) {\n"
+    "    vec2 q = v_uv + u_dir * float(i);\n"
+    "    float k = exp(-float(i * i) / 12.0) * exp(-abs(texture(u_dep, q).r - z0) * 4000.0);\n"
+    "    s += texture(u_tex, q).r * k;\n"
+    "    w += k;\n"
+    "  }\n"
+    "  o = vec4(vec3(s / w), 1.0);\n"
+    "}\n";
+enum { PP_BRIGHT, PP_BLUR, PP_COMP, PP_AO, PP_AOBLUR, PP_N };
+static GLuint g_pp_prog[PP_N], g_pp_vao, g_scene_tex, g_scene_fbo, g_bl_tex[4], g_bl_fbo[4], g_ao_tex[2], g_ao_fbo[2];
+static int g_scene_w, g_scene_h, g_bl_w[2], g_bl_h[2], g_ao_w, g_ao_h;
 
 static int post_wanted(void) {
-    return g_settings.bloom > 0 || g_settings.grade_bright != 0 || g_settings.grade_contrast != 100 ||
+    return g_settings.bloom > 0 || g_settings.ao > 0 || g_settings.grade_bright != 0 || g_settings.grade_contrast != 100 ||
            g_settings.grade_sat != 100 || g_settings.grade_warm != 0;
 }
 
@@ -688,10 +766,47 @@ static void pp_pass_prog(GLuint prog, GLuint tex, GLuint fbo, int w, int h) {
     glDrawArrays(GL_TRIANGLES, 0, 3);
 }
 
-static void post_process(void) {
+/* ambient occlusion into g_ao_tex[0] (half size), from the EFB depth and the projection of u (the last 3D draw) */
+static void ao_pass(const GxUniforms* u, int w, int h) {
+    if (g_samples > 1) {  /* the multisampled depth into the EFB depth texture */
+        p_glBindFramebuffer(GL_READ_FRAMEBUFFER, g_ms_fbo);
+        p_glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g_fbo);
+        p_glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+    }
+    float P0 = f32(u->xfr[0x20]), P1 = f32(u->xfr[0x21]), P2 = f32(u->xfr[0x22]), P3 = f32(u->xfr[0x23]);
+    float P4 = f32(u->xfr[0x24]), P5 = f32(u->xfr[0x25]), zs = f32(u->xfr[0x1C]), zo = f32(u->xfr[0x1F]);
+    if (zs == 0.0f || P0 == 0.0f || P2 == 0.0f) return;
+    static int logged;
+    if (!logged++)
+        rt_log("[ao] projection P0 %g P2 %g P4 %g P5 %g, near %g far %g, depth scale %g offset %g", P0, P2, P4, P5,
+               P5 / (P4 - 1.0f), P5 / P4, zs, zo);
+    static float rad = -1.0f;
+    if (rad < 0.0f) rad = getenv("SR_AO_RADIUS") ? (float)atof(getenv("SR_AO_RADIUS")) : 12.0f;
+    GLuint pr = g_pp_prog[PP_AO];
+    p_glUseProgram(pr);
+    p_glUniform4f(p_glGetUniformLocation(pr, "u_pj"), P0, P1, P2, P3);
+    /* distance = |P5 / ((d - zo/F) * F/zs + P4)|, F = 2^24 - 1 */
+    p_glUniform4f(p_glGetUniformLocation(pr, "u_dz"), zo / 16777215.0f, 16777215.0f / zs, P5, P4);
+    p_glUniform2f(p_glGetUniformLocation(pr, "u_size"), (float)w, (float)h);
+    p_glUniform1f(p_glGetUniformLocation(pr, "u_rad"), rad);
+    p_glUniform1f(p_glGetUniformLocation(pr, "u_px"), 0.5f * (float)h * fabsf(P2));  /* pixels per unit at distance 1 */
+    pp_pass_prog(pr, g_efb_depth, g_ao_fbo[0], g_ao_w, g_ao_h);
+    p_glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, g_efb_depth);
+    p_glActiveTexture(GL_TEXTURE0);
+    pr = g_pp_prog[PP_AOBLUR];
+    p_glUseProgram(pr);
+    p_glUniform2f(p_glGetUniformLocation(pr, "u_dir"), 1.0f / (float)g_ao_w, 0.0f);
+    pp_pass_prog(pr, g_ao_tex[0], g_ao_fbo[1], g_ao_w, g_ao_h);
+    p_glUseProgram(pr);
+    p_glUniform2f(p_glGetUniformLocation(pr, "u_dir"), 0.0f, 1.0f / (float)g_ao_h);
+    pp_pass_prog(pr, g_ao_tex[1], g_ao_fbo[0], g_ao_w, g_ao_h);
+}
+
+static void post_process(const GxUniforms* u3d) {
     int w = efb_w(g_efb_k), h = EFB_H;
     if (!g_pp_vao) {
-        static const char* const fs[PP_N] = {k_post_bright, k_post_blur, k_post_comp};
+        static const char* const fs[PP_N] = {k_post_bright, k_post_blur, k_post_comp, k_post_ao, k_post_aoblur};
         for (int i = 0; i < PP_N; i++) {
             g_pp_prog[i] = p_glCreateProgram();
             p_glAttachShader(g_pp_prog[i], compile(GL_VERTEX_SHADER, k_post_vert));
@@ -707,6 +822,11 @@ static void post_process(void) {
         p_glUniform1i(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_scene"), 0);
         p_glUniform1i(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_b0"), 1);
         p_glUniform1i(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_b1"), 2);
+        p_glUniform1i(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_ao"), 3);
+        p_glUseProgram(g_pp_prog[PP_AOBLUR]);
+        p_glUniform1i(p_glGetUniformLocation(g_pp_prog[PP_AOBLUR], "u_dep"), 1);
+        glGenTextures(2, g_ao_tex);
+        p_glGenFramebuffers(2, g_ao_fbo);
         p_glGenVertexArrays(1, &g_pp_vao);
         glGenTextures(1, &g_scene_tex);
         p_glGenFramebuffers(1, &g_scene_fbo);
@@ -720,6 +840,12 @@ static void post_process(void) {
             g_bl_w[l] = w / g_sc / (4 << l), g_bl_h[l] = h / g_sc / (4 << l);
             pp_target(g_bl_tex[2 * l], g_bl_fbo[2 * l], g_bl_w[l], g_bl_h[l], 0);
             pp_target(g_bl_tex[2 * l + 1], g_bl_fbo[2 * l + 1], g_bl_w[l], g_bl_h[l], 0);
+        }
+        g_ao_w = w / 2, g_ao_h = h / 2;
+        for (int k = 0; k < 2; k++) {
+            pp_target(g_ao_tex[k], g_ao_fbo[k], g_ao_w, g_ao_h, 0);
+            glClearColor(1, 1, 1, 1);
+            glClear(GL_COLOR_BUFFER_BIT);
         }
     }
     efb_resolve();
@@ -750,7 +876,14 @@ static void post_process(void) {
             }
         }
     }
+    float aos = (float)g_settings.ao / 100.0f;
+    if (aos > 0.0f && u3d) {
+        ao_pass(u3d, w, h);
+        if (getenv("SR_AO_VIEW")) aos = 2.0f;  /* testing: the shading alone, in grey */
+    }
+    else aos = 0.0f;
     p_glUseProgram(g_pp_prog[PP_COMP]);
+    p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_aos"), aos);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_bloom"), bloom * 0.72f);  /* 100% = the first build's 45% (above was too much) */
     p_glUniform4f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_grade"), exp2f((float)g_settings.grade_bright / 100.0f),
                   (float)g_settings.grade_contrast / 100.0f, (float)g_settings.grade_sat / 100.0f,
@@ -759,6 +892,8 @@ static void post_process(void) {
     glBindTexture(GL_TEXTURE_2D, g_bl_tex[0]);
     p_glActiveTexture(GL_TEXTURE2);
     glBindTexture(GL_TEXTURE_2D, g_bl_tex[2]);
+    p_glActiveTexture(GL_TEXTURE3);
+    glBindTexture(GL_TEXTURE_2D, g_ao_tex[0]);
     p_glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, g_scene_tex);
     p_glBindFramebuffer(GL_FRAMEBUFFER, DRAW_FBO);
@@ -1164,19 +1299,24 @@ static void execute(GxFrame* f) {
     uint32_t draw_no = 0, skip_lo = scanning ? (uint32_t)(scan_k * g_scan_step) : 0, skip_hi = skip_lo + (uint32_t)g_scan_step;
     if (g_same_k >= 0) { scanning = 1; skip_lo = (uint32_t)(g_same_first + g_same_k * g_same_step); skip_hi = skip_lo + (uint32_t)g_same_step; }
     /* bloom / grading (post_process): after the last 3D draw before each picture (XFB copy) */
-    static uint32_t* post_at;
+    static uint32_t *post_at, *post_u;
     static uint32_t post_cap;
     uint32_t npost = 0, ipost = 0;
     if (post_wanted()) {
         int64_t last3d = -1;
-        uint32_t ureg = ~0u;
+        uint32_t ureg = ~0u, last3d_u = 0;
         for (uint32_t i = 0; i < f->ncmds; i++) {
             const GxCmd* c = &f->cmds[i];
             if (c->type == GXC_STATE) ureg = c->a;
-            else if (c->type == GXC_DRAW && ureg < f->nunis && f->unis[ureg].xfr[0x26] == 0) last3d = i;
+            else if (c->type == GXC_DRAW && ureg < f->nunis && f->unis[ureg].xfr[0x26] == 0) last3d = i, last3d_u = ureg;
             else if (c->type == GXC_COPY && c->copy[4]) {
                 if (last3d >= 0) {
-                    if (npost == post_cap) post_at = realloc(post_at, (post_cap = post_cap ? post_cap * 2 : 8) * sizeof *post_at);
+                    if (npost == post_cap) {
+                        post_cap = post_cap ? post_cap * 2 : 8;
+                        post_at = realloc(post_at, post_cap * sizeof *post_at);
+                        post_u = realloc(post_u, post_cap * sizeof *post_u);
+                    }
+                    post_u[npost] = last3d_u;
                     post_at[npost++] = (uint32_t)last3d;
                 }
                 last3d = -1;
@@ -1185,8 +1325,8 @@ static void execute(GxFrame* f) {
     }
     for (uint32_t i = 0; i < f->ncmds; i++) {
         if (ipost < npost && i > post_at[ipost]) {
+            post_process(&f->unis[post_u[ipost]]);
             ipost++;
-            post_process();
             if (cur) apply_state(cur);
         }
         const GxCmd* c = &f->cmds[i];

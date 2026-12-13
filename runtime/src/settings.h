@@ -65,6 +65,9 @@ typedef struct Settings {
     int online_ring_capsules; /* online races: 1 = the 100-ring capsules are on the course (the host's choice) */
     int shoes_fov;      /* field of view in a race on the Running Shoes (Sonic's / Shadow's Shoes), FOV_MIN..FOV_MAX; 120 by
                          * default (user, 2026-12-11: the runners look best wide); other gears use fov */
+    int aniso;          /* PC: sharp distant textures: 0 = original filtering, 2/4/8/16 = mipmaps + that much anisotropic
+                         * filtering (render_gl.c gl_texture / bind_textures) */
+    int ao;             /* PC: ambient occlusion strength in percent, 0 (off)..100 (render_gl.c post_process) */
 } Settings;
 
 enum { FR_60, FR_AUTO, FR_30, FR_MODES };
