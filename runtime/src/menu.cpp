@@ -63,6 +63,8 @@ const char* ios_bundle_id(void); /* ios_scene.m */
 #define PIC_GRADE 1
 #define PIC_CHARLIGHT 1
 #define PIC_WINDOW 1
+#define PIC_TEXFILTER 1  /* render_gl.c bind_textures: mipmaps + anisotropic filtering (setting aniso) */
+#define PIC_AO 1         /* render_gl.c ao_pass (setting ao) */
 #endif
 #if defined(__SWITCH__)
 #define PIC_RES_RADIO 1  /* 1x / 1.5x / 2x (the EFB is allocated at 2x) */
@@ -621,6 +623,28 @@ void tab_display() {
     slider("##sharp", &g_settings.sharpness, 0, 100, g_settings.sharpness ? "%d%%" : "Off",
            "Sharpens the final picture (FSR 1 RCAS). When the screen is bigger than the resolution above, FSR also "
            "does the upscaling (EASU) instead of a plain stretch. Off = the picture as before.");
+#endif
+#ifdef PIC_TEXFILTER
+    heading("Distant textures");
+    {
+        struct Mode { const char* name; int v; const char* tip; };
+        static const Mode modes[] = {
+            {"Original##aniso", 0, "Textures filtered as on the GameCube: far track surfaces shimmer while you move."},
+            {"Sharp (8x)##aniso", 8, "Far textures stay steady and sharp, even at steep angles (mipmaps + 8x anisotropic filtering)."},
+            {"Sharpest (16x)##aniso", 16, "The same at 16x: the sharpest road and walls far ahead. Costs very little."},
+        };
+        for (const Mode& md : modes)
+            if (radio(md.name, g_settings.aniso == md.v, md.tip)) {
+                g_settings.aniso = md.v;
+                settings_apply();
+            }
+    }
+#endif
+#ifdef PIC_AO
+    heading("Contact shading (ambient occlusion)");
+    slider("##ao", &g_settings.ao, 0, 100, g_settings.ao ? "%d%%" : "Off",
+           "Soft shadows where things meet: under your racer, along rails and walls, in corners. Makes the 3D look less "
+           "flat. The HUD is not shaded.");
 #endif
 #ifdef PIC_BLOOM
     heading("Glow (bloom)");
