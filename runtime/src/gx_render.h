@@ -105,6 +105,7 @@ typedef struct GxFrame {
     int* retired; uint32_t nretired, cap_retired;  /* texture ids to free after this frame */
     float wide_k;                                  /* EFB width factor of this frame (settings_wide_k) */
     int in_race;                                   /* the game is in a race (PC bloom: races only) */
+    float speed_blur;                              /* PC speed blur amount 0..~1.4 this frame (0 = none) */
 } GxFrame;
 
 /* backend (render_gl.c / render_deko.c) */

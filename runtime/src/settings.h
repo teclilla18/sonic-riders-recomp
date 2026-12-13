@@ -68,6 +68,7 @@ typedef struct Settings {
     int aniso;          /* PC: sharp distant textures: 0 = original filtering, 2/4/8/16 = mipmaps + that much anisotropic
                          * filtering (render_gl.c gl_texture / bind_textures) */
     int ao;             /* PC: ambient occlusion strength in percent, 0 (off)..100 (render_gl.c post_process) */
+    int speed_blur;     /* PC: speed motion blur strength in percent, 0 (off)..100 (render_gl.c post_process) */
 } Settings;
 
 enum { FR_60, FR_AUTO, FR_30, FR_MODES };
@@ -114,6 +115,7 @@ int settings_ring_cap(void);  /* the cap in effect: 999 or 100 */
 /* Hold to boost from a recording or the online host (0 / 1): game state, kept for this run */
 void settings_fix_boost_hold(int on);
 int settings_boost_hold(void);  /* in effect: 1 = on */
+int boost_hold_view_speed(float* kmh, int* boosting);  /* boost_hold.c: the followed racer's speed, 0 = none */
 float boost_hold_fov(void);     /* boost_hold.c: this frame's extra field of view (1 = none), once per frame */
 double boost_hold_audio(void);  /* boost_hold.c: the same effect's strength 0..1 for the sound (audio_out.c) */
 int settings_auto_spin(void);   /* in effect (needs Riders Rebuilt): 1 = on */

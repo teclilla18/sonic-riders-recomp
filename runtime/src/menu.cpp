@@ -646,6 +646,12 @@ void tab_display() {
            "Soft shadows where things meet: under your racer, along rails and walls, in corners. Makes the 3D look less "
            "flat. The HUD is not shaded.");
 #endif
+#ifdef PIC_AO
+    heading("Speed blur");
+    slider("##speedblur", &g_settings.speed_blur, 0, 100, g_settings.speed_blur ? "%d%%" : "Off",
+           "The edges of the picture streak past when you go fast (from 120 km/h) and more while boosting. Your racer, "
+           "the road ahead and the HUD stay sharp. Off in split screen.");
+#endif
 #ifdef PIC_BLOOM
     heading("Glow (bloom)");
     slider("##bloom", &g_settings.bloom, 0, 100, g_settings.bloom ? "%d%%" : "Off",

@@ -143,6 +143,27 @@ static void fov_release(int i) {  /* the held boost ended: back at once */
     if (g_fov_owner == i) g_fov_owner = -1;
 }
 
+/* Speed blur (PC picture option, render_gl.c): the racer this screen follows, when there is one full-screen view:
+ * online this machine's racer, offline the only human racer (split screen: none). Out: km/h and whether it boosts.
+ * Reads only; picture only. */
+int netplay_view_player(void);
+int boost_hold_view_speed(float* kmh, int* boosting) {
+    uint32_t racer = 0;
+    int v = netplay_view_player();
+    if (v >= 0 && v < 8) racer = GAME_PLAYERS + (uint32_t)v * GAME_PLAYER_SIZE;
+    else
+        for (int j = 0; j < 8; j++) {
+            uint32_t r = GAME_PLAYERS + (uint32_t)j * GAME_PLAYER_SIZE;
+            if (!human(r)) continue;
+            if (racer) return 0;  /* split screen */
+            racer = r;
+        }
+    if (!racer) return 0;
+    *kmh = (float)(ldf32(racer + R_SPEED) * 216.0);
+    *boosting = (ld32(racer + R_STATE) & STATE_BOOST) != 0;
+    return 1;
+}
+
 float boost_hold_fov(void) {
     g_fov_frame++;
     if (g_fov_owner >= 0 && g_fov_frame - g_fov_tick > 4) g_fov_owner = -1;  /* no ticks (race over, paused) */

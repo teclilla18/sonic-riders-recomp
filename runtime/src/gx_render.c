@@ -168,6 +168,20 @@ static GxFrame* frame(void) {
         static unsigned bloom_menu_frames;
         bloom_menu_frames = ld32(GAME_MENU_FLAG) ? bloom_menu_frames + 1 : 0;
         g_frame->in_race = GAME_MODE() == GAME_TOP_MODE_RACE && bloom_menu_frames < 8;
+        /* speed blur (PC): from 120 km/h up to full at 270, a step more while boosting; eased so a boost starts
+         * and ends smoothly (about 0.2 s) */
+        {
+            static float blur_now;
+            float kmh = 0.0f, target = 0.0f;
+            int boosting = 0;
+            if (g_settings.speed_blur > 0 && g_frame->in_race && boost_hold_view_speed(&kmh, &boosting)) {
+                target = (kmh - 120.0f) / 150.0f;
+                target = target < 0.0f ? 0.0f : target > 1.0f ? 1.0f : target;
+                if (boosting) target += 0.4f;
+            }
+            blur_now += (target - blur_now) * 0.15f;
+            g_frame->speed_blur = blur_now < 0.005f ? 0.0f : blur_now;
+        }
         /* the HUD goes to the edges whenever the picture is wide: Fit to screen, or an online session or recording
          * whose (host's) camera is wide on a machine set to 4:3 (the joiner's HUD stayed in the middle, 2026-11-14) */
         int fit = g_settings.screen == SCREEN_FIT || (settings_wide_k_fixed() && k > 1.0f);

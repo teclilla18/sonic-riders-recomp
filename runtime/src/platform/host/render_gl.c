@@ -653,9 +653,22 @@ static const char k_post_blur[] =  /* 9-tap Gaussian in 5 linear fetches */
     "}\n";
 static const char k_post_comp[] =
     "in vec2 v_uv; out vec4 o;\n"
-    "uniform sampler2D u_scene, u_b0, u_b1, u_ao; uniform float u_bloom, u_aos; uniform vec4 u_grade;\n"
+    "uniform sampler2D u_scene, u_b0, u_b1, u_ao; uniform float u_bloom, u_aos, u_sb; uniform vec4 u_grade;\n"
     "void main() {\n"
     "  vec4 s = textureLod(u_scene, v_uv, 0.0);\n"
+    /* speed blur: the 3D picture streaks away from the point ahead of the racer (u_sb = strength); nothing in the
+     * middle, growing towards the edges, so the racer stays sharp */
+    "  if (u_sb > 0.0) {\n"
+    "    vec2 d = v_uv - vec2(0.5, 0.56);\n"
+    "    float r = length(d * vec2(1.3, 1.0));\n"
+    "    float k = u_sb * smoothstep(0.12, 0.55, r) * 0.11;\n"
+    "    if (k > 0.0005) {\n"
+    "      vec3 acc = s.rgb;\n"
+    "      float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));\n"
+    "      for (int i = 1; i < 12; i++) acc += textureLod(u_scene, v_uv - d * k * ((float(i) + j) / 12.0), 0.0).rgb;\n"
+    "      s.rgb = acc / 12.0;\n"
+    "    }\n"
+    "  }\n"
     "  vec3 b = clamp(u_bloom * (texture(u_b0, v_uv).rgb + texture(u_b1, v_uv).rgb), 0.0, 1.0);\n"
     "  vec3 c = u_aos > 1.5 ? vec3(texture(u_ao, v_uv).r) : s.rgb * mix(1.0, texture(u_ao, v_uv).r, u_aos);\n"
     "  c = 1.0 - (1.0 - c) * (1.0 - b);\n"
@@ -726,8 +739,10 @@ enum { PP_BRIGHT, PP_BLUR, PP_COMP, PP_AO, PP_AOBLUR, PP_N };
 static GLuint g_pp_prog[PP_N], g_pp_vao, g_scene_tex, g_scene_fbo, g_bl_tex[4], g_bl_fbo[4], g_ao_tex[2], g_ao_fbo[2];
 static int g_scene_w, g_scene_h, g_bl_w[2], g_bl_h[2], g_ao_w, g_ao_h;
 
+static float g_post_sb;  /* this frame's speed blur amount (GxFrame speed_blur) */
+
 static int post_wanted(void) {
-    return g_settings.bloom > 0 || g_settings.ao > 0 || g_settings.grade_bright != 0 || g_settings.grade_contrast != 100 ||
+    return g_settings.bloom > 0 || g_settings.ao > 0 || g_settings.speed_blur > 0 || g_settings.grade_bright != 0 || g_settings.grade_contrast != 100 ||
            g_settings.grade_sat != 100 || g_settings.grade_warm != 0;
 }
 
@@ -884,6 +899,7 @@ static void post_process(const GxUniforms* u3d) {
     else aos = 0.0f;
     p_glUseProgram(g_pp_prog[PP_COMP]);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_aos"), aos);
+    p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_sb"), g_post_sb * (float)g_settings.speed_blur / 100.0f);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_bloom"), bloom * 0.72f);  /* 100% = the first build's 45% (above was too much) */
     p_glUniform4f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_grade"), exp2f((float)g_settings.grade_bright / 100.0f),
                   (float)g_settings.grade_contrast / 100.0f, (float)g_settings.grade_sat / 100.0f,
@@ -1201,6 +1217,7 @@ static GxFrame* g_up_frame;  /* whose vertices and indices the buffers hold (in-
 static void execute(GxFrame* f) {
     g_wide_k = f->wide_k >= 1.0f ? f->wide_k : 1.0f;
     g_in_race = f->in_race;
+    g_post_sb = f->speed_blur;
     {   /* SR_SCALE_AT=<frame>:<scale>[:<msaa>]: change them at that presented frame, as the F1 menu does (tests) */
         static int at = -1, sc, ms;
         if (at == -1) {
