@@ -25,6 +25,10 @@ build.ninja holds one target at a time: configure, then ninja. From Git Bash use
 - Find a game variable: dumps at known steps (`SR_RAMDUMPAT`), keep words equal within each group and different
   between groups (e.g. menus vs races). Det-route steps (`SR_PERFTEST=1 SR_DETCLOCK=1 SR_FRAMERATE=0`): intro ~1500,
   title ~2900, 1P demo race 3304-7183 (e.g. 5300), title 8000, 2P demo race from 9013 (e.g. 10500).
+- **Test races: the game's AI drives player 1 (user rule, 2026-12-13, every session and agent).** After the race
+  starts set racer 1's CPU flag (GAME_PLAYERS 0x81A0D740 + 0xBC):
+  `SR_POKEAT=...,5470:81A0D7FC:01,5600:81A0D7FC:01,5900:81A0D7FC:01`. The racer then gets around the whole track. Use it
+  in both runs of an on/off comparison; ask before using it in online tests (it changes what the peers compare).
 - PC menu route from an empty card (`SR_CARD=<new file>`): START at 300/600/900/1200, A every 250 from 1500 to 6500
   → Player Entry; then START + A at 6800/7100/... → Free Race at Metal City (mode 8 from step ~6825).
 - Full race to the results screen and back (2026-11-11, bloom check): the menu route above, START 6800, A at

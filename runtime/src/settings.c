@@ -198,6 +198,7 @@ void settings_load(void) {
             else if (!strcmp(line, "remaster") && v >= 0 && v <= 100) g_settings.remaster = v;
             else if (!strcmp(line, "haze") && v >= 0 && v <= 100) g_settings.haze = v;
             else if (!strcmp(line, "far_blur") && v >= 0 && v <= 100) g_settings.far_blur = v;
+            else if (!strcmp(line, "wet") && v >= 0 && v <= 100) g_settings.wet = v;
             else if (!strcmp(line, "char_light")) g_settings.char_light = v != 0;
             else if (!strcmp(line, "pc_fps") && settings_pc_fps_valid(v)) g_settings.pc_fps = v;
             else if (!strcmp(line, "pad_background")) g_settings.pad_background = v != 0;
@@ -260,6 +261,8 @@ void settings_load(void) {
     if (sp && atoi(sp) >= 0 && atoi(sp) <= 3) g_settings.sun_pos = atoi(sp);
     const char* rl = getenv("SR_REMASTER");  /* testing: remaster,haze,far blur (0-100 each) */
     if (rl) sscanf(rl, "%d,%d,%d", &g_settings.remaster, &g_settings.haze, &g_settings.far_blur);
+    const char* wt = getenv("SR_WET");  /* testing: wet streets 0-100 */
+    if (wt && atoi(wt) >= 0 && atoi(wt) <= 100) g_settings.wet = atoi(wt);
     const char* gr = getenv("SR_GRADE");
     if (gr && *gr)
         sscanf(gr, "%d,%d,%d,%d", &g_settings.grade_bright, &g_settings.grade_contrast, &g_settings.grade_sat,
@@ -414,8 +417,8 @@ static void save_file(void) {
     fprintf(f, "shoes_auto_accel2=%d\n", g_settings.shoes_auto_accel);
     fprintf(f, "aniso=%d\nao=%d\nspeed_blur=%d\nsun_rays=%d\nsun_shadows=%d\n", g_settings.aniso, g_settings.ao,
             g_settings.speed_blur, g_settings.sun_rays, g_settings.sun_shadows);
-    fprintf(f, "sun_pos=%d\nremaster=%d\nhaze=%d\nfar_blur=%d\n", g_settings.sun_pos, g_settings.remaster, g_settings.haze,
-            g_settings.far_blur);
+    fprintf(f, "sun_pos=%d\nremaster=%d\nhaze=%d\nfar_blur=%d\nwet=%d\n", g_settings.sun_pos, g_settings.remaster,
+            g_settings.haze, g_settings.far_blur, g_settings.wet);
     fprintf(f, "shoes_plain_drift=%d\n", g_settings.shoes_plain_drift);
     fprintf(f, "vol_master=%d\nvol_music=%d\nvol_effects=%d\nvol_voices=%d\nvol_boost=%d\nboost_sound=%d\n", g_settings.vol_master,
             g_settings.vol_music, g_settings.vol_effects, g_settings.vol_voices, g_settings.vol_boost, g_settings.boost_sound);

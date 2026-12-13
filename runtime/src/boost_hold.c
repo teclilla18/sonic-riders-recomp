@@ -158,6 +158,7 @@ int boost_hold_view_speed(float* kmh, int* boosting) {
             if (racer) return 0;  /* split screen */
             racer = r;
         }
+    if (!racer && v < 0) racer = GAME_PLAYERS;  /* no human racer (a test run with the AI driving player 1): racer 1 */
     if (!racer) return 0;
     *kmh = (float)(ldf32(racer + R_SPEED) * 216.0);
     *boosting = (ld32(racer + R_STATE) & STATE_BOOST) != 0;
