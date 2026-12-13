@@ -172,6 +172,12 @@ static GxFrame* frame(void) {
         bloom_menu_frames = ld32(GAME_MENU_FLAG) ? bloom_menu_frames + 1 : 0;
         g_frame->picture_tick = (unsigned)g_frames;
         g_frame->stage = ld8(0x81A16CABu);  /* stage number, also used by time_trial.c */
+#ifdef _WIN32
+        g_frame->sky_view = (g_frame->stage == 9 || g_frame->stage == 1) && ld32(GAME_HUMAN_COUNT) == 1;
+        if (g_frame->sky_view)
+            for (unsigned j = 0; j < 9; j++)
+                g_frame->sky_basis[j] = u32_as_f32(ld32(0x81A0583Cu + (j / 3 * 4 + j % 3) * 4));
+#endif
         g_frame->in_race = GAME_MODE() == GAME_TOP_MODE_RACE && bloom_menu_frames < 8;
         /* speed blur (PC): from 120 km/h up to full at 270, a step more while boosting; eased so a boost starts
          * and ends smoothly (about 0.2 s) */

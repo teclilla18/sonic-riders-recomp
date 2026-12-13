@@ -10,6 +10,10 @@
 
 ## PC picture options branch (claude/visual-pack-taa-wip, unmerged)
 
+- Windows single-camera city skies, distance clarity, reflection history and an optional DXGI presenter.
+  See [setup and limits](docs/notes/remaster-look.md). Active test output was SDR at 60 Hz.
+  Physical HDR brightness, high refresh and input-to-display latency remain unverified.
+
 - Start with Balanced for racing. F1 > Picture now includes six presets, comparison, automatic quality,
   GPU timing, course exposure and offline photo mode. Windows has a higher-density menu and prioritises
   visible HD textures. See the benchmark in [PC picture options](docs/notes/remaster-look.md).

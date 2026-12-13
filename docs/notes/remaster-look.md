@@ -4,6 +4,51 @@ Open `F1 > Picture`. These effects are opt-in. This branch (`claude/visual-pack-
 The optional Vulkan module runs on Windows. The ordinary OpenGL build needs no extra SDKs.
 The tests below cover scripted offline play.
 
+## Metal City and Night Chase skies on Windows
+
+Download the **4K HDR** versions of [Sunflowers (Pure Sky)](https://polyhaven.com/a/sunflowers_puresky)
+and [Rogland Clear Night](https://polyhaven.com/a/rogland_clear_night) from Poly Haven (CC0).
+Keep the files outside the checkout, under `%LOCALAPPDATA%/RidersRebuilt/Graphics/Skies`. The renderer
+looks for `sunflowers_puresky_4k.hdr` on Metal City (01) and `rogland_clear_night_4k.hdr` on Night
+Chase (09). Only the upper sky is used from Rogland. The Milky Way has a blue and violet tint.
+If Rogland is absent, the renderer tries [Qwantani Night](https://polyhaven.com/a/qwantani_night_puresky)
+as `qwantani_night_puresky_4k.hdr`. Each track works independently. Restart after changing files.
+
+Use **F1 > Picture > City skies** for a single camera. Zero and Original restore the game sky.
+The optional playtest launcher sets `SR_CITY_SKIES=1` for first use. A saved slider value takes priority.
+Both skies follow camera rotation, including photo mode. Track depth keeps buildings and bridges in
+front. Thin edges and effects drawn without depth can still show seams. These are backgrounds only.
+The original game lighting, shadows and screen-space reflections still use the game scene.
+
+**Distance clarity** reduces far and speed blur in the distance and restores contrast on details.
+Balanced selects 70%. Wet streets uses the previous reflection where the current frame has coverage
+and colours agree. It compares the same screen position with the position predicted by motion vectors.
+Missing off-screen surfaces and uncovered silhouettes remain limitations of screen-space tracing.
+
+## Experimental Windows display options
+
+The game can still use OpenGL without the module. To build the optional presenter, use an x64 Visual
+Studio developer shell with the Windows SDK. Omit `-Nvapi` to build without NVIDIA driver pacing.
+
+```powershell
+./tools/build_pc_display.ps1 -Nvapi C:/SDK/nvapi
+cl /EHsc /std:c++17 tools/pc_display_probe.cpp /Fo:build/ /Fe:build/pc_display_probe.exe dxgi.lib user32.lib
+./build/pc_display_probe.exe
+```
+
+The script puts `rr_display.dll` in the same local Graphics folder as `rr_graphics.dll`. Keep the SDK,
+libraries and DLLs outside Git. **F1 > Frame rate** shows whether each option is active. Both start off.
+The module needs a compatible GL and D3D11 adapter with WGL_NV_DX_interop2. It shares the final image
+with a DXGI flip swap chain. Unavailable modes fall back to SDR or the ordinary GL presenter.
+
+- **HDR output** checks the Windows HDR state for the window's display. It expands bright coloured
+  lights from the finished SDR image to FP16 scRGB. Paper white sets the neutral brightness. Detail
+  already clipped in SDR cannot be recovered. Screenshots still contain the SDR image.
+- **NVIDIA Reflex (experimental)** requests NVAPI driver sleep before host input, with input, submission
+  and present markers. Guest simulation runs independently. Driver status cannot prove physical latency.
+- The read-only probe lists active displays and measures vertical blanks. A selected FPS cap, a Windows
+  inventory entry or a minimized benchmark cannot prove the frame rate actually seen on a panel.
+
 ## Choosing a PC profile
 
 Start with **Balanced 60 FPS** for racing. It keeps your colour grade and wet streets, limits blur,

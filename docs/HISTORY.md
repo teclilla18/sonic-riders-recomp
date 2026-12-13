@@ -3337,3 +3337,19 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
 - [confirmed] The Windows build switches between six presets, restores the original picture controls and keeps a separate edited comparison. The GPU controller reduces expensive lighting first and can lower the input of a 3x reconstruction pass. The Windows overlay renders at twice its logical resolution.
 - [confirmed] Night Chase, 3440 x 1440 and 110% field of view. The preset sequence, a forced low input, automatic shading, photo capture and course exposure matched the corresponding controls at all 8,130 numbered game steps per run. The separate HD texture run matched 6,350 steps. An offline two-scene demo benchmark reported 59.9 game FPS in each scene and suggested Balanced.
 - [uncertain] The adaptive policy needs longer recovery tests on slower GPUs. A minimised run cannot validate physical input latency, VRR or high-refresh display behaviour. The renderer still presents SDR. [Controls and test method](notes/remaster-look.md).
+
+## 2026-12-13 — PC picture branch, city skies and display tests
+
+- [confirmed] Windows single-view Metal City and Night Chase can load optional Poly Haven 4K panoramas. The first
+  Metal City version double-mapped daylight and turned the sky white. Compositing the mapped sky after
+  remaster lighting reduced near-white pixels in the 410 by 67 sky sample at (940,78) from 96% to 0%
+  at frame 7001. Zero, half and full strength matched all 8,130 RAM checks at 3440 by 1440.
+- [confirmed] Adjusting wet-road depth samples alone increased temporal fluctuation. Selecting and bounding history
+  in the existing filter brought mean absolute luma change in the reflection-only crop (1610,1045,
+  200 by 78) from 3.06 to 2.25 over frames 7596–7609, compared with 2.36 before both changes.
+  The same sequence gave distant sign edge scores 14.68, 17.00 and 19.05 at 0/50/100% clarity.
+  Motion and shimmer both contribute to frame differences. All checks matched the original profile.
+- [confirmed] Optional DXGI path tested minimized on Windows. SDR output matched GL RGB exactly at frames 5451
+  and 7601. NVAPI reported low latency and sleep active. Hidden FP16 probe reached an encoded 600 nits
+  with paper white 160. The active SDR output measured 60 Hz. [uncertain] Physical HDR, input latency, VRR
+  and 180 Hz still need on-display measurement. See [PC picture options](notes/remaster-look.md).

@@ -50,9 +50,11 @@ int main(void) {
     test_budget();
     assert(settings_pc_fps_valid(117) && settings_pc_fps_valid(360));
     assert(!settings_pc_fps_valid(59) && !settings_pc_fps_valid(361));
-    g_settings = (Settings){.pc_scale=3, .taa=3, .pc_lights=66, .pc_adapt=2};
+    g_settings = (Settings){.pc_scale=3, .taa=3, .pc_lights=66, .pc_adapt=2, .pc_sky=85, .pc_clarity=44};
     for (int i = 1; i < PC_PRESETS; i++) {
         settings_pc_preset(i);
+        if (i == PC_ORIGINAL) assert(!g_settings.pc_sky && !g_settings.pc_clarity);
+        if (i == PC_BALANCED) assert(g_settings.pc_clarity == 70);
         assert(g_settings.pc_scale >= 1 && g_settings.pc_scale <= 4);
         g_settings.track_light[9] = 22;
     }
@@ -62,6 +64,7 @@ int main(void) {
     settings_pc_compare();
     assert(!settings_pc_comparing() && g_settings.pc_effects == 49);
     settings_pc_preset(PC_CUSTOM);
+    assert(g_settings.pc_sky == 85 && g_settings.pc_clarity == 44);
     assert(g_settings.pc_lights == 66 && g_settings.pc_adapt == 2 && g_settings.track_light[9] == 22);
     g_settings = (Settings){.pc_fps=180, .framerate=FR_60, .pc_scale=4, .msaa=4, .taa=3, .sharpness=75,
                             .speed_blur=90, .far_blur=75, .lens=63, .gi=65, .ao=67, .rt_ao=55,

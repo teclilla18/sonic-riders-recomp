@@ -28,12 +28,33 @@
 
 #include "runtime.h"
 
+#ifdef _WIN32
+#define STBI_ONLY_HDR
+#endif
 #define STBI_ONLY_PNG
 #define STBI_ONLY_JPEG  /* embedded boost aura emission (every platform) */
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ASSERT(x) ((void)0)
 #include "third_party/stb_image.h"
+#ifdef _WIN32
+float* sky_read(const char* path, int* width, int* height) {
+    SDL_RWops* file = SDL_RWFromFile(path, "rb");
+    if (!file) return NULL;
+    Sint64 len = SDL_RWsize(file);
+    if (len <= 0 || len > 64 * 1024 * 1024) { SDL_RWclose(file); return NULL; }
+    unsigned char* bytes = malloc((size_t)len);
+    float* pixels = NULL;
+    int channels;
+    if (bytes && SDL_RWread(file,bytes,1,(size_t)len) == (size_t)len &&
+        stbi_is_hdr_from_memory(bytes,(int)len) &&
+        stbi_info_from_memory(bytes,(int)len,width,height,&channels) && *width==4096 && *height==2048)
+        pixels=stbi_loadf_from_memory(bytes,(int)len,width,height,&channels,3);
+    SDL_RWclose(file);
+    free(bytes);
+    return pixels;
+}
+#endif
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #define STBIW_ASSERT(x) ((void)0)
 #include "third_party/stb_image_write.h"

@@ -88,6 +88,9 @@ typedef struct Settings {
     int pc_adapt;       /* 0 fixed, 1 trim expensive shading, 2 also allow lower race scale */
     int pc_sync;        /* 0 automatic, 1 force sync, 2 use driver / VRR (no swap interval) */
     int pc_low_queue;   /* limit queued GPU work */
+    int pc_hdr, pc_white, pc_reflex; /* optional Windows display module */
+    int pc_sky;         /* tracks 01/09 local panorama mix */
+    int pc_clarity;     /* preserve distant detail at speed */
     int pc_effects;     /* speed streaks and wet road ripples */
     int pc_lights;      /* reflected light on riders */
     int track_light[256]; /* exposure offset for each stage ID */

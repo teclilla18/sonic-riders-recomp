@@ -59,7 +59,7 @@ static struct { int *value; int previous, edited; } controls[] = {
         FIELD(sun_shadows), FIELD(rt_shadows), FIELD(sun_rays), FIELD(remaster), FIELD(haze),
         FIELD(wet), FIELD(neon), FIELD(neon_auto), FIELD(bloom), FIELD(rain), FIELD(auto_exposure),
         FIELD(char_light), FIELD(grade_bright), FIELD(grade_warm), FIELD(grade_sat), FIELD(grade_contrast),
-        FIELD(aniso), FIELD(pc_adapt), FIELD(pc_lights), FIELD(pc_effects)
+        FIELD(aniso), FIELD(pc_adapt), FIELD(pc_lights), FIELD(pc_effects), FIELD(pc_clarity), FIELD(pc_sky)
     };
 #undef FIELD
 static int saved, showing_before;
@@ -88,6 +88,8 @@ void settings_pc_preset(int preset) {
     s->pc_fps = 0;
     s->framerate = FR_AUTO;
     s->msaa = 1;
+    if (preset == PC_ORIGINAL) s->pc_sky = 0;
+    s->pc_clarity = preset == PC_BALANCED ? 70 : (preset == PC_HIGH || preset == PC_ULTRA) ? 60 : 0;
     if (preset == PC_BALANCED) {
         if (s->pc_scale > 3) s->pc_scale = 3;
         if (s->pc_scale >= 3 && s->taa < 2) s->taa = 2;
@@ -249,6 +251,11 @@ int settings_handheld_pc(void) {
 }
 
 void settings_load(void) {
+#ifdef _WIN32
+    /* Local playtest launcher default. Explicit saved values, including zero, win. */
+    const char* skies = getenv("SR_CITY_SKIES");
+    if (skies && !strcmp(skies, "1")) g_settings.pc_sky = 100;
+#endif
     FILE* f = fopen(platform_settings_path(), "r");
     if (f) {
         char line[128];
@@ -304,6 +311,11 @@ void settings_load(void) {
             else if (!strcmp(line, "rt_ao") && v >= 0 && v <= 100) g_settings.rt_ao = v;
             else if (!strcmp(line, "taa")) g_settings.taa = v >= 0 && v <= 4 ? v : 0;
             else if (!strcmp(line, "char_light")) g_settings.char_light = v < 0 ? 0 : v > 2 ? 2 : v;  /* 2 = Modern (PC) */
+            else if (!strcmp(line, "pc_hdr")) g_settings.pc_hdr = v == 1;
+            else if (!strcmp(line, "pc_white") && v >= 80 && v <= 350) g_settings.pc_white = v;
+            else if (!strcmp(line, "pc_reflex")) g_settings.pc_reflex = v == 1;
+            else if (!strcmp(line, "pc_sky") && v >= 0 && v <= 100) g_settings.pc_sky = v;
+            else if (!strcmp(line, "pc_clarity") && v >= 0 && v <= 100) g_settings.pc_clarity = v;
             else if (!strcmp(line, "pc_effects") && v >= 0 && v <= 100) g_settings.pc_effects = v;
             else if (!strcmp(line, "pc_lights") && v >= 0 && v <= 100) g_settings.pc_lights = v;
             else if (!strncmp(line, "track_light_", 12) && v >= -50 && v <= 50) {
@@ -554,6 +566,9 @@ static void save_file(void) {
             g_settings.haze, g_settings.far_blur, g_settings.wet, g_settings.neon);
     fprintf(f, "neon_all=%d\nlens=%d\nrain=%d\ngi=%d\nauto_exposure=%d\n", !g_settings.neon_auto, g_settings.lens,
             g_settings.rain, g_settings.gi, g_settings.auto_exposure);
+    fprintf(f, "pc_hdr=%d\npc_white=%d\npc_reflex=%d\n", g_settings.pc_hdr, g_settings.pc_white, g_settings.pc_reflex);
+    fprintf(f, "pc_sky=%d\n", g_settings.pc_sky);
+    fprintf(f, "pc_clarity=%d\n", g_settings.pc_clarity);
     fprintf(f, "pc_effects=%d\n", g_settings.pc_effects);
     fprintf(f, "pc_lights=%d\n", g_settings.pc_lights);
     for (int i = 0; i < 256; ++i)

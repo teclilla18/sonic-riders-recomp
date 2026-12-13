@@ -45,6 +45,7 @@ static inline void pc_budget_sample(PcBudget* b, float ms, int limit) {
 typedef struct {
     float gpu_ms;
     int level, scale, output, targets_mb, recommendation, samples, track, race;
+    int display, peak;
     char gpu[96];
 } PcPictureInfo;
 

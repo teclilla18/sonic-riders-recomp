@@ -731,6 +731,81 @@ static void draw_overlay(int ww, int wh) {
 static int fsr_present(int sx, int sy, int sw, int sh, int dx, int dy, int dw, int dh);
 
 /* EFB copy target formats (BP 0x52 bits 4-6, bit 3 the high bit) without alpha: RGB565 */
+static int g_vsync_ok, g_vsync_cur = -1;  /* vsync allowed (not a test run); as set now */
+#ifdef _WIN32
+#include "pc_display.h"
+static RrDisplay g_display;
+static RrDisplayRun g_display_run;
+static int g_display_choice = -1;
+static GLuint g_display_fbo;
+
+static void display_begin(void) {
+    static int test = -1;
+    if (test < 0) {
+        test = 0;
+        if (getenv("SR_MINIMIZED")) {
+            if (getenv("SR_HDR_PROBE")) test |= RR_HDR_PROBE;
+            if (getenv("SR_DISPLAY_CHECK")) test |= RR_DISPLAY_CHECK;
+        }
+    }
+    int wanted = (g_settings.pc_hdr ? RR_HDR : 0) | (g_settings.pc_reflex ? RR_REFLEX : 0) | test;
+    if (wanted != g_display_choice) {
+        if (g_display.active) g_display_run(&g_display,RR_DISPLAY_CLOSE);
+        g_display_choice = wanted;
+        g_picture.display = 0;
+        if (!wanted) return;
+        if (!g_display_run) {
+            char path[1024];
+            const char* base = SDL_getenv("LOCALAPPDATA");
+            if (!base || SDL_snprintf(path,sizeof path,"%s/RidersRebuilt/Graphics/rr_display.dll",base) >= (int)sizeof path) return;
+            void* mod = SDL_LoadObject(path);
+            if (mod) g_display_run = (RrDisplayRun)SDL_LoadFunction(mod,"rr_display");
+            if (!g_display_run) {
+                if (mod) SDL_UnloadObject(mod);
+                rt_log("[display] optional rr_display.dll unavailable");
+                return;
+            }
+        }
+        g_display = (RrDisplay){.size=sizeof(RrDisplay),.requested=(unsigned)wanted,.log=rt_log};
+        SDL_GetWindowSize(g_win,&g_display.width,&g_display.height);
+        if (!g_display_run(&g_display,RR_DISPLAY_OPEN)) return;
+        g_picture.display = (int)g_display.active;
+        g_picture.peak = (int)g_display.peak;
+    }
+    if (g_display.active) {
+        int rc = g_display_run(&g_display,RR_DISPLAY_INPUT);
+        if (rc < 0) g_display_choice = -1;
+        if (rc <= 0) g_picture.display = 0;
+    }
+}
+
+static int display_present(int w,int h) {
+    if (!g_display.active) return 0;
+    g_display.width = w;
+    g_display.height = h;
+    g_display.vsync = g_vsync_cur == 1;
+    g_display.paper_white = g_settings.pc_white ? g_settings.pc_white : 160;
+    if (!g_display_run(&g_display,RR_DISPLAY_ACQUIRE)) goto fail;
+    if (!g_display_fbo) p_glGenFramebuffers(1,&g_display_fbo);
+    p_glBindFramebuffer(GL_READ_FRAMEBUFFER,g_pres_fbo);
+    p_glBindFramebuffer(GL_DRAW_FRAMEBUFFER,g_display_fbo);
+    p_glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,g_display.texture,0);
+    int ok = p_glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    if (ok) p_glBlitFramebuffer(0,0,w,h,0,h,w,0,GL_COLOR_BUFFER_BIT,GL_NEAREST);
+    p_glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,0,0);
+    p_glBindFramebuffer(GL_DRAW_FRAMEBUFFER,0);
+    if (ok && g_display_run(&g_display,RR_DISPLAY_PRESENT)) return 1;
+fail:
+    rt_log("[display] falling back to OpenGL");
+    g_display_run(&g_display,RR_DISPLAY_CLOSE);
+    g_picture.display = 0;
+    return 0;
+}
+#else
+static void display_begin(void) {}
+static int display_present(int w, int h) { (void)w; (void)h; return 0; }
+#endif
+
 static int copy_format_opaque(uint32_t exec) { return (((exec >> 4) & 7) | ((exec >> 3) & 1) << 3) == 4; }
 
 static void efb_copy(const GxCmd* c, const GxUniforms* u) {
@@ -833,12 +908,14 @@ static void efb_copy(const GxCmd* c, const GxUniforms* u) {
                 free(px);
                 rt_log("[gl] screenshot %s (VI field %u)", path, vi_field_count());
             }
-            if (!(SDL_GetWindowFlags(g_win) & SDL_WINDOW_MINIMIZED)) {
-                p_glBindFramebuffer(GL_READ_FRAMEBUFFER, g_pres_fbo);
-                p_glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
-                p_glBlitFramebuffer(0, 0, ww, wh, 0, 0, ww, wh, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+            if (!display_present(ww, wh)) {
+                if (!(SDL_GetWindowFlags(g_win) & SDL_WINDOW_MINIMIZED)) {
+                    p_glBindFramebuffer(GL_READ_FRAMEBUFFER, g_pres_fbo);
+                    p_glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+                    p_glBlitFramebuffer(0, 0, ww, wh, 0, 0, ww, wh, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+                }
+                SDL_GL_SwapWindow(g_win);
             }
-            SDL_GL_SwapWindow(g_win);
             /* Host intervals include CPU work and swap waits. Flag captures so
              * the synchronous PNG writer can be separated from gameplay. */
             static int timings = -1;
@@ -923,7 +1000,8 @@ static const char k_post_blur[] =  /* 9-tap Gaussian in 5 linear fetches */
 static const char k_post_comp[] =
     "in vec2 v_uv; out vec4 o;\n"
     "uniform sampler2D u_scene, u_b0, u_b1, u_b2, u_b3, u_ao, u_rays, u_sh, u_dep, u_dofb, u_sky; uniform float u_bloom, u_aos, u_sb, u_ray, u_shs;\n"
-    "uniform float u_focus; uniform vec4 u_grade; uniform vec4 u_dz; uniform vec4 u_rm; uniform sampler2D u_ssr; uniform float u_wet, u_neon;\n"
+    "uniform sampler2D u_panorama; uniform vec4 u_skyp,u_skyx,u_skyy,u_skyz; uniform float u_skyMix;\n"
+    "uniform float u_focus, u_clarity; uniform vec4 u_grade; uniform vec4 u_dz; uniform vec4 u_rm; uniform sampler2D u_ssr; uniform float u_wet, u_neon;\n"
     "uniform vec2 u_fx; uniform float u_lens, u_time, u_rain, u_gis, u_aexp, u_lc; uniform sampler2D u_gi, u_stk, u_exp;\n"
     /* rain: thin slanted streaks in columns, each column with its own speed and phase; three layers (near ones larger
      * and faster) */
@@ -955,23 +1033,73 @@ static const char k_post_comp[] =
     "    s.b = textureLod(u_scene, v_uv - cd, 0.0).b;\n"
     "  }\n"
     "  float d0 = 1.0, dist = 1e9;\n"
-    "  if (u_rm.y > 0.0 || u_rm.z > 0.0) {\n"
+    "  if (u_rm.y > 0.0 || u_rm.z > 0.0 || u_clarity > 0.0 || u_skyMix != 0.0) {\n"
     "    d0 = textureLod(u_dep, v_uv, 0.0).r;\n"
     "    dist = d0 >= 0.99999 ? 1e9 : abs(u_dz.z / ((d0 - u_dz.x) * u_dz.y + u_dz.w));\n"
     "  }\n"
+    /* The panorama follows camera rotation only. Depth protects track geometry.
+     * A soft luminance key preserves the existing lights rendered without depth. */
+    "  vec3 background=vec3(0.0); float skyMix=0.0;\n"
+    "  if (u_skyMix!=0.0 && d0>=0.99999) {\n"
+    "    vec2 q=v_uv*2.0-1.0; vec3 dir=vec3(q.x*u_skyp.x+u_skyp.y,q.y*u_skyp.z+u_skyp.w,-1.0);\n"
+    "    vec2 a=-vec2(u_skyx.w,u_skyy.w), co=cos(a), si=sin(a);\n"
+    "    dir.yz=mat2(co.y,si.y,-si.y,co.y)*dir.yz; dir.xz=mat2(co.x,si.x,-si.x,co.x)*dir.xz;\n"
+    "    dir=normalize(dir.x*u_skyx.xyz+dir.y*u_skyy.xyz+dir.z*u_skyz.xyz);\n"
+    "    vec2 uv=vec2(atan(dir.x,-dir.z)*0.15915494+0.5, acos(clamp(dir.y,-1.0,1.0))*0.31830989);\n"
+    "    bool day=u_skyMix<0.0;\n"
+    "    float mask=1.0-smoothstep(0.10,0.32,max(s.r,max(s.g,s.b)));\n"
+    "    if (u_skyz.w>0.5) {\n"
+    /* Keep the desert below the skyline. Aim the Milky Way through the
+     * gap between towers while keeping it fixed in world space on turns. */
+    "      float front=dot(dir.xz,vec2(0.309017,-0.951057));\n"
+    "      float right=dot(dir.xz,vec2(0.951057,0.309017));\n"
+    "      float north=0.481754*front+0.876307*dir.y;\n"
+    "      float ahead=0.876307*front-0.481754*dir.y;\n"
+    "      vec2 sphere=vec2(0.60+atan(right,ahead)*0.15915494,acos(clamp(north,-1.0,1.0))*0.31830989);\n"
+    /* Blend to the clear side of the sky when looking below the tilted horizon.
+     * Do not stretch a narrow band of stars down the entire screen. */
+    "      vec3 texel=textureLod(u_panorama,sphere,0.28).rgb;\n"
+    "      if (sphere.y>0.29) {\n"
+    "        vec2 low=vec2(uv.x+0.22,0.035+0.285*abs(sin((uv.y-0.10)*3.14159265)));\n"
+    "        texel=mix(texel,textureLod(u_panorama,low,0.28).rgb,smoothstep(0.29,0.345,sphere.y));\n"
+    "      }\n"
+    "      float light=dot(texel,vec3(0.21,0.72,0.07));\n"
+    "      float glow=pow(clamp((light-0.90)/2.45,0.0,1.0),1.65);\n"
+    "      vec3 tint=mix(vec3(0.16,0.30,0.72),vec3(0.61,0.49,0.73),smoothstep(1.6,3.45,light));\n"
+    "      vec3 stars=mix(vec3(1.0),texel/max(light,0.01),0.45);\n"
+    "      background=mix(vec3(0.025,0.043,0.105)+tint*glow,stars,smoothstep(3.15,7.0,light));\n"
+    "      skyMix=u_skyMix*mask;\n"
+    "    } else {\n"
+    "      if (day) uv.y=clamp(uv.y*0.84,0.0,0.5);\n"
+    "      vec3 sky=textureLod(u_panorama,uv,0.35).rgb*(day?vec3(0.60,0.96,1.45):vec3(0.63,0.86,1.42));\n"
+    "      vec3 mapped=pow(sky/(1.0+sky),vec3(0.4545));\n"
+    "      if (day) { background=mapped; skyMix=-u_skyMix; }\n"
+    "      else s.rgb=mix(s.rgb,mapped,u_skyMix*mask);\n"
+    "    }\n"
+    "  }\n"
+    /* Retain contrast in the distance before bloom and haze. Suppress
+     * ringing around bright signs and avoid sharpening flat gradients. */
+    "  float detail = u_clarity * smoothstep(22.0, 95.0, dist);\n"
+    "  if (detail > 0.001 && d0 < 0.99999) {\n"
+    "    vec2 px = 1.45 / vec2(textureSize(u_scene,0));\n"
+    "    vec3 avg = 0.25 * (textureLod(u_scene,v_uv+vec2(px.x,0),0.0).rgb + textureLod(u_scene,v_uv-vec2(px.x,0),0.0).rgb\n"
+    "              + textureLod(u_scene,v_uv+vec2(0,px.y),0.0).rgb + textureLod(u_scene,v_uv-vec2(0,px.y),0.0).rgb);\n"
+    "    float edge = dot(s.rgb-avg,vec3(0.25,0.5,0.25));\n"
+    "    s.rgb += detail * smoothstep(0.005,0.04,abs(edge)) * clamp(edge*0.95,-0.075,0.075);\n"
+    "  }\n"
     /* soft far background (depth of field): the blurred picture mixed in with distance */
-    "  if (u_rm.z > 0.0) s.rgb = mix(s.rgb, texture(u_dofb, v_uv).rgb, u_rm.z * (u_focus > 0.0 ? smoothstep(0.10, 0.85, abs(dist - u_focus) / u_focus) : smoothstep(60.0, 250.0, min(dist, 1e5)) * (0.26 + 0.48 * smoothstep(0.14, 0.47, length(v_uv - 0.5)))));\n"
+    "  if (u_rm.z > 0.0) s.rgb = mix(s.rgb, texture(u_dofb, v_uv).rgb, u_rm.z * (1.0-detail) * (u_focus > 0.0 ? smoothstep(0.10, 0.85, abs(dist - u_focus) / u_focus) : smoothstep(60.0, 250.0, min(dist, 1e5)) * (0.26 + 0.48 * smoothstep(0.14, 0.47, length(v_uv - 0.5)))));\n"
     /* speed blur: the 3D picture streaks away from the point ahead of the racer (u_sb = strength); nothing in the
      * middle, growing towards the edges, so the racer stays sharp */
     "  if (u_sb > 0.0) {\n"
     "    vec2 d = v_uv - vec2(0.5, 0.56);\n"
     "    float r = length(d * vec2(1.3, 1.0));\n"
-    "    float k = u_sb * smoothstep(0.26, 0.67, r) * 0.070;\n"
+    "    float k = u_sb * (1.0-0.88*detail) * smoothstep(0.26, 0.67, r) * 0.070;\n"
     "    if (k > 0.0005) {\n"
     "      vec3 acc = s.rgb;\n"
     "      float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));\n"
     "      for (int i = 1; i < 8; i++) acc += textureLod(u_scene, v_uv - d * k * ((float(i) + j) / 8.0), 0.0).rgb;\n"
-    "      s.rgb = mix(s.rgb, acc / 8.0, smoothstep(0.22, 0.48, r) * min(1.0, 1.7 * u_sb));\n"
+    "      s.rgb = mix(s.rgb, acc / 8.0, smoothstep(0.22, 0.48, r) * min(1.0, 1.7 * u_sb) * (1.0-0.82*detail));\n"
     "    }\n"
     "  }\n"
     /* four glow sizes (1/4 .. 1/32 of native): tight glow plus a wide soft halo */
@@ -1063,6 +1191,9 @@ static const char k_post_comp[] =
     "    float n2 = fract(sin(dot(gl_FragCoord.xy, vec2(39.3468, 11.135))) * 24634.6345);\n"
     "    c += (n1 + n2 - 1.0) / 255.0;\n"
     "  }\n"
+    /* The HDR sky already has a shoulder. Applying the remaster inverse
+     * curve to it a second time clips the entire daylight sky to white. */
+    "  if (skyMix>0.0) c=mix(clamp(c,0.0,1.0),background,skyMix);\n"
     "  c *= u_grade.x;\n"
     "  c = (c - 0.5) * u_grade.y + 0.5;\n"
     "  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));\n"
@@ -1238,24 +1369,32 @@ static const char k_post_shadow[] =
  * reflection, a = weight. Half size. */
 static const char k_post_ssr[] =
     "in vec2 v_uv; out vec4 o; uniform sampler2D u_tex, u_scene; uniform vec4 u_pj; uniform vec4 u_dz; uniform vec2 u_size;\n"
-    "uniform vec4 u_up; uniform vec2 u_fl; uniform float u_dbg;\n"
+    "uniform vec4 u_up; uniform vec2 u_fl; uniform float u_dbg; uniform vec2 u_jitter;\n"
     "float dist(vec2 uv) { float d = textureLod(u_tex, uv, 0.0).r; return d >= 0.99999 ? 1e6 : abs(u_dz.z / ((d - u_dz.x) * u_dz.y + u_dz.w)); }\n"
     "vec3 vpos(vec2 uv) { float l = dist(uv); vec2 n = (uv * 2.0 - 1.0) * u_fl;\n"
     "  return vec3((n.x + u_pj.y) / u_pj.x * l, (n.y + u_pj.w) / u_pj.z * l, -l); }\n"
     "vec2 proj(vec3 q) { return vec2(q.x / -q.z * u_pj.x - u_pj.y, q.y / -q.z * u_pj.z - u_pj.w) * u_fl * 0.5 + 0.5; }\n"
     "void main() {\n"
     "  if (textureLod(u_tex, v_uv, 0.0).r >= 0.99999) { o = vec4(0.0); return; }\n"
-    "  vec2 px = 2.5 / u_size;\n"
-    "  vec3 c = vpos(v_uv), l = vpos(v_uv - vec2(px.x, 0.0)), r = vpos(v_uv + vec2(px.x, 0.0));\n"
-    "  vec3 d = vpos(v_uv - vec2(0.0, px.y)), u = vpos(v_uv + vec2(0.0, px.y));\n"
+    "  vec2 px = 2.0 / u_size;\n"
+    /* Sample depth at texel centres. Half-size fragment centres lie on
+     * full-size depth boundaries. Fractional differences made the normal
+     * fluctuate as the nearest sample flipped between adjacent texels. */
+    "  vec2 uv = (floor((v_uv + u_jitter) * u_size) + 0.5) / u_size;\n"
+    "  vec3 c = vpos(uv), l = vpos(uv - vec2(px.x, 0.0)), r = vpos(uv + vec2(px.x, 0.0));\n"
+    "  vec3 d = vpos(uv - vec2(0.0, px.y)), u = vpos(uv + vec2(0.0, px.y));\n"
     "  vec3 dx = abs(r.z - c.z) < abs(c.z - l.z) ? r - c : c - l;\n"
     "  vec3 dy = abs(u.z - c.z) < abs(c.z - d.z) ? u - c : c - d;\n"
+    /* Use both neighbours on continuous planes, one side at depth breaks. */
+    "  if (abs(r.z+l.z-2.0*c.z) < 0.003 * -c.z) dx = r-l;\n"
+    "  if (abs(u.z+d.z-2.0*c.z) < 0.003 * -c.z) dy = u-d;\n"
     "  vec3 n = normalize(cross(dx, dy));\n"
     "  if (dot(n, -c) < 0.0) n = -n;\n"
     "  float ground = smoothstep(0.72, 0.9, dot(n, u_up.xyz));\n"
     "  if (u_dbg > 0.5) { o = vec4(max(dot(n, u_up.xyz), 0.0), ground, 0.0, 1.0); return; }\n"
     "  if (ground <= 0.0) { o = vec4(0.0); return; }\n"
     "  vec3 v = normalize(c), rd = reflect(v, n);\n"
+    "  c += n * clamp(-c.z * 0.00045, 0.003, 0.05);\n"
     /* Stable short steps around the rider. Random first steps used to switch
      * adjacent pixels between a near hit and the distant environment. */
     "  float stp = 0.14 + 0.004 * -c.z, t = stp;\n"
@@ -1283,12 +1422,12 @@ static const char k_post_ssr[] =
     /* farther reflected things blur more (rough wet asphalt) */
     "  float rough = clamp(1.0 + prev * 0.015, 1.0, 3.0);\n"
     "  vec3 fb = textureLod(u_scene, vec2(v_uv.x, clamp(1.0 - v_uv.y, 0.0, 1.0)), 3.5).rgb;\n"
-    "  o = vec4(mix(fb, textureLod(u_scene, hit, rough).rgb, edge), ground * fres * mix(0.45, 1.0, edge));\n"
+    "  o = vec4(mix(fb, textureLod(u_scene, hit-u_jitter, rough).rgb, edge), ground * fres * mix(0.45, 1.0, edge));\n"
     "}\n";
 /* Reconstruct small missing patches inside the road, keeping its silhouette
  * separate from the rider. Bilinear taps cover a 5x5 footprint at half size. */
 static const char k_post_wet_filter[] =
-    "in vec2 v_uv; out vec4 o; uniform sampler2D u_tex;\n"
+    "in vec2 v_uv; out vec4 o; uniform sampler2D u_tex, u_last, u_motion; uniform float u_reuse;\n"
     "void main() {\n"
     "  vec4 centre = texture(u_tex, v_uv);\n"
     /* Only close pinholes surrounded on all four sides. Never expand a
@@ -1299,12 +1438,24 @@ static const char k_post_wet_filter[] =
     "  }\n"
     "  vec2 px = 1.35 / vec2(textureSize(u_tex, 0));\n"
     "  vec3 colour = vec3(0.0); float weight = 0.0, coverage = 0.0;\n"
+    "  vec4 lo=vec4(1.0), hi=vec4(0.0);\n"
     "  for (int y=-1;y<=1;y++) for (int x=-1;x<=1;x++) {\n"
     "    vec4 tap = textureLod(u_tex, v_uv + vec2(x,y)*px, 0.0);\n"
+    "    if (tap.a>0.01) { lo=min(lo,tap); hi=max(hi,tap); }\n"
     "    float k = (x == 0 ? 2.0 : 1.0) * (y == 0 ? 2.0 : 1.0);\n"
     "    colour += tap.rgb * (tap.a*k); weight += tap.a*k; coverage += k*step(0.01,tap.a);\n"
     "  }\n"
     "  o = vec4(colour / max(weight, 0.001), weight / max(coverage, 1.0));\n"
+    /* The rider tends to stay in place on screen while road markings move.
+     * Pick the closer candidate, keeping only locally supported colours. */
+    "  if (u_reuse>0.0 && coverage>0.0) {\n"
+    "    vec4 h=textureLod(u_last,v_uv,0.0);\n"
+    "    vec2 q=v_uv-textureLod(u_motion,v_uv,0.0).xy;\n"
+    "    vec4 m=textureLod(u_last,q,0.0);\n"
+    "    if (all(lessThan(abs(q-0.5),vec2(0.5))) && dot(m-o,m-o)<dot(h-o,h-o)) h=m;\n"
+    "    float trust=0.72*(1.0-smoothstep(0.09,0.42,length(h-o)));\n"
+    "    if (h.a>0.01) o=mix(o,clamp(h,lo-0.035,hi+0.035),trust);\n"
+    "  }\n"
     "}\n";
 /* ---- ray-traced light bounce (PC only; setting gi) ----
  * Screen-space ray-traced indirect light: from each surface point 8 rays in a cosine-weighted hemisphere around the
@@ -1386,7 +1537,8 @@ enum { PP_BRIGHT, PP_BLUR, PP_COMP, PP_AO, PP_AOBLUR, PP_RAYMASK, PP_RAYS, PP_SH
 static GLuint g_exp_tex[2], g_exp_fbo[2];
 static int g_exp_cur;
 static int g_gi_w, g_gi_h;
-static GLuint g_dof_tex[2], g_dof_fbo[2], g_sky_tex, g_sky_fbo, g_ssr_tex, g_ssr_fbo, g_gi_tex[2], g_gi_fbo[2];
+static unsigned g_ssr_cur, g_ssr_next;
+static GLuint g_dof_tex[2], g_dof_fbo[2], g_sky_tex, g_sky_fbo, g_ssr_tex[2], g_ssr_fbo[2], g_gi_tex[2], g_gi_fbo[2];
 
 static GLuint g_sh_tex[2], g_sh_fbo[2];
 static GLuint g_pp_prog[PP_N], g_pp_vao, g_scene_tex, g_scene_fbo, g_bl_tex[8], g_bl_fbo[8], g_ao_tex[2], g_ao_fbo[2];
@@ -1409,7 +1561,7 @@ static int vk_picture(const GxUniforms* u, int w, int h, int ow, int oh, GLuint 
 static void taa_setup(void);
 static void taa_post(int w, int h, const GxUniforms* u);
 static int post_wanted(void) {
-    if (g_photo_draw || (g_in_race && g_settings.track_light[g_picture.track])) return 1;
+    if (g_photo_draw || (g_in_race && (g_settings.pc_clarity || (g_settings.pc_sky && (g_picture.track==1 || g_picture.track==9)) || g_settings.track_light[g_picture.track]))) return 1;
 #ifdef _WIN32
     if (g_in_race && (g_rt_shadow || g_rt_contact)) return 1;
 #endif
@@ -1588,6 +1740,7 @@ static void post_setup(void) {
             p_glUniform1i(p_glGetUniformLocation(g_pp_prog[i], "u_tex"), 0);
         }
         p_glUseProgram(g_pp_prog[PP_COMP]);
+        p_glUniform1i(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_panorama"), 15);
         p_glUniform1i(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_scene"), 0);
         p_glUniform1i(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_b0"), 1);
         p_glUniform1i(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_b1"), 2);
@@ -1617,8 +1770,11 @@ static void post_setup(void) {
         p_glGenFramebuffers(2, g_dof_fbo);
         glGenTextures(1, &g_sky_tex);
         p_glGenFramebuffers(1, &g_sky_fbo);
-        glGenTextures(1, &g_ssr_tex);
-        p_glGenFramebuffers(1, &g_ssr_fbo);
+        glGenTextures(2, g_ssr_tex);
+        p_glGenFramebuffers(2, g_ssr_fbo);
+        p_glUseProgram(g_pp_prog[PP_WET_FILTER]);
+        p_glUniform1i(p_glGetUniformLocation(g_pp_prog[PP_WET_FILTER],"u_last"),1);
+        p_glUniform1i(p_glGetUniformLocation(g_pp_prog[PP_WET_FILTER],"u_motion"),2);
         glGenTextures(2, g_gi_tex);
         p_glGenFramebuffers(2, g_gi_fbo);
         glGenTextures(2, g_exp_tex);
@@ -1655,6 +1811,83 @@ static void post_setup(void) {
     }
 }
 
+#ifdef _WIN32
+/* A local, optional equirectangular Radiance panorama. Decode once, never ship the file. */
+static GLuint g_panorama[2]; /* 0 Night Chase, 1 Metal City */
+static int g_galaxy;
+static void sky_load(int day) {
+    static int attempted[2];
+    if (attempted[day]) return;
+    attempted[day] = 1;
+    const char* base = SDL_getenv("LOCALAPPDATA");
+    char path[1024];
+    if (!base || SDL_snprintf(path,sizeof path,"%s/RidersRebuilt/Graphics/Skies/%s_4k.hdr",
+                              base,day?"sunflowers_puresky":"rogland_clear_night") >= (int)sizeof path) return;
+    float* sky_read(const char* path, int* width, int* height);
+    int w, h;
+    float* pixels = sky_read(path,&w,&h);
+    if (!day) {
+        g_galaxy = pixels != NULL;
+        if (!pixels && SDL_snprintf(path,sizeof path,"%s/RidersRebuilt/Graphics/Skies/qwantani_night_puresky_4k.hdr",
+                                    base)<(int)sizeof path) pixels=sky_read(path,&w,&h);
+    }
+    if (!pixels) {
+        rt_log("[sky] no usable local 4K %s panorama",day?"day":"night");
+        return;
+    }
+    /* Meter the sky above the horizon, excluding the nadir. */
+    double sum=0;
+    unsigned n=0;
+    for (int y=h/10;y<h*48/100;y+=8) for (int x=0;x<w;x+=8) {
+        const float* c=pixels+3*(y*w+x);
+        sum+=log(fmax(1e-12,0.21*c[0]+0.72*c[1]+0.07*c[2]));
+        n++;
+    }
+    float scale = (float)((day ? 0.68 : g_galaxy ? 1.0 : 0.024)/exp(sum/n));
+    for (int i=0;i<w*h*3;i++) pixels[i]=fminf(32.0f,fmaxf(0,pixels[i]*scale));
+    glGenTextures(1,&g_panorama[day]);
+    glBindTexture(GL_TEXTURE_2D,g_panorama[day]);
+    glTexImage2D(GL_TEXTURE_2D,0,0x8C3A /* R11F_G11F_B10F */,w,h,0,GL_RGB,GL_FLOAT,pixels);
+    free(pixels);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+    p_glGenerateMipmap(GL_TEXTURE_2D);
+    rt_log("[sky] %s loaded %dx%d, scale %.4g",day?"day":g_galaxy?"galaxy":"night",w,h,scale);
+}
+#endif
+
+static float g_sky_basis[9];
+static void sky_bind(GLuint program, const GxUniforms* u) {
+    float amount=0;
+#ifdef _WIN32
+    if (g_settings.pc_sky && g_in_race && u && g_post_frame->sky_view) {
+        p_glActiveTexture(GL_TEXTURE15);
+        int day = g_picture.track==1;
+        sky_load(day);
+        glBindTexture(GL_TEXTURE_2D,g_panorama[day]);
+        if (g_panorama[day]) {
+            float x=f32(u->xfr[0x20]), y=f32(u->xfr[0x22]), ox=f32(u->xfr[0x21]), oy=f32(u->xfr[0x23]);
+            post_projection(u,&x,&ox,&y,&oy);
+            if (x && y) {
+                p_glUniform4f(p_glGetUniformLocation(program,"u_skyp"), (f32(u->xfr[0x1A])<0?-1:1)/x, ox/x,
+                              (f32(u->xfr[0x1B])<0?-1:1)/y, oy/y);
+                const float* m=g_sky_basis;
+                p_glUniform4f(p_glGetUniformLocation(program,"u_skyx"),m[0],m[1],m[2],g_photo_draw?g_photo.yaw:0);
+                p_glUniform4f(p_glGetUniformLocation(program,"u_skyy"),m[3],m[4],m[5],g_photo_draw?g_photo.pitch:0);
+                p_glUniform4f(p_glGetUniformLocation(program,"u_skyz"),m[6],m[7],m[8],!day && g_galaxy ? 1.0f : 0.0f);
+                amount=g_settings.pc_sky*(day?-0.01f:0.01f);
+            }
+        }
+        p_glActiveTexture(GL_TEXTURE0);
+    }
+#else
+    (void)u;
+#endif
+    p_glUniform1f(p_glGetUniformLocation(program,"u_skyMix"),amount);
+}
+
 static void post_process(const GxUniforms* u3d) {
     int w = efb_w(g_efb_k), h = EFB_H;
     post_setup();
@@ -1670,7 +1903,8 @@ static void post_process(const GxUniforms* u3d) {
         for (int k = 0; k < 2; k++) pp_target(g_stk_tex[k], g_stk_fbo[k], g_bl_w[0], g_bl_h[0], 0);
         g_ao_w = w / 2, g_ao_h = h / 2;
         pp_target(g_sky_tex, g_sky_fbo, g_ao_w, g_ao_h, 1);
-        pp_target(g_ssr_tex, g_ssr_fbo, g_ao_w, g_ao_h, 0);
+        for (int k=0;k<2;k++) pp_target(g_ssr_tex[k],g_ssr_fbo[k],g_ao_w,g_ao_h,0);
+        g_ssr_next = 0;
         g_gi_w = (w + 2) / 3, g_gi_h = (h + 2) / 3;
         for (int k = 0; k < 2; k++) pp_target(g_gi_tex[k], g_gi_fbo[k], g_gi_w, g_gi_h, 0);
         for (int k = 0; k < 2; k++) {
@@ -1773,7 +2007,7 @@ static void post_process(const GxUniforms* u3d) {
     float rem = g_in_race ? (float)g_settings.remaster / 100.0f : 0.0f, haze = 0.0f, dofs = 0.0f, skymip = 0.0f;
     float dz[4] = {0, 1, 1, 0};
     int lc_ok = 0;  /* the blurred picture exists for local contrast (remaster light, races) */
-    if (g_in_race && u3d && (g_photo_draw || g_settings.haze > 0 || g_settings.far_blur > 0 || g_settings.rain > 0 || g_settings.remaster > 0 ||
+    if (g_in_race && u3d && (g_photo_draw || g_settings.pc_clarity || g_settings.haze > 0 || g_settings.far_blur > 0 || g_settings.rain > 0 || g_settings.remaster > 0 ||
                              neon > 0.0f)) {
         float P4 = f32(u3d->xfr[0x24]), P5 = f32(u3d->xfr[0x25]), zs = f32(u3d->xfr[0x1C]), zo = f32(u3d->xfr[0x1F]);
         if (zs != 0.0f) {
@@ -1814,6 +2048,7 @@ static void post_process(const GxUniforms* u3d) {
             p_glUniform2f(p_glGetUniformLocation(pr, "u_size"), (float)w, (float)h);
             p_glUniform4f(p_glGetUniformLocation(pr, "u_up"), up[0], up[1], up[2], 0.0f);
             p_glUniform2f(p_glGetUniformLocation(pr, "u_fl"), xs < 0 ? -1.0f : 1.0f, ys < 0 ? -1.0f : 1.0f);
+            p_glUniform2f(p_glGetUniformLocation(pr, "u_jitter"), 0.5f*g_jit[0], 0.5f*g_jit[1]);
             p_glUniform1f(p_glGetUniformLocation(pr, "u_dbg"), getenv("SR_WET_VIEW") && atoi(getenv("SR_WET_VIEW")) == 2 ? 1.0f : 0.0f);
             static int logged;
             if (!logged++) rt_log("[wet] up %.2f %.2f %.2f (sun %d), flips %g %g", up[0], up[1], up[2], g_post_has_sun, xs, ys);
@@ -1822,7 +2057,23 @@ static void post_process(const GxUniforms* u3d) {
             p_glActiveTexture(GL_TEXTURE0);
             /* The AO blur has finished using its scratch attachment. */
             pp_pass_prog(pr, g_efb_depth, g_ao_fbo[1], g_ao_w, g_ao_h);
-            pp_pass(PP_WET_FILTER, g_ao_tex[1], g_ssr_fbo, g_ao_w, g_ao_h, 0, 0);
+            static int last_track, last_wet, last_mode;
+            int temporal = g_taa_on && g_hist_valid && !g_photo_draw;
+            int reuse = temporal && g_ssr_next && g_ssr_next == g_presented &&
+                        last_track == g_picture.track && last_wet == g_settings.wet && last_mode == g_settings.taa;
+            GLuint filter = g_pp_prog[PP_WET_FILTER];
+            p_glUseProgram(filter);
+            p_glUniform1f(p_glGetUniformLocation(filter,"u_reuse"),reuse ? 1.0f : 0.0f);
+            p_glActiveTexture(GL_TEXTURE1);
+            glBindTexture(GL_TEXTURE_2D,g_ssr_tex[g_ssr_cur]);
+            p_glActiveTexture(GL_TEXTURE2);
+            glBindTexture(GL_TEXTURE_2D,g_mv_tex);
+            g_ssr_cur ^= 1;
+            pp_pass(PP_WET_FILTER, g_ao_tex[1], g_ssr_fbo[g_ssr_cur], g_ao_w, g_ao_h, 0, 0);
+            g_ssr_next = temporal ? g_presented + 1 : 0;
+            last_track = g_picture.track;
+            last_wet = g_settings.wet;
+            last_mode = g_settings.taa;
             wet = (float)g_settings.wet / 100.0f * (g_settings.neon_auto ? night : 1.0f);
             if (getenv("SR_WET_VIEW")) wet = 2.0f;
         }
@@ -1880,6 +2131,9 @@ static void post_process(const GxUniforms* u3d) {
     float shs = g_settings.sun_shadows > 0 && g_in_race && (!g_quality || !g_settings.rt_shadows) ? shadow_pass(u3d, w, h) : 0.0f;
     p_glUseProgram(g_pp_prog[PP_COMP]);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_ray"), rays);
+    sky_bind(g_pp_prog[PP_COMP],u3d);
+    p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_clarity"),
+                  g_in_race && u3d && !g_photo_draw ? 0.01f * g_settings.pc_clarity : 0);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_focus"), g_photo_draw ? g_photo.focus : 0);
     p_glUniform4f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_rm"), rem, haze, dofs, skymip);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_wet"), wet);
@@ -1920,7 +2174,7 @@ static void post_process(const GxUniforms* u3d) {
     p_glActiveTexture(GL_TEXTURE8);
     glBindTexture(GL_TEXTURE_2D, g_sky_tex);
     p_glActiveTexture(GL_TEXTURE9);
-    glBindTexture(GL_TEXTURE_2D, g_ssr_tex);
+    glBindTexture(GL_TEXTURE_2D, g_ssr_tex[g_ssr_cur]);
     p_glActiveTexture(GL_TEXTURE10);
     glBindTexture(GL_TEXTURE_2D, g_gi_tex[0]);
     p_glActiveTexture(GL_TEXTURE11);
@@ -2676,6 +2930,16 @@ static void execute(GxFrame* f) {
     g_picture.track = f->stage;
     g_picture.race = g_in_race;
     if (!g_in_race) g_city_ready = 0;
+#ifdef _WIN32
+    if (f->sky_view) {
+        for (int i=0;i<9;i++) {
+            float z=f->sky_basis[i];
+            if (g_ip_on && g_ip_fa && g_ip_fa->sky_view && !g_photo_draw)
+                z=g_ip_fa->sky_basis[i]*(1-g_ip_t)+z*g_ip_t;
+            g_sky_basis[i]=z;
+        }
+    }
+#endif
     g_post_time = (float)(f->picture_tick % 100000u) + (g_ip_on ? g_ip_t - 1.0f : 0.0f);
     g_post_sb = g_photo_draw ? 0 : f->speed_blur;
     g_post_has_sun = f->has_sun;
@@ -3142,7 +3406,7 @@ static void sync_fullscreen(void) {
 #define IP_GAME_NS 16683333ull  /* one game picture at 59.94 Hz */
 static uint64_t g_ip_tb, g_ip_next;  /* when B counts as arrived; when the next picture is due */
 static int g_ip_b_shown;             /* B itself was drawn (nothing newer to show until the next) */
-static int g_vsync_ok, g_vsync_cur = -1;  /* vsync allowed (not a test run); as set now */
+
 static unsigned g_ip_presents;
 static uint64_t g_ip_fps_t0;
 
@@ -3245,6 +3509,7 @@ static void ip_round(int target) {
         cnd_broadcast(&g_cv);
     }
     mtx_unlock(&g_lock);
+    if (nf || (g_ip_fb && !g_ip_b_shown)) display_begin();
     ip_pump();
     uint64_t now = platform_now_ns();
     if (nf) {
@@ -3334,6 +3599,9 @@ static int render_thread(void* arg) {
         if (!getenv("SR_NO_PREWARM")) {
             uint64_t start = platform_now_ns();
             if (post_wanted() || g_settings.gi || g_settings.taa || g_settings.rt_shadows || g_settings.rt_ao) post_setup();
+#ifdef _WIN32
+            if (g_settings.pc_sky) { sky_load(0); sky_load(1); }
+#endif
             if (g_settings.sharpness) fsr_setup();
             if (g_settings.taa) taa_setup();
             p_glUseProgram(g_prog);
@@ -3399,6 +3667,7 @@ static int render_thread(void* arg) {
             SDL_Event e;
             while (SDL_PollEvent(&e)) handle_event(&e);
             sync_fullscreen();
+            display_begin();
             input_pump();
             const char* dbg = getenv("SR_GXDEBUG");
             g_debug_frame = dbg && (unsigned)atoi(dbg) == g_presented + 1;
@@ -3433,6 +3702,9 @@ static int render_thread(void* arg) {
     round_done:
         if (overlay_take_quit_request()) g_quit = 1;  /* the menu's "Quit Game" */
         if (g_quit) {
+#ifdef _WIN32
+            if (g_display.active) g_display_run(&g_display,RR_DISPLAY_CLOSE);
+#endif
             rt_log("[gl] window closed");
             exit(0);
         }

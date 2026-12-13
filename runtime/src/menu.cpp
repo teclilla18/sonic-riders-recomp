@@ -802,6 +802,14 @@ void tab_display() {
            "Far-away parts of the track fade softly into the colour of the sky, so the world feels bigger.");
     slider("##farblur", &g_settings.far_blur, 0, 100, g_settings.far_blur ? "Far blur %d%%" : "Far blur: off",
            "Softens distant scenery most at the edges. Set to Off to keep distant signs sharp.");
+#ifdef PIC_SCALE_SLIDER
+    slider("##clarity", &g_settings.pc_clarity, 0, 100, "Distance clarity %d%%",
+           "Keep distant signs and buildings clearer at speed. Reduces far and speed blur in the distance.");
+#ifdef _WIN32
+    slider("##citysky", &g_settings.pc_sky, 0, 100, "City skies %d%%",
+           "Daytime clouds in Metal City and stars in Night Chase. Needs local sky files and a single view. Set to zero for the original skies.");
+#endif
+#endif
     if (g_settings.neon_auto)
         note("Wet streets, Neon night and Rain only appear on dark tracks. Turn on Night effects on every track to preview them anywhere.");
     slider("##wet", &g_settings.wet, 0, 100, g_settings.wet ? "Wet streets %d%%" : "Wet streets: off",
@@ -956,6 +964,27 @@ static void pc_frame_rate() {
         if (g_settings.framerate == FR_30) g_settings.framerate = FR_AUTO;
         settings_apply();
     }
+#ifdef _WIN32
+    heading("Windows display");
+    const PcPictureInfo* display = render_pc_picture_info();
+    if (check("HDR output", &g_settings.pc_hdr,
+              "Expand bright colours into scRGB on a Windows HDR screen. Requires the optional display module."))
+        settings_apply();
+    if (g_settings.pc_hdr) {
+        if (display->display & 1) ImGui::Text("HDR active   Peak %d nits", display->peak);
+        else note("SDR active. Check Windows HDR and the display module.");
+        if (!g_settings.pc_white) g_settings.pc_white = 160;
+        ImGui::SetNextItemWidth(-1.0f);
+        ImGui::SliderInt("##white", &g_settings.pc_white, 80, 350, "Paper white %d nits");
+        if (ImGui::IsItemDeactivatedAfterEdit()) settings_apply();
+        help("Brightness of neutral white in HDR.");
+    }
+    if (check("NVIDIA Reflex (experimental)", &g_settings.pc_reflex,
+              "Driver low latency pacing before host input. Needs NVIDIA and the optional Windows display module."))
+        settings_apply();
+    if (g_settings.pc_reflex) note((display->display & 2) ? "NVIDIA driver pacing active." :
+                                   "Driver pacing unavailable. Check the GPU and display module.");
+#endif
     heading("Display timing");
     static const char* const modes[] = {"Automatic sync", "VSync on", "VSync off / driver VRR"};
     for (int i = 0; i < 3; ++i)

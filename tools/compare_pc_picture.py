@@ -57,6 +57,13 @@ def compare(args):
         if images[1].size != (w, h):
             raise SystemExit("Use the same window dimensions for both runs")
         print(frame, measure(*images))
+        if args.preview:
+            width = min(960, w)
+            height = round(h * width / w)
+            preview = Image.new("RGB", (width * 2 + 4, height), "#102033")
+            for side, src in enumerate(images):
+                preview.paste(src.resize((width, height), Image.Resampling.LANCZOS), (side * (width + 4), 0))
+            preview.save(output / f"{args.before.name}-{args.after.name}-{frame}.png")
         boxes = args.crop or [(w//4, h//3, w//5, h//6), (2*w//5, h//2, w//5, h//3)]
         for index, (x, y, cw, ch) in enumerate(boxes):
             if min(x, y) < 0 or min(cw, ch) < 2 or x+cw > w or y+ch > h:
@@ -76,4 +83,5 @@ if __name__ == "__main__":
     parser.add_argument("after", type=Path)
     parser.add_argument("frames", nargs="+", type=int)
     parser.add_argument("--crop", type=int, nargs=4, action="append", metavar=("X", "Y", "W", "H"))
+    parser.add_argument("--preview", action="store_true", help="Also save a side-by-side view of both full frames")
     compare(parser.parse_args())

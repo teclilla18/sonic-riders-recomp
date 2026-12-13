@@ -13,7 +13,7 @@ $play = Split-Path -Parent $exe
 if (!$Settings) { $Settings = Join-Path $play 'saves/settings.ini' }
 $run = Join-Path $play ('build/benchmark-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
 New-Item -ItemType Directory -Path "$run/build","$run/saves" | Out-Null
-$keys = 'screen|fov|pc_scale|msaa|bloom|grade_bright|grade_contrast|grade_sat|grade_warm|char_light|sharpness|aniso|ao|speed_blur|sun_rays|sun_shadows|sun_pos|remaster|haze|far_blur|wet|neon|neon_all|lens|rain|gi|auto_exposure|taa|rt_shadows|rt_ao|pc_low_queue|pc_lights|pc_effects|track_light_[0-9]+'
+$keys = 'screen|fov|pc_scale|msaa|bloom|grade_bright|grade_contrast|grade_sat|grade_warm|char_light|sharpness|aniso|ao|speed_blur|sun_rays|sun_shadows|sun_pos|remaster|haze|far_blur|wet|neon|neon_all|lens|rain|gi|auto_exposure|taa|rt_shadows|rt_ao|pc_low_queue|pc_lights|pc_hdr|pc_white|pc_reflex|pc_sky|pc_clarity|pc_effects|track_light_[0-9]+'
 $picture = @()
 if (Test-Path -LiteralPath $Settings) {
     $picture = @(Get-Content -LiteralPath $Settings | Where-Object { $_ -match "^($keys)=-?[0-9]+$" })

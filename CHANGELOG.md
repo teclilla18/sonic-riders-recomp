@@ -2,6 +2,10 @@
 
 ## Unreleased (PC picture options, branch claude/visual-pack-taa-wip)
 
+- Windows can use local cloud and star panoramas in Metal City and Night Chase. Added Distance clarity,
+  steadier wet reflections and experimental HDR output and NVIDIA Reflex options. See [setup](docs/notes/remaster-look.md).
+
+
 - **PC presets and automatic quality** add six starting looks, a before/after comparison, GPU feedback, adaptive shading and optional 3x resolution scaling.
 - **Offline photo mode** pauses a race for a clean shot with camera, exposure and focus controls. Nearby lights can tint riders, and course brightness can be adjusted separately.
 - **Windows menus** render at higher resolution. PC players can set custom frame limits, try a shorter GPU queue and run an offline benchmark.
