@@ -3295,3 +3295,18 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
   of the runtime (no runtime file includes it) [confirmed: Linux update 51 s, user PC 44 s on the test PC].
 - Open [uncertain]: a guest without shadow-air-shoes.glb still desyncs with Shadow's Shoes (first in
   801D2B30-801D2C88, now ignored; then in block 2). Only matters if a player deletes the file.
+
+## 2026-12-12/13: PC remaster and neon-night picture options (branch claude/visual-pack, not merged)
+
+- Research first (all video options of modern games and other recomps; published as a private report page), then
+  twelve PC-only, draw-only picture options built one at a time: distant textures (mipmaps + anisotropic), contact
+  shading (AO from depth), speed blur, sun rays, sun shadows, sun position, remaster light (ACES), distance haze, far
+  blur, wet streets (SSR), neon night (dark tracks only by default), lens. Details: docs/notes/remaster-look.md.
+- Found on the way: game textures had no mipmaps at all (distant surfaces shimmered) [confirmed]; every stage seen has
+  its sun almost straight overhead (~9,300 units up in eye space), which limits sun rays [confirmed]; Metal City's
+  backgrounds are only ~200-300 units away, so haze/blur distances were rescaled [confirmed by a distance view];
+  without a far light the reflection pass first treated ceilings as floors (wrong up vector), fixed [confirmed].
+- Tested [confirmed]: scripted races (AI driving player 1 from now on, user rule) on Metal City, Sand Ruins, tracks
+  02 and 09: RAMHASH equal with options off and on; captures for each option; user settings 3x + MSAA 4x: 222 pictures/s
+  all off vs 141/s all on (about 2.6 ms) on the test PC; Picture page pictures at five scroll positions.
+- Not tested [uncertain]: hands-on play, split screen, Linux, weak GPUs; not ported to Switch/Android.

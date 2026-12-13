@@ -8,6 +8,13 @@
 - Tested: PC vs Linux (Steam Deck-style install in WSL, no system compiler): v0.14.3 reproduced the desync (page 80B1E000); v0.14.4 Sonic's and Shadow's Shoes all checks equal into the race (~4,000 frames). PC two copies with the user's files equal. User PC install updated (44 s rebuild). S23 both apps installed (readback equal; No-PC on-phone build not run yet, phone locked). NOT tested: OLED (asleep), a real Steam Deck, Sandbox, a race between real players.
 - Known: a player who deletes shadow-air-shoes.glb can still desync with Shadow's Shoes (draw-state difference); every zip has the file.
 
+## PC picture options branch (claude/visual-pack, not merged)
+
+Twelve PC-only, draw-only picture options (Picture page, off by default): distant textures, contact shading, speed blur,
+sun rays / shadows / position, remaster light, distance haze, far blur, wet streets, neon night, lens. Tested on PC by
+scripted races (RAMHASH equal, captures, 141 vs 222 pictures/s all on vs off at 3x + MSAA 4x). Not played by the user
+yet; not on Switch/Android. Notes: docs/notes/remaster-look.md.
+
 ## Previous: v0.14.2 · Look Around (2026-12-11)
 
 [Release page](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.14.2), tag v0.14.2 = 6827211, seven zips (No-PC apps code 25 from `claude/nopc-release-0142`, not main). Online version 26 (NET_COMPAT 26).

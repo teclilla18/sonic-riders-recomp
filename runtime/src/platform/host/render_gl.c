@@ -711,7 +711,7 @@ static const char k_post_comp[] =
      * like an HDR picture), slightly brighter and warmer, then the filmic ACES curve and a little more colour */
     "  if (u_rm.x > 0.0) {\n"
     "    vec3 lin = pow(max(c, 0.0), vec3(2.2));\n"
-    "    vec3 hdr = lin / max(1.0 - lin * 0.85, 0.15);\n"
+    "    vec3 hdr = lin / max(1.0 - lin * 0.72, 0.28);\n"
     "    hdr *= vec3(1.05, 1.0, 0.93) * 0.85;\n"
     "    vec3 f = pow(aces(hdr), vec3(1.0 / 2.2));\n"
     "    float fl = dot(f, vec3(0.2126, 0.7152, 0.0722));\n"
@@ -1176,9 +1176,9 @@ static void post_process(const GxUniforms* u3d) {
     p_glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     p_glBindVertexArray(g_pp_vao);
     /* neon night, "dark tracks only" (setting neon_auto): how dark the visible sky is decides how much of it is used.
-     * The sky's average colour (the haze's sky image, read back every 15 pictures, 1 pixel) under 0.25 luminance =
-     * night, above 0.40 = day (measured: the night city 0.17-0.21, Metal City 0.56); eased; while no sky is in view
-     * (tunnels) the last value stays. */
+     * The sky's average colour (the haze's sky image, read back every 15 pictures, 1 pixel) under 0.22 luminance =
+     * night, above 0.28 = day (measured: the night city 0.17-0.21; Sand Ruins 0.35; Metal City 0.38-0.56); eased;
+     * while no sky is in view (tunnels) the last value stays. */
     static float night = 0.0f;
     static unsigned night_tick;
     float neon = g_in_race ? (float)g_settings.neon / 100.0f : 0.0f;
@@ -1243,7 +1243,7 @@ static void post_process(const GxUniforms* u3d) {
                     glGetTexImage(GL_TEXTURE_2D, (GLint)skymip, GL_RGBA, GL_FLOAT, px);
                     if (px[3] > 0.01f) {
                         float L = (0.2126f * px[0] + 0.7152f * px[1] + 0.0722f * px[2]) / px[3];
-                        float t = L <= 0.25f ? 1.0f : L >= 0.40f ? 0.0f : (0.40f - L) / 0.15f;
+                        float t = L <= 0.22f ? 1.0f : L >= 0.28f ? 0.0f : (0.28f - L) / 0.06f;
                         night += (t - night) * 0.35f;
                         static int logged = -1;
                         if (logged != (int)(t * 10)) { logged = (int)(t * 10); rt_log("[neon] sky luminance %.3f: night %.1f", L, t); }

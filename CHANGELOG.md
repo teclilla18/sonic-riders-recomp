@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased (PC picture options, branch claude/visual-pack)
+
+- **New picture options on PC** (F1 > Picture, all off until you turn them on; they change only the picture, so online play is not affected):
+  - **Distant textures:** far track surfaces stay sharp and steady instead of shimmering.
+  - **Contact shading:** soft shadows where things meet, under racers, along rails and walls.
+  - **Speed blur:** the edges of the picture streak past at high speed and while boosting; your racer stays sharp.
+  - **Sun shadows, sun rays and sun position:** shadows and light beams in the sun's direction, and a choice of a low evening sun.
+  - **Remaster look:** film-style light with richer, warmer colours, distance haze in the sky's colour and a softly out-of-focus background.
+  - **Wet streets:** the road shines like after rain and reflects lights, signs and racers.
+  - **Neon night:** coloured signs glow, the haze takes their colour, teal shadows and warm highlights; on its own only on night tracks.
+  - **Lens:** slightly darker corners, faint colour fringes and a light film grain.
+
 ## v0.14.4 (2026-12-12)
 
 - **Online: the Shoes look right at character select, on every device.** Sonic's Shoes and Shadow's Shoes show their gear picture, name, shoes and running animation in online rooms, and picking them no longer ends the online session when players are on different devices (for example a Steam Deck and a Windows PC). Online version 28: everyone needs v0.14.4. (v0.14.3 had this desync and was withdrawn.)
