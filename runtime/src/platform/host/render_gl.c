@@ -653,7 +653,8 @@ static const char k_post_blur[] =  /* 9-tap Gaussian in 5 linear fetches */
     "}\n";
 static const char k_post_comp[] =
     "in vec2 v_uv; out vec4 o;\n"
-    "uniform sampler2D u_scene, u_b0, u_b1, u_ao, u_rays; uniform float u_bloom, u_aos, u_sb, u_ray; uniform vec4 u_grade;\n"
+    "uniform sampler2D u_scene, u_b0, u_b1, u_ao, u_rays, u_sh; uniform float u_bloom, u_aos, u_sb, u_ray, u_shs;\n"
+    "uniform vec4 u_grade;\n"
     "void main() {\n"
     "  vec4 s = textureLod(u_scene, v_uv, 0.0);\n"
     /* speed blur: the 3D picture streaks away from the point ahead of the racer (u_sb = strength); nothing in the
@@ -671,6 +672,7 @@ static const char k_post_comp[] =
     "  }\n"
     "  vec3 b = clamp(u_bloom * (texture(u_b0, v_uv).rgb + texture(u_b1, v_uv).rgb), 0.0, 1.0);\n"
     "  vec3 c = u_aos > 1.5 ? vec3(texture(u_ao, v_uv).r) : s.rgb * mix(1.0, texture(u_ao, v_uv).r, u_aos);\n"
+    "  if (u_shs > 1.5) c = vec3(texture(u_sh, v_uv).r); else if (u_shs > 0.0) c *= mix(1.0, texture(u_sh, v_uv).r, u_shs);\n"
     "  c = 1.0 - (1.0 - c) * (1.0 - b);\n"
     "  if (u_ray > 0.0) c = 1.0 - (1.0 - c) * (1.0 - clamp(texture(u_rays, v_uv).rgb * u_ray, 0.0, 1.0));\n"
     "  c *= u_grade.x;\n"
@@ -765,7 +767,40 @@ static const char k_post_rays[] =
     "  }\n"
     "  o = vec4(acc / 18.0, 1.0);\n"
     "}\n";
-enum { PP_BRIGHT, PP_BLUR, PP_COMP, PP_AO, PP_AOBLUR, PP_RAYMASK, PP_RAYS, PP_N };
+/* ---- sun shadows (PC only; setting sun_shadows) ----
+ * Shadows in the sun's direction (the frame's far light, as the sun rays) traced through the EFB depth: from each
+ * surface point 24 jittered steps towards the sun; a step that ends just behind a visible surface (closer to the
+ * camera, within a thickness) is in shadow. Only what is on screen casts: the racer onto the track, rails, signs,
+ * bridges. Half size, the AO blur, multiplied into the 3D picture. u_fl = the viewport's x/y flips. */
+static const char k_post_shadow[] =
+    "in vec2 v_uv; out vec4 o; uniform sampler2D u_tex; uniform vec4 u_pj; uniform vec4 u_dz; uniform vec2 u_size;\n"
+    "uniform vec4 u_sun; uniform vec2 u_fl; uniform float u_len;\n"
+    "float dist(vec2 uv) {\n"
+    "  float d = textureLod(u_tex, uv, 0.0).r;\n"
+    "  return abs(u_dz.z / ((d - u_dz.x) * u_dz.y + u_dz.w));\n"
+    "}\n"
+    "void main() {\n"
+    "  float d0 = textureLod(u_tex, v_uv, 0.0).r;\n"
+    "  if (d0 >= 0.99999) { o = vec4(1.0); return; }\n"
+    "  float l = dist(v_uv);\n"
+    "  vec2 n = (v_uv * 2.0 - 1.0) * u_fl;\n"
+    "  vec3 p = vec3((n.x + u_pj.y) / u_pj.x * l, (n.y + u_pj.w) / u_pj.z * l, -l);\n"
+    "  float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));\n"
+    "  float sh = 0.0;\n"
+    "  for (int i = 0; i < 24; i++) {\n"
+    "    float t = (float(i) + j + 0.5) / 24.0;\n"
+    "    vec3 q = p + u_sun.xyz * (t * t * u_len + 0.02 * l);\n"
+    "    if (q.z > -0.1) break;\n"
+    "    vec2 s = vec2(q.x / -q.z * u_pj.x - u_pj.y, q.y / -q.z * u_pj.z - u_pj.w) * u_fl * 0.5 + 0.5;\n"
+    "    if (any(lessThan(s, vec2(0.0))) || any(greaterThan(s, vec2(1.0)))) break;\n"
+    "    float sd = dist(s), qd = -q.z;\n"
+    "    float th = 3.0 + 0.03 * qd;\n"
+    "    if (sd < qd - 0.002 * qd - 0.1 && sd > qd - th) { sh = 1.0 - t * 0.5; break; }\n"
+    "  }\n"
+    "  o = vec4(vec3(1.0 - sh), 1.0);\n"
+    "}\n";
+enum { PP_BRIGHT, PP_BLUR, PP_COMP, PP_AO, PP_AOBLUR, PP_RAYMASK, PP_RAYS, PP_SHADOW, PP_N };
+static GLuint g_sh_tex[2], g_sh_fbo[2];
 static GLuint g_pp_prog[PP_N], g_pp_vao, g_scene_tex, g_scene_fbo, g_bl_tex[4], g_bl_fbo[4], g_ao_tex[2], g_ao_fbo[2];
 static GLuint g_ray_tex[2], g_ray_fbo[2];
 static int g_post_has_sun;
@@ -775,7 +810,8 @@ static int g_scene_w, g_scene_h, g_bl_w[2], g_bl_h[2], g_ao_w, g_ao_h;
 static float g_post_sb;  /* this frame's speed blur amount (GxFrame speed_blur) */
 
 static int post_wanted(void) {
-    return g_settings.bloom > 0 || g_settings.ao > 0 || g_settings.speed_blur > 0 || g_settings.sun_rays > 0 || g_settings.grade_bright != 0 || g_settings.grade_contrast != 100 ||
+    return g_settings.bloom > 0 || g_settings.ao > 0 || g_settings.speed_blur > 0 || g_settings.sun_rays > 0 ||
+           g_settings.sun_shadows > 0 || g_settings.grade_bright != 0 || g_settings.grade_contrast != 100 ||
            g_settings.grade_sat != 100 || g_settings.grade_warm != 0;
 }
 
@@ -851,6 +887,43 @@ static void ao_pass(const GxUniforms* u, int w, int h) {
     pp_pass_prog(pr, g_ao_tex[1], g_ao_fbo[0], g_ao_w, g_ao_h);
 }
 
+/* sun shadows into g_sh_tex[0] (half size); returns their strength for the composite, 0 = none this picture */
+static float shadow_pass(const GxUniforms* u, int w, int h) {
+    if (!g_post_has_sun || !u) return 0.0f;
+    float P0 = f32(u->xfr[0x20]), P1 = f32(u->xfr[0x21]), P2 = f32(u->xfr[0x22]), P3 = f32(u->xfr[0x23]);
+    float P4 = f32(u->xfr[0x24]), P5 = f32(u->xfr[0x25]), zs = f32(u->xfr[0x1C]), zo = f32(u->xfr[0x1F]);
+    float xs = f32(u->xfr[0x1A]), ys = f32(u->xfr[0x1B]);
+    if (zs == 0.0f || P0 == 0.0f || P2 == 0.0f) return 0.0f;
+    if (g_samples > 1) {
+        p_glBindFramebuffer(GL_READ_FRAMEBUFFER, g_ms_fbo);
+        p_glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g_fbo);
+        p_glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+    }
+    static float len = -1.0f;
+    if (len < 0.0f) len = getenv("SR_SHADOW_LEN") ? (float)atof(getenv("SR_SHADOW_LEN")) : 40.0f;
+    GLuint pr = g_pp_prog[PP_SHADOW];
+    p_glUseProgram(pr);
+    p_glUniform4f(p_glGetUniformLocation(pr, "u_pj"), P0, P1, P2, P3);
+    p_glUniform4f(p_glGetUniformLocation(pr, "u_dz"), zo / 16777215.0f, 16777215.0f / zs, P5, P4);
+    p_glUniform2f(p_glGetUniformLocation(pr, "u_size"), (float)w, (float)h);
+    p_glUniform4f(p_glGetUniformLocation(pr, "u_sun"), g_post_sun[0], g_post_sun[1], g_post_sun[2], 0.0f);
+    p_glUniform2f(p_glGetUniformLocation(pr, "u_fl"), xs < 0 ? -1.0f : 1.0f, ys < 0 ? -1.0f : 1.0f);
+    p_glUniform1f(p_glGetUniformLocation(pr, "u_len"), len);
+    pp_pass_prog(pr, g_efb_depth, g_sh_fbo[0], g_ao_w, g_ao_h);
+    p_glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, g_efb_depth);
+    p_glActiveTexture(GL_TEXTURE0);
+    pr = g_pp_prog[PP_AOBLUR];
+    p_glUseProgram(pr);
+    p_glUniform2f(p_glGetUniformLocation(pr, "u_dir"), 1.0f / (float)g_ao_w, 0.0f);
+    pp_pass_prog(pr, g_sh_tex[0], g_sh_fbo[1], g_ao_w, g_ao_h);
+    p_glUseProgram(pr);
+    p_glUniform2f(p_glGetUniformLocation(pr, "u_dir"), 0.0f, 1.0f / (float)g_ao_h);
+    pp_pass_prog(pr, g_sh_tex[1], g_sh_fbo[0], g_ao_w, g_ao_h);
+    if (getenv("SR_SHADOW_VIEW")) return 2.0f;  /* testing: the shadows alone, in grey */
+    return (float)g_settings.sun_shadows / 100.0f * 0.5f;  /* 100% = half the light in shadow */
+}
+
 /* sun rays into g_ray_tex[1] (half size); returns their strength for the composite, 0 = none this picture */
 static float rays_pass(const GxUniforms* u, int w, int h) {
     if (!g_post_has_sun || !u) return 0.0f;
@@ -901,7 +974,7 @@ static void post_process(const GxUniforms* u3d) {
     int w = efb_w(g_efb_k), h = EFB_H;
     if (!g_pp_vao) {
         static const char* const fs[PP_N] = {k_post_bright, k_post_blur, k_post_comp, k_post_ao, k_post_aoblur,
-                                             k_post_raymask, k_post_rays};
+                                             k_post_raymask, k_post_rays, k_post_shadow};
         for (int i = 0; i < PP_N; i++) {
             g_pp_prog[i] = p_glCreateProgram();
             p_glAttachShader(g_pp_prog[i], compile(GL_VERTEX_SHADER, k_post_vert));
@@ -926,6 +999,10 @@ static void post_process(const GxUniforms* u3d) {
         p_glUniform1i(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_rays"), 4);
         glGenTextures(2, g_ray_tex);
         p_glGenFramebuffers(2, g_ray_fbo);
+        glGenTextures(2, g_sh_tex);
+        p_glGenFramebuffers(2, g_sh_fbo);
+        p_glUseProgram(g_pp_prog[PP_COMP]);
+        p_glUniform1i(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_sh"), 5);
         glGenTextures(2, g_ao_tex);
         p_glGenFramebuffers(2, g_ao_fbo);
         p_glGenVertexArrays(1, &g_pp_vao);
@@ -945,6 +1022,7 @@ static void post_process(const GxUniforms* u3d) {
         g_ao_w = w / 2, g_ao_h = h / 2;
         for (int k = 0; k < 2; k++) {
             pp_target(g_ray_tex[k], g_ray_fbo[k], g_ao_w, g_ao_h, 0);
+            pp_target(g_sh_tex[k], g_sh_fbo[k], g_ao_w, g_ao_h, 0);
             pp_target(g_ao_tex[k], g_ao_fbo[k], g_ao_w, g_ao_h, 0);
             glClearColor(1, 1, 1, 1);
             glClear(GL_COLOR_BUFFER_BIT);
@@ -985,8 +1063,10 @@ static void post_process(const GxUniforms* u3d) {
     }
     else aos = 0.0f;
     float rays = g_settings.sun_rays > 0 && g_in_race ? rays_pass(u3d, w, h) : 0.0f;
+    float shs = g_settings.sun_shadows > 0 && g_in_race ? shadow_pass(u3d, w, h) : 0.0f;
     p_glUseProgram(g_pp_prog[PP_COMP]);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_ray"), rays);
+    p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_shs"), shs);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_aos"), aos);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_sb"), g_post_sb * (float)g_settings.speed_blur / 100.0f);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_bloom"), bloom * 0.72f);  /* 100% = the first build's 45% (above was too much) */
@@ -1001,6 +1081,8 @@ static void post_process(const GxUniforms* u3d) {
     glBindTexture(GL_TEXTURE_2D, g_ao_tex[0]);
     p_glActiveTexture(GL_TEXTURE4);
     glBindTexture(GL_TEXTURE_2D, g_ray_tex[1]);
+    p_glActiveTexture(GL_TEXTURE5);
+    glBindTexture(GL_TEXTURE_2D, g_sh_tex[0]);
     p_glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, g_scene_tex);
     p_glBindFramebuffer(GL_FRAMEBUFFER, DRAW_FBO);

@@ -1187,7 +1187,7 @@ static void draw_impl(int prim, int vat, uint32_t count, const uint8_t* vertices
         if ((order & 0x78u) == 0x40u && texture && texture->shadow_atlas)
             shadow_palette_uvs(f, o, k, &fplan, vertices, vertex_size, &next_vertex);
     }
-    if (g_settings.sun_rays > 0 && g_gx.xf_reg[0x26] == 0) {
+    if ((g_settings.sun_rays > 0 || g_settings.sun_shadows > 0) && g_gx.xf_reg[0x26] == 0) {
         /* PC sun rays: the sun is the farthest light of the frame's lit 3D draws (GX lights are in eye space; a
          * directional light is a point light placed far out; Metal City's is about 9,300 units up) */
         uint32_t cc = g_gx.xf_reg[0x0E];

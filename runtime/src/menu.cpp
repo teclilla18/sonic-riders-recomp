@@ -653,6 +653,9 @@ void tab_display() {
            "the road ahead and the HUD stay sharp. Off in split screen.");
 #endif
 #ifdef PIC_AO
+    heading("Sun shadows");
+    slider("##sunshadows", &g_settings.sun_shadows, 0, 100, g_settings.sun_shadows ? "%d%%" : "Off",
+           "Shadows cast in the sun's direction by what is on screen: your racer onto the track, rails, signs, bridges.");
     heading("Sun rays");
     slider("##sunrays", &g_settings.sun_rays, 0, 100, g_settings.sun_rays ? "%d%%" : "Off",
            "Beams of light from the sun around buildings and objects, when the sun is on screen or just past its edge.");
