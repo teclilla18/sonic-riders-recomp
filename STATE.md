@@ -11,6 +11,7 @@
 ## PC picture options branch (claude/visual-pack-taa-wip, unmerged)
 
 - Windows single-camera city skies with independent switches and an optional download script,
+  optional cloud drift and ray-traced volumetric sunlight,
   road roughness, light scattering, distance clarity, reflection history and an optional DXGI presenter.
   See [setup and limits](docs/notes/remaster-look.md). Active test output was SDR at 60 Hz.
   Physical HDR brightness, high refresh and input-to-display latency remain unverified.

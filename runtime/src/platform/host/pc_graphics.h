@@ -7,7 +7,7 @@ typedef struct {
     uint32_t abi, mode, w, h, ow, oh, reset;
     uint32_t textures[4];  /* linear RGBA16F, RG16F motion, R32F depth, RGBA16F result */
     float jitter[2], milliseconds;
-    float projection[4], depth[4], sun[4];
+    float projection[4], depth[4], sun[4]; /* sun.w < 0 requests volumetric sunlight */
     float shadows, ao;
     const float* triangles;  /* tightly packed eye-space xyz triples */
     uint32_t count;

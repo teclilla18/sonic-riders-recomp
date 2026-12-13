@@ -60,7 +60,7 @@ static struct { int *value; int previous, edited; } controls[] = {
         FIELD(wet), FIELD(neon), FIELD(neon_auto), FIELD(bloom), FIELD(rain), FIELD(auto_exposure),
         FIELD(char_light), FIELD(grade_bright), FIELD(grade_warm), FIELD(grade_sat), FIELD(grade_contrast),
         FIELD(aniso), FIELD(pc_adapt), FIELD(pc_lights), FIELD(pc_effects), FIELD(pc_clarity), FIELD(pc_sky), FIELD(pc_night_sky), FIELD(pc_galaxy),
-        FIELD(pc_day_clouds), FIELD(pc_night_stars), FIELD(pc_scatter), FIELD(pc_rough)
+        FIELD(pc_day_clouds), FIELD(pc_night_stars), FIELD(pc_cloud_drift), FIELD(pc_volume), FIELD(pc_scatter), FIELD(pc_rough)
     };
 #undef FIELD
 static int saved, showing_before;
@@ -91,7 +91,7 @@ void settings_pc_preset(int preset) {
     s->msaa = 1;
     if (preset == PC_ORIGINAL) {
         s->pc_sky = s->pc_day_clouds = s->pc_night_stars = 0;
-        s->pc_scatter = s->pc_rough = 0;
+        s->pc_cloud_drift = s->pc_volume = s->pc_scatter = s->pc_rough = 0;
     }
     s->pc_clarity = preset == PC_BALANCED ? 70 : (preset == PC_HIGH || preset == PC_ULTRA) ? 60 : 0;
     if (preset == PC_BALANCED) {
@@ -321,6 +321,8 @@ void settings_load(void) {
             else if (!strcmp(line, "pc_sky") && v >= 0 && v <= 100) g_settings.pc_sky = v;
             else if (!strcmp(line, "pc_day_clouds") && v >= 0 && v <= 1) g_settings.pc_day_clouds = v;
             else if (!strcmp(line, "pc_night_stars") && v >= 0 && v <= 1) g_settings.pc_night_stars = v;
+            else if (!strcmp(line, "pc_cloud_drift")) g_settings.pc_cloud_drift = v == 1;
+            else if (!strcmp(line, "pc_volume") && v >= 0 && v <= 100) g_settings.pc_volume = v;
             else if (!strcmp(line, "pc_scatter") && v >= 0 && v <= 100) g_settings.pc_scatter = v;
             else if (!strcmp(line, "pc_rough") && v >= 0 && v <= 100) g_settings.pc_rough = v;
             else if (!strcmp(line, "pc_galaxy")) g_settings.pc_galaxy = v == 1;
@@ -582,6 +584,8 @@ static void save_file(void) {
     fprintf(f, "pc_sky=%d\n", g_settings.pc_sky);
     fprintf(f, "pc_day_clouds=%d\n", g_settings.pc_day_clouds);
     fprintf(f, "pc_night_stars=%d\n", g_settings.pc_night_stars);
+    fprintf(f, "pc_cloud_drift=%d\n", g_settings.pc_cloud_drift);
+    fprintf(f, "pc_volume=%d\n", g_settings.pc_volume);
     fprintf(f, "pc_scatter=%d\n", g_settings.pc_scatter);
     fprintf(f, "pc_rough=%d\n", g_settings.pc_rough);
     fprintf(f, "pc_galaxy=%d\n", g_settings.pc_galaxy);

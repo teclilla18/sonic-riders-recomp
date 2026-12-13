@@ -186,5 +186,5 @@ static void trace(const RrPicture& p) {
     vkCmdDispatch(cmd,(width+29)/30,(height+29)/30,1);
     images[0].barrier(VK_IMAGE_LAYOUT_GENERAL,VK_IMAGE_LAYOUT_GENERAL,family,family);
     static unsigned n;
-    if (n++%600==0) report("[vk] ray query %u triangles, shadows %.2f, AO %.2f",p.count,p.shadows,p.ao);
+    if (n++%600==0) report("[vk] ray query %u triangles, shadows %.2f, AO %.2f, air %.2f",p.count,p.shadows,p.ao,p.sun[3]<0?-p.sun[3]:0.0f);
 }

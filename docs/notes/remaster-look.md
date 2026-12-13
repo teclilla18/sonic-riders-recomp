@@ -41,6 +41,23 @@ Balanced selects 70%. Wet streets uses the previous reflection where the current
 and colours agree. It compares the same screen position with the position predicted by motion vectors.
 Missing off-screen surfaces and uncovered silhouettes remain limitations of screen-space tracing.
 
+## Cloud drift and volumetric sunlight
+
+Both controls start off. Under **F1 > Picture**, turn on **Metal City clouds** to reveal **Cloud
+drift**. It rotates the daytime panorama once per 100,000 game ticks (about 28 minutes at 60 Hz).
+It does not simulate weather, cast cloud shadows or move the Night Chase stars.
+
+Under hardware ray tracing, enable **Sun shadows** and try **Volumetric sunlight** at 50%.
+Use the matching Windows graphics module. Earlier modules ignore this control. It needs a scene
+with a sun. Adaptive shading skips the effect as soon as it lowers quality. For a clean comparison,
+hold the other light settings fixed and look toward the Metal City stadium entrance.
+
+The ray-query pass samples shadow visibility in the air before temporal upscaling. A workgroup
+shares a 6 by 6 grid at six depths, up to 216 extra rays per 30 by 30 output pixels. It interpolates
+the samples, stops at the visible surface and weights light toward the sun. Fixed depth slices may
+show bands, and geometry absent from the acceleration structure cannot cast shadows. High strength
+can obscure distant detail. Set the slider to zero to skip the extra rays.
+
 ## Road roughness and light scattering
 
 Both controls start at zero. They are independent implementations in the existing PC picture passes.
@@ -390,7 +407,7 @@ Use original implementations in `runtime/src/platform/host/render_gl.c` for comp
 | Effect | What the BSL passes expect | Riders approach |
 | --- | --- | --- |
 | Wet ground and rough reflections | Wetness, world position, noise, multiple colour buffers, depth and previous camera transforms | Start with `k_post_ssr` and `k_post_wet_filter`. Use confidence-weighted roughness on existing taps. Anchor puddles to tracked road surfaces before adding noise. Screen-space rays still miss hidden geometry. |
-| Sun shafts and fog | Shadow textures, transforms into light space, weather and camera position | `k_post_rays` already has a visibility mask. First test a depth-dependent falloff there. Full volumetrics would need shadow visibility along each sampled ray. |
+| Sun shafts and fog | Shadow textures, transforms into light space, weather and camera position | Light scattering uses the sun mask. Optional Volumetric sunlight samples visibility at six depths with hardware ray queries. |
 | Bloom, colour and contact shadows | Intermediate images, scene depth and light information | Tune `k_post_bright`, `k_post_comp` and `k_post_ao`. Preserve the separate HUD and sky exposure. |
 | Block lighting and materials | Minecraft block IDs, voxel light and material classifications | These have no direct equivalent in GX draws. Use confirmed surface and light classifications per track. |
 

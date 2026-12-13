@@ -31,7 +31,40 @@ float occlusion(vec3 point,vec3 dir,float distance) {
 
 // The last row and column overlap the next tile. Share one result per
 // 2x2 pixels, then interpolate only between samples at similar depth.
-shared vec2 lighting[16][16];
+shared vec3 lighting[16][16];
+
+// Six sample planes along the camera axis. The tile shares a 6x6 lattice
+// per plane, including the next tile's edge, for 216 queries per 30x30 tile.
+shared float sunlight[6][6][6];
+float boundary(float i) { return 3.+5.*i+4.*i*i; }
+
+void sampleAir(uint id, ivec2 size) {
+    if(id>=216u) return;
+    int i=int(id)/36, x=int(id)%6, y=(int(id)/6)%6;
+    vec2 pixel=vec2(gl_WorkGroupID.xy)*30.+vec2(x,y)*6.+0.5+strength.zw;
+    vec2 xy=(pixel/vec2(size)*2.-1.+lens.yw)/lens.xz;
+    float zmid=0.5*(boundary(float(i))+boundary(float(i+1)));
+    vec3 pos=vec3(xy,-1.)*zmid;
+    sunlight[i][y][x]=1.-occlusion(pos,normalize(sun.xyz),260.);
+}
+
+float integrateAir(ivec2 t, vec3 c) {
+    // Stop at the visible surface, even when the next sample lies beyond it.
+    if(c.z>=-3. || c.z<=-500.) return 0.;
+    ivec2 cell=min(t/3,ivec2(4));
+    vec2 f=vec2(t-cell*3)/3.;
+    float sum=0.;
+    for(int i=0;i<6;i++) {
+        float nearZ=boundary(float(i));
+        float span=min(-c.z,boundary(float(i+1)))-nearZ;
+        if(span<=0.) break;
+        float a=mix(sunlight[i][cell.y][cell.x],sunlight[i][cell.y][cell.x+1],f.x);
+        float b=mix(sunlight[i][cell.y+1][cell.x],sunlight[i][cell.y+1][cell.x+1],f.x);
+        sum+=mix(a,b,f.y)*span*exp2(-nearZ/85.);
+    }
+    float alignment=max(dot(normalize(c),normalize(sun.xyz)),0.);
+    return sum*(0.0023+0.0035*alignment*alignment)*(-sun.w)*strength.x;
+}
 
 float traceLight(ivec2 p, vec3 c) {
     if (c.z < -500. || imageLoad(depth,p).r >= 0.99999) return 1.;
@@ -72,7 +105,11 @@ void main() {
     ivec2 size=imageSize(depth);
     ivec2 samplePos=min(base,size-1);
     vec3 c=pointAt(samplePos);
-    lighting[t.y][t.x]=vec2(traceLight(samplePos,c),c.z);
+    bool volume=sun.w<0. && strength.x>0. && dot(sun.xyz,sun.xyz)>0.01;
+    if(volume) sampleAir(gl_LocalInvocationIndex,size);
+    barrier();
+    float air=volume ? integrateAir(t,c) : 0.;
+    lighting[t.y][t.x]=vec3(traceLight(samplePos,c),c.z,air);
     barrier();
     if(t.x==15 || t.y==15) return;
 
@@ -83,11 +120,12 @@ void main() {
         if(d>=0.99999) continue;
         float distance=abs(z.z/((d-z.x)*z.y+z.w));
         if(distance>=500.) continue;
-        float sum=0., weight=0.;
+        float sum=0., weight=0., shaft=0.;
         for(int j=0;j<=y;j++) for(int i=0;i<=x;i++) {
-            vec2 tap=lighting[t.y+j][t.x+i];
+            vec3 tap=lighting[t.y+j][t.x+i];
             float w=1.-smoothstep(0.005,0.035,abs(tap.y+distance)/max(distance,0.01));
             sum+=tap.x*w;
+            shaft+=tap.z*w;
             weight+=w;
         }
         // A thin object can fall between all four samples. Avoid shadow
@@ -96,6 +134,11 @@ void main() {
         vec4 src=imageLoad(color,p);
         float light=smoothstep(.55,.96,max(src.r,max(src.g,src.b)));
         src.rgb*=mix(visibility,1.,max(.90*light,smoothstep(240.,500.,distance)));
+        if(volume && weight>0.001) {
+            float amount=shaft/weight*(1.-smoothstep(260.,500.,distance));
+            // Preserve highlight detail before the existing tone mapper.
+            src.rgb+=max(vec3(0.0),vec3(1.,0.94,0.80)-src.rgb)*amount*(1.-light);
+        }
         imageStore(color,p,src);
     }
 }

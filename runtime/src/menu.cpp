@@ -745,6 +745,9 @@ void tab_display() {
     heading("Hardware ray tracing");
     slider("##rtshadow", &g_settings.rt_shadows, 0, 100, g_settings.rt_shadows ? "Sun shadows %d%%" : "Sun shadows off",
            "Cast shadows from 3D race geometry. Needs the Windows graphics module and Vulkan ray queries.");
+    slider("##rtvolume", &g_settings.pc_volume, 0, 100, "Volumetric sunlight %d%%",
+           "Sample sunlight through race geometry. Requires hardware Sun shadows and the updated Windows module. Adaptive shading can pause this effect.");
+    if (g_settings.pc_volume && !g_settings.rt_shadows) note("Turn on hardware Sun shadows for volumetric sunlight.");
     slider("##rtao", &g_settings.rt_ao, 0, 100, g_settings.rt_ao ? "Contact shading %d%%" : "Contact shading off",
            "Trace six short rays per sample and soften contact shadows using nearby surfaces at the same depth.");
     if (g_settings.taa >= 3 || g_settings.rt_shadows || g_settings.rt_ao) {
@@ -814,6 +817,9 @@ void tab_display() {
         if (g_settings.pc_day_clouds && !g_settings.pc_sky) g_settings.pc_sky = 100;
         settings_apply();
     }
+    if (g_settings.pc_day_clouds && check("Cloud drift", &g_settings.pc_cloud_drift,
+            "Slowly rotate the Metal City panorama during the race. The default sky stays still."))
+        settings_apply();
     if (check("Night Chase stars", &g_settings.pc_night_stars, "Use the selected night panorama on Night Chase.")) {
         if (g_settings.pc_night_stars && !g_settings.pc_sky) g_settings.pc_sky = 100;
         settings_apply();

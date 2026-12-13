@@ -3388,3 +3388,16 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
 - [confirmed] The combined 60% test diverged for 54 steps during a concurrent loading stall with a
   host-clock alarm fallback. Repeating the race alone matched all 8,130 hashes without a fallback.
   The concurrent run was excluded from visual comparisons. [uncertain] Timing sensitivity under load remains.
+
+### 2026-12-13, PC volumetric sunlight and cloud drift
+
+- [confirmed] All 8,130 numbered RAM hashes matched in five offline AI races on Metal City.
+  Compared all effects off, Balanced with the daytime panorama, sunlight at 50% and 100%,
+  and cloud drift alone over the same Balanced settings. At frame 5900 the entrance crop
+  (1500,582,260,130) went from 10.65 to 10.16 edge energy at 50%. At 7001, cloud drift
+  changed the sky crop (1060,85,285,138) by 17.97 mean absolute luma.
+- [confirmed] Two separate minimized RTX 3060 runs at 3440 by 1440 on Balanced with the
+  60 FPS limit, frames 5801 through 8099, averaged 59.84 and 59.84 FPS with sunlight off
+  and at 100%. GPU timers averaged 12.93 and 13.04 ms. There were 13 and 9 host intervals
+  over 33.33 ms. [uncertain] One pair cannot separate small cost changes from run variation.
+  Frame 6392 already took 75 ms with sunlight off, including 60 ms in GX draws.

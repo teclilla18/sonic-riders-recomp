@@ -1000,7 +1000,7 @@ static const char k_post_blur[] =  /* 9-tap Gaussian in 5 linear fetches */
 static const char k_post_comp[] =
     "in vec2 v_uv; out vec4 o;\n"
     "uniform sampler2D u_scene, u_b0, u_b1, u_b2, u_b3, u_ao, u_rays, u_sh, u_dep, u_dofb, u_sky; uniform float u_bloom, u_aos, u_sb, u_ray, u_shs;\n"
-    "uniform sampler2D u_panorama; uniform vec4 u_skyp,u_skyx,u_skyy,u_skyz; uniform float u_skyMix;\n"
+    "uniform sampler2D u_panorama; uniform vec4 u_skyp,u_skyx,u_skyy,u_skyz; uniform float u_skyMix, u_cloudTurn;\n"
     "uniform float u_focus, u_clarity, u_scatter; uniform vec4 u_grade; uniform vec4 u_dz; uniform vec4 u_rm; uniform sampler2D u_ssr; uniform float u_wet, u_neon;\n"
     "uniform vec2 u_fx; uniform float u_lens, u_time, u_rain, u_gis, u_aexp, u_lc; uniform sampler2D u_gi, u_stk, u_exp;\n"
     /* rain: thin slanted streaks in columns, each column with its own speed and phase; three layers (near ones larger
@@ -1071,7 +1071,7 @@ static const char k_post_comp[] =
     "      vec3 rgb=texel*(exposure/max(light,0.001));\n"
     "      background=pow(rgb/(1.0+rgb),vec3(0.4545));\n"
     "    } else {\n"
-    "    if (day) uv.y=clamp(uv.y*0.84,0.0,0.5);\n"
+    "    if (day) uv=vec2(uv.x+u_cloudTurn,clamp(uv.y*0.84,0.0,0.5));\n"
     "    vec3 sky=textureLod(u_panorama,uv,0.35).rgb;\n"
     /* Neutral night exposure in linear light. Retain the HDR star peaks
      * and avoid grading this sky with the road's neon or warmth controls. */
@@ -1908,6 +1908,10 @@ static void sky_bind(GLuint program, const GxUniforms* u) {
 #else
     (void)u;
 #endif
+    /* One revolution per 100000 game ticks. The repeat sampler makes
+     * wrap continuous at the same point as the interpolated effect clock. */
+    if (amount<0) p_glUniform1f(p_glGetUniformLocation(program,"u_cloudTurn"),
+                               g_settings.pc_cloud_drift ? g_post_time*0.00001f : 0);
     p_glUniform1f(p_glGetUniformLocation(program,"u_skyMix"),amount);
 }
 
@@ -2778,6 +2782,10 @@ static int vk_picture(const GxUniforms* u, int w, int h, int ow, int oh, GLuint 
     p.depth[2] = f32(u->xfr[0x25]);
     p.depth[3] = f32(u->xfr[0x24]);
     memcpy(p.sun, g_post_sun, sizeof p.sun);
+    /* Older graphics modules ignore the fourth lane. Old hosts only send
+     * nonnegative sun brightness. Use a negative value for air sampling. */
+    if (g_post_has_sun && g_rt_shadow && g_settings.pc_volume && g_quality == 0)
+        p.sun[3] = -0.01f*g_settings.pc_volume*g_post_sun[3];
     p.shadows = g_rt_shadow * 0.01f;
     p.ao = g_rt_contact * 0.01f;
     if (!g_post_has_sun) {
