@@ -84,6 +84,7 @@ typedef struct Settings {
     int gi;             /* PC: ray-traced light bounce (screen-space indirect light) in percent, 0 (off)..100 (races) */
     int auto_exposure;  /* PC: automatic exposure (eye adaptation) in percent, 0 (off)..100; works with remaster light */
     int taa;            /* PC: temporal anti-aliasing: 0 off, 1 native, 2 temporal upscale, 3 DLSS, 4 FSR 3.1 */
+    int rt_shadows, rt_ao;  /* PC hardware ray queries, 0..100 */
 } Settings;
 
 enum { FR_60, FR_AUTO, FR_30, FR_MODES };

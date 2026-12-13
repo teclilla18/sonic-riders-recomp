@@ -38,6 +38,9 @@
 
 extern "C" {
 extern const char g_build_version[];
+#ifdef _WIN32
+int render_pc_graphics_status(void);
+#endif
 #if defined(__ANDROID__)
 const char* render_vk_paths(void); /* render_vk.c: graphics chip and the drawing paths that are off */
 #endif
@@ -651,6 +654,18 @@ void tab_display() {
         g_settings.taa = 4;
         settings_apply();
     }
+    heading("Hardware ray tracing");
+    slider("##rtshadow", &g_settings.rt_shadows, 0, 100, g_settings.rt_shadows ? "Sun shadows %d%%" : "Sun shadows off",
+           "Cast shadows from 3D race geometry. Needs the Windows graphics module and Vulkan ray queries.");
+    slider("##rtao", &g_settings.rt_ao, 0, 100, g_settings.rt_ao ? "Contact shading %d%%" : "Contact shading off",
+           "Darken corners and points of contact with six hardware rays per pixel. Can be demanding.");
+    if (g_settings.taa >= 3 || g_settings.rt_shadows || g_settings.rt_ao) {
+        int status = render_pc_graphics_status();
+        if (status < 0) ImGui::TextWrapped("Vulkan unavailable. Using OpenGL without hardware rays.");
+        else if (status == 1 && (g_settings.rt_shadows || g_settings.rt_ao))
+            ImGui::TextWrapped("This GPU does not support Vulkan ray queries.");
+        else if (!status) ImGui::TextWrapped("The graphics module starts in a race.");
+    }
 #endif
     heading("Distant textures");
     {
@@ -702,8 +717,7 @@ void tab_display() {
     {
         int all = !g_settings.neon_auto;
         if (check("Night effects on every track##neonall", &all,
-                  "Neon night, wet streets and rain. Off: only where the sky is dark (night tracks), judged from the sky "
-                  "you see. On: on every track.")) {
+                  "Apply neon, wet streets and rain everywhere. When off, the game uses the stage lighting to detect night tracks.")) {
             g_settings.neon_auto = !all;
             settings_apply();
         }

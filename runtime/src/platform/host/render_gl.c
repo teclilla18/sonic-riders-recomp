@@ -133,8 +133,8 @@ static int online_picture_limit(void) {
  * picture's matrices and vertex positions from the in-between-picture pairing (paired draws: A's matrix words and
  * CPU-skinned vertices blended to the previous picture's time; unpaired: no motion) and writes each pixel's screen
  * motion; the resolve blends the current picture with the history at the place the pixel was, the history clamped
- * to the current 3x3 neighbourhood (YCoCg) so moving edges do not smear. One 3D view per picture only (split screen:
- * off). At normal speed the previous frame is held for pairing only. */
+ * to the current 3x3 neighbourhood (YCoCg). Requires one post point per picture.
+ * At normal speed the previous frame is held for pairing only. */
 static int g_taa_on;                     /* this picture: TAA active (setting, one post point, pairs exist) */
 static float g_jit[2];                   /* this picture's jitter in clip units */
 static GLuint g_mv_prog, g_mv_fbo, g_mv_tex, g_ppos_vbo, g_xfmp_buf, g_xfmp_tex, g_hist_tex[2], g_hist_fbo[2], g_taa_prog;
@@ -191,7 +191,7 @@ static const char k_taa_frag[] =
     "  }\n"
     "  m1 /= 9.0; vec3 sd = sqrt(max(m2 / 9.0 - m1 * m1, 0.0));\n"
     "  vec3 mn = m1 - sd * 1.25, mx = m1 + sd * 1.25;\n"
-    /* the motion of the nearest-looking neighbour of a 3x3 cross (keeps thin moving edges) */
+    /* Take the longest vector of a five-pixel cross to keep thin moving edges. */
     "  vec2 mv = texture(u_mv, v_uv).xy;\n"
     "  for (int k = 0; k < 4; k++) { vec2 q = v_uv + vec2(k == 0 ? 1 : k == 1 ? -1 : 0, k == 2 ? 1 : k == 3 ? -1 : 0) * u_px;\n"
     "    vec2 m = texture(u_mv, q).xy; if (dot(m, m) > dot(mv, mv)) mv = m; }\n"
@@ -738,7 +738,9 @@ static const char k_post_bright[] =
     /* soft knee (0.15) and firefly damping: single very bright pixels do not sparkle */
     "  float kn = 0.15, sk = clamp(mx - th + kn, 0.0, 2.0 * kn); sk = sk * sk / (4.0 * kn);\n"
     "  float k = clamp(max(sk, mx - th) / (1.0 - th), 0.0, 1.0) / (1.0 + 0.5 * dot(c, vec3(0.2126, 0.7152, 0.0722)));\n"
-    "  o = vec4(c * k * k, 1.0);\n"
+    /* Let saturated signs cast a broader halo without whitening grey buildings. */
+    "  float signLight = u_neon * smoothstep(0.12, 0.48, sat);\n"
+    "  o = vec4(c * mix(k * k, k * 1.25, signLight), 1.0);\n"
     "}\n";
 static const char k_post_blur[] =  /* 9-tap Gaussian in 5 linear fetches */
     "in vec2 v_uv; out vec4 o; uniform sampler2D u_tex; uniform vec2 u_dir;\n"
@@ -760,7 +762,7 @@ static const char k_post_comp[] =
     "  float col = floor(x);\n"
     "  float h = fract(sin(col * 12.9898 + seed) * 43758.5453);\n"
     "  if (h > 0.55) return 0.0;\n"
-    "  float y = fract(uv.y * (0.6 + h) + u_time * speed * (0.8 + 0.4 * h) + h * 7.0);\n"
+    "  float y = fract(uv.y * (0.6 + h) - u_time * speed * (0.8 + 0.4 * h) + h * 7.0);\n"
     "  float streak = smoothstep(0.0, len * 0.3, y) * (1.0 - smoothstep(len * 0.3, len, y));\n"
     "  return streak * (1.0 - smoothstep(0.0, 0.12, abs(fract(x) - 0.5)));\n"
     "}\n"  /* u_rm: remaster, haze, far blur, sky mip */
@@ -788,7 +790,7 @@ static const char k_post_comp[] =
     "    dist = d0 >= 0.99999 ? 1e9 : abs(u_dz.z / ((d0 - u_dz.x) * u_dz.y + u_dz.w));\n"
     "  }\n"
     /* soft far background (depth of field): the blurred picture mixed in with distance */
-    "  if (u_rm.z > 0.0) s.rgb = mix(s.rgb, texture(u_dofb, v_uv).rgb, u_rm.z * smoothstep(90.0, 600.0, min(dist, 1e5)));\n"
+    "  if (u_rm.z > 0.0) s.rgb = mix(s.rgb, texture(u_dofb, v_uv).rgb, u_rm.z * smoothstep(38.0, 235.0, min(dist, 1e5)));\n"
     /* speed blur: the 3D picture streaks away from the point ahead of the racer (u_sb = strength); nothing in the
      * middle, growing towards the edges, so the racer stays sharp */
     "  if (u_sb > 0.0) {\n"
@@ -816,7 +818,15 @@ static const char k_post_comp[] =
     /* wet streets: the surface a little darker (wet), the reflection added on top */
     "  if (u_wet > 0.0) {\n"
     "    vec4 rf = texture(u_ssr, v_uv);\n"
-    "    if (u_wet > 1.5) c = rf.a > 0.99 ? rf.rgb : rf.rgb * rf.a; else c = c * (1.0 - 0.25 * u_wet * rf.a) + rf.rgb * rf.a * u_wet * 0.9;\n"
+    /* Stretched highlights on wet roads, with the diffuse pavement still visible. */
+    "    vec3 light = rf.rgb;\n"
+    "    if (rf.a > 0.01 && u_neon > 0.0) {\n"
+    "      vec2 dy = vec2(0.0, 0.018);\n"
+    "      vec3 smear = 0.5 * (texture(u_ssr, v_uv - dy).rgb + texture(u_ssr, v_uv + dy).rgb);\n"
+    "      light = mix(light, smear, 0.38 * u_neon);\n"
+    "      light *= 1.0 + u_neon * smoothstep(0.22, 0.8, max(light.r, max(light.g,light.b)));\n"
+    "    }\n"
+    "    if (u_wet > 1.5) c = rf.a > 0.99 ? rf.rgb : rf.rgb * rf.a; else c = c * (1.0 - 0.50 * u_wet * rf.a) + light * rf.a * u_wet;\n"
     "  }\n"
     /* distance haze tinted by the visible sky (its average colour, lightened); not on the sky itself */
     "  if (u_rm.y > 0.0 && dist < 1e8) {\n"
@@ -882,10 +892,15 @@ static const char k_post_comp[] =
     "  if (u_neon > 0.0) {\n"
     "    float L = dot(c, vec3(0.2126, 0.7152, 0.0722));\n"
     "    vec3 tone = mix(vec3(0.80, 1.02, 1.10), vec3(1.10, 0.96, 1.02), smoothstep(0.15, 0.7, L));\n"
-    "    vec3 m = c * tone;\n"
+    /* Dim diffuse midtones. Keep lamp cores and saturated signs above the street. */
+    "    float peak = max(c.r, max(c.g, c.b));\n"
+    "    float hot = smoothstep(0.64, 1.0, peak) * (0.55 + 0.45 * smoothstep(0.08, 0.45, peak-L));\n"
+    "    vec3 m = c * tone * mix(0.73, 1.16, hot);\n"
+    "    m += vec3(0.012, 0.052, 0.056) * (1.0 - smoothstep(0.04, 0.50, L));\n"
+    "    m += texture(u_b2, v_uv).rgb * vec3(0.26, 0.43, 0.50);\n"
     "    m = max(m - 0.025, 0.0) * 1.03;\n"
     "    float ml = dot(m, vec3(0.2126, 0.7152, 0.0722));\n"
-    "    m = mix(vec3(ml), m, 1.2);\n"
+    "    m = mix(vec3(ml), m, 1.13);\n"
     "    c = mix(c, m, u_neon);\n"
     "  }\n"
     /* rain (u_rain): lit by the light behind it (the picture blurred at 1/4 size), slightly cooler and darker overall */
@@ -893,7 +908,7 @@ static const char k_post_comp[] =
     "    float r = rain_layer(v_uv, 90.0, 0.045, 0.22, 1.3) * 0.55 + rain_layer(v_uv, 55.0, 0.07, 0.3, 7.1) * 0.8\n"
     "            + rain_layer(v_uv, 28.0, 0.11, 0.4, 3.7);\n"
     "    vec3 lit = texture(u_dofb, v_uv).rgb * 1.8 + vec3(0.18, 0.2, 0.24);\n"
-    "    c = mix(c * vec3(0.94, 0.96, 1.0), lit, clamp(r * 0.3 * u_rain, 0.0, 0.6));\n"
+    "    c = mix(c * mix(vec3(1.0), vec3(0.94, 0.96, 1.0), u_rain), lit, clamp(r * 0.47 * u_rain, 0.0, 0.6));\n"
     "  }\n"
     /* lens: soft vignette and a faint moving film grain */
     "  if (u_lens > 0.0) {\n"
@@ -902,7 +917,7 @@ static const char k_post_comp[] =
     "    float g = fract(sin(dot(gl_FragCoord.xy + u_time * 61.7, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;\n"
     "    c += g * 0.022 * u_lens * (1.0 - dot(c, vec3(0.33)));\n"
     "  }\n"
-    "  if (u_rm.y > 1.5) c = vec3(dist < 1e8 ? 1.0 - exp(-dist / 380.0) : 1.0, smoothstep(90.0, 600.0, min(dist, 1e5)), 0.0);\n"  /* testing: SR_HAZE_VIEW */
+    "  if (u_rm.y > 1.5) c = vec3(dist < 1e8 ? 1.0 - exp(-dist / 380.0) : 1.0, smoothstep(38.0, 235.0, min(dist, 1e5)), 0.0);\n"  /* testing: SR_HAZE_VIEW */
     "  o = vec4(clamp(c, 0.0, 1.0), s.a);\n"
     "}\n";
 /* ---- ambient occlusion (PC only; setting ao) ----
@@ -1170,10 +1185,16 @@ static int night_needed(void) {
 }
 static float g_post_sb;  /* this frame's speed blur amount (GxFrame speed_blur) */
 
+#ifdef _WIN32
+static int vk_picture(const GxUniforms* u, int w, int h, int ow, int oh, GLuint dest);
+#endif
 static void taa_setup(void);
 static void taa_post(int w, int h, const GxUniforms* u);
 static int post_wanted(void) {
-    if (g_settings.taa) return 1;
+#ifdef _WIN32
+    if (g_in_race && (g_settings.rt_shadows || g_settings.rt_ao)) return 1;
+#endif
+    if (g_settings.taa && g_in_race) return 1;
     return g_settings.bloom > 0 || g_settings.ao > 0 || g_settings.speed_blur > 0 || g_settings.sun_rays > 0 ||
            g_settings.sun_shadows > 0 || g_settings.remaster > 0 || g_settings.haze > 0 || g_settings.far_blur > 0 ||
            g_settings.wet > 0 || g_settings.neon > 0 || g_settings.lens > 0 || g_settings.rain > 0 || g_settings.gi > 0 || g_settings.grade_bright != 0 || g_settings.grade_contrast != 100 ||
@@ -1450,12 +1471,18 @@ static void post_process(const GxUniforms* u3d) {
     p_glBindFramebuffer(GL_READ_FRAMEBUFFER, g_fbo);  /* the picture so far */
     p_glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g_scene_fbo);
     p_glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-    if (g_taa_on) taa_post(w, h, u3d);  /* the scene image becomes the anti-aliased one */
+    if (g_taa_on) taa_post(w, h, u3d);
+#ifdef _WIN32
+    else if (g_in_race && !g_settings.taa && (g_settings.rt_shadows || g_settings.rt_ao)) {
+        if (g_samples > 1) {
+            p_glBindFramebuffer(GL_READ_FRAMEBUFFER, g_ms_fbo);
+            p_glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g_fbo);
+            p_glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+        }
+        vk_picture(u3d,w,h,w,h,g_scene_fbo);
+    }
+#endif
     p_glBindVertexArray(g_pp_vao);
-    /* neon night, "dark tracks only" (setting neon_auto): how dark the visible sky is decides how much of it is used.
-     * The sky's average colour (the haze's sky image, read back every 15 pictures, 1 pixel) under 0.22 luminance =
-     * night, above 0.28 = day (measured: the night city 0.17-0.21; Sand Ruins 0.35; Metal City 0.38-0.56); eased;
-     * while no sky is in view (tunnels) the last value stays. */
     static float night = 0.0f;
     /* night test (dark tracks only): the stage's ambient light on lit draws (GxFrame.ambient), eased; frames
      * without lit draws keep the last value. Racers' ambient measured on nine tracks: night city 0.18-0.20, a dark
@@ -1464,8 +1491,8 @@ static void post_process(const GxUniforms* u3d) {
     /* the stage's brightest racer ambient so far in this race decides (tunnels dim it on day tracks: Metal City's
      * drop to 0.17-0.20 there, the night city never goes above ~0.20) */
     static float amb_max;
-    if (!g_in_race) amb_max = 0.0f;
-    if (g_post_amb > amb_max) amb_max = g_post_amb;
+    if (!g_in_race) amb_max = night = 0.0f;
+    if (g_in_race && g_post_amb > amb_max) amb_max = g_post_amb;
     if (night_needed() && amb_max > 0.0f) {
         float t = amb_max <= 0.21f ? 1.0f : amb_max >= 0.25f ? 0.0f : (0.25f - amb_max) / 0.04f;
         night += (t - night) * 0.008f;
@@ -1478,7 +1505,8 @@ static void post_process(const GxUniforms* u3d) {
     float neon = g_in_race ? (float)g_settings.neon / 100.0f : 0.0f;
     if (neon > 0.0f && g_settings.neon_auto) neon *= night;
     float bloom = g_in_race ? (float)g_settings.bloom / 100.0f : 0.0f;  /* character select went almost white */
-    if (neon > 0.0f && bloom < 0.35f + 0.4f * neon) bloom = 0.35f + 0.4f * neon;  /* neon night needs the glow */
+    /* Avoid a jump to 35% glow as the night blend approaches zero. */
+    if (bloom < 0.75f * sqrtf(neon)) bloom = 0.75f * sqrtf(neon);
     if (bloom > 0.0f) {
         glBindTexture(GL_TEXTURE_2D, g_scene_tex);
         p_glGenerateMipmap(GL_TEXTURE_2D);
@@ -1514,7 +1542,7 @@ static void post_process(const GxUniforms* u3d) {
                    (u3d->bp[0xF1] >> 21) & 7u, u3d->xfr[0x0A], u3d->xfr[0x0B], u3d->xfr[0x0C], u3d->xfr[0x0E]);
     }
     /* remaster look: soft far background and distance haze (races; they need the depth) */
-    float rem = (float)g_settings.remaster / 100.0f, haze = 0.0f, dofs = 0.0f, skymip = 0.0f;
+    float rem = g_in_race ? (float)g_settings.remaster / 100.0f : 0.0f, haze = 0.0f, dofs = 0.0f, skymip = 0.0f;
     float dz[4] = {0, 1, 1, 0};
     int lc_ok = 0;  /* the blurred picture exists for local contrast (remaster light, races) */
     if (g_in_race && u3d && (g_settings.haze > 0 || g_settings.far_blur > 0 || g_settings.rain > 0 || g_settings.remaster > 0 ||
@@ -2062,7 +2090,7 @@ static void taa_setup(void) {
     glGenTextures(1, &g_mv_tex);
     glGenTextures(2, g_hist_tex);
     p_glGenFramebuffers(2, g_hist_fbo);
-    rt_log("[gl] TAA: motion vectors from the paired pictures, jitter Halton 2,3 x8");
+    rt_log("[gl] TAA: motion vectors from the paired pictures, jitter Halton 2,3");
 }
 
 static float halton(int i, int b) {
@@ -2078,8 +2106,9 @@ static void taa_begin(GxFrame* f, uint32_t npost) {
     static float last_t;
     float t_cur = g_ip_on ? g_ip_t : 1.0f;
     int paired = g_ip_fa && f == g_ip_fb;
-    static int last_mode;
-    if (last_mode != g_settings.taa) g_hist_valid = 0;
+    static int last_mode, last_samples;
+    if (last_mode != g_settings.taa || last_samples != g_samples) g_hist_valid = 0;
+    last_samples = g_samples;
     last_mode = g_settings.taa;
     int on = g_settings.taa && f->in_race && npost == 1 && paired && last_b;
     float t_prev = last_b == f ? last_t : last_t - 1.0f;
@@ -2124,7 +2153,7 @@ static void taa_begin(GxFrame* f, uint32_t npost) {
     p_glBindBuffer(GL_ARRAY_BUFFER, g_ppos_vbo);
     p_glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)((size_t)(f->nverts ? f->nverts : 1) * 16), pp, GL_STREAM_DRAW);
     p_glBindBuffer(GL_ARRAY_BUFFER, g_vbo);
-    /* jitter: Halton (2,3), 8 positions, +-0.5 pixel of the EFB */
+    /* Halton (2,3), longer cycle at lower render resolutions, +-0.5 input pixel. */
     unsigned phases = 8u * (unsigned)(g_output_sc * g_output_sc) / (unsigned)(g_sc * g_sc);
     int i = (int)(g_presented % phases) + 1;
     int w = efb_w(g_efb_k);
@@ -2135,6 +2164,72 @@ static void taa_begin(GxFrame* f, uint32_t npost) {
 
 #ifdef _WIN32
 #include "pc_graphics.h"
+/* Rebuild camera-space triangles from the same chunks and skinned positions
+ * submitted to GL. Exclude HUD, particles and draws that do not write depth. */
+static void ray_geometry(RrPicture* p) {
+    static float* xyz;
+    static size_t capacity;
+    const GxFrame* f = g_post_frame;
+    const uint32_t* pool = g_ip_on ? g_ip_chunks : f->xchunks;
+    const GxXTab* xt = NULL;
+    const GxUniforms* u = NULL;
+    size_t count = 0;
+    for (uint32_t i=0; i<=g_post_upto && i<f->ncmds; ++i) {
+        const GxCmd* c = &f->cmds[i];
+        if (c->type == GXC_STATE) {
+            u = &f->unis[c->a];
+            xt = &f->xtabs[c->b];
+            continue;
+        }
+        if (c->type != GXC_DRAW || c->prim != GXP_TRIANGLES || !u || u->xfr[0x26] ||
+            !(u->bp[0x40] & 16) ||
+            c->a > f->nidx || c->b > f->nidx - c->a) continue;
+        if (count+c->b > capacity) {
+            size_t n = (count+c->b)*2;
+            float* next = realloc(xyz,n*3*sizeof(float));
+            if (!next) return;
+            xyz = next;
+            capacity = n;
+        }
+        int last = -1;
+        float m[12];
+        for (uint32_t j=0; j+2<c->b; j+=3) {
+            int valid = 1;
+            for (unsigned k=0;k<3;k++) {
+                uint32_t v = f->idx[c->a+j+k];
+                if (v >= f->nverts) { valid = 0; break; }
+                const float* a = g_ip_on && g_ip_vdirty && v >= g_ip_vlo && v <= g_ip_vhi ?
+                    g_ip_vscratch[v-g_ip_vlo].pos : f->verts[v].pos;
+                if (!(a[3] >= 0 && a[3] <= 63)) { valid = 0; break; }
+                int matrix = (int)a[3]*4;
+                if (matrix != last) {
+                    for (unsigned q=0;q<12;q++) {
+                        unsigned word = matrix+q;
+                        uint32_t block = xt->xtab[word/GX_XFM_CHUNK];
+                        if (block >= f->nxchunks) return;
+                        m[q] = f32(pool[block*GX_XFM_CHUNK+word%GX_XFM_CHUNK]);
+                    }
+                    last = matrix;
+                }
+                for (int r=0;r<3;r++) {
+                    float* row = m+4*r;
+                    float val = row[0]*a[0]+row[1]*a[1]+row[2]*a[2]+row[3];
+                    if (!(fabsf(val)<100000.0f)) valid = 0;
+                    xyz[(count+k)*3+r] = val;
+                }
+            }
+            if (valid) count += 3;
+        }
+    }
+    static unsigned dbg;
+    if (getenv("SR_TAALOG") && dbg++%300 == 0) rt_log("[vk] collected %zu vertices of %u indices",count,f->nidx);
+    p->triangles = xyz;
+    p->count = (uint32_t)(count/3);
+}
+/* 0 pending, -1 fallback, 1 Vulkan, 3 Vulkan with ray queries. */
+static SDL_atomic_t g_vk_status;
+int render_pc_graphics_status(void) { return SDL_AtomicGet(&g_vk_status); }
+
 /* Use one render-thread module for all optional Vulkan paths. Everything
  * else, including the fallback, stays available without a Vulkan loader. */
 static int vk_picture(const GxUniforms* u, int w, int h, int ow, int oh, GLuint dest) {
@@ -2144,6 +2239,11 @@ static int vk_picture(const GxUniforms* u, int w, int h, int ow, int oh, GLuint 
     static uint64_t last_tick;
     if (!attempted) {
         attempted = 1;
+        if (SDL_getenv("SR_NO_VK")) {
+            SDL_AtomicSet(&g_vk_status, -1);
+            rt_log("[vk] disabled by SR_NO_VK");
+            return 0;
+        }
         const char* base = SDL_getenv("LOCALAPPDATA");
         char path[1024];
         if (!base || SDL_snprintf(path,sizeof path,"%s/RidersRebuilt/Graphics/rr_graphics.dll",base) >= (int)sizeof path) return 0;
@@ -2151,7 +2251,10 @@ static int vk_picture(const GxUniforms* u, int w, int h, int ow, int oh, GLuint 
         if (module) run = (RrGraphics)SDL_LoadFunction(module, "rr_graphics");
         if (!run) rt_log("[vk] optional PC graphics module unavailable: %s", SDL_GetError());
     }
-    if (!run || !u) return 0;
+    if (!run || !u) {
+        SDL_AtomicSet(&g_vk_status, -1);
+        return 0;
+    }
     if (!io) {
         p_glGenFramebuffers(1, &io);
         copy = link2(k_post_vert,
@@ -2176,20 +2279,47 @@ static int vk_picture(const GxUniforms* u, int w, int h, int ow, int oh, GLuint 
     p.depth[2] = f32(u->xfr[0x25]);
     p.depth[3] = f32(u->xfr[0x24]);
     memcpy(p.sun, g_post_sun, sizeof p.sun);
-    for (int k=0; k<8 && glGetError()!=GL_NO_ERROR; ++k) {}
-    if (!run(&p,0)) return 0;
+    p.shadows = g_settings.rt_shadows * 0.01f;
+    p.ao = g_settings.rt_ao * 0.01f;
+    if (!g_post_has_sun) {
+        p.sun[0] = 0.45f;
+        p.sun[1] = 0.8f;
+        p.sun[2] = -0.4f;
+    }
+    /* gx.vert applies viewport signs and FOV after the XF projection. */
+    float ac = f32(u->xfr[0x7C]), fs = f32(u->xfr[0x7D]), py = fabsf(p.projection[2]);
+    float scale = fs > 0 && py > 0 ? 1.0f / (tanf(fs * atanf(1.0f / py)) * py) : 1.0f;
+    float sx = copysignf(scale * (ac > 1 ? ac : 1), f32(u->xfr[0x1A]));
+    float sy = copysignf(scale, f32(u->xfr[0x1B]));
+    p.projection[0] *= sx; p.projection[1] *= sx;
+    p.projection[2] *= sy; p.projection[3] *= sy;
+    /* Keep unrelated errors out of the module's interop checks. */
+    for (int k = 0; k < 8; k++) {
+        GLenum err = glGetError();
+        if (err == GL_NO_ERROR) break;
+        static int warned;
+        if (!warned++) rt_log("[vk] GL error before interop: 0x%x", err);
+    }
+    int available = run(&p, 0);
+    if (!available || (!(available & 2) && p.mode < 3 && !getenv("SR_VK_TEST"))) {
+        SDL_AtomicSet(&g_vk_status, -1);
+        return 0;
+    }
+    if ((available & 2) && (p.shadows > 0 || p.ao > 0)) ray_geometry(&p);
     GLuint inputs[] = {g_scene_tex, g_mv_tex, g_efb_depth};
     p_glBindVertexArray(g_pp_vao);
     for (int i=0;i<3;i++) {
         p_glBindFramebuffer(GL_FRAMEBUFFER,io);
         p_glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,p.textures[i],0);
-        pp_pass_prog(copy,inputs[i],io,w,h);
+        if (i != 1 || p.mode >= 3) pp_pass_prog(copy,inputs[i],io,w,h);
     }
     p_glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,0,0);
-    if (!run(&p,1)) {
+    if (!run(&p, 1)) {
+        SDL_AtomicSet(&g_vk_status, -1);
         last_mode = 0;
         return 0;
     }
+    SDL_AtomicSet(&g_vk_status, available);
     last_mode = (int)p.mode;
     pp_pass_prog(copy,p.textures[3],dest,ow,oh);
     return 1;
@@ -2279,6 +2409,8 @@ static void taa_post(int w, int h, const GxUniforms* u) {
     int nxt = g_hist_cur ^ 1;
     int external = 0;
 #ifdef _WIN32
+    if ((g_settings.rt_shadows || g_settings.rt_ao) && g_settings.taa < 3 && !getenv("SR_VK_TEST"))
+        vk_picture(u, w, h, w, h, g_scene_fbo);
     if (g_settings.taa >= 3 || getenv("SR_VK_TEST"))
         external = vk_picture(u, w, h, ow, oh, g_hist_fbo[nxt]);
 #endif

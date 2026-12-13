@@ -19,6 +19,8 @@ if ($LASTEXITCODE) {throw 'Vulkan library failed'}
 foreach ($dir in 'vulkan','vk_video') {
     Copy-Item "$VulkanInclude/$dir" $build -Recurse -Force
 }
+& $Glslc --target-env=vulkan1.2 -O -mfmt=c "$src/contact.comp" -o "$build/contact.inc"
+if ($LASTEXITCODE) {throw 'Ray query shader failed'}
 & cl.exe /nologo /std:c++17 /EHsc /MD /O2 /LD /D_WINDOWS "/I$build" "/I$Ngx/include" "/I$FidelityFX" `
     "/Fo$build/" "$src/pc_graphics.cpp" "$build/vulkan.lib" "$Ngx/lib/Windows_x86_64/nvsdk_ngx_d.lib" `
     opengl32.lib user32.lib advapi32.lib shell32.lib wintrust.lib crypt32.lib version.lib ole32.lib `

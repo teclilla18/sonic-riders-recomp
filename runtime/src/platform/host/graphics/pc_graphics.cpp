@@ -425,23 +425,26 @@ static void configure(RrPicture& p) {
     report("[vk] shared pictures %ux%u -> %ux%u, mode %u, ray query %d",width,height,outW,outH,mode,hasRT);
 }
 
+#include "ray_query.inl"
+
 static void execute(RrPicture& p) {
     begin();
     glSignalSemaphoreEXT(glSem[0],0,nullptr,4,p.textures,layouts);
     glFlush();
     GL_OK();
     for (auto& im : images) im.barrier(VK_IMAGE_LAYOUT_GENERAL,VK_IMAGE_LAYOUT_GENERAL,VK_QUEUE_FAMILY_EXTERNAL,family);
+    if (p.count && hasRT && p.triangles) trace(p);
     if (mode == 3 || mode == 4) {
         for (int i=0; i<3; i++) images[i].barrier(VK_IMAGE_LAYOUT_GENERAL,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,family,family);
         if (mode == 3) dlssDispatch(p);
         else fsrDispatch(p);
         for (int i=0; i<3; i++) images[i].barrier(VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,VK_IMAGE_LAYOUT_GENERAL,family,family);
     } else {
-    VkImageBlit region{};
-    region.srcSubresource = region.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT,0,0,1};
-    region.srcOffsets[1] = {int(width),int(height),1};
-    region.dstOffsets[1] = {int(outW),int(outH),1};
-    vkCmdBlitImage(cmd,images[0].image,VK_IMAGE_LAYOUT_GENERAL,images[3].image,VK_IMAGE_LAYOUT_GENERAL,1,&region,VK_FILTER_LINEAR);
+        VkImageBlit region{};
+        region.srcSubresource = region.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT,0,0,1};
+        region.srcOffsets[1] = {int(width),int(height),1};
+        region.dstOffsets[1] = {int(outW),int(outH),1};
+        vkCmdBlitImage(cmd,images[0].image,VK_IMAGE_LAYOUT_GENERAL,images[3].image,VK_IMAGE_LAYOUT_GENERAL,1,&region,VK_FILTER_LINEAR);
     }
     release(p,false);
     static unsigned frames;
@@ -451,6 +454,8 @@ static void execute(RrPicture& p) {
 
 extern "C" __declspec(dllexport) int rr_graphics(RrPicture* p, int submit) {
     static bool failed;
+    static unsigned unsupported, checked;
+    if (p && p->mode < 32 && (unsupported & (1u << p->mode))) return 0;
     if (!p || p->abi != RR_GRAPHICS_ABI || failed) return 0;
     report = p->log;
     try {
@@ -461,9 +466,21 @@ extern "C" __declspec(dllexport) int rr_graphics(RrPicture* p, int submit) {
             directory = std::wstring(path)+L"\\RidersRebuilt\\Graphics";
             init();
         }
+        if (!submit && (p->mode == 3 || p->mode == 4) && !(checked & (1u << p->mode))) {
+            checked |= 1u << p->mode;
+            const wchar_t* file = p->mode == 3 ? L"\\nvngx_dlss.dll" : L"\\amd_fidelityfx_upscaler_vk.dll";
+            VkPhysicalDeviceProperties props;
+            vkGetPhysicalDeviceProperties(gpu,&props);
+            if ((p->mode == 3 && props.vendorID != 0x10de) ||
+                GetFileAttributesW((directory+file).c_str()) == INVALID_FILE_ATTRIBUTES) {
+                report("[vk] provider %u unavailable, using GL",p->mode);
+                unsupported |= 1u << p->mode;
+                return 0;
+            }
+        }
         if (submit) execute(*p);
         else configure(*p);
-        return 1;
+        return hasRT ? 3 : 1;
     } catch (const char* error) {
         report("[vk] disabled: %s (GL 0x%x)",error,glGetError());
     } catch (...) {

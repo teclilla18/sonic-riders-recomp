@@ -1,0 +1,69 @@
+#version 460
+#extension GL_EXT_ray_query : require
+layout(local_size_x=8,local_size_y=8) in;
+layout(binding=0) uniform accelerationStructureEXT scene;
+layout(binding=1,rgba16f) uniform image2D color;
+layout(binding=2,r32f) uniform readonly image2D depth;
+layout(push_constant) uniform Camera {
+    vec4 lens; // signed projection scales and offsets
+    vec4 z;
+    vec4 sun;
+    vec4 strength; // shadow amount, AO amount, pixel jitter
+};
+
+vec3 pointAt(ivec2 p) {
+    ivec2 size=imageSize(depth);
+    p=clamp(p,ivec2(0),size-1);
+    float d=imageLoad(depth,p).r;
+    float dist=abs(z.z/((d-z.x)*z.y+z.w));
+    vec2 ndc=(vec2(p)+0.5+strength.zw)/vec2(size)*2.-1.;
+    return vec3((ndc+lens.yw)/lens.xz,-1.)*dist;
+}
+
+float occlusion(vec3 point,vec3 dir,float distance) {
+    rayQueryEXT ray;
+    rayQueryInitializeEXT(ray,scene,gl_RayFlagsTerminateOnFirstHitEXT | gl_RayFlagsOpaqueEXT,
+                          255,point,0.015,dir,distance);
+    while(rayQueryProceedEXT(ray)) {}
+    if (rayQueryGetIntersectionTypeEXT(ray,true)==gl_RayQueryCommittedIntersectionNoneEXT) return 0.;
+    return 1.-smoothstep(distance*.35,distance,rayQueryGetIntersectionTEXT(ray,true));
+}
+
+void main() {
+    ivec2 p=ivec2(gl_GlobalInvocationID.xy);
+    if(any(greaterThanEqual(p,imageSize(depth))) || imageLoad(depth,p).r>=0.99999) return;
+    vec3 c=pointAt(p);
+    if(c.z < -500.) return;
+    vec3 l=c-pointAt(p-ivec2(1,0)),r=pointAt(p+ivec2(1,0))-c;
+    vec3 a=c-pointAt(p-ivec2(0,1)),b=pointAt(p+ivec2(0,1))-c;
+    vec3 n=cross(abs(l.z)<abs(r.z)?l:r,abs(a.z)<abs(b.z)?a:b);
+    if(dot(n,n)<1e-16) return;
+    n=normalize(n);
+    if(dot(n,c)>0) n=-n;
+    vec3 origin=c+n*clamp(-c.z*0.0015,0.035,0.32);
+    float visibility=1.;
+    if(strength.x>0. && dot(sun.xyz,sun.xyz)>0.01) {
+        vec3 dir=normalize(sun.xyz);
+        float nl=dot(dir,n);
+        if(nl>0.)
+            visibility-=strength.x*0.59*occlusion(origin,dir,260.)*smoothstep(0.,0.35,nl);
+    }
+    if(strength.y>0.) {
+        vec3 tangent=normalize(cross(n,abs(n.z)<.95?vec3(0,0,1):vec3(0,1,0)));
+        vec3 bitangent=cross(n,tangent);
+        float hits=0.;
+        // A fixed cosine-weighted pattern keeps contact shadows steady during motion.
+        for(int i=0;i<6;i++) {
+            float t=(float(i)+.5)/6.;
+            float angle=2.399963*float(i);
+            vec3 dir=sqrt(1.-t)*n+sqrt(t)*(cos(angle)*tangent+sin(angle)*bitangent);
+            hits+=occlusion(origin,dir,3.5);
+        }
+        visibility*=1.-strength.y*0.76*(hits/6.);
+    }
+    vec4 src=imageLoad(color,p);
+    // The original textures include light strips and billboards. Preserve their glow.
+    float light=smoothstep(.55,.96,max(src.r,max(src.g,src.b)));
+    src.rgb*=mix(visibility,1.,max(.90*light,smoothstep(240.,500.,-c.z)));
+    imageStore(color,p,src);
+}
