@@ -28,12 +28,16 @@ void input_pump(void);
 
 /* internal resolution: g_sc x the native 640x528 (setting pc_scale, F1 menu; applied between frames, efb_config) */
 static int g_sc = 2;
-#define EFB_SCALE g_sc
+/* Reconstruct into a separate full-size target at the post point. The HUD uses
+ * that target until display copy, then the game clears the original EFB. */
+static int g_output_sc, g_hud_sc;
+static GLuint g_output_fbo, g_output_tex, g_output_depth;
+#define EFB_SCALE (g_hud_sc ? g_hud_sc : g_sc)
 /* anti-aliasing (setting msaa): with g_samples > 1 the game draws into multisampled renderbuffers (g_ms_fbo),
  * resolved into the EFB textures (g_fbo) before a copy reads them (efb_resolve) */
 static int g_samples = 1, g_max_samples = 1;
 static unsigned g_ms_fbo, g_ms_rb[2];
-#define DRAW_FBO (g_samples > 1 ? g_ms_fbo : g_fbo)
+#define DRAW_FBO (g_hud_sc ? g_output_fbo : g_samples > 1 ? g_ms_fbo : g_fbo)
 #define EFB_H (EFB_HEIGHT * EFB_SCALE)
 /* the wide screen modes (gx_render.h GX_XR_WIDE_K): the EFB is 640 x k wide (in GX units), k from the
  * frame; X of viewports, scissors and copies is scaled by it */
@@ -134,7 +138,7 @@ static int online_picture_limit(void) {
 static int g_taa_on;                     /* this picture: TAA active (setting, one post point, pairs exist) */
 static float g_jit[2];                   /* this picture's jitter in clip units */
 static GLuint g_mv_prog, g_mv_fbo, g_mv_tex, g_ppos_vbo, g_xfmp_buf, g_xfmp_tex, g_hist_tex[2], g_hist_fbo[2], g_taa_prog;
-static int g_mv_w, g_mv_h, g_hist_cur, g_hist_valid;
+static int g_hist_w, g_hist_h, g_mv_w, g_mv_h, g_hist_cur, g_hist_valid;
 static size_t g_ubo_stride, g_xt_stride;
 static GxFrame* g_post_frame;            /* the frame being drawn and the command post_process follows */
 static uint32_t g_post_upto;
@@ -179,10 +183,11 @@ static const char k_taa_frag[] =
     "vec3 rg(vec3 y) { return vec3(y.x + y.y - y.z, y.x + y.z, y.x - y.y - y.z); }\n"
     "void main() {\n"
     "  vec4 cs = texture(u_cur, v_uv);\n"
-    "  vec3 cur = yc(textureLod(u_cur, v_uv - u_ju, 0.0).rgb);\n"
+    "  vec2 sampleUV = v_uv - u_ju;\n"
+    "  vec3 cur = yc(textureLod(u_cur, sampleUV, 0.0).rgb);\n"
     "  vec3 m1 = vec3(0.0), m2 = vec3(0.0);\n"
     "  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {\n"
-    "    vec3 s = yc(texture(u_cur, v_uv + vec2(x, y) * u_px).rgb); m1 += s; m2 += s * s;\n"
+    "    vec3 s = yc(textureLod(u_cur, sampleUV + vec2(x, y) * u_px, 0.0).rgb); m1 += s; m2 += s * s;\n"
     "  }\n"
     "  m1 /= 9.0; vec3 sd = sqrt(max(m2 / 9.0 - m1 * m1, 0.0));\n"
     "  vec3 mn = m1 - sd * 1.25, mx = m1 + sd * 1.25;\n"
@@ -197,6 +202,9 @@ static const char k_taa_frag[] =
     "  float a = mix(0.1, 0.35, clamp(length(mv / u_px) / 30.0, 0.0, 1.0));\n"
     /* Newly revealed surfaces and incorrectly matched draws must shed history quickly. */
     "  a = mix(a, 0.9, smoothstep(0.04, 0.24, length(cur - h)));\n"
+    /* Prefer fresh samples whose centre is closest to this output pixel. */
+    "  vec2 offset = fract(sampleUV / u_px) - 0.5;\n"
+    "  a = mix(a * exp(-2.0 * dot(offset,offset)), a, smoothstep(0.2,0.8,a));\n"
     "  float wc = a / (1.0 + cur.x), wh = (1.0 - a) / (1.0 + h.x);\n"
     "  o = vec4(rg((cur * wc + h * wh) / (wc + wh)), cs.a);\n"
     "}\n";
@@ -299,6 +307,11 @@ static void efb_config(void) {
     int sc = g_settings.pc_scale, ms = g_settings.msaa;
     if (sc < PC_SCALE_MIN) sc = 2;
     if (sc > PC_SCALE_MAX) sc = PC_SCALE_MAX;
+    g_output_sc = sc;
+    if (g_in_race && g_settings.taa >= 2 && sc > 1) {
+        sc = sc * 2 / 3;
+        ms = 1;
+    }
     if (ms > g_max_samples) ms = g_max_samples;
     if (ms < 1) ms = 1;
     if (sc == g_sc && ms == g_samples) return;
@@ -395,7 +408,7 @@ static GLuint gl_texture(int id) {
         glGenTextures(1, &g_gltex[id]);
         glBindTexture(GL_TEXTURE_2D, g_gltex[id]);
         if (t->is_copy)
-            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, (GLsizei)(t->width * EFB_SCALE), (GLsizei)(t->height * EFB_SCALE), 0,
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, (GLsizei)(t->width * g_sc), (GLsizei)(t->height * g_sc), 0,
                          GL_RGBA, GL_UNSIGNED_BYTE, NULL);
         g_gltex_gen[id] = t->is_copy ? t->gen : 0xFFFFFFFFu;
     }
@@ -591,7 +604,7 @@ static void efb_copy(const GxCmd* c, const GxUniforms* u) {
         rt_log("[gxdbg] copy %d,%d %dx%d xfb %u clear %u dest %08X exec %06X", x, y, w, h, c->copy[4], c->copy[5], c->copy[10],
                c->copy[9]);
     efb_resolve();
-    p_glBindFramebuffer(GL_READ_FRAMEBUFFER, g_fbo);
+    p_glBindFramebuffer(GL_READ_FRAMEBUFFER, g_hud_sc ? g_output_fbo : g_fbo);
     glDisable(GL_SCISSOR_TEST);
     if (c->copy[4]) {  /* to the XFB: show it */
         if (!g_headless && gx_take_display_copy(online_picture_limit())) {
@@ -670,6 +683,7 @@ static void efb_copy(const GxCmd* c, const GxUniforms* u) {
             SDL_GL_SwapWindow(g_win);
         presented:;
         }
+        g_hud_sc = 0;
     } else if ((int)c->copy[8] >= 0) {  /* to a texture: render-to-texture */
         GxTexture* t = gx_texture_get((int)c->copy[8]);
         GLuint tex = gl_texture((int)c->copy[8]);
@@ -678,7 +692,7 @@ static void efb_copy(const GxCmd* c, const GxUniforms* u) {
             p_glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
             glColorMask(1, 1, 1, 1);
             p_glBlitFramebuffer(wx(x), y * EFB_SCALE, wx(x + w), (y + h) * EFB_SCALE, 0, 0,
-                                (GLint)(t->width * EFB_SCALE), (GLint)(t->height * EFB_SCALE), GL_COLOR_BUFFER_BIT, GL_LINEAR);
+                                (GLint)(t->width * g_sc), (GLint)(t->height * g_sc), GL_COLOR_BUFFER_BIT, GL_LINEAR);
             if (copy_format_opaque(c->copy[9])) {  /* the target format has no alpha: it samples as 1 */
                 glColorMask(0, 0, 0, 1);
                 glClearColor(0, 0, 0, 1);
@@ -1676,7 +1690,16 @@ static void post_process(const GxUniforms* u3d) {
     p_glActiveTexture(GL_TEXTURE14);
     glBindTexture(GL_TEXTURE_2D, g_bl_tex[6]);
     p_glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, g_scene_tex);
+    int upscale = g_taa_on && g_output_sc != g_sc;
+    glBindTexture(GL_TEXTURE_2D, upscale && !getenv("SR_MV_VIEW") ? g_hist_tex[g_hist_cur] : g_scene_tex);
+    if (upscale) {
+        g_hud_sc = g_output_sc;
+        p_glBindFramebuffer(GL_READ_FRAMEBUFFER, g_fbo);
+        p_glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g_output_fbo);
+        p_glBlitFramebuffer(0, 0, w, h, 0, 0, g_hist_w, g_hist_h, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+        w = g_hist_w;
+        h = g_hist_h;
+    }
     p_glBindFramebuffer(GL_FRAMEBUFFER, DRAW_FBO);
     glViewport(0, 0, w, h);
     glDrawArrays(GL_TRIANGLES, 0, 3);
@@ -1730,6 +1753,8 @@ static int fsr_present(int sx, int sy, int sw, int sh, int dx, int dy, int dw, i
     glColorMask(1, 1, 1, 1);
     /* 1: the shown part of the EFB (the bound read framebuffer, top row first), upright */
     fsr_target(0, sw, sh);
+    /* Allocating the target binds it for reading too. Restore the source. */
+    p_glBindFramebuffer(GL_READ_FRAMEBUFFER, g_hud_sc ? g_output_fbo : g_fbo);
     p_glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g_fsr_fbo[0]);
     p_glBlitFramebuffer(sx, sy, sx + sw, sy + sh, 0, sh, sw, 0, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     /* 2: at the window's picture size */
@@ -2097,7 +2122,8 @@ static void taa_begin(GxFrame* f, uint32_t npost) {
     p_glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)((size_t)(f->nverts ? f->nverts : 1) * 16), pp, GL_STREAM_DRAW);
     p_glBindBuffer(GL_ARRAY_BUFFER, g_vbo);
     /* jitter: Halton (2,3), 8 positions, +-0.5 pixel of the EFB */
-    int i = (int)(g_presented % 8u) + 1;
+    unsigned phases = 8u * (unsigned)(g_output_sc * g_output_sc) / (unsigned)(g_sc * g_sc);
+    int i = (int)(g_presented % phases) + 1;
     int w = efb_w(g_efb_k);
     g_jit[0] = (halton(i, 2) - 0.5f) * 2.0f / (float)w;
     g_jit[1] = (halton(i, 3) - 0.5f) * 2.0f / (float)EFB_H;
@@ -2108,7 +2134,22 @@ static void taa_begin(GxFrame* f, uint32_t npost) {
  * g_scene_tex */
 static void taa_post(int w, int h) {
     GxFrame* f = g_post_frame;
-    if (w != g_mv_w || h != g_mv_h) {
+    int ow = w / g_sc * g_output_sc, oh = h / g_sc * g_output_sc;
+    if (w != g_mv_w || h != g_mv_h || ow != g_hist_w || oh != g_hist_h) {
+        g_hist_w = ow, g_hist_h = oh;
+        if (ow != w) {
+            if (!g_output_tex) {
+                glGenTextures(1, &g_output_tex);
+                glGenTextures(1, &g_output_depth);
+                p_glGenFramebuffers(1, &g_output_fbo);
+            }
+            pp_target(g_output_tex, g_output_fbo, ow, oh, 0);
+            glBindTexture(GL_TEXTURE_2D, g_output_depth);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, ow, oh, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, NULL);
+            p_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, g_output_depth, 0);
+            if (p_glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) rt_fatal("Temporal output incomplete");
+        }
+        rt_log("[taa] %dx%d -> %dx%d", w, h, ow, oh);
         g_mv_w = w, g_mv_h = h;
         glBindTexture(GL_TEXTURE_2D, g_mv_tex);
         glTexImage2D(GL_TEXTURE_2D, 0, 0x822F /* GL_RG16F */, w, h, 0, 0x8227 /* GL_RG */, GL_FLOAT, NULL);
@@ -2116,7 +2157,7 @@ static void taa_post(int w, int h) {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-        for (int k = 0; k < 2; k++) pp_target(g_hist_tex[k], g_hist_fbo[k], w, h, 0);
+        for (int k = 0; k < 2; k++) pp_target(g_hist_tex[k], g_hist_fbo[k], ow, oh, 0);
         g_hist_valid = 0;
     }
     if (g_samples > 1) {  /* the multisampled depth into the EFB depth texture */
@@ -2180,12 +2221,14 @@ static void taa_post(int w, int h) {
     glBindTexture(GL_TEXTURE_2D, g_mv_tex);
     p_glActiveTexture(GL_TEXTURE0);
     p_glBindVertexArray(g_pp_vao);
-    pp_pass_prog(g_taa_prog, g_scene_tex, g_hist_fbo[nxt], w, h);
+    pp_pass_prog(g_taa_prog, g_scene_tex, g_hist_fbo[nxt], ow, oh);
     g_hist_cur = nxt;
     g_hist_valid = 1;
     p_glBindFramebuffer(GL_READ_FRAMEBUFFER, g_hist_fbo[nxt]);
     p_glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g_scene_fbo);
-    p_glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    /* Reduced copy for bloom, exposure and reflections. Composition samples
+     * full-resolution history directly, so fine detail survives the HUD pass. */
+    p_glBlitFramebuffer(0, 0, ow, oh, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_LINEAR);
     if (getenv("SR_MV_VIEW")) {  /* testing: the motion vectors as colour (x red, y green, x20 around grey) */
         static GLuint vp;
         if (!vp) {

@@ -635,6 +635,11 @@ void tab_display() {
         g_settings.taa = 1;
         settings_apply();
     }
+    if (radio("Temporal upscale##taa", g_settings.taa == 2,
+              "Draw the race at a lower resolution and reconstruct up to the selected scale. At 1x uses TAA. Replaces MSAA above 1x.")) {
+        g_settings.taa = 2;
+        settings_apply();
+    }
     heading("Distant textures");
     {
         struct Mode { const char* name; int v; const char* tip; };
