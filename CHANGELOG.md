@@ -2,7 +2,7 @@
 
 ## Unreleased (PC picture options, branch claude/visual-pack-taa-wip)
 
-- Windows can use local cloud and star panoramas in Metal City and Night Chase. Added Distance clarity,
+- Windows can use local clouds for Metal City and an adjustable, naturally coloured Qwantani sky for Night Chase. Added Distance clarity,
   steadier wet reflections and experimental HDR output and NVIDIA Reflex options. See [setup](docs/notes/remaster-look.md).
 
 

@@ -1048,34 +1048,13 @@ static const char k_post_comp[] =
     "    vec2 uv=vec2(atan(dir.x,-dir.z)*0.15915494+0.5, acos(clamp(dir.y,-1.0,1.0))*0.31830989);\n"
     "    bool day=u_skyMix<0.0;\n"
     "    float mask=1.0-smoothstep(0.10,0.32,max(s.r,max(s.g,s.b)));\n"
-    "    if (u_skyz.w>0.5) {\n"
-    /* Keep the desert below the skyline. Aim the Milky Way through the
-     * gap between towers while keeping it fixed in world space on turns. */
-    "      float front=dot(dir.xz,vec2(0.309017,-0.951057));\n"
-    "      float right=dot(dir.xz,vec2(0.951057,0.309017));\n"
-    "      float north=0.481754*front+0.876307*dir.y;\n"
-    "      float ahead=0.876307*front-0.481754*dir.y;\n"
-    "      vec2 sphere=vec2(0.60+atan(right,ahead)*0.15915494,acos(clamp(north,-1.0,1.0))*0.31830989);\n"
-    /* Blend to the clear side of the sky when looking below the tilted horizon.
-     * Do not stretch a narrow band of stars down the entire screen. */
-    "      vec3 texel=textureLod(u_panorama,sphere,0.28).rgb;\n"
-    "      if (sphere.y>0.29) {\n"
-    "        vec2 low=vec2(uv.x+0.22,0.035+0.285*abs(sin((uv.y-0.10)*3.14159265)));\n"
-    "        texel=mix(texel,textureLod(u_panorama,low,0.28).rgb,smoothstep(0.29,0.345,sphere.y));\n"
-    "      }\n"
-    "      float light=dot(texel,vec3(0.21,0.72,0.07));\n"
-    "      float glow=pow(clamp((light-0.90)/2.45,0.0,1.0),1.65);\n"
-    "      vec3 tint=mix(vec3(0.16,0.30,0.72),vec3(0.61,0.49,0.73),smoothstep(1.6,3.45,light));\n"
-    "      vec3 stars=mix(vec3(1.0),texel/max(light,0.01),0.45);\n"
-    "      background=mix(vec3(0.025,0.043,0.105)+tint*glow,stars,smoothstep(3.15,7.0,light));\n"
-    "      skyMix=u_skyMix*mask;\n"
-    "    } else {\n"
-    "      if (day) uv.y=clamp(uv.y*0.84,0.0,0.5);\n"
-    "      vec3 sky=textureLod(u_panorama,uv,0.35).rgb*(day?vec3(0.60,0.96,1.45):vec3(0.63,0.86,1.42));\n"
-    "      vec3 mapped=pow(sky/(1.0+sky),vec3(0.4545));\n"
-    "      if (day) { background=mapped; skyMix=-u_skyMix; }\n"
-    "      else s.rgb=mix(s.rgb,mapped,u_skyMix*mask);\n"
-    "    }\n"
+    "    if (day) uv.y=clamp(uv.y*0.84,0.0,0.5);\n"
+    "    vec3 sky=textureLod(u_panorama,uv,0.35).rgb;\n"
+    /* Neutral night exposure in linear light. Retain the HDR star peaks
+     * and avoid grading this sky with the road's neon or warmth controls. */
+    "    sky*=day?vec3(0.60,0.96,1.45):vec3(u_skyz.w);\n"
+    "    background=pow(sky/(1.0+sky),vec3(0.4545));\n"
+    "    skyMix=day?-u_skyMix:u_skyMix*mask;\n"
     "  }\n"
     /* Retain contrast in the distance before bloom and haze. Suppress
      * ringing around bright signs and avoid sharpening flat gradients. */
@@ -1193,7 +1172,7 @@ static const char k_post_comp[] =
     "  }\n"
     /* The HDR sky already has a shoulder. Applying the remaster inverse
      * curve to it a second time clips the entire daylight sky to white. */
-    "  if (skyMix>0.0) c=mix(clamp(c,0.0,1.0),background,skyMix);\n"
+    "  if (u_skyMix<0.0 && skyMix>0.0) c=mix(clamp(c,0.0,1.0),background,skyMix);\n"
     "  c *= u_grade.x;\n"
     "  c = (c - 0.5) * u_grade.y + 0.5;\n"
     "  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));\n"
@@ -1238,6 +1217,7 @@ static const char k_post_comp[] =
     "    float g = fract(sin(dot(gl_FragCoord.xy + u_time * 61.7, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;\n"
     "    c += g * 0.022 * u_lens * (1.0 - dot(c, vec3(0.33)));\n"
     "  }\n"
+    "  if (u_skyMix>0.0 && skyMix>0.0) c=mix(clamp(c,0.0,1.0),background,skyMix);\n"
     "  if (u_rm.y > 1.5) c = vec3(dist < 1e8 ? 1.0 - exp(-dist / 380.0) : 1.0, smoothstep(60.0, 250.0, min(dist, 1e5)), 0.0);\n"  /* testing: SR_HAZE_VIEW */
     "  o = vec4(clamp(c, 0.0, 1.0), s.a);\n"
     "}\n";
@@ -1814,7 +1794,6 @@ static void post_setup(void) {
 #ifdef _WIN32
 /* A local, optional equirectangular Radiance panorama. Decode once, never ship the file. */
 static GLuint g_panorama[2]; /* 0 Night Chase, 1 Metal City */
-static int g_galaxy;
 static void sky_load(int day) {
     static int attempted[2];
     if (attempted[day]) return;
@@ -1822,15 +1801,10 @@ static void sky_load(int day) {
     const char* base = SDL_getenv("LOCALAPPDATA");
     char path[1024];
     if (!base || SDL_snprintf(path,sizeof path,"%s/RidersRebuilt/Graphics/Skies/%s_4k.hdr",
-                              base,day?"sunflowers_puresky":"rogland_clear_night") >= (int)sizeof path) return;
+                              base,day?"sunflowers_puresky":"qwantani_night_puresky") >= (int)sizeof path) return;
     float* sky_read(const char* path, int* width, int* height);
     int w, h;
     float* pixels = sky_read(path,&w,&h);
-    if (!day) {
-        g_galaxy = pixels != NULL;
-        if (!pixels && SDL_snprintf(path,sizeof path,"%s/RidersRebuilt/Graphics/Skies/qwantani_night_puresky_4k.hdr",
-                                    base)<(int)sizeof path) pixels=sky_read(path,&w,&h);
-    }
     if (!pixels) {
         rt_log("[sky] no usable local 4K %s panorama",day?"day":"night");
         return;
@@ -1843,7 +1817,7 @@ static void sky_load(int day) {
         sum+=log(fmax(1e-12,0.21*c[0]+0.72*c[1]+0.07*c[2]));
         n++;
     }
-    float scale = (float)((day ? 0.68 : g_galaxy ? 1.0 : 0.024)/exp(sum/n));
+    float scale = (float)((day ? 0.68 : 0.052)/exp(sum/n));
     for (int i=0;i<w*h*3;i++) pixels[i]=fminf(32.0f,fmaxf(0,pixels[i]*scale));
     glGenTextures(1,&g_panorama[day]);
     glBindTexture(GL_TEXTURE_2D,g_panorama[day]);
@@ -1854,7 +1828,7 @@ static void sky_load(int day) {
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_REPEAT);
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
     p_glGenerateMipmap(GL_TEXTURE_2D);
-    rt_log("[sky] %s loaded %dx%d, scale %.4g",day?"day":g_galaxy?"galaxy":"night",w,h,scale);
+    rt_log("[sky] %s loaded %dx%d, scale %.4g",day?"day":"Qwantani Night",w,h,scale);
 }
 #endif
 
@@ -1876,7 +1850,7 @@ static void sky_bind(GLuint program, const GxUniforms* u) {
                 const float* m=g_sky_basis;
                 p_glUniform4f(p_glGetUniformLocation(program,"u_skyx"),m[0],m[1],m[2],g_photo_draw?g_photo.yaw:0);
                 p_glUniform4f(p_glGetUniformLocation(program,"u_skyy"),m[3],m[4],m[5],g_photo_draw?g_photo.pitch:0);
-                p_glUniform4f(p_glGetUniformLocation(program,"u_skyz"),m[6],m[7],m[8],!day && g_galaxy ? 1.0f : 0.0f);
+                p_glUniform4f(p_glGetUniformLocation(program,"u_skyz"),m[6],m[7],m[8],day ? 1.0f : powf(g_settings.pc_night_sky*0.01f,2.2f));
                 amount=g_settings.pc_sky*(day?-0.01f:0.01f);
             }
         }

@@ -3353,3 +3353,11 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
   and 7601. NVAPI reported low latency and sleep active. Hidden FP16 probe reached an encoded 600 nits
   with paper white 160. The active SDR output measured 60 Hz. [uncertain] Physical HDR, input latency, VRR
   and 180 Hz still need on-display measurement. See [PC picture options](notes/remaster-look.md).
+
+## 2026-12-13 — Night Chase brightness
+
+- [confirmed] Replaced the violet Rogland treatment with neutral Qwantani Night. The night sky is
+  mapped separately from track colours. In 226,296 matched open-sky pixels at frame 7601, mean luma
+  was 4.1 for Original, 81.7 at natural brightness and 30.2 at 35%. The darker option is the default.
+  Both 3440 by 1440 runs matched all 8,130 original-profile RAM checks. The brightness slider leaves
+  the Metal City code path unchanged. [uncertain] Thin star and building edges can still shimmer.

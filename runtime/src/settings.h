@@ -90,6 +90,7 @@ typedef struct Settings {
     int pc_low_queue;   /* limit queued GPU work */
     int pc_hdr, pc_white, pc_reflex; /* optional Windows display module */
     int pc_sky;         /* tracks 01/09 local panorama mix */
+    int pc_night_sky;   /* Qwantani night brightness, 10..100 */
     int pc_clarity;     /* preserve distant detail at speed */
     int pc_effects;     /* speed streaks and wet road ripples */
     int pc_lights;      /* reflected light on riders */

@@ -808,6 +808,8 @@ void tab_display() {
 #ifdef _WIN32
     slider("##citysky", &g_settings.pc_sky, 0, 100, "City skies %d%%",
            "Daytime clouds in Metal City and stars in Night Chase. Needs local sky files and a single view. Set to zero for the original skies.");
+    slider("##nightsky", &g_settings.pc_night_sky, 10, 100, "Night sky brightness %d%%",
+           "Night Chase only. 100% shows the natural Qwantani sky. Try 35% for a darker sky. City skies must be on.");
 #endif
 #endif
     if (g_settings.neon_auto)

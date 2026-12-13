@@ -7,12 +7,14 @@ The tests below cover scripted offline play.
 ## Metal City and Night Chase skies on Windows
 
 Download the **4K HDR** versions of [Sunflowers (Pure Sky)](https://polyhaven.com/a/sunflowers_puresky)
-and [Rogland Clear Night](https://polyhaven.com/a/rogland_clear_night) from Poly Haven (CC0).
+and [Qwantani Night (Pure Sky)](https://polyhaven.com/a/qwantani_night_puresky) from Poly Haven (CC0).
 Keep the files outside the checkout, under `%LOCALAPPDATA%/RidersRebuilt/Graphics/Skies`. The renderer
-looks for `sunflowers_puresky_4k.hdr` on Metal City (01) and `rogland_clear_night_4k.hdr` on Night
-Chase (09). Only the upper sky is used from Rogland. The Milky Way has a blue and violet tint.
-If Rogland is absent, the renderer tries [Qwantani Night](https://polyhaven.com/a/qwantani_night_puresky)
-as `qwantani_night_puresky_4k.hdr`. Each track works independently. Restart after changing files.
+looks for `sunflowers_puresky_4k.hdr` on Metal City (01) and `qwantani_night_puresky_4k.hdr` on Night
+Chase (09). Each track works independently. Restart after changing files.
+
+Set **Night sky brightness** to 100% for the natural Qwantani colours. The game meters the panorama
+and maps HDR to the display range, bypassing the neon and colour grade for the sky. The default 35%
+brings the sky closer to the original black backdrop. This slider affects Night Chase only.
 
 Use **F1 > Picture > City skies** for a single camera. Zero and Original restore the game sky.
 The optional playtest launcher sets `SR_CITY_SKIES=1` for first use. A saved slider value takes priority.

@@ -12,7 +12,7 @@
 Settings g_settings = {SCREEN_4_3, 0, RES_1X, 0, 0, FR_AUTO, 1, 0, 100, 2, 1, 0, 0, 100, 100, 0, 0, 0, 1, 0, 1, 1, 1, 1, 1, .drop_reports = 1,
                        .vol_master = 100, .vol_music = 100, .vol_effects = 100, .vol_voices = 100, .vol_boost = 75, .boost_sound = 0,
                        .online_cpus = 1, .shoes_auto_accel = 1, .neon_auto = 1, .rings_999 = 1, .levels_45 = 1, .prize_rings = 1,
-                       .online_ring_capsules = 1, .shoes_fov = 120};
+                       .online_ring_capsules = 1, .shoes_fov = 120, .pc_night_sky = 35};
 volatile int g_ring_hold = 999;  /* patches.txt: the most rings a racer holds (g_ring_cap unless "999 rings" is off) */
 volatile int g_keep_level;       /* patches.txt: the game's level-down checks are skipped */
 static int g_levels45 = 1;
@@ -59,7 +59,7 @@ static struct { int *value; int previous, edited; } controls[] = {
         FIELD(sun_shadows), FIELD(rt_shadows), FIELD(sun_rays), FIELD(remaster), FIELD(haze),
         FIELD(wet), FIELD(neon), FIELD(neon_auto), FIELD(bloom), FIELD(rain), FIELD(auto_exposure),
         FIELD(char_light), FIELD(grade_bright), FIELD(grade_warm), FIELD(grade_sat), FIELD(grade_contrast),
-        FIELD(aniso), FIELD(pc_adapt), FIELD(pc_lights), FIELD(pc_effects), FIELD(pc_clarity), FIELD(pc_sky)
+        FIELD(aniso), FIELD(pc_adapt), FIELD(pc_lights), FIELD(pc_effects), FIELD(pc_clarity), FIELD(pc_sky), FIELD(pc_night_sky)
     };
 #undef FIELD
 static int saved, showing_before;
@@ -315,6 +315,7 @@ void settings_load(void) {
             else if (!strcmp(line, "pc_white") && v >= 80 && v <= 350) g_settings.pc_white = v;
             else if (!strcmp(line, "pc_reflex")) g_settings.pc_reflex = v == 1;
             else if (!strcmp(line, "pc_sky") && v >= 0 && v <= 100) g_settings.pc_sky = v;
+            else if (!strcmp(line, "pc_night_sky") && v >= 10 && v <= 100) g_settings.pc_night_sky = v;
             else if (!strcmp(line, "pc_clarity") && v >= 0 && v <= 100) g_settings.pc_clarity = v;
             else if (!strcmp(line, "pc_effects") && v >= 0 && v <= 100) g_settings.pc_effects = v;
             else if (!strcmp(line, "pc_lights") && v >= 0 && v <= 100) g_settings.pc_lights = v;
@@ -568,6 +569,7 @@ static void save_file(void) {
             g_settings.rain, g_settings.gi, g_settings.auto_exposure);
     fprintf(f, "pc_hdr=%d\npc_white=%d\npc_reflex=%d\n", g_settings.pc_hdr, g_settings.pc_white, g_settings.pc_reflex);
     fprintf(f, "pc_sky=%d\n", g_settings.pc_sky);
+    fprintf(f, "pc_night_sky=%d\n", g_settings.pc_night_sky);
     fprintf(f, "pc_clarity=%d\n", g_settings.pc_clarity);
     fprintf(f, "pc_effects=%d\n", g_settings.pc_effects);
     fprintf(f, "pc_lights=%d\n", g_settings.pc_lights);
