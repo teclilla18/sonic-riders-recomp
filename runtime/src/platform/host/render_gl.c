@@ -653,10 +653,18 @@ static const char k_post_blur[] =  /* 9-tap Gaussian in 5 linear fetches */
     "}\n";
 static const char k_post_comp[] =
     "in vec2 v_uv; out vec4 o;\n"
-    "uniform sampler2D u_scene, u_b0, u_b1, u_ao, u_rays, u_sh; uniform float u_bloom, u_aos, u_sb, u_ray, u_shs;\n"
-    "uniform vec4 u_grade;\n"
+    "uniform sampler2D u_scene, u_b0, u_b1, u_ao, u_rays, u_sh, u_dep, u_dofb, u_sky; uniform float u_bloom, u_aos, u_sb, u_ray, u_shs;\n"
+    "uniform vec4 u_grade; uniform vec4 u_dz; uniform vec4 u_rm;\n"  /* u_rm: remaster, haze, far blur, sky mip */
+    "vec3 aces(vec3 x) { return clamp(x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }\n"
     "void main() {\n"
     "  vec4 s = textureLod(u_scene, v_uv, 0.0);\n"
+    "  float d0 = 1.0, dist = 1e9;\n"
+    "  if (u_rm.y > 0.0 || u_rm.z > 0.0) {\n"
+    "    d0 = textureLod(u_dep, v_uv, 0.0).r;\n"
+    "    dist = d0 >= 0.99999 ? 1e9 : abs(u_dz.z / ((d0 - u_dz.x) * u_dz.y + u_dz.w));\n"
+    "  }\n"
+    /* soft far background (depth of field): the blurred picture mixed in with distance */
+    "  if (u_rm.z > 0.0) s.rgb = mix(s.rgb, texture(u_dofb, v_uv).rgb, u_rm.z * smoothstep(90.0, 600.0, min(dist, 1e5)));\n"
     /* speed blur: the 3D picture streaks away from the point ahead of the racer (u_sb = strength); nothing in the
      * middle, growing towards the edges, so the racer stays sharp */
     "  if (u_sb > 0.0) {\n"
@@ -673,13 +681,32 @@ static const char k_post_comp[] =
     "  vec3 b = clamp(u_bloom * (texture(u_b0, v_uv).rgb + texture(u_b1, v_uv).rgb), 0.0, 1.0);\n"
     "  vec3 c = u_aos > 1.5 ? vec3(texture(u_ao, v_uv).r) : s.rgb * mix(1.0, texture(u_ao, v_uv).r, u_aos);\n"
     "  if (u_shs > 1.5) c = vec3(texture(u_sh, v_uv).r); else if (u_shs > 0.0) c *= mix(1.0, texture(u_sh, v_uv).r, u_shs);\n"
+    /* distance haze tinted by the visible sky (its average colour, lightened); not on the sky itself */
+    "  if (u_rm.y > 0.0 && dist < 1e8) {\n"
+    "    vec4 sk = textureLod(u_sky, vec2(0.5), u_rm.w);\n"
+    "    vec3 hz = sk.a > 0.002 ? sk.rgb / sk.a : vec3(0.72, 0.80, 0.92);\n"
+    "    hz = mix(hz, vec3(1.0), 0.3);\n"
+    "    c = mix(c, hz, u_rm.y * 0.6 * (1.0 - exp(-dist / 380.0)));\n"
+    "  }\n"
     "  c = 1.0 - (1.0 - c) * (1.0 - b);\n"
     "  if (u_ray > 0.0) c = 1.0 - (1.0 - c) * (1.0 - clamp(texture(u_rays, v_uv).rgb * u_ray, 0.0, 1.0));\n"
+    /* remaster light: the picture to linear light, bright parts opened up into highlights (so lights and sky glow
+     * like an HDR picture), slightly brighter and warmer, then the filmic ACES curve and a little more colour */
+    "  if (u_rm.x > 0.0) {\n"
+    "    vec3 lin = pow(max(c, 0.0), vec3(2.2));\n"
+    "    vec3 hdr = lin / max(1.0 - lin * 0.85, 0.15);\n"
+    "    hdr *= vec3(1.05, 1.0, 0.93) * 0.85;\n"
+    "    vec3 f = pow(aces(hdr), vec3(1.0 / 2.2));\n"
+    "    float fl = dot(f, vec3(0.2126, 0.7152, 0.0722));\n"
+    "    f = mix(vec3(fl), f, 1.18);\n"
+    "    c = mix(c, f, u_rm.x);\n"
+    "  }\n"
     "  c *= u_grade.x;\n"
     "  c = (c - 0.5) * u_grade.y + 0.5;\n"
     "  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));\n"
     "  c = mix(vec3(l), c, u_grade.z);\n"
     "  c *= vec3(1.0 + u_grade.w, 1.0, 1.0 - u_grade.w);\n"
+    "  if (u_rm.y > 1.5) c = vec3(dist < 1e8 ? 1.0 - exp(-dist / 380.0) : 1.0, smoothstep(90.0, 600.0, min(dist, 1e5)), 0.0);\n"  /* testing: SR_HAZE_VIEW */
     "  o = vec4(clamp(c, 0.0, 1.0), s.a);\n"
     "}\n";
 /* ---- ambient occlusion (PC only; setting ao) ----
@@ -799,7 +826,15 @@ static const char k_post_shadow[] =
     "  }\n"
     "  o = vec4(vec3(1.0 - sh), 1.0);\n"
     "}\n";
-enum { PP_BRIGHT, PP_BLUR, PP_COMP, PP_AO, PP_AOBLUR, PP_RAYMASK, PP_RAYS, PP_SHADOW, PP_N };
+static const char k_post_skyavg[] =  /* the sky's pixels (far depth) with their colour, others 0: its mips average it */
+    "in vec2 v_uv; out vec4 o; uniform sampler2D u_tex, u_dep;\n"
+    "void main() {\n"
+    "  float sky = textureLod(u_dep, v_uv, 0.0).r >= 0.99999 ? 1.0 : 0.0;\n"
+    "  o = vec4(textureLod(u_tex, v_uv, 1.0).rgb * sky, sky);\n"
+    "}\n";
+enum { PP_BRIGHT, PP_BLUR, PP_COMP, PP_AO, PP_AOBLUR, PP_RAYMASK, PP_RAYS, PP_SHADOW, PP_SKYAVG, PP_N };
+static GLuint g_dof_tex[2], g_dof_fbo[2], g_sky_tex, g_sky_fbo;
+
 static GLuint g_sh_tex[2], g_sh_fbo[2];
 static GLuint g_pp_prog[PP_N], g_pp_vao, g_scene_tex, g_scene_fbo, g_bl_tex[4], g_bl_fbo[4], g_ao_tex[2], g_ao_fbo[2];
 static GLuint g_ray_tex[2], g_ray_fbo[2];
@@ -811,7 +846,7 @@ static float g_post_sb;  /* this frame's speed blur amount (GxFrame speed_blur) 
 
 static int post_wanted(void) {
     return g_settings.bloom > 0 || g_settings.ao > 0 || g_settings.speed_blur > 0 || g_settings.sun_rays > 0 ||
-           g_settings.sun_shadows > 0 || g_settings.grade_bright != 0 || g_settings.grade_contrast != 100 ||
+           g_settings.sun_shadows > 0 || g_settings.remaster > 0 || g_settings.haze > 0 || g_settings.far_blur > 0 || g_settings.grade_bright != 0 || g_settings.grade_contrast != 100 ||
            g_settings.grade_sat != 100 || g_settings.grade_warm != 0;
 }
 
@@ -974,7 +1009,7 @@ static void post_process(const GxUniforms* u3d) {
     int w = efb_w(g_efb_k), h = EFB_H;
     if (!g_pp_vao) {
         static const char* const fs[PP_N] = {k_post_bright, k_post_blur, k_post_comp, k_post_ao, k_post_aoblur,
-                                             k_post_raymask, k_post_rays, k_post_shadow};
+                                             k_post_raymask, k_post_rays, k_post_shadow, k_post_skyavg};
         for (int i = 0; i < PP_N; i++) {
             g_pp_prog[i] = p_glCreateProgram();
             p_glAttachShader(g_pp_prog[i], compile(GL_VERTEX_SHADER, k_post_vert));
@@ -1003,6 +1038,15 @@ static void post_process(const GxUniforms* u3d) {
         p_glGenFramebuffers(2, g_sh_fbo);
         p_glUseProgram(g_pp_prog[PP_COMP]);
         p_glUniform1i(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_sh"), 5);
+        p_glUniform1i(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_dep"), 6);
+        p_glUniform1i(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_dofb"), 7);
+        p_glUniform1i(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_sky"), 8);
+        p_glUseProgram(g_pp_prog[PP_SKYAVG]);
+        p_glUniform1i(p_glGetUniformLocation(g_pp_prog[PP_SKYAVG], "u_dep"), 1);
+        glGenTextures(2, g_dof_tex);
+        p_glGenFramebuffers(2, g_dof_fbo);
+        glGenTextures(1, &g_sky_tex);
+        p_glGenFramebuffers(1, &g_sky_fbo);
         glGenTextures(2, g_ao_tex);
         p_glGenFramebuffers(2, g_ao_fbo);
         p_glGenVertexArrays(1, &g_pp_vao);
@@ -1019,7 +1063,9 @@ static void post_process(const GxUniforms* u3d) {
             pp_target(g_bl_tex[2 * l], g_bl_fbo[2 * l], g_bl_w[l], g_bl_h[l], 0);
             pp_target(g_bl_tex[2 * l + 1], g_bl_fbo[2 * l + 1], g_bl_w[l], g_bl_h[l], 0);
         }
+        for (int k = 0; k < 2; k++) pp_target(g_dof_tex[k], g_dof_fbo[k], g_bl_w[0], g_bl_h[0], 0);
         g_ao_w = w / 2, g_ao_h = h / 2;
+        pp_target(g_sky_tex, g_sky_fbo, g_ao_w, g_ao_h, 1);
         for (int k = 0; k < 2; k++) {
             pp_target(g_ray_tex[k], g_ray_fbo[k], g_ao_w, g_ao_h, 0);
             pp_target(g_sh_tex[k], g_sh_fbo[k], g_ao_w, g_ao_h, 0);
@@ -1062,10 +1108,45 @@ static void post_process(const GxUniforms* u3d) {
         if (getenv("SR_AO_VIEW")) aos = 2.0f;  /* testing: the shading alone, in grey */
     }
     else aos = 0.0f;
+    /* remaster look: soft far background and distance haze (races; they need the depth) */
+    float rem = (float)g_settings.remaster / 100.0f, haze = 0.0f, dofs = 0.0f, skymip = 0.0f;
+    float dz[4] = {0, 1, 1, 0};
+    if (g_in_race && u3d && (g_settings.haze > 0 || g_settings.far_blur > 0)) {
+        float P4 = f32(u3d->xfr[0x24]), P5 = f32(u3d->xfr[0x25]), zs = f32(u3d->xfr[0x1C]), zo = f32(u3d->xfr[0x1F]);
+        if (zs != 0.0f) {
+            dz[0] = zo / 16777215.0f, dz[1] = 16777215.0f / zs, dz[2] = P5, dz[3] = P4;
+            haze = (float)g_settings.haze / 100.0f, dofs = (float)g_settings.far_blur / 100.0f;
+            if (getenv("SR_HAZE_VIEW") && haze > 0.0f) haze = 2.0f;
+            if (g_samples > 1) {
+                p_glBindFramebuffer(GL_READ_FRAMEBUFFER, g_ms_fbo);
+                p_glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g_fbo);
+                p_glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+            }
+            glBindTexture(GL_TEXTURE_2D, g_scene_tex);
+            p_glGenerateMipmap(GL_TEXTURE_2D);
+            if (dofs > 0.0f) {  /* the picture at 1/4 of native size, blurred twice */
+                for (int k = 0; k < 2; k++) {
+                    pp_pass(PP_BLUR, k ? g_dof_tex[0] : g_scene_tex, g_dof_fbo[1], g_bl_w[0], g_bl_h[0], 1.0f / (float)g_bl_w[0], 0);
+                    pp_pass(PP_BLUR, g_dof_tex[1], g_dof_fbo[0], g_bl_w[0], g_bl_h[0], 0, 1.0f / (float)g_bl_h[0]);
+                }
+            }
+            if (haze > 0.0f) {
+                p_glActiveTexture(GL_TEXTURE1);
+                glBindTexture(GL_TEXTURE_2D, g_efb_depth);
+                p_glActiveTexture(GL_TEXTURE0);
+                pp_pass(PP_SKYAVG, g_scene_tex, g_sky_fbo, g_ao_w, g_ao_h, 0, 0);
+                glBindTexture(GL_TEXTURE_2D, g_sky_tex);
+                p_glGenerateMipmap(GL_TEXTURE_2D);
+                skymip = floorf(log2f((float)(g_ao_w > g_ao_h ? g_ao_w : g_ao_h)));
+            }
+        }
+    }
     float rays = g_settings.sun_rays > 0 && g_in_race ? rays_pass(u3d, w, h) : 0.0f;
     float shs = g_settings.sun_shadows > 0 && g_in_race ? shadow_pass(u3d, w, h) : 0.0f;
     p_glUseProgram(g_pp_prog[PP_COMP]);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_ray"), rays);
+    p_glUniform4f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_rm"), rem, haze, dofs, skymip);
+    p_glUniform4f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_dz"), dz[0], dz[1], dz[2], dz[3]);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_shs"), shs);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_aos"), aos);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_sb"), g_post_sb * (float)g_settings.speed_blur / 100.0f);
@@ -1083,6 +1164,12 @@ static void post_process(const GxUniforms* u3d) {
     glBindTexture(GL_TEXTURE_2D, g_ray_tex[1]);
     p_glActiveTexture(GL_TEXTURE5);
     glBindTexture(GL_TEXTURE_2D, g_sh_tex[0]);
+    p_glActiveTexture(GL_TEXTURE6);
+    glBindTexture(GL_TEXTURE_2D, g_efb_depth);
+    p_glActiveTexture(GL_TEXTURE7);
+    glBindTexture(GL_TEXTURE_2D, g_dof_tex[0]);
+    p_glActiveTexture(GL_TEXTURE8);
+    glBindTexture(GL_TEXTURE_2D, g_sky_tex);
     p_glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, g_scene_tex);
     p_glBindFramebuffer(GL_FRAMEBUFFER, DRAW_FBO);

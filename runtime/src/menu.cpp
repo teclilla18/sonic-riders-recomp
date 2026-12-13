@@ -653,6 +653,13 @@ void tab_display() {
            "the road ahead and the HUD stay sharp. Off in split screen.");
 #endif
 #ifdef PIC_AO
+    heading("Remaster look");
+    slider("##remaster", &g_settings.remaster, 0, 100, g_settings.remaster ? "Light %d%%" : "Light: off",
+           "Film-style light like modern remasters: bright parts glow, colours are richer and slightly warmer.");
+    slider("##haze", &g_settings.haze, 0, 100, g_settings.haze ? "Distance haze %d%%" : "Distance haze: off",
+           "Far-away parts of the track fade softly into the colour of the sky, so the world feels bigger.");
+    slider("##farblur", &g_settings.far_blur, 0, 100, g_settings.far_blur ? "Far blur %d%%" : "Far blur: off",
+           "The far background is softly out of focus, like a camera; the track near you stays sharp.");
     heading("Sun position");
     {
         struct Pos { const char* name; int v; const char* tip; };

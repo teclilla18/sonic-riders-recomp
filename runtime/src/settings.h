@@ -73,6 +73,9 @@ typedef struct Settings {
     int sun_shadows;    /* PC: screen-space sun shadows strength in percent, 0 (off)..100 (render_gl.c shadow_pass) */
     int sun_pos;        /* PC: where the sun lights from: 0 = the game's, 1 = low ahead, 2 = low right, 3 = low behind
                          * (gx_render.c sun_tilt; picture only) */
+    int remaster;       /* PC: remaster light (filmic ACES curve, opened highlights, warmer) in percent, 0 (off)..100 */
+    int haze;           /* PC: distance haze tinted by the sky in percent, 0 (off)..100 (races) */
+    int far_blur;       /* PC: soft far background (depth of field) in percent, 0 (off)..100 (races) */
 } Settings;
 
 enum { FR_60, FR_AUTO, FR_30, FR_MODES };
