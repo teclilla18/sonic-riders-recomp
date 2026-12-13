@@ -3491,3 +3491,28 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
 ## 2026-12-13 PC texture loading
 - [confirmed] With a local 4K pack in Metal City, 16 ready slots evicted small textures before first use. Raising the count alone could still evict one 128 MiB image and repeat over half a second of decoding. Keep the byte limits, allow 64 slots and wait on the worker only, with a deadline in case the image goes out of view.
 - [confirmed] Matched probes through frame 8100 showed 313 to 268 decodes for 268 claims, 45 to zero repeat loads, and 3814 to 2870 ms of worker read and decode time. Peak ready storage was 128 MiB each. Budget deferrals rose from 5 to 110. Both had claimed 249 by 7920. All 8,130 simulation checks matched, with enlarged rider and rail crops inspected. This is a single pack and does not prove a pacing gain. Capture-free timing and other packs remain open.
+
+## 2026-12-13 PC photo hold and high refresh
+- [confirmed] An offline Metal City test paused at picture 5900 for 300 photo renders in 5.35 seconds. Three camera positions produced distinct HUD-free PNGs. The race resumed and all 8,130 simulation checks matched Original. The first trial hit a host clock alarm during loading before photo mode. The clean repeat produced the same three files. Manual controls and scenery outside the original camera remain unverified.
+- [confirmed] Tested moving the short GPU queue wait ahead of input sampling during interpolation. On Windows with an RTX 3060, Performance, 3440×1440, minimised and offline, the host rates below exclude the first 50 and last 10 pictures around each cap. The game continued at 59.8–60.0 steps per second. Kept the existing wait placement.
+
+| Presentation and wait | 120 cap | 144 cap | 165 cap | 180 cap |
+|---|---:|---:|---:|---:|
+| OpenGL, current | 119.66 | 138.20 | 144.21 | 138.99 |
+| OpenGL, earlier | 107.66 | 123.92 | 124.19 | 122.09 |
+| DXGI SDR with Reflex, current | 120.05 | 143.64 | 159.35 | 157.57 |
+| DXGI SDR with Reflex, earlier | 119.83 | 139.66 | 148.34 | 141.57 |
+
+At 165 the 99th percentile interval rose from 10.85 to 13.68 ms on OpenGL and from 11.07 to 12.20 ms on DXGI. One sweep per configuration measures host pacing only. Physical latency, VRR and fullscreen delivery remain unverified.
+
+## 2026-12-13 Windows texture pack paths
+- [confirmed] Two folders differing by one character in length yielded 1,001 and 1,002 indexed textures from the same pack. Excluding absolute paths of 260 characters or more reproduced both counts. Resolve the pack root once with an extended Windows path and use backslashes for scanning and loading.
+- [confirmed] A longer test folder now indexed all 1,044 entries and uploaded 273 replacements. All 8,130 Metal City simulation checks matched Original. One 8192×4096 texture took 18.2 ms to read, 534.0 ms to decode on the worker and 25.2 ms to upload before the race. Large uploads can still stall rendering.
+- [confirmed] Repeated the decode policy comparison using equally short folders with 1,044 entries each. Without captures or hashing, pictures 5801–8099 averaged 59.85 vs 59.94 FPS. The 99th percentile was 25.53 vs 20.50 ms. Intervals over 33.33 ms fell from six to zero, but the control had long draw and game stalls with no new textures. This pair cannot isolate a pacing gain.
+
+## 2026-12-13 PC adaptive DLSS restoration
+- [confirmed] A Windows RTX 3060 probe separated synchronization, feature cleanup, image setup and NGX creation. On seven Metal City restores their medians were 1.37, 0.02, 2.75 and 30.99 ms. The Quality range reported for 3438×1584 output started at 1719×792, above the reduced 1146×528 input. A single Quality instance could not safely be assumed to cover both inputs.
+- [confirmed] The graphics module now retains at most one alternate DLSS instance for the 1× and 2× inputs to the same 3× output. History resets on each switch. The prototype increased NGX-reported memory from 206.84 to 479.18 MiB. The final build checks Vulkan heap headroom on each switch. A local test covered missing budget support, insufficient headroom, larger output, provider changes and mismatched dimensions using simulated heap data.
+- [confirmed] At 3440×1440, a local driver alternating adaptive levels every 180 pictures produced two creations and 14 reuses in 15 changes. All 8,130 simulation checks matched Original. Pictures 5581 and 5761 after the first drop and restore matched the restart control pixel for pixel. Enlarged rider and rail crops matched too.
+- [confirmed] Without hashing or captures, median drop time over eight changes fell from 30.52 to 25.78 ms. Seven restores fell from 62.88 to 29.46 ms. First drop still took 37.39 ms and the slowest restore 40.44 ms. Over pictures 5801–8099 the 99th percentile was 24.76 vs 25.86 ms. A separate 91.95 ms interval ten pictures before a restore included 88.2 ms of draw work. No overall FPS improvement established.
+- [confirmed] A separate output-size test went from 3× to 1×, 3×, 2×, 4× and back to 3×. All six configurations initialized and 8,130 checks matched. Two earlier attempts hit host clock alarms before the first switch. The clean rerun passed. PC budget and undo tests and four motion analysis tests passed.

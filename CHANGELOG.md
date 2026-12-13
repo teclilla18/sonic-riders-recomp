@@ -2,6 +2,8 @@
 
 ## Unreleased (PC picture options, branch claude/visual-pack-taa-wip)
 
+- Reduced DLSS hitches when adaptive resolution restores quality on PCs with enough free video memory. Requires an updated rr_graphics.dll.
+- Fixed missing textures in deeply nested Windows HD pack folders.
 - Reduced repeated decoding of HD texture packs during PC course loading.
 - Reduced buffer allocation work when automatic quality changes the internal resolution on PC.
 - Kept more detail on sunlit buildings and rails with Remaster enabled.

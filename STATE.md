@@ -18,8 +18,10 @@
   Remaster and Neon night soften bright highlights. Wet streets now fades uncertain reflection hits.
   Night Chase and Metal City matched 8,130 simulation steps each. In one bright Metal City view
   near-clipping fell from 9.05% to 0.64%. Full-scene reflection changes were small.
-  Adaptive input changes reuse fixed-size temporal and HUD targets. DLSS still restarts on a size change.
-  A 4K texture pack test eliminated 45 repeat decodes. Check capture-free pacing and oversized uploads next.
+  Adaptive input changes reuse fixed-size temporal and HUD targets. The optional Windows graphics module
+  can retain two DLSS instances when the Vulkan memory budget permits. Rebuild the module separately.
+  Offline photo mode passed a 300-render hold and resume. An earlier GPU wait reduced high-refresh throughput.
+  Windows indexed 1,044 HD pack textures after the long-path fix. One 8K upload took 25 ms. Pacing gain unproven.
   Use tools/compare_pc_motion.py with --also to track three or more settings together.
   See [setup and limits](docs/notes/remaster-look.md). The display probe measured 165 Hz in SDR.
   Physical HDR brightness, fullscreen delivery and input-to-display latency remain unverified.

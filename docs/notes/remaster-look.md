@@ -151,7 +151,12 @@ remain independent.
   **Shading and resolution** can additionally reduce 3x temporal input from 2x to 1x. Distant signs
   can lose detail here. Output and HUD stay at 3x. Other scales keep their resolution.
   Switching input size resets temporal history but keeps the full-size buffers allocated.
-  DLSS still restarts on each change, which can produce a visible hitch.
+  The updated Windows graphics module can keep one DLSS instance for each of the two inputs.
+  The second instance cost about 272 MiB in a 3438×1584 output test. At each switch the module
+  checks the Vulkan memory budget for the image heap. Reuse requires more than 1 GiB of headroom
+  or 192 bytes per output pixel, whichever is larger. Without this information or with less space,
+  it recreates DLSS as before. Changing output size or switching providers releases both instances.
+  A switch can still hitch, especially the first time the smaller input is used.
 - The renderer samples GPU work asynchronously. After 90 warmup pictures, two 60-picture windows above
   15.5 ms trigger a reduction. Restoration takes at least six windows under budget, with a longer delay
   after a failed recovery. Paused menu and photo frames are excluded. The target is 60 FPS.
@@ -169,6 +174,9 @@ remain independent.
   allowed on an empty frame. The ready cache targets 64 textures and 128 MiB, with the same oversize exception.
   When one image fills the cache, the worker waits up to 34 ms for the renderer to take it before
   decoding more. The renderer signals the worker when it takes that image.
+  On Windows, the pack scan and loaders use extended absolute paths so textures nested deep in a mod
+  can load past the traditional 260-character limit. The scan still uses a 1024-byte path buffer
+  and descends at most eight levels under the texture folder.
 
 Run an offline benchmark in PowerShell with your own executable and disc image.
 
