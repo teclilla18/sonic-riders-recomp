@@ -1,5 +1,6 @@
 /* Guest side of the renderer: decodes draws and EFB copies from the GX command stream into the
  * current frame's command list (gx_render.h). Runs on the guest thread that writes the FIFO. */
+#include <math.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -148,6 +149,7 @@ static GxFrame* frame(void) {
         g_frame = render_take_free_frame();
         { uint64_t d = rt_ticks() - t; g_wait_ticks += d; g_wait_total += d; }
         g_frame->ncmds = g_frame->nverts = g_frame->nunis = g_frame->nretired = g_frame->nxchunks = g_frame->nxtabs = 0;
+        g_frame->has_sun = 0;
         g_frame->nidx = 0;
         /* the wide screen modes (gx_render.h GX_XR_WIDE_K): one factor for the whole frame */
         float k = settings_wide_k();
@@ -1184,6 +1186,26 @@ static void draw_impl(int prim, int vat, uint32_t count, const uint8_t* vertices
         GxTexture* texture = gx_texture_get(tc.tex[order & 7]);
         if ((order & 0x78u) == 0x40u && texture && texture->shadow_atlas)
             shadow_palette_uvs(f, o, k, &fplan, vertices, vertex_size, &next_vertex);
+    }
+    if (g_settings.sun_rays > 0 && g_gx.xf_reg[0x26] == 0) {
+        /* PC sun rays: the sun is the farthest light of the frame's lit 3D draws (GX lights are in eye space; a
+         * directional light is a point light placed far out; Metal City's is about 9,300 units up) */
+        uint32_t cc = g_gx.xf_reg[0x0E];
+        uint32_t mask = ((cc >> 2) & 15u) | (((cc >> 11) & 15u) << 4);
+        for (int i = 0; (cc & 2u) && i < 8; i++) {
+            if (!(mask & (1u << i))) continue;
+            float p[3];
+            memcpy(p, &g_gx.xf_mem[0x600 + i * 16 + 10], sizeof p);
+            float l2 = p[0] * p[0] + p[1] * p[1] + p[2] * p[2];
+            if (!(l2 > 1e6f) || l2 > 1e38f || (f->has_sun && l2 <= f->sun_l2)) continue;
+            f->sun_l2 = l2;
+            float l = sqrtf(l2);
+            uint32_t col = g_gx.xf_mem[0x600 + i * 16 + 3];
+            float r = (float)(col >> 24) / 255.0f, g = (float)((col >> 16) & 255) / 255.0f, b = (float)((col >> 8) & 255) / 255.0f;
+            f->sun[0] = p[0] / l, f->sun[1] = p[1] / l, f->sun[2] = p[2] / l;
+            f->sun[3] = r > g ? (r > b ? r : b) : (g > b ? g : b);
+            f->has_sun = 1;
+        }
     }
     GxCmd* c = push_cmd(GXC_DRAW);
     c->prim = (uint8_t)kind;

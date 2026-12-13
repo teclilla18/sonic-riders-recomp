@@ -652,6 +652,11 @@ void tab_display() {
            "The edges of the picture streak past when you go fast (from 120 km/h) and more while boosting. Your racer, "
            "the road ahead and the HUD stay sharp. Off in split screen.");
 #endif
+#ifdef PIC_AO
+    heading("Sun rays");
+    slider("##sunrays", &g_settings.sun_rays, 0, 100, g_settings.sun_rays ? "%d%%" : "Off",
+           "Beams of light from the sun around buildings and objects, when the sun is on screen or just past its edge.");
+#endif
 #ifdef PIC_BLOOM
     heading("Glow (bloom)");
     slider("##bloom", &g_settings.bloom, 0, 100, g_settings.bloom ? "%d%%" : "Off",

@@ -69,6 +69,7 @@ typedef struct Settings {
                          * filtering (render_gl.c gl_texture / bind_textures) */
     int ao;             /* PC: ambient occlusion strength in percent, 0 (off)..100 (render_gl.c post_process) */
     int speed_blur;     /* PC: speed motion blur strength in percent, 0 (off)..100 (render_gl.c post_process) */
+    int sun_rays;       /* PC: sun rays strength in percent, 0 (off)..100 (render_gl.c rays_pass) */
 } Settings;
 
 enum { FR_60, FR_AUTO, FR_30, FR_MODES };

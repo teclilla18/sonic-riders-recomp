@@ -106,6 +106,8 @@ typedef struct GxFrame {
     float wide_k;                                  /* EFB width factor of this frame (settings_wide_k) */
     int in_race;                                   /* the game is in a race (PC bloom: races only) */
     float speed_blur;                              /* PC speed blur amount 0..~1.4 this frame (0 = none) */
+    int has_sun; float sun[4], sun_l2;                     /* PC sun rays: a far light of a lit 3D draw (eye space, unit) +
+                                                    * its colour's brightness 0..1 */
 } GxFrame;
 
 /* backend (render_gl.c / render_deko.c) */
