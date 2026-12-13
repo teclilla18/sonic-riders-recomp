@@ -626,6 +626,15 @@ void tab_display() {
            "stronger sharpening. Off = the picture as before.");
 #endif
 #ifdef PIC_TEXFILTER
+    heading("Temporal anti-aliasing");
+    if (radio("Off##taa", !g_settings.taa, "Show each picture on its own.")) {
+        g_settings.taa = 0;
+        settings_apply();
+    }
+    if (radio("TAA##taa", g_settings.taa == 1, "Smooth moving edges using previous race pictures. Can soften fine detail.")) {
+        g_settings.taa = 1;
+        settings_apply();
+    }
     heading("Distant textures");
     {
         struct Mode { const char* name; int v; const char* tip; };

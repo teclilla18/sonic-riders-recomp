@@ -130,7 +130,7 @@ static int online_picture_limit(void) {
  * CPU-skinned vertices blended to the previous picture's time; unpaired: no motion) and writes each pixel's screen
  * motion; the resolve blends the current picture with the history at the place the pixel was, the history clamped
  * to the current 3x3 neighbourhood (YCoCg) so moving edges do not smear. One 3D view per picture only (split screen:
- * off). Forces the paired-picture path at 60 pictures a second. */
+ * off). At normal speed the previous frame is held for pairing only. */
 static int g_taa_on;                     /* this picture: TAA active (setting, one post point, pairs exist) */
 static float g_jit[2];                   /* this picture's jitter in clip units */
 static GLuint g_mv_prog, g_mv_fbo, g_mv_tex, g_ppos_vbo, g_xfmp_buf, g_xfmp_tex, g_hist_tex[2], g_hist_fbo[2], g_taa_prog;
@@ -172,14 +172,14 @@ static const char k_mv_vert[] =
     "}\n";
 static const char k_mv_frag[] =
     "in vec4 v_c; in vec4 v_p; out vec4 o;\n"
-    "void main() { o = vec4((v_c.xy / v_c.w - v_p.xy / v_p.w) * 0.5, 0.0, 1.0); }\n";
+    "void main() { o = vec4((v_c.xy / v_c.w - v_p.xy / max(1e-5, v_p.w)) * 0.5, 0.0, 1.0); }\n";
 static const char k_taa_frag[] =
     "in vec2 v_uv; out vec4 o; uniform sampler2D u_cur, u_hist, u_mv; uniform vec2 u_px, u_ju; uniform float u_valid;\n"
     "vec3 yc(vec3 c) { return vec3(0.25 * c.r + 0.5 * c.g + 0.25 * c.b, 0.5 * c.r - 0.5 * c.b, -0.25 * c.r + 0.5 * c.g - 0.25 * c.b); }\n"
     "vec3 rg(vec3 y) { return vec3(y.x + y.y - y.z, y.x + y.z, y.x - y.y - y.z); }\n"
     "void main() {\n"
     "  vec4 cs = texture(u_cur, v_uv);\n"
-    "  vec3 cur = yc(texture(u_cur, v_uv - u_ju).rgb);\n"
+    "  vec3 cur = yc(textureLod(u_cur, v_uv - u_ju, 0.0).rgb);\n"
     "  vec3 m1 = vec3(0.0), m2 = vec3(0.0);\n"
     "  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {\n"
     "    vec3 s = yc(texture(u_cur, v_uv + vec2(x, y) * u_px).rgb); m1 += s; m2 += s * s;\n"
@@ -195,6 +195,8 @@ static const char k_taa_frag[] =
     "  vec3 h = clamp(yc(texture(u_hist, puv).rgb), mn, mx);\n"
     /* faster blend for fast motion (less trail), luminance-weighted against flicker */
     "  float a = mix(0.1, 0.35, clamp(length(mv / u_px) / 30.0, 0.0, 1.0));\n"
+    /* Newly revealed surfaces and incorrectly matched draws must shed history quickly. */
+    "  a = mix(a, 0.9, smoothstep(0.04, 0.24, length(cur - h)));\n"
     "  float wc = a / (1.0 + cur.x), wh = (1.0 - a) / (1.0 + h.x);\n"
     "  o = vec4(rg((cur * wc + h * wh) / (wc + wh)), cs.a);\n"
     "}\n";
@@ -1988,6 +1990,7 @@ static void ip_states(uint8_t* staging, size_t stride) {
 }
 
 static GxFrame* g_up_frame;  /* whose vertices and indices the buffers hold (in-between pictures reuse them) */
+static GxFrame *g_ip_fa, *g_ip_fb;  /* the pictures held: A (older) and B */
 /* ---- TAA: setup, per-picture data, the post-processing step (see the TAA block above) ---- */
 static GLuint link2(const char* vs, const char* fs, int a1) {
     GLuint p = p_glCreateProgram();
@@ -2050,9 +2053,10 @@ static void taa_begin(GxFrame* f, uint32_t npost) {
     static float last_t;
     float t_cur = g_ip_on ? g_ip_t : 1.0f;
     int paired = g_ip_fa && f == g_ip_fb;
-    int on = g_settings.taa && npost == 1 && paired && last_b;
+    int on = g_settings.taa && f->in_race && npost == 1 && paired && last_b;
     float t_prev = last_b == f ? last_t : last_t - 1.0f;
     if (t_prev < -1.0f) t_prev = -1.0f;
+    if (last_b && last_b != f && last_b != g_ip_fa) g_hist_valid = 0;
     last_b = paired ? f : NULL;
     last_t = t_cur;
     if (!on) {
@@ -2143,7 +2147,7 @@ static void taa_post(int w, int h) {
             p_glBindBufferRange(GL_UNIFORM_BUFFER, 0, g_ubo, (GLintptr)(g_ubo_stride * c->a), sizeof(GxUniforms));
             cur = &f->unis[c->a];
             apply_state(cur);
-        } else if (c->type == GXC_DRAW && cur && cur->xfr[0x26] == 0 && c->prim == GXP_TRIANGLES) {
+        } else if (c->type == GXC_DRAW && cur && cur->xfr[0x26] == 0 && (cur->bp[0x40] & 0x10) && c->prim == GXP_TRIANGLES) {
             glDisable(GL_BLEND);
             glColorMask(1, 1, 0, 0);
             glEnable(GL_DEPTH_TEST);
@@ -2328,6 +2332,7 @@ static void execute(GxFrame* f) {
         if (ipost < npost && i > post_at[ipost]) {
             g_post_frame = f, g_post_upto = post_at[ipost];
             post_process(&f->unis[post_u[ipost]]);
+            if (g_taa_on) p_glUniform2f(p_glGetUniformLocation(g_prog, "u_jit"), 0, 0);
             ipost++;
             if (cur) apply_state(cur);
         }
@@ -2517,9 +2522,12 @@ static void execute(GxFrame* f) {
             glDrawElements(c->prim == GXP_TRIANGLES ? GL_TRIANGLES : c->prim == GXP_LINES ? GL_LINES : GL_POINTS,
                            (GLsizei)c->b, GL_UNSIGNED_INT, (const void*)((uintptr_t)c->a * 4));
             break;
-        case GXC_PRESENT:  /* the end of every frame; a picture only for the pre-boot Online screen (copy[4]). The */
-            /* others have no copy target: as an EFB copy they wrote into texture 0 each frame (#42) */
-            if (c->copy[4]) efb_copy(c, NULL);
+        case GXC_PRESENT:  /* the end of every frame; a picture only for the pre-boot Online screen (copy[4]). The */
+
+            /* others have no copy target: as an EFB copy they wrote into texture 0 each frame (#42) */
+
+            if (c->copy[4]) efb_copy(c, NULL);
+
             break;
         case GXC_COPY:
             if (cur) efb_copy(c, cur);
@@ -2639,7 +2647,6 @@ static void sync_fullscreen(void) {
 
 /* ---- the picture rate (setting pc_fps): see "in-between pictures" above ---- */
 #define IP_GAME_NS 16683333ull  /* one game picture at 59.94 Hz */
-static GxFrame *g_ip_fa, *g_ip_fb;  /* the pictures held: A (older) and B */
 static uint64_t g_ip_tb, g_ip_next;  /* when B counts as arrived; when the next picture is due */
 static int g_ip_b_shown;             /* B itself was drawn (nothing newer to show until the next) */
 static int g_vsync_ok, g_vsync_cur = -1;  /* vsync allowed (not a test run); as set now */
@@ -2649,7 +2656,6 @@ static uint64_t g_ip_fps_t0;
 /* pictures per second wanted from in-between pictures: 0 = off (the game's own pacing) */
 static int ip_target(void) {
     if (g_headless || g_settings.framerate == FR_30 || online_picture_limit()) return 0;
-    if (g_settings.taa && !g_settings.pc_fps) return 60;  /* TAA needs the paired pictures (motion vectors) */
     return g_settings.pc_fps;
 }
 
@@ -2800,7 +2806,17 @@ static int render_thread(void* arg) {
     cnd_broadcast(&g_cv);
     mtx_unlock(&g_lock);
     for (;;) {
+        /* Temporal AA at normal speed retains one retired frame for matching. Keep
+         * the game's pacing and exact pose, including 30 fps and capture runs. */
+        static GxFrame* previous;
         int ip = ip_target();
+        if (ip && previous) {
+            mtx_lock(&g_lock);
+            g_free[g_nfree++] = previous;
+            previous = NULL;
+            cnd_broadcast(&g_cv);
+            mtx_unlock(&g_lock);
+        }
         g_render_counts_fps = ip != 0 || online_picture_limit() != 0;
         if (ip) {
             ip_round(ip);
@@ -2855,13 +2871,22 @@ static int render_thread(void* arg) {
             }
             g_up_frame = NULL;  /* a recycled frame: new vertices */
             g_ip_vframe = NULL, g_ip_nvpairs = 0;
+            if (g_settings.taa && f->in_race) {
+                ip_frame_info(f, &g_ip_info[f - g_frames]);
+                g_ip_fa = previous;
+                g_ip_fb = f;
+                if (previous) ip_match(previous, &g_ip_info[previous - g_frames], f, &g_ip_info[f - g_frames]);
+            }
             execute(f);
             retire(f);
             g_debug_frame = 0;
         }
         mtx_lock(&g_lock);
         g_pending = NULL;
-        g_free[g_nfree++] = f;
+        if (previous) g_free[g_nfree++] = previous;
+        previous = g_ip_fb;
+        g_ip_fa = g_ip_fb = NULL;
+        if (!previous) g_free[g_nfree++] = f;
         cnd_broadcast(&g_cv);
         mtx_unlock(&g_lock);
     round_done:
