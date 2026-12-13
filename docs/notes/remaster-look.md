@@ -6,7 +6,13 @@ The tests below cover scripted offline play.
 
 ## Metal City and Night Chase skies on Windows
 
-Download **4K HDR** panoramas from Poly Haven (CC0). Keep the files outside the checkout,
+The optional Windows installer downloads the two selected 4K HDR skies directly from Poly Haven
+(CC0). Run `./tools/install_pc_skies.ps1` in PowerShell. Add `-Track MetalCity` or `-Track NightChase`
+for a single course, and `-IncludeQwantani` for the alternate night view. It verifies SHA-256
+before installing each file and leaves existing files alone. The game makes no sky downloads.
+For a future PC release, include the installer as an optional tool alongside these manual instructions.
+
+For a manual install, download **4K HDR** panoramas. Keep the files outside the checkout,
 under `%LOCALAPPDATA%/RidersRebuilt/Graphics/Skies`. Restart after adding files.
 
 - Metal City uses [Sunflowers](https://polyhaven.com/a/sunflowers_puresky) as `sunflowers_puresky_4k.hdr`.
@@ -19,7 +25,12 @@ under `%LOCALAPPDATA%/RidersRebuilt/Graphics/Skies`. Restart after adding files.
 **Night sky brightness** starts at 35% and applies to both night panoramas. The night sky bypasses
 the neon and colour grade. Use 100% for the brighter view.
 
-Use **F1 > Picture > City skies** for a single camera. Zero and Original restore the game sky.
+Under **F1 > Picture**, enable **Metal City clouds** or **Night Chase stars** independently.
+Turn either switch off to restore that track's original sky. The sliders are optional. Leave
+**City skies** at 100% for the full replacement or reduce it to blend with the original.
+**Night sky brightness** controls the exposure of the replacement without changing Metal City.
+For the tested look, use 100% blend and 35% night brightness with **Milky Way** on.
+Original mode disables both backgrounds. Only single-camera play supports these panoramas.
 The optional playtest launcher sets `SR_CITY_SKIES=1` for first use. A saved slider value takes priority.
 Both skies follow camera rotation, including photo mode. Track depth keeps buildings and bridges in
 front. Thin edges and effects drawn without depth can still show seams. These are backgrounds only.
@@ -29,6 +40,17 @@ The original game lighting, shadows and screen-space reflections still use the g
 Balanced selects 70%. Wet streets uses the previous reflection where the current frame has coverage
 and colours agree. It compares the same screen position with the position predicted by motion vectors.
 Missing off-screen surfaces and uncovered silhouettes remain limitations of screen-space tracing.
+
+## Road roughness and light scattering
+
+Both controls start at zero. They are independent implementations in the existing PC picture passes.
+
+- **Road roughness** spreads reflected lights more along the road than across it. It needs Wet
+  streets on an eligible track. The half-resolution filter reuses its nine samples and reduces
+  widening near uncertain hits. It cannot recover reflections of objects outside the view.
+- **Light scattering** softens strong bloom and spreads its broad halo into the distance.
+  It also reduces sun shafts over nearby geometry. Enable Bloom or Sun rays to see the effect.
+  It estimates scattering from screen depth. It does not trace a volume through the scene.
 
 ## Experimental Windows display options
 
@@ -372,7 +394,7 @@ Use original implementations in `runtime/src/platform/host/render_gl.c` for comp
 | Bloom, colour and contact shadows | Intermediate images, scene depth and light information | Tune `k_post_bright`, `k_post_comp` and `k_post_ao`. Preserve the separate HUD and sky exposure. |
 | Block lighting and materials | Minecraft block IDs, voxel light and material classifications | These have no direct equivalent in GX draws. Use confirmed surface and light classifications per track. |
 
-For a first benchmark, vary reflection roughness only on wet surfaces, reusing
+The first implementation varies reflection roughness on wet surfaces using
 the existing half-resolution neighbourhood. Compare 14 consecutive frames below the board in Night
 Chase, check ghosting on a turn, then measure GPU time in separate capture-free runs. Keep the
 control off until the measured cost and the appearance justify it.

@@ -2,6 +2,8 @@
 
 ## Unreleased (PC picture options, branch claude/visual-pack-taa-wip)
 
+- Independent switches for Metal City clouds and Night Chase stars, plus an optional verified sky downloader.
+  Added Road roughness for wet reflections and Light scattering for bloom and sun rays.
 - Windows can use local clouds for Metal City and a choice of naturally coloured Milky Way and Qwantani skies for Night Chase. Added Distance clarity,
   steadier wet reflections and experimental HDR output and NVIDIA Reflex options. See [setup](docs/notes/remaster-look.md).
 

@@ -803,14 +803,30 @@ void tab_display() {
     slider("##farblur", &g_settings.far_blur, 0, 100, g_settings.far_blur ? "Far blur %d%%" : "Far blur: off",
            "Softens distant scenery most at the edges. Set to Off to keep distant signs sharp.");
 #ifdef PIC_SCALE_SLIDER
+    slider("##scatter", &g_settings.pc_scatter, 0, 100, "Light scattering %d%%",
+           "Spread bloom into the distance and shade sun rays by depth. Use with Bloom or Sun rays.");
+    slider("##rough", &g_settings.pc_rough, 0, 100, "Road roughness %d%%",
+           "Soften reflected lights along the road. Requires Wet streets.");
     slider("##clarity", &g_settings.pc_clarity, 0, 100, "Distance clarity %d%%",
            "Keep distant signs and buildings clearer at speed. Reduces far and speed blur in the distance.");
 #ifdef _WIN32
-    slider("##citysky", &g_settings.pc_sky, 0, 100, "City skies %d%%",
-           "Daytime clouds in Metal City and stars in Night Chase. Needs local sky files and a single view. Set to zero for the original skies.");
-    if (check("Milky Way", &g_settings.pc_galaxy, "Use Rogland Clear Night in Night Chase. Turn off to use Qwantani Night.")) settings_apply();
-    slider("##nightsky", &g_settings.pc_night_sky, 10, 100, "Night sky brightness %d%%",
-           "Night Chase only. 100% shows the brightest sky. Try 35% for a darker sky. City skies must be on.");
+    if (check("Metal City clouds", &g_settings.pc_day_clouds, "Use the local daytime panorama on Metal City.")) {
+        if (g_settings.pc_day_clouds && !g_settings.pc_sky) g_settings.pc_sky = 100;
+        settings_apply();
+    }
+    if (check("Night Chase stars", &g_settings.pc_night_stars, "Use the selected night panorama on Night Chase.")) {
+        if (g_settings.pc_night_stars && !g_settings.pc_sky) g_settings.pc_sky = 100;
+        settings_apply();
+    }
+    if (g_settings.pc_day_clouds || g_settings.pc_night_stars)
+        slider("##citysky", &g_settings.pc_sky, 1, 100, "City skies %d%%",
+               "Blend the enabled panoramas into the game. Requires local sky files and a single view.");
+    if (g_settings.pc_night_stars) {
+        if (check("Milky Way", &g_settings.pc_galaxy, "Use Rogland Clear Night. Turn off to use Qwantani Night."))
+            settings_apply();
+        slider("##nightsky", &g_settings.pc_night_sky, 10, 100, "Night sky brightness %d%%",
+               "Night Chase only. Try 35% for a darker sky.");
+    }
 #endif
 #endif
     if (g_settings.neon_auto)

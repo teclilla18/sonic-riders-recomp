@@ -3370,3 +3370,21 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
   RAM hashes at 3440 by 1440. [uncertain] Fine stars may still shimmer on turns.
 - [confirmed] Inspected BSL 10.1.9 dependencies and documented independent rendering options in
   [PC picture options](notes/remaster-look.md). No shader pack content included.
+
+## 2026-12-13 — Independent sky switches and depth-weighted lighting
+
+- [confirmed] Metal City clouds and Night Chase stars now switch independently. With the unrelated
+  sky enabled, the test course matched Original at two sampled frames and all 8,130 RAM hashes.
+  Four on/off combinations survived settings round trips. The optional sky downloader verified fresh
+  files, kept matching files and refused to replace a conflicting file.
+- [confirmed] At Metal City frame 5900 the first scattering test pushed 17.03% of the stadium crop
+  above 245 luma. Limiting added light on bright surfaces brought it to 6.94%, compared with
+  11.76% off. Wet-road roughness reduced average luma change from 16.38 to 15.68 in the 240 by 200
+  patch at (1200,900) across Night Chase frames 7596 through 7609.
+- [confirmed] Two separate 3440 by 1440 Balanced runs on RTX 3060, frames 5801 through 8099,
+  averaged 59.92 FPS off and 59.87 FPS with both sliders at 100. Mean GPU times were 12.56 and
+  12.70 ms. Both had 11 intervals over 33.33 ms. [uncertain] The small difference may include
+  run-to-run variation. These tests measure minimized host intervals and GPU timers.
+- [confirmed] The combined 60% test diverged for 54 steps during a concurrent loading stall with a
+  host-clock alarm fallback. Repeating the race alone matched all 8,130 hashes without a fallback.
+  The concurrent run was excluded from visual comparisons. [uncertain] Timing sensitivity under load remains.

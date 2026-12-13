@@ -90,6 +90,8 @@ typedef struct Settings {
     int pc_low_queue;   /* limit queued GPU work */
     int pc_hdr, pc_white, pc_reflex; /* optional Windows display module */
     int pc_sky;         /* tracks 01/09 local panorama mix */
+    int pc_day_clouds, pc_night_stars; /* independent stage backgrounds */
+    int pc_scatter, pc_rough; /* depth-weighted glow and road roughness, 0..100 */
     int pc_galaxy;      /* Rogland Milky Way instead of Qwantani */
     int pc_night_sky;   /* local night brightness, 10..100 */
     int pc_clarity;     /* preserve distant detail at speed */

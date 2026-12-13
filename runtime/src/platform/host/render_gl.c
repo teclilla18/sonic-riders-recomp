@@ -1001,7 +1001,7 @@ static const char k_post_comp[] =
     "in vec2 v_uv; out vec4 o;\n"
     "uniform sampler2D u_scene, u_b0, u_b1, u_b2, u_b3, u_ao, u_rays, u_sh, u_dep, u_dofb, u_sky; uniform float u_bloom, u_aos, u_sb, u_ray, u_shs;\n"
     "uniform sampler2D u_panorama; uniform vec4 u_skyp,u_skyx,u_skyy,u_skyz; uniform float u_skyMix;\n"
-    "uniform float u_focus, u_clarity; uniform vec4 u_grade; uniform vec4 u_dz; uniform vec4 u_rm; uniform sampler2D u_ssr; uniform float u_wet, u_neon;\n"
+    "uniform float u_focus, u_clarity, u_scatter; uniform vec4 u_grade; uniform vec4 u_dz; uniform vec4 u_rm; uniform sampler2D u_ssr; uniform float u_wet, u_neon;\n"
     "uniform vec2 u_fx; uniform float u_lens, u_time, u_rain, u_gis, u_aexp, u_lc; uniform sampler2D u_gi, u_stk, u_exp;\n"
     /* rain: thin slanted streaks in columns, each column with its own speed and phase; three layers (near ones larger
      * and faster) */
@@ -1033,7 +1033,7 @@ static const char k_post_comp[] =
     "    s.b = textureLod(u_scene, v_uv - cd, 0.0).b;\n"
     "  }\n"
     "  float d0 = 1.0, dist = 1e9;\n"
-    "  if (u_rm.y > 0.0 || u_rm.z > 0.0 || u_clarity > 0.0 || u_skyMix != 0.0) {\n"
+    "  if (u_rm.y > 0.0 || u_rm.z > 0.0 || u_clarity > 0.0 || u_scatter > 0.0 || u_skyMix != 0.0) {\n"
     "    d0 = textureLod(u_dep, v_uv, 0.0).r;\n"
     "    dist = d0 >= 0.99999 ? 1e9 : abs(u_dz.z / ((d0 - u_dz.x) * u_dz.y + u_dz.w));\n"
     "  }\n"
@@ -1149,8 +1149,19 @@ static const char k_post_comp[] =
     "    c = mix(c, hz, u_rm.y * 0.6 * (1.0 - exp(-dist / 380.0)));\n"
     "  }\n"
     "  if (u_neon > 0.0) b = clamp(b + texture(u_stk, v_uv).rgb * vec3(0.7, 0.85, 1.15) * 0.55 * u_neon, 0.0, 1.0);\n"
+    /* Use the broad bloom already gathered for this pixel as a light source.
+     * Scattering builds over distance, leaving foreground silhouettes clear. */
+    "  float air=0.0;\n"
+    "  if (u_scatter>0.0 && d0<0.99999) {\n"
+    /* Reserve headroom for bright facades and emissive signs before grading. */
+    "    float room=1.0-smoothstep(0.18,0.58,max(c.r,max(c.g,c.b)));\n"
+    "    air=u_scatter*room*(1.0-exp2(-max(dist-6.0,0.0)/95.0));\n"
+    "    vec3 veil=textureLod(u_b3,v_uv,0.0).rgb*u_bloom;\n"
+    "    b=mix(b,b/(1.0+1.7*b),u_scatter*0.85);\n"
+    "    b+=(1.0-b)*air*min(veil*1.75,vec3(0.20));\n"
+    "  }\n"
     "  c = 1.0 - (1.0 - c) * (1.0 - b);\n"
-    "  if (u_ray > 0.0) c = 1.0 - (1.0 - c) * (1.0 - clamp(texture(u_rays, v_uv).rgb * u_ray, 0.0, 1.0));\n"
+    "  if (u_ray > 0.0) c = 1.0 - (1.0 - c) * (1.0 - clamp(texture(u_rays, v_uv).rgb * u_ray * (1.0-0.72*u_scatter+1.8*air), 0.0, 1.0));\n"
     /* remaster light: the picture to linear light, bright parts opened up into highlights (so lights and sky glow
      * like an HDR picture), slightly brighter and warmer, then the filmic ACES curve and a little more colour */
     /* remaster light, revised with a study of modern games: (1) a bounded inverse tonemap: only the brightest part
@@ -1431,7 +1442,7 @@ static const char k_post_ssr[] =
 /* Reconstruct small missing patches inside the road, keeping its silhouette
  * separate from the rider. Bilinear taps cover a 5x5 footprint at half size. */
 static const char k_post_wet_filter[] =
-    "in vec2 v_uv; out vec4 o; uniform sampler2D u_tex, u_last, u_motion; uniform float u_reuse;\n"
+    "in vec2 v_uv; out vec4 o; uniform sampler2D u_tex, u_last, u_motion; uniform float u_reuse, u_rough;\n"
     "void main() {\n"
     "  vec4 centre = texture(u_tex, v_uv);\n"
     /* Only close pinholes surrounded on all four sides. Never expand a
@@ -1440,7 +1451,10 @@ static const char k_post_wet_filter[] =
     "    float h = min(textureLodOffset(u_tex,v_uv,0.0,ivec2(-1,0)).a, textureLodOffset(u_tex,v_uv,0.0,ivec2(1,0)).a);\n"
     "    if (h < 0.05 || min(textureLodOffset(u_tex,v_uv,0.0,ivec2(0,-1)).a, textureLodOffset(u_tex,v_uv,0.0,ivec2(0,1)).a) < 0.05) { o = vec4(0.0); return; }\n"
     "  }\n"
-    "  vec2 px = 1.35 / vec2(textureSize(u_tex, 0));\n"
+    /* Broaden the existing nine taps along the road. Limit the footprint
+     * at low coverage so the filter cannot drag lights over the rider. */
+    "  float spread=u_rough*smoothstep(0.03,0.38,centre.a);\n"
+    "  vec2 px = (vec2(1.35)+spread*vec2(0.95,2.7)) / vec2(textureSize(u_tex, 0));\n"
     "  vec3 colour = vec3(0.0); float weight = 0.0, coverage = 0.0;\n"
     "  vec4 lo=vec4(1.0), hi=vec4(0.0);\n"
     "  for (int y=-1;y<=1;y++) for (int x=-1;x<=1;x++) {\n"
@@ -1564,8 +1578,17 @@ static int vk_picture(const GxUniforms* u, int w, int h, int ow, int oh, GLuint 
 #endif
 static void taa_setup(void);
 static void taa_post(int w, int h, const GxUniforms* u);
+static int local_sky_enabled(int stage) {
+#ifdef _WIN32
+    return g_settings.pc_sky && ((stage==1 && g_settings.pc_day_clouds) ||
+                                 (stage==9 && g_settings.pc_night_stars));
+#else
+    (void)stage;
+    return 0;
+#endif
+}
 static int post_wanted(void) {
-    if (g_photo_draw || (g_in_race && (g_settings.pc_clarity || (g_settings.pc_sky && (g_picture.track==1 || g_picture.track==9)) || g_settings.track_light[g_picture.track]))) return 1;
+    if (g_photo_draw || (g_in_race && (g_settings.pc_clarity || local_sky_enabled(g_picture.track) || g_settings.track_light[g_picture.track]))) return 1;
 #ifdef _WIN32
     if (g_in_race && (g_rt_shadow || g_rt_contact)) return 1;
 #endif
@@ -1860,7 +1883,7 @@ static float g_sky_basis[9];
 static void sky_bind(GLuint program, const GxUniforms* u) {
     float amount=0;
 #ifdef _WIN32
-    if (g_settings.pc_sky && g_in_race && u && g_post_frame->sky_view) {
+    if (local_sky_enabled(g_picture.track) && g_in_race && u && g_post_frame->sky_view) {
         p_glActiveTexture(GL_TEXTURE15);
         int day = g_picture.track==1;
         int slot = day ? 1 : g_settings.pc_galaxy ? 2 : 0;
@@ -2007,7 +2030,7 @@ static void post_process(const GxUniforms* u3d) {
     float rem = g_in_race ? (float)g_settings.remaster / 100.0f : 0.0f, haze = 0.0f, dofs = 0.0f, skymip = 0.0f;
     float dz[4] = {0, 1, 1, 0};
     int lc_ok = 0;  /* the blurred picture exists for local contrast (remaster light, races) */
-    if (g_in_race && u3d && (g_photo_draw || g_settings.pc_clarity || g_settings.haze > 0 || g_settings.far_blur > 0 || g_settings.rain > 0 || g_settings.remaster > 0 ||
+    if (g_in_race && u3d && (g_photo_draw || g_settings.pc_scatter || g_settings.pc_clarity || g_settings.haze > 0 || g_settings.far_blur > 0 || g_settings.rain > 0 || g_settings.remaster > 0 ||
                              neon > 0.0f)) {
         float P4 = f32(u3d->xfr[0x24]), P5 = f32(u3d->xfr[0x25]), zs = f32(u3d->xfr[0x1C]), zo = f32(u3d->xfr[0x1F]);
         if (zs != 0.0f) {
@@ -2057,12 +2080,13 @@ static void post_process(const GxUniforms* u3d) {
             p_glActiveTexture(GL_TEXTURE0);
             /* The AO blur has finished using its scratch attachment. */
             pp_pass_prog(pr, g_efb_depth, g_ao_fbo[1], g_ao_w, g_ao_h);
-            static int last_track, last_wet, last_mode;
+            static int last_track, last_wet, last_mode, last_rough;
             int temporal = g_taa_on && g_hist_valid && !g_photo_draw;
             int reuse = temporal && g_ssr_next && g_ssr_next == g_presented &&
-                        last_track == g_picture.track && last_wet == g_settings.wet && last_mode == g_settings.taa;
+                        last_rough == g_settings.pc_rough && last_track == g_picture.track && last_wet == g_settings.wet && last_mode == g_settings.taa;
             GLuint filter = g_pp_prog[PP_WET_FILTER];
             p_glUseProgram(filter);
+            p_glUniform1f(p_glGetUniformLocation(filter,"u_rough"),g_settings.pc_rough*0.01f);
             p_glUniform1f(p_glGetUniformLocation(filter,"u_reuse"),reuse ? 1.0f : 0.0f);
             p_glActiveTexture(GL_TEXTURE1);
             glBindTexture(GL_TEXTURE_2D,g_ssr_tex[g_ssr_cur]);
@@ -2073,6 +2097,7 @@ static void post_process(const GxUniforms* u3d) {
             g_ssr_next = temporal ? g_presented + 1 : 0;
             last_track = g_picture.track;
             last_wet = g_settings.wet;
+            last_rough = g_settings.pc_rough;
             last_mode = g_settings.taa;
             wet = (float)g_settings.wet / 100.0f * (g_settings.neon_auto ? night : 1.0f);
             if (getenv("SR_WET_VIEW")) wet = 2.0f;
@@ -2131,6 +2156,8 @@ static void post_process(const GxUniforms* u3d) {
     float shs = g_settings.sun_shadows > 0 && g_in_race && (!g_quality || !g_settings.rt_shadows) ? shadow_pass(u3d, w, h) : 0.0f;
     p_glUseProgram(g_pp_prog[PP_COMP]);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_ray"), rays);
+    p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_scatter"),
+                  g_in_race && u3d && (bloom>0 || rays>0) ? g_settings.pc_scatter*0.01f : 0);
     sky_bind(g_pp_prog[PP_COMP],u3d);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_clarity"),
                   g_in_race && u3d && !g_photo_draw ? 0.01f * g_settings.pc_clarity : 0);
@@ -3600,7 +3627,8 @@ static int render_thread(void* arg) {
             uint64_t start = platform_now_ns();
             if (post_wanted() || g_settings.gi || g_settings.taa || g_settings.rt_shadows || g_settings.rt_ao) post_setup();
 #ifdef _WIN32
-            if (g_settings.pc_sky) { sky_load(g_settings.pc_galaxy ? 2 : 0); sky_load(1); }
+            if (local_sky_enabled(9)) sky_load(g_settings.pc_galaxy ? 2 : 0);
+            if (local_sky_enabled(1)) sky_load(1);
 #endif
             if (g_settings.sharpness) fsr_setup();
             if (g_settings.taa) taa_setup();

@@ -12,7 +12,7 @@
 Settings g_settings = {SCREEN_4_3, 0, RES_1X, 0, 0, FR_AUTO, 1, 0, 100, 2, 1, 0, 0, 100, 100, 0, 0, 0, 1, 0, 1, 1, 1, 1, 1, .drop_reports = 1,
                        .vol_master = 100, .vol_music = 100, .vol_effects = 100, .vol_voices = 100, .vol_boost = 75, .boost_sound = 0,
                        .online_cpus = 1, .shoes_auto_accel = 1, .neon_auto = 1, .rings_999 = 1, .levels_45 = 1, .prize_rings = 1,
-                       .online_ring_capsules = 1, .shoes_fov = 120, .pc_night_sky = 35, .pc_galaxy = 1};
+                       .online_ring_capsules = 1, .shoes_fov = 120, .pc_night_sky = 35, .pc_galaxy = 1, .pc_day_clouds = 1, .pc_night_stars = 1};
 volatile int g_ring_hold = 999;  /* patches.txt: the most rings a racer holds (g_ring_cap unless "999 rings" is off) */
 volatile int g_keep_level;       /* patches.txt: the game's level-down checks are skipped */
 static int g_levels45 = 1;
@@ -59,7 +59,8 @@ static struct { int *value; int previous, edited; } controls[] = {
         FIELD(sun_shadows), FIELD(rt_shadows), FIELD(sun_rays), FIELD(remaster), FIELD(haze),
         FIELD(wet), FIELD(neon), FIELD(neon_auto), FIELD(bloom), FIELD(rain), FIELD(auto_exposure),
         FIELD(char_light), FIELD(grade_bright), FIELD(grade_warm), FIELD(grade_sat), FIELD(grade_contrast),
-        FIELD(aniso), FIELD(pc_adapt), FIELD(pc_lights), FIELD(pc_effects), FIELD(pc_clarity), FIELD(pc_sky), FIELD(pc_night_sky), FIELD(pc_galaxy)
+        FIELD(aniso), FIELD(pc_adapt), FIELD(pc_lights), FIELD(pc_effects), FIELD(pc_clarity), FIELD(pc_sky), FIELD(pc_night_sky), FIELD(pc_galaxy),
+        FIELD(pc_day_clouds), FIELD(pc_night_stars), FIELD(pc_scatter), FIELD(pc_rough)
     };
 #undef FIELD
 static int saved, showing_before;
@@ -88,7 +89,10 @@ void settings_pc_preset(int preset) {
     s->pc_fps = 0;
     s->framerate = FR_AUTO;
     s->msaa = 1;
-    if (preset == PC_ORIGINAL) s->pc_sky = 0;
+    if (preset == PC_ORIGINAL) {
+        s->pc_sky = s->pc_day_clouds = s->pc_night_stars = 0;
+        s->pc_scatter = s->pc_rough = 0;
+    }
     s->pc_clarity = preset == PC_BALANCED ? 70 : (preset == PC_HIGH || preset == PC_ULTRA) ? 60 : 0;
     if (preset == PC_BALANCED) {
         if (s->pc_scale > 3) s->pc_scale = 3;
@@ -315,6 +319,10 @@ void settings_load(void) {
             else if (!strcmp(line, "pc_white") && v >= 80 && v <= 350) g_settings.pc_white = v;
             else if (!strcmp(line, "pc_reflex")) g_settings.pc_reflex = v == 1;
             else if (!strcmp(line, "pc_sky") && v >= 0 && v <= 100) g_settings.pc_sky = v;
+            else if (!strcmp(line, "pc_day_clouds") && v >= 0 && v <= 1) g_settings.pc_day_clouds = v;
+            else if (!strcmp(line, "pc_night_stars") && v >= 0 && v <= 1) g_settings.pc_night_stars = v;
+            else if (!strcmp(line, "pc_scatter") && v >= 0 && v <= 100) g_settings.pc_scatter = v;
+            else if (!strcmp(line, "pc_rough") && v >= 0 && v <= 100) g_settings.pc_rough = v;
             else if (!strcmp(line, "pc_galaxy")) g_settings.pc_galaxy = v == 1;
             else if (!strcmp(line, "pc_night_sky") && v >= 10 && v <= 100) g_settings.pc_night_sky = v;
             else if (!strcmp(line, "pc_clarity") && v >= 0 && v <= 100) g_settings.pc_clarity = v;
@@ -364,6 +372,8 @@ void settings_load(void) {
         g_settings.screen = SCREEN_FIT;
         g_settings.fullscreen = 1;
     }
+    /* Older profiles stored a single sky strength. A zero meant both off. */
+    if (!g_settings.pc_sky) g_settings.pc_day_clouds = g_settings.pc_night_stars = 0;
     const char* fr = getenv("SR_FRAMERATE");  /* testing: 0 = 60 fps, 1 = Auto, 2 = 30 fps (not saved unless changed in the menu) */
     if (fr && atoi(fr) >= 0 && atoi(fr) < FR_MODES) g_settings.framerate = atoi(fr);
 #if !defined(__SWITCH__) && !defined(__ANDROID__) && !defined(SR_IOS)
@@ -570,6 +580,10 @@ static void save_file(void) {
             g_settings.rain, g_settings.gi, g_settings.auto_exposure);
     fprintf(f, "pc_hdr=%d\npc_white=%d\npc_reflex=%d\n", g_settings.pc_hdr, g_settings.pc_white, g_settings.pc_reflex);
     fprintf(f, "pc_sky=%d\n", g_settings.pc_sky);
+    fprintf(f, "pc_day_clouds=%d\n", g_settings.pc_day_clouds);
+    fprintf(f, "pc_night_stars=%d\n", g_settings.pc_night_stars);
+    fprintf(f, "pc_scatter=%d\n", g_settings.pc_scatter);
+    fprintf(f, "pc_rough=%d\n", g_settings.pc_rough);
     fprintf(f, "pc_galaxy=%d\n", g_settings.pc_galaxy);
     fprintf(f, "pc_night_sky=%d\n", g_settings.pc_night_sky);
     fprintf(f, "pc_clarity=%d\n", g_settings.pc_clarity);
