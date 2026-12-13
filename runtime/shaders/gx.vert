@@ -109,6 +109,7 @@ void main() {
   v_col1 = nchan >= 2u ? channel(1, a_col1, pv, n) : vec4(0.0);
 #ifdef PERPIXEL_LIGHT
   v_pv = pv; v_n = n; v_vc0 = a_col0; v_vc1 = a_col1;
+
 #endif
   uint ntex = bits(XR(0x3F), 0, 4);
   v_tex0 = ntex > 0u ? texgen(0, a_pos.xyz, a_nrm.xyz, v_col0, v_col1, a_tm0.x) : vec3(0, 0, 1);

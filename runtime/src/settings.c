@@ -202,7 +202,7 @@ void settings_load(void) {
             else if (!strcmp(line, "neon") && v >= 0 && v <= 100) g_settings.neon = v;
             else if (!strcmp(line, "neon_all")) g_settings.neon_auto = v == 0;
             else if (!strcmp(line, "lens") && v >= 0 && v <= 100) g_settings.lens = v;
-            else if (!strcmp(line, "char_light")) g_settings.char_light = v != 0;
+            else if (!strcmp(line, "char_light")) g_settings.char_light = v < 0 ? 0 : v > 2 ? 2 : v;  /* 2 = Modern (PC) */
             else if (!strcmp(line, "pc_fps") && settings_pc_fps_valid(v)) g_settings.pc_fps = v;
             else if (!strcmp(line, "pad_background")) g_settings.pad_background = v != 0;
             else if (!strcmp(line, "sharpness") && v >= 0 && v <= 100) g_settings.sharpness = v;

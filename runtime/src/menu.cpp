@@ -739,9 +739,16 @@ void tab_display() {
         g_settings.char_light = 0;
         settings_apply();
     }
-    if (radio("Smooth (per pixel)##light", g_settings.char_light != 0,
-              "Lighting worked out for every pixel: smoother shading and highlights on characters and boards.")) {
+    if (radio("Smooth (per pixel)##light", g_settings.char_light == 1,
+              "Lighting worked out for every pixel: smoother shading on characters and boards. Close to the original "
+              "on most models, so the difference is small.")) {
         g_settings.char_light = 1;
+        settings_apply();
+    }
+    if (radio("Modern (shine and rim light)##light", g_settings.char_light == 2,
+              "Smooth lighting plus a soft shine from the sun and a light edge around racers and boards, like modern "
+              "Sonic games. Only things the game lights itself; the tracks stay as drawn.")) {
+        g_settings.char_light = 2;
         settings_apply();
     }
 #endif

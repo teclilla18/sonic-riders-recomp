@@ -272,6 +272,29 @@ void main() {
      (perspective: A / (B_mag - (z >> B_shift)); orthographic: A * z), minus C, through the selected
      curve, then a blend toward the fog colour. Read with BP(): a run-time branch in every variant.
      The range adjustment (BP 0xE8-0xED, wider fog towards the screen sides) is not done. */
+#ifdef PERPIXEL_LIGHT
+  /* PC "Modern" character lighting (char_light 2): on lit 3D draws (colour channel 0 lit), a soft shine from the
+     farthest light (the sun) and a light rim along the silhouette, added to the finished colour (before fog) */
+  if (u_perpixel == 2 && XR(0x26) == 0u && XR(0x76) != 0u && dot(v_n, v_n) > 0.0) {
+    vec3 n = normalize(v_n), vv = normalize(-v_pv);
+    if (dot(n, vv) < -0.2) n = -n;
+    uint cc = XR(0x0E);
+    uint mask = bits(cc, 2, 4) | (bits(cc, 11, 4) << 4);
+    vec3 L = vec3(0.0, 1.0, 0.0), lc = vec3(1.0);
+    float best = 0.0;
+    for (int i = 0; i < 8; i++) {
+      if ((mask & (1u << uint(i))) == 0u) continue;
+      int b = 0x600 + i * 16;
+      vec3 lp = vec3(XM(b + 10), XM(b + 11), XM(b + 12));
+      float l2 = dot(lp, lp);
+      if (l2 > best) { best = l2; L = lp; lc = rgba8(XMU(b + 3)).rgb; }
+    }
+    L = best > 0.0 ? normalize(L) : L;
+    float spec = pow(max(dot(n, normalize(L + vv)), 0.0), 24.0) * 0.6;
+    float rim = pow(1.0 - clamp(dot(n, vv), 0.0, 1.0), 2.5) * (0.4 + 0.35 * max(dot(n, L), 0.0));
+    o.rgb += spec * lc + rim * mix(lc, vec3(0.85, 0.92, 1.0), 0.5);
+  }
+#endif
   uint f3 = BP(0xF1), fsel = bits(f3, 21, 3);
   if (fsel != 0u && DEBUG_TEV != 9) {  /* 9: fog off (debugging) */
     float fa = gx_float(BP(0xEE)), fc = gx_float(f3);

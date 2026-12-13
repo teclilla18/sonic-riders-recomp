@@ -863,6 +863,13 @@ void gx_shadow_colors(uint32_t object) {
     gx_presentation_tag(GX_XR_SHADOW_COLORS, object);
 }
 
+void gx_racer_tag(unsigned on) {
+    static unsigned previous;
+    if (on == previous) return;
+    previous = on;
+    gx_presentation_tag(GX_XR_RACER, on);
+}
+
 void gx_entry_preview(unsigned active) {
     if (!active) gx_shadow_colors(0);
     gx_presentation_tag(GX_XR_ENTRY_PREVIEW, active);

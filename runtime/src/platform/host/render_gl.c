@@ -290,7 +290,7 @@ static void gl_setup(void) {
     const char* e;
     if ((e = getenv("SR_SCALE")) && *e) g_settings.pc_scale = atoi(e);  /* tests: internal resolution */
     if ((e = getenv("SR_MSAA")) && *e) g_settings.msaa = atoi(e);      /* tests: anti-aliasing samples */
-    if ((e = getenv("SR_CHARLIGHT")) && *e) g_settings.char_light = atoi(e) != 0;  /* tests: per-pixel lighting */
+    if ((e = getenv("SR_CHARLIGHT")) && *e) g_settings.char_light = atoi(e) < 0 ? 0 : atoi(e) > 2 ? 2 : atoi(e);  /* tests: 0-2 */
     efb_config();
     efb_resize(1.0f);
     p_glGenFramebuffers(1, &g_copy_fbo);

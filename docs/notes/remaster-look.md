@@ -30,6 +30,8 @@ Scale: Metal City backgrounds are ~200-300 units away, near 0.5, far 10,000; a r
 | Far blur (`far_blur`) | picture blurred at 1/4 size mixed in from 90 to 600 units | |
 | Wet streets (`wet`) | screen-space reflections on surfaces facing up (normal from depth vs the far light or eye up), 28+4 march steps, Fresnel, edge fade, half size | `SR_WET`, `SR_WET_VIEW` (1 reflection, 2 masks) |
 | Neon night (`neon`, `neon_all`) | coloured lights pass bloom at a lower threshold, bloom at least 35-75%, haze takes the lights' colour, teal shadows / warm highlights; by default only where the visible sky is dark (sky luminance <= 0.22 night, >= 0.28 day; night city 0.17-0.21, Sand Ruins 0.35, Metal City 0.38-0.56) | `SR_NEON`, `SR_NEON_ALL` |
+| Sharpen (`sharpness`, existing) | 0-50% AMD RCAS up to its strongest; 50-100% a second RCAS pass up to 0.75 (RCAS alone was hard to see) | `SR_SHARPNESS` |
+| Character lighting (`char_light` 0/1/2) | 1 Smooth = GX lighting per pixel (close to the original on most models); 2 Modern = Smooth + sun shine and rim light, only on racers (GX_XR_RACER tag set by rr_anim_draw .. rr_anim_draw_end) | `SR_CHARLIGHT` |
 | Lens (`lens`) | edge colour fringes, vignette, faint moving grain | `SR_LENS` |
 
 `SR_TEST_MENU_SCROLL=<px>` opens the menu page scrolled (page pictures, `build/menuscroll.ps1` in the worktree).
