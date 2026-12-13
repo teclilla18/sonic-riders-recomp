@@ -3479,3 +3479,11 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
 - [confirmed] With tools/compare_pc_motion.py at 5900 to 5907, crop 1610 780 230 194 and search radius 48, the rider residual changed from 27.84 to 27.30 and edges from 18.28 to 18.19. These samples do not establish a broader motion improvement. Four motion tests passed. The 16 existing DKSH files reported zero scratch.
 
 - [confirmed] Separate capture-free runs, pictures 5801 through 8099. Mean GPU time across 38 samples was 13.101 vs 13.095 ms. Host FPS was 59.84 vs 59.94 and p99 was 22.70 vs 22.22 ms. The baseline had an 84.3 ms render wait. One pair gives no evidence of a repeatable speedup.
+
+## 2026-12-13 PC adaptive resolution transitions
+- [confirmed] A local test forced adaptive levels 2 and 3 to alternate every 180 pictures after picture 5400 in Metal City. Output stayed at 3438x1584 as input alternated between 2292x1056 and 1146x528. The normal renderer keeps the output colour, depth and two history buffers allocated across these changes. The motion target follows input and temporal validity still resets. Returning from native rendering checks the separate output target again.
+- [confirmed] At 3440x1440 both builds matched all 8,130 simulation checks. Of 11 comparison frames, 5581 and 5761 immediately after the first drop and restore were identical. Maximum mean absolute RGB difference was under 0.035 on a 0 to 255 scale. An earlier run changed its window aspect before switching and was discarded.
+- [confirmed] Median GL allocation time across 15 transitions fell from 6.973 to 0.003 ms. DLSS still recreated its feature on each switch.
+
+- [confirmed] In a separate capture-free pair median allocation was 6.397 vs 0.004 ms. Whole-frame medians for drops were 30.521 vs 29.948 ms and restores 61.351 vs 61.372 ms. All seven restores in both runs exceeded 33 ms. The 633 ms control outlier was 12 frames after a switch. No switch pacing gain established.
+- [confirmed] Normal build passed 8,130 checks with SR_SCALEAT=5500:1,5700:3,6000:2,6500:4,7100:3. All six NGX configurations initialized. Adaptive quality and four PC motion tests passed.

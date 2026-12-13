@@ -2864,9 +2864,13 @@ static int vk_picture(const GxUniforms* u, int w, int h, int ow, int oh, GLuint 
 static void taa_post(int w, int h, const GxUniforms* u) {
     GxFrame* f = g_post_frame;
     int ow = w / g_sc * g_output_sc, oh = h / g_sc * g_output_sc;
-    if (w != g_mv_w || h != g_mv_h || ow != g_hist_w || oh != g_hist_h) {
+    int output_changed = ow != g_hist_w || oh != g_hist_h;
+    if (w != g_mv_w || h != g_mv_h || output_changed) {
+        /* Adaptive input changes invalidate history but leave output storage
+         * usable. Native rendering may have skipped the separate HUD target. */
+        int was_upscaled = g_hist_w != g_mv_w;
         g_hist_w = ow, g_hist_h = oh;
-        if (ow != w) {
+        if (ow != w && (output_changed || !was_upscaled)) {
             if (!g_output_tex) {
                 glGenTextures(1, &g_output_tex);
                 glGenTextures(1, &g_output_depth);
@@ -2886,7 +2890,9 @@ static void taa_post(int w, int h, const GxUniforms* u) {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-        for (int k = 0; k < 2; k++) pp_target(g_hist_tex[k], g_hist_fbo[k], ow, oh, 0);
+        if (output_changed) {
+            for (int k = 0; k < 2; k++) pp_target(g_hist_tex[k], g_hist_fbo[k], ow, oh, 0);
+        }
         g_hist_valid = 0;
     }
     p_glBindFramebuffer(GL_FRAMEBUFFER, g_mv_fbo);

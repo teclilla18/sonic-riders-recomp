@@ -2,6 +2,7 @@
 
 ## Unreleased (PC picture options, branch claude/visual-pack-taa-wip)
 
+- Reduced buffer allocation work when automatic quality changes the internal resolution on PC.
 - Kept more detail on sunlit buildings and rails with Remaster enabled.
 - Preserved more colour in bright neon lights and softened changes in wet-road reflections near silhouettes.
 - Reduced speckling on smooth roads and buildings above 50% Sharpen on PC.

@@ -150,6 +150,8 @@ remain independent.
   and duplicate shadow work first. At higher load it can also drop hardware shadows, rays and AO.
   **Shading and resolution** can additionally reduce 3x temporal input from 2x to 1x. Distant signs
   can lose detail here. Output and HUD stay at 3x. Other scales keep their resolution.
+  Switching input size resets temporal history but keeps the full-size buffers allocated.
+  DLSS still restarts on each change, which can produce a visible hitch.
 - The renderer samples GPU work asynchronously. After 90 warmup pictures, two 60-picture windows above
   15.5 ms trigger a reduction. Restoration takes at least six windows under budget, with a longer delay
   after a failed recovery. Paused menu and photo frames are excluded. The target is 60 FPS.
