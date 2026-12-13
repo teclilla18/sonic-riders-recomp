@@ -56,12 +56,17 @@ install NumPy and Pillow and run the following from the repository root.
 py -3 tools/compare_pc_motion.py build/runs/before build/runs/after 7596 7609 --crop 1200 900 240 200 --crop 1890 485 124 64 --radius 40
 ```
 
-The tool checks the complete RAMHASH logs for equality. The starting rectangle uses top-left
-pixel coordinates, width and height. It searches both images together for the same displacement
+For a third setting add `--also build/runs/third` to the same command. Repeat for more runs.
+Separate pairwise comparisons can follow different paths. The tool checks all complete RAMHASH
+logs for equality. The starting rectangle uses top-left pixel coordinates, width and height.
+It searches the average image of all runs for a single displacement
 on every step. The residual is the average absolute luma change after integer translation.
 Lower values can also mean lost detail. Check edge energy, inspect the endpoints and discard
 tracks where a different object takes over. Increase the search radius if the motion hits the
 limit. For reflections, compare normal captures and repeat with `SR_WET_VIEW=1` on both sides.
+In PowerShell use `Remove-Item Env:SR_WET_VIEW,Env:SR_MV_VIEW -ErrorAction SilentlyContinue`
+before normal captures. Empty variables can still enable debug views. Inspect the actual frames
+even when the game checks match.
 
 ## Cloud drift and volumetric sunlight
 

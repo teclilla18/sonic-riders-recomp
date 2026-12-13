@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compare consecutive PC race captures. Requires NumPy and Pillow.
 
-Track each crop from its position in the first frame. Both runs share a
+Track each crop from its position in the first frame. All runs share a
 translation estimated from their average image. This is an integer-pixel
 approximation. Scaling, rotation, occlusion and genuine changes also affect
 the residual. Check crops and edge energy before interpreting a reduction.
@@ -38,13 +38,17 @@ def shift(previous, current, x, y, radius):
 
 
 def compare(args):
-    runs = args.before, args.after
-    a, b = map(hashes, runs)
-    if not a or a != b or len(a) != max(a)+1 or args.end > max(a):
-        raise SystemExit("Require identical complete RAMHASH ranges covering both captures")
+    runs = [args.before, args.after, *args.also]
+    a = hashes(runs[0])
+    if not a or len(a) != max(a)+1 or args.end > max(a):
+        raise SystemExit("Require a complete RAMHASH range covering the captures")
+    for run in runs[1:]:
+        if hashes(run) != a:
+            raise SystemExit(f"RAMHASH mismatch in {run}")
     if not 0 <= args.start < args.end or not 1 <= args.radius <= 64:
         raise SystemExit("Supply consecutive frames and a radius from 1 to 64")
     print(f"{len(a)} RAMHASH steps equal, frames {args.start} to {args.end}")
+    print("Run order:", " -> ".join(run.name for run in runs))
     boxes = [list(box) for box in args.crop]
     previous = [None] * len(boxes)
     errors = [[] for _ in boxes]
@@ -52,14 +56,14 @@ def compare(args):
     limits = [0] * len(boxes)
     size = None
     for frame in range(args.start, args.end+1):
-        pair = []
+        images = []
         for run in runs:
             with Image.open(run / "build" / f"shot_{frame}.png") as im:
                 if size and size != im.size:
                     raise SystemExit("Frame dimensions changed")
                 size = im.size
-                pair.append(np.asarray(im.convert("L"), dtype=np.float32))
-        mean = (pair[0] + pair[1]) * 0.5
+                images.append(np.asarray(im.convert("L"), dtype=np.float32))
+        mean = sum(images) / len(images)
         for k, (x, y, w, h) in enumerate(boxes):
             if min(x, y) < 0 or min(w, h) < 8 or x+w > size[0] or y+h > size[1]:
                 raise SystemExit("Crop must fit the image and be at least 8 by 8")
@@ -68,15 +72,17 @@ def compare(args):
                 limits[k] += max(abs(dx), abs(dy)) == args.radius
                 x, y = x+dx, y+dy
                 boxes[k][:2] = x, y
-            crop = np.stack([image[y:y+h, x:x+w] for image in pair])
+            crop = np.stack([image[y:y+h, x:x+w] for image in images])
             edges[k].append(sum(np.abs(np.diff(crop, axis=d)).mean(axis=(1, 2)) for d in (1, 2)) / 2)
             if previous[k] is not None:
                 errors[k].append(np.abs(crop - previous[k]).mean(axis=(1, 2)))
             previous[k] = crop
     for k, box in enumerate(boxes):
         e, r = np.mean(edges[k], axis=0), np.mean(errors[k], axis=0)
+        edge_text = " -> ".join(f"{v:.2f}" for v in e)
+        residual_text = " -> ".join(f"{v:.2f}" for v in r)
         print(f"{args.crop[k]} ends at {box[:2]}, search limit hit {limits[k]} times, "
-              f"luma edges {e[0]:.2f} -> {e[1]:.2f}, residual {r[0]:.2f} -> {r[1]:.2f}")
+              f"luma edges {edge_text}, residual {residual_text}")
 
 
 if __name__ == "__main__":
@@ -85,6 +91,8 @@ if __name__ == "__main__":
     parser.add_argument("after", type=Path)
     parser.add_argument("start", type=int)
     parser.add_argument("end", type=int)
+    parser.add_argument("--also", type=Path, action="append", default=[],
+                        help="Include another run on the same crop path (repeatable)")
     parser.add_argument("--crop", type=int, nargs=4, action="append", required=True)
     parser.add_argument("--radius", type=int, default=24)
     compare(parser.parse_args())

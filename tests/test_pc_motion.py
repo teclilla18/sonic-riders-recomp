@@ -1,6 +1,9 @@
 """Regression checks for the offline PC capture analysis tool."""
 
+import io
 import sys
+import tempfile
+from contextlib import redirect_stdout
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -31,12 +34,34 @@ class TestMotion(unittest.TestCase):
         self.assertEqual(motion.shift(a[:30, :30], a, 5, 5, 24), (0, 0))
 
     def test_reject_incomplete_checksums(self):
-        args = SimpleNamespace(before="a", after="b", start=0, end=1, radius=4)
+        args = SimpleNamespace(before="a", after="b", also=[], start=0, end=1, radius=4)
         good = {0: b"a", 1: b"b"}
         gap = {0: b"a", 2: b"b"}
         for logs in [(good, {0: b"a"}), (good, {**good, 1: b"c"}), (gap, gap), ({}, {})]:
             with patch.object(motion, "hashes", side_effect=logs):
                 with self.assertRaisesRegex(SystemExit, "RAMHASH"):
+                    motion.compare(args)
+
+    def test_three_levels_share_one_track(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            runs = [Path(tmp) / name for name in ("high", "mid", "off")]
+            args = SimpleNamespace(before=runs[0], after=runs[1], also=runs[2:],
+                                   start=0, end=1, radius=4, crop=[[4, 4, 12, 12]])
+            tile = motion.np.random.default_rng(3).integers(40, 200, (12, 12), dtype="uint8")
+            for run, delta in zip(runs, (5, 2, 0)):
+                (run / "build").mkdir(parents=True)
+                for frame in (0, 1):
+                    image = motion.Image.new("L", (24, 24))
+                    image.paste(motion.Image.fromarray(tile + frame * delta), (4 + frame * 2, 4))
+                    image.save(run / "build" / f"shot_{frame}.png")
+            good = {0: b"a", 1: b"b"}
+            output = io.StringIO()
+            with patch.object(motion, "hashes", return_value=good), redirect_stdout(output):
+                motion.compare(args)
+            self.assertIn("ends at [6, 4]", output.getvalue())
+            self.assertIn("residual 5.00 -> 2.00 -> 0.00", output.getvalue())
+            with patch.object(motion, "hashes", side_effect=[good, good, {0: b"a"}]):
+                with self.assertRaisesRegex(SystemExit, "RAMHASH mismatch"):
                     motion.compare(args)
 
 
