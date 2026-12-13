@@ -1230,6 +1230,11 @@ static const char k_post_comp[] =
     "    float ml = dot(m, vec3(0.2126, 0.7152, 0.0722));\n"
     "    m = mix(vec3(ml), m, 1.13);\n"
     "    c = mix(c, m, u_neon);\n"
+    /* Compress the brightest neon channels before the SDR target clips them.
+     * Keep the slope continuous at the knee and fade with the effect. */
+    "    vec3 excess = max(c - 0.80, 0.0);\n"
+    "    vec3 shoulder = excess * inversesqrt(1.0 + 25.0 * excess * excess);\n"
+    "    c += (shoulder - excess) * smoothstep(0.0, 0.55, u_neon);\n"
     "  }\n"
     /* rain (u_rain): lit by the light behind it (the picture blurred at 1/4 size), slightly cooler and darker overall */
     "  if (u_rain > 0.0) {\n"
@@ -1423,7 +1428,7 @@ static const char k_post_ssr[] =
     /* Stable short steps around the rider. Random first steps used to switch
      * adjacent pixels between a near hit and the distant environment. */
     "  float stp = 0.14 + 0.004 * -c.z, t = stp;\n"
-    "  vec3 q = c; vec2 hit = vec2(-1.0); float prev = 0.0;\n"
+    "  vec3 q = c; vec2 hit = vec2(-1.0); float prev = 0.0, confidence = 0.0;\n"
     "  for (int i = 0; i < 28; i++) {\n"
     "    q = c + rd * t;\n"
     "    if (q.z > -0.5) break;\n"
@@ -1434,7 +1439,10 @@ static const char k_post_ssr[] =
     "      float a = prev, b = t;\n"
     "      for (int k = 0; k < 4; k++) { float m = 0.5 * (a + b); vec3 mq = c + rd * m; if (dist(proj(mq)) < -mq.z) b = m; else a = m; }\n"
     "      vec3 hq = c + rd * b; vec2 huv = proj(hq);\n"
-    "      if (-hq.z - dist(huv) < max(1.6, stp)) { hit = huv; break; }\n"
+    /* At a depth break the refined ray can land well behind the sample.
+     * Fade marginal hits into the same fallback used when the ray misses. */
+    "      float gap = (-hq.z - dist(huv)) / max(1.6, stp);\n"
+    "      if (gap < 1.0) { hit = huv; confidence = 1.0 - smoothstep(0.25, 1.0, gap); break; }\n"
     "    }\n"
     "    prev = t; t += stp; stp *= 1.21;\n"
     "  }\n"
@@ -1443,7 +1451,7 @@ static const char k_post_ssr[] =
      * environment fallback, so the whole road reads as wet */
     "  if (hit.x < 0.0) { o = vec4(textureLod(u_scene, vec2(v_uv.x, clamp(1.0 - v_uv.y, 0.0, 1.0)), 3.5).rgb, ground * fres * 0.45); return; }\n"
     "  vec2 e = min(hit, 1.0 - hit);\n"
-    "  float edge = smoothstep(0.0, 0.08, min(e.x, e.y));\n"
+    "  float edge = confidence * smoothstep(0.0, 0.08, min(e.x, e.y));\n"
     /* farther reflected things blur more (rough wet asphalt) */
     "  float rough = clamp(1.0 + prev * 0.015, 1.0, 3.0);\n"
     "  vec3 fb = textureLod(u_scene, vec2(v_uv.x, clamp(1.0 - v_uv.y, 0.0, 1.0)), 3.5).rgb;\n"

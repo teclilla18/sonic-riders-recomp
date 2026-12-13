@@ -2,6 +2,7 @@
 
 ## Unreleased (PC picture options, branch claude/visual-pack-taa-wip)
 
+- Preserved more colour in bright neon lights and softened changes in wet-road reflections near silhouettes.
 - Reduced speckling on smooth roads and buildings above 50% Sharpen on PC.
 - Fixed a whole-picture wobble in NVIDIA DLSS. Update the optional rr_graphics.dll for this fix.
 - Reduced lens colour separation with Distance clarity and adjusted wet-road reflections during motion.

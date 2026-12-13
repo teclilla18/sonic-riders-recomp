@@ -42,9 +42,17 @@ extra sharpening signal. Balanced selects 70%.
 
 **Wet streets** samples depth on the jittered grid, then starts the reflected ray where the
 fixed pixel-centre ray meets the local road plane. It skips this correction at large depth breaks.
+After refining a hit, the renderer checks how far the reflected ray landed behind the visible
+surface. It starts blending toward the blurred fallback at a quarter of the depth tolerance
+and uses only the fallback at the limit. This reduces abrupt changes where a racer hides the road.
 It uses the previous reflection where the current frame has coverage
 and colours agree. It compares the same screen position with the position predicted by motion vectors.
 Missing off-screen surfaces and uncovered silhouettes remain limitations of screen-space tracing.
+
+**Neon night** rolls off bright channels above 80% after grading. This keeps more of the
+colour differences in tunnel lights and signs before conversion to the display buffer.
+The roll-off fades with Neon night strength. It does not recover detail already lost in the
+original image or change the Windows HDR setting.
 
 ### Compare consecutive frames
 

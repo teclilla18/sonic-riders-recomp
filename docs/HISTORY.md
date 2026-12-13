@@ -3458,3 +3458,17 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
   GPU samples across the paired runs averaged 9.57–9.79 ms. [uncertain] Cause outside the
   renderer and effect in fullscreen. No frame pacing change. Disabling the decoder helper
   reduced GP busy time in one trace. Batching 16 draws worsened p99 and was discarded.
+
+## 2026-12-13 · PC neon highlights and wet streets
+
+- [confirmed] In the Night Chase tunnel, colour grading clipped the ceiling lights. Rolling off
+  bright channels after the neon pass reduced pixels with two or more channels at 252 or above
+  from 23.34% to 1.14% at picture 7480, rectangle (390,0) to (1840,460), 3440×1440, 2× DLSS.
+  Metal City 3× Balanced stayed at 9.049% across the whole picture at 5900 with neon inactive.
+- [confirmed] Fading marginal depth hits reduced isolated reflection residual from 2.19 to 1.92
+  below the board at 7596–7609. The full picture changed less, 6.26 to 6.22 there and 7.14 to
+  7.17 on the road. Both courses matched all 8,130 simulation checks against Original.
+- [uncertain] Pacing. Night Chase averaged 59.92 FPS both ways, GPU 9.63 to 9.47 ms, p99
+  interval 22.11 to 24.64 ms over pictures 5801–8099. The worst frames spent most time in GX.
+  Separate decoder tests reduced GP busy time with the helper off on both courses but p99
+  improved only on Metal City. No scheduling or helper default change.

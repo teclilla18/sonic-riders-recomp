@@ -15,6 +15,9 @@
   road roughness, light scattering, distance clarity, reflection history and an optional DXGI presenter.
   The DLSS sampling offset fix requires the updated Windows graphics module.
   Above 50% Sharpen the extra pass now avoids amplifying grain in smooth areas.
+  Neon night now softens bright highlights. Wet streets fades uncertain reflection hits.
+  Night Chase and Metal City matched 8,130 simulation steps each. Bright daytime surfaces
+  still lose detail at high exposure. Full-scene reflection changes were small.
   Use tools/compare_pc_motion.py with --also to track three or more settings together.
   See [setup and limits](docs/notes/remaster-look.md). The display probe measured 165 Hz in SDR.
   Physical HDR brightness, fullscreen delivery and input-to-display latency remain unverified.
