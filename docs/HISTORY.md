@@ -3487,3 +3487,7 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
 
 - [confirmed] In a separate capture-free pair median allocation was 6.397 vs 0.004 ms. Whole-frame medians for drops were 30.521 vs 29.948 ms and restores 61.351 vs 61.372 ms. All seven restores in both runs exceeded 33 ms. The 633 ms control outlier was 12 frames after a switch. No switch pacing gain established.
 - [confirmed] Normal build passed 8,130 checks with SR_SCALEAT=5500:1,5700:3,6000:2,6500:4,7100:3. All six NGX configurations initialized. Adaptive quality and four PC motion tests passed.
+
+## 2026-12-13 PC texture loading
+- [confirmed] With a local 4K pack in Metal City, 16 ready slots evicted small textures before first use. Raising the count alone could still evict one 128 MiB image and repeat over half a second of decoding. Keep the byte limits, allow 64 slots and wait on the worker only, with a deadline in case the image goes out of view.
+- [confirmed] Matched probes through frame 8100 showed 313 to 268 decodes for 268 claims, 45 to zero repeat loads, and 3814 to 2870 ms of worker read and decode time. Peak ready storage was 128 MiB each. Budget deferrals rose from 5 to 110. Both had claimed 249 by 7920. All 8,130 simulation checks matched, with enlarged rider and rail crops inspected. This is a single pack and does not prove a pacing gain. Capture-free timing and other packs remain open.

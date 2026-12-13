@@ -19,6 +19,7 @@
   Night Chase and Metal City matched 8,130 simulation steps each. In one bright Metal City view
   near-clipping fell from 9.05% to 0.64%. Full-scene reflection changes were small.
   Adaptive input changes reuse fixed-size temporal and HUD targets. DLSS still restarts on a size change.
+  A 4K texture pack test eliminated 45 repeat decodes. Check capture-free pacing and oversized uploads next.
   Use tools/compare_pc_motion.py with --also to track three or more settings together.
   See [setup and limits](docs/notes/remaster-look.md). The display probe measured 165 Hz in SDR.
   Physical HDR brightness, fullscreen delivery and input-to-display latency remain unverified.

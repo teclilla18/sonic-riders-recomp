@@ -123,7 +123,9 @@ static int g_hd_profile = -1;
  * pixels until the GX thread claims them or the bounded ready cache evicts them. */
 enum { PACK_IDLE, PACK_QUEUED, PACK_READY, PACK_FAILED };
 #define PACK_QUEUE_CAP 128
-#define PACK_READY_CAP 16
+/* A course can request dozens of small textures at once. Bound decoded
+ * memory separately so these can wait for their first visible frame. */
+#define PACK_READY_CAP 64
 #define PACK_READY_BYTES ((size_t)128 << 20)
 #define PACK_FRAME_BYTES ((size_t)8 << 20)
 static int g_pack_async = -1;
@@ -188,6 +190,21 @@ static int pack_worker(void* arg) {
             g_pack_ready_bytes += bytes;
             s->pixels = pixels;
             atomic_store_explicit(&s->state, PACK_READY, memory_order_release);
+            /* A full-cache image would be discarded by the very next decode.
+             * Give GX two 60 Hz frames to claim it. Only the worker waits,
+             * with one deadline even if more requests arrive or the scene changes. */
+            if (bytes >= PACK_READY_BYTES) {
+                struct timespec until;
+                if (timespec_get(&until, TIME_UTC) == TIME_UTC) {
+                    until.tv_nsec += 34000000;
+                    if (until.tv_nsec >= 1000000000) {
+                        until.tv_nsec -= 1000000000;
+                        until.tv_sec++;
+                    }
+                    while (g_pack_ready_count &&
+                           cnd_timedwait(&g_pack_signal, &g_pack_lock, &until) == thrd_success) {}
+                }
+            }
         } else {
             atomic_store_explicit(&s->state, PACK_FAILED, memory_order_release);
         }
@@ -578,6 +595,7 @@ uint8_t* texpack_take(void* pending, uint32_t* w, uint32_t* h) {
         /* Keep progress for a single very large image. */
         if (g_pack_frame_bytes && bytes > PACK_FRAME_BYTES - g_pack_frame_bytes) break;
         remove_ready(i);
+        if (bytes >= PACK_READY_BYTES) cnd_signal(&g_pack_signal);
         g_pack_frame_bytes += bytes;
         px = s->pixels;
         *w = s->width;

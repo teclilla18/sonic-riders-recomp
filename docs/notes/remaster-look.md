@@ -166,7 +166,9 @@ remain independent.
 - Windows draws the PC overlay at twice the linear resolution and uploads only changed content bounds.
   HUD textures retain their source art. The HD pack queue favours recently visible requests, reserving
   every fourth dequeue for the oldest. The upload budget is 8 MiB per frame with one oversize item
-  allowed on an empty frame. The ready cache targets 16 textures and 128 MiB, with the same oversize exception.
+  allowed on an empty frame. The ready cache targets 64 textures and 128 MiB, with the same oversize exception.
+  When one image fills the cache, the worker waits up to 34 ms for the renderer to take it before
+  decoding more. The renderer signals the worker when it takes that image.
 
 Run an offline benchmark in PowerShell with your own executable and disc image.
 
