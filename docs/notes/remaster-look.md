@@ -4,6 +4,67 @@ Open `F1 > Picture`. These effects are opt-in. This branch (`claude/visual-pack-
 The optional Vulkan module runs on Windows. The ordinary OpenGL build needs no extra SDKs.
 The tests below cover scripted offline play.
 
+## Choosing a PC profile
+
+Start with **Balanced 60 FPS** for racing. It keeps your colour grade and wet streets, limits blur,
+uses at most 3x output and removes light bounce and ray-traced contact shading. At 3x it keeps your
+chosen temporal upscaler or selects the built-in one. Try **Performance** for 2x without ray tracing.
+**Original** uses 1x and removes the extra lighting. Both keep the selected screen shape and field of view.
+**High** uses 3x reconstructed output. **Ultra** uses 4x reconstructed output, while **Cinematic** uses
+4x native TAA with rain and depth of field. Those last two can be expensive, especially on ultrawide screens.
+
+Choosing a preset saves it. **Show before** and **Show after** switch between the starting picture and your
+edited preset. The visible settings are saved. **Custom / Undo preset** restores the controls affected
+by presets. The comparison is kept only for this session. Field of view, audio, input and course exposure
+remain independent.
+
+### Automatic quality and performance
+
+- **Fixed quality** is the default. **Adaptive shading** reduces light bounce, hardware contact shading
+  and duplicate shadow work first. At higher load it can also drop hardware shadows, rays and AO.
+  **Shading and resolution** can additionally reduce 3x temporal input from 2x to 1x. Distant signs
+  can lose detail here. Output and HUD stay at 3x. Other scales keep their resolution.
+- The renderer samples GPU work asynchronously. After 90 warmup pictures, two 60-picture windows above
+  15.5 ms trigger a reduction. Restoration takes at least six windows under budget, with a longer delay
+  after a failed recovery. Paused menu and photo frames are excluded. The target is 60 FPS.
+  Automatic changes leave the selected preferences intact.
+- The menu shows GPU time, the current input and output scales, and an estimate of main buffer use.
+  Driver overhead, post-processing scratch, vendor buffers, replacement textures and the menu are extra.
+  A recommendation reflects recent load on this machine. It cannot predict every course.
+- The PC frame rate page accepts custom limits from 61 through 360. Interpolated pictures share the
+  game's simulation clock. Automatic sync follows the display when suitable. VSync off lets a compatible
+  driver and display handle variable refresh and may tear otherwise. Short GPU queue waits up to 16 ms
+  for the last draw. Test it on your GPU as it may cost FPS. This uses an OpenGL fence.
+- Windows draws the PC overlay at twice the linear resolution and uploads only changed content bounds.
+  HUD textures retain their source art. The HD pack queue favours recently visible requests, reserving
+  every fourth dequeue for the oldest. The upload budget is 8 MiB per frame with one oversize item
+  allowed on an empty frame. The ready cache targets 16 textures and 128 MiB, with the same oversize exception.
+
+Run an offline benchmark in PowerShell with your own executable and disc image.
+
+```powershell
+./tools/pc_benchmark.ps1 -Game ./build/host-mingw/sonicriders.exe -Disc ./baserom/game.iso -Window 1920x1080
+```
+
+The script reads picture settings beside the executable or from the optional `-Settings` path.
+It runs two minimised AI demos in a fresh working folder at normal game rate with fixed quality.
+The report in `build/benchmark-*/build/perftest.json` includes game FPS, measured GPU time,
+game work and step intervals. The latter include waits. They do not measure physical display latency.
+The recommendation is advisory. The script leaves saves, installed mods and preferences alone.
+
+### Lighting and photography
+
+**Nearby glow** uses the previous bloom image for directional light and highlights on lit racers.
+Use Modern character lighting and enable Bloom or Neon night. **Speed trails and ripples** puts
+light streaks near the edges at speed. Wet streets plus rain add moving distortion in reflections.
+**Track exposure** appears during races. It stores one brightness adjustment per stage ID.
+Tracks that use the same ID share it. Zero restores the normal grade.
+
+In an offline race, open **F1 > Picture > Photo mode**. Move and turn the camera, adjust exposure,
+focus and blur, then save a clean PNG under `build/`. Resume or close the menu to continue.
+The camera reuses visible geometry, so moving too far can reveal missing scenery. Photo mode
+uses native scale and omits HUD, temporal reconstruction and hardware rays. It is disabled online.
+
 ## Choosing anti-aliasing
 
 | Temporal anti-aliasing | `taa` | What changes in a race |
@@ -214,3 +275,31 @@ long wait is still open. These samples do not establish a frame-rate guarantee i
 Typical settings of modern HDR remasters (ACES tonemapping, slightly raised exposure, subtle bloom, warm white balance,
 light vignette and colour fringes, AO, reflections on smooth surfaces, contact shadows, volumetric fog, far depth of
 field) and the 2026-12-12 research of other recomps' picture options. Local study notes are not in the repo.
+
+## PC controls regression checks
+
+Use the same fixed clock, race inputs, field of view and window for both runs. Capture normal-rate
+pictures with a fixed settings file, then repeat with one override at a time. Test timing separately.
+See [debug variables](debug-variables.md) and `tools/compare_pc_picture.py`.
+
+- On Night Chase at 3440 x 1440, switch presets with
+  `SR_PC_PRESET_AT=5150:1,5550:2,5950:3,6350:4,6750:5,7150:6,7650:0`.
+  Inspect game frames 5451, 5851, 6201, 6651, 7001, 7451 and 7901. The last restores the settings.
+  History and exposure need time to converge, so the restored image can differ slightly.
+- With 3x DLSS, `pc_adapt=2` and `SR_QUALITY_LEVEL=3` lowered input from 2292 x 1056 to 1146 x 528.
+  Output stayed 3438 x 1584 before fitting the window. In a 125 x 63 crop at 1550,600 on frame 7601,
+  edge energy fell from 16.98 to 13.86. Signs looked softer. Prefer Adaptive shading to keep resolution.
+- With 3x built-in reconstruction, rain 80 and wet streets 43, varying `pc_effects` from 0 to 50 to 100
+  raised frame 7601 edge energy in a 119 x 62 crop at 180,1026 from 2.58 to 2.77 to 3.25.
+  The side streak was visible in the enlarged crop. Edge energy can also rise with noise.
+  Exposure at `track_light_9=20` raised the mean absolute RGB difference by 9.53 levels at frame 7601.
+- On the test PC two successive shader preparations took 233 and 4 ms. The driver controls cache reuse.
+  Optional upscalers can still need setup when the first race starts.
+- Compile `tests/test_pc_balanced.c` with `runtime/src/settings.c` to test recovery, undo, comparison
+  and custom frame limits without a game image.
+
+A separate minimised RTX 3060 run used the Performance preset and Short GPU queue at 3440 x 1440
+with the fixed clock, no RAM hashing and no mid-run captures. With `SR_PRESENT_TIMES=1` and
+`SR_FPS_AT=5400:117,6100:120,6800:144,7500:180,8200:0`, host rates averaged 116.1, 120.0, 141.6
+and 152.8 pictures/s after discarding the first 50 and last 10 intervals of each cap. These were
+different course sections. The cap is a ceiling. It cannot guarantee a rate or verify physical scanout.

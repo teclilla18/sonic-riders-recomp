@@ -2,6 +2,9 @@
 
 ## Unreleased (PC picture options, branch claude/visual-pack-taa-wip)
 
+- **PC presets and automatic quality** add six starting looks, a before/after comparison, GPU feedback, adaptive shading and optional 3x resolution scaling.
+- **Offline photo mode** pauses a race for a clean shot with camera, exposure and focus controls. Nearby lights can tint riders, and course brightness can be adjusted separately.
+- **Windows menus** render at higher resolution. PC players can set custom frame limits, try a shorter GPU queue and run an offline benchmark.
 - **Windows frame pacing** uses a more precise timer and wakes the game directly when a frame is due. FPS drop reports separate fixed-clock sleep from game work.
 - **Balanced 60 FPS** in F1 > Picture keeps the colours and wet road, reduces blur and trims extra shading. Undo preset restores the affected controls before you quit.
 - **PC performance and motion clarity** improved with cheaper hardware shadows and contact shading, less repeated work in the renderer, and a clearer view of the road ahead during boosts.

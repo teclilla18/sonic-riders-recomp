@@ -25,6 +25,7 @@
 #include <time.h>
 #include "runtime.h"
 #include "settings.h"
+#include "pc_picture.h"
 #include "lan_lobby.h"
 #include "inet.h"
 #include "relay.h"
@@ -103,7 +104,7 @@ constexpr float kFontSize = 19.0f;
 
 /* two images: g_front is shown, the other is drawn by the helper thread; each with its content
  * rectangle (x0, y0, x1, y1; empty when x0 >= x1), outside which it is transparent */
-uint8_t g_img[2][OVERLAY_W * OVERLAY_H * 4];
+uint8_t g_img[2][OVERLAY_PIX_W * OVERLAY_PIX_H * 4];
 int g_box[2][4];
 int g_front;
 unsigned g_version;
@@ -201,13 +202,13 @@ void content_box(const ImDrawData* dd, int box[4]) {
         }
     box[0] = (int)fmaxf(0.0f, floorf(x0) - 1);
     box[1] = (int)fmaxf(0.0f, floorf(y0) - 1);
-    box[2] = (int)fminf((float)OVERLAY_W, ceilf(x1) + 1);
-    box[3] = (int)fminf((float)OVERLAY_H, ceilf(y1) + 1);
+    box[2] = (int)fminf((float)OVERLAY_PIX_W, ceilf(x1) + 1);
+    box[3] = (int)fminf((float)OVERLAY_PIX_H, ceilf(y1) + 1);
     if (box[0] >= box[2] || box[1] >= box[3]) box[0] = box[1] = box[2] = box[3] = 0;
 }
 
 void clear_box(uint8_t* img, const int b[4]) {
-    for (int y = b[1]; y < b[3]; y++) memset(img + ((size_t)y * OVERLAY_W + b[0]) * 4, 0, (size_t)(b[2] - b[0]) * 4);
+    for (int y = b[1]; y < b[3]; y++) memset(img + ((size_t)y * OVERLAY_PIX_W + b[0]) * 4, 0, (size_t)(b[2] - b[0]) * 4);
 }
 
 /* off the game's core and below the GP thread there (gx_fifo.c): it only uses spare time */
@@ -227,7 +228,7 @@ int raster_thread(void*) {
         uint64_t t0 = platform_now_ns();
         uint8_t* img = g_img[j->buf];
         clear_box(img, g_box[j->buf]);
-        menu_raster(&j->dd, img, OVERLAY_W, OVERLAY_H);
+        menu_raster(&j->dd, img, OVERLAY_PIX_W, OVERLAY_PIX_H);
         j->ms = (platform_now_ns() - t0) / 1e6;
         std::lock_guard<std::mutex> lk(g_mx);
         g_done = j;
@@ -335,6 +336,7 @@ void init() {
     io.IniFilename = nullptr;
     io.LogFilename = nullptr;
     io.DisplaySize = ImVec2(OVERLAY_W, OVERLAY_H);
+    io.DisplayFramebufferScale = ImVec2(OVERLAY_DENSITY, OVERLAY_DENSITY);
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad | ImGuiConfigFlags_NoMouseCursorChange;
     io.BackendFlags |= ImGuiBackendFlags_HasGamepad | ImGuiBackendFlags_RendererHasTextures;
     io.BackendRendererName = "sonicriders-software";
@@ -589,22 +591,90 @@ void tab_display() {
 #endif
 #endif
 #ifdef PIC_SCALE_SLIDER
-    heading("PC performance");
+    PcPhoto* photo = render_pc_photo();
+    if (render_pc_picture_info()->race && !netplay_in_session()) {
+        if (!photo->active && ImGui::Button("Photo mode")) {
+            *photo = PcPhoto{};
+            photo->active = 1;
+            photo->focus = 15;
+            photo->blur = 0.35f;
+        }
+        if (photo->active) {
+            heading("Photo mode");
+            note("The race is paused. Frame your shot within the visible scene. Close this menu to resume.");
+            ImGui::SliderFloat("Side", &photo->x, -12, 12);
+            ImGui::SliderFloat("Height", &photo->y, -8, 8);
+            ImGui::SliderFloat("Distance", &photo->z, -18, 18);
+            ImGui::SliderAngle("Yaw", &photo->yaw, -75, 75);
+            ImGui::SliderAngle("Pitch", &photo->pitch, -45, 45);
+            ImGui::SliderFloat("Exposure", &photo->exposure, -2, 2);
+            ImGui::SliderFloat("Focus", &photo->focus, 1, 250, "%.1f", ImGuiSliderFlags_Logarithmic);
+            ImGui::SliderFloat("Blur", &photo->blur, 0, 1);
+            if (ImGui::Button("Save clean PNG")) photo->capture = 1;
+            ImGui::SameLine();
+            if (ImGui::Button("Resume")) photo->active = 0;
+            if (photo->result) note(photo->result > 0 ? "Photo saved." : "Could not save. Check folder access and disk space.");
+            note("Saved pictures go in the build folder. Native resolution, no temporal effects or hardware rays during photos.");
+            return;
+        }
+    }
+    heading("PC picture presets");
+    ImGui::PushID("pc_presets");
     static bool can_restore_picture;
-    if (ImGui::Button("Balanced 60 FPS")) {
-        settings_pc_balanced(0);
-        can_restore_picture = true;
-        settings_apply();
+    static const char* const preset_tips[] = {
+        "Return to the custom settings you had before trying a preset.",
+        "Original resolution and lighting. Keeps your screen shape and field of view.",
+        "2x, lighter colour and texture filtering. For lower power GPUs.",
+        "Keep your colours and wet streets. Reduce blur and extra shading. Targets 60 FPS.",
+        "3x temporal upscale with wet streets and screen-space shadows.",
+        "4x output with temporal upscale, light bounce and optional hardware shadows.",
+        "4x native TAA with depth of field and night rain. Best for still pictures."
+    };
+    for (int i = PC_ORIGINAL; i < PC_PRESETS; ++i) {
+        if ((i - 1) % 3) ImGui::SameLine();
+        if (ImGui::Button(pc_preset_names[i])) {
+            settings_pc_preset(i);
+            can_restore_picture = true;
+            settings_apply();
+        }
+        help(preset_tips[i]);
     }
     if (can_restore_picture) {
+        if (ImGui::Button(settings_pc_comparing() ? "Show after" : "Show before")) {
+            settings_pc_compare();
+            settings_apply();
+        }
+        help("Switch between your original picture and your edited preset. The visible settings are saved.");
         ImGui::SameLine();
-        if (ImGui::Button("Undo preset")) {
-            settings_pc_balanced(1);
+        if (ImGui::Button("Custom / Undo preset")) {
+            settings_pc_preset(PC_CUSTOM);
             can_restore_picture = false;
             settings_apply();
         }
+        help(preset_tips[0]);
     }
-    note("Targets 60 FPS at up to 3x. Keeps colours and reflections, reduces blur and uses cheaper shading. Undo before quitting.");
+    ImGui::PopID();
+    note("Presets update the picture and save immediately. Undo before quitting. Adjust individual controls for a custom look.");
+    heading("Automatic quality");
+    static const char* const adaptation[] = {"Fixed quality", "Adaptive shading", "Shading and resolution"};
+    for (int i = 0; i < 3; ++i)
+        if (radio(adaptation[i], g_settings.pc_adapt == i, i == 0 ? "Keep your selected picture settings." :
+                i == 1 ? "Trim light bounce, contact shading and rays under sustained GPU load. Restore them when there is room." :
+                "Also allow the 3x temporal upscalers to drop from 2x to 1x input. Keeps the HUD at 3x.")) {
+            g_settings.pc_adapt = i;
+            settings_apply();
+        }
+    note("Targets 60 FPS. Reduces shading first. Dynamic resolution needs 3x with Temporal upscale, DLSS or FSR 3.1.");
+    const PcPictureInfo* pc = render_pc_picture_info();
+    ImGui::TextWrapped("%s", pc->gpu);
+    ImGui::Text("%dx input   %dx output   ~%d MiB main buffers", pc->scale, pc->output, pc->targets_mb);
+    help("Estimate for active colour, depth, MSAA, velocity and temporal buffers. Excludes textures, driver and other working memory.");
+    if (pc->samples) {
+        static const char* const current[] = {"Full", "Light bounce and ray AO off", "Reduced shading", "Lower input resolution"};
+        ImGui::TextWrapped("Recent GPU time %.1f ms   %s", pc->gpu_ms, current[pc->level]);
+        ImGui::Text("Suggested preset for this load   %s", pc_preset_names[pc->recommendation]);
+    } else note("Race with the menu closed for a few seconds to measure GPU time and get a suggestion.");
+    note("Biggest costs include higher resolution, hardware contact shading and light bounce. Colour grading is inexpensive.");
     heading("Resolution");
     {
         char fmt[48];
@@ -814,6 +884,18 @@ void tab_display() {
 #endif
 #ifdef PIC_CHARLIGHT
     heading("Character lighting");
+#ifdef PIC_SCALE_SLIDER
+    slider("##roadfx", &g_settings.pc_effects, 0, 100, "Speed trails and ripples %d%%",
+           "Light trails at the sides as you gain speed. Rain adds ripples to wet streets.");
+    slider("##city", &g_settings.pc_lights, 0, 100, "Nearby glow %d%%",
+           "Tint lit racers and boards with nearby screen lights. Use Modern lighting and Bloom or Neon night.");
+    if (render_pc_picture_info()->race) {
+        int stage = render_pc_picture_info()->track;
+        ImGui::Text("Track %02X lighting", stage);
+        slider("##stage", &g_settings.track_light[stage], -50, 50, "Track exposure %+d",
+               "Extra brightness for this course only. Zero uses your normal colour grade.");
+    }
+#endif
     if (radio("Original##light", !g_settings.char_light, "Lighting worked out at the corners of each triangle, as on the GameCube.")) {
         g_settings.char_light = 0;
         settings_apply();
@@ -862,6 +944,30 @@ static void pc_frame_rate() {
             settings_apply();
         }
     }
+    static int custom_fps = 90;
+    static int last_limit;
+    if (cur != last_limit && cur > 60) custom_fps = cur;
+    last_limit = cur;
+    ImGui::SetNextItemWidth(-1.0f);
+    ImGui::SliderInt("##pc_limit", &custom_fps, 61, 360, "Custom limit   %d fps");
+    help("Choose a picture limit above 60. Does not speed up the game clock.");
+    if (ImGui::IsItemDeactivatedAfterEdit()) {
+        g_settings.pc_fps = custom_fps;
+        if (g_settings.framerate == FR_30) g_settings.framerate = FR_AUTO;
+        settings_apply();
+    }
+    heading("Display timing");
+    static const char* const modes[] = {"Automatic sync", "VSync on", "VSync off / driver VRR"};
+    for (int i = 0; i < 3; ++i)
+        if (radio(modes[i], g_settings.pc_sync == i, i == 0 ? "Use VSync at the game rate or when the display matches the selected limit." :
+              i == 1 ? "Match swaps to the display. A slower display can limit the picture rate." :
+              "For a variable refresh display enabled in your driver. Set the cap below its maximum refresh. May tear without VRR.")) {
+            g_settings.pc_sync = i;
+            settings_apply();
+        }
+    if (check("Short GPU queue", &g_settings.pc_low_queue,
+              "Wait briefly for the previous picture before submitting more GPU work. Can reduce latency at a cost to FPS."))
+        settings_apply();
     note("Above 60 fps the PC draws extra pictures between the game's own; a display that refreshes at least that "
          "fast shows them. The game's speed and timing do not change. If the counter stays below the choice, lower the "
          "resolution or anti-aliasing (Picture).");
@@ -2342,6 +2448,10 @@ void settings_window() {
         ImGuiWindow* const list = ImGui::GetCurrentWindow();
         if (const char* ts = getenv("SR_TEST_MENU_SCROLL")) ImGui::SetScrollY((float)atof(ts));  /* testing: page pictures */
         ImGui::SetWindowFontScale(1.08f);
+#ifdef PIC_SCALE_SLIDER
+        /* Never leave a paused camera running behind another settings page. */
+        if (g_page != 0) render_pc_photo()->active = 0;
+#endif
         if (g_page < 0) page_home();
         else {
             static int settle;
@@ -2882,7 +2992,15 @@ void frame() {
     j->dd.CmdListsCount = j->dd.CmdLists.Size;
     j->buf = g_front ^ 1;
     j->open = g_open;
-    content_box(dd, j->box);
+#if OVERLAY_DENSITY > 1
+    j->dd.ScaleClipRects(j->dd.FramebufferScale);
+    for (ImDrawList* list : j->dd.CmdLists)
+        for (ImDrawVert& v : list->VtxBuffer) {
+            v.pos.x *= OVERLAY_DENSITY;
+            v.pos.y *= OVERLAY_DENSITY;
+        }
+#endif
+    content_box(&j->dd, j->box);
     if (!g_worker_started) {
         g_worker_started = true;
 #if defined(__ANDROID__) || defined(SR_IOS)

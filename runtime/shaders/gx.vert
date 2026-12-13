@@ -23,6 +23,8 @@ VARY(6) out vec3 v_tex4;
 #ifdef PERPIXEL_LIGHT
 /* PC per-pixel lighting (gx.frag): what the lighting needs, interpolated */
 out vec3 v_pv; out vec3 v_n; out vec4 v_vc0; out vec4 v_vc1;
+uniform vec4 u_camera;  /* translation in eye space and enable */
+uniform vec2 u_angles;
 uniform vec2 u_jit;  /* PC TAA: this picture's sub-pixel offset of 3D draws, in clip units (render_gl.c) */
 #endif
 
@@ -75,6 +77,17 @@ void main() {
   vec3 n = vec3(dot(vec3(XM(nm), XM(nm + 1), XM(nm + 2)), a_nrm.xyz), dot(vec3(XM(nm + 3), XM(nm + 4), XM(nm + 5)), a_nrm.xyz),
                 dot(vec3(XM(nm + 6), XM(nm + 7), XM(nm + 8)), a_nrm.xyz));
   if (dot(n, n) > 0.0) n = normalize(n);
+#ifdef PERPIXEL_LIGHT
+  if (u_camera.w > 0.0 && XR(0x26) == 0u) {
+    pv -= u_camera.xyz;
+    vec2 c = cos(u_angles), s = sin(u_angles);
+    mat2 yaw = mat2(c.x, s.x, -s.x, c.x), pitch = mat2(c.y, s.y, -s.y, c.y);
+    pv.xz = yaw * pv.xz;
+    pv.yz = pitch * pv.yz;
+    n.xz = yaw * n.xz;
+    n.yz = pitch * n.yz;
+  }
+#endif
   float P0 = uintBitsToFloat(XR(0x20)), P1 = uintBitsToFloat(XR(0x21)), P2 = uintBitsToFloat(XR(0x22));
   float P3 = uintBitsToFloat(XR(0x23)), P4 = uintBitsToFloat(XR(0x24)), P5 = uintBitsToFloat(XR(0x25));
   vec4 clip = XR(0x26) == 0u ? vec4(P0 * pv.x + P1 * pv.z, P2 * pv.y + P3 * pv.z, P4 * pv.z + P5, -pv.z)

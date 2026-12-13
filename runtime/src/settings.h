@@ -30,7 +30,7 @@ typedef struct Settings {
     int grade_warm;     /* warmth -50 (cooler, bluer)..50 (warmer, redder) */
     int char_light;     /* PC: 1 = lighting of lit 3D draws per pixel (gx.frag PERPIXEL_LIGHT), 0 = per vertex */
     int pc_fps;         /* PC: pictures per second, with in-between pictures (render_gl.c): 0 = the game's own
-                           (60, or 30 in its 30 fps mode), PC_FPS_UNLIMITED, or one of settings_pc_fps_presets */
+                           (60, or 30 in its 30 fps mode), PC_FPS_UNLIMITED, 45, or a 61 to 360 fps cap */
     int pad_background; /* PC: controllers keep working while the window is not focused (SDL hint) */
     int sharpness;      /* PC: FSR 1 RCAS sharpening of the final picture in percent, 0 (off)..100 */
     int update_check;   /* PC: ask GitHub at start-up whether a newer release exists (update_check.c) */
@@ -85,6 +85,12 @@ typedef struct Settings {
     int auto_exposure;  /* PC: automatic exposure (eye adaptation) in percent, 0 (off)..100; works with remaster light */
     int taa;            /* PC: temporal anti-aliasing: 0 off, 1 native, 2 temporal upscale, 3 DLSS, 4 FSR 3.1 */
     int rt_shadows, rt_ao;  /* PC hardware ray queries, 0..100 */
+    int pc_adapt;       /* 0 fixed, 1 trim expensive shading, 2 also allow lower race scale */
+    int pc_sync;        /* 0 automatic, 1 force sync, 2 use driver / VRR (no swap interval) */
+    int pc_low_queue;   /* limit queued GPU work */
+    int pc_effects;     /* speed streaks and wet road ripples */
+    int pc_lights;      /* reflected light on riders */
+    int track_light[256]; /* exposure offset for each stage ID */
 } Settings;
 
 enum { FR_60, FR_AUTO, FR_30, FR_MODES };
@@ -93,6 +99,11 @@ enum { PC_FPS_UNLIMITED = -1 };
  * the others with in-between pictures; 0-terminated, PC_FPS_UNLIMITED last */
 extern const int settings_pc_fps_presets[];
 int settings_pc_fps_valid(int v);
+enum { PC_CUSTOM, PC_ORIGINAL, PC_PERFORMANCE, PC_BALANCED, PC_HIGH, PC_ULTRA, PC_CINEMATIC, PC_PRESETS };
+extern const char* const pc_preset_names[PC_PRESETS];
+void settings_pc_preset(int preset);
+int settings_pc_comparing(void);
+void settings_pc_compare(void);
 void settings_pc_balanced(int restore);  /* change picture settings only, caller applies */
 
 /* saved by number: 1.25x was added 2026-11-14; 0.75x and 0.5x (phones with a weak graphics chip, #56 #57 #66) 2026-12-11 */

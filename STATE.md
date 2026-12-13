@@ -10,6 +10,9 @@
 
 ## PC picture options branch (claude/visual-pack-taa-wip, unmerged)
 
+- Start with Balanced for racing. F1 > Picture now includes six presets, comparison, automatic quality,
+  GPU timing, course exposure and offline photo mode. Windows has a higher-density menu and prioritises
+  visible HD textures. See the benchmark in [PC picture options](docs/notes/remaster-look.md).
 - PC F1 > Picture offers native TAA, temporal upscaling, remaster lighting and night effects. Windows adds
   optional DLSS, FSR 3.1, ray-traced sun shadows and contact shading. See [setup and tests](docs/notes/remaster-look.md).
 - Verified on RTX 3060 in offline AI races. Night City 3x vs DLSS with both ray effects and the lighting preset

@@ -170,6 +170,8 @@ static GxFrame* frame(void) {
          * the results screen (menu flag 0) keeps it */
         static unsigned bloom_menu_frames;
         bloom_menu_frames = ld32(GAME_MENU_FLAG) ? bloom_menu_frames + 1 : 0;
+        g_frame->picture_tick = (unsigned)g_frames;
+        g_frame->stage = ld8(0x81A16CABu);  /* stage number, also used by time_trial.c */
         g_frame->in_race = GAME_MODE() == GAME_TOP_MODE_RACE && bloom_menu_frames < 8;
         /* speed blur (PC): from 120 km/h up to full at 270, a step more while boosting; eased so a boost starts
          * and ends smoothly (about 0.2 s) */
@@ -177,7 +179,7 @@ static GxFrame* frame(void) {
             static float blur_now;
             float kmh = 0.0f, target = 0.0f;
             int boosting = 0;
-            if (g_settings.speed_blur > 0 && g_frame->in_race && boost_hold_view_speed(&kmh, &boosting)) {
+            if ((g_settings.speed_blur > 0 || g_settings.pc_effects > 0) && g_frame->in_race && boost_hold_view_speed(&kmh, &boosting)) {
                 target = (kmh - 120.0f) / 150.0f;
                 target = target < 0.0f ? 0.0f : target > 1.0f ? 1.0f : target;
                 if (boosting) target += 0.4f;

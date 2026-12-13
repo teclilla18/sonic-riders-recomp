@@ -105,6 +105,8 @@ typedef struct GxFrame {
     GxXTab* xtabs; uint32_t nxtabs, cap_xtabs;
     int* retired; uint32_t nretired, cap_retired;  /* texture ids to free after this frame */
     float wide_k;                                  /* EFB width factor of this frame (settings_wide_k) */
+    unsigned picture_tick;                         /* PC effect time before interpolation */
+    unsigned char stage;                           /* per-track PC picture adjustment */
     int in_race;                                   /* the game is in a race (PC bloom: races only) */
     float speed_blur;                              /* PC speed blur amount 0..~1.4 this frame (0 = none) */
     int has_sun; float sun[4], sun_l2;

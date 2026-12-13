@@ -15,6 +15,8 @@ VARY(6) in vec3 v_tex4;
    (characters, boards, objects) from the interpolated position and normal, instead of per vertex */
 in vec3 v_pv; in vec3 v_n; in vec4 v_vc0; in vec4 v_vc1;
 uniform int u_perpixel;
+uniform sampler2D u_city;
+uniform vec4 u_local_light;  /* inverse viewport size, intensity, reserved */
 vec4 g_col0, g_col1;
 #define COL0 g_col0
 #define COL1 g_col1
@@ -293,6 +295,16 @@ void main() {
     float spec = pow(max(dot(n, normalize(L + vv)), 0.0), 24.0) * 0.6;
     float rim = pow(1.0 - clamp(dot(n, vv), 0.0, 1.0), 2.5) * (0.4 + 0.35 * max(dot(n, L), 0.0));
     o.rgb += spec * lc + rim * mix(lc, vec3(0.85, 0.92, 1.0), 0.5);
+    if (u_local_light.z > 0.0) {
+      // The previous glow pyramid is a cheap approximation of nearby emissive surfaces.
+      vec2 uv = gl_FragCoord.xy * u_local_light.xy;
+      vec3 left = textureLod(u_city, uv + vec2(-0.10, -0.07), 0.0).rgb;
+      vec3 right = textureLod(u_city, uv + vec2(0.10, -0.07), 0.0).rgb;
+      vec3 incident = mix(left, right, n.x * 0.5 + 0.5);
+      float fresnel = pow(1.0 - clamp(dot(n, vv), 0.0, 1.0), 2.0);
+      float gloss = smoothstep(0.12, 0.82, max(o.r, max(o.g, o.b)));
+      o.rgb += u_local_light.z * min(incident * (0.65 + 1.7 * fresnel + gloss * 0.45), vec3(0.38));
+    }
   }
 #endif
   uint f3 = BP(0xF1), fsel = bits(f3, 21, 3);

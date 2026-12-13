@@ -14,6 +14,7 @@
  * to the log). The PC build then exits; the Switch shows a message (closing from HOME is fine).
  * Normal frame pacing stays on (the player's frame rate setting), as when playing; SR_DETCLOCK is not used. */
 #include <math.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -43,6 +44,10 @@ static const char* const k_names[NSCENES] = {"demo_1p", "demo_2p"};
 typedef struct {
     uint64_t t0, t1, f0, f1;  /* host ns and presented frames at the window's ends */
     uint32_t k0, k1;          /* scene frames at the window's ends */
+    unsigned gpu_count;
+    uint64_t gpu_us;
+    uint64_t previous;
+    float interval[4096];
     float work[4096];
     unsigned n;
     int done;
@@ -54,6 +59,13 @@ static int g_long_scenes;        /* scenes that lasted 100+ frames so far (1 = b
 static uint32_t g_prev_key;
 static uint64_t g_end_ns;        /* when the last frame end returned */
 static int g_finished;
+
+/* The render thread reports completed GPU queries only. Keep the number of
+ * samples and total together so reading a snapshot needs no cross-thread lock. */
+static _Atomic uint64_t g_gpu_sum;
+void perftest_gpu_sample(unsigned us) {
+    if (us && us < 1000000) atomic_fetch_add(&g_gpu_sum, (1ull << 40) + us);
+}
 
 int perftest_on(void) {
     if (g_on < 0) { const char* e = getenv("SR_PERFTEST"); g_on = e && atoi(e) != 0; }
@@ -86,6 +98,7 @@ static void finish(void) {
         fprintf(f, "  \"settings\": {\"framerate\": \"%s\", \"resolution\": \"%s\"},\n  \"scenes\": {\n",
                 settings_framerate_name(g_settings.framerate), settings_resolution_name(g_settings.resolution));
     }
+    int recommendation = PC_HIGH;
     for (int i = 0; i < NSCENES; i++) {
         Scene* s = &g_sc[i];
         double secs = (double)(s->t1 - s->t0) / 1e9;
@@ -97,17 +110,30 @@ static void finish(void) {
         for (unsigned k = 0; k < s->n; k++) { sum += sorted[k]; slow += sorted[k] > 16.7f; }
         double speed = secs > 0 ? (double)(s->k1 - s->k0) / secs : 0;
         double steps_s = secs > 0 ? s->n / secs : 0, fps = secs > 0 ? (double)(s->f1 - s->f0) / secs : 0;
+        double gpu = s->gpu_count ? (double)s->gpu_us / (s->gpu_count * 1000.0) : 0;
+        int choice = fps < 55 || speed < 55 || gpu > 15.5 ? PC_PERFORMANCE :
+                     !s->gpu_count || gpu > 8 || fps < 59 || g_settings.pc_scale < 3 ? PC_BALANCED : PC_HIGH;
+        if (choice < recommendation) recommendation = choice;
         double mean = s->n ? sum / s->n : 0;
         double p50 = s->n ? sorted[s->n / 2] : 0, p95 = s->n ? sorted[s->n * 95 / 100] : 0, mx = s->n ? sorted[s->n - 1] : 0;
+        qsort(s->interval, s->n, sizeof(float), cmp_float);
+        double gap95 = s->n ? s->interval[s->n * 95 / 100] : 0;
+        double gap99 = s->n ? s->interval[s->n * 99 / 100] : 0;
         rt_log("[perftest] %s: speed %.2f, %.2f steps/s, %.2f fps; game ms per step: mean %.2f, median %.2f, p95 %.2f, max %.2f; "
                "%u of %u steps over 16.7 ms", k_names[i], speed, steps_s, fps, mean, p50, p95, mx, slow, s->n);
         if (f)
             fprintf(f, "    \"%s\": {\"speed\": %.3f, \"steps_per_s\": %.3f, \"fps\": %.3f, \"game_ms_mean\": %.3f, \"game_ms_p50\": %.3f, "
-                       "\"game_ms_p95\": %.3f, \"game_ms_max\": %.3f, \"steps_over_16ms\": %u, \"steps\": %u}%s\n",
-                    k_names[i], speed, steps_s, fps, mean, p50, p95, mx, slow, s->n, i + 1 < NSCENES ? "," : "");
+                       "\"game_ms_p95\": %.3f, \"game_ms_max\": %.3f, \"steps_over_16ms\": %u, \"steps\": %u, "
+                       "\"step_interval_p95\": %.3f, \"step_interval_p99\": %.3f, \"gpu_ms_mean\": %.3f, \"gpu_samples\": %u}%s\n",
+                    k_names[i], speed, steps_s, fps, mean, p50, p95, mx, slow, s->n, gap95, gap99, gpu, s->gpu_count, i + 1 < NSCENES ? "," : "");
     }
     if (f) {
+#if !defined(__SWITCH__) && !defined(__ANDROID__) && !defined(SR_IOS)
+        fprintf(f, "  },\n  \"suggested_preset\": \"%s\"\n}\n", pc_preset_names[recommendation]);
+        rt_log("[perftest] suggested preset for 60 FPS: %s", pc_preset_names[recommendation]);
+#else
         fprintf(f, "  }\n}\n");
+#endif
         fclose(f);
         rt_log("[perftest] results written to %s", path);
     } else {
@@ -137,11 +163,22 @@ void perftest_frame_begin(void) {
     idx = idx == 0 ? 0 : idx == 2 ? 1 : -1;
     if (idx >= 0 && !g_sc[idx].done) {
         Scene* s = &g_sc[idx];
-        if (!s->t0 && key >= WIN_FROM && key < WIN_FROM + 60) { s->t0 = now; s->f0 = gx_frames_presented(); s->k0 = key; }
+        if (!s->t0 && key >= WIN_FROM && key < WIN_FROM + 60) {
+            s->t0 = now; s->f0 = gx_frames_presented(); s->k0 = key;
+            s->previous = now;
+            atomic_store(&g_gpu_sum, 0);
+        }
         else if (s->t0 && key > s->k0) {
-            if (s->n < 4096) s->work[s->n++] = g_end_ns ? (float)((double)(now - g_end_ns) / 1e6) : 0;
+            if (s->n < 4096) {
+                s->interval[s->n] = (float)((double)(now - s->previous) / 1e6);
+                s->previous = now;
+                s->work[s->n++] = g_end_ns ? (float)((double)(now - g_end_ns) / 1e6) : 0;
+            }
             if (key >= s->k0 + WIN_LEN) {
                 s->k1 = key;
+                uint64_t total = atomic_load(&g_gpu_sum);
+                s->gpu_count = (unsigned)(total >> 40);
+                s->gpu_us = total & ((1ull << 40) - 1);
                 s->t1 = now;
                 s->f1 = gx_frames_presented();
                 s->done = 1;

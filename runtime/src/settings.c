@@ -46,45 +46,106 @@ const char* settings_resolution_name(int res) {
 }
 
 const int settings_pc_fps_presets[] = {30, 45, 60, 120, 144, 180, 240, PC_FPS_UNLIMITED, 0};
-/* One-click budget for the original 60 Hz simulation. Only remember the
- * controls we change, so Restore never overwrites audio, controls or saves. */
-void settings_pc_balanced(int restore) {
-    static struct { int *value; int previous; } controls[] = {
-        {&g_settings.pc_fps, 0}, {&g_settings.framerate, 0}, {&g_settings.pc_scale, 0},
-        {&g_settings.msaa, 0}, {&g_settings.taa, 0}, {&g_settings.sharpness, 0},
-        {&g_settings.speed_blur, 0}, {&g_settings.far_blur, 0}, {&g_settings.lens, 0},
-        {&g_settings.gi, 0}, {&g_settings.rt_ao, 0}, {&g_settings.ao, 0},
-        {&g_settings.sun_shadows, 0}
+const char* const pc_preset_names[PC_PRESETS] = {
+    "Custom", "Original", "Performance", "Balanced 60 FPS", "High", "Ultra", "Cinematic"
+};
+
+/* Switch from a common baseline. Only snapshot controls affected by these styles.
+ * Preserve unrelated changes made between previews, including view, input and audio. */
+#define FIELD(key) {&g_settings.key, 0, 0}
+static struct { int *value; int previous, edited; } controls[] = {
+        FIELD(pc_fps), FIELD(framerate), FIELD(pc_scale), FIELD(msaa), FIELD(taa), FIELD(sharpness),
+        FIELD(speed_blur), FIELD(far_blur), FIELD(lens), FIELD(gi), FIELD(rt_ao), FIELD(ao),
+        FIELD(sun_shadows), FIELD(rt_shadows), FIELD(sun_rays), FIELD(remaster), FIELD(haze),
+        FIELD(wet), FIELD(neon), FIELD(neon_auto), FIELD(bloom), FIELD(rain), FIELD(auto_exposure),
+        FIELD(char_light), FIELD(grade_bright), FIELD(grade_warm), FIELD(grade_sat), FIELD(grade_contrast),
+        FIELD(aniso), FIELD(pc_adapt), FIELD(pc_lights), FIELD(pc_effects)
     };
-    static int saved;
-    if (restore && !saved) return;
+#undef FIELD
+static int saved, showing_before;
+
+int settings_pc_comparing(void) { return showing_before; }
+
+void settings_pc_compare(void) {
+    if (!saved) return;
     for (size_t i = 0; i < sizeof controls / sizeof controls[0]; ++i) {
-        if (restore) *controls[i].value = controls[i].previous;
-        else if (!saved) controls[i].previous = *controls[i].value;
+        if (!showing_before) controls[i].edited = *controls[i].value;
+        *controls[i].value = showing_before ? controls[i].edited : controls[i].previous;
     }
-    saved = !restore;
-    if (restore) return;
-    g_settings.pc_fps = 0;
-    g_settings.framerate = FR_AUTO;
-    if (g_settings.pc_scale > 3) g_settings.pc_scale = 3;
-    g_settings.msaa = 1;
-    if (g_settings.pc_scale >= 3 && g_settings.taa < 2) g_settings.taa = 2;
-    if (g_settings.sharpness > 50) g_settings.sharpness = 50;
-    if (g_settings.speed_blur > 25) g_settings.speed_blur = 25;
-    if (g_settings.lens > 20) g_settings.lens = 20;
-    g_settings.far_blur = 0;
-    g_settings.gi = 0;
-    if (g_settings.rt_ao && !g_settings.ao) g_settings.ao = g_settings.rt_ao;
-    if (g_settings.ao > 55) g_settings.ao = 55;
-    g_settings.rt_ao = 0;
-    if (g_settings.rt_shadows) g_settings.sun_shadows = 0;
+    showing_before = !showing_before;
 }
 
+void settings_pc_preset(int preset) {
+    if (preset < 0 || preset >= PC_PRESETS || (!saved && preset == PC_CUSTOM)) return;
+    for (size_t i = 0; i < sizeof controls / sizeof controls[0]; ++i) {
+        if (saved) *controls[i].value = controls[i].previous;
+        else controls[i].previous = *controls[i].value;
+    }
+    showing_before = 0;
+    saved = preset != PC_CUSTOM;
+    if (!saved) return;
+    Settings* s = &g_settings;
+    s->pc_fps = 0;
+    s->framerate = FR_AUTO;
+    s->msaa = 1;
+    if (preset == PC_BALANCED) {
+        if (s->pc_scale > 3) s->pc_scale = 3;
+        if (s->pc_scale >= 3 && s->taa < 2) s->taa = 2;
+        if (s->sharpness > 50) s->sharpness = 50;
+        if (s->speed_blur > 25) s->speed_blur = 25;
+        if (s->lens > 20) s->lens = 20;
+        s->far_blur = s->gi = 0;
+        if (s->rt_ao && !s->ao) s->ao = s->rt_ao;
+        if (s->ao > 55) s->ao = 55;
+        s->rt_ao = 0;
+        if (s->rt_shadows) s->sun_shadows = 0;
+        return;
+    }
+    int original = preset == PC_ORIGINAL, fast = preset == PC_PERFORMANCE;
+    int photo = preset == PC_CINEMATIC, rich = preset >= PC_ULTRA;
+    s->pc_scale = original ? 1 : fast ? 2 : rich ? 4 : 3;
+    s->taa = original || fast ? 0 : photo ? 1 : s->taa >= 3 ? s->taa : 2;
+    s->pc_adapt = 0;
+    s->pc_effects = original || fast ? 0 : rich ? 55 : 30;
+    s->pc_lights = original || fast ? 0 : rich ? 78 : 48;
+    s->aniso = original ? 0 : fast ? 4 : 16;
+    s->sharpness = original ? 0 : fast ? 20 : 35;
+    s->char_light = original ? 0 : fast ? 1 : 2;
+    s->grade_bright = s->grade_warm = 0;
+    s->grade_sat = original || fast ? 100 : 110;
+    s->grade_contrast = original || fast ? 100 : 105;
+    s->bloom = original ? 0 : fast ? 15 : rich ? 46 : 35;
+    s->remaster = original ? 0 : fast ? 22 : rich ? 72 : 54;
+    s->neon_auto = 1;
+    s->neon = original ? 0 : fast ? 30 : rich ? 82 : 65;
+    s->wet = original || fast ? 0 : rich ? 72 : 52;
+    s->rain = photo ? 35 : 0;
+    s->gi = rich ? 42 : 0;
+    s->speed_blur = original || fast || photo ? 0 : 15;
+    s->far_blur = photo ? 38 : 0;
+    s->lens = photo ? 35 : rich ? 14 : 0;
+    s->auto_exposure = original || fast ? 0 : 60;
+    s->haze = original || fast ? 0 : 32;
+    s->sun_rays = original || fast ? 0 : 38;
+    s->rt_shadows = s->rt_ao = 0;
+#ifdef _WIN32
+    if (rich) s->rt_shadows = 60, s->rt_ao = 38;
+#endif
+    s->ao = original || fast || s->rt_ao ? 0 : 44;
+    s->sun_shadows = original || fast || s->rt_shadows ? 0 : 48;
+}
+
+void settings_pc_balanced(int restore) { settings_pc_preset(restore ? PC_CUSTOM : PC_BALANCED); }
+
 int settings_pc_fps_valid(int v) {
-    if (v == 0) return 1;
+    if (v == 0 || v == PC_FPS_UNLIMITED) return 1;
+#if defined(__SWITCH__) || defined(__ANDROID__) || defined(SR_IOS)
     for (int i = 0; settings_pc_fps_presets[i]; i++)
-        if (settings_pc_fps_presets[i] == v) return v != 30 && v != 60;  /* those two are pc_fps 0 */
+        if (v == settings_pc_fps_presets[i] && v != 30 && v != 60) return 1;
     return 0;
+#else
+    return v == 45 || (v >= 61 && v <= 360);
+#endif
 }
 
 const char* settings_framerate_name(int mode) {
@@ -243,6 +304,16 @@ void settings_load(void) {
             else if (!strcmp(line, "rt_ao") && v >= 0 && v <= 100) g_settings.rt_ao = v;
             else if (!strcmp(line, "taa")) g_settings.taa = v >= 0 && v <= 4 ? v : 0;
             else if (!strcmp(line, "char_light")) g_settings.char_light = v < 0 ? 0 : v > 2 ? 2 : v;  /* 2 = Modern (PC) */
+            else if (!strcmp(line, "pc_effects") && v >= 0 && v <= 100) g_settings.pc_effects = v;
+            else if (!strcmp(line, "pc_lights") && v >= 0 && v <= 100) g_settings.pc_lights = v;
+            else if (!strncmp(line, "track_light_", 12) && v >= -50 && v <= 50) {
+                char* end;
+                long stage = strtol(line + 12, &end, 10);
+                if (end != line + 12 && !*end && stage >= 0 && stage < 256) g_settings.track_light[stage] = v;
+            }
+            else if (!strcmp(line, "pc_adapt") && v >= 0 && v <= 2) g_settings.pc_adapt = v;
+            else if (!strcmp(line, "pc_sync") && v >= 0 && v <= 2) g_settings.pc_sync = v;
+            else if (!strcmp(line, "pc_low_queue")) g_settings.pc_low_queue = v != 0;
             else if (!strcmp(line, "pc_fps") && settings_pc_fps_valid(v)) g_settings.pc_fps = v;
             else if (!strcmp(line, "pad_background")) g_settings.pad_background = v != 0;
             else if (!strcmp(line, "sharpness") && v >= 0 && v <= 100) g_settings.sharpness = v;
@@ -282,6 +353,7 @@ void settings_load(void) {
     const char* fr = getenv("SR_FRAMERATE");  /* testing: 0 = 60 fps, 1 = Auto, 2 = 30 fps (not saved unless changed in the menu) */
     if (fr && atoi(fr) >= 0 && atoi(fr) < FR_MODES) g_settings.framerate = atoi(fr);
 #if !defined(__SWITCH__) && !defined(__ANDROID__) && !defined(SR_IOS)
+    if (getenv("SR_PC_PRESET")) settings_pc_preset(atoi(getenv("SR_PC_PRESET")));
     if (getenv("SR_PC_BALANCED") && atoi(getenv("SR_PC_BALANCED")) == 1) settings_pc_balanced(0);
 #endif
     const char* pf = getenv("SR_FPS");  /* testing: the PC picture rate (pc_fps; 0 = the game's, -1 = unlimited) */
@@ -482,6 +554,11 @@ static void save_file(void) {
             g_settings.haze, g_settings.far_blur, g_settings.wet, g_settings.neon);
     fprintf(f, "neon_all=%d\nlens=%d\nrain=%d\ngi=%d\nauto_exposure=%d\n", !g_settings.neon_auto, g_settings.lens,
             g_settings.rain, g_settings.gi, g_settings.auto_exposure);
+    fprintf(f, "pc_effects=%d\n", g_settings.pc_effects);
+    fprintf(f, "pc_lights=%d\n", g_settings.pc_lights);
+    for (int i = 0; i < 256; ++i)
+        if (g_settings.track_light[i]) fprintf(f, "track_light_%d=%d\n", i, g_settings.track_light[i]);
+    fprintf(f, "pc_adapt=%d\npc_sync=%d\npc_low_queue=%d\n", g_settings.pc_adapt, g_settings.pc_sync, g_settings.pc_low_queue);
     fprintf(f, "taa=%d\nrt_shadows=%d\nrt_ao=%d\n", g_settings.taa, g_settings.rt_shadows, g_settings.rt_ao);
     fprintf(f, "shoes_plain_drift=%d\n", g_settings.shoes_plain_drift);
     fprintf(f, "vol_master=%d\nvol_music=%d\nvol_effects=%d\nvol_voices=%d\nvol_boost=%d\nboost_sound=%d\n", g_settings.vol_master,

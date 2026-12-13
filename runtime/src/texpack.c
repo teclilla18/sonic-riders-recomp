@@ -85,6 +85,7 @@ typedef struct Slot {
     char* path;
 #ifdef _WIN32
     atomic_int state;
+    atomic_uint last_use;
     uint8_t* pixels;
     uint32_t width, height;
 #endif
@@ -108,7 +109,7 @@ static int g_pack_async = -1;
 static mtx_t g_pack_lock;
 static cnd_t g_pack_signal;
 static Slot* g_pack_queue[PACK_QUEUE_CAP];
-static unsigned g_pack_head, g_pack_count;
+static unsigned g_pack_head, g_pack_count, g_pack_frame;
 static Slot* g_pack_ready[PACK_READY_CAP];
 static unsigned g_pack_ready_count;
 static size_t g_pack_ready_bytes;
@@ -128,7 +129,24 @@ static int pack_worker(void* arg) {
     for (;;) {
         mtx_lock(&g_pack_lock);
         while (!g_pack_count) cnd_wait(&g_pack_signal, &g_pack_lock);
-        Slot* s = g_pack_queue[g_pack_head];
+        /* Prefer a texture still visible over one left behind. Preserve FIFO
+         * for ties and give every fourth decode to the oldest request. */
+        static unsigned turn;
+        unsigned pick = g_pack_head;
+        if (++turn % 4) {
+            unsigned newest = atomic_load_explicit(&g_pack_queue[pick]->last_use, memory_order_relaxed);
+            for (unsigned i = 1; i < g_pack_count; ++i) {
+                unsigned j = (g_pack_head + i) % PACK_QUEUE_CAP;
+                unsigned use = atomic_load_explicit(&g_pack_queue[j]->last_use, memory_order_relaxed);
+                if ((int32_t)(use - newest) > 0) newest = use, pick = j;
+            }
+        }
+        Slot* s = g_pack_queue[pick];
+        while (pick != g_pack_head) {
+            unsigned prev = (pick + PACK_QUEUE_CAP - 1) % PACK_QUEUE_CAP;
+            g_pack_queue[pick] = g_pack_queue[prev];
+            pick = prev;
+        }
         g_pack_head = (g_pack_head + 1) % PACK_QUEUE_CAP;
         g_pack_count--;
         mtx_unlock(&g_pack_lock);
@@ -526,6 +544,8 @@ uint8_t* texpack_take(void* pending, uint32_t* w, uint32_t* h) {
 #ifdef _WIN32
     Slot* s = pending;
     int state = atomic_load_explicit(&s->state, memory_order_acquire);
+    if (state == PACK_IDLE || state == PACK_QUEUED)
+        atomic_store_explicit(&s->last_use, g_pack_frame, memory_order_relaxed);
     if (state == PACK_IDLE) request_slot(s);
     if (state != PACK_READY || g_pack_frame_bytes >= PACK_FRAME_BYTES) return NULL;
 
@@ -559,6 +579,7 @@ uint8_t* texpack_take(void* pending, uint32_t* w, uint32_t* h) {
 
 void texpack_new_frame(void) {
 #ifdef _WIN32
+    g_pack_frame++;
     g_pack_frame_bytes = 0;
 #endif
 }

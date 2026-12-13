@@ -1,7 +1,43 @@
 /* cc -Iruntime/src -Iruntime/include tests/test_pc_balanced.c runtime/src/settings.c -o test_pc_balanced */
 #include <assert.h>
 #include <stdio.h>
-#include "settings.h"
+#include "pc_picture.h"
+
+static void samples(PcBudget* b, int frames, float ms, int limit) {
+    for (int i = 0; i < frames; i++) pc_budget_sample(b, ms, limit);
+}
+
+static void test_budget(void) {
+    PcBudget b;
+    pc_budget_reset(&b);
+    samples(&b, 90, 25, 3);
+    samples(&b, 100, 150, 3);
+    assert(!b.n && !b.level && !b.last);
+    samples(&b, 1, 60, 3);
+    samples(&b, 59, 12, 3);
+    assert(!b.heavy && !b.level);
+    samples(&b, 120, 19, 3);
+    assert(b.level == 1);
+    samples(&b, 480, 8, 3);
+    assert(!b.level);
+    samples(&b, 300, 20, 3);
+    assert(b.level == 1 && b.retry);
+    samples(&b, 600, 8, 3);
+    assert(b.level == 1);
+    samples(&b, 1200, 8, 3);
+    assert(!b.level);
+    samples(&b, 1500, 20, 2);
+    assert(b.level == 2);
+    samples(&b, 120, 20, 3);
+    assert(b.level == 3);
+    samples(&b, 720, 8, 3);
+    assert(b.level == 3);
+    samples(&b, 360, 5, 3);
+    assert(b.level == 2);
+    pc_budget_reset(&b);
+    samples(&b, 1000, 30, 0);
+    assert(!b.level);
+}
 
 const char* platform_settings_path(void) { return ""; }
 void platform_set_handheld_gpu(int on) { (void)on; }
@@ -11,6 +47,22 @@ int ppc_detclock(void) { return 0; }
 void rt_log(const char* fmt, ...) { (void)fmt; }
 
 int main(void) {
+    test_budget();
+    assert(settings_pc_fps_valid(117) && settings_pc_fps_valid(360));
+    assert(!settings_pc_fps_valid(59) && !settings_pc_fps_valid(361));
+    g_settings = (Settings){.pc_scale=3, .taa=3, .pc_lights=66, .pc_adapt=2};
+    for (int i = 1; i < PC_PRESETS; i++) {
+        settings_pc_preset(i);
+        assert(g_settings.pc_scale >= 1 && g_settings.pc_scale <= 4);
+        g_settings.track_light[9] = 22;
+    }
+    g_settings.pc_effects = 49;
+    settings_pc_compare();
+    assert(settings_pc_comparing() && g_settings.pc_lights == 66 && g_settings.pc_effects == 0);
+    settings_pc_compare();
+    assert(!settings_pc_comparing() && g_settings.pc_effects == 49);
+    settings_pc_preset(PC_CUSTOM);
+    assert(g_settings.pc_lights == 66 && g_settings.pc_adapt == 2 && g_settings.track_light[9] == 22);
     g_settings = (Settings){.pc_fps=180, .framerate=FR_60, .pc_scale=4, .msaa=4, .taa=3, .sharpness=75,
                             .speed_blur=90, .far_blur=75, .lens=63, .gi=65, .ao=67, .rt_ao=55,
                             .rt_shadows=100, .sun_shadows=70, .wet=43, .neon=59, .fov=110};

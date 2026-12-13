@@ -422,6 +422,22 @@ static void shot_step(void) {
             void settings_test_screen(int mode);
             settings_test_screen(atoi(strchr(q, ':') + 1));
         }
+    /* Fixed-frame picture comparisons in isolated offline test runs. */
+    static const char* preset = (const char*)1;
+    if (preset == (const char*)1) preset = getenv("SR_PC_PRESET_AT");
+    for (const char* q = preset; q && *q; q = strchr(q, ',') ? strchr(q, ',') + 1 : NULL)
+        if ((unsigned)atoi(q) == step && strchr(q, ':'))
+            settings_pc_preset(atoi(strchr(q, ':') + 1));
+    static const char* rate = (const char*)1;
+    if (rate == (const char*)1) rate = getenv("SR_FPS_AT");
+    for (const char* q = rate; q && *q; q = strchr(q, ',') ? strchr(q, ',') + 1 : NULL)
+        if ((unsigned)atoi(q) == step && strchr(q, ':')) {
+            int fps = atoi(strchr(q, ':') + 1);
+            if (settings_pc_fps_valid(fps)) {
+                g_settings.pc_fps = fps;
+                rt_log("[limit] game step %u cap %d", step, fps);
+            }
+        }
     /* SR_SCALEAT=<frame>:<scale>[,...] (testing, PC): change the internal resolution at that game frame, as the
      * Picture page does (not saved) */
     static const char* sc = (const char*)1;

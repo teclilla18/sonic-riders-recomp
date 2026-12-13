@@ -3331,3 +3331,9 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
 - [confirmed] Time Attack uploads can put offline play on the fixed clock. A sleeping game thread could wait for a poll after a retrace became due, and that sleep appeared as game code in drop reports. The Windows video clock now signals the scheduler and uses a precise timer. Pending events still pass through the existing delivery loop.
 - [confirmed] In one matched 2,599-picture Night Chase timing sample, intervals over 1/30 s fell from 11 to 2. The 99th percentile improved from 23.64 to 22.45 ms. [Reproduction and limits](notes/remaster-look.md).
 - [uncertain] One 54.6 ms interval remained with 48 ms of guest idle time. Full-screen pacing and online play still need direct testing.
+
+## 2026-12-13 — PC adaptive shading, picture presets and photo mode
+
+- [confirmed] The Windows build switches between six presets, restores the original picture controls and keeps a separate edited comparison. The GPU controller reduces expensive lighting first and can lower the input of a 3x reconstruction pass. The Windows overlay renders at twice its logical resolution.
+- [confirmed] Night Chase, 3440 x 1440 and 110% field of view. The preset sequence, a forced low input, automatic shading, photo capture and course exposure matched the corresponding controls at all 8,130 numbered game steps per run. The separate HD texture run matched 6,350 steps. An offline two-scene demo benchmark reported 59.9 game FPS in each scene and suggested Balanced.
+- [uncertain] The adaptive policy needs longer recovery tests on slower GPUs. A minimised run cannot validate physical input latency, VRR or high-refresh display behaviour. The renderer still presents SDR. [Controls and test method](notes/remaster-look.md).
