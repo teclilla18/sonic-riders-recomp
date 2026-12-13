@@ -123,6 +123,82 @@ static int online_picture_limit(void) {
     return gx_online_picture_limit(g_settings.pc_fps == 45 ? 45 : 0);
 }
 
+/* ---- TAA (PC only; setting taa) ----
+ * Temporal anti-aliasing: 3D draws are offset by a sub-pixel amount each picture (Halton 2,3, 8 positions; gx.vert
+ * u_jit); a motion pass draws the scene's 3D draws again (up to the post-processing point) with the previous
+ * picture's matrices and vertex positions from the in-between-picture pairing (paired draws: A's matrix words and
+ * CPU-skinned vertices blended to the previous picture's time; unpaired: no motion) and writes each pixel's screen
+ * motion; the resolve blends the current picture with the history at the place the pixel was, the history clamped
+ * to the current 3x3 neighbourhood (YCoCg) so moving edges do not smear. One 3D view per picture only (split screen:
+ * off). Forces the paired-picture path at 60 pictures a second. */
+static int g_taa_on;                     /* this picture: TAA active (setting, one post point, pairs exist) */
+static float g_jit[2];                   /* this picture's jitter in clip units */
+static GLuint g_mv_prog, g_mv_fbo, g_mv_tex, g_ppos_vbo, g_xfmp_buf, g_xfmp_tex, g_hist_tex[2], g_hist_fbo[2], g_taa_prog;
+static int g_mv_w, g_mv_h, g_hist_cur, g_hist_valid;
+static size_t g_ubo_stride, g_xt_stride;
+static GxFrame* g_post_frame;            /* the frame being drawn and the command post_process follows */
+static uint32_t g_post_upto;
+static const char k_mv_vert[] =
+    "layout(std140) uniform GX { uvec4 bp[64]; uvec4 xfr[32]; uvec4 konst[2]; };\n"
+    "layout(std140) uniform GXT { uvec4 xtab[8]; };\n"
+    "uniform usamplerBuffer u_xfm, u_xfmp; uniform vec2 u_jit;\n"
+    "in vec4 a_pos; in vec4 a_ppos;\n"
+    "out vec4 v_c; out vec4 v_p;\n"
+    "uint pick(uvec4 v, int c) { return c == 0 ? v.x : c == 1 ? v.y : c == 2 ? v.z : v.w; }\n"
+    "uint XR(int i) { return pick(xfr[i >> 2], i & 3); }\n"
+    "int slot(int i) { int c = i >> 6; return int(pick(xtab[c >> 2], c & 3)) * 64 + (i & 63); }\n"
+    "float XC(int i) { return uintBitsToFloat(texelFetch(u_xfm, slot(i)).r); }\n"
+    "float XP(int i) { return uintBitsToFloat(texelFetch(u_xfmp, slot(i)).r); }\n"
+    "vec4 proj(vec3 pv) {\n"
+    "  float P0 = uintBitsToFloat(XR(0x20)), P1 = uintBitsToFloat(XR(0x21)), P2 = uintBitsToFloat(XR(0x22));\n"
+    "  float P3 = uintBitsToFloat(XR(0x23)), P4 = uintBitsToFloat(XR(0x24)), P5 = uintBitsToFloat(XR(0x25));\n"
+    "  vec4 clip = vec4(P0 * pv.x + P1 * pv.z, P2 * pv.y + P3 * pv.z, P4 * pv.z + P5, -pv.z);\n"
+    "  float ac = uintBitsToFloat(XR(0x7C));\n"
+    "  if (ac > 1.0) clip.x = clip.x * ac;\n"
+    "  float fs = uintBitsToFloat(XR(0x7D));\n"
+    "  if (fs > 0.0 && fs != 1.0 && P2 != 0.0) { float m = 1.0 / (tan(fs * atan(1.0 / abs(P2))) * abs(P2)); clip.xy *= m; }\n"
+    "  float xs = uintBitsToFloat(XR(0x1A)), ys = uintBitsToFloat(XR(0x1B)), zs = uintBitsToFloat(XR(0x1C)), zo = uintBitsToFloat(XR(0x1F));\n"
+    "  return vec4(clip.x * sign(xs), clip.y * sign(ys), (2.0 * zo / 16777215.0 - 1.0) * clip.w + 2.0 * zs / 16777215.0 * clip.z, clip.w);\n"
+    "}\n"
+    "void main() {\n"
+    "  int pm = int(a_pos.w) * 4;\n"
+    "  vec4 p4 = vec4(a_pos.xyz, 1.0), q4 = vec4(a_ppos.xyz, 1.0);\n"
+    "  vec3 pv = vec3(dot(vec4(XC(pm), XC(pm + 1), XC(pm + 2), XC(pm + 3)), p4), dot(vec4(XC(pm + 4), XC(pm + 5), XC(pm + 6), XC(pm + 7)), p4),\n"
+    "                 dot(vec4(XC(pm + 8), XC(pm + 9), XC(pm + 10), XC(pm + 11)), p4));\n"
+    "  vec3 pp = vec3(dot(vec4(XP(pm), XP(pm + 1), XP(pm + 2), XP(pm + 3)), q4), dot(vec4(XP(pm + 4), XP(pm + 5), XP(pm + 6), XP(pm + 7)), q4),\n"
+    "                 dot(vec4(XP(pm + 8), XP(pm + 9), XP(pm + 10), XP(pm + 11)), q4));\n"
+    "  v_c = proj(pv); v_p = proj(pp);\n"
+    "  gl_Position = v_c; gl_Position.xy += u_jit * v_c.w;\n"
+    "}\n";
+static const char k_mv_frag[] =
+    "in vec4 v_c; in vec4 v_p; out vec4 o;\n"
+    "void main() { o = vec4((v_c.xy / v_c.w - v_p.xy / v_p.w) * 0.5, 0.0, 1.0); }\n";
+static const char k_taa_frag[] =
+    "in vec2 v_uv; out vec4 o; uniform sampler2D u_cur, u_hist, u_mv; uniform vec2 u_px, u_ju; uniform float u_valid;\n"
+    "vec3 yc(vec3 c) { return vec3(0.25 * c.r + 0.5 * c.g + 0.25 * c.b, 0.5 * c.r - 0.5 * c.b, -0.25 * c.r + 0.5 * c.g - 0.25 * c.b); }\n"
+    "vec3 rg(vec3 y) { return vec3(y.x + y.y - y.z, y.x + y.z, y.x - y.y - y.z); }\n"
+    "void main() {\n"
+    "  vec4 cs = texture(u_cur, v_uv);\n"
+    "  vec3 cur = yc(texture(u_cur, v_uv - u_ju).rgb);\n"
+    "  vec3 m1 = vec3(0.0), m2 = vec3(0.0);\n"
+    "  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {\n"
+    "    vec3 s = yc(texture(u_cur, v_uv + vec2(x, y) * u_px).rgb); m1 += s; m2 += s * s;\n"
+    "  }\n"
+    "  m1 /= 9.0; vec3 sd = sqrt(max(m2 / 9.0 - m1 * m1, 0.0));\n"
+    "  vec3 mn = m1 - sd * 1.25, mx = m1 + sd * 1.25;\n"
+    /* the motion of the nearest-looking neighbour of a 3x3 cross (keeps thin moving edges) */
+    "  vec2 mv = texture(u_mv, v_uv).xy;\n"
+    "  for (int k = 0; k < 4; k++) { vec2 q = v_uv + vec2(k == 0 ? 1 : k == 1 ? -1 : 0, k == 2 ? 1 : k == 3 ? -1 : 0) * u_px;\n"
+    "    vec2 m = texture(u_mv, q).xy; if (dot(m, m) > dot(mv, mv)) mv = m; }\n"
+    "  vec2 puv = v_uv - mv;\n"
+    "  if (u_valid < 0.5 || any(lessThan(puv, vec2(0.0))) || any(greaterThan(puv, vec2(1.0)))) { o = vec4(rg(cur), cs.a); return; }\n"
+    "  vec3 h = clamp(yc(texture(u_hist, puv).rgb), mn, mx);\n"
+    /* faster blend for fast motion (less trail), luminance-weighted against flicker */
+    "  float a = mix(0.1, 0.35, clamp(length(mv / u_px) / 30.0, 0.0, 1.0));\n"
+    "  float wc = a / (1.0 + cur.x), wh = (1.0 - a) / (1.0 + h.x);\n"
+    "  o = vec4(rg((cur * wc + h * wh) / (wc + wh)), cs.a);\n"
+    "}\n";
+
 static GLuint compile(GLenum type, const char* src) {
     const char* parts[2] = {"#version 330 core\n", src};
     GLuint s = p_glCreateShader(type);
@@ -1078,7 +1154,10 @@ static int night_needed(void) {
 }
 static float g_post_sb;  /* this frame's speed blur amount (GxFrame speed_blur) */
 
+static void taa_setup(void);
+static void taa_post(int w, int h);
 static int post_wanted(void) {
+    if (g_settings.taa) return 1;
     return g_settings.bloom > 0 || g_settings.ao > 0 || g_settings.speed_blur > 0 || g_settings.sun_rays > 0 ||
            g_settings.sun_shadows > 0 || g_settings.remaster > 0 || g_settings.haze > 0 || g_settings.far_blur > 0 ||
            g_settings.wet > 0 || g_settings.neon > 0 || g_settings.lens > 0 || g_settings.rain > 0 || g_settings.gi > 0 || g_settings.grade_bright != 0 || g_settings.grade_contrast != 100 ||
@@ -1355,6 +1434,7 @@ static void post_process(const GxUniforms* u3d) {
     p_glBindFramebuffer(GL_READ_FRAMEBUFFER, g_fbo);  /* the picture so far */
     p_glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g_scene_fbo);
     p_glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    if (g_taa_on) taa_post(w, h);  /* the scene image becomes the anti-aliased one */
     p_glBindVertexArray(g_pp_vao);
     /* neon night, "dark tracks only" (setting neon_auto): how dark the visible sky is decides how much of it is used.
      * The sky's average colour (the haze's sky image, read back every 15 pictures, 1 pixel) under 0.22 luminance =
@@ -1908,6 +1988,211 @@ static void ip_states(uint8_t* staging, size_t stride) {
 }
 
 static GxFrame* g_up_frame;  /* whose vertices and indices the buffers hold (in-between pictures reuse them) */
+/* ---- TAA: setup, per-picture data, the post-processing step (see the TAA block above) ---- */
+static GLuint link2(const char* vs, const char* fs, int a1) {
+    GLuint p = p_glCreateProgram();
+    p_glAttachShader(p, compile(GL_VERTEX_SHADER, vs));
+    p_glAttachShader(p, compile(GL_FRAGMENT_SHADER, fs));
+    p_glBindAttribLocation(p, 0, "a_pos");
+    if (a1) p_glBindAttribLocation(p, 10, "a_ppos");
+    p_glLinkProgram(p);
+    GLint ok;
+    p_glGetProgramiv(p, GL_LINK_STATUS, &ok);
+    if (!ok) {
+        char log[2048];
+        p_glGetProgramInfoLog(p, sizeof log, NULL, log);
+        rt_fatal("TAA shader link error:\n%s", log);
+    }
+    return p;
+}
+
+static void taa_setup(void) {
+    if (g_mv_prog) return;
+    g_mv_prog = link2(k_mv_vert, k_mv_frag, 1);
+    p_glUseProgram(g_mv_prog);
+    p_glUniformBlockBinding(g_mv_prog, p_glGetUniformBlockIndex(g_mv_prog, "GX"), 0);
+    p_glUniformBlockBinding(g_mv_prog, p_glGetUniformBlockIndex(g_mv_prog, "GXT"), 1);
+    p_glUniform1i(p_glGetUniformLocation(g_mv_prog, "u_xfm"), XFM_UNIT);
+    p_glUniform1i(p_glGetUniformLocation(g_mv_prog, "u_xfmp"), XFM_UNIT + 1);
+    g_taa_prog = link2(k_post_vert, k_taa_frag, 0);
+    p_glUseProgram(g_taa_prog);
+    p_glUniform1i(p_glGetUniformLocation(g_taa_prog, "u_cur"), 0);
+    p_glUniform1i(p_glGetUniformLocation(g_taa_prog, "u_hist"), 1);
+    p_glUniform1i(p_glGetUniformLocation(g_taa_prog, "u_mv"), 2);
+    p_glUseProgram(g_prog);
+    /* previous positions: attribute 10 of the scene's vertex array, from its own buffer */
+    p_glGenBuffers(1, &g_ppos_vbo);
+    p_glBindVertexArray(g_vao);
+    p_glBindBuffer(GL_ARRAY_BUFFER, g_ppos_vbo);
+    p_glBufferData(GL_ARRAY_BUFFER, 16, NULL, GL_STREAM_DRAW);
+    p_glEnableVertexAttribArray(10);
+    p_glVertexAttribPointer(10, 4, GL_FLOAT, GL_FALSE, 16, (void*)0);
+    p_glBindBuffer(GL_ARRAY_BUFFER, g_vbo);
+    p_glGenBuffers(1, &g_xfmp_buf);
+    glGenTextures(1, &g_xfmp_tex);
+    p_glGenFramebuffers(1, &g_mv_fbo);
+    glGenTextures(1, &g_mv_tex);
+    glGenTextures(2, g_hist_tex);
+    p_glGenFramebuffers(2, g_hist_fbo);
+    rt_log("[gl] TAA: motion vectors from the paired pictures, jitter Halton 2,3 x8");
+}
+
+static float halton(int i, int b) {
+    float f = 1.0f, r = 0.0f;
+    for (; i > 0; i /= b) f /= (float)b, r += f * (float)(i % b);
+    return r;
+}
+
+/* before a frame's draws: is TAA on for this picture; if so the previous picture's matrix words and vertex
+ * positions (paired draws blended to the previous picture's time; unpaired: as now) and this picture's jitter */
+static void taa_begin(GxFrame* f, uint32_t npost) {
+    static const GxFrame* last_b;
+    static float last_t;
+    float t_cur = g_ip_on ? g_ip_t : 1.0f;
+    int paired = g_ip_fa && f == g_ip_fb;
+    int on = g_settings.taa && npost == 1 && paired && last_b;
+    float t_prev = last_b == f ? last_t : last_t - 1.0f;
+    if (t_prev < -1.0f) t_prev = -1.0f;
+    last_b = paired ? f : NULL;
+    last_t = t_cur;
+    if (!on) {
+        g_taa_on = 0;
+        g_hist_valid = 0;
+        g_jit[0] = g_jit[1] = 0.0f;
+        p_glUniform2f(p_glGetUniformLocation(g_prog, "u_jit"), 0.0f, 0.0f);
+        return;
+    }
+    taa_setup();
+    g_taa_on = 1;
+    /* previous matrix words: B's pool with each paired word at the previous picture's blend */
+    size_t n = (size_t)f->nxchunks * GX_XFM_CHUNK;
+    static uint32_t* pool;
+    static size_t cap_pool;
+    if (n > cap_pool) pool = realloc(pool, (cap_pool = n) * 4);
+    if (n) memcpy(pool, f->xchunks, n * 4);
+    for (uint32_t k = 0; k < g_ip_npairs; k += 2)
+        pool[g_ip_pairs[k]] = ip_lerp(g_ip_fa->xchunks[g_ip_pairs[k + 1]], f->xchunks[g_ip_pairs[k]], t_prev);
+    p_glBindBuffer(0x8C2A, g_xfmp_buf);
+    p_glBufferData(0x8C2A, (GLsizeiptr)(n ? n : 1) * 4, n ? pool : NULL, GL_STREAM_DRAW);
+    p_glActiveTexture(GL_TEXTURE0 + XFM_UNIT + 1);
+    glBindTexture(0x8C2A, g_xfmp_tex);
+    p_glTexBuffer(0x8C2A, 0x8236 /* GL_R32UI */, g_xfmp_buf);
+    p_glActiveTexture(GL_TEXTURE0);
+    /* previous vertex positions (CPU-skinned meshes move between pictures) */
+    static float* pp;
+    static size_t cap_pp;
+    if ((size_t)f->nverts * 4 > cap_pp) pp = realloc(pp, (cap_pp = (size_t)f->nverts * 4 + 4) * sizeof(float));
+    for (uint32_t v = 0; v < f->nverts; v++) memcpy(pp + (size_t)v * 4, f->verts[v].pos, 16);
+    if (g_ip_vframe == f)
+        for (uint32_t k = 0; k < g_ip_nvpairs; k += 2) {
+            uint32_t vb = g_ip_vpairs[k], va = g_ip_vpairs[k + 1];
+            const float *pa = g_ip_fa->verts[va].pos, *pb = f->verts[vb].pos;
+            for (int q = 0; q < 3; q++) pp[(size_t)vb * 4 + q] = pa[q] + (pb[q] - pa[q]) * t_prev;
+        }
+    p_glBindBuffer(GL_ARRAY_BUFFER, g_ppos_vbo);
+    p_glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)((size_t)(f->nverts ? f->nverts : 1) * 16), pp, GL_STREAM_DRAW);
+    p_glBindBuffer(GL_ARRAY_BUFFER, g_vbo);
+    /* jitter: Halton (2,3), 8 positions, +-0.5 pixel of the EFB */
+    int i = (int)(g_presented % 8u) + 1;
+    int w = efb_w(g_efb_k);
+    g_jit[0] = (halton(i, 2) - 0.5f) * 2.0f / (float)w;
+    g_jit[1] = (halton(i, 3) - 0.5f) * 2.0f / (float)EFB_H;
+    p_glUniform2f(p_glGetUniformLocation(g_prog, "u_jit"), g_jit[0], g_jit[1]);
+}
+
+/* the motion pass (the frame's 3D draws up to the post point, with the previous matrices) and the resolve into
+ * g_scene_tex */
+static void taa_post(int w, int h) {
+    GxFrame* f = g_post_frame;
+    if (w != g_mv_w || h != g_mv_h) {
+        g_mv_w = w, g_mv_h = h;
+        glBindTexture(GL_TEXTURE_2D, g_mv_tex);
+        glTexImage2D(GL_TEXTURE_2D, 0, 0x822F /* GL_RG16F */, w, h, 0, 0x8227 /* GL_RG */, GL_FLOAT, NULL);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        for (int k = 0; k < 2; k++) pp_target(g_hist_tex[k], g_hist_fbo[k], w, h, 0);
+        g_hist_valid = 0;
+    }
+    if (g_samples > 1) {  /* the multisampled depth into the EFB depth texture */
+        p_glBindFramebuffer(GL_READ_FRAMEBUFFER, g_ms_fbo);
+        p_glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g_fbo);
+        p_glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+    }
+    p_glBindFramebuffer(GL_FRAMEBUFFER, g_mv_fbo);
+    p_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g_mv_tex, 0);
+    p_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, g_efb_depth, 0);
+    glDisable(GL_SCISSOR_TEST);
+    glViewport(0, 0, w, h);
+    glColorMask(1, 1, 1, 1);
+    glClearColor(0, 0, 0, 0);
+    glClear(GL_COLOR_BUFFER_BIT);
+    p_glUseProgram(g_mv_prog);
+    p_glUniform2f(p_glGetUniformLocation(g_mv_prog, "u_jit"), g_jit[0], g_jit[1]);
+    p_glBindVertexArray(g_vao);
+    p_glActiveTexture(GL_TEXTURE0 + XFM_UNIT + 1);
+    glBindTexture(0x8C2A, g_xfmp_tex);
+    p_glActiveTexture(GL_TEXTURE0);
+    const GxUniforms* cur = NULL;
+    uint32_t drawn = 0;
+    for (uint32_t i = 0; i <= g_post_upto && i < f->ncmds; i++) {
+        const GxCmd* c = &f->cmds[i];
+        if (c->type == GXC_STATE) {
+            p_glBindBufferRange(GL_UNIFORM_BUFFER, 1, g_ubo_xt, (GLintptr)(g_xt_stride * c->b), sizeof(GxXTab));
+            p_glBindBufferRange(GL_UNIFORM_BUFFER, 0, g_ubo, (GLintptr)(g_ubo_stride * c->a), sizeof(GxUniforms));
+            cur = &f->unis[c->a];
+            apply_state(cur);
+        } else if (c->type == GXC_DRAW && cur && cur->xfr[0x26] == 0 && c->prim == GXP_TRIANGLES) {
+            glDisable(GL_BLEND);
+            glColorMask(1, 1, 0, 0);
+            glEnable(GL_DEPTH_TEST);
+            glDepthFunc(GL_LEQUAL);
+            glDepthMask(GL_FALSE);
+            glEnable(GL_POLYGON_OFFSET_FILL);
+            glPolygonOffset(-1.0f, -4.0f);
+            glDrawElements(GL_TRIANGLES, (GLsizei)c->b, GL_UNSIGNED_INT, (const void*)((uintptr_t)c->a * 4));
+            drawn++;
+        }
+    }
+    glDisable(GL_POLYGON_OFFSET_FILL);
+    glDisable(GL_SCISSOR_TEST);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_CULL_FACE);
+    glDisable(GL_BLEND);
+    glColorMask(1, 1, 1, 1);
+    p_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, 0, 0);
+    static unsigned logn;
+    if (getenv("SR_TAALOG") && logn++ % 120 == 0) rt_log("[taa] motion pass: %u draws, %u pairs", drawn, g_ip_npairs / 2);
+    /* resolve */
+    int nxt = g_hist_cur ^ 1;
+    p_glUseProgram(g_taa_prog);
+    p_glUniform2f(p_glGetUniformLocation(g_taa_prog, "u_px"), 1.0f / (float)w, 1.0f / (float)h);
+    p_glUniform2f(p_glGetUniformLocation(g_taa_prog, "u_ju"), -g_jit[0] * 0.5f, -g_jit[1] * 0.5f);
+    p_glUniform1f(p_glGetUniformLocation(g_taa_prog, "u_valid"), g_hist_valid ? 1.0f : 0.0f);
+    p_glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, g_hist_tex[g_hist_cur]);
+    p_glActiveTexture(GL_TEXTURE2);
+    glBindTexture(GL_TEXTURE_2D, g_mv_tex);
+    p_glActiveTexture(GL_TEXTURE0);
+    p_glBindVertexArray(g_pp_vao);
+    pp_pass_prog(g_taa_prog, g_scene_tex, g_hist_fbo[nxt], w, h);
+    g_hist_cur = nxt;
+    g_hist_valid = 1;
+    p_glBindFramebuffer(GL_READ_FRAMEBUFFER, g_hist_fbo[nxt]);
+    p_glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g_scene_fbo);
+    p_glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    if (getenv("SR_MV_VIEW")) {  /* testing: the motion vectors as colour (x red, y green, x20 around grey) */
+        static GLuint vp;
+        if (!vp) {
+            static const char fsrc[] = "in vec2 v_uv; out vec4 o; uniform sampler2D u_tex;\n"
+                                       "void main() { vec2 m = texture(u_tex, v_uv).xy * 20.0; o = vec4(0.5 + m.x, 0.5 + m.y, 0.5, 1.0); }\n";
+            vp = link2(k_post_vert, fsrc, 0);
+        }
+        pp_pass_prog(vp, g_mv_tex, g_scene_fbo, w, h);
+    }
+}
+
 static void execute(GxFrame* f) {
     g_wide_k = f->wide_k >= 1.0f ? f->wide_k : 1.0f;
     g_in_race = f->in_race;
@@ -2037,8 +2322,11 @@ static void execute(GxFrame* f) {
             }
         }
     }
+    g_ubo_stride = stride, g_xt_stride = xstride;
+    taa_begin(f, npost);
     for (uint32_t i = 0; i < f->ncmds; i++) {
         if (ipost < npost && i > post_at[ipost]) {
+            g_post_frame = f, g_post_upto = post_at[ipost];
             post_process(&f->unis[post_u[ipost]]);
             ipost++;
             if (cur) apply_state(cur);
@@ -2361,6 +2649,7 @@ static uint64_t g_ip_fps_t0;
 /* pictures per second wanted from in-between pictures: 0 = off (the game's own pacing) */
 static int ip_target(void) {
     if (g_headless || g_settings.framerate == FR_30 || online_picture_limit()) return 0;
+    if (g_settings.taa && !g_settings.pc_fps) return 60;  /* TAA needs the paired pictures (motion vectors) */
     return g_settings.pc_fps;
 }
 

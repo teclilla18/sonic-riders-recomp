@@ -23,6 +23,7 @@ VARY(6) out vec3 v_tex4;
 #ifdef PERPIXEL_LIGHT
 /* PC per-pixel lighting (gx.frag): what the lighting needs, interpolated */
 out vec3 v_pv; out vec3 v_n; out vec4 v_vc0; out vec4 v_vc1;
+uniform vec2 u_jit;  /* PC TAA: this picture's sub-pixel offset of 3D draws, in clip units (render_gl.c) */
 #endif
 
 #ifdef XF_UBO
@@ -103,6 +104,9 @@ void main() {
   gl_Position = vec4(clip.x * sign(xs), clip.y * sign(ys) * CLIP_Y, (2.0 * zo / 16777215.0 - 1.0) * clip.w + 2.0 * zs / 16777215.0 * clip.z, clip.w);
 #ifdef DEPTH_ZERO_ONE
   gl_Position.z = 0.5 * (gl_Position.z + gl_Position.w);  // Vulkan: clip depth 0..w (GL and deko3d here: -w..w)
+#endif
+#ifdef PERPIXEL_LIGHT
+  if (XR(0x26) == 0u) gl_Position.xy += u_jit * gl_Position.w;
 #endif
   uint nchan = bits(XR(0x09), 0, 2);
   v_col0 = nchan >= 1u ? channel(0, a_col0, pv, n) : vec4(0.0);
