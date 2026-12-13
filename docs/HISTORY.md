@@ -3325,3 +3325,9 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
 - [confirmed] Night Chase reproduced a 47.5 FPS sample on ultrawide. Sharing scene buffers and reducing the cost of ray queries, reflections and light bounce raised the lowest of seven displayed rate samples to 71.7 at the same settings. The new Balanced 60 FPS option and both builds matched 8,130 shared memory checks.
 - [confirmed] Enlarged road crops showed fewer isolated dots after filtering the wet reflection. Reduced blur preserved more detail on distant signs. Bloom now responds across the slider with Neon active. The comparison tool handles joined log messages and requires every RAM block.
 - [uncertain] Full-screen pacing and other GPUs need testing. The [minimised tests](notes/remaster-look.md) still showed occasional hitches and screen-space reflections still lose hidden surfaces.
+
+## 2026-12-13 — Windows frame pacing
+
+- [confirmed] Time Attack uploads can put offline play on the fixed clock. A sleeping game thread could wait for a poll after a retrace became due, and that sleep appeared as game code in drop reports. The Windows video clock now signals the scheduler and uses a precise timer. Pending events still pass through the existing delivery loop.
+- [confirmed] In one matched 2,599-picture Night Chase timing sample, intervals over 1/30 s fell from 11 to 2. The 99th percentile improved from 23.64 to 22.45 ms. [Reproduction and limits](notes/remaster-look.md).
+- [uncertain] One 54.6 ms interval remained with 48 ms of guest idle time. Full-screen pacing and online play still need direct testing.

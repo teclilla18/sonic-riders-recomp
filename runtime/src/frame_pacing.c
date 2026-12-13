@@ -472,7 +472,23 @@ void hle_frame_end(Cpu* c) {
     uint64_t now = platform_now_ns();
     if (step_start) platform_game_step_work(now - step_start);  /* ADPF hint (platform_host.c) */
 #endif
+#ifdef _WIN32
+    static int trace = -1;
+    static uint64_t previous_end;
+    if (trace < 0) trace = getenv("SR_PACE_TRACE") != NULL;
+    uint64_t begin = trace ? platform_now_ns() : 0;
+#endif
     frame_end_body(c);
+#ifdef _WIN32
+    if (trace) {
+        uint64_t end = platform_now_ns();
+        if (previous_end && end - previous_end > 22000000ull)
+            rt_log("[step-time] step %llu field %u, work %llu us, frame end %llu us",
+                   g_game_frames_done, vi_field_count(), (unsigned long long)((begin - previous_end) / 1000),
+                   (unsigned long long)((end - begin) / 1000));
+        previous_end = end;
+    }
+#endif
     perftest_frame_done();
 #ifdef __ANDROID__
     step_start = platform_now_ns();

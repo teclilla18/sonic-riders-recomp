@@ -23,6 +23,8 @@ to 8 KB). "PC" = desktop build only. Details: grep the variable in this file and
 - `SR_SCALE=<1-4>` / `SR_MSAA=<1|2|4|8>` (PC): internal resolution and anti-aliasing for this run (settings
   `pc_scale` / `msaa`, F1 > Display); the log's `[gl] EFB` line shows what is in use.
 - `SR_PC_BALANCED=1` (PC) applies the Balanced 60 FPS preset at startup. Later overrides such as `SR_FPS` still apply.
+- `SR_PACE_TRACE=1` (Windows) logs video clock lateness every 120 fields and separate work and frame-end times for game steps over 22 ms. The frame end includes any waits, checksums and other work done there.
+- `SR_VI_COARSE=1` (Windows) tests the old video timer and polling without direct idle wake-ups. Unset to restore normal play.
 - `SR_PRESENT_TIMES=1` (PC) logs host intervals in microseconds after race swaps. Exclude records marked `capture` from pacing measurements. Unset after use.
 - `SR_TAA=<0-4>` (PC) selects off, native TAA, temporal upscale, DLSS or FSR 3.1, respectively.
   See [Windows module setup and tests](remaster-look.md) for the last two modes.

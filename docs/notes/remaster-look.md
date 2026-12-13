@@ -160,13 +160,54 @@ The two builds and the ultrawide Balanced preset matched all 8,130 shared game m
 at the same aspect ratio. With Balanced, game rate samples after step 5200 averaged 59.2 FPS.
 A separate timing run without memory hashing or mid-race captures averaged 59.75 pictures per second
 over 3,999 host swap intervals (5201–9199). Median 16.62 ms, 99th percentile 24.35 ms, worst 86.58 ms.
-The six logged hitches in that interval spent most of their time in the game thread. This timing run
-is separate from the memory comparisons. Minimised tests can miss display and input costs.
+That run predated the Windows timing changes. Its six hitches included unmeasured sleep in the
+game-code column. Timing runs are separate from memory comparisons. Minimised tests can miss display and input costs.
 
 At normal game pacing in 1080p, frame 7601 showed more detail on the distant sign (edge energy 13.54 to
 15.28) and a smoother road below the racer (5.22 to 4.40 over 320 x 141 pixels at 800,805). In a separate
 fixed-frame check at 2x, moving Bloom from 0 to 50 and 50 to 100 with Neon enabled produced mean absolute
 RGB changes of 3.88 and 4.57. Effects such as sun rays can still be faint on a dark course.
+
+## Windows frame pacing
+
+The Windows video clock uses the high-resolution timer already used by the audio system. When a retrace
+is due and the fixed-clock game is idle, the clock wakes the scheduler directly. The scheduler still
+delivers pending events in the same order. The two-millisecond timeout remains as a fallback.
+The FPS drop report now counts fixed-clock condition waits as guest idle time. Other unmeasured delays,
+including time the OS schedules elsewhere, can still appear in the game-code column.
+
+Time Attack uploads can enable fixed timing for an entire session. For a repeatable offline test use
+`SR_DETCLOCK=1` without uploads. Test normal Auto pacing separately with uploads off and `SR_DETCLOCK=0`.
+For each timing pair, keep the same camera, picture rate, route, resolution and effects. Enable
+`SR_PC_BALANCED=1`, `SR_PRESENT_TIMES=1` and `SR_PACE_TRACE=1`. Add `SR_VI_COARSE=1` only to the control run.
+Keep memory hashing off in the timing run and verify game memory separately with fixed timing.
+Compare a continuous range of presented pictures away from loads and captures.
+
+```powershell
+py -3 tools/pc_frame_times.py 5801 8399 build/runs/before/error.txt build/runs/after/error.txt
+```
+
+Use the host intervals for pacing. The 99th percentile is the interval at or below which 99% of samples
+fell. A few intervals exceeding 22.22 ms do not by themselves imply a sustained drop to 45 FPS.
+`[vi-time]` measures how late the video clock ran. `[step-time]` splits slow simulation steps into game
+work and the frame end, including waits. Game steps, video fields and displayed pictures have separate counters.
+
+The fixed-clock comparison below used the same Night Chase route on Windows, RTX 3060, 3440 x 1440,
+3x, DLSS, Balanced 60 FPS, AI player 1. Each row is one minimised offline race. Pictures 5801–8399
+contain 2,599 consecutive swap intervals without screenshots or memory hashing.
+
+| Windows timing | Mean FPS | 99th percentile | Worst | Over 1/45 s | Over 1/30 s |
+|---|---:|---:|---:|---:|---:|
+| Original waits | 59.74 | 23.64 ms | 80.33 ms | 33 | 11 |
+| Direct wake and precise timer | 59.88 | 23.00 ms | 56.52 ms | 32 | 8 |
+| Plus clock priority and fewer idle polls | 59.92 | 22.45 ms | 54.60 ms | 27 | 2 |
+
+In a separate run, all 8,130 numbered RAM checks matched the previous Balanced build. At picture 7601
+the road and distant sign crops had unchanged edge energy to two decimals (3.72 and 12.35) with mean
+absolute RGB changes of 0.08 and 0.27 on a 0–255 scale.
+
+In the last timing run the slowest picture coincided with 48 ms of guest idle time. The cause of that
+long wait is still open. These samples do not establish a frame-rate guarantee in fullscreen play.
 
 ## Sources of ideas
 

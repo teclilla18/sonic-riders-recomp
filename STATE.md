@@ -16,7 +16,9 @@
   matched all 8,420 RAM checks. Zoomed captures showed smoother edges with some loss of fine detail.
 - Night Chase at 3440 x 1440 averaged 56.4 then 75.8 displayed FPS across seven interpolated samples at
   the same settings after optimisation. Balanced 60 FPS averaged 59.2 game FPS with occasional hitches.
-  All 8,130 shared RAM checks matched. Next check full-screen pacing, split screen, online, Linux and other GPUs.
+  All 8,130 shared RAM checks matched. Windows now wakes the idle scheduler directly when a retrace is due.
+- On fixed timing, Balanced saw 11 then 2 intervals over 33.33 ms in a 2,599-picture offline comparison.
+  Next trace remaining idle delays, check full-screen pacing, split screen, online, Linux and other GPUs.
 
 ## Previous: v0.14.2 · Look Around (2026-12-11)
 
