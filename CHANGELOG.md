@@ -11,6 +11,8 @@
   - **Wet streets:** the road shines like after rain and reflects lights, signs and racers.
   - **Neon night:** coloured signs glow, the haze takes their colour, teal shadows and warm highlights; on its own only on night tracks.
   - **Lens:** slightly darker corners, faint colour fringes and a light film grain.
+- **Sharpen is now clearly visible:** up to 50% it is AMD's own range, above 50% a second sharpening pass makes the picture much crisper (before, even 100% was hard to see on large screens).
+- **Character lighting: new "Modern" choice:** smooth lighting plus a soft shine from the sun and a light rim around the racers, like modern Sonic games. "Smooth" alone stays close to the original look.
 
 ## v0.14.4 (2026-12-12)
 

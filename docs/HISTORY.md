@@ -3310,3 +3310,4 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
   02 and 09: RAMHASH equal with options off and on; captures for each option; user settings 3x + MSAA 4x: 222 pictures/s
   all off vs 141/s all on (about 2.6 ms) on the test PC; Picture page pictures at five scroll positions.
 - Not tested [uncertain]: hands-on play, split screen, Linux, weak GPUs; not ported to Switch/Android.
+- Later the same night (user report: Sharpen and Smooth lighting barely visible) [confirmed by captures]: AMD's RCAS caps its strength (edge energy 11.9 off, 21.3 at its max); now 50-100% adds a second RCAS pass (31.1 at 100%), chosen over two unsharp-mask variants in a Python comparison. Smooth (per pixel) changed only 3,000-5,000 pixels (faithful GX lighting); a new Modern mode adds sun shine and rim light on racers only, via a GX_XR_RACER tag around rr_anim_draw (per-vertex matrix detection found nothing: each part is drawn with one matrix).
