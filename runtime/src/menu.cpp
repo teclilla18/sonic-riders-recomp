@@ -622,7 +622,8 @@ void tab_display() {
     heading("Sharpen (AMD FSR 1)");
     slider("##sharp", &g_settings.sharpness, 0, 100, g_settings.sharpness ? "%d%%" : "Off",
            "Sharpens the final picture (FSR 1 RCAS). When the screen is bigger than the resolution above, FSR also "
-           "does the upscaling (EASU) instead of a plain stretch. Off = the picture as before.");
+           "does the upscaling (EASU) instead of a plain stretch. Up to 50% is AMD's own range; above 50% adds extra, "
+           "stronger sharpening. Off = the picture as before.");
 #endif
 #ifdef PIC_TEXFILTER
     heading("Distant textures");

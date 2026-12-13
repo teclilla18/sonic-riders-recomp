@@ -1335,8 +1335,8 @@ static void post_process(const GxUniforms* u3d) {
  * shown part of the EFB is copied upright into a texture; EASU scales it to the window's picture size when that
  * is bigger (a smaller window: a linear blit); RCAS sharpens it into the window. The HUD is part of the EFB, so
  * it is scaled and sharpened too. Returns 0 when off (the caller blits as before). */
-static GLuint g_fsr_prog[2], g_fsr_vao, g_fsr_tex[2], g_fsr_fbo[2];
-static int g_fsr_w[2], g_fsr_h[2];
+static GLuint g_fsr_prog[2], g_fsr_vao, g_fsr_tex[3], g_fsr_fbo[3];
+static int g_fsr_w[3], g_fsr_h[3];
 static GLint g_fsr_loc[2][3];
 
 static void fsr_target(int t, int w, int h) {
@@ -1364,8 +1364,8 @@ static int fsr_present(int sx, int sy, int sw, int sh, int dx, int dy, int dw, i
             g_fsr_loc[i][2] = p_glGetUniformLocation(g_fsr_prog[i], "u_sharp");
         }
         p_glGenVertexArrays(1, &g_fsr_vao);
-        glGenTextures(2, g_fsr_tex);
-        p_glGenFramebuffers(2, g_fsr_fbo);
+        glGenTextures(3, g_fsr_tex);
+        p_glGenFramebuffers(3, g_fsr_fbo);
         rt_log("[gl] FSR 1 (EASU + RCAS) on the presented picture");
     }
     glDisable(GL_SCISSOR_TEST);
@@ -1392,12 +1392,23 @@ static int fsr_present(int sx, int sy, int sw, int sh, int dx, int dy, int dw, i
         p_glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g_fsr_fbo[1]);
         p_glBlitFramebuffer(0, 0, sw, sh, 0, 0, dw, dh, GL_COLOR_BUFFER_BIT, GL_LINEAR);
     }
-    /* 3: sharpened into the window's picture (100% = AMD's strongest; each 50% less halves it) */
+    /* 3: sharpened into the window's picture. 50% = AMD's strongest RCAS (each 25% less halves it). Above 50% a
+     * second RCAS pass on the first one's result, up to 0.75 of AMD's strongest at 100% (one pass alone was hard to
+     * see on large screens; a second RCAS pass sharpened most with the fewest halos in a comparison of methods) */
+    int sp = g_settings.sharpness > 50 ? 50 : g_settings.sharpness;
     p_glUseProgram(g_fsr_prog[1]);
-    p_glUniform2i(g_fsr_loc[1][0], dx, dy);
     p_glUniform2i(g_fsr_loc[1][1], dw - 1, dh - 1);
-    p_glUniform1f(g_fsr_loc[1][2], exp2f(-(float)(100 - g_settings.sharpness) / 50.0f));
-    glBindTexture(GL_TEXTURE_2D, g_fsr_tex[1]);
+    p_glUniform1f(g_fsr_loc[1][2], exp2f(-(float)(50 - sp) / 25.0f));
+    if (g_settings.sharpness > 50) {
+        fsr_target(2, dw, dh);
+        p_glUniform2i(g_fsr_loc[1][0], 0, 0);
+        pp_pass_prog(g_fsr_prog[1], g_fsr_tex[1], g_fsr_fbo[2], dw, dh);
+        p_glUseProgram(g_fsr_prog[1]);
+        p_glUniform1f(g_fsr_loc[1][2], (float)(g_settings.sharpness - 50) / 50.0f * 0.75f);
+        glBindTexture(GL_TEXTURE_2D, g_fsr_tex[2]);
+    } else
+        glBindTexture(GL_TEXTURE_2D, g_fsr_tex[1]);
+    p_glUniform2i(g_fsr_loc[1][0], dx, dy);
     p_glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g_pres_fbo);
     glViewport(dx, dy, dw, dh);
     glDrawArrays(GL_TRIANGLES, 0, 3);
