@@ -489,4 +489,3 @@ extern "C" __declspec(dllexport) int rr_graphics(RrPicture* p, int submit) {
     failed = true;
     return 0;
 }
-
