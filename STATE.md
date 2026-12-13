@@ -1,4 +1,4 @@
-# State (2026-12-12, v0.14.4 released)
+# State (2026-12-13, v0.14.4 released)
 
 ## Latest release: v0.14.4 · Look Around (fix) (2026-12-12)
 
@@ -8,12 +8,14 @@
 - Tested: PC vs Linux (Steam Deck-style install in WSL, no system compiler): v0.14.3 reproduced the desync (page 80B1E000); v0.14.4 Sonic's and Shadow's Shoes all checks equal into the race (~4,000 frames). PC two copies with the user's files equal. User PC install updated (44 s rebuild). S23 both apps installed (readback equal; No-PC on-phone build not run yet, phone locked). NOT tested: OLED (asleep), a real Steam Deck, Sandbox, a race between real players.
 - Known: a player who deletes shadow-air-shoes.glb can still desync with Shadow's Shoes (draw-state difference); every zip has the file.
 
-## PC picture options branch (claude/visual-pack, not merged)
+## PC picture options branch (claude/visual-pack-taa-wip, unmerged)
 
-Twelve PC-only, draw-only picture options (Picture page, off by default): distant textures, contact shading, speed blur,
-sun rays / shadows / position, remaster light, distance haze, far blur, wet streets, neon night, lens. Tested on PC by
-scripted races (RAMHASH equal, captures, 141 vs 222 pictures/s all on vs off at 3x + MSAA 4x). Not played by the user
-yet; not on Switch/Android. Notes: docs/notes/remaster-look.md.
+- PC F1 > Picture offers native TAA, temporal upscaling, remaster lighting and night effects. Windows adds
+  optional DLSS, FSR 3.1, ray-traced sun shadows and contact shading. See [setup and tests](docs/notes/remaster-look.md).
+- Verified on RTX 3060 in offline AI races. Night City 3x vs DLSS with both ray effects and the lighting preset
+  matched all 8,420 RAM checks. Zoomed captures showed smoother edges with some loss of fine detail.
+- Next checks include hands-on play, split screen, online, interpolated frame rates, Linux and other GPUs.
+  No Switch or Android changes.
 
 ## Previous: v0.14.2 · Look Around (2026-12-11)
 

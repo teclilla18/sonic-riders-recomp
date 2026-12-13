@@ -22,6 +22,10 @@ to 8 KB). "PC" = desktop build only. Details: grep the variable in this file and
   -1 = unlimited; 30/60 are `framerate`/0). Log: `[gl] in-between pictures: target, measured /s, draws paired`.
 - `SR_SCALE=<1-4>` / `SR_MSAA=<1|2|4|8>` (PC): internal resolution and anti-aliasing for this run (settings
   `pc_scale` / `msaa`, F1 > Display); the log's `[gl] EFB` line shows what is in use.
+- `SR_TAA=<0-4>` (PC) selects off, native TAA, temporal upscale, DLSS or FSR 3.1, respectively.
+  See [Windows module setup and tests](remaster-look.md) for the last two modes.
+- `SR_TAALOG=1` logs motion pairing and geometry counts. `SR_MV_VIEW=1` shows motion as colour in the GL pass.
+- `SR_NO_VK=1` (Windows) disables the graphics module for fallback tests. `SR_VK_TEST=1` exercises the interop path with GL temporal AA. Unset the variables after testing.
 - `SR_SHARPNESS=<0-100>` (PC, Android): FSR 1 sharpening for this run (setting `sharpness`; above 0 also EASU upscaling
   when the window is bigger than the picture). Log line `[gl] FSR 1 (EASU + RCAS) on the presented picture` / `[vk] FSR 1 ...`.
 - `SR_BLOOM=<0-100>` / `SR_GRADE=<brightness>,<contrast>,<saturation>,<warmth>` (PC, Android; read in settings.c): bloom

@@ -1,8 +1,11 @@
 # Changelog
 
-## Unreleased (PC picture options, branch claude/visual-pack)
+## Unreleased (PC picture options, branch claude/visual-pack-taa-wip)
 
-- **New picture options on PC** (F1 > Picture, all off until you turn them on; they change only the picture, so online play is not affected):
+- **Temporal anti-aliasing** smooths edges in motion. Choose TAA at the current resolution or Temporal upscale to render fewer pixels in races.
+- **DLSS and FSR 3.1 upscaling** and **ray-traced sun shadows and contact shading** are available with the [optional Windows graphics module](docs/notes/remaster-look.md). The built-in temporal upscaler takes over if the selected upscaler is unavailable.
+- **Night City** has deeper teal shadows, wider pools of reflected light and brighter signs in the neon setting. Rain now falls downward and Far blur has a stronger effect on distant buildings.
+- **New picture options on PC** (F1 > Picture, off by default)
   - **Distant textures:** far track surfaces stay sharp and steady instead of shimmering.
   - **Contact shading:** soft shadows where things meet, under racers, along rails and walls.
   - **Speed blur:** the edges of the picture streak past at high speed and while boosting; your racer stays sharp.

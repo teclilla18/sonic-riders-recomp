@@ -1,10 +1,55 @@
-# Remaster look: PC picture options added 2026-12-12/13 (branch claude/visual-pack)
+# PC picture options and Night City
 
-Kind: Working note. Goal (user): the game should look like a modern HD remaster (reference: modern HDR remasters)
-and the night city track like a neon city at night. All options are **PC (render_gl.c) only, draw-only, off by
-default**, saved in settings.ini, on the Picture page. None changes game memory: every test compared RAMHASH with the
-option off and on (equal). Online is unaffected (picture only). Not ported to Switch (render_deko.c) or Android
-(render_vk.c) yet.
+Open `F1 > Picture`. These effects are opt-in. This branch (`claude/visual-pack-taa-wip`) is for PC.
+The optional Vulkan module runs on Windows. The ordinary OpenGL build needs no extra SDKs.
+The tests below cover scripted offline play.
+
+## Choosing anti-aliasing
+
+| Temporal anti-aliasing | `taa` | What changes in a race |
+|---|---|---|
+| Off | 0 | Each picture stands alone. |
+| TAA | 1 | Keep the selected resolution and MSAA. Use previous pictures to smooth edges in motion. |
+| Temporal upscale | 2 | Render fewer pixels and reconstruct the scene in OpenGL. At 1x this works like TAA. |
+| NVIDIA DLSS | 3 | Reconstruct with NVIDIA NGX on a compatible RTX GPU. |
+| AMD FSR 3.1 | 4 | Reconstruct with FidelityFX Super Resolution. This is upscaling only. |
+
+Above 1x the three upscalers replace MSAA during the race. They render at two thirds of the selected scale,
+rounded down to a whole number (1x for 2x, 2x for 3x or 4x). Try 3x first. The HUD is drawn at output scale.
+Sharpen is a separate final filter. Too much can make small signs shimmer.
+
+The renderer retains the previous race frame, matches draws and projects depth-writing surfaces into both
+pictures. It offsets the sampling point each frame and uses these motion vectors to look up the previous colour.
+The GL pass limits the contribution from old samples near changing edges. History restarts on mode and size
+changes. Temporal sampling needs paired frames and a single scene pass before the HUD. It preserves frame pacing.
+
+## Optional Windows graphics module
+
+1. Use an x64 Visual Studio developer shell with a Windows SDK, installed Vulkan loader, Vulkan headers
+   (including `vk_video`) and `glslc`. The tested headers came from Android NDK 27.3. Use the NGX SDK from
+   [Streamline](https://github.com/NVIDIAGameWorks/Streamline/tree/625db07d4bca5abc67d781c42af7e7fb0761f1b6/external/ngx-sdk) and
+   [FidelityFX SDK](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/tree/7539ae8b6568ad29ed78a753404351daf3b5cca7/Kits/FidelityFX).
+2. From the checkout, adjust the example paths and run the command below. It builds `rr_graphics.dll` in
+   `%LOCALAPPDATA%/RidersRebuilt/Graphics`. Rebuild it alongside changes to `host/pc_graphics.h`.
+3. Keep the official runtime DLLs outside the checkout in that same directory. For DLSS use the release
+   `nvngx_dlss.dll` from [NVIDIA](https://github.com/NVIDIA/DLSS). For FSR use AMD's matching Vulkan
+   `amd_fidelityfx_loader_vk.dll` and `amd_fidelityfx_upscaler_vk.dll`. Check their signatures before use.
+   Restart the game. Select a mode and check the Picture page status during a race.
+
+```powershell
+./tools/build_pc_graphics.ps1 -VulkanInclude C:/SDK/include -Ngx C:/SDK/Streamline/external/ngx-sdk -FidelityFX C:/SDK/FidelityFX-SDK/Kits/FidelityFX -Glslc C:/SDK/bin/glslc.exe
+```
+
+The module matches the GL device UUID to a Vulkan device and shares colour, depth, velocity and output
+textures through Win32 KMT memory handles. Win32 semaphores synchronise the APIs. If the module or requested
+upscaler fails, the renderer uses the built-in temporal pass. Hardware effects require Vulkan ray queries.
+
+Under **Hardware ray tracing**, Sun shadows (`rt_shadows`) and Contact shading (`rt_ao`) each range from 0
+to 100. The module builds acceleration structures from submitted depth-writing race triangles in eye space
+each frame. The compute shader traces towards the sun and samples six nearby directions for occlusion.
+It reduces darkening on bright signs. Try 42 and 55 respectively, with ordinary contact shading and sun
+shadows at zero to avoid applying both. For Night City try Neon night 90, Wet streets 72, Rain 38,
+Remaster 52, Haze 36, Far blur 12 and Bloom 52. Reduce wet streets if reflections cover track markings.
 
 ## Where it runs
 
@@ -25,16 +70,16 @@ Scale: Metal City backgrounds are ~200-300 units away, near 0.5, far 10,000; a r
 | Sun rays (`sun_rays`) | GPU Gems 3 light shafts from the frame's far light (the farthest light of lit 3D draws, > 1,000 units, eye space); off screen: from just past the edge in its direction. Every stage seen has its sun nearly overhead | `SR_SUNRAYS`, `SR_SUNLOG` |
 | Sun shadows (`sun_shadows`) | 24-step trace towards the sun through depth; only on-screen casters | `SR_SUNSHADOWS`, `SR_SHADOW_LEN`, `SR_SHADOW_VIEW` |
 | Sun position (`sun_pos` 0-3) | the renderer's copy of far lights tilted to 25 degrees above the horizon, camera-relative (ahead / right / behind); game memory untouched | `SR_SUNPOS` |
-| Remaster light (`remaster`) | revised after a study of modern games (`.local/srx-study/games-study.md`, local): local contrast (large-scale log brightness from the 1/4-size blur pulled 12% towards a pivot, detail x1.2), bounded inverse tonemap (only sRGB brightness above 0.6, by brightness, at most 5x), auto exposure, Gran Turismo (Uchimura) curve (toe c 1.33 for deeper darks; brightness-preserving mixed into per-channel by brightness), cool shadows / warm highlights, vibrance, less colour in the brightest tenth, triangular dither | `SR_REMASTER=light,haze,blur` |
+| Remaster light (`remaster`) | local contrast (large-scale log brightness from the 1/4-size blur pulled 12% towards a pivot, detail x1.2), bounded inverse tonemap (only sRGB brightness above 0.6, by brightness, at most 5x), auto exposure, Gran Turismo (Uchimura) curve (toe c 1.33 for deeper darks; brightness-preserving mixed into per-channel by brightness), cool shadows / warm highlights, vibrance, less colour in the brightest tenth, triangular dither | `SR_REMASTER=light,haze,blur` |
 | Auto exposure (`auto_exposure`) | eye adaptation: centre-weighted average of a small mip, eased (k 0.04) in a 1x1 ping-pong target; exposure (0.42 / avg)^1.6 clamped 0.45..1.15 (brights come down, darks barely up); needs remaster light | `SR_AUTOEXP` |
 | Distance haze (`haze`) | towards the average visible sky colour, 60% at most, scale 380 units | `SR_HAZE_VIEW` |
-| Far blur (`far_blur`) | picture blurred at 1/4 size mixed in from 90 to 600 units | |
+| Far blur (`far_blur`) | picture blurred at 1/4 size mixed in from 38 to 235 units | |
 | Wet streets (`wet`) | screen-space reflections on surfaces facing up (normal from depth vs the far light or eye up), 28+4 march steps, Fresnel, edge fade, half size; rays that find nothing use a blurred vertical mirror of the picture (environment fallback); hits blur more with distance | `SR_WET`, `SR_WET_VIEW` (1 reflection, 2 masks) |
-| Neon night (`neon`, `neon_all` = night group on every track) | coloured lights pass bloom at a lower threshold, bloom at least 35-75%, haze takes the lights' colour, teal shadows / warm highlights, horizontal light streaks; by default only where the visible sky is dark (sky by the racers' ambient light (each stage's own): <= 0.21 night, >= 0.25 day, eased ~4 s; night city 0.18-0.20, a dark forest track 0.17-0.19, day tracks 0.28-0.56) | `SR_NEON`, `SR_NEON_ALL` |
+| Neon night (`neon`, `neon_all` = night group on every track) | coloured lights pass bloom at a lower threshold, bloom floor of 75% times the square root of the strength, haze takes the lights' colour, teal shadows / warm highlights, horizontal light streaks; by default based on the brightest ambient light seen on racers (<= 0.21 night, >= 0.25 day, eased ~4 s; night city 0.18-0.20, a dark forest track 0.17-0.19, day tracks 0.28-0.56) | `SR_NEON`, `SR_NEON_ALL` |
 | Sharpen (`sharpness`, existing) | 0-50% AMD RCAS up to its strongest; 50-100% a second RCAS pass up to 0.75 (RCAS alone was hard to see) | `SR_SHARPNESS` |
 | Character lighting (`char_light` 0/1/2) | 1 Smooth = GX lighting per pixel (close to the original on most models); 2 Modern = Smooth + sun shine and rim light, only on racers (GX_XR_RACER tag set by rr_anim_draw .. rr_anim_draw_end) | `SR_CHARLIGHT` |
-| Ray-traced light bounce (`gi`) | screen-space ray tracing: 8 cosine rays x 10 growing steps (40 units) through depth, first hit's colour (mip 2), half size, depth-aware colour blur, added lit by the surface colour (cap +0.18). Real hardware ray tracing would need the scene rebuilt in Vulkan RT; not done | `SR_GI`, `SR_GI_RADIUS`, `SR_GI_VIEW` |
-| Rain (`rain`) | three layers of slanted streaks lit by the picture blurred at 1/4 size; night group | `SR_RAIN` |
+| Ray-traced light bounce (`gi`) | screen-space ray tracing: 8 cosine rays x 10 growing steps (40 units) through depth, first hit's colour (mip 2), half size, depth-aware colour blur, added lit by the surface colour (cap +0.18). Independent of the Vulkan shadow and contact passes | `SR_GI`, `SR_GI_RADIUS`, `SR_GI_VIEW` |
+| Rain (`rain`) | three layers of downward slanted streaks lit by the picture blurred at 1/4 size; night group | `SR_RAIN` |
 | Bloom (`bloom`, existing) | now four sizes (1/4 to 1/32 of native) with a soft knee (0.15) and firefly damping 1/(1+0.5 luma) | `SR_BLOOM` |
 | Lens (`lens`) | edge colour fringes, vignette, faint moving grain | `SR_LENS` |
 
@@ -42,10 +87,46 @@ Scale: Metal City backgrounds are ~200-300 units away, near 0.5, far 10,000; a r
 
 ## Known limits
 
-- Screen-space only: reflections, shadows and rays use what is on screen; nothing off screen reflects or casts.
+- Reflections, light bounce and the ordinary sun/contact effects are screen-space. The reflection fallback
+  can smear bright objects along the road. Hardware shadows and contact shading only see submitted geometry.
+  Cutouts that write depth can cast a solid shadow.
+- Fine details can soften or leave brief trails during fast motion. The new effects cannot add street detail
+  or change the track layout. The cost of rebuilding the ray tracing structures varies with the scene.
 - Sun position is camera-relative (the renderer does not know the game's world axes).
 - The tracks' painted-in light stays; only lit racers/boards/objects react to the sun.
-- Not seen: split screen, hands-on play, 4K cost on weak GPUs, Linux.
+- Still to check on this branch: hands-on play, split screen, online, high frame rate interpolation, Linux,
+  other graphics cards and 4K performance.
+
+## Comparing pictures
+
+Use the same race inputs, camera, pacing and output size, changing one setting at a time. Save numbered
+screenshots under each run's `build` directory and the `SR_RAMHASH` output in `error.txt`. With Pillow and
+NumPy installed, run the example below. Inspect the enlarged pairs in `build/picture-comparisons` (off left,
+on right). They stay local. Edge energy measures the mean absolute horizontal and vertical change in the average
+of RGB. A lower number can indicate either smoother edges or lost detail. Check signs, the rider and the HUD.
+
+```powershell
+py -3 tools/compare_pc_picture.py build/runs/off build/runs/on 5451 7001
+```
+
+Windows RTX 3060, scripted AI races, 1280 x 960 captures. RAMHASH matched throughout each shared range.
+
+| Pair | Shared steps | Observation |
+|---|---:|---|
+| Native TAA off/on | 7,040 | Frame 7001 edge energy fell from 2.33 to 2.02 in Night City and 3.18 to 2.49 in Metal City. |
+| Native 3x vs GL upscale, DLSS, FSR 3.1.6 | 7,168 | Night City frame 6201 measured 3.65 vs 2.46, 2.75 and 2.74 respectively. |
+| Sun shadows or contact shading alone at 100 | 7,040 | Mean absolute RGB change at frame 5451 was 8.90 and 8.66 respectively, on a 0–255 scale. |
+| Native 3x vs combined night settings, DLSS and both hardware effects | 8,420 | Frame 7601 measured 6.03 vs 5.61 with a mean absolute RGB change of 23.87. |
+
+Forcing GL with `SR_NO_VK=1` while DLSS was selected reproduced the built-in upscale capture.
+Separate runs covered MSAA 4x with native TAA and FSR with both hardware effects. With the 16:9 projection
+at 110% field of view the combined settings matched 8,420 steps. At frame 7601 edge energy fell from
+17.40 to 13.99 on the striped sign and rose from 7.04 to 9.41 around the rider and wet road.
+
+At 1920 x 1080 with the same 110% field of view, the preset changed full-frame edge energy from 5.17 to
+4.56 at frame 7601. In separate runs with both ray effects enabled, DLSS and FSR recreated their targets
+while switching from 3x to 2x, 4x and back to 3x. Each of these three runs matched 8,420 baseline RAM
+checks. To repeat the size changes set `SR_SCALEAT=5750:2,6550:4,7200:3` and inspect frames 6201, 7001 and 7601.
 
 ## Sources of ideas
 

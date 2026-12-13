@@ -47,7 +47,8 @@ functions or macros (line numbers drift). Sizes are approximate line counts.
 | Topic | File | Look for |
 |---|---|---|
 | PC + Android input (SDL pads, keyboard, triggers) | host/input_sdl.c (260) | `stick8`, `trigger`, `read_gamepad`, `input_pump` |
-| PC renderer (GL) | host/render_gl.c (1250) | `efb_config`/`rescale_copies` (resolution, MSAA), `post_process` (bloom, grading), `fsr_present` (FSR 1 EASU + RCAS at present; shaders in host/fsr1_gl.h, AMD MIT), `sync_fullscreen` (also the background-controller hint), `execute`; frame rate presets: `ip_round`, `ip_match` (in-between pictures), menu.cpp `pc_frame_rate`, launcher `fps_selector` |
+| PC temporal rendering | host/render_gl.c, host/pc_graphics.h, host/graphics/{pc_graphics.cpp,ray_query.inl,contact.comp} | Frame matching, GL history, optional Windows Vulkan interop, DLSS, FSR 3.1 and ray queries. See [build and tests](notes/remaster-look.md). |
+| PC renderer (GL) | host/render_gl.c | `efb_config`/`rescale_copies` (resolution, MSAA), `post_process` (bloom, grading), `fsr_present` (FSR 1 EASU + RCAS at present; shaders in host/fsr1_gl.h, AMD MIT), `sync_fullscreen` (also the background-controller hint), `execute`; frame rate presets: `ip_round`, `ip_match` (in-between pictures), menu.cpp `pc_frame_rate`, launcher `fps_selector` |
 | PC/Android platform glue | host/platform_host.c | |
 | Android renderer (Vulkan) | android/render_vk.c (1720) | `vk_setup`, `execute`, `spec_bits` (specialized shaders), `pipe_get`, `pcache_save`, `draw_overlay_and_touch`, `picture_rect`, `shot_request`, `pump`, `render_thread` |
 | Android shutdown / owned exit handlers | shutdown.c; android/render_vk.c | `rt_atexit`, `rt_exit`, `renderer_shutdown`, `prewarm_stop`; SDL audio close in host/audio_sdl.c |
