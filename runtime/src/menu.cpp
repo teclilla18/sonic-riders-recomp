@@ -642,6 +642,10 @@ void tab_display() {
     }
 #endif
 #ifdef PIC_AO
+    heading("Ray-traced light bounce");
+    slider("##gi", &g_settings.gi, 0, 100, g_settings.gi ? "%d%%" : "Off",
+           "Light bounces off what is on screen onto nearby surfaces: neon signs tint the walls, bright ground lights "
+           "the racers from below (screen-space ray tracing; works on any graphics card). Costs the most of these options.");
     heading("Contact shading (ambient occlusion)");
     slider("##ao", &g_settings.ao, 0, 100, g_settings.ao ? "%d%%" : "Off",
            "Soft shadows where things meet: under your racer, along rails and walls, in corners. Makes the 3D look less "
@@ -668,12 +672,15 @@ void tab_display() {
            "highlights. Best on night tracks.");
     {
         int all = !g_settings.neon_auto;
-        if (check("Neon night on every track##neonall", &all,
-                  "Off: only where the sky is dark (night tracks), judged from the sky you see. On: on every track.")) {
+        if (check("Night effects on every track##neonall", &all,
+                  "Neon night, wet streets and rain. Off: only where the sky is dark (night tracks), judged from the sky "
+                  "you see. On: on every track.")) {
             g_settings.neon_auto = !all;
             settings_apply();
         }
     }
+    slider("##rain", &g_settings.rain, 0, 100, g_settings.rain ? "Rain %d%%" : "Rain: off",
+           "Rain falling in front of the camera, lit by the lights behind it. Pairs well with wet streets.");
     slider("##lens", &g_settings.lens, 0, 100, g_settings.lens ? "Lens %d%%" : "Lens: off",
            "Camera touches: slightly darker corners, faint colour fringes at the edges, a light film grain.");
     heading("Sun position");

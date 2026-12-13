@@ -658,7 +658,18 @@ static const char k_post_comp[] =
     "in vec2 v_uv; out vec4 o;\n"
     "uniform sampler2D u_scene, u_b0, u_b1, u_ao, u_rays, u_sh, u_dep, u_dofb, u_sky; uniform float u_bloom, u_aos, u_sb, u_ray, u_shs;\n"
     "uniform vec4 u_grade; uniform vec4 u_dz; uniform vec4 u_rm; uniform sampler2D u_ssr; uniform float u_wet, u_neon;\n"
-    "uniform float u_lens, u_time;\n"  /* u_rm: remaster, haze, far blur, sky mip */
+    "uniform float u_lens, u_time, u_rain, u_gis; uniform sampler2D u_gi, u_stk;\n"
+    /* rain: thin slanted streaks in columns, each column with its own speed and phase; three layers (near ones larger
+     * and faster) */
+    "float rain_layer(vec2 uv, float cols, float speed, float len, float seed) {\n"
+    "  float x = uv.x * cols + uv.y * cols * 0.12;\n"
+    "  float col = floor(x);\n"
+    "  float h = fract(sin(col * 12.9898 + seed) * 43758.5453);\n"
+    "  if (h > 0.55) return 0.0;\n"
+    "  float y = fract(uv.y * (0.6 + h) + u_time * speed * (0.8 + 0.4 * h) + h * 7.0);\n"
+    "  float streak = smoothstep(0.0, len * 0.3, y) * (1.0 - smoothstep(len * 0.3, len, y));\n"
+    "  return streak * (1.0 - smoothstep(0.0, 0.12, abs(fract(x) - 0.5)));\n"
+    "}\n"  /* u_rm: remaster, haze, far blur, sky mip */
     "vec3 aces(vec3 x) { return clamp(x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }\n"
     "void main() {\n"
     "  vec4 s = textureLod(u_scene, v_uv, 0.0);\n"
@@ -691,6 +702,12 @@ static const char k_post_comp[] =
     "  vec3 b = clamp(u_bloom * (texture(u_b0, v_uv).rgb + texture(u_b1, v_uv).rgb), 0.0, 1.0);\n"
     "  vec3 c = u_aos > 1.5 ? vec3(texture(u_ao, v_uv).r) : s.rgb * mix(1.0, texture(u_ao, v_uv).r, u_aos);\n"
     "  if (u_shs > 1.5) c = vec3(texture(u_sh, v_uv).r); else if (u_shs > 0.0) c *= mix(1.0, texture(u_sh, v_uv).r, u_shs);\n"
+    /* ray-traced light bounce: the light arriving from nearby surfaces, tinted by this surface's colour (and a little
+     * of it on its own, so dark walls still pick up neon) */
+    "  if (u_gis > 0.0) {\n"
+    "    vec4 gl = texture(u_gi, v_uv);\n"
+    "    if (u_gis > 1.5) c = gl.rgb; else c += min(gl.rgb * (c * 0.8 + 0.05) * u_gis, vec3(0.18));\n"
+    "  }\n"
     /* wet streets: the surface a little darker (wet), the reflection added on top */
     "  if (u_wet > 0.0) {\n"
     "    vec4 rf = texture(u_ssr, v_uv);\n"
@@ -705,6 +722,7 @@ static const char k_post_comp[] =
     "    if (u_neon > 0.0) hz = mix(hz, texture(u_dofb, v_uv).rgb * 1.5 + vec3(0.02, 0.05, 0.07), u_neon);\n"
     "    c = mix(c, hz, u_rm.y * 0.6 * (1.0 - exp(-dist / 380.0)));\n"
     "  }\n"
+    "  if (u_neon > 0.0) b = clamp(b + texture(u_stk, v_uv).rgb * vec3(0.7, 0.85, 1.15) * 0.55 * u_neon, 0.0, 1.0);\n"
     "  c = 1.0 - (1.0 - c) * (1.0 - b);\n"
     "  if (u_ray > 0.0) c = 1.0 - (1.0 - c) * (1.0 - clamp(texture(u_rays, v_uv).rgb * u_ray, 0.0, 1.0));\n"
     /* remaster light: the picture to linear light, bright parts opened up into highlights (so lights and sky glow
@@ -732,6 +750,13 @@ static const char k_post_comp[] =
     "    float ml = dot(m, vec3(0.2126, 0.7152, 0.0722));\n"
     "    m = mix(vec3(ml), m, 1.2);\n"
     "    c = mix(c, m, u_neon);\n"
+    "  }\n"
+    /* rain (u_rain): lit by the light behind it (the picture blurred at 1/4 size), slightly cooler and darker overall */
+    "  if (u_rain > 0.0) {\n"
+    "    float r = rain_layer(v_uv, 90.0, 0.045, 0.22, 1.3) * 0.55 + rain_layer(v_uv, 55.0, 0.07, 0.3, 7.1) * 0.8\n"
+    "            + rain_layer(v_uv, 28.0, 0.11, 0.4, 3.7);\n"
+    "    vec3 lit = texture(u_dofb, v_uv).rgb * 1.8 + vec3(0.18, 0.2, 0.24);\n"
+    "    c = mix(c * vec3(0.94, 0.96, 1.0), lit, clamp(r * 0.3 * u_rain, 0.0, 0.6));\n"
     "  }\n"
     /* lens: soft vignette and a faint moving film grain */
     "  if (u_lens > 0.0) {\n"
@@ -908,28 +933,86 @@ static const char k_post_ssr[] =
     "  float fres = 0.25 + 0.75 * pow(1.0 - max(dot(-v, n), 0.0), 3.0);\n"
     "  o = vec4(textureLod(u_scene, hit, 1.0).rgb, ground * edge * fres);\n"
     "}\n";
+/* ---- ray-traced light bounce (PC only; setting gi) ----
+ * Screen-space ray-traced indirect light: from each surface point 8 rays in a cosine-weighted hemisphere around the
+ * normal (rotated per pixel), each marched 10 growing steps through the EFB depth up to u_rad units; the first hit's
+ * colour (picture mip 2) is the light arriving from that direction. rgb = the average, a = how many rays hit. Half
+ * size; then a depth-aware colour blur; the composite adds it lit by the surface's own colour. */
+static const char k_post_ssgi[] =
+    "in vec2 v_uv; out vec4 o; uniform sampler2D u_tex, u_scene; uniform vec4 u_pj; uniform vec4 u_dz; uniform vec2 u_size;\n"
+    "uniform vec2 u_fl; uniform float u_rad;\n"
+    "float dist(vec2 uv) { float d = textureLod(u_tex, uv, 0.0).r; return d >= 0.99999 ? 1e6 : abs(u_dz.z / ((d - u_dz.x) * u_dz.y + u_dz.w)); }\n"
+    "vec3 vpos(vec2 uv) { float l = dist(uv); vec2 n = (uv * 2.0 - 1.0) * u_fl;\n"
+    "  return vec3((n.x + u_pj.y) / u_pj.x * l, (n.y + u_pj.w) / u_pj.z * l, -l); }\n"
+    "vec2 proj(vec3 q) { return vec2(q.x / -q.z * u_pj.x - u_pj.y, q.y / -q.z * u_pj.z - u_pj.w) * u_fl * 0.5 + 0.5; }\n"
+    "void main() {\n"
+    "  if (textureLod(u_tex, v_uv, 0.0).r >= 0.99999) { o = vec4(0.0); return; }\n"
+    "  vec2 px = 1.0 / u_size;\n"
+    "  vec3 c = vpos(v_uv), l = vpos(v_uv - vec2(px.x, 0.0)), r = vpos(v_uv + vec2(px.x, 0.0));\n"
+    "  vec3 d = vpos(v_uv - vec2(0.0, px.y)), u = vpos(v_uv + vec2(0.0, px.y));\n"
+    "  vec3 dx = abs(r.z - c.z) < abs(c.z - l.z) ? r - c : c - l;\n"
+    "  vec3 dy = abs(u.z - c.z) < abs(c.z - d.z) ? u - c : c - d;\n"
+    "  vec3 n = normalize(cross(dx, dy));\n"
+    "  if (dot(n, -c) < 0.0) n = -n;\n"
+    "  vec3 t1 = normalize(abs(n.y) < 0.9 ? cross(n, vec3(0.0, 1.0, 0.0)) : cross(n, vec3(1.0, 0.0, 0.0))), t2 = cross(n, t1);\n"
+    "  float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));\n"
+    "  float j2 = fract(j * 7.31 + 0.37);\n"
+    "  vec3 acc = vec3(0.0); float hits = 0.0;\n"
+    "  for (int i = 0; i < 8; i++) {\n"
+    "    float a = 6.2831853 * (float(i) + j) / 8.0;\n"
+    "    float s = (float(i % 4) + j2) / 4.0, sr = sqrt(s);\n"
+    "    vec3 rd = normalize(t1 * cos(a) * sr + t2 * sin(a) * sr + n * sqrt(max(1.0 - s, 0.0)));\n"
+    "    float stp = u_rad / 18.0 * (0.7 + 0.6 * j2), t = stp;\n"
+    "    for (int k = 0; k < 10; k++) {\n"
+    "      vec3 q = c + n * 0.3 + rd * t;\n"
+    "      if (q.z > -0.5) break;\n"
+    "      vec2 sp = proj(q);\n"
+    "      if (any(lessThan(sp, vec2(0.0))) || any(greaterThan(sp, vec2(1.0)))) break;\n"
+    "      float sd = dist(sp);\n"
+    "      if (sd < -q.z && -q.z - sd < max(3.0, t * 0.6)) { acc += textureLod(u_scene, sp, 2.0).rgb; hits += 1.0; break; }\n"
+    "      t += stp; stp *= 1.25;\n"
+    "    }\n"
+    "  }\n"
+    "  o = vec4(acc / 8.0, hits / 8.0);\n"
+    "}\n";
+static const char k_post_cblur[] =  /* depth-aware 9-tap colour blur (rgba); u_tex = colour, u_dep = EFB depth */
+    "in vec2 v_uv; out vec4 o; uniform sampler2D u_tex, u_dep; uniform vec2 u_dir;\n"
+    "void main() {\n"
+    "  float z0 = texture(u_dep, v_uv).r, w = 0.0; vec4 s = vec4(0.0);\n"
+    "  for (int i = -4; i <= 4; i++) {\n"
+    "    vec2 q = v_uv + u_dir * float(i);\n"
+    "    float k = exp(-float(i * i) / 10.0) * exp(-abs(texture(u_dep, q).r - z0) * 4000.0);\n"
+    "    s += texture(u_tex, q) * k; w += k;\n"
+    "  }\n"
+    "  o = s / w;\n"
+    "}\n";
 static const char k_post_skyavg[] =  /* the sky's pixels (far depth) with their colour, others 0: its mips average it */
     "in vec2 v_uv; out vec4 o; uniform sampler2D u_tex, u_dep;\n"
     "void main() {\n"
     "  float sky = textureLod(u_dep, v_uv, 0.0).r >= 0.99999 ? 1.0 : 0.0;\n"
     "  o = vec4(textureLod(u_tex, v_uv, 1.0).rgb * sky, sky);\n"
     "}\n";
-enum { PP_BRIGHT, PP_BLUR, PP_COMP, PP_AO, PP_AOBLUR, PP_RAYMASK, PP_RAYS, PP_SHADOW, PP_SKYAVG, PP_SSR, PP_N };
-static GLuint g_dof_tex[2], g_dof_fbo[2], g_sky_tex, g_sky_fbo, g_ssr_tex, g_ssr_fbo;
+enum { PP_BRIGHT, PP_BLUR, PP_COMP, PP_AO, PP_AOBLUR, PP_RAYMASK, PP_RAYS, PP_SHADOW, PP_SKYAVG, PP_SSR, PP_SSGI, PP_CBLUR, PP_N };
+static GLuint g_dof_tex[2], g_dof_fbo[2], g_sky_tex, g_sky_fbo, g_ssr_tex, g_ssr_fbo, g_gi_tex[2], g_gi_fbo[2];
 
 static GLuint g_sh_tex[2], g_sh_fbo[2];
 static GLuint g_pp_prog[PP_N], g_pp_vao, g_scene_tex, g_scene_fbo, g_bl_tex[4], g_bl_fbo[4], g_ao_tex[2], g_ao_fbo[2];
-static GLuint g_ray_tex[2], g_ray_fbo[2];
+static GLuint g_ray_tex[2], g_ray_fbo[2], g_stk_tex[2], g_stk_fbo[2];
 static int g_post_has_sun;
+static float g_post_amb;
 static float g_post_sun[4];
 static int g_scene_w, g_scene_h, g_bl_w[2], g_bl_h[2], g_ao_w, g_ao_h;
 
+/* the night effects (neon night, wet streets, rain) follow the dark-sky test unless "on every track" is chosen */
+static int night_needed(void) {
+    return g_settings.neon_auto && (g_settings.neon > 0 || g_settings.wet > 0 || g_settings.rain > 0);
+}
 static float g_post_sb;  /* this frame's speed blur amount (GxFrame speed_blur) */
 
 static int post_wanted(void) {
     return g_settings.bloom > 0 || g_settings.ao > 0 || g_settings.speed_blur > 0 || g_settings.sun_rays > 0 ||
            g_settings.sun_shadows > 0 || g_settings.remaster > 0 || g_settings.haze > 0 || g_settings.far_blur > 0 ||
-           g_settings.wet > 0 || g_settings.neon > 0 || g_settings.lens > 0 || g_settings.grade_bright != 0 || g_settings.grade_contrast != 100 ||
+           g_settings.wet > 0 || g_settings.neon > 0 || g_settings.lens > 0 || g_settings.rain > 0 || g_settings.gi > 0 || g_settings.grade_bright != 0 || g_settings.grade_contrast != 100 ||
            g_settings.grade_sat != 100 || g_settings.grade_warm != 0;
 }
 
@@ -1092,7 +1175,8 @@ static void post_process(const GxUniforms* u3d) {
     int w = efb_w(g_efb_k), h = EFB_H;
     if (!g_pp_vao) {
         static const char* const fs[PP_N] = {k_post_bright, k_post_blur, k_post_comp, k_post_ao, k_post_aoblur,
-                                             k_post_raymask, k_post_rays, k_post_shadow, k_post_skyavg, k_post_ssr};
+                                             k_post_raymask, k_post_rays, k_post_shadow, k_post_skyavg, k_post_ssr,
+                                             k_post_ssgi, k_post_cblur};
         for (int i = 0; i < PP_N; i++) {
             g_pp_prog[i] = p_glCreateProgram();
             p_glAttachShader(g_pp_prog[i], compile(GL_VERTEX_SHADER, k_post_vert));
@@ -1117,6 +1201,10 @@ static void post_process(const GxUniforms* u3d) {
         p_glUniform1i(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_rays"), 4);
         glGenTextures(2, g_ray_tex);
         p_glGenFramebuffers(2, g_ray_fbo);
+        glGenTextures(2, g_stk_tex);
+        p_glGenFramebuffers(2, g_stk_fbo);
+        p_glUseProgram(g_pp_prog[PP_COMP]);
+        p_glUniform1i(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_stk"), 11);
         glGenTextures(2, g_sh_tex);
         p_glGenFramebuffers(2, g_sh_fbo);
         p_glUseProgram(g_pp_prog[PP_COMP]);
@@ -1132,6 +1220,14 @@ static void post_process(const GxUniforms* u3d) {
         p_glGenFramebuffers(1, &g_sky_fbo);
         glGenTextures(1, &g_ssr_tex);
         p_glGenFramebuffers(1, &g_ssr_fbo);
+        glGenTextures(2, g_gi_tex);
+        p_glGenFramebuffers(2, g_gi_fbo);
+        p_glUseProgram(g_pp_prog[PP_SSGI]);
+        p_glUniform1i(p_glGetUniformLocation(g_pp_prog[PP_SSGI], "u_scene"), 1);
+        p_glUseProgram(g_pp_prog[PP_CBLUR]);
+        p_glUniform1i(p_glGetUniformLocation(g_pp_prog[PP_CBLUR], "u_dep"), 1);
+        p_glUseProgram(g_pp_prog[PP_COMP]);
+        p_glUniform1i(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_gi"), 10);
         p_glUseProgram(g_pp_prog[PP_SSR]);
         p_glUniform1i(p_glGetUniformLocation(g_pp_prog[PP_SSR], "u_scene"), 1);
         p_glUseProgram(g_pp_prog[PP_COMP]);
@@ -1153,9 +1249,11 @@ static void post_process(const GxUniforms* u3d) {
             pp_target(g_bl_tex[2 * l + 1], g_bl_fbo[2 * l + 1], g_bl_w[l], g_bl_h[l], 0);
         }
         for (int k = 0; k < 2; k++) pp_target(g_dof_tex[k], g_dof_fbo[k], g_bl_w[0], g_bl_h[0], 0);
+        for (int k = 0; k < 2; k++) pp_target(g_stk_tex[k], g_stk_fbo[k], g_bl_w[0], g_bl_h[0], 0);
         g_ao_w = w / 2, g_ao_h = h / 2;
         pp_target(g_sky_tex, g_sky_fbo, g_ao_w, g_ao_h, 1);
         pp_target(g_ssr_tex, g_ssr_fbo, g_ao_w, g_ao_h, 0);
+        for (int k = 0; k < 2; k++) pp_target(g_gi_tex[k], g_gi_fbo[k], g_ao_w, g_ao_h, 0);
         for (int k = 0; k < 2; k++) {
             pp_target(g_ray_tex[k], g_ray_fbo[k], g_ao_w, g_ao_h, 0);
             pp_target(g_sh_tex[k], g_sh_fbo[k], g_ao_w, g_ao_h, 0);
@@ -1180,7 +1278,19 @@ static void post_process(const GxUniforms* u3d) {
      * night, above 0.28 = day (measured: the night city 0.17-0.21; Sand Ruins 0.35; Metal City 0.38-0.56); eased;
      * while no sky is in view (tunnels) the last value stays. */
     static float night = 0.0f;
-    static unsigned night_tick;
+    /* night test (dark tracks only): the stage's ambient light on lit draws (GxFrame.ambient), eased; frames
+     * without lit draws keep the last value. Racers' ambient measured on nine tracks: night city 0.18-0.20, a dark
+     * forest track 0.17-0.19, every day track 0.28-0.56 (Sand Ruins dips to 0.20 briefly). <= 0.21 night, >= 0.25 day,
+     * eased over ~4 s. (A sky-brightness test was fooled by bright tunnel ends.) */
+    if (night_needed() && g_post_amb > 0.0f) {
+        float t = g_post_amb <= 0.21f ? 1.0f : g_post_amb >= 0.25f ? 0.0f : (0.25f - g_post_amb) / 0.04f;
+        night += (t - night) * 0.008f;
+        static int logged = -1;
+        if (logged != (int)(t * 10) || (getenv("SR_NIGHTLOG") && (g_presented % 240u) == 0)) {
+            logged = (int)(t * 10);
+            rt_log("[neon] ambient %.3f: night %.1f, eased %.2f", g_post_amb, t, night);
+        }
+    }
     float neon = g_in_race ? (float)g_settings.neon / 100.0f : 0.0f;
     if (neon > 0.0f && g_settings.neon_auto) neon *= night;
     float bloom = g_in_race ? (float)g_settings.bloom / 100.0f : 0.0f;  /* character select went almost white */
@@ -1201,6 +1311,11 @@ static void post_process(const GxUniforms* u3d) {
                 pp_pass(PP_BLUR, t[1], fb[0], g_bl_w[l], g_bl_h[l], 0, 1.0f / (float)g_bl_h[l]);
             }
         }
+        if (neon > 0.0f) {  /* neon night: horizontal light streaks, the bright parts smeared sideways in growing steps */
+            pp_pass(PP_BLUR, g_bl_tex[0], g_stk_fbo[0], g_bl_w[0], g_bl_h[0], 2.0f / (float)g_bl_w[0], 0);
+            pp_pass(PP_BLUR, g_stk_tex[0], g_stk_fbo[1], g_bl_w[0], g_bl_h[0], 5.0f / (float)g_bl_w[0], 0);
+            pp_pass(PP_BLUR, g_stk_tex[1], g_stk_fbo[0], g_bl_w[0], g_bl_h[0], 11.0f / (float)g_bl_w[0], 0);
+        }
     }
     float aos = (float)g_settings.ao / 100.0f;
     if (aos > 0.0f && u3d) {
@@ -1208,10 +1323,16 @@ static void post_process(const GxUniforms* u3d) {
         if (getenv("SR_AO_VIEW")) aos = 2.0f;  /* testing: the shading alone, in grey */
     }
     else aos = 0.0f;
+    if (u3d && g_in_race && getenv("SR_NIGHTLOG")) {  /* testing: what each stage's own fog and light colours are */
+        static unsigned n;
+        if (n++ % 240 == 0)
+            rt_log("[stage] fog %06X (mode %u), ambient0 %08X ambient1 %08X material0 %08X, chan %08X", u3d->bp[0xF2] & 0xFFFFFFu,
+                   (u3d->bp[0xF1] >> 21) & 7u, u3d->xfr[0x0A], u3d->xfr[0x0B], u3d->xfr[0x0C], u3d->xfr[0x0E]);
+    }
     /* remaster look: soft far background and distance haze (races; they need the depth) */
     float rem = (float)g_settings.remaster / 100.0f, haze = 0.0f, dofs = 0.0f, skymip = 0.0f;
     float dz[4] = {0, 1, 1, 0};
-    if (g_in_race && u3d && (g_settings.haze > 0 || g_settings.far_blur > 0 || (g_settings.neon > 0 && g_settings.neon_auto))) {
+    if (g_in_race && u3d && (g_settings.haze > 0 || g_settings.far_blur > 0 || g_settings.rain > 0 || (night_needed()))) {
         float P4 = f32(u3d->xfr[0x24]), P5 = f32(u3d->xfr[0x25]), zs = f32(u3d->xfr[0x1C]), zo = f32(u3d->xfr[0x1F]);
         if (zs != 0.0f) {
             dz[0] = zo / 16777215.0f, dz[1] = 16777215.0f / zs, dz[2] = P5, dz[3] = P4;
@@ -1224,13 +1345,13 @@ static void post_process(const GxUniforms* u3d) {
             }
             glBindTexture(GL_TEXTURE_2D, g_scene_tex);
             p_glGenerateMipmap(GL_TEXTURE_2D);
-            if (dofs > 0.0f || neon > 0.0f) {  /* the picture at 1/4 of native size, blurred twice (far blur; neon haze) */
+            if (dofs > 0.0f || neon > 0.0f || g_settings.rain > 0) {  /* 1/4 size, blurred twice (far blur, neon haze, rain) */
                 for (int k = 0; k < 2; k++) {
                     pp_pass(PP_BLUR, k ? g_dof_tex[0] : g_scene_tex, g_dof_fbo[1], g_bl_w[0], g_bl_h[0], 1.0f / (float)g_bl_w[0], 0);
                     pp_pass(PP_BLUR, g_dof_tex[1], g_dof_fbo[0], g_bl_w[0], g_bl_h[0], 0, 1.0f / (float)g_bl_h[0]);
                 }
             }
-            if (haze > 0.0f || (g_settings.neon > 0 && g_settings.neon_auto)) {
+            if (haze > 0.0f) {
                 p_glActiveTexture(GL_TEXTURE1);
                 glBindTexture(GL_TEXTURE_2D, g_efb_depth);
                 p_glActiveTexture(GL_TEXTURE0);
@@ -1238,22 +1359,11 @@ static void post_process(const GxUniforms* u3d) {
                 glBindTexture(GL_TEXTURE_2D, g_sky_tex);
                 p_glGenerateMipmap(GL_TEXTURE_2D);
                 skymip = floorf(log2f((float)(g_ao_w > g_ao_h ? g_ao_w : g_ao_h)));
-                if (g_settings.neon > 0 && g_settings.neon_auto && night_tick++ % 15 == 0) {
-                    float px[4] = {0, 0, 0, 0};
-                    glGetTexImage(GL_TEXTURE_2D, (GLint)skymip, GL_RGBA, GL_FLOAT, px);
-                    if (px[3] > 0.01f) {
-                        float L = (0.2126f * px[0] + 0.7152f * px[1] + 0.0722f * px[2]) / px[3];
-                        float t = L <= 0.22f ? 1.0f : L >= 0.28f ? 0.0f : (0.28f - L) / 0.06f;
-                        night += (t - night) * 0.35f;
-                        static int logged = -1;
-                        if (logged != (int)(t * 10)) { logged = (int)(t * 10); rt_log("[neon] sky luminance %.3f: night %.1f", L, t); }
-                    }
-                }
             }
         }
     }
     float wet = 0.0f;
-    if (g_settings.wet > 0 && g_in_race && u3d) {
+    if (g_settings.wet > 0 && g_in_race && u3d && (!g_settings.neon_auto || night > 0.02f)) {
         float P0 = f32(u3d->xfr[0x20]), P1 = f32(u3d->xfr[0x21]), P2 = f32(u3d->xfr[0x22]), P3 = f32(u3d->xfr[0x23]);
         float P4 = f32(u3d->xfr[0x24]), P5 = f32(u3d->xfr[0x25]), zs = f32(u3d->xfr[0x1C]), zo = f32(u3d->xfr[0x1F]);
         float xs = f32(u3d->xfr[0x1A]), ys = f32(u3d->xfr[0x1B]);
@@ -1281,8 +1391,50 @@ static void post_process(const GxUniforms* u3d) {
             glBindTexture(GL_TEXTURE_2D, g_scene_tex);
             p_glActiveTexture(GL_TEXTURE0);
             pp_pass_prog(pr, g_efb_depth, g_ssr_fbo, g_ao_w, g_ao_h);
-            wet = (float)g_settings.wet / 100.0f;
+            wet = (float)g_settings.wet / 100.0f * (g_settings.neon_auto ? night : 1.0f);
             if (getenv("SR_WET_VIEW")) wet = 2.0f;
+        }
+    }
+    float gi = 0.0f;
+    if (g_settings.gi > 0 && g_in_race && u3d) {
+        float P0 = f32(u3d->xfr[0x20]), P1 = f32(u3d->xfr[0x21]), P2 = f32(u3d->xfr[0x22]), P3 = f32(u3d->xfr[0x23]);
+        float P4 = f32(u3d->xfr[0x24]), P5 = f32(u3d->xfr[0x25]), zs = f32(u3d->xfr[0x1C]), zo = f32(u3d->xfr[0x1F]);
+        float xs = f32(u3d->xfr[0x1A]), ys = f32(u3d->xfr[0x1B]);
+        if (zs != 0.0f && P0 != 0.0f && P2 != 0.0f) {
+            if (g_samples > 1) {
+                p_glBindFramebuffer(GL_READ_FRAMEBUFFER, g_ms_fbo);
+                p_glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g_fbo);
+                p_glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+            }
+            glBindTexture(GL_TEXTURE_2D, g_scene_tex);
+            p_glGenerateMipmap(GL_TEXTURE_2D);
+            static float rad = -1.0f;
+            if (rad < 0.0f) rad = getenv("SR_GI_RADIUS") ? (float)atof(getenv("SR_GI_RADIUS")) : 40.0f;
+            GLuint pr = g_pp_prog[PP_SSGI];
+            p_glUseProgram(pr);
+            p_glUniform4f(p_glGetUniformLocation(pr, "u_pj"), P0, P1, P2, P3);
+            p_glUniform4f(p_glGetUniformLocation(pr, "u_dz"), zo / 16777215.0f, 16777215.0f / zs, P5, P4);
+            p_glUniform2f(p_glGetUniformLocation(pr, "u_size"), (float)w, (float)h);
+            p_glUniform2f(p_glGetUniformLocation(pr, "u_fl"), xs < 0 ? -1.0f : 1.0f, ys < 0 ? -1.0f : 1.0f);
+            p_glUniform1f(p_glGetUniformLocation(pr, "u_rad"), rad);
+            p_glActiveTexture(GL_TEXTURE1);
+            glBindTexture(GL_TEXTURE_2D, g_scene_tex);
+            p_glActiveTexture(GL_TEXTURE0);
+            pp_pass_prog(pr, g_efb_depth, g_gi_fbo[0], g_ao_w, g_ao_h);
+            p_glActiveTexture(GL_TEXTURE1);
+            glBindTexture(GL_TEXTURE_2D, g_efb_depth);
+            p_glActiveTexture(GL_TEXTURE0);
+            pr = g_pp_prog[PP_CBLUR];
+            for (int k = 0; k < 2; k++) {
+                p_glUseProgram(pr);
+                p_glUniform2f(p_glGetUniformLocation(pr, "u_dir"), 1.0f / (float)g_ao_w, 0.0f);
+                pp_pass_prog(pr, g_gi_tex[0], g_gi_fbo[1], g_ao_w, g_ao_h);
+                p_glUseProgram(pr);
+                p_glUniform2f(p_glGetUniformLocation(pr, "u_dir"), 0.0f, 1.0f / (float)g_ao_h);
+                pp_pass_prog(pr, g_gi_tex[1], g_gi_fbo[0], g_ao_w, g_ao_h);
+            }
+            gi = (float)g_settings.gi / 100.0f;
+            if (getenv("SR_GI_VIEW")) gi = 2.0f;
         }
     }
     float rays = g_settings.sun_rays > 0 && g_in_race ? rays_pass(u3d, w, h) : 0.0f;
@@ -1291,9 +1443,12 @@ static void post_process(const GxUniforms* u3d) {
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_ray"), rays);
     p_glUniform4f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_rm"), rem, haze, dofs, skymip);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_wet"), wet);
+    p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_gis"), gi);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_neon"), neon);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_lens"), g_in_race ? (float)g_settings.lens / 100.0f : 0.0f);
-    p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_time"), (float)(g_presented % 1000u));
+    p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_rain"),
+                  g_in_race && dz[1] != 1.0f ? (float)g_settings.rain / 100.0f * (g_settings.neon_auto ? night : 1.0f) : 0.0f);
+    p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_time"), (float)(g_presented % 100000u));
     p_glUniform4f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_dz"), dz[0], dz[1], dz[2], dz[3]);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_shs"), shs);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_aos"), aos);
@@ -1320,6 +1475,10 @@ static void post_process(const GxUniforms* u3d) {
     glBindTexture(GL_TEXTURE_2D, g_sky_tex);
     p_glActiveTexture(GL_TEXTURE9);
     glBindTexture(GL_TEXTURE_2D, g_ssr_tex);
+    p_glActiveTexture(GL_TEXTURE10);
+    glBindTexture(GL_TEXTURE_2D, g_gi_tex[0]);
+    p_glActiveTexture(GL_TEXTURE11);
+    glBindTexture(GL_TEXTURE_2D, g_stk_tex[0]);
     p_glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, g_scene_tex);
     p_glBindFramebuffer(GL_FRAMEBUFFER, DRAW_FBO);
@@ -1640,6 +1799,7 @@ static void execute(GxFrame* f) {
     g_in_race = f->in_race;
     g_post_sb = f->speed_blur;
     g_post_has_sun = f->has_sun;
+    g_post_amb = f->ambient;
     memcpy(g_post_sun, f->sun, sizeof g_post_sun);
     {   /* SR_SCALE_AT=<frame>:<scale>[:<msaa>]: change them at that presented frame, as the F1 menu does (tests) */
         static int at = -1, sc, ms;

@@ -150,6 +150,7 @@ static GxFrame* frame(void) {
         { uint64_t d = rt_ticks() - t; g_wait_ticks += d; g_wait_total += d; }
         g_frame->ncmds = g_frame->nverts = g_frame->nunis = g_frame->nretired = g_frame->nxchunks = g_frame->nxtabs = 0;
         g_frame->has_sun = 0;
+        g_frame->ambient = 0.0f;
         g_frame->nidx = 0;
         /* the wide screen modes (gx_render.h GX_XR_WIDE_K): one factor for the whole frame */
         float k = settings_wide_k();
@@ -1217,7 +1218,14 @@ static void draw_impl(int prim, int vat, uint32_t count, const uint8_t* vertices
         if ((order & 0x78u) == 0x40u && texture && texture->shadow_atlas)
             shadow_palette_uvs(f, o, k, &fplan, vertices, vertex_size, &next_vertex);
     }
-    if ((g_settings.sun_rays > 0 || g_settings.sun_shadows > 0 || g_settings.wet > 0) && g_gx.xf_reg[0x26] == 0) {
+    if ((g_settings.sun_rays > 0 || g_settings.sun_shadows > 0 || g_settings.wet > 0 || g_settings.neon > 0 ||
+         g_settings.rain > 0) && g_gx.xf_reg[0x26] == 0) {
+        /* the night test: the ambient light of the racers' lit draws is each stage's own (render_gl.c night test) */
+        uint32_t cc0 = g_gx.xf_reg[0x0E], amb = g_gx.xf_reg[0x0A];
+        if ((cc0 & 2u) && (amb & 0xFFFFFF00u) && g_gx.xf_reg[GX_XR_RACER]) {  /* racers only (cars/signs vary) */
+            float a = (0.2126f * (float)(amb >> 24) + 0.7152f * (float)((amb >> 16) & 255) + 0.0722f * (float)((amb >> 8) & 255)) / 255.0f;
+            if (a > f->ambient) f->ambient = a;
+        }
         /* PC sun rays: the sun is the farthest light of the frame's lit 3D draws (GX lights are in eye space; a
          * directional light is a point light placed far out; Metal City's is about 9,300 units up) */
         uint32_t cc = g_gx.xf_reg[0x0E];
