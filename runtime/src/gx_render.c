@@ -274,6 +274,29 @@ static void note_split_view(void) {
     }
 }
 
+/* Sun position (PC picture option, setting sun_pos): the game's sun is a light placed far out (Metal City: about
+ * 9,300 units overhead, in eye space). Without the game's world axes this tilts it relative to the camera, from the
+ * original towards a low sun 25 degrees above the horizon: ahead (into the sun, like an evening run), to the right,
+ * or behind. Only the copy the renderer draws with changes (lit racers, boards and objects, and the sun shadows and
+ * rays follow); the track's painted-in light stays, and game memory is never touched. */
+static void sun_tilt(float* p) {
+    int mode = g_settings.sun_pos;
+    float l2 = p[0] * p[0] + p[1] * p[1] + p[2] * p[2];
+    if (mode <= 0 || !(l2 > 1e6f) || l2 > 1e38f) return;
+    float l = sqrtf(l2), u[3] = {p[0] / l, p[1] / l, p[2] / l};
+    float fw[3] = {0.0f, 0.0f, -1.0f}, d = -u[2];  /* the camera looks down -z */
+    float f[3] = {fw[0] - u[0] * d, fw[1] - u[1] * d, fw[2] - u[2] * d};
+    float fl = sqrtf(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]);
+    if (fl < 1e-3f) return;
+    f[0] /= fl, f[1] /= fl, f[2] /= fl;
+    float r[3] = {u[1] * f[2] - u[2] * f[1], u[2] * f[0] - u[0] * f[2], u[0] * f[1] - u[1] * f[0]};
+    const float* h = mode == 1 ? f : mode == 2 ? r : NULL;
+    float hb[3] = {-f[0], -f[1], -f[2]};
+    if (!h) h = hb;
+    const float se = 0.4226f, ce = 0.9063f;  /* 25 degrees */
+    for (int k = 0; k < 3; k++) p[k] = (u[k] * se + h[k] * ce) * l;
+}
+
 /* a state snapshot: copies of the XF memory chunks changed since the last one, a new chunk table
  * when any did, and a new register block only when a BP or XF register was written and differs.
  * A STATE command is pushed only when either changed. */
@@ -285,6 +308,13 @@ static void push_state(void) {
         if (!(dirty & (1u << i))) continue;
         f->xchunks = grow(f->xchunks, &f->cap_xchunks, (f->nxchunks + 1) * GX_XFM_CHUNK, sizeof(uint32_t));
         memcpy(f->xchunks + (size_t)f->nxchunks * GX_XFM_CHUNK, g_gx.xf_mem + i * GX_XFM_CHUNK, GX_XFM_CHUNK * 4);
+        if (g_settings.sun_pos > 0)  /* lights 0-7 (0x600-0x67F) in this chunk: the far ones tilted */
+            for (uint32_t a = 0x600; a < 0x680; a += 16) {
+                uint32_t pa = a + 10;
+                if (pa / GX_XFM_CHUNK != (uint32_t)i || (pa + 2) / GX_XFM_CHUNK != (uint32_t)i) continue;
+                float* p = (float*)(f->xchunks + (size_t)f->nxchunks * GX_XFM_CHUNK + pa % GX_XFM_CHUNK);
+                sun_tilt(p);
+            }
         xtab[i] = f->nxchunks++;
     }
     g_gx.xfm_dirty = 0;
@@ -1187,7 +1217,7 @@ static void draw_impl(int prim, int vat, uint32_t count, const uint8_t* vertices
         if ((order & 0x78u) == 0x40u && texture && texture->shadow_atlas)
             shadow_palette_uvs(f, o, k, &fplan, vertices, vertex_size, &next_vertex);
     }
-    if ((g_settings.sun_rays > 0 || g_settings.sun_shadows > 0) && g_gx.xf_reg[0x26] == 0) {
+    if ((g_settings.sun_rays > 0 || g_settings.sun_shadows > 0) && g_gx.xf_reg[0x26] == 0) {  /* (sun_tilt: below) */
         /* PC sun rays: the sun is the farthest light of the frame's lit 3D draws (GX lights are in eye space; a
          * directional light is a point light placed far out; Metal City's is about 9,300 units up) */
         uint32_t cc = g_gx.xf_reg[0x0E];
@@ -1196,6 +1226,7 @@ static void draw_impl(int prim, int vat, uint32_t count, const uint8_t* vertices
             if (!(mask & (1u << i))) continue;
             float p[3];
             memcpy(p, &g_gx.xf_mem[0x600 + i * 16 + 10], sizeof p);
+            sun_tilt(p);
             float l2 = p[0] * p[0] + p[1] * p[1] + p[2] * p[2];
             if (!(l2 > 1e6f) || l2 > 1e38f || (f->has_sun && l2 <= f->sun_l2)) continue;
             f->sun_l2 = l2;

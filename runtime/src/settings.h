@@ -71,6 +71,8 @@ typedef struct Settings {
     int speed_blur;     /* PC: speed motion blur strength in percent, 0 (off)..100 (render_gl.c post_process) */
     int sun_rays;       /* PC: sun rays strength in percent, 0 (off)..100 (render_gl.c rays_pass) */
     int sun_shadows;    /* PC: screen-space sun shadows strength in percent, 0 (off)..100 (render_gl.c shadow_pass) */
+    int sun_pos;        /* PC: where the sun lights from: 0 = the game's, 1 = low ahead, 2 = low right, 3 = low behind
+                         * (gx_render.c sun_tilt; picture only) */
 } Settings;
 
 enum { FR_60, FR_AUTO, FR_30, FR_MODES };

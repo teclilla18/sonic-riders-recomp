@@ -653,6 +653,22 @@ void tab_display() {
            "the road ahead and the HUD stay sharp. Off in split screen.");
 #endif
 #ifdef PIC_AO
+    heading("Sun position");
+    {
+        struct Pos { const char* name; int v; const char* tip; };
+        static const Pos pos[] = {
+            {"Original##sunpos", 0, "The game's own sun (high overhead on most tracks)."},
+            {"Low, ahead##sunpos", 1, "A low evening sun in front of you: long shadows towards you, strong sun rays."},
+            {"Low, to the side##sunpos", 2, "A low sun from the right: long shadows across the track."},
+            {"Low, behind##sunpos", 3, "A low sun behind you: racers lit from the back camera side, shadows ahead."},
+        };
+        for (const Pos& ps : pos)
+            if (radio(ps.name, g_settings.sun_pos == ps.v, ps.tip)) {
+                g_settings.sun_pos = ps.v;
+                settings_apply();
+            }
+        note("Lights the racers, boards and objects that the game lights live; light painted into the track stays.");
+    }
     heading("Sun shadows");
     slider("##sunshadows", &g_settings.sun_shadows, 0, 100, g_settings.sun_shadows ? "%d%%" : "Off",
            "Shadows cast in the sun's direction by what is on screen: your racer onto the track, rails, signs, bridges.");
