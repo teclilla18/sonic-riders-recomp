@@ -662,6 +662,9 @@ void tab_display() {
            "The far background is softly out of focus, like a camera; the track near you stays sharp.");
     slider("##wet", &g_settings.wet, 0, 100, g_settings.wet ? "Wet streets %d%%" : "Wet streets: off",
            "The road shines like after rain: lights, signs and racers reflect in it (what is on screen).");
+    slider("##neon", &g_settings.neon, 0, 100, g_settings.neon ? "Neon night %d%%" : "Neon night: off",
+           "City-at-night mood: coloured signs and lights glow, the haze takes their colour, teal shadows and warm "
+           "highlights. Best on night tracks.");
     heading("Sun position");
     {
         struct Pos { const char* name; int v; const char* tip; };

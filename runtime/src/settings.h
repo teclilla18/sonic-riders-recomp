@@ -77,6 +77,7 @@ typedef struct Settings {
     int haze;           /* PC: distance haze tinted by the sky in percent, 0 (off)..100 (races) */
     int far_blur;       /* PC: soft far background (depth of field) in percent, 0 (off)..100 (races) */
     int wet;            /* PC: wet streets (screen-space reflections on upward surfaces) in percent, 0 (off)..100 */
+    int neon;           /* PC: neon night (coloured glow, light-coloured haze, teal/pink mood) in percent, 0..100 */
 } Settings;
 
 enum { FR_60, FR_AUTO, FR_30, FR_MODES };

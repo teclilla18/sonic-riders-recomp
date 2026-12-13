@@ -637,10 +637,13 @@ static const char k_post_vert[] =
     "  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\n"
     "}\n";
 static const char k_post_bright[] =
-    "in vec2 v_uv; out vec4 o; uniform sampler2D u_tex; uniform float u_lod;\n"
+    "in vec2 v_uv; out vec4 o; uniform sampler2D u_tex; uniform float u_lod; uniform float u_neon;\n"
     "void main() {\n"
     "  vec3 c = textureLod(u_tex, v_uv, u_lod).rgb;\n"
-    "  float k = clamp((max(c.r, max(c.g, c.b)) - 0.5) / 0.5, 0.0, 1.0);\n"
+    /* neon night: coloured (saturated) lights pass at a lower threshold, so signs glow, not just white */
+    "  float mx = max(c.r, max(c.g, c.b)), sat = mx - min(c.r, min(c.g, c.b));\n"
+    "  float th = 0.5 - u_neon * 0.25 * smoothstep(0.15, 0.6, sat);\n"
+    "  float k = clamp((mx - th) / (1.0 - th), 0.0, 1.0);\n"
     "  o = vec4(c * k * k, 1.0);\n"
     "}\n";
 static const char k_post_blur[] =  /* 9-tap Gaussian in 5 linear fetches */
@@ -654,7 +657,7 @@ static const char k_post_blur[] =  /* 9-tap Gaussian in 5 linear fetches */
 static const char k_post_comp[] =
     "in vec2 v_uv; out vec4 o;\n"
     "uniform sampler2D u_scene, u_b0, u_b1, u_ao, u_rays, u_sh, u_dep, u_dofb, u_sky; uniform float u_bloom, u_aos, u_sb, u_ray, u_shs;\n"
-    "uniform vec4 u_grade; uniform vec4 u_dz; uniform vec4 u_rm; uniform sampler2D u_ssr; uniform float u_wet;\n"  /* u_rm: remaster, haze, far blur, sky mip */
+    "uniform vec4 u_grade; uniform vec4 u_dz; uniform vec4 u_rm; uniform sampler2D u_ssr; uniform float u_wet, u_neon;\n"  /* u_rm: remaster, haze, far blur, sky mip */
     "vec3 aces(vec3 x) { return clamp(x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }\n"
     "void main() {\n"
     "  vec4 s = textureLod(u_scene, v_uv, 0.0);\n"
@@ -690,7 +693,9 @@ static const char k_post_comp[] =
     "  if (u_rm.y > 0.0 && dist < 1e8) {\n"
     "    vec4 sk = textureLod(u_sky, vec2(0.5), u_rm.w);\n"
     "    vec3 hz = sk.a > 0.002 ? sk.rgb / sk.a : vec3(0.72, 0.80, 0.92);\n"
-    "    hz = mix(hz, vec3(1.0), 0.3);\n"
+    "    hz = mix(hz, vec3(1.0), 0.3 * (1.0 - u_neon));\n"
+    /* neon night: the haze glows with the colour of the lights around it (the picture blurred at 1/4 size) */
+    "    if (u_neon > 0.0) hz = mix(hz, texture(u_dofb, v_uv).rgb * 1.5 + vec3(0.02, 0.05, 0.07), u_neon);\n"
     "    c = mix(c, hz, u_rm.y * 0.6 * (1.0 - exp(-dist / 380.0)));\n"
     "  }\n"
     "  c = 1.0 - (1.0 - c) * (1.0 - b);\n"
@@ -711,6 +716,16 @@ static const char k_post_comp[] =
     "  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));\n"
     "  c = mix(vec3(l), c, u_grade.z);\n"
     "  c *= vec3(1.0 + u_grade.w, 1.0, 1.0 - u_grade.w);\n"
+    /* neon night mood: teal shadows, warm pink-orange highlights, deeper blacks */
+    "  if (u_neon > 0.0) {\n"
+    "    float L = dot(c, vec3(0.2126, 0.7152, 0.0722));\n"
+    "    vec3 tone = mix(vec3(0.80, 1.02, 1.10), vec3(1.10, 0.96, 1.02), smoothstep(0.15, 0.7, L));\n"
+    "    vec3 m = c * tone;\n"
+    "    m = max(m - 0.025, 0.0) * 1.03;\n"
+    "    float ml = dot(m, vec3(0.2126, 0.7152, 0.0722));\n"
+    "    m = mix(vec3(ml), m, 1.2);\n"
+    "    c = mix(c, m, u_neon);\n"
+    "  }\n"
     "  if (u_rm.y > 1.5) c = vec3(dist < 1e8 ? 1.0 - exp(-dist / 380.0) : 1.0, smoothstep(90.0, 600.0, min(dist, 1e5)), 0.0);\n"  /* testing: SR_HAZE_VIEW */
     "  o = vec4(clamp(c, 0.0, 1.0), s.a);\n"
     "}\n";
@@ -900,7 +915,7 @@ static float g_post_sb;  /* this frame's speed blur amount (GxFrame speed_blur) 
 static int post_wanted(void) {
     return g_settings.bloom > 0 || g_settings.ao > 0 || g_settings.speed_blur > 0 || g_settings.sun_rays > 0 ||
            g_settings.sun_shadows > 0 || g_settings.remaster > 0 || g_settings.haze > 0 || g_settings.far_blur > 0 ||
-           g_settings.wet > 0 || g_settings.grade_bright != 0 || g_settings.grade_contrast != 100 ||
+           g_settings.wet > 0 || g_settings.neon > 0 || g_settings.grade_bright != 0 || g_settings.grade_contrast != 100 ||
            g_settings.grade_sat != 100 || g_settings.grade_warm != 0;
 }
 
@@ -1146,12 +1161,15 @@ static void post_process(const GxUniforms* u3d) {
     p_glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g_scene_fbo);
     p_glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     p_glBindVertexArray(g_pp_vao);
+    float neon = g_in_race ? (float)g_settings.neon / 100.0f : 0.0f;
     float bloom = g_in_race ? (float)g_settings.bloom / 100.0f : 0.0f;  /* character select went almost white */
+    if (neon > 0.0f && bloom < 0.35f + 0.4f * neon) bloom = 0.35f + 0.4f * neon;  /* neon night needs the glow */
     if (bloom > 0.0f) {
         glBindTexture(GL_TEXTURE_2D, g_scene_tex);
         p_glGenerateMipmap(GL_TEXTURE_2D);
         p_glUseProgram(g_pp_prog[PP_BRIGHT]);
         p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_BRIGHT], "u_lod"), log2f((float)w / (float)g_bl_w[0]) - 1.0f);
+        p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_BRIGHT], "u_neon"), neon);
         pp_pass(PP_BRIGHT, g_scene_tex, g_bl_fbo[0], g_bl_w[0], g_bl_h[0], 0, 0);
         for (int l = 0; l < 2; l++) {
             GLuint* t = &g_bl_tex[2 * l];
@@ -1185,7 +1203,7 @@ static void post_process(const GxUniforms* u3d) {
             }
             glBindTexture(GL_TEXTURE_2D, g_scene_tex);
             p_glGenerateMipmap(GL_TEXTURE_2D);
-            if (dofs > 0.0f) {  /* the picture at 1/4 of native size, blurred twice */
+            if (dofs > 0.0f || neon > 0.0f) {  /* the picture at 1/4 of native size, blurred twice (far blur; neon haze) */
                 for (int k = 0; k < 2; k++) {
                     pp_pass(PP_BLUR, k ? g_dof_tex[0] : g_scene_tex, g_dof_fbo[1], g_bl_w[0], g_bl_h[0], 1.0f / (float)g_bl_w[0], 0);
                     pp_pass(PP_BLUR, g_dof_tex[1], g_dof_fbo[0], g_bl_w[0], g_bl_h[0], 0, 1.0f / (float)g_bl_h[0]);
@@ -1241,6 +1259,7 @@ static void post_process(const GxUniforms* u3d) {
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_ray"), rays);
     p_glUniform4f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_rm"), rem, haze, dofs, skymip);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_wet"), wet);
+    p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_neon"), neon);
     p_glUniform4f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_dz"), dz[0], dz[1], dz[2], dz[3]);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_shs"), shs);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_aos"), aos);
