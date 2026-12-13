@@ -661,6 +661,9 @@ void tab_display() {
     heading("Remaster look");
     slider("##remaster", &g_settings.remaster, 0, 100, g_settings.remaster ? "Light %d%%" : "Light: off",
            "Film-style light like modern remasters: bright parts glow, colours are richer and slightly warmer.");
+    slider("##autoexp", &g_settings.auto_exposure, 0, 100, g_settings.auto_exposure ? "Auto exposure %d%%" : "Auto exposure: off",
+           "Like your eyes adjusting: very bright moments (sun, turbulence, white flashes) are brought down so they do not "
+           "turn white; dark places stay dark. Works together with the light above.");
     slider("##haze", &g_settings.haze, 0, 100, g_settings.haze ? "Distance haze %d%%" : "Distance haze: off",
            "Far-away parts of the track fade softly into the colour of the sky, so the world feels bigger.");
     slider("##farblur", &g_settings.far_blur, 0, 100, g_settings.far_blur ? "Far blur %d%%" : "Far blur: off",

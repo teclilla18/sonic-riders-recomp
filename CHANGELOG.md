@@ -11,6 +11,11 @@
   - **Wet streets:** the road shines like after rain and reflects lights, signs and racers.
   - **Neon night:** coloured signs glow, the haze takes their colour, teal shadows and warm highlights; on its own only on night tracks.
   - **Lens:** slightly darker corners, faint colour fringes and a light film grain.
+- **Auto exposure** (Picture > Remaster look): like eyes adjusting, very bright moments (sun, turbulence, white flashes) are brought down so they no longer turn white; dark places stay dark.
+- **Remaster light reworked** after studying modern games: deeper, richer darks (a film curve with a real toe), bright parts that keep their colour instead of washing out, more texture in dark and bright areas (local contrast), cool shadows and warm highlights, no banding in dark gradients.
+- **Glow (bloom) is wider and softer** (four glow sizes, no sparkling single pixels), and **wet streets reflect along the whole road**, with far reflections blurring like real wet asphalt.
+- **Ray-traced light bounce:** light bounces off what is on screen onto nearby surfaces (neon tints walls, bright ground lights racers from below). Screen-space ray tracing, works on any graphics card.
+- **Rain** on night tracks (together with Neon night and Wet streets they switch on by themselves only on dark tracks, judged from each stage's own lighting), and **light streaks** through bright neon.
 - **Sharpen is now clearly visible:** up to 50% it is AMD's own range, above 50% a second sharpening pass makes the picture much crisper (before, even 100% was hard to see on large screens).
 - **Character lighting: new "Modern" choice:** smooth lighting plus a soft shine from the sun and a light rim around the racers, like modern Sonic games. "Smooth" alone stays close to the original look.
 

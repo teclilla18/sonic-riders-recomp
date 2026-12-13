@@ -82,6 +82,7 @@ typedef struct Settings {
     int lens;           /* PC: lens touches (vignette, colour fringes, film grain) in percent, 0 (off)..100 (races) */
     int rain;           /* PC: rain streaks in percent, 0 (off)..100 (races; with neon_auto only on dark tracks) */
     int gi;             /* PC: ray-traced light bounce (screen-space indirect light) in percent, 0 (off)..100 (races) */
+    int auto_exposure;  /* PC: automatic exposure (eye adaptation) in percent, 0 (off)..100; works with remaster light */
 } Settings;
 
 enum { FR_60, FR_AUTO, FR_30, FR_MODES };

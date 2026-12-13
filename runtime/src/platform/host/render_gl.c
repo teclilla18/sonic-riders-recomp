@@ -643,7 +643,9 @@ static const char k_post_bright[] =
     /* neon night: coloured (saturated) lights pass at a lower threshold, so signs glow, not just white */
     "  float mx = max(c.r, max(c.g, c.b)), sat = mx - min(c.r, min(c.g, c.b));\n"
     "  float th = 0.5 - u_neon * 0.25 * smoothstep(0.15, 0.6, sat);\n"
-    "  float k = clamp((mx - th) / (1.0 - th), 0.0, 1.0);\n"
+    /* soft knee (0.15) and firefly damping: single very bright pixels do not sparkle */
+    "  float kn = 0.15, sk = clamp(mx - th + kn, 0.0, 2.0 * kn); sk = sk * sk / (4.0 * kn);\n"
+    "  float k = clamp(max(sk, mx - th) / (1.0 - th), 0.0, 1.0) / (1.0 + 0.5 * dot(c, vec3(0.2126, 0.7152, 0.0722)));\n"
     "  o = vec4(c * k * k, 1.0);\n"
     "}\n";
 static const char k_post_blur[] =  /* 9-tap Gaussian in 5 linear fetches */
@@ -656,9 +658,9 @@ static const char k_post_blur[] =  /* 9-tap Gaussian in 5 linear fetches */
     "}\n";
 static const char k_post_comp[] =
     "in vec2 v_uv; out vec4 o;\n"
-    "uniform sampler2D u_scene, u_b0, u_b1, u_ao, u_rays, u_sh, u_dep, u_dofb, u_sky; uniform float u_bloom, u_aos, u_sb, u_ray, u_shs;\n"
+    "uniform sampler2D u_scene, u_b0, u_b1, u_b2, u_b3, u_ao, u_rays, u_sh, u_dep, u_dofb, u_sky; uniform float u_bloom, u_aos, u_sb, u_ray, u_shs;\n"
     "uniform vec4 u_grade; uniform vec4 u_dz; uniform vec4 u_rm; uniform sampler2D u_ssr; uniform float u_wet, u_neon;\n"
-    "uniform float u_lens, u_time, u_rain, u_gis; uniform sampler2D u_gi, u_stk;\n"
+    "uniform float u_lens, u_time, u_rain, u_gis, u_aexp, u_lc; uniform sampler2D u_gi, u_stk, u_exp;\n"
     /* rain: thin slanted streaks in columns, each column with its own speed and phase; three layers (near ones larger
      * and faster) */
     "float rain_layer(vec2 uv, float cols, float speed, float len, float seed) {\n"
@@ -671,6 +673,15 @@ static const char k_post_comp[] =
     "  return streak * (1.0 - smoothstep(0.0, 0.12, abs(fract(x) - 0.5)));\n"
     "}\n"  /* u_rm: remaster, haze, far blur, sky mip */
     "vec3 aces(vec3 x) { return clamp(x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }\n"
+    /* Gran Turismo (Uchimura 2017) curve: P 1, a 1, m 0.22, l 0.4, c 1.33 (toe), b 0 */
+    "float gt1(float x) {\n"
+    "  const float P = 1.0, a = 1.0, m = 0.22, l = 0.4, c = 1.33;\n"
+    "  float l0 = (P - m) * l / a, S0 = m + l0, S1 = m + a * l0, C2 = a * P / (P - S1), CP = -C2 / P;\n"
+    "  float w0 = 1.0 - smoothstep(0.0, m, x), w2 = step(m + l0, x), w1 = 1.0 - w0 - w2;\n"
+    "  float T = m * pow(max(x, 0.0) / m, c), S = P - (P - S1) * exp(CP * (x - S0)), L = m + a * (x - m);\n"
+    "  return T * w0 + L * w1 + S * w2;\n"
+    "}\n"
+    "vec3 gt3(vec3 x) { return vec3(gt1(x.r), gt1(x.g), gt1(x.b)); }\n"
     "void main() {\n"
     "  vec4 s = textureLod(u_scene, v_uv, 0.0);\n"
     /* lens: colour fringes towards the edges (red outwards, blue inwards), like a camera lens */
@@ -699,7 +710,9 @@ static const char k_post_comp[] =
     "      s.rgb = acc / 12.0;\n"
     "    }\n"
     "  }\n"
-    "  vec3 b = clamp(u_bloom * (texture(u_b0, v_uv).rgb + texture(u_b1, v_uv).rgb), 0.0, 1.0);\n"
+    /* four glow sizes (1/4 .. 1/32 of native): tight glow plus a wide soft halo */
+    "  vec3 b = clamp(u_bloom * ((texture(u_b0, v_uv).rgb + texture(u_b1, v_uv).rgb) * 0.8 +\n"
+    "                            (texture(u_b2, v_uv).rgb + texture(u_b3, v_uv).rgb) * 0.65), 0.0, 1.0);\n"
     "  vec3 c = u_aos > 1.5 ? vec3(texture(u_ao, v_uv).r) : s.rgb * mix(1.0, texture(u_ao, v_uv).r, u_aos);\n"
     "  if (u_shs > 1.5) c = vec3(texture(u_sh, v_uv).r); else if (u_shs > 0.0) c *= mix(1.0, texture(u_sh, v_uv).r, u_shs);\n"
     /* ray-traced light bounce: the light arriving from nearby surfaces, tinted by this surface's colour (and a little
@@ -727,14 +740,46 @@ static const char k_post_comp[] =
     "  if (u_ray > 0.0) c = 1.0 - (1.0 - c) * (1.0 - clamp(texture(u_rays, v_uv).rgb * u_ray, 0.0, 1.0));\n"
     /* remaster light: the picture to linear light, bright parts opened up into highlights (so lights and sky glow
      * like an HDR picture), slightly brighter and warmer, then the filmic ACES curve and a little more colour */
+    /* remaster light, revised with a study of modern games: (1) a bounded inverse tonemap: only the brightest part
+     * (sRGB brightness above 0.6) is opened up, by brightness so colours keep their hue, at most 5x; (2) automatic
+     * exposure; (3) the Gran Turismo (Uchimura) curve: a real toe for deeper darks, linear midtones, a smooth
+     * shoulder; a brightness-preserving version (saturated mids) mixed into a per-channel one (natural roll-off to
+     * white) by brightness; (4) modern-Sonic grade: cool shadows, warm highlights, vibrance, a little less colour
+     * in the brightest tenth */
     "  if (u_rm.x > 0.0) {\n"
+    "    vec3 lw3 = vec3(0.2126, 0.7152, 0.0722);\n"
+    /* local contrast (like UE5's local exposure): large-scale brightness (the picture blurred at 1/4 size) compressed
+     * a little, fine detail around it lifted; dark areas show texture instead of flat grey */
+    "    if (u_rm.z >= 0.0 && u_lc > 0.0) {\n"
+    "      float lb = log2(max(dot(texture(u_dofb, v_uv).rgb, lw3), 0.01)), lp0 = log2(max(dot(c, lw3), 0.01));\n"
+    "      c *= mix(1.0, clamp(exp2(0.12 * (-1.3 - lb) + 0.2 * (lp0 - lb)), 0.6, 1.6), u_lc * u_rm.x);\n"
+    "    }\n"
     "    vec3 lin = pow(max(c, 0.0), vec3(2.2));\n"
-    "    vec3 hdr = lin / max(1.0 - lin * 0.72, 0.28);\n"
-    "    hdr *= vec3(1.05, 1.0, 0.93) * 0.85;\n"
-    "    vec3 f = pow(aces(hdr), vec3(1.0 / 2.2));\n"
-    "    float fl = dot(f, vec3(0.2126, 0.7152, 0.0722));\n"
-    "    f = mix(vec3(fl), f, 1.18);\n"
+    "    float sl = dot(c, lw3);\n"
+    "    float ex0 = sl > 0.6 ? 1.0 + 4.0 * pow((sl - 0.6) / 0.4, 2.0) : 1.0;\n"
+    "    vec3 hdr = lin * ex0 * vec3(1.03, 1.0, 0.96);\n"
+    /* automatic exposure: the scene's average (sRGB, eased) against a target of 0.42; down to 0.45x when bright,
+     * up to 1.15x when dark */
+    "    if (u_aexp > 0.0) {\n"
+    "      float avg = max(texture(u_exp, vec2(0.5)).r, 0.02);\n"
+    "      float ex = clamp(pow(0.42 / avg, 1.6), 0.45, 1.15);\n"
+    "      hdr *= mix(1.0, ex, u_aexp);\n"
+    "    }\n"
+    "    vec3 pc = gt3(hdr);\n"
+    "    float hl = max(dot(hdr, lw3), 1e-4);\n"
+    "    vec3 lp = hdr * (gt1(hl) / hl);\n"
+    "    vec3 t = mix(lp, pc, 0.35 + 0.65 * smoothstep(0.6, 1.2, max(hdr.r, max(hdr.g, hdr.b))));\n"
+    "    vec3 f = pow(clamp(t, 0.0, 1.0), vec3(1.0 / 2.2));\n"
+    "    float fl = dot(f, lw3);\n"
+    "    f *= mix(vec3(0.94, 1.0, 1.07), vec3(1.05, 1.0, 0.94), smoothstep(0.15, 0.75, fl));\n"
+    "    float mx = max(f.r, max(f.g, f.b)), mn = min(f.r, min(f.g, f.b));\n"
+    "    f = mix(vec3(fl), f, 1.0 + 0.18 * (1.0 - (mx - mn)));\n"
+    "    f = mix(f, vec3(dot(f, lw3)), 0.3 * smoothstep(0.85, 1.0, fl));\n"
     "    c = mix(c, f, u_rm.x);\n"
+    /* triangular-noise dither (1/255): no banding in dark gradients */
+    "    float n1 = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);\n"
+    "    float n2 = fract(sin(dot(gl_FragCoord.xy, vec2(39.3468, 11.135))) * 24634.6345);\n"
+    "    c += (n1 + n2 - 1.0) / 255.0;\n"
     "  }\n"
     "  c *= u_grade.x;\n"
     "  c = (c - 0.5) * u_grade.y + 0.5;\n"
@@ -927,11 +972,16 @@ static const char k_post_ssr[] =
     "    }\n"
     "    prev = t; t += stp; stp *= 1.12;\n"
     "  }\n"
-    "  if (hit.x < 0.0) { o = vec4(0.0); return; }\n"
+    "  float fres = 0.25 + 0.75 * pow(1.0 - max(dot(-v, n), 0.0), 3.0);\n"
+    /* no hit on screen: a soft mirror of the picture (the upper part above this point, much blurred), weaker, like an
+     * environment fallback, so the whole road reads as wet */
+    "  if (hit.x < 0.0) { o = vec4(textureLod(u_scene, vec2(v_uv.x, clamp(1.0 - v_uv.y, 0.0, 1.0)), 3.5).rgb, ground * fres * 0.45); return; }\n"
     "  vec2 e = min(hit, 1.0 - hit);\n"
     "  float edge = smoothstep(0.0, 0.08, min(e.x, e.y));\n"
-    "  float fres = 0.25 + 0.75 * pow(1.0 - max(dot(-v, n), 0.0), 3.0);\n"
-    "  o = vec4(textureLod(u_scene, hit, 1.0).rgb, ground * edge * fres);\n"
+    /* farther reflected things blur more (rough wet asphalt) */
+    "  float rough = clamp(1.0 + distance(c, c + rd * prev) * 0.015, 1.0, 3.0);\n"
+    "  vec3 fb = textureLod(u_scene, vec2(v_uv.x, clamp(1.0 - v_uv.y, 0.0, 1.0)), 3.5).rgb;\n"
+    "  o = vec4(mix(fb, textureLod(u_scene, hit, rough).rgb, edge), ground * fres * mix(0.45, 1.0, edge));\n"
     "}\n";
 /* ---- ray-traced light bounce (PC only; setting gi) ----
  * Screen-space ray-traced indirect light: from each surface point 8 rays in a cosine-weighted hemisphere around the
@@ -986,22 +1036,41 @@ static const char k_post_cblur[] =  /* depth-aware 9-tap colour blur (rgba); u_t
     "  }\n"
     "  o = s / w;\n"
     "}\n";
+/* ---- automatic exposure (PC only; setting auto_exposure) ----
+ * Eye adaptation like modern HDR games: the 3D picture's average brightness (its smallest mip, centre-weighted
+ * by sampling a 3x3 of a small mip) eased towards the new value each picture (about half a second), kept in a 1x1
+ * target that alternates with the previous one. The composite turns it into an exposure: bright scenes come down a
+ * lot, dark scenes go up only a little (night stays night), then the filmic curve rolls the highlights off. */
+static const char k_post_expo[] =
+    "in vec2 v_uv; out vec4 o; uniform sampler2D u_tex, u_prev; uniform float u_mip, u_k;\n"
+    "void main() {\n"
+    "  vec3 lw = vec3(0.2126, 0.7152, 0.0722); float s = 0.0, w = 0.0;\n"
+    "  for (int y = 0; y < 3; y++) for (int x = 0; x < 3; x++) {\n"
+    "    vec2 p = vec2(0.2 + 0.3 * float(x), 0.25 + 0.25 * float(y));\n"
+    "    float k = (x == 1 ? 2.0 : 1.0) * (y == 1 ? 2.0 : 1.0);\n"
+    "    s += dot(textureLod(u_tex, p, u_mip).rgb, lw) * k; w += k;\n"
+    "  }\n"
+    "  float cur = s / w, prev = texture(u_prev, vec2(0.5)).r;\n"
+    "  o = vec4(vec3(prev <= 0.0 ? cur : mix(prev, cur, u_k)), 1.0);\n"
+    "}\n";
 static const char k_post_skyavg[] =  /* the sky's pixels (far depth) with their colour, others 0: its mips average it */
     "in vec2 v_uv; out vec4 o; uniform sampler2D u_tex, u_dep;\n"
     "void main() {\n"
     "  float sky = textureLod(u_dep, v_uv, 0.0).r >= 0.99999 ? 1.0 : 0.0;\n"
     "  o = vec4(textureLod(u_tex, v_uv, 1.0).rgb * sky, sky);\n"
     "}\n";
-enum { PP_BRIGHT, PP_BLUR, PP_COMP, PP_AO, PP_AOBLUR, PP_RAYMASK, PP_RAYS, PP_SHADOW, PP_SKYAVG, PP_SSR, PP_SSGI, PP_CBLUR, PP_N };
+enum { PP_BRIGHT, PP_BLUR, PP_COMP, PP_AO, PP_AOBLUR, PP_RAYMASK, PP_RAYS, PP_SHADOW, PP_SKYAVG, PP_SSR, PP_SSGI, PP_CBLUR, PP_EXPO, PP_N };
+static GLuint g_exp_tex[2], g_exp_fbo[2];
+static int g_exp_cur;
 static GLuint g_dof_tex[2], g_dof_fbo[2], g_sky_tex, g_sky_fbo, g_ssr_tex, g_ssr_fbo, g_gi_tex[2], g_gi_fbo[2];
 
 static GLuint g_sh_tex[2], g_sh_fbo[2];
-static GLuint g_pp_prog[PP_N], g_pp_vao, g_scene_tex, g_scene_fbo, g_bl_tex[4], g_bl_fbo[4], g_ao_tex[2], g_ao_fbo[2];
+static GLuint g_pp_prog[PP_N], g_pp_vao, g_scene_tex, g_scene_fbo, g_bl_tex[8], g_bl_fbo[8], g_ao_tex[2], g_ao_fbo[2];
 static GLuint g_ray_tex[2], g_ray_fbo[2], g_stk_tex[2], g_stk_fbo[2];
 static int g_post_has_sun;
 static float g_post_amb;
 static float g_post_sun[4];
-static int g_scene_w, g_scene_h, g_bl_w[2], g_bl_h[2], g_ao_w, g_ao_h;
+static int g_scene_w, g_scene_h, g_bl_w[4], g_bl_h[4], g_ao_w, g_ao_h;
 
 /* the night effects (neon night, wet streets, rain) follow the dark-sky test unless "on every track" is chosen */
 static int night_needed(void) {
@@ -1176,7 +1245,7 @@ static void post_process(const GxUniforms* u3d) {
     if (!g_pp_vao) {
         static const char* const fs[PP_N] = {k_post_bright, k_post_blur, k_post_comp, k_post_ao, k_post_aoblur,
                                              k_post_raymask, k_post_rays, k_post_shadow, k_post_skyavg, k_post_ssr,
-                                             k_post_ssgi, k_post_cblur};
+                                             k_post_ssgi, k_post_cblur, k_post_expo};
         for (int i = 0; i < PP_N; i++) {
             g_pp_prog[i] = p_glCreateProgram();
             p_glAttachShader(g_pp_prog[i], compile(GL_VERTEX_SHADER, k_post_vert));
@@ -1222,6 +1291,17 @@ static void post_process(const GxUniforms* u3d) {
         p_glGenFramebuffers(1, &g_ssr_fbo);
         glGenTextures(2, g_gi_tex);
         p_glGenFramebuffers(2, g_gi_fbo);
+        glGenTextures(2, g_exp_tex);
+        p_glGenFramebuffers(2, g_exp_fbo);
+        for (int k = 0; k < 2; k++) {
+            pp_target(g_exp_tex[k], g_exp_fbo[k], 1, 1, 0);
+            glClearColor(0, 0, 0, 1);
+            glClear(GL_COLOR_BUFFER_BIT);
+        }
+        p_glUseProgram(g_pp_prog[PP_EXPO]);
+        p_glUniform1i(p_glGetUniformLocation(g_pp_prog[PP_EXPO], "u_prev"), 1);
+        p_glUseProgram(g_pp_prog[PP_COMP]);
+        p_glUniform1i(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_exp"), 12);
         p_glUseProgram(g_pp_prog[PP_SSGI]);
         p_glUniform1i(p_glGetUniformLocation(g_pp_prog[PP_SSGI], "u_scene"), 1);
         p_glUseProgram(g_pp_prog[PP_CBLUR]);
@@ -1237,13 +1317,16 @@ static void post_process(const GxUniforms* u3d) {
         p_glGenVertexArrays(1, &g_pp_vao);
         glGenTextures(1, &g_scene_tex);
         p_glGenFramebuffers(1, &g_scene_fbo);
-        glGenTextures(4, g_bl_tex);
-        p_glGenFramebuffers(4, g_bl_fbo);
+        glGenTextures(8, g_bl_tex);
+        p_glGenFramebuffers(8, g_bl_fbo);
+        p_glUseProgram(g_pp_prog[PP_COMP]);
+        p_glUniform1i(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_b2"), 13);
+        p_glUniform1i(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_b3"), 14);
     }
     if (w != g_scene_w || h != g_scene_h) {
         g_scene_w = w, g_scene_h = h;
         pp_target(g_scene_tex, g_scene_fbo, w, h, 1);
-        for (int l = 0; l < 2; l++) {  /* 1/4 and 1/8 of the native 640 x k by 528 */
+        for (int l = 0; l < 4; l++) {  /* 1/4, 1/8, 1/16 and 1/32 of the native 640 x k by 528 */
             g_bl_w[l] = w / g_sc / (4 << l), g_bl_h[l] = h / g_sc / (4 << l);
             pp_target(g_bl_tex[2 * l], g_bl_fbo[2 * l], g_bl_w[l], g_bl_h[l], 0);
             pp_target(g_bl_tex[2 * l + 1], g_bl_fbo[2 * l + 1], g_bl_w[l], g_bl_h[l], 0);
@@ -1282,13 +1365,18 @@ static void post_process(const GxUniforms* u3d) {
      * without lit draws keep the last value. Racers' ambient measured on nine tracks: night city 0.18-0.20, a dark
      * forest track 0.17-0.19, every day track 0.28-0.56 (Sand Ruins dips to 0.20 briefly). <= 0.21 night, >= 0.25 day,
      * eased over ~4 s. (A sky-brightness test was fooled by bright tunnel ends.) */
-    if (night_needed() && g_post_amb > 0.0f) {
-        float t = g_post_amb <= 0.21f ? 1.0f : g_post_amb >= 0.25f ? 0.0f : (0.25f - g_post_amb) / 0.04f;
+    /* the stage's brightest racer ambient so far in this race decides (tunnels dim it on day tracks: Metal City's
+     * drop to 0.17-0.20 there, the night city never goes above ~0.20) */
+    static float amb_max;
+    if (!g_in_race) amb_max = 0.0f;
+    if (g_post_amb > amb_max) amb_max = g_post_amb;
+    if (night_needed() && amb_max > 0.0f) {
+        float t = amb_max <= 0.21f ? 1.0f : amb_max >= 0.25f ? 0.0f : (0.25f - amb_max) / 0.04f;
         night += (t - night) * 0.008f;
         static int logged = -1;
         if (logged != (int)(t * 10) || (getenv("SR_NIGHTLOG") && (g_presented % 240u) == 0)) {
             logged = (int)(t * 10);
-            rt_log("[neon] ambient %.3f: night %.1f, eased %.2f", g_post_amb, t, night);
+            rt_log("[neon] ambient %.3f (race max %.3f): night %.1f, eased %.2f", g_post_amb, amb_max, t, night);
         }
     }
     float neon = g_in_race ? (float)g_settings.neon / 100.0f : 0.0f;
@@ -1302,11 +1390,11 @@ static void post_process(const GxUniforms* u3d) {
         p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_BRIGHT], "u_lod"), log2f((float)w / (float)g_bl_w[0]) - 1.0f);
         p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_BRIGHT], "u_neon"), neon);
         pp_pass(PP_BRIGHT, g_scene_tex, g_bl_fbo[0], g_bl_w[0], g_bl_h[0], 0, 0);
-        for (int l = 0; l < 2; l++) {
+        for (int l = 0; l < 4; l++) {
             GLuint* t = &g_bl_tex[2 * l];
             GLuint* fb = &g_bl_fbo[2 * l];
-            if (l) pp_pass(PP_BLUR, g_bl_tex[0], fb[0], g_bl_w[1], g_bl_h[1], 0, 0);  /* the 1/8 level from the 1/4 */
-            for (int k = 0; k < 2; k++) {  /* two rounds: wider glow */
+            if (l) pp_pass(PP_BLUR, g_bl_tex[2 * (l - 1)], fb[0], g_bl_w[l], g_bl_h[l], 0, 0);  /* each level from the one above */
+            for (int k = 0; k < (l < 2 ? 2 : 1); k++) {  /* two rounds on the larger levels: wider glow */
                 pp_pass(PP_BLUR, t[0], fb[1], g_bl_w[l], g_bl_h[l], 1.0f / (float)g_bl_w[l], 0);
                 pp_pass(PP_BLUR, t[1], fb[0], g_bl_w[l], g_bl_h[l], 0, 1.0f / (float)g_bl_h[l]);
             }
@@ -1332,7 +1420,9 @@ static void post_process(const GxUniforms* u3d) {
     /* remaster look: soft far background and distance haze (races; they need the depth) */
     float rem = (float)g_settings.remaster / 100.0f, haze = 0.0f, dofs = 0.0f, skymip = 0.0f;
     float dz[4] = {0, 1, 1, 0};
-    if (g_in_race && u3d && (g_settings.haze > 0 || g_settings.far_blur > 0 || g_settings.rain > 0 || (night_needed()))) {
+    int lc_ok = 0;  /* the blurred picture exists for local contrast (remaster light, races) */
+    if (g_in_race && u3d && (g_settings.haze > 0 || g_settings.far_blur > 0 || g_settings.rain > 0 || g_settings.remaster > 0 ||
+                             (night_needed()))) {
         float P4 = f32(u3d->xfr[0x24]), P5 = f32(u3d->xfr[0x25]), zs = f32(u3d->xfr[0x1C]), zo = f32(u3d->xfr[0x1F]);
         if (zs != 0.0f) {
             dz[0] = zo / 16777215.0f, dz[1] = 16777215.0f / zs, dz[2] = P5, dz[3] = P4;
@@ -1345,7 +1435,8 @@ static void post_process(const GxUniforms* u3d) {
             }
             glBindTexture(GL_TEXTURE_2D, g_scene_tex);
             p_glGenerateMipmap(GL_TEXTURE_2D);
-            if (dofs > 0.0f || neon > 0.0f || g_settings.rain > 0) {  /* 1/4 size, blurred twice (far blur, neon haze, rain) */
+            if (dofs > 0.0f || neon > 0.0f || g_settings.rain > 0 || g_settings.remaster > 0) {  /* 1/4 size, blurred twice */
+                lc_ok = 1;
                 for (int k = 0; k < 2; k++) {
                     pp_pass(PP_BLUR, k ? g_dof_tex[0] : g_scene_tex, g_dof_fbo[1], g_bl_w[0], g_bl_h[0], 1.0f / (float)g_bl_w[0], 0);
                     pp_pass(PP_BLUR, g_dof_tex[1], g_dof_fbo[0], g_bl_w[0], g_bl_h[0], 0, 1.0f / (float)g_bl_h[0]);
@@ -1437,6 +1528,21 @@ static void post_process(const GxUniforms* u3d) {
             if (getenv("SR_GI_VIEW")) gi = 2.0f;
         }
     }
+    float aexp = 0.0f;
+    if (g_settings.auto_exposure > 0 && g_settings.remaster > 0) {
+        glBindTexture(GL_TEXTURE_2D, g_scene_tex);
+        p_glGenerateMipmap(GL_TEXTURE_2D);
+        GLuint pr = g_pp_prog[PP_EXPO];
+        p_glUseProgram(pr);
+        p_glUniform1f(p_glGetUniformLocation(pr, "u_mip"), floorf(log2f((float)(w > h ? w : h))) - 3.0f);
+        p_glUniform1f(p_glGetUniformLocation(pr, "u_k"), 0.04f);
+        p_glActiveTexture(GL_TEXTURE1);
+        glBindTexture(GL_TEXTURE_2D, g_exp_tex[g_exp_cur]);
+        p_glActiveTexture(GL_TEXTURE0);
+        g_exp_cur ^= 1;
+        pp_pass_prog(pr, g_scene_tex, g_exp_fbo[g_exp_cur], 1, 1);
+        aexp = (float)g_settings.auto_exposure / 100.0f;
+    }
     float rays = g_settings.sun_rays > 0 && g_in_race ? rays_pass(u3d, w, h) : 0.0f;
     float shs = g_settings.sun_shadows > 0 && g_in_race ? shadow_pass(u3d, w, h) : 0.0f;
     p_glUseProgram(g_pp_prog[PP_COMP]);
@@ -1444,6 +1550,8 @@ static void post_process(const GxUniforms* u3d) {
     p_glUniform4f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_rm"), rem, haze, dofs, skymip);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_wet"), wet);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_gis"), gi);
+    p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_aexp"), aexp);
+    p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_lc"), lc_ok ? 1.0f : 0.0f);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_neon"), neon);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_lens"), g_in_race ? (float)g_settings.lens / 100.0f : 0.0f);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_rain"),
@@ -1479,6 +1587,12 @@ static void post_process(const GxUniforms* u3d) {
     glBindTexture(GL_TEXTURE_2D, g_gi_tex[0]);
     p_glActiveTexture(GL_TEXTURE11);
     glBindTexture(GL_TEXTURE_2D, g_stk_tex[0]);
+    p_glActiveTexture(GL_TEXTURE12);
+    glBindTexture(GL_TEXTURE_2D, g_exp_tex[g_exp_cur]);
+    p_glActiveTexture(GL_TEXTURE13);
+    glBindTexture(GL_TEXTURE_2D, g_bl_tex[4]);
+    p_glActiveTexture(GL_TEXTURE14);
+    glBindTexture(GL_TEXTURE_2D, g_bl_tex[6]);
     p_glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, g_scene_tex);
     p_glBindFramebuffer(GL_FRAMEBUFFER, DRAW_FBO);
