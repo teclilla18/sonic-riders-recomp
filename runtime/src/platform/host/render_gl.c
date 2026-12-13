@@ -1026,16 +1026,20 @@ static const char k_post_comp[] =
     "vec3 gt3(vec3 x) { return vec3(gt1(x.r), gt1(x.g), gt1(x.b)); }\n"
     "void main() {\n"
     "  vec4 s = textureLod(u_scene, v_uv, 0.0);\n"
-    /* lens: colour fringes towards the edges (red outwards, blue inwards), like a camera lens */
-    "  if (u_lens > 0.0) {\n"
-    "    vec2 cd = (v_uv - 0.5) * dot(v_uv - 0.5, v_uv - 0.5) * 0.012 * u_lens;\n"
-    "    s.r = textureLod(u_scene, v_uv + cd, 0.0).r;\n"
-    "    s.b = textureLod(u_scene, v_uv - cd, 0.0).b;\n"
-    "  }\n"
     "  float d0 = 1.0, dist = 1e9;\n"
     "  if (u_rm.y > 0.0 || u_rm.z > 0.0 || u_clarity > 0.0 || u_scatter > 0.0 || u_skyMix != 0.0) {\n"
     "    d0 = textureLod(u_dep, v_uv, 0.0).r;\n"
     "    dist = d0 >= 0.99999 ? 1e9 : abs(u_dz.z / ((d0 - u_dz.x) * u_dz.y + u_dz.w));\n"
+    "  }\n"
+    "  float detail = u_clarity * smoothstep(22.0, 95.0, dist);\n"
+    /* Sharpen the unshifted luminance. Otherwise the lens offset turns
+     * moving coloured edges into a false high-frequency signal. */
+    "  vec3 centreRGB = s.rgb;\n"
+    /* lens: colour fringes towards the edges (red outwards, blue inwards), like a camera lens */
+    "  if (u_lens > 0.0) {\n"
+    "    vec2 cd = (v_uv - 0.5) * dot(v_uv - 0.5, v_uv - 0.5) * 0.012 * u_lens * (1.0 - detail);\n"
+    "    s.r = textureLod(u_scene, v_uv + cd, 0.0).r;\n"
+    "    s.b = textureLod(u_scene, v_uv - cd, 0.0).b;\n"
     "  }\n"
     /* The panorama follows camera rotation only. Depth protects track geometry.
      * A soft luminance key preserves the existing lights rendered without depth. */
@@ -1082,12 +1086,11 @@ static const char k_post_comp[] =
     "  }\n"
     /* Retain contrast in the distance before bloom and haze. Suppress
      * ringing around bright signs and avoid sharpening flat gradients. */
-    "  float detail = u_clarity * smoothstep(22.0, 95.0, dist);\n"
     "  if (detail > 0.001 && d0 < 0.99999) {\n"
     "    vec2 px = 1.45 / vec2(textureSize(u_scene,0));\n"
     "    vec3 avg = 0.25 * (textureLod(u_scene,v_uv+vec2(px.x,0),0.0).rgb + textureLod(u_scene,v_uv-vec2(px.x,0),0.0).rgb\n"
     "              + textureLod(u_scene,v_uv+vec2(0,px.y),0.0).rgb + textureLod(u_scene,v_uv-vec2(0,px.y),0.0).rgb);\n"
-    "    float edge = dot(s.rgb-avg,vec3(0.25,0.5,0.25));\n"
+    "    float edge = dot(centreRGB-avg,vec3(0.25,0.5,0.25));\n"
     "    s.rgb += detail * smoothstep(0.005,0.04,abs(edge)) * clamp(edge*0.95,-0.075,0.075);\n"
     "  }\n"
     /* soft far background (depth of field): the blurred picture mixed in with distance */
@@ -1386,17 +1389,17 @@ static const char k_post_ssr[] =
     "in vec2 v_uv; out vec4 o; uniform sampler2D u_tex, u_scene; uniform vec4 u_pj; uniform vec4 u_dz; uniform vec2 u_size;\n"
     "uniform vec4 u_up; uniform vec2 u_fl; uniform float u_dbg; uniform vec2 u_jitter;\n"
     "float dist(vec2 uv) { float d = textureLod(u_tex, uv, 0.0).r; return d >= 0.99999 ? 1e6 : abs(u_dz.z / ((d - u_dz.x) * u_dz.y + u_dz.w)); }\n"
-    "vec3 vpos(vec2 uv) { float l = dist(uv); vec2 n = (uv * 2.0 - 1.0) * u_fl;\n"
+    "vec3 vpos(vec2 uv) { float l = dist(uv); vec2 n = ((uv-u_jitter) * 2.0 - 1.0) * u_fl;\n"
     "  return vec3((n.x + u_pj.y) / u_pj.x * l, (n.y + u_pj.w) / u_pj.z * l, -l); }\n"
-    "vec2 proj(vec3 q) { return vec2(q.x / -q.z * u_pj.x - u_pj.y, q.y / -q.z * u_pj.z - u_pj.w) * u_fl * 0.5 + 0.5; }\n"
+    "vec2 proj(vec3 q) { return vec2(q.x / -q.z * u_pj.x - u_pj.y, q.y / -q.z * u_pj.z - u_pj.w) * u_fl * 0.5 + 0.5 + u_jitter; }\n"
     "void main() {\n"
-    "  if (textureLod(u_tex, v_uv, 0.0).r >= 0.99999) { o = vec4(0.0); return; }\n"
     "  vec2 px = 2.0 / u_size;\n"
     /* Sample depth at texel centres. Half-size fragment centres lie on
      * full-size depth boundaries. Fractional differences made the normal
      * fluctuate as the nearest sample flipped between adjacent texels. */
     "  vec2 uv = (floor((v_uv + u_jitter) * u_size) + 0.5) / u_size;\n"
     "  vec3 c = vpos(uv), l = vpos(uv - vec2(px.x, 0.0)), r = vpos(uv + vec2(px.x, 0.0));\n"
+    "  if (c.z <= -1e6) { o = vec4(0.0); return; }\n"
     "  vec3 d = vpos(uv - vec2(0.0, px.y)), u = vpos(uv + vec2(0.0, px.y));\n"
     "  vec3 dx = abs(r.z - c.z) < abs(c.z - l.z) ? r - c : c - l;\n"
     "  vec3 dy = abs(u.z - c.z) < abs(c.z - d.z) ? u - c : c - d;\n"
@@ -1408,6 +1411,13 @@ static const char k_post_ssr[] =
     "  float ground = smoothstep(0.72, 0.9, dot(n, u_up.xyz));\n"
     "  if (u_dbg > 0.5) { o = vec4(max(dot(n, u_up.xyz), 0.0), ground, 0.0, 1.0); return; }\n"
     "  if (ground <= 0.0) { o = vec4(0.0); return; }\n"
+    /* The depth sample moves across a half-resolution pixel as jitter
+     * changes. Intersect the fixed pixel-centre ray with its local plane.
+     * Reject large corrections at grazing angles and depth discontinuities. */
+    "  vec2 ndc = (v_uv*2.0-1.0)*u_fl;\n"
+    "  vec3 ray = vec3((ndc+u_pj.yw)/u_pj.xz,-1.0);\n"
+    "  float planeZ = dot(n,c) / min(-0.0001,dot(n,ray));\n"
+    "  if (abs(planeZ+c.z) < 0.03 * -c.z) c=ray*planeZ;\n"
     "  vec3 v = normalize(c), rd = reflect(v, n);\n"
     "  c += n * clamp(-c.z * 0.00045, 0.003, 0.05);\n"
     /* Stable short steps around the rider. Random first steps used to switch
@@ -1470,8 +1480,14 @@ static const char k_post_wet_filter[] =
     "    vec4 h=textureLod(u_last,v_uv,0.0);\n"
     "    vec2 q=v_uv-textureLod(u_motion,v_uv,0.0).xy;\n"
     "    vec4 m=textureLod(u_last,q,0.0);\n"
-    "    if (all(lessThan(abs(q-0.5),vec2(0.5))) && dot(m-o,m-o)<dot(h-o,h-o)) h=m;\n"
-    "    float trust=0.72*(1.0-smoothstep(0.09,0.42,length(h-o)));\n"
+    /* A hard switch between the two previous positions leaves steps in
+     * reflected signs. Crossfade close matches only where both have coverage.
+     * On disocclusion fall back to the closer valid sample or current colour. */
+    "    if (m.a>0.01 && all(lessThan(abs(q-0.5),vec2(0.5)))) {\n"
+    "      float delta=length(h-o)-length(m-o);\n"
+    "      h=mix(h,m,h.a>0.01 ? smoothstep(-0.12,0.12,delta) : 1.0);\n"
+    "    }\n"
+    "    float trust=0.82*(1.0-smoothstep(0.05,0.40,length(h-o)));\n"
     "    if (h.a>0.01) o=mix(o,clamp(h,lo-0.035,hi+0.035),trust);\n"
     "  }\n"
     "}\n";

@@ -3401,3 +3401,26 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
   and at 100%. GPU timers averaged 12.93 and 13.04 ms. There were 13 and 9 host intervals
   over 33.33 ms. [uncertain] One pair cannot separate small cost changes from run variation.
   Frame 6392 already took 75 ms with sunlight off, including 60 ms in GX draws.
+
+### 2026-12-13, PC road reflections, motion and pacing
+
+- [confirmed] Used the same integer offsets for both versions over Night Chase frames 7596 to
+  7609 at 3440 by 1440. In the first Balanced test, the cyan sign at (1890,485,124,64) went
+  from 10.32 to 10.21 mean absolute luma change after translation. Tower edge energy at
+  (2390,155,226,115) rose from 8.44 to 8.76 in frame 7601. [uncertain] A moving wall at
+  (2510,200,146,140) gained detail but also changed more between frames.
+- [confirmed] All 8130 RAM hashes matched. With the reflection layer isolated, a stronger
+  history filter reduced fixed-position luma change below the board from 2.25 to 2.13 but
+  produced jagged steps on the diagonal sign at frame 7606. Discarded it. Blending close
+  history matches instead gave 2.08 to 2.01 on the tracked road (1200,900,240,200) and 2.21
+  to 2.20 below the board (1610,1045,200,78) using radius 64. At 100% Distance clarity
+  the tracked cyan sign edges rose from 14.65 to 15.22 and residual from 11.26 to 11.75.
+  [uncertain] More visible detail can increase apparent shimmer. Keep Balanced at 70%.
+- [confirmed] Metal City, Balanced 60, minimized, 2299 intervals per run. Normal priority had
+  30 frames over 22.22 ms and a worst interval of 87.53 ms. Raising guest thread priority
+  by one step had 17 and 88.31 ms. [uncertain] Scheduling and background load vary between
+  runs. The slowest intervals persisted. No change to default priorities.
+- [confirmed] The final shader at normal priority in another Metal City run averaged 59.79 FPS
+  and 14.79 ms GPU time. The worst interval was 67.77 ms, with 27 intervals over 22.22 ms.
+  [uncertain] A separate trial raising GP thread priority also had higher GPU times, making
+  attribution unreliable. The test display was limited to 60 Hz SDR.

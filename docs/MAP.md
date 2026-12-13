@@ -48,6 +48,7 @@ functions or macros (line numbers drift). Sizes are approximate line counts.
 |---|---|---|
 | PC + Android input (SDL pads, keyboard, triggers) | host/input_sdl.c (260) | `stick8`, `trigger`, `read_gamepad`, `input_pump` |
 | Windows display and city skies | host/graphics/pc_display.cpp, host/pc_display.h, host/render_gl.c, texpack.c, tools/pc_display_probe.cpp | Optional DXGI presenter, NVAPI pacing, HDR output and local sky files. See [setup](notes/remaster-look.md). |
+| PC picture comparisons | tools/compare_pc_picture.py, tools/compare_pc_motion.py, tests/test_pc_motion.py | Compare matched offline captures and track moving details. See [motion checks](notes/remaster-look.md#compare-consecutive-frames). |
 | PC temporal rendering | host/render_gl.c, host/pc_graphics.h, host/graphics/{pc_graphics.cpp,ray_query.inl,contact.comp} | Frame matching, GL history, optional Windows Vulkan interop, DLSS, FSR 3.1 and ray queries. See [build and tests](notes/remaster-look.md). |
 | PC renderer (GL) | host/render_gl.c | `efb_config`/`rescale_copies` (resolution, MSAA), `post_process` (bloom, grading), `fsr_present` (FSR 1 EASU + RCAS at present; shaders in host/fsr1_gl.h, AMD MIT), `sync_fullscreen` (also the background-controller hint), `execute`; frame rate presets: `ip_round`, `ip_match` (in-between pictures), menu.cpp `pc_frame_rate`, launcher `fps_selector` |
 | PC/Android platform glue | host/platform_host.c | |

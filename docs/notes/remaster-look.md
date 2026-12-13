@@ -36,10 +36,32 @@ Both skies follow camera rotation, including photo mode. Track depth keeps build
 front. Thin edges and effects drawn without depth can still show seams. These are backgrounds only.
 The original game lighting, shadows and screen-space reflections still use the game scene.
 
-**Distance clarity** reduces far and speed blur in the distance and restores contrast on details.
-Balanced selects 70%. Wet streets uses the previous reflection where the current frame has coverage
+**Distance clarity** reduces far blur, speed blur and lens colour separation in the distance.
+It measures contrast before the lens shift so a moving red or blue edge does not become an
+extra sharpening signal. Balanced selects 70%.
+
+**Wet streets** samples depth on the jittered grid, then starts the reflected ray where the
+fixed pixel-centre ray meets the local road plane. It skips this correction at large depth breaks.
+It uses the previous reflection where the current frame has coverage
 and colours agree. It compares the same screen position with the position predicted by motion vectors.
 Missing off-screen surfaces and uncovered silhouettes remain limitations of screen-space tracing.
+
+### Compare consecutive frames
+
+Use matching settings, camera, presentation rate and numbered race captures. Check each frame
+against vanilla with `tools/compare_pc_picture.py` and inspect enlarged crops. For a sequence,
+install NumPy and Pillow and run the following from the repository root.
+
+```powershell
+py -3 tools/compare_pc_motion.py build/runs/before build/runs/after 7596 7609 --crop 1200 900 240 200 --crop 1890 485 124 64 --radius 40
+```
+
+The tool checks the complete RAMHASH logs for equality. The starting rectangle uses top-left
+pixel coordinates, width and height. It searches both images together for the same displacement
+on every step. The residual is the average absolute luma change after integer translation.
+Lower values can also mean lost detail. Check edge energy, inspect the endpoints and discard
+tracks where a different object takes over. Increase the search radius if the motion hits the
+limit. For reflections, compare normal captures and repeat with `SR_WET_VIEW=1` on both sides.
 
 ## Cloud drift and volumetric sunlight
 

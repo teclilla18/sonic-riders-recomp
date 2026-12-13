@@ -2,6 +2,7 @@
 
 ## Unreleased (PC picture options, branch claude/visual-pack-taa-wip)
 
+- Reduced lens colour separation with Distance clarity and adjusted wet-road reflections during motion.
 - Optional Cloud drift for Metal City and Volumetric sunlight for PCs with hardware Sun shadows.
   Both start off. Sunlight requires the matching Windows graphics module.
 - Independent switches for Metal City clouds and Night Chase stars, plus an optional verified sky downloader.
