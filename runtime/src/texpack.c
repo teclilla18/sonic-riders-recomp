@@ -22,6 +22,9 @@
 #include <sys/stat.h>
 #ifdef _WIN32
 #include <SDL.h>
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
 #include <stdatomic.h>
 #include <threads.h>
 #endif
@@ -300,6 +303,24 @@ static void add(const char* name, const char* path) {
     g_count++;
 }
 
+/* Windows CRT directory enumeration, stat and both image loaders must see
+ * the same extended absolute path. A relative name alone can hit MAX_PATH
+ * once the installation folder is included. */
+#ifdef _WIN32
+static const char* pack_root(const char* dir, char* path, DWORD cap) {
+    char full[1024];
+    DWORD len = GetFullPathNameA(dir, sizeof full, full, NULL);
+    if (!len || len >= sizeof full || strchr(full, '?')) return dir;
+    int n = !strncmp(full, "\\\\", 2)
+        ? snprintf(path, cap, "\\\\?\\UNC\\%s", full + 2)
+        : snprintf(path, cap, "\\\\?\\%s", full);
+    return n >= 0 && (DWORD)n < cap ? path : dir;
+}
+#define PACK_SEPARATOR "\\"
+#else
+#define PACK_SEPARATOR "/"
+#endif
+
 static void scan(const char* dir, int depth) {
     DIR* d = opendir(dir);
     if (!d) return;
@@ -307,7 +328,8 @@ static void scan(const char* dir, int depth) {
     while ((e = readdir(d))) {
         if (e->d_name[0] == '.') continue;
         char path[1024];
-        snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
+        int size = snprintf(path, sizeof path, "%s" PACK_SEPARATOR "%s", dir, e->d_name);
+        if (size < 0 || (size_t)size >= sizeof path) continue;
         struct stat st;
         if (stat(path, &st) != 0) continue;
         if (S_ISDIR(st.st_mode)) {
@@ -342,7 +364,12 @@ static void init(void) {
         char dir[512];
         snprintf(dir, sizeof dir, "%s/%s/textures", mods_base_dir(), mods_folder(m));
         size_t before = g_count;
+#ifdef _WIN32
+        char root[1024];
+        scan(pack_root(dir, root, sizeof root), 0);
+#else
         scan(dir, 0);
+#endif
         if (g_count > before) {
             packs++;
             rt_log("[texpack] %s: %zu textures", mods_folder(m), g_count - before);
