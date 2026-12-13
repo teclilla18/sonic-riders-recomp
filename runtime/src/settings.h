@@ -78,6 +78,8 @@ typedef struct Settings {
     int far_blur;       /* PC: soft far background (depth of field) in percent, 0 (off)..100 (races) */
     int wet;            /* PC: wet streets (screen-space reflections on upward surfaces) in percent, 0 (off)..100 */
     int neon;           /* PC: neon night (coloured glow, light-coloured haze, teal/pink mood) in percent, 0..100 */
+    int neon_auto;      /* PC: 1 = neon night only where the visible sky is dark (night tracks), 0 = everywhere */
+    int lens;           /* PC: lens touches (vignette, colour fringes, film grain) in percent, 0 (off)..100 (races) */
 } Settings;
 
 enum { FR_60, FR_AUTO, FR_30, FR_MODES };

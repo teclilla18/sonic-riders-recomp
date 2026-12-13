@@ -11,7 +11,7 @@
 /* the 999 ring cap starts on, the original 100 one menu switch away (user, 2026-11-12) */
 Settings g_settings = {SCREEN_4_3, 0, RES_1X, 0, 0, FR_AUTO, 1, 0, 100, 2, 1, 0, 0, 100, 100, 0, 0, 0, 1, 0, 1, 1, 1, 1, 1, .drop_reports = 1,
                        .vol_master = 100, .vol_music = 100, .vol_effects = 100, .vol_voices = 100, .vol_boost = 75, .boost_sound = 0,
-                       .online_cpus = 1, .shoes_auto_accel = 1, .rings_999 = 1, .levels_45 = 1, .prize_rings = 1,
+                       .online_cpus = 1, .shoes_auto_accel = 1, .neon_auto = 1, .rings_999 = 1, .levels_45 = 1, .prize_rings = 1,
                        .online_ring_capsules = 1, .shoes_fov = 120};
 volatile int g_ring_hold = 999;  /* patches.txt: the most rings a racer holds (g_ring_cap unless "999 rings" is off) */
 volatile int g_keep_level;       /* patches.txt: the game's level-down checks are skipped */
@@ -200,6 +200,8 @@ void settings_load(void) {
             else if (!strcmp(line, "far_blur") && v >= 0 && v <= 100) g_settings.far_blur = v;
             else if (!strcmp(line, "wet") && v >= 0 && v <= 100) g_settings.wet = v;
             else if (!strcmp(line, "neon") && v >= 0 && v <= 100) g_settings.neon = v;
+            else if (!strcmp(line, "neon_all")) g_settings.neon_auto = v == 0;
+            else if (!strcmp(line, "lens") && v >= 0 && v <= 100) g_settings.lens = v;
             else if (!strcmp(line, "char_light")) g_settings.char_light = v != 0;
             else if (!strcmp(line, "pc_fps") && settings_pc_fps_valid(v)) g_settings.pc_fps = v;
             else if (!strcmp(line, "pad_background")) g_settings.pad_background = v != 0;
@@ -266,6 +268,9 @@ void settings_load(void) {
     if (wt && atoi(wt) >= 0 && atoi(wt) <= 100) g_settings.wet = atoi(wt);
     const char* ne = getenv("SR_NEON");  /* testing: neon night 0-100 */
     if (ne && atoi(ne) >= 0 && atoi(ne) <= 100) g_settings.neon = atoi(ne);
+    if (getenv("SR_NEON_ALL")) g_settings.neon_auto = atoi(getenv("SR_NEON_ALL")) == 0;
+    const char* ln = getenv("SR_LENS");  /* testing: lens touches 0-100 */
+    if (ln && atoi(ln) >= 0 && atoi(ln) <= 100) g_settings.lens = atoi(ln);
     const char* gr = getenv("SR_GRADE");
     if (gr && *gr)
         sscanf(gr, "%d,%d,%d,%d", &g_settings.grade_bright, &g_settings.grade_contrast, &g_settings.grade_sat,
@@ -422,6 +427,7 @@ static void save_file(void) {
             g_settings.speed_blur, g_settings.sun_rays, g_settings.sun_shadows);
     fprintf(f, "sun_pos=%d\nremaster=%d\nhaze=%d\nfar_blur=%d\nwet=%d\nneon=%d\n", g_settings.sun_pos, g_settings.remaster,
             g_settings.haze, g_settings.far_blur, g_settings.wet, g_settings.neon);
+    fprintf(f, "neon_all=%d\nlens=%d\n", !g_settings.neon_auto, g_settings.lens);
     fprintf(f, "shoes_plain_drift=%d\n", g_settings.shoes_plain_drift);
     fprintf(f, "vol_master=%d\nvol_music=%d\nvol_effects=%d\nvol_voices=%d\nvol_boost=%d\nboost_sound=%d\n", g_settings.vol_master,
             g_settings.vol_music, g_settings.vol_effects, g_settings.vol_voices, g_settings.vol_boost, g_settings.boost_sound);

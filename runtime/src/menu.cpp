@@ -665,6 +665,16 @@ void tab_display() {
     slider("##neon", &g_settings.neon, 0, 100, g_settings.neon ? "Neon night %d%%" : "Neon night: off",
            "City-at-night mood: coloured signs and lights glow, the haze takes their colour, teal shadows and warm "
            "highlights. Best on night tracks.");
+    {
+        int all = !g_settings.neon_auto;
+        if (check("Neon night on every track##neonall", &all,
+                  "Off: only where the sky is dark (night tracks), judged from the sky you see. On: on every track.")) {
+            g_settings.neon_auto = !all;
+            settings_apply();
+        }
+    }
+    slider("##lens", &g_settings.lens, 0, 100, g_settings.lens ? "Lens %d%%" : "Lens: off",
+           "Camera touches: slightly darker corners, faint colour fringes at the edges, a light film grain.");
     heading("Sun position");
     {
         struct Pos { const char* name; int v; const char* tip; };
@@ -2243,6 +2253,7 @@ void settings_window() {
         g_help_next = nullptr;
         ImGui::BeginChild("page", ImVec2(0, -foot), ImGuiChildFlags_NavFlattened);
         ImGuiWindow* const list = ImGui::GetCurrentWindow();
+        if (const char* ts = getenv("SR_TEST_MENU_SCROLL")) ImGui::SetScrollY((float)atof(ts));  /* testing: page pictures */
         ImGui::SetWindowFontScale(1.08f);
         if (g_page < 0) page_home();
         else {

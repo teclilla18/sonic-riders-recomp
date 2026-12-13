@@ -657,10 +657,17 @@ static const char k_post_blur[] =  /* 9-tap Gaussian in 5 linear fetches */
 static const char k_post_comp[] =
     "in vec2 v_uv; out vec4 o;\n"
     "uniform sampler2D u_scene, u_b0, u_b1, u_ao, u_rays, u_sh, u_dep, u_dofb, u_sky; uniform float u_bloom, u_aos, u_sb, u_ray, u_shs;\n"
-    "uniform vec4 u_grade; uniform vec4 u_dz; uniform vec4 u_rm; uniform sampler2D u_ssr; uniform float u_wet, u_neon;\n"  /* u_rm: remaster, haze, far blur, sky mip */
+    "uniform vec4 u_grade; uniform vec4 u_dz; uniform vec4 u_rm; uniform sampler2D u_ssr; uniform float u_wet, u_neon;\n"
+    "uniform float u_lens, u_time;\n"  /* u_rm: remaster, haze, far blur, sky mip */
     "vec3 aces(vec3 x) { return clamp(x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }\n"
     "void main() {\n"
     "  vec4 s = textureLod(u_scene, v_uv, 0.0);\n"
+    /* lens: colour fringes towards the edges (red outwards, blue inwards), like a camera lens */
+    "  if (u_lens > 0.0) {\n"
+    "    vec2 cd = (v_uv - 0.5) * dot(v_uv - 0.5, v_uv - 0.5) * 0.012 * u_lens;\n"
+    "    s.r = textureLod(u_scene, v_uv + cd, 0.0).r;\n"
+    "    s.b = textureLod(u_scene, v_uv - cd, 0.0).b;\n"
+    "  }\n"
     "  float d0 = 1.0, dist = 1e9;\n"
     "  if (u_rm.y > 0.0 || u_rm.z > 0.0) {\n"
     "    d0 = textureLod(u_dep, v_uv, 0.0).r;\n"
@@ -725,6 +732,13 @@ static const char k_post_comp[] =
     "    float ml = dot(m, vec3(0.2126, 0.7152, 0.0722));\n"
     "    m = mix(vec3(ml), m, 1.2);\n"
     "    c = mix(c, m, u_neon);\n"
+    "  }\n"
+    /* lens: soft vignette and a faint moving film grain */
+    "  if (u_lens > 0.0) {\n"
+    "    vec2 vd = (v_uv - 0.5) * vec2(1.0, 0.85);\n"
+    "    c *= 1.0 - u_lens * 0.32 * smoothstep(0.18, 0.62, dot(vd, vd) * 2.0);\n"
+    "    float g = fract(sin(dot(gl_FragCoord.xy + u_time * 61.7, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;\n"
+    "    c += g * 0.022 * u_lens * (1.0 - dot(c, vec3(0.33)));\n"
     "  }\n"
     "  if (u_rm.y > 1.5) c = vec3(dist < 1e8 ? 1.0 - exp(-dist / 380.0) : 1.0, smoothstep(90.0, 600.0, min(dist, 1e5)), 0.0);\n"  /* testing: SR_HAZE_VIEW */
     "  o = vec4(clamp(c, 0.0, 1.0), s.a);\n"
@@ -915,7 +929,7 @@ static float g_post_sb;  /* this frame's speed blur amount (GxFrame speed_blur) 
 static int post_wanted(void) {
     return g_settings.bloom > 0 || g_settings.ao > 0 || g_settings.speed_blur > 0 || g_settings.sun_rays > 0 ||
            g_settings.sun_shadows > 0 || g_settings.remaster > 0 || g_settings.haze > 0 || g_settings.far_blur > 0 ||
-           g_settings.wet > 0 || g_settings.neon > 0 || g_settings.grade_bright != 0 || g_settings.grade_contrast != 100 ||
+           g_settings.wet > 0 || g_settings.neon > 0 || g_settings.lens > 0 || g_settings.grade_bright != 0 || g_settings.grade_contrast != 100 ||
            g_settings.grade_sat != 100 || g_settings.grade_warm != 0;
 }
 
@@ -1161,7 +1175,14 @@ static void post_process(const GxUniforms* u3d) {
     p_glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g_scene_fbo);
     p_glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     p_glBindVertexArray(g_pp_vao);
+    /* neon night, "dark tracks only" (setting neon_auto): how dark the visible sky is decides how much of it is used.
+     * The sky's average colour (the haze's sky image, read back every 15 pictures, 1 pixel) under 0.25 luminance =
+     * night, above 0.40 = day (measured: the night city 0.17-0.21, Metal City 0.56); eased; while no sky is in view
+     * (tunnels) the last value stays. */
+    static float night = 0.0f;
+    static unsigned night_tick;
     float neon = g_in_race ? (float)g_settings.neon / 100.0f : 0.0f;
+    if (neon > 0.0f && g_settings.neon_auto) neon *= night;
     float bloom = g_in_race ? (float)g_settings.bloom / 100.0f : 0.0f;  /* character select went almost white */
     if (neon > 0.0f && bloom < 0.35f + 0.4f * neon) bloom = 0.35f + 0.4f * neon;  /* neon night needs the glow */
     if (bloom > 0.0f) {
@@ -1190,7 +1211,7 @@ static void post_process(const GxUniforms* u3d) {
     /* remaster look: soft far background and distance haze (races; they need the depth) */
     float rem = (float)g_settings.remaster / 100.0f, haze = 0.0f, dofs = 0.0f, skymip = 0.0f;
     float dz[4] = {0, 1, 1, 0};
-    if (g_in_race && u3d && (g_settings.haze > 0 || g_settings.far_blur > 0)) {
+    if (g_in_race && u3d && (g_settings.haze > 0 || g_settings.far_blur > 0 || (g_settings.neon > 0 && g_settings.neon_auto))) {
         float P4 = f32(u3d->xfr[0x24]), P5 = f32(u3d->xfr[0x25]), zs = f32(u3d->xfr[0x1C]), zo = f32(u3d->xfr[0x1F]);
         if (zs != 0.0f) {
             dz[0] = zo / 16777215.0f, dz[1] = 16777215.0f / zs, dz[2] = P5, dz[3] = P4;
@@ -1209,7 +1230,7 @@ static void post_process(const GxUniforms* u3d) {
                     pp_pass(PP_BLUR, g_dof_tex[1], g_dof_fbo[0], g_bl_w[0], g_bl_h[0], 0, 1.0f / (float)g_bl_h[0]);
                 }
             }
-            if (haze > 0.0f) {
+            if (haze > 0.0f || (g_settings.neon > 0 && g_settings.neon_auto)) {
                 p_glActiveTexture(GL_TEXTURE1);
                 glBindTexture(GL_TEXTURE_2D, g_efb_depth);
                 p_glActiveTexture(GL_TEXTURE0);
@@ -1217,6 +1238,17 @@ static void post_process(const GxUniforms* u3d) {
                 glBindTexture(GL_TEXTURE_2D, g_sky_tex);
                 p_glGenerateMipmap(GL_TEXTURE_2D);
                 skymip = floorf(log2f((float)(g_ao_w > g_ao_h ? g_ao_w : g_ao_h)));
+                if (g_settings.neon > 0 && g_settings.neon_auto && night_tick++ % 15 == 0) {
+                    float px[4] = {0, 0, 0, 0};
+                    glGetTexImage(GL_TEXTURE_2D, (GLint)skymip, GL_RGBA, GL_FLOAT, px);
+                    if (px[3] > 0.01f) {
+                        float L = (0.2126f * px[0] + 0.7152f * px[1] + 0.0722f * px[2]) / px[3];
+                        float t = L <= 0.25f ? 1.0f : L >= 0.40f ? 0.0f : (0.40f - L) / 0.15f;
+                        night += (t - night) * 0.35f;
+                        static int logged = -1;
+                        if (logged != (int)(t * 10)) { logged = (int)(t * 10); rt_log("[neon] sky luminance %.3f: night %.1f", L, t); }
+                    }
+                }
             }
         }
     }
@@ -1260,6 +1292,8 @@ static void post_process(const GxUniforms* u3d) {
     p_glUniform4f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_rm"), rem, haze, dofs, skymip);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_wet"), wet);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_neon"), neon);
+    p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_lens"), g_in_race ? (float)g_settings.lens / 100.0f : 0.0f);
+    p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_time"), (float)(g_presented % 1000u));
     p_glUniform4f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_dz"), dz[0], dz[1], dz[2], dz[3]);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_shs"), shs);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_aos"), aos);
