@@ -3361,3 +3361,12 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
   was 4.1 for Original, 81.7 at natural brightness and 30.2 at 35%. The darker option is the default.
   Both 3440 by 1440 runs matched all 8,130 original-profile RAM checks. The brightness slider leaves
   the Metal City code path unchanged. [uncertain] Thin star and building edges can still shimmer.
+
+## 2026-12-13 — Natural Milky Way
+
+- [confirmed] F1 Milky Way selects Rogland Clear Night with a luminance curve instead of a violet
+  palette. Turn it off for Qwantani. Brightest-tenth RGB averaged 139/141/141 vs 193/139/236 for the
+  earlier purple treatment in (1810,0,345,128) at frame 7601. Both choices matched 8,130 Original
+  RAM hashes at 3440 by 1440. [uncertain] Fine stars may still shimmer on turns.
+- [confirmed] Inspected BSL 10.1.9 dependencies and documented independent rendering options in
+  [PC picture options](notes/remaster-look.md). No shader pack content included.

@@ -48,7 +48,7 @@ void rt_log(const char* fmt, ...) { (void)fmt; }
 
 int main(void) {
     test_budget();
-    assert(g_settings.pc_night_sky == 35);
+    assert(g_settings.pc_night_sky == 35 && g_settings.pc_galaxy);
     assert(settings_pc_fps_valid(117) && settings_pc_fps_valid(360));
     assert(!settings_pc_fps_valid(59) && !settings_pc_fps_valid(361));
     g_settings = (Settings){.pc_scale=3, .taa=3, .pc_lights=66, .pc_adapt=2, .pc_sky=85, .pc_clarity=44, .pc_night_sky=100};
@@ -61,11 +61,12 @@ int main(void) {
     }
     g_settings.pc_effects = 49;
     g_settings.pc_night_sky = 35;
+    g_settings.pc_galaxy = 1;
     settings_pc_compare();
-    assert(g_settings.pc_night_sky == 100);
+    assert(g_settings.pc_night_sky == 100 && !g_settings.pc_galaxy);
     assert(settings_pc_comparing() && g_settings.pc_lights == 66 && g_settings.pc_effects == 0);
     settings_pc_compare();
-    assert(g_settings.pc_night_sky == 35);
+    assert(g_settings.pc_night_sky == 35 && g_settings.pc_galaxy);
     assert(!settings_pc_comparing() && g_settings.pc_effects == 49);
     settings_pc_preset(PC_CUSTOM);
     assert(g_settings.pc_sky == 85 && g_settings.pc_clarity == 44);

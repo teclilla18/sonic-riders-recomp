@@ -6,15 +6,18 @@ The tests below cover scripted offline play.
 
 ## Metal City and Night Chase skies on Windows
 
-Download the **4K HDR** versions of [Sunflowers (Pure Sky)](https://polyhaven.com/a/sunflowers_puresky)
-and [Qwantani Night (Pure Sky)](https://polyhaven.com/a/qwantani_night_puresky) from Poly Haven (CC0).
-Keep the files outside the checkout, under `%LOCALAPPDATA%/RidersRebuilt/Graphics/Skies`. The renderer
-looks for `sunflowers_puresky_4k.hdr` on Metal City (01) and `qwantani_night_puresky_4k.hdr` on Night
-Chase (09). Each track works independently. Restart after changing files.
+Download **4K HDR** panoramas from Poly Haven (CC0). Keep the files outside the checkout,
+under `%LOCALAPPDATA%/RidersRebuilt/Graphics/Skies`. Restart after adding files.
 
-Set **Night sky brightness** to 100% for the natural Qwantani colours. The game meters the panorama
-and maps HDR to the display range, bypassing the neon and colour grade for the sky. The default 35%
-brings the sky closer to the original black backdrop. This slider affects Night Chase only.
+- Metal City uses [Sunflowers](https://polyhaven.com/a/sunflowers_puresky) as `sunflowers_puresky_4k.hdr`.
+- Night Chase uses [Rogland Clear Night](https://polyhaven.com/a/rogland_clear_night) as
+  `rogland_clear_night_4k.hdr` with **Milky Way** selected. The game adjusts contrast using the
+  brightness of each sample and keeps the photographed colours. No purple tint is applied.
+- Turn off **Milky Way** to use [Qwantani Night](https://polyhaven.com/a/qwantani_night_puresky)
+  as `qwantani_night_puresky_4k.hdr`. This is also the fallback if Rogland is absent.
+
+**Night sky brightness** starts at 35% and applies to both night panoramas. The night sky bypasses
+the neon and colour grade. Use 100% for the brighter view.
 
 Use **F1 > Picture > City skies** for a single camera. Zero and Original restore the game sky.
 The optional playtest launcher sets `SR_CITY_SKIES=1` for first use. A saved slider value takes priority.
@@ -350,3 +353,26 @@ with the fixed clock, no RAM hashing and no mid-run captures. With `SR_PRESENT_T
 `SR_FPS_AT=5400:117,6100:120,6800:144,7500:180,8200:0`, host rates averaged 116.1, 120.0, 141.6
 and 152.8 pictures/s after discarding the first 50 and last 10 intervals of each cap. These were
 different course sections. The cap is a ceiling. It cannot guarantee a rate or verify physical scanout.
+
+## BSL shader feasibility on PC
+
+Reviewed the free [BSL 10.1.9 archive](https://modrinth.com/shader/bsl-shaders/version/UOovZBcu)
+from capttatsu. The [author's terms](https://www.curseforge.com/minecraft/shaders/bsl-shaders)
+allow personal modification and require permission to distribute the pack or publish a modified
+version. Keep the ZIP and its contents outside the project. No BSL code is included.
+
+The Minecraft Iris/OptiFine pipeline supplies named render targets, material data, shadow maps and
+camera uniforms. Loading the ZIP or converting GLSL to SPIR-V would leave those inputs missing.
+Use original implementations in `runtime/src/platform/host/render_gl.c` for comparable effects.
+
+| Effect | What the BSL passes expect | Riders approach |
+| --- | --- | --- |
+| Wet ground and rough reflections | Wetness, world position, noise, multiple colour buffers, depth and previous camera transforms | Start with `k_post_ssr` and `k_post_wet_filter`. Use confidence-weighted roughness on existing taps. Anchor puddles to tracked road surfaces before adding noise. Screen-space rays still miss hidden geometry. |
+| Sun shafts and fog | Shadow textures, transforms into light space, weather and camera position | `k_post_rays` already has a visibility mask. First test a depth-dependent falloff there. Full volumetrics would need shadow visibility along each sampled ray. |
+| Bloom, colour and contact shadows | Intermediate images, scene depth and light information | Tune `k_post_bright`, `k_post_comp` and `k_post_ao`. Preserve the separate HUD and sky exposure. |
+| Block lighting and materials | Minecraft block IDs, voxel light and material classifications | These have no direct equivalent in GX draws. Use confirmed surface and light classifications per track. |
+
+For a first benchmark, vary reflection roughness only on wet surfaces, reusing
+the existing half-resolution neighbourhood. Compare 14 consecutive frames below the board in Night
+Chase, check ghosting on a turn, then measure GPU time in separate capture-free runs. Keep the
+control off until the measured cost and the appearance justify it.
