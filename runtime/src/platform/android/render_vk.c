@@ -228,7 +228,9 @@ static void safe_setup_inner(void) {
 #endif
         return;
     }
-    if (g_props.vendorID != 0x13B5 && !getenv("SR_VK_MALI_TRIAL")) return;  /* the variable: test the trial on another GPU */
+    /* ARM Mali and PowerVR (Honor X5 Plus, PowerVR GE8320, 2026-12-12: the driver's shader compiler crashed at boot
+     * with every fast path on, so the phone could not start the game at all) */
+    if (g_props.vendorID != 0x13B5 && g_props.vendorID != 0x1010 && !getenv("SR_VK_MALI_TRIAL")) return;  /* the variable: test the trial on another GPU */
     unsigned ver = 0, drv = 0, good = 0, bad = 0, try_ = 0, single = 0, armed = 0;
     FILE* f = fopen(SAFE_FILE, "r");
     if (f) {
@@ -268,8 +270,8 @@ static void safe_setup_inner(void) {
     safe_describe(a, sizeof a, good);
     safe_describe(b, sizeof b, bad | SAFE_DUALSRC);
     safe_describe(c, sizeof c, next);
-    rt_log("[vk] ARM Mali fast paths: proven %s; off %s; on trial in this run %s (SR_VK_SAFE=<list> or SR_VK_MALI_SAFE=1 "
-           "sets them by hand)", a, b, c);
+    rt_log("[vk] %s fast paths: proven %s; off %s; on trial in this run %s (SR_VK_SAFE=<list> or SR_VK_MALI_SAFE=1 "
+           "sets them by hand)", g_props.vendorID == 0x1010 ? "PowerVR" : "ARM Mali", a, b, c);
 }
 
 /* once per presented frame: a trial ends after SAFE_TRIAL_FRAMES race frames */
