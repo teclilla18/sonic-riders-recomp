@@ -193,7 +193,12 @@ uses native scale and omits HUD, temporal reconstruction and hardware rays. It i
 
 Above 1x the three upscalers replace MSAA during the race. They render at two thirds of the selected scale,
 rounded down to a whole number (1x for 2x, 2x for 3x or 4x). Try 3x first. The HUD is drawn at output scale.
-Sharpen is a separate final filter. Too much can make small signs shimmer.
+Sharpen is a separate final filter. At zero the PC renderer uses a linear blit.
+Above zero it also runs EASU when enlarging the image. At 50% it applies one full RCAS pass.
+Above 50% a second pass ramps up with both slider strength and local contrast. It measures
+the widest channel range across the centre and four neighbours, skipping the extra boost at
+4/255 or less and applying the full requested boost at 24/255 or more. This keeps the second
+pass from exaggerating film grain in dark gradients. Thin signs can still shimmer.
 
 The renderer retains the previous race frame, matches draws and projects depth-writing surfaces into both
 pictures. It offsets the sampling point each frame and uses these motion vectors to look up the previous colour.
@@ -366,6 +371,18 @@ is due and the fixed-clock game is idle, the clock wakes the scheduler directly.
 delivers pending events in the same order. The two-millisecond timeout remains as a fallback.
 The FPS drop report now counts fixed-clock condition waits as guest idle time. Other unmeasured delays,
 including time the OS schedules elsewhere, can still appear in the game-code column.
+
+For PC timing comparisons use matching executable names and check for periodic stalls even
+in the menus. A Windows test saw long swap waits every four seconds under the standard name
+on two builds. The pattern followed the filename when the builds traded names. Keep isolated
+spikes in the summary too. A short GPU query does not exclude a long presentation wait.
+
+For the Night Chase sharpening check, use frames 7596–7609 and the road rectangle
+`1200 900 240 200`. On each 50% frame, mark pixels whose maximum absolute luma difference
+from their four immediate neighbours is at most 6 as flat and at least 40 as strong edges
+(8-bit luma). Reuse those masks for all settings. On flat areas average the absolute difference
+from the four-neighbour mean. At strong edges average the maximum neighbour difference.
+These fixed-screen measurements complement the moving crops.
 
 Time Attack uploads can enable fixed timing for an entire session. For a repeatable offline test use
 `SR_DETCLOCK=1` without uploads. Test normal Auto pacing separately with uploads off and `SR_DETCLOCK=0`.

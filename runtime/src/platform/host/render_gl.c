@@ -2325,13 +2325,13 @@ static int fsr_present(int sx, int sy, int sw, int sh, int dx, int dy, int dw, i
     int sp = g_settings.sharpness > 50 ? 50 : g_settings.sharpness;
     p_glUseProgram(g_fsr_prog[1]);
     p_glUniform2i(g_fsr_loc[1][1], dw - 1, dh - 1);
-    p_glUniform1f(g_fsr_loc[1][2], exp2f(-(float)(50 - sp) / 25.0f));
+    p_glUniform2f(g_fsr_loc[1][2], exp2f(-(float)(50 - sp) / 25.0f), 0.0f);
     if (g_settings.sharpness > 50) {
         fsr_target(2, dw, dh);
         p_glUniform2i(g_fsr_loc[1][0], 0, 0);
         pp_pass_prog(g_fsr_prog[1], g_fsr_tex[1], g_fsr_fbo[2], dw, dh);
         p_glUseProgram(g_fsr_prog[1]);
-        p_glUniform1f(g_fsr_loc[1][2], (float)(g_settings.sharpness - 50) / 50.0f * 0.75f);
+        p_glUniform2f(g_fsr_loc[1][2], (float)(g_settings.sharpness - 50) / 50.0f * 0.75f, 1.0f);
         glBindTexture(GL_TEXTURE_2D, g_fsr_tex[2]);
     } else
         glBindTexture(GL_TEXTURE_2D, g_fsr_tex[1]);

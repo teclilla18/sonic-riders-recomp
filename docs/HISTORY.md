@@ -3440,3 +3440,21 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
   At frames 7596 to 7609 the tracked sign (1490,520,245,118) gained luma edge energy from
   14.10 to 17.39. Residual change also increased from 16.60 to 19.13. [uncertain] Fine
   detail can still shimmer at speed, particularly with sharpening at 100%.
+
+## 2026-12-13 · PC sharpening and presentation checks
+
+- [confirmed] Two RCAS passes amplified low-contrast grain. The extra pass now responds to local
+  contrast. The motion tool can track more than two runs on a common path with --also.
+  At 3440×1440, Night Chase 2× DLSS at 100, 50, 0 and revised 100 matched 8,130 steps each.
+  At 7596–7609 the moving sign residual was 19.10, 15.62, 10.71 and 18.46. Sign edge energy
+  was 17.34, 13.31, 8.64 and 16.50. At zero the renderer also skips EASU.
+- [confirmed] Across those 14 frames, flat road variation fell from 3.67 to 1.40 while strong
+  edge contrast went from 67.14 to 66.96. At 3×, DXGI SDR RGB readbacks matched GL at 5451
+  and 7601. The active display measured 165 Hz with HDR off. [uncertain] Physical latency,
+  VRR and visible HDR. Minimized Performance at cap 165 averaged 143.43 pictures/s on GL and
+  159.78 with DXGI and Reflex together. Both maintained about 60 simulation steps/s.
+- [confirmed] Repeated 4-second waits followed the sonicriders.exe name on both revisions.
+  A menu probe measured 137–166 ms in swap. Other names still had isolated stalls up to 339 ms.
+  GPU samples across the paired runs averaged 9.57–9.79 ms. [uncertain] Cause outside the
+  renderer and effect in fullscreen. No frame pacing change. Disabling the decoder helper
+  reduced GP busy time in one trace. Batching 16 draws worsened p99 and was discarded.
