@@ -1230,11 +1230,15 @@ static const char k_post_comp[] =
     "    float ml = dot(m, vec3(0.2126, 0.7152, 0.0722));\n"
     "    m = mix(vec3(ml), m, 1.13);\n"
     "    c = mix(c, m, u_neon);\n"
-    /* Compress the brightest neon channels before the SDR target clips them.
-     * Keep the slope continuous at the knee and fade with the effect. */
+    "  }\n"
+    /* Ease the brightest channels into the display range after grading.
+     * Fade the remaster contribution over replacement skies. */
+    "  float protect = max(smoothstep(0.0, 0.55, u_neon),\n"
+    "                      smoothstep(0.0, 0.55, u_rm.x) * (1.0 - skyMix));\n"
+    "  if (protect > 0.0) {\n"
     "    vec3 excess = max(c - 0.80, 0.0);\n"
     "    vec3 shoulder = excess * inversesqrt(1.0 + 25.0 * excess * excess);\n"
-    "    c += (shoulder - excess) * smoothstep(0.0, 0.55, u_neon);\n"
+    "    c += (shoulder - excess) * protect;\n"
     "  }\n"
     /* rain (u_rain): lit by the light behind it (the picture blurred at 1/4 size), slightly cooler and darker overall */
     "  if (u_rain > 0.0) {\n"

@@ -2,6 +2,7 @@
 
 ## Unreleased (PC picture options, branch claude/visual-pack-taa-wip)
 
+- Kept more detail on sunlit buildings and rails with Remaster enabled.
 - Preserved more colour in bright neon lights and softened changes in wet-road reflections near silhouettes.
 - Reduced speckling on smooth roads and buildings above 50% Sharpen on PC.
 - Fixed a whole-picture wobble in NVIDIA DLSS. Update the optional rr_graphics.dll for this fix.

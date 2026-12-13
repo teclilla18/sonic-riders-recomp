@@ -3472,3 +3472,10 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
   interval 22.11 to 24.64 ms over pictures 5801–8099. The worst frames spent most time in GX.
   Separate decoder tests reduced GP busy time with the helper off on both courses but p99
   improved only on Metal City. No scheduling or helper default change.
+
+## 2026-12-13 PC daylight highlights
+- [confirmed] On Metal City with Remaster enabled and Neon night inactive, the earlier neon fix left bright rails and roof panels washed out. In the final composition pass, use the stronger of the two effects for the existing highlight curve. Reduce the Remaster contribution over the replacement sky. The HUD is drawn later.
+- [confirmed] At 3440x1440, Balanced, DLSS 2292x1056 to 3438x1584 and the same offline CPU driver, all 8,130 simulation checks matched vanilla and the prior build. In views 5451/5900/6201/7001 the percentage of pixels with at least two channels at 252 or higher changed from 2.50/9.05/2.88/1.01 to 1.49/0.64/0.56/0.72. View 5900 mean luma changed from 150.61 to 147.57. Within the old near-clipped region the mean horizontal luma difference rose from 0.29 to 1.01. Enlarged crops show more roof and rail detail.
+- [confirmed] With tools/compare_pc_motion.py at 5900 to 5907, crop 1610 780 230 194 and search radius 48, the rider residual changed from 27.84 to 27.30 and edges from 18.28 to 18.19. These samples do not establish a broader motion improvement. Four motion tests passed. The 16 existing DKSH files reported zero scratch.
+
+- [confirmed] Separate capture-free runs, pictures 5801 through 8099. Mean GPU time across 38 samples was 13.101 vs 13.095 ms. Host FPS was 59.84 vs 59.94 and p99 was 22.70 vs 22.22 ms. The baseline had an 84.3 ms render wait. One pair gives no evidence of a repeatable speedup.

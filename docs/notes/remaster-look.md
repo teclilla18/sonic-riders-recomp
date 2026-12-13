@@ -49,9 +49,11 @@ It uses the previous reflection where the current frame has coverage
 and colours agree. It compares the same screen position with the position predicted by motion vectors.
 Missing off-screen surfaces and uncovered silhouettes remain limitations of screen-space tracing.
 
-**Neon night** rolls off bright channels above 80% after grading. This keeps more of the
-colour differences in tunnel lights and signs before conversion to the display buffer.
-The roll-off fades with Neon night strength. It does not recover detail already lost in the
+**Remaster** and **Neon night** soften channels above 80% after grading. This keeps more
+detail in sunlit buildings, rails and neon signs before conversion to the display buffer.
+The stronger effect sets the amount, so using both applies the curve just once. Replacement
+skies already have their own curve, so the Remaster contribution fades out as the replacement
+sky fades in. This does not recover detail already lost in the
 original image or change the Windows HDR setting.
 
 ### Compare consecutive frames
