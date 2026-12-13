@@ -45,7 +45,7 @@ static VkCommandPool pool;
 static VkSemaphore sem[2];
 static GLuint glSem[2];
 static VkFence fence;
-static bool hasRT, pending;
+static bool hasRT, hasBudget, pending;
 static PFN_vkGetMemoryWin32HandleKHR getMemory;
 static PFN_vkGetSemaphoreWin32HandleKHR getSemaphore;
 static VkImageSubresourceRange whole = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
@@ -117,6 +117,8 @@ static void init() {
     for (auto name : {"VK_KHR_push_descriptor", "VK_KHR_shader_float16_int8", "VK_EXT_subgroup_size_control",
                       "VK_NVX_binary_import", "VK_NVX_image_view_handle", "VK_KHR_buffer_device_address"})
         if (supports(name)) enable.push_back(name);
+    hasBudget = supports(VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
+    if (hasBudget) enable.push_back(VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
     const char* rt[] = {"VK_KHR_acceleration_structure","VK_KHR_deferred_host_operations","VK_KHR_ray_query"};
     VkPhysicalDeviceRayQueryFeaturesKHR rq{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR};
     VkPhysicalDeviceAccelerationStructureFeaturesKHR as{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR, &rq};
@@ -176,6 +178,7 @@ struct Image {
     VkImageView view;
     VkImageCreateInfo info;
     GLuint texture;
+    uint32_t memoryIndex;
     void destroy() {
         if (!image) return;
         glDeleteTextures(1,&texture);
@@ -204,6 +207,7 @@ struct Image {
         VkExportMemoryAllocateInfo ex{VK_STRUCTURE_TYPE_EXPORT_MEMORY_ALLOCATE_INFO,&ded};
         ex.handleTypes = ext.handleTypes;
         VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,&ex,req.size,memoryType(req.memoryTypeBits,VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)};
+        memoryIndex = ai.memoryTypeIndex;
         VK(vkAllocateMemory(dev,&ai,nullptr,&memory));
         VK(vkBindImageMemory(dev,image,memory,0));
         VkImageViewCreateInfo vi{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
@@ -250,7 +254,37 @@ static ffxContext context;
 static NVSDK_NGX_Handle* dlss;
 static NVSDK_NGX_Parameter* params;
 
-static void cleanupProviders() {
+// Only the 1x and 2x inputs to a fixed 3x output alternate during adaptive
+// scaling. Keep one other instance for that pair. Every switch still resets
+// history, and any other configuration releases both after the fence.
+static NVSDK_NGX_Handle* alternate;
+
+static bool canKeepDLSS(const RrPicture& p) {
+    if (!hasBudget || !dlss || p.mode != 3 || p.ow != outW || p.oh != outH) return false;
+    bool drop = p.w * 2 == width && p.h * 2 == height && p.w * 3 == outW && p.h * 3 == outH;
+    bool restore = width * 2 == p.w && height * 2 == p.h && width * 3 == outW && height * 3 == outH;
+    if (!drop && !restore) return false;
+
+    // A second instance cost about 272 MiB at 3438x1584. Leave room for
+    // replacement textures and the larger inputs when quality recovers.
+    VkPhysicalDeviceMemoryBudgetPropertiesEXT budget{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT};
+    VkPhysicalDeviceMemoryProperties2 props{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2, &budget};
+    vkGetPhysicalDeviceMemoryProperties2(gpu,&props);
+    uint32_t heap = props.memoryProperties.memoryTypes[images[0].memoryIndex].heapIndex;
+    VkDeviceSize reserve = std::max<VkDeviceSize>(1ull << 30, VkDeviceSize(outW) * outH * 192);
+    return budget.heapBudget[heap] > budget.heapUsage[heap] + reserve;
+}
+
+static void switchProviders(const RrPicture& p) {
+    if (canKeepDLSS(p)) {
+        std::swap(dlss,alternate);
+        if (dlss) report("[vk] NGX DLSS reused");
+        return;
+    }
+    if (alternate) {
+        NVSDK_NGX_VULKAN_ReleaseFeature(alternate);
+        alternate = nullptr;
+    }
     if (context) {
         ffx.DestroyContext(&context,nullptr);
         context = nullptr;
@@ -414,7 +448,7 @@ static void configure(RrPicture& p) {
     }
     glFinish();
     wait();
-    cleanupProviders();
+    switchProviders(p);
     for (auto& im : images) im.destroy();
     width = p.w; height = p.h; outW = p.ow; outH = p.oh; mode = p.mode;
     images[0].create(width,height,VK_FORMAT_R16G16B16A16_SFLOAT,0x881A);
