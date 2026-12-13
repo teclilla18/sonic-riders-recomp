@@ -1171,7 +1171,7 @@ static int night_needed(void) {
 static float g_post_sb;  /* this frame's speed blur amount (GxFrame speed_blur) */
 
 static void taa_setup(void);
-static void taa_post(int w, int h);
+static void taa_post(int w, int h, const GxUniforms* u);
 static int post_wanted(void) {
     if (g_settings.taa) return 1;
     return g_settings.bloom > 0 || g_settings.ao > 0 || g_settings.speed_blur > 0 || g_settings.sun_rays > 0 ||
@@ -1450,7 +1450,7 @@ static void post_process(const GxUniforms* u3d) {
     p_glBindFramebuffer(GL_READ_FRAMEBUFFER, g_fbo);  /* the picture so far */
     p_glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g_scene_fbo);
     p_glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-    if (g_taa_on) taa_post(w, h);  /* the scene image becomes the anti-aliased one */
+    if (g_taa_on) taa_post(w, h, u3d);  /* the scene image becomes the anti-aliased one */
     p_glBindVertexArray(g_pp_vao);
     /* neon night, "dark tracks only" (setting neon_auto): how dark the visible sky is decides how much of it is used.
      * The sky's average colour (the haze's sky image, read back every 15 pictures, 1 pixel) under 0.22 luminance =
@@ -2078,6 +2078,9 @@ static void taa_begin(GxFrame* f, uint32_t npost) {
     static float last_t;
     float t_cur = g_ip_on ? g_ip_t : 1.0f;
     int paired = g_ip_fa && f == g_ip_fb;
+    static int last_mode;
+    if (last_mode != g_settings.taa) g_hist_valid = 0;
+    last_mode = g_settings.taa;
     int on = g_settings.taa && f->in_race && npost == 1 && paired && last_b;
     float t_prev = last_b == f ? last_t : last_t - 1.0f;
     if (t_prev < -1.0f) t_prev = -1.0f;
@@ -2130,9 +2133,72 @@ static void taa_begin(GxFrame* f, uint32_t npost) {
     p_glUniform2f(p_glGetUniformLocation(g_prog, "u_jit"), g_jit[0], g_jit[1]);
 }
 
+#ifdef _WIN32
+#include "pc_graphics.h"
+/* Use one render-thread module for all optional Vulkan paths. Everything
+ * else, including the fallback, stays available without a Vulkan loader. */
+static int vk_picture(const GxUniforms* u, int w, int h, int ow, int oh, GLuint dest) {
+    static RrGraphics run;
+    static int attempted, last_mode;
+    static GLuint io, copy;
+    static uint64_t last_tick;
+    if (!attempted) {
+        attempted = 1;
+        const char* base = SDL_getenv("LOCALAPPDATA");
+        char path[1024];
+        if (!base || SDL_snprintf(path,sizeof path,"%s/RidersRebuilt/Graphics/rr_graphics.dll",base) >= (int)sizeof path) return 0;
+        void* module = SDL_LoadObject(path);
+        if (module) run = (RrGraphics)SDL_LoadFunction(module, "rr_graphics");
+        if (!run) rt_log("[vk] optional PC graphics module unavailable: %s", SDL_GetError());
+    }
+    if (!run || !u) return 0;
+    if (!io) {
+        p_glGenFramebuffers(1, &io);
+        copy = link2(k_post_vert,
+            "in vec2 v_uv; out vec4 o; uniform sampler2D u_src;\n"
+            "void main() { o = texelFetch(u_src, ivec2(gl_FragCoord.xy), 0); }\n",0);
+    }
+    RrPicture p = {0};
+    p.abi = RR_GRAPHICS_ABI;
+    p.mode = g_settings.taa;
+    p.w = w; p.h = h; p.ow = ow; p.oh = oh;
+    p.log = rt_log;
+    p.reset = !g_hist_valid || last_mode != (int)p.mode;
+    p.jitter[0] = -g_jit[0] * w * 0.5f;
+    p.jitter[1] = -g_jit[1] * h * 0.5f;
+    uint64_t now = platform_now_ns();
+    p.milliseconds = last_tick && now > last_tick && now - last_tick < 100000000 ?
+                     (float)(now - last_tick) * 1e-6f : 16.667f;
+    last_tick = now;
+    for (int i = 0; i < 4; ++i) p.projection[i] = f32(u->xfr[0x20 + i]);
+    p.depth[0] = f32(u->xfr[0x1F]) / 16777215.0f;
+    p.depth[1] = 16777215.0f / f32(u->xfr[0x1C]);
+    p.depth[2] = f32(u->xfr[0x25]);
+    p.depth[3] = f32(u->xfr[0x24]);
+    memcpy(p.sun, g_post_sun, sizeof p.sun);
+    for (int k=0; k<8 && glGetError()!=GL_NO_ERROR; ++k) {}
+    if (!run(&p,0)) return 0;
+    GLuint inputs[] = {g_scene_tex, g_mv_tex, g_efb_depth};
+    p_glBindVertexArray(g_pp_vao);
+    for (int i=0;i<3;i++) {
+        p_glBindFramebuffer(GL_FRAMEBUFFER,io);
+        p_glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,p.textures[i],0);
+        pp_pass_prog(copy,inputs[i],io,w,h);
+    }
+    p_glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,0,0);
+    if (!run(&p,1)) {
+        last_mode = 0;
+        return 0;
+    }
+    last_mode = (int)p.mode;
+    pp_pass_prog(copy,p.textures[3],dest,ow,oh);
+    return 1;
+}
+#endif
+
 /* the motion pass (the frame's 3D draws up to the post point, with the previous matrices) and the resolve into
  * g_scene_tex */
-static void taa_post(int w, int h) {
+static void taa_post(int w, int h, const GxUniforms* u) {
     GxFrame* f = g_post_frame;
     int ow = w / g_sc * g_output_sc, oh = h / g_sc * g_output_sc;
     if (w != g_mv_w || h != g_mv_h || ow != g_hist_w || oh != g_hist_h) {
@@ -2211,17 +2277,24 @@ static void taa_post(int w, int h) {
     if (getenv("SR_TAALOG") && logn++ % 120 == 0) rt_log("[taa] motion pass: %u draws, %u pairs", drawn, g_ip_npairs / 2);
     /* resolve */
     int nxt = g_hist_cur ^ 1;
-    p_glUseProgram(g_taa_prog);
-    p_glUniform2f(p_glGetUniformLocation(g_taa_prog, "u_px"), 1.0f / (float)w, 1.0f / (float)h);
-    p_glUniform2f(p_glGetUniformLocation(g_taa_prog, "u_ju"), -g_jit[0] * 0.5f, -g_jit[1] * 0.5f);
-    p_glUniform1f(p_glGetUniformLocation(g_taa_prog, "u_valid"), g_hist_valid ? 1.0f : 0.0f);
-    p_glActiveTexture(GL_TEXTURE1);
-    glBindTexture(GL_TEXTURE_2D, g_hist_tex[g_hist_cur]);
-    p_glActiveTexture(GL_TEXTURE2);
-    glBindTexture(GL_TEXTURE_2D, g_mv_tex);
-    p_glActiveTexture(GL_TEXTURE0);
-    p_glBindVertexArray(g_pp_vao);
-    pp_pass_prog(g_taa_prog, g_scene_tex, g_hist_fbo[nxt], ow, oh);
+    int external = 0;
+#ifdef _WIN32
+    if (g_settings.taa >= 3 || getenv("SR_VK_TEST"))
+        external = vk_picture(u, w, h, ow, oh, g_hist_fbo[nxt]);
+#endif
+    if (!external) {
+        p_glUseProgram(g_taa_prog);
+        p_glUniform2f(p_glGetUniformLocation(g_taa_prog, "u_px"), 1.0f / (float)w, 1.0f / (float)h);
+        p_glUniform2f(p_glGetUniformLocation(g_taa_prog, "u_ju"), -g_jit[0] * 0.5f, -g_jit[1] * 0.5f);
+        p_glUniform1f(p_glGetUniformLocation(g_taa_prog, "u_valid"), g_hist_valid ? 1.0f : 0.0f);
+        p_glActiveTexture(GL_TEXTURE1);
+        glBindTexture(GL_TEXTURE_2D, g_hist_tex[g_hist_cur]);
+        p_glActiveTexture(GL_TEXTURE2);
+        glBindTexture(GL_TEXTURE_2D, g_mv_tex);
+        p_glActiveTexture(GL_TEXTURE0);
+        p_glBindVertexArray(g_pp_vao);
+        pp_pass_prog(g_taa_prog, g_scene_tex, g_hist_fbo[nxt], ow, oh);
+    }
     g_hist_cur = nxt;
     g_hist_valid = 1;
     p_glBindFramebuffer(GL_READ_FRAMEBUFFER, g_hist_fbo[nxt]);

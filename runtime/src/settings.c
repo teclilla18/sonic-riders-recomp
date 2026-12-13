@@ -205,7 +205,7 @@ void settings_load(void) {
             else if (!strcmp(line, "rain") && v >= 0 && v <= 100) g_settings.rain = v;
             else if (!strcmp(line, "gi") && v >= 0 && v <= 100) g_settings.gi = v;
             else if (!strcmp(line, "auto_exposure") && v >= 0 && v <= 100) g_settings.auto_exposure = v;
-            else if (!strcmp(line, "taa")) g_settings.taa = v >= 0 && v <= 2 ? v : 0;
+            else if (!strcmp(line, "taa")) g_settings.taa = v >= 0 && v <= 4 ? v : 0;
             else if (!strcmp(line, "char_light")) g_settings.char_light = v < 0 ? 0 : v > 2 ? 2 : v;  /* 2 = Modern (PC) */
             else if (!strcmp(line, "pc_fps") && settings_pc_fps_valid(v)) g_settings.pc_fps = v;
             else if (!strcmp(line, "pad_background")) g_settings.pad_background = v != 0;
@@ -283,7 +283,7 @@ void settings_load(void) {
     if (ae && atoi(ae) >= 0 && atoi(ae) <= 100) g_settings.auto_exposure = atoi(ae);
     if (getenv("SR_TAA")) {
         int mode = atoi(getenv("SR_TAA"));
-        if (mode >= 0 && mode <= 2) g_settings.taa = mode;
+        if (mode >= 0 && mode <= 4) g_settings.taa = mode;
     }
     const char* gr = getenv("SR_GRADE");
     if (gr && *gr)

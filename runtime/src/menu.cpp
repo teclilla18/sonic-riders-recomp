@@ -640,6 +640,18 @@ void tab_display() {
         g_settings.taa = 2;
         settings_apply();
     }
+#ifdef _WIN32
+    if (radio("NVIDIA DLSS##taa", g_settings.taa == 3,
+              "Needs an RTX GPU and the optional Windows graphics module. Falls back to temporal scaling if unavailable.")) {
+        g_settings.taa = 3;
+        settings_apply();
+    }
+    if (radio("AMD FSR 3.1##taa", g_settings.taa == 4,
+              "Needs the optional Windows Vulkan graphics module. Falls back to temporal scaling if unavailable.")) {
+        g_settings.taa = 4;
+        settings_apply();
+    }
+#endif
     heading("Distant textures");
     {
         struct Mode { const char* name; int v; const char* tip; };
