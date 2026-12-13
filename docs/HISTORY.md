@@ -3319,3 +3319,9 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
 - [confirmed] Win32 opaque memory handles gave black pictures despite successful submissions. KMT memory with Win32 semaphores passed a colour probe and the race tests. Filtering out every blended draw also removed real shadow casters. Collecting depth writers restored both Vulkan ray effects. Shorter contact rays and less darkening of bright signs preserved neon detail.
 - [confirmed] Night City with DLSS, both hardware effects and night lighting matched 8,420 offline RAMHASH steps against native 3x. [Capture measurements and setup](notes/remaster-look.md).
 - [uncertain] Fast motion can still soften details. Split screen, online rooms, interpolated frame rates, other GPUs and Linux need separate checks.
+
+## 2026-12-13 — PC race performance and reflection quality
+
+- [confirmed] Night Chase reproduced a 47.5 FPS sample on ultrawide. Sharing scene buffers and reducing the cost of ray queries, reflections and light bounce raised the lowest of seven displayed rate samples to 71.7 at the same settings. The new Balanced 60 FPS option and both builds matched 8,130 shared memory checks.
+- [confirmed] Enlarged road crops showed fewer isolated dots after filtering the wet reflection. Reduced blur preserved more detail on distant signs. Bloom now responds across the slider with Neon active. The comparison tool handles joined log messages and requires every RAM block.
+- [uncertain] Full-screen pacing and other GPUs need testing. The [minimised tests](notes/remaster-look.md) still showed occasional hitches and screen-space reflections still lose hidden surfaces.

@@ -2,6 +2,9 @@
 
 ## Unreleased (PC picture options, branch claude/visual-pack-taa-wip)
 
+- **Balanced 60 FPS** in F1 > Picture keeps the colours and wet road, reduces blur and trims extra shading. Undo preset restores the affected controls before you quit.
+- **PC performance and motion clarity** improved with cheaper hardware shadows and contact shading, less repeated work in the renderer, and a clearer view of the road ahead during boosts.
+- **Wet streets** use steadier reflections near the rider. **Bloom** responds across its range with Neon night on. The Picture menu explains when effects overlap.
 - **Temporal anti-aliasing** smooths edges in motion. Choose TAA at the current resolution or Temporal upscale to render fewer pixels in races.
 - **DLSS and FSR 3.1 upscaling** and **ray-traced sun shadows and contact shading** are available with the [optional Windows graphics module](docs/notes/remaster-look.md). The built-in temporal upscaler takes over if the selected upscaler is unavailable.
 - **Night City** has deeper teal shadows, wider pools of reflected light and brighter signs in the neon setting. Rain now falls downward and Far blur has a stronger effect on distant buildings.

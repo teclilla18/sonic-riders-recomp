@@ -14,8 +14,9 @@
   optional DLSS, FSR 3.1, ray-traced sun shadows and contact shading. See [setup and tests](docs/notes/remaster-look.md).
 - Verified on RTX 3060 in offline AI races. Night City 3x vs DLSS with both ray effects and the lighting preset
   matched all 8,420 RAM checks. Zoomed captures showed smoother edges with some loss of fine detail.
-- Next checks include hands-on play, split screen, online, interpolated frame rates, Linux and other GPUs.
-  No Switch or Android changes.
+- Night Chase at 3440 x 1440 averaged 56.4 then 75.8 displayed FPS across seven interpolated samples at
+  the same settings after optimisation. Balanced 60 FPS averaged 59.2 game FPS with occasional hitches.
+  All 8,130 shared RAM checks matched. Next check full-screen pacing, split screen, online, Linux and other GPUs.
 
 ## Previous: v0.14.2 · Look Around (2026-12-11)
 

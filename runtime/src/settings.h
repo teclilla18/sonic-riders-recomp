@@ -93,6 +93,7 @@ enum { PC_FPS_UNLIMITED = -1 };
  * the others with in-between pictures; 0-terminated, PC_FPS_UNLIMITED last */
 extern const int settings_pc_fps_presets[];
 int settings_pc_fps_valid(int v);
+void settings_pc_balanced(int restore);  /* change picture settings only, caller applies */
 
 /* saved by number: 1.25x was added 2026-11-14; 0.75x and 0.5x (phones with a weak graphics chip, #56 #57 #66) 2026-12-11 */
 enum { RES_1X, RES_1_5X, RES_2X, RES_1_25X, RES_0_75X, RES_0_5X, RES_MODES };

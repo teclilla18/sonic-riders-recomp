@@ -46,6 +46,40 @@ const char* settings_resolution_name(int res) {
 }
 
 const int settings_pc_fps_presets[] = {30, 45, 60, 120, 144, 180, 240, PC_FPS_UNLIMITED, 0};
+/* One-click budget for the original 60 Hz simulation. Only remember the
+ * controls we change, so Restore never overwrites audio, controls or saves. */
+void settings_pc_balanced(int restore) {
+    static struct { int *value; int previous; } controls[] = {
+        {&g_settings.pc_fps, 0}, {&g_settings.framerate, 0}, {&g_settings.pc_scale, 0},
+        {&g_settings.msaa, 0}, {&g_settings.taa, 0}, {&g_settings.sharpness, 0},
+        {&g_settings.speed_blur, 0}, {&g_settings.far_blur, 0}, {&g_settings.lens, 0},
+        {&g_settings.gi, 0}, {&g_settings.rt_ao, 0}, {&g_settings.ao, 0},
+        {&g_settings.sun_shadows, 0}
+    };
+    static int saved;
+    if (restore && !saved) return;
+    for (size_t i = 0; i < sizeof controls / sizeof controls[0]; ++i) {
+        if (restore) *controls[i].value = controls[i].previous;
+        else if (!saved) controls[i].previous = *controls[i].value;
+    }
+    saved = !restore;
+    if (restore) return;
+    g_settings.pc_fps = 0;
+    g_settings.framerate = FR_AUTO;
+    if (g_settings.pc_scale > 3) g_settings.pc_scale = 3;
+    g_settings.msaa = 1;
+    if (g_settings.pc_scale >= 3 && g_settings.taa < 2) g_settings.taa = 2;
+    if (g_settings.sharpness > 50) g_settings.sharpness = 50;
+    if (g_settings.speed_blur > 25) g_settings.speed_blur = 25;
+    if (g_settings.lens > 20) g_settings.lens = 20;
+    g_settings.far_blur = 0;
+    g_settings.gi = 0;
+    if (g_settings.rt_ao && !g_settings.ao) g_settings.ao = g_settings.rt_ao;
+    if (g_settings.ao > 55) g_settings.ao = 55;
+    g_settings.rt_ao = 0;
+    if (g_settings.rt_shadows) g_settings.sun_shadows = 0;
+}
+
 int settings_pc_fps_valid(int v) {
     if (v == 0) return 1;
     for (int i = 0; settings_pc_fps_presets[i]; i++)
@@ -247,6 +281,9 @@ void settings_load(void) {
     }
     const char* fr = getenv("SR_FRAMERATE");  /* testing: 0 = 60 fps, 1 = Auto, 2 = 30 fps (not saved unless changed in the menu) */
     if (fr && atoi(fr) >= 0 && atoi(fr) < FR_MODES) g_settings.framerate = atoi(fr);
+#if !defined(__SWITCH__) && !defined(__ANDROID__) && !defined(SR_IOS)
+    if (getenv("SR_PC_BALANCED") && atoi(getenv("SR_PC_BALANCED")) == 1) settings_pc_balanced(0);
+#endif
     const char* pf = getenv("SR_FPS");  /* testing: the PC picture rate (pc_fps; 0 = the game's, -1 = unlimited) */
     if (pf && settings_pc_fps_valid(atoi(pf))) g_settings.pc_fps = atoi(pf);
     const char* sh = getenv("SR_SHARPNESS");  /* testing: FSR sharpening 0-100 (not saved unless changed in the menu) */

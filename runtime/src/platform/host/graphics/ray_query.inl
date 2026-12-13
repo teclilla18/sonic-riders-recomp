@@ -183,7 +183,7 @@ static void trace(const RrPicture& p) {
     memcpy(camera+8,p.sun,16);
     camera[12]=p.shadows; camera[13]=p.ao; camera[14]=p.jitter[0]; camera[15]=p.jitter[1];
     vkCmdPushConstants(cmd,rtLayout,VK_SHADER_STAGE_COMPUTE_BIT,0,sizeof camera,camera);
-    vkCmdDispatch(cmd,(width+7)/8,(height+7)/8,1);
+    vkCmdDispatch(cmd,(width+29)/30,(height+29)/30,1);
     images[0].barrier(VK_IMAGE_LAYOUT_GENERAL,VK_IMAGE_LAYOUT_GENERAL,family,family);
     static unsigned n;
     if (n++%600==0) report("[vk] ray query %u triangles, shadows %.2f, AO %.2f",p.count,p.shadows,p.ao);

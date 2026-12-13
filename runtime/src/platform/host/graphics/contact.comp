@@ -1,6 +1,6 @@
 #version 460
 #extension GL_EXT_ray_query : require
-layout(local_size_x=8,local_size_y=8) in;
+layout(local_size_x=16,local_size_y=16) in;
 layout(binding=0) uniform accelerationStructureEXT scene;
 layout(binding=1,rgba16f) uniform image2D color;
 layout(binding=2,r32f) uniform readonly image2D depth;
@@ -29,15 +29,16 @@ float occlusion(vec3 point,vec3 dir,float distance) {
     return 1.-smoothstep(distance*.35,distance,rayQueryGetIntersectionTEXT(ray,true));
 }
 
-void main() {
-    ivec2 p=ivec2(gl_GlobalInvocationID.xy);
-    if(any(greaterThanEqual(p,imageSize(depth))) || imageLoad(depth,p).r>=0.99999) return;
-    vec3 c=pointAt(p);
-    if(c.z < -500.) return;
+// The last row and column overlap the next tile. Share one result per
+// 2x2 pixels, then interpolate only between samples at similar depth.
+shared vec2 lighting[16][16];
+
+float traceLight(ivec2 p, vec3 c) {
+    if (c.z < -500. || imageLoad(depth,p).r >= 0.99999) return 1.;
     vec3 l=c-pointAt(p-ivec2(1,0)),r=pointAt(p+ivec2(1,0))-c;
     vec3 a=c-pointAt(p-ivec2(0,1)),b=pointAt(p+ivec2(0,1))-c;
     vec3 n=cross(abs(l.z)<abs(r.z)?l:r,abs(a.z)<abs(b.z)?a:b);
-    if(dot(n,n)<1e-16) return;
+    if(dot(n,n)<1e-16) return 1.;
     n=normalize(n);
     if(dot(n,c)>0) n=-n;
     vec3 origin=c+n*clamp(-c.z*0.0015,0.035,0.32);
@@ -48,7 +49,8 @@ void main() {
         if(nl>0.)
             visibility-=strength.x*0.59*occlusion(origin,dir,260.)*smoothstep(0.,0.35,nl);
     }
-    if(strength.y>0.) {
+    float ao = strength.y * (1. - smoothstep(90., 180., -c.z));
+    if(ao>0.) {
         vec3 tangent=normalize(cross(n,abs(n.z)<.95?vec3(0,0,1):vec3(0,1,0)));
         vec3 bitangent=cross(n,tangent);
         float hits=0.;
@@ -59,11 +61,41 @@ void main() {
             vec3 dir=sqrt(1.-t)*n+sqrt(t)*(cos(angle)*tangent+sin(angle)*bitangent);
             hits+=occlusion(origin,dir,3.5);
         }
-        visibility*=1.-strength.y*0.76*(hits/6.);
+        visibility*=1.-ao*0.76*(hits/6.);
     }
-    vec4 src=imageLoad(color,p);
-    // The original textures include light strips and billboards. Preserve their glow.
-    float light=smoothstep(.55,.96,max(src.r,max(src.g,src.b)));
-    src.rgb*=mix(visibility,1.,max(.90*light,smoothstep(240.,500.,-c.z)));
-    imageStore(color,p,src);
+    return visibility;
+}
+
+void main() {
+    ivec2 t=ivec2(gl_LocalInvocationID.xy);
+    ivec2 base=ivec2(gl_WorkGroupID.xy)*30+t*2;
+    ivec2 size=imageSize(depth);
+    ivec2 samplePos=min(base,size-1);
+    vec3 c=pointAt(samplePos);
+    lighting[t.y][t.x]=vec2(traceLight(samplePos,c),c.z);
+    barrier();
+    if(t.x==15 || t.y==15) return;
+
+    for(int y=0;y<2;y++) for(int x=0;x<2;x++) {
+        ivec2 p=base+ivec2(x,y);
+        if(any(greaterThanEqual(p,size))) continue;
+        float d=imageLoad(depth,p).r;
+        if(d>=0.99999) continue;
+        float distance=abs(z.z/((d-z.x)*z.y+z.w));
+        if(distance>=500.) continue;
+        float sum=0., weight=0.;
+        for(int j=0;j<=y;j++) for(int i=0;i<=x;i++) {
+            vec2 tap=lighting[t.y+j][t.x+i];
+            float w=1.-smoothstep(0.005,0.035,abs(tap.y+distance)/max(distance,0.01));
+            sum+=tap.x*w;
+            weight+=w;
+        }
+        // A thin object can fall between all four samples. Avoid shadow
+        // leaking from a different surface in that case.
+        float visibility=weight>0.001 ? sum/weight : 1.;
+        vec4 src=imageLoad(color,p);
+        float light=smoothstep(.55,.96,max(src.r,max(src.g,src.b)));
+        src.rgb*=mix(visibility,1.,max(.90*light,smoothstep(240.,500.,distance)));
+        imageStore(color,p,src);
+    }
 }

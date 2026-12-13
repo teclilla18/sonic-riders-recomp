@@ -6,6 +6,7 @@ Only use identical presentation rates. A comparison does not prove visual qualit
 """
 
 import argparse
+import re
 from pathlib import Path
 
 import numpy as np
@@ -16,11 +17,14 @@ def hashes(folder):
     result = {}
     with (folder / "error.txt").open("rb") as stream:
         for line in stream:
-            if line.startswith(b"[hash] ") and line[7:8].isdigit():
-                _, step, payload = line.split(maxsplit=2)
-                if not payload.strip():
-                    raise SystemExit(f"Empty RAMHASH at {step!r}")
-                result[int(step)] = payload.rstrip()
+            # Another thread can log between a message and its newline.
+            for record in re.finditer(rb"\[hash\] ([0-9]+)([^\[\r\n]*)", line):
+                step, payload = int(record[1]), record[2].strip()
+                if step in result:
+                    raise SystemExit(f"Duplicate RAMHASH at {step}")
+                if not re.fullmatch(rb"(?:key=\d+ )?[0-9a-f]{8}(?: [0-9a-f]{8}){27}", payload):
+                    raise SystemExit(f"Expected all 28 RAMHASH blocks at {step}")
+                result[step] = payload
     return result
 
 

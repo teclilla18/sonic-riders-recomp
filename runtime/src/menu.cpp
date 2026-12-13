@@ -589,6 +589,22 @@ void tab_display() {
 #endif
 #endif
 #ifdef PIC_SCALE_SLIDER
+    heading("PC performance");
+    static bool can_restore_picture;
+    if (ImGui::Button("Balanced 60 FPS")) {
+        settings_pc_balanced(0);
+        can_restore_picture = true;
+        settings_apply();
+    }
+    if (can_restore_picture) {
+        ImGui::SameLine();
+        if (ImGui::Button("Undo preset")) {
+            settings_pc_balanced(1);
+            can_restore_picture = false;
+            settings_apply();
+        }
+    }
+    note("Targets 60 FPS at up to 3x. Keeps colours and reflections, reduces blur and uses cheaper shading. Undo before quitting.");
     heading("Resolution");
     {
         char fmt[48];
@@ -602,6 +618,8 @@ void tab_display() {
 #endif
 #ifdef PIC_MSAA
     heading("Smooth edges (anti-aliasing)");
+    if (g_settings.taa >= 2 && g_settings.pc_scale > 1)
+        note("Temporal upscaling replaces MSAA during races. Switch to TAA or Off to compare MSAA.");
     for (int i = 0; i < 4; i++) {
         static const int samples[4] = {1, 2, 4, 8};
         static const char* const names[4] = {"Off", "2x MSAA", "4x MSAA", "8x MSAA"};
@@ -658,7 +676,7 @@ void tab_display() {
     slider("##rtshadow", &g_settings.rt_shadows, 0, 100, g_settings.rt_shadows ? "Sun shadows %d%%" : "Sun shadows off",
            "Cast shadows from 3D race geometry. Needs the Windows graphics module and Vulkan ray queries.");
     slider("##rtao", &g_settings.rt_ao, 0, 100, g_settings.rt_ao ? "Contact shading %d%%" : "Contact shading off",
-           "Darken corners and points of contact with six hardware rays per pixel. Can be demanding.");
+           "Trace six short rays per sample and soften contact shadows using nearby surfaces at the same depth.");
     if (g_settings.taa >= 3 || g_settings.rt_shadows || g_settings.rt_ao) {
         int status = render_pc_graphics_status();
         if (status < 0) ImGui::TextWrapped("Vulkan unavailable. Using OpenGL without hardware rays.");
@@ -686,8 +704,12 @@ void tab_display() {
     heading("Ray-traced light bounce");
     slider("##gi", &g_settings.gi, 0, 100, g_settings.gi ? "%d%%" : "Off",
            "Light bounces off what is on screen onto nearby surfaces: neon signs tint the walls, bright ground lights "
-           "the racers from below (screen-space ray tracing; works on any graphics card). Costs the most of these options.");
-    heading("Contact shading (ambient occlusion)");
+           "the racers from below. Uses only objects visible on screen.");
+    heading("Contact shading (screen space)");
+#ifdef _WIN32
+    if (g_settings.rt_ao && render_pc_graphics_status() == 3)
+        note("Hardware contact shading is selected. For better speed, leave this slider off.");
+#endif
     slider("##ao", &g_settings.ao, 0, 100, g_settings.ao ? "%d%%" : "Off",
            "Soft shadows where things meet: under your racer, along rails and walls, in corners. Makes the 3D look less "
            "flat. The HUD is not shaded.");
@@ -702,13 +724,16 @@ void tab_display() {
     heading("Remaster look");
     slider("##remaster", &g_settings.remaster, 0, 100, g_settings.remaster ? "Light %d%%" : "Light: off",
            "Film-style light like modern remasters: bright parts glow, colours are richer and slightly warmer.");
+    note("Auto exposure needs Light above zero.");
     slider("##autoexp", &g_settings.auto_exposure, 0, 100, g_settings.auto_exposure ? "Auto exposure %d%%" : "Auto exposure: off",
            "Like your eyes adjusting: very bright moments (sun, turbulence, white flashes) are brought down so they do not "
            "turn white; dark places stay dark. Works together with the light above.");
     slider("##haze", &g_settings.haze, 0, 100, g_settings.haze ? "Distance haze %d%%" : "Distance haze: off",
            "Far-away parts of the track fade softly into the colour of the sky, so the world feels bigger.");
     slider("##farblur", &g_settings.far_blur, 0, 100, g_settings.far_blur ? "Far blur %d%%" : "Far blur: off",
-           "The far background is softly out of focus, like a camera; the track near you stays sharp.");
+           "Softens distant scenery most at the edges. Set to Off to keep distant signs sharp.");
+    if (g_settings.neon_auto)
+        note("Wet streets, Neon night and Rain only appear on dark tracks. Turn on Night effects on every track to preview them anywhere.");
     slider("##wet", &g_settings.wet, 0, 100, g_settings.wet ? "Wet streets %d%%" : "Wet streets: off",
            "The road shines like after rain: lights, signs and racers reflect in it (what is on screen).");
     slider("##neon", &g_settings.neon, 0, 100, g_settings.neon ? "Neon night %d%%" : "Neon night: off",
@@ -742,7 +767,11 @@ void tab_display() {
             }
         note("Lights the racers, boards and objects that the game lights live; light painted into the track stays.");
     }
-    heading("Sun shadows");
+    heading("Sun shadows (screen space)");
+#ifdef _WIN32
+    if (g_settings.rt_shadows && render_pc_graphics_status() == 3)
+        note("Hardware shadows are selected. For better speed, leave this slider off.");
+#endif
     slider("##sunshadows", &g_settings.sun_shadows, 0, 100, g_settings.sun_shadows ? "%d%%" : "Off",
            "Shadows cast in the sun's direction by what is on screen: your racer onto the track, rails, signs, bridges.");
     heading("Sun rays");

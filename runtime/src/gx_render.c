@@ -1218,7 +1218,8 @@ static void draw_impl(int prim, int vat, uint32_t count, const uint8_t* vertices
         if ((order & 0x78u) == 0x40u && texture && texture->shadow_atlas)
             shadow_palette_uvs(f, o, k, &fplan, vertices, vertex_size, &next_vertex);
     }
-    if ((g_settings.sun_rays > 0 || g_settings.sun_shadows > 0 || g_settings.wet > 0 || g_settings.neon > 0 ||
+    if ((g_settings.sun_rays > 0 || g_settings.sun_shadows > 0 || g_settings.rt_shadows > 0 ||
+         g_settings.wet > 0 || g_settings.neon > 0 ||
          g_settings.rain > 0) && g_gx.xf_reg[0x26] == 0) {
         /* the night test: the ambient light of the racers' lit draws is each stage's own (render_gl.c night test) */
         uint32_t cc0 = g_gx.xf_reg[0x0E], amb = g_gx.xf_reg[0x0A];

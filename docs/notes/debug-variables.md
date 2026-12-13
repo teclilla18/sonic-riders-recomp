@@ -22,6 +22,8 @@ to 8 KB). "PC" = desktop build only. Details: grep the variable in this file and
   -1 = unlimited; 30/60 are `framerate`/0). Log: `[gl] in-between pictures: target, measured /s, draws paired`.
 - `SR_SCALE=<1-4>` / `SR_MSAA=<1|2|4|8>` (PC): internal resolution and anti-aliasing for this run (settings
   `pc_scale` / `msaa`, F1 > Display); the log's `[gl] EFB` line shows what is in use.
+- `SR_PC_BALANCED=1` (PC) applies the Balanced 60 FPS preset at startup. Later overrides such as `SR_FPS` still apply.
+- `SR_PRESENT_TIMES=1` (PC) logs host intervals in microseconds after race swaps. Exclude records marked `capture` from pacing measurements. Unset after use.
 - `SR_TAA=<0-4>` (PC) selects off, native TAA, temporal upscale, DLSS or FSR 3.1, respectively.
   See [Windows module setup and tests](remaster-look.md) for the last two modes.
 - `SR_TAALOG=1` logs motion pairing and geometry counts. `SR_MV_VIEW=1` shows motion as colour in the GL pass.
