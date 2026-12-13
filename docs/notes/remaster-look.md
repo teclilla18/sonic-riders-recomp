@@ -195,6 +195,20 @@ pictures. It offsets the sampling point each frame and uses these motion vectors
 The GL pass limits the contribution from old samples near changing edges. History restarts on mode and size
 changes. Temporal sampling needs paired frames and a single scene pass before the HUD. It preserves frame pacing.
 
+### DLSS motion check
+
+If buildings appear to ripple even when the view is stationary, update **rr_graphics.dll**.
+This fix lives in the optional bridge. Existing NVIDIA runtime files can stay in place.
+The bridge receives the offset from the jittered depth sample back to the original ray.
+The NVIDIA evaluation call needs the opposite offset, the displacement applied to the
+rendered geometry in input pixels. Both axes change sign there. The textures keep their
+row order as they pass from GL to Vulkan. FSR, ray queries and motion vector scales are unchanged.
+
+To check for a regression, replay one unchanged draw list with identical current and previous
+poses while advancing the sampling pattern. Let history settle, then compare a stationary
+building across consecutive pictures. Track apparent translation separately from brightness
+changes and check a normal race too. Disabling jitter can hide drift while losing subpixel detail.
+
 ## Optional Windows graphics module
 
 1. Use an x64 Visual Studio developer shell with a Windows SDK, installed Vulkan loader, Vulkan headers

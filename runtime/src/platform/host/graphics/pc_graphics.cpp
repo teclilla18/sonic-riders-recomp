@@ -302,8 +302,11 @@ static void dlssDispatch(RrPicture& p) {
     ev.Feature.pInOutput = &input[3];
     ev.pInMotionVectors = &input[1];
     ev.pInDepth = &input[2];
-    ev.InJitterOffsetX = p.jitter[0];
-    ev.InJitterOffsetY = p.jitter[1];
+    // The bridge stores the offset back to the unjittered ray (also used
+    // for ray queries). NGX needs the displacement applied to the scene.
+    // GL and Vulkan share the same texture rows without a vertical flip.
+    ev.InJitterOffsetX = -p.jitter[0];
+    ev.InJitterOffsetY = -p.jitter[1];
     ev.InMVScaleX = -float(width);
     ev.InMVScaleY = -float(height);
     ev.InReset = p.reset;

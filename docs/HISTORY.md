@@ -3424,3 +3424,19 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
   and 14.79 ms GPU time. The worst interval was 67.77 ms, with 27 intervals over 22.22 ms.
   [uncertain] A separate trial raising GP thread priority also had higher GPU times, making
   attribution unreliable. The test display was limited to 60 Hz SDR.
+
+### 2026-12-13, Windows DLSS ripple
+
+- [confirmed] The offsets sent to NGX had the opposite sign to the displacement applied
+  in the vertex shader. Corrected both axes at DLSS evaluation only. The ray queries
+  still need the inverse displacement to recover eye space. No vendor files changed.
+- [confirmed] Replayed a stationary Night Chase frame with identical current and previous
+  poses on RTX 3060 at 1146 by 528 input, 2292 by 1056 DLSS output, 3440 by 1440 window.
+  After 32 warmup pictures, measured 16 samples using a least-squares fit of luma change
+  to the average image gradient. Estimated peak-to-peak motion in the building crop
+  (2300,40,600,470) fell from 1.033 to 0.026 pixels horizontally and 1.035 to 0.039 vertically.
+  Mean absolute frame change fell from 5.31 to 2.78. All 8130 game checks matched.
+- [confirmed] Separate moving runs matched all 8130 checks against each other and vanilla.
+  At frames 7596 to 7609 the tracked sign (1490,520,245,118) gained luma edge energy from
+  14.10 to 17.39. Residual change also increased from 16.60 to 19.13. [uncertain] Fine
+  detail can still shimmer at speed, particularly with sharpening at 100%.

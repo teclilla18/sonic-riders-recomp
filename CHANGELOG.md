@@ -2,6 +2,7 @@
 
 ## Unreleased (PC picture options, branch claude/visual-pack-taa-wip)
 
+- Fixed a whole-picture wobble in NVIDIA DLSS. Update the optional rr_graphics.dll for this fix.
 - Reduced lens colour separation with Distance clarity and adjusted wet-road reflections during motion.
 - Optional Cloud drift for Metal City and Volumetric sunlight for PCs with hardware Sun shadows.
   Both start off. Sunlight requires the matching Windows graphics module.
