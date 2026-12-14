@@ -127,13 +127,13 @@ int gx_take_display_copy(int limit) {
 static uint32_t g_nanch;  /* 2D draws of this frame remembered for wide_anchor */
 /* Player Entry's 3D models in a wide mode (#35, pe_models_frame): this frame's perspective draws and where they are */
 static int g_pe_models;
-typedef struct { uint32_t cmd, n; float x; unsigned panel; } PeDraw;
+typedef struct { uint32_t cmd, n; float x, x43; unsigned panel; } PeDraw;
 
 static PeDraw* g_pe;
 static uint32_t g_npe, g_cap_pe;
-static void pe_add(uint32_t cmd, uint32_t weight, float x, unsigned panel) {
+static void pe_add(uint32_t cmd, uint32_t weight, float x, float x43, unsigned panel) {
     g_pe = grow(g_pe, &g_cap_pe, g_npe + 1, sizeof *g_pe);
-    g_pe[g_npe++] = (PeDraw){cmd, weight, x, panel};
+    g_pe[g_npe++] = (PeDraw){cmd, weight, x, x43, panel};
 }
 
 static int air_shoes_card_panel(void) {
@@ -954,8 +954,13 @@ static void pe_record(uint32_t cmd, const GxVertex* v, uint32_t count) {
         if (n) { x = sx / (float)n; y = sy / (float)n; }
     }
     if (xs < 0.0f) x = -x;  /* a mirrored viewport */
+    /* the screen width this projection was built for, in 4:3 units (|P2 / P0| = its aspect): today the game builds
+     * Player Entry's camera already widened (settings.c g_aspect_scale), so its models sit in their panels and need
+     * no move; a 4:3-built camera is moved as before (2026-12-14: the move on a widened camera pushed player 2's
+     * card over its name text) */
+    float built = P[0] != 0.0f && P[2] != 0.0f ? fabsf(P[2] / P[0]) * 0.75f : 1.0f;
     int panel = air_shoes_card_panel();
-    pe_add(cmd, count, x, panel >= 0 ? (unsigned)panel : (unsigned)((x > 0.0f) | (y < 0.0f) << 1));
+    pe_add(cmd, count, x, x * built, panel >= 0 ? (unsigned)panel : (unsigned)((x > 0.0f) | (y < 0.0f) << 1));
 }
 /* The skinned array preserves the original GNO position indices. Match its
  * original list by the unskinned TEX0 array, which both lists share. Rigid
@@ -1263,7 +1268,7 @@ static void aura_submit(GxFrame* f, const uint32_t* transform, uint32_t first, i
     draw->tex[0] = texture;
     if (opaque || texture == -2) {
         int panel = air_shoes_card_panel();
-        if (g_pe_models && panel >= 0) pe_add((uint32_t)(draw - f->cmds), 0, 0.0f, (unsigned)panel);
+        if (g_pe_models && panel >= 0) pe_add((uint32_t)(draw - f->cmds), 0, 0.0f, 0.0f, (unsigned)panel);
         if (texture == -2) draw->tex[0] = -1;
     }
     memcpy(g_gx.bp, saved_bp, sizeof saved_bp);
@@ -1928,16 +1933,17 @@ static void pe_models_frame(GxFrame* f) {
     if (!g_pe_models || !g_npe || !(f->wide_k > 1.0f)) return;
     /* one model per panel: left/right of the middle, top/bottom row (3 or 4 players); its middle is the
      * vertex-weighted average of its draws */
-    double sx[4] = {0}, sn[4] = {0};
+    double sx[4] = {0}, s43[4] = {0}, sn[4] = {0};
     for (uint32_t i = 0; i < g_npe; i++) {
         unsigned g = g_pe[i].panel;
         sx[g] += (double)g_pe[i].x * g_pe[i].n;
+        s43[g] += (double)g_pe[i].x43 * g_pe[i].n;
         sn[g] += g_pe[i].n;
     }
     float move[4];
     for (int g = 0; g < 4; g++) {
-        float c = sn[g] > 0 ? (float)(sx[g] / sn[g]) : 0.0f;
-        move[g] = c / f->wide_k - c;  /* from its 4:3 fraction of the wide screen to 4:3 in the middle */
+        float c = sn[g] > 0 ? (float)(sx[g] / sn[g]) : 0.0f, c43 = sn[g] > 0 ? (float)(s43[g] / sn[g]) : 0.0f;
+        move[g] = c43 / f->wide_k - c;  /* to its 4:3 place in the middle (0 when the camera is already widened) */
     }
     GxCmd* out = malloc(sizeof *out * ((size_t)f->ncmds + 2 * (size_t)g_npe + 1));
     if (!out) return;
