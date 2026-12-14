@@ -25,6 +25,7 @@
 #include <time.h>
 #include "runtime.h"
 #include "settings.h"
+#include "running_shoes.h"
 #include "lan_lobby.h"
 #include "inet.h"
 #include "relay.h"
@@ -505,16 +506,6 @@ void tab_display() {
         g_settings.fov = 100;
         settings_apply();
     }
-    heading("Camera width on the Running Shoes");
-    ImGui::SetNextItemWidth(-90.0f);
-    ImGui::SliderInt("##shoes_fov", &g_settings.shoes_fov, FOV_MIN, FOV_MAX, "%d%%");
-    help("In a race on Sonic's Shoes or Shadow's Shoes the camera uses this width instead. 120% shows the runners best.");
-    if (ImGui::IsItemDeactivatedAfterEdit()) settings_apply();
-    ImGui::SameLine();
-    if (ImGui::Button("Reset##shoes_fov") && g_settings.shoes_fov != 120) {
-        g_settings.shoes_fov = 120;
-        settings_apply();
-    }
 #ifdef PIC_RES_RADIO
     heading("Resolution");
 #ifdef __SWITCH2__
@@ -897,21 +888,6 @@ void tab_gameplay() {
         settings_apply();
     ImGui::EndDisabled();
 
-    heading("Running gear (Sonic's Shoes, Shadow's Shoes)");
-    {
-        int custom_drift = !g_settings.shoes_plain_drift;
-        if (check("Sonic's drift animation", &custom_drift,
-                  "On: Sonic shows his own drift pose while L or R is held. Off: he keeps running through the "
-                  "drift. Only the picture changes.")) {
-            g_settings.shoes_plain_drift = !custom_drift;
-            settings_apply();
-        }
-    }
-    if (check("Auto Accelerate", &g_settings.shoes_auto_accel,
-              "On: the racer runs at full pace by himself, like any other gear, and you only steer; L or R brakes. "
-              "Off: push the stick up to run, further up is faster, and pull back to brake. Offline races."))
-        settings_apply();
-
     heading("Cheats (offline only)");
     if (check("Rings never go down (Chaos Emerald)", &g_settings.no_ring_drain,
               "With the Chaos Emerald, boosting, hits, falls and the steady drain cost nothing. Never used in "
@@ -954,6 +930,58 @@ void tab_audio() {
     if (changed) settings_apply();
     ImGui::Spacing();
     note("These volumes are for this device only. In online races every player keeps their own.");
+}
+
+/* Running Shoes (user, 2026-12-14: every character's Running Shoes in one place, one switch for all of them).
+ * The characters come from the table in running_shoes.c. */
+void tab_running_shoes() {
+    heading("Everyone's Running Shoes");
+    if (check("Running Shoes", &g_settings.running_shoes,
+              "On: every character below can pick their Running Shoes at Player Entry, like a gear. Off: nobody "
+              "has them. Used from the next start of the game. Online rooms always have them."))
+        settings_apply();
+    if ((g_settings.running_shoes != 0) != (rs_enabled() != 0))
+        note(g_settings.running_shoes ? "Restart the game to turn them on." : "Restart the game to turn them off.");
+    heading("Characters");
+    for (int row = 0; row < rs_count(); ++row) {
+        static int found[16][2], looked;
+        char path[512];
+        if (!looked && row < 16) {
+            found[row][0] = rs_path(row, "shoes.glb", path, sizeof path) != nullptr;
+            found[row][1] = rs_path(row, "skate.rrskate", path, sizeof path) != nullptr;
+        }
+        if (row == rs_count() - 1) looked = 1;
+        const int* f = found[row < 16 ? row : 15];
+        ImGui::BulletText("%s  -  %s", rs_row(row)->gear_name,
+                          f[0] && f[1] ? "model and animations found" : f[0] ? "model found, animations missing"
+                          : f[1] ? "animations found, model missing" : "model and animations missing");
+    }
+    note("Their files are in the running-shoes folder of the game, one folder per character. A mod can bring its "
+         "own in the same layout.");
+    heading("How they play");
+    if (check("Auto Accelerate", &g_settings.shoes_auto_accel,
+              "On: the racer runs at full pace by himself, like any other gear, and you only steer; L or R brakes. "
+              "Off: push the stick up to run, further up is faster, and pull back to brake. Offline races."))
+        settings_apply();
+    {
+        int custom_drift = !g_settings.shoes_plain_drift;
+        if (check("Sonic's drift animation", &custom_drift,
+                  "On: Sonic shows his own drift pose while L or R is held. Off: he keeps running through the "
+                  "drift. Only the picture changes.")) {
+            g_settings.shoes_plain_drift = !custom_drift;
+            settings_apply();
+        }
+    }
+    heading("Camera width");
+    ImGui::SetNextItemWidth(-90.0f);
+    ImGui::SliderInt("##shoes_fov", &g_settings.shoes_fov, FOV_MIN, FOV_MAX, "%d%%");
+    help("In a race on Running Shoes the camera uses this width instead. 120% shows the runners best.");
+    if (ImGui::IsItemDeactivatedAfterEdit()) settings_apply();
+    ImGui::SameLine();
+    if (ImGui::Button("Reset##shoes_fov") && g_settings.shoes_fov != 120) {
+        g_settings.shoes_fov = 120;
+        settings_apply();
+    }
 }
 
 void tab_cheats() {
@@ -1727,7 +1755,7 @@ struct Page {
 const Page kPages[] = {{"Picture", "Screen shape, fullscreen, sharpness, glow and colours", tab_display},
                        {"Frame rate", "How many pictures a second, and the counter", tab_performance},
                        {"Controls", "Buttons, sticks and controllers", tab_controls},
-                       {"Game rules", "Riders Rebuilt rules, Chaos Emerald, Sonic's Shoes, cheats", tab_gameplay},
+                       {"Game rules", "Riders Rebuilt rules, Chaos Emerald, cheats", tab_gameplay},
                        {"Cheats", "Offline extras", tab_cheats},  /* not on Home: folded into Game rules */
                        {"Mods", "Turn your mods and texture packs on or off", tab_mods},
                        {"Online", "Race with others, room chat, connection indicator", tab_online},
@@ -1736,9 +1764,10 @@ const Page kPages[] = {{"Picture", "Screen shape, fullscreen, sharpness, glow an
                        {"Report a problem", "Save a bug report, a screenshot or a frame rate report", tab_report},
                        {"Music", "Your own songs for each stage and menu, and how often they play", tab_music},
                        {"Leaderboards", "Upload your Time Attack times to the website", tab_leaderboards},
-                       {"Saves", "Import a downloaded save, for example a 100% save", tab_saves}};
+                       {"Saves", "Import a downloaded save, for example a 100% save", tab_saves},
+                       {"Running Shoes", "Every character's Running Shoes: on or off, how they play, camera", tab_running_shoes}};
 constexpr int kNPages = (int)(sizeof kPages / sizeof kPages[0]);
-const int kHomeOrder[] = {0, 8, 10, 1, 2, 3, 5, 6, 11, 12, 9, 7};
+const int kHomeOrder[] = {0, 8, 10, 1, 2, 3, 13, 5, 6, 11, 12, 9, 7};
 constexpr int kNHome = (int)(sizeof kHomeOrder / sizeof kHomeOrder[0]);
 
 /* the buttons of the device in use, for the footer and the start-up tip */

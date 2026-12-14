@@ -3295,3 +3295,19 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
   of the runtime (no runtime file includes it) [confirmed: Linux update 51 s, user PC 44 s on the test PC].
 - Open [uncertain]: a guest without shadow-air-shoes.glb still desyncs with Shadow's Shoes (first in
   801D2B30-801D2C88, now ignored; then in block 2). Only matters if a player deletes the file.
+
+## 2026-12-14 Running Shoes in one place (branch claude/running-shoes-unify, not merged)
+
+- Why: the user wants more characters to get Running Shoes; Sonic's and Shadow's were two separate code paths, loose
+  files in the game folder, rows spread over Game rules and Picture, and no on/off switch.
+- Now: one table (`runtime/src/running_shoes.c`: character, folder, gear name, card text, style), gears made in a
+  loop from it (`shoes_gear.c`), files in `running-shoes/<Character>/` (mods may bring the same layout; the old loose
+  names still load), one setting `running_shoes` (default on, from the next start, forced on online), one F1 page
+  "Running Shoes" and one PC launcher section. Notes: docs/notes/running-shoes.md.
+- Tested on PC, scripted Metal City, game AI drives player 1 [confirmed]: Sonic on Sonic's Shoes (old file names) and
+  Shadow on Shadow's Shoes (new folder) each RAMHASH-equal to main 46ff3ae for 7,000 steps, same end pictures;
+  switch off vs on (board race): the only RAM differences at step 6000 are the two added gear records, their gear-list
+  entries and owned flags; 2-player LAN room with the joiner's switch off: "Running Shoes on (online room)", 5,400
+  matching records; F1 page and launcher section captured once.
+- Not tested: Switch / Android builds and devices, setup.ps1 copying the folder to an SD card or phone (parse check
+  only), a third character (needs a third card slot in shoes_gear.c), Sandbox.

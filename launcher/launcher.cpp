@@ -1668,8 +1668,53 @@ void page_graphics(float w) {
     if (ImGui::Checkbox("Frame counter in the corner", &fps)) { g_set.show_fps = fps; g_set_dirty = true; }
 }
 
+/* a game setting the launcher has no field for (kept in g_set.other, written back as it is) */
+int other_get(const char* key, int def) {
+    for (auto& kv : g_set.other)
+        if (kv.first == key) return atoi(kv.second.c_str());
+    return def;
+}
+void other_set(const char* key, int v) {
+    g_set_dirty = true;
+    for (auto& kv : g_set.other)
+        if (kv.first == key) { kv.second = std::to_string(v); return; }
+    g_set.other.push_back({key, std::to_string(v)});
+}
+/* the characters with a folder in running-shoes\ (the game's table decides who has Running Shoes; this lists the
+ * files found), read once */
+std::string running_shoes_found() {
+    static std::string found;
+    static bool done;
+    if (done) return found;
+    done = true;
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW(path(L"running-shoes\\*").c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return found;
+    do {
+        if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || fd.cFileName[0] == L'.') continue;
+        found += (found.empty() ? "" : ", ") + narrow(fd.cFileName);
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+    return found;
+}
+
 void page_game(float w) {
     (void)w;
+    section("RUNNING SHOES");
+    {
+        bool on = other_get("running_shoes", 1) != 0;
+        if (ImGui::Checkbox("Running Shoes", &on)) other_set("running_shoes", on);
+        std::string found = running_shoes_found();
+        note(("On: every character with Running Shoes can pick them at Player Entry, like a gear. Off: nobody has them. "
+              "Online rooms always have them. Files found for: " + (found.empty() ? std::string("nobody yet") : found) + ".").c_str());
+        bool accel = other_get("shoes_auto_accel2", 1) != 0;
+        if (ImGui::Checkbox("Auto Accelerate", &accel)) other_set("shoes_auto_accel2", accel);
+        note("On: the racer runs at full pace by himself and you only steer; L or R brakes. Off: push the stick up to run.");
+        bool drift = other_get("shoes_plain_drift", 0) == 0;
+        if (ImGui::Checkbox("Sonic's drift animation", &drift)) other_set("shoes_plain_drift", !drift);
+        note("On: Sonic shows his own drift pose while L or R is held. Off: he keeps running through the drift.");
+    }
+    ImGui::Spacing();
     section("UNLOCKS");
     bool ce = g_set.chaos_emerald_shop != 0;
     if (ImGui::Checkbox("Unlock the Chaos Emerald (Super Sonic, Super Shadow)", &ce)) { g_set.chaos_emerald_shop = ce; g_set_dirty = true; }

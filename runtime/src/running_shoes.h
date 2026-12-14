@@ -1,0 +1,55 @@
+/* Running Shoes: one table of every character that has them, one folder of their files, one on/off switch.
+ *
+ * Adding a character = one row in k_rs[] (running_shoes.c) + a folder running-shoes/<Folder>/ with its files.
+ * Its gear is made at start-up like the others (a clone of the skate gear, only that character may pick it).
+ *
+ * Files (all optional, each is only a picture or an animation: never game state):
+ *   running-shoes/<Folder>/shoes.glb       the shoe model (Player Entry card; worn in the race by RS_STYLE_AIR)
+ *   running-shoes/<Folder>/skate.rrskate   sampled skating / running clips
+ *   running-shoes/<Folder>/drift.rrdrift   drift clips            (RS_STYLE_RUN)
+ *   running-shoes/<Folder>/entry.rrmot     Player Entry run loop  (RS_STYLE_RUN)
+ *   running-shoes/<Folder>/entry.rrprofile its camera / placement  (RS_STYLE_RUN)
+ *   running-shoes/<Folder>/boost-aura.glb  boost shell            (RS_STYLE_RUN)
+ *   running-shoes/<Folder>/shoes.rrjets    flame points           (RS_STYLE_AIR)
+ * Looked up in: every enabled mod's running-shoes/<Folder>/ (the mod listed last wins), then the game folder's
+ * running-shoes/<Folder>/, then the file's name from before the folder existed (older installs). */
+#pragma once
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+enum {
+    RS_STYLE_RUN = 0,  /* runs on foot with his own sampled clips (Sonic) */
+    RS_STYLE_AIR = 1,  /* the native skate rig with a worn shoe model (Shadow's Air Shoes) */
+};
+
+typedef struct {
+    int character;          /* GAME_CHAR_* */
+    const char* folder;     /* running-shoes/<folder>/ */
+    const char* gear_name;  /* shown in menus and logs, and the Player Entry card's name */
+    const char* description;  /* the card's Information box: the game's font, its own line breaks, four lines fit */
+    int style;              /* RS_STYLE_* */
+} RsChar;
+
+#define RS_MAX 2  /* rows with a card slot in game memory (shoes_gear.c); more rows need more slots there */
+
+int rs_count(void);
+const RsChar* rs_row(int row);
+int rs_row_of_character(int character);  /* -1 = no Running Shoes */
+int rs_row_of_gear(uint32_t gear);        /* shoes_gear.c: -1 = another gear */
+int rs_racer_row(uint32_t racer);         /* shoes_gear.c: the racer's own Running Shoes row, -1 = not on them */
+
+/* the first place a file of this row is found, or NULL */
+const char* rs_path(int row, const char* file, char* buf, size_t n);
+FILE* rs_fopen(int row, const char* file);
+
+/* the Running Shoes switch, decided once at start-up (settings, forced on online and in recordings) */
+int rs_enabled(void);
+
+#ifdef __cplusplus
+}
+#endif

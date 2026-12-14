@@ -165,6 +165,8 @@ static int is_mod_dir(const char* base, const char* name) {
     if (stat(p, &st) == 0 && S_ISDIR(st.st_mode)) return 1;
     snprintf(p, sizeof p, "%s/%s/gear/Sonic's Shoes.glb", base, name);
     if (stat(p, &st) == 0 && S_ISREG(st.st_mode)) return 1;
+    snprintf(p, sizeof p, "%s/%s/running-shoes", base, name);  /* Running Shoes files (running_shoes.c) */
+    if (stat(p, &st) == 0 && S_ISDIR(st.st_mode)) return 1;
     snprintf(p, sizeof p, "%s/%s/music", base, name);  /* a music pack (music.c) */
     if (stat(p, &st) == 0 && S_ISDIR(st.st_mode)) return 1;
     snprintf(p, sizeof p, "%s/%s/mod.ini", base, name);

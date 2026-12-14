@@ -153,6 +153,10 @@ def race(args):
                     settings += f"ring_cap_999={host}\nboost_hold=1\nring_replenish={host}\nsuper_flight={host}\nsuper_classic={host}\nauto_spin=1\n"
                 elif args.user_rules:  # the defaults most players race with: hold to boost, ring replenish, auto spin
                     settings += "ring_cap_999=1\nboost_hold=1\nring_replenish=1\nauto_spin=1\n"
+                for extra in args.seat_setting:  # "2:running_shoes=0": one seat's own setting
+                    seat, line = extra.split(":", 1)
+                    if int(seat) == slot + 1:
+                        settings += line + "\n"
                 (out / "saves/settings.ini").write_text(settings)
                 recording = out / "race.srr"
                 recording.unlink(missing_ok=True)
@@ -308,6 +312,8 @@ if __name__ == "__main__":
                              "203.0.113.7 makes the joiner find the host through the same-house probe)")
     parser.add_argument("--code-format", choices=("old", "new"), default="old", help="inet mode: invite code format")
     parser.add_argument("--frames", type=int, default=5400)
+    parser.add_argument("--seat-setting", action="append", default=[],
+                        help="SEAT:key=value, a line added to that seat's settings.ini (seat 1 = host), e.g. 2:running_shoes=0")
     parser.add_argument("--track", type=int, default=1, help="vote for this track (1-16, the vote panel's numbering)")
     parser.add_argument("--desync-at", type=int, default=0, help="change a byte of one seat's game memory at this frame")
     parser.add_argument("--desync-seat", type=int, default=2, help="the seat --desync-at changes")

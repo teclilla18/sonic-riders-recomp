@@ -22,6 +22,7 @@
 
 #include "game_addrs.h"
 #include "gear_icon.h"
+#include "running_shoes.h"
 #include "gx.h"
 #include "gx_render.h"
 #include "runtime.h"
@@ -594,13 +595,13 @@ static uint8_t* air_bones = air_bone_sets[0];
 
 static int air_set_ready(int set) {
     static int results[2];
-    static const char* const files[2] = {"shadow-shoes.rrskate", "sonic-shoes.rrskate"};
+    static const int characters[2] = {GAME_CHAR_SHADOW, 0};  /* running-shoes/<Shadow|Sonic>/skate.rrskate */
     static const uint32_t signatures[2] = {SKATE_SIGNATURE, 0x1D2D669Au};
     air_clip = air_sets[set];
     air_bones = air_bone_sets[set];
     if (results[set]) return results[set] > 0;
     results[set] = -1;
-    FILE* file = fopen(files[set], "rb");
+    FILE* file = rs_fopen(rs_row_of_character(characters[set]), "skate.rrskate");
     if (!file) return 0;
     uint32_t header[4];
     /* 9 clips: the first sidecars; 12: plus the SA2-style run and directional dash loops; 13: plus the user's modern
@@ -646,7 +647,7 @@ static int air_set_ready(int set) {
             air_clip[i].rotations = air_clip[i].vertical = NULL;
             air_clip[i].frames = 0;
         }
-        rt_log("[shoes] animation sidecar %s rejected", files[set]);
+        rt_log("[shoes] %s skate.rrskate rejected", set ? "Sonic" : "Shadow");
         return 0;
     }
     results[set] = 1;
@@ -1651,7 +1652,7 @@ static int entry_matrix(FILE* file, Mtx m) {
 static int entry_load_run(void) {
     if (entry_run.status) return entry_run.status > 0;
     entry_run.status = -1;
-    FILE* mot = fopen("sonic-shoes-preview.rrmot", "rb");
+    FILE* mot = rs_fopen(rs_row_of_character(0), "entry.rrmot");
     if (!mot) return 0;
     uint32_t magic, nodes, hz;
     int valid = entry_word(mot, &magic) && magic == 0x31504D52u &&
@@ -1665,7 +1666,7 @@ static int entry_load_run(void) {
     fclose(mot);
     if (!valid) return 0;
 
-    FILE* profile = fopen("sonic-shoes-preview.rrprofile", "rb");
+    FILE* profile = rs_fopen(rs_row_of_character(0), "entry.rrprofile");
     if (!profile) return 0;
     Mtx camera_inverse;
     valid = entry_word(profile, &magic) && magic == 0x31504652u &&

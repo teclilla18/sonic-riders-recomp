@@ -16,6 +16,7 @@
 #include "drop_report.h"
 #include "rr_anim.h"
 #include "gear_icon.h"
+#include "running_shoes.h"
 int gx_texture_from_rgba(uint32_t w, uint32_t h, uint8_t* rgba);
 
 void gx_texture_load_tlut(void);
@@ -1419,12 +1420,13 @@ typedef struct {
  * (super-boost-aura.glb, the same shell coloured gold). Each file is optional. */
 static int draw_shoes_aura(const uint32_t* transform, uint32_t step, int gold) {
     static SuppliedAura slots[2];
-    static const char* const files[2] = {"sonic-shoes-boost-aura.glb", "super-boost-aura.glb"};
     SuppliedAura* S = &slots[gold ? 1 : 0];
     ShoesAura aura = S->aura;
     if (!S->attempted) {
         S->attempted = 1;
-        if (gear_icon_load_boost_aura(files[gold ? 1 : 0], &S->aura)) {
+        char path[512];  /* the Shoes' shell: running-shoes/Sonic/boost-aura.glb (running_shoes.c) */
+        const char* file = gold ? "super-boost-aura.glb" : rs_path(rs_row_of_character(0), "boost-aura.glb", path, sizeof path);
+        if (file && gear_icon_load_boost_aura(file, &S->aura)) {
             aura = S->aura;
             S->texture = gx_texture_from_rgba(aura.width, aura.height, aura.rgba);
             S->zmin = 1e9f; S->zmax = -1e9f;
@@ -1435,7 +1437,7 @@ static int draw_shoes_aura(const uint32_t* transform, uint32_t step, int gold) {
             rt_log("[aura] supplied %s boost aura loaded: %u triangles, %dx%d", gold ? "gold" : "blue",
                    aura.count / 3, aura.width, aura.height);
         } else {
-            rt_log("[aura] %s not loaded: the built-in glow is used", files[gold ? 1 : 0]);
+            rt_log("[aura] %s not loaded: the built-in glow is used", file ? file : "running-shoes boost-aura.glb");
         }
     }
     if (!aura.count) return 0;

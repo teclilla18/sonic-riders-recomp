@@ -20,6 +20,8 @@
  *   node, palette, material, vertex list, primitive}.
  * The gear board is in the same file: one large mesh set at ground level, left out by size. */
 #include "gear_icon.h"
+#include "game_addrs.h"
+#include "running_shoes.h"
 
 #include <math.h>
 #include <stdlib.h>
@@ -726,7 +728,7 @@ static float air_jet_positions[2][5][3];
 static int air_jets_ready;
 
 static void load_air_jets(void) {
-    FILE* file = fopen("shadow-air-shoes.rrjets", "rb");
+    FILE* file = rs_fopen(rs_row_of_character(GAME_CHAR_SHADOW), "shoes.rrjets");
     if (!file) return;
     char tag[4];
     int ok = fread(tag, 1, 4, file) == 4 && !memcmp(tag, "AJT1", 4) &&
@@ -750,7 +752,9 @@ const ShoesAura* gear_air_shoes(void) {
     loaded = -1;
     Scene scene;
     Tex textures[MAX_TEX] = {0};
-    if (!load_shoe_scene("shadow-air-shoes.glb", &scene, textures)) goto done;
+    char path[512];
+    const char* glb = rs_path(rs_row_of_character(GAME_CHAR_SHADOW), "shoes.glb", path, sizeof path);
+    if (!glb || !load_shoe_scene(glb, &scene, textures)) goto done;
     int texture = scene.t[0].tex;
     unsigned counts[4] = {0};
     for (int i = 0; i < scene.n; ++i) {

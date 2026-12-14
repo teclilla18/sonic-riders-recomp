@@ -32,6 +32,7 @@
 #include "rr_anim.h"
 #include "rr_mot.h"
 #include "settings.h"
+#include "running_shoes.h"
 
 #define PI_F 3.14159265f
 #define RAD(d) ((d) * (PI_F / 180.0f))
@@ -677,7 +678,7 @@ static struct { int tried, ok, n[DRIFT_CLIPS]; float fps[DRIFT_CLIPS]; float* d[
 static void drift_load(void) {
     if (g_drift.tried) return;
     g_drift.tried = 1;
-    FILE* f = fopen("sonic-drift.rrdrift", "rb");
+    FILE* f = rs_fopen(rs_row_of_character(0), "drift.rrdrift");
     if (!f) return;
     char magic[4];
     uint32_t clips = 0, per = 0;
@@ -694,7 +695,7 @@ static void drift_load(void) {
     }
     fclose(f);
     g_drift.ok = ok;
-    rt_log("[rrrun] drift animation %s (sonic-drift.rrdrift)", ok ? "loaded" : "not usable");
+    rt_log("[rrrun] drift animation %s", ok ? "loaded" : "not usable");
 }
 static float drift_len(int c) { return (float)g_drift.n[c] / g_drift.fps[c]; }
 static void drift_row(const RunState* st, float* out);
