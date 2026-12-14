@@ -166,7 +166,6 @@ static GxFrame* frame(void) {
         menu_frames = ld32(GAME_MENU_FLAG) || ld32(GAME_RACE_PHASE) == GAME_RACE_FINISHED ? menu_frames + 1 : 0;
         int racing = (GAME_MODE() == GAME_TOP_MODE_RACE ||
                       netplay_solo_count(ld32(GAME_HUMAN_COUNT))) && menu_frames < 8;
-        g_sun_race = racing;
         /* bloom: races only. Mode 8 alone stays on in menus (character select / Player Entry after a race,
          * notes/game-addresses.md), so also the menu flag, 8 frames in a row to leave (it blips in races);
          * the results screen (menu flag 0) keeps it */
@@ -181,6 +180,10 @@ static GxFrame* frame(void) {
                 g_frame->sky_basis[j] = u32_as_f32(ld32(0x81A0583Cu + (j / 3 * 4 + j % 3) * 4));
 #endif
         g_frame->in_race = GAME_MODE() == GAME_TOP_MODE_RACE && bloom_menu_frames < 8;
+        {   /* not on Player Entry: the race flags stay set there, and the ready card's racer went dark */
+            int game_menu_screen(void);
+            g_sun_race = g_frame->in_race && game_menu_screen() != 0x18;
+        }
         /* speed blur (PC): from 120 km/h up to full at 270, a step more while boosting; eased so a boost starts
          * and ends smoothly (about 0.2 s) */
         {
