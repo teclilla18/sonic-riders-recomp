@@ -69,7 +69,7 @@ typedef struct Settings {
     int online_ring_capsules; /* online races: 1 = the 100-ring capsules are on the course (the host's choice) */
     int shoes_fov;      /* field of view in a race on the Running Shoes (Sonic's / Shadow's Shoes), FOV_MIN..FOV_MAX; 120 by
                          * default (user, 2026-12-11: the runners look best wide); other gears use fov */
-    unsigned running_appearance[2]; /* two bits per local port per gear row */
+    unsigned running_appearance[2]; /* footwear in odd bits, one per local port */
 } Settings;
 
 enum { FR_60, FR_AUTO, FR_30, FR_MODES };

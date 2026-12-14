@@ -705,7 +705,7 @@ static void build_name4(uint32_t sp_game, uint32_t te_game) {
 }
 
 /* The confirmed card has a free area under the character name. Reuse its native
- * sprite, Y and X cells and subfont. Browsing keeps the original Y Information. */
+ * sprite, X cell and subfont. Browsing keeps the original Y Information. */
 #define RS_PROMPT 0x81AF0000u
 enum { PROMPT_W = 168, PROMPT_H = 40 };
 static int prompt_sprite = -1;
@@ -713,10 +713,10 @@ int netplay_in_session(void);
 void si_camera_pad(int ch, GcPad* p);
 
 static int appearance_available(int row) {
-    return row >= 0 && row == rs_row_of_character(0) && !netplay_in_session() && gear_soap_shoes() && rs_skin_meshes();
+    return row >= 0 && row == rs_row_of_character(0) && !netplay_in_session() && gear_soap_shoes();
 }
 
-int rs_skin_choice(uint32_t racer, int seat) {
+int rs_soap_selected(uint32_t racer, int seat) {
     int row = rs_racer_row(racer);
     if (seat < 0) {
         uint32_t pad = ld32(racer);
@@ -724,7 +724,7 @@ int rs_skin_choice(uint32_t racer, int seat) {
         seat = (int)((pad - GAME_PAD_BASE) / GAME_PAD_SIZE);
     }
     if (seat >= 4 || row < 0 || row >= RS_MAX || !appearance_available(row)) return 0;
-    return (g_settings.running_appearance[row] >> (2*seat)) & 3;
+    return (g_settings.running_appearance[row] >> (2*seat)) & 2u;
 }
 
 static void appearance_input(int row, unsigned seat) {
@@ -736,11 +736,10 @@ static void appearance_input(int row, unsigned seat) {
     unsigned pressed = g_game_frames_done - last[seat] > 3 ? 0 : pad.buttons & ~previous[seat];
     previous[seat] = pad.buttons;
     last[seat] = g_game_frames_done;
-    if (!(pressed & 0xc00)) return;
+    if (!(pressed & 0x400)) return;
     unsigned shift = 2*seat, value = g_settings.running_appearance[row];
-    unsigned choice = (value >> shift) & 3;
-    if (pressed & 0x800) choice = choice & RS_BODY ? 0 : RS_BODY | RS_FOOTWEAR;
-    else choice ^= RS_FOOTWEAR;
+    /* Keep the footwear bit in each saved pair. Ignore the retired body bit. */
+    unsigned choice = ((value >> shift) & 2u) ^ 2u;
     g_settings.running_appearance[row] = (value & ~(3u << shift)) | (choice << shift);
     settings_save();
     rt_log("[appearance] seat %u gear %d selection %u", seat+1, row, choice);
@@ -769,15 +768,12 @@ static int prompt_art(uint32_t te) {
     static uint8_t px[PROMPT_W*PROMPT_H*4];
     memset(px,0,sizeof px);
     if (!card_cell(px,te,2,0,0,162,16,0,0) ||
-        !card_cell(px,te,4,2,109,18,18,2,18) ||
-        !card_cell(px,te,4,40,91,18,18,83,18)) return 0;
-    for (int j=0;j<2;++j) {
-        uint8_t label[LABEL_W*LABEL_H*4]={0};
-        int w=label_render(label,j ? "Shoes" : "Model");
-        if (!w || w>64) return 0;
-        for (int k=0;k<16;++k)
-            memcpy(px+4*((19+k)*PROMPT_W+(j ? 103 : 22)),label+4*k*LABEL_W,w*4);
-    }
+        !card_cell(px,te,4,40,91,18,18,2,18)) return 0;
+    uint8_t label[LABEL_W*LABEL_H*4]={0};
+    int w=label_render(label, "Shoes");
+    if (w <= 0 || w > PROMPT_W-22) return 0;
+    for (int k=0;k<16;++k)
+        memcpy(px+4*((19+k)*PROMPT_W+22),label+4*k*LABEL_W,w*4);
     put_rgba8(RS_PROMPT,px,PROMPT_W,PROMPT_H);
     return 1;
 }

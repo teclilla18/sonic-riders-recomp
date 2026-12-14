@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Sonic’s Shoes can use Sonicvoir’s optional SA2 appearance, independent footwear selection and five synchronized movement loops in Player Entry and races. Existing 12-clip packs still work. See [Running Shoes](docs/notes/running-shoes.md).
+- Sonic’s Shoes can use Sonicvoir’s optional Soap Shoes on the Riders model and five synchronized movement loops in Player Entry and races. Existing 12-clip packs still work. See [Running Shoes](docs/notes/running-shoes.md).
 - **Running Shoes in one place:** every character's Running Shoes (Sonic's Shoes, Shadow's Shoes) now share one **Running Shoes** page in the F1 menu and one section on the PC launcher's Game page, with one switch that turns them on or off for everyone (used from the next start; online rooms always have them). Their files now live together in the game's `running-shoes` folder, one folder per character; older installs keep working as they are.
 - **A second controller turned on after the game started can join again** (PC, Linux / Steam Deck). With Time Attack leaderboard uploads on, the game only counted controllers connected at start, so player 2 could not join at character select.
 - **Characters stay inside their boxes on character select in wide screens** (16:9 and Fit to screen, every platform). In 2-player, player 2's character was drawn over their name, most visibly at "Are you ready?"; player 1's sat a little to the right.

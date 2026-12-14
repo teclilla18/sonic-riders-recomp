@@ -41,6 +41,9 @@ mesh.parent=target
 mesh.matrix_parent_inverse=Matrix.Identity(4)
 for mod in mesh.modifiers:
     if mod.type=='ARMATURE':mod.object=target
+feet=mesh.copy()
+feet.data=mesh.data.copy()
+feet.name="Riders footwear"
 bm=bmesh.new()
 bm.from_mesh(mesh.data)
 def stock(f):
@@ -48,6 +51,11 @@ def stock(f):
     return idx in (*range(17,25),27) or (idx==26 and f.calc_center_median().z<.296)
 bmesh.ops.delete(bm,geom=[f for f in bm.faces if stock(f)],context='FACES')
 bm.to_mesh(mesh.data)
+bm.free()
+bm=bmesh.new()
+bm.from_mesh(feet.data)
+bmesh.ops.delete(bm,geom=[f for f in bm.faces if not stock(f)],context='FACES')
+bm.to_mesh(feet.data)
 bm.free()
 bpy.data.objects.remove(old,do_unlink=True)
 bpy.ops.import_scene.gltf(filepath=str((folder/'shoes.glb').resolve()))
@@ -76,50 +84,14 @@ def move(o,coll):
     coll.objects.link(o)
 
 native=option('01 • Riders body')
-remake=option('02 • Sonicvoir body')
-stock=option('03 • Riders footwear')
-soaps=option('04 • Sonicvoir Soap Shoes')
+stock=option('02 • Riders footwear')
+soaps=option('03 • Sonicvoir Soap Shoes')
 move(mesh,native)
 for name in ('shoe_L','shoe_R'):
     move(bpy.data.objects[name],soaps)
-import tempfile
-order=(4,7,9,31,32,33,41,42,43,60,61,62,63,65,66,67,68)
-for fname,collection,names in [('sa2.rrskin',remake,['Sonicvoir • body','Sonicvoir • eyes']),
-                               ('riders-feet.rrskin',stock,['Riders • shoes','Riders • red panels'])]:
-    with (folder/fname).open('rb') as f:
-        assert f.read(4)==b'RSM1'
-        for name in names:
-            count,size=struct.unpack('<II',f.read(8))
-            with tempfile.TemporaryDirectory() as d:
-                imagepath=Path(d)/'color.png'
-                imagepath.write_bytes(f.read(size))
-                image=bpy.data.images.load(str(imagepath))
-                image.pack()
-            mat=bpy.data.materials.new(name)
-            mat.use_nodes=True
-            tex=mat.node_tree.nodes.new('ShaderNodeTexImage')
-            tex.image=image
-            mat.node_tree.links.new(tex.outputs[0],mat.node_tree.nodes.get('Principled BSDF').inputs[0])
-            values=list(struct.iter_unpack('<12f4B',f.read(count*52)))
-            m=bpy.data.meshes.new(name)
-            m.from_pydata([(v[0],-v[2],v[1]) for v in values],[],[(j,j+1,j+2) for j in range(0,count,3)])
-            m.materials.append(mat)
-            u=m.uv_layers.new()
-            for k,v in enumerate(values):
-                u.data[k].uv=(v[6],1-v[7])
-            m.normals_split_custom_set([(v[3],-v[5],v[4]) for v in values])
-            o=bpy.data.objects.new(name,m)
-            collection.objects.link(o)
-            o.parent=target
-            o.modifiers.new('Sampled pose','ARMATURE').object=target
-            groups=[o.vertex_groups.new(name=f'Joint {j}') for j in order]
-            for k,v in enumerate(values):
-                for weight,g in zip(v[8:12],v[12:]):
-                    if weight:groups[g].add([k],weight,'REPLACE')
-for col in (native,stock):
-    col.hide_render=True
-    col.hide_viewport=True
-
+stock.objects.link(feet)
+stock.hide_render=True
+stock.hide_viewport=True
 
 bank=(folder/'skate.rrskate').read_bytes()
 ids=list(bank[16:37])
@@ -196,7 +168,7 @@ for screen in bpy.data.screens:
             v.shading.type='SOLID'
             v.shading.color_type='TEXTURE'
             v.overlay.show_overlays=False
-bpy.data.texts.new('READ ME • Soap Shoes').write((folder/'Credits.txt').read_text()+'\nUse the Action Editor on Riders Sonic. RR actions use 60 samples/s. Preview the five locomotion loops at 0–79, with key 80 closing the loop. The study at left uses a retimed Run copy. Runtime adds ground height and directional corrections. See Rebuild.ps1 and Export.ps1 beside the project.')
+bpy.data.texts.new('READ ME • Soap Shoes').write((folder/'Credits.txt').read_text()+'\nToggle the two footwear collections to compare shoes. Use the Action Editor on Riders Sonic. RR actions use 60 samples/s. Preview the five locomotion loops at 0–79, with key 80 closing the loop. The study at left uses a retimed Run copy. Runtime adds ground height and directional corrections. See Rebuild.ps1 and Export.ps1 beside the project.')
 bpy.ops.file.pack_all()
 bpy.context.preferences.filepaths.save_version=0
 bpy.ops.wm.save_as_mainfile(filepath=str(output.resolve()))

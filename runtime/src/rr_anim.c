@@ -1343,14 +1343,14 @@ static void shadow_start_pose(const RrSkel* sk, Pose* pose) {
 static Mtx air_shoe_skin[2];
 static Mtx air_shoe_bend[2];  /* the shin's placement of the shoe's space, relative to the foot's (the cuff follows it) */
 static int air_shoe_bend_on = -1;
-static int air_shoe_show, soap_show, skin_choice;
+static int air_shoe_show, soap_show;
 static uint32_t soap_sub;
 
 static int soap_model(uint32_t obj) {
     if (ld32(obj + 0x38u) != 3) return 0;
     uint32_t sub = ld32(obj + 0x3Cu);
     if ((sub & 0xC0000000u) != 0x80000000u || (sub & PPC_PHYS_MASK) > GUEST_RAM_SIZE - 60 ||
-        ld32(sub + 4) != 26 || ld32(sub + 24) != 3 || ld32(sub + 44) != 1) return 0;
+        ld32(sub + 4) != 26 || ld32(sub + 24) != 3) return 0;
     uint32_t rigid = ld32(sub + 8), skin = ld32(sub + 28);
     if ((rigid & 0xC0000000u) != 0x80000000u || (rigid & PPC_PHYS_MASK) > GUEST_RAM_SIZE - 26*36 ||
         (skin & 0xC0000000u) != 0x80000000u || (skin & PPC_PHYS_MASK) > GUEST_RAM_SIZE - 3*36) return 0;
@@ -1407,10 +1407,8 @@ void rr_anim_native_feet_begin(uint32_t obj) {
     if (soap_show && air_shoe_show && obj == air_shoe_object && soap_model(obj)) {
         /* PS00 ends in two passes over ankle/toe pairs and one skinned overlay. */
         soap_sub = ld32(obj + 0x3Cu);
-        int full = skin_choice & RS_BODY;
-        st32(soap_sub + 4, full ? 0 : 18);
-        st32(soap_sub + 24, full ? 0 : 2);
-        if (full) st32(soap_sub + 44, 0);
+        st32(soap_sub + 4, 18);
+        st32(soap_sub + 24, 2);
         return;
     }
     /* #58: air_shoe_show can stay set from a Shadow's Shoes draw; the Darkness skates use the same skate model (and
@@ -1471,7 +1469,6 @@ void rr_anim_native_feet_end(void) {
     if (soap_sub) {
         st32(soap_sub + 4, 26);
         st32(soap_sub + 24, 3);
-        st32(soap_sub + 44, 1);
         soap_sub = 0;
     }
     if (race_hands_status) {
@@ -1489,9 +1486,7 @@ static void fit_air_shoes(uint32_t racer, uint32_t obj, int seat) {
     air_shoe_racer = racer;
     soap_show = ld8(racer + GAME_RACER_CHARACTER) == 0 && shoes_racer_on(racer) &&
                 g_nodes.n == SKATE_NODES && skeleton_signature(&g_nodes) == 0x1D2D669Au &&
-                soap_model(obj);
-    skin_choice = soap_show ? rs_skin_choice(racer,seat) : 0;
-    soap_show = skin_choice != 0;
+                soap_model(obj) && rs_soap_selected(racer, seat);
     air_shoe_show = shadow_shoes_racer(racer) && g_nodes.n == SKATE_NODES &&
                    skeleton_signature(&g_nodes) == SKATE_SIGNATURE && gear_air_shoes();
     air_shoe_show |= soap_show;
@@ -2171,28 +2166,10 @@ static int boost_fx_ended(int ri, int boosting, uint32_t step) {
     return -1;
 }
 
-/* Skin in camera space. Keep the remake's own bind lengths by attaching each
- * segment with its mapped inverse bind. Face and quills share the head transform. */
-static Mtx skin_card_view;
-static void draw_running_body(const Mtx view) {
-    static const int joints[RS_SKIN_JOINTS] = {4,7,9,31,32,33,41,42,43,60,61,62,63,65,66,67,68};
-    Mtx palette[RS_SKIN_JOINTS];
-    for (int i=0; i<RS_SKIN_JOINTS; ++i) {
-        int j=joints[i];
-        Mtx bind,skin;
-        m_load(bind,g_nodes.node_ea[j]+0x30u);
-        m_mul(skin,g_mw[j],bind);
-        m_mul(palette[i],view,skin);
-    }
-    gx_running_skin(&palette[0][0][0],skin_choice);
-}
-
 /* patches.txt: just before the racer's nnDrawObjectExt / Ltd (obj, palette) */
 static void arm_clear(void);
 static void draw_air_assembly(const Mtx view, int boosting) {
     if (!air_shoe_show) return;
-    if (skin_choice & RS_BODY) draw_running_body(view);
-    if (soap_show && !(skin_choice & RS_FOOTWEAR)) return;
     for (unsigned part = 0; part < 2; ++part) {
         Mtx transform;
         m_mul(transform, view, air_shoe_skin[part]);
@@ -2202,8 +2179,6 @@ static void draw_air_assembly(const Mtx view, int boosting) {
 }
 
 void rr_anim_menu_air_shoes(uint32_t racer, uint32_t palette, uint32_t view_address) {
-    if (air_shoe_show && racer == air_shoe_racer && (skin_choice & RS_BODY)) draw_running_body(skin_card_view);
-    if (soap_show && !(skin_choice & RS_FOOTWEAR)) { air_shoe_show = 0; return; }
     if (!air_shoe_show || racer != air_shoe_racer || (!soap_show && !shadow_shoes_racer(racer))) return;
     for (unsigned side = 0; side < 2; ++side) {
         int slot = g_nodes.pal[62 + 5 * side];
@@ -2498,7 +2473,6 @@ void rr_anim_menu_draw(uint32_t obj, uint32_t palette) {
     win_close();
     for (int r = 0; r < RR_RACERS; r++) g_arm[r].np = 0;
     if (!have_x || !arm_pose(&g_arm[g_menu_slot], obj, palette, X)) return;
-    if (air_shoe_show && (skin_choice & RS_BODY)) memcpy(skin_card_view,X,sizeof skin_card_view);
     static int logged;
     if (!logged++) rt_log("[rranim] Player Entry card pose drawn render-only (game memory untouched)");
 }
