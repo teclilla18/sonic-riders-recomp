@@ -11,10 +11,11 @@
 /* the 999 ring cap starts on, the original 100 one menu switch away (user, 2026-11-12) */
 Settings g_settings = {SCREEN_4_3, 0, RES_1X, 0, 0, FR_AUTO, 1, 0, 100, 2, 1, 0, 0, 100, 100, 0, 0, 0, 1, 0, 1, 1, 1, 1, 1, .drop_reports = 1,
                        .vol_master = 100, .vol_music = 100, .vol_effects = 100, .vol_voices = 100, .vol_boost = 75, .boost_sound = 0,
-                       .online_cpus = 1, .shoes_auto_accel = 1, .rings_999 = 1, .levels_45 = 1, .prize_rings = 1,
+                       .online_cpus = 1, .shoes_auto_accel = 1, .rings_999 = 1, .levels_45 = 1, .prize_rings = 1, .ww_no_fall = 1,
                        .online_ring_capsules = 1, .shoes_fov = 120, .running_shoes = 1};
 volatile int g_ring_hold = 999;  /* patches.txt: the most rings a racer holds (g_ring_cap unless "999 rings" is off) */
 volatile int g_keep_level;       /* patches.txt: the game's level-down checks are skipped */
+volatile int g_ww_no_fall;       /* cheats.c: a player going the wrong way never falls and gets no turn-around sign */
 static int g_levels45 = 1;
 volatile int g_ring_cap = 999;  /* patches.txt: the most rings a racer holds */
 static int g_fixed_ring_cap;    /* settings_fix_ring_cap, 0 = the setting's */
@@ -35,7 +36,7 @@ static volatile float g_wide_k = 1.0f;
 static float g_fixed_k;  /* settings_fix_wide_k */
 
 const char* settings_screen_name(int mode) {
-    static const char* const names[SCREEN_MODES] = {"4:3 (original)", "16:9 widescreen", "16:9 stretched (removed)", "Fit to screen"};
+    static const char* const names[SCREEN_MODES] = {"4:3 (original)", "16:9", "16:9 stretched (removed)", "Fit to screen"};
     return mode >= 0 && mode < SCREEN_MODES ? names[mode] : "?";
 }
 
@@ -140,6 +141,7 @@ static void apply(void) {
     g_ring_hold = g_ring_cap == 100 || (own && !g_settings.rings_999) ? 100 : g_ring_cap;
     g_levels45 = g_ring_cap != 100 && g_ring_hold != 100 && (!own || g_settings.levels_45);
     g_keep_level = own && g_settings.keep_level;
+    g_ww_no_fall = own && g_settings.ww_no_fall;  /* offline only (an online room / a recording plays the original) */
     /* part of Riders Rebuilt: only with it (an online host / a recording: its value) */
     g_boost_hold = g_fixed_boost_hold >= 0 ? g_fixed_boost_hold : g_settings.boost_hold && g_ring_cap != 100;
     g_ring_replenish = g_fixed_ring_replenish >= 0 ? g_fixed_ring_replenish
@@ -198,6 +200,7 @@ void settings_load(void) {
             else if (!strcmp(line, "rings_999")) g_settings.rings_999 = v != 0;
             else if (!strcmp(line, "levels_45")) g_settings.levels_45 = v != 0;
             else if (!strcmp(line, "keep_level")) g_settings.keep_level = v != 0;
+            else if (!strcmp(line, "ww_no_fall")) g_settings.ww_no_fall = v != 0;
             else if (!strcmp(line, "prize_rings")) g_settings.prize_rings = v != 0;
             else if (!strcmp(line, "online_ring_capsules")) g_settings.online_ring_capsules = v != 0;
             else if (!strcmp(line, "shoes_fov") && v >= FOV_MIN && v <= FOV_MAX) g_settings.shoes_fov = v;
@@ -218,6 +221,8 @@ void settings_load(void) {
             else if (!strcmp(line, "vol_boost")) g_settings.vol_boost = v < 0 ? 0 : v > 100 ? 100 : v;
             else if (!strcmp(line, "boost_sound")) g_settings.boost_sound = v != 0;
             else if (!strcmp(line, "no_ring_drain")) g_settings.no_ring_drain = v != 0;
+            else if (!strcmp(line, "inf_air")) g_settings.inf_air = v != 0;
+            else if (!strcmp(line, "inf_rings")) g_settings.inf_rings = v != 0;
             else if (!strcmp(line, "upload_runs")) g_settings.upload_runs = v != 0;
         }
         fclose(f);
@@ -246,9 +251,10 @@ void settings_load(void) {
     /* testing, not saved unless changed in the menu: SR_SCREEN=0 or 3 (SCREEN_*), SR_FOV=80-130 */
     const char* sc = getenv("SR_SCREEN");
     if (sc && atoi(sc) >= 0 && atoi(sc) < SCREEN_MODES) g_settings.screen = atoi(sc);
-    /* two screen options only (user, 2026-11-14): 4:3 and Fit to screen (HUD at the edges). The old "16:9
-     * widescreen" (1) and "16:9 stretched" (2) read as Fit; the HUD is never stretched */
-    if (g_settings.screen == SCREEN_WIDE || g_settings.screen == SCREEN_REMOVED_2) g_settings.screen = SCREEN_FIT;
+    /* screen options: 4:3, 16:9 and Fit to screen, HUD at the edges in both wide ones (16:9 back 2026-12-12, user:
+     * a fixed 16:9 picture for recording on an ultrawide monitor). The removed "16:9 stretched" (2) reads as Fit;
+     * the HUD is never stretched */
+    if (g_settings.screen == SCREEN_REMOVED_2) g_settings.screen = SCREEN_FIT;
     g_settings.hud_stretch = 0;
     const char* fv = getenv("SR_FOV");
     if (fv && atoi(fv) >= FOV_MIN && atoi(fv) <= FOV_MAX) g_settings.fov = atoi(fv);
@@ -322,6 +328,8 @@ void settings_fix_super_classic(int on) {
     g_fixed_super_classic = on != 0;
     rt_log("[settings] Super Sonic: %s for this run", on ? "Limit Break (v0.9.0 numbers)" : "balanced");
 }
+int settings_inf_air(void) { int ppc_detclock(void); return g_settings.inf_air && !ppc_detclock(); }
+int settings_inf_rings(void) { int ppc_detclock(void); return g_settings.inf_rings && !ppc_detclock(); }
 int settings_no_ring_drain(void) { int ppc_detclock(void); return g_settings.no_ring_drain && !ppc_detclock(); }
 int settings_auto_spin(void) { return g_settings.auto_spin && g_ring_cap != 100; }  /* part of Riders Rebuilt */
 
@@ -394,6 +402,8 @@ static void save_file(void) {
     fprintf(f, "vol_master=%d\nvol_music=%d\nvol_effects=%d\nvol_voices=%d\nvol_boost=%d\nboost_sound=%d\n", g_settings.vol_master,
             g_settings.vol_music, g_settings.vol_effects, g_settings.vol_voices, g_settings.vol_boost, g_settings.boost_sound);
     fprintf(f, "hide_connection=%d\n", g_settings.hide_connection);
+    fprintf(f, "inf_air=%d\ninf_rings=%d\n", g_settings.inf_air, g_settings.inf_rings);
+    fprintf(f, "ww_no_fall=%d\n", g_settings.ww_no_fall);
     fprintf(f, "upload_runs=%d\n", g_settings.upload_runs);
     fprintf(f, "online_cpus=%d\n", g_settings.online_cpus);
     fprintf(f, "drop_reports=%d\n", g_settings.drop_reports);

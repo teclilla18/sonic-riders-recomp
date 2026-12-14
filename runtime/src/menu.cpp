@@ -36,6 +36,7 @@
 #endif
 
 #include "drop_report.h"
+#include "mods_kind.h"
 
 extern "C" {
 extern const char g_build_version[];
@@ -483,12 +484,14 @@ void tab_display() {
         settings_apply();
 #endif
     heading("Screen shape");
-    static const int modes[2] = {SCREEN_4_3, SCREEN_FIT};
-    static const char* const tips[2] = {
+    static const int modes[3] = {SCREEN_4_3, SCREEN_WIDE, SCREEN_FIT};
+    static const char* const tips[3] = {
         "The original 4:3 picture with black bars at the sides.",
+        "Always a 16:9 picture, drawn wider, not stretched, with the HUD at its edges. On an ultrawide monitor it "
+        "has black bars at the sides, handy for recording a 16:9 video.",
         "The cameras see as wide as your window or screen (from 4:3 up to 32:9: 16:9, 16:10, 21:9 ultrawide, 32:9), "
         "drawn wider, not stretched. The HUD moves to the edges of the screen."};
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < 3; i++) {
         if (radio(settings_screen_name(modes[i]), g_settings.screen == modes[i], tips[i])) {
             g_settings.screen = modes[i];
             settings_apply();
@@ -837,6 +840,7 @@ void tab_gameplay() {
               "On: the Chaos Emerald is in the gear list at once (no Shop). Pick it for Sonic to ride as Super Sonic, "
               "or for Shadow to ride as Super Shadow. Off: earn it in the game as usual. Nothing else is unlocked."))
         settings_apply();
+
     heading("Rules");
     if (check("Riders Rebuilt rules", &g_settings.ring_cap_999,
               "On: the new rules. A hit takes 100 rings instead of all, dash panels and Speed Shoes add speed, a jump "
@@ -863,9 +867,10 @@ void tab_gameplay() {
         settings_apply();
     ImGui::EndDisabled();
     if (!g_settings.ring_cap_999) note("The four options above need the Riders Rebuilt rules.");
-    if (check("Keep gear level", &g_settings.keep_level,
-              "On: a gear level you reached stays for the rest of the race, even after you lose rings. Off: you "
-              "drop a level when your rings fall under it. Offline races only."))
+    if (check("No wrong-way respawn", &g_settings.ww_no_fall,
+              "On (default): riding the wrong way never sends you back onto the track, so you keep your rings and "
+              "level, and there is no turn-around sign or warning sound. Off: after about 5 seconds the wrong way "
+              "you are put back on the track and lose your rings, as in the original. Offline races only."))
         settings_apply();
     if (check("Prize rings", &g_settings.prize_rings,
               "After a race you get rings for the Shop by your place: 1st 200, 2nd 140, 3rd 100, 4th 60, 5th to "
@@ -882,16 +887,22 @@ void tab_gameplay() {
               "Off: balanced, fair in races (boost 270 to 300 km/h, a boost costs 40 rings). On: the overpowered "
               "version, much faster, for fun. Online, the host's choice is used."))
         settings_apply();
-    if (check("Flight (experimental)", &g_settings.super_flight,
+    if (check("Flight", &g_settings.super_flight,
               "Super Sonic and Super Shadow fly off the board, except on rails, in tricks and in spin sections. "
               "Online, the host's choice is used."))
         settings_apply();
     ImGui::EndDisabled();
+}
 
-    heading("Cheats (offline only)");
-    if (check("Rings never go down (Chaos Emerald)", &g_settings.no_ring_drain,
-              "With the Chaos Emerald, boosting, hits, falls and the steady drain cost nothing. Never used in "
-              "online races."))
+/* Infinite air / Infinite rings (cheats.c; the user, 2026-12-12): offline only, off by default */
+void cheat_air_rings() {
+    if (check("Infinite air", &g_settings.inf_air,
+              "Off by default. Your air tank stays full: boost, attack and run as much as you like. With the Chaos "
+              "Emerald you never drop below 100 rings. Offline races only."))
+        settings_apply();
+    if (check("Infinite rings", &g_settings.inf_rings,
+              "Off by default. Your rings stay at the most you can hold (999 with \"999 rings\" on, else 100), so you "
+              "reach the top gear level at once. Offline races only."))
         settings_apply();
 }
 
@@ -985,7 +996,12 @@ void tab_running_shoes() {
 }
 
 void tab_cheats() {
-    heading("Cheats");
+    heading("Cheats (offline only)");
+    cheat_air_rings();
+    if (check("Keep gear level", &g_settings.keep_level,
+              "On: a gear level you reached stays for the rest of the race, even after you lose rings. Off: you "
+              "drop a level when your rings fall under it. Offline races only."))
+        settings_apply();
     if (check("No ring decrease (Chaos Emerald)", &g_settings.no_ring_drain,
               "Off by default. While using the Chaos Emerald offline, boosting, hits, falls and the steady drain "
               "cost nothing. Ring pickups still count."))
@@ -993,21 +1009,54 @@ void tab_cheats() {
     note("Cheats are never used in online races.");
 }
 
-void tab_mods() {
-    heading("Your mods");
-    int n = mods_count();
-    if (!n) note("No mods installed. See docs/MODDING.md for how to add them.");
-    for (int i = 0; i < n; i++) {
+/* one on/off row per mod of a kind (mods_kind: sorted by what the mod folder holds); returns how many */
+static int mod_rows(int kind, const char* tip) {
+    int shown = 0;
+    for (int i = 0; i < mods_count(); i++) {
+        if (mods_kind(i) != kind) continue;
         int on = mods_enabled(i) != 0;
-        char label[128];
+        char label[160];
         snprintf(label, sizeof label, "%s##mod%d", mods_title(i), i);
-        if (check(label, &on, "On: this mod loads the next time the game starts.")) {
+        if (check(label, &on, tip)) {
             mods_set_enabled(i, on);
             g_mods_changed = true;
         }
+        shown++;
     }
+    return shown;
+}
+
+/* Mods by kind (user, 2026-12-12: one long list of texture packs, songs and gear was a jumble). Music packs are on
+ * the Music page. Every kind keeps its heading, so players see where a new mod would show up. */
+void tab_mods() {
+    static const struct { int kind; const char* title; const char* empty; const char* tip; } kKinds[] = {
+        {MOD_KIND_TEXTURES, "Textures", "No texture packs. HD packs made for Dolphin work: add one in the launcher's Mods page, or put it in the mods folder.",
+         "A texture pack: new pictures for the game's textures. When two packs change the same texture, the one lower in the launcher's list wins."},
+        {MOD_KIND_GEAR, "Characters and gear", "No character or gear mods.",
+         "Changes characters, Extreme Gear models or gear stats."},
+        {MOD_KIND_STAGES, "Stages", "No stage mods.", "Changes the stages."},
+        {MOD_KIND_OTHER, nullptr, nullptr, "Other changes: game data, codes or files."},
+    };
+    for (const auto& k : kKinds) {
+        bool any = false;
+        for (int i = 0; i < mods_count() && !any; i++) any = mods_kind(i) == k.kind;
+        if (!k.title && !any) continue;  /* "Other" only when there is one */
+        heading(k.title ? k.title : "Other");
+        if (!mod_rows(k.kind, k.tip)) note(k.empty);
+    }
+    ImGui::Spacing();
     if (g_mods_changed) warn("Restart the game to apply the changes.");
-    else if (n) note("Mods load in this order (mods/mods.ini).");
+    else note("Turned on or off here, a mod changes the next time the game starts. Song packs are on the Music page.");
+}
+
+/* the Music page's song packs: mods holding songs (My Music and any others) */
+static void music_packs() {
+    bool any = false;
+    for (int i = 0; i < mods_count() && !any; i++) any = mods_kind(i) == MOD_KIND_MUSIC;
+    if (!any) return;
+    heading("Song packs");
+    mod_rows(MOD_KIND_MUSIC, "A pack of songs. Off: its songs do not play. Applies the next time the game starts.");
+    if (g_mods_changed) warn("Restart the game to apply the changes.");
 }
 
 void tab_about() {
@@ -1755,19 +1804,19 @@ struct Page {
 const Page kPages[] = {{"Picture", "Screen shape, fullscreen, sharpness, glow and colours", tab_display},
                        {"Frame rate", "How many pictures a second, and the counter", tab_performance},
                        {"Controls", "Buttons, sticks and controllers", tab_controls},
-                       {"Game rules", "Riders Rebuilt rules, Chaos Emerald, cheats", tab_gameplay},
-                       {"Cheats", "Offline extras", tab_cheats},  /* not on Home: folded into Game rules */
-                       {"Mods", "Turn your mods and texture packs on or off", tab_mods},
+                       {"Game rules", "Riders Rebuilt rules, Chaos Emerald", tab_gameplay},
+                       {"Cheats", "Infinite air, infinite rings and more, for offline races", tab_cheats},
+                       {"Mods", "Textures, characters and gear, stages: turn them on or off", tab_mods},
                        {"Online", "Race with others, room chat, connection indicator", tab_online},
                        {"About", "Version and updates", tab_about},
                        {"Sound", "Volume of music, sound effects and voices", tab_audio},
                        {"Report a problem", "Save a bug report, a screenshot or a frame rate report", tab_report},
-                       {"Music", "Your own songs for each stage and menu, and how often they play", tab_music},
+                       {"Music", "Your own songs and song packs, for each stage and menu", tab_music},
                        {"Leaderboards", "Upload your Time Attack times to the website", tab_leaderboards},
                        {"Saves", "Import a downloaded save, for example a 100% save", tab_saves},
                        {"Running Shoes", "Every character's Running Shoes: on or off, how they play, camera", tab_running_shoes}};
 constexpr int kNPages = (int)(sizeof kPages / sizeof kPages[0]);
-const int kHomeOrder[] = {0, 8, 10, 1, 2, 3, 13, 5, 6, 11, 12, 9, 7};
+const int kHomeOrder[] = {0, 8, 10, 1, 2, 3, 4, 13, 5, 6, 11, 12, 9, 7};  /* Cheats, then Running Shoes, right after Game rules */
 constexpr int kNHome = (int)(sizeof kHomeOrder / sizeof kHomeOrder[0]);
 
 /* the buttons of the device in use, for the footer and the start-up tip */
@@ -1950,6 +1999,7 @@ void tab_music() {
             platform_open_music();
         if (!with_songs) {
             note("No songs added yet. No songs come with the game: add music you own or downloaded yourself.");
+            music_packs();
             return;
         }
 #endif
@@ -1966,6 +2016,7 @@ void tab_music() {
                      platform_mods_dir());
             note(text);
 #endif
+            music_packs();
             return;
         }
         for (int group = 0; group < 2; group++) {
@@ -1984,6 +2035,7 @@ void tab_music() {
         g_music_focus = -1;
         ImGui::Spacing();
         note("Stages and menus without songs of yours play the game's own music. Changes apply the next time the music starts.");
+        music_packs();
         return;
     }
     const int c = g_music_cat, n = music_songs(c);
@@ -2031,7 +2083,7 @@ void page_home() {
     for (int k = 0; k < kNHome; k++) {
         const int i = kHomeOrder[k];
         value[0] = 0;
-        if (i == 0) snprintf(value, sizeof value, "%s", g_settings.screen == SCREEN_4_3 ? "4:3" : "Fit to screen");
+        if (i == 0) snprintf(value, sizeof value, "%s", g_settings.screen == SCREEN_4_3 ? "4:3" : g_settings.screen == SCREEN_WIDE ? "16:9" : "Fit to screen");
         else if (i == 8) snprintf(value, sizeof value, "%d%%", g_settings.vol_master);
         else if (i == 5) snprintf(value, sizeof value, "%d", mods_count());
         else if (i == 10) {
