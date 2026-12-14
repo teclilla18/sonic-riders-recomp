@@ -3295,3 +3295,12 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
   of the runtime (no runtime file includes it) [confirmed: Linux update 51 s, user PC 44 s on the test PC].
 - Open [uncertain]: a guest without shadow-air-shoes.glb still desyncs with Shadow's Shoes (first in
   801D2B30-801D2C88, now ignored; then in block 2). Only matters if a player deletes the file.
+
+## 2026-12-14 — Running gear controls and wheel sounds
+
+- [confirmed] Without a Sonic pose update, the zero-initialized movement settings bypassed manual pace.
+  The movement hook now polls the same tuning file before checking move_on. A cold-start PC harness
+  reproduced the failure and passed all 12 cases after the change, including stock gear and the online bypass.
+- [confirmed] Both Shoes skip the offline wheel handler before it allocates sounds. The branch condition
+  passed 16 gear and session checks. Online retains the existing host mute. [uncertain] Listening and
+  real multiplayer checks are pending.

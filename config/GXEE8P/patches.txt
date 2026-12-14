@@ -483,10 +483,10 @@ decl void cam_look_view(uint32_t view);
 decl int shoes_sound_drop(uint32_t id, uint32_t lr);
 decl void se_probe(Cpu* c);
 decl int shoes_loop_drop(Cpu* c);
-# The skate gear's wheel sounds, one per foot (id AE010400 through 8008D78C at 81816364 and 818163E8, racer r29;
-# handles at racer +0xF44 / +0xF48): they start when a skater pushes off slowly, also under the Shoes (user,
-# 2026-12-10: "when starting up skating after having stopped and moving slow"). The game still starts them, so its
-# memory is the same on every machine; this machine leaves them out of what it plays (ax.c ax_voice_watch).
+# Skip both wheel loops (racer +0xF44 / +0xF48) before either starts on the Shoes.
+# Online keep the existing sound handles in synced memory and mute only the host mix.
+decl int netplay_in_session(void);
+8181633C before if ((shoes_racer_on(c->r[29]) || shadow_shoes_racer(c->r[29])) && !netplay_in_session()) goto L_81816448;
 decl void ax_voice_watch(int phase, int mute);
 81816364 before { if (shoes_racer_on(c->r[29]) || shadow_shoes_racer(c->r[29])) ax_voice_watch(0, 0); }
 81816368 before { if (shoes_racer_on(c->r[29]) || shadow_shoes_racer(c->r[29])) ax_voice_watch(1, 1); }

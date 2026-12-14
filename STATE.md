@@ -1,5 +1,7 @@
 # State (2026-12-12, v0.14.4 released)
 
+Shoes branch (2026-12-14). Offline movement loads tuning independently of Sonic's animation. Both pairs skip wheel audio offline. Online behavior is unchanged.
+
 ## Latest release: v0.14.4 · Look Around (fix) (2026-12-12)
 
 [Release page](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.14.4), tag v0.14.4 = 7175793, seven zips (No-PC apps code 27 from `claude/nopc-release-0142` e75e9a2). Online version 28.
