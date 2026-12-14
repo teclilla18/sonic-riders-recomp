@@ -128,6 +128,7 @@ int gx_take_display_copy(int limit) {
 static uint32_t g_nanch;  /* 2D draws of this frame remembered for wide_anchor */
 /* Player Entry's 3D models in a wide mode (#35, pe_models_frame): this frame's perspective draws and where they are */
 static int g_pe_models;
+static int g_sun_race;  /* Sun position applies in races only: menus (Player Entry) keep the game's light */
 typedef struct { uint32_t cmd, n; float x; unsigned panel; } PeDraw;
 
 static PeDraw* g_pe;
@@ -165,6 +166,7 @@ static GxFrame* frame(void) {
         menu_frames = ld32(GAME_MENU_FLAG) || ld32(GAME_RACE_PHASE) == GAME_RACE_FINISHED ? menu_frames + 1 : 0;
         int racing = (GAME_MODE() == GAME_TOP_MODE_RACE ||
                       netplay_solo_count(ld32(GAME_HUMAN_COUNT))) && menu_frames < 8;
+        g_sun_race = racing;
         /* bloom: races only. Mode 8 alone stays on in menus (character select / Player Entry after a race,
          * notes/game-addresses.md), so also the menu flag, 8 frames in a row to leave (it blips in races);
          * the results screen (menu flag 0) keeps it */
@@ -289,7 +291,7 @@ static void note_split_view(void) {
  * or behind. Only the copy the renderer draws with changes (lit racers, boards and objects, and the sun shadows and
  * rays follow); the track's painted-in light stays, and game memory is never touched. */
 static void sun_tilt(float* p) {
-    int mode = g_settings.sun_pos;
+    int mode = g_sun_race ? g_settings.sun_pos : 0;  /* a low sun behind the camera left Player Entry racers nearly black */
     float l2 = p[0] * p[0] + p[1] * p[1] + p[2] * p[2];
     if (mode <= 0 || !(l2 > 1e6f) || l2 > 1e38f) return;
     float l = sqrtf(l2), u[3] = {p[0] / l, p[1] / l, p[2] / l};
