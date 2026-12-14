@@ -1,6 +1,6 @@
 # State (2026-12-12, v0.14.4 released)
 
-Optional Sonic locomotion and footwear selection on the feature branch only. PC integration tested on Metal City. Two local players verified in the PC lighting build. Check rails and device playback before distribution. See [Running Shoes](docs/notes/running-shoes.md).
+Optional Sonic locomotion and footwear selection (GameCube X beside the confirmed preview) on the feature branch only. PC integration tested on Metal City. Two local players verified in the PC lighting build. Check rails and device playback before distribution. See [Running Shoes](docs/notes/running-shoes.md).
 
 ## Latest release: v0.14.4 · Look Around (fix) (2026-12-12)
 

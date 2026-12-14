@@ -10,7 +10,7 @@ Sonicvoir (@edieleneal22) — [sonic adventure 2: sonic model remake (rigged)](h
 
 Keep the credit in the README and in distributions containing this model. The conversion embeds the attribution in the GLB copyright field. Copy the credit above to Credits.txt beside the model. Do not package the reference archives, local comparison project, native mesh, or study-derived animation bank.
 
-Confirm Sonic’s Shoes, then press X to switch between standard footwear and Soap Shoes. Sonic always uses the Riders body. The native Y Information control remains available during browsing. Each local port keeps the footwear bit of its saved pair in running_appearance0. Older body bits are ignored. Online sessions or unavailable shoe assets use native footwear.
+Confirm Sonic’s Shoes, then press the GameCube X button shown beside the preview to switch between standard footwear and Soap Shoes. Sonic always uses the Riders body. The native Y Information control remains available during browsing. Each local port keeps the footwear bit of its saved pair in running_appearance0. Older body bits are ignored. Online sessions or unavailable shoe assets use native footwear.
 
 ### Local conversion with Blender 5.1
 

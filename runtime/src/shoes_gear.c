@@ -705,7 +705,7 @@ static void build_name4(uint32_t sp_game, uint32_t te_game) {
 }
 
 /* The confirmed card has a free area under the character name. Reuse its native
- * sprite, X cell and subfont. Browsing keeps the original Y Information. */
+ * sprite, GameCube button cell and subfont. Browsing keeps the original Y Information. */
 #define RS_PROMPT 0x81AF0000u
 enum { PROMPT_W = 168, PROMPT_H = 40 };
 static int prompt_sprite = -1;
@@ -767,13 +767,29 @@ static int card_cell(uint8_t* out, uint32_t te, unsigned index, int x, int y, in
 static int prompt_art(uint32_t te) {
     static uint8_t px[PROMPT_W*PROMPT_H*4];
     memset(px,0,sizeof px);
-    if (!card_cell(px,te,2,0,0,162,16,0,0) ||
-        !card_cell(px,te,4,40,91,18,18,2,18)) return 0;
     uint8_t label[LABEL_W*LABEL_H*4]={0};
     int w=label_render(label, "Shoes");
-    if (w <= 0 || w > PROMPT_W-22) return 0;
+    if (w <= 0 || w > 140) return 0;
+    /* Right-align against the preview edge of the native 162-pixel name cell. */
+    const int x = 160 - w - 20;
+    if (!card_cell(px,te,2,0,0,162,16,0,0) ||
+        !card_cell(px,te,4,2,109,18,18,x,18)) return 0;
+    /* Entry has the grey GC Y key and a blue PlayStation cross. Mirror the
+     * grey key for X, reflecting its upper fork to finish the lower strokes. */
+    for (int j=0; j<18; ++j) {
+        uint8_t* row = px+4*((18+j)*PROMPT_W+x);
+        uint8_t key[18*4];
+        memcpy(key,row,sizeof key);
+        for (int i=0; i<18; ++i)
+            memcpy(row+4*i,key+4*(17-i),4);
+    }
+    for (int j=10; j<=13; ++j) {
+        uint8_t* lower = px+4*((18+j)*PROMPT_W+x);
+        const uint8_t* upper = px+4*((18+18-j)*PROMPT_W+x);
+        memcpy(lower+4*4,upper+4*4,10*4);
+    }
     for (int k=0;k<16;++k)
-        memcpy(px+4*((19+k)*PROMPT_W+22),label+4*k*LABEL_W,w*4);
+        memcpy(px+4*((19+k)*PROMPT_W+x+20),label+4*k*LABEL_W,w*4);
     put_rgba8(RS_PROMPT,px,PROMPT_W,PROMPT_H);
     return 1;
 }
