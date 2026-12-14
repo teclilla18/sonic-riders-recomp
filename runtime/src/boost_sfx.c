@@ -1,21 +1,6 @@
-/* The custom boost sound (user, 2026-12-10): a rise in pitch when a boost starts, a steady loop for as long as the
- * boost lasts (a held boost goes on until the button is released or the air runs out), and a quick fade when it ends
- * for any reason. It plays on top of the game's own boost sound, for the players of this device only.
- *
- * Everything here is host sound only. The game still asks for its own sound and plays it in its own mix (so online
- * peers stay equal, with or without this file and at any volume); ax.c leaves that one voice out of the host's copy
- * (ax_voice_watch) and this file adds the custom sound on top (audio_frame, audio_out.c).
- *
- * The sound is the local file boost-sound.rrsnd next to the game (tools/make_boost_sound.py makes it from a WAV:
- * "RSND", version 1, rate, frames, loop_start, loop_end, mono PCM16). Without the file, or with the option off, the
- * game's own sound plays as always.
- *
- * It follows the racer's state, not the sound request: boost flag (+0xA28 bit 0x400) set = playing. Per racer there
- * is one voice and one "tail" (the previous instance fading out), so a new boost right after another never stacks
- * two full sounds: the old one is gone within 60 ms while the new rise starts. A pause (the game step stands still)
- * and the end of the race fade it out as well; after a pause a boost that is still on comes back in its loop.
- * SR_BOOSTSFX=off disables it, SR_BOOSTSFX_LOG=1 logs starts and ends, SR_BOOSTSFX_TEST=<from>:<to> holds player 1's
- * sound on for those game steps (tests of the loop). */
+/* Shared local Running Shoe bank first. The older experimental RSND
+ * stays opt-in only when no compatible shared profile is installed.
+ * Guest AX requests are preserved for ordinary gear and online parity. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -42,7 +27,7 @@ int shoes_race_started(void);
 int netplay_seat(void);
 
 static int16_t* g_pcm;
-static uint32_t g_frames, g_loop0, g_loop1;
+static uint32_t g_loop0, g_loop1;
 static int g_state = -1;  /* -1 not tried, 0 unavailable, 1 ready */
 static int g_log;
 
@@ -60,7 +45,7 @@ static int load(void) {
         ok = g_pcm && fread(g_pcm, 2, h[3], f) == h[3];
     }
     fclose(f);
-    if (ok) { g_frames = h[3]; g_loop0 = h[4]; g_loop1 = h[5]; }
+    if (ok) { g_loop0 = h[4]; g_loop1 = h[5]; }
     rt_log("[boostsfx] boost-sound.rrsnd %s", ok ? "loaded" : "not usable (the game's own boost sound stays)");
     return ok;
 }
@@ -81,6 +66,8 @@ static int mine(int i) {
     if (netplay_in_session()) return i == netplay_seat();
     return ld8(GAME_PLAYERS + (uint32_t)i * GAME_PLAYER_SIZE + R_CPU) == 0;
 }
+
+#include "shoe_boost.h"
 
 /* patches.txt: around the game's own request (see there) */
 void boost_sfx_request(int phase, uint32_t racer, uint32_t id) {
@@ -109,6 +96,15 @@ static void render(Voice* v, float target, float up, float down, int16_t* lr, un
 }
 
 int boost_sfx_mix(int16_t* lr, unsigned frames, float volume) {
+    if (bank_ready < 0) {
+        const char *e = getenv("SR_BOOSTSFX");
+        g_log = getenv("SR_BOOSTSFX_LOG") != NULL;
+        bank_ready = (!e || strcmp(e, "off")) && read_boost_bank();
+    }
+    if (bank_ready) {
+        float effects = g_settings.vol_effects * .01f;
+        return shared_boost(lr, frames, volume * effects * effects);
+    }
     static uint32_t last_step;
     static unsigned still;  /* audio frames since the game step last moved */
     if (!ready()) {

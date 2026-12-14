@@ -3342,3 +3342,14 @@ variations and the active boost wind against the recorded 32 kHz mixer output. R
 profile restored legacy effects and no custom pushes. Standalone mixer lifecycle test passed.
 [uncertain] Native Super stride phase is approximate. Rail, respawn, damage, full split-screen
 races, live netplay and non-PC platforms still need playback tests.
+
+## 2026-12-14 Shared Running Shoe boost audio
+
+[confirmed] The optional RBS1 mixer uses local cue-derived attacks, buildup and looping body
+and wind. Both Shoes and Super forms share the mixer. The legacy shoe wind stays off while
+RBS1 is active. In PC Metal City captures the first Super Shadow version repeated its attack
+during one flight. Confirming loss for three AX blocks and reusing short releases yielded a
+single start through the same sequence. Shadow also paused mid-boost and boosted again twice.
+Sonic had no skate pushes. Ordinary gear controls had no shared audio. The standalone harness
+covered a longer hold, four seats, ground/air transitions, scene changes and malformed inputs.
+[uncertain] Exact source automation and spatial routing. No live multiplayer or hardware tests.

@@ -7,7 +7,7 @@
 enum { STEP_COUNTER, GAME_MENU_FLAG, GAME_RACE_PHASE, GAME_RACE_FINISHED, RATE = 32000 };
 static uint32_t memory[3];
 static JetProfile profile;
-static int available;
+static int available, bank_ready;
 static const int16_t silent = 0;
 static int16_t tone[1024], lr[320];
 static uint32_t ld32(unsigned addr) { return memory[addr]; }

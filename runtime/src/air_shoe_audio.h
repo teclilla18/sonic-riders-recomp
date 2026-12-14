@@ -30,6 +30,7 @@ void jet_audio_step(int seat, uint32_t step, float phase, float stride_delta, fl
     if (dt > 6) memset(a, 0, sizeof *a);
     a->step = step;
     a->gain = gain;
+    if (bank_ready == 1) boost = 0; /* shared wind replaces the legacy bed */
     a->boost = boost;
     if (boost && !a->wind.active) a->wind = (JetVoice){.sample=2, .active=1};
     /* Both attacks swell for ~0.3 s. Advance their onset in stride space,

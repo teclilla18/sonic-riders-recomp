@@ -1,6 +1,6 @@
 # State (2026-12-12, v0.14.4 released)
 
-Shoes branch (2026-12-14). Offline movement loads tuning independently of Sonic's animation. Shadow stays steady at rest and builds stride speed gradually during acceleration. Both pairs skip wheel and push-off audio offline. Optional local Air Shoe effects and stride audio cover Shadow’s Shoes and compatible Super Shadow models. See docs/notes/sonics-shoes-roadmap.md for conversion and test notes.
+Shoes branch (2026-12-14). Offline movement loads tuning independently of Sonic's animation. Shadow stays steady at rest and builds stride speed gradually during acceleration. Both pairs skip wheel and push-off audio offline. Optional local Air Shoe effects and stride audio cover Shadow’s Shoes and compatible Super Shadow models. The optional Running Shoe bank adds shared boost audio for both Shoes and Super forms. See docs/notes/sonics-shoes-roadmap.md for conversion and test notes.
 
 ## Latest release: v0.14.4 · Look Around (fix) (2026-12-12)
 

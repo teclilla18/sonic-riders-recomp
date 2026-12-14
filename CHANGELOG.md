@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Running Sonic, Skating Shadow and both Super forms can share a local boost sound bank. The boost builds into looping wind, follows active boost time and fades on release. Shadow keeps his own skating sounds.
+
 - An optional local Air Shoes profile adds five animated outlets per foot, skate sounds timed to each stride and quiet boost wind for Shadow and Super Shadow. The confirmed Shoes preview stays silent. No media is bundled.
 
 - **Shadow's Shoes** now follow Auto Accelerate offline even when Sonic never appears. Shadow plants his feet at a stop and takes quicker, steadier strides as he accelerates. Both pairs of Shoes skip the skate wheel and push-off sounds offline.

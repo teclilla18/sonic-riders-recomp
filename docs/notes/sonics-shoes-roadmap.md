@@ -1,5 +1,36 @@
 # Sonic's Shoes: roadmap and status (single source of truth)
 
+## Shared Running Shoe boost audio (2026-12-14)
+
+Build the optional bank from an extracted local timing and sound project with
+`python tools/build_shoe_boost.py --work INPUT --out OUTPUT/shoes-boost.rrsnd`.
+Place the generated bank alongside the executable's other local shoe files.
+The inputs and generated PCM stay private. RBS1 stores bounded PCM16 blocks in
+source sample order with rates, channel counts and loop ranges. The converter
+checks the cue index, PCM hashes and pair compatibility.
+
+`boost_sfx.c` loads the bank once. `shoe_boost.h` selects a shared ground or
+Super mix in shoe_mix. Future gears can return either profile or add a mix.
+The native game request is unchanged. The shelved experimental RSND is only
+available with SR_BOOSTSFX=on and no usable RBS1 bank. Missing or invalid RBS1
+keeps the earlier Air Shoe wind. SR_BOOSTSFX=off disables the shared bank.
+Master, Effects and the existing boost gain scale playback. The legacy
+boost_sound switch belongs to the shelved experiment.
+
+One activation starts the rise, impact, sweep and wind. The slower body enters
+underneath. Ground starts and air starts use different attacks. Transitions in
+flight change the drive and wind balance without replaying the attack.
+The mixer reads the active boost flag and ride/air state per local seat.
+A brief interruption can resume the release cursor for up to three steps.
+A pause freezes that cursor while the audible copy fades. Long gaps, native
+interruptions and scene changes release the voices. No game state is written.
+
+Run `cc -std=c11 -Iruntime/src tests/shoe_boost.c -lm` and execute it to test
+synthetic data. An output path argument uses the local bank in the current
+directory and writes stereo PCM16 at 32 kHz. Use SR_BOOSTSFX_LOG=1 and
+SR_WAVOUT for actual race verification. SR_BOOSTSFX_SOLO isolates the boost.
+Only the device's online seat or local human racers contribute to this mix.
+
 ## Optional Air Shoe presentation (2026-12-14)
 
 Run `python tools/build_air_jets.py --help` for local conversion. Use extracted reference and timing
