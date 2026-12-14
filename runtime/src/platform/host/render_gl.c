@@ -2009,10 +2009,15 @@ static void post_process(const GxUniforms* u3d) {
     /* the stage's brightest racer ambient so far in this race decides (tunnels dim it on day tracks: Metal City's
      * drop to 0.17-0.20 there, the night city never goes above ~0.20) */
     static float amb_max;
-    if (!g_in_race) amb_max = night = 0.0f;
+    /* decide only after 8 s of race pictures: Metal City starts in a dim area, so night effects (wet floor,
+     * neon) came on for the first stretch and vanished later in the race (user, 2026-12-14) */
+    static unsigned race_pics;
+    if (!g_in_race) amb_max = night = 0.0f, race_pics = 0;
+    else race_pics++;
     if (g_in_race && g_post_amb > amb_max) amb_max = g_post_amb;
     if (night_needed() && amb_max > 0.0f) {
         float t = amb_max <= 0.21f ? 1.0f : amb_max >= 0.25f ? 0.0f : (0.25f - amb_max) / 0.04f;
+        if (race_pics < 480u) t = 0.0f;
         night += (t - night) * 0.008f;
         static int logged = -1;
         if (logged != (int)(t * 10) || (getenv("SR_NIGHTLOG") && (g_presented % 240u) == 0)) {
