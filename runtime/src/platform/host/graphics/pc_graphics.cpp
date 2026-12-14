@@ -50,7 +50,7 @@ static PFN_vkGetMemoryWin32HandleKHR getMemory;
 static PFN_vkGetSemaphoreWin32HandleKHR getSemaphore;
 static VkImageSubresourceRange whole = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
 static constexpr GLenum opaqueWin32 = 0x9587, general = 0x958D;
-static const GLenum layouts[4] = {general, general, general, general};
+static const GLenum layouts[5] = {general, general, general, general, general};
 static uint32_t width, height, outW, outH, mode;
 static std::wstring directory;
 static void (*report)(const char*, ...);
@@ -248,7 +248,7 @@ struct Image {
         vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,0,0,nullptr,0,nullptr,1,&b);
     }
 };
-static Image images[4];
+static Image images[5];
 static ffxFunctions ffx{};
 static ffxContext context;
 static NVSDK_NGX_Handle* dlss;
@@ -325,8 +325,8 @@ static void dlssDispatch(RrPicture& p) {
         ngx(NGX_VULKAN_CREATE_DLSS_EXT1(dev,cmd,1,1,&dlss,params,&ci));
         report("[vk] NGX DLSS created");
     }
-    NVSDK_NGX_Resource_VK input[4];
-    for (int i=0;i<4;i++) {
+    NVSDK_NGX_Resource_VK input[5];
+    for (int i=0;i<5;i++) {
         auto& im = images[i];
         input[i] = NVSDK_NGX_Create_ImageView_Resource_VK(im.view,im.image,whole,im.info.format,
                                                          im.info.extent.width,im.info.extent.height,i==3);
@@ -336,6 +336,8 @@ static void dlssDispatch(RrPicture& p) {
     ev.Feature.pInOutput = &input[3];
     ev.pInMotionVectors = &input[1];
     ev.pInDepth = &input[2];
+    // See-through effects (particles, glowing screens) have no motion of their own: lean on this picture there.
+    ev.pInBiasCurrentColorMask = &input[4];
     // The bridge stores the offset back to the unjittered ray (also used
     // for ray queries). NGX needs the displacement applied to the scene.
     // GL and Vulkan share the same texture rows without a vertical flip.
@@ -392,8 +394,10 @@ static void fsrDispatch(RrPicture& p) {
     d.color = resource(0);
     d.motionVectors = resource(1);
     d.depth = resource(2);
+    d.reactive = resource(4);
     d.output = resource(3);
-    d.jitterOffset = {p.jitter[0],p.jitter[1]};
+    // Same convention as DLSS (see dlssDispatch): the displacement applied to the scene.
+    d.jitterOffset = {-p.jitter[0],-p.jitter[1]};
     d.motionVectorScale = {-float(width),-float(height)};
     d.renderSize = {width,height};
     d.upscaleSize = {outW,outH};
@@ -437,13 +441,13 @@ static void release(RrPicture& p, bool first) {
     si.pSignalSemaphores = &sem[1];
     VK(vkQueueSubmit(queue,1,&si,fence));
     pending = true;
-    glWaitSemaphoreEXT(glSem[1],0,nullptr,4,p.textures,layouts);
+    glWaitSemaphoreEXT(glSem[1],0,nullptr,5,p.textures,layouts);
     GL_OK();
 }
 
 static void configure(RrPicture& p) {
     if (width == p.w && height == p.h && outW == p.ow && outH == p.oh && mode == p.mode) {
-        for (int i=0;i<4;i++) p.textures[i] = images[i].texture;
+        for (int i=0;i<5;i++) p.textures[i] = images[i].texture;
         return;
     }
     glFinish();
@@ -455,7 +459,8 @@ static void configure(RrPicture& p) {
     images[1].create(width,height,VK_FORMAT_R16G16_SFLOAT,0x822F);
     images[2].create(width,height,VK_FORMAT_R32_SFLOAT,0x822E);
     images[3].create(outW,outH,VK_FORMAT_R16G16B16A16_SFLOAT,0x881A);
-    for (int i=0;i<4;i++) p.textures[i] = images[i].texture;
+    images[4].create(width,height,VK_FORMAT_R8_UNORM,0x8229);
+    for (int i=0;i<5;i++) p.textures[i] = images[i].texture;
     p.reset = 1;
     begin();
     release(p,true);
@@ -466,16 +471,18 @@ static void configure(RrPicture& p) {
 
 static void execute(RrPicture& p) {
     begin();
-    glSignalSemaphoreEXT(glSem[0],0,nullptr,4,p.textures,layouts);
+    glSignalSemaphoreEXT(glSem[0],0,nullptr,5,p.textures,layouts);
     glFlush();
     GL_OK();
     for (auto& im : images) im.barrier(VK_IMAGE_LAYOUT_GENERAL,VK_IMAGE_LAYOUT_GENERAL,VK_QUEUE_FAMILY_EXTERNAL,family);
     if (p.count && hasRT && p.triangles) trace(p);
     if (mode == 3 || mode == 4) {
         for (int i=0; i<3; i++) images[i].barrier(VK_IMAGE_LAYOUT_GENERAL,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,family,family);
+        images[4].barrier(VK_IMAGE_LAYOUT_GENERAL,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,family,family);
         if (mode == 3) dlssDispatch(p);
         else fsrDispatch(p);
         for (int i=0; i<3; i++) images[i].barrier(VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,VK_IMAGE_LAYOUT_GENERAL,family,family);
+        images[4].barrier(VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,VK_IMAGE_LAYOUT_GENERAL,family,family);
     } else {
         VkImageBlit region{};
         region.srcSubresource = region.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT,0,0,1};

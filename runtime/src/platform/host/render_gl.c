@@ -226,6 +226,7 @@ static int online_picture_limit(void) {
  * At normal speed the previous frame is held for pairing only. */
 static int g_taa_on;                     /* this picture: TAA active (setting, one post point, pairs exist) */
 static float g_jit[2];                   /* this picture's jitter in clip units */
+static GLuint g_rm_prog, g_rm_tex;  /* reactive mask for DLSS / FSR: where see-through draws cover the scene */
 static GLuint g_mv_prog, g_mv_fbo, g_mv_tex, g_ppos_vbo, g_xfmp_buf, g_xfmp_tex, g_hist_tex[2], g_hist_fbo[2], g_taa_prog;
 static int g_hist_w, g_hist_h, g_mv_w, g_mv_h, g_hist_cur, g_hist_valid;
 static size_t g_ubo_stride, g_xt_stride;
@@ -266,6 +267,9 @@ static const char k_mv_vert[] =
 static const char k_mv_frag[] =
     "in vec4 v_c; in vec4 v_p; out vec4 o;\n"
     "void main() { o = vec4((v_c.xy / v_c.w - v_p.xy / max(1e-5, v_p.w)) * 0.5, 0.0, 1.0); }\n";
+static const char k_rm_frag[] =
+    "in vec4 v_c; in vec4 v_p; out vec4 o;\n"
+    "void main() { o = vec4(1.0); }\n";
 static const char k_taa_frag[] =
     "in vec2 v_uv; out vec4 o; uniform sampler2D u_cur, u_hist, u_mv; uniform vec2 u_px, u_ju; uniform float u_valid;\n"
     "vec3 yc(vec3 c) { return vec3(0.25 * c.r + 0.5 * c.g + 0.25 * c.b, 0.5 * c.r - 0.5 * c.b, -0.25 * c.r + 0.5 * c.g - 0.25 * c.b); }\n"
@@ -401,7 +405,9 @@ static void efb_config(void) {
     if (sc > PC_SCALE_MAX) sc = PC_SCALE_MAX;
     g_output_sc = sc;
     if (!g_photo_draw && g_in_race && g_settings.taa >= 2 && sc > 1) {
-        sc = g_quality == 3 ? 1 : sc * 2 / 3;
+        /* Two thirds of the size for the upscalers; at 2x that rounded down to 1x (half the lines: fine screen
+         * patterns turned to stripes). DLSS / FSR at 2x now keep the full size (native anti-aliasing). */
+        sc = g_quality == 3 ? 1 : (sc == 2 && g_settings.taa >= 3) ? 2 : sc * 2 / 3;
         ms = 1;
     }
     if (g_photo_draw) ms = 1;
@@ -1139,7 +1145,7 @@ static const char k_post_comp[] =
     "      light = mix(light, smear, 0.30 * u_neon);\n"
     "      light *= 1.0 + u_neon * smoothstep(0.22, 0.8, max(light.r, max(light.g,light.b)));\n"
     "    }\n"
-    "    if (u_wet > 1.5) c = rf.a > 0.99 ? rf.rgb : rf.rgb * rf.a; else c = c * (1.0 - 0.50 * u_wet * rf.a) + light * rf.a * u_wet;\n"
+    "    if (u_wet > 1.5) c = rf.a > 0.99 ? rf.rgb : rf.rgb * rf.a; else c = c * (1.0 - 0.35 * u_wet * rf.a) + light * rf.a * u_wet * 0.6;\n"
     "  }\n"
     /* distance haze tinted by the visible sky (its average colour, lightened); not on the sky itself */
     "  if (u_rm.y > 0.0 && dist < 1e8) {\n"
@@ -1425,7 +1431,7 @@ static const char k_post_ssr[] =
     "  if (abs(u.z+d.z-2.0*c.z) < 0.003 * -c.z) dy = u-d;\n"
     "  vec3 n = normalize(cross(dx, dy));\n"
     "  if (dot(n, -c) < 0.0) n = -n;\n"
-    "  float ground = smoothstep(0.72, 0.9, dot(n, u_up.xyz));\n"
+    "  float ground = smoothstep(0.82, 0.95, dot(n, u_up.xyz));\n"
     "  if (u_dbg > 0.5) { o = vec4(max(dot(n, u_up.xyz), 0.0), ground, 0.0, 1.0); return; }\n"
     "  if (ground <= 0.0) { o = vec4(0.0); return; }\n"
     /* The depth sample moves across a half-resolution pixel as jitter
@@ -1484,7 +1490,7 @@ static const char k_post_wet_filter[] =
     /* Broaden the existing nine taps along the road. Limit the footprint
      * at low coverage so the filter cannot drag lights over the rider. */
     "  float spread=u_rough*smoothstep(0.03,0.38,centre.a);\n"
-    "  vec2 px = (vec2(1.35)+spread*vec2(0.95,2.7)) / vec2(textureSize(u_tex, 0));\n"
+    "  vec2 px = (vec2(1.35)+spread*vec2(0.95,1.5)) / vec2(textureSize(u_tex, 0));\n"
     "  vec3 colour = vec3(0.0); float weight = 0.0, coverage = 0.0;\n"
     "  vec4 lo=vec4(1.0), hi=vec4(0.0);\n"
     "  for (int y=-1;y<=1;y++) for (int x=-1;x<=1;x++) {\n"
@@ -2617,6 +2623,13 @@ static GLuint link2(const char* vs, const char* fs, int a1) {
 static void taa_setup(void) {
     if (g_mv_prog) return;
     g_mv_prog = link2(k_mv_vert, k_mv_frag, 1);
+    g_rm_prog = link2(k_mv_vert, k_rm_frag, 1);
+    p_glUseProgram(g_rm_prog);
+    p_glUniformBlockBinding(g_rm_prog, p_glGetUniformBlockIndex(g_rm_prog, "GX"), 0);
+    p_glUniformBlockBinding(g_rm_prog, p_glGetUniformBlockIndex(g_rm_prog, "GXT"), 1);
+    p_glUniform1i(p_glGetUniformLocation(g_rm_prog, "u_xfm"), XFM_UNIT);
+    p_glUniform1i(p_glGetUniformLocation(g_rm_prog, "u_xfmp"), XFM_UNIT + 1);
+    glGenTextures(1, &g_rm_tex);
     p_glUseProgram(g_mv_prog);
     p_glUniformBlockBinding(g_mv_prog, p_glGetUniformBlockIndex(g_mv_prog, "GX"), 0);
     p_glUniformBlockBinding(g_mv_prog, p_glGetUniformBlockIndex(g_mv_prog, "GXT"), 1);
@@ -2860,9 +2873,10 @@ static int vk_picture(const GxUniforms* u, int w, int h, int ow, int oh, GLuint 
         return 0;
     }
     if ((available & 2) && (p.shadows > 0 || p.ao > 0)) ray_geometry(&p);
-    GLuint inputs[] = {g_scene_tex, g_mv_tex, g_efb_depth};
+    GLuint inputs[] = {g_scene_tex, g_mv_tex, g_efb_depth, 0, g_rm_tex};
     p_glBindVertexArray(g_pp_vao);
-    for (int i=0;i<3;i++) {
+    for (int i=0;i<5;i++) {
+        if (i == 3 || (i == 4 && (p.mode < 3 || !g_rm_tex))) continue;  /* 3: the result; 4: the reactive mask */
         p_glBindFramebuffer(GL_FRAMEBUFFER,io);
         p_glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,p.textures[i],0);
         if (i != 1 || p.mode >= 3) pp_pass_prog(copy,inputs[i],io,w,h);
@@ -2882,6 +2896,7 @@ static int vk_picture(const GxUniforms* u, int w, int h, int ow, int oh, GLuint 
 
 /* the motion pass (the frame's 3D draws up to the post point, with the previous matrices) and the resolve into
  * g_scene_tex */
+static unsigned logn_rm;
 static void taa_post(int w, int h, const GxUniforms* u) {
     GxFrame* f = g_post_frame;
     int ow = w / g_sc * g_output_sc, oh = h / g_sc * g_output_sc;
@@ -2907,6 +2922,11 @@ static void taa_post(int w, int h, const GxUniforms* u) {
         g_mv_w = w, g_mv_h = h;
         glBindTexture(GL_TEXTURE_2D, g_mv_tex);
         glTexImage2D(GL_TEXTURE_2D, 0, 0x822F /* GL_RG16F */, w, h, 0, 0x8227 /* GL_RG */, GL_FLOAT, NULL);
+        glBindTexture(GL_TEXTURE_2D, g_rm_tex);
+        glTexImage2D(GL_TEXTURE_2D, 0, 0x8229 /* GL_R8 */, w, h, 0, 0x1903 /* GL_RED */, GL_UNSIGNED_BYTE, NULL);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glBindTexture(GL_TEXTURE_2D, g_mv_tex);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -2958,6 +2978,42 @@ static void taa_post(int w, int h, const GxUniforms* u) {
         }
     }
     glDisable(GL_POLYGON_OFFSET_FILL);
+#ifdef _WIN32
+    /* Reactive mask (DLSS bias-current-colour / FSR reactive): the see-through draws (blended, or not writing depth:
+     * particles, glows, animated screens) have no motion of their own, so the upscaler must not rebuild them from
+     * the history (stripes and smears while racing). Hidden parts stay out (depth test, no write). */
+    if (g_settings.taa >= 3) {
+        p_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g_rm_tex, 0);
+        glDisable(GL_SCISSOR_TEST);
+        glViewport(0, 0, w, h);
+        glColorMask(1, 1, 1, 1);
+        glClear(GL_COLOR_BUFFER_BIT);
+        p_glUseProgram(g_rm_prog);
+        p_glUniform2f(p_glGetUniformLocation(g_rm_prog, "u_jit"), g_jit[0], g_jit[1]);
+        uint32_t marked = 0;
+        cur = NULL, state = NULL;
+        for (uint32_t i = 0; i <= g_post_upto && i < f->ncmds; i++) {
+            const GxCmd* c = &f->cmds[i];
+            if (c->type == GXC_STATE) {
+                state = c;
+                cur = &f->unis[c->a];
+            } else if (c->type == GXC_DRAW && cur && cur->xfr[0x26] == 0 && c->prim == GXP_TRIANGLES &&
+                       ((cur->bp[0x41] & 1) || !(cur->bp[0x40] & 0x10))) {
+                if (state) {
+                    p_glBindBufferRange(GL_UNIFORM_BUFFER, 1, g_ubo_xt, (GLintptr)(g_xt_stride * state->b), sizeof(GxXTab));
+                    p_glBindBufferRange(GL_UNIFORM_BUFFER, 0, g_ubo, (GLintptr)(g_ubo_stride * state->a), sizeof(GxUniforms));
+                    apply_view(cur);
+                    apply_cull(cur);
+                    state = NULL;
+                }
+                glDrawElements(GL_TRIANGLES, (GLsizei)c->b, GL_UNSIGNED_INT, (const void*)((uintptr_t)c->a * 4));
+                marked++;
+            }
+        }
+        if (getenv("SR_TAALOG") && logn_rm++ % 120 == 0) rt_log("[taa] reactive mask: %u see-through draws", marked);
+        p_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g_mv_tex, 0);
+    }
+#endif
     glDisable(GL_SCISSOR_TEST);
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_CULL_FACE);
