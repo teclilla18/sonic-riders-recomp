@@ -323,7 +323,7 @@ static int g_one_pipe;
 /* SR_VK_DRAWDUMP=n (diagnostic, off by default): in the n-th race frame, a precise occlusion query around each
  * GX draw; after its fence, one [dd] line per draw (pipeline key, TEV stages, textures, fog, samples passed) */
 #define DD_MAX 4096
-typedef struct { uint64_t key; uint32_t draw, merged, nidx, st, ntex, pass, fsel, sc; } DDRec;
+typedef struct { uint64_t key, fmts; uint32_t draw, merged, nidx, st, ntex, pass, fsel, sc; } DDRec;
 static DDRec g_dd[DD_MAX];
 static VkQueryPool g_dd_pool;
 static int g_dd_target = -2, g_dd_slot = -1;
@@ -527,6 +527,10 @@ typedef struct VkImg {
     int live;
     int force_a1;
     uint32_t gen;
+    uint32_t levels;  /* mip levels of the image and its views (1 = no mips) */
+    int pad_src1;  /* COPYPAD: id + 1 of the EFB copy whose picture the EFB copy wrote into this padded texture's corner */
+    int stale_in1; /* COPYPAD: id + 1 of the padded texture holding this copy's picture (this image was not written) */
+    int partner1;  /* COPYPAD: id + 1 of the padded texture the last 1:1 GXC_TEXBLIT from this copy texture wrote */
 } VkImg;
 static VkDeviceMemory g_pool_mem;
 static uint32_t g_pool_type = UINT32_MAX;
@@ -690,7 +694,7 @@ static void barrier(VkImage img, VkImageAspectFlags aspect, VkImageLayout* cur, 
     /* everything before, everything after: simple and correct; finer stages later if it shows in profiles */
     VkImageMemoryBarrier b = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, NULL, VK_ACCESS_MEMORY_WRITE_BIT,
                               VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT, *cur, to, VK_QUEUE_FAMILY_IGNORED,
-                              VK_QUEUE_FAMILY_IGNORED, img, {aspect, 0, 1, 0, 1}};
+                              VK_QUEUE_FAMILY_IGNORED, img, {aspect, 0, VK_REMAINING_MIP_LEVELS, 0, 1}};
     vkCmdPipelineBarrier(g_cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, NULL, 0, NULL, 1, &b);
     *cur = to;
 }
@@ -748,7 +752,8 @@ static void pool_free(uint32_t off, uint32_t size) {
         }
 }
 
-static void image_make(VkImg* t, uint32_t w, uint32_t h, VkFormat fmt, VkImageUsageFlags usage, int in_pool) {
+static void image_make_lv(VkImg* t, uint32_t w, uint32_t h, VkFormat fmt, VkImageUsageFlags usage, int in_pool,
+                          uint32_t levels) {
     uint64_t t0 = platform_now_ns();
     memset(t, 0, sizeof *t);
     VkImageFormatProperties fp;
@@ -756,7 +761,7 @@ static void image_make(VkImg* t, uint32_t w, uint32_t h, VkFormat fmt, VkImageUs
                                                                   VK_IMAGE_TILING_OPTIMAL, usage, 0, &fp);
     if (supported != VK_SUCCESS || w > fp.maxExtent.width || h > fp.maxExtent.height)
         rt_fatal("[vk] unsupported image: format %d usage %X extent %ux%u (result %d)", fmt, usage, w, h, supported);
-    VkImageCreateInfo ci = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, NULL, 0, VK_IMAGE_TYPE_2D, fmt, {w, h, 1}, 1, 1,
+    VkImageCreateInfo ci = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, NULL, 0, VK_IMAGE_TYPE_2D, fmt, {w, h, 1}, levels, 1,
                             VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_TILING_OPTIMAL, usage, VK_SHARING_MODE_EXCLUSIVE, 0, NULL,
                             VK_IMAGE_LAYOUT_UNDEFINED};
     VKC(vkCreateImage(g_dev, &ci, NULL, &t->img));
@@ -780,15 +785,19 @@ static void image_make(VkImg* t, uint32_t w, uint32_t h, VkFormat fmt, VkImageUs
     VkImageAspectFlags aspect = depth ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
     if (depth && fmt != VK_FORMAT_D32_SFLOAT) aspect |= VK_IMAGE_ASPECT_STENCIL_BIT;
     VkImageViewCreateInfo vi = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, NULL, 0, t->img, VK_IMAGE_VIEW_TYPE_2D, fmt,
-                                {0, 0, 0, 0}, {aspect, 0, 1, 0, 1}};
+                                {0, 0, 0, 0}, {aspect, 0, levels, 0, 1}};
     VKC(vkCreateImageView(g_dev, &vi, NULL, &t->view));
     t->layout = VK_IMAGE_LAYOUT_UNDEFINED;
     t->w = w;
     t->h = h;
+    t->levels = levels;
     t->live = 1;
     t->gen = 0xFFFFFFFFu;
     g_fr_img_ns += platform_now_ns() - t0;
     g_fr_img_n++;
+}
+static void image_make(VkImg* t, uint32_t w, uint32_t h, VkFormat fmt, VkImageUsageFlags usage, int in_pool) {
+    image_make_lv(t, w, h, fmt, usage, in_pool, 1);
 }
 
 static VkImageView img_view_a1(VkImg* t) {
@@ -797,7 +806,7 @@ static VkImageView img_view_a1(VkImg* t) {
                                     VK_FORMAT_R8G8B8A8_UNORM,
                                     {VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY,
                                      VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_ONE},
-                                    {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1}};
+                                    {VK_IMAGE_ASPECT_COLOR_BIT, 0, t->levels ? t->levels : 1, 0, 1}};
         VKC(vkCreateImageView(g_dev, &vi, NULL, &t->view_a1));
     }
     return t->view_a1;
@@ -813,6 +822,7 @@ static void image_free(VkImg* t) {
     else pool_free(t->off, t->size);
     t->view_a1 = VK_NULL_HANDLE;
     t->force_a1 = 0;
+    t->pad_src1 = t->stale_in1 = t->partner1 = 0;
     t->live = 0;
 }
 
@@ -832,6 +842,13 @@ static void tex_destroy(int id) {
     if (id < g_tex_cap) image_free(&g_tex[id]);
 }
 
+/* gx_texture.c bc1_convert: CMPR textures stay compressed when the device samples BC1 with linear filtering (V3DV
+ * does, without textureCompressionBC); set once at init, before any texture is decoded */
+static int g_bc1_ok;
+int vk_tex_bc1_ok(void) { return g_bc1_ok; }
+static unsigned g_up_n[2], g_up_n_logged;  /* uploads of decoded textures: [0] RGBA, [1] BC1 */
+static unsigned long long g_up_kb[2];
+
 /* texture `id` exists and holds its current pixels; outside rendering (uploads are transfer commands) */
 static VkImg* tex_prepare(int id) {
     GxTexture* gt = gx_texture_get(id);
@@ -842,18 +859,30 @@ static VkImg* tex_prepare(int id) {
     uint32_t h = gt->is_copy ? (uint32_t)(gt->height * cs + 0.5f) : gt->height;
     if (!w) w = 1;
     if (!h) h = 1;
+    uint32_t levels = 1;
+#ifdef SR_LINUX_VK
+    if (!gt->is_copy && gt->levels > 1 && gt->levels <= 16) levels = gt->levels;  /* gx_texture.c mip_levels */
+#endif
+    int bc1 = !gt->is_copy && gt->bc1;  /* SBC: rgba holds BC1 blocks */
     if (!t->live)
-        image_make(t, w, h, VK_FORMAT_R8G8B8A8_UNORM,
-                   VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
-                       (gt->is_copy ? VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT : 0), 1);
+        image_make_lv(t, w, h, bc1 ? VK_FORMAT_BC1_RGBA_UNORM_BLOCK : VK_FORMAT_R8G8B8A8_UNORM,
+                      VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+                          (gt->is_copy ? VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT : 0), 1, levels);
     if (!gt->is_copy && t->gen != gt->gen) {
-        uint32_t bytes = gt->width * gt->height * 4;
+        VkBufferImageCopy r[16];
+        uint32_t bytes = 0;
+        for (uint32_t l = 0; l < levels; l++) {  /* each level right after the previous one in rgba and in staging */
+            uint32_t lw = gt->width >> l ? gt->width >> l : 1, lh = gt->height >> l ? gt->height >> l : 1;
+            r[l] = (VkBufferImageCopy){OFF_STAGE + g_stage_off + bytes, 0, 0, {VK_IMAGE_ASPECT_COLOR_BIT, l, 0, 1}, {0, 0, 0}, {lw, lh, 1}};
+            bytes += bc1 ? ((lw + 3) / 4) * ((lh + 3) / 4) * 8 : lw * lh * 4;
+        }
         if (g_stage_off + bytes > SLOT_STAGE) return t;  /* staging full this frame: next frame */
         memcpy(g_smap[g_slot] + OFF_STAGE + g_stage_off, gt->rgba, bytes);
         to_layout(t, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
-        VkBufferImageCopy r = {OFF_STAGE + g_stage_off, 0, 0, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {0, 0, 0}, {gt->width, gt->height, 1}};
-        vkCmdCopyBufferToImage(g_cmd, g_sbuf[g_slot], t->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &r);
+        vkCmdCopyBufferToImage(g_cmd, g_sbuf[g_slot], t->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, levels, r);
         g_stage_off = (g_stage_off + bytes + 255) & ~255u;
+        g_up_n[bc1]++;
+        g_up_kb[bc1] += bytes >> 10;
         t->force_a1 = 0;
         t->gen = gt->gen;
     }
@@ -1932,6 +1961,14 @@ static void device_setup(void) {
         VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT |
         VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_BLIT_DST_BIT;
     if ((rgba.optimalTilingFeatures & needed) != needed) rt_fatal("[vk] RGBA8 lacks required render/sample/blit support");
+    {   /* CMPR as BC1 (gx_texture.c bc1_convert): sampled, filtered, uploaded by copy */
+        VkFormatProperties bc;
+        vkGetPhysicalDeviceFormatProperties(g_pd, VK_FORMAT_BC1_RGBA_UNORM_BLOCK, &bc);
+        VkFormatFeatureFlags want = VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT |
+                                    VK_FORMAT_FEATURE_TRANSFER_DST_BIT;
+        g_bc1_ok = (bc.optimalTilingFeatures & want) == want;
+        rt_log("[vk] CMPR textures: %s", g_bc1_ok ? "BC1 (SR_NO_BC1=1: RGBA)" : "RGBA (device lacks BC1)");
+    }
 
     /* shaders */
     g_sm_vs = shader(k_gx_vert_spv, sizeof k_gx_vert_spv);
@@ -2571,6 +2608,47 @@ static void tcache_reset(void) {
     }
 }
 
+#ifdef SR_LINUX_VK
+/* textures with the game's mip levels (gx_texture.c mip_levels): GX TexMode0 wrap S/T, mag filter, min filter, mip
+ * filter (bits 5-6: 1 nearest, 2 linear) and LOD bias (bits 9-16, s2.5), TexMode1 min/max LOD (u4.4), as Dolphin's
+ * SamplerState. Made on first use; a handful in a race. Textures without mips keep g_samp (max LOD 0.25). */
+#define MIPSAMP_CAP 512
+static struct { uint64_t key; VkSampler s; } g_mipsamp[MIPSAMP_CAP];
+static unsigned g_mipsamp_n;
+static VkSampler mip_sampler(uint32_t mode0, uint32_t mode1) {
+    uint32_t ws = mode0 & 3, wt = (mode0 >> 2) & 3;
+    if (ws > 2) ws = 1;
+    if (wt > 2) wt = 1;
+    uint64_t key = 1ull << 32 | ws | wt << 2 | ((mode0 >> 4) & 0xFu) << 4 | ((mode0 >> 9) & 0xFFu) << 8 | (mode1 & 0xFFFFu) << 16;
+    uint32_t i = (uint32_t)(key * 0x9E3779B97F4A7C15ull >> 40) & (MIPSAMP_CAP - 1);
+    for (;; i = (i + 1) & (MIPSAMP_CAP - 1)) {
+        if (g_mipsamp[i].key == key) return g_mipsamp[i].s;
+        if (!g_mipsamp[i].key) break;
+    }
+    if (g_mipsamp_n * 2 >= MIPSAMP_CAP) return VK_NULL_HANDLE;  /* table full: the plain sampler */
+    static const VkSamplerAddressMode wrap[3] = {VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, VK_SAMPLER_ADDRESS_MODE_REPEAT,
+                                                 VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT};
+    VkSamplerCreateInfo si = {VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+    si.magFilter = (mode0 >> 4) & 1 ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
+    si.minFilter = (mode0 >> 7) & 1 ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
+    si.mipmapMode = ((mode0 >> 5) & 3) == 2 ? VK_SAMPLER_MIPMAP_MODE_LINEAR : VK_SAMPLER_MIPMAP_MODE_NEAREST;
+    si.addressModeU = wrap[ws];
+    si.addressModeV = wrap[wt];
+    si.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    float bias = (float)(int8_t)((mode0 >> 9) & 0xFF) / 32.0f, lim = g_props.limits.maxSamplerLodBias;
+    si.mipLodBias = bias > lim ? lim : bias < -lim ? -lim : bias;
+    si.minLod = (float)(mode1 & 0xFF) / 16.0f;
+    si.maxLod = (float)((mode1 >> 8) & 0xFF) / 16.0f;
+    if (si.maxLod < si.minLod) si.maxLod = si.minLod;
+    VkSampler s;
+    if (vkCreateSampler(g_dev, &si, NULL, &s) != VK_SUCCESS) return VK_NULL_HANDLE;
+    g_mipsamp[i].key = key;
+    g_mipsamp[i].s = s;
+    g_mipsamp_n++;
+    return s;
+}
+#endif
+
 static void bind_textures(const GxCmd* c, const GxUniforms* u) {
     VkImageView v[8];
     VkSampler s[8];
@@ -2583,6 +2661,12 @@ static void bind_textures(const GxCmd* c, const GxUniforms* u) {
         if (ws > 2) ws = 1;
         if (wt > 2) wt = 1;
         s[m] = g_samp[ws * 12 + wt * 4 + ((mode0 >> 4) & 1) * 2 + (((mode0 >> 5) & 7) >= 4 ? 1 : 0)];
+#ifdef SR_LINUX_VK
+        if (t && t->levels > 1 && v[m] == t->view) {  /* the game's mip levels: its LOD settings too */
+            VkSampler ms = mip_sampler(mode0, u->bp[(m >= 4 ? 0xA4 : 0x84) + (m & 3)]);
+            if (ms) s[m] = ms;
+        }
+#endif
     }
     if (g_tex_valid && !memcmp(v, g_cur_tex, sizeof v) && !memcmp(s, g_cur_samp, sizeof s)) return;
     memcpy(g_cur_tex, v, sizeof v);
@@ -3389,10 +3473,10 @@ static void slot_reclaim(unsigned slot) {
                                                 VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT) == VK_SUCCESS)
                 for (uint32_t k = 0; k < g_dd_n; k++) {
                     const DDRec* r = &g_dd[k];
-                    rt_log("[dd] %u draw=%u m=%u pass=%u key=%016llX tag=%05X st=%u tex=%u fsel=%u idx=%u sc=%u px=%llu",
+                    rt_log("[dd] %u draw=%u m=%u pass=%u key=%016llX tag=%05X st=%u tex=%u fsel=%u idx=%u sc=%u px=%llu fmt=%016llX",
                            k, r->draw, r->merged, r->pass, (unsigned long long)r->key,
                            (unsigned)((r->key >> SPEC_SHIFT) & SPEC_TAG_MASK), r->st, r->ntex, r->fsel, r->nidx, r->sc,
-                           (unsigned long long)px[k]);
+                           (unsigned long long)px[k], (unsigned long long)r->fmts);
                 }
             rt_log("[dd] end: %u draws", g_dd_n);
         }
@@ -3456,6 +3540,22 @@ static void slot_reclaim(unsigned slot) {
 }
 
 static unsigned g_tex_copies_sum, g_disp_copies_sum, g_tex_copy_log;
+/* COPYPAD (SBC): an RGB565 EFB copy whose only use this frame is the GXC_TEXBLIT into a padded texture
+ * (the speed-blur overlays, gx_texture.c g_padded) goes straight from the EFB into that texture's top left;
+ * the padded texture then samples alpha as 1 through its view, as the copy texture itself does. Saves the
+ * texture-to-texture blit and the alpha-fill pass on the region (one render pass each, every racing frame).
+ * The copy texture is not written: it is restored from the padded corner if anything samples it later. */
+static int g_copypad_dst = -1;
+static void copypad_release(int did);
+static unsigned g_copypad_n, g_copypad_restore;
+static int copypad_on(void) {
+    static int on = -1;
+    if (on < 0) {
+        on = !(getenv("SR_NO_COPYPAD") && atoi(getenv("SR_NO_COPYPAD")) > 0);
+        if (!on) rt_log("[vk] SR_NO_COPYPAD: EFB copies to padded textures go through the copy texture");
+    }
+    return on;
+}
 
 static void efb_copy(const GxCmd* c, const GxUniforms* u) {
     uint32_t x = c->copy[0], y = c->copy[1], w = c->copy[2], h = c->copy[3];
@@ -3481,11 +3581,14 @@ static void efb_copy(const GxCmd* c, const GxUniforms* u) {
                 rt_log("[vk] efb_tex_copy #%u: src=(%u,%u %ux%u) -> tex %d (%ux%u) fmt=0x%x clear=%u",
                        g_tex_copy_log, x, y, w, h, (int)c->copy[8], t->w, t->h, fmt, c->copy[5]);
             }
+            /* COPYPAD: into the padded texture's corner (same size as `t`), `t` itself left as it was */
+            if (g_copypad_dst >= 0 && tex_slot(g_copypad_dst)->pad_src1 != (int)c->copy[8] + 1) copypad_release(g_copypad_dst);
+            VkImg* o = g_copypad_dst >= 0 ? tex_slot(g_copypad_dst) : t;
             to_layout(&g_efb, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
-            to_layout(t, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+            to_layout(o, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
             VkImageBlit b = {{VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {{(int32_t)XSC(x), (int32_t)SC(y), 0}, {(int32_t)XSC(x + w), (int32_t)(SC(y) + SC(h)), 1}},
                              {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {{0, 0, 0}, {(int32_t)t->w, (int32_t)t->h, 1}}};
-            vkCmdBlitImage(g_cmd, g_efb.img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, t->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &b,
+            vkCmdBlitImage(g_cmd, g_efb.img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, o->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &b,
                            VK_FILTER_LINEAR);
             uint32_t exec = c->copy[9];
             if ((((exec >> 4) & 7) | ((exec >> 3) & 1) << 3) == 4) {  /* RGB565 target: no alpha, swizzle samples as 1 */
@@ -3494,7 +3597,19 @@ static void efb_copy(const GxCmd* c, const GxUniforms* u) {
             } else {
                 t->force_a1 = 0;
             }
-            to_layout(t, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+            if (t->stale_in1 && t->stale_in1 != g_copypad_dst + 1) {  /* its older picture elsewhere: superseded */
+                VkImg* old = tex_slot(t->stale_in1 - 1);
+                if (old->pad_src1 == (int)c->copy[8] + 1) old->pad_src1 = 0;
+                t->stale_in1 = 0;
+            }
+            if (o != t) {
+                o->force_a1 = 1;
+                img_view_a1(o);
+                o->pad_src1 = (int)c->copy[8] + 1;
+                t->stale_in1 = g_copypad_dst + 1;
+                g_copypad_n++;
+            }
+            to_layout(o, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
             g_tex_valid = 0;
             prof_mark(PR_TEXCOPY);
         }
@@ -3549,8 +3664,38 @@ static void efb_copy(const GxCmd* c, const GxUniforms* u) {
     g_dyn_valid = 0;
 }
 
+/* COPYPAD: copy texture `id` was not written (its picture went into a padded texture's corner): copy it
+ * back before anything reads it or the padded texture's corner is overwritten */
+static void copypad_restore(int id) {
+    VkImg* t = tex_slot(id);
+    if (!t->live || !t->stale_in1) return;
+    int pid = t->stale_in1 - 1;
+    t->stale_in1 = 0;
+    VkImg* pd = tex_slot(pid);
+    if (!pd->live || pd->pad_src1 != id + 1 || pd->w < t->w || pd->h < t->h) return;
+    pd->pad_src1 = 0;
+    to_layout(pd, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+    to_layout(t, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+    VkImageCopy r = {{VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {0, 0, 0}, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {0, 0, 0}, {t->w, t->h, 1}};
+    vkCmdCopyImage(g_cmd, pd->img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, t->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &r);
+    to_layout(pd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    to_layout(t, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    g_tex_valid = 0;
+    g_copypad_restore++;
+}
+
+/* COPYPAD: the padded texture `did` is about to be written: give its corner's picture back to its copy texture */
+static void copypad_release(int did) {
+    VkImg* d = tex_slot(did);
+    if (d->pad_src1) copypad_restore(d->pad_src1 - 1);
+    d->pad_src1 = 0;
+}
+
 static void do_texblit(const GxCmd* c) {
     int sid = (int)c->copy[0], did = (int)c->copy[1];
+    if (sid >= 0 && did >= 0 && tex_slot(sid)->stale_in1 == did + 1 && tex_slot(did)->pad_src1 == sid + 1) return;  /* COPYPAD did it */
+    copypad_restore(sid);
+    copypad_release(did);
     VkImg* s = tex_prepare(sid);
     VkImg* d = tex_prepare(did);
     GxTexture* sg = gx_texture_get(sid);
@@ -3569,6 +3714,7 @@ static void do_texblit(const GxCmd* c) {
                      {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {{0, 0, 0}, {(int32_t)dw, (int32_t)dh, 1}}};
     vkCmdBlitImage(g_cmd, s->img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, d->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &b,
                    sw == dw && sh == dh ? VK_FILTER_NEAREST : VK_FILTER_LINEAR);
+    s->partner1 = sw == dw && sh == dh && sw == s->w && sh == s->h ? did + 1 : 0;
     if (s->force_a1) {
         if (dw == d->w && dh == d->h) {
             d->force_a1 = 1;
@@ -3587,6 +3733,68 @@ static void do_texblit(const GxCmd* c) {
     to_layout(d, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     g_tex_valid = 0;
     prof_mark(PR_TEXBLIT);
+}
+
+/* COPYPAD: the padded texture GXC_COPY `i` may write straight into, or -1. Either the GXC_TEXBLIT reading this
+ * copy later in the frame, or (the speed blur: the copy ends frame N, the blit opens frame N+1) the padded texture
+ * the last blit from this copy texture wrote. Only RGB565 copies (the padded texture samples alpha as 1 then, as
+ * on the GameCube, where the game samples it as RGB565), 1:1, and only when nothing samples the copy texture after
+ * the copy in this frame, nor the padded texture between the copy and the blit (or until the frame ends). */
+static int copypad_pick(const GxFrame* f, uint32_t i, uint8_t* blit_done) {
+    const GxCmd* c = &f->cmds[i];
+    int tid = (int)c->copy[8], jb = -1;
+    uint32_t ex = c->copy[9];
+    if (c->copy[4] || tid < 0 || !copypad_on() || ((((ex >> 4) & 7) | ((ex >> 3) & 1) << 3)) != 4) return -1;
+    uint32_t end = f->ncmds;
+    for (uint32_t j = i + 1; j < f->ncmds; j++) {
+        const GxCmd* nc = &f->cmds[j];
+        if (nc->type == GXC_COPY && (int)nc->copy[8] == tid) {
+            end = j;
+            break;
+        }
+        if (nc->type == GXC_TEXBLIT && (!blit_done || !blit_done[j]) && (int)nc->copy[0] == tid) {
+            if (jb >= 0) return -1;
+            jb = (int)j;
+        }
+        if (nc->type == GXC_DRAW)
+            for (int m = 0; m < 8; m++)
+                if (nc->tex[m] == tid) return -1;
+    }
+    VkImg* t = tex_slot(tid);  /* no side effects here: still inside the EFB pass */
+    if (!t->live) return -1;
+    int did;
+    if (jb >= 0) {
+        did = (int)f->cmds[jb].copy[1];
+        end = (uint32_t)jb;
+    } else {
+        if (!t->partner1) return -1;
+        did = t->partner1 - 1;
+    }
+    for (uint32_t k = i + 1; k < end; k++) {
+        const GxCmd* kc = &f->cmds[k];
+        if (kc->type == GXC_DRAW) {
+            for (int m = 0; m < 8; m++)
+                if (kc->tex[m] == did) return -1;
+        } else if (kc->type == GXC_TEXBLIT && (!blit_done || !blit_done[k]) &&
+                   ((int)kc->copy[0] == did || (int)kc->copy[1] == did)) {
+            return -1;
+        } else if (kc->type == GXC_COPY && (int)kc->copy[8] == did) {
+            return -1;
+        }
+    }
+    uint32_t tw = t->w, th = t->h;
+    VkImg* d = tex_slot(did);
+    GxTexture* tg = gx_texture_get(tid);
+    GxTexture* dg = gx_texture_get(did);
+    if (!d->live || !tg || !dg || !dg->width || !dg->height || tw > d->w || th > d->h ||
+        tg->width * d->w / dg->width != tw || tg->height * d->h / dg->height != th)
+        return -1;
+    if (jb >= 0) {  /* do_texblit's 1:1 case, the size it copies */
+        const GxCmd* bc = &f->cmds[jb];
+        if (bc->copy[2] != tg->width || bc->copy[3] != tg->height) return -1;
+        if (blit_done) blit_done[jb] = 1;
+    }
+    return did;
 }
 
 /* Hoist upcoming GXC_TEXBLITs while outside an EFB render pass (g_in_efb == 0) so they never split
@@ -3716,6 +3924,10 @@ static void device_teardown(void) {
         g_cb[i] = VK_NULL_HANDLE;
     }
     for (int i = 0; i < 36; i++) vkDestroySampler(g_dev, g_samp[i], NULL);
+#ifdef SR_LINUX_VK
+    for (int i = 0; i < MIPSAMP_CAP; i++)
+        if (g_mipsamp[i].key) vkDestroySampler(g_dev, g_mipsamp[i].s, NULL);
+#endif
     vkDestroyPipelineCache(g_dev, g_pcache, NULL);
     vkDestroyPipelineLayout(g_dev, g_pl_gx, NULL);
     vkDestroyPipelineLayout(g_dev, g_pl_quad, NULL);
@@ -4005,7 +4217,10 @@ static void execute(GxFrame* f) {
     for (uint32_t i = 0; i < f->ncmds; i++) {
         if (f->cmds[i].type == GXC_DRAW) {
             for (int m = 0; m < 8; m++)
-                if (f->cmds[i].tex[m] >= 0) tex_prepare(f->cmds[i].tex[m]);
+                if (f->cmds[i].tex[m] >= 0) {
+                    tex_prepare(f->cmds[i].tex[m]);
+                    copypad_restore(f->cmds[i].tex[m]);
+                }
         } else if (f->cmds[i].type == GXC_TEXBLIT) {
             has_texblit = 1;
         }
@@ -4213,7 +4428,13 @@ static void execute(GxFrame* f) {
                     r->key = key, r->draw = draws, r->merged = merged, r->nidx = total_idx, r->pass = dd_pass;
                     r->st = ((cur->bp[0x00] >> 10) & 15) + 1;
                     r->ntex = 0;
-                    for (int m = 0; m < 8; m++) r->ntex += c->tex[m] >= 0;
+                    r->fmts = 0;  /* a byte per texmap: 0 none, FF EFB copy, FE other, else 1 + GX format | TLUT << 4 */
+                    for (int m = 0; m < 8; m++) {
+                        r->ntex += c->tex[m] >= 0;
+                        GxTexture* dt = c->tex[m] >= 0 ? gx_texture_get(c->tex[m]) : NULL;
+                        uint64_t b = !dt ? 0 : dt->is_copy ? 0xFF : dt->gx_fmt ? dt->gx_fmt : 0xFE;
+                        r->fmts |= b << (8 * m);
+                    }
                     r->fsel = (cur->bp[0xF1] >> 21) & 7;
                     r->sc = g_cur_sc.extent.width * g_cur_sc.extent.height;
                 }
@@ -4241,7 +4462,9 @@ static void execute(GxFrame* f) {
             break;
         case GXC_COPY:
             if (cur) {
+                g_copypad_dst = copypad_pick(f, i, has_texblit ? blit_done : NULL);
                 efb_copy(c, cur);
+                g_copypad_dst = -1;
                 if (has_texblit && !g_in_efb) hoist_texblits(f, i + 1, blit_done);
                 sets_bound = 0;
                 g_tex_valid = 0;
@@ -4379,6 +4602,15 @@ static void execute(GxFrame* f) {
                g_stage_off >> 10, g_fr_binds, (t_rec - t_start) / 1e6, (t_sub - t_rec - g_fr_acq_ns) / 1e6, g_fr_acq_ns / 1e6,
                (t_pres - t_sub) / 1e6, (t_end - t_pres) / 1e6, g_last_gpu_ns / 1e6, g_pw_running ? " (prewarm still running)" : "");
     if (++g_busy_frames == 300) {
+        if (g_up_n[0] + g_up_n[1] != g_up_n_logged) {  /* totals since start, when new textures came in */
+            g_up_n_logged = g_up_n[0] + g_up_n[1];
+            rt_log("[vk] texture uploads: %u BC1 (%llu KB), %u RGBA (%llu KB)", g_up_n[1], g_up_kb[1], g_up_n[0], g_up_kb[0]);
+        }
+        if (g_copypad_n || g_copypad_restore) {
+            rt_log("[vk] copypad: %u EFB copies straight into a padded texture, %u copy textures restored", g_copypad_n,
+                   g_copypad_restore);
+            g_copypad_n = g_copypad_restore = 0;
+        }
         rt_log("[vk] %.2f ms/frame on the render thread, %u draws/frame (%u vk draws, %u pipeline switches), %u pipelines, %u frames presented; "
                "specialized shaders for %llu of %llu states", g_busy_ns / 300 / 1e6,
                g_draws_sum / 300, g_vk_draws_sum / 300, g_binds_sum / 300, g_pipes_total, g_presented, g_spec_hits, g_spec_hits + g_spec_misses);

@@ -93,6 +93,10 @@ typedef struct GxTexture {
     int is_replacement;       /* texture pack replacement */
     int shadow_atlas;         /* carries the generated Super Shadow swatches */
     uint32_t gen;             /* bumped when the pixels change (backend re-uploads) */
+    uint32_t levels;          /* SBC Vulkan (SR_LINUX_VK): the game's mip levels in rgba, level 0 first and each
+                                 next one right after it (half size, at least 1x1); 0 or 1 = level 0 only */
+    uint32_t gx_fmt;          /* SBC Vulkan: 1 + GX format | TLUT format << 4 for decoded textures; 0 = other */
+    uint32_t bc1;             /* SBC Vulkan: rgba holds the CMPR chain as BC1 blocks (8 bytes per 4x4), not RGBA */
 } GxTexture;
 
 typedef struct GxFrame {
