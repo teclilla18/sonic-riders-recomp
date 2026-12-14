@@ -213,6 +213,8 @@ void settings_load(void) {
              * version whether chosen or not, is no longer read; a choice made from now on is saved under the new key */
             else if (!strcmp(line, "shoes_auto_accel2")) g_settings.shoes_auto_accel = v != 0;
             else if (!strcmp(line, "shoes_plain_drift")) g_settings.shoes_plain_drift = v != 0;
+            else if (!strcmp(line, "running_appearance0")) g_settings.running_appearance[0] = (unsigned)v & 255;
+            else if (!strcmp(line, "running_appearance1")) g_settings.running_appearance[1] = (unsigned)v & 255;
             else if (!strcmp(line, "running_shoes")) g_settings.running_shoes = v != 0;
             else if (!strcmp(line, "vol_master")) g_settings.vol_master = v < 0 ? 0 : v > 100 ? 100 : v;
             else if (!strcmp(line, "vol_music")) g_settings.vol_music = v < 0 ? 0 : v > 100 ? 100 : v;
@@ -398,6 +400,8 @@ static void save_file(void) {
             g_settings.vk_mode, g_settings.vk_off);
     fprintf(f, "shoes_auto_accel2=%d\n", g_settings.shoes_auto_accel);
     fprintf(f, "shoes_plain_drift=%d\n", g_settings.shoes_plain_drift);
+    for (int i = 0; i < 2; ++i)
+        fprintf(f, "running_appearance%d=%u\n", i, g_settings.running_appearance[i]);
     fprintf(f, "running_shoes=%d\n", g_settings.running_shoes);
     fprintf(f, "vol_master=%d\nvol_music=%d\nvol_effects=%d\nvol_voices=%d\nvol_boost=%d\nboost_sound=%d\n", g_settings.vol_master,
             g_settings.vol_music, g_settings.vol_effects, g_settings.vol_voices, g_settings.vol_boost, g_settings.boost_sound);

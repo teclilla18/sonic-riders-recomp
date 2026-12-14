@@ -22,6 +22,7 @@
 #include <threads.h>
 
 #include "gx.h"
+#include "gear_icon.h"
 #include "gx_render.h"
 #include "runtime.h"
 #include "rr_anim.h"
@@ -272,7 +273,17 @@ static void load_bp(uint32_t v) {
 
 void gx_state_dirty(void);
 
+enum { RUNNING_SKIN_XF = 0x10FC, SKIN_WORDS = RS_SKIN_JOINTS * 12 };
 static void load_xf(uint32_t addr, const uint8_t* data, uint32_t n) {
+    if (addr == RUNNING_SKIN_XF && n == SKIN_WORDS + 1) {
+        float matrices[SKIN_WORDS];
+        for (int i = 0; i < SKIN_WORDS; ++i) {
+            uint32_t word = rd32(data + 4*i);
+            memcpy(matrices + i, &word, 4);
+        }
+        gx_draw_running_skin(matrices, rd32(data + 4*SKIN_WORDS));
+        return;
+    }
     if (addr == GX_XF_AIR_SHOE && (n == 13 || n == 25)) {
         uint32_t matrix[12], bend[12];
         for (int i = 0; i < 12; ++i) matrix[i] = rd32(data + 4 * i);
@@ -869,6 +880,18 @@ void gx_entry_preview(unsigned active) {
 }
 
 /* bend (optional, 3x4): where the shin puts the shoe's own space, relative to the foot (the cuff follows it) */
+/* Copy this draw's pose into the FIFO so a second player cannot overwrite it. */
+void gx_running_skin(const float* matrices, unsigned choice) {
+    uint8_t cmd[5 + 4*(SKIN_WORDS+1)] = {0x10, 0, SKIN_WORDS, RUNNING_SKIN_XF >> 8, RUNNING_SKIN_XF & 255};
+    for (int i = 0; i <= SKIN_WORDS; ++i) {
+        uint32_t word = choice;
+        if (i < SKIN_WORDS) memcpy(&word, matrices+i, 4);
+        for (int j = 0; j < 4; ++j) cmd[5+4*i+j] = (uint8_t)(word >> (24-8*j));
+    }
+    pipe_flush();
+    gp_submit(cmd, sizeof cmd);
+}
+
 void gx_air_shoe(const float* transform, unsigned side, const float* bend) {
     const int n = bend ? 25 : 13;
     uint8_t cmd[5 + 25 * 4] = {0x10, 0, (uint8_t)(n - 1), GX_XF_AIR_SHOE >> 8, GX_XF_AIR_SHOE & 255};

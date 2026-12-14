@@ -1,5 +1,7 @@
 # State (2026-12-12, v0.14.4 released)
 
+Optional Sonic locomotion, model and footwear selectors on the feature branch only. PC integration tested on Metal City. Two local players verified in the PC lighting build. Check rails and device playback before distribution. See [Running Shoes](docs/notes/running-shoes.md).
+
 ## Latest release: v0.14.4 · Look Around (fix) (2026-12-12)
 
 [Release page](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.14.4), tag v0.14.4 = 7175793, seven zips (No-PC apps code 27 from `claude/nopc-release-0142` e75e9a2). Online version 28.

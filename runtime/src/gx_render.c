@@ -1341,6 +1341,48 @@ static void draw_air_joint_marker(const uint32_t* transform, unsigned mode) {
     aura_submit(f, transform, first, -2, 0);
 }
 
+void gx_draw_running_skin(const float* matrices, unsigned choice) {
+    if (g_drop || !(choice & RS_BODY)) return;
+    const RsMesh* parts = rs_skin_meshes();
+    if (!parts) return;
+    static int textures[4] = {-1,-1,-1,-1};
+    const float identity[12] = {1,0,0,matrices[3], 0,1,0,matrices[7], 0,0,1,matrices[11]};
+    for (int i = 0; i < ((choice & RS_FOOTWEAR) ? 2 : 4); ++i) {
+        const RsMesh* m = &parts[i];
+        if (textures[i] < 0) textures[i] = gx_texture_from_rgba(m->width, m->height, m->rgba);
+        if (textures[i] < 0) continue;
+        GxFrame* f = frame();
+        if (f->nverts + m->count > f->cap_verts) gx_decode_sync();
+        f->verts = grow(f->verts, &f->cap_verts, f->nverts + m->count, sizeof *f->verts);
+        f->idx = grow(f->idx, &f->cap_idx, f->nidx + m->count, sizeof *f->idx);
+        uint32_t first = f->nidx;
+        for (uint32_t k = 0; k < m->count; ++k) {
+            const RsVertex* v = m->vertices+k;
+            f->idx[f->nidx++] = f->nverts;
+            GxVertex* dst = &f->verts[f->nverts++];
+            memset(dst, 0, sizeof *dst);
+            float normal[3] = {0};
+            for (int j = 0; j < 4 && v->weight[j] > 0; ++j) {
+                const float* a = matrices + 12*v->bone[j];
+                for (int r = 0; r < 3; ++r, a+=4) {
+                    dst->pos[r] += v->weight[j]*(a[0]*v->pos[0]+a[1]*v->pos[1]+a[2]*v->pos[2]+a[3]);
+                    normal[r] += v->weight[j]*(a[0]*v->normal[0]+a[1]*v->normal[1]+a[2]*v->normal[2]);
+                }
+            }
+            for (int r=0; r<3; ++r) dst->pos[r] -= identity[4*r+3];
+            memcpy(dst->tex[0], v->uv, sizeof v->uv);
+            float length = sqrtf(normal[0]*normal[0]+normal[1]*normal[1]+normal[2]*normal[2]);
+            float dot = (.25f*normal[0]+.62f*normal[1]+.74f*normal[2])/fmaxf(length, .0001f);
+            float light = i == 1 ? 1.f : .65f + .38f*fmaxf(0,dot);
+            for (int j = 0; j < 3; ++j) dst->col[0][j] = light;
+            dst->col[0][3] = 1;
+        }
+        uint32_t matrix[12];
+        memcpy(matrix, identity, sizeof matrix);
+        aura_submit(f, matrix, first, textures[i], 1);
+    }
+}
+
 /* bend: the shin's placement of the shoe's space relative to the foot's (rr_anim.c fit_air_shoes). The shoe is
  * fixed to the foot; its cuff and tongue (the upper part) follow the shin, blended over the ankle, so a leaning
  * shin stays inside the cuff (stage intro, user 2026-12-10). */
@@ -1348,11 +1390,13 @@ void gx_draw_air_shoe(const uint32_t* transform, unsigned mode, const uint32_t* 
     if (g_drop) return;
     if (mode & 8u) { draw_air_joint_marker(transform, mode); return; }
     const unsigned side = mode & 1u;
-    static int texture = -1;
-    const ShoesAura* shoes = gear_air_shoes();
+    const unsigned soap = !!(mode & SHOE_SOAP);
+    static int textures[2] = {-1, -1};
+    int texture = textures[soap];
+    const ShoesAura* shoes = soap ? gear_soap_shoes() : gear_air_shoes();
     if (!shoes || side >= 2) return;
     const ShoesAura* mesh = &shoes[side];
-    if (texture < 0) texture = gx_texture_from_rgba(mesh->width, mesh->height, mesh->rgba);
+    if (texture < 0) textures[soap] = texture = gx_texture_from_rgba(mesh->width, mesh->height, mesh->rgba);
     if (texture < 0) return;
     GxFrame* f = frame();
     if (f->nverts + mesh->count > f->cap_verts) gx_decode_sync();
@@ -1361,8 +1405,10 @@ void gx_draw_air_shoe(const uint32_t* transform, unsigned mode, const uint32_t* 
     uint32_t first = f->nidx;
     float camera[12], shin[12];
     memcpy(camera, transform, sizeof camera);
-    static float low[2], high[2];
-    static int measured[2];
+    static float lows[2][2], highs[2][2];
+    static int ready[2][2];
+    float *low = lows[soap], *high = highs[soap];
+    int *measured = ready[soap];
     if (!measured[side]) {
         measured[side] = 1;
         low[side] = 1e9f; high[side] = -1e9f;

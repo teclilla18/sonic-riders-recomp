@@ -3327,3 +3327,7 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
   matching records; F1 page and launcher section captured once.
 - Not tested: Switch / Android builds and devices, setup.ps1 copying the folder to an SD card or phone (parse check
   only), a third character (needs a third card slot in shoes_gear.c), Sandbox.
+
+## 2026-12-14 • PS00 Soap Shoes and locomotion
+
+[confirmed] Sonic’s card model alone did not change his racing footwear. The optional fitted pair uses the existing card loader and ankle draws. The first PC run exposed old shoe panels in the body skin. The host skin copy now folds those influences inside each cuff. The five phase-aligned loops keep the modern boost bank. Metal City PC integration captures covered the card, running, steering, jump, boost, tricks and damage. The lighting build also showed independent full-outfit and footwear-only selections in split-screen. Removing the optional meshes restored the native card and hid both controls. [uncertain] Rail contact and device playback need testing.

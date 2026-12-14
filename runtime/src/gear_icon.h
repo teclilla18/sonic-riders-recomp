@@ -37,8 +37,26 @@ typedef struct {
 } ShoesAura;
 
 const ShoesAura* gear_air_shoes(void);
+enum { SHOE_SOAP = 128 };
+const ShoesAura* gear_soap_shoes(void);
 const float (*gear_air_jets(unsigned side))[3];
 
 /* Read static triangles and an embedded material from a self-contained GLB. */
 int gear_icon_load_boost_aura(const char* path, ShoesAura* aura);
 int gear_icon_render_shoe_glb(const char* path, const GearIconView* view, uint8_t* out, int w, int h);
+
+enum { RS_BODY = 1, RS_FOOTWEAR = 2, RS_SKIN_JOINTS = 17 };
+typedef struct {
+    float pos[3], normal[3], uv[2], weight[4];
+    uint8_t bone[4];
+} RsVertex;
+typedef struct {
+    uint32_t count;
+    RsVertex* vertices;
+    uint8_t* rgba;
+    int width, height;
+} RsMesh;
+const RsMesh* rs_skin_meshes(void);
+int rs_skin_choice(uint32_t racer, int seat);
+void gx_running_skin(const float* matrices, unsigned choice);
+void gx_draw_running_skin(const float* matrices, unsigned choice);
