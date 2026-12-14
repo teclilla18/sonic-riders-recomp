@@ -391,7 +391,13 @@ bool base_row(const char* id, const char* right, const ImVec4& right_col, const 
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const float ty = p.y + (h - ImGui::GetTextLineHeight()) * 0.5f;
     float tx = p.x + 12.0f;
-    if (marker) {
+    if (marker >= 3) {  /* 3: a folded section (arrow right), 4: an open one (arrow down) */
+        const ImVec2 c(p.x + 18.0f, p.y + h * 0.5f);
+        const ImU32 col = ImGui::GetColorU32(marker == 4 ? kAccent : kDim);
+        if (marker == 3) dl->AddTriangleFilled(ImVec2(c.x - 4, c.y - 6), ImVec2(c.x - 4, c.y + 6), ImVec2(c.x + 5, c.y), col);
+        else dl->AddTriangleFilled(ImVec2(c.x - 6, c.y - 4), ImVec2(c.x + 6, c.y - 4), ImVec2(c.x, c.y + 5), col);
+        tx = p.x + 36.0f;
+    } else if (marker) {
         const ImVec2 c(p.x + 18.0f, p.y + h * 0.5f);
         dl->AddCircle(c, 7.0f, ImGui::GetColorU32(marker == 2 ? kAccent : kDim), 20, 1.6f);
         if (marker == 2) dl->AddCircleFilled(c, 4.0f, ImGui::GetColorU32(kAccent), 16);
@@ -482,7 +488,386 @@ static void touch_scroll() {
 #endif
 
 /* ---- tabs ---- */
+#ifdef PIC_SCALE_SLIDER
+/* ---- PC Picture page (2026-12-14 revamp, user: "completely revamp the Picture category and make it user friendly
+ * in every way possible, inspired by AAA games"). Layout as in modern PC games: one-click presets at the top, a live
+ * GPU-time bar, then folding sections (one open at a time) with a summary of each on its closed row. Every option's
+ * explanation says what it does and what it costs (GPU time measured on an RTX 3060, build/audit). Options that only
+ * work together with another one switch that one on by themselves instead of silently showing nothing. ---- */
+static int g_pic_open = -1;  /* the open section, -1 none */
+static bool section_row(int id, const char* name, const char* summary, const char* tip) {
+    const bool open = g_pic_open == id;
+    ImGui::Dummy(ImVec2(0, 2.0f));
+    ImGui::PushStyleColor(ImGuiCol_Text, open ? kAccent : ImGui::GetStyleColorVec4(ImGuiCol_Text));
+    if (base_row(name, summary, kDim, tip, open ? 4 : 3, 18.0f)) g_pic_open = open ? -1 : id;
+    ImGui::PopStyleColor();
+    return g_pic_open == id;
+}
+static void pslider(const char* id, int* v, int lo, int hi, const char* fmt, const char* tip, int* also = nullptr, int also_v = 0) {
+    ImGui::SetNextItemWidth(-1.0f);
+    ImGui::SliderInt(id, v, lo, hi, fmt);
+    help(tip);
+    if (ImGui::IsItemDeactivatedAfterEdit()) {
+        if (also && *v && !*also) *also = also_v;  /* switch on what this option needs */
+        settings_apply();
+    }
+}
+static void sub(const char* text) {  /* a small group title inside a section */
+    ImGui::Dummy(ImVec2(0, 4.0f));
+    ImGui::PushStyleColor(ImGuiCol_Text, kDim);
+    ImGui::SetWindowFontScale(ImGui::GetCurrentWindow()->FontWindowScale * 0.86f);
+    ImGui::TextUnformatted(text);
+    ImGui::SetWindowFontScale(ImGui::GetCurrentWindow()->FontWindowScale / 0.86f);
+    ImGui::PopStyleColor();
+}
+
+static void tab_picture_pc() {
+    static bool test_open;  /* testing: SR_TEST_PICSEC=<n> starts with that section open (page pictures) */
+    if (!test_open) { test_open = true; if (const char* t = getenv("SR_TEST_PICSEC")) g_pic_open = atoi(t); }
+    Settings& s = g_settings;
+    PcPhoto* photo = render_pc_photo();
+    const PcPictureInfo* pc = render_pc_picture_info();
+    if (photo->active) {  /* photo mode replaces the page while it runs */
+        heading("Photo mode");
+        note("The race is paused. Frame your shot within the visible scene. Close this menu to resume.");
+        ImGui::SliderFloat("Side", &photo->x, -12, 12);
+        ImGui::SliderFloat("Height", &photo->y, -8, 8);
+        ImGui::SliderFloat("Distance", &photo->z, -18, 18);
+        ImGui::SliderAngle("Yaw", &photo->yaw, -75, 75);
+        ImGui::SliderAngle("Pitch", &photo->pitch, -45, 45);
+        ImGui::SliderFloat("Exposure", &photo->exposure, -2, 2);
+        ImGui::SliderFloat("Focus", &photo->focus, 1, 250, "%.1f", ImGuiSliderFlags_Logarithmic);
+        ImGui::SliderFloat("Blur", &photo->blur, 0, 1);
+        if (ImGui::Button("Save clean PNG")) photo->capture = 1;
+        ImGui::SameLine();
+        if (ImGui::Button("Resume")) photo->active = 0;
+        if (photo->result) note(photo->result > 0 ? "Photo saved." : "Could not save. Check folder access and disk space.");
+        note("Saved pictures go in the build folder. Native resolution, no temporal effects or hardware rays during photos.");
+        return;
+    }
+
+    /* ---- 1. presets ---- */
+    heading("Quick look");
+    static bool can_undo;
+    struct P { int id; const char* tip; };
+    static const P presets[] = {
+        {PC_ORIGINAL, "The GameCube look at 2x: no added lighting, skies or effects. The lightest on the graphics card."},
+        {PC_PERFORMANCE, "Custom skies, modern character light, glow and sun rays, night neon and wet streets. "
+                         "4x MSAA for clean edges. For older or laptop graphics cards (about +2 ms)."},
+        {PC_BALANCED, "Everything in Fast plus FSR 3.1 (or DLSS) smoothing, sun shadows, contact shading, light "
+                      "scattering and road reflections. Keeps 60 FPS on most cards made since 2018 (about +4 ms)."},
+        {PC_HIGH, "Recommended for RTX / RX 6000 cards and newer. Sharper 3x picture, ray-traced sun shadows, "
+                  "sunbeams through buildings (volumetric light) and light bouncing off walls (about +7 ms)."},
+        {PC_ULTRA, "The full look at 4x: ray-traced shadows and contact shading, every lighting effect at its "
+                   "strongest. For fast graphics cards and big screens."},
+        {PC_CINEMATIC, "Ultra plus depth blur, rain and camera lens touches. Made for pictures and videos, softer "
+                       "for racing."},
+    };
+    int match = PC_CUSTOM;
+    for (const P& p : presets) if (settings_pc_preset_matches(p.id)) match = p.id;
+    ImGui::PushID("pc_presets");
+    for (const P& p : presets) {
+        char label[64];
+        snprintf(label, sizeof label, "%s%s", pc_preset_names[p.id], p.id == PC_HIGH ? "  (recommended)" : "");
+        if (radio(label, match == p.id, p.tip)) {
+            settings_pc_preset(p.id);
+            can_undo = true;
+            settings_apply();
+        }
+    }
+    if (match == PC_CUSTOM) base_row("Custom (your own settings)", "selected", kAccent,
+        "Your own mix. Pick a look above to start from, then change anything in the sections below.", 2, 14.0f);
+    if (can_undo) {
+        if (base_row(settings_pc_comparing() ? "Compare: showing your old picture" : "Compare with your old picture",
+                     "", kAccent, "Switch between the picture before the preset and the new one.", 0, 14.0f)) {
+            settings_pc_compare();
+            settings_apply();
+        }
+        if (base_row("Undo the preset", "", kDim, "Go back to the settings you had before picking a look.", 0, 14.0f)) {
+            settings_pc_preset(PC_CUSTOM);
+            can_undo = false;
+            settings_apply();
+        }
+    }
+    ImGui::PopID();
+
+    /* live cost: green fits 60 FPS easily, yellow is close, red will drop frames */
+    if (pc->samples) {
+        const float ms = pc->gpu_ms, frac = ms / 16.7f > 1.0f ? 1.0f : ms / 16.7f;
+        const ImVec4 col = ms < 12.0f ? ImVec4(0.35f, 0.85f, 0.45f, 1) : ms < 15.5f ? ImVec4(0.95f, 0.80f, 0.25f, 1) : ImVec4(1.0f, 0.38f, 0.32f, 1);
+        char txt[96];
+        snprintf(txt, sizeof txt, "Graphics card load %.1f ms of 16.7 (60 FPS)", ms);
+        ImGui::Dummy(ImVec2(0, 4.0f));
+        ImGui::TextUnformatted(txt);
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        const float w = ImGui::GetContentRegionAvail().x;
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        dl->AddRectFilled(p, ImVec2(p.x + w, p.y + 8), IM_COL32(255, 255, 255, 30), 4.0f);
+        dl->AddRectFilled(p, ImVec2(p.x + w * frac, p.y + 8), ImGui::GetColorU32(col), 4.0f);
+        ImGui::Dummy(ImVec2(0, 12.0f));
+        if (pc->recommendation != match && pc->recommendation > PC_CUSTOM) {
+            char sug[96];
+            snprintf(sug, sizeof sug, "Suggested for this graphics card: %s", pc_preset_names[pc->recommendation]);
+            note(sug);
+        }
+    } else note("Race with this menu closed for a few seconds to see how hard the graphics card is working.");
+
+    /* ---- 2. sections ---- */
+    heading("Fine tuning");
+    static const char* const taa_names[] = {"Off", "TAA", "Temporal upscale", "DLSS", "FSR 3.1"};
+    char sum[64];
+
+    snprintf(sum, sizeof sum, "%dx  %s", s.pc_scale, s.screen == SCREEN_FIT ? "Fit to screen" : "4:3");
+    if (section_row(0, "Display", sum, "Window, screen shape, camera width and how sharp the game is drawn.")) {
+#ifdef PIC_WINDOW
+        if (check("Fullscreen", &s.fullscreen, "Borderless fullscreen on the current display.")) settings_apply();
+#endif
+        sub("SCREEN SHAPE");
+        static const int modes[2] = {SCREEN_4_3, SCREEN_FIT};
+        static const char* const tips[2] = {
+            "The original 4:3 picture with black bars at the sides.",
+            "The cameras see as wide as your screen (16:9, 21:9 ultrawide, 32:9), drawn wider, not stretched. "
+            "The HUD moves to the edges."};
+        for (int i = 0; i < 2; i++)
+            if (radio(settings_screen_name(modes[i]), s.screen == modes[i], tips[i])) { s.screen = modes[i]; settings_apply(); }
+        if (settings_wide_k_fixed() && !netplay_in_session()) note("The camera shape is fixed for this recording or replay.");
+        sub("RESOLUTION");
+        char fmt[48];
+        snprintf(fmt, sizeof fmt, "%%dx  (%dx%d)", 640 * s.pc_scale, 528 * s.pc_scale);
+        pslider("##pcscale", &s.pc_scale, PC_SCALE_MIN, PC_SCALE_MAX, fmt,
+                "The size the game is drawn at, in times the GameCube's 640x528. 2x suits 1080p, 3x 1440p, 4x 4K. "
+                "Cost: the biggest of all. With DLSS or FSR the game draws smaller and rebuilds this size.");
+        sub("CAMERA WIDTH");
+        pslider("##fov", &s.fov, FOV_MIN, FOV_MAX, "Field of view %d%%",
+                "How much the cameras see; 100% is the game's own view. Cost: none.");
+        pslider("##shoes_fov", &s.shoes_fov, FOV_MIN, FOV_MAX, "On the Running Shoes %d%%",
+                "In a race on Sonic's or Shadow's Shoes the camera uses this width instead. 120% shows the runners best.");
+    }
+
+    snprintf(sum, sizeof sum, "%s", s.taa ? taa_names[s.taa < 5 ? s.taa : 0] : s.msaa > 1 ? "MSAA" : "Off");
+    if (section_row(1, "Smoothing and sharpness", sum, "Smooth edges, sharpen the picture, keep far textures steady.")) {
+        sub("SMOOTH EDGES WHILE MOVING");
+        static const char* const taa_tips[] = {
+            "No smoothing over time. Use MSAA below for clean edges instead.",
+            "Smooths moving edges using the previous pictures. Can soften fine detail. Cost: low.",
+            "Draws smaller and rebuilds the full size from previous pictures. Works on any graphics card. Cost: low.",
+            "NVIDIA's AI smoothing for RTX cards: clean, steady edges at speed. Needs the Windows graphics module "
+            "(falls back to Temporal upscale). Cost: medium.",
+            "AMD FSR 3.1: sharp and steady, works on any modern card. Needs the Windows graphics module (falls back "
+            "to Temporal upscale). Cost: low."};
+        for (int i = 0; i < 5; i++) {
+#ifndef _WIN32
+            if (i >= 3) break;
+#endif
+            char l[40];
+            snprintf(l, sizeof l, "%s##taa", taa_names[i]);
+            if (radio(l, s.taa == i, taa_tips[i])) { s.taa = i; settings_apply(); }
+        }
+        sub("CLASSIC EDGE SMOOTHING (MSAA)");
+        if (s.taa >= 2 && s.pc_scale > 1) note("Off while an upscaler (Temporal upscale, DLSS or FSR) is on.");
+        static const int samples[4] = {1, 2, 4, 8};
+        static const char* const ms[4] = {"Off##msaa", "2x##msaa", "4x##msaa", "8x##msaa"};
+        for (int i = 0; i < 4; i++)
+            if (radio(ms[i], s.msaa == samples[i], i ? "Smooths jagged edges of 3D models. Cost: low (8x: medium)." : "No MSAA."))
+                { s.msaa = samples[i]; settings_apply(); }
+        sub("SHARPNESS AND TEXTURES");
+        pslider("##sharp", &s.sharpness, 0, 100, s.sharpness ? "Sharpen %d%%" : "Sharpen: off",
+                "AMD FSR 1 sharpening of the final picture. 30% suits DLSS and FSR. Cost: low.");
+        static const int an[3] = {0, 8, 16};
+        static const char* const anames[3] = {"Distant textures: original##an", "Distant textures: sharp (8x)##an", "Distant textures: sharpest (16x)##an"};
+        for (int i = 0; i < 3; i++)
+            if (radio(anames[i], s.aniso == an[i], i ? "Far road and walls stay sharp instead of blurry or shimmering. Cost: very low."
+                                                     : "Textures filtered as on the GameCube."))
+                { s.aniso = an[i]; settings_apply(); }
+    }
+
+    int lit = !!s.remaster + !!s.auto_exposure + !!s.bloom + !!s.sun_rays + !!s.pc_scatter + !!s.sun_shadows +
+              !!s.rt_shadows + !!s.pc_volume + !!s.ao + !!s.rt_ao + !!s.gi;
+    snprintf(sum, sizeof sum, "%d of 11 on", lit);
+    if (section_row(2, "Lighting and shadows", sum, "Modern light, glow, sun rays, shadows and light bouncing off walls.")) {
+        sub("LIGHT");
+        pslider("##remaster", &s.remaster, 0, 100, s.remaster ? "Remaster light %d%%" : "Remaster light: off",
+                "Film-style light like modern remasters: bright parts glow, colours richer and slightly warmer. Cost: low.");
+        pslider("##autoexp", &s.auto_exposure, 0, 100, s.auto_exposure ? "Auto exposure %d%%" : "Auto exposure: off",
+                "Like your eyes adjusting: very bright moments do not turn white. Turns on Remaster light if needed. Cost: low.",
+                &s.remaster, 50);
+        pslider("##bloom", &s.bloom, 0, 100, s.bloom ? "Glow %d%%" : "Glow: off",
+                "A soft glow around bright parts (lights, signs, boost). Strongest at night. Cost: low.");
+        pslider("##sunrays", &s.sun_rays, 0, 100, s.sun_rays ? "Sun rays %d%%" : "Sun rays: off",
+                "Beams of light around buildings when the sun is on screen or just past its edge. Cost: low.");
+        pslider("##scatter", &s.pc_scatter, 0, 100, s.pc_scatter ? "Light scattering %d%%" : "Light scattering: off",
+                "Glow and sun rays spread softly into the distance, like light in air. Turns on Glow if needed. Cost: low.",
+                &s.bloom, 35);
+        sub("SUN");
+        static const char* const sp[4] = {"Sun: the game's own##sp", "Sun: low, ahead##sp", "Sun: low, to the side##sp", "Sun: low, behind##sp"};
+        static const char* const sptip[4] = {
+            "The game's sun, high overhead on most tracks: short shadows.",
+            "A low evening sun in front of you: long shadows towards you and strong sun rays. Best with shadows on.",
+            "A low sun from the right: long shadows across the track.",
+            "A low sun behind you: racers lit from the camera side, shadows ahead."};
+        for (int i = 0; i < 4; i++) if (radio(sp[i], s.sun_pos == i, sptip[i])) { s.sun_pos = i; settings_apply(); }
+        sub("SHADOWS");
+#ifdef _WIN32
+        pslider("##rtshadow", &s.rt_shadows, 0, 100, s.rt_shadows ? "Ray-traced sun shadows %d%%" : "Ray-traced sun shadows: off",
+                "Real shadows of buildings, rails and racers from the sun (hardware ray tracing: RTX / RX 6000 and newer). "
+                "Replaces screen sun shadows. Cost: high.");
+        pslider("##rtvolume", &s.pc_volume, 0, 100, s.pc_volume ? "Volumetric sunlight %d%%" : "Volumetric sunlight: off",
+                "Visible sunbeams through gaps between buildings. Turns on Ray-traced sun shadows if needed. Cost: low on top of them.",
+                &s.rt_shadows, 60);
+#endif
+        if (!s.rt_shadows)
+            pslider("##sunshadows", &s.sun_shadows, 0, 100, s.sun_shadows ? "Sun shadows %d%%" : "Sun shadows: off",
+                    "Shadows in the sun's direction from what is on screen (works on any card). Cost: medium.");
+#ifdef _WIN32
+        pslider("##rtao", &s.rt_ao, 0, 100, s.rt_ao ? "Ray-traced contact shading %d%%" : "Ray-traced contact shading: off",
+                "Soft shadows where things meet, traced with hardware rays. Replaces screen contact shading. Cost: high.");
+#endif
+        if (!s.rt_ao)
+            pslider("##ao", &s.ao, 0, 100, s.ao ? "Contact shading %d%%" : "Contact shading: off",
+                    "Soft shadows under your racer, along rails and walls, in corners. Cost: low.");
+        pslider("##gi", &s.gi, 0, 100, s.gi ? "Light bounce %d%%" : "Light bounce: off",
+                "Light bounces off what is on screen: neon signs tint the walls, bright ground lights racers from below. Cost: medium.");
+#ifdef _WIN32
+        if (s.taa >= 3 || s.rt_shadows || s.rt_ao) {
+            int st = render_pc_graphics_status();
+            if (st < 0) warn("The Windows graphics module could not start: ray tracing, DLSS and FSR 3.1 are off.");
+            else if (st == 1 && (s.rt_shadows || s.rt_ao)) warn("This graphics card has no ray tracing: ray-traced options do nothing.");
+            else if (!st) note("The graphics module starts in a race.");
+        }
+#endif
+    }
+
+#ifdef _WIN32
+    snprintf(sum, sizeof sum, "%s", s.pc_sky && (s.pc_day_clouds || s.pc_night_stars) ? "Custom skies" : "Original skies");
+    if (section_row(3, "Sky and weather", sum, "Custom skies, night city effects, wet streets and rain.")) {
+        sub("SKIES");
+        if (check("Metal City clouds", &s.pc_day_clouds, "A real daytime cloud sky on Metal City. Cost: none.")) {
+            if (s.pc_day_clouds && !s.pc_sky) s.pc_sky = 100;
+            settings_apply();
+        }
+        if (s.pc_day_clouds && check("Moving clouds", &s.pc_cloud_drift, "The clouds drift slowly during the race."))
+            settings_apply();
+        if (check("Night Chase stars", &s.pc_night_stars, "A real starry night sky on Night Chase. Cost: none.")) {
+            if (s.pc_night_stars && !s.pc_sky) s.pc_sky = 100;
+            settings_apply();
+        }
+        if (s.pc_night_stars) {
+            if (check("Milky Way", &s.pc_galaxy, "On: the Milky Way. Off: a calmer starry sky.")) settings_apply();
+            pslider("##nightsky", &s.pc_night_sky, 10, 100, "Night sky brightness %d%%", "Try 35% for a darker sky.");
+        }
+        if (s.pc_day_clouds || s.pc_night_stars)
+            pslider("##citysky", &s.pc_sky, 1, 100, "Sky blend %d%%", "How much of the new sky replaces the game's own. Single view only.");
+        sub("NIGHT AND WEATHER");
+        {
+            int all = !s.neon_auto;
+            if (check("Night effects on every track##neonall", &all,
+                      "Off: neon, wet streets and rain appear only on dark (night) tracks. On: on every track.")) {
+                s.neon_auto = !all;
+                settings_apply();
+            }
+        }
+        pslider("##neon", &s.neon, 0, 100, s.neon ? "Neon night %d%%" : "Neon night: off",
+                "City-at-night mood: signs and lights glow, teal shadows and warm highlights. Cost: low.");
+        pslider("##wet", &s.wet, 0, 100, s.wet ? "Wet streets %d%%" : "Wet streets: off",
+                "The road shines like after rain and reflects lights, signs and racers. Cost: low.");
+        pslider("##rough", &s.pc_rough, 0, 100, s.pc_rough ? "Road roughness %d%%" : "Road roughness: off",
+                "Softer, more natural road reflections. Turns on Wet streets if needed. Cost: low.", &s.wet, 50);
+        pslider("##rain", &s.rain, 0, 100, s.rain ? "Rain %d%%" : "Rain: off",
+                "Rain falling in front of the camera, lit by the lights behind it. Cost: low.");
+        if (s.neon_auto && (s.neon || s.wet || s.rain)) note("These show on night tracks only (Night effects on every track is off).");
+    }
+#endif
+
+    snprintf(sum, sizeof sum, "%d of 5 on", !!s.speed_blur + !!s.far_blur + !!s.lens + !!s.haze + !!s.pc_clarity);
+    if (section_row(4, "Camera effects", sum, "Speed blur, distance haze, lens touches.")) {
+        pslider("##speedblur", &s.speed_blur, 0, 100, s.speed_blur ? "Speed blur %d%%" : "Speed blur: off",
+                "The edges of the picture streak past from 120 km/h and more while boosting. Your racer and the road "
+                "ahead stay sharp. Cost: low.");
+        pslider("##haze", &s.haze, 0, 100, s.haze ? "Distance haze %d%%" : "Distance haze: off",
+                "Far-away parts of the track fade softly into the sky colour. Cost: none.");
+        pslider("##clarity", &s.pc_clarity, 0, 100, s.pc_clarity ? "Distance clarity %d%%" : "Distance clarity: off",
+                "Keeps far signs and buildings clear at speed (less speed and far blur in the distance). Cost: low.");
+        pslider("##farblur", &s.far_blur, 0, 100, s.far_blur ? "Depth blur %d%%" : "Depth blur: off",
+                "Blurs distant scenery like a camera lens. For pictures; off is best for racing. Cost: none.");
+        pslider("##lens", &s.lens, 0, 100, s.lens ? "Lens %d%%" : "Lens: off",
+                "Slightly darker corners, faint colour fringes at the edges, light film grain. Cost: low.");
+    }
+
+    snprintf(sum, sizeof sum, "%s", s.char_light == 2 ? "Modern" : s.char_light ? "Smooth" : "Original");
+    if (section_row(5, "Characters", sum, "How racers and boards are lit.")) {
+        static const char* const cl[3] = {"Original##cl", "Smooth##cl", "Modern: shine and rim light##cl"};
+        static const char* const cltip[3] = {
+            "Lighting as on the GameCube.",
+            "Lighting for every pixel: smoother shading on racers and boards. A small difference.",
+            "Smooth lighting plus a sun shine and a light edge around racers, like modern Sonic games. Cost: low."};
+        for (int i = 0; i < 3; i++) if (radio(cl[i], s.char_light == i, cltip[i])) { s.char_light = i; settings_apply(); }
+        pslider("##city", &s.pc_lights, 0, 100, s.pc_lights ? "Nearby glow %d%%" : "Nearby glow: off",
+                "Racers pick up the colour of lights and signs around them. Switches to Modern if needed. Cost: low.",
+                &s.char_light, 2);
+        pslider("##roadfx", &s.pc_effects, 0, 100, s.pc_effects ? "Speed trails and ripples %d%%" : "Speed trails and ripples: off",
+                "Light trails at the sides as you gain speed; ripples on wet streets in the rain. Cost: low.");
+    }
+
+#ifdef PIC_GRADE
+    snprintf(sum, sizeof sum, "%s", s.grade_sat == 100 && s.grade_contrast == 100 && !s.grade_bright && !s.grade_warm ? "Original" : "Changed");
+    if (section_row(6, "Colours", sum, "Brightness, contrast, colour strength and warmth.")) {
+        struct G { const char* name; int b, c, sa, w; const char* tip; };
+        static const G g[] = {{"Original##g", 0, 100, 100, 0, "The game's own colours."},
+                              {"Vivid##g", 0, 118, 160, 0, "Much stronger colours and more contrast."},
+                              {"Warm##g", 8, 110, 120, 45, "Sunnier, red-orange."},
+                              {"Cool##g", 0, 112, 110, -45, "Crisper, blue."}};
+        for (const G& p : g)
+            if (radio(p.name, s.grade_bright == p.b && s.grade_contrast == p.c && s.grade_sat == p.sa && s.grade_warm == p.w, p.tip)) {
+                s.grade_bright = p.b, s.grade_contrast = p.c, s.grade_sat = p.sa, s.grade_warm = p.w;
+                settings_apply();
+            }
+        pslider("##gbright", &s.grade_bright, -50, 50, "Brightness %+d", "Lighter or darker 3D picture.");
+        pslider("##gcontrast", &s.grade_contrast, 50, 150, "Contrast %d%%", "Difference between dark and light.");
+        pslider("##gsat", &s.grade_sat, 0, 200, "Colour strength %d%%", "0% is black and white.");
+        pslider("##gwarm", &s.grade_warm, -50, 50, "Warmth %+d", "Bluer (left) or redder (right).");
+        if (pc->race) {
+            char l[40];
+            snprintf(l, sizeof l, "This track's brightness %%+d");
+            pslider("##stage", &s.track_light[pc->track], -50, 50, l, "Extra brightness for the track you are racing on only.");
+        }
+    }
+#endif
+
+    snprintf(sum, sizeof sum, "%s", s.pc_adapt == 0 ? "Fixed" : s.pc_adapt == 1 ? "Adaptive" : "Adaptive + size");
+    if (section_row(7, "Automatic quality", sum, "Keep 60 FPS by lowering the heaviest effects when the graphics card is busy.")) {
+        static const char* const ad[3] = {"Fixed quality##ad", "Lower effects when busy##ad", "Lower effects and size when busy##ad"};
+        static const char* const adtip[3] = {
+            "Always use your settings, even if frames drop.",
+            "When the graphics card is overloaded for a while, light bounce, contact shading and rays pause; they come "
+            "back when there is room.",
+            "Also draw DLSS / FSR / Temporal upscale smaller when busy. The HUD stays sharp."};
+        for (int i = 0; i < 3; i++) if (radio(ad[i], s.pc_adapt == i, adtip[i])) { s.pc_adapt = i; settings_apply(); }
+        ImGui::TextWrapped("%s", pc->gpu);
+        ImGui::Text("%dx drawn   %dx shown   ~%d MiB", pc->scale, pc->output, pc->targets_mb);
+        if (pc->samples) {
+            static const char* const cur[] = {"Everything on", "Light bounce and ray shading paused", "Reduced shading", "Drawn smaller"};
+            ImGui::Text("Now: %s", cur[pc->level & 3]);
+        }
+    }
+
+    if (pc->race && !netplay_in_session()) {
+        ImGui::Dummy(ImVec2(0, 2.0f));
+        if (section_row(8, "Photo mode", "", "Pause the race and take a clean picture.")) {
+            *photo = PcPhoto{};
+            photo->active = 1;
+            photo->focus = 15;
+            photo->blur = 0.35f;
+            g_pic_open = -1;
+        }
+    }
+}
+#endif
+
 void tab_display() {
+#ifdef PIC_SCALE_SLIDER
+    tab_picture_pc();  /* PC: the revamped page above; the code below stays for consoles and phones */
+    return;
+#endif
 #ifdef PIC_WINDOW
     /* first on the page (user, 2026-12-10) */
     if (check("Fullscreen", &g_settings.fullscreen, "Borderless fullscreen on the current display."))
@@ -2047,7 +2432,7 @@ struct Page {
     void (*draw)();
 };
 /* indices are kept from the old tab bar (SR_TEST_MENU=<n>, L / R); Home shows them in kHomeOrder */
-const Page kPages[] = {{"Picture", "Screen shape, fullscreen, sharpness, glow and colours", tab_display},
+const Page kPages[] = {{"Picture", "Quick looks, skies, lighting, shadows, smoothing and colours", tab_display},
                        {"Frame rate", "How many pictures a second, and the counter", tab_performance},
                        {"Controls", "Buttons, sticks and controllers", tab_controls},
                        {"Game rules", "Riders Rebuilt rules, Chaos Emerald, Sonic's Shoes, cheats", tab_gameplay},
@@ -3371,7 +3756,9 @@ int overlay_input(unsigned held) {
         return 1;
     }
     static int tested;
-    if (!tested++ && getenv("SR_TEST_MENU")) {  /* debugging: start with the menu open (=N: on tab N) */
+    static int test_calls;  /* SR_TEST_MENU_AT=<n>: open it only at the n-th input poll (a picture in a race) */
+    const char* test_at = getenv("SR_TEST_MENU_AT");
+    if (!tested && getenv("SR_TEST_MENU") && (!test_at || ++test_calls >= atoi(test_at)) && ++tested) {  /* debugging: start with the menu open (=N: on tab N) */
         g_open = g_just_opened = true;
         g_select_tab = atoi(getenv("SR_TEST_MENU"));
     }

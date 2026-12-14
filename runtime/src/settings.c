@@ -47,7 +47,7 @@ const char* settings_resolution_name(int res) {
 
 const int settings_pc_fps_presets[] = {30, 45, 60, 120, 144, 180, 240, PC_FPS_UNLIMITED, 0};
 const char* const pc_preset_names[PC_PRESETS] = {
-    "Custom", "Original", "Performance", "Balanced 60 FPS", "High", "Ultra", "Cinematic"
+    "Custom", "Original", "Fast", "Balanced", "Beautiful", "Ultra", "Photo"
 };
 
 /* Switch from a common baseline. Only snapshot controls affected by these styles.
@@ -60,7 +60,8 @@ static struct { int *value; int previous, edited; } controls[] = {
         FIELD(wet), FIELD(neon), FIELD(neon_auto), FIELD(bloom), FIELD(rain), FIELD(auto_exposure),
         FIELD(char_light), FIELD(grade_bright), FIELD(grade_warm), FIELD(grade_sat), FIELD(grade_contrast),
         FIELD(aniso), FIELD(pc_adapt), FIELD(pc_lights), FIELD(pc_effects), FIELD(pc_clarity), FIELD(pc_sky), FIELD(pc_night_sky), FIELD(pc_galaxy),
-        FIELD(pc_day_clouds), FIELD(pc_night_stars), FIELD(pc_cloud_drift), FIELD(pc_volume), FIELD(pc_scatter), FIELD(pc_rough)
+        FIELD(pc_day_clouds), FIELD(pc_night_stars), FIELD(pc_cloud_drift), FIELD(pc_volume), FIELD(pc_scatter), FIELD(pc_rough),
+        FIELD(sun_pos)
     };
 #undef FIELD
 static int saved, showing_before;
@@ -76,6 +77,7 @@ void settings_pc_compare(void) {
     showing_before = !showing_before;
 }
 
+static void preset_values(Settings* s, int preset);
 void settings_pc_preset(int preset) {
     if (preset < 0 || preset >= PC_PRESETS || (!saved && preset == PC_CUSTOM)) return;
     for (size_t i = 0; i < sizeof controls / sizeof controls[0]; ++i) {
@@ -85,60 +87,80 @@ void settings_pc_preset(int preset) {
     showing_before = 0;
     saved = preset != PC_CUSTOM;
     if (!saved) return;
-    Settings* s = &g_settings;
+    preset_values(&g_settings, preset);
+}
+
+/* The one-click picture presets (2026-12-14 revamp, user: "working and logical presets for players that just want
+ * a pretty game with all the custom skies and lighting"). Every preset but Original turns on the custom skies
+ * (Metal City clouds with drift, the Night Chase Milky Way), the modern character lighting and a low sun. Costs on
+ * an RTX 3060 at 2560x1080 (scripted Metal City race, build/audit): each step adds roughly 2-4 ms of GPU time.
+ * Fast: 2x, 4x MSAA, light effects. Balanced: 2x with FSR 3.1 smoothing at full size, screen-space shadows and
+ * contact shading. Beautiful: 3x upscaled, hardware sun shadows, volumetric light, light bounce. Ultra: 4x upscaled,
+ * every lighting effect. Photo: Ultra with depth blur, rain and lens touches for still pictures. */
+static void preset_values(Settings* s, int preset) {
+    int original = preset == PC_ORIGINAL, fast = preset == PC_PERFORMANCE, bal = preset == PC_BALANCED;
+    int high = preset == PC_HIGH, ultra = preset == PC_ULTRA, photo = preset == PC_CINEMATIC;
+    int rich = ultra || photo;
     s->pc_fps = 0;
     s->framerate = FR_AUTO;
-    s->msaa = 1;
-    if (preset == PC_ORIGINAL) {
-        s->pc_sky = s->pc_day_clouds = s->pc_night_stars = 0;
-        s->pc_cloud_drift = s->pc_volume = s->pc_scatter = s->pc_rough = 0;
-    }
-    s->pc_clarity = preset == PC_BALANCED ? 70 : (preset == PC_HIGH || preset == PC_ULTRA) ? 60 : 0;
-    if (preset == PC_BALANCED) {
-        if (s->pc_scale > 3) s->pc_scale = 3;
-        if (s->pc_scale >= 3 && s->taa < 2) s->taa = 2;
-        if (s->sharpness > 50) s->sharpness = 50;
-        if (s->speed_blur > 25) s->speed_blur = 25;
-        if (s->lens > 20) s->lens = 20;
-        s->far_blur = s->gi = 0;
-        if (s->rt_ao && !s->ao) s->ao = s->rt_ao;
-        if (s->ao > 55) s->ao = 55;
-        s->rt_ao = 0;
-        if (s->rt_shadows) s->sun_shadows = 0;
-        return;
-    }
-    int original = preset == PC_ORIGINAL, fast = preset == PC_PERFORMANCE;
-    int photo = preset == PC_CINEMATIC, rich = preset >= PC_ULTRA;
-    s->pc_scale = original ? 1 : fast ? 2 : rich ? 4 : 3;
-    s->taa = original || fast ? 0 : photo ? 1 : s->taa >= 3 ? s->taa : 2;
-    s->pc_adapt = 0;
-    s->pc_effects = original || fast ? 0 : rich ? 55 : 30;
-    s->pc_lights = original || fast ? 0 : rich ? 78 : 48;
-    s->aniso = original ? 0 : fast ? 4 : 16;
-    s->sharpness = original ? 0 : fast ? 20 : 35;
-    s->char_light = original ? 0 : fast ? 1 : 2;
+    s->pc_scale = original || fast || bal ? 2 : high ? 3 : 4;
+    s->msaa = fast ? 4 : 1;
+    /* smoothing: keep DLSS when it was chosen (RTX cards), otherwise FSR 3.1 (falls back to the game's own
+     * temporal smoothing without the Windows graphics module) */
+    s->taa = original || fast ? 0 : photo ? 1 : s->taa == 3 ? 3 : 4;
+    s->pc_adapt = original || fast ? 0 : 1;
+    s->sharpness = original ? 0 : fast ? 20 : 30;
+    s->aniso = original ? 0 : 16;
+    s->char_light = original ? 0 : 2;
+    s->sun_pos = original ? 0 : 1;
+    /* custom skies */
+    s->pc_sky = original ? 0 : 100;
+    s->pc_day_clouds = s->pc_cloud_drift = s->pc_night_stars = s->pc_galaxy = !original;
+    if (!original && s->pc_night_sky < 10) s->pc_night_sky = 40;
+    /* colours */
     s->grade_bright = s->grade_warm = 0;
-    s->grade_sat = original || fast ? 100 : 110;
-    s->grade_contrast = original || fast ? 100 : 105;
-    s->bloom = original ? 0 : fast ? 15 : rich ? 46 : 35;
-    s->remaster = original ? 0 : fast ? 22 : rich ? 72 : 54;
+    s->grade_sat = original ? 100 : 108;
+    s->grade_contrast = original ? 100 : 104;
+    /* light */
+    s->bloom = original ? 0 : fast ? 35 : rich ? 50 : 42;
+    s->remaster = original ? 0 : fast ? 40 : rich ? 72 : bal ? 55 : 65;
+    s->auto_exposure = original || fast ? 0 : 55;
+    s->sun_rays = original ? 0 : fast ? 30 : rich ? 50 : 42;
+    s->pc_scatter = original || fast ? 0 : rich ? 60 : 45;
+    s->haze = original ? 0 : fast ? 20 : 32;
+    s->pc_lights = original ? 0 : fast ? 40 : rich ? 78 : 60;
+    s->pc_effects = original ? 0 : fast ? 30 : rich ? 55 : 45;
+    s->gi = high ? 40 : rich ? 50 : 0;
+    s->rt_shadows = s->rt_ao = s->pc_volume = 0;
+#ifdef _WIN32
+    if (high || rich) s->rt_shadows = rich ? 75 : 60, s->pc_volume = rich ? 60 : 40;
+    if (rich) s->rt_ao = 45;
+#endif
+    s->ao = original || fast || s->rt_ao ? 0 : 40;
+    s->sun_shadows = original || fast || s->rt_shadows ? 0 : 45;
+    /* night tracks (wet streets, neon and rain appear only where the stage is dark) */
     s->neon_auto = 1;
-    s->neon = original ? 0 : fast ? 30 : rich ? 82 : 65;
-    s->wet = original || fast ? 0 : rich ? 72 : 52;
+    s->neon = original ? 0 : fast ? 50 : rich ? 82 : 68;
+    s->wet = original ? 0 : fast ? 40 : rich ? 70 : 55;
+    s->pc_rough = original ? 0 : 45;
     s->rain = photo ? 35 : 0;
-    s->gi = rich ? 42 : 0;
+    /* camera */
     s->speed_blur = original || fast || photo ? 0 : 15;
     s->far_blur = photo ? 38 : 0;
-    s->lens = photo ? 35 : rich ? 14 : 0;
-    s->auto_exposure = original || fast ? 0 : 60;
-    s->haze = original || fast ? 0 : 32;
-    s->sun_rays = original || fast ? 0 : 38;
-    s->rt_shadows = s->rt_ao = 0;
-#ifdef _WIN32
-    if (rich) s->rt_shadows = 60, s->rt_ao = 38;
-#endif
-    s->ao = original || fast || s->rt_ao ? 0 : 44;
-    s->sun_shadows = original || fast || s->rt_shadows ? 0 : 48;
+    s->lens = photo ? 35 : original || fast ? 0 : rich ? 14 : 10;
+    s->pc_clarity = original || fast ? 0 : 55;
+}
+
+/* 1 when the current picture settings are exactly what a preset gives (the menu marks that preset) */
+int settings_pc_preset_matches(int preset) {
+    if (preset <= PC_CUSTOM || preset >= PC_PRESETS) return 0;
+    Settings t = g_settings;
+    preset_values(&t, preset);
+    for (size_t i = 0; i < sizeof controls / sizeof controls[0]; ++i) {
+        size_t off = (size_t)((char*)controls[i].value - (char*)&g_settings);
+        if (*(int*)((char*)&t + off) != *controls[i].value) return 0;
+    }
+    return 1;
 }
 
 void settings_pc_balanced(int restore) { settings_pc_preset(restore ? PC_CUSTOM : PC_BALANCED); }
