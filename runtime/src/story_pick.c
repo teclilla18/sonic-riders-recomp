@@ -47,14 +47,23 @@ uint32_t story_pick_char(uint32_t entry, uint32_t list_char) {
  * so when it is done the menu exits into the story as usual, and story_pick_exit (the menu's story exit case,
  * 819152C0) takes racer 1's character and gear from Player Entry. */
 static int g_choosing;
+static int g_have_pick;  /* a pick is waiting for the story's next race */
+static int32_t g_resume = -1;   /* story step counter to go on from, -1 = none */
+static uint8_t g_resume_story;  /* story byte 81A8C264 (0 Heroes, 1 Babylon) */
 static int choose_on(void) {  /* the option (Game rules), or SR_STORY_CHOOSE=1/0 for tests */
     const char* e = getenv("SR_STORY_CHOOSE");
     if (e && *e) return *e == '1';
     return settings_story_choose();
 }
-uint32_t story_pick_menu(uint32_t screen, uint32_t menu_work) {
+/* screen 0x17 waits for the menu task's +0x0C (int16) to be non-zero before it starts Player Entry; nothing
+ * in the menu writes it: it is non-zero after the title's dialogs but 0 when the menu comes back from a race */
+static void open_entry(uint32_t task) {
+    if (!ld16(task + 0x0Cu)) st16(task + 0x0Cu, 1);
+}
+uint32_t story_pick_menu(uint32_t screen, uint32_t task, uint32_t menu_work) {
     if (!choose_on()) return screen;
     g_choosing = 1;
+    open_entry(task);
     /* the Story list panel (task at menu work +0x00, fn 81938DC4) stays drawn over Player Entry: its task
      * reads the close command (task work +0x08 = 2) only in a later step; open, see the plan file */
     (void)menu_work;
@@ -66,20 +75,67 @@ uint32_t story_pick_menu(uint32_t screen, uint32_t menu_work) {
 uint32_t story_pick_back(uint32_t screen, uint32_t menu_work) {
     if (!g_choosing) return screen;
     g_choosing = 0;
+    g_have_pick = 0;
+    g_resume = -1;  /* back on the Story menu: Heroes / Babylon start from the saved chapter as usual */
     st8(menu_work + 0x3Cu, 0);
     rt_log("[story] Player Entry: back to the Story menu");
     return 0x11;
 }
+/* Before every chapter's race (idea B, the user's wish): after a story race's results the game restarts the
+ * story manager (818AFF98, story step counter 819F3888 != -1). With choosing on, take the game's own way back
+ * to the menu instead (818AFFB4, as after the last race): the menu's start (screen 0x02) returns to the Story
+ * menu when 81A8744C / 10 == 5 (the Story menu's A writes 50 + story) and resets the counter to -1, so keep
+ * it here. story_pick_resume (each menu frame, screen in r0) turns the Story menu's first frame into Player
+ * Entry with the story exit kind, as the Story menu's A does; story_pick_exit puts the counter back. */
+/* the story's next step is a race: sequence 819F3894[story] = byte pairs (kind, value), kind 2 = race */
+static int next_step_is_race(void) {
+    int32_t step = (int32_t)ld32(0x819F3888u);
+    uint32_t seq = ld32(0x819F3894u + 4u * ld8(0x81A8C264u));
+    return step >= 0 && seq >= 0x80000000u && seq < 0x81800000u + 0x00800000u && ld8(seq + 2u * (uint32_t)step) == 2;
+}
+int story_pick_after_race(void) {
+    if (!choose_on() || !next_step_is_race()) return 0;
+    if (g_have_pick) return 0;  /* picked for this race already (cleared when the race sets its racers) */
+    g_resume = (int32_t)ld32(0x819F3888u);
+    g_resume_story = ld8(0x81A8C264u);
+    st32(0x81A8744Cu, 0x32u + g_resume_story);  /* the menu's start: back to the Story menu */
+    rt_log("[story] after the race: back to Player Entry (story %d, step %d)", g_resume_story, g_resume);
+    return 1;
+}
+uint32_t story_pick_resume(uint32_t screen, uint32_t task, uint32_t menu_work) {
+    /* wait until the Story menu has been up for 30 frames and takes input (work +0x28 clear, as its A checks) */
+    static int frames;
+    if (g_resume < 0 || screen != 0x11) { frames = 0; return screen; }
+    if (++frames < 30 || ld32(menu_work + 0x28u)) return screen;
+    open_entry(task);
+    uint32_t port = 0;  /* the player who plays the story: the last connected pad, as the Story menu's A picks */
+    for (uint32_t i = 0; i < 4; i++)
+        if (ld32(0x801AF9F0u + i * 0x30u + 0x0Cu) & 1u) port = i;
+    st8(menu_work + 0x3Du, (uint8_t)port);
+    st8(menu_work + 0x3Cu, 3);
+    st32(0x81A16CA0u, 1);
+    st8(task + 0x14u, 0x17);
+    g_choosing = 1;
+    rt_log("[story] Story menu: Player Entry for the next race");
+    return 0x17;
+}
 void story_pick_exit(void) {
     if (!g_choosing) return;
     g_choosing = 0;
+    if (g_resume >= 0) {  /* go on with the story where the race left it */
+        st32(0x819F3888u, (uint32_t)g_resume);
+        st8(0x81A8C264u, g_resume_story);
+        g_resume = -1;
+    }
     uint32_t r = GAME_PLAYERS;
     rt_log("[story] Player Entry done: racer 1 character %d gear %d", ld8(r + 0xBAu), ld8(r + 0xBBu));
+    g_have_pick = 1;
     story_pick_set(ld8(r + 0xBAu), ld8(r + 0xBBu));
 }
 
 /* after the loop: the chosen gear (the original character follows the chosen one) */
 void story_pick_after(void) {
+    g_have_pick = 0;  /* the pick is used by this race; the next race asks again */
     if (g_pick_char < 0 || g_pick_char > 16) return;
     uint32_t r = GAME_PLAYERS;
     st8(r + 0xBFu, (uint8_t)g_pick_char);
