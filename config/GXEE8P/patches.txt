@@ -542,3 +542,11 @@ decl void online_air_warning_begin(uint32_t work);
 # and player 1's view then drew only the far backdrop (no track). Racers 5-8 have no view: skip those writes, only
 # with 3-4 views (8 racers there come only from the online room rule), so 1-2 player races stay the game's own.
 81812A00 before if (ld8(c->r[30] + 0x1029u) >= 4 && ld32(0x8021B8C8u) >= 3) goto L_81812AC0;
+
+# ---- Story Mode: race as the character and gear you choose (#102, runtime/src/story_pick.c). The story screen
+# task (fn 8193B84C) copies the race's racer list into the racers in the loop 8193BD28-8193BDD0 (r26 = entry,
+# r24 = entry pointer, r25 = racer); 8193BD2C sign-extends entry r26's character in r4: entry 0 is the player.
+decl uint32_t story_pick_char(uint32_t entry, uint32_t list_char);
+decl void story_pick_after(void);
+8193BD2C before { c->r[4] = story_pick_char(c->r[26], c->r[4]); }
+8193BDD4 before { story_pick_after(); }
