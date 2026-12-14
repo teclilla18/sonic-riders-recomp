@@ -3330,3 +3330,15 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
   start curve now meets a 4% quicker cruise curve under the same cap. PC Metal City through frame
   5700 matched all 257 speed changes and 39 input events. The animation ran at 0.88× at 29 km/h
   and 0.92× at 117. Player feel and other platforms remain untested.
+
+## 2026-12-14 Air Shoe outlets and skating audio
+
+[confirmed] The older jet renderer used one fixed slope and two sizes. A local AJF1 profile now
+uses the ten shoe axes, two flame layers, contact timing and sample loops. In PC close-ups the
+stock Super skate sole covered the jets. Reusing the validated replacement mesh and final foot
+transform made the outlets visible during flight. In the lighting test build, Metal City 5460–6120
+covered acceleration, steering, boost, airborne tricks, landing and pause. Matched both short
+variations and the active boost wind against the recorded 32 kHz mixer output. Removing the
+profile restored legacy effects and no custom pushes. Standalone mixer lifecycle test passed.
+[uncertain] Native Super stride phase is approximate. Rail, respawn, damage, full split-screen
+races, live netplay and non-PC platforms still need playback tests.

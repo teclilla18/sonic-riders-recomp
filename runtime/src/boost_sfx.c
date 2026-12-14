@@ -155,3 +155,5 @@ int boost_sfx_mix(int16_t* lr, unsigned frames, float volume) {
     }
     return any;
 }
+
+#include "air_shoe_audio.h"

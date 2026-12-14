@@ -1,5 +1,33 @@
 # Sonic's Shoes: roadmap and status (single source of truth)
 
+## Optional Air Shoe presentation (2026-12-14)
+
+Run `python tools/build_air_jets.py --help` for local conversion. Use extracted reference and timing
+folders, the installed play directory with AJT1 and the aligned bank, the corresponding pre-alignment
+RSK2, Blender and Pillow. Place the generated `shadow-air-shoes.rrjetfx` beside the shoe GLB and
+`.rrjets`. Regenerate it if the skate bank is retimed. Keep all inputs and outputs private.
+The converter checks the bind against all ten AJT1 anchors, emitter mapping, cue and PCM digests.
+AJF1 checks the exact anchor bytes, axes, times, colors, PCM lengths and loop limits before use.
+Without a usable profile Shadow keeps the old jets and Super keeps his stock footwear.
+
+The final ankle skin and shin bend supply both meshes. Super needs the default skater model,
+matching skeleton, mesh sets and material indices. His flight and ring settings stay independent.
+One additive atlas draw per active foot replaces the legacy draw. Crossed flame layers use the
+flame sheet and emitter lifetimes for animation, with glow at each vent, a larger halo at outlet
+three and a brief toe puff. The halo approximates the light locally. No scene lighting or
+normal-map distortion is added. There are no detached particles to clear.
+
+Regular pushes share the blended dash phase. Super uses his native ride clock. Contact phases
+drive the two short skate variations, with a bounded lead for attack time. Toe phases drive
+the brighter pulse. The menu has a separate visual clock and no sound. Each local human gets
+up to two tails and one wind loop. The loop uses the active boost flag and source sample
+boundaries. Master and Effects apply. No contact sounds in flight. Surface, brake, trick and
+rail audio stay native. No inputs, physics or network messages are added.
+
+Use `cc -std=c11 -Iruntime/src tests/air_shoe_audio.c -lm` and run the result.
+For local QA use SR_WAVOUT, SR_SHOTSTEP, SR_SHADOWANIM_LOG and SR_JET_TRACE.
+SR_JET_TEST_AI enables the offline first seat in CPU-driven capture runs only.
+
 ## Shadow's Shoes development
 
 Offline, rr_move_step polls running-shoes.ini before checking move_on. Shadow's skate pose can bypass rr_run_apply entirely.
