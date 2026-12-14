@@ -105,6 +105,19 @@ gameplay.
   what is being checked, shrunk or cropped first.
 - Keep `build/` tidy: old test outputs go to `build/old/`. Two or three related items per session.
 
+## Disk space (user, 2026-12-14: as little space as possible while still able to work)
+
+- **New worktree or test folder: NO texture packs, no mods, no copies of the player's install.** Builds and scripted
+  tests never need them; a test that checks texture packs makes its own tiny synthetic pack and deletes it after.
+- **Never copy the game disc.** Hard-link it to the one shared copy in the root checkout's `baserom/` (read-only, so
+  nothing can change it): `cmd /c mklink /H <worktree>\baserom\<name>.iso <root>\baserom\<name>.iso`. Small
+  ignored game files (`main.dol`, `_Main.rel`, `config/GXEE8P/symbols.txt`, `splits.txt`) may be copied.
+- **Test pictures:** capture only the frames being checked; after looking, keep at most a few shrunk/cropped
+  pictures (JPEG or small PNG) and delete the full-size `shot_*.png`. Delete a test's run folder when its result is
+  written down. One rollback copy of a test `.exe` at most; no per-test exe copies.
+- Remove a worktree (and its `build/`) as soon as its branch is merged or abandoned; old evidence goes in a log
+  file, not in pictures or binaries.
+
 ## Build and test (the PC build is the fast test loop)
 
 - First time: `setup\setup.ps1 -Iso <image.iso> -Target both -NoSd -Yes`. Then `python configure.py --target host
