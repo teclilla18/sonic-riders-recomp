@@ -292,9 +292,16 @@ void main() {
       if (l2 > best) { best = l2; L = lp; lc = rgba8(XMU(b + 3)).rgb; }
     }
     L = best > 0.0 ? normalize(L) : L;
-    float spec = pow(max(dot(n, normalize(L + vv)), 0.0), 24.0) * 0.6;
-    float rim = pow(1.0 - clamp(dot(n, vv), 0.0, 1.0), 2.5) * (0.4 + 0.35 * max(dot(n, L), 0.0));
-    o.rgb += spec * lc + rim * mix(lc, vec3(0.85, 0.92, 1.0), 0.5);
+    /* kept subtle (user, 2026-12-14: skin and fur looked plastic and too reflective): a narrow shine only on the
+       sunlit side, a thin light-coloured edge, and a soft fill so camera-facing sides away from the sun are not
+       left nearly black */
+    float ndl = max(dot(n, L), 0.0), facing = clamp(dot(n, vv), 0.0, 1.0);
+    float spec = pow(max(dot(n, normalize(L + vv)), 0.0), 48.0) * 0.14 * ndl;
+    float rim = pow(1.0 - facing, 3.0) * (0.06 + 0.10 * ndl);
+    float lum = dot(o.rgb, vec3(0.299, 0.587, 0.114));
+    float fill = facing * (1.0 - ndl) * (1.0 - smoothstep(0.08, 0.40, lum));
+    o.rgb = o.rgb * (1.0 + 0.55 * fill) + 0.025 * fill * lc;
+    o.rgb += spec * lc + rim * lc;
     if (u_local_light.z > 0.0) {
       // The previous glow pyramid is a cheap approximation of nearby emissive surfaces.
       vec2 uv = gl_FragCoord.xy * u_local_light.xy;
@@ -302,8 +309,8 @@ void main() {
       vec3 right = textureLod(u_city, uv + vec2(0.10, -0.07), 0.0).rgb;
       vec3 incident = mix(left, right, n.x * 0.5 + 0.5);
       float fresnel = pow(1.0 - clamp(dot(n, vv), 0.0, 1.0), 2.0);
-      float gloss = smoothstep(0.12, 0.82, max(o.r, max(o.g, o.b)));
-      o.rgb += u_local_light.z * min(incident * (0.65 + 1.7 * fresnel + gloss * 0.45), vec3(0.38));
+      /* nearby screen light tints the racer mostly at grazing angles; capped low so fur and skin stay matte */
+      o.rgb += u_local_light.z * min(incident * (0.25 + 0.55 * fresnel), vec3(0.12));
     }
   }
 #endif
