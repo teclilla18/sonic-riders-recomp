@@ -860,6 +860,22 @@ static void air_pose(const RrSkel* sk, Pose* pose) {
     float fade = fminf(elapsed / (cat == CAT_NATIVE ? 7.0f : 9.0f), 1.0f);
     fade = fade * fade * (3.0f - 2.0f * fade);
 
+    /* The native skate cycle also moves the body and pelvis between pushes.
+     * Idle rotations alone leave that translation and roll visible at zero speed. */
+    if (cat == CAT_IDLE) {
+        for (int node = 3; node <= 5; ++node) {
+            int parent = sk->parent[node];
+            Mtx local, inverse;
+            if (parent < 0 || !sk->has_rest[node] || !sk->has_rest[parent] || !rr_m_inv(inverse, sk->rest[parent])) continue;
+            rr_m_mul(local, inverse, sk->rest[node]);
+            for (int a = 0; a < 3; ++a) pose->t[node][a] += (local[a][3] - pose->t[node][a]) * fade;
+            if (node != 4) {
+                float q[4];
+                rr_q_from_m(q, local);
+                rr_q_slerp(pose->q[node], pose->q[node], q, fade);
+            }
+        }
+    }
     if (cat == CAT_RIDE) {
         float vertical = air_vertical(AIR_DASH, air_loop_position(AIR_DASH, h->stride));
         if (air_clip[AIR_RUN].frames && air_clip[AIR_RUN].vertical)
@@ -922,11 +938,14 @@ static void air_pose(const RrSkel* sk, Pose* pose) {
             }
             break;
         }
-        case CAT_IDLE:
-            air_sample(a, AIR_IDLE, i, air_loop_position(AIR_IDLE, fmodf(elapsed * air_clip[AIR_IDLE].fps / 60.0f /
-                                                          (float)(air_clip[AIR_IDLE].frames > 1 ? air_clip[AIR_IDLE].frames - 1 : 1), 1.0f)));
-            rr_q_slerp(target, native, a, 0.85f);
+        case CAT_IDLE: {
+            /* Plant the hips and feet. Only the upper body follows the breathing cycle. */
+            unsigned node = air_bones[i];
+            float phase = node == 4 || node >= 60 ? 0.0f :
+                fmodf(elapsed * air_clip[AIR_IDLE].fps / 60.0f / (float)(air_clip[AIR_IDLE].frames > 1 ? air_clip[AIR_IDLE].frames - 1 : 1), 1.0f);
+            air_sample(target, AIR_IDLE, i, air_loop_position(AIR_IDLE, phase));
             break;
+        }
         case CAT_BRAKE:
             air_sample(a, AIR_BRAKE, i, fmodf(elapsed * air_clip[AIR_BRAKE].fps / 60.0f, (float)air_clip[AIR_BRAKE].frames));
             rr_q_slerp(target, native, a, 0.8f);

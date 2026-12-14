@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Shadow's Shoes** now follow Auto Accelerate offline even when Sonic never appears. Both pairs of Shoes skip the skate wheel sounds offline.
+- **Shadow's Shoes** now follow Auto Accelerate offline even when Sonic never appears. Shadow plants his feet at a stop. Both pairs of Shoes skip the skate wheel and push-off sounds offline.
 
 - **A second controller turned on after the game started can join again** (PC, Linux / Steam Deck). With Time Attack leaderboard uploads on, the game only counted controllers connected at start, so player 2 could not join at character select.
 - **Characters stay inside their boxes on character select in wide screens** (16:9 and Fit to screen, every platform). In 2-player, player 2's character was drawn over their name, most visibly at "Are you ready?"; player 1's sat a little to the right.

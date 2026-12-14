@@ -1,6 +1,6 @@
 # State (2026-12-12, v0.14.4 released)
 
-Shoes branch (2026-12-14). Offline movement loads tuning independently of Sonic's animation. Both pairs skip wheel audio offline. Online behavior is unchanged.
+Shoes branch (2026-12-14). Offline movement loads tuning independently of Sonic's animation. Shadow's idle pose no longer inherits the skating stride. Both pairs skip wheel and push-off audio offline. Online behavior is unchanged.
 
 ## Latest release: v0.14.4 · Look Around (fix) (2026-12-12)
 

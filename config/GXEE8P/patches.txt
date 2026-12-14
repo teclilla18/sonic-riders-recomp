@@ -487,6 +487,10 @@ decl int shoes_loop_drop(Cpu* c);
 # Online keep the existing sound handles in synced memory and mute only the host mix.
 decl int netplay_in_session(void);
 8181633C before if ((shoes_racer_on(c->r[29]) || shadow_shoes_racer(c->r[29])) && !netplay_in_session()) goto L_81816448;
+# The skate motion also starts alternating push sounds (AE010100, handles +F60/+F64)
+# independently of the wheel loops. Keep the normal animation update after each sound block.
+818B6DDC before if ((shoes_racer_on(c->r[26]) || shadow_shoes_racer(c->r[26])) && !netplay_in_session()) goto L_818B7378;
+818B6F44 before if ((shoes_racer_on(c->r[26]) || shadow_shoes_racer(c->r[26])) && !netplay_in_session()) goto L_818B704C;
 decl void ax_voice_watch(int phase, int mute);
 81816364 before { if (shoes_racer_on(c->r[29]) || shadow_shoes_racer(c->r[29])) ax_voice_watch(0, 0); }
 81816368 before { if (shoes_racer_on(c->r[29]) || shadow_shoes_racer(c->r[29])) ax_voice_watch(1, 1); }

@@ -3304,3 +3304,14 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
 - [confirmed] Both Shoes skip the offline wheel handler before it allocates sounds. The branch condition
   passed 16 gear and session checks. Online retains the existing host mute. [uncertain] Listening and
   real multiplayer checks are pending.
+
+## 2026-12-14 — Shadow at zero speed and the repeated skating sound
+
+- [confirmed] Shadow's idle kept the native skating translation and 15% of its rotations. Restore the body
+  offsets, plant hips and feet and let the upper body follow the idle clip. PC Metal City, manual pace,
+  frames 5441 through 5469, five captures. The center of the red shoes moved 38 pixels horizontally
+  before and less than one pixel after.
+- [confirmed] The wheel check missed separate push-off sounds. Handles +F60/+F64 changed even at zero
+  speed, aligned with the audible scrape. Skip both animation sound blocks offline on both Shoes.
+  In matching PC audio captures the repeating scrape disappeared and the start tone remained.
+  Online sound allocations unchanged. Other platforms and multiplayer untested.
