@@ -9,6 +9,10 @@
  *    game. Each machine brings one player (its first controller): the host is player 1 (port 1), the
  *    one that joins player 2. A machine sends its player's buttons for frame N + D (SR_NET_DELAY, set
  *    by the host, default 4) and steps frame N only once it has every player's buttons for N.
+ *    Inputs travel per player (PROTO 7, 2026-12-11): the host sends its own buttons the moment they are decided
+ *    and forwards each guest's buttons as soon as they arrive, so in a 2-player room an input crosses the network
+ *    once (one leg), not there and back (until v0.14.1 the host sent a frame only once every guest's input for
+ *    it was in, so a guest waited a full round trip and needed twice the input delay).
  *
  * Frames are counted in frame ends ("latches"), 1 = the first. (Game time, ppc_detclock_steps, also moves
  * on in idle ticks without a frame end; a recording keeps that step too, as a check.)
@@ -96,8 +100,9 @@ static uint32_t get32(const uint8_t* b) { return (uint32_t)b[0] | (uint32_t)b[1]
  * ports x 8 bytes (buttons u16, stick x/y, C x/y, L/R). Little-endian. */
 #define REC_HEADER 64
 enum { REC_BALANCED_SUPER = 128, REC_SUPER_RING_BUFF = 256, REC_ROSTER_LEVEL_BUFF = 512, REC_RELEASE_THRESHOLDS = 1024, REC_SUPER_TOP_FIRST_TEST = 2048, REC_SUPER_TOP_CURRENT = 4096, REC_ONLINE_ANNOUNCER_OFF = 8192 };
-enum { REC_EMERALD_START_50 = 16384, REC_ONLINE_CPUS = 32768 };
-static int g_online_cpus;   /* CPU racers in this online race (the host's room rule; recordings carry it) */
+enum { REC_EMERALD_START_50 = 16384, REC_ONLINE_CPUS = 32768, REC_NO_RING_CAPSULES = 65536 };
+static int g_online_cpus;
+static int g_online_ring_caps = 1;  /* the 100-ring capsules in this online race (the host's room rule) */   /* CPU racers in this online race (the host's room rule; recordings carry it) */
 static int g_online_rules;  /* online_rules applies (a session, SR_ONLINE_RULES=1, or a recording made with them) */
 static int g_recorded_emerald_start_50 = 1;
 static FILE* g_rec;
@@ -122,7 +127,7 @@ static void rec_open(const char* path, int flags) {
           (settings_test_ring_thresholds() ? 0u : REC_RELEASE_THRESHOLDS) |
           (settings_super_top_speed_revision() >= SUPER_TOP_FIRST_TEST ? REC_SUPER_TOP_FIRST_TEST : 0u) |
           (settings_super_top_speed_revision() >= SUPER_TOP_CURRENT ? REC_SUPER_TOP_CURRENT : 0u) |
-          (g_online_announcer_off ? REC_ONLINE_ANNOUNCER_OFF : 0u) | (g_online_cpus ? REC_ONLINE_CPUS : 0u) |
+          (g_online_announcer_off ? REC_ONLINE_ANNOUNCER_OFF : 0u) | (g_online_cpus ? REC_ONLINE_CPUS : 0u) | (g_online_ring_caps ? 0u : REC_NO_RING_CAPSULES) |
           (netplay_emerald_start_50() ? REC_EMERALD_START_50 : 0u));
     float k = settings_game_k();  /* the game's camera aspect (an online session's: the room's) */
     uint32_t kb;
@@ -163,6 +168,7 @@ static int rep_open(const char* path) {
     g_recorded_emerald_start_50 = (super_flags & REC_EMERALD_START_50) != 0;
     g_online_announcer_off = (super_flags & REC_ONLINE_ANNOUNCER_OFF) != 0;
     g_online_cpus = (super_flags & REC_ONLINE_CPUS) != 0;  /* older recordings: no CPU racers online */
+    g_online_ring_caps = (super_flags & REC_NO_RING_CAPSULES) == 0;  /* older recordings: capsules on */
     settings_fix_super_classic(!(super_flags & REC_BALANCED_SUPER));  /* oldest recordings used Limit Break */
     settings_fix_legacy_super_balance((super_flags & REC_BALANCED_SUPER) && !(super_flags & REC_SUPER_RING_BUFF));
     settings_fix_legacy_gear_levels(!(super_flags & REC_ROSTER_LEVEL_BUFF));
@@ -221,11 +227,11 @@ static const char* peer_name(void) {
 enum { M_HELLO = 1, M_WELCOME = 2, M_REJECT = 3, M_INPUT = 4, M_BYE = 5,
        M_PING = 6, M_PONG = 7,   /* 6-7: connection indicator only (older builds ignore unknown types) */
        M_VOTE = 8, M_VOTES = 9 }; /* 8-9: stage voting, presentation only (never in guest memory) */
-#define PROTO 6  /* the host sends a complete set of player inputs per frame */
+#define PROTO 7  /* inputs travel per player: each player's frames are sent as soon as they are known */
 static sock_t g_sock = SOCK_BAD;
 typedef struct {
     struct sockaddr_in addr;
-    uint32_t recv_upto, ack;
+    uint32_t ack[MAXP];  /* per player slot: frames of that player this peer has told us it holds */
     uint32_t sums[RING], sum_frames[RING], compared[RING];
     uint64_t last_recv_ns;
     int hello;
@@ -239,6 +245,8 @@ static int g_is_host;
 static int g_inet;  /* internet session: the socket came from the lobby (inet.c owns closing it) */
 static uint8_t g_in[MAXP][RING][8];
 static uint32_t g_in_f[MAXP][RING];   /* which frame each slot holds (0: none) */
+static uint32_t g_have[MAXP];         /* other players' inputs held without a gap up to this frame (own: g_local_upto) */
+static int g_fwd_pending;             /* host: a guest's new inputs still have to be passed on to the others */
 static uint32_t g_local_upto;         /* our own inputs are decided up to this frame */
 static uint32_t g_sum_upto;           /* our checksums are known up to this frame */
 static uint32_t g_sum_mine[RING], g_sum_mine_f[RING];
@@ -248,8 +256,10 @@ static uint32_t g_sum_mine[RING], g_sum_mine_f[RING];
  * told about it logs which pages differ, and both log their own pages. */
 #define NPAGES 256
 static uint32_t g_page_next[NPAGES], g_pages[RING][NPAGES];
+const uint8_t* ram_block_view(uint32_t blk);
+void ram_hash_keep_clear(void);
 static void page_hashes(uint32_t blk, uint32_t* out) {
-    const uint64_t* q = (const uint64_t*)(mem_phys(0) + ((size_t)blk << 20));
+    const uint64_t* q = (const uint64_t*)ram_block_view(blk);
     for (int pg = 0; pg < NPAGES; pg++, q += 4096 / 8) {
         uint64_t h = 0xCBF29CE484222325ull;
         for (int i = 0; i < 4096 / 8; i++) h = (h ^ q[i]) * 0x100000001B3ull;
@@ -312,7 +322,7 @@ static void conn_update(uint64_t now) {
         int rtt = worst / 1000;
         /* time an input has before it is needed, minus the round trip through the host (input_ready: the host
          * answers only once every guest's input is in): under 0 the game must wait */
-        int margin_ms = g_delay * 1000 / 60 - rtt;
+        int margin_ms = g_delay * 1000 / 60 - (g_players > 2 ? rtt : rtt / 2);  /* 2 players: one leg (PROTO 7) */
         if (worst == 1 << 30 || margin_ms < 0 || wait_pct >= 20 || rtt > 250) level = 1;
         else if (margin_ms < 17 || wait_pct >= 5 || rtt > 150) level = 2;
         else level = 3;
@@ -437,9 +447,9 @@ static int live_guests(void) {
 static int drop_seat(int p, const char* why) {  /* host only; 0: the last guest, the caller ends the session */
     if (!g_is_host || p < 1 || p >= g_players || g_gone[p] || live_guests() < 2) return 0;
     g_gone[p] = 1;
-    g_gone_filled[p] = g_sent_upto;  /* frames up to here were sent with their real inputs; later ones were not */
+    g_gone_filled[p] = g_have[p];  /* the host passes on every real input it holds; later frames are neutral */
     rt_log("[net] player %d %s at frame %u: the race goes on without them (neutral from frame %u)",
-           p + 1, why, g_frame, g_sent_upto + 1);
+           p + 1, why, g_frame, g_have[p] + 1);
     return 1;
 }
 static void gone_fill(void) {
@@ -451,16 +461,18 @@ static void gone_fill(void) {
             n.buttons |= PAD_SEAT_LEFT;
             pack(&n, g_in[p][f % RING]);
             g_in_f[p][f % RING] = f;
+            g_fwd_pending = 1;
         }
+        g_have[p] = g_gone_filled[p];
     }
 }
+static uint32_t have_of(int slot) { return slot == g_me ? g_local_upto : g_have[slot]; }
 
 static uint32_t input_ready(void) {
-    if (!g_is_host) return g_peers[0].recv_upto;
-    gone_fill();
+    if (g_is_host) gone_fill();
     uint32_t ready = g_local_upto;
-    for (int p = 1; p < g_players; p++)
-        if (!g_gone[p] && g_peers[p].recv_upto < ready) ready = g_peers[p].recv_upto;
+    for (int p = 0; p < g_players; p++)
+        if (p != g_me && g_have[p] < ready) ready = g_have[p];
     return ready;
 }
 
@@ -507,24 +519,33 @@ static void sum_check(int p, uint32_t f) {
     net_end(BYE_DESYNC, f, t, b);
 }
 
-static void net_send_input_to(int p, uint32_t upto) {
-    uint8_t m[NET_INPUT_HEADER + NET_MAX_BATCH * MAXP * 8 + NET_SUMS_ROOM];
+/* M_INPUT (PROTO 7): 'S' 'R' M_INPUT sender | sections u8 | checksums u8 | 0 0 | MAXP x u32: frames of each player
+ * the sender holds (acknowledgements) | per section: player u8, first frame u32, count u8, count x 8 bytes |
+ * checksums (frame u32, sum u32). A guest sends its own player; the host sends every player but the receiver's. */
+static void net_send_input_to(int p, uint32_t upto_unused) {
+    (void)upto_unused;
+    uint8_t m[NET_INPUT_HEADER_V7 + MAXP * (NET_SECTION_HEAD + NET_MAX_BATCH * 8) + NET_SUMS_ROOM];
     NetPeer* peer = &g_peers[p];
-    int seats = (g_is_host ? g_players : g_me + 1) - g_me;
+    int slots[MAXP], nsec = 0;
+    for (int s = 0; s < g_players; s++)
+        if (g_is_host ? s != p : s == g_me) slots[nsec++] = s;
     int budget = relay_seat_of(&peer->addr) >= 0 ? RELAY_MAX_PAYLOAD : NET_SAFE_UDP;
-    uint32_t max_frames = netplay_input_batch(seats, budget);
-    uint32_t from = peer->ack + 1;
-    if (from < (uint32_t)g_delay + 1) from = (uint32_t)g_delay + 1;  /* the first D frames are neutral for all */
-    uint32_t n = upto >= from ? upto - from + 1 : 0;
-    if (n > max_frames) n = max_frames;
+    uint32_t max_frames = netplay_input_batch_v7(nsec, budget);
     m[0] = 'S'; m[1] = 'R'; m[2] = M_INPUT; m[3] = (uint8_t)g_me;
-    put32(m + 4, peer->recv_upto);
-    put32(m + 8, from);
-    m[12] = (uint8_t)n;
-    size_t len = 14;
-    for (uint32_t i = 0; i < n; i++)
-        for (int slot = g_me; slot < (g_is_host ? g_players : g_me + 1); slot++, len += 8)
-            memcpy(m + len, g_in[slot][(from + i) % RING], 8);
+    m[4] = (uint8_t)nsec; m[6] = m[7] = 0;
+    for (int s = 0; s < MAXP; s++) put32(m + 8 + s * 4, s < g_players ? have_of(s) : 0);
+    size_t len = NET_INPUT_HEADER_V7;
+    for (int i = 0; i < nsec; i++) {
+        int s = slots[i];
+        uint32_t from = peer->ack[s] + 1;
+        if (from < (uint32_t)g_delay + 1) from = (uint32_t)g_delay + 1;  /* the first D frames are neutral for all */
+        uint32_t upto = have_of(s);
+        uint32_t n = upto >= from ? upto - from + 1 : 0;
+        if (n > max_frames) n = max_frames;
+        m[len] = (uint8_t)s; put32(m + len + 1, from); m[len + 5] = (uint8_t)n;
+        len += NET_SECTION_HEAD;
+        for (uint32_t k = 0; k < n; k++, len += 8) memcpy(m + len, g_in[s][(from + k) % RING], 8);
+    }
     int ns = 0;
     for (uint32_t f = g_sum_upto >= 8 ? g_sum_upto - 7 : 1; f <= g_sum_upto; f++) {  /* our last 8 checksums */
         int s = (int)(f % RING);
@@ -532,7 +553,7 @@ static void net_send_input_to(int p, uint32_t upto) {
         put32(m + len, f); put32(m + len + 4, g_sum_mine[s]);
         len += 8; ns++;
     }
-    m[13] = (uint8_t)ns;
+    m[5] = (uint8_t)ns;
     send_peer(p, m, (int)len);
 }
 
@@ -540,6 +561,7 @@ static void net_send_input(void) {
     uint32_t upto = g_is_host ? input_ready() : g_local_upto;
     for (int p = g_is_host; p < (g_is_host ? g_players : 1); p++) if (!g_gone[p]) net_send_input_to(p, upto);
     g_sent_upto = upto;
+    g_fwd_pending = 0;
     g_last_send_ns = platform_now_ns();
 }
 
@@ -549,7 +571,8 @@ static void net_send_welcome(int p) {
     uint8_t m[80] = {'S', 'R', M_WELCOME, (uint8_t)p, (uint8_t)g_delay, (uint8_t)g_players,
                      (uint8_t)((settings_ring_cap() == 999) | (settings_boost_hold() ? 2 : 0) |
                                (settings_ring_replenish() ? 4 : 0) | (settings_super_flight() ? 8 : 0) |
-                               (settings_super_classic() ? 16 : 0) | (g_online_cpus ? 32 : 0)), 0};
+                               (settings_super_classic() ? 16 : 0) | (g_online_cpus ? 32 : 0) |
+                               (g_online_ring_caps ? 0 : 64)), 0};
     float k = settings_game_k();
     uint32_t kb;
     memcpy(&kb, &k, 4);
@@ -617,10 +640,15 @@ static void vote_tally(void) {  /* host: most votes wins; a tie is drawn among t
 /* this machine's controller during the vote: it moves this player's own choice and the game hears nothing from it
  * (the host's presses are generated below), except the host's B (leaves Track Select; the vote starts again) */
 static void vote_frame(GcPad* local) {
-    int screen = menu_screen(NULL);
+    uint32_t work = 0;
+    int screen = menu_screen(&work);
     static int off = -1;  /* SR_NOVOTE=1: no vote, the host's controller drives Track Select (scripted tests) */
     if (off < 0) off = getenv("SR_NOVOTE") && atoi(getenv("SR_NOVOTE"));
-    int on = !off && screen == SCREEN_TRACK_SELECT && g_reached_tracks && !g_net_ended;
+    /* only in Free Race (user, 2026-12-11): the menu work's +0x0E is the race kind picked on the way here (0 Free
+     * Race, 1 Time Attack, 2 World Grand Prix, 3 Tag Mode, 4 Survival; PC menu routes 2026-12-11). Tag and Survival
+     * have their own Track Select, where the host's controller picks as before. */
+    int free_race = work >= 0x80000000u && work < 0x81C00000u && ld8(work + 0x0E) == 0;
+    int on = !off && screen == SCREEN_TRACK_SELECT && free_race && g_reached_tracks && !g_net_ended;
     if (on && !g_vote_on) { vote_reset(); rt_log("[vote] Track Select: voting opens (%d s)", VOTE_FRAMES / 60); }
     g_vote_on = on;
     if (!on) { g_vote_prev = local->buttons; return; }
@@ -752,24 +780,38 @@ static void net_handle(const uint8_t* m, int len, const struct sockaddr_in* from
         }
         break;
     case M_INPUT: {
-        if (len < 14 || m[3] != p) return;
-        uint32_t ack = get32(m + 4), f0 = get32(m + 8), n = m[12], ns = m[13];
-        uint32_t stride = (g_is_host ? 1 : (uint32_t)g_players) * 8;
-        if (len != (int)(14 + n * stride + ns * 8)) return;
-        peer->last_recv_ns = platform_now_ns();
-        if (ack > peer->ack && ack <= (g_is_host ? input_ready() : g_local_upto)) peer->ack = ack;
-        for (uint32_t i = 0; i < n; i++) {
-            uint32_t f = f0 + i;
-            if (f <= peer->recv_upto || f > peer->recv_upto + RING / 2) continue;
-            const uint8_t* data = m + 14 + i * stride;
-            for (int slot = p; slot < (g_is_host ? p + 1 : g_players); slot++, data += 8) {
-                if (slot == g_me) continue;
-                memcpy(g_in[slot][f % RING], data, 8);
-                g_in_f[slot][f % RING] = f;
-            }
+        if (len < NET_INPUT_HEADER_V7 || m[3] != p) return;
+        uint32_t nsec = m[4], ns = m[5];
+        size_t pos = NET_INPUT_HEADER_V7;  /* check the whole layout before using any of it */
+        for (uint32_t i = 0; i < nsec; i++) {
+            if (pos + NET_SECTION_HEAD > (size_t)len) return;
+            pos += NET_SECTION_HEAD + (size_t)m[pos + 5] * 8;
         }
-        while (g_in_f[p][(peer->recv_upto + 1) % RING] == peer->recv_upto + 1) peer->recv_upto++;
-        const uint8_t* q = m + 14 + n * stride;
+        if (pos + ns * 8 != (size_t)len) return;
+        peer->last_recv_ns = platform_now_ns();
+        for (int s = 0; s < g_players && s < MAXP; s++) {
+            uint32_t ack = get32(m + 8 + s * 4);
+            if (ack > peer->ack[s] && ack <= have_of(s)) peer->ack[s] = ack;
+        }
+        pos = NET_INPUT_HEADER_V7;
+        for (uint32_t i = 0; i < nsec; i++) {
+            int s = m[pos];
+            uint32_t f0 = get32(m + pos + 1), n = m[pos + 5];
+            const uint8_t* data = m + pos + NET_SECTION_HEAD;
+            pos += NET_SECTION_HEAD + n * 8;
+            /* a guest brings only its own player; only the host passes on the others */
+            if (s >= g_players || s == g_me || (g_is_host ? s != p : p != 0)) continue;
+            for (uint32_t k = 0; k < n; k++, data += 8) {
+                uint32_t f = f0 + k;
+                if (f <= g_have[s] || f > g_have[s] + RING / 2) continue;
+                memcpy(g_in[s][f % RING], data, 8);
+                g_in_f[s][f % RING] = f;
+            }
+            uint32_t was = g_have[s];
+            while (g_in_f[s][(g_have[s] + 1) % RING] == g_have[s] + 1) g_have[s]++;
+            if (g_is_host && g_have[s] > was) g_fwd_pending = 1;
+        }
+        const uint8_t* q = m + pos;
         for (uint32_t i = 0; i < ns; i++, q += 8) {
             uint32_t f = get32(q);
             if (!f || f + RING / 2 < g_frame || f > g_frame + RING / 2) continue;
@@ -843,7 +885,8 @@ static void net_frame(GcPad* pads) {
         if (g_inet) relay_direct_pump();  /* a direct link that went quiet must fall back to the server here too */
         vi_det_keepalive();  /* the game is held on purpose: no backstops */
         uint64_t now = platform_now_ns();
-        if (now - g_last_send_ns > 15000000ull) net_send_input();  /* resend (UDP loses packets) */
+        if (now - g_last_send_ns > 15000000ull || (g_fwd_pending && live_guests() >= 2))
+            net_send_input();  /* resend (UDP loses packets); host: pass a guest's inputs on at once */
         if (!waited && now - t0 > 1000000000ull) {
             waited = 1;
             rt_log("[net] frame %u: waiting for the other player", f);
@@ -863,7 +906,7 @@ static void net_frame(GcPad* pads) {
                         "Connection lost: a player stopped answering.\nThe online session has ended.");
     }
     net_poll(0);
-    if (g_is_host && !g_net_ended && input_ready() > g_sent_upto) net_send_input();
+    if (g_is_host && !g_net_ended && g_fwd_pending && live_guests() >= 2) net_send_input();
     {   /* connection indicator: did this frame wait (over 3 ms) for another machine? */
         g_waited_ring[g_waited_i] = platform_now_ns() - t0 > 8000000ull;  /* over half a frame: a shorter wait costs no frame */
         g_waited_i = (g_waited_i + 1) % 120;
@@ -1107,6 +1150,7 @@ static int net_connect(const char* spec) {
                 settings_fix_super_flight(m[6] & 8 ? 1 : 0);    /* and Super Sonic flight */
                 settings_fix_super_classic(m[6] & 16 ? 1 : 0);  /* and Classic Super Sonic */
                 g_online_cpus = m[6] & 32 ? 1 : 0;              /* and CPU racers */
+                g_online_ring_caps = m[6] & 64 ? 0 : 1;         /* and the 100-ring capsules */
                 break;
             }
         }
@@ -1120,9 +1164,12 @@ static int net_connect(const char* spec) {
     g_net = 1;
     uint64_t now = platform_now_ns();
     for (int p = g_is_host; p < (g_is_host ? g_players : 1); p++) {
-        g_peers[p].recv_upto = g_peers[p].ack = (uint32_t)g_delay;
+        for (int s = 0; s < MAXP; s++) g_peers[p].ack[s] = (uint32_t)g_delay;
         g_peers[p].last_recv_ns = now;
     }
+    memset(g_in_f, 0, sizeof g_in_f);
+    for (int s = 0; s < MAXP; s++) g_have[s] = (uint32_t)g_delay;
+    g_fwd_pending = 0;
     rt_atexit(net_bye_at_exit);
     static int ka_started;
     if (!ka_started) { ka_started = 1; g_ka_game_ns = now; rt_thread_start(ka_thread, NULL); }
@@ -1143,6 +1190,8 @@ void netplay_init(void) {  /* main(), before the devices: the modes decide SR_DE
          * SR_ONLINE_CPUS=0|1 overrides the setting (tests). */
         const char* oc = getenv("SR_ONLINE_CPUS");
         g_online_cpus = oc ? atoi(oc) != 0 : g_settings.online_cpus != 0;
+        const char* rc = getenv("SR_ONLINE_RING_CAPSULES");  /* 0|1, tests */
+        g_online_ring_caps = rc ? atoi(rc) != 0 : g_settings.online_ring_capsules != 0;
     }
     if (!rec && !rep && !net && !g_online_save) return;
     if (rep && net) rt_fatal("SR_REPLAY and SR_NET cannot be used together");
@@ -1172,7 +1221,8 @@ void netplay_connect(void) {  /* main(), after the memory card is loaded, before
     if (g_net) rt_log("[room-rules] P%d cap=%d hold=%d replenish=%d flight=%d super-classic=%d local-auto-spin=%d",
                       g_me+1, settings_ring_cap(), settings_boost_hold(), settings_ring_replenish(),
                       settings_super_flight(), settings_super_classic(), settings_auto_spin());
-    if (g_net) rt_log("[room-rules] CPU racers %s", g_online_cpus ? "on" : "off");
+    if (g_net) rt_log("[room-rules] CPU racers %s, 100-ring capsules %s", g_online_cpus ? "on" : "off",
+                      g_online_ring_caps ? "on" : "off");
     const char* rec = getenv("SR_RECORD");
     if (rec) rec_open(rec, g_net | g_online_save << 1);
 }
@@ -1184,6 +1234,8 @@ int netplay_online_save(void) { return g_online_save; }  /* main(): a fresh card
 int netplay_no_cpus(void) { return g_online_rules; }
 /* the online rules apply and the room races with CPU racers in the empty places */
 int netplay_online_cpus(void) { return g_online_rules && g_online_cpus; }
+/* patches.txt (capsule update): the online rules apply and the room races without the 100-ring capsules */
+int netplay_no_ring_capsules(void) { return g_online_rules && !g_online_ring_caps; }
 int netplay_emerald_start_50(void) { return !g_online_rules && g_recorded_emerald_start_50; }
 /* three or four humans online: every peer runs the solo HUD per seat and shows only its own racer full screen */
 int netplay_solo_count(uint32_t n) { return g_online_rules && (n == 3 || n == 4); }
@@ -1417,6 +1469,7 @@ void netplay_frame_start(void) {
     }
     g_sum_next = ram_block_hash((g_frame + 1) % NBLOCKS);
     if (g_net) page_hashes((g_frame + 1) % NBLOCKS, g_page_next);
+    ram_hash_keep_clear();
 }
 
 /* Online rules (user, 2026-11-14: "similar rules to Mario Kart"), applied to the controllers of the next frame on
@@ -1446,6 +1499,9 @@ static int menu_screen(uint32_t* work) {
     }
     return -1;
 }
+/* the session's frame number: the same on every machine (presentation clocks are not) */
+uint32_t netplay_game_frame(void) { return g_frame; }
+uint32_t netplay_menu_work(void) { uint32_t w = 0; return menu_screen(&w) >= 0 ? w : 0; }
 int game_menu_screen(void) { return menu_screen(NULL); }  /* gx_render.c: Player Entry's models (#35) */
 /* the racer driven by controller port p has crossed the finish line (the game hands it to the CPU: +0xBC = 1) */
 static unsigned finish_mask;

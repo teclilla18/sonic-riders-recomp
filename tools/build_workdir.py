@@ -20,7 +20,8 @@ import subprocess
 import sys
 
 # what configure.py and the build read from the release folder (not docs, the launcher or saves)
-INPUTS = ("configure.py", "VERSION", "SOURCE_COMMIT", "diagnostics/switch2/dependencies.json", "android", "config", "runtime", "setup", "third_party", "tools")
+INPUTS = ("configure.py", "VERSION", "SOURCE_COMMIT", "diagnostics/switch2/dependencies.json", "android", "config", "runtime", "setup", "third_party", "tools",
+          "launcher/logo.png")  # the logo is built into the game too (runtime/src/logo_embed.c)
 SKIP_DIRS = {"__pycache__", ".git"}
 MANIFEST = "synced_files.txt"
 

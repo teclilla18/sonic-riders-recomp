@@ -21,7 +21,8 @@ public final class OnlineRestartActivity extends Activity {
                 Intent game = new Intent(this, SonicRidersActivity.class);
                 String cls = getIntent().getStringExtra("gameClass");
                 if (cls != null) game.setClassName(this, cls);  // standalone installer: its GameActivity
-                game.putExtra("args", "SR_ONLINE=1");
+                String args = getIntent().getStringExtra("args");  // Import save restarts with "" (a normal start)
+                game.putExtra("args", args != null ? args : "SR_ONLINE=1");
                 game.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
                 startActivity(game);
                 finish();

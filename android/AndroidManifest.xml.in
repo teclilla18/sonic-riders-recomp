@@ -35,6 +35,12 @@
             android:excludeFromRecents="true"
             android:screenOrientation="sensorLandscape"
             android:exported="false" />
+        <!-- Import save: a downloaded save into saves/import (SaveImportActivity.java, runtime/src/save_import.c) -->
+        <activity android:name="net.srnative.sonicriders.SaveImportActivity"
+            android:label="Import save"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="false" />
         <!-- Custom Music: add your own songs with the system file picker (MusicActivity.java) -->
         <activity android:name="net.srnative.sonicriders.MusicActivity"
             android:label="Custom Music"

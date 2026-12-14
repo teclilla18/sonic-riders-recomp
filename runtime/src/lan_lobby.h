@@ -6,6 +6,7 @@
 extern "C" {
 #endif
 enum { LAN_IDLE, LAN_HOSTING, LAN_JOINING, LAN_JOINED, LAN_STARTING };
+enum { LAN_DELAY_MAX = 20 }; /* input delay cap in frames (15 until v0.14.1): far-apart players stay at 60 fps */
 enum { LAN_MAX_FOUND = 16, LAN_NAME = 21, LAN_MAX_PLAYERS = 4,
        LAN_ROOM_LIMIT = 4 };  /* rooms admit up to 4 (one picture per player: Milestone 3) */
 typedef struct {

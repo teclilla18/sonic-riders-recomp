@@ -38,6 +38,9 @@
 
 extern "C" {
 extern const char g_build_version[];
+#if defined(__ANDROID__)
+const char* render_vk_paths(void); /* render_vk.c: graphics chip and the drawing paths that are off */
+#endif
 void platform_share_drop_report(const char* path); /* platform_host.c; Switch: none, the path is shown */
 int mods_count(void);
 const char* mods_title(int i);
@@ -374,6 +377,8 @@ bool base_row(const char* id, const char* right, const ImVec4& right_col, const 
     ImGui::PushID(id);
     if (focus) ImGui::SetKeyboardFocusHere();
     bool hit = ImGui::Selectable("##row", false, 0, ImVec2(w, h));
+    const bool selected = ImGui::IsItemFocused() || ImGui::IsItemHovered();
+    const ImGuiID row_id = ImGui::GetItemID();
     ImGui::PopID();
     if (tip) help(tip);
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -386,7 +391,38 @@ bool base_row(const char* id, const char* right, const ImVec4& right_col, const 
         tx = p.x + 36.0f;
     }
     const bool off = ImGui::GetCurrentContext()->CurrentItemFlags & ImGuiItemFlags_Disabled;
-    dl->AddText(ImVec2(tx, ty), ImGui::GetColorU32(off ? ImGuiCol_TextDisabled : ImGuiCol_Text), shown);
+    /* a label longer than the room left of the value: cut with "..." and, while the row is selected, slid slowly
+     * across and back (user, 2026-12-11: the Chaos Emerald row ran into "On") */
+    const float right_w = right && *right ? ImGui::CalcTextSize(right).x + 16.0f : 0.0f;
+    const float room = p.x + w - 12.0f - right_w - tx;
+    const float text_w = ImGui::CalcTextSize(shown).x;
+    const ImU32 text_col = ImGui::GetColorU32(off ? ImGuiCol_TextDisabled : ImGuiCol_Text);
+    if (text_w <= room || room <= 20.0f) {
+        dl->AddText(ImVec2(tx, ty), text_col, shown);
+    } else if (selected) {
+        static ImGuiID slide_id;
+        static double slide_start;
+        const double now = ImGui::GetTime();
+        if (slide_id != row_id) { slide_id = row_id; slide_start = now; }
+        const float over = text_w - room, speed = 40.0f, hold = 1.2f;  /* pixels a second; pause at each end */
+        const float run = over / speed, cycle = 2.0f * (hold + run);
+        float t = fmodf((float)(now - slide_start), cycle), x;
+        if (t < hold) x = 0.0f;
+        else if (t < hold + run) x = (t - hold) * speed;
+        else if (t < 2.0f * hold + run) x = over;
+        else x = over - (t - 2.0f * hold - run) * speed;
+        dl->PushClipRect(ImVec2(tx, p.y), ImVec2(tx + room, p.y + h), true);
+        dl->AddText(ImVec2(tx - x, ty), text_col, shown);
+        dl->PopClipRect();
+    } else {
+        const float dots = ImGui::CalcTextSize("...").x;
+        size_t n = strlen(shown);
+        while (n > 0 && ImGui::CalcTextSize(shown, shown + n).x + dots > room) n--;
+        while (n > 0 && ((unsigned char)shown[n] & 0xC0) == 0x80) n--;  /* not inside a UTF-8 letter */
+        while (n > 0 && shown[n - 1] == ' ') n--;
+        snprintf(shown + n, sizeof shown - n, "...");
+        dl->AddText(ImVec2(tx, ty), text_col, shown);
+    }
     if (right && *right)
         dl->AddText(ImVec2(p.x + w - 12.0f - ImGui::CalcTextSize(right).x, ty), ImGui::GetColorU32(off ? kDim : right_col), right);
     dl->AddLine(ImVec2(p.x, p.y + h + 2.0f), ImVec2(p.x + w, p.y + h + 2.0f), IM_COL32(255, 255, 255, 28));
@@ -469,28 +505,44 @@ void tab_display() {
         g_settings.fov = 100;
         settings_apply();
     }
+    heading("Camera width on the Running Shoes");
+    ImGui::SetNextItemWidth(-90.0f);
+    ImGui::SliderInt("##shoes_fov", &g_settings.shoes_fov, FOV_MIN, FOV_MAX, "%d%%");
+    help("In a race on Sonic's Shoes or Shadow's Shoes the camera uses this width instead. 120% shows the runners best.");
+    if (ImGui::IsItemDeactivatedAfterEdit()) settings_apply();
+    ImGui::SameLine();
+    if (ImGui::Button("Reset##shoes_fov") && g_settings.shoes_fov != 120) {
+        g_settings.shoes_fov = 120;
+        settings_apply();
+    }
 #ifdef PIC_RES_RADIO
     heading("Resolution");
 #ifdef __SWITCH2__
     ImGui::BeginDisabled();
 #endif
-    for (int i = 0; i < RES_MODES; i++) {
-        static const int order[RES_MODES] = {RES_1X, RES_1_25X, RES_1_5X, RES_2X};  /* smallest first */
+#if defined(__ANDROID__)
+    static const int order[] = {RES_0_5X, RES_0_75X, RES_1X, RES_1_25X, RES_1_5X, RES_2X};  /* smallest first */
+#else
+    static const int order[] = {RES_1X, RES_1_25X, RES_1_5X, RES_2X};
+#endif
+    for (int i = 0; i < (int)(sizeof order / sizeof order[0]); i++) {
         const int r = order[i];
         static const char* const names[RES_MODES] = {"1x  (640x528)", "1.5x  (960x792)", "2x  (1280x1056)",
-                                                     "1.25x  (800x660)"};
+                                                     "1.25x  (800x660)", "0.75x  (480x396)", "0.5x  (320x264)"};
 #ifdef __SWITCH__
         static const char* const tips[RES_MODES] = {
             "The GameCube's own resolution: the fastest, best for playing without an overclock.",
             "Sharper; needs more from the graphics chip.",
             "Sharpest; needs an overclocked console in busy races.",
-            "A little sharper than 1x; lighter than 1.5x in busy races."};
+            "A little sharper than 1x; lighter than 1.5x in busy races.", "", ""};
 #else
         static const char* const tips[RES_MODES] = {
             "The GameCube's own resolution: the fastest and easiest on the battery.",
             "Sharper; needs more from the graphics chip.",
             "Sharpest; needs a fast phone in busy races.",
-            "A little sharper than 1x; lighter than 1.5x in busy races."};
+            "A little sharper than 1x; lighter than 1.5x in busy races.",
+            "Softer picture, faster: for phones that cannot hold the speed at 1x.",
+            "The fastest and the softest: for the slowest phones."};
 #endif
         if (radio(names[r], g_settings.resolution == r, tips[r])) {
             g_settings.resolution = r;
@@ -502,6 +554,34 @@ void tab_display() {
     note("Switch 2 Alpha: live resolution changes are disabled. Fresh default: 2x. Close the game, edit resolution in settings.ini (0=1x, 2=2x), then restart. Existing saved choices are retained.");
 #endif
     note("Higher resolutions make the picture sharper but can lower the frame rate in races.");
+#if defined(__ANDROID__)
+    {   /* render_vk.c safe_setup: the drawing paths some graphics drivers cannot take (#42, #56, #57) */
+        heading("Drawing speed");
+        static const char* const modes[3] = {"Automatic", "Safe (slowest)", "Choose by hand"};
+        static const char* const mode_tips[3] = {
+            "The game uses the fast ways to draw and checks by itself that this phone's graphics chip is fine with them.",
+            "Everything fast is off. Use it if the game closes by itself in races.",
+            "For testing: pick each fast way yourself. If the game closes, it goes back to Safe."};
+        for (int m = 0; m < 3; m++)
+            if (radio(modes[m], g_settings.vk_mode == m, mode_tips[m])) {
+                g_settings.vk_mode = m;
+                settings_apply();
+            }
+        if (g_settings.vk_mode == 2) {
+            static const char* const names[5] = {"Two-colour blending", "Quick texture switching", "Fast shaders (biggest gain)",
+                                                 "Saved shader file", "Shader warm-up at start"};
+            for (int b = 2; b != 5; b = b == 4 ? 1 : b == 1 ? 0 : b == 0 ? 5 : b + 1) {
+                int on = !(g_settings.vk_off & (1 << b));
+                if (check(names[b], &on)) {
+                    g_settings.vk_off = on ? g_settings.vk_off & ~(1 << b) : g_settings.vk_off | (1 << b);
+                    settings_apply();
+                }
+            }
+        }
+        note("Changes here start working the next time you open the game.");
+        note(render_vk_paths());
+    }
+#endif
 #endif
 #ifdef PIC_SCALE_SLIDER
     heading("Resolution");
@@ -761,13 +841,27 @@ void tab_gameplay() {
         ImGui::EndDisabled();
         return;
     }
+    heading("Super Sonic and Super Shadow");
+    if (check("Unlock the Chaos Emerald (Super Sonic, Super Shadow)", &g_settings.chaos_emerald,
+              "On: the Chaos Emerald is in the gear list at once (no Shop). Pick it for Sonic to ride as Super Sonic, "
+              "or for Shadow to ride as Super Shadow. Off: earn it in the game as usual. Nothing else is unlocked."))
+        settings_apply();
     heading("Rules");
     if (check("Riders Rebuilt rules", &g_settings.ring_cap_999,
-              "On: up to 999 rings, gear levels 4 and 5 (at 140 and 200 rings), a hit takes 100 rings instead of all, "
-              "dash panels and Speed Shoes add speed, and a jump charge keeps your speed for 0.45 seconds. "
-              "Off: the original game's rules."))
+              "On: the new rules. A hit takes 100 rings instead of all, dash panels and Speed Shoes add speed, a jump "
+              "charge keeps your speed for 0.45 seconds, and the options below. Off: the original game's rules."))
         settings_apply();
     ImGui::BeginDisabled(!g_settings.ring_cap_999);
+    if (check("Hold up to 999 rings", &g_settings.rings_999,
+              "On: a racer holds up to 999 rings. Off: 100 at most, like the original games; the other Riders "
+              "Rebuilt rules stay. Online, rooms always use 999."))
+        settings_apply();
+    ImGui::BeginDisabled(!g_settings.rings_999);
+    if (check("Gear levels 4 and 5", &g_settings.levels_45,
+              "On: Lv. 4 at 140 rings and Lv. 5 at 200 rings, faster than Lv. 3. Off: Lv. 3 is the highest, like "
+              "the original games. Needs 999 rings. Online, rooms always have them."))
+        settings_apply();
+    ImGui::EndDisabled();
     if (check("Hold to boost", &g_settings.boost_hold,
               "Keep B (or X) held after boosting and the boost goes on, taking air, until you let go or run out. "
               "A quick tap is still the normal boost. Online, the host's choice is used."))
@@ -777,13 +871,17 @@ void tab_gameplay() {
               "Only your own racers, never the CPUs."))
         settings_apply();
     ImGui::EndDisabled();
-    if (!g_settings.ring_cap_999) note("Hold to boost and Auto spin need the Riders Rebuilt rules.");
+    if (!g_settings.ring_cap_999) note("The four options above need the Riders Rebuilt rules.");
+    if (check("Keep gear level", &g_settings.keep_level,
+              "On: a gear level you reached stays for the rest of the race, even after you lose rings. Off: you "
+              "drop a level when your rings fall under it. Offline races only."))
+        settings_apply();
+    if (check("Prize rings", &g_settings.prize_rings,
+              "After a race you get rings for the Shop by your place: 1st 200, 2nd 140, 3rd 100, 4th 60, 5th to "
+              "8th 20. Not in Time Attack. Offline only."))
+        settings_apply();
 
     heading("Chaos Emerald (Super Sonic, Super Shadow)");
-    if (check("Chaos Emerald in the Shop for 0 rings", &g_settings.chaos_emerald,
-              "Shows the Chaos Emerald gear in the Shop for 0 rings. Buy it once, then pick it for Sonic, or for "
-              "Shadow. Nothing else is unlocked."))
-        settings_apply();
     ImGui::BeginDisabled(!g_settings.ring_cap_999);
     if (check("Ring Replenish", &g_settings.ring_replenish,
               "With the Chaos Emerald, rings are your air. On: you also gain rings from tricks, rails, smashed "
@@ -1491,6 +1589,7 @@ void lobby_window() {
     if (v->state == LAN_IDLE) {
         /* a room rule in plain sight: the host's choice applies to everyone in the room */
         if (check("CPU racers", &g_settings.online_cpus, "On: computer racers fill the empty places, so every race has 8 racers. Off: only the players race. If you host, this applies to the whole room.")) settings_apply();
+        if (check("100-ring capsules", &g_settings.online_ring_capsules, "On: the gold capsules that give 100 rings are on the course. Off: they are removed (the air capsules stay). If you host, this applies to the whole room.")) settings_apply();
     }
     if (v->state == LAN_IDLE && ImGui::TreeNode("Gameplay settings")) {
         ImGui::TextWrapped("If you host, these rules apply to everyone until the room closes.");
@@ -1618,6 +1717,7 @@ bool g_page_entered;      /* the page was just opened: cursor on its first item,
 void tab_audio();
 void tab_report();
 void tab_music();
+void tab_saves();
 struct Page {
     const char* name;
     const char* about;
@@ -1635,9 +1735,10 @@ const Page kPages[] = {{"Picture", "Screen shape, fullscreen, sharpness, glow an
                        {"Sound", "Volume of music, sound effects and voices", tab_audio},
                        {"Report a problem", "Save a bug report, a screenshot or a frame rate report", tab_report},
                        {"Music", "Your own songs for each stage and menu, and how often they play", tab_music},
-                       {"Leaderboards", "Upload your Time Attack times to the website", tab_leaderboards}};
+                       {"Leaderboards", "Upload your Time Attack times to the website", tab_leaderboards},
+                       {"Saves", "Import a downloaded save, for example a 100% save", tab_saves}};
 constexpr int kNPages = (int)(sizeof kPages / sizeof kPages[0]);
-const int kHomeOrder[] = {0, 8, 10, 1, 2, 3, 5, 6, 11, 9, 7};
+const int kHomeOrder[] = {0, 8, 10, 1, 2, 3, 5, 6, 11, 12, 9, 7};
 constexpr int kNHome = (int)(sizeof kHomeOrder / sizeof kHomeOrder[0]);
 
 /* the buttons of the device in use, for the footer and the start-up tip */
@@ -1757,6 +1858,42 @@ static void song_label(char* out, size_t n, const char* title, float reserve, co
     }
     snprintf(out, n, "%s##%s%d", t.c_str(), id, i);
 }
+extern "C" {
+const char* save_import_result(void);  /* save_import.c: what this start imported from saves/import */
+const char* platform_save_path(void);
+int platform_open_save_import(void);   /* platform_host.c: Android's Import save screen */
+}
+/* Import save (user, 2026-12-11): a downloaded Sonic Riders (USA) save onto this device's memory card */
+void tab_saves() {
+    if (const char* r = save_import_result()) {
+        heading("Imported when the game started");
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextUnformatted(r);
+        ImGui::PopTextWrapPos();
+    }
+    heading("Import a save");
+#if defined(__ANDROID__)
+    if (row("Import save", ">", "Pick a Sonic Riders (USA) save from your phone: a .gci or .gcs file, or a whole memory "
+                                "card (.raw). The game restarts to put it in. Your old memory card is kept as a backup."))
+        platform_open_save_import();
+    note("Only the Sonic Riders save is replaced (game data, and ghost data if the file has it). Online races always "
+         "use their own save.");
+#elif defined(_WIN32)
+    note("Close the game, open the launcher and press Import save on the Play page. It also works for a Switch SD "
+         "card in this PC. Your old memory card is kept as a backup.");
+#else
+    char dir[1024], text[1400];
+    snprintf(dir, sizeof dir, "%s", platform_save_path());
+    char* cut = strrchr(dir, '/');
+    if (cut) *cut = 0; else snprintf(dir, sizeof dir, "saves");
+    snprintf(text, sizeof text,
+             "Copy the save file (.gci, .gcs or a memory card .raw, Sonic Riders USA) into\n%s/import/\nand start the "
+             "game again: it goes onto the memory card. Your old card is kept as a backup. A PC can do it for a Switch "
+             "SD card: the launcher's Import save button.", dir);
+    note(text);
+#endif
+}
+
 void tab_music() {
     const int ncat = music_cat_count();
     int with_songs = 0;
@@ -1890,6 +2027,61 @@ void page_home() {
 #endif
 }
 
+/* The handmade logo (logo_embed.c) decoded once and scaled down with an area filter to the asked width (tip screen, menu panel title)
+ * (the overlay rasterizer samples the nearest texel). NULL when it cannot be read: the text title is drawn instead. */
+extern "C" const unsigned char* sr_logo_png(size_t* size);
+extern "C" unsigned char* stbi_load_from_memory(const unsigned char* buffer, int len, int* x, int* y, int* comp, int req_comp);
+extern "C" void stbi_image_free(void* retval_from_stbi_load);
+static ImTextureData* logo_texture(int tw) {
+    static ImTextureData* cache[2];
+    static int cache_w[2], failed;
+    for (int i = 0; i < 2; i++)
+        if (cache[i] && cache_w[i] == tw) return cache[i];
+    if (failed) return nullptr;
+    size_t n = 0;
+    const unsigned char* png = sr_logo_png(&n);
+    int w = 0, h = 0, comp = 0;
+    unsigned char* src = n ? stbi_load_from_memory(png, (int)n, &w, &h, &comp, 4) : nullptr;
+    if (!src || w <= 0 || h <= 0) {
+        rt_log("[menu] Riders Rebuilt logo not readable (%zu bytes): text title instead", n);
+        if (src) stbi_image_free(src);
+        failed = 1;
+        return nullptr;
+    }
+    const int th = (int)((double)h * tw / w + 0.5);
+    const int slot = cache[0] ? 1 : 0;
+    if (cache[slot]) return cache[slot];  /* two sizes only */
+    ImTextureData* tex = IM_NEW(ImTextureData)();
+    tex->Create(ImTextureFormat_RGBA32, tw, th);
+    unsigned char* dst = (unsigned char*)tex->Pixels;
+    for (int y = 0; y < th; y++) {
+        const int y0 = y * h / th, y1 = (y + 1) * h / th > y0 ? (y + 1) * h / th : y0 + 1;
+        for (int x = 0; x < tw; x++) {
+            const int x0 = x * w / tw, x1 = (x + 1) * w / tw > x0 ? (x + 1) * w / tw : x0 + 1;
+            double r = 0, g = 0, b = 0, a = 0;  /* premultiplied while averaging: no dark fringes */
+            for (int sy = y0; sy < y1; sy++)
+                for (int sx = x0; sx < x1; sx++) {
+                    const unsigned char* p = src + ((size_t)sy * w + sx) * 4;
+                    const double pa = p[3];
+                    r += p[0] * pa; g += p[1] * pa; b += p[2] * pa; a += pa;
+                }
+            unsigned char* d = dst + ((size_t)y * tw + x) * 4;
+            const double cnt = (double)(x1 - x0) * (y1 - y0);
+            d[0] = a > 0 ? (unsigned char)(r / a + 0.5) : 0;
+            d[1] = a > 0 ? (unsigned char)(g / a + 0.5) : 0;
+            d[2] = a > 0 ? (unsigned char)(b / a + 0.5) : 0;
+            d[3] = (unsigned char)(a / cnt + 0.5);
+        }
+    }
+    stbi_image_free(src);
+    tex->SetTexID((ImTextureID)(uintptr_t)tex);
+    tex->SetStatus(ImTextureStatus_OK);
+    rt_log("[menu] Riders Rebuilt logo %dx%d shown as %dx%d", w, h, tw, th);
+    cache[slot] = tex;
+    cache_w[slot] = tw;
+    return tex;
+}
+
 void settings_window() {
     ImGuiStyle& st = ImGui::GetStyle();
     /* the cursor's outline runs through the rainbow like Ultrahand's (12 steps a second: the picture is drawn in
@@ -1935,11 +2127,18 @@ void settings_window() {
         /* ---- title, version, clock ---- */
         {
             const ImVec2 p = ImGui::GetCursorScreenPos();
-            ImGui::SetWindowFontScale(1.75f);
-            ImGui::TextUnformatted("Riders");
-            ImGui::SameLine(0, 7);
-            ImGui::TextColored(kAccent, "Rebuilt");
-            const float title_h = ImGui::GetTextLineHeight();
+            float title_h;
+            if (ImTextureData* logo = logo_texture(150)) {  /* the handmade logo as the title */
+                const ImVec2 sz((float)logo->Width, (float)logo->Height);
+                ImGui::Image(ImTextureRef((ImTextureID)(uintptr_t)logo), sz);
+                title_h = sz.y;
+            } else {
+                ImGui::SetWindowFontScale(1.75f);
+                ImGui::TextUnformatted("Riders");
+                ImGui::SameLine(0, 7);
+                ImGui::TextColored(kAccent, "Rebuilt");
+                title_h = ImGui::GetTextLineHeight();
+            }
             ImGui::SetWindowFontScale(0.80f);
             ImGui::PushStyleColor(ImGuiCol_Text, kNote);
             ImGui::TextUnformatted(g_build_version);
@@ -2100,13 +2299,19 @@ void tip_window() {
             ImGui::TextColored(col, "%s", text);
             ImGui::SetWindowFontScale(1.0f);
         };
-        ImGui::SetWindowFontScale(2.6f);
-        const float w1 = ImGui::CalcTextSize("Riders").x, w2 = ImGui::CalcTextSize("Rebuilt").x;
-        ImGui::SetCursorPos(ImVec2((OVERLAY_W - w1 - w2 - 10.0f) * 0.5f, 250.0f));
-        ImGui::TextUnformatted("Riders");
-        ImGui::SameLine(0, 10);
-        ImGui::TextColored(kAccent, "Rebuilt");
-        ImGui::SetWindowFontScale(1.0f);
+        if (ImTextureData* logo = logo_texture(500)) {  /* the handmade logo, drawn at its prepared size */
+            const float x = (OVERLAY_W - (float)logo->Width) * 0.5f, y = 330.0f - (float)logo->Height;
+            ImGui::GetWindowDrawList()->AddImage(ImTextureRef((ImTextureID)(uintptr_t)logo), ImVec2(x, y),
+                                                 ImVec2(x + (float)logo->Width, y + (float)logo->Height));
+        } else {
+            ImGui::SetWindowFontScale(2.6f);
+            const float w1 = ImGui::CalcTextSize("Riders").x, w2 = ImGui::CalcTextSize("Rebuilt").x;
+            ImGui::SetCursorPos(ImVec2((OVERLAY_W - w1 - w2 - 10.0f) * 0.5f, 250.0f));
+            ImGui::TextUnformatted("Riders");
+            ImGui::SameLine(0, 10);
+            ImGui::TextColored(kAccent, "Rebuilt");
+            ImGui::SetWindowFontScale(1.0f);
+        }
         centred("Tip", 360.0f, 1.0f, kAccent);
         centred(BTN_MENU " to open the Riders Rebuilt menu.", 390.0f, 1.25f, ImVec4(1, 1, 1, 1));
         centred("Volume, display, controls and more are in there, at any time.", 432.0f, 1.0f, kNote);

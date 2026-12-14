@@ -41,6 +41,7 @@
 
 #include "../runtime/src/update_core.h"  /* newest release on GitHub (WinHTTP) */
 #include "lobby.h"                        /* the Online page (UDP, its own thread) */
+#include "../runtime/src/save_import.h"   /* Import save (the Play page) */
 #include "imgui.h"
 #include "imgui_internal.h"  /* gradients on rounded shapes (the Custom Music page) */
 #include "imgui_impl_dx11.h"
@@ -878,6 +879,7 @@ struct InstallerChoices {
     std::wstring keys;
     bool phone_install = true;           /* Android: install on the connected phone */
     bool license = false;                /* Android SDK License accepted */
+    std::vector<std::wstring> mods_off;  /* Switch: mods / texture packs (folder names) kept off the SD card */
 } g_ic;
 
 void find_sd_cards() {
@@ -892,6 +894,7 @@ void find_sd_cards() {
             g_ic.sd_found.push_back(root);
     }
     if (g_ic.sd.empty() && !g_ic.sd_found.empty()) g_ic.sd = g_ic.sd_found[0];
+    if (getenv("SR_LAUNCHER_SHOT") && getenv("SR_INSTALLER_SD")) g_ic.sd = widen(getenv("SR_INSTALLER_SD"));  /* UI pictures */
     /* where Lockpick_RCM users keep the keys (the setup looks there too) */
     wchar_t prof[MAX_PATH];
     if (g_ic.keys.empty() && GetEnvironmentVariableW(L"USERPROFILE", prof, MAX_PATH) &&
@@ -956,6 +959,9 @@ void save_install_choices() {
     std::string s = "disc=" + narrow(g_disc_choice) + "\nsd=" + narrow(g_ic.sd) + "\ncopy_iso=" + (g_ic.copy_iso ? "1" : "0") +
                     "\nown_icon=" + (g_ic.own_icon ? "1" : "0") + "\nicon=" + narrow(g_ic.icon) +
                     "\nphone_install=" + (g_ic.phone_install ? "1" : "0") + "\nlicense=" + (g_ic.license ? "1" : "0") + "\n";
+    std::string off;
+    for (const std::wstring& m : g_ic.mods_off) off += (off.empty() ? "" : "|") + narrow(m);
+    s += "mods_off=" + off + "\n";
     CreateDirectoryW(path(L"build").c_str(), nullptr);
     CreateDirectoryW(path(L"build\\launcher").c_str(), nullptr);
     write_text(path(L"build\\launcher\\last_install.txt"), s);
@@ -976,8 +982,137 @@ void load_install_choices() {
         else if (k == "icon" && !v.empty() && exists(widen(v))) g_ic.icon = widen(v);
         else if (k == "phone_install") g_ic.phone_install = v == "1";
         else if (k == "license") g_ic.license = v == "1";
+        else if (k == "mods_off") {
+            g_ic.mods_off.clear();
+            size_t a = 0;
+            while (a <= v.size()) {
+                size_t b = v.find('|', a);
+                if (b == std::string::npos) b = v.size();
+                if (b > a) g_ic.mods_off.push_back(widen(v.substr(a, b - a)));
+                a = b + 1;
+            }
+        }
     }
     if (g_ic.own_icon && g_ic.icon.empty()) g_ic.own_icon = false;
+}
+
+/* ---------------------------------------------------------------- Mods on the SD card (user, 2026-12-11)
+ * The Switch installer lists the mods and texture packs the SD card would hold after the install: the ones in this
+ * PC's mods\ folder (the setup copies them) and the ones already in /switch/sonicriders(-switch2)/mods/ on the card.
+ * An unticked one is taken off the card and not copied (setup.ps1 -SkipMods), so a big texture pack no longer makes
+ * every update long. This PC keeps its own copy: ticking it again puts it back with the next install. Remembered
+ * in last_install.txt, so an update keeps the choice. */
+extern std::atomic<int> g_tp_state;  /* Add texture pack: 2 = a pack was just added */
+struct SdMod { std::wstring name; bool on_pc = false, on_sd = false, sized = false; unsigned long long bytes = 0; };
+std::mutex g_sdm_mu;
+std::vector<SdMod> g_sdm;
+std::wstring g_sdm_for;  /* the SD card and mode the list was read for */
+std::atomic<int> g_sdm_gen{0};
+
+std::wstring sd_game_dir() {
+    std::wstring sd = g_ic.sd;
+    if (!sd.empty() && sd.back() != L'\\') sd += L'\\';
+    return sd + L"switch\\" + (g_mode == M_SWITCH2 ? L"sonicriders-switch2" : L"sonicriders");
+}
+void list_subfolders(const std::wstring& dir, std::vector<std::wstring>& out) {
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW((dir + L"\\*").c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return;
+    do {
+        if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && fd.cFileName[0] != L'.') out.push_back(fd.cFileName);
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+}
+unsigned long long folder_bytes(const std::wstring& dir) {
+    unsigned long long n = 0;
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW((dir + L"\\*").c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    do {
+        if (!wcscmp(fd.cFileName, L".") || !wcscmp(fd.cFileName, L"..")) continue;
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+            if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) n += folder_bytes(dir + L"\\" + fd.cFileName);
+        } else n += ((unsigned long long)fd.nFileSizeHigh << 32) | fd.nFileSizeLow;
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+    return n;
+}
+void sd_mods_scan() {
+    std::vector<SdMod> list;
+    auto add = [&](const std::wstring& n, bool pc) {
+        for (SdMod& m : list)
+            if (!_wcsicmp(m.name.c_str(), n.c_str())) { (pc ? m.on_pc : m.on_sd) = true; return; }
+        SdMod m; m.name = n; (pc ? m.on_pc : m.on_sd) = true;
+        list.push_back(m);
+    };
+    std::vector<std::wstring> pc, sd;
+    list_subfolders(path(L"mods"), pc);
+    if (!g_ic.sd.empty()) list_subfolders(sd_game_dir() + L"\\mods", sd);
+    for (const std::wstring& n : pc) add(n, true);
+    for (const std::wstring& n : sd) add(n, false);
+    std::sort(list.begin(), list.end(), [](const SdMod& a, const SdMod& b) { return _wcsicmp(a.name.c_str(), b.name.c_str()) < 0; });
+    int gen = ++g_sdm_gen;
+    {
+        std::lock_guard<std::mutex> lk(g_sdm_mu);
+        g_sdm = list;
+        g_sdm_for = g_ic.sd + L"|" + std::to_wstring(g_mode);
+    }
+    std::wstring pcdir = path(L"mods"), sddir = sd_game_dir() + L"\\mods";
+    std::thread([gen, list, pcdir, sddir]() {  /* sizes: a big pack on a slow card takes a while */
+        for (const SdMod& m : list) {
+            unsigned long long b = folder_bytes((m.on_pc ? pcdir : sddir) + L"\\" + m.name);
+            std::lock_guard<std::mutex> lk(g_sdm_mu);
+            if (gen != g_sdm_gen) return;
+            for (SdMod& x : g_sdm)
+                if (x.name == m.name) { x.bytes = b; x.sized = true; }
+        }
+    }).detach();
+}
+bool sd_mod_off(const std::wstring& n) {
+    for (const std::wstring& m : g_ic.mods_off)
+        if (!_wcsicmp(m.c_str(), n.c_str())) return true;
+    return false;
+}
+void sd_mods_ui() {
+    if (g_ic.sd.empty()) return;
+    std::vector<SdMod> list;
+    {
+        std::lock_guard<std::mutex> lk(g_sdm_mu);
+        if (g_sdm_for != g_ic.sd + L"|" + std::to_wstring(g_mode)) g_sdm_for.clear();
+        list = g_sdm;
+    }
+    static int s_tp_seen = 0;
+    bool rescan = g_sdm_for.empty() || (g_tp_state == 2 && s_tp_seen != 2);  /* new card, or a pack was just added */
+    s_tp_seen = g_tp_state;
+    if (rescan) { sd_mods_scan(); return; }
+    ImGui::Spacing();
+    section("5. MODS AND TEXTURE PACKS ON THE SD CARD");
+    if (getenv("SR_LAUNCHER_SHOT") && getenv("SR_INSTALLER_SD")) ImGui::SetScrollHereY(0.0f);  /* UI pictures */
+    note("Untick a pack you don't want on the Switch: it is taken off the SD card and not copied, so installing and "
+         "updating are quicker. Packs added on this PC stay on this PC: tick one again later to put it back.");
+    if (list.empty()) note("No mods or texture packs yet.");
+    for (size_t i = 0; i < list.size(); i++) {
+        const SdMod& m = list[i];
+        ImGui::PushID((int)i);
+        bool on = !sd_mod_off(m.name);
+        if (ImGui::Checkbox(narrow(m.name).c_str(), &on)) {
+            auto& v = g_ic.mods_off;
+            v.erase(std::remove_if(v.begin(), v.end(), [&](const std::wstring& x) { return !_wcsicmp(x.c_str(), m.name.c_str()); }), v.end());
+            if (!on) v.push_back(m.name);
+            save_install_choices();
+        }
+        char size[48];
+        if (!m.sized) snprintf(size, sizeof size, "size...");
+        else if (m.bytes >= (1ull << 30)) snprintf(size, sizeof size, "%.1f GB", m.bytes / 1073741824.0);
+        else snprintf(size, sizeof size, "%.0f MB", m.bytes / 1048576.0 < 1 ? 1.0 : m.bytes / 1048576.0);
+        const char* where = !m.on_pc ? (on ? "only on the SD card" : "only on the SD card: unticked, it is deleted from the card")
+                          : m.on_sd ? (on ? "on the SD card" : "will be taken off the SD card")
+                                    : (on ? "copied with the next install" : "stays on this PC only");
+        ImGui::SameLine();
+        ImGui::TextColored(on || m.on_pc ? kDim : ImVec4(1.0f, 0.55f, 0.45f, 1), "%s, %s", size, where);
+        ImGui::PopID();
+    }
+    if (ImGui::SmallButton("Read the list again")) sd_mods_scan();
 }
 
 void start_installer() {
@@ -993,7 +1128,12 @@ void start_installer() {
     if (switch_installer()) {
         cmd += g_mode == M_SWITCH2 ? L" -Target switch2 -AcceptAndroidSdkLicense" : L" -Target switch";
         if (g_ic.sd.empty()) cmd += L" -NoSd";
-        else cmd += L" -Sd " + qpath(g_ic.sd) + L" -CopyIso " + (g_ic.copy_iso ? L"yes" : L"no");
+        else {
+            cmd += L" -Sd " + qpath(g_ic.sd) + L" -CopyIso " + (g_ic.copy_iso ? L"yes" : L"no");
+            std::wstring off;
+            for (const std::wstring& m : g_ic.mods_off) off += (off.empty() ? L"" : L"|") + m;
+            if (!off.empty()) cmd += L" -SkipMods \"" + off + L"\"";
+        }
         if (g_mode == M_SWITCH && g_ic.home_icon) cmd += L" -HomeIcon yes -Keys " + qpath(g_ic.keys);
         else cmd += L" -HomeIcon no";
     } else {
@@ -1178,6 +1318,7 @@ void installer_next_steps() {
 }
 
 void texpack_ui(bool switch_installer);
+void import_save_section();  /* Import save, below: also on the Switch installer */
 void page_installer(float w) {
     // On small windows, put the successful install's instructions before the historical log.
     if (g_install == INST_DONE && installer_layout::columns(w, g_dpi) == 1) {
@@ -1242,6 +1383,8 @@ void page_installer(float w) {
                 ImGui::Checkbox("Copy the disc image too", &g_ic.copy_iso);
                 note("1.4 GB; needed once (skipped if it is already on the card).");
             }
+            ImGui::Spacing();
+            import_save_section();  /* onto the SD card's game (it must be installed there) */
         } else {
             section("2. YOUR PHONE");
             ImGui::TextWrapped("64-bit Android 11 or newer with Vulkan. Turn on USB debugging (Settings > About phone > "
@@ -1312,6 +1455,7 @@ void page_installer(float w) {
             ImGui::Spacing();
             section("4. TEXTURE PACKS (OPTIONAL)");
             texpack_ui(true);
+            sd_mods_ui();
         }
         if (g_install == INST_FAILED) {
             ImGui::Spacing();
@@ -1324,6 +1468,110 @@ void page_installer(float w) {
     ImGui::EndGroup();
     ImGui::EndTable();
     ImGui::PopStyleVar();
+}
+
+/* ---------------------------------------------------------------- Import save (user, 2026-12-11)
+ * A downloaded Sonic Riders (USA) save (.gci, .gcs or a whole memory card .raw, e.g. a 100% save) onto this game's
+ * memory card, or onto a Switch / Switch 2 SD card in this PC. The card work is runtime/src/save_import.c: only the
+ * Sonic Riders files with the same names are replaced, the old card is kept as card_a.before-import-<date>.raw. */
+struct ImportTarget { std::string label, card; };
+Saves g_imp;
+std::vector<ImportTarget> g_imp_targets;
+std::string g_imp_file, g_imp_msg;
+bool g_imp_ok;
+
+std::wstring pick_save_file(HWND owner) {
+    wchar_t file[MAX_PATH * 4] = L"";
+    OPENFILENAMEW ofn = {sizeof ofn};
+    ofn.hwndOwner = owner;
+    ofn.lpstrFilter = L"Sonic Riders save (*.gci;*.gcs;*.raw)\0*.gci;*.gcs;*.raw\0All files (*.*)\0*.*\0";
+    ofn.lpstrFile = file;
+    ofn.nMaxFile = MAX_PATH * 4;
+    ofn.lpstrTitle = L"Select the Sonic Riders (USA) save you downloaded";
+    ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+    return GetOpenFileNameW(&ofn) ? std::wstring(file) : L"";
+}
+
+void import_targets() {
+    g_imp_targets.clear();
+    char card[1100];
+    if (!installer()) {  /* the Switch / Android setup zips' launcher is not a game folder */
+        card_path_of(narrow(g_root).c_str(), card, sizeof card);
+        g_imp_targets.push_back({"This PC", card});
+    }
+    for (wchar_t d = L'D'; d <= L'Z'; d++) {  /* an SD card in the PC: <drive>:\switch\sonicriders(-switch2) */
+        const wchar_t* subs[2] = {L":\\switch\\sonicriders", L":\\switch\\sonicriders-switch2"};
+        for (int k = 0; k < 2; k++) {
+            std::wstring dir = std::wstring(1, d) + subs[k];
+            DWORD a = GetFileAttributesW(dir.c_str());
+            if (a == INVALID_FILE_ATTRIBUTES || !(a & FILE_ATTRIBUTE_DIRECTORY)) continue;
+            card_path_of(narrow(dir).c_str(), card, sizeof card);
+            g_imp_targets.push_back({std::string(k ? "Switch 2 SD card (" : "Switch SD card (") + (char)d + ":)", card});
+        }
+    }
+}
+
+void import_free() {
+    for (int f = 0; f < g_imp.n; f++) free(g_imp.f[f].data);
+    memset(&g_imp, 0, sizeof g_imp);
+}
+
+bool import_load(const std::string& file) {
+    import_free();
+    g_imp_file = file;
+    if (load_save(file.c_str(), &g_imp)) return true;
+    g_imp_msg = save_import_msg;
+    g_imp_ok = false;
+    return false;
+}
+
+void import_now(const ImportTarget& t) {
+    char backup[1200], titles[400];
+    g_imp_ok = import_into(&g_imp, t.card.c_str(), backup, sizeof backup) != 0;
+    if (g_imp_ok) {
+        save_titles(&g_imp, titles, sizeof titles);
+        g_imp_msg = "Done! Put into " + t.label + ":\n" + titles;
+        if (backup[0]) {
+            const char* b = strrchr(backup, '\\');
+            g_imp_msg += std::string("Your old memory card was kept as ") + (b ? b + 1 : backup) + ".";
+        }
+    } else {
+        g_imp_msg = save_import_msg;
+    }
+    g_ready.saves = exists(path(L"saves\\card_a.raw"));
+}
+
+void import_save_section() {
+    section("IMPORT A SAVE");
+    ImGui::TextWrapped("Got a downloaded Sonic Riders (USA) save, for example a 100%% save? Put it on your memory card "
+                       "(.gci, .gcs or a whole memory card .raw). Your old card is kept as a backup.");
+    const bool busy = child_running(g_game) || child_running(g_setup);
+    ImGui::BeginDisabled(busy);
+    if (ImGui::Button("Import save...")) {
+        std::wstring f = pick_save_file(GetActiveWindow());
+        if (!f.empty() && import_load(narrow(f))) {
+            import_targets();
+            if (g_imp_targets.empty()) {
+                g_imp_ok = false;
+                g_imp_msg = "No Switch SD card with Riders Rebuilt found. Put the SD card in this PC and try again.";
+            } else if (g_imp_targets.size() == 1) import_now(g_imp_targets[0]);
+            else ImGui::OpenPopup("Import where");
+        }
+    }
+    ImGui::EndDisabled();
+    if (busy) ImGui::TextColored(kDim, "Close the game first.");
+    if (ImGui::BeginPopup("Import where")) {
+        const char* base = strrchr(g_imp_file.c_str(), '\\');
+        ImGui::Text("Put %s on which memory card?", base ? base + 1 : g_imp_file.c_str());
+        for (size_t i = 0; i < g_imp_targets.size(); i++)
+            if (ImGui::Button((g_imp_targets[i].label + "##imp" + std::to_string(i)).c_str())) {
+                import_now(g_imp_targets[i]);
+                ImGui::CloseCurrentPopup();
+            }
+        if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+    }
+    if (!g_imp_msg.empty()) ImGui::TextColored(g_imp_ok ? kGreen : kRed, "%s", g_imp_msg.c_str());
 }
 
 void page_play(float w) {
@@ -1375,6 +1623,8 @@ void page_play(float w) {
         std::string sum = std::string(kScreens[screen_to_idx(g_set.screen)]) + "  \xC2\xB7  " + kWindow[g_set.fullscreen ? 1 : 0] +
                           "  \xC2\xB7  " + kFramerates[fps_to_idx()];
         check_line(true, sum);
+        ImGui::Spacing();
+        import_save_section();
     }
     ImGui::PopTextWrapPos();
     ImGui::EndGroup();
@@ -1422,8 +1672,8 @@ void page_game(float w) {
     (void)w;
     section("UNLOCKS");
     bool ce = g_set.chaos_emerald_shop != 0;
-    if (ImGui::Checkbox("Chaos Emerald gear in the shop (Super Sonic)", &ce)) { g_set.chaos_emerald_shop = ce; g_set_dirty = true; }
-    note("Normally earned by finishing the story. When on, the Shop sells it for 0 rings; nothing else is unlocked.");
+    if (ImGui::Checkbox("Unlock the Chaos Emerald (Super Sonic, Super Shadow)", &ce)) { g_set.chaos_emerald_shop = ce; g_set_dirty = true; }
+    note("Normally earned in the game. When on, it is in the gear list at once (no Shop): pick it for Sonic or Shadow. Nothing else is unlocked.");
     ImGui::Spacing();
     section("SAVES");
     note("Your memory card and settings live in the saves folder here. Back it up before trying mods.");
@@ -2344,20 +2594,11 @@ void music_test_setup() {
         write_text(widen(std::string(getenv("SR_LAUNCHER_SHOT")) + ".sim.txt"), music_sim_report(g_mus_sel, std::max(1, atoi(sim))));
 }
 
-/* Scrolling wraps around, as the in-game menu's Up / Down does (user, 2026-12-10): the wheel turned down again at
- * the bottom of a list jumps to its top, and up at the top jumps to the bottom. A short rest at the edge is needed
- * first, so one long spin of the wheel stops at the edge instead of jumping. Call inside the scrolling child. */
+/* Lists wrap around with a controller or the arrow keys, as the in-game menu's Up / Down does (user, 2026-12-10):
+ * Down on the last row goes to the first, Up on the first to the last. The mouse wheel simply stops at the top and
+ * the bottom (#85). Call inside the scrolling child, after its rows. */
 void music_wrap_scroll() {
-    static std::map<ImGuiID, double> last_wheel;
-    const float wheel = ImGui::GetIO().MouseWheel, max_y = ImGui::GetScrollMaxY(), y = ImGui::GetScrollY();
-    if (wheel == 0 || max_y <= 0 || !ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem)) return;
-    double& t = last_wheel[ImGui::GetCurrentWindow()->ID];
-    const double now = ImGui::GetTime();
-    const bool rested = now - t > 0.35;
-    t = now;
-    if (!rested) return;
-    if (wheel < 0 && y >= max_y - 0.5f) ImGui::SetScrollY(0);
-    else if (wheel > 0 && y <= 0.5f) ImGui::SetScrollY(max_y);
+    ImGui::NavMoveRequestTryWrapping(ImGui::GetCurrentWindow(), ImGuiNavMoveFlags_WrapY);
 }
 
 void page_music(float) {
@@ -2779,7 +3020,7 @@ void page_music(float) {
         ImGui::Dummy(ImVec2(1, 1));
         if (const char* sc = getenv("SR_LAUNCHER_SHOT") ? getenv("SR_LAUNCHER_MUSIC_SCROLL") : nullptr) {
             /* testing: "1" shows the lower part; "wrap" goes to the bottom, then turns the wheel down once more
-             * (the picture must show the top again) */
+             * (the picture must still show the bottom: the wheel stops at the end, #85) */
             static int frame;
             frame++;
             if (!strcmp(sc, "wrap")) {
@@ -4231,7 +4472,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
          * as "Install and play", without a window; the exit code is the setup's (0 = the game is built) */
         if (prepare) {
             if (g_disc_choice.empty()) ExitProcess(2);
-            std::wstring cmd = L"powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"" + path(L"setup\setup.ps1") +
+            std::wstring cmd = L"powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"" + path(L"setup\\setup.ps1") +
                                L"\" -Target pc -NoSd -Yes -DesktopShortcut no -Iso \"" + g_disc_choice + L"\"";
             SetEnvironmentVariableW(L"SR_NOPAUSE", L"1");
             STARTUPINFOW si = {sizeof si};
@@ -4302,6 +4543,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     mods_load();
     controls_load();
     refresh_ready();
+    if (const char* f = getenv("SR_LAUNCHER_IMPORT")) {  /* testing: Import save into this PC's card, as the button does */
+        if (import_load(f)) { import_targets(); import_now(g_imp_targets[0]); }
+    }
     reload_banner();
 
     // Render-only regression matrix. Production installs use the real child-process state above.

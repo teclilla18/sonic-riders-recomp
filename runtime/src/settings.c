@@ -11,7 +11,11 @@
 /* the 999 ring cap starts on, the original 100 one menu switch away (user, 2026-11-12) */
 Settings g_settings = {SCREEN_4_3, 0, RES_1X, 0, 0, FR_AUTO, 1, 0, 100, 2, 1, 0, 0, 100, 100, 0, 0, 0, 1, 0, 1, 1, 1, 1, 1, .drop_reports = 1,
                        .vol_master = 100, .vol_music = 100, .vol_effects = 100, .vol_voices = 100, .vol_boost = 75, .boost_sound = 0,
-                       .online_cpus = 1};
+                       .online_cpus = 1, .shoes_auto_accel = 1, .rings_999 = 1, .levels_45 = 1, .prize_rings = 1,
+                       .online_ring_capsules = 1, .shoes_fov = 120};
+volatile int g_ring_hold = 999;  /* patches.txt: the most rings a racer holds (g_ring_cap unless "999 rings" is off) */
+volatile int g_keep_level;       /* patches.txt: the game's level-down checks are skipped */
+static int g_levels45 = 1;
 volatile int g_ring_cap = 999;  /* patches.txt: the most rings a racer holds */
 static int g_fixed_ring_cap;    /* settings_fix_ring_cap, 0 = the setting's */
 static int g_boost_hold;        /* Hold to boost in effect */
@@ -36,8 +40,8 @@ const char* settings_screen_name(int mode) {
 }
 
 const char* settings_resolution_name(int res) {
-    static const char* const names[RES_MODES] = {"1x (640x528, fastest)", "1.5x (960x792)", "2x (1280x1056)",
-                                                         "1.25x (800x660)"};
+    static const char* const names[RES_MODES] = {"1x (640x528)", "1.5x (960x792)", "2x (1280x1056)",
+                                                         "1.25x (800x660)", "0.75x (480x396)", "0.5x (320x264, fastest)"};
     return res >= 0 && res < RES_MODES ? names[res] : "?";
 }
 
@@ -54,7 +58,7 @@ const char* settings_framerate_name(int mode) {
     return mode >= 0 && mode < FR_MODES ? names[mode] : "?";
 }
 
-float settings_internal_scale(void) { return g_settings.resolution == RES_2X ? 2.0f : g_settings.resolution == RES_1_5X ? 1.5f : g_settings.resolution == RES_1_25X ? 1.25f : 1.0f; }
+float settings_internal_scale(void) { return g_settings.resolution == RES_2X ? 2.0f : g_settings.resolution == RES_1_5X ? 1.5f : g_settings.resolution == RES_1_25X ? 1.25f : g_settings.resolution == RES_0_75X ? 0.75f : g_settings.resolution == RES_0_5X ? 0.5f : 1.0f; }
 
 /* an aspect from 4:3 to 32:9, rounded so the EFB is a whole number of
  * (even) pixels wide: 640 x k */
@@ -130,6 +134,12 @@ static void apply_view(void) {
 static void apply(void) {
     apply_view();
     g_ring_cap = g_fixed_ring_cap ? g_fixed_ring_cap : g_settings.ring_cap_999 ? 999 : 100;
+    /* #55: the parts of Riders Rebuilt a player can switch one by one. An online room or a recording fixes the
+     * rules (g_fixed_ring_cap): there they are the standard set, so every machine plays the same game. */
+    int own = !g_fixed_ring_cap;
+    g_ring_hold = g_ring_cap == 100 || (own && !g_settings.rings_999) ? 100 : g_ring_cap;
+    g_levels45 = g_ring_cap != 100 && g_ring_hold != 100 && (!own || g_settings.levels_45);
+    g_keep_level = own && g_settings.keep_level;
     /* part of Riders Rebuilt: only with it (an online host / a recording: its value) */
     g_boost_hold = g_fixed_boost_hold >= 0 ? g_fixed_boost_hold : g_settings.boost_hold && g_ring_cap != 100;
     g_ring_replenish = g_fixed_ring_replenish >= 0 ? g_fixed_ring_replenish
@@ -158,6 +168,9 @@ void settings_load(void) {
             }
             else if (!strcmp(line, "screen") && v >= 0 && v < SCREEN_MODES) g_settings.screen = v;
             else if (!strcmp(line, "show_fps")) g_settings.show_fps = v != 0;
+            else if (!strcmp(line, "perf_auto")) g_settings.perf_auto = v != 0;
+            else if (!strcmp(line, "vk_mode") && v >= 0 && v <= 2) g_settings.vk_mode = v;
+            else if (!strcmp(line, "vk_off") && v >= 0 && v <= 31) g_settings.vk_off = v;
             else if (!strcmp(line, "hide_connection")) g_settings.hide_connection = v != 0;
             else if (!strcmp(line, "online_cpus")) g_settings.online_cpus = v != 0;
             else if (!strcmp(line, "drop_reports")) g_settings.drop_reports = v != 0;
@@ -182,12 +195,20 @@ void settings_load(void) {
             else if (!strcmp(line, "sharpness") && v >= 0 && v <= 100) g_settings.sharpness = v;
             else if (!strcmp(line, "update_check")) g_settings.update_check = v != 0;
             else if (!strcmp(line, "ring_cap_999")) g_settings.ring_cap_999 = v != 0;
+            else if (!strcmp(line, "rings_999")) g_settings.rings_999 = v != 0;
+            else if (!strcmp(line, "levels_45")) g_settings.levels_45 = v != 0;
+            else if (!strcmp(line, "keep_level")) g_settings.keep_level = v != 0;
+            else if (!strcmp(line, "prize_rings")) g_settings.prize_rings = v != 0;
+            else if (!strcmp(line, "online_ring_capsules")) g_settings.online_ring_capsules = v != 0;
+            else if (!strcmp(line, "shoes_fov") && v >= FOV_MIN && v <= FOV_MAX) g_settings.shoes_fov = v;
             else if (!strcmp(line, "auto_spin")) g_settings.auto_spin = v != 0;
             else if (!strcmp(line, "boost_hold")) g_settings.boost_hold = v != 0;
             else if (!strcmp(line, "ring_replenish")) g_settings.ring_replenish = v != 0;
             else if (!strcmp(line, "super_flight")) g_settings.super_flight = v != 0;
             else if (!strcmp(line, "super_classic")) g_settings.super_classic = v != 0;
-            else if (!strcmp(line, "shoes_auto_accel")) g_settings.shoes_auto_accel = v != 0;
+            /* Auto Accelerate is on for everyone since 2026-12-11 (user): the old key, saved as 0 by every earlier
+             * version whether chosen or not, is no longer read; a choice made from now on is saved under the new key */
+            else if (!strcmp(line, "shoes_auto_accel2")) g_settings.shoes_auto_accel = v != 0;
             else if (!strcmp(line, "shoes_plain_drift")) g_settings.shoes_plain_drift = v != 0;
             else if (!strcmp(line, "vol_master")) g_settings.vol_master = v < 0 ? 0 : v > 100 ? 100 : v;
             else if (!strcmp(line, "vol_music")) g_settings.vol_music = v < 0 ? 0 : v > 100 ? 100 : v;
@@ -250,6 +271,10 @@ void settings_fix_ring_cap(int cap) {
 }
 
 int settings_ring_cap(void) { return g_ring_cap; }
+int settings_ring_hold(void) { return g_ring_hold; }
+int settings_levels45(void) { return g_levels45; }
+int settings_keep_level(void) { return g_keep_level; }
+int settings_prize_rings(void) { return !g_fixed_ring_cap && g_settings.prize_rings; }
 
 void settings_fix_boost_hold(int on) {
     g_fixed_boost_hold = on != 0;
@@ -322,10 +347,28 @@ void settings_test_screen(int mode) {  /* SR_SCREENAT (frame_pacing.c): like the
     settings_log("changed (test): ");
 }
 
+static void save_file(void);
 void settings_apply(void) {
     apply();
     settings_log("changed: ");
     game_mods_apply();
+    save_file();
+}
+
+void settings_weak_gpu(const char* gpu) {
+    const char* e = getenv("SR_PERF_AUTO");  /* test: 0 = never, 1 = as if the chip were weak (render_vk.c) */
+    if (g_settings.perf_auto || getenv("SR_RES") || (e && !atoi(e))) return;
+    g_settings.perf_auto = 1;
+    if (g_settings.resolution == RES_1X) g_settings.resolution = RES_0_75X;
+    g_settings.bloom = 0;
+    rt_log("[settings] %s is on the weak graphics chip list: resolution %s and glow off, chosen once (Picture page changes them)",
+           gpu, settings_resolution_name(g_settings.resolution));
+    save_file();
+}
+
+void settings_save(void) { save_file(); }
+
+static void save_file(void) {
     FILE* f = fopen(platform_settings_path(), "w");
     if (!f) {
         rt_log("[settings] cannot write %s", platform_settings_path());
@@ -339,8 +382,12 @@ void settings_apply(void) {
             g_settings.char_light, g_settings.pc_fps, g_settings.pad_background, g_settings.sharpness, g_settings.update_check,
             g_settings.ring_cap_999, g_settings.auto_spin, g_settings.boost_hold,
             g_settings.ring_replenish, g_settings.no_ring_drain, g_settings.super_flight);
-    fprintf(f, "super_classic=%d\n", g_settings.super_classic);
-    fprintf(f, "shoes_auto_accel=%d\n", g_settings.shoes_auto_accel);
+    fprintf(f, "rings_999=%d\nlevels_45=%d\nkeep_level=%d\nprize_rings=%d\n", g_settings.rings_999, g_settings.levels_45,
+            g_settings.keep_level, g_settings.prize_rings);
+    fprintf(f, "online_ring_capsules=%d\nshoes_fov=%d\n", g_settings.online_ring_capsules, g_settings.shoes_fov);
+    fprintf(f, "super_classic=%d\nperf_auto=%d\nvk_mode=%d\nvk_off=%d\n", g_settings.super_classic, g_settings.perf_auto,
+            g_settings.vk_mode, g_settings.vk_off);
+    fprintf(f, "shoes_auto_accel2=%d\n", g_settings.shoes_auto_accel);
     fprintf(f, "shoes_plain_drift=%d\n", g_settings.shoes_plain_drift);
     fprintf(f, "vol_master=%d\nvol_music=%d\nvol_effects=%d\nvol_voices=%d\nvol_boost=%d\nboost_sound=%d\n", g_settings.vol_master,
             g_settings.vol_music, g_settings.vol_effects, g_settings.vol_voices, g_settings.vol_boost, g_settings.boost_sound);

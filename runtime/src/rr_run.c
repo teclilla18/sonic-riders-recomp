@@ -95,8 +95,15 @@ static float ldf(uint32_t ea) {
 unsigned long long gx_frames_presented(void);
 static const char *g_speeds, *g_yaws;
 static int g_menu_ready;
+/* The Player Entry previews' clock. Online: game frames, the same on every machine (the posed matrices stay in game
+ * memory, which the online checksum compares); offline: presented pictures, as before. */
+static unsigned long long menu_clock(void) {
+    int netplay_in_session(void);
+    uint32_t netplay_game_frame(void);
+    return netplay_in_session() ? netplay_game_frame() : gx_frames_presented();
+}
 static int key_eval(const char* s, int hold, float* out) {
-    double f = (double)gx_frames_presented();
+    double f = (double)menu_clock();
     double pf = -1, pv = 0;
     while (s && *s) {
         char* e;
@@ -939,7 +946,7 @@ static void shadow_supplied_flight(const RrSkel* sk, RrPose* p) {
 
     float speed = sk->menu ? 0 : fabsf(ldf(sk->racer + R_SPEED)) * 216.0f;
     float moving = smooth01(speed / 170.0f);
-    uint32_t step = sk->menu ? (uint32_t)gx_frames_presented() : ld32(STEP_COUNTER);
+    uint32_t step = sk->menu ? (uint32_t)menu_clock() : ld32(STEP_COUNTER);
     float bob = sinf((float)(step % 156u) * (2.0f * PI_F / 156.0f)) * (0.035f - 0.026f * moving);
     if (!has_rider_rig(sk) || !sk->has_rest[N_HEAD]) {
         p->t[0][1] += 0.10f + bob;
@@ -1162,7 +1169,7 @@ void rr_shadow_flight_apply(const RrSkel* sk, RrPose* p) {
     if (sk->menu && shadow_card_pose(sk, p)) {
         /* Presentation only: the authored pose already floats (raised hips), so no extra hover lift; lowered a little
          * so his raised hand stays inside the portrait like his other gears' cards, plus the slow float. */
-        float cycle = sinf((float)(gx_frames_presented() % 168u) * (2.0f * PI_F / 168.0f));
+        float cycle = sinf((float)(menu_clock() % 168u) * (2.0f * PI_F / 168.0f));
         p->t[N_BODY][1] += -0.08f + cycle * 0.020f;
         return;
     }
@@ -1172,7 +1179,7 @@ void rr_shadow_flight_apply(const RrSkel* sk, RrPose* p) {
     }
     if (!sk->menu && !shoes_countdown_active() && !shoes_race_started()) return;
     unsigned action = ld8(sk->racer + R_STATE);
-    uint32_t step = sk->menu ? (uint32_t)gx_frames_presented() : ld32(STEP_COUNTER);
+    uint32_t step = sk->menu ? (uint32_t)menu_clock() : ld32(STEP_COUNTER);
     ShadowFlight flight = shadow_flight_state(sk, step);
     if (!sk->menu && action >= 8 && action <= 13) return;
 
@@ -1441,7 +1448,7 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
     if (!(kmh >= 0)) kmh = 0;
     int boosting = !sk->menu && (ld32(sk->racer + R_FLAGS) & F_BOOST) != 0;
     /* the menu has no race steps: one step per presented frame */
-    uint32_t step = sk->menu ? (uint32_t)gx_frames_presented() : ld32(STEP_COUNTER);
+    uint32_t step = sk->menu ? (uint32_t)menu_clock() : ld32(STEP_COUNTER);
     uint32_t dsteps = st->started ? step - st->last_step : 0;
     if (st->started && step < st->last_step) {
         *st = (RunState){0};  /* a new scene starts with its own stride and air state */

@@ -25,6 +25,17 @@ public class SonicRidersActivity extends SDLActivity {
         runOnUiThread(() -> startActivity(new Intent(this, MusicActivity.class)));
     }
 
+    // F1 > Saves > Import save (platform_host.c platform_open_save_import): the picked save goes into saves/import
+    // and the game restarts, which puts it on the memory card (save_import.c).
+    public void openSaveImport() {
+        runOnUiThread(() -> {
+            Intent intent = new Intent(this, SaveImportActivity.class);
+            intent.putExtra("restart", true);
+            intent.putExtra("gameClass", getClass().getName());  // the standalone app's GameActivity, not this base class
+            startActivity(intent);
+        });
+    }
+
     // A new process starts lockstep at frame 1; SDL's native state cannot be reused mid-game.
     public void restartOnline() {
         runOnUiThread(() -> {

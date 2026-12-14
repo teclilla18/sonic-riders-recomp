@@ -213,9 +213,71 @@ static void ram_hash_ref(unsigned step, const uint32_t* hv, uint32_t blk_mask) {
     prev_bad = bad;
 }
 
+/* Guest memory only the GPU reads and that holds local-only bytes (pictures made from a player's own files): the
+ * checksum counts it as zero, so a different file on another machine is not a desync. */
+static struct { uint32_t lo, hi; } g_hash_ignore[8];
+static int g_hash_ignores;
+void ram_hash_ignore(uint32_t lo, uint32_t hi) {
+    lo &= 0x01FFFFFFu; hi &= 0x01FFFFFFu;
+    if (g_hash_ignores < 8 && hi > lo) { g_hash_ignore[g_hash_ignores].lo = lo; g_hash_ignore[g_hash_ignores++].hi = hi; }
+}
+
+/* Game bytes that our drawing code overwrites only for the picture (the Player Entry preview's posed matrices, made
+ * from local animation files): online, the checksum sees what the game itself had there. ram_hash_keep saves the
+ * game's bytes just before such a write; the saved bytes count until the next checksum (ram_hash_keep_clear). */
+enum { KEEP_CAP = 64 * 1024, KEEP_SPANS = 256 };
+static uint8_t g_keep_bytes[KEEP_CAP];
+static struct { uint32_t lo, len, at; } g_keep[KEEP_SPANS];
+static uint32_t g_keeps, g_keep_used;
+void ram_hash_keep(uint32_t addr, uint32_t len) {
+    addr &= 0x01FFFFFFu;
+    for (uint32_t k = 0; k < g_keeps; k++)  /* already saved this frame: the first copy is the game's */
+        if (addr >= g_keep[k].lo && addr + len <= g_keep[k].lo + g_keep[k].len) return;
+    if (g_keeps >= KEEP_SPANS || g_keep_used + len > KEEP_CAP || addr + len > GUEST_RAM_SIZE) return;
+    memcpy(g_keep_bytes + g_keep_used, mem_phys(addr), len);
+    g_keep[g_keeps].lo = addr; g_keep[g_keeps].len = len; g_keep[g_keeps].at = g_keep_used;
+    g_keeps++; g_keep_used += len;
+}
+void ram_hash_keep_clear(void) { g_keeps = 0; g_keep_used = 0; }
+
+/* 1 MB block `blk` of guest RAM as the checksums see it */
+const uint8_t* ram_block_view(uint32_t blk) {
+    const uint8_t* p = mem_phys(0) + ((size_t)blk << 20);
+    const uint32_t b0 = blk << 20, b1 = b0 + (1u << 20);
+    {   /* the CPU-to-GPU command FIFO: draw commands only (posed matrices of a menu preview go through it), never
+         * read by game logic; registered once the game has set it up */
+        static uint32_t fifo_lo;
+        void gx_pi_fifo_range(uint32_t* base, uint32_t* end);
+        uint32_t lo, hi;
+        gx_pi_fifo_range(&lo, &hi);
+        if (lo && hi > lo && lo != fifo_lo && g_hash_ignores < 8) {
+            fifo_lo = lo;
+            ram_hash_ignore(lo, hi + 32u);
+            rt_log("[hash] GPU command FIFO %08X-%08X left out of the checksums", lo | 0x80000000u, hi | 0x80000000u);
+        }
+    }
+    int touched = 0;
+    for (int k = 0; k < g_hash_ignores && !touched; k++) touched = g_hash_ignore[k].hi > b0 && g_hash_ignore[k].lo < b1;
+    for (uint32_t k = 0; k < g_keeps && !touched; k++) touched = g_keep[k].lo + g_keep[k].len > b0 && g_keep[k].lo < b1;
+    if (!touched) return p;
+    static uint8_t copy[1u << 20];
+    memcpy(copy, p, sizeof copy);
+    for (uint32_t k = 0; k < g_keeps; k++)
+        for (uint32_t i = 0; i < g_keep[k].len; i++) {
+            uint32_t a = g_keep[k].lo + i;
+            if (a >= b0 && a < b1) copy[a - b0] = g_keep_bytes[g_keep[k].at + i];
+        }
+    for (int j = 0; j < g_hash_ignores; j++) {
+        uint32_t lo = g_hash_ignore[j].lo > b0 ? g_hash_ignore[j].lo : b0;
+        uint32_t hi = g_hash_ignore[j].hi < b1 ? g_hash_ignore[j].hi : b1;
+        if (hi > lo) memset(copy + (lo - b0), 0, hi - lo);
+    }
+    return copy;
+}
+
 /* the checksum of 1 MB block `blk` of guest RAM (SR_RAMHASH; netplay.c's per-frame state checksum) */
 uint32_t ram_block_hash(uint32_t blk) {
-    const uint64_t* p = (const uint64_t*)(mem_phys(0) + ((size_t)blk << 20));
+    const uint64_t* p = (const uint64_t*)ram_block_view(blk);
     uint64_t h0 = 0x9E3779B97F4A7C15ull, h1 = 0, h2 = 0, h3 = 0;  /* cheap: 4 lanes, add/xor/rotate */
     for (size_t i = 0; i < (1u << 20) / 8; i += 4) {
         h0 = ((h0 << 5) | (h0 >> 59)) ^ p[i];
@@ -398,7 +460,10 @@ static volatile int g_host_pause;
 void rt_host_pause(int on) { g_host_pause = on; rt_clock_hold(on); }  /* timers stop too */
 
 static void frame_end_body(Cpu* c);
+/* game frames ended: the same count on every machine of an online race (unlike presented pictures) */
+unsigned long long g_game_frames_done;
 void hle_frame_end(Cpu* c) {
+    g_game_frames_done++;
     while (g_host_pause) platform_sleep_ns(10000000);
     void perftest_frame_begin(void); void perftest_frame_done(void);
     perftest_frame_begin();  /* SR_PERFTEST (perftest.c): the game's work per step */

@@ -32,6 +32,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdatomic.h>
+#ifdef __ANDROID__
+#include <fcntl.h>
+#include <unistd.h>
+#endif
 #include <threads.h>
 
 #include "gx.h"
@@ -107,9 +111,29 @@ static VkDevice g_dev;
 static VkQueue g_q;
 static uint32_t g_qfi;
 static int g_push_desc, g_dual_src;
-/* #42 test: ARM Mali safe mode (no dual-source blending, push descriptors, specialized shaders, pipeline cache
- * or prewarm thread) and a log line for every new pipeline. SR_VK_MALI_SAFE=0 turns it off, =1 on other GPUs. */
-static int g_mali_safe, g_pipe_log;
+/* #42 (a Mali-G57 driver crashed at race start), #56 / #57 (Mali phones at 15-25 fps): the safe mode is a set of
+ * switches, each one turning a fast path OFF. g_safe = the paths that are off in this run.
+ *   SR_VK_SAFE=<list>   test: exactly these are off (dualsrc,push,spec,cache,prewarm; "none" = all fast paths on)
+ *   SR_VK_MALI_SAFE=1/0 test: all off / none off, on any GPU
+ * Neither set, ARM Mali: dual-source blending stays off; the other four are tried by themselves (safe_setup). */
+enum { SAFE_DUALSRC = 1, SAFE_PUSH = 2, SAFE_SPEC = 4, SAFE_CACHE = 8, SAFE_PREWARM = 16, SAFE_ALL = 31 };
+#define SAFE_TRIAL_BITS (SAFE_PUSH | SAFE_SPEC | SAFE_CACHE | SAFE_PREWARM)
+#define SAFE_FILE "vk_fast_mode.txt"
+#define SAFE_CRASH_FILE "vk_fast_mode.crashed"
+#define SAFE_TRIAL_FRAMES 600  /* race frames a tried path must survive */
+static unsigned g_safe;
+static unsigned g_tr_good, g_tr_bad, g_tr_try, g_tr_single, g_tr_armed;  /* SAFE_FILE: paths proven, failed, on trial */
+static unsigned g_tr_frames, g_tr_cache_loaded, g_tr_prewarmed;
+static int g_tr_manual;  /* paths chosen by hand in the menu: a driver crash puts the menu back on Safe */
+static char g_safe_status[256];  /* for the menu (render_vk_paths) */
+static int g_pipe_log;
+/* ARM Mali drivers before r44p1 can lose the viewport and scissor when another pipeline is bound (Arm erratum
+ * 3809538): on Mali both are sent again after every bind. SR_VK_REDYN=1/0 forces it on any GPU / off. */
+static int g_redyn;
+static int g_setc_on = 1;  /* SR_VK_NOSETCACHE=1 (test): a new descriptor set for every texture change, as before */
+static uint32_t g_fr_set_new, g_fr_set_hit;
+static int g_merge = 1;  /* SR_VK_NOMERGE=1 (test): one vkCmdDrawIndexed per game draw, as before */
+static unsigned g_fr_merged, g_merged_total;
 static PFN_vkCmdBeginRenderingKHR p_begin_rendering;
 static PFN_vkCmdEndRenderingKHR p_end_rendering;
 static PFN_vkCmdPushDescriptorSetKHR p_push_desc;
@@ -117,6 +141,162 @@ static VkFormat g_depth_fmt;
 static int g_core13;  /* Vulkan 1.3 core on both sides (else the dynamic rendering extension) */
 static int g_dynamic, g_dr_deps;  /* selected path; 1.1 extension dependencies needed */
 static VkDeviceSize g_max_alloc;
+
+/* ---- safe mode: which fast paths this GPU gets (#42, #56, #57) ----
+ * An ARM Mali driver crashed at race start with every fast path on and ran with all five off; nobody knows which
+ * one it needed, and all five off costs most of the speed. So the game finds out on each phone by itself:
+ * the untried paths are switched on together; 600 race frames later they are written down as good. If the game
+ * crashes first (the crash handler leaves SAFE_CRASH_FILE), or three starts reach a race and neither finishes the
+ * trial, the next starts try the paths one at a time and the one that fails stays off for good. A new driver
+ * version starts over. Dual-source blending is not tried: it changes the shaders of every pipeline, so a phone
+ * would pay a second round of crashes for it; SR_VK_SAFE can switch it on by hand. */
+static const char* const k_safe_names[5] = {"dualsrc", "push", "spec", "cache", "prewarm"};
+
+static void safe_describe(char* out, size_t n, unsigned mask) {
+    out[0] = 0;
+    for (int i = 0; i < 5; i++)
+        if (mask & (1u << i)) snprintf(out + strlen(out), n - strlen(out), "%s%s", out[0] ? "," : "", k_safe_names[i]);
+    if (!out[0]) snprintf(out, n, "none");
+}
+
+static void safe_write(void) {
+    FILE* f = fopen(SAFE_FILE, "w");
+    if (!f) return;
+    fprintf(f, "1 %08X %u %u %u %u %u\n", g_props.driverVersion, g_tr_good, g_tr_bad, g_tr_try, g_tr_single, g_tr_armed);
+    fclose(f);
+}
+
+#ifdef __ANDROID__
+extern void (*volatile g_crash_hook)(void);  /* platform_host.c: called first by the crash handler */
+static _Thread_local int t_vk_thread;  /* this thread calls the Vulkan driver (render thread, prewarm thread) */
+static void safe_crash_hook(void) {  /* async-signal-safe: open and close only */
+    if ((!g_tr_try && !g_tr_manual) || !t_vk_thread) return;  /* a crash in game code says nothing about the driver */
+    int fd = open(SAFE_CRASH_FILE, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd >= 0) close(fd);
+}
+#endif
+
+const char* render_vk_paths(void) { return g_safe_status; }
+
+static void safe_setup_inner(void);
+static void safe_setup(void) {
+    safe_setup_inner();
+    char off[64];
+    safe_describe(off, sizeof off, g_safe);
+    if (g_tr_try) {
+        char t[64];
+        safe_describe(t, sizeof t, g_tr_try);
+        snprintf(g_safe_status, sizeof g_safe_status, "%s. Off in this run: %s. Being tested now: %s.", g_props.deviceName, off, t);
+    } else
+        snprintf(g_safe_status, sizeof g_safe_status, "%s. Off in this run: %s.", g_props.deviceName, off);
+}
+
+static void safe_setup_inner(void) {
+    char a[64], b[64], c[64];
+    const char* list = getenv("SR_VK_SAFE");
+    const char* ms = getenv("SR_VK_MALI_SAFE");
+    if (list || ms) {
+        g_safe = 0;
+        if (list) {
+            for (int i = 0; i < 5; i++)
+                if (strstr(list, k_safe_names[i])) g_safe |= 1u << i;
+        } else if (atoi(ms)) g_safe = SAFE_ALL;
+        safe_describe(a, sizeof a, g_safe);
+        rt_log("[vk] safe mode set by %s: fast paths off: %s", list ? "SR_VK_SAFE" : "SR_VK_MALI_SAFE", a);
+        return;
+    }
+    if (g_settings.vk_mode == 2) {  /* by hand (Picture page) */
+        FILE* mf = fopen(SAFE_CRASH_FILE, "r");
+        if (mf) {
+            fclose(mf);
+            remove(SAFE_CRASH_FILE);
+            g_settings.vk_mode = 1;
+            settings_save();
+            rt_log("[vk] safe mode: the last run crashed in the graphics driver with the paths chosen by hand; the menu is back on Safe");
+        }
+    }
+    if (g_settings.vk_mode) {
+        g_safe = g_settings.vk_mode == 1 ? SAFE_ALL : (unsigned)g_settings.vk_off & SAFE_ALL;
+        safe_describe(a, sizeof a, g_safe);
+        rt_log("[vk] drawing paths set in the menu (%s): fast paths off: %s", g_settings.vk_mode == 1 ? "Safe" : "by hand", a);
+#ifdef __ANDROID__
+        if (g_settings.vk_mode == 2) {
+            g_tr_manual = 1;
+            t_vk_thread = 1;
+            g_crash_hook = safe_crash_hook;
+        }
+#endif
+        return;
+    }
+    if (g_props.vendorID != 0x13B5 && !getenv("SR_VK_MALI_TRIAL")) return;  /* the variable: test the trial on another GPU */
+    unsigned ver = 0, drv = 0, good = 0, bad = 0, try_ = 0, single = 0, armed = 0;
+    FILE* f = fopen(SAFE_FILE, "r");
+    if (f) {
+        if (fscanf(f, "%u %x %u %u %u %u %u", &ver, &drv, &good, &bad, &try_, &single, &armed) != 7 || ver != 1 ||
+            drv != g_props.driverVersion)
+            good = bad = try_ = single = armed = 0;
+        fclose(f);
+    }
+    good &= SAFE_TRIAL_BITS, bad &= SAFE_TRIAL_BITS & ~good, try_ &= SAFE_TRIAL_BITS & ~good & ~bad;
+    FILE* cf = fopen(SAFE_CRASH_FILE, "r");
+    int crashed = cf != NULL;
+    if (cf) fclose(cf);
+    remove(SAFE_CRASH_FILE);
+    if (try_ && (crashed || armed >= 3)) {
+        safe_describe(a, sizeof a, try_);
+        if (!(try_ & (try_ - 1))) {
+            bad |= try_;
+            rt_log("[vk] safe mode: the last run %s while trying \"%s\"; it stays off on this phone", crashed ? "crashed" : "did not finish", a);
+        } else {
+            single = 1;
+            rt_log("[vk] safe mode: the last run %s while trying %s; trying them one at a time now", crashed ? "crashed" : "did not finish", a);
+        }
+        try_ = 0;
+        armed = 0;
+    }
+    unsigned cand = SAFE_TRIAL_BITS & ~good & ~bad;
+    unsigned next = !cand ? 0 : !single ? cand : (cand & SAFE_SPEC) ? SAFE_SPEC : (cand & SAFE_CACHE) ? SAFE_CACHE
+                  : (cand & SAFE_PREWARM) ? SAFE_PREWARM : SAFE_PUSH;
+    if (next != try_) armed = 0;
+    g_tr_good = good, g_tr_bad = bad, g_tr_try = next, g_tr_single = single, g_tr_armed = armed;
+    g_safe = SAFE_ALL & ~(good | next);
+    safe_write();
+#ifdef __ANDROID__
+    t_vk_thread = 1;
+    g_crash_hook = safe_crash_hook;
+#endif
+    safe_describe(a, sizeof a, good);
+    safe_describe(b, sizeof b, bad | SAFE_DUALSRC);
+    safe_describe(c, sizeof c, next);
+    rt_log("[vk] ARM Mali fast paths: proven %s; off %s; on trial in this run %s (SR_VK_SAFE=<list> or SR_VK_MALI_SAFE=1 "
+           "sets them by hand)", a, b, c);
+}
+
+/* once per presented frame: a trial ends after SAFE_TRIAL_FRAMES race frames */
+static void safe_trial_frame(int in_race, unsigned draws) {
+    if (!g_tr_try || !in_race || draws < 200) return;
+    if (!g_tr_frames++) {
+        g_tr_armed++;
+        safe_write();
+    }
+    {   /* SR_VK_TRIALCRASH=<n> (test): crash at the trial's n-th race frame, as a broken driver would */
+        static int crash_at = -1;
+        if (crash_at < 0) crash_at = getenv("SR_VK_TRIALCRASH") ? atoi(getenv("SR_VK_TRIALCRASH")) : 0;
+        if (crash_at && (int)g_tr_frames == crash_at) *(volatile int*)(uintptr_t)0x64 = 0;
+    }
+    if (g_tr_frames < SAFE_TRIAL_FRAMES) return;
+    /* the cache and the prewarm thread are only proven by a run that really used them (the second one) */
+    unsigned proven = g_tr_try;
+    if (!g_tr_cache_loaded) proven &= ~(unsigned)SAFE_CACHE;
+    if (!g_tr_prewarmed) proven &= ~(unsigned)SAFE_PREWARM;
+    char a[64];
+    safe_describe(a, sizeof a, proven);
+    rt_log("[vk] safe mode: %u race frames drawn; fast paths now proven on this phone: %s", g_tr_frames, a);
+    g_tr_good |= proven;
+    g_tr_try = 0;
+    g_tr_armed = 0;
+    safe_write();
+}
 
 /* ---- swapchain ---- */
 static VkSurfaceKHR g_surf;
@@ -339,7 +519,9 @@ static VkFramebuffer legacy_framebuffer(VkRenderPass pass, VkImageView color, Vk
 
 /* Called only when the image's existing fence/idle retirement permits destroying its view.
  * A null view drops every framebuffer at device teardown, after prewarm and GPU work have stopped. */
+static void setc_clear(void);
 static void legacy_forget_view(VkImageView view) {
+    setc_clear();  /* a remembered descriptor set may name this view */
     for (LegacyFramebuffer** pp = &g_legacy_fbs; *pp;) {
         LegacyFramebuffer* f = *pp;
         if (!view || f->color == view || f->depth == view) {
@@ -776,6 +958,9 @@ static uint64_t* g_pw_keys;  /* the helper's own copy of the recorded keys */
 static uint32_t g_pw_nkeys;
 
 static int prewarm_thread(void* arg) {
+#ifdef __ANDROID__
+    t_vk_thread = 1;
+#endif
     (void)arg;
     rt_thread_lower_priority();
     uint64_t t0 = platform_now_ns();
@@ -825,10 +1010,11 @@ static void prewarm_start(void) {
     }
     if (f) fclose(f);
     g_keys_saved = g_nkeys;
-    if (g_mali_safe && g_nkeys) {
-        rt_log("[vk] prewarm: off (Mali safe mode), %u recorded pipelines are made when first drawn", g_nkeys);
+    if ((g_safe & SAFE_PREWARM) && g_nkeys) {
+        rt_log("[vk] prewarm: off (safe mode), %u recorded pipelines are made when first drawn", g_nkeys);
         return;
     }
+    g_tr_prewarmed = g_nkeys != 0;
     if (!g_nkeys) {
         rt_log("[vk] prewarm: no recorded pipelines yet");
         return;
@@ -913,7 +1099,7 @@ static void pcache_save(int force) {
     uint64_t now = platform_now_ns();
     if (!force && now - g_pcache_saved_ns < 10000000000ull) return;
     keys_save();
-    if (g_mali_safe) return;  /* ARM Mali safe mode: no pipeline cache file (#42) */
+    if (g_safe & SAFE_CACHE) return;  /* safe mode: no pipeline cache file (#42) */
     if (!g_pipes_new) return;
     if (!force && atomic_load(&g_pcache_writing)) return;  /* the last write is still going: try again later */
     size_t n = 0;
@@ -1180,15 +1366,28 @@ static void vk_setup(void) {
            drf.dynamicRendering, has_dr, has_resolve, has_rp2);
     if (getenv("SR_VK_NOPUSH")) g_push_desc = 0;
     {
-        const char* ms = getenv("SR_VK_MALI_SAFE");
-        g_mali_safe = g_props.vendorID == 0x13B5 ? !(ms && atoi(ms) == 0) : (ms && atoi(ms) == 1);
-        g_pipe_log = g_mali_safe || getenv("SR_VK_PIPELOG") != NULL;
-        if (g_mali_safe) {
-            g_dual_src = 0;
-            g_push_desc = 0;
-            rt_log("[vk] Mali safe mode (#42 test): no dual-source blending, push descriptors, specialized shaders, "
-                   "pipeline cache or prewarm; every new pipeline is logged (SR_VK_MALI_SAFE=0 turns it off)");
+        safe_setup();
+#ifdef __ANDROID__
+        {   /* weak phone chips start with the light picture choices (#56, #57, #66): the small Malis, every
+             * PowerVR, Adreno 5xx and 610-613 */
+            const char* n = g_props.deviceName;
+            const char* m = strstr(n, "Mali-");
+            const char* ad = strstr(n, "Adreno");
+            int num = 0;
+            if (ad) for (const char* q = ad; *q && !num; q++) if (*q >= '0' && *q <= '9') num = atoi(q);
+            int weak = (m && (m[5] == 'T' || (m[5] == 'G' && (m[6] == '3' || m[6] == '5')))) || g_props.vendorID == 0x1010 ||
+                       (ad && ((num >= 500 && num < 600) || (num >= 610 && num <= 613)));
+            const char* pa = getenv("SR_PERF_AUTO");
+            if (weak || (pa && atoi(pa) == 1)) settings_weak_gpu(n);
         }
+#endif
+        g_pipe_log = g_tr_try || getenv("SR_VK_PIPELOG") != NULL;  /* a path on trial: the log shows the last pipeline */
+        if (g_safe & SAFE_DUALSRC) g_dual_src = 0;
+        if (g_safe & SAFE_PUSH) g_push_desc = 0;
+        if (getenv("SR_VK_NOMERGE")) g_merge = 0;
+        if (getenv("SR_VK_NOSETCACHE")) g_setc_on = 0;
+        g_redyn = g_props.vendorID == 0x13B5;
+        if (getenv("SR_VK_REDYN")) g_redyn = atoi(getenv("SR_VK_REDYN")) != 0;
         int pvr = g_props.vendorID == 0x1010;
         const char* fa = getenv("SR_VK_FULLAREA");
         const char* qc = getenv("SR_VK_QUADCLEAR");
@@ -1303,7 +1502,7 @@ static void device_setup(void) {
     g_sm_grade = shader(k_vk_grade_frag_spv, sizeof k_vk_grade_frag_spv);
     g_sm_easu = shader(k_vk_easu_frag_spv, sizeof k_vk_easu_frag_spv);
     g_sm_rcas = shader(k_vk_rcas_frag_spv, sizeof k_vk_rcas_frag_spv);
-    if ((getenv("SR_NOSPEC") && atoi(getenv("SR_NOSPEC"))) || g_mali_safe) g_spec_on = 0;
+    if ((getenv("SR_NOSPEC") && atoi(getenv("SR_NOSPEC"))) || (g_safe & SAFE_SPEC)) g_spec_on = 0;
     for (int i = 0; i < GX_SPEC_COUNT; i++) {
         int dup = 0;  /* two keys with the same low 24 bits: the second is left out */
         for (int j = 0; j < i; j++) dup |= (k_spec_keys[j] & 0xFFFFFFu) == (k_spec_keys[i] & 0xFFFFFFu);
@@ -1312,7 +1511,7 @@ static void device_setup(void) {
         if (!dup && !g_dual_src) g_spec_alpha_sm[i] =
             shader(k_spec_alpha_spv + k_spec_alpha_off[i], (size_t)k_spec_alpha_words[i] * 4);
     }
-    rt_log("[vk] %d specialized fragment shaders%s", GX_SPEC_COUNT, g_spec_on ? "" : g_mali_safe ? " (off: Mali safe mode)" : " (off: SR_NOSPEC)");
+    rt_log("[vk] %d specialized fragment shaders%s", GX_SPEC_COUNT, g_spec_on ? "" : (g_safe & SAFE_SPEC) ? " (off: safe mode)" : " (off: SR_NOSPEC)");
 
     /* descriptor layouts */
     VkDescriptorSetLayoutBinding ub[2] = {
@@ -1339,7 +1538,7 @@ static void device_setup(void) {
     {
         void* data = NULL;
         size_t len = 0;
-        FILE* fc = g_mali_safe ? NULL : fopen(PIPE_CACHE_FILE, "rb");
+        FILE* fc = (g_safe & SAFE_CACHE) ? NULL : fopen(PIPE_CACHE_FILE, "rb");
         if (fc) {
             fseek(fc, 0, SEEK_END);
             len = (size_t)ftell(fc);
@@ -1347,6 +1546,15 @@ static void device_setup(void) {
             data = malloc(len ? len : 1);
             if (fread(data, 1, len, fc) != len) len = 0;
             fclose(fc);
+            /* only a file this chip and driver wrote (the header Vulkan defines): another one is dropped unread */
+            uint32_t hd[4] = {0, 0, 0, 0};
+            if (len >= 32) memcpy(hd, data, sizeof hd);
+            if (len && (len < 32 || hd[0] != 32 || hd[1] != VK_PIPELINE_CACHE_HEADER_VERSION_ONE || hd[2] != g_props.vendorID ||
+                        hd[3] != g_props.deviceID || memcmp((const uint8_t*)data + 16, g_props.pipelineCacheUUID, VK_UUID_SIZE))) {
+                rt_log("[vk] the saved pipeline cache is from another driver or damaged: not used");
+                len = 0;
+            }
+            g_tr_cache_loaded = len != 0;
         }
         VkPipelineCacheCreateInfo ci = {VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO, NULL, 0, len, data};
         if (vkCreatePipelineCache(g_dev, &ci, NULL, &g_pcache) != VK_SUCCESS) {
@@ -1695,6 +1903,7 @@ static uint64_t state_key(const GxUniforms* u, int prim) {
     if (force & 8) zt = 1;
     if (force & 16) zw = 1;
     if ((force & 32) && !zt) zt = 1, zc = VK_COMPARE_OP_ALWAYS;  /* test off = test on, always passing */
+    if (zt && zc == VK_COMPARE_OP_NEVER) zw = 0;  /* nothing passes, so nothing is written; Mali drivers crash on write + NEVER */
     if (force & 4) blend = 1, revsub = 0, s = sa = VK_BLEND_FACTOR_SRC_ALPHA, d = dA = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, mask = 15;
     return ind | blend << 1 | revsub << 2 | s << 3 | d << 8 | sa << 13 | dA << 18 | mask << 23 | zt << 27 | zw << 28 | zc << 29 |
            cv << 32 | topo << 34 | alpha_pass;
@@ -1730,6 +1939,18 @@ static void apply_dynamic(const GxUniforms* u) {
     g_dyn_valid = 1;
 }
 
+/* Without push descriptors (most Mali phones): one descriptor set per texture combination of the frame, found
+ * again by its views and samplers, instead of a new set for every change. Emptied with the frame's pool and
+ * whenever an image view is destroyed. SR_VK_NOSETCACHE=1 turns it off (comparison runs). */
+#define SETC_N 2048
+typedef struct { VkImageView v[8]; VkSampler s[8]; VkDescriptorSet set; } SetC;
+static SetC g_setc[SETC_N];
+static uint32_t g_setc_used;
+static void setc_clear(void) {
+    if (g_setc_used) memset(g_setc, 0, sizeof g_setc);
+    g_setc_used = 0;
+}
+
 static void bind_textures(const GxCmd* c, const GxUniforms* u) {
     VkImageView v[8];
     VkSampler s[8];
@@ -1756,8 +1977,39 @@ static void bind_textures(const GxCmd* c, const GxUniforms* u) {
         p_push_desc(g_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_pl_gx, 1, 1, &wd);
     } else {
         VkDescriptorSet set;
+        SetC* e = NULL;
+        if (g_setc_on) {
+            uint64_t h = 1469598103934665603ull;
+            for (int m = 0; m < 8; m++) {
+                h = (h ^ (uint64_t)(uintptr_t)v[m]) * 1099511628211ull;
+                h = (h ^ (uint64_t)(uintptr_t)s[m]) * 1099511628211ull;
+            }
+            uint32_t at = (uint32_t)(h ^ h >> 32) & (SETC_N - 1);
+            for (int probe = 0; probe < 8; probe++, at = (at + 1) & (SETC_N - 1)) {
+                SetC* x = &g_setc[at];
+                if (x->set == VK_NULL_HANDLE) {
+                    if (g_setc_used < SETC_N / 2) e = x;
+                    break;
+                }
+                if (!memcmp(x->v, v, sizeof v) && !memcmp(x->s, s, sizeof s)) {
+                    g_fr_set_hit++;
+                    vkCmdBindDescriptorSets(g_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_pl_gx, 1, 1, &x->set, 0, NULL);
+                    return;
+                }
+            }
+        }
+        g_fr_set_new++;
         VkDescriptorSetAllocateInfo ai = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, NULL, g_dpool_frame[g_slot], 1, &g_dsl_tex};
-        if (vkAllocateDescriptorSets(g_dev, &ai, &set) != VK_SUCCESS) return;
+        if (vkAllocateDescriptorSets(g_dev, &ai, &set) != VK_SUCCESS) {
+            g_tex_valid = 0;
+            return;
+        }
+        if (e) {
+            memcpy(e->v, v, sizeof v);
+            memcpy(e->s, s, sizeof s);
+            e->set = set;
+            g_setc_used++;
+        }
         VkWriteDescriptorSet wd = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, NULL, set, 0, 0, 8, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, ii, NULL, NULL};
         vkUpdateDescriptorSets(g_dev, 1, &wd, 0, NULL);
         vkCmdBindDescriptorSets(g_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_pl_gx, 1, 1, &set, 0, NULL);
@@ -2405,7 +2657,10 @@ static void execute(GxFrame* f) {
     g_k = f->wide_k > 1.0f ? (f->wide_k < WIDE_K_MAX ? f->wide_k : WIDE_K_MAX) : 1.0f;
     g_cmd = g_cb[g_slot];
     vkResetCommandBuffer(g_cmd, 0);
-    if (!g_push_desc) vkResetDescriptorPool(g_dev, g_dpool_frame[g_slot], 0);
+    if (!g_push_desc) {
+        vkResetDescriptorPool(g_dev, g_dpool_frame[g_slot], 0);
+        setc_clear();
+    }
     VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, NULL, VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
     VKC(vkBeginCommandBuffer(g_cmd, &bi));
     if (g_qpool) {
@@ -2535,6 +2790,7 @@ static void execute(GxFrame* f) {
                     VK_STEP("draw: vkCmdBindPipeline (key)", key);
                     vkCmdBindPipeline(g_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p);
                     g_bound = p;
+                    if (g_redyn) g_dyn_valid = 0;  /* apply_dynamic below sends both again */
                 }
                 g_cur_key = key;
             }
@@ -2547,11 +2803,28 @@ static void execute(GxFrame* f) {
             VK_STEP("draw: viewport + scissor (draw number)", draws);
             apply_dynamic(cur);
             bind_textures(c, cur);
+            /* the game draws one strip or fan at a time; the ones that follow with the same state and textures
+             * go out as one draw (their indices follow each other in the frame's index buffer) */
+            uint32_t first = c->a, count = c->b, merged = 0;
+            if (g_merge) {
+                uint32_t stop = ipost < npost ? post_at[ipost] : ~0u;  /* post_process comes after that command */
+                while (i + 1 < f->ncmds && i + 1 <= stop) {
+                    const GxCmd* n = &f->cmds[i + 1];
+                    if (n->type == GXC_STATE && n->a == cur_regs && n->b == cur_xtab) { i++; continue; }
+                    if (n->type != GXC_DRAW || n->prim != c->prim || n->a != first + count || n->a + n->b > ncopy ||
+                        memcmp(n->tex, c->tex, sizeof c->tex))
+                        break;
+                    count += n->b;
+                    merged++;
+                    i++;
+                }
+                g_fr_merged += merged;
+            }
             if (draws >= g_draw_lo && draws < g_draw_hi) {
                 VK_STEP("draw: vkCmdDrawIndexed (draw number)", draws);
                 static int tiny_draw = -1;  /* SR_VK_TINYDRAW=1 (GPU cost test): one triangle per draw, so only per-draw work remains */
                 if (tiny_draw < 0) tiny_draw = getenv("SR_VK_TINYDRAW") != NULL;
-                vkCmdDrawIndexed(g_cmd, tiny_draw && c->b > 3 ? 3 : c->b, 1, c->a, 0, 0);
+                vkCmdDrawIndexed(g_cmd, tiny_draw && count > 3 ? 3 : count, 1, first, 0, 0);
                 if (key & CONST_ALPHA_FLAG) {
                     /* Blend colour with TEV alpha, then store BP42's alpha separately:
                      * preserve the floor-opacity fix without dual-source blend hardware. */
@@ -2559,12 +2832,16 @@ static void execute(GxFrame* f) {
                     VkPipeline ap = gx_pipe(key | ALPHA_PASS_FLAG);
                     VK_STEP("draw: alpha pass vkCmdBindPipeline (key)", key | ALPHA_PASS_FLAG);
                     vkCmdBindPipeline(g_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, ap);
+                    if (g_redyn) {
+                        vkCmdSetViewport(g_cmd, 0, 1, &g_cur_vp);
+                        vkCmdSetScissor(g_cmd, 0, 1, &g_cur_sc);
+                    }
                     g_fr_binds++;
-                    vkCmdDrawIndexed(g_cmd, c->b, 1, c->a, 0, 0);
+                    vkCmdDrawIndexed(g_cmd, count, 1, first, 0, 0);
                     g_bound = VK_NULL_HANDLE;
                 }
             }
-            draws++;
+            draws += 1 + merged;
             break;
         }
         case GXC_PRESENT:  /* the end of every frame; a picture only for the pre-boot Online screen (copy[4]). The */
@@ -2644,6 +2921,9 @@ static void execute(GxFrame* f) {
 #ifdef __SWITCH2__
     uint64_t native_present_end = platform_now_ns();
 #endif
+    safe_trial_frame(f->in_race, draws);
+    g_merged_total += g_fr_merged;
+    g_fr_merged = 0;
     if (fake_lost_due()) vk_ok(VK_ERROR_DEVICE_LOST, "SR_VK_FAKELOST");  /* test: everything below as after a real loss */
     if (g_shot_pending && (g_lost || !g_fenced[g_slot] ||
                            vkWaitForFences(g_dev, 1, &g_fence[g_slot], VK_TRUE, UINT64_MAX) != VK_SUCCESS))
@@ -2703,8 +2983,13 @@ static void execute(GxFrame* f) {
         if (g_gpu_frames)
             rt_log("[vk]   GPU %.2f ms/frame (max %.2f), %.1f EFB passes/frame", g_gpu_ns_sum / g_gpu_frames / 1e6, g_gpu_ns_max / 1e6,
                    g_passes_sum / 300.0);
-        rt_log("[vk]   per frame: uniform rebinds %u, texture changes %u, viewports %u, scissors %u, alpha passes %u",
-               g_cnt[0] / 300, g_cnt[1] / 300, g_cnt[2] / 300, g_cnt[3] / 300, g_cnt[4] / 300);
+        rt_log("[vk]   per frame: uniform rebinds %u, texture changes %u, viewports %u, scissors %u, alpha passes %u, "
+               "draws merged into the one before %u", g_cnt[0] / 300, g_cnt[1] / 300, g_cnt[2] / 300, g_cnt[3] / 300,
+               g_cnt[4] / 300, g_merged_total / 300);
+        g_merged_total = 0;
+        if (!g_push_desc)
+            rt_log("[vk]   per frame: texture descriptor sets made %u, found again %u", g_fr_set_new / 300, g_fr_set_hit / 300);
+        g_fr_set_new = g_fr_set_hit = 0;
         memset(g_cnt, 0, sizeof g_cnt);
         g_gpu_ns_sum = g_gpu_ns_max = 0;
         g_gpu_frames = g_passes_sum = 0;

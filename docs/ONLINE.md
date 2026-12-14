@@ -49,6 +49,15 @@ network:
 3. Machines exchange a checksum of the game state now and then; a mismatch ends the race with a clear
    "desync" message instead of two different races.
 
+Since v0.14.2 (PROTO 7, online version 23) inputs travel per player: the host sends its own buttons as soon as
+they are decided and passes each guest's on the moment they arrive. A 2-player input crosses the network once
+(one leg), a 3-4 player guest-to-guest input twice (via the host). The automatic delay (lan_lobby.c
+`update_delay`) is that path plus jitter, in frames, plus one, capped at 20. Until v0.14.1 the host sent a frame
+only once all inputs for it were in, so every guest waited a full round trip. PC relay tests (netem, 3,000 frames
+each, all checksums equal): 2P at 214 ms ping 8 frames (was 14) at 60 fps; 2P at 412 ms 14 frames, 59.9 fps;
+3P at 216 ms 16 frames; 4P without added delay. Plan and next steps (direct guest-to-guest inputs, host choice,
+smoothing, rollback research): see the roadmap notes.
+
 This is delay-based lockstep, as in RingOut (SoulCalibur II recomp) and Dolphin's netplay; racing
 games tolerate a few frames of delay well. Rollback (Slippi, Voldorium) can come later: the game's
 29 MB of memory is too much to copy every frame on the Switch, so it needs "only what matters"

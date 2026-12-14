@@ -52,6 +52,19 @@ typedef struct Settings {
     int upload_runs;    /* Time Attack leaderboards: upload finished runs (time_trial.c, run_upload.c); off by default.
                          * On = the game starts in the fixed-timing mode online races use (read at start-up). */
     char online_name[21]; /* chosen by the player; never a device/account name */
+    /* New fields go HERE, at the end: g_settings (settings.c) sets its defaults by position. Three fields added
+     * after show_fps (2026-12-11) shifted every default by three (32x anti-aliasing, no 3D picture on a new install). */
+    int perf_auto; /* settings_weak_gpu has made its one-time choice */
+    int vk_mode;   /* Android drawing paths (render_vk.c safe_setup): 0 automatic, 1 safe (all off), 2 by hand */
+    int vk_off;    /* by hand: the SAFE_* paths that are off */
+    /* new fields go at the end: g_settings is set positionally at the start (settings.c) */
+    int rings_999;      /* with Riders Rebuilt: hold up to 999 rings (off: 100, the rest of the rules stay; #55) */
+    int levels_45;      /* with Riders Rebuilt and 999 rings: gear levels 4 and 5 (#55) */
+    int keep_level;     /* a racer keeps the gear level reached after losing rings (#55); offline */
+    int prize_rings;    /* offline: rings for the Shop by finishing place (prize_rings.c, #55) */
+    int online_ring_capsules; /* online races: 1 = the 100-ring capsules are on the course (the host's choice) */
+    int shoes_fov;      /* field of view in a race on the Running Shoes (Sonic's / Shadow's Shoes), FOV_MIN..FOV_MAX; 120 by
+                         * default (user, 2026-12-11: the runners look best wide); other gears use fov */
 } Settings;
 
 enum { FR_60, FR_AUTO, FR_30, FR_MODES };
@@ -61,7 +74,11 @@ enum { PC_FPS_UNLIMITED = -1 };
 extern const int settings_pc_fps_presets[];
 int settings_pc_fps_valid(int v);
 
-enum { RES_1X, RES_1_5X, RES_2X, RES_1_25X, RES_MODES };  /* saved by number: 1.25x was added last (2026-11-14) */
+/* saved by number: 1.25x was added 2026-11-14; 0.75x and 0.5x (phones with a weak graphics chip, #56 #57 #66) 2026-12-11 */
+enum { RES_1X, RES_1_5X, RES_2X, RES_1_25X, RES_0_75X, RES_0_5X, RES_MODES };
+/* render_vk.c found a weak graphics chip: once per install, the light picture choices (the Picture page changes them) */
+void settings_weak_gpu(const char* gpu);
+void settings_save(void);  /* write the file only (no game changes): for a thread that is not the game thread */
 
 enum { FOV_MIN = 80, FOV_MAX = 130 };
 enum { PC_SCALE_MIN = 1, PC_SCALE_MAX = 4 };  /* 5x-6x tanked the fps on the maintainer's PC (2026-11-07) */
@@ -86,6 +103,10 @@ const char* settings_screen_name(int mode);
 void settings_fix_wide_k(float k);
 /* the ring cap from a recording or the online host (999 or 100): game state, kept for this run */
 void settings_fix_ring_cap(int cap);
+int settings_ring_hold(void);   /* the most rings a racer holds: 999 or 100 */
+int settings_levels45(void);    /* gear levels 4 and 5 in effect */
+int settings_keep_level(void);  /* levels are kept after losing rings */
+int settings_prize_rings(void); /* prize rings in effect (never online or in a replay) */
 int settings_ring_cap(void);  /* the cap in effect: 999 or 100 */
 /* Hold to boost from a recording or the online host (0 / 1): game state, kept for this run */
 void settings_fix_boost_hold(int on);

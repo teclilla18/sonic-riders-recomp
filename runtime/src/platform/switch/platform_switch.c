@@ -18,6 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <unistd.h>
 #include <switch.h>
 
 #include "runtime.h"
@@ -118,6 +119,10 @@ void platform_init(void) {
     appletHook(&g_hook, applet_hook, NULL);  /* before the render thread runs appletMainLoop */
     mkdir(BASE_DIR, 0777);
     mkdir(BASE_DIR "/saves", 0777);
+    /* Files beside the game (the Shoes and Shadow animations, auras, card poses, ...) are opened by their short
+     * name. The working folder is the started program's own folder, so the online app in sonicriders-online/ (or a
+     * forwarder) found none of them: no custom animations, no start stance, a wrong Shadow's Shoes model. */
+    if (chdir(BASE_DIR) != 0) rt_log("[switch] could not enter %s", BASE_DIR);
     /* the previous session's log is kept (a relaunch would otherwise erase it) */
     remove(BASE_DIR "/sonicriders.prev.log");
     rename(BASE_DIR "/sonicriders.log", BASE_DIR "/sonicriders.prev.log");
