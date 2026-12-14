@@ -3323,3 +3323,10 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
   PC Metal City, manual acceleration at field 5444, CPU from 5470. Compared frames 5457–5549 for the
   reduced sway. Idle 5441 and high-speed 5601, 5613, 5621 and 5629 matched pixel for pixel.
   Other platforms and manual steering feel untested.
+
+## 2026-12-14 — Shadow's skating cadence
+
+- [confirmed] The 0.80× minimum held the skating rate flat until 119 km/h. A gentle exponential
+  start curve now meets a 4% quicker cruise curve under the same cap. PC Metal City through frame
+  5700 matched all 257 speed changes and 39 input events. The animation ran at 0.88× at 29 km/h
+  and 0.92× at 117. Player feel and other platforms remain untested.

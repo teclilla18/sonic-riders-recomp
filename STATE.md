@@ -1,6 +1,6 @@
 # State (2026-12-12, v0.14.4 released)
 
-Shoes branch (2026-12-14). Offline movement loads tuning independently of Sonic's animation. Shadow's body stays steady at rest and through slow acceleration. Both pairs skip wheel and push-off audio offline. Online behavior is unchanged.
+Shoes branch (2026-12-14). Offline movement loads tuning independently of Sonic's animation. Shadow stays steady at rest and builds stride speed gradually during acceleration. Both pairs skip wheel and push-off audio offline. Online behavior is unchanged.
 
 ## Latest release: v0.14.4 · Look Around (fix) (2026-12-12)
 

@@ -812,10 +812,11 @@ static void air_pose(const RrSkel* sk, Pose* pose) {
         h->modern += (modern_target - h->modern) * 0.06f;
     }
     float w_modern = h->modern, w_run = (1.0f - w_modern) * h->run;
-    /* stride rate grows a little, exponentially, with speed (slower when slow), 0.55x .. 1.35x */
-    float rate = fminf(fmaxf(expf(0.55f * (kmh - 160.0f) / 100.0f), 0.80f), 1.35f);
-    /* the run-up after GO keeps a brisk running cadence of its own: at the skating rate for 0-60 km/h (0.55x) the
-     * run clip read as a slow side-to-side wobble (user, 2026-12-09) */
+    /* Shadow's stride used to stay at 0.80x until 119 km/h. Let it build
+     * gently from push-off, then use the steeper cruising curve with the same cap. */
+    float push = 0.86f * expf(0.0006f * kmh);
+    float cruise = 1.04f * expf(0.0055f * (kmh - 160.0f));
+    float rate = fminf(fmaxf(push, cruise), 1.35f);
     rate += (fminf(1.0f + kmh / 300.0f, 1.2f) - rate) * w_run;
     if (mode) rate = 1.0f;
     {

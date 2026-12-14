@@ -9,6 +9,9 @@ at 818B6DDC and 818B6F44 for both Shoes. The latter resumes at 818B704C so motio
 For Shadow's idle, use rest offsets for body and hips, plant the lower body and let the upper body breathe.
 Keep the same body offsets across the idle and ride transition. Blend back to native offsets between
 95 and 120 km/h to preserve the high-speed stance. This only changes the rendered pose.
+In rr_anim.c, Shadow's skating cadence follows the faster of two exponential curves. The start
+curve rises from 0.86× to 0.92× at 120 km/h. The cruising curve runs at 1.04× at 160 km/h.
+Both share the original 1.35× ceiling. The boost and idle clips use separate clocks.
 Online retains the host mixer filter so the game's sound allocations stay in sync with existing builds.
 
 The second record uses gear 42 and ownership flag 77 on GXEE8P. It starts with the Sonic's Shoes skate baseline. Local data mods can override its statistics through `[gear.Shadow's Shoes]`. The runtime uses the native Shadow skate model and motion cache. A valid `shadow-shoes.rrskate` sidecar adds retargeted rotations on the 71-node skate skeleton, with native motions for unsupported states or absent clips. `tools/bake_shadow_shoes.py` reads the supplied Blender bind rig and actions plus a locally unpacked native skate model and can accept a separately imported SA2-inspired dash. Keep those inputs, the sidecar and the Blender inspection project local.
