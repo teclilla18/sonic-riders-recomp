@@ -202,6 +202,7 @@ void settings_load(void) {
             else if (!strcmp(line, "keep_level")) g_settings.keep_level = v != 0;
             else if (!strcmp(line, "ww_no_fall")) g_settings.ww_no_fall = v != 0;
             else if (!strcmp(line, "prize_rings")) g_settings.prize_rings = v != 0;
+            else if (!strcmp(line, "story_choose")) g_settings.story_choose = v != 0;
             else if (!strcmp(line, "online_ring_capsules")) g_settings.online_ring_capsules = v != 0;
             else if (!strcmp(line, "shoes_fov") && v >= FOV_MIN && v <= FOV_MAX) g_settings.shoes_fov = v;
             else if (!strcmp(line, "auto_spin")) g_settings.auto_spin = v != 0;
@@ -281,6 +282,7 @@ int settings_ring_hold(void) { return g_ring_hold; }
 int settings_levels45(void) { return g_levels45; }
 int settings_keep_level(void) { return g_keep_level; }
 int settings_prize_rings(void) { return !g_fixed_ring_cap && g_settings.prize_rings; }
+int settings_story_choose(void) { return !g_fixed_ring_cap && g_settings.story_choose; }  /* offline only */
 
 void settings_fix_boost_hold(int on) {
     g_fixed_boost_hold = on != 0;
@@ -392,6 +394,7 @@ static void save_file(void) {
             g_settings.ring_replenish, g_settings.no_ring_drain, g_settings.super_flight);
     fprintf(f, "rings_999=%d\nlevels_45=%d\nkeep_level=%d\nprize_rings=%d\n", g_settings.rings_999, g_settings.levels_45,
             g_settings.keep_level, g_settings.prize_rings);
+    fprintf(f, "story_choose=%d\n", g_settings.story_choose);
     fprintf(f, "online_ring_capsules=%d\nshoes_fov=%d\n", g_settings.online_ring_capsules, g_settings.shoes_fov);
     fprintf(f, "super_classic=%d\nperf_auto=%d\nvk_mode=%d\nvk_off=%d\n", g_settings.super_classic, g_settings.perf_auto,
             g_settings.vk_mode, g_settings.vk_off);

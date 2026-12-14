@@ -896,6 +896,10 @@ void tab_gameplay() {
               "level, and there is no turn-around sign or warning sound. Off: after about 5 seconds the wrong way "
               "you are put back on the track and lose your rings, as in the original. Offline races only."))
         settings_apply();
+    if (check("Choose story character", &g_settings.story_choose,
+              "Story Mode asks for your character and Extreme Gear before the story starts, and you race the story "
+              "with them. The story scenes stay as they are. Off (default): the story's own racer. Offline only."))
+        settings_apply();
     if (check("Prize rings", &g_settings.prize_rings,
               "After a race you get rings for the Shop by your place: 1st 200, 2nd 140, 3rd 100, 4th 60, 5th to "
               "8th 20. Not in Time Attack. Offline only."))

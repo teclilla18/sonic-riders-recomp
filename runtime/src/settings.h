@@ -68,6 +68,8 @@ typedef struct Settings {
     int online_ring_capsules; /* online races: 1 = the 100-ring capsules are on the course (the host's choice) */
     int shoes_fov;      /* field of view in a race on the Running Shoes (Sonic's / Shadow's Shoes), FOV_MIN..FOV_MAX; 120 by
                          * default (user, 2026-12-11: the runners look best wide); other gears use fov */
+    int story_choose;   /* Story Mode: Player Entry before the story so player 1 picks character + gear (#102,
+                         * story_pick.c); off by default, offline only */
 } Settings;
 
 enum { FR_60, FR_AUTO, FR_30, FR_MODES };
@@ -109,6 +111,7 @@ void settings_fix_ring_cap(int cap);
 int settings_ring_hold(void);   /* the most rings a racer holds: 999 or 100 */
 int settings_levels45(void);    /* gear levels 4 and 5 in effect */
 int settings_keep_level(void);  /* levels are kept after losing rings */
+int settings_story_choose(void); /* "Choose story character" in effect (never online or in a replay) */
 int settings_prize_rings(void); /* prize rings in effect (never online or in a replay) */
 int settings_ring_cap(void);  /* the cap in effect: 999 or 100 */
 /* Hold to boost from a recording or the online host (0 / 1): game state, kept for this run */

@@ -15,6 +15,7 @@
 #include <stdlib.h>
 #include "game_addrs.h"
 #include "runtime.h"
+#include "settings.h"
 
 static int g_pick_char = -1;  /* character id 0..16, -1 = the story's own */
 static int g_pick_gear = -1;  /* gear id, -1 = the character's default */
@@ -38,6 +39,43 @@ uint32_t story_pick_char(uint32_t entry, uint32_t list_char) {
     if (entry != 0 || g_pick_char < 0 || g_pick_char > 16 || (int8_t)list_char == 17) return list_char;
     rt_log("[story] racer 1: character %d instead of %d", g_pick_char, (int)(int8_t)list_char);
     return (uint32_t)g_pick_char;
+}
+
+/* The picker (idea A, pick once per story start): the Story menu's A (screen 0x11, block 819141F4-81914224)
+ * sets menu exit kind 3 (work +0x3C, the story), then the menu screen (task +0x14) to 0 = fade out and exit.
+ * With choosing on, the screen goes to 0x17 (start Player Entry, then 0x18) instead; Player Entry leaves exit kind 3 alone,
+ * so when it is done the menu exits into the story as usual, and story_pick_exit (the menu's story exit case,
+ * 819152C0) takes racer 1's character and gear from Player Entry. */
+static int g_choosing;
+static int choose_on(void) {  /* the option (Game rules), or SR_STORY_CHOOSE=1/0 for tests */
+    const char* e = getenv("SR_STORY_CHOOSE");
+    if (e && *e) return *e == '1';
+    return settings_story_choose();
+}
+uint32_t story_pick_menu(uint32_t screen, uint32_t menu_work) {
+    if (!choose_on()) return screen;
+    g_choosing = 1;
+    /* the Story list panel (task at menu work +0x00, fn 81938DC4) stays drawn over Player Entry: its task
+     * reads the close command (task work +0x08 = 2) only in a later step; open, see the plan file */
+    (void)menu_work;
+    rt_log("[story] Story menu: Player Entry first");
+    return 0x17;  /* 0x17 starts the Player Entry task (fn 8193D3AC, menu work +0x24), then 0x18 runs it */
+}
+/* Player Entry's Back (B before joining) sends the menu to Track Select (0x16, block 81914B1C-81914B54);
+ * when Player Entry came from the Story menu, go back there (0x11) and forget the story exit kind */
+uint32_t story_pick_back(uint32_t screen, uint32_t menu_work) {
+    if (!g_choosing) return screen;
+    g_choosing = 0;
+    st8(menu_work + 0x3Cu, 0);
+    rt_log("[story] Player Entry: back to the Story menu");
+    return 0x11;
+}
+void story_pick_exit(void) {
+    if (!g_choosing) return;
+    g_choosing = 0;
+    uint32_t r = GAME_PLAYERS;
+    rt_log("[story] Player Entry done: racer 1 character %d gear %d", ld8(r + 0xBAu), ld8(r + 0xBBu));
+    story_pick_set(ld8(r + 0xBAu), ld8(r + 0xBBu));
 }
 
 /* after the loop: the chosen gear (the original character follows the chosen one) */
