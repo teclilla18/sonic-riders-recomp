@@ -671,6 +671,7 @@ typedef struct {
     float base_height;
     float stride, boost_phase, side, run;  /* stride / boost phases 0..1, smoothed stick side and run weight */
     float modern;                          /* smoothed weight of the modern dash (0 slow .. 1 normal and high speed) */
+    int from_ground;
     unsigned prev_state, land_anim;
     uint32_t land_until;
     float from[AIR_BONES][4], previous[AIR_BONES][4];
@@ -835,6 +836,7 @@ static void air_pose(const RrSkel* sk, Pose* pose) {
         if (hold >= 0.0f) h->stride = hold;
     }
     if (reset || cat != h->cat) {
+        h->from_ground = !reset && (h->cat == CAT_IDLE || h->cat == CAT_RIDE);
         h->base_height = pose->t[3][1];
         if (mode && seat < 4 && cat == CAT_RIDE) card_stance[seat] = *pose;
         h->obj = obj;
@@ -860,19 +862,24 @@ static void air_pose(const RrSkel* sk, Pose* pose) {
     float fade = fminf(elapsed / (cat == CAT_NATIVE ? 7.0f : 9.0f), 1.0f);
     fade = fade * fade * (3.0f - 2.0f * fade);
 
-    /* The native skate cycle also moves the body and pelvis between pushes.
-     * Idle rotations alone leave that translation and roll visible at zero speed. */
-    if (cat == CAT_IDLE) {
-        for (int node = 3; node <= 5; ++node) {
+    /* Idle and the slow push share a stable body. The game's skate cycle
+     * shifts the pelvis sideways on a different clock from the Shoes stride.
+     * Keep the anchor through the idle/ride crossfade, then ease back to the
+     * normal high-speed pose. Steering and stride still come from the clips. */
+    if (!mode && (cat == CAT_IDLE || cat == CAT_RIDE)) {
+        float anchor = fminf(fmaxf((120.0f - kmh) / 25.0f, 0.0f), 1.0f);
+        anchor = anchor * anchor * (3.0f - 2.0f * anchor);
+        if (!h->from_ground) anchor *= fade;
+        for (int node = 3; anchor > 0.0f && node <= 5; ++node) {
             int parent = sk->parent[node];
             Mtx local, inverse;
             if (parent < 0 || !sk->has_rest[node] || !sk->has_rest[parent] || !rr_m_inv(inverse, sk->rest[parent])) continue;
             rr_m_mul(local, inverse, sk->rest[node]);
-            for (int a = 0; a < 3; ++a) pose->t[node][a] += (local[a][3] - pose->t[node][a]) * fade;
+            for (int a = 0; a < 3; ++a) pose->t[node][a] += (local[a][3] - pose->t[node][a]) * anchor;
             if (node != 4) {
                 float q[4];
                 rr_q_from_m(q, local);
-                rr_q_slerp(pose->q[node], pose->q[node], q, fade);
+                rr_q_slerp(pose->q[node], pose->q[node], q, anchor);
             }
         }
     }

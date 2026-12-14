@@ -3315,3 +3315,11 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
   speed, aligned with the audible scrape. Skip both animation sound blocks offline on both Shoes.
   In matching PC audio captures the repeating scrape disappeared and the start tone remained.
   Online sound allocations unchanged. Other platforms and multiplayer untested.
+
+## 2026-12-14 — Shadow's slow acceleration
+
+- [confirmed] The idle correction ended as soon as the ride clip started, exposing the native lateral
+  movement beneath the custom stride. Keep the body steady across the transition and ease out by 120 km/h.
+  PC Metal City, manual acceleration at field 5444, CPU from 5470. Compared frames 5457–5549 for the
+  reduced sway. Idle 5441 and high-speed 5601, 5613, 5621 and 5629 matched pixel for pixel.
+  Other platforms and manual steering feel untested.

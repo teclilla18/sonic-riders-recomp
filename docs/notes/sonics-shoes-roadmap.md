@@ -7,6 +7,8 @@ At 8181633C both Shoes take the existing branch to 81816448 offline, skipping th
 The animation independently starts sound AE010100 on each push (+0xF60/+0xF64). Offline, skip the sound blocks
 at 818B6DDC and 818B6F44 for both Shoes. The latter resumes at 818B704C so motion selection continues.
 For Shadow's idle, use rest offsets for body and hips, plant the lower body and let the upper body breathe.
+Keep the same body offsets across the idle and ride transition. Blend back to native offsets between
+95 and 120 km/h to preserve the high-speed stance. This only changes the rendered pose.
 Online retains the host mixer filter so the game's sound allocations stay in sync with existing builds.
 
 The second record uses gear 42 and ownership flag 77 on GXEE8P. It starts with the Sonic's Shoes skate baseline. Local data mods can override its statistics through `[gear.Shadow's Shoes]`. The runtime uses the native Shadow skate model and motion cache. A valid `shadow-shoes.rrskate` sidecar adds retargeted rotations on the 71-node skate skeleton, with native motions for unsupported states or absent clips. `tools/bake_shadow_shoes.py` reads the supplied Blender bind rig and actions plus a locally unpacked native skate model and can accept a separately imported SA2-inspired dash. Keep those inputs, the sidecar and the Blender inspection project local.
