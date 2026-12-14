@@ -55,18 +55,27 @@ static int choose_on(void) {  /* the option (Game rules), or SR_STORY_CHOOSE=1/0
     if (e && *e) return *e == '1';
     return settings_story_choose();
 }
-/* screen 0x17 waits for the menu task's +0x0C (int16) to be non-zero before it starts Player Entry; nothing
- * in the menu writes it: it is non-zero after the title's dialogs but 0 when the menu comes back from a race */
+/* Menu sprites: table at *81A871F8, 128 entries of 0xC0, +0x4E group, +0x57 bit 0x04 shown; the menu shows
+ * and hides whole groups with f_818F7F30(group, on) (Track Select's group 6 is hidden that way before Player
+ * Entry). The Story screen's list, preview and label are group 5; Player Entry adds group 7. */
+static void sprite_group_show(uint32_t group, int on) {
+    uint32_t e = ld32(0x81A871F8u);
+    if (e < 0x80000000u || e >= 0x81800000u) return;
+    for (int i = 0; i < 128; i++, e += 0xC0u)
+        if (ld8(e + 0x4Eu) == group) st8(e + 0x57u, (uint8_t)((ld8(e + 0x57u) & ~0x04u) | (on ? 0x04u : 0u)));
+}
+/* Opening Player Entry from the Story screen: hide the Story screen (shown again on Back). Screen 0x17 waits
+ * for the menu task's +0x0C (int16) to be non-zero before it starts Player Entry; nothing in the menu writes
+ * it: it is non-zero after the title's dialogs but 0 when the menu comes back from a race. */
 static void open_entry(uint32_t task) {
     if (!ld16(task + 0x0Cu)) st16(task + 0x0Cu, 1);
+    sprite_group_show(5, 0);
 }
 uint32_t story_pick_menu(uint32_t screen, uint32_t task, uint32_t menu_work) {
     if (!choose_on()) return screen;
+    (void)menu_work;
     g_choosing = 1;
     open_entry(task);
-    /* the Story list panel (task at menu work +0x00, fn 81938DC4) stays drawn over Player Entry: its task
-     * reads the close command (task work +0x08 = 2) only in a later step; open, see the plan file */
-    (void)menu_work;
     rt_log("[story] Story menu: Player Entry first");
     return 0x17;  /* 0x17 starts the Player Entry task (fn 8193D3AC, menu work +0x24), then 0x18 runs it */
 }
@@ -78,6 +87,7 @@ uint32_t story_pick_back(uint32_t screen, uint32_t menu_work) {
     g_have_pick = 0;
     g_resume = -1;  /* back on the Story menu: Heroes / Babylon start from the saved chapter as usual */
     st8(menu_work + 0x3Cu, 0);
+    sprite_group_show(5, 1);
     rt_log("[story] Player Entry: back to the Story menu");
     return 0x11;
 }
