@@ -198,6 +198,11 @@ light streaks near the edges at speed. Wet streets plus rain add moving distorti
 **Track exposure** appears during races. It stores one brightness adjustment per stage ID.
 Tracks that use the same ID share it. Zero restores the normal grade.
 
+On Green Cave, White Cave, Egg Factory and Sand Ruins, Remaster keeps detail from the scene
+before colour grading in dark areas. The effect fades out on brightly lit surfaces. It follows
+the Remaster slider up to 50% and leaves the saved track exposure alone. Set Remaster to zero
+to disable it.
+
 In an offline race, open **F1 > Picture > Photo mode**. Move and turn the camera, adjust exposure,
 focus and blur, then save a clean PNG under `build/`. Resume or close the menu to continue.
 The camera reuses visible geometry, so moving too far can reveal missing scenery. Photo mode

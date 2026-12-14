@@ -3516,3 +3516,17 @@ At 165 the 99th percentile interval rose from 10.85 to 13.68 ms on OpenGL and fr
 - [confirmed] At 3440×1440, a local driver alternating adaptive levels every 180 pictures produced two creations and 14 reuses in 15 changes. All 8,130 simulation checks matched Original. Pictures 5581 and 5761 after the first drop and restore matched the restart control pixel for pixel. Enlarged rider and rail crops matched too.
 - [confirmed] Without hashing or captures, median drop time over eight changes fell from 30.52 to 25.78 ms. Seven restores fell from 62.88 to 29.46 ms. First drop still took 37.39 ms and the slowest restore 40.44 ms. Over pictures 5801–8099 the 99th percentile was 24.76 vs 25.86 ms. A separate 91.95 ms interval ten pictures before a restore included 88.2 ms of draw work. No overall FPS improvement established.
 - [confirmed] A separate output-size test went from 3× to 1×, 3×, 2×, 4× and back to 3×. All six configurations initialized and 8,130 checks matched. Two earlier attempts hit host clock alarms before the first switch. The clean rerun passed. PC budget and undo tests and four motion analysis tests passed.
+
+## 2026-12-13 PC course visibility
+- [confirmed] Compared the remaining 14 course IDs at Original, Balanced and a custom lighting profile on Windows at 3440×1440, 110% FOV and game cadence. All 42 accepted runs matched the corresponding 8,130 numbered steps. The first Splash Canyon Balanced attempt had a host clock alarm and was repeated.
+- [confirmed] In dark tunnels the remaster grade hid road and wall texture. Recover a fraction of the scene colour after blur, weighted toward dark samples and adjusted for exposure. The first trial still hid detail. The second retained more of the darkest material on the two caves, with a smaller correction on Egg Factory and Sand Ruins. Compared seven views per course and enlarged rider crops. Both trials matched all 8,130 checks per course at both enhanced settings.
+- [confirmed] Percentage of near-black pixels in the central 2200×1080 region at (600,175), using integer luma (54R + 183G + 19B) / 256 rounded down and a threshold of 6. These samples describe visibility in specific views, not overall quality.
+
+| Balanced view | Previous | First trial | Final |
+|---|---:|---:|---:|
+| Green Cave 7601 | 74.55% | 44.33% | 20.09% |
+| White Cave 7601 | 80.91% | 41.26% | 15.64% |
+| Egg Factory 7001 | 64.07% | 50.15% | 29.48% |
+| Sand Ruins 7480 | 61.65% | 54.51% | 38.49% |
+
+- [confirmed] In the bright Sand Ruins view at 7001, average luma was 165.2 then 165.4 and the share at 249 or above stayed at 0.42%. Physical display appearance and other GPUs remain unverified.

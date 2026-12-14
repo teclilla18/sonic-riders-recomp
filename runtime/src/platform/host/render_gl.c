@@ -1001,7 +1001,7 @@ static const char k_post_comp[] =
     "in vec2 v_uv; out vec4 o;\n"
     "uniform sampler2D u_scene, u_b0, u_b1, u_b2, u_b3, u_ao, u_rays, u_sh, u_dep, u_dofb, u_sky; uniform float u_bloom, u_aos, u_sb, u_ray, u_shs;\n"
     "uniform sampler2D u_panorama; uniform vec4 u_skyp,u_skyx,u_skyy,u_skyz; uniform float u_skyMix, u_cloudTurn;\n"
-    "uniform float u_focus, u_clarity, u_scatter; uniform vec4 u_grade; uniform vec4 u_dz; uniform vec4 u_rm; uniform sampler2D u_ssr; uniform float u_wet, u_neon;\n"
+    "uniform float u_focus, u_clarity, u_scatter, u_shadowDetail; uniform vec4 u_grade; uniform vec4 u_dz; uniform vec4 u_rm; uniform sampler2D u_ssr; uniform float u_wet, u_neon;\n"
     "uniform vec2 u_fx; uniform float u_lens, u_time, u_rain, u_gis, u_aexp, u_lc; uniform sampler2D u_gi, u_stk, u_exp;\n"
     /* rain: thin slanted streaks in columns, each column with its own speed and phase; three layers (near ones larger
      * and faster) */
@@ -1230,6 +1230,15 @@ static const char k_post_comp[] =
     "    float ml = dot(m, vec3(0.2126, 0.7152, 0.0722));\n"
     "    m = mix(vec3(ml), m, 1.13);\n"
     "    c = mix(c, m, u_neon);\n"
+    "  }\n"
+    /* Recover detail from the same scene sample after blur. Preserve black
+     * where the course itself is black and leave bright lamps alone. */
+    "  if (u_shadowDetail > 0.0) {\n"
+    "    vec3 src = max(s.rgb * u_grade.x, 0.0);\n"
+    "    float light = dot(src, vec3(0.2126, 0.7152, 0.0722));\n"
+    "    float weight = u_shadowDetail * (1.0 - smoothstep(0.20, 0.65, light));\n"
+    "    vec3 recover = src * (0.86 + 0.52 * (1.0 - smoothstep(0.0, 0.23, light)));\n"
+    "    c += weight * max(recover - c, 0.0);\n"
     "  }\n"
     /* Ease the brightest channels into the display range after grading.
      * Fade the remaster contribution over replacement skies. */
@@ -2200,6 +2209,14 @@ static void post_process(const GxUniforms* u3d) {
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_aexp"), aexp);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_lc"), lc_ok ? 1.0f : 0.0f);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_neon"), neon);
+    float shadow_detail = 0.0f;
+    if (g_in_race && rem > 0 && aos <= 1.0f && shs <= 1.0f && wet <= 1.0f) {
+        switch (g_picture.track) {
+        case 4: case 12: shadow_detail = 1.0f; break;  /* Green Cave, White Cave */
+        case 3: case 5: shadow_detail = 0.82f; break;   /* Egg Factory, Sand Ruins */
+        }
+    }
+    p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_shadowDetail"), shadow_detail * fminf(1.0f, rem * 2.0f));
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_lens"), g_in_race ? (float)g_settings.lens / 100.0f : 0.0f);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_rain"),
                   g_in_race && dz[1] != 1.0f ? (float)g_settings.rain / 100.0f * (g_settings.neon_auto ? night : 1.0f) : 0.0f);

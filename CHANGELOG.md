@@ -2,6 +2,7 @@
 
 ## Unreleased (PC picture options, branch claude/visual-pack-taa-wip)
 
+- Made dark roads and walls easier to see with Remaster on Green Cave, White Cave, Egg Factory and Sand Ruins.
 - Reduced DLSS hitches when adaptive resolution restores quality on PCs with enough free video memory. Requires an updated rr_graphics.dll.
 - Fixed missing textures in deeply nested Windows HD pack folders.
 - Reduced repeated decoding of HD texture packs during PC course loading.

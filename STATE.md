@@ -10,34 +10,19 @@
 
 ## PC picture options branch (claude/visual-pack-taa-wip, unmerged)
 
-- Windows single-camera city skies with independent switches and an optional download script,
-  optional cloud drift and ray-traced volumetric sunlight,
-  road roughness, light scattering, distance clarity, reflection history and an optional DXGI presenter.
-  The DLSS sampling offset fix requires the updated Windows graphics module.
-  Above 50% Sharpen the extra pass now avoids amplifying grain in smooth areas.
-  Remaster and Neon night soften bright highlights. Wet streets now fades uncertain reflection hits.
-  Night Chase and Metal City matched 8,130 simulation steps each. In one bright Metal City view
-  near-clipping fell from 9.05% to 0.64%. Full-scene reflection changes were small.
-  Adaptive input changes reuse fixed-size temporal and HUD targets. The optional Windows graphics module
-  can retain two DLSS instances when the Vulkan memory budget permits. Rebuild the module separately.
-  Offline photo mode passed a 300-render hold and resume. An earlier GPU wait reduced high-refresh throughput.
-  Windows indexed 1,044 HD pack textures after the long-path fix. One 8K upload took 25 ms. Pacing gain unproven.
-  Use tools/compare_pc_motion.py with --also to track three or more settings together.
-  See [setup and limits](docs/notes/remaster-look.md). The display probe measured 165 Hz in SDR.
-  Physical HDR brightness, fullscreen delivery and input-to-display latency remain unverified.
-
-- Start with Balanced for racing. F1 > Picture now includes six presets, comparison, automatic quality,
-  GPU timing, course exposure and offline photo mode. Windows has a higher-density menu and prioritises
-  visible HD textures. See the benchmark in [PC picture options](docs/notes/remaster-look.md).
-- PC F1 > Picture offers native TAA, temporal upscaling, remaster lighting and night effects. Windows adds
-  optional DLSS, FSR 3.1, ray-traced sun shadows and contact shading. See [setup and tests](docs/notes/remaster-look.md).
-- Verified on RTX 3060 in offline AI races. Night City 3x vs DLSS with both ray effects and the lighting preset
-  matched all 8,420 RAM checks. Zoomed captures showed smoother edges with some loss of fine detail.
-- Night Chase at 3440 x 1440 averaged 56.4 then 75.8 displayed FPS across seven interpolated samples at
-  the same settings after optimisation. Balanced 60 FPS averaged 59.2 game FPS with occasional hitches.
-  All 8,130 shared RAM checks matched. Windows now wakes the idle scheduler directly when a retrace is due.
-- On fixed timing, Balanced saw 11 then 2 intervals over 33.33 ms in a 2,599-picture offline comparison.
-  Next trace remaining idle delays, check full-screen pacing, split screen, online, Linux and other GPUs.
+- Start with Balanced under F1 > Picture. See [PC picture options](docs/notes/remaster-look.md)
+  for all six presets, automatic quality, the benchmark, photo mode, track exposure, comparison,
+  optional skies, ray effects, temporal upscaling and Windows display settings.
+- Offline AI testing at 3440×1440 on RTX 3060 covered all 16 course IDs. Remaster preserves more
+  shadow detail on Green Cave, White Cave, Egg Factory and Sand Ruins. Each matched all 8,130
+  simulation checks at Balanced and custom settings. Check other GPUs and split screen.
+- The updated Windows graphics module corrects DLSS jitter and can keep two instances when
+  memory permits. Median adaptive restore fell from 62.88 to 29.46 ms. Rebuild it separately.
+  Fixed DLSS output on Metal City averaged 59.84 FPS at 3× and 44.57 at 4×. Investigate GPU cost.
+- Windows indexed all 1,044 test pack entries with extended paths. One 8K upload took 25 ms.
+  Photo mode passed a 300-render hold. A 165 Hz SDR display was measured. Earlier fence waits
+  reduced throughput. Physical HDR, VRR, input latency, fullscreen pacing and online tests remain open.
+- See [History](docs/HISTORY.md) for measurements. No release or user acceptance of these changes yet.
 
 ## Previous: v0.14.2 · Look Around (2026-12-11)
 
