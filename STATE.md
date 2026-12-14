@@ -16,6 +16,7 @@
 - Offline AI testing at 3440×1440 on RTX 3060 covered all 16 course IDs. Remaster preserves more
   shadow detail on Green Cave, White Cave, Egg Factory and Sand Ruins. Each matched all 8,130
   simulation checks at Balanced and custom settings. Check other GPUs and split screen.
+- Live preset advice waits for a full sample at 3x or above before suggesting High. Tested on PC.
 - The updated Windows graphics module corrects DLSS jitter and can keep two instances when
   memory permits. Median adaptive restore fell from 62.88 to 29.46 ms. Rebuild it separately.
   Fixed DLSS output on Metal City averaged 59.84 FPS at 3× and 44.57 at 4×. Investigate GPU cost.

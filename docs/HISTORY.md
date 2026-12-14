@@ -3530,3 +3530,13 @@ At 165 the 99th percentile interval rose from 10.85 to 13.68 ms on OpenGL and fr
 | Sand Ruins 7480 | 61.65% | 54.51% | 38.49% |
 
 - [confirmed] In the bright Sand Ruins view at 7001, average luma was 165.2 then 165.4 and the share at 249 or above stayed at 0.42%. Physical display appearance and other GPUs remain unverified.
+
+## 2026-12-14 - PC picture recommendations at low resolution
+
+- [confirmed] A fast sample at 1x or 2x could suggest High even though High requests 3x.
+  Restoring full quality could also reuse a sample collected with fewer effects. The menu
+  now requires a full window at 3x or above with no adaptive reduction before suggesting High.
+- [confirmed] The Balanced settings test covers low resolution, restoration, spare time and
+  heavy load. In a Windows Metal City race all 33 readings at 2x suggested Balanced. After
+  switching to 3x at picture 6700 the first new reading was at 6858. All 8,130 simulation
+  checks matched Original. Another game ran during this check, so it measures no speed gain.

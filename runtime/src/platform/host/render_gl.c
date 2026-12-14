@@ -189,8 +189,7 @@ static void pc_prepare(void) {
                 if (before && !g_budget.n) {
                     g_picture.gpu_ms = g_budget.last;
                     g_picture.samples++;
-                    g_picture.recommendation = g_budget.level >= 2 || g_budget.last > 15.5f ? PC_PERFORMANCE :
-                                               !g_budget.level && g_budget.last < 8.0f ? PC_HIGH : PC_BALANCED;
+                    g_picture.recommendation = pc_suggest_preset(&g_budget, prev, last_scale);
                     if (debug || prev != g_budget.level)
                         rt_log("[quality] picture %u GPU %.2f ms level %d, suggest %s",
                                g_presented, g_budget.last, g_budget.level, pc_preset_names[g_picture.recommendation]);

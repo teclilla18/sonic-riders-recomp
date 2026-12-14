@@ -7,6 +7,24 @@ static void samples(PcBudget* b, int frames, float ms, int limit) {
     for (int i = 0; i < frames; i++) pc_budget_sample(b, ms, limit);
 }
 
+static void test_recommendations(void) {
+    PcBudget b = {0};
+    assert(pc_suggest_preset(&b, 0, 3) == PC_BALANCED);
+    b.last = 5;
+    assert(pc_suggest_preset(&b, 0, 1) == PC_BALANCED);
+    assert(pc_suggest_preset(&b, 0, 2) == PC_BALANCED);
+    assert(pc_suggest_preset(&b, 0, 3) == PC_HIGH);
+    assert(pc_suggest_preset(&b, 0, 4) == PC_HIGH);
+    assert(pc_suggest_preset(&b, 1, 3) == PC_BALANCED);
+    b.level = 1;
+    assert(pc_suggest_preset(&b, 1, 3) == PC_BALANCED);
+    b.level = 2;
+    assert(pc_suggest_preset(&b, 2, 3) == PC_PERFORMANCE);
+    b.level = 0;
+    b.last = 16;
+    assert(pc_suggest_preset(&b, 0, 2) == PC_PERFORMANCE);
+}
+
 static void test_budget(void) {
     PcBudget b;
     pc_budget_reset(&b);
@@ -48,6 +66,7 @@ void rt_log(const char* fmt, ...) { (void)fmt; }
 
 int main(void) {
     test_budget();
+    test_recommendations();
     assert(g_settings.pc_night_sky == 35 && g_settings.pc_galaxy);
     assert(settings_pc_fps_valid(117) && settings_pc_fps_valid(360));
     assert(!settings_pc_fps_valid(59) && !settings_pc_fps_valid(361));

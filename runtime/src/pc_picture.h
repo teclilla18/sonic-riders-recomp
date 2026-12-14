@@ -42,6 +42,15 @@ static inline void pc_budget_sample(PcBudget* b, float ms, int limit) {
     b->heavy = b->spare = 0;
 }
 
+/* High switches to 3x. As in the benchmark, require a measurement at that
+ * output size or higher. A window ending in a restore still reflects the
+ * cheaper settings, so wait for a full window at the restored quality. */
+static inline int pc_suggest_preset(const PcBudget* b, int previous_level, int output) {
+    if (b->level >= 2 || b->last > 15.5f) return PC_PERFORMANCE;
+    if (!previous_level && !b->level && output >= 3 && b->last > 0 && b->last < 8.0f) return PC_HIGH;
+    return PC_BALANCED;
+}
+
 typedef struct {
     float gpu_ms;
     int level, scale, output, targets_mb, recommendation, samples, track, race;

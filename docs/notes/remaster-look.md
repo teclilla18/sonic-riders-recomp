@@ -163,7 +163,8 @@ remain independent.
   Automatic changes leave the selected preferences intact.
 - The menu shows GPU time, the current input and output scales, and an estimate of main buffer use.
   Driver overhead, post-processing scratch, vendor buffers, replacement textures and the menu are extra.
-  A recommendation reflects recent load on this machine. It cannot predict every course.
+  The menu suggests High only after measuring a full window at 3x output or above with no
+  adaptive reduction. Returning to full quality starts a fresh window. This reflects recent load. It cannot predict every course.
 - The PC frame rate page accepts custom limits from 61 through 360. Interpolated pictures share the
   game's simulation clock. Automatic sync follows the display when suitable. VSync off lets a compatible
   driver and display handle variable refresh and may tear otherwise. Short GPU queue waits up to 16 ms
