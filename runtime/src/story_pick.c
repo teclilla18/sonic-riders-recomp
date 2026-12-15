@@ -1,0 +1,156 @@
+/* Story Mode: race as the character and gear you choose (#102, the user and a Discord player, 2026-12-13).
+ *
+ * The story race's racers come from a list in the race table (0x819D3504, 0x24 bytes per race: header
+ * stage / laps / goal kind / main opponent entry (0xFF none), then 8 entries {character (17 ends the list),
+ * original character (17 = the same), gear kind (-1 = the character's default), CPU strength}). The story
+ * screen task (f_8193B84C) copies them into the racers in the loop 8193BD28-8193BDD0; entry 0 is the player.
+ *
+ * patches.txt hooks that loop: story_pick_char() gives entry 0's character (r26 == 0, r4 just loaded), so
+ * the game itself then sets the original character and the character's default gear; story_pick_after()
+ * (8193BDD4, after the loop) puts a chosen gear id in place. Nothing changes without a choice, so the story
+ * runs exactly as before when the option is off.
+ *
+ * The choice: story_pick_set() (the picker screen), or SR_STORY_PICK=<character>[,<gear id>] (hex, tests). */
+#include <stdint.h>
+#include <stdlib.h>
+#include "game_addrs.h"
+#include "runtime.h"
+#include "settings.h"
+
+static int g_pick_char = -1;  /* character id 0..16, -1 = the story's own */
+static int g_pick_gear = -1;  /* gear id, -1 = the character's default */
+
+void story_pick_set(int character, int gear) { g_pick_char = character; g_pick_gear = gear; }
+
+static void pick_from_env(void) {
+    static int done;
+    if (done) return;
+    done = 1;
+    const char* e = getenv("SR_STORY_PICK");
+    if (!e || !*e) return;
+    char* end;
+    g_pick_char = (int)strtol(e, &end, 16);
+    g_pick_gear = *end == ',' ? (int)strtol(end + 1, NULL, 16) : -1;
+}
+
+/* the character to put in list entry `entry` (r26), given the list's own (r4) */
+uint32_t story_pick_char(uint32_t entry, uint32_t list_char) {
+    pick_from_env();
+    if (entry != 0 || g_pick_char < 0 || g_pick_char > 16 || (int8_t)list_char == 17) return list_char;
+    rt_log("[story] racer 1: character %d instead of %d", g_pick_char, (int)(int8_t)list_char);
+    return (uint32_t)g_pick_char;
+}
+
+/* The picker (idea A, pick once per story start): the Story menu's A (screen 0x11, block 819141F4-81914224)
+ * sets menu exit kind 3 (work +0x3C, the story), then the menu screen (task +0x14) to 0 = fade out and exit.
+ * With choosing on, the screen goes to 0x17 (start Player Entry, then 0x18) instead; Player Entry leaves exit kind 3 alone,
+ * so when it is done the menu exits into the story as usual, and story_pick_exit (the menu's story exit case,
+ * 819152C0) takes racer 1's character and gear from Player Entry. */
+static int g_choosing;
+static int g_have_pick;  /* a pick is waiting for the story's next race */
+static int32_t g_resume = -1;   /* story step counter to go on from, -1 = none */
+static uint8_t g_resume_story;  /* story byte 81A8C264 (0 Heroes, 1 Babylon) */
+static int choose_on(void) {  /* the option (Game rules), or SR_STORY_CHOOSE=1/0 for tests */
+    const char* e = getenv("SR_STORY_CHOOSE");
+    if (e && *e) return *e == '1';
+    return settings_story_choose();
+}
+/* Menu sprites: table at *81A871F8, 128 entries of 0xC0, +0x4E group, +0x57 bit 0x04 shown; the menu shows
+ * and hides whole groups with f_818F7F30(group, on) (Track Select's group 6 is hidden that way before Player
+ * Entry). The Story screen's list, preview and label are group 5; Player Entry adds group 7. */
+static void sprite_group_show(uint32_t group, int on) {
+    uint32_t e = ld32(0x81A871F8u);
+    if (e < 0x80000000u || e >= 0x81800000u) return;
+    for (int i = 0; i < 128; i++, e += 0xC0u)
+        if (ld8(e + 0x4Eu) == group) st8(e + 0x57u, (uint8_t)((ld8(e + 0x57u) & ~0x04u) | (on ? 0x04u : 0u)));
+}
+/* Opening Player Entry from the Story screen: hide the Story screen (shown again on Back). Screen 0x17 waits
+ * for the menu task's +0x0C (int16) to be non-zero before it starts Player Entry; nothing in the menu writes
+ * it: it is non-zero after the title's dialogs but 0 when the menu comes back from a race. */
+static void open_entry(uint32_t task) {
+    if (!ld16(task + 0x0Cu)) st16(task + 0x0Cu, 1);
+    sprite_group_show(5, 0);
+}
+uint32_t story_pick_menu(uint32_t screen, uint32_t task, uint32_t menu_work) {
+    if (!choose_on()) return screen;
+    (void)menu_work;
+    g_choosing = 1;
+    open_entry(task);
+    rt_log("[story] Story menu: Player Entry first");
+    return 0x17;  /* 0x17 starts the Player Entry task (fn 8193D3AC, menu work +0x24), then 0x18 runs it */
+}
+/* Player Entry's Back (B before joining) sends the menu to Track Select (0x16, block 81914B1C-81914B54);
+ * when Player Entry came from the Story menu, go back there (0x11) and forget the story exit kind */
+uint32_t story_pick_back(uint32_t screen, uint32_t menu_work) {
+    if (!g_choosing) return screen;
+    g_choosing = 0;
+    g_have_pick = 0;
+    g_resume = -1;  /* back on the Story menu: Heroes / Babylon start from the saved chapter as usual */
+    st8(menu_work + 0x3Cu, 0);
+    sprite_group_show(5, 1);
+    rt_log("[story] Player Entry: back to the Story menu");
+    return 0x11;
+}
+/* Before every chapter's race (idea B, the user's wish): after a story race's results the game restarts the
+ * story manager (818AFF98, story step counter 819F3888 != -1). With choosing on, take the game's own way back
+ * to the menu instead (818AFFB4, as after the last race): the menu's start (screen 0x02) returns to the Story
+ * menu when 81A8744C / 10 == 5 (the Story menu's A writes 50 + story) and resets the counter to -1, so keep
+ * it here. story_pick_resume (each menu frame, screen in r0) turns the Story menu's first frame into Player
+ * Entry with the story exit kind, as the Story menu's A does; story_pick_exit puts the counter back. */
+/* the story's next step is a race: sequence 819F3894[story] = byte pairs (kind, value), kind 2 = race */
+static int next_step_is_race(void) {
+    int32_t step = (int32_t)ld32(0x819F3888u);
+    uint32_t seq = ld32(0x819F3894u + 4u * ld8(0x81A8C264u));
+    return step >= 0 && seq >= 0x80000000u && seq < 0x81800000u + 0x00800000u && ld8(seq + 2u * (uint32_t)step) == 2;
+}
+int story_pick_after_race(void) {
+    if (!choose_on() || !next_step_is_race()) return 0;
+    if (g_have_pick) return 0;  /* picked for this race already (cleared when the race sets its racers) */
+    g_resume = (int32_t)ld32(0x819F3888u);
+    g_resume_story = ld8(0x81A8C264u);
+    st32(0x81A8744Cu, 0x32u + g_resume_story);  /* the menu's start: back to the Story menu */
+    rt_log("[story] after the race: back to Player Entry (story %d, step %d)", g_resume_story, g_resume);
+    return 1;
+}
+uint32_t story_pick_resume(uint32_t screen, uint32_t task, uint32_t menu_work) {
+    /* wait until the Story menu has been up for 30 frames and takes input (work +0x28 clear, as its A checks) */
+    static int frames;
+    if (g_resume < 0 || screen != 0x11) { frames = 0; return screen; }
+    if (++frames < 30 || ld32(menu_work + 0x28u)) return screen;
+    open_entry(task);
+    uint32_t port = 0;  /* the player who plays the story: the last connected pad, as the Story menu's A picks */
+    for (uint32_t i = 0; i < 4; i++)
+        if (ld32(0x801AF9F0u + i * 0x30u + 0x0Cu) & 1u) port = i;
+    st8(menu_work + 0x3Du, (uint8_t)port);
+    st8(menu_work + 0x3Cu, 3);
+    st32(0x81A16CA0u, 1);
+    st8(task + 0x14u, 0x17);
+    g_choosing = 1;
+    rt_log("[story] Story menu: Player Entry for the next race");
+    return 0x17;
+}
+void story_pick_exit(void) {
+    if (!g_choosing) return;
+    g_choosing = 0;
+    if (g_resume >= 0) {  /* go on with the story where the race left it */
+        st32(0x819F3888u, (uint32_t)g_resume);
+        st8(0x81A8C264u, g_resume_story);
+        g_resume = -1;
+    }
+    uint32_t r = GAME_PLAYERS;
+    rt_log("[story] Player Entry done: racer 1 character %d gear %d", ld8(r + 0xBAu), ld8(r + 0xBBu));
+    g_have_pick = 1;
+    story_pick_set(ld8(r + 0xBAu), ld8(r + 0xBBu));
+}
+
+/* after the loop: the chosen gear (the original character follows the chosen one) */
+void story_pick_after(void) {
+    g_have_pick = 0;  /* the pick is used by this race; the next race asks again */
+    if (g_pick_char < 0 || g_pick_char > 16) return;
+    uint32_t r = GAME_PLAYERS;
+    st8(r + 0xBFu, (uint8_t)g_pick_char);
+    if (g_pick_gear >= 0 && g_pick_gear < 0x40) {
+        st8(r + 0xBBu, (uint8_t)g_pick_gear);
+        rt_log("[story] racer 1: gear %d", g_pick_gear);
+    }
+}

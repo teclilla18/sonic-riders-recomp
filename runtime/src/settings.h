@@ -105,6 +105,8 @@ typedef struct Settings {
     int pc_lights;      /* reflected light on riders */
     int track_light[256]; /* exposure offset for each stage ID */
     unsigned running_appearance[2]; /* footwear in odd bits, one per local port */
+    int story_choose;   /* Story Mode: Player Entry before the story so player 1 picks character + gear (#102,
+                         * story_pick.c); off by default, offline only */
 } Settings;
 
 enum { FR_60, FR_AUTO, FR_30, FR_MODES };
@@ -155,6 +157,7 @@ void settings_fix_ring_cap(int cap);
 int settings_ring_hold(void);   /* the most rings a racer holds: 999 or 100 */
 int settings_levels45(void);    /* gear levels 4 and 5 in effect */
 int settings_keep_level(void);  /* levels are kept after losing rings */
+int settings_story_choose(void); /* "Choose story character" in effect (never online or in a replay) */
 int settings_prize_rings(void); /* prize rings in effect (never online or in a replay) */
 int settings_ring_cap(void);  /* the cap in effect: 999 or 100 */
 /* Hold to boost from a recording or the online host (0 / 1): game state, kept for this run */

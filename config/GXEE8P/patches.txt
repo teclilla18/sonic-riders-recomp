@@ -546,3 +546,27 @@ decl void online_air_warning_begin(uint32_t work);
 # and player 1's view then drew only the far backdrop (no track). Racers 5-8 have no view: skip those writes, only
 # with 3-4 views (8 racers there come only from the online room rule), so 1-2 player races stay the game's own.
 81812A00 before if (ld8(c->r[30] + 0x1029u) >= 4 && ld32(0x8021B8C8u) >= 3) goto L_81812AC0;
+
+# ---- Story Mode: race as the character and gear you choose (#102, runtime/src/story_pick.c). The story screen
+# task (fn 8193B84C) copies the race's racer list into the racers in the loop 8193BD28-8193BDD0 (r26 = entry,
+# r24 = entry pointer, r25 = racer); 8193BD2C sign-extends entry r26's character in r4: entry 0 is the player.
+decl uint32_t story_pick_char(uint32_t entry, uint32_t list_char);
+decl void story_pick_after(void);
+8193BD2C before { c->r[4] = story_pick_char(c->r[26], c->r[4]); }
+8193BDD4 before { story_pick_after(); }
+# The picker: the Story menu's A sends the menu to Player Entry (0x18) instead of the fade-out (0); the menu's
+# story exit case (exit kind 3, after the racer swap loop) hands Player Entry's pick to story_pick_set.
+decl uint32_t story_pick_menu(uint32_t screen, uint32_t task, uint32_t menu_work);
+decl void story_pick_exit(void);
+81914208 before { c->r[0] = story_pick_menu(c->r[0], c->r[30], c->r[31]); }
+819152C0 before { story_pick_exit(); }
+# Player Entry's Back goes to Track Select (0x16, r3; r31 = menu work): back to the Story menu instead
+decl uint32_t story_pick_back(uint32_t screen, uint32_t menu_work);
+81914B48 before { c->r[3] = story_pick_back(c->r[3], c->r[31]); }
+# Before every chapter's race: after a story race's results (818AFF98 restarts the story manager) go back to
+# the menu instead (818AFFB4, the game's path after the last race); the menu task's dispatch (819130F8, screen
+# in r0, task r30, work r31) turns the Story menu into Player Entry; story_pick_exit restores the story step.
+decl int story_pick_after_race(void);
+decl uint32_t story_pick_resume(uint32_t screen, uint32_t task, uint32_t menu_work);
+818AFF98 before if (story_pick_after_race()) goto L_818AFFB4;
+819130F8 before { c->r[0] = story_pick_resume(c->r[0], c->r[30], c->r[31]); }
