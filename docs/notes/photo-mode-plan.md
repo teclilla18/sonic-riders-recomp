@@ -370,7 +370,7 @@ stated); S23 by touch and by pad, capture shows in the gallery, RAMHASH equal; e
 `per_warp_scratch 0`; Switch 2 build compiles.
 
 **Phase 5: depth probe, polish, optional Step one frame.** Depth-buffer limits, toasts, player guide
-(plain steps, pictures); Step one frame only if the user says yes (open question). *Test:* scripted
+(plain steps, pictures); Step one frame (user: yes, 2026-12-14), offline only. *Test:* scripted
 flight into a wall stops before it on three tracks; Step one frame advances exactly one step
 (`g_game_frames_done` +1, that step's RAMHASH equals the reference run's same step).
 
@@ -379,7 +379,8 @@ experimental switch; hide riders by tagging racer draws through the racer model 
 Player Entry (`gx_render.c` `pe_record`, `pe_models_frame`). *Test:* hole count drops vs Phase 0; RAMHASH
 equal from the first step after leaving; with/without-rider captures on one track.
 
-**Not planned:** poses, expressions, rewinding, photo mode online, stickers or frames from any other game.
+**Not planned:** photo frames, borders and stamps (user: no, 2026-12-14), poses, expressions, rewinding,
+photo mode online, anything taken from another game.
 
 ## 7. Questions for the user
 
@@ -387,5 +388,8 @@ equal from the first step after leaving; with/without-rider captures on one trac
    menu, right above "Exit Game" (2.10). No separate shortcut; the F1 button stays for testing.
 2. **Answered (2026-12-14):** yes, it starts from the game's pause: choosing the row hides the pause menu
    and the race stays frozen; leaving returns to the pause menu.
-3. Frames and stamps: wanted? Who draws them (art policy: no AI images)?
-4. Step one frame: include it (it moves the race by 1/60 s each press)?
+3. **Answered (2026-12-14):** no photo frames or stamps.
+4. **Answered (2026-12-14):** yes, include Step one frame (offline only; it moves the race by 1/60 s
+   each press, 2.6).
+
+All questions answered. Work has not started; the user will pick a time to begin with Phase 0.
