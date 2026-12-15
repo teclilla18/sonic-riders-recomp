@@ -602,6 +602,16 @@ if ($doPc) {
         catch { Log "Copying the disc image into baserom\ ..."; Copy-Item -LiteralPath $Iso $isoDest }
     }
     Log "PC build: $builtExe" "Green"
+    # optional picture extras bundled in a test zip (Graphics\: FSR / DLSS module, skies): the game looks for
+    # them in %LOCALAPPDATA%\RidersRebuilt\Graphics, so copy them there (same as "Install picture extras.bat")
+    $gfx = Join-Path $Root "Graphics"
+    if (Test-Path (Join-Path $gfx "rr_graphics.dll")) {
+        $gfxDest = Join-Path $env:LOCALAPPDATA "RidersRebuilt\Graphics"
+        New-Item -ItemType Directory -Force -Path (Join-Path $gfxDest "Skies") | Out-Null
+        Copy-Item -Path (Join-Path $gfx "*.dll") -Destination $gfxDest -Force
+        if (Test-Path (Join-Path $gfx "Skies")) { Copy-Item -Path (Join-Path $gfx "Skies\*.hdr") -Destination (Join-Path $gfxDest "Skies") -Force }
+        Log "Picture extras (FSR / DLSS, skies) installed in $gfxDest" "Green"
+    }
 }
 $builtApks = @()
 if ($doAndroid) {
