@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Hosts can choose 2–8 racers online. Larger rooms show two rows of four cards in Player Entry. Each player gets their own camera and race HUD. Use online version 30 on every device. Offline player limits stay the same.
+- Hosts can choose 2–8 racers online. Larger rooms show two rows of four cards in Player Entry. Each player gets their own camera and race HUD. Use online version 31 on every device. All devices now process every racer’s level changes, including air gains. Offline player limits stay the same.
 - Online races keep other players’ trick names, rotation angles and air gauge effects off your screen.
 
 - **Online: the Shoes look switch works in online rooms.** Press X on Sonic's confirmed Shoes card to switch between the Riders shoes and the Soap Shoes, also online; everyone sees it. Online rooms start on the Riders shoes.

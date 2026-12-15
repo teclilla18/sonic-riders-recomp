@@ -1260,7 +1260,7 @@ int netplay_solo_count(uint32_t n) { return g_online_rules && (n == 3 || n == 4)
 /* Keep the three native HUD task families and their work blocks for every seat.
  * Each peer executes them in the same order, including their guest FIFO writes. */
 enum { HUD_PERSONAL, HUD_LAP, HUD_GAUGE, HUD_GROUPS };
-static uint32_t hud_tasks[HUD_GROUPS][4];
+static uint32_t hud_tasks[HUD_GROUPS][MAXP];
 static uint32_t hud_racer;
 static uint32_t racer_for_port(int port) {
     for (unsigned i = 0; i < 8; i++) {
@@ -1278,9 +1278,11 @@ void online_hud_gauge_task(uint32_t first) {
 }
 
 static void register_hud_group(Cpu* task, int group, uint32_t callback, uint32_t priority, int work_class) {
-    int seats = (int)ld32(GAME_HUMAN_COUNT);  /* 3 or 4: one more instance per extra seat */
-    for (int i = 1; i < 4; i++) hud_tasks[group][i] = 0;
-    for (int i = 1; i < seats && i < 4; i++) {
+    /* The personal HUD calls the level-up routine at 81833208. Every peer
+     * must run the same tasks in the same order, even for hidden racers. */
+    int seats = big_room() ? g_ports : (int)ld32(GAME_HUMAN_COUNT);
+    for (int i = 1; i < MAXP; i++) hud_tasks[group][i] = 0;
+    for (int i = 1; i < seats && i < MAXP; i++) {
         task->r[3] = callback;
         task->r[4] = priority;
         task->r[5] = work_class;
@@ -1310,18 +1312,15 @@ uint32_t online_hud_begin(uint32_t base, int group) {
     {   /* once per task: a HUD task this machine did not register (Retry, 2026-11-29: no HUD) */
         static uint32_t unknown[8];
         int known = 0;
-        for (int i = 0; i < 4; i++) known |= task == hud_tasks[group][i];
+        for (int i = 0; i < MAXP; i++) known |= task == hud_tasks[group][i];
         if (!known && unknown[group * 2] != task) {
             unknown[group * 2] = task;
             rt_log("[hud] frame %u: group %d task %08X is not one of ours (%08X %08X %08X %08X)", g_frame, group, task,
                    hud_tasks[group][0], hud_tasks[group][1], hud_tasks[group][2], hud_tasks[group][3]);
         }
     }
-    for (int i = 0; i < 4; i++) {
-        if (task != hud_tasks[group][i]) continue;
-        /* A device borrowing view zero also borrows its HUD task. Tag the
-         * result with the actual port so the solo pass keeps those draws. */
-        int port = i == 0 && big_room() && g_net && g_me >= SI_PORTS ? g_me : i;
+    for (int port = 0; port < MAXP; port++) {
+        if (!task || task != hud_tasks[group][port]) continue;
         gx_solo_hud_tag(port + 1);
         hud_racer = racer_for_port(port);
         if (!hud_racer) hud_racer = base;

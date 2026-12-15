@@ -10,7 +10,7 @@ run-time addresses (REL code = dtk offset + 0x818000BC, REL bss base 0x819FF380)
 
 ## Status and next steps (2026-12-15)
 
-Online standard races now admit 2–8 players on the feature branch, NET_COMPAT 30. The host picks
+Online standard races now admit 2–8 players on the feature branch, NET_COMPAT 31. The host picks
 a limit in the existing menu (default four, current session). The invite screen uses the same limit.
 Offline and split-screen counts are unchanged. The relay supports eight seats.
 
@@ -26,6 +26,13 @@ effect (81817BD0) have separate draw paths. Tag each with the racer pointer it c
 clear the tag. To reproduce, leave 8P at the start while peers jump in Metal City. Capture steps
 4850–5050 with SR_HUDTASK=1. The stationary player should see no trick text, and active racers
 should see only their own. Those three callbacks should no longer log untagged full-screen draws.
+
+The personal HUD also runs gameplay logic. At 81833208 it checks for a level change and can
+grant air. Replacing port 1 with the local extra seat caused a level mismatch on frame 12140 of
+the Metal City finish route. Register all three HUD task families per port in the same order
+everywhere and filter only their pictures. Direct 8P passed 26,000 records, all eight places and
+Retry (next countdown at step 25600). Run tools/test_online_room.py --players 8 --finish
+--frames 26000 --press-a-from 23000 --timeout 1800.
 
 Implementation updates to the audit below
 

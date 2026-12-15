@@ -1,6 +1,6 @@
 # State (2026-12-15, v0.14.4 released)
 
-Eight-player online standard races on the feature branch use online version 30. PC direct 2–8,
+Eight-player online standard races on the feature branch use online version 31. PC direct 2–8,
 LAN 5 and 8, and private relay 8 passed. Offline play is unchanged. Check device play, finish/retry
 and local trick label placement before release. See [eight-player status](docs/notes/eight-players.md).
 
