@@ -229,6 +229,100 @@ static void dump_texture(const GxTexture* t, int fmt, int tfmt, uint32_t addr) {
     fclose(f);
 }
 
+static void decode(uint8_t* out, const uint8_t* src, int fmt, uint32_t w, uint32_t h, const uint8_t* tlut, int tfmt);
+
+#ifdef SR_LINUX_VK
+/* SBC Vulkan: the game's own mip chain. A texture whose TexMode0 has a mip filter keeps its smaller levels right
+ * after level 0 in memory (each one half the size, block-padded); TexMode1's max LOD (u4.4) says how many are used.
+ * Dolphin's rule: (max_lod + 15) / 16 + 1 levels, at most log2(max(w, h)) + 1. The backend samples them with the
+ * game's mip filter, LOD bias and min/max LOD. SR_NO_MIPMAP=1: level 0 only, as before. */
+static uint32_t mip_levels(uint32_t mode0, uint32_t mode1, uint32_t w, uint32_t h) {
+    static int off = -1;
+    if (off < 0) {
+        const char* e = getenv("SR_NO_MIPMAP");
+        off = e && atoi(e) > 0;
+    }
+    if (off || !((mode0 >> 5) & 3)) return 1;
+    uint32_t n = (((mode1 >> 8) & 0xFF) + 15) / 16 + 1, m = w > h ? w : h, most = 1;
+    while (m > 1) m >>= 1, most++;
+    return n < most ? n : most;
+}
+static uint32_t mip_bytes(int fmt, uint32_t w, uint32_t h, uint32_t levels) {  /* the whole chain in guest memory */
+    uint32_t total = 0;
+    for (uint32_t l = 0; l < levels; l++)
+        total += gx_texture_size(fmt, w >> l ? w >> l : 1, h >> l ? h >> l : 1);
+    return total;
+}
+/* levels 1.. decoded after level 0 (already in t->rgba) */
+static void mip_decode(GxTexture* t, const uint8_t* src, int fmt, uint32_t levels, const uint8_t* tlut, int tfmt) {
+    size_t px = 0;
+    for (uint32_t l = 0; l < levels; l++) {
+        uint32_t lw = t->width >> l, lh = t->height >> l;
+        px += (size_t)(lw ? lw : 1) * (lh ? lh : 1);
+    }
+    uint8_t* rgba = realloc(t->rgba, px * 4);
+    if (!rgba) return;
+    t->rgba = rgba;
+    size_t out = (size_t)t->width * t->height * 4;
+    src += gx_texture_size(fmt, t->width, t->height);
+    for (uint32_t l = 1; l < levels; l++) {
+        uint32_t lw = t->width >> l ? t->width >> l : 1, lh = t->height >> l ? t->height >> l : 1;
+        decode(rgba + out, src, fmt, lw, lh, tlut, tfmt);
+        out += (size_t)lw * lh * 4;
+        src += gx_texture_size(fmt, lw, lh);
+    }
+    t->levels = levels;
+}
+
+/* SBC Vulkan: CMPR kept compressed. CMPR is DXT1 in 8x8 tiles of four 4x4 sub-blocks, big-endian colours and
+ * 2-bit indices first pixel in the high bits; BC1 is the same block in raster order, little-endian, first pixel in
+ * the low bits. Only a reorder: the GPU interpolates the palette (1/3 and 2/3, or 1/2 and transparent black when
+ * c0 <= c1, as decode() does). 8x less texture memory and bandwidth, no RGBA decode. The backend says whether it
+ * samples BC1 (vk_tex_bc1_ok); SR_NO_BC1=1: RGBA as before. */
+int vk_tex_bc1_ok(void);  /* platform/linux/render_vk.c */
+static int bc1_on(void) {
+    static int on = -1;
+    if (on < 0) {
+        const char* e = getenv("SR_NO_BC1");
+        on = !(e && atoi(e) > 0);
+    }
+    return on && vk_tex_bc1_ok();
+}
+static uint32_t bc1_bytes(uint32_t w, uint32_t h) { return ((w + 3) / 4) * ((h + 3) / 4) * 8; }
+static uint8_t* bc1_level(uint8_t* out, const uint8_t* src, uint32_t w, uint32_t h) {
+    uint32_t bx_n = (w + 3) / 4, by_n = (h + 3) / 4, tiles_w = (w + 7) / 8;
+    for (uint32_t by = 0; by < by_n; by++)
+        for (uint32_t bx = 0; bx < bx_n; bx++, out += 8) {
+            const uint8_t* s = src + (((by >> 1) * tiles_w + (bx >> 1)) * 4 + (by & 1) * 2 + (bx & 1)) * 8;
+            uint32_t idx;
+            memcpy(&idx, s + 4, 4);
+            idx = ((idx & 0x33333333u) << 2) | ((idx >> 2) & 0x33333333u);  /* reverse the four 2-bit fields of */
+            idx = ((idx & 0x0F0F0F0Fu) << 4) | ((idx >> 4) & 0x0F0F0F0Fu);  /* each byte (row) */
+            out[0] = s[1]; out[1] = s[0]; out[2] = s[3]; out[3] = s[2];
+            memcpy(out + 4, &idx, 4);
+        }
+    return out;
+}
+/* t->rgba becomes the BC1 chain of `levels` levels (CMPR source, block-padded levels one after another) */
+static void bc1_convert(GxTexture* t, const uint8_t* src, uint32_t levels) {
+    uint32_t total = 0;
+    for (uint32_t l = 0; l < levels; l++)
+        total += bc1_bytes(t->width >> l ? t->width >> l : 1, t->height >> l ? t->height >> l : 1);
+    uint8_t* blocks = malloc(total);
+    if (!blocks) return;  /* stays RGBA (level 0 decoded, or the chain) */
+    uint8_t* o = blocks;
+    for (uint32_t l = 0; l < levels; l++) {
+        uint32_t lw = t->width >> l ? t->width >> l : 1, lh = t->height >> l ? t->height >> l : 1;
+        o = bc1_level(o, src, lw, lh);
+        src += gx_texture_size(14, lw, lh);
+    }
+    free(t->rgba);
+    t->rgba = blocks;
+    t->levels = levels;
+    t->bc1 = 1;
+}
+#endif
+
 static void decode(uint8_t* out, const uint8_t* src, int fmt, uint32_t w, uint32_t h, const uint8_t* tlut, int tfmt) {
     int bw = k_bw[fmt], bh = k_bh[fmt];
     uint32_t bx_n = (w + bw - 1) / bw, by_n = (h + bh - 1) / bh;
@@ -432,6 +526,12 @@ int gx_texture_lookup(int map) {
         return g_padded[p].id;
     }
     uint32_t size = gx_texture_size((int)fmt, w, h);
+    uint32_t levels = 1, chain = size;  /* chain: bytes hashed (level 0, or the whole mip chain) */
+#ifdef SR_LINUX_VK
+    levels = mip_levels(g_gx.bp[(hi ? 0xA0 : 0x80) + i], g_gx.bp[(hi ? 0xA4 : 0x84) + i], w, h);
+    if (levels > 1) chain = mip_bytes((int)fmt, w, h, levels);
+    if (levels > 1 && addr + chain > GUEST_RAM_SIZE) levels = 1, chain = size;
+#endif
     if (!size || addr + size > GUEST_RAM_SIZE) {
         static int logged;
         if (logged++ < 20) rt_log("[tex] map %d: no texture (fmt %u %ux%u at %08X)", map, fmt, w, h, addr);
@@ -469,6 +569,8 @@ int gx_texture_lookup(int map) {
                    th * 0xD6E8FEB86659FD93ull;
     const int shadow_colors = g_gx.xf_reg[GX_XR_SHADOW_COLORS] && w == SHADOW_ATLAS_SIZE && h == SHADOW_ATLAS_SIZE && !tlut;
     if (shadow_colors) key ^= UINT64_C(1) << 63;
+    if (shadow_colors) levels = 1, chain = size;  /* recoloured in level 0 only */
+    if (levels > 1) key ^= (uint64_t)levels * 0x6A09E667F3BCC909ull;
     /* two-way set: slots i and i ^ 1 of a well-mixed index; a miss replaces the free or older one */
     uint64_t m = key * 0x9E3779B97F4A7C15ull;
     m = (m ^ (m >> 31)) * 0xBF58476D1CE4E5B9ull;
@@ -481,9 +583,9 @@ int gx_texture_lookup(int map) {
     if (e->valid && e->key == key && e->frame == g_frame) return e->id;  /* already checked this frame */
     /* changed? a sampled hash every frame, the full hash every 16th frame (staggered): textures the
      * game rewrites in part are noticed within 16 frames */
-    uint64_t hsh = hash_sampled(src, size) ^ th;
+    uint64_t hsh = hash_sampled(src, chain) ^ th;
     if (e->valid && e->key == key && e->hash == hsh) {
-        if (((g_frame + (uint32_t)(key >> 5)) & 15) || (hash_bytes(src, size) ^ th) == e->full) {
+        if (((g_frame + (uint32_t)(key >> 5)) & 15) || (hash_bytes(src, chain) ^ th) == e->full) {
             if (e->pending) {
                 uint32_t pw, ph;
                 uint8_t* pixels = texpack_take(e->pending, &pw, &ph);
@@ -520,8 +622,25 @@ int gx_texture_lookup(int map) {
         t = new_texture(w, h, 0, NULL);
         g_decoded++;
         g_decoded_bytes += (unsigned long long)w * h * 4;
+#ifdef SR_LINUX_VK
+        t->gx_fmt = 1 + (fmt | (uint32_t)tfmt << 4);
+        /* BC1 only where nothing reads or edits the RGBA after the decode: no pack dump, SR_DUMPTEX or Shadow
+         * recolour; a 512x512 one is decoded first for the HUD check below and kept RGBA if that edited it */
+        static int dump = -1;
+        if (dump < 0) dump = getenv("SR_DUMPTEX") != NULL;
+        int bc1 = fmt == 14 && !pack && !dump && !shadow_colors && bc1_on();
+        if (bc1 && !(w == 512 && h == 512)) bc1_convert(t, src, levels);
+        if (!t->bc1) {
+            decode(t->rgba, src, (int)fmt, w, h, tlut, tfmt);
+            if (levels > 1) mip_decode(t, src, (int)fmt, levels, tlut, tfmt);
+            uint64_t before = bc1 ? hash_bytes(t->rgba, (size_t)w * h * 4) : 0;
+            lv_texture_decoded(t);  /* game_levels.c: the HUD's Lv. 4 / Lv. 5 digits */
+            if (bc1 && hash_bytes(t->rgba, (size_t)w * h * 4) == before) bc1_convert(t, src, levels);
+        }
+#else
         decode(t->rgba, src, (int)fmt, w, h, tlut, tfmt);
         lv_texture_decoded(t);  /* game_levels.c: the HUD's Lv. 4 / Lv. 5 digits */
+#endif
         dump_texture(t, (int)fmt, tfmt, addr);
         if (pack) texpack_dump(pack_name, t->rgba, w, h);
         if (shadow_colors) t->shadow_atlas = recolor_shadow_atlas(t->rgba);
@@ -548,7 +667,7 @@ int gx_texture_lookup(int map) {
     t->gen++;
     e->key = key;
     e->hash = hsh;
-    e->full = hash_bytes(src, size) ^ th;
+    e->full = hash_bytes(src, chain) ^ th;
     e->id = t->id;
     e->valid = 1;
     e->pal = tlut != NULL;
