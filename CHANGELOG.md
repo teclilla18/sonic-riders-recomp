@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Online: the Shoes look switch works in online rooms.** Press X on Sonic's confirmed Shoes card to switch between the Riders shoes and the Soap Shoes, also online; everyone sees it. Online rooms start on the Riders shoes. Online version 29: play with others on the same version.
 - Sonic’s Shoes can use Sonicvoir’s optional Soap Shoes on the Riders model (GameCube X beside the preview) and five synchronized movement loops in Player Entry and races. Existing 12-clip packs still work. See [Running Shoes](docs/notes/running-shoes.md).
 - **Running Shoes in one place:** every character's Running Shoes (Sonic's Shoes, Shadow's Shoes) now share one **Running Shoes** page in the F1 menu and one section on the PC launcher's Game page, with one switch that turns them on or off for everyone (used from the next start; online rooms always have them). Their files now live together in the game's `running-shoes` folder, one folder per character; older installs keep working as they are.
 - Running Sonic, Skating Shadow and both Super forms can share a local boost sound bank. The boost builds into looping wind, follows active boost time and fades on release. Shadow keeps his own skating sounds.
