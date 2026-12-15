@@ -49,6 +49,7 @@ uint32_t story_pick_char(uint32_t entry, uint32_t list_char) {
 static int g_choosing;
 static int g_have_pick;  /* a pick is waiting for the story's next race */
 static int32_t g_resume = -1;   /* story step counter to go on from, -1 = none */
+static uint8_t g_port;  /* the story player's pad: the one whose A opened the story (menu work +0x3D) */
 static uint8_t g_resume_story;  /* story byte 81A8C264 (0 Heroes, 1 Babylon) */
 static int choose_on(void) {  /* the option (Game rules), or SR_STORY_CHOOSE=1/0 for tests */
     const char* e = getenv("SR_STORY_CHOOSE");
@@ -73,7 +74,7 @@ static void open_entry(uint32_t task) {
 }
 uint32_t story_pick_menu(uint32_t screen, uint32_t task, uint32_t menu_work) {
     if (!choose_on()) return screen;
-    (void)menu_work;
+    g_port = ld8(menu_work + 0x3Du);  /* set just before by the A press (loop 819141C4-819141F0) */
     g_choosing = 1;
     open_entry(task);
     rt_log("[story] Story menu: Player Entry first");
@@ -118,15 +119,14 @@ uint32_t story_pick_resume(uint32_t screen, uint32_t task, uint32_t menu_work) {
     if (g_resume < 0 || screen != 0x11) { frames = 0; return screen; }
     if (++frames < 30 || ld32(menu_work + 0x28u)) return screen;
     open_entry(task);
-    uint32_t port = 0;  /* the player who plays the story: the last connected pad, as the Story menu's A picks */
-    for (uint32_t i = 0; i < 4; i++)
-        if (ld32(0x801AF9F0u + i * 0x30u + 0x0Cu) & 1u) port = i;
-    st8(menu_work + 0x3Du, (uint8_t)port);
+    /* the story keeps listening to the pad that started it (the game's loop over +0x0C bit 1 only finds
+     * the pad pressing A at that moment; nobody presses here, so it would fall back to port 1) */
+    st8(menu_work + 0x3Du, g_port);
     st8(menu_work + 0x3Cu, 3);
     st32(0x81A16CA0u, 1);
     st8(task + 0x14u, 0x17);
     g_choosing = 1;
-    rt_log("[story] Story menu: Player Entry for the next race");
+    rt_log("[story] Story menu: Player Entry for the next race (pad %d)", g_port + 1);
     return 0x17;
 }
 void story_pick_exit(void) {
