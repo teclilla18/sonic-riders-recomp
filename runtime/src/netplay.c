@@ -9,10 +9,8 @@
  *    game. Each machine brings one player (its first controller): the host is player 1 (port 1), the
  *    one that joins player 2. A machine sends its player's buttons for frame N + D (SR_NET_DELAY, set
  *    by the host, default 4) and steps frame N only once it has every player's buttons for N.
- *    Inputs travel per player (PROTO 7, 2026-12-11): the host sends its own buttons the moment they are decided
- *    and forwards each guest's buttons as soon as they arrive, so in a 2-player room an input crosses the network
- *    once (one leg), not there and back (until v0.14.1 the host sent a frame only once every guest's input for
- *    it was in, so a guest waited a full round trip and needed twice the input delay).
+ *    The host confirms each seat's inputs, including the sender's. A late guest cannot rewrite
+ *    a frame that the host has already confirmed. Each recording uses only confirmed pads.
  *
  * Frames are counted in frame ends ("latches"), 1 = the first. (Game time, ppc_detclock_steps, also moves
  * on in idle ticks without a frame end; a recording keeps that step too, as a check.)
@@ -234,7 +232,7 @@ static const char* peer_name(void) {
 enum { M_HELLO = 1, M_WELCOME = 2, M_REJECT = 3, M_INPUT = 4, M_BYE = 5,
        M_PING = 6, M_PONG = 7,   /* 6-7: connection indicator only (older builds ignore unknown types) */
        M_VOTE = 8, M_VOTES = 9 }; /* 8-9: stage voting, presentation only (never in guest memory) */
-#define PROTO 7  /* inputs travel per player: each player's frames are sent as soon as they are known */
+#define PROTO 8  /* the host also returns the sender confirmed inputs */
 static sock_t g_sock = SOCK_BAD;
 typedef struct {
     struct sockaddr_in addr;
@@ -250,7 +248,10 @@ static _Atomic int g_net_ended;   /* the session ended (desync, left, lost): the
 static int g_me, g_players = 2, g_delay = 4;
 static int g_is_host;
 static int g_inet;  /* internet session: the socket came from the lobby (inet.c owns closing it) */
-static uint8_t g_in[MAXP][RING][8];
+static uint8_t g_in[MAXP][RING][8];  /* confirmed inputs only */
+static uint8_t g_proposed[RING][8];  /* guest proposals awaiting confirmation */
+static unsigned g_late[MAXP];
+static uint64_t g_host_tick;
 static uint32_t g_in_f[MAXP][RING];   /* which frame each slot holds (0: none) */
 static uint32_t g_have[MAXP];         /* other players' inputs held without a gap up to this frame (own: g_local_upto) */
 static int g_fwd_pending;             /* host: a guest's new inputs still have to be passed on to the others */
@@ -473,13 +474,13 @@ static void gone_fill(void) {
         g_have[p] = g_gone_filled[p];
     }
 }
-static uint32_t have_of(int slot) { return slot == g_me ? g_local_upto : g_have[slot]; }
+static uint32_t have_of(int slot) { return g_is_host && slot == g_me ? g_local_upto : g_have[slot]; }
 
 static uint32_t input_ready(void) {
     if (g_is_host) gone_fill();
     uint32_t ready = g_local_upto;
     for (int p = 0; p < g_players; p++)
-        if (p != g_me && g_have[p] < ready) ready = g_have[p];
+        if (have_of(p) < ready) ready = have_of(p);
     return ready;
 }
 
@@ -526,9 +527,9 @@ static void sum_check(int p, uint32_t f) {
     net_end(BYE_DESYNC, f, t, b);
 }
 
-/* M_INPUT (PROTO 7): 'S' 'R' M_INPUT sender | sections u8 | checksums u8 | 0 0 | MAXP x u32: frames of each player
+/* M_INPUT (PROTO 8): 'S' 'R' M_INPUT sender | sections u8 | checksums u8 | 0 0 | MAXP x u32: frames of each player
  * the sender holds (acknowledgements) | per section: player u8, first frame u32, count u8, count x 8 bytes |
- * checksums (frame u32, sum u32). A guest sends its own player; the host sends every player but the receiver's. */
+ * checksums (frame u32, sum u32). A guest sends its own player; the host confirms all players. */
 static uint32_t input_batch(int sections, int budget) {
     int sec = sections > 0 ? sections : 1;
     int n = (budget - INPUT_HEADER - NET_SUMS_ROOM - sec * NET_SECTION_HEAD) / (sec * 8);
@@ -540,7 +541,7 @@ static void net_send_input_to(int p, uint32_t upto_unused) {
     NetPeer* peer = &g_peers[p];
     int slots[MAXP], nsec = 0;
     for (int s = 0; s < g_players; s++)
-        if (g_is_host ? s != p : s == g_me) slots[nsec++] = s;
+        if (g_is_host || s == g_me) slots[nsec++] = s;
     int budget = relay_seat_of(&peer->addr) >= 0 ? RELAY_MAX_PAYLOAD : NET_SAFE_UDP;
     uint32_t max_frames = input_batch(nsec, budget);
     m[0] = 'S'; m[1] = 'R'; m[2] = M_INPUT; m[3] = (uint8_t)g_me;
@@ -551,12 +552,12 @@ static void net_send_input_to(int p, uint32_t upto_unused) {
         int s = slots[i];
         uint32_t from = peer->ack[s] + 1;
         if (from < (uint32_t)g_delay + 1) from = (uint32_t)g_delay + 1;  /* the first D frames are neutral for all */
-        uint32_t upto = have_of(s);
+        uint32_t upto = g_is_host ? have_of(s) : g_local_upto;
         uint32_t n = upto >= from ? upto - from + 1 : 0;
         if (n > max_frames) n = max_frames;
         m[len] = (uint8_t)s; put32(m + len + 1, from); m[len + 5] = (uint8_t)n;
         len += NET_SECTION_HEAD;
-        for (uint32_t k = 0; k < n; k++, len += 8) memcpy(m + len, g_in[s][(from + k) % RING], 8);
+        for (uint32_t k = 0; k < n; k++, len += 8) memcpy(m + len, (g_is_host ? g_in[s] : g_proposed)[(from + k) % RING], 8);
     }
     int ns = 0;
     for (uint32_t f = g_sum_upto >= 8 ? g_sum_upto - 7 : 1; f <= g_sum_upto; f++) {  /* our last 8 checksums */
@@ -803,7 +804,7 @@ static void net_handle(const uint8_t* m, int len, const struct sockaddr_in* from
         peer->last_recv_ns = platform_now_ns();
         for (int s = 0; s < g_players && s < MAXP; s++) {
             uint32_t ack = get32(m + 8 + s * 4);
-            if (ack > peer->ack[s] && ack <= have_of(s)) peer->ack[s] = ack;
+            if (ack > peer->ack[s] && ack <= (!g_is_host && s == g_me ? g_local_upto : have_of(s))) peer->ack[s] = ack;
         }
         pos = (size_t)INPUT_HEADER;
         for (uint32_t i = 0; i < nsec; i++) {
@@ -812,7 +813,7 @@ static void net_handle(const uint8_t* m, int len, const struct sockaddr_in* from
             const uint8_t* data = m + pos + NET_SECTION_HEAD;
             pos += NET_SECTION_HEAD + n * 8;
             /* a guest brings only its own player; only the host passes on the others */
-            if (s >= g_players || s == g_me || (g_is_host ? s != p : p != 0)) continue;
+            if (s >= g_players || (g_is_host ? s != p : p != 0)) continue;
             for (uint32_t k = 0; k < n; k++, data += 8) {
                 uint32_t f = f0 + k;
                 if (f <= g_have[s] || f > g_have[s] + RING / 2) continue;
@@ -858,6 +859,31 @@ static void net_poll(int ms) {
 }
 
 /* this frame's controllers in a session: ours (decided D frames ago) and the other player's */
+/* A guest missing the race deadline keeps its last pad briefly, then coasts.
+ * Confirm exactly once, using the same stream for the guest and all peers.
+ * Preserve the normal menu barrier so a missed press cannot lock someone out. */
+static void confirm_race_inputs(uint32_t f) {
+    for (int p = 1; p < g_players; ++p) {
+        if (g_gone[p]) continue;
+        /* A guest too far behind can no longer recover from the resend ring. */
+        if (f > g_peers[p].ack[0] + RING / 2) {
+            if (drop_seat(p, "fell behind")) continue;
+            net_end(BYE_LOST, f, "last guest fell behind", "Connection lost.");
+            return;
+        }
+        if (g_have[p] >= f) { g_late[p] = 0; continue; }
+        uint8_t* dst = g_in[p][f % RING];
+        if (++g_late[p] == 1) rt_log("[net] frame %u: late input from player %d", f, p + 1);
+        if (g_late[p] <= 6 && f > (uint32_t)g_delay + 1)
+            memcpy(dst, g_in[p][(f - 1) % RING], 8);
+        else pack(&k_neutral, dst);
+        g_in_f[p][f % RING] = f;
+        g_have[p] = f;
+        while (g_in_f[p][(g_have[p] + 1) % RING] == g_have[p] + 1) g_have[p]++;
+        g_fwd_pending = 1;
+    }
+}
+
 static void net_frame(GcPad* pads) {
     if (g_net_ended) {  /* alone: our controller as player g_me, the other one neutral */
         input_get_pad(0, &pads[g_me]);
@@ -882,15 +908,33 @@ static void net_frame(GcPad* pads) {
     GcPad local;
     input_get_pad(0, &local);
     vote_frame(&local);
-    g_local_upto = f + (uint32_t)g_delay;
-    auto_spin_pad(g_me, &local, g_local_upto);  /* the frame it is for */
-    pack(&local, g_in[g_me][g_local_upto % RING]);
-    g_in_f[g_me][g_local_upto % RING] = g_local_upto;
+    uint32_t target = f + (uint32_t)g_delay;
+    /* A delayed guest can send for the host's current input horizon while
+     * catching up. Never change a sample already sent for an earlier frame. */
+    if (!g_is_host && g_players > 2 && menu_screen(NULL) < 0 && g_have[0] > target) target = g_have[0];
+    if (target > g_local_upto) {
+        auto_spin_pad(g_me, &local, target);
+        while (g_local_upto < target) {
+            unsigned i = ++g_local_upto % RING;
+            pack(&local, g_is_host ? g_in[0][i] : g_proposed[i]);
+        }
+    }
     net_send_input();
     static double timeout_s = -1;
     if (timeout_s < 0) timeout_s = getenv("SR_NET_TIMEOUT") ? atof(getenv("SR_NET_TIMEOUT")) : 10.0;
     uint64_t t0 = platform_now_ns();
     int waited = 0;
+    int racing = g_is_host && g_players > 2 && menu_screen(NULL) < 0 &&
+                 (GAME_MODE() == GAME_TOP_MODE_RACE || GAME_MODE() == GAME_TOP_MODE_MULTIPLAYER);
+    if (racing) {
+        net_poll(0);
+        /* Use spare time in this 60 Hz tick only. A slow guest never owns
+         * the race clock. Keep loading/selection and two-player links intact. */
+        uint64_t due = g_host_tick + 1000000000ull / 60;
+        while (input_ready() < f && !g_net_ended && platform_now_ns() + 1000000ull < due)
+            net_poll(1);
+        if (!g_net_ended) confirm_race_inputs(f);
+    }
     static uint64_t wait_total_ns, waits;
     while (f > (uint32_t)g_delay && input_ready() < f && !g_net_ended) {
         net_poll(2);
@@ -925,6 +969,7 @@ static void net_frame(GcPad* pads) {
         if (g_waited_n < 120) g_waited_n++;
         if (!g_net_ended) ping_tick();
     }
+    g_host_tick = platform_now_ns();
     if (waited && !g_net_ended) overlay_set_banner(NULL);
     if (g_left_banner_until && f >= g_left_banner_until && !g_net_ended) { overlay_set_banner(NULL); g_left_banner_until = 0; }
     { uint64_t w = platform_now_ns() - t0; wait_total_ns += w; tl_mark('N', f, (uint32_t)(w / 1000), 0); }
@@ -1179,6 +1224,9 @@ static int net_connect(const char* spec) {
         for (int s = 0; s < MAXP; s++) g_peers[p].ack[s] = (uint32_t)g_delay;
         g_peers[p].last_recv_ns = now;
     }
+    g_local_upto = (uint32_t)g_delay;
+    g_host_tick = now;
+    memset(g_late, 0, sizeof g_late);
     memset(g_in_f, 0, sizeof g_in_f);
     for (int s = 0; s < MAXP; s++) g_have[s] = (uint32_t)g_delay;
     g_fwd_pending = 0;

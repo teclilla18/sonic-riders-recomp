@@ -1,5 +1,34 @@
 # Online roadmap
 
+## Native Online from Mode Select (user direction, 2026-12-15)
+
+After eight-player stability, add **Online** directly below **Normal Race** on the game’s
+Mode Select screen (0x0F). Opening the game normally must be sufficient on PC, Switch and Android.
+The launcher and the current overlay must not be required. This is planned work.
+
+1. Trace the existing Normal Race row creation, selection, cursor bounds, animation and return
+   path. Insert a sibling row using the same draw callbacks, spacing, sound and focus transitions.
+   Compose the label with the game’s font. Preserve the existing action IDs and save data.
+2. Open a lobby drawn in the game’s menu system. Reuse panel, tab, button prompt and cursor
+   textures from the player’s own game at runtime where possible. Keep extracted art out of Git.
+   Use the current lobby state and networking functions, with no second matchmaking service.
+3. Put Quick race, Browse, Create and Join by code on the first page. Keep LAN and direct
+   connections accessible. Show room occupancy, ping, availability and compatible builds in the
+   list. Keep join errors beside the room. B returns one step without losing the selection.
+4. Inside a room show eight colored seats in the same order as Player Entry, with name, host,
+   connection and ready state. Show empty seats up to the host’s limit. Keep rule changes,
+   invite code and Start in the room, with controller prompts and touch targets. Use one limit
+   for host setup, invitations and admission. Preserve existing lobby features including chat.
+5. On Free Race Track Select (0x16), use the game’s eight course pairs. Left/right move by
+   pair, up/down choose the alternate, A votes. Draw colored seat badges next to the two
+   choices, a countdown, then the winning highlight. Keep private cursor movement local.
+   Keep the existing tally, tie break and shared winning selection in netplay.c. Retire the
+   overlay vote box once this works on all devices.
+6. Verify cold boot through Online, full and incompatible rooms, leave and rejoin, eight seats,
+   race and return to lobby, and B back to Mode Select. Test ordinary offline Normal Race too.
+   Keep offline player counts unchanged.
+
+
 ## Relay roadmap (user's plan, 2026-11-28; branch `claude/online-relay`)
 
 Goal (user): online feels native. Launch, pick Online, find players, race: no IP addresses, no codes swapped, no

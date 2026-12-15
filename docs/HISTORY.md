@@ -3698,3 +3698,10 @@ passed at 2–8 and the updated relay passed a private eight-player run. See [te
 An Android report led to a parked 8P control on PC. The camera showed other racers’ trick names
 and rotations even at zero speed. Tagged three independent effect paths by racer. The control
 stayed clear and all eight recordings matched after the change.
+
+## 2026-12-15 — Full online race and guest delay
+
+Level changes run inside personal HUD code. Running every seat’s HUD on all devices resolved the
+frame 12140 mismatch. Eight direct peers finished, agreed on ranks and reached the next countdown.
+The next protocol confirms guests' inputs from the host so late packets cannot rewrite a frame.
+See [eight-player tests](notes/eight-players.md) and [native menus](notes/online-roadmap.md).

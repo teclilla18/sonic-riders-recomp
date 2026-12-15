@@ -10,7 +10,7 @@ run-time addresses (REL code = dtk offset + 0x818000BC, REL bss base 0x819FF380)
 
 ## Status and next steps (2026-12-15)
 
-Online standard races now admit 2–8 players on the feature branch, NET_COMPAT 31. The host picks
+Online standard races now admit 2–8 players on the feature branch, NET_COMPAT 32. The host picks
 a limit in the existing menu (default four, current session). The invite screen uses the same limit.
 Offline and split-screen counts are unchanged. The relay supports eight seats.
 
@@ -33,6 +33,13 @@ the Metal City finish route. Register all three HUD task families per port in th
 everywhere and filter only their pictures. Direct 8P passed 26,000 records, all eight places and
 Retry (next countdown at step 25600). Run tools/test_online_room.py --players 8 --finish
 --frames 26000 --press-a-from 23000 --timeout 1800.
+
+Protocol 8 sends confirmed inputs back to the submitting guest too. During a race with at least
+three players the host can continue past a missing input. It reuses the last pad for at most six
+frames, then uses neutral. A guest that falls beyond the resend window leaves the race. Recordings
+contain confirmed inputs. This still depends on the host running the game on time. Selection
+and loading can still block. A 700 ms interruption to the eighth guest’s uploads on localhost
+dropped 44 packets. The host advanced during the gap and all eight recordings matched 6,100 steps.
 
 Implementation updates to the audit below
 
@@ -420,7 +427,7 @@ name tag, map marker and results row comes from the seat list.
   room size from CREATE (2..its own `maxSeats`) and reports its payload budget in WELCOME.
 - Input batches already follow the transport budget (net_budget.h); add tests at 8 seats.
 - Character and gear choice: **the game's own Player Entry, extended for online** (user, 2026-12-11: no
-  selection or lobby screens of our own; code and texture changes for online mode are fine). Plan:
+  selection screens outside the game). The newer [native lobby plan](online-roadmap.md) specifies a lobby inside the game. Plan:
   - Shared state: Player Entry keeps one entry per seat in the shared, deterministic game, fed by controller
     structs 0-7 (seats 5-8 through structs 4-7, E1). Its menu input loops (`cmplwi rX, 4` at `819141EC`,
     `819236B8`, `81939290`, `81939708`, `81939ABC`, `8193B7E4`) and its per-player work arrays must cover 8 seats;
