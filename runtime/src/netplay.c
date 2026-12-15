@@ -656,15 +656,17 @@ static void vote_send(void) {  /* four times a second while voting */
         send_peer(0, m, sizeof m);
     }
 }
-static void vote_tally(void) {  /* host: most votes wins; a tie is drawn among the tied; no votes keeps the cursor */
-    int count[VOTE_TRACKS + 1] = {0}, best = 0, n = 0, pick[VOTE_TRACKS];
-    for (int p = 0; p < g_players; p++)
-        if (!g_gone[p] && g_votes[p] >= 1 && g_votes[p] <= VOTE_TRACKS) count[g_votes[p]]++;
-    for (int t = 1; t <= VOTE_TRACKS; t++) if (count[t] > best) best = count[t];
-    for (int t = 1; t <= VOTE_TRACKS && best; t++) if (count[t] == best) pick[n++] = t;
-    g_vote_result = n ? pick[(int)(platform_now_ns() / 1000 % (uint64_t)n)] : (int)ld32(TS_SELECTED);
+/* Host only. Each connected voter contributes one entry. Duplicate track
+ * numbers intentionally stay in the draw. Only the result goes on the wire. */
+static void vote_tally(void) {
+    int tickets[MAXP], n = 0;
+    for (int p = 0; p < g_players; p++) {
+        if (g_gone[p] || g_votes[p] < 1 || g_votes[p] > VOTE_TRACKS) continue;
+        tickets[n++] = g_votes[p];
+    }
+    g_vote_result = n ? tickets[net_random_index(n)] : (int)ld32(TS_SELECTED);
     if (g_vote_result < 1 || g_vote_result > VOTE_TRACKS) g_vote_result = 1;
-    rt_log("[vote] result: track %d (%d vote%s, %d tied)", g_vote_result, best, best == 1 ? "" : "s", n);
+    rt_log("[vote] result: track %d (random draw from %d votes)", g_vote_result, n);
     g_vote_sent_ns = 0;
 }
 /* this machine's controller during the vote: it moves this player's own choice and the game hears nothing from it
@@ -735,17 +737,17 @@ static void vote_frame(GcPad* local) {
     vote_send();
     {   /* one number for everything the panel shows (it is drawn again only when this changes) */
         uint32_t k = (uint32_t)(g_vote_left + 59) / 60;
-        int parts[7] = {g_vote_cursor, g_vote_mine, g_vote_result, g_votes[0], g_votes[1], g_votes[2], g_votes[3]};
-        for (int i = 0; i < 7; i++) k = k * 31u + (uint32_t)parts[i];
+        k = ((k * 31u + g_vote_cursor) * 31u + g_vote_mine) * 31u + g_vote_result;
+        for (int i = 0; i < g_players; i++) k = k * 31u + (uint32_t)g_votes[i];
         g_vote_key = (int)(k & 0x7FFFFFFFu);
     }
 }
 
 /* overlay (menu.cpp): what to show; 0 = no vote */
-int netplay_vote(int* seconds, int* cursor, int* mine, int* result, int votes[4], int* players, int* me) {
+int netplay_vote(int* seconds, int* cursor, int* mine, int* result, int* votes, int capacity, int* players, int* me) {
     if (!g_vote_on || !g_net) return 0;
     *seconds = (g_vote_left + 59) / 60; *cursor = g_vote_cursor; *mine = g_vote_mine; *result = g_vote_result;
-    for (int p = 0; p < 4; p++) votes[p] = p < MAXP ? g_votes[p] : 0;
+    for (int p = 0; p < g_players && p < capacity; p++) votes[p] = g_votes[p];
     *players = g_players; *me = g_me;
     return 1;
 }

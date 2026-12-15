@@ -3172,21 +3172,22 @@ static const char* const k_vote_tracks[16] = {"Metal City", "Splash Canyon", "Eg
                                               "Dark Desert", "Sky Road", "Babylon Guardian", "SEGA Illusion"};
 static int g_vote_shown_key = -1;
 void vote_box() {
-    int secs, cursor, mine, result, votes[4], players, me;
-    if (g_vote_shown_key < 0 || !netplay_vote(&secs, &cursor, &mine, &result, votes, &players, &me)) return;
+    int secs, cursor, mine, result, votes[LAN_MAX_PLAYERS], players, me;
+    if (g_vote_shown_key < 0 || !netplay_vote(&secs, &cursor, &mine, &result, votes, LAN_MAX_PLAYERS, &players, &me)) return;
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     char head[96], line[96];
     if (result >= 1 && result <= 16) snprintf(head, sizeof head, "Next track: %s", k_vote_tracks[result - 1]);
     else snprintf(head, sizeof head, "Vote for the next track  (%d s)", secs);
     if (result) snprintf(line, sizeof line, "Your vote: %s", mine ? k_vote_tracks[mine - 1] : "none");
     else snprintf(line, sizeof line, "<  %s  >   %s", k_vote_tracks[cursor - 1], mine == cursor ? "your vote" : "A: vote");
-    float w = 760, x0 = (OVERLAY_W - w) * 0.5f, y0 = OVERLAY_H - 200, fs = ImGui::GetFontSize() * 1.4f, lh = fs + 8;
+    float w = 760, x0 = (OVERLAY_W - w) * 0.5f, fs = ImGui::GetFontSize() * 1.4f, lh = fs + 8;
     float h = 20 + lh * (2 + (players + 1) / 2);
+    float y0 = OVERLAY_H - std::max(200.0f, h + 8.0f);
     dl->AddRectFilled(ImVec2(x0, y0), ImVec2(x0 + w, y0 + h), IM_COL32(2, 10, 40, 220), 8.0f);
     dl->AddRect(ImVec2(x0, y0), ImVec2(x0 + w, y0 + h), IM_COL32(50, 118, 255, 230), 8.0f, 0, 2.0f);
     dl->AddText(ImGui::GetFont(), fs, ImVec2(x0 + 16, y0 + 10), IM_COL32(255, 210, 46, 255), head);
     dl->AddText(ImGui::GetFont(), fs, ImVec2(x0 + 16, y0 + 10 + lh), IM_COL32(255, 255, 255, 255), line);
-    for (int p = 0; p < players && p < 4; p++) {
+    for (int p = 0; p < players && p < LAN_MAX_PLAYERS; p++) {
         char t[64];
         snprintf(t, sizeof t, "P%d%s: %s", p + 1, p == me ? " (you)" : "", votes[p] >= 1 && votes[p] <= 16 ? k_vote_tracks[votes[p] - 1] : "...");
         dl->AddText(ImGui::GetFont(), fs, ImVec2(x0 + 16 + (p % 2) * (w / 2), y0 + 10 + lh * (2 + p / 2)),

@@ -45,6 +45,18 @@ with the split-screen racer labels. Keep that sheet inside the shared standings 
 Check the row ends and portraits with Fit to screen solo and an eight-seat replay from
 seat 8 around step 20550. The game's Restart menu still covers some rows while open.
 
+Host input frame and local playback frame can be hundreds of ticks apart. Read the
+host's advertised clock before proposing pad input. Retire old proposals even if a
+confirmation is ahead of the guest. In a private eight-seat test with six PCs, OLED
+and Android, all eight recordings matched for 8,400 frames. Both devices delivered
+forward input on every frame from 4600 to 8400. Check the pads as well as the hashes.
+
+The host draws one random submitted vote per round. In a three-seat test two picked
+Metal City, one picked Night Chase, and all three loaded Night Chase and matched for
+4,000 frames. Check every vote count from two to eight, including duplicate courses,
+empty and departed seats. The temporary voting panel now lists all eight seats.
+The planned native interface is in [the online roadmap](online-roadmap.md).
+
 After the handshake the host now budgets a single 60 Hz tick for guests in menus,
 loading and two-seat rooms too. Missing menu samples are neutral. During racing, hold
 the previous pad for at most six frames. The host confirms each sample once, and a

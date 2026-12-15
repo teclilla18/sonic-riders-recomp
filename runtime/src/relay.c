@@ -77,6 +77,14 @@ static void random_bytes(uint8_t* b, int n) {
 #endif
 }
 
+/* Reject the incomplete final group so every seat has the same odds. */
+int net_random_index(int count) {
+    if (count <= 1 || count > 256) return 0;
+    uint8_t draw;
+    do { random_bytes(&draw, 1); } while (draw >= 256 - 256 % count);
+    return draw % count;
+}
+
 /* An anonymous id kept next to settings.ini: the server uses it only to replace this device's older session (a
  * phone that changed networks). Other players never see it. */
 static void relay_file(char path[512], const char* filename) {

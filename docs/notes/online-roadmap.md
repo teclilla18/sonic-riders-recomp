@@ -94,8 +94,8 @@ Nothing goes public (main, release, deployed server) without the user's OK.
   Voting opens when the session reaches Track Select: each machine's own controller moves its choice (Left / Right
   through 1, 9, 2, 10, ... 16; A votes) and the game hears nothing from it (the host's B still goes back). Guests
   send M_VOTE 8 to the host; the host sends M_VOTES 9 (seconds left, result, every seat's vote) four times a second;
-  older builds ignore both. 15 s, or 1 s once everyone voted; most votes wins, a tie is drawn among the tied, no
-  votes keeps the track shown. The host's game then presses for itself every half second, each press chosen from
+  older builds ignore both. After 15 seconds, or one second once everyone has voted, the host draws
+  one connected player's vote uniformly. With no votes the current track stays selected. The host's game then presses for itself every half second, each press chosen from
   what the game shows now (row: Left / Right to the pair, A; pair choice: Up / Down, A) until Track Select closes.
   These are ordinary host inputs, so every machine and a replay load the same track; nothing is written to game
   memory. `SR_NOVOTE=1` turns it off (the host's controller drives Track Select as before).
