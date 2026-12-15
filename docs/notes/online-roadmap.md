@@ -1,5 +1,13 @@
 # Online roadmap
 
+## Online requirements for every contributor (2026-12-15)
+
+One slow device or poor link, including the host, must never slow or stop the other
+players. Test lobby, selection, loading, racing, results and Retry separately. Check
+the pace of unaffected players and whether each active seat's controls arrive.
+Matching recordings alone can hide a seat stuck on neutral. Host stalls remain an
+open blocker for main while the host simulation advances the shared input clock.
+
 ## Native Online from Mode Select (user direction, 2026-12-15)
 
 After eight-player stability, add **Online** directly below **Normal Race** on the game’s
@@ -22,8 +30,11 @@ The launcher and the current overlay must not be required. This is planned work.
 5. On Free Race Track Select (0x16), use the game’s eight course pairs. Left/right move by
    pair, up/down choose the alternate, A votes. Draw colored seat badges next to the two
    choices, a countdown, then the winning highlight. Keep private cursor movement local.
-   Keep the existing tally, tie break and shared winning selection in netplay.c. Retire the
-   overlay vote box once this works on all devices.
+   The host draws one valid submitted vote uniformly at random and sends one shared result.
+   Count each connected seat once, using its latest vote. A course chosen by three of eight
+   voters has a 3/8 chance. Every other voted course remains eligible. Ignore abstentions
+   and departed seats. With no votes, keep the current course. Use native Track Select
+   throughout, with no voting overlay.
 6. Verify cold boot through Online, full and incompatible rooms, leave and rejoin, eight seats,
    race and return to lobby, and B back to Mode Select. Test ordinary offline Normal Race too.
    Keep offline player counts unchanged.

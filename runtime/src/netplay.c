@@ -260,6 +260,7 @@ static uint8_t g_in[MAXP][RING][8];  /* confirmed inputs only */
 static uint8_t g_proposed[RING][8];  /* guest proposals awaiting confirmation */
 static unsigned g_late[MAXP];
 static uint64_t g_host_tick;
+static uint32_t g_host_horizon;  /* host input clock, independent of local playback */
 static _Atomic int g_catch_up;
 int netplay_catch_up(void) { return g_catch_up && g_net && !g_net_ended; }
 static uint32_t g_in_f[MAXP][RING];   /* which frame each slot holds (0: none) */
@@ -820,7 +821,19 @@ static void net_handle(const uint8_t* m, int len, const struct sockaddr_in* from
         peer->last_recv_ns = platform_now_ns();
         for (int s = 0; s < g_players && s < MAXP; s++) {
             uint32_t ack = get32(m + 8 + s * 4);
-            if (ack > peer->ack[s] && ack <= (!g_is_host && s == g_me ? g_local_upto : have_of(s))) peer->ack[s] = ack;
+            /* The host advertises its current input frame even when we are
+             * playing back an older part of the receive window. Bound the
+             * clock by the largest lag the host can still serve. */
+            if (!g_is_host && s == 0 && ack > g_host_horizon &&
+                ack > g_frame && ack - g_frame <= RING)
+                g_host_horizon = ack;
+            if (!g_is_host && s == g_me) {
+                /* The host may have committed neutral beyond our last proposal.
+                 * Retire the expired prefix even if its ack is ahead of us.
+                 * Otherwise every resend can consist entirely of old inputs. */
+                if (ack > peer->ack[s] && (ack <= g_local_upto || ack <= g_host_horizon))
+                    peer->ack[s] = ack;
+            } else if (ack > peer->ack[s] && ack <= have_of(s)) peer->ack[s] = ack;
         }
         pos = (size_t)INPUT_HEADER;
         for (uint32_t i = 0; i < nsec; i++) {
@@ -929,11 +942,14 @@ static void net_frame(GcPad* pads) {
     uint32_t f = g_frame + 1;
     GcPad local;
     input_get_pad(0, &local);
+    /* Drain packets accumulated during rendering before choosing a proposal
+     * frame. A slow guest may have missed several host ticks since its last poll. */
+    if (!g_is_host) net_poll(0);
     vote_frame(&local);
     uint32_t target = f + (uint32_t)g_delay;
     /* A delayed guest can send for the host's current input horizon while
      * catching up. Never change a sample already sent for an earlier frame. */
-    if (!g_is_host && g_have[0] > target) target = g_have[0];
+    if (!g_is_host && g_host_horizon > target) target = g_host_horizon;
     if (target > g_local_upto) {
         auto_spin_pad(g_me, &local, target);
         while (g_local_upto < target) {
@@ -1260,6 +1276,7 @@ static int net_connect(const char* spec) {
     }
     g_local_upto = (uint32_t)g_delay;
     g_host_tick = now;
+    g_host_horizon = g_local_upto;
     g_catch_up = 0;
     memset(g_late, 0, sizeof g_late);
     memset(g_in_f, 0, sizeof g_in_f);
