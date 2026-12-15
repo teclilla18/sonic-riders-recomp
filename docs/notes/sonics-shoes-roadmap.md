@@ -1,6 +1,77 @@
 # Sonic's Shoes: roadmap and status (single source of truth)
 
+## Shared Running Shoe boost audio (2026-12-14)
+
+Build the optional bank from an extracted local timing and sound project with
+`python tools/build_shoe_boost.py --work INPUT --out OUTPUT/shoes-boost.rrsnd`.
+Place the generated bank alongside the executable's other local shoe files.
+The inputs and generated PCM stay private. RBS1 stores bounded PCM16 blocks in
+source sample order with rates, channel counts and loop ranges. The converter
+checks the cue index, PCM hashes and pair compatibility.
+
+`boost_sfx.c` loads the bank once. `shoe_boost.h` selects a shared ground or
+Super mix in shoe_mix. Future gears can return either profile or add a mix.
+The native game request is unchanged. The shelved experimental RSND is only
+available with SR_BOOSTSFX=on and no usable RBS1 bank. Missing or invalid RBS1
+keeps the earlier Air Shoe wind. SR_BOOSTSFX=off disables the shared bank.
+Master, Effects and the existing boost gain scale playback. The legacy
+boost_sound switch belongs to the shelved experiment.
+
+One activation starts the rise, impact, sweep and wind. The slower body enters
+underneath. Ground starts and air starts use different attacks. Transitions in
+flight change the drive and wind balance without replaying the attack.
+The mixer reads the active boost flag and ride/air state per local seat.
+A brief interruption can resume the release cursor for up to three steps.
+A pause freezes that cursor while the audible copy fades. Long gaps, native
+interruptions and scene changes release the voices. No game state is written.
+
+Run `cc -std=c11 -Iruntime/src tests/shoe_boost.c -lm` and execute it to test
+synthetic data. An output path argument uses the local bank in the current
+directory and writes stereo PCM16 at 32 kHz. Use SR_BOOSTSFX_LOG=1 and
+SR_WAVOUT for actual race verification. SR_BOOSTSFX_SOLO isolates the boost.
+Only the device's online seat or local human racers contribute to this mix.
+
+## Optional Air Shoe presentation (2026-12-14)
+
+Run `python tools/build_air_jets.py --help` for local conversion. Use extracted reference and timing
+folders, the installed play directory with AJT1 and the aligned bank, the corresponding pre-alignment
+RSK2, Blender and Pillow. Place the generated `shadow-air-shoes.rrjetfx` beside the shoe GLB and
+`.rrjets`. Regenerate it if the skate bank is retimed. Keep all inputs and outputs private.
+The converter checks the bind against all ten AJT1 anchors, emitter mapping, cue and PCM digests.
+AJF1 checks the exact anchor bytes, axes, times, colors, PCM lengths and loop limits before use.
+Without a usable profile Shadow keeps the old jets and Super keeps his stock footwear.
+
+The final ankle skin and shin bend supply both meshes. Super needs the default skater model,
+matching skeleton, mesh sets and material indices. His flight and ring settings stay independent.
+One additive atlas draw per active foot replaces the legacy draw. Crossed flame layers use the
+flame sheet and emitter lifetimes for animation, with glow at each vent, a larger halo at outlet
+three and a brief toe puff. The halo approximates the light locally. No scene lighting or
+normal-map distortion is added. There are no detached particles to clear.
+
+Regular pushes share the blended dash phase. Super uses his native ride clock. Contact phases
+drive the two short skate variations, with a bounded lead for attack time. Toe phases drive
+the brighter pulse. The menu has a separate visual clock and no sound. Each local human gets
+up to two tails and one wind loop. The loop uses the active boost flag and source sample
+boundaries. Master and Effects apply. No contact sounds in flight. Surface, brake, trick and
+rail audio stay native. No inputs, physics or network messages are added.
+
+Use `cc -std=c11 -Iruntime/src tests/air_shoe_audio.c -lm` and run the result.
+For local QA use SR_WAVOUT, SR_SHOTSTEP, SR_SHADOWANIM_LOG and SR_JET_TRACE.
+SR_JET_TEST_AI enables the offline first seat in CPU-driven capture runs only.
+
 ## Shadow's Shoes development
+
+Offline, rr_move_step polls running-shoes.ini before checking move_on. Shadow's skate pose can bypass rr_run_apply entirely.
+At 8181633C both Shoes take the existing branch to 81816448 offline, skipping the two wheel handles at +0xF44 and +0xF48.
+The animation independently starts sound AE010100 on each push (+0xF60/+0xF64). Offline, skip the sound blocks
+at 818B6DDC and 818B6F44 for both Shoes. The latter resumes at 818B704C so motion selection continues.
+For Shadow's idle, use rest offsets for body and hips, plant the lower body and let the upper body breathe.
+Keep the same body offsets across the idle and ride transition. Blend back to native offsets between
+95 and 120 km/h to preserve the high-speed stance. This only changes the rendered pose.
+In rr_anim.c, Shadow's skating cadence follows the faster of two exponential curves. The start
+curve rises from 0.86× to 0.92× at 120 km/h. The cruising curve runs at 1.04× at 160 km/h.
+Both share the original 1.35× ceiling. The boost and idle clips use separate clocks.
+Online retains the host mixer filter so the game's sound allocations stay in sync with existing builds.
 
 The second record uses gear 42 and ownership flag 77 on GXEE8P. It starts with the Sonic's Shoes skate baseline. Local data mods can override its statistics through `[gear.Shadow's Shoes]`. The runtime uses the native Shadow skate model and motion cache. A valid `shadow-shoes.rrskate` sidecar adds retargeted rotations on the 71-node skate skeleton, with native motions for unsupported states or absent clips. `tools/bake_shadow_shoes.py` reads the supplied Blender bind rig and actions plus a locally unpacked native skate model and can accept a separately imported SA2-inspired dash. Keep those inputs, the sidecar and the Blender inspection project local.
 

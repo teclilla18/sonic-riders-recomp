@@ -858,10 +858,13 @@ void rr_move_step(uint32_t racer) {
         g_move = g_env && !(e && e[0] == '0');
     }
     /* a racer on Sonic's Shoes (shoes_gear.c); the prototype switch SR_RRANIM=1 also takes player 1 on any gear */
-    if (!g_move || T.move_on < 0.5f) return;
+    if (!g_move) return;
     int shadow = shadow_shoes_racer(racer);  /* Shadow's Shoes follow the same option (user, 2026-12-10) */
     int shoes = shoes_racer_on(racer) || shadow;
     if (!shoes && !(racer == GAME_PLAYERS && rr_dev_switch())) return;
+    /* Shadow can race without Sonic's pose code ever loading the movement settings. */
+    tune_poll();
+    if (T.move_on < 0.5f) return;
     uint32_t pad = ld32(racer);
     if (pad < GAME_PAD_BASE || pad >= GAME_PAD_BASE + 4 * GAME_PAD_SIZE) return;
     if (g_log >= 3) {  /* controller struct dump, when it changes */

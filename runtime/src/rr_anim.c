@@ -27,6 +27,7 @@
 #include "gx_render.h"
 #include "runtime.h"
 #include "rr_anim.h"
+#include "settings.h"
 
 enum { RR_RACERS = 8 };
 
@@ -677,6 +678,7 @@ typedef struct {
     float base_height;
     float stride, boost_phase, side, run;  /* stride / boost phases 0..1, smoothed stick side and run weight */
     float modern;                          /* smoothed weight of the modern dash (0 slow .. 1 normal and high speed) */
+    int from_ground;
     unsigned prev_state, land_anim;
     uint32_t land_until;
     float from[AIR_BONES][4], previous[AIR_BONES][4];
@@ -781,6 +783,35 @@ enum { AIR_FIST_SHAPE = -1, AIR_FIST_DRAWN = 3 };
 static int air_fist_now;                   /* the pose just built wants closed fists */
 static uint32_t air_fist_object[RR_RACERS]; /* per racer: its model object while fists are wanted, else 0 */
 static uint8_t air_show[RR_MAX_NODES];  /* shape joints air_pose shows although the game hides them this frame */
+int shoes_menu_confirmed(unsigned player);
+/* Snapshot the existing stride once per game step. Both effects consume
+ * this phase, including when the two dash clips are blended. */
+typedef struct {
+    uint32_t step;
+    int ride;
+    float phase, rate;
+} JetStride;
+static JetStride jet_stride[2][RR_RACERS];
+
+static float jet_pulse(float phase, float mark, float width) {
+    float d = fabsf(phase-mark);
+    d = fminf(d, 1-d)/width;
+    return d >= 1 ? 0 : 1-d*d*(3-2*d);
+}
+
+static unsigned jet_flags(int side, uint32_t tick, float power, float puff) {
+    return JET_PROFILE | (unsigned)side | ((unsigned)(255*fminf(1, power)) << 8) |
+           ((unsigned)(255*puff) << 16) | (tick << 24);
+}
+
+static unsigned jet_preview(unsigned seat, unsigned side) {
+    const JetProfile* p = gear_jet_profile();
+    if (!p || seat >= 4 || !shoes_menu_confirmed(seat)) return side;
+    const JetStride* h = &jet_stride[1][seat];
+    if (!h->ride || menu_fields()-h->step > 2) return side;
+    return jet_flags(side, h->step, .31f + .29f*jet_pulse(h->phase,p->toe[side],.22f), 0);
+}
+
 static void air_pose(const RrSkel* sk, Pose* pose) {
     if (sk->n != SKATE_NODES || !air_clips_ready()) return;
     static AirHist history[2][RR_RACERS];
@@ -817,19 +848,22 @@ static void air_pose(const RrSkel* sk, Pose* pose) {
         h->modern += (modern_target - h->modern) * 0.06f;
     }
     float w_modern = h->modern, w_run = (1.0f - w_modern) * h->run;
-    /* stride rate grows a little, exponentially, with speed (slower when slow), 0.55x .. 1.35x */
-    float rate = fminf(fmaxf(expf(0.55f * (kmh - 160.0f) / 100.0f), 0.80f), 1.35f);
-    /* the run-up after GO keeps a brisk running cadence of its own: at the skating rate for 0-60 km/h (0.55x) the
-     * run clip read as a slow side-to-side wobble (user, 2026-12-09) */
+    /* Shadow's stride used to stay at 0.80x until 119 km/h. Let it build
+     * gently from push-off, then use the steeper cruising curve with the same cap. */
+    float push = 0.86f * expf(0.0006f * kmh);
+    float cruise = 1.04f * expf(0.0055f * (kmh - 160.0f));
+    float rate = fminf(fmaxf(push, cruise), 1.35f);
     rate += (fminf(1.0f + kmh / 300.0f, 1.2f) - rate) * w_run;
     if (mode) rate = 1.0f;
+    float stride_delta;
     {
         float period_dash = (float)(air_clip[AIR_DASH].frames > 1 ? air_clip[AIR_DASH].frames - 1 : 1);
         float period_run = air_clip[AIR_RUN].frames > 1 ? (float)(air_clip[AIR_RUN].frames - 1) : period_dash;
         float period_modern = air_clip[AIR_MODERN].frames > 1 ? (float)(air_clip[AIR_MODERN].frames - 1) : period_dash;
         float period = period_dash + (period_run - period_dash) * w_run + (period_modern - period_dash) * w_modern;
         float fps = air_clip[AIR_DASH].fps > 0 ? air_clip[AIR_DASH].fps : 60.0f;
-        h->stride = fmodf(h->stride + (float)dsteps * rate * fps / 60.0f / period, 1.0f);
+        stride_delta = rate * fps / 60.0f / period;
+        h->stride = fmodf(h->stride + (float)dsteps * stride_delta, 1.0f);
         if (air_clip[AIR_BOOST].frames > 1)
             h->boost_phase = fmodf(h->boost_phase + (float)dsteps * air_clip[AIR_BOOST].fps / 60.0f /
                                    (float)(air_clip[AIR_BOOST].frames - 1), 1.0f);
@@ -841,6 +875,7 @@ static void air_pose(const RrSkel* sk, Pose* pose) {
         if (hold >= 0.0f) h->stride = hold;
     }
     if (reset || cat != h->cat) {
+        h->from_ground = !reset && (h->cat == CAT_IDLE || h->cat == CAT_RIDE);
         h->base_height = pose->t[3][1];
         if (mode && seat < 4 && cat == CAT_RIDE) card_stance[seat] = *pose;
         h->obj = obj;
@@ -859,6 +894,7 @@ static void air_pose(const RrSkel* sk, Pose* pose) {
                cat, ld8(sk->racer + 0x1034u), ld32(sk->racer + 0x764u), h->side, pad >= GAME_PAD_BASE && pad < GAME_PAD_BASE + 4 * GAME_PAD_SIZE ? (int8_t)ld8(pad + 0x18) : 999,
                h->run, h->modern, kmh, rate);
     }
+    jet_stride[mode][seat] = (JetStride){step, cat == CAT_RIDE, h->stride, stride_delta};
     h->last = step;
     if (mode && seat < 4 && cat == CAT_RIDE) *pose = card_stance[seat];
     float elapsed = (float)(step - h->start);
@@ -866,6 +902,27 @@ static void air_pose(const RrSkel* sk, Pose* pose) {
     float fade = fminf(elapsed / (cat == CAT_NATIVE ? 7.0f : 9.0f), 1.0f);
     fade = fade * fade * (3.0f - 2.0f * fade);
 
+    /* Idle and the slow push share a stable body. The game's skate cycle
+     * shifts the pelvis sideways on a different clock from the Shoes stride.
+     * Keep the anchor through the idle/ride crossfade, then ease back to the
+     * normal high-speed pose. Steering and stride still come from the clips. */
+    if (!mode && (cat == CAT_IDLE || cat == CAT_RIDE)) {
+        float anchor = fminf(fmaxf((120.0f - kmh) / 25.0f, 0.0f), 1.0f);
+        anchor = anchor * anchor * (3.0f - 2.0f * anchor);
+        if (!h->from_ground) anchor *= fade;
+        for (int node = 3; anchor > 0.0f && node <= 5; ++node) {
+            int parent = sk->parent[node];
+            Mtx local, inverse;
+            if (parent < 0 || !sk->has_rest[node] || !sk->has_rest[parent] || !rr_m_inv(inverse, sk->rest[parent])) continue;
+            rr_m_mul(local, inverse, sk->rest[node]);
+            for (int a = 0; a < 3; ++a) pose->t[node][a] += (local[a][3] - pose->t[node][a]) * anchor;
+            if (node != 4) {
+                float q[4];
+                rr_q_from_m(q, local);
+                rr_q_slerp(pose->q[node], pose->q[node], q, anchor);
+            }
+        }
+    }
     if (cat == CAT_RIDE) {
         float vertical = air_vertical(AIR_DASH, air_loop_position(AIR_DASH, h->stride));
         if (air_clip[AIR_RUN].frames && air_clip[AIR_RUN].vertical)
@@ -928,11 +985,14 @@ static void air_pose(const RrSkel* sk, Pose* pose) {
             }
             break;
         }
-        case CAT_IDLE:
-            air_sample(a, AIR_IDLE, i, air_loop_position(AIR_IDLE, fmodf(elapsed * air_clip[AIR_IDLE].fps / 60.0f /
-                                                          (float)(air_clip[AIR_IDLE].frames > 1 ? air_clip[AIR_IDLE].frames - 1 : 1), 1.0f)));
-            rr_q_slerp(target, native, a, 0.85f);
+        case CAT_IDLE: {
+            /* Plant the hips and feet. Only the upper body follows the breathing cycle. */
+            unsigned node = air_bones[i];
+            float phase = node == 4 || node >= 60 ? 0.0f :
+                fmodf(elapsed * air_clip[AIR_IDLE].fps / 60.0f / (float)(air_clip[AIR_IDLE].frames > 1 ? air_clip[AIR_IDLE].frames - 1 : 1), 1.0f);
+            air_sample(target, AIR_IDLE, i, air_loop_position(AIR_IDLE, phase));
             break;
+        }
         case CAT_BRAKE:
             air_sample(a, AIR_BRAKE, i, fmodf(elapsed * air_clip[AIR_BRAKE].fps / 60.0f, (float)air_clip[AIR_BRAKE].frames));
             rr_q_slerp(target, native, a, 0.8f);
@@ -1403,6 +1463,22 @@ void rr_anim_race_hands(uint32_t obj, uint32_t status) {
     }
 }
 
+static int compatible_air_feet(uint32_t obj) {
+    if (ld32(obj + 0x38u) != 3) return 0;
+    uint32_t sub = ld32(obj + 0x3Cu);
+    if ((sub & 0xC0000000u) != 0x80000000u || ld32(sub + 4) != 24 ||
+        ld32(sub + 0x18u) != 4) return 0;
+    /* PD70 shares this material between the lower legs and shoes. */
+    uint32_t rigid = ld32(sub + 8), skinned = ld32(sub + 0x1Cu);
+    if ((rigid & 0xC0000000u) != 0x80000000u || (skinned & 0xC0000000u) != 0x80000000u ||
+        (rigid & PPC_PHYS_MASK) > GUEST_RAM_SIZE - 24 * 0x24u ||
+        (skinned & PPC_PHYS_MASK) > GUEST_RAM_SIZE - 4 * 0x24u) return 0;
+    for (int i = 18; i < 24; ++i)
+        if (ld32(rigid + i * 0x24u + 0x18u) != 4) return 0;
+    if (ld32(skinned + 3 * 0x24u + 0x18u) != 4) return 0;
+    return 1;
+}
+
 void rr_anim_native_feet_begin(uint32_t obj) {
     if (soap_show && air_shoe_show && obj == air_shoe_object && soap_model(obj)) {
         /* PS00 ends in two passes over ankle/toe pairs and one skinned overlay. */
@@ -1412,20 +1488,11 @@ void rr_anim_native_feet_begin(uint32_t obj) {
         return;
     }
     /* #58: air_shoe_show can stay set from a Shadow's Shoes draw; the Darkness skates use the same skate model (and
-     * often the same object), so its stock shoes were hidden. Only while that racer is still on Shadow's Shoes. */
-    if (!air_shoe_show || obj != air_shoe_object || !shadow_shoes_racer(air_shoe_racer) || ld32(obj + 0x38u) != 3) return;
+     * often the same object), so its stock shoes were hidden. Recheck the racer and fitted profile here. */
+    if (!air_shoe_show || obj != air_shoe_object ||
+        !(shadow_shoes_racer(air_shoe_racer) || (shadow_board_hidden(air_shoe_racer) && gear_jet_profile())) || !compatible_air_feet(obj)) return;
     uint32_t sub = ld32(obj + 0x3Cu);
-    if ((sub & 0xC0000000u) != 0x80000000u || ld32(sub + 4) != 24 ||
-        ld32(sub + 0x18u) != 4) return;
-    // PD70 shares this material between the lower legs and shoes.
-    // Retain the calf sets (18 and 21), and leave the native skeleton intact.
     uint32_t rigid = ld32(sub + 8), skinned = ld32(sub + 0x1Cu);
-    if ((rigid & 0xC0000000u) != 0x80000000u || (skinned & 0xC0000000u) != 0x80000000u ||
-        (rigid & PPC_PHYS_MASK) > GUEST_RAM_SIZE - 24 * 0x24u ||
-        (skinned & PPC_PHYS_MASK) > GUEST_RAM_SIZE - 4 * 0x24u) return;
-    for (int i = 18; i < 24; ++i)
-        if (ld32(rigid + i * 0x24u + 0x18u) != 4) return;
-    if (ld32(skinned + 3 * 0x24u + 0x18u) != 4) return;
     air_shoe_mesh_counts = sub;
     air_shoe_rigid = rigid;
     air_shoe_skinned = skinned;
@@ -1487,8 +1554,11 @@ static void fit_air_shoes(uint32_t racer, uint32_t obj, int seat) {
     soap_show = ld8(racer + GAME_RACER_CHARACTER) == 0 && shoes_racer_on(racer) &&
                 g_nodes.n == SKATE_NODES && skeleton_signature(&g_nodes) == 0x1D2D669Au &&
                 soap_model(obj) && rs_soap_selected(racer, seat);
-    air_shoe_show = shadow_shoes_racer(racer) && g_nodes.n == SKATE_NODES &&
+    int super = shadow_board_hidden(racer) && !ld32(GAME_MENU_FLAG);
+    air_shoe_show = (shadow_shoes_racer(racer) || super) && g_nodes.n == SKATE_NODES &&
                    skeleton_signature(&g_nodes) == SKATE_SIGNATURE && gear_air_shoes();
+    if (super && air_shoe_show)
+        air_shoe_show = gear_jet_profile() && compatible_air_feet(obj) && shadow_on_skates(racer);
     air_shoe_show |= soap_show;
     if (!air_shoe_show) return;
     air_shoe_object = obj;
@@ -1803,7 +1873,7 @@ void rr_anim_menu_hands(uint32_t obj, uint32_t status) {
     }
 }
 
-int shoes_menu_confirmed(unsigned player);
+
 void gx_entry_preview(unsigned active);
 /* SR_CLIPLOG=1: player 1's state and animation clips on every change, any character and gear (which clips does a
  * gear play in Player Entry and in tricks?). base = the racer in a race, the card's object in Player Entry. */
@@ -2168,13 +2238,72 @@ static int boost_fx_ended(int ri, int boosting, uint32_t step) {
 
 /* patches.txt: just before the racer's nnDrawObjectExt / Ltd (obj, palette) */
 static void arm_clear(void);
-static void draw_air_assembly(const Mtx view, int boosting) {
-    if (!air_shoe_show) return;
-    for (unsigned part = 0; part < 2; ++part) {
+/* Both supported models use the fitted shoe transform. A custom PD18 or a different rig opts out. */
+static void race_jets(const Mtx view, int ri, uint32_t racer, uint32_t obj) {
+    int super = shadow_board_hidden(racer);
+    if (!air_shoe_show || air_shoe_object != obj || air_shoe_racer != racer) return;
+    if (soap_show) {
+        for (unsigned side = 0; side < 2; ++side) {
+            Mtx transform;
+            m_mul(transform, view, air_shoe_skin[side]);
+            gx_air_shoe(&transform[0][0], SHOE_SOAP | side, &air_shoe_bend[side][0][0]);
+        }
+        return;
+    }
+    const JetProfile* p = gear_jet_profile();
+    unsigned flags = ld32(racer + 0xA28u), state = ld8(racer + 0x1034u);
+    uint32_t step = ld32(STEP_COUNTER);
+    float speed = fabsf((float)ldf32(racer + 0xAACu))*216;
+    if (!isfinite(speed)) speed = 0;
+    int active = shoes_race_started() && ld32(GAME_MENU_FLAG) == 0 && ld32(GAME_RACE_PHASE) != GAME_RACE_FINISHED;
+    int air = state >= 6 && state <= 13, rail = state == 18 || state == 17;
+    int flight = super && active && settings_super_flight() && ld32(racer + 0xB98u) &&
+                 super_flight_uses_clip(state, ld32(racer + 0x764u));
+    int boost = active && (flags & 0x400u) && (state == 5 || air || flight);
+    JetStride h = jet_stride[0][ri];
+    if (super) {
+        /* Native skates use their own sample position, not the retargeted dash clock. */
+        unsigned clip = ld32(racer + 0x760u);
+        unsigned count = clip < SKATE_CLIPS ? g_skate_samples[clip] : 0;
+        h.ride = count > 1 && state == 5 && !flight && !boost &&
+                 (clip == 1 || clip == 2 || clip == 3 || clip == 5) && !(flags & 0x1003u);
+        h.phase = h.ride ? skate_position(racer, clip, ldf32(racer + 0x770u))/(count-1) : 0;
+        /* Track progress of the native clock, including slow playback. */
+        JetStride prev = jet_stride[0][ri];
+        float delta = h.phase - prev.phase;
+        if (delta < -.5f) delta += 1;
+        h.rate = h.ride && prev.ride && step - prev.step == 1 && delta >= 0 && delta < .1f
+                   ? prev.rate + .2f*(delta - prev.rate) : (h.ride ? 1.f/(count-1) : 0);
+        if (prev.step == step) h.rate = prev.rate;
+        h.step = step;
+        jet_stride[0][ri] = h;
+    }
+    int skate = active && state == 5 && !flight && !boost && speed > 8 && h.ride && h.step == step;
+    float pace = fminf(speed/160, 1), start = fminf(1, fmaxf(0,(speed-8)/25));
+    float gain = start*(.42f+.58f*pace);
+    if (!ri && air_log() && !(step % 30))
+        rt_log("[jets] step %u state %u anim %u phase %.3f speed %.0f skate %d boost %d flight %d",
+               step, state, ld32(racer+0x764u), h.phase, speed, skate, boost, flight);
+    if (p) jet_audio_step(ri, step, h.phase, h.rate, gain, skate, boost);
+    for (unsigned side = 0; side < 2; ++side) {
         Mtx transform;
-        m_mul(transform, view, air_shoe_skin[part]);
-        const unsigned mode = soap_show ? SHOE_SOAP | part : part | (boosting == 2 ? 2u : boosting == 1 ? 4u : 0u);  /* 2 = boost jets, 1 = small */
-        gx_air_shoe(&transform[0][0], mode, &air_shoe_bend[part][0][0]);
+        unsigned mode = side;
+        m_mul(transform, view, air_shoe_skin[side]);
+        if (p) {
+            float puff = 0, power = 0;
+            if (boost) power = .97f;
+            else if (flight) power = .30f+.32f*pace;
+            else if (skate) {
+                /* The foot marker starts the push. The toe event peaks a few samples later. */
+                float thrust = jet_pulse(h.phase, p->toe[side], .22f);
+                power = gain*(.47f+.39f*thrust);
+                puff = gain*jet_pulse(h.phase, p->toe[side], .085f);
+            } else if (active && (air || rail)) power = gain*(air ? .24f : .14f);
+            else if (active && state == 5) power = gain*.12f;
+            mode = jet_flags(side, step, power, puff) |
+                   (super && ld32(racer + 0xB98u) ? JET_GOLD : 0);
+        } else mode |= flags & 0x400u ? 2u : shoes_race_started() && speed > 15 ? 4u : 0;
+        gx_air_shoe(&transform[0][0], mode, &air_shoe_bend[side][0][0]);
     }
 }
 
@@ -2187,7 +2316,7 @@ void rr_anim_menu_air_shoes(uint32_t racer, uint32_t palette, uint32_t view_addr
         const Armed* A = g_menu_obj ? &g_arm[g_menu_slot] : NULL;
         if (A && A->np > slot && A->lo == (palette & 0x3FFFFFFFu)) memcpy(shoe, &A->ov[slot * 12], sizeof shoe);
         else m_load(shoe, palette + 0x30u * (uint32_t)slot);
-        gx_air_shoe(&shoe[0][0], soap_show ? SHOE_SOAP | side : side, &air_shoe_bend[side][0][0]);
+        gx_air_shoe(&shoe[0][0], soap_show ? SHOE_SOAP | side : jet_preview((racer - GAME_PLAYERS)/GAME_PLAYER_SIZE, side), &air_shoe_bend[side][0][0]);
         if (getenv("SR_AIR_SHOE_DIAG")) {
             Mtx view, computed, joint, native;
             m_load(view, view_address);
@@ -2373,9 +2502,7 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
         return;
     }
     if (!built) build_pose(ri);
-    /* flames: full while boosting, small while he is skating along (race running, moving) */
-    draw_air_assembly(X, (ld32(racer + 0xA28u) & 0x400u) ? 2 :
-                         shoes_race_started() && fabsf((float)ldf32(racer + 0xAACu)) * 216.0f > 15.0f ? 1 : 0);
+    race_jets(X, ri, racer, obj);
     if (getenv("SR_RRANIM_FEET") && n > 68) {  /* diagnostics: ankles and toes, model space relative to the root base */
         Mtx bi, a1, a2, t1, t2;
         if (m_inv(bi, base)) {

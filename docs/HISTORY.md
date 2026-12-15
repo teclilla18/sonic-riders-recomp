@@ -3577,3 +3577,60 @@ At 165 the 99th percentile interval rose from 10.85 to 13.68 ms on OpenGL and fr
 [confirmed] Sonic’s card model alone did not change his racing footwear. The optional fitted pair uses the existing card loader and ankle draws. The first PC run exposed old shoe panels in the body skin. The host skin copy now folds those influences inside each cuff. The five phase-aligned loops keep the modern boost bank. Metal City PC integration captures covered the card, running, steering, jump, boost, tricks and damage. The lighting build also showed independent full-outfit and footwear-only selections in split-screen. Removing the optional meshes restored the native card and hid both controls. [uncertain] Rail contact and device playback need testing.
 
 The follow-up removes the alternate body and Y selector. Only the X footwear control remains. It reads the previous shoe bit without requiring body meshes. The prompt sits at the preview edge of the name cell. The menu atlas has a PlayStation cross and a gray GameCube Y. The renderer mirrors the gray key and its upper strokes to form X.
+## 2026-12-14 — Running gear controls and wheel sounds
+
+- [confirmed] Without a Sonic pose update, the zero-initialized movement settings bypassed manual pace.
+  The movement hook now polls the same tuning file before checking move_on. A cold-start PC harness
+  reproduced the failure and passed all 12 cases after the change, including stock gear and the online bypass.
+- [confirmed] Both Shoes skip the offline wheel handler before it allocates sounds. The branch condition
+  passed 16 gear and session checks. Online retains the existing host mute. [uncertain] Listening and
+  real multiplayer checks are pending.
+
+## 2026-12-14 — Shadow at zero speed and the repeated skating sound
+
+- [confirmed] Shadow's idle kept the native skating translation and 15% of its rotations. Restore the body
+  offsets, plant hips and feet and let the upper body follow the idle clip. PC Metal City, manual pace,
+  frames 5441 through 5469, five captures. The center of the red shoes moved 38 pixels horizontally
+  before and less than one pixel after.
+- [confirmed] The wheel check missed separate push-off sounds. Handles +F60/+F64 changed even at zero
+  speed, aligned with the audible scrape. Skip both animation sound blocks offline on both Shoes.
+  In matching PC audio captures the repeating scrape disappeared and the start tone remained.
+  Online sound allocations unchanged. Other platforms and multiplayer untested.
+
+## 2026-12-14 — Shadow's slow acceleration
+
+- [confirmed] The idle correction ended as soon as the ride clip started, exposing the native lateral
+  movement beneath the custom stride. Keep the body steady across the transition and ease out by 120 km/h.
+  PC Metal City, manual acceleration at field 5444, CPU from 5470. Compared frames 5457–5549 for the
+  reduced sway. Idle 5441 and high-speed 5601, 5613, 5621 and 5629 matched pixel for pixel.
+  Other platforms and manual steering feel untested.
+
+## 2026-12-14 — Shadow's skating cadence
+
+- [confirmed] The 0.80× minimum held the skating rate flat until 119 km/h. A gentle exponential
+  start curve now meets a 4% quicker cruise curve under the same cap. PC Metal City through frame
+  5700 matched all 257 speed changes and 39 input events. The animation ran at 0.88× at 29 km/h
+  and 0.92× at 117. Player feel and other platforms remain untested.
+
+## 2026-12-14 Air Shoe outlets and skating audio
+
+[confirmed] The older jet renderer used one fixed slope and two sizes. A local AJF1 profile now
+uses the ten shoe axes, two flame layers, contact timing and sample loops. In PC close-ups the
+stock Super skate sole covered the jets. Reusing the validated replacement mesh and final foot
+transform made the outlets visible during flight. In the lighting test build, Metal City 5460–6120
+covered acceleration, steering, boost, airborne tricks, landing and pause. Matched both short
+variations and the active boost wind against the recorded 32 kHz mixer output. Removing the
+profile restored legacy effects and no custom pushes. Standalone mixer lifecycle test passed.
+[uncertain] Native Super stride phase is approximate. Rail, respawn, damage, full split-screen
+races, live netplay and non-PC platforms still need playback tests.
+
+## 2026-12-14 Shared Running Shoe boost audio
+
+[confirmed] The optional RBS1 mixer uses local cue-derived attacks, buildup and looping body
+and wind. Both Shoes and Super forms share the mixer. The legacy shoe wind stays off while
+RBS1 is active. In PC Metal City captures the first Super Shadow version repeated its attack
+during one flight. Confirming loss for three AX blocks and reusing short releases yielded a
+single start through the same sequence. Shadow also paused mid-boost and boosted again twice.
+Sonic had no skate pushes. Ordinary gear controls had no shared audio. The standalone harness
+covered a longer hold, four seats, ground/air transitions, scene changes and malformed inputs.
+[uncertain] Exact source automation and spatial routing. No live multiplayer or hardware tests.

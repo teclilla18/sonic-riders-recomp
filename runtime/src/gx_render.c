@@ -1356,7 +1356,7 @@ static void aura_submit(GxFrame* f, const uint32_t* transform, uint32_t first, i
     draw->b = f->nidx - first;
     for (int i = 0; i < 8; ++i) draw->tex[i] = -1;
     draw->tex[0] = texture;
-    if (opaque || texture == -2) {
+    if (opaque || texture == -2 || air_shoes_card_panel() >= 0) {
         int panel = air_shoes_card_panel();
         if (g_pe_models && panel >= 0) pe_add((uint32_t)(draw - f->cmds), 0, 0.0f, 0.0f, (unsigned)panel);
         if (texture == -2) draw->tex[0] = -1;
@@ -1371,7 +1371,10 @@ static void aura_submit(GxFrame* f, const uint32_t* transform, uint32_t first, i
 
 unsigned long long gx_frames_presented(void);
 
-/* small = the low flames while he simply skates (user, 2026-12-10); full size while boosting */
+#include "gx_air_jets.h"
+
+/* Legacy fallback without the local profile. */
+
 static void draw_air_jets(const uint32_t* transform, unsigned side, int small) {
     const float (*jets)[3] = gear_air_jets(side);
     if (!jets) return;
@@ -1493,7 +1496,8 @@ void gx_draw_air_shoe(const uint32_t* transform, unsigned mode, const uint32_t* 
         vertex->col[0][3] = 1.0f;
     }
     aura_submit(f, transform, first, texture, 1);
-    if (mode & 2u) draw_air_jets(transform, side, 0);
+    if (mode & JET_PROFILE) draw_effect_jets(transform, mode);
+    else if (mode & 2u) draw_air_jets(transform, side, 0);
     else if (mode & 4u) draw_air_jets(transform, side, 1);
 }
 

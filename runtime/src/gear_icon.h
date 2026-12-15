@@ -45,4 +45,19 @@ const float (*gear_air_jets(unsigned side))[3];
 int gear_icon_load_boost_aura(const char* path, ShoesAura* aura);
 int gear_icon_render_shoe_glb(const char* path, const GearIconView* view, uint8_t* out, int w, int h);
 
+/* Optional local AJF1 sidecar, read once alongside the shoe assembly. */
+typedef struct {
+    uint32_t rate, count, start, end;
+    int16_t* pcm;
+} JetSample;
+typedef struct {
+    float axis[2][5][3], contact[2], toe[2], color[4][3], life[3];
+    uint8_t mask[256 * 512];
+    JetSample sound[3];
+} JetProfile;
+const JetProfile* gear_jet_profile(void);
+enum { JET_PROFILE = 32, JET_GOLD = 64 };
+/* Packed GX shoe mode: low byte flags, then intensity, contact puff and animation tick. */
+void jet_audio_step(int seat, uint32_t step, float phase, float stride_delta, float gain, int skate, int boost);
+int jet_audio_mix(int16_t* lr, unsigned frames, float volume);
 int rs_soap_selected(uint32_t racer, int seat);

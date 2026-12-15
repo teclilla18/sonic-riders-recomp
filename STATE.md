@@ -2,6 +2,8 @@
 
 Optional Sonic locomotion and footwear selection (GameCube X beside the confirmed preview) on the feature branch only. PC integration tested on Metal City. Two local players verified in the PC lighting build. Check rails and device playback before distribution. See [Running Shoes](docs/notes/running-shoes.md).
 
+Shoes branch (2026-12-14). Offline movement loads tuning independently of Sonic's animation. Shadow stays steady at rest and builds stride speed gradually during acceleration. Both pairs skip wheel and push-off audio offline. Optional local Air Shoe effects and stride audio cover Shadow’s Shoes and compatible Super Shadow models. The optional Running Shoe bank adds shared boost audio for both Shoes and Super forms. See docs/notes/sonics-shoes-roadmap.md for conversion and test notes.
+
 ## Latest release: v0.14.4 · Look Around (fix) (2026-12-12)
 
 [Release page](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.14.4), tag v0.14.4 = 7175793, seven zips (No-PC apps code 27 from `claude/nopc-release-0142` e75e9a2). Online version 28.

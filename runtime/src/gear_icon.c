@@ -728,6 +728,54 @@ static ShoesAura shoe_meshes[2][2];
 static float air_jet_positions[2][5][3];
 static int air_jets_ready;
 
+static JetProfile* jet_profile;
+const JetProfile* gear_jet_profile(void) { return jet_profile; }
+
+static void load_jet_profile(void) {
+    if (!air_jets_ready) return;
+    FILE* file = fopen("shadow-air-shoes.rrjetfx", "rb");
+    if (!file) return;
+    JetProfile* p = calloc(1, sizeof *p);
+    char tag[4];
+    float anchors[2][5][3];
+    int ok = p && fread(tag, 1, 4, file) == 4 && !memcmp(tag, "AJF1", 4) &&
+             fread(anchors, sizeof anchors, 1, file) == 1 && !memcmp(anchors, air_jet_positions, sizeof anchors) &&
+             fread(p->axis, sizeof p->axis, 1, file) == 1 && fread(p->contact, sizeof p->contact, 1, file) == 1 &&
+             fread(p->toe, sizeof p->toe, 1, file) == 1 && fread(p->color, sizeof p->color, 1, file) == 1 &&
+             fread(p->life, sizeof p->life, 1, file) == 1 && fread(p->mask, sizeof p->mask, 1, file) == 1;
+    for (int s = 0; ok && s < 2; ++s) {
+        ok = p->contact[s] >= 0 && p->contact[s] < 1 && p->toe[s] >= 0 && p->toe[s] < 1;
+        for (int j = 0; ok && j < 5; ++j) {
+            const float* a = p->axis[s][j];
+            ok = fabsf(a[0]*a[0]+a[1]*a[1]+a[2]*a[2]-1) < .01f && a[1] < -.5f;
+        }
+    }
+    for (int k = 0; ok && k < 3; ++k) {
+        ok = p->life[k] > .01f && p->life[k] <= 2;
+        for (int l = 0; ok && l < 4; ++l) ok = p->color[l][k] >= 0 && p->color[l][k] <= 1;
+    }
+    for (int i = 0; ok && i < 3; ++i) {
+        JetSample* s = &p->sound[i];
+        uint32_t hdr[4];
+        if (fread(hdr, sizeof hdr, 1, file) != 1) { ok = 0; break; }
+        s->rate = hdr[0]; s->count = hdr[1]; s->start = hdr[2]; s->end = hdr[3];
+        ok = s->rate >= 16000 && s->rate <= 48000 && s->count >= 1000 && s->count <= 192000 &&
+             (i == 2 ? s->end <= s->count && s->start < s->end && s->end - s->start >= 128 : !s->start && !s->end);
+        if (ok) {
+            s->pcm = malloc(s->count * sizeof *s->pcm);
+            ok = s->pcm && fread(s->pcm, sizeof *s->pcm, s->count, file) == s->count;
+        }
+    }
+    ok = ok && fgetc(file) == EOF;
+    fclose(file);
+    if (ok) jet_profile = p;
+    else if (p) {
+        for (int i = 0; i < 3; ++i) free(p->sound[i].pcm);
+        free(p);
+    }
+    rt_log("[jets] local profile %s", ok ? "ready" : "rejected");
+}
+
 static void load_air_jets(void) {
     FILE* file = rs_fopen(rs_row_of_character(GAME_CHAR_SHADOW), "shoes.rrjets");
     if (!file) return;
@@ -799,6 +847,7 @@ static const ShoesAura* fitted_shoes(int sonic) {
     }
     textures[texture].px = NULL; /* shared by both shoes */
     if (!sonic) load_air_jets();
+    if (!sonic) load_jet_profile();
     loaded = 1;
     rt_log("[shoes] replacement %s loaded (%u triangles)", sonic ? "Soap Shoes" : "Air Shoes", scene.n);
 release_scene:
