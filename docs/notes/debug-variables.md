@@ -29,7 +29,7 @@ to 8 KB). "PC" = desktop build only. Details: grep the variable in this file and
   only if allowed by `pc_adapt`, output scale and reconstruction mode. `SR_NO_PREWARM=1` skips PC picture
   shader preparation on startup. These tests check for presence except the numbered overrides.
 - `SR_PHOTO_TEST=7601` takes a clean photo on that presented picture during an offline race and resumes.
-- `SR_CITY_SKIES=1` supplies a Windows default of 100 for City skies when pc_sky is absent. See [sky files](remaster-look.md).
+- Windows defaults to `pc_sky=100` when the profile has no saved value. See [sky files](remaster-look.md).
 - `SR_HDR_PROBE=1` with `SR_MINIMIZED` tests hidden FP16 presentation and logs peak and above-white sample counts at frames 600, 5451 and 7601. No monitor mode changes.
 - `SR_DISPLAY_CHECK=1` with `SR_MINIMIZED` samples the optional display module at those frames. SDR writes raw RGBA8 to `build/display_<frame>.rgba` at window size. Requires a running DXGI presenter.
 - `SR_PC_BALANCED=1` (PC) applies the Balanced 60 FPS preset at startup. Later overrides such as `SR_FPS` still apply.

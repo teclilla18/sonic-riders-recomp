@@ -275,10 +275,16 @@ static GxFrame* frame(void) {
         g_frame->picture_tick = (unsigned)g_frames;
         g_frame->stage = ld8(0x81A16CABu);  /* stage number, also used by time_trial.c */
 #ifdef _WIN32
-        g_frame->sky_view = (g_frame->stage == 9 || g_frame->stage == 1) && ld32(GAME_HUMAN_COUNT) == 1;
+        /* The intro uses camera zero. During online play follow the same viewport
+         * as the full-screen picture, including the borrowed view for seats 5-8.
+         * Local split-screen has no single rotation for a full-frame panorama. */
+        int netplay_view_player(void);
+        unsigned humans = ld32(GAME_HUMAN_COUNT);
+        int sky_camera = humans == 1 ? 0 : netplay_view_player();
+        g_frame->sky_view = sky_camera >= 0 && sky_camera < 4 && (unsigned)sky_camera < humans;
         if (g_frame->sky_view)
             for (unsigned j = 0; j < 9; j++)
-                g_frame->sky_basis[j] = u32_as_f32(ld32(0x81A0583Cu + (j / 3 * 4 + j % 3) * 4));
+                g_frame->sky_basis[j] = u32_as_f32(ld32(0x81A0583Cu + 0x30u * sky_camera + (j / 3 * 4 + j % 3) * 4));
 #endif
         g_frame->in_race = GAME_MODE() == GAME_TOP_MODE_RACE && bloom_menu_frames < 8;
         {   /* not on Player Entry: the race flags stay set there, and the ready card's racer went dark */

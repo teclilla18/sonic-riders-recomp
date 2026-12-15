@@ -280,9 +280,8 @@ int settings_handheld_pc(void) {
 
 void settings_load(void) {
 #ifdef _WIN32
-    /* Local playtest launcher default. Explicit saved values, including zero, win. */
-    const char* skies = getenv("SR_CITY_SKIES");
-    if (skies && !strcmp(skies, "1")) g_settings.pc_sky = 100;
+    /* Apply before loading the profile so an explicit zero still wins. */
+    g_settings.pc_sky = 100;
 #endif
     FILE* f = fopen(platform_settings_path(), "r");
     if (f) {

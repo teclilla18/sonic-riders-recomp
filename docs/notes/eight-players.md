@@ -10,7 +10,7 @@ run-time addresses (REL code = dtk offset + 0x818000BC, REL bss base 0x819FF380)
 
 ## Status and next steps (2026-12-15)
 
-Online standard races now admit 2–8 players on the feature branch, NET_COMPAT 33. The host picks
+Online standard races now admit 2–8 players on the feature branch, NET_COMPAT 34. The host picks
 a limit in the existing menu (default four, current session). The invite screen uses the same limit.
 Offline and split-screen counts are unchanged. The relay supports eight seats.
 
@@ -21,7 +21,15 @@ tables at 818129EC using the room size as well as the current view count. The ei
 racer zones still update. PC direct 2–8 passed individually for 5,400 frames each.
 At the same intro step (3526) all eight racers now stand on the course. Invite tests
 also admitted exactly the configured number and rejected the next guest at limits 2–8.
-This changes guest memory, so use version 33 on all devices.
+Version 33 introduced this change. REC_INTRO_ZONES preserves the prior behavior on older recordings.
+
+Version 34 changes the finish check at 818109D8 to count online seats instead of camera views.
+REC_FINISH_RANKS selects this behavior on playback. All eight places matched crossing order,
+Retry reached the next countdown and replay matched for 26,000 frames. In a private relay
+race both Android and Switch OLED matched the PC host for 7,260 frames. Both showed the
+track in the opening sweep. A second run driving seat 8 on OLED matched for 6,840 frames.
+No bottom glow or large mid-race rectangle was seen in these samples. Continue checking
+the personal HUD, results graphics, and the camera when the host disconnects.
 
 A slow guest could receive more than 256 frames ahead of playback and overwrite unread
 inputs. Limit the receive window relative to playback as well as receipt, and let a guest
@@ -29,7 +37,7 @@ with a confirmed backlog catch up at up to 80 retraces/sec without skipping simu
 These network tests used protocol 8 and NET_COMPAT 32. A private eight-seat relay test matched the
 host on Android and OLED for 7,256 frames. Direct rooms 2–7 passed. All eight PCs and
 a replay matched for 26,000 frames through Retry, but the finish-order assertion failed
-for the last two places. Investigate the CPU takeover flag and phase transitions.
+for the last two places. The finish check above resolved this in version 34.
 
 PC direct tests passed at every size with 5,400 matching records per peer. LAN passed at five and eight.
 Private relay passed at eight locally and on the deployed server. All eight PCs matched at character,

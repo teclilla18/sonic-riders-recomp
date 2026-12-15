@@ -3713,3 +3713,11 @@ playback and service buffered retraces faster. Both devices matched the PC host 
 7,256 frames on version 32. Guard the four camera tables during the single-camera intro
 on version 33. Direct rooms and invite limits passed at each size from two through eight.
 See [eight-player tests](notes/eight-players.md) for remaining standings and hardware checks.
+
+### 2026-12-15 — Online version 34 and Windows skies
+
+The last finishers kept old ranks because the place task stopped after four camera views.
+Counting seats passed a full eight-player finish, Retry and replay. Android and OLED matched
+the same PC host for 7,260 frames. Both showed the opening track. Windows now defaults to
+installed skies and follows the displayed online camera. Checked Metal City solo and seat 8
+against explicit zero. Both replay settings matched all 5,480 recorded frames.
