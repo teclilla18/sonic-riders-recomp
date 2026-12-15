@@ -429,7 +429,23 @@ static void efb_config(void) {
     g_efb_k = 0.0f;  /* efb_resize next */
 }
 
+#ifdef _WIN32
+static PFNGLTEXSTORAGE2DPROC storage_bc7;
+static PFNGLCOMPRESSEDTEXSUBIMAGE2DPROC upload_bc7;
+#endif
 static void gl_setup(void) {
+#ifdef _WIN32
+    if (SDL_GL_ExtensionSupported("GL_ARB_texture_compression_bptc") && !getenv("SR_NO_BC7")) {
+        storage_bc7 = (PFNGLTEXSTORAGE2DPROC)SDL_GL_GetProcAddress("glTexStorage2D");
+        upload_bc7 = (PFNGLCOMPRESSEDTEXSUBIMAGE2DPROC)SDL_GL_GetProcAddress("glCompressedTexSubImage2D");
+        if (upload_bc7 && storage_bc7 && SDL_GL_ExtensionSupported("GL_ARB_texture_storage")) {
+            void texpack_allow_bc7(unsigned limit);
+            GLint limit = 0;
+            glGetIntegerv(GL_MAX_TEXTURE_SIZE, &limit);
+            if (limit > 0) texpack_allow_bc7((unsigned)limit);
+        }
+    }
+#endif
 #define LOAD(t, n) if (!(p_##n = (t)SDL_GL_GetProcAddress(#n))) rt_fatal("missing GL function " #n);
     GLFUNCS(LOAD)
     p_glGenQueries(8, g_clock_queries);
@@ -528,12 +544,32 @@ static GLuint gl_texture(int id) {
         if (profile < 0) profile = getenv("SR_HD_PROFILE") != NULL;
         uint64_t start = profile ? platform_now_ns() : 0;
         glBindTexture(GL_TEXTURE_2D, g_gltex[id]);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, (GLsizei)t->width, (GLsizei)t->height, 0, GL_RGBA, GL_UNSIGNED_BYTE, t->rgba);
+#ifdef _WIN32
+        if (t->bc7_levels) {
+            const uint8_t* src = t->rgba;
+            unsigned w = t->width, h = t->height;
+            /* Replacements never mutate. Retiring an id deletes its GL name
+             * before reuse, so allocate this chain exactly once. */
+            storage_bc7(GL_TEXTURE_2D, t->bc7_levels, GL_COMPRESSED_RGBA_BPTC_UNORM, w, h);
+            for (unsigned i = 0; i < t->bc7_levels; i++) {
+                unsigned bytes = ((w + 3) / 4) * ((h + 3) / 4) * 16;
+                upload_bc7(GL_TEXTURE_2D, i, 0, 0, w, h, GL_COMPRESSED_RGBA_BPTC_UNORM, bytes, src);
+                src += bytes;
+                w = w > 1 ? w / 2 : 1;
+                h = h > 1 ? h / 2 : 1;
+            }
+            if (profile) rt_log("[bc7] %ux%u levels %u error %x", t->width, t->height, t->bc7_levels, glGetError());
+        } else
+#endif
+        {
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, (GLsizei)t->width, (GLsizei)t->height, 0,
+                         GL_RGBA, GL_UNSIGNED_BYTE, t->rgba);
+        }
         if (profile && (t->is_replacement || platform_now_ns() - start >= 1000000))
             rt_log("[hd-profile] upload frame=%u replacement=%d w=%u h=%u us=%llu", g_presented,
                    t->is_replacement, t->width, t->height, (unsigned long long)((platform_now_ns() - start) / 1000));
         g_gltex_gen[id] = t->gen;
-        g_gltex_mip[id] = 0;  /* new pixels: mipmaps made again when wanted (bind_textures) */
+        g_gltex_mip[id] = t->bc7_levels != 0;  /* generate only for level-zero uploads */
     }
     return g_gltex[id];
 }
@@ -1006,7 +1042,7 @@ static const char k_post_comp[] =
     "in vec2 v_uv; out vec4 o;\n"
     "uniform sampler2D u_scene, u_b0, u_b1, u_b2, u_b3, u_ao, u_rays, u_sh, u_dep, u_dofb, u_sky; uniform float u_bloom, u_aos, u_sb, u_ray, u_shs;\n"
     "uniform sampler2D u_panorama; uniform vec4 u_skyp,u_skyx,u_skyy,u_skyz; uniform float u_skyMix, u_cloudTurn;\n"
-    "uniform float u_focus, u_clarity, u_scatter, u_shadowDetail; uniform vec4 u_grade; uniform vec4 u_dz; uniform vec4 u_rm; uniform sampler2D u_ssr; uniform float u_wet, u_neon;\n"
+    "uniform float u_focus, u_clarity, u_scatter, u_shadowDetail, u_skyDetail; uniform vec4 u_grade; uniform vec4 u_dz; uniform vec4 u_rm; uniform sampler2D u_ssr; uniform float u_wet, u_neon;\n"
     "uniform vec2 u_fx; uniform float u_lens, u_time, u_rain, u_gis, u_aexp, u_lc; uniform sampler2D u_gi, u_stk, u_exp;\n"
     /* rain: thin slanted streaks in columns, each column with its own speed and phase; three layers (near ones larger
      * and faster) */
@@ -1032,7 +1068,7 @@ static const char k_post_comp[] =
     "void main() {\n"
     "  vec4 s = textureLod(u_scene, v_uv, 0.0);\n"
     "  float d0 = 1.0, dist = 1e9;\n"
-    "  if (u_rm.y > 0.0 || u_rm.z > 0.0 || u_clarity > 0.0 || u_scatter > 0.0 || u_skyMix != 0.0) {\n"
+    "  if (u_rm.y > 0.0 || u_rm.z > 0.0 || u_clarity > 0.0 || u_scatter > 0.0 || u_skyDetail > 0.0 || u_skyMix != 0.0) {\n"
     "    d0 = textureLod(u_dep, v_uv, 0.0).r;\n"
     "    dist = d0 >= 0.99999 ? 1e9 : abs(u_dz.z / ((d0 - u_dz.x) * u_dz.y + u_dz.w));\n"
     "  }\n"
@@ -1244,6 +1280,13 @@ static const char k_post_comp[] =
     "    float weight = u_shadowDetail * (1.0 - smoothstep(0.20, 0.65, light));\n"
     "    vec3 recover = src * (0.86 + 0.52 * (1.0 - smoothstep(0.0, 0.23, light)));\n"
     "    c += weight * max(recover - c, 0.0);\n"
+    "  }\n"
+    /* Retain the original sky gradient where the light shafts and grade
+     * would otherwise turn it white. Only touch the far background. */
+    "  if (u_skyDetail > 0.0 && d0 >= 0.99999) {\n"
+    "    float blue = smoothstep(0.03, 0.23, s.b - s.r);\n"
+    "    float veil = smoothstep(0.42, 0.85, min(c.r,c.g));\n"
+    "    c = mix(c, s.rgb * u_grade.x, u_skyDetail * veil * blue);\n"
     "  }\n"
     /* Ease the brightest channels into the display range after grading.
      * Fade the remaster contribution over replacement skies. */
@@ -2219,13 +2262,16 @@ static void post_process(const GxUniforms* u3d) {
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_aexp"), aexp);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_lc"), lc_ok ? 1.0f : 0.0f);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_neon"), neon);
+    float sky_detail = 0.0f;
     float shadow_detail = 0.0f;
     if (g_in_race && rem > 0 && aos <= 1.0f && shs <= 1.0f && wet <= 1.0f) {
         switch (g_picture.track) {
+        case 2: case 14: sky_detail = 0.78f; break;  /* Splash Canyon, Sky Road */
         case 4: case 12: shadow_detail = 1.0f; break;  /* Green Cave, White Cave */
         case 3: case 5: shadow_detail = 0.82f; break;   /* Egg Factory, Sand Ruins */
         }
     }
+    p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_skyDetail"), sky_detail * rem);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_shadowDetail"), shadow_detail * fminf(1.0f, rem * 2.0f));
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_lens"), g_in_race ? (float)g_settings.lens / 100.0f : 0.0f);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_rain"),

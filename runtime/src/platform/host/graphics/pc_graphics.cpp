@@ -322,6 +322,12 @@ static void dlssDispatch(RrPicture& p) {
         ci.Feature.InPerfQualityValue = width == outW ? NVSDK_NGX_PerfQuality_Value_DLAA :
             width * 2 == outW ? NVSDK_NGX_PerfQuality_Value_MaxPerf : NVSDK_NGX_PerfQuality_Value_MaxQuality;
         ci.InFeatureCreateFlags = NVSDK_NGX_DLSS_Feature_Flags_MVLowRes | NVSDK_NGX_DLSS_Feature_Flags_AutoExposure;
+        // At 4x, Performance reconstructs a 2112-line picture. K cut the reconstruction
+        // time on the 3060. Reset the shared hint when returning to other output sizes.
+        bool large = height == 1056 && outH == 2112 && width * 2 == outW && !getenv("SR_DEFAULT_DLSS");
+        params->Set(NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_Performance,
+                    unsigned(large ? NVSDK_NGX_DLSS_Hint_Render_Preset_K : NVSDK_NGX_DLSS_Hint_Render_Preset_Default));
+        if (large) report("[vk] requesting DLSS Performance preset K");
         ngx(NGX_VULKAN_CREATE_DLSS_EXT1(dev,cmd,1,1,&dlss,params,&ci));
         report("[vk] NGX DLSS created");
     }

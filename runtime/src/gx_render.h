@@ -94,6 +94,7 @@ typedef struct GxTexture {
     int is_replacement;       /* texture pack replacement */
     int shadow_atlas;         /* carries the generated Super Shadow swatches */
     uint32_t gen;             /* bumped when the pixels change (backend re-uploads) */
+    unsigned bc7_levels;      /* nonzero: rgba owns BC7 blocks, largest mip first (Windows GL) */
 } GxTexture;
 
 typedef struct GxFrame {
