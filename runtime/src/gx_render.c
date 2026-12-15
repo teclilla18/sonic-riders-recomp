@@ -20,12 +20,57 @@
 #include "running_shoes.h"
 int gx_texture_from_rgba(uint32_t w, uint32_t h, uint8_t* rgba);
 
-/* White block lettering with a dark outline, built once per extra seat. */
+/* Only change RGB. Keep the game's vertex alpha, animated fades, sheet
+ * highlights and shadows, including the translucent stripes on the bar. */
+static const uint8_t entry_colors[4][3] = {
+    {0, 0, 0}, {145, 53, 225}, {192, 200, 212}, {255, 113, 0}
+};
+
+static void entry_tint(GxVertex* v, int* tex, GxTexture* t, unsigned index, int cursor) {
+    if (!t || index >= 4) return;
+    const uint8_t* rgb = entry_colors[index];
+    if (!cursor) {
+        if (t->width != 512 || t->height != 256 ||
+            fabsf(v[0].tex[0][1]*256 - 112) > 0.5f ||
+            fabsf(v[2].tex[0][1]*256 - 136) > 0.5f) return;
+        for (int i = 0; i < 4; i++) {
+            float* c = v[i].col[0];
+            float hi = fmaxf(c[0], fmaxf(c[1], c[2]));
+            float lo = fminf(c[0], fminf(c[1], c[2]));
+            for (int j = 0; j < 3; j++) c[j] = lo + (hi-lo)*rgb[j]/255.0f;
+        }
+        return;
+    }
+    if (t->width != 256 || t->height != 256 || !t->rgba || t->bc7_levels || t->is_replacement) return;
+    int x = 72 + (index / 2) * 82, y = 86 + (index % 2) * 42;
+    if (fabsf(v[0].tex[0][0]*256 - x) > 0.5f || fabsf(v[0].tex[0][1]*256 - y) > 0.5f) return;
+    static int borders[4] = {-1,-1,-1,-1};
+    if (borders[index] < 0) {
+        uint8_t* pixels = malloc(82*42*4);
+        if (!pixels) return;
+        for (int j = 0; j < 42; j++) for (int i = 0; i < 82; i++) {
+            uint8_t* dst = pixels + 4*(j*82+i);
+            memcpy(dst, t->rgba + 4*((y+j)*256+x+i), 4);
+            if (dst[0] != dst[1] || dst[1] != dst[2]) memcpy(dst, rgb, 3);
+        }
+        borders[index] = gx_texture_from_rgba(82, 42, pixels);
+    }
+    *tex = borders[index];
+    for (int i = 0; i < 4; i++) {
+        v[i].tex[0][0] = (v[i].tex[0][0]*256 - x)/82;
+        v[i].tex[0][1] = (v[i].tex[0][1]*256 - y)/42;
+    }
+}
+
+/* The two native sheets have different lettering. Keep the P from
+ * the game's own sheet and draw the new numeral on that same pixel grid. */
 static void entry_label(GxVertex* v, int* tex, unsigned index, int cursor) {
-    static int ids[4] = {-1, -1, -1, -1};
-    static const unsigned char rows[5][7] = {
-        {31,16,16,30,1,1,30}, {15,16,16,30,17,17,14}, {31,1,2,4,8,8,8},
-        {14,17,17,14,17,17,14}, {30,17,17,30,16,16,16}
+    static int ids[2][4] = {{-1,-1,-1,-1}, {-1,-1,-1,-1}};
+    static const uint16_t digits[4][9] = {
+        {510,510,384,508,510,  7,391,510,252},
+        {126,254,448,508,510,391,391,254,124},
+        {511,511,  7, 14, 28, 56,112,112,112},
+        {254,511,387,254,254,387,387,511,254}
     };
     if (index >= 4) return;
     float x0 = 1, x1 = 0, y0 = 1, y1 = 0;
@@ -39,27 +84,38 @@ static void entry_label(GxVertex* v, int* tex, unsigned index, int cursor) {
     } else if (fabsf(x0 * 256 - 26 * index) > 2 || fabsf(y0 * 128 - 64) > 1 ||
                fabsf(y1 * 128 - 82) > 1) return;
     if (x1 <= x0 || y1 <= y0) return;
-    if (ids[index] < 0) {
-        uint8_t* pixels = calloc(128 * 64, 4);
+    int* id = &ids[cursor][index];
+    if (*id < 0) {
+        GxTexture* src = gx_texture_get(*tex);
+        if (!src || !src->rgba || src->bc7_levels || src->is_replacement) return;
+        int w = cursor ? 25 : 26, h = cursor ? 13 : 18;
+        unsigned left = (unsigned)lroundf(x0 * src->width);
+        unsigned top = (unsigned)lroundf(y0 * src->height);
+        if (left + w > src->width || top + h > src->height) return;
+        uint8_t* pixels = calloc(w * h, 4);
         if (!pixels) return;
+        for (int y = 0; y < h; y++)
+            memcpy(pixels + (y*w+12)*4, src->rgba + ((top+y)*src->width+left+12)*4, (w-12)*4);
+        int radius = cursor ? 1 : 2;
         for (int layer = 0; layer < 2; layer++) {
-            int b = layer ? 1 : 6;
-            for (int j = 0; j < 7; j++) for (int i = 0; i < 11; i++) {
-                if (i == 5 || !(rows[i < 5 ? index : 4][j] & (16 >> (i % 6)))) continue;
-                for (int y = 8 + j*7 - b; y < 15 + j*7 + b; y++)
-                    for (int x = 9 + i*10 - b; x < 19 + i*10 + b; x++) {
-                        uint8_t* pixel = pixels + (y * 128 + x) * 4;
-                        pixel[0] = pixel[1] = pixel[2] = layer ? 255 : 4;
-                        pixel[3] = 255;
-                    }
+            int b = layer ? 0 : radius;
+            for (int j = 0; j < (cursor ? 7 : 9); j++) for (int i = 0; i < 9; i++) {
+                int row = cursor ? (int[]){0,1,2,4,6,7,8}[j] : j;
+                if (!(digits[index][row] & (256 >> i))) continue;
+                int cx = 2 + i, cy = (cursor ? 3 : 4) + j;
+                for (int y = cy-b; y <= cy+b; y++) for (int x = cx-b; x <= cx+b; x++) {
+                    uint8_t* px = pixels + (y*w+x)*4;
+                    if (!layer && px[3] && px[0] > 100) continue;
+                    px[0] = px[1] = px[2] = layer ? 255 : 0;
+                    px[3] = 255;
+                }
             }
         }
-        ids[index] = gx_texture_from_rgba(128, 64, pixels);
+        *id = gx_texture_from_rgba(w, h, pixels);
     }
-    *tex = ids[index];
+    *tex = *id;
     for (int i = 0; i < 4; i++) {
         v[i].tex[0][0] = (v[i].tex[0][0] - x0) / (x1 - x0);
-        if (!cursor) v[i].pos[0] += v[i].tex[0][0] * 9;
         v[i].tex[0][1] = (v[i].tex[0][1] - y0) / (y1 - y0);
     }
 }
@@ -414,9 +470,19 @@ static void push_state(void) {
                 unsigned i = card - 1;
                 float p[4];
                 memcpy(p, u->xfr + 0x20, sizeof p);
-                p[0] *= 0.5f;
-                p[1] = 0.5f * (p[1] - 1.0f) + (14 + ((i & 2) ? 295 : 0)) / 320.0f;
-                p[3] -= (((i & 4) ? 131 : 0) - ((i & 2) ? 131 : 0)) / 240.0f;
+                /* Native centers (168,203.5) at 295 x 131 spacing.
+                 * Use the available width, leaving space for the portraits
+                 * above and below each card. The HUD shader divides X by k. */
+                float k = fmaxf(1.0f, f->wide_k);
+                float scale = fminf(0.88f, 0.52f * k);
+                float sx = (u->xfr[GX_XR_WIDE_FLAGS] & GX_WIDE_HUD_43) ? scale : scale / k;
+                float dx = (i & 2) ? 299.5f : -290.5f;
+                float y = (i & 4) ? 336.0f : 209.0f;
+                float old_y = (i & 2) ? 334.5f : 203.5f;
+                p[0] *= sx;
+                p[1] = sx * (p[1] + dx / 320.0f);
+                p[2] *= scale;
+                p[3] = scale * (p[3] - 1.0f + old_y / 240.0f) + 1.0f - y / 240.0f;
                 memcpy(u->xfr + 0x20, p, sizeof p);
             }
             /* Menu models share the cards' coordinate system regardless of race FOV. */
@@ -1207,7 +1273,7 @@ static void draw_impl(int prim, int vat, uint32_t count, const uint8_t* vertices
     int pe = g_pe_models && g_gx.xf_reg[0x26] == 0 && count &&
              !(g_gx.xf_reg[GX_XR_ENTRY_PREVIEW] & GX_ENTRY_PREVIEW_PLACED);
     if (!check) {
-        if (anchor || pe || !dj_queue(&fplan, &f->verts[f->nverts], count, vertices, count * vertex_size))
+        if (anchor || pe || g_gx.xf_reg[GX_XR_ENTRY_CARD] || !dj_queue(&fplan, &f->verts[f->nverts], count, vertices, count * vertex_size))
             for (uint32_t i = 0; i < count; i++) decode_fast(&p, &fplan, &f->verts[f->nverts + i]);
     } else {  /* SR_DECODECHECK: the reference decoder too, compared bit for bit */
         static unsigned long long checked, bad;
@@ -1303,6 +1369,7 @@ static void draw_impl(int prim, int vat, uint32_t count, const uint8_t* vertices
         int map = g_gx.bp[0x28] & 7;
         GxTexture* t = gx_texture_get(tc.tex[map]);
         int cursor = card > 16;
+        entry_tint(f->verts + v0, &tc.tex[map], t, (card & 15) - 5, cursor);
         if (t && t->width == 256 && t->height == (cursor ? 256 : 128))
             entry_label(f->verts + v0, &tc.tex[map], (card & 15) - 5, cursor);
     }
