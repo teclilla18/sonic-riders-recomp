@@ -20,6 +20,50 @@
 #include "running_shoes.h"
 int gx_texture_from_rgba(uint32_t w, uint32_t h, uint8_t* rgba);
 
+/* White block lettering with a dark outline, built once per extra seat. */
+static void entry_label(GxVertex* v, int* tex, unsigned index, int cursor) {
+    static int ids[4] = {-1, -1, -1, -1};
+    static const unsigned char rows[5][7] = {
+        {31,16,16,30,1,1,30}, {15,16,16,30,17,17,14}, {31,1,2,4,8,8,8},
+        {14,17,17,14,17,17,14}, {30,17,17,30,16,16,16}
+    };
+    if (index >= 4) return;
+    float x0 = 1, x1 = 0, y0 = 1, y1 = 0;
+    for (int i = 0; i < 4; i++) {
+        float x = v[i].tex[0][0], y = v[i].tex[0][1];
+        x0 = fminf(x0, x); x1 = fmaxf(x1, x);
+        y0 = fminf(y0, y); y1 = fmaxf(y1, y);
+    }
+    if (cursor) {
+        if (fabsf((y1 - y0) * 256 - 13) > 1 || (x1 - x0) * 256 > 32) return;
+    } else if (fabsf(x0 * 256 - 26 * index) > 2 || fabsf(y0 * 128 - 64) > 1 ||
+               fabsf(y1 * 128 - 82) > 1) return;
+    if (x1 <= x0 || y1 <= y0) return;
+    if (ids[index] < 0) {
+        uint8_t* pixels = calloc(128 * 64, 4);
+        if (!pixels) return;
+        for (int layer = 0; layer < 2; layer++) {
+            int b = layer ? 1 : 6;
+            for (int j = 0; j < 7; j++) for (int i = 0; i < 11; i++) {
+                if (i == 5 || !(rows[i < 5 ? index : 4][j] & (16 >> (i % 6)))) continue;
+                for (int y = 8 + j*7 - b; y < 15 + j*7 + b; y++)
+                    for (int x = 9 + i*10 - b; x < 19 + i*10 + b; x++) {
+                        uint8_t* pixel = pixels + (y * 128 + x) * 4;
+                        pixel[0] = pixel[1] = pixel[2] = layer ? 255 : 4;
+                        pixel[3] = 255;
+                    }
+            }
+        }
+        ids[index] = gx_texture_from_rgba(128, 64, pixels);
+    }
+    *tex = ids[index];
+    for (int i = 0; i < 4; i++) {
+        v[i].tex[0][0] = (v[i].tex[0][0] - x0) / (x1 - x0);
+        if (!cursor) v[i].pos[0] += v[i].tex[0][0] * 9;
+        v[i].tex[0][1] = (v[i].tex[0][1] - y0) / (y1 - y0);
+    }
+}
+
 void gx_texture_load_tlut(void);
 int gx_texture_lookup(int map);
 int gx_texture_copy_target(uint32_t addr, uint32_t w, uint32_t h);
@@ -363,6 +407,18 @@ static void push_state(void) {
             GxUniforms* u = &f->unis[f->nunis++];
             memcpy(u->bp, g_gx.bp, sizeof u->bp);
             memcpy(u->xfr, xf, sizeof u->xfr);
+            unsigned card = u->xfr[GX_XR_ENTRY_CARD] & ~32u;
+            if (card && card <= 8 && u->xfr[0x26]) {
+                /* All layers of the native card, including stats drawn outside the
+                 * object matrix. Repack the two 2x2 banks into two rows of four. */
+                unsigned i = card - 1;
+                float p[4];
+                memcpy(p, u->xfr + 0x20, sizeof p);
+                p[0] *= 0.5f;
+                p[1] = 0.5f * (p[1] - 1.0f) + (14 + ((i & 2) ? 295 : 0)) / 320.0f;
+                p[3] -= (((i & 4) ? 131 : 0) - ((i & 2) ? 131 : 0)) / 240.0f;
+                memcpy(u->xfr + 0x20, p, sizeof p);
+            }
             /* Menu models share the cards' coordinate system regardless of race FOV. */
             if (u->xfr[GX_XR_ENTRY_PREVIEW]) u->xfr[GX_XR_FOV] = 0;
             unsigned entry = u->xfr[GX_XR_ENTRY_PREVIEW];
@@ -1229,6 +1285,26 @@ static void draw_impl(int prim, int vat, uint32_t count, const uint8_t* vertices
             GxCmd* b = push_cmd(GXC_TEXBLIT);
             b->copy[0] = (uint32_t)bs; b->copy[1] = (uint32_t)bd; b->copy[2] = bw; b->copy[3] = bh;
         }
+    }
+    unsigned card = g_gx.xf_reg[GX_XR_ENTRY_CARD];
+    /* The portrait callback also draws the stat panel. Only its full
+     * character image belongs above the confirmed gear name. */
+    if (card & 32) {
+        GxTexture* t = gx_texture_get(tc.tex[g_gx.bp[0x28] & 7]);
+        if (!t || t->width != t->height || t->width < 128 || count != 4) return;
+        float vmin = 1, vmax = 0;
+        for (unsigned j = 0; j < count; j++) {
+            float y = f->verts[v0 + j].tex[0][1];
+            vmin = fminf(vmin, y);
+            vmax = fmaxf(vmax, y);
+        }
+        if (vmax - vmin < 0.95f) return;
+    } else if (card && count == 4 && (card & 15) >= 5) {
+        int map = g_gx.bp[0x28] & 7;
+        GxTexture* t = gx_texture_get(tc.tex[map]);
+        int cursor = card > 16;
+        if (t && t->width == 256 && t->height == (cursor ? 256 : 128))
+            entry_label(f->verts + v0, &tc.tex[map], (card & 15) - 5, cursor);
     }
     uint32_t next_vertex = v0 + count;
     if (kind == GXP_TRIANGLES && g_gx.xf_reg[GX_XR_SHADOW_COLORS]) {

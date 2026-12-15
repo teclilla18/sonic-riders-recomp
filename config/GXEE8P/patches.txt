@@ -12,7 +12,7 @@ decl void settings_note_projection(double base, double k);
 # Player Entry 81941218 computes the model's X translation in its card. Leave
 # the original slot positions intact; the wide projection already sets its scale.
 decl void gx_entry_preview(unsigned active);
-81941020 before { if (c->r[4] >= 4 && netplay_extra_seats()) { c->r[3] = 1; return; } gx_entry_preview(1); }
+81941020 before { if (seats_compact_entry()) { c->r[3] = 1; return; } gx_entry_preview(1); }
 81941518 before gx_entry_preview(0);
 
 # ---- Diagnostics
@@ -293,10 +293,26 @@ decl uint32_t lv_reward_site(uint32_t site, uint32_t racer, uint32_t value);
 decl int netplay_extra_seats(void);
 decl unsigned seats_entry_count(uint32_t work);
 decl int seats_entry_ready(uint32_t work);
+decl void seats_card_begin(Cpu* c, uint32_t obj);
+decl void seats_card_end(Cpu* c);
+decl int seats_compact_entry(void);
+decl void gx_entry_card(unsigned tag);
+# The stat stars have their own loop and four floats at +0x10. The extra
+# floats follow the preview pointers. Keep the original 2x2 coordinates
+# here and apply the same projection as the rest of the panel.
+8193FCC4 after { if (seats_entry_count(c->r[24])) { unsigned i = c->r[22]; if (i >= 4) { uint32_t b = ld32(c->r[24]+0x34) + 0x100; c->r[26] = b + i - 4 - c->r[24]; c->r[29] = b + 0x10 + (i - 4) * 4; } gx_entry_card(i+1); } }
+8193FD74 after { if (c->r[22] >= 4) c->r[20] = (c->r[22] & 2) ? 131 : 0; }
+8193FE54 before { if (seats_entry_count(c->r[24])) gx_entry_card(0); }
+8193FE5C after { if (c->r[22] >= 4 && c->r[22] < seats_entry_count(c->r[24])) c->cr[0] = 1; }
+818F9444 before seats_card_begin(c, c->r[27]);
+818F9448 before seats_card_end(c);
+# Use the native character portrait alongside the confirmed gear in compact cards.
+81940B28 after { if (c->r[0] >= 4 && seats_compact_entry()) c->r[0] = 1; }
+81940C54 after { if (c->r[0] >= 4 && seats_compact_entry()) c->r[0] = 1; }
 # Grow the existing allocation (work + 0x34). Eight 32-byte records, then
 # the second bank of four slot arrays and four preview pointers.
-8193D52C after { if (seats_entry_count(c->r[19])) c->r[4] = 0x120; }
-8193D58C after { if (seats_entry_count(c->r[19])) c->r[5] = 0x120; }
+8193D52C after { if (seats_entry_count(c->r[19])) c->r[4] = 0x130; }
+8193D58C after { if (seats_entry_count(c->r[19])) c->r[5] = 0x130; }
 8193EE8C after { if (c->r[26] >= 4 && c->r[26] < seats_entry_count(c->r[19])) c->cr[0] = 1; }
 8193E594 after { if (c->r[26] >= 4) { uint32_t bank = ld32(c->r[19] + 0x34) + 0x100; c->r[25] = bank - 0x38 + c->r[26] - 4; c->r[24] = bank + 0x10 + (c->r[26] - 4) * 4; } }
 # Only the original slots contribute to the menu's view count and its
@@ -312,7 +328,7 @@ decl int seats_entry_ready(uint32_t work);
 8193F8B4 before { if (c->r[4] >= 4 && netplay_extra_seats()) return; }
 8193F560 after { if (c->r[21] >= 4 && netplay_extra_seats()) c->r[0] = 0; }
 8193F5BC before { if (c->r[17] > 4 && netplay_extra_seats()) c->r[17] = 4; }
-8193E5E8 after { if (netplay_extra_seats() && ld8(c->r[19] + 0x48) == 0) c->r[0] |= 1u; }
+8193E5E8 after { if (seats_entry_count(c->r[19])) c->r[0] |= 1u; }
 
 # ---- Online races have no CPU racers (user, 2026-11-22; netplay.c netplay_no_cpus = the online rules, the same on
 # every machine and in recordings made with them). Player Entry (fn_1_13D2F0) sets the racer count 8021B8C0 when the

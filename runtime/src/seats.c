@@ -122,6 +122,93 @@ int seats_entry_ready(uint32_t work) {
     return 1;
 }
 
+/* Standard race Player Entry draws a card as a group of menu objects.
+ * Run the same draw callbacks for the second row, with the extra port's
+ * selection exposed in place of its corresponding first-row slot. */
+void gx_entry_card(unsigned tag);
+static int card_active;
+static uint32_t portrait_obj[GAME_SI_PORTS], confirmed_work;
+static unsigned confirmed_slot;
+
+/* The confirmation layer normally goes behind the 3D model. Draw its
+ * compact portrait last, above that layer, using the existing menu object. */
+static void confirmed_portrait(Cpu* cpu, uint32_t work, unsigned seat) {
+    unsigned slot = seat % GAME_SI_PORTS;
+    uint32_t obj = portrait_obj[slot];
+    if (!obj || ld8(work + 0x38 + slot) < 4 || ld32(obj + 0x30) != 0x81940A9C) return;
+    uint8_t saved[0xC0];
+    memcpy(saved, mem_phys(obj), sizeof saved);
+    Cpu copy = *cpu;
+    copy.r[3] = obj;
+    void f_81940A9C(Cpu*);
+    gx_entry_card(33 + seat);
+    f_81940A9C(&copy);
+    memcpy(mem_phys(obj), saved, sizeof saved);
+}
+int seats_compact_entry(void) {
+    int netplay_extra_seats(void), game_menu_screen(void);
+    uint32_t netplay_menu_work(void);
+    return netplay_extra_seats() && game_menu_screen() == 0x18 && seats_entry_count(netplay_menu_work() + 0x80);
+}
+void seats_card_end(Cpu* c) {
+    if (confirmed_work) {
+        confirmed_portrait(c, confirmed_work, confirmed_slot);
+        portrait_obj[confirmed_slot] = confirmed_work = 0;
+    }
+    if (card_active) gx_entry_card(0);
+    card_active = 0;
+}
+
+void seats_card_begin(Cpu* c, uint32_t obj) {
+    int netplay_extra_seats(void), game_menu_screen(void);
+    uint32_t netplay_menu_work(void);
+    if (!netplay_extra_seats()) return;
+    void (*draw)(Cpu*);
+#define CARD_FN(addr) case 0x##addr: { extern void f_##addr(Cpu*); draw = f_##addr; break; }
+    switch (ld32(obj + 0x30)) {
+        CARD_FN(81940D80)
+        CARD_FN(81940E9C)
+        CARD_FN(81940958)
+        CARD_FN(81940770)
+        CARD_FN(81940660)
+        CARD_FN(81940504)
+        CARD_FN(81940308)
+        CARD_FN(81940A9C)
+        CARD_FN(81940148)
+        default: return;
+    }
+#undef CARD_FN
+    unsigned slot = ld8(obj + 0x37);
+    if (slot >= GAME_SI_PORTS || game_menu_screen() != 0x18) return;
+    uint32_t w = netplay_menu_work() + 0x80;
+    if (!seats_entry_count(w)) return;
+    uint32_t records = ld32(w + 0x34);
+    if (records < 0x80000000u || records >= 0x81C00000u) return;
+    uint32_t racer = GAME_PLAYERS + slot * GAME_PLAYER_SIZE;
+    uint8_t saved[0xC0], slots[16];
+    uint32_t pick = ld32(racer + 0xB8);
+    memcpy(saved, mem_phys(obj), sizeof saved);
+    memcpy(slots, mem_phys(w + 0x38), sizeof slots);
+    memcpy(mem_phys(w + 0x38), mem_phys(records + 0x100), sizeof slots);
+    st32(racer + 0xB8, ld32(racer + GAME_SI_PORTS * GAME_PLAYER_SIZE + 0xB8));
+    Cpu copy = *c;
+    copy.r[3] = obj;
+    unsigned base = ld32(obj + 0x30) == 0x81940D80 ? 17 : 1;
+    card_active = 1;
+    gx_entry_card(base + slot + GAME_SI_PORTS);
+    draw(&copy);
+    if (ld32(obj + 0x30) == 0x81940A9C) portrait_obj[slot] = obj;
+    if (ld32(obj + 0x30) == 0x81940148) {
+        confirmed_work = w;
+        confirmed_slot = slot;
+        confirmed_portrait(c, w, slot + GAME_SI_PORTS);
+    }
+    st32(racer + 0xB8, pick);
+    memcpy(mem_phys(w + 0x38), slots, sizeof slots);
+    memcpy(mem_phys(obj), saved, sizeof saved);
+    gx_entry_card(base + slot);
+}
+
 /* frame end (si_det_latch), the same on every machine: when each race begins, the racers bound to the extra
  * seats' controller structs become human (CPU flag off). Only then: at its own finish the game hands a human's
  * racer to the CPU, and a seat that left is handed over too (netplay.c). Until the game's Player Entry holds 8
