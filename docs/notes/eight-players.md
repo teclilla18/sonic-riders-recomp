@@ -38,6 +38,16 @@ with the split-screen racer labels. Keep that sheet inside the shared standings 
 Check the row ends and portraits with Fit to screen solo and an eight-seat replay from
 seat 8 around step 20550. The game's Restart menu still covers some rows while open.
 
+After the handshake the host now budgets a single 60 Hz tick for guests in menus,
+loading and two-seat rooms too. Missing menu samples are neutral. During racing, hold
+the previous pad for at most six frames. The host confirms each sample once, and a
+recovering guest sends proposals up to the host's current horizon. A departed seat
+uses confirmed A taps in Player Entry so the remaining humans can start the race.
+Three PCs with the last guest killed at frame 1650 saw its departure at 1931 and
+reached race phase E at 3131. With guest packets blocked for 650 ms in the menu,
+the three-player host advanced 39 frames instead of six. This still depends on
+the host running its own simulation and on the initial handshake.
+
 A slow guest could receive more than 256 frames ahead of playback and overwrite unread
 inputs. Limit the receive window relative to playback as well as receipt, and let a guest
 with a confirmed backlog catch up at up to 80 retraces/sec without skipping simulation.

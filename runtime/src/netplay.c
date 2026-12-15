@@ -340,7 +340,7 @@ static void conn_update(uint64_t now) {
         int rtt = worst / 1000;
         /* time an input has before it is needed, minus the round trip through the host (input_ready: the host
          * answers only once every guest's input is in): under 0 the game must wait */
-        int margin_ms = g_delay * 1000 / 60 - (g_players > 2 ? rtt : rtt / 2);  /* 2 players: one leg (PROTO 7) */
+        int margin_ms = g_delay * 1000 / 60 - rtt;  /* PROTO 8 confirms even in a two-seat room */
         if (worst == 1 << 30 || margin_ms < 0 || wait_pct >= 20 || rtt > 250) level = 1;
         else if (margin_ms < 17 || wait_pct >= 5 || rtt > 150) level = 2;
         else level = 3;
@@ -451,6 +451,8 @@ static void send_peer(int p, const uint8_t* msg, int len) {
 /* A guest who leaves a room of 3-4 (or stops answering) no longer ends the race for everyone: the host fills that
  * seat from the next frame it has not sent yet with a neutral controller carrying PAD_SEAT_LEFT (never a real
  * button), so every machine sees the departure in the same frame and does the same thing (seat_left_frame). */
+#define SCREEN_PLAYER_ENTRY 0x18
+static int menu_screen(uint32_t* work);
 #define PAD_SEAT_LEFT 0x8000u
 static uint8_t g_gone[MAXP];
 static uint32_t g_gone_filled[MAXP];
@@ -476,7 +478,12 @@ static void gone_fill(void) {
         while (g_gone_filled[p] < g_local_upto) {
             uint32_t f = ++g_gone_filled[p];
             GcPad n = k_neutral;
-            n.buttons |= PAD_SEAT_LEFT;
+            /* A vacated seat must still get past Player Entry. Send ordinary
+             * A taps there after announcing the departure. These go through
+             * the same confirmed stream and recording as a real selection. */
+            if ((g_left_seen & (1u << p)) && f % 30 < 2 && menu_screen(NULL) == SCREEN_PLAYER_ENTRY)
+                n.buttons = 0x0100u;
+            else n.buttons = PAD_SEAT_LEFT;
             pack(&n, g_in[p][f % RING]);
             g_in_f[p][f % RING] = f;
             g_fwd_pending = 1;
@@ -616,7 +623,6 @@ static void net_send_welcome(int p) {
 #define TS_PAIR_OPEN 0x803E0FFEu
 #define VOTE_TRACKS 16
 #define VOTE_FRAMES (15 * 60)
-static int menu_screen(uint32_t* work);
 static uint32_t racer_for_port(int port);
 static int g_reached_tracks;       /* the session's start has reached the main menu (the start-up presses stop) */
 static int g_vote_on;              /* this machine shows the vote (Track Select in a session) */
@@ -872,23 +878,25 @@ static void net_poll(int ms) {
     }
 }
 
-/* this frame's controllers in a session: ours (decided D frames ago) and the other player's */
-/* A guest missing the race deadline keeps its last pad briefly, then coasts.
- * Confirm exactly once, using the same stream for the guest and all peers.
- * Preserve the normal menu barrier so a missed press cannot lock someone out. */
-static void confirm_race_inputs(uint32_t f) {
+/* The host commits one shared sample per seat even during loading and menus.
+ * A missing racer can coast on the previous input briefly. Never carry a
+ * stale menu press forward when its release might have been lost. */
+static void confirm_inputs(uint32_t f, int racing, uint64_t silence_ns) {
+    uint64_t now = platform_now_ns();
     for (int p = 1; p < g_players; ++p) {
         if (g_gone[p]) continue;
-        /* A guest too far behind can no longer recover from the resend ring. */
-        if (f > g_peers[p].ack[0] + INPUT_WINDOW - (uint32_t)g_delay) {
-            if (drop_seat(p, "fell behind")) continue;
-            net_end(BYE_LOST, f, "last guest fell behind", "Connection lost.");
+        /* Check silence outside the guest wait loop too. A peer sending only
+         * keepalives eventually falls outside the recoverable resend window. */
+        int silent = now - g_peers[p].last_recv_ns > silence_ns;
+        if (silent || f > g_peers[p].ack[0] + INPUT_WINDOW - (uint32_t)g_delay) {
+            if (drop_seat(p, silent ? "stopped answering" : "fell behind")) continue;
+            net_end(BYE_LOST, f, silent ? "last guest stopped answering" : "last guest fell behind", "Connection lost.");
             return;
         }
         if (g_have[p] >= f) { g_late[p] = 0; continue; }
         uint8_t* dst = g_in[p][f % RING];
         if (++g_late[p] == 1) rt_log("[net] frame %u: late input from player %d", f, p + 1);
-        if (g_late[p] <= 6 && f > (uint32_t)g_delay + 1)
+        if (racing && g_late[p] <= 6 && f > (uint32_t)g_delay + 1)
             memcpy(dst, g_in[p][(f - 1) % RING], 8);
         else pack(&k_neutral, dst);
         g_in_f[p][f % RING] = f;
@@ -925,7 +933,7 @@ static void net_frame(GcPad* pads) {
     uint32_t target = f + (uint32_t)g_delay;
     /* A delayed guest can send for the host's current input horizon while
      * catching up. Never change a sample already sent for an earlier frame. */
-    if (!g_is_host && g_players > 2 && menu_screen(NULL) < 0 && g_have[0] > target) target = g_have[0];
+    if (!g_is_host && g_have[0] > target) target = g_have[0];
     if (target > g_local_upto) {
         auto_spin_pad(g_me, &local, target);
         while (g_local_upto < target) {
@@ -938,16 +946,15 @@ static void net_frame(GcPad* pads) {
     if (timeout_s < 0) timeout_s = getenv("SR_NET_TIMEOUT") ? atof(getenv("SR_NET_TIMEOUT")) : 10.0;
     uint64_t t0 = platform_now_ns();
     int waited = 0;
-    int racing = g_is_host && g_players > 2 && menu_screen(NULL) < 0 &&
-                 (GAME_MODE() == GAME_TOP_MODE_RACE || GAME_MODE() == GAME_TOP_MODE_MULTIPLAYER);
-    if (racing) {
+    if (g_is_host) {
+        int racing = menu_screen(NULL) < 0 &&
+                     (GAME_MODE() == GAME_TOP_MODE_RACE || GAME_MODE() == GAME_TOP_MODE_MULTIPLAYER);
         net_poll(0);
-        /* Use spare time in this 60 Hz tick only. A slow guest never owns
-         * the race clock. Keep loading/selection and two-player links intact. */
+        /* Wait only within this tick's remaining budget. */
         uint64_t due = g_host_tick + 1000000000ull / 60;
         while (input_ready() < f && !g_net_ended && platform_now_ns() + 1000000ull < due)
             net_poll(1);
-        if (!g_net_ended) confirm_race_inputs(f);
+        if (!g_net_ended) confirm_inputs(f, racing, (uint64_t)((timeout_s > 0 && timeout_s < 4.0 ? timeout_s : 4.0) * 1e9));
     }
     static uint64_t wait_total_ns, waits;
     while (f > (uint32_t)g_delay && input_ready() < f && !g_net_ended) {
@@ -976,7 +983,7 @@ static void net_frame(GcPad* pads) {
                         "Connection lost: a player stopped answering.\nThe online session has ended.");
     }
     net_poll(0);
-    if (g_is_host && !g_net_ended && g_fwd_pending && live_guests() >= 2) net_send_input();
+    if (g_is_host && !g_net_ended && g_fwd_pending) net_send_input();
     {   /* connection indicator: did this frame wait (over 3 ms) for another machine? */
         g_waited_ring[g_waited_i] = platform_now_ns() - t0 > 8000000ull;  /* over half a frame: a shorter wait costs no frame */
         g_waited_i = (g_waited_i + 1) % 120;
@@ -1612,7 +1619,6 @@ void netplay_frame_start(void) {
  * (docs/notes/game-addresses.md). */
 #define MENU_TASK_FN 0x819130B8u
 #define TASK_LIST_HEAD 0x8021C30Cu
-#define SCREEN_PLAYER_ENTRY 0x18
 static int menu_screen(uint32_t* work) {
     uint32_t head = ld32(TASK_LIST_HEAD);
     if (head < 0x80000000u || head >= 0x81C00000u) return -1;
