@@ -22,18 +22,42 @@
 #include <sys/stat.h>
 #ifdef _WIN32
 #include <SDL.h>
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
 #include <stdatomic.h>
 #include <threads.h>
 #endif
 
 #include "runtime.h"
 
+#ifdef _WIN32
+#define STBI_ONLY_HDR
+#endif
 #define STBI_ONLY_PNG
 #define STBI_ONLY_JPEG  /* embedded boost aura emission (every platform) */
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ASSERT(x) ((void)0)
 #include "third_party/stb_image.h"
+#ifdef _WIN32
+float* sky_read(const char* path, int* width, int* height) {
+    SDL_RWops* file = SDL_RWFromFile(path, "rb");
+    if (!file) return NULL;
+    Sint64 len = SDL_RWsize(file);
+    if (len <= 0 || len > 64 * 1024 * 1024) { SDL_RWclose(file); return NULL; }
+    unsigned char* bytes = malloc((size_t)len);
+    float* pixels = NULL;
+    int channels;
+    if (bytes && SDL_RWread(file,bytes,1,(size_t)len) == (size_t)len &&
+        stbi_is_hdr_from_memory(bytes,(int)len) &&
+        stbi_info_from_memory(bytes,(int)len,width,height,&channels) && *width==4096 && *height==2048)
+        pixels=stbi_loadf_from_memory(bytes,(int)len,width,height,&channels,3);
+    SDL_RWclose(file);
+    free(bytes);
+    return pixels;
+}
+#endif
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #define STBIW_ASSERT(x) ((void)0)
 #include "third_party/stb_image_write.h"
@@ -85,6 +109,7 @@ typedef struct Slot {
     char* path;
 #ifdef _WIN32
     atomic_int state;
+    atomic_uint last_use;
     uint8_t* pixels;
     uint32_t width, height;
 #endif
@@ -101,14 +126,16 @@ static int g_hd_profile = -1;
  * pixels until the GX thread claims them or the bounded ready cache evicts them. */
 enum { PACK_IDLE, PACK_QUEUED, PACK_READY, PACK_FAILED };
 #define PACK_QUEUE_CAP 128
-#define PACK_READY_CAP 16
+/* A course can request dozens of small textures at once. Bound decoded
+ * memory separately so these can wait for their first visible frame. */
+#define PACK_READY_CAP 64
 #define PACK_READY_BYTES ((size_t)128 << 20)
 #define PACK_FRAME_BYTES ((size_t)8 << 20)
 static int g_pack_async = -1;
 static mtx_t g_pack_lock;
 static cnd_t g_pack_signal;
 static Slot* g_pack_queue[PACK_QUEUE_CAP];
-static unsigned g_pack_head, g_pack_count;
+static unsigned g_pack_head, g_pack_count, g_pack_frame;
 static Slot* g_pack_ready[PACK_READY_CAP];
 static unsigned g_pack_ready_count;
 static size_t g_pack_ready_bytes;
@@ -128,7 +155,24 @@ static int pack_worker(void* arg) {
     for (;;) {
         mtx_lock(&g_pack_lock);
         while (!g_pack_count) cnd_wait(&g_pack_signal, &g_pack_lock);
-        Slot* s = g_pack_queue[g_pack_head];
+        /* Prefer a texture still visible over one left behind. Preserve FIFO
+         * for ties and give every fourth decode to the oldest request. */
+        static unsigned turn;
+        unsigned pick = g_pack_head;
+        if (++turn % 4) {
+            unsigned newest = atomic_load_explicit(&g_pack_queue[pick]->last_use, memory_order_relaxed);
+            for (unsigned i = 1; i < g_pack_count; ++i) {
+                unsigned j = (g_pack_head + i) % PACK_QUEUE_CAP;
+                unsigned use = atomic_load_explicit(&g_pack_queue[j]->last_use, memory_order_relaxed);
+                if ((int32_t)(use - newest) > 0) newest = use, pick = j;
+            }
+        }
+        Slot* s = g_pack_queue[pick];
+        while (pick != g_pack_head) {
+            unsigned prev = (pick + PACK_QUEUE_CAP - 1) % PACK_QUEUE_CAP;
+            g_pack_queue[pick] = g_pack_queue[prev];
+            pick = prev;
+        }
         g_pack_head = (g_pack_head + 1) % PACK_QUEUE_CAP;
         g_pack_count--;
         mtx_unlock(&g_pack_lock);
@@ -149,6 +193,21 @@ static int pack_worker(void* arg) {
             g_pack_ready_bytes += bytes;
             s->pixels = pixels;
             atomic_store_explicit(&s->state, PACK_READY, memory_order_release);
+            /* A full-cache image would be discarded by the very next decode.
+             * Give GX two 60 Hz frames to claim it. Only the worker waits,
+             * with one deadline even if more requests arrive or the scene changes. */
+            if (bytes >= PACK_READY_BYTES) {
+                struct timespec until;
+                if (timespec_get(&until, TIME_UTC) == TIME_UTC) {
+                    until.tv_nsec += 34000000;
+                    if (until.tv_nsec >= 1000000000) {
+                        until.tv_nsec -= 1000000000;
+                        until.tv_sec++;
+                    }
+                    while (g_pack_ready_count &&
+                           cnd_timedwait(&g_pack_signal, &g_pack_lock, &until) == thrd_success) {}
+                }
+            }
         } else {
             atomic_store_explicit(&s->state, PACK_FAILED, memory_order_release);
         }
@@ -244,6 +303,24 @@ static void add(const char* name, const char* path) {
     g_count++;
 }
 
+/* Windows CRT directory enumeration, stat and both image loaders must see
+ * the same extended absolute path. A relative name alone can hit MAX_PATH
+ * once the installation folder is included. */
+#ifdef _WIN32
+static const char* pack_root(const char* dir, char* path, DWORD cap) {
+    char full[1024];
+    DWORD len = GetFullPathNameA(dir, sizeof full, full, NULL);
+    if (!len || len >= sizeof full || strchr(full, '?')) return dir;
+    int n = !strncmp(full, "\\\\", 2)
+        ? snprintf(path, cap, "\\\\?\\UNC\\%s", full + 2)
+        : snprintf(path, cap, "\\\\?\\%s", full);
+    return n >= 0 && (DWORD)n < cap ? path : dir;
+}
+#define PACK_SEPARATOR "\\"
+#else
+#define PACK_SEPARATOR "/"
+#endif
+
 static void scan(const char* dir, int depth) {
     DIR* d = opendir(dir);
     if (!d) return;
@@ -251,7 +328,8 @@ static void scan(const char* dir, int depth) {
     while ((e = readdir(d))) {
         if (e->d_name[0] == '.') continue;
         char path[1024];
-        snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
+        int size = snprintf(path, sizeof path, "%s" PACK_SEPARATOR "%s", dir, e->d_name);
+        if (size < 0 || (size_t)size >= sizeof path) continue;
         struct stat st;
         if (stat(path, &st) != 0) continue;
         if (S_ISDIR(st.st_mode)) {
@@ -286,7 +364,12 @@ static void init(void) {
         char dir[512];
         snprintf(dir, sizeof dir, "%s/%s/textures", mods_base_dir(), mods_folder(m));
         size_t before = g_count;
+#ifdef _WIN32
+        char root[1024];
+        scan(pack_root(dir, root, sizeof root), 0);
+#else
         scan(dir, 0);
+#endif
         if (g_count > before) {
             packs++;
             rt_log("[texpack] %s: %zu textures", mods_folder(m), g_count - before);
@@ -526,6 +609,8 @@ uint8_t* texpack_take(void* pending, uint32_t* w, uint32_t* h) {
 #ifdef _WIN32
     Slot* s = pending;
     int state = atomic_load_explicit(&s->state, memory_order_acquire);
+    if (state == PACK_IDLE || state == PACK_QUEUED)
+        atomic_store_explicit(&s->last_use, g_pack_frame, memory_order_relaxed);
     if (state == PACK_IDLE) request_slot(s);
     if (state != PACK_READY || g_pack_frame_bytes >= PACK_FRAME_BYTES) return NULL;
 
@@ -537,6 +622,7 @@ uint8_t* texpack_take(void* pending, uint32_t* w, uint32_t* h) {
         /* Keep progress for a single very large image. */
         if (g_pack_frame_bytes && bytes > PACK_FRAME_BYTES - g_pack_frame_bytes) break;
         remove_ready(i);
+        if (bytes >= PACK_READY_BYTES) cnd_signal(&g_pack_signal);
         g_pack_frame_bytes += bytes;
         px = s->pixels;
         *w = s->width;
@@ -559,6 +645,7 @@ uint8_t* texpack_take(void* pending, uint32_t* w, uint32_t* h) {
 
 void texpack_new_frame(void) {
 #ifdef _WIN32
+    g_pack_frame++;
     g_pack_frame_bytes = 0;
 #endif
 }

@@ -1,4 +1,4 @@
-# State (2026-12-12, v0.14.4 released)
+# State (2026-12-13, v0.14.4 released)
 
 ## Latest release: v0.14.4 · Look Around (fix) (2026-12-12)
 
@@ -7,6 +7,23 @@
 - v0.14.3 (card pose written into game memory) desynced across devices; its GitHub release was deleted at the user's request (tag kept).
 - Tested: PC vs Linux (Steam Deck-style install in WSL, no system compiler): v0.14.3 reproduced the desync (page 80B1E000); v0.14.4 Sonic's and Shadow's Shoes all checks equal into the race (~4,000 frames). PC two copies with the user's files equal. User PC install updated (44 s rebuild). S23 both apps installed (readback equal; No-PC on-phone build not run yet, phone locked). NOT tested: OLED (asleep), a real Steam Deck, Sandbox, a race between real players.
 - Known: a player who deletes shadow-air-shoes.glb can still desync with Shadow's Shoes (draw-state difference); every zip has the file.
+
+## PC picture options branch (claude/visual-pack-taa-wip, unmerged)
+
+- Start with Balanced under F1 > Picture. See [PC picture options](docs/notes/remaster-look.md)
+  for all six presets, automatic quality, the benchmark, photo mode, track exposure, comparison,
+  optional skies, ray effects, temporal upscaling and Windows display settings.
+- Offline AI testing at 3440×1440 on RTX 3060 covered all 16 course IDs. Remaster preserves more
+  shadow detail on Green Cave, White Cave, Egg Factory and Sand Ruins. Each matched all 8,130
+  simulation checks at Balanced and custom settings. Check other GPUs and split screen.
+- Live preset advice waits for a full sample at 3x or above before suggesting High. Tested on PC.
+- The updated Windows graphics module corrects DLSS jitter and can keep two instances when
+  memory permits. Median adaptive restore fell from 62.88 to 29.46 ms. Rebuild it separately.
+  Fixed DLSS output on Metal City averaged 59.84 FPS at 3× and 44.57 at 4×. Investigate GPU cost.
+- Windows indexed all 1,044 test pack entries with extended paths. One 8K upload took 25 ms.
+  Photo mode passed a 300-render hold. A 165 Hz SDR display was measured. Earlier fence waits
+  reduced throughput. Physical HDR, VRR, input latency, fullscreen pacing and online tests remain open.
+- See [History](docs/HISTORY.md) for measurements. No release or user acceptance of these changes yet.
 
 ## Previous: v0.14.2 · Look Around (2026-12-11)
 

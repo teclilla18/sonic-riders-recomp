@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 
 VERSION = "v0.14.4 Look Around"
-UPDATED = "2026-12-12"
+UPDATED = "2026-12-13"
 
 # (label, weight, percent done); labels must match the README table's first column
 AREAS = [
@@ -29,7 +29,7 @@ AREAS = [
     ("Switch performance",             15, 70),
     ("Platforms",                      15, 88),
     ("Online play",                    15, 89),
-    ("Features and polish",            15, 84),
+    ("Features and polish",            15, 85),
 ]
 
 W = 720

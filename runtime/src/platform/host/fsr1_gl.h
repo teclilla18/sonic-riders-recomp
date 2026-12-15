@@ -104,10 +104,11 @@ static const char k_fsr_easu[] =
     "}\n";
 
 /* RCAS: u_tex (same size as the viewport, whose corner is u_off) sharpened by u_sharp (AMD's con.x:
- * 1 = the most, each halving one stop less) */
+ * 1 = the most, each halving one stop less). The second component enables a
+ * contrast gate on the extra pass so it does not sharpen film grain twice. */
 static const char k_fsr_rcas[] =
     "out vec4 o;\n"
-    "uniform sampler2D u_tex; uniform ivec2 u_off, u_max; uniform float u_sharp;\n"
+    "uniform sampler2D u_tex; uniform ivec2 u_off, u_max; uniform vec2 u_sharp;\n"
     "vec3 tx(ivec2 p) { return texelFetch(u_tex, clamp(p, ivec2(0), u_max), 0).rgb; }\n"
     "void main() {\n"
     "  ivec2 p = ivec2(gl_FragCoord.xy) - u_off;\n"
@@ -116,6 +117,11 @@ static const char k_fsr_rcas[] =
     "  vec3 hitMin = min(mn4, e) / max(4.0 * mx4, vec3(1e-6));\n"
     "  vec3 hitMax = (1.0 - max(mx4, e)) / min(4.0 * mn4 - 4.0, vec3(-1e-6));\n"
     "  vec3 lobe3 = max(-hitMin, hitMax);\n"
-    "  float lobe = max(-(0.25 - 1.0 / 16.0), min(max(lobe3.r, max(lobe3.g, lobe3.b)), 0.0)) * u_sharp;\n"
+    "  float lobe = max(-(0.25 - 1.0 / 16.0), min(max(lobe3.r, max(lobe3.g, lobe3.b)), 0.0)) * u_sharp.x;\n"
+    "  if (u_sharp.y > 0.0) {\n"
+    "    vec3 span = max(mx4, e) - min(mn4, e);\n"
+    "    float contrast = max(span.r, max(span.g, span.b));\n"
+    "    lobe *= smoothstep(4.0 / 255.0, 24.0 / 255.0, contrast);\n"
+    "  }\n"
     "  o = vec4((lobe * (b + d + h + f) + e) / (4.0 * lobe + 1.0), 1.0);\n"
     "}\n";

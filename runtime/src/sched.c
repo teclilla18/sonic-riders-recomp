@@ -196,6 +196,18 @@ void hle_OSLoadContext(Cpu* c) {
 static _Atomic uint32_t g_irq_bits;
 static mtx_t g_irq_lock;
 static cnd_t g_irq_cv;
+#ifdef _WIN32
+/* A due field is work for det_idle, not a guest interrupt. Keep the notification
+ * under the same lock as the wait so it cannot be lost between checking VI and
+ * going to sleep. Multiple notifications can coalesce, vi.c owns the count. */
+static int g_det_recheck;
+void sched_det_wake(void) {
+    mtx_lock(&g_irq_lock);
+    g_det_recheck = 1;
+    cnd_signal(&g_irq_cv);
+    mtx_unlock(&g_irq_lock);
+}
+#endif
 typedef struct { void (*fn)(Cpu*, void*); void* arg; } NativeIrq;
 #define NATIVE_IRQ_MAX 256
 static NativeIrq g_native[NATIVE_IRQ_MAX];
@@ -349,12 +361,29 @@ static void det_idle(Cpu* c) {
         int vi_det_idle(void);
         if (vi_det_idle()) continue;
         mtx_lock(&g_irq_lock);
+#ifdef _WIN32
+        if (g_det_recheck) {
+            g_det_recheck = 0;
+            mtx_unlock(&g_irq_lock);
+            continue;
+        }
+#endif
         if (!g_core_preempt[0]) {
             struct timespec ts;
             timespec_get(&ts, TIME_UTC);
             ts.tv_nsec += 2000000;
             if (ts.tv_nsec >= 1000000000) { ts.tv_sec++; ts.tv_nsec -= 1000000000; }
+#ifdef _WIN32
+            uint64_t start = rt_ticks();
+#endif
             cnd_timedwait(&g_irq_cv, &g_irq_lock, &ts);
+#ifdef _WIN32
+            /* Account for the fixed-clock sleep in FPS drop reports, too. */
+            uint64_t idle = rt_ticks() - start;
+            g_idle_ticks += idle;
+            g_idle_total += idle;
+            g_det_recheck = 0;
+#endif
         }
         mtx_unlock(&g_irq_lock);
     }

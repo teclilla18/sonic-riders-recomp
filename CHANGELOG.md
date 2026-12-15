@@ -11,6 +11,52 @@
 - **Cheats have their own page** in the F1 menu, right after Game rules.
 - **Game rules tidied** (F1 menu and the launcher's Game page, now the same): Running gear options sit right under Super Sonic and Super Shadow, **Keep gear level** moved to Cheats, and **Flight** is no longer marked experimental. The launcher's Game page now has all the rules and cheats too.
 - **Mods sorted by kind.** The Mods page (F1 menu and launcher) now lists **Textures**, **Characters and gear** and **Stages** apart instead of one long list. Song packs moved to the Music pages (in the launcher: the **Song packs** button on Custom Music). Mods sort themselves by what is inside them; mod makers can also set `type =` in `mod.ini`.
+## Unreleased (PC picture options, branch claude/visual-pack-taa-wip)
+
+- Made dark roads and walls easier to see with Remaster on Green Cave, White Cave, Egg Factory and Sand Ruins.
+- Reduced DLSS hitches when adaptive resolution restores quality on PCs with enough free video memory. Requires an updated rr_graphics.dll.
+- Fixed missing textures in deeply nested Windows HD pack folders.
+- Reduced repeated decoding of HD texture packs during PC course loading.
+- Reduced buffer allocation work when automatic quality changes the internal resolution on PC.
+- Kept more detail on sunlit buildings and rails with Remaster enabled.
+- Preserved more colour in bright neon lights and softened changes in wet-road reflections near silhouettes.
+- Reduced speckling on smooth roads and buildings above 50% Sharpen on PC.
+- Fixed a whole-picture wobble in NVIDIA DLSS. Update the optional rr_graphics.dll for this fix.
+- Reduced lens colour separation with Distance clarity and adjusted wet-road reflections during motion.
+- Optional Cloud drift for Metal City and Volumetric sunlight for PCs with hardware Sun shadows.
+  Both start off. Sunlight requires the matching Windows graphics module.
+- Independent switches for Metal City clouds and Night Chase stars, plus an optional verified sky downloader.
+  Added Road roughness for wet reflections and Light scattering for bloom and sun rays.
+- Windows can use local clouds for Metal City and a choice of naturally coloured Milky Way and Qwantani skies for Night Chase. Added Distance clarity,
+  steadier wet reflections and experimental HDR output and NVIDIA Reflex options. See [setup](docs/notes/remaster-look.md).
+
+
+- **PC presets and automatic quality** add six starting looks, a before/after comparison, GPU feedback, adaptive shading and optional 3x resolution scaling.
+- **Offline photo mode** pauses a race for a clean shot with camera, exposure and focus controls. Nearby lights can tint riders, and course brightness can be adjusted separately.
+- **Windows menus** render at higher resolution. PC players can set custom frame limits, try a shorter GPU queue and run an offline benchmark.
+- **Windows frame pacing** uses a more precise timer and wakes the game directly when a frame is due. FPS drop reports separate fixed-clock sleep from game work.
+- **Balanced 60 FPS** in F1 > Picture keeps the colours and wet road, reduces blur and trims extra shading. Undo preset restores the affected controls before you quit.
+- **PC performance and motion clarity** improved with cheaper hardware shadows and contact shading, less repeated work in the renderer, and a clearer view of the road ahead during boosts.
+- **Wet streets** use steadier reflections near the rider. **Bloom** responds across its range with Neon night on. The Picture menu explains when effects overlap.
+- **Temporal anti-aliasing** smooths edges in motion. Choose TAA at the current resolution or Temporal upscale to render fewer pixels in races.
+- **DLSS and FSR 3.1 upscaling** and **ray-traced sun shadows and contact shading** are available with the [optional Windows graphics module](docs/notes/remaster-look.md). The built-in temporal upscaler takes over if the selected upscaler is unavailable.
+- **Night City** has deeper teal shadows, wider pools of reflected light and brighter signs in the neon setting. Rain now falls downward and Far blur has a stronger effect on distant buildings.
+- **New picture options on PC** (F1 > Picture, off by default)
+  - **Distant textures:** far track surfaces stay sharp and steady instead of shimmering.
+  - **Contact shading:** soft shadows where things meet, under racers, along rails and walls.
+  - **Speed blur:** the edges of the picture streak past at high speed and while boosting; your racer stays sharp.
+  - **Sun shadows, sun rays and sun position:** shadows and light beams in the sun's direction, and a choice of a low evening sun.
+  - **Remaster look:** film-style light with richer, warmer colours, distance haze in the sky's colour and a softly out-of-focus background.
+  - **Wet streets:** the road shines like after rain and reflects lights, signs and racers.
+  - **Neon night:** coloured signs glow, the haze takes their colour, teal shadows and warm highlights; on its own only on night tracks.
+  - **Lens:** slightly darker corners, faint colour fringes and a light film grain.
+- **Auto exposure** (Picture > Remaster look): like eyes adjusting, very bright moments (sun, turbulence, white flashes) are brought down so they no longer turn white; dark places stay dark.
+- **Remaster light reworked** after studying modern games: deeper, richer darks (a film curve with a real toe), bright parts that keep their colour instead of washing out, more texture in dark and bright areas (local contrast), cool shadows and warm highlights, no banding in dark gradients.
+- **Glow (bloom) is wider and softer** (four glow sizes, no sparkling single pixels), and **wet streets reflect along the whole road**, with far reflections blurring like real wet asphalt.
+- **Ray-traced light bounce:** light bounces off what is on screen onto nearby surfaces (neon tints walls, bright ground lights racers from below). Screen-space ray tracing, works on any graphics card.
+- **Rain** on night tracks (together with Neon night and Wet streets they switch on by themselves only on dark tracks, judged from each stage's own lighting), and **light streaks** through bright neon.
+- **Sharpen is now clearly visible:** up to 50% it is AMD's own range, above 50% a second sharpening pass makes the picture much crisper (before, even 100% was hard to see on large screens).
+- **Character lighting: new "Modern" choice:** smooth lighting plus a soft shine from the sun and a light rim around the racers, like modern Sonic games. "Smooth" alone stays close to the original look.
 
 ## v0.14.4 (2026-12-12)
 

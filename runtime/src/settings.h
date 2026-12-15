@@ -30,7 +30,7 @@ typedef struct Settings {
     int grade_warm;     /* warmth -50 (cooler, bluer)..50 (warmer, redder) */
     int char_light;     /* PC: 1 = lighting of lit 3D draws per pixel (gx.frag PERPIXEL_LIGHT), 0 = per vertex */
     int pc_fps;         /* PC: pictures per second, with in-between pictures (render_gl.c): 0 = the game's own
-                           (60, or 30 in its 30 fps mode), PC_FPS_UNLIMITED, or one of settings_pc_fps_presets */
+                           (60, or 30 in its 30 fps mode), PC_FPS_UNLIMITED, 45, or a 61 to 360 fps cap */
     int pad_background; /* PC: controllers keep working while the window is not focused (SDL hint) */
     int sharpness;      /* PC: FSR 1 RCAS sharpening of the final picture in percent, 0 (off)..100 */
     int update_check;   /* PC: ask GitHub at start-up whether a newer release exists (update_check.c) */
@@ -69,6 +69,41 @@ typedef struct Settings {
     int online_ring_capsules; /* online races: 1 = the 100-ring capsules are on the course (the host's choice) */
     int shoes_fov;      /* field of view in a race on the Running Shoes (Sonic's / Shadow's Shoes), FOV_MIN..FOV_MAX; 120 by
                          * default (user, 2026-12-11: the runners look best wide); other gears use fov */
+    int aniso;          /* PC: sharp distant textures: 0 = original filtering, 2/4/8/16 = mipmaps + that much anisotropic
+                         * filtering (render_gl.c gl_texture / bind_textures) */
+    int ao;             /* PC: ambient occlusion strength in percent, 0 (off)..100 (render_gl.c post_process) */
+    int speed_blur;     /* PC: speed motion blur strength in percent, 0 (off)..100 (render_gl.c post_process) */
+    int sun_rays;       /* PC: sun rays strength in percent, 0 (off)..100 (render_gl.c rays_pass) */
+    int sun_shadows;    /* PC: screen-space sun shadows strength in percent, 0 (off)..100 (render_gl.c shadow_pass) */
+    int sun_pos;        /* PC: where the sun lights from: 0 = the game's, 1 = low ahead, 2 = low right, 3 = low behind
+                         * (gx_render.c sun_tilt; picture only) */
+    int remaster;       /* PC: remaster light (filmic ACES curve, opened highlights, warmer) in percent, 0 (off)..100 */
+    int haze;           /* PC: distance haze tinted by the sky in percent, 0 (off)..100 (races) */
+    int far_blur;       /* PC: soft far background (depth of field) in percent, 0 (off)..100 (races) */
+    int wet;            /* PC: wet streets (screen-space reflections on upward surfaces) in percent, 0 (off)..100 */
+    int neon;           /* PC: neon night (coloured glow, light-coloured haze, teal/pink mood) in percent, 0..100 */
+    int neon_auto;      /* PC: 1 = neon night only where the visible sky is dark (night tracks), 0 = everywhere */
+    int lens;           /* PC: lens touches (vignette, colour fringes, film grain) in percent, 0 (off)..100 (races) */
+    int rain;           /* PC: rain streaks in percent, 0 (off)..100 (races; with neon_auto only on dark tracks) */
+    int gi;             /* PC: ray-traced light bounce (screen-space indirect light) in percent, 0 (off)..100 (races) */
+    int auto_exposure;  /* PC: automatic exposure (eye adaptation) in percent, 0 (off)..100; works with remaster light */
+    int taa;            /* PC: temporal anti-aliasing: 0 off, 1 native, 2 temporal upscale, 3 DLSS, 4 FSR 3.1 */
+    int rt_shadows, rt_ao;  /* PC hardware ray queries, 0..100 */
+    int pc_adapt;       /* 0 fixed, 1 trim expensive shading, 2 also allow lower race scale */
+    int pc_sync;        /* 0 automatic, 1 force sync, 2 use driver / VRR (no swap interval) */
+    int pc_low_queue;   /* limit queued GPU work */
+    int pc_hdr, pc_white, pc_reflex; /* optional Windows display module */
+    int pc_sky;         /* tracks 01/09 local panorama mix */
+    int pc_day_clouds, pc_night_stars; /* independent stage backgrounds */
+    int pc_cloud_drift; /* gentle world-space motion for the Metal City panorama */
+    int pc_volume; /* hardware volumetric sunlight, 0..100 */
+    int pc_scatter, pc_rough; /* depth-weighted glow and road roughness, 0..100 */
+    int pc_galaxy;      /* Rogland Milky Way instead of Qwantani */
+    int pc_night_sky;   /* local night brightness, 10..100 */
+    int pc_clarity;     /* preserve distant detail at speed */
+    int pc_effects;     /* speed streaks and wet road ripples */
+    int pc_lights;      /* reflected light on riders */
+    int track_light[256]; /* exposure offset for each stage ID */
 } Settings;
 
 enum { FR_60, FR_AUTO, FR_30, FR_MODES };
@@ -77,6 +112,13 @@ enum { PC_FPS_UNLIMITED = -1 };
  * the others with in-between pictures; 0-terminated, PC_FPS_UNLIMITED last */
 extern const int settings_pc_fps_presets[];
 int settings_pc_fps_valid(int v);
+enum { PC_CUSTOM, PC_ORIGINAL, PC_PERFORMANCE, PC_BALANCED, PC_HIGH, PC_ULTRA, PC_CINEMATIC, PC_PRESETS };
+extern const char* const pc_preset_names[PC_PRESETS];
+void settings_pc_preset(int preset);
+int settings_pc_preset_matches(int preset);  /* 1: the picture settings are exactly that preset */
+int settings_pc_comparing(void);
+void settings_pc_compare(void);
+void settings_pc_balanced(int restore);  /* change picture settings only, caller applies */
 
 /* saved by number: 1.25x was added 2026-11-14; 0.75x and 0.5x (phones with a weak graphics chip, #56 #57 #66) 2026-12-11 */
 enum { RES_1X, RES_1_5X, RES_2X, RES_1_25X, RES_0_75X, RES_0_5X, RES_MODES };
@@ -115,6 +157,7 @@ int settings_ring_cap(void);  /* the cap in effect: 999 or 100 */
 /* Hold to boost from a recording or the online host (0 / 1): game state, kept for this run */
 void settings_fix_boost_hold(int on);
 int settings_boost_hold(void);  /* in effect: 1 = on */
+int boost_hold_view_speed(float* kmh, int* boosting);  /* boost_hold.c: the followed racer's speed, 0 = none */
 float boost_hold_fov(void);     /* boost_hold.c: this frame's extra field of view (1 = none), once per frame */
 double boost_hold_audio(void);  /* boost_hold.c: the same effect's strength 0..1 for the sound (audio_out.c) */
 int settings_auto_spin(void);   /* in effect (needs Riders Rebuilt): 1 = on */

@@ -120,6 +120,8 @@ gameplay.
 
 ## Build and test (the PC build is the fast test loop)
 
+- **Test races (user rule, 2026-12-13, every session and agent):** offline, the game's AI drives player 1 (poke the CPU
+  flag `81A0D7FC=1` after the start, docs/notes/build-and-test.md); online, player 1 always stays human-driven.
 - First time: `setup\setup.ps1 -Iso <image.iso> -Target both -NoSd -Yes`. Then `python configure.py --target host
   --toolchain mingw --llvm-mingw <tools>\llvm-mingw --sdl <tools>\sdl2` (or `--target switch --devkitpro
   <tools>\devkitpro`), `--imgui <tools>\imgui` once, and `ninja`. Variables: docs/notes/debug-variables.md.

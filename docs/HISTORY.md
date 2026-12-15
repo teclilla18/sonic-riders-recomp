@@ -3327,3 +3327,247 @@ The local Air Shoes import shares the textured shoe bodies, cuff rings and sock 
   matching records; F1 page and launcher section captured once.
 - Not tested: Switch / Android builds and devices, setup.ps1 copying the folder to an SD card or phone (parse check
   only), a third character (needs a third card slot in shoes_gear.c), Sandbox.
+## 2026-12-12/13: PC remaster and neon-night picture options (branch claude/visual-pack, not merged)
+
+- Research first (all video options of modern games and other recomps; published as a private report page), then
+  twelve PC-only, draw-only picture options built one at a time: distant textures (mipmaps + anisotropic), contact
+  shading (AO from depth), speed blur, sun rays, sun shadows, sun position, remaster light (ACES), distance haze, far
+  blur, wet streets (SSR), neon night (dark tracks only by default), lens. Details: docs/notes/remaster-look.md.
+- Found on the way: game textures had no mipmaps at all (distant surfaces shimmered) [confirmed]; every stage seen has
+  its sun almost straight overhead (~9,300 units up in eye space), which limits sun rays [confirmed]; Metal City's
+  backgrounds are only ~200-300 units away, so haze/blur distances were rescaled [confirmed by a distance view];
+  without a far light the reflection pass first treated ceilings as floors (wrong up vector), fixed [confirmed].
+- Tested [confirmed]: scripted races (AI driving player 1 from now on, user rule) on Metal City, Sand Ruins, tracks
+  02 and 09: RAMHASH equal with options off and on; captures for each option; user settings 3x + MSAA 4x: 222 pictures/s
+  all off vs 141/s all on (about 2.6 ms) on the test PC; Picture page pictures at five scroll positions.
+- Not tested [uncertain]: hands-on play, split screen, Linux, weak GPUs; not ported to Switch/Android.
+- Later the same night (user report: Sharpen and Smooth lighting barely visible) [confirmed by captures]: AMD's RCAS caps its strength (edge energy 11.9 off, 21.3 at its max); now 50-100% adds a second RCAS pass (31.1 at 100%), chosen over two unsharp-mask variants in a Python comparison. Smooth (per pixel) changed only 3,000-5,000 pixels (faithful GX lighting); a new Modern mode adds sun shine and rim light on racers only, via a GX_XR_RACER tag around rr_anim_draw (per-vertex matrix detection found nothing: each part is drawn with one matrix).
+- Second night [confirmed by captures on all 16 tracks]: ray-traced light bounce (screen-space GI), rain, light streaks, auto exposure, reworked remaster light (bounded inverse tonemap, Gran Turismo curve, local contrast) from a study of the user's installed games (Sonic Frontiers mod settings, Warframe GTAO/contact shadows, Star Rail bloom) and engine talks; 4-level bloom; SSR environment fallback. Night group (neon, wet, rain) now keyed on the race's brightest racer ambient: sky brightness was fooled by tunnel ends and Metal City's tunnels dim the ambient to 0.17-0.20; night city max ~0.20, dark forest track (04) ~0.19, all others >= 0.28. Not done [uncertain]: hardware ray tracing (needs the scene rebuilt for Vulkan RT), TAA/DLSS (needs motion vectors).
+
+## 2026-12-13 · PC temporal reconstruction and ray tracing (unreleased)
+
+- [confirmed] The PC build compiles after moving the frame declarations. Retaining a previous frame lets the renderer match motion at normal pacing. Depth-writing draws and quicker rejection of old colours reduced trails in Night City. Native TAA, GL temporal upscaling, NGX DLSS and FidelityFX FSR 3.1.6 produced distinct captures on an RTX 3060.
+- [confirmed] Win32 opaque memory handles gave black pictures despite successful submissions. KMT memory with Win32 semaphores passed a colour probe and the race tests. Filtering out every blended draw also removed real shadow casters. Collecting depth writers restored both Vulkan ray effects. Shorter contact rays and less darkening of bright signs preserved neon detail.
+- [confirmed] Night City with DLSS, both hardware effects and night lighting matched 8,420 offline RAMHASH steps against native 3x. [Capture measurements and setup](notes/remaster-look.md).
+- [uncertain] Fast motion can still soften details. Split screen, online rooms, interpolated frame rates, other GPUs and Linux need separate checks.
+
+## 2026-12-13 — PC race performance and reflection quality
+
+- [confirmed] Night Chase reproduced a 47.5 FPS sample on ultrawide. Sharing scene buffers and reducing the cost of ray queries, reflections and light bounce raised the lowest of seven displayed rate samples to 71.7 at the same settings. The new Balanced 60 FPS option and both builds matched 8,130 shared memory checks.
+- [confirmed] Enlarged road crops showed fewer isolated dots after filtering the wet reflection. Reduced blur preserved more detail on distant signs. Bloom now responds across the slider with Neon active. The comparison tool handles joined log messages and requires every RAM block.
+- [uncertain] Full-screen pacing and other GPUs need testing. The [minimised tests](notes/remaster-look.md) still showed occasional hitches and screen-space reflections still lose hidden surfaces.
+
+## 2026-12-13 — Windows frame pacing
+
+- [confirmed] Time Attack uploads can put offline play on the fixed clock. A sleeping game thread could wait for a poll after a retrace became due, and that sleep appeared as game code in drop reports. The Windows video clock now signals the scheduler and uses a precise timer. Pending events still pass through the existing delivery loop.
+- [confirmed] In one matched 2,599-picture Night Chase timing sample, intervals over 1/30 s fell from 11 to 2. The 99th percentile improved from 23.64 to 22.45 ms. [Reproduction and limits](notes/remaster-look.md).
+- [uncertain] One 54.6 ms interval remained with 48 ms of guest idle time. Full-screen pacing and online play still need direct testing.
+
+## 2026-12-13 — PC adaptive shading, picture presets and photo mode
+
+- [confirmed] The Windows build switches between six presets, restores the original picture controls and keeps a separate edited comparison. The GPU controller reduces expensive lighting first and can lower the input of a 3x reconstruction pass. The Windows overlay renders at twice its logical resolution.
+- [confirmed] Night Chase, 3440 x 1440 and 110% field of view. The preset sequence, a forced low input, automatic shading, photo capture and course exposure matched the corresponding controls at all 8,130 numbered game steps per run. The separate HD texture run matched 6,350 steps. An offline two-scene demo benchmark reported 59.9 game FPS in each scene and suggested Balanced.
+- [uncertain] The adaptive policy needs longer recovery tests on slower GPUs. A minimised run cannot validate physical input latency, VRR or high-refresh display behaviour. The renderer still presents SDR. [Controls and test method](notes/remaster-look.md).
+
+## 2026-12-13 — PC picture branch, city skies and display tests
+
+- [confirmed] Windows single-view Metal City and Night Chase can load optional Poly Haven 4K panoramas. The first
+  Metal City version double-mapped daylight and turned the sky white. Compositing the mapped sky after
+  remaster lighting reduced near-white pixels in the 410 by 67 sky sample at (940,78) from 96% to 0%
+  at frame 7001. Zero, half and full strength matched all 8,130 RAM checks at 3440 by 1440.
+- [confirmed] Adjusting wet-road depth samples alone increased temporal fluctuation. Selecting and bounding history
+  in the existing filter brought mean absolute luma change in the reflection-only crop (1610,1045,
+  200 by 78) from 3.06 to 2.25 over frames 7596–7609, compared with 2.36 before both changes.
+  The same sequence gave distant sign edge scores 14.68, 17.00 and 19.05 at 0/50/100% clarity.
+  Motion and shimmer both contribute to frame differences. All checks matched the original profile.
+- [confirmed] Optional DXGI path tested minimized on Windows. SDR output matched GL RGB exactly at frames 5451
+  and 7601. NVAPI reported low latency and sleep active. Hidden FP16 probe reached an encoded 600 nits
+  with paper white 160. The active SDR output measured 60 Hz. [uncertain] Physical HDR, input latency, VRR
+  and 180 Hz still need on-display measurement. See [PC picture options](notes/remaster-look.md).
+
+## 2026-12-13 — Night Chase brightness
+
+- [confirmed] Replaced the violet Rogland treatment with neutral Qwantani Night. The night sky is
+  mapped separately from track colours. In 226,296 matched open-sky pixels at frame 7601, mean luma
+  was 4.1 for Original, 81.7 at natural brightness and 30.2 at 35%. The darker option is the default.
+  Both 3440 by 1440 runs matched all 8,130 original-profile RAM checks. The brightness slider leaves
+  the Metal City code path unchanged. [uncertain] Thin star and building edges can still shimmer.
+
+## 2026-12-13 — Natural Milky Way
+
+- [confirmed] F1 Milky Way selects Rogland Clear Night with a luminance curve instead of a violet
+  palette. Turn it off for Qwantani. Brightest-tenth RGB averaged 139/141/141 vs 193/139/236 for the
+  earlier purple treatment in (1810,0,345,128) at frame 7601. Both choices matched 8,130 Original
+  RAM hashes at 3440 by 1440. [uncertain] Fine stars may still shimmer on turns.
+- [confirmed] Inspected BSL 10.1.9 dependencies and documented independent rendering options in
+  [PC picture options](notes/remaster-look.md). No shader pack content included.
+
+## 2026-12-13 — Independent sky switches and depth-weighted lighting
+
+- [confirmed] Metal City clouds and Night Chase stars now switch independently. With the unrelated
+  sky enabled, the test course matched Original at two sampled frames and all 8,130 RAM hashes.
+  Four on/off combinations survived settings round trips. The optional sky downloader verified fresh
+  files, kept matching files and refused to replace a conflicting file.
+- [confirmed] At Metal City frame 5900 the first scattering test pushed 17.03% of the stadium crop
+  above 245 luma. Limiting added light on bright surfaces brought it to 6.94%, compared with
+  11.76% off. Wet-road roughness reduced average luma change from 16.38 to 15.68 in the 240 by 200
+  patch at (1200,900) across Night Chase frames 7596 through 7609.
+- [confirmed] Two separate 3440 by 1440 Balanced runs on RTX 3060, frames 5801 through 8099,
+  averaged 59.92 FPS off and 59.87 FPS with both sliders at 100. Mean GPU times were 12.56 and
+  12.70 ms. Both had 11 intervals over 33.33 ms. [uncertain] The small difference may include
+  run-to-run variation. These tests measure minimized host intervals and GPU timers.
+- [confirmed] The combined 60% test diverged for 54 steps during a concurrent loading stall with a
+  host-clock alarm fallback. Repeating the race alone matched all 8,130 hashes without a fallback.
+  The concurrent run was excluded from visual comparisons. [uncertain] Timing sensitivity under load remains.
+
+### 2026-12-13, PC volumetric sunlight and cloud drift
+
+- [confirmed] All 8,130 numbered RAM hashes matched in five offline AI races on Metal City.
+  Compared all effects off, Balanced with the daytime panorama, sunlight at 50% and 100%,
+  and cloud drift alone over the same Balanced settings. At frame 5900 the entrance crop
+  (1500,582,260,130) went from 10.65 to 10.16 edge energy at 50%. At 7001, cloud drift
+  changed the sky crop (1060,85,285,138) by 17.97 mean absolute luma.
+- [confirmed] Two separate minimized RTX 3060 runs at 3440 by 1440 on Balanced with the
+  60 FPS limit, frames 5801 through 8099, averaged 59.84 and 59.84 FPS with sunlight off
+  and at 100%. GPU timers averaged 12.93 and 13.04 ms. There were 13 and 9 host intervals
+  over 33.33 ms. [uncertain] One pair cannot separate small cost changes from run variation.
+  Frame 6392 already took 75 ms with sunlight off, including 60 ms in GX draws.
+
+### 2026-12-13, PC road reflections, motion and pacing
+
+- [confirmed] Used the same integer offsets for both versions over Night Chase frames 7596 to
+  7609 at 3440 by 1440. In the first Balanced test, the cyan sign at (1890,485,124,64) went
+  from 10.32 to 10.21 mean absolute luma change after translation. Tower edge energy at
+  (2390,155,226,115) rose from 8.44 to 8.76 in frame 7601. [uncertain] A moving wall at
+  (2510,200,146,140) gained detail but also changed more between frames.
+- [confirmed] All 8130 RAM hashes matched. With the reflection layer isolated, a stronger
+  history filter reduced fixed-position luma change below the board from 2.25 to 2.13 but
+  produced jagged steps on the diagonal sign at frame 7606. Discarded it. Blending close
+  history matches instead gave 2.08 to 2.01 on the tracked road (1200,900,240,200) and 2.21
+  to 2.20 below the board (1610,1045,200,78) using radius 64. At 100% Distance clarity
+  the tracked cyan sign edges rose from 14.65 to 15.22 and residual from 11.26 to 11.75.
+  [uncertain] More visible detail can increase apparent shimmer. Keep Balanced at 70%.
+- [confirmed] Metal City, Balanced 60, minimized, 2299 intervals per run. Normal priority had
+  30 frames over 22.22 ms and a worst interval of 87.53 ms. Raising guest thread priority
+  by one step had 17 and 88.31 ms. [uncertain] Scheduling and background load vary between
+  runs. The slowest intervals persisted. No change to default priorities.
+- [confirmed] The final shader at normal priority in another Metal City run averaged 59.79 FPS
+  and 14.79 ms GPU time. The worst interval was 67.77 ms, with 27 intervals over 22.22 ms.
+  [uncertain] A separate trial raising GP thread priority also had higher GPU times, making
+  attribution unreliable. The test display was limited to 60 Hz SDR.
+
+### 2026-12-13, Windows DLSS ripple
+
+- [confirmed] The offsets sent to NGX had the opposite sign to the displacement applied
+  in the vertex shader. Corrected both axes at DLSS evaluation only. The ray queries
+  still need the inverse displacement to recover eye space. No vendor files changed.
+- [confirmed] Replayed a stationary Night Chase frame with identical current and previous
+  poses on RTX 3060 at 1146 by 528 input, 2292 by 1056 DLSS output, 3440 by 1440 window.
+  After 32 warmup pictures, measured 16 samples using a least-squares fit of luma change
+  to the average image gradient. Estimated peak-to-peak motion in the building crop
+  (2300,40,600,470) fell from 1.033 to 0.026 pixels horizontally and 1.035 to 0.039 vertically.
+  Mean absolute frame change fell from 5.31 to 2.78. All 8130 game checks matched.
+- [confirmed] Separate moving runs matched all 8130 checks against each other and vanilla.
+  At frames 7596 to 7609 the tracked sign (1490,520,245,118) gained luma edge energy from
+  14.10 to 17.39. Residual change also increased from 16.60 to 19.13. [uncertain] Fine
+  detail can still shimmer at speed, particularly with sharpening at 100%.
+
+## 2026-12-13 · PC sharpening and presentation checks
+
+- [confirmed] Two RCAS passes amplified low-contrast grain. The extra pass now responds to local
+  contrast. The motion tool can track more than two runs on a common path with --also.
+  At 3440×1440, Night Chase 2× DLSS at 100, 50, 0 and revised 100 matched 8,130 steps each.
+  At 7596–7609 the moving sign residual was 19.10, 15.62, 10.71 and 18.46. Sign edge energy
+  was 17.34, 13.31, 8.64 and 16.50. At zero the renderer also skips EASU.
+- [confirmed] Across those 14 frames, flat road variation fell from 3.67 to 1.40 while strong
+  edge contrast went from 67.14 to 66.96. At 3×, DXGI SDR RGB readbacks matched GL at 5451
+  and 7601. The active display measured 165 Hz with HDR off. [uncertain] Physical latency,
+  VRR and visible HDR. Minimized Performance at cap 165 averaged 143.43 pictures/s on GL and
+  159.78 with DXGI and Reflex together. Both maintained about 60 simulation steps/s.
+- [confirmed] Repeated 4-second waits followed the sonicriders.exe name on both revisions.
+  A menu probe measured 137–166 ms in swap. Other names still had isolated stalls up to 339 ms.
+  GPU samples across the paired runs averaged 9.57–9.79 ms. [uncertain] Cause outside the
+  renderer and effect in fullscreen. No frame pacing change. Disabling the decoder helper
+  reduced GP busy time in one trace. Batching 16 draws worsened p99 and was discarded.
+
+## 2026-12-13 · PC neon highlights and wet streets
+
+- [confirmed] In the Night Chase tunnel, colour grading clipped the ceiling lights. Rolling off
+  bright channels after the neon pass reduced pixels with two or more channels at 252 or above
+  from 23.34% to 1.14% at picture 7480, rectangle (390,0) to (1840,460), 3440×1440, 2× DLSS.
+  Metal City 3× Balanced stayed at 9.049% across the whole picture at 5900 with neon inactive.
+- [confirmed] Fading marginal depth hits reduced isolated reflection residual from 2.19 to 1.92
+  below the board at 7596–7609. The full picture changed less, 6.26 to 6.22 there and 7.14 to
+  7.17 on the road. Both courses matched all 8,130 simulation checks against Original.
+- [uncertain] Pacing. Night Chase averaged 59.92 FPS both ways, GPU 9.63 to 9.47 ms, p99
+  interval 22.11 to 24.64 ms over pictures 5801–8099. The worst frames spent most time in GX.
+  Separate decoder tests reduced GP busy time with the helper off on both courses but p99
+  improved only on Metal City. No scheduling or helper default change.
+
+## 2026-12-13 PC daylight highlights
+- [confirmed] On Metal City with Remaster enabled and Neon night inactive, the earlier neon fix left bright rails and roof panels washed out. In the final composition pass, use the stronger of the two effects for the existing highlight curve. Reduce the Remaster contribution over the replacement sky. The HUD is drawn later.
+- [confirmed] At 3440x1440, Balanced, DLSS 2292x1056 to 3438x1584 and the same offline CPU driver, all 8,130 simulation checks matched vanilla and the prior build. In views 5451/5900/6201/7001 the percentage of pixels with at least two channels at 252 or higher changed from 2.50/9.05/2.88/1.01 to 1.49/0.64/0.56/0.72. View 5900 mean luma changed from 150.61 to 147.57. Within the old near-clipped region the mean horizontal luma difference rose from 0.29 to 1.01. Enlarged crops show more roof and rail detail.
+- [confirmed] With tools/compare_pc_motion.py at 5900 to 5907, crop 1610 780 230 194 and search radius 48, the rider residual changed from 27.84 to 27.30 and edges from 18.28 to 18.19. These samples do not establish a broader motion improvement. Four motion tests passed. The 16 existing DKSH files reported zero scratch.
+
+- [confirmed] Separate capture-free runs, pictures 5801 through 8099. Mean GPU time across 38 samples was 13.101 vs 13.095 ms. Host FPS was 59.84 vs 59.94 and p99 was 22.70 vs 22.22 ms. The baseline had an 84.3 ms render wait. One pair gives no evidence of a repeatable speedup.
+
+## 2026-12-13 PC adaptive resolution transitions
+- [confirmed] A local test forced adaptive levels 2 and 3 to alternate every 180 pictures after picture 5400 in Metal City. Output stayed at 3438x1584 as input alternated between 2292x1056 and 1146x528. The normal renderer keeps the output colour, depth and two history buffers allocated across these changes. The motion target follows input and temporal validity still resets. Returning from native rendering checks the separate output target again.
+- [confirmed] At 3440x1440 both builds matched all 8,130 simulation checks. Of 11 comparison frames, 5581 and 5761 immediately after the first drop and restore were identical. Maximum mean absolute RGB difference was under 0.035 on a 0 to 255 scale. An earlier run changed its window aspect before switching and was discarded.
+- [confirmed] Median GL allocation time across 15 transitions fell from 6.973 to 0.003 ms. DLSS still recreated its feature on each switch.
+
+- [confirmed] In a separate capture-free pair median allocation was 6.397 vs 0.004 ms. Whole-frame medians for drops were 30.521 vs 29.948 ms and restores 61.351 vs 61.372 ms. All seven restores in both runs exceeded 33 ms. The 633 ms control outlier was 12 frames after a switch. No switch pacing gain established.
+- [confirmed] Normal build passed 8,130 checks with SR_SCALEAT=5500:1,5700:3,6000:2,6500:4,7100:3. All six NGX configurations initialized. Adaptive quality and four PC motion tests passed.
+
+## 2026-12-13 PC texture loading
+- [confirmed] With a local 4K pack in Metal City, 16 ready slots evicted small textures before first use. Raising the count alone could still evict one 128 MiB image and repeat over half a second of decoding. Keep the byte limits, allow 64 slots and wait on the worker only, with a deadline in case the image goes out of view.
+- [confirmed] Matched probes through frame 8100 showed 313 to 268 decodes for 268 claims, 45 to zero repeat loads, and 3814 to 2870 ms of worker read and decode time. Peak ready storage was 128 MiB each. Budget deferrals rose from 5 to 110. Both had claimed 249 by 7920. All 8,130 simulation checks matched, with enlarged rider and rail crops inspected. This is a single pack and does not prove a pacing gain. Capture-free timing and other packs remain open.
+
+## 2026-12-13 PC photo hold and high refresh
+- [confirmed] An offline Metal City test paused at picture 5900 for 300 photo renders in 5.35 seconds. Three camera positions produced distinct HUD-free PNGs. The race resumed and all 8,130 simulation checks matched Original. The first trial hit a host clock alarm during loading before photo mode. The clean repeat produced the same three files. Manual controls and scenery outside the original camera remain unverified.
+- [confirmed] Tested moving the short GPU queue wait ahead of input sampling during interpolation. On Windows with an RTX 3060, Performance, 3440×1440, minimised and offline, the host rates below exclude the first 50 and last 10 pictures around each cap. The game continued at 59.8–60.0 steps per second. Kept the existing wait placement.
+
+| Presentation and wait | 120 cap | 144 cap | 165 cap | 180 cap |
+|---|---:|---:|---:|---:|
+| OpenGL, current | 119.66 | 138.20 | 144.21 | 138.99 |
+| OpenGL, earlier | 107.66 | 123.92 | 124.19 | 122.09 |
+| DXGI SDR with Reflex, current | 120.05 | 143.64 | 159.35 | 157.57 |
+| DXGI SDR with Reflex, earlier | 119.83 | 139.66 | 148.34 | 141.57 |
+
+At 165 the 99th percentile interval rose from 10.85 to 13.68 ms on OpenGL and from 11.07 to 12.20 ms on DXGI. One sweep per configuration measures host pacing only. Physical latency, VRR and fullscreen delivery remain unverified.
+
+## 2026-12-13 Windows texture pack paths
+- [confirmed] Two folders differing by one character in length yielded 1,001 and 1,002 indexed textures from the same pack. Excluding absolute paths of 260 characters or more reproduced both counts. Resolve the pack root once with an extended Windows path and use backslashes for scanning and loading.
+- [confirmed] A longer test folder now indexed all 1,044 entries and uploaded 273 replacements. All 8,130 Metal City simulation checks matched Original. One 8192×4096 texture took 18.2 ms to read, 534.0 ms to decode on the worker and 25.2 ms to upload before the race. Large uploads can still stall rendering.
+- [confirmed] Repeated the decode policy comparison using equally short folders with 1,044 entries each. Without captures or hashing, pictures 5801–8099 averaged 59.85 vs 59.94 FPS. The 99th percentile was 25.53 vs 20.50 ms. Intervals over 33.33 ms fell from six to zero, but the control had long draw and game stalls with no new textures. This pair cannot isolate a pacing gain.
+
+## 2026-12-13 PC adaptive DLSS restoration
+- [confirmed] A Windows RTX 3060 probe separated synchronization, feature cleanup, image setup and NGX creation. On seven Metal City restores their medians were 1.37, 0.02, 2.75 and 30.99 ms. The Quality range reported for 3438×1584 output started at 1719×792, above the reduced 1146×528 input. A single Quality instance could not safely be assumed to cover both inputs.
+- [confirmed] The graphics module now retains at most one alternate DLSS instance for the 1× and 2× inputs to the same 3× output. History resets on each switch. The prototype increased NGX-reported memory from 206.84 to 479.18 MiB. The final build checks Vulkan heap headroom on each switch. A local test covered missing budget support, insufficient headroom, larger output, provider changes and mismatched dimensions using simulated heap data.
+- [confirmed] At 3440×1440, a local driver alternating adaptive levels every 180 pictures produced two creations and 14 reuses in 15 changes. All 8,130 simulation checks matched Original. Pictures 5581 and 5761 after the first drop and restore matched the restart control pixel for pixel. Enlarged rider and rail crops matched too.
+- [confirmed] Without hashing or captures, median drop time over eight changes fell from 30.52 to 25.78 ms. Seven restores fell from 62.88 to 29.46 ms. First drop still took 37.39 ms and the slowest restore 40.44 ms. Over pictures 5801–8099 the 99th percentile was 24.76 vs 25.86 ms. A separate 91.95 ms interval ten pictures before a restore included 88.2 ms of draw work. No overall FPS improvement established.
+- [confirmed] A separate output-size test went from 3× to 1×, 3×, 2×, 4× and back to 3×. All six configurations initialized and 8,130 checks matched. Two earlier attempts hit host clock alarms before the first switch. The clean rerun passed. PC budget and undo tests and four motion analysis tests passed.
+
+## 2026-12-13 PC course visibility
+- [confirmed] Compared the remaining 14 course IDs at Original, Balanced and a custom lighting profile on Windows at 3440×1440, 110% FOV and game cadence. All 42 accepted runs matched the corresponding 8,130 numbered steps. The first Splash Canyon Balanced attempt had a host clock alarm and was repeated.
+- [confirmed] In dark tunnels the remaster grade hid road and wall texture. Recover a fraction of the scene colour after blur, weighted toward dark samples and adjusted for exposure. The first trial still hid detail. The second retained more of the darkest material on the two caves, with a smaller correction on Egg Factory and Sand Ruins. Compared seven views per course and enlarged rider crops. Both trials matched all 8,130 checks per course at both enhanced settings.
+- [confirmed] Percentage of near-black pixels in the central 2200×1080 region at (600,175), using integer luma (54R + 183G + 19B) / 256 rounded down and a threshold of 6. These samples describe visibility in specific views, not overall quality.
+
+| Balanced view | Previous | First trial | Final |
+|---|---:|---:|---:|
+| Green Cave 7601 | 74.55% | 44.33% | 20.09% |
+| White Cave 7601 | 80.91% | 41.26% | 15.64% |
+| Egg Factory 7001 | 64.07% | 50.15% | 29.48% |
+| Sand Ruins 7480 | 61.65% | 54.51% | 38.49% |
+
+- [confirmed] In the bright Sand Ruins view at 7001, average luma was 165.2 then 165.4 and the share at 249 or above stayed at 0.42%. Physical display appearance and other GPUs remain unverified.
+
+## 2026-12-14 - PC picture recommendations at low resolution
+
+- [confirmed] A fast sample at 1x or 2x could suggest High even though High requests 3x.
+  Restoring full quality could also reuse a sample collected with fewer effects. The menu
+  now requires a full window at 3x or above with no adaptive reduction before suggesting High.
+- [confirmed] The Balanced settings test covers low resolution, restoration, spare time and
+  heavy load. In a Windows Metal City race all 33 readings at 2x suggested Balanced. After
+  switching to 3x at picture 6700 the first new reading was at 6858. All 8,130 simulation
+  checks matched Original. Another game ran during this check, so it measures no speed gain.

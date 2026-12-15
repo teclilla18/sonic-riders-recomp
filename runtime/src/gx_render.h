@@ -9,6 +9,7 @@
 extern "C" {
 #endif
 
+#define GX_XR_RACER 0x76     /* 1 while a racer's model is drawn (rr_anim_draw .. _end): PC Modern lighting */
 #define GX_XR_SHADOW_COLORS 0x77 /* guest object address for the generated Super Shadow variant */
 #define GX_XR_STANDINGS 0x79 /* native shared final results table */
 #define GX_XR_ENTRY_PREVIEW 0x7A /* Player Entry character or board in a menu card */
@@ -104,7 +105,17 @@ typedef struct GxFrame {
     GxXTab* xtabs; uint32_t nxtabs, cap_xtabs;
     int* retired; uint32_t nretired, cap_retired;  /* texture ids to free after this frame */
     float wide_k;                                  /* EFB width factor of this frame (settings_wide_k) */
+    unsigned picture_tick;                         /* PC effect time before interpolation */
+#ifdef _WIN32
+    float sky_basis[9];                              /* view rotation for the optional panorama */
+    int sky_view;
+#endif
+    unsigned char stage;                           /* per-track PC picture adjustment */
     int in_race;                                   /* the game is in a race (PC bloom: races only) */
+    float speed_blur;                              /* PC speed blur amount 0..~1.4 this frame (0 = none) */
+    int has_sun; float sun[4], sun_l2;
+    float ambient;                                 /* PC night test: brightness of the lit draws' ambient (0 = none) */                     /* PC sun rays: a far light of a lit 3D draw (eye space, unit) +
+                                                    * its colour's brightness 0..1 */
 } GxFrame;
 
 /* backend (render_gl.c / render_deko.c) */

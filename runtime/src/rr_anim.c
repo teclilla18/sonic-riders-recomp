@@ -2269,6 +2269,7 @@ static int arm_pose(Armed* A, uint32_t obj, uint32_t palette, Mtx X) {
 
 void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     env_init();
+    gx_racer_tag(1);
     if (racer == GAME_PLAYERS) clip_log(racer, racer, 0);
     g_draws++;
     int ri = racer_index(racer);
@@ -2431,6 +2432,7 @@ void rr_anim_menu_draw_end(void) {
 }
 void rr_anim_draw_end(void) {
     gx_shadow_colors(0);
+    gx_racer_tag(0);
     arm_clear();
     skin_close();
 }
