@@ -180,7 +180,8 @@ enum {
     BOOST_BUFFER_STEPS = 20,  /* a tap released up to 1/3 s before GO still fires at GO */
 };
 
-/* The director sets progress to the race kind + 3 as the countdown reaches GO. */
+/* The director sets progress to the race kind + 3 as the countdown reaches GO. Kinds: 100 Story, 200 and up the
+ * other modes (game-addresses.md, 'Next scene'); Story was left out before, so the Shoes never started there. */
 static const uint32_t RACE_KIND = 0x81A16CA0u;
 static const uint32_t RACE_PROGRESS = 0x81A16CA4u;
 static const uint32_t SCENE_STEP = 0x8021BB64u;
@@ -189,7 +190,7 @@ static uint32_t boost_held[8];  /* B/X held on the previous countdown step: a ne
 
 static int32_t shoes_start_phase(void) {
     uint32_t kind = ld32(RACE_KIND);
-    return kind >= 200 ? (int32_t)(ld32(RACE_PROGRESS) - kind) : 0;
+    return kind >= 100 ? (int32_t)(ld32(RACE_PROGRESS) - kind) : 0;
 }
 
 int shoes_countdown_active(void) { return shoes_start_phase() == 2; }
