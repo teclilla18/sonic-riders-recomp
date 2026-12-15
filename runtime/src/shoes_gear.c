@@ -712,8 +712,20 @@ static int prompt_sprite = -1;
 int netplay_in_session(void);
 void si_camera_pad(int ch, GcPad* p);
 
+/* Online (2026-12-14, user: "make sure it works online. Everything"): the footwear switch is the same on every
+ * machine. X is read from the step's latched pad (si_camera_pad: the synced input), the choice lives in this
+ * session only (everyone starts on the Riders shoes; the saved choice is the offline one) and the prompt does not
+ * depend on local files, so every machine changes the card the same way. Only the drawing of the Soap Shoes needs
+ * the local model (rr_anim.c soap_model); a machine without it shows the Riders shoes. */
+static unsigned g_net_appearance[RS_MAX];
+static int g_net_appearance_session;
+static unsigned* appearance_bits(int row) {
+    if (!netplay_in_session()) { g_net_appearance_session = 0; return &g_settings.running_appearance[row]; }
+    if (!g_net_appearance_session) { memset(g_net_appearance, 0, sizeof g_net_appearance); g_net_appearance_session = 1; }
+    return &g_net_appearance[row];
+}
 static int appearance_available(int row) {
-    return row >= 0 && row == rs_row_of_character(0) && !netplay_in_session() && gear_soap_shoes();
+    return row >= 0 && row == rs_row_of_character(0) && (netplay_in_session() || gear_soap_shoes());
 }
 
 int rs_soap_selected(uint32_t racer, int seat) {
@@ -724,7 +736,7 @@ int rs_soap_selected(uint32_t racer, int seat) {
         seat = (int)((pad - GAME_PAD_BASE) / GAME_PAD_SIZE);
     }
     if (seat >= 4 || row < 0 || row >= RS_MAX || !appearance_available(row)) return 0;
-    return (g_settings.running_appearance[row] >> (2*seat)) & 2u;
+    return (*appearance_bits(row) >> (2*seat)) & 2u;
 }
 
 static void appearance_input(int row, unsigned seat) {
@@ -737,11 +749,12 @@ static void appearance_input(int row, unsigned seat) {
     previous[seat] = pad.buttons;
     last[seat] = g_game_frames_done;
     if (!(pressed & 0x400)) return;
-    unsigned shift = 2*seat, value = g_settings.running_appearance[row];
+    unsigned* bits = appearance_bits(row);
+    unsigned shift = 2*seat, value = *bits;
     /* Keep the footwear bit in each saved pair. Ignore the retired body bit. */
     unsigned choice = ((value >> shift) & 2u) ^ 2u;
-    g_settings.running_appearance[row] = (value & ~(3u << shift)) | (choice << shift);
-    settings_save();
+    *bits = (value & ~(3u << shift)) | (choice << shift);
+    if (!netplay_in_session()) settings_save();
     rt_log("[appearance] seat %u gear %d selection %u", seat+1, row, choice);
 }
 
@@ -868,7 +881,7 @@ static void native_install(Cpu* c, uint32_t obj) {
             st32(r + 0x14, nt + 4); st32(r + 0x20, uw); st32(r + 0x24, uh);
         }
         prompt_sprite = -1;
-        if (!netplay_in_session() && nt >= 5 && ns > 114 && prompt_art(te)) {
+        if (nt >= 5 && ns > 114 && prompt_art(te)) {  /* online too: the same on every machine (no local files) */
             uint32_t t = ld32(td), e = NATIVE_TEXLIST + t*64;
             memcpy(mem_phys(e),mem_phys(NATIVE_TEXLIST+nt*64),64);
             st32(e+8,0x2800u+t);
