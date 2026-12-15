@@ -603,4 +603,7 @@ decl void online_air_warning_begin(uint32_t work);
 # more racers than views with 3-4 views, so racers 5-8 wrote entries 4-7 past those tables: 17B48[4] is 17B58[0],
 # and player 1's view then drew only the far backdrop (no track). Racers 5-8 have no view: skip those writes, only
 # with 3-4 views (8 racers there come only from the online room rule), so 1-2 player races stay the game's own.
-81812A00 before if (ld8(c->r[30] + 0x1029u) >= 4 && ld32(0x8021B8C8u) >= 3) goto L_81812AC0;
+# During the panorama the director sets the human count to one. Keep protecting all three
+# tables using the room size, even when the first table is absent (branch at 818129FC).
+decl int netplay_ports(void);
+818129EC before if (ld8(c->r[30] + 0x1029u) >= 4 && (ld32(0x8021B8C8u) >= 3 || (netplay_no_cpus() && netplay_ports() >= 3))) goto L_81812AC0;

@@ -3705,3 +3705,11 @@ Level changes run inside personal HUD code. Running every seat’s HUD on all de
 frame 12140 mismatch. Eight direct peers finished, agreed on ranks and reached the next countdown.
 The next protocol confirms guests' inputs from the host so late packets cannot rewrite a frame.
 See [eight-player tests](notes/eight-players.md) and [native menus](notes/online-roadmap.md).
+
+### 2026-12-15 — Online guest catch-up and opening panorama
+
+The OLED consumed inputs 256 frames early after falling behind. Bound receipt relative to
+playback and service buffered retraces faster. Both devices matched the PC host through
+7,256 frames on version 32. Guard the four camera tables during the single-camera intro
+on version 33. Direct rooms and invite limits passed at each size from two through eight.
+See [eight-player tests](notes/eight-players.md) for remaining standings and hardware checks.

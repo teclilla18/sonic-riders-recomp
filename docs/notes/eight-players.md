@@ -10,14 +10,23 @@ run-time addresses (REL code = dtk offset + 0x818000BC, REL bss base 0x819FF380)
 
 ## Status and next steps (2026-12-15)
 
-Online standard races now admit 2–8 players on the feature branch, NET_COMPAT 32. The host picks
+Online standard races now admit 2–8 players on the feature branch, NET_COMPAT 33. The host picks
 a limit in the existing menu (default four, current session). The invite screen uses the same limit.
 Offline and split-screen counts are unchanged. The relay supports eight seats.
+
+The panorama temporarily sets the human count to one. In an eight-seat Metal City race
+the first camera's zone word at 81A16EC8 went from 44434200 to 41414141 at step 3128.
+Racers 5–8 were writing beyond a four-byte table into that word. Guard the three camera
+tables at 818129EC using the room size as well as the current view count. The eight
+racer zones still update. PC direct 2–8 passed individually for 5,400 frames each.
+At the same intro step (3526) all eight racers now stand on the course. Invite tests
+also admitted exactly the configured number and rejected the next guest at limits 2–8.
+This changes guest memory, so use version 33 on all devices.
 
 A slow guest could receive more than 256 frames ahead of playback and overwrite unread
 inputs. Limit the receive window relative to playback as well as receipt, and let a guest
 with a confirmed backlog catch up at up to 80 retraces/sec without skipping simulation.
-Protocol 8 and NET_COMPAT 32 are unchanged. A private eight-seat relay test matched the
+These network tests used protocol 8 and NET_COMPAT 32. A private eight-seat relay test matched the
 host on Android and OLED for 7,256 frames. Direct rooms 2–7 passed. All eight PCs and
 a replay matched for 26,000 frames through Retry, but the finish-order assertion failed
 for the last two places. Investigate the CPU takeover flag and phase transitions.

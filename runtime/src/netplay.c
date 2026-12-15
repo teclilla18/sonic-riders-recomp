@@ -1503,12 +1503,17 @@ void netplay_leave(void) {
 }
 
 /* gx_render.c: whose view to show full screen in a split-screen race (0-based), or -1 for the whole
- * picture. Online: this machine's player. SR_VIEW=<1-4> forces one (testing, also offline). Presentation
+ * picture. Online: this machine's player. SR_VIEW=<1-4> forces a view, 5-8 selects an extra replay seat. Presentation
  * only: the game still draws every view, so all machines keep computing the same game. */
-int netplay_view_player(void) {
+static int forced_view(void) {
     static int forced = -2;
     if (forced == -2) forced = getenv("SR_VIEW") ? atoi(getenv("SR_VIEW")) - 1 : -1;
-    if (forced >= 0) return forced;
+    return forced;
+}
+int netplay_view_player(void) {
+    int forced = forced_view();
+    if (forced >= 0 && forced < SI_PORTS) return forced;
+    if (g_rep && forced >= SI_PORTS && forced < g_ports) return 0;
     if (!g_net) return -1;
     if (big_room() && g_me >= SI_PORTS) return 0;  /* seats_camera_frame targets our racer here */
     /* the game lays the split views out by racer, and racers by controller only while every seat is still there: after
@@ -1521,7 +1526,12 @@ int netplay_view_player(void) {
     }
     return g_me < SI_PORTS ? g_me : 0;
 }
-int netplay_seat(void) { return g_net ? g_me : netplay_view_player(); }
+int netplay_seat(void) {
+    if (g_net) return g_me;
+    int forced = forced_view();
+    if (g_rep && forced >= SI_PORTS && forced < g_ports) return forced;
+    return netplay_view_player();
+}
 
 /* The unlock flags in the game's save data (one struct at 81AAD000, saved in SONICRIDERS_GAMEDATA_01 from
  * file offset 0x1460; NOTES.md 2026-10-30 "unlock flags"). A flag is read as "== 1" (characters, tracks)
