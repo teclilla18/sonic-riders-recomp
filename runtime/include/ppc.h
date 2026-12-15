@@ -1,4 +1,4 @@
-/* Forked from ZeldaWWHDRecomp runtime/include/ppc.h (commit f10b566), MPL-2.0. Modified for GameCube; see NOTES.md. */
+﻿/* Forked from ZeldaWWHDRecomp runtime/include/ppc.h (commit f10b566), MPL-2.0. Modified for GameCube; see NOTES.md. */
 /* Espresso (Wii U PowerPC) CPU state and helpers used by recompiled code.
  *
  * Guest memory is a 4 GiB window mapped at a fixed host address, so a guest

@@ -4,6 +4,13 @@
 #else
 #define MP
 #endif
+/* SBC Vulkan (GX_LINUX_VK): x / 255 as a multiply by the reciprocal (one QPU op instead of a reciprocal + multiply);
+   every other backend keeps the original division */
+#ifdef GX_LINUX_VK
+#define DIV255(v) ((v) * (1.0 / 255.0))
+#else
+#define DIV255(v) ((v) / 255.0)
+#endif
 VARY(0) in MP vec4 v_col0;
 VARY(1) in MP vec4 v_col1;
 VARY(2) in vec3 v_tex0;
@@ -88,7 +95,7 @@ MP vec4 tev_reg(int r) {  /* r: 0 PREV, 1-3 C0-C2 (initial values) */
 }
 MP vec4 konst_reg(int k) {
   uint ra = KR(2 * k), bg = KR(2 * k + 1);
-  return vec4(float(bits(ra, 0, 8)), float(bits(bg, 12, 8)), float(bits(bg, 0, 8)), float(bits(ra, 12, 8))) * (1.0 / 255.0);
+  return DIV255(vec4(float(bits(ra, 0, 8)), float(bits(bg, 12, 8)), float(bits(bg, 0, 8)), float(bits(ra, 12, 8))));
 }
 #endif
 MP vec3 kcolor(uint sel) {
@@ -402,7 +409,7 @@ void main() {
   o_blend = vec4(0.0, 0.0, 0.0, o.a);
   uint cm1 = BP(0x42);
 #if !defined(GX_SINGLE_SOURCE) || defined(GX_ALPHA_PASS)
-  if (bits(CBP(0x42), 8, 1) != 0u) o.a = float(bits(cm1, 0, 8)) * (1.0 / 255.0);
+  if (bits(CBP(0x42), 8, 1) != 0u) o.a = DIV255(float(bits(cm1, 0, 8)));
 #endif
   if (DEBUG_TEV == 8 && bits(XR(0x0F), 1, 1) != 0u) { o = vec4(clamp(v_col1.rgb, 0.0, 1.0), 1.0); o_blend = vec4(1.0); }  /* debugging: lit colour 1, where it is lit */
   if (DEBUG_TEV == 1) { o = vec4(clamp(v_col0.rgb, 0.0, 1.0), 1.0); o_blend = vec4(1.0); }  /* debugging: lit colour 0 */
