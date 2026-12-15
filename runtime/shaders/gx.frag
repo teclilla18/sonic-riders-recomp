@@ -151,6 +151,17 @@ layout(constant_id = 0) const bool UNIT_SKIP = true;
    past the range, by a few ulps; every later use clamps or rounds it back (q8, unorm output). */
 layout(constant_id = 1) const bool RAS_SKIP = true;
 #define RASCLAMP(v) (RAS_SKIP ? (v) : clamp((v), 0.0, 1.0))
+/* constant 2 (SR_NO_ATEST=1 turns it off): the alpha test as a direct "fail" test. a8 and the refs are whole numbers,
+   never NaN, so !(a OP r) is exactly the complementary ordered comparison; written that way the V3D compiler discards
+   straight from the compare's flag instead of building a boolean and inverting it (NaN rules forbid that fold).
+   The refs come as floats from the CPU (xfr[22].w / xfr[23].w), and every order compare uses the unfloored value x
+   (a8 == floor(x)): for a whole n, floor(x) < n exactly when x < n, and floor(x) > n exactly when x >= n + 1, so
+   the CPU sends n + 1 for LEQUAL and GREATER. Only EQUAL / NEQUAL still floor. */
+layout(constant_id = 2) const bool ATEST_FAST = true;
+bool afail(MP float x, MP float a, uint f, MP float ref) {
+  if (f == 0u) return true; if (f == 1u) return x >= ref; if (f == 2u) return a != ref; if (f == 3u) return x >= ref;
+  if (f == 4u) return x < ref; if (f == 5u) return a == ref; if (f == 6u) return x < ref; return false;
+}
 bool g_u0c = false, g_u0a = false;
 bool cunit(uint i) { return UNIT_SKIP && i >= 8u && i != 14u; }
 bool aunit(uint i) { return UNIT_SKIP && (i == 4u || i == 5u || i == 7u); }
@@ -324,10 +335,21 @@ void main() {
   MP float a8 = q8(o.a);
 #endif
   MP float ref0 = float(bits(ac, 0, 8)), ref1 = float(bits(ac, 8, 8));
-  bool t0 = acmp(a8, bits(acc, 16, 3), ref0), t1 = acmp(a8, bits(acc, 19, 3), ref1);
   uint lg = bits(acc, 22, 2);
+#if defined(GX_LINUX_VK) && defined(SPECIALIZED)
+  if (ATEST_FAST) {
+    MP float ax = (g_u0a ? o.a : clamp(o.a, 0.0, 1.0)) * 255.0 + 0.5;  /* a8 == floor(ax), the same expression */
+    MP float rf0 = uintBitsToFloat(xfr[22].w), rf1 = uintBitsToFloat(xfr[23].w);
+    bool f0 = afail(ax, a8, bits(acc, 16, 3), rf0), f1 = afail(ax, a8, bits(acc, 19, 3), rf1);
+    if (lg == 0u ? (f0 || f1) : lg == 1u ? (f0 && f1) : lg == 2u ? (f0 == f1) : (f0 != f1)) discard;
+  } else {
+#endif
+  bool t0 = acmp(a8, bits(acc, 16, 3), ref0), t1 = acmp(a8, bits(acc, 19, 3), ref1);
   bool pass = lg == 0u ? (t0 && t1) : lg == 1u ? (t0 || t1) : lg == 2u ? (t0 != t1) : (t0 == t1);
   if (!pass) discard;
+#if defined(GX_LINUX_VK) && defined(SPECIALIZED)
+  }
+#endif
 #ifndef GX_NO_FOG
 #ifdef GX_LINEAR_FOG
   /* linear perspective fog (fsel == 2, ortho == 0: 97% of Sonic Riders race draws) */

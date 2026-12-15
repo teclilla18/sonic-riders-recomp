@@ -946,13 +946,16 @@ static VkPipeline pipe_build(VkShaderModule vs, VkShaderModule fs, VkPipelineLay
     /* fragment specialization constant 0 (gx.frag UNIT_SKIP): leave out clamps of values already in [0,1].
      * SR_NO_UNITCLAMP=1 turns it off. Shaders without the constant ignore it. */
     /* constant 1 (gx.frag RAS_SKIP): no clamp of the raster colour either; SR_NO_RASCLAMP=1 turns it off. */
-    static VkBool32 unit_skip[2] = {2, 2};
+    /* constant 2 (gx.frag ATEST_FAST): the alpha test as a direct fail compare; SR_NO_ATEST=1 turns it off. */
+    static VkBool32 unit_skip[3] = {2, 2, 2};
     if (unit_skip[0] == 2) {
         unit_skip[0] = !(getenv("SR_NO_UNITCLAMP") && atoi(getenv("SR_NO_UNITCLAMP")));
         unit_skip[1] = unit_skip[0] && !(getenv("SR_NO_RASCLAMP") && atoi(getenv("SR_NO_RASCLAMP")));
+        unit_skip[2] = !(getenv("SR_NO_ATEST") && atoi(getenv("SR_NO_ATEST")));
     }
-    static const VkSpecializationMapEntry unit_entry[2] = {{0, 0, sizeof(VkBool32)}, {1, sizeof(VkBool32), sizeof(VkBool32)}};
-    VkSpecializationInfo unit_spec = {2, unit_entry, sizeof(unit_skip), unit_skip};
+    static const VkSpecializationMapEntry unit_entry[3] = {
+        {0, 0, sizeof(VkBool32)}, {1, sizeof(VkBool32), sizeof(VkBool32)}, {2, 2 * sizeof(VkBool32), sizeof(VkBool32)}};
+    VkSpecializationInfo unit_spec = {3, unit_entry, sizeof(unit_skip), unit_skip};
     st[1].pSpecializationInfo = &unit_spec;
     VkBool32 tex01 = (VkBool32)vs_tex01_on();
     static const VkSpecializationMapEntry tex01_entry = {0, 0, sizeof(VkBool32)};
@@ -4200,6 +4203,14 @@ static void execute(GxFrame* f) {
                     0.0f
                 };
                 memcpy(&dst->xfr[0x5C], fcv, 16);
+            }
+            /* alpha-test refs as floats for gx.frag ATEST_FAST -> xfr[0x5B] / xfr[0x5F] (the unused .w of uvec4
+             * xfr[22] / xfr[23]): LEQUAL and GREATER compare the unfloored alpha with ref + 1 */
+            uint32_t at = dst->bp[0xF3];
+            for (int k = 0; k < 2; k++) {
+                uint32_t fn = (at >> (16 + 3 * k)) & 7u;
+                float r = (float)((at >> (8 * k)) & 255u) + ((fn == 3u || fn == 4u) ? 1.0f : 0.0f);
+                memcpy(&dst->xfr[k ? 0x5F : 0x5B], &r, 4);
             }
 #endif
         }
