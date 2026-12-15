@@ -605,5 +605,12 @@ decl void online_air_warning_begin(uint32_t work);
 # with 3-4 views (8 racers there come only from the online room rule), so 1-2 player races stay the game's own.
 # During the panorama the director sets the human count to one. Keep protecting all three
 # tables using the room size, even when the first table is absent (branch at 818129FC).
+decl int netplay_intro_zones(void);
+818129EC before if (ld8(c->r[30] + 0x1029u) >= 4 && netplay_intro_zones()) goto L_81812AC0;
+# Retain the previous guard at its original location for older recordings.
+81812A00 before if (ld8(c->r[30] + 0x1029u) >= 4 && ld32(0x8021B8C8u) >= 3) goto L_81812AC0;
+# The place task (fn 818105A0) stops ranking when the finished count reaches the view count
+# (8021B8C8, at most 4). In a 5-8 player room it must wait for every player (netplay.c netplay_finish_ranks).
+decl int netplay_finish_ranks(void);
 decl int netplay_ports(void);
-818129EC before if (ld8(c->r[30] + 0x1029u) >= 4 && (ld32(0x8021B8C8u) >= 3 || (netplay_no_cpus() && netplay_ports() >= 3))) goto L_81812AC0;
+818109D8 after { if (netplay_finish_ranks()) c->r[0] = (uint32_t)netplay_ports(); }
