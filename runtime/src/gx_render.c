@@ -1439,6 +1439,7 @@ static void draw_air_joint_marker(const uint32_t* transform, unsigned mode) {
 void gx_draw_air_shoe(const uint32_t* transform, unsigned mode, const uint32_t* bend) {
     if (g_drop) return;
     if (mode & 8u) { draw_air_joint_marker(transform, mode); return; }
+    if (mode & JET_ONLY) { if (mode & JET_PROFILE) draw_effect_jets(transform, mode, mode & JET_GOLD ? 1 : 2); return; }
     const unsigned side = mode & 1u;
     const unsigned soap = !!(mode & SHOE_SOAP);
     static int textures[2] = {-1, -1};
@@ -1496,7 +1497,7 @@ void gx_draw_air_shoe(const uint32_t* transform, unsigned mode, const uint32_t* 
         vertex->col[0][3] = 1.0f;
     }
     aura_submit(f, transform, first, texture, 1);
-    if (mode & JET_PROFILE) draw_effect_jets(transform, mode);
+    if (mode & JET_PROFILE) draw_effect_jets(transform, mode, mode & JET_GOLD ? 1 : 0);
     else if (mode & 2u) draw_air_jets(transform, side, 0);
     else if (mode & 4u) draw_air_jets(transform, side, 1);
 }

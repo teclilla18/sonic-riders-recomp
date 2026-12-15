@@ -56,7 +56,7 @@ typedef struct {
     JetSample sound[3];
 } JetProfile;
 const JetProfile* gear_jet_profile(void);
-enum { JET_PROFILE = 32, JET_GOLD = 64 };
+enum { JET_PROFILE = 32, JET_GOLD = 64, JET_ONLY = 16 };  /* JET_ONLY: flames without the Air Shoe model (Sonic; blue, gold with JET_GOLD) */
 /* Packed GX shoe mode: low byte flags, then intensity, contact puff and animation tick. */
 void jet_audio_step(int seat, uint32_t step, float phase, float stride_delta, float gain, int skate, int boost);
 int jet_audio_mix(int16_t* lr, unsigned frames, float volume);

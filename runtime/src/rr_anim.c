@@ -1404,6 +1404,9 @@ static Mtx air_shoe_skin[2];
 static Mtx air_shoe_bend[2];  /* the shin's placement of the shoe's space, relative to the foot's (the cuff follows it) */
 static int air_shoe_bend_on = -1;
 static int air_shoe_show, soap_show;
+/* Sonic's Shoes boost (user 2026-12-14): Shadow's Air Shoe flames under Sonic's feet, recoloured to the blue of his
+ * boost aura (gold for Super Sonic). Flames only: Sonic's own shoes stay; only while boosting. */
+static int sonic_jets;
 static uint32_t soap_sub;
 
 static int soap_model(uint32_t obj) {
@@ -1560,7 +1563,13 @@ static void fit_air_shoes(uint32_t racer, uint32_t obj, int seat) {
     if (super && air_shoe_show)
         air_shoe_show = gear_jet_profile() && compatible_air_feet(obj) && shadow_on_skates(racer);
     air_shoe_show |= soap_show;
-    if (!air_shoe_show) return;
+    sonic_jets = ld8(racer + GAME_RACER_CHARACTER) == 0 && shoes_racer_on(racer) && g_nodes.n == SKATE_NODES &&
+                 skeleton_signature(&g_nodes) == 0x1D2D669Au && gear_air_shoes() && gear_jet_profile() &&
+                 !(getenv("SR_SONIC_JETS") && getenv("SR_SONIC_JETS")[0] == '0');  /* tests: 0 = off */
+    { static int said; if (!said && ld8(racer + GAME_RACER_CHARACTER) == 0 && shoes_racer_on(racer)) { said = 1;
+        rt_log("[jets] Sonic's Shoes flames: nodes %d/%d signature %08X air shoes %d profile %d -> %d", g_nodes.n, SKATE_NODES,
+               skeleton_signature(&g_nodes), gear_air_shoes() != NULL, gear_jet_profile() != NULL, sonic_jets); } }
+    if (!air_shoe_show && !sonic_jets) return;
     air_shoe_object = obj;
     for (int side = 0; side < 2; ++side) {
         int ankle = 62 + 5 * side;
@@ -1903,7 +1912,7 @@ static void clip_log(uint32_t base, uint32_t racer, int menu) {
 }
 
 void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
-    air_shoe_show = 0;
+    air_shoe_show = sonic_jets = 0;
     env_init();
     if (player_offset == 0) clip_log(obj, GAME_PLAYERS, 1);
     /* 819411C8 has already multiplied the seat by the card table's 16-byte stride. */
@@ -2203,7 +2212,7 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
             }
     }
     if (air_shoes || shared_run) fit_air_shoes(racer, obj, (int)player);
-    else air_shoe_show = 0;
+    else air_shoe_show = sonic_jets = 0;
     memcpy(g_entry_prev[player], g_mw, sizeof(Mtx) * (size_t)n);
     g_entry_prev_n[player] = n;
     static int write_env = -1;  /* SR_CARD_WRITE=1 (tests): the old way, our matrices written into game memory */
@@ -2241,7 +2250,19 @@ static void arm_clear(void);
 /* Both supported models use the fitted shoe transform. A custom PD18 or a different rig opts out. */
 static void race_jets(const Mtx view, int ri, uint32_t racer, uint32_t obj) {
     int super = shadow_board_hidden(racer);
-    if (!air_shoe_show || air_shoe_object != obj || air_shoe_racer != racer) return;
+    if ((!air_shoe_show && !sonic_jets) || air_shoe_object != obj || air_shoe_racer != racer) return;
+    if (sonic_jets) {
+        unsigned flags = ld32(racer + 0xA28u), state = ld8(racer + 0x1034u);
+        int active = shoes_race_started() && ld32(GAME_MENU_FLAG) == 0 && ld32(GAME_RACE_PHASE) != GAME_RACE_FINISHED;
+        int boost = active && (flags & 0x400u) && (state == 5 || (state >= 6 && state <= 13));
+        unsigned gold = racer_uses_super_tuning(racer) ? JET_GOLD : 0;
+        for (unsigned side = 0; boost && side < 2; ++side) {
+            Mtx transform;
+            m_mul(transform, view, air_shoe_skin[side]);
+            gx_air_shoe(&transform[0][0], jet_flags((int)side, ld32(STEP_COUNTER), .97f, 0) | JET_ONLY | gold, NULL);
+        }
+        if (!soap_show) return;
+    }
     if (soap_show) {
         for (unsigned side = 0; side < 2; ++side) {
             Mtx transform;
@@ -2353,7 +2374,7 @@ void rr_anim_menu_air_shoes(uint32_t racer, uint32_t palette, uint32_t view_addr
                        vi_field_count(), side, ankle, slot, error, shoe[0][3], shoe[1][3], shoe[2][3]);
         }
     }
-    air_shoe_show = 0;
+    air_shoe_show = sonic_jets = 0;
 }
 
 static void win_open(const Armed* A);
@@ -2449,7 +2470,7 @@ static int arm_pose(Armed* A, uint32_t obj, uint32_t palette, Mtx X) {
 }
 
 void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
-    if (air_shoe_racer != racer || air_shoe_object != obj) air_shoe_show = 0;
+    if (air_shoe_racer != racer || air_shoe_object != obj) air_shoe_show = sonic_jets = 0;
     env_init();
     gx_racer_tag(1);
     if (racer == GAME_PLAYERS) clip_log(racer, racer, 0);

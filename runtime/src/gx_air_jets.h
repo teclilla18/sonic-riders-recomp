@@ -22,7 +22,9 @@ static void jet_quad(AuraCtx* ctx, const float* origin, const float* axis, const
     aura_quad(ctx, first);
 }
 
-static void draw_effect_jets(const uint32_t* matrix, unsigned mode) {
+/* palette: 0 Shadow's own colours, 1 Super gold, 2 Sonic blue (the boost aura's fx_palette, so the shades match) */
+static void fx_palette(float rgb[3], int palette);
+static void draw_effect_jets(const uint32_t* matrix, unsigned mode, int palette) {
     const JetProfile* p = gear_jet_profile();
     unsigned side = mode & 1u, tick = mode >> 24;
     const float (*points)[3] = gear_air_jets(side);
@@ -52,7 +54,10 @@ static void draw_effect_jets(const uint32_t* matrix, unsigned mode) {
         if (!(scale > 1e-6f)) return;
         right[k] = m[k]/scale; up[k] = m[k+4]/scale;
     }
-    float warm[3] = {1, mode & JET_GOLD ? .90f : .78f, .32f};
+    float warm[3] = {1, .78f, .32f}, cool[3], glow[3] = {.5f*(p->color[2][0]+p->color[3][0]),
+                     .5f*(p->color[2][1]+p->color[3][1]), .5f*(p->color[2][2]+p->color[3][2])};
+    memcpy(cool, p->color[1], sizeof cool);
+    if (palette) { fx_palette(warm, palette); fx_palette(cool, palette); fx_palette(glow, palette); }
     for (int j = 0; j < 5; ++j) {
         const float* a = p->axis[side][j];
         float u[3] = {1,0,0}, v[3] = {0, a[2], -a[1]};
@@ -60,21 +65,22 @@ static void draw_effect_jets(const uint32_t* matrix, unsigned mode) {
         int second = (int)(tick * (16.f / (60*p->life[1]))) + j*13 + side*23 + 19;
         t &= 63;
         float flow = .90f + .10f*sinf(t*0.78539816f);
-        float len = (.070f + .36f*energy) * flow;
-        float w = .037f + .033f*energy;
+        /* flames-only (Sonic): longer and brighter, so they read over his own blue boost aura */
+        const float big = mode & JET_ONLY ? 1.4f : 1, hot_gain = mode & JET_ONLY ? 1.6f : 1;
+        float len = (.070f + .36f*energy) * flow * big;
+        float w = (.037f + .033f*energy) * big;
         float hot[3];
         for (int k = 0; k < 3; ++k) hot[k] = .46f*p->color[0][k]+.54f*warm[k];
-        jet_quad(&ctx, points[j], a, u, len, w, hot, energy*2.1f, t);
-        jet_quad(&ctx, points[j], a, v, len*.84f, w, p->color[1], energy*1.6f, second & 63);
+        if (palette) fx_palette(hot, palette);
+        jet_quad(&ctx, points[j], a, u, len, w, hot, energy*2.1f*hot_gain, t);
+        jet_quad(&ctx, points[j], a, v, len*.84f, w, cool, energy*1.6f*hot_gain, second & 63);
         float size = w*1.18f;
         float center[3];
         for (int k = 0; k < 3; ++k) center[k] = points[j][k] + a[k]*.022f;
-        jet_quad(&ctx, center, up, right, size*2, size, warm, energy*1.35f, 64);
+        jet_quad(&ctx, center, up, right, size*2, size, warm, energy*1.35f*hot_gain, 64);
         if (j == 2) {
             /* The extra third-outlet point light is a local halo, with no scene lights. */
-            float halo[3];
-            for (int k = 0; k < 3; ++k) halo[k] = .5f*(p->color[2][k]+p->color[3][k]);
-            jet_quad(&ctx, center, up, right, size*4.4f, size*2.2f, halo, energy*.72f, 64);
+            jet_quad(&ctx, center, up, right, size*4.4f, size*2.2f, glow, energy*.72f, 64);
         }
     }
     if (dust > 0) {
