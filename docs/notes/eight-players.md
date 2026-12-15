@@ -14,6 +14,14 @@ Online standard races now admit 2–8 players on the feature branch, NET_COMPAT 
 a limit in the existing menu (default four, current session). The invite screen uses the same limit.
 Offline and split-screen counts are unchanged. The relay supports eight seats.
 
+A slow guest could receive more than 256 frames ahead of playback and overwrite unread
+inputs. Limit the receive window relative to playback as well as receipt, and let a guest
+with a confirmed backlog catch up at up to 80 retraces/sec without skipping simulation.
+Protocol 8 and NET_COMPAT 32 are unchanged. A private eight-seat relay test matched the
+host on Android and OLED for 7,256 frames. Direct rooms 2–7 passed. All eight PCs and
+a replay matched for 26,000 frames through Retry, but the finish-order assertion failed
+for the last two places. Investigate the CPU takeover flag and phase transitions.
+
 PC direct tests passed at every size with 5,400 matching records per peer. LAN passed at five and eight.
 Private relay passed at eight locally and on the deployed server. All eight PCs matched at character,
 gear and ready checkpoints at 1080p. Each seat retained its choices across grid shuffle. Seats 5–8

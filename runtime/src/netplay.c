@@ -76,7 +76,10 @@ uint32_t ppc_detclock_steps(void);
 /* acknowledgement slots in M_INPUT: 4 as in PROTO 7 for rooms of up to 4, MAXP for larger rooms */
 #define ACK_SLOTS (g_players > SI_PORTS ? MAXP : SI_PORTS)
 #define INPUT_HEADER (8 + 4 * ACK_SLOTS)
-#define RING 256  /* frames kept for inputs and checksums (more than twice the largest delay) */
+/* Keep the receive window and a separate half for late acknowledgements.
+ * A guest can receive faster than it can simulate, notably during track loads. */
+#define RING 1024
+#define INPUT_WINDOW (RING / 2)
 
 static const GcPad k_neutral = {0, 0x80, 0x80, 0x80, 0x80, 0, 0};
 static int g_active;              /* any mode other than plain live input */
@@ -252,6 +255,8 @@ static uint8_t g_in[MAXP][RING][8];  /* confirmed inputs only */
 static uint8_t g_proposed[RING][8];  /* guest proposals awaiting confirmation */
 static unsigned g_late[MAXP];
 static uint64_t g_host_tick;
+static _Atomic int g_catch_up;
+int netplay_catch_up(void) { return g_catch_up && g_net && !g_net_ended; }
 static uint32_t g_in_f[MAXP][RING];   /* which frame each slot holds (0: none) */
 static uint32_t g_have[MAXP];         /* other players' inputs held without a gap up to this frame (own: g_local_upto) */
 static int g_fwd_pending;             /* host: a guest's new inputs still have to be passed on to the others */
@@ -816,7 +821,11 @@ static void net_handle(const uint8_t* m, int len, const struct sockaddr_in* from
             if (s >= g_players || (g_is_host ? s != p : p != 0)) continue;
             for (uint32_t k = 0; k < n; k++, data += 8) {
                 uint32_t f = f0 + k;
-                if (f <= g_have[s] || f > g_have[s] + RING / 2) continue;
+                /* g_have is the receive cursor, not the simulation cursor.
+                 * Never overwrite a frame we still have to play. Leave later
+                 * inputs unacknowledged so the host resends them in order. */
+                if (f <= g_have[s] || f - g_have[s] > INPUT_WINDOW ||
+                    f <= g_frame || f - g_frame > INPUT_WINDOW) continue;
                 memcpy(g_in[s][f % RING], data, 8);
                 g_in_f[s][f % RING] = f;
             }
@@ -866,7 +875,7 @@ static void confirm_race_inputs(uint32_t f) {
     for (int p = 1; p < g_players; ++p) {
         if (g_gone[p]) continue;
         /* A guest too far behind can no longer recover from the resend ring. */
-        if (f > g_peers[p].ack[0] + RING / 2) {
+        if (f > g_peers[p].ack[0] + INPUT_WINDOW - (uint32_t)g_delay) {
             if (drop_seat(p, "fell behind")) continue;
             net_end(BYE_LOST, f, "last guest fell behind", "Connection lost.");
             return;
@@ -968,6 +977,19 @@ static void net_frame(GcPad* pads) {
         g_waited_i = (g_waited_i + 1) % 120;
         if (g_waited_n < 120) g_waited_n++;
         if (!g_net_ended) ping_tick();
+    }
+    if (!g_is_host && !g_net_ended) {
+        /* Host sends its input g_delay ticks in advance. Only accelerate
+         * when we have a real backlog of already confirmed complete frames. */
+        uint32_t ready = g_have[0];
+        for (int p = 1; p < g_players; ++p)
+            if (g_have[p] < ready) ready = g_have[p];
+        unsigned ahead = ready > f ? ready - f : 0;
+        int catch_up = ahead > (unsigned)g_delay + (g_catch_up ? 1u : 5u);
+        if (catch_up != g_catch_up) {
+            rt_log("[net] frame %u: catch-up %s (%u buffered)", f, catch_up ? "on" : "off", ahead);
+            g_catch_up = catch_up;
+        }
     }
     g_host_tick = platform_now_ns();
     if (waited && !g_net_ended) overlay_set_banner(NULL);
@@ -1226,6 +1248,7 @@ static int net_connect(const char* spec) {
     }
     g_local_upto = (uint32_t)g_delay;
     g_host_tick = now;
+    g_catch_up = 0;
     memset(g_late, 0, sizeof g_late);
     memset(g_in_f, 0, sizeof g_in_f);
     for (int s = 0; s < MAXP; s++) g_have[s] = (uint32_t)g_delay;
