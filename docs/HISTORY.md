@@ -3688,3 +3688,9 @@ covered a longer hold, four seats, ground/air transitions, scene changes and mal
 - C3b (same day): recordings of 5-8 seat sessions replay by themselves (8 seats: 8,940 checksums matched); lobby
   and relay capacities 8 (server maxSeats 8 + test), rooms still made for 4 unless SR_ROOM_SEATS; 8 players over
   the LAN lobby and over a local relay pass tools/test_online_room.py [confirmed, PC]. Server not redeployed.
+
+## 2026-12-15 — Eight-player online standard races
+
+Added two-row Player Entry, independent seat choices, proportional portraits and matching labels,
+local model and HUD selection, and a host limit up to eight. Online version 30. Direct PC tests
+passed at 2–8 and the updated relay passed a private eight-player run. See [test scope](notes/eight-players.md).

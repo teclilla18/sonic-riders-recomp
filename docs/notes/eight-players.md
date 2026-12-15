@@ -3,41 +3,35 @@
 Track C of [architecture-roadmap.md](architecture-roadmap.md) (sections 5 and 6). Goal (CLAUDE.md "Objective:
 native 1-8 human racers online"): up to 8 humans in one online race, every racer visible, interactive and in
 sync; no needless hard 8 so a higher cap later needs no overhaul; lockstep stays unless measurements say
-otherwise. **Research only so far: no code changed.** Built on `claude/release-0142` fe51118 (NET_COMPAT 24).
+otherwise. Original audit built on `claude/release-0142` fe51118 (NET_COMPAT 24).
 
 Legend: [confirmed] verified directly; [likely] strong evidence; [uncertain] guess. Addresses are GXEE8P rev 0
 run-time addresses (REL code = dtk offset + 0x818000BC, REL bss base 0x819FF380).
 
-## Status and next steps (handoff, 2026-12-15)
+## Status and next steps (2026-12-15)
 
-User decisions: the next release is **8 players online only** (no offline / split-screen 8P); the game's own screens
-only, with patched code and **new in-game menu art** (8-slot Player Entry, user's choice: 8 smaller panels, 2 x 4,
-same picture on every device); rooms keep admitting 4 until the 8-seat experience is complete.
+Online standard races now admit 2–8 players on the feature branch, NET_COMPAT 30. The host picks
+a limit in the existing menu (default four, current session). The invite screen uses the same limit.
+Offline and split-screen counts are unchanged. The relay supports eight seats.
 
-**Works on PC (branch `claude/eight-players-b227cf`, main merged 2026-12-15):** controllers 5-8 (seats.c, game's
-own controller update run twice), lockstep for up to 8 seats (direct, LAN lobby, relay; 8-game tests all equal),
-recordings / replays of 5-8 seats, leaving mid-race, CPU racers fill the empty places, the simulation checksum for
-rooms of 5-8, each seat-5-8 device's camera following its own racer (camera work +0x249), relay server maxSeats 8
-(not deployed). Test switches: `SR_SEATS`, `SR_ROOM_SEATS`, `SR_CAMTARGET`, `SR_CAMFOLLOW`; room test
-`tools/test_online_room.py --players 5-8`.
+PC direct tests passed at every size with 5,400 matching records per peer. LAN passed at five and eight.
+Private relay passed at eight locally and on the deployed server. All eight PCs matched at character,
+gear and ready checkpoints at 1080p. Each seat retained its choices across grid shuffle. Seats 5–8
+show their own full racer and personal HUD on Metal City. Check stray trick text in other quadrants,
+finish/retry, the interactive host selector and cross-device play before release.
 
-**Left, in order:**
-1. **8-slot Player Entry** (largest): seats 1-8 pick character and gear on the game's own screen. Study: E6a below
-   (work arrays +0x38..+0x47 and ports +0x4B.. are 4 wide; 33 loops stop at 4; racer and pad chosen by port;
-   end stage already loops 8 racers). Plan: bigger work block with 8-wide copies, loops over the room's seats,
-   seat i joins as port i automatically online, 2 x 4 panel layout, new "5P"-"8P" labels in the game's style
-   (find the label archive among `TSGME`, `TSTS`, `MEXPE` with `SR_DUMPTEX`). Human count must stay the number of
-   views (max 4); seats 5-8 marked human via +0xBC (today `seats_frame` does it at race start).
-2. Followed racer drawn as a full model (plan in C4a: `after` hooks on `8180EFB0` / `8180F490` setting cr0.eq).
-3. HUD of seats 5-8 shows their own racer (viewport 1's HUD follows the camera target on that device).
-4. Room size choice for the host (menu.cpp) and `lan_room_limit()` in the invite screen's "full" check (C3b).
-5. NET_COMPAT bump when 5-8 seat rooms open; relay redeploy (user's Oracle server, ask first).
-6. Switch / Android / iOS builds and hardware tests (5-8 rooms run 4 views + 8 racers on every device: check fps).
-7. Release checks as in CLAUDE.md.
+Implementation updates to the audit below
 
-**Rules for test runs:** online tests keep player 1 human-driven; close every game by Windows PID and check none
-is left; no texture packs or disc copies in worktrees (junction / hard link the disc; unlink junctions with
-`[IO.Directory]::Delete(path, $false)`, never `rm -rf` through them); delete run folders afterwards.
+- E6a. Standard race uses work+0x48 mode 0. Keep +0x49 and +0x4A capped at four. The +0x4B
+  join table is for mode 7. Extend the allocation referenced by work+0x34 to 0x130 bytes.
+  The second bank starts at +0x100, preview pointers at +0x110 and star values at +0x120.
+  Route pad and racer by port through the selection loop (0x8193E554–0x8193EE9C).
+- The callback at 0x818F9444 draws the second set of native panels. GX_XR_ENTRY_CARD keeps
+  proportions uniform. Compact cards use portraits. The extra black, purple, silver and orange
+  tints retain source alpha. Label grids match the original cursor and panel sizes.
+- C4a. Keep four camera views. Resolve the local port after shuffle for full models and HUD.
+
+Earlier research and plans below describe the baseline unless superseded here.
 
 ## 1. Short answer
 
