@@ -360,6 +360,7 @@ void shoes_path(Cpu* cpu) {
 #define NATIVE_PIC 0x81B20000u      /* 128 x 128 RGBA8 */
 #define NATIVE_LABEL 0x81B30000u    /* LABEL_W x LABEL_H RGBA8 */
 #define NATIVE_NAME4 0x81B34000u    /* LABEL_W x LABEL_H C4: the name in the game's own gear-name lettering */
+#define SOAP_PIC 0x81BA0000u        /* 128 x 128 RGBA8: Sonic's card picture with the Soap Shoes (X while browsing) */
 #define SUBFONT1 0x801AFCA8u
 enum { PIC_W = 128, PIC_H = 128, LABEL_W = 128, LABEL_H = 16 };
 
@@ -368,12 +369,19 @@ static int g_pic_sprite = -1, g_name_sprite = -1, g_text_id = -1;
 static int g_sheet_ok, g_art_dirty;  /* g_sheet_ok: the picture is rendered */
 static uint8_t g_shadow_pic[128 * 128 * 4];
 static uint8_t g_pic[128 * 128 * 4];
+static uint8_t g_soap_pic[128 * 128 * 4];
+static int g_soap_ok, g_soap_sprite = -1;
+/* the X prompt ("X Shoes") as host pixels, put on Sonic's card pictures (prompt_art) */
+enum { PROMPT_W = 168, PROMPT_H = 40 };
+static uint8_t g_prompt_px[PROMPT_W * PROMPT_H * 4];
+static int g_prompt_x0 = -1, g_prompt_w;
 
 void gx_decode_guest(uint8_t* out, uint32_t addr, int fmt, uint32_t w, uint32_t h);
 void f_80031E2C(Cpu* c);  /* GXInitTexObj */
 uint64_t texpack_xxh64(const uint8_t* p, size_t len);
 
 static void native_art(void);
+static int appearance_available(int row);
 
 /* RGBA (straight) -> GX RGBA8 tiles in guest memory */
 static void put_rgba8(uint32_t addr, const uint8_t* px, int w, int h) {
@@ -539,6 +547,7 @@ static void shoes_ignore_pixels(void) {
     ram_hash_ignore(SHADOW_LABEL, SHADOW_LABEL + LABEL_W * LABEL_H * 4);
     ram_hash_ignore(NATIVE_PIC, NATIVE_PIC + PIC_W * PIC_H * 4);
     ram_hash_ignore(NATIVE_LABEL, NATIVE_LABEL + LABEL_W * LABEL_H * 4);
+    ram_hash_ignore(SOAP_PIC, SOAP_PIC + PIC_W * PIC_H * 4);
 }
 static void sheet_preload(Cpu* c) {
     static int tried;
@@ -580,6 +589,10 @@ static void sheet_preload(Cpu* c) {
         g_sheet_ok = 1;
         g_art_dirty = 1;
         rt_log("[shoes] Player Entry picture from %s", glb);
+        /* the Soap Shoes picture, same pose (the X switch is shown on the card while browsing, user 2026-12-15) */
+        const char* soap = rs_path(rs_row_of_character(0), "soap.glb", path, sizeof path);
+        g_soap_ok = soap && gear_icon_render_shoe_glb(soap, &view, g_soap_pic, PIC_W, PIC_H);
+        if (g_soap_ok) rt_log("[shoes] Player Entry Soap Shoes picture from %s", soap);
         return;
     }
     if (!online && disc_picture(c, "PS00", &view, g_pic)) {
@@ -705,9 +718,9 @@ static void build_name4(uint32_t sp_game, uint32_t te_game) {
 }
 
 /* The confirmed card has a free area under the character name. Reuse its native
- * sprite, GameCube button cell and subfont. Browsing keeps the original Y Information. */
+ * sprite, GameCube button cell and subfont. While browsing, the same X key and label sit in the corner of
+ * Sonic's shoe picture and X switches the picture (user, 2026-12-15); Y Information stays. */
 #define RS_PROMPT 0x81AF0000u
-enum { PROMPT_W = 168, PROMPT_H = 40 };
 static int prompt_sprite = -1;
 int netplay_in_session(void);
 void si_camera_pad(int ch, GcPad* p);
@@ -804,6 +817,10 @@ static int prompt_art(uint32_t te) {
     for (int k=0;k<16;++k)
         memcpy(px+4*((19+k)*PROMPT_W+x+20),label+4*k*LABEL_W,w*4);
     put_rgba8(RS_PROMPT,px,PROMPT_W,PROMPT_H);
+    memcpy(g_prompt_px,px,sizeof px);
+    g_prompt_x0 = x;
+    g_prompt_w = 20 + w;
+    g_art_dirty = 1;
     return 1;
 }
 
@@ -813,7 +830,7 @@ static void native_install(Cpu* c, uint32_t obj) {
     if ((gd >> 24 != 0x80 && gd >> 24 != 0x81) || (td >> 24 != 0x80 && td >> 24 != 0x81)) return;
     if (gd != g_inst_gd || td != g_inst_td || ld32(gd + 0xC) != NATIVE_SPRITES || ld32(td + 4) != NATIVE_TEXLIST) {
         uint32_t nt = ld32(td), te = ld32(td + 4), sp = ld32(gd + 0xC), ns = ld32(sp);
-        if (nt + 6 > NATIVE_TEXLIST_CAP || ns + 5 > NATIVE_SPRITES_CAP || te == NATIVE_TEXLIST || sp == NATIVE_SPRITES) {
+        if (nt + 7 > NATIVE_TEXLIST_CAP || ns + 6 > NATIVE_SPRITES_CAP || te == NATIVE_TEXLIST || sp == NATIVE_SPRITES) {
             if (gd != g_inst_gd) rt_log("[shoes] Player Entry data not extended (%u textures, %u sprites)", nt, ns);
             g_inst_gd = gd;
             g_inst_td = td;
@@ -896,7 +913,25 @@ static void native_install(Cpu* c, uint32_t obj) {
             st32(r+80,t);
             prompt_sprite=(int)ns+4;
         }
-        st32(NATIVE_SPRITES, ns + 4 + (prompt_sprite >= 0));
+        {   /* Sonic's Soap Shoes picture: always added (online every machine has the same lists; only the pixels
+             * come from local files), so the sprite index the game stores is the same everywhere */
+            uint32_t t = ld32(td), e = NATIVE_TEXLIST + t*64;
+            memcpy(mem_phys(e),mem_phys(NATIVE_TEXLIST+nt*64),64);
+            st32(e+8,0x2800u+t);
+            Cpu g = *c;
+            g.r[3]=e+16; g.r[4]=SOAP_PIC; g.r[5]=PIC_W; g.r[6]=PIC_H;
+            g.r[7]=6; g.r[8]=g.r[9]=g.r[10]=0;
+            f_80031E2C(&g);
+            st32(e+16,ld32(te+16));
+            st32(e+48,SOAP_PIC-32);
+            st32(td,t+1);
+            g_soap_sprite=(int)ns+4+(prompt_sprite >= 0);
+            uint32_t sr = NATIVE_SPRITES + 8 + (uint32_t)g_soap_sprite * 0x14u;
+            memcpy(mem_phys(sr),mem_phys(r),20);
+            st32(sr,t);
+        }
+        g_art_dirty = 1;  /* (re)write the pictures: the free RAM they live in is scratch in races */
+        st32(NATIVE_SPRITES, ns + 5 + (prompt_sprite >= 0));
         st32(gd + 0xC, NATIVE_SPRITES);
         g_inst_gd = gd;
         g_inst_td = td;
@@ -926,13 +961,44 @@ static void native_install(Cpu* c, uint32_t obj) {
     if (g_art_dirty) native_art();
 }
 
+/* "X Shoes" in the bottom-right corner of a card picture (blended over it) */
+static void put_prompt(uint8_t* pic) {
+    if (g_prompt_x0 < 0) return;
+    const int w = g_prompt_w, h = 19, dx = PIC_W - w - 12, dy = PIC_H - h - 16;
+    if (dx < 3) return;
+    /* a dark blue backing like the card's bottom bar, so the white letters read on the white box */
+    for (int j = -2; j < h + 2; ++j) for (int i = -3; i < w + 3; ++i) {
+        const int corner = (j < 0 || j >= h) && (i < -1 || i >= w + 1);
+        if (corner) continue;
+        uint8_t* d = pic + 4 * ((dy + j) * PIC_W + dx + i);
+        static const uint8_t bar[3] = {16, 40, 150};
+        const unsigned a = 220;
+        for (int k = 0; k < 3; ++k) d[k] = (uint8_t)((bar[k] * a + d[k] * (255 - a)) / 255);
+        d[3] = (uint8_t)(a + d[3] * (255 - a) / 255);
+    }
+    for (int j = 0; j < h; ++j) for (int i = 0; i < w; ++i) {
+        const uint8_t* s = g_prompt_px + 4 * ((18 + j) * PROMPT_W + g_prompt_x0 + i);
+        uint8_t* d = pic + 4 * ((dy + j) * PIC_W + dx + i);
+        const unsigned a = s[3];
+        for (int k = 0; k < 3; ++k) d[k] = (uint8_t)((s[k] * a + d[k] * (255 - a)) / 255);
+        d[3] = (uint8_t)(a + d[3] * (255 - a) / 255);
+    }
+}
+
 /* (Re)write the picture and the label into their textures */
 static void native_art(void) {
     {
         static uint8_t px[PIC_W * PIC_H * 4];
         if (g_sheet_ok) memcpy(px, g_pic, sizeof px);
         else memset(px, 0, sizeof px);
+        const int prompt = appearance_available(rs_row_of_character(0));
+        if (prompt) put_prompt(px);
         put_rgba8(NATIVE_PIC, px, PIC_W, PIC_H);
+        if (g_soap_ok) memcpy(px, g_soap_pic, sizeof px);
+        else if (g_sheet_ok) memcpy(px, g_pic, sizeof px);
+        else memset(px, 0, sizeof px);
+        if (prompt) put_prompt(px);
+        put_rgba8(SOAP_PIC, px, PIC_W, PIC_H);
         memset(px, 0, LABEL_W * LABEL_H * 4);
         int tw = label_render(px, rs_row(0)->gear_name);
         put_rgba8(NATIVE_LABEL, px, LABEL_W, LABEL_H);
@@ -971,8 +1037,24 @@ static int shoes_gear_value(uint32_t gear) { return card_slot(gear) >= 0; }
 void shoes_card_browse(Cpu* c, uint32_t obj, uint32_t gear, uint32_t* pic, uint32_t* name) {
     if (!shoes_gear_value(gear)) return;
     native_install(c, obj);
-    if (g_pic_sprite >= 0) *pic = (uint32_t)g_pic_sprite + 2u * (uint32_t)card_slot(gear);
-    if (g_name_sprite >= 0) *name = (uint32_t)g_name_sprite + 2u * (uint32_t)card_slot(gear);
+    const int row = card_slot(gear);
+    if (g_pic_sprite >= 0) *pic = (uint32_t)g_pic_sprite + 2u * (uint32_t)row;
+    if (g_name_sprite >= 0) *name = (uint32_t)g_name_sprite + 2u * (uint32_t)row;
+    const unsigned seat = ld8(obj + 0x37);
+    if (seat < 4 && g_soap_sprite >= 0 && appearance_available(row) && ((*appearance_bits(row) >> (2*seat)) & 2u))
+        *pic = (uint32_t)g_soap_sprite;
+}
+/* patches.txt 81940928: the card's update, every game frame. While Sonic's Shoes are browsed (their picture is in the
+ * card's picture slot), X switches the footwear before the gear is confirmed too (user, 2026-12-15), the same switch
+ * as on the confirmed card; the picture follows. Reads the synced pad (appearance_input), so online stays equal. */
+void shoes_card_tick(uint32_t obj) {
+    if (g_pic_sprite < 0 || g_soap_sprite < 0) return;
+    const unsigned slot = ld16(obj + 0x88), seat = ld8(obj + 0x37);
+    if ((slot != (unsigned)g_pic_sprite && slot != (unsigned)g_soap_sprite) || seat >= 4) return;
+    const int row = rs_row_of_character(0);
+    if (!appearance_available(row)) return;
+    appearance_input(row, seat);
+    st16(obj + 0x88, (uint16_t)(((*appearance_bits(row) >> (2*seat)) & 2u) ? g_soap_sprite : g_pic_sprite));
 }
 /* the confirmed card (81940274): the name label */
 static unsigned long long g_confirm_frame[4];
