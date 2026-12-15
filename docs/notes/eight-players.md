@@ -31,6 +31,13 @@ track in the opening sweep. A second run driving seat 8 on OLED matched for 6,84
 No bottom glow or large mid-race rectangle was seen in these samples. Continue checking
 the personal HUD and the camera when the host disconnects.
 
+Player Entry in two- to four-seat rooms still uses native 3D previews. The online
+camera and screen can have different widths. The vertex shader scales the projection
+offset as well as the model, so pe_models_frame must divide its target by the same
+room-to-screen ratio. Replay the same confirmed picks at 1067, 1422 and 1910 by 800.
+At step 2670 the right preview previously left its card on both wide screens. Both
+now align and the 4:3 capture is byte-identical. Compact cards use a separate path.
+
 The results rows end at x+586. The draw at 8192CF80 adds a black 640 by 2 strip beyond
 each row even in a solo race. Skip that draw only for the standings caller at 81929CC8.
 The online view also suppressed the character portraits because they share a texture sheet

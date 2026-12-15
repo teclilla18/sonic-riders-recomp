@@ -2189,10 +2189,14 @@ static void pe_models_frame(GxFrame* f) {
         s43[g] += (double)g_pe[i].x43 * g_pe[i].n;
         sn[g] += g_pe[i].n;
     }
+    /* gx.vert multiplies the entire perspective clip coordinate, including
+     * our P1 shift, by the room-to-screen ratio. Compute the target before
+     * that multiplication so the model and the centered card line up. */
+    float projection_k = f->wide_k * fmaxf(1.0f, fbits(g_gx.xf_reg[GX_XR_ASPECT]));
     float move[4];
     for (int g = 0; g < 4; g++) {
         float c = sn[g] > 0 ? (float)(sx[g] / sn[g]) : 0.0f, c43 = sn[g] > 0 ? (float)(s43[g] / sn[g]) : 0.0f;
-        move[g] = c43 / f->wide_k - c;  /* to its 4:3 place in the middle (0 when the camera is already widened) */
+        move[g] = c43 / projection_k - c;
     }
     GxCmd* out = malloc(sizeof *out * ((size_t)f->ncmds + 2 * (size_t)g_npe + 1));
     if (!out) return;
