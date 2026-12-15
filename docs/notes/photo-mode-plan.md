@@ -1,6 +1,7 @@
 # Photo Mode: engineering design and roadmap
 
-Status: **plan only** (2026-12-14). No code changed. Research behind it:
+Status: **plan only** (2026-12-14; updated the same day with the user's decisions on how it opens and
+looks, section 2.10). No code changed. Research behind it:
 [photo-mode-research.md](photo-mode-research.md).
 
 Goal: a native, extensible Photo Mode for Riders Rebuilt on every platform. Original design, our own code
@@ -152,29 +153,121 @@ and art, nothing taken from another game. It must never change game state, and i
   every frame). Needs: proof that the game keeps drawing the 3D world while paused (Phase 0), RAMHASH
   equal from the first step after leaving, and checks that stage-section loading and sound do not change.
 
-### 2.10 Menu, controller and keyboard, live preview
-- **[V]** The prototype puts sliders inside the full F1 window, which covers the picture.
-- **[P]** Our own compact panel drawn by the overlay (menu.cpp), docked to one side, half transparent,
-  with tabs **Camera / Lens / Look / Light / Capture**; one button hides it for a clear view; every change
-  shows live because the frame is redrawn each picture anyway. Photo input is read on the host
-  (`input_sdl.c` / `input_hid.c`), never through `si.c`.
+### 2.10 How Photo Mode opens, the panel, and the controls (user decisions, 2026-12-14)
 
-| Input | Controller | Keyboard + mouse |
+The user decided: (1) a **"Photo Mode" row in the game's own race pause menu, right above "Exit
+Game"**, not in F1; (2) choosing it hides the pause menu and the race stays frozen; (3) a photo panel in
+the **bottom-right half** of the screen, Spider-Man 2 style, with a button that hides it and brings it
+back; (4) modern free-camera controls: left stick moves, right stick looks, triggers / shoulders go
+down and up, smooth with easing; keyboard and mouse on PC.
+
+#### 2.10.1 What we know about the game's pause menu
+
+- **[V]** START opens the race pause (online code removes START, 0x1000, from every pad during races:
+  `netplay.c`, the pad filter near "No pause in a race").
+- **[V]** While paused, the race clock at 0x81A16E40 stands still (`auto_spin.c` `RACE_CLOCK`) and
+  `GAME_MENU_FLAG` 0x8021C1AC stays 0 (game-addresses.md, RAM dumps of Free Race, pause, quit dialog).
+- **[V]** Game screens run as tasks in a linked task list (head pointer 0x8021C30C, next at +0x08,
+  update function at +0x00, work pointer at +0x10, state at +0x14). Our code already finds a task by its
+  update function (`netplay.c` `menu_screen()`, the menu task 0x819130B8).
+- **[V]** Menu pictures are sprite groups in a table (*0x81A871F8, group at +0x4E, shown bit 0x04 at
+  +0x57; the function at 0x818F7F30 sets it), found for the Story menu (story-choice plan, branch
+  `claude/story-choice`).
+- **[V]** Pause text is drawn by the game letter by letter, one draw per letter; the HUD anchoring code
+  keeps a paragraph together (`gx_render.c` anchor code, the pause menu's Retry question, #53).
+- **[O]** The user sees an "Exit Game" row at the bottom of the pause menu.
+- **Not found yet (needed before coding):**
+  1. The pause task's update function and its work layout: cursor index, number of rows, what each row
+     does on A, how B / START close it.
+  2. Where the row labels come from: a text id per row into the game's message file, or fixed sprites;
+     which languages the disc carries and where the current language is stored.
+  3. Whether the pause screen still draws the 3D race each frame, or shows a copied picture of it
+     (matters for 2.10.2).
+  4. Whether the same pause code serves Free Race, Story, Time Attack, World Grand Prix, Tag and
+     Survival, and split screen (whose pad opened it).
+- **How to find them [P]:** scripted Metal City race, START at a fixed picture, then D-pad down / up at
+  fixed pictures. Dump the task list before and after START (new task = pause task, its update
+  function), `SR_RAMSAMPLE` on its work area to see the cursor change with each press, draw counts per
+  picture to see what is drawn while paused, and `SR_FUNCLOG`-style tracing of the row action on A.
+  Addresses only go into game-addresses.md (no disassembly in the repo).
+
+#### 2.10.2 Adding the row [P]
+
+Two ways, chosen after the findings above:
+
+- **A. Native row (preferred).** If the rows come from a table (count + text ids + actions), a
+  `patches.txt` hook raises the count by one and inserts our row before the last one, with its own
+  action: `photo_request()` instead of a game action. The game then draws the row, moves the cursor,
+  plays its sounds, and handles every controller and the Android on-screen pad by itself.
+  The label: the game's own text system needs a string per language. If the message files cannot take a
+  new string without editing disc files, we draw the label with the game's own font glyphs (compose
+  "PHOTO MODE" from letters the font already has, per language), or as option B's overlay label.
+- **B. Overlay row (fallback).** The game keeps its rows; our overlay draws a matching "Photo Mode" row
+  above "Exit Game" (positions from the anchored pause draws of the same frame), and a hook on the cursor
+  move adds one virtual position before the last row. A on that position calls `photo_request()`; the
+  game's own A is swallowed for that press.
+- **Either way:** the row exists only offline, in a race, when Photo Mode is allowed
+  (`photo_allowed()`); online there is no pause, so nothing changes there. When the option is off, the
+  pause menu is untouched (RAMHASH equal to the unchanged build).
+
+#### 2.10.3 Entering and leaving [P]
+
+1. A on "Photo Mode": the game stays in its own pause state (guest RAM as it is).
+2. `photo_enter()`: `rt_host_pause(1)` parks the game thread at its next frame end, audio fades out.
+3. The replayed frame drops every 2D draw (XF 0x26, exists), so the pause menu and the HUD vanish and the
+   3D race stays frozen. **[I]** If item 3 above shows the pause screen draws a copied picture instead
+   of the 3D race, the renderer keeps the last race frame from before START (one extra `GxFrame`
+   reference in `gx_render.c`, released on resume) and replays that.
+4. Leave with B at the panel's top level or START: `photo_exit()`, `rt_host_pause(0)`; the player is
+   back in the pause menu with the cursor on "Photo Mode", exactly like before entering.
+5. Buttons held at exit are ignored until released (the `close_menu()` gate idea), so the B or START
+   that left Photo Mode does not also close the pause menu.
+
+#### 2.10.4 The panel [P]
+
+- **Drawn with ImGui like the F1 menu.** **[V]** ImGui is drawn in software into one premultiplied RGBA
+  overlay image (`menu_raster.cpp`), and every renderer only composites that image
+  (`render_gl.c` `draw_overlay()`, `render_deko.c` `draw_overlay()`, `render_vk.c`
+  `draw_overlay_and_touch()`). So one panel works on Windows, Linux, Android, iOS, Switch and Switch 2,
+  with controller (`overlay_input()`), mouse and touch (`overlay_pointer()`). Own textured quads would
+  need new drawing code in three renderers; not worth it.
+- **[I]** CPU cost: the overlay is re-rasterised when it changes. With the game thread parked, its CPU
+  core is free, so even the Switch has room. Panel art (icons) can be ImGui textures later.
+- **Look:** a dark, half-transparent card over the bottom-right half (from 50 % width, bottom 55 %
+  height), large type for a TV, a tab strip on top (Camera, Lens, Look, Light, Capture), rows of
+  name + value bar, a hint line at the bottom with the buttons of the current controller. Safe-area
+  margins for TVs; in 4:3 and Fit to screen it sits in the same corner of the visible picture.
+- **Hide / show:** one button (Y on Xbox layout, X on Switch, H on keyboard, an eye icon on touch) hides
+  the panel and the hint line completely; the same button brings it back. Camera controls keep working
+  while hidden. Capture always re-renders without the panel.
+
+#### 2.10.5 Camera controls [P]
+
+Photo input is read on the host (`input_sdl.c`, `input_hid.c`), never through `si.c`. While Photo Mode
+is open the sticks drive the camera, not the menu (today `input_sdl.c` turns the left stick into menu
+directions while the overlay is open: Photo Mode needs its own mode there). Movement uses the
+critically damped springs of 2.2 for easing in and out.
+
+| Action | Controller | Keyboard + mouse |
 |---|---|---|
 | Move (flat, camera-relative) | Left stick | W A S D |
-| Look | Right stick | Hold right mouse |
-| Down / up | Left / right trigger (analogue) | Q / E |
-| Roll / zoom | Hold L or R + right stick | Z / C, mouse wheel |
-| Precision / fast | Click left stick | Shift / Ctrl |
+| Look | Right stick | Mouse (while the right button is held) |
+| Down / up | Left / right trigger, analogue (ZL / ZR) | Q / E (also Ctrl / Space) |
+| Speed (slow / normal / fast) | Click left stick cycles it (shown in the hint line) | Hold Shift = fast, Alt = slow |
+| Roll | Panel row, or D-pad left/right on the Camera tab | Z / C |
+| Zoom (FOV) | Panel row | Mouse wheel |
 | Reset camera | Click right stick | R |
-| Take photo | X (Switch Y) | Space or F12 |
-| Hide panel | Y (Switch X) | H |
-| Panel tab / row / value | L / R, D-pad | Tab, arrows, Enter, mouse |
-| Leave | B at top level, Start | Esc |
+| Take photo | X (Switch Y) | Space / F12 / left click while the panel is hidden |
+| Hide / show panel | Y (Switch X) | H |
+| Panel: tab | Left / right shoulder (L / R) | Tab / Shift+Tab, or click |
+| Panel: row / value | D-pad up/down, left/right | Arrows, or mouse |
+| Leave | B at the top level, START | Esc |
 
-Touch (Android, Switch handheld): one-finger drag looks, two fingers move and zoom, buttons for photo,
-hide and leave. **[P]** Entry: F1 > Picture > Photo mode (exists) and a shortcut (Select/Minus + click
-right stick; F8 on keyboard, F9 is taken by Mark a problem).
+**[P]** The layout is tried by the user in Phase 1 before it is frozen.
+
+Touch (Android, Switch handheld): one finger drags to look, a left-side virtual stick moves, two-finger
+pinch zooms, two-finger vertical drag goes down / up; on-screen buttons for photo, hide and leave. Panel
+rows are tapped like the F1 menu.
 
 ### 2.11 Restoring the game exactly on exit
 - **[V]** Today's exit path: clear `g_photo`, `g_ip_next = 0`, `g_hist_valid = 0`, `rt_host_pause(0)`.
@@ -222,6 +315,10 @@ is drawn by the panel only.
 | GPU memory for 4x / tiles | **[I]** large targets on phones and Switch | Per-platform caps; tiles instead of one huge target |
 | Stale input on exit | **[I]** a held button leaks into the race | Gate buttons until released (as `close_menu()` does) |
 | Audio artefacts during hold | **[I]** unknown mixer behaviour | Phase 0 check; fade out/in |
+| Pause menu row unknown | **[V]** the pause task, rows and labels are not mapped yet | Phase 0 finds them; overlay row (2.10.2 B) if the rows are not data-driven |
+| Row label in every language | **[I]** labels likely come from the game's message files per language | Game font glyphs per language, or our overlay label; never edit disc files |
+| Pause differs per mode / split screen | **[I]** Story, Time Attack, Tag, Survival, 2-4 players | Phase 0 checks each; the row only shows where tested, otherwise hidden |
+| Button that leaves Photo Mode also closes the pause menu | **[I]** same B / START press | Ignore held buttons until released (2.10.3) |
 | Texture streaming while held | **[I]** HD texture packs decode on a worker; replay may show a texture finishing late | Harmless; captures wait one picture after the last upload |
 
 ## 6. Roadmap (each phase ends with a test)
@@ -231,35 +328,51 @@ player 1 (`SR_POKEAT=...,5470:81A0D7FC:01,5600:81A0D7FC:01,5900:81A0D7FC:01`), `
 `SR_MINIMIZED=1`, `SR_RAMHASH=8130` compared with `SR_RAMHASH_REF` against the same run without photo
 mode. Keep a few small cropped pictures; delete run folders.
 
-**Phase 0: measurements, no feature code.** Hole size at three offsets on three tracks (empty-sky pixel
-count in `SR_PHOTO_TEST` captures); does the game draw the 3D world while its own pause menu is open
-(draw count per picture with a scripted Start press); audio during a hold; cost of `execute()` replay on
-OLED (handheld and docked, clocks stated) and S23. *Test:* numbers written into this file.
+**Phase 0: find the pause menu, measure (no feature code).** The four "not found yet" items of
+2.10.1 (pause task, cursor and rows, label text and languages, what is drawn while paused, which modes
+share it), written into game-addresses.md. Also: hole size at three offsets on three tracks (empty-sky
+pixels in `SR_PHOTO_TEST` captures), audio during a hold, `execute()` replay cost on OLED (handheld and
+docked, clocks stated) and S23. *Test:* every address confirmed by two scripted runs (RAM samples and
+draw counts agree); numbers written into this file.
 
-**Phase 1: shared core and the free camera (PC).** `runtime/src/photo_mode.c/.h` (state, rules
-`photo_allowed()`, input mapping, springs, leash), `PcPhoto` moved there, `u_photo` matrix in gx.vert,
-roll and FOV, compact panel, hide panel, shortcut, `SR_PHOTO_SCRIPT=<file>` (timed photo inputs).
-*Test:* RAMHASH equal for all 8,130 steps with a 10 s photo session mid-race; two runs of the same
-script give identical PNG hashes; the same script at 60 and 144 Hz ends at the same camera (logged).
+**Phase 1: first playable version (PC): pause-menu entry, panel, camera.** This is what the user plays
+first.
+- "Photo Mode" row above "Exit Game" (2.10.2, way A or B), `photo_request()` / `photo_enter()` /
+  `photo_exit()` (2.10.3), returning to the pause menu on leave.
+- `runtime/src/photo_mode.c/.h`: state, `photo_allowed()`, springs, leash, host input mode (sticks drive
+  the camera, D-pad drives the panel), keyboard + mouse.
+- `u_photo` matrix in gx.vert (move, look, down/up; roll and FOV as panel rows), sky follows.
+- ImGui panel bottom-right, tabs (Camera filled in; Lens = the existing focus/blur/exposure; others
+  greyed "coming"), hide/show button, "Take photo" saving a clean PNG to `photos/`.
+- The F1 Picture "Photo mode" button stays as a second way in (for testing).
+- Test hook `SR_PHOTO_SCRIPT=<file>` (timed pause-menu presses and photo inputs).
+- *Tests:* (a) option on, no pause: RAMHASH equal to the unchanged build, all 8,130 steps;
+  (b) pause, move to the Photo Mode row, 10 s of camera moves, leave, unpause: RAMHASH equal to the same
+  run that pauses and moves the cursor the same way without entering Photo Mode; (c) captures show no
+  pause menu and no HUD; (d) two runs of one script give identical PNG hashes; (e) the same script at 60
+  and 144 Hz ends at the same camera (logged); (f) the user plays it and judges the panel and controls.
 
 **Phase 2: lens and look (PC).** Thin-lens DOF with autofocus, EV exposure, grade, vignette, grain, own
-filters, `PhotoLook` overlay. *Test:* capture set (focus rider / near / far, f/2 vs f/16) checked by eye
-once, then PNG hashes as regression; settings.ini byte-equal before and after; photo picture GPU time logged.
+filters, `PhotoLook` overlay; Lens and Look tabs filled. *Test:* capture set (focus rider / near / far,
+f/2 vs f/16) checked by eye once, then PNG hashes as regression; settings.ini byte-equal before and
+after; photo picture GPU time logged.
 
 **Phase 3: capture quality (PC).** Offscreen 2x / 4x, tiling above the texture limit, screen-space effects
-after stitching, worker-thread PNG, `photos/` folder, PNG text chunk (stage, character, settings).
-*Test:* 4x tiled vs 2x single render, max pixel difference at tile seams logged; no photo-loop picture
-over 50 ms while writing; RAMHASH equal.
+after stitching, worker-thread PNG, PNG text chunk (stage, character, settings). *Test:* 4x tiled vs 2x
+single render, max pixel difference at tile seams logged; no photo-loop picture over 50 ms while
+writing; RAMHASH equal.
 
-**Phase 4: depth probe, Step one frame, polish.** Depth-buffer limits, Step one frame (offline),
-toasts, player guide (plain steps, pictures). *Test:* scripted flight into a wall stops before it on three
-tracks; Step one frame advances exactly one step (`g_game_frames_done` +1, RAMHASH of that step equals the
-reference run's same step); user playtest (accepted only on the user's word).
+**Phase 4: Switch, Android, Switch 2.** `u_photo` and the replay loop in `render_deko.c` and
+`render_vk.c`, two-pass DOF, HID and touch input (2.10.5), save paths (SD card, MediaStore). The pause
+row and the ImGui panel need no renderer work (shared code). *Test:* Eden boot and one capture; OLED
+hardware: enter from the pause menu, photo loop picture time, SD capture, race resumes (mode and clocks
+stated); S23 by touch and by pad, capture shows in the gallery, RAMHASH equal; every dksh
+`per_warp_scratch 0`; Switch 2 build compiles.
 
-**Phase 5: Switch, Android, Switch 2.** `u_photo` and replay loop in `render_deko.c` and `render_vk.c`,
-two-pass DOF, HID/touch input, save paths (SD card, MediaStore). *Test:* Eden boot and one capture; OLED
-hardware photo loop picture time and SD capture, race resumes (mode and clocks stated); S23 capture shows
-in the gallery, RAMHASH equal; every dksh `per_warp_scratch 0`; Switch 2 build compiles.
+**Phase 5: depth probe, polish, optional Step one frame.** Depth-buffer limits, toasts, player guide
+(plain steps, pictures); Step one frame only if the user says yes (open question). *Test:* scripted
+flight into a wall stops before it on three tracks; Step one frame advances exactly one step
+(`g_game_frames_done` +1, that step's RAMHASH equals the reference run's same step).
 
 **Phase 6 (research): full scenery and hiding riders.** Guest-assisted redraw (2.9) behind an
 experimental switch; hide riders by tagging racer draws through the racer model hooks already used for
@@ -268,9 +381,11 @@ equal from the first step after leaving; with/without-rider captures on one trac
 
 **Not planned:** poses, expressions, rewinding, photo mode online, stickers or frames from any other game.
 
-## 7. Open questions for the user
+## 7. Questions for the user
 
-1. Shortcut: Select/Minus + right-stick click (and F8), or only from F1?
-2. Allow photos while the game's own pause menu is open (it is filtered out), or live race moments only?
+1. **Answered (2026-12-14):** Photo Mode opens from a "Photo Mode" row in the game's own race pause
+   menu, right above "Exit Game" (2.10). No separate shortcut; the F1 button stays for testing.
+2. **Answered (2026-12-14):** yes, it starts from the game's pause: choosing the row hides the pause menu
+   and the race stays frozen; leaving returns to the pause menu.
 3. Frames and stamps: wanted? Who draws them (art policy: no AI images)?
 4. Step one frame: include it (it moves the race by 1/60 s each press)?
