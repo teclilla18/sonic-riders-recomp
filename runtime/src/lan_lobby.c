@@ -35,14 +35,17 @@ typedef struct {
     int rtt_us[16], rtt_n, rtt_i, median, jitter;
 } LobbyPeer;
 static struct sockaddr_in host;
+static int room_limit;
 int lan_room_limit(void) {
-    static int n = -1;
-    if (n < 0) {
+    if (!room_limit) {
         const char* e = getenv("SR_ROOM_SEATS");
-        n = e ? atoi(e) : LAN_ROOM_DEFAULT;
-        if (n < 2 || n > LAN_MAX_PLAYERS) n = LAN_ROOM_DEFAULT;
+        int n = e ? atoi(e) : LAN_ROOM_DEFAULT;
+        room_limit = n >= 2 && n <= LAN_MAX_PLAYERS ? n : LAN_ROOM_DEFAULT;
     }
-    return n;
+    return room_limit;
+}
+void lan_set_room_limit(int n) {
+    if (v.state == LAN_IDLE && n >= 2 && n <= LAN_MAX_PLAYERS) room_limit = n;
 }
 static LobbyPeer peers[LAN_MAX_PLAYERS];  /* guests are at 1..players-1 on host, host stats at 0 on guest */
 static Sock game_socket=BAD;

@@ -1907,7 +1907,7 @@ static void online_connection_option() {
 
 void tab_online() {
     heading("Online");
-    ImGui::TextWrapped("Race with 2 to 4 players, at home or over the internet. Each device needs its own copy of the game.");
+    ImGui::TextWrapped("Race with 2 to 8 players, at home or over the internet. Each device needs its own copy of the game.");
     ImGui::Spacing();
     if (g_chat_room.load() && ImGui::Button("Room chat")) overlay_chat_open();
     if (getenv("SR_NET")) {
@@ -2102,7 +2102,7 @@ static void internet_lobby(const LanLobby* v,bool focus_start) {
     for (int i=0;i<v->players;i++) ImGui::Text("Player %d: %s",i+1,v->names[i]);
     if (v->state==LAN_HOSTING) {
         if (!v->inet_ready) ImGui::TextWrapped("Getting your invite code...");
-        else if (v->players<LAN_MAX_PLAYERS) {
+        else if (v->players<lan_room_limit()) {
             show_code("Your invite code:",v->my_code);
             if (v->note[0]) ImGui::TextWrapped("%s",v->note);
             if (v->pending) {
@@ -2329,7 +2329,7 @@ void lobby_window() {
     ImGui::SetNextWindowPos(ImVec2(OVERLAY_W/2,OVERLAY_H/2),ImGuiCond_Always,ImVec2(.5f,.5f));
     ImGui::SetNextWindowSize(ImVec2(960,600),ImGuiCond_Always);
     ImGui::Begin("Riders Rebuilt Online",nullptr,ImGuiWindowFlags_NoResize|ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoCollapse|ImGuiWindowFlags_NoSavedSettings);
-    ImGui::TextWrapped("Race with 2 to 4 players online or on your home network. The host starts the race.");
+    ImGui::TextWrapped("Race with 2 to 8 players online or on your home network. The host starts the race.");
     ImGui::Separator();
     ImGui::BeginDisabled(v->state!=LAN_IDLE);
 #ifdef __SWITCH2__
@@ -2374,8 +2374,12 @@ void lobby_window() {
 #endif
     ImGui::EndDisabled();
     if (v->state == LAN_IDLE) {
-        /* a room rule in plain sight: the host's choice applies to everyone in the room */
-        if (check("CPU racers", &g_settings.online_cpus, "On: computer racers fill the empty places, so every race has 8 racers. Off: only the players race. If you host, this applies to the whole room.")) settings_apply();
+        int seats = lan_room_limit();
+        ImGui::SetNextItemWidth(260);
+        if (ImGui::SliderInt("Room size when hosting", &seats, 2, LAN_MAX_PLAYERS, "%d players",
+                             ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoInput))
+            lan_set_room_limit(seats);
+        if (check("CPU racers", &g_settings.online_cpus, "Fill empty places with computer racers. With five or more players, empty places are always filled.")) settings_apply();
         if (check("100-ring capsules", &g_settings.online_ring_capsules, "On: the gold capsules that give 100 rings are on the course. Off: they are removed (the air capsules stay). If you host, this applies to the whole room.")) settings_apply();
     }
     if (v->state == LAN_IDLE && ImGui::TreeNode("Gameplay settings")) {
