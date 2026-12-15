@@ -291,6 +291,11 @@ decl uint32_t lv_reward_site(uint32_t site, uint32_t racer, uint32_t value);
 # In large rooms take the native empty-slot join path without injecting A
 # into the pad used for character and gear confirmation.
 decl int netplay_extra_seats(void);
+# The borrowed first view draws its camera target at full detail. The
+# viewport index itself must stay in range of the game's four view tables.
+decl int seats_camera_owns(unsigned view, unsigned racer);
+8180EFB0 after { if (netplay_extra_seats()) c->cr[2] = seats_camera_owns(c->r[22], c->r[23]); }
+8180F490 after { if (netplay_extra_seats()) c->cr[2] = seats_camera_owns(c->r[22], c->r[23]); }
 decl unsigned seats_entry_count(uint32_t work);
 decl int seats_entry_ready(uint32_t work);
 decl void seats_card_begin(Cpu* c, uint32_t obj);

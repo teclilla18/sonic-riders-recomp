@@ -1319,12 +1319,15 @@ uint32_t online_hud_begin(uint32_t base, int group) {
     }
     for (int i = 0; i < 4; i++) {
         if (task != hud_tasks[group][i]) continue;
-        gx_solo_hud_tag(i + 1);
-        hud_racer = racer_for_port(i);
+        /* A device borrowing view zero also borrows its HUD task. Tag the
+         * result with the actual port so the solo pass keeps those draws. */
+        int port = i == 0 && big_room() && g_net && g_me >= SI_PORTS ? g_me : i;
+        gx_solo_hud_tag(port + 1);
+        hud_racer = racer_for_port(port);
         if (!hud_racer) hud_racer = base;
         if (group == HUD_PERSONAL && (g_frame == 5299 || g_frame == 11999) && getenv("SR_HUDTRACE"))
             rt_log("[hudvalue] frame=%u seat=%d racer=%08X kmh=%.1f rings=%u level=%u rank=%u lapByte=%u air=%u",
-                   g_frame, i + 1, hud_racer, 216.0 * ldf32(hud_racer + 0xAAC), ld32(hud_racer + 0xB98),
+                   g_frame, port + 1, hud_racer, 216.0 * ldf32(hud_racer + 0xAAC), ld32(hud_racer + 0xB98),
                    ld8(hud_racer + 0x102E) + 1, ld8(hud_racer + 0x102C) + 1, ld8(hud_racer + 0x102A),
                    ld32(hud_racer + 0x984));
         return hud_racer;
@@ -1339,10 +1342,10 @@ void online_hud_init_record(uint32_t work) {
 }
 
 void online_result_begin(unsigned index) {
-    if (index >= 4 || !netplay_solo_count(ld32(GAME_HUMAN_COUNT))) return;
+    if (index >= (big_room() ? MAXP : SI_PORTS) || !netplay_solo_count(ld32(GAME_HUMAN_COUNT))) return;
     uint32_t racer = GAME_PLAYERS + index * GAME_PLAYER_SIZE;
     uint32_t pad = ld32(racer);
-    if (pad < GAME_PAD_BASE || pad >= GAME_PAD_BASE + 4 * GAME_PAD_SIZE) return;
+    if (pad < GAME_PAD_BASE || pad >= GAME_PAD_BASE + (big_room() ? g_ports : SI_PORTS) * GAME_PAD_SIZE) return;
     hud_racer = racer;
     gx_solo_hud_tag(1 + (pad - GAME_PAD_BASE) / GAME_PAD_SIZE);
 }
@@ -1353,7 +1356,7 @@ uint32_t online_trail_quad(uint32_t quad, uint32_t racer, unsigned views) {
     static unsigned logged;  /* the view count the game passes, once per value (3-player races: 3 or 4?) */
     if (g_online_rules && views < 8 && !(logged & (1u << views))) { logged |= 1u << views; rt_log("[gx] speed trail: %u views", views); }
     if (!netplay_solo_count(views)) return quad;  /* 3 or 4: a 3-player race passes 3 (OLED 2026-11-28: the trail kept its quarter-screen rectangle) */
-    for (int port = 0; port < 4; port++) {
+    for (int port = 0; port < (big_room() ? g_ports : SI_PORTS); port++) {
         if (ld32(racer) != GAME_PAD_BASE + GAME_PAD_SIZE * (unsigned)port) continue;
         hud_racer = racer;
         gx_solo_hud_tag(port + 1);
@@ -1369,7 +1372,10 @@ static void racer_tag(uint32_t racer, unsigned flags) {
     if (racer < GAME_PLAYERS || racer >= GAME_PLAYERS + 8 * GAME_PLAYER_SIZE) return;
     uint32_t pad = ld32(racer);
     hud_racer = racer;
-    gx_solo_hud_tag(flags | (pad >= GAME_PAD_BASE && pad < GAME_PAD_BASE + 4 * GAME_PAD_SIZE ? 1 + (pad - GAME_PAD_BASE) / GAME_PAD_SIZE : 8));
+    unsigned ports = big_room() ? g_ports : SI_PORTS;
+    /* Low four bits are one-based ports. Reserve 15 for non-player draws. */
+    gx_solo_hud_tag(flags | (pad >= GAME_PAD_BASE && pad < GAME_PAD_BASE + ports * GAME_PAD_SIZE
+                             ? 1 + (pad - GAME_PAD_BASE) / GAME_PAD_SIZE : 15));
 }
 /* the scene renderer places these icons from the racer's split view: gx_render.c moves this machine's own ones
  * with its view (GX_HUD_SEAT_QUARTER) */
@@ -1433,6 +1439,7 @@ int netplay_view_player(void) {
     if (forced == -2) forced = getenv("SR_VIEW") ? atoi(getenv("SR_VIEW")) - 1 : -1;
     if (forced >= 0) return forced;
     if (!g_net) return -1;
+    if (big_room() && g_me >= SI_PORTS) return 0;  /* seats_camera_frame targets our racer here */
     /* the game lays the split views out by racer, and racers by controller only while every seat is still there: after
      * a player left, the next race gave the S23 (seat 3) racer 2 of a 2-view split, and asking for view 3 showed both
      * views (2026-11-29). So: the view of the racer this machine's controller drives. */
@@ -1441,7 +1448,6 @@ int netplay_view_player(void) {
         unsigned i = (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE;
         if (i < 4) return (int)i;
     }
-    /* seats 5-8 have no view of their own in the game yet (docs/notes/eight-players.md 6.3): player 1's view */
     return g_me < SI_PORTS ? g_me : 0;
 }
 int netplay_seat(void) { return g_net ? g_me : netplay_view_player(); }

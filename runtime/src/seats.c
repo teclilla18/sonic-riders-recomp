@@ -231,6 +231,15 @@ void seats_frame(void) {
     }
 }
 
+int seats_camera_owns(unsigned view, unsigned racer) {
+    int netplay_seat(void);
+    if (view == 0 && netplay_seat() >= GAME_SI_PORTS) {
+        unsigned target = ld8(CAM_WORK + CAM_TARGET);
+        if (target < GAME_RACERS) return racer == target;
+    }
+    return view == racer;
+}
+
 /* The picture of a seat without a view of its own (seats 5-8): this device points viewport 1's camera, the game's
  * own chase camera, at its player's racer (camera work +0x249 = racer index; the game sets it to 0 when a race
  * is set up). Device-local presentation: the other machines keep player 1's camera there, so rooms with such
