@@ -19,6 +19,7 @@
 #include "recomp_table.h"
 #include "runtime.h"
 #include "settings.h"
+#include "running_shoes.h"
 
 unsigned long long gx_frames_presented(void);
 
@@ -26,15 +27,27 @@ unsigned long long gx_frames_presented(void);
 #define GEAR_FLAG_TABLE 0x819D38B0u   /* u8 per gear: its flag index (status byte), Player Entry ownership */
 #define GEAR_SELECTOR 0x819D55F8u     /* shop grid: (u16 flag, s16 character) */
 
-static int g_shoes = -1;  /* gear id of the shoes record, -1 = not added */
-static int g_clone = -1;  /* the skate gear it was cloned from */
-static int g_flag = -1;   /* its model / flag index */
+/* One gear per Running Shoes row (running_shoes.c), in table order after the game's own gears. */
+static int g_rs_gear[RS_MAX] = {-1, -1};  /* its gear id, -1 = not added */
+static int g_rs_flag[RS_MAX] = {-1, -1};  /* its model / flag index (the save's gear status byte) */
+static int g_clone = -1;  /* the skate gear every Running Shoes gear is cloned from */
 
-static int g_shadow_shoes = -1, g_shadow_flag = -1;
-
-int shoes_gear_id(void) { return g_shoes; }
+int shoes_gear_id(void) { return g_rs_gear[0]; }
 int shoes_gear_clone(void) { return g_clone; }
-int shoes_gear_flag(void) { return g_flag; }
+int shoes_gear_flag(void) { return g_rs_flag[0]; }
+
+/* the Running Shoes row of a gear id, -1 = another gear */
+int rs_row_of_gear(uint32_t gear) {
+    for (int row = 0; row < rs_count(); ++row)
+        if (g_rs_gear[row] >= 0 && (int8_t)gear == g_rs_gear[row]) return row;
+    return -1;
+}
+
+/* the row of a racer (guest address) on its own character's Running Shoes, -1 = not */
+int rs_racer_row(uint32_t racer) {
+    int row = rs_row_of_gear(ld8(racer + GAME_RACER_GEAR));
+    return row >= 0 && ld8(racer + GAME_RACER_CHARACTER) == rs_row(row)->character ? row : -1;
+}
 
 static const RecompMove* find_move(uint32_t from) {
     for (unsigned i = 0; i < g_data_move_count; i++)
@@ -50,13 +63,16 @@ static const SideTable k_side[] = {
 
 void rel_moves_linked(void) {
     const RecompMove* m = find_move(GAME_GEAR_TABLE);
-    if (!m) { rt_log("[shoes] the gear table is not moved: Sonic's Shoes not added"); return; }
+    if (!m) { rt_log("[shoes] the gear table is not moved: Running Shoes not added"); return; }
+    /* the Running Shoes switch (off: no Running Shoes gear exists, the gear tables stay as the disc has them) */
+    if (!rs_enabled()) return;
+    const uint32_t rows = (uint32_t)rs_count();
     uint32_t n = m->size / GEAR_REC;
-    if ((n + 2) * GEAR_REC > m->cap) { rt_log("[shoes] no room in the moved gear table"); return; }
+    if ((n + rows) * GEAR_REC > m->cap) { rt_log("[shoes] no room in the moved gear table"); return; }
     for (size_t i = 0; i < sizeof k_side / sizeof k_side[0]; i++) {
         const RecompMove* s = find_move(k_side[i].from);
-        if (!s || s->size < n * k_side[i].stride || s->cap < (n + 2) * k_side[i].stride) {
-            rt_log("[shoes] side table %08X not moved: Sonic's Shoes not added", k_side[i].from);
+        if (!s || s->size < n * k_side[i].stride || s->cap < (n + rows) * k_side[i].stride) {
+            rt_log("[shoes] side table %08X not moved: Running Shoes not added", k_side[i].from);
             return;
         }
     }
@@ -67,17 +83,17 @@ void rel_moves_linked(void) {
         if (src < 0 && ld8(r + 0x04) == 1 && (ld32(r + 0x00) & 1u)) src = (int)g;
         if (ld8(r + 0x05) > top) top = ld8(r + 0x05);
     }
-    if (src < 0) { rt_log("[shoes] no skate gear for Sonic in the table: Sonic's Shoes not added"); return; }
+    if (src < 0) { rt_log("[shoes] no skate gear for Sonic in the table: Running Shoes not added"); return; }
     const RecompMove* sel = find_move(GEAR_SELECTOR);
-    if (!sel || sel->size + 8 > sel->cap || top + 2 >= 88) {
+    if (!sel || sel->size + 4 * rows > sel->cap || top + (int)rows >= 88) {
         rt_log("[shoes] selector or save status has insufficient capacity");
         return;
     }
-    for (unsigned i = 0; i < 2; ++i) {
+    for (unsigned i = 0; i < rows; ++i) {
         uint32_t id = n + i, flag = (uint32_t)top + 1 + i;
         uint32_t dst = table + id * GEAR_REC;
         memcpy(mem_phys(dst), mem_phys(table + (uint32_t)src * GEAR_REC), GEAR_REC);
-        st32(dst, i ? 1u << GAME_CHAR_SHADOW : 1u);
+        st32(dst, 1u << rs_row((int)i)->character);  /* only its own character may pick it */
         st8(dst + 5, (uint8_t)flag);
         st16(dst + 6, 0);
         st8(dst + 0xC8 + 0x81, 0);
@@ -86,18 +102,29 @@ void rel_moves_linked(void) {
         st16(sel->to + sel->size + 4 * i, (uint16_t)flag);
         st16(sel->to + sel->size + 4 * i + 2, 0xFFFFu);
     }
-    g_shoes = (int)n;
     g_clone = src;
-    g_flag = top + 1;
-    g_shadow_shoes = g_shoes + 1;
-    g_shadow_flag = g_flag + 1;
-    rt_log("[shoes] Shadow's Shoes added as gear %d (flag %d)", g_shadow_shoes, g_shadow_flag);
-    rt_log("[shoes] Sonic's Shoes added as gear %d (cloned from skate gear %d, flag %d)", g_shoes, g_clone, g_flag);
+    for (unsigned i = 0; i < rows; ++i) {
+        g_rs_gear[i] = (int)(n + i);
+        g_rs_flag[i] = top + 1 + (int)i;
+        rt_log("[shoes] %s added as gear %d (cloned from skate gear %d, flag %d)", rs_row((int)i)->gear_name, g_rs_gear[i],
+               g_clone, g_rs_flag[i]);
+    }
 }
 
-uint32_t shadow_shoes_gear_record(void) {
-    if (g_shadow_shoes < 0) return 0;
-    return find_move(GAME_GEAR_TABLE)->to + (uint32_t)g_shadow_shoes * GEAR_REC;
+/* the gear record of a row (guest address), 0 = not added */
+static uint32_t rs_gear_record(int row) {
+    if (row < 0 || row >= rs_count() || g_rs_gear[row] < 0) return 0;
+    return find_move(GAME_GEAR_TABLE)->to + (uint32_t)g_rs_gear[row] * GEAR_REC;
+}
+
+/* mods_data.c: [gear.<name>] of a Running Shoes gear ("Shadow's Shoes"), 0 = no such gear */
+uint32_t rs_gear_record_named(const char* name) {
+    for (int row = 0; row < rs_count(); ++row) {
+        const char *a = rs_row(row)->gear_name, *b = name;
+        while (*a && *b && (*a | 32) == (*b | 32)) a++, b++;
+        if (!*a && !*b) return rs_gear_record(row);
+    }
+    return 0;
 }
 
 /* once a presented frame after the REL is linked: the shoes are owned from the start (in memory) */
@@ -107,33 +134,36 @@ int shadow_skate_model(void);  /* game_mods.c */
 void shoes_gear_frame(void) {
     g_frames++;
     shoes_attack_trace();
-    if (g_shoes < 0) return;
+    if (g_rs_gear[0] < 0) return;
     /* Online too since NET_COMPAT 21: both Shoes are ordinary game state, the same on every machine. Everything
      * that changes game memory for them follows only game memory and the session's fixed settings, never a local
      * file or a local option (the skate model: shadow_skate_model; Sonic's pace: rr_run.c). */
-    uint32_t allowed = 1u << GAME_CHAR_SHADOW;
-    st32(shadow_shoes_gear_record(), allowed);
-    uint32_t shadow_status = GAME_GEAR_STATUS + (uint32_t)g_shadow_flag;
-    if (!(ld8(shadow_status) & 1)) st8(shadow_status, ld8(shadow_status) | 1);
-    uint32_t a = GAME_GEAR_STATUS + (uint32_t)g_flag;
-    if (!(ld8(a) & 1)) st8(a, (uint8_t)(ld8(a) | 1));
+    for (int row = 0; row < rs_count(); ++row) {
+        if (g_rs_gear[row] < 0) continue;
+        /* only its own character may pick it, and it is owned from the start */
+        st32(rs_gear_record(row), 1u << rs_row(row)->character);
+        uint32_t status = GAME_GEAR_STATUS + (uint32_t)g_rs_flag[row];
+        if (!(ld8(status) & 1)) st8(status, (uint8_t)(ld8(status) | 1));
+    }
 }
 
 /* a gear id for a game list that holds only the game's own gears (#59): the Shoes read the entry of the skate gear
  * they were cloned from */
 uint32_t shoes_side_gear(uint32_t gear) {
-    if (g_shoes >= 0 && ((int32_t)gear == g_shoes || (int32_t)gear == g_shadow_shoes)) return (uint32_t)g_clone;
+    if (rs_row_of_gear(gear) >= 0 && (int32_t)gear == (int8_t)gear) return (uint32_t)g_clone;
     return gear;
 }
 
-/* is this racer (guest address) on Sonic's Shoes? */
+/* is this racer (guest address) on Running Shoes that run on foot (Sonic's) / that skate on air jets (Shadow's)? The
+ * style-specific animation and gameplay code asks these; rs_racer_row() asks for any Running Shoes. */
 int shoes_racer_on(uint32_t racer) {
-    return g_shoes >= 0 && (int8_t)ld8(racer + GAME_RACER_GEAR) == g_shoes;
+    int row = rs_racer_row(racer);
+    return row >= 0 && rs_row(row)->style == RS_STYLE_RUN;
 }
 
 int shadow_shoes_racer(uint32_t racer) {
-    return g_shadow_shoes >= 0 && ld8(racer + GAME_RACER_GEAR) == g_shadow_shoes &&
-           ld8(racer + GAME_RACER_CHARACTER) == GAME_CHAR_SHADOW;
+    int row = rs_racer_row(racer);
+    return row >= 0 && rs_row(row)->style == RS_STYLE_AIR;
 }
 
 enum {
@@ -165,9 +195,7 @@ static int32_t shoes_start_phase(void) {
 int shoes_countdown_active(void) { return shoes_start_phase() == 2; }
 int shoes_race_started(void) { return shoes_start_phase() >= 3; }
 
-static int shoes_local_racer(uint32_t racer) {
-    return shoes_racer_on(racer) || shadow_shoes_racer(racer);
-}
+static int shoes_local_racer(uint32_t racer) { return rs_racer_row(racer) >= 0; }
 
 /* Read the added Power bit only at obstacle checks. The racer's stored class stays Speed. */
 uint32_t shoes_obstacle_types(uint32_t racer, uint32_t types, uint32_t site) {
@@ -266,7 +294,7 @@ int motion_event_table_valid(uint32_t motion) {
  * by rr-anim). The skate model files break the CPU-skinned body when rr-anim poses it [PC, 2026-12-04]. */
 void shoes_path(Cpu* cpu) {
     uint32_t name = cpu->r[3];
-    if (g_shoes < 0 || (name & 0xC0000000u) != 0x80000000u) return;
+    if (g_rs_gear[0] < 0 || (name & 0xC0000000u) != 0x80000000u) return;
     char s[32];
     int n = 0;
     while (n < 31 && (s[n] = (char)ld8(name + (uint32_t)n)) != 0) n++;
@@ -276,7 +304,11 @@ void shoes_path(Cpu* cpu) {
     if ((len != 4 && !(len == 5 && (s[b + 4] == 'M' || s[b + 4] == 'm'))) || (s[b] != 'P' && s[b] != 'p')) return;
     if (s[b + 2] < '0' || s[b + 2] > '9' || s[b + 3] < '0' || s[b + 3] > '9') return;
     int flag = (s[b + 2] - '0') * 10 + (s[b + 3] - '0');
-    if (flag == g_shadow_flag && (s[b + 1] == 'D' || s[b + 1] == 'd')) {
+    int row = -1;
+    for (int i = 0; i < rs_count(); ++i)
+        if (g_rs_flag[i] == flag) row = i;
+    if (row < 0) return;
+    if (rs_row(row)->style == RS_STYLE_AIR) {  /* the skate model, worn with the shoe model drawn on (rr_anim.c) */
         shadow_skates_prepare(cpu);
         st8(name + (uint32_t)b + 2, shadow_skate_model() ? '7' : '0');
         st8(name + (uint32_t)b + 3, '0');
@@ -286,7 +318,7 @@ void shoes_path(Cpu* cpu) {
         if (len == 5) st8(name + (uint32_t)b + 4, 0);
         return;
     }
-    if (flag != g_flag) return;
+    /* RS_STYLE_RUN */
     char was[8];
     memcpy(was, s + b, (size_t)len);
     was[len] = 0;
@@ -358,9 +390,7 @@ static void put_rgba8(uint32_t addr, const uint8_t* px, int w, int h) {
         }
 }
 
-static const char k_name[] = "Sonic's Shoes";
-/* the game's own descriptions break their lines themselves (the box wraps mid-word); four lines fit the box */
-static const char k_desc[] = "Sonic doesn't need\nExtreme Gear to prove\nhe's the fastest thing\nalive. Sonic only.";
+/* each card's name and description come from the Running Shoes table (running_shoes.c) */
 
 /* The Player Entry menu font (subfont 1, USA rev 0): a 1024 x 32 C4 strip of glyph slots, charWidth (14) pixels wide
  * and 16 tall, 73 per row, ordered by width. The cells of the letters we use, read from the strip; its own strings
@@ -501,9 +531,28 @@ static int disc_picture(Cpu* c, const char* path, const GearIconView* view, uint
     return gear_icon_render(PRE_DST, out, view, NULL, 0, picture, PIC_W, PIC_H);
 }
 
+/* The card pixels come from each player's own files (a mod's shoe model, the shipped GLBs), and only the GPU reads
+ * them: the online and SR_RAMHASH checksums count those bytes as zero. */
+static void shoes_ignore_pixels(void) {
+    void ram_hash_ignore(uint32_t lo, uint32_t hi);
+    ram_hash_ignore(SHADOW_PIC, SHADOW_PIC + PIC_W * PIC_H * 4);
+    ram_hash_ignore(SHADOW_LABEL, SHADOW_LABEL + LABEL_W * LABEL_H * 4);
+    ram_hash_ignore(NATIVE_PIC, NATIVE_PIC + PIC_W * PIC_H * 4);
+    ram_hash_ignore(NATIVE_LABEL, NATIVE_LABEL + LABEL_W * LABEL_H * 4);
+}
 static void sheet_preload(Cpu* c) {
     static int tried;
-    if (g_sheet_ok || tried++) return;
+    int netplay_in_session(void);
+    const int online = netplay_in_session();
+    static int online_tried;
+    if (g_sheet_ok || tried || (online && online_tried++)) return;
+    /* Online (2026-12-11: the cards showed no picture in an online room): the pictures come only from the shipped
+     * GLB files. The disc fallback runs the game's decompressor, which only machines without those files would run,
+     * so their game memory would differ. The pixels themselves are left out of the online checksum
+     * (shoes_ignore_pixels). Offline the fallback is tried later as before. */
+    if (!online) tried = 1;
+    static int ignored;
+    if (!ignored++) shoes_ignore_pixels();
     /* the pair of shoes from his model, posed like the built-in skate pictures (Cannonball, Darkness): seen from the
      * side and a little above, toes down-left and heels up-right on a diagonal, the second shoe behind and up-right,
      * large enough to spill over the frame, with dark line art */
@@ -519,35 +568,21 @@ static void sheet_preload(Cpu* c) {
     GearIconView air_view = view;
     air_view.fill = 0.63f;
     air_view.oy = 0.08f;
-    if (!gear_icon_render_shoe_glb("shadow-air-shoes.glb", &air_view, g_shadow_pic, PIC_W, PIC_H))
-        disc_picture(c, "PD00", &view, g_shadow_pic);
-    // An enabled gear-only pack can supply the menu image model. The race
-    // still uses the normal racer model and the icon falls back to it below.
-    int mods_count(void);
-    int mods_enabled(int);
-    const char* mods_base_dir(void);
-    const char* mods_folder(int);
-    for (int i = mods_count(); i-- > 0;) {
-        if (!mods_enabled(i)) continue;
-        char path[512];
-        int len = snprintf(path, sizeof path, "%s/%s/gear/Sonic's Shoes.glb",
-                           mods_base_dir(), mods_folder(i));
-        if (len < 0 || (size_t)len >= sizeof path) continue;
-        if (!gear_icon_render_shoe_glb(path, &view, g_pic, PIC_W, PIC_H)) continue;
+    static int shadow_ok;
+    char path[512];
+    const char* glb = rs_path(rs_row_of_character(GAME_CHAR_SHADOW), "shoes.glb", path, sizeof path);
+    if (!shadow_ok && glb && gear_icon_render_shoe_glb(glb, &air_view, g_shadow_pic, PIC_W, PIC_H)) shadow_ok = 1;
+    if (!shadow_ok && !online) shadow_ok = disc_picture(c, "PD00", &view, g_shadow_pic);
+    // The card model: an enabled mod's running-shoes/Sonic/shoes.glb, else the shipped one (running_shoes.c). The
+    // race still uses the normal racer model; without a file the picture is made from the racer model below.
+    glb = rs_path(rs_row_of_character(0), "shoes.glb", path, sizeof path);
+    if (glb && gear_icon_render_shoe_glb(glb, &view, g_pic, PIC_W, PIC_H)) {
         g_sheet_ok = 1;
         g_art_dirty = 1;
-        rt_log("[shoes] Player Entry picture from the shoe GLB in %s", mods_folder(i));
+        rt_log("[shoes] Player Entry picture from %s", glb);
         return;
     }
-    // The shipped card model, next to the game like the other own files: it does not depend on the mods list
-    // (a player who turned every mod off got the plain picture made from the racer model, 2026-12-11).
-    if (gear_icon_render_shoe_glb("sonic-shoes-card.glb", &view, g_pic, PIC_W, PIC_H)) {
-        g_sheet_ok = 1;
-        g_art_dirty = 1;
-        rt_log("[shoes] Player Entry picture from sonic-shoes-card.glb");
-        return;
-    }
-    if (disc_picture(c, "PS00", &view, g_pic)) {
+    if (!online && disc_picture(c, "PS00", &view, g_pic)) {
         g_sheet_ok = 1;
         g_art_dirty = 1;
     }
@@ -669,13 +704,116 @@ static void build_name4(uint32_t sp_game, uint32_t te_game) {
     rt_log("[shoes] Player Entry: name built in the game's gear-name lettering (%d columns, shown %d)", w, n);
 }
 
+/* The confirmed card has a free area under the character name. Reuse its native
+ * sprite, GameCube button cell and subfont. Browsing keeps the original Y Information. */
+#define RS_PROMPT 0x81AF0000u
+enum { PROMPT_W = 168, PROMPT_H = 40 };
+static int prompt_sprite = -1;
+int netplay_in_session(void);
+void si_camera_pad(int ch, GcPad* p);
+
+/* Online (2026-12-14, user: "make sure it works online. Everything"): the footwear switch is the same on every
+ * machine. X is read from the step's latched pad (si_camera_pad: the synced input), the choice lives in this
+ * session only (everyone starts on the Riders shoes; the saved choice is the offline one) and the prompt does not
+ * depend on local files, so every machine changes the card the same way. Only the drawing of the Soap Shoes needs
+ * the local model (rr_anim.c soap_model); a machine without it shows the Riders shoes. */
+static unsigned g_net_appearance[RS_MAX];
+static int g_net_appearance_session;
+static unsigned* appearance_bits(int row) {
+    if (!netplay_in_session()) { g_net_appearance_session = 0; return &g_settings.running_appearance[row]; }
+    if (!g_net_appearance_session) { memset(g_net_appearance, 0, sizeof g_net_appearance); g_net_appearance_session = 1; }
+    return &g_net_appearance[row];
+}
+static int appearance_available(int row) {
+    return row >= 0 && row == rs_row_of_character(0) && (netplay_in_session() || gear_soap_shoes());
+}
+
+int rs_soap_selected(uint32_t racer, int seat) {
+    int row = rs_racer_row(racer);
+    if (seat < 0) {
+        uint32_t pad = ld32(racer);
+        if (pad < GAME_PAD_BASE || (pad - GAME_PAD_BASE) % GAME_PAD_SIZE) return 0;
+        seat = (int)((pad - GAME_PAD_BASE) / GAME_PAD_SIZE);
+    }
+    if (seat >= 4 || row < 0 || row >= RS_MAX || !appearance_available(row)) return 0;
+    return (*appearance_bits(row) >> (2*seat)) & 2u;
+}
+
+static void appearance_input(int row, unsigned seat) {
+    static uint16_t previous[4];
+    static unsigned long long last[4];
+    extern unsigned long long g_game_frames_done;
+    GcPad pad;
+    si_camera_pad((int)seat, &pad);
+    unsigned pressed = g_game_frames_done - last[seat] > 3 ? 0 : pad.buttons & ~previous[seat];
+    previous[seat] = pad.buttons;
+    last[seat] = g_game_frames_done;
+    if (!(pressed & 0x400)) return;
+    unsigned* bits = appearance_bits(row);
+    unsigned shift = 2*seat, value = *bits;
+    /* Keep the footwear bit in each saved pair. Ignore the retired body bit. */
+    unsigned choice = ((value >> shift) & 2u) ^ 2u;
+    *bits = (value & ~(3u << shift)) | (choice << shift);
+    if (!netplay_in_session()) settings_save();
+    rt_log("[appearance] seat %u gear %d selection %u", seat+1, row, choice);
+}
+
+static int card_cell(uint8_t* out, uint32_t te, unsigned index, int x, int y, int w, int h, int dx, int dy) {
+    uint32_t e = te + index*64, stride = ld16(e+12);
+    uint32_t image = (ld32(e+28)&0xffffffu)*32, palette = ld32(e+48);
+    if (ld32(e+36) != 9 || stride != 256 || ld16(e+14) < y+h ||
+        image > GUEST_RAM_SIZE - 256*512 || (palette & PPC_PHYS_MASK) > GUEST_RAM_SIZE-512) return 0;
+    for (int j=0; j<h; ++j) for (int i=0; i<w; ++i) {
+        unsigned u=x+i, v=y+j;
+        unsigned cell=ld8(0x80000000u+image+((v/4)*(stride/8)+u/8)*32+(v%4)*8+u%8);
+        unsigned c=ld16(palette+2*cell);
+        uint8_t* d=out+4*((dy+j)*PROMPT_W+dx+i);
+        if (c & 0x8000) {
+            d[0]=((c>>10)&31)*255/31; d[1]=((c>>5)&31)*255/31; d[2]=(c&31)*255/31; d[3]=255;
+        } else {
+            d[0]=((c>>8)&15)*17; d[1]=((c>>4)&15)*17; d[2]=(c&15)*17; d[3]=((c>>12)&7)*255/7;
+        }
+    }
+    return 1;
+}
+
+static int prompt_art(uint32_t te) {
+    static uint8_t px[PROMPT_W*PROMPT_H*4];
+    memset(px,0,sizeof px);
+    uint8_t label[LABEL_W*LABEL_H*4]={0};
+    int w=label_render(label, "Shoes");
+    if (w <= 0 || w > 140) return 0;
+    /* Right-align against the preview edge of the native 162-pixel name cell. */
+    const int x = 160 - w - 20;
+    if (!card_cell(px,te,2,0,0,162,16,0,0) ||
+        !card_cell(px,te,4,2,109,18,18,x,18)) return 0;
+    /* Entry has the grey GC Y key and a blue PlayStation cross. Mirror the
+     * grey key for X, reflecting its upper fork to finish the lower strokes. */
+    for (int j=0; j<18; ++j) {
+        uint8_t* row = px+4*((18+j)*PROMPT_W+x);
+        uint8_t key[18*4];
+        memcpy(key,row,sizeof key);
+        for (int i=0; i<18; ++i)
+            memcpy(row+4*i,key+4*(17-i),4);
+    }
+    for (int j=10; j<=13; ++j) {
+        uint8_t* lower = px+4*((18+j)*PROMPT_W+x);
+        const uint8_t* upper = px+4*((18+18-j)*PROMPT_W+x);
+        memcpy(lower+4*4,upper+4*4,10*4);
+    }
+    for (int k=0;k<16;++k)
+        memcpy(px+4*((19+k)*PROMPT_W+x+20),label+4*k*LABEL_W,w*4);
+    put_rgba8(RS_PROMPT,px,PROMPT_W,PROMPT_H);
+    return 1;
+}
+
 static void native_install(Cpu* c, uint32_t obj) {
     sheet_preload(c);
     uint32_t gd = ld32(obj + 0x40), td = ld32(obj + 0x44);
     if ((gd >> 24 != 0x80 && gd >> 24 != 0x81) || (td >> 24 != 0x80 && td >> 24 != 0x81)) return;
     if (gd != g_inst_gd || td != g_inst_td || ld32(gd + 0xC) != NATIVE_SPRITES || ld32(td + 4) != NATIVE_TEXLIST) {
         uint32_t nt = ld32(td), te = ld32(td + 4), sp = ld32(gd + 0xC), ns = ld32(sp);
-        if (nt + 5 > NATIVE_TEXLIST_CAP || ns + 4 > NATIVE_SPRITES_CAP || te == NATIVE_TEXLIST || sp == NATIVE_SPRITES) {
+        if (nt + 6 > NATIVE_TEXLIST_CAP || ns + 5 > NATIVE_SPRITES_CAP || te == NATIVE_TEXLIST || sp == NATIVE_SPRITES) {
             if (gd != g_inst_gd) rt_log("[shoes] Player Entry data not extended (%u textures, %u sprites)", nt, ns);
             g_inst_gd = gd;
             g_inst_td = td;
@@ -742,7 +880,23 @@ static void native_install(Cpu* c, uint32_t obj) {
             memcpy(&uh, &nh, 4);
             st32(r + 0x14, nt + 4); st32(r + 0x20, uw); st32(r + 0x24, uh);
         }
-        st32(NATIVE_SPRITES, ns + 4);
+        prompt_sprite = -1;
+        if (nt >= 5 && ns > 114 && prompt_art(te)) {  /* online too: the same on every machine (no local files) */
+            uint32_t t = ld32(td), e = NATIVE_TEXLIST + t*64;
+            memcpy(mem_phys(e),mem_phys(NATIVE_TEXLIST+nt*64),64);
+            st32(e+8,0x2800u+t);
+            st16(e+12,PROMPT_W); st16(e+14,PROMPT_H);
+            Cpu g = *c;
+            g.r[3]=e+16; g.r[4]=RS_PROMPT; g.r[5]=PROMPT_W; g.r[6]=PROMPT_H;
+            g.r[7]=6; g.r[8]=g.r[9]=g.r[10]=0;
+            f_80031E2C(&g);
+            st32(e+48,RS_PROMPT-32);
+            st32(td,t+1);
+            memcpy(mem_phys(r+80),mem_phys(r),20);
+            st32(r+80,t);
+            prompt_sprite=(int)ns+4;
+        }
+        st32(NATIVE_SPRITES, ns + 4 + (prompt_sprite >= 0));
         st32(gd + 0xC, NATIVE_SPRITES);
         g_inst_gd = gd;
         g_inst_td = td;
@@ -753,8 +907,8 @@ static void native_install(Cpu* c, uint32_t obj) {
     uint32_t fh = ld32(SUBFONT1), fp = ld32(SUBFONT1 + 4);
     if ((fh >> 24 == 0x80 || fh >> 24 == 0x81) && fp != NATIVE_FONTPTR) {
         uint32_t n = ld32(fh + 8);
-        if (n + 2 <= NATIVE_FONTPTR_CAP && build_text(NATIVE_TEXT, k_desc) &&
-            build_text(SHADOW_TEXT, "Shadow's Air Shoes.\nAir jets power\nhis skating stride.")) {
+        if (n + 2 <= NATIVE_FONTPTR_CAP && build_text(NATIVE_TEXT, rs_row(0)->description) &&
+            build_text(SHADOW_TEXT, rs_row(1)->description)) {
             for (uint32_t i = 0; i < n; i++) st32(NATIVE_FONTPTR + 4 * i, ld32(fp + 4 * i));
             st32(NATIVE_FONTPTR + 4 * n, NATIVE_TEXT);
             st32(NATIVE_FONTPTR + 4 * (n + 1), SHADOW_TEXT);
@@ -780,7 +934,7 @@ static void native_art(void) {
         else memset(px, 0, sizeof px);
         put_rgba8(NATIVE_PIC, px, PIC_W, PIC_H);
         memset(px, 0, LABEL_W * LABEL_H * 4);
-        int tw = label_render(px, k_name);
+        int tw = label_render(px, rs_row(0)->gear_name);
         put_rgba8(NATIVE_LABEL, px, LABEL_W, LABEL_H);
         if (g_name_sprite >= 0 && tw > 0 && !g_name4) {  /* the label sprite covers the text, as the game's own labels do */
             float fw = (float)tw / LABEL_W, fh2 = 15.0f / LABEL_H;
@@ -790,7 +944,7 @@ static void native_art(void) {
         }
         put_rgba8(SHADOW_PIC, g_shadow_pic, PIC_W, PIC_H);
         memset(px, 0, LABEL_W * LABEL_H * 4);
-        tw = label_render(px, "Shadow's Shoes");
+        tw = label_render(px, rs_row(1)->gear_name);
         const int width = tw > NAME_MAX_W ? NAME_MAX_W : tw;
         if (width > 0 && tw > width) {
             for (int y = 0; y < LABEL_H; ++y) {
@@ -808,31 +962,40 @@ static void native_art(void) {
     }
 }
 
-static int shoes_gear_value(uint32_t gear) { return g_shoes >= 0 && ((int8_t)gear == g_shoes || (int8_t)gear == g_shadow_shoes); }
+/* the card slot of a Running Shoes gear (its row; slots exist for RS_MAX rows), -1 = another gear */
+static int card_slot(uint32_t gear) { int row = rs_row_of_gear(gear); return row < RS_MAX ? row : -1; }
+static int shoes_gear_value(uint32_t gear) { return card_slot(gear) >= 0; }
 
 /* patches.txt, Player Entry card (browse path 81940898, before the slot stores): picture and name label */
 
 void shoes_card_browse(Cpu* c, uint32_t obj, uint32_t gear, uint32_t* pic, uint32_t* name) {
-    if (!shoes_gear_value(gear) || netplay_in_session()) return;
+    if (!shoes_gear_value(gear)) return;
     native_install(c, obj);
-    if (g_pic_sprite >= 0) *pic = (uint32_t)g_pic_sprite + ((int8_t)gear == g_shadow_shoes ? 2 : 0);
-    if (g_name_sprite >= 0) *name = (uint32_t)g_name_sprite + ((int8_t)gear == g_shadow_shoes ? 2 : 0);
+    if (g_pic_sprite >= 0) *pic = (uint32_t)g_pic_sprite + 2u * (uint32_t)card_slot(gear);
+    if (g_name_sprite >= 0) *name = (uint32_t)g_name_sprite + 2u * (uint32_t)card_slot(gear);
 }
 /* the confirmed card (81940274): the name label */
 static unsigned long long g_confirm_frame[4];
 /* rr_anim.c: this Player Entry player has the shoes confirmed (their confirmed card was drawn just now) */
+extern unsigned long long g_game_frames_done;  /* game frames, not pictures: the same on every machine online */
 int shoes_menu_confirmed(unsigned player) {
-    return player < 4 && g_confirm_frame[player] && gx_frames_presented() - g_confirm_frame[player] <= 3;
+    return player < 4 && g_confirm_frame[player] && g_game_frames_done - g_confirm_frame[player] <= 3;
 }
 void shoes_card_confirmed(Cpu* c, uint32_t obj, uint32_t gear, uint32_t* name) {
-    if (!shoes_gear_value(gear) || netplay_in_session()) return;
-    if (ld8(obj + 0x37) < 4) g_confirm_frame[ld8(obj + 0x37)] = gx_frames_presented();
+    if (!shoes_gear_value(gear)) return;
+    unsigned seat = ld8(obj + 0x37);
+    if (seat < 4) g_confirm_frame[seat] = g_game_frames_done;
     native_install(c, obj);
-    if (g_name_sprite >= 0) *name = (uint32_t)g_name_sprite + ((int8_t)gear == g_shadow_shoes ? 2 : 0);
+    int row = card_slot(gear);
+    if (seat < 4 && appearance_available(row)) {
+        appearance_input(row, seat);
+        if (prompt_sprite >= 0 && ld16(obj+0x88) == 72) st16(obj+0x88, (uint16_t)prompt_sprite);
+    }
+    if (g_name_sprite >= 0) *name = (uint32_t)g_name_sprite + 2u * (uint32_t)card_slot(gear);
 }
 /* the Information box (81940418): the description's text id */
 void shoes_card_text(uint32_t gear, uint32_t* text) {
-    if (shoes_gear_value(gear) && g_text_id >= 0 && ld32(SUBFONT1 + 4) == NATIVE_FONTPTR) *text = (uint32_t)g_text_id + ((int8_t)gear == g_shadow_shoes);
+    if (shoes_gear_value(gear) && g_text_id >= 0 && ld32(SUBFONT1 + 4) == NATIVE_FONTPTR) *text = (uint32_t)g_text_id + (uint32_t)card_slot(gear);
 }
 
 /* patches.txt 81897094: boost attacks by the Shoes take the native pass-through branch (user, 2026-12-05: like Super

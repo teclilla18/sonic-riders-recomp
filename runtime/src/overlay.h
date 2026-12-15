@@ -14,6 +14,14 @@ extern "C" {
 
 #define OVERLAY_W 1280
 #define OVERLAY_H 720
+/* Keep input and layout in logical coordinates. */
+#ifdef _WIN32
+#define OVERLAY_DENSITY 2
+#else
+#define OVERLAY_DENSITY 1
+#endif
+#define OVERLAY_PIX_W (OVERLAY_W * OVERLAY_DENSITY)
+#define OVERLAY_PIX_H (OVERLAY_H * OVERLAY_DENSITY)
 
 enum { OV_UP = 1, OV_DOWN = 2, OV_LEFT = 4, OV_RIGHT = 8, OV_ACCEPT = 16, OV_BACK = 32, OV_MENU = 64, OV_TAB_L = 128, OV_TAB_R = 256, OV_CHAT_SPACE = 512, OV_CHAT_BACKSPACE = 1024, OV_CHAT_SEND = 2048, OV_CHAT_OPEN = 4096,
        OV_GAME_X = 8192 /* the game's X button as the player has it mapped (the menu's quit shortcut) */ };
@@ -22,7 +30,7 @@ enum { OV_UP = 1, OV_DOWN = 2, OV_LEFT = 4, OV_RIGHT = 8, OV_ACCEPT = 16, OV_BAC
 int overlay_input(unsigned held);
 /* 1 while a menu text box has the keyboard (letter keys are then text, not menu buttons) */
 int overlay_text_typing(void);
-/* the overlay image (OVERLAY_W x OVERLAY_H RGBA, premultiplied alpha) or NULL when there is nothing to
+/* the overlay image (OVERLAY_PIX_W x OVERLAY_PIX_H RGBA, premultiplied alpha) or NULL when there is nothing to
  * show; *version changes whenever the pixels do. box (may be NULL) gets the rectangle x0, y0, x1, y1
  * outside which the image is transparent (all 0: nothing to draw) */
 const uint8_t* overlay_image(unsigned* version, int box[4]);

@@ -156,7 +156,7 @@ void settings_load() {
         if (int* p = setting_ptr(k)) *p = atoi(v.c_str());
         else g_set.other.push_back({k, v});
     }
-    if (g_set.screen == 1 || g_set.screen == 2) g_set.screen = 3;
+    if (g_set.screen == 2) g_set.screen = 3;  /* the removed "16:9 stretched"; 1 = 16:9 stays */
     g_set.hud_stretch = 0;
     g_set.fov = std::clamp(g_set.fov, 80, 130);
     g_set.sharpness = std::clamp(g_set.sharpness, 0, 100);
@@ -176,7 +176,9 @@ void settings_save() {
 
 /* ---------------------------------------------------------------- mods\mods.ini (order, "#" = off) */
 
-struct Mod { std::string folder, title; bool on; };
+/* kind: the same rules as the game's mods_kind (runtime/src/mods.c), by what the folder holds */
+enum { MK_TEXTURES, MK_GEAR, MK_STAGES, MK_MUSIC, MK_OTHER, MK_COUNT };
+struct Mod { std::string folder, title; bool on; int kind; };
 std::vector<Mod> g_mods;
 bool g_mods_dirty;
 
@@ -185,6 +187,57 @@ std::string mod_title(const std::string& folder) {
     for (const std::string& l : split_lines(read_text(ini)))
         if (l.rfind("name=", 0) == 0 && l.size() > 5) return l.substr(5);
     return folder;
+}
+bool ieq_ascii(const std::string& a, const char* b) {
+    size_t n = strlen(b);
+    if (a.size() != n) return false;
+    for (size_t i = 0; i < n; i++)
+        if (tolower((unsigned char)a[i]) != tolower((unsigned char)b[i])) return false;
+    return true;
+}
+int mod_kind(const std::string& folder) {
+    const std::wstring dir = path(L"mods\\") + widen(folder);
+    const std::string ini = read_text(dir + L"\\mod.ini");
+    for (std::string l : split_lines(ini)) {  /* mod.ini "type = ..." wins */
+        while (!l.empty() && (l[0] == ' ' || l[0] == '\t')) l.erase(0, 1);
+        if (l.rfind("type", 0) != 0) continue;
+        size_t eq = l.find('=');
+        if (eq == std::string::npos) continue;
+        std::string v = l.substr(eq + 1);
+        while (!v.empty() && (v[0] == ' ' || v[0] == '\t')) v.erase(0, 1);
+        while (!v.empty() && (v.back() == ' ' || v.back() == '\r' || v.back() == '\t')) v.pop_back();
+        static const char* const kNames[MK_COUNT] = {"textures", "gear", "stages", "music", "other"};
+        for (int k = 0; k < MK_COUNT; k++)
+            if (ieq_ascii(v, kNames[k])) return k;
+        if (ieq_ascii(v, "characters") || ieq_ascii(v, "character")) return MK_GEAR;
+    }
+    int votes[MK_COUNT] = {0};
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW((dir + L"\\files\\*").c_str(), &fd);
+    if (h != INVALID_HANDLE_VALUE) {
+        do {
+            std::string n = narrow(fd.cFileName);
+            if (n.empty() || n[0] == '.') continue;
+            size_t l = n.size();
+            if (l > 4 && ieq_ascii(n.substr(l - 4), ".adx")) votes[MK_MUSIC]++;
+            else if (l > 4 && ieq_ascii(n.substr(l - 4), ".dat")) votes[MK_GEAR]++;
+            else if ((n[0] == 'P' || n[0] == 'p') && l > 1) votes[MK_GEAR]++;
+            else if (n[0] >= '0' && n[0] <= '9') votes[MK_STAGES]++;
+        } while (FindNextFileW(h, &fd));
+        FindClose(h);
+    }
+    if (is_dir(dir + L"\\gear")) votes[MK_GEAR]++;
+    if (is_dir(dir + L"\\music")) votes[MK_MUSIC]++;
+    if (is_dir(dir + L"\\textures")) votes[MK_TEXTURES]++;
+    for (std::string l : split_lines(ini)) {
+        while (!l.empty() && (l[0] == ' ' || l[0] == '\t')) l.erase(0, 1);
+        if (l.size() > 6 && l[0] == '[' && (l[1] == 'g' || l[1] == 'G') && l.compare(2, 4, "ear.") == 0) { votes[MK_GEAR]++; break; }
+    }
+    static const int kTie[] = {MK_STAGES, MK_GEAR, MK_MUSIC, MK_TEXTURES};  /* a tie: the first of these */
+    int best = MK_OTHER, most = 0;
+    for (int k : kTie)
+        if (votes[k] > most) most = votes[best = k];
+    return best;
 }
 void mods_load() {
     g_mods.clear();
@@ -200,7 +253,7 @@ void mods_load() {
         }
         if (l.empty() || !is_dir(path(L"mods\\") + widen(l))) continue;  /* comments, removed mods */
         seen.push_back(l);
-        g_mods.push_back({l, mod_title(l), on});
+        g_mods.push_back({l, mod_title(l), on, mod_kind(l)});
     }
     WIN32_FIND_DATAW fd;  /* folders not listed yet: at the end, on (as the game does) */
     HANDLE h = FindFirstFileW(path(L"mods\\*").c_str(), &fd);
@@ -208,7 +261,7 @@ void mods_load() {
         do {
             if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || fd.cFileName[0] == L'.') continue;
             std::string n = narrow(fd.cFileName);
-            if (std::find(seen.begin(), seen.end(), n) == seen.end()) g_mods.push_back({n, mod_title(n), true});
+            if (std::find(seen.begin(), seen.end(), n) == seen.end()) g_mods.push_back({n, mod_title(n), true, mod_kind(n)});
         } while (FindNextFileW(h, &fd));
         FindClose(h);
     }
@@ -773,10 +826,11 @@ enum Page { P_PLAY, P_ONLINE, P_GRAPHICS, P_GAME, P_MODS, P_MUSIC, P_CONTROLS, P
 const char* kPages[P_COUNT] = {"Play", "Online", "Graphics", "Game", "Mods", "Custom Music", "Controls", "About", "Update"};
 int g_page = P_PLAY;
 
-/* two screen options only (user, 2026-11-14): 4:3 and Fit to screen; the old 16:9 modes (1, 2) read as Fit */
-const char* kScreens[] = {"4:3 (original)", "Fit to screen"};
-int screen_to_idx(int s) { return s == 0 ? 0 : 1; }
-int idx_to_screen(int i) { return i ? 3 : 0; }
+/* screen options: 4:3, 16:9 (back 2026-12-12, user: recording in 16:9 on an ultrawide monitor) and Fit to screen;
+ * the removed "16:9 stretched" (2) reads as Fit */
+const char* kScreens[] = {"4:3 (original)", "16:9", "Fit to screen"};
+int screen_to_idx(int s) { return s == 0 ? 0 : s == 1 ? 1 : 2; }
+int idx_to_screen(int i) { return i == 0 ? 0 : i == 1 ? 1 : 3; }
 /* frame rate presets (runtime/src/settings.c settings_pc_fps_presets): 30 = the game's 30 fps mode, 60 = its own
  * pacing, the others in-between pictures (pc_fps) */
 const char* kFramerates[] = {"30 FPS", "45 FPS", "60 FPS", "120 FPS", "144 FPS", "180 FPS", "240 FPS", "Unlimited"};
@@ -849,7 +903,7 @@ void quick_settings(float w) {
     section("QUICK SETTINGS");
     label("Screen");
     int si = screen_to_idx(g_set.screen);
-    if (selector("screen", &si, kScreens, 2, w)) { g_set.screen = idx_to_screen(si); g_set_dirty = true; }
+    if (selector("screen", &si, kScreens, 3, w)) { g_set.screen = idx_to_screen(si); g_set_dirty = true; }
     label("Window mode");
     if (selector("window", &g_set.fullscreen, kWindow, 2, w)) g_set_dirty = true;
     label("Frame rate");
@@ -1642,9 +1696,10 @@ void page_graphics(float w) {
     float cw = std::min(w, 520.0f);
     section("SCREEN");
     int si = screen_to_idx(g_set.screen);
-    if (selector("screen2", &si, kScreens, 2, cw)) { g_set.screen = idx_to_screen(si); g_set_dirty = true; }
+    if (selector("screen2", &si, kScreens, 3, cw)) { g_set.screen = idx_to_screen(si); g_set_dirty = true; }
     note("Fit to screen uses your window's or monitor's shape (16:9, 16:10, up to 32:9 ultrawide), shows more of "
-         "the track at the sides and moves the race HUD to the edges.");
+         "the track at the sides and moves the race HUD to the edges. 16:9 always keeps a 16:9 picture, for "
+         "example to record a 16:9 video on an ultrawide monitor.");
     ImGui::Spacing();
     section("FIELD OF VIEW");
     ImGui::SetNextItemWidth(cw);
@@ -1668,12 +1723,112 @@ void page_graphics(float w) {
     if (ImGui::Checkbox("Frame counter in the corner", &fps)) { g_set.show_fps = fps; g_set_dirty = true; }
 }
 
+/* a game setting the launcher has no field for (kept in g_set.other, written back as it is) */
+int other_get(const char* key, int def) {
+    for (auto& kv : g_set.other)
+        if (kv.first == key) return atoi(kv.second.c_str());
+    return def;
+}
+void other_set(const char* key, int v) {
+    g_set_dirty = true;
+    for (auto& kv : g_set.other)
+        if (kv.first == key) { kv.second = std::to_string(v); return; }
+    g_set.other.push_back({key, std::to_string(v)});
+}
+/* the characters with a folder in running-shoes\ (the game's table decides who has Running Shoes; this lists the
+ * files found), read once */
+std::string running_shoes_found() {
+    static std::string found;
+    static bool done;
+    if (done) return found;
+    done = true;
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW(path(L"running-shoes\\*").c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return found;
+    do {
+        if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || fd.cFileName[0] == L'.') continue;
+        found += (found.empty() ? "" : ", ") + narrow(fd.cFileName);
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+    return found;
+}
+
+/* a game option kept in settings.ini that the launcher has no field for (g_set.other); def = the game's default
+ * (runtime/src/settings.c g_settings) */
+bool opt_get(const char* key, bool def) {
+    for (auto& kv : g_set.other)
+        if (kv.first == key) return atoi(kv.second.c_str()) != 0;
+    return def;
+}
+void opt_set(const char* key, bool on) {
+    for (auto& kv : g_set.other)
+        if (kv.first == key) { kv.second = on ? "1" : "0"; g_set_dirty = true; return; }
+    g_set.other.push_back({key, on ? "1" : "0"});
+    g_set_dirty = true;
+}
+/* a checkbox for one option, its explanation as the hover tip; invert: the box shows the opposite of the key */
+void opt_box(const char* label, const char* key, bool def, const char* tip, bool invert = false) {
+    bool v = opt_get(key, def) != invert;
+    if (ImGui::Checkbox(label, &v)) opt_set(key, v != invert);
+    ImGui::SetItemTooltip("%s", tip);
+}
+
+/* The game's rules and cheats, in the same groups and order as the in-game F1 menu (Game rules, Cheats). The game
+ * reads them from saves\settings.ini at its next start (user, 2026-12-12: the same choices in both places). */
 void page_game(float w) {
     (void)w;
-    section("UNLOCKS");
+    section("RUNNING SHOES");
+    {
+        bool on = other_get("running_shoes", 1) != 0;
+        if (ImGui::Checkbox("Running Shoes", &on)) other_set("running_shoes", on);
+        std::string found = running_shoes_found();
+        note(("On: every character with Running Shoes can pick them at Player Entry, like a gear. Off: nobody has them. "
+              "Online rooms always have them. Files found for: " + (found.empty() ? std::string("nobody yet") : found) + ".").c_str());
+        bool accel = other_get("shoes_auto_accel2", 1) != 0;
+        if (ImGui::Checkbox("Auto Accelerate", &accel)) other_set("shoes_auto_accel2", accel);
+        note("On: the racer runs at full pace by himself and you only steer; L or R brakes. Off: push the stick up to run.");
+        bool drift = other_get("shoes_plain_drift", 0) == 0;
+        if (ImGui::Checkbox("Sonic's drift animation", &drift)) other_set("shoes_plain_drift", !drift);
+        note("On: Sonic shows his own drift pose while L or R is held. Off: he keeps running through the drift.");
+    }
+    ImGui::Spacing();
+    section("SUPER SONIC AND SUPER SHADOW");
     bool ce = g_set.chaos_emerald_shop != 0;
     if (ImGui::Checkbox("Unlock the Chaos Emerald (Super Sonic, Super Shadow)", &ce)) { g_set.chaos_emerald_shop = ce; g_set_dirty = true; }
     note("Normally earned in the game. When on, it is in the gear list at once (no Shop): pick it for Sonic or Shadow. Nothing else is unlocked.");
+    ImGui::Spacing();
+    section("RULES");
+    opt_box("Riders Rebuilt rules", "ring_cap_999", true,
+            "On: the new rules (a hit takes 100 rings instead of all, dash panels and Speed Shoes add speed, and the "
+            "options below). Off: the original game's rules.");
+    const bool rules = opt_get("ring_cap_999", true);
+    ImGui::BeginDisabled(!rules);
+    opt_box("Hold up to 999 rings", "rings_999", true, "On: a racer holds up to 999 rings. Off: 100 at most.");
+    ImGui::BeginDisabled(!opt_get("rings_999", true));
+    opt_box("Gear levels 4 and 5", "levels_45", true, "Lv. 4 at 140 rings and Lv. 5 at 200 rings. Needs 999 rings.");
+    ImGui::EndDisabled();
+    opt_box("Hold to boost", "boost_hold", true, "Keep B (or X) held after boosting and the boost goes on, taking air.");
+    opt_box("Auto spin", "auto_spin", true, "The spin sections spin the stick for you. Only your own racers.");
+    ImGui::EndDisabled();
+    opt_box("No wrong-way respawn", "ww_no_fall", true,
+            "On: riding the wrong way never sends you back onto the track, with no turn-around sign or warning "
+            "sound. Off: after about 5 seconds you are put back and lose your rings, as in the original. Offline races.");
+    opt_box("Prize rings", "prize_rings", true, "Rings for the Shop after a race by your place. Offline only.");
+    ImGui::Spacing();
+    section("CHAOS EMERALD (SUPER SONIC, SUPER SHADOW)");
+    ImGui::BeginDisabled(!rules);
+    opt_box("Ring Replenish", "ring_replenish", true, "Also gain rings from tricks, rails, smashed objects and air boxes.");
+    opt_box("Limit Break", "super_classic", false, "On: the overpowered version, much faster, for fun. Off: balanced.");
+    opt_box("Flight", "super_flight", false, "Super Sonic and Super Shadow fly off the board, except on rails, in tricks and in spin sections.");
+    ImGui::EndDisabled();
+    if (!rules) note("Most rules need Riders Rebuilt rules.");
+    ImGui::Spacing();
+    section("CHEATS (OFFLINE ONLY)");
+    opt_box("Infinite air", "inf_air", false, "Your air tank stays full. With the Chaos Emerald you never drop below 100 rings.");
+    opt_box("Infinite rings", "inf_rings", false, "Your rings stay at the most you can hold, so you reach the top gear level at once.");
+    opt_box("No ring decrease (Chaos Emerald)", "no_ring_drain", false, "With the Chaos Emerald, boosting, hits, falls and the steady drain cost nothing.");
+    opt_box("Keep gear level", "keep_level", false, "A gear level you reached stays for the rest of the race, even after you lose rings.");
+    note("Cheats are never used in online races. Point at an option to read what it does.");
     ImGui::Spacing();
     section("SAVES");
     note("Your memory card and settings live in the saves folder here. Back it up before trying mods.");
@@ -1882,30 +2037,58 @@ void texpack_ui(bool switch_installer) {
     s_seen = tps;
 }
 
-void page_mods(float w) {
-    section("TEXTURE PACKS");
-    texpack_ui(false);
-    ImGui::Spacing();
-    section("INSTALLED MODS");
-    if (g_mods.empty()) note("No mods installed. Put each mod in its own folder inside mods\\ (docs\\MODDING.md).");
-    float cw = std::min(w, 620.0f);
+/* the mods of one kind: on/off and order (up / down move past the next mod of the same kind; mods.ini keeps one list).
+ * Returns how many were shown. */
+int mod_list(int kind, float cw) {
+    int shown = 0;
     for (int i = 0; i < (int)g_mods.size(); i++) {
+        if (g_mods[i].kind != kind) continue;
+        int prev = -1, next = -1;
+        for (int j = i - 1; j >= 0 && prev < 0; j--) if (g_mods[j].kind == kind) prev = j;
+        for (int j = i + 1; j < (int)g_mods.size() && next < 0; j++) if (g_mods[j].kind == kind) next = j;
         ImGui::PushID(i);
         bool on = g_mods[i].on;
         if (ImGui::Checkbox("##on", &on)) { g_mods[i].on = on; g_mods_dirty = true; }
         ImGui::SameLine();
         ImGui::TextUnformatted(g_mods[i].title.c_str());
         ImGui::SameLine(cw - 90);
-        ImGui::BeginDisabled(i == 0);
-        if (ImGui::ArrowButton("up", ImGuiDir_Up)) { std::swap(g_mods[i], g_mods[i - 1]); g_mods_dirty = true; }
+        ImGui::BeginDisabled(prev < 0);
+        if (ImGui::ArrowButton("up", ImGuiDir_Up)) { std::swap(g_mods[i], g_mods[prev]); g_mods_dirty = true; }
         ImGui::EndDisabled();
         ImGui::SameLine();
-        ImGui::BeginDisabled(i == (int)g_mods.size() - 1);
-        if (ImGui::ArrowButton("down", ImGuiDir_Down)) { std::swap(g_mods[i], g_mods[i + 1]); g_mods_dirty = true; }
+        ImGui::BeginDisabled(next < 0);
+        if (ImGui::ArrowButton("down", ImGuiDir_Down)) { std::swap(g_mods[i], g_mods[next]); g_mods_dirty = true; }
         ImGui::EndDisabled();
         ImGui::PopID();
+        shown++;
     }
-    note("Applied top to bottom: when two mods replace the same file, the lower one wins.");
+    return shown;
+}
+
+/* Mods sorted by kind (user, 2026-12-12: one list mixing texture packs, songs and gear was a jumble). The kind comes
+ * from what each mod folder holds (mod_kind); song packs are on the Custom Music page. */
+void page_mods(float w) {
+    float cw = std::min(w, 620.0f);
+    section("TEXTURES");
+    texpack_ui(false);
+    ImGui::Spacing();
+    if (mod_list(MK_TEXTURES, cw) > 1) note("When two packs change the same texture, the lower one wins.");
+    ImGui::Spacing();
+    section("CHARACTERS AND GEAR");
+    if (!mod_list(MK_GEAR, cw)) note("None yet. Character models, Extreme Gear models and gear stats show up here.");
+    ImGui::Spacing();
+    section("STAGES");
+    if (!mod_list(MK_STAGES, cw)) note("None yet. Mods that change the stages show up here.");
+    bool other = false;
+    for (const Mod& m : g_mods) other |= m.kind == MK_OTHER;
+    if (other) {
+        ImGui::Spacing();
+        section("OTHER");
+        mod_list(MK_OTHER, cw);
+    }
+    ImGui::Spacing();
+    note("Song packs are on the Custom Music page. Each mod sits in its own folder inside mods\\ (docs\\MODDING.md); "
+         "changes apply the next time the game starts.");
     if (ImGui::Button("Open the mods folder")) {
         CreateDirectoryW(path(L"mods").c_str(), nullptr);
         open_in_explorer(path(L"mods"));
@@ -3056,7 +3239,33 @@ void page_music(float) {
     float fy = y0 + avail.y - foot_h + 10 * u;
     float fx = x0 + text(semi, 12.5f, x0, fy, ink2, "No songs are included.");
     fx += text(body, 12.5f, fx, fy, ink3, " Add music you own or downloaded yourself.") + 22 * u;
-    text(body, 12.5f, fx, fy, ink3, "Songs live in mods\\<pack>\\music\\<stage or menu>\\, so packs turn on and off like other mods.", x0 + W - fx);
+    /* song packs on / off here (user, 2026-12-12: music has its own page, not the Mods list) */
+    int packs = 0, packs_on = 0;
+    for (const Mod& m : g_mods) if (m.kind == MK_MUSIC) { packs++; packs_on += m.on; }
+    if (packs) {
+        char lbl[64];
+        snprintf(lbl, sizeof lbl, "Song packs (%d of %d on)", packs_on, packs);
+        ImGui::SetCursorScreenPos(ImVec2(fx, fy - 4 * u));
+        if (ImGui::SmallButton(lbl)) ImGui::OpenPopup("song_packs");
+        fx += ImGui::GetItemRectSize().x + 16 * u;
+        if (ImGui::BeginPopup("song_packs")) {
+            ImGui::TextUnformatted("Song packs: off = their songs do not play");
+            ImGui::Separator();
+            for (int i = 0; i < (int)g_mods.size(); i++) {
+                if (g_mods[i].kind != MK_MUSIC) continue;
+                ImGui::PushID(i);
+                bool on = g_mods[i].on;
+                if (ImGui::Checkbox(g_mods[i].title.c_str(), &on)) {
+                    g_mods[i].on = on;
+                    mods_save();
+                    g_mus_loaded = false;  /* the page reads the songs again */
+                }
+                ImGui::PopID();
+            }
+            ImGui::EndPopup();
+        }
+    }
+    text(body, 12.5f, fx, fy, ink3, "Each pack is a folder in mods\\ with songs in music\\<stage or menu>\\.", x0 + W - fx);
     ImGui::SetCursorScreenPos(ImVec2(org.x, org.y + avail.y - 2));
     ImGui::Dummy(ImVec2(1, 1));
 }

@@ -8,6 +8,37 @@ otherwise. **Research only so far: no code changed.** Built on `claude/release-0
 Legend: [confirmed] verified directly; [likely] strong evidence; [uncertain] guess. Addresses are GXEE8P rev 0
 run-time addresses (REL code = dtk offset + 0x818000BC, REL bss base 0x819FF380).
 
+## Status and next steps (handoff, 2026-12-15)
+
+User decisions: the next release is **8 players online only** (no offline / split-screen 8P); the game's own screens
+only, with patched code and **new in-game menu art** (8-slot Player Entry, user's choice: 8 smaller panels, 2 x 4,
+same picture on every device); rooms keep admitting 4 until the 8-seat experience is complete.
+
+**Works on PC (branch `claude/eight-players-b227cf`, main merged 2026-12-15):** controllers 5-8 (seats.c, game's
+own controller update run twice), lockstep for up to 8 seats (direct, LAN lobby, relay; 8-game tests all equal),
+recordings / replays of 5-8 seats, leaving mid-race, CPU racers fill the empty places, the simulation checksum for
+rooms of 5-8, each seat-5-8 device's camera following its own racer (camera work +0x249), relay server maxSeats 8
+(not deployed). Test switches: `SR_SEATS`, `SR_ROOM_SEATS`, `SR_CAMTARGET`, `SR_CAMFOLLOW`; room test
+`tools/test_online_room.py --players 5-8`.
+
+**Left, in order:**
+1. **8-slot Player Entry** (largest): seats 1-8 pick character and gear on the game's own screen. Study: E6a below
+   (work arrays +0x38..+0x47 and ports +0x4B.. are 4 wide; 33 loops stop at 4; racer and pad chosen by port;
+   end stage already loops 8 racers). Plan: bigger work block with 8-wide copies, loops over the room's seats,
+   seat i joins as port i automatically online, 2 x 4 panel layout, new "5P"-"8P" labels in the game's style
+   (find the label archive among `TSGME`, `TSTS`, `MEXPE` with `SR_DUMPTEX`). Human count must stay the number of
+   views (max 4); seats 5-8 marked human via +0xBC (today `seats_frame` does it at race start).
+2. Followed racer drawn as a full model (plan in C4a: `after` hooks on `8180EFB0` / `8180F490` setting cr0.eq).
+3. HUD of seats 5-8 shows their own racer (viewport 1's HUD follows the camera target on that device).
+4. Room size choice for the host (menu.cpp) and `lan_room_limit()` in the invite screen's "full" check (C3b).
+5. NET_COMPAT bump when 5-8 seat rooms open; relay redeploy (user's Oracle server, ask first).
+6. Switch / Android / iOS builds and hardware tests (5-8 rooms run 4 views + 8 racers on every device: check fps).
+7. Release checks as in CLAUDE.md.
+
+**Rules for test runs:** online tests keep player 1 human-driven; close every game by Windows PID and check none
+is left; no texture packs or disc copies in worktrees (junction / hard link the disc; unlink junctions with
+`[IO.Directory]::Delete(path, $false)`, never `rm -rf` through them); delete run folders afterwards.
+
 ## 1. Short answer
 
 - **Inputs are not the wall.** The game already owns **8 controller structs** (`801AF9F0`, bss object 0x180 =

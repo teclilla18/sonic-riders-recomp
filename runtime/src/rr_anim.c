@@ -22,10 +22,12 @@
 
 #include "game_addrs.h"
 #include "gear_icon.h"
+#include "running_shoes.h"
 #include "gx.h"
 #include "gx_render.h"
 #include "runtime.h"
 #include "rr_anim.h"
+#include "settings.h"
 
 enum { RR_RACERS = 8 };
 
@@ -37,6 +39,13 @@ typedef struct {
     uint32_t frame;              /* draw counter when captured */
 } Capture;
 
+/* The Player Entry card's clock: online, game frames (the same on every machine; the card's pose ends up in game
+ * memory, which the online checksum compares); offline, video fields as before. */
+static uint32_t menu_fields(void) {
+    int netplay_in_session(void);
+    uint32_t vi_field_count(void), netplay_game_frame(void);
+    return netplay_in_session() ? netplay_game_frame() : vi_field_count();
+}
 static Capture g_cap[RR_RACERS];
 static uint32_t g_draws;
 static int g_env = -1, g_check, g_dumped;
@@ -495,7 +504,7 @@ static int skate_pose(const RrSkel* sk, int nodes, Pose* p) {
         float rate = 0.5f;
         if (pick >= 0 && pick < SKATE_CLIPS && g_skate_samples[pick] > 1) clip = (unsigned)pick;
         else if (super_shadow_racer(racer) && g_skate_samples[1] > 1) { clip = 1; rate = 1.0f; }
-        pos = fmodf((float)vi_field_count() * rate, (float)(g_skate_samples[clip] - 1));
+        pos = fmodf((float)menu_fields() * rate, (float)(g_skate_samples[clip] - 1));
         w = 0;
     }
 
@@ -587,20 +596,20 @@ static uint8_t* air_bones = air_bone_sets[0];
 
 static int air_set_ready(int set) {
     static int results[2];
-    static const char* const files[2] = {"shadow-shoes.rrskate", "sonic-shoes.rrskate"};
+    static const int characters[2] = {GAME_CHAR_SHADOW, 0};  /* running-shoes/<Shadow|Sonic>/skate.rrskate */
     static const uint32_t signatures[2] = {SKATE_SIGNATURE, 0x1D2D669Au};
     air_clip = air_sets[set];
     air_bones = air_bone_sets[set];
     if (results[set]) return results[set] > 0;
     results[set] = -1;
-    FILE* file = fopen(files[set], "rb");
+    FILE* file = rs_fopen(rs_row_of_character(characters[set]), "skate.rrskate");
     if (!file) return 0;
     uint32_t header[4];
     /* 9 clips: the first sidecars; 12: plus the SA2-style run and directional dash loops; 13: plus the user's modern
      * (Shadow Generations-style) dash as its own clip, all skating loops on one stride phase */
     int ok = fread(header, sizeof header, 1, file) == 1 && (header[0] == 0x314B5352u || header[0] == 0x324B5352u) &&
              header[1] == signatures[set] && header[2] == AIR_BONES &&
-             (set ? header[3] == 12 : (header[3] == 9 || header[3] == 12 || header[3] == AIR_CLIPS)) &&
+             (set ? (header[3] == 12 || header[3] == 14) : (header[3] == 9 || header[3] == 12 || header[3] == AIR_CLIPS)) &&
              fread(air_bones, AIR_BONES, 1, file) == 1;
     for (unsigned i = 0; ok && i < AIR_BONES; ++i)
         ok = air_bones[i] > 2 && air_bones[i] < SKATE_NODES &&
@@ -630,6 +639,11 @@ static int air_set_ready(int set) {
                 ok = isfinite(vertical[j]) && fabsf(vertical[j]) < 0.5f;
         }
     }
+    if (ok && set && header[3] == 14) {
+        /* Both new loops and their neighbors are one complete phase each. */
+        for (int i = 0; i < 14; ++i)
+            if ((i <= 3 || i >= 12) && air_clip[i].frames < 2) ok = 0;
+    }
     ok = ok && fgetc(file) == EOF;
     fclose(file);
     if (!ok) {
@@ -639,7 +653,7 @@ static int air_set_ready(int set) {
             air_clip[i].rotations = air_clip[i].vertical = NULL;
             air_clip[i].frames = 0;
         }
-        rt_log("[shoes] animation sidecar %s rejected", files[set]);
+        rt_log("[shoes] %s skate.rrskate rejected", set ? "Sonic" : "Shadow");
         return 0;
     }
     results[set] = 1;
@@ -664,6 +678,7 @@ typedef struct {
     float base_height;
     float stride, boost_phase, side, run;  /* stride / boost phases 0..1, smoothed stick side and run weight */
     float modern;                          /* smoothed weight of the modern dash (0 slow .. 1 normal and high speed) */
+    int from_ground;
     unsigned prev_state, land_anim;
     uint32_t land_until;
     float from[AIR_BONES][4], previous[AIR_BONES][4];
@@ -768,6 +783,35 @@ enum { AIR_FIST_SHAPE = -1, AIR_FIST_DRAWN = 3 };
 static int air_fist_now;                   /* the pose just built wants closed fists */
 static uint32_t air_fist_object[RR_RACERS]; /* per racer: its model object while fists are wanted, else 0 */
 static uint8_t air_show[RR_MAX_NODES];  /* shape joints air_pose shows although the game hides them this frame */
+int shoes_menu_confirmed(unsigned player);
+/* Snapshot the existing stride once per game step. Both effects consume
+ * this phase, including when the two dash clips are blended. */
+typedef struct {
+    uint32_t step;
+    int ride;
+    float phase, rate;
+} JetStride;
+static JetStride jet_stride[2][RR_RACERS];
+
+static float jet_pulse(float phase, float mark, float width) {
+    float d = fabsf(phase-mark);
+    d = fminf(d, 1-d)/width;
+    return d >= 1 ? 0 : 1-d*d*(3-2*d);
+}
+
+static unsigned jet_flags(int side, uint32_t tick, float power, float puff) {
+    return JET_PROFILE | (unsigned)side | ((unsigned)(255*fminf(1, power)) << 8) |
+           ((unsigned)(255*puff) << 16) | (tick << 24);
+}
+
+static unsigned jet_preview(unsigned seat, unsigned side) {
+    const JetProfile* p = gear_jet_profile();
+    if (!p || seat >= 4 || !shoes_menu_confirmed(seat)) return side;
+    const JetStride* h = &jet_stride[1][seat];
+    if (!h->ride || menu_fields()-h->step > 2) return side;
+    return jet_flags(side, h->step, .31f + .29f*jet_pulse(h->phase,p->toe[side],.22f), 0);
+}
+
 static void air_pose(const RrSkel* sk, Pose* pose) {
     if (sk->n != SKATE_NODES || !air_clips_ready()) return;
     static AirHist history[2][RR_RACERS];
@@ -775,7 +819,7 @@ static void air_pose(const RrSkel* sk, Pose* pose) {
     unsigned mode = sk->menu != 0, seat = (unsigned)sk->index;
     AirHist* h = &history[mode][seat];
     uint32_t obj = g_nodes.node_ea[0];
-    uint32_t step = mode ? vi_field_count() : ld32(STEP_COUNTER);
+    uint32_t step = mode ? menu_fields() : ld32(STEP_COUNTER);
     uint32_t dsteps = step - h->last;
     int reset = obj != h->obj || dsteps > 12;
     if (reset) dsteps = 0;
@@ -804,19 +848,22 @@ static void air_pose(const RrSkel* sk, Pose* pose) {
         h->modern += (modern_target - h->modern) * 0.06f;
     }
     float w_modern = h->modern, w_run = (1.0f - w_modern) * h->run;
-    /* stride rate grows a little, exponentially, with speed (slower when slow), 0.55x .. 1.35x */
-    float rate = fminf(fmaxf(expf(0.55f * (kmh - 160.0f) / 100.0f), 0.80f), 1.35f);
-    /* the run-up after GO keeps a brisk running cadence of its own: at the skating rate for 0-60 km/h (0.55x) the
-     * run clip read as a slow side-to-side wobble (user, 2026-12-09) */
+    /* Shadow's stride used to stay at 0.80x until 119 km/h. Let it build
+     * gently from push-off, then use the steeper cruising curve with the same cap. */
+    float push = 0.86f * expf(0.0006f * kmh);
+    float cruise = 1.04f * expf(0.0055f * (kmh - 160.0f));
+    float rate = fminf(fmaxf(push, cruise), 1.35f);
     rate += (fminf(1.0f + kmh / 300.0f, 1.2f) - rate) * w_run;
     if (mode) rate = 1.0f;
+    float stride_delta;
     {
         float period_dash = (float)(air_clip[AIR_DASH].frames > 1 ? air_clip[AIR_DASH].frames - 1 : 1);
         float period_run = air_clip[AIR_RUN].frames > 1 ? (float)(air_clip[AIR_RUN].frames - 1) : period_dash;
         float period_modern = air_clip[AIR_MODERN].frames > 1 ? (float)(air_clip[AIR_MODERN].frames - 1) : period_dash;
         float period = period_dash + (period_run - period_dash) * w_run + (period_modern - period_dash) * w_modern;
         float fps = air_clip[AIR_DASH].fps > 0 ? air_clip[AIR_DASH].fps : 60.0f;
-        h->stride = fmodf(h->stride + (float)dsteps * rate * fps / 60.0f / period, 1.0f);
+        stride_delta = rate * fps / 60.0f / period;
+        h->stride = fmodf(h->stride + (float)dsteps * stride_delta, 1.0f);
         if (air_clip[AIR_BOOST].frames > 1)
             h->boost_phase = fmodf(h->boost_phase + (float)dsteps * air_clip[AIR_BOOST].fps / 60.0f /
                                    (float)(air_clip[AIR_BOOST].frames - 1), 1.0f);
@@ -828,6 +875,7 @@ static void air_pose(const RrSkel* sk, Pose* pose) {
         if (hold >= 0.0f) h->stride = hold;
     }
     if (reset || cat != h->cat) {
+        h->from_ground = !reset && (h->cat == CAT_IDLE || h->cat == CAT_RIDE);
         h->base_height = pose->t[3][1];
         if (mode && seat < 4 && cat == CAT_RIDE) card_stance[seat] = *pose;
         h->obj = obj;
@@ -846,6 +894,7 @@ static void air_pose(const RrSkel* sk, Pose* pose) {
                cat, ld8(sk->racer + 0x1034u), ld32(sk->racer + 0x764u), h->side, pad >= GAME_PAD_BASE && pad < GAME_PAD_BASE + 4 * GAME_PAD_SIZE ? (int8_t)ld8(pad + 0x18) : 999,
                h->run, h->modern, kmh, rate);
     }
+    jet_stride[mode][seat] = (JetStride){step, cat == CAT_RIDE, h->stride, stride_delta};
     h->last = step;
     if (mode && seat < 4 && cat == CAT_RIDE) *pose = card_stance[seat];
     float elapsed = (float)(step - h->start);
@@ -853,6 +902,27 @@ static void air_pose(const RrSkel* sk, Pose* pose) {
     float fade = fminf(elapsed / (cat == CAT_NATIVE ? 7.0f : 9.0f), 1.0f);
     fade = fade * fade * (3.0f - 2.0f * fade);
 
+    /* Idle and the slow push share a stable body. The game's skate cycle
+     * shifts the pelvis sideways on a different clock from the Shoes stride.
+     * Keep the anchor through the idle/ride crossfade, then ease back to the
+     * normal high-speed pose. Steering and stride still come from the clips. */
+    if (!mode && (cat == CAT_IDLE || cat == CAT_RIDE)) {
+        float anchor = fminf(fmaxf((120.0f - kmh) / 25.0f, 0.0f), 1.0f);
+        anchor = anchor * anchor * (3.0f - 2.0f * anchor);
+        if (!h->from_ground) anchor *= fade;
+        for (int node = 3; anchor > 0.0f && node <= 5; ++node) {
+            int parent = sk->parent[node];
+            Mtx local, inverse;
+            if (parent < 0 || !sk->has_rest[node] || !sk->has_rest[parent] || !rr_m_inv(inverse, sk->rest[parent])) continue;
+            rr_m_mul(local, inverse, sk->rest[node]);
+            for (int a = 0; a < 3; ++a) pose->t[node][a] += (local[a][3] - pose->t[node][a]) * anchor;
+            if (node != 4) {
+                float q[4];
+                rr_q_from_m(q, local);
+                rr_q_slerp(pose->q[node], pose->q[node], q, anchor);
+            }
+        }
+    }
     if (cat == CAT_RIDE) {
         float vertical = air_vertical(AIR_DASH, air_loop_position(AIR_DASH, h->stride));
         if (air_clip[AIR_RUN].frames && air_clip[AIR_RUN].vertical)
@@ -915,11 +985,14 @@ static void air_pose(const RrSkel* sk, Pose* pose) {
             }
             break;
         }
-        case CAT_IDLE:
-            air_sample(a, AIR_IDLE, i, air_loop_position(AIR_IDLE, fmodf(elapsed * air_clip[AIR_IDLE].fps / 60.0f /
-                                                          (float)(air_clip[AIR_IDLE].frames > 1 ? air_clip[AIR_IDLE].frames - 1 : 1), 1.0f)));
-            rr_q_slerp(target, native, a, 0.85f);
+        case CAT_IDLE: {
+            /* Plant the hips and feet. Only the upper body follows the breathing cycle. */
+            unsigned node = air_bones[i];
+            float phase = node == 4 || node >= 60 ? 0.0f :
+                fmodf(elapsed * air_clip[AIR_IDLE].fps / 60.0f / (float)(air_clip[AIR_IDLE].frames > 1 ? air_clip[AIR_IDLE].frames - 1 : 1), 1.0f);
+            air_sample(target, AIR_IDLE, i, air_loop_position(AIR_IDLE, phase));
             break;
+        }
         case CAT_BRAKE:
             air_sample(a, AIR_BRAKE, i, fmodf(elapsed * air_clip[AIR_BRAKE].fps / 60.0f, (float)air_clip[AIR_BRAKE].frames));
             rr_q_slerp(target, native, a, 0.8f);
@@ -946,13 +1019,13 @@ static void air_pose(const RrSkel* sk, Pose* pose) {
  * native skate poses on rails and paths); where that pose is its ordinary ground run, these clips take over:
  * walk -> run -> dash by speed on one stride phase, idle at rest, the boost with left / right, and a torso lean when
  * steering. Render only, per racer. SR_SONICANIM=off keeps the procedural run; SR_SONICANIM_LOG=1 logs player 1. */
-enum { S_IDLE, S_WALK, S_RUN, S_DASH, S_BOOST, S_BOOST_L, S_BOOST_R, S_BRAKE, S_AIRBOOST, S_FALL, S_JUMP, S_LAND };
+enum { S_IDLE, S_WALK, S_RUN, S_DASH, S_BOOST, S_BOOST_L, S_BOOST_R, S_BRAKE, S_AIRBOOST, S_FALL, S_JUMP, S_LAND, S_FAST_WALK, S_JOG, S_COUNT };
 float rr_run_ground_weight(int index);
 typedef struct {
     uint32_t obj, last;
     float stride, idle_phase, side, kmh, boost, idle, gate;
     float rest_low;       /* lowest toe / ankle of the rest pose below the body joint */
-    float clip_off[12];   /* body height per clip that puts its lowest footfall of the cycle on the ground */
+    float clip_off[S_COUNT];   /* body height per clip that puts its lowest footfall of the cycle on the ground */
     int rest_ok;
 } SonicHist;
 
@@ -1003,7 +1076,7 @@ static void sonic_clip_pose(const RrSkel* sk, Pose* pose) {
     if (getenv("SR_SONICWHY")) { static int told = -1; int code = sig_ok ? 1 : 0; if (code != told) { told = code; rt_log("[sonicwhy] sig_ok %d signature %08X nodes %d menu %d index %d", sig_ok, skeleton_signature(&g_nodes), sk->n, sk->menu, sk->index); } }
     if (!sig_ok || !air_set_ready(1) || !air_clip[S_RUN].frames || !air_clip[S_DASH].frames) return;
     SonicHist* h = &hist[sk->index];
-    uint32_t racer = sk->racer, step = card ? vi_field_count() : ld32(STEP_COUNTER), dsteps = step - h->last;
+    uint32_t racer = sk->racer, step = card ? menu_fields() : ld32(STEP_COUNTER), dsteps = step - h->last;
     int reset = obj != h->obj || dsteps > 12;
     if (reset) { dsteps = 0; h->obj = obj; h->rest_ok = 0; }
     h->last = step;
@@ -1030,6 +1103,17 @@ static void sonic_clip_pose(const RrSkel* sk, Pose* pose) {
     w_run = w_run * w_run * (3.0f - 2.0f * w_run);
     w_dash = w_dash * w_dash * (3.0f - 2.0f * w_dash);
     if (!air_clip[S_WALK].frames) w_run = 1.0f;
+    /* Optional extended bank. Sample adjacent loops on the existing common phase,
+     * including their vertical tracks. Keep the original 12-clip crossover unchanged. */
+    int slow = S_WALK, fast = S_RUN;
+    float mix = w_run;
+    if (air_clip[S_FAST_WALK].frames && air_clip[S_JOG].frames && air_clip[S_WALK].frames) {
+        if (k < 24) { fast = S_FAST_WALK; mix = (k - 10) / 14; }
+        else if (k < 44) { slow = S_FAST_WALK; fast = S_JOG; mix = (k - 24) / 20; }
+        else { slow = S_JOG; mix = (k - 44) / 24; }
+        mix = fminf(fmaxf(mix, 0), 1);
+        mix *= mix * (3 - 2 * mix);
+    }
     /* the stride follows the real speed: slow steps walking, quicker running, quickest in the dash */
     /* (user, 2026-12-10: at the clips' own speed he ran in slow motion and the legs ignored the speed). The clip
      * is one stride pair in 1.33 s; his legs turn over about 1.3x a second walking and about 4x at full speed. */
@@ -1050,9 +1134,9 @@ static void sonic_clip_pose(const RrSkel* sk, Pose* pose) {
     for (unsigned i = 0; i < AIR_BONES; i++) {
         float q[4], a[4], lean_from[4], lean_to[4];
         if (air_clip[S_WALK].frames) {
-            air_sample(q, S_WALK, i, air_loop_position(S_WALK, h->stride));
-            air_sample(a, S_RUN, i, air_loop_position(S_RUN, h->stride));
-            rr_q_slerp(q, q, a, w_run);
+            air_sample(q, slow, i, air_loop_position(slow, h->stride));
+            air_sample(a, fast, i, air_loop_position(fast, h->stride));
+            rr_q_slerp(q, q, a, mix);
         } else air_sample(q, S_RUN, i, air_loop_position(S_RUN, h->stride));
         air_sample(a, S_DASH, i, air_loop_position(S_DASH, h->stride));
         rr_q_slerp(q, q, a, w_dash);
@@ -1106,7 +1190,7 @@ static void sonic_clip_pose(const RrSkel* sk, Pose* pose) {
         /* Each clip keeps its own rise and fall (the source's hip height over the stride); it is set once so the
          * lowest footfall of its cycle stands where the rest pose's feet stand. Pinning the lower foot every frame
          * instead made the body jump by a fifth of his height in the dash (Player Entry capture, 2026-12-10). */
-        for (int c = 0; c < 12; c++) {
+        for (int c = 0; c < S_COUNT; c++) {
             h->clip_off[c] = 0.0f;
             if (!air_clip[c].frames) continue;
             float low = 1e9f;
@@ -1122,7 +1206,7 @@ static void sonic_clip_pose(const RrSkel* sk, Pose* pose) {
     {
         float sp = h->stride;
         #define SONIC_Y(c, phase) (h->clip_off[c] + air_vertical(c, air_loop_position(c, phase)))
-        float y = air_clip[S_WALK].frames ? SONIC_Y(S_WALK, sp) + (SONIC_Y(S_RUN, sp) - SONIC_Y(S_WALK, sp)) * w_run
+        float y = air_clip[S_WALK].frames ? SONIC_Y(slow, sp) + (SONIC_Y(fast, sp) - SONIC_Y(slow, sp)) * mix
                                           : SONIC_Y(S_RUN, sp);
         y += (SONIC_Y(S_DASH, sp) - y) * w_dash;
         if (h->idle > 0.001f && air_clip[S_IDLE].frames) y += (SONIC_Y(S_IDLE, h->idle_phase) - y) * h->idle;
@@ -1319,7 +1403,24 @@ static void shadow_start_pose(const RrSkel* sk, Pose* pose) {
 static Mtx air_shoe_skin[2];
 static Mtx air_shoe_bend[2];  /* the shin's placement of the shoe's space, relative to the foot's (the cuff follows it) */
 static int air_shoe_bend_on = -1;
-static int air_shoe_show;
+static int air_shoe_show, soap_show;
+static uint32_t soap_sub;
+
+static int soap_model(uint32_t obj) {
+    if (ld32(obj + 0x38u) != 3) return 0;
+    uint32_t sub = ld32(obj + 0x3Cu);
+    if ((sub & 0xC0000000u) != 0x80000000u || (sub & PPC_PHYS_MASK) > GUEST_RAM_SIZE - 60 ||
+        ld32(sub + 4) != 26 || ld32(sub + 24) != 3) return 0;
+    uint32_t rigid = ld32(sub + 8), skin = ld32(sub + 28);
+    if ((rigid & 0xC0000000u) != 0x80000000u || (rigid & PPC_PHYS_MASK) > GUEST_RAM_SIZE - 26*36 ||
+        (skin & 0xC0000000u) != 0x80000000u || (skin & PPC_PHYS_MASK) > GUEST_RAM_SIZE - 3*36) return 0;
+    static const int pal[] = {30,31,34,35};
+    for (int i = 0; i < 8; ++i) {
+        uint32_t set = rigid + (18+i)*36;
+        if (ld32(set+20) != pal[i%4] || ld32(set+24) != 2+i/4) return 0;
+    }
+    return ld32(skin+2*36+24) == 3;
+}
 static uint32_t air_shoe_racer;  /* the racer air_shoe_show was set for (#58) */
 static uint32_t air_shoe_object;
 static uint32_t air_shoe_mesh_counts, air_shoe_rigid, air_shoe_skinned;
@@ -1362,22 +1463,36 @@ void rr_anim_race_hands(uint32_t obj, uint32_t status) {
     }
 }
 
-void rr_anim_native_feet_begin(uint32_t obj) {
-    /* #58: air_shoe_show can stay set from a Shadow's Shoes draw; the Darkness skates use the same skate model (and
-     * often the same object), so its stock shoes were hidden. Only while that racer is still on Shadow's Shoes. */
-    if (!air_shoe_show || obj != air_shoe_object || !shadow_shoes_racer(air_shoe_racer) || ld32(obj + 0x38u) != 3) return;
+static int compatible_air_feet(uint32_t obj) {
+    if (ld32(obj + 0x38u) != 3) return 0;
     uint32_t sub = ld32(obj + 0x3Cu);
     if ((sub & 0xC0000000u) != 0x80000000u || ld32(sub + 4) != 24 ||
-        ld32(sub + 0x18u) != 4) return;
-    // PD70 shares this material between the lower legs and shoes.
-    // Retain the calf sets (18 and 21), and leave the native skeleton intact.
+        ld32(sub + 0x18u) != 4) return 0;
+    /* PD70 shares this material between the lower legs and shoes. */
     uint32_t rigid = ld32(sub + 8), skinned = ld32(sub + 0x1Cu);
     if ((rigid & 0xC0000000u) != 0x80000000u || (skinned & 0xC0000000u) != 0x80000000u ||
         (rigid & PPC_PHYS_MASK) > GUEST_RAM_SIZE - 24 * 0x24u ||
-        (skinned & PPC_PHYS_MASK) > GUEST_RAM_SIZE - 4 * 0x24u) return;
+        (skinned & PPC_PHYS_MASK) > GUEST_RAM_SIZE - 4 * 0x24u) return 0;
     for (int i = 18; i < 24; ++i)
-        if (ld32(rigid + i * 0x24u + 0x18u) != 4) return;
-    if (ld32(skinned + 3 * 0x24u + 0x18u) != 4) return;
+        if (ld32(rigid + i * 0x24u + 0x18u) != 4) return 0;
+    if (ld32(skinned + 3 * 0x24u + 0x18u) != 4) return 0;
+    return 1;
+}
+
+void rr_anim_native_feet_begin(uint32_t obj) {
+    if (soap_show && air_shoe_show && obj == air_shoe_object && soap_model(obj)) {
+        /* PS00 ends in two passes over ankle/toe pairs and one skinned overlay. */
+        soap_sub = ld32(obj + 0x3Cu);
+        st32(soap_sub + 4, 18);
+        st32(soap_sub + 24, 2);
+        return;
+    }
+    /* #58: air_shoe_show can stay set from a Shadow's Shoes draw; the Darkness skates use the same skate model (and
+     * often the same object), so its stock shoes were hidden. Recheck the racer and fitted profile here. */
+    if (!air_shoe_show || obj != air_shoe_object ||
+        !(shadow_shoes_racer(air_shoe_racer) || (shadow_board_hidden(air_shoe_racer) && gear_jet_profile())) || !compatible_air_feet(obj)) return;
+    uint32_t sub = ld32(obj + 0x3Cu);
+    uint32_t rigid = ld32(sub + 8), skinned = ld32(sub + 0x1Cu);
     air_shoe_mesh_counts = sub;
     air_shoe_rigid = rigid;
     air_shoe_skinned = skinned;
@@ -1418,6 +1533,11 @@ void rr_anim_native_feet_begin(uint32_t obj) {
 }
 
 void rr_anim_native_feet_end(void) {
+    if (soap_sub) {
+        st32(soap_sub + 4, 26);
+        st32(soap_sub + 24, 3);
+        soap_sub = 0;
+    }
     if (race_hands_status) {
         for (int k = 0; k < 16; k++) st32(race_hands_status + 4u * (uint32_t)(34 + k), race_hands_saved[k]);
         race_hands_status = 0;
@@ -1429,10 +1549,17 @@ void rr_anim_native_feet_end(void) {
     st32(air_shoe_mesh_counts + 0x18u, 4);
     air_shoe_mesh_counts = 0;
 }
-static void fit_air_shoes(uint32_t racer, uint32_t obj) {
+static void fit_air_shoes(uint32_t racer, uint32_t obj, int seat) {
     air_shoe_racer = racer;
-    air_shoe_show = shadow_shoes_racer(racer) && g_nodes.n == SKATE_NODES &&
+    soap_show = ld8(racer + GAME_RACER_CHARACTER) == 0 && shoes_racer_on(racer) &&
+                g_nodes.n == SKATE_NODES && skeleton_signature(&g_nodes) == 0x1D2D669Au &&
+                soap_model(obj) && rs_soap_selected(racer, seat);
+    int super = shadow_board_hidden(racer) && !ld32(GAME_MENU_FLAG);
+    air_shoe_show = (shadow_shoes_racer(racer) || super) && g_nodes.n == SKATE_NODES &&
                    skeleton_signature(&g_nodes) == SKATE_SIGNATURE && gear_air_shoes();
+    if (super && air_shoe_show)
+        air_shoe_show = gear_jet_profile() && compatible_air_feet(obj) && shadow_on_skates(racer);
+    air_shoe_show |= soap_show;
     if (!air_shoe_show) return;
     air_shoe_object = obj;
     for (int side = 0; side < 2; ++side) {
@@ -1539,7 +1666,7 @@ static void build_pose(int ri) {
         }
     }
     world(g_mw, &g_nodes, &g_pose, g_base, g_cap[ri].matlist);
-    fit_air_shoes(sk.racer, g_cap[ri].obj);
+    fit_air_shoes(sk.racer, g_cap[ri].obj, -1);
 }
 
 /* The Player Entry preview (f_81941020, after its motion has filled the node matrices at 819413CC, before the
@@ -1644,7 +1771,7 @@ static int entry_matrix(FILE* file, Mtx m) {
 static int entry_load_run(void) {
     if (entry_run.status) return entry_run.status > 0;
     entry_run.status = -1;
-    FILE* mot = fopen("sonic-shoes-preview.rrmot", "rb");
+    FILE* mot = rs_fopen(rs_row_of_character(0), "entry.rrmot");
     if (!mot) return 0;
     uint32_t magic, nodes, hz;
     int valid = entry_word(mot, &magic) && magic == 0x31504D52u &&
@@ -1658,7 +1785,7 @@ static int entry_load_run(void) {
     fclose(mot);
     if (!valid) return 0;
 
-    FILE* profile = fopen("sonic-shoes-preview.rrprofile", "rb");
+    FILE* profile = rs_fopen(rs_row_of_character(0), "entry.rrprofile");
     if (!profile) return 0;
     Mtx camera_inverse;
     valid = entry_word(profile, &magic) && magic == 0x31504652u &&
@@ -1715,6 +1842,8 @@ static int entry_run_matrices(const RrSkel* sk, unsigned player) {
  * instead, with the words the game itself uses for a shown and a hidden shape. */
 int rr_shadow_card_hand(int side);
 static int g_card_hands;
+static uint32_t g_menu_obj;  /* the card whose draw gets our pose (render-only), until its draw ends */
+static int g_menu_slot;
 void rr_anim_menu_hands(uint32_t obj, uint32_t status) {
     if (!g_card_hands) return;
     g_card_hands = 0;
@@ -1735,12 +1864,16 @@ void rr_anim_menu_hands(uint32_t obj, uint32_t status) {
         if (show_word == hide_word) continue;  /* all alike: nothing to tell shown from hidden */
         static int logged[2];
         if (!logged[side]++) rt_log("[card] hand %d: shown word %08X, hidden %08X, joint %d shown", side, show_word, hide_word, want);
+        if (!race_hands_status) {  /* put back when the draw ends (rr_anim_native_feet_end): render-only */
+            for (int k = 0; k < 16; k++) race_hands_saved[k] = ld32(status + 4u * (uint32_t)(34 + k));
+            race_hands_status = status;
+        }
         for (int k = 0; k < 6; k++)
             st32(status + 4u * (uint32_t)(first[side] + k), first[side] + k == want ? show_word : hide_word);
     }
 }
 
-int shoes_menu_confirmed(unsigned player);
+
 void gx_entry_preview(unsigned active);
 /* SR_CLIPLOG=1: player 1's state and animation clips on every change, any character and gear (which clips does a
  * gear play in Player Entry and in tricks?). base = the racer in a race, the card's object in Player Entry. */
@@ -1770,11 +1903,15 @@ static void clip_log(uint32_t base, uint32_t racer, int menu) {
 }
 
 void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
+    air_shoe_show = 0;
     env_init();
     if (player_offset == 0) clip_log(obj, GAME_PLAYERS, 1);
     /* 819411C8 has already multiplied the seat by the card table's 16-byte stride. */
     unsigned player = player_offset / 16u;
-    if (player_offset % 16u || player >= 4 || netplay_in_session()) return;
+    /* Online too. Since v0.14.4 the pose is render-only, like the race: the game's matrices stay as the game made
+     * them, and the card's draw (rr_anim_menu_draw) swaps in ours on the way to the GPU. v0.14.3 wrote them into game
+     * memory, and devices whose maths differ (a Steam Deck against Windows) desynced at Player Entry. */
+    if (player_offset % 16u || player >= 4) return;
     const int confirmed = shoes_menu_confirmed(player);
 
     uint32_t racer = GAME_PLAYERS + player * GAME_PLAYER_SIZE;
@@ -1970,11 +2107,13 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
     } else if (!air_shoes && sk.menu == 2) {
         /* Scale the rendered object around its root after hierarchy evaluation.
          * The native no-inherited-scale flags must not change body proportions. */
+        /* Leave space for the longer stride and the ready banner. */
+        float card_scale = shared_run && air_clip[S_JOG].frames ? .64f : RR_SHOES_ENTRY_SCALE;
         for (int i = 0; i < n; i++)
             for (int r = 0; r < 3; r++) {
-                for (int k = 0; k < 3; k++) g_mw[i][r][k] *= RR_SHOES_ENTRY_SCALE;
+                for (int k = 0; k < 3; k++) g_mw[i][r][k] *= card_scale;
                 float center = g_mw[0][r][3];
-                g_mw[i][r][3] = center + (g_mw[i][r][3] - center) * RR_SHOES_ENTRY_SCALE;
+                g_mw[i][r][3] = center + (g_mw[i][r][3] - center) * card_scale;
             }
         if (shared_run) {
             /* Running Sonic's dash on the confirmed card sat near the top of his box (user, 2026-12-10: "move
@@ -1982,7 +2121,7 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
             static float drop = -1.0f;
             if (drop < 0.0f) { const char* e = getenv("SR_SONICCARD"); drop = e ? (float)atof(e) : SONIC_CARD_DROP; }
             for (int i = 0; i < n; i++)
-                for (int r = 0; r < 3; r++) g_mw[i][r][3] -= base[r][1] * drop;
+                for (int r = 0; r < 3; r++) g_mw[i][r][3] -= base[r][1] * (air_clip[S_JOG].frames ? drop - .24f : drop);
         }
         gx_entry_preview(seat_tag | GX_ENTRY_PREVIEW_PLACED);
     }
@@ -2063,17 +2202,24 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
                     (g_mw[i][row][3] - native_root[row][3]) * scale + native_root[row][1] * 0.12f;
             }
     }
-    if (air_shoes) fit_air_shoes(racer, obj);
+    if (air_shoes || shared_run) fit_air_shoes(racer, obj, (int)player);
     else air_shoe_show = 0;
     memcpy(g_entry_prev[player], g_mw, sizeof(Mtx) * (size_t)n);
     g_entry_prev_n[player] = n;
-    for (int i = 0; i < n; i++)
-        for (int r = 0; r < 3; r++)
-            for (int k = 0; k < 4; k++) {
-                uint32_t u;
-                memcpy(&u, &g_mw[i][r][k], 4);
-                st32(matlist + 0x30u * (uint32_t)i + 4u * (uint32_t)(r * 4 + k), u);
-            }
+    static int write_env = -1;  /* SR_CARD_WRITE=1 (tests): the old way, our matrices written into game memory */
+    if (write_env < 0) write_env = getenv("SR_CARD_WRITE") != NULL;
+    if (write_env && !netplay_in_session()) {
+        for (int i = 0; i < n; i++)
+            for (int r = 0; r < 3; r++)
+                for (int k = 0; k < 4; k++) {
+                    uint32_t u;
+                    memcpy(&u, &g_mw[i][r][k], 4);
+                    st32(matlist + 0x30u * (uint32_t)i + 4u * (uint32_t)(r * 4 + k), u);
+                }
+    } else {
+        g_menu_obj = obj;  /* rr_anim_menu_draw arms the swap for this card's draw (g_gw, g_mw, g_nodes stay set) */
+        g_menu_slot = (int)player;
+    }
     static int logged[4];
     if (!shadow && !logged[player]++) rt_log("[rranim] Player Entry preview of P%u drawn in the running style", player + 1);
 }
@@ -2092,24 +2238,85 @@ static int boost_fx_ended(int ri, int boosting, uint32_t step) {
 
 /* patches.txt: just before the racer's nnDrawObjectExt / Ltd (obj, palette) */
 static void arm_clear(void);
-static void draw_air_assembly(const Mtx view, int boosting) {
-    if (!air_shoe_show) return;
-    for (unsigned part = 0; part < 2; ++part) {
+/* Both supported models use the fitted shoe transform. A custom PD18 or a different rig opts out. */
+static void race_jets(const Mtx view, int ri, uint32_t racer, uint32_t obj) {
+    int super = shadow_board_hidden(racer);
+    if (!air_shoe_show || air_shoe_object != obj || air_shoe_racer != racer) return;
+    if (soap_show) {
+        for (unsigned side = 0; side < 2; ++side) {
+            Mtx transform;
+            m_mul(transform, view, air_shoe_skin[side]);
+            gx_air_shoe(&transform[0][0], SHOE_SOAP | side, &air_shoe_bend[side][0][0]);
+        }
+        return;
+    }
+    const JetProfile* p = gear_jet_profile();
+    unsigned flags = ld32(racer + 0xA28u), state = ld8(racer + 0x1034u);
+    uint32_t step = ld32(STEP_COUNTER);
+    float speed = fabsf((float)ldf32(racer + 0xAACu))*216;
+    if (!isfinite(speed)) speed = 0;
+    int active = shoes_race_started() && ld32(GAME_MENU_FLAG) == 0 && ld32(GAME_RACE_PHASE) != GAME_RACE_FINISHED;
+    int air = state >= 6 && state <= 13, rail = state == 18 || state == 17;
+    int flight = super && active && settings_super_flight() && ld32(racer + 0xB98u) &&
+                 super_flight_uses_clip(state, ld32(racer + 0x764u));
+    int boost = active && (flags & 0x400u) && (state == 5 || air || flight);
+    JetStride h = jet_stride[0][ri];
+    if (super) {
+        /* Native skates use their own sample position, not the retargeted dash clock. */
+        unsigned clip = ld32(racer + 0x760u);
+        unsigned count = clip < SKATE_CLIPS ? g_skate_samples[clip] : 0;
+        h.ride = count > 1 && state == 5 && !flight && !boost &&
+                 (clip == 1 || clip == 2 || clip == 3 || clip == 5) && !(flags & 0x1003u);
+        h.phase = h.ride ? skate_position(racer, clip, ldf32(racer + 0x770u))/(count-1) : 0;
+        /* Track progress of the native clock, including slow playback. */
+        JetStride prev = jet_stride[0][ri];
+        float delta = h.phase - prev.phase;
+        if (delta < -.5f) delta += 1;
+        h.rate = h.ride && prev.ride && step - prev.step == 1 && delta >= 0 && delta < .1f
+                   ? prev.rate + .2f*(delta - prev.rate) : (h.ride ? 1.f/(count-1) : 0);
+        if (prev.step == step) h.rate = prev.rate;
+        h.step = step;
+        jet_stride[0][ri] = h;
+    }
+    int skate = active && state == 5 && !flight && !boost && speed > 8 && h.ride && h.step == step;
+    float pace = fminf(speed/160, 1), start = fminf(1, fmaxf(0,(speed-8)/25));
+    float gain = start*(.42f+.58f*pace);
+    if (!ri && air_log() && !(step % 30))
+        rt_log("[jets] step %u state %u anim %u phase %.3f speed %.0f skate %d boost %d flight %d",
+               step, state, ld32(racer+0x764u), h.phase, speed, skate, boost, flight);
+    if (p) jet_audio_step(ri, step, h.phase, h.rate, gain, skate, boost);
+    for (unsigned side = 0; side < 2; ++side) {
         Mtx transform;
-        m_mul(transform, view, air_shoe_skin[part]);
-        const unsigned mode = part | (boosting == 2 ? 2u : boosting == 1 ? 4u : 0u);  /* 2 = boost jets, 1 = small */
-        gx_air_shoe(&transform[0][0], mode, &air_shoe_bend[part][0][0]);
+        unsigned mode = side;
+        m_mul(transform, view, air_shoe_skin[side]);
+        if (p) {
+            float puff = 0, power = 0;
+            if (boost) power = .97f;
+            else if (flight) power = .30f+.32f*pace;
+            else if (skate) {
+                /* The foot marker starts the push. The toe event peaks a few samples later. */
+                float thrust = jet_pulse(h.phase, p->toe[side], .22f);
+                power = gain*(.47f+.39f*thrust);
+                puff = gain*jet_pulse(h.phase, p->toe[side], .085f);
+            } else if (active && (air || rail)) power = gain*(air ? .24f : .14f);
+            else if (active && state == 5) power = gain*.12f;
+            mode = jet_flags(side, step, power, puff) |
+                   (super && ld32(racer + 0xB98u) ? JET_GOLD : 0);
+        } else mode |= flags & 0x400u ? 2u : shoes_race_started() && speed > 15 ? 4u : 0;
+        gx_air_shoe(&transform[0][0], mode, &air_shoe_bend[side][0][0]);
     }
 }
 
 void rr_anim_menu_air_shoes(uint32_t racer, uint32_t palette, uint32_t view_address) {
-    if (!air_shoe_show || !shadow_shoes_racer(racer)) return;
+    if (!air_shoe_show || racer != air_shoe_racer || (!soap_show && !shadow_shoes_racer(racer))) return;
     for (unsigned side = 0; side < 2; ++side) {
         int slot = g_nodes.pal[62 + 5 * side];
         if (slot < 0) continue;
         Mtx shoe;
-        m_load(shoe, palette + 0x30u * (uint32_t)slot);
-        gx_air_shoe(&shoe[0][0], side, &air_shoe_bend[side][0][0]);
+        const Armed* A = g_menu_obj ? &g_arm[g_menu_slot] : NULL;
+        if (A && A->np > slot && A->lo == (palette & 0x3FFFFFFFu)) memcpy(shoe, &A->ov[slot * 12], sizeof shoe);
+        else m_load(shoe, palette + 0x30u * (uint32_t)slot);
+        gx_air_shoe(&shoe[0][0], soap_show ? SHOE_SOAP | side : jet_preview((racer - GAME_PLAYERS)/GAME_PLAYER_SIZE, side), &air_shoe_bend[side][0][0]);
         if (getenv("SR_AIR_SHOE_DIAG")) {
             Mtx view, computed, joint, native;
             m_load(view, view_address);
@@ -2149,104 +2356,14 @@ void rr_anim_menu_air_shoes(uint32_t racer, uint32_t palette, uint32_t view_addr
     air_shoe_show = 0;
 }
 
-void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
-    env_init();
-    if (racer == GAME_PLAYERS) clip_log(racer, racer, 0);
-    g_draws++;
-    int ri = racer_index(racer);
-    /* gold while he has rings; out of rings he is plain black Shadow until he collects more */
-    gx_shadow_colors(ri >= 0 && shadow_board_hidden(racer) &&
-                     (!shoes_race_started() || ld32(racer + 0xB98u) > 0) ? obj : 0);
-    arm_clear();  /* nothing armed from an earlier draw may reach this one (shared palette buffer) */
-    arm_refresh();
-    if (ri < 0 || !(wants(ri) || aura_only(racer))) return;
-    Armed* A = &g_arm[ri];
-    Capture* cap = &g_cap[ri];
-    int rc = read_game(ri, obj);
-    if (rc) {
-        if (ri == 0) why(rc, obj);
-        return;
-    }
+static void win_open(const Armed* A);
+/* Our pose (g_mw against the game's g_gw, model matrix X) armed for one draw of obj: its palette entries and rigid nodes are
+ * swapped on the way to the GPU (rr_anim_gx_pos, rr_anim_read). Guest memory is not touched. */
+static int arm_pose(Armed* A, uint32_t obj, uint32_t palette, Mtx X) {
     int n = g_nodes.n;
-
-    /* X from the first node that has a palette entry and an invertible matrix */
-    Mtx X;
-    int have_x = 0;
-    for (int i = 0; i < n && !have_x; i++) {
-        int pi = g_nodes.pal[i];
-        if (pi < 0) continue;
-        Mtx ib, mib, inv, f;
-        m_load(ib, g_nodes.node_ea[i] + 0x30u);
-        if (g_nodes.flags[i] & 8u) memcpy(mib, g_gw[i], sizeof(Mtx));
-        else m_mul(mib, g_gw[i], ib);
-        if (!m_inv(inv, mib)) continue;
-        m_load(f, palette + 0x30u * (uint32_t)pi);
-        m_mul(X, f, inv);
-        have_x = 1;
-    }
-    if (!have_x) { if (ri == 0) why(3, obj); return; }
-    if (ri == 0) why(0, obj);
-    Mtx base;
-    memcpy(base, g_base, sizeof base);
-
-    int built = g_built_obj == obj && g_built_ri == ri;
-    g_built_obj = 0;
-    if (!wants(ri)) {  /* aura only: the game's own pose stays */
-        int ended = boost_fx_ended(ri, (ld32(racer + 0xA28u) & 0x400u) != 0, ld32(STEP_COUNTER));
-        if (ended >= 0) {  /* Super Sonic: boosting, or the shared effect is still fading out */
-            Mtx aura;
-            m_mul(aura, X, base);
-            gx_boost_aura(&aura[0][0], ld32(STEP_COUNTER), (unsigned)ri, 1, 3u | (ended ? 8u : 0u));
-        }
-        return;
-    }
-    if (!built) build_pose(ri);
-    /* flames: full while boosting, small while he is skating along (race running, moving) */
-    draw_air_assembly(X, (ld32(racer + 0xA28u) & 0x400u) ? 2 :
-                         shoes_race_started() && fabsf((float)ldf32(racer + 0xAACu)) * 216.0f > 15.0f ? 1 : 0);
-    if (getenv("SR_RRANIM_FEET") && n > 68) {  /* diagnostics: ankles and toes, model space relative to the root base */
-        Mtx bi, a1, a2, t1, t2;
-        if (m_inv(bi, base)) {
-            m_mul(a1, bi, g_mw[62]); m_mul(a2, bi, g_mw[67]); m_mul(t1, bi, g_mw[64]); m_mul(t2, bi, g_mw[69]);
-            rt_log("[feet] step %u A ankle %.2f %.2f %.2f toe %.2f %.2f %.2f | B ankle %.2f %.2f %.2f toe %.2f %.2f %.2f",
-                   ld32(STEP_COUNTER), a1[0][3], a1[1][3], a1[2][3], t1[0][3], t1[1][3], t1[2][3], a2[0][3], a2[1][3],
-                   a2[2][3], t2[0][3], t2[1][3], t2[2][3]);
-        }
-    }
-
-    if (g_check) {  /* the self-test: our rebuild of the game's own pose against the game's matrices */
-        static Mtx chk[RR_MAX_NODES];
-        static uint32_t logged;
-        world(chk, &g_nodes, &g_game_pose, base, cap->matlist);
-        float err = 0.0f;
-        int worst = -1;
-        for (int i = 0; i < n; i++)
-            for (int r = 0; r < 3; r++)
-                for (int k = 0; k < 4; k++) {
-                    float d = fabsf(chk[i][r][k] - g_gw[i][r][k]);
-                    if (d > err) { err = d; worst = i; }
-                }
-        if (logged++ % 120 == 0) rt_log("[rranim] self-test: %d nodes, largest difference %.5f (node %d)", n, err, worst);
-    }
-    dump_nodes(ri, obj);
-    if (getenv("SR_RRANIM_STATS")) {
-        static uint32_t k;
-        if (k++ % 200 == 10) {
-            static const int show[] = {4, 9, 33, 43, 63, 68};
-            for (int j = 0; j < 6; j++) {
-                int i = show[j];
-                rt_log("[rranim] node %d game (%.3f %.3f %.3f) ours (%.3f %.3f %.3f)", i, g_gw[i][0][3], g_gw[i][1][3],
-                       g_gw[i][2][3], g_mw[i][0][3], g_mw[i][1][3], g_mw[i][2][3]);
-            }
-            rt_log("[rranim] %u bone matrices replaced since the last report (pointer %u, value %u, other %u)",
-                   g_xf_hits, g_ptr_hits, g_val_hits, g_misses);
-            g_xf_hits = g_ptr_hits = g_val_hits = g_misses = 0;
-        }
-    }
-
     /* the palette */
     int np = (int)ld32(obj + 0x34u);
-    if (np <= 0 || np > RR_MAX_NODES) return;
+    if (np <= 0 || np > RR_MAX_NODES) return 0;
     for (int k = 0; k < np * 12; k++) A->ov[k] = A->pal[k] = ld32(palette + 4u * (uint32_t)k);
     for (int i = 0; i < n; i++) {
         int pi = g_nodes.pal[i];
@@ -2328,6 +2445,105 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     A->np = np;
     g_rr_override = 1;
     win_open(A);
+    return 1;
+}
+
+void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
+    if (air_shoe_racer != racer || air_shoe_object != obj) air_shoe_show = 0;
+    env_init();
+    gx_racer_tag(1);
+    if (racer == GAME_PLAYERS) clip_log(racer, racer, 0);
+    g_draws++;
+    int ri = racer_index(racer);
+    /* gold while he has rings; out of rings he is plain black Shadow until he collects more */
+    gx_shadow_colors(ri >= 0 && shadow_board_hidden(racer) &&
+                     (!shoes_race_started() || ld32(racer + 0xB98u) > 0) ? obj : 0);
+    arm_clear();  /* nothing armed from an earlier draw may reach this one (shared palette buffer) */
+    arm_refresh();
+    if (ri < 0 || !(wants(ri) || aura_only(racer))) return;
+    Armed* A = &g_arm[ri];
+    Capture* cap = &g_cap[ri];
+    int rc = read_game(ri, obj);
+    if (rc) {
+        if (ri == 0) why(rc, obj);
+        return;
+    }
+    int n = g_nodes.n;
+
+    /* X from the first node that has a palette entry and an invertible matrix */
+    Mtx X;
+    int have_x = 0;
+    for (int i = 0; i < n && !have_x; i++) {
+        int pi = g_nodes.pal[i];
+        if (pi < 0) continue;
+        Mtx ib, mib, inv, f;
+        m_load(ib, g_nodes.node_ea[i] + 0x30u);
+        if (g_nodes.flags[i] & 8u) memcpy(mib, g_gw[i], sizeof(Mtx));
+        else m_mul(mib, g_gw[i], ib);
+        if (!m_inv(inv, mib)) continue;
+        m_load(f, palette + 0x30u * (uint32_t)pi);
+        m_mul(X, f, inv);
+        have_x = 1;
+    }
+    if (!have_x) { if (ri == 0) why(3, obj); return; }
+    if (ri == 0) why(0, obj);
+    Mtx base;
+    memcpy(base, g_base, sizeof base);
+
+    int built = g_built_obj == obj && g_built_ri == ri;
+    g_built_obj = 0;
+    if (!wants(ri)) {  /* aura only: the game's own pose stays */
+        int ended = boost_fx_ended(ri, (ld32(racer + 0xA28u) & 0x400u) != 0, ld32(STEP_COUNTER));
+        if (ended >= 0) {  /* Super Sonic: boosting, or the shared effect is still fading out */
+            Mtx aura;
+            m_mul(aura, X, base);
+            gx_boost_aura(&aura[0][0], ld32(STEP_COUNTER), (unsigned)ri, 1, 3u | (ended ? 8u : 0u));
+        }
+        return;
+    }
+    if (!built) build_pose(ri);
+    race_jets(X, ri, racer, obj);
+    if (getenv("SR_RRANIM_FEET") && n > 68) {  /* diagnostics: ankles and toes, model space relative to the root base */
+        Mtx bi, a1, a2, t1, t2;
+        if (m_inv(bi, base)) {
+            m_mul(a1, bi, g_mw[62]); m_mul(a2, bi, g_mw[67]); m_mul(t1, bi, g_mw[64]); m_mul(t2, bi, g_mw[69]);
+            rt_log("[feet] step %u A ankle %.2f %.2f %.2f toe %.2f %.2f %.2f | B ankle %.2f %.2f %.2f toe %.2f %.2f %.2f",
+                   ld32(STEP_COUNTER), a1[0][3], a1[1][3], a1[2][3], t1[0][3], t1[1][3], t1[2][3], a2[0][3], a2[1][3],
+                   a2[2][3], t2[0][3], t2[1][3], t2[2][3]);
+        }
+    }
+
+    if (g_check) {  /* the self-test: our rebuild of the game's own pose against the game's matrices */
+        static Mtx chk[RR_MAX_NODES];
+        static uint32_t logged;
+        world(chk, &g_nodes, &g_game_pose, base, cap->matlist);
+        float err = 0.0f;
+        int worst = -1;
+        for (int i = 0; i < n; i++)
+            for (int r = 0; r < 3; r++)
+                for (int k = 0; k < 4; k++) {
+                    float d = fabsf(chk[i][r][k] - g_gw[i][r][k]);
+                    if (d > err) { err = d; worst = i; }
+                }
+        if (logged++ % 120 == 0) rt_log("[rranim] self-test: %d nodes, largest difference %.5f (node %d)", n, err, worst);
+    }
+    dump_nodes(ri, obj);
+    if (getenv("SR_RRANIM_STATS")) {
+        static uint32_t k;
+        if (k++ % 200 == 10) {
+            static const int show[] = {4, 9, 33, 43, 63, 68};
+            for (int j = 0; j < 6; j++) {
+                int i = show[j];
+                rt_log("[rranim] node %d game (%.3f %.3f %.3f) ours (%.3f %.3f %.3f)", i, g_gw[i][0][3], g_gw[i][1][3],
+                       g_gw[i][2][3], g_mw[i][0][3], g_mw[i][1][3], g_mw[i][2][3]);
+            }
+            rt_log("[rranim] %u bone matrices replaced since the last report (pointer %u, value %u, other %u)",
+                   g_xf_hits, g_ptr_hits, g_val_hits, g_misses);
+            g_xf_hits = g_ptr_hits = g_val_hits = g_misses = 0;
+        }
+    }
+
+    if (!arm_pose(A, obj, palette, X)) return;
     const int shadow_aura = super_shadow_racer(racer) && super_shadow_uses_default_model();
     const int air_shoes = shadow_shoes_racer(racer);
     const int boosting = (ld32(racer + 0xA28u) & 0x400u) != 0;
@@ -2356,8 +2572,47 @@ static void arm_clear(void) {
     g_sub_state = 0;
     g_rr_pipe = 0;
 }
+/* patches.txt: just before the Player Entry card's draws (81941434, 8194144C: obj r3, palette r4). The card's pose
+ * (rr_anim_menu) is swapped in on the way to the GPU, like a racer's; the card's draw end puts it away. */
+void rr_anim_menu_draw(uint32_t obj, uint32_t palette) {
+    static int ignored;
+    if (!ignored++) {  /* the game's draw state: its cache of the last set GX state (801D2B30-801D2C88: counts, texture
+                        * ids) and temporary draw matrices (801D2C88-801D2E10, incl. the inverse-transpose at 801D2D80).
+                        * What the last drawn mesh left there depends on which meshes a device drew (Shadow's Air Shoes
+                        * hide his stock shoes only where the file is present). Draw-only: left out of the checksums. */
+        void ram_hash_ignore(uint32_t lo, uint32_t hi);
+        ram_hash_ignore(0x801D2B30u, 0x801D2E10u);
+    }
+    if (!g_menu_obj || ((g_menu_obj ^ obj) & 0x3FFFFFFFu)) return;
+    int n = g_nodes.n, have_x = 0;
+    Mtx X;
+    for (int i = 0; i < n && !have_x; i++) {
+        int pi = g_nodes.pal[i];
+        if (pi < 0) continue;
+        Mtx ib, mib, inv, f;
+        m_load(ib, g_nodes.node_ea[i] + 0x30u);
+        if (g_nodes.flags[i] & 8u) memcpy(mib, g_gw[i], sizeof(Mtx));
+        else m_mul(mib, g_gw[i], ib);
+        if (!m_inv(inv, mib)) continue;
+        m_load(f, palette + 0x30u * (uint32_t)pi);
+        m_mul(X, f, inv);
+        have_x = 1;
+    }
+    win_close();
+    for (int r = 0; r < RR_RACERS; r++) g_arm[r].np = 0;
+    if (!have_x || !arm_pose(&g_arm[g_menu_slot], obj, palette, X)) return;
+    static int logged;
+    if (!logged++) rt_log("[rranim] Player Entry card pose drawn render-only (game memory untouched)");
+}
+void rr_anim_menu_draw_end(void) {
+    if (!g_menu_obj) return;
+    g_menu_obj = 0;
+    arm_clear();
+    skin_close();
+}
 void rr_anim_draw_end(void) {
     gx_shadow_colors(0);
+    gx_racer_tag(0);
     arm_clear();
     skin_close();
 }
@@ -2615,9 +2870,10 @@ void hle_rr_skin(Cpu* c) {
         if (lg && cnt++ < 4000)
             rt_log("[skinlog] skin obj %08X palette %08X lr %08X field %u ri %d", obj, c->r[5], (uint32_t)c->lr, vi_field_count(), ri);
     }
-    if (ri < 0) { f_8004EBCC_orig(c); return; }
-    if (super_shadow_racer(g_cap[ri].racer)) rr_flight_prepare(c);
-    if (g_built_obj != obj || g_built_ri != ri) {  /* our pose, before the game's skinning uses it */
+    const int card = ri < 0 && g_menu_obj && ((g_menu_obj ^ obj) & 0x3FFFFFFFu) == 0;  /* the card: g_mw is set */
+    if (ri < 0 && !card) { f_8004EBCC_orig(c); return; }
+    if (!card && super_shadow_racer(g_cap[ri].racer)) rr_flight_prepare(c);
+    if (!card && (g_built_obj != obj || g_built_ri != ri)) {  /* our pose, before the game's skinning uses it */
         if (read_game(ri, obj)) { f_8004EBCC_orig(c); return; }
         build_pose(ri);
         g_built_obj = obj;
@@ -2644,6 +2900,16 @@ void hle_rr_skin(Cpu* c) {
         m_load(ib, g_nodes.node_ea[i] + 0x30u);
         if (g_nodes.flags[i] & 8u) memcpy(m, g_mw[i], sizeof m);
         else m_mul(m, g_mw[i], ib);
+        /* PS00's skinned body includes shoe panels. Fold only the foot influences
+         * into the ankle inside the new cuff, in the temporary skin copy. */
+        if (soap_show && air_shoe_show && obj == air_shoe_object &&
+            (i == 62 || i == 63 || i == 67 || i == 68)) {
+            int ankle = i < 65 ? 62 : 67;
+            for (int r = 0; r < 3; ++r) {
+                for (int j = 0; j < 3; ++j) m[r][j] *= .04f;
+                m[r][3] = g_mw[ankle][r][3];
+            }
+        }
         memcpy(&ours[pi * 12], m, 48);
     }
     memcpy(snap, mem_phys(a0), SK_SNAP);

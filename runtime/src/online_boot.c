@@ -35,6 +35,7 @@ int online_boot_args(int argc, char** argv) {
     return n;
 }
 int online_lobby_visible(void) { return atomic_load(&lobby)==1; }
+int online_boot_requested(void) { int s=atomic_load(&lobby); return s==1||s==2; }
 void online_lobby_finish(const char* spec,const char* name,const char* peer) {
     snprintf(net_spec,sizeof net_spec,"%s",spec?spec:"");
     snprintf(player,sizeof player,"%s",name?name:"");

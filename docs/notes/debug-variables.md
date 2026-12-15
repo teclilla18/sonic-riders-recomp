@@ -18,10 +18,28 @@ to 8 KB). "PC" = desktop build only. Details: grep the variable in this file and
 
 **Running and capturing**
 - `SR_MINIMIZED=1` (PC): window stays in the background. Use for every test run (the user may be using the PC).
-- `SR_FPS=<45|120|144|180|240|-1>` (PC): picture rate with in-between pictures for this run (setting `pc_fps`,
+- `SR_FPS=<0|45|61..360|-1>` (PC): picture rate with in-between pictures for this run (setting `pc_fps`,
   -1 = unlimited; 30/60 are `framerate`/0). Log: `[gl] in-between pictures: target, measured /s, draws paired`.
 - `SR_SCALE=<1-4>` / `SR_MSAA=<1|2|4|8>` (PC): internal resolution and anti-aliasing for this run (settings
   `pc_scale` / `msaa`, F1 > Display); the log's `[gl] EFB` line shows what is in use.
+- `SR_PC_PRESET=1..6` applies Original, Performance, Balanced, High, Ultra or Cinematic.
+  `SR_PC_PRESET_AT=5150:1,5550:2,7650:0` changes presets at numbered game steps, with zero for undo.
+  `SR_FPS_AT=5400:117,6100:120,6800:144,7500:180,8200:0` switches caps for a fixed offline timing run.
+- `SR_QUALITY_LOG=1` prints measured GPU windows. `SR_QUALITY_LEVEL=0..3` forces a reduction during races
+  only if allowed by `pc_adapt`, output scale and reconstruction mode. `SR_NO_PREWARM=1` skips PC picture
+  shader preparation on startup. These tests check for presence except the numbered overrides.
+- `SR_PHOTO_TEST=7601` takes a clean photo on that presented picture during an offline race and resumes.
+- `SR_CITY_SKIES=1` supplies a Windows default of 100 for City skies when pc_sky is absent. See [sky files](remaster-look.md).
+- `SR_HDR_PROBE=1` with `SR_MINIMIZED` tests hidden FP16 presentation and logs peak and above-white sample counts at frames 600, 5451 and 7601. No monitor mode changes.
+- `SR_DISPLAY_CHECK=1` with `SR_MINIMIZED` samples the optional display module at those frames. SDR writes raw RGBA8 to `build/display_<frame>.rgba` at window size. Requires a running DXGI presenter.
+- `SR_PC_BALANCED=1` (PC) applies the Balanced 60 FPS preset at startup. Later overrides such as `SR_FPS` still apply.
+- `SR_PACE_TRACE=1` (Windows) logs video clock lateness every 120 fields and separate work and frame-end times for game steps over 22 ms. The frame end includes any waits, checksums and other work done there.
+- `SR_VI_COARSE=1` (Windows) tests the old video timer and polling without direct idle wake-ups. Unset to restore normal play.
+- `SR_PRESENT_TIMES=1` (PC) logs host intervals in microseconds after race swaps. Exclude records marked `capture` from pacing measurements. Unset after use.
+- `SR_TAA=<0-4>` (PC) selects off, native TAA, temporal upscale, DLSS or FSR 3.1, respectively.
+  See [Windows module setup and tests](remaster-look.md) for the last two modes.
+- `SR_TAALOG=1` logs motion pairing and geometry counts. `SR_MV_VIEW=1` shows motion as colour in the GL pass.
+- `SR_NO_VK=1` (Windows) disables the graphics module for fallback tests. `SR_VK_TEST=1` exercises the interop path with GL temporal AA. Unset the variables after testing.
 - `SR_SHARPNESS=<0-100>` (PC, Android): FSR 1 sharpening for this run (setting `sharpness`; above 0 also EASU upscaling
   when the window is bigger than the picture). Log line `[gl] FSR 1 (EASU + RCAS) on the presented picture` / `[vk] FSR 1 ...`.
 - `SR_BLOOM=<0-100>` / `SR_GRADE=<brightness>,<contrast>,<saturation>,<warmth>` (PC, Android; read in settings.c): bloom

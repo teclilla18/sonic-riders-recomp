@@ -9,6 +9,7 @@
 
 #include "runtime.h"
 #include "settings.h"
+#include "gear_icon.h"
 
 int boost_sfx_mix(int16_t* lr, unsigned frames, float volume);  /* boost_sfx.c: 1 = something was added */
 
@@ -105,6 +106,7 @@ void audio_frame(const int16_t* lr, unsigned frames) {
         if (solo < 0) solo = getenv("SR_BOOSTSFX_SOLO") != NULL;
         if (solo) memset(fx_buf, 0, frames * 4u);
         if (boost_sfx_mix(fx_buf, frames, vol01(g_settings.vol_master) * vol01(g_settings.vol_boost)) || solo) lr = fx_buf;
+        if (!solo && jet_audio_mix(fx_buf, frames, vol01(g_settings.vol_master) * vol01(g_settings.vol_effects))) lr = fx_buf;
     }
     platform_audio_push(lr, frames);
     if (!g_wav_init) {

@@ -27,6 +27,7 @@ functions or macros (line numbers drift). Sizes are approximate line counts.
 | Settings menu (ImGui) | menu.cpp (760) | `tab_display`, `tab_controls`, `quit_row`, `close_menu`, `overlay_input`, `overlay_pointer`, `overlay_image` |
 | Menu software rasterizer | menu_raster.cpp | |
 | Mods | mods.c, mods_data.c, game_mods.c | |
+| Running Shoes (every character: table, files, switch) | running_shoes.c/.h, shoes_gear.c, rr_run.c (run style), rr_anim.c (air style); docs/notes/running-shoes.md | `k_rs`, `rs_path`, `rs_enabled`, `rel_moves_linked`, `rs_racer_row`, `tab_running_shoes` |
 | Import save | save_import.c (card logic; `save_import_boot`: saves/import at start, called by exi.c `exi_init`), menu.cpp `tab_saves`, launcher.cpp `import_save_section` (Play page, Switch installer), android `SaveImportActivity.java` | save_import.c header |
 | Custom music | music.c (categories, picks, music.ini), music_convert.c (MP3/OGG/FLAC/WAV -> ADX), mods.c (music slots), menu.cpp `tab_music`, launcher.cpp `page_music`, android `MusicActivity.java` | docs/notes/music.md |
 | Texture packs (Dolphin names, PNG/DDS, Switch 512 cap) | texpack.c, called from gx_texture.c on a cache miss | `texpack_load`, `load_dds`, `texpack_name` |
@@ -47,7 +48,10 @@ functions or macros (line numbers drift). Sizes are approximate line counts.
 | Topic | File | Look for |
 |---|---|---|
 | PC + Android input (SDL pads, keyboard, triggers) | host/input_sdl.c (260) | `stick8`, `trigger`, `read_gamepad`, `input_pump` |
-| PC renderer (GL) | host/render_gl.c (1250) | `efb_config`/`rescale_copies` (resolution, MSAA), `post_process` (bloom, grading), `fsr_present` (FSR 1 EASU + RCAS at present; shaders in host/fsr1_gl.h, AMD MIT), `sync_fullscreen` (also the background-controller hint), `execute`; frame rate presets: `ip_round`, `ip_match` (in-between pictures), menu.cpp `pc_frame_rate`, launcher `fps_selector` |
+| Windows display and city skies | host/graphics/pc_display.cpp, host/pc_display.h, host/render_gl.c, texpack.c, tools/pc_display_probe.cpp | Optional DXGI presenter, NVAPI pacing, HDR output and local sky files. See [setup](notes/remaster-look.md). |
+| PC picture comparisons | tools/compare_pc_picture.py, tools/compare_pc_motion.py, tests/test_pc_motion.py | Compare matched offline captures and track moving details. See [motion checks](notes/remaster-look.md#compare-consecutive-frames). |
+| PC temporal rendering | host/render_gl.c, host/pc_graphics.h, host/graphics/{pc_graphics.cpp,ray_query.inl,contact.comp} | Frame matching, GL history, optional Windows Vulkan interop, DLSS, FSR 3.1 and ray queries. See [build and tests](notes/remaster-look.md). |
+| PC renderer (GL) | host/render_gl.c | `efb_config`/`rescale_copies` (resolution, MSAA), `post_process` (bloom, grading), `fsr_present` (FSR 1 EASU + RCAS at present; shaders in host/fsr1_gl.h, AMD MIT), `sync_fullscreen` (also the background-controller hint), `execute`; frame rate presets: `ip_round`, `ip_match` (in-between pictures), menu.cpp `pc_frame_rate`, launcher `fps_selector` |
 | PC/Android platform glue | host/platform_host.c | |
 | Android renderer (Vulkan) | android/render_vk.c (1720) | `vk_setup`, `execute`, `spec_bits` (specialized shaders), `pipe_get`, `pcache_save`, `draw_overlay_and_touch`, `picture_rect`, `shot_request`, `pump`, `render_thread` |
 | Android shutdown / owned exit handlers | shutdown.c; android/render_vk.c | `rt_atexit`, `rt_exit`, `renderer_shutdown`, `prewarm_stop`; SDL audio close in host/audio_sdl.c |

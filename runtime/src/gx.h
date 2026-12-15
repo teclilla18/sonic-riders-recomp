@@ -52,6 +52,7 @@ void gx_draw_air_shoe(const uint32_t* transform, unsigned side, const uint32_t* 
 void gx_boost_aura(const float* transform, uint32_t step, unsigned racer, int gold, unsigned flags);
 void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer, int gold, unsigned flags);
 void gx_shadow_colors(uint32_t object);
+void gx_racer_tag(unsigned on);  /* the draws of a racer's model (PC Modern character lighting) */
 void gx_bp_written(uint32_t reg, uint32_t value);  /* e.g. EFB copies (0x52), texture loads */
 
 #ifdef __cplusplus

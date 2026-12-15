@@ -9,9 +9,9 @@
 
 <h2 align="center">💬 <a href="https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title">Join the public Race Room chat</a></h2>
 <p align="center">Looking for someone to race? Say hello, choose <b>Looking for a race</b>, and meet in an open room in-game.</p>
-<p align="center"><a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.14.2"><b>Download v0.14.2 · Look Around</b></a></p>
-<p align="center"><b>New in v0.14.2:</b> right-stick camera online, about half the online delay, an easier Chaos Emerald, save import and new ring rules. Still in: Sonic's Shoes, Shadow's Shoes and Super Shadow online, the new menu and your own music.</p>
-<p align="center"><a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.14.2"><img src="docs/images/v0.14.0/shadow-the-hedgehog.jpg" width="70%" alt="Super Shadow floating above the starting line, with four small pictures: Shadow's Shoes, Super Shadow, the new menu and the Custom Music page"></a></p>
+<p align="center"><a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.14.4"><b>Download v0.14.4 · Look Around</b></a></p>
+<p align="center"><b>New in v0.14.2 and v0.14.4:</b> right-stick camera online, about half the online delay, an easier Chaos Emerald, save import and new ring rules. Still in: Sonic's Shoes, Shadow's Shoes and Super Shadow online, the new menu and your own music.</p>
+<p align="center"><a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.14.4"><img src="docs/images/v0.14.0/shadow-the-hedgehog.jpg" width="70%" alt="Super Shadow floating above the starting line, with four small pictures: Shadow's Shoes, Super Shadow, the new menu and the Custom Music page"></a></p>
 
 <p align="center">
   <a href="#status"><img src="docs/images/progress-bar.svg" width="100%" alt="Road to v1.0: 84% done"></a>
@@ -28,9 +28,9 @@
   &nbsp;·&nbsp;
   <a href="https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title"><b>💬 Public Race Room chat</b></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.14.2"><b>🎮 Play on Switch 2 (Alpha)</b></a>
+  <a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.14.4"><b>🎮 Play on Switch 2 (Alpha)</b></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/teclilla18/sonic-riders-recomp/releases/latest"><b>⬇️ Download v0.14.2</b></a>
+  <a href="https://github.com/teclilla18/sonic-riders-recomp/releases/latest"><b>⬇️ Download v0.14.4</b></a>
   &nbsp;·&nbsp;
   <a href="#get-it"><b>📖 Install guides</b></a>
 </p>
@@ -55,7 +55,7 @@
   <a href="https://github.com/teclilla18/sonic-riders-recomp/stargazers"><img src="https://img.shields.io/github/stars/teclilla18/sonic-riders-recomp?style=flat&logo=github&color=yellow" alt="GitHub stars"></a>
   <br>
   <img src="https://img.shields.io/badge/Platform-PC%20%7C%20Switch%20%7C%20Switch%202%20Alpha%20%7C%20Android%20%7C%20Linux%20%7C%20iOS-green" alt="Platforms: PC, Switch, Switch 2 Alpha, Android, Linux, iOS">
-  <a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.14.2"><img src="https://img.shields.io/badge/Nintendo%20Switch%202-Experimental-orange" alt="Nintendo Switch 2: experimental"></a>
+  <a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.14.4"><img src="https://img.shields.io/badge/Nintendo%20Switch%202-Experimental-orange" alt="Nintendo Switch 2: experimental"></a>
   <br>
   <img src="https://img.shields.io/badge/Type-Static%20Recompilation-blueviolet" alt="Type: static recompilation">
   <img src="https://img.shields.io/badge/Recompiler-gcrecomp-orange" alt="Recompiler: gcrecomp (this repo)">
@@ -78,13 +78,13 @@
 ## Online crossplay
 
 - **Quick race** matches you with other players. To pick a lobby yourself, select **Join** under **Open rooms**.
-- **Playing with friends?** Choose **Private room** and send them the room code. Everyone should use v0.14.2, each on their own device.
+- **Playing with friends?** Choose **Private room** and send them the room code. Everyone should use v0.14.4, each on their own device.
 - **Two to four players** can race together. Everyone gets a full-screen view and votes for the track. Eight-player rooms are a longer-term goal.
 - **Switch 2 online is experimental.** Start its separate Online app from the Homebrew Menu. [Switch 2 guide](docs/SWITCH2-ALPHA.md)
 
 **Racing with a friend waiting to join?** They can request an open seat. After the race, the host can use **Online → Return to lobby together** to reopen the same room. Use **Room chat** to talk to the players already inside. Double-tap **Back** on PC or **Minus** on Switch to open Game Chat.
 
-[Join the public Race Room chat](https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title) · [How to play online](docs/MULTIPLAYER.md) · [Release notes](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.14.2)
+[Join the public Race Room chat](https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title) · [How to play online](docs/MULTIPLAYER.md) · [Release notes](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.14.4)
 
 <a id="riders-crosswake-break-the-limits"></a>
 
@@ -152,17 +152,18 @@ Updating? Stable versions update with one press of **UPDATE NOW** in the app (th
 
 | I want to play on... | Download | Guide |
 |---|---|---|
-| **Nintendo Switch 2** (experimental alpha) | [SonicRiders-Switch2-Setup-v0.14.2.zip](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.14.2) | [Picture booklet](https://teclilla18.github.io/sonic-riders-recomp/install-switch2.html) · [Alpha guide](docs/SWITCH2-ALPHA.md) |
+| **Nintendo Switch 2** (experimental alpha) | [SonicRiders-Switch2-Setup-v0.14.4.zip](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.14.4) | [Picture booklet](https://teclilla18.github.io/sonic-riders-recomp/install-switch2.html) · [Alpha guide](docs/SWITCH2-ALPHA.md) |
 | a modded **Nintendo Switch** / Lite / OLED | `SonicRiders-Switch-Setup-<version>.zip` from the [latest release](../../releases/latest) | [Picture booklet](https://teclilla18.github.io/sonic-riders-recomp/install-switch.html) · [Install on Switch](docs/INSTALL.md#install-on-switch) |
 | a **Windows PC** | `SonicRiders-PC-Setup-<version>.zip` | [Install on PC](docs/INSTALL.md#install-on-pc) |
 | an **Android phone** (64-bit, Android 11+) | `SonicRiders-Android-Setup-<version>.zip` | [Install on Android](docs/INSTALL.md#install-on-android) |
-| an **Android phone, no PC needed** (beta, 64-bit) | [v0.14.2 standalone installer](https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.14.2/RidersRebuilt-Android-NoPC-64bit-v0.14.2.zip) · [Previous standalone releases](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.10.2) | [How it works](docs/ANDROID-NO-PC.md) |
+| an **Android phone, no PC needed** (beta, 64-bit) | [v0.14.4 standalone installer](https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.14.4/RidersRebuilt-Android-NoPC-64bit-v0.14.4.zip) · [Previous standalone releases](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.10.2) | [How it works](docs/ANDROID-NO-PC.md) |
 | **Linux** or a **Steam Deck** | `SonicRiders-Linux-Setup-<version>.zip` | [Install on Linux / Steam Deck](docs/INSTALL.md#install-on-linux--steam-deck) |
 | an **iPhone** or **iPad** (built on a Mac) | [v0.9.0 iOS setup](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.9.0) (offline) | [Install on iPhone / iPad](docs/INSTALL.md#install-on-iphone--ipad) |
 
 Easy-read guides for every platform: [first install](https://claude.ai/artifact/4PSHvwKrxWKTqAp5tDCu6W) ·
 [updating](https://claude.ai/artifact/FtNxFJFBdtLqmMFW7QjXFN) ·
-[HD texture packs, every device, with pictures](docs/TEXTURE-PACKS.md).
+[HD texture packs, every device, with pictures](docs/TEXTURE-PACKS.md) ·
+[🎵 your own music, every device](docs/MUSIC.md).
 
 **In short:** extract the zip, double-click `Install Sonic Riders`, pick your disc image, and wait 10-30 minutes
 the first time. **You need** your own **Sonic Riders (USA)** disc image (`GXEE8P`, a full `.iso` or Dolphin's
@@ -217,7 +218,7 @@ rest 15 % each), judged by hand at each release; `tools/make_progress.py` draws 
 | Switch performance | 70 % | 60 fps at stock clocks (#1), 3-4 player races at 60 with an overclock (#2) (done on main: heavy 1P views hold 60 at 1.5x with picture options, overclocked) |
 | Platforms | 88 % | Android No-PC v0.12.1 tested on S23. Redmi A3 PowerVR (#45), physical Steam Deck, and Switch Lite / original / docked reports (#9) still need coverage. |
 | Online play | 89 % | Four-player crossplay shipped in v0.11.0. Remaining work includes misplaced HUD elements in 3–4 player rooms, texture-pack stalls and iOS online. |
-| Features and polish | 84 % | Auto spin and installer improvements tested on PC. Sonic's Shoes full-speed card preview, authored countdown and native Super Shadow flight verified on Windows. Remaining: custom music, right-stick camera, code mods/new characters and background texture-pack loading on Switch. |
+| Features and polish | 85 % | [PC upscaling, ray shadows and city skies](docs/notes/remaster-look.md) tested on Windows in this development branch. Physical HDR and high refresh still need testing. Auto spin and installer improvements tested on PC. Sonic's Shoes full-speed card preview, authored countdown and native Super Shadow flight verified on Windows. Remaining: custom music, right-stick camera, code mods/new characters and background texture-pack loading on Switch. |
 
 Playable from boot to races, story mode and 4-player Free Race, with sound.
 
@@ -246,6 +247,7 @@ Known issues: [Issues](../../issues). What changed in each version: [CHANGELOG](
 | [Installing, updating, troubleshooting](docs/INSTALL.md) | Requirements, step-by-step setup, fixes for common problems |
 | [Playing](docs/PLAYING.md) | Controls, settings menu, multiplayer, debug options |
 | [Reporting bugs](docs/REPORTING-BUGS.md) | What to include, logs, screenshots |
+| [Your own music](docs/MUSIC.md) | Play your own songs on any stage or menu, on every device |
 | [Modding](docs/MODDING.md) | Swapping characters, changing stats, custom tracks (PC, in progress) |
 | [Building from source](docs/BUILDING.md) | For developers |
 | [Contributing](CONTRIBUTING.md) | Help is welcome from players and developers; coding agents can use [CLAUDE.md](CLAUDE.md) |
@@ -271,6 +273,7 @@ Licensed under the [Mozilla Public License 2.0](LICENSE). The translator license
 
 ## Credits
 
+- Sonicvoir (@edieleneal22) — [sonic adventure 2: sonic model remake (rigged)](https://sketchfab.com/3d-models/sonic-adventure-2-sonic-model-remake-rigged-3c3e74419d3e4521937aa21d7dfaa919), [Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/). Riders Rebuilt uses only the Soap Shoes and their base-color texture. The pair was converted to GLB, resized and aligned to the Riders Sonic ankles with shin blending at the cuffs. This license covers Sonicvoir’s contribution and does not extend to native game assets or motion studies.
 - Anonymaus (GameBanana): the Shadow skating animations in Shadow's Shoes.
 
 - README header: Sonic Riders promotional artwork © [SEGA](https://sonic.sega.jp/riders/).

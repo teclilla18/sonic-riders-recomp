@@ -66,7 +66,13 @@ static uint32_t g_inl_latched[4];
  * detection sees from one run to the next (online, the session decides the ports) */
 static int connected(int ch) {
     int ppc_detclock(void);
-    if (ppc_detclock()) {
+    /* fixed ports only for online play, recordings, replays and tests (SR_PADS). Time Attack uploads also turn the
+     * fixed clock on for the whole session; there a controller switched on later was never seen, so player 2 could
+     * not join at Player Entry (user, 2026-12-14): plugging in stays live offline */
+    static int fixed_env = -1;
+    if (fixed_env < 0)
+        fixed_env = getenv("SR_PADS") || getenv("SR_RECORD") || getenv("SR_REPLAY") || getenv("SR_NET");
+    if (ppc_detclock() && (fixed_env || netplay_in_session())) {
         static int ports = -1;
         int netplay_ports(void);
         if (ports < 0) {

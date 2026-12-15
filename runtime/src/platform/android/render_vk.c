@@ -228,7 +228,9 @@ static void safe_setup_inner(void) {
 #endif
         return;
     }
-    if (g_props.vendorID != 0x13B5 && !getenv("SR_VK_MALI_TRIAL")) return;  /* the variable: test the trial on another GPU */
+    /* ARM Mali and PowerVR (Honor X5 Plus, PowerVR GE8320, 2026-12-12: the driver's shader compiler crashed at boot
+     * with every fast path on, so the phone could not start the game at all) */
+    if (g_props.vendorID != 0x13B5 && g_props.vendorID != 0x1010 && !getenv("SR_VK_MALI_TRIAL")) return;  /* the variable: test the trial on another GPU */
     unsigned ver = 0, drv = 0, good = 0, bad = 0, try_ = 0, single = 0, armed = 0;
     FILE* f = fopen(SAFE_FILE, "r");
     if (f) {
@@ -268,8 +270,8 @@ static void safe_setup_inner(void) {
     safe_describe(a, sizeof a, good);
     safe_describe(b, sizeof b, bad | SAFE_DUALSRC);
     safe_describe(c, sizeof c, next);
-    rt_log("[vk] ARM Mali fast paths: proven %s; off %s; on trial in this run %s (SR_VK_SAFE=<list> or SR_VK_MALI_SAFE=1 "
-           "sets them by hand)", a, b, c);
+    rt_log("[vk] %s fast paths: proven %s; off %s; on trial in this run %s (SR_VK_SAFE=<list> or SR_VK_MALI_SAFE=1 "
+           "sets them by hand)", g_props.vendorID == 0x1010 ? "PowerVR" : "ARM Mali", a, b, c);
 }
 
 /* once per presented frame: a trial ends after SAFE_TRIAL_FRAMES race frames */
@@ -933,7 +935,9 @@ static void pipe_drain(void) {  /* render thread: take the helper's finished pip
 
 /* swap_destroy has waited for GPU work. Stop the producer before changing the format it reads,
  * then discard incompatible pipelines. Disk keys describe states, not handles, and remain useful. */
+static void async_stop(void);
 static void prewarm_stop(void) {
+    async_stop();
     g_pw_cancel = 1;
 #ifdef __SWITCH2__
     while (g_pw_running) platform_sleep_ns(1000000);  /* the helper clears it as its last step */
@@ -1041,6 +1045,115 @@ static VkPipeline pipe_get(uint64_t key) {
     return p;
 }
 static VkPipeline gx_pipe(uint64_t key) { return pipe_get(key); }
+
+/* ---- pipelines built in the background (PowerVR, #45): a Redmi A3 (GE8320) needed 1-1.5 s per new pipeline,
+ * 14 at the first race frame froze the game for 15 s. With g_async_pipes a game draw whose pipeline is not made yet
+ * is skipped while a helper thread builds it (a missing object for a few frames instead of a frozen game); the key
+ * is recorded at once, so the next start prewarms it. Quad pipelines (EFB passes, post effects) stay synchronous. */
+static int g_async_pipes;  /* SR_VK_ASYNC=0/1; default on PowerVR */
+static unsigned g_fr_skip, g_skip_sum;
+#ifndef __SWITCH2__
+static SDL_Thread* g_aw_thread;
+static _Atomic int g_aw_running, g_aw_cancel;
+static uint64_t* g_aq;  /* keys waiting for the helper (under g_pw_lock) */
+static uint32_t g_aq_n, g_aq_cap;
+static uint64_t* g_apend;  /* keys asked for and not yet handed back (render thread only) */
+static uint32_t g_apend_n, g_apend_cap;
+
+static int async_thread(void* arg) {
+    (void)arg;
+#ifdef __ANDROID__
+    t_vk_thread = 1;  /* a driver crash here is caught by the fast-path self-test like the render thread's */
+#endif
+    rt_thread_lower_priority();
+    for (;;) {
+        mtx_lock(&g_pw_lock);
+        if (!g_aq_n || g_aw_cancel) {
+            g_aq_n = 0;
+            g_aw_running = 0;
+            mtx_unlock(&g_pw_lock);
+            return 0;
+        }
+        uint64_t key = g_aq[0];
+        memmove(g_aq, g_aq + 1, --g_aq_n * sizeof *g_aq);
+        mtx_unlock(&g_pw_lock);
+        uint64_t t0 = platform_now_ns();
+        VkPipeline p = pipe_make(key);
+        uint64_t ms = (platform_now_ns() - t0) / 1000000;
+        if (g_pipe_log || ms >= 200) rt_log("[vk] background pipeline %016llX built in %llu ms", (unsigned long long)key,
+                                            (unsigned long long)ms);
+        mtx_lock(&g_pw_lock);
+        if (g_pw_ndone == g_pw_cap) {
+            g_pw_cap = g_pw_cap ? g_pw_cap * 2 : 64;
+            g_pw_done = realloc(g_pw_done, g_pw_cap * sizeof *g_pw_done);
+        }
+        g_pw_done[g_pw_ndone] = (PipeEntry){key, p};
+        __atomic_store_n(&g_pw_ndone, g_pw_ndone + 1, __ATOMIC_RELEASE);
+        mtx_unlock(&g_pw_lock);
+    }
+}
+
+static void async_stop(void) {  /* from prewarm_stop: before teardown or a format change */
+    g_aw_cancel = 1;
+    if (g_aw_thread) {
+        SDL_WaitThread(g_aw_thread, NULL);
+        g_aw_thread = NULL;
+    }
+    g_aq_n = 0;
+    g_apend_n = 0;  /* asked again by the next draw that needs them */
+    g_aw_cancel = 0;
+}
+
+static VkPipeline gx_pipe_async(uint64_t key) {  /* render thread: the pipeline, or NULL while it is being built */
+    VkPipeline p = pipe_find(key);
+    if (p) return p;
+    if (g_apend_n) {
+        pipe_drain();
+        if ((p = pipe_find(key))) {
+            for (uint32_t i = 0; i < g_apend_n; i++)
+                if (g_apend[i] == key) { g_apend[i] = g_apend[--g_apend_n]; break; }
+            return p;
+        }
+        for (uint32_t i = 0; i < g_apend_n; i++)
+            if (g_apend[i] == key) return VK_NULL_HANDLE;  /* already on its way */
+    } else {
+        pipe_drain();  /* the boot prewarm may have made it */
+        if ((p = pipe_find(key))) return p;
+    }
+    if (g_apend_n == g_apend_cap) {
+        g_apend_cap = g_apend_cap ? g_apend_cap * 2 : 64;
+        g_apend = realloc(g_apend, g_apend_cap * sizeof *g_apend);
+    }
+    g_apend[g_apend_n++] = key;
+    key_note(key);
+    if (g_pipe_log) rt_log("[vk] new pipeline (background), key %016llX", (unsigned long long)key);
+    mtx_lock(&g_pw_lock);
+    if (g_aq_n == g_aq_cap) {
+        g_aq_cap = g_aq_cap ? g_aq_cap * 2 : 64;
+        g_aq = realloc(g_aq, g_aq_cap * sizeof *g_aq);
+    }
+    g_aq[g_aq_n++] = key;
+    int start = !g_aw_running;
+    if (start) g_aw_running = 1;
+    mtx_unlock(&g_pw_lock);
+    if (start) {
+        if (g_aw_thread) SDL_WaitThread(g_aw_thread, NULL);  /* the last one has finished its queue */
+        g_aw_thread = SDL_CreateThreadWithStackSize(async_thread, "vk-async", 8u << 20, NULL);
+        if (!g_aw_thread) {  /* no thread: build it here, as without this mode */
+            mtx_lock(&g_pw_lock);
+            g_aq_n = 0;
+            g_aw_running = 0;
+            mtx_unlock(&g_pw_lock);
+            g_apend_n--;
+            return pipe_get(key);
+        }
+    }
+    return VK_NULL_HANDLE;
+}
+#else
+static void async_stop(void) {}
+static VkPipeline gx_pipe_async(uint64_t key) { return pipe_get(key); }
+#endif
 static VkPipeline quad_pipe(int kind, int target, VkColorComponentFlags mask) {
     return pipe_get((1ull << 63) | (uint64_t)kind | (uint64_t)target << 4 | (uint64_t)mask << 8);
 }
@@ -1393,6 +1506,13 @@ static void vk_setup(void) {
         const char* qc = getenv("SR_VK_QUADCLEAR");
         g_full_area = fa ? atoi(fa) != 0 : pvr;
         g_quad_clear = qc ? atoi(qc) != 0 : pvr;
+        const char* as = getenv("SR_VK_ASYNC");
+#ifndef __SWITCH2__
+        g_async_pipes = as ? atoi(as) != 0 : pvr;
+#else
+        (void)as;
+#endif
+        if (g_async_pipes) rt_log("[vk] new pipelines are built in the background; a draw waiting for one is left out");
         rt_log("[vk] vendor %04X device %04X: EFB passes over %s, colour clears %s", g_props.vendorID, g_props.deviceID,
                g_full_area ? "the whole image" : "the used area", g_quad_clear ? "drawn as quads" : "by vkCmdClearAttachments");
     }
@@ -2648,6 +2768,8 @@ static void execute(GxFrame* f) {
     uint64_t t_start = platform_now_ns();
     g_fr_pipe_ns = g_fr_wait_ns = g_fr_img_ns = g_fr_acq_ns = 0;
     g_fr_pipe_n = g_fr_img_n = 0;
+    g_skip_sum += g_fr_skip;
+    g_fr_skip = 0;
     if (g_lost) device_recover();
     pipe_drain();
     slot_reclaim(g_slot);
@@ -2784,7 +2906,12 @@ static void execute(GxFrame* f) {
             }
             uint64_t key = state_key(cur, c->prim) | cur_spec;
             if (!g_bound || key != g_cur_key) {
-                VkPipeline p = gx_pipe(key);
+                VkPipeline p = g_async_pipes ? gx_pipe_async(key) : gx_pipe(key);
+                if (!p) {  /* being built in the background: this draw is left out (PowerVR, #45) */
+                    g_fr_skip++;
+                    draws++;
+                    break;
+                }
                 if (p != g_bound && !(g_bound && g_one_pipe)) {  /* SR_VK_ONEPIPE (test) */
                     g_fr_binds++;
                     VK_STEP("draw: vkCmdBindPipeline (key)", key);
@@ -2829,7 +2956,8 @@ static void execute(GxFrame* f) {
                     /* Blend colour with TEV alpha, then store BP42's alpha separately:
                      * preserve the floor-opacity fix without dual-source blend hardware. */
                     g_cnt[4]++;
-                    VkPipeline ap = gx_pipe(key | ALPHA_PASS_FLAG);
+                    VkPipeline ap = g_async_pipes ? gx_pipe_async(key | ALPHA_PASS_FLAG) : gx_pipe(key | ALPHA_PASS_FLAG);
+                    if (ap) {
                     VK_STEP("draw: alpha pass vkCmdBindPipeline (key)", key | ALPHA_PASS_FLAG);
                     vkCmdBindPipeline(g_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, ap);
                     if (g_redyn) {
@@ -2839,6 +2967,8 @@ static void execute(GxFrame* f) {
                     g_fr_binds++;
                     vkCmdDrawIndexed(g_cmd, count, 1, first, 0, 0);
                     g_bound = VK_NULL_HANDLE;
+                    } else
+                        g_fr_skip++;
                 }
             }
             draws += 1 + merged;
@@ -2986,6 +3116,10 @@ static void execute(GxFrame* f) {
         rt_log("[vk]   per frame: uniform rebinds %u, texture changes %u, viewports %u, scissors %u, alpha passes %u, "
                "draws merged into the one before %u", g_cnt[0] / 300, g_cnt[1] / 300, g_cnt[2] / 300, g_cnt[3] / 300,
                g_cnt[4] / 300, g_merged_total / 300);
+        if (g_async_pipes) {
+            rt_log("[vk]   draws left out while their pipeline was built: %u in 300 frames", g_skip_sum);
+            g_skip_sum = 0;
+        }
         g_merged_total = 0;
         if (!g_push_desc)
             rt_log("[vk]   per frame: texture descriptor sets made %u, found again %u", g_fr_set_new / 300, g_fr_set_hit / 300);

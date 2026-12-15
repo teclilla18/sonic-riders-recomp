@@ -15,6 +15,8 @@ VARY(6) in vec3 v_tex4;
    (characters, boards, objects) from the interpolated position and normal, instead of per vertex */
 in vec3 v_pv; in vec3 v_n; in vec4 v_vc0; in vec4 v_vc1;
 uniform int u_perpixel;
+uniform sampler2D u_city;
+uniform vec4 u_local_light;  /* inverse viewport size, intensity, reserved */
 vec4 g_col0, g_col1;
 #define COL0 g_col0
 #define COL1 g_col1
@@ -272,6 +274,46 @@ void main() {
      (perspective: A / (B_mag - (z >> B_shift)); orthographic: A * z), minus C, through the selected
      curve, then a blend toward the fog colour. Read with BP(): a run-time branch in every variant.
      The range adjustment (BP 0xE8-0xED, wider fog towards the screen sides) is not done. */
+#ifdef PERPIXEL_LIGHT
+  /* PC "Modern" character lighting (char_light 2): on lit 3D draws (colour channel 0 lit), a soft shine from the
+     farthest light (the sun) and a light rim along the silhouette, added to the finished colour (before fog) */
+  if (u_perpixel == 2 && XR(0x26) == 0u && XR(0x76) != 0u && dot(v_n, v_n) > 0.0) {
+    vec3 n = normalize(v_n), vv = normalize(-v_pv);
+    if (dot(n, vv) < -0.2) n = -n;
+    uint cc = XR(0x0E);
+    uint mask = bits(cc, 2, 4) | (bits(cc, 11, 4) << 4);
+    vec3 L = vec3(0.0, 1.0, 0.0), lc = vec3(1.0);
+    float best = 0.0;
+    for (int i = 0; i < 8; i++) {
+      if ((mask & (1u << uint(i))) == 0u) continue;
+      int b = 0x600 + i * 16;
+      vec3 lp = vec3(XM(b + 10), XM(b + 11), XM(b + 12));
+      float l2 = dot(lp, lp);
+      if (l2 > best) { best = l2; L = lp; lc = rgba8(XMU(b + 3)).rgb; }
+    }
+    L = best > 0.0 ? normalize(L) : L;
+    /* kept subtle (user, 2026-12-14: skin and fur looked plastic and too reflective): a narrow shine only on the
+       sunlit side, a thin light-coloured edge, and a soft fill so camera-facing sides away from the sun are not
+       left nearly black */
+    float ndl = max(dot(n, L), 0.0), facing = clamp(dot(n, vv), 0.0, 1.0);
+    float spec = pow(max(dot(n, normalize(L + vv)), 0.0), 48.0) * 0.14 * ndl;
+    float rim = pow(1.0 - facing, 3.0) * (0.06 + 0.10 * ndl);
+    float lum = dot(o.rgb, vec3(0.299, 0.587, 0.114));
+    float fill = facing * (1.0 - ndl) * (1.0 - smoothstep(0.08, 0.40, lum));
+    o.rgb = o.rgb * (1.0 + 0.55 * fill) + 0.025 * fill * lc;
+    o.rgb += spec * lc + rim * lc;
+    if (u_local_light.z > 0.0) {
+      // The previous glow pyramid is a cheap approximation of nearby emissive surfaces.
+      vec2 uv = gl_FragCoord.xy * u_local_light.xy;
+      vec3 left = textureLod(u_city, uv + vec2(-0.10, -0.07), 0.0).rgb;
+      vec3 right = textureLod(u_city, uv + vec2(0.10, -0.07), 0.0).rgb;
+      vec3 incident = mix(left, right, n.x * 0.5 + 0.5);
+      float fresnel = pow(1.0 - clamp(dot(n, vv), 0.0, 1.0), 2.0);
+      /* nearby screen light tints the racer mostly at grazing angles; capped low so fur and skin stay matte */
+      o.rgb += u_local_light.z * min(incident * (0.25 + 0.55 * fresnel), vec3(0.12));
+    }
+  }
+#endif
   uint f3 = BP(0xF1), fsel = bits(f3, 21, 3);
   if (fsel != 0u && DEBUG_TEV != 9) {  /* 9: fog off (debugging) */
     float fa = gx_float(BP(0xEE)), fc = gx_float(f3);
