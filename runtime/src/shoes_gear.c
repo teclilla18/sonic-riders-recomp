@@ -704,13 +704,103 @@ static void build_name4(uint32_t sp_game, uint32_t te_game) {
     rt_log("[shoes] Player Entry: name built in the game's gear-name lettering (%d columns, shown %d)", w, n);
 }
 
+/* The confirmed card has a free area under the character name. Reuse its native
+ * sprite, GameCube button cell and subfont. Browsing keeps the original Y Information. */
+#define RS_PROMPT 0x81AF0000u
+enum { PROMPT_W = 168, PROMPT_H = 40 };
+static int prompt_sprite = -1;
+int netplay_in_session(void);
+void si_camera_pad(int ch, GcPad* p);
+
+static int appearance_available(int row) {
+    return row >= 0 && row == rs_row_of_character(0) && !netplay_in_session() && gear_soap_shoes();
+}
+
+int rs_soap_selected(uint32_t racer, int seat) {
+    int row = rs_racer_row(racer);
+    if (seat < 0) {
+        uint32_t pad = ld32(racer);
+        if (pad < GAME_PAD_BASE || (pad - GAME_PAD_BASE) % GAME_PAD_SIZE) return 0;
+        seat = (int)((pad - GAME_PAD_BASE) / GAME_PAD_SIZE);
+    }
+    if (seat >= 4 || row < 0 || row >= RS_MAX || !appearance_available(row)) return 0;
+    return (g_settings.running_appearance[row] >> (2*seat)) & 2u;
+}
+
+static void appearance_input(int row, unsigned seat) {
+    static uint16_t previous[4];
+    static unsigned long long last[4];
+    extern unsigned long long g_game_frames_done;
+    GcPad pad;
+    si_camera_pad((int)seat, &pad);
+    unsigned pressed = g_game_frames_done - last[seat] > 3 ? 0 : pad.buttons & ~previous[seat];
+    previous[seat] = pad.buttons;
+    last[seat] = g_game_frames_done;
+    if (!(pressed & 0x400)) return;
+    unsigned shift = 2*seat, value = g_settings.running_appearance[row];
+    /* Keep the footwear bit in each saved pair. Ignore the retired body bit. */
+    unsigned choice = ((value >> shift) & 2u) ^ 2u;
+    g_settings.running_appearance[row] = (value & ~(3u << shift)) | (choice << shift);
+    settings_save();
+    rt_log("[appearance] seat %u gear %d selection %u", seat+1, row, choice);
+}
+
+static int card_cell(uint8_t* out, uint32_t te, unsigned index, int x, int y, int w, int h, int dx, int dy) {
+    uint32_t e = te + index*64, stride = ld16(e+12);
+    uint32_t image = (ld32(e+28)&0xffffffu)*32, palette = ld32(e+48);
+    if (ld32(e+36) != 9 || stride != 256 || ld16(e+14) < y+h ||
+        image > GUEST_RAM_SIZE - 256*512 || (palette & PPC_PHYS_MASK) > GUEST_RAM_SIZE-512) return 0;
+    for (int j=0; j<h; ++j) for (int i=0; i<w; ++i) {
+        unsigned u=x+i, v=y+j;
+        unsigned cell=ld8(0x80000000u+image+((v/4)*(stride/8)+u/8)*32+(v%4)*8+u%8);
+        unsigned c=ld16(palette+2*cell);
+        uint8_t* d=out+4*((dy+j)*PROMPT_W+dx+i);
+        if (c & 0x8000) {
+            d[0]=((c>>10)&31)*255/31; d[1]=((c>>5)&31)*255/31; d[2]=(c&31)*255/31; d[3]=255;
+        } else {
+            d[0]=((c>>8)&15)*17; d[1]=((c>>4)&15)*17; d[2]=(c&15)*17; d[3]=((c>>12)&7)*255/7;
+        }
+    }
+    return 1;
+}
+
+static int prompt_art(uint32_t te) {
+    static uint8_t px[PROMPT_W*PROMPT_H*4];
+    memset(px,0,sizeof px);
+    uint8_t label[LABEL_W*LABEL_H*4]={0};
+    int w=label_render(label, "Shoes");
+    if (w <= 0 || w > 140) return 0;
+    /* Right-align against the preview edge of the native 162-pixel name cell. */
+    const int x = 160 - w - 20;
+    if (!card_cell(px,te,2,0,0,162,16,0,0) ||
+        !card_cell(px,te,4,2,109,18,18,x,18)) return 0;
+    /* Entry has the grey GC Y key and a blue PlayStation cross. Mirror the
+     * grey key for X, reflecting its upper fork to finish the lower strokes. */
+    for (int j=0; j<18; ++j) {
+        uint8_t* row = px+4*((18+j)*PROMPT_W+x);
+        uint8_t key[18*4];
+        memcpy(key,row,sizeof key);
+        for (int i=0; i<18; ++i)
+            memcpy(row+4*i,key+4*(17-i),4);
+    }
+    for (int j=10; j<=13; ++j) {
+        uint8_t* lower = px+4*((18+j)*PROMPT_W+x);
+        const uint8_t* upper = px+4*((18+18-j)*PROMPT_W+x);
+        memcpy(lower+4*4,upper+4*4,10*4);
+    }
+    for (int k=0;k<16;++k)
+        memcpy(px+4*((19+k)*PROMPT_W+x+20),label+4*k*LABEL_W,w*4);
+    put_rgba8(RS_PROMPT,px,PROMPT_W,PROMPT_H);
+    return 1;
+}
+
 static void native_install(Cpu* c, uint32_t obj) {
     sheet_preload(c);
     uint32_t gd = ld32(obj + 0x40), td = ld32(obj + 0x44);
     if ((gd >> 24 != 0x80 && gd >> 24 != 0x81) || (td >> 24 != 0x80 && td >> 24 != 0x81)) return;
     if (gd != g_inst_gd || td != g_inst_td || ld32(gd + 0xC) != NATIVE_SPRITES || ld32(td + 4) != NATIVE_TEXLIST) {
         uint32_t nt = ld32(td), te = ld32(td + 4), sp = ld32(gd + 0xC), ns = ld32(sp);
-        if (nt + 5 > NATIVE_TEXLIST_CAP || ns + 4 > NATIVE_SPRITES_CAP || te == NATIVE_TEXLIST || sp == NATIVE_SPRITES) {
+        if (nt + 6 > NATIVE_TEXLIST_CAP || ns + 5 > NATIVE_SPRITES_CAP || te == NATIVE_TEXLIST || sp == NATIVE_SPRITES) {
             if (gd != g_inst_gd) rt_log("[shoes] Player Entry data not extended (%u textures, %u sprites)", nt, ns);
             g_inst_gd = gd;
             g_inst_td = td;
@@ -777,7 +867,23 @@ static void native_install(Cpu* c, uint32_t obj) {
             memcpy(&uh, &nh, 4);
             st32(r + 0x14, nt + 4); st32(r + 0x20, uw); st32(r + 0x24, uh);
         }
-        st32(NATIVE_SPRITES, ns + 4);
+        prompt_sprite = -1;
+        if (!netplay_in_session() && nt >= 5 && ns > 114 && prompt_art(te)) {
+            uint32_t t = ld32(td), e = NATIVE_TEXLIST + t*64;
+            memcpy(mem_phys(e),mem_phys(NATIVE_TEXLIST+nt*64),64);
+            st32(e+8,0x2800u+t);
+            st16(e+12,PROMPT_W); st16(e+14,PROMPT_H);
+            Cpu g = *c;
+            g.r[3]=e+16; g.r[4]=RS_PROMPT; g.r[5]=PROMPT_W; g.r[6]=PROMPT_H;
+            g.r[7]=6; g.r[8]=g.r[9]=g.r[10]=0;
+            f_80031E2C(&g);
+            st32(e+48,RS_PROMPT-32);
+            st32(td,t+1);
+            memcpy(mem_phys(r+80),mem_phys(r),20);
+            st32(r+80,t);
+            prompt_sprite=(int)ns+4;
+        }
+        st32(NATIVE_SPRITES, ns + 4 + (prompt_sprite >= 0));
         st32(gd + 0xC, NATIVE_SPRITES);
         g_inst_gd = gd;
         g_inst_td = td;
@@ -864,8 +970,14 @@ int shoes_menu_confirmed(unsigned player) {
 }
 void shoes_card_confirmed(Cpu* c, uint32_t obj, uint32_t gear, uint32_t* name) {
     if (!shoes_gear_value(gear)) return;
-    if (ld8(obj + 0x37) < 4) g_confirm_frame[ld8(obj + 0x37)] = g_game_frames_done;
+    unsigned seat = ld8(obj + 0x37);
+    if (seat < 4) g_confirm_frame[seat] = g_game_frames_done;
     native_install(c, obj);
+    int row = card_slot(gear);
+    if (seat < 4 && appearance_available(row)) {
+        appearance_input(row, seat);
+        if (prompt_sprite >= 0 && ld16(obj+0x88) == 72) st16(obj+0x88, (uint16_t)prompt_sprite);
+    }
     if (g_name_sprite >= 0) *name = (uint32_t)g_name_sprite + 2u * (uint32_t)card_slot(gear);
 }
 /* the Information box (81940418): the description's text id */

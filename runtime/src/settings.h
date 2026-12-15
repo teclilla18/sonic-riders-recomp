@@ -104,6 +104,7 @@ typedef struct Settings {
     int pc_effects;     /* speed streaks and wet road ripples */
     int pc_lights;      /* reflected light on riders */
     int track_light[256]; /* exposure offset for each stage ID */
+    unsigned running_appearance[2]; /* footwear in odd bits, one per local port */
 } Settings;
 
 enum { FR_60, FR_AUTO, FR_30, FR_MODES };

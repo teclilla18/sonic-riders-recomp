@@ -3571,3 +3571,9 @@ At 165 the 99th percentile interval rose from 10.85 to 13.68 ms on OpenGL and fr
   heavy load. In a Windows Metal City race all 33 readings at 2x suggested Balanced. After
   switching to 3x at picture 6700 the first new reading was at 6858. All 8,130 simulation
   checks matched Original. Another game ran during this check, so it measures no speed gain.
+
+## 2026-12-14 • PS00 Soap Shoes and locomotion
+
+[confirmed] Sonic’s card model alone did not change his racing footwear. The optional fitted pair uses the existing card loader and ankle draws. The first PC run exposed old shoe panels in the body skin. The host skin copy now folds those influences inside each cuff. The five phase-aligned loops keep the modern boost bank. Metal City PC integration captures covered the card, running, steering, jump, boost, tricks and damage. The lighting build also showed independent full-outfit and footwear-only selections in split-screen. Removing the optional meshes restored the native card and hid both controls. [uncertain] Rail contact and device playback need testing.
+
+The follow-up removes the alternate body and Y selector. Only the X footwear control remains. It reads the previous shoe bit without requiring body meshes. The prompt sits at the preview edge of the name cell. The menu atlas has a PlayStation cross and a gray GameCube Y. The renderer mirrors the gray key and its upper strokes to form X.

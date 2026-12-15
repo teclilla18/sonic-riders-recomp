@@ -1437,11 +1437,13 @@ void gx_draw_air_shoe(const uint32_t* transform, unsigned mode, const uint32_t* 
     if (g_drop) return;
     if (mode & 8u) { draw_air_joint_marker(transform, mode); return; }
     const unsigned side = mode & 1u;
-    static int texture = -1;
-    const ShoesAura* shoes = gear_air_shoes();
+    const unsigned soap = !!(mode & SHOE_SOAP);
+    static int textures[2] = {-1, -1};
+    int texture = textures[soap];
+    const ShoesAura* shoes = soap ? gear_soap_shoes() : gear_air_shoes();
     if (!shoes || side >= 2) return;
     const ShoesAura* mesh = &shoes[side];
-    if (texture < 0) texture = gx_texture_from_rgba(mesh->width, mesh->height, mesh->rgba);
+    if (texture < 0) textures[soap] = texture = gx_texture_from_rgba(mesh->width, mesh->height, mesh->rgba);
     if (texture < 0) return;
     GxFrame* f = frame();
     if (f->nverts + mesh->count > f->cap_verts) gx_decode_sync();
@@ -1450,8 +1452,10 @@ void gx_draw_air_shoe(const uint32_t* transform, unsigned mode, const uint32_t* 
     uint32_t first = f->nidx;
     float camera[12], shin[12];
     memcpy(camera, transform, sizeof camera);
-    static float low[2], high[2];
-    static int measured[2];
+    static float lows[2][2], highs[2][2];
+    static int ready[2][2];
+    float *low = lows[soap], *high = highs[soap];
+    int *measured = ready[soap];
     if (!measured[side]) {
         measured[side] = 1;
         low[side] = 1e9f; high[side] = -1e9f;

@@ -129,7 +129,7 @@ typedef struct {
     float p[3][3], n[3][3], uv[3][2];
     int tex;
     int side;
-    int cuff;
+    int cuff, soap;
 } Tri;
 #define MAX_TRIS 16384
 typedef struct {
@@ -544,6 +544,7 @@ static int glb_shoe(const cgltf_data* glb, const cgltf_node* node, int side, Sce
         for (size_t i = 0; i < count; i += 3) {
             Tri* t = &sc->t[sc->n++];
             t->side = side;
+            t->soap = p->material->name && !strcmp(p->material->name, "Soap Shoes PS00");
             t->cuff = p->material->name && !strcmp(p->material->name, "Air Shoe cuffs");
             t->tex = texture;
             for (size_t v = 0; v < 3; ++v) {
@@ -723,7 +724,7 @@ int gear_icon_render_shoe_glb(const char* path, const GearIconView* view, uint8_
     return ok;
 }
 
-static ShoesAura air_shoes[2];
+static ShoesAura shoe_meshes[2][2];
 static float air_jet_positions[2][5][3];
 static int air_jets_ready;
 
@@ -746,22 +747,38 @@ const float (*gear_air_jets(unsigned side))[3] {
     return air_jets_ready && side < 2 ? air_jet_positions[side] : NULL;
 }
 
-const ShoesAura* gear_air_shoes(void) {
-    static int loaded;
+static const ShoesAura* fitted_shoes(int sonic) {
+    static int status[2];
+    ShoesAura* air_shoes = shoe_meshes[sonic];
+    int loaded = status[sonic];
     if (loaded) return loaded > 0 ? air_shoes : NULL;
     loaded = -1;
     Scene scene;
     Tex textures[MAX_TEX] = {0};
     char path[512];
-    const char* glb = rs_path(rs_row_of_character(GAME_CHAR_SHADOW), "shoes.glb", path, sizeof path);
+    const char* glb = rs_path(rs_row_of_character(sonic ? 0 : GAME_CHAR_SHADOW), sonic ? "soap.glb" : "shoes.glb", path, sizeof path);
     if (!glb || !load_shoe_scene(glb, &scene, textures)) goto done;
     int texture = scene.t[0].tex;
     unsigned counts[4] = {0};
+    float bottom[2] = {1,1}, top[2] = {-1,-1};
     for (int i = 0; i < scene.n; ++i) {
-        if (scene.t[i].tex != texture) goto release_scene;
+        if ((sonic && !scene.t[i].soap) || scene.t[i].tex != texture) goto release_scene;
+        if (sonic) {
+            int side = scene.t[i].side;
+            for (int k = 0; k < 3; ++k) {
+                const float* v = scene.t[i].p[k];
+                float x = side ? -v[0] : v[0];
+                if (x < -.08f || x > .45f || v[1] < -.08f || v[1] > .42f ||
+                    v[2] < -.30f || v[2] > .48f) goto release_scene;
+                bottom[side] = fminf(bottom[side], v[1]);
+                top[side] = fmaxf(top[side], v[1]);
+            }
+        }
         counts[scene.t[i].side + 2 * scene.t[i].cuff] += 3;
     }
-    if (!counts[0] || !counts[1] || !counts[2] || !counts[3]) goto release_scene;
+    if (sonic && (bottom[0] > .05f || bottom[1] > .05f || top[0] < .23f || top[1] < .23f))
+        goto release_scene;
+    if (!counts[0] || !counts[1] || (!sonic && (!counts[2] || !counts[3]))) goto release_scene;
     for (int part = 0; part < 2; ++part) {
         ShoesAura* mesh = &air_shoes[part];
         mesh->vertices = malloc((counts[part] + counts[part + 2]) * sizeof *mesh->vertices);
@@ -781,9 +798,9 @@ const ShoesAura* gear_air_shoes(void) {
         }
     }
     textures[texture].px = NULL; /* shared by both shoes */
-    load_air_jets();
+    if (!sonic) load_air_jets();
     loaded = 1;
-    rt_log("[shoes] replacement Air Shoes loaded (%u triangles)", scene.n);
+    rt_log("[shoes] replacement %s loaded (%u triangles)", sonic ? "Soap Shoes" : "Air Shoes", scene.n);
 release_scene:
     if (loaded < 0) {
         for (int part = 0; part < 2; ++part) free(air_shoes[part].vertices);
@@ -791,5 +808,9 @@ release_scene:
     free(scene.t);
 done:
     for (int k = 0; k < MAX_TEX; ++k) stbi_image_free(textures[k].px);
+    status[sonic] = loaded;
     return loaded > 0 ? air_shoes : NULL;
 }
+
+const ShoesAura* gear_air_shoes(void) { return fitted_shoes(0); }
+const ShoesAura* gear_soap_shoes(void) { return fitted_shoes(1); }

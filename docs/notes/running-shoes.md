@@ -4,6 +4,34 @@ Since 2026-12-14 (user: "they should all be in one place in the game's files and
 branch `claude/running-shoes-unify`). Older plans and animation facts: [speed-shoes.md](speed-shoes.md),
 [sonics-shoes-roadmap.md](sonics-shoes-roadmap.md).
 
+## Optional Sonic movement and footwear
+
+Sonicvoir (@edieleneal22) — [sonic adventure 2: sonic model remake (rigged)](https://sketchfab.com/3d-models/sonic-adventure-2-sonic-model-remake-rigged-3c3e74419d3e4521937aa21d7dfaa919), [Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/). Riders Rebuilt uses only the Soap Shoes and their base-color texture. The pair was converted to GLB, resized and aligned to the Riders Sonic ankles with shin blending at the cuffs. This license covers Sonicvoir’s contribution and does not extend to native game assets or motion studies.
+
+Keep the credit in the README and in distributions containing this model. The conversion embeds the attribution in the GLB copyright field. Copy the credit above to Credits.txt beside the model. Do not package the reference archives, local comparison project, native mesh, or study-derived animation bank.
+
+Confirm Sonic’s Shoes, then press the GameCube X button shown beside the preview to switch between standard footwear and Soap Shoes. Sonic always uses the Riders body. The native Y Information control remains available during browsing. Each local port keeps the footwear bit of its saved pair in running_appearance0. Older body bits are ignored. Online sessions or unavailable shoe assets use native footwear.
+
+### Local conversion with Blender 5.1
+
+Run each command from the checkout with local paths in place of the examples. Use a writable staging directory and keep the old 12-clip bank separate. The comparison mesh is a local PS00 GLB with the original numbered materials and Joint names. Scripts run with automatic execution disabled.
+
+```
+blender -b -Y sonic.blend --python-exit-code 2 -P tools/soap_fit.py -- stage/shoes.glb
+blender -b -Y study.blend --python-exit-code 2 -P tools/soap_motion.py -- ps00.bin modern.rrskate stage/skate.rrskate
+blender -b -Y study.blend --python-exit-code 2 -P tools/soap_project.py -- ps00.bin body.glb stage working.blend
+blender -b -Y working.blend --python-exit-code 2 -P tools/soap_export.py -- ps00.bin stage/skate.rrskate revision.rrskate
+```
+
+Copy stage/shoes.glb as running-shoes/Sonic/soap.glb to keep the existing card art. Copy skate.rrskate and Credits.txt alongside it. Only the material named `Soap Shoes PS00` on a compatible two-shoe GLB enables the PS00 replacement. Other GLBs remain card art. The existing loader checks the 71-node signature. The draw checks the mesh layout, suppresses eight rigid passes and one overlay, folds the shared skin’s foot vertices inside the cuff on the render copy, then restores draw counts. Ankle slots 62/67 and shin slots 61/66 drive the pair. The study faces -X and the footwear faces +X, so the two conversions use different axes.
+
+The optional 14-clip RSK2 bank appends speedwalk and jog. Walk, speedwalk, jog, run and dash share the modern forward-foot phase, 80 intervals and a closing key. The smoothed speed crossovers run from 10 to 24, 24 to 44, 44 to 68 and 88 to 140 km/h. Race controls and physics are unchanged. The editor shows the sampled pose before live height correction, steering and state blending. Edit RR actions on Riders Sonic, frames 0–79. The exporter closes the loop and retains all other tracks. Preview • Walk to sprint uses frames 0–320.
+
+### Further studies
+
+The lean and crouch studies 104–111 have different start and end poses. Evaluate them as transitions or shoulder offsets once a repeatable rail capture is available. Reverse and balance-loss variants lack a verified state mapping. Keep native tricks 114–117 equivalents tied to the existing events. Preserve existing charge, jump, damage, recovery and boost routing. Idle 088 closes cleanly and is a candidate for longer stops. The longer victory and introduction studies need a separate camera and event pass.
+
+
 ## Where things are
 
 - **Table:** `runtime/src/running_shoes.c` `k_rs[]`: character, folder, gear name, card description, style.

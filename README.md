@@ -273,6 +273,7 @@ Licensed under the [Mozilla Public License 2.0](LICENSE). The translator license
 
 ## Credits
 
+- Sonicvoir (@edieleneal22) — [sonic adventure 2: sonic model remake (rigged)](https://sketchfab.com/3d-models/sonic-adventure-2-sonic-model-remake-rigged-3c3e74419d3e4521937aa21d7dfaa919), [Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/). Riders Rebuilt uses only the Soap Shoes and their base-color texture. The pair was converted to GLB, resized and aligned to the Riders Sonic ankles with shin blending at the cuffs. This license covers Sonicvoir’s contribution and does not extend to native game assets or motion studies.
 - Anonymaus (GameBanana): the Shadow skating animations in Shadow's Shoes.
 
 - README header: Sonic Riders promotional artwork © [SEGA](https://sonic.sega.jp/riders/).
