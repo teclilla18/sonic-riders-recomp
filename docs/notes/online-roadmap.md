@@ -10,9 +10,28 @@ open blocker for main while the host simulation advances the shared input clock.
 
 ## Native Online from Mode Select (user direction, 2026-12-15)
 
-After eight-player stability, add **Online** directly below **Normal Race** on the game’s
-Mode Select screen (0x0F). Opening the game normally must be sufficient on PC, Switch and Android.
-The launcher and the current overlay must not be required. This is planned work.
+**Online** now sits below **Normal Race** on Mode Select (0x0F). The user moved this
+ahead of the remaining slow-host work. Host resilience still blocks a merge.
+
+The offline menu uses the original row draw and input callbacks. Online shares the
+Normal Race action index until confirmed, so later entries keep their IDs. The label
+uses live letter regions from the English menu atlas. Mission Mode unlock changes the
+row spacing. Keep this local to offline Mode Select. Online races and replays must
+never launch another session.
+
+The first implementation restarts into matchmaking because the room must be agreed
+before synchronized frame zero. The regular Switch forwarder consumes online.once
+on the next start. Do not restart unrelated titles. The full-screen lobby uses the
+port’s portable UI renderer in menu.cpp. It does not yet run as a guest menu task.
+The home page separates automatic matching, public browsing, public and code-only
+hosting, code entry, settings, LAN and direct connections. Host setup uses
+lan_room_limit(). Room chat, returning parties and readiness reuse the existing relay.
+
+PC checks on a loopback relay covered code, public browsing, Quick Race and all
+eight ready slots. Still test on hardware, with Mission Mode unlocked, and through
+party return. Replace the shared Normal Race help line, return straight to Mode
+Select on cancel, and move more of the pre-race UI to the game’s own assets.
+Keep the following design targets for the remaining work.
 
 1. Trace the existing Normal Race row creation, selection, cursor bounds, animation and return
    path. Insert a sibling row using the same draw callbacks, spacing, sound and focus transitions.

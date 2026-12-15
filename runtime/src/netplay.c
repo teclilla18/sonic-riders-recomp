@@ -1581,6 +1581,53 @@ int netplay_seat(void) {
  * or by its bit 0 (gear), so setting them again each frame is harmless, and it also covers the game
  * re-initialising its save data (the NEW GAME / create-save path on a fresh card). */
 #define SAVE_DATA 0x81AAD000u
+/* The extra stop shares Normal Race's underlying index. No simulated
+ * cursor, save, or action-table indices change in an online run or replay. */
+static int mode_online_selected;
+static int mode_online_enabled(uint32_t work) {
+#if defined(__SWITCH2__) || defined(SR_IOS)
+    return 0;
+#else
+    return !g_net && !g_rep && work && !ld8(work + 0x39) && menu_screen(NULL) == 0x0F;
+#endif
+}
+void mode_online_move(uint32_t work, int down) {
+    if (!mode_online_enabled(work)) { mode_online_selected = 0; return; }
+    /* Called after the game wraps/increments, before the locked-row skip. */
+    unsigned row = ld8(work + 0x0D);
+    if (mode_online_selected) {
+        mode_online_selected = 0;
+        st8(work + 0x0D, down ? 1 : 0);
+    } else if (row == (unsigned)down) {
+        st8(work + 0x0D, 0);
+        mode_online_selected = 1;
+    }
+}
+uint32_t mode_online_accept(uint32_t work, uint32_t buttons) {
+    if (!mode_online_selected || !mode_online_enabled(work)) return buttons;
+    if (buttons & 1) {
+        rt_log("[online] Mode Select: opening matchmaking");
+        if (!platform_restart_online()) overlay_set_banner("Could not open Online. Try again from Mode Select.");
+        return 0;
+    }
+    if (buttons & 2) mode_online_selected = 0;
+    return buttons;
+}
+void mode_online_draw(uint32_t work, unsigned part) {
+    void gx_mode_row(unsigned row);
+    static int tagged;
+    if (!part) {
+        if (tagged) gx_mode_row(0);
+        tagged = 0;
+    } else if (mode_online_enabled(work)) {
+        unsigned kind=part & 7;
+        if (kind==4 && !mode_online_selected && !ld8(work+0x0D)) return;
+        if (kind==1 && mode_online_selected) kind=2;
+        gx_mode_row(kind | ((ld8(0x81AAD347u)&1) ? (8 | (part & ~15u)) : 0));
+        tagged = 1;
+    }
+}
+
 #define SCREEN_MAIN_MENU 0x0F  /* Normal Race, Story, Tag, Survival, ... (0x0E is the step between it and the title) */
 static void online_unlock(void) {
     uint8_t* s = mem_phys(SAVE_DATA & 0x3FFFFFFF);

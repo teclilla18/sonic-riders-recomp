@@ -298,6 +298,19 @@ decl int seats_camera_owns(unsigned view, unsigned racer);
 8180F490 after { if (netplay_extra_seats()) c->cr[2] = seats_camera_owns(c->r[22], c->r[23]); }
 decl unsigned seats_entry_count(uint32_t work);
 decl int seats_entry_ready(uint32_t work);
+# Mode Select: add a stop between Normal Race and Story without changing
+# the native action table. Keep the original navigation and sound callbacks.
+decl void mode_online_move(uint32_t work, int down);
+decl uint32_t mode_online_accept(uint32_t work, uint32_t buttons);
+decl void mode_online_draw(uint32_t work, unsigned part);
+81913CA8 before mode_online_move(c->r[31], 0);
+81913D04 before mode_online_move(c->r[31], 1);
+81913D34 before c->r[3] = mode_online_accept(c->r[31], c->r[3]);
+81917B54 before mode_online_draw(c->r[31], (ld8(c->r[30] + 0x37u) ? 3 : 1) | (ld8(c->r[30]+0x61u)<<4));
+81917B58 before mode_online_draw(0, 0);
+81916F88 before mode_online_draw(c->r[31], 4 | (ld8(c->r[31]+0x0Du)<<4));
+81916F8C before mode_online_draw(0, 0);
+
 decl void seats_card_begin(Cpu* c, uint32_t obj);
 decl void seats_card_end(Cpu* c);
 decl int seats_compact_entry(void);

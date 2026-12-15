@@ -9,6 +9,7 @@
 extern "C" {
 #endif
 
+#define GX_XR_MODE_ROW 0x74 /* Mode Select: normal, online, later row, cursor */
 #define GX_XR_ENTRY_CARD 0x75  /* 1..8 card or 17..24 cursor */
 #define GX_XR_RACER 0x76     /* 1 while a racer's model is drawn (rr_anim_draw .. _end): PC Modern lighting */
 #define GX_XR_SHADOW_COLORS 0x77 /* guest object address for the generated Super Shadow variant */

@@ -910,6 +910,89 @@ static void lookup_map(GxCmd* c, int map) {
     g_tex_total += d;
 }
 
+/* Mode Select uses pre-rendered words, not a font. Compose the English
+ * label from the live menu sheet at native resolution. No bundled assets.
+ * Mirror the round half of D to make O. n/i come from Mission Mode,
+ * l/e from Normal Race. Preserve the original outline and alpha. */
+static int mode_online_label(int sheet) {
+    static int id=-1;
+    if (id>=0) return id;
+    GxTexture* t=gx_texture_get(sheet);
+    uint8_t* gx_mode_original_sheet(void);
+    uint8_t* original=NULL;
+    if (!t || !t->rgba || t->bc7_levels || t->is_replacement ||
+        t->width!=512 || t->height!=512) {
+        original=gx_mode_original_sheet();
+        if (!original) return -1;
+    }
+    const uint8_t* atlas=original?original:t->rgba;
+    static const struct { int x,y,width; } letters[]={
+        {312,24,18}, {73,48,14}, {75,0,7}, {21,48,6}, {73,48,14}, {130,0,16}
+    };
+    uint8_t* pixels=calloc(196*24,4);
+    if (!pixels) { free(original); return -1; }
+    int left=2;
+    for (unsigned k=0;k<sizeof letters/sizeof letters[0];k++) {
+        for (int y=0;y<24;y++) for (int x=0;x<letters[k].width;x++) {
+            int sx=letters[k].x+(!k && x<9 ? 17-x : x);
+            int sy=letters[k].y+y;
+            memcpy(pixels+4*(196*y+left+x),atlas+4*(512*sy+sx),4);
+        }
+        left+=letters[k].width;
+    }
+    free(original);
+    return id=gx_texture_from_rgba(196,24,pixels);
+}
+
+/* Translate along the screen's vertical axis, even during the slide-in. */
+static void mode_offset(GxVertex* v, float down) {
+    unsigned pm=((unsigned)v->pos[3]*4)&0xffc;
+    float y[4];
+    memcpy(y,g_gx.xf_mem+pm+4,sizeof y);
+    if (fabsf(y[1]) > .001f)
+        for (int i=0;i<4;i++) v[i].pos[1]-=down/y[1];
+}
+static void mode_row(GxFrame* f, uint32_t v0, GxCmd base, unsigned tag) {
+    GxVertex* v=f->verts+v0;
+    float spacing=(tag&8)?32:38;
+    unsigned row=tag>>4;
+    tag&=7;
+    if (tag>=3) { mode_offset(v,spacing+(spacing-38)*row); return; }
+    if (base.b!=6 || base.tex[0]<0) return;
+    int label=fabsf(v[0].tex[0][1]-v[2].tex[0][1])<.5f;
+    /* Duplicating these four vertices must not invalidate queued decodes. */
+    if (f->nverts+4>f->cap_verts) gx_decode_sync();
+    f->verts=grow(f->verts,&f->cap_verts,f->nverts+4,sizeof *f->verts);
+    v=f->verts+v0;
+    GxVertex* copy=f->verts+f->nverts;
+    memcpy(copy,v,4*sizeof *v);
+    mode_offset(copy,spacing);
+    for (int i=0;i<4;i++) {
+        if (tag==2) {
+            for (int j=0;j<3;j++) {
+                copy[i].col[0][j]=.996f;
+                v[i].col[0][j]=label?.584f:.192f;
+            }
+        } else {
+            for (int j=0;j<3;j++) copy[i].col[0][j]=label?.584f:.192f;
+        }
+        if (label) {
+            copy[i].tex[0][0]=v[i].tex[0][0]>.1f?1:0;
+            copy[i].tex[0][1]=v[i].tex[0][1]>.02f?1:0;
+        }
+    }
+    if (label) {
+        int id=mode_online_label(base.tex[0]);
+        if (id<0) return;
+        base.tex[0]=id;
+    }
+    f->idx=grow(f->idx,&f->cap_idx,f->nidx+6,sizeof *f->idx);
+    for (unsigned i=0;i<6;i++) f->idx[f->nidx+i]=f->nverts+(f->idx[base.a+i]-v0);
+    base.a=f->nidx;
+    f->nidx+=6; f->nverts+=4;
+    *push_cmd(GXC_DRAW)=base;
+}
+
 static void draw_impl(int prim, int vat, uint32_t count, const uint8_t* vertices, uint32_t vertex_size);
 static int solo_skip_draw(void);
 static void draw(int prim, int vat, uint32_t count, const uint8_t* vertices, uint32_t vertex_size) {
@@ -1280,7 +1363,7 @@ static void draw_impl(int prim, int vat, uint32_t count, const uint8_t* vertices
     int pe = g_pe_models && g_gx.xf_reg[0x26] == 0 && count &&
              !(g_gx.xf_reg[GX_XR_ENTRY_PREVIEW] & GX_ENTRY_PREVIEW_PLACED);
     if (!check) {
-        if (anchor || pe || g_gx.xf_reg[GX_XR_ENTRY_CARD] || !dj_queue(&fplan, &f->verts[f->nverts], count, vertices, count * vertex_size))
+        if (anchor || pe || g_gx.xf_reg[GX_XR_MODE_ROW] || g_gx.xf_reg[GX_XR_ENTRY_CARD] || !dj_queue(&fplan, &f->verts[f->nverts], count, vertices, count * vertex_size))
             for (uint32_t i = 0; i < count; i++) decode_fast(&p, &fplan, &f->verts[f->nverts + i]);
     } else {  /* SR_DECODECHECK: the reference decoder too, compared bit for bit */
         static unsigned long long checked, bad;
@@ -1425,6 +1508,8 @@ static void draw_impl(int prim, int vat, uint32_t count, const uint8_t* vertices
     f->nverts = next_vertex;
     f->nidx += k;
     g_verts_total += count;
+    if (count==4 && g_gx.xf_reg[GX_XR_MODE_ROW])
+        mode_row(f,v0,*c,g_gx.xf_reg[GX_XR_MODE_ROW]);
 }
 
 
