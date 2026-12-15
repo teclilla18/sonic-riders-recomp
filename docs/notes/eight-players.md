@@ -17,8 +17,15 @@ Offline and split-screen counts are unchanged. The relay supports eight seats.
 PC direct tests passed at every size with 5,400 matching records per peer. LAN passed at five and eight.
 Private relay passed at eight locally and on the deployed server. All eight PCs matched at character,
 gear and ready checkpoints at 1080p. Each seat retained its choices across grid shuffle. Seats 5–8
-show their own full racer and personal HUD on Metal City. Check stray trick text in other quadrants,
-finish/retry, the interactive host selector and cross-device play before release.
+show their own full racer and personal HUD on Metal City. A private race with seven PCs and an
+Android phone matched for 5,400 frames. Check finish/retry, the interactive host selector and
+the placement of the local trick text before release.
+
+Trick grades already had a seat tag. Names (8192FCB0), rotation angles (8181C6A8) and the gauge
+effect (81817BD0) have separate draw paths. Tag each with the racer pointer it computed, then
+clear the tag. To reproduce, leave 8P at the start while peers jump in Metal City. Capture steps
+4850–5050 with SR_HUDTASK=1. The stationary player should see no trick text, and active racers
+should see only their own. Those three callbacks should no longer log untagged full-screen draws.
 
 Implementation updates to the audit below
 

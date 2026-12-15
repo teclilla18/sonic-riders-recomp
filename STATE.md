@@ -2,7 +2,7 @@
 
 Eight-player online standard races on the feature branch use online version 30. PC direct 2–8,
 LAN 5 and 8, and private relay 8 passed. Offline play is unchanged. Check device play, finish/retry
-and stray trick labels before release. See [eight-player status](docs/notes/eight-players.md).
+and local trick label placement before release. See [eight-player status](docs/notes/eight-players.md).
 
 Optional Sonic locomotion and footwear selection (GameCube X beside the confirmed preview) on the feature branch only. PC integration tested on Metal City. Two local players verified in the PC lighting build. Check rails and device playback before distribution. See [Running Shoes](docs/notes/running-shoes.md).
 

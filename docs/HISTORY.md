@@ -3694,3 +3694,7 @@ covered a longer hold, four seats, ground/air transitions, scene changes and mal
 Added two-row Player Entry, independent seat choices, proportional portraits and matching labels,
 local model and HUD selection, and a host limit up to eight. Online version 30. Direct PC tests
 passed at 2–8 and the updated relay passed a private eight-player run. See [test scope](notes/eight-players.md).
+
+An Android report led to a parked 8P control on PC. The camera showed other racers’ trick names
+and rotations even at zero speed. Tagged three independent effect paths by racer. The control
+stayed clear and all eight recordings matched after the change.

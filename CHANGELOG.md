@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Hosts can choose 2–8 racers online. Larger rooms show two rows of four cards in Player Entry. Each player gets their own camera and race HUD. Use online version 30 on every device. Offline player limits stay the same.
+- Online races keep other players’ trick names, rotation angles and air gauge effects off your screen.
 
 - **Online: the Shoes look switch works in online rooms.** Press X on Sonic's confirmed Shoes card to switch between the Riders shoes and the Soap Shoes, also online; everyone sees it. Online rooms start on the Riders shoes.
 - Sonic’s Shoes can use Sonicvoir’s optional Soap Shoes on the Riders model (GameCube X beside the preview) and five synchronized movement loops in Player Entry and races. Existing 12-clip packs still work. See [Running Shoes](docs/notes/running-shoes.md).

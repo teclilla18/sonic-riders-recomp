@@ -1380,6 +1380,7 @@ static void racer_tag(uint32_t racer, unsigned flags) {
 /* the scene renderer places these icons from the racer's split view: gx_render.c moves this machine's own ones
  * with its view (GX_HUD_SEAT_QUARTER) */
 void online_racer_tag(uint32_t racer) { racer_tag(racer, 0x10); }
+void online_overlay_begin(uint32_t racer) { racer_tag(racer, 0); }
 
 /* The empty-air warning (task 818185F4, one per player: work +0x0B = the player's index): the red blinking tank
  * drawn over the air gauge. In the one-picture view every player's instance draws at the same spot, so each machine

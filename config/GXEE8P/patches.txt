@@ -416,6 +416,16 @@ decl void online_hud_init_record(uint32_t work);
 decl void online_trick_begin(uint32_t work);
 8181F050 after online_trick_begin(c->r[31]);
 8181FDD4 before online_hud_end();
+# Separate full-screen effects also run for the other racers. Use the racer
+# pointer already resolved by each task, independent of the local camera slot.
+decl void online_overlay_begin(uint32_t racer);
+# Trick names (work +0x13), rotation readout (+0x12), air gain (+0x13).
+8192FCE4 after online_overlay_begin(c->r[3]);
+81930078 before online_hud_end();
+8181C6E0 after online_overlay_begin(c->r[9]);
+8181C958 before online_hud_end();
+81817D70 before online_overlay_begin(c->r[26]);
+81817D70 after online_hud_end();
 # The multiplayer scene renderer 818201C8 draws each racer's action icons (auto path / spin, item capsule, wrong
 # way) at that racer's split-screen spot in two racer loops (r29 = racer). Tag each pass with the racer's seat so
 # the one-picture view shows only this machine's own icons (2026-11-30: the S23 player's icons on the OLED).
