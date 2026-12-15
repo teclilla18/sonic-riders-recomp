@@ -23,6 +23,13 @@
 #include "settings.h"
 #include "pc_picture.h"
 #include "fsr1_gl.h"  /* AMD FSR 1 shaders (MIT) */
+#include <time.h>
+#include "third_party/stb_image_write.h"  /* tester problem pictures; implementation in texpack.c */
+#ifdef _WIN32
+#include <direct.h>
+#else
+#include <sys/stat.h>
+#endif
 
 void input_init(void);
 void input_pump(void);
@@ -149,7 +156,94 @@ static void pc_timer_end(void) {
     g_clock_active = 0;
 }
 
+/* ---- tester logs (2026-12-14, user: "whatever issues they report you're able to catch it in-game and read it in
+ * the log"). Every 10 s of racing one [picture] line: preset, GPU time, drawn FPS, automatic detail level. Every
+ * picture-setting change: one [picture] settings line. F9 ("Mark a problem"): the picture on screen saved small as
+ * reports/problem-N.jpg plus a [tester] line with all of the above; the bug report zip carries the pictures. */
+static int g_mark_request;
+static void tester_window(int* w, int* h) { SDL_GetWindowSize(g_win, w, h); }
+static struct { double sum, max; int n, level_max; } g_tstat;
+static void tester_gpu_sample(float ms, int level) {
+    g_tstat.sum += ms, g_tstat.n++;
+    if (ms > g_tstat.max) g_tstat.max = ms;
+    if (level > g_tstat.level_max) g_tstat.level_max = level;
+}
+static float g_tester_fps;  /* drawn pictures per second over the last period */
+static void tester_tick(void) {
+    static uint64_t t0;
+    static unsigned p0;
+    static char last[1400];
+    uint64_t now = SDL_GetTicks64();
+    static long mark_at = -2;  /* tests: SR_MARK_AT=<picture> presses F9 there, then saves a bug report */
+    if (mark_at == -2) mark_at = getenv("SR_MARK_AT") ? atol(getenv("SR_MARK_AT")) : -1;
+    if (mark_at > 0 && g_presented >= (unsigned long)mark_at) { mark_at = 0; g_mark_request = 2; }
+    if (!overlay_menu_open()) {
+        char d[1400];
+        settings_pc_describe(d, sizeof d);
+        if (strcmp(d, last)) {
+            snprintf(last, sizeof last, "%s", d);
+            rt_log("[picture] settings: %s", d);
+        }
+    }
+    if (!g_in_race || !t0) { t0 = now, p0 = g_presented, g_tstat.sum = g_tstat.max = 0, g_tstat.n = g_tstat.level_max = 0; return; }
+    if (now - t0 < 10000) return;
+    g_tester_fps = (float)(g_presented - p0) * 1000.0f / (float)(now - t0);
+    int tw = 0, th = 0;
+    tester_window(&tw, &th);
+    if (g_tstat.n)
+        rt_log("[picture] %s: GPU %.1f ms avg, %.1f max; %.0f pictures/s; automatic detail cut %d (0 = none); %dx%d",
+               pc_preset_names[settings_pc_current_preset()], g_tstat.sum / g_tstat.n, g_tstat.max, g_tester_fps,
+               g_tstat.level_max, tw, th);
+    t0 = now, p0 = g_presented, g_tstat.sum = g_tstat.max = 0, g_tstat.n = g_tstat.level_max = 0;
+}
+void platform_mark_add(const char* path);  /* platform_host.c: the bug report zip takes these pictures */
+static void tester_mark(int ww, int wh, int test_report) {
+    static int count;
+    uint8_t* px = malloc((size_t)ww * wh * 4);
+    if (!px) return;
+    p_glBindFramebuffer(GL_READ_FRAMEBUFFER, g_pres_fbo);
+    glReadPixels(0, 0, ww, wh, GL_RGBA, GL_UNSIGNED_BYTE, px);
+    /* at most 1280 wide, box-averaged, rows flipped (GL is bottom first), RGB for JPEG */
+    int f = (ww + 1279) / 1280, w = ww / f, h = wh / f;
+    uint8_t* out = malloc((size_t)w * h * 3);
+    for (int y = 0; out && y < h; y++)
+        for (int x = 0; x < w; x++)
+            for (int c = 0; c < 3; c++) {
+                unsigned sum = 0;
+                for (int j = 0; j < f; j++)
+                    for (int i = 0; i < f; i++) sum += px[((size_t)(wh - 1 - (y * f + j)) * ww + (x * f + i)) * 4 + c];
+                out[((size_t)y * w + x) * 3 + c] = (uint8_t)(sum / (unsigned)(f * f));
+            }
+    free(px);
+    if (!out) return;
+#ifdef _WIN32
+    _mkdir("reports");
+#else
+    mkdir("reports", 0755);
+#endif
+    char path[64], d[1400];
+    count++;
+    time_t t = time(NULL);
+    snprintf(path, sizeof path, "reports/problem-%d-%ld.jpg", count, (long)t);
+    int ok = stbi_write_jpg(path, w, h, 3, out, 82);
+    free(out);
+    settings_pc_describe(d, sizeof d);
+    rt_log("[tester] PROBLEM #%d marked (F9): %s; game frame %u, in race %d, menu %d; GPU %.1f ms (avg %.1f), %.0f pictures/s, "
+           "automatic detail cut %d; window %dx%d; picture %s",
+           count, path, vi_field_count(), g_in_race, overlay_menu_open(), g_budget.last,
+           g_tstat.n ? g_tstat.sum / g_tstat.n : 0.0, g_tester_fps, g_budget.level, ww, wh, ok ? "saved" : "NOT saved");
+    rt_log("[tester] PROBLEM #%d settings: %s", count, d);
+    if (ok) platform_mark_add(path);
+    char msg[160];
+    snprintf(msg, sizeof msg, "Problem #%d marked. When done, send a bug report: F1 > Report a bug.", count);
+    overlay_join_notice(msg);
+    if (test_report) { int platform_bug_report(char* name, size_t n); char z[64]; platform_bug_report(z, sizeof z); }
+}
+
+const char* render_gpu_name(void) { return g_picture.gpu; }  /* bug report info.txt */
+
 static void pc_prepare(void) {
+    tester_tick();
     static int last_mode = -1, last_scale, last_taa, last_race, debug = -1;
     static int forced = -1, benchmark;
     int mode = g_settings.pc_adapt;
@@ -187,6 +281,7 @@ static void pc_prepare(void) {
                 int prev = g_budget.level, before = g_budget.n;
                 pc_budget_sample(&g_budget, ns * 1e-6f, limit);
                 if (before && !g_budget.n) {
+                    tester_gpu_sample(g_budget.last, g_budget.level);
                     g_picture.gpu_ms = g_budget.last;
                     g_picture.samples++;
                     g_picture.recommendation = pc_suggest_preset(&g_budget, prev, last_scale);
@@ -930,6 +1025,7 @@ static void efb_copy(const GxCmd* c, const GxUniforms* u) {
                 goto presented;
             }
             if (!g_photo_draw) g_presented++;
+            if (g_mark_request && !g_photo_draw) { int r = g_mark_request == 2; g_mark_request = 0; tester_mark(ww, wh, r); }
             int menu_shot = menu_px != NULL;
             int listed = 0;
             for (int k = 0; k < g_nshots; k++) listed |= g_presented == (unsigned)g_shot_list[k];
@@ -3566,6 +3662,8 @@ static void handle_event(const SDL_Event* e) {
         if (e->wheel.direction == SDL_MOUSEWHEEL_FLIPPED) dx = -dx, dy = -dy;
         overlay_mouse_wheel(dx, dy);
     }
+    if (e->type == SDL_KEYDOWN && !e->key.repeat && e->key.keysym.scancode == SDL_SCANCODE_F9)
+        g_mark_request = 1;  /* testers: "Mark a problem" (picture + log marker, tester_mark) */
     if (e->type == SDL_KEYDOWN && !e->key.repeat &&
         (e->key.keysym.scancode == SDL_SCANCODE_F11 ||
          (e->key.keysym.scancode == SDL_SCANCODE_RETURN && (e->key.keysym.mod & KMOD_ALT)))) {

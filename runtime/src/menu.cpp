@@ -553,17 +553,17 @@ static void tab_picture_pc() {
     static bool can_undo;
     struct P { int id; const char* tip; };
     static const P presets[] = {
-        {PC_ORIGINAL, "The GameCube look at 2x: no added lighting, skies or effects. The lightest on the graphics card."},
-        {PC_PERFORMANCE, "Custom skies, modern character light, glow and sun rays, night neon and wet streets. "
-                         "4x MSAA for clean edges. For older or laptop graphics cards (about +2 ms)."},
-        {PC_BALANCED, "Everything in Fast plus FSR 3.1 (or DLSS) smoothing, sun shadows, contact shading, light "
-                      "scattering and road reflections. Keeps 60 FPS on most cards made since 2018 (about +4 ms)."},
-        {PC_HIGH, "Recommended for RTX / RX 6000 cards and newer. Sharper 3x picture, ray-traced sun shadows, "
-                  "sunbeams through buildings (volumetric light) and light bouncing off walls (about +7 ms)."},
-        {PC_ULTRA, "The full look at 4x: ray-traced shadows and contact shading, every lighting effect at its "
-                   "strongest. For fast graphics cards and big screens."},
-        {PC_CINEMATIC, "Ultra plus depth blur, rain and camera lens touches. Made for pictures and videos, softer "
-                       "for racing."},
+        {PC_ORIGINAL, "The game as it was, at 2x: nothing added."},
+        {PC_PERFORMANCE, "The most FPS: draws a smaller picture and sharpens it, and lowers detail if the "
+                         "card falls behind. Adds only the free extras: custom skies, richer colours, sharper textures."},
+        {PC_BALANCED, "Fast plus glow, modern lighting on buildings and characters, sun rays, haze, night neon and "
+                      "wet streets, with FSR 3.1 (or DLSS) smoothing. Small cost on any recent card."},
+        {PC_HIGH, "Balanced plus shadows: a low sun casting shadows, soft contact shadows and light bouncing off "
+                  "walls. Recommended for most graphics cards from the last few years."},
+        {PC_ULTRA, "The best lighting: ray-traced sun shadows, sunbeams through the buildings and ray-traced "
+                   "contact shadows (Windows), every light effect stronger. For fast graphics cards."},
+        {PC_CINEMATIC, "Ultra plus depth blur, lens touches and rain on night tracks. Made for pictures and videos, "
+                       "softer for racing."},
     };
     int match = PC_CUSTOM;
     for (const P& p : presets) if (settings_pc_preset_matches(p.id)) match = p.id;
@@ -1842,6 +1842,10 @@ void tab_report() {
         g_shot_request = 1;
     }
     help("Saves the next picture next to the game's log, for bug reports.");
+#ifdef HAVE_BUG_REPORT
+    note("While playing, press F9 the moment something looks or runs wrong: the game saves that picture and "
+         "notes the moment in its log. Then save a bug report here: it takes everything along.");
+#endif
 #ifdef HAVE_BUG_REPORT
     static char report[64];
     static int report_failed;

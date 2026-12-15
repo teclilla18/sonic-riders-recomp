@@ -117,6 +117,8 @@ enum { PC_CUSTOM, PC_ORIGINAL, PC_PERFORMANCE, PC_BALANCED, PC_HIGH, PC_ULTRA, P
 extern const char* const pc_preset_names[PC_PRESETS];
 void settings_pc_preset(int preset);
 int settings_pc_preset_matches(int preset);  /* 1: the picture settings are exactly that preset */
+int settings_pc_current_preset(void);  /* the matching preset, or PC_CUSTOM */
+void settings_pc_describe(char* out, size_t n);  /* "preset=X key=value ..." for tester logs */
 int settings_pc_comparing(void);
 void settings_pc_compare(void);
 void settings_pc_balanced(int restore);  /* change picture settings only, caller applies */

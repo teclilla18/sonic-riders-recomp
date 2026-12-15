@@ -696,6 +696,8 @@ static uint8_t* slurp(const char* path, size_t* n) {
     fclose(f);
     return b;
 }
+static char g_marks[8][64];
+static int g_nmarks;
 static void system_info(char* out, size_t n) {
     size_t k = (size_t)snprintf(out, n, "Sonic Riders native port bug report\r\nversion: %s\r\n", g_build_version);
     time_t t = time(NULL);
@@ -728,7 +730,18 @@ static void system_info(char* out, size_t n) {
     for (size_t i = 0; i < sizeof envs / sizeof envs[0]; i++)
         k += (size_t)snprintf(out + k, n - k, "%s=%s\n", envs[i], getenv(envs[i]) ? getenv(envs[i]) : "");
 #endif
+    const char* render_gpu_name(void);
+    int dw = 0, dh = 0, hz = 0;
+    SDL_DisplayMode dm;
+    if (!SDL_GetCurrentDisplayMode(0, &dm)) dw = dm.w, dh = dm.h, hz = dm.refresh_rate;
+    k += (size_t)snprintf(out + k, n - k, "graphics: %s\r\nscreen: %dx%d at %d Hz\r\nproblems marked with F9: %d\r\n",
+                          render_gpu_name(), dw, dh, hz, g_nmarks);
     (void)k;
+}
+/* F9 "Mark a problem" pictures (render_gl.c tester_mark); the newest 8 go into the bug report */
+void platform_mark_add(const char* path) {
+    if (g_nmarks == 8) { memmove(g_marks[0], g_marks[1], sizeof g_marks[0] * 7); g_nmarks = 7; }
+    snprintf(g_marks[g_nmarks++], sizeof g_marks[0], "%s", path);
 }
 int platform_bug_report(char* name, size_t n) {
     fflush(stderr);
@@ -739,23 +752,27 @@ int platform_bug_report(char* name, size_t n) {
     static const char* files[] = {"info.txt", "sonicriders.log", "sonicriders.prev.log", "sonicriders.prev2.log",
                                   "sonicriders.prev3.log", "sonicriders.prev4.log", "setup.log",
                                   "saves/settings.ini", "crash.txt"};
-    struct { const char* name; uint32_t crc, size, off; } ent[sizeof files / sizeof files[0]];
+    const char* all[sizeof files / sizeof files[0] + 8];
+    size_t nall = 0;
+    for (size_t i = 0; i < sizeof files / sizeof files[0]; i++) all[nall++] = files[i];
+    for (int i = 0; i < g_nmarks; i++) all[nall++] = g_marks[i];
+    struct { const char* name; uint32_t crc, size, off; } ent[sizeof files / sizeof files[0] + 8];
     int ne = 0;
     char info[4096];
     system_info(info, sizeof info);
-    for (size_t i = 0; i < sizeof files / sizeof files[0]; i++) {
+    for (size_t i = 0; i < nall; i++) {
         size_t len = 0;
-        uint8_t* data = i == 0 ? (uint8_t*)info : slurp(files[i], &len);
+        uint8_t* data = i == 0 ? (uint8_t*)info : slurp(all[i], &len);
         if (i == 0) len = strlen(info);
         if (!data) continue;
         uint32_t crc = zip_crc(data, len), off = (uint32_t)ftell(z);
-        size_t nl = strlen(files[i]);
+        size_t nl = strlen(all[i]);
         put32(z, 0x04034b50); put16(z, 10); put16(z, 0); put16(z, 0); put16(z, 0); put16(z, 0x21);
         put32(z, crc); put32(z, (uint32_t)len); put32(z, (uint32_t)len); put16(z, (unsigned)nl); put16(z, 0);
-        fwrite(files[i], 1, nl, z);
+        fwrite(all[i], 1, nl, z);
         fwrite(data, 1, len, z);
         if (i) free(data);
-        ent[ne].name = files[i], ent[ne].crc = crc, ent[ne].size = (uint32_t)len, ent[ne].off = off, ne++;
+        ent[ne].name = all[i], ent[ne].crc = crc, ent[ne].size = (uint32_t)len, ent[ne].off = off, ne++;
     }
     uint32_t cd = (uint32_t)ftell(z);
     for (int i = 0; i < ne; i++) {
