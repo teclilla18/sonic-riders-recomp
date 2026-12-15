@@ -106,6 +106,22 @@ void hle_pad_update(Cpu* c) {
     *c = saved;
 }
 
+/* Standard race Player Entry. Mode 7 has a separate join-order table. */
+unsigned seats_entry_count(uint32_t work) {
+    int netplay_extra_seats(void);
+    int n = netplay_extra_seats();
+    return n && ld8(work + 0x48) == 0 ? GAME_SI_PORTS + n : 0;
+}
+
+int seats_entry_ready(uint32_t work) {
+    unsigned count = seats_entry_count(work);
+    if (!count) return 1;
+    uint32_t bank = ld32(work + 0x34) + 0x100;
+    for (unsigned i = GAME_SI_PORTS; i < count; ++i)
+        if (ld8(bank + i - GAME_SI_PORTS) != 4) return 0;
+    return 1;
+}
+
 /* frame end (si_det_latch), the same on every machine: when each race begins, the racers bound to the extra
  * seats' controller structs become human (CPU flag off). Only then: at its own finish the game hands a human's
  * racer to the CPU, and a seat that left is handed over too (netplay.c). Until the game's Player Entry holds 8

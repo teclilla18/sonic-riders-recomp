@@ -1589,8 +1589,17 @@ static void online_rules(GcPad* pads) {
     }
     if (screen >= 0) {
         for (int p = 1; p < g_ports && p < MAXP; p++) {
-            if (screen != SCREEN_PLAYER_ENTRY || p >= SI_PORTS) { pads[p] = neutral; continue; }  /* menus: ports 1-4 */
-            uint8_t st = work >= 0x80000000u && work < 0x81C00000u ? (uint8_t)(ld32(work + 0xB8 + (uint32_t)p) >> 24) : 0;
+            if (screen != SCREEN_PLAYER_ENTRY) { pads[p] = neutral; continue; }
+            uint8_t st = 0;
+            if (work >= 0x80000000u && work < 0x81C00000u) {
+                if (p < SI_PORTS) st = ld8(work + 0xB8 + p);
+                else {
+                    uint32_t records = ld32(work + 0xB4);
+                    if (ld8(work + 0xC8) || records < 0x80000000u || records >= 0x81C00000u ||
+                        ld8(work + 0x8F)) { pads[p] = neutral; continue; }
+                    st = ld8(records + 0x100 + p - SI_PORTS);
+                }
+            }
             if (st == 0) pads[p].buttons &= (uint16_t)~0x0200u;  /* B */
             pads[p].buttons &= (uint16_t)~0x1000u;  /* START ("Are you ready?"): player 1 starts the race */
         }

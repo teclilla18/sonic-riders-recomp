@@ -12,7 +12,7 @@ decl void settings_note_projection(double base, double k);
 # Player Entry 81941218 computes the model's X translation in its card. Leave
 # the original slot positions intact; the wide projection already sets its scale.
 decl void gx_entry_preview(unsigned active);
-81941020 before gx_entry_preview(1);
+81941020 before { if (c->r[4] >= 4 && netplay_extra_seats()) { c->r[3] = 1; return; } gx_entry_preview(1); }
 81941518 before gx_entry_preview(0);
 
 # ---- Diagnostics
@@ -291,6 +291,27 @@ decl uint32_t lv_reward_site(uint32_t site, uint32_t racer, uint32_t value);
 # In large rooms take the native empty-slot join path without injecting A
 # into the pad used for character and gear confirmation.
 decl int netplay_extra_seats(void);
+decl unsigned seats_entry_count(uint32_t work);
+decl int seats_entry_ready(uint32_t work);
+# Grow the existing allocation (work + 0x34). Eight 32-byte records, then
+# the second bank of four slot arrays and four preview pointers.
+8193D52C after { if (seats_entry_count(c->r[19])) c->r[4] = 0x120; }
+8193D58C after { if (seats_entry_count(c->r[19])) c->r[5] = 0x120; }
+8193EE8C after { if (c->r[26] >= 4 && c->r[26] < seats_entry_count(c->r[19])) c->cr[0] = 1; }
+8193E594 after { if (c->r[26] >= 4) { uint32_t bank = ld32(c->r[19] + 0x34) + 0x100; c->r[25] = bank - 0x38 + c->r[26] - 4; c->r[24] = bank + 0x10 + (c->r[26] - 4) * 4; } }
+# Only the original slots contribute to the menu's view count and its
+# four-card ready animation. Hold it until every extra seat has picked.
+# During the ready countdown, dispatch extra confirmed slots as locked
+# too. Keep state 4 in storage so host cancellation unlocks them again.
+8193E5AC after { if (c->r[26] >= 4 && c->r[0] == 4 && ld8(c->r[19] + 15)) c->r[0] = 5; }
+8193E5F8 after { if (c->r[26] >= 4) c->r[0] = 0; }
+8193E69C before { if (c->r[26] >= 4) c->r[0] = c->r[3]; }
+8193E968 before { if (c->r[26] >= 4) c->r[0] = c->r[3]; }
+8193ED88 before { if (c->r[0] == 4 && !seats_entry_ready(c->r[19])) c->r[0] = 3; }
+# No model resources for the new slots until their cards are drawn.
+8193F8B4 before { if (c->r[4] >= 4 && netplay_extra_seats()) return; }
+8193F560 after { if (c->r[21] >= 4 && netplay_extra_seats()) c->r[0] = 0; }
+8193F5BC before { if (c->r[17] > 4 && netplay_extra_seats()) c->r[17] = 4; }
 8193E5E8 after { if (netplay_extra_seats() && ld8(c->r[19] + 0x48) == 0) c->r[0] |= 1u; }
 
 # ---- Online races have no CPU racers (user, 2026-11-22; netplay.c netplay_no_cpus = the online rules, the same on
