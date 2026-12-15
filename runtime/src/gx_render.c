@@ -4129,6 +4129,27 @@ static void efb_copy(uint32_t v) {
                            axl, axw * 1000.0 / 40500000.0);
                 }
             }
+            {   /* stuck-loading report (#6, #104): a loading screen (few draws) with no disc data for 20 s.
+                 * Logs once where every game thread waits plus disc / interrupt state; the game keeps going.
+                 * SR_STUCKREPORT=0 turns it off. */
+                static int on = -1, quiet, reported;
+                static unsigned long long bytes0;
+                if (on < 0) on = !getenv("SR_STUCKREPORT") || atoi(getenv("SR_STUCKREPORT")) != 0;
+                unsigned long long bytes = di_bytes_read();
+                if (on && draws_acc / 120 <= 16 && bytes == bytes0) quiet++;
+                else quiet = 0, reported = 0;
+                bytes0 = bytes;
+                if (on && quiet == 10 && !reported) {
+                    void sched_dump(void);
+                    void mmio_dump(void);
+                    reported = 1;
+                    rt_log("[stuck] frame %llu: %llu draws/frame and no disc data for 20 s; maybe a stuck loading "
+                           "screen. Report follows (the game keeps running):", (unsigned long long)g_frames, draws_acc / 120);
+                    sched_dump();
+                    mmio_dump();
+                    rt_log("[stuck] end of report");
+                }
+            }
             t0 = t;
             f0 = f;
             draws_acc = 0;
