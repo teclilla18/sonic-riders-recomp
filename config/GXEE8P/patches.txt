@@ -451,6 +451,12 @@ decl uint32_t online_trail_quad(uint32_t quad, uint32_t racer, unsigned views);
 decl void gx_shared_standings(unsigned active);
 819291E4 before { if (netplay_no_cpus()) gx_shared_standings(1); }
 81929D44 before { if (netplay_no_cpus()) gx_shared_standings(0); }
+# The row ends at x+586. The final quad is a separate 640x2 black strip from
+# there to x+1226. Omit just that draw in the renderer, including solo results.
+# The row helper has other callers. Its saved return address (8192C980)
+# identifies the standings loop at 81929CC8 without changing guest state.
+8192CF80 before if (ld32(c->r[1] + 0x1A4u) == 0x81929CCCu) gx_shared_standings(2);
+8192CF84 before if (ld32(c->r[1] + 0x1A4u) == 0x81929CCCu) gx_shared_standings(netplay_no_cpus() ? 1 : 0);
 decl void online_result_begin(unsigned racer_index);
 81820D8C after { if (netplay_solo_count(c->r[0])) c->r[0] = 1; }
 819311A4 after online_result_begin(ld8(c->r[30] + 0x20));

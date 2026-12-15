@@ -29,7 +29,14 @@ Retry reached the next countdown and replay matched for 26,000 frames. In a priv
 race both Android and Switch OLED matched the PC host for 7,260 frames. Both showed the
 track in the opening sweep. A second run driving seat 8 on OLED matched for 6,840 frames.
 No bottom glow or large mid-race rectangle was seen in these samples. Continue checking
-the personal HUD, results graphics, and the camera when the host disconnects.
+the personal HUD and the camera when the host disconnects.
+
+The results rows end at x+586. The draw at 8192CF80 adds a black 640 by 2 strip beyond
+each row even in a solo race. Skip that draw only for the standings caller at 81929CC8.
+The online view also suppressed the character portraits because they share a texture sheet
+with the split-screen racer labels. Keep that sheet inside the shared standings pass.
+Check the row ends and portraits with Fit to screen solo and an eight-seat replay from
+seat 8 around step 20550. The game's Restart menu still covers some rows while open.
 
 A slow guest could receive more than 256 frames ahead of playback and overwrite unread
 inputs. Limit the receive window relative to playback as well as receipt, and let a guest

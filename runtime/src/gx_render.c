@@ -913,6 +913,7 @@ static void lookup_map(GxCmd* c, int map) {
 static void draw_impl(int prim, int vat, uint32_t count, const uint8_t* vertices, uint32_t vertex_size);
 static int solo_skip_draw(void);
 static void draw(int prim, int vat, uint32_t count, const uint8_t* vertices, uint32_t vertex_size) {
+    if (g_gx.xf_reg[GX_XR_STANDINGS] == 2) return;  /* strip beyond the results row */
     if (g_gx.xf_reg[GX_XR_STANDINGS] && count) g_shared_standings = 1;
     if (g_drop) return;
     if (count && solo_skip_draw()) return;
@@ -2495,7 +2496,12 @@ static void solo_camera_frame(GxFrame* f, int me, int seat) {
             }
             /* the racer tags are placed per split-screen quarter, so in the one-picture view they float in the wrong
              * places (user, OLED + S23 2026-11-28: a red COM, a blue 3P): left out until they are placed for it */
-            else if (c->type == GXC_DRAW && gx_texture_is_racer_tag(c->tex[0])) { g_solo_dropped++; continue; }
+            /* The shared results table uses the same sheet for the racer portraits. */
+            else if (c->type == GXC_DRAW && gx_texture_is_racer_tag(c->tex[0]) &&
+                     !(cu >= 0 && (uint32_t)cu < f->nunis && f->unis[cu].xfr[GX_XR_STANDINGS])) {
+                g_solo_dropped++;
+                continue;
+            }
             if (c->type == GXC_DRAW && cu >= 0 && (uint32_t)cu < f->nunis && (f->unis[cu].xfr[GX_XR_HUD_SEAT] & 0x0F)) g_solo_hud_kept++;
             f->cmds[no++] = *c;
         }
