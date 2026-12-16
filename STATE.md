@@ -2,8 +2,9 @@
 
 Mode Select now includes Online under Normal Race. PC tested the in-game route, public
 browsing, Quick Race, private rooms and eight occupied seats on a local relay. Matchmaking
-still uses the port's UI renderer after an automatic restart. Hardware validation, native
-Track Select voting and slow-host resilience remain open. See [Online roadmap](docs/notes/online-roadmap.md).
+still uses the port's UI renderer after an automatic restart. PC checked native Online
+help and connection failure. Android verified unlocked spacing and touch through code
+cancellation on the prior build. OLED, native voting and slow-host resilience remain open. See [Online roadmap](docs/notes/online-roadmap.md).
 
 Eight-player online standard races use online version 34. PC finish order, Retry and replay
 passed for 26,000 frames. Android and OLED matched the PC host for 7,260 frames together.

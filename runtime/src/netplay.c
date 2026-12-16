@@ -1583,7 +1583,12 @@ int netplay_seat(void) {
 #define SAVE_DATA 0x81AAD000u
 /* The extra stop shares Normal Race's underlying index. No simulated
  * cursor, save, or action-table indices change in an online run or replay. */
+void menu_online_help(int selected);
 static int mode_online_selected;
+static void mode_select_online(int selected) {
+    if (mode_online_selected != selected) menu_online_help(selected);
+    mode_online_selected = selected;
+}
 static int mode_online_enabled(uint32_t work) {
 #if defined(__SWITCH2__) || defined(SR_IOS)
     return 0;
@@ -1592,15 +1597,15 @@ static int mode_online_enabled(uint32_t work) {
 #endif
 }
 void mode_online_move(uint32_t work, int down) {
-    if (!mode_online_enabled(work)) { mode_online_selected = 0; return; }
+    if (!mode_online_enabled(work)) { mode_select_online(0); return; }
     /* Called after the game wraps/increments, before the locked-row skip. */
     unsigned row = ld8(work + 0x0D);
     if (mode_online_selected) {
-        mode_online_selected = 0;
+        mode_select_online(0);
         st8(work + 0x0D, down ? 1 : 0);
     } else if (row == (unsigned)down) {
         st8(work + 0x0D, 0);
-        mode_online_selected = 1;
+        mode_select_online(1);
     }
 }
 uint32_t mode_online_accept(uint32_t work, uint32_t buttons) {
@@ -1610,7 +1615,7 @@ uint32_t mode_online_accept(uint32_t work, uint32_t buttons) {
         if (!platform_restart_online()) overlay_set_banner("Could not open Online. Try again from Mode Select.");
         return 0;
     }
-    if (buttons & 2) mode_online_selected = 0;
+    if (buttons & 2) mode_select_online(0);
     return buttons;
 }
 void mode_online_draw(uint32_t work, unsigned part) {

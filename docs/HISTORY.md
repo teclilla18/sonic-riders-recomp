@@ -3721,3 +3721,10 @@ Counting seats passed a full eight-player finish, Retry and replay. Android and 
 the same PC host for 7,260 frames. Both showed the opening track. Windows now defaults to
 installed skies and follows the displayed online camera. Checked Metal City solo and seat 8
 against explicit zero. Both replay settings matched all 5,480 recorded frames.
+
+### 2026-12-15 — Native Online help
+
+Online inherited the Normal Race description. Android touch confirmed the problem
+with Mission Mode unlocked. The PC fix uses the menu’s large font and restores the
+original description when moving away. A simulated relay outage also confirmed that
+Local Network stays accessible. See [online checks](notes/online-roadmap.md).

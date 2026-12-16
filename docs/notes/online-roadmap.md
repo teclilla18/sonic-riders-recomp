@@ -28,9 +28,19 @@ hosting, code entry, settings, LAN and direct connections. Host setup uses
 lan_room_limit(). Room chat, returning parties and readiness reuse the existing relay.
 
 PC checks on a loopback relay covered code, public browsing, Quick Race and all
-eight ready slots. Still test on hardware, with Mission Mode unlocked, and through
-party return. Replace the shared Normal Race help line, return straight to Mode
-Select on cancel, and move more of the pre-race UI to the game’s own assets.
+eight ready slots. With the relay unreachable, PC showed an error, retried and
+opened Local Network. The relay tests cover reclaiming the same room, releasing a
+missing seat and rejoining from a new address. Still test the full party return in game.
+Android at 82e4395 showed seven rows with Mission Mode unlocked. Touch opened
+Online and Join by Code, cancelled a partial code and restarted offline.
+
+On PC, Online now has its own help in the native English font. Mode Select reads
+entry 607 of subfont 0 (0x801AFC9C), while Player Entry uses subfont 1 (0x801AFCA8).
+The same messages use different cell orders. Match positions in messages 606–634
+to get the larger glyphs and widths, including the digit 8 in 606. Restore the
+original pointer on leaving Online. Checked both directions through Story Mode,
+Online and Normal Race. Check the new hint on devices. Return straight to Mode
+Select on cancel and move more of the pre-race UI to the game’s own assets.
 Keep the following design targets for the remaining work.
 
 1. Trace the existing Normal Race row creation, selection, cursor bounds, animation and return

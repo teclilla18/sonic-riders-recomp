@@ -445,6 +445,63 @@ static int build_text(uint32_t at, const char* description) {
     return 1;
 }
 
+/* Mode Select uses the larger subfont 0. The two menu fonts carry the
+ * same strings in different cell orders. Match the live glyphs (including
+ * widths) by position, without assuming a particular large font atlas. */
+static int menu_help_text(uint32_t dest, uint32_t large, uint32_t small) {
+    static const char help[] = "Race online with up to 8 players.";
+    uint16_t glyph[256] = {0};
+    for (unsigned i = 606; i < 635; ++i) {
+        uint32_t a = ld32(small + 4*i), b = ld32(large + 4*i);
+        if (a < 0x80000000u || a > 0x81FFFE00u || b < 0x80000000u || b > 0x81FFFE00u) continue;
+        for (unsigned j = 0; j < 512; j += 2) {
+            uint16_t x = ld16(a+j), y = ld16(b+j);
+            if (x == 0x8000 || y == 0x8000) break;
+            if ((x & 0xC000) == 0x4000 && (y & 0xC000) == 0x4000) glyph[x & 255] = y;
+        }
+    }
+    for (unsigned i = 0; help[i]; ++i) {
+        int cell = font_cell(help[i]);
+        if (help[i] != ' ' && (cell < 0 || !glyph[cell])) return 0;
+        st16(dest + 2*i, help[i] == ' ' ? 0x8002 : glyph[cell]);
+    }
+    st16(dest + 2*(sizeof help - 1), 0x8000);
+    return 1;
+}
+
+/* Only redirect Normal Race's help while Online is highlighted. */
+void menu_online_help(int selected) {
+    enum { NORMAL_HELP = 607 };
+    const uint32_t SUBFONT0 = SUBFONT1 - 12;
+    const uint32_t text = NATIVE_TEXT + 0x800u;
+    static uint32_t original, slot;
+    uint32_t large = ld32(SUBFONT0 + 4), small = ld32(SUBFONT1 + 4);
+    if (large < 0x80000000u || large > 0x81FFF000u) return;
+    uint32_t entry = large + 4 * NORMAL_HELP, current = ld32(entry);
+    if (!selected) {
+        if (entry == slot && current == text) st32(entry, original);
+        slot = 0;
+        return;
+    }
+    if (small < 0x80000000u || small > 0x81FFF000u || current == text) return;
+    for (unsigned i = 0; i < 2; ++i) {
+        uint32_t hdr = ld32(i ? SUBFONT1 : SUBFONT0);
+        if (hdr < 0x80000000u || hdr > 0x81FFFFF0u || ld32(hdr + 8) < 635) return;
+    }
+    /* Leave translated or reordered messages alone. */
+    uint32_t hint = ld32(small + 4 * NORMAL_HELP);
+    if (hint < 0x80000000u || hint > 0x81FFFFE0u) return;
+    const char *prefix = "Select a track";
+    for (unsigned i = 0; prefix[i]; ++i) {
+        int cell = prefix[i] == ' ' ? 2 : font_cell(prefix[i]);
+        if (ld8(hint + 2*i + 1) != cell) return;
+    }
+    if (!menu_help_text(text, large, small)) return;
+    original = current;
+    slot = entry;
+    st32(entry, text);
+}
+
 /* The name label: "Sonic's Shoes" drawn with the menu font's own glyphs (black, as the game's gear labels), 1:1.
  * Returns the text width in pixels, 0 if the font is not there. */
 static int label_render(uint8_t* px, const char* name) {
