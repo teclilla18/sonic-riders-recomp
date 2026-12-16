@@ -1252,7 +1252,9 @@ int shoes_loop_drop(Cpu* c) {
     if (caller != 0x818170A0u && caller != 0x818170B0u && caller != 0x818170C0u && caller != 0x81815D74u && caller != 0x81815D84u) return 0;
     uint32_t racer = c->r[29], d = racer - GAME_PLAYERS;
     if (d >= 8u * GAME_PLAYER_SIZE || d % GAME_PLAYER_SIZE) return 0;
-    int drop = shoes_local_racer(racer);
+    /* Super Shadow on his skates is Shadow's Shoes in gold (user, 2026-12-15), so no rolling-skate loop either. Offline
+     * only (super_shadow_racer), like the rest of him. */
+    int drop = shoes_local_racer(racer) || (super_shadow_racer(racer) && super_shadow_uses_default_model());
     static unsigned told;
     if (getenv("SR_SELOG") && told < 12) {
         told++;

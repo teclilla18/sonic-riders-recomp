@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Super Shadow skates like Shadow's Shoes, in gold** (offline): on his skates he uses the Air Shoes, their skating, boost and idle animations, the jet flames and their sounds, with no rolling-skate sound. With the flight option on (and rings left) he holds the boost pose on the ground all the time; rails, turbulence, jumps, tricks and drifts keep the skate animations, as on Shadow's Shoes. His stats and the Super rules are unchanged.
 - **Picture presets remade from measurements** (PC, F1 > Picture > Quick look). Each one now does what its name says, and each step costs more and looks different: **Fast** really is faster than Original (it draws at 1x and sharpens), **Balanced** adds glow and modern light, **Beautiful** adds visible sun shadows, **Ultra** ray-traced light, **Photo** depth blur. 3x/4x picture sizes were dropped from the presets: the smoothing drew them at 2/3 size anyway, so they cost a lot and added no sharpness.
 - **Mark a problem with F9** (PC): press F9 the moment something looks or runs wrong. The game saves that picture and notes the moment (picture settings, graphics-card time, frame rate) in its log; **F1 > Report a bug** then puts it all in one zip, with your graphics card and screen. The log also gets a short picture line every 10 seconds of racing.
 - **Sonic's Shoes boost with jet flames**: boosting on Sonic's Shoes shoots the Air Shoes' flames from Sonic's soles, in the blue of his boost aura; the Super forms' flames are gold, matching their aura.

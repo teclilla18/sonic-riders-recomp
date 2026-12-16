@@ -662,6 +662,19 @@ static int air_set_ready(int set) {
 }
 static int air_clips_ready(void) { return air_set_ready(0); }
 
+/* Super Shadow on his skates is drawn as Shadow's Shoes in gold (user, 2026-12-15: "literally just copy it over"):
+ * the same custom skating, boost, release and idle clips, the boost fists, the worn Air Shoes, the jets and their
+ * sounds. Needs his skates and the Shoes' clip file; without them he keeps the older look (the flight clip). */
+static int shoes_look(uint32_t racer) {
+    return shadow_shoes_racer(racer) ||
+           (super_shadow_racer(racer) && shadow_on_skates(racer) && air_clips_ready());
+}
+/* With the flight option, while he has rings, Super Shadow holds the Shoes' boost pose on the ground all the time
+ * (not on rails, in turbulence, jumps or tricks: those keep the skate animations, as on Shadow's Shoes). */
+static int shoes_flight_boost(uint32_t racer) {
+    return super_shadow_racer(racer) && settings_super_flight() && ld32(racer + 0xB98u) > 0 && shoes_look(racer);
+}
+
 /* Which animation Shadow's Shoes show (render only; guest state is only read).
  * NATIVE: the game's own Shadow skate animation (skate_pose) - the intro and run-up (state 1), the jump charge (hold
  * A), jumps, tricks and falls (6-13), spins, rails (18), turbulence and paths, damage (21/22), and the landing or
@@ -749,6 +762,7 @@ static int air_category(const RrSkel* sk, AirHist* h, uint32_t step, int reset) 
     /* a real drift (L or R held): the game's own skate drift, blended in and out like every native state
      * (user, 2026-12-10) */
     if ((flags & 3u) && air_triggers(racer)) return CAT_NATIVE;
+    if (shoes_flight_boost(racer) && air_clip[AIR_BOOST].frames) return CAT_BOOST;
     if (h->cat == CAT_BOOST || h->cat == CAT_BRAKE) return air_clip[AIR_RELEASE].frames ? CAT_RELEASE : CAT_RIDE;
     if (h->cat == CAT_RELEASE && (step - h->start) * air_clip[AIR_RELEASE].fps / 60.0f < air_clip[AIR_RELEASE].frames)
         return CAT_RELEASE;
@@ -1620,16 +1634,17 @@ static void build_pose(int ri) {
         int own_pose = !baked && n == SKATE_NODES && skeleton_signature(&g_nodes) == SKATE_SIGNATURE &&
                        (shadow_shoes_racer(sk.racer) || (super_shadow_racer(sk.racer) && ld8(sk.racer + 0xBEu) == 1));
         int skates = own_pose ? 1 : skate_pose(&sk, n, &g_pose);
-        if (skates && shadow_shoes_racer(sk.racer)) { air_pose(&sk, &g_pose); shadow_start_pose(&sk, &g_pose); }
-        if (ri >= 0 && ri < RR_RACERS) air_fist_object[ri] = skates && shadow_shoes_racer(sk.racer) && air_fist_now ? g_cap[ri].obj : 0;
-        if (super_shadow_racer(sk.racer)) rr_shadow_flight_apply(&sk, &g_pose);
+        const int look = shoes_look(sk.racer);
+        if (skates && look) { air_pose(&sk, &g_pose); shadow_start_pose(&sk, &g_pose); }
+        if (ri >= 0 && ri < RR_RACERS) air_fist_object[ri] = skates && look && air_fist_now ? g_cap[ri].obj : 0;
+        if (super_shadow_racer(sk.racer) && !(skates && look)) rr_shadow_flight_apply(&sk, &g_pose);
         /* parts the game hides this frame (spare hand shapes, the small sphere) stay hidden on skates and in flight */
         if (skates)
             for (int i = 0; i < n; i++)
                 if (fabsf(g_game_pose.s[i][0]) + fabsf(g_game_pose.s[i][1]) + fabsf(g_game_pose.s[i][2]) < 1e-4f &&
-                    !(air_show[i] && shadow_shoes_racer(sk.racer)))
+                    !(air_show[i] && look))
                     memset(g_pose.s[i], 0, sizeof g_pose.s[i]);
-        if (skates && shadow_shoes_racer(sk.racer) && (ld32(sk.racer + 0xA28u) & 0x400u))
+        if (skates && look && (ld32(sk.racer + 0xA28u) & 0x400u))
             memset(g_pose.s[70], 0, sizeof g_pose.s[70]);  /* the skate rig's auxiliary attack mesh */
         if (!skates && (shadow_board_hidden(sk.racer) || shadow_shoes_racer(sk.racer))) hide_shadow_board(&g_pose, n);
     } else {
@@ -2281,8 +2296,11 @@ static void race_jets(const Mtx view, int ri, uint32_t racer, uint32_t obj) {
     int flight = super && active && settings_super_flight() && ld32(racer + 0xB98u) &&
                  super_flight_uses_clip(state, ld32(racer + 0x764u));
     int boost = active && (flags & 0x400u) && (state == 5 || air || flight);
+    const int look = shoes_look(racer);
+    if (look && active && state == 5 && shoes_flight_boost(racer)) boost = 1;  /* flight: the boost pose, full jets */
+    if (look) flight = 0;
     JetStride h = jet_stride[0][ri];
-    if (super) {
+    if (super && !look) {
         /* Native skates use their own sample position, not the retargeted dash clock. */
         unsigned clip = ld32(racer + 0x760u);
         unsigned count = clip < SKATE_CLIPS ? g_skate_samples[clip] : 0;
