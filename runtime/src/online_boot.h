@@ -28,6 +28,13 @@ typedef struct {
     char text[6][32];
 } OnlineRows;
 void online_read_rows(unsigned id, OnlineRows* out);
+/* the native Track Select vote (netplay.c vote_frame -> gx_render.c vote_layout_frame), presentation only:
+ * stages 1-16 (k and its pair k + 8), 0 = none */
+typedef struct {
+    unsigned char cursor, result, highlight, players, me, seconds, landed;
+    unsigned char votes[8];
+} OnlineVote;
+void online_read_vote(unsigned id, OnlineVote* out);
 int platform_restart_online(void);
 extern const char* g_launch_path;
 #ifdef __cplusplus

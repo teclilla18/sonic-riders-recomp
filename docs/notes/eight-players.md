@@ -19,6 +19,24 @@ All peers agreed on the order (1, 8, 3, 4, 5, 7, 6, 2). The last racer finished 
 24,211 and Retry reached race phase E at 25,028 on every peer. Seat eight's replay
 matched all 30,000 checksums.
 
+### Native Track Select vote (user design, 2026-12-16)
+
+Online Free Race Track Select shows all 16 courses at once, built only from the game's own
+Track Select pieces of the same frame: the 8 track pictures (one resident 256x256 sheet, 3 x 3
+cells) as a 4 x 2 grid, and under each picture the drop-down's two course plates named from the
+resident name sheet (512x256, row k = track k; u 0-0.312 the course, 0.312-0.625 its pair).
+Each player's tag (the plate tinted in their Player Entry colour, with "nP" in the menu font) sits
+on the picture: top half for the course, bottom half for its pair. The game's cyan marker and a
+brighter plate show this player's cursor. When the host draws one pick at random (each pick one
+ticket), every machine runs the same roulette over the picks in seat order and lands on the
+drawn course; the host waits for it before its generated Track Select presses. Render only
+(gx_render.c vote_layout_frame, netplay.c vote_publish, XF tag 0x78); the old overlay panel is
+off. Left / Right move along the grid, Up / Down through the four plate rows.
+
+Tested on PC: 2, 4 and 8-seat rooms (`test_online_room.py --vote-spread`: seats pick
+different courses) with captures of the grid, the tags and the roulette. Not tested: a hand-held
+controller, other screen modes, consoles, phones. No countdown is shown yet.
+
 ### Room tests race the Running Shoes (user, 2026-12-16)
 
 `tools/test_online_room.py --shoes --extras <release-extras folder>`: seats cycle Sonic's Shoes

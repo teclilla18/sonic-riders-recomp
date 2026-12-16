@@ -705,6 +705,73 @@ static void vote_tally(void) {
     rt_log("[vote] result: track %d (random draw from %d votes)", g_vote_result, n);
     g_vote_sent_ns = 0;
 }
+/* ---- the native vote picture (gx_render.c vote_layout_frame; user design 2026-12-16): the 8 tracks as a 4 x 2 grid
+ * of the game's own pictures with the course and its pair as two plates under each, each player's tag on the
+ * course they picked, then a roulette hopping over the submitted picks (one stop per pick) onto the drawn one.
+ * Presentation only: nothing here reaches guest memory; the host waits for the roulette before its presses. */
+static OnlineVote g_vote_pub[8];
+static atomic_flag g_vote_pub_lock = ATOMIC_FLAG_INIT;
+static unsigned g_vote_pub_gen;
+static int g_vote_tagged;
+void online_read_vote(unsigned id, OnlineVote* out) {
+    while (atomic_flag_test_and_set(&g_vote_pub_lock)) {}
+    *out = g_vote_pub[id % 8];
+    atomic_flag_clear(&g_vote_pub_lock);
+}
+static int g_roul_n, g_roul_tickets[MAXP], g_roul_final, g_roul_hops;
+static uint32_t g_roul_start;
+static int roul_gap(int j) {  /* frames before hop j + 1: quick at first, slowing down onto the winner */
+    float t = g_roul_hops > 1 ? (float)j / (float)(g_roul_hops - 1) : 1.0f;
+    return 3 + (int)(13.0f * t * t);
+}
+static void roul_begin(void) {  /* the picks in seat order; the hops end on the first pick equal to the result */
+    g_roul_n = 0;
+    for (int p = 0; p < g_players && p < MAXP; p++)
+        if (g_votes[p] >= 1 && g_votes[p] <= VOTE_TRACKS && !(g_is_host && g_gone[p])) g_roul_tickets[g_roul_n++] = g_votes[p];
+    g_roul_final = 0;
+    for (int i = 0; i < g_roul_n; i++) if (g_roul_tickets[i] == g_vote_result) { g_roul_final = i; break; }
+    g_roul_hops = g_roul_n > 1 ? (g_roul_n < 4 ? 3 : 2) * g_roul_n + g_roul_final : 0;
+    if (g_roul_hops > 24) g_roul_hops = 24 - (24 - g_roul_final) % g_roul_n;
+    g_roul_start = g_frame;
+}
+static int roul_frames(void) {
+    int t = 0;
+    for (int j = 0; j < g_roul_hops; j++) t += roul_gap(j);
+    return t;
+}
+static int roul_highlight(int* landed) {
+    if (!g_vote_result) { *landed = 0; return 0; }
+    int t = (int)(g_frame - g_roul_start), j = 0;
+    while (j < g_roul_hops && t >= roul_gap(j)) { t -= roul_gap(j); j++; }
+    *landed = j >= g_roul_hops;
+    if (*landed || !g_roul_n) return g_vote_result;
+    return g_roul_tickets[j % g_roul_n];
+}
+static void vote_publish(int on) {
+    void gx_vote_tag(unsigned tag);
+    if (!on) {
+        if (g_vote_tagged) { gx_vote_tag(0); g_vote_tagged = 0; }
+        return;
+    }
+    OnlineVote v = {0};
+    int landed = 0;
+    v.cursor = (unsigned char)g_vote_cursor;
+    v.result = (unsigned char)g_vote_result;
+    v.highlight = (unsigned char)roul_highlight(&landed);
+    v.landed = (unsigned char)landed;
+    v.players = (unsigned char)g_players;
+    v.me = (unsigned char)g_me;
+    v.seconds = (unsigned char)((g_vote_left + 59) / 60);
+    for (int p = 0; p < g_players && p < 8; p++) v.votes[p] = (unsigned char)g_votes[p];
+    if (!g_is_host && g_vote_mine) v.votes[g_me] = (unsigned char)g_vote_mine;  /* this player's pick shows at once */
+    while (atomic_flag_test_and_set(&g_vote_pub_lock)) {}
+    if (memcmp(&v, &g_vote_pub[g_vote_pub_gen % 8], sizeof v)) g_vote_pub[++g_vote_pub_gen % 8] = v;
+    unsigned id = g_vote_pub_gen % 8;
+    atomic_flag_clear(&g_vote_pub_lock);
+    gx_vote_tag(0x80000000u | id);
+    g_vote_tagged = 1;
+}
+
 /* this machine's controller during the vote: it moves this player's own choice and the game hears nothing from it
  * (the host's presses are generated below), except the host's B (leaves Track Select; the vote starts again) */
 static void vote_frame(GcPad* local) {
@@ -719,23 +786,35 @@ static void vote_frame(GcPad* local) {
     int on = !off && screen == SCREEN_TRACK_SELECT && free_race && g_reached_tracks && !g_net_ended;
     if (on && !g_vote_on) { vote_reset(); rt_log("[vote] Track Select: voting opens (%d s)", VOTE_FRAMES / 60); }
     g_vote_on = on;
-    if (!on) { g_vote_prev = local->buttons; return; }
+    if (!on) { g_vote_prev = local->buttons; vote_publish(0); return; }
     uint16_t b = local->buttons, press = (uint16_t)(b & ~g_vote_prev);
     g_vote_prev = b;
     static int stick_prev;
-    int sx = (int)local->stick_x - 128, dir = sx > 50 ? 1 : sx < -50 ? -1 : 0, stick_edge = dir && dir != stick_prev;
+    int sx = (int)local->stick_x - 128, sy = (int)local->stick_y - 128;
+    int dir = sx > 50 ? 1 : sx < -50 ? -1 : sy > 50 ? 2 : sy < -50 ? -2 : 0, stick_edge = dir && dir != stick_prev;
     stick_prev = dir;
     if (!g_vote_result) {
-        /* panel order: each track then its pair (1, 9, 2, 10, ... 8, 16) */
-        int idx = g_vote_cursor <= 8 ? (g_vote_cursor - 1) * 2 : (g_vote_cursor - 9) * 2 + 1;
-        if (((press & 0x0002u) || (stick_edge && dir > 0)) && idx < 15) idx++;
-        if (((press & 0x0001u) || (stick_edge && dir < 0)) && idx > 0) idx--;
-        g_vote_cursor = idx % 2 ? idx / 2 + 9 : idx / 2 + 1;
+        /* the grid: track k (0-7) in column k % 4, row k / 4; under it the course (stage k + 1) and its pair
+         * (k + 9). Left / Right go along the row (round the grid); Up / Down through the four plate rows */
+        int k = (g_vote_cursor - 1) % 8, lower = g_vote_cursor > 8, col = k % 4, row = k / 4, v = row * 2 + lower;
+        if ((press & 0x0002u) || (stick_edge && dir == 1)) { if (++col == 4) { col = 0; v = (v + 2) % 4; } }
+        if ((press & 0x0001u) || (stick_edge && dir == -1)) { if (--col < 0) { col = 3; v = (v + 2) % 4; } }
+        if (((press & 0x0004u) || (stick_edge && dir == -2)) && v < 3) v++;
+        if (((press & 0x0008u) || (stick_edge && dir == 2)) && v > 0) v--;
+        g_vote_cursor = (v / 2) * 4 + col + 1 + (v % 2) * 8;
         if (press & 0x0100u) {
             g_vote_mine = g_vote_cursor;
             if (g_is_host) g_votes[0] = g_vote_mine;
             rt_log("[vote] this player votes for track %d", g_vote_mine);
         }
+    }
+    {   /* the roulette starts on every machine when the result is known */
+        static int had_result;
+        if (g_vote_result && !had_result) {
+            roul_begin();
+            if (g_me == 0) g_vote_gen = -(roul_frames() + 45);  /* the host presses once it has landed */
+        }
+        had_result = g_vote_result != 0;
     }
     uint16_t keep = g_me == 0 ? (uint16_t)(b & 0x0200u) : 0;  /* the host's B still goes back */
     *local = k_neutral;
@@ -773,6 +852,7 @@ static void vote_frame(GcPad* local) {
         }
     }
     vote_send();
+    vote_publish(1);
     {   /* one number for everything the panel shows (it is drawn again only when this changes) */
         uint32_t k = (uint32_t)(g_vote_left + 59) / 60;
         k = ((k * 31u + g_vote_cursor) * 31u + g_vote_mine) * 31u + g_vote_result;
@@ -784,6 +864,7 @@ static void vote_frame(GcPad* local) {
 /* overlay (menu.cpp): what to show; 0 = no vote */
 int netplay_vote(int* seconds, int* cursor, int* mine, int* result, int* votes, int capacity, int* players, int* me) {
     if (!g_vote_on || !g_net) return 0;
+    return 0;  /* user (2026-12-16): no overlay panel; the vote is drawn natively (gx_render.c vote_layout_frame) */
     *seconds = (g_vote_left + 59) / 60; *cursor = g_vote_cursor; *mine = g_vote_mine; *result = g_vote_result;
     for (int p = 0; p < g_players && p < capacity; p++) votes[p] = g_votes[p];
     *players = g_players; *me = g_me;

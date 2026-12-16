@@ -1091,7 +1091,7 @@ static int choice_word(unsigned row, unsigned tag, int sheet, const char* dynami
  * plate lies on top and each row's label lies under the next row's plate, as the game draws its own
  * collapse (sequence 0x1D). */
 typedef struct { GxCmd state, draw; GxVertex v[4]; uint32_t idx[6]; int has_state; } ModeDraw;
-static ModeDraw g_mode_later[16];
+static ModeDraw g_mode_later[128];
 static unsigned g_mode_nlater;
 static void mode_defer(GxFrame* f, uint32_t v0, GxCmd base, const GxVertex* v) {
     if (g_mode_nlater >= sizeof g_mode_later / sizeof g_mode_later[0]) return;
@@ -1386,10 +1386,16 @@ static int anchor_touch(const Anchored* a, const Anchored* b) {
     return over >= -0.01f && over <= 0.5f * (wa < wb ? wa : wb);
 }
 /* SR_ANCHORLOG=<frame>: log that frame's 2D draws and their anchors (frames counted as SR_GXDEBUG) */
-static int anchor_log(void) {
-    static int at = -1;
-    if (at < 0) at = getenv("SR_ANCHORLOG") ? atoi(getenv("SR_ANCHORLOG")) : 0;
-    return at && g_frames + 1 == (unsigned)at;
+static int anchor_log(void) {  /* SR_ANCHORLOG=<frame>[,<frame>...] (up to 16) */
+    static int n = -1;
+    static unsigned at[16];
+    if (n < 0) {
+        n = 0;
+        for (const char* q = getenv("SR_ANCHORLOG"); q && *q && n < 16; q = strchr(q, ',') ? strchr(q, ',') + 1 : NULL)
+            at[n++] = (unsigned)atoi(q);
+    }
+    for (int i = 0; i < n; i++) if (at[i] && g_frames + 1 == at[i]) return 1;
+    return 0;
 }
 /* The game's movie player draws each frame as one screen-sized quad, one TEV stage, from a 640x480 RGBA8
  * texture in RAM (decoded by the CPU). Backgrounds use other formats/sizes; the speed blur and pause
@@ -2468,6 +2474,186 @@ static void ov_bbox(const GxFrame* f, const GxCmd* d, const GxUniforms* u, const
         if (y > b[3]) b[3] = y;
     }
 }
+/* ---- the native Track Select vote (user design 2026-12-16; netplay.c vote_publish) ----
+ * The game's own Track Select pieces, rearranged: the 8 track pictures (one resident 256x256 picture sheet, 3 x 3
+ * cells of 0.328) as a 4 x 2 grid of cards, and under each picture two of the drop-down's course plates with the
+ * course and its pair named from the resident name sheet (512x256, row k = track k: u 0-0.312 the pair, 0.312-0.625
+ * the course). Each player's tag (the plate tinted in their Player Entry colour, "nP") sits on the picture: the top
+ * half for the course, the bottom half for its pair. The row, its frame and arrows, the header name, Rule Settings,
+ * Best Lap and the drop-down are left out while the vote is on (the host's game still runs them underneath).
+ * Every piece is a copy of one of the game's own draws of this frame, with that draw's state: render only. */
+typedef struct { int cmd, state; float b[4], u0, v0, u1, v1; } VoteBase;
+static int vote_tex_size(const GxCmd* c, int w, int h) {
+    GxTexture* t = gx_texture_get(c->tex[0]);
+    return t && (int)t->width == w && (int)t->height == h;
+}
+static void vote_uv(const GxFrame* f, const GxCmd* c, float* u0, float* v0, float* u1, float* v1) {
+    *u0 = *v0 = 1e30f; *u1 = *v1 = -1e30f;
+    for (uint32_t i = 0; i < c->b; i++) {
+        const GxVertex* v = &f->verts[f->idx[c->a + i]];
+        if (v->tex[0][0] < *u0) *u0 = v->tex[0][0];
+        if (v->tex[0][0] > *u1) *u1 = v->tex[0][0];
+        if (v->tex[0][1] < *v0) *v0 = v->tex[0][1];
+        if (v->tex[0][1] > *v1) *v1 = v->tex[0][1];
+    }
+}
+static int vote_near(float a, float b) { return fabsf(a - b) < 0.012f; }
+/* one copy of base at clip box (x0..x1, y0..y1, +y up), its picture part uv (u0,v0)-(u1,v1), texture tex (-1: the
+ * base's), colour rgba (multiplies the base's) */
+static void vote_copy(GxFrame* f, const VoteBase* B, float x0, float x1, float y0, float y1,
+                      float u0, float v0, float u1, float v1, int tex, const float rgba[4]) {
+    if (g_mode_nlater >= sizeof g_mode_later / sizeof g_mode_later[0]) return;
+    const GxCmd* d = &f->cmds[B->cmd];
+    if (d->b != 6) return;
+    const GxUniforms* un = &f->unis[f->cmds[B->state].a];
+    const GxXTab* xt = &f->xtabs[f->cmds[B->state].b];
+    float P0 = fbits(un->xfr[0x20]), P1 = fbits(un->xfr[0x21]), P2 = fbits(un->xfr[0x22]), P3 = fbits(un->xfr[0x23]);
+    int mirror = fbits(un->xfr[0x1A]) < 0.0f;
+    ModeDraw* m = &g_mode_later[g_mode_nlater];
+    m->has_state = 1;
+    m->state = f->cmds[B->state];
+    m->draw = *d;
+    if (tex >= 0) m->draw.tex[0] = tex;
+    uint32_t first = f->idx[d->a];
+    for (int i = 0; i < 6; i++) m->idx[i] = f->idx[d->a + i] - first;
+    for (int i = 0; i < 6; i++) if (m->idx[i] > 3) return;  /* a quad's four vertices, one after another */
+    for (int k = 0; k < 4; k++) {
+        GxVertex w = f->verts[first + (uint32_t)k];
+        uint32_t pm = ((uint32_t)w.pos[3] * 4) & 0xFFC;
+        float r[8];
+        for (uint32_t q = 0; q < 8; q++) {
+            uint32_t a = pm + q;
+            r[q] = a / GX_XFM_CHUNK < GX_XFM_CHUNKS ? fbits(f->xchunks[(size_t)xt->xtab[a / GX_XFM_CHUNK] * GX_XFM_CHUNK + a % GX_XFM_CHUNK]) : 0.0f;
+        }
+        if (fabsf(r[0]) < 1e-9f || fabsf(r[5]) < 1e-9f || fabsf(P0) < 1e-9f || fabsf(P2) < 1e-9f) return;
+        float x = P0 * (r[0] * w.pos[0] + r[1] * w.pos[1] + r[2] * w.pos[2] + r[3]) + P1;
+        float y = P2 * (r[4] * w.pos[0] + r[5] * w.pos[1] + r[6] * w.pos[2] + r[7]) + P3;
+        if (mirror) x = -x;
+        float tx = (x - B->b[0]) / (B->b[1] - B->b[0]), ty = (y - B->b[2]) / (B->b[3] - B->b[2]);
+        float nx = x0 + tx * (x1 - x0), ny = y0 + ty * (y1 - y0);
+        if (mirror) nx = -nx;
+        /* solve the 2D (axis-aligned) transform for the new position */
+        float py = ((ny - P3) / P2 - r[4] * w.pos[0] - r[6] * w.pos[2] - r[7]) / r[5];
+        float px = ((nx - P1) / P0 - r[1] * py - r[2] * w.pos[2] - r[3]) / r[0];
+        py = ((ny - P3) / P2 - r[4] * px - r[6] * w.pos[2] - r[7]) / r[5];
+        w.pos[0] = px; w.pos[1] = py;
+        float su = B->u1 > B->u0 ? (w.tex[0][0] - B->u0) / (B->u1 - B->u0) : 0.0f;
+        float sv = B->v1 > B->v0 ? (w.tex[0][1] - B->v0) / (B->v1 - B->v0) : 0.0f;
+        w.tex[0][0] = u0 + su * (u1 - u0);
+        w.tex[0][1] = v0 + sv * (v1 - v0);
+        for (int c = 0; c < 4; c++) w.col[0][c] *= rgba[c];
+        w.nrm[3] = (float)GX_ANCHOR_MIDDLE;
+        m->v[k] = w;
+    }
+    g_mode_nlater++;
+}
+/* 640 x 480 game pixels to clip space */
+#define VX(px) ((float)(px) / 320.0f - 1.0f)
+#define VY(py) (1.0f - (float)(py) / 240.0f)
+static void vote_layout_frame(GxFrame* f) {
+    VoteBase thumb = {-1}, plate = {-1}, name = {-1}, icon = {-1};
+    unsigned tag = 0;
+    int cu = -1, ct = -1, si = -1, insert = -1;
+    static uint32_t hidden[512];
+    unsigned nhidden = 0;
+    for (uint32_t i = 0; i < f->ncmds; i++) {
+        GxCmd* c = &f->cmds[i];
+        if (c->type == GXC_STATE) { cu = (int)c->a; ct = (int)c->b; si = (int)i; continue; }
+        if (c->type != GXC_DRAW || cu < 0 || ct < 0) continue;
+        const GxUniforms* u = &f->unis[cu];
+        if (!(u->xfr[GX_XR_VOTE] & 0x80000000u) || u->xfr[0x26] == 0 || c->b != 6) continue;
+        tag = u->xfr[GX_XR_VOTE];
+        float b[4], u0, v0, u1, v1;
+        ov_bbox(f, c, u, &f->xtabs[ct], b);
+        vote_uv(f, c, &u0, &v0, &u1, &v1);
+        VoteBase me = {(int)i, si, {b[0], b[1], b[2], b[3]}, u0, v0, u1, v1};
+        int hide = 0;
+        if (b[3] > 0.74f || b[2] < -0.56f) continue;  /* the title band and the help line stay */
+        if (!gx_texture_get(c->tex[0]) && b[2] > 0.19f && b[3] < 0.71f) hide = 1;   /* the row frame's plain strokes */
+        else if (vote_tex_size(c, 256, 256) && vote_near(u0, 0.594f) && vote_near(v0, 0.004f) && b[2] > 0.08f) hide = 1;  /* row marks */
+        else if (vote_tex_size(c, 256, 256) && b[2] > 0.19f && b[3] < 0.71f) {          /* the row: pictures, frame, arrows */
+            hide = 1;
+            if (b[2] > 0.26f && b[3] < 0.64f && vote_near(u1 - u0, 0.328f) && thumb.cmd < 0) thumb = me;
+        } else if (vote_tex_size(c, 512, 256)) {
+            if (vote_near(u0, 0.326f) && vote_near(v0, 0.484f)) { hide = 1; if (plate.cmd < 0) plate = me; }       /* header plate */
+            else if (vote_near(u0, 0.795f) && vote_near(v0, 0.0f)) { hide = 1; if (icon.cmd < 0) icon = me; }    /* its marker */
+            else if (vote_near(u0, 0.625f) && b[2] > 0.0f) { hide = 1; if (name.cmd < 0) name = me; }            /* header name */
+        }
+        if (!hide && b[0] > 0.27f && b[2] > -0.33f && b[3] < 0.18f) hide = 1;        /* Rule Settings, Best Lap */
+        if (!hide && b[0] >= -1.0f && b[1] <= 0.30f && b[2] >= -0.54f && b[3] <= 0.01f) hide = 1;  /* the drop-down */
+        /* every other Track Select piece (the drop-down while it slides in, its preview picture, plates and names):
+         * only the moving backdrop (512x512) and full-width bands stay */
+        if (!hide && (vote_tex_size(c, 512, 256) || vote_tex_size(c, 256, 128) || vote_tex_size(c, 256, 256))) hide = 1;
+        if (!hide && !gx_texture_get(c->tex[0]) && b[1] - b[0] < 1.9f) hide = 1;
+        if (hide) { if (nhidden < 512) hidden[nhidden++] = i; insert = (int)i + 1; }
+    }
+    if (!tag || thumb.cmd < 0 || plate.cmd < 0 || name.cmd < 0 || insert < 0) {
+        for (unsigned i = 0; i < nhidden; i++) f->cmds[hidden[i]].b = 0;
+        return;
+    }
+    OnlineVote v;
+    online_read_vote(tag & 7, &v);
+    static int tag_tex[8];
+    g_mode_nlater = 0;
+    const float dim[4] = {0.55f, 0.55f, 0.6f, 1.0f}, lit[4] = {1, 1, 1, 1};
+    static const uint8_t seat_rgb[8][3] = {{44,117,255}, {250,223,42}, {255,61,47}, {44,189,87},
+                                            {0,0,0}, {145,53,225}, {192,200,212}, {255,113,0}};
+    unsigned order[128], n = 0;
+    for (int k = 0; k < 8; k++) {
+        int col = k % 4, row = k / 4;
+        float x0 = 45.0f + 140.0f * (float)col, y0 = 78.0f + 146.0f * (float)row;
+        /* the picture, centred on the card */
+        float pu = 0.328f * (float)(k % 3), pv = 0.328f * (float)(k / 3);
+        vote_copy(f, &thumb, VX(x0 + 23), VX(x0 + 107), VY(y0 + 84), VY(y0), pu, pv, pu + 0.328f, pv + 0.328f, -1, lit);
+        for (int lower = 0; lower < 2; lower++) {
+            int stage = k + 1 + 8 * lower;
+            int on = stage == (v.result && v.highlight ? v.highlight : v.cursor);
+            float py = y0 + 90.0f + 25.0f * (float)lower;
+            vote_copy(f, &plate, VX(x0), VX(x0 + 130), VY(py + 23), VY(py), 0.004f, 0.484f, 0.316f, 0.602f, -1, on ? lit : dim);
+                float nu = lower ? 0.312f : 0.0f, nv = 0.094f * (float)k;  /* u 0-0.312 the course, 0.312-0.625 its pair */
+            vote_copy(f, &name, VX(x0 + 6), VX(x0 + 126), VY(py + 20), VY(py + 2), nu, nv, nu + 0.312f, nv + 0.094f, -1, on ? lit : dim);
+            if (on && icon.cmd >= 0)
+                vote_copy(f, &icon, VX(x0 - 9), VX(x0 - 1), VY(py + 15), VY(py + 7), icon.u0, icon.v0, icon.u1, icon.v1, -1, lit);
+            /* the tags of the players who picked it, on the picture's top (course) or bottom (pair) half */
+            int seats[8], ns = 0;
+            for (int p = 0; p < v.players && p < 8; p++) if (v.votes[p] == stage) seats[ns++] = p;
+            for (int t = 0; t < ns; t++) {
+                int rows = ns > 4 ? (ns + 1) / 2 : 2, cols = 2;
+                float tw = 40.0f, th = 40.0f / (float)rows;
+                float tx = x0 + 25.0f + 41.0f * (float)(t % cols), ty = y0 + 1.0f + 42.0f * (float)lower + th * (float)(t / cols);
+                int p = seats[t];
+                float rgba[4] = {seat_rgb[p][0] / 255.0f, seat_rgb[p][1] / 255.0f, seat_rgb[p][2] / 255.0f, 0.88f};
+                if (p == 4) rgba[0] = rgba[1] = rgba[2] = 0.12f;  /* black: keep the plate's shading visible */
+                vote_copy(f, &plate, VX(tx), VX(tx + tw), VY(ty + th - 1), VY(ty), 0.004f, 0.484f, 0.316f, 0.602f, -1, rgba);
+                if (!tag_tex[p]) {
+                    uint8_t* px = calloc(196 * 24, 4);
+                    char label[4] = {(char)('1' + p), 'P', 0};
+                    int menu_dynamic_word(uint8_t * out, const char* text);
+                    if (px && menu_dynamic_word(px, label)) tag_tex[p] = gx_texture_from_rgba(196, 24, px) + 1;
+                    free(px);
+                }
+                if (tag_tex[p])
+                    vote_copy(f, &name, VX(tx + 3), VX(tx + 3 + 196.0f * (th - 4) / 24.0f), VY(ty + th - 2), VY(ty + 2),
+                              0, 0, 1, 1, tag_tex[p] - 1, lit);
+            }
+        }
+    }
+    for (unsigned i = 0; i < nhidden; i++) f->cmds[hidden[i]].b = 0;  /* after the copies were taken */
+    n = g_mode_nlater;
+    for (unsigned i = 0; i < n; i++) order[i] = i;
+    /* insert the copies right after the last hidden piece, so later full-screen draws (fades) stay on top */
+    GxCmd* tail = malloc(sizeof(GxCmd) * (f->ncmds - (uint32_t)insert));
+    if (!tail) { g_mode_nlater = 0; return; }
+    uint32_t ntail = f->ncmds - (uint32_t)insert;
+    memcpy(tail, f->cmds + insert, sizeof(GxCmd) * ntail);
+    /* the state current at the insertion point, restored after the copies */
+    f->ncmds = (uint32_t)insert;
+    mode_emit(f, order, n);
+    f->cmds = grow(f->cmds, &f->cap_cmds, f->ncmds + ntail, sizeof(GxCmd));
+    memcpy(f->cmds + f->ncmds, tail, sizeof(GxCmd) * ntail);
+    f->ncmds += ntail;
+    free(tail);
+}
 /* Local split-screen HUD. The perspective viewports establish ownership; the HUD itself is drawn
  * later in one full-screen ortho pass. Work on the completed frame so neither letter runs nor bands
  * can join players. Projection copies translate whole groups; the existing shader preserves size.
@@ -3318,6 +3504,7 @@ static void efb_copy(uint32_t v) {
         }
         else if (p < 0 || own_quad) local_hud_frame(g_frame, own_quad ? p : -1);
         if (own) ownview_frame(g_frame, p);
+        vote_layout_frame(g_frame);  /* online Track Select vote, native pieces (netplay.c vote_publish) */
         uint32_t ndraws = 0;
         for (uint32_t i = 0; i < g_frame->ncmds; i++) ndraws += g_frame->cmds[i].type == GXC_DRAW;
         uint64_t ts = rt_ticks();

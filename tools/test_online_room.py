@@ -123,6 +123,8 @@ def race(args):
     common.update(SR_WINDOW="1910x800", SR_MINIMIZED="1", SR_LOGSYNC="1", SR_NOAUDIO="1",
                   SR_SCREEN="3", SR_SCREENSHOT="3900,4300,4900,5300",
                   SR_FRAMERATE="0", SR_FPS="0", SR_NET_PLAYERS=str(args.players))
+    if args.window: common["SR_WINDOW"] = args.window  # e.g. 1280x720, to check layouts on other screen shapes
+    if args.screen: common["SR_SCREEN"] = args.screen
     # NAT mode: WSL reaches Windows at its default route (the Windows firewall may still block it), and Windows
     # reaches WSL at WSL's own address; peers on the host's side of the line use 127.0.0.1
     host_ip = wsl_host_address() if args.linux_seats else "127.0.0.1"
@@ -202,6 +204,14 @@ def race(args):
                         route += press(t + 50, "X")
                     for k in range(1, 5):
                         route += press(t + 40 + 120 * k, "A")
+                    route.sort(key=lambda e: int(e.split(":")[0]))
+                if args.vote_spread:  # seat n moves n - 1 cards right on the vote grid, then picks (2 seats per track)
+                    route = [e for e in route if not (1730 <= int(e.split(":")[0]) < 2000 and e.split(":")[1] in ("A", "-A"))]
+                    for j in range(slot // 2):
+                        route += press(1760 + 16 * j, "RIGHT")
+                    if slot % 2:
+                        route += press(1880, "DOWN")
+                    route += press(1920 + 8 * slot, "A")
                     route.sort(key=lambda e: int(e.split(":")[0]))
                 if args.track > 1:  # every player votes: move the cursor in panel order (1, 9, 2, 10, ... 8, 16), then A
                     steps = (args.track - 1) * 2 if args.track <= 8 else (args.track - 9) * 2 + 1
@@ -369,6 +379,9 @@ if __name__ == "__main__":
     parser.add_argument("--out", type=Path, help="separate output folder for a diagnostic build")
     parser.add_argument("--press-a-from", type=int, default=0,
                         help="player 1 presses A every 2 s for 40 s from this frame (the end-of-race menu's first choice)")
+    parser.add_argument("--window", default="", help="window size WxH for every copy (default 1910x800)")
+    parser.add_argument("--screen", default="", help="SR_SCREEN screen mode for every copy (default 3)")
+    parser.add_argument("--vote-spread", action="store_true", help="seats vote for different courses on the vote grid")
     parser.add_argument("--extras", type=Path, default=None, help="a release-extras folder: its running-shoes/ goes into every seat's folder")
     parser.add_argument("--shoes", action="store_true", help="seats race Sonic's Shoes (Riders), Shadow's Shoes, Sonic's Shoes (Soap) in turn")
     parser.add_argument("--shots", default="", help="SR_SHOTSTEP frames for every copy")
