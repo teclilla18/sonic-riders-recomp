@@ -77,12 +77,13 @@
 
 ## Online crossplay
 
-- **Quick race** matches you with other players. To pick a lobby yourself, select **Join** under **Open rooms**.
-- **Playing with friends?** Choose **Private room** and send them the room code. Everyone should use v0.14.4, each on their own device.
-- **Two to four players** can race together. Everyone gets a full-screen view and votes for the track. Eight-player rooms are a longer-term goal.
-- **Switch 2 online is experimental.** Start its separate Online app from the Homebrew Menu. [Switch 2 guide](docs/SWITCH2-ALPHA.md)
+In the eight-player build, start the game and choose **Mode Select → Online**.
+Everyone needs the same online version (37). The current v0.14.4 release uses the earlier lobby.
 
-**Racing with a friend waiting to join?** They can request an open seat. After the race, the host can use **Online → Return to lobby together** to reopen the same room. Use **Room chat** to talk to the players already inside. Double-tap **Back** on PC or **Minus** on Switch to open Game Chat.
+- Choose **Quick Race** or **Open Rooms** to find other racers.
+- To play with friends, select **Create Private Room** and share the code privately. Friends select **Join by Code**.
+- **Two to eight players** can race online. Each player votes for the track and gets a full-screen view. Local split-screen still supports up to four players.
+- **Switch 2 remains experimental.** See the [Switch 2 guide](docs/SWITCH2-ALPHA.md).
 
 [Join the public Race Room chat](https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title) · [How to play online](docs/MULTIPLAYER.md) · [Release notes](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.14.4)
 
