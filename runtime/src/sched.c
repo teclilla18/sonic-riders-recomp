@@ -357,7 +357,11 @@ static void det_idle(Cpu* c) {
         while (gx_gp_backlog()) platform_sleep_ns(50000);
         if (gx_det_deliver()) continue;
         if (gx_det_wg()) { gx_pipe_idle(); continue; }
-        if (di_det_busy()) { di_det_poll(); continue; }
+        {   /* a seamless online session (di.c di_immediate) completes disc commands only at frame end: idle moments
+             * differ between machines (their audio threads run in other phases) */
+            int di_immediate(void);
+            if (di_det_busy() && !di_immediate()) { di_det_poll(); continue; }
+        }
         int vi_det_idle(void);
         if (vi_det_idle()) continue;
         mtx_lock(&g_irq_lock);
@@ -390,8 +394,6 @@ static void det_idle(Cpu* c) {
 }
 
 void sched_interrupts_enabled(Cpu* c) {
-    { int di_immediate(void); int di_det_busy(void); void di_det_poll(void);
-      if (di_immediate() && di_det_busy()) di_det_poll(); }  /* native online session: di.c */
     if (g_det_bt_req && (uint32_t)g_det_bt_req == ld32(0x800000E4u)) { g_det_bt_req = 0; det_bt_log(c); }
     {
         uint64_t now = rt_ticks();

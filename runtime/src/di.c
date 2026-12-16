@@ -148,15 +148,17 @@ static void execute(void) {
 }
 
 int di_det_busy(void) { return g_det_pending != 0; }
-/* Seamless online (native_lobby.inc): each peer reached the session through its own menus, so the
- * game's music stream sits at a different point on each machine. With completions only at frame end
- * or idle, a stream read in flight pushed a preview-model read into the next frame on one peer only
- * (Player Entry desync at frame ~857). In a native session a command completes at the first point the
- * game turns interrupts back on after starting it (sched_interrupts_enabled): DVDLowRead arms its
- * timeout alarm before that, and the moment follows the issuing thread's own code, not the stream. */
+/* Seamless online (native_lobby.inc): each peer reached the session through its own menus, so the game's music
+ * stream and its audio threads run in a different phase on each machine. Completions at idle moments then came at
+ * different points, and a preview-model read landed a frame apart on one peer (Player Entry desync, frame ~857-891).
+ * In such a session the idle loop (sched.c det_idle) completes nothing: commands complete at frame end and at the
+ * retrace hand-over (vi.c), the same points on every machine. */
 static int g_di_immediate;
 void di_set_immediate(int on) { g_di_immediate = on; }
 int di_immediate(void) { return g_di_immediate; }
+/* In such a session a command completes only at frame end (frame_pacing.c), the same point on every machine, and
+ * os_irq.c completes the commands the DVD handler starts from there in the same hand-over (the whole queue drains),
+ * so a read of the game's never waits a frame behind a music or voice stream read. */
 /* vi.c's retrace backstop: a disc command is being read or waits to complete (no game time passes) */
 int di_det_in_progress(void) { return g_det_pending || g_det_reading; }
 /* SR_DETCLOCK: complete the command started by execute() (game thread: frame end or idle) */

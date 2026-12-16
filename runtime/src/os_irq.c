@@ -30,8 +30,11 @@ void det_trace(char type, uint32_t what) {
            ld32(OS_CURRENT_CONTEXT), g_ppc_cur_fn, g_ppc_cur_lr);
 }
 
+static int g_irq_depth;  /* > 0 while a guest interrupt handler runs (di.c: immediate disc completions skip it) */
+int os_in_irq(void) { return g_irq_depth > 0; }
 static void dispatch_all(Cpu* ic, void* arg) {
     (void)arg;
+    g_irq_depth++;
     atomic_store(&g_posted, 0);
     uint32_t bits = atomic_exchange(&g_pending, 0);
     Cpu base = *ic;
@@ -73,6 +76,7 @@ static void dispatch_all(Cpu* ic, void* arg) {
             guest_call(ic, handler);
         }
     }
+    g_irq_depth--;
 }
 
 void os_raise_interrupt(int id) {

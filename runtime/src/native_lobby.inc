@@ -282,6 +282,7 @@ static void live_poll(void) {
     mode_select_online(0);
     ppc_detclock_force();
     { void di_set_immediate(int on); di_set_immediate(1); }  /* disc timing apart from the music stream (di.c) */
+    { void ai_det_align(void); ai_det_align(); }  /* the audio interrupts' rhythm in the same phase (dsp.c) */
     g_active = g_online_save = g_online_rules = 1;
     rt_log("[online] native session at Mode Select, seat %d", g_me + 1);
 }
