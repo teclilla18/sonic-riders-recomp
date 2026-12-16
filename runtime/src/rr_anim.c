@@ -671,8 +671,10 @@ static int shoes_look(uint32_t racer) {
 }
 /* With the flight option, while he has rings, Super Shadow holds the Shoes' boost pose on the ground all the time
  * (not on rails, in turbulence, jumps or tricks: those keep the skate animations, as on Shadow's Shoes). */
+/* The look follows the option itself: settings_super_flight() is off under the fixed clock (Time Attack uploads), and
+ * this pose changes only the picture (user, 2026-12-15: the toggle did nothing with uploads on). */
 static int shoes_flight_boost(uint32_t racer) {
-    return super_shadow_racer(racer) && settings_super_flight() && ld32(racer + 0xB98u) > 0 && shoes_look(racer);
+    return super_shadow_racer(racer) && settings_super_flight_setting() && ld32(racer + 0xB98u) > 0 && shoes_look(racer);
 }
 
 /* Which animation Shadow's Shoes show (render only; guest state is only read).
@@ -1635,7 +1637,8 @@ static void build_pose(int ri) {
                        (shadow_shoes_racer(sk.racer) || (super_shadow_racer(sk.racer) && ld8(sk.racer + 0xBEu) == 1));
         int skates = own_pose ? 1 : skate_pose(&sk, n, &g_pose);
         const int look = shoes_look(sk.racer);
-        if (skates && look) { air_pose(&sk, &g_pose); shadow_start_pose(&sk, &g_pose); }
+        /* the sprinter start at the countdown is Shadow's Shoes' own; Super Shadow keeps his (user, 2026-12-15) */
+        if (skates && look) { air_pose(&sk, &g_pose); if (shadow_shoes_racer(sk.racer)) shadow_start_pose(&sk, &g_pose); }
         if (ri >= 0 && ri < RR_RACERS) air_fist_object[ri] = skates && look && air_fist_now ? g_cap[ri].obj : 0;
         if (super_shadow_racer(sk.racer) && !(skates && look)) rr_shadow_flight_apply(&sk, &g_pose);
         /* parts the game hides this frame (spare hand shapes, the small sphere) stay hidden on skates and in flight */
