@@ -934,6 +934,28 @@ static int vs_tex01_on(void) {
     if (on < 0) on = !(getenv("SR_NO_VSTEX01") && atoi(getenv("SR_NO_VSTEX01")) > 0);
     return on;
 }
+/* VS1SPEC: variant 7 is the 2D variant (1) with vertex specialization constant 1 (gx.vert VS_FAST1) for the
+ * state of ~90% of its race indices: perspective, one colour channel, one texgen = TEX0 times a 2x4 matrix
+ * (XF 0x40 bits 1-11 = 0x140: source row 5, regular, ST, AB11 0), no aspect or FOV scaling. Its uniform branches
+ * become constants (render VS 326 instructions, binning 143). Same arithmetic: same picture.
+ * SR_NO_VS1SPEC=1 turns it off. */
+static int vs1spec_on(void) {
+    static int on = -1;
+    if (on < 0) {
+        on = !(getenv("SR_NO_VS1SPEC") && atoi(getenv("SR_NO_VS1SPEC")) > 0);
+        if (!on) rt_log("[vk] SR_NO_VS1SPEC: the 2D vertex shader keeps its state branches");
+    }
+    return on;
+}
+static _Thread_local int g_vs1_next;  /* the next pipe_build on this thread is the 2D variant with VS_FAST1 (gx_pipe_make; prewarm runs on its own thread) */
+static int vs1_fast(const GxUniforms* u) {
+    const uint32_t* x = u->xfr;
+    float ac, fs;
+    memcpy(&ac, &x[0x7C], 4);
+    memcpy(&fs, &x[0x7D], 4);
+    return vs1spec_on() && x[0x26] == 0u && (x[0x09] & 3u) == 1u && (x[0x3F] & 15u) == 1u &&
+           ((x[0x40] >> 1) & 0x7FFu) == 0x140u && !(ac > 1.0f) && !(fs > 0.0f && fs != 1.0f);
+}
 #endif
 
 static VkPipeline pipe_build(VkShaderModule vs, VkShaderModule fs, VkPipelineLayout layout, int gx_vertices,
@@ -957,10 +979,12 @@ static VkPipeline pipe_build(VkShaderModule vs, VkShaderModule fs, VkPipelineLay
         {0, 0, sizeof(VkBool32)}, {1, sizeof(VkBool32), sizeof(VkBool32)}, {2, 2 * sizeof(VkBool32), sizeof(VkBool32)}};
     VkSpecializationInfo unit_spec = {3, unit_entry, sizeof(unit_skip), unit_skip};
     st[1].pSpecializationInfo = &unit_spec;
-    VkBool32 tex01 = (VkBool32)vs_tex01_on();
-    static const VkSpecializationMapEntry tex01_entry = {0, 0, sizeof(VkBool32)};
-    VkSpecializationInfo tex01_spec = {1, &tex01_entry, sizeof tex01, &tex01};
-    st[0].pSpecializationInfo = &tex01_spec;
+    VkBool32 vs_const[2] = {(VkBool32)vs_tex01_on(), (VkBool32)(g_vs1_next != 0)};  /* gx.vert VS_TEX01, VS_FAST1 */
+    g_vs1_next = 0;
+    static const VkSpecializationMapEntry vs_entry[2] = {{0, 0, sizeof(VkBool32)}, {1, sizeof(VkBool32), sizeof(VkBool32)}};
+    VkSpecializationInfo vs_spec = {2, vs_entry, sizeof vs_const, vs_const};
+    st[0].pSpecializationInfo = &vs_spec;
+#else
 #endif
     VkVertexInputBindingDescription vb = {0, sizeof(GxVertex), VK_VERTEX_INPUT_RATE_VERTEX};
     static const uint32_t offs[10] = {
@@ -1052,6 +1076,9 @@ static VkPipeline gx_pipe_make(uint64_t key) {
     VkShaderModule vs = g_sm_vs;
     uint32_t vsv = (uint32_t)((key >> VS_SHIFT) & 7u);
     if (vsv == 1u && g_sm_vs_2d) vs = g_sm_vs_2d;
+#ifdef SR_LINUX_VK
+    else if (vsv == 7u && g_sm_vs_2d) vs = g_sm_vs_2d;  /* VS1SPEC: the 2D variant with VS_FAST1 */
+#endif
     else if (vsv == 2u && g_sm_vs_lit1_diff) vs = g_sm_vs_lit1_diff;
     else if (vsv == 3u && g_sm_vs_lit1) vs = g_sm_vs_lit1;
     else if (vsv == 4u && g_sm_vs_lit2_2t) vs = g_sm_vs_lit2_2t;
@@ -1076,6 +1103,9 @@ static VkPipeline gx_pipe_make(uint64_t key) {
                 break;
             }
     }
+#ifdef SR_LINUX_VK
+    g_vs1_next = vsv == 7u && vs == g_sm_vs_2d;
+#endif
     return pipe_build(vs, fs, g_pl_gx, 1, topo, &b, &ds, cull, TGT_EFB);
 }
 
@@ -2463,7 +2493,7 @@ static uint64_t vs_variant_bits(const GxUniforms* u, int pt_id_ok, int* out_proj
     int lit_c1 = (nchan >= 2u) && ((u->xfr[0x0F] >> 1) & 1u);
     int lit_a1 = (nchan >= 2u) && ((u->xfr[0x11] >> 1) & 1u);
     if (!lit_c0 && !lit_a0 && !lit_c1 && !lit_a1)
-        return (ntex <= 2u && !eff_dual) ? (1ull << VS_SHIFT) : (6ull << VS_SHIFT);
+        return (ntex <= 2u && !eff_dual) ? ((vs1_fast(u) ? 7ull : 1ull) << VS_SHIFT) : (6ull << VS_SHIFT);
     if (!lit_a0 && !lit_a1) {
         if (!lit_c1 && nchan <= 1u && ntex <= 2u && !eff_dual) {
             int atten0 = (u->xfr[0x0E] >> 9) & 1;

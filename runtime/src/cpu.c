@@ -82,7 +82,12 @@ void ppc_cr_poisoned(Cpu* c, int bit, uint32_t addr) { rt_fatal("CR bit %d read 
 static _Atomic uint64_t g_t0;
 /* a cheap monotonic clock (platform_now_ns): the game reads the time base constantly (mftb, OSGetTime)
  * and the renderer times its work; on the Switch, CLOCK_REALTIME went through the time service */
+#ifdef SR_RPI4
+#include "platform/linux/rpi4_clock.h"  /* the generic timer's count instead (SR_NO_TICKS=1: as below) */
+static uint64_t host_ns(void) { return RPI4_CLOCK_FAST ? rpi4_clock_ns() : platform_now_ns(); }
+#else
 static uint64_t host_ns(void) { return platform_now_ns(); }
+#endif
 /* rt_clock_hold: while the host pauses the game (iOS background, lock screen) the time base stands still
  * and carries on from the same value afterwards. A running clock made the pause look like a stalled disc
  * read: the SDK's drive timeout alarm fired on waking and the game showed its "An error has occurred" screen. */
@@ -111,9 +116,16 @@ uint64_t rt_ticks(void) {
             t0 = atomic_fetch_add(&g_t0, gap) + gap;
             atomic_fetch_add(&g_clock_skipped_ns, gap);
         }
+#ifdef SR_RPI4
+    } else if (now > last + RPI4_CLOCK_LAST_STEP_NS) {  /* rpi4_clock.h: not on every read */
+        if (RPI4_CLOCK_FAST) atomic_store_explicit(&g_clock_last_ns, now, memory_order_relaxed);
+        else atomic_store(&g_clock_last_ns, now);
+    }
+#else
     } else if (now > last) {
         atomic_store(&g_clock_last_ns, now);
     }
+#endif
     return now > t0 ? (now - t0) * 81 / 2000 : 0;  /* ns * 40.5e6 / 1e9 */
 }
 void rt_clock_hold(int on) {
@@ -185,6 +197,9 @@ void ppc_sc(Cpu* c, uint32_t addr) { (void)c; (void)addr; }  /* __OSSystemCall: 
 void cpu_init(Cpu* c) {
     memset(c, 0, sizeof *c);
     c->msr = 0x00002032;  /* FP, IR, DR set; EE clear (as at boot) */
+#ifdef SR_RPI4
+    rpi4_clock_init();
+#endif
     g_t0 = host_ns();
 }
 

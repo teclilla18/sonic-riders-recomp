@@ -636,14 +636,20 @@ static void decode_many(const uint8_t** pp, const FastPlan* fp, GxVertex* out, u
  * (the GP thread takes the ones not started) before anything that lets the game reuse that memory or
  * hands the frame on: draw done and tokens (gx_fifo.c), the frame's submission, and growing the
  * vertex array. SR_DECODE_HELPER=0 decodes on the GP thread as before. */
+#ifdef SR_RPI4
+#include "platform/linux/rpi4_djpub.h"  /* the job points at a kept plan, counters on their own lines (SR_NO_DJPUB=1: as below) */
+#else
 typedef struct DecJob { FastPlan fp; GxVertex* out; uint32_t count, src; } DecJob;
+#endif
 #define DJ_MAX 4096
 #define DJ_BYTES (2u << 20)
 static DecJob* g_dj;
 static uint8_t* g_dj_bytes;
 static uint32_t g_dj_used;                         /* stream bytes queued (GP thread) */
+#ifndef SR_RPI4
 static _Atomic uint32_t g_dj_pub, g_dj_next, g_dj_done;  /* jobs published, claimed, finished */
 static _Atomic int g_dj_sleeping;
+#endif
 static mtx_t g_dj_lock;
 static cnd_t g_dj_cv;
 static int g_dj_on = -1;
@@ -657,7 +663,11 @@ static int dj_run_one(int helper) {
     uint64_t t = helper ? rt_ticks() : 0;
     const DecJob* j = &g_dj[i];
     const uint8_t* p = g_dj_bytes + j->src;
+#ifdef SR_RPI4
+    decode_many(&p, j->fp, j->out, j->count);
+#else
     decode_many(&p, &j->fp, j->out, j->count);
+#endif
     if (helper) atomic_fetch_add_explicit(&g_dj_helper_ticks, rt_ticks() - t, memory_order_relaxed);
     atomic_fetch_add_explicit(&g_dj_done, 1, memory_order_release);
     return 1;
@@ -724,7 +734,11 @@ static int dj_queue(const FastPlan* fp, GxVertex* out, uint32_t count, const uin
         n = 0;
     }
     DecJob* j = &g_dj[n];
+#ifdef SR_RPI4
+    j->fp = djpub_plan(fp, n, DJ_MAX);
+#else
     j->fp = *fp;
+#endif
     j->out = out;
     j->count = count;
     j->src = g_dj_used;

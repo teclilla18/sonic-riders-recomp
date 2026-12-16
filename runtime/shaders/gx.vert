@@ -29,6 +29,15 @@ out vec3 v_pv; out vec3 v_n; out vec4 v_vc0; out vec4 v_vc1;
 /* Linux Vulkan, constant 0 (SR_NO_VSTEX01=1 turns it off): texgens read only TEX0/TEX1 */
 layout(constant_id = 0) const bool VS_TEX01 = true;
 #endif
+#if defined(GX_VS_MAXTEX2) && defined(GX_VS_NOLIGHT)
+/* Linux Vulkan 2D variant, constant 1 (render_vk.c vs1_fast; SR_NO_VS1SPEC=1 turns it off): the CPU checked the
+   state (perspective, one colour channel, one texgen = TEX0 times a 2x4 matrix, no aspect or FOV change), so
+   those uniform branches become constants; the arithmetic is unchanged */
+layout(constant_id = 1) const bool VS_FAST1 = false;
+#define VS1(fast, slow) (VS_FAST1 ? (fast) : (slow))
+#else
+#define VS1(fast, slow) slow  /* the upstream text exactly */
+#endif
 #ifdef XF_UBO
 vec4 row(int a) { return uintBitsToFloat(xf[xfi(a) >> 2]); }  /* a is a multiple of 4: one vector */
 #else
@@ -36,7 +45,7 @@ vec4 row(int a) { return vec4(XM(a), XM(a + 1), XM(a + 2), XM(a + 3)); }
 #endif
 //@gx_light
 vec3 texgen(int i, vec3 pos_raw, vec3 n, vec4 c0, vec4 c1, float tmtx) {
-  uint info = XR(0x40 + i);
+  uint info = VS1(i == 0 ? 0x280u : XR(0x40 + i), XR(0x40 + i));
   uint src = bits(info, 7, 5), type = bits(info, 4, 3);
   vec4 s;
   if (src == 0u) s = vec4(pos_raw, 1.0);
@@ -107,7 +116,7 @@ void main() {
 #endif
   float P0 = uintBitsToFloat(XR(0x20)), P1 = uintBitsToFloat(XR(0x21)), P2 = uintBitsToFloat(XR(0x22));
   float P3 = uintBitsToFloat(XR(0x23)), P4 = uintBitsToFloat(XR(0x24)), P5 = uintBitsToFloat(XR(0x25));
-  vec4 clip = XR(0x26) == 0u ? vec4(P0 * pv.x + P1 * pv.z, P2 * pv.y + P3 * pv.z, P4 * pv.z + P5, -pv.z)
+  vec4 clip = VS1(true, XR(0x26) == 0u) ? vec4(P0 * pv.x + P1 * pv.z, P2 * pv.y + P3 * pv.z, P4 * pv.z + P5, -pv.z)
                              : vec4(P0 * pv.x + P1, P2 * pv.y + P3, P4 * pv.z + P5, 1.0);
   /* wide screen modes (gx_render.h GX_XR_WIDE_K): the backend widened the viewport k times; 2D
      (orthographic) draws keep their 4:3 proportions, placed per draw (GX_ANCHOR_* in the normal's w,
@@ -117,10 +126,10 @@ void main() {
   /* online with a room camera wider than this screen (gx_render.h GX_XR_ASPECT): the same vertical view,
      narrowed to this screen's shape */
   float ac = uintBitsToFloat(XR(0x7C));
-  if (XR(0x26) == 0u && ac > 1.0) clip.x = clip.x * ac;
+  if (VS1(false, XR(0x26) == 0u && ac > 1.0)) clip.x = clip.x * ac;
   float fs = uintBitsToFloat(XR(0x7D));
 #ifdef GX_VS_PRECOMP_FOV
-  if (XR(0x26) == 0u && fs > 0.0 && fs != 1.0) {
+  if (VS1(false, XR(0x26) == 0u && fs > 0.0 && fs != 1.0)) {
     clip.x = clip.x * fs;
     clip.y = clip.y * fs;
   }
@@ -131,7 +140,7 @@ void main() {
     clip.y = clip.y * m;
   }
 #endif
-  if (XR(0x26) != 0u && (XR(0x7F) & 1u) != 0u) {
+  if (VS1(false, XR(0x26) != 0u) && (XR(0x7F) & 1u) != 0u) {
     float wk = uintBitsToFloat(XR(0x7E));
     float an = a_nrm.w;
     if (wk > 1.0 && an < 2.5) clip.x = clip.x / wk + (an > 1.5 ? 1.0 - 1.0 / wk : an > 0.5 ? 1.0 / wk - 1.0 : 0.0) * clip.w;
@@ -142,7 +151,7 @@ void main() {
 #ifdef DEPTH_ZERO_ONE
   gl_Position.z = 0.5 * (gl_Position.z + gl_Position.w);  // Vulkan: clip depth 0..w (GL and deko3d here: -w..w)
 #endif
-  uint nchan = bits(XR(0x09), 0, 2);
+  uint nchan = VS1(1u, bits(XR(0x09), 0, 2));
   v_col0 = nchan >= 1u ? channel(0, a_col0, pv, n) : vec4(0.0);
 #ifdef GX_VS_MAXCHAN1
   v_col1 = vec4(0.0);
@@ -152,7 +161,7 @@ void main() {
 #ifdef PERPIXEL_LIGHT
   v_pv = pv; v_n = n; v_vc0 = a_col0; v_vc1 = a_col1;
 #endif
-  uint ntex = bits(XR(0x3F), 0, 4);
+  uint ntex = VS1(1u, bits(XR(0x3F), 0, 4));
   v_tex0 = ntex > 0u ? texgen(0, a_pos.xyz, a_nrm.xyz, v_col0, v_col1, a_tm0.x) : vec3(0, 0, 1);
   v_tex1 = ntex > 1u ? texgen(1, a_pos.xyz, a_nrm.xyz, v_col0, v_col1, a_tm0.y) : vec3(0, 0, 1);
 #ifdef GX_VS_MAXTEX2
