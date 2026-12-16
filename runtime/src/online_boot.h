@@ -20,8 +20,13 @@ enum {
     ONLINE_PAGE = 0x1000, ONLINE_LIMIT = 0x2000, ONLINE_RULES = 0x4000,
     ONLINE_RULE_SHIFT = 16, ONLINE_SEATS_SHIFT = 24, ONLINE_RULE_COUNT = 7
 };
-int online_launch_choice(int choice, int seats);
-int online_take_choice(void);
+enum { ONLINE_LIVE = 0x8000 };
+typedef struct {
+    unsigned selected, count;
+    int seat[6];
+    char text[6][32];
+} OnlineRows;
+void online_read_rows(unsigned id, OnlineRows* out);
 int platform_restart_online(void);
 extern const char* g_launch_path;
 #ifdef __cplusplus

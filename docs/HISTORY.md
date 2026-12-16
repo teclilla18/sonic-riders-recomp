@@ -3773,3 +3773,10 @@ Online rooms above four now compare the count to the number of players at
 the earlier comparison. All eight PC seats matched for 30,000 frames,
 ranked correctly and entered Retry together. Standings still appeared
 early on the last racer's screen.
+
+## 2026-12-16 - Native Online in progress
+
+[confirmed] Replaced Mode Select's service restart with game-thread lobby polling.
+Two PC clients reached the race through a local public room. Another run diverged
+during Player Entry at frame 858. [uncertain] Verify controller polling, different
+offline saves and startup timing. Plate motion still overlaps labels during confirm.

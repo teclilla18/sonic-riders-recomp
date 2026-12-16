@@ -2182,7 +2182,6 @@ static void lobby_chat_box() {
 enum class OnlinePage { Home, Browse, Create, Private, Options, Local, Direct };
 static OnlinePage online_page = OnlinePage::Home;
 static bool online_focus = true;
-static int online_request = -1;
 
 static void online_title(ImDrawList* dl, float x, float y, float size, ImU32 color, const char* title) {
     ImFont* font=ImGui::GetFont();
@@ -2240,11 +2239,6 @@ static void online_home(const LanLobby* v, const RelayInfo* r) {
     int action=-1;
     auto* dl=ImGui::GetWindowDrawList();
     bool connected=lan_lobby_relay() && r->state==RELAY_ONLINE;
-    if (online_request >= 0 && connected) {
-        action=online_request;
-        online_request=-1;
-    }
-    if (v->error[0] || r->state==RELAY_FAILED) online_request=-1;
     bool looking=connected && r->searching;
     const ImU32 ice=IM_COL32(138,247,255,255);
     ImGui::PushStyleColor(ImGuiCol_NavCursor,IM_COL32(0,0,0,0));
@@ -2303,7 +2297,6 @@ static void online_home(const LanLobby* v, const RelayInfo* r) {
     else ImGui::TextUnformatted("Choose Race Settings to change your name or racing rules.");
     ImGui::PopTextWrapPos();
     ImGui::EndGroup();
-    if (action>=0) online_request=-1;
     if (action>=0 && action<5 && !connected) {
         if (v->error[0]) lan_lobby_relay_open(g_settings.online_name);
         action=-1;
@@ -2483,16 +2476,8 @@ void lobby_window() {
     }
     static bool first=true;
     if (first) {
-        online_request=online_take_choice();
         if (!g_settings.online_name[0]) online_page=OnlinePage::Options;
-        else if (online_request==ONLINE_OPTIONS) online_page=OnlinePage::Options;
-        else if (online_request==ONLINE_LOCAL) online_page=OnlinePage::Local;
-        else if (online_request==ONLINE_DIRECT) online_page=OnlinePage::Direct;
-        else if (online_request==ONLINE_PRIVATE) online_page=OnlinePage::Private;
-        else if (online_request==ONLINE_CREATE) online_page=OnlinePage::Create;
-        else if (online_request==ONLINE_BROWSE) online_page=OnlinePage::Browse;
         else if (!relay_default_server()[0]) online_page=OnlinePage::Local;
-        if (online_page!=OnlinePage::Home) online_request=-1;
         first=false;
     }
     bool idle=v->state==LAN_IDLE;

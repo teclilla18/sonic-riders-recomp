@@ -5,11 +5,12 @@ It preserves guest throttle through a 96-tick P1 outage in a three-seat test.
 The normal network still depends on the host. Verify pacing on separate machines
 and measure input duration under load. The fourth-finish timer fix is in version 35.
 
-Mode Select opens the native Online page in place. Windows tested the highlighted
-Online row, six scrolling plates, Race Settings, room size and Back to the same selection. The service
-handoff still restarts into the portable lobby and needs a full route test. Keep
-the same window throughout as the next priority. Android and Switch have the
-previous build. Native Track Select voting is still open. See [Online roadmap](docs/notes/online-roadmap.md).
+Native Online WIP (2026-12-16). Mode Select now runs the lobby in process.
+PC public room through race start passed once on loopback. Another pair diverged
+at frames 857-858 in Player Entry despite matching P2 presses. Direct 2-6 passed, 7-8 pending after a requested
+pause. Check offline card integrity and startup before hardware. The press
+animation overlaps text and dynamic names still need matching lettering.
+See [Online roadmap](docs/notes/online-roadmap.md).
 
 Eight-player online standard races use online version 35. PC finish order and Retry
 passed for 30,000 frames. The last racer’s clock advanced after the fourth finish.

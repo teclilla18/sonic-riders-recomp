@@ -97,36 +97,6 @@ static void relay_file(char path[512], const char* filename) {
     else snprintf(path, 512, "%s", filename);
 }
 
-/* Like the party return ticket, a short-lived, one-shot request works on
- * platforms where the forwarder cannot carry extra command line arguments.
- * No room credentials or user data. Do not consume it on a party return. */
-int online_launch_choice(int choice, int seats) {
-    char path[512];
-    relay_file(path, "online-choice.once");
-    FILE* file = fopen(path, "wb");
-    if (!file) return 0;
-    int wrote = fprintf(file, "%d %d %lld", choice, seats, (long long)time(NULL));
-    if (fclose(file) == 0 && wrote > 0 && platform_restart_online()) return 1;
-    remove(path);
-    return 0;
-}
-
-int online_take_choice(void) {
-    char path[512];
-    relay_file(path, "online-choice.once");
-    FILE* file = fopen(path, "rb");
-    if (!file) return -1;
-    int choice, seats;
-    long long stamp;
-    int fields = fscanf(file, "%d %d %lld", &choice, &seats, &stamp);
-    fclose(file);
-    long long now = (long long)time(NULL);
-    if (remove(path) != 0 || fields != 3 || resume_token || choice < 0 || choice >= ONLINE_CHOICES ||
-        stamp < now - 45 || stamp > now || seats < 2 || seats > LAN_MAX_PLAYERS) return -1;
-    lan_set_room_limit(seats);
-    return choice;
-}
-
 static void load_player_id(void) {
     char path[512];
     relay_file(path, "online_id.txt");
@@ -202,7 +172,7 @@ static int head(uint8_t* b, int type, int with_token) {
 static void send_hello(void) {
     uint8_t b[HELLO_SIZE] = {0};
     int n = head(b, T_HELLO, 0);
-    put64(b + n, (uint64_t)NET_COMPAT); n += 8;
+    put64(b + n, lan_session_compat()); n += 8;
     field(b + n, BUILD, g_build_version); n += BUILD;
     memcpy(b + n, player_id, 16); n += 16;
     field(b + n, RELAY_NAME, my_name); n += RELAY_NAME;

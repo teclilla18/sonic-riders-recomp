@@ -137,7 +137,7 @@ static void string(Packet* p,const char* s) {
     p->b[p->n++]=(unsigned char)n; memcpy(p->b+p->n,s,n); p->n+=(int)n;
 }
 static void compat(Packet* p) {
-    for (int i=0;i<8;i++) p->b[p->n++]=(unsigned char)((uint64_t)NET_COMPAT>>(i*8));
+    for (int i=0;i<8;i++) p->b[p->n++]=(unsigned char)((uint64_t)lan_session_compat()>>(i*8));
 }
 static void send_packet(Packet p,Sock s,const struct sockaddr_in* a) {
     if (s!=BAD) sendto(s,(const char*)p.b,p.n,0,(const struct sockaddr*)a,sizeof *a);
@@ -220,7 +220,15 @@ static void announce(const struct sockaddr_in* to) {
     string(&p,my_name);
     if (to) send_packet(p,session,to); else send_everywhere(session,p.b,p.n,7779);
 }
+/* Boot clients begin at the title, native clients at Mode Select. Never
+ * match these two different starting points in discovery or via relay. */
+static int native_session;
+void lan_native_session(int native) { native_session = native; }
+uint64_t lan_session_compat(void) {
+    return (uint64_t)NET_COMPAT | ((uint64_t)native_session << 32);
+}
 int lan_lobby_open(void) {
+    handed = inet_mode = 0;
     memset(&v,0,sizeof v); tick=heard=joining=starting=search=0;
     if (!lan_network_init()) { fail("Could not start networking. Connect both devices to the same home network."); return 0; }
     subnet_broadcast=0;
@@ -441,7 +449,7 @@ static void inet_packet(const unsigned char* b,int n,const struct sockaddr_in* f
             uint64_t c=0; for (int i=0;i<8;i++) c|=(uint64_t)b[6+i]<<(8*i);
             char name[LAN_NAME]; pos=14; if (!read_string(b,n,&pos,name,sizeof name) || !name[0]) return;
             const char* no=NULL;
-            if (c!=NET_COMPAT) no="Different online version. Install the same Online Beta on both devices.";
+            if (c!=lan_session_compat()) no="Different online version. Install the same Online Beta on both devices.";
             else if (refused_peer(from,now)) no="The host said no.";
             else if (slot) { peers[slot].heard=now; list(); return; }
             else if (v.players>=lan_room_limit()) no="This race is full.";
@@ -587,7 +595,7 @@ const LanLobby* lan_lobby_poll(void) {
             if (k==v.count) { v.count++; rt_log("[lobby] found %s's race at %s",name,ip); }
             LanFound* f=&v.found[k]; snprintf(f->name,sizeof f->name,"%s",name); snprintf(f->ip,sizeof f->ip,"%s",ip);
             uint64_t c=0; for (int i=0;i<8;i++) c|=(uint64_t)b[6+i]<<(8*i);
-            f->compatible=c==NET_COMPAT; f->players=b[14]; f->max_players=b[15]; f->open=b[16]!=0; f->seen=now;
+            f->compatible=c==lan_session_compat(); f->players=b[14]; f->max_players=b[15]; f->open=b[16]!=0; f->seen=now;
         } else if (s==0 && inet_mode && b[5]==CODEFIND && n>=12 && v.state==LAN_HOSTING) {
             /* a joiner in this house asks for the room of a code: answer only when it is ours */
             const InetInfo* in=inet_info();
@@ -616,8 +624,8 @@ const LanLobby* lan_lobby_poll(void) {
             else if (b[5]==JOIN && n>=15) {
                 uint64_t c=0; for (int i=0;i<8;i++) c|=(uint64_t)b[6+i]<<(8*i);
                 char name[LAN_NAME]; pos=14; if (!read_string(b,n,&pos,name,sizeof name) || !name[0]) continue;
-                if (c!=NET_COMPAT || (!slot && v.players>=lan_room_limit())) {
-                    Packet p=packet(REFUSE); string(&p,c!=NET_COMPAT?"Different online version. Install the same Online Beta on both devices.":"This race is full."); send_packet(p,session,&from);
+                if (c!=lan_session_compat() || (!slot && v.players>=lan_room_limit())) {
+                    Packet p=packet(REFUSE); string(&p,c!=lan_session_compat()?"Different online version. Install the same Online Beta on both devices.":"This race is full."); send_packet(p,session,&from);
                 } else {
                     if (!slot) { add_peer(&from,name,now); rt_log("[lobby] %s joined, %d players",name,v.players); }
                     else peers[slot].heard=now;

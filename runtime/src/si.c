@@ -65,6 +65,8 @@ static uint32_t g_inl_latched[4];
  * live hot-plugging: a gamepad the host finds a moment later would change what the game's controller
  * detection sees from one run to the next (online, the session decides the ports) */
 static int connected(int ch) {
+    int netplay_ports(void);
+    if (netplay_in_session()) return ch < netplay_ports();
     int ppc_detclock(void);
     /* fixed ports only for online play, recordings, replays and tests (SR_PADS). Time Attack uploads also turn the
      * fixed clock on for the whole session; there a controller switched on later was never seen, so player 2 could

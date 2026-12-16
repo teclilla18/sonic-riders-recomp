@@ -81,15 +81,22 @@ players for this session, or change the CPU, ring items, Riders Rebuilt,
 ring gain, Limit Break, flight and Auto Spin settings. Dashes indicate
 rules that require Riders Rebuilt. Back from capacity cancels an edit.
 Back from settings returns to the Race Settings row. The settings are
-shared with the existing port options. Name editing still lives in the
-portable lobby.
+shared with the existing port options. Name editing is available as a scrolling character list.
 
-Other services still use online-choice.once and restart the application.
-Keep the window, live lobby state and input focus through matchmaking and
-cancellation. Do not call boot_after_render twice. It starts scheduler,
-disc, audio, memory card and video workers. A synchronized race needs
-its own clean clock, controllers and memory card before the first
-shared frame. The direct room test bypasses Mode Select.
+The native service path now polls the lobby on the game thread. GX gets a copy
+of the visible rows. Native rooms set bit 32 of the discovery compatibility
+value to separate them from boot clients. Keep the original card writer on the
+file-backed slot and switch to an in-memory card at the handoff. Verify actual
+save isolation on returning offline. Never call boot_after_render twice.
+
+PC loopback, 2026-12-16. Public host, browse, join, ready and start reached a
+race with 3600 matching simulation checksums at delay 5. Another run at delay 2
+diverged at frame 858. Compare PADRead and 81A0E7CC initialization relative
+to the handoff on both machines. Native seeds at 819BC3F0 and 8183BCF8 use
+the shared frame. Different offline histories still need testing. The direct
+room test bypasses Mode Select. Native button motion follows the original
+sequence 0x1D but the collapsing text overlaps. Verify label visibility,
+font, timing and sound. Voting still uses the old panel.
 
 The offline menu uses the original row draw and input callbacks. Online shares the
 Normal Race action index until confirmed, so later entries keep their IDs. The label

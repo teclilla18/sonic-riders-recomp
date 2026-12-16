@@ -1020,7 +1020,7 @@ static int mode_word_pixels(uint8_t* out, const uint8_t* atlas, const char* word
     return 1;
 }
 
-static int choice_word(unsigned row, unsigned tag, int sheet) {
+static int choice_word(unsigned row, unsigned tag, int sheet, const char* dynamic) {
     static const char* const words[ONLINE_CHOICES] = {
         "Quick Race", "Open Rooms", "Host Public", "Host Private",
         "Join by Code", "Race Settings", "Local Network", "Direct Link"
@@ -1034,11 +1034,24 @@ static int choice_word(unsigned row, unsigned tag, int sheet) {
         "Six Players", "Seven Players", "Eight Players"
     };
     /* Fixed slots for services, limits, then Off / On / locked for each rule. */
-    static int cache[ONLINE_CHOICES + 7 + 3*ONLINE_RULE_COUNT];
+    enum { LIVE_BASE = ONLINE_CHOICES + 7 + 3*ONLINE_RULE_COUNT + 1 };
+    static int cache[LIVE_BASE + 6];
+    static char labels[6][32];
     unsigned slot = row;
     char label[32];
-    const char* word = words[row];
-    if ((tag & ONLINE_LIMIT) || ((tag & ONLINE_RULES) && !row)) {
+    const char* word = row < ONLINE_CHOICES ? words[row] : NULL;
+    if (dynamic) {
+        slot = LIVE_BASE + row;
+        word = dynamic;
+        if (strcmp(labels[row], word)) {
+            if (cache[slot]) gx_frame_retire(cache[slot] - 1);
+            cache[slot] = 0;
+            snprintf(labels[row], sizeof labels[row], "%s", word);
+        }
+    } else if ((tag & ONLINE_RULES) && row == ONLINE_RULE_COUNT + 1) {
+        slot = LIVE_BASE - 1;
+        word = "Player Name";
+    } else if ((tag & ONLINE_LIMIT) || ((tag & ONLINE_RULES) && !row)) {
         unsigned seats = tag & ONLINE_LIMIT ? row + 2 : tag >> ONLINE_SEATS_SHIFT;
         if (seats < 2 || seats > 8) return -1;
         slot = ONLINE_CHOICES + seats - 2;
@@ -1064,25 +1077,50 @@ static int choice_word(unsigned row, unsigned tag, int sheet) {
     }
     int ok = mode_word_pixels(rgba, original ? original : t->rgba, word);
     free(original);
+    if (!ok && dynamic) {
+        int menu_dynamic_word(uint8_t*, const char*);
+        ok = menu_dynamic_word(rgba, word);
+    }
     if (!ok) { free(rgba); return -1; }
     int id = gx_texture_from_rgba(196, 24, rgba);
     *handle = id + 1;
     return id;
 }
 
+/* Mode Select sequence 0x1D. Row i travels 38*i pixels to the top
+ * in i+4 ticks. Round at the same integer pixel boundary as the sprites. */
+static float mode_travel(unsigned row, unsigned step, float pitch) {
+    if (step >= row + 4) return 0;
+    return roundf(pitch * row * (row + 4 - step) / (row + 4));
+}
 static void choice_rows(GxFrame* f, uint32_t v0, GxCmd base, unsigned tag) {
+    unsigned step = tag >> 28;
+    tag &= 0x0fffffffu;
     unsigned kind = tag & 7, selected = (tag >> 4) & 15;
     int capacity = (tag & ONLINE_LIMIT) != 0;
-    unsigned rows = capacity ? 7 : ONLINE_CHOICES;
+    unsigned rows = capacity ? 7 : tag & ONLINE_RULES ? ONLINE_RULE_COUNT + 2 : ONLINE_CHOICES;
+    OnlineRows view;
+    int dynamic = (tag & ONLINE_LIVE) != 0;
     /* Keep six full-size plates at the game's original pitch. Scroll only
      * when the highlight would leave the window, including on wrap. */
     unsigned first = (tag >> 8) & 3;
-    if (first > rows - 6 || selected < first || selected >= first + 6) return;
-    selected -= first;
-    rows = 6;
+    if (dynamic) {
+        online_read_rows(tag >> 16, &view);
+        rows = view.count;
+        selected = view.selected;
+        if (!rows || rows > 6 || selected >= rows) return;
+    } else {
+        if (first > rows - 6 || selected < first || selected >= first + 6) return;
+        selected -= first;
+        rows = 6;
+    }
     float spacing = 38.f;
     GxVertex* v = f->verts + v0;
-    if (kind == 4) { mode_offset(v, spacing * selected); return; }
+    if (kind == 4) {
+        if (step) f->cmds[f->ncmds-1].b = 0;
+        else mode_offset(v, spacing * selected);
+        return;
+    }
     if (kind == 3) { f->cmds[f->ncmds-1].b = 0; return; }
     if (base.b != 6 || base.tex[0] < 0) return;
     int label = fabsf(v[0].tex[0][1]-v[2].tex[0][1]) < .5f;
@@ -1091,25 +1129,35 @@ static void choice_rows(GxFrame* f, uint32_t v0, GxCmd base, unsigned tag) {
     if (f->nverts + 4*(rows-1) > f->cap_verts) gx_decode_sync();
     f->verts = grow(f->verts, &f->cap_verts, f->nverts+4*(rows-1), sizeof *f->verts);
     f->idx = grow(f->idx, &f->cap_idx, f->nidx+6*(rows-1), sizeof *f->idx);
-    for (unsigned row = 0; row < rows; ++row) {
+    for (unsigned draw = 0; draw < rows; ++draw) {
+        unsigned row = step ? rows - 1 - draw : draw;
         GxCmd cmd = base;
-        v = f->verts + (row ? f->nverts : v0);
+        v = f->verts + (draw ? f->nverts : v0);
         memcpy(v, original, sizeof original);
-        mode_offset(v, spacing*row);
+        mode_offset(v, mode_travel(row, step, spacing));
         if (label) {
-            int word = choice_word(first + row, tag, base.tex[0]);
+            int word = choice_word(first + row, tag, base.tex[0], dynamic ? view.text[row] : NULL);
             if (word < 0) return;
             cmd.tex[0] = word;
         }
         for (int i = 0; i < 4; ++i) {
             for (int j = 0; j < 3; ++j)
                 v[i].col[0][j] = row == selected ? .996f : label ? .584f : .192f;
+            if (dynamic && !label && view.seat[row]) {
+                static const uint8_t first_four[4][3] = {
+                    {44,117,255}, {255,61,47}, {250,223,42}, {44,189,87}
+                };
+                int seat = view.seat[row] - 1;
+                const uint8_t* rgb = seat < 4 ? first_four[seat] : entry_colors[seat-4];
+                for (int j = 0; j < 3; ++j)
+                    v[i].col[0][j] = (row == selected ? 1.f : .65f) * rgb[j] / 255.f;
+            }
             if (label) {
                 v[i].tex[0][0] = original[i].tex[0][0] > .1f ? 1 : 0;
                 v[i].tex[0][1] = original[i].tex[0][1] > .02f ? 1 : 0;
             }
         }
-        if (!row) { f->cmds[f->ncmds-1] = cmd; continue; }
+        if (!draw) { f->cmds[f->ncmds-1] = cmd; continue; }
         for (int i = 0; i < 6; ++i) f->idx[f->nidx+i] = f->nverts + (f->idx[base.a+i]-v0);
         cmd.a = f->nidx;
         f->nidx += 6;
@@ -1121,10 +1169,16 @@ static void choice_rows(GxFrame* f, uint32_t v0, GxCmd base, unsigned tag) {
 static void mode_row(GxFrame* f, uint32_t v0, GxCmd base, unsigned tag) {
     if (tag & ONLINE_PAGE) { choice_rows(f, v0, base, tag); return; }
     GxVertex* v=f->verts+v0;
+    unsigned step = tag >> 28;
+    tag &= 0x0fffffffu;
     float spacing=(tag&8)?32:38;
     unsigned row=tag>>4;
     tag&=7;
-    if (tag>=3) { mode_offset(v,spacing+(spacing-38)*row); return; }
+    if (tag>=3) {
+        if (step && tag == 4) f->cmds[f->ncmds-1].b = 0;
+        else mode_offset(v, mode_travel(row + 1, step, spacing) - 38*row);
+        return;
+    }
     if (base.b!=6 || base.tex[0]<0) return;
     int label=fabsf(v[0].tex[0][1]-v[2].tex[0][1])<.5f;
     /* Duplicating these four vertices must not invalidate queued decodes. */
@@ -1133,7 +1187,7 @@ static void mode_row(GxFrame* f, uint32_t v0, GxCmd base, unsigned tag) {
     v=f->verts+v0;
     GxVertex* copy=f->verts+f->nverts;
     memcpy(copy,v,4*sizeof *v);
-    mode_offset(copy,spacing);
+    mode_offset(copy, mode_travel(1, step, spacing));
     for (int i=0;i<4;i++) {
         if (tag==2) {
             for (int j=0;j<3;j++) {

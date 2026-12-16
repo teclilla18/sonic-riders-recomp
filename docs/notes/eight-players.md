@@ -19,6 +19,27 @@ All peers agreed on the order (1, 8, 3, 4, 5, 7, 6, 2). The last racer finished 
 24,211 and Retry reached race phase E at 25,028 on every peer. Seat eight's replay
 matched all 30,000 checksums.
 
+### Seamless sessions: disc timing and save data (2026-12-16, PC, uncommitted WIP)
+
+Two players who reach Online through different menus have the game's music stream at a
+different point. With disc commands finishing only at frame end or when the CPU idles, the
+stream and the voice clips took turns with the Player Entry preview-model reads in a different
+order, so the model landed a frame apart and the ready countdown at 803E295C started a frame
+apart (desync at frame 771-858) [confirmed by SR_DETTRACE/SR_DVDLOG traces]. In a seamless
+session a disc command now finishes at the first point the game turns interrupts back on after
+starting it, and the DVD interrupt drains queued commands (di.c, sched.c, os_irq.c). Offline play,
+rooms started from boot and old recordings keep the old timing.
+
+Each player also brought their own save data. The host's save data (0x6F0 bytes at 81AAD000) now
+travels in two M_SAVE pieces after WELCOME; every machine races on it and puts its own back when
+the session ends; the offline card is not written meanwhile. NET_COMPAT 36.
+
+Tested on PC (two copies over a loopback relay): three runs past Player Entry into the race with
+3,596-3,600 equal checksums, including input delay 5 with the guest pressing 35 frames later; a
+guest with different save data got the host's and its own back after the session; the card file's
+SHA-256 stayed the same from the first offline save to the end. Not tested: real different save
+files, devices.
+
 ### Race timer after four finishes
 
 [confirmed] In the old eight-seat recording, the clock at 81A16E40 stopped

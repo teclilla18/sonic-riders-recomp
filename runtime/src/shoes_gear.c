@@ -466,7 +466,11 @@ static int menu_help_text(uint32_t dest, uint32_t large, uint32_t small, int sel
         "Gain rings from air rewards.",
         "Use the classic super rules.",
         "Fly when using super form.",
-        "Turn the stick automatically."
+        "Turn the stick automatically.",
+        "Change your player name.",
+        "Select a letter and finish on Done.",
+        "Select a player or start the race.",
+        "Could not connect. Please try again."
     };
     if (selected < 1 || selected > (int)(sizeof hints / sizeof hints[0])) return 0;
     const char* help = hints[selected-1];
@@ -558,6 +562,36 @@ static int label_render(uint8_t* px, const char* name) {
         x += w + 1;
     }
     return x + 2;
+}
+
+/* Names and codes include characters absent from the Mode Select sheet.
+ * Read them from the game's menu subfont at its original pixel size. */
+int menu_dynamic_word(uint8_t* out, const char* text) {
+    int left = 2;
+    memset(out, 0, 196*24*4);
+    for (; *text && left < 195; text++) {
+        if (*text == ' ') { left += 6; continue; }
+        uint8_t px[LABEL_W*LABEL_H*4] = {0};
+        char ch = *text;
+        if (font_cell(ch) < 0 && ch >= 'A' && ch <= 'Z') ch += 'a' - 'A';
+        if (font_cell(ch) < 0) ch = '?';
+        int w = label_render(px, (char[]){ch, 0}) - 3;
+        if (w <= 0) return 0;
+        if (left + w >= 196) break;
+        for (int y = 0; y < LABEL_H; y++) for (int x = 0; x < w; x++) {
+            uint8_t a = px[4*(LABEL_W*y + x + 1) + 3];
+            if (!a) continue;
+            uint8_t* d = out + 4*(196*(y+4) + left+x);
+            for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
+                uint8_t* edge = d + 4*(dy*196 + dx);
+                if (!edge[0] && edge[3] < a) edge[3] = a;
+            }
+            d[0] = d[1] = d[2] = 255;
+            d[3] = a;
+        }
+        left += w;
+    }
+    return 1;
 }
 
 /* Extend the loaded Player Entry data once per load: texture entries, sprite records, the font string. */

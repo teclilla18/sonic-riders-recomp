@@ -26,6 +26,8 @@ typedef struct {
     int rtt_ms, jitter_ms, samples, delay, delay_auto, delay_manual;
 } LanLobby;
 int lan_network_init(void);  /* once per process, also used by netplay */
+void lan_native_session(int native);
+uint64_t lan_session_compat(void);
 int lan_lobby_open(void);
 const LanLobby* lan_lobby_poll(void);
 void lan_lobby_host(const char* name);

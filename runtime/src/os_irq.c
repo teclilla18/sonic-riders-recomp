@@ -53,6 +53,26 @@ static void dispatch_all(Cpu* ic, void* arg) {
         ic->r[4] = ld32(OS_CURRENT_CONTEXT);
         guest_call(ic, handler);
     }
+    {   /* native online session (di.c di_immediate): the DVD handler may have started the next queued
+         * command; complete and hand it over here too, until the queue is empty, so a game read never
+         * waits behind a music or voice stream read whose timing differs between the machines */
+        int di_immediate(void); int di_det_busy(void); void di_det_poll(void);
+        const uint32_t dvd = 0x80000000u >> 21;
+        for (int n = 0; n < 256 && di_immediate() && di_det_busy(); n++) {
+            di_det_poll();
+            if (!(atomic_load(&g_pending) & dvd)) break;
+            if ((ld32(OS_INTERRUPT_MASK) | ld32(OS_USER_MASK)) & dvd) break;  /* stays pending */
+            atomic_fetch_and(&g_pending, ~dvd);
+            uint32_t handler = ld32(OS_INTERRUPT_TABLE + 4 * 21u);
+            if (!handler) break;
+            dbg_event(5, 0, 0);
+            det_trace('I', 21u);
+            *ic = base;
+            ic->r[3] = 21u;
+            ic->r[4] = ld32(OS_CURRENT_CONTEXT);
+            guest_call(ic, handler);
+        }
+    }
 }
 
 void os_raise_interrupt(int id) {
