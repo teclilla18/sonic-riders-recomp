@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Steadier sound on PC and Android:** the game now keeps a small, steady sound buffer and plays it a tiny bit faster or slower (at most 0.5 %, not audible) to keep it filled, instead of letting it run dry. In our test races the sound never cut out, where before it cut out about once a minute. When a slow device can't make sound fast enough, you hear short gaps instead of constant crackle.
 - **Picture presets remade from measurements** (PC, F1 > Picture > Quick look). Each one now does what its name says, and each step costs more and looks different: **Fast** really is faster than Original (it draws at 1x and sharpens), **Balanced** adds glow and modern light, **Beautiful** adds visible sun shadows, **Ultra** ray-traced light, **Photo** depth blur. 3x/4x picture sizes were dropped from the presets: the smoothing drew them at 2/3 size anyway, so they cost a lot and added no sharpness.
 - **Mark a problem with F9** (PC): press F9 the moment something looks or runs wrong. The game saves that picture and notes the moment (picture settings, graphics-card time, frame rate) in its log; **F1 > Report a bug** then puts it all in one zip, with your graphics card and screen. The log also gets a short picture line every 10 seconds of racing.
 - **Sonic's Shoes boost with jet flames**: boosting on Sonic's Shoes shoots the Air Shoes' flames from Sonic's soles, in the blue of his boost aura; the Super forms' flames are gold, matching their aura.
