@@ -666,8 +666,10 @@ static int air_clips_ready(void) { return air_set_ready(0); }
  * the same custom skating, boost, release and idle clips, the boost fists, the worn Air Shoes, the jets and their
  * sounds. Needs his skates and the Shoes' clip file; without them he keeps the older look (the flight clip). */
 static int shoes_look(uint32_t racer) {
+    /* out of rings he is plain Shadow again: regular Shadow's skate animations (out-of-air run included) until a ring
+     * transforms him back (user, 2026-12-15) */
     return shadow_shoes_racer(racer) ||
-           (super_shadow_racer(racer) && shadow_on_skates(racer) && air_clips_ready());
+           (super_shadow_racer(racer) && ld32(racer + 0xB98u) > 0 && shadow_on_skates(racer) && air_clips_ready());
 }
 /* With the flight option, while he has rings, Super Shadow holds the Shoes' boost pose on the ground all the time
  * (not on rails, in turbulence, jumps or tricks: those keep the skate animations, as on Shadow's Shoes). */
