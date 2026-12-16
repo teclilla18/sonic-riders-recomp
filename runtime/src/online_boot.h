@@ -10,6 +10,13 @@ void online_lobby_finish(const char* spec, const char* name, const char* peer); 
 void online_present_blank(void); /* main thread only, before the guest starts */
 void online_loading_set(int loading);
 int online_loading(void);
+/* Mode Select keeps navigation local until a service is requested. */
+enum OnlineChoice {
+    ONLINE_QUICK, ONLINE_BROWSE, ONLINE_CREATE, ONLINE_PRIVATE,
+    ONLINE_CODE, ONLINE_OPTIONS, ONLINE_LOCAL, ONLINE_DIRECT, ONLINE_CHOICES
+};
+int online_launch_choice(int choice, int seats);
+int online_take_choice(void);
 int platform_restart_online(void);
 extern const char* g_launch_path;
 #ifdef __cplusplus

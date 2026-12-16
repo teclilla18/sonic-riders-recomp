@@ -68,6 +68,15 @@ Investigate brief presses while clients reschedule proposals during catch-up.
 **Online** now sits below **Normal Race** on Mode Select (0x0F). The user moved this
 ahead of the remaining slow-host work. Host resilience still blocks a merge.
 
+The first in-game page now reuses the Mode Select task and its native plates,
+highlight, background and font. Up and Down select services or a hosting limit
+of 2 to 8. Back restores the chosen service, then the original Online row.
+PC tested this path without leaving the process. Choosing a service still
+hands a short-lived choice to the original startup lobby via online-choice.once.
+This intermediate handoff needs testing and replacement. Keep the window,
+live lobby state and input focus through matchmaking and cancellation. Preserve
+the clean synchronized start and separate online save when a race begins.
+
 The offline menu uses the original row draw and input callbacks. Online shares the
 Normal Race action index until confirmed, so later entries keep their IDs. The label
 uses live letter regions from the English menu atlas. Mission Mode unlock changes the

@@ -5,11 +5,11 @@ It preserves guest throttle through a 96-tick P1 outage in a three-seat test.
 The normal network still depends on the host. Verify pacing on separate machines
 and check the shared timer at the fourth finish before changing compatibility.
 
-Mode Select now includes Online under Normal Race. PC tested the in-game route, public
-browsing, Quick Race, private rooms and eight occupied seats on a local relay. Matchmaking
-still uses the port's UI renderer after an automatic restart. PC checked native Online
-help and connection failure. Android verified the new hint, unlocked spacing, Back,
-re-entry and code cancellation by touch. OLED, native voting and slow-host resilience remain open. See [Online roadmap](docs/notes/online-roadmap.md).
+Mode Select opens the native Online page in place. Windows tested the highlighted
+Online row, the choices, room size and Back to the same selection. The service
+handoff still restarts into the portable lobby and needs a full route test. Keep
+the same window throughout as the next priority. Android and Switch have the
+previous build. Native Track Select voting is still open. See [Online roadmap](docs/notes/online-roadmap.md).
 
 Eight-player online standard races use online version 34. PC finish order, Retry and replay
 passed for 30,000 frames at dfe490d. Auto Spin now covers all eight online seats.

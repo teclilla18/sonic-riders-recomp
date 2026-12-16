@@ -17,6 +17,7 @@
 #include "drop_report.h"
 #include "rr_anim.h"
 #include "gear_icon.h"
+#include "online_boot.h"
 #include "running_shoes.h"
 int gx_texture_from_rgba(uint32_t w, uint32_t h, uint8_t* rgba);
 
@@ -952,7 +953,71 @@ static void mode_offset(GxVertex* v, float down) {
     if (fabsf(y[1]) > .001f)
         for (int i=0;i<4;i++) v[i].pos[1]-=down/y[1];
 }
+/* Reuse the first Mode Select plate and its draw state. Later rows remain
+ * owned by the original menu and are hidden only while this page is open. */
+static int choice_word(unsigned row, int capacity) {
+    static const char* const words[ONLINE_CHOICES] = {
+        "Quick Race", "Open Rooms", "Create Open Room", "Create Private Room",
+        "Join by Code", "Race Settings", "Local Network", "Direct Connection"
+    };
+    static int cache[ONLINE_CHOICES + 7];
+    int* handle = cache + row + (capacity ? ONLINE_CHOICES : 0);
+    if (*handle) return *handle - 1;
+    uint8_t* rgba = calloc(196*24, 4);
+    if (!rgba) return -1;
+    char size[24];
+    snprintf(size, sizeof size, "%u Players", row+2);
+    int menu_online_word(uint8_t*, const char*);
+    if (!menu_online_word(rgba, capacity ? size : words[row])) { free(rgba); return -1; }
+    int id = gx_texture_from_rgba(196, 24, rgba);
+    *handle = id + 1;
+    return id;
+}
+
+static void choice_rows(GxFrame* f, uint32_t v0, GxCmd base, unsigned tag) {
+    unsigned kind = tag & 7, selected = (tag >> 4) & 15;
+    int capacity = (tag & 0x2000) != 0;
+    unsigned rows = capacity ? 7 : ONLINE_CHOICES;
+    float spacing = capacity ? 32.f : 29.f;
+    GxVertex* v = f->verts + v0;
+    if (kind == 4) { mode_offset(v, spacing * selected); return; }
+    if (kind == 3) { f->cmds[f->ncmds-1].b = 0; return; }
+    if (base.b != 6 || base.tex[0] < 0) return;
+    int label = fabsf(v[0].tex[0][1]-v[2].tex[0][1]) < .5f;
+    GxVertex original[4];
+    memcpy(original, v, sizeof original);
+    if (f->nverts + 4*(rows-1) > f->cap_verts) gx_decode_sync();
+    f->verts = grow(f->verts, &f->cap_verts, f->nverts+4*(rows-1), sizeof *f->verts);
+    f->idx = grow(f->idx, &f->cap_idx, f->nidx+6*(rows-1), sizeof *f->idx);
+    for (unsigned row = 0; row < rows; ++row) {
+        GxCmd cmd = base;
+        v = f->verts + (row ? f->nverts : v0);
+        memcpy(v, original, sizeof original);
+        mode_offset(v, spacing*row);
+        if (label) {
+            int word = choice_word(row, capacity);
+            if (word < 0) return;
+            cmd.tex[0] = word;
+        }
+        for (int i = 0; i < 4; ++i) {
+            for (int j = 0; j < 3; ++j)
+                v[i].col[0][j] = row == selected ? .996f : label ? .67f : .192f;
+            if (label) {
+                v[i].tex[0][0] = original[i].tex[0][0] > .1f ? 1 : 0;
+                v[i].tex[0][1] = original[i].tex[0][1] > .02f ? 1 : 0;
+            }
+        }
+        if (!row) { f->cmds[f->ncmds-1] = cmd; continue; }
+        for (int i = 0; i < 6; ++i) f->idx[f->nidx+i] = f->nverts + (f->idx[base.a+i]-v0);
+        cmd.a = f->nidx;
+        f->nidx += 6;
+        f->nverts += 4;
+        *push_cmd(GXC_DRAW) = cmd;
+    }
+}
+
 static void mode_row(GxFrame* f, uint32_t v0, GxCmd base, unsigned tag) {
+    if (tag & 0x1000u) { choice_rows(f, v0, base, tag); return; }
     GxVertex* v=f->verts+v0;
     float spacing=(tag&8)?32:38;
     unsigned row=tag>>4;

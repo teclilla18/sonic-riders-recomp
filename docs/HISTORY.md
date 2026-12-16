@@ -3745,3 +3745,10 @@ during P1 isolation in an isolated run. Standard direct rooms of 2 through 8
 each passed 5,400 frames. [uncertain] Production transport and slow rendering
 remain open. [likely] The eight-seat timer stops at the fourth finish, based
 on a 26,000-frame seat-two replay and six memory snapshots.
+
+## 2026-12-15 - Native Online menu checkpoint
+
+[confirmed] Windows Mode Select opened Online, selected a room size and
+returned to Online and Normal Race in the original process. The new rows
+reuse live game textures. [uncertain] The service handoff, portable lobby
+and device paths still need work. No protocol change.

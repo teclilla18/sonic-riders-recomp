@@ -1,6 +1,8 @@
 /* Online relay client: see relay.h and docs/notes/online-relay.md. Our own protocol (RRLY v1). */
 #define _CRT_RAND_S
 #include "relay.h"
+#include "online_boot.h"
+#include "lan_lobby.h"
 #include "inet.h"
 #include "net_compat.h"
 #include "overlay.h"
@@ -93,6 +95,36 @@ static void relay_file(char path[512], const char* filename) {
     if (back > slash) slash = back;
     if (slash) snprintf(slash + 1, 512 - (slash + 1 - path), "%s", filename);
     else snprintf(path, 512, "%s", filename);
+}
+
+/* Like the party return ticket, a short-lived, one-shot request works on
+ * platforms where the forwarder cannot carry extra command line arguments.
+ * No room credentials or user data. Do not consume it on a party return. */
+int online_launch_choice(int choice, int seats) {
+    char path[512];
+    relay_file(path, "online-choice.once");
+    FILE* file = fopen(path, "wb");
+    if (!file) return 0;
+    int wrote = fprintf(file, "%d %d %lld", choice, seats, (long long)time(NULL));
+    if (fclose(file) == 0 && wrote > 0 && platform_restart_online()) return 1;
+    remove(path);
+    return 0;
+}
+
+int online_take_choice(void) {
+    char path[512];
+    relay_file(path, "online-choice.once");
+    FILE* file = fopen(path, "rb");
+    if (!file) return -1;
+    int choice, seats;
+    long long stamp;
+    int fields = fscanf(file, "%d %d %lld", &choice, &seats, &stamp);
+    fclose(file);
+    long long now = (long long)time(NULL);
+    if (remove(path) != 0 || fields != 3 || resume_token || choice < 0 || choice >= ONLINE_CHOICES ||
+        stamp < now - 45 || stamp > now || seats < 2 || seats > LAN_MAX_PLAYERS) return -1;
+    lan_set_room_limit(seats);
+    return choice;
 }
 
 static void load_player_id(void) {

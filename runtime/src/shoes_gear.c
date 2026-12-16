@@ -448,8 +448,21 @@ static int build_text(uint32_t at, const char* description) {
 /* Mode Select uses the larger subfont 0. The two menu fonts carry the
  * same strings in different cell orders. Match the live glyphs (including
  * widths) by position, without assuming a particular large font atlas. */
-static int menu_help_text(uint32_t dest, uint32_t large, uint32_t small) {
-    static const char help[] = "Race online with up to 8 players.";
+static int menu_help_text(uint32_t dest, uint32_t large, uint32_t small, int selected) {
+    static const char* const hints[] = {
+        "Race online with up to 8 players.",
+        "Find a race with other players.",
+        "Browse open rooms.",
+        "Host a race anyone can enter.",
+        "Host a race with a private code.",
+        "Enter a private room code.",
+        "Change your name and race rules.",
+        "Race on the same network.",
+        "Connect with a friend.",
+        "Select the number of players."
+    };
+    if (selected < 1 || selected > (int)(sizeof hints / sizeof hints[0])) return 0;
+    const char* help = hints[selected-1];
     uint16_t glyph[256] = {0};
     for (unsigned i = 606; i < 635; ++i) {
         uint32_t a = ld32(small + 4*i), b = ld32(large + 4*i);
@@ -465,7 +478,7 @@ static int menu_help_text(uint32_t dest, uint32_t large, uint32_t small) {
         if (help[i] != ' ' && (cell < 0 || !glyph[cell])) return 0;
         st16(dest + 2*i, help[i] == ' ' ? 0x8002 : glyph[cell]);
     }
-    st16(dest + 2*(sizeof help - 1), 0x8000);
+    st16(dest + 2*strlen(help), 0x8000);
     return 1;
 }
 
@@ -483,7 +496,7 @@ void menu_online_help(int selected) {
         slot = 0;
         return;
     }
-    if (small < 0x80000000u || small > 0x81FFF000u || current == text) return;
+    if (small < 0x80000000u || small > 0x81FFF000u) return;
     for (unsigned i = 0; i < 2; ++i) {
         uint32_t hdr = ld32(i ? SUBFONT1 : SUBFONT0);
         if (hdr < 0x80000000u || hdr > 0x81FFFFF0u || ld32(hdr + 8) < 635) return;
@@ -496,8 +509,8 @@ void menu_online_help(int selected) {
         int cell = prefix[i] == ' ' ? 2 : font_cell(prefix[i]);
         if (ld8(hint + 2*i + 1) != cell) return;
     }
-    if (!menu_help_text(text, large, small)) return;
-    original = current;
+    if (!menu_help_text(text, large, small, selected)) return;
+    if (current != text) original = current;
     slot = entry;
     st32(entry, text);
 }
@@ -538,6 +551,50 @@ static int label_render(uint8_t* px, const char* name) {
         x += w + 1;
     }
     return x + 2;
+}
+
+/* Build a Mode Select word from the resident subfont, in a 196x24
+ * transparent cell. Keep it separate from the Player Entry name tiles. */
+int menu_online_word(uint8_t* pixels, const char* word) {
+    uint32_t tl = ld32(0x801AFC64u);
+    if (tl < 0x80000000u || tl > 0x81FFFFF8u) return 0;
+    uint32_t e = ld32(tl + 4);
+    if (e < 0x80000000u || e > 0x81FFFFD8u) return 0;
+    uint32_t img = ld32(e + 0x18), addr = (ld32(e + 0x1C) & 0xffffffu) << 5;
+    if (ld32(e+0x24) != 8 || (img & 0xfffff) != (1023 | (31 << 10)) || addr > 0x1ffc000) return 0;
+    const uint8_t* src = mem_phys(addr);
+    uint8_t mask[24][196] = {{0}};
+    int left = 3;
+    for (const char* p = word; *p; ++p) {
+        if (*p == ' ') { left += 6; continue; }
+        /* Q and J have no capital in this font. Use the round O and
+         * the lower-case j without its dot as the starting shapes. */
+        int cell = font_cell(*p == 'Q' ? 'O' : *p == 'J' ? 'j' : *p);
+        if (cell < 0) return 0;
+        int width = font_width(cell);
+        if (width > 14) width = 14;
+        int sx = (cell % 73) * 14, sy = (cell / 73) * 16;
+        for (int y = 0; y < 16; ++y) for (int x = 0; x < width; ++x) {
+            int u = sx + x, v = sy + y;
+            uint8_t byte = src[((v/8)*128 + u/8)*32 + (v%8)*4 + (u%8)/2];
+            unsigned a = ((u & 1) ? byte & 15 : byte >> 4) * 17;
+            if (*p == 'Q' && y >= 9 && y <= 13 && abs(x - (y - 3)) <= 1) a = 255;
+            if (*p == 'J' && y < 4) a = x == width-2 || x == width-3 ? 255 : 0;
+            int dest = left + x + (15-y)/6;
+            for (int k = 0; k < 2 && dest+k < 194; ++k)
+                if (a > mask[y+4][dest+k]) mask[y+4][dest+k] = (uint8_t)a;
+        }
+        left += width + 2;
+    }
+    for (int y = 1; y < 23; ++y) for (int x = 1; x < 195; ++x) {
+        unsigned a = mask[y][x], edge = a;
+        for (int j = y-1; j <= y+1; ++j) for (int i = x-1; i <= x+1; ++i)
+            if (mask[j][i] > edge) edge = mask[j][i];
+        uint8_t* out = pixels + 4*(196*y+x);
+        out[0] = out[1] = out[2] = edge ? (uint8_t)(255*a/edge) : 0;
+        out[3] = (uint8_t)edge;
+    }
+    return 1;
 }
 
 /* Extend the loaded Player Entry data once per load: texture entries, sprite records, the font string. */

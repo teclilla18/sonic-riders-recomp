@@ -1601,6 +1601,10 @@ int netplay_seat(void) {
  * cursor, save, or action-table indices change in an online run or replay. */
 void menu_online_help(int selected);
 static int mode_online_selected;
+static int online_choices, online_choice, online_capacity;
+static void online_hint(void) {
+    menu_online_help(online_capacity ? 10 : online_choices ? 2 + online_choice : 1);
+}
 static void mode_select_online(int selected) {
     if (mode_online_selected != selected) menu_online_help(selected);
     mode_online_selected = selected;
@@ -1614,6 +1618,17 @@ static int mode_online_enabled(uint32_t work) {
 }
 void mode_online_move(uint32_t work, int down) {
     if (!mode_online_enabled(work)) { mode_select_online(0); return; }
+    if (online_choices) {
+        /* The native handlers already performed their direction and sound.
+         * Keep the underlying normal-race instruction on row zero. */
+        st8(work + 0x0D, 0);
+        if (online_capacity)
+            online_capacity = 2 + (online_capacity - 2 + (down ? 1 : 6)) % 7;
+        else
+            online_choice = (online_choice + (down ? 1 : ONLINE_CHOICES - 1)) % ONLINE_CHOICES;
+        online_hint();
+        return;
+    }
     /* Called after the game wraps/increments, before the locked-row skip. */
     unsigned row = ld8(work + 0x0D);
     if (mode_online_selected) {
@@ -1626,9 +1641,28 @@ void mode_online_move(uint32_t work, int down) {
 }
 uint32_t mode_online_accept(uint32_t work, uint32_t buttons) {
     if (!mode_online_selected || !mode_online_enabled(work)) return buttons;
+    if (online_choices && (buttons & 2)) {
+        if (online_capacity) online_capacity = 0;
+        else online_choices = 0;
+        online_hint();
+        rt_log("[online] back to %s", online_choices ? "Online" : "Mode Select");
+        return 0;
+    }
     if (buttons & 1) {
-        rt_log("[online] Mode Select: opening matchmaking");
-        if (!platform_restart_online()) overlay_set_banner("Could not open Online. Try again from Mode Select.");
+        if (!online_choices) {
+            online_choices = 1;
+            online_choice = ONLINE_QUICK;
+            online_hint();
+            rt_log("[online] opened native Online menu");
+        } else if (!online_capacity && (online_choice == ONLINE_CREATE || online_choice == ONLINE_PRIVATE)) {
+            online_capacity = lan_room_limit();
+            online_hint();
+        } else {
+            int seats = online_capacity ? online_capacity : lan_room_limit();
+            rt_log("[online] requesting service %d, limit %d", online_choice, seats);
+            if (!online_launch_choice(online_choice, seats))
+                overlay_set_banner("Could not open matchmaking. Please try again.");
+        }
         return 0;
     }
     if (buttons & 2) mode_select_online(0);
@@ -1642,6 +1676,12 @@ void mode_online_draw(uint32_t work, unsigned part) {
         tagged = 0;
     } else if (mode_online_enabled(work)) {
         unsigned kind=part & 7;
+        if (online_choices) {
+            unsigned selected = online_capacity ? online_capacity - 2 : online_choice;
+            gx_mode_row(0x1000u | (online_capacity ? 0x2000u : 0) | (selected << 4) | kind);
+            tagged = 1;
+            return;
+        }
         if (kind==4 && !mode_online_selected && !ld8(work+0x0D)) return;
         if (kind==1 && mode_online_selected) kind=2;
         gx_mode_row(kind | ((ld8(0x81AAD347u)&1) ? (8 | (part & ~15u)) : 0));
