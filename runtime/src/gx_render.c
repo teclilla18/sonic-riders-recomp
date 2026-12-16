@@ -185,6 +185,14 @@ static GxFrame* frame(void) {
             int game_menu_screen(void);
             g_sun_race = g_frame->in_race && game_menu_screen() != 0x18;
         }
+        {   /* Metal City's sunlight (user, 2026-12-16: "pretty pale and a little gray ... could use some livening up"):
+             * on every device, the race picture's 3D draws get a little more colour and contrast and a warmer, brighter
+             * sun (gx.frag, GX_XR_GRADE). Render only; the HUD, menus and other tracks are unchanged. */
+            uint32_t grade = 0;
+            if (g_sun_race && g_frame->stage == 1)
+                grade = 132u << 24 | 110u << 16 | 108u << 8 | 5u;  /* saturation 1.32, contrast 1.10, brightness 1.08, warmth 5 % */
+            if (g_gx.xf_reg[GX_XR_GRADE] != grade) { g_gx.xf_reg[GX_XR_GRADE] = grade; g_gx.regs_dirty = 1; }
+        }
         /* speed blur (PC): from 120 km/h up to full at 270, a step more while boosting; eased so a boost starts
          * and ends smoothly (about 0.2 s) */
         {

@@ -333,6 +333,17 @@ void main() {
     if (DEBUG_TEV == 11) o.rgb = vec3(clamp((gl_FragCoord.z - 0.9) * 10.0, 0.0, 1.0), float(bits(BP(0xEF), 0, 24)) / 8388608.0, fa * 5000.0);
     if (DEBUG_TEV == 10) o.rgb = vec3(fog, gl_FragCoord.z > 0.999 ? 1.0 : 0.0, ze > 1.0 ? 1.0 : 0.0);  /* debugging: fog amount */
   }
+  /* a track's colour lift in races (gx_render.h GX_XR_GRADE, set for Metal City): 3D draws only, after the fog */
+  uint grade = XR(0x73);
+  if (grade != 0u && XR(0x26) == 0u) {
+    float sat = float(bits(grade, 24, 8)) / 100.0, con = float(bits(grade, 16, 8)) / 100.0;
+    float bright = float(bits(grade, 8, 8)) / 100.0, warm = float(bits(grade, 0, 8)) / 100.0;
+    float luma = dot(o.rgb, vec3(0.299, 0.587, 0.114));
+    vec3 c = mix(vec3(luma), o.rgb, sat);
+    c = (c - 0.5) * con + 0.5;
+    c *= bright * vec3(1.0 + warm, 1.0, 1.0 - warm);
+    o.rgb = clamp(c, 0.0, 1.0);
+  }
   /* blending uses the TEV alpha (second source); the "destination alpha" register only sets the
      alpha the EFB stores. (The backends read DSTALPHA as 1 when the EFB format has no alpha.) */
   o_blend = vec4(0.0, 0.0, 0.0, o.a);
