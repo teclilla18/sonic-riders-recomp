@@ -3735,3 +3735,13 @@ In an eight-seat race the final four input streams lacked stick turns on refill
 paths. Auto Spin rejected their seat numbers. Its state now covers the online
 room limit. PC confirmed stick turns on every seat. The offline player limit,
 room rules and protocol stay unchanged. See [online tests](notes/eight-players.md).
+
+## 2026-12-15 - Independent input clock experiment
+
+[confirmed] Three PC clients matched all 6,500 records while host isolation
+lost almost all guest throttle. Added a loopback-only coordinator and checks
+for simulation progress and actual controls. Both guests kept 96/96 throttle
+during P1 isolation in an isolated run. Standard direct rooms of 2 through 8
+each passed 5,400 frames. [uncertain] Production transport and slow rendering
+remain open. [likely] The eight-seat timer stops at the fourth finish, based
+on a 26,000-frame seat-two replay and six memory snapshots.

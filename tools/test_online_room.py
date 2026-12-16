@@ -132,6 +132,12 @@ def race(args):
 
     with ExitStack() as resources:
         processes, records, logs = [], [], []
+        if args.coordinator:
+            from online_coordinator import Coordinator
+            if (args.mode != "direct" or args.linux_seats or args.frames < 6500 or root.exists()
+                    or args.track != 1 or args.leave_at or args.disconnect or args.desync_at):
+                raise ValueError("--coordinator requires direct local clients, Metal City, >=6500 frames, a fresh path and no exits or desyncs")
+            coordinator = Coordinator(resources, args.port, args.players)
         relay = None
         netem = None
         try:
@@ -216,6 +222,8 @@ def race(args):
                 else:
                     env["SR_NET"] = (f"join:{peer_ip}:{args.port}" if slot else  # a host with peers in WSL listens on every address
                                      f"host:{args.port}" if args.linux_seats else f"host:127.0.0.1:{args.port}")
+                if args.coordinator:
+                    env.update(SR_NET=f"join:127.0.0.1:{args.port + slot}", SR_TEST_COORDINATOR="1")
                 if args.finish:
                     env["SR_SHOTSTEP"] = "2500,3700,5200,5300,12000,19400,20000,24500"
                 if args.shots:
@@ -262,6 +270,8 @@ def race(args):
                         inputs[p].add(data[0][offset + 10 + p * 8:offset + 12 + p * 8])
                 assert all(len(sticks) > 1 for sticks in inputs), f"A port never steered. See {root}."
                 assert len({frozenset(sticks) for sticks in inputs}) == args.players, "Steering streams should be distinct."
+            if args.coordinator:
+                coordinator.verify(data[0], logs, args.frames)
             print(f"PASS: {args.players} players over {args.mode}, {args.frames} matching input/checksum records per peer"
                   f"{f' ({len(records)} still racing after player {args.players} left)' if args.leave_at else ''}. {root}")
             if args.leave_at:
@@ -336,4 +346,6 @@ if __name__ == "__main__":
     parser.add_argument("--linux-exe", default="", help="the Linux build, as a WSL path (~/sr-online/build/host-linux/sonicriders)")
     parser.add_argument("--relay-in-wsl", type=Path, default=None, help="run this Linux relay build inside WSL")
     parser.add_argument("--linux-iso", default="", help="the disc image, as a WSL path")
+    parser.add_argument("--coordinator", action="store_true",
+                        help="exercise an independent loopback input clock with scripted outages")
     race(parser.parse_args())

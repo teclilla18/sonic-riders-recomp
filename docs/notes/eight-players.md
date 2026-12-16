@@ -20,6 +20,14 @@ All peers agreed on the order (1, 8, 3, 4, 5, 7, 6, 2). The last racer finished 
 matched all 30,000 checksums. Investigate the personal timer. While seat two was
 still moving, three captures after the first finish showed the same time.
 
+P2 replay of the dfe490d race matched all 26,000 checksums through Retry.
+At step 19,050 the shared clock (81A16E40) read 4:11.75. At 20,500, 22,500
+and 23,900 it read 4:19.85, with P2 still human and its lap clock at +FF8
+stuck at 0:00.85. The 486-step difference points to the fourth finish
+(19,534), well after the first (19,004). The finish count at 81A16CB4
+continued through eight. Check the view count load at 81834D5C and comparison
+at 81834D74 in a controlled experiment. Keep old recordings compatible.
+
 Auto Spin used four controller slots. With Auto Spin enabled, forward input
 remained constant on seats 5–8 through the refill paths. Size the per-seat state
 by LAN_MAX_PLAYERS. Keep the four stick directions and physical ports unchanged.

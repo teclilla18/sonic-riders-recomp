@@ -1,5 +1,10 @@
 # State (2026-12-15, v0.14.4 released)
 
+The PC room test has an opt-in loopback coordinator for host isolation experiments.
+It preserves guest throttle through a 96-tick P1 outage in a three-seat test.
+The normal network still depends on the host. Verify pacing on separate machines
+and check the shared timer at the fourth finish before changing compatibility.
+
 Mode Select now includes Online under Normal Race. PC tested the in-game route, public
 browsing, Quick Race, private rooms and eight occupied seats on a local relay. Matchmaking
 still uses the port's UI renderer after an automatic restart. PC checked native Online

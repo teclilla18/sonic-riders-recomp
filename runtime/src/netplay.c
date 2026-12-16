@@ -255,6 +255,7 @@ static _Atomic int g_net;         /* 1: a session is on */
 static _Atomic int g_net_ended;   /* the session ended (desync, left, lost): the game goes on alone */
 static int g_me, g_players = 2, g_delay = 4;
 static int g_is_host;
+static int g_test_coordinator;  /* local test server confirms inputs, P1 owns menu choices */
 static int g_inet;  /* internet session: the socket came from the lobby (inet.c owns closing it) */
 static uint8_t g_in[MAXP][RING][8];  /* confirmed inputs only */
 static uint8_t g_proposed[RING][8];  /* guest proposals awaiting confirmation */
@@ -701,7 +702,7 @@ static void vote_frame(GcPad* local) {
             rt_log("[vote] this player votes for track %d", g_vote_mine);
         }
     }
-    uint16_t keep = g_is_host ? (uint16_t)(b & 0x0200u) : 0;  /* the host's B still goes back */
+    uint16_t keep = g_me == 0 ? (uint16_t)(b & 0x0200u) : 0;  /* the host's B still goes back */
     *local = k_neutral;
     local->buttons = keep;
     if (g_is_host && !g_vote_result) {
@@ -712,7 +713,9 @@ static void vote_frame(GcPad* local) {
     } else if (!g_is_host && !g_vote_result && g_vote_left > 0) {
         g_vote_left--;  /* between the host's updates */
     }
-    if (g_is_host && g_vote_result && !keep) {
+    /* The room leader drives Track Select even when a separate loopback
+     * coordinator confirms inputs for all seats, including player one. */
+    if (g_me == 0 && g_vote_result && !keep) {
         /* one press every half second until the game leaves Track Select, each chosen from what the game shows now
          * (presses count g_delay frames later, so the next choice sees this one's effect; a press lost in a menu
          * animation is simply made again): on the row Left / Right to the pair, A; in the pair's choice Up / Down,
@@ -951,7 +954,13 @@ static void net_frame(GcPad* pads) {
     uint32_t target = f + (uint32_t)g_delay;
     /* A delayed guest can send for the host's current input horizon while
      * catching up. Never change a sample already sent for an earlier frame. */
-    if (!g_is_host && g_host_horizon > target) target = g_host_horizon;
+    if (!g_is_host) {
+        /* The test server advertises the last immutable decision, whereas
+         * a player host advertises a future sample. Leave a full delay
+         * after the decision even when this simulation is catching up. */
+        uint32_t horizon = g_host_horizon + (g_test_coordinator ? (uint32_t)g_delay : 0);
+        if (horizon > target) target = horizon;
+    }
     if (target > g_local_upto) {
         auto_spin_pad(g_me, &local, target);
         while (g_local_upto < target) {
@@ -1015,7 +1024,8 @@ static void net_frame(GcPad* pads) {
         for (int p = 1; p < g_players; ++p)
             if (g_have[p] < ready) ready = g_have[p];
         unsigned ahead = ready > f ? ready - f : 0;
-        int catch_up = ahead > (unsigned)g_delay + (g_catch_up ? 1u : 5u);
+        unsigned buffered = g_test_coordinator ? 0u : (unsigned)g_delay;
+        int catch_up = ahead > buffered + (g_catch_up ? 1u : 5u);
         if (catch_up != g_catch_up) {
             rt_log("[net] frame %u: catch-up %s (%u buffered)", f, catch_up ? "on" : "off", ahead);
             g_catch_up = catch_up;
@@ -1080,6 +1090,7 @@ static int net_connect(const char* spec) {
     g_inet = !strncmp(spec, "inet:", 5);
     int from_lobby = g_inet || !strncmp(spec, "lan:", 4);
     int lobby_delay = 4;
+    g_test_coordinator = 0;
     if (from_lobby) {
         long long s;
         struct sockaddr_in peers[MAXP];
@@ -1114,7 +1125,11 @@ static int net_connect(const char* spec) {
     if (!from_lobby) {
     if (!g_is_host) {
         if (!net_resolve(host, port, &g_peers[0].addr)) return net_fail("cannot find the host's address");
-        if ((ntohl(g_peers[0].addr.sin_addr.s_addr) >> 24) == 127) bind_ip = INADDR_LOOPBACK;
+        if ((ntohl(g_peers[0].addr.sin_addr.s_addr) >> 24) == 127) {
+            bind_ip = INADDR_LOOPBACK;
+            const char* test = getenv("SR_TEST_COORDINATOR");
+            g_test_coordinator = test && !strcmp(test, "1");
+        }
     }
     g_sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     if (g_sock == SOCK_BAD) return net_fail("cannot open a network socket");
@@ -1246,7 +1261,8 @@ static int net_connect(const char* spec) {
                 g_me = m[3];
                 g_delay = m[4];
                 g_players = m[5];
-                if (g_players < 2 || g_players > MAXP || g_me < 1 || g_me >= g_players || g_delay < 1 || g_delay > 60)
+                if (g_players < 2 || g_players > MAXP || g_me >= g_players ||
+                    (g_me == 0 && !g_test_coordinator) || g_delay < 1 || g_delay > 60)
                     return net_fail("the room sent invalid player or delay settings");
                 uint32_t kb = get32(m + 8);
                 float k;

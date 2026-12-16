@@ -18,6 +18,51 @@ samples on the healthy seats but only 320 on that guest. All 6,500 records
 matched. A host-side network thread alone cannot cover loss of the host link.
 A surviving machine or the relay must be able to confirm each frame once.
 
+### Independent clock experiment (PC loopback only)
+
+Run the following from the checkout with a fresh output directory and a unique
+copy of the PC executable. Run it alone to avoid competing for CPU and GPU time.
+
+```
+py -3 tools/test_online_room.py --mode direct --coordinator --players 3 --port 37650 --exe <exe> --iso <iso> --out <fresh-dir> --frames 6500 --timeout 540
+```
+
+The test assigns each player a separate loopback socket. Only a direct loopback
+join with SR_TEST_COORDINATOR=1 can take seat zero. P1 is still human and drives
+the selected course. One submitted seat gives one ticket. This harness covers
+one vote, and uses fixed rules and an eight-frame input delay. It bypasses
+matchmaking and keeps history for the duration of the test.
+
+The test server decides a vector every 1/60 second, using neutral for missing
+samples. Its ACK is the last immutable decision. A client catching up proposes
+inputs one delay beyond that decision. Sending for the decision itself lost
+menu presses and steering in the first experiment. Production hosts advertise
+future samples and keep their previous behavior.
+
+Compare each client's latest simulated frame from its outgoing checksum with
+its receive ACK. The test reports both deltas during each outage, checks for
+lost steering and A, and counts throttle in the actual stored inputs. It allows
+four frames of sampling jitter on the simulated delta. The server does not echo
+checksums. Compare complete recordings after the run. The test does not prove
+continuous pacing inside a window or delivery of every edge.
+
+With the regular host at 07092f1, P2 and P3 received 8 and 9 throttle samples
+out of 96 during P1 isolation. In the isolated three-player experiment they
+received 96 each. Both healthy seats also received 480/480 when two packets
+out of three were dropped for eight seconds on either link. P2's A press
+lasted 39/40 frames. Concurrent rooms on one PC can miss entire button presses
+and fall behind even with moving ACKs. Test separate devices and simulated
+slow rendering before proposing production transport changes. The live relay,
+normal direct rooms and compatibility numbers are unchanged.
+
+For a longer run use --finish --frames 27000 --press-a-from 24500 --timeout 1000.
+One isolated run finished P2, P1, P3 and all entered Retry at 24,761. During P1
+cuts at 21,500 and 24,600, the guests simulated 96/95 and 95/96 ticks. With
+concurrent tests a guest advanced only 67/96 during results. The finish script
+adds more inputs at 4,800. For the initial controls only, count frames 4,301
+through 4,800 separately. Steering lasted 80/80/79 ticks and A lasted 39/38/40.
+Investigate brief presses while clients reschedule proposals during catch-up.
+
 ## Native Online from Mode Select (user direction, 2026-12-15)
 
 **Online** now sits below **Normal Race** on Mode Select (0x0F). The user moved this
