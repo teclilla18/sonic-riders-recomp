@@ -7,8 +7,10 @@ extern "C" {
 #endif
 enum { LAN_IDLE, LAN_HOSTING, LAN_JOINING, LAN_JOINED, LAN_STARTING };
 enum { LAN_DELAY_MAX = 20 }; /* input delay cap in frames (15 until v0.14.1): far-apart players stay at 60 fps */
-enum { LAN_MAX_FOUND = 16, LAN_NAME = 21, LAN_MAX_PLAYERS = 4,
-       LAN_ROOM_LIMIT = 4 };  /* rooms admit up to 4 (one picture per player: Milestone 3) */
+enum { LAN_MAX_FOUND = 16, LAN_NAME = 21, LAN_MAX_PLAYERS = 8,  /* the game's 8 racers (seats 5-8: seats.c) */
+       LAN_ROOM_DEFAULT = 4 };  /* initial choice, including the host */
+int lan_room_limit(void);  /* SR_ROOM_SEATS=<2-8> sets the initial choice for tests */
+void lan_set_room_limit(int n);  /* host choice before opening a room */
 typedef struct {
     char name[LAN_NAME], ip[48];
     int players, max_players, open, compatible;
@@ -24,6 +26,8 @@ typedef struct {
     int rtt_ms, jitter_ms, samples, delay, delay_auto, delay_manual;
 } LanLobby;
 int lan_network_init(void);  /* once per process, also used by netplay */
+void lan_native_session(int native);
+uint64_t lan_session_compat(void);
 int lan_lobby_open(void);
 const LanLobby* lan_lobby_poll(void);
 void lan_lobby_host(const char* name);

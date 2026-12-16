@@ -357,7 +357,11 @@ static void det_idle(Cpu* c) {
         while (gx_gp_backlog()) platform_sleep_ns(50000);
         if (gx_det_deliver()) continue;
         if (gx_det_wg()) { gx_pipe_idle(); continue; }
-        if (di_det_busy()) { di_det_poll(); continue; }
+        {   /* a seamless online session (di.c di_immediate) completes disc commands only at frame end: idle moments
+             * differ between machines (their audio threads run in other phases) */
+            int di_immediate(void);
+            if (di_det_busy() && !di_immediate()) { di_det_poll(); continue; }
+        }
         int vi_det_idle(void);
         if (vi_det_idle()) continue;
         mtx_lock(&g_irq_lock);

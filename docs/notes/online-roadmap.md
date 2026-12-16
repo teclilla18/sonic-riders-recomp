@@ -1,5 +1,172 @@
 # Online roadmap
 
+## Online requirements for every contributor (2026-12-15)
+
+One slow device or poor link, including the host, must never slow or stop the other
+players. Test lobby, selection, loading, racing, results and Retry separately. Check
+the pace of unaffected players and whether each active seat's controls arrive.
+Matching recordings alone can hide a seat stuck on neutral. Host stalls remain an
+open blocker for main while the host simulation advances the shared input clock.
+
+A three-client loopback test at dfe490d dropped both directions for one guest,
+then the host, during menus (650 ms), loading (850 ms) and racing (1.6 s).
+During guest loss the other guest acknowledged 39, 51 and 96 new host frames.
+During host loss both guests acknowledged at most one. Throttle reached both
+guests on just 9 of the 96 racing frames during host loss. Dropping two of every
+three packets on one guest link for eight seconds preserved all 480 throttle
+samples on the healthy seats but only 320 on that guest. All 6,500 records
+matched. A host-side network thread alone cannot cover loss of the host link.
+A surviving machine or the relay must be able to confirm each frame once.
+
+### Independent clock experiment (PC loopback only)
+
+Run the following from the checkout with a fresh output directory and a unique
+copy of the PC executable. Run it alone to avoid competing for CPU and GPU time.
+
+```
+py -3 tools/test_online_room.py --mode direct --coordinator --players 3 --port 37650 --exe <exe> --iso <iso> --out <fresh-dir> --frames 6500 --timeout 540
+```
+
+The test assigns each player a separate loopback socket. Only a direct loopback
+join with SR_TEST_COORDINATOR=1 can take seat zero. P1 is still human and drives
+the selected course. One submitted seat gives one ticket. This harness covers
+one vote, and uses fixed rules and an eight-frame input delay. It bypasses
+matchmaking and keeps history for the duration of the test.
+
+The test server decides a vector every 1/60 second, using neutral for missing
+samples. Its ACK is the last immutable decision. A client catching up proposes
+inputs one delay beyond that decision. Sending for the decision itself lost
+menu presses and steering in the first experiment. Production hosts advertise
+future samples and keep their previous behavior.
+
+Compare each client's latest simulated frame from its outgoing checksum with
+its receive ACK. The test reports both deltas during each outage, checks for
+lost steering and A, and counts throttle in the actual stored inputs. It allows
+four frames of sampling jitter on the simulated delta. The server does not echo
+checksums. Compare complete recordings after the run. The test does not prove
+continuous pacing inside a window or delivery of every edge.
+
+With the regular host at 07092f1, P2 and P3 received 8 and 9 throttle samples
+out of 96 during P1 isolation. In the isolated three-player experiment they
+received 96 each. Both healthy seats also received 480/480 when two packets
+out of three were dropped for eight seconds on either link. P2's A press
+lasted 39/40 frames. Concurrent rooms on one PC can miss entire button presses
+and fall behind even with moving ACKs. Test separate devices and simulated
+slow rendering before proposing production transport changes. The live relay,
+normal direct rooms and compatibility numbers are unchanged.
+
+For a longer run use --finish --frames 27000 --press-a-from 24500 --timeout 1000.
+One isolated run finished P2, P1, P3 and all entered Retry at 24,761. During P1
+cuts at 21,500 and 24,600, the guests simulated 96/95 and 95/96 ticks. With
+concurrent tests a guest advanced only 67/96 during results. The finish script
+adds more inputs at 4,800. For the initial controls only, count frames 4,301
+through 4,800 separately. Steering lasted 80/80/79 ticks and A lasted 39/38/40.
+Investigate brief presses while clients reschedule proposals during catch-up.
+
+## Native Online from Mode Select (user direction, 2026-12-15)
+
+**Online** now sits below **Normal Race** on Mode Select (0x0F). The user moved this
+ahead of the remaining slow-host work. Host resilience still blocks a merge.
+
+Mode Select displays six plates at the original 38-unit spacing and scrolls
+through eight services. The English labels use runs of letters from the
+live Mode Select texture at their original resolution. The sheet lacks a
+complete Q and lowercase w. Q uses the rounded D and the leg of R, and w
+uses two overlapping v shapes. Player limits are written out in English.
+Keep the normal and highlighted tints, the original help bar and the
+proportional Player Entry artwork when adding pages.
+
+Race Settings runs inside Mode Select. Choose a limit of two to eight
+players for this session, or change the CPU, ring items, Riders Rebuilt,
+ring gain, Limit Break, flight and Auto Spin settings. Dashes indicate
+rules that require Riders Rebuilt. Back from capacity cancels an edit.
+Back from settings returns to the Race Settings row. The settings are
+shared with the existing port options. Name editing is available as a scrolling character list.
+
+The native service path now polls the lobby on the game thread. GX gets a copy
+of the visible rows. Native rooms set bit 32 of the discovery compatibility
+value to separate them from boot clients. Keep the original card writer on the
+file-backed slot and switch to an in-memory card at the handoff. Verify actual
+save isolation on returning offline. Never call boot_after_render twice.
+
+PC loopback, 2026-12-16. Public host, browse, join, ready and start reached a
+race with 3600 matching simulation checksums at delay 5. Another run at delay 2
+diverged at frame 858. Compare PADRead and 81A0E7CC initialization relative
+to the handoff on both machines. Native seeds at 819BC3F0 and 8183BCF8 use
+the shared frame. Different offline histories still need testing. The direct
+room test bypasses Mode Select. Native button motion follows the original
+sequence 0x1D: the pressed plate is drawn last (on top), and every other row is
+hidden once it and the pressed row have reached the top, as the game does; plates
+and labels are re-issued row by row with their own draw state (gx_render.c
+mode_defer/mode_emit). A new Online page fades in where its rows sit, as the game's
+own pages do. Online pages, as the game's (user choice 2026-12-16, tab + five
+rows): the pressed plate stays as a title tab in the top row, moved 24 units left
+(169 -> 142 px in a 960-wide capture, frames 16-19 after A, the same as Normal
+Race); five rows below it scroll. B fades the rows out (cursor bar a frame later),
+the tab stays, and slides back right (frames 26-29) only when Mode Select comes
+back. Tag bits: ONLINE_OPENING 0x800, ONLINE_CLOSING 0x800000, title 24-27 (0
+Online, 1 + service, 15 Player Name; Race Settings on its own page), first row
+8-10. PC frame-by-frame comparisons with the game's Normal Race and Story Mode
+presses (2026-12-16). Not like the game: the frame around the page's rows (our rows
+keep the Mode Select plates) and the header stays Mode Select. Voting still uses
+the old panel.
+
+The offline menu uses the original row draw and input callbacks. Online shares the
+Normal Race action index until confirmed, so later entries keep their IDs. The label
+uses live letter regions from the English menu atlas. Mission Mode unlock changes the
+row spacing. Keep this local to offline Mode Select. Online races and replays must
+never launch another session.
+
+The first implementation restarts into matchmaking because the room must be agreed
+before synchronized frame zero. The regular Switch forwarder consumes online.once
+on the next start. Do not restart unrelated titles. The full-screen lobby uses the
+port’s portable UI renderer in menu.cpp. It does not yet run as a guest menu task.
+The home page separates automatic matching, public browsing, public and code-only
+hosting, code entry, settings, LAN and direct connections. Host setup uses
+lan_room_limit(). Room chat, returning parties and readiness reuse the existing relay.
+
+PC checks on a loopback relay covered code, public browsing, Quick Race and all
+eight ready slots. With the relay unreachable, PC showed an error, retried and
+opened Local Network. The relay tests cover reclaiming the same room, releasing a
+missing seat and rejoining from a new address. Still test the full party return in game.
+Android at 82e4395 showed seven rows with Mission Mode unlocked. Touch opened
+Online and Join by Code, cancelled a partial code and restarted offline.
+
+On PC, Online now has its own help in the native English font. Mode Select reads
+entry 607 of subfont 0 (0x801AFC9C), while Player Entry uses subfont 1 (0x801AFCA8).
+The same messages use different cell orders. Match positions in messages 606–634
+to get the larger glyphs and widths, including the digit 8 in 606. Restore the
+original pointer on leaving Online. Checked both directions through Story Mode,
+Online and Normal Race. Check the new hint on devices. Return straight to Mode
+Select on cancel and move more of the pre-race UI to the game’s own assets.
+Keep the following design targets for the remaining work.
+
+1. Trace the existing Normal Race row creation, selection, cursor bounds, animation and return
+   path. Insert a sibling row using the same draw callbacks, spacing, sound and focus transitions.
+   Compose the label with the game’s font. Preserve the existing action IDs and save data.
+2. Open a lobby drawn in the game’s menu system. Reuse panel, tab, button prompt and cursor
+   textures from the player’s own game at runtime where possible. Keep extracted art out of Git.
+   Use the current lobby state and networking functions, with no second matchmaking service.
+3. Put Quick race, Browse, Create and Join by code on the first page. Keep LAN and direct
+   connections accessible. Show room occupancy, ping, availability and compatible builds in the
+   list. Keep join errors beside the room. B returns one step without losing the selection.
+4. Inside a room show eight colored seats in the same order as Player Entry, with name, host,
+   connection and ready state. Show empty seats up to the host’s limit. Keep rule changes,
+   invite code and Start in the room, with controller prompts and touch targets. Use one limit
+   for host setup, invitations and admission. Preserve existing lobby features including chat.
+5. On Free Race Track Select (0x16), use the game’s eight course pairs. Left/right move by
+   pair, up/down choose the alternate, A votes. Draw colored seat badges next to the two
+   choices, a countdown, then the winning highlight. Keep private cursor movement local.
+   The host draws one valid submitted vote uniformly at random and sends one shared result.
+   Count each connected seat once, using its latest vote. A course chosen by three of eight
+   voters has a 3/8 chance. Every other voted course remains eligible. Ignore abstentions
+   and departed seats. With no votes, keep the current course. Use native Track Select
+   throughout, with no voting overlay.
+6. Verify cold boot through Online, full and incompatible rooms, leave and rejoin, eight seats,
+   race and return to lobby, and B back to Mode Select. Test ordinary offline Normal Race too.
+   Keep offline player counts unchanged.
+
+
 ## Relay roadmap (user's plan, 2026-11-28; branch `claude/online-relay`)
 
 Goal (user): online feels native. Launch, pick Online, find players, race: no IP addresses, no codes swapped, no
@@ -54,8 +221,8 @@ Nothing goes public (main, release, deployed server) without the user's OK.
   Voting opens when the session reaches Track Select: each machine's own controller moves its choice (Left / Right
   through 1, 9, 2, 10, ... 16; A votes) and the game hears nothing from it (the host's B still goes back). Guests
   send M_VOTE 8 to the host; the host sends M_VOTES 9 (seconds left, result, every seat's vote) four times a second;
-  older builds ignore both. 15 s, or 1 s once everyone voted; most votes wins, a tie is drawn among the tied, no
-  votes keeps the track shown. The host's game then presses for itself every half second, each press chosen from
+  older builds ignore both. After 15 seconds, or one second once everyone has voted, the host draws
+  one connected player's vote uniformly. With no votes the current track stays selected. The host's game then presses for itself every half second, each press chosen from
   what the game shows now (row: Left / Right to the pair, A; pair choice: Up / Down, A) until Track Select closes.
   These are ordinary host inputs, so every machine and a replay load the same track; nothing is written to game
   memory. `SR_NOVOTE=1` turns it off (the host's controller drives Track Select as before).

@@ -1139,7 +1139,7 @@ static const char k_post_comp[] =
     "uniform sampler2D u_scene, u_b0, u_b1, u_b2, u_b3, u_ao, u_rays, u_sh, u_dep, u_dofb, u_sky; uniform float u_bloom, u_aos, u_sb, u_ray, u_shs;\n"
     "uniform sampler2D u_panorama; uniform vec4 u_skyp,u_skyx,u_skyy,u_skyz; uniform float u_skyMix, u_cloudTurn;\n"
     "uniform float u_focus, u_clarity, u_scatter, u_shadowDetail, u_skyDetail; uniform vec4 u_grade; uniform vec4 u_dz; uniform vec4 u_rm; uniform sampler2D u_ssr; uniform float u_wet, u_neon;\n"
-    "uniform vec2 u_fx; uniform float u_lens, u_time, u_rain, u_gis, u_aexp, u_lc; uniform sampler2D u_gi, u_stk, u_exp;\n"
+    "uniform vec2 u_fx; uniform float u_lens, u_time, u_rain, u_rainDark, u_gis, u_aexp, u_lc; uniform sampler2D u_gi, u_stk, u_exp;\n"
     /* rain: thin slanted streaks in columns, each column with its own speed and phase; three layers (near ones larger
      * and faster) */
     "float rain_layer(vec2 uv, float cols, float speed, float len, float seed) {\n"
@@ -1394,11 +1394,21 @@ static const char k_post_comp[] =
     "    c += (shoulder - excess) * protect;\n"
     "  }\n"
     /* rain (u_rain): lit by the light behind it (the picture blurred at 1/4 size), slightly cooler and darker overall */
+    /* under a roof or in a tunnel it does not rain (user, 2026-12-15): the share of open sky (far depth) in a grid
+     * over the upper part of the picture (EFB rows 6-33 %, top first) scales the rain, so it fades out when the top of the view is covered */
+    "  float rainOpen = 0.0;\n"
     "  if (u_rain > 0.0) {\n"
+    "    for (int i = 0; i < 6; i++) for (int j = 0; j < 4; j++)\n"
+    "      { vec2 q = vec2(0.1 + 0.16 * float(i), 0.06 + 0.09 * float(j));  /* the EFB is stored top row first */\n"
+    "        vec3 k = textureLod(u_scene, q, 0.0).rgb;\n"
+    "        rainOpen += textureLod(u_dep, q, 0.0).r >= 0.99999 && (u_rainDark == 0.0 || max(k.r, max(k.g, k.b)) < 0.16) ? 1.0 : 0.0; }\n"
+    "    rainOpen = smoothstep(0.08, 0.4, rainOpen / 24.0);\n"
+    "  }\n"
+    "  if (u_rain > 0.0 && rainOpen > 0.0) {\n"
     "    float r = rain_layer(v_uv, 90.0, 0.045, 0.22, 1.3) * 0.55 + rain_layer(v_uv, 55.0, 0.07, 0.3, 7.1) * 0.8\n"
     "            + rain_layer(v_uv, 28.0, 0.11, 0.4, 3.7);\n"
     "    vec3 lit = texture(u_dofb, v_uv).rgb * 1.8 + vec3(0.18, 0.2, 0.24);\n"
-    "    c = mix(c * mix(vec3(1.0), vec3(0.94, 0.96, 1.0), u_rain), lit, clamp(r * 0.47 * u_rain, 0.0, 0.6));\n"
+    "    c = mix(c * mix(vec3(1.0), vec3(0.94, 0.96, 1.0), u_rain * rainOpen), lit, clamp(r * 0.47 * u_rain * rainOpen, 0.0, 0.6));\n"
     "  }\n"
     /* Short light trails confined to the periphery at riding speed. */
     "  if (u_fx.y > 0.01 && abs(v_uv.x - 0.5) > 0.28) {\n"
@@ -1768,8 +1778,10 @@ static int local_sky_enabled(int stage) {
     return 0;
 #endif
 }
+/* Without an installed panorama, keep the original rendering path and cost. */
+static int sky_available(int stage);
 static int post_wanted(void) {
-    if (g_photo_draw || (g_in_race && (g_settings.pc_clarity || local_sky_enabled(g_picture.track) || g_settings.track_light[g_picture.track]))) return 1;
+    if (g_photo_draw || (g_in_race && (g_settings.pc_clarity || sky_available(g_picture.track) || g_settings.track_light[g_picture.track]))) return 1;
 #ifdef _WIN32
     if (g_in_race && (g_rt_shadow || g_rt_contact)) return 1;
 #endif
@@ -2060,6 +2072,19 @@ static void sky_load(int slot) {
 }
 #endif
 
+static int sky_available(int stage) {
+#ifdef _WIN32
+    if (!local_sky_enabled(stage)) return 0;
+    int slot = stage == 1 ? 1 : g_settings.pc_galaxy ? 2 : 0;
+    sky_load(slot);
+    if (slot == 2 && !g_panorama[slot]) sky_load(slot = 0);
+    return g_panorama[slot] != 0;
+#else
+    (void)stage;
+    return 0;
+#endif
+}
+
 static float g_sky_basis[9];
 static void sky_bind(GLuint program, const GxUniforms* u) {
     float amount=0;
@@ -2157,17 +2182,24 @@ static void post_process(const GxUniforms* u3d) {
     /* decide only after 8 s of race pictures: Metal City starts in a dim area, so night effects (wet floor,
      * neon) came on for the first stretch and vanished later in the race (user, 2026-12-14) */
     static unsigned race_pics;
-    if (!g_in_race) amb_max = night = 0.0f, race_pics = 0;
+    /* The brightest value alone was fooled the other way: lit tunnels on the night city reach 0.30 and turned the
+     * effects off for the rest of the race (user, 2026-12-15: "whenever I enter tunnels the effects turn off").
+     * Now the average ambient from 8 s to 25 s of race pictures decides, and the choice is then kept for the race. */
+    static double amb_sum;
+    static unsigned amb_n;
+    if (!g_in_race) amb_max = night = 0.0f, race_pics = 0, amb_sum = 0.0, amb_n = 0;
     else race_pics++;
     if (g_in_race && g_post_amb > amb_max) amb_max = g_post_amb;
-    if (night_needed() && amb_max > 0.0f) {
-        float t = amb_max <= 0.21f ? 1.0f : amb_max >= 0.25f ? 0.0f : (0.25f - amb_max) / 0.04f;
-        if (race_pics < 480u) t = 0.0f;
+    if (g_in_race && race_pics >= 480u && race_pics < 1500u && g_post_amb > 0.0f && g_post_amb < 0.9f)
+        amb_sum += g_post_amb, amb_n++;
+    if (night_needed() && amb_n > 0) {
+        float mean = (float)(amb_sum / amb_n);
+        float t = mean <= 0.22f ? 1.0f : mean >= 0.25f ? 0.0f : (0.25f - mean) / 0.03f;
         night += (t - night) * 0.008f;
         static int logged = -1;
         if (logged != (int)(t * 10) || (getenv("SR_NIGHTLOG") && (g_presented % 240u) == 0)) {
             logged = (int)(t * 10);
-            rt_log("[neon] ambient %.3f (race max %.3f): night %.1f, eased %.2f", g_post_amb, amb_max, t, night);
+            rt_log("[neon] ambient %.3f (race mean %.3f of %u): night %.1f, eased %.2f", g_post_amb, mean, amb_n, t, night);
         }
     }
     float neon = g_in_race ? (float)g_settings.neon / 100.0f : 0.0f;
@@ -2370,6 +2402,8 @@ static void post_process(const GxUniforms* u3d) {
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_skyDetail"), sky_detail * rem);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_shadowDetail"), shadow_detail * fminf(1.0f, rem * 2.0f));
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_lens"), g_in_race ? (float)g_settings.lens / 100.0f : 0.0f);
+    /* rain's open-sky test also asks for a dark sky on night tracks: some lit tunnel ceilings write no depth */
+    p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_rainDark"), g_settings.neon_auto ? 1.0f : 0.0f);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_rain"),
                   g_in_race && dz[1] != 1.0f ? (float)g_settings.rain / 100.0f * (g_settings.neon_auto ? night : 1.0f) : 0.0f);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_time"), g_post_time);
@@ -3890,8 +3924,8 @@ static int render_thread(void* arg) {
             uint64_t start = platform_now_ns();
             if (post_wanted() || g_settings.gi || g_settings.taa || g_settings.rt_shadows || g_settings.rt_ao) post_setup();
 #ifdef _WIN32
-            if (local_sky_enabled(9)) sky_load(g_settings.pc_galaxy ? 2 : 0);
-            if (local_sky_enabled(1)) sky_load(1);
+            sky_available(9);
+            sky_available(1);
 #endif
             if (g_settings.sharpness) fsr_setup();
             if (g_settings.taa) taa_setup();

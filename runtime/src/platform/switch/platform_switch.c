@@ -111,14 +111,23 @@ void platform_log_clocks(void) {
 int platform_restart_online(void) {
     u64 program = 0;
     if (R_FAILED(svcGetInfo(&program, InfoType_ProgramId, CUR_PROCESS_HANDLE, 0)) ||
-        program != 0x010053520D9B0000ull || appletGetAppletType() != AppletType_Application) return 0;
-    return R_SUCCEEDED(appletRestartProgram(NULL, 0));
+        appletGetAppletType() != AppletType_Application) return 0;
+    if (program == 0x010053520D9B0000ull) return R_SUCCEEDED(appletRestartProgram(NULL, 0));
+    if (program != 0x010053520D9A0000ull) return 0;
+    /* Only the regular Riders forwarder needs a one-shot boot request. */
+    FILE* flag=fopen(BASE_DIR "/online.once","wb");
+    if (!flag) return 0;
+    fclose(flag);
+    if (R_SUCCEEDED(appletRestartProgram(NULL,0))) return 1;
+    remove(BASE_DIR "/online.once");
+    return 0;
 }
 
 void platform_init(void) {
     appletHook(&g_hook, applet_hook, NULL);  /* before the render thread runs appletMainLoop */
     mkdir(BASE_DIR, 0777);
     mkdir(BASE_DIR "/saves", 0777);
+    if (remove(BASE_DIR "/online.once")==0) setenv("SR_ONLINE","1",1);
     /* Files beside the game (the Shoes and Shadow animations, auras, card poses, ...) are opened by their short
      * name. The working folder is the started program's own folder, so the online app in sonicriders-online/ (or a
      * forwarder) found none of them: no custom animations, no start stance, a wrong Shadow's Shoes model. */

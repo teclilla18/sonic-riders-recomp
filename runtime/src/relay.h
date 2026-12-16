@@ -10,7 +10,7 @@
 extern "C" {
 #endif
 enum { RELAY_OFF, RELAY_CONNECTING, RELAY_ONLINE, RELAY_FAILED };
-enum { RELAY_SEATS = 4, RELAY_NAME = 21 };
+enum { RELAY_SEATS = 8, RELAY_NAME = 21 };  /* the server's maxSeats; rooms are created with lan_room_limit() */
 enum { RELAY_ROOM_OPEN, RELAY_ROOM_RACING, RELAY_ROOM_RETURNING };
 typedef struct {
     int state;               /* RELAY_* */
@@ -29,6 +29,7 @@ typedef struct {
     struct { uint32_t id; char host[RELAY_NAME]; int players, seats, racing, same, ping, join_notices; } rooms[8];
 } RelayInfo;
 
+int net_random_index(int count);  /* uniform choice in [0, count) for a room-sized list */
 const char* relay_default_server(void);            /* SR_RELAY, else the built-in server ("" = none yet) */
 int relay_begin(const char* server, const char* name); /* needs inet_open_plain(); 1 = started */
 const RelayInfo* relay_info(void);                  /* the state as last polled (no side effects) */

@@ -9,8 +9,12 @@
 extern "C" {
 #endif
 
+#define GX_XR_GRADE 0x73     /* a track's colour lift in races, 0 = none (gx.frag; bytes: saturation, contrast, brightness %, warmth %) */
+#define GX_XR_MODE_ROW 0x74 /* Mode Select: normal, online, later row, cursor */
+#define GX_XR_ENTRY_CARD 0x75  /* 1..8 card or 17..24 cursor */
 #define GX_XR_RACER 0x76     /* 1 while a racer's model is drawn (rr_anim_draw .. _end): PC Modern lighting */
 #define GX_XR_SHADOW_COLORS 0x77 /* guest object address for the generated Super Shadow variant */
+#define GX_XR_VOTE 0x78     /* native Track Select vote: 0 off, else 0x80000000 | view generation (netplay.c) */
 #define GX_XR_STANDINGS 0x79 /* native shared final results table */
 #define GX_XR_ENTRY_PREVIEW 0x7A /* Player Entry character or board in a menu card */
 #define GX_ENTRY_PREVIEW_PLACED 2u /* the authored Shoes preview uses its own card framing */

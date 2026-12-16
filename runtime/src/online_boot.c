@@ -31,7 +31,10 @@ int online_boot_args(int argc, char** argv) {
         if (!strcmp(argv[i],"online") || !strcmp(argv[i],"--online")) wanted=1;
         else { if (n<62) g_launch_argv[n]=argv[i]; argv[n++]=argv[i]; }
     }
-    if (wanted && !getenv("SR_NET")) atomic_store(&lobby,1);
+    /* user (2026-12-16): online play lives in the game itself (Mode Select > Online, netplay.c native_lobby.inc), so
+     * the old overlay lobby never opens: an "online" launch (the Online apps, the launcher, a party ticket) simply
+     * starts the game; SR_NET sessions (tests, recordings) still start as before */
+    if (wanted && !getenv("SR_NET")) rt_log("[online] online play is in the game: Mode Select > Online");
     return n;
 }
 int online_lobby_visible(void) { return atomic_load(&lobby)==1; }

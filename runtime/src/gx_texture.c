@@ -402,6 +402,18 @@ static int recolor_shadow_atlas(uint8_t* rgba) {
     return 1;
 }
 
+/* The menu sheet can be replaced by a compressed HD texture. Read the
+ * original CI4 letters through the current palette in that case. */
+uint8_t* gx_mode_original_sheet(void) {
+    uint32_t addr=((g_gx.bp[0x94]&0xffffff)<<5)&GX_PHYS_MASK;
+    uint32_t palette=g_gx.bp[0x98], offset=(palette&0x3ff)<<9;
+    if ((g_gx.bp[0x88]&0xffffff)!=0x87fdff || addr+512*256>GUEST_RAM_SIZE ||
+        offset+32>sizeof g_tmem) return NULL;
+    uint8_t* pixels=malloc(512*512*4);
+    if (pixels) decode(pixels,mem_phys(addr),8,512,512,g_tmem+offset,(palette>>10)&3);
+    return pixels;
+}
+
 int gx_texture_lookup(int map) {
     int hi = map >= 4, i = map & 3;
     uint32_t img0 = g_gx.bp[(hi ? 0xA8 : 0x88) + i], img3 = g_gx.bp[(hi ? 0xB4 : 0x94) + i];

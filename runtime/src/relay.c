@@ -1,6 +1,8 @@
 /* Online relay client: see relay.h and docs/notes/online-relay.md. Our own protocol (RRLY v1). */
 #define _CRT_RAND_S
 #include "relay.h"
+#include "online_boot.h"
+#include "lan_lobby.h"
 #include "inet.h"
 #include "net_compat.h"
 #include "overlay.h"
@@ -75,6 +77,14 @@ static void random_bytes(uint8_t* b, int n) {
     if (f) fclose(f);
     for (int i = (int)got; i < n; i++) b[i] = (uint8_t)(platform_now_ns() >> (i % 8 * 8)) ^ (uint8_t)rand();
 #endif
+}
+
+/* Reject the incomplete final group so every seat has the same odds. */
+int net_random_index(int count) {
+    if (count <= 1 || count > 256) return 0;
+    uint8_t draw;
+    do { random_bytes(&draw, 1); } while (draw >= 256 - 256 % count);
+    return draw % count;
 }
 
 /* An anonymous id kept next to settings.ini: the server uses it only to replace this device's older session (a
@@ -162,7 +172,7 @@ static int head(uint8_t* b, int type, int with_token) {
 static void send_hello(void) {
     uint8_t b[HELLO_SIZE] = {0};
     int n = head(b, T_HELLO, 0);
-    put64(b + n, (uint64_t)NET_COMPAT); n += 8;
+    put64(b + n, lan_session_compat()); n += 8;
     field(b + n, BUILD, g_build_version); n += BUILD;
     memcpy(b + n, player_id, 16); n += 16;
     field(b + n, RELAY_NAME, my_name); n += RELAY_NAME;

@@ -206,6 +206,9 @@ void ai_det_frame(void) {
     if (t > 8) atomic_store(&g_ai_det_tokens, 8);
 }
 int ai_det_pending(void) { return atomic_load(&g_ai_det_tokens) > 0; }
+/* seamless online (native_lobby.inc): every machine's audio DMA rhythm (3, 3, 4 interrupts a frame) starts in the
+ * same phase at the session's frame 0, whatever time each game spent in its own menus */
+void ai_det_align(void) { g_ai_det_acc = 0; atomic_store(&g_ai_det_tokens, 0); }
 int ai_det_try_raise(void) {  /* 1: one was raised or is being handled (the retrace waits) */
     if (atomic_load(&g_ai_det_tokens) <= 0) return 0;
     mtx_lock(&g_lock);

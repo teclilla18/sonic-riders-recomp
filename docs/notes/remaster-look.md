@@ -30,8 +30,11 @@ Turn either switch off to restore that track's original sky. The sliders are opt
 **City skies** at 100% for the full replacement or reduce it to blend with the original.
 **Night sky brightness** controls the exposure of the replacement without changing Metal City.
 For the tested look, use 100% blend and 35% night brightness with **Milky Way** on.
-Original mode disables both backgrounds. Only single-camera play supports these panoramas.
-The optional playtest launcher sets `SR_CITY_SKIES=1` for first use. A saved slider value takes priority.
+On Windows the default is 100% for installed skies in solo and online races. Saved settings
+still win, including zero and the Original preset. Local split-screen keeps the game sky.
+The renderer reads the local viewport's camera rotation, including the borrowed camera for
+seats 5–8. New tracks can reuse this path without changing the list of stages in the GX
+frame builder. Register the sky in the Windows renderer and provide the local panorama.
 Both skies follow camera rotation, including photo mode. Track depth keeps buildings and bridges in
 front. Thin edges and effects drawn without depth can still show seams. These are backgrounds only.
 The original game lighting, shadows and screen-space reflections still use the game scene.
