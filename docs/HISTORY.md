@@ -3803,3 +3803,8 @@ four relay pairs matched for 3,600 records each. Direct rooms passed at every
 size from two to eight. Linux, Switch OLED and both Android arm64 app variants
 each hosted seven Windows clients for 5,400 matching records. Switch 2 hardware
 and a full eight-person race over the internet remain unverified.
+
+[confirmed] The settings home still indexed fourteen rows after removing Online.
+Android faulted formatting help text and Switch stopped at overlay startup.
+Reindex Home, preserve test tab numbers and check the page permutation at compile time.
+Follow-up local relay runs also reproduced the intermittent frame 891 split.

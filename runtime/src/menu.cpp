@@ -2743,7 +2743,7 @@ struct Page {
     const char* about;
     void (*draw)();
 };
-/* indices are kept from the old tab bar (SR_TEST_MENU=<n>, L / R); Home shows them in kHomeOrder */
+/* Home and L / R use the same ordered list of page indices */
 const Page kPages[] = {{"Picture", "Quick looks, skies, lighting, shadows, smoothing and colours", tab_display},
                        {"Frame rate", "How many pictures a second, and the counter", tab_performance},
                        {"Controls", "Buttons, sticks and controllers", tab_controls},
@@ -2758,8 +2758,17 @@ const Page kPages[] = {{"Picture", "Quick looks, skies, lighting, shadows, smoot
                        {"Saves", "Import a downloaded save, for example a 100% save", tab_saves},
                        {"Running Shoes", "Every character's Running Shoes: on or off, how they play, camera", tab_running_shoes}};
 constexpr int kNPages = (int)(sizeof kPages / sizeof kPages[0]);
-const int kHomeOrder[] = {0, 8, 10, 1, 2, 3, 4, 13, 5, 6, 11, 12, 9, 7};  /* Cheats, then Running Shoes, right after Game rules */
+constexpr int kHomeOrder[] = {0, 7, 9, 1, 2, 3, 4, 12, 5, 10, 11, 8, 6};  /* Cheats, then Running Shoes, right after Game rules */
 constexpr int kNHome = (int)(sizeof kHomeOrder / sizeof kHomeOrder[0]);
+constexpr bool valid_home_order() {
+    bool seen[kNPages] = {};
+    for (int page : kHomeOrder) {
+        if (page < 0 || page >= kNPages || seen[page]) return false;
+        seen[page] = true;
+    }
+    return kNHome == kNPages;
+}
+static_assert(valid_home_order(), "Home must list every settings page exactly once");
 
 /* the buttons of the device in use, for the footer and the start-up tip */
 #if defined(__SWITCH__)
@@ -3026,9 +3035,9 @@ void page_home() {
         const int i = kHomeOrder[k];
         value[0] = 0;
         if (i == 0) snprintf(value, sizeof value, "%s", g_settings.screen == SCREEN_4_3 ? "4:3" : g_settings.screen == SCREEN_WIDE ? "16:9" : "Fit to screen");
-        else if (i == 8) snprintf(value, sizeof value, "%d%%", g_settings.vol_master);
+        else if (i == 7) snprintf(value, sizeof value, "%d%%", g_settings.vol_master);
         else if (i == 5) snprintf(value, sizeof value, "%d", mods_count());
-        else if (i == 10) {
+        else if (i == 9) {
             int songs = 0;
             for (int c = 0; c < music_cat_count(); c++) songs += music_songs(c);
             if (songs) snprintf(value, sizeof value, "%d song%s", songs, songs == 1 ? "" : "s");
@@ -4084,7 +4093,9 @@ int overlay_input(unsigned held) {
     const char* test_at = getenv("SR_TEST_MENU_AT");
     if (!tested && getenv("SR_TEST_MENU") && (!test_at || ++test_calls >= atoi(test_at)) && ++tested) {  /* debugging: start with the menu open (=N: on tab N) */
         g_open = g_just_opened = true;
-        g_select_tab = atoi(getenv("SR_TEST_MENU"));
+        /* Keep existing test scripts' tab numbers. The removed Online tab opens Home. */
+        const int tab = atoi(getenv("SR_TEST_MENU"));
+        g_select_tab = tab == 6 ? -1 : tab > 6 ? tab - 1 : tab;
     }
     unsigned pressed = held & ~g_prev;
     unsigned changed = held ^ g_prev;

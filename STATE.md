@@ -2,6 +2,9 @@
 
 Latest public release is v0.14.4. The candidate uses online version 37.
 Mode Select → Online replaces the launcher tab and the F1 Online page.
+The settings page order now has a compile-time check after crashes on OLED
+and S23. Release blocked by intermittent seamless pair desync near frame 891
+reproduced after the four initial passes. Direct eight-seat tests still pass.
 The candidate includes the Metal City lighting, Super Shadow appearance,
 Running Shoes, and audio changes. Offline player limits are unchanged.
 
