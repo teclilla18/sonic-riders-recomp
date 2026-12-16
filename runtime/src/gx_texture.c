@@ -446,6 +446,9 @@ int gx_texture_copy_target(uint32_t addr, uint32_t w, uint32_t h) {
  * memory holds roughly the working set (the Switch's image pool is fixed). */
 #define EVICT_AFTER 600     /* frames */
 #define EVICT_PAL_AFTER 30  /* palette textures: an animated palette makes a new one every frame */
+#ifdef SR_RPI4
+#include "platform/linux/rpi4_texkeep.h"  /* static palette textures keep EVICT_AFTER (SR_NO_TEXKEEP=1: as below) */
+#endif
 void gx_texture_new_frame(void) {
     g_frame++;
     texpack_new_frame();
@@ -454,6 +457,9 @@ void gx_texture_new_frame(void) {
     for (int i = 0; i < CACHE_SIZE; i++) {
         Entry* e = &g_cache[i];
         if (!e->valid || (!full && !e->pal)) continue;
+#ifdef SR_RPI4
+        if (e->pal && texkeep_keep(i, e, g_frame - e->frame)) continue;
+#endif
         if (g_frame - e->frame > (e->pal ? EVICT_PAL_AFTER : EVICT_AFTER)) {
             gx_frame_retire(e->id);
             e->valid = 0;
@@ -673,5 +679,8 @@ int gx_texture_lookup(int map) {
     e->pal = tlut != NULL;
     e->frame = g_frame;
     e->pending = pending;
+#ifdef SR_RPI4
+    texkeep_made((int)(e - g_cache), g_frame);
+#endif
     return t->id;
 }

@@ -85,8 +85,12 @@ static _Atomic uint64_t g_t0;
 #ifdef SR_RPI4
 #include "platform/linux/rpi4_clock.h"  /* the generic timer's count instead (SR_NO_TICKS=1: as below) */
 static uint64_t host_ns(void) { return RPI4_CLOCK_FAST ? rpi4_clock_ns() : platform_now_ns(); }
+#define CLOCK_LOAD(p) RPI4_CLOCK_LOAD(p)  /* rt_ticks: relaxed loads (SR_NO_RELAXCLK=1: seq_cst) */
+#define CLOCK_ACQ(x) RPI4_CLOCK_ACQ(x)
 #else
 static uint64_t host_ns(void) { return platform_now_ns(); }
+#define CLOCK_LOAD(p) atomic_load(p)
+#define CLOCK_ACQ(x) x
 #endif
 /* rt_clock_hold: while the host pauses the game (iOS background, lock screen) the time base stands still
  * and carries on from the same value afterwards. A running clock made the pause look like a stalled disc
@@ -107,9 +111,9 @@ static _Atomic int g_clock_gap_armed;
 void rt_clock_gap_arm(void) { atomic_store(&g_clock_gap_armed, 1); }
 uint64_t rt_clock_take_skipped_ns(void) { return atomic_exchange(&g_clock_skipped_ns, 0); }
 uint64_t rt_ticks(void) {
-    if (atomic_load(&g_clock_held)) return atomic_load(&g_clock_held_ns) * 81 / 2000;
-    uint64_t t0 = atomic_load(&g_t0);
-    uint64_t now = host_ns(), last = atomic_load(&g_clock_last_ns);
+    if (CLOCK_LOAD(&g_clock_held)) return CLOCK_ACQ(atomic_load(&g_clock_held_ns)) * 81 / 2000;
+    uint64_t t0 = CLOCK_LOAD(&g_t0);
+    uint64_t now = host_ns(), last = CLOCK_LOAD(&g_clock_last_ns);
     if (last && now > last + CLOCK_GAP_NS && atomic_load(&g_clock_gap_armed)) {
         if (atomic_compare_exchange_strong(&g_clock_last_ns, &last, now)) {  /* one thread takes it out */
             uint64_t gap = now - last - 16666667ull;

@@ -1342,7 +1342,15 @@ static int pcache_writer(void* arg) {
     return 0;
 }
 
+#ifdef SR_RPI4
+#include "rpi4_pcsave.h"  /* the periodic save read and written on a helper thread (SR_NO_PCASYNC=1: as below) */
+#include "rpi4_syspin.h"  /* SDL_Init with the calling thread on cpu0 for a moment (render_start) */
+#endif
+
 static void pcache_save(int force) {
+#ifdef SR_RPI4
+    if (rpi4_pcsave(force)) return;
+#endif
     uint64_t now = platform_now_ns();
     if (!force && now - g_pcache_saved_ns < 10000000000ull) return;
     keys_save();
@@ -3173,6 +3181,11 @@ static void kms_frame_drop(void) {
 }
 #endif
 
+#ifdef SR_RPI4
+#include "rpi4_rightcol.h"  /* PIC_XSC: the picture's right edge on the last column the viewport covers */
+#else
+#define PIC_XSC(v) XSC(v)
+#endif
 /* the XFB copy: the EFB's picture onto the screen image, letterboxed to the chosen aspect */
 static void present_picture(const GxCmd* c) {
     if (!acquire()) return;
@@ -3189,12 +3202,12 @@ static void present_picture(const GxCmd* c) {
         aspect *= (float)(c->copy[12] & 0xFFFF) / (float)w;
         w = c->copy[12] & 0xFFFF;
     }
-    float uv[4] = {(float)XSC(x) / EFB_W, sy / EFB_H, (float)XSC(x + w) / EFB_W, (sy + sh) / EFB_H};
+    float uv[4] = {(float)XSC(x) / EFB_W, sy / EFB_H, (float)PIC_XSC(x + w) / EFB_W, (sy + sh) / EFB_H};
     float px[4];
     picture_rect(aspect, px);
 #ifdef SR_LINUX_VK
     if (g_settings.sharpness > 0 && g_swap_idx >= 0 && g_swap_idx < 8) g_da_ok[g_swap_idx] = 0;  /* FSR: its own full pass */
-    float ksw = (float)(XSC(x + w) - XSC(x));
+    float ksw = (float)(PIC_XSC(x + w) - XSC(x));
     if (g_vk_mode == VK_MODE_KMS && kms_scaled_ok(c, ksw, sh, px)) {
         /* the picture 1:1 at the top left (nearest at texel centres: an exact copy), the plane scales it to px */
         int idx = g_swap_idx;
@@ -3223,7 +3236,10 @@ static void present_picture(const GxCmd* c) {
     }
     if (g_vk_mode == VK_MODE_KMS) g_kms_scaled = 0;  /* a second picture this frame may not qualify */
 #endif
-    if (fsr_present(XSC(x), (uint32_t)sy, XSC(x + w) - XSC(x), (uint32_t)sh, px)) return;
+    if (fsr_present(XSC(x), (uint32_t)sy, PIC_XSC(x + w) - XSC(x), (uint32_t)sh, px)) return;
+#ifdef SR_RPI4
+    rpi4_pic_uv_edges(uv, (float)XSC(x), (float)PIC_XSC(x + w), sy, sy + sh, px);  /* the linear filter stays inside the picture */
+#endif
     to_layout(&g_efb, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 #ifdef SR_LINUX_VK
     VkRect2D area = da_present_area(c, px);  /* before the barrier: it reads the image's kept layout */
@@ -3897,6 +3913,9 @@ static void img_destroy(VkImg* t) {  /* an image outside the pool, or (pool gone
 
 /* everything device_setup made (and what frames made since), in reverse order; the instance and surface stay */
 static void device_teardown(void) {
+#ifdef SR_RPI4
+    rpi4_pcsave_wait();  /* the pipeline cache save helper is done with the cache */
+#endif
     vkDeviceWaitIdle(g_dev);  /* returns at once on a lost device */
 #ifdef SR_LINUX_VK
     /* frames may still point into the vertex regions: their memory stays mapped, unused from here on */
@@ -5031,7 +5050,14 @@ void render_start(void) {
     for (int i = 0; i < CPU_FRAMES; i++) g_free[i] = &g_frames[i];
     g_nfree = CPU_FRAMES;
 #ifndef __SWITCH2__
+#ifdef SR_RPI4
+    cpu_set_t syspin_old;  /* SDL's helper threads are born on cpu0 (rpi4_syspin.h; SR_NO_SYSPIN=1: all cores) */
+    int syspin = rpi4_syspin_begin(&syspin_old);
+#endif
     if (SDL_Init(SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) != 0) rt_fatal("SDL_Init: %s", SDL_GetError());
+#ifdef SR_RPI4
+    rpi4_syspin_end(syspin, &syspin_old);
+#endif
 #endif
     input_init();
 #if defined(SR_IOS) || defined(__SWITCH2__)

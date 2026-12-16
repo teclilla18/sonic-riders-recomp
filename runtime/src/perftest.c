@@ -26,6 +26,11 @@
 #define WIN_FROM 240u
 #define WIN_LEN 1800u
 #define NSCENES 2
+#ifdef SR_RPI4
+#define NSCENES_RUN (getenv("SR_PERFTEST_1P") ? 1 : NSCENES)  /* bench: SR_PERFTEST_1P=1 = demo_1p only, then the results */
+#else
+#define NSCENES_RUN NSCENES
+#endif
 
 #ifdef __SWITCH__
 #define OUT_DEFAULT "sdmc:/switch/sonicriders/perftest.json"
@@ -86,7 +91,7 @@ static void finish(void) {
         fprintf(f, "  \"settings\": {\"framerate\": \"%s\", \"resolution\": \"%s\"},\n  \"scenes\": {\n",
                 settings_framerate_name(g_settings.framerate), settings_resolution_name(g_settings.resolution));
     }
-    for (int i = 0; i < NSCENES; i++) {
+    for (int i = 0; i < NSCENES_RUN; i++) {
         Scene* s = &g_sc[i];
         double secs = (double)(s->t1 - s->t0) / 1e9;
         static float sorted[4096];
@@ -104,7 +109,7 @@ static void finish(void) {
         if (f)
             fprintf(f, "    \"%s\": {\"speed\": %.3f, \"steps_per_s\": %.3f, \"fps\": %.3f, \"game_ms_mean\": %.3f, \"game_ms_p50\": %.3f, "
                        "\"game_ms_p95\": %.3f, \"game_ms_max\": %.3f, \"steps_over_16ms\": %u, \"steps\": %u}%s\n",
-                    k_names[i], speed, steps_s, fps, mean, p50, p95, mx, slow, s->n, i + 1 < NSCENES ? "," : "");
+                    k_names[i], speed, steps_s, fps, mean, p50, p95, mx, slow, s->n, i + 1 < NSCENES_RUN ? "," : "");
     }
     if (f) {
         fprintf(f, "  }\n}\n");
@@ -146,7 +151,7 @@ void perftest_frame_begin(void) {
                 s->f1 = gx_frames_presented();
                 s->done = 1;
                 rt_log("[perftest] %s measured", k_names[idx]);
-                if (idx == NSCENES - 1) finish();
+                if (idx == NSCENES_RUN - 1) finish();
             }
         }
     }
