@@ -3634,3 +3634,17 @@ single start through the same sequence. Shadow also paused mid-boost and boosted
 Sonic had no skate pushes. Ordinary gear controls had no shared audio. The standalone harness
 covered a longer hold, four seats, ground/air transitions, scene changes and malformed inputs.
 [uncertain] Exact source automation and spatial routing. No live multiplayer or hardware tests.
+
+## 2026-12-15 night: steady audio buffer (PC + Android output)
+
+Idea from a study of another GameCube recomp (ideas only). The output used SDL's queue: no control of how full it
+was, the whole queue thrown away above 120 ms, and silence inserted by SDL whenever it ran dry.
+audio_sdl.c now feeds the device from its own ring buffer through an SDL callback: the playback speed follows the
+buffer level (at most +-0.5 %) around a 40 ms target (Android 60), a dry buffer fades out and waits for the target
+again (one gap instead of many), and a burst past target + 120 ms drops only the oldest part with a 2 ms fade-in.
+SR_AUDIO_OLD=1 replays the old behaviour in the same callback so both can be counted the same way.
+Test: Metal City AI race on PC, real sound device at master volume 0, ~130 s each [confirmed for this PC]:
+old 11-29 ms, 2 dropouts; new 40 ms 31-46 ms, 0 dropouts; 25 ms target 7 dropouts (kept 40).
+A game slowed with SR_TEST_GAME_LOAD_MS=14 made only ~45 % of its sound: old ~5,600 cut-offs, new ~3,900 faded
+gaps; both still sound broken there (missing sound cannot be invented). Average delay is ~20 ms longer than before.
+Android 64/32-bit: compile check only. [uncertain] by ear, other sound cards, Bluetooth headsets, Android devices.
