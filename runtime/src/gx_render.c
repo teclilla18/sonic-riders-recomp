@@ -1143,35 +1143,60 @@ static int mode_shown(unsigned row, unsigned selected, unsigned step) {
     unsigned arrive = (row > selected ? row : selected) + 4;
     return row == selected || !step || step < arrive;
 }
+/* sideways, in the same units as mode_offset (the title tab moves 24 left, as the game's own) */
+static void mode_offset_x(GxVertex* v, float left) {
+    unsigned pm=((unsigned)v->pos[3]*4)&0xffc;
+    float x0;
+    memcpy(&x0, g_gx.xf_mem + pm, sizeof x0);
+    if (fabsf(x0) > .001f)
+        for (int i=0;i<4;i++) v[i].pos[0]-=left/x0;
+}
+#define MODE_TAB_LEFT 24.f
+/* An Online page, as the game's own pages: the pressed plate stays as a title tab in the top row,
+ * moved left; five rows below it (scrolling). Tag (netplay.c press_tag): step 1-9 with A the rows
+ * collapse into the top row, 10-14 the pressed one slides left (step - 10 quarters); with B
+ * (ONLINE_CLOSING) 1-9 the rows fade out, then 14-10 the tab slides back; ONLINE_OPENING: a new
+ * page fades in (step 10 -> 0). */
 static void choice_rows(GxFrame* f, uint32_t v0, GxCmd base, unsigned tag) {
     unsigned step = tag >> 28;
     tag &= 0x0fffffffu;
     unsigned kind = tag & 7, selected = (tag >> 4) & 15;
     int capacity = (tag & ONLINE_LIMIT) != 0;
-    float fade = 1;
-    if (tag & ONLINE_OPENING) { fade = (10.f - (float)step) / 10.f; step = 0; }
+    int closing = (tag & ONLINE_CLOSING) != 0, opening = (tag & ONLINE_OPENING) != 0;
+    float fade = 1, cursor_fade = 1, tab_slide = 4;   /* quarters of MODE_TAB_LEFT */
+    int tab_shown = 1;
+    unsigned travel = 0;             /* the A collapse step (0: rows where they sit) */
+    if (opening) fade = cursor_fade = (10.f - (float)step) / 10.f;
+    else if (closing) {
+        /* measured: the rows are gone 4 frames after they start to fade; the cursor bar a frame later */
+        if (step < 10) {
+            fade = fminf(1.f, fmaxf(0.f, (8.5f - (float)step) / 4.f));
+            cursor_fade = fminf(1.f, fmaxf(0.f, (9.f - (float)step) / 3.f));
+        } else { fade = cursor_fade = 0; tab_slide = (float)(step - 10); }
+    } else if (step) {
+        travel = step < 10 ? step : 10;
+        tab_shown = 0;               /* the pressed row becomes the new tab */
+    }
     unsigned rows = capacity ? 7 : tag & ONLINE_RULES ? ONLINE_RULE_COUNT + 2 : ONLINE_CHOICES;
     OnlineRows view;
     int dynamic = (tag & ONLINE_LIVE) != 0;
-    /* Keep six full-size plates at the game's original pitch. Scroll only
-     * when the highlight would leave the window, including on wrap. */
-    unsigned first = (tag >> 8) & 3;
+    unsigned first = (tag >> 8) & 7;
     if (dynamic) {
-        online_read_rows(tag >> 16, &view);
+        online_read_rows((tag >> 16) & 7, &view);
         rows = view.count;
         selected = view.selected;
-        if (!rows || rows > 6 || selected >= rows) return;
+        if (!rows || rows > 5 || selected >= rows) return;
     } else {
-        if (first > rows - 6 || selected < first || selected >= first + 6) return;
+        if (first > rows - 5 || selected < first || selected >= first + 5) return;
         selected -= first;
-        rows = 6;
+        rows = 5;
     }
     float spacing = 38.f;
     GxVertex* v = f->verts + v0;
     if (kind == 4) {
-        if (step) f->cmds[f->ncmds-1].b = 0;
-        else mode_offset(v, spacing * selected);
-        if (fade < 1) for (int i = 0; i < 4; ++i) v[i].col[0][3] *= fade;
+        if (travel || cursor_fade <= 0) f->cmds[f->ncmds-1].b = 0;
+        else mode_offset(v, spacing * (selected + 1));
+        if (cursor_fade < 1) for (int i = 0; i < 4; ++i) v[i].col[0][3] *= cursor_fade;
         return;
     }
     if (kind == 3) { f->cmds[f->ncmds-1].b = 0; return; }
@@ -1179,64 +1204,68 @@ static void choice_rows(GxFrame* f, uint32_t v0, GxCmd base, unsigned tag) {
     int label = fabsf(v[0].tex[0][1]-v[2].tex[0][1]) < .5f;
     GxVertex original[4];
     memcpy(original, v, sizeof original);
-    if (f->nverts + 4*(rows-1) > f->cap_verts) gx_decode_sync();
-    f->verts = grow(f->verts, &f->cap_verts, f->nverts+4*(rows-1), sizeof *f->verts);
-    f->idx = grow(f->idx, &f->cap_idx, f->nidx+6*(rows-1), sizeof *f->idx);
-    if (step) {  /* the moving rows: plates now, then plate and label per row (mode_emit) */
-        if (!label) g_mode_nlater = 0;
-        f->cmds[f->ncmds-1].b = 0;
+    /* every plate and label is re-issued in order: plates now, labels with the label draw */
+    if (!label) g_mode_nlater = 0;
+    f->cmds[f->ncmds-1].b = 0;
+    int tab_word = -1;
+    if (label && tab_shown) {
+        unsigned title = tag & ONLINE_RULES ? 6 : (tag >> ONLINE_SEATS_SHIFT) & 15;
+        tab_word = title == 0 ? mode_online_label(base.tex[0]) :
+                   title == 15 ? choice_word(ONLINE_RULE_COUNT + 1, ONLINE_RULES, base.tex[0], NULL) :
+                   choice_word(title - 1, 0, base.tex[0], NULL);
+        if (tab_word < 0) tab_shown = 0;
     }
-    for (unsigned draw = 0; draw < rows; ++draw) {
-        unsigned row = draw;
+    /* item 0: the tab; items 1..rows: the rows (window index + 1 = its row on screen) */
+    for (unsigned item = 0; item <= rows; ++item) {
+        int is_tab = item == 0;
+        unsigned row = item - 1;
+        if (is_tab ? !tab_shown : (fade <= 0 || (travel && !mode_shown(item, selected + 1, travel)))) continue;
         GxCmd cmd = base;
-        if (step && !mode_shown(row, selected, step)) continue;
-        v = f->verts + (draw && !step ? f->nverts : v0);
-        GxVertex moved[4];
-        if (step) v = moved;
-        memcpy(v, original, sizeof original);
-        mode_offset(v, mode_travel(row, step, spacing));
+        GxVertex w[4];
+        memcpy(w, original, sizeof original);
+        if (is_tab) mode_offset_x(w, MODE_TAB_LEFT * tab_slide / 4.f);
+        else {
+            mode_offset(w, travel ? mode_travel(item, travel, spacing) : spacing * item);
+            if (travel >= 10 && row == selected) mode_offset_x(w, MODE_TAB_LEFT * (float)(step - 10) / 4.f);
+        }
         if (label) {
-            int word = choice_word(first + row, tag, base.tex[0], dynamic ? view.text[row] : NULL);
+            int word = is_tab ? tab_word :
+                       choice_word(first + row, tag, base.tex[0], dynamic ? view.text[row] : NULL);
             if (word < 0) return;
             cmd.tex[0] = word;
         }
+        int lit = is_tab || row == selected;
         for (int i = 0; i < 4; ++i) {
             for (int j = 0; j < 3; ++j)
-                v[i].col[0][j] = row == selected ? .996f : label ? .584f : .192f;
-            if (dynamic && !label && view.seat[row]) {
+                w[i].col[0][j] = lit ? .996f : label ? .584f : .192f;
+            if (!is_tab && dynamic && !label && view.seat[row]) {
                 static const uint8_t first_four[4][3] = {
                     {44,117,255}, {255,61,47}, {250,223,42}, {44,189,87}
                 };
                 int seat = view.seat[row] - 1;
                 const uint8_t* rgb = seat < 4 ? first_four[seat] : entry_colors[seat-4];
                 for (int j = 0; j < 3; ++j)
-                    v[i].col[0][j] = (row == selected ? 1.f : .65f) * rgb[j] / 255.f;
+                    w[i].col[0][j] = (row == selected ? 1.f : .65f) * rgb[j] / 255.f;
             }
             if (label) {
-                v[i].tex[0][0] = original[i].tex[0][0] > .1f ? 1 : 0;
-                v[i].tex[0][1] = original[i].tex[0][1] > .02f ? 1 : 0;
+                w[i].tex[0][0] = original[i].tex[0][0] > .1f ? 1 : 0;
+                w[i].tex[0][1] = original[i].tex[0][1] > .02f ? 1 : 0;
             }
-            v[i].col[0][3] *= fade;
+            if (!is_tab) w[i].col[0][3] *= fade;
         }
-        if (step) {
-            cmd.a = base.a;
-            mode_defer(f, v0, cmd, v);
-            continue;
-        }
-        if (!draw) { f->cmds[f->ncmds-1] = cmd; continue; }
-        for (int i = 0; i < 6; ++i) f->idx[f->nidx+i] = f->nverts + (f->idx[base.a+i]-v0);
-        cmd.a = f->nidx;
-        f->nidx += 6;
-        f->nverts += 4;
-        *push_cmd(GXC_DRAW) = cmd;
+        cmd.a = base.a;
+        mode_defer(f, v0, cmd, w);
     }
-    if (step && label) {  /* row by row from the top, plate then label; the pressed one last */
+    if (label) {  /* tab, then row by row from the top, plate then label; the pressed row last */
         unsigned plates = g_mode_nlater / 2, order[16], n = 0, sel = plates;
         unsigned shown[8], ns = 0;
-        for (unsigned row = 0; row < rows && ns < 8; ++row)
-            if (mode_shown(row, selected, step)) shown[ns++] = row;
+        for (unsigned item = 0; item <= rows && ns < 8; ++item) {
+            int is_tab = item == 0;
+            if (is_tab ? tab_shown : !(fade <= 0 || (travel && !mode_shown(item, selected + 1, travel))))
+                shown[ns++] = item;
+        }
         for (unsigned k = 0; k < ns && k < plates; ++k) {
-            if (shown[k] == selected) { sel = k; continue; }
+            if (shown[k] == selected + 1) { sel = k; continue; }
             order[n++] = k; order[n++] = plates + k;
         }
         if (sel < plates) { order[n++] = sel; order[n++] = plates + sel; }
@@ -1269,6 +1298,7 @@ static void mode_row(GxFrame* f, uint32_t v0, GxCmd base, unsigned tag) {
     GxVertex* copy=f->verts+f->nverts;
     memcpy(copy,v,4*sizeof *v);
     mode_offset(copy, mode_travel(1, step, spacing));
+    if (step > 10) mode_offset_x(copy, MODE_TAB_LEFT * (float)(step - 10) / 4.f);  /* into the title tab */
     for (int i=0;i<4;i++) {
         if (tag==2) {
             for (int j=0;j<3;j++) {

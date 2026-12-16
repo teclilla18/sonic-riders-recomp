@@ -20,7 +20,8 @@ enum {
     ONLINE_PAGE = 0x1000, ONLINE_LIMIT = 0x2000, ONLINE_RULES = 0x4000,
     ONLINE_RULE_SHIFT = 16, ONLINE_SEATS_SHIFT = 24, ONLINE_RULE_COUNT = 7
 };
-enum { ONLINE_LIVE = 0x8000, ONLINE_OPENING = 0x0800 };  /* OPENING: a new page fades in (step 10 -> 0) */
+enum { ONLINE_LIVE = 0x8000, ONLINE_OPENING = 0x0800,  /* OPENING: a new page fades in (step 10 -> 0) */
+       ONLINE_CLOSING = 0x00800000 };                  /* CLOSING: B, the page fades out (gx_render.c choice_rows) */
 typedef struct {
     unsigned selected, count;
     int seat[6];

@@ -99,10 +99,17 @@ sequence 0x1D: the pressed plate is drawn last (on top), and every other row is
 hidden once it and the pressed row have reached the top, as the game does; plates
 and labels are re-issued row by row with their own draw state (gx_render.c
 mode_defer/mode_emit). A new Online page fades in where its rows sit, as the game's
-own pages do. PC frame-by-frame comparison with Normal Race and Story Mode presses
-(2026-12-16). Still different: the game keeps the pressed plate as a small title
-tab over a framed page and fades the page out on B; our Online pages have no tab
-(layout choice pending). Voting still uses the old panel.
+own pages do. Online pages, as the game's (user choice 2026-12-16, tab + five
+rows): the pressed plate stays as a title tab in the top row, moved 24 units left
+(169 -> 142 px in a 960-wide capture, frames 16-19 after A, the same as Normal
+Race); five rows below it scroll. B fades the rows out (cursor bar a frame later),
+the tab stays, and slides back right (frames 26-29) only when Mode Select comes
+back. Tag bits: ONLINE_OPENING 0x800, ONLINE_CLOSING 0x800000, title 24-27 (0
+Online, 1 + service, 15 Player Name; Race Settings on its own page), first row
+8-10. PC frame-by-frame comparisons with the game's Normal Race and Story Mode
+presses (2026-12-16). Not like the game: the frame around the page's rows (our rows
+keep the Mode Select plates) and the header stays Mode Select. Voting still uses
+the old panel.
 
 The offline menu uses the original row draw and input callbacks. Online shares the
 Normal Race action index until confirmed, so later entries keep their IDs. The label

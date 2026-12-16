@@ -1665,14 +1665,22 @@ int netplay_seat(void) {
  * cursor, save, or action-table indices change in an online run or replay. */
 void menu_online_help(int selected);
 static int mode_online_selected;
-static unsigned press_frame, press_button;
+static unsigned press_frame, press_button, press_to_main;
 static uint32_t press_work;
 static unsigned press_tag(void) {
-    /* The outgoing Mode Select plates collapse first. Hold the selected
-     * plate until the new page opens, as on Normal Race. */
-    unsigned step = press_frame < 10 ? press_frame : press_frame <= 33 ? 10 : 43 - press_frame;
-    /* after the switch the new rows fade in where they sit, as the game's own pages do */
-    return step << 28 | (press_frame > 33 ? ONLINE_OPENING : 0);
+    /* Timing measured on the game's Normal Race press (PC captures, 2026-12-16): with A the rows
+     * collapse (frames 1-9), the pressed plate slides left into the title tab (16-19) and the new
+     * page fades in where its rows sit (34-43). With B the page's rows fade out (5-9), the tab stays,
+     * and slides back right (26-29) when Mode Select comes back. */
+    unsigned p = press_frame;
+    if (!p) return 0;
+    if (p > 33) return (43 - p) << 28 | ONLINE_OPENING;
+    if (press_button & 2) {
+        unsigned step = p <= 11 ? (p < 3 ? 1 : p - 2) : !press_to_main || p < 26 ? 14 : p <= 28 ? 14 - (p - 25) : 10;
+        return step << 28 | ONLINE_CLOSING;
+    }
+    unsigned step = p < 10 ? p : p < 16 ? 10 : p <= 18 ? 11 + (p - 16) : 14;
+    return step << 28;
 }
 static int online_choices, online_choice, online_capacity;
 static int online_options, online_option;
@@ -1694,11 +1702,19 @@ static void online_hint(void) {
     }
     menu_online_help(online_capacity ? 10 : online_choices ? 2 + online_choice : 1);
 }
+/* the title tab's word (gx_render.c choice_rows): 0 Online, 1 + a service, 15 Player Name */
+static unsigned online_title(void);
 static void mode_select_online(int selected) {
     if (mode_online_selected != selected) menu_online_help(selected);
     mode_online_selected = selected;
 }
 #include "native_lobby.inc"
+static unsigned online_title(void) {
+    if (live.active) return online_options ? 15 : (unsigned)online_choice + 1;
+    if (online_capacity && online_options) return ONLINE_OPTIONS + 1;  /* the limit, from Race Settings */
+    if (online_capacity) return (unsigned)online_choice + 1;              /* the limit, from a host service */
+    return 0;                                                            /* the Online page */
+}
 static int mode_online_enabled(uint32_t work) {
 #if defined(__SWITCH2__) || defined(SR_IOS)
     return 0;
@@ -1807,6 +1823,7 @@ uint32_t mode_online_accept(Cpu* c, uint32_t work, uint32_t buttons) {
         return mode_online_action(work, buttons);
     press_work = work;
     press_button = buttons;
+    press_to_main = online_choices && !online_options && !online_capacity;
     press_frame = 1;
     return 0;
 }
@@ -1829,7 +1846,7 @@ void mode_online_draw(uint32_t work, unsigned part) {
     } else if (mode_online_enabled(work)) {
         unsigned kind=part & 7;
         if (live.active) {
-            gx_mode_row(press_tag() | live_publish() | kind);
+            gx_mode_row(press_tag() | live_publish() | online_title() << ONLINE_SEATS_SHIFT | kind);
             tagged = 1;
             return;
         }
@@ -1841,7 +1858,8 @@ void mode_online_draw(uint32_t work, unsigned part) {
             if (menu != last_page) first = 0;
             last_page = menu;
             if (selected < first) first = selected;
-            if (selected >= first + 6) first = selected - 5;
+            if (selected >= first + 5) first = selected - 4;  /* five rows under the title tab */
+            if (!(page & ONLINE_RULES)) page |= online_title() << ONLINE_SEATS_SHIFT;
             gx_mode_row(press_tag() | ONLINE_PAGE | page | (first << 8) | (selected << 4) | kind);
             tagged = 1;
             return;

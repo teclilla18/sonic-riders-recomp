@@ -29,9 +29,9 @@ void online_read_rows(unsigned id, OnlineRows* out) {
 static unsigned live_publish(void) {
     OnlineRows view = {0};
     if (live.cursor < live.first) live.first = live.cursor;
-    if (live.cursor >= live.first + 6) live.first = live.cursor - 5;
+    if (live.cursor >= live.first + 5) live.first = live.cursor - 4;  /* five rows under the tab */
     view.selected = live.cursor - live.first;
-    while (view.count < 6 && live.first + view.count < live.count) {
+    while (view.count < 5 && live.first + view.count < live.count) {
         int i = view.count++;
         LiveRow* row = &live.rows[live.first + i];
         memcpy(view.text[i], row->label, sizeof row->label);
