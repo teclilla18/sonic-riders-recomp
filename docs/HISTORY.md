@@ -3752,3 +3752,14 @@ on a 26,000-frame seat-two replay and six memory snapshots.
 returned to Online and Normal Race in the original process. The new rows
 reuse live game textures. [uncertain] The service handoff, portable lobby
 and device paths still need work. No protocol change.
+
+## 2026-12-15 — Online menu lettering and Race Settings
+
+The first service page used the smaller help font and compressed its plates.
+The English menu now scrolls at original spacing and builds its labels from
+the resident Mode Select artwork. Race Settings changes the session limit
+and seven rules inside the running game. Windows checks covered wrap,
+selection, changing the limit and rules, and returning to the same row.
+Direct 2–8 player tests passed 5,400 frames each. The 5P and 7P tests showed
+input duration differences under load despite identical recordings.
+Other services still use the startup lobby. No protocol change.

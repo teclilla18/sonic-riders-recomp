@@ -456,10 +456,17 @@ static int menu_help_text(uint32_t dest, uint32_t large, uint32_t small, int sel
         "Host a race anyone can enter.",
         "Host a race with a private code.",
         "Enter a private room code.",
-        "Change your name and race rules.",
+        "Change room size and race rules.",
         "Race on the same network.",
         "Connect with a friend.",
-        "Select the number of players."
+        "Select the number of players.",
+        "Fill empty places with racers.",
+        "Allow items that give 100 rings.",
+        "Allow more rings and levels.",
+        "Gain rings from air rewards.",
+        "Use the classic super rules.",
+        "Fly when using super form.",
+        "Turn the stick automatically."
     };
     if (selected < 1 || selected > (int)(sizeof hints / sizeof hints[0])) return 0;
     const char* help = hints[selected-1];
@@ -551,50 +558,6 @@ static int label_render(uint8_t* px, const char* name) {
         x += w + 1;
     }
     return x + 2;
-}
-
-/* Build a Mode Select word from the resident subfont, in a 196x24
- * transparent cell. Keep it separate from the Player Entry name tiles. */
-int menu_online_word(uint8_t* pixels, const char* word) {
-    uint32_t tl = ld32(0x801AFC64u);
-    if (tl < 0x80000000u || tl > 0x81FFFFF8u) return 0;
-    uint32_t e = ld32(tl + 4);
-    if (e < 0x80000000u || e > 0x81FFFFD8u) return 0;
-    uint32_t img = ld32(e + 0x18), addr = (ld32(e + 0x1C) & 0xffffffu) << 5;
-    if (ld32(e+0x24) != 8 || (img & 0xfffff) != (1023 | (31 << 10)) || addr > 0x1ffc000) return 0;
-    const uint8_t* src = mem_phys(addr);
-    uint8_t mask[24][196] = {{0}};
-    int left = 3;
-    for (const char* p = word; *p; ++p) {
-        if (*p == ' ') { left += 6; continue; }
-        /* Q and J have no capital in this font. Use the round O and
-         * the lower-case j without its dot as the starting shapes. */
-        int cell = font_cell(*p == 'Q' ? 'O' : *p == 'J' ? 'j' : *p);
-        if (cell < 0) return 0;
-        int width = font_width(cell);
-        if (width > 14) width = 14;
-        int sx = (cell % 73) * 14, sy = (cell / 73) * 16;
-        for (int y = 0; y < 16; ++y) for (int x = 0; x < width; ++x) {
-            int u = sx + x, v = sy + y;
-            uint8_t byte = src[((v/8)*128 + u/8)*32 + (v%8)*4 + (u%8)/2];
-            unsigned a = ((u & 1) ? byte & 15 : byte >> 4) * 17;
-            if (*p == 'Q' && y >= 9 && y <= 13 && abs(x - (y - 3)) <= 1) a = 255;
-            if (*p == 'J' && y < 4) a = x == width-2 || x == width-3 ? 255 : 0;
-            int dest = left + x + (15-y)/6;
-            for (int k = 0; k < 2 && dest+k < 194; ++k)
-                if (a > mask[y+4][dest+k]) mask[y+4][dest+k] = (uint8_t)a;
-        }
-        left += width + 2;
-    }
-    for (int y = 1; y < 23; ++y) for (int x = 1; x < 195; ++x) {
-        unsigned a = mask[y][x], edge = a;
-        for (int j = y-1; j <= y+1; ++j) for (int i = x-1; i <= x+1; ++i)
-            if (mask[j][i] > edge) edge = mask[j][i];
-        uint8_t* out = pixels + 4*(196*y+x);
-        out[0] = out[1] = out[2] = edge ? (uint8_t)(255*a/edge) : 0;
-        out[3] = (uint8_t)edge;
-    }
-    return 1;
 }
 
 /* Extend the loaded Player Entry data once per load: texture entries, sprite records, the font string. */

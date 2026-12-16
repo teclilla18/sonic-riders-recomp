@@ -15,6 +15,11 @@ enum OnlineChoice {
     ONLINE_QUICK, ONLINE_BROWSE, ONLINE_CREATE, ONLINE_PRIVATE,
     ONLINE_CODE, ONLINE_OPTIONS, ONLINE_LOCAL, ONLINE_DIRECT, ONLINE_CHOICES
 };
+/* GX Mode Select tag. Snapshot the options at draw time for the FIFO consumer. */
+enum {
+    ONLINE_PAGE = 0x1000, ONLINE_LIMIT = 0x2000, ONLINE_RULES = 0x4000,
+    ONLINE_RULE_SHIFT = 16, ONLINE_SEATS_SHIFT = 24, ONLINE_RULE_COUNT = 7
+};
 int online_launch_choice(int choice, int seats);
 int online_take_choice(void);
 int platform_restart_online(void);

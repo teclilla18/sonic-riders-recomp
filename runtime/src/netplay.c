@@ -1602,7 +1602,23 @@ int netplay_seat(void) {
 void menu_online_help(int selected);
 static int mode_online_selected;
 static int online_choices, online_choice, online_capacity;
+static int online_options, online_option;
+static int* const online_rule_values[ONLINE_RULE_COUNT] = {
+    &g_settings.online_cpus, &g_settings.online_ring_capsules, &g_settings.ring_cap_999,
+    &g_settings.ring_replenish, &g_settings.super_classic, &g_settings.super_flight,
+    &g_settings.auto_spin
+};
+static unsigned online_rule_tag(void) {
+    unsigned tag = ONLINE_RULES | ((unsigned)lan_room_limit() << ONLINE_SEATS_SHIFT);
+    for (unsigned i = 0; i < ONLINE_RULE_COUNT; ++i)
+        if (*online_rule_values[i]) tag |= 1u << (ONLINE_RULE_SHIFT + i);
+    return tag;
+}
 static void online_hint(void) {
+    if (online_options && !online_capacity) {
+        menu_online_help(10 + online_option);
+        return;
+    }
     menu_online_help(online_capacity ? 10 : online_choices ? 2 + online_choice : 1);
 }
 static void mode_select_online(int selected) {
@@ -1624,6 +1640,8 @@ void mode_online_move(uint32_t work, int down) {
         st8(work + 0x0D, 0);
         if (online_capacity)
             online_capacity = 2 + (online_capacity - 2 + (down ? 1 : 6)) % 7;
+        else if (online_options)
+            online_option = (online_option + (down ? 1 : ONLINE_RULE_COUNT)) % (ONLINE_RULE_COUNT + 1);
         else
             online_choice = (online_choice + (down ? 1 : ONLINE_CHOICES - 1)) % ONLINE_CHOICES;
         online_hint();
@@ -1643,6 +1661,7 @@ uint32_t mode_online_accept(uint32_t work, uint32_t buttons) {
     if (!mode_online_selected || !mode_online_enabled(work)) return buttons;
     if (online_choices && (buttons & 2)) {
         if (online_capacity) online_capacity = 0;
+        else if (online_options) online_options = 0;
         else online_choices = 0;
         online_hint();
         rt_log("[online] back to %s", online_choices ? "Online" : "Mode Select");
@@ -1654,6 +1673,22 @@ uint32_t mode_online_accept(uint32_t work, uint32_t buttons) {
             online_choice = ONLINE_QUICK;
             online_hint();
             rt_log("[online] opened native Online menu");
+        } else if (online_choice == ONLINE_OPTIONS) {
+            if (!online_options) {
+                online_options = 1;
+                online_option = 0;
+            } else if (online_capacity) {
+                lan_set_room_limit(online_capacity);
+                online_capacity = 0;
+            } else if (!online_option) {
+                online_capacity = lan_room_limit();
+            } else if (online_option <= 3 || g_settings.ring_cap_999) {
+                int* value = online_rule_values[online_option - 1];
+                *value = !*value;
+                settings_apply();
+            }
+            online_hint();
+            rt_log("[online] native settings row %d limit %d", online_option, lan_room_limit());
         } else if (!online_capacity && (online_choice == ONLINE_CREATE || online_choice == ONLINE_PRIVATE)) {
             online_capacity = lan_room_limit();
             online_hint();
@@ -1677,8 +1712,15 @@ void mode_online_draw(uint32_t work, unsigned part) {
     } else if (mode_online_enabled(work)) {
         unsigned kind=part & 7;
         if (online_choices) {
-            unsigned selected = online_capacity ? online_capacity - 2 : online_choice;
-            gx_mode_row(0x1000u | (online_capacity ? 0x2000u : 0) | (selected << 4) | kind);
+            unsigned selected = online_capacity ? online_capacity - 2 : online_options ? online_option : online_choice;
+            unsigned page = online_capacity ? ONLINE_LIMIT : online_options ? online_rule_tag() : 0;
+            static unsigned first, last_page;
+            unsigned menu = page & (ONLINE_LIMIT | ONLINE_RULES);
+            if (menu != last_page) first = 0;
+            last_page = menu;
+            if (selected < first) first = selected;
+            if (selected >= first + 6) first = selected - 5;
+            gx_mode_row(ONLINE_PAGE | page | (first << 8) | (selected << 4) | kind);
             tagged = 1;
             return;
         }

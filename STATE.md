@@ -6,7 +6,7 @@ The normal network still depends on the host. Verify pacing on separate machines
 and check the shared timer at the fourth finish before changing compatibility.
 
 Mode Select opens the native Online page in place. Windows tested the highlighted
-Online row, the choices, room size and Back to the same selection. The service
+Online row, six scrolling plates, Race Settings, room size and Back to the same selection. The service
 handoff still restarts into the portable lobby and needs a full route test. Keep
 the same window throughout as the next priority. Android and Switch have the
 previous build. Native Track Select voting is still open. See [Online roadmap](docs/notes/online-roadmap.md).

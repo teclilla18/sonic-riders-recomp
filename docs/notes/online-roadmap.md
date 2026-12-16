@@ -68,14 +68,28 @@ Investigate brief presses while clients reschedule proposals during catch-up.
 **Online** now sits below **Normal Race** on Mode Select (0x0F). The user moved this
 ahead of the remaining slow-host work. Host resilience still blocks a merge.
 
-The first in-game page now reuses the Mode Select task and its native plates,
-highlight, background and font. Up and Down select services or a hosting limit
-of 2 to 8. Back restores the chosen service, then the original Online row.
-PC tested this path without leaving the process. Choosing a service still
-hands a short-lived choice to the original startup lobby via online-choice.once.
-This intermediate handoff needs testing and replacement. Keep the window,
-live lobby state and input focus through matchmaking and cancellation. Preserve
-the clean synchronized start and separate online save when a race begins.
+Mode Select displays six plates at the original 38-unit spacing and scrolls
+through eight services. The English labels use runs of letters from the
+live Mode Select texture at their original resolution. The sheet lacks a
+complete Q and lowercase w. Q uses the rounded D and the leg of R, and w
+uses two overlapping v shapes. Player limits are written out in English.
+Keep the normal and highlighted tints, the original help bar and the
+proportional Player Entry artwork when adding pages.
+
+Race Settings runs inside Mode Select. Choose a limit of two to eight
+players for this session, or change the CPU, ring items, Riders Rebuilt,
+ring gain, Limit Break, flight and Auto Spin settings. Dashes indicate
+rules that require Riders Rebuilt. Back from capacity cancels an edit.
+Back from settings returns to the Race Settings row. The settings are
+shared with the existing port options. Name editing still lives in the
+portable lobby.
+
+Other services still use online-choice.once and restart the application.
+Keep the window, live lobby state and input focus through matchmaking and
+cancellation. Do not call boot_after_render twice. It starts scheduler,
+disc, audio, memory card and video workers. A synchronized race needs
+its own clean clock, controllers and memory card before the first
+shared frame. The direct room test bypasses Mode Select.
 
 The offline menu uses the original row draw and input callbacks. Online shares the
 Normal Race action index until confirmed, so later entries keep their IDs. The label

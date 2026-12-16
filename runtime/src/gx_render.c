@@ -955,20 +955,116 @@ static void mode_offset(GxVertex* v, float down) {
 }
 /* Reuse the first Mode Select plate and its draw state. Later rows remain
  * owned by the original menu and are hidden only while this page is open. */
-static int choice_word(unsigned row, int capacity) {
-    static const char* const words[ONLINE_CHOICES] = {
-        "Quick Race", "Open Rooms", "Create Open Room", "Create Private Room",
-        "Join by Code", "Race Settings", "Local Network", "Direct Connection"
+/* The labels are baked into the English Mode Select sheet. Keep intact words
+ * where available, and join smaller runs at their native pixel boundaries.
+ * Each run includes the black outline and the source alpha. */
+static int mode_word_pixels(uint8_t* out, const uint8_t* atlas, const char* word) {
+    static const struct { const char* text; int x, y, width; } runs[] = {
+        {"Race",87,0,59}, {"Room",72,408,65}, {"Setting",259,72,75},
+        {"ing",302,72,32},
+        {"A",1,408,18}, {"B",2,312,15}, {"C",198,384,15}, {"D",313,24,17},
+        {"E",260,264,13}, {"F",2,144,16}, {"G",73,192,17}, {"H",2,336,17},
+        {"I",313,0,6}, {"J",1,264,16}, {"L",198,120,15}, {"N",2,0,16},
+        {"O",312,24,18}, {"P",148,192,16}, {"Q",312,24,18}, {"R",2,288,16},
+        {"S",1,24,17}, {"T",1,72,16},
+        {"a",62,0,13}, {"b",31,360,14}, {"c",117,0,13}, {"d",104,24,14},
+        {"e",130,0,16}, {"f",236,384,7}, {"g",29,72,16}, {"h",18,120,13},
+        {"i",21,48,6}, {"k",126,168,15}, {"l",75,0,7}, {"m",43,0,18},
+        {"n",73,48,14}, {"o",18,0,15}, {"p",45,120,16}, {"r",33,0,11},
+        {"s",27,48,13}, {"t",17,24,11}, {"u",18,96,14}, {"v",41,96,14},
+        {"x",179,192,15}, {"y",51,24,14}, {"-",254,264,6}
     };
-    static int cache[ONLINE_CHOICES + 7];
-    int* handle = cache + row + (capacity ? ONLINE_CHOICES : 0);
+    int left = 2;
+    while (*word) {
+        if (*word == ' ') { left += 6; ++word; continue; }
+        /* The sheet has a capital W only. Two overlapping v's form w. */
+        int w = *word == 'w';
+        size_t i = 0;
+        for (; i < sizeof runs / sizeof runs[0]; ++i) {
+            const char* key = runs[i].text;
+            if (w ? !strcmp(key, "v") : !strncmp(word, key, strlen(key))) break;
+        }
+        if (i == sizeof runs / sizeof runs[0]) return 0;
+        int width = runs[i].width;
+        for (int pass = 0; pass <= w; ++pass) {
+            if (left + width > 196) return 0;
+            for (int y = 0; y < 24; ++y) for (int x = 0; x < width; ++x) {
+                int sx = runs[i].x + x, sy = runs[i].y + y;
+                /* Match the original Online O. Q also borrows the leg of R. */
+                if (*word == 'O' || *word == 'Q') {
+                    if (x < 9) sx = runs[i].x + 17 - x;
+                    if (*word == 'Q' && x >= 10 && y >= 13) {
+                        sx = 87 + x;
+                        sy = y - 2;
+                    }
+                }
+                uint8_t* dst = out + 4*(196*y + left + x);
+                const uint8_t* src = atlas + 4*(512*sy + sx);
+                /* Discard slivers of the neighbouring letter on kerned pairs. */
+                if (y < 5 && (w || strchr("acgmnoprsvxy", *word))) continue;
+                if (*word == 'p' && x > 12 && y < 10) continue;
+                if (src[3] > dst[3] || (src[3] == dst[3] && src[0] > dst[0]))
+                    memcpy(dst, src, 4);
+            }
+            /* The rightmost stems in the sheet share their outline with
+             * the next letter. Close that edge when followed by a gap. */
+            if (strchr("frt", *word) && (!word[1] || word[1] == ' ') && left + width < 196)
+                for (int y = 0; y < 24; ++y) {
+                    uint8_t* edge = out + 4*(196*y + left + width);
+                    edge[3] = edge[-1];
+                }
+            left += width - (w && !pass ? 5 : 1);
+        }
+        word += strlen(runs[i].text);
+    }
+    return 1;
+}
+
+static int choice_word(unsigned row, unsigned tag, int sheet) {
+    static const char* const words[ONLINE_CHOICES] = {
+        "Quick Race", "Open Rooms", "Host Public", "Host Private",
+        "Join by Code", "Race Settings", "Local Network", "Direct Link"
+    };
+    static const char* const rules[ONLINE_RULE_COUNT] = {
+        "Bot Racers", "Ring Items", "Rebuilt", "Ring Gain",
+        "Limit Break", "Super Flight", "Auto Spin"
+    };
+    static const char* const limits[] = {
+        "Two Players", "Three Players", "Four Players", "Five Players",
+        "Six Players", "Seven Players", "Eight Players"
+    };
+    /* Fixed slots for services, limits, then Off / On / locked for each rule. */
+    static int cache[ONLINE_CHOICES + 7 + 3*ONLINE_RULE_COUNT];
+    unsigned slot = row;
+    char label[32];
+    const char* word = words[row];
+    if ((tag & ONLINE_LIMIT) || ((tag & ONLINE_RULES) && !row)) {
+        unsigned seats = tag & ONLINE_LIMIT ? row + 2 : tag >> ONLINE_SEATS_SHIFT;
+        if (seats < 2 || seats > 8) return -1;
+        slot = ONLINE_CHOICES + seats - 2;
+        word = limits[seats - 2];
+    } else if (tag & ONLINE_RULES) {
+        unsigned bits = tag >> ONLINE_RULE_SHIFT;
+        unsigned state = row > 3 && !(bits & 4) ? 2 : (bits >> (row - 1)) & 1;
+        slot = ONLINE_CHOICES + 7 + 3*(row - 1) + state;
+        snprintf(label, sizeof label, "%s  %s", rules[row-1], state == 2 ? "-" : state ? "On" : "Off");
+        word = label;
+    }
+    int* handle = cache + slot;
     if (*handle) return *handle - 1;
     uint8_t* rgba = calloc(196*24, 4);
     if (!rgba) return -1;
-    char size[24];
-    snprintf(size, sizeof size, "%u Players", row+2);
-    int menu_online_word(uint8_t*, const char*);
-    if (!menu_online_word(rgba, capacity ? size : words[row])) { free(rgba); return -1; }
+    GxTexture* t = gx_texture_get(sheet);
+    uint8_t* gx_mode_original_sheet(void);
+    uint8_t* original = NULL;
+    if (!t || !t->rgba || t->bc7_levels || t->is_replacement ||
+        t->width != 512 || t->height != 512) {
+        original = gx_mode_original_sheet();
+        if (!original) { free(rgba); return -1; }
+    }
+    int ok = mode_word_pixels(rgba, original ? original : t->rgba, word);
+    free(original);
+    if (!ok) { free(rgba); return -1; }
     int id = gx_texture_from_rgba(196, 24, rgba);
     *handle = id + 1;
     return id;
@@ -976,9 +1072,15 @@ static int choice_word(unsigned row, int capacity) {
 
 static void choice_rows(GxFrame* f, uint32_t v0, GxCmd base, unsigned tag) {
     unsigned kind = tag & 7, selected = (tag >> 4) & 15;
-    int capacity = (tag & 0x2000) != 0;
+    int capacity = (tag & ONLINE_LIMIT) != 0;
     unsigned rows = capacity ? 7 : ONLINE_CHOICES;
-    float spacing = capacity ? 32.f : 29.f;
+    /* Keep six full-size plates at the game's original pitch. Scroll only
+     * when the highlight would leave the window, including on wrap. */
+    unsigned first = (tag >> 8) & 3;
+    if (first > rows - 6 || selected < first || selected >= first + 6) return;
+    selected -= first;
+    rows = 6;
+    float spacing = 38.f;
     GxVertex* v = f->verts + v0;
     if (kind == 4) { mode_offset(v, spacing * selected); return; }
     if (kind == 3) { f->cmds[f->ncmds-1].b = 0; return; }
@@ -995,13 +1097,13 @@ static void choice_rows(GxFrame* f, uint32_t v0, GxCmd base, unsigned tag) {
         memcpy(v, original, sizeof original);
         mode_offset(v, spacing*row);
         if (label) {
-            int word = choice_word(row, capacity);
+            int word = choice_word(first + row, tag, base.tex[0]);
             if (word < 0) return;
             cmd.tex[0] = word;
         }
         for (int i = 0; i < 4; ++i) {
             for (int j = 0; j < 3; ++j)
-                v[i].col[0][j] = row == selected ? .996f : label ? .67f : .192f;
+                v[i].col[0][j] = row == selected ? .996f : label ? .584f : .192f;
             if (label) {
                 v[i].tex[0][0] = original[i].tex[0][0] > .1f ? 1 : 0;
                 v[i].tex[0][1] = original[i].tex[0][1] > .02f ? 1 : 0;
@@ -1017,7 +1119,7 @@ static void choice_rows(GxFrame* f, uint32_t v0, GxCmd base, unsigned tag) {
 }
 
 static void mode_row(GxFrame* f, uint32_t v0, GxCmd base, unsigned tag) {
-    if (tag & 0x1000u) { choice_rows(f, v0, base, tag); return; }
+    if (tag & ONLINE_PAGE) { choice_rows(f, v0, base, tag); return; }
     GxVertex* v=f->verts+v0;
     float spacing=(tag&8)?32:38;
     unsigned row=tag>>4;
