@@ -4235,6 +4235,7 @@ void draw_ui(float W, float H) {
     float y = 140 * s;
     for (int i = 0; i < P_COUNT; i++) {
         if (installer() && i != P_PLAY && i != P_ABOUT && i != P_UPDATE) continue;
+        if (i == P_ONLINE) continue;  /* user (2026-12-16): online play is in the game itself (Mode Select > Online) */
         if (i == P_UPDATE && update_tag().empty()) continue;
         ImGui::SetCursorPos(ImVec2(0, y));
         ImGui::PushID(i);
@@ -4729,6 +4730,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     g_install_test = getenv("SR_LAUNCHER_INSTALL");
     const char* upd_test = getenv("SR_LAUNCHER_UPDATE_TEST");
     if (const char* pg = getenv("SR_LAUNCHER_PAGE")) g_page = std::clamp(atoi(pg), 0, P_COUNT - 1);
+    if (g_page == P_ONLINE) g_page = P_PLAY;
     /* testing the Custom Music page: SR_LAUNCHER_MUSIC_CAT=<1-19> chooses the stage or menu, SR_LAUNCHER_MUSIC_ADD=
      * <file>;<file> adds songs as a drop would, SR_LAUNCHER_MUSIC_SET="<entry>=<0-3>,shuffle=<0|1>,play=<entry>" clicks
      * choices (entry 0 = the original), SR_LAUNCHER_MUSIC_PLAY=<entry> starts a preview (silent with SR_LAUNCHER_SHOT),

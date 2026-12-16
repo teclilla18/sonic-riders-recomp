@@ -2750,7 +2750,6 @@ const Page kPages[] = {{"Picture", "Quick looks, skies, lighting, shadows, smoot
                        {"Game rules", "Riders Rebuilt rules, Chaos Emerald", tab_gameplay},
                        {"Cheats", "Infinite air, infinite rings and more, for offline races", tab_cheats},
                        {"Mods", "Textures, characters and gear, stages: turn them on or off", tab_mods},
-                       {"Online", "Race with others, room chat, connection indicator", tab_online},
                        {"About", "Version and updates", tab_about},
                        {"Sound", "Volume of music, sound effects and voices", tab_audio},
                        {"Report a problem", "Save a bug report, a screenshot or a frame rate report", tab_report},
