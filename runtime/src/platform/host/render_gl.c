@@ -2157,17 +2157,24 @@ static void post_process(const GxUniforms* u3d) {
     /* decide only after 8 s of race pictures: Metal City starts in a dim area, so night effects (wet floor,
      * neon) came on for the first stretch and vanished later in the race (user, 2026-12-14) */
     static unsigned race_pics;
-    if (!g_in_race) amb_max = night = 0.0f, race_pics = 0;
+    /* The brightest value alone was fooled the other way: lit tunnels on the night city reach 0.30 and turned the
+     * effects off for the rest of the race (user, 2026-12-15: "whenever I enter tunnels the effects turn off").
+     * Now the average ambient from 8 s to 25 s of race pictures decides, and the choice is then kept for the race. */
+    static double amb_sum;
+    static unsigned amb_n;
+    if (!g_in_race) amb_max = night = 0.0f, race_pics = 0, amb_sum = 0.0, amb_n = 0;
     else race_pics++;
     if (g_in_race && g_post_amb > amb_max) amb_max = g_post_amb;
-    if (night_needed() && amb_max > 0.0f) {
-        float t = amb_max <= 0.21f ? 1.0f : amb_max >= 0.25f ? 0.0f : (0.25f - amb_max) / 0.04f;
-        if (race_pics < 480u) t = 0.0f;
+    if (g_in_race && race_pics >= 480u && race_pics < 1500u && g_post_amb > 0.0f && g_post_amb < 0.9f)
+        amb_sum += g_post_amb, amb_n++;
+    if (night_needed() && amb_n > 0) {
+        float mean = (float)(amb_sum / amb_n);
+        float t = mean <= 0.22f ? 1.0f : mean >= 0.25f ? 0.0f : (0.25f - mean) / 0.03f;
         night += (t - night) * 0.008f;
         static int logged = -1;
         if (logged != (int)(t * 10) || (getenv("SR_NIGHTLOG") && (g_presented % 240u) == 0)) {
             logged = (int)(t * 10);
-            rt_log("[neon] ambient %.3f (race max %.3f): night %.1f, eased %.2f", g_post_amb, amb_max, t, night);
+            rt_log("[neon] ambient %.3f (race mean %.3f of %u): night %.1f, eased %.2f", g_post_amb, mean, amb_n, t, night);
         }
     }
     float neon = g_in_race ? (float)g_settings.neon / 100.0f : 0.0f;
