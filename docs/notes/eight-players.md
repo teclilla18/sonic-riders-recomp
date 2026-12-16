@@ -603,7 +603,15 @@ the next starts. Nothing ships until the user plays it.
 | C4 picture | per-device own view for any seat (6.3 A or B), HUD and results by seat map | 8 copies on one PC (`tools/test_online_room.py --players 8`), each capture shows its own racer | C3 of roadmap 5.4: full race, all checksums equal |
 | C5 devices | mixed PC / Switch / Android 8-seat room over the relay | fps per device with mode and clocks | C4 of roadmap 5.4; then the user plays it |
 
-Files owned by other work right now (claude/release-0142): `input_sdl.c`, `menu.cpp`, `patches.txt`,
-`settings.c/h`, `music.c`, `shoes_gear.c`, `prize_rings.c`. C2 needs `patches.txt` (Player Entry / CPU flag hooks)
-and C3 needs `menu.cpp` (lobby and vote panel): start those only after v0.14.2 is merged.
+## Integration verification, 2026-12-16
 
+Online version 37 combines eight seats and the footwear selector. The in-game
+lobby starts from Mode Select. Disc completion in seamless sessions runs at
+frame end and retrace handover. The audio DMA phase resets at session handoff.
+
+Use tools/test_online_room.py with --mode direct --players 8 --frames 5400.
+The room host and each guest should record the same 5,400 input and checksum
+records after their individual file headers. A direct room bypasses discovery.
+Separately exercise Mode Select, room creation, voting and race start over the
+relay. Repeat with delay and staggered inputs because tracing masked the earlier split.
+A full finish, results and rejoin require a longer test.

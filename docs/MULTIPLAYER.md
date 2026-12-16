@@ -8,13 +8,13 @@
 
 You can also meet players on the [official Discord server](https://discord.gg/nUuvcCXcRj).
 
-Two to four people can race together on Windows, Linux / Steam Deck, Android, Nintendo Switch and Switch 2 (experimental). Each player needs v0.11.0, their own device and a working offline installation.
+This guide covers the eight-player build. Use online version **37** on every device.
+The [v0.14.4 guide](https://github.com/teclilla18/sonic-riders-recomp/blob/v0.14.4/docs/MULTIPLAYER.md) covers the previous lobby.
 
 ## Open the online lobby
 
-- **Windows and Android:** open the settings menu (**F1** on PC or the menu button on Android), choose **Online**, then **Open Online**.
-- **Linux / Steam Deck:** launch **Sonic Riders Online**.
-- **Switch and Switch 2:** start the separate **Sonic Riders Online** app from the Homebrew Menu.
+Start the game, then choose **Mode Select → Online**. Two to eight people can race together.
+Each person needs a separate device and a working offline installation. Switch 2 support is experimental.
 
 Pick a name on your first visit. Online uses a separate save.
 
@@ -23,9 +23,9 @@ Pick a name on your first visit. Online uses a separate save.
 | Who do you want to race? | What to choose in the lobby |
 | --- | --- |
 | Anyone | Select **Quick race** for matchmaking, or **Join** beside a race under **Open rooms**. |
-| People you met in public chat | Choose **Create a room** and tell the chat your in-game name. Other players can find your room by that name under **Open rooms**. |
-| Invited friends | Choose **Private room**. Send the room code to your friends, who select **Join with a room code**. The server-issued code keeps your network address away from everyone outside the room. |
-| Players on your Wi-Fi or router | Select **Home network**. One person chooses **Host a race** and the others join from **Races on your network**. |
+| People you met in public chat | Choose **Create Open Room** and tell the chat your in-game name. Other players can find your room by that name under **Open rooms**. |
+| Invited friends | Choose **Create Private Room**. Send the room code to your friends, who select **Join by Code**. The server-issued code keeps your network address away from everyone outside the room. |
+| Players on your Wi-Fi or router | Select **Local Network**. One person chooses **Host a race** and the others join from **Races on your network**. |
 
 When everyone is in the room and ready, the host selects **Start race**.
 
@@ -33,7 +33,7 @@ When everyone is in the room and ready, the host selects **Start race**.
 
 If a public room is racing and has a free seat, select **Request to join** to notify the host and racers. Each player can send a request once every 90 seconds. Watch **Open rooms** and select **Join** when the room reopens.
 
-The host can choose **Return to lobby together** in the settings menu’s **Online** tab once the race is over. The same room reopens with the current party, and a private room keeps its code. If your game asks you to reopen **Sonic Riders Online** manually, do it within 90 seconds to reclaim your seat. Once the party is back, wait for the new player before selecting **Start race**.
+If you need to regroup, return to **Mode Select → Online** and join the host’s room again.
 
 The generated online save starts with the race announcer off.
 
@@ -75,7 +75,7 @@ same room learn each other's internet address. Nobody outside the room does.
 
 ### Using a direct connection
 
-The optional **Direct code** mode connects players without the online server. Its invite code contains the host’s internet address. Share direct codes privately. If a direct connection fails, switch to **Online** and use a private room.
+The optional **Direct Connection** mode connects players without the online server. Its invite code contains the host’s internet address. Share direct codes privately. If a direct connection fails, switch to **Online** and use a private room.
 
 ## During the race
 
@@ -104,9 +104,7 @@ messages are late, the other one waits for it. To keep a race smooth:
 vote. After 15 seconds, or as soon as everyone has voted, the track with the most votes wins (a tie is drawn) and
 the game goes there by itself.
 
-**If someone leaves** a race of 3 or 4, the others keep racing: you see *Player N left. The race goes on.* A CPU takes over
-the departing guest’s racer. If the host leaves, the race ends for everyone. To leave yourself: settings menu,
-**Online**, *Leave and go back to the lobby* (PC and Android); on Switch, close the app.
+**If a guest leaves** a race with at least three players, a CPU can take over that racer. If the host leaves, the race ends for everyone.
 
 ## If something goes wrong
 
