@@ -1139,7 +1139,7 @@ static const char k_post_comp[] =
     "uniform sampler2D u_scene, u_b0, u_b1, u_b2, u_b3, u_ao, u_rays, u_sh, u_dep, u_dofb, u_sky; uniform float u_bloom, u_aos, u_sb, u_ray, u_shs;\n"
     "uniform sampler2D u_panorama; uniform vec4 u_skyp,u_skyx,u_skyy,u_skyz; uniform float u_skyMix, u_cloudTurn;\n"
     "uniform float u_focus, u_clarity, u_scatter, u_shadowDetail, u_skyDetail; uniform vec4 u_grade; uniform vec4 u_dz; uniform vec4 u_rm; uniform sampler2D u_ssr; uniform float u_wet, u_neon;\n"
-    "uniform vec2 u_fx; uniform float u_lens, u_time, u_rain, u_rainDark, u_gis, u_aexp, u_lc; uniform sampler2D u_gi, u_stk, u_exp;\n"
+    "uniform vec2 u_fx; uniform float u_lens, u_time, u_rain, u_rainDark, u_wind, u_gis, u_aexp, u_lc; uniform sampler2D u_gi, u_stk, u_exp;\n"
     /* rain: thin slanted streaks in columns, each column with its own speed and phase; three layers (near ones larger
      * and faster) */
     "float rain_layer(vec2 uv, float cols, float speed, float len, float seed) {\n"
@@ -1151,46 +1151,63 @@ static const char k_post_comp[] =
     "  float streak = smoothstep(0.0, len * 0.3, y) * (1.0 - smoothstep(len * 0.3, len, y));\n"
     "  return streak * (1.0 - smoothstep(0.0, 0.12, abs(fract(x) - 0.5)));\n"
     "}\n"  /* u_rm: remaster, haze, far blur, sky mip */
-    /* raindrops on the camera (our own, written for Riders Rebuilt, 2026-12-15): beads that appear, swell and dry
-     * in a jittered grid, plus drops that slide down in a few columns and leave small beads behind. Returns the
-     * refraction offset (uv) in xy and the drop coverage in z. v grows downward (the EFB is stored top row first). */
+    /* raindrops on the camera (Riders Rebuilt, 2026-12-15): beads that appear, swell and dry in two jittered grids,
+     * and drops that slide down a few paths leaving a thin wet streak and small beads behind. u_wind (riding speed,
+     * 0..1): the air blows the sliding drops sideways toward the nearer screen edge and faster, and beads dry sooner.
+     * Written for this project; the thin streak above a drop follows the idea of the CC0 "Raindrops on glass" shader
+     * by Godot4me (godotshaders.com, CC0). t is in seconds (u_time counts game frames). Returns the refraction offset (uv) in xy and the coverage in z; v grows
+     * downward (the EFB is stored top row first). */
     "float lhash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\n"
-    "vec4 lens_drops(vec2 uv, float t, float amount, out float edge, out float glint) {\n"
+    "void drop_hit(vec2 n, float s, float k, inout vec2 off, inout float m, inout float edge, inout float glint) {\n"
+    "  off -= n * k * s; m = max(m, s);\n"
+    "  edge = max(edge, smoothstep(0.55, 0.95, length(n)) * s);\n"
+    "  glint = max(glint, (1.0 - smoothstep(0.0, 0.2, length(n - vec2(-0.3, -0.38)))) * s);\n"
+    "}\n"
+    "vec4 lens_drops(vec2 uv, float t, float amount, float wind, out float edge, out float glint) {\n"
     "  vec2 res = vec2(textureSize(u_scene, 0)); float asp = res.x / res.y;\n"
     "  vec2 p = vec2(uv.x * asp, uv.y);\n"
     "  vec2 off = vec2(0.0); float m = 0.0; edge = 0.0; glint = 0.0;\n"
+    "  float beads = amount * (1.0 - 0.6 * wind);\n"
     "  for (int k = 0; k < 2; k++) {\n"
     "    float sc = k == 0 ? 11.0 : 23.0;\n"
     "    vec2 g = p * sc + float(k) * 17.3; vec2 id = floor(g); vec2 f = fract(g) - 0.5;\n"
     "    float h = lhash(id + float(k) * 41.0);\n"
-    "    if (h < 0.25 + 0.45 * amount) {\n"
+    "    if (h < 0.25 * (1.0 - 0.6 * wind) + 0.45 * beads) {\n"
     "      vec2 c0 = (vec2(lhash(id + 3.1), lhash(id + 7.7)) - 0.5) * 0.5;\n"
-    "      float life = fract(t * (0.05 + 0.05 * h) + h * 9.0);\n"
+    "      float life = fract(t * (0.05 + 0.05 * h) * (1.0 + 2.0 * wind) + h * 9.0);\n"
     "      float fade = smoothstep(0.0, 0.1, life) * (1.0 - smoothstep(0.6, 1.0, life));\n"
     "      float r = (k == 0 ? 0.16 + 0.16 * lhash(id + 1.7) : 0.12 + 0.12 * lhash(id + 1.7)) * fade;\n"
     "      vec2 d = (f - c0) * vec2(1.0, 0.92);\n"
     "      float s = 1.0 - smoothstep(r * 0.82, r, length(d));\n"
-    "      if (s > 0.0 && r > 0.01) { vec2 n = d / r; off -= n * (k == 0 ? 0.075 : 0.05) * s; m = max(m, s);\n"
-    "        edge = max(edge, smoothstep(0.55, 0.95, length(n)) * s);\n"
-    "        glint = max(glint, (1.0 - smoothstep(0.0, 0.2, length(n - vec2(-0.3, -0.38)))) * s); }\n"
+    "      if (s > 0.0 && r > 0.01) drop_hit(d / r, s, k == 0 ? 0.075 : 0.05, off, m, edge, glint);\n"
     "    }\n"
     "  }\n"
-    "  float cw = 0.17; float cx = floor(p.x / cw); float hc = lhash(vec2(cx, 4.2));\n"
+    /* the sliding drops run in a turned frame: straight down when still, sideways and a little down toward the
+     * nearer edge at speed (the frame turns about the screen centre, so they fade near the middle line) */
+    "  float side = p.x < 0.5 * asp ? -1.0 : 1.0;\n"
+    "  float ang = side * wind * 1.25; float ca = cos(ang), sa = sin(ang);\n"
+    "  vec2 c = vec2(0.5 * asp, 0.5); vec2 r0 = p - c;\n"
+    "  vec2 q = vec2(ca * r0.x + sa * r0.y, -sa * r0.x + ca * r0.y) + c;\n"
+    "  float seam = mix(1.0, smoothstep(0.02, 0.12, abs(p.x - 0.5 * asp)), wind);\n"
+    "  float cw = 0.17; float cx = floor(q.x / cw); float hc = lhash(vec2(cx, 4.2));\n"
     "  if (hc < 0.2 + 0.4 * amount) {\n"
-    "    float y = fract(t * (0.04 + 0.06 * hc) + hc * 5.0) * 1.3 - 0.15;\n"
-    "    float x = (cx + 0.5 + 0.22 * sin(t * 0.9 + hc * 20.0 + p.y * 7.0)) * cw;\n"
-    "    vec2 dp = vec2(p.x - x, p.y - y); dp.y *= dp.y < 0.0 ? 0.65 : 1.25;\n"
+    "    float y = fract(t * (0.07 + 0.12 * hc) * (1.0 + 3.0 * wind) + hc * 5.0) * 1.3 - 0.15;\n"
+    "    float px = (cx + 0.5 + 0.22 * sin(t * 0.9 + hc * 20.0 + q.y * 7.0)) * cw;\n"
+    "    vec2 dp = vec2(q.x - px, q.y - y); dp.y *= dp.y < 0.0 ? 0.65 : 1.25;\n"
     "    float rr = 0.022 + 0.014 * hc;\n"
-    "    float s = 1.0 - smoothstep(rr * 0.8, rr, length(dp));\n"
-    "    if (s > 0.0) { vec2 n = dp / rr; off -= n * 0.08 * s; m = max(m, s);\n"
-    "      edge = max(edge, smoothstep(0.55, 0.95, length(n)) * s);\n"
-    "      glint = max(glint, (1.0 - smoothstep(0.0, 0.22, length(n - vec2(-0.3, -0.4)))) * s); }\n"
-    "    float above = y - p.y;\n"
-    "    if (above > 0.0 && above < 0.35) {\n"
-    "      float bi = floor(p.y * 38.0); vec2 bd = vec2(p.x - x, fract(p.y * 38.0) / 38.0 - 0.013);\n"
-    "      float br = 0.0055 * (1.0 - above / 0.35) * step(0.45, lhash(vec2(bi, cx)));\n"
-    "      float bs = 1.0 - smoothstep(br * 0.7, br, length(bd));\n"
-    "      if (bs > 0.0 && br > 0.0) { off -= bd / br * 0.02 * bs; m = max(m, bs); edge = max(edge, smoothstep(0.5, 0.95, length(bd / br)) * bs); }\n"
+    "    float s = (1.0 - smoothstep(rr * 0.8, rr, length(dp))) * seam;\n"
+    "    if (s > 0.0) drop_hit(dp / rr, s, 0.08, off, m, edge, glint);\n"
+    "    float above = y - q.y, len = 0.42;\n"
+    "    if (above > 0.0 && above < len) {\n"
+    "      float age = above / len;\n"
+    /* the wet streak: a thin film along the path the drop took, thinning and drying out behind it */
+    "      float tw = rr * (0.42 - 0.3 * age);\n"
+    "      float ts = (1.0 - smoothstep(tw * 0.55, tw, abs(q.x - px))) * (1.0 - age) * (1.0 - age) * seam;\n"
+    "      if (ts > 0.0) { off -= vec2(sign(q.x - px) * 0.012 * ts, 0.0); m = max(m, ts * 0.55); edge = max(edge, ts * 0.25); }\n"
+    "      float bi = floor(q.y * 38.0); vec2 bd = vec2(q.x - px, fract(q.y * 38.0) / 38.0 - 0.013);\n"
+    "      float br = 0.0055 * (1.0 - age) * step(0.45, lhash(vec2(bi, cx)));\n"
+    "      float bs = (1.0 - smoothstep(br * 0.7, br, length(bd))) * seam;\n"
+    "      if (bs > 0.0 && br > 0.0) drop_hit(bd / br, bs, 0.02, off, m, edge, glint);\n"
     "    }\n"
     "  }\n"
     "  off.x /= asp;\n"
@@ -1450,7 +1467,7 @@ static const char k_post_comp[] =
     "    rainOpen = smoothstep(0.08, 0.4, rainOpen / 24.0);\n"
     "  }\n"
     "  if (u_rain > 0.0 && rainOpen > 0.0) {\n"
-    "    float dEdge, dGlint; vec4 L = lens_drops(v_uv, u_time, u_rain * rainOpen, dEdge, dGlint);\n"
+    "    float dEdge, dGlint; vec4 L = lens_drops(v_uv, u_time / 60.0, u_rain * rainOpen, clamp(u_wind, 0.0, 1.0), dEdge, dGlint);\n"
     "    if (L.z > 0.0) {\n"
     "      float dk = clamp(u_rain * 1.6, 0.0, 1.0) * rainOpen;\n"
     "      vec3 seen = texture(u_dofb, v_uv + L.xy).rgb * 1.3 + 0.02;\n"
@@ -2441,6 +2458,7 @@ static void post_process(const GxUniforms* u3d) {
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_shadowDetail"), shadow_detail * fminf(1.0f, rem * 2.0f));
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_lens"), g_in_race ? (float)g_settings.lens / 100.0f : 0.0f);
     /* rain's open-sky test also asks for a dark sky on night tracks: some lit tunnel ceilings write no depth */
+    p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_wind"), getenv("SR_DROPWIND") ? (float)atof(getenv("SR_DROPWIND")) : g_post_sb);  /* riding speed: drops blown aside (SR_DROPWIND=0..1 fixes it, tests) */
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_rainDark"), g_settings.neon_auto ? 1.0f : 0.0f);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_rain"),
                   g_in_race && dz[1] != 1.0f ? (float)g_settings.rain / 100.0f * (g_settings.neon_auto ? night : 1.0f) : 0.0f);
