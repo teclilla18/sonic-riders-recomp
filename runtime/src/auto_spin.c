@@ -20,6 +20,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "game_addrs.h"
+#include "lan_lobby.h"
 #include "runtime.h"
 #include "settings.h"
 
@@ -47,7 +48,7 @@ static int in_race(uint64_t frame, uint32_t racer) {
         char line[64]; int n = 0;
         for (int i = 0; i < 8; i++) {
             uint32_t pad = ld32(GAME_PLAYERS + (uint32_t)i * GAME_PLAYER_SIZE);
-            int port = pad >= PAD_STRUCTS && pad < PAD_STRUCTS + 4 * PAD_STRUCT_SZ ? (int)((pad - PAD_STRUCTS) / PAD_STRUCT_SZ) + 1 : 0;
+            int port = pad >= PAD_STRUCTS && pad < PAD_STRUCTS + LAN_MAX_PLAYERS * PAD_STRUCT_SZ ? (int)((pad - PAD_STRUCTS) / PAD_STRUCT_SZ) + 1 : 0;
             n += snprintf(line + n, sizeof line - (size_t)n, " %d", port);
         }
         rt_log("[autospin] frame %" PRIu64 ": race, controller per racer%s", frame, line);
@@ -103,23 +104,24 @@ static void spin_log(uint64_t frame) {
 }
 #define STUCK_TICKS 120  /* frames (or 60 Hz fields): 2 s */
 void auto_spin_pad(int port, GcPad* p, int64_t frame) {
-    static uint64_t s_moved[4];     /* tick when +0xA20 last changed */
-    static uint16_t s_count[4];
-    static uint8_t s_given_back[4];
-    static uint32_t s_racer[4];
-    static int s_section[4];
-    static uint32_t s_clock[4];
-    static uint64_t s_clock_t[4];
-    static uint8_t s_clock_run[4];
-    static uint64_t s_start_t[4];   /* tick of the last Start press: the pause opens on it */
-    if (port < 0 || port > 3) return;
+    /* The local online seat can be above the four physical SI ports. */
+    static uint64_t s_moved[LAN_MAX_PLAYERS];     /* tick when +0xA20 last changed */
+    static uint16_t s_count[LAN_MAX_PLAYERS];
+    static uint8_t s_given_back[LAN_MAX_PLAYERS];
+    static uint32_t s_racer[LAN_MAX_PLAYERS];
+    static int s_section[LAN_MAX_PLAYERS];
+    static uint32_t s_clock[LAN_MAX_PLAYERS];
+    static uint64_t s_clock_t[LAN_MAX_PLAYERS];
+    static uint8_t s_clock_run[LAN_MAX_PLAYERS];
+    static uint64_t s_start_t[LAN_MAX_PLAYERS];   /* tick of the last Start press: the pause opens on it */
+    if (port < 0 || port >= LAN_MAX_PLAYERS) return;
     if (port == 0 && frame >= 0) spin_log((uint64_t)frame);
     uint64_t frame_no = frame >= 0 ? (uint64_t)frame : (uint64_t)ppc_detclock_steps() + 1;
     uint32_t r = settings_auto_spin() ? port_racer(port) : 0;
     /* Some stages (Green Cave: seen with SR_SPINLOG) set the spin flag for one frame only and then run the whole
      * spin part with the flag at 0, the racer staying in the automatic-path state. So once a part was entered with
      * the flag, it lasts until the racer leaves that state or the flag reads 3 (part over). */
-    static uint32_t s_latch[4];
+    static uint32_t s_latch[LAN_MAX_PLAYERS];
     if (r && in_race(frame_no, r)) {
         uint8_t state = ld8(r + RACER_STATE);
         uint16_t flag = ld16(r + RACER_SPIN);

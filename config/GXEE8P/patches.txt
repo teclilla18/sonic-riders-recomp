@@ -12,7 +12,7 @@ decl void settings_note_projection(double base, double k);
 # Player Entry 81941218 computes the model's X translation in its card. Leave
 # the original slot positions intact; the wide projection already sets its scale.
 decl void gx_entry_preview(unsigned active);
-81941020 before gx_entry_preview(1);
+81941020 before { if (seats_compact_entry()) { c->r[3] = 1; return; } gx_entry_preview(1); }
 81941518 before gx_entry_preview(0);
 
 # ---- Diagnostics
@@ -287,6 +287,72 @@ decl uint32_t lv_reward_site(uint32_t site, uint32_t racer, uint32_t value);
 8193E0A0 after c->r[0] = 0;
 8193EA10 after c->r[0] = 0;
 
+# Standard race Player Entry indexes each slot by port (mode byte +0x48 = 0).
+# In large rooms take the native empty-slot join path without injecting A
+# into the pad used for character and gear confirmation.
+decl int netplay_extra_seats(void);
+# The borrowed first view draws its camera target at full detail. The
+# viewport index itself must stay in range of the game's four view tables.
+decl int seats_camera_owns(unsigned view, unsigned racer);
+8180EFB0 after { if (netplay_extra_seats()) c->cr[2] = seats_camera_owns(c->r[22], c->r[23]); }
+8180F490 after { if (netplay_extra_seats()) c->cr[2] = seats_camera_owns(c->r[22], c->r[23]); }
+decl unsigned seats_entry_count(uint32_t work);
+decl int seats_entry_ready(uint32_t work);
+# Mode Select: add a stop between Normal Race and Story without changing
+# the native action table. Keep the original navigation and sound callbacks.
+decl void mode_online_move(uint32_t work, int down);
+decl uint32_t mode_online_accept(Cpu* c, uint32_t work, uint32_t buttons);
+# These two race seeds normally come from OSGetTick. Native rooms entered
+# at different offline ticks must seed from the shared simulation frame.
+decl uint32_t online_race_seed(uint32_t ticks);
+819BC3F0 before c->r[3] = online_race_seed(c->r[3]);
+8183BCF8 before c->r[3] = online_race_seed(c->r[3]);
+decl void mode_online_draw(uint32_t work, unsigned part);
+81913CA8 before mode_online_move(c->r[31], 0);
+81913D04 before mode_online_move(c->r[31], 1);
+81913D34 before c->r[3] = mode_online_accept(c, c->r[31], c->r[3]);
+81917B54 before mode_online_draw(c->r[31], (ld8(c->r[30] + 0x37u) ? 3 : 1) | (ld8(c->r[30]+0x61u)<<4));
+81917B58 before mode_online_draw(0, 0);
+81916F88 before mode_online_draw(c->r[31], 4 | (ld8(c->r[31]+0x0Du)<<4));
+81916F8C before mode_online_draw(0, 0);
+
+decl void seats_card_begin(Cpu* c, uint32_t obj);
+decl void seats_card_end(Cpu* c);
+decl int seats_compact_entry(void);
+decl void gx_entry_card(unsigned tag);
+# The stat stars have their own loop and four floats at +0x10. The extra
+# floats follow the preview pointers. Keep the original 2x2 coordinates
+# here and apply the same projection as the rest of the panel.
+8193FCC4 after { if (seats_entry_count(c->r[24])) { unsigned i = c->r[22]; if (i >= 4) { uint32_t b = ld32(c->r[24]+0x34) + 0x100; c->r[26] = b + i - 4 - c->r[24]; c->r[29] = b + 0x10 + (i - 4) * 4; } gx_entry_card(i+1); } }
+8193FD74 after { if (c->r[22] >= 4) c->r[20] = (c->r[22] & 2) ? 131 : 0; }
+8193FE54 before { if (seats_entry_count(c->r[24])) gx_entry_card(0); }
+8193FE5C after { if (c->r[22] >= 4 && c->r[22] < seats_entry_count(c->r[24])) c->cr[0] = 1; }
+818F9444 before seats_card_begin(c, c->r[27]);
+818F9448 before seats_card_end(c);
+# Use the native character portrait alongside the confirmed gear in compact cards.
+81940B28 after { if (c->r[0] >= 4 && seats_compact_entry()) c->r[0] = 1; }
+81940C54 after { if (c->r[0] >= 4 && seats_compact_entry()) c->r[0] = 1; }
+# Grow the existing allocation (work + 0x34). Eight 32-byte records, then
+# the second bank of four slot arrays and four preview pointers.
+8193D52C after { if (seats_entry_count(c->r[19])) c->r[4] = 0x130; }
+8193D58C after { if (seats_entry_count(c->r[19])) c->r[5] = 0x130; }
+8193EE8C after { if (c->r[26] >= 4 && c->r[26] < seats_entry_count(c->r[19])) c->cr[0] = 1; }
+8193E594 after { if (c->r[26] >= 4) { uint32_t bank = ld32(c->r[19] + 0x34) + 0x100; c->r[25] = bank - 0x38 + c->r[26] - 4; c->r[24] = bank + 0x10 + (c->r[26] - 4) * 4; } }
+# Only the original slots contribute to the menu's view count and its
+# four-card ready animation. Hold it until every extra seat has picked.
+# During the ready countdown, dispatch extra confirmed slots as locked
+# too. Keep state 4 in storage so host cancellation unlocks them again.
+8193E5AC after { if (c->r[26] >= 4 && c->r[0] == 4 && ld8(c->r[19] + 15)) c->r[0] = 5; }
+8193E5F8 after { if (c->r[26] >= 4) c->r[0] = 0; }
+8193E69C before { if (c->r[26] >= 4) c->r[0] = c->r[3]; }
+8193E968 before { if (c->r[26] >= 4) c->r[0] = c->r[3]; }
+8193ED88 before { if (c->r[0] == 4 && !seats_entry_ready(c->r[19])) c->r[0] = 3; }
+# No model resources for the new slots until their cards are drawn.
+8193F8B4 before { if (c->r[4] >= 4 && netplay_extra_seats()) return; }
+8193F560 after { if (c->r[21] >= 4 && netplay_extra_seats()) c->r[0] = 0; }
+8193F5BC before { if (c->r[17] > 4 && netplay_extra_seats()) c->r[17] = 4; }
+8193E5E8 after { if (seats_entry_count(c->r[19])) c->r[0] |= 1u; }
+
 # ---- Online races have no CPU racers (user, 2026-11-22; netplay.c netplay_no_cpus = the online rules, the same on
 # every machine and in recordings made with them). Player Entry (fn_1_13D2F0) sets the racer count 8021B8C0 when the
 # race starts: 8 with 1-2 players, else 4 (li r0 8 / li r0 4, r17 = the human players). Online it becomes r17, so the
@@ -368,6 +434,16 @@ decl void online_hud_init_record(uint32_t work);
 decl void online_trick_begin(uint32_t work);
 8181F050 after online_trick_begin(c->r[31]);
 8181FDD4 before online_hud_end();
+# Separate full-screen effects also run for the other racers. Use the racer
+# pointer already resolved by each task, independent of the local camera slot.
+decl void online_overlay_begin(uint32_t racer);
+# Trick names (work +0x13), rotation readout (+0x12), air gain (+0x13).
+8192FCE4 after online_overlay_begin(c->r[3]);
+81930078 before online_hud_end();
+8181C6E0 after online_overlay_begin(c->r[9]);
+8181C958 before online_hud_end();
+81817D70 before online_overlay_begin(c->r[26]);
+81817D70 after online_hud_end();
 # The multiplayer scene renderer 818201C8 draws each racer's action icons (auto path / spin, item capsule, wrong
 # way) at that racer's split-screen spot in two racer loops (r29 = racer). Tag each pass with the racer's seat so
 # the one-picture view shows only this machine's own icons (2026-11-30: the S23 player's icons on the OLED).
@@ -393,6 +469,12 @@ decl uint32_t online_trail_quad(uint32_t quad, uint32_t racer, unsigned views);
 decl void gx_shared_standings(unsigned active);
 819291E4 before { if (netplay_no_cpus()) gx_shared_standings(1); }
 81929D44 before { if (netplay_no_cpus()) gx_shared_standings(0); }
+# The row ends at x+586. The final quad is a separate 640x2 black strip from
+# there to x+1226. Omit just that draw in the renderer, including solo results.
+# The row helper has other callers. Its saved return address (8192C980)
+# identifies the standings loop at 81929CC8 without changing guest state.
+8192CF80 before if (ld32(c->r[1] + 0x1A4u) == 0x81929CCCu) gx_shared_standings(2);
+8192CF84 before if (ld32(c->r[1] + 0x1A4u) == 0x81929CCCu) gx_shared_standings(netplay_no_cpus() ? 1 : 0);
 decl void online_result_begin(unsigned racer_index);
 81820D8C after { if (netplay_solo_count(c->r[0])) c->r[0] = 1; }
 819311A4 after online_result_begin(ld8(c->r[30] + 0x20));
@@ -547,6 +629,11 @@ decl void online_air_warning_begin(uint32_t work);
 # more racers than views with 3-4 views, so racers 5-8 wrote entries 4-7 past those tables: 17B48[4] is 17B58[0],
 # and player 1's view then drew only the far backdrop (no track). Racers 5-8 have no view: skip those writes, only
 # with 3-4 views (8 racers there come only from the online room rule), so 1-2 player races stay the game's own.
+# During the panorama the director sets the human count to one. Keep protecting all three
+# tables using the room size, even when the first table is absent (branch at 818129FC).
+decl int netplay_intro_zones(void);
+818129EC before if (ld8(c->r[30] + 0x1029u) >= 4 && netplay_intro_zones()) goto L_81812AC0;
+# Retain the previous guard at its original location for older recordings.
 81812A00 before if (ld8(c->r[30] + 0x1029u) >= 4 && ld32(0x8021B8C8u) >= 3) goto L_81812AC0;
 
 # ---- Story Mode: race as the character and gear you choose (#102, runtime/src/story_pick.c). The story screen
@@ -572,3 +659,13 @@ decl int story_pick_after_race(void);
 decl uint32_t story_pick_resume(uint32_t screen, uint32_t task, uint32_t menu_work);
 818AFF98 before if (story_pick_after_race()) goto L_818AFFB4;
 819130F8 before { c->r[0] = story_pick_resume(c->r[0], c->r[30], c->r[31]); }
+# The place task (fn 818105A0) stops ranking when the finished count reaches the view count
+# (8021B8C8, at most 4). In a 5-8 player room it must wait for every player (netplay.c netplay_finish_ranks).
+decl int netplay_finish_ranks(void);
+decl int netplay_ports(void);
+818109D8 after { if (netplay_finish_ranks()) c->r[0] = (uint32_t)netplay_ports(); }
+
+# The race task (81838714) ends timing on state 7 -> 8. Keep the clock running
+# until the last online racer finishes. Older recordings keep the four-view test.
+decl int netplay_finish_clock(void);
+81839E58 after { if (netplay_finish_clock()) c->r[0] = (uint32_t)netplay_ports(); }

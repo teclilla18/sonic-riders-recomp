@@ -1778,8 +1778,10 @@ static int local_sky_enabled(int stage) {
     return 0;
 #endif
 }
+/* Without an installed panorama, keep the original rendering path and cost. */
+static int sky_available(int stage);
 static int post_wanted(void) {
-    if (g_photo_draw || (g_in_race && (g_settings.pc_clarity || local_sky_enabled(g_picture.track) || g_settings.track_light[g_picture.track]))) return 1;
+    if (g_photo_draw || (g_in_race && (g_settings.pc_clarity || sky_available(g_picture.track) || g_settings.track_light[g_picture.track]))) return 1;
 #ifdef _WIN32
     if (g_in_race && (g_rt_shadow || g_rt_contact)) return 1;
 #endif
@@ -2069,6 +2071,19 @@ static void sky_load(int slot) {
     rt_log("[sky] %s loaded %dx%d, scale %.4g",slot==1?"day":slot==2?"Rogland":"Qwantani Night",w,h,scale);
 }
 #endif
+
+static int sky_available(int stage) {
+#ifdef _WIN32
+    if (!local_sky_enabled(stage)) return 0;
+    int slot = stage == 1 ? 1 : g_settings.pc_galaxy ? 2 : 0;
+    sky_load(slot);
+    if (slot == 2 && !g_panorama[slot]) sky_load(slot = 0);
+    return g_panorama[slot] != 0;
+#else
+    (void)stage;
+    return 0;
+#endif
+}
 
 static float g_sky_basis[9];
 static void sky_bind(GLuint program, const GxUniforms* u) {
@@ -3909,8 +3924,8 @@ static int render_thread(void* arg) {
             uint64_t start = platform_now_ns();
             if (post_wanted() || g_settings.gi || g_settings.taa || g_settings.rt_shadows || g_settings.rt_ao) post_setup();
 #ifdef _WIN32
-            if (local_sky_enabled(9)) sky_load(g_settings.pc_galaxy ? 2 : 0);
-            if (local_sky_enabled(1)) sky_load(1);
+            sky_available(9);
+            sky_available(1);
 #endif
             if (g_settings.sharpness) fsr_setup();
             if (g_settings.taa) taa_setup();

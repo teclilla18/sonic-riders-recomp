@@ -29,7 +29,7 @@ to 8 KB). "PC" = desktop build only. Details: grep the variable in this file and
   only if allowed by `pc_adapt`, output scale and reconstruction mode. `SR_NO_PREWARM=1` skips PC picture
   shader preparation on startup. These tests check for presence except the numbered overrides.
 - `SR_PHOTO_TEST=7601` takes a clean photo on that presented picture during an offline race and resumes.
-- `SR_CITY_SKIES=1` supplies a Windows default of 100 for City skies when pc_sky is absent. See [sky files](remaster-look.md).
+- Windows defaults to `pc_sky=100` when the profile has no saved value. See [sky files](remaster-look.md).
 - `SR_HDR_PROBE=1` with `SR_MINIMIZED` tests hidden FP16 presentation and logs peak and above-white sample counts at frames 600, 5451 and 7601. No monitor mode changes.
 - `SR_DISPLAY_CHECK=1` with `SR_MINIMIZED` samples the optional display module at those frames. SDR writes raw RGBA8 to `build/display_<frame>.rgba` at window size. Requires a running DXGI presenter.
 - `SR_PC_BALANCED=1` (PC) applies the Balanced 60 FPS preset at startup. Later overrides such as `SR_FPS` still apply.
@@ -88,7 +88,11 @@ to 8 KB). "PC" = desktop build only. Details: grep the variable in this file and
   `SR_TRACE_LOADS_FILE`. `SR_TRACE_LOADS_FN=ADDR[-END]` keeps only loads by that function / code range;
   `SR_TRACE_LOADS_NAMES=1` (with `_FN=80012EA8`, the SDK's path lookup) logs every file name the game opens.
   Details and how to read the results: notes/roster.md "Tools".
+- `SR_SEATS=<5-8>` (testing, seats.c): logical controllers 5-8 on; their pads come from `SR_INPUT` ports `5.`-`8.` and racers 5-8 become human during races (notes/eight-players.md C2).
+- `SR_CAMTARGET=<racer 1-8>` (testing, seats.c): viewport 1's own chase camera follows that racer (camera work +0x249).
+- `SR_ROOM_SEATS=<2-8>` (testing, lan_lobby.c): rooms made on this machine (LAN, relay) admit that many players (default 4).
 - `SR_PEEK`, `SR_POKE` (per present, one byte), `SR_POKEAT=<frame>:<addr>:<hex>[,...]` (deterministic), `SR_DUMPRAM` (PC).
+- `SR_CAMFOLLOW=<racer 1-8>[,<from step>]` (testing, eight-players E3): viewport 0's view is moved to centre on that racer from that runtime step (cam_presets.c `cam_follow_view`); camera vs simulation tests only, never in play.
 - `SR_GPTL=<field>`: timeline of game idle / PE finish / tokens / retraces. `SR_GPSLOW=<factor>`: slower GP thread (imitates the Switch).
 - `SR_GX_SYNC=1`: no GP thread (old path). `SR_DSP_SYNC=1`: AX mixing on the game thread (old path). `SR_DECODE_HELPER=0`: no vertex-decode helper thread.
 - `SR_DECODECHECK=1`: run old and new vertex decoders and compare. `SR_NOTLUTSNAP=1`: no palette snapshot at issue time.
@@ -128,7 +132,7 @@ to 8 KB). "PC" = desktop build only. Details: grep the variable in this file and
 - `SR_STORY_PICK=<character>[,<gear id>]` (hex): Story Mode races with that racer and gear, no menu (story_pick.c). `SR_STORY_CHOOSE=1` / `0`: the "Choose story character" option on / off whatever the settings say (Player Entry before each story race, #102).
 - `SR_NET_NAME=<name>`, `SR_NET_PEER=<name>` (set by the launcher's lobby: this and the other player's names, for the banners and the log).
 - `SR_OWNVIEW=0|1|2` (online own view: half picture / full screen with more above and below, default / zoomed), `SR_OVLOG=<frame>` (that frame's own-view 2D moves); docs/ONLINE.md "Own view".
-- `SR_RECORD=<file>`, `SR_REPLAY=<file>`, `SR_NET=host:[<addr>:]<port>` / `join:<addr>:<port>`, `SR_NET_PLAYERS=<2|3|4>` (direct test host), `SR_NET_DELAY`, `SR_NET_TIMEOUT`, `SR_NET_TEST_DESYNC=<frame>`, `SR_ONLINE_SAVE=1`, `SR_VIEW=<1|2|3|4>`. `SR_DET_SKIP=1` (with `SR_DETCLOCK`): the game's own 30 fps mode on every frame (testing; ONLINE.md 2026-11-15).
+- `SR_RECORD=<file>`, `SR_REPLAY=<file>`, `SR_NET=host:[<addr>:]<port>` / `join:<addr>:<port>`, `SR_NET_PLAYERS=<2-8>` (direct test host), `SR_NET_DELAY`, `SR_NET_TIMEOUT`, `SR_NET_TEST_DESYNC=<frame>`, `SR_ONLINE_SAVE=1`, `SR_VIEW=<1-4> (viewport) or SR_VIEW=<5-8> (extra seat in an online replay)`. `SR_DET_SKIP=1` (with `SR_DETCLOCK`): the game's own 30 fps mode on every frame (testing; ONLINE.md 2026-11-15).
 
 **Render-only animation and camera (rr-anim, docs/notes/speed-shoes.md)**
 - `SR_RRANIM=1`: the first racer drawn with our pose (render only). `SR_RRRUN=0` game pose + test edits only;

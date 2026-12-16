@@ -176,6 +176,8 @@ sites, one resolvable and one not: the resolvable one must stay consistent).
 
 ## 5. Track C: eight players
 
+Audit, experiments E1 / E3 and the phased plan (2026-12-11): [eight-players.md](eight-players.md).
+
 ### 5.1 Confirmed four-seat assumptions in the code [confirmed]
 
 - `runtime/src/si.c`: `static GcPad g_det_latch[4]`, filled by `netplay_latch(g_det_latch)`, read as

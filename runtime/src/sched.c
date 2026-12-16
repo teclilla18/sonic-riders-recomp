@@ -390,6 +390,8 @@ static void det_idle(Cpu* c) {
 }
 
 void sched_interrupts_enabled(Cpu* c) {
+    { int di_immediate(void); int di_det_busy(void); void di_det_poll(void);
+      if (di_immediate() && di_det_busy()) di_det_poll(); }  /* native online session: di.c */
     if (g_det_bt_req && (uint32_t)g_det_bt_req == ld32(0x800000E4u)) { g_det_bt_req = 0; det_bt_log(c); }
     {
         uint64_t now = rt_ticks();

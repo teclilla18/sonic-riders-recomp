@@ -291,7 +291,11 @@ static int vi_thread(void* arg) {
 #endif
     g_field_start = rt_ticks();
     for (;;) {
-        uint64_t next = g_field_start + TICKS_PER_FIELD;
+        /* A lagging receiver can service more retraces per wall second.
+         * Keep every guest retrace, pad sample and checksum in sequence. */
+        int netplay_catch_up(void);
+        uint64_t period = netplay_catch_up() ? TICKS_PER_FIELD * 3 / 4 : TICKS_PER_FIELD;
+        uint64_t next = g_field_start + period;
         static unsigned fields;
         if (++fields == 300) rt_clock_gap_arm();
         uint64_t skipped = rt_clock_take_skipped_ns();
