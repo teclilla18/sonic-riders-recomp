@@ -191,7 +191,7 @@ static GxFrame* frame(void) {
             static float blur_now;
             float kmh = 0.0f, target = 0.0f;
             int boosting = 0;
-            if ((g_settings.speed_blur > 0 || g_settings.pc_effects > 0 || g_settings.rain > 0) && g_frame->in_race && boost_hold_view_speed(&kmh, &boosting)) {
+            if ((g_settings.speed_blur > 0 || g_settings.pc_effects > 0) && g_frame->in_race && boost_hold_view_speed(&kmh, &boosting)) {
                 target = (kmh - 120.0f) / 150.0f;
                 target = target < 0.0f ? 0.0f : target > 1.0f ? 1.0f : target;
                 if (boosting) target += 0.4f;
