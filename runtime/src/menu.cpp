@@ -3466,10 +3466,15 @@ void erase_chat_key() {
 
 #if !defined(__SWITCH__) && !defined(__SWITCH2__)
 bool room_chat_input(bool focus) {
+    /* user (2026-12-16): after sending, typing goes on in the box (Enter ends the field's editing in ImGui,
+     * so it is focused again the next frame) */
+    static bool refocus = false;
 #ifdef __ANDROID__
     (void)focus;
+    refocus = false;
 #else
-    if (focus) ImGui::SetKeyboardFocusHere();
+    if (focus || refocus) ImGui::SetKeyboardFocusHere();
+    refocus = false;
 #endif
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - 64);
     const bool send = ImGui::InputTextWithHint("##RoomMessage", "Message the room", g_chat_draft,
@@ -3494,7 +3499,9 @@ bool room_chat_input(bool focus) {
         g_chat_ime = active;
     }
     ImGui::SameLine();
-    return ImGui::Button("Send") || send;
+    const bool sent = ImGui::Button("Send") || send;
+    if (sent) refocus = true;
+    return sent;
 }
 #endif
 

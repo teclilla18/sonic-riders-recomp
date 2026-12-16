@@ -1240,7 +1240,7 @@ static void choice_rows(GxFrame* f, uint32_t v0, GxCmd base, unsigned tag) {
                 w[i].col[0][j] = lit ? .996f : label ? .584f : .192f;
             if (!is_tab && dynamic && !label && view.seat[row]) {
                 static const uint8_t first_four[4][3] = {
-                    {44,117,255}, {255,61,47}, {250,223,42}, {44,189,87}
+                    {44,117,255}, {250,223,42}, {255,61,47}, {44,189,87}  /* as Player Entry: 1P blue, 2P yellow, 3P red, 4P green */
                 };
                 int seat = view.seat[row] - 1;
                 const uint8_t* rgb = seat < 4 ? first_four[seat] : entry_colors[seat-4];
@@ -1498,7 +1498,8 @@ static void wide_anchor(GxFrame* f, uint32_t v0, uint32_t count) {
     }
     Anchored* me = &g_anch[g_nanch++];
     if (anchor_log())
-        rt_log("[anchor] draw %u: %u verts x %.3f..%.3f y %.3f..%.3f -> %d", g_nanch - 1, count, lo, hi, ylo, yhi, code);
+        rt_log("[anchor] draw %u: %u verts x %.3f..%.3f y %.3f..%.3f -> %d tex %06X %ux%u", g_nanch - 1, count, lo, hi, ylo, yhi, code,
+               (g_gx.bp[0x94] & 0xFFFFFFu) << 5, (g_gx.bp[0x88] & 0x3FFu) + 1, ((g_gx.bp[0x88] >> 10) & 0x3FFu) + 1);
     *me = (Anchored){v0, count, lo, hi, ylo, yhi, GX_ANCHOR_MIDDLE, code == GX_ANCHOR_STRETCH};
     anchor_set(f, me, code);
     if (code == GX_ANCHOR_STRETCH) return;
