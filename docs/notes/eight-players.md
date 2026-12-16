@@ -19,6 +19,20 @@ All peers agreed on the order (1, 8, 3, 4, 5, 7, 6, 2). The last racer finished 
 24,211 and Retry reached race phase E at 25,028 on every peer. Seat eight's replay
 matched all 30,000 checksums.
 
+### Room tests race the Running Shoes (user, 2026-12-16)
+
+`tools/test_online_room.py --shoes --extras <release-extras folder>`: seats cycle Sonic's Shoes
+(Riders), Shadow's Shoes and Sonic's Shoes with X (Soap); `--extras` copies `running-shoes/` into
+every seat folder (the Soap model is a local file). Player Entry takes input from about frame 2030; in
+rooms of 2-4 a guest joins with A, in rooms of 5-8 every seat is in already. Sonic's Shoes = stick left
+once on the gear list, Shadow = DOWN, RIGHT, RIGHT, then stick right three times; X works on the OK card.
+Checked by captures for 3, 4, 6 and 8 seats.
+
+Found with it [confirmed, PC]: the Soap switch only works for seats 1-4 (shoes_gear.c appearance_input,
+rs_soap_selected and the confirm/preview code stop at seat 4; seat 6 shows the X prompt but X does
+nothing). In rooms of 5-8 the Player Entry cards are the compact 2D portraits by design
+(seats.c seats_compact_entry): the 3D previews are skipped there.
+
 ### Seamless sessions: disc timing and save data (2026-12-16, PC, uncommitted WIP)
 
 Two players who reach Online through different menus have the game's music stream at a

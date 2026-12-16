@@ -164,12 +164,45 @@ def race(args):
                     if int(seat) == slot + 1:
                         settings += line + "\n"
                 (out / "saves/settings.ini").write_text(settings)
+                if args.extras:  # the optional local Shoes files (soap.glb, ...): read from the working folder
+                    import shutil
+                    src = args.extras / "running-shoes"
+                    if src.is_dir() and not (out / "running-shoes").exists():
+                        shutil.copytree(src, out / "running-shoes")
                 recording = out / "race.srr"
                 recording.unlink(missing_ok=True)
                 records.append(recording)
                 route = p1_online() if slot == 0 else p2_online("")
                 # Stagger steering so each guest contributes a distinguishable input stream.
                 route = [entry for entry in route if int(entry.split(":")[0]) < 4300]
+                if args.shoes:  # user (2026-12-16): race the Running Shoes. Seats cycle Sonic's Shoes (Riders),
+                    # Shadow's Shoes, Sonic's Shoes with X (Soap). Player Entry takes input from ~2030; player 1
+                    # is in it already, a guest joins with A (2060; rooms of 5-8 seat everyone) and starts on Sonic. Shadow = DOWN, RIGHT,
+                    # RIGHT from Sonic. On the gear list Sonic's Shoes = stick left once, Shadow's Shoes = stick
+                    # right three times (the D-pad is often lost there); X on the OK card switches to the Soap shoes.
+                    route = [e for e in route if not (1990 <= int(e.split(":")[0]) < 2750 and e.split(":")[1] in ("A", "-A"))]
+                    pick = slot % 3
+                    t = 2080 if slot == 0 else 2090
+                    if slot and args.players <= 4:  # 5-8 seat rooms put every seat in Player Entry already
+                        route += press(2060, "A")
+                    if pick == 1:
+                        route += press(t, "DOWN") + press(t + 16, "RIGHT") + press(t + 32, "RIGHT")
+                        t += 60
+                    route += press(t, "A")
+                    t += 30
+                    if pick == 1:
+                        for k in range(3):
+                            route += [f"{t + 30 * k}:SX=127", f"{t + 30 * k + 10}:SX=0"]
+                        t += 90
+                    else:
+                        route += [f"{t}:SX=-127", f"{t + 12}:SX=0"]
+                        t += 30
+                    route += press(t, "A")  # gear confirmed: the OK card reads X (Riders / Soap shoes)
+                    if pick == 2:
+                        route += press(t + 50, "X")
+                    for k in range(1, 5):
+                        route += press(t + 40 + 120 * k, "A")
+                    route.sort(key=lambda e: int(e.split(":")[0]))
                 if args.track > 1:  # every player votes: move the cursor in panel order (1, 9, 2, 10, ... 8, 16), then A
                     steps = (args.track - 1) * 2 if args.track <= 8 else (args.track - 9) * 2 + 1
                     # voting opens when the host's A at 1720 opens Track Select (on every machine): move, then the next A votes
@@ -336,6 +369,8 @@ if __name__ == "__main__":
     parser.add_argument("--out", type=Path, help="separate output folder for a diagnostic build")
     parser.add_argument("--press-a-from", type=int, default=0,
                         help="player 1 presses A every 2 s for 40 s from this frame (the end-of-race menu's first choice)")
+    parser.add_argument("--extras", type=Path, default=None, help="a release-extras folder: its running-shoes/ goes into every seat's folder")
+    parser.add_argument("--shoes", action="store_true", help="seats race Sonic's Shoes (Riders), Shadow's Shoes, Sonic's Shoes (Soap) in turn")
     parser.add_argument("--shots", default="", help="SR_SHOTSTEP frames for every copy")
     parser.add_argument("--leave-at", type=int, default=0,
                         help="kill the last guest when its recording reaches this frame; the others must race on in sync")
