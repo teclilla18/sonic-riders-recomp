@@ -29,7 +29,9 @@ changed), a Fit race pixel-identical at four frames. Not seen on a Switch yet.
 
 - Screen modes: 4:3, 16:9 widescreen, **Fit window** (`SCREEN_FIT` = 3, the window's or screen's aspect, clamped
   4:3..32:9; Switch = 16:9, Steam Deck 16:10, phones ~20:9). Value 2 was "16:9 stretched" (removed 2026-11-06,
-  user's decision): a saved 2 or `SR_SCREEN=2` reads as 16:9 (`SCREEN_REMOVED_2`). Aspects are rounded so the EFB
+  user's decision): a saved 2 or `SR_SCREEN=2` reads as Fit (`SCREEN_REMOVED_2`). 16:9 (`SCREEN_WIDE` = 1) was
+  hidden from 2026-11-14 (a saved 1 read as Fit) and is a menu and launcher choice again since 2026-12-12 (user: a
+  fixed 16:9 picture for recording on ultrawide monitors); it moves the race HUD to the picture's edges like Fit. Aspects are rounded so the EFB
   is an even number of pixels wide (`round_aspect`); 16:9 and Fit in a 16:9 window give the same camera aspect.
 - `hud_stretch` (16:9 only, default off): 2D at 4:3 in the middle, or stretched to the width. Fit window always
   puts the race HUD at the edges (no option, user's decision).

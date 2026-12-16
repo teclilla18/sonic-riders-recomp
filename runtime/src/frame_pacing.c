@@ -422,6 +422,22 @@ static void shot_step(void) {
             void settings_test_screen(int mode);
             settings_test_screen(atoi(strchr(q, ':') + 1));
         }
+    /* Fixed-frame picture comparisons in isolated offline test runs. */
+    static const char* preset = (const char*)1;
+    if (preset == (const char*)1) preset = getenv("SR_PC_PRESET_AT");
+    for (const char* q = preset; q && *q; q = strchr(q, ',') ? strchr(q, ',') + 1 : NULL)
+        if ((unsigned)atoi(q) == step && strchr(q, ':'))
+            settings_pc_preset(atoi(strchr(q, ':') + 1));
+    static const char* rate = (const char*)1;
+    if (rate == (const char*)1) rate = getenv("SR_FPS_AT");
+    for (const char* q = rate; q && *q; q = strchr(q, ',') ? strchr(q, ',') + 1 : NULL)
+        if ((unsigned)atoi(q) == step && strchr(q, ':')) {
+            int fps = atoi(strchr(q, ':') + 1);
+            if (settings_pc_fps_valid(fps)) {
+                g_settings.pc_fps = fps;
+                rt_log("[limit] game step %u cap %d", step, fps);
+            }
+        }
     /* SR_SCALEAT=<frame>:<scale>[,...] (testing, PC): change the internal resolution at that game frame, as the
      * Picture page does (not saved) */
     static const char* sc = (const char*)1;
@@ -472,7 +488,23 @@ void hle_frame_end(Cpu* c) {
     uint64_t now = platform_now_ns();
     if (step_start) platform_game_step_work(now - step_start);  /* ADPF hint (platform_host.c) */
 #endif
+#ifdef _WIN32
+    static int trace = -1;
+    static uint64_t previous_end;
+    if (trace < 0) trace = getenv("SR_PACE_TRACE") != NULL;
+    uint64_t begin = trace ? platform_now_ns() : 0;
+#endif
     frame_end_body(c);
+#ifdef _WIN32
+    if (trace) {
+        uint64_t end = platform_now_ns();
+        if (previous_end && end - previous_end > 22000000ull)
+            rt_log("[step-time] step %llu field %u, work %llu us, frame end %llu us",
+                   g_game_frames_done, vi_field_count(), (unsigned long long)((begin - previous_end) / 1000),
+                   (unsigned long long)((end - begin) / 1000));
+        previous_end = end;
+    }
+#endif
     perftest_frame_done();
 #ifdef __ANDROID__
     step_start = platform_now_ns();

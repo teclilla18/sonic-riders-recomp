@@ -20,6 +20,7 @@
 #include <sys/stat.h>
 
 #include "runtime.h"
+#include "mods_kind.h"
 
 #define MODS_BASE 0x60000000ull  /* past the 1.46 GB image; FST offsets are 32-bit */
 #define MAX_MODS 64
@@ -158,6 +159,79 @@ static void ini_value(const char* path, const char* key, char* out, size_t n) {
     fclose(f);
 }
 
+/* What kind of mod a folder is, for the menus (user, 2026-12-12: Textures, Gear, Stages and Music apart instead of one
+ * long list). Decided by what the folder holds, never by its name, so any mod sorts itself:
+ *   1. mod.ini "type = textures | characters | gear | stages | music | other", if the author set one;
+ *   2. otherwise each thing in it counts as one vote: a disc file in files/ (P + letter: a character + gear pack, or
+ *      a character's animation set; *.DAT: a voice bank -> characters and gear; a name starting with a digit: stage
+ *      data -> stages; *.ADX: music), gear/ and [gear.*] stats (characters and gear), music/ (music), textures/
+ *      (textures). Most votes wins; a tie goes to stages, then characters and gear, music, textures. Nothing at all
+ *      (only [memory] / [gecko] codes, unknown files): other. */
+static int kind_vote_file(const char* n) {
+    size_t l = strlen(n);
+    if (l > 4 && ieq(n + l - 4, ".adx")) return MOD_KIND_MUSIC;
+    if (l > 4 && ieq(n + l - 4, ".dat")) return MOD_KIND_GEAR;
+    if ((n[0] == 'P' || n[0] == 'p') && n[1]) return MOD_KIND_GEAR;
+    if (n[0] >= '0' && n[0] <= '9') return MOD_KIND_STAGES;
+    return MOD_KIND_OTHER;
+}
+static int dir_exists(const char* p) {
+    struct stat st;
+    return stat(p, &st) == 0 && S_ISDIR(st.st_mode);
+}
+static int kind_of(const char* base, const char* name) {
+    char p[512], v[64];
+    snprintf(p, sizeof p, "%s/%s/mod.ini", base, name);
+    ini_value(p, "type", v, sizeof v);
+    static const char* const kNames[MOD_KIND_COUNT] = {"textures", "gear", "stages", "music", "other"};
+    for (int k = 0; k < MOD_KIND_COUNT; k++)
+        if (v[0] && ieq(v, kNames[k])) return k;
+    if (v[0] && (ieq(v, "characters") || ieq(v, "character"))) return MOD_KIND_GEAR;
+    int votes[MOD_KIND_COUNT] = {0};
+    snprintf(p, sizeof p, "%s/%s/files", base, name);
+    DIR* d = opendir(p);
+    if (d) {
+        struct dirent* e;
+        while ((e = readdir(d)))
+            if (e->d_name[0] != '.') votes[kind_vote_file(e->d_name)]++;
+        closedir(d);
+    }
+    snprintf(p, sizeof p, "%s/%s/gear", base, name);
+    if (dir_exists(p)) votes[MOD_KIND_GEAR]++;
+    snprintf(p, sizeof p, "%s/%s/music", base, name);
+    if (dir_exists(p)) votes[MOD_KIND_MUSIC]++;
+    snprintf(p, sizeof p, "%s/%s/textures", base, name);
+    if (dir_exists(p)) votes[MOD_KIND_TEXTURES]++;
+    snprintf(p, sizeof p, "%s/%s/mod.ini", base, name);
+    FILE* f = fopen(p, "r");
+    if (f) {
+        char line[256];
+        while (fgets(line, sizeof line, f)) {
+            const char* s = line;
+            while (*s == ' ' || *s == '\t') s++;
+            if (*s == '[' && (s[1] == 'g' || s[1] == 'G') && !strncmp(s + 2, "ear.", 4)) {
+                votes[MOD_KIND_GEAR]++;
+                break;
+            }
+        }
+        fclose(f);
+    }
+    static const int kTie[] = {MOD_KIND_STAGES, MOD_KIND_GEAR, MOD_KIND_MUSIC, MOD_KIND_TEXTURES};
+    int best = MOD_KIND_OTHER, most = 0;
+    for (int i = 0; i < 4; i++)
+        if (votes[kTie[i]] > most) most = votes[best = kTie[i]];
+    return best;
+}
+int mods_kind(int i) {
+    static int cached[MAX_MODS], have[MAX_MODS];
+    if (i < 0 || i >= g_nmods) return MOD_KIND_OTHER;
+    if (!have[i]) {
+        cached[i] = kind_of(g_base, g_names[i]);
+        have[i] = 1;
+    }
+    return cached[i];
+}
+
 static int is_mod_dir(const char* base, const char* name) {
     char p[512];
     struct stat st;
@@ -165,6 +239,8 @@ static int is_mod_dir(const char* base, const char* name) {
     if (stat(p, &st) == 0 && S_ISDIR(st.st_mode)) return 1;
     snprintf(p, sizeof p, "%s/%s/gear/Sonic's Shoes.glb", base, name);
     if (stat(p, &st) == 0 && S_ISREG(st.st_mode)) return 1;
+    snprintf(p, sizeof p, "%s/%s/running-shoes", base, name);  /* Running Shoes files (running_shoes.c) */
+    if (stat(p, &st) == 0 && S_ISDIR(st.st_mode)) return 1;
     snprintf(p, sizeof p, "%s/%s/music", base, name);  /* a music pack (music.c) */
     if (stat(p, &st) == 0 && S_ISDIR(st.st_mode)) return 1;
     snprintf(p, sizeof p, "%s/%s/mod.ini", base, name);

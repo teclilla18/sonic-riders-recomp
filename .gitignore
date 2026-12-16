@@ -135,3 +135,8 @@ docs/local/
 fps-drop-reports/
 # local Worker settings (secrets)
 .dev.vars
+
+# Locally converted shoe presentation media
+*.rrsnd
+*.rrjetfx
+*.rrjets

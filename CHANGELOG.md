@@ -1,9 +1,80 @@
 # Changelog
 
+## Unreleased
+
+- **Picture presets remade from measurements** (PC, F1 > Picture > Quick look). Each one now does what its name says, and each step costs more and looks different: **Fast** really is faster than Original (it draws at 1x and sharpens), **Balanced** adds glow and modern light, **Beautiful** adds visible sun shadows, **Ultra** ray-traced light, **Photo** depth blur. 3x/4x picture sizes were dropped from the presets: the smoothing drew them at 2/3 size anyway, so they cost a lot and added no sharpness.
+- **Mark a problem with F9** (PC): press F9 the moment something looks or runs wrong. The game saves that picture and notes the moment (picture settings, graphics-card time, frame rate) in its log; **F1 > Report a bug** then puts it all in one zip, with your graphics card and screen. The log also gets a short picture line every 10 seconds of racing.
+- **Sonic's Shoes boost with jet flames**: boosting on Sonic's Shoes shoots the Air Shoes' flames from Sonic's soles, in the blue of his boost aura; the Super forms' flames are gold, matching their aura.
+- **Online: the Shoes look switch works in online rooms.** Press X on Sonic's confirmed Shoes card to switch between the Riders shoes and the Soap Shoes, also online; everyone sees it. Online rooms start on the Riders shoes. Online version 29: play with others on the same version.
+- Sonic’s Shoes can use Sonicvoir’s optional Soap Shoes on the Riders model (GameCube X beside the preview) and five synchronized movement loops in Player Entry and races. Existing 12-clip packs still work. See [Running Shoes](docs/notes/running-shoes.md).
+- **Running Shoes in one place:** every character's Running Shoes (Sonic's Shoes, Shadow's Shoes) now share one **Running Shoes** page in the F1 menu and one section on the PC launcher's Game page, with one switch that turns them on or off for everyone (used from the next start; online rooms always have them). Their files now live together in the game's `running-shoes` folder, one folder per character; older installs keep working as they are.
+- Running Sonic, Skating Shadow and both Super forms can share a local boost sound bank. The boost builds into looping wind, follows active boost time and fades on release. Shadow keeps his own skating sounds.
+
+- An optional local Air Shoes profile adds five animated outlets per foot, skate sounds timed to each stride and quiet boost wind for Shadow and Super Shadow. The confirmed Shoes preview stays silent. No media is bundled.
+
+- **Shadow's Shoes** now follow Auto Accelerate offline even when Sonic never appears. Shadow plants his feet at a stop and takes quicker, steadier strides as he accelerates. Both pairs of Shoes skip the skate wheel and push-off sounds offline.
+
+- **A second controller turned on after the game started can join again** (PC, Linux / Steam Deck). With Time Attack leaderboard uploads on, the game only counted controllers connected at start, so player 2 could not join at character select.
+- **Characters stay inside their boxes on character select in wide screens** (16:9 and Fit to screen, every platform). In 2-player, player 2's character was drawn over their name, most visibly at "Are you ready?"; player 1's sat a little to the right.
+- **Story Mode: race as any character and gear you like** (#102; F1 menu > Game rules > **Choose story character**, off by default, offline only). Before each story race the game's own Player Entry screen comes up; pick your racer and Extreme Gear and you race that story chapter with them. The story scenes stay as they are.
+- **New cheats: Infinite air and Infinite rings** (F1 menu > Cheats, off by default, offline races only). Infinite air keeps your air tank full (with the Chaos Emerald you never drop under 100 rings). Infinite rings keeps your rings at the most you can hold: 999 with "999 rings" on, otherwise 100, so you reach the top gear level at once.
+- **No more wrong-way respawn** (offline races). Riding the wrong way for about 5 seconds used to put you back on the track and lose your rings, with a turn-around sign and a warning beep. Now none of that happens. To get the original back, untick **No wrong-way respawn** in Game rules. Online races keep the original rule.
+- **16:9 screen option is back** (F1 > Picture > Screen shape, and the PC launcher's Graphics page). Pick it to always get a 16:9 picture, with the HUD at its edges, even on an ultrawide monitor (black bars at the sides). Handy for recording 16:9 videos. Fit to screen still fills any screen shape.
+- **Cheats have their own page** in the F1 menu, right after Game rules.
+- **Game rules tidied** (F1 menu and the launcher's Game page, now the same): Running gear options sit right under Super Sonic and Super Shadow, **Keep gear level** moved to Cheats, and **Flight** is no longer marked experimental. The launcher's Game page now has all the rules and cheats too.
+- **Mods sorted by kind.** The Mods page (F1 menu and launcher) now lists **Textures**, **Characters and gear** and **Stages** apart instead of one long list. Song packs moved to the Music pages (in the launcher: the **Song packs** button on Custom Music). Mods sort themselves by what is inside them; mod makers can also set `type =` in `mod.ini`.
+## Unreleased (PC picture options, branch claude/visual-pack-taa-wip)
+
+- Made dark roads and walls easier to see with Remaster on Green Cave, White Cave, Egg Factory and Sand Ruins.
+- Reduced DLSS hitches when adaptive resolution restores quality on PCs with enough free video memory. Requires an updated rr_graphics.dll.
+- Fixed missing textures in deeply nested Windows HD pack folders.
+- Reduced repeated decoding of HD texture packs during PC course loading.
+- Reduced buffer allocation work when automatic quality changes the internal resolution on PC.
+- Kept more detail on sunlit buildings and rails with Remaster enabled.
+- Preserved more colour in bright neon lights and softened changes in wet-road reflections near silhouettes.
+- Reduced speckling on smooth roads and buildings above 50% Sharpen on PC.
+- Fixed a whole-picture wobble in NVIDIA DLSS. Update the optional rr_graphics.dll for this fix.
+- Reduced lens colour separation with Distance clarity and adjusted wet-road reflections during motion.
+- Optional Cloud drift for Metal City and Volumetric sunlight for PCs with hardware Sun shadows.
+  Both start off. Sunlight requires the matching Windows graphics module.
+- Independent switches for Metal City clouds and Night Chase stars, plus an optional verified sky downloader.
+  Added Road roughness for wet reflections and Light scattering for bloom and sun rays.
+- Windows can use local clouds for Metal City and a choice of naturally coloured Milky Way and Qwantani skies for Night Chase. Added Distance clarity,
+  steadier wet reflections and experimental HDR output and NVIDIA Reflex options. See [setup](docs/notes/remaster-look.md).
+
+
+- **PC presets and automatic quality** add six starting looks, a before/after comparison, GPU feedback, adaptive shading and optional 3x resolution scaling.
+- **Offline photo mode** pauses a race for a clean shot with camera, exposure and focus controls. Nearby lights can tint riders, and course brightness can be adjusted separately.
+- **Windows menus** render at higher resolution. PC players can set custom frame limits, try a shorter GPU queue and run an offline benchmark.
+- **Windows frame pacing** uses a more precise timer and wakes the game directly when a frame is due. FPS drop reports separate fixed-clock sleep from game work.
+- **Balanced 60 FPS** in F1 > Picture keeps the colours and wet road, reduces blur and trims extra shading. Undo preset restores the affected controls before you quit.
+- **PC performance and motion clarity** improved with cheaper hardware shadows and contact shading, less repeated work in the renderer, and a clearer view of the road ahead during boosts.
+- **Wet streets** use steadier reflections near the rider. **Bloom** responds across its range with Neon night on. The Picture menu explains when effects overlap.
+- **Temporal anti-aliasing** smooths edges in motion. Choose TAA at the current resolution or Temporal upscale to render fewer pixels in races.
+- **DLSS and FSR 3.1 upscaling** and **ray-traced sun shadows and contact shading** are available with the [optional Windows graphics module](docs/notes/remaster-look.md). The built-in temporal upscaler takes over if the selected upscaler is unavailable.
+- **Night City** has deeper teal shadows, wider pools of reflected light and brighter signs in the neon setting. Rain now falls downward and Far blur has a stronger effect on distant buildings.
+- **New picture options on PC** (F1 > Picture, off by default)
+  - **Distant textures:** far track surfaces stay sharp and steady instead of shimmering.
+  - **Contact shading:** soft shadows where things meet, under racers, along rails and walls.
+  - **Speed blur:** the edges of the picture streak past at high speed and while boosting; your racer stays sharp.
+  - **Sun shadows, sun rays and sun position:** shadows and light beams in the sun's direction, and a choice of a low evening sun.
+  - **Remaster look:** film-style light with richer, warmer colours, distance haze in the sky's colour and a softly out-of-focus background.
+  - **Wet streets:** the road shines like after rain and reflects lights, signs and racers.
+  - **Neon night:** coloured signs glow, the haze takes their colour, teal shadows and warm highlights; on its own only on night tracks.
+  - **Lens:** slightly darker corners, faint colour fringes and a light film grain.
+- **Auto exposure** (Picture > Remaster look): like eyes adjusting, very bright moments (sun, turbulence, white flashes) are brought down so they no longer turn white; dark places stay dark.
+- **Remaster light reworked** after studying modern games: deeper, richer darks (a film curve with a real toe), bright parts that keep their colour instead of washing out, more texture in dark and bright areas (local contrast), cool shadows and warm highlights, no banding in dark gradients.
+- **Glow (bloom) is wider and softer** (four glow sizes, no sparkling single pixels), and **wet streets reflect along the whole road**, with far reflections blurring like real wet asphalt.
+- **Ray-traced light bounce:** light bounces off what is on screen onto nearby surfaces (neon tints walls, bright ground lights racers from below). Screen-space ray tracing, works on any graphics card.
+- **Rain** on night tracks (together with Neon night and Wet streets they switch on by themselves only on dark tracks, judged from each stage's own lighting), and **light streaks** through bright neon.
+- **Sharpen is now clearly visible:** up to 50% it is AMD's own range, above 50% a second sharpening pass makes the picture much crisper (before, even 100% was hard to see on large screens).
+- **Character lighting: new "Modern" choice:** smooth lighting plus a soft shine from the sun and a light rim around the racers, like modern Sonic games. "Smooth" alone stays close to the original look.
+
 ## v0.14.4 (2026-12-12)
 
 - **Online: the Shoes look right at character select, on every device.** Sonic's Shoes and Shadow's Shoes show their gear picture, name, shoes and running animation in online rooms, and picking them no longer ends the online session when players are on different devices (for example a Steam Deck and a Windows PC). Online version 28: everyone needs v0.14.4. (v0.14.3 had this desync and was withdrawn.)
 - **Faster updates on PC, Linux / Steam Deck and the Switch setup:** an update now rebuilds only the parts of the game that changed instead of the whole game.
+- **Switch and Switch 2 updates no longer copy the disc image again** when it is already on the SD card (added to the v0.14.4 downloads the same day).
 - Everything else is in v0.14.2; see its notes below.
 
 ## v0.14.2 (2026-12-11)

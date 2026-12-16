@@ -80,7 +80,15 @@ author = your name
 version = 1.0
 description = What it changes.
 game = GXEE8P    ; optional: the game it is made for (a mod for another game is left out)
+type = stages    ; optional: where the menus list it (see below)
 ```
+
+**Where a mod shows up.** The in-game Mods page and the launcher's Mods page sort mods into **Textures**,
+**Characters and gear**, **Stages** and **Other**; song packs are on the **Music** pages. The game decides by what
+the mod folder holds: `textures/` is a texture pack, `music/` or `.ADX` files a song pack, `gear/`, `[gear.*]`
+stats, character packs (`P…`) or voice banks (`….DAT`) characters and gear, stage data (disc files whose name starts
+with a digit) a stage mod; the kind with the most files wins. Anything else (only `[memory]` / `[gecko]` codes, other
+files) is Other. To choose yourself, set `type =` to `textures`, `characters`, `gear`, `stages`, `music` or `other`.
 
 Rules:
 

@@ -180,8 +180,8 @@ int texpack_active(void);
 uint64_t texpack_xxh64(const uint8_t* p, size_t len);
 void texpack_name(char* out, size_t n, const uint8_t* src, uint32_t size, int fmt, uint32_t w, uint32_t h, int mip,
                   const uint8_t* tlut, uint32_t tlut_bytes, int* has_tlut);
-uint8_t* texpack_load(const char* name, int has_tlut, uint32_t* w, uint32_t* h, void** pending);
-uint8_t* texpack_take(void* pending, uint32_t* w, uint32_t* h);
+uint8_t* texpack_load(const char* name, int has_tlut, uint32_t* w, uint32_t* h, void** pending, unsigned* bc7);
+uint8_t* texpack_take(void* pending, uint32_t* w, uint32_t* h, unsigned* bc7);
 void texpack_new_frame(void);
 void texpack_dump(const char* name, const uint8_t* rgba, uint32_t w, uint32_t h);
 
@@ -486,9 +486,11 @@ int gx_texture_lookup(int map) {
         if (((g_frame + (uint32_t)(key >> 5)) & 15) || (hash_bytes(src, size) ^ th) == e->full) {
             if (e->pending) {
                 uint32_t pw, ph;
-                uint8_t* pixels = texpack_take(e->pending, &pw, &ph);
+                unsigned bc7 = 0;
+                uint8_t* pixels = texpack_take(e->pending, &pw, &ph, &bc7);
                 if (pixels) {
                     GxTexture* replacement = new_texture(pw, ph, 0, pixels);
+                    replacement->bc7_levels = bc7;
                     forget_racer_tag(replacement->id);
                     if (gx_texture_is_racer_tag(e->id)) mark_racer_tag(replacement->id);
                     gx_frame_retire(e->id);
@@ -513,8 +515,12 @@ int gx_texture_lookup(int map) {
         int has_tlut, mip = ((mode0 >> 5) & 3) != 0;  /* TexMode0 mipmap filter: Dolphin's "_m" */
         texpack_name(pack_name, sizeof pack_name, src, size, (int)fmt, w, h, mip, tlut, tlut_bytes, &has_tlut);
         uint32_t pw, ph;
-        uint8_t* px = texpack_load(pack_name, has_tlut, &pw, &ph, &pending);
-        if (px) t = new_texture(pw, ph, 0, px);
+        unsigned bc7 = 0;
+        uint8_t* px = texpack_load(pack_name, has_tlut, &pw, &ph, &pending, &bc7);
+        if (px) {
+            t = new_texture(pw, ph, 0, px);
+            t->bc7_levels = bc7;
+        }
     }
     if (!t) {
         t = new_texture(w, h, 0, NULL);

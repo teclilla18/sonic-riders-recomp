@@ -173,6 +173,21 @@ decl void boost_hold_tick(uint32_t racer);
 # fills Super Sonic's ring fuel
 decl void lv_super_spin_turn(uint32_t racer);
 818A78EC before lv_super_spin_turn(c->r[3]);
+# ---- Cheats (cheats.c, F1 > Cheats, offline only): "Infinite air" / "Infinite rings" refill a local player's air
+# (+0x984) and rings (+0xB98) at the end of the racer's fuel step (fn 81815C2C, racer r29), after the fuel and
+# ring clamps and the ring-gear mirror, before the state handler. Nothing changes while both are off.
+decl void cheats_fuel_step(uint32_t racer);
+81816108 before cheats_fuel_step(c->r[29]);
+# ---- Wrong way (cheats.c, Game rules "No wrong-way fall", on by default, offline; also hides the sign): the racer update
+# fn 81810A20 (racer r30) counts racer +0xFEC while the racer faces the wrong way (+0xBA8 bit 0x10000000) and at
+# 81812BF4 compares it (r3) with 5 seconds of steps (r0): at or above it the racer falls (state 3, rings lost,
+# respawn). With the option the count is held just under the limit, so the native "not yet" path runs.
+decl int ww_no_fall(uint32_t racer);
+decl int ww_no_sign(uint32_t racer);
+81812BF4 before { if (ww_no_fall(c->r[30]) && c->r[3] >= c->r[0]) { c->r[3] = c->r[0] - 1u; st32(c->r[30] + 0xFECu, c->r[3]); } }
+# the turn-around sign: both race HUDs test the same bit (and r0 = bit, cr0) and skip the sign when it is clear
+818232C4 after { if (ww_no_sign(c->r[22])) c->cr[2] = 1; }
+81821628 after { if (ww_no_sign(c->r[29])) c->cr[2] = 1; }
 # a charge right after a boost: the decay above top speed (racer r24; f3 = speed, f0 = speed - decay, stored
 # by stfs f0, 0xaac(r24)) waits during the same 0.45 s
 decl int jump_charge_grace(uint32_t racer);
@@ -445,6 +460,8 @@ decl void shoes_card_text(uint32_t gear, uint32_t* text);
 81940898 before shoes_card_browse(c, c->r[30], c->r[27], &c->r[12], &c->r[4]);
 81940274 before shoes_card_confirmed(c, c->r[30], c->r[10], &c->r[0]);
 81940418 after shoes_card_text(c->r[7], &c->r[30]);
+decl void shoes_card_tick(uint32_t obj);
+81940928 before shoes_card_tick(c->r[30]);
 # Boost attack (fn 81896E54, attacker r28, victim r29): the attack entry byte +0x24 (table 819E73E4, by attack type
 # 81A17304[racer*2+1] and level) picks the pass-through branch (attacker keeps boost and speed, victim still hit at the
 # shared tail 818972B8) over the stopping attack (attacker state 21, animation 34). The Shoes pass through like Super Sonic.
@@ -483,10 +500,14 @@ decl void cam_look_view(uint32_t view);
 decl int shoes_sound_drop(uint32_t id, uint32_t lr);
 decl void se_probe(Cpu* c);
 decl int shoes_loop_drop(Cpu* c);
-# The skate gear's wheel sounds, one per foot (id AE010400 through 8008D78C at 81816364 and 818163E8, racer r29;
-# handles at racer +0xF44 / +0xF48): they start when a skater pushes off slowly, also under the Shoes (user,
-# 2026-12-10: "when starting up skating after having stopped and moving slow"). The game still starts them, so its
-# memory is the same on every machine; this machine leaves them out of what it plays (ax.c ax_voice_watch).
+# Skip both wheel loops (racer +0xF44 / +0xF48) before either starts on the Shoes.
+# Online keep the existing sound handles in synced memory and mute only the host mix.
+decl int netplay_in_session(void);
+8181633C before if ((shoes_racer_on(c->r[29]) || shadow_shoes_racer(c->r[29])) && !netplay_in_session()) goto L_81816448;
+# The skate motion also starts alternating push sounds (AE010100, handles +F60/+F64)
+# independently of the wheel loops. Keep the normal animation update after each sound block.
+818B6DDC before if ((shoes_racer_on(c->r[26]) || shadow_shoes_racer(c->r[26])) && !netplay_in_session()) goto L_818B7378;
+818B6F44 before if ((shoes_racer_on(c->r[26]) || shadow_shoes_racer(c->r[26])) && !netplay_in_session()) goto L_818B704C;
 decl void ax_voice_watch(int phase, int mute);
 81816364 before { if (shoes_racer_on(c->r[29]) || shadow_shoes_racer(c->r[29])) ax_voice_watch(0, 0); }
 81816368 before { if (shoes_racer_on(c->r[29]) || shadow_shoes_racer(c->r[29])) ax_voice_watch(1, 1); }
@@ -527,3 +548,27 @@ decl void online_air_warning_begin(uint32_t work);
 # and player 1's view then drew only the far backdrop (no track). Racers 5-8 have no view: skip those writes, only
 # with 3-4 views (8 racers there come only from the online room rule), so 1-2 player races stay the game's own.
 81812A00 before if (ld8(c->r[30] + 0x1029u) >= 4 && ld32(0x8021B8C8u) >= 3) goto L_81812AC0;
+
+# ---- Story Mode: race as the character and gear you choose (#102, runtime/src/story_pick.c). The story screen
+# task (fn 8193B84C) copies the race's racer list into the racers in the loop 8193BD28-8193BDD0 (r26 = entry,
+# r24 = entry pointer, r25 = racer); 8193BD2C sign-extends entry r26's character in r4: entry 0 is the player.
+decl uint32_t story_pick_char(uint32_t entry, uint32_t list_char);
+decl void story_pick_after(void);
+8193BD2C before { c->r[4] = story_pick_char(c->r[26], c->r[4]); }
+8193BDD4 before { story_pick_after(); }
+# The picker: the Story menu's A sends the menu to Player Entry (0x18) instead of the fade-out (0); the menu's
+# story exit case (exit kind 3, after the racer swap loop) hands Player Entry's pick to story_pick_set.
+decl uint32_t story_pick_menu(uint32_t screen, uint32_t task, uint32_t menu_work);
+decl void story_pick_exit(void);
+81914208 before { c->r[0] = story_pick_menu(c->r[0], c->r[30], c->r[31]); }
+819152C0 before { story_pick_exit(); }
+# Player Entry's Back goes to Track Select (0x16, r3; r31 = menu work): back to the Story menu instead
+decl uint32_t story_pick_back(uint32_t screen, uint32_t menu_work);
+81914B48 before { c->r[3] = story_pick_back(c->r[3], c->r[31]); }
+# Before every chapter's race: after a story race's results (818AFF98 restarts the story manager) go back to
+# the menu instead (818AFFB4, the game's path after the last race); the menu task's dispatch (819130F8, screen
+# in r0, task r30, work r31) turns the Story menu into Player Entry; story_pick_exit restores the story step.
+decl int story_pick_after_race(void);
+decl uint32_t story_pick_resume(uint32_t screen, uint32_t task, uint32_t menu_work);
+818AFF98 before if (story_pick_after_race()) goto L_818AFFB4;
+819130F8 before { c->r[0] = story_pick_resume(c->r[0], c->r[30], c->r[31]); }

@@ -1619,6 +1619,16 @@ void netplay_latch(GcPad* pads) {
     for (int ch = 0; ch < MAXP; ch++) pads[ch] = k_neutral;
     if (!g_active) {
         for (int ch = 0; ch < MAXP; ch++) { input_get_pad(ch, &pads[ch]); auto_spin_pad(ch, &pads[ch], ppc_detclock_steps()); }
+        {   /* SR_MENULOG=1 offline too (online_rules logs it online): each menu screen change */
+            static int last = -2, on = -1;
+            if (on < 0) on = getenv("SR_MENULOG") != NULL;
+            if (on) {
+                uint32_t w = 0;
+                int sc = menu_screen(&w);
+                if (sc != last) rt_log("[menu] step %u: screen %02X work %08X", ppc_detclock_steps(), sc & 0xFF, w);
+                last = sc;
+            }
+        }
         return;
     }
     uint32_t f = g_frame + 1, sum = g_sum_next;

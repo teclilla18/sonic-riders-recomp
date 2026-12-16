@@ -11,10 +11,11 @@
 /* the 999 ring cap starts on, the original 100 one menu switch away (user, 2026-11-12) */
 Settings g_settings = {SCREEN_4_3, 0, RES_1X, 0, 0, FR_AUTO, 1, 0, 100, 2, 1, 0, 0, 100, 100, 0, 0, 0, 1, 0, 1, 1, 1, 1, 1, .drop_reports = 1,
                        .vol_master = 100, .vol_music = 100, .vol_effects = 100, .vol_voices = 100, .vol_boost = 75, .boost_sound = 0,
-                       .online_cpus = 1, .shoes_auto_accel = 1, .rings_999 = 1, .levels_45 = 1, .prize_rings = 1,
-                       .online_ring_capsules = 1, .shoes_fov = 120};
+                       .online_cpus = 1, .shoes_auto_accel = 1, .neon_auto = 1, .rings_999 = 1, .levels_45 = 1, .prize_rings = 1, .ww_no_fall = 1,
+                       .online_ring_capsules = 1, .shoes_fov = 120, .running_shoes = 1, .pc_night_sky = 35, .pc_galaxy = 1, .pc_day_clouds = 1, .pc_night_stars = 1};
 volatile int g_ring_hold = 999;  /* patches.txt: the most rings a racer holds (g_ring_cap unless "999 rings" is off) */
 volatile int g_keep_level;       /* patches.txt: the game's level-down checks are skipped */
+volatile int g_ww_no_fall;       /* cheats.c: a player going the wrong way never falls and gets no turn-around sign */
 static int g_levels45 = 1;
 volatile int g_ring_cap = 999;  /* patches.txt: the most rings a racer holds */
 static int g_fixed_ring_cap;    /* settings_fix_ring_cap, 0 = the setting's */
@@ -35,7 +36,7 @@ static volatile float g_wide_k = 1.0f;
 static float g_fixed_k;  /* settings_fix_wide_k */
 
 const char* settings_screen_name(int mode) {
-    static const char* const names[SCREEN_MODES] = {"4:3 (original)", "16:9 widescreen", "16:9 stretched (removed)", "Fit to screen"};
+    static const char* const names[SCREEN_MODES] = {"4:3 (original)", "16:9", "16:9 stretched (removed)", "Fit to screen"};
     return mode >= 0 && mode < SCREEN_MODES ? names[mode] : "?";
 }
 
@@ -46,11 +47,156 @@ const char* settings_resolution_name(int res) {
 }
 
 const int settings_pc_fps_presets[] = {30, 45, 60, 120, 144, 180, 240, PC_FPS_UNLIMITED, 0};
+const char* const pc_preset_names[PC_PRESETS] = {
+    "Custom", "Original", "Fast", "Balanced", "Beautiful", "Ultra", "Photo"
+};
+
+/* Switch from a common baseline. Only snapshot controls affected by these styles.
+ * Preserve unrelated changes made between previews, including view, input and audio. */
+#define FIELD(key) {&g_settings.key, 0, 0, #key}
+static struct { int *value; int previous, edited; const char* name; } controls[] = {
+        FIELD(pc_fps), FIELD(framerate), FIELD(pc_scale), FIELD(msaa), FIELD(taa), FIELD(sharpness),
+        FIELD(speed_blur), FIELD(far_blur), FIELD(lens), FIELD(gi), FIELD(rt_ao), FIELD(ao),
+        FIELD(sun_shadows), FIELD(rt_shadows), FIELD(sun_rays), FIELD(remaster), FIELD(haze),
+        FIELD(wet), FIELD(neon), FIELD(neon_auto), FIELD(bloom), FIELD(rain), FIELD(auto_exposure),
+        FIELD(char_light), FIELD(grade_bright), FIELD(grade_warm), FIELD(grade_sat), FIELD(grade_contrast),
+        FIELD(aniso), FIELD(pc_adapt), FIELD(pc_lights), FIELD(pc_effects), FIELD(pc_clarity), FIELD(pc_sky), FIELD(pc_night_sky), FIELD(pc_galaxy),
+        FIELD(pc_day_clouds), FIELD(pc_night_stars), FIELD(pc_cloud_drift), FIELD(pc_volume), FIELD(pc_scatter), FIELD(pc_rough),
+        FIELD(sun_pos)
+    };
+#undef FIELD
+static int saved, showing_before;
+
+int settings_pc_comparing(void) { return showing_before; }
+
+void settings_pc_compare(void) {
+    if (!saved) return;
+    for (size_t i = 0; i < sizeof controls / sizeof controls[0]; ++i) {
+        if (!showing_before) controls[i].edited = *controls[i].value;
+        *controls[i].value = showing_before ? controls[i].edited : controls[i].previous;
+    }
+    showing_before = !showing_before;
+}
+
+static void preset_values(Settings* s, int preset);
+void settings_pc_preset(int preset) {
+    if (preset < 0 || preset >= PC_PRESETS || (!saved && preset == PC_CUSTOM)) return;
+    for (size_t i = 0; i < sizeof controls / sizeof controls[0]; ++i) {
+        if (saved) *controls[i].value = controls[i].previous;
+        else controls[i].previous = *controls[i].value;
+    }
+    showing_before = 0;
+    saved = preset != PC_CUSTOM;
+    if (!saved) return;
+    preset_values(&g_settings, preset);
+}
+
+/* The one-click picture presets (remade 2026-12-14 from measurements, user: "presets that make sense and actually
+ * work as intended, with visual and FPS proof"; proof script build/presets/presets.ps1). Each preset has one job and
+ * each step up both costs more and changes the picture. Measured costs and the findings behind them are in
+ * docs/notes/picture-presets.md. Key findings: at a 1080p-class screen 2x is already screen size, and the upscalers
+ * (FSR / DLSS / temporal upscale) draw at 2/3 of the chosen size, so 3x / 4x add cost without sharpness; MSAA and
+ * anisotropic filtering are nearly invisible; sun shadows, bloom, scattering, volumetric light and Remaster are the
+ * visible ones.
+ *   Original  - the game as it was at 2x, nothing added.
+ *   Fast      - more FPS than Original: draws at 1x and sharpens (no smoothing), adaptive detail, plus
+ *               only the free extras (custom skies, colours, sharpening, texture filtering).
+ *   Balanced  - prettier at a small cost: glow, Remaster light, haze, sun rays, modern character light, night neon
+ *               and wet streets, FSR 3.1 (or DLSS) smoothing at full size.
+ *   Beautiful - Balanced plus shadows: sun shadows from a low sun, contact shading, light bouncing off walls.
+ *   Ultra     - Beautiful with ray-traced sun shadows, sunbeams (volumetric light) and ray-traced contact shading
+ *               on Windows; stronger light everywhere.
+ *   Photo     - Ultra plus depth blur, lens touches and night rain, for pictures (softer for racing). */
+static void preset_values(Settings* s, int preset) {
+    int original = preset == PC_ORIGINAL, fast = preset == PC_PERFORMANCE, bal = preset == PC_BALANCED;
+    int high = preset == PC_HIGH, ultra = preset == PC_ULTRA, photo = preset == PC_CINEMATIC;
+    int shadows = high || ultra || photo, rich = ultra || photo, look = !original && !fast;
+    s->pc_fps = 0;
+    s->framerate = FR_AUTO;
+    s->pc_scale = fast ? 1 : 2;  /* 1x: +22% FPS over Original on an RTX 3060 at 2560x1080 */
+    s->msaa = 1;
+    /* smoothing: Fast has none (cheapest); the others keep DLSS when it was chosen
+     * (RTX cards), otherwise FSR 3.1 (the game's own temporal smoothing without the Windows graphics module) */
+    s->taa = original || fast ? 0 : s->taa == 3 ? 3 : 4;
+    s->pc_adapt = original ? 0 : 1;
+    s->sharpness = original ? 0 : fast ? 40 : 30;
+    s->aniso = original ? 0 : 16;
+    s->char_light = look ? 2 : 0;
+    s->sun_pos = shadows ? 1 : 0;
+    /* custom skies (free) */
+    s->pc_sky = original ? 0 : 100;
+    s->pc_day_clouds = s->pc_cloud_drift = s->pc_night_stars = s->pc_galaxy = !original;
+    if (!original && s->pc_night_sky < 10) s->pc_night_sky = 40;
+    /* colours (free) */
+    s->grade_bright = s->grade_warm = 0;
+    s->grade_sat = original ? 100 : 108;
+    s->grade_contrast = original ? 100 : 104;
+    /* light */
+    s->bloom = !look ? 0 : rich ? 50 : 40;
+    s->remaster = !look ? 0 : rich ? 72 : 55;
+    s->auto_exposure = !look ? 0 : 50;
+    s->sun_rays = !look ? 0 : rich ? 55 : 40;
+    s->pc_scatter = !look ? 0 : rich ? 60 : 45;
+    s->haze = !look ? 0 : 30;
+    s->pc_lights = !look ? 0 : rich ? 78 : 60;
+    s->pc_effects = !look ? 0 : rich ? 55 : 45;
+    /* shadows */
+    s->gi = !shadows ? 0 : rich ? 60 : 40;
+    s->rt_shadows = s->rt_ao = s->pc_volume = 0;
+#ifdef _WIN32
+    if (rich) s->rt_shadows = 80, s->pc_volume = 60, s->rt_ao = 50;
+#endif
+    s->ao = shadows && !s->rt_ao ? 65 : 0;
+    s->sun_shadows = shadows && !s->rt_shadows ? 90 : 0;
+    /* night tracks (wet streets, neon and rain appear only where the stage is dark) */
+    s->neon_auto = 1;
+    s->neon = !look ? 0 : rich ? 82 : 68;
+    s->wet = !look ? 0 : rich ? 70 : 55;
+    s->pc_rough = !look ? 0 : 45;
+    s->rain = photo ? 35 : 0;
+    /* camera: no motion blur in the racing presets (it smears at speed) */
+    s->speed_blur = 0;
+    s->far_blur = photo ? 65 : 0;
+    s->lens = photo ? 50 : 0;
+    s->pc_clarity = !look ? 0 : 55;
+}
+
+/* 1 when the current picture settings are exactly what a preset gives (the menu marks that preset) */
+int settings_pc_preset_matches(int preset) {
+    if (preset <= PC_CUSTOM || preset >= PC_PRESETS) return 0;
+    Settings t = g_settings;
+    preset_values(&t, preset);
+    for (size_t i = 0; i < sizeof controls / sizeof controls[0]; ++i) {
+        size_t off = (size_t)((char*)controls[i].value - (char*)&g_settings);
+        if (*(int*)((char*)&t + off) != *controls[i].value) return 0;
+    }
+    return 1;
+}
+
+/* tester logs (render_gl.c): the preset the picture settings match now, and every picture setting as name=value */
+int settings_pc_current_preset(void) {
+    for (int p = PC_ORIGINAL; p < PC_PRESETS; p++)
+        if (settings_pc_preset_matches(p)) return p;
+    return PC_CUSTOM;
+}
+
+void settings_pc_describe(char* out, size_t n) {
+    size_t k = (size_t)snprintf(out, n, "preset=%s", pc_preset_names[settings_pc_current_preset()]);
+    for (size_t i = 0; i < sizeof controls / sizeof controls[0] && k < n; ++i)
+        k += (size_t)snprintf(out + k, n - k, " %s=%d", controls[i].name, *controls[i].value);
+}
+
+void settings_pc_balanced(int restore) { settings_pc_preset(restore ? PC_CUSTOM : PC_BALANCED); }
+
 int settings_pc_fps_valid(int v) {
-    if (v == 0) return 1;
+    if (v == 0 || v == PC_FPS_UNLIMITED) return 1;
+#if defined(__SWITCH__) || defined(__ANDROID__) || defined(SR_IOS)
     for (int i = 0; settings_pc_fps_presets[i]; i++)
-        if (settings_pc_fps_presets[i] == v) return v != 30 && v != 60;  /* those two are pc_fps 0 */
+        if (v == settings_pc_fps_presets[i] && v != 30 && v != 60) return 1;
     return 0;
+#else
+    return v == 45 || (v >= 61 && v <= 360);
+#endif
 }
 
 const char* settings_framerate_name(int mode) {
@@ -140,6 +286,7 @@ static void apply(void) {
     g_ring_hold = g_ring_cap == 100 || (own && !g_settings.rings_999) ? 100 : g_ring_cap;
     g_levels45 = g_ring_cap != 100 && g_ring_hold != 100 && (!own || g_settings.levels_45);
     g_keep_level = own && g_settings.keep_level;
+    g_ww_no_fall = own && g_settings.ww_no_fall;  /* offline only (an online room / a recording plays the original) */
     /* part of Riders Rebuilt: only with it (an online host / a recording: its value) */
     g_boost_hold = g_fixed_boost_hold >= 0 ? g_fixed_boost_hold : g_settings.boost_hold && g_ring_cap != 100;
     g_ring_replenish = g_fixed_ring_replenish >= 0 ? g_fixed_ring_replenish
@@ -154,6 +301,11 @@ int settings_handheld_pc(void) {
 }
 
 void settings_load(void) {
+#ifdef _WIN32
+    /* Local playtest launcher default. Explicit saved values, including zero, win. */
+    const char* skies = getenv("SR_CITY_SKIES");
+    if (skies && !strcmp(skies, "1")) g_settings.pc_sky = 100;
+#endif
     FILE* f = fopen(platform_settings_path(), "r");
     if (f) {
         char line[128];
@@ -189,7 +341,49 @@ void settings_load(void) {
             else if (!strcmp(line, "grade_contrast") && v >= 50 && v <= 150) g_settings.grade_contrast = v;
             else if (!strcmp(line, "grade_sat") && v >= 0 && v <= 200) g_settings.grade_sat = v;
             else if (!strcmp(line, "grade_warm") && v >= -50 && v <= 50) g_settings.grade_warm = v;
-            else if (!strcmp(line, "char_light")) g_settings.char_light = v != 0;
+            else if (!strcmp(line, "aniso") && (v == 0 || v == 2 || v == 4 || v == 8 || v == 16)) g_settings.aniso = v;
+            else if (!strcmp(line, "ao") && v >= 0 && v <= 100) g_settings.ao = v;
+            else if (!strcmp(line, "speed_blur") && v >= 0 && v <= 100) g_settings.speed_blur = v;
+            else if (!strcmp(line, "sun_rays") && v >= 0 && v <= 100) g_settings.sun_rays = v;
+            else if (!strcmp(line, "sun_shadows") && v >= 0 && v <= 100) g_settings.sun_shadows = v;
+            else if (!strcmp(line, "sun_pos") && v >= 0 && v <= 3) g_settings.sun_pos = v;
+            else if (!strcmp(line, "remaster") && v >= 0 && v <= 100) g_settings.remaster = v;
+            else if (!strcmp(line, "haze") && v >= 0 && v <= 100) g_settings.haze = v;
+            else if (!strcmp(line, "far_blur") && v >= 0 && v <= 100) g_settings.far_blur = v;
+            else if (!strcmp(line, "wet") && v >= 0 && v <= 100) g_settings.wet = v;
+            else if (!strcmp(line, "neon") && v >= 0 && v <= 100) g_settings.neon = v;
+            else if (!strcmp(line, "neon_all")) g_settings.neon_auto = v == 0;
+            else if (!strcmp(line, "lens") && v >= 0 && v <= 100) g_settings.lens = v;
+            else if (!strcmp(line, "rain") && v >= 0 && v <= 100) g_settings.rain = v;
+            else if (!strcmp(line, "gi") && v >= 0 && v <= 100) g_settings.gi = v;
+            else if (!strcmp(line, "auto_exposure") && v >= 0 && v <= 100) g_settings.auto_exposure = v;
+            else if (!strcmp(line, "rt_shadows") && v >= 0 && v <= 100) g_settings.rt_shadows = v;
+            else if (!strcmp(line, "rt_ao") && v >= 0 && v <= 100) g_settings.rt_ao = v;
+            else if (!strcmp(line, "taa")) g_settings.taa = v >= 0 && v <= 4 ? v : 0;
+            else if (!strcmp(line, "char_light")) g_settings.char_light = v < 0 ? 0 : v > 2 ? 2 : v;  /* 2 = Modern (PC) */
+            else if (!strcmp(line, "pc_hdr")) g_settings.pc_hdr = v == 1;
+            else if (!strcmp(line, "pc_white") && v >= 80 && v <= 350) g_settings.pc_white = v;
+            else if (!strcmp(line, "pc_reflex")) g_settings.pc_reflex = v == 1;
+            else if (!strcmp(line, "pc_sky") && v >= 0 && v <= 100) g_settings.pc_sky = v;
+            else if (!strcmp(line, "pc_day_clouds") && v >= 0 && v <= 1) g_settings.pc_day_clouds = v;
+            else if (!strcmp(line, "pc_night_stars") && v >= 0 && v <= 1) g_settings.pc_night_stars = v;
+            else if (!strcmp(line, "pc_cloud_drift")) g_settings.pc_cloud_drift = v == 1;
+            else if (!strcmp(line, "pc_volume") && v >= 0 && v <= 100) g_settings.pc_volume = v;
+            else if (!strcmp(line, "pc_scatter") && v >= 0 && v <= 100) g_settings.pc_scatter = v;
+            else if (!strcmp(line, "pc_rough") && v >= 0 && v <= 100) g_settings.pc_rough = v;
+            else if (!strcmp(line, "pc_galaxy")) g_settings.pc_galaxy = v == 1;
+            else if (!strcmp(line, "pc_night_sky") && v >= 10 && v <= 100) g_settings.pc_night_sky = v;
+            else if (!strcmp(line, "pc_clarity") && v >= 0 && v <= 100) g_settings.pc_clarity = v;
+            else if (!strcmp(line, "pc_effects") && v >= 0 && v <= 100) g_settings.pc_effects = v;
+            else if (!strcmp(line, "pc_lights") && v >= 0 && v <= 100) g_settings.pc_lights = v;
+            else if (!strncmp(line, "track_light_", 12) && v >= -50 && v <= 50) {
+                char* end;
+                long stage = strtol(line + 12, &end, 10);
+                if (end != line + 12 && !*end && stage >= 0 && stage < 256) g_settings.track_light[stage] = v;
+            }
+            else if (!strcmp(line, "pc_adapt") && v >= 0 && v <= 2) g_settings.pc_adapt = v;
+            else if (!strcmp(line, "pc_sync") && v >= 0 && v <= 2) g_settings.pc_sync = v;
+            else if (!strcmp(line, "pc_low_queue")) g_settings.pc_low_queue = v != 0;
             else if (!strcmp(line, "pc_fps") && settings_pc_fps_valid(v)) g_settings.pc_fps = v;
             else if (!strcmp(line, "pad_background")) g_settings.pad_background = v != 0;
             else if (!strcmp(line, "sharpness") && v >= 0 && v <= 100) g_settings.sharpness = v;
@@ -198,7 +392,9 @@ void settings_load(void) {
             else if (!strcmp(line, "rings_999")) g_settings.rings_999 = v != 0;
             else if (!strcmp(line, "levels_45")) g_settings.levels_45 = v != 0;
             else if (!strcmp(line, "keep_level")) g_settings.keep_level = v != 0;
+            else if (!strcmp(line, "ww_no_fall")) g_settings.ww_no_fall = v != 0;
             else if (!strcmp(line, "prize_rings")) g_settings.prize_rings = v != 0;
+            else if (!strcmp(line, "story_choose")) g_settings.story_choose = v != 0;
             else if (!strcmp(line, "online_ring_capsules")) g_settings.online_ring_capsules = v != 0;
             else if (!strcmp(line, "shoes_fov") && v >= FOV_MIN && v <= FOV_MAX) g_settings.shoes_fov = v;
             else if (!strcmp(line, "auto_spin")) g_settings.auto_spin = v != 0;
@@ -210,6 +406,9 @@ void settings_load(void) {
              * version whether chosen or not, is no longer read; a choice made from now on is saved under the new key */
             else if (!strcmp(line, "shoes_auto_accel2")) g_settings.shoes_auto_accel = v != 0;
             else if (!strcmp(line, "shoes_plain_drift")) g_settings.shoes_plain_drift = v != 0;
+            else if (!strcmp(line, "running_appearance0")) g_settings.running_appearance[0] = (unsigned)v & 0xAA;
+            else if (!strcmp(line, "running_appearance1")) g_settings.running_appearance[1] = (unsigned)v & 0xAA;
+            else if (!strcmp(line, "running_shoes")) g_settings.running_shoes = v != 0;
             else if (!strcmp(line, "vol_master")) g_settings.vol_master = v < 0 ? 0 : v > 100 ? 100 : v;
             else if (!strcmp(line, "vol_music")) g_settings.vol_music = v < 0 ? 0 : v > 100 ? 100 : v;
             else if (!strcmp(line, "vol_effects")) g_settings.vol_effects = v < 0 ? 0 : v > 100 ? 100 : v;
@@ -217,6 +416,8 @@ void settings_load(void) {
             else if (!strcmp(line, "vol_boost")) g_settings.vol_boost = v < 0 ? 0 : v > 100 ? 100 : v;
             else if (!strcmp(line, "boost_sound")) g_settings.boost_sound = v != 0;
             else if (!strcmp(line, "no_ring_drain")) g_settings.no_ring_drain = v != 0;
+            else if (!strcmp(line, "inf_air")) g_settings.inf_air = v != 0;
+            else if (!strcmp(line, "inf_rings")) g_settings.inf_rings = v != 0;
             else if (!strcmp(line, "upload_runs")) g_settings.upload_runs = v != 0;
         }
         fclose(f);
@@ -226,8 +427,14 @@ void settings_load(void) {
         g_settings.screen = SCREEN_FIT;
         g_settings.fullscreen = 1;
     }
+    /* Older profiles stored a single sky strength. A zero meant both off. */
+    if (!g_settings.pc_sky) g_settings.pc_day_clouds = g_settings.pc_night_stars = 0;
     const char* fr = getenv("SR_FRAMERATE");  /* testing: 0 = 60 fps, 1 = Auto, 2 = 30 fps (not saved unless changed in the menu) */
     if (fr && atoi(fr) >= 0 && atoi(fr) < FR_MODES) g_settings.framerate = atoi(fr);
+#if !defined(__SWITCH__) && !defined(__ANDROID__) && !defined(SR_IOS)
+    if (getenv("SR_PC_PRESET")) settings_pc_preset(atoi(getenv("SR_PC_PRESET")));
+    if (getenv("SR_PC_BALANCED") && atoi(getenv("SR_PC_BALANCED")) == 1) settings_pc_balanced(0);
+#endif
     const char* pf = getenv("SR_FPS");  /* testing: the PC picture rate (pc_fps; 0 = the game's, -1 = unlimited) */
     if (pf && settings_pc_fps_valid(atoi(pf))) g_settings.pc_fps = atoi(pf);
     const char* sh = getenv("SR_SHARPNESS");  /* testing: FSR sharpening 0-100 (not saved unless changed in the menu) */
@@ -236,6 +443,38 @@ void settings_load(void) {
      * SR_RES=0-3 (1x / 1.5x / 2x / 1.25x; Switch and phones) */
     const char* bl = getenv("SR_BLOOM");
     if (bl && atoi(bl) >= 0 && atoi(bl) <= 100) g_settings.bloom = atoi(bl);
+    /* testing, not saved unless changed in the menu: SR_ANISO=0/2/4/8/16, SR_AO=0-100 */
+    const char* an = getenv("SR_ANISO");
+    if (an) g_settings.aniso = atoi(an);
+    const char* ao = getenv("SR_AO");
+    if (ao && atoi(ao) >= 0 && atoi(ao) <= 100) g_settings.ao = atoi(ao);
+    const char* sb = getenv("SR_SPEEDBLUR");  /* testing: speed blur 0-100 */
+    if (sb && atoi(sb) >= 0 && atoi(sb) <= 100) g_settings.speed_blur = atoi(sb);
+    const char* sr = getenv("SR_SUNRAYS");  /* testing: sun rays 0-100 */
+    if (sr && atoi(sr) >= 0 && atoi(sr) <= 100) g_settings.sun_rays = atoi(sr);
+    const char* ss = getenv("SR_SUNSHADOWS");  /* testing: sun shadows 0-100 */
+    if (ss && atoi(ss) >= 0 && atoi(ss) <= 100) g_settings.sun_shadows = atoi(ss);
+    const char* sp = getenv("SR_SUNPOS");  /* testing: 0-3 */
+    if (sp && atoi(sp) >= 0 && atoi(sp) <= 3) g_settings.sun_pos = atoi(sp);
+    const char* rl = getenv("SR_REMASTER");  /* testing: remaster,haze,far blur (0-100 each) */
+    if (rl) sscanf(rl, "%d,%d,%d", &g_settings.remaster, &g_settings.haze, &g_settings.far_blur);
+    const char* wt = getenv("SR_WET");  /* testing: wet streets 0-100 */
+    if (wt && atoi(wt) >= 0 && atoi(wt) <= 100) g_settings.wet = atoi(wt);
+    const char* ne = getenv("SR_NEON");  /* testing: neon night 0-100 */
+    if (ne && atoi(ne) >= 0 && atoi(ne) <= 100) g_settings.neon = atoi(ne);
+    if (getenv("SR_NEON_ALL")) g_settings.neon_auto = atoi(getenv("SR_NEON_ALL")) == 0;
+    const char* ln = getenv("SR_LENS");  /* testing: lens touches 0-100 */
+    if (ln && atoi(ln) >= 0 && atoi(ln) <= 100) g_settings.lens = atoi(ln);
+    const char* rn = getenv("SR_RAIN");  /* testing: rain 0-100 */
+    if (rn && atoi(rn) >= 0 && atoi(rn) <= 100) g_settings.rain = atoi(rn);
+    const char* gv = getenv("SR_GI");  /* testing: ray-traced light bounce 0-100 */
+    if (gv && atoi(gv) >= 0 && atoi(gv) <= 100) g_settings.gi = atoi(gv);
+    const char* ae = getenv("SR_AUTOEXP");  /* testing: automatic exposure 0-100 */
+    if (ae && atoi(ae) >= 0 && atoi(ae) <= 100) g_settings.auto_exposure = atoi(ae);
+    if (getenv("SR_TAA")) {
+        int mode = atoi(getenv("SR_TAA"));
+        if (mode >= 0 && mode <= 4) g_settings.taa = mode;
+    }
     const char* gr = getenv("SR_GRADE");
     if (gr && *gr)
         sscanf(gr, "%d,%d,%d,%d", &g_settings.grade_bright, &g_settings.grade_contrast, &g_settings.grade_sat,
@@ -245,9 +484,10 @@ void settings_load(void) {
     /* testing, not saved unless changed in the menu: SR_SCREEN=0 or 3 (SCREEN_*), SR_FOV=80-130 */
     const char* sc = getenv("SR_SCREEN");
     if (sc && atoi(sc) >= 0 && atoi(sc) < SCREEN_MODES) g_settings.screen = atoi(sc);
-    /* two screen options only (user, 2026-11-14): 4:3 and Fit to screen (HUD at the edges). The old "16:9
-     * widescreen" (1) and "16:9 stretched" (2) read as Fit; the HUD is never stretched */
-    if (g_settings.screen == SCREEN_WIDE || g_settings.screen == SCREEN_REMOVED_2) g_settings.screen = SCREEN_FIT;
+    /* screen options: 4:3, 16:9 and Fit to screen, HUD at the edges in both wide ones (16:9 back 2026-12-12, user:
+     * a fixed 16:9 picture for recording on an ultrawide monitor). The removed "16:9 stretched" (2) reads as Fit;
+     * the HUD is never stretched */
+    if (g_settings.screen == SCREEN_REMOVED_2) g_settings.screen = SCREEN_FIT;
     g_settings.hud_stretch = 0;
     const char* fv = getenv("SR_FOV");
     if (fv && atoi(fv) >= FOV_MIN && atoi(fv) <= FOV_MAX) g_settings.fov = atoi(fv);
@@ -275,6 +515,7 @@ int settings_ring_hold(void) { return g_ring_hold; }
 int settings_levels45(void) { return g_levels45; }
 int settings_keep_level(void) { return g_keep_level; }
 int settings_prize_rings(void) { return !g_fixed_ring_cap && g_settings.prize_rings; }
+int settings_story_choose(void) { return !g_fixed_ring_cap && g_settings.story_choose; }  /* offline only */
 
 void settings_fix_boost_hold(int on) {
     g_fixed_boost_hold = on != 0;
@@ -321,6 +562,8 @@ void settings_fix_super_classic(int on) {
     g_fixed_super_classic = on != 0;
     rt_log("[settings] Super Sonic: %s for this run", on ? "Limit Break (v0.9.0 numbers)" : "balanced");
 }
+int settings_inf_air(void) { int ppc_detclock(void); return g_settings.inf_air && !ppc_detclock(); }
+int settings_inf_rings(void) { int ppc_detclock(void); return g_settings.inf_rings && !ppc_detclock(); }
 int settings_no_ring_drain(void) { int ppc_detclock(void); return g_settings.no_ring_drain && !ppc_detclock(); }
 int settings_auto_spin(void) { return g_settings.auto_spin && g_ring_cap != 100; }  /* part of Riders Rebuilt */
 
@@ -384,14 +627,43 @@ static void save_file(void) {
             g_settings.ring_replenish, g_settings.no_ring_drain, g_settings.super_flight);
     fprintf(f, "rings_999=%d\nlevels_45=%d\nkeep_level=%d\nprize_rings=%d\n", g_settings.rings_999, g_settings.levels_45,
             g_settings.keep_level, g_settings.prize_rings);
+    fprintf(f, "story_choose=%d\n", g_settings.story_choose);
     fprintf(f, "online_ring_capsules=%d\nshoes_fov=%d\n", g_settings.online_ring_capsules, g_settings.shoes_fov);
     fprintf(f, "super_classic=%d\nperf_auto=%d\nvk_mode=%d\nvk_off=%d\n", g_settings.super_classic, g_settings.perf_auto,
             g_settings.vk_mode, g_settings.vk_off);
     fprintf(f, "shoes_auto_accel2=%d\n", g_settings.shoes_auto_accel);
+    fprintf(f, "aniso=%d\nao=%d\nspeed_blur=%d\nsun_rays=%d\nsun_shadows=%d\n", g_settings.aniso, g_settings.ao,
+            g_settings.speed_blur, g_settings.sun_rays, g_settings.sun_shadows);
+    fprintf(f, "sun_pos=%d\nremaster=%d\nhaze=%d\nfar_blur=%d\nwet=%d\nneon=%d\n", g_settings.sun_pos, g_settings.remaster,
+            g_settings.haze, g_settings.far_blur, g_settings.wet, g_settings.neon);
+    fprintf(f, "neon_all=%d\nlens=%d\nrain=%d\ngi=%d\nauto_exposure=%d\n", !g_settings.neon_auto, g_settings.lens,
+            g_settings.rain, g_settings.gi, g_settings.auto_exposure);
+    fprintf(f, "pc_hdr=%d\npc_white=%d\npc_reflex=%d\n", g_settings.pc_hdr, g_settings.pc_white, g_settings.pc_reflex);
+    fprintf(f, "pc_sky=%d\n", g_settings.pc_sky);
+    fprintf(f, "pc_day_clouds=%d\n", g_settings.pc_day_clouds);
+    fprintf(f, "pc_night_stars=%d\n", g_settings.pc_night_stars);
+    fprintf(f, "pc_cloud_drift=%d\n", g_settings.pc_cloud_drift);
+    fprintf(f, "pc_volume=%d\n", g_settings.pc_volume);
+    fprintf(f, "pc_scatter=%d\n", g_settings.pc_scatter);
+    fprintf(f, "pc_rough=%d\n", g_settings.pc_rough);
+    fprintf(f, "pc_galaxy=%d\n", g_settings.pc_galaxy);
+    fprintf(f, "pc_night_sky=%d\n", g_settings.pc_night_sky);
+    fprintf(f, "pc_clarity=%d\n", g_settings.pc_clarity);
+    fprintf(f, "pc_effects=%d\n", g_settings.pc_effects);
+    fprintf(f, "pc_lights=%d\n", g_settings.pc_lights);
+    for (int i = 0; i < 256; ++i)
+        if (g_settings.track_light[i]) fprintf(f, "track_light_%d=%d\n", i, g_settings.track_light[i]);
+    fprintf(f, "pc_adapt=%d\npc_sync=%d\npc_low_queue=%d\n", g_settings.pc_adapt, g_settings.pc_sync, g_settings.pc_low_queue);
+    fprintf(f, "taa=%d\nrt_shadows=%d\nrt_ao=%d\n", g_settings.taa, g_settings.rt_shadows, g_settings.rt_ao);
     fprintf(f, "shoes_plain_drift=%d\n", g_settings.shoes_plain_drift);
+    for (int i = 0; i < 2; ++i)
+        fprintf(f, "running_appearance%d=%u\n", i, g_settings.running_appearance[i]);
+    fprintf(f, "running_shoes=%d\n", g_settings.running_shoes);
     fprintf(f, "vol_master=%d\nvol_music=%d\nvol_effects=%d\nvol_voices=%d\nvol_boost=%d\nboost_sound=%d\n", g_settings.vol_master,
             g_settings.vol_music, g_settings.vol_effects, g_settings.vol_voices, g_settings.vol_boost, g_settings.boost_sound);
     fprintf(f, "hide_connection=%d\n", g_settings.hide_connection);
+    fprintf(f, "inf_air=%d\ninf_rings=%d\n", g_settings.inf_air, g_settings.inf_rings);
+    fprintf(f, "ww_no_fall=%d\n", g_settings.ww_no_fall);
     fprintf(f, "upload_runs=%d\n", g_settings.upload_runs);
     fprintf(f, "online_cpus=%d\n", g_settings.online_cpus);
     fprintf(f, "drop_reports=%d\n", g_settings.drop_reports);

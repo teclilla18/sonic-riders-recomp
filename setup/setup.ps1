@@ -602,6 +602,16 @@ if ($doPc) {
         catch { Log "Copying the disc image into baserom\ ..."; Copy-Item -LiteralPath $Iso $isoDest }
     }
     Log "PC build: $builtExe" "Green"
+    # optional picture extras bundled in a test zip (Graphics\: FSR / DLSS module, skies): the game looks for
+    # them in %LOCALAPPDATA%\RidersRebuilt\Graphics, so copy them there (same as "Install picture extras.bat")
+    $gfx = Join-Path $Root "Graphics"
+    if (Test-Path (Join-Path $gfx "rr_graphics.dll")) {
+        $gfxDest = Join-Path $env:LOCALAPPDATA "RidersRebuilt\Graphics"
+        New-Item -ItemType Directory -Force -Path (Join-Path $gfxDest "Skies") | Out-Null
+        Copy-Item -Path (Join-Path $gfx "*.dll") -Destination $gfxDest -Force
+        if (Test-Path (Join-Path $gfx "Skies")) { Copy-Item -Path (Join-Path $gfx "Skies\*.hdr") -Destination (Join-Path $gfxDest "Skies") -Force }
+        Log "Picture extras (FSR / DLSS, skies) installed in $gfxDest" "Green"
+    }
 }
 $builtApks = @()
 if ($doAndroid) {
@@ -647,10 +657,17 @@ $RunDir = $null
 # the game reads them from its own folder on every platform. The Shoes card model is sonic-shoes-card.glb (before v0.14.2: mods\User Shoes).
 # Since 2026-12-10 also the maintainer's own animation and effect files: Running Sonic and Shadow's Shoes clips, the
 # shared boost effect, Shadow's Air Shoes model and its flame points.
+# Since 2026-12-14 every character's Running Shoes files are in the running-shoes folder, one folder per character
+# (runtime/src/running_shoes.h); the loose names below are what older setups shipped, still copied when present.
 $Extras = @(@("sonic-drift.rrdrift", "sonic-shoes-boost-aura.glb", "super-boost-aura.glb", "super-shadow-card.rrpose",
               "sonic-shoes.rrskate", "shadow-shoes.rrskate", "boost-fx.rrfx", "shadow-air-shoes.glb", "shadow-air-shoes.rrjets",
               "sonic-shoes-card.glb") |
     Where-Object { Test-Path -LiteralPath (Join-Path $Root $_) -PathType Leaf })
+$shoesDir = Join-Path $Root "running-shoes"
+if (Test-Path -LiteralPath $shoesDir -PathType Container) {
+    $Extras += @(Get-ChildItem -LiteralPath $shoesDir -Recurse -File | ForEach-Object {
+        "running-shoes/" + $_.FullName.Substring($shoesDir.Length + 1).Replace("\", "/") })
+}
 
 # ---------------------------------------------------------------- install
 Step "7/7  Installing"
@@ -701,10 +718,15 @@ if ($sdDir) {
     }
     foreach ($x in $Extras) {
         $dst = Join-Path $sdDir $x
+        New-Item -ItemType Directory -Force -Path (Split-Path $dst) | Out-Null
         Copy-Item -LiteralPath (Join-Path $Root $x) $dst -Force
         if ((Get-FileHash -LiteralPath $dst -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath (Join-Path $Root $x) -Algorithm SHA256).Hash) { Fail "The copy of $x on the SD card does not match." }
     }
     if ($Extras.Count) { Log "Copied the animation, effect and card files to the SD card (verified)." }
+    if ($CopyIso -eq "yes") {  # the installer always asks for it: an image of the same size already there is kept (updates)
+        $onCard = Get-ChildItem -LiteralPath $sdDir -Filter *.iso -ErrorAction SilentlyContinue | Where-Object { $_.Length -eq $isoSize }
+        if ($onCard) { $CopyIso = "no"; Log "The disc image is already on the SD card ($($onCard[0].Name)): not copied again." }
+    }
     if ($CopyIso -eq "yes") {
         $isoSd = Join-Path $sdDir ([IO.Path]::GetFileName($Iso))
         $sdFree = (Get-PSDrive -Name ($sdDir.Substring(0, 1)) -ErrorAction SilentlyContinue).Free
@@ -839,6 +861,9 @@ if ($builtApks.Count -gt 0) {
         if (Test-Path -LiteralPath $shoesGlb) {
             Run "make the Shoes mod folder on the phone" $adb @("shell", "mkdir -p '$phoneFiles/mods/User Shoes/gear'")
             $push += ,@($shoesGlb, "$phoneFiles/mods/User Shoes/gear/Sonic's Shoes.glb")
+        }
+        foreach ($dir in @($Extras | Where-Object { $_ -like "*/*" } | ForEach-Object { $_.Substring(0, $_.LastIndexOf("/")) } | Sort-Object -Unique)) {
+            Run "make the $dir folder on the phone" $adb @("shell", "mkdir -p '$phoneFiles/$dir'")
         }
         foreach ($pair in $push) { Run "copy $(Split-Path $pair[0] -Leaf) to the phone" $adb @("push", $pair[0], $pair[1]) }
         if ($push.Count) { Log "Copied the drift, aura, card and Shoes files to the phone." }

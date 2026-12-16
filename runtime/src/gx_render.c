@@ -1,5 +1,6 @@
 /* Guest side of the renderer: decodes draws and EFB copies from the GX command stream into the
  * current frame's command list (gx_render.h). Runs on the guest thread that writes the FIFO. */
+#include <math.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -16,6 +17,7 @@
 #include "drop_report.h"
 #include "rr_anim.h"
 #include "gear_icon.h"
+#include "running_shoes.h"
 int gx_texture_from_rgba(uint32_t w, uint32_t h, uint8_t* rgba);
 
 void gx_texture_load_tlut(void);
@@ -127,13 +129,14 @@ int gx_take_display_copy(int limit) {
 static uint32_t g_nanch;  /* 2D draws of this frame remembered for wide_anchor */
 /* Player Entry's 3D models in a wide mode (#35, pe_models_frame): this frame's perspective draws and where they are */
 static int g_pe_models;
-typedef struct { uint32_t cmd, n; float x; unsigned panel; } PeDraw;
+static int g_sun_race;  /* Sun position applies in races only: menus (Player Entry) keep the game's light */
+typedef struct { uint32_t cmd, n; float x, x43; unsigned panel; } PeDraw;
 
 static PeDraw* g_pe;
 static uint32_t g_npe, g_cap_pe;
-static void pe_add(uint32_t cmd, uint32_t weight, float x, unsigned panel) {
+static void pe_add(uint32_t cmd, uint32_t weight, float x, float x43, unsigned panel) {
     g_pe = grow(g_pe, &g_cap_pe, g_npe + 1, sizeof *g_pe);
-    g_pe[g_npe++] = (PeDraw){cmd, weight, x, panel};
+    g_pe[g_npe++] = (PeDraw){cmd, weight, x, x43, panel};
 }
 
 static int air_shoes_card_panel(void) {
@@ -148,6 +151,8 @@ static GxFrame* frame(void) {
         g_frame = render_take_free_frame();
         { uint64_t d = rt_ticks() - t; g_wait_ticks += d; g_wait_total += d; }
         g_frame->ncmds = g_frame->nverts = g_frame->nunis = g_frame->nretired = g_frame->nxchunks = g_frame->nxtabs = 0;
+        g_frame->has_sun = 0;
+        g_frame->ambient = 0.0f;
         g_frame->nidx = 0;
         /* the wide screen modes (gx_render.h GX_XR_WIDE_K): one factor for the whole frame */
         float k = settings_wide_k();
@@ -167,10 +172,36 @@ static GxFrame* frame(void) {
          * the results screen (menu flag 0) keeps it */
         static unsigned bloom_menu_frames;
         bloom_menu_frames = ld32(GAME_MENU_FLAG) ? bloom_menu_frames + 1 : 0;
+        g_frame->picture_tick = (unsigned)g_frames;
+        g_frame->stage = ld8(0x81A16CABu);  /* stage number, also used by time_trial.c */
+#ifdef _WIN32
+        g_frame->sky_view = (g_frame->stage == 9 || g_frame->stage == 1) && ld32(GAME_HUMAN_COUNT) == 1;
+        if (g_frame->sky_view)
+            for (unsigned j = 0; j < 9; j++)
+                g_frame->sky_basis[j] = u32_as_f32(ld32(0x81A0583Cu + (j / 3 * 4 + j % 3) * 4));
+#endif
         g_frame->in_race = GAME_MODE() == GAME_TOP_MODE_RACE && bloom_menu_frames < 8;
+        {   /* not on Player Entry: the race flags stay set there, and the ready card's racer went dark */
+            int game_menu_screen(void);
+            g_sun_race = g_frame->in_race && game_menu_screen() != 0x18;
+        }
+        /* speed blur (PC): from 120 km/h up to full at 270, a step more while boosting; eased so a boost starts
+         * and ends smoothly (about 0.2 s) */
+        {
+            static float blur_now;
+            float kmh = 0.0f, target = 0.0f;
+            int boosting = 0;
+            if ((g_settings.speed_blur > 0 || g_settings.pc_effects > 0) && g_frame->in_race && boost_hold_view_speed(&kmh, &boosting)) {
+                target = (kmh - 120.0f) / 150.0f;
+                target = target < 0.0f ? 0.0f : target > 1.0f ? 1.0f : target;
+                if (boosting) target += 0.4f;
+            }
+            blur_now += (target - blur_now) * 0.15f;
+            g_frame->speed_blur = blur_now < 0.005f ? 0.0f : blur_now;
+        }
         /* the HUD goes to the edges whenever the picture is wide: Fit to screen, or an online session or recording
          * whose (host's) camera is wide on a machine set to 4:3 (the joiner's HUD stayed in the middle, 2026-11-14) */
-        int fit = g_settings.screen == SCREEN_FIT || (settings_wide_k_fixed() && k > 1.0f);
+        int fit = g_settings.screen == SCREEN_FIT || g_settings.screen == SCREEN_WIDE || (settings_wide_k_fixed() && k > 1.0f);
         g_gx.xf_reg[GX_XR_WIDE_FLAGS] =
             fit ? GX_WIDE_HUD_43 | (racing ? GX_WIDE_HUD_EDGES : 0u) : g_settings.hud_stretch ? 0u : GX_WIDE_HUD_43;
         {
@@ -258,6 +289,29 @@ static void note_split_view(void) {
     }
 }
 
+/* Sun position (PC picture option, setting sun_pos): the game's sun is a light placed far out (Metal City: about
+ * 9,300 units overhead, in eye space). Without the game's world axes this tilts it relative to the camera, from the
+ * original towards a low sun 25 degrees above the horizon: ahead (into the sun, like an evening run), to the right,
+ * or behind. Only the copy the renderer draws with changes (lit racers, boards and objects, and the sun shadows and
+ * rays follow); the track's painted-in light stays, and game memory is never touched. */
+static void sun_tilt(float* p) {
+    int mode = g_sun_race ? g_settings.sun_pos : 0;  /* a low sun behind the camera left Player Entry racers nearly black */
+    float l2 = p[0] * p[0] + p[1] * p[1] + p[2] * p[2];
+    if (mode <= 0 || !(l2 > 1e6f) || l2 > 1e38f) return;
+    float l = sqrtf(l2), u[3] = {p[0] / l, p[1] / l, p[2] / l};
+    float fw[3] = {0.0f, 0.0f, -1.0f}, d = -u[2];  /* the camera looks down -z */
+    float f[3] = {fw[0] - u[0] * d, fw[1] - u[1] * d, fw[2] - u[2] * d};
+    float fl = sqrtf(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]);
+    if (fl < 1e-3f) return;
+    f[0] /= fl, f[1] /= fl, f[2] /= fl;
+    float r[3] = {u[1] * f[2] - u[2] * f[1], u[2] * f[0] - u[0] * f[2], u[0] * f[1] - u[1] * f[0]};
+    const float* h = mode == 1 ? f : mode == 2 ? r : NULL;
+    float hb[3] = {-f[0], -f[1], -f[2]};
+    if (!h) h = hb;
+    const float se = 0.4226f, ce = 0.9063f;  /* 25 degrees */
+    for (int k = 0; k < 3; k++) p[k] = (u[k] * se + h[k] * ce) * l;
+}
+
 /* a state snapshot: copies of the XF memory chunks changed since the last one, a new chunk table
  * when any did, and a new register block only when a BP or XF register was written and differs.
  * A STATE command is pushed only when either changed. */
@@ -269,6 +323,13 @@ static void push_state(void) {
         if (!(dirty & (1u << i))) continue;
         f->xchunks = grow(f->xchunks, &f->cap_xchunks, (f->nxchunks + 1) * GX_XFM_CHUNK, sizeof(uint32_t));
         memcpy(f->xchunks + (size_t)f->nxchunks * GX_XFM_CHUNK, g_gx.xf_mem + i * GX_XFM_CHUNK, GX_XFM_CHUNK * 4);
+        if (g_settings.sun_pos > 0)  /* lights 0-7 (0x600-0x67F) in this chunk: the far ones tilted */
+            for (uint32_t a = 0x600; a < 0x680; a += 16) {
+                uint32_t pa = a + 10;
+                if (pa / GX_XFM_CHUNK != (uint32_t)i || (pa + 2) / GX_XFM_CHUNK != (uint32_t)i) continue;
+                float* p = (float*)(f->xchunks + (size_t)f->nxchunks * GX_XFM_CHUNK + pa % GX_XFM_CHUNK);
+                sun_tilt(p);
+            }
         xtab[i] = f->nxchunks++;
     }
     g_gx.xfm_dirty = 0;
@@ -954,8 +1015,13 @@ static void pe_record(uint32_t cmd, const GxVertex* v, uint32_t count) {
         if (n) { x = sx / (float)n; y = sy / (float)n; }
     }
     if (xs < 0.0f) x = -x;  /* a mirrored viewport */
+    /* the screen width this projection was built for, in 4:3 units (|P2 / P0| = its aspect): today the game builds
+     * Player Entry's camera already widened (settings.c g_aspect_scale), so its models sit in their panels and need
+     * no move; a 4:3-built camera is moved as before (2026-12-14: the move on a widened camera pushed player 2's
+     * card over its name text) */
+    float built = P[0] != 0.0f && P[2] != 0.0f ? fabsf(P[2] / P[0]) * 0.75f : 1.0f;
     int panel = air_shoes_card_panel();
-    pe_add(cmd, count, x, panel >= 0 ? (unsigned)panel : (unsigned)((x > 0.0f) | (y < 0.0f) << 1));
+    pe_add(cmd, count, x, x * built, panel >= 0 ? (unsigned)panel : (unsigned)((x > 0.0f) | (y < 0.0f) << 1));
 }
 /* The skinned array preserves the original GNO position indices. Match its
  * original list by the unskinned TEX0 array, which both lists share. Rigid
@@ -1171,6 +1237,35 @@ static void draw_impl(int prim, int vat, uint32_t count, const uint8_t* vertices
         if ((order & 0x78u) == 0x40u && texture && texture->shadow_atlas)
             shadow_palette_uvs(f, o, k, &fplan, vertices, vertex_size, &next_vertex);
     }
+    if ((g_settings.sun_rays > 0 || g_settings.sun_shadows > 0 || g_settings.rt_shadows > 0 ||
+         g_settings.wet > 0 || g_settings.neon > 0 ||
+         g_settings.rain > 0) && g_gx.xf_reg[0x26] == 0) {
+        /* the night test: the ambient light of the racers' lit draws is each stage's own (render_gl.c night test) */
+        uint32_t cc0 = g_gx.xf_reg[0x0E], amb = g_gx.xf_reg[0x0A];
+        if ((cc0 & 2u) && (amb & 0xFFFFFF00u) && g_gx.xf_reg[GX_XR_RACER]) {  /* racers only (cars/signs vary) */
+            float a = (0.2126f * (float)(amb >> 24) + 0.7152f * (float)((amb >> 16) & 255) + 0.0722f * (float)((amb >> 8) & 255)) / 255.0f;
+            if (a > f->ambient) f->ambient = a;
+        }
+        /* PC sun rays: the sun is the farthest light of the frame's lit 3D draws (GX lights are in eye space; a
+         * directional light is a point light placed far out; Metal City's is about 9,300 units up) */
+        uint32_t cc = g_gx.xf_reg[0x0E];
+        uint32_t mask = ((cc >> 2) & 15u) | (((cc >> 11) & 15u) << 4);
+        for (int i = 0; (cc & 2u) && i < 8; i++) {
+            if (!(mask & (1u << i))) continue;
+            float p[3];
+            memcpy(p, &g_gx.xf_mem[0x600 + i * 16 + 10], sizeof p);
+            sun_tilt(p);
+            float l2 = p[0] * p[0] + p[1] * p[1] + p[2] * p[2];
+            if (!(l2 > 1e6f) || l2 > 1e38f || (f->has_sun && l2 <= f->sun_l2)) continue;
+            f->sun_l2 = l2;
+            float l = sqrtf(l2);
+            uint32_t col = g_gx.xf_mem[0x600 + i * 16 + 3];
+            float r = (float)(col >> 24) / 255.0f, g = (float)((col >> 16) & 255) / 255.0f, b = (float)((col >> 8) & 255) / 255.0f;
+            f->sun[0] = p[0] / l, f->sun[1] = p[1] / l, f->sun[2] = p[2] / l;
+            f->sun[3] = r > g ? (r > b ? r : b) : (g > b ? g : b);
+            f->has_sun = 1;
+        }
+    }
     GxCmd* c = push_cmd(GXC_DRAW);
     c->prim = (uint8_t)kind;
     c->a = f->nidx;
@@ -1261,9 +1356,9 @@ static void aura_submit(GxFrame* f, const uint32_t* transform, uint32_t first, i
     draw->b = f->nidx - first;
     for (int i = 0; i < 8; ++i) draw->tex[i] = -1;
     draw->tex[0] = texture;
-    if (opaque || texture == -2) {
+    if (opaque || texture == -2 || air_shoes_card_panel() >= 0) {
         int panel = air_shoes_card_panel();
-        if (g_pe_models && panel >= 0) pe_add((uint32_t)(draw - f->cmds), 0, 0.0f, (unsigned)panel);
+        if (g_pe_models && panel >= 0) pe_add((uint32_t)(draw - f->cmds), 0, 0.0f, 0.0f, (unsigned)panel);
         if (texture == -2) draw->tex[0] = -1;
     }
     memcpy(g_gx.bp, saved_bp, sizeof saved_bp);
@@ -1276,7 +1371,10 @@ static void aura_submit(GxFrame* f, const uint32_t* transform, uint32_t first, i
 
 unsigned long long gx_frames_presented(void);
 
-/* small = the low flames while he simply skates (user, 2026-12-10); full size while boosting */
+#include "gx_air_jets.h"
+
+/* Legacy fallback without the local profile. */
+
 static void draw_air_jets(const uint32_t* transform, unsigned side, int small) {
     const float (*jets)[3] = gear_air_jets(side);
     if (!jets) return;
@@ -1341,12 +1439,15 @@ static void draw_air_joint_marker(const uint32_t* transform, unsigned mode) {
 void gx_draw_air_shoe(const uint32_t* transform, unsigned mode, const uint32_t* bend) {
     if (g_drop) return;
     if (mode & 8u) { draw_air_joint_marker(transform, mode); return; }
+    if (mode & JET_ONLY) { if (mode & JET_PROFILE) draw_effect_jets(transform, mode, mode & JET_GOLD ? 1 : 2); return; }
     const unsigned side = mode & 1u;
-    static int texture = -1;
-    const ShoesAura* shoes = gear_air_shoes();
+    const unsigned soap = !!(mode & SHOE_SOAP);
+    static int textures[2] = {-1, -1};
+    int texture = textures[soap];
+    const ShoesAura* shoes = soap ? gear_soap_shoes() : gear_air_shoes();
     if (!shoes || side >= 2) return;
     const ShoesAura* mesh = &shoes[side];
-    if (texture < 0) texture = gx_texture_from_rgba(mesh->width, mesh->height, mesh->rgba);
+    if (texture < 0) textures[soap] = texture = gx_texture_from_rgba(mesh->width, mesh->height, mesh->rgba);
     if (texture < 0) return;
     GxFrame* f = frame();
     if (f->nverts + mesh->count > f->cap_verts) gx_decode_sync();
@@ -1355,8 +1456,10 @@ void gx_draw_air_shoe(const uint32_t* transform, unsigned mode, const uint32_t* 
     uint32_t first = f->nidx;
     float camera[12], shin[12];
     memcpy(camera, transform, sizeof camera);
-    static float low[2], high[2];
-    static int measured[2];
+    static float lows[2][2], highs[2][2];
+    static int ready[2][2];
+    float *low = lows[soap], *high = highs[soap];
+    int *measured = ready[soap];
     if (!measured[side]) {
         measured[side] = 1;
         low[side] = 1e9f; high[side] = -1e9f;
@@ -1394,7 +1497,8 @@ void gx_draw_air_shoe(const uint32_t* transform, unsigned mode, const uint32_t* 
         vertex->col[0][3] = 1.0f;
     }
     aura_submit(f, transform, first, texture, 1);
-    if (mode & 2u) draw_air_jets(transform, side, 0);
+    if (mode & JET_PROFILE) draw_effect_jets(transform, mode, mode & JET_GOLD ? 1 : 0);
+    else if (mode & 2u) draw_air_jets(transform, side, 0);
     else if (mode & 4u) draw_air_jets(transform, side, 1);
 }
 
@@ -1414,12 +1518,13 @@ typedef struct {
  * (super-boost-aura.glb, the same shell coloured gold). Each file is optional. */
 static int draw_shoes_aura(const uint32_t* transform, uint32_t step, int gold) {
     static SuppliedAura slots[2];
-    static const char* const files[2] = {"sonic-shoes-boost-aura.glb", "super-boost-aura.glb"};
     SuppliedAura* S = &slots[gold ? 1 : 0];
     ShoesAura aura = S->aura;
     if (!S->attempted) {
         S->attempted = 1;
-        if (gear_icon_load_boost_aura(files[gold ? 1 : 0], &S->aura)) {
+        char path[512];  /* the Shoes' shell: running-shoes/Sonic/boost-aura.glb (running_shoes.c) */
+        const char* file = gold ? "super-boost-aura.glb" : rs_path(rs_row_of_character(0), "boost-aura.glb", path, sizeof path);
+        if (file && gear_icon_load_boost_aura(file, &S->aura)) {
             aura = S->aura;
             S->texture = gx_texture_from_rgba(aura.width, aura.height, aura.rgba);
             S->zmin = 1e9f; S->zmax = -1e9f;
@@ -1430,7 +1535,7 @@ static int draw_shoes_aura(const uint32_t* transform, uint32_t step, int gold) {
             rt_log("[aura] supplied %s boost aura loaded: %u triangles, %dx%d", gold ? "gold" : "blue",
                    aura.count / 3, aura.width, aura.height);
         } else {
-            rt_log("[aura] %s not loaded: the built-in glow is used", files[gold ? 1 : 0]);
+            rt_log("[aura] %s not loaded: the built-in glow is used", file ? file : "running-shoes boost-aura.glb");
         }
     }
     if (!aura.count) return 0;
@@ -1928,16 +2033,17 @@ static void pe_models_frame(GxFrame* f) {
     if (!g_pe_models || !g_npe || !(f->wide_k > 1.0f)) return;
     /* one model per panel: left/right of the middle, top/bottom row (3 or 4 players); its middle is the
      * vertex-weighted average of its draws */
-    double sx[4] = {0}, sn[4] = {0};
+    double sx[4] = {0}, s43[4] = {0}, sn[4] = {0};
     for (uint32_t i = 0; i < g_npe; i++) {
         unsigned g = g_pe[i].panel;
         sx[g] += (double)g_pe[i].x * g_pe[i].n;
+        s43[g] += (double)g_pe[i].x43 * g_pe[i].n;
         sn[g] += g_pe[i].n;
     }
     float move[4];
     for (int g = 0; g < 4; g++) {
-        float c = sn[g] > 0 ? (float)(sx[g] / sn[g]) : 0.0f;
-        move[g] = c / f->wide_k - c;  /* from its 4:3 fraction of the wide screen to 4:3 in the middle */
+        float c = sn[g] > 0 ? (float)(sx[g] / sn[g]) : 0.0f, c43 = sn[g] > 0 ? (float)(s43[g] / sn[g]) : 0.0f;
+        move[g] = c43 / f->wide_k - c;  /* to its 4:3 place in the middle (0 when the camera is already widened) */
     }
     GxCmd* out = malloc(sizeof *out * ((size_t)f->ncmds + 2 * (size_t)g_npe + 1));
     if (!out) return;
@@ -1984,7 +2090,7 @@ static void local_hud_frame(GxFrame* f, int own_quad) {
     if ((mode != GAME_TOP_MODE_RACE && mode != GAME_TOP_MODE_MULTIPLAYER) ||
         (own_quad < 0 && ld32(GAME_RACE_PHASE) == GAME_RACE_FINISHED)) return;
     /* Respect original 4:3, menus/results, and the online picture-aspect policy. */
-    if (g_settings.screen != SCREEN_FIT && !settings_wide_k_fixed()) return;
+    if (g_settings.screen != SCREEN_FIT && g_settings.screen != SCREEN_WIDE && !settings_wide_k_fixed()) return;
     unsigned halves = 0, quarters = 0;
     for (uint32_t i = 0; i < f->nunis; i++) {
         const GxUniforms* u = &f->unis[i];

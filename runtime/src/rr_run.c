@@ -32,6 +32,7 @@
 #include "rr_anim.h"
 #include "rr_mot.h"
 #include "settings.h"
+#include "running_shoes.h"
 
 #define PI_F 3.14159265f
 #define RAD(d) ((d) * (PI_F / 180.0f))
@@ -677,7 +678,7 @@ static struct { int tried, ok, n[DRIFT_CLIPS]; float fps[DRIFT_CLIPS]; float* d[
 static void drift_load(void) {
     if (g_drift.tried) return;
     g_drift.tried = 1;
-    FILE* f = fopen("sonic-drift.rrdrift", "rb");
+    FILE* f = rs_fopen(rs_row_of_character(0), "drift.rrdrift");
     if (!f) return;
     char magic[4];
     uint32_t clips = 0, per = 0;
@@ -694,7 +695,7 @@ static void drift_load(void) {
     }
     fclose(f);
     g_drift.ok = ok;
-    rt_log("[rrrun] drift animation %s (sonic-drift.rrdrift)", ok ? "loaded" : "not usable");
+    rt_log("[rrrun] drift animation %s", ok ? "loaded" : "not usable");
 }
 static float drift_len(int c) { return (float)g_drift.n[c] / g_drift.fps[c]; }
 static void drift_row(const RunState* st, float* out);
@@ -857,10 +858,13 @@ void rr_move_step(uint32_t racer) {
         g_move = g_env && !(e && e[0] == '0');
     }
     /* a racer on Sonic's Shoes (shoes_gear.c); the prototype switch SR_RRANIM=1 also takes player 1 on any gear */
-    if (!g_move || T.move_on < 0.5f) return;
+    if (!g_move) return;
     int shadow = shadow_shoes_racer(racer);  /* Shadow's Shoes follow the same option (user, 2026-12-10) */
     int shoes = shoes_racer_on(racer) || shadow;
     if (!shoes && !(racer == GAME_PLAYERS && rr_dev_switch())) return;
+    /* Shadow can race without Sonic's pose code ever loading the movement settings. */
+    tune_poll();
+    if (T.move_on < 0.5f) return;
     uint32_t pad = ld32(racer);
     if (pad < GAME_PAD_BASE || pad >= GAME_PAD_BASE + 4 * GAME_PAD_SIZE) return;
     if (g_log >= 3) {  /* controller struct dump, when it changes */

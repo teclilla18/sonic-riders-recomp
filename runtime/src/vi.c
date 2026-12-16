@@ -3,6 +3,9 @@
  * A host thread raises the retrace interrupt (DI0) at the NTSC field rate, 59.94 Hz. */
 #include <stdatomic.h>
 #include <stdio.h>
+#ifdef _WIN32
+#include <stdlib.h>
+#endif
 #include <string.h>
 #include <threads.h>
 #include <time.h>
@@ -278,6 +281,14 @@ void vi_det_frame_wait(uint32_t thread) {
 static int vi_thread(void* arg) {
     (void)arg;
     rt_thread_pin(2);
+#ifdef _WIN32
+    const int trace = getenv("SR_PACE_TRACE") != NULL;
+    const int coarse = getenv("SR_VI_COARSE") != NULL;
+    /* Like the audio clock, this short task has a deadline. It blocks between checks. */
+    if (!coarse) rt_thread_raise_priority();
+    uint64_t delay_sum = 0, delay_max = 0;
+    unsigned late_fields = 0;
+#endif
     g_field_start = rt_ticks();
     for (;;) {
         uint64_t next = g_field_start + TICKS_PER_FIELD;
@@ -307,12 +318,41 @@ static int vi_thread(void* arg) {
                 mtx_unlock(&g_det_lock);
             }
             if (left <= 0) break;
-            struct timespec ts = {0, (long)(left * 2000 / 81)};
             int ai_det_pending(void);
             long cap = g_det_waiting && ai_det_pending() ? 100000 : 2000000;  /* audio interrupts owed: check often */
+#ifdef _WIN32
+            /* The Windows threads.h wrapper rounds every sleep up to a millisecond.
+             * Recheck the deadline after servicing any pending interrupts. */
+            if (!coarse) {
+                /* When the guest is idle only det_idle can deliver audio.
+                 * Leave that to the direct wake below instead of polling at 10 kHz. */
+                if (cap == 100000 && !ld32(OS_CURRENT_THREAD)) cap = 2000000;
+                int64_t remaining = (int64_t)(next - rt_ticks());
+                if (remaining <= 0) break;
+                uint64_t ns = (uint64_t)remaining * 2000 / 81;
+                platform_sleep_ns(ns < (uint64_t)cap ? ns : (uint64_t)cap);
+                continue;
+            }
+#endif
+            struct timespec ts = {0, (long)(left * 2000 / 81)};
             if (ts.tv_nsec > cap) ts.tv_nsec = cap;
             thrd_sleep(&ts, NULL);
         }
+#ifdef _WIN32
+        if (trace) {
+            int64_t ticks = (int64_t)(rt_ticks() - next);
+            uint64_t us = ticks > 0 ? (uint64_t)ticks * 2 / 81 : 0;
+            delay_sum += us;
+            if (us > delay_max) delay_max = us;
+            if (us > 1000) late_fields++;
+            if (us > 5000) rt_log("[vi-late] field %u by %llu us", g_fields + 1, (unsigned long long)us);
+            if ((g_fields + 1) % 120 == 0) {
+                rt_log("[vi-time] field %u, mean %llu us, max %llu us, over 1 ms %u/120",
+                       g_fields + 1, (unsigned long long)(delay_sum / 120), (unsigned long long)delay_max, late_fields);
+                delay_sum = delay_max = late_fields = 0;
+            }
+        }
+#endif
         g_field_start = next;
         g_fields++;
         { void gx_tl(char type, uint32_t a); gx_tl('V', g_fields); }
@@ -368,8 +408,15 @@ static int vi_thread(void* arg) {
         if (ppc_detclock() && (rt_ticks() - det_active < det_limit || session)) {
             mtx_lock(&g_det_lock);
             if (g_det_due < 2) g_det_due++;
-            if (ld32(0x800000E4u) != 0) det_raise();  /* idle: sched.c det_idle hands it over */
+            int idle = ld32(OS_CURRENT_THREAD) == 0;
+            if (!idle) det_raise();  /* idle: sched.c det_idle hands it over */
             mtx_unlock(&g_det_lock);
+#ifdef _WIN32
+            if (idle && !coarse) {
+                void sched_det_wake(void);
+                sched_det_wake();
+            }
+#endif
             continue;
         }
         /* DI0: the retrace interrupt VIInit configures (enable bit 0x1000, status bit 0x8000) */
