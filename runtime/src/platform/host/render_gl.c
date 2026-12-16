@@ -133,6 +133,9 @@ static int g_scan_at, g_scan_step;  /* SR_SCREENSHOT=N[,N...]: the presented fra
  * block, each saved as build/same_N_<block>.png: which draws make a difference, on one exact frame */
 static int g_same_at, g_same_step, g_same_first, g_same_k = -1;  /* ,FIRST: start at draw FIRST */
 static unsigned g_presented;
+static unsigned g_ipshot_at, g_ipshot_n;  /* SR_IPSHOT=N,COUNT (tests): save shown pictures N.. as build/ip_<n>_t<blend>.png */
+static int g_ip_on;
+static float g_ip_t;
 
 /* Asynchronous timer queries cover drawing and GL/Vulkan interop, ending
  * before overlay, screenshot readback and swap. A busy slot is never waited on. */
@@ -1023,6 +1026,27 @@ static void efb_copy(const GxCmd* c, const GxUniforms* u) {
                 save_png(path, ww, wh, px);
                 free(px);
                 goto presented;
+            }
+            if (g_ipshot_n && !g_photo_draw && g_presented >= g_ipshot_at && g_presented < g_ipshot_at + g_ipshot_n) {
+                /* kept in memory and written after the last one (writing takes longer than a picture) */
+                static uint8_t* keep[64];
+                static int keep_t[64];
+                unsigned k = g_presented - g_ipshot_at;
+                if (k < 64 && (keep[k] = malloc((size_t)ww * wh * 4)) != NULL) {
+                    p_glBindFramebuffer(GL_READ_FRAMEBUFFER, g_pres_fbo);
+                    glReadPixels(0, 0, ww, wh, GL_RGBA, GL_UNSIGNED_BYTE, keep[k]);
+                    keep_t[k] = (int)((g_ip_on ? g_ip_t : 1.0f) * 100);
+                }
+                if (k + 1 == g_ipshot_n || k == 63)
+                    for (unsigned j = 0; j <= k && j < 64; j++) {
+                        if (!keep[j]) continue;
+                        for (size_t q = 3; q < (size_t)ww * wh * 4; q += 4) keep[j][q] = 255;
+                        char path[64];
+                        snprintf(path, sizeof path, "build/ip_%u_t%03d.png", g_ipshot_at + j, keep_t[j]);
+                        save_png(path, ww, wh, keep[j]);
+                        free(keep[j]);
+                        keep[j] = NULL;
+                    }
             }
             if (!g_photo_draw) g_presented++;
             if (g_mark_request && !g_photo_draw) { int r = g_mark_request == 2; g_mark_request = 0; tester_mark(ww, wh, r); }
@@ -2531,14 +2555,18 @@ static int fsr_present(int sx, int sy, int sw, int sh, int dx, int dy, int dw, i
  * from A's: at time t after B arrived, the picture shows A + (B - A) * t / (1/60 s), so it is one game
  * picture behind. Draws are paired by a key (primitive, index count, textures, the position matrices
  * its vertices use); the k-th draw with a key in B pairs with the k-th in A. Only the matrices a paired
- * draw uses are blended (position rows 0x000-0x0FF and their normal matrices), and the projection;
- * texture matrices (scrolling textures would sweep back) and lights stay B's. A matrix that turned
- * more than a little between A and B (a camera cut, a respawn) stays B's.
+ * draw uses are blended (position rows 0x000-0x0FF and their normal matrices), and the projection.
+ * Texture matrices (and the dual-texture post matrices at 0x500) are blended too, so scrolling water, boost
+ * wind and reflections move smoothly instead of in 60 Hz steps; an offset that jumped (a scroll wrapping round,
+ * a flipbook stepping to its next cell: see ip_pair_words) keeps that matrix at B's. The
+ * positions and directions of the lights a paired draw uses are blended when its position matrix was (lights
+ * are given in camera space and move with the camera). A matrix that turned more than a little between A and B
+ * (a camera cut, a respawn) stays B's.
  * Vertices: a mesh the game skins on the CPU (a character's quills) has new positions every game picture and
  * one plain matrix, so blending matrices alone left it at B's pose while the rigid parts next to it (the face)
  * were drawn between A and B: a gap opened between them during fast motion at more than 60 pictures a second
  * (2026-12-09). A paired draw's vertices that moved a little between A and B are blended the same way. */
-typedef struct IpDraw { uint64_t key, pmask; uint32_t uni, xt, order, first, count; } IpDraw;
+typedef struct IpDraw { uint64_t key, pmask, tmask, t12mask, postmask; uint32_t uni, xt, order, first, count, lmask; } IpDraw;
 static uint32_t* g_ip_vpairs;           /* (B vertex, A vertex) of paired draws whose positions moved */
 static uint32_t g_ip_nvpairs, g_ip_cap_vpairs, g_ip_vlo, g_ip_vhi;
 static uint8_t* g_ip_vmark;
@@ -2558,9 +2586,9 @@ static size_t g_ip_cap_mark;
 static uint32_t* g_ip_chunks;           /* B's XF memory chunk pool, blended */
 static size_t g_ip_cap_chunks;
 static const GxFrame* g_ip_a;           /* while drawing an in-between picture: A, and the blend factor */
-static float g_ip_t;
-static int g_ip_on;
 static uint32_t g_ip_matched, g_ip_draws;  /* last pairing: draws paired / B's draws (log) */
+static uint32_t g_ip_tex, g_ip_texmov, g_ip_wrap, g_ip_lights;  /* last pairing: texture matrices paired (moved), kept as jumps, lights (log) */
+static int g_ip_noscroll;  /* SR_IP_NOSCROLL=1 (comparisons): texture matrices and lights stay B's, as before */
 
 static uint64_t ip_hash(uint64_t h, uint64_t v) { return (h ^ v) * 0x100000001B3ull; }
 
@@ -2571,12 +2599,37 @@ static void ip_frame_info(const GxFrame* f, IpInfo* in) {
         const GxCmd* c = &f->cmds[i];
         if (c->type == GXC_STATE) { uni = c->a, xt = c->b; continue; }
         if (c->type != GXC_DRAW) continue;
-        uint64_t pm = 0;
+        uint64_t pm = 0, tm = 0, t12 = 0, post = 0;
+        uint32_t lm = 0;
+        /* the texture matrices (regular texgens only) and lights this draw's state uses */
+        const uint32_t* xr = uni < f->nunis ? f->unis[uni].xfr : NULL;
+        uint32_t ntex = xr ? (xr[0x3F] & 15u) : 0;
+        if (ntex > 8) ntex = 8;
+        uint8_t regular = 0, proj = 0;
+        for (uint32_t t = 0; t < ntex; t++) {
+            uint32_t info = xr[0x40 + t];
+            if (((info >> 4) & 7u) != 0) continue;
+            regular |= (uint8_t)(1u << t);
+            if ((info >> 1) & 1u) proj |= (uint8_t)(1u << t);
+            if (xr[0x12] & 1u) post |= 1ull << (xr[0x50 + t] & 63u);
+        }
+        if (xr)
+            for (int ch = 0; ch < 4; ch++) {
+                uint32_t ctrl = xr[0x0E + ch];
+                if ((ctrl >> 1) & 1u) lm |= ((ctrl >> 2) & 15u) | (((ctrl >> 11) & 15u) << 4);
+            }
         for (uint32_t k = c->a; k < c->a + c->b && k < f->nidx; k++) {
             uint32_t vi = f->idx[k];
             if (vi >= f->nverts) continue;
             int m = (int)f->verts[vi].pos[3];
             if (m >= 0 && m < 64) pm |= 1ull << m;
+            for (uint32_t t = 0; t < ntex; t++) {
+                if (!((regular >> t) & 1u)) continue;
+                int q = (int)f->verts[vi].tmtx[t];
+                if (q < 0 || q >= 64) continue;
+                tm |= 1ull << q;
+                if ((proj >> t) & 1u) t12 |= 1ull << q;
+            }
         }
         uint64_t h = 0xCBF29CE484222325ull;
         h = ip_hash(h, c->prim);
@@ -2584,7 +2637,7 @@ static void ip_frame_info(const GxFrame* f, IpInfo* in) {
         for (int t = 0; t < 8; t++) h = ip_hash(h, (uint32_t)c->tex[t]);
         h = ip_hash(h, pm);
         if (in->n == in->cap) in->d = realloc(in->d, (in->cap = in->cap ? in->cap * 2 : 1024) * sizeof *in->d);
-        in->d[in->n] = (IpDraw){h, pm, uni, xt, in->n, c->a, c->b};
+        in->d[in->n] = (IpDraw){h, pm, tm, t12, post, uni, xt, in->n, c->a, c->b, lm};
         in->n++;
     }
 }
@@ -2597,24 +2650,39 @@ static int ip_cmp(const void* a, const void* b) {
 
 static float ip_f(uint32_t w) { float f; memcpy(&f, &w, 4); return f; }
 
-/* one matrix (n words from XF memory word w0) of a paired draw: its pool words, unless it jumped */
-static void ip_pair_words(const GxFrame* a, const GxFrame* b, uint32_t xa, uint32_t xb, uint32_t w0, int n, int rot_check) {
+/* one matrix (n words from XF memory word w0) of a paired draw: its pool words, unless it jumped. 1: paired.
+ * rot_check 1: a position matrix (the 3x3 part may not turn too far); 2: a texture matrix (the same, and an offset
+ * column word that jumped is not blended, see below). */
+static int ip_pair_words(const GxFrame* a, const GxFrame* b, uint32_t xa, uint32_t xb, uint32_t w0, int n, int rot_check) {
     uint32_t sa[12], sb[12];
-    if (xa >= a->nxtabs || xb >= b->nxtabs) return;
+    int moved = 0;
+    if (xa >= a->nxtabs || xb >= b->nxtabs) return 0;
     for (int k = 0; k < n; k++) {
         uint32_t w = w0 + (uint32_t)k, ch = w / GX_XFM_CHUNK, o = w % GX_XFM_CHUNK;
-        if (ch >= GX_XFM_CHUNKS) return;
+        if (ch >= GX_XFM_CHUNKS) return 0;
         uint32_t pa = a->xtabs[xa].xtab[ch], pb = b->xtabs[xb].xtab[ch];
-        if (pa >= a->nxchunks || pb >= b->nxchunks) return;
+        if (pa >= a->nxchunks || pb >= b->nxchunks) return 0;
         sa[k] = pa * GX_XFM_CHUNK + o, sb[k] = pb * GX_XFM_CHUNK + o;
         float fa = ip_f(a->xchunks[sa[k]]), fb = ip_f(b->xchunks[sb[k]]);
-        if (!isfinite(fa) || !isfinite(fb)) return;
+        if (!isfinite(fa) || !isfinite(fb)) return 0;
+        if (rot_check == 2 && (k & 3) == 3 && fa != fb) {
+            /* only a smooth scroll is blended: a step of 0.1 or more (a scroll wrapping round, a flicker), or an exact
+             * multiple of 1/64 (whole cells of a picture strip: an effect's flipbook animation steps by 0.0625 / 0.125
+             * per game picture, Metal City race measurements 2026-12-16) stays B's, as before */
+            float d = fabsf(fa - fb), c = d * 64.0f;
+            if (d >= 0.1f || (d >= 1.0f / 64 && fabsf(c - rintf(c)) < 1e-3f)) { g_ip_wrap++; return 0; }
+        }
+        if (fa != fb) moved = 1;
         /* the 3x3 part of a position matrix (not the translation column 3/7/11) */
         /* 1.5: only a change no motion makes (was 0.35: a fast-running leg's joints turned past that between two
          * game pictures and stayed at B's pose while the skinned shoe between them was blended, so the shoe tore
          * into pieces in the in-between pictures; user video, 2026-12-10). Blended matrices and blended skinned
          * vertices stay consistent with each other. */
-        if (rot_check && (k & 3) != 3 && fabsf(fa - fb) > 1.5f * fmaxf(1.0f, fmaxf(fabsf(fa), fabsf(fb)))) return;
+        if (rot_check && (k & 3) != 3 && fabsf(fa - fb) > 1.5f * fmaxf(1.0f, fmaxf(fabsf(fa), fabsf(fb)))) return 0;
+        /* a texture matrix's scale/turn part: smooth motion changes it by little per game picture; effects that pick a
+         * new angle every picture (sparkles: 1 -> -0.355, a 110 degree turn, measured 2026-12-16) would sweep through
+         * the angles in between and show odd streaks, so they stay B's */
+        if (rot_check == 2 && (k & 3) != 3 && fabsf(fa - fb) > 0.2f * fmaxf(1.0f, fmaxf(fabsf(fa), fabsf(fb)))) { g_ip_wrap++; return 0; }
     }
     for (int k = 0; k < n; k++) {
         if (g_ip_mark[sb[k]]) continue;
@@ -2624,11 +2692,16 @@ static void ip_pair_words(const GxFrame* a, const GxFrame* b, uint32_t xa, uint3
         g_ip_pairs[g_ip_npairs++] = sb[k];
         g_ip_pairs[g_ip_npairs++] = sa[k];
     }
+    if (rot_check == 2 && moved) g_ip_texmov++;
+    return 1;
 }
 
 /* pair B's draws with A's (once per new game picture) */
 static void ip_match(const GxFrame* a, const IpInfo* ia, const GxFrame* b, const IpInfo* ib) {
+    static int init;
+    if (!init++) g_ip_noscroll = getenv("SR_IP_NOSCROLL") != NULL;
     g_ip_npairs = g_ip_nupairs = 0;
+    g_ip_tex = g_ip_texmov = g_ip_wrap = g_ip_lights = 0;
     g_ip_matched = 0, g_ip_draws = ib->n;
     size_t need = (size_t)b->nxchunks * GX_XFM_CHUNK + b->nunis + 1;
     if (need > g_ip_cap_mark) g_ip_mark = realloc(g_ip_mark, g_ip_cap_mark = need * 2);
@@ -2695,10 +2768,23 @@ static void ip_match(const GxFrame* a, const IpInfo* ia, const GxFrame* b, const
                     if (vb > g_ip_vhi) g_ip_vhi = vb;
                 }
         }
+        int pos_blended = 0;
         for (uint64_t pm = db->pmask; pm; pm &= pm - 1) {
             int m = __builtin_ctzll(pm);
-            ip_pair_words(a, b, da->xt, db->xt, (uint32_t)m * 4, 12, 1);
+            pos_blended |= ip_pair_words(a, b, da->xt, db->xt, (uint32_t)m * 4, 12, 1);
             ip_pair_words(a, b, da->xt, db->xt, 0x400u + (uint32_t)(m & 31) * 3, 9, 0);
+        }
+        if (!g_ip_noscroll) {
+            for (uint64_t tm = db->tmask; tm; tm &= tm - 1) {
+                int m = __builtin_ctzll(tm);
+                g_ip_tex += (uint32_t)ip_pair_words(a, b, da->xt, db->xt, (uint32_t)m * 4, ((db->t12mask >> m) & 1u) ? 12 : 8, 2);
+            }
+            for (uint64_t pt = db->postmask; pt; pt &= pt - 1)
+                ip_pair_words(a, b, da->xt, db->xt, 0x500u + (uint32_t)__builtin_ctzll(pt) * 4, 12, 2);
+            /* light position and direction (words 10-15 of each 16-word light at 0x600) */
+            if (pos_blended && db->lmask == da->lmask)
+                for (uint32_t l = 0; l < 8; l++)
+                    if ((db->lmask >> l) & 1u) g_ip_lights += (uint32_t)ip_pair_words(a, b, da->xt, db->xt, 0x600u + l * 16u + 10u, 6, 0);
         }
         if (db->uni < b->nunis && da->uni < a->nunis && !umark[db->uni]) {
             umark[db->uni] = 1;
@@ -3848,8 +3934,10 @@ static void ip_round(int target) {
         static uint64_t last_log;
         if (now - last_log > 10000000000ull) {
             last_log = now;
-            rt_log("[gl] in-between pictures: target %d, %.1f/s, %u of %u draws paired, %u matrix words, %u projections",
-                   target, rate, g_ip_matched, g_ip_draws, g_ip_npairs / 2, g_ip_nupairs / 2);
+            rt_log("[gl] in-between pictures: target %d, %.1f/s, %u of %u draws paired, %u matrix words, %u projections, "
+                   "%u texture matrices (%u moving, %u kept as jumps), %u lights, shown %u",
+                   target, rate, g_ip_matched, g_ip_draws, g_ip_npairs / 2, g_ip_nupairs / 2, g_ip_tex, g_ip_texmov,
+                   g_ip_wrap, g_ip_lights, g_presented);
         }
     }
 }
@@ -4009,6 +4097,8 @@ void render_start(void) {
     for (g_nfree = 0; g_nfree < 4; g_nfree++) g_free[g_nfree] = &g_frames[g_nfree];
     const char* h = getenv("SR_HEADLESS");
     g_headless = h && *h == '1';
+    const char* ips = getenv("SR_IPSHOT");
+    if (ips && sscanf(ips, "%u,%u", &g_ipshot_at, &g_ipshot_n) != 2) g_ipshot_n = 0;
     const char* s = getenv("SR_SCREENSHOT");
     g_shot_at = s ? atoi(s) : 0;
     for (const char* q = s; q && *q && g_nshots < 512; q = strchr(q, ',') ? strchr(q, ',') + 1 : NULL)
