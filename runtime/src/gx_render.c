@@ -1087,17 +1087,69 @@ static int choice_word(unsigned row, unsigned tag, int sheet, const char* dynami
     return id;
 }
 
+/* Plates and labels re-issued later in the frame, each with the draw state it had, so the pressed
+ * plate lies on top and each row's label lies under the next row's plate, as the game draws its own
+ * collapse (sequence 0x1D). */
+typedef struct { GxCmd state, draw; GxVertex v[4]; uint32_t idx[6]; int has_state; } ModeDraw;
+static ModeDraw g_mode_later[16];
+static unsigned g_mode_nlater;
+static void mode_defer(GxFrame* f, uint32_t v0, GxCmd base, const GxVertex* v) {
+    if (g_mode_nlater >= sizeof g_mode_later / sizeof g_mode_later[0]) return;
+    ModeDraw* d = &g_mode_later[g_mode_nlater++];
+    d->has_state = 0;
+    for (uint32_t i = f->ncmds; i-- > 0;)
+        if (f->cmds[i].type == GXC_STATE) { d->state = f->cmds[i]; d->has_state = 1; break; }
+    d->draw = base;
+    memcpy(d->v, v, sizeof d->v);
+    for (int i = 0; i < 6; ++i) d->idx[i] = f->idx[base.a + i] - v0;
+}
+/* order: entries in the order given (NULL: as deferred); then the state current before, again */
+static void mode_emit(GxFrame* f, const unsigned* order, unsigned n) {
+    if (!g_mode_nlater) return;
+    GxCmd now = {0};
+    int has_now = 0;
+    for (uint32_t i = f->ncmds; i-- > 0;)
+        if (f->cmds[i].type == GXC_STATE) { now = f->cmds[i]; has_now = 1; break; }
+    if (!order) n = g_mode_nlater;
+    if (f->nverts + 4*n > f->cap_verts) gx_decode_sync();
+    f->verts = grow(f->verts, &f->cap_verts, f->nverts + 4*n, sizeof *f->verts);
+    f->idx = grow(f->idx, &f->cap_idx, f->nidx + 6*n, sizeof *f->idx);
+    for (unsigned k = 0; k < n; ++k) {
+        unsigned e = order ? order[k] : k;
+        if (e >= g_mode_nlater) continue;
+        ModeDraw* d = &g_mode_later[e];
+        if (d->has_state) *push_cmd(GXC_STATE) = d->state;
+        memcpy(f->verts + f->nverts, d->v, sizeof d->v);
+        for (int i = 0; i < 6; ++i) f->idx[f->nidx + i] = f->nverts + d->idx[i];
+        GxCmd c = d->draw;
+        c.a = f->nidx;
+        c.b = 6;
+        f->nidx += 6;
+        f->nverts += 4;
+        *push_cmd(GXC_DRAW) = c;
+    }
+    if (has_now) *push_cmd(GXC_STATE) = now;
+    g_mode_nlater = 0;
+}
+
 /* Mode Select sequence 0x1D. Row i travels 38*i pixels to the top
  * in i+4 ticks. Round at the same integer pixel boundary as the sprites. */
 static float mode_travel(unsigned row, unsigned step, float pitch) {
     if (step >= row + 4) return 0;
     return roundf(pitch * row * (row + 4 - step) / (row + 4));
 }
+/* The game hides a row that has reached the top once the pressed row is there too (it lies under it). */
+static int mode_shown(unsigned row, unsigned selected, unsigned step) {
+    unsigned arrive = (row > selected ? row : selected) + 4;
+    return row == selected || !step || step < arrive;
+}
 static void choice_rows(GxFrame* f, uint32_t v0, GxCmd base, unsigned tag) {
     unsigned step = tag >> 28;
     tag &= 0x0fffffffu;
     unsigned kind = tag & 7, selected = (tag >> 4) & 15;
     int capacity = (tag & ONLINE_LIMIT) != 0;
+    float fade = 1;
+    if (tag & ONLINE_OPENING) { fade = (10.f - (float)step) / 10.f; step = 0; }
     unsigned rows = capacity ? 7 : tag & ONLINE_RULES ? ONLINE_RULE_COUNT + 2 : ONLINE_CHOICES;
     OnlineRows view;
     int dynamic = (tag & ONLINE_LIVE) != 0;
@@ -1119,6 +1171,7 @@ static void choice_rows(GxFrame* f, uint32_t v0, GxCmd base, unsigned tag) {
     if (kind == 4) {
         if (step) f->cmds[f->ncmds-1].b = 0;
         else mode_offset(v, spacing * selected);
+        if (fade < 1) for (int i = 0; i < 4; ++i) v[i].col[0][3] *= fade;
         return;
     }
     if (kind == 3) { f->cmds[f->ncmds-1].b = 0; return; }
@@ -1129,10 +1182,17 @@ static void choice_rows(GxFrame* f, uint32_t v0, GxCmd base, unsigned tag) {
     if (f->nverts + 4*(rows-1) > f->cap_verts) gx_decode_sync();
     f->verts = grow(f->verts, &f->cap_verts, f->nverts+4*(rows-1), sizeof *f->verts);
     f->idx = grow(f->idx, &f->cap_idx, f->nidx+6*(rows-1), sizeof *f->idx);
+    if (step) {  /* the moving rows: plates now, then plate and label per row (mode_emit) */
+        if (!label) g_mode_nlater = 0;
+        f->cmds[f->ncmds-1].b = 0;
+    }
     for (unsigned draw = 0; draw < rows; ++draw) {
-        unsigned row = step ? rows - 1 - draw : draw;
+        unsigned row = draw;
         GxCmd cmd = base;
-        v = f->verts + (draw ? f->nverts : v0);
+        if (step && !mode_shown(row, selected, step)) continue;
+        v = f->verts + (draw && !step ? f->nverts : v0);
+        GxVertex moved[4];
+        if (step) v = moved;
         memcpy(v, original, sizeof original);
         mode_offset(v, mode_travel(row, step, spacing));
         if (label) {
@@ -1156,6 +1216,12 @@ static void choice_rows(GxFrame* f, uint32_t v0, GxCmd base, unsigned tag) {
                 v[i].tex[0][0] = original[i].tex[0][0] > .1f ? 1 : 0;
                 v[i].tex[0][1] = original[i].tex[0][1] > .02f ? 1 : 0;
             }
+            v[i].col[0][3] *= fade;
+        }
+        if (step) {
+            cmd.a = base.a;
+            mode_defer(f, v0, cmd, v);
+            continue;
         }
         if (!draw) { f->cmds[f->ncmds-1] = cmd; continue; }
         for (int i = 0; i < 6; ++i) f->idx[f->nidx+i] = f->nverts + (f->idx[base.a+i]-v0);
@@ -1164,18 +1230,33 @@ static void choice_rows(GxFrame* f, uint32_t v0, GxCmd base, unsigned tag) {
         f->nverts += 4;
         *push_cmd(GXC_DRAW) = cmd;
     }
+    if (step && label) {  /* row by row from the top, plate then label; the pressed one last */
+        unsigned plates = g_mode_nlater / 2, order[16], n = 0, sel = plates;
+        unsigned shown[8], ns = 0;
+        for (unsigned row = 0; row < rows && ns < 8; ++row)
+            if (mode_shown(row, selected, step)) shown[ns++] = row;
+        for (unsigned k = 0; k < ns && k < plates; ++k) {
+            if (shown[k] == selected) { sel = k; continue; }
+            order[n++] = k; order[n++] = plates + k;
+        }
+        if (sel < plates) { order[n++] = sel; order[n++] = plates + sel; }
+        mode_emit(f, order, n);
+    }
 }
 
 static void mode_row(GxFrame* f, uint32_t v0, GxCmd base, unsigned tag) {
     if (tag & ONLINE_PAGE) { choice_rows(f, v0, base, tag); return; }
     GxVertex* v=f->verts+v0;
     unsigned step = tag >> 28;
-    tag &= 0x0fffffffu;
+    tag &= 0x0fffffffu & ~(unsigned)ONLINE_OPENING;
     float spacing=(tag&8)?32:38;
     unsigned row=tag>>4;
     tag&=7;
     if (tag>=3) {
-        if (step && tag == 4) f->cmds[f->ncmds-1].b = 0;
+        if (step && tag == 4) {
+            f->cmds[f->ncmds-1].b = 0;
+            mode_emit(f, NULL, 0);  /* the pressed Online plate and label, over every row */
+        } else if (step && !mode_shown(row + 1, 1, step)) f->cmds[f->ncmds-1].b = 0;
         else mode_offset(v, mode_travel(row + 1, step, spacing) - 38*row);
         return;
     }
@@ -1206,6 +1287,12 @@ static void mode_row(GxFrame* f, uint32_t v0, GxCmd base, unsigned tag) {
         int id=mode_online_label(base.tex[0]);
         if (id<0) return;
         base.tex[0]=id;
+    }
+    if (step && tag==2) {  /* pressed: drawn after the other rows (mode_emit at the cursor) */
+        if (!label) g_mode_nlater = 0;
+        if (!mode_shown(0, 1, step)) f->cmds[f->ncmds-1].b = 0;  /* Normal Race, under it now */
+        mode_defer(f, v0, base, copy);
+        return;
     }
     f->idx=grow(f->idx,&f->cap_idx,f->nidx+6,sizeof *f->idx);
     for (unsigned i=0;i<6;i++) f->idx[f->nidx+i]=f->nverts+(f->idx[base.a+i]-v0);

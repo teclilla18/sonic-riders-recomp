@@ -95,8 +95,14 @@ diverged at frame 858. Compare PADRead and 81A0E7CC initialization relative
 to the handoff on both machines. Native seeds at 819BC3F0 and 8183BCF8 use
 the shared frame. Different offline histories still need testing. The direct
 room test bypasses Mode Select. Native button motion follows the original
-sequence 0x1D but the collapsing text overlaps. Verify label visibility,
-font, timing and sound. Voting still uses the old panel.
+sequence 0x1D: the pressed plate is drawn last (on top), and every other row is
+hidden once it and the pressed row have reached the top, as the game does; plates
+and labels are re-issued row by row with their own draw state (gx_render.c
+mode_defer/mode_emit). A new Online page fades in where its rows sit, as the game's
+own pages do. PC frame-by-frame comparison with Normal Race and Story Mode presses
+(2026-12-16). Still different: the game keeps the pressed plate as a small title
+tab over a framed page and fades the page out on B; our Online pages have no tab
+(layout choice pending). Voting still uses the old panel.
 
 The offline menu uses the original row draw and input callbacks. Online shares the
 Normal Race action index until confirmed, so later entries keep their IDs. The label

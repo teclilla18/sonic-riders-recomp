@@ -1671,7 +1671,8 @@ static unsigned press_tag(void) {
     /* The outgoing Mode Select plates collapse first. Hold the selected
      * plate until the new page opens, as on Normal Race. */
     unsigned step = press_frame < 10 ? press_frame : press_frame <= 33 ? 10 : 43 - press_frame;
-    return step << 28;
+    /* after the switch the new rows fade in where they sit, as the game's own pages do */
+    return step << 28 | (press_frame > 33 ? ONLINE_OPENING : 0);
 }
 static int online_choices, online_choice, online_capacity;
 static int online_options, online_option;
