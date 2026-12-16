@@ -1498,8 +1498,9 @@ static void wide_anchor(GxFrame* f, uint32_t v0, uint32_t count) {
     }
     Anchored* me = &g_anch[g_nanch++];
     if (anchor_log())
-        rt_log("[anchor] draw %u: %u verts x %.3f..%.3f y %.3f..%.3f -> %d tex %06X %ux%u", g_nanch - 1, count, lo, hi, ylo, yhi, code,
-               (g_gx.bp[0x94] & 0xFFFFFFu) << 5, (g_gx.bp[0x88] & 0x3FFu) + 1, ((g_gx.bp[0x88] >> 10) & 0x3FFu) + 1);
+        rt_log("[anchor] draw %u: %u verts x %.3f..%.3f y %.3f..%.3f -> %d tex %06X %ux%u uv %.3f,%.3f %.3f,%.3f", g_nanch - 1, count, lo, hi, ylo, yhi, code,
+               (g_gx.bp[0x94] & 0xFFFFFFu) << 5, (g_gx.bp[0x88] & 0x3FFu) + 1, ((g_gx.bp[0x88] >> 10) & 0x3FFu) + 1,
+               f->verts[v0].tex[0][0], f->verts[v0].tex[0][1], f->verts[v0 + count - 1].tex[0][0], f->verts[v0 + count - 1].tex[0][1]);
     *me = (Anchored){v0, count, lo, hi, ylo, yhi, GX_ANCHOR_MIDDLE, code == GX_ANCHOR_STRETCH};
     anchor_set(f, me, code);
     if (code == GX_ANCHOR_STRETCH) return;
