@@ -3728,3 +3728,10 @@ Online inherited the Normal Race description. Android touch confirmed the proble
 with Mission Mode unlocked. The PC fix uses the menu’s large font and restores the
 original description when moving away. A simulated relay outage also confirmed that
 Local Network stays accessible. See [online checks](notes/online-roadmap.md).
+
+### 2026-12-15 — Online Auto Spin for seats five through eight
+
+In an eight-seat race the final four input streams lacked stick turns on refill
+paths. Auto Spin rejected their seat numbers. Its state now covers the online
+room limit. PC confirmed stick turns on every seat. The offline player limit,
+room rules and protocol stay unchanged. See [online tests](notes/eight-players.md).

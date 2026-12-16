@@ -14,6 +14,20 @@ Online standard races now admit 2–8 players on the feature branch, NET_COMPAT 
 a limit in the existing menu (default four, current session). The invite screen uses the same limit.
 Offline and split-screen counts are unchanged. The relay supports eight seats.
 
+A direct eight-seat run at dfe490d used `--finish --frames 30000 --press-a-from 24500`.
+All peers agreed on the order (1, 8, 3, 4, 5, 7, 6, 2). The last racer finished at
+24,211 and Retry reached race phase E at 25,028 on every peer. Seat eight's replay
+matched all 30,000 checksums. Investigate the personal timer. While seat two was
+still moving, three captures after the first finish showed the same time.
+
+Auto Spin used four controller slots. With Auto Spin enabled, forward input
+remained constant on seats 5–8 through the refill paths. Size the per-seat state
+by LAN_MAX_PLAYERS. Keep the four stick directions and physical ports unchanged.
+Rooms 2–7 passed 5,400 matching frames each. Eight seats matched 13,600 frames,
+but seat six hit a wall before the first refill path. A second run with the finish
+route showed all eight seats enter a spin section and record rotating stick axes.
+Still verify the local animation on hardware.
+
 The panorama temporarily sets the human count to one. In an eight-seat Metal City race
 the first camera's zone word at 81A16EC8 went from 44434200 to 41414141 at step 3128.
 Racers 5–8 were writing beyond a four-byte table into that word. Guard the three camera

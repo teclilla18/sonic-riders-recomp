@@ -8,6 +8,16 @@ the pace of unaffected players and whether each active seat's controls arrive.
 Matching recordings alone can hide a seat stuck on neutral. Host stalls remain an
 open blocker for main while the host simulation advances the shared input clock.
 
+A three-client loopback test at dfe490d dropped both directions for one guest,
+then the host, during menus (650 ms), loading (850 ms) and racing (1.6 s).
+During guest loss the other guest acknowledged 39, 51 and 96 new host frames.
+During host loss both guests acknowledged at most one. Throttle reached both
+guests on just 9 of the 96 racing frames during host loss. Dropping two of every
+three packets on one guest link for eight seconds preserved all 480 throttle
+samples on the healthy seats but only 320 on that guest. All 6,500 records
+matched. A host-side network thread alone cannot cover loss of the host link.
+A surviving machine or the relay must be able to confirm each frame once.
+
 ## Native Online from Mode Select (user direction, 2026-12-15)
 
 **Online** now sits below **Normal Race** on Mode Select (0x0F). The user moved this

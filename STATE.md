@@ -3,11 +3,12 @@
 Mode Select now includes Online under Normal Race. PC tested the in-game route, public
 browsing, Quick Race, private rooms and eight occupied seats on a local relay. Matchmaking
 still uses the port's UI renderer after an automatic restart. PC checked native Online
-help and connection failure. Android verified unlocked spacing and touch through code
-cancellation on the prior build. OLED, native voting and slow-host resilience remain open. See [Online roadmap](docs/notes/online-roadmap.md).
+help and connection failure. Android verified the new hint, unlocked spacing, Back,
+re-entry and code cancellation by touch. OLED, native voting and slow-host resilience remain open. See [Online roadmap](docs/notes/online-roadmap.md).
 
 Eight-player online standard races use online version 34. PC finish order, Retry and replay
-passed for 26,000 frames. Android and OLED matched the PC host for 7,260 frames together.
+passed for 30,000 frames at dfe490d. Auto Spin now covers all eight online seats.
+Android and OLED matched the PC host for 7,260 frames together.
 The course was visible during the opening sweep. Windows uses installed skies by default.
 Check results artwork, personal HUD effects and sustained network problems. See [eight-player status](docs/notes/eight-players.md).
 
