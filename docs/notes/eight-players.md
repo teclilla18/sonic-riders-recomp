@@ -10,23 +10,37 @@ run-time addresses (REL code = dtk offset + 0x818000BC, REL bss base 0x819FF380)
 
 ## Status and next steps (2026-12-15)
 
-Online standard races now admit 2–8 players on the feature branch, NET_COMPAT 34. The host picks
+Online standard races now admit 2–8 players on the feature branch, NET_COMPAT 35. The host picks
 a limit in the existing menu (default four, current session). The invite screen uses the same limit.
 Offline and split-screen counts are unchanged. The relay supports eight seats.
 
 A direct eight-seat run at dfe490d used `--finish --frames 30000 --press-a-from 24500`.
 All peers agreed on the order (1, 8, 3, 4, 5, 7, 6, 2). The last racer finished at
 24,211 and Retry reached race phase E at 25,028 on every peer. Seat eight's replay
-matched all 30,000 checksums. Investigate the personal timer. While seat two was
-still moving, three captures after the first finish showed the same time.
+matched all 30,000 checksums.
 
-P2 replay of the dfe490d race matched all 26,000 checksums through Retry.
-At step 19,050 the shared clock (81A16E40) read 4:11.75. At 20,500, 22,500
-and 23,900 it read 4:19.85, with P2 still human and its lap clock at +FF8
-stuck at 0:00.85. The 486-step difference points to the fourth finish
-(19,534), well after the first (19,004). The finish count at 81A16CB4
-continued through eight. Check the view count load at 81834D5C and comparison
-at 81834D74 in a controlled experiment. Keep old recordings compatible.
+### Race timer after four finishes
+
+[confirmed] In the old eight-seat recording, the clock at 81A16E40 stopped
+at 4:19.85 when the fourth racer finished at step 19,534. P2 was still
+racing with a lap clock at racer +FF8 stuck at 0:00.85. Delaying the
+finish count of four until 19,590 in a diagnostic replay moved the freeze
+to 4:20.76 and 0:01.76. Restoring race task state 7 and submode 703 in
+a separate replay resumed both clocks with seven finishers.
+
+The race task (81838714) reads the finished count at 81839E54. At
+81839E58 the original comparison uses the number of cameras. Equality
+advances state 7 to 8. The following update calls 81810030 to process
+the racer clocks, and sets submode 704. Online version 35 uses the
+number of players in that comparison in rooms with five to eight humans.
+The separate comparison at 81834D5C and the actual view count stay
+unchanged. Recording bit 0x80000 selects the new timing behavior.
+
+[confirmed] PC direct eight-seat test, 30,000 frames. The fourth racer
+finished at 23,280. P7's timer showed 5:42.56 and later 5:59.23 before
+finishing last at 25,871. The standings agreed with all eight finishes
+and every peer entered Retry at 26,108. The standings appeared over P7
+at 25,500 before the last crossing. That presentation issue remains.
 
 Auto Spin used four controller slots. With Auto Spin enabled, forward input
 remained constant on seats 5–8 through the refill paths. Size the per-seat state

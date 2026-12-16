@@ -108,8 +108,8 @@ static uint32_t get32(const uint8_t* b) { return (uint32_t)b[0] | (uint32_t)b[1]
  * ports x 8 bytes (buttons u16, stick x/y, C x/y, L/R). Little-endian. */
 #define REC_HEADER 64
 enum { REC_BALANCED_SUPER = 128, REC_SUPER_RING_BUFF = 256, REC_ROSTER_LEVEL_BUFF = 512, REC_RELEASE_THRESHOLDS = 1024, REC_SUPER_TOP_FIRST_TEST = 2048, REC_SUPER_TOP_CURRENT = 4096, REC_ONLINE_ANNOUNCER_OFF = 8192 };
-enum { REC_EMERALD_START_50 = 16384, REC_ONLINE_CPUS = 32768, REC_NO_RING_CAPSULES = 65536, REC_INTRO_ZONES = 131072, REC_FINISH_RANKS = 262144 };
-static int g_legacy_intro, g_legacy_ranks;
+enum { REC_EMERALD_START_50 = 16384, REC_ONLINE_CPUS = 32768, REC_NO_RING_CAPSULES = 65536, REC_INTRO_ZONES = 131072, REC_FINISH_RANKS = 262144, REC_FINISH_CLOCK = 524288 };
+static int g_legacy_intro, g_legacy_ranks, g_legacy_clock;
 static int g_online_cpus;
 static int g_online_ring_caps = 1;  /* the 100-ring capsules in this online race (the host's room rule) */   /* CPU racers in this online race (the host's room rule; recordings carry it) */
 static int g_online_rules;  /* online_rules applies (a session, SR_ONLINE_RULES=1, or a recording made with them) */
@@ -130,6 +130,7 @@ static void rec_open(const char* path, int flags) {
     put32(h + 16, (uint32_t)flags | (settings_ring_cap() == 999 ? 4u : 0u) | (g_online_rules ? 8u : 0u) |
           (g_online_rules && !g_legacy_intro ? REC_INTRO_ZONES : 0u) |
           (g_online_rules && !g_legacy_ranks ? REC_FINISH_RANKS : 0u) |
+          (g_online_rules && !g_legacy_clock ? REC_FINISH_CLOCK : 0u) |
           (settings_boost_hold() ? 16u : 0u) |
           (settings_ring_replenish() ? 32u : 0u) | (settings_super_flight() ? 64u : 0u) |
           (settings_super_classic() ? 0u : REC_BALANCED_SUPER |
@@ -178,6 +179,7 @@ static int rep_open(const char* path) {
     uint32_t super_flags = get32(h + 16);
     g_legacy_intro = !(super_flags & REC_INTRO_ZONES);
     g_legacy_ranks = !(super_flags & REC_FINISH_RANKS);
+    g_legacy_clock = !(super_flags & REC_FINISH_CLOCK);
     g_recorded_emerald_start_50 = (super_flags & REC_EMERALD_START_50) != 0;
     g_online_announcer_off = (super_flags & REC_ONLINE_ANNOUNCER_OFF) != 0;
     g_online_cpus = (super_flags & REC_ONLINE_CPUS) != 0;  /* older recordings: no CPU racers online */
@@ -1369,6 +1371,12 @@ int netplay_intro_zones(void) {
  * crossed before seat 3 but ranked 8th). Wait for every player in the room instead. */
 int netplay_finish_ranks(void) {
     return g_online_rules && g_ports > 4 && !(g_rep && g_legacy_ranks);
+}
+/* Race task state 7 compares the finish count with the number of views.
+ * Entering state 8 ends timing on the following tick, even for racers still
+ * driving. Only change that comparison, never the actual camera count. */
+int netplay_finish_clock(void) {
+    return g_online_rules && g_ports > 4 && !(g_rep && g_legacy_clock);
 }
 int netplay_online_save(void) { return g_online_save; }  /* main(): a fresh card in memory */
 /* patches.txt (Player Entry's racer count): online races have only the players, no CPU racers (user, 2026-11-22).

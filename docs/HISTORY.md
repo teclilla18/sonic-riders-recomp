@@ -3763,3 +3763,13 @@ selection, changing the limit and rules, and returning to the same row.
 Direct 2–8 player tests passed 5,400 frames each. The 5P and 7P tests showed
 input duration differences under load despite identical recordings.
 Other services still use the startup lobby. No protocol change.
+
+## 2026-12-15 — Keep timing the last online racers
+
+The fourth finish froze the shared and lap clocks. Delaying the finish
+count in a replay moved the freeze. Restoring race state 7 resumed timing.
+Online rooms above four now compare the count to the number of players at
+81839E58. NET_COMPAT is 35 and PROTO stays 8. A recording flag preserves
+the earlier comparison. All eight PC seats matched for 30,000 frames,
+ranked correctly and entered Retry together. Standings still appeared
+early on the last racer's screen.

@@ -71,13 +71,13 @@ class Coordinator:
             return
         if addr[0] != "127.0.0.1" or packet[:2] != b"SR" or len(packet) < 4:
             return
-        if packet[2:4] == b"\x01\x08" and len(packet) == 76 and packet[72:] == struct.pack("<I", 34):
+        if packet[2:4] == b"\x01\x08" and len(packet) == 76 and packet[72:] == struct.pack("<I", 35):
             if self.clients.setdefault(sock, addr) != addr:
                 return
             self.hello[sock] = packet
             if len(self.hello) == self.players:
                 for peer, index in self.sockets.items():
-                    welcome = struct.pack("<2s6BfI", b"SR", 2, index, DELAY, self.players, 0, 0, 1., 34)
+                    welcome = struct.pack("<2s6BfI", b"SR", 2, index, DELAY, self.players, 0, 0, 1., 35)
                     peer.sendto(welcome + self.hello[peer][8:72], self.clients[peer])
             return
         if self.clients.get(sock) != addr or packet[3] != seat or self.drop(seat):

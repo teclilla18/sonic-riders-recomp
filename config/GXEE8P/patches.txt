@@ -633,3 +633,8 @@ decl int netplay_intro_zones(void);
 decl int netplay_finish_ranks(void);
 decl int netplay_ports(void);
 818109D8 after { if (netplay_finish_ranks()) c->r[0] = (uint32_t)netplay_ports(); }
+
+# The race task (81838714) ends timing on state 7 -> 8. Keep the clock running
+# until the last online racer finishes. Older recordings keep the four-view test.
+decl int netplay_finish_clock(void);
+81839E58 after { if (netplay_finish_clock()) c->r[0] = (uint32_t)netplay_ports(); }

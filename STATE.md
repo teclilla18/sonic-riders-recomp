@@ -3,7 +3,7 @@
 The PC room test has an opt-in loopback coordinator for host isolation experiments.
 It preserves guest throttle through a 96-tick P1 outage in a three-seat test.
 The normal network still depends on the host. Verify pacing on separate machines
-and check the shared timer at the fourth finish before changing compatibility.
+and measure input duration under load. The fourth-finish timer fix is in version 35.
 
 Mode Select opens the native Online page in place. Windows tested the highlighted
 Online row, six scrolling plates, Race Settings, room size and Back to the same selection. The service
@@ -11,8 +11,9 @@ handoff still restarts into the portable lobby and needs a full route test. Keep
 the same window throughout as the next priority. Android and Switch have the
 previous build. Native Track Select voting is still open. See [Online roadmap](docs/notes/online-roadmap.md).
 
-Eight-player online standard races use online version 34. PC finish order, Retry and replay
-passed for 30,000 frames at dfe490d. Auto Spin now covers all eight online seats.
+Eight-player online standard races use online version 35. PC finish order and Retry
+passed for 30,000 frames. The last racer’s clock advanced after the fourth finish.
+Standings appeared early on that seat. The results menu still overlaps the table. Auto Spin now covers all eight online seats.
 Android and OLED matched the PC host for 7,260 frames together.
 The course was visible during the opening sweep. Windows uses installed skies by default.
 Check results artwork, personal HUD effects and sustained network problems. See [eight-player status](docs/notes/eight-players.md).
