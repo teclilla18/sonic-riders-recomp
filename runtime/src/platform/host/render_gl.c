@@ -1139,7 +1139,7 @@ static const char k_post_comp[] =
     "uniform sampler2D u_scene, u_b0, u_b1, u_b2, u_b3, u_ao, u_rays, u_sh, u_dep, u_dofb, u_sky; uniform float u_bloom, u_aos, u_sb, u_ray, u_shs;\n"
     "uniform sampler2D u_panorama; uniform vec4 u_skyp,u_skyx,u_skyy,u_skyz; uniform float u_skyMix, u_cloudTurn;\n"
     "uniform float u_focus, u_clarity, u_scatter, u_shadowDetail, u_skyDetail; uniform vec4 u_grade; uniform vec4 u_dz; uniform vec4 u_rm; uniform sampler2D u_ssr; uniform float u_wet, u_neon;\n"
-    "uniform vec2 u_fx; uniform float u_lens, u_time, u_rain, u_gis, u_aexp, u_lc; uniform sampler2D u_gi, u_stk, u_exp;\n"
+    "uniform vec2 u_fx; uniform float u_lens, u_time, u_rain, u_rainDark, u_gis, u_aexp, u_lc; uniform sampler2D u_gi, u_stk, u_exp;\n"
     /* rain: thin slanted streaks in columns, each column with its own speed and phase; three layers (near ones larger
      * and faster) */
     "float rain_layer(vec2 uv, float cols, float speed, float len, float seed) {\n"
@@ -1394,11 +1394,21 @@ static const char k_post_comp[] =
     "    c += (shoulder - excess) * protect;\n"
     "  }\n"
     /* rain (u_rain): lit by the light behind it (the picture blurred at 1/4 size), slightly cooler and darker overall */
+    /* under a roof or in a tunnel it does not rain (user, 2026-12-15): the share of open sky (far depth) in a grid
+     * over the upper part of the picture (EFB rows 6-33 %, top first) scales the rain, so it fades out when the top of the view is covered */
+    "  float rainOpen = 0.0;\n"
     "  if (u_rain > 0.0) {\n"
+    "    for (int i = 0; i < 6; i++) for (int j = 0; j < 4; j++)\n"
+    "      { vec2 q = vec2(0.1 + 0.16 * float(i), 0.06 + 0.09 * float(j));  /* the EFB is stored top row first */\n"
+    "        vec3 k = textureLod(u_scene, q, 0.0).rgb;\n"
+    "        rainOpen += textureLod(u_dep, q, 0.0).r >= 0.99999 && (u_rainDark == 0.0 || max(k.r, max(k.g, k.b)) < 0.16) ? 1.0 : 0.0; }\n"
+    "    rainOpen = smoothstep(0.08, 0.4, rainOpen / 24.0);\n"
+    "  }\n"
+    "  if (u_rain > 0.0 && rainOpen > 0.0) {\n"
     "    float r = rain_layer(v_uv, 90.0, 0.045, 0.22, 1.3) * 0.55 + rain_layer(v_uv, 55.0, 0.07, 0.3, 7.1) * 0.8\n"
     "            + rain_layer(v_uv, 28.0, 0.11, 0.4, 3.7);\n"
     "    vec3 lit = texture(u_dofb, v_uv).rgb * 1.8 + vec3(0.18, 0.2, 0.24);\n"
-    "    c = mix(c * mix(vec3(1.0), vec3(0.94, 0.96, 1.0), u_rain), lit, clamp(r * 0.47 * u_rain, 0.0, 0.6));\n"
+    "    c = mix(c * mix(vec3(1.0), vec3(0.94, 0.96, 1.0), u_rain * rainOpen), lit, clamp(r * 0.47 * u_rain * rainOpen, 0.0, 0.6));\n"
     "  }\n"
     /* Short light trails confined to the periphery at riding speed. */
     "  if (u_fx.y > 0.01 && abs(v_uv.x - 0.5) > 0.28) {\n"
@@ -2377,6 +2387,8 @@ static void post_process(const GxUniforms* u3d) {
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_skyDetail"), sky_detail * rem);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_shadowDetail"), shadow_detail * fminf(1.0f, rem * 2.0f));
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_lens"), g_in_race ? (float)g_settings.lens / 100.0f : 0.0f);
+    /* rain's open-sky test also asks for a dark sky on night tracks: some lit tunnel ceilings write no depth */
+    p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_rainDark"), g_settings.neon_auto ? 1.0f : 0.0f);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_rain"),
                   g_in_race && dz[1] != 1.0f ? (float)g_settings.rain / 100.0f * (g_settings.neon_auto ? night : 1.0f) : 0.0f);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_time"), g_post_time);
