@@ -332,3 +332,10 @@ launcher integration, SDL2 bundled in the app (it needs Homebrew's). Test from t
   `SR_MAC` uses the phone/console Frame rate page (checked: page capture on the Mac shows the three choices).
   After 0b57739, same user settings otherwise (TAA, full screen, bloom, sun rays), `sudo powermetrics` during a race:
   GPU ~2.3 W (was ~13.4 W), CPU ~5.9 W (was ~9.6-11.6 W) [confirmed, user's M1 Pro].
+- Mac setup (2026-12-17, b2e2bfe): `tools/setup_mac.py --for mac|ios|both` (asked; `--yes` = both). Mac: kept
+  build folder `<tools>/build-mac` (sync, extract, dtk, configure --toolchain mac, ninja), `~/Riders Rebuilt` (disc
+  hard-linked, else copied; the shipped extras incl. `running-shoes/`), `Riders Rebuilt.app` on the Desktop. Mac-only
+  runs skip the iOS SDK, Apple ID, icon, MoltenVK and SDL source. The Apple zip (`make_release.py --flavor ios`) now
+  carries `--extras`. Tested on the user's M1 Pro from a git-archive folder + extras: first build OK (14 extras
+  copied, app made), re-run (an update with no changes) 4 s, app opens [confirmed]. Not yet: a real release zip (its
+  Mac launcher is built on a Mac), "both" in one run, the Mac launcher's own button for the Mac game.
