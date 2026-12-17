@@ -10,6 +10,8 @@
  *     a thumb can slide from one to another without lifting (the button under it is the one pressed);
  *   top corners: PAUSE (a circle with START in it) on the right, MENU (the settings overlay) on the left, small and out of the
  *     way; both clear of the camera cutout (side margin 0.09 H).
+ *   X (the GameCube's X, up and right of JUMP as on the pad): only while a Shoes card can switch its look
+ *     (shoes_switch_on_screen; X switches the Riders / Soap Shoes there, user 2026-12-17), so races stay uncluttered.
  * While the menu is open, fingers act on it (overlay_pointer). Using a gamepad hides the controls until
  * the screen is touched again. */
 #include <math.h>
@@ -20,8 +22,14 @@
 #include "overlay.h"
 #include "touch_android.h"
 
-enum { B_Z = 0x10, B_R = 0x20, B_L = 0x40, B_A = 0x100, B_B = 0x200, B_START = 0x1000 };
-enum { C_JUMP, C_BOOST, C_DRIFT, C_TORNADO, C_PAUSE, C_MENU, C_COUNT };
+enum { B_Z = 0x10, B_R = 0x20, B_L = 0x40, B_A = 0x100, B_B = 0x200, B_X = 0x400, B_START = 0x1000 };
+enum { C_JUMP, C_BOOST, C_DRIFT, C_TORNADO, C_PAUSE, C_MENU, C_SWITCH, C_COUNT };
+int shoes_switch_on_screen(void);  /* shoes_gear.c */
+static int switch_shown(void) {  /* SR_TOUCH_X=1 (test): always shown, for layout pictures */
+    static int always = -1;
+    if (always < 0) always = getenv("SR_TOUCH_X") && atoi(getenv("SR_TOUCH_X")) == 1;
+    return always || shoes_switch_on_screen();
+}
 
 typedef struct { float cx, cy, r; int icon; uint16_t buttons; float tint[3]; } Control;
 
@@ -42,6 +50,7 @@ static float g_base_x, g_base_y;       /* the stick's centre while held */
 static float g_stick_vx, g_stick_vy;   /* thumb from the base, in base radii (up to 1.6), y down */
 static unsigned g_pressed;             /* bit per control */
 static uint64_t g_start_until;         /* PAUSE held at least this long (the game polls once a frame) */
+static uint64_t g_x_until;             /* X likewise: a quick tap still reaches the game */
 static float g_ov[4] = {0, 0, 1, 1};   /* the menu image on screen */
 
 /* g_u: the size unit of the controls: the screen height (Android). On iOS a fixed physical size, 340 points
@@ -82,6 +91,8 @@ static void layout(int w, int h) {
     g_c[C_PAUSE] = (Control){W - mx - 0.065f * U, 0.09f * U, 0.065f * U, 5, B_START, {0.9f, 0.9f, 0.9f}};
 #endif
     g_c[C_MENU] = (Control){mx + 0.05f * U, 0.085f * U, 0.05f * U, 6, 0, {0.9f, 0.9f, 0.9f}};
+    /* X: up and right of JUMP like the GameCube pad, clear of JUMP and DRIFT (centre distances 0.19 / 0.20 U) */
+    g_c[C_SWITCH] = (Control){jx + 0.135f * U, jy - 0.135f * U, 0.065f * U, 0, B_X, {0.8f, 0.8f, 0.85f}};
     rt_log("[touch] layout for %dx%d (unit %.0f px, lifted %.0f px)", w, h, U, g_lift);
 }
 
@@ -97,6 +108,7 @@ static int hit(float x, float y, int include_top) {
     float bd = 1e30f;
     for (int i = 0; i < C_COUNT; i++) {
         if (!include_top && (i == C_PAUSE || i == C_MENU)) continue;
+        if (i == C_SWITCH && !switch_shown()) continue;
         float dx = x - g_c[i].cx, dy = y - g_c[i].cy, d = dx * dx + dy * dy, rr = g_c[i].r * 1.25f;
         if (d <= rr * rr && d < bd) {
             bd = d;
@@ -114,6 +126,7 @@ static void recompute_buttons(void) {
         if (c >= 0 && c != C_MENU) p |= 1u << c;
     }
     if ((p & (1u << C_PAUSE)) && !(g_pressed & (1u << C_PAUSE))) g_start_until = platform_now_ns() + 120000000ull;
+    if ((p & (1u << C_SWITCH)) && !(g_pressed & (1u << C_SWITCH))) g_x_until = platform_now_ns() + 120000000ull;
     if ((p & ~g_pressed) & ((1u << C_JUMP) | (1u << C_BOOST) | (1u << C_DRIFT) | (1u << C_TORNADO)))
         ;  /* (haptic tick: later, with the phone's vibrator) */
     g_pressed = p;
@@ -260,6 +273,7 @@ void touch_apply(GcPad* p) {
     if (!g_w) return;
     unsigned pressed = g_pressed;
     if (platform_now_ns() < g_start_until) pressed |= 1u << C_PAUSE;
+    if (platform_now_ns() < g_x_until) pressed |= 1u << C_SWITCH;
     for (int i = 0; i < C_COUNT; i++)
         if (pressed & (1u << i)) p->buttons |= g_c[i].buttons;
     if (p->buttons & B_L) p->trig_l = 0xFF;
@@ -283,9 +297,11 @@ int touch_shapes(TouchShape* out, int max, int win_w, int win_h) {
     if ((!g_visible || off) && !menu) return 0;
     /* the button pictures (android/touch_icons), slightly see-through so the race stays visible; a pressed
      * one is more solid and a little smaller */
-    static const int k_img[C_COUNT] = {TOUCH_IMG_JUMP, TOUCH_IMG_BOOST, TOUCH_IMG_DRIFT, TOUCH_IMG_TORNADO, -1, -1};
+    static const int k_img[C_COUNT] = {TOUCH_IMG_JUMP, TOUCH_IMG_BOOST, TOUCH_IMG_DRIFT, TOUCH_IMG_TORNADO, -1, -1,
+                                       TOUCH_IMG_SWITCH_X};
     for (int i = 0; i < C_COUNT; i++) {
         if (menu && i != C_MENU) continue;  /* only the button that closes it while the menu is open */
+        if (i == C_SWITCH && !switch_shown()) continue;
         int pr = (g_pressed >> i) & 1;
         float r = g_c[i].r * (pr && k_img[i] >= 0 ? 0.93f : 1.0f);
         float a = k_img[i] >= 0 ? (pr ? 0.85f : 0.55f) : (pr ? 0.95f : 0.6f);

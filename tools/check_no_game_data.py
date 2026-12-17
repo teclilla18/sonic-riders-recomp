@@ -109,6 +109,7 @@ OWN_ART = {
     "android/touch_icons/stick_base.png": "7279efbd5b60980cf5af16cb5a1c6666f34a1455",
     "android/touch_icons/stick_knob.png": "181e6e6f4882716c1c743ee5fdd85286224dd6dc",
     "android/touch_icons/tornado_lr.png": "5ab1c2552a4a15757d974abf7aa8e87226a2b441",
+    "android/touch_icons/switch_x.png": "b4d3ab24e0c559fc80689a2885d5d0720056d5fb",  # the maintainer's X button (2026-12-17)
 }
 
 
