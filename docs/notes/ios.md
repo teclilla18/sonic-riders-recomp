@@ -309,3 +309,9 @@ mods; no .iso = a message and the folder opens); opened like a double-click, ran
 sound by ear, pads, the user's own play, a log file on macOS (the log only goes to stdout), setup_mac.py and
 launcher integration, SDL2 bundled in the app (it needs Homebrew's). Test from the Windows PC over SSH (host `srmac` in the PC's ssh config; repo
 `~/sr-mac`, disc `~/sr-mac/run/game.iso`, both local to the Mac, never committed).
+- Heat (2026-12-17, user: "my mac is really hot" after a session): visible 1280x960 window, Metal City AI race,
+  60 fps: GPU "Device Utilization" 49-65 % at 2x and 41-67 % at 1x (so not pixels), game ~64 % of one core,
+  3,400-4,000 draws per frame [confirmed]. Likely cost: each draw goes through Apple's GL-on-Metal layer [likely].
+  render_gl.c has no same-state draw merging (render_vk.c has it: Ayn Thor 15.2 -> 10.6 ms). Options: merge in
+  render_gl.c (helps PC/Linux too), or run macOS on render_vk.c + MoltenVK (the iOS renderer). Measure with
+  `ioreg -r -d 1 -w 0 -c IOAccelerator | grep "Device Utilization"` during a race.
