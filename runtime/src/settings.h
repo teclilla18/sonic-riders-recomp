@@ -154,6 +154,7 @@ const char* settings_screen_name(int mode);
 void settings_fix_wide_k(float k);
 /* the ring cap from a recording or the online host (999 or 100): game state, kept for this run */
 void settings_fix_ring_cap(int cap);
+void settings_release_online_rules(void);
 int settings_ring_hold(void);   /* the most rings a racer holds: 999 or 100 */
 int settings_levels45(void);    /* gear levels 4 and 5 in effect */
 int settings_keep_level(void);  /* levels are kept after losing rings */

@@ -436,7 +436,8 @@ void exi_init(const char* card_path) {  /* NULL: a fresh card in memory */
 /* The writer and exit flush retain the original card and its mutex. */
 void exi_online_card(void) {
     if (slot_a == &g_card_a) {
-        card_init(&g_online_card, 0, NULL, g_ipl.sram);
+        if (!g_online_card.mem) card_init(&g_online_card, 0, NULL, g_ipl.sram);
+        else card_format(g_online_card.mem, g_ipl.sram);
         slot_a = &g_online_card;
     }
 }

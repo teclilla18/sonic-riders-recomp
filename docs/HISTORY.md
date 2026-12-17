@@ -3808,3 +3808,7 @@ and a full eight-person race over the internet remain unverified.
 Android faulted formatting help text and Switch stopped at overlay startup.
 Reindex Home, preserve test tab numbers and check the page permutation at compile time.
 Follow-up local relay runs also reproduced the intermittent frame 891 split.
+
+## 2026-12-16 — Eight-seat public relay QA
+
+NET_COMPAT 38 kept the save fragments within the relay payload limit. All eight seats crossed the real public relay handshake. The host reported a Player Entry checksum mismatch at frame 3,116. Windows tests verified return to Mode Select after cutting the relay before a race, including at Player Entry. Returning from a countdown loss remains open. Linux, Windows, Switch, Switch 2 and both Android ABIs were built locally.

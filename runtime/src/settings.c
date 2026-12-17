@@ -509,6 +509,14 @@ void settings_fix_ring_cap(int cap) {
     rt_log("[settings] ring cap fixed for this run: %d", (int)g_ring_cap);
 }
 
+void settings_release_online_rules(void) {
+    g_fixed_k = 0;
+    g_fixed_ring_cap = 0;
+    g_fixed_boost_hold = g_fixed_ring_replenish = -1;
+    g_fixed_super_flight = g_fixed_super_classic = -1;
+    apply();
+}
+
 int settings_ring_cap(void) { return g_ring_cap; }
 int settings_ring_hold(void) { return g_ring_hold; }
 int settings_levels45(void) { return g_levels45; }

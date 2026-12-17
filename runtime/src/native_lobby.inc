@@ -138,6 +138,17 @@ static void live_exit(void) {
     online_hint();
     rt_log("[online] closed native service");
 }
+/* A failed join still owns the Mode Select task. Drop every submenu before
+ * releasing the lobby so Back and Confirm work immediately on the Online row. */
+static void live_connection_lost(void) {
+    press_frame = 0;
+    online_choices = online_capacity = online_options = 0;
+    live_exit();
+    mode_select_online(1);
+    online_loading_set(0);
+    overlay_set_banner("Connection lost. Choose Online to try again.");
+    rt_log("[online] connection lost, back at Mode Select");
+}
 static void live_open(void) {
     live.active = 1;
     live.cursor = live.first = 0;
@@ -221,8 +232,13 @@ static void live_poll(void) {
         mode_select_online(0);
         return;
     }
-    if (!live.opened || live.failed) return;
+    if (live.failed) { live_connection_lost(); return; }
+    if (!live.opened) return;
     const LanLobby* v = live.room = lan_lobby_poll();
+    if (v->error[0] || (lan_lobby_relay() && relay_info()->error[0])) {
+        live_connection_lost();
+        return;
+    }
     if (lan_lobby_relay() && relay_info()->state == RELAY_ONLINE && v->state == LAN_IDLE) {
         if (!live.sent) {
             live.sent = 1;
@@ -256,8 +272,7 @@ static void live_poll(void) {
         native_save_restore();
         if (relay_active()) relay_end();
         g_native_session = g_inet = 0;
-        live.failed = 1;
-        live_rows();
+        live_connection_lost();
         return;
     }
     if (!v->me) {

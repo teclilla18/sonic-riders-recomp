@@ -242,8 +242,9 @@ static const char* peer_name(void) {
 enum { M_HELLO = 1, M_WELCOME = 2, M_REJECT = 3, M_INPUT = 4, M_BYE = 5,
        M_PING = 6, M_PONG = 7,   /* 6-7: connection indicator only (older builds ignore unknown types) */
        M_VOTE = 8, M_VOTES = 9,   /* 8-9: stage voting, presentation only (never in guest memory) */
-       M_SAVE = 10 };             /* 10: seamless sessions, the host's save data in 1 KiB pieces with WELCOME */
-#define SAVE_PIECE 0x400u
+       M_SAVE = 10 };             /* 10: seamless sessions, the host's save data in relay-sized pieces with WELCOME */
+/* The relay budget includes the save packet's own eight-byte header. */
+enum { SAVE_HEADER = 8, SAVE_PIECE = RELAY_MAX_PAYLOAD - SAVE_HEADER };
 #define PROTO 8  /* the host also returns the sender confirmed inputs */
 static sock_t g_sock = SOCK_BAD;
 typedef struct {
@@ -269,7 +270,7 @@ static uint32_t native_seed_addr;
 #define NATIVE_SAVE_ADDR 0x81AAD000u
 #define NATIVE_SAVE_SIZE 0x6F0u
 static uint8_t g_offline_save[NATIVE_SAVE_SIZE];
-static int g_have_offline_save, g_native_restore;
+static int g_have_offline_save, g_native_restore, g_online_defaults_seeded;
 static void native_save_keep(void) {
     memcpy(g_offline_save, mem_phys(NATIVE_SAVE_ADDR & 0x3FFFFFFFu), NATIVE_SAVE_SIZE);
     g_have_offline_save = 1;
@@ -422,12 +423,12 @@ static int ka_thread(void* arg) {
     uint64_t logged = 0;
     for (;;) {
         platform_sleep_ns(250000000ull);
-        if (g_net_ended || g_sock == SOCK_BAD) continue;
+        if (!g_net || g_net_ended) continue;
         uint64_t now = platform_now_ns(), last = g_ka_game_ns;
         if (!last || now - last < 1000000000ull) continue;
         while (atomic_flag_test_and_set(&g_ka_lock)) {}
         for (int i = 0; i < KA_SLOTS; i++)
-            if (g_ka[i].len)
+            if (g_net && !g_net_ended && g_ka[i].len)
                 sendto(g_sock, (const char*)g_ka[i].data, g_ka[i].len, 0, (const struct sockaddr*)&g_ka[i].to, sizeof g_ka[i].to);
         atomic_flag_clear(&g_ka_lock);
         tl_mark('K', 0, (uint32_t)((now - last) / 1000000), 0);
@@ -482,6 +483,7 @@ static void send_peer(int p, const uint8_t* msg, int len) {
  * button), so every machine sees the departure in the same frame and does the same thing (seat_left_frame). */
 #define SCREEN_PLAYER_ENTRY 0x18
 static int menu_screen(uint32_t* work);
+static void native_race_return(GcPad* pad);
 #define PAD_SEAT_LEFT 0x8000u
 static uint8_t g_gone[MAXP];
 static uint32_t g_gone_filled[MAXP];
@@ -538,8 +540,8 @@ static void net_end(int why, uint32_t frame, const char* log_text, const char* b
     overlay_chat_room(0);
     online_loading_set(0);
     rt_log("[net] %s", log_text);
-    rt_log("[net] session ended at frame %u (%u checksums compared); the game goes on offline",
-           g_frame, g_sums_compared);
+    rt_log("[net] session ended at frame %u (%u checksums compared); %s",
+           g_frame, g_sums_compared, g_native_session ? "returning to Mode Select" : "the game goes on offline");
     if (banner && why == BYE_DESYNC) {
         char report[256];
         snprintf(report,sizeof report,"%s\nPlease report it with sonicriders.log from each machine.",banner);
@@ -642,10 +644,10 @@ static void net_send_welcome(int p) {
     send_peer(p, m, sizeof m);
     for (uint32_t off = 0; g_native_session && off < NATIVE_SAVE_SIZE; off += SAVE_PIECE) {
         uint32_t len = NATIVE_SAVE_SIZE - off < SAVE_PIECE ? NATIVE_SAVE_SIZE - off : SAVE_PIECE;
-        uint8_t s[8 + SAVE_PIECE] = {'S', 'R', M_SAVE, (uint8_t)p, (uint8_t)(off / SAVE_PIECE)};
+        uint8_t s[SAVE_HEADER + SAVE_PIECE] = {'S', 'R', M_SAVE, (uint8_t)p, (uint8_t)(off / SAVE_PIECE)};
         s[6] = (uint8_t)len; s[7] = (uint8_t)(len >> 8);
-        memcpy(s + 8, mem_phys((NATIVE_SAVE_ADDR + off) & 0x3FFFFFFFu), len);
-        send_peer(p, s, 8 + len);
+        memcpy(s + SAVE_HEADER, mem_phys((NATIVE_SAVE_ADDR + off) & 0x3FFFFFFFu), len);
+        send_peer(p, s, SAVE_HEADER + len);
     }
 }
 
@@ -1042,6 +1044,17 @@ static void confirm_inputs(uint32_t f, int racing, uint64_t silence_ns) {
 
 static void net_frame(GcPad* pads) {
     if (g_net_ended) {  /* alone: our controller as player g_me, the other one neutral */
+        if (g_native_restore) {
+            /* Use the same Back action as a local player on these native menus.
+             * The game owns the transitions and ignores input while loading. */
+            int screen = menu_screen(NULL);
+            if (screen == 0x10 || screen == SCREEN_TRACK_SELECT || screen == SCREEN_PLAYER_ENTRY) {
+                if (g_frame % 24 < 2) pads[0].buttons = 0x0200u;
+            }
+            /* The local controller is port 0 after disconnect, even on a
+             * guest. Keep it human until the game finishes its own Quit. */
+            return;
+        }
         input_get_pad(0, &pads[g_me]);
         auto_spin_pad(g_me, &pads[g_me], g_frame + 1);
         /* the others' racers go on as CPU racers (2026-11-29: after the S23 closed mid-race the OLED's copy of its
@@ -1378,10 +1391,12 @@ static int net_connect(const char* spec) {
                 snprintf(why, sizeof why, "the host refused: %.*s",n>4 && n-4<160?n-4:160,n>4?(const char*)m+4:"");
                 return net_fail(why);
             }
-            if (m[2] == M_SAVE && g_native_session && n >= 8 && m[4] < save_pieces) {
+            if (m[2] == M_SAVE && g_native_session && n >= SAVE_HEADER && m[4] < save_pieces) {
                 uint32_t off = m[4] * SAVE_PIECE, len = (uint32_t)(m[6] | m[7] << 8);
-                if (off + len <= NATIVE_SAVE_SIZE && (int)(8 + len) <= n) {
-                    memcpy(host_save + off, m + 8, len);
+                uint32_t expected = NATIVE_SAVE_SIZE - off;
+                if (expected > SAVE_PIECE) expected = SAVE_PIECE;
+                if (len == expected && n == (int)(SAVE_HEADER + len)) {
+                    memcpy(host_save + off, m + SAVE_HEADER, len);
                     save_got |= 1u << m[4];
                 }
                 if (welcomed && save_got == (1u << save_pieces) - 1) break;
@@ -1439,9 +1454,13 @@ static int net_connect(const char* spec) {
     memset(g_in_f, 0, sizeof g_in_f);
     for (int s = 0; s < MAXP; s++) g_have[s] = (uint32_t)g_delay;
     g_fwd_pending = 0;
-    rt_atexit(net_bye_at_exit);
+    g_ka_game_ns = now;
     static int ka_started;
-    if (!ka_started) { ka_started = 1; g_ka_game_ns = now; rt_thread_start(ka_thread, NULL); }
+    if (!ka_started) {
+        ka_started = 1;
+        rt_atexit(net_bye_at_exit);
+        rt_thread_start(ka_thread, NULL);
+    }
     overlay_set_banner(NULL);
     return 1;
 }
@@ -1797,7 +1816,7 @@ static unsigned online_title(void) {
     return 0;                                                            /* the Online page */
 }
 static int mode_online_enabled(uint32_t work) {
-#if defined(__SWITCH2__) || defined(SR_IOS)
+#if defined(SR_IOS)
     return 0;
 #else
     return !g_net && !g_rep && work && !ld8(work + 0x39) && menu_screen(NULL) == 0x0F;
@@ -1963,27 +1982,78 @@ static void online_unlock(void) {
         for (unsigned i = gear[r][0]; i <= gear[r][1]; i++) s[0x348 + i] |= 1;
 }
 
+/* Mode Select has finished the game's own scene transition. It is now safe
+ * to return the real card and stop exposing the old room's logical seats. */
+static void native_finish_return(void) {
+    void di_set_immediate(int on);
+    if (relay_active()) relay_end();
+    while (atomic_flag_test_and_set(&g_ka_lock)) {}
+    g_net = 0;
+    if (g_inet) inet_close();
+    else if (g_sock != SOCK_BAD) closesocket(g_sock);
+    g_sock = SOCK_BAD;
+    memset(g_ka, 0, sizeof g_ka);
+    atomic_flag_clear(&g_ka_lock);
+
+    native_save_restore();
+    settings_release_online_rules();
+    di_set_immediate(0);
+    g_native_session = g_native_restore = g_inet = 0;
+    g_online_rules = g_online_save = g_online_defaults_seeded = g_active = 0;
+    g_ports = 1;
+    g_me = g_reached_tracks = g_vote_on = g_vote_prev = 0;
+    g_left_seen = g_left_banner_until = g_sent_upto = 0;
+    g_frame = g_sum_upto = g_sums_compared = 0;
+    g_last_send_ns = g_ping_last_ns = g_vote_sent_ns = 0;
+    g_waited_n = g_waited_i = g_level_shown = g_level_next = g_level_streak = 0;
+    g_conn_rtt = -1;
+    g_conn_level = g_conn_bars = g_conn_delay = 0;
+    memset(g_gone, 0, sizeof g_gone);
+    memset(g_gone_filled, 0, sizeof g_gone_filled);
+    memset(g_sum_mine_f, 0, sizeof g_sum_mine_f);
+    vote_reset();
+    vote_publish(0);
+    g_net_ended = 0;
+    live_connection_lost();
+}
+
+/* The preview loader initializes an identity table in each racer record
+ * (81845D4C). Music streaming can delay a preview by a few frames on one
+ * peer. Seed the same tables once on entry so subsequent asynchronous
+ * initialization is idempotent. All table bytes remain in seats_sim_hash. */
+static void native_preview_tables(void) {
+    static int in_entry;
+    int entering = g_native_session && menu_screen(NULL) == SCREEN_PLAYER_ENTRY;
+    if (entering && !in_entry) {
+        for (unsigned slot = 0; slot < MAXP; ++slot) {
+            uint32_t table = GAME_PLAYERS + slot * GAME_PLAYER_SIZE + 0x0Cu;
+            for (unsigned index = 0; index < 87; ++index)
+                st16(table + index * 2, index);
+        }
+    }
+    in_entry = entering;
+}
+
 /* hle_frame_end, at its start (where SR_RAMHASH looks): the next frame's state checksum */
 void netplay_frame_start(void) {
     online_transition();
     live_poll();
-    if (g_native_restore) {  /* a seamless session ended: offline again, on this machine's own save */
-        int exi_offline_card(void); void di_set_immediate(int on);
-        g_online_save = 0;
-        native_save_restore();
-        di_set_immediate(0);
-        if (exi_offline_card()) g_native_restore = 0;  /* else after the card transfer under way */
+    if (g_native_restore) {
+        uint32_t work = 0;
+        int exi_offline_card(void);
+        if (menu_screen(&work) == SCREEN_MAIN_MENU && work && !ld8(work + 0x39) && exi_offline_card())
+            native_finish_return();
     }
+    native_preview_tables();
     if (!g_active) return;
     if (g_online_save) {
         online_unlock();  /* before the checksum: the same on every machine */
-        static int defaults_seeded;
-        if (g_online_announcer_off && !defaults_seeded && menu_screen(NULL) == SCREEN_MAIN_MENU) {
+        if (g_online_announcer_off && !g_online_defaults_seeded && menu_screen(NULL) == SCREEN_MAIN_MENU) {
             /* Rule Settings stores Announce in bit 0. Wait for the fresh save to be
              * initialized, then set the default once so the host can still change it. */
             uint8_t* rules = mem_phys((SAVE_DATA + 0x6CEu) & 0x3FFFFFFFu);
             *rules &= (uint8_t)~1u;
-            defaults_seeded = 1;
+            g_online_defaults_seeded = 1;
         }
     }
     {   /* SR_NET_TEST_DESYNC=<frame> (testing the desync check): change one byte of this machine's game
@@ -2021,16 +2091,50 @@ void netplay_frame_start(void) {
  * (docs/notes/game-addresses.md). */
 #define MENU_TASK_FN 0x819130B8u
 #define TASK_LIST_HEAD 0x8021C30Cu
-static int menu_screen(uint32_t* work) {
+static uint32_t find_game_task(uint32_t function) {
     uint32_t head = ld32(TASK_LIST_HEAD);
-    if (head < 0x80000000u || head >= 0x81C00000u) return -1;
+    if (head < 0x80000000u || head >= 0x81C00000u) return 0;
     uint32_t n = ld32(head + 8);
     for (int i = 0; i < 2048 && n != head && n >= 0x80000000u && n < 0x81C00000u; i++, n = ld32(n + 8)) {
-        if (ld32(n) != MENU_TASK_FN) continue;
-        if (work) *work = ld32(n + 0x10);
-        return (int)(ld32(n + 0x14) >> 24);
+        if (ld32(n) == function) return n;
     }
-    return -1;
+    return 0;
+}
+static int menu_screen(uint32_t* work) {
+    uint32_t task = find_game_task(MENU_TASK_FN);
+    if (!task) return -1;
+    if (work) *work = ld32(task + 0x10);
+    return ld8(task + 0x14);
+}
+
+/* After lockstep ends, each client reaches the countdown and pause menu
+ * independently. Drive the native flow on port 0, leaving task ownership,
+ * save handling and scene teardown to the game. */
+static void native_race_return(GcPad* pad) {
+    static int previous;
+    static unsigned ticks;
+    enum { WAIT_FOR_PAUSE = -1, INACTIVE = -2, PAUSE_MENU = 4, CONFIRM = 5 };
+    if (!g_native_restore || ld32(GAME_RACE_PHASE) != 0xE || menu_screen(NULL) >= 0) {
+        previous = INACTIVE;
+        return;
+    }
+    uint32_t pause = find_game_task(0x8193637Cu);
+    int state = pause ? ld8(pause + 0x14) : WAIT_FOR_PAUSE;
+    if (state != previous) {
+        previous = state;
+        ticks = 0;
+    }
+    ++ticks;
+    if (state == WAIT_FOR_PAUSE) {
+        /* The game ignores Start during the countdown. */
+        if (ticks % 30 == 4) pad->buttons = 0x1000u;
+    } else if (state == PAUSE_MENU || state == CONFIRM) {
+        /* Pause starts on Cancel. Up selects Quit, then Yes in the dialog.
+         * The dialog animates in more slowly than the pause list. */
+        unsigned move = state == PAUSE_MENU ? 35 : 90;
+        if (ticks >= move && ticks < move + 7) pad->buttons = 0x0008u;
+        if (ticks == move + 40) pad->buttons = 0x0100u;
+    }
 }
 /* the session's frame number: the same on every machine (presentation clocks are not) */
 uint32_t netplay_game_frame(void) { return g_frame; }
@@ -2205,6 +2309,7 @@ void netplay_latch(GcPad* pads) {
     for (int p = 0; p < MAXP; p++)
         if (pads[p].buttons & PAD_SEAT_LEFT) { left |= 1u << p; seat_left_frame(p, f); pads[p] = k_neutral; }
     if (g_online_rules) online_rules(pads);
+    native_race_return(&pads[0]);
     for (int p = 0; p < MAXP; p++) if (left & (1u << p)) pads[p].buttons |= PAD_SEAT_LEFT;  /* kept in a recording */
     if (g_rec) {
         uint8_t r[8 + MAXP * 8];

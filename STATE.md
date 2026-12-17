@@ -1,10 +1,20 @@
 # State (2026-12-16, eight-player integration under test)
 
-Latest public release is v0.14.4. The candidate uses online version 37.
-Mode Select → Online replaces the launcher tab and the F1 Online page.
-The settings page order now has a compile-time check after crashes on OLED
-and S23. Release blocked by intermittent seamless pair desync near frame 891
-reproduced after the four initial passes. Direct eight-seat tests still pass.
+Latest public release is v0.14.4. The candidate uses online version 38.
+Mode Select → Online is the in-game entry point. The relay budget now includes
+the save packet header, and all eight seats completed a real public relay
+handshake on Switch OLED, Android and Windows.
+
+Release remains blocked by the intermittent Player Entry desync. The hardware
+room entered Player Entry at frame 2,990 and desynced at 3,116. Loopback
+instrumentation found 86 changed bytes in a single racer record. The checksum
+remains unchanged while the writer and its timing are investigated.
+
+Windows loopback tests cut the relay at Mode Select and Player Entry. Both peers
+returned to Mode Select with Online selected and the local save restored. A
+separate countdown loss test failed to return both peers. Race recovery and
+reported audio problems remain open.
+
 The candidate includes the Metal City lighting, Super Shadow appearance,
 Running Shoes, and audio changes. Offline player limits are unchanged.
 
