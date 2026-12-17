@@ -2634,6 +2634,12 @@ static void gauge_quad(GxFrame* f, const VoteBase* B, const float bl[2], const f
         py = ((ny - P3) / P2 - r[4] * px - r[6] * w.pos[2] - r[7]) / r[5];
         w.pos[0] = px; w.pos[1] = py;
         for (int c = 0; c < 4; c++) w.col[0][c] = (B->u1 - B->u0 < 0.03f ? 1.0f : w.col[0][c]) * rgba[c];
+        if (g_gauge_tex < 0 && B->u1 - B->u0 < 0.03f) {
+            /* a plain plate: one point of it for the whole piece, so its edge texels are never stretched over a
+             * shape (they showed as rays in the backing) */
+            w.tex[0][0] = 0.5f * (B->u0 + B->u1);
+            w.tex[0][1] = 0.5f * (B->v0 + B->v1);
+        }
         if (g_gauge_tex >= 0) {
             w.tex[0][0] = B->u1 > B->u0 ? (w.tex[0][0] - B->u0) / (B->u1 - B->u0) : 0.0f;
             w.tex[0][1] = B->v1 > B->v0 ? (w.tex[0][1] - B->v0) / (B->v1 - B->v0) : 0.0f;
@@ -2729,14 +2735,21 @@ static void charge_gauge_frame(GxFrame* f) {
     }
     {   /* backing: a dark half disc (fan of plates) and its rim */
         /* a tint of a coloured plate: lift the weak channels a little so the colour reads, keep it see-through */
-        const float dark[4] = {0.25f + 0.75f * cback[0], 0.25f + 0.75f * cback[1], 0.25f + 0.75f * cback[2], 0.50f},
+        const float dark[4] = {0.25f + 0.75f * cback[0], 0.25f + 0.75f * cback[1], 0.25f + 0.75f * cback[2], 0.30f},
                     rim[4] = {crim[0], crim[1], crim[2], 1.0f};
         const VoteBase* backp = back_warm ? &warm : &plain;
         enum { FAN = 16 };
         for (int k = 0; k < FAN; k++) {
             float a0 = PI * (1.0f - (float)k / FAN), a1 = PI * (1.0f - (float)(k + 1) / FAN);
             float am = 0.5f * (a0 + a1), rr = R + 8.0f, hw = rr * tanf(0.5f * (a0 - a1));
-            gauge_bar(f, backp, cx, cy, cx + cosf(am) * rr, cy - sinf(am) * rr, 0.0f, hw, dark);
+            {   /* one flat sheet: wedges that share their edges exactly, so nothing overlaps or shows through
+                 * (user, 2026-12-17: the backing looked split up) */
+                float c0[2], p0[2], p1[2];
+                gauge_pt(c0, cx, cy);
+                gauge_pt(p0, cx + cosf(a0) * rr, cy - sinf(a0) * rr);
+                gauge_pt(p1, cx + cosf(a1) * rr, cy - sinf(a1) * rr);
+                gauge_quad(f, backp, c0, c0, p0, p1, dark);
+            }
             gauge_bar(f, rimp, cx + cosf(am) * (rr - 0.5f), cy - sinf(am) * (rr - 0.5f), cx + cosf(am) * (rr + 2.0f),
                       cy - sinf(am) * (rr + 2.0f), hw, hw * (rr + 2.0f) / rr, rim);
         }
