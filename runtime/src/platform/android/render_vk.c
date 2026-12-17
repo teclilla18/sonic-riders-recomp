@@ -2399,7 +2399,8 @@ static void draw_overlay_and_touch(void) {
     if (!(img && g_ov_box[0] < g_ov_box[2]) && !nt) return;
     barrier(g_simg[g_swap_idx], VK_IMAGE_ASPECT_COLOR_BIT, &g_slayout[g_swap_idx], VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
     target_begin(g_sview[g_swap_idx], g_img_ext.width, g_img_ext.height, 0);
-    if (online_loading() || overlay_covers_screen()) {
+    int netplay_returning(const char** why);  /* the black "Returning to main menu" screen: the sides too (ultrawide) */
+    if (online_loading() || overlay_covers_screen() || netplay_returning(NULL)) {
         VkClearAttachment black={VK_IMAGE_ASPECT_COLOR_BIT,0,{.color={{0,0,0,1}}}};
         VkClearRect rect={{{0,0},g_ext},0,1};
         vkCmdClearAttachments(g_cmd,1,&black,1,&rect);

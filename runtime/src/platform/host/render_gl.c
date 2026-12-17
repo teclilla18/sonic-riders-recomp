@@ -821,7 +821,8 @@ static void draw_overlay(int ww, int wh) {
         g_ov_version = version;
     }
     p_glUseProgram(g_ov_prog);
-    if (online_loading() || overlay_covers_screen()) { /* black outside the menu's 16:9 rectangle too */
+    int netplay_returning(const char** why);  /* the black "Returning to main menu" screen: the sides too (ultrawide) */
+    if (online_loading() || overlay_covers_screen() || netplay_returning(NULL)) { /* black outside the menu's 16:9 rectangle too */
         glDisable(GL_SCISSOR_TEST); glColorMask(1,1,1,1);
         glClearColor(0,0,0,1); glClear(GL_COLOR_BUFFER_BIT);
     }

@@ -322,6 +322,9 @@ static int menu_screen(uint32_t* work);
 enum { SIMRING = 64, SIM_RACERS = 8 * GAME_PLAYER_SIZE, SIM_BYTES = 8 * GAME_PLAYER_SIZE + 16 };
 static uint8_t* g_sim_ring;
 static uint32_t g_sim_f[SIMRING];
+enum { TRACERING = 1024 };
+static uint32_t g_trace[TRACERING][8];
+static uint32_t g_trace_jobs(void);
 static void sim_keep(uint32_t f) {
     if (!g_sim_ring) g_sim_ring = calloc(SIMRING, SIM_BYTES);
     if (!g_sim_ring) return;
@@ -332,6 +335,14 @@ static void sim_keep(uint32_t f) {
     put32(d + SIM_RACERS + 8, ld32(0x8021B8C0u));
     put32(d + SIM_RACERS + 12, (uint32_t)menu_screen(NULL));
     g_sim_f[f % SIMRING] = f;
+    {   /* a small trace of every frame (1,024 kept): where the game's own sequence stands, to see on which frame
+         * two machines part ways before the state differs */
+        uint32_t vi_field_count(void);
+        uint32_t* t = g_trace[f % TRACERING];
+        t[0] = f; t[1] = ld32(0x8021BB64u); t[2] = ld32(0x81A16CA0u); t[3] = ld32(0x81A16CA4u);
+        t[4] = (uint32_t)ld8(0x81A9419Cu) | g_trace_jobs() << 8; t[5] = vi_field_count();
+        t[6] = ld32(0x8021B8C0u); t[7] = ld32(GAME_RACE_PHASE);
+    }
 }
 static void sim_dump(uint32_t f) {
     if (!g_sim_ring || g_sim_f[f % SIMRING] != f) {
@@ -343,6 +354,12 @@ static void sim_dump(uint32_t f) {
     FILE* out = fopen(name, "wb");
     if (!out) return;
     fwrite(g_sim_ring + (size_t)(f % SIMRING) * SIM_BYTES, 1, SIM_BYTES, out);
+    for (uint32_t k = 0; k < TRACERING; k++) {  /* oldest first */
+        const uint32_t* t = g_trace[(f + 1 + k) % TRACERING];
+        uint8_t row[32];
+        for (int w = 0; w < 8; w++) put32(row + 4 * w, t[w]);
+        fwrite(row, 1, sizeof row, out);
+    }
     fclose(out);
     rt_log("[net] desync detail: the compared state of frame %u saved as %s", f, name);
 }
@@ -2414,3 +2431,5 @@ void netplay_latch(GcPad* pads) {
 
 /* the load gate applies in a live in-game session only */
 static int gate_on(void) { return g_net && g_native_session && !g_net_ended; }
+
+static uint32_t g_trace_jobs(void) { return g_gate_jobs | (uint32_t)g_gate_open << 23; }
