@@ -314,6 +314,38 @@ static void page_hashes(uint32_t blk, uint32_t* out) {
         out[pg] = (uint32_t)(h ^ (h >> 32));
     }
 }
+/* In-game sessions compare the simulation checksum (seats.c), not memory blocks, so the page hashes above say
+ * nothing there. For those, the compared state itself (the 8 racer records and the three words) is kept for the
+ * last 64 frames, and a desync writes the frame in question to desync-<frame>-p<seat>.bin on each machine: two
+ * such files, one per machine, show the exact bytes that differ (tools: compare them offset by offset). */
+static int menu_screen(uint32_t* work);
+enum { SIMRING = 64, SIM_RACERS = 8 * GAME_PLAYER_SIZE, SIM_BYTES = 8 * GAME_PLAYER_SIZE + 16 };
+static uint8_t* g_sim_ring;
+static uint32_t g_sim_f[SIMRING];
+static void sim_keep(uint32_t f) {
+    if (!g_sim_ring) g_sim_ring = calloc(SIMRING, SIM_BYTES);
+    if (!g_sim_ring) return;
+    uint8_t* d = g_sim_ring + (size_t)(f % SIMRING) * SIM_BYTES;
+    memcpy(d, mem_phys(GAME_PLAYERS), SIM_RACERS);
+    put32(d + SIM_RACERS, ld32(GAME_RACE_PHASE));
+    put32(d + SIM_RACERS + 4, ld32(GAME_HUMAN_COUNT));
+    put32(d + SIM_RACERS + 8, ld32(0x8021B8C0u));
+    put32(d + SIM_RACERS + 12, (uint32_t)menu_screen(NULL));
+    g_sim_f[f % SIMRING] = f;
+}
+static void sim_dump(uint32_t f) {
+    if (!g_sim_ring || g_sim_f[f % SIMRING] != f) {
+        rt_log("[net] desync detail: the state of frame %u is no longer kept", f);
+        return;
+    }
+    char name[64];
+    snprintf(name, sizeof name, "desync-%u-p%d.bin", f, g_me + 1);
+    FILE* out = fopen(name, "wb");
+    if (!out) return;
+    fwrite(g_sim_ring + (size_t)(f % SIMRING) * SIM_BYTES, 1, SIM_BYTES, out);
+    fclose(out);
+    rt_log("[net] desync detail: the compared state of frame %u saved as %s", f, name);
+}
 static void log_pages(uint32_t f, const uint32_t* pg, const char* whose) {
     rt_log("[net] desync detail: %s page hashes of block %u (%08X-%08X) at frame %u:", whose, f % NBLOCKS,
            0x80000000u + (f % NBLOCKS) * 0x100000u, 0x80000000u + (f % NBLOCKS) * 0x100000u + 0xFFFFFu, f);
@@ -573,6 +605,7 @@ static void sum_check(int p, uint32_t f) {
     snprintf(t, sizeof t, "DESYNC at frame %u: memory block %u differs from player %d (this machine %08X, peer %08X)",
              f, f % NBLOCKS, p + 1, g_sum_mine[s], peer->sums[s]);
     snprintf(b, sizeof b, "Desync with player %d at frame %u.\nThe online session has ended.", p + 1, f);
+    if (g_native_session) sim_dump(f);
     net_end(BYE_DESYNC, f, t, b);
 }
 
@@ -927,6 +960,7 @@ static void net_handle(const uint8_t* m, int len, const struct sockaddr_in* from
                     compare_pages(f, g_pages[f % RING], m + 12, p);
             }
             snprintf(b, sizeof b, "Desync: the two games no longer match (frame %u).\nThe online session has ended.", get32(m + 8));
+            if (g_native_session && !g_net_ended) sim_dump(get32(m + 8));
             net_end(BYE_DESYNC, get32(m + 8), t, b);
         } else if (!drop_seat(p, "left")) {
             net_end(BYE_LEFT, g_frame, "the other player left", "The other player left the online session.");
@@ -2073,6 +2107,7 @@ void netplay_frame_start(void) {
                      big_room() ? seats_sim_hash() : ram_block_hash((g_frame + 1) % NBLOCKS);
     }
     if (g_net) page_hashes((g_frame + 1) % NBLOCKS, g_page_next);
+    if (g_net && g_native_session) sim_keep(g_frame + 1);
     ram_hash_keep_clear();
 }
 
