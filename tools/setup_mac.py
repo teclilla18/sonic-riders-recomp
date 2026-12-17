@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""Sonic Riders setup for iPhone and iPad, on a Mac (started by "Install Sonic Riders (iOS).command").
+"""Sonic Riders setup for this Mac, iPhone and iPad (started by "Install Sonic Riders (iOS).command").
 
-    python3 tools/setup_mac.py [--iso IMAGE] [--icon PICTURE|default] [--yes] [--tools DIR]
+    python3 tools/setup_mac.py [--for mac|ios|both] [--iso IMAGE] [--icon PICTURE|default] [--yes] [--tools DIR]
                                [--install yes|no] [--device ID] [--unsigned]
 
+--for mac (2026-12-17): the game for this Mac itself (the PC build, OpenGL): its own kept build folder
+(<tools>/build-mac), then ~/Riders Rebuilt (the disc image linked in, saves, settings, mods and the shipped extra files)
+and "Riders Rebuilt.app" on the Desktop (tools/make_mac_game_app.py). Needs Homebrew's sdl2 (asked). --for ios, below:
 Builds the iOS app on this Mac from your own disc image, like the PC setups:
   1. check your disc image (Sonic Riders USA, GXEE8P revision 0, SHA-1 of the Redump dump)
   2. check Xcode (App Store; its iOS SDK and Metal Toolchain), Homebrew's ninja and shaderc, and your
@@ -103,21 +106,22 @@ def check_xcode():
         run("download Xcode's Metal Toolchain (once)", ["xcodebuild", "-downloadComponent", "MetalToolchain"])
 
 
-def check_brew_tools(assume_yes):
-    """ninja and glslc (shaderc) from Homebrew; offers to install them"""
+def check_brew_tools(assume_yes, ios=True, mac=False):
+    """ninja, glslc (shaderc, iOS) and SDL2 (the Mac game) from Homebrew; offers to install them"""
     for d in ("/opt/homebrew/bin", "/usr/local/bin"):  # a Terminal started from Finder may lack them
         if os.path.isdir(d) and d not in os.environ["PATH"].split(":"):
             os.environ["PATH"] = d + ":" + os.environ["PATH"]
-    missing = [pkg for exe, pkg in (("ninja", "ninja"), ("glslc", "shaderc")) if not shutil.which(exe)]
+    want = [("ninja", "ninja")] + ([("glslc", "shaderc")] if ios else []) + ([("sdl2-config", "sdl2")] if mac else [])
+    missing = [pkg for exe, pkg in want if not shutil.which(exe)]
     if not missing:
-        log("ninja and glslc (Homebrew): found.")
+        log("%s (Homebrew): found." % ", ".join(exe for exe, _ in want))
         return
     brew = shutil.which("brew")
     if not brew:
         fail("Homebrew is needed for two small build tools (%s)." % " and ".join(missing),
              "Install Homebrew (https://brew.sh: paste its one-line command into Terminal), then run this setup again.")
     if not ask("Install %s with Homebrew now? (y/n)" % " and ".join(missing), "y", assume_yes).lower().startswith("y"):
-        fail("ninja and shaderc are needed.", "Run: brew install ninja shaderc, then this setup again.")
+        fail("%s are needed." % " and ".join(missing), "Run: brew install %s, then this setup again." % " ".join(missing))
     run("brew install " + " ".join(missing), [brew, "install"] + missing)
 
 
@@ -194,6 +198,70 @@ def write_renew_notes(ipa_dir, ipa, bundle, team):
     return path
 
 
+# the shipped extra files (Running Shoes models and animations, boost effects, Super Shadow's card pose): the game
+# reads them from its own folder (setup/setup.ps1 has the same list); loose names are what older zips shipped
+EXTRAS = ("sonic-drift.rrdrift", "sonic-shoes-boost-aura.glb", "super-boost-aura.glb", "super-shadow-card.rrpose",
+          "sonic-shoes.rrskate", "shadow-shoes.rrskate", "boost-fx.rrfx", "shadow-air-shoes.glb", "shadow-air-shoes.rrjets",
+          "sonic-shoes-card.glb", "shadow-air-shoes.rrjetfx", "shoes-boost.rrsnd")
+MAC_DATA = os.path.join(os.path.expanduser("~"), "Riders Rebuilt")
+
+
+def mac_game(tools, iso, dtk, imgui):
+    """the game for this Mac: build in <tools>/build-mac (kept, so updates rebuild only what changed), then the data
+    folder and the Desktop app. Returns the app's path."""
+    work = os.path.join(tools, "build-mac")
+    log("Mac build folder (kept for updates): %s" % work)
+    run("copy this version's changed files to the Mac build folder",
+        [sys.executable, "-I", os.path.join(ROOT, "tools", "build_workdir.py"), "sync", ROOT, work])
+    os.makedirs(os.path.join(work, "baserom"), exist_ok=True)
+    run("extract main.dol and _Main.rel", [sys.executable, "-I", "tools/extract_iso.py", iso, "baserom", "--no-verify-iso"],
+        cwd=work)
+    run("decomp-toolkit analysis", [sys.executable, "-I", "tools/build_workdir.py", "dtk", work, dtk], cwd=work)
+    run("configure (Mac)", [sys.executable, "configure.py", "--target", "host", "--toolchain", "mac", "--imgui", imgui],
+        cwd=work)
+    run("build the Mac game", ["ninja"], cwd=work)
+    exe = os.path.join(work, "build", "host-mac", "sonicriders")
+    if not os.path.isfile(exe):
+        fail("The Mac build finished but %s is missing." % exe)
+    os.makedirs(MAC_DATA, exist_ok=True)
+    if any(n.lower().endswith(".iso") for n in os.listdir(MAC_DATA)):
+        log("Your disc image is already in %s." % MAC_DATA)
+    else:
+        dst = os.path.join(MAC_DATA, os.path.basename(iso) if iso.lower().endswith(".iso") else "Sonic Riders.iso")
+        try:
+            os.link(iso, dst)  # the same file, no second 1.4 GB (the game only reads it)
+            log("Disc image linked into %s (no extra space)." % MAC_DATA)
+        except OSError:
+            shutil.copy2(iso, dst)
+            log("Disc image copied into %s." % MAC_DATA)
+    n = 0
+    for name in EXTRAS:
+        src = os.path.join(ROOT, name)
+        if os.path.isfile(src):
+            shutil.copy2(src, os.path.join(MAC_DATA, name))
+            n += 1
+    shoes = os.path.join(ROOT, "running-shoes")
+    for d, _, files in os.walk(shoes):
+        for name in files:
+            rel = os.path.relpath(os.path.join(d, name), shoes)
+            os.makedirs(os.path.join(MAC_DATA, "running-shoes", os.path.dirname(rel)), exist_ok=True)
+            shutil.copy2(os.path.join(d, name), os.path.join(MAC_DATA, "running-shoes", rel))
+            n += 1
+    log("%d extra file(s) (Running Shoes, effects) copied into %s." % (n, MAC_DATA) if n else
+        "No extra files in this zip (Running Shoes models and animations): the game runs without them.")
+    run("make Riders Rebuilt.app", [sys.executable, "-I", os.path.join(ROOT, "tools", "make_mac_game_app.py"), "--exe", exe,
+                                     "--out", "~/Desktop", "--data", "~/Riders Rebuilt"], cwd=ROOT)
+    return os.path.join(os.path.expanduser("~"), "Desktop", "Riders Rebuilt.app")
+
+
+def check_clang():
+    """the Mac game needs only Apple's compiler (Xcode or the Command Line Tools)"""
+    if subprocess.run(["xcrun", "clang", "--version"], capture_output=True).returncode != 0:
+        fail("Apple's compiler is missing.", "Install Xcode from the App Store, or run: xcode-select --install, "
+             "then this setup again.")
+    log("Apple's compiler: found.")
+
+
 def convert_image(iso, tools_arg):
     """an RVZ/WIA image -> an ISO in baserom/ (setup_linux.convert_if_compressed). For zstd RVZ (Dolphin's default)
     Apple's Python 3.9 needs the 'zstandard' wheel: downloaded (pinned, setup/toolchain.json "mac") only when a
@@ -218,6 +286,8 @@ def convert_image(iso, tools_arg):
 
 def main():
     ap = argparse.ArgumentParser(description="Sonic Riders setup for iPhone / iPad (on a Mac)")
+    ap.add_argument("--for", dest="target", choices=["", "mac", "ios", "both"], default="",
+                    help="mac: the game for this Mac; ios: the iPhone/iPad app; both (default with --yes; else asked)")
     ap.add_argument("--iso", default="", help="your Sonic Riders (USA) disc image (GXEE8P revision 0, 1.4 GB .iso)")
     ap.add_argument("--icon", default="", help="your own app icon: any picture (PNG, JPG, HEIC, WEBP, GIF, BMP, TIFF; the "
                     "centre square is used), or 'default' for the default icon (setup/icon.png) (default: ask)")
@@ -234,7 +304,7 @@ def main():
 
     with open(S.LOG, "w", encoding="utf-8") as f:
         f.write("Sonic Riders setup (iOS, on a Mac) %s\n" % time.strftime("%Y-%m-%d %H:%M:%S"))
-    log("Sonic Riders setup for iPhone and iPad")
+    log("Sonic Riders setup for this Mac, iPhone and iPad")
     log("System: macOS %s %s, Python %s" % (platform.mac_ver()[0], platform.machine(), platform.python_version()))
     if platform.system() != "Darwin":
         fail("This setup is for a Mac. On Windows use the PC / Android setups, on Linux SonicRidersSetup.sh.")
@@ -261,19 +331,30 @@ def main():
             fail("No disc image selected.", "Run it again and pick the image.")
     iso = convert_image(os.path.abspath(os.path.expanduser(iso)), a.tools)
     iso_size = S.check_iso(iso)
+    target = a.target
+    if not target:
+        target = "both" if a.yes else {"1": "mac", "2": "ios", "3": "both"}.get(
+            ask("Build for: 1 = this Mac, 2 = iPhone / iPad, 3 = both?", "3", False).strip()[:1], "both")
+    want_mac, want_ios = target in ("mac", "both"), target in ("ios", "both")
+    log("Building for: %s" % {"mac": "this Mac", "ios": "iPhone / iPad", "both": "this Mac and iPhone / iPad"}[target])
     icon = a.icon
-    if not icon and not a.yes and sys.stdin.isatty():
+    if want_ios and not icon and not a.yes and sys.stdin.isatty():
         if ask("App icon: the default icon (d) or your own picture (p)?", "d", False).lower().startswith("p"):
             icon = pick_icon()
     icon = prepare_icon(os.path.abspath(os.path.expanduser(icon))) if icon and icon != "default" else ""
     log("App icon: %s" % ("your picture" if icon else "the default icon"))
 
     # 2 -------------------------------------------------------------
-    step(2, "Xcode, build tools and your Apple ID")
-    check_xcode()
-    check_brew_tools(a.yes)
-    team = "" if a.unsigned else find_team()
-    if team:
+    step(2, "Xcode, build tools and your Apple ID" if want_ios else "Compiler and build tools")
+    if want_ios:
+        check_xcode()
+    else:
+        check_clang()
+    check_brew_tools(a.yes, ios=want_ios, mac=want_mac)
+    team = "" if a.unsigned or not want_ios else find_team()
+    if not want_ios:
+        pass
+    elif team:
         log("Apple ID in Xcode: team %s. The app is signed for your devices (a free Apple ID: for 7 days)." % team, "green")
     else:
         log("No Apple ID in Xcode: the app is built unsigned; Sideloadly or AltStore sign it with your Apple ID.", "yellow")
@@ -287,11 +368,23 @@ def main():
     os.makedirs(tools, exist_ok=True)
     log("Tools folder: %s" % tools)
     dtk = os.path.join(S.ensure_tool(mac["dtk"], tools), "dtk")
-    mvk = S.ensure_tool(mac["moltenvk"], tools)
-    sdl = S.ensure_tool(mac["sdl2_src"], tools)
+    mvk = S.ensure_tool(mac["moltenvk"], tools) if want_ios else ""
+    sdl = S.ensure_tool(mac["sdl2_src"], tools) if want_ios else ""
     imgui = S.ensure_tool(tc["imgui"], tools)
     subprocess.run(["xattr", "-dr", "com.apple.quarantine", dtk], capture_output=True)
-    log("decomp-toolkit, MoltenVK, SDL2 and Dear ImGui ready.", "green")
+    log("decomp-toolkit%s and Dear ImGui ready." % (", MoltenVK, SDL2" if want_ios else ""), "green")
+    mac_app = ""
+    if want_mac:
+        log()
+        log("Building the game for this Mac (10-20 minutes the first time; updates only rebuild what changed)", "cyan")
+        mac_app = mac_game(tools, iso, dtk, imgui)
+        log("Built %s" % mac_app, "green")
+        if not want_ios:
+            log()
+            log("Done. Double-click Riders Rebuilt on your Desktop to play.", "green")
+            log("Your saves, settings, mods and texture packs go in %s." % MAC_DATA)
+            log("Keep this folder: a new version is built from it again. Never share the app or your disc image.")
+            return
 
     # 4 -------------------------------------------------------------
     step(4, "Extracting the game code from your disc image")
@@ -384,6 +477,8 @@ def main():
     log()
     log("Every 7 days (free Apple ID) the app must be renewed. How, for the way you installed it:", "yellow")
     log("  %s" % renew, "cyan")
+    if mac_app:
+        log("On this Mac: double-click Riders Rebuilt on your Desktop (saves and mods in %s)." % MAC_DATA, "green")
     log("Keep this folder: a new version is built from it again. Never share the .ipa or your disc image.")
 
 

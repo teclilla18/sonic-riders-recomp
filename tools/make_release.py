@@ -419,7 +419,7 @@ def main():
                 return 1
             files.append(("SonicRidersLauncher.exe" if args.flavor == "pc" else "Install Sonic Riders (%s).exe" % plat, exe))
         files.append(("README-FIRST.txt", readme_first(args.flavor, args.version)))
-    if args.extras and args.flavor not in ("source", "ios"):
+    if args.extras and args.flavor != "source":  # ios: the Mac game copies them too (setup_mac.py --for mac)
         have = {n for n, *_ in files}
         added = 0
         for dirpath, _, names in os.walk(args.extras):
