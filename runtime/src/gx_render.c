@@ -2193,6 +2193,12 @@ static int draw_shoes_aura(const uint32_t* transform, uint32_t step, int gold) {
 void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer, int gold, unsigned flags) {
     if (g_drop) return;
     if (g_gx.xf_reg[0x26] != 0 || racer >= 8 || (unsigned)gold >= 4) return;
+    if (flags & 16u) {  /* the start charge's aura; without the effect file there is none */
+        g_fx_charge = 1;
+        boost_fx_draw(transform, step, racer, flags & 3u, 1);
+        g_fx_charge = 0;
+        return;
+    }
     const int ended = (flags & 8u) != 0 || gold == 3;
     if (boost_fx_draw(transform, step, racer, flags & 7u, !ended)) return;
     if ((flags & 8u) && gold != 3) return;
@@ -2634,7 +2640,7 @@ static void gauge_quad(GxFrame* f, const VoteBase* B, const float bl[2], const f
         py = ((ny - P3) / P2 - r[4] * px - r[6] * w.pos[2] - r[7]) / r[5];
         w.pos[0] = px; w.pos[1] = py;
         for (int c = 0; c < 4; c++) w.col[0][c] = (B->u1 - B->u0 < 0.03f ? 1.0f : w.col[0][c]) * rgba[c];
-        if (g_gauge_tex < 0 && B->u1 - B->u0 < 0.03f) {
+        if (0 && g_gauge_tex < 0 && B->u1 - B->u0 < 0.03f) {  /* off: the user prefers the rayed look this removes */
             /* a plain plate: one point of it for the whole piece, so its edge texels are never stretched over a
              * shape (they showed as rays in the backing) */
             w.tex[0][0] = 0.5f * (B->u0 + B->u1);
@@ -2742,18 +2748,18 @@ static void charge_gauge_frame(GxFrame* f) {
         for (int k = 0; k < FAN; k++) {
             float a0 = PI * (1.0f - (float)k / FAN), a1 = PI * (1.0f - (float)(k + 1) / FAN);
             float am = 0.5f * (a0 + a1), rr = R + 8.0f, hw = rr * tanf(0.5f * (a0 - a1));
-            {   /* one flat sheet: wedges that share their edges exactly, so nothing overlaps or shows through
-                 * (user, 2026-12-17: the backing looked split up) */
-                float c0[2], p0[2], p1[2];
-                gauge_pt(c0, cx, cy);
-                gauge_pt(p0, cx + cosf(a0) * rr, cy - sinf(a0) * rr);
-                gauge_pt(p1, cx + cosf(a1) * rr, cy - sinf(a1) * rr);
-                gauge_quad(f, backp, c0, c0, p0, p1, dark);
+            /* user, 2026-12-17 (after trying a flat coloured sheet): back to the dark backing with its rays, and no
+             * rim arc or base line */
+            {
+                const float night[4] = {0.02f, 0.05f, 0.12f, 0.72f};
+                gauge_bar(f, &plain, cx, cy, cx + cosf(am) * rr, cy - sinf(am) * rr, 0.0f, hw, night);
             }
+            (void)backp; (void)dark; (void)rim; (void)rimp;
+            continue;
             gauge_bar(f, rimp, cx + cosf(am) * (rr - 0.5f), cy - sinf(am) * (rr - 0.5f), cx + cosf(am) * (rr + 2.0f),
                       cy - sinf(am) * (rr + 2.0f), hw, hw * (rr + 2.0f) / rr, rim);
         }
-        gauge_bar(f, rimp, cx - R - 10.0f, cy + 1.5f, cx + R + 10.0f, cy + 1.5f, 1.5f, 1.5f, rim);
+
     }
     {   /* the dial band: 36 plates, lit up to the needle */
         enum { SEG = 36 };

@@ -2595,6 +2595,15 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
         }
     }
 
+    {   /* the start charge: a round, moving aura around the spinning character, made from the boost effect's own
+         * pieces (gx_boost_fx.h, flag 16), in that character's effect colours */
+        int shoes_charge_ball(uint32_t racer);
+        if (shoes_countdown_active() && shoes_charge_ball(racer)) {
+            Mtx aura;
+            m_mul(aura, X, base);
+            gx_boost_aura(&aura[0][0], ld32(STEP_COUNTER), (unsigned)ri, 0, (shadow_shoes_racer(racer) ? 2u : 0u) | 16u);
+        }
+    }
     if (!arm_pose(A, obj, palette, X)) return;
     const int shadow_aura = super_shadow_racer(racer) && super_shadow_uses_default_model();
     const int air_shoes = shadow_shoes_racer(racer);
