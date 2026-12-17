@@ -144,7 +144,8 @@ static int boost_fx_draw(const uint32_t* transform, uint32_t step, unsigned race
     if (step != R->sub_step) { R->sub_step = step; R->sub = 0.0f; }
     else if (fr != R->last_frame) R->sub = fminf(R->sub + 0.34f, 0.95f);
     R->last_frame = fr;
-    const float now = (float)(step - R->start) + R->sub;                   /* steps since this boost began */
+    /* steps since this boost began; the charge aura plays at 40 % speed (slow, heavy) */
+    const float now = ((float)(step - R->start) + R->sub) * (g_fx_charge ? 0.4f : 1.0f);
     const float emit_end = boosting ? now : (float)(R->last_boost - R->start) + 0.5f;  /* nothing new after it ends */
     GxFrame* f = frame();
     for (uint32_t li = 0; li < g_fx.nlayer; li++) {
@@ -219,12 +220,19 @@ static int boost_fx_draw(const uint32_t* transform, uint32_t step, unsigned race
                     o->pos[1] = P->pos[1] + P->scale * (p[1] + L[79]);
                     o->pos[2] = P->pos[2] + P->scale * (p[2] + (impact ? 0.45f : L[80]));
                     if (g_fx_charge) {
+                        /* A standing flame of power (user, 2026-12-17: "Dragon Ball Z like aura, nice and slow
+                         * but intense", and no spinning round the character): the effect's length, which streams
+                         * behind a boosting racer, is stood upright, so its pieces rise from the feet and taper
+                         * above the head; its width wraps the body. Nothing turns: the motion is the pieces' own
+                         * growth and fade, at the slowed clock, plus a slow swell. */
                         float x = p[0] + L[78], y = p[1] + L[79], z = p[2] + L[80];
-                        float turn = now * 0.10f + (float)li * 1.3f + 0.9f * aura_hash(seed + 3), cs = cosf(turn), sn = sinf(turn);
-                        float breathe = 0.92f + 0.08f * sinf(now * 0.21f + (float)li);
-                        o->pos[0] = 0.78f * breathe * (x * cs - y * sn);
-                        o->pos[1] = 0.42f + 0.78f * breathe * (x * sn + y * cs);
-                        o->pos[2] = 0.50f * tanhf(z * 0.55f);
+                        float rise = fabsf(z);                                   /* its whole length goes up */
+                        float h = tanhf(rise * 0.62f);                           /* 0 at the feet .. 1 at the tip */
+                        float swell = 1.0f + 0.07f * sinf(now * 0.16f + (float)li * 1.7f);
+                        float wide = 1.05f * swell * (1.0f - 0.62f * h * h);     /* a flame: narrow at the top */
+                        o->pos[0] = wide * x;
+                        o->pos[2] = wide * y;
+                        o->pos[1] = -0.05f + 2.45f * h;
                     }
                     o->nrm[1] = 1.0f;
                     o->tex[0][0] = s[3] * L[31] + L[33];

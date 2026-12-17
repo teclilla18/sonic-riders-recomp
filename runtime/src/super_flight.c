@@ -68,7 +68,7 @@ int netplay_in_session(void);
 static uint32_t running_slide_anim(uint32_t obj, uint32_t anim, uint32_t st) {
     enum { ANIM_JUMP_CROUCH = 20, ANIM_GRIND = 28 };
     static int pick = -1;
-    if (pick < 0) { const char* e = getenv("SR_SLIDEANIM"); pick = e && *e ? atoi(e) : ANIM_GRIND; }
+    if (pick < 0) { const char* e = getenv("SR_SLIDEANIM"); pick = e && *e ? atoi(e) : 0; }  /* OFF by default (user, 2026-12-17: still looks broken; later) */
     if (!pick || anim != ANIM_JUMP_CROUCH || st != 5 || netplay_in_session() || rs_racer_row(obj) < 0) return anim;
     return (uint32_t)pick;
 }
