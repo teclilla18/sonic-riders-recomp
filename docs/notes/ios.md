@@ -302,6 +302,10 @@ The same host build as Windows/Linux, on Apple silicon: `python3 configure.py --
 forward-compatible flag). macOS wants the window and its events on the main thread, so main() runs the GL
 renderer there (`render_main_loop`) and the game on its own thread, as iOS does.
 Tested [confirmed]: M1 Pro, macOS 27.2.1, Xcode 27.3: full build with no errors, intro movie at 59.9 fps
-(SR_SCREENSHOT pictures correct). Not yet: menus, a race, sound by ear, pads, the launcher, an app bundle,
-setup_mac.py integration. Test from the Windows PC over SSH (host `srmac` in the PC's ssh config; repo
+(SR_SCREENSHOT pictures correct); offline Metal City AI race (the PC route, AI drives player 1) to frame 9000 at
+59.9-60 fps (one 36 fps sample at the stage load), HUD and minimap correct. App: `tools/make_mac_game_app.py` ->
+`~/Desktop/Riders Rebuilt.app` (ad-hoc signed; runs the game in `~/Riders Rebuilt`, which holds the .iso, saves,
+mods; no .iso = a message and the folder opens); opened like a double-click, ran, closed [confirmed]. Not yet:
+sound by ear, pads, the user's own play, a log file on macOS (the log only goes to stdout), setup_mac.py and
+launcher integration, SDL2 bundled in the app (it needs Homebrew's). Test from the Windows PC over SSH (host `srmac` in the PC's ssh config; repo
 `~/sr-mac`, disc `~/sr-mac/run/game.iso`, both local to the Mac, never committed).
