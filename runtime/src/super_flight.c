@@ -58,11 +58,27 @@ int super_flight_uses_clip(uint32_t state, uint32_t animation) {
     return !board_state(state) && (riding_state(state) ? !keep_anim(animation) : riding_anim(animation));
 }
 
+int rs_racer_row(uint32_t racer);   /* shoes_gear.c: >= 0 for a Running character (Sonic's Shoes, Shadow's Shoes) */
+int netplay_in_session(void);
+
+/* Running characters, A held on the ground (user, 2026-12-17): the jump crouch (animation 20) becomes the skate
+ * gear's grind stance (the grind asks for 27, then 28: fn 8187B6CC), so they slide on their soles while the jump
+ * charges. Only the animation id changes; the jump itself is the game's. Offline only until every device has it
+ * (the id is game memory, so both machines must agree). SR_SLIDEANIM=<id> picks another animation, 0 = off. */
+static uint32_t running_slide_anim(uint32_t obj, uint32_t anim, uint32_t st) {
+    enum { ANIM_JUMP_CROUCH = 20, ANIM_GRIND = 28 };
+    static int pick = -1;
+    if (pick < 0) { const char* e = getenv("SR_SLIDEANIM"); pick = e && *e ? atoi(e) : ANIM_GRIND; }
+    if (!pick || anim != ANIM_JUMP_CROUCH || st != 5 || netplay_in_session() || rs_racer_row(obj) < 0) return anim;
+    return (uint32_t)pick;
+}
+
 uint32_t super_flight_anim(uint32_t obj, uint32_t anim) {
     uint32_t d = obj - GAME_PLAYERS;
     if (d >= 8 * GAME_PLAYER_SIZE || d % GAME_PLAYER_SIZE) return anim;  /* not a racer */
     int t = test_anim();
     uint32_t st = ld8(obj + 0x1034u);
+    anim = running_slide_anim(obj, anim, st);
     static int log = -1;
     if (log < 0) log = getenv("SR_FLYLOG") != NULL;
     if (d == 0 && log && anim != ld32(obj + 0x764u))

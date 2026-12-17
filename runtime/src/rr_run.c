@@ -1514,6 +1514,8 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
      * foot out of air stays the run. */
     int native_skate_pose = on_skate_course ||
                             (shoes && !sk->menu && ((rstate >= 8 && rstate <= 13) || (rstate >= 14 && rstate != 25)));
+    /* hold A on the ground: the skate gear's grind stance, asked for in place of the jump crouch (super_flight.c) */
+    if (shoes && !sk->menu && rstate == 5 && (anim == 27 || anim == 28)) native_skate_pose = 1;
     if (!st->scene_known) {  /* the race scene opens on animation 86 (the intro scene does not) [likely] */
         st->race_scene = anim == 86;
         st->scene_known = 1;

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Running characters slide when you hold A** (offline for now): while A is held on the ground, Sonic's Shoes and Shadow's Shoes drop into the skate gears' grinding stance and slide on their soles. Let go and they jump, as before.
 - **Spin dash start for Running characters** (offline for now; Sonic's Shoes, both looks, and Shadow's Shoes): hold A during the countdown to curl into a spin ball and raise the needle of a new start meter. Let go and it falls. Keep the needle in the green part until GO and you leave the line in the ball at 250 km/h, once, at no air cost. Shadow has the meter, the sound and the dash, but not the ball animation yet.
 - **Keyboard and controllers together, set up per player** (PC, F1 > Controls): each of the four players can be set to Automatic, Keyboard, Controller 1-4 or Nothing, and each has their own keys and controller buttons. Everything on Automatic works as before. Online play, recordings and Time Attack uploads keep the automatic order.
 - **No rain under roofs** (PC, Picture > Rain): rain now fades out when the top of the view has no open sky, so it stops in tunnels and under roofs and comes back outside.
