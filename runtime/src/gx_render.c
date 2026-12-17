@@ -2595,6 +2595,7 @@ static void charge_gauge_dump(GxFrame* f) {
 static volatile uint64_t g_gauge_ns;
 int gx_charge_gauge_native(void) { uint64_t t = g_gauge_ns; return t && platform_now_ns() - t < 500000000ull; }
 /* a copy of base with its four corners at clip points bl, br, tl, tr */
+static int g_gauge_tex = -1;  /* >= 0: the next gauge_quad shows this whole texture in place of the base's */
 static void gauge_quad(GxFrame* f, const VoteBase* B, const float bl[2], const float br[2], const float tl[2],
                        const float tr[2], const float rgba[4]) {
     if (g_mode_nlater >= sizeof g_mode_later / sizeof g_mode_later[0]) return;
@@ -2633,9 +2634,14 @@ static void gauge_quad(GxFrame* f, const VoteBase* B, const float bl[2], const f
         py = ((ny - P3) / P2 - r[4] * px - r[6] * w.pos[2] - r[7]) / r[5];
         w.pos[0] = px; w.pos[1] = py;
         for (int c = 0; c < 4; c++) w.col[0][c] = (B->u1 - B->u0 < 0.03f ? 1.0f : w.col[0][c]) * rgba[c];
+        if (g_gauge_tex >= 0) {
+            w.tex[0][0] = B->u1 > B->u0 ? (w.tex[0][0] - B->u0) / (B->u1 - B->u0) : 0.0f;
+            w.tex[0][1] = B->v1 > B->v0 ? (w.tex[0][1] - B->v0) / (B->v1 - B->v0) : 0.0f;
+        }
         w.nrm[3] = (float)GX_ANCHOR_MIDDLE;
         m->v[k] = w;
     }
+    if (g_gauge_tex >= 0) m->draw.tex[0] = g_gauge_tex;
     g_mode_nlater++;
 }
 /* 640 x 480 game pixels (y down) to a clip point */
@@ -2685,9 +2691,33 @@ static void charge_gauge_frame(GxFrame* f) {
     const float PI = 3.14159265f;
     /* the character's colours (user, 2026-12-17): dial plates, rim and hub, needle. Others: the HUD's cyan. */
     float cband[3] = {0.39f, 0.78f, 0.82f}, crim[3] = {0.39f, 0.78f, 0.82f}, cneedle[3] = {1.0f, 1.0f, 1.0f};
+    /* the see-through backing takes the character's best-known colour (user, 2026-12-17): Sonic blue, Shadow red,
+     * and one for every other character, ready for their Running gears. The HUD sheet has a light blue and a warm
+     * plate to tint: cool colours use the first, warm ones the second. */
+    static const float k_primary[17][3] = {
+        {0.10f, 0.35f, 1.00f},  /* Sonic */       {1.00f, 0.62f, 0.10f},  /* Tails */
+        {0.90f, 0.10f, 0.10f},  /* Knuckles */    {1.00f, 0.40f, 0.65f},  /* Amy */
+        {0.10f, 0.75f, 0.25f},  /* Jet */         {0.60f, 0.62f, 0.66f},  /* Storm */
+        {0.62f, 0.35f, 0.90f},  /* Wave */        {0.85f, 0.15f, 0.10f},  /* Eggman */
+        {1.00f, 0.80f, 0.55f},  /* Cream */       {0.95f, 0.85f, 0.95f},  /* Rouge */
+        {0.90f, 0.10f, 0.10f},  /* Shadow */      {1.00f, 0.85f, 0.15f},  /* Super Sonic */
+        {0.55f, 0.25f, 0.85f},  /* NiGHTS */      {0.95f, 0.55f, 0.15f},  /* AiAi */
+        {1.00f, 0.50f, 0.10f},  /* Ulala */       {0.10f, 0.75f, 0.25f},  /* E-10000G */
+        {0.90f, 0.10f, 0.10f},  /* E-10000R */
+    };
+    float cback[3] = {0.10f, 0.35f, 1.00f};
+    int back_warm = 0;
     {
         int shoes_charge_character(unsigned seat);
         int ch = shoes_charge_character(0);
+        if (ch >= 0 && ch < 17) {
+            memcpy(cback, k_primary[ch], sizeof cback);
+            back_warm = cback[0] >= cback[2];
+            if (ch != 0 && ch != GAME_CHAR_SHADOW) {  /* the dial plates and rim in that colour too */
+                memcpy(cband, k_primary[ch], sizeof cband);
+                memcpy(crim, k_primary[ch], sizeof crim);
+            }
+        }
         if (ch == 0) {  /* Sonic: blue plates, his shoes' red on the rim, white needle */
             cband[0] = 0.12f; cband[1] = 0.38f; cband[2] = 1.0f;
             crim[0] = 1.0f; crim[1] = 0.55f; crim[2] = 0.55f;
@@ -2698,12 +2728,15 @@ static void charge_gauge_frame(GxFrame* f) {
         }
     }
     {   /* backing: a dark half disc (fan of plates) and its rim */
-        const float dark[4] = {0.02f, 0.05f, 0.12f, 0.72f}, rim[4] = {crim[0], crim[1], crim[2], 1.0f};
+        /* a tint of a coloured plate: lift the weak channels a little so the colour reads, keep it see-through */
+        const float dark[4] = {0.25f + 0.75f * cback[0], 0.25f + 0.75f * cback[1], 0.25f + 0.75f * cback[2], 0.50f},
+                    rim[4] = {crim[0], crim[1], crim[2], 1.0f};
+        const VoteBase* backp = back_warm ? &warm : &plain;
         enum { FAN = 16 };
         for (int k = 0; k < FAN; k++) {
             float a0 = PI * (1.0f - (float)k / FAN), a1 = PI * (1.0f - (float)(k + 1) / FAN);
             float am = 0.5f * (a0 + a1), rr = R + 8.0f, hw = rr * tanf(0.5f * (a0 - a1));
-            gauge_bar(f, &plain, cx, cy, cx + cosf(am) * rr, cy - sinf(am) * rr, 0.0f, hw, dark);
+            gauge_bar(f, backp, cx, cy, cx + cosf(am) * rr, cy - sinf(am) * rr, 0.0f, hw, dark);
             gauge_bar(f, rimp, cx + cosf(am) * (rr - 0.5f), cy - sinf(am) * (rr - 0.5f), cx + cosf(am) * (rr + 2.0f),
                       cy - sinf(am) * (rr + 2.0f), hw, hw * (rr + 2.0f) / rr, rim);
         }
@@ -2732,7 +2765,41 @@ static void charge_gauge_frame(GxFrame* f) {
         gauge_bar(f, cneedle[1] < 0.5f ? &warm : &plain, cx, cy, ex, ey, 3.0f, 0.9f, white);
         gauge_bar(f, rimp, cx - 7.0f, cy - 3.0f, cx + 7.0f, cy - 3.0f, 6.0f, 6.0f, hub);
     }
-    if (word.cmd >= 0) {  /* "BOOST", the HUD's own word, under the hub */
+    int told = 0;  /* the instruction line is up: it takes the place of the word */
+    if (word.cmd >= 0 && 0) {
+        const float white[4] = {1, 1, 1, 1};
+        float w = 64.0f, h = 18.0f, bl[2], br[2], tl[2], tr[2];
+        gauge_pt(bl, cx - w * 0.5f, cy + 6.0f + h); gauge_pt(br, cx + w * 0.5f, cy + 6.0f + h);
+        gauge_pt(tl, cx - w * 0.5f, cy + 6.0f);     gauge_pt(tr, cx + w * 0.5f, cy + 6.0f);
+        gauge_quad(f, &word, bl, br, tl, tr, white);
+    }
+    if (word.cmd >= 0) {
+        /* what to do, in the game's own menu font (shoes_gear.c menu_dynamic_word: its glyphs, white with a dark
+         * edge, at their own size), above the dial. Made once; left out while the font is not in memory. */
+        static int text_tex = -1, text_w, tries;
+        if (text_tex < 0 && tries < 600) {
+            tries++;
+            int menu_dynamic_word_scan(uint8_t* out, const char* text);
+            uint8_t* px = calloc(196 * 24, 4);
+            if (px && menu_dynamic_word_scan(px, "Hold B for a launch!")) {
+                for (int y = 0; y < 24; y++)
+                    for (int x = 0; x < 196; x++)
+                        if (px[4 * (196 * y + x) + 3] && x + 1 > text_w) text_w = x + 1;
+                text_tex = gx_texture_from_rgba(196, 24, px);
+            } else free(px);
+        }
+        if (text_tex >= 0) {
+            const float white[4] = {1, 1, 1, 1};
+            float x0 = cx - 0.5f * (float)text_w, y0 = cy + 5.0f, bl[2], br[2], tl[2], tr[2];
+            gauge_pt(bl, x0, y0 + 24.0f); gauge_pt(br, x0 + 196.0f, y0 + 24.0f);
+            gauge_pt(tl, x0, y0);         gauge_pt(tr, x0 + 196.0f, y0);
+            g_gauge_tex = text_tex;
+            gauge_quad(f, &word, bl, br, tl, tr, white);
+            g_gauge_tex = -1;
+            told = 1;
+        }
+    }
+    if (word.cmd >= 0 && !told) {  /* "BOOST", the HUD's own word, under the hub, until the line can be made */
         const float white[4] = {1, 1, 1, 1};
         float w = 64.0f, h = 18.0f, bl[2], br[2], tl[2], tr[2];
         gauge_pt(bl, cx - w * 0.5f, cy + 6.0f + h); gauge_pt(br, cx + w * 0.5f, cy + 6.0f + h);

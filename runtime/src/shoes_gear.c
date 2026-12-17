@@ -793,6 +793,8 @@ void menu_online_help(int selected) {
 
 /* The name label: "Sonic's Shoes" drawn with the menu font's own glyphs (black, as the game's gear labels), 1:1.
  * Returns the text width in pixels, 0 if the font is not there. */
+static int g_font_scan;  /* widths measured from the glyphs' own pixels (in a race the font's strings, where the
+                          * widths are normally read, are not the menu's) */
 static int label_render(uint8_t* px, const char* name) {
     uint32_t tl = ld32(0x801AFC64u);  /* the subfont's texture list (gpasTexList_SubFont + 4) */
     if (tl >> 24 != 0x80 && tl >> 24 != 0x81) return 0;
@@ -800,6 +802,7 @@ static int label_render(uint8_t* px, const char* name) {
     if (e >> 24 != 0x80 && e >> 24 != 0x81) return 0;
     uint32_t img0 = ld32(e + 0x18), img3 = ld32(e + 0x1C), fmt = ld32(e + 0x24);
     uint32_t tw = (img0 & 0x3FF) + 1, th = ((img0 >> 10) & 0x3FF) + 1, slot = ld8(ld32(SUBFONT1) + 6);
+    if (g_font_scan) slot = 14;  /* the known strip's slot width; the font header is the menu's, not valid in a race */
     if (fmt != 8 || tw != 1024 || th != 32 || slot == 0) return 0;
     const uint8_t* src = mem_phys((img3 & 0xFFFFFFu) << 5);
     if (g_font_hash == FONT_HASH_UNSET) {
@@ -811,10 +814,19 @@ static int label_render(uint8_t* px, const char* name) {
     int per_row = (int)(tw / slot), x = 1;
     for (const char* s = name; *s; s++) {
         if (*s == ' ') { x += (int)slot / 2; continue; }
-        int cell = font_cell(*s), w = cell < 0 ? 0 : font_width(cell);
+        int cell = font_cell(*s), w = cell < 0 ? 0 : g_font_scan ? 0 : font_width(cell);
         if (cell < 0) return 0;
         int sx = (cell % per_row) * (int)slot, sy = (cell / per_row) * 16;
-        for (int y = 0; y < 16 && y < LABEL_H; y++)
+        if (g_font_scan) {
+            for (int y = 0; y < 15; y++)  /* the strip's last row holds marks that are not part of the letters */
+                for (int xx = 0; xx < (int)slot; xx++) {
+                    int u = sx + xx, v = sy + y;
+                    uint8_t byte = src[((v / 8) * (int)(tw / 8) + u / 8) * 32 + (v % 8) * 4 + (u % 8) / 2];
+                    if (((u & 1) ? byte & 15 : byte >> 4) && xx + 1 > w) w = xx + 1;
+                }
+            if (!w) w = (int)slot / 2;
+        }
+        for (int y = 0; y < (g_font_scan ? 15 : 16) && y < LABEL_H; y++)
             for (int xx = 0; xx < w && x + xx < LABEL_W; xx++) {
                 int u = sx + xx, v = sy + y;
                 uint8_t byte = src[((v / 8) * (int)(tw / 8) + u / 8) * 32 + (v % 8) * 4 + (u % 8) / 2];
@@ -831,6 +843,14 @@ static int label_render(uint8_t* px, const char* name) {
 
 /* Names and codes include characters absent from the Mode Select sheet.
  * Read them from the game's menu subfont at its original pixel size. */
+int menu_dynamic_word(uint8_t* out, const char* text);
+/* the same, usable in a race (gx_render.c, the start charge gauge's instruction) */
+int menu_dynamic_word_scan(uint8_t* out, const char* text) {
+    g_font_scan = 1;
+    int ok = menu_dynamic_word(out, text);
+    g_font_scan = 0;
+    return ok;
+}
 int menu_dynamic_word(uint8_t* out, const char* text) {
     int left = 2;
     memset(out, 0, 196*24*4);
