@@ -293,3 +293,15 @@ First-boot findings [confirmed on the iPhone]:
 - Zip modes: v0.7.1's zip already stored 0755 for the .command (Unix origin); a cold Archive Utility extract with
   and without a quarantine flag kept 0755, so the missing execute bit the user met was not reproduced. Entries now
   also carry S_IFREG (as Info-ZIP writes) [likely harmless either way].
+
+## macOS game (2026-12-17, branch claude/macos-host)
+
+The same host build as Windows/Linux, on Apple silicon: `python3 configure.py --target host --toolchain mac
+--imgui <dir>` then `ninja` -> `build/host-mac/sonicriders <disc.iso>`. Xcode's clang, SDL2 from Homebrew
+(`brew install sdl2`, now sdl2-compat on SDL3), OpenGL 3.3 core (macOS gives 4.1 on Metal with the
+forward-compatible flag). macOS wants the window and its events on the main thread, so main() runs the GL
+renderer there (`render_main_loop`) and the game on its own thread, as iOS does.
+Tested [confirmed]: M1 Pro, macOS 27.2.1, Xcode 27.3: full build with no errors, intro movie at 59.9 fps
+(SR_SCREENSHOT pictures correct). Not yet: menus, a race, sound by ear, pads, the launcher, an app bundle,
+setup_mac.py integration. Test from the Windows PC over SSH (host `srmac` in the PC's ssh config; repo
+`~/sr-mac`, disc `~/sr-mac/run/game.iso`, both local to the Mac, never committed).

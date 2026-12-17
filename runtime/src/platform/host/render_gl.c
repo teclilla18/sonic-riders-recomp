@@ -3854,6 +3854,8 @@ static void ip_round(int target) {
     }
 }
 
+void render_wait_ready(void);
+
 static int render_thread(void* arg) {
     (void)arg;
     rt_thread_pin(1);
@@ -4036,12 +4038,25 @@ void render_start(void) {
     if (!g_headless && SDL_Init(SDL_INIT_AUDIO) != 0)
         rt_fatal("SDL_Init: %s", SDL_GetError());
     input_init();
+#ifdef __APPLE__
+    /* macOS: windows and their events belong to the main thread, so main() runs render_main_loop() there after
+     * starting the game thread, which waits in render_wait_ready() (as iOS does with render_vk.c) */
+#else
     rt_thread_start(render_thread, NULL);
-    /* The online handshake can run before the first draw. Publish the initial window shape first. */
+    render_wait_ready();
+#endif
+}
+
+/* The online handshake can run before the first draw. Publish the initial window shape first. */
+void render_wait_ready(void) {
     mtx_lock(&g_lock);
     while (!g_render_ready) cnd_wait(&g_cv, &g_lock);
     mtx_unlock(&g_lock);
 }
+
+#ifdef __APPLE__
+void render_main_loop(void) { render_thread(NULL); }
+#endif
 
 /* ---- minimal PNG writer (stored deflate blocks), for screenshots ---- */
 static uint32_t crc_table[256];

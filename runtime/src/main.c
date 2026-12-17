@@ -114,6 +114,9 @@ static void ios_message(const char* title, const char* text) {
  * waits can present frames (2026-12-01: the Switch 2 Online app waited in the lobby before anything drew: black) */
 static int boot_after_render(void* arg) {
     (void)arg;
+#if defined(__APPLE__) && !defined(SR_IOS)
+    { void render_wait_ready(void); render_wait_ready(); }  /* macOS: the window is made on the main thread */
+#endif
     { void online_boot_wait(void); online_boot_wait(); }
     { void netplay_init(void); netplay_init(); }
     load_game();
@@ -231,7 +234,7 @@ int main(int argc, char** argv) {
     if (!disc_open(disc)) rt_fatal("cannot open the disc image %s", disc);
     gx_init();
     render_start();
-#if defined(SR_IOS) || defined(__SWITCH2__)
+#if defined(__APPLE__) || defined(__SWITCH2__)  /* iOS and macOS: the window lives on the main thread */
     rt_thread_start(boot_after_render, NULL);
     { void render_main_loop(void); render_main_loop(); }  /* never returns (render_vk.c) */
 #ifdef __SWITCH2__
