@@ -4,6 +4,14 @@ Optional Sonic locomotion and footwear selection (GameCube X beside the confirme
 
 Shoes branch (2026-12-14). Offline movement loads tuning independently of Sonic's animation. Shadow stays steady at rest and builds stride speed gradually during acceleration. Both pairs skip wheel and push-off audio offline. Optional local Air Shoe effects and stride audio cover Shadow’s Shoes and compatible Super Shadow models. The optional Running Shoe bank adds shared boost audio for both Shoes and Super forms. See docs/notes/sonics-shoes-roadmap.md for conversion and test notes.
 
+## macOS game (2026-12-17, merged to main, not released)
+
+The Mac setup (`tools/setup_mac.py --for mac|ios|both`) builds the PC game for Apple silicon Macs (OpenGL, renderer on
+the main thread) and makes `Riders Rebuilt.app`; frame rates Auto / 30 / 60 like phones. Tested on an M1 Pro (race 60
+fps, GPU 2.3 W, update re-run 4 s); user played it with their save and the Shoes. Not tested: a release zip, sound,
+pads. GL state cache + merged draws on by default on macOS only (`SR_GL_FAST=1` elsewhere, untested on Windows).
+Notes: docs/notes/ios.md "macOS game".
+
 ## Latest release: v0.14.4 · Look Around (fix) (2026-12-12)
 
 [Release page](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.14.4), tag v0.14.4 = 7175793, seven zips (No-PC apps code 27 from `claude/nopc-release-0142` e75e9a2). Online version 28.

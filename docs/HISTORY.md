@@ -3634,3 +3634,16 @@ single start through the same sequence. Shadow also paused mid-boost and boosted
 Sonic had no skate pushes. Ordinary gear controls had no shared audio. The standalone harness
 covered a longer hold, four seats, ground/air transitions, scene changes and malformed inputs.
 [uncertain] Exact source automation and spatial routing. No live multiplayer or hardware tests.
+
+## 2026-12-17 · macOS game build (Claude, branch claude/macos-host)
+
+The Mac only built the iOS app. Added `configure.py --toolchain mac` (Xcode clang, Homebrew SDL2, OpenGL 3.3 core
+forward-compatible). First run failed with "No available video device": macOS wants windows on the main thread, so
+render_gl.c now runs on the main thread there (`render_main_loop`, as iOS). M1 Pro: Metal City AI race at 60 fps
+[confirmed]. The user reported a hot Mac; `sudo powermetrics` showed GPU 13.4 W with their pc_fps=144 + TAA full
+screen. User decision: macOS gets the phones' frame rates (Auto / 30 / 60); after it GPU 2.3 W, CPU 5.9 W
+[confirmed]. Also a GL state cache + merged same-state draws (macOS default, SR_GL_FAST=1 elsewhere): game CPU
+54 -> 35 % of a core; pixels identical where a byte check was possible [likely for race frames]. setup_mac.py
+--for mac|ios|both builds the Mac game, ~/Riders Rebuilt and Riders Rebuilt.app (update re-run 4 s). The PC now
+reaches the Mac over SSH for builds and tests. Not tested: a real release zip, sound by ear, pads, Windows with
+SR_GL_FAST. Details: docs/notes/ios.md "macOS game".
