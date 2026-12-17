@@ -1,7 +1,7 @@
 /* Shared by the runtime and PC launcher. Bump for changes to guest memory or deterministic
  * execution (recompiler, HLE, patches, gameplay). Platform/presentation changes need no bump. */
 #pragma once
-#define NET_COMPAT 38u /* 38: native save packets include their header in the relay budget */
+#define NET_COMPAT 39u /* 39: the in-game session checksum leaves out the racers' animation slot table; 38: native save packets include their header in the relay budget */
 /* 37: eight-seat online (36 on its branch) merged with main's Shoes footwear switch (30 on main) */
 /* main 30 (before this merge): 30: Shoes footwear switch (X) also on the browsing card (Soap picture added to the menu lists); 29: Shoes footwear switch (X) and its card prompt online, Air Shoe jets, shared boost cue */
 /* 36 (eight-seat branch): seamless sessions share the host's save data and finish disc reads apart from music */

@@ -268,19 +268,24 @@ static void live_poll(void) {
     g_online_cpus = !!g_settings.online_cpus;
     g_online_ring_caps = !!g_settings.online_ring_capsules;
     native_save_keep();
-    if (!net_connect(spec)) {
-        native_save_restore();
-        if (relay_active()) relay_end();
-        g_native_session = g_inet = 0;
-        live_connection_lost();
-        return;
-    }
+    /* The host fixes its own rules BEFORE it connects: net_connect() sends them to the guests (WELCOME), and an
+     * unfixed rule can read differently at that moment than the value fixed afterwards. Super Sonic flight did: with
+     * the fixed clock already on (Time Attack uploads) settings_super_flight() says off until it is fixed, so the
+     * host sent "off" and then raced with "on" (user's PC host + OLED guest, 2026-12-17: desync at the stage load,
+     * frames 9599 and 1579). */
     if (!v->me) {
         settings_fix_ring_cap(settings_ring_cap());
         settings_fix_boost_hold(settings_boost_hold());
         settings_fix_ring_replenish(settings_ring_replenish());
         settings_fix_super_flight(settings_super_flight_setting());
         settings_fix_super_classic(settings_super_classic_setting());
+    }
+    if (!net_connect(spec)) {
+        native_save_restore();
+        if (relay_active()) relay_end();
+        g_native_session = g_inet = 0;
+        live_connection_lost();
+        return;
     }
     if (g_rec) { fclose(g_rec); g_rec = NULL; }
     void exi_online_card(void);

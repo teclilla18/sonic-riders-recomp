@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Online: no more desync as a race loads** (in-game Online, version 39): the host now fixes its room rules before it sends them (with Time Attack uploads on, the host raced with Super Sonic flight on and its guests with it off), and a table the game's loader fills in a frame or two later on slower devices is no longer compared between machines.
 - **Charge aura**: while a Running character charges the spin dash at the start line, a moving aura of energy surrounds it, made from the boost effect and in that character's colours (blue for Sonic, red for Shadow). The speedometer shows "Hold B for a launch!" in the game's own font.
 - **Spin dash start for Running characters** (offline for now; Sonic's Shoes, both looks, and Shadow's Shoes): hold or tap B during the countdown. The character curls into a spin ball (and keeps spinning until GO) and a speedometer made from the race HUD's own pieces appears at the bottom. Needle in the green at GO: you leave the line in the ball at 250 km/h, once, at no air cost. Needle past the green: you are shocked on the spot for about three seconds. Needle under the green: nothing happens. B does nothing for the first 1.5 seconds after GO, so mashing it does not waste a boost.
 - **Keyboard and controllers together, set up per player** (PC, F1 > Controls): each of the four players can be set to Automatic, Keyboard, Controller 1-4 or Nothing, and each has their own keys and controller buttons. Everything on Automatic works as before. Online play, recordings and Time Attack uploads keep the automatic order.

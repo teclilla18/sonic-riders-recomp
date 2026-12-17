@@ -266,8 +266,13 @@ int seats_camera_frame(void) {
  * (lighting +0xDC4..+0xE73, +0xFD8, +0x1036; model animation +0x37C..+0x393, +0x105E..+0x105F; effects +0x8B4,
  * +0x8D4; the per-view "drawn" bytes +0x1000..+0x1003: docs/notes/eight-players.md E3), the race phase and the racer and human counts. */
 uint32_t seats_sim_hash(void) {
+    /* +0x0C..+0xB9: the racer's animation slot table (87 halfwords), written by the game's loader thread (store at
+     * 81845D4C) whenever a model's motion bank finishes loading: on a slower machine a frame or two later than on a
+     * fast one, the same values in the end. It differed for a few frames at Player Entry (seeded there since
+     * 2026-12-17) and again at the stage load, where the race setup clears it first (user's PC host + OLED guest:
+     * "desync" 15 frames after leaving Player Entry, twice). Which slot a clip plays from is drawing state. */
     static const struct { uint16_t from, to; } skip[] = {
-        {0x37C, 0x394}, {0x8B4, 0x8B8}, {0x8D4, 0x8D5}, {0xDC4, 0xE74}, {0xFD8, 0xFDC}, {0x1000, 0x1004}, {0x1036, 0x1037}, {0x105E, 0x1060}};
+        {0x00C, 0x0BA}, {0x37C, 0x394}, {0x8B4, 0x8B8}, {0x8D4, 0x8D5}, {0xDC4, 0xE74}, {0xFD8, 0xFDC}, {0x1000, 0x1004}, {0x1036, 0x1037}, {0x105E, 0x1060}};
     uint64_t h = 0xCBF29CE484222325ull;
     for (int r = 0; r < GAME_RACERS; r++) {
         const uint8_t* q = mem_phys(GAME_PLAYERS + (uint32_t)r * GAME_PLAYER_SIZE);

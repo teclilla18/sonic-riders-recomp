@@ -225,8 +225,17 @@ def race(args):
                 if args.finish:
                     route.extend(entry for entry in p1_online() if int(entry.split(":")[0]) >= 4800)
                 if args.press_a_from and slot == 0:  # player 1 owns the end-of-race menu: A on its first choice
-                    for t in range(args.press_a_from, args.press_a_from + 2400, 120):
+                    if args.end_down:  # another choice of that menu: DOWN that many times, then A once
+                        for k in range(args.end_down):
+                            t = args.press_a_from + 30 * k
+                            route += [f"{t}:DOWN", f"{t + 8}:-DOWN"]
+                        t = args.press_a_from + 30 * args.end_down + 30
                         route += [f"{t}:A", f"{t + 6}:-A"]
+                        for t2 in range(t + 240, t + 1740, 150):  # through "saved successfully" and on
+                            route += [f"{t2}:A", f"{t2 + 6}:-A"]
+                    else:
+                        for t in range(args.press_a_from, args.press_a_from + 2400, 120):
+                            route += [f"{t}:A", f"{t + 6}:-A"]
                 linux = slot + 1 in args.linux_seats
                 if 1 in args.linux_seats:
                     peer_ip = "127.0.0.1" if linux else wsl_ip
@@ -374,6 +383,8 @@ if __name__ == "__main__":
     parser.add_argument("--desync-seat", type=int, default=2, help="the seat --desync-at changes")
     parser.add_argument("--user-rules", action="store_true", help="hold to boost, ring replenish and auto spin on for every player")
     parser.add_argument("--riders-plus", action="store_true", help="test host rules and each seat crossing 140 and 200 rings")
+    parser.add_argument("--end-down", type=int, default=0,
+                        help="with --press-a-from: press DOWN this many times first (2 = Back to Menu), then A once")
     parser.add_argument("--finish", action="store_true", help="require every racer to finish within --frames")
     parser.add_argument("--mixed", action="store_true", help="different window ratios and picture rates")
     parser.add_argument("--out", type=Path, help="separate output folder for a diagnostic build")
