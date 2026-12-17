@@ -3864,6 +3864,10 @@ static int render_thread(void* arg) {
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+#ifdef __APPLE__
+        /* macOS gives a 3.2+ core context only when it is also forward-compatible (then GL 4.1) */
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
+#endif
         /* SR_MINIMIZED: start minimized and without taking focus (unattended test runs) */
         int minimized = getenv("SR_MINIMIZED") != NULL;
         if (minimized) SDL_SetHint("SDL_WINDOW_NO_ACTIVATION_WHEN_SHOWN", "1");
