@@ -517,6 +517,29 @@ static void send_peer(int p, const uint8_t* msg, int len) {
 static int menu_screen(uint32_t* work);
 static void native_race_return(GcPad* pad);
 #define PAD_SEAT_LEFT 0x8000u
+/* ---- The load gate (in-game sessions) ----
+ * The game has one loader thread (81A93850, fn 8194E678): the main thread clears a flag (81A9419C), wakes it, and
+ * polls the flag until the loader sets it again. How many frames a job takes depends on the machine (a stage load
+ * finished a frame or more apart on a PC and a Switch: every racer set up on one and not yet on the other, user's
+ * desync dump of frame 2651, 2026-12-17), so each machine would go on from a different frame.
+ * Here every machine reports in its own input (two spare controller bits, the same bytes every machine sees for a
+ * frame) that its loader is idle after job number J, and the game's polls (patches.txt: the four reads) see "done"
+ * only from the first frame on which every player's input says so for the current job. Jobs start on the same
+ * frame everywhere (the game's own code), so J is the same number on every machine. */
+#define PAD_LOADED_MASK 0x6000u   /* 0 = busy; 1..3 = idle after job (J % 3) + 1 */
+#define LOAD_FLAG 0x81A9419Cu
+static uint32_t g_gate_jobs;      /* jobs started in this session */
+static int g_gate_open;
+static int gate_on(void);
+void load_gate_job(void) {
+    if (!gate_on()) return;
+    g_gate_jobs++;
+    g_gate_open = 0;
+}
+uint32_t load_gate(uint32_t done) {
+    if (!gate_on()) return done;
+    return done && g_gate_open ? done : 0;
+}
 static uint8_t g_gone[MAXP];
 static uint32_t g_gone_filled[MAXP];
 static unsigned g_left_seen;          /* seats whose PAD_SEAT_LEFT this machine has acted on */
@@ -565,10 +588,22 @@ static uint32_t input_ready(void) {
 }
 
 enum { BYE_LEFT = 0, BYE_DESYNC = 1, BYE_LOST = 2 };
+/* An in-game session has ended and the game is on its way back to the main menu by itself: the overlay covers the
+ * walk back with a black screen (user, 2026-12-17: players should not watch it happen). */
+static char g_return_why[96];
+int netplay_returning(const char** why) {
+    if (why) *why = g_return_why;
+    return g_native_restore != 0;
+}
 static void net_end(int why, uint32_t frame, const char* log_text, const char* banner) {
     if (g_net_ended) return;
     g_net_ended = 1;
     if (g_native_session) g_native_restore = 1;  /* netplay_frame_start puts the offline save back */
+    {   /* the black "Returning to main menu" screen (menu.cpp) says why, in one line */
+        const char* why_text = why == BYE_DESYNC ? "Connection lost: the games no longer matched." :
+                               why == BYE_LEFT ? "The session has ended." : "Connection lost.";
+        snprintf(g_return_why, sizeof g_return_why, "%s", why_text);
+    }
     overlay_chat_room(0);
     online_loading_set(0);
     rt_log("[net] %s", log_text);
@@ -1066,7 +1101,11 @@ static void confirm_inputs(uint32_t f, int racing, uint64_t silence_ns) {
         if (g_have[p] >= f) { g_late[p] = 0; continue; }
         uint8_t* dst = g_in[p][f % RING];
         if (++g_late[p] == 1) rt_log("[net] frame %u: late input from player %d", f, p + 1);
-        if (racing && g_late[p] <= 6 && f > (uint32_t)g_delay + 1)
+        /* A late frame repeats the player's previous input, in the menus too: filled with a neutral controller
+         * there, a held A or B came out as a burst of presses on Player Entry whenever the guest's inputs ran late
+         * (user, OLED guest, 2026-12-17: "rapid fire", online only). Still neutral after a longer gap. */
+        (void)racing;
+        if (g_late[p] <= 12 && f > (uint32_t)g_delay + 1)
             memcpy(dst, g_in[p][(f - 1) % RING], 8);
         else pack(&k_neutral, dst);
         g_in_f[p][f % RING] = f;
@@ -1126,6 +1165,8 @@ static void net_frame(GcPad* pads) {
     }
     if (target > g_local_upto) {
         auto_spin_pad(g_me, &local, target);
+        local.buttons &= (uint16_t)~PAD_LOADED_MASK;
+        if (gate_on() && ld8(LOAD_FLAG)) local.buttons |= (uint16_t)(((g_gate_jobs % 3u) + 1u) << 13);
         while (g_local_upto < target) {
             unsigned i = ++g_local_upto % RING;
             pack(&local, g_is_host ? g_in[0][i] : g_proposed[i]);
@@ -1144,7 +1185,10 @@ static void net_frame(GcPad* pads) {
         uint64_t due = g_host_tick + 1000000000ull / 60;
         while (input_ready() < f && !g_net_ended && platform_now_ns() + 1000000ull < due)
             net_poll(1);
-        if (!g_net_ended) confirm_inputs(f, racing, (uint64_t)((timeout_s > 0 && timeout_s < 4.0 ? timeout_s : 4.0) * 1e9));
+        /* a guest that goes quiet costs the others nothing (the host fills its inputs and it catches up inside the
+         * 512-frame window when it is back), so it gets 8 seconds before it is given up (user, 2026-12-17: be more
+         * forgiving with momentary connection problems; it was 4) */
+        if (!g_net_ended) confirm_inputs(f, racing, (uint64_t)((timeout_s > 0 && timeout_s < 8.0 ? timeout_s : 8.0) * 1e9));
     }
     static uint64_t wait_total_ns, waits;
     while (f > (uint32_t)g_delay && input_ready() < f && !g_net_ended) {
@@ -1167,7 +1211,7 @@ static void net_frame(GcPad* pads) {
              * room froze 10 s when the S23 was closed mid-race (2026-11-29); the other player then races on offline */
             if (!g_gone[p] && (double)(now - g_peers[p].last_recv_ns) >
                                   ((((g_is_host && live_guests() >= 2) || menu_screen(NULL) < 0) && timeout_s > 4.0)
-                                       ? 4.0 : timeout_s) * 1e9 &&
+                                       ? (g_is_host ? 8.0 : 6.0) : timeout_s) * 1e9 &&  /* were 4 s; a silent host freezes its guests, so less there */
                 !drop_seat(p, "stopped answering"))
                 net_end(BYE_LOST, f, "connection lost: a player stopped answering",
                         "Connection lost: a player stopped answering.\nThe online session has ended.");
@@ -2337,6 +2381,16 @@ void netplay_latch(GcPad* pads) {
         g_sum_upto = f;  /* net_frame sends it */
         for (int p = g_is_host; p < (g_is_host ? g_players : 1); p++) sum_check(p, f);
         net_frame(pads);
+        if (gate_on()) {  /* the load gate: every player still here idle after the current job */
+            const unsigned want = (g_gate_jobs % 3u) + 1u;
+            int all = 1;
+            for (int p = 0; p < g_players; p++) {
+                if (g_gone[p] || (pads[p].buttons & PAD_SEAT_LEFT)) continue;
+                if (((pads[p].buttons & PAD_LOADED_MASK) >> 13) != want) all = 0;
+            }
+            if (all) g_gate_open = 1;
+        }
+        for (int p = 0; p < MAXP; p++) pads[p].buttons &= (uint16_t)~PAD_LOADED_MASK;  /* never reaches the game */
     } else {
         for (int ch = 0; ch < g_ports; ch++) { input_get_pad(ch, &pads[ch]); auto_spin_pad(ch, &pads[ch], f); }
     }
@@ -2357,3 +2411,6 @@ void netplay_latch(GcPad* pads) {
     for (int p = 0; p < MAXP; p++) pads[p].buttons &= (uint16_t)~PAD_SEAT_LEFT;  /* never reaches the game */
     g_frame = f;
 }
+
+/* the load gate applies in a live in-game session only */
+static int gate_on(void) { return g_net && g_native_session && !g_net_ended; }

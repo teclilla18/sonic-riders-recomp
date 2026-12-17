@@ -2751,6 +2751,20 @@ void lobby_window() {
     ImGui::PopStyleColor(3);
 }
 
+extern "C" int netplay_returning(const char** why);
+/* an online session ended: the game walks back to the main menu behind this */
+void returning_screen() {
+    const char* why = "";
+    netplay_returning(&why);
+    ImDrawList* dl=ImGui::GetForegroundDrawList();
+    dl->AddRectFilled(ImVec2(0,0),ImVec2(OVERLAY_W,OVERLAY_H),IM_COL32(0,0,0,255));
+    const char* title="Returning to main menu";
+    ImVec2 size=ImGui::CalcTextSize(title);
+    dl->AddText(ImVec2((OVERLAY_W-size.x)/2,320),IM_COL32(255,255,255,255),title);
+    size=ImGui::CalcTextSize(why);
+    dl->AddText(ImVec2((OVERLAY_W-size.x)/2,360),IM_COL32(255,150,150,255),why);
+}
+
 void loading_screen() {
     ImDrawList* dl=ImGui::GetForegroundDrawList();
     dl->AddRectFilled(ImVec2(0,0),ImVec2(OVERLAY_W,OVERLAY_H),IM_COL32(0,0,0,255));
@@ -3792,13 +3806,14 @@ void frame() {
     ImGui::NewFrame();
     if (online_lobby_visible()) lobby_window();
     else if (online_loading()) loading_screen();
+    else if (netplay_returning(nullptr)) returning_screen();
     else if (tip_active()) tip_window();
     else {
         if (g_open) settings_window();
         fps_counter();
         connection_box();
         vote_box();
-        banner_box();
+        if (!g_open) banner_box();  /* drawn beside the open menu it came out cut in two (user picture, 2026-12-17) */
         start_charge_meter();
     }
     if (!online_loading()) {
@@ -4269,12 +4284,27 @@ const uint8_t* overlay_image(unsigned* version, int box[4]) {
         g_join_notice_shown_until = g_join_notice_until;
         g_shown_banner_seq = bseq;
     }
+    {   /* an error message stays 15 seconds (user, 2026-12-17), not until the next one */
+        static uint64_t banner_until;
+        static char banner_shown[sizeof g_banner];
+        if (strcmp(banner_shown, g_banner)) {
+            memcpy(banner_shown, g_banner, sizeof banner_shown);
+            banner_until = platform_now_ns() + 15000000000ull;
+        }
+        if (g_banner[0] && platform_now_ns() >= banner_until) {
+            std::lock_guard<std::mutex> l(g_banner_lock);
+            g_banner[0] = 0;
+            g_banner_next[0] = 0;
+            banner_shown[0] = 0;
+            banner_changed = true;
+        }
+    }
     if (g_join_notice[0] && platform_now_ns() >= g_join_notice_shown_until) {
         g_join_notice[0] = 0;
         banner_changed = true;
     }
     static bool was_open;
-    bool online = online_lobby_visible() || online_loading();
+    bool online = online_lobby_visible() || online_loading() || netplay_returning(nullptr);
     static bool was_online;
     int conn = conn_key_now();
     bool conn_changed = conn != g_conn_shown_key;

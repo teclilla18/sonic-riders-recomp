@@ -196,6 +196,17 @@ decl int jump_charge_grace(uint32_t racer);
 # its queue (+0x78C, 16-byte entries, count +0x7CC) at three places; a Super Sonic's riding animations become the
 # flying one there
 decl uint32_t super_flight_anim(uint32_t obj, uint32_t anim);
+# ---- The load gate (netplay.c): in an in-game online session the loader's "done" flag (81A9419C) reads as done on
+# the same frame on every machine. Job starts: the two stores of the flag before the loader is woken. Polls: the four
+# reads of it.
+decl void load_gate_job(void);
+decl uint32_t load_gate(uint32_t done);
+8194BE84 before load_gate_job();
+8194BF58 before load_gate_job();
+8194BFC4 after c->r[0] = load_gate(c->r[0]);
+8194D0DC after c->r[0] = load_gate(c->r[0]);
+8194D54C after c->r[0] = load_gate(c->r[0]);
+8194D990 after c->r[0] = load_gate(c->r[0]);
 decl void running_slide_push(Cpu* c);
 818B6704 before running_slide_push(c);
 818B6748 before running_slide_push(c);

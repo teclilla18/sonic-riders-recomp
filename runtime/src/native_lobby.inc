@@ -291,6 +291,8 @@ static void live_poll(void) {
     void exi_online_card(void);
     exi_online_card();
     g_frame = 0;
+    g_gate_jobs = 0;
+    g_gate_open = 1;  /* nothing is loading as the session starts */
     /* rand() at 8003C88C uses the small-data word at r13 - 0x7E48.
      * Offline menus can have consumed arbitrary numbers of draws. */
     if (native_seed_addr >= 0x80000000u && native_seed_addr < 0x81800000u)
