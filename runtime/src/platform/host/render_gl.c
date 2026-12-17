@@ -118,6 +118,8 @@ static int g_gltex_cap;
 static mtx_t g_lock;
 static cnd_t g_cv;
 static int g_render_ready;
+static void gs_texpar_reset(int id);  /* GL state cache (below): a texture name was made again */
+static unsigned g_fr_merged;  /* game draws sent together with the one before (main draw loop), for the [perf] line */
 static GxFrame g_frames[4];
 static GxFrame* g_free[4];
 static int g_nfree;
@@ -132,6 +134,10 @@ static int g_scan_at, g_scan_step;  /* SR_SCREENSHOT=N[,N...]: the presented fra
 /* SR_SKIPSAME=N,STEP[,FIRST] (debugging): frame N is drawn again once per block of STEP draws, without that
  * block, each saved as build/same_N_<block>.png: which draws make a difference, on one exact frame */
 static int g_same_at, g_same_step, g_same_first, g_same_k = -1;  /* ,FIRST: start at draw FIRST */
+/* SR_GLCHECK=<frame>[,...] (test): that frame drawn three more times: plain (no state cache, no merged draws: k 0),
+ * plain again (k 2) and fast (k 1), saved as build/same_<frame>_00/02/01.png. 02 and 01 must be byte-identical (both
+ * follow a full drawing of the same frame; a race frame reads copies its own drawing made, so 00 can differ). */
+static int g_glcheck[16], g_nglcheck, g_glcheck_k = -1;
 static unsigned g_presented;
 
 /* Asynchronous timer queries cover drawing and GL/Vulkan interop, ending
@@ -490,6 +496,7 @@ static void rescale_copies(int sc) {
                             (GLint)(t->height * sc), GL_COLOR_BUFFER_BIT, GL_LINEAR);
         glDeleteTextures(1, &g_gltex[id]);
         g_gltex[id] = n;
+        gs_texpar_reset(id);
     }
 }
 
@@ -609,6 +616,75 @@ static void gl_setup(void) {
     p_glGenFramebuffers(1, &g_copy_fbo);
 }
 
+/* ---- GL state cache for the main draw loop ----
+ * The game changes some BP/XF register before nearly every one of its ~4,000 draws per frame, and each change used
+ * to send every GL setting again (viewport, scissor, depth, blend, masks, culling, 8 texture units, 5 parameters per
+ * texture). A driver that translates GL (macOS: GL on Metal) pays for each call, so these skip a call that sets what
+ * is already set. The cache only knows what these functions sent: gs_forget() marks it unknown wherever other code
+ * changes GL state (start of the draw loop, post processing, copies, blits, debug dumps). SR_GL_NOCACHE=1: off. */
+static struct {
+    int on;
+    GLenum caps[4]; int cap_val[4];  /* depth test, blend, cull face, scissor test: -1 unknown */
+    GLint depth_func, depth_mask, beq, bsrc, bdst, bsrca, bdsta, cmask, front, cull;
+    GLint vp[4], sc[4];
+    GLint active;
+    GLuint unit[8];
+    GLuint ubo[2]; GLintptr ubo_off[2];
+} gs;
+/* the cache is used only inside the main draw loop (gs_resume at its start); gs_pause() around everything else, which
+ * may set GL state directly, so it always sends every call */
+/* On by default on macOS only (measured there: the game's CPU use 54 -> 35 % of a core); elsewhere with SR_GL_FAST=1
+ * until it has been tested on Windows and Linux GPUs. Also turns on merged draws (execute). */
+static int gl_fast_default(void) {
+#ifdef __APPLE__
+    return 1;
+#else
+    return getenv("SR_GL_FAST") != NULL;
+#endif
+}
+static void gs_forget(void) {
+    static int nocache = -1;
+    if (nocache < 0) nocache = getenv("SR_GL_NOCACHE") != NULL || !gl_fast_default();
+    memset(&gs, 0xFF, sizeof gs);  /* -1 everywhere: never equal to a real value */
+    gs.caps[0] = GL_DEPTH_TEST, gs.caps[1] = GL_BLEND, gs.caps[2] = GL_CULL_FACE, gs.caps[3] = GL_SCISSOR_TEST;
+    gs.on = !nocache && g_glcheck_k != 0 && g_glcheck_k != 2;
+}
+static void gs_pause(void) { gs.on = 0; }
+static void gs_resume(void) { gs_forget(); }
+static void gs_cap(int k, int on) {
+    if (gs.on && gs.cap_val[k] == on) return;
+    if (on) glEnable(gs.caps[k]); else glDisable(gs.caps[k]);
+    gs.cap_val[k] = on;
+}
+#define GS_SAME(field, v) (gs.on && gs.field == (v))
+static void gs_active(GLint unit) {
+    if (GS_SAME(active, unit)) return;
+    p_glActiveTexture(GL_TEXTURE0 + unit);
+    gs.active = unit;
+}
+static void gs_ubo(int b, GLuint buf, GLintptr off, GLsizeiptr size) {
+    if (gs.on && gs.ubo[b] == buf && gs.ubo_off[b] == off) return;
+    p_glBindBufferRange(GL_UNIFORM_BUFFER, b, buf, off, size);
+    gs.ubo[b] = buf, gs.ubo_off[b] = off;
+}
+/* per texture: the wrap/filter/anisotropy last sent, for the GL name it was sent to (reset when the name is made) */
+typedef struct { GLuint name; GLint ws, wt, mag, min; float an; } GsTexPar;
+static GsTexPar* g_gltex_par;
+static int g_gltex_par_cap;
+static GsTexPar* gs_texpar(int id, GLuint name) {
+    if (id >= g_gltex_par_cap) {
+        int n = g_gltex_par_cap ? g_gltex_par_cap : 1024;
+        while (n <= id) n *= 2;
+        g_gltex_par = realloc(g_gltex_par, n * sizeof *g_gltex_par);
+        memset(g_gltex_par + g_gltex_par_cap, 0, (n - g_gltex_par_cap) * sizeof *g_gltex_par);
+        g_gltex_par_cap = n;
+    }
+    GsTexPar* t = &g_gltex_par[id];
+    if (t->name != name || !gs.on) { memset(t, 0xFF, sizeof *t); t->name = name; }
+    return t;
+}
+static void gs_texpar_reset(int id) { if (id < g_gltex_par_cap) g_gltex_par[id].name = 0; }
+
 /* ---- textures ---- */
 static uint8_t* g_gltex_mip;  /* 1 = this texture's mipmaps match its pixels (setting aniso) */
 
@@ -628,6 +704,7 @@ static GLuint gl_texture(int id) {
     }
     if (!g_gltex[id]) {
         glGenTextures(1, &g_gltex[id]);
+        gs_texpar_reset(id);
         glBindTexture(GL_TEXTURE_2D, g_gltex[id]);
         if (t->is_copy)
             glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, (GLsizei)(t->width * g_sc), (GLsizei)(t->height * g_sc), 0,
@@ -673,14 +750,16 @@ static GLint wrap_mode(uint32_t w) { return w == 0 ? GL_CLAMP_TO_EDGE : w == 2 ?
 
 static void bind_textures(const GxCmd* c, const GxUniforms* u) {
     for (int m = 0; m < 8; m++) {
-        p_glActiveTexture(GL_TEXTURE0 + m);
-        GLuint t = c->tex[m] >= 0 ? gl_texture(c->tex[m]) : 0;
-        glBindTexture(GL_TEXTURE_2D, t);
+        gs_active(m);
+        GLuint t = c->tex[m] >= 0 ? gl_texture(c->tex[m]) : 0;  /* when it binds (new or refilled), it binds t here */
+        if (!(gs.on && gs.unit[m] == t)) { glBindTexture(GL_TEXTURE_2D, t); gs.unit[m] = t; }
         if (!t) continue;
+        GsTexPar* tp = gs_texpar(c->tex[m], t);
         uint32_t mode0 = u->bp[(m >= 4 ? 0xA0 : 0x80) + (m & 3)];
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrap_mode(mode0 & 3));
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap_mode((mode0 >> 2) & 3));
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, (mode0 >> 4) & 1 ? GL_LINEAR : GL_NEAREST);
+        GLint ws = wrap_mode(mode0 & 3), wt = wrap_mode((mode0 >> 2) & 3), mag = (mode0 >> 4) & 1 ? GL_LINEAR : GL_NEAREST;
+        if (tp->ws != ws) { glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, ws); tp->ws = ws; }
+        if (tp->wt != wt) { glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wt); tp->wt = wt; }
+        if (tp->mag != mag) { glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, mag); tp->mag = mag; }
         /* Sharp distant textures (setting aniso): every smooth-filtered texture of a 3D draw (TexMode0 min filter
          * linear, or with a mip mode) gets mipmaps made from its full-size picture and anisotropic filtering, so far
          * track surfaces neither shimmer nor smear. The game's own smaller levels are not decoded (gx_texture.c keeps
@@ -692,12 +771,12 @@ static void bind_textures(const GxCmd* c, const GxUniforms* u) {
             p_glGenerateMipmap(GL_TEXTURE_2D);
             g_gltex_mip[c->tex[m]] = 1;
         }
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
-                        mip ? (minf >= 4 ? GL_LINEAR_MIPMAP_LINEAR : GL_NEAREST_MIPMAP_LINEAR)
-                            : minf >= 4 ? GL_LINEAR : GL_NEAREST);
-        glTexParameterf(GL_TEXTURE_2D, 0x84FE /* GL_TEXTURE_MAX_ANISOTROPY */, mip ? (float)g_settings.aniso : 1.0f);
+        GLint minv = mip ? (minf >= 4 ? GL_LINEAR_MIPMAP_LINEAR : GL_NEAREST_MIPMAP_LINEAR) : minf >= 4 ? GL_LINEAR : GL_NEAREST;
+        float an = mip ? (float)g_settings.aniso : 1.0f;
+        if (tp->min != minv) { glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, minv); tp->min = minv; }
+        if (tp->an != an) { glTexParameterf(GL_TEXTURE_2D, 0x84FE /* GL_TEXTURE_MAX_ANISOTROPY */, an); tp->an = an; }
     }
-    p_glActiveTexture(GL_TEXTURE0);
+    gs_active(0);
 }
 
 /* ---- pipeline state from BP/XF ---- */
@@ -714,14 +793,16 @@ static void apply_view(const GxUniforms* u) {
                xo, yo, u->bp[0x20], u->bp[0x21], sox, soy, u->xfr[0x26], f32(u->xfr[0x20]), f32(u->xfr[0x22]));
     float vx = xo - (xs < 0 ? -xs : xs) - (float)sox, vy = yo - (ys < 0 ? -ys : ys) - (float)soy;
     float k = g_wide_k;
-    glViewport((GLint)(vx * k * EFB_SCALE), (GLint)(vy * EFB_SCALE), (GLsizei)(2 * (xs < 0 ? -xs : xs) * k * EFB_SCALE),
-               (GLsizei)(2 * (ys < 0 ? -ys : ys) * EFB_SCALE));
+    GLint vp[4] = {(GLint)(vx * k * EFB_SCALE), (GLint)(vy * EFB_SCALE), (GLsizei)(2 * (xs < 0 ? -xs : xs) * k * EFB_SCALE),
+                   (GLsizei)(2 * (ys < 0 ? -ys : ys) * EFB_SCALE)};
+    if (!(gs.on && !memcmp(gs.vp, vp, sizeof vp))) { glViewport(vp[0], vp[1], vp[2], vp[3]); memcpy(gs.vp, vp, sizeof vp); }
     int x0 = (int)((u->bp[0x20] >> 12) & 0x7FF) - sox, y0 = (int)(u->bp[0x20] & 0x7FF) - soy;
     int x1 = (int)((u->bp[0x21] >> 12) & 0x7FF) - sox + 1, y1 = (int)(u->bp[0x21] & 0x7FF) - soy + 1;
     if (x0 < 0) x0 = 0;
     if (y0 < 0) y0 = 0;
-    glEnable(GL_SCISSOR_TEST);
-    glScissor(wx(x0), y0 * EFB_SCALE, x1 > x0 ? wx(x1) - wx(x0) : 0, (y1 > y0 ? y1 - y0 : 0) * EFB_SCALE);
+    gs_cap(3, 1);
+    GLint sc[4] = {wx(x0), y0 * EFB_SCALE, x1 > x0 ? wx(x1) - wx(x0) : 0, (y1 > y0 ? y1 - y0 : 0) * EFB_SCALE};
+    if (!(gs.on && !memcmp(gs.sc, sc, sizeof sc))) { glScissor(sc[0], sc[1], sc[2], sc[3]); memcpy(gs.sc, sc, sizeof sc); }
 }
 
 static void apply_cull(const GxUniforms* u) {
@@ -729,8 +810,13 @@ static void apply_cull(const GxUniforms* u) {
      * frame); the EFB is stored top row first, upside down in GL's window space, where they turn
      * counter-clockwise */
     uint32_t cull = (u->bp[0x00] >> 14) & 3;
-    if (cull == 0) glDisable(GL_CULL_FACE);
-    else { glEnable(GL_CULL_FACE); glFrontFace(GL_CCW); glCullFace(cull == 1 ? GL_BACK : cull == 2 ? GL_FRONT : GL_FRONT_AND_BACK); }
+    if (cull == 0) gs_cap(2, 0);
+    else {
+        gs_cap(2, 1);
+        if (!GS_SAME(front, GL_CCW)) { glFrontFace(GL_CCW); gs.front = GL_CCW; }
+        GLint cf = cull == 1 ? GL_BACK : cull == 2 ? GL_FRONT : GL_FRONT_AND_BACK;
+        if (!GS_SAME(cull, cf)) { glCullFace(cf); gs.cull = cf; }
+    }
 }
 
 static void apply_state(const GxUniforms* u) {
@@ -738,8 +824,13 @@ static void apply_state(const GxUniforms* u) {
     /* depth */
     uint32_t z = u->bp[0x40];
     static const GLenum zf[8] = {GL_NEVER, GL_LESS, GL_EQUAL, GL_LEQUAL, GL_GREATER, GL_NOTEQUAL, GL_GEQUAL, GL_ALWAYS};
-    if (z & 1) { glEnable(GL_DEPTH_TEST); glDepthFunc(zf[(z >> 1) & 7]); } else glDisable(GL_DEPTH_TEST);
-    glDepthMask((z >> 4) & 1 ? GL_TRUE : GL_FALSE);
+    if (z & 1) {
+        gs_cap(0, 1);
+        GLint df0 = (GLint)zf[(z >> 1) & 7];
+        if (!GS_SAME(depth_func, df0)) { glDepthFunc(df0); gs.depth_func = df0; }
+    } else gs_cap(0, 0);
+    GLint dm = (z >> 4) & 1;
+    if (!GS_SAME(depth_mask, dm)) { glDepthMask(dm ? GL_TRUE : GL_FALSE); gs.depth_mask = dm; }
     /* blending and write masks */
     uint32_t cm = u->bp[0x41];
     /* source alpha = the shader's second output (the TEV alpha; the first carries the stored alpha,
@@ -755,18 +846,24 @@ static void apply_state(const GxUniforms* u) {
     if (no_ab < 0) no_ab = getenv("SR_NOALPHABLEND") != NULL;
     if (no_ab && (cm & 1) && ((cm >> 8) & 7) == 4 && ((cm >> 5) & 7) == 5 && ((z >> 4) & 1)) cm &= ~1u;
     if (cm & 1) {
-        glEnable(GL_BLEND);
-        if ((cm >> 11) & 1) { p_glBlendEquation(0x800B /* GL_FUNC_REVERSE_SUBTRACT */); glBlendFunc(GL_ONE, GL_ONE); }
+        gs_cap(1, 1);
+        GLint eq, s, d, sa, da;
+        if ((cm >> 11) & 1) eq = 0x800B /* GL_FUNC_REVERSE_SUBTRACT */, s = d = sa = da = GL_ONE;
         else {
-            p_glBlendEquation(0x8006 /* GL_FUNC_ADD */);
-            GLenum s = sf[(cm >> 8) & 7], d = df[(cm >> 5) & 7];
-            p_glBlendFuncSeparate(s, d, const_alpha ? GL_ONE : s, const_alpha ? GL_ZERO : d);
+            eq = 0x8006 /* GL_FUNC_ADD */;
+            s = (GLint)sf[(cm >> 8) & 7], d = (GLint)df[(cm >> 5) & 7];
+            sa = const_alpha ? GL_ONE : s, da = const_alpha ? GL_ZERO : d;
+        }
+        if (!GS_SAME(beq, eq)) { p_glBlendEquation((GLenum)eq); gs.beq = eq; }
+        if (!(gs.on && gs.bsrc == s && gs.bdst == d && gs.bsrca == sa && gs.bdsta == da)) {
+            p_glBlendFuncSeparate((GLenum)s, (GLenum)d, (GLenum)sa, (GLenum)da);
+            gs.bsrc = s, gs.bdst = d, gs.bsrca = sa, gs.bdsta = da;
         }
     } else {
-        glDisable(GL_BLEND);
+        gs_cap(1, 0);
     }
     GLboolean cu = (cm >> 3) & 1, au = (cm >> 4) & 1;
-    glColorMask(cu, cu, cu, au);
+    if (!GS_SAME(cmask, cu | au << 1)) { glColorMask(cu, cu, cu, au); gs.cmask = cu | au << 1; }
     apply_cull(u);
 }
 
@@ -1013,18 +1110,22 @@ static void efb_copy(const GxCmd* c, const GxUniforms* u) {
                 glReadPixels(0, 0, ww, wh, GL_RGBA, GL_UNSIGNED_BYTE, menu_px);
             }
             draw_overlay(ww, wh);
-            if (g_same_k >= 0) {  /* SR_SKIPSAME: a repeat of this frame; saved, not counted */
+            if (g_same_k >= 0 || g_glcheck_k >= 0) {  /* SR_SKIPSAME / SR_GLCHECK: a repeat of this frame; saved, not counted */
                 uint8_t* px = malloc((size_t)ww * wh * 4);
                 p_glBindFramebuffer(GL_READ_FRAMEBUFFER, g_pres_fbo);
                 glReadPixels(0, 0, ww, wh, GL_RGBA, GL_UNSIGNED_BYTE, px);
                 for (size_t k = 3; k < (size_t)ww * wh * 4; k += 4) px[k] = 255;
                 char path[64];
-                snprintf(path, sizeof path, "build/same_%u_%02d.png", g_presented + 1, g_same_k);
+                snprintf(path, sizeof path, "build/same_%u_%02d.png", g_presented + 1, g_same_k >= 0 ? g_same_k : g_glcheck_k);
                 save_png(path, ww, wh, px);
                 free(px);
                 goto presented;
             }
             if (!g_photo_draw) g_presented++;
+            if (!g_photo_draw && g_presented % 600 == 0) {
+                rt_log("[gl] %u game draws per picture sent together with the one before (SR_GL_NOMERGE=1: off; on by default on macOS, elsewhere SR_GL_FAST=1)", g_fr_merged / 600);
+                g_fr_merged = 0;
+            }
             if (g_mark_request && !g_photo_draw) { int r = g_mark_request == 2; g_mark_request = 0; tester_mark(ww, wh, r); }
             int menu_shot = menu_px != NULL;
             int listed = 0;
@@ -3365,10 +3466,13 @@ static void execute(GxFrame* f) {
     }
     g_ubo_stride = stride, g_xt_stride = xstride;
     taa_begin(f, npost);
+    gs_resume();
     for (uint32_t i = 0; i < f->ncmds; i++) {
         if (ipost < npost && i > post_at[ipost]) {
             g_post_frame = f, g_post_upto = post_at[ipost];
+            gs_pause();
             post_process(&f->unis[post_u[ipost]]);
+            gs_resume();
             if (g_taa_on) p_glUniform2f(p_glGetUniformLocation(g_prog, "u_jit"), 0, 0);
             ipost++;
             if (cur) {
@@ -3384,11 +3488,11 @@ static void execute(GxFrame* f) {
         switch (c->type) {
         case GXC_STATE:
             curx = &f->xtabs[c->b];
-            p_glBindBufferRange(GL_UNIFORM_BUFFER, 1, g_ubo_xt, (GLintptr)(xstride * c->b), sizeof(GxXTab));
+            gs_ubo(1, g_ubo_xt, (GLintptr)(xstride * c->b), sizeof(GxXTab));
             if (c->a != cur_regs) {
                 cur = &f->unis[c->a];
                 cur_regs = c->a;
-                p_glBindBufferRange(GL_UNIFORM_BUFFER, 0, g_ubo, (GLintptr)(stride * c->a), sizeof(GxUniforms));
+                gs_ubo(0, g_ubo, (GLintptr)(stride * c->a), sizeof(GxUniforms));
                 apply_state(cur);
                 /* SR_SHADER_KEYS=<file>: record the fragment-shader specialization keys (gx_shader_key.c) */
                 static const char* keys = (const char*)1;
@@ -3562,25 +3666,53 @@ static void execute(GxFrame* f) {
                            f32(cur->xfr[0x24]), f32(cur->xfr[0x25]), f32(cur->xfr[0x1C]), f32(cur->xfr[0x1F]));
                 }
             }
+            if (g_debug_frame) gs_forget();  /* the dump above may bind textures itself */
             bind_textures(c, cur);
-            glDrawElements(c->prim == GXP_TRIANGLES ? GL_TRIANGLES : c->prim == GXP_LINES ? GL_LINES : GL_POINTS,
-                           (GLsizei)c->b, GL_UNSIGNED_INT, (const void*)((uintptr_t)c->a * 4));
+            {
+                /* the game draws one strip or fan at a time; the ones that follow with the same state and textures go
+                 * out as one draw (their indices follow each other in the frame's index buffer), as render_vk.c does.
+                 * Each GL draw costs the most on macOS (GL on Metal). SR_GL_NOMERGE=1: one draw per game draw. */
+                static int merge = -1;
+                if (merge < 0) merge = getenv("SR_GL_NOMERGE") == NULL && gl_fast_default();
+                uint32_t first = c->a, count = c->b;
+                if (merge && !scanning && !g_debug_frame && g_glcheck_k != 0 && g_glcheck_k != 2) {
+                    uint32_t stop = ipost < npost ? post_at[ipost] : ~0u;  /* post_process comes after that command */
+                    while (i + 1 < f->ncmds && i + 1 <= stop) {
+                        const GxCmd* n = &f->cmds[i + 1];
+                        if (n->type == GXC_STATE && n->a == cur_regs && &f->xtabs[n->b] == curx) { i++; continue; }
+                        if (n->type != GXC_DRAW || n->prim != c->prim || n->a != first + count ||
+                            (uint64_t)n->a + n->b > f->nidx || memcmp(n->tex, c->tex, sizeof c->tex))
+                            break;
+                        count += n->b;
+                        g_fr_merged++;
+                        draw_no++;
+                        i++;
+                    }
+                }
+                glDrawElements(c->prim == GXP_TRIANGLES ? GL_TRIANGLES : c->prim == GXP_LINES ? GL_LINES : GL_POINTS,
+                               (GLsizei)count, GL_UNSIGNED_INT, (const void*)((uintptr_t)first * 4));
+            }
             break;
         case GXC_PRESENT:  /* the end of every frame; a picture only for the pre-boot Online screen (copy[4]). The */
+            gs_pause();
 
             /* others have no copy target: as an EFB copy they wrote into texture 0 each frame (#42) */
 
             if (c->copy[4]) efb_copy(c, NULL);
+            gs_resume();
 
             break;
         case GXC_COPY:
+            gs_pause();
             if (cur) efb_copy(c, cur);
+            gs_resume();
             if (cur) apply_state(cur);
             break;
         case GXC_TEXBLIT: {  /* an EFB copy into the top left of a larger copy texture (gx_render.h) */
+            gs_pause();
             static GLuint read_fbo;
             GLuint s = gl_texture((int)c->copy[0]), d = gl_texture((int)c->copy[1]);
-            if (!s || !d) break;
+            if (!s || !d) { gs_resume(); break; }
             if (!read_fbo) p_glGenFramebuffers(1, &read_fbo);
             p_glBindFramebuffer(GL_READ_FRAMEBUFFER, read_fbo);
             p_glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, s, 0);
@@ -3591,12 +3723,14 @@ static void execute(GxFrame* f) {
             GLint bw = (GLint)(c->copy[2] * EFB_SCALE), bh = (GLint)(c->copy[3] * EFB_SCALE);
             p_glBlitFramebuffer(0, 0, bw, bh, 0, 0, bw, bh, GL_COLOR_BUFFER_BIT, GL_NEAREST);
             p_glBindFramebuffer(GL_FRAMEBUFFER, DRAW_FBO);
+            gs_resume();
             if (cur) apply_state(cur);
             break;
         }
         default: break;
         }
     }
+    gs_pause();
     pc_timer_end();  /* frames without a display copy */
 }
 
@@ -3975,6 +4109,13 @@ static int render_thread(void* arg) {
                 for (g_same_k = 0; g_same_first + g_same_k * g_same_step < (int)nd && g_same_k < 400; g_same_k++) execute(f);
                 g_same_k = -1;
             }
+            for (int q = 0; q < g_nglcheck; q++)
+                if (g_presented + 1 == (unsigned)g_glcheck[q]) {
+                    static const int order[3] = {0, 2, 1};
+                    for (int o = 0; o < 3; o++) { g_glcheck_k = order[o]; execute(f); }
+                    g_glcheck_k = -1;
+                    rt_log("[gl] SR_GLCHECK: frame %d drawn plain, plain, fast (build/same_%d_00/02/01.png)", g_glcheck[q], g_glcheck[q]);
+                }
             g_up_frame = NULL;  /* a recycled frame: new vertices */
             g_ip_vframe = NULL, g_ip_nvpairs = 0;
             if (g_settings.taa && f->in_race) {
@@ -4020,6 +4161,11 @@ void render_start(void) {
     for (const char* q = s; q && *q && g_nshots < 512; q = strchr(q, ',') ? strchr(q, ',') + 1 : NULL)
         g_shot_list[g_nshots++] = atoi(q);
     const char* same = getenv("SR_SKIPSAME");
+    {
+        const char* gc = getenv("SR_GLCHECK");
+        for (const char* q = gc; q && *q && g_nglcheck < 16; q = strchr(q, ',') ? strchr(q, ',') + 1 : NULL)
+            if (atoi(q) > 0) g_glcheck[g_nglcheck++] = atoi(q);
+    }
     if (same && sscanf(same, "%d,%d,%d", &g_same_at, &g_same_step, &g_same_first) >= 2 && g_same_step > 0) {
         g_shot_list[g_nshots++] = g_same_at;  /* the frame as drawn, for comparison */
         rt_log("[gl] SR_SKIPSAME: frame %d drawn again without each block of %d draws", g_same_at, g_same_step);

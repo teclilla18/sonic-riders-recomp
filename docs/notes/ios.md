@@ -315,3 +315,13 @@ launcher integration, SDL2 bundled in the app (it needs Homebrew's). Test from t
   render_gl.c has no same-state draw merging (render_vk.c has it: Ayn Thor 15.2 -> 10.6 ms). Options: merge in
   render_gl.c (helps PC/Linux too), or run macOS on render_vk.c + MoltenVK (the iOS renderer). Measure with
   `ioreg -r -d 1 -w 0 -c IOAccelerator | grep "Device Utilization"` during a race.
+- GL state cache + merged draws (2026-12-17, render_gl.c `gs_*`, execute): skip GL calls that set what is already
+  set, and send consecutive same-state draws as one (~3,300 of ~4,100 game draws per race frame merge). On by
+  default on macOS only; elsewhere `SR_GL_FAST=1` until tested on Windows/Linux GPUs. `SR_GL_NOCACHE=1` /
+  `SR_GL_NOMERGE=1` turn either off. M1 Pro, visible window: game CPU 54 -> 35 % of a core [confirmed]; GPU
+  "Device Utilization" unchanged (64 vs 63 %), and it did not follow resolution or window size either, so it is not
+  a power reading (Apple GPUs report busy time at a low clock) [likely]; real power needs `sudo powermetrics`.
+  Pictures: menu, pre-race and first race frame byte-identical in a same-frame check (`SR_GLCHECK=<frames>`: plain,
+  plain, fast) and across whole runs; later race frames could not be checked byte-for-byte (a race frame reads
+  copies its own drawing made, so even two plain redraws differ; whole runs capture one frame apart), they match
+  by eye [likely]. Windows: compiles (syntax check), not run.
