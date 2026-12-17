@@ -3698,7 +3698,7 @@ extern "C" int gx_charge_gauge_native(void);
 void start_charge_meter() {
     float n, lo, hi;
     if (!shoes_charge_meter(0, &n, &lo, &hi)) return;
-    if (gx_charge_gauge_native()) return;  /* drawn with the race HUD's own pieces (gx_render.c) */
+    return;  /* user, 2026-12-17: never the plain bar; the gauge is the race HUD's own pieces (gx_render.c) */
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     const float w = OVERLAY_W * 0.30f, h = OVERLAY_H * 0.030f;
     const float x = (OVERLAY_W - w) * 0.5f, y = OVERLAY_H * 0.90f;  /* under the racer, clear of the HUD corners */
@@ -4293,7 +4293,7 @@ const uint8_t* overlay_image(unsigned* version, int box[4]) {
     { float n, lo, hi; if (shoes_charge_meter(0, &n, &lo, &hi)) charge = (int)(n * 4096.0f); }
     const bool charge_changed = charge != was_charge;  /* the start charge meter: redraw while its needle moves */
     was_charge = charge;
-    if (gx_charge_gauge_native()) charge = -1;
+    charge = -1;  /* the overlay draws nothing for the charge any more */
     shown |= charge >= 0;
 #ifdef __ANDROID__
     static bool was_bubble;

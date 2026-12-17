@@ -2687,10 +2687,10 @@ static void charge_gauge_frame(GxFrame* f) {
         VoteBase me = {(int)i, si, {b[0], b[1], b[2], b[3]}, u0, v0, u1, v1};
         const GxVertex* v = &f->verts[f->idx[c->a]];
         /* the air gauge's white fill plate (a plain white part of the sheet) and the word "BOOST" */
-        if (u0 > 0.945f && u0 < 0.97f && fabsf(v0 - 0.148f) < 0.003f && u1 - u0 < 0.03f && v->col[0][3] > 0.9f) plain = me;
+        if (u0 > 0.945f && u0 < 0.97f && fabsf(v0 - 0.148f) < 0.003f && u1 - u0 < 0.03f) plain = me;  /* any alpha: the HUD fades in */
         /* the same gauge's warm plate (red to orange): the sheet has no white one, and a tint cannot turn the
          * light blue plate red (PC captures 2026-12-17) */
-        else if (u0 > 0.945f && u0 < 0.97f && fabsf(v0 - 0.139f) < 0.003f && u1 - u0 < 0.03f && v->col[0][3] > 0.9f) warm = me;
+        else if (u0 > 0.945f && u0 < 0.97f && fabsf(v0 - 0.139f) < 0.003f && u1 - u0 < 0.03f) warm = me;
         else if (u0 < 0.01f && fabsf(v0 - 0.875f) < 0.012f && u1 < 0.14f) word = me;
         insert = (int)i + 1;
     }
