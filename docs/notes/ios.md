@@ -330,3 +330,5 @@ launcher integration, SDL2 bundled in the app (it needs Homebrew's). Test from t
   gets the phones' frame rate choices only (Auto / 30 / 60, setting `framerate`): settings.c
   `settings_pc_fps_valid` accepts only 0 on macOS (an older pc_fps in settings.ini falls back to 0), menu.cpp
   `SR_MAC` uses the phone/console Frame rate page (checked: page capture on the Mac shows the three choices).
+  After 0b57739, same user settings otherwise (TAA, full screen, bloom, sun rays), `sudo powermetrics` during a race:
+  GPU ~2.3 W (was ~13.4 W), CPU ~5.9 W (was ~9.6-11.6 W) [confirmed, user's M1 Pro].
