@@ -188,6 +188,55 @@ static const uint32_t SCENE_STEP = 0x8021BB64u;
 static uint32_t boost_pressed[8];
 static uint32_t boost_held[8];  /* B/X held on the previous countdown step: a new press is held now, not then */
 
+int shoes_countdown_active(void);
+static int shoes_local_racer(uint32_t racer);
+int netplay_in_session(void);
+
+/* Start charge (user, 2026-12-17): during the countdown a Running character holds A to curl into a spin ball and
+ * raise a needle; letting go lets it fall. With the needle inside the green zone at GO the racer leaves the line
+ * in the ball at 250 km/h, once, at no air cost. Whole numbers only, from the game's own held bits, so every
+ * machine online gets the same result. */
+enum {
+    CHARGE_MAX = 4096,
+    CHARGE_UP = 46,            /* per step while A is held: empty to full in about 1.5 s */
+    CHARGE_DOWN = 62,          /* per step while A is up */
+    CHARGE_GREEN_LO = 2867,    /* 70 % */
+    CHARGE_GREEN_HI = 3482,    /* 85 % */
+    CHARGE_PAD_A = 0x0001,     /* the game's held bits (B 0x0002, X 0x0004) */
+    CHARGE_LAUNCH_STEPS = 48,  /* the ball stays for 0.8 s after GO */
+};
+static const float CHARGE_LAUNCH_SPEED = 250.0f / 216.0f;
+#define CHARGE_SOUND_ID 0xA9011E00u  /* the skate gear's Lv. 2 spin dash (PC log 2026-12-17, asked from 8189768C) */
+static int32_t charge_needle[8], charge_launch[8], charge_sound[8];
+static uint8_t charge_a[8];
+
+static int charge_on(void) {
+    static int off = -1;
+    if (off < 0) off = getenv("SR_NOSTARTCHARGE") != NULL;
+    /* Offline only for now: the consoles and phones on test builds do not have it yet, and a charge on one machine
+     * alone would desync the race. To turn it on online: drop this line and raise NET_COMPAT. */
+    if (netplay_in_session()) return 0;
+    return !off;
+}
+
+/* render and HUD side: 1 while the racer shows the ball (A held in the countdown, or the launch after GO) */
+int shoes_charge_ball(uint32_t racer) {
+    if (racer < GAME_PLAYERS) return 0;
+    unsigned seat = (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE;
+    if (seat >= 8) return 0;
+    return (shoes_countdown_active() && charge_a[seat]) || charge_launch[seat] > 0;
+}
+
+/* HUD: the needle 0..1 and the green zone, while the countdown runs for a Running character in that seat */
+int shoes_charge_meter(unsigned seat, float* needle, float* lo, float* hi) {
+    if (seat >= 8 || !charge_on() || !shoes_countdown_active()) return 0;
+    if (!shoes_local_racer(GAME_PLAYERS + seat * GAME_PLAYER_SIZE)) return 0;
+    *needle = (float)charge_needle[seat] / CHARGE_MAX;
+    *lo = (float)CHARGE_GREEN_LO / CHARGE_MAX;
+    *hi = (float)CHARGE_GREEN_HI / CHARGE_MAX;
+    return 1;
+}
+
 static int32_t shoes_start_phase(void) {
     uint32_t kind = ld32(RACE_KIND);
     return kind >= 100 ? (int32_t)(ld32(RACE_PROGRESS) - kind) : 0;
@@ -219,6 +268,21 @@ void shoes_start_reset(uint32_t racer) {
     if (!shoes_local_racer(racer)) return;
     boost_pressed[(racer - GAME_PLAYERS) / GAME_PLAYER_SIZE] = 0;
     boost_held[(racer - GAME_PLAYERS) / GAME_PLAYER_SIZE] = 0;
+    unsigned seat = (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE;
+    if (seat < 8) charge_needle[seat] = charge_launch[seat] = charge_sound[seat] = charge_a[seat] = 0;
+}
+
+/* Start charge: the spin sound, once per press of A (the game's own sound request, so every machine online asks
+ * for it on the same step). */
+void f_80089120(Cpu* c);
+void shoes_charge_sound(Cpu* c, uint32_t racer) {
+    if (racer < GAME_PLAYERS) return;
+    unsigned seat = (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE;
+    if (seat >= 8 || !charge_sound[seat]) return;
+    charge_sound[seat] = 0;
+    Cpu sound = *c;
+    sound.r[3] = CHARGE_SOUND_ID;
+    f_80089120(&sound);
 }
 
 /* Called after the native standing-state setup. While waiting, skip its on-foot input and movement update. */
@@ -231,6 +295,13 @@ int shoes_start_step(uint32_t racer) {
         uint32_t held = ld32(pad + 8) & BOOST_BUTTONS;
         if (held & ~boost_held[seat]) { boost_pressed[seat] = ld32(SCENE_STEP) + 1; }
         boost_held[seat] = held;
+        if (charge_on() && seat < 8 && shoes_countdown_active()) {
+            int a = (ld32(pad + 8) & CHARGE_PAD_A) != 0;
+            int32_t n = charge_needle[seat] + (a ? CHARGE_UP : -CHARGE_DOWN);
+            charge_needle[seat] = n < 0 ? 0 : n > CHARGE_MAX ? CHARGE_MAX : n;
+            if (a && !charge_a[seat]) charge_sound[seat] = 1;  /* one spin sound per press (shoes_charge_sound) */
+            charge_a[seat] = (uint8_t)a;
+        }
     }
 
     st32(racer + R_ACCELERATION, 0);
@@ -251,6 +322,22 @@ int shoes_finish_start(Cpu* c, uint32_t racer) {
     boost_pressed[seat] = 0;
     boost_held[seat] = 0;
     uint32_t pad = ld32(racer);
+    if (seat < 8) {
+        int32_t n = charge_needle[seat];
+        int green = charge_on() && n >= CHARGE_GREEN_LO && n <= CHARGE_GREEN_HI;
+        if (charge_on() && (n || green))
+            rt_log("[shoes] GO: P%u start charge %d of %d: %s", seat + 1, (int)n, (int)CHARGE_MAX,
+                   green ? "in the green, 250 km/h spin dash" : "missed the green");
+        charge_needle[seat] = 0;
+        charge_a[seat] = 0;
+        if (green) {
+            uint32_t bits;
+            memcpy(&bits, &CHARGE_LAUNCH_SPEED, 4);
+            st32(racer + R_SPEED, bits);
+            charge_launch[seat] = CHARGE_LAUNCH_STEPS;
+            return 1;
+        }
+    }
     if (pad >= GAME_PAD_BASE && pad < GAME_PAD_BASE + 4 * GAME_PAD_SIZE) {
         int held = (ld32(pad + 8) & BOOST_BUTTONS) != 0;
         int buffered = pressed && ld32(SCENE_STEP) + 1 - pressed <= BOOST_BUFFER_STEPS;
@@ -272,6 +359,18 @@ int shoes_finish_start(Cpu* c, uint32_t racer) {
 
 /* One unit displays as empty, stays below the paid boost costs, and bypasses the stock on-foot fallback. */
 void shoes_energy_floor(uint32_t racer) {
+    if (racer >= GAME_PLAYERS) {  /* once per racer step: the launch ball's clock */
+        unsigned seat = (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE;
+        if (seat < 8 && charge_launch[seat] > 0) {
+            /* the dash keeps its 250 km/h for the first half second, then the racer's own speed takes over */
+            uint32_t bits = ld32(racer + R_SPEED), want;
+            float now;
+            memcpy(&now, &bits, 4);
+            memcpy(&want, &CHARGE_LAUNCH_SPEED, 4);
+            if (charge_launch[seat] > CHARGE_LAUNCH_STEPS - 30 && now < CHARGE_LAUNCH_SPEED) st32(racer + R_SPEED, want);
+            charge_launch[seat]--;
+        }
+    }
     if (shoes_local_racer(racer) && (int32_t)ld32(racer + R_AIR) <= 0) st32(racer + R_AIR, 1);
 }
 

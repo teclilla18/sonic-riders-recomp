@@ -501,6 +501,8 @@ decl void shoes_start_reset(uint32_t racer);
 decl int shoes_start_step(uint32_t racer);
 decl int shoes_finish_start(Cpu* c, uint32_t racer);
 81872AC0 before shoes_start_reset(c->r[29]);
+decl void shoes_charge_sound(Cpu* c, uint32_t racer);
+81872BC8 before shoes_charge_sound(c, c->r[29]);
 81872BC8 before { int start = shoes_start_step(c->r[29]); if (start == 1) goto L_81872DB4; if (start == 2) goto L_81872C80; }
 # Take the same transition at GO while leaving the actual lap count to the track gate.
 81872C80 after if (shoes_racer_on(c->r[29]) || shadow_shoes_racer(c->r[29])) c->r[0] = 1;

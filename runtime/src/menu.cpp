@@ -1501,26 +1501,68 @@ void tab_controls() {
          "triggers = L / R (pressed fully they click, as on a GameCube),  right shoulder = Z,  D-pad = D-pad. "
          "Hold Back (View / Select / Share) or press the phone's Back to open this menu.");
 #else
-    heading("Buttons");
-    if (ImGui::BeginTable("map", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) {
-        ImGui::TableSetupColumn("GameCube");
-        ImGui::TableSetupColumn("Keyboard");
-        ImGui::TableSetupColumn("Controller");
-        ImGui::TableHeadersRow();
-        const char *gc, *key, *pad;
-        for (int i = 0; input_map_row(i, &gc, &key, &pad); i++) {
-            ImGui::TableNextRow();
-            ImGui::TableNextColumn(); ImGui::TextUnformatted(gc);
-            ImGui::TableNextColumn(); ImGui::TextUnformatted(key);
-            ImGui::TableNextColumn(); ImGui::TextUnformatted(pad);
-        }
-        ImGui::EndTable();
+    /* each GameCube port (player) has its own device and its own keys and buttons (input_sdl.c; saved at once in
+     * saves/controls.ini) */
+    static int s_port;
+    char label[96], value[96];
+    heading("Player");
+    for (int p = 0; p < 4; p++) {
+        snprintf(label, sizeof label, "Player %d", p + 1);
+        if (radio(label, s_port == p, "Pick the player whose device, keys and buttons you want to see or change below."))
+            s_port = p;
     }
-    note("F1 held = this menu (Q / E switch its tabs), F11 = fullscreen. Controllers: Xbox and others; more "
-         "controllers are players 2 to 4 (the controller column is for all of them). Hold Back (View) to open "
-         "this menu.");
-    note("Change the buttons in the launcher (SonicRidersLauncher.exe, Controls page); they apply from the "
-         "next start.");
+    snprintf(label, sizeof label, "Player %d plays with", s_port + 1);
+    heading(label);
+    const int dev = input_port_device(s_port);
+    for (int d = 0; d < 7; d++) {
+        const char* tip = nullptr;
+        if (d == 0) {
+            snprintf(label, sizeof label, "Automatic");
+            tip = "Player 1: the keyboard and the first controller. Players 2 to 4: the next controllers. "
+                  "A keyboard or controller you give to another player by name is left out.";
+        } else if (d == 1) {
+            snprintf(label, sizeof label, "Keyboard");
+            tip = "Only the keyboard, with this player's own keys (below). Two players can share one keyboard: "
+                  "give each of them Keyboard and different keys.";
+        } else if (d == 6) {
+            snprintf(label, sizeof label, "Nothing");
+            tip = "This player has no keyboard and no controller.";
+        } else {
+            const char* name = input_controller_name(d - 2);
+            snprintf(label, sizeof label, "Controller %d (%s)", d - 1, name ? name : "not connected");
+            tip = "Controllers are numbered in the order they were connected.";
+        }
+        if (radio(label, dev == d, tip)) input_port_set_device(s_port, d);
+    }
+    if (input_ports_automatic_only())
+        note("Online play and recordings always use Automatic. Your choices come back in offline play.");
+    int w_port = -1, w_row = -1, w_pad = -1;
+    const bool waiting = input_remap_waiting(&w_port, &w_row, &w_pad) != 0;
+    const char *gc, *key, *pad;
+    snprintf(label, sizeof label, "Player %d: keyboard keys", s_port + 1);
+    heading(label);
+    note("Pick a row, then press the new key. Esc = keep the old one, Delete = no key.");
+    for (int i = 0; input_map_row_port(s_port, i, &gc, &key, &pad); i++) {
+        snprintf(label, sizeof label, "%s##key%d", gc, i);
+        const bool mine = waiting && w_port == s_port && w_row == i && !w_pad;
+        snprintf(value, sizeof value, "%s", mine ? "press a key..." : key[0] == '-' && !key[1] ? "no key" : key);
+        if (base_row(label, value, mine ? kAccent : kDim, nullptr, 0, 14.0f) && !waiting) input_remap_begin(s_port, i, 0);
+    }
+    snprintf(label, sizeof label, "Player %d: controller buttons", s_port + 1);
+    heading(label);
+    note("Pick a row, then press the new button on any controller. Esc = keep the old one, Delete = no button. "
+         "The sticks stay the sticks.");
+    for (int i = 0; i < 12 && input_map_row_port(s_port, i, &gc, &key, &pad); i++) {
+        snprintf(label, sizeof label, "%s##pad%d", gc, i);
+        const bool mine = waiting && w_port == s_port && w_row == i && w_pad;
+        snprintf(value, sizeof value, "%s", mine ? "press a button..." : pad[0] == '-' && !pad[1] ? "no button" : pad);
+        if (base_row(label, value, mine ? kAccent : kDim, nullptr, 0, 14.0f) && !waiting) input_remap_begin(s_port, i, 1);
+    }
+    snprintf(label, sizeof label, "Reset player %d's keys and buttons", s_port + 1);
+    if (base_row(label, "", kDim, "Back to the keys and buttons this player started with.", 0, 22.0f) && !waiting)
+        input_controls_reset(s_port);
+    note("F1 held = this menu (Q / E switch its tabs), F11 = fullscreen. On a controller, hold Back (View) to open "
+         "this menu. This menu itself always uses player 1's keys.");
     heading("Background");
     if (check("Controllers work in the background", &g_settings.pad_background,
               "Controllers keep playing while another window has focus (a second screen, a chat window). "
@@ -3648,6 +3690,32 @@ void room_chat_bubble() {
 }
 #endif
 
+extern "C" int shoes_charge_meter(unsigned seat, float* needle, float* lo, float* hi);
+
+/* Running characters, race countdown: the start charge meter (hold A; needle in the green at GO = spin dash).
+ * A curved-free plain bar in the game's HUD colours, bottom centre. Player 1's on one screen. */
+void start_charge_meter() {
+    float n, lo, hi;
+    if (!shoes_charge_meter(0, &n, &lo, &hi)) return;
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    const float w = OVERLAY_W * 0.30f, h = OVERLAY_H * 0.030f;
+    const float x = (OVERLAY_W - w) * 0.5f, y = OVERLAY_H * 0.90f;  /* under the racer, clear of the HUD corners */
+    const bool in = n >= lo && n <= hi;
+    dl->AddRectFilled(ImVec2(x - 4, y - 4), ImVec2(x + w + 4, y + h + 4), IM_COL32(8, 16, 40, 215), 6.0f);
+    dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), IM_COL32(40, 56, 96, 255), 3.0f);
+    dl->AddRectFilled(ImVec2(x + w * hi, y), ImVec2(x + w, y + h), IM_COL32(196, 48, 48, 255), 3.0f);
+    dl->AddRectFilled(ImVec2(x + w * lo, y), ImVec2(x + w * hi, y + h),
+                      in ? IM_COL32(96, 255, 120, 255) : IM_COL32(40, 190, 80, 255));
+    dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w * (n < lo ? n : lo), y + h), IM_COL32(64, 150, 255, 255), 3.0f);
+    const float nx = x + w * n;
+    dl->AddRectFilled(ImVec2(nx - 3, y - 8), ImVec2(nx + 3, y + h + 8), IM_COL32(255, 255, 255, 255), 2.0f);
+    dl->AddRect(ImVec2(nx - 3, y - 8), ImVec2(nx + 3, y + h + 8), IM_COL32(0, 0, 0, 255), 2.0f);
+    const char* text = in ? "Hold it there!" : "Hold A: keep the needle in the green";
+    const ImVec2 ts = ImGui::CalcTextSize(text);
+    dl->AddText(ImVec2((OVERLAY_W - ts.x) * 0.5f + 1, y - ts.y - 9), IM_COL32(0, 0, 0, 255), text);
+    dl->AddText(ImVec2((OVERLAY_W - ts.x) * 0.5f, y - ts.y - 10), IM_COL32(255, 255, 255, 255), text);
+}
+
 void room_chat_notice() {
     if (!g_chat_notice || online_lobby_visible()) return;
     ImDrawList* draw = ImGui::GetForegroundDrawList();
@@ -3729,6 +3797,7 @@ void frame() {
         connection_box();
         vote_box();
         banner_box();
+        start_charge_meter();
     }
     if (!online_loading()) {
         room_chat_window();
@@ -4217,6 +4286,12 @@ const uint8_t* overlay_image(unsigned* version, int box[4]) {
     was_tip = tip;
     bool shown = g_open || g_chat_open || g_chat_notice || g_settings.show_fps || g_banner[0] || g_join_notice[0] ||
                  online || conn >= 0 || vote >= 0 || tip;
+    static int was_charge = -1;
+    int charge = -1;
+    { float n, lo, hi; if (shoes_charge_meter(0, &n, &lo, &hi)) charge = (int)(n * 4096.0f); }
+    const bool charge_changed = charge != was_charge;  /* the start charge meter: redraw while its needle moves */
+    was_charge = charge;
+    shown |= charge >= 0;
 #ifdef __ANDROID__
     static bool was_bubble;
     const bool bubble = chat_bubble_visible();
@@ -4229,7 +4304,7 @@ const uint8_t* overlay_image(unsigned* version, int box[4]) {
     /* a picture left waiting because the helper was busy is made again too */
     bool open_before = g_open;
     if (online || was_online != online || g_open || g_chat_open || chat_changed || fps_changed || conn_changed ||
-        banner_changed || was_open != g_open || g_retry || tip_changed) frame();
+        banner_changed || was_open != g_open || g_retry || tip_changed || charge_changed) frame();
     was_online = online;
     /* a touch on Close (or Quit) closes the menu inside frame(): that picture still shows the menu,
      * so the next call draws again without it */

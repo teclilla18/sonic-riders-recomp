@@ -161,6 +161,16 @@ void auto_spin_pad(int port, GcPad* p, int64_t frame);
 int input_connected(int chan);  /* GameCube port 0-3 has a controller (port 0 always does) */
 /* SDL builds: row i of the button map (GameCube input, key, controller button); 0 past the end */
 int input_map_row(int i, const char** gc, const char** key, const char** pad);
+/* PC (platform/host/input_sdl.c): each GameCube port's own map and device, for the F1 menu's Controls page.
+ * port 0-3; device 0 Automatic, 1 Keyboard, 2-5 Controller 1-4, 6 None. Changes are saved to saves/controls.ini. */
+int input_map_row_port(int port, int i, const char** gc, const char** key, const char** pad);
+int input_port_device(int port);
+void input_port_set_device(int port, int dev);
+int input_ports_automatic_only(void);          /* 1: choices are set but not used now (online play, recordings) */
+const char* input_controller_name(int slot);   /* controller 1-4 (slot 0-3) as connected now, or NULL */
+void input_controls_reset(int port);           /* this port's keys and buttons back to the defaults */
+void input_remap_begin(int port, int row, int pad);  /* the next key (pad 0) / controller button (pad 1) pressed */
+int input_remap_waiting(int* port, int* row, int* pad);
 void input_set_rumble(int chan, int motor);
 void input_script_init(void);                    /* SR_INPUT (input_script.c) */
 void input_script_apply(int chan, GcPad* out);

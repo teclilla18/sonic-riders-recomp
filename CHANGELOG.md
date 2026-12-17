@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Spin dash start for Running characters** (offline for now; Sonic's Shoes, both looks, and Shadow's Shoes): hold A during the countdown to curl into a spin ball and raise the needle of a new start meter. Let go and it falls. Keep the needle in the green part until GO and you leave the line in the ball at 250 km/h, once, at no air cost. Shadow has the meter, the sound and the dash, but not the ball animation yet.
+- **Keyboard and controllers together, set up per player** (PC, F1 > Controls): each of the four players can be set to Automatic, Keyboard, Controller 1-4 or Nothing, and each has their own keys and controller buttons. Everything on Automatic works as before. Online play, recordings and Time Attack uploads keep the automatic order.
 - **No rain under roofs** (PC, Picture > Rain): rain now fades out when the top of the view has no open sky, so it stops in tunnels and under roofs and comes back outside.
 - **Night effects stay on through tunnels** (PC, Picture: Wet streets, Neon night, Rain on night tracks only): the game now decides from the average light of the first stretch of the race and keeps that choice, so a lit tunnel on the night city no longer switches the effects off for the rest of the race, and dim tunnels on day tracks never switch them on.
 - **Super Shadow skates like Shadow's Shoes, in gold** (offline): on his skates he uses the Air Shoes, their skating, boost and idle animations, the jet flames and their sounds, with no rolling-skate sound. With the flight option on (and rings left) he holds the boost pose on the ground all the time; rails, turbulence, jumps, tricks and drifts keep the skate animations, as on Shadow's Shoes. His stats and the Super rules are unchanged.

@@ -3312,10 +3312,24 @@ void controls_defaults() {
         g_pad[i] = kBinds[i].pad ? kBinds[i].pad : "";
     }
 }
+/* lines this page does not edit (ports 2 to 4 and each port's device, set in the game's F1 menu: "p2.key.A=",
+ * "p1.device="; the chat key): kept as they are when the file is written again */
+std::string g_ctl_other;
 void controls_load() {
     controls_defaults();
+    g_ctl_other.clear();
     for (const std::string& l : split_lines(read_text(path(L"saves\\controls.ini")))) {
         size_t eq = l.find('=');
+        if (eq != std::string::npos && ((l.size() > 3 && l[0] == 'p' && l[1] >= '1' && l[1] <= '4' && l[2] == '.') ||
+                                        !l.compare(0, 9, "key.CHAT="))) {
+            bool own = false;  /* key.CHAT only if this page has no such row */
+            if (l[0] == 'k')
+                for (int i = 0; i < kNBinds; i++) own = own || std::string("CHAT") == kBinds[i].id;
+            if (!own) {
+                g_ctl_other += l + "\n";
+                continue;
+            }
+        }
         if (eq == std::string::npos || l.size() < 4 || (l.compare(0, 4, "key.") && l.compare(0, 4, "pad."))) continue;
         std::string id = l.substr(4, eq - 4), v = l.substr(eq + 1);
         for (int i = 0; i < kNBinds; i++)
@@ -3333,6 +3347,7 @@ void controls_save() {
     for (int i = 0; i < kNBinds; i++) s += std::string("key.") + kBinds[i].id + "=" + g_key[i] + "\n";
     for (int i = 0; i < kNBinds; i++)
         if (kBinds[i].pad) s += std::string("pad.") + kBinds[i].id + "=" + g_pad[i] + "\n";
+    s += g_ctl_other;
     write_text(path(L"saves\\controls.ini"), s);
     g_ctl_dirty = false;
 }
