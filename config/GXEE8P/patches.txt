@@ -196,6 +196,9 @@ decl int jump_charge_grace(uint32_t racer);
 # its queue (+0x78C, 16-byte entries, count +0x7CC) at three places; a Super Sonic's riding animations become the
 # flying one there
 decl uint32_t super_flight_anim(uint32_t obj, uint32_t anim);
+decl void running_slide_push(Cpu* c);
+818B6704 before running_slide_push(c);
+818B6748 before running_slide_push(c);
 818B66CC before c->r[4] = super_flight_anim(c->r[3], c->r[4]);
 818B6790 before c->r[4] = super_flight_anim(c->r[3], c->r[4]);
 818B6D24 before c->r[3] = super_flight_anim(c->r[26], c->r[3]);

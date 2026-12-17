@@ -201,14 +201,14 @@ enum {
     /* The needle has a speed of its own that eases towards "rising" while B is held and "falling" while it is up
      * (a fifth of the difference each step), so it never jumps: a hold climbs smoothly (empty to full in about
      * 2.2 s), taps hold it nearly still, and letting go sinks slowly. */
-    CHARGE_RISE = 520,         /* per step, B held */
-    CHARGE_FALL = 380,         /* per step, B up */
-    CHARGE_EASE = 5,
-    CHARGE_GREEN_LO = 44564,   /* 68 % */
-    CHARGE_GREEN_HI = 55050,   /* 84 %: above it at GO = the penalty */
+    CHARGE_RISE = 900,         /* per step, B held (user, 2026-12-17: the first tuning was too slow and too easy) */
+    CHARGE_FALL = 700,         /* per step, B up */
+    CHARGE_EASE = 4,
+    CHARGE_GREEN_LO = 45875,   /* 70 % */
+    CHARGE_GREEN_HI = 53740,   /* 82 %: above it at GO = the penalty */
     CHARGE_SHOW = 2000,        /* the ball shows from 3 % */
     CHARGE_PAD_B = 0x0002,     /* the game's held bits (A 0x0001, B 0x0002, X 0x0004) */
-    CHARGE_LAUNCH_STEPS = 48,  /* the ball stays for 0.8 s after GO */
+    CHARGE_LAUNCH_STEPS = 120, /* the spin dash is a real boost of the game's own length (its timer starts at 120) */
     CHARGE_LOCK_STEPS = 90,    /* B does nothing for 1.5 s after GO (it was being mashed a moment ago) */
     CHARGE_PENALTY_STEPS = 140,/* no input and no speed for 2.3 s after an overcharge (state 28 lasts about that) */
 };
@@ -216,6 +216,7 @@ static const float CHARGE_LAUNCH_SPEED = 250.0f / 216.0f;
 #define CHARGE_SOUND_ID 0xA9011E00u  /* the skate gear's Lv. 2 spin dash (PC log 2026-12-17, asked from 8189768C) */
 static int32_t charge_needle[8], charge_vel[8], charge_launch[8], charge_sound[8], charge_lock[8], charge_penalty[8];
 static uint8_t charge_a[8];  /* the ball is up (the needle is off the floor) */
+static uint32_t charge_air[8];  /* the air at GO, given back after the dash's boost has charged for itself */
 
 static int charge_on(void) {
     static int off = -1;
@@ -232,6 +233,24 @@ int shoes_charge_ball(uint32_t racer) {
     unsigned seat = (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE;
     if (seat >= 8) return 0;
     return (shoes_countdown_active() && charge_a[seat]) || charge_launch[seat] > 0;
+}
+
+/* the gauge takes its colours from the character in that seat */
+int shoes_charge_character(unsigned seat) {
+    return seat < 8 ? ld8(GAME_PLAYERS + seat * GAME_PLAYER_SIZE + GAME_RACER_CHARACTER) : -1;
+}
+
+/* the camera closes in on the character while it charges: a field-of-view factor, eased (picture only) */
+float shoes_charge_zoom(void) {
+    static float z = 1.0f;
+    static unsigned long long last;
+    unsigned long long f = gx_frames_presented();
+    if (f != last) {
+        last = f;
+        float want = charge_on() && shoes_countdown_active() && charge_a[0] ? 0.74f : 1.0f;
+        z += (want - z) * (want < z ? 0.06f : 0.20f);
+    }
+    return z;
 }
 
 /* HUD: the needle 0..1 and the green zone, while the countdown runs for a Running character in that seat */
@@ -451,6 +470,20 @@ int shoes_finish_start(Cpu* c, uint32_t racer) {
             memcpy(&bits, &CHARGE_LAUNCH_SPEED, 4);
             st32(racer + R_SPEED, bits);
             charge_launch[seat] = CHARGE_LAUNCH_STEPS;
+            {   /* the game's own boost (timer, effects, attack), paid back: the dash costs no air */
+                uint32_t air = ld32(racer + R_AIR), cost = ld32(racer + R_BOOST_COST + 0x38u * ld8(racer + R_LEVEL));
+                if ((int32_t)air < (int32_t)cost) st32(racer + R_AIR, cost);
+                st32(racer + R_ACTION, ld32(racer + R_ACTION) | BOOST_ACTION);
+                st32(racer + R_PREVIOUS_ACTION, ld32(racer + R_PREVIOUS_ACTION) & ~BOOST_ACTION);
+                Cpu boost = *c;
+                boost.r[3] = racer;
+                f_81895FF4(&boost);
+                boost.r[3] = racer;
+                f_8186E3A0(&boost);
+                st32(racer + R_AIR, air);
+                charge_air[seat] = air;
+                st32(racer + R_SPEED, bits);
+            }
             return 1;
         }
     }
@@ -484,7 +517,9 @@ void shoes_energy_floor(uint32_t racer) {
             float now;
             memcpy(&now, &bits, 4);
             memcpy(&want, &CHARGE_LAUNCH_SPEED, 4);
-            if (charge_launch[seat] > CHARGE_LAUNCH_STEPS - 30 && now < CHARGE_LAUNCH_SPEED) st32(racer + R_SPEED, want);
+            if (now < CHARGE_LAUNCH_SPEED) st32(racer + R_SPEED, want);  /* a literal 250 km/h for the whole boost */
+            if (charge_launch[seat] >= CHARGE_LAUNCH_STEPS - 2 && (int32_t)ld32(racer + R_AIR) < (int32_t)charge_air[seat])
+                st32(racer + R_AIR, charge_air[seat]);
             charge_launch[seat]--;
         }
         if (seat < 8 && charge_lock[seat] > 0) charge_lock[seat]--;

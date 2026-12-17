@@ -332,7 +332,8 @@ static GxFrame* frame(void) {
                           game_menu_screen() == 0x18;
             g_npe = 0;
         }
-        float fov = (float)g_fov_scale * boost_hold_fov();  /* Super Sonic's held boost widens the view */
+        float shoes_charge_zoom(void);  /* shoes_gear.c: the start charge pulls the camera in */
+        float fov = (float)g_fov_scale * boost_hold_fov() * shoes_charge_zoom();  /* Super Sonic's held boost widens the view */
         /* Running Shoes (Sonic's / Shadow's Shoes): their own field of view in a race, 120% by default (user, 2026-12-11:
          * they look best wide; the player can change it). Only when every view this screen shows is a Shoes racer:
          * online the own racer, offline every human racer. Picture only; other gears keep the player's setting. */
@@ -2591,8 +2592,8 @@ static void charge_gauge_dump(GxFrame* f) {
  * of the game's own HUD draws of this frame with that draw's state (texture sheet, blending), so texture packs
  * and screen modes apply to it as to the rest of the HUD. Render only. If the pieces are not found (another HUD
  * layout), nothing is drawn here and the overlay's plain bar shows instead (gx_charge_gauge_native). */
-static unsigned long long g_gauge_frame;
-int gx_charge_gauge_native(void) { return g_gauge_frame && gx_frames_presented() - g_gauge_frame < 4; }
+static volatile uint64_t g_gauge_ns;
+int gx_charge_gauge_native(void) { uint64_t t = g_gauge_ns; return t && platform_now_ns() - t < 500000000ull; }
 /* a copy of base with its four corners at clip points bl, br, tl, tr */
 static void gauge_quad(GxFrame* f, const VoteBase* B, const float bl[2], const float br[2], const float tl[2],
                        const float tr[2], const float rgba[4]) {
@@ -2654,7 +2655,7 @@ static void gauge_bar(GxFrame* f, const VoteBase* B, float x0, float y0, float x
 static void charge_gauge_frame(GxFrame* f) {
     float needle, lo, hi;
     if (!shoes_charge_meter(0, &needle, &lo, &hi)) return;
-    VoteBase plain = {-1}, word = {-1};
+    VoteBase plain = {-1}, warm = {-1}, word = {-1};
     int cu = -1, ct = -1, si = -1, insert = -1;
     for (uint32_t i = 0; i < f->ncmds; i++) {
         GxCmd* c = &f->cmds[i];
@@ -2669,47 +2670,67 @@ static void charge_gauge_frame(GxFrame* f) {
         const GxVertex* v = &f->verts[f->idx[c->a]];
         /* the air gauge's white fill plate (a plain white part of the sheet) and the word "BOOST" */
         if (u0 > 0.945f && u0 < 0.97f && fabsf(v0 - 0.148f) < 0.003f && u1 - u0 < 0.03f && v->col[0][3] > 0.9f) plain = me;
+        /* the same gauge's warm plate (red to orange): the sheet has no white one, and a tint cannot turn the
+         * light blue plate red (PC captures 2026-12-17) */
+        else if (u0 > 0.945f && u0 < 0.97f && fabsf(v0 - 0.139f) < 0.003f && u1 - u0 < 0.03f && v->col[0][3] > 0.9f) warm = me;
         else if (u0 < 0.01f && fabsf(v0 - 0.875f) < 0.012f && u1 < 0.14f) word = me;
         insert = (int)i + 1;
     }
     if (plain.cmd < 0 || insert < 0) return;
-    g_gauge_frame = gx_frames_presented() + 1;
+    g_gauge_ns = platform_now_ns();
+    if (warm.cmd < 0) warm = plain;
+    const VoteBase* rimp = &warm;  /* both characters' rims are red */
     g_mode_nlater = 0;
     const float cx = 320.0f, cy = 436.0f, R = 74.0f, band = 13.0f;
     const float PI = 3.14159265f;
+    /* the character's colours (user, 2026-12-17): dial plates, rim and hub, needle. Others: the HUD's cyan. */
+    float cband[3] = {0.39f, 0.78f, 0.82f}, crim[3] = {0.39f, 0.78f, 0.82f}, cneedle[3] = {1.0f, 1.0f, 1.0f};
+    {
+        int shoes_charge_character(unsigned seat);
+        int ch = shoes_charge_character(0);
+        if (ch == 0) {  /* Sonic: blue plates, his shoes' red on the rim, white needle */
+            cband[0] = 0.12f; cband[1] = 0.38f; cband[2] = 1.0f;
+            crim[0] = 1.0f; crim[1] = 0.55f; crim[2] = 0.55f;
+        } else if (ch == GAME_CHAR_SHADOW) {  /* Shadow: charcoal plates, red rim and needle */
+            cband[0] = 0.34f; cband[1] = 0.34f; cband[2] = 0.38f;
+            crim[0] = 1.0f; crim[1] = 0.45f; crim[2] = 0.45f;
+            cneedle[0] = 1.0f; cneedle[1] = 0.45f; cneedle[2] = 0.45f;
+        }
+    }
     {   /* backing: a dark half disc (fan of plates) and its rim */
-        const float dark[4] = {0.02f, 0.05f, 0.12f, 0.72f}, rim[4] = {0.39f, 0.78f, 0.82f, 1.0f};
+        const float dark[4] = {0.02f, 0.05f, 0.12f, 0.72f}, rim[4] = {crim[0], crim[1], crim[2], 1.0f};
         enum { FAN = 16 };
         for (int k = 0; k < FAN; k++) {
             float a0 = PI * (1.0f - (float)k / FAN), a1 = PI * (1.0f - (float)(k + 1) / FAN);
             float am = 0.5f * (a0 + a1), rr = R + 8.0f, hw = rr * tanf(0.5f * (a0 - a1));
             gauge_bar(f, &plain, cx, cy, cx + cosf(am) * rr, cy - sinf(am) * rr, 0.0f, hw, dark);
-            gauge_bar(f, &plain, cx + cosf(am) * (rr - 0.5f), cy - sinf(am) * (rr - 0.5f), cx + cosf(am) * (rr + 2.0f),
+            gauge_bar(f, rimp, cx + cosf(am) * (rr - 0.5f), cy - sinf(am) * (rr - 0.5f), cx + cosf(am) * (rr + 2.0f),
                       cy - sinf(am) * (rr + 2.0f), hw, hw * (rr + 2.0f) / rr, rim);
         }
-        gauge_bar(f, &plain, cx - R - 10.0f, cy + 1.5f, cx + R + 10.0f, cy + 1.5f, 1.5f, 1.5f, rim);
+        gauge_bar(f, rimp, cx - R - 10.0f, cy + 1.5f, cx + R + 10.0f, cy + 1.5f, 1.5f, 1.5f, rim);
     }
     {   /* the dial band: 36 plates, lit up to the needle */
         enum { SEG = 36 };
         for (int k = 0; k < SEG; k++) {
             float t0 = (float)k / SEG, t1 = (float)(k + 1) / SEG, tm = 0.5f * (t0 + t1);
             float am = PI * (1.0f - tm), hw = R * tanf(0.5f * PI / SEG) * 0.82f;
-            float col[4] = {0.39f, 0.78f, 0.82f, 1.0f};
+            float col[4] = {cband[0], cband[1], cband[2], 1.0f};
             if (tm >= lo && tm <= hi) { col[0] = 0.30f; col[1] = 1.0f; col[2] = 0.35f; }
-            else if (tm > hi) { col[0] = 1.0f; col[1] = 0.22f; col[2] = 0.16f; }
-            float lit = tm <= needle ? 1.0f : 0.42f;
+            else if (tm > hi) { col[0] = 1.0f; col[1] = 0.5f; col[2] = 0.45f; }  /* the red zone: overcharged, punished at GO */
+            float lit = tm <= needle ? 1.0f : tm > hi ? 0.78f : tm >= lo ? 0.6f : 0.42f;  /* the zones always read */
             for (int c = 0; c < 3; c++) col[c] *= lit;
-            gauge_bar(f, &plain, cx + cosf(am) * (R - band), cy - sinf(am) * (R - band), cx + cosf(am) * R,
+            gauge_bar(f, tm > hi ? &warm : &plain, cx + cosf(am) * (R - band), cy - sinf(am) * (R - band), cx + cosf(am) * R,
                       cy - sinf(am) * R, hw * (R - band) / R, hw, col);
         }
     }
     {   /* needle and hub */
-        const float white[4] = {1, 1, 1, 1}, shade[4] = {0.0f, 0.0f, 0.0f, 0.55f}, hub[4] = {0.39f, 0.78f, 0.82f, 1.0f};
+        const float white[4] = {cneedle[0], cneedle[1], cneedle[2], 1}, shade[4] = {0.0f, 0.0f, 0.0f, 0.55f},
+                    hub[4] = {crim[0], crim[1], crim[2], 1.0f};
         float a = PI * (1.0f - (needle < 0 ? 0 : needle > 1 ? 1 : needle));
         float ex = cx + cosf(a) * (R - 3.0f), ey = cy - sinf(a) * (R - 3.0f);
         gauge_bar(f, &plain, cx + 1.5f, cy + 1.5f, ex + 1.5f, ey + 1.5f, 3.6f, 1.4f, shade);
-        gauge_bar(f, &plain, cx, cy, ex, ey, 3.0f, 0.9f, white);
-        gauge_bar(f, &plain, cx - 7.0f, cy - 3.0f, cx + 7.0f, cy - 3.0f, 6.0f, 6.0f, hub);
+        gauge_bar(f, cneedle[1] < 0.5f ? &warm : &plain, cx, cy, ex, ey, 3.0f, 0.9f, white);
+        gauge_bar(f, rimp, cx - 7.0f, cy - 3.0f, cx + 7.0f, cy - 3.0f, 6.0f, 6.0f, hub);
     }
     if (word.cmd >= 0) {  /* "BOOST", the HUD's own word, under the hub */
         const float white[4] = {1, 1, 1, 1};
