@@ -457,6 +457,8 @@ def main():
                % d["name"], "y", a.yes).lower().startswith("y"):
             run("copy the disc image to %s" % d["name"],
                 [sys.executable, "tools/ios_run.py", "--device", d["id"], "push-iso", iso])
+        run("copy the extra files (Running Shoes, effects) to %s" % d["name"],
+            [sys.executable, "tools/ios_run.py", "--device", d["id"], "push-extras"])
     renew = write_renew_notes(ipa_dir, ipa, bundle, team)
     log()
     if installed:

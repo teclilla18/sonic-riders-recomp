@@ -6,6 +6,7 @@
 
 #include <errno.h>
 #include <pthread.h>
+#include <stdint.h>
 #include <time.h>
 
 enum { thrd_success = 0, thrd_nomem, thrd_timedout, thrd_busy, thrd_error };
@@ -44,6 +45,31 @@ static inline int cnd_timedwait(cnd_t* c, mtx_t* m, const struct timespec* ts) {
 }
 
 static inline void call_once(once_flag* f, void (*fn)(void)) { pthread_once(f, fn); }
+
+/* threads: C11's int (*)(void*) start function run on a pthread (render_vk.c's pipeline-cache writer) */
+#include <stdlib.h>
+typedef pthread_t thrd_t;
+typedef int (*thrd_start_t)(void*);
+typedef struct { thrd_start_t fn; void* arg; } sr_thrd_start;
+static void* sr_thrd_entry(void* p) {
+    sr_thrd_start s = *(sr_thrd_start*)p;
+    free(p);
+    return (void*)(intptr_t)s.fn(s.arg);
+}
+static inline int thrd_create(thrd_t* t, thrd_start_t fn, void* arg) {
+    sr_thrd_start* s = (sr_thrd_start*)malloc(sizeof *s);
+    if (!s) return thrd_nomem;
+    s->fn = fn, s->arg = arg;
+    if (pthread_create(t, NULL, sr_thrd_entry, s)) { free(s); return thrd_error; }
+    return thrd_success;
+}
+static inline int thrd_detach(thrd_t t) { return pthread_detach(t) ? thrd_error : thrd_success; }
+static inline int thrd_join(thrd_t t, int* res) {
+    void* r;
+    if (pthread_join(t, &r)) return thrd_error;
+    if (res) *res = (int)(intptr_t)r;
+    return thrd_success;
+}
 
 static inline int thrd_sleep(const struct timespec* d, struct timespec* rem) {
     return nanosleep(d, rem) ? -1 : 0;
