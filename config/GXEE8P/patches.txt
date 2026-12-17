@@ -533,6 +533,8 @@ decl int motion_event_table_valid(uint32_t motion);
 # After the native fuel update, before the racer-state dispatch and its empty-tank fallback.
 decl void shoes_energy_floor(uint32_t racer);
 818160CC before shoes_energy_floor(c->r[29]);
+decl void shoes_penalty_step(Cpu* c, uint32_t racer);
+818160CC before shoes_penalty_step(c, c->r[29]);
 
 # Player Entry: the shoes as a native gear card. The game's picture, name and description tables hold 40 gears plus
 # the 17 default gears (index gear - 1), so the shoes' id would read Sonic's default entries: these three reads get

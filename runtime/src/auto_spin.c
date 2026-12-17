@@ -103,7 +103,9 @@ static void spin_log(uint64_t frame) {
     }
 }
 #define STUCK_TICKS 120  /* frames (or 60 Hz fields): 2 s */
+void shoes_lock_pad(int port, GcPad* p);  /* shoes_gear.c: B rests after a Running character's start */
 void auto_spin_pad(int port, GcPad* p, int64_t frame) {
+    shoes_lock_pad(port, p);
     /* The local online seat can be above the four physical SI ports. */
     static uint64_t s_moved[LAN_MAX_PLAYERS];     /* tick when +0xA20 last changed */
     static uint16_t s_count[LAN_MAX_PLAYERS];

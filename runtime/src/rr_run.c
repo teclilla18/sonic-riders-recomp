@@ -292,6 +292,7 @@ int shoes_racer_on(uint32_t racer);  /* shoes_gear.c */
 int shoes_race_started(void);
 int shoes_countdown_active(void);
 int shoes_charge_ball(uint32_t racer);  /* shoes_gear.c: A held in the countdown, or the spin dash after GO */
+int rs_racer_row(uint32_t racer);
 int shoes_refuelling(uint32_t racer);  /* rr_anim.c */
 
 /* ---- the pose being built: world rotations / positions in model space, parents first ---- */
@@ -581,7 +582,7 @@ static void air_pose(Rig* g, RunState* st, float pelvis_rest, float side_sign_a,
     pose_lerp(&ap, &P_LAUNCH, &P_FALL, smooth01((st->air_t - LAUNCH_SECONDS * 0.6f) / 0.35f));
     float qb[4] = {0, 0, 0, 1};
     if (st->ball) {  /* forward roll, about 2.5 turns a second; unrolls upright into the landing pose */
-        const float u = smooth01(st->unroll), turns = 2.5f;
+        const float u = smooth01(st->unroll), turns = st->charge ? 7.0f : 2.5f;  /* the spin charge whirls */
         float a = st->ball_t * turns * 2.0f * PI_F;
         if (u > 0.0f) {
             float whole = ceilf(a / (2.0f * PI_F)) * 2.0f * PI_F;  /* finish the turn, land upright */
@@ -1508,7 +1509,9 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
         rt_log("[rrmot] step %u field %u countdown %d blend %.3f", step, vi_field_count(),
                countdown, st->authored_start);
     /* Match the auto-spin state/flag check, including stages that use state 0. */
-    int on_skate_course = shoes && !sk->menu && (rstate == 18 || racer_on_auto_trail(sk->racer));
+    /* also: A held on the ground, the grind stance asked for in place of the jump crouch (super_flight.c) */
+    int on_skate_course = shoes && !sk->menu && (rstate == 18 || racer_on_auto_trail(sk->racer) ||
+                                                 (rstate == 5 && (anim == 27 || anim == 28)));
     /* every state past the ordinary ground run, jump and fall shows the skate gear's own animation: ramp tricks
      * (8-13), and turbulence, hits and the rest (14 and up; user, 2026-12-10: turbulence like the jumps). 25 = on
      * foot out of air stays the run. */
@@ -1605,15 +1608,17 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
     st->last_state = rstate;
     st->last_anim = anim;
     {   /* start charge: the same curled roll as the Shoes' jump, held on the ground */
-        int charge = shoes && !sk->menu && shoes_charge_ball(sk->racer);
+        /* The spin ball of the start charge: the character's own body curled up and whirled at the speed of the
+         * skate gear's Lv. 2 spin attack (measured from captures), so the ball has that character's colours. */
+        int charge = !sk->menu && rs_racer_row(sk->racer) >= 0 && shoes_charge_ball(sk->racer);
         if (charge) {
             if (!st->charge) st->ball_t = 0.0f;
             st->ball = 1;
             st->unroll = 0.0f;
             st->ball_t += (float)dsteps / 60.0f;
             st->air_t = 1.0f;
-            st->skate_pose_w = 0.0f;  /* not the game's standing pose at the line */
-            st->air_w = fminf(1.0f, st->air_w + 0.45f * (float)(dsteps ? dsteps : 1));
+            st->skate_pose_w = 0.0f;
+            st->air_w = 1.0f;
         }
         if (g_log && charge != st->charge) rt_log("[rrrun] step %u: start charge ball %d (air weight %.2f, state %u)", step, charge, st->air_w, rstate);
         st->charge = charge;

@@ -2556,6 +2556,181 @@ static void vote_copy(GxFrame* f, const VoteBase* B, float x0, float x1, float y
     }
     g_mode_nlater++;
 }
+/* ---- the start charge gauge (Running characters, countdown; shoes_gear.c) ----
+ * SR_GAUGEDUMP=1 (tests): once, while the needle is up, every flat (2D) quad of the frame with its texture size,
+ * clip box and picture part, to pick the race HUD pieces the gauge is built from. */
+int shoes_charge_meter(unsigned seat, float* needle, float* lo, float* hi);
+static void charge_gauge_dump(GxFrame* f) {
+    static int on = -1, done;
+    if (on < 0) on = getenv("SR_GAUGEDUMP") != NULL;
+    float n, lo, hi;
+    if (!on || done || !shoes_charge_meter(0, &n, &lo, &hi) || n < 0.3f) return;
+    done = 1;
+    int cu = -1, ct = -1;
+    for (uint32_t i = 0; i < f->ncmds; i++) {
+        GxCmd* c = &f->cmds[i];
+        if (c->type == GXC_STATE) { cu = (int)c->a; ct = (int)c->b; continue; }
+        if (c->type != GXC_DRAW || cu < 0 || ct < 0) continue;
+        const GxUniforms* u = &f->unis[cu];
+        if (u->xfr[0x26] == 0 || c->b != 6) continue;
+        float b[4], u0, v0, u1, v1;
+        ov_bbox(f, c, u, &f->xtabs[ct], b);
+        vote_uv(f, c, &u0, &v0, &u1, &v1);
+        GxTexture* t = gx_texture_get(c->tex[0]);
+        const GxVertex* v = &f->verts[f->idx[c->a]];
+        rt_log("[gauge] cmd %u tex %d %dx%d box x %.3f..%.3f y %.3f..%.3f uv %.3f,%.3f-%.3f,%.3f col %.2f %.2f %.2f %.2f",
+               i, (int)c->tex[0], t ? (int)t->width : 0, t ? (int)t->height : 0, b[0], b[1], b[2], b[3], u0, v0, u1, v1,
+               v->col[0][0], v->col[0][1], v->col[0][2], v->col[0][3]);
+    }
+}
+/* ---- the start charge gauge, drawn with the race HUD's own pieces (user, 2026-12-17: "like it came naturally
+ * from the game") ----
+ * A half-round speedometer at the bottom centre during the countdown: a dial band of small plates (the HUD's own
+ * plain plate, the one its air gauge is filled with, tinted the HUD's cyan, green for the zone to hold, red past
+ * it), a white needle on a hub, a dark backing, and the HUD's "BOOST" word under it. Every piece is a copy of one
+ * of the game's own HUD draws of this frame with that draw's state (texture sheet, blending), so texture packs
+ * and screen modes apply to it as to the rest of the HUD. Render only. If the pieces are not found (another HUD
+ * layout), nothing is drawn here and the overlay's plain bar shows instead (gx_charge_gauge_native). */
+static unsigned long long g_gauge_frame;
+int gx_charge_gauge_native(void) { return g_gauge_frame && gx_frames_presented() - g_gauge_frame < 4; }
+/* a copy of base with its four corners at clip points bl, br, tl, tr */
+static void gauge_quad(GxFrame* f, const VoteBase* B, const float bl[2], const float br[2], const float tl[2],
+                       const float tr[2], const float rgba[4]) {
+    if (g_mode_nlater >= sizeof g_mode_later / sizeof g_mode_later[0]) return;
+    const GxCmd* d = &f->cmds[B->cmd];
+    if (d->b != 6) return;
+    const GxUniforms* un = &f->unis[f->cmds[B->state].a];
+    const GxXTab* xt = &f->xtabs[f->cmds[B->state].b];
+    float P0 = fbits(un->xfr[0x20]), P1 = fbits(un->xfr[0x21]), P2 = fbits(un->xfr[0x22]), P3 = fbits(un->xfr[0x23]);
+    int mirror = fbits(un->xfr[0x1A]) < 0.0f;
+    ModeDraw* m = &g_mode_later[g_mode_nlater];
+    m->has_state = 1;
+    m->state = f->cmds[B->state];
+    m->draw = *d;
+    uint32_t first = f->idx[d->a];
+    for (int i = 0; i < 6; i++) m->idx[i] = f->idx[d->a + i] - first;
+    for (int i = 0; i < 6; i++) if (m->idx[i] > 3) return;
+    for (int k = 0; k < 4; k++) {
+        GxVertex w = f->verts[first + (uint32_t)k];
+        uint32_t pm = ((uint32_t)w.pos[3] * 4) & 0xFFC;
+        float r[8];
+        for (uint32_t q = 0; q < 8; q++) {
+            uint32_t a = pm + q;
+            r[q] = a / GX_XFM_CHUNK < GX_XFM_CHUNKS ? fbits(f->xchunks[(size_t)xt->xtab[a / GX_XFM_CHUNK] * GX_XFM_CHUNK + a % GX_XFM_CHUNK]) : 0.0f;
+        }
+        if (fabsf(r[0]) < 1e-9f || fabsf(r[5]) < 1e-9f || fabsf(P0) < 1e-9f || fabsf(P2) < 1e-9f) return;
+        float x = P0 * (r[0] * w.pos[0] + r[1] * w.pos[1] + r[2] * w.pos[2] + r[3]) + P1;
+        float y = P2 * (r[4] * w.pos[0] + r[5] * w.pos[1] + r[6] * w.pos[2] + r[7]) + P3;
+        if (mirror) x = -x;
+        float tx = (x - B->b[0]) / (B->b[1] - B->b[0]), ty = (y - B->b[2]) / (B->b[3] - B->b[2]);
+        tx = tx < 0.5f ? 0.0f : 1.0f; ty = ty < 0.5f ? 0.0f : 1.0f;
+        float nx = (1 - ty) * ((1 - tx) * bl[0] + tx * br[0]) + ty * ((1 - tx) * tl[0] + tx * tr[0]);
+        float ny = (1 - ty) * ((1 - tx) * bl[1] + tx * br[1]) + ty * ((1 - tx) * tl[1] + tx * tr[1]);
+        if (mirror) nx = -nx;
+        float py = ((ny - P3) / P2 - r[4] * w.pos[0] - r[6] * w.pos[2] - r[7]) / r[5];
+        float px = ((nx - P1) / P0 - r[1] * py - r[2] * w.pos[2] - r[3]) / r[0];
+        py = ((ny - P3) / P2 - r[4] * px - r[6] * w.pos[2] - r[7]) / r[5];
+        w.pos[0] = px; w.pos[1] = py;
+        for (int c = 0; c < 4; c++) w.col[0][c] = (B->u1 - B->u0 < 0.03f ? 1.0f : w.col[0][c]) * rgba[c];
+        w.nrm[3] = (float)GX_ANCHOR_MIDDLE;
+        m->v[k] = w;
+    }
+    g_mode_nlater++;
+}
+/* 640 x 480 game pixels (y down) to a clip point */
+static void gauge_pt(float out[2], float x, float y) { out[0] = x / 320.0f - 1.0f; out[1] = 1.0f - y / 240.0f; }
+/* a plate from (x0,y0) to (x1,y1), half-width hw across it (pixels) */
+static void gauge_bar(GxFrame* f, const VoteBase* B, float x0, float y0, float x1, float y1, float hw0, float hw1,
+                      const float rgba[4]) {
+    float dx = x1 - x0, dy = y1 - y0, len = sqrtf(dx * dx + dy * dy);
+    if (len < 1e-4f) return;
+    float nx = -dy / len, ny = dx / len, bl[2], br[2], tl[2], tr[2];
+    gauge_pt(bl, x0 - nx * hw0, y0 - ny * hw0);
+    gauge_pt(br, x0 + nx * hw0, y0 + ny * hw0);
+    gauge_pt(tl, x1 - nx * hw1, y1 - ny * hw1);
+    gauge_pt(tr, x1 + nx * hw1, y1 + ny * hw1);
+    gauge_quad(f, B, bl, br, tl, tr, rgba);
+}
+static void charge_gauge_frame(GxFrame* f) {
+    float needle, lo, hi;
+    if (!shoes_charge_meter(0, &needle, &lo, &hi)) return;
+    VoteBase plain = {-1}, word = {-1};
+    int cu = -1, ct = -1, si = -1, insert = -1;
+    for (uint32_t i = 0; i < f->ncmds; i++) {
+        GxCmd* c = &f->cmds[i];
+        if (c->type == GXC_STATE) { cu = (int)c->a; ct = (int)c->b; si = (int)i; continue; }
+        if (c->type != GXC_DRAW || cu < 0 || ct < 0) continue;
+        const GxUniforms* u = &f->unis[cu];
+        if (u->xfr[0x26] == 0 || c->b != 6 || !vote_tex_size(c, 512, 512)) continue;
+        float b[4], u0, v0, u1, v1;
+        ov_bbox(f, c, u, &f->xtabs[ct], b);
+        vote_uv(f, c, &u0, &v0, &u1, &v1);
+        VoteBase me = {(int)i, si, {b[0], b[1], b[2], b[3]}, u0, v0, u1, v1};
+        const GxVertex* v = &f->verts[f->idx[c->a]];
+        /* the air gauge's white fill plate (a plain white part of the sheet) and the word "BOOST" */
+        if (u0 > 0.945f && u0 < 0.97f && fabsf(v0 - 0.148f) < 0.003f && u1 - u0 < 0.03f && v->col[0][3] > 0.9f) plain = me;
+        else if (u0 < 0.01f && fabsf(v0 - 0.875f) < 0.012f && u1 < 0.14f) word = me;
+        insert = (int)i + 1;
+    }
+    if (plain.cmd < 0 || insert < 0) return;
+    g_gauge_frame = gx_frames_presented() + 1;
+    g_mode_nlater = 0;
+    const float cx = 320.0f, cy = 436.0f, R = 74.0f, band = 13.0f;
+    const float PI = 3.14159265f;
+    {   /* backing: a dark half disc (fan of plates) and its rim */
+        const float dark[4] = {0.02f, 0.05f, 0.12f, 0.72f}, rim[4] = {0.39f, 0.78f, 0.82f, 1.0f};
+        enum { FAN = 16 };
+        for (int k = 0; k < FAN; k++) {
+            float a0 = PI * (1.0f - (float)k / FAN), a1 = PI * (1.0f - (float)(k + 1) / FAN);
+            float am = 0.5f * (a0 + a1), rr = R + 8.0f, hw = rr * tanf(0.5f * (a0 - a1));
+            gauge_bar(f, &plain, cx, cy, cx + cosf(am) * rr, cy - sinf(am) * rr, 0.0f, hw, dark);
+            gauge_bar(f, &plain, cx + cosf(am) * (rr - 0.5f), cy - sinf(am) * (rr - 0.5f), cx + cosf(am) * (rr + 2.0f),
+                      cy - sinf(am) * (rr + 2.0f), hw, hw * (rr + 2.0f) / rr, rim);
+        }
+        gauge_bar(f, &plain, cx - R - 10.0f, cy + 1.5f, cx + R + 10.0f, cy + 1.5f, 1.5f, 1.5f, rim);
+    }
+    {   /* the dial band: 36 plates, lit up to the needle */
+        enum { SEG = 36 };
+        for (int k = 0; k < SEG; k++) {
+            float t0 = (float)k / SEG, t1 = (float)(k + 1) / SEG, tm = 0.5f * (t0 + t1);
+            float am = PI * (1.0f - tm), hw = R * tanf(0.5f * PI / SEG) * 0.82f;
+            float col[4] = {0.39f, 0.78f, 0.82f, 1.0f};
+            if (tm >= lo && tm <= hi) { col[0] = 0.30f; col[1] = 1.0f; col[2] = 0.35f; }
+            else if (tm > hi) { col[0] = 1.0f; col[1] = 0.22f; col[2] = 0.16f; }
+            float lit = tm <= needle ? 1.0f : 0.42f;
+            for (int c = 0; c < 3; c++) col[c] *= lit;
+            gauge_bar(f, &plain, cx + cosf(am) * (R - band), cy - sinf(am) * (R - band), cx + cosf(am) * R,
+                      cy - sinf(am) * R, hw * (R - band) / R, hw, col);
+        }
+    }
+    {   /* needle and hub */
+        const float white[4] = {1, 1, 1, 1}, shade[4] = {0.0f, 0.0f, 0.0f, 0.55f}, hub[4] = {0.39f, 0.78f, 0.82f, 1.0f};
+        float a = PI * (1.0f - (needle < 0 ? 0 : needle > 1 ? 1 : needle));
+        float ex = cx + cosf(a) * (R - 3.0f), ey = cy - sinf(a) * (R - 3.0f);
+        gauge_bar(f, &plain, cx + 1.5f, cy + 1.5f, ex + 1.5f, ey + 1.5f, 3.6f, 1.4f, shade);
+        gauge_bar(f, &plain, cx, cy, ex, ey, 3.0f, 0.9f, white);
+        gauge_bar(f, &plain, cx - 7.0f, cy - 3.0f, cx + 7.0f, cy - 3.0f, 6.0f, 6.0f, hub);
+    }
+    if (word.cmd >= 0) {  /* "BOOST", the HUD's own word, under the hub */
+        const float white[4] = {1, 1, 1, 1};
+        float w = 64.0f, h = 18.0f, bl[2], br[2], tl[2], tr[2];
+        gauge_pt(bl, cx - w * 0.5f, cy + 6.0f + h); gauge_pt(br, cx + w * 0.5f, cy + 6.0f + h);
+        gauge_pt(tl, cx - w * 0.5f, cy + 6.0f);     gauge_pt(tr, cx + w * 0.5f, cy + 6.0f);
+        gauge_quad(f, &word, bl, br, tl, tr, white);
+    }
+    unsigned n = g_mode_nlater;
+    if (!n) return;
+    GxCmd* tail = malloc(sizeof(GxCmd) * (f->ncmds - (uint32_t)insert));
+    if (!tail) { g_mode_nlater = 0; return; }
+    uint32_t ntail = f->ncmds - (uint32_t)insert;
+    memcpy(tail, f->cmds + insert, sizeof(GxCmd) * ntail);
+    f->ncmds = (uint32_t)insert;
+    mode_emit(f, NULL, n);
+    f->cmds = grow(f->cmds, &f->cap_cmds, f->ncmds + ntail, sizeof(GxCmd));
+    memcpy(f->cmds + f->ncmds, tail, sizeof(GxCmd) * ntail);
+    f->ncmds += ntail;
+    free(tail);
+}
 /* 640 x 480 game pixels to clip space */
 #define VX(px) ((float)(px) / 320.0f - 1.0f)
 #define VY(py) (1.0f - (float)(py) / 240.0f)
@@ -3514,6 +3689,8 @@ static void efb_copy(uint32_t v) {
         else if (p < 0 || own_quad) local_hud_frame(g_frame, own_quad ? p : -1);
         if (own) ownview_frame(g_frame, p);
         vote_layout_frame(g_frame);  /* online Track Select vote, native pieces (netplay.c vote_publish) */
+        charge_gauge_dump(g_frame);
+        charge_gauge_frame(g_frame);
         uint32_t ndraws = 0;
         for (uint32_t i = 0; i < g_frame->ncmds; i++) ndraws += g_frame->cmds[i].type == GXC_DRAW;
         uint64_t ts = rt_ticks();

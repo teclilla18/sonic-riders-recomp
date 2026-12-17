@@ -1377,6 +1377,8 @@ static void shadow_start_pose(const RrSkel* sk, Pose* pose) {
     static int off = -1;
     if (off < 0) off = getenv("SR_SHADOWANIM_FORCE") != NULL || getenv("SR_SHADOWSTART_OFF") != NULL;
     if (off) return;
+    int shoes_charge_ball(uint32_t racer);
+    if (shoes_charge_ball(sk->racer)) { weight[sk->index] = 0.0f; return; }  /* the spin charge: the game's own pose */
     float* w = &weight[sk->index];
     uint32_t step = ld32(STEP_COUNTER), d = step - last[sk->index];
     last[sk->index] = step;
@@ -1641,6 +1643,10 @@ static void build_pose(int ri) {
         const int look = shoes_look(sk.racer);
         /* the sprinter start at the countdown is Shadow's Shoes' own; Super Shadow keeps his (user, 2026-12-15) */
         if (skates && look) { air_pose(&sk, &g_pose); if (shadow_shoes_racer(sk.racer)) shadow_start_pose(&sk, &g_pose); }
+        {   /* the start charge: Shadow's skate attack is a kick, so he gets the curled roll of his own body */
+            int shoes_charge_ball(uint32_t racer);
+            if (shadow_shoes_racer(sk.racer) && shoes_charge_ball(sk.racer)) rr_run_apply(&sk, &g_pose);
+        }
         if (ri >= 0 && ri < RR_RACERS) air_fist_object[ri] = skates && look && air_fist_now ? g_cap[ri].obj : 0;
         if (super_shadow_racer(sk.racer) && !(skates && look)) rr_shadow_flight_apply(&sk, &g_pose);
         /* parts the game hides this frame (spare hand shapes, the small sphere) stay hidden on skates and in flight */
@@ -1658,8 +1664,10 @@ static void build_pose(int ri) {
          * Level byte +0x102E: 1 = Lv. 2. SR_SONICANIM=noball: our boost run at every level (comparison). */
         static int noball = -1;
         if (noball < 0) { const char* e = getenv("SR_SONICANIM"); noball = e && !strcmp(e, "noball"); }
+        int shoes_charge_ball(uint32_t racer);
         int own_ball = !noball && shoes_racer_on(sk.racer) && ld8(sk.racer + GAME_RACER_CHARACTER) == 0 &&
-                       ld8(sk.racer + 0x102Eu) == 1 && ld8(sk.racer + 0x1034u) == 5 && (ld32(sk.racer + 0xA28u) & 0x400u);
+                       ld8(sk.racer + 0x102Eu) == 1 && ld8(sk.racer + 0x1034u) == 5 && (ld32(sk.racer + 0xA28u) & 0x400u) &&
+                       !shoes_charge_ball(sk.racer);  /* the start charge draws its own ball (rr_run.c) */
         if (!own_ball) {
             rr_run_apply(&sk, &g_pose);
             if (shoes_racer_on(sk.racer) && ld8(sk.racer + GAME_RACER_CHARACTER) == 0) { sonic_clip_pose(&sk, &g_pose); sonic_air_pose(&sk, &g_pose); }

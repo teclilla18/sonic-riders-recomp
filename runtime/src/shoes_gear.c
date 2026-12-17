@@ -197,18 +197,25 @@ int netplay_in_session(void);
  * in the ball at 250 km/h, once, at no air cost. Whole numbers only, from the game's own held bits, so every
  * machine online gets the same result. */
 enum {
-    CHARGE_MAX = 4096,
-    CHARGE_UP = 46,            /* per step while A is held: empty to full in about 1.5 s */
-    CHARGE_DOWN = 62,          /* per step while A is up */
-    CHARGE_GREEN_LO = 2867,    /* 70 % */
-    CHARGE_GREEN_HI = 3482,    /* 85 % */
-    CHARGE_PAD_A = 0x0001,     /* the game's held bits (B 0x0002, X 0x0004) */
+    CHARGE_MAX = 65536,
+    /* The needle has a speed of its own that eases towards "rising" while B is held and "falling" while it is up
+     * (a fifth of the difference each step), so it never jumps: a hold climbs smoothly (empty to full in about
+     * 2.2 s), taps hold it nearly still, and letting go sinks slowly. */
+    CHARGE_RISE = 520,         /* per step, B held */
+    CHARGE_FALL = 380,         /* per step, B up */
+    CHARGE_EASE = 5,
+    CHARGE_GREEN_LO = 44564,   /* 68 % */
+    CHARGE_GREEN_HI = 55050,   /* 84 %: above it at GO = the penalty */
+    CHARGE_SHOW = 2000,        /* the ball shows from 3 % */
+    CHARGE_PAD_B = 0x0002,     /* the game's held bits (A 0x0001, B 0x0002, X 0x0004) */
     CHARGE_LAUNCH_STEPS = 48,  /* the ball stays for 0.8 s after GO */
+    CHARGE_LOCK_STEPS = 90,    /* B does nothing for 1.5 s after GO (it was being mashed a moment ago) */
+    CHARGE_PENALTY_STEPS = 140,/* no input and no speed for 2.3 s after an overcharge (state 28 lasts about that) */
 };
 static const float CHARGE_LAUNCH_SPEED = 250.0f / 216.0f;
 #define CHARGE_SOUND_ID 0xA9011E00u  /* the skate gear's Lv. 2 spin dash (PC log 2026-12-17, asked from 8189768C) */
-static int32_t charge_needle[8], charge_launch[8], charge_sound[8];
-static uint8_t charge_a[8];
+static int32_t charge_needle[8], charge_vel[8], charge_launch[8], charge_sound[8], charge_lock[8], charge_penalty[8];
+static uint8_t charge_a[8];  /* the ball is up (the needle is off the floor) */
 
 static int charge_on(void) {
     static int off = -1;
@@ -269,7 +276,40 @@ void shoes_start_reset(uint32_t racer) {
     boost_pressed[(racer - GAME_PLAYERS) / GAME_PLAYER_SIZE] = 0;
     boost_held[(racer - GAME_PLAYERS) / GAME_PLAYER_SIZE] = 0;
     unsigned seat = (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE;
-    if (seat < 8) charge_needle[seat] = charge_launch[seat] = charge_sound[seat] = charge_a[seat] = 0;
+    if (seat < 8)
+        charge_needle[seat] = charge_vel[seat] = charge_launch[seat] = charge_sound[seat] = charge_lock[seat] =
+            charge_penalty[seat] = charge_a[seat] = 0;
+}
+
+/* The skate gear's own Lv. 2 spin attack animation (a boost at Lv. 2 asks for 65; PC log 2026-12-17), asked from
+ * the game for the charge and the dash, so it is the real one, in the character's own colours. SR_SPINANIM=<id>. */
+/* NOT USED for the charge (PC test 2026-12-17): at the start line the racer is in its on-foot state, whose
+ * animation bank has no spin attack (animation 38 there is a standing pose), and after GO the game's pose brings
+ * the skate gear back into view. The charge draws the Shoes' own curled roll instead (rr_run.c), spun as fast as
+ * the game's attack. Kept for a later try with the bank switched.
+ * The same three calls the boost makes for its own animation (8186E5C0-8186E60C): empty the racer's animation
+ * queue, add an entry (animation, flags 8 as the boost's held animation has, blend and start values from the
+ * game's constant), start it. The spin attack itself is animation 38 (set at 818C8EE0). */
+void f_818B6730(Cpu* c);  /* empty the queue (r3 racer) */
+void f_818B6704(Cpu* c);  /* add (r3 racer, r4 animation, r5 flags, f1 blend, f2 start) */
+void f_818B6688(Cpu* c);  /* start the queue's entry (r3 racer) */
+static void charge_spin_anim(Cpu* c, uint32_t racer, int on) {
+    static int id = -1;
+    if (id < 0) { const char* e = getenv("SR_SPINANIM"); id = e && *e ? atoi(e) : 38; }
+    const double k = (double)ldf32(0x819C5690u), ride = (double)ldf32(0x819C569Cu);
+    Cpu call = *c;
+    call.r[3] = racer;
+    f_818B6730(&call);
+    call = *c;
+    call.r[3] = racer;
+    call.r[4] = on ? (uint32_t)id : 1u;  /* 1 = the ordinary ride, as the boost queues it first */
+    call.r[5] = on ? 8u : 0u;
+    call.f[1].ps0 = call.f[1].ps1 = on ? k : ride;
+    call.f[2].ps0 = call.f[2].ps1 = k;
+    f_818B6704(&call);
+    call = *c;
+    call.r[3] = racer;
+    f_818B6688(&call);
 }
 
 /* Start charge: the spin sound, once per press of A (the game's own sound request, so every machine online asks
@@ -296,11 +336,15 @@ int shoes_start_step(uint32_t racer) {
         if (held & ~boost_held[seat]) { boost_pressed[seat] = ld32(SCENE_STEP) + 1; }
         boost_held[seat] = held;
         if (charge_on() && seat < 8 && shoes_countdown_active()) {
-            int a = (ld32(pad + 8) & CHARGE_PAD_A) != 0;
-            int32_t n = charge_needle[seat] + (a ? CHARGE_UP : -CHARGE_DOWN);
-            charge_needle[seat] = n < 0 ? 0 : n > CHARGE_MAX ? CHARGE_MAX : n;
-            if (a && !charge_a[seat]) charge_sound[seat] = 1;  /* one spin sound per press (shoes_charge_sound) */
-            charge_a[seat] = (uint8_t)a;
+            int b = (ld32(pad + 8) & CHARGE_PAD_B) != 0;
+            int32_t want = b ? CHARGE_RISE : -CHARGE_FALL;
+            charge_vel[seat] += (want - charge_vel[seat]) / CHARGE_EASE;
+            int32_t n = charge_needle[seat] + charge_vel[seat];
+            if (n <= 0) { n = 0; if (charge_vel[seat] < 0) charge_vel[seat] = 0; }
+            if (n >= CHARGE_MAX) { n = CHARGE_MAX; if (charge_vel[seat] > 0) charge_vel[seat] = 0; }
+            charge_needle[seat] = n;
+            /* once he has curled up he keeps spinning until GO (user, 2026-12-17), whatever the needle does */
+            if (n >= CHARGE_SHOW && !charge_a[seat]) { charge_sound[seat] = 1; charge_a[seat] = 1; }
         }
     }
 
@@ -312,6 +356,71 @@ int shoes_start_step(uint32_t racer) {
 
 void f_8186E3A0(Cpu* c);
 void f_81895FF4(Cpu* c);
+
+/* Overcharge penalty (user, 2026-12-17: "just like Mario Kart"): the racer is knocked flat at the line with the
+ * game's own hit reaction and cannot move for a few seconds. SR_PENALTY=<state>[:<attack type>] (tests). */
+void f_818D1AAC(Cpu* c);  /* the game's set-state (r3 racer, r4 state) */
+static int penalty_state = -1, penalty_type;
+static void charge_flatten(Cpu* c, uint32_t racer) {
+    if (penalty_state < 0) {
+        const char* e = getenv("SR_PENALTY");
+        penalty_state = e && *e ? atoi(e) : 28;  /* 28: shocked on the spot, about 2 s, then gets up by itself */
+        penalty_type = e && strchr(e, ':') ? atoi(strchr(e, ':') + 1) : 0;
+    }
+    st32(racer + R_SPEED, 0);
+    st32(racer + R_ACCELERATION, 0);
+    if (penalty_state == 22) {  /* the knockdown: its reaction entry, and its own hold flag keeps it going */
+        st32(racer + 0xF40u, 0x819E73E4u + 0x9Cu * (uint32_t)penalty_type);
+        st8(racer + 0x8DAu, 1);
+        {   /* the reaction reads its attacker (+0xF38): the racer itself, or SR_PENALTY_BY=<seat> (tests) */
+            const char* e = getenv("SR_PENALTY_BY");
+            st32(racer + 0xF38u, e && *e ? GAME_PLAYERS + (uint32_t)atoi(e) * GAME_PLAYER_SIZE : racer);
+        }
+    }
+    Cpu set = *c;
+    set.r[3] = racer;
+    set.r[4] = (uint32_t)penalty_state;
+    f_818D1AAC(&set);
+}
+
+/* Once per racer step (the fuel step). SR_ANIMSCAN=<first id> (tests): during the penalty the racer is held in the
+ * plain hit state and shown one animation after another, 20 steps each, to find a reaction by eye. */
+void shoes_penalty_step(Cpu* c, uint32_t racer) {
+    static int scan = -2;
+    if (scan == -2) { const char* e = getenv("SR_ANIMSCAN"); scan = e && *e ? atoi(e) : -1; }
+    if (racer < GAME_PLAYERS) return;
+    unsigned seat = (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE;
+    if (seat >= 8) return;
+    /* the spin dash after GO: the spin animation again once the race state has set its own, the ride at its end */
+    (void)charge_spin_anim;
+    if (scan < 0 || charge_penalty[seat] <= 0) return;
+    int elapsed = 620 - charge_penalty[seat];
+    Cpu call = *c;
+    if (elapsed % 60 == 0) { call.r[3] = racer; call.r[4] = 23; f_818D1AAC(&call); call = *c; }
+    if (elapsed % 20 == 1) {
+        call.r[3] = racer;
+        call.r[4] = (uint32_t)(scan + elapsed / 20);
+        f_818B6688(&call);
+        rt_log("[animscan] step %u animation %u", ld32(SCENE_STEP), call.r[4]);
+    }
+}
+
+/* si.c / netplay.c (through auto_spin_pad): B is taken out of a Running character's controller input for 1.5 s
+ * after GO, and for the length of the overcharge penalty every button and the stick are. Input only. */
+void shoes_lock_pad(int port, GcPad* p) {
+    if (!p || port < 0 || port >= 4) return;
+    for (unsigned seat = 0; seat < 8; seat++) {
+        if (charge_lock[seat] <= 0 && charge_penalty[seat] <= 0) continue;
+        uint32_t racer = GAME_PLAYERS + seat * GAME_PLAYER_SIZE;
+        if (ld32(racer) != GAME_PAD_BASE + GAME_PAD_SIZE * (uint32_t)port) continue;
+        if (charge_lock[seat] > 0) p->buttons &= (uint16_t)~0x0200u;
+        if (charge_penalty[seat] > 0) {
+            p->buttons &= 0x1000u;  /* START still pauses */
+            p->stick_x = p->stick_y = 0x80;
+            p->trig_l = p->trig_r = 0;
+        }
+    }
+}
 
 int shoes_finish_start(Cpu* c, uint32_t racer) {
     if (!shoes_local_racer(racer)) return 0;
@@ -325,11 +434,18 @@ int shoes_finish_start(Cpu* c, uint32_t racer) {
     if (seat < 8) {
         int32_t n = charge_needle[seat];
         int green = charge_on() && n >= CHARGE_GREEN_LO && n <= CHARGE_GREEN_HI;
-        if (charge_on() && (n || green))
-            rt_log("[shoes] GO: P%u start charge %d of %d: %s", seat + 1, (int)n, (int)CHARGE_MAX,
-                   green ? "in the green, 250 km/h spin dash" : "missed the green");
-        charge_needle[seat] = 0;
+        int over = charge_on() && n > CHARGE_GREEN_HI;
+        if (charge_on() && n)
+            rt_log("[shoes] GO: P%u start charge %d %%: %s", seat + 1, (int)(n * 100 / CHARGE_MAX),
+                   green ? "in the green, 250 km/h spin dash" : over ? "over the green, flattened" : "under the green");
+        charge_needle[seat] = charge_vel[seat] = 0;
         charge_a[seat] = 0;
+        if (charge_on()) charge_lock[seat] = CHARGE_LOCK_STEPS;
+        if (over) {
+            charge_flatten(c, racer);
+            charge_penalty[seat] = getenv("SR_ANIMSCAN") ? 620 : CHARGE_PENALTY_STEPS;
+            return 1;
+        }
         if (green) {
             uint32_t bits;
             memcpy(&bits, &CHARGE_LAUNCH_SPEED, 4);
@@ -338,6 +454,7 @@ int shoes_finish_start(Cpu* c, uint32_t racer) {
             return 1;
         }
     }
+    if (charge_on()) return 1;  /* B is the charge button now: no boost bought at GO, and B rests for 1.5 s */
     if (pad >= GAME_PAD_BASE && pad < GAME_PAD_BASE + 4 * GAME_PAD_SIZE) {
         int held = (ld32(pad + 8) & BOOST_BUTTONS) != 0;
         int buffered = pressed && ld32(SCENE_STEP) + 1 - pressed <= BOOST_BUFFER_STEPS;
@@ -369,6 +486,11 @@ void shoes_energy_floor(uint32_t racer) {
             memcpy(&want, &CHARGE_LAUNCH_SPEED, 4);
             if (charge_launch[seat] > CHARGE_LAUNCH_STEPS - 30 && now < CHARGE_LAUNCH_SPEED) st32(racer + R_SPEED, want);
             charge_launch[seat]--;
+        }
+        if (seat < 8 && charge_lock[seat] > 0) charge_lock[seat]--;
+        if (seat < 8 && charge_penalty[seat] > 0) {
+            st32(racer + R_SPEED, 0);
+            if (--charge_penalty[seat] == 0 && penalty_state == 22) st8(racer + 0x8DAu, 0);  /* get up */
         }
     }
     if (shoes_local_racer(racer) && (int32_t)ld32(racer + R_AIR) <= 0) st32(racer + R_AIR, 1);
