@@ -325,3 +325,8 @@ launcher integration, SDL2 bundled in the app (it needs Homebrew's). Test from t
   plain, fast) and across whole runs; later race frames could not be checked byte-for-byte (a race frame reads
   copies its own drawing made, so even two plain redraws differ; whole runs capture one frame apart), they match
   by eye [likely]. Windows: compiles (syntax check), not run.
+- Heat, found (2026-12-17): the user's Mac copy had `pc_fps=144` (in-between pictures), TAA 4, full screen Retina,
+  bloom, sun rays: `sudo powermetrics` read GPU ~13.4 W, CPU ~10 W during a race [confirmed]. Decision (user): macOS
+  gets the phones' frame rate choices only (Auto / 30 / 60, setting `framerate`): settings.c
+  `settings_pc_fps_valid` accepts only 0 on macOS (an older pc_fps in settings.ini falls back to 0), menu.cpp
+  `SR_MAC` uses the phone/console Frame rate page (checked: page capture on the Mac shows the three choices).

@@ -1329,7 +1329,10 @@ void tab_display() {
 #endif
 }
 
-#if !defined(__SWITCH__) && !defined(SR_PHONE)
+#if defined(__APPLE__) && !defined(SR_IOS)
+#define SR_MAC 1  /* macOS: the phones' frame rate choices (Auto / 30 / 60), no in-between pictures */
+#endif
+#if !defined(__SWITCH__) && !defined(SR_PHONE) && !defined(SR_MAC)
 /* PC: frame rate presets. 30 = the game's 30 fps mode, 60 = the game's own pacing, the others draw in-between
  * pictures (render_gl.c; the game itself always runs 60 steps a second) */
 static void pc_frame_rate() {
@@ -1414,7 +1417,7 @@ void tab_performance() {
     if (check("FPS counter", &g_settings.show_fps, "Shows the frames drawn per second in the top left corner."))
         settings_apply();
     heading("Frame rate");
-#if !defined(__SWITCH__) && !defined(SR_PHONE)
+#if !defined(__SWITCH__) && !defined(SR_PHONE) && !defined(SR_MAC)
     pc_frame_rate();
 #else
     static const char* const tips[FR_MODES] = {
