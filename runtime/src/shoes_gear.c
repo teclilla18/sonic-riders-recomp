@@ -1174,10 +1174,18 @@ int rs_soap_selected(uint32_t racer, int seat) {
     return (*appearance_bits(row) >> (2*seat)) & 2u;
 }
 
+/* game frame + 1 of the last time a Shoes card could switch its look (0: never): the phones' touch X shows then */
+static unsigned long long g_switch_seen;
+int shoes_switch_on_screen(void) {
+    extern unsigned long long g_game_frames_done;
+    return g_switch_seen && g_game_frames_done + 1 - g_switch_seen <= 10;
+}
+
 static void appearance_input(int row, unsigned seat) {
     static uint16_t previous[4];
     static unsigned long long last[4];
     extern unsigned long long g_game_frames_done;
+    g_switch_seen = g_game_frames_done + 1;
     GcPad pad;
     si_camera_pad((int)seat, &pad);
     unsigned pressed = g_game_frames_done - last[seat] > 3 ? 0 : pad.buttons & ~previous[seat];
