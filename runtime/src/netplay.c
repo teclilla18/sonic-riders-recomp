@@ -291,7 +291,13 @@ static unsigned g_late[MAXP];
 static uint64_t g_host_tick;
 static uint32_t g_host_horizon;  /* host input clock, independent of local playback */
 static _Atomic int g_catch_up;
-int netplay_catch_up(void) { return g_catch_up && g_net && !g_net_ended; }
+int netplay_catch_up(void) {
+    /* SR_TEST_CATCHUP=1 (tests): a guest stays in catch-up, as a slower device behind a real connection does */
+    static int force = -1;
+    if (force < 0) force = getenv("SR_TEST_CATCHUP") != NULL;
+    if (force && g_net && !g_net_ended && !g_is_host) return 1;
+    return g_catch_up && g_net && !g_net_ended;
+}
 static uint32_t g_in_f[MAXP][RING];   /* which frame each slot holds (0: none) */
 static uint32_t g_have[MAXP];         /* other players' inputs held without a gap up to this frame (own: g_local_upto) */
 static int g_fwd_pending;             /* host: a guest's new inputs still have to be passed on to the others */

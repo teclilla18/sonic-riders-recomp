@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Online: the desync as a race loads, found** (version 42). A guest that waits for the host's inputs over a real connection was handed two or three video frames in one game frame. The game times its loading by them, so a slower guest left the loading screen about 24 frames before the host. Every machine now gets exactly one per game frame while online.
 - **Online: everyone leaves the loading screen together** (in-game Online, version 41). Each machine waits until all players have finished loading before the game moves on, so a faster and a slower device no longer drift apart as a race loads (the desync right after Player Entry).
 - **Online: held buttons no longer rapid-fire in the menus** when a player's input arrives late; a quiet player gets 8 seconds instead of 4 before being dropped; after a lost session the screen goes black with "Returning to main menu" and the reason; the connection message goes away after 15 seconds.
 - **Online: no more desync as a race loads** (in-game Online, version 39): the host now fixes its room rules before it sends them (with Time Attack uploads on, the host raced with Super Sonic flight on and its guests with it off), and a table the game's loader fills in a frame or two later on slower devices is no longer compared between machines.

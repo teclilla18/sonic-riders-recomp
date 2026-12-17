@@ -76,15 +76,23 @@ static uint32_t g_det_cur[8][2];
 static uint64_t g_det_other_since;  /* main asleep, another thread still running since then */
 volatile int g_det_spin;  /* set by code patches inside the frame end's retrace-count loop (patches.txt) */
 volatile int g_det_lspin;  /* the thread in the REL loader's disc-data poll loop, 0 = none (patches.txt) */
+static int g_det_handed;  /* a retrace was handed over in this frame end (see below) */
 static volatile int g_det_in_end;  /* the main thread is in the game's frame end (frame_pacing.c) */
 void vi_det_frame_end(uint32_t thread, int in) {
     mtx_lock(&g_det_lock);
     g_det_main = thread;
     g_det_in_end = in;
+    if (in) g_det_handed = 0;
     if (in) { g_det_waiting = 1; atomic_store(&g_det_last_wait, rt_ticks()); }  /* the frame end waits for retraces one way or another */
     else g_det_waiting = 0;
     mtx_unlock(&g_det_lock);
 }
+/* Online: one retrace per game frame. A guest's frame end can wait a long time for the host's inputs (netplay,
+ * inside the frame end, before the game's own retrace wait); retraces kept falling due meanwhile and two or three
+ * were handed over in one frame (user's PC host + OLED guest over the relay, 85 ms: the OLED's retrace count ran
+ * 4 for every 3 game frames, the PC's 1 for 1; traces of 2026-12-17). The game times its loading screens by that
+ * count, so the guest left the stage load about 24 frames before the host: every "desync as the race loads".
+ * A second one in the same frame end is handed over only to the game's own loop that polls for it (g_det_spin). */
 static unsigned g_det_n[6];  /* [det] log: delivered, fallback, main running, disc, audio, polls */
 /* SR_DETCLOCK: a point where something from outside (a device completing, a retrace) can be handed to
  * the game without its timing showing: no interrupt handler is running, and either no game thread runs
@@ -108,6 +116,12 @@ static int det_quiet(void) {
 int di_det_busy(void); void di_det_poll(void);
 static void det_raise(void) {  /* under g_det_lock: hand one due retrace to the main thread, asleep in its wait */
     if (!g_det_due || !g_det_waiting) return;
+    {
+        int netplay_in_session(void);
+        static int many = -1;  /* SR_TEST_MULTIRETRACE=1 (tests): the old behaviour, to reproduce the desync */
+        { char* getenv(const char*); if (many < 0) many = getenv("SR_TEST_MULTIRETRACE") != NULL; }
+        if (!many && g_det_handed && !g_det_spin && netplay_in_session()) { g_det_n[2]++; return; }
+    }
     g_det_n[5]++;
     /* OSThread.state (u16 at +0x2C8) 4 = waiting: the main thread has gone to sleep in its retrace wait
      * and is passing through the scheduler with interrupts off (the OS may still name it current) */
@@ -160,6 +174,7 @@ static void det_raise(void) {  /* under g_det_lock: hand one due retrace to the 
     int ai_det_try_raise(void);
     if (ai_det_try_raise()) { g_det_n[4]++; return; }  /* this frame's audio interrupts first, one at a time */
     g_det_due--;
+    g_det_handed = 1;
     g_det_n[0]++;
     g_det_other_since = 0;
     {   /* diagnostics: which thread runs when a retrace is handed over (0 = all asleep) */
