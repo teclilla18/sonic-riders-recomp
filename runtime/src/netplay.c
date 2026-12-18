@@ -2526,22 +2526,46 @@ static void native_card_prompt(GcPad* pad) {
     (void)pad;
     if (ticks == 1) rt_log("[net] frame %u: the save prompt of the session's empty memory card; still shown", g_frame);
 }
-/* The end-of-race menu (Restart / Replay / Back to Menu; GAME_MENU_FLAG is 1 while it is open, and the pause menu
- * does not exist online) listens to player 1, and with that seat vacated to some other controller. When player 1 has
- * left, the lowest seat still here answers it: that player's up / down / A go to every controller. g_left_seen comes
- * from the input stream, so every machine picks the same seat on the same frame.
- * Not done (tried 2026-12-18, see docs/notes/eight-players.md): choosing Back to Menu automatically. The menu opens a
- * varying time after the flag and its cursor could not be read, so timed presses chose Restart or Replay 2 times in 5. */
+/* The end of a race in a session. The results list is the race task (81838714) in state 9; the menu after it
+ * (Restart / Replay / Back to Menu) is task 8192CF9C, open in state 4, cursor at task + 0x37 (0 / 1 / 2; found
+ * 2026-12-18 by logging the tasks that appear after the results while the cursor moved).
+ * - Only Back to Menu exists online (user, 2026-12-18: Replay was broken, Restart makes no sense in a room): the
+ *   game chooses it by itself as soon as the menu is open.
+ * - Both screens listen to player 1. When that player has left, the lowest seat still here answers them (A goes to
+ *   every controller). g_left_seen comes from the input stream, so every machine picks the same seat.
+ * All of it is game state written the same frame on every machine. */
 static void native_end_menu(GcPad* pads) {
     uint32_t mode = GAME_MODE();
-    if (!g_net || !g_native_session || !(g_left_seen & 1u) || menu_screen(NULL) >= 0 || ld32(GAME_MENU_FLAG) != 1 ||
-        (ld32(GAME_RACE_PHASE) != 0xEu && ld32(GAME_RACE_PHASE) != GAME_RACE_FINISHED) ||
+    if (!g_net || !g_native_session || menu_screen(NULL) >= 0 ||
         (mode != GAME_TOP_MODE_RACE && mode != GAME_TOP_MODE_MULTIPLAYER)) return;
-    int lead = -1;
-    for (int p = 1; p < g_players && lead < 0; p++) if (!(g_left_seen & (1u << p))) lead = p;
-    if (lead < 0) return;
-    uint16_t b = pads[lead].buttons & 0x010Cu;
-    for (int p = 0; p < MAXP; p++) { pads[p] = k_neutral; pads[p].buttons = b; }
+    uint32_t race = find_game_task(0x81838714u), menu = find_game_task(0x8192CF9Cu);
+    int results = race && ld8(race + 0x14) == 9;
+    static unsigned open_ticks;
+    if (!menu || ld8(menu + 0x14) != 4) open_ticks = 0;
+    if (!results && !menu) return;
+    int lead = 0;
+    if (g_left_seen & 1u) {
+        lead = -1;
+        for (int p = 1; p < g_players && lead < 0; p++) if (!(g_left_seen & (1u << p))) lead = p;
+        if (lead < 0) return;
+    }
+    uint16_t a = pads[lead].buttons & 0x0100u;
+    if (menu) {
+        /* The menu opens on Restart. From the frame it is open (state 4): down, down, A, on every controller (with
+         * player 1 gone it takes its cursor from another one). Nothing a player presses reaches it. Presses timed
+         * from anything else (blind, or from GAME_MENU_FLAG, which is the save step after the choice) chose Restart
+         * or Replay about 2 times in 5; task + 0x37 is not the cursor (it counts by itself). */
+        uint16_t b = 0;
+        if (ld8(menu + 0x14) == 4) {
+            unsigned k = open_ticks++ % 120;
+            b = ((k >= 12 && k < 15) || (k >= 36 && k < 39)) ? 0x0004u : (k >= 62 && k < 65) ? 0x0100u : 0;
+            if (open_ticks == 1) rt_log("[net] frame %u: the end-of-race menu is open; choosing Back to Menu for the room", g_frame);
+        }
+        for (int p = 0; p < MAXP; p++) { pads[p] = k_neutral; pads[p].buttons = b; }
+        (void)a;
+    } else if (lead) {
+        for (int p = 0; p < MAXP; p++) if (g_left_seen & (1u << p)) { pads[p] = k_neutral; pads[p].buttons = a; }
+    }
 }
 /* the session's frame number: the same on every machine (presentation clocks are not) */
 uint32_t netplay_game_frame(void) { return g_frame; }
@@ -2727,6 +2751,16 @@ void netplay_latch(GcPad* pads) {
         pads[p].buttons &= (uint16_t)~PAD_SEAT_CPU;
         uint32_t racer = g_net ? racer_for_port(p) : 0;
         if (racer && !ld8(racer + 0xBCu) && menu_screen(NULL) < 0) st8(racer + 0xBCu, 1);
+    }
+    {   /* SR_AUTO_LASTLAP=1 (self-driving tests only, every machine of the room): 5 s after each race's start all
+         * racers are on their last lap, so a test race ends in about a minute (user's idea, 2026-12-18) */
+        static int on = -1; static unsigned since;
+        if (on < 0) on = getenv("SR_AUTO_LASTLAP") != NULL;
+        if (on && g_net) {
+            since = (menu_screen(NULL) < 0 && ld32(GAME_RACE_PHASE) == 0xEu) ? since + 1 : 0;
+            if (since == 300)
+                for (uint32_t r = 0; r < 8; r++) { st8(GAME_PLAYERS + r * GAME_PLAYER_SIZE + 0x102Au, 2); st8(GAME_PLAYERS + r * GAME_PLAYER_SIZE + 0x102Bu, 2); }
+        }
     }
     unsigned left = 0;
     for (int p = 0; p < MAXP; p++)

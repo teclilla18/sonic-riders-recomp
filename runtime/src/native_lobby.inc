@@ -493,10 +493,9 @@ static void auto_online_pad(GcPad* p) {  /* the local controller, each time it i
             if (cpu < 0) cpu = getenv("SR_AUTO_CPU") != NULL;
             if (cpu && sc < 0) {
                 p->buttons |= 0x0080;
-                {   /* the end-of-race menu: down twice to Back to Menu (one down is Replay, which wants a memory card), A (a CPU-driven racer ignores the presses before it) */
+                {   /* the end of the race (a CPU-driven racer ignores the presses before it) */
                     unsigned k = auto_t % 150;
-                    if (((k >= 16 && k < 19) || (k >= 40 && k < 43)) && ld32(GAME_MENU_FLAG) == 1) p->buttons |= 0x0004;  /* blind: wrong about 2 times in 5, then the race runs again */
-                    if (k >= 70 && k < 73) p->buttons |= 0x0100;
+                    if (k >= 110 && k < 113) p->buttons |= 0x0100;  /* A: past the results, then Back to Menu (the only entry online) */
                 }
             }
         }
