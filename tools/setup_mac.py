@@ -272,6 +272,9 @@ def add_extras_to_ipa(ipa):
     shoes = os.path.join(ROOT, "running-shoes")
     for d, _, names in os.walk(shoes):
         files += [os.path.relpath(os.path.join(d, n), ROOT).replace(os.sep, "/") for n in names if not n.startswith(".")]
+    # the day sky panorama, when present (render_vk.c sky_draw; the night skies are not used on phones yet)
+    if os.path.isfile(os.path.join(ROOT, "Graphics", "Skies", "sunflowers_puresky_4k.hdr")):
+        files.append("Graphics/Skies/sunflowers_puresky_4k.hdr")
     if not files or not os.path.isfile(ipa):
         return 0
     added = 0

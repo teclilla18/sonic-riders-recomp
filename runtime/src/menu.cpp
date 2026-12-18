@@ -933,6 +933,20 @@ void tab_display() {
         g_settings.fov = 100;
         settings_apply();
     }
+#ifdef SR_PHONE
+    heading("Sky");
+    {   /* render_vk.c sky_draw: the local daytime panorama, as the PC's custom sky (2026-12-18) */
+        int on = g_settings.pc_sky > 0 && g_settings.pc_day_clouds;
+        if (check("Custom sky", &on, "A real daytime cloud sky on Metal City, Splash Canyon and SEGA Carnival, from the sky file "
+                                     "that comes with the app. Costs a little more graphics work in those races.")) {
+            g_settings.pc_sky = on ? 100 : 0;
+            if (on) g_settings.pc_day_clouds = 1;
+            settings_apply();
+        }
+        if (on && check("Moving clouds", &g_settings.pc_cloud_drift, "The clouds drift slowly during the race."))
+            settings_apply();
+    }
+#endif
 #ifdef PIC_RES_RADIO
     heading("Resolution");
 #ifdef __SWITCH2__
