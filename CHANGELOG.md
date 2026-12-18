@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Picture: High and Ultra keep the game's colours.** They looked grey and washed out on bright tracks, and nearly black in tunnels: the presets now keep each stage's own sun, shadows are cool-toned and fade where the sun does not reach, and haze is lighter.
+- **Picture: no more flickering light.** Automatic quality was switching light effects off and on; it is now Dynamic resolution and only changes the drawing size.
+- **Cloud sky on Splash Canyon and SEGA Carnival**, as on Metal City.
+- **Picture page trimmed**: the single sliders behind the Quality levels and classic MSAA are gone; Depth of field, Lens effects and Rain are under Extras.
+- **Sonic's Shoes: walking backwards** uses the skate gear's own animation.
+- **Online: Race Settings is a page behind the first row** again (the panel on the right is gone), and the scroll arrows are bright.
 - **Sonic's Shoes: levelling up during a boost** no longer drops Sonic into the skate stance for the rest of that boost.
 - **Online: Race Settings is the first row** of the Online list, and small arrows show when the list has more rows above or below.
 - **Start charge aura: much smaller and faster**, close around the spinball.
@@ -12,7 +18,6 @@
 - **Start charge: a new aura.** A slow, rising flame of energy around the spinball that follows the charge meter: small and faint at first, strong and steady in the green, restless when overcharged; it streams away behind a successful launch and goes out after a failed one. Each character's colour (Sonic blue, Shadow red). The technique is adapted from the CC0 shader "Aura 3D" by DavidOC (godotshaders.com/shader/aura-3d).
 - **Online: rooms have no size to choose.** A room takes players as they come, up to eight, and races with whoever is in it. The room screen lists the players who are there.
 - **Online: your device's own keyboard** for the player name, room codes and addresses: the Switch keyboard, the phone keyboard, or typing on a PC keyboard (Enter is Done). Picking letters from the list still works.
-- **Online: Race Settings is a panel on the right of the Online screen**, always in view, with Player Name first. A on Race Settings moves into the panel, B moves back.
 - **Online track vote: the menu's own sounds** when you move, vote, and while the draw hops and lands. The Track Select screen underneath stays quiet during the vote.
 - **Online: the desync as a race loads, fixed** (version 44). The game asks empty controller ports again and again, either at once or through a short timer, and which of the two a device used depended on how it had been started. A device with "Upload my Time Attack runs" on used the timer, and its loading then took about 20 frames longer than everyone else's: every race with such a player desynced on the loading screen. In an online room every device now asks at once. Found with a PC whose uploads were on and a Switch as guest; tested with that pair on the real server.
 - **Online: sound is mixed at a fixed point of the frame in a room** on every device. A room started from inside the game kept mixing on its own thread, so sound interrupts arrived at slightly different moments on each device.

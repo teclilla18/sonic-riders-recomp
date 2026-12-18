@@ -300,9 +300,12 @@ static void pc_prepare(void) {
     g_quality = g_in_race ? g_budget.level : 0;
     if (g_in_race && forced >= 0 && forced <= limit) g_quality = forced;
     g_picture.level = g_quality;
-    g_rt_contact = g_quality >= 1 ? 0 : g_settings.rt_ao;
-    g_bounce = g_quality >= 1 ? 0 : g_settings.gi;
-    g_rt_shadow = g_quality >= 2 ? 0 : g_settings.rt_shadows;
+    /* Automatic quality used to switch light bounce, ray shading, occlusion and sun rays off and on as the card's load
+     * crossed a line: the light flickered (user, 2026-12-18: 'flickering like crazy at random times'). The level now
+     * only draws the picture smaller under an upscaler (efb_config), as dynamic resolution does in other games. */
+    g_rt_contact = g_settings.rt_ao;
+    g_bounce = g_settings.gi;
+    g_rt_shadow = g_settings.rt_shadows;
     if (g_photo_draw) g_rt_shadow = g_rt_contact = 0;
 }
 
@@ -502,7 +505,7 @@ static void efb_config(void) {
     if (!g_photo_draw && g_in_race && g_settings.taa >= 2 && sc > 1) {
         /* Two thirds of the size for the upscalers; at 2x that rounded down to 1x (half the lines: fine screen
          * patterns turned to stripes). DLSS / FSR at 2x now keep the full size (native anti-aliasing). */
-        sc = g_quality == 3 ? 1 : (sc == 2 && g_settings.taa >= 3) ? 2 : sc * 2 / 3;
+        sc = g_quality >= 1 ? 1 : (sc == 2 && g_settings.taa >= 3) ? 2 : sc * 2 / 3;
         ms = 1;
     }
     if (g_photo_draw) ms = 1;
@@ -1250,7 +1253,12 @@ static const char k_post_comp[] =
     "  vec3 b = clamp(u_bloom * ((texture(u_b0, v_uv).rgb + texture(u_b1, v_uv).rgb) * 0.8 +\n"
     "                            (texture(u_b2, v_uv).rgb + texture(u_b3, v_uv).rgb) * 0.65), 0.0, 1.0);\n"
     "  vec3 c = u_aos > 1.5 ? vec3(texture(u_ao, v_uv).r) : s.rgb * mix(1.0, pow(texture(u_ao, v_uv).r, 2.2), u_aos);\n"
-    "  if (u_shs > 1.5) c = vec3(texture(u_sh, v_uv).r); else if (u_shs > 0.0) c *= mix(1.0, texture(u_sh, v_uv).r, u_shs);\n"
+    "  if (u_shs > 1.5) c = vec3(texture(u_sh, v_uv).r); else if (u_shs > 0.0) {\n"
+    /* shade is cool, not grey (sky light fills it), and is held back where the picture is already dark: full-strength
+     * grey shadows drained a colourful track and turned tunnels and night tracks black (audit, 2026-12-18) */
+    "    float sk = (1.0 - texture(u_sh, v_uv).r) * u_shs * smoothstep(0.03, 0.30, dot(c, vec3(0.299, 0.587, 0.114)));\n"
+    "    c *= vec3(1.0) - sk * vec3(0.86, 0.78, 0.60);\n"
+    "  }\n"
     /* ray-traced light bounce: the light arriving from nearby surfaces, tinted by this surface's colour (and a little
      * of it on its own, so dark walls still pick up neon) */
     "  if (u_gis > 0.0) {\n"
@@ -1755,6 +1763,10 @@ static GLuint g_pp_prog[PP_N], g_pp_vao, g_scene_tex, g_scene_fbo, g_bl_tex[8], 
 static GLuint g_ray_tex[2], g_ray_fbo[2], g_stk_tex[2], g_stk_fbo[2];
 static int g_post_has_sun;
 static float g_post_amb;
+/* how much of the sun reaches the scene now, 0..1, eased: the stage's ambient light is 0.28-0.56 in daylight and
+ * 0.17-0.20 in tunnels and on night tracks (measured, below). Sun shadows and ray shading follow it: at full
+ * strength indoors and at night they only made a dark place black (audit, 2026-12-18). */
+static float g_sunlit = 1.0f;
 static float g_post_sun[4];
 static int g_scene_w, g_scene_h, g_bl_w[4], g_bl_h[4], g_ao_w, g_ao_h;
 
@@ -1770,9 +1782,12 @@ static int vk_picture(const GxUniforms* u, int w, int h, int ow, int oh, GLuint 
 #endif
 static void taa_setup(void);
 static void taa_post(int w, int h, const GxUniforms* u);
+/* the tracks under an open daytime sky that take the cloud sky: Metal City, and Splash Canyon and SEGA Carnival
+ * (user, 2026-12-18) */
+static int day_sky_stage(int stage) { return stage == 1 || stage == 2 || stage == 8; }
 static int local_sky_enabled(int stage) {
 #ifdef _WIN32
-    return g_settings.pc_sky && ((stage==1 && g_settings.pc_day_clouds) ||
+    return g_settings.pc_sky && ((day_sky_stage(stage) && g_settings.pc_day_clouds) ||
                                  (stage==9 && g_settings.pc_night_stars));
 #else
     (void)stage;
@@ -2076,7 +2091,7 @@ static void sky_load(int slot) {
 static int sky_available(int stage) {
 #ifdef _WIN32
     if (!local_sky_enabled(stage)) return 0;
-    int slot = stage == 1 ? 1 : g_settings.pc_galaxy ? 2 : 0;
+    int slot = day_sky_stage(stage) ? 1 : g_settings.pc_galaxy ? 2 : 0;
     sky_load(slot);
     if (slot == 2 && !g_panorama[slot]) sky_load(slot = 0);
     return g_panorama[slot] != 0;
@@ -2092,7 +2107,7 @@ static void sky_bind(GLuint program, const GxUniforms* u) {
 #ifdef _WIN32
     if (local_sky_enabled(g_picture.track) && g_in_race && u && g_post_frame->sky_view) {
         p_glActiveTexture(GL_TEXTURE15);
-        int day = g_picture.track==1;
+        int day = day_sky_stage(g_picture.track);
         int slot = day ? 1 : g_settings.pc_galaxy ? 2 : 0;
         sky_load(slot);
         if (slot==2 && !g_panorama[slot]) sky_load(slot=0);
@@ -2190,6 +2205,11 @@ static void post_process(const GxUniforms* u3d) {
     static unsigned amb_n;
     if (!g_in_race) amb_max = night = 0.0f, race_pics = 0, amb_sum = 0.0, amb_n = 0;
     else race_pics++;
+    if (g_in_race && g_post_amb > 0.0f && g_post_amb < 0.9f) {
+        float lit = (g_post_amb - 0.20f) / 0.09f;
+        lit = lit < 0 ? 0 : lit > 1 ? 1 : lit;
+        g_sunlit += (lit - g_sunlit) * 0.06f;
+    } else if (!g_in_race) g_sunlit = 1.0f;
     if (g_in_race && g_post_amb > amb_max) amb_max = g_post_amb;
     if (g_in_race && race_pics >= 480u && race_pics < 1500u && g_post_amb > 0.0f && g_post_amb < 0.9f)
         amb_sum += g_post_amb, amb_n++;
@@ -2237,7 +2257,6 @@ static void post_process(const GxUniforms* u3d) {
         }
     }
     float aos = (float)g_settings.ao / 100.0f;
-    if (g_quality >= 2) aos = 0;
     if (aos > 0.0f && u3d) {
         ao_pass(u3d, w, h);
         if (getenv("SR_AO_VIEW")) aos = 2.0f;  /* testing: the shading alone, in grey */
@@ -2375,8 +2394,9 @@ static void post_process(const GxUniforms* u3d) {
         pp_pass_prog(pr, g_scene_tex, g_exp_fbo[g_exp_cur], 1, 1);
         aexp = (float)g_settings.auto_exposure / 100.0f;
     }
-    float rays = g_settings.sun_rays > 0 && g_in_race && g_quality < 2 ? rays_pass(u3d, w, h) : 0.0f;
-    float shs = g_settings.sun_shadows > 0 && g_in_race && (!g_quality || !g_settings.rt_shadows) ? shadow_pass(u3d, w, h) : 0.0f;
+    float rays = g_settings.sun_rays > 0 && g_in_race ? rays_pass(u3d, w, h) : 0.0f;
+    float shs = g_settings.sun_shadows > 0 && g_in_race ? shadow_pass(u3d, w, h) : 0.0f;
+    if (shs < 1.5f) shs *= g_sunlit;
     p_glUseProgram(g_pp_prog[PP_COMP]);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_ray"), rays);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_scatter"),
@@ -3023,10 +3043,10 @@ static int vk_picture(const GxUniforms* u, int w, int h, int ow, int oh, GLuint 
     memcpy(p.sun, g_post_sun, sizeof p.sun);
     /* Older graphics modules ignore the fourth lane. Old hosts only send
      * nonnegative sun brightness. Use a negative value for air sampling. */
-    if (g_post_has_sun && g_rt_shadow && g_settings.pc_volume && g_quality == 0)
+    if (g_post_has_sun && g_rt_shadow && g_settings.pc_volume)
         p.sun[3] = -0.01f*g_settings.pc_volume*g_post_sun[3];
-    p.shadows = g_rt_shadow * 0.01f;
-    p.ao = g_rt_contact * 0.01f;
+    p.shadows = g_rt_shadow * 0.01f * g_sunlit;
+    p.ao = g_rt_contact * 0.01f * (0.35f + 0.65f * g_sunlit);
     if (!g_post_has_sun) {
         p.sun[0] = 0.45f;
         p.sun[1] = 0.8f;

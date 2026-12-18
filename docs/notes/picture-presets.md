@@ -33,6 +33,26 @@ Consoles and phones: a Graphics quality row (Original / Low / Medium / High) on 
 upgrades they have (sharpening, colours, glow, modern light on the racers). The PC post stack (shadows, occlusion,
 volumetrics, reflections, upscalers) lives in `render_gl.c` only; porting it to Vulkan and deko3d is separate work.
 
+## Second round, same night (user: Ultra grey and washed out on Splash Canyon, light flickering)
+
+Captures on Splash Canyon (stage 2), SEGA Carnival (8), a dark track (9) and Metal City, Original against High / Ultra:
+- High and Ultra looked duller than the original game: the forced low sun put whole streets in shade, the shade was
+  grey, ray-traced occlusion at 85 greyed building fronts, haze 30 lifted the blacks. Tunnels and the dark track
+  were nearly black at Ultra.
+- Now: presets keep the stage's own sun (`sun_pos` 0); shade is cool-toned (`c *= 1 - k * (0.86, 0.78, 0.60)`) and
+  held back on dark pixels; ray-traced occlusion 35 / 55, ray-traced shadows 50 / 80; haze 10-20, scatter 35-50;
+  saturation 112. `g_sunlit` (from the stage ambient, 0 in tunnels and at night, 1 in daylight, eased) scales sun
+  shadows and ray shading. After: the four tracks keep their colour and brightness at High and Ultra.
+- Flicker: automatic quality switched bounce light, ray shading, occlusion and sun rays off and on as GPU time
+  crossed its line. It now only draws smaller under an upscaler ("Dynamic resolution"); effects are never switched.
+- Cloud sky on Splash Canyon and SEGA Carnival as on Metal City (`day_sky_stage`).
+- Menu: the sliders behind the Quality levels and MSAA are no longer listed (`kAllSliders` in menu.cpp brings them
+  back); left: Display, Upscaling and sharpness, Extras (depth of field, lens, rain), Colours, Dynamic resolution.
+- GPU ms after (1920x1080, RTX 3060): Metal City Original 7.0, High 8.4, Ultra 9.6; SEGA Carnival High 8.2,
+  Ultra 8.8; Splash Canyon Ultra 8.6; dark track Ultra 9.2.
+- Test tracks: `build/audit/groups.sh <day|splash|carnival|night> name=preset:groups`; poke 81A16CAB = stage number.
+  NOT checked: Night Chase by name (stage 9 showed an indoor start), reflections and neon by eye, motion.
+
 ---
 
 (Older notes, presets of 2026-12-14: superseded by the above.)

@@ -540,7 +540,7 @@ static void tab_picture_pc() {
                          "upgrades: sharp textures, better skies, a touch of modern light and glow. Faster than Original."},
         {PC_BALANCED, "Full size with FSR 3.1 or DLSS. Modern lighting on the world and the racers, bloom, sun rays and "
                       "light in the air, soft contact shade, wet streets and neon at night. Light on any recent card."},
-        {PC_HIGH, "Medium plus real shadows from a lower sun, fuller ambient occlusion and light bouncing off walls. "
+        {PC_HIGH, "Medium plus sun shadows, fuller ambient occlusion and light bouncing off walls. "
                   "The recommended setting for graphics cards from the last few years."},
         {PC_ULTRA, "Everything at its highest: ray-traced sun shadows and occlusion (Windows), sunbeams cut by the "
                    "buildings, the strongest light, glow and reflections. For fast graphics cards."},
@@ -615,10 +615,11 @@ static void tab_picture_pc() {
         help(settings_pc_group_tip(g));
         if (ImGui::IsItemDeactivatedAfterEdit()) settings_apply();
     }
-    note("Left and right change a level. Every level's own sliders are under Advanced below.");
+    note("Left and right change a level.");
 
     /* ---- 3. sections ---- */
-    heading("Advanced");
+    heading("More settings");
+    static const bool kAllSliders = false;  /* see below: the single sliders behind the Quality levels */
     static const char* const taa_names[] = {"Off", "TAA", "Temporal upscale", "DLSS", "FSR 3.1"};
     char sum[64];
 
@@ -652,7 +653,7 @@ static void tab_picture_pc() {
     }
 
     snprintf(sum, sizeof sum, "%s", s.taa ? taa_names[s.taa < 5 ? s.taa : 0] : s.msaa > 1 ? "MSAA" : "Off");
-    if (section_row(1, "Smoothing and sharpness", sum, "Smooth edges, sharpen the picture, keep far textures steady.")) {
+    if (section_row(1, "Upscaling and sharpness", sum, "Smooth moving edges with TAA, FSR or DLSS, and sharpen the picture.")) {
         sub("SMOOTH EDGES WHILE MOVING");
         static const char* const taa_tips[] = {
             "No smoothing over time. Use MSAA below for clean edges instead.",
@@ -670,6 +671,7 @@ static void tab_picture_pc() {
             snprintf(l, sizeof l, "%s##taa", taa_names[i]);
             if (radio(l, s.taa == i, taa_tips[i])) { s.taa = i; settings_apply(); }
         }
+        if (kAllSliders) {  /* MSAA: nearly invisible at 2x and above, and off under every upscaler */
         sub("CLASSIC EDGE SMOOTHING (MSAA)");
         if (s.taa >= 2 && s.pc_scale > 1) note("Off while an upscaler (Temporal upscale, DLSS or FSR) is on.");
         static const int samples[4] = {1, 2, 4, 8};
@@ -677,21 +679,18 @@ static void tab_picture_pc() {
         for (int i = 0; i < 4; i++)
             if (radio(ms[i], s.msaa == samples[i], i ? "Smooths jagged edges of 3D models. Cost: low (8x: medium)." : "No MSAA."))
                 { s.msaa = samples[i]; settings_apply(); }
-        sub("SHARPNESS AND TEXTURES");
+        }
+        sub("SHARPNESS");
         pslider("##sharp", &s.sharpness, 0, 100, s.sharpness ? "Sharpen %d%%" : "Sharpen: off",
                 "AMD FSR 1 sharpening of the final picture. 30% suits DLSS and FSR. Cost: low.");
-        static const int an[3] = {0, 8, 16};
-        static const char* const anames[3] = {"Distant textures: original##an", "Distant textures: sharp (8x)##an", "Distant textures: sharpest (16x)##an"};
-        for (int i = 0; i < 3; i++)
-            if (radio(anames[i], s.aniso == an[i], i ? "Far road and walls stay sharp instead of blurry or shimmering. Cost: very low."
-                                                     : "Textures filtered as on the GameCube."))
-                { s.aniso = an[i]; settings_apply(); }
     }
 
     int lit = !!s.remaster + !!s.auto_exposure + !!s.bloom + !!s.sun_rays + !!s.pc_scatter + !!s.sun_shadows +
               !!s.rt_shadows + !!s.pc_volume + !!s.ao + !!s.rt_ao + !!s.gi;
     snprintf(sum, sizeof sum, "%d of 11 on", lit);
-    if (section_row(2, "Lighting and shadows", sum, "Modern light, glow, sun rays, shadows and light bouncing off walls.")) {
+    /* 2026-12-18 (user: remove settings that are redundant or do nothing visible): the single sliders behind the
+     * Quality levels are no longer listed one by one; the levels set them. kAllSliders brings the old lists back. */
+    if (kAllSliders && section_row(2, "Lighting and shadows", sum, "Modern light, glow, sun rays, shadows and light bouncing off walls.")) {
         sub("LIGHT");
         pslider("##remaster", &s.remaster, 0, 100, s.remaster ? "Remaster light %d%%" : "Remaster light: off",
                 "Film-style light like modern remasters: bright parts glow, colours richer and slightly warmer. Cost: low.");
@@ -746,7 +745,7 @@ static void tab_picture_pc() {
 
 #ifdef _WIN32
     snprintf(sum, sizeof sum, "%s", s.pc_sky && (s.pc_day_clouds || s.pc_night_stars) ? "Custom skies" : "Original skies");
-    if (section_row(3, "Sky and weather", sum, "Custom skies, night city effects, wet streets and rain.")) {
+    if (kAllSliders && section_row(3, "Sky and weather", sum, "Custom skies, night city effects, wet streets and rain.")) {
         sub("SKIES");
         if (check("Metal City clouds", &s.pc_day_clouds, "A real daytime cloud sky on Metal City. Cost: none.")) {
             if (s.pc_day_clouds && !s.pc_sky) s.pc_sky = 100;
@@ -786,7 +785,7 @@ static void tab_picture_pc() {
 #endif
 
     snprintf(sum, sizeof sum, "%d of 5 on", !!s.speed_blur + !!s.far_blur + !!s.lens + !!s.haze + !!s.pc_clarity);
-    if (section_row(4, "Camera effects", sum, "Speed blur, distance haze, lens touches.")) {
+    if (kAllSliders && section_row(4, "Camera effects", sum, "Speed blur, distance haze, lens touches.")) {
         pslider("##speedblur", &s.speed_blur, 0, 100, s.speed_blur ? "Speed blur %d%%" : "Speed blur: off",
                 "The edges of the picture streak past from 120 km/h and more while boosting. Your racer and the road "
                 "ahead stay sharp. Cost: low.");
@@ -801,7 +800,7 @@ static void tab_picture_pc() {
     }
 
     snprintf(sum, sizeof sum, "%s", s.char_light == 2 ? "Modern" : s.char_light ? "Smooth" : "Original");
-    if (section_row(5, "Characters", sum, "How racers and boards are lit.")) {
+    if (kAllSliders && section_row(5, "Characters", sum, "How racers and boards are lit.")) {
         static const char* const cl[3] = {"Original##cl", "Smooth##cl", "Modern: shine and rim light##cl"};
         static const char* const cltip[3] = {
             "Lighting as on the GameCube.",
@@ -813,6 +812,16 @@ static void tab_picture_pc() {
                 &s.char_light, 2);
         pslider("##roadfx", &s.pc_effects, 0, 100, s.pc_effects ? "Speed trails and ripples %d%%" : "Speed trails and ripples: off",
                 "Light trails at the sides as you gain speed; ripples on wet streets in the rain. Cost: low.");
+    }
+
+    snprintf(sum, sizeof sum, "%d of 3 on", !!s.far_blur + !!s.lens + !!s.rain);
+    if (section_row(2, "Extras", sum, "A matter of taste: off in every preset.")) {
+        pslider("##farblur", &s.far_blur, 0, 100, s.far_blur ? "Depth of field %d%%" : "Depth of field: off",
+                "The far distance goes softly out of focus, like a camera. Cost: low.");
+        pslider("##lens", &s.lens, 0, 100, s.lens ? "Lens effects %d%%" : "Lens effects: off",
+                "Slightly darker corners, faint colour fringes at the edges, light film grain. Cost: low.");
+        pslider("##rain", &s.rain, 0, 100, s.rain ? "Rain at night %d%%" : "Rain at night: off",
+                "Rain falling in front of the camera on night tracks, lit by the lights behind it. Cost: low.");
     }
 
 #ifdef PIC_GRADE
@@ -840,19 +849,18 @@ static void tab_picture_pc() {
     }
 #endif
 
-    snprintf(sum, sizeof sum, "%s", s.pc_adapt == 0 ? "Fixed" : s.pc_adapt == 1 ? "Adaptive" : "Adaptive + size");
-    if (section_row(7, "Automatic quality", sum, "Keep 60 FPS by lowering the heaviest effects when the graphics card is busy.")) {
-        static const char* const ad[3] = {"Fixed quality##ad", "Lower effects when busy##ad", "Lower effects and size when busy##ad"};
-        static const char* const adtip[3] = {
-            "Always use your settings, even if frames drop.",
-            "When the graphics card is overloaded for a while, light bounce, contact shading and rays pause; they come "
-            "back when there is room.",
-            "Also draw DLSS / FSR / Temporal upscale smaller when busy. The HUD stays sharp."};
-        for (int i = 0; i < 3; i++) if (radio(ad[i], s.pc_adapt == i, adtip[i])) { s.pc_adapt = i; settings_apply(); }
+    snprintf(sum, sizeof sum, "%s", s.pc_adapt == 0 ? "Off" : "On");
+    if (section_row(7, "Dynamic resolution", sum, "Keep 60 FPS by drawing the picture smaller when the graphics card is busy.")) {
+        static const char* const ad[2] = {"Off##ad", "On##ad"};
+        static const char* const adtip[2] = {
+            "Always draw at your size, even if frames drop.",
+            "With FSR, DLSS or Temporal upscale on: when the graphics card is overloaded for a while the game is drawn "
+            "smaller and rebuilt to full size, and goes back when there is room. Effects are never switched off. The HUD stays sharp."};
+        for (int i = 0; i < 2; i++) if (radio(ad[i], (s.pc_adapt != 0) == i, adtip[i])) { s.pc_adapt = i; settings_apply(); }
         ImGui::TextWrapped("%s", pc->gpu);
         ImGui::Text("%dx drawn   %dx shown   ~%d MiB", pc->scale, pc->output, pc->targets_mb);
         if (pc->samples) {
-            static const char* const cur[] = {"Everything on", "Light bounce and ray shading paused", "Reduced shading", "Drawn smaller"};
+            static const char* const cur[] = {"Full size", "Drawn smaller to keep up", "Drawn smaller to keep up", "Drawn smaller to keep up"};
             ImGui::Text("Now: %s", cur[pc->level & 3]);
         }
     }

@@ -1519,6 +1519,9 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
                             (shoes && !sk->menu && ((rstate >= 8 && rstate <= 13) || (rstate >= 14 && rstate != 25)));
     /* hold A on the ground: the skate gear's grind stance, asked for in place of the jump crouch (super_flight.c) */
     if (shoes && !sk->menu && rstate == 5 && (anim == 27 || anim == 28)) native_skate_pose = 1;
+    /* walking backwards (stick pulled back at a standstill, as on skates out of air): the skate gear's own animation 23
+     * (user, 2026-12-18; log: state 5, animation 1 -> 23 while the stick is back, 23 -> 1 on release) */
+    if (shoes && !sk->menu && rstate == 5 && anim == 23) native_skate_pose = 1;
     if (!st->scene_known) {  /* the race scene opens on animation 86 (the intro scene does not) [likely] */
         st->race_scene = anim == 86;
         st->scene_known = 1;

@@ -134,14 +134,14 @@ static void pc_group_values(Settings* s, int g, int l) {
     switch (g) {
     case PG_TEXTURES: s->aniso = LV(0, 8, 16); break;
     case PG_SHADOWS:
-        s->sun_pos = l > 0;  /* a lower sun, so there are shadows to see */
+        s->sun_pos = 0;  /* the stage's own sun: the low sun put whole streets in shade and glared when ahead (user, 2026-12-18) */
         /* High and Ultra add ray-traced shadows to the screen-traced ones: alone they read weaker than Medium (audit) */
         s->sun_shadows = rays ? LV(0, 55, 80, 80, 90) : LV(0, 55, 80, 90, 100);
-        s->rt_shadows = rays ? LV(0, 0, 0, 60, 100) : 0;
+        s->rt_shadows = rays ? LV(0, 0, 0, 50, 80) : 0;
         break;
     case PG_AO:
         s->ao = rays ? LV(0, 40, 70, 0, 0) : LV(0, 40, 70, 85, 100);
-        s->rt_ao = rays ? LV(0, 0, 0, 50, 85) : 0;
+        s->rt_ao = rays ? LV(0, 0, 0, 35, 55) : 0;  /* 85 greyed whole building fronts */
         break;
     case PG_GI: s->gi = LV(0, 30, 50, 75); break;
     case PG_LIGHT:
@@ -149,7 +149,7 @@ static void pc_group_values(Settings* s, int g, int l) {
         s->pc_lights = LV(0, 40, 60, 80); s->pc_clarity = LV(0, 40, 55, 55);
         break;
     case PG_VOLUME:
-        s->sun_rays = LV(0, 30, 40, 55, 55); s->pc_scatter = LV(0, 0, 45, 60, 60); s->haze = LV(0, 20, 30, 30, 30);
+        s->sun_rays = LV(0, 30, 40, 55, 55); s->pc_scatter = LV(0, 0, 35, 50, 50); s->haze = LV(0, 10, 15, 20, 20);  /* more haze washed the colours out */
         s->pc_volume = rays ? LV(0, 0, 0, 0, 60) : 0;
         break;
     case PG_REFLECT:
@@ -204,7 +204,7 @@ static void preset_values(Settings* s, int preset) {
     s->pc_adapt = original ? 0 : 1;
     s->sharpness = original ? 0 : low ? 40 : 30;
     s->grade_bright = s->grade_warm = 0;
-    s->grade_sat = original ? 100 : 108;
+    s->grade_sat = original ? 100 : 112;
     s->grade_contrast = original ? 100 : 104;
     s->rain = s->far_blur = s->lens = 0;
     for (int g = 0; g < PG_GROUPS; g++) pc_group_values(s, g, levels[preset][g]);

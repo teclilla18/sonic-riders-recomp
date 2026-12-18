@@ -2051,10 +2051,7 @@ uint32_t mode_online_accept(Cpu* c, uint32_t work, uint32_t buttons) {
     native_seed_addr = c->r[13] - 0x7E48u;
     /* Editing individual characters, toggles and changing ready status
      * keep the page on screen. Never defer a changing public room ID. */
-    /* Race Settings is a panel on the right of the Online page (user, 2026-12-18): A on its row moves into the panel,
-     * B moves back, with no page change to animate. Only Player Name opens another page. */
-    if (live.active || (online_options && !online_capacity && ((buttons & 2) || online_option)) ||
-        (online_choices && !online_options && !online_capacity && online_choice == ONLINE_OPTIONS && (buttons & 1)))
+    if (live.active || (online_options && online_option && online_option <= ONLINE_RULE_COUNT && (buttons & 1)))
         return mode_online_action(work, buttons);
     press_work = work;
     press_button = buttons;
@@ -2086,18 +2083,15 @@ void mode_online_draw(uint32_t work, unsigned part) {
             return;
         }
         if (online_choices) {
-            unsigned selected = online_capacity ? online_capacity - 2 : online_choice;
-            unsigned page = online_capacity ? ONLINE_LIMIT : 0;
+            unsigned selected = online_capacity ? online_capacity - 2 : online_options ? online_option : online_choice;
+            unsigned page = online_capacity ? ONLINE_LIMIT : online_options ? online_rule_tag() : 0;
             static unsigned first, last_page;
             unsigned menu = page & (ONLINE_LIMIT | ONLINE_RULES);
             if (menu != last_page) first = 0;
             last_page = menu;
             if (selected < first) first = selected;
             if (selected >= first + 5) first = selected - 4;  /* five rows under the title tab */
-            if (page) page |= online_title() << ONLINE_SEATS_SHIFT;
-            else  /* the Online page: the rules for its right-hand panel, and the panel's lit row (0: the list has the cursor) */
-                page = (online_rule_tag() & (0x7Fu << ONLINE_RULE_SHIFT)) |
-                       (online_options ? (unsigned)(online_option + 1) << ONLINE_SEATS_SHIFT : 0);
+            if (!(page & ONLINE_RULES)) page |= online_title() << ONLINE_SEATS_SHIFT;
             gx_mode_row(press_tag() | ONLINE_PAGE | page | (first << 8) | (selected << 4) | kind);
             tagged = 1;
             return;

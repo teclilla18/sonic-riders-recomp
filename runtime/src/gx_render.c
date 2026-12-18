@@ -1173,7 +1173,7 @@ static void mode_offset_x(GxVertex* v, float left) {
 #define PANEL_RIGHT 410.f
 static ModeDraw g_panel_later[20];
 static unsigned g_npanel;
-static float g_panel_ax, g_panel_ay;
+static float g_panel_ax, g_panel_ay, g_panel_bx, g_panel_by;  /* the first plate's top-left and bottom-right corners */
 static void panel_anchor(const GxVertex* v) {
     unsigned pm = ((unsigned)v->pos[3] * 4) & 0xffc;
     float m[8];
@@ -1185,6 +1185,11 @@ static void panel_anchor(const GxVertex* v) {
         if ((y1 > 0) == (v[i].pos[1] > ay)) ay = v[i].pos[1];   /* the screen's top (mode_offset: down = -y) */
     }
     g_panel_ax = ax; g_panel_ay = ay;
+    g_panel_bx = g_panel_by = 0;
+    for (int i = 0; i < 4; i++) {
+        if (fabsf(v[i].pos[0] - ax) > fabsf(g_panel_bx - ax) || !i) g_panel_bx = v[i].pos[0];
+        if (fabsf(v[i].pos[1] - ay) > fabsf(g_panel_by - ay) || !i) g_panel_by = v[i].pos[1];
+    }
 }
 static void panel_place(GxVertex* w, unsigned item) {  /* item 0: the title; 1..8: the rows under it */
     for (int i = 0; i < 4; i++) {
@@ -1201,26 +1206,45 @@ static void list_defer(ModeDraw* list, unsigned* count, unsigned cap, GxFrame* f
 static void panel_defer(GxFrame* f, uint32_t v0, GxCmd base, const GxVertex* v) {
     list_defer(g_panel_later, &g_npanel, sizeof g_panel_later / sizeof g_panel_later[0], f, v0, base, v);
 }
-/* a triangle cut from the plate quad, to the right of row `row` (1-5) of the list: up = 1 points up */
-static void list_arrow(GxFrame* f, uint32_t v0, GxCmd base, const GxVertex* plate, unsigned row, int up, float spacing, float fade) {
+/* A bright arrow to the right of row `row` (1-5) of the list, drawn with the labels (their draw state shows a white
+ * texture as it is): quad = one label quad, moved to a small box beside the plate; up = 1 points up. */
+static int arrow_texture(void) {
+    static int id = -2;
+    if (id != -2) return id;
+    enum { N = 32 };
+    uint8_t* rgba = calloc(N * N, 4);
+    if (!rgba) return id = -1;
+    for (int y = 0; y < N; y++)
+        for (int x = 0; x < N; x++) {   /* a triangle, point at the top */
+            float half = (float)(y + 1) / N * (N * 0.5f), d = half - fabsf((float)x + 0.5f - N * 0.5f);
+            float a = d <= 0 ? 0 : d >= 1.5f ? 1 : d / 1.5f;
+            uint8_t* p = rgba + (size_t)(y * N + x) * 4;
+            p[0] = p[1] = p[2] = 255; p[3] = (uint8_t)(a * 255.0f);
+        }
+    id = gx_texture_from_rgba(N, N, rgba);
+    return id;
+}
+static void list_arrow(GxFrame* f, uint32_t v0, GxCmd base, const GxVertex* quad, unsigned row, int up, float spacing, float fade) {
+    int tex = arrow_texture();
+    if (tex < 0) return;
     GxVertex w[4];
-    memcpy(w, plate, sizeof w);
-    float bx = plate[0].pos[0], by = plate[0].pos[1], u = 0, t = 0;
+    memcpy(w, quad, sizeof w);
+    float mx = 0, my = 0;
+    for (int i = 0; i < 4; i++) { mx += quad[i].pos[0] * 0.25f; my += quad[i].pos[1] * 0.25f; }
+    const float x0 = 1.035f, x1 = 1.125f, y0 = 0.08f, y1 = 0.92f;   /* in plate widths / heights from its top-left */
     for (int i = 0; i < 4; i++) {
-        if (fabsf(plate[i].pos[0] - g_panel_ax) > fabsf(bx - g_panel_ax)) bx = plate[i].pos[0];   /* the far corner */
-        if (fabsf(plate[i].pos[1] - g_panel_ay) > fabsf(by - g_panel_ay)) by = plate[i].pos[1];
-        u += plate[i].tex[0][0] * 0.25f; t += plate[i].tex[0][1] * 0.25f;
-    }
-    const float cx = 1.045f, half = 0.030f, top = up ? 0.18f : 0.82f, bottom = up ? 0.82f : 0.18f;
-    const float fx[4] = {cx - half, cx + half, cx, cx}, fy[4] = {bottom, bottom, top, top};
-    for (int i = 0; i < 4; i++) {
-        w[i].pos[0] = g_panel_ax + fx[i] * (bx - g_panel_ax);
-        w[i].pos[1] = g_panel_ay + fy[i] * (by - g_panel_ay);
-        w[i].tex[0][0] = u; w[i].tex[0][1] = t;   /* one flat colour: the plate's middle */
+        /* which corner of its own quad this vertex is, on the screen: nearer the plate's left / top or not */
+        int right = fabsf(quad[i].pos[0] - g_panel_ax) > fabsf(mx - g_panel_ax);
+        int low = fabsf(quad[i].pos[1] - g_panel_ay) > fabsf(my - g_panel_ay);
+        w[i].pos[0] = g_panel_ax + (right ? x1 : x0) * (g_panel_bx - g_panel_ax);
+        w[i].pos[1] = g_panel_ay + (low ? y1 : y0) * (g_panel_by - g_panel_ay);
+        w[i].tex[0][0] = right ? 1.0f : 0.0f;
+        w[i].tex[0][1] = (low != !up) ? 0.0f : 1.0f;   /* up: the point (row 0 of the picture) at the top */
         for (int j = 0; j < 3; j++) w[i].col[0][j] = .996f;
         w[i].col[0][3] *= fade;
     }
     mode_offset(w, spacing * (float)row);
+    base.tex[0] = tex;
     list_defer(g_arrow_later, &g_narrow, 2, f, v0, base, w);
 }
 static void list_defer(ModeDraw* list, unsigned* count, unsigned cap, GxFrame* f, uint32_t v0, GxCmd base, const GxVertex* v) {
@@ -1270,7 +1294,7 @@ static void choice_rows(GxFrame* f, uint32_t v0, GxCmd base, unsigned tag) {
     }
     float spacing = 38.f;
     GxVertex* v = f->verts + v0;
-    int panel = !dynamic && !capacity && !(tag & ONLINE_RULES);
+    int panel = 0;  /* the Race Settings panel on the right is off (user, 2026-12-18): it is the page behind the first row again */
     unsigned focus = panel ? (tag >> ONLINE_SEATS_SHIFT) & 15 : 0;   /* the panel's lit row + 1 (1 = Player Name) */
     if (kind == 4) {
         if (travel || cursor_fade <= 0) f->cmds[f->ncmds-1].b = 0;
@@ -1289,7 +1313,7 @@ static void choice_rows(GxFrame* f, uint32_t v0, GxCmd base, unsigned tag) {
     f->cmds[f->ncmds-1].b = 0;
     int tab_word = -1;
     if (label && tab_shown) {
-        unsigned title = tag & ONLINE_RULES ? 6 : panel ? 0 : (tag >> ONLINE_SEATS_SHIFT) & 15;
+        unsigned title = tag & ONLINE_RULES ? ONLINE_OPTIONS + 1 : panel ? 0 : (tag >> ONLINE_SEATS_SHIFT) & 15;
         tab_word = title == 0 ? mode_online_label(base.tex[0]) :
                    title == 15 ? choice_word(ONLINE_RULE_COUNT + 1, ONLINE_RULES, base.tex[0], NULL) :
                    choice_word(title - 1, 0, base.tex[0], NULL);
@@ -1336,9 +1360,9 @@ static void choice_rows(GxFrame* f, uint32_t v0, GxCmd base, unsigned tag) {
         cmd.a = base.a;
         mode_defer(f, v0, cmd, w);
     }
-    if (!label) {
-        g_npanel = g_narrow = 0;
-        panel_anchor(original);
+    if (!label) { g_npanel = 0; panel_anchor(original); }
+    else {
+        g_narrow = 0;
         if (total > 5 && !travel && fade > 0) {   /* more rows above / below the five shown */
             if (first > 0) list_arrow(f, v0, base, original, 1, 1, spacing, fade);
             if (first + 5 < total) list_arrow(f, v0, base, original, 5, 0, spacing, fade);
