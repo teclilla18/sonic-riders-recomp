@@ -299,8 +299,10 @@ void main() {
     float spec = pow(max(dot(n, normalize(L + vv)), 0.0), 48.0) * 0.14 * ndl;
     float rim = pow(1.0 - facing, 3.0) * (0.06 + 0.10 * ndl);
     float lum = dot(o.rgb, vec3(0.299, 0.587, 0.114));
-    float fill = facing * (1.0 - ndl) * (1.0 - smoothstep(0.08, 0.40, lum));
-    o.rgb = o.rgb * (1.0 + 0.55 * fill) + 0.025 * fill * lc;
+    /* stronger and over a wider range of tones (user, 2026-12-18: with the sun ahead the racer's back, the side the
+       player looks at all race, went too dark and looked unnatural) */
+    float fill = facing * (1.0 - ndl) * (1.0 - smoothstep(0.10, 0.62, lum));
+    o.rgb = o.rgb * (1.0 + 0.95 * fill) + 0.05 * fill * lc;
     o.rgb += spec * lc + rim * lc;
     if (u_local_light.z > 0.0) {
       // The previous glow pyramid is a cheap approximation of nearby emissive surfaces.

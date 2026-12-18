@@ -1141,7 +1141,7 @@ static const char k_post_blur[] =  /* 9-tap Gaussian in 5 linear fetches */
 static const char k_post_comp[] =
     "in vec2 v_uv; out vec4 o;\n"
     "uniform sampler2D u_scene, u_b0, u_b1, u_b2, u_b3, u_ao, u_rays, u_sh, u_dep, u_dofb, u_sky; uniform float u_bloom, u_aos, u_sb, u_ray, u_shs;\n"
-    "uniform sampler2D u_panorama; uniform vec4 u_skyp,u_skyx,u_skyy,u_skyz; uniform float u_skyMix, u_cloudTurn;\n"
+    "uniform sampler2D u_panorama; uniform vec4 u_skyp,u_skyx,u_skyy,u_skyz; uniform float u_skyMix, u_cloudTurn, u_skyBlue;\n"
     "uniform float u_focus, u_clarity, u_scatter, u_shadowDetail, u_skyDetail; uniform vec4 u_grade; uniform vec4 u_dz; uniform vec4 u_rm; uniform sampler2D u_ssr; uniform float u_wet, u_neon;\n"
     "uniform vec2 u_fx; uniform float u_lens, u_time, u_rain, u_rainDark, u_gis, u_aexp, u_lc; uniform sampler2D u_gi, u_stk, u_exp;\n"
     /* rain: thin slanted streaks in columns, each column with its own speed and phase; three layers (near ones larger
@@ -1220,7 +1220,7 @@ static const char k_post_comp[] =
     "    vec3 sky=textureLod(u_panorama,uv,0.35).rgb;\n"
     /* Neutral night exposure in linear light. Retain the HDR star peaks
      * and avoid grading this sky with the road's neon or warmth controls. */
-    "    sky*=day?vec3(0.60,0.96,1.45):vec3(u_skyz.w);\n"
+    "    sky*=day?vec3(0.60,0.96,1.45)*mix(vec3(1.0),vec3(0.80,0.95,1.20),u_skyBlue):vec3(u_skyz.w);\n"
     "    background=pow(sky/(1.0+sky),vec3(0.4545));\n"
     "    }\n"
     "    skyMix=day?-u_skyMix:u_skyMix*mask;\n"
@@ -1556,7 +1556,9 @@ static const char k_post_shadow[] =
     "    if (any(lessThan(s, vec2(0.0))) || any(greaterThan(s, vec2(1.0)))) break;\n"
     "    float sd = dist(s), qd = -q.z;\n"
     "    float th = 3.0 + 0.03 * qd;\n"
-    "    if (sd < qd - 0.002 * qd - 0.1 && sd > qd - th) { sh = 1.0 - t * 0.5; break; }\n"
+    /* not by what lies at nearly the starting depth: with the sun ahead of the camera the ray runs into the screen
+     * through the racer itself, and his whole back went dark (user, 2026-12-18) */
+    "    if (sd < qd - 0.002 * qd - 0.1 && sd > qd - th && abs(sd - l) > 0.9 + 0.012 * l) { sh = 1.0 - t * 0.5; break; }\n"
     "  }\n"
     "  o = vec4(vec3(1.0 - sh), 1.0);\n"
     "}\n";
@@ -2134,6 +2136,8 @@ static void sky_bind(GLuint program, const GxUniforms* u) {
      * wrap continuous at the same point as the interpolated effect clock. */
     if (amount<0) p_glUniform1f(p_glGetUniformLocation(program,"u_cloudTurn"),
                                g_settings.pc_cloud_drift ? g_post_time*0.00001f : 0);
+    /* SEGA Carnival: the same clouds a little bluer, like a clear day (user, 2026-12-18) */
+    p_glUniform1f(p_glGetUniformLocation(program,"u_skyBlue"),g_picture.track==8?1.0f:0.0f);
     p_glUniform1f(p_glGetUniformLocation(program,"u_skyMix"),amount);
 }
 

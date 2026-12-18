@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Picture: racers no longer go dark from behind** when the sun is ahead: a racer does not cast a sun shadow on itself any more, and the shaded side gets more fill light.
+- **SEGA Carnival's cloud sky is a little bluer.**
 - **Picture: High and Ultra keep the game's colours.** They looked grey and washed out on bright tracks, and nearly black in tunnels: the presets now keep each stage's own sun, shadows are cool-toned and fade where the sun does not reach, and haze is lighter.
 - **Picture: no more flickering light.** Automatic quality was switching light effects off and on; it is now Dynamic resolution and only changes the drawing size.
 - **Cloud sky on Splash Canyon and SEGA Carnival**, as on Metal City.
