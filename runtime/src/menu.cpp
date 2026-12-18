@@ -527,58 +527,41 @@ static void tab_picture_pc() {
     static bool test_open;  /* testing: SR_TEST_PICSEC=<n> starts with that section open (page pictures) */
     if (!test_open) { test_open = true; if (const char* t = getenv("SR_TEST_PICSEC")) g_pic_open = atoi(t); }
     Settings& s = g_settings;
-    PcPhoto* photo = render_pc_photo();
     const PcPictureInfo* pc = render_pc_picture_info();
-    if (photo->active) {  /* photo mode replaces the page while it runs */
-        heading("Photo mode");
-        note("The race is paused. Frame your shot within the visible scene. Close this menu to resume.");
-        ImGui::SliderFloat("Side", &photo->x, -12, 12);
-        ImGui::SliderFloat("Height", &photo->y, -8, 8);
-        ImGui::SliderFloat("Distance", &photo->z, -18, 18);
-        ImGui::SliderAngle("Yaw", &photo->yaw, -75, 75);
-        ImGui::SliderAngle("Pitch", &photo->pitch, -45, 45);
-        ImGui::SliderFloat("Exposure", &photo->exposure, -2, 2);
-        ImGui::SliderFloat("Focus", &photo->focus, 1, 250, "%.1f", ImGuiSliderFlags_Logarithmic);
-        ImGui::SliderFloat("Blur", &photo->blur, 0, 1);
-        if (ImGui::Button("Save clean PNG")) photo->capture = 1;
-        ImGui::SameLine();
-        if (ImGui::Button("Resume")) photo->active = 0;
-        if (photo->result) note(photo->result > 0 ? "Photo saved." : "Could not save. Check folder access and disk space.");
-        note("Saved pictures go in the build folder. Native resolution, no temporal effects or hardware rays during photos.");
-        return;
-    }
+    /* photo mode: removed from the menu (user, 2026-12-18) until it is rethought */
 
     /* ---- 1. presets ---- */
-    heading("Quick look");
+    heading("Graphics quality");
     static bool can_undo;
     struct P { int id; const char* tip; };
     static const P presets[] = {
-        {PC_ORIGINAL, "The game as it was, at 2x: nothing added."},
-        {PC_PERFORMANCE, "The most FPS: draws a smaller picture and sharpens it, and lowers detail if the "
-                         "card falls behind. Adds only the free extras: custom skies, richer colours, sharper textures."},
-        {PC_BALANCED, "Fast plus glow, modern lighting on buildings and characters, sun rays, haze, night neon and "
-                      "wet streets, with FSR 3.1 (or DLSS) smoothing. Small cost on any recent card."},
-        {PC_HIGH, "Balanced plus shadows: a low sun casting shadows, soft contact shadows and light bouncing off "
-                  "walls. Recommended for most graphics cards from the last few years."},
-        {PC_ULTRA, "The best lighting: ray-traced sun shadows, sunbeams through the buildings and ray-traced "
-                   "contact shadows (Windows), every light effect stronger. For fast graphics cards."},
-        {PC_CINEMATIC, "Ultra plus depth blur, lens touches and rain on night tracks. Made for pictures and videos, "
-                       "softer for racing."},
+        {PC_ORIGINAL, "The game as it was, drawn at 2x. Nothing added."},
+        {PC_PERFORMANCE, "For weak graphics cards and laptops. Drawn at 1x and sharpened, with only the nearly free "
+                         "upgrades: sharp textures, better skies, a touch of modern light and glow. Faster than Original."},
+        {PC_BALANCED, "Full size with FSR 3.1 or DLSS. Modern lighting on the world and the racers, bloom, sun rays and "
+                      "light in the air, soft contact shade, wet streets and neon at night. Light on any recent card."},
+        {PC_HIGH, "Medium plus real shadows from a lower sun, fuller ambient occlusion and light bouncing off walls. "
+                  "The recommended setting for graphics cards from the last few years."},
+        {PC_ULTRA, "Everything at its highest: ray-traced sun shadows and occlusion (Windows), sunbeams cut by the "
+                   "buildings, the strongest light, glow and reflections. For fast graphics cards."},
     };
     int match = PC_CUSTOM;
     for (const P& p : presets) if (settings_pc_preset_matches(p.id)) match = p.id;
     ImGui::PushID("pc_presets");
-    for (const P& p : presets) {
-        char label[64];
-        snprintf(label, sizeof label, "%s%s", pc_preset_names[p.id], p.id == PC_HIGH ? "  (recommended)" : "");
-        if (radio(label, match == p.id, p.tip)) {
-            settings_pc_preset(p.id);
+    {   /* one row, as other games have it: left and right step through the presets */
+        int at = match == PC_CUSTOM ? -1 : match - PC_ORIGINAL, show = at < 0 ? PC_HIGH - PC_ORIGINAL : at;
+        char fmt[64];
+        snprintf(fmt, sizeof fmt, "Preset: %s%s", match == PC_CUSTOM ? "Custom" : pc_preset_names[match], match == PC_HIGH ? "  (recommended)" : "");
+        ImGui::SetNextItemWidth(-1.0f);
+        if (ImGui::SliderInt("##preset", &show, 0, PC_ULTRA - PC_ORIGINAL, fmt, ImGuiSliderFlags_NoInput) && show != at) {
+            settings_pc_preset(PC_CUSTOM);  /* from the settings before any preset, so Undo goes back to them */
+            settings_pc_preset(PC_ORIGINAL + show);
             can_undo = true;
-            settings_apply();
+            match = PC_ORIGINAL + show;
         }
+        help(match == PC_CUSTOM ? "Your own mix of the settings below. Move left or right to pick a preset." : presets[match - PC_ORIGINAL].tip);
+        if (ImGui::IsItemDeactivatedAfterEdit()) settings_apply();
     }
-    if (match == PC_CUSTOM) base_row("Custom (your own settings)", "selected", kAccent,
-        "Your own mix. Pick a look above to start from, then change anything in the sections below.", 2, 14.0f);
     if (can_undo) {
         if (base_row(settings_pc_comparing() ? "Compare: showing your old picture" : "Compare with your old picture",
                      "", kAccent, "Switch between the picture before the preset and the new one.", 0, 14.0f)) {
@@ -614,8 +597,28 @@ static void tab_picture_pc() {
         }
     } else note("Race with this menu closed for a few seconds to see how hard the graphics card is working.");
 
-    /* ---- 2. sections ---- */
-    heading("Fine tuning");
+    /* ---- 2. quality: one level per group, as in other games' graphics menus ---- */
+    heading("Quality");
+    for (int g = 0; g < PG_GROUPS; g++) {
+#ifndef _WIN32
+        (void)0;
+#endif
+        int level = settings_pc_group_get(g), top = settings_pc_group_levels(g) - 1, show = level < 0 ? 0 : level;
+        char id[24], fmt[80];
+        snprintf(id, sizeof id, "##pg%d", g);
+        snprintf(fmt, sizeof fmt, "%s: %s", settings_pc_group_name(g), level < 0 ? "Custom" : settings_pc_group_level_name(g, level));
+        ImGui::SetNextItemWidth(-1.0f);
+        if (ImGui::SliderInt(id, &show, 0, top, fmt, ImGuiSliderFlags_NoInput) && show != level) {
+            settings_pc_group_set(g, show);
+            can_undo = false;
+        }
+        help(settings_pc_group_tip(g));
+        if (ImGui::IsItemDeactivatedAfterEdit()) settings_apply();
+    }
+    note("Left and right change a level. Every level's own sliders are under Advanced below.");
+
+    /* ---- 3. sections ---- */
+    heading("Advanced");
     static const char* const taa_names[] = {"Off", "TAA", "Temporal upscale", "DLSS", "FSR 3.1"};
     char sum[64];
 
@@ -854,16 +857,6 @@ static void tab_picture_pc() {
         }
     }
 
-    if (pc->race && !netplay_in_session()) {
-        ImGui::Dummy(ImVec2(0, 2.0f));
-        if (section_row(8, "Photo mode", "", "Pause the race and take a clean picture.")) {
-            *photo = PcPhoto{};
-            photo->active = 1;
-            photo->focus = 15;
-            photo->blur = 0.35f;
-            g_pic_open = -1;
-        }
-    }
 }
 #endif
 
@@ -872,6 +865,34 @@ void tab_display() {
     tab_picture_pc();  /* PC: the revamped page above; the code below stays for consoles and phones */
     return;
 #endif
+    {   /* Graphics quality on consoles and phones (2026-12-18): the same idea as the PC presets, over the upgrades
+         * these devices have: sharpening, richer colours, glow and modern light on the racers. The resolution and
+         * edge smoothing below stay as chosen: they are what costs frames here. */
+        struct Q { const char* name; int sharp, bloom, sat, contrast, light; const char* tip; };
+        static const Q q[] = {
+            {"Original", 0, 0, 100, 100, 0, "The game as it was. Nothing added."},
+            {"Low", 30, 0, 108, 104, 0, "A sharper picture and slightly richer colours. No cost worth measuring."},
+            {"Medium", 30, 40, 108, 104, 1, "Low plus a soft glow round lights and boosts, and softer light on the racers. Small cost."},
+            {"High", 35, 50, 110, 106, 2, "The strongest glow and modern lighting on the racers. Try Medium if races slow down."},
+        };
+        Settings& g = g_settings;
+        int at = -1;
+        for (int i = 0; i < 4; i++)
+            if (g.sharpness == q[i].sharp && g.bloom == q[i].bloom && g.grade_sat == q[i].sat && g.grade_contrast == q[i].contrast &&
+                g.char_light == q[i].light && !g.grade_bright && !g.grade_warm) at = i;
+        heading("Graphics quality");
+        int show = at < 0 ? 0 : at;
+        char fmt[48];
+        snprintf(fmt, sizeof fmt, "Preset: %s", at < 0 ? "Custom" : q[at].name);
+        ImGui::SetNextItemWidth(-1.0f);
+        if (ImGui::SliderInt("##devq", &show, 0, 3, fmt, ImGuiSliderFlags_NoInput) && show != at) {
+            g.sharpness = q[show].sharp; g.bloom = q[show].bloom; g.grade_sat = q[show].sat; g.grade_contrast = q[show].contrast;
+            g.char_light = q[show].light; g.grade_bright = g.grade_warm = 0;
+            at = show;
+        }
+        help(at < 0 ? "Your own mix of the options on the Look page. Move left or right to pick a preset." : q[at].tip);
+        if (ImGui::IsItemDeactivatedAfterEdit()) settings_apply();
+    }
 #ifdef PIC_WINDOW
     /* first on the page (user, 2026-12-10) */
     if (check("Fullscreen", &g_settings.fullscreen, "Borderless fullscreen on the current display."))
@@ -972,44 +993,16 @@ void tab_display() {
 #endif
 #endif
 #ifdef PIC_SCALE_SLIDER
-    PcPhoto* photo = render_pc_photo();
-    if (render_pc_picture_info()->race && !netplay_in_session()) {
-        if (!photo->active && ImGui::Button("Photo mode")) {
-            *photo = PcPhoto{};
-            photo->active = 1;
-            photo->focus = 15;
-            photo->blur = 0.35f;
-        }
-        if (photo->active) {
-            heading("Photo mode");
-            note("The race is paused. Frame your shot within the visible scene. Close this menu to resume.");
-            ImGui::SliderFloat("Side", &photo->x, -12, 12);
-            ImGui::SliderFloat("Height", &photo->y, -8, 8);
-            ImGui::SliderFloat("Distance", &photo->z, -18, 18);
-            ImGui::SliderAngle("Yaw", &photo->yaw, -75, 75);
-            ImGui::SliderAngle("Pitch", &photo->pitch, -45, 45);
-            ImGui::SliderFloat("Exposure", &photo->exposure, -2, 2);
-            ImGui::SliderFloat("Focus", &photo->focus, 1, 250, "%.1f", ImGuiSliderFlags_Logarithmic);
-            ImGui::SliderFloat("Blur", &photo->blur, 0, 1);
-            if (ImGui::Button("Save clean PNG")) photo->capture = 1;
-            ImGui::SameLine();
-            if (ImGui::Button("Resume")) photo->active = 0;
-            if (photo->result) note(photo->result > 0 ? "Photo saved." : "Could not save. Check folder access and disk space.");
-            note("Saved pictures go in the build folder. Native resolution, no temporal effects or hardware rays during photos.");
-            return;
-        }
-    }
     heading("PC picture presets");
     ImGui::PushID("pc_presets");
     static bool can_restore_picture;
     static const char* const preset_tips[] = {
         "Return to the custom settings you had before trying a preset.",
         "Original resolution and lighting. Keeps your screen shape and field of view.",
-        "2x, lighter colour and texture filtering. For lower power GPUs.",
-        "Keep your colours and wet streets. Reduce blur and extra shading. Targets 60 FPS.",
-        "3x temporal upscale with wet streets and screen-space shadows.",
-        "4x output with temporal upscale, light bounce and optional hardware shadows.",
-        "4x native TAA with depth of field and night rain. Best for still pictures."
+        "For weak graphics cards: drawn smaller and sharpened, only the nearly free upgrades.",
+        "Full size with FSR or DLSS, modern lighting, bloom and night reflections.",
+        "Medium plus sun shadows, ambient occlusion and bounced light.",
+        "Ray-traced shadows and shading, sunbeams, every effect at its highest."
     };
     for (int i = PC_ORIGINAL; i < PC_PRESETS; ++i) {
         if ((i - 1) % 3) ImGui::SameLine();
@@ -2800,7 +2793,7 @@ struct Page {
     void (*draw)();
 };
 /* Home and L / R use the same ordered list of page indices */
-const Page kPages[] = {{"Picture", "Quick looks, skies, lighting, shadows, smoothing and colours", tab_display},
+const Page kPages[] = {{"Picture", "Graphics quality, resolution, lighting, shadows and colours", tab_display},
                        {"Frame rate", "How many pictures a second, and the counter", tab_performance},
                        {"Controls", "Buttons, sticks and controllers", tab_controls},
                        {"Game rules", "Riders Rebuilt rules, Chaos Emerald", tab_gameplay},

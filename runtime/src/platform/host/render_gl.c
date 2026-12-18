@@ -1249,13 +1249,13 @@ static const char k_post_comp[] =
     /* four glow sizes (1/4 .. 1/32 of native): tight glow plus a wide soft halo */
     "  vec3 b = clamp(u_bloom * ((texture(u_b0, v_uv).rgb + texture(u_b1, v_uv).rgb) * 0.8 +\n"
     "                            (texture(u_b2, v_uv).rgb + texture(u_b3, v_uv).rgb) * 0.65), 0.0, 1.0);\n"
-    "  vec3 c = u_aos > 1.5 ? vec3(texture(u_ao, v_uv).r) : s.rgb * mix(1.0, texture(u_ao, v_uv).r, u_aos);\n"
+    "  vec3 c = u_aos > 1.5 ? vec3(texture(u_ao, v_uv).r) : s.rgb * mix(1.0, pow(texture(u_ao, v_uv).r, 2.2), u_aos);\n"
     "  if (u_shs > 1.5) c = vec3(texture(u_sh, v_uv).r); else if (u_shs > 0.0) c *= mix(1.0, texture(u_sh, v_uv).r, u_shs);\n"
     /* ray-traced light bounce: the light arriving from nearby surfaces, tinted by this surface's colour (and a little
      * of it on its own, so dark walls still pick up neon) */
     "  if (u_gis > 0.0) {\n"
     "    vec4 gl = texture(u_gi, v_uv);\n"
-    "    if (u_gis > 1.5) c = gl.rgb; else c += min(gl.rgb * (c * 0.82 + 0.085) * u_gis, vec3(0.26));\n"
+    "    if (u_gis > 1.5) c = gl.rgb; else c += min(gl.rgb * (c * 0.82 + 0.085) * u_gis * 2.2, vec3(0.34));\n"
     "  }\n"
     /* wet streets: the surface a little darker (wet), the reflection added on top */
     "  if (u_wet > 0.0) {\n"
@@ -1901,7 +1901,7 @@ static float shadow_pass(const GxUniforms* u, int w, int h) {
     p_glUniform2f(p_glGetUniformLocation(pr, "u_dir"), 0.0f, 1.0f / (float)g_ao_h);
     pp_pass_prog(pr, g_sh_tex[1], g_sh_fbo[0], g_ao_w, g_ao_h);
     if (getenv("SR_SHADOW_VIEW")) return 2.0f;  /* testing: the shadows alone, in grey */
-    return (float)g_settings.sun_shadows / 100.0f * 0.5f;  /* 100% = half the light in shadow */
+    return (float)g_settings.sun_shadows / 100.0f * 0.78f;  /* 100% = 78 % of the light gone in shadow (was half: the audit of 2026-12-18 could hardly see it) */
 }
 
 /* sun rays into g_ray_tex[1] (half size); returns their strength for the composite, 0 = none this picture */

@@ -744,12 +744,12 @@ static int build_text(uint32_t at, const char* description) {
 static int menu_help_text(uint32_t dest, uint32_t large, uint32_t small, int selected) {
     static const char* const hints[] = {
         "Race online with up to 8 players.",
+        "Change your name and the race rules.",
         "Find a race with other players.",
         "Browse open rooms.",
         "Host a race anyone can enter.",
         "Host a race with a private code.",
         "Enter a private room code.",
-        "Change your name and the race rules.",
         "Race on the same network.",
         "Connect with a friend.",
         "Select the number of players.",

@@ -1668,6 +1668,16 @@ static void build_pose(int ri) {
         int own_ball = !noball && shoes_racer_on(sk.racer) && ld8(sk.racer + GAME_RACER_CHARACTER) == 0 &&
                        ld8(sk.racer + 0x102Eu) == 1 && ld8(sk.racer + 0x1034u) == 5 && (ld32(sk.racer + 0xA28u) & 0x400u) &&
                        !shoes_charge_ball(sk.racer);  /* the start charge draws its own ball (rr_run.c) */
+        {   /* The spin attack belongs to a boost that BEGAN at Lv. 2. A boost begun at Lv. 1 that reaches Lv. 2 on the
+             * way is still the plain boost in the game (log: animation 65 -> 2 at the level-up, no attack), and showing
+             * the game's pose then put Sonic in the skate stance for the rest of it (user, 2026-12-18). */
+            static uint8_t was[8], began[8];
+            unsigned seat = (unsigned)ri & 7u;
+            int boosting = (ld32(sk.racer + 0xA28u) & 0x400u) != 0;
+            if (boosting && !was[seat]) began[seat] = ld8(sk.racer + 0x102Eu);
+            was[seat] = (uint8_t)boosting;
+            if (began[seat] != 1) own_ball = 0;
+        }
         if (!own_ball) {
             rr_run_apply(&sk, &g_pose);
             if (shoes_racer_on(sk.racer) && ld8(sk.racer + GAME_RACER_CHARACTER) == 0) { sonic_clip_pose(&sk, &g_pose); sonic_air_pose(&sk, &g_pose); }

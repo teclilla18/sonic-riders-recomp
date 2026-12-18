@@ -12,8 +12,8 @@ void online_loading_set(int loading);
 int online_loading(void);
 /* Mode Select keeps navigation local until a service is requested. */
 enum OnlineChoice {
-    ONLINE_QUICK, ONLINE_BROWSE, ONLINE_CREATE, ONLINE_PRIVATE,
-    ONLINE_CODE, ONLINE_OPTIONS, ONLINE_LOCAL, ONLINE_DIRECT, ONLINE_CHOICES
+    ONLINE_OPTIONS, ONLINE_QUICK, ONLINE_BROWSE, ONLINE_CREATE,  /* Race Settings first (user, 2026-12-18) */
+    ONLINE_PRIVATE, ONLINE_CODE, ONLINE_LOCAL, ONLINE_DIRECT, ONLINE_CHOICES
 };
 /* GX Mode Select tag. Snapshot the options at draw time for the FIFO consumer. */
 enum {

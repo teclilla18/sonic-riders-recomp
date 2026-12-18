@@ -1031,8 +1031,8 @@ static int mode_word_pixels(uint8_t* out, const uint8_t* atlas, const char* word
 
 static int choice_word(unsigned row, unsigned tag, int sheet, const char* dynamic) {
     static const char* const words[ONLINE_CHOICES] = {
-        "Quick Race", "Open Rooms", "Host Public", "Host Private",
-        "Join by Code", "Race Settings", "Local Network", "Direct Link"
+        "Race Settings", "Quick Race", "Open Rooms", "Host Public",
+        "Host Private", "Join by Code", "Local Network", "Direct Link"
     };
     static const char* const rules[ONLINE_RULE_COUNT] = {
         "Bot Racers", "Ring Items", "Rebuilt", "Ring Gain",
@@ -1194,9 +1194,38 @@ static void panel_place(GxVertex* w, unsigned item) {  /* item 0: the title; 1..
     mode_offset(w, 38.f * PANEL_SCALE * (float)item);
     mode_offset_x(w, -(PANEL_RIGHT + (item ? MODE_TAB_LEFT * PANEL_SCALE : 0)));
 }
+/* small arrows beside a list that has more rows than fit (user, 2026-12-18: show that the page scrolls) */
+static ModeDraw g_arrow_later[2];
+static unsigned g_narrow;
+static void list_defer(ModeDraw* list, unsigned* count, unsigned cap, GxFrame* f, uint32_t v0, GxCmd base, const GxVertex* v);
 static void panel_defer(GxFrame* f, uint32_t v0, GxCmd base, const GxVertex* v) {
-    if (g_npanel >= sizeof g_panel_later / sizeof g_panel_later[0]) return;
-    ModeDraw* d = &g_panel_later[g_npanel++];
+    list_defer(g_panel_later, &g_npanel, sizeof g_panel_later / sizeof g_panel_later[0], f, v0, base, v);
+}
+/* a triangle cut from the plate quad, to the right of row `row` (1-5) of the list: up = 1 points up */
+static void list_arrow(GxFrame* f, uint32_t v0, GxCmd base, const GxVertex* plate, unsigned row, int up, float spacing, float fade) {
+    GxVertex w[4];
+    memcpy(w, plate, sizeof w);
+    float bx = plate[0].pos[0], by = plate[0].pos[1], u = 0, t = 0;
+    for (int i = 0; i < 4; i++) {
+        if (fabsf(plate[i].pos[0] - g_panel_ax) > fabsf(bx - g_panel_ax)) bx = plate[i].pos[0];   /* the far corner */
+        if (fabsf(plate[i].pos[1] - g_panel_ay) > fabsf(by - g_panel_ay)) by = plate[i].pos[1];
+        u += plate[i].tex[0][0] * 0.25f; t += plate[i].tex[0][1] * 0.25f;
+    }
+    const float cx = 1.045f, half = 0.030f, top = up ? 0.18f : 0.82f, bottom = up ? 0.82f : 0.18f;
+    const float fx[4] = {cx - half, cx + half, cx, cx}, fy[4] = {bottom, bottom, top, top};
+    for (int i = 0; i < 4; i++) {
+        w[i].pos[0] = g_panel_ax + fx[i] * (bx - g_panel_ax);
+        w[i].pos[1] = g_panel_ay + fy[i] * (by - g_panel_ay);
+        w[i].tex[0][0] = u; w[i].tex[0][1] = t;   /* one flat colour: the plate's middle */
+        for (int j = 0; j < 3; j++) w[i].col[0][j] = .996f;
+        w[i].col[0][3] *= fade;
+    }
+    mode_offset(w, spacing * (float)row);
+    list_defer(g_arrow_later, &g_narrow, 2, f, v0, base, w);
+}
+static void list_defer(ModeDraw* list, unsigned* count, unsigned cap, GxFrame* f, uint32_t v0, GxCmd base, const GxVertex* v) {
+    if (*count >= cap) return;
+    ModeDraw* d = &list[(*count)++];
     d->has_state = 0;
     for (uint32_t i = f->ncmds; i-- > 0;)
         if (f->cmds[i].type == GXC_STATE) { d->state = f->cmds[i]; d->has_state = 1; break; }
@@ -1227,7 +1256,7 @@ static void choice_rows(GxFrame* f, uint32_t v0, GxCmd base, unsigned tag) {
     unsigned rows = capacity ? 7 : tag & ONLINE_RULES ? ONLINE_RULE_COUNT + 1 : ONLINE_CHOICES;
     OnlineRows view;
     int dynamic = (tag & ONLINE_LIVE) != 0;
-    unsigned first = (tag >> 8) & 7;
+    unsigned first = (tag >> 8) & 7, total = 0;
     if (dynamic) {
         online_read_rows((tag >> 16) & 7, &view);
         rows = view.count;
@@ -1236,6 +1265,7 @@ static void choice_rows(GxFrame* f, uint32_t v0, GxCmd base, unsigned tag) {
     } else {
         if (first > rows - 5 || selected < first || selected >= first + 5) return;
         selected -= first;
+        total = rows;
         rows = 5;
     }
     float spacing = 38.f;
@@ -1306,7 +1336,14 @@ static void choice_rows(GxFrame* f, uint32_t v0, GxCmd base, unsigned tag) {
         cmd.a = base.a;
         mode_defer(f, v0, cmd, w);
     }
-    if (!label) { g_npanel = 0; panel_anchor(original); }
+    if (!label) {
+        g_npanel = g_narrow = 0;
+        panel_anchor(original);
+        if (total > 5 && !travel && fade > 0) {   /* more rows above / below the five shown */
+            if (first > 0) list_arrow(f, v0, base, original, 1, 1, spacing, fade);
+            if (first + 5 < total) list_arrow(f, v0, base, original, 5, 0, spacing, fade);
+        }
+    }
     if (panel && !travel && fade > 0) {
         for (unsigned item = 0; item <= ONLINE_RULE_COUNT + 1; ++item) {
             GxCmd cmd = base;
@@ -1356,6 +1393,11 @@ static void choice_rows(GxFrame* f, uint32_t v0, GxCmd base, unsigned tag) {
             mode_emit(f, NULL, 0);
         }
         g_npanel = 0;
+        if (g_narrow) {
+            for (unsigned k = 0; k < g_narrow; ++k) g_mode_later[g_mode_nlater++] = g_arrow_later[k];
+            mode_emit(f, NULL, 0);
+            g_narrow = 0;
+        }
     }
 }
 

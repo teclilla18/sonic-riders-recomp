@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Sonic's Shoes: levelling up during a boost** no longer drops Sonic into the skate stance for the rest of that boost.
+- **Online: Race Settings is the first row** of the Online list, and small arrows show when the list has more rows above or below.
+- **Start charge aura: much smaller and faster**, close around the spinball.
+- **PC picture settings laid out like other games.** F1 > Picture now starts with one **Preset** row (Original, Low, Medium, High, Ultra) and a **Quality** list where each kind of effect has its own level: Texture filtering, Shadows, Ambient occlusion, Global illumination, Lighting, Volumetric light, Reflections, Bloom, Sky, Effects, Motion blur. A preset is simply a level for each of them; every single slider is still there under Advanced. The old Fast / Balanced / Beautiful / Photo names are gone.
+- **Shadows, ambient occlusion and bounced light are stronger**, so their levels can actually be seen: an audit of every option found them hard to tell from off.
+- **Photo mode is removed** for now.
+- **Switch and Android: a Graphics quality row** on the Picture page (Original, Low, Medium, High) over the upgrades those devices have: sharpening, richer colours, glow and modern light on the racers.
 - **Start charge: a new aura.** A slow, rising flame of energy around the spinball that follows the charge meter: small and faint at first, strong and steady in the green, restless when overcharged; it streams away behind a successful launch and goes out after a failed one. Each character's colour (Sonic blue, Shadow red). The technique is adapted from the CC0 shader "Aura 3D" by DavidOC (godotshaders.com/shader/aura-3d).
 - **Online: rooms have no size to choose.** A room takes players as they come, up to eight, and races with whoever is in it. The room screen lists the players who are there.
 - **Online: your device's own keyboard** for the player name, room codes and addresses: the Switch keyboard, the phone keyboard, or typing on a PC keyboard (Enter is Done). Picking letters from the list still works.

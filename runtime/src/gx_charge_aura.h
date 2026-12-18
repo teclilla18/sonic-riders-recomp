@@ -41,10 +41,10 @@ typedef struct {
 /* by effect profile: 0 Sonic's Shoes (blue), 1 Super Shadow (gold), 2 Shadow's Shoes (crimson), 3 Super Sonic (gold).
  * A new character with the start charge takes a profile here (rr_anim.c picks it). */
 static ChargeAuraLook g_ca_look[4] = {
-    {{0.06f, 0.30f, 1.00f}, {0.30f, 0.66f, 1.00f}, 0.62f, 0.78f, 2.05f, 2.4f, 1.8f, 0.75f, 0.55f, 1.3f, 0.25f, 1.10f, 0.32f, 0.60f, 0.20f, 1.00f},
-    {{1.00f, 0.72f, 0.12f}, {1.00f, 0.95f, 0.60f}, 0.62f, 0.78f, 2.05f, 2.4f, 1.8f, 0.75f, 0.55f, 1.3f, 0.25f, 1.10f, 0.32f, 0.60f, 0.20f, 1.00f},
-    {{1.00f, 0.06f, 0.05f}, {1.00f, 0.30f, 0.16f}, 0.62f, 0.78f, 2.05f, 2.4f, 1.8f, 0.75f, 0.55f, 1.3f, 0.25f, 1.10f, 0.32f, 0.60f, 0.20f, 1.00f},
-    {{1.00f, 0.80f, 0.16f}, {1.00f, 0.97f, 0.70f}, 0.62f, 0.78f, 2.05f, 2.4f, 1.8f, 0.75f, 0.55f, 1.3f, 0.25f, 1.10f, 0.32f, 0.60f, 0.20f, 1.00f},
+    {{0.06f, 0.30f, 1.00f}, {0.30f, 0.66f, 1.00f}, 0.55f, 0.50f, 0.55f, 2.4f, 1.8f, 2.60f, 0.38f, 1.3f, 0.25f, 1.10f, 0.32f, 0.60f, 0.20f, 0.80f},
+    {{1.00f, 0.72f, 0.12f}, {1.00f, 0.95f, 0.60f}, 0.55f, 0.50f, 0.55f, 2.4f, 1.8f, 2.60f, 0.38f, 1.3f, 0.25f, 1.10f, 0.32f, 0.60f, 0.20f, 0.80f},
+    {{1.00f, 0.06f, 0.05f}, {1.00f, 0.30f, 0.16f}, 0.55f, 0.50f, 0.55f, 2.4f, 1.8f, 2.60f, 0.38f, 1.3f, 0.25f, 1.10f, 0.32f, 0.60f, 0.20f, 0.80f},
+    {{1.00f, 0.80f, 0.16f}, {1.00f, 0.97f, 0.70f}, 0.55f, 0.50f, 0.55f, 2.4f, 1.8f, 2.60f, 0.38f, 1.3f, 0.25f, 1.10f, 0.32f, 0.60f, 0.20f, 0.80f},
 };
 
 enum { CA_RINGS = 28, CA_SIDES = 48, CA_TEX = 64 };
@@ -196,7 +196,7 @@ static void charge_aura_draw(const uint32_t* transform, uint32_t packed, unsigne
     static float facing[(CA_RINGS + 1) * (CA_SIDES + 1)];
 
     for (int shell = 0; shell < 2; shell++) {  /* the body, then a wider, fainter veil in the edge colour */
-        const float wide = shell ? 1.26f : 1.0f, share = shell ? 0.42f : 1.0f, seed = shell ? 23.7f : 0.0f;
+        const float wide = shell ? 1.16f : 1.0f, share = shell ? 0.42f : 1.0f, seed = shell ? 23.7f : 0.0f;
         const float R = L->radius * S[racer].size * wide * breath * (1.0f + 0.55f * trail - 0.35f * sink);
         const float distort = L->distort * S[racer].unrest * (shell ? 1.25f : 1.0f);
         const uint32_t base = f->nverts;
@@ -221,7 +221,7 @@ static void charge_aura_draw(const uint32_t* transform, uint32_t packed, unsigne
                 float py = L->center_y + dy * r * (dy > 0 ? stretch * lick : stretch) + R * L->height * 0.30f * up * up * (n - 0.2f) * distort * 2.0f;
                 if (trail > 0) {  /* left behind: the racer's front is +z */
                     float lag = trail * (0.5f + 0.9f * u + 0.9f * n);
-                    pz -= R * 3.2f * lag;
+                    pz -= R * 4.5f * lag;
                     py += R * 0.5f * trail * u;
                 }
                 /* the surface's own direction (the stretch flattens it), then both into view space */

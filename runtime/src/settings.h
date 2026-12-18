@@ -115,7 +115,17 @@ enum { PC_FPS_UNLIMITED = -1 };
  * the others with in-between pictures; 0-terminated, PC_FPS_UNLIMITED last */
 extern const int settings_pc_fps_presets[];
 int settings_pc_fps_valid(int v);
-enum { PC_CUSTOM, PC_ORIGINAL, PC_PERFORMANCE, PC_BALANCED, PC_HIGH, PC_ULTRA, PC_CINEMATIC, PC_PRESETS };
+/* the picture presets, named as in other PC games (2026-12-18): PC_PERFORMANCE is "Low", PC_BALANCED "Medium" */
+enum { PC_CUSTOM, PC_ORIGINAL, PC_PERFORMANCE, PC_BALANCED, PC_HIGH, PC_ULTRA, PC_PRESETS };
+/* quality groups: one Off / Low / Medium / High / Ultra choice each, as in other games' graphics menus; a preset is a
+ * level for every group (settings.c pc_group_values) */
+enum { PG_TEXTURES, PG_SHADOWS, PG_AO, PG_GI, PG_LIGHT, PG_VOLUME, PG_REFLECT, PG_BLOOM, PG_SKY, PG_EFFECTS, PG_MOTION, PG_GROUPS };
+const char* settings_pc_group_name(int group);
+const char* settings_pc_group_tip(int group);
+int settings_pc_group_levels(int group);                   /* how many levels, Off included */
+const char* settings_pc_group_level_name(int group, int level);
+int settings_pc_group_get(int group);                      /* the level in use, -1 = own values (Advanced) */
+void settings_pc_group_set(int group, int level);
 extern const char* const pc_preset_names[PC_PRESETS];
 void settings_pc_preset(int preset);
 int settings_pc_preset_matches(int preset);  /* 1: the picture settings are exactly that preset */
