@@ -74,7 +74,8 @@ static void layout(int w, int h) {
     g_lift = 0.04f * H + 0.2f * (H - U);
 #endif
     float mx = 0.09f * U, by = H - g_lift;  /* by: the bottom edge the lower controls are placed from */
-    float jx = W - mx - 0.15f * U, jy = by - 0.21f * U;
+    /* the right group's A: 0.21 U in from the right margin (user, 2026-12-18: X and Z were too close to the edge) */
+    float jx = W - mx - 0.21f * U, jy = by - 0.21f * U;
 #ifdef SR_IOS
     jx -= 0.07f * U;  /* the right-hand buttons a little in from the edge (~4 mm; user, 2026-11-08) */
 #endif
