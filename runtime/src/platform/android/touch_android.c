@@ -10,8 +10,11 @@
  *     a thumb can slide from one to another without lifting (the button under it is the one pressed);
  *   top corners: PAUSE (a circle with START in it) on the right, MENU (the settings overlay) on the left, small and out of the
  *     way; both clear of the camera cutout (side margin 0.09 H).
- *   X (the GameCube's X, up and right of JUMP as on the pad): only while a Shoes card can switch its look
- *     (shoes_switch_on_screen; X switches the Riders / Soap Shoes there, user 2026-12-17), so races stay uncluttered.
+ * The whole GameCube pad (user, 2026-12-18, with the maintainer's button pictures): around A (JUMP) as on the pad,
+ *   B lower left, X right (switches the Riders / Soap Shoes on a Shoes card), Y above; L+R (TORNADO) left of Y;
+ *   R high above the right cluster and Z between R and X; L high on the left above the stick's thumb; START at the
+ *   bottom middle. Sizes: A 0.105 U, the others 0.058-0.085 U (iPhone: U = 340 pt, so the smallest drawn ~6.4 mm and
+ *   ~8 mm with the 1.25x hit margin, above Apple's 44 pt and Google's 48 dp minimum touch targets).
  * While the menu is open, fingers act on it (overlay_pointer). Using a gamepad hides the controls until
  * the screen is touched again. */
 #include <math.h>
@@ -22,14 +25,8 @@
 #include "overlay.h"
 #include "touch_android.h"
 
-enum { B_Z = 0x10, B_R = 0x20, B_L = 0x40, B_A = 0x100, B_B = 0x200, B_X = 0x400, B_START = 0x1000 };
-enum { C_JUMP, C_BOOST, C_DRIFT, C_TORNADO, C_PAUSE, C_MENU, C_SWITCH, C_COUNT };
-int shoes_switch_on_screen(void);  /* shoes_gear.c */
-static int switch_shown(void) {  /* SR_TOUCH_X=1 (test): always shown, for layout pictures */
-    static int always = -1;
-    if (always < 0) always = getenv("SR_TOUCH_X") && atoi(getenv("SR_TOUCH_X")) == 1;
-    return always || shoes_switch_on_screen();
-}
+enum { B_Z = 0x10, B_R = 0x20, B_L = 0x40, B_A = 0x100, B_B = 0x200, B_X = 0x400, B_Y = 0x800, B_START = 0x1000 };
+enum { C_JUMP, C_BOOST, C_DRIFT, C_TORNADO, C_PAUSE, C_MENU, C_SWITCH, C_Y, C_L, C_Z, C_COUNT };
 
 typedef struct { float cx, cy, r; int icon; uint16_t buttons; float tint[3]; } Control;
 
@@ -50,7 +47,7 @@ static float g_base_x, g_base_y;       /* the stick's centre while held */
 static float g_stick_vx, g_stick_vy;   /* thumb from the base, in base radii (up to 1.6), y down */
 static unsigned g_pressed;             /* bit per control */
 static uint64_t g_start_until;         /* PAUSE held at least this long (the game polls once a frame) */
-static uint64_t g_x_until;             /* X likewise: a quick tap still reaches the game */
+static uint64_t g_tap_until[C_COUNT];  /* X, Y, Z likewise: a quick tap still reaches the game */
 static float g_ov[4] = {0, 0, 1, 1};   /* the menu image on screen */
 
 /* g_u: the size unit of the controls: the screen height (Android). On iOS a fixed physical size, 340 points
@@ -81,19 +78,19 @@ static void layout(int w, int h) {
 #ifdef SR_IOS
     jx -= 0.07f * U;  /* the right-hand buttons a little in from the edge (~4 mm; user, 2026-11-08) */
 #endif
-    g_c[C_JUMP] = (Control){jx, jy, 0.12f * U, 1, B_A, {0.35f, 0.75f, 1.0f}};
-    g_c[C_BOOST] = (Control){jx - 0.28f * U, by - 0.13f * U, 0.09f * U, 2, B_B, {1.0f, 0.70f, 0.25f}};
-    g_c[C_DRIFT] = (Control){jx + 0.01f * U, jy - 0.28f * U, 0.09f * U, 3, B_R, {0.55f, 1.0f, 0.55f}};
-    g_c[C_TORNADO] = (Control){jx - 0.25f * U, jy - 0.24f * U, 0.065f * U, 4, B_L | B_R, {0.85f, 0.60f, 1.0f}};
-#ifdef SR_IOS  /* clear of the top-right corner, where a swipe down opens Control Center (user, 2026-11-08) */
-    g_c[C_PAUSE] = (Control){W - mx - 0.50f * U, 0.09f * U, 0.065f * U, 5, B_START, {0.9f, 0.9f, 0.9f}};
-#else
-    g_c[C_PAUSE] = (Control){W - mx - 0.065f * U, 0.09f * U, 0.065f * U, 5, B_START, {0.9f, 0.9f, 0.9f}};
-#endif
+    /* the pad's right side around A (centre distances: B 0.22, X 0.15, Y 0.16, Z 0.29, R 0.40 U; Y-Z 0.19, Z-R 0.16, seen on the S23) */
+    g_c[C_JUMP] = (Control){jx, jy, 0.105f * U, 1, B_A, {0.35f, 0.75f, 1.0f}};
+    g_c[C_BOOST] = (Control){jx - 0.205f * U, jy + 0.075f * U, 0.072f * U, 2, B_B, {1.0f, 0.70f, 0.25f}};
+    g_c[C_SWITCH] = (Control){jx + 0.145f * U, jy - 0.045f * U, 0.075f * U, 0, B_X, {0.8f, 0.8f, 0.85f}};
+    g_c[C_Y] = (Control){jx - 0.035f * U, jy - 0.16f * U, 0.085f * U, 0, B_Y, {0.8f, 0.8f, 0.85f}};
+    g_c[C_TORNADO] = (Control){jx - 0.235f * U, jy - 0.13f * U, 0.058f * U, 4, B_L | B_R, {0.85f, 0.60f, 1.0f}};
+    g_c[C_Z] = (Control){jx + 0.135f * U, jy - 0.255f * U, 0.075f * U, 0, B_Z, {0.7f, 0.6f, 0.9f}};
+    g_c[C_DRIFT] = (Control){jx + 0.03f * U, jy - 0.40f * U, 0.13f * U, 3, B_R, {0.55f, 1.0f, 0.55f}};
+    /* L: the same height on the left, above where the steering thumb rests (stick_home) */
+    g_c[C_L] = (Control){mx + 0.17f * U, jy - 0.40f * U, 0.13f * U, 0, B_L, {0.8f, 0.8f, 0.85f}};
+    /* START at the bottom middle, as on the pad (and away from the iPhone's Control Center corner) */
+    g_c[C_PAUSE] = (Control){0.5f * W, by - 0.075f * U, 0.055f * U, 5, B_START, {0.9f, 0.9f, 0.9f}};
     g_c[C_MENU] = (Control){mx + 0.05f * U, 0.085f * U, 0.05f * U, 6, 0, {0.9f, 0.9f, 0.9f}};
-    /* X: up and right of JUMP like the GameCube pad, clear of JUMP and DRIFT (centre distances 0.19 / 0.20 U; seen
-     * on the S23, 2026-12-18: beside A under R; 0.075 U so a thumb finds it like B and R) */
-    g_c[C_SWITCH] = (Control){jx + 0.14f * U, jy - 0.14f * U, 0.075f * U, 0, B_X, {0.8f, 0.8f, 0.85f}};
     rt_log("[touch] layout for %dx%d (unit %.0f px, lifted %.0f px)", w, h, U, g_lift);
 }
 
@@ -109,7 +106,6 @@ static int hit(float x, float y, int include_top) {
     float bd = 1e30f;
     for (int i = 0; i < C_COUNT; i++) {
         if (!include_top && (i == C_PAUSE || i == C_MENU)) continue;
-        if (i == C_SWITCH && !switch_shown()) continue;
         float dx = x - g_c[i].cx, dy = y - g_c[i].cy, d = dx * dx + dy * dy, rr = g_c[i].r * 1.25f;
         if (d <= rr * rr && d < bd) {
             bd = d;
@@ -127,7 +123,9 @@ static void recompute_buttons(void) {
         if (c >= 0 && c != C_MENU) p |= 1u << c;
     }
     if ((p & (1u << C_PAUSE)) && !(g_pressed & (1u << C_PAUSE))) g_start_until = platform_now_ns() + 120000000ull;
-    if ((p & (1u << C_SWITCH)) && !(g_pressed & (1u << C_SWITCH))) g_x_until = platform_now_ns() + 120000000ull;
+    static const int tap[] = {C_SWITCH, C_Y, C_Z};
+    for (int k = 0; k < 3; k++)
+        if ((p & (1u << tap[k])) && !(g_pressed & (1u << tap[k]))) g_tap_until[tap[k]] = platform_now_ns() + 120000000ull;
     if ((p & ~g_pressed) & ((1u << C_JUMP) | (1u << C_BOOST) | (1u << C_DRIFT) | (1u << C_TORNADO)))
         ;  /* (haptic tick: later, with the phone's vibrator) */
     g_pressed = p;
@@ -274,7 +272,8 @@ void touch_apply(GcPad* p) {
     if (!g_w) return;
     unsigned pressed = g_pressed;
     if (platform_now_ns() < g_start_until) pressed |= 1u << C_PAUSE;
-    if (platform_now_ns() < g_x_until) pressed |= 1u << C_SWITCH;
+    for (int k = 0; k < C_COUNT; k++)
+        if (platform_now_ns() < g_tap_until[k]) pressed |= 1u << k;
     for (int i = 0; i < C_COUNT; i++)
         if (pressed & (1u << i)) p->buttons |= g_c[i].buttons;
     if (p->buttons & B_L) p->trig_l = 0xFF;
@@ -298,11 +297,10 @@ int touch_shapes(TouchShape* out, int max, int win_w, int win_h) {
     if ((!g_visible || off) && !menu) return 0;
     /* the button pictures (android/touch_icons), slightly see-through so the race stays visible; a pressed
      * one is more solid and a little smaller */
-    static const int k_img[C_COUNT] = {TOUCH_IMG_JUMP, TOUCH_IMG_BOOST, TOUCH_IMG_DRIFT, TOUCH_IMG_TORNADO, -1, -1,
-                                       TOUCH_IMG_SWITCH_X};
+    static const int k_img[C_COUNT] = {TOUCH_IMG_JUMP, TOUCH_IMG_BOOST, TOUCH_IMG_SHOULDER_R, TOUCH_IMG_TORNADO, -1, -1,
+                                       TOUCH_IMG_SWITCH_X, TOUCH_IMG_SWITCH_Y, TOUCH_IMG_SHOULDER_L, TOUCH_IMG_TRIGGER_Z};
     for (int i = 0; i < C_COUNT; i++) {
         if (menu && i != C_MENU) continue;  /* only the button that closes it while the menu is open */
-        if (i == C_SWITCH && !switch_shown()) continue;
         int pr = (g_pressed >> i) & 1;
         float r = g_c[i].r * (pr && k_img[i] >= 0 ? 0.93f : 1.0f);
         float a = k_img[i] >= 0 ? (pr ? 0.85f : 0.55f) : (pr ? 0.95f : 0.6f);
