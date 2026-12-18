@@ -308,6 +308,8 @@ decl int netplay_extra_seats(void);
 # The borrowed first view draws its camera target at full detail. The
 # viewport index itself must stay in range of the game's four view tables.
 decl int seats_camera_owns(unsigned view, unsigned racer);
+decl uint32_t seats_camera_mode(uint32_t mode, uint32_t racer);
+8180161C after { if (netplay_extra_seats()) c->r[0] = seats_camera_mode(c->r[0], c->r[30]); }
 8180EFB0 after { if (netplay_extra_seats()) c->cr[2] = seats_camera_owns(c->r[22], c->r[23]); }
 8180F490 after { if (netplay_extra_seats()) c->cr[2] = seats_camera_owns(c->r[22], c->r[23]); }
 decl unsigned seats_entry_count(uint32_t work);

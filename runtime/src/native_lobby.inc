@@ -430,6 +430,9 @@ static void auto_online_tick(void) {  /* once a frame, with live_poll */
         {   /* SR_AUTO_LEAVE=<session frame>: this player leaves there, as the F1 menu's Return to Main Menu does */
             static int leave = -1;
             if (leave < 0) { const char* e = getenv("SR_AUTO_LEAVE"); leave = e ? atoi(e) : 0; }
+            static int die = -1;  /* SR_AUTO_DIE=<session frame>: the game is gone at once, no goodbye (a crash, a closed app) */
+            if (die < 0) { const char* e = getenv("SR_AUTO_DIE"); die = e ? atoi(e) : 0; }
+            if (die && (int)g_frame == die) { rt_log("[auto] gone at frame %u without a goodbye", g_frame); _exit(0); }
             if (leave && (int)g_frame == leave) { void netplay_online_exit(void); rt_log("[auto] leaving at frame %u", g_frame); netplay_online_exit(); return; }
         }
         for (int i = 0; i < nshots; i++) if ((int)g_frame == shots[i]) { void overlay_request_screenshot(void); overlay_request_screenshot(); }

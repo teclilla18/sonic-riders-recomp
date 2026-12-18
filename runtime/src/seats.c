@@ -260,6 +260,22 @@ int seats_camera_frame(void) {
     return idx;
 }
 
+/* patches.txt 8180161C (camera fn 81801438): the camera's mode byte. Mode 1 follows a path object of the racer it
+ * looks at (racer +0x61C). On a device that points player 1's camera at its own racer, the mode still comes from
+ * player 1's racer: once that racer is driven by the CPU (its player left or finished) and takes such a path, the
+ * camera read the path of a racer that has none, a stale object, and the game crashed (eight-player test, seats 5-8,
+ * about 20 s after player 1 left, 2026-12-18). Then the plain chase mode is used instead. Device-local picture only. */
+uint32_t seats_camera_mode(uint32_t mode, uint32_t racer) {
+    int netplay_seat(void);
+    if (mode != 1 || netplay_seat() < GAME_SI_PORTS) return mode;
+    uint32_t p = ld32(racer + 0x61Cu);
+    if (p >= 0x80000000u && p < 0x82000000u && !(p & 3u)) {
+        uint32_t q = ld32(p + 4u);
+        if (q >= 0x80000000u && q < 0x82000000u && !(q & 3u)) return mode;
+    }
+    return 0;
+}
+
 /* The state checksum of rooms with seats 5-8 (netplay.c). Their devices point a camera at their own racer, so
  * presentation memory (cameras, draw buffers, lighting and animation state) differs between machines by design;
  * the race itself must not. Compared: the 8 racer records without the fields the drawing code keeps in them

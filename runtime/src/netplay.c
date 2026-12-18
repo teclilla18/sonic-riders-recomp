@@ -242,7 +242,9 @@ static const char* peer_name(void) {
 enum { M_HELLO = 1, M_WELCOME = 2, M_REJECT = 3, M_INPUT = 4, M_BYE = 5,
        M_PING = 6, M_PONG = 7,   /* 6-7: connection indicator only (older builds ignore unknown types) */
        M_VOTE = 8, M_VOTES = 9,   /* 8-9: stage voting, presentation only (never in guest memory) */
-       M_SAVE = 10 };             /* 10: seamless sessions, the host's save data in relay-sized pieces with WELCOME */
+       M_SAVE = 10,
+       M_SEATS = 11,              /* the host, once a second: every seat's address and who has left (host hand-over) */
+       M_RESYNC = 12 };           /* host hand-over: the inputs each remaining player already holds */             /* 10: seamless sessions, the host's save data in relay-sized pieces with WELCOME */
 /* The relay budget includes the save packet's own eight-byte header. */
 enum { SAVE_HEADER = 8, SAVE_PIECE = RELAY_MAX_PAYLOAD - SAVE_HEADER };
 #define PROTO 8  /* the host also returns the sender confirmed inputs */
@@ -260,6 +262,25 @@ static _Atomic int g_net;         /* 1: a session is on */
 static _Atomic int g_net_ended;   /* the session ended (desync, left, lost): the game goes on alone */
 static int g_me, g_players = 2, g_delay = 4;
 static int g_is_host;
+/* ---- The host leaves, the race goes on (user, 2026-12-18) ----
+ * The host confirms every input, so until now its leaving ended the race for all. Now the lowest seat still there
+ * takes over (g_host). The old host may have confirmed frames to one guest and not to another, so first every
+ * remaining player tells the new host which confirmed inputs it holds (M_RESYNC: the M_INPUT layout, sections for
+ * every seat) and the new host takes the furthest of each; only then does it confirm new frames, and the old host's
+ * seat gets the neutral "left" input like any leaver. Guests reach each other at the addresses the host hands out
+ * (M_SEATS; through the online server these are the seats' own server addresses). */
+static uint8_t g_gone[8];
+static int g_host;                    /* the host's seat: 0 until a hand-over */
+static int g_mig;                     /* 0 no hand-over; 1 waiting for the new host g_host; 2 this machine is taking over */
+static uint64_t g_mig_ns;
+static unsigned g_mig_tx, g_mig_rx, g_mig_any;  /* hand-over packets sent / taken / seen at all (the log) */
+static uint8_t g_mig_heard[8];
+static uint32_t g_mig_have[8][8];
+static unsigned g_seats_gone;         /* the host's last M_SEATS: seats that have left */
+static uint16_t g_lead_btn;           /* a host that is not player 1: its Track Select presses, sent as player 1's */
+static int g_me, g_players;
+static int talks(int p) { return p != g_me && ((g_is_host || g_mig == 2) ? 1 : p == g_host); }
+#define FOR_PEERS(p) for (int p = 0; p < g_players; p++) if (!talks(p)) continue; else
 static int g_test_coordinator;  /* local test server confirms inputs, P1 owns menu choices */
 static int g_native_session;
 static uint32_t native_seed_addr;
@@ -411,7 +432,7 @@ static int median5(const NetPeer* q) {
 }
 static void conn_update(uint64_t now) {
     int worst = -1;
-    for (int p = g_is_host; p < (g_is_host ? g_players : 1); p++) {
+    FOR_PEERS(p) {
         int m = median5(&g_peers[p]);
         if (m > worst) worst = m;
         if ((double)(now - g_peers[p].last_recv_ns) > 1.5e9) worst = 1 << 30;  /* silent for 1.5 s */
@@ -441,13 +462,28 @@ static void conn_update(uint64_t now) {
 }
 static void net_send_input(void);
 static void send_peer(int p, const uint8_t* msg, int len);
+static void mig_send(int p);
+static int mig_begin(const char* why);
+static void mig_pump(void);
+static void mig_handle(int p, const uint8_t* m, int len);
+static void confirm_inputs(uint32_t f, int racing, uint64_t silence_ns);
 static void ping_tick(void) {  /* four times a second, to every machine we talk to */
     uint64_t now = platform_now_ns();
     if (now - g_ping_last_ns < 250000000ull) return;
     g_ping_last_ns = now;
     uint8_t m[12] = {'S', 'R', M_PING, (uint8_t)g_me};
     for (int i = 0; i < 8; i++) m[4 + i] = (uint8_t)(now >> (8 * i));
-    for (int p = g_is_host; p < (g_is_host ? g_players : 1); p++) send_peer(p, m, sizeof m);
+    FOR_PEERS(p) send_peer(p, m, sizeof m);
+    static unsigned tick;
+    if (g_is_host && g_players > 2 && !(++tick & 3)) {  /* once a second */
+        uint8_t t[8 + 6 * 8] = {'S', 'R', M_SEATS, (uint8_t)g_me, 0, (uint8_t)g_players};
+        for (int q = 0; q < g_players; q++) {
+            if (g_gone[q]) t[4] |= (uint8_t)(1u << q);
+            memcpy(t + 8 + q * 6, &g_peers[q].addr.sin_addr.s_addr, 4);
+            memcpy(t + 12 + q * 6, &g_peers[q].addr.sin_port, 2);
+        }
+        FOR_PEERS(p) if (!g_gone[p]) send_peer(p, t, 8 + 6 * g_players);
+    }
     conn_update(now);
 }
 
@@ -566,18 +602,17 @@ uint32_t load_gate(uint32_t done) {
     if (!gate_on()) return done;
     return done && g_gate_open ? done : 0;
 }
-static uint8_t g_gone[MAXP];
 static uint32_t g_gone_filled[MAXP];
 static unsigned g_left_seen;          /* seats whose PAD_SEAT_LEFT this machine has acted on */
 static uint32_t g_left_banner_until;  /* frame at which the "left" banner goes away */
 static uint32_t g_sent_upto;
 static int live_guests(void) {
     int n = 0;
-    for (int p = 1; p < g_players; p++) n += !g_gone[p];
+    for (int p = 0; p < g_players; p++) n += p != g_host && !g_gone[p];
     return n;
 }
 static int drop_seat(int p, const char* why) {  /* host only; 0: the last guest, the caller ends the session */
-    if (!g_is_host || p < 1 || p >= g_players || g_gone[p] || live_guests() < 2) return 0;
+    if (!g_is_host || p == g_me || p < 0 || p >= g_players || g_gone[p] || live_guests() < 2) return 0;
     g_gone[p] = 1;
     g_gone_filled[p] = g_have[p];  /* the host passes on every real input it holds; later frames are neutral */
     rt_log("[net] player %d %s at frame %u: the race goes on without them (neutral from frame %u)",
@@ -585,7 +620,7 @@ static int drop_seat(int p, const char* why) {  /* host only; 0: the last guest,
     return 1;
 }
 static void gone_fill(void) {
-    for (int p = 1; p < g_players; p++) {
+    for (int p = 0; p < g_players; p++) {
         if (!g_gone[p]) continue;
         while (g_gone_filled[p] < g_local_upto) {
             uint32_t f = ++g_gone_filled[p];
@@ -593,8 +628,12 @@ static void gone_fill(void) {
             /* A vacated seat must still get past Player Entry. Send ordinary
              * A taps there after announcing the departure. These go through
              * the same confirmed stream and recording as a real selection. */
-            if ((g_left_seen & (1u << p)) && f % 30 < 2 && menu_screen(NULL) == SCREEN_PLAYER_ENTRY)
+            if (p == 0 && g_lead_btn) n.buttons = g_lead_btn;  /* Track Select listens to player 1 only */
+            else if ((g_left_seen & (1u << p)) && f % 30 < 2 && menu_screen(NULL) == SCREEN_PLAYER_ENTRY)
                 n.buttons = 0x0100u;
+            /* player 1's seat also starts the race from Player Entry (START), which nobody else can */
+            else if (p == 0 && (g_left_seen & 1u) && f % 30 >= 15 && f % 30 < 17 && menu_screen(NULL) == SCREEN_PLAYER_ENTRY)
+                n.buttons = 0x1000u;
             else n.buttons = PAD_SEAT_LEFT;
             pack(&n, g_in[p][f % RING]);
             g_in_f[p][f % RING] = f;
@@ -651,7 +690,7 @@ static void net_end(int why, uint32_t frame, const char* log_text, const char* b
         len = sizeof b;
     }
     for (int i = 0; i < 3 && g_sock != SOCK_BAD; i++)
-        for (int p = g_is_host; p < (g_is_host ? g_players : 1); p++) if (!g_gone[p]) send_peer(p, b, (int)len);
+        FOR_PEERS(p) if (!g_gone[p]) send_peer(p, b, (int)len);
 }
 
 static void sum_check(int p, uint32_t f) {
@@ -714,8 +753,13 @@ static void net_send_input_to(int p, uint32_t upto_unused) {
 }
 
 static void net_send_input(void) {
+    if (g_mig) {  /* hand-over: what this machine holds, instead of new inputs */
+        FOR_PEERS(p) if (!g_gone[p]) mig_send(p);
+        g_last_send_ns = platform_now_ns();
+        return;
+    }
     uint32_t upto = g_is_host ? input_ready() : g_local_upto;
-    for (int p = g_is_host; p < (g_is_host ? g_players : 1); p++) if (!g_gone[p]) net_send_input_to(p, upto);
+    FOR_PEERS(p) if (!g_gone[p]) net_send_input_to(p, upto);
     g_sent_upto = upto;
     g_fwd_pending = 0;
     g_last_send_ns = platform_now_ns();
@@ -782,10 +826,10 @@ static void vote_send(void) {  /* four times a second while voting */
         uint8_t m[8 + MAXP] = {'S', 'R', M_VOTES, (uint8_t)g_me, (uint8_t)((g_vote_left + 59) / 60), (uint8_t)g_vote_result,
                          (uint8_t)g_players, 0};
         for (int p = 0; p < MAXP; p++) m[8 + p] = (uint8_t)g_votes[p];
-        for (int p = 1; p < g_players; p++) if (!g_gone[p]) send_peer(p, m, sizeof m);
+        FOR_PEERS(p) if (!g_gone[p]) send_peer(p, m, sizeof m);
     } else if (g_vote_mine && g_votes[g_me] != g_vote_mine) {
         uint8_t m[5] = {'S', 'R', M_VOTE, (uint8_t)g_me, (uint8_t)g_vote_mine};
-        send_peer(0, m, sizeof m);
+        send_peer(g_host, m, sizeof m);
     }
 }
 /* Host only. Each connected voter contributes one entry. Duplicate track
@@ -891,6 +935,7 @@ static void vote_publish(int on) {
 /* this machine's controller during the vote: it moves this player's own choice and the game hears nothing from it
  * (the host's presses are generated below), except the host's B (leaves Track Select; the vote starts again) */
 static void vote_frame(GcPad* local) {
+    g_lead_btn = 0;
     uint32_t work = 0;
     int screen = menu_screen(&work);
     static int off = -1;  /* SR_NOVOTE=1: no vote, the host's controller drives Track Select (scripted tests) */
@@ -923,7 +968,7 @@ static void vote_frame(GcPad* local) {
         if (press & 0x0100u) {
             vote_se(VOTE_SE_OK);
             g_vote_mine = g_vote_cursor;
-            if (g_is_host) g_votes[0] = g_vote_mine;
+            if (g_is_host) g_votes[g_me] = g_vote_mine;
             rt_log("[vote] this player votes for track %d", g_vote_mine);
         }
     }
@@ -931,7 +976,7 @@ static void vote_frame(GcPad* local) {
         static int had_result;
         if (g_vote_result && !had_result) {
             roul_begin();
-            if (g_me == 0) g_vote_gen = -(roul_frames() + 45);  /* the host presses once it has landed */
+            if (g_me == 0 || (g_is_host && g_host)) g_vote_gen = -(roul_frames() + 45);  /* the host presses once it has landed */
         }
         had_result = g_vote_result != 0;
         /* the draw: the cursor sound on every hop, the confirm sound where it lands (user, 2026-12-17) */
@@ -957,7 +1002,7 @@ static void vote_frame(GcPad* local) {
     }
     /* The room leader drives Track Select even when a separate loopback
      * coordinator confirms inputs for all seats, including player one. */
-    if (g_me == 0 && g_vote_result && !keep) {
+    if ((g_me == 0 || (g_is_host && g_host)) && g_vote_result && !keep) {
         /* one press every half second until the game leaves Track Select, each chosen from what the game shows now
          * (presses count g_delay frames later, so the next choice sees this one's effect; a press lost in a menu
          * animation is simply made again): on the row Left / Right to the pair, A; in the pair's choice Up / Down,
@@ -969,7 +1014,8 @@ static void vote_frame(GcPad* local) {
             uint16_t btn;
             if (open) btn = cur == want ? 0x0100u : want > 8 ? 0x0004u /* DOWN */ : 0x0008u /* UP */;
             else btn = pair_cur < pair_want ? 0x0002u : pair_cur > pair_want ? 0x0001u : 0x0100u;
-            local->buttons = btn;  /* held 4 frames */
+            if (g_me == 0) local->buttons = btn;  /* held 4 frames */
+            else g_lead_btn = btn;  /* gone_fill: goes out as the vacated player 1 seat's input */
             if (g_vote_gen >= 33) {
                 g_vote_gen = 0;
                 if (btn == 0x0100u && !g_vote_done) {
@@ -1000,14 +1046,185 @@ int netplay_vote(int* seconds, int* cursor, int* mine, int* result, int* votes, 
 }
 int netplay_vote_key(void) { return g_vote_on ? g_vote_key : -1; }
 
+/* ---- host hand-over (see g_host) ---- */
+static void mig_send(int p) {
+    uint8_t m[8 + 4 * MAXP + MAXP * (NET_SECTION_HEAD + NET_MAX_BATCH * 8)];
+    NetPeer* peer = &g_peers[p];
+    int slots[MAXP], nsec = 0;
+    if (g_mig == 1)
+        for (int s = 0; s < g_players; s++) if (g_have[s] > peer->ack[s]) slots[nsec++] = s;
+    int budget = relay_seat_of(&peer->addr) >= 0 ? RELAY_MAX_PAYLOAD : NET_SAFE_UDP;
+    uint32_t max_frames = input_batch(nsec, budget);
+    m[0] = 'S'; m[1] = 'R'; m[2] = M_RESYNC; m[3] = (uint8_t)g_me;
+    m[4] = (uint8_t)nsec; m[5] = 0; m[6] = (uint8_t)g_host; m[7] = 0;
+    for (int q = 0; q < g_players; q++) if (g_gone[q]) m[7] |= (uint8_t)(1u << q);
+    for (int s = 0; s < ACK_SLOTS; s++) put32(m + 8 + s * 4, s < g_players ? g_have[s] : 0);
+    size_t len = (size_t)INPUT_HEADER;
+    for (int i = 0; i < nsec; i++) {
+        int s = slots[i];
+        uint32_t from = peer->ack[s] + 1, n = g_have[s] - peer->ack[s];
+        if (n > max_frames) n = max_frames;
+        m[len] = (uint8_t)s; put32(m + len + 1, from); m[len + 5] = (uint8_t)n;
+        len += NET_SECTION_HEAD;
+        for (uint32_t k = 0; k < n; k++, len += 8) memcpy(m + len, g_in[s][(from + k) % RING], 8);
+    }
+    send_peer(p, m, (int)len);
+    g_mig_tx++;
+}
+/* the next host: the lowest seat still there. 0: nobody else is left (the caller ends the session) */
+static int mig_next(const char* why) {
+    int alive = 0, c = -1;
+    for (int p = g_players - 1; p >= 0; p--) if (!g_gone[p]) { alive++; c = p; }
+    if (alive < 2) return 0;
+    uint64_t now = platform_now_ns();
+    g_host = c;
+    g_mig_ns = now;
+    g_fwd_pending = 0;
+    for (int p = 0; p < g_players; p++) {
+        if (p == g_me || g_gone[p] || (c != g_me && p != c)) continue;
+        struct sockaddr_in a = g_peers[p].addr;
+        memset(&g_peers[p], 0, sizeof g_peers[p]);
+        g_peers[p].addr = a;
+        g_peers[p].last_recv_ns = now;
+        for (int s = 0; s < MAXP; s++) g_peers[p].ack[s] = g_have[s];  /* nothing to send until it says what it holds */
+        if (!a.sin_port) { rt_log("[net] no address for player %d: no hand-over", p + 1); return 0; }
+    }
+    memset(g_mig_heard, 0, sizeof g_mig_heard);
+    g_mig = c == g_me ? 2 : 1;
+    rt_log("[net] frame %u: the host %s; %s", g_frame, why,
+           c == g_me ? "this machine takes over as host" : "waiting for the new host");
+    if (c != g_me) rt_log("[net] the new host is player %d", c + 1);
+    return 1;
+}
+static int mig_begin(const char* why) {  /* a guest: the host said goodbye or went silent */
+    if (g_is_host || g_test_coordinator) return 0;
+    if (g_mig == 1) {  /* the player meant to take over went silent too */
+        rt_log("[net] host hand-over: the new host did not answer (%u sent, %u seen)", g_mig_tx, g_mig_any);
+        g_gone[g_host] = 1;
+        return mig_next("candidate stopped answering");
+    }
+    if (g_mig) return 1;
+    g_gone[g_host] = 1;
+    for (int p = 0; p < g_players; p++)
+        if (p != g_me && ((g_seats_gone | g_left_seen) >> p & 1)) g_gone[p] = 1;
+    return mig_next(why);
+}
+static void mig_finish(void) {
+    uint64_t now = platform_now_ns();
+    int others = 0;
+    for (int p = 0; p < g_players; p++) others += p != g_me && !g_gone[p];
+    if (!others) {
+        g_mig = 0;
+        net_end(BYE_LOST, g_frame, "host hand-over: nobody else is left", "Connection lost.");
+        return;
+    }
+    if (g_local_upto < g_have[g_me]) g_local_upto = g_have[g_me];
+    for (uint32_t f = g_have[g_me] + 1; f <= g_local_upto; f++) {  /* our own inputs nobody had confirmed yet */
+        memcpy(g_in[g_me][f % RING], g_proposed[f % RING], 8);
+        g_in_f[g_me][f % RING] = f;
+    }
+    for (int p = 0; p < g_players; p++) {
+        if (p == g_me) continue;
+        if (g_gone[p]) { g_gone_filled[p] = g_have[p]; continue; }
+        for (int s = 0; s < g_players; s++) g_peers[p].ack[s] = g_mig_have[p][s];
+        g_peers[p].last_recv_ns = now;
+    }
+    memset(g_late, 0, sizeof g_late);
+    g_is_host = 1;
+    g_mig = 0;
+    g_host_tick = now;
+    g_fwd_pending = 1;
+    rt_log("[net] frame %u: this machine is the host now (%d other player%s); the race goes on", g_frame, others,
+           others == 1 ? "" : "s");
+}
+static void mig_pump(void) {  /* the new host: has every remaining player said what it holds, and do we hold it too? */
+    if (g_mig != 2) return;
+    uint64_t now = platform_now_ns();
+    for (int p = 0; p < g_players; p++) {
+        if (p == g_me || g_gone[p]) continue;
+        int behind = !g_mig_heard[p];
+        for (int s = 0; s < g_players && !behind; s++) behind = g_have[s] < g_mig_have[p][s];
+        if (!behind) continue;
+        if (now - (g_mig_heard[p] ? g_peers[p].last_recv_ns : g_mig_ns) < 3000000000ull) return;
+        g_gone[p] = 1;
+        rt_log("[net] host hand-over: player %d did not answer; the race goes on without them (%u sent, %u taken, %u seen)",
+               p + 1, g_mig_tx, g_mig_rx, g_mig_any);
+    }
+    mig_finish();
+}
+static void mig_handle(int p, const uint8_t* m, int len) {
+    g_mig_any++;
+    if (len < INPUT_HEADER || m[3] != p || g_is_host) return;
+    uint32_t nsec = m[4];
+    size_t pos = (size_t)INPUT_HEADER;
+    for (uint32_t i = 0; i < nsec; i++) {
+        if (pos + NET_SECTION_HEAD > (size_t)len) return;
+        pos += NET_SECTION_HEAD + (size_t)m[pos + 5] * 8;
+    }
+    if (pos != (size_t)len) return;
+    /* another player noticed first that the host is gone (each machine times a silent host by itself): it counts on
+     * this machine as the new host, or it is taking over itself and waits for what we hold */
+    if (!g_test_coordinator && ((g_mig != 2 && m[6] == g_me) || (!g_mig && m[6] == p && p != g_host))) {
+        if (!g_mig) g_gone[g_host] = 1;
+        for (int q = 0; q < g_players; q++) if (q != g_me && q != p && (m[7] >> q & 1)) g_gone[q] = 1;
+        if (!mig_next("is gone for the others")) return;
+    }
+    NetPeer* peer = &g_peers[p];
+    if (g_mig == 1 && p == g_host) {  /* the new host says what it holds: send it what it lacks */
+        peer->last_recv_ns = platform_now_ns();
+        for (int s = 0; s < g_players; s++) {
+            uint32_t hv = get32(m + 8 + s * 4);
+            peer->ack[s] = hv < g_have[s] ? hv : g_have[s];
+        }
+        return;
+    }
+    if (g_mig != 2) return;
+    g_mig_rx++;
+    peer->last_recv_ns = platform_now_ns();
+    pos = (size_t)INPUT_HEADER;
+    for (uint32_t i = 0; i < nsec; i++) {
+        int s = m[pos];
+        uint32_t f0 = get32(m + pos + 1), n = m[pos + 5];
+        const uint8_t* data = m + pos + NET_SECTION_HEAD;
+        pos += NET_SECTION_HEAD + n * 8;
+        if (s >= g_players) continue;
+        for (uint32_t k = 0; k < n; k++, data += 8) {
+            uint32_t f = f0 + k;
+            if (f <= g_have[s] || f - g_have[s] > INPUT_WINDOW) continue;
+            memcpy(g_in[s][f % RING], data, 8);
+            g_in_f[s][f % RING] = f;
+        }
+        while (g_in_f[s][(g_have[s] + 1) % RING] == g_have[s] + 1) g_have[s]++;
+    }
+    for (int s = 0; s < g_players; s++) g_mig_have[p][s] = get32(m + 8 + s * 4);
+    g_mig_heard[p] = 1;
+}
+
 static void net_handle(const uint8_t* m, int len, const struct sockaddr_in* from) {
     if (len < 4 || m[0] != 'S' || m[1] != 'R') return;
-    int p = g_is_host;
-    int end = g_is_host ? g_players : 1;
-    while (p < end && !same_peer(from, &g_peers[p].addr)) p++;
-    if (p == end || g_gone[p]) return;
+    int p = 0;
+    while (p < g_players && (p == g_me || !g_peers[p].addr.sin_port || !same_peer(from, &g_peers[p].addr))) p++;
+    if (p == g_players || g_gone[p]) return;
+    if (!talks(p) && m[2] != M_RESYNC) return;
     NetPeer* peer = &g_peers[p];
     switch (m[2]) {
+    case M_SEATS:  /* guest: where the other seats are, and who has left */
+        if (!g_is_host && !g_mig && p == g_host && len >= 8 + 6 * g_players && m[3] == p) {
+            g_seats_gone = m[4];
+            for (int q = 0; q < g_players; q++) {
+                if (q == g_me || q == g_host) continue;
+                struct sockaddr_in a;
+                memset(&a, 0, sizeof a);
+                a.sin_family = AF_INET;
+                memcpy(&a.sin_addr.s_addr, m + 8 + q * 6, 4);
+                memcpy(&a.sin_port, m + 12 + q * 6, 2);
+                g_peers[q].addr = a;
+            }
+        }
+        break;
+    case M_RESYNC:
+        mig_handle(p, m, len);
+        break;
     case M_PING: {
         if (len != 12 || m[3] != p) return;
         uint8_t r[12];
@@ -1022,7 +1239,7 @@ static void net_handle(const uint8_t* m, int len, const struct sockaddr_in* from
         }
         break;
     case M_VOTES:  /* guest: the host's tally, seconds left and the result */
-        if (!g_is_host && len >= 12 && m[3] == 0) {
+        if (!g_is_host && len >= 12 && m[3] == g_host) {
             g_vote_left = m[4] * 60;
             if (m[5] && !g_vote_result) rt_log("[vote] the room chose track %d", m[5]);
             g_vote_result = m[5] <= VOTE_TRACKS ? m[5] : 0;
@@ -1055,7 +1272,7 @@ static void net_handle(const uint8_t* m, int len, const struct sockaddr_in* from
             snprintf(b, sizeof b, "Desync: the two games no longer match (frame %u).\nThe online session has ended.", get32(m + 8));
             if (g_native_session && !g_net_ended) sim_dump(get32(m + 8));
             net_end(BYE_DESYNC, get32(m + 8), t, b);
-        } else if (!drop_seat(p, "left")) {
+        } else if (g_is_host ? !drop_seat(p, "left") : !mig_begin("left")) {
             net_end(BYE_LEFT, g_frame, "the other player left", "The other player left the online session.");
         }
         break;
@@ -1069,12 +1286,16 @@ static void net_handle(const uint8_t* m, int len, const struct sockaddr_in* from
         }
         if (pos + ns * 8 != (size_t)len) return;
         peer->last_recv_ns = platform_now_ns();
+        if (g_mig == 1 && p == g_host) {  /* the new host is confirming inputs: the hand-over is done */
+            g_mig = 0;
+            rt_log("[net] frame %u: player %d is the host now; the race goes on", g_frame, p + 1);
+        }
         for (int s = 0; s < g_players && s < MAXP; s++) {
             uint32_t ack = get32(m + 8 + s * 4);
             /* The host advertises its current input frame even when we are
              * playing back an older part of the receive window. Bound the
              * clock by the largest lag the host can still serve. */
-            if (!g_is_host && s == 0 && ack > g_host_horizon &&
+            if (!g_is_host && s == g_host && ack > g_host_horizon &&
                 ack > g_frame && ack - g_frame <= RING)
                 g_host_horizon = ack;
             if (!g_is_host && s == g_me) {
@@ -1092,7 +1313,7 @@ static void net_handle(const uint8_t* m, int len, const struct sockaddr_in* from
             const uint8_t* data = m + pos + NET_SECTION_HEAD;
             pos += NET_SECTION_HEAD + n * 8;
             /* a guest brings only its own player; only the host passes on the others */
-            if (s >= g_players || (g_is_host ? s != p : p != 0)) continue;
+            if (s >= g_players || (g_is_host ? s != p : p != g_host)) continue;
             for (uint32_t k = 0; k < n; k++, data += 8) {
                 uint32_t f = f0 + k;
                 /* g_have is the receive cursor, not the simulation cursor.
@@ -1146,12 +1367,12 @@ static void net_poll(int ms) {
  * stale menu press forward when its release might have been lost. */
 static void confirm_inputs(uint32_t f, int racing, uint64_t silence_ns) {
     uint64_t now = platform_now_ns();
-    for (int p = 1; p < g_players; ++p) {
-        if (g_gone[p]) continue;
+    for (int p = 0; p < g_players; ++p) {
+        if (p == g_me || g_gone[p]) continue;
         /* Check silence outside the guest wait loop too. A peer sending only
          * keepalives eventually falls outside the recoverable resend window. */
-        int silent = now - g_peers[p].last_recv_ns > silence_ns;
-        if (silent || f > g_peers[p].ack[0] + INPUT_WINDOW - (uint32_t)g_delay) {
+        int silent = now > g_peers[p].last_recv_ns && now - g_peers[p].last_recv_ns > silence_ns;
+        if (silent || f > g_peers[p].ack[g_me] + INPUT_WINDOW - (uint32_t)g_delay) {
             if (drop_seat(p, silent ? "stopped answering" : "fell behind")) continue;
             net_end(BYE_LOST, f, silent ? "last guest stopped answering" : "last guest fell behind", "Connection lost.");
             return;
@@ -1228,7 +1449,7 @@ static void net_frame(GcPad* pads) {
         if (gate_on() && ld8(LOAD_FLAG)) local.buttons |= (uint16_t)(((g_gate_jobs % 3u) + 1u) << 13);
         while (g_local_upto < target) {
             unsigned i = ++g_local_upto % RING;
-            pack(&local, g_is_host ? g_in[0][i] : g_proposed[i]);
+            pack(&local, g_is_host ? g_in[g_me][i] : g_proposed[i]);
         }
     }
     net_send_input();
@@ -1254,7 +1475,10 @@ static void net_frame(GcPad* pads) {
         net_poll(2);
         if (g_inet) relay_direct_pump();  /* a direct link that went quiet must fall back to the server here too */
         vi_det_keepalive();  /* the game is held on purpose: no backstops */
-        uint64_t now = platform_now_ns();
+        if (g_mig == 2) mig_pump();
+        uint64_t now = platform_now_ns();  /* after the hand-over step: it stamps the players with the time */
+        /* the frame a hand-over ends on: the new host did not run its confirm step above */
+        if (g_is_host && now - t0 > 50000000ull && !g_net_ended) confirm_inputs(f, 0, 8000000000ull);
         if (now - g_last_send_ns > 15000000ull || (g_fwd_pending && live_guests() >= 2))
             net_send_input();  /* resend (UDP loses packets); host: pass a guest's inputs on at once */
         if (!waited && now - t0 > 1000000000ull) {
@@ -1264,14 +1488,16 @@ static void net_frame(GcPad* pads) {
             snprintf(wb, sizeof wb, "Waiting for %s...", peer_name());
             if (!g_native_session) overlay_set_banner(wb);
         }
-        for (int p = g_is_host; p < (g_is_host ? g_players : 1); p++)
+        FOR_PEERS(p)
             /* a silent player is given up after 4 s, not 10, when a room goes on without them (OLED 2026-11-28: the
              * whole race froze 9.9 s when a player's game was closed without a goodbye) and in any race: a 2-player
              * room froze 10 s when the S23 was closed mid-race (2026-11-29); the other player then races on offline */
-            if (!g_gone[p] && (double)(now - g_peers[p].last_recv_ns) >
-                                  ((((g_is_host && live_guests() >= 2) || menu_screen(NULL) < 0) && timeout_s > 4.0)
+            /* (a hand-over begun in this pass stamps its players with a later time than `now`: not silence) */
+            if (g_mig != 2 && !g_gone[p] && now > g_peers[p].last_recv_ns && (double)(now - g_peers[p].last_recv_ns) >
+                                  (g_mig == 1 ? 3.0 :
+                                   (((g_is_host && live_guests() >= 2) || menu_screen(NULL) < 0) && timeout_s > 4.0)
                                        ? (g_is_host ? 8.0 : 6.0) : timeout_s) * 1e9 &&  /* were 4 s; a silent host freezes its guests, so less there */
-                !drop_seat(p, "stopped answering"))
+                (g_is_host ? !drop_seat(p, "stopped answering") : !mig_begin("stopped answering")))
                 net_end(BYE_LOST, f, "connection lost: a player stopped answering",
                         "Connection lost: a player stopped answering.\nThe online session has ended.");
     }
@@ -1579,10 +1805,11 @@ static int net_connect(const char* spec) {
     g_ports = g_players;
     g_net = 1;
     uint64_t now = platform_now_ns();
-    for (int p = g_is_host; p < (g_is_host ? g_players : 1); p++) {
+    FOR_PEERS(p) {
         for (int s = 0; s < MAXP; s++) g_peers[p].ack[s] = (uint32_t)g_delay;
         g_peers[p].last_recv_ns = now;
     }
+    g_host = 0; g_mig = 0; g_seats_gone = 0; g_lead_btn = 0;
     g_local_upto = (uint32_t)g_delay;
     g_host_tick = now;
     g_host_horizon = g_local_upto;
@@ -2440,7 +2667,7 @@ void netplay_latch(GcPad* pads) {
         g_sum_mine_f[f % RING] = f;
         memcpy(g_pages[f % RING], g_page_next, sizeof g_page_next);
         g_sum_upto = f;  /* net_frame sends it */
-        for (int p = g_is_host; p < (g_is_host ? g_players : 1); p++) sum_check(p, f);
+        FOR_PEERS(p) sum_check(p, f);
         net_frame(pads);
         if (gate_on()) {  /* the load gate: every player still here idle after the current job */
             const unsigned want = (g_gate_jobs % 3u) + 1u;
@@ -2495,7 +2722,7 @@ void si_session_delay(Cpu* c) {
  * (the others race on, this seat handed to the game) and the game goes back to Mode Select behind the black
  * "Returning to main menu" screen. */
 int netplay_online_place(void) {
-    if (g_net && !g_net_ended) return g_is_host && g_players > 2 ? 3 : 2;  /* 3: hosting others who would lose this race */
+    if (g_net && !g_net_ended) return 2;
     return live.active && live.opened ? 1 : 0;
 }
 void netplay_online_exit(void) {

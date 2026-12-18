@@ -2883,8 +2883,7 @@ void quit_confirm() {
     if (g_leave_popup) {
         heading("Return to the main menu?");
         const int place = netplay_online_place();
-        note(place == 3 ? "You are hosting this race: it will end for everyone. The room stays open and another player becomes its host."
-           : place == 2 ? "You will be disconnected from this race. The others carry on without you."
+        note(place == 2 ? "You will be disconnected from this race. The others carry on without you."
                         : "You will leave this room. It stays open for the others.");
         ImGui::Spacing();
         const bool first = g_quit_enter;

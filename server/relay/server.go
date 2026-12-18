@@ -710,6 +710,19 @@ func (s *Server) leave(ss *Session, why uint16) {
 	ss.room, ss.ready = nil, false
 	ss.returning = false
 	r.members[ss.seat] = nil
+	// A race goes on without its host (the games hand the host's job to another player among themselves): the room
+	// stays, without a host and closed to newcomers, until its last member has left.
+	if ss.seat == 0 && r.state == roomRacing && r.count() > 0 {
+		s.roomState(r)
+		return
+	}
+	if ss.seat != 0 && r.host() == nil && r.count() == 0 {
+		delete(s.rooms, r.id)
+		if r.code != "" {
+			delete(s.codes, r.code)
+		}
+		return
+	}
 	if ss.seat == 0 {
 		for i, m := range r.members {
 			if m != nil {
