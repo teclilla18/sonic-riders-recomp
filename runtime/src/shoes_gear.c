@@ -1185,6 +1185,7 @@ static void appearance_input(int row, unsigned seat) {
     static uint16_t previous[4];
     static unsigned long long last[4];
     extern unsigned long long g_game_frames_done;
+    if (!g_switch_seen) rt_log("[appearance] X switches the Shoes look here (phones: the touch X shows)");
     g_switch_seen = g_game_frames_done + 1;
     GcPad pad;
     si_camera_pad((int)seat, &pad);
