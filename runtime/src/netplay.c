@@ -467,6 +467,8 @@ static int mig_begin(const char* why);
 static void mig_pump(void);
 static void mig_handle(int p, const uint8_t* m, int len);
 static void confirm_inputs(uint32_t f, int racing, uint64_t silence_ns);
+static uint8_t g_drop_tell[];
+static void drop_tell(int p);
 static void ping_tick(void) {  /* four times a second, to every machine we talk to */
     uint64_t now = platform_now_ns();
     if (now - g_ping_last_ns < 250000000ull) return;
@@ -483,6 +485,7 @@ static void ping_tick(void) {  /* four times a second, to every machine we talk 
             memcpy(t + 12 + q * 6, &g_peers[q].addr.sin_port, 2);
         }
         FOR_PEERS(p) if (!g_gone[p]) send_peer(p, t, 8 + 6 * g_players);
+        for (int q = 0; q < g_players; q++) if (g_gone[q] && g_drop_tell[q]) { g_drop_tell[q]--; drop_tell(q); }
     }
     conn_update(now);
 }
@@ -576,6 +579,7 @@ static void send_peer(int p, const uint8_t* msg, int len) {
 static int menu_screen(uint32_t* work);
 static void native_race_return(GcPad* pad);
 static uint32_t find_game_task(uint32_t function);
+static unsigned g_restore_ticks;
 static void auto_online_tick(void);
 static void auto_online_pad(GcPad* p);
 static int auto_pre;
@@ -615,9 +619,20 @@ static int live_guests(void) {
     for (int p = 0; p < g_players; p++) n += p != g_host && !g_gone[p];
     return n;
 }
+/* A player the host goes on without (fell behind, stopped answering) is told so, a few times: its game may still be
+ * running. Live test 2026-12-18: a phone dropped for falling behind kept going, found the host silent, started a
+ * host hand-over, and every other player followed it away from a host that was fine: the room fell apart. */
+static uint8_t g_drop_tell[MAXP];
+static void drop_tell(int p) {
+    uint8_t b[12] = {'S', 'R', M_BYE, (uint8_t)g_me, 2 /* BYE_LOST */, 2 /* dropped */};
+    put32(b + 8, g_frame);
+    if (g_sock != SOCK_BAD) send_peer(p, b, sizeof b);
+}
 static int drop_seat(int p, const char* why) {  /* host only; 0: the last guest, the caller ends the session */
     if (!g_is_host || p == g_me || p < 0 || p >= g_players || g_gone[p] || live_guests() < 2) return 0;
     g_gone[p] = 1;
+    g_drop_tell[p] = 6;
+    drop_tell(p);
     g_gone_filled[p] = g_have[p];  /* the host passes on every real input it holds; later frames are neutral */
     rt_log("[net] player %d %s at frame %u: the race goes on without them (neutral from frame %u)",
            p + 1, why, g_frame, g_have[p] + 1);
@@ -668,7 +683,7 @@ enum { BYE_LEFT = 0, BYE_DESYNC = 1, BYE_LOST = 2 };
 static char g_return_why[96];
 int netplay_returning(const char** why) {
     if (why) *why = g_return_why;
-    return g_native_restore != 0;
+    return g_native_restore != 0 && g_restore_ticks < 1500;  /* 25 s at most: never a black screen for good */
 }
 static void net_end(int why, uint32_t frame, const char* log_text, const char* banner) {
     if (g_net_ended) return;
@@ -1174,6 +1189,7 @@ static void mig_handle(int p, const uint8_t* m, int len) {
     if (pos != (size_t)len) return;
     /* another player noticed first that the host is gone (each machine times a silent host by itself): it counts on
      * this machine as the new host, or it is taking over itself and waits for what we hold */
+    if (!g_mig && platform_now_ns() - g_peers[g_host].last_recv_ns < 2000000000ull) return;  /* our host is fine */
     if (!g_test_coordinator && ((g_mig != 2 && m[6] == g_me) || (!g_mig && m[6] == p && p != g_host))) {
         if (!g_mig) g_gone[g_host] = 1;
         for (int q = 0; q < g_players; q++) if (q != g_me && q != p && (m[7] >> q & 1)) g_gone[q] = 1;
@@ -1221,6 +1237,7 @@ static void net_handle(const uint8_t* m, int len, const struct sockaddr_in* from
     case M_SEATS:  /* guest: where the other seats are, and who has left */
         if (!g_is_host && !g_mig && p == g_host && len >= 8 + 6 * g_players && m[3] == p) {
             g_seats_gone = m[4];
+            for (int q = 0; q < g_players; q++) if (q != g_me && q != g_host && (m[4] >> q & 1)) g_gone[q] = 1;
             for (int q = 0; q < g_players; q++) {
                 if (q == g_me || q == g_host) continue;
                 struct sockaddr_in a;
@@ -1282,6 +1299,9 @@ static void net_handle(const uint8_t* m, int len, const struct sockaddr_in* from
             snprintf(b, sizeof b, "Desync: the two games no longer match (frame %u).\nThe online session has ended.", get32(m + 8));
             if (g_native_session && !g_net_ended) sim_dump(get32(m + 8));
             net_end(BYE_DESYNC, get32(m + 8), t, b);
+        } else if (m[5] == 2) {  /* the host went on without this machine */
+            if (!g_is_host && p == g_host)
+                net_end(BYE_LOST, g_frame, "the host went on without this machine (it fell behind or stopped answering)", "Connection lost.");
         } else if (g_is_host ? !drop_seat(p, "left") : !mig_begin("left")) {
             net_end(BYE_LEFT, g_frame, "the other player left", "The other player left the online session.");
         }
@@ -2487,22 +2507,37 @@ static int menu_screen(uint32_t* work) {
 /* After lockstep ends, each client reaches the countdown and pause menu
  * independently. Drive the native flow on port 0, leaving task ownership,
  * save handling and scene teardown to the game. */
+static unsigned g_restore_ticks;  /* frames this machine has been on the way back to the menu */
 static void native_race_return(GcPad* pad) {
     static int previous;
     static unsigned ticks;
-    enum { WAIT_FOR_PAUSE = -1, INACTIVE = -2, PAUSE_MENU = 4, CONFIRM = 5 };
-    if (!g_native_restore || ld32(GAME_RACE_PHASE) != 0xE || menu_screen(NULL) >= 0) {
+    enum { WAIT_FOR_PAUSE = -1, INACTIVE = -2, RESULTS = -3, END_MENU = -4, PAUSE_MENU = 4, CONFIRM = 5 };
+    if (!g_native_restore || menu_screen(NULL) >= 0) {
         previous = INACTIVE;
+        if (!g_native_restore) g_restore_ticks = 0;
         return;
     }
-    uint32_t pause = find_game_task(0x8193637Cu);
-    int state = pause ? ld8(pause + 0x14) : WAIT_FOR_PAUSE;
+    g_restore_ticks++;
+    /* Any point of a race, not only racing with phase 0xE: a player's own race runs in phase 0x16, and the session
+     * can end on the results or the end-of-race menu (live test 2026-12-18: the host's session ended in phase 0x16
+     * and the black "Returning to main menu" screen stayed for good, the race running behind it). */
+    uint32_t pause = find_game_task(0x8193637Cu), race = find_game_task(0x81838714u), menu = find_game_task(0x8192CF9Cu);
+    int state = menu ? END_MENU : pause ? ld8(pause + 0x14) : race && ld8(race + 0x14) == 9 ? RESULTS : WAIT_FOR_PAUSE;
     if (state != previous) {
         previous = state;
         ticks = 0;
     }
     ++ticks;
-    if (state == WAIT_FOR_PAUSE) {
+    if (state == END_MENU) {  /* opens on Restart: down, down, A = Back to Menu (as native_end_menu) */
+        static unsigned open_ticks;
+        if (ld8(menu + 0x14) != 4) open_ticks = 0;
+        else {
+            unsigned k = open_ticks++ % 120;
+            pad->buttons = ((k >= 12 && k < 15) || (k >= 36 && k < 39)) ? 0x0004u : (k >= 62 && k < 65) ? 0x0100u : 0;
+        }
+    } else if (state == RESULTS) {
+        if (ticks % 30 == 4) pad->buttons = 0x0100u;
+    } else if (state == WAIT_FOR_PAUSE) {
         /* The game ignores Start during the countdown. */
         if (ticks % 30 == 4) pad->buttons = 0x1000u;
     } else if (state == PAUSE_MENU || state == CONFIRM) {
@@ -2679,6 +2714,7 @@ static void online_rules(GcPad* pads) {
 static void seat_left_frame(int p, uint32_t f) {
     if (!(g_left_seen & (1u << p))) {
         g_left_seen |= 1u << p;
+        if (!g_is_host && p != g_me && p != g_host) g_gone[p] = 1;  /* whatever it still sends is ignored */
         rt_log("[net] frame %u: player %d left the session; the race goes on", f, p + 1);
         char b[96];
         snprintf(b, sizeof b, "Player %d left. The race goes on.", p + 1);

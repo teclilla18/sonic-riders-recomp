@@ -430,6 +430,11 @@ static void auto_online_tick(void) {  /* once a frame, with live_poll */
         {   /* SR_AUTO_LEAVE=<session frame>: this player leaves there, as the F1 menu's Return to Main Menu does */
             static int leave = -1;
             if (leave < 0) { const char* e = getenv("SR_AUTO_LEAVE"); leave = e ? atoi(e) : 0; }
+            {   /* SR_AUTO_STALL=<session frame>: this game stops for 9 s there (a phone that falls behind) */
+                static int stall = -1;
+                if (stall < 0) { const char* e = getenv("SR_AUTO_STALL"); stall = e ? atoi(e) : 0; }
+                if (stall && (int)g_frame == stall) { stall = 0; rt_log("[auto] stalling for 9 s at frame %u", g_frame); uint64_t t0 = platform_now_ns(); while (platform_now_ns() - t0 < 9000000000ull) {} }
+            }
             static int die = -1;  /* SR_AUTO_DIE=<session frame>: the game is gone at once, no goodbye (a crash, a closed app) */
             if (die < 0) { const char* e = getenv("SR_AUTO_DIE"); die = e ? atoi(e) : 0; }
             if (die && (int)g_frame == die) { rt_log("[auto] gone at frame %u without a goodbye", g_frame); _exit(0); }
