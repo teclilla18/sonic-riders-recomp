@@ -293,3 +293,49 @@ First-boot findings [confirmed on the iPhone]:
 - Zip modes: v0.7.1's zip already stored 0755 for the .command (Unix origin); a cold Archive Utility extract with
   and without a quarantine flag kept 0755, so the missing execute bit the user met was not reproduced. Entries now
   also carry S_IFREG (as Info-ZIP writes) [likely harmless either way].
+
+## macOS game (2026-12-17, branch claude/macos-host)
+
+The same host build as Windows/Linux, on Apple silicon: `python3 configure.py --target host --toolchain mac
+--imgui <dir>` then `ninja` -> `build/host-mac/sonicriders <disc.iso>`. Xcode's clang, SDL2 from Homebrew
+(`brew install sdl2`, now sdl2-compat on SDL3), OpenGL 3.3 core (macOS gives 4.1 on Metal with the
+forward-compatible flag). macOS wants the window and its events on the main thread, so main() runs the GL
+renderer there (`render_main_loop`) and the game on its own thread, as iOS does.
+Tested [confirmed]: M1 Pro, macOS 27.2.1, Xcode 27.3: full build with no errors, intro movie at 59.9 fps
+(SR_SCREENSHOT pictures correct); offline Metal City AI race (the PC route, AI drives player 1) to frame 9000 at
+59.9-60 fps (one 36 fps sample at the stage load), HUD and minimap correct. App: `tools/make_mac_game_app.py` ->
+`~/Desktop/Riders Rebuilt.app` (ad-hoc signed; runs the game in `~/Riders Rebuilt`, which holds the .iso, saves,
+mods; no .iso = a message and the folder opens); opened like a double-click, ran, closed [confirmed]. Not yet:
+sound by ear, pads, the user's own play, a log file on macOS (the log only goes to stdout), setup_mac.py and
+launcher integration, SDL2 bundled in the app (it needs Homebrew's). Test from the Windows PC over SSH (host `srmac` in the PC's ssh config; repo
+`~/sr-mac`, disc `~/sr-mac/run/game.iso`, both local to the Mac, never committed).
+- Heat (2026-12-17, user: "my mac is really hot" after a session): visible 1280x960 window, Metal City AI race,
+  60 fps: GPU "Device Utilization" 49-65 % at 2x and 41-67 % at 1x (so not pixels), game ~64 % of one core,
+  3,400-4,000 draws per frame [confirmed]. Likely cost: each draw goes through Apple's GL-on-Metal layer [likely].
+  render_gl.c has no same-state draw merging (render_vk.c has it: Ayn Thor 15.2 -> 10.6 ms). Options: merge in
+  render_gl.c (helps PC/Linux too), or run macOS on render_vk.c + MoltenVK (the iOS renderer). Measure with
+  `ioreg -r -d 1 -w 0 -c IOAccelerator | grep "Device Utilization"` during a race.
+- GL state cache + merged draws (2026-12-17, render_gl.c `gs_*`, execute): skip GL calls that set what is already
+  set, and send consecutive same-state draws as one (~3,300 of ~4,100 game draws per race frame merge). On by
+  default on macOS only; elsewhere `SR_GL_FAST=1` until tested on Windows/Linux GPUs. `SR_GL_NOCACHE=1` /
+  `SR_GL_NOMERGE=1` turn either off. M1 Pro, visible window: game CPU 54 -> 35 % of a core [confirmed]; GPU
+  "Device Utilization" unchanged (64 vs 63 %), and it did not follow resolution or window size either, so it is not
+  a power reading (Apple GPUs report busy time at a low clock) [likely]; real power needs `sudo powermetrics`.
+  Pictures: menu, pre-race and first race frame byte-identical in a same-frame check (`SR_GLCHECK=<frames>`: plain,
+  plain, fast) and across whole runs; later race frames could not be checked byte-for-byte (a race frame reads
+  copies its own drawing made, so even two plain redraws differ; whole runs capture one frame apart), they match
+  by eye [likely]. Windows: compiles (syntax check), not run.
+- Heat, found (2026-12-17): the user's Mac copy had `pc_fps=144` (in-between pictures), TAA 4, full screen Retina,
+  bloom, sun rays: `sudo powermetrics` read GPU ~13.4 W, CPU ~10 W during a race [confirmed]. Decision (user): macOS
+  gets the phones' frame rate choices only (Auto / 30 / 60, setting `framerate`): settings.c
+  `settings_pc_fps_valid` accepts only 0 on macOS (an older pc_fps in settings.ini falls back to 0), menu.cpp
+  `SR_MAC` uses the phone/console Frame rate page (checked: page capture on the Mac shows the three choices).
+  After 0b57739, same user settings otherwise (TAA, full screen, bloom, sun rays), `sudo powermetrics` during a race:
+  GPU ~2.3 W (was ~13.4 W), CPU ~5.9 W (was ~9.6-11.6 W) [confirmed, user's M1 Pro].
+- Mac setup (2026-12-17, b2e2bfe): `tools/setup_mac.py --for mac|ios|both` (asked; `--yes` = both). Mac: kept
+  build folder `<tools>/build-mac` (sync, extract, dtk, configure --toolchain mac, ninja), `~/Riders Rebuilt` (disc
+  hard-linked, else copied; the shipped extras incl. `running-shoes/`), `Riders Rebuilt.app` on the Desktop. Mac-only
+  runs skip the iOS SDK, Apple ID, icon, MoltenVK and SDL source. The Apple zip (`make_release.py --flavor ios`) now
+  carries `--extras`. Tested on the user's M1 Pro from a git-archive folder + extras: first build OK (14 extras
+  copied, app made), re-run (an update with no changes) 4 s, app opens [confirmed]. Not yet: a real release zip (its
+  Mac launcher is built on a Mac), "both" in one run, the Mac launcher's own button for the Mac game.

@@ -3812,3 +3812,15 @@ Follow-up local relay runs also reproduced the intermittent frame 891 split.
 ## 2026-12-16 — Eight-seat public relay QA
 
 NET_COMPAT 38 kept the save fragments within the relay payload limit. All eight seats crossed the real public relay handshake. The host reported a Player Entry checksum mismatch at frame 3,116. Windows tests verified return to Mode Select after cutting the relay before a race, including at Player Entry. Returning from a countdown loss remains open. Linux, Windows, Switch, Switch 2 and both Android ABIs were built locally.
+## 2026-12-17 · macOS game build (Claude, branch claude/macos-host)
+
+The Mac only built the iOS app. Added `configure.py --toolchain mac` (Xcode clang, Homebrew SDL2, OpenGL 3.3 core
+forward-compatible). First run failed with "No available video device": macOS wants windows on the main thread, so
+render_gl.c now runs on the main thread there (`render_main_loop`, as iOS). M1 Pro: Metal City AI race at 60 fps
+[confirmed]. The user reported a hot Mac; `sudo powermetrics` showed GPU 13.4 W with their pc_fps=144 + TAA full
+screen. User decision: macOS gets the phones' frame rates (Auto / 30 / 60); after it GPU 2.3 W, CPU 5.9 W
+[confirmed]. Also a GL state cache + merged same-state draws (macOS default, SR_GL_FAST=1 elsewhere): game CPU
+54 -> 35 % of a core; pixels identical where a byte check was possible [likely for race frames]. setup_mac.py
+--for mac|ios|both builds the Mac game, ~/Riders Rebuilt and Riders Rebuilt.app (update re-run 4 s). The PC now
+reaches the Mac over SSH for builds and tests. Not tested: a real release zip, sound by ear, pads, Windows with
+SR_GL_FAST. Details: docs/notes/ios.md "macOS game".
