@@ -290,6 +290,49 @@ static void crash_install(void) {
  * env.txt holds KEY=VALUE lines (as on the Switch); launch arguments (SonicRidersActivity "args") win.
  * iOS: the same layout in the app's Documents folder (Files app "On My iPhone", Finder, devicectl copy;
  * deleting the app deletes it); environment from `devicectl ... launch --environment-variables` wins. */
+#ifdef SR_IOS
+#include <dirent.h>
+#include <sys/stat.h>
+/* iOS: the shipped extra files (Running Shoes models and animations, boost effects; tools/setup_mac.py EXTRAS) ride
+ * inside the app as extras/ (setup_mac.py adds them to the .ipa), so Sideloadly, AltStore or SideStore installs
+ * bring them too. Each start copies one into Documents when it is missing there or its size differs (a newer
+ * version shipped). Returns the number copied. */
+static int ios_copy_file(const char* src, const char* dst) {
+    FILE* in = fopen(src, "rb");
+    if (!in) return 0;
+    FILE* out = fopen(dst, "wb");
+    if (!out) { fclose(in); return 0; }
+    static char buf[65536];
+    size_t n;
+    while ((n = fread(buf, 1, sizeof buf, in)) > 0) fwrite(buf, 1, n, out);
+    fclose(in);
+    fclose(out);
+    return 1;
+}
+static int ios_bundle_extras(const char* src, const char* dst) {
+    DIR* d = opendir(src);
+    if (!d) return 0;
+    int n = 0;
+    struct dirent* e;
+    while ((e = readdir(d))) {
+        if (e->d_name[0] == '.') continue;
+        char s[1024], t[1024];
+        struct stat ss, ts;
+        snprintf(s, sizeof s, "%s/%s", src, e->d_name);
+        snprintf(t, sizeof t, "%s%s%s", dst, *dst ? "/" : "", e->d_name);
+        if (stat(s, &ss)) continue;
+        if (S_ISDIR(ss.st_mode)) {
+            mkdir(t, 0777);
+            n += ios_bundle_extras(s, t);
+        } else if (stat(t, &ts) || ts.st_size != ss.st_size) {
+            n += ios_copy_file(s, t);
+        }
+    }
+    closedir(d);
+    return n;
+}
+#endif
+
 static void android_files(void) {
 #ifdef SR_IOS
     static char docs[1024];
@@ -306,6 +349,18 @@ static void android_files(void) {
     rename("sonicriders.log", "sonicriders.prev.log");
     freopen("sonicriders.log", "w", stderr);
     mkdir("baserom", 0777);
+#ifdef SR_IOS
+    if (dir) {
+        char* base = SDL_GetBasePath();  /* the .app folder, with a trailing slash */
+        if (base) {
+            char extras[1024];
+            snprintf(extras, sizeof extras, "%sextras", base);
+            int n = ios_bundle_extras(extras, "");
+            if (n) fprintf(stderr, "[extras] %d shipped file(s) copied from the app into Documents\n", n);
+            SDL_free(base);
+        }
+    }
+#endif
     FILE* f = fopen("env.txt", "r");
     if (f) {
         char line[1024];

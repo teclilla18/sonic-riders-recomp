@@ -254,6 +254,28 @@ def mac_game(tools, iso, dtk, imgui):
     return os.path.join(os.path.expanduser("~"), "Desktop", "Riders Rebuilt.app")
 
 
+def add_extras_to_ipa(ipa):
+    """the shipped extra files into the .ipa as Payload/SonicRiders.app/extras/ (the game copies them into its
+    Documents at start: platform_host.c ios_bundle_extras), so an install with Sideloadly, AltStore or SideStore
+    brings them too; those tools re-sign the whole app. Returns the number added."""
+    import zipfile
+    files = [n for n in EXTRAS if os.path.isfile(os.path.join(ROOT, n))]
+    shoes = os.path.join(ROOT, "running-shoes")
+    for d, _, names in os.walk(shoes):
+        files += [os.path.relpath(os.path.join(d, n), ROOT).replace(os.sep, "/") for n in names]
+    if not files or not os.path.isfile(ipa):
+        return 0
+    added = 0
+    with zipfile.ZipFile(ipa, "a", zipfile.ZIP_DEFLATED) as z:
+        have = set(z.namelist())
+        for rel in files:
+            name = "Payload/SonicRiders.app/extras/" + rel
+            if name not in have:
+                z.write(os.path.join(ROOT, rel), name)
+                added += 1
+    return added
+
+
 def check_clang():
     """the Mac game needs only Apple's compiler (Xcode or the Command Line Tools)"""
     if subprocess.run(["xcrun", "clang", "--version"], capture_output=True).returncode != 0:
@@ -431,6 +453,9 @@ def main():
     if not os.path.isfile(ipa):
         fail("The build finished but %s is missing." % ipa)
     log("Built %s" % ipa, "green")
+    n = add_extras_to_ipa(ipa)
+    if n:
+        log("%d extra file(s) (Running Shoes, effects) packed into the .ipa: Sideloadly / AltStore installs bring them." % n)
 
     # 7 -------------------------------------------------------------
     step(7, "Installing")
