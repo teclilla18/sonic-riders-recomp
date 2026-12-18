@@ -231,6 +231,43 @@ void seats_frame(void) {
     }
 }
 
+/* What a viewport may draw (other racers, turbulence, track objects: about 145 places in the game) is decided from the
+ * track section of "the viewport's racer": entry [viewport] of the per-racer section table at 81A16ED8 (4 bytes each,
+ * written by each racer's own update). A seat 5-8 device shows its racer through viewport 1, so everything popped in
+ * and out by player 1's position (user, 2026-12-18). While the frame is drawn, entry 0 holds our racer's sections; it
+ * is put back at the frame's end, before the next update reads it. Device-local, like the camera. */
+enum { SECTION_TABLE = 0x81A16ED8u };
+static uint32_t section_saved, section_shown;
+static int section_on;
+void seats_draw_begin(void) {
+    int netplay_seat(void), netplay_extra_seats(void);
+    if (section_on || !netplay_extra_seats() || netplay_seat() < GAME_SI_PORTS || GAME_MODE() != GAME_TOP_MODE_RACE) return;
+    static int off = -1;
+    if (off < 0) off = getenv("SR_NOSECTION") != NULL;  /* test: the old behaviour */
+    if (off) return;
+    unsigned target = ld8(CAM_WORK + CAM_TARGET);
+    if (!target || target >= GAME_RACERS) return;
+    {   static unsigned n;
+        if (getenv("SR_SECTIONLOG") && n++ % 120 == 0)
+            rt_log("[seats] st %02X cam %02X phase %X", ld8(GAME_PLAYERS + target * GAME_PLAYER_SIZE + 0x1034), ld8(CAM_WORK + 0x3D), ld32(GAME_RACE_PHASE)), rt_log("[seats] sections target %u: %08X %08X %08X %08X %08X %08X %08X %08X | %08X %08X", target, ld32(SECTION_TABLE), ld32(SECTION_TABLE + 4), ld32(SECTION_TABLE + 8), ld32(SECTION_TABLE + 12), ld32(SECTION_TABLE + 16), ld32(SECTION_TABLE + 20), ld32(SECTION_TABLE + 24), ld32(SECTION_TABLE + 28), ld32(SECTION_TABLE + 32), ld32(SECTION_TABLE + 36));
+    }
+    /* before GO (racer state 1) entry 0 holds the fly-by camera's sections: ours would hide half the start line */
+    if (ld8(GAME_PLAYERS + target * GAME_PLAYER_SIZE + 0x1034) == 1) return;
+    section_saved = ld32(SECTION_TABLE);
+    section_shown = ld32(SECTION_TABLE + 4u * target);
+    st32(SECTION_TABLE, section_shown);
+    section_on = 1;
+}
+void seats_draw_end(void) {
+    if (!section_on) return;
+    section_on = 0;
+    if (ld32(SECTION_TABLE) == section_shown) st32(SECTION_TABLE, section_saved);
+    else {  /* the game wrote player 1's entry while we held it: keep the game's value */
+        static int said;
+        if (!said++) rt_log("[seats] player 1's track section was written during drawing; kept the game's value");
+    }
+}
+
 int seats_camera_owns(unsigned view, unsigned racer) {
     int netplay_seat(void);
     if (view == 0 && netplay_seat() >= GAME_SI_PORTS) {
@@ -290,7 +327,7 @@ uint32_t seats_sim_hash(void) {
      * +0xBE: the racer's live animation bank, switched by the same loader when the model is in: the one byte that
      * differed in the state both machines saved at the desync frame (PC 0, OLED 1; desync-2557, 2026-12-17). */
     static const struct { uint16_t from, to; } skip[] = {
-        {0x00C, 0x0BA}, {0x0BE, 0x0BF}, {0x37C, 0x394}, {0x8B4, 0x8B8}, {0x8D4, 0x8D5}, {0xDC4, 0xE74}, {0xF30, 0xF74} /* handle numbers from a counter the game never resets: a machine on its second race gets other numbers (2026-12-17) */, {0xFD8, 0xFDC}, {0x1000, 0x1004}, {0x1036, 0x1037}, {0x105E, 0x1060}};
+        {0x00C, 0x0BA}, {0x0BE, 0x0BF}, {0x370, 0x394} /* +0x370: a unit vector between two racers close to each other, 1 unit in the last place apart on the machines of seats 5-8 (six CPU-driven fill-ins, 2026-12-18) */, {0x8B4, 0x8B8}, {0x8D4, 0x8D5}, {0xBAD, 0xBAE}, {0xBB9, 0xBBA} /* flag word +0xBAC bit 0x10000 and its last-frame copy at +0xBB8: set at the finish line for the racer the local camera follows, which on a seat 5-8 machine is its own racer and not racer 1-4 (2026-12-18) */, {0xDC4, 0xE74}, {0xF30, 0xF74} /* handle numbers from a counter the game never resets: a machine on its second race gets other numbers (2026-12-17) */, {0xFD8, 0xFDC}, {0x1000, 0x1004}, {0x1036, 0x1037}, {0x105E, 0x1060}};
     uint64_t h = 0xCBF29CE484222325ull;
     for (int r = 0; r < GAME_RACERS; r++) {
         const uint8_t* q = mem_phys(GAME_PLAYERS + (uint32_t)r * GAME_PLAYER_SIZE);

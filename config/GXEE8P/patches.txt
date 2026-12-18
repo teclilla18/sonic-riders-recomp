@@ -594,8 +594,9 @@ decl uint32_t shoes_knock_type(uint32_t victim, uint32_t type);
 # scenes 818B5900) have just built the viewport's view matrix (0x81A0583C + viewport * 0x30) from its camera; turn
 # it there, before the frustum, the Ninja view and every model-view are derived from it.
 decl void cam_look_view(uint32_t view);
-81802904 before cam_look_view(c->r[26]);
-818B5A40 before cam_look_view(c->r[25]);
+decl void seats_draw_begin(void);
+81802904 before { seats_draw_begin(); cam_look_view(c->r[26]); }
+818B5A40 before { seats_draw_begin(); cam_look_view(c->r[25]); }
 
 # ---- Sonic's Shoes: drop the skate gear's level-2 spin-dash boost sound (shoes_gear.c shoes_sound_drop).
 # A dropped request returns -3, the game's own "not played" result.

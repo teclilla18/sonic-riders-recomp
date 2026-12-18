@@ -30,6 +30,7 @@ void si_det_latch(void) {
             input_script_apply(4 + i, &p);
             g_det_latch[4 + i] = p;
         }
+    { void seats_draw_end(void); seats_draw_end(); }
     seats_frame();
     seats_camera_frame();
 }

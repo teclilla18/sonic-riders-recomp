@@ -2137,7 +2137,7 @@ static void sky_bind(GLuint program, const GxUniforms* u) {
     if (amount<0) p_glUniform1f(p_glGetUniformLocation(program,"u_cloudTurn"),
                                g_settings.pc_cloud_drift ? g_post_time*0.00001f : 0);
     /* SEGA Carnival: the same clouds a little bluer, like a clear day (user, 2026-12-18) */
-    p_glUniform1f(p_glGetUniformLocation(program,"u_skyBlue"),g_picture.track==8?1.0f:0.0f);
+    p_glUniform1f(p_glGetUniformLocation(program,"u_skyBlue"),(g_picture.track==8||g_picture.track==1)?1.0f:0.0f);  /* SEGA Carnival, Metal City (user, 2026-12-18): a bluer day sky */
     p_glUniform1f(p_glGetUniformLocation(program,"u_skyMix"),amount);
 }
 

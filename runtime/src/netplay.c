@@ -575,10 +575,14 @@ static void send_peer(int p, const uint8_t* msg, int len) {
 #define SCREEN_PLAYER_ENTRY 0x18
 static int menu_screen(uint32_t* work);
 static void native_race_return(GcPad* pad);
+static uint32_t find_game_task(uint32_t function);
 static void auto_online_tick(void);
 static void auto_online_pad(GcPad* p);
 static int auto_pre;
 #define PAD_SEAT_LEFT 0x8000u
+/* a fill-in test player (SR_AUTO_CPU=1): its racer is driven by the game's CPU in races, on every machine the same frame.
+ * Bit 0x0080 is no GameCube button; real players never send it. */
+#define PAD_SEAT_CPU 0x0080u
 /* ---- The load gate (in-game sessions) ----
  * The game has one loader thread (81A93850, fn 8194E678): the main thread clears a flag (81A9419C), wakes it, and
  * polls the flag until the loader sets it again. How many frames a job takes depends on the machine (a stage load
@@ -630,6 +634,12 @@ static void gone_fill(void) {
              * the same confirmed stream and recording as a real selection. */
             if (p == 0 && g_lead_btn) n.buttons = g_lead_btn;  /* Track Select listens to player 1 only */
             else if ((g_left_seen & (1u << p)) && f % 30 < 2 && menu_screen(NULL) == SCREEN_PLAYER_ENTRY)
+                n.buttons = 0x0100u;
+            /* after a race the way back to the vote (Back to Menu, then "Normal Race" and "Free Race", screens 0x02 /
+             * 0x22 / 0x10) is confirmed by player 1 only: with that seat vacated the room sat on "Free Race"
+             * (hand-over rehearsal, 2026-12-18). The cursor is already on the right entry on each of them. */
+            else if (p == 0 && (g_left_seen & 1u) && f % 30 < 2 &&
+                     (menu_screen(NULL) == 0x02 || menu_screen(NULL) == 0x22 || menu_screen(NULL) == 0x10))
                 n.buttons = 0x0100u;
             /* player 1's seat also starts the race from Player Entry (START), which nobody else can */
             else if (p == 0 && (g_left_seen & 1u) && f % 30 >= 15 && f % 30 < 17 && menu_screen(NULL) == SCREEN_PLAYER_ENTRY)
@@ -2503,6 +2513,36 @@ static void native_race_return(GcPad* pad) {
         if (ticks == move + 40) pad->buttons = 0x0100u;
     }
 }
+/* A session races on an empty temporary memory card (the same on every machine). After a race the game's save step
+ * finds no save file there and stops on "The game cannot find the Memory Card ... Continue without saving / Retry",
+ * cursor on Retry (found 2026-12-18 with the first online races that ran to the end by themselves). Every machine
+ * answers it the same frame for player 1: up (Continue without saving), then A. Task 8196C8D4 in state 0x10 with no
+ * menu task is that prompt (task list read on the stuck screen). */
+static void native_card_prompt(GcPad* pad) {
+    static unsigned ticks;
+    uint32_t t = g_net && g_native_session && menu_screen(NULL) < 0 ? find_game_task(0x8196C8D4u) : 0;
+    if (!t || ld8(t + 0x14) != 0x10) { ticks = 0; return; }
+    ticks++;  /* no answer is injected: the session card now holds a save file, so this should not come up (log only) */
+    (void)pad;
+    if (ticks == 1) rt_log("[net] frame %u: the save prompt of the session's empty memory card; still shown", g_frame);
+}
+/* The end-of-race menu (Restart / Replay / Back to Menu; GAME_MENU_FLAG is 1 while it is open, and the pause menu
+ * does not exist online) listens to player 1, and with that seat vacated to some other controller. When player 1 has
+ * left, the lowest seat still here answers it: that player's up / down / A go to every controller. g_left_seen comes
+ * from the input stream, so every machine picks the same seat on the same frame.
+ * Not done (tried 2026-12-18, see docs/notes/eight-players.md): choosing Back to Menu automatically. The menu opens a
+ * varying time after the flag and its cursor could not be read, so timed presses chose Restart or Replay 2 times in 5. */
+static void native_end_menu(GcPad* pads) {
+    uint32_t mode = GAME_MODE();
+    if (!g_net || !g_native_session || !(g_left_seen & 1u) || menu_screen(NULL) >= 0 || ld32(GAME_MENU_FLAG) != 1 ||
+        (ld32(GAME_RACE_PHASE) != 0xEu && ld32(GAME_RACE_PHASE) != GAME_RACE_FINISHED) ||
+        (mode != GAME_TOP_MODE_RACE && mode != GAME_TOP_MODE_MULTIPLAYER)) return;
+    int lead = -1;
+    for (int p = 1; p < g_players && lead < 0; p++) if (!(g_left_seen & (1u << p))) lead = p;
+    if (lead < 0) return;
+    uint16_t b = pads[lead].buttons & 0x010Cu;
+    for (int p = 0; p < MAXP; p++) { pads[p] = k_neutral; pads[p].buttons = b; }
+}
 /* the session's frame number: the same on every machine (presentation clocks are not) */
 uint32_t netplay_game_frame(void) { return g_frame; }
 uint32_t netplay_menu_work(void) { uint32_t w = 0; return menu_screen(&w) >= 0 ? w : 0; }
@@ -2682,11 +2722,19 @@ void netplay_latch(GcPad* pads) {
     } else {
         for (int ch = 0; ch < g_ports; ch++) { input_get_pad(ch, &pads[ch]); auto_spin_pad(ch, &pads[ch], f); }
     }
+    for (int p = 0; p < MAXP; p++) {
+        if (!(pads[p].buttons & PAD_SEAT_CPU)) continue;
+        pads[p].buttons &= (uint16_t)~PAD_SEAT_CPU;
+        uint32_t racer = g_net ? racer_for_port(p) : 0;
+        if (racer && !ld8(racer + 0xBCu) && menu_screen(NULL) < 0) st8(racer + 0xBCu, 1);
+    }
     unsigned left = 0;
     for (int p = 0; p < MAXP; p++)
         if (pads[p].buttons & PAD_SEAT_LEFT) { left |= 1u << p; seat_left_frame(p, f); pads[p] = k_neutral; }
     if (g_online_rules) online_rules(pads);
     native_race_return(&pads[0]);
+    native_card_prompt(pads);
+    native_end_menu(pads);
     for (int p = 0; p < MAXP; p++) if (left & (1u << p)) pads[p].buttons |= PAD_SEAT_LEFT;  /* kept in a recording */
     if (g_rec) {
         uint8_t r[8 + MAXP * 8];

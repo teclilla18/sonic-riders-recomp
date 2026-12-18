@@ -488,6 +488,18 @@ static void auto_online_pad(GcPad* p) {  /* the local controller, each time it i
     }
     int sc = menu_screen(NULL);
     if (g_net && !g_net_ended) {
+        {   /* SR_AUTO_CPU=1: a fill-in player; the game's CPU drives its racer in races (netplay.c PAD_SEAT_CPU) */
+            static int cpu = -1;
+            if (cpu < 0) cpu = getenv("SR_AUTO_CPU") != NULL;
+            if (cpu && sc < 0) {
+                p->buttons |= 0x0080;
+                {   /* the end-of-race menu: down twice to Back to Menu (one down is Replay, which wants a memory card), A (a CPU-driven racer ignores the presses before it) */
+                    unsigned k = auto_t % 150;
+                    if (((k >= 16 && k < 19) || (k >= 40 && k < 43)) && ld32(GAME_MENU_FLAG) == 1) p->buttons |= 0x0004;  /* blind: wrong about 2 times in 5, then the race runs again */
+                    if (k >= 70 && k < 73) p->buttons |= 0x0100;
+                }
+            }
+        }
         {   /* SR_AUTO_VOTE=9: at the track vote go DOWN to the second course of the pair (track 9) and vote for it;
              * unset = A on track 1. Players voting for different halves of a pair is the user's failing case. */
             static int vote = -1; static unsigned vote_at;

@@ -121,6 +121,7 @@ void auto_spin_pad(int port, GcPad* p, int64_t frame) {
     if (port == 0 && frame >= 0) spin_log((uint64_t)frame);
     uint64_t frame_no = frame >= 0 ? (uint64_t)frame : (uint64_t)ppc_detclock_steps() + 1;
     uint32_t r = settings_auto_spin() ? port_racer(port) : 0;
+    if (r && ld8(r + 0xBCu)) r = 0;  /* finished (the CPU drives it): the stick belongs to the results menu (user, 2026-12-18) */
     /* Some stages (Green Cave: seen with SR_SPINLOG) set the spin flag for one frame only and then run the whole
      * spin part with the flag at 0, the racer staying in the automatic-path state. So once a part was entered with
      * the flag, it lasts until the racer leaves that state or the flag reads 3 (part over). */

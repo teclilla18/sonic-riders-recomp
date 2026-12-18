@@ -437,7 +437,15 @@ void exi_init(const char* card_path) {  /* NULL: a fresh card in memory */
 void exi_online_card(void) {
     if (slot_a == &g_card_a) {
         if (!g_online_card.mem) card_init(&g_online_card, 0, NULL, g_ipl.sram);
-        else card_format(g_online_card.mem, g_ipl.sram);
+        /* A throwaway copy of the player's own card, not an empty one: after a race the game saves, and on an empty
+         * card it stopped on "cannot find the Memory Card that has the original game data" (2026-12-18). Writes go to
+         * the copy and are dropped with it when the session ends. SR_ONLINE_EMPTYCARD=1: the empty card (tests). */
+        if (getenv("SR_ONLINE_EMPTYCARD")) card_format(g_online_card.mem, g_ipl.sram);
+        else {
+            mtx_lock(&g_card_a.lock);
+            memcpy(g_online_card.mem, g_card_a.mem, CARD_SIZE);
+            mtx_unlock(&g_card_a.lock);
+        }
         slot_a = &g_online_card;
     }
 }
