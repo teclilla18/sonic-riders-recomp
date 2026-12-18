@@ -243,6 +243,8 @@ def mac_game(tools, iso, dtk, imgui):
     shoes = os.path.join(ROOT, "running-shoes")
     for d, _, files in os.walk(shoes):
         for name in files:
+            if name.startswith("."):  # Finder's .DS_Store and the like
+                continue
             rel = os.path.relpath(os.path.join(d, name), shoes)
             os.makedirs(os.path.join(MAC_DATA, "running-shoes", os.path.dirname(rel)), exist_ok=True)
             shutil.copy2(os.path.join(d, name), os.path.join(MAC_DATA, "running-shoes", rel))
@@ -262,7 +264,7 @@ def add_extras_to_ipa(ipa):
     files = [n for n in EXTRAS if os.path.isfile(os.path.join(ROOT, n))]
     shoes = os.path.join(ROOT, "running-shoes")
     for d, _, names in os.walk(shoes):
-        files += [os.path.relpath(os.path.join(d, n), ROOT).replace(os.sep, "/") for n in names]
+        files += [os.path.relpath(os.path.join(d, n), ROOT).replace(os.sep, "/") for n in names if not n.startswith(".")]
     if not files or not os.path.isfile(ipa):
         return 0
     added = 0
