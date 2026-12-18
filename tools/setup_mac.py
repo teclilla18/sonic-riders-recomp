@@ -249,6 +249,13 @@ def mac_game(tools, iso, dtk, imgui):
             os.makedirs(os.path.join(MAC_DATA, "running-shoes", os.path.dirname(rel)), exist_ok=True)
             shutil.copy2(os.path.join(d, name), os.path.join(MAC_DATA, "running-shoes", rel))
             n += 1
+    skies = os.path.join(ROOT, "Graphics", "Skies")  # optional picture extras (sky panoramas), when the zip carries them
+    if os.path.isdir(skies):
+        os.makedirs(os.path.join(MAC_DATA, "Graphics", "Skies"), exist_ok=True)
+        for name in os.listdir(skies):
+            if name.lower().endswith(".hdr"):
+                shutil.copy2(os.path.join(skies, name), os.path.join(MAC_DATA, "Graphics", "Skies", name))
+                n += 1
     log("%d extra file(s) (Running Shoes, effects) copied into %s." % (n, MAC_DATA) if n else
         "No extra files in this zip (Running Shoes models and animations): the game runs without them.")
     run("make Riders Rebuilt.app", [sys.executable, "-I", os.path.join(ROOT, "tools", "make_mac_game_app.py"), "--exe", exe,

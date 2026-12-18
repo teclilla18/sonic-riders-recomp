@@ -1889,7 +1889,7 @@ static void taa_post(int w, int h, const GxUniforms* u);
  * (user, 2026-12-18) */
 static int day_sky_stage(int stage) { return stage == 1 || stage == 2 || stage == 8; }
 static int local_sky_enabled(int stage) {
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__APPLE__) || defined(__linux__)  /* the optional sky panoramas: SDL platforms (2026-12-18) */
     return g_settings.pc_sky && ((day_sky_stage(stage) && g_settings.pc_day_clouds) ||
                                  (stage==9 && g_settings.pc_night_stars));
 #else
@@ -2150,17 +2150,21 @@ static void post_setup(void) {
     }
 }
 
-#ifdef _WIN32
+#if 1  /* every desktop build (2026-12-18: was Windows only; the Mac and Linux read Graphics/Skies in the game's folder) */
 /* A local, optional equirectangular Radiance panorama. Decode once, never ship the file. */
 static GLuint g_panorama[3]; /* Qwantani, Sunflowers, Rogland */
 static void sky_load(int slot) {
     static int attempted[3];
     if (attempted[slot]) return;
     attempted[slot] = 1;
-    const char* base = SDL_getenv("LOCALAPPDATA");
+    const char* name = slot==1?"sunflowers_puresky":slot==2?"rogland_clear_night":"qwantani_night_puresky";
     char path[1024];
-    if (!base || SDL_snprintf(path,sizeof path,"%s/RidersRebuilt/Graphics/Skies/%s_4k.hdr",
-                              base,slot==1?"sunflowers_puresky":slot==2?"rogland_clear_night":"qwantani_night_puresky") >= (int)sizeof path) return;
+#ifdef _WIN32
+    const char* base = SDL_getenv("LOCALAPPDATA");
+    if (!base || SDL_snprintf(path,sizeof path,"%s/RidersRebuilt/Graphics/Skies/%s_4k.hdr",base,name) >= (int)sizeof path) return;
+#else  /* the Mac and Linux: the game's own folder (the Mac app's ~/Riders Rebuilt) */
+    SDL_snprintf(path,sizeof path,"Graphics/Skies/%s_4k.hdr",name);
+#endif
     float* sky_read(const char* path, int* width, int* height);
     int w, h;
     float* pixels = sky_read(path,&w,&h);
@@ -2192,7 +2196,7 @@ static void sky_load(int slot) {
 #endif
 
 static int sky_available(int stage) {
-#ifdef _WIN32
+#if 1  /* every desktop build (2026-12-18: was Windows only; the Mac and Linux read Graphics/Skies in the game's folder) */
     if (!local_sky_enabled(stage)) return 0;
     int slot = day_sky_stage(stage) ? 1 : g_settings.pc_galaxy ? 2 : 0;
     sky_load(slot);
@@ -2207,7 +2211,7 @@ static int sky_available(int stage) {
 static float g_sky_basis[9];
 static void sky_bind(GLuint program, const GxUniforms* u) {
     float amount=0;
-#ifdef _WIN32
+#if 1  /* every desktop build (2026-12-18: was Windows only; the Mac and Linux read Graphics/Skies in the game's folder) */
     if (local_sky_enabled(g_picture.track) && g_in_race && u && g_post_frame->sky_view) {
         p_glActiveTexture(GL_TEXTURE15);
         int day = day_sky_stage(g_picture.track);
@@ -3378,7 +3382,7 @@ static void execute(GxFrame* f) {
     g_picture.track = f->stage;
     g_picture.race = g_in_race;
     if (!g_in_race) g_city_ready = 0;
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__APPLE__) || defined(__linux__)  /* the optional sky panoramas: SDL platforms (2026-12-18) */
     if (f->sky_view) {
         for (int i=0;i<9;i++) {
             float z=f->sky_basis[i];
