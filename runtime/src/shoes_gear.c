@@ -216,6 +216,9 @@ static const float CHARGE_LAUNCH_SPEED = 250.0f / 216.0f;
 #define CHARGE_SOUND_ID 0xA9011E00u  /* the skate gear's Lv. 2 spin dash (PC log 2026-12-17, asked from 8189768C) */
 static int32_t charge_needle[8], charge_vel[8], charge_launch[8], charge_sound[8], charge_lock[8], charge_penalty[8];
 static uint8_t charge_a[8];  /* the ball is up (the needle is off the floor) */
+/* after GO, for the aura only (gx_charge_aura.h): 2 launched from the green, 3 the charge failed; steps since; the
+ * needle and zone it ended on */
+static uint8_t aura_phase[8], aura_age[8], aura_level[8], aura_zone[8];
 static uint32_t charge_air[8];  /* the air at GO, given back after the dash's boost has charged for itself */
 
 static int charge_on(void) {
@@ -236,6 +239,24 @@ int shoes_charge_ball(uint32_t racer) {
 }
 
 /* the gauge takes its colours from the character in that seat */
+/* The start charge as the aura shows it: 0 = none; else *packed = needle (0-255) | zone << 8 (0 under the green, 1 in
+ * it, 2 over it) | phase << 10 (1 charging, 2 launched, 3 failed or let go) | steps into the phase << 12. Read only:
+ * the charge itself (timing, zones, boost) is untouched. */
+int shoes_charge_aura(uint32_t racer, uint32_t* packed) {
+    unsigned seat = (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE;
+    if (racer < GAME_PLAYERS || seat >= 8 || !charge_on()) return 0;
+    if (shoes_countdown_active() && charge_a[seat]) {
+        int32_t n = charge_needle[seat];
+        uint32_t zone = n > CHARGE_GREEN_HI ? 2u : n >= CHARGE_GREEN_LO ? 1u : 0u;
+        *packed = (uint32_t)(n * 255 / CHARGE_MAX) | zone << 8 | 1u << 10;
+        return 1;
+    }
+    if (aura_phase[seat]) {
+        *packed = aura_level[seat] | (uint32_t)aura_zone[seat] << 8 | (uint32_t)aura_phase[seat] << 10 | (uint32_t)aura_age[seat] << 12;
+        return 1;
+    }
+    return 0;
+}
 int shoes_charge_character(unsigned seat) {
     return seat < 8 ? ld8(GAME_PLAYERS + seat * GAME_PLAYER_SIZE + GAME_RACER_CHARACTER) : -1;
 }
@@ -457,6 +478,12 @@ int shoes_finish_start(Cpu* c, uint32_t racer) {
         if (charge_on() && n)
             rt_log("[shoes] GO: P%u start charge %d %%: %s", seat + 1, (int)(n * 100 / CHARGE_MAX),
                    green ? "in the green, 250 km/h spin dash" : over ? "over the green, flattened" : "under the green");
+        if (charge_on() && n) {  /* what the aura does after GO */
+            aura_phase[seat] = green ? 2 : 3;
+            aura_zone[seat] = green ? 1 : over ? 2 : 0;
+            aura_level[seat] = (uint8_t)(n * 255 / CHARGE_MAX);
+            aura_age[seat] = 0;
+        }
         charge_needle[seat] = charge_vel[seat] = 0;
         charge_a[seat] = 0;
         if (charge_on()) charge_lock[seat] = CHARGE_LOCK_STEPS;
@@ -522,6 +549,7 @@ void shoes_energy_floor(uint32_t racer) {
                 st32(racer + R_AIR, charge_air[seat]);
             charge_launch[seat]--;
         }
+        if (seat < 8 && aura_phase[seat] && ++aura_age[seat] >= 40) aura_phase[seat] = 0;
         if (seat < 8 && charge_lock[seat] > 0) charge_lock[seat]--;
         if (seat < 8 && charge_penalty[seat] > 0) {
             st32(racer + R_SPEED, 0);

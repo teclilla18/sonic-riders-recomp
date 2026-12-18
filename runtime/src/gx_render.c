@@ -2264,16 +2264,18 @@ static int draw_shoes_aura(const uint32_t* transform, uint32_t step, int gold) {
 }
 
 #include "gx_boost_fx.h"
+#include "gx_charge_aura.h"
 
 /* flags: bits 0-2 the effect profile (0 Sonic's Shoes, 1 Super Shadow, 2 Shadow's Shoes, 3 Super Sonic), bit 3 = the
  * boost has ended (the shared effect fades out; the older auras draw nothing then, except the Air Shoes' release) */
 void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer, int gold, unsigned flags) {
     if (g_drop) return;
     if (g_gx.xf_reg[0x26] != 0 || racer >= 8 || (unsigned)gold >= 4) return;
-    if (flags & 16u) {  /* the start charge's aura; without the effect file there is none */
-        g_fx_charge = 1;
-        boost_fx_draw(transform, step, racer, flags & 3u, 1);
-        g_fx_charge = 0;
+    if (flags & 16u) {  /* the start charge's aura (gx_charge_aura.h); step carries the charge state */
+        static int old = -1;
+        if (old < 0) old = getenv("SR_AURA_OLD") != NULL;  /* tests: the earlier aura made of the boost effect's pieces */
+        if (old) { g_fx_charge = 1; boost_fx_draw(transform, (uint32_t)(platform_now_ns() / 16666667ull), racer, flags & 3u, 1); g_fx_charge = 0; }
+        else charge_aura_draw(transform, step, racer, flags & 3u);
         return;
     }
     const int ended = (flags & 8u) != 0 || gold == 3;

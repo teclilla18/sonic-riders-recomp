@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Start charge: a new aura.** A slow, rising flame of energy around the spinball that follows the charge meter: small and faint at first, strong and steady in the green, restless when overcharged; it streams away behind a successful launch and goes out after a failed one. Each character's colour (Sonic blue, Shadow red). The technique is adapted from the CC0 shader "Aura 3D" by DavidOC (godotshaders.com/shader/aura-3d).
 - **Online: rooms have no size to choose.** A room takes players as they come, up to eight, and races with whoever is in it. The room screen lists the players who are there.
 - **Online: your device's own keyboard** for the player name, room codes and addresses: the Switch keyboard, the phone keyboard, or typing on a PC keyboard (Enter is Done). Picking letters from the list still works.
 - **Online: Race Settings is a panel on the right of the Online screen**, always in view, with Player Name first. A on Race Settings moves into the panel, B moves back.

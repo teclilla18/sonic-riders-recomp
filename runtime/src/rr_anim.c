@@ -2597,11 +2597,12 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
 
     {   /* the start charge: a round, moving aura around the spinning character, made from the boost effect's own
          * pieces (gx_boost_fx.h, flag 16), in that character's effect colours */
-        int shoes_charge_ball(uint32_t racer);
-        if (shoes_countdown_active() && shoes_charge_ball(racer)) {
+        int shoes_charge_aura(uint32_t racer, uint32_t* packed);
+        uint32_t charge;
+        if (shoes_charge_aura(racer, &charge)) {  /* while charging, and briefly after GO (it disperses or goes out) */
             Mtx aura;
             m_mul(aura, X, base);
-            gx_boost_aura(&aura[0][0], ld32(STEP_COUNTER), (unsigned)ri, 0, (shadow_shoes_racer(racer) ? 2u : 0u) | 16u);
+            gx_boost_aura(&aura[0][0], charge, (unsigned)ri, 0, (shadow_shoes_racer(racer) ? 2u : 0u) | 16u);
         }
     }
     if (!arm_pose(A, obj, palette, X)) return;
