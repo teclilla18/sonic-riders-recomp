@@ -7,7 +7,7 @@
 - **Cloud sky on Splash Canyon and SEGA Carnival**, as on Metal City.
 - **Picture page trimmed**: the single sliders behind the Quality levels and classic MSAA are gone; Depth of field, Lens effects and Rain are under Extras.
 - **Sonic's Shoes: walking backwards** uses the skate gear's own animation.
-- **Online: Race Settings is a page behind the first row** again (the panel on the right is gone), and the scroll arrows are bright.
+- **Online: Race Settings is a page behind the first row** again (the panel on the right is gone), and a scroll bar beside the list (dark-blue track, cyan thumb) shows where you are when it has more rows than fit.
 - **Sonic's Shoes: levelling up during a boost** no longer drops Sonic into the skate stance for the rest of that boost.
 - **Online: Race Settings is the first row** of the Online list, and small arrows show when the list has more rows above or below.
 - **Start charge aura: much smaller and faster**, close around the spinball.

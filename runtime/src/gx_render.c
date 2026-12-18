@@ -1199,53 +1199,55 @@ static void panel_place(GxVertex* w, unsigned item) {  /* item 0: the title; 1..
     mode_offset(w, 38.f * PANEL_SCALE * (float)item);
     mode_offset_x(w, -(PANEL_RIGHT + (item ? MODE_TAB_LEFT * PANEL_SCALE : 0)));
 }
-/* small arrows beside a list that has more rows than fit (user, 2026-12-18: show that the page scrolls) */
+/* the scroll bar beside a list that has more rows than fit (track, thumb) */
 static ModeDraw g_arrow_later[2];
 static unsigned g_narrow;
 static void list_defer(ModeDraw* list, unsigned* count, unsigned cap, GxFrame* f, uint32_t v0, GxCmd base, const GxVertex* v);
 static void panel_defer(GxFrame* f, uint32_t v0, GxCmd base, const GxVertex* v) {
     list_defer(g_panel_later, &g_npanel, sizeof g_panel_later / sizeof g_panel_later[0], f, v0, base, v);
 }
-/* A bright arrow to the right of row `row` (1-5) of the list, drawn with the labels (their draw state shows a white
- * texture as it is): quad = one label quad, moved to a small box beside the plate; up = 1 points up. */
-static int arrow_texture(void) {
+/* A scroll bar to the right of a list that has more rows than the five shown (user, 2026-12-18, in place of the
+ * arrows): a slim dark-blue track the height of the five rows and a cyan thumb, the colour of the menu's cursor bar,
+ * whose size and place show which rows are in view. Drawn with the labels (their draw state shows a texture times the
+ * vertex colour), from one label quad moved into place. */
+static int bar_texture(void) {
     static int id = -2;
     if (id != -2) return id;
-    enum { N = 32 };
-    uint8_t* rgba = calloc(N * N, 4);
+    uint8_t* rgba = malloc(4 * 4 * 4);
     if (!rgba) return id = -1;
-    for (int y = 0; y < N; y++)
-        for (int x = 0; x < N; x++) {   /* a triangle, point at the top */
-            float half = (float)(y + 1) / N * (N * 0.5f), d = half - fabsf((float)x + 0.5f - N * 0.5f);
-            float a = d <= 0 ? 0 : d >= 1.5f ? 1 : d / 1.5f;
-            uint8_t* p = rgba + (size_t)(y * N + x) * 4;
-            p[0] = p[1] = p[2] = 255; p[3] = (uint8_t)(a * 255.0f);
-        }
-    id = gx_texture_from_rgba(N, N, rgba);
+    memset(rgba, 255, 4 * 4 * 4);
+    id = gx_texture_from_rgba(4, 4, rgba);
     return id;
 }
-static void list_arrow(GxFrame* f, uint32_t v0, GxCmd base, const GxVertex* quad, unsigned row, int up, float spacing, float fade) {
-    int tex = arrow_texture();
-    if (tex < 0) return;
+static void bar_quad(GxFrame* f, uint32_t v0, GxCmd base, const GxVertex* quad, float x0, float x1, float top, float bottom,
+                     const float rgba[4], float fade) {
     GxVertex w[4];
     memcpy(w, quad, sizeof w);
     float mx = 0, my = 0;
     for (int i = 0; i < 4; i++) { mx += quad[i].pos[0] * 0.25f; my += quad[i].pos[1] * 0.25f; }
-    const float x0 = 1.035f, x1 = 1.125f, y0 = 0.08f, y1 = 0.92f;   /* in plate widths / heights from its top-left */
     for (int i = 0; i < 4; i++) {
-        /* which corner of its own quad this vertex is, on the screen: nearer the plate's left / top or not */
         int right = fabsf(quad[i].pos[0] - g_panel_ax) > fabsf(mx - g_panel_ax);
         int low = fabsf(quad[i].pos[1] - g_panel_ay) > fabsf(my - g_panel_ay);
         w[i].pos[0] = g_panel_ax + (right ? x1 : x0) * (g_panel_bx - g_panel_ax);
-        w[i].pos[1] = g_panel_ay + (low ? y1 : y0) * (g_panel_by - g_panel_ay);
-        w[i].tex[0][0] = right ? 1.0f : 0.0f;
-        w[i].tex[0][1] = (low != !up) ? 0.0f : 1.0f;   /* up: the point (row 0 of the picture) at the top */
-        for (int j = 0; j < 3; j++) w[i].col[0][j] = .996f;
-        w[i].col[0][3] *= fade;
+        w[i].pos[1] = low ? bottom : top;
+        w[i].tex[0][0] = w[i].tex[0][1] = 0.5f;
+        for (int j = 0; j < 3; j++) w[i].col[0][j] = rgba[j];
+        w[i].col[0][3] *= rgba[3] * fade;
     }
-    mode_offset(w, spacing * (float)row);
-    base.tex[0] = tex;
-    list_defer(g_arrow_later, &g_narrow, 2, f, v0, base, w);
+    base.tex[0] = bar_texture();
+    if (base.tex[0] >= 0) list_defer(g_arrow_later, &g_narrow, 2, f, v0, base, w);
+}
+static void list_scrollbar(GxFrame* f, uint32_t v0, GxCmd base, const GxVertex* quad, unsigned first, unsigned total, float spacing, float fade) {
+    /* one "down" unit in the quad's own coordinates (mode_offset's), to mix plate heights with row steps */
+    GxVertex probe[4];
+    memcpy(probe, quad, sizeof probe);
+    mode_offset(probe, 1.0f);
+    const float unit = probe[0].pos[1] - quad[0].pos[1], h = g_panel_by - g_panel_ay;
+    const float top = g_panel_ay + 0.06f * h + spacing * 1.0f * unit, bottom = g_panel_ay + 0.94f * h + spacing * 5.0f * unit;
+    static const float track[4] = {0.05f, 0.13f, 0.34f, 0.80f}, thumb[4] = {0.36f, 0.93f, 1.00f, 1.0f};
+    bar_quad(f, v0, base, quad, 1.040f, 1.078f, top, bottom, track, fade);
+    const float a = (float)first / (float)total, b = (float)(first + 5) / (float)total;
+    bar_quad(f, v0, base, quad, 1.045f, 1.073f, top + (bottom - top) * a, top + (bottom - top) * b, thumb, fade);
 }
 static void list_defer(ModeDraw* list, unsigned* count, unsigned cap, GxFrame* f, uint32_t v0, GxCmd base, const GxVertex* v) {
     if (*count >= cap) return;
@@ -1363,10 +1365,7 @@ static void choice_rows(GxFrame* f, uint32_t v0, GxCmd base, unsigned tag) {
     if (!label) { g_npanel = 0; panel_anchor(original); }
     else {
         g_narrow = 0;
-        if (total > 5 && !travel && fade > 0) {   /* more rows above / below the five shown */
-            if (first > 0) list_arrow(f, v0, base, original, 1, 1, spacing, fade);
-            if (first + 5 < total) list_arrow(f, v0, base, original, 5, 0, spacing, fade);
-        }
+        if (total > 5 && !travel && fade > 0) list_scrollbar(f, v0, base, original, first, total, spacing, fade);
     }
     if (panel && !travel && fade > 0) {
         for (unsigned item = 0; item <= ONLINE_RULE_COUNT + 1; ++item) {
