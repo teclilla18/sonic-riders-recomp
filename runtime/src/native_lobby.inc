@@ -396,7 +396,7 @@ static void live_poll(void) {
  * PC against a console over the real server (the desync of 2026-12-17 only shows there). ---- */
 static int auto_mode(void) {
     static int m = -1;
-    if (m < 0) { const char* e = getenv("SR_AUTO_ONLINE"); m = !e ? 0 : !strcmp(e, "host") ? 1 : !strcmp(e, "join") ? 2 : !strcmp(e, "browse") ? 3 : 0; }  /* browse: join from the room list */
+    if (m < 0) { const char* e = getenv("SR_AUTO_ONLINE"); m = !e ? 0 : !strcmp(e, "host") ? 1 : !strcmp(e, "join") ? 2 : !strcmp(e, "browse") ? 3 : !strcmp(e, "look") ? 4 : 0; }  /* browse: join from the room list */
     return m;
 }
 static int auto_players(void) {  /* SR_AUTO_PLAYERS=<2-8>: the room's size; the host starts when it is full */
@@ -432,6 +432,17 @@ static void auto_online_tick(void) {  /* once a frame, with live_poll */
     if (g_net && !g_net_ended) return;                 /* in a session: only the pad taps */
     if (g_native_restore) return;                      /* on the way back to the menu */
     if (auto_done()) return;
+    if (auto_mode() == 4) {  /* look: open the Online page, take a picture, move into Race Settings, another picture */
+        static unsigned at;
+        void overlay_request_screenshot(void);
+        if (menu_screen(NULL) != 0x0F) return;
+        if (!at) { if (auto_t % 180 == 0) { at = auto_t; online_choices = 1; online_choice = ONLINE_QUICK; online_hint(); } return; }
+        unsigned k = auto_t - at;
+        if (k == 60 || k == 200 || k == 320) overlay_request_screenshot();
+        if (k == 120) { online_choice = ONLINE_OPTIONS; online_options = 1; online_option = 0; online_hint(); }
+        if (k == 240) { online_option = 5; online_hint(); }
+        return;
+    }
     if (!live.active) {
         if (menu_screen(NULL) == 0x0F && auto_t % 180 == 0) {
             if (!g_settings.online_name[0]) snprintf(g_settings.online_name, sizeof g_settings.online_name, "%s", auto_mode() == 1 ? "AutoHost" : "AutoGuest");

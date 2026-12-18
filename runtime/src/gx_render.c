@@ -1166,6 +1166,44 @@ static void mode_offset_x(GxVertex* v, float left) {
  * collapse into the top row, 10-14 the pressed one slides left (step - 10 quarters); with B
  * (ONLINE_CLOSING) 1-9 the rows fade out, then 14-10 the tab slides back; ONLINE_OPENING: a new
  * page fades in (step 10 -> 0). */
+/* The Race Settings panel on the right of the Online page: the same plates and labels, smaller, one under the other
+ * (title, Player Name, the rules). Placed from the first plate's top-left corner, kept from the plate pass so the
+ * labels and the cursor shrink about the same point. */
+#define PANEL_SCALE 0.70f
+#define PANEL_RIGHT 410.f
+static ModeDraw g_panel_later[20];
+static unsigned g_npanel;
+static float g_panel_ax, g_panel_ay;
+static void panel_anchor(const GxVertex* v) {
+    unsigned pm = ((unsigned)v->pos[3] * 4) & 0xffc;
+    float m[8];
+    memcpy(m, g_gx.xf_mem + pm, sizeof m);
+    float x0 = m[0], y1 = m[5];
+    float ax = v[0].pos[0], ay = v[0].pos[1];
+    for (int i = 1; i < 4; i++) {
+        if ((x0 > 0) == (v[i].pos[0] < ax)) ax = v[i].pos[0];   /* the screen's left */
+        if ((y1 > 0) == (v[i].pos[1] > ay)) ay = v[i].pos[1];   /* the screen's top (mode_offset: down = -y) */
+    }
+    g_panel_ax = ax; g_panel_ay = ay;
+}
+static void panel_place(GxVertex* w, unsigned item) {  /* item 0: the title; 1..8: the rows under it */
+    for (int i = 0; i < 4; i++) {
+        w[i].pos[0] = g_panel_ax + (w[i].pos[0] - g_panel_ax) * PANEL_SCALE;
+        w[i].pos[1] = g_panel_ay + (w[i].pos[1] - g_panel_ay) * PANEL_SCALE;
+    }
+    mode_offset(w, 38.f * PANEL_SCALE * (float)item);
+    mode_offset_x(w, -(PANEL_RIGHT + (item ? MODE_TAB_LEFT * PANEL_SCALE : 0)));
+}
+static void panel_defer(GxFrame* f, uint32_t v0, GxCmd base, const GxVertex* v) {
+    if (g_npanel >= sizeof g_panel_later / sizeof g_panel_later[0]) return;
+    ModeDraw* d = &g_panel_later[g_npanel++];
+    d->has_state = 0;
+    for (uint32_t i = f->ncmds; i-- > 0;)
+        if (f->cmds[i].type == GXC_STATE) { d->state = f->cmds[i]; d->has_state = 1; break; }
+    d->draw = base;
+    memcpy(d->v, v, sizeof d->v);
+    for (int i = 0; i < 6; ++i) d->idx[i] = f->idx[base.a + i] - v0;
+}
 static void choice_rows(GxFrame* f, uint32_t v0, GxCmd base, unsigned tag) {
     unsigned step = tag >> 28;
     tag &= 0x0fffffffu;
@@ -1202,8 +1240,11 @@ static void choice_rows(GxFrame* f, uint32_t v0, GxCmd base, unsigned tag) {
     }
     float spacing = 38.f;
     GxVertex* v = f->verts + v0;
+    int panel = !dynamic && !capacity && !(tag & ONLINE_RULES);
+    unsigned focus = panel ? (tag >> ONLINE_SEATS_SHIFT) & 15 : 0;   /* the panel's lit row + 1 (1 = Player Name) */
     if (kind == 4) {
         if (travel || cursor_fade <= 0) f->cmds[f->ncmds-1].b = 0;
+        else if (focus) panel_place(v, focus);
         else mode_offset(v, spacing * (selected + 1));
         if (cursor_fade < 1) for (int i = 0; i < 4; ++i) v[i].col[0][3] *= cursor_fade;
         return;
@@ -1218,7 +1259,7 @@ static void choice_rows(GxFrame* f, uint32_t v0, GxCmd base, unsigned tag) {
     f->cmds[f->ncmds-1].b = 0;
     int tab_word = -1;
     if (label && tab_shown) {
-        unsigned title = tag & ONLINE_RULES ? 6 : (tag >> ONLINE_SEATS_SHIFT) & 15;
+        unsigned title = tag & ONLINE_RULES ? 6 : panel ? 0 : (tag >> ONLINE_SEATS_SHIFT) & 15;
         tab_word = title == 0 ? mode_online_label(base.tex[0]) :
                    title == 15 ? choice_word(ONLINE_RULE_COUNT + 1, ONLINE_RULES, base.tex[0], NULL) :
                    choice_word(title - 1, 0, base.tex[0], NULL);
@@ -1265,6 +1306,32 @@ static void choice_rows(GxFrame* f, uint32_t v0, GxCmd base, unsigned tag) {
         cmd.a = base.a;
         mode_defer(f, v0, cmd, w);
     }
+    if (!label) { g_npanel = 0; panel_anchor(original); }
+    if (panel && !travel && fade > 0) {
+        for (unsigned item = 0; item <= ONLINE_RULE_COUNT + 1; ++item) {
+            GxCmd cmd = base;
+            GxVertex w[4];
+            memcpy(w, original, sizeof original);
+            panel_place(w, item);
+            if (label) {
+                int word = !item ? choice_word(ONLINE_OPTIONS, 0, base.tex[0], NULL)
+                                 : choice_word(item - 1, ONLINE_RULES | (tag & (0x7Fu << ONLINE_RULE_SHIFT)), base.tex[0], NULL);
+                if (word < 0) continue;
+                cmd.tex[0] = word;
+            }
+            int lit = !item || item == focus;
+            for (int i = 0; i < 4; ++i) {
+                for (int j = 0; j < 3; ++j) w[i].col[0][j] = lit ? .996f : label ? .584f : .192f;
+                if (label) {
+                    w[i].tex[0][0] = original[i].tex[0][0] > .1f ? 1 : 0;
+                    w[i].tex[0][1] = original[i].tex[0][1] > .02f ? 1 : 0;
+                }
+                w[i].col[0][3] *= fade;
+            }
+            cmd.a = base.a;
+            panel_defer(f, v0, cmd, w);
+        }
+    }
     if (label) {  /* tab, then row by row from the top, plate then label; the pressed row last */
         unsigned plates = g_mode_nlater / 2, order[16], n = 0, sel = plates;
         unsigned shown[8], ns = 0;
@@ -1279,6 +1346,16 @@ static void choice_rows(GxFrame* f, uint32_t v0, GxCmd base, unsigned tag) {
         }
         if (sel < plates) { order[n++] = sel; order[n++] = plates + sel; }
         mode_emit(f, order, n);
+        /* then the panel: each row's plate and its label (the plates came with the plate pass) */
+        unsigned half = g_npanel / 2;
+        if (half && g_npanel == 2 * half) {
+            for (unsigned k = 0; k < half; ++k) {
+                g_mode_later[g_mode_nlater++] = g_panel_later[k];
+                g_mode_later[g_mode_nlater++] = g_panel_later[half + k];
+            }
+            mode_emit(f, NULL, 0);
+        }
+        g_npanel = 0;
     }
 }
 
