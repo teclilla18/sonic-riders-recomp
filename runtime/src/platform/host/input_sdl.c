@@ -176,6 +176,21 @@ int input_map_row(int i, const char** gc, const char** key, const char** pad) {
 
 static int key_down(const Uint8* k, int in) { return g_key[in] != SDL_SCANCODE_UNKNOWN && k[g_key[in]]; }
 
+/* a trigger's axis value (0..32767). Some Android handhelds (in some controller modes) send their triggers only as
+ * the on/off keys L2 / R2, with no trigger axis: SDL's Android mapping then has no triggers at all and drifting
+ * was impossible. SDL numbers those keys as joystick buttons 15 / 16, so they stand in for a fully pressed axis. */
+static int trig_axis(SDL_GameController* c, int side) {
+    SDL_GameControllerAxis ax = side ? SDL_CONTROLLER_AXIS_TRIGGERRIGHT : SDL_CONTROLLER_AXIS_TRIGGERLEFT;
+#ifdef __ANDROID__
+    if (!SDL_GameControllerHasAxis(c, ax)) {
+        SDL_Joystick* j = SDL_GameControllerGetJoystick(c);
+        int b = side ? 16 : 15;
+        return j && b < SDL_JoystickNumButtons(j) && SDL_JoystickGetButton(j, b) ? 32767 : 0;
+    }
+#endif
+    return SDL_GameControllerGetAxis(c, ax);
+}
+
 static void trigger(int port, int side, int v, uint8_t* analog, uint16_t* buttons, uint16_t click) {
     int* peak = &g_trig_peak[port][side];
     int* press = &g_trig_press[port][side];
@@ -206,7 +221,7 @@ static int pad_mapped_down(SDL_GameController* c, int in) {
     int src = g_padsrc[in];
     if (src == PAD_NONE) return 0;
     if (src == PAD_LT || src == PAD_RT)
-        return SDL_GameControllerGetAxis(c, src == PAD_RT ? SDL_CONTROLLER_AXIS_TRIGGERRIGHT : SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 16000;
+        return trig_axis(c, src == PAD_RT) > 16000;
     return SDL_GameControllerGetButton(c, (SDL_GameControllerButton)src);
 }
 static int any_pad_mapped_down(int in) {
@@ -220,8 +235,7 @@ static void read_gamepad(SDL_GameController* c, int port, GcPad* p) {
     int rx = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_RIGHTX), ry = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_RIGHTY);
     stick8(lx, ly, &p->stick_x, &p->stick_y);
     stick8(rx, ry, &p->c_x, &p->c_y);
-    int tv[2] = {SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_TRIGGERLEFT),
-                 SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_TRIGGERRIGHT)};
+    int tv[2] = {trig_axis(c, 0), trig_axis(c, 1)};
     for (int i = 0; i < IN_PADS; i++) {  /* the button map (controls_load) */
         int src = g_padsrc[i];
         if (src == PAD_NONE) continue;
@@ -268,7 +282,11 @@ static void update_gamepads(void) {
         }
         if (used || free_port < 0) continue;
         if ((g_ctl[free_port] = SDL_GameControllerOpen(j))) {
-            rt_log("[input] port %d: gamepad %s", free_port + 1, SDL_GameControllerName(g_ctl[free_port]));
+            SDL_GameController* gc = g_ctl[free_port];
+            char* map = SDL_GameControllerMapping(gc);
+            rt_log("[input] port %d: gamepad %s (triggers: %s)", free_port + 1, SDL_GameControllerName(gc),
+                   SDL_GameControllerHasAxis(gc, SDL_CONTROLLER_AXIS_TRIGGERLEFT) ? "analog" : "on/off keys");
+            if (map) { rt_log("[input]   mapping %.300s", map); SDL_free(map); }
             memset(g_trig_peak[free_port], 0, sizeof g_trig_peak[free_port]);  /* a new pad learns its own peaks */
             memset(g_trig_press[free_port], 0, sizeof g_trig_press[free_port]);
             memset(g_trig_logged[free_port], 0, sizeof g_trig_logged[free_port]);
@@ -280,8 +298,7 @@ static void update_gamepads(void) {
 static int pad_any_button(SDL_GameController* c) {
     for (int b = 0; b < SDL_CONTROLLER_BUTTON_MAX; b++)
         if (SDL_GameControllerGetButton(c, (SDL_GameControllerButton)b)) return 1;
-    return SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 16000 ||
-           SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 16000;
+    return trig_axis(c, 0) > 16000 || trig_axis(c, 1) > 16000;
 }
 
 /* #86: the controller you press first becomes player 1. Windows can keep listing a switched-off controller (its
