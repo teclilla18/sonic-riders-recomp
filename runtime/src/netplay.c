@@ -541,6 +541,7 @@ static int menu_screen(uint32_t* work);
 static void native_race_return(GcPad* pad);
 static void auto_online_tick(void);
 static void auto_online_pad(GcPad* p);
+static int auto_pre;
 #define PAD_SEAT_LEFT 0x8000u
 /* ---- The load gate (in-game sessions) ----
  * The game has one loader thread (81A93850, fn 8194E678): the main thread clears a flag (81A9419C), wakes it, and
@@ -1177,6 +1178,7 @@ static void net_frame(GcPad* pads) {
     /* Drain packets accumulated during rendering before choosing a proposal
      * frame. A slow guest may have missed several host ticks since its last poll. */
     if (!g_is_host) net_poll(0);
+    auto_pre = 1; auto_online_pad(&local); auto_pre = 0;  /* SR_AUTO_ONLINE (tests): its vote presses, seen by the vote only */
     vote_frame(&local);
     uint32_t target = f + (uint32_t)g_delay;
     /* A delayed guest can send for the host's current input horizon while
@@ -2102,6 +2104,7 @@ static void native_finish_return(void) {
     native_save_restore();
     settings_release_online_rules();
     di_set_immediate(0);
+    { void dsp_ax_sync(int on); dsp_ax_sync(0); }  /* audio back on its worker thread */
     g_native_session = g_native_restore = g_inet = 0;
     g_online_rules = g_online_save = g_online_defaults_seeded = g_active = 0;
     g_ports = 1;
@@ -2179,6 +2182,11 @@ void netplay_frame_start(void) {
     }
     if (g_net) page_hashes((g_frame + 1) % NBLOCKS, g_page_next);
     if (g_net && g_native_session) sim_keep(g_frame + 1);
+    {   /* SR_TEST_DUMPAT=<frame> (tests): write the recorder's file at that session frame without a desync */
+        static int at = -1;
+        if (at < 0) { const char* e = getenv("SR_TEST_DUMPAT"); at = e ? atoi(e) : 0; }
+        if (at && g_net && g_native_session && (int)g_frame == at) sim_dump(g_frame - 2);
+    }
     ram_hash_keep_clear();
 }
 
@@ -2446,3 +2454,12 @@ static uint32_t g_trace_jobs(void) { return g_gate_jobs | (uint32_t)g_gate_open 
 
 /* auto_spin.c calls this for every controller sample (all input paths): the self-driving test taps */
 void auto_online_pad_port(int port, GcPad* p) { if (port == (g_net && !g_net_ended ? g_me : 0)) auto_online_pad(p); }
+
+uint32_t netplay_frame_no(void) { return g_frame; }  /* logs */
+
+/* patches.txt 80045B48 (SITransfer): no delay in an online session, so every machine starts the transfer at once */
+void si_session_delay(Cpu* c) {
+    static int old = -1;
+    if (old < 0) old = getenv("SR_TEST_STALE") != NULL;  /* tests: the old behaviour */
+    if (g_net && g_native_session && !old) { c->r[9] = 0; c->r[10] = 0; }
+}

@@ -224,6 +224,37 @@ static void live_accept(int back) {
     live_rows();
 }
 
+/* The guest OS's timers (OSAlarm) over the session start's time jump (cpu.c ppc_detclock_session): a timer keeps the
+ * time it had left, a repeating one starts a fresh period, and the decrementer is set for the first of them on game
+ * time, the same on every machine. OSAlarm: +0x08 fire (s64), +0x10 prev, +0x14 next, +0x18 period (s64), +0x20 start
+ * (s64); the queue's head and tail at 8021BC70; the system time offset at 800030D8. */
+static void timers_align(uint64_t before) {
+    enum { QUEUE = 0x8021BC70u, SYSOFF = 0x800030D8u, MAX = 48 };
+    uint64_t ppc_detclock_base(void);
+    void sched_set_decrementer(uint32_t v);
+    int64_t off = (int64_t)ld64(SYSOFF), old_now = (int64_t)before + off, now = (int64_t)ppc_detclock_base() + off;
+    uint32_t a[MAX]; int64_t fire[MAX]; int n = 0, periodic = 0;
+    for (uint32_t q = ld32(QUEUE); q >= 0x80000000u && q < 0x81800000u && n < MAX; q = ld32(q + 0x14)) {
+        int64_t period = (int64_t)ld64(q + 0x18), left = (int64_t)ld64(q + 0x08) - old_now;
+        if (period > 0) { st64(q + 0x20, (uint64_t)now); fire[n] = now + period; periodic++; }
+        else fire[n] = now + (left > 0 ? left : 0);
+        st64(q + 0x08, (uint64_t)fire[n]);
+        a[n++] = q;
+    }
+    for (int i = 1; i < n; i++)  /* the queue is kept in firing order */
+        for (int j = i; j > 0 && fire[j] < fire[j - 1]; j--) {
+            int64_t f = fire[j]; fire[j] = fire[j - 1]; fire[j - 1] = f;
+            uint32_t t = a[j]; a[j] = a[j - 1]; a[j - 1] = t;
+        }
+    for (int i = 0; i < n; i++) { st32(a[i] + 0x10, i ? a[i - 1] : 0); st32(a[i] + 0x14, i + 1 < n ? a[i + 1] : 0); }
+    if (n) {
+        st32(QUEUE, a[0]); st32(QUEUE + 4, a[n - 1]);
+        int64_t d = fire[0] - now;
+        sched_set_decrementer((uint32_t)(d < 0 ? 0 : d > 0x7FFFFFFF ? 0x7FFFFFFF : d));
+    }
+    rt_log("[online] session clock: game time moved on, %d timers carried over (%d repeating)", n, periodic);
+}
+
 static void live_poll(void) {
     if (!live.active) return;
     if (menu_screen(NULL) != 0x0F) {
@@ -303,6 +334,7 @@ static void live_poll(void) {
      * (offline, or an earlier room) entered the session with them and a freshly started one with zeros: the first
      * checksum differed (PC host just started + OLED guest after a race, 2026-12-17: DESYNC at frame 1). Every machine
      * starts a session from the freshly-started state. */
+    if (!getenv("SR_TEST_STALE"))  /* tests: the old behaviour */
     memset(mem_phys(GAME_PLAYERS), 0, 8u * 0x1080u);
     /* rand() at 8003C88C uses the small-data word at r13 - 0x7E48.
      * Offline menus can have consumed arbitrary numbers of draws. */
@@ -313,7 +345,16 @@ static void live_poll(void) {
     memset(&live, 0, sizeof live);
     online_choices = online_options = 0;
     mode_select_online(0);
-    ppc_detclock_force();
+    {   /* game time: on for the session, and moved far forward at the same frame on every machine (cpu.c) */
+        int ppc_detclock(void); uint64_t ppc_detclock_base(void); void ppc_detclock_session(uint64_t before);
+        uint64_t before = ppc_detclock() ? ppc_detclock_base() : rt_ticks();
+        ppc_detclock_force();
+        if (!getenv("SR_TEST_STALE")) { void dsp_ax_sync(int on); dsp_ax_sync(1); }  /* audio mixed at a fixed point (dsp.c) */
+        if (!getenv("SR_TEST_STALE") && !getenv("SR_TEST_NOJUMP")) {  /* tests: the old behaviour */
+            ppc_detclock_session(before);
+            timers_align(before);
+        }
+    }
     { void di_set_immediate(int on); di_set_immediate(1); }  /* disc timing apart from the music stream (di.c) */
     { void ai_det_align(void); ai_det_align(); }  /* the audio interrupts' rhythm in the same phase (dsp.c) */
     g_active = g_online_save = g_online_rules = 1;
@@ -327,8 +368,13 @@ static void live_poll(void) {
  * PC against a console over the real server (the desync of 2026-12-17 only shows there). ---- */
 static int auto_mode(void) {
     static int m = -1;
-    if (m < 0) { const char* e = getenv("SR_AUTO_ONLINE"); m = !e ? 0 : !strcmp(e, "host") ? 1 : !strcmp(e, "join") ? 2 : 0; }
+    if (m < 0) { const char* e = getenv("SR_AUTO_ONLINE"); m = !e ? 0 : !strcmp(e, "host") ? 1 : !strcmp(e, "join") ? 2 : !strcmp(e, "browse") ? 3 : 0; }  /* browse: join from the room list */
     return m;
+}
+static int auto_players(void) {  /* SR_AUTO_PLAYERS=<2-8>: the room's size; the host starts when it is full */
+    static int n = -1;
+    if (n < 0) { const char* e = getenv("SR_AUTO_PLAYERS"); n = e ? atoi(e) : 2; if (n < 2) n = 2; if (n > 8) n = 8; }
+    return n;
 }
 static unsigned auto_t;
 static void auto_online_tick(void) {  /* once a frame, with live_poll */
@@ -344,8 +390,8 @@ static void auto_online_tick(void) {  /* once a frame, with live_poll */
         if (menu_screen(NULL) == 0x0F && auto_t % 180 == 0) {
             if (!g_settings.online_name[0]) snprintf(g_settings.online_name, sizeof g_settings.online_name, "%s", auto_mode() == 1 ? "AutoHost" : "AutoGuest");
             online_choices = 1;
-            online_choice = auto_mode() == 1 ? ONLINE_CREATE : ONLINE_QUICK;
-            lan_set_room_limit(2);
+            online_choice = auto_mode() == 1 ? ONLINE_CREATE : auto_mode() == 3 ? ONLINE_BROWSE : ONLINE_QUICK;
+            lan_set_room_limit(auto_players());
             rt_log("[auto] opening Online: %s", auto_mode() == 1 ? "host a public room" : "quick race");
             live_open();
         }
@@ -353,9 +399,14 @@ static void auto_online_tick(void) {  /* once a frame, with live_poll */
     }
     if (!live.opened || auto_t % 60) return;
     const RelayInfo* r = relay_info();
-    if (!r->in_room) return;
+    if (!r->in_room) {
+        if (auto_mode() == 3)  /* the first room in the list that can be joined */
+            for (int i = 0; i < live.count; i++)
+                if (live.rows[i].action == L_JOIN) { live.cursor = i; rt_log("[auto] joining \"%s\" from the room list", live.rows[i].label); live_accept(0); break; }
+        return;
+    }
     if (r->seat >= 0 && r->seat < RELAY_SEATS && !r->ready[r->seat]) { relay_set_ready(1); rt_log("[auto] ready"); return; }
-    if (r->seat == 0 && r->count >= 2) {  /* seat 1 hosts, also when the server paired two searching players */
+    if (r->seat == 0 && r->count >= auto_players()) {  /* seat 1 hosts, also when the server paired two searching players */
         int all = 1;
         for (int i = 0; i < RELAY_SEATS; i++) if (r->used[i] && !r->ready[i]) all = 0;
         if (all) { rt_log("[auto] starting the room (%d players)", r->count); lan_lobby_start(); }
@@ -363,8 +414,30 @@ static void auto_online_tick(void) {  /* once a frame, with live_poll */
 }
 static void auto_online_pad(GcPad* p) {  /* the local controller, each time it is sampled */
     if (!auto_mode() || !p) return;
+    if (auto_pre && !g_vote_on) return;
+    {   /* SR_AUTO_WAIT=<seconds>: touch nothing at first (the title screen's demo race plays, as on a console left alone) */
+        static int wait = -1;
+        if (wait < 0) { const char* e = getenv("SR_AUTO_WAIT"); wait = e ? atoi(e) * 60 : 0; }
+        if ((int)auto_t < wait) return;
+    }
     int sc = menu_screen(NULL);
     if (g_net && !g_net_ended) {
+        {   /* SR_AUTO_VOTE=9: at the track vote go DOWN to the second course of the pair (track 9) and vote for it;
+             * unset = A on track 1. Players voting for different halves of a pair is the user's failing case. */
+            static int vote = -1; static unsigned vote_at;
+            if (vote < 0) { const char* e = getenv("SR_AUTO_VOTE"); vote = e ? atoi(e) : 0; }
+            if (g_vote_on && !auto_pre) return;  /* the game itself gets nothing from this player during a vote */
+            if (!g_vote_on) vote_at = 0;
+            else if (vote > 8) {
+                if (!vote_at) vote_at = auto_t;
+                unsigned v = auto_t - vote_at;
+                if (!g_vote_result) {
+                    if (v >= 40 && v < 45) p->buttons |= 0x0004;
+                    if (v >= 80 && v < 85) p->buttons |= 0x0100;
+                }
+                return;
+            }
+        }
         unsigned k = auto_t % 150;
         static unsigned entry_at;  /* auto_t when Player Entry opened */
         static int shoes = -1;     /* SR_AUTO_SHOES=0: default boards; else host Sonic's Shoes, guests Shadow's Shoes */

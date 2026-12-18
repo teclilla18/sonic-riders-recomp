@@ -178,6 +178,14 @@ static void det_raise(void) {  /* under g_det_lock: hand one due retrace to the 
     g_det_due--;
     g_det_handed = 1;
     g_det_src[g_det_at_loop ? 2 : 0]++;
+    {   /* SR_TEST_LPLOG=1 (tests): where each retrace was handed over */
+        static int lp = -1;
+        if (lp < 0) { char* getenv(const char*); lp = getenv("SR_TEST_LPLOG") != NULL; }
+        if (lp) {
+            rt_log("[lp] n=%u %s thread %08X fn %08X lr %08X spin %d lspin %d", g_det_src[0] + g_det_src[2], g_det_at_loop ? "loop" : "wait",
+                   ld32(0x800000E4u), g_ppc_cur_fn, g_ppc_cur_lr, g_det_spin, ld32(0x800000E4u) == (uint32_t)g_det_lspin);
+        }
+    }
     g_det_n[0]++;
     g_det_other_since = 0;
     {   /* diagnostics: which thread runs when a retrace is handed over (0 = all asleep) */

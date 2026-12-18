@@ -687,3 +687,16 @@ decl int netplay_ports(void);
 # until the last online racer finishes. Older recordings keep the four-view test.
 decl int netplay_finish_clock(void);
 81839E58 after { if (netplay_finish_clock()) c->r[0] = (uint32_t)netplay_ports(); }
+
+# ---- Online: controller transfers start at once (SITransfer 80045B48: chan r3, out r4, outBytes r5, in r6, inBytes r7,
+# callback r8, delay r9:r10). The library asks an empty controller port for its type again and again, with a 65
+# microsecond delay after the port's last transfer. Game time (online, recordings) stands almost still within a frame,
+# so whether that delay had passed depended on where the last transfer was made: after a transfer from the library's
+# own timer the delay had never passed and the next one went through the timer again; after one from the game's
+# pad read it had always passed. Both patterns keep themselves going. A machine on game time since start-up (Time
+# Attack uploads on) ran the timer pattern, one that switched at the room's start the other; the timer's interrupt
+# at the frame's hand-over made chained disc reads finish a frame later, and the stage load took 242 frames against
+# 221: the user's PC host + OLED guest desynced as every race loaded (2026-12-17, reproduced with two PC copies).
+# In a session the delay is zero, so every machine transfers at once.
+decl void si_session_delay(Cpu* c);
+80045B48 before si_session_delay(c);

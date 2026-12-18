@@ -96,7 +96,7 @@ static void execute(void) {
         if (log_reads) {
             uint32_t rel;
             const char* name = disc_name_at(off, &rel);
-            rt_log("[dvdlog] %s +%X, %X bytes -> %08X (field %u)", name, rel, n, g_di[DIMAR], vi_field_count());
+            { uint32_t netplay_frame_no(void); rt_log("[dvdlog] %s +%X, %X bytes -> %08X (frame %u thread %08X)", name, rel, n, g_di[DIMAR], netplay_frame_no(), ld32(0x800000E4u)); }
         }
         break;
     }
@@ -167,6 +167,7 @@ void di_det_poll(void) {
     mtx_lock(&g_di_lock);
     g_det_pending = 0;
     dbg_event(4, 0, 0);
+    { static int lg = -1; if (lg < 0) lg = getenv("SR_DVDLOG") != NULL; if (lg) { uint32_t netplay_frame_no(void); rt_log("[dvdlog] done (frame %u thread %08X)", netplay_frame_no(), ld32(0x800000E4u)); } }
     g_di[DICR] &= ~1u;
     g_di[DISR] |= TCINT;
     int raise = (g_di[DISR] & TCINT_MASK) != 0;

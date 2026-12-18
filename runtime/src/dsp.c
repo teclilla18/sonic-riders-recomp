@@ -87,6 +87,7 @@ static struct { uint32_t addr, size; unsigned gen; uint64_t t; } g_axq[AXQ];
 static unsigned g_axq_head, g_axq_tail;  /* taken / queued, ever (g_ax_lock) */
 static unsigned g_dsp_gen;               /* bumped by a DSP reset: a list queued before it does not yield */
 static int g_ax_sync;                    /* SR_DSP_SYNC=1 */
+static int g_ax_worker, g_ax_idle = 1;   /* the worker thread exists; it has nothing in hand (g_ax_lock) */
 static _Atomic uint64_t g_ax_ticks;      /* time spent mixing, for [perf] */
 
 void dsp_ax_stats(uint64_t* ticks) { *ticks = atomic_exchange(&g_ax_ticks, 0); }
@@ -117,6 +118,7 @@ static int ax_thread(void* arg) {
         while (g_axq_head == g_axq_tail) cnd_wait(&g_ax_cv, &g_ax_lock);
         uint32_t addr = g_axq[g_axq_head % AXQ].addr, size = g_axq[g_axq_head % AXQ].size;
         unsigned gen = g_axq[g_axq_head % AXQ].gen;
+        g_ax_idle = 0;
         uint64_t wait = rt_ticks() - g_axq[g_axq_head % AXQ].t;
         mtx_unlock(&g_ax_lock);
         if (wait > 40500000ull / 200) atomic_fetch_add(&g_ax_late, 1);
@@ -129,8 +131,26 @@ static int ax_thread(void* arg) {
         mtx_lock(&g_lock);
         if (gen == g_dsp_gen && g_state == DSP_AX) push_mail(DSP_YIELD, 1);
         mtx_unlock(&g_lock);
+        mtx_lock(&g_ax_lock); g_ax_idle = 1; cnd_broadcast(&g_ax_cv); mtx_unlock(&g_ax_lock);
     }
     return 0;
+}
+
+/* Where the audio is mixed, switched while the game runs (game thread, g_lock not held). The mode used to be chosen
+ * once, at start-up: on the game thread if game time was already on (the separate online app, recordings, Time
+ * Attack uploads), else on a worker thread for good. A room started from inside the game therefore kept the worker:
+ * its "mix done" mail, and the DSP interrupt that follows, came from a host thread at whatever moment the mix
+ * finished, in a session where every interrupt has to land at the same point on every machine. Next to a machine
+ * mixing on the game thread, chained disc reads finished a frame apart and the stage load took 242 frames on one and
+ * 221 on the other (the user's PC host with Time Attack uploads + OLED guest: desync as the race loaded, every run;
+ * reproduced 2026-12-17 with two PC copies). An online session mixes on the game thread on every machine, and goes
+ * back to the worker when it ends. */
+void dsp_ax_sync(int on) {
+    if (!g_ax_worker) return;  /* on the game thread since start-up: nothing to switch */
+    mtx_lock(&g_ax_lock);
+    while (g_axq_head != g_axq_tail || !g_ax_idle) cnd_wait(&g_ax_cv, &g_ax_lock);  /* the worker finishes what it has */
+    g_ax_sync = on != 0;
+    mtx_unlock(&g_ax_lock);
 }
 
 /* called with g_lock held */
@@ -442,5 +462,5 @@ void dsp_init(void) {
     g_ax_sync = sync && sync[0] == '1';
     { int ppc_detclock(void); if (ppc_detclock()) g_ax_sync = 1; }  /* SR_DETCLOCK: mixes finish at a fixed point */
     if (g_ax_sync) rt_log("[dsp] SR_DSP_SYNC: audio mixed on the game thread");
-    else rt_thread_start(ax_thread, NULL);
+    else { g_ax_worker = 1; rt_thread_start(ax_thread, NULL); }
 }
