@@ -4264,7 +4264,13 @@ void render_wait_ready(void) {
 }
 
 #ifdef __APPLE__
-void render_main_loop(void) { render_thread(NULL); }
+#ifdef __APPLE__
+#include <pthread.h>
+#endif
+void render_main_loop(void) {
+    pthread_setname_np("render");  /* the [cpu] report (macOS) */
+    render_thread(NULL);
+}
 #endif
 
 /* ---- minimal PNG writer (stored deflate blocks), for screenshots ---- */

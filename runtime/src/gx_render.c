@@ -4005,6 +4005,9 @@ static void efb_copy(uint32_t v) {
                 double secs = (double)(t - t0) / 40500000.0;
                 rt_log("[perf] %.1f fps, %.1f retraces/s, %llu draws/frame, %llu MB disc, %llu AX frames, %d textures", 120 / secs,
                        (f - f0) / secs, draws_acc / 120, di_bytes_read() >> 20, ax_list_count(), gx_texture_live());
+#ifdef __APPLE__
+                { void platform_cpu_report(void); platform_cpu_report(); }
+#endif
                 /* where the guest thread's time went (ms per frame): textures decoded/hashed,
                  * blocked on the render thread, reading the disc image */
                 double ms = 1000.0 / 40500000.0 / 120;

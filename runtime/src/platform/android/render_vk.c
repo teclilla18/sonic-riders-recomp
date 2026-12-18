@@ -3409,5 +3409,13 @@ void render_start(void) {
 }
 
 #if defined(SR_IOS) || defined(__SWITCH2__)
-void render_main_loop(void) { render_thread(NULL); }
+#ifdef __APPLE__
+#include <pthread.h>
+#endif
+void render_main_loop(void) {
+#ifdef __APPLE__
+    pthread_setname_np("render");  /* the [cpu] report */
+#endif
+    render_thread(NULL);
+}
 #endif

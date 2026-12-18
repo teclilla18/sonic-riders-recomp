@@ -46,3 +46,6 @@ const char* ios_bundle_id(void) {
     }
     return id;
 }
+
+/* NSProcessInfoThermalState 0-3: nominal, fair, serious, critical (platform_cpu_report) */
+int ios_thermal_state(void) { return (int)[NSProcessInfo processInfo].thermalState; }
