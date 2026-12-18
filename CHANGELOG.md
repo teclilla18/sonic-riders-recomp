@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Android: drifting on handhelds whose triggers are on/off buttons.** Some handhelds (seen on an AYN Thor) send L2 / R2 only as plain buttons, with no trigger axis; the game then never saw L or R, so you could not drift. Those buttons now work as full trigger presses. The log names each controller's trigger type.
 - **Online: Return to Main Menu.** While you are in an online room or race, the F1 menu's first row leaves it and goes back to the main menu, after asking. The others race on without you.
 - **Online: a race survives its host leaving.** When the host leaves or loses the connection in a room of three or more, another player's game takes over the host's job and the race goes on, into the next vote and race too. Online version 45.
 - **Picture: racers no longer go dark from behind** when the sun is ahead: a racer does not cast a sun shadow on itself any more, and the shaded side gets more fill light.
