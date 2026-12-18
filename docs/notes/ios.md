@@ -339,3 +339,9 @@ launcher integration, SDL2 bundled in the app (it needs Homebrew's). Test from t
   carries `--extras`. Tested on the user's M1 Pro from a git-archive folder + extras: first build OK (14 extras
   copied, app made), re-run (an update with no changes) 4 s, app opens [confirmed]. Not yet: a real release zip (its
   Mac launcher is built on a Mac), "both" in one run, the Mac launcher's own button for the Mac game.
+- Extras inside the .ipa (2026-12-18): `tools/setup_mac.py` `add_extras_to_ipa` puts the shipped extras (EXTRAS +
+  `running-shoes/`, no hidden files) into `Payload/SonicRiders.app/extras/`; Sideloadly / AltStore / SideStore re-sign
+  the whole app, so any install brings them. `platform_host.c` `ios_bundle_extras` copies each into Documents at start
+  when missing or of another size, log `[extras] N shipped file(s) copied`. Tested on the user's iPad (Sideloadly
+  install): a replaced 5-byte Credits.txt was restored to 576 bytes on the next start [confirmed]. Custom skies are
+  still PC renderer only (render_gl.c); the Vulkan renderer (iOS, Android) has none.
