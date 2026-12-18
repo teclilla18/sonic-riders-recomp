@@ -363,7 +363,7 @@ with open(os.path.join(ROOT, "build.ninja"), "w") as f:
                        "runtime/shaders/vk_grade.frag", "runtime/shaders/vk_easu.frag", "runtime/shaders/vk_rcas.frag"]
         n.rule("shaders", "%s tools/embed_shaders.py spv $out %s %s/shaders" % (py, glslc, OUT), description="GLSLC $out")
         # the touch controls' pictures (android/touch_icons; order = TOUCH_IMG_* in touch_android.h)
-        icons = ["android/touch_icons/%s.png" % k for k in ("stick_base", "stick_knob", "jump_a", "boost_b", "drift_r", "tornado_lr", "switch_x")]
+        icons = ["android/touch_icons/%s.png" % k for k in ("stick_base", "stick_knob", "jump_a", "boost_b", "drift_r", "tornado_lr", "switch_x", "switch_y", "shoulder_l", "shoulder_r", "trigger_z")]
         icons_h = OUT + "/gen/touch_icons.h"
         n.rule("icons", "%s tools/embed_icons.py $out $in" % py, description="ICONS $out")
         # optional: kept out of git (binary); missing -> drawn icons
