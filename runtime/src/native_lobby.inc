@@ -249,6 +249,12 @@ static void live_poll(void) {
                 lan_lobby_relay_create(online_choice == ONLINE_CREATE); break;
             }
         }
+        /* Quick Race: the server looks for a room only when asked, so a room opened a moment later was never
+         * found and the player sat on "Searching" until the server gave up. Ask again every few seconds. */
+        if (online_choice == ONLINE_QUICK && live.sent && !relay_info()->in_room && platform_now_ns() >= live.refresh) {
+            if (live.refresh) lan_lobby_relay_quick(1);
+            live.refresh = platform_now_ns() + 4000000000ull;
+        }
         if (online_choice == ONLINE_BROWSE && platform_now_ns() >= live.refresh) {
             lan_lobby_relay_list(live.page);
             live.refresh = platform_now_ns() + 3000000000ull;
@@ -293,6 +299,11 @@ static void live_poll(void) {
     g_frame = 0;
     g_gate_jobs = 0;
     g_gate_open = 1;  /* nothing is loading as the session starts */
+    /* The racer records keep the last race until the next one loads. A machine that had raced since it was started
+     * (offline, or an earlier room) entered the session with them and a freshly started one with zeros: the first
+     * checksum differed (PC host just started + OLED guest after a race, 2026-12-17: DESYNC at frame 1). Every machine
+     * starts a session from the freshly-started state. */
+    memset(mem_phys(GAME_PLAYERS), 0, 8u * 0x1080u);
     /* rand() at 8003C88C uses the small-data word at r13 - 0x7E48.
      * Offline menus can have consumed arbitrary numbers of draws. */
     if (native_seed_addr >= 0x80000000u && native_seed_addr < 0x81800000u)
@@ -307,4 +318,80 @@ static void live_poll(void) {
     { void ai_det_align(void); ai_det_align(); }  /* the audio interrupts' rhythm in the same phase (dsp.c) */
     g_active = g_online_save = g_online_rules = 1;
     rt_log("[online] native session at Mode Select, seat %d", g_me + 1);
+}
+
+/* ---- SR_AUTO_ONLINE=host|join (tests): the game drives itself through the in-game Online flow, on any save and any
+ * device, with no scripted route: at Mode Select it opens Online and hosts a public room or quick-joins one, readies
+ * up, the host starts once two players are ready, and in the session every machine taps A (track vote, Player
+ * Entry). Outside Mode Select it taps START / A to get there. After a session ends it starts over. For looping a
+ * PC against a console over the real server (the desync of 2026-12-17 only shows there). ---- */
+static int auto_mode(void) {
+    static int m = -1;
+    if (m < 0) { const char* e = getenv("SR_AUTO_ONLINE"); m = !e ? 0 : !strcmp(e, "host") ? 1 : !strcmp(e, "join") ? 2 : 0; }
+    return m;
+}
+static unsigned auto_t;
+static void auto_online_tick(void) {  /* once a frame, with live_poll */
+    if (!auto_mode()) return;
+    auto_t++;
+    if (auto_t % 120 == 0) {  /* a file named auto-quit.txt in the game folder closes the game (a console nobody touches) */
+        FILE* q = fopen("auto-quit.txt", "rb");
+        if (q) { fclose(q); remove("auto-quit.txt"); rt_log("[auto] auto-quit.txt: closing"); rt_exit(0); }
+    }
+    if (g_net && !g_net_ended) return;                 /* in a session: only the pad taps */
+    if (g_native_restore) return;                      /* on the way back to the menu */
+    if (!live.active) {
+        if (menu_screen(NULL) == 0x0F && auto_t % 180 == 0) {
+            if (!g_settings.online_name[0]) snprintf(g_settings.online_name, sizeof g_settings.online_name, "%s", auto_mode() == 1 ? "AutoHost" : "AutoGuest");
+            online_choices = 1;
+            online_choice = auto_mode() == 1 ? ONLINE_CREATE : ONLINE_QUICK;
+            lan_set_room_limit(2);
+            rt_log("[auto] opening Online: %s", auto_mode() == 1 ? "host a public room" : "quick race");
+            live_open();
+        }
+        return;
+    }
+    if (!live.opened || auto_t % 60) return;
+    const RelayInfo* r = relay_info();
+    if (!r->in_room) return;
+    if (r->seat >= 0 && r->seat < RELAY_SEATS && !r->ready[r->seat]) { relay_set_ready(1); rt_log("[auto] ready"); return; }
+    if (r->seat == 0 && r->count >= 2) {  /* seat 1 hosts, also when the server paired two searching players */
+        int all = 1;
+        for (int i = 0; i < RELAY_SEATS; i++) if (r->used[i] && !r->ready[i]) all = 0;
+        if (all) { rt_log("[auto] starting the room (%d players)", r->count); lan_lobby_start(); }
+    }
+}
+static void auto_online_pad(GcPad* p) {  /* the local controller, each time it is sampled */
+    if (!auto_mode() || !p) return;
+    int sc = menu_screen(NULL);
+    if (g_net && !g_net_ended) {
+        unsigned k = auto_t % 150;
+        static unsigned entry_at;  /* auto_t when Player Entry opened */
+        static int shoes = -1;     /* SR_AUTO_SHOES=0: default boards; else host Sonic's Shoes, guests Shadow's Shoes */
+        if (shoes < 0) { const char* e = getenv("SR_AUTO_SHOES"); shoes = !e || atoi(e); }
+        if (sc != 0x18) entry_at = 0;
+        else if (!entry_at) entry_at = auto_t;
+        unsigned entry = entry_at ? auto_t - entry_at : 0;
+        if (sc == 0x18 && shoes && entry < 520) {
+            /* host: A (Sonic), stick left once (Sonic's Shoes), A. guest: A (join), DOWN, RIGHT x2 (Shadow), A, stick
+             * right three times (his Shoes), A. btn 0xFFFF / 0xFFFE = the stick right / left (the D-pad is often lost
+             * on the gear list) */
+            static const struct AutoStep { uint16_t at, btn; } host[] = {{90,0x0100},{200,0xFFFE},{330,0x0100},{0,0}},
+                guest[] = {{40,0x0100},{100,0x0004},{125,0x0002},{150,0x0002},{200,0x0100},{260,0xFFFF},{295,0xFFFF},{330,0xFFFF},{400,0x0100},{0,0}};
+            for (const struct AutoStep* q = auto_mode() == 1 ? host : guest; q->at; q++) {
+                if (entry < q->at || entry >= q->at + (q->btn >= 0xFFFE ? 10u : 5u)) continue;
+                if (q->btn == 0xFFFF) p->stick_x = 255;
+                else if (q->btn == 0xFFFE) p->stick_x = 1;
+                else p->buttons |= q->btn;
+            }
+            return;
+        }
+        if (sc >= 0 && (sc != 0x18 || !shoes) && (k < 6 || (k >= 50 && k < 56))) p->buttons |= 0x0100;   /* A through the session's menus */
+        if (sc == 0x18 && k >= 100 && k < 106) p->buttons |= 0x1000;         /* START: Player Entry begins the race */
+        return;
+    }
+    if (live.active || sc == 0x0F || g_native_restore) return;
+    unsigned k = auto_t % 180;
+    if (k < 6) p->buttons |= 0x1000;        /* START: title, press-start screens */
+    else if (k >= 90 && k < 96) p->buttons |= 0x0100;  /* A: the first choice of each menu on the way */
 }

@@ -93,6 +93,8 @@ void vi_det_frame_end(uint32_t thread, int in) {
  * 4 for every 3 game frames, the PC's 1 for 1; traces of 2026-12-17). The game times its loading screens by that
  * count, so the guest left the stage load about 24 frames before the host: every "desync as the race loads".
  * A second one in the same frame end is handed over only to the game's own loop that polls for it (g_det_spin). */
+static unsigned g_det_src[3];  /* retraces handed over: to a frame wait, by an idle tick, at a marked wait loop */
+uint32_t vi_det_source(int i) { return g_det_src[i]; }
 static unsigned g_det_n[6];  /* [det] log: delivered, fallback, main running, disc, audio, polls */
 /* SR_DETCLOCK: a point where something from outside (a device completing, a retrace) can be handed to
  * the game without its timing showing: no interrupt handler is running, and either no game thread runs
@@ -175,6 +177,7 @@ static void det_raise(void) {  /* under g_det_lock: hand one due retrace to the 
     if (ai_det_try_raise()) { g_det_n[4]++; return; }  /* this frame's audio interrupts first, one at a time */
     g_det_due--;
     g_det_handed = 1;
+    g_det_src[g_det_at_loop ? 2 : 0]++;
     g_det_n[0]++;
     g_det_other_since = 0;
     {   /* diagnostics: which thread runs when a retrace is handed over (0 = all asleep) */
@@ -219,6 +222,7 @@ static int det_idle_tick(void) {  /* game thread (sched.c det_idle via vi_det_id
         if (g_det_due) g_det_due--;
         mtx_unlock(&g_det_lock);
         vi_pending = 0;
+        g_det_src[1]++;
         g_det_n[0]++;
         if (g_vi[0x30 >> 1] & 0x1000) {
             g_vi[0x30 >> 1] |= 0x8000;

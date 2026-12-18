@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Online: second race no longer desyncs** (version 43). A device that had already raced since it was started kept data from that race and desynced with a freshly started one, on the first frame or about 15 seconds into the race. Every device now starts a room from the same clean state.
+- **Quick Race keeps searching.** It looked for a room only at the moment it was chosen, so a room opened a few seconds later was never found.
 - **Online: the desync as a race loads, found** (version 42). A guest that waits for the host's inputs over a real connection was handed two or three video frames in one game frame. The game times its loading by them, so a slower guest left the loading screen about 24 frames before the host. Every machine now gets exactly one per game frame while online.
 - **Online: everyone leaves the loading screen together** (in-game Online, version 41). Each machine waits until all players have finished loading before the game moves on, so a faster and a slower device no longer drift apart as a race loads (the desync right after Player Entry).
 - **Online: held buttons no longer rapid-fire in the menus** when a player's input arrives late; a quiet player gets 8 seconds instead of 4 before being dropped; after a lost session the screen goes black with "Returning to main menu" and the reason; the connection message goes away after 15 seconds.

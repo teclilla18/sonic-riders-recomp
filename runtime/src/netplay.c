@@ -345,9 +345,9 @@ static void sim_keep(uint32_t f) {
          * two machines part ways before the state differs */
         uint32_t vi_field_count(void);
         uint32_t* t = g_trace[f % TRACERING];
-        t[0] = f; t[1] = ld32(0x8021BB64u); t[2] = ld32(0x81A16CA0u); t[3] = ld32(0x81A16CA4u);
+        uint32_t vi_det_source(int i); t[0] = f; t[1] = vi_det_source(0);  /* retraces handed to a frame wait */ t[2] = ld32(0x81A16CA0u); t[3] = ld32(0x81A16CA4u);
         t[4] = (uint32_t)ld8(0x81A9419Cu) | g_trace_jobs() << 8; t[5] = vi_field_count();
-        t[6] = ld32(0x8021B8C0u); t[7] = ld32(GAME_RACE_PHASE);
+        t[6] = (vi_det_source(1) & 0xFFFFu) | vi_det_source(2) << 16;  /* by an idle tick | at a marked wait loop */ t[7] = ld32(GAME_RACE_PHASE);
     }
 }
 static void sim_dump(uint32_t f) {
@@ -539,6 +539,8 @@ static void send_peer(int p, const uint8_t* msg, int len) {
 #define SCREEN_PLAYER_ENTRY 0x18
 static int menu_screen(uint32_t* work);
 static void native_race_return(GcPad* pad);
+static void auto_online_tick(void);
+static void auto_online_pad(GcPad* p);
 #define PAD_SEAT_LEFT 0x8000u
 /* ---- The load gate (in-game sessions) ----
  * The game has one loader thread (81A93850, fn 8194E678): the main thread clears a flag (81A9419C), wakes it, and
@@ -2009,6 +2011,7 @@ static uint32_t mode_online_action(uint32_t work, uint32_t buttons) {
 }
 void f_80089120(Cpu* c);
 uint32_t mode_online_accept(Cpu* c, uint32_t work, uint32_t buttons) {
+    native_seed_addr = c->r[13] - 0x7E48u;  /* known from the first Mode Select frame on, whatever is pressed */
     if (!mode_online_selected || !mode_online_enabled(work)) return buttons;
     if (press_frame) return 0;
     if (!(buttons & 3) || ((buttons & 2) && !online_choices))
@@ -2139,6 +2142,7 @@ static void native_preview_tables(void) {
 void netplay_frame_start(void) {
     online_transition();
     live_poll();
+    auto_online_tick();
     if (g_native_restore) {
         uint32_t work = 0;
         int exi_offline_card(void);
@@ -2439,3 +2443,6 @@ void netplay_latch(GcPad* pads) {
 static int gate_on(void) { return g_net && g_native_session && !g_net_ended; }
 
 static uint32_t g_trace_jobs(void) { return g_gate_jobs | (uint32_t)g_gate_open << 23; }
+
+/* auto_spin.c calls this for every controller sample (all input paths): the self-driving test taps */
+void auto_online_pad_port(int port, GcPad* p) { if (port == (g_net && !g_net_ended ? g_me : 0)) auto_online_pad(p); }
