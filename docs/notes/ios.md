@@ -345,3 +345,13 @@ launcher integration, SDL2 bundled in the app (it needs Homebrew's). Test from t
   when missing or of another size, log `[extras] N shipped file(s) copied`. Tested on the user's iPad (Sideloadly
   install): a replaced 5-byte Credits.txt was restored to 576 bytes on the next start [confirmed]. Custom skies are
   still PC renderer only (render_gl.c); the Vulkan renderer (iOS, Android) has none.
+- Heat on iPhone / iPad (2026-12-18, user: "got hot really fast"): the `[cpu]` report (platform_host.c
+  `platform_cpu_report`, every 120 frames: busy threads' share of a core + iOS thermalState) and an Instruments
+  Time Profiler trace over SSH (`xcrun xctrace record --device <udid> --template "Time Profiler" --attach <pid>`)
+  showed the game thread at 95 % of a core, 99 % of it in SelectThread's idle spin (loop 80010574-8001057C): after
+  an interrupt that readied no thread the game spun on the run queue for the rest of each frame. Fix: patches.txt
+  80010574 -> sched.c `sched_idle_wait` sleeps until an interrupt is pending (2 ms steps; not with the fixed clock).
+  iPad (M1, demo race): game thread 95 % -> 14 %, whole game ~118 % -> 55-69 % of a core, 59.9 fps [confirmed];
+  Mac normal clock 90 % -> 30 %. The same spin ran on every platform in normal (non fixed-clock) play.
+  Resolution barely changed iPad GPU time (7.8 ms at 2x, 7.5 ms at 1x). Not measured: battery or temperature by
+  hand, Android, Windows.
