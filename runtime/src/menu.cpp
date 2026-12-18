@@ -4059,11 +4059,75 @@ void overlay_mouse_wheel(float dx, float dy) {
     io.AddMouseWheelEvent(dx, dy);
 }
 
+/* ---- The device's own keyboard for the in-game Online menu (native_lobby.inc: player name, room code, address).
+ * The game's menu has no text entry, so its rows offered one character each. Now, while such a row list is open:
+ * PC: what is typed on the keyboard goes into the field (Enter = Done, Backspace = delete, or back when empty);
+ * Android: the phone's keyboard opens; Switch: the console's keyboard opens with the text so far. The rows stay as
+ * the way in for a controller on a PC. Typed text waits in a small queue the game thread empties each frame:
+ * plain characters, '\b' backspace, '\n' done, '\r'text'\n' = the whole text at once, 0x1B = cancelled. */
+static std::atomic<int> g_nedit{0}, g_nedit_req{0};
+static std::atomic_flag g_nedit_lock = ATOMIC_FLAG_INIT;
+static char g_nedit_q[128], g_nedit_init[40];
+static int g_nedit_n;
+static void nedit_push(const char* s) {
+    while (g_nedit_lock.test_and_set()) {}
+    for (; *s && g_nedit_n < (int)sizeof g_nedit_q - 1; ++s)
+        if ((unsigned char)*s < 0x80) g_nedit_q[g_nedit_n++] = *s;
+    g_nedit_lock.clear();
+}
+void overlay_native_edit(int kind, const char* initial) {  /* game thread; kind 0 = the field closed */
+    while (g_nedit_lock.test_and_set()) {}
+    snprintf(g_nedit_init, sizeof g_nedit_init, "%s", initial ? initial : "");
+    g_nedit_n = 0;
+    g_nedit_lock.clear();
+    g_nedit_req.store(kind);
+}
+int overlay_native_edit_take(char* out, int cap) {  /* game thread: what was typed since the last call */
+    while (g_nedit_lock.test_and_set()) {}
+    int n = g_nedit_n < cap ? g_nedit_n : cap;
+    memcpy(out, g_nedit_q, (size_t)n);
+    memmove(g_nedit_q, g_nedit_q + n, (size_t)(g_nedit_n - n));
+    g_nedit_n -= n;
+    g_nedit_lock.clear();
+    return n;
+}
+static void native_edit_service() {  /* the overlay's thread, every frame */
+    static int active;
+    int want = g_nedit_req.load();
+    if (want == active) return;
+    active = want;
+    g_nedit.store(want);
+#if defined(__SWITCH__)
+    if (want) {
+        SwkbdConfig kb;
+        int ok = 0;
+        if (R_SUCCEEDED(swkbdCreate(&kb, 0))) {
+            swkbdConfigMakePresetDefault(&kb);
+            if (want == 2 || want == 4) swkbdConfigSetType(&kb, SwkbdType_NumPad);
+            swkbdConfigSetHeaderText(&kb, want == 1 ? "Your online name" : want == 3 ? "The host's address" : "Room code");
+            swkbdConfigSetInitialText(&kb, g_nedit_init);
+            swkbdConfigSetStringLenMax(&kb, want == 2 ? 10 : 20);
+            char text[128] = {0};
+            if (R_SUCCEEDED(swkbdShow(&kb, text, sizeof text)) && text[0]) {
+                nedit_push("\r"); nedit_push(text); nedit_push("\n");
+                ok = 1;
+            }
+            swkbdClose(&kb);
+        }
+        if (!ok) nedit_push("\x1b");
+    }
+#elif !defined(SR_NO_SDL_TEXT)
+    if (want) SDL_StartTextInput(); else SDL_StopTextInput();
+#endif
+}
+
 void overlay_text(const char* text) {
+    if (g_nedit.load()) { nedit_push(text); return; }
     if (!online_lobby_visible() && !g_chat_open) return;
     init(); ImGui::GetIO().AddInputCharactersUTF8(text);
 }
 void overlay_edit_key(int backspace, int enter, int down) {
+    if (g_nedit.load()) { if (down) { if (backspace) nedit_push("\b"); else if (enter) nedit_push("\n"); } return; }
     if (!online_lobby_visible() && !g_chat_open) return;
     if (backspace || (enter && g_chat_open)) {
         init();
@@ -4101,6 +4165,7 @@ void overlay_shutdown(void) {
 }
 
 int overlay_text_typing(void) {
+    if (g_nedit.load()) return 1;
     return ImGui::GetCurrentContext() && ImGui::GetIO().WantTextInput;
 }
 
@@ -4332,6 +4397,7 @@ const uint8_t* overlay_image(unsigned* version, int box[4]) {
     was_bubble = bubble;
     shown |= bubble;
 #endif
+    native_edit_service();
     /* the menu runs every frame while open (navigation, tooltips); the counter only when it changes */
     collect();
     /* a picture left waiting because the helper was busy is made again too */

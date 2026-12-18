@@ -1057,10 +1057,10 @@ static int choice_word(unsigned row, unsigned tag, int sheet, const char* dynami
             cache[slot] = 0;
             snprintf(labels[row], sizeof labels[row], "%s", word);
         }
-    } else if ((tag & ONLINE_RULES) && row == ONLINE_RULE_COUNT + 1) {
+    } else if ((tag & ONLINE_RULES) && (!row || row == ONLINE_RULE_COUNT + 1)) {  /* row 0 of Race Settings; also its page's tab */
         slot = LIVE_BASE - 1;
         word = "Player Name";
-    } else if ((tag & ONLINE_LIMIT) || ((tag & ONLINE_RULES) && !row)) {
+    } else if (tag & ONLINE_LIMIT) {
         unsigned seats = tag & ONLINE_LIMIT ? row + 2 : tag >> ONLINE_SEATS_SHIFT;
         if (seats < 2 || seats > 8) return -1;
         slot = ONLINE_CHOICES + seats - 2;
@@ -1186,7 +1186,7 @@ static void choice_rows(GxFrame* f, uint32_t v0, GxCmd base, unsigned tag) {
         travel = step < 10 ? step : 10;
         tab_shown = 0;               /* the pressed row becomes the new tab */
     }
-    unsigned rows = capacity ? 7 : tag & ONLINE_RULES ? ONLINE_RULE_COUNT + 2 : ONLINE_CHOICES;
+    unsigned rows = capacity ? 7 : tag & ONLINE_RULES ? ONLINE_RULE_COUNT + 1 : ONLINE_CHOICES;
     OnlineRows view;
     int dynamic = (tag & ONLINE_LIVE) != 0;
     unsigned first = (tag >> 8) & 7;

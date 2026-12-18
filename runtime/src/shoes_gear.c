@@ -721,7 +721,7 @@ static int menu_help_text(uint32_t dest, uint32_t large, uint32_t small, int sel
         "Host a race anyone can enter.",
         "Host a race with a private code.",
         "Enter a private room code.",
-        "Change room size and race rules.",
+        "Change your name and the race rules.",
         "Race on the same network.",
         "Connect with a friend.",
         "Select the number of players.",
@@ -733,7 +733,7 @@ static int menu_help_text(uint32_t dest, uint32_t large, uint32_t small, int sel
         "Fly when using super form.",
         "Turn the stick automatically.",
         "Change your player name.",
-        "Select a letter and finish on Done.",
+        "Type it or select letters, then Done.",
         "Select a player or start the race.",
         "Could not connect. Please try again."
     };

@@ -89,6 +89,7 @@ static void live_rows(void) {
         for (int i = 0; i < seats && i < LAN_MAX_PLAYERS; ++i) {
             int used = server ? r->used[i] : i < v->players;
             const char* name = server ? r->names[i] : v->names[i];
+            if (!used) continue;  /* the room grows as players come: no list of empty seats */
             LiveRow* row = live_row(L_NONE, "");
             row->seat = i + 1;
             snprintf(row->label, sizeof row->label, "%d %s%.14s", i + 1,
@@ -255,7 +256,34 @@ static void timers_align(uint64_t before) {
     rt_log("[online] session clock: game time moved on, %d timers carried over (%d repeating)", n, periodic);
 }
 
+/* The device's keyboard for the text rows (menu.cpp overlay_native_edit): open while a field is edited; what was
+ * typed goes into the field, Enter / the console keyboard's OK is Done, Backspace on an empty field goes back. */
+void overlay_native_edit(int kind, const char* initial);
+int overlay_native_edit_take(char* out, int cap);
+static void live_keyboard(void) {
+    static int shown;
+    int kind = live.active ? live.editing : 0;
+    if (kind != shown) { overlay_native_edit(kind, live.input); shown = kind; }
+    if (!kind) return;
+    char typed[128];
+    int n = overlay_native_edit_take(typed, (int)sizeof typed);
+    const char* allowed = kind == EDIT_NAME ? "abcdefghijklmnopqrstuvwxyz0123456789" : kind == EDIT_IP ? "0123456789." : "0123456789";
+    size_t max = kind == EDIT_CODE ? 10 : sizeof live.input - 1;
+    for (int i = 0; i < n && live.editing == kind; i++) {
+        char c = typed[i];
+        size_t len = strlen(live.input);
+        if (c == '\r') { live.input[0] = 0; continue; }           /* the whole text follows */
+        if (c == 0x1B) { live.input[0] = 0; live_accept(1); break; }  /* cancelled */
+        if (c == '\b') { live_accept(1); continue; }
+        if (c == '\n') { live.cursor = 0; live_accept(0); break; }   /* row 0 is the field itself: Done */
+        if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+        if (strchr(allowed, c) && c && len < max) { live.input[len] = c; live.input[len + 1] = 0; }
+    }
+    if (n) live_rows();
+}
+
 static void live_poll(void) {
+    live_keyboard();
     if (!live.active) return;
     if (menu_screen(NULL) != 0x0F) {
         live_exit();
@@ -377,6 +405,12 @@ static int auto_players(void) {  /* SR_AUTO_PLAYERS=<2-8>: the room's size; the 
     return n;
 }
 static unsigned auto_t;
+static int auto_done(void) {  /* SR_AUTO_ONCE=1: one session, then hands off (to look at the menu it returns to) */
+    static int once = -1, had;
+    if (once < 0) once = getenv("SR_AUTO_ONCE") != NULL;
+    if (g_net && !g_net_ended) had = 1;
+    return once && had && !(g_net && !g_net_ended);
+}
 static void auto_online_tick(void) {  /* once a frame, with live_poll */
     if (!auto_mode()) return;
     auto_t++;
@@ -384,14 +418,26 @@ static void auto_online_tick(void) {  /* once a frame, with live_poll */
         FILE* q = fopen("auto-quit.txt", "rb");
         if (q) { fclose(q); remove("auto-quit.txt"); rt_log("[auto] auto-quit.txt: closing"); rt_exit(0); }
     }
+    if (g_net && !g_net_ended) {  /* SR_AUTO_SHOT=<session frame>[,...]: a picture of the game at those frames */
+        static int shots[8], nshots = -1;
+        if (nshots < 0) {
+            nshots = 0;
+            for (const char* e = getenv("SR_AUTO_SHOT"); e && *e && nshots < 8; ) {
+                char* end; shots[nshots++] = (int)strtol(e, &end, 10);
+                e = *end == ',' ? end + 1 : NULL;
+            }
+        }
+        for (int i = 0; i < nshots; i++) if ((int)g_frame == shots[i]) { void overlay_request_screenshot(void); overlay_request_screenshot(); }
+    }
     if (g_net && !g_net_ended) return;                 /* in a session: only the pad taps */
     if (g_native_restore) return;                      /* on the way back to the menu */
+    if (auto_done()) return;
     if (!live.active) {
         if (menu_screen(NULL) == 0x0F && auto_t % 180 == 0) {
             if (!g_settings.online_name[0]) snprintf(g_settings.online_name, sizeof g_settings.online_name, "%s", auto_mode() == 1 ? "AutoHost" : "AutoGuest");
             online_choices = 1;
             online_choice = auto_mode() == 1 ? ONLINE_CREATE : auto_mode() == 3 ? ONLINE_BROWSE : ONLINE_QUICK;
-            lan_set_room_limit(auto_players());
+            lan_set_room_limit(LAN_MAX_PLAYERS);  /* as the menu does */
             rt_log("[auto] opening Online: %s", auto_mode() == 1 ? "host a public room" : "quick race");
             live_open();
         }
@@ -415,6 +461,7 @@ static void auto_online_tick(void) {  /* once a frame, with live_poll */
 static void auto_online_pad(GcPad* p) {  /* the local controller, each time it is sampled */
     if (!auto_mode() || !p) return;
     if (auto_pre && !g_vote_on) return;
+    if (auto_done()) return;
     {   /* SR_AUTO_WAIT=<seconds>: touch nothing at first (the title screen's demo race plays, as on a console left alone) */
         static int wait = -1;
         if (wait < 0) { const char* e = getenv("SR_AUTO_WAIT"); wait = e ? atoi(e) * 60 : 0; }

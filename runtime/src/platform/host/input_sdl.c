@@ -323,6 +323,7 @@ int input_remap_waiting(int* port, int* row, int* pad) {
 }
 
 static int key_down(const Uint8* k, int port, int in) {
+    if (overlay_text_typing()) return 0;  /* the keyboard is typing text (online name, room code, chat): no game buttons */
     return g_key[port][in] != SDL_SCANCODE_UNKNOWN && k[g_key[port][in]];
 }
 /* the keyboard as port's keys map it */

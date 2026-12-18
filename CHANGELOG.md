@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Online: rooms have no size to choose.** A room takes players as they come, up to eight, and races with whoever is in it. The room screen lists the players who are there.
+- **Online: your device's own keyboard** for the player name, room codes and addresses: the Switch keyboard, the phone keyboard, or typing on a PC keyboard (Enter is Done). Picking letters from the list still works.
+- **Online: Player Name is the first row of Race Settings.**
+- **Online track vote: the menu's own sounds** when you move, vote, and while the draw hops and lands. The Track Select screen underneath stays quiet during the vote.
 - **Online: the desync as a race loads, fixed** (version 44). The game asks empty controller ports again and again, either at once or through a short timer, and which of the two a device used depended on how it had been started. A device with "Upload my Time Attack runs" on used the timer, and its loading then took about 20 frames longer than everyone else's: every race with such a player desynced on the loading screen. In an online room every device now asks at once. Found with a PC whose uploads were on and a Switch as guest; tested with that pair on the real server.
 - **Online: sound is mixed at a fixed point of the frame in a room** on every device. A room started from inside the game kept mixing on its own thread, so sound interrupts arrived at slightly different moments on each device.
 - **Online: game time moves forward, not backward, when a room starts**, by the same amount on every device, and the game's own timers are carried over.

@@ -815,6 +815,26 @@ void online_read_vote(unsigned id, OnlineVote* out) {
     atomic_flag_clear(&g_vote_pub_lock);
 }
 static int g_roul_n, g_roul_tickets[MAXP], g_roul_final, g_roul_hops;
+/* The vote's own sounds: the game's menu cursor and confirm sounds (ids as Player Entry asks for them, SR_SELOG),
+ * requested at the frame end (frame_pacing.c, where a game function can be called). While a vote is on, what the
+ * game's Track Select underneath asks for is dropped (patches.txt 80089120): it is driven by the host's presses. */
+enum { VOTE_SE_MOVE = 0xA9000000u, VOTE_SE_OK = 0xA9000100u };
+static uint32_t g_vote_ses[4];
+static int g_vote_nses, g_vote_se_own;
+static void vote_se(uint32_t id) { if (g_vote_nses < 4) g_vote_ses[g_vote_nses++] = id; }
+void f_80089120(Cpu* c);
+void vote_sounds(Cpu* c) {  /* game thread, frame end */
+    for (int i = 0; i < g_vote_nses; i++) {
+        Cpu t = *c;
+        t.r[3] = g_vote_ses[i];
+        g_vote_se_own = 1;
+        f_80089120(&t);
+        g_vote_se_own = 0;
+        { static unsigned n; if (n++ < 40) rt_log("[vote] sound %08X asked, the game answered %08X", g_vote_ses[i], t.r[3]); }
+    }
+    g_vote_nses = 0;
+}
+int vote_sound_drop(void) { return g_vote_on && g_net && !g_vote_se_own; }
 static uint32_t g_roul_start;
 static int roul_gap(int j) {  /* frames before hop j + 1: quick at first, slowing down onto the winner */
     float t = g_roul_hops > 1 ? (float)j / (float)(g_roul_hops - 1) : 1.0f;
@@ -897,8 +917,11 @@ static void vote_frame(GcPad* local) {
         if ((press & 0x0001u) || (stick_edge && dir == -1)) { if (--col < 0) { col = 3; v = (v + 2) % 4; } }
         if (((press & 0x0004u) || (stick_edge && dir == -2)) && v < 3) v++;
         if (((press & 0x0008u) || (stick_edge && dir == 2)) && v > 0) v--;
-        g_vote_cursor = (v / 2) * 4 + col + 1 + (v % 2) * 8;
+        int moved_to = (v / 2) * 4 + col + 1 + (v % 2) * 8;
+        if (moved_to != g_vote_cursor) vote_se(VOTE_SE_MOVE);  /* the menus' own cursor sound, on this device only */
+        g_vote_cursor = moved_to;
         if (press & 0x0100u) {
+            vote_se(VOTE_SE_OK);
             g_vote_mine = g_vote_cursor;
             if (g_is_host) g_votes[0] = g_vote_mine;
             rt_log("[vote] this player votes for track %d", g_vote_mine);
@@ -911,6 +934,15 @@ static void vote_frame(GcPad* local) {
             if (g_me == 0) g_vote_gen = -(roul_frames() + 45);  /* the host presses once it has landed */
         }
         had_result = g_vote_result != 0;
+        /* the draw: the cursor sound on every hop, the confirm sound where it lands (user, 2026-12-17) */
+        static int hop_shown, hop_landed;
+        int landed = 0, shown = g_vote_result ? roul_highlight(&landed) : 0;
+        if (!g_vote_result) hop_shown = hop_landed = 0;
+        else {
+            if (shown != hop_shown && !landed && g_roul_n > 1) vote_se(VOTE_SE_MOVE);
+            if (landed && !hop_landed) vote_se(VOTE_SE_OK);
+            hop_shown = shown; hop_landed = landed;
+        }
     }
     uint16_t keep = g_me == 0 ? (uint16_t)(b & 0x0200u) : 0;  /* the host's B still goes back */
     *local = k_neutral;
@@ -1902,7 +1934,7 @@ static unsigned online_rule_tag(void) {
 }
 static void online_hint(void) {
     if (online_options && !online_capacity) {
-        menu_online_help(10 + online_option);
+        menu_online_help(online_option ? 10 + online_option : 10 + ONLINE_RULE_COUNT + 1);
         return;
     }
     menu_online_help(online_capacity ? 10 : online_choices ? 2 + online_choice : 1);
@@ -1941,7 +1973,7 @@ void mode_online_move(uint32_t work, int down) {
         if (online_capacity)
             online_capacity = 2 + (online_capacity - 2 + (down ? 1 : 6)) % 7;
         else if (online_options)
-            online_option = (online_option + (down ? 1 : ONLINE_RULE_COUNT + 1)) % (ONLINE_RULE_COUNT + 2);
+            online_option = (online_option + (down ? 1 : ONLINE_RULE_COUNT)) % (ONLINE_RULE_COUNT + 1);  /* Player Name, then the rules */
         else
             online_choice = (online_choice + (down ? 1 : ONLINE_CHOICES - 1)) % ONLINE_CHOICES;
         online_hint();
@@ -1981,12 +2013,7 @@ static uint32_t mode_online_action(uint32_t work, uint32_t buttons) {
             if (!online_options) {
                 online_options = 1;
                 online_option = 0;
-            } else if (online_capacity) {
-                lan_set_room_limit(online_capacity);
-                online_capacity = 0;
-            } else if (!online_option) {
-                online_capacity = lan_room_limit();
-            } else if (online_option == ONLINE_RULE_COUNT + 1) {
+            } else if (!online_option) {  /* Player Name, right under the Race Settings title */
                 live_open();
                 return 0;
             } else if (online_option <= 3 || g_settings.ring_cap_999) {
@@ -1996,11 +2023,10 @@ static uint32_t mode_online_action(uint32_t work, uint32_t buttons) {
             }
             online_hint();
             rt_log("[online] native settings row %d limit %d", online_option, lan_room_limit());
-        } else if (!online_capacity && (online_choice == ONLINE_CREATE || online_choice == ONLINE_PRIVATE)) {
-            online_capacity = lan_room_limit();
-            online_hint();
         } else {
-            int seats = online_capacity ? online_capacity : lan_room_limit();
+            /* user (2026-12-17): the host does not pick a room size; a room takes players as they come, up to the
+             * most a race holds, and races with whoever is in it. SR_ROOM_SEATS (tests) still sets a size. */
+            int seats = getenv("SR_ROOM_SEATS") ? lan_room_limit() : LAN_MAX_PLAYERS;
             rt_log("[online] requesting service %d, limit %d", online_choice, seats);
             lan_set_room_limit(seats);
             online_capacity = 0;
