@@ -91,8 +91,9 @@ static void layout(int w, int h) {
     g_c[C_PAUSE] = (Control){W - mx - 0.065f * U, 0.09f * U, 0.065f * U, 5, B_START, {0.9f, 0.9f, 0.9f}};
 #endif
     g_c[C_MENU] = (Control){mx + 0.05f * U, 0.085f * U, 0.05f * U, 6, 0, {0.9f, 0.9f, 0.9f}};
-    /* X: up and right of JUMP like the GameCube pad, clear of JUMP and DRIFT (centre distances 0.19 / 0.20 U) */
-    g_c[C_SWITCH] = (Control){jx + 0.135f * U, jy - 0.135f * U, 0.065f * U, 0, B_X, {0.8f, 0.8f, 0.85f}};
+    /* X: up and right of JUMP like the GameCube pad, clear of JUMP and DRIFT (centre distances 0.19 / 0.20 U; seen
+     * on the S23, 2026-12-18: beside A under R; 0.075 U so a thumb finds it like B and R) */
+    g_c[C_SWITCH] = (Control){jx + 0.14f * U, jy - 0.14f * U, 0.075f * U, 0, B_X, {0.8f, 0.8f, 0.85f}};
     rt_log("[touch] layout for %dx%d (unit %.0f px, lifted %.0f px)", w, h, U, g_lift);
 }
 
