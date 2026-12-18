@@ -427,6 +427,11 @@ static void auto_online_tick(void) {  /* once a frame, with live_poll */
                 e = *end == ',' ? end + 1 : NULL;
             }
         }
+        {   /* SR_AUTO_LEAVE=<session frame>: this player leaves there, as the F1 menu's Return to Main Menu does */
+            static int leave = -1;
+            if (leave < 0) { const char* e = getenv("SR_AUTO_LEAVE"); leave = e ? atoi(e) : 0; }
+            if (leave && (int)g_frame == leave) { void netplay_online_exit(void); rt_log("[auto] leaving at frame %u", g_frame); netplay_online_exit(); return; }
+        }
         for (int i = 0; i < nshots; i++) if ((int)g_frame == shots[i]) { void overlay_request_screenshot(void); overlay_request_screenshot(); }
     }
     if (g_net && !g_net_ended) return;                 /* in a session: only the pad taps */

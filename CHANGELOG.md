@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Online: Return to Main Menu.** While you are in an online room or race, the F1 menu's first row leaves it and goes back to the main menu, after asking. The others race on without you; if you were hosting the race, it ends for them and the room stays open with a new host.
 - **Picture: racers no longer go dark from behind** when the sun is ahead: a racer does not cast a sun shadow on itself any more, and the shaded side gets more fill light.
 - **SEGA Carnival's cloud sky is a little bluer.**
 - **Picture: High and Ultra keep the game's colours.** They looked grey and washed out on bright tracks, and nearly black in tunnels: the presets now keep each stage's own sun, shadows are cool-toned and fade where the sun does not reach, and haze is lighter.

@@ -2489,3 +2489,16 @@ void si_session_delay(Cpu* c) {
     if (old < 0) old = getenv("SR_TEST_STALE") != NULL;  /* tests: the old behaviour */
     if (g_net && g_native_session && !old) { c->r[9] = 0; c->r[10] = 0; }
 }
+
+/* The F1 menu's "Return to Main Menu" (user, 2026-12-18): 1 = in an online room that has not started, 2 = in a running
+ * session, 0 = offline. netplay_online_exit leaves either: the room's screen closes, or this player says goodbye
+ * (the others race on, this seat handed to the game) and the game goes back to Mode Select behind the black
+ * "Returning to main menu" screen. */
+int netplay_online_place(void) {
+    if (g_net && !g_net_ended) return g_is_host && g_players > 2 ? 3 : 2;  /* 3: hosting others who would lose this race */
+    return live.active && live.opened ? 1 : 0;
+}
+void netplay_online_exit(void) {
+    if (g_net && !g_net_ended) { netplay_leave(); return; }
+    if (live.active) { rt_log("[online] left the room from the menu"); live_exit(); }
+}

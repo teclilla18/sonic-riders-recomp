@@ -111,6 +111,7 @@ int g_box[2][4];
 int g_front;
 unsigned g_version;
 bool g_open, g_gate, g_quit_popup;
+bool g_leave_popup;  /* the quit confirmation page asks about leaving an online room instead (page_home) */
 unsigned g_prev;
 uint64_t g_menu_since;
 std::atomic<int> g_fps10{0};
@@ -463,7 +464,7 @@ void close_menu() {
     g_page = -1;
     g_open = false;
     g_gate = true;
-    g_quit_popup = false;
+    g_quit_popup = g_leave_popup = false;
 }
 
 #ifdef SR_PHONE
@@ -2876,7 +2877,31 @@ bool row(const char* label, const char* value, const char* tip = nullptr, bool f
 /* The quit confirmation, inside the panel like every other page (user, 2026-12-10: the centred dialog was "the old
  * one"). Cancel is selected first; B also cancels (overlay input: g_quit_popup). */
 bool g_quit_enter;
+extern "C" int netplay_online_place(void);
+extern "C" void netplay_online_exit(void);
 void quit_confirm() {
+    if (g_leave_popup) {
+        heading("Return to the main menu?");
+        const int place = netplay_online_place();
+        note(place == 3 ? "You are hosting this race: it will end for everyone. The room stays open and another player becomes its host."
+           : place == 2 ? "You will be disconnected from this race. The others carry on without you."
+                        : "You will leave this room. It stays open for the others.");
+        ImGui::Spacing();
+        const bool first = g_quit_enter;
+        g_quit_enter = false;
+        if (row("Cancel", BTN_BACK, "Stay in the room.", first)) {
+            g_quit_popup = g_leave_popup = false;
+            g_focus_home = -2;
+        }
+        ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
+        if (row("Leave", "", "Disconnect and go back to the main menu.")) {
+            g_quit_popup = g_leave_popup = false;
+            close_menu();
+            netplay_online_exit();
+        }
+        ImGui::PopStyleColor();
+        return;
+    }
     heading("Quit Sonic Riders?");
     note("Progress since your last save in the game is lost.");
     ImGui::Spacing();
@@ -3087,6 +3112,14 @@ void page_home() {
     const bool quit_focus = g_focus_home == -2;  /* back from the quit confirmation */
     if (quit_focus) g_focus_home = -1;
     bool first = g_just_opened || g_page_entered;
+    if (netplay_online_place()) {  /* only while in an online room or race: the way out */
+        ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
+        if (row("Return to Main Menu", "", "Leave this online room or race and go back to the main menu.")) {
+            g_quit_popup = g_leave_popup = true;
+            g_quit_enter = true;
+        }
+        ImGui::PopStyleColor();
+    }
     if (row("Resume", BTN_BACK, "Close this menu and go back to the game.", first && g_focus_home < 0)) close_menu();
     for (int k = 0; k < kNHome; k++) {
         const int i = kHomeOrder[k];
@@ -4293,7 +4326,7 @@ int overlay_input(unsigned held) {
     }
 #endif
     if (pressed & OV_BACK) {
-        if (g_quit_popup) { g_quit_popup = false; g_focus_home = -2; }  /* back to the Home list, on Quit Game */
+        if (g_quit_popup) { g_quit_popup = g_leave_popup = false; g_focus_home = -2; }  /* back to the Home list, on Quit Game */
         else if (!ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId)) {
             if (g_page >= 0) {  /* from a page back to Home, cursor on that page's row */
                 g_focus_home = g_page;
