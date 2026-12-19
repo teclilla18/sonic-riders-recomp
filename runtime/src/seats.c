@@ -327,16 +327,29 @@ uint32_t seats_sim_hash(void) {
      * +0xBE: the racer's live animation bank, switched by the same loader when the model is in: the one byte that
      * differed in the state both machines saved at the desync frame (PC 0, OLED 1; desync-2557, 2026-12-17). */
     static const struct { uint16_t from, to; } skip[] = {
-        {0x00C, 0x0BA}, {0x0BE, 0x0BF}, {0x370, 0x394} /* +0x370: a unit vector between two racers close to each other, 1 unit in the last place apart on the machines of seats 5-8 (six CPU-driven fill-ins, 2026-12-18) */, {0x898, 0x89C} /* a pointer to an effect object: allocated at another address on a seat 5-8 machine (live 8P race, PC host vs the phone in seat 8, the only difference in both saved states, 2026-12-18) */, {0x8B4, 0x8B8}, {0x8D4, 0x8D5}, {0xB7C, 0xB80} /* an animation clock: on player 1's racer it was one tick apart on the seat 5-8 machines, whose viewport 1 follows their own racer (live 8P race, 2026-12-18) */, {0xBAD, 0xBAE}, {0xBB9, 0xBBA} /* flag word +0xBAC bit 0x10000 and its last-frame copy at +0xBB8: set at the finish line for the racer the local camera follows, which on a seat 5-8 machine is its own racer and not racer 1-4 (2026-12-18) */, {0xDC4, 0xE74}, {0xF30, 0xF74} /* handle numbers from a counter the game never resets: a machine on its second race gets other numbers (2026-12-17) */, {0xFD8, 0xFDC}, {0x1000, 0x1004}, {0x1036, 0x1037}, {0x105E, 0x1060}};
+        {0x00C, 0x0BA}, {0x0BE, 0x0BF}, {0x370, 0x394} /* +0x370: a unit vector between two racers close to each other, 1 unit in the last place apart on the machines of seats 5-8 (six CPU-driven fill-ins, 2026-12-18) */, {0x760, 0x76C} /* three animation counters: one step ahead on a seat 5-8 machine for its own racer (live 8P race, the phone in seat 7 against seven equal machines, 2026-12-18) */, {0x898, 0x89C} /* a pointer to an effect object: allocated at another address on a seat 5-8 machine (live 8P race, PC host vs the phone in seat 8, the only difference in both saved states, 2026-12-18) */, {0x8B4, 0x8B8}, {0x8D4, 0x8D5}, {0xB7C, 0xB80} /* an animation clock: on player 1's racer it was one tick apart on the seat 5-8 machines, whose viewport 1 follows their own racer (live 8P race, 2026-12-18) */, {0xBAD, 0xBAE}, {0xBB9, 0xBBA} /* flag word +0xBAC bit 0x10000 and its last-frame copy at +0xBB8: set at the finish line for the racer the local camera follows, which on a seat 5-8 machine is its own racer and not racer 1-4 (2026-12-18) */, {0xDC4, 0xE74}, {0xF30, 0xF74} /* handle numbers from a counter the game never resets: a machine on its second race gets other numbers (2026-12-17) */, {0xFD8, 0xFDC}, {0x1000, 0x1004}, {0x1036, 0x1037}, {0x105E, 0x1060}};
+    /* Since NET_COMPAT 49 the check covers what the race consists of, not the whole racer record minus exceptions.
+     * On 2026-12-18 six live eight-player sessions ended with "the games no longer match" over fields that are only
+     * for show on a seat 5-8 machine (a contact vector, a finish flag, two animation clocks, an effect pointer, three
+     * animation counters): each time the only difference in the saved states, never the race itself (user: online
+     * must work despite such differences). A race that really goes out of step has other positions within a moment
+     * and is still caught. The skip table above is kept for tools (../plans/desync_diff.py lists the same ranges). */
+    (void)skip;
+    static const struct { uint16_t from, to; } keep[] = {
+        {0x0BC, 0x0BD},    /* driven by the CPU (finished, or the player left) */
+        {0x1E4, 0x210},    /* position and facing */
+        {0x984, 0x988},    /* air */
+        {0xA28, 0xA2C},    /* action flags (boost, drift) */
+        {0xAA8, 0xAB8},    /* acceleration and speed */
+        {0xFF8, 0xFFC},    /* lap */
+        {0x1028, 0x1030},  /* laps done, current lap, level */
+        {0x1034, 0x1035},  /* movement state */
+    };
     uint64_t h = 0xCBF29CE484222325ull;
     for (int r = 0; r < GAME_RACERS; r++) {
         const uint8_t* q = mem_phys(GAME_PLAYERS + (uint32_t)r * GAME_PLAYER_SIZE);
-        uint32_t o = 0;
-        for (unsigned k = 0; k <= sizeof skip / sizeof skip[0]; k++) {
-            uint32_t end = k < sizeof skip / sizeof skip[0] ? skip[k].from : GAME_PLAYER_SIZE;
-            for (; o < end; o++) h = (h ^ q[o]) * 0x100000001B3ull;
-            if (k < sizeof skip / sizeof skip[0]) o = skip[k].to;
-        }
+        for (unsigned k = 0; k < sizeof keep / sizeof keep[0]; k++)
+            for (uint32_t o = keep[k].from; o < keep[k].to; o++) h = (h ^ q[o]) * 0x100000001B3ull;
     }
     const uint32_t words[] = {ld32(GAME_RACE_PHASE), ld32(GAME_HUMAN_COUNT), ld32(0x8021B8C0u)};
     for (unsigned k = 0; k < 3; k++) h = (h ^ words[k]) * 0x100000001B3ull;

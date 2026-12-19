@@ -3075,14 +3075,28 @@ static void vote_layout_frame(GxFrame* f) {
             }
         }
     }
-    if (!v.result && v.seconds) {
-        /* The time left to vote (user, 2026-12-18: none was shown): a bar right above the grid that shrinks from
-         * the right, one step a second, red for the last five. No number: a text picture per second made the
-         * texture pool hand the players' tag pictures to it (the tags then read "TIME 15"). */
-        const float calm[4] = {0.35f, 0.85f, 1.0f, 0.95f}, urgent[4] = {1.0f, 0.35f, 0.25f, 0.95f}, back[4] = {0.10f, 0.14f, 0.22f, 0.85f};
-        float full = 550.0f, w = full * (float)(v.seconds > 15 ? 15 : v.seconds) / 15.0f;
+    if (!v.result && v.seconds && v.seconds <= 99) {
+        /* The time left to vote (user, 2026-12-18: none was shown; a thin bar alone was not seen either): the
+         * seconds as a number on a plate at the top right, beside the title band, and the bar above the grid.
+         * Red for the last five seconds. */
+        static int time_tex[100];
+        unsigned sec = v.seconds;
+        if (!time_tex[sec]) {
+            uint8_t* px = calloc(196 * 24, 4);
+            char label[8];
+            snprintf(label, sizeof label, "%u", sec);
+            int menu_dynamic_word(uint8_t * out, const char* text);
+            if (px && menu_dynamic_word(px, label)) time_tex[sec] = gx_texture_from_rgba(196, 24, px) + 1;  /* the texture keeps px */
+            else free(px);
+        }
+        const float calm[4] = {0.35f, 0.85f, 1.0f, 0.95f}, urgent[4] = {1.0f, 0.35f, 0.25f, 1.0f}, back[4] = {0.10f, 0.14f, 0.22f, 0.85f};
+        const float* col = sec <= 5 ? urgent : calm;
+        float full = 550.0f, w = full * (float)(sec > 15 ? 15 : sec) / 15.0f;
         vote_copy(f, &plate, VX(45), VX(45 + full), VY(79), VY(70), 0.02f, 0.50f, 0.30f, 0.58f, -1, back);
-        vote_copy(f, &plate, VX(45), VX(45 + w), VY(79), VY(70), 0.02f, 0.50f, 0.30f, 0.58f, -1, v.seconds <= 5 ? urgent : calm);
+        vote_copy(f, &plate, VX(45), VX(45 + w), VY(79), VY(70), 0.02f, 0.50f, 0.30f, 0.58f, -1, col);
+        vote_copy(f, &plate, VX(566), VX(632), VY(58), VY(20), 0.004f, 0.484f, 0.316f, 0.602f, -1, sec <= 5 ? urgent : lit);
+        if (time_tex[sec])  /* 196 x 24 word picture, the digits at its left: drawn large */
+            vote_copy(f, &name, VX(580), VX(580 + 196.0f * 32.0f / 24.0f), VY(55), VY(23), 0, 0, 1, 1, time_tex[sec] - 1, lit);
     }
     for (unsigned i = 0; i < nhidden; i++) f->cmds[hidden[i]].b = 0;  /* after the copies were taken */
     n = g_mode_nlater;

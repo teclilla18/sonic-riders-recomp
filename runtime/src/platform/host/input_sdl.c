@@ -592,8 +592,13 @@ void input_pump(void) {
             if (d == DEV_KEYBOARD) {
                 if (k) read_keyboard(k, i, &pads[i]);
                 has_dev[i] = 1;
-            } else if (d >= DEV_PAD1 && d <= DEV_PAD4) slot = d - DEV_PAD1;
-            else if (d == DEV_AUTO) {
+            } else if (d >= DEV_PAD1 && d <= DEV_PAD4) {
+                /* player 1 with a controller chosen by name: the keyboard still plays player 1 as well, unless the
+                 * keyboard was given to a player by name (user, 2026-12-18: with "controller 1" on player 1 the
+                 * keyboard did nothing in the game, also after that controller was switched off) */
+                if (i == 0 && !kb_named && k) read_keyboard(k, 0, &pads[i]);
+                slot = d - DEV_PAD1;
+            } else if (d == DEV_AUTO) {
                 if (i == 0 && !kb_named && k) read_keyboard(k, 0, &pads[i]);
                 while (next < PORTS && (slot_named[next] || !g_ctl[next])) next++;
                 if (next < PORTS) slot = next++;
