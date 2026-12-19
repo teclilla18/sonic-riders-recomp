@@ -1,8 +1,14 @@
 # Online play
 
-[Join the public Race Room chat](https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title) to meet players. The [multiplayer guide](MULTIPLAYER.md) covers Quick race, open and private rooms, and LAN play in v0.11.0.
+[Join the public Race Room chat](https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title) to meet players. The [multiplayer guide](MULTIPLAYER.md) covers Quick race, open and private rooms, and LAN play in v0.15.0.
+
+In v0.15.0, online is an eight-player **beta**, started in the game from **Mode Select → Online**, on Windows PC,
+Linux / Steam Deck, Android and Mac (online version 49; everyone needs v0.15.0). Switch, Switch 2, iPhone and iPad
+cannot play online in this version.
 
 ## Development history of the four-player prototype
+
+*Older steps, kept for history: the launcher Online page and the separate Switch Online app no longer exist.*
 
 The `codex/online-four` candidate supports two to four players, one per device, on a home network or by
 internet invite code. Tests so far used PC copies on localhost.
@@ -33,9 +39,10 @@ Implementation and precise test limits: [Online Beta notes](notes/online-beta.md
 ## Rules
 
 - **One player per machine.** Online races are joined from single-player: each machine brings exactly
-  one local racer (its first controller); other local controllers are ignored while online. The rest
-  of the grid (up to 4 racers) is COM.
-- **Cross-play.** PC and Switch players can race each other. Every machine runs a compatible online version
+  one local racer (its first controller); other local controllers are ignored while online. Up to eight
+  human racers share one race; the host can fill free seats with CPU racers.
+- **Cross-play.** PC, Linux / Steam Deck, Android and Mac players can race each other (not Switch, Switch 2,
+  iPhone or iPad in v0.15.0). Every machine runs a compatible online version
   and must compute exactly the same race.
 
 ## How it works

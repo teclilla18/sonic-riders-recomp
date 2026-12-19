@@ -8,13 +8,15 @@
 
 You can also meet players on the [official Discord server](https://discord.gg/nUuvcCXcRj).
 
-This guide covers the eight-player build. Use online version **37** on every device.
+This guide covers v0.15.0, the eight-player **beta** (bugs still exist). Everyone needs v0.15.0 (online version **49**).
+Online works on Windows PC, Linux / Steam Deck, Android (both apps) and Mac. Switch, Switch 2, iPhone and iPad cannot
+play online in this version.
 The [v0.14.4 guide](https://github.com/teclilla18/sonic-riders-recomp/blob/v0.14.4/docs/MULTIPLAYER.md) covers the previous lobby.
 
 ## Open the online lobby
 
 Start the game, then choose **Mode Select → Online**. Two to eight people can race together.
-Each person needs a separate device and a working offline installation. Switch 2 support is experimental.
+Each person needs a separate device and a working offline installation.
 
 Pick a name on your first visit. Online uses a separate save.
 
@@ -41,13 +43,12 @@ The generated online save starts with the race announcer off.
 
 The starting lobby shows the latest room message. Select **Room chat** to see the conversation and send a message. During a race, new messages wrap in a small panel on the left for about seven seconds. Close chat to resume your controls, or select **Mute chat** to hide messages.
 
-- **Switch and Switch 2:** Double-tap **Minus** to open chat. With a single sideways right Joy-Con, double-tap **Plus**.
 - **PC:** Press **/** (the default key) or double-tap your controller’s **Back** button. The left stick and D-pad both navigate the overlay. Use **Enter** or **Send** to post.
 - **Android:** Tap the floating chat bubble on the upper-left edge. Tap **Message the room** to type with your Android keyboard, then tap **Send**.
 
-Press **Start** on a controller to send your draft. On Switch and Switch 2, use **Plus** on a full controller.
+Press **Start** on a controller to send your draft.
 
-**Keyboard** on PC and Switch has a QWERTY layout, a **Caps** toggle, with **Y** for Space and **X** for Backspace on the controller. **Quick chat** sends phrases such as “Good luck!” and “Nice trick!” with one selection.
+**Keyboard** on PC has a QWERTY layout, a **Caps** toggle, with **Y** for Space and **X** for Backspace on the controller. **Quick chat** sends phrases such as “Good luck!” and “Nice trick!” with one selection.
 
 During play, the latest message appears at the middle left for seven seconds. Longer messages wrap within the preview. Open **Room chat** to read earlier messages.
 
@@ -104,7 +105,9 @@ messages are late, the other one waits for it. To keep a race smooth:
 vote. After 15 seconds, or as soon as everyone has voted, the track with the most votes wins (a tie is drawn) and
 the game goes there by itself.
 
-**If a guest leaves** a race with at least three players, a CPU can take over that racer. If the host leaves, the race ends for everyone.
+**If a guest leaves** a race with at least three players, a CPU can take over that racer. If the host leaves a room of three or more, another player's game takes over as host
+and the race goes on. After each race the room goes back to the track vote by itself. To leave, open the settings
+menu (F1 on PC) and choose **Return to Main Menu**; the others race on without you.
 
 ## If something goes wrong
 
@@ -121,15 +124,15 @@ the game goes there by itself.
 | *Your network changes ports for each connection (strict).* | Let your friend host, and both add each other's codes. |
 | *Could not open the game's internet port (UDP 7777 and 7787 are busy).* | Close other copies of the game, then try again. |
 | *The host said no.* | The host did not let you in. Ask them. |
-| *This race is full.* | Four players are already in. |
+| *This race is full.* | Eight players are already in. |
 | *Waiting for (name)...* during a race | The other device is late. If it lasts, the session ends by itself after 10 seconds. |
-| *Connection lost: a player stopped answering.* | The other device closed the game or lost its connection. Start a new lobby. (With 3 or 4 players, only the host leaving ends the race.) |
+| *Connection lost: a player stopped answering.* | The other device closed the game or lost its connection. Start a new lobby. (With three or more players, the race goes on without that player.) |
 | *Desync: the two games no longer match.* | The two races became different. Please [report it](REPORTING-BUGS.md) with the log from **both** devices. |
 
 ## Reporting an online problem
 
 Save the log from **each** device before starting the game again: on PC, settings menu (F1), **About**,
-**Save a bug report**; on Switch, `switch/sonicriders/sonicriders.log` on the SD card (the Online app writes there too); on Android, the crash
+**Save a bug report**; on Android, the crash
 report the app shows after a crash, or `sonicriders.log` in `Android/data/net.srnative.sonicriders/files`
 (`...sonicriders.standalone/files` for the no-PC app). [Reporting bugs](REPORTING-BUGS.md) has the details. Tell us which devices and versions raced, and whether it was the same house or
 the internet.
