@@ -1,6 +1,11 @@
-# State (2026-12-18, v0.15.0 · Eight Players (Beta) released)
+# State (2026-12-19, v0.15.1 · Extra details released)
 
-Latest public release: **v0.15.0 · Eight Players (Beta)** (2026-12-18, tag on 26bf9f88, 7 zips incl. Mac and iOS),
+Latest public release: **v0.15.1 · Extra details** (2026-12-19, tag on ee3513a5, 7 setup zips; No-PC apps stay
+v0.15.0): a PC-only hotfix that puts the hidden "Night effects on every track" switch back as F1 > Picture > Extras >
+"Extra details everywhere" (reflective wet floors + neon on every track). Tested: PC build, menu capture; zips
+checked; no Sandbox run, no device run. Its notes point to v0.15.0 for everything else.
+
+Before it: **v0.15.0 · Eight Players (Beta)** (2026-12-18, tag on 26bf9f88, 7 zips incl. Mac and iOS),
 from branch `claude/release-8p` (one release branch: 8P online, PC picture overhaul, Mac/iOS). Online version 49.
 
 ## What v0.15.0 holds (status)

@@ -3838,3 +3838,16 @@ on the No-PC line only and was cherry-picked. Tests: PC zip install + SR_PERFTES
 no errors [confirmed]; cold Windows Sandbox PC + Android PASS [confirmed]. Not run on Switch, Switch 2, Android or
 Linux devices from this commit [uncertain: the idle-sleep change on Switch and Android hardware].
 
+## 2026-12-19 v0.15.1 · Extra details (PC hotfix)
+
+- The user could not find floor reflections in daylight: wet streets / neon / rain only draw on night tracks while
+  `neon_all=0`, and the v0.15.0 Picture trim hid the "Sky and weather" section that held the switch
+  (menu.cpp `kAllSliders = false`) [confirmed: user's install had wet=55, neon_all=0].
+- Fix: the switch is now "Extra details everywhere" at the top of Picture > Extras (summary counts 4 extras); the
+  Reflections and Rain tips name it. Tested: PC build, SR_TEST_MENU=0 + SR_TEST_PICSEC=2 + SR_TEST_MENU_SCROLL=1500
+  capture shows it On from a settings file with neon_all=1 [confirmed]. Daylight reflection drawing itself is the
+  unchanged v0.15.0 path, not re-captured [uncertain].
+- Released as v0.15.1 (tag ee3513a5, user asked for a hotfix): 5 setup zips made on the PC, Mac and iOS zips made on
+  the Mac (`~/sr-rel` at ee3513a5, make_release --flavor mac/ios; the iOS flavor needs Xcode). No-PC apps not rebuilt.
+  Also: v0.15.0 notes no longer mention a hold-A slide (never worked) and say a failed start charge gives an electric
+  shock, not a fall.
