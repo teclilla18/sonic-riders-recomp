@@ -933,6 +933,20 @@ void tab_display() {
         g_settings.fov = 100;
         settings_apply();
     }
+#ifdef SR_PHONE
+    heading("Sky");
+    {   /* render_vk.c sky_draw: the local daytime panorama, as the PC's custom sky (2026-12-18) */
+        int on = g_settings.pc_sky > 0 && g_settings.pc_day_clouds;
+        if (check("Custom sky", &on, "A real daytime cloud sky on Metal City, Splash Canyon and SEGA Carnival, from the sky file "
+                                     "that comes with the app. Costs a little more graphics work in those races.")) {
+            g_settings.pc_sky = on ? 100 : 0;
+            if (on) g_settings.pc_day_clouds = 1;
+            settings_apply();
+        }
+        if (on && check("Moving clouds", &g_settings.pc_cloud_drift, "The clouds drift slowly during the race."))
+            settings_apply();
+    }
+#endif
 #ifdef PIC_RES_RADIO
     heading("Resolution");
 #ifdef __SWITCH2__
@@ -1331,7 +1345,10 @@ void tab_display() {
 #endif
 }
 
-#if !defined(__SWITCH__) && !defined(SR_PHONE)
+#if defined(__APPLE__) && !defined(SR_IOS)
+#define SR_MAC 1  /* macOS: the phones' frame rate choices (Auto / 30 / 60), no in-between pictures */
+#endif
+#if !defined(__SWITCH__) && !defined(SR_PHONE) && !defined(SR_MAC)
 /* PC: frame rate presets. 30 = the game's 30 fps mode, 60 = the game's own pacing, the others draw in-between
  * pictures (render_gl.c; the game itself always runs 60 steps a second) */
 static void pc_frame_rate() {
@@ -1416,7 +1433,7 @@ void tab_performance() {
     if (check("FPS counter", &g_settings.show_fps, "Shows the frames drawn per second in the top left corner."))
         settings_apply();
     heading("Frame rate");
-#if !defined(__SWITCH__) && !defined(SR_PHONE)
+#if !defined(__SWITCH__) && !defined(SR_PHONE) && !defined(SR_MAC)
     pc_frame_rate();
 #else
     static const char* const tips[FR_MODES] = {

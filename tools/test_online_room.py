@@ -81,7 +81,7 @@ def start_relay(args, root):
         return subprocess.Popen(["wsl.exe", "-d", args_distro(), "--", wsl_path(args.relay_in_wsl), "-udp",
                                  f"0.0.0.0:{args.relay_port}", "-status", f"127.0.0.1:{args.relay_port + 1}", "-debug"],
                                 stdout=log, stderr=log)
-    bind = "0.0.0.0" if args.linux_seats else "127.0.0.1"  # WSL guests reach it through the Windows host's address
+    bind = "0.0.0.0" if args.linux_seats or args.mac_seats else "127.0.0.1"  # WSL guests reach it through the Windows host's address
     return subprocess.Popen([str(args.relay_exe.resolve()), "-udp", f"{bind}:{args.relay_port}",
                              "-status", f"127.0.0.1:{args.relay_port + 1}", "-debug"], stdout=log, stderr=log,
                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -111,6 +111,28 @@ def relay_ip(args, linux, host_ip):
     return host_ip if linux else "127.0.0.1"
 
 
+# --mac-seats: seats run on a Mac reached over ssh (host alias --mac-ssh, e.g. an ~/.ssh/config entry). The seat's
+# folder is copied to ~/sr-online-test/p<n> there, the game runs with the seat's SR_* variables, its log comes back
+# through ssh's output and its recording is fetched every few seconds. The Mac must have the same build (NET_COMPAT).
+def mac_ip(alias):
+    out = subprocess.run(["ssh", alias, "ipconfig getifaddr en0 || ipconfig getifaddr en1"], capture_output=True,
+                         text=True, timeout=30).stdout.split()
+    return out[0] if out else ""
+
+
+def own_lan_ip(towards):
+    import socket
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as u:
+        u.connect((towards, 9))
+        return u.getsockname()[0]
+
+
+def mac_fetch_loop(alias, remote, local, stop):
+    while not stop.is_set():
+        subprocess.run(["scp", "-q", f"{alias}:{remote}", str(local)], capture_output=True, timeout=60)
+        stop.wait(3)
+
+
 def args_distro():
     return os.environ.get("SR_WSL_DISTRO", "Ubuntu")
 
@@ -129,6 +151,14 @@ def race(args):
     # reaches WSL at WSL's own address; peers on the host's side of the line use 127.0.0.1
     host_ip = wsl_host_address() if args.linux_seats else "127.0.0.1"
     wsl_ip = wsl_own_address() if 1 in args.linux_seats else ""
+    mac_addr = mac_ip(args.mac_ssh) if args.mac_seats else ""
+    pc_addr = own_lan_ip(mac_addr) if mac_addr else ""
+    if args.mac_seats:
+        assert mac_addr, f"No address for the Mac ({args.mac_ssh})."
+        subprocess.run(["ssh", args.mac_ssh, "pkill -f host-mac/sonicriders; rm -rf ~/sr-online-test; mkdir -p ~/sr-online-test"],
+                       capture_output=True, timeout=60)
+        print(f"Mac seats {args.mac_seats} on {mac_addr}; this PC is {pc_addr}")
+    mac_stop = threading.Event()
     profiles = (("1910x800", "0", "0"), ("1068x600", "2", "0"),
                 ("800x600", "0", "120"), ("960x600", "0", "45"))
 
@@ -237,11 +267,19 @@ def race(args):
                         for t in range(args.press_a_from, args.press_a_from + 2400, 120):
                             route += [f"{t}:A", f"{t + 6}:-A"]
                 linux = slot + 1 in args.linux_seats
-                if 1 in args.linux_seats:
+                mac = slot + 1 in args.mac_seats
+                if args.mac_seats:  # a Mac in the room: everyone reaches the host on the LAN
+                    peer_ip = (mac_addr if 1 in args.mac_seats else pc_addr) if slot else "127.0.0.1"
+                    if mac and slot:
+                        peer_ip = mac_addr if 1 in args.mac_seats else pc_addr
+                    if not mac and slot and 1 not in args.mac_seats:
+                        peer_ip = "127.0.0.1"
+                elif 1 in args.linux_seats:
                     peer_ip = "127.0.0.1" if linux else wsl_ip
                 else:
                     peer_ip = host_ip if linux else "127.0.0.1"
-                env = dict(common, SR_INPUT=",".join(route), SR_RECORD=wsl_path(recording) if linux else str(recording))
+                env = dict(common, SR_INPUT=",".join(route),
+                           SR_RECORD="race.srr" if mac else wsl_path(recording) if linux else str(recording))
                 if args.players > 4:
                     env["SR_ROOM_SEATS"] = str(args.players)
                 if args.desync_at and slot + 1 == args.desync_seat:  # one machine's memory changed: a forced desync
@@ -259,7 +297,7 @@ def race(args):
                 if args.mode == "lan":
                     env.update(SR_ONLINE="1", SR_LOBBY_TEST="host" if slot == 0 else f"join:{peer_ip}")
                 elif args.mode == "relay":
-                    env.update(SR_ONLINE="1", SR_RELAY=f"{relay_ip(args, linux, host_ip)}:{args.relay_port + (2 if netem else 0)}")
+                    env.update(SR_ONLINE="1", SR_RELAY=f"{pc_addr if mac else relay_ip(args, linux, host_ip)}:{args.relay_port + (2 if netem else 0)}")
                     if args.relay_join == "quick":
                         env["SR_LOBBY_TEST"] = "relay-quick"
                     elif args.relay_join == "browse":
@@ -273,7 +311,7 @@ def race(args):
                                SR_LOBBY_TEST="inet-host" if slot == 0 else "inet-join:" + invite_code(args.inet_ip, args.code_format))
                 else:
                     env["SR_NET"] = (f"join:{peer_ip}:{args.port}" if slot else  # a host with peers in WSL listens on every address
-                                     f"host:{args.port}" if args.linux_seats else f"host:127.0.0.1:{args.port}")
+                                     f"host:{args.port}" if args.linux_seats or args.mac_seats else f"host:127.0.0.1:{args.port}")
                 if args.coordinator:
                     env.update(SR_NET=f"join:127.0.0.1:{args.port + slot}", SR_TEST_COORDINATOR="1")
                 if args.finish:
@@ -282,7 +320,16 @@ def race(args):
                     env["SR_SHOTSTEP"] = args.shots
                 logs.append(out / "sonicriders.log")
                 log = resources.enter_context(logs[-1].open("wb"))
-                if linux:  # the Linux build in WSL: only SR_* variables cross over, as KEY=VALUE arguments
+                if mac:  # the Mac build over ssh: the seat's folder goes there, SR_* variables as env arguments
+                    import shlex
+                    rdir = f"sr-online-test/p{slot + 1}"
+                    subprocess.run(["scp", "-q", "-r", str(out), f"{args.mac_ssh}:sr-online-test/"], check=True, timeout=120)
+                    sr = " ".join(shlex.quote(f"{k}={v}") for k, v in env.items() if k.startswith("SR_"))
+                    cmd = ["ssh", args.mac_ssh, f"cd ~/{rdir} && exec env {sr} {args.mac_exe} {args.mac_iso}"]
+                    processes.append(subprocess.Popen(cmd, stdout=log, stderr=log, stdin=subprocess.DEVNULL))
+                    threading.Thread(target=mac_fetch_loop, args=(args.mac_ssh, f"{rdir}/race.srr", recording, mac_stop),
+                                     daemon=True).start()
+                elif linux:  # the Linux build in WSL: only SR_* variables cross over, as KEY=VALUE arguments
                     sr = [f"{k}={v}" for k, v in env.items() if k.startswith("SR_") or k == "GALLIUM_DRIVER"]
                     cmd = ["wsl.exe", "-d", args_distro(), "--cd", wsl_path(out), "--", "env", "GALLIUM_DRIVER=d3d12", "SDL_VIDEODRIVER=offscreen",
                            *sr, args.linux_exe, args.linux_iso]
@@ -350,6 +397,9 @@ def race(args):
                 print("netem: %(in)d in, %(out)d out, %(dropped)d dropped" % netem.stats)
             if relay:
                 relay.terminate()
+            mac_stop.set()
+            if args.mac_seats:
+                subprocess.run(["ssh", args.mac_ssh, "pkill -f host-mac/sonicriders"], capture_output=True, timeout=60)
             for proc in processes:
                 if proc.poll() is None:
                     proc.terminate()
@@ -376,6 +426,10 @@ if __name__ == "__main__":
                              "203.0.113.7 makes the joiner find the host through the same-house probe)")
     parser.add_argument("--code-format", choices=("old", "new"), default="old", help="inet mode: invite code format")
     parser.add_argument("--frames", type=int, default=5400)
+    parser.add_argument("--mac-seats", type=int, nargs="*", default=[], help="seats (1 = host) that run on a Mac over ssh")
+    parser.add_argument("--mac-ssh", default="srmac", help="ssh host alias of that Mac")
+    parser.add_argument("--mac-exe", default="~/sr-mac/build/host-mac/sonicriders", help="the game on the Mac (same build)")
+    parser.add_argument("--mac-iso", default="~/sr-mac/run/game.iso", help="the disc image on the Mac")
     parser.add_argument("--seat-setting", action="append", default=[],
                         help="SEAT:key=value, a line added to that seat's settings.ini (seat 1 = host), e.g. 2:running_shoes=0")
     parser.add_argument("--track", type=int, default=1, help="vote for this track (1-16, the vote panel's numbering)")

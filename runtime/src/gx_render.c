@@ -275,7 +275,7 @@ static GxFrame* frame(void) {
         bloom_menu_frames = ld32(GAME_MENU_FLAG) ? bloom_menu_frames + 1 : 0;
         g_frame->picture_tick = (unsigned)g_frames;
         g_frame->stage = ld8(0x81A16CABu);  /* stage number, also used by time_trial.c */
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__APPLE__) || defined(__linux__)  /* the optional sky panoramas: SDL platforms (2026-12-18) */
         /* The intro uses camera zero. During online play follow the same viewport
          * as the full-screen picture, including the borrowed view for seats 5-8.
          * Local split-screen has no single rotation for a full-frame panorama. */
@@ -4030,6 +4030,9 @@ static void efb_copy(uint32_t v) {
                 double secs = (double)(t - t0) / 40500000.0;
                 rt_log("[perf] %.1f fps, %.1f retraces/s, %llu draws/frame, %llu MB disc, %llu AX frames, %d textures", 120 / secs,
                        (f - f0) / secs, draws_acc / 120, di_bytes_read() >> 20, ax_list_count(), gx_texture_live());
+#ifdef __APPLE__
+                { void platform_cpu_report(void); platform_cpu_report(); }
+#endif
                 /* where the guest thread's time went (ms per frame): textures decoded/hashed,
                  * blocked on the render thread, reading the disc image */
                 double ms = 1000.0 / 40500000.0 / 120;

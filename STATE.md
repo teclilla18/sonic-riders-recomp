@@ -14,6 +14,15 @@ Windows loopback tests cut the relay at Mode Select and Player Entry. Both peers
 returned to Mode Select with Online selected and the local save restored. A
 separate countdown loss test failed to return both peers. Race recovery and
 reported audio problems remain open.
+## macOS game (2026-12-17, merged to main, not released)
+
+The Mac setup (`tools/setup_mac.py --for mac|ios|both`) builds the PC game for Apple silicon Macs (OpenGL, renderer on
+the main thread) and makes `Riders Rebuilt.app`; frame rates Auto / 30 / 60 like phones. Tested on an M1 Pro (race 60
+fps, GPU 2.3 W, update re-run 4 s); user played it with their save and the Shoes. Not tested: a release zip, sound,
+pads. GL state cache + merged draws on by default on macOS only (`SR_GL_FAST=1` elsewhere, untested on Windows).
+Notes: docs/notes/ios.md "macOS game".
+
+## Latest release: v0.14.4 · Look Around (fix) (2026-12-12)
 
 The candidate includes the Metal City lighting, Super Shadow appearance,
 Running Shoes, and audio changes. Offline player limits are unchanged.

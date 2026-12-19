@@ -25,6 +25,11 @@ decl void dbg_event(int kind, uint32_t a, uint32_t b);
 80010B08 before { dbg_event(1, c->r[3], c->lr); }
 80010D90 before { dbg_event(2, c->r[3], c->lr); }
 
+# ---- Idle: the game's idle spin in SelectThread (loop 80010574-8001057C: run queue bits == 0) sleeps until an
+# interrupt is pending instead of busy-waiting a whole core (runtime/src/sched.c sched_idle_wait; iPad heat, 2026-12-18)
+decl void sched_idle_wait(Cpu* c);
+80010574 before { sched_idle_wait(c); }
+
 # ---- SR_DETCLOCK (online play groundwork, runtime/src/vi.c): the frame end's 30 fps mode busy-waits on
 # the retrace count (loop 800061C8-800061D0, no calls); mark it so a retrace is handed over exactly there
 # The loop heads hand over what is due themselves (vi.c vi_det_loop_point, on the game thread): a host

@@ -32,7 +32,10 @@
 
 #include "runtime.h"
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__APPLE__) || defined(__linux__)  /* the sky panoramas (sky_read): SDL platforms */
+#if !defined(_WIN32)
+#include <SDL.h>
+#endif
 #define STBI_ONLY_HDR
 #endif
 #define STBI_ONLY_PNG
@@ -41,7 +44,7 @@
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ASSERT(x) ((void)0)
 #include "third_party/stb_image.h"
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__APPLE__) || defined(__linux__)  /* SDL platforms (not the consoles) */
 float* sky_read(const char* path, int* width, int* height) {
     SDL_RWops* file = SDL_RWFromFile(path, "rb");
     if (!file) return NULL;

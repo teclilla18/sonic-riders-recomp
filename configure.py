@@ -12,6 +12,8 @@ Pipeline (everything under build/ is derived from the game and never committed):
 host: --toolchain msvc (default): clang with the MSVC/SDK headers (run `. tools/host/env.ps1` first)
       --toolchain mingw: llvm-mingw (--llvm-mingw DIR) with SDL2's MinGW build (--sdl DIR); the setup
       tool (setup/setup.ps1) uses this one
+      --toolchain mac: macOS on Apple silicon -> build/host-mac/sonicriders; Xcode's clang, SDL2 from Homebrew
+      (brew install sdl2 ninja) or --sdl DIR; OpenGL (macOS has GL 4.1 core; the game needs 3.3)
       --toolchain linux: Linux / Steam Deck -> build/host-linux/sonicriders; compiler from --cc/--cxx, $CC/$CXX,
       clang or gcc (SonicRidersSetup.sh passes "zig cc" where there is none); SDL2 headers from sdl2-config
       or --sdl DIR (include/SDL2); links against the system's libSDL2-2.0.so.0, so no -dev package is needed
@@ -30,8 +32,9 @@ from ninja_syntax import Writer  # noqa: E402
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--target", choices=["host", "switch", "switch2", "android", "ios"], default="host")
-ap.add_argument("--toolchain", choices=["msvc", "mingw", "linux"],
-                default="linux" if sys.platform.startswith("linux") else "msvc", help="host compiler setup")
+ap.add_argument("--toolchain", choices=["msvc", "mingw", "linux", "mac"],
+                default="linux" if sys.platform.startswith("linux") else "mac" if sys.platform == "darwin" else "msvc",
+                help="host compiler setup")
 ap.add_argument("--cc", default="", help="C compiler command (host, --toolchain linux), e.g. clang or \"zig cc\"")
 ap.add_argument("--shared-cxx-runtime", action="store_true",
                 help="host, --toolchain linux: link the system's shared libstdc++ (when libstdc++.a, e.g. Fedora's "
@@ -86,7 +89,7 @@ GEN = "build/gen"
 android_runtime_only = args.target == "android" and args.android_app == "runtime-objects"
 if args.android_remap_prefix and not android_runtime_only:
     ap.error("--android-remap-prefix requires --target android --android-app runtime-objects")
-OUT = "build/%s" % ("host-" + args.toolchain if args.target == "host" and args.toolchain in ("mingw", "linux") else
+OUT = "build/%s" % ("host-" + args.toolchain if args.target == "host" and args.toolchain in ("mingw", "linux", "mac") else
                     "android-" + args.abi if args.target == "android" else args.target)
 if args.android_remap_prefix:
     OUT = "build/standalone/release-inputs/android-" + args.abi
@@ -193,6 +196,28 @@ def cmd_path(p, program=False):
     return '"%s"' % p if " " in p else p
 
 
+MAC_MIN = "13.0"
+
+
+def mac_sdl():
+    """SDL2 for --toolchain mac: (include folder, link arguments), from --sdl DIR or Homebrew's sdl2-config."""
+    import subprocess
+    if args.sdl:
+        inc = next((d for d in (os.path.join(args.sdl, "include", "SDL2"), os.path.join(args.sdl, "include"))
+                    if os.path.isfile(os.path.join(d, "SDL.h"))), "")
+        return inc, "-L%s -lSDL2" % os.path.join(args.sdl, "lib")
+    cfg = shutil.which("sdl2-config") or next((p for p in ("/opt/homebrew/bin/sdl2-config", "/usr/local/bin/sdl2-config")
+                                               if os.path.isfile(p)), "")
+    if not cfg:
+        sys.exit("configure: SDL2 not found (brew install sdl2, or --sdl DIR)")
+    flags = subprocess.run([cfg, "--cflags"], capture_output=True, text=True).stdout.split()
+    inc = next((f[2:] for f in flags if f.startswith("-I") and os.path.isfile(os.path.join(f[2:], "SDL.h"))), "")
+    libs = subprocess.run([cfg, "--libs"], capture_output=True, text=True).stdout.strip()
+    if not inc:
+        sys.exit("configure: SDL2 headers not found next to %s" % cfg)
+    return inc, libs
+
+
 def linux_sdl():
     """SDL2 for --toolchain linux: (include folder, link arguments). Headers from --sdl DIR or sdl2-config;
     the library: the runtime libSDL2-2.0.so.0 itself (SteamOS has no development link libSDL2.so)."""
@@ -232,7 +257,20 @@ with open(os.path.join(ROOT, "build.ninja"), "w") as f:
                 if pred(d):
                     return d
             return ""
-        if args.toolchain == "linux":
+        if args.toolchain == "mac":
+            sdl_inc, sdl_lib = mac_sdl()
+            # Apple silicon only (like the iOS build); the Apple <threads.h> shim, as for iOS
+            arch = "-arch arm64 -mmacosx-version-min=%s" % MAC_MIN
+            n.variable("cc", "xcrun clang " + arch)
+            n.variable("cxx", "xcrun clang++ " + arch)
+            hostinc = "%s -Iruntime/src/platform/apple -I%s -DSDL_MAIN_HANDLED -D_DARWIN_C_SOURCE -DGL_SILENCE_DEPRECATION" % (inc, sdl_inc)
+            n.variable("cflags", "-std=gnu11 -g " + hostinc)
+            n.variable("cxxflags", "-std=c++20 -g " + hostinc)
+            # libSDL2 from Homebrew (or --sdl DIR); the program also looks next to itself (@executable_path)
+            n.variable("ldflags", "-g %s -framework OpenGL -framework CoreFoundation -Wl,-rpath,@executable_path "
+                       "-Wl,-map,%s/sonicriders.map" % (sdl_lib, OUT))
+            sdl_dll = ""
+        elif args.toolchain == "linux":
             sdl_inc, sdl_lib = linux_sdl()
             cc = args.cc or os.environ.get("CC") or ("clang" if shutil.which("clang") else "gcc")
             cxx = args.cxx or os.environ.get("CXX") or {"clang": "clang++", "gcc": "g++"}.get(cc, "")
@@ -283,7 +321,7 @@ with open(os.path.join(ROOT, "build.ninja"), "w") as f:
             n.variable("cxxflags", "-std=c++20 -g %s -I%s/include -DSDL_MAIN_HANDLED -D_CRT_SECURE_NO_WARNINGS" % (inc, sdl))
             n.variable("ldflags", "-g -fuse-ld=lld -L%s/lib/x64 -lSDL2 -lopengl32 -lwinmm -lws2_32 -lwinhttp -Wl,/MAP:%s/sonicriders.map" % (sdl, OUT))
             sdl_dll = sdl + "/lib/x64/SDL2.dll"
-        exe = OUT + ("/sonicriders" if args.toolchain == "linux" else "/sonicriders.exe")
+        exe = OUT + ("/sonicriders" if args.toolchain in ("linux", "mac") else "/sonicriders.exe")
     elif args.target == "android":
         t = atools
         sdl_inc, sdl_link = android_build.sdl_flags(t, args.abi)
@@ -360,7 +398,8 @@ with open(os.path.join(ROOT, "build.ninja"), "w") as f:
         shader_h = OUT + "/gen/gx_shaders_spv.h"
         shader_src += ["runtime/shaders/vk_quad.vert", "runtime/shaders/vk_tex.frag", "runtime/shaders/vk_fill.frag",
                        "runtime/shaders/vk_touch.frag", "runtime/shaders/vk_bright.frag", "runtime/shaders/vk_blur.frag",
-                       "runtime/shaders/vk_grade.frag", "runtime/shaders/vk_easu.frag", "runtime/shaders/vk_rcas.frag"]
+                       "runtime/shaders/vk_grade.frag", "runtime/shaders/vk_easu.frag", "runtime/shaders/vk_rcas.frag",
+                       "runtime/shaders/vk_sky.frag"]
         n.rule("shaders", "%s tools/embed_shaders.py spv $out %s %s/shaders" % (py, glslc, OUT), description="GLSLC $out")
         # the touch controls' pictures (android/touch_icons; order = TOUCH_IMG_* in touch_android.h)
         icons = ["android/touch_icons/%s.png" % k for k in ("stick_base", "stick_knob", "jump_a", "boost_b", "drift_r", "tornado_lr", "switch_x", "switch_y", "shoulder_l", "shoulder_r", "trigger_z")]

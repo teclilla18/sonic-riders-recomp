@@ -72,7 +72,8 @@ PROGRAMS_VK = (("gx_vert", "gx", "vert", "#define XF_UBO 1\n"), ("gx_frag", "gx"
                # picture options: bloom, colour grading, FSR 1 (docs/notes/picture-options-port.md)
                ("vk_bright_frag", "vk_bright", "frag", None), ("vk_blur_frag", "vk_blur", "frag", None),
                ("vk_grade_frag", "vk_grade", "frag", None), ("vk_easu_frag", "vk_easu", "frag", None),
-               ("vk_rcas_frag", "vk_rcas", "frag", None))
+               ("vk_rcas_frag", "vk_rcas", "frag", None),
+               ("vk_sky_frag", "vk_sky", "frag", None))
 
 
 def spv_main(out, glslc, work):

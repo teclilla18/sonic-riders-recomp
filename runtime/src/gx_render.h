@@ -111,7 +111,7 @@ typedef struct GxFrame {
     int* retired; uint32_t nretired, cap_retired;  /* texture ids to free after this frame */
     float wide_k;                                  /* EFB width factor of this frame (settings_wide_k) */
     unsigned picture_tick;                         /* PC effect time before interpolation */
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__APPLE__) || defined(__linux__)  /* the optional sky panoramas: SDL platforms (2026-12-18) */
     float sky_basis[9];                              /* view rotation for the optional panorama */
     int sky_view;
 #endif

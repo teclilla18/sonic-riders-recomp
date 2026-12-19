@@ -238,6 +238,11 @@ void settings_pc_describe(char* out, size_t n) {
 void settings_pc_balanced(int restore) { settings_pc_preset(restore ? PC_CUSTOM : PC_BALANCED); }
 
 int settings_pc_fps_valid(int v) {
+#if defined(__APPLE__) && !defined(SR_IOS)
+    /* macOS (user, 2026-12-17): Auto / 30 / 60 like phones (setting framerate), no in-between pictures: 144 of them
+     * a second with TAA full screen kept a MacBook's GPU at ~13 W. An older pc_fps in settings.ini falls back to 0. */
+    return v == 0;
+#endif
     if (v == 0 || v == PC_FPS_UNLIMITED) return 1;
 #if defined(__SWITCH__) || defined(__ANDROID__) || defined(SR_IOS)
     for (int i = 0; settings_pc_fps_presets[i]; i++)

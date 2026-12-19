@@ -397,7 +397,7 @@ static VkDescriptorSetLayout g_dsl_ubo, g_dsl_tex, g_dsl_one;
 static VkPipelineLayout g_pl_gx, g_pl_quad;
 static VkShaderModule g_sm_vs, g_sm_fs, g_sm_fs_ind, g_sm_qvs, g_sm_tex, g_sm_fill, g_sm_touch;
 static VkShaderModule g_sm_fs_alpha, g_sm_fs_ind_alpha;
-static VkShaderModule g_sm_bright, g_sm_blur, g_sm_grade, g_sm_easu, g_sm_rcas;  /* picture options */
+static VkShaderModule g_sm_bright, g_sm_blur, g_sm_grade, g_sm_easu, g_sm_rcas, g_sm_sky;  /* picture options */
 /* Specialized fragment shaders (as on the Switch): one per recorded state key, with the TEV setup folded
  * into constants. A GX pipeline key carries SPEC_FLAG and the low 24 bits of the state's key hash in
  * bits 36-59; states without one use the ubershader, and their keys go to shader_keys.txt in the app
@@ -729,7 +729,7 @@ static VkImg* tex_prepare(int id) {
 /* ---------------------------------------------------------------- pipelines */
 enum { TGT_EFB, TGT_TEX, TGT_SWAP };
 /* new kinds go at the end: the pipeline-key files of earlier runs stay valid */
-enum { Q_TEX_OPAQUE, Q_TEX_OVER, Q_FILL, Q_TOUCH, Q_BRIGHT, Q_BLUR, Q_SCREEN, Q_GRADE, Q_EASU, Q_RCAS };
+enum { Q_TEX_OPAQUE, Q_TEX_OVER, Q_FILL, Q_TOUCH, Q_BRIGHT, Q_BLUR, Q_SCREEN, Q_GRADE, Q_EASU, Q_RCAS, Q_SKY };
 
 typedef struct { uint64_t key; VkPipeline p; } PipeEntry;
 static PipeEntry* g_pipes;
@@ -873,6 +873,13 @@ static VkPipeline quad_pipe_make(uint64_t key) {
         b.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
         b.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
         b.colorBlendOp = b.alphaBlendOp = VK_BLEND_OP_ADD;
+    } else if (kind == Q_SKY) {  /* the sky panorama: alpha = the setting's amount */
+        b.blendEnable = VK_TRUE;
+        b.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+        b.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+        b.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+        b.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+        b.colorBlendOp = b.alphaBlendOp = VK_BLEND_OP_ADD;
     } else if (kind == Q_SCREEN) {  /* bloom: screen blend, 1 - (1 - dst) * (1 - src) */
         b.blendEnable = VK_TRUE;
         b.srcColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_DST_COLOR;
@@ -883,8 +890,12 @@ static VkPipeline quad_pipe_make(uint64_t key) {
     }
     VkShaderModule fs = kind == Q_FILL ? g_sm_fill : kind == Q_TOUCH ? g_sm_touch : kind == Q_BRIGHT ? g_sm_bright
                       : kind == Q_BLUR || kind == Q_SCREEN ? g_sm_blur : kind == Q_GRADE ? g_sm_grade
-                      : kind == Q_EASU ? g_sm_easu : kind == Q_RCAS ? g_sm_rcas : g_sm_tex;
+                      : kind == Q_EASU ? g_sm_easu : kind == Q_RCAS ? g_sm_rcas : kind == Q_SKY ? g_sm_sky : g_sm_tex;
     VkPipelineDepthStencilStateCreateInfo ds = {VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
+    if (kind == Q_SKY) {  /* only where the EFB depth is at the far plane (the shader writes 0.99999), no depth write */
+        ds.depthTestEnable = VK_TRUE;
+        ds.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
+    }
     return pipe_build(g_sm_qvs, fs, g_pl_quad, 0, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP, &b, &ds, VK_CULL_MODE_NONE, target);
 }
 
@@ -1622,6 +1633,7 @@ static void device_setup(void) {
     g_sm_grade = shader(k_vk_grade_frag_spv, sizeof k_vk_grade_frag_spv);
     g_sm_easu = shader(k_vk_easu_frag_spv, sizeof k_vk_easu_frag_spv);
     g_sm_rcas = shader(k_vk_rcas_frag_spv, sizeof k_vk_rcas_frag_spv);
+    g_sm_sky = shader(k_vk_sky_frag_spv, sizeof k_vk_sky_frag_spv);
     if ((getenv("SR_NOSPEC") && atoi(getenv("SR_NOSPEC"))) || (g_safe & SAFE_SPEC)) g_spec_on = 0;
     for (int i = 0; i < GX_SPEC_COUNT; i++) {
         int dup = 0;  /* two keys with the same low 24 bits: the second is left out */
@@ -1650,7 +1662,7 @@ static void device_setup(void) {
     VkDescriptorSetLayout gl[2] = {g_dsl_ubo, g_dsl_tex};
     VkPipelineLayoutCreateInfo pli = {VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, NULL, 0, 2, gl, 0, NULL};
     VKC(vkCreatePipelineLayout(g_dev, &pli, NULL, &g_pl_gx));
-    VkPushConstantRange pcr = {VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 80};
+    VkPushConstantRange pcr = {VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 128};  /* 80; the sky quad 128 */
     VkPipelineLayoutCreateInfo qli = {VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, NULL, 0, 1, &g_dsl_one, 1, &pcr};
     VKC(vkCreatePipelineLayout(g_dev, &qli, NULL, &g_pl_quad));
 
@@ -1915,6 +1927,7 @@ static void target_begin(VkImageView v, uint32_t w, uint32_t h, int clear) {
 }
 
 /* one screen-space quad (vk_quad.vert); rect in pixels of a w x h target */
+static const float* g_quad_extra;  /* 12 more push constants for the next quad (the sky's ax, ay, az), else NULL */
 static void quad(int kind, int target, VkColorComponentFlags mask, VkImageView tex, VkSampler samp, float w, float h,
                  const float px[4], const float uv[4], const float color[4], const float shape[4]) {
     VkPipeline qp = quad_pipe(kind, target, mask);
@@ -1943,14 +1956,15 @@ static void quad(int kind, int target, VkColorComponentFlags mask, VkImageView t
         vkUpdateDescriptorSets(g_dev, 1, &wd, 0, NULL);
         vkCmdBindDescriptorSets(g_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_pl_quad, 0, 1, &s, 0, NULL);
     }
-    float pc[20] = {px[0] / w * 2 - 1, px[1] / h * 2 - 1, px[2] / w * 2 - 1, px[3] / h * 2 - 1};
+    float pc[32] = {px[0] / w * 2 - 1, px[1] / h * 2 - 1, px[2] / w * 2 - 1, px[3] / h * 2 - 1};
     static const float uv01[4] = {0, 0, 1, 1}, white[4] = {1, 1, 1, 1}, zero[4] = {0, 0, 0, 0};
     memcpy(pc + 4, uv ? uv : uv01, 16);
     memcpy(pc + 8, color ? color : white, 16);
     memcpy(pc + 12, shape ? shape : zero, 16);
     static const float ident[4] = {1, 0, 0, 1};
     memcpy(pc + 16, rot ? g_rot : ident, 16);
-    vkCmdPushConstants(g_cmd, g_pl_quad, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 80, pc);
+    if (g_quad_extra) memcpy(pc + 20, g_quad_extra, 48);  /* the sky quad's camera basis */
+    vkCmdPushConstants(g_cmd, g_pl_quad, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, g_quad_extra ? 128 : 80, pc);
     VK_STEP("quad: vkCmdPushConstants + vkCmdDraw (kind)", kind);
     vkCmdDraw(g_cmd, 4, 1, 0, 0);
     VK_STEP("after quad draw", kind);
@@ -2216,6 +2230,124 @@ static void blur_pass(VkImg* s, float sw, float sh, VkImg* d, float dw, float dh
     float col[4] = {dirx / s->w, diry / s->h, 1, 0}, shape[4] = {0, 0, (sw - 0.5f) / s->w, (sh - 0.5f) / s->h};
     quad(Q_BLUR, TGT_TEX, 15, s->view, g_samp_lin, dw, dh, px, uv, col, shape);
     rendering_end();
+}
+
+/* ---------------------------------------------------------------- the optional sky panorama (phones)
+ * As render_gl.c's day sky (Metal City, Splash Canyon, SEGA Carnival with Picture > Custom sky): the 4K HDR panorama
+ * from Graphics/Skies in the app's folder (the .ipa / setup ship it), decoded on a helper thread at half size
+ * (2048 x 1024, RGBA16F: 16 MB), uploaded at the start of a frame, drawn after the last 3D draw before bloom over
+ * the far pixels only (Q_SKY: depth test). The night galaxy (Night Chase) is not ported yet. */
+float* sky_read(const char* path, int* width, int* height);  /* texpack.c */
+static VkImg g_sky;
+static uint16_t* g_sky_px;            /* decoded half floats waiting for the upload */
+static _Atomic int g_sky_state;      /* 0 not tried, 1 decoding, 2 ready to upload, 3 uploaded, -1 no file */
+#define SKY_W 2048
+#define SKY_H 1024
+static uint16_t sky_half(float f) {
+    uint32_t x; memcpy(&x, &f, 4);
+    uint32_t sign = (x >> 16) & 0x8000u;
+    int e = (int)((x >> 23) & 0xFF) - 127 + 15;
+    uint32_t m = x & 0x7FFFFFu;
+    if (e <= 0) return (uint16_t)sign;
+    if (e >= 31) return (uint16_t)(sign | 0x7BFFu);
+    return (uint16_t)(sign | (uint32_t)e << 10 | (m + 0x1000u) >> 13);
+}
+static int sky_decode(void* arg) {
+    (void)arg;
+    int w, h;
+#ifdef __SWITCH2__  /* no SDL / image reader there: no custom sky */
+    float* px = NULL; w = h = 0;
+#else
+    /* a full path: SDL reads a relative one from the app package on Android (and the bundle on iOS) */
+    char path[1100], cwd[1024];
+    snprintf(path, sizeof path, "%s/Graphics/Skies/sunflowers_puresky_4k.hdr", getcwd(cwd, sizeof cwd) ? cwd : ".");
+    float* px = sky_read(path, &w, &h);
+#endif
+    if (!px) { rt_log("[sky] no Graphics/Skies/sunflowers_puresky_4k.hdr (4096 x 2048 HDR): no custom sky"); g_sky_state = -1; return 0; }
+    double sum = 0;  /* meter the sky above the horizon, as render_gl.c sky_load (day: 0.68) */
+    unsigned n = 0;
+    for (int y = h / 10; y < h * 48 / 100; y += 8)
+        for (int x = 0; x < w; x += 8) {
+            const float* c = px + 3 * (y * w + x);
+            sum += log(fmax(1e-12, 0.21 * c[0] + 0.72 * c[1] + 0.07 * c[2]));
+            n++;
+        }
+    float scale = (float)(0.68 / exp(sum / n));
+    uint16_t* out = malloc((size_t)SKY_W * SKY_H * 8);
+    if (out) {
+        for (int y = 0; y < SKY_H; y++)
+            for (int x = 0; x < SKY_W; x++)
+                for (int k = 0; k < 3; k++) {  /* 2 x 2 average */
+                    const float* a = px + 3 * ((2 * y) * w + 2 * x) + k;
+                    float v = (a[0] + a[3] + a[3 * w] + a[3 * w + 3]) * 0.25f * scale;
+                    out[(y * SKY_W + x) * 4 + k] = sky_half(fminf(32.0f, fmaxf(0.0f, v)));
+                }
+        for (int i = 0; i < SKY_W * SKY_H; i++) out[i * 4 + 3] = 0x3C00;  /* 1.0 */
+    }
+    free(px);
+    g_sky_px = out;
+    g_sky_state = out ? 2 : -1;
+    if (out) rt_log("[sky] day panorama decoded %dx%d -> %dx%d, scale %.4g", w, h, SKY_W, SKY_H, scale);
+    return 0;
+}
+static int sky_wanted(const GxFrame* f) {
+    int st = f->stage;
+    return f->in_race && f->sky_view && g_settings.pc_sky > 0 && g_settings.pc_day_clouds && (st == 1 || st == 2 || st == 8);
+}
+/* frame start, outside rendering: start the decode once, upload when it is ready */
+static void sky_frame(const GxFrame* f) {
+    if (!sky_wanted(f)) return;
+    if (g_sky_state == 0) {
+        g_sky_state = 1;
+        thrd_t t;
+        if (thrd_create(&t, sky_decode, NULL) == thrd_success) thrd_detach(t);
+        else g_sky_state = -1;
+    }
+    if (g_sky_state == 2 && g_stage_off == 0 && (size_t)SKY_W * SKY_H * 8 <= SLOT_STAGE) {
+        image_make(&g_sky, SKY_W, SKY_H, VK_FORMAT_R16G16B16A16_SFLOAT, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, 0);
+        uint32_t bytes = SKY_W * SKY_H * 8;
+        memcpy(g_smap[g_slot] + OFF_STAGE, g_sky_px, bytes);
+        to_layout(&g_sky, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+        VkBufferImageCopy r = {OFF_STAGE, 0, 0, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {0, 0, 0}, {SKY_W, SKY_H, 1}};
+        vkCmdCopyBufferToImage(g_cmd, g_sbuf[g_slot], g_sky.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &r);
+        to_layout(&g_sky, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        g_stage_off = (bytes + 255) & ~255u;
+        free(g_sky_px);
+        g_sky_px = NULL;
+        g_sky_state = 3;
+        rt_log("[sky] day panorama uploaded");
+    }
+}
+/* after the last 3D draw (EFB pass open): the panorama over the far pixels; u = that draw's state */
+static void sky_draw(const GxFrame* f, const GxUniforms* u) {
+    if (g_sky_state != 3 || !u || !sky_wanted(f)) return;
+    float x = f32(u->xfr[0x20]), ox = f32(u->xfr[0x21]), y = f32(u->xfr[0x22]), oy = f32(u->xfr[0x23]);
+    {   /* render_gl.c post_projection: the field-of-view setting and a wider room camera */
+        float ac = f32(u->xfr[0x7C]), fs = f32(u->xfr[0x7D]), py = fabsf(y);
+        float scale = fs > 0 && fs != 1 && py > 0 ? 1.0f / (tanf(fs * atanf(1.0f / py)) * py) : 1.0f;
+        float sx = scale * (ac > 1 ? ac : 1);
+        x *= sx; ox *= sx; y *= scale; oy *= scale;
+    }
+    if (x == 0.0f || y == 0.0f) return;
+    float shape[4] = {(f32(u->xfr[0x1A]) < 0 ? -1.0f : 1.0f) / x, ox / x, (f32(u->xfr[0x1B]) < 0 ? -1.0f : 1.0f) / y, oy / y};
+    const float* m = f->sky_basis;
+    float turn = g_settings.pc_cloud_drift ? (float)(f->picture_tick % 100000u) * 0.00001f : 0.0f;
+    float extra[12] = {m[0], m[1], m[2], turn, m[3], m[4], m[5], 0, m[6], m[7], m[8], 0};
+    float blue = f->stage == 8 ? 1.0f : 0.0f;  /* SEGA Carnival a little bluer (render_gl.c u_skyBlue) */
+    float col[4] = {0.60f * (1.0f + (0.80f - 1.0f) * blue), 0.96f * (1.0f + (0.95f - 1.0f) * blue),
+                    1.45f * (1.0f + (1.20f - 1.0f) * blue), fminf(1.0f, (float)g_settings.pc_sky / 100.0f)};
+    uint32_t uw = XSC(EFB_WIDTH), uh = SC(EFB_HEIGHT);
+    if (uw > (uint32_t)EFB_W) uw = EFB_W;
+    if (uh > (uint32_t)EFB_H) uh = EFB_H;
+    float px[4] = {0, 0, (float)uw, (float)uh};
+    g_quad_extra = extra;
+    quad(Q_SKY, TGT_EFB, RGB_MASK, g_sky.view, g_samp[1 * 12 + 0 * 4 + 1 * 2 + 1], EFB_W, EFB_H, px, NULL, col, shape);
+    g_quad_extra = NULL;
+    g_bound = VK_NULL_HANDLE;
+    g_dyn_valid = 0;
+    g_tex_valid = 0;
+    static int logged;
+    if (!logged++) rt_log("[sky] day panorama drawn (stage %u, amount %d%%)", (unsigned)f->stage, g_settings.pc_sky);
 }
 
 static void post_process(int in_race) {
@@ -2792,6 +2924,7 @@ static void execute(GxFrame* f) {
     }
     g_passes = 0;
     g_stage_off = 0;
+    sky_frame(f);
     g_in_efb = 0;
     g_tex_valid = 0;
     g_swap_idx = -1;
@@ -2852,18 +2985,24 @@ static void execute(GxFrame* f) {
     g_fr_binds = 0;
     /* bloom / grading (post_process): after the last 3D draw before each picture (XFB copy), as render_gl.c */
     static uint32_t* post_at;
+    static uint32_t* post_u;  /* the last 3D draw's state (the sky's camera) */
     static uint32_t post_cap;
     uint32_t npost = 0, ipost = 0;
-    if (post_wanted() && ubo_ok) {
+    if ((post_wanted() || g_sky_state == 3) && ubo_ok) {
         int64_t last3d = -1;
-        uint32_t ureg = ~0u;
+        uint32_t ureg = ~0u, last3d_u = 0;
         for (uint32_t i = 0; i < f->ncmds; i++) {
             const GxCmd* c = &f->cmds[i];
             if (c->type == GXC_STATE) ureg = c->a;
-            else if (c->type == GXC_DRAW && ureg < f->nunis && f->unis[ureg].xfr[0x26] == 0) last3d = i;
+            else if (c->type == GXC_DRAW && ureg < f->nunis && f->unis[ureg].xfr[0x26] == 0) last3d = i, last3d_u = ureg;
             else if (c->type == GXC_COPY && c->copy[4]) {
                 if (last3d >= 0) {
-                    if (npost == post_cap) post_at = realloc(post_at, (post_cap = post_cap ? post_cap * 2 : 8) * sizeof *post_at);
+                    if (npost == post_cap) {
+                        post_cap = post_cap ? post_cap * 2 : 8;
+                        post_at = realloc(post_at, post_cap * sizeof *post_at);
+                        post_u = realloc(post_u, post_cap * sizeof *post_u);
+                    }
+                    post_u[npost] = last3d_u;
                     post_at[npost++] = (uint32_t)last3d;
                 }
                 last3d = -1;
@@ -2872,6 +3011,7 @@ static void execute(GxFrame* f) {
     }
     for (uint32_t i = 0; i < f->ncmds; i++) {
         if (ipost < npost && i > post_at[ipost]) {
+            sky_draw(f, &f->unis[post_u[ipost]]);
             ipost++;
             post_process(f->in_race);
             sets_bound = 0;
@@ -3409,5 +3549,13 @@ void render_start(void) {
 }
 
 #if defined(SR_IOS) || defined(__SWITCH2__)
-void render_main_loop(void) { render_thread(NULL); }
+#ifdef __APPLE__
+#include <pthread.h>
+#endif
+void render_main_loop(void) {
+#ifdef __APPLE__
+    pthread_setname_np("render");  /* the [cpu] report */
+#endif
+    render_thread(NULL);
+}
 #endif
