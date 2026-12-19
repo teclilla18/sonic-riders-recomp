@@ -38,10 +38,16 @@
 #define INFO_ROW 0x20u
 #define RACERS 0x81A0D740u
 #define RACER_SIZE 0x1080u
+/* voice file tables (Japanese, English): 0x1C bytes per id {file name[16], header size, data size, 0}; REL .data
+ * offsets (the REL cannot be replaced, so these are fixed) */
+#define VOICE_ROW 0x1Cu
+static const uint32_t k_voice_tables[2] = {0x819E9CE0u, 0x819E9EBCu};
+static const uint32_t k_voice_rel[2] = {0x12220u, 0x123FCu};
 
 typedef struct {
     char name[32], dir[512], pack[64];
-    int base, id;
+    char silent[2][16];  /* voice = none: the silent copies of the base's banks (file names on the virtual disc) */
+    int base, id, voice_none;
     char letter;
     RacerRebind rebind[8];
     int nrebind;
@@ -106,7 +112,8 @@ static int read_ini(Added* a, const char* dir, const char* folder) {
         if (!strcasecmp(k, "name") && *v) snprintf(a->name, sizeof a->name, "%s", v);
         else if (!strcasecmp(k, "base")) a->base = base_id(v);
         else if (!strcasecmp(k, "pack")) snprintf(a->pack, sizeof a->pack, "%s", v);
-        else if (!strcasecmp(k, "letter") && *v) a->letter = *v;  /* tests: e.g. the base's own letter (its own files) */
+        else if (!strcasecmp(k, "letter") && *v) a->letter = *v;
+        else if (!strcasecmp(k, "voice")) a->voice_none = !strcasecmp(v, "none");  /* tests: e.g. the base's own letter (its own files) */
         else if (!strcasecmp(k, "rebind") && a->nrebind < 8 &&
                  sscanf(v, "%d:%d", &a->rebind[a->nrebind].from, &a->rebind[a->nrebind].to) == 2)
             a->nrebind++;
@@ -180,6 +187,58 @@ static void make_dir(const char* p) {
 #endif
 }
 
+/* the base character's voice file names, read from the game's own voice tables in _Main.rel on the disc */
+static int rel_voice_name(int table, int id, char out[16]) {
+    size_t n = 0;
+    uint8_t* rel = disc_file("_Main.rel", &n);
+    int ok = 0;
+    if (rel && n > 0x40) {
+        uint32_t nsec = (uint32_t)rel[0xC] << 24 | rel[0xD] << 16 | rel[0xE] << 8 | rel[0xF];
+        uint32_t tab = (uint32_t)rel[0x10] << 24 | rel[0x11] << 16 | rel[0x12] << 8 | rel[0x13];
+        if (nsec > 3 && tab + 8 * 4 <= n) {
+            const uint8_t* e = rel + tab + 8 * 3;
+            uint32_t off = ((uint32_t)e[0] << 24 | e[1] << 16 | e[2] << 8 | e[3]) & ~1u;
+            uint32_t at = off + k_voice_rel[table] + (uint32_t)id * VOICE_ROW;
+            if (off && at + 16 <= n) {
+                memcpy(out, rel + at, 16);
+                out[15] = 0;
+                ok = out[0] != 0;
+            }
+        }
+    }
+    free(rel);
+    return ok;
+}
+
+/* voice = none: a copy of each base bank (gcax DTPK) with the sample chunk (gcaxPCMD) zeroed: the same layout and sizes,
+ * so the game loads and plays it as the base's, without a sound */
+static void make_silent_voice(Added* a, const char* cache, void (*add)(const char*, const char*, uint64_t)) {
+    for (int t = 0; t < 2; t++) {
+        char name[16];
+        size_t n = 0;
+        if (!rel_voice_name(t, a->base, name)) continue;
+        uint8_t* bank = disc_file(name, &n);
+        if (!bank) continue;
+        size_t pcm = 0;
+        for (size_t i = 0; i + 16 <= n; i += 0x20)
+            if (!memcmp(bank + i, "gcaxPCMD", 8)) { pcm = i; break; }
+        if (!pcm || memcmp(bank, "gcaxDTPK", 8)) { free(bank); rt_log("[chars] %s: %s is not a known voice bank", a->name, name); continue; }
+        uint32_t len = (uint32_t)bank[pcm + 12] << 24 | bank[pcm + 13] << 16 | bank[pcm + 14] << 8 | bank[pcm + 15];
+        size_t from = pcm + 0x20, to = from + len < n ? from + len : n;
+        memset(bank + from, 0, to - from);
+        snprintf(a->silent[t], sizeof a->silent[t], "1Z%s", name + 2);
+        char host[800];
+        snprintf(host, sizeof host, "%s/%s", cache, a->silent[t]);
+        FILE* f = fopen(host, "wb");
+        int ok = f && fwrite(bank, 1, n, f) == n;
+        if (f) fclose(f);
+        free(bank);
+        if (!ok) { a->silent[t][0] = 0; continue; }
+        add(a->silent[t], host, n);
+        rt_log("[chars] %s: silent voice %s (a copy of %s, %zu sample bytes zeroed)", a->name, a->silent[t], name, to - from);
+    }
+}
+
 /* mods.c, while the virtual disc is built: find the added characters and make their files */
 void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t size)) {
     int mods_count(void);
@@ -216,6 +275,7 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
             if (letter_free(*l)) a->letter = *l;
         if (!a->letter) { rt_log("[chars] %s: no free file letter", a->name); continue; }
         g_base_of[a->id] = (uint8_t)a->base;
+        if (a->voice_none) make_silent_voice(a, cache, add);
         char path[700];
         snprintf(path, sizeof path, "%s/%s", a->dir, a->pack);
         size_t rawn = 0, chn = 0;
@@ -290,13 +350,50 @@ void char_slots_linked(void) {
         memcpy(mem_phys(row), mem_phys(info->to + (uint32_t)a->base * INFO_ROW), INFO_ROW);
         st8(row + 3, (uint8_t)a->letter);
     }
-    rt_log("[chars] %d added characters in the character info table", g_nadded);
+    for (int t = 0; t < 2; t++) {
+        const RecompMove* v = NULL;
+        for (unsigned i = 0; i < g_data_move_count; i++)
+            if (g_data_moves[i].from == k_voice_tables[t]) v = &g_data_moves[i];
+        if (!v) { rt_log("[chars] voice table %08X not moved: added characters use their base's voice", k_voice_tables[t]); continue; }
+        for (int k = 0; k < g_nadded; k++) {
+            const Added* a = &g_added[k];
+            if ((uint32_t)(a->id + 1) * VOICE_ROW > v->cap) continue;
+            uint32_t row = v->to + (uint32_t)a->id * VOICE_ROW;
+            memcpy(mem_phys(row), mem_phys(v->to + (uint32_t)a->base * VOICE_ROW), VOICE_ROW);
+            if (a->silent[t][0]) memcpy(mem_phys(row), a->silent[t], 16);  /* else the base's bank: its voice */
+        }
+    }
+    rt_log("[chars] %d added characters in the character info and voice tables", g_nadded);
+}
+
+/* Player Entry cursor (f_819417DC(racer r3, direction r4: 0 right, 2 other row, else left), patches.txt): the second
+ * row continues past id 16 with the added characters (RIGHT from 16 -> 17, ..., the last added -> 8; LEFT the other
+ * way), and the row toggle from an added id goes to the first row's last tile. Returns 1 when it moved the cursor
+ * itself; 0 runs the game's own code. Reads the racer's id as stored (real). */
+int char_slots_cursor(Cpu* c) {
+    if (!g_nadded) return 0;
+    const uint32_t racer = c->r[3], dir = c->r[4];
+    const int cur = (int)ld8(racer + 0xBA), last = FIRST_ADDED + g_nadded - 1;
+    int next = -1;
+    if (dir == 2) {
+        if (cur >= FIRST_ADDED) next = 7;
+    } else if (dir == 0) {
+        if (cur == 16) next = FIRST_ADDED;
+        else if (cur >= FIRST_ADDED) next = cur < last ? cur + 1 : 8;
+    } else {
+        if (cur == 8) next = last;
+        else if (cur >= FIRST_ADDED) next = cur > FIRST_ADDED ? cur - 1 : 16;
+    }
+    if (next < 0) return 0;
+    st8(racer + 0xBA, (uint8_t)next);
+    c->r[4] = dir == 0 ? 0 : 1;
+    return 1;
 }
 
 /* test switch (frame end): SR_CHARSLOT=<racer>:<Name>[@frame] sets the racer's character id, at that game frame
  * (default: whenever it differs, from frame 1) */
 void char_slots_frame(void) {
-    static int racer = -2, id = -1;
+    static int racer = -2, id = -1;  /* racer -1: no SR_CHARSLOT */
     static unsigned at, frame;
     if (racer == -2) {
         racer = -1;
@@ -312,6 +409,25 @@ void char_slots_frame(void) {
         }
     }
     frame++;
+    {   /* SR_CHARCURSOR=<frame>:<direction>[,...] (tests): one Player Entry cursor step for racer 0, through the game's
+         * own cursor function (scripted D-pad presses do not move player 1's cursor) */
+        static const char* list = (const char*)1;
+        if (list == (const char*)1) list = getenv("SR_CHARCURSOR");
+        for (const char* q = list; q && *q; q = strchr(q, ',') ? strchr(q, ',') + 1 : NULL) {
+            unsigned f = 0, d = 0;
+            if (sscanf(q, "%u:%u", &f, &d) != 2 || f != frame) continue;
+            void f_819417DC(Cpu* c);
+            Cpu g;
+            memset(&g, 0, sizeof g);
+            g.r[1] = 0x81B3E000u;
+            g.r[3] = RACERS;
+            g.r[4] = d;
+            g.r[5] = 0x81B3D000u;  /* the "taken" bytes (read as free by patches.txt) */
+            uint32_t was = ld8(RACERS + 0xBA);
+            f_819417DC(&g);
+            rt_log("[chars] cursor test frame %u: direction %u, id %u -> %u", frame, d, was, ld8(RACERS + 0xBA));
+        }
+    }
     if (racer < 0 || (at && frame != at)) return;
     uint32_t r = RACERS + (uint32_t)racer * RACER_SIZE;
     if (ld8(r + 0xBA) != (uint32_t)id) {

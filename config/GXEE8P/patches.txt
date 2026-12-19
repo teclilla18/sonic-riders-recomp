@@ -716,3 +716,8 @@ decl void si_session_delay(Cpu* c);
 # ---- Voices of added characters (voice_bank.c): research probe on the game's voice player (SR_VOICELOG=2)
 decl void voice_probe(Cpu* c);
 80088D7C before voice_probe(c);
+
+# Character slots (runtime/src/char_slots.c): the Player Entry cursor reaches the added characters after the second
+# row's last tile (RIGHT past id 16; LEFT from id 8 wraps to the last added id). Other moves: the game's own code.
+decl int char_slots_cursor(Cpu* c);
+819417DC before { if (char_slots_cursor(c)) return; }

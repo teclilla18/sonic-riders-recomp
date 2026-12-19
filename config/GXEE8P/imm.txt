@@ -22,3 +22,7 @@
 # draw the shoes.
 819415DC 28 2A
 819415F4 28 2A
+
+# ---- Character slots (runtime/src/char_slots.c): the race voice loader (f_818B830C) loads ids below 32 (was 17), from
+# the moved voice tables (moves.txt), so an added character gets its own row (a silent copy of its base's bank).
+818B8370 11 20

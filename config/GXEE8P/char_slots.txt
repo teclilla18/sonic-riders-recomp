@@ -6,3 +6,7 @@ offset BA
 offset BF
 # race setup (f_8183DF8C): the racer's model file name, letter from the character info table (moved: moves.txt)
 real 8183E4FC
+# race voice loader (f_818B830C): the racer's voice file row (voice tables moved: moves.txt; bound: imm.txt)
+real 818B8368
+# Player Entry card (f_8193F8B4): the highlighted character's preview model file, letter from the character info table
+real 8193F918
