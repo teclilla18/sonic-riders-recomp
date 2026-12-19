@@ -3064,14 +3064,25 @@ static void vote_layout_frame(GxFrame* f) {
                     uint8_t* px = calloc(196 * 24, 4);
                     char label[4] = {(char)('1' + p), 'P', 0};
                     int menu_dynamic_word(uint8_t * out, const char* text);
+                    /* the picture belongs to the texture from here: freeing it too made a tag read another
+                     * player's number, whatever was written into that memory next (seen 2026-12-18) */
                     if (px && menu_dynamic_word(px, label)) tag_tex[p] = gx_texture_from_rgba(196, 24, px) + 1;
-                    free(px);
+                    else free(px);
                 }
                 if (tag_tex[p])
                     vote_copy(f, &name, VX(tx + 3), VX(tx + 3 + 196.0f * (th - 4) / 24.0f), VY(ty + th - 2), VY(ty + 2),
                               0, 0, 1, 1, tag_tex[p] - 1, lit);
             }
         }
+    }
+    if (!v.result && v.seconds) {
+        /* The time left to vote (user, 2026-12-18: none was shown): a bar right above the grid that shrinks from
+         * the right, one step a second, red for the last five. No number: a text picture per second made the
+         * texture pool hand the players' tag pictures to it (the tags then read "TIME 15"). */
+        const float calm[4] = {0.35f, 0.85f, 1.0f, 0.95f}, urgent[4] = {1.0f, 0.35f, 0.25f, 0.95f}, back[4] = {0.10f, 0.14f, 0.22f, 0.85f};
+        float full = 550.0f, w = full * (float)(v.seconds > 15 ? 15 : v.seconds) / 15.0f;
+        vote_copy(f, &plate, VX(45), VX(45 + full), VY(79), VY(70), 0.02f, 0.50f, 0.30f, 0.58f, -1, back);
+        vote_copy(f, &plate, VX(45), VX(45 + w), VY(79), VY(70), 0.02f, 0.50f, 0.30f, 0.58f, -1, v.seconds <= 5 ? urgent : calm);
     }
     for (unsigned i = 0; i < nhidden; i++) f->cmds[hidden[i]].b = 0;  /* after the copies were taken */
     n = g_mode_nlater;

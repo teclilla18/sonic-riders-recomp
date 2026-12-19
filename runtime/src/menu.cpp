@@ -4197,8 +4197,14 @@ void overlay_shutdown(void) {
     g_ready = false;
 }
 
+extern "C" int game_menu_screen(void);
+/* 1 while the keyboard is typing text and must not press game buttons. Only where text can be typed: the in-game
+ * Online menu's fields (Mode Select, screen 0x0F), the old lobby window, or the open Game Chat. Outside those a
+ * leftover text focus must never take the keyboard away from the game (user, 2026-12-18: in an online race the
+ * keyboard did nothing after the controller was switched off). */
 int overlay_text_typing(void) {
-    if (g_nedit.load()) return 1;
+    if (g_nedit.load() && game_menu_screen() == 0x0F) return 1;
+    if (!online_lobby_visible() && !g_chat_open) return 0;
     return ImGui::GetCurrentContext() && ImGui::GetIO().WantTextInput;
 }
 
