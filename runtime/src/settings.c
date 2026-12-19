@@ -111,7 +111,7 @@ static const struct { const char* name; int levels; const char* const* names; co
         "the racers and lit city windows and signs. Cost: low."},
     {"Volumetric light", 5, k_levels5, "Sun rays, light scattering in the air and haze in the distance; Ultra adds sunbeams "
         "cut by the buildings (needs Shadows on High or Ultra). Cost: low, Ultra medium."},
-    {"Reflections", 4, k_levels5, "Night tracks: wet streets that mirror the city, and glowing neon. No effect in daylight. Cost: low."},
+    {"Reflections", 4, k_levels5, "Wet streets that mirror the city, and glowing neon. Night tracks only, unless Extras > Extra details everywhere is on. Cost: low."},
     {"Bloom", 4, k_levels5, "A soft glow round bright lights, signs and boosts. Cost: low."},
     {"Sky", 2, k_onoff, "High-detail skies: moving clouds over Metal City, stars and the Milky Way at night. Cost: none."},
     {"Effects", 4, k_levels5, "Brighter, livelier boost pads, rails, trails and track lights. Cost: very low."},
