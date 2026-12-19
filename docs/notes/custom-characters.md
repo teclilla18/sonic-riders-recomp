@@ -263,6 +263,21 @@ Silver's bit too). Nothing invented: every number is an existing character's or 
   (fur kept: enclosed by the outline), 1 px soft edge: .local/zg-silver/art/silver-select-cutout.png (from the chat
   JPEG; the original .webp would give cleaner edges). Credited in README Credits.
 
+## Placement, glow, hidden parts (2026-12-19, PC scripted race, pictures checked)
+- Silver's origin is the board's top (his feet at z ~0.04 in riding clips). Riding: origin = the game's node 1 (the
+  board's base; node 2 under it is the gear, which the intro moves to the hand). On-foot clips (motion-map
+  "<id> = <clip>, ground") use the racer's base instead; the race sends both matrices (pseudo-command 27 words).
+- Psychic Wave rides Silver's joint 64 (motion-map "gear_joint = 64"): at the feet in riding clips, moving with him
+  in BD 12 / BD 58 [confirmed, Blender joint positions], then "offset = 0 -0.045 0".
+- Materials with only an ambient colour (diffuse 0) are glows: drawn added, tinted by the ambient colour (Psychic
+  Wave's engines now green); alpha-0 materials are not drawn. motion-map "hide_materials = 0 26" hides the gravity
+  tool on the waist (maintainer, 2026-12-19) and its red centre. The model file is untouched.
+- Intro / countdown (game animations 66, 67, 69, 70, 86, state 1) -> WK 05 - Shared on the ground (provisional):
+  Silver stands upright on Psychic Wave at the start line [confirmed, picture].
+- Maintainer wants (later): Silver's boost = Super Sonic's boost presentation (board held in the hand, flowing
+  quills). Open: freeze for ~1 minute after quitting through the overlay (user, 2026-12-19; the log ends with a
+  normal "[gl] window closed", no error; not yet reproduced or tied to this branch).
+
 ## Status
 - [done] audit, validator tool, offline converter (Checkpoint 1 offline part). [not started] runtime draw, ids / tables, select screen, gear, rendering, online.
 - Next: maintainer's answers (STATE / handoff "Open work"), then Checkpoint 1 (model + textures drawn in a PC

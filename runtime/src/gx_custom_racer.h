@@ -17,6 +17,9 @@ typedef struct {
     uint32_t first, count;  /* in the index list */
     int texture;            /* renderer texture id, -1 none */
     float color[4];
+    int additive;           /* a glow: the game's material has only an ambient colour (drawn added, tinted by it) */
+    int material;           /* glTF material index (motion-map.ini "hide_materials") */
+    int hidden;             /* alpha 0 in the game's material, or hidden by the character's settings */
 } CrPrim;
 typedef struct {
     int loaded;             /* 0 not tried, 1 ready, -1 failed */
@@ -31,8 +34,9 @@ typedef struct {
     CrPrim* prim; int nprim;
     CrAnim* anim; int nanim;
     /* motion map */
-    int map_id[128]; int map_clip[128]; int nmap; int default_clip;
+    int map_id[128]; int map_clip[128]; int map_ground[128]; int nmap; int default_clip;
     float gear_offset[3];
+    int gear_joint;         /* the joint that carries the gear (motion-map.ini "gear_joint"), -1 = the origin */
     /* gear (rigid) */
     float (*gpos)[3], (*gnrm)[3], (*guv)[2]; uint32_t* gidx; CrPrim* gprim; int gnprim, gnverts, gnidx;
     cgltf_data* data;
@@ -119,13 +123,32 @@ static int cr_read_meshes(cgltf_data* d, int skinned, float (**pos)[3], float (*
             CrPrim* cp = &(*prim)[(*nprim)++];
             cp->first = (uint32_t)*nidx; cp->count = (uint32_t)icnt;
             cp->texture = -1;
+            cp->additive = cp->hidden = 0;
+            cp->material = p->material ? (int)(p->material - d->materials) : -1;
             cp->color[0] = cp->color[1] = cp->color[2] = cp->color[3] = 1;
             if (p->material) {
                 cp->texture = cr_texture(&p->material->pbr_metallic_roughness.base_color_texture);
                 memcpy(cp->color, p->material->pbr_metallic_roughness.base_color_factor, sizeof cp->color);
                 /* the exporter writes the game's colour scale (0.75 grey = white); diffuse 0 (glow, effects) shows
                  * as black in plain glTF: keep it visible until the game's own material model is used */
-                if (cp->color[0] + cp->color[1] + cp->color[2] < 0.05f) cp->color[0] = cp->color[1] = cp->color[2] = 1;
+                if (cp->color[0] + cp->color[1] + cp->color[2] < 0.05f) {
+                    /* the exporter keeps the game's material in extras.riders_material: diffuse 0 with an ambient
+                     * colour is a glow (Psychic Wave's engines) */
+                    float amb[3] = {1, 1, 1};
+                    cgltf_size n = 0;
+                    if (cgltf_copy_extras_json(d, &p->material->extras, NULL, &n) == cgltf_result_success && n) {
+                        char* js = malloc(n + 1);
+                        if (js && cgltf_copy_extras_json(d, &p->material->extras, js, &n) == cgltf_result_success) {
+                            js[n] = 0;
+                            const char* a = strstr(js, "\"ambient\":[");
+                            if (a) sscanf(a + 11, "%f,%f,%f", &amb[0], &amb[1], &amb[2]);
+                        }
+                        free(js);
+                    }
+                    memcpy(cp->color, amb, sizeof amb);
+                    cp->additive = 1;
+                    if (cp->color[3] <= 0.0f) cp->hidden = 1;  /* alpha 0: not shown (as in the game) */
+                }
             }
             *nverts = base + cnt;
             *nidx += icnt;
@@ -208,17 +231,27 @@ static int cr_load(CrModel* m, unsigned racer) {
     }
     /* motion map */
     m->default_clip = m->nanim ? 0 : -1;
+    m->gear_joint = -1;
     snprintf(path, sizeof path, "%s/motion-map.ini", dir);
     FILE* f = fopen(path, "r");
     while (f && fgets(line, sizeof line, f)) {
         char key[32], val[64];
         if (line[0] == '#' || sscanf(line, " %31[^= ] = %63[^\r\n]", key, val) != 2) continue;
+        int ground = 0;  /* "<id> = <clip>, ground": an on-foot clip, placed on the ground instead of the board */
+        char* comma = strchr(val, ',');
+        if (comma && strcmp(key, "hide_materials") && strcmp(key, "offset")) { ground = strstr(comma, "ground") != NULL; *comma = 0; }
         if (!strcmp(key, "offset")) { sscanf(val, "%f %f %f", &m->gear_offset[0], &m->gear_offset[1], &m->gear_offset[2]); continue; }
+        if (!strcmp(key, "gear_joint")) { m->gear_joint = atoi(val); continue; }
+        if (!strcmp(key, "hide_materials")) {  /* parts the character does not show, by material index */
+            for (char* t = strtok(val, " ,"); t; t = strtok(NULL, " ,"))
+                for (int i = 0; i < m->nprim; i++) if (m->prim[i].material == atoi(t)) m->prim[i].hidden = 1;
+            continue;
+        }
         int clip = -1;
         for (int a = 0; a < m->nanim; a++) if (!strcmp(m->anim[a].name, val)) clip = a;
         if (clip < 0) { rt_log("[custom] %s: no clip named '%s'", path, val); continue; }
         if (!strcmp(key, "default")) m->default_clip = clip;
-        else if (m->nmap < 128) { m->map_id[m->nmap] = atoi(key); m->map_clip[m->nmap++] = clip; }
+        else if (m->nmap < 128) { m->map_id[m->nmap] = atoi(key); m->map_ground[m->nmap] = ground; m->map_clip[m->nmap++] = clip; }
     }
     if (f) fclose(f);
     /* the gear */
@@ -256,6 +289,7 @@ static void cr_emit(GxFrame* f, const float (*pos)[3], const float (*nrm)[3], co
     memcpy(tm, transform, sizeof tm);
     for (int p = 0; p < nprim; p++) {
         const CrPrim* cp = &prims[p];
+        if (cp->hidden) continue;
         if (f->nverts + cp->count > f->cap_verts) gx_decode_sync();
         f->verts = grow(f->verts, &f->cap_verts, f->nverts + cp->count, sizeof *f->verts);
         f->idx = grow(f->idx, &f->cap_idx, f->nidx + cp->count, sizeof *f->idx);
@@ -279,20 +313,21 @@ static void cr_emit(GxFrame* f, const float (*pos)[3], const float (*nrm)[3], co
         /* like aura_submit's opaque textured path, plus the alpha test Ninja models rely on: texels with alpha
          * below 64 are cut out (the quill and fur edges; their colour is black in the textures) */
         const uint32_t saved_f3 = g_gx.bp[0xF3];
-        g_cr_alpha_test = 1;
-        aura_submit(f, transform, first, cp->texture, 1);
+        g_cr_alpha_test = !cp->additive;
+        aura_submit(f, transform, first, cp->texture, !cp->additive);  /* additive: aura_submit's glow blend */
         g_cr_alpha_test = 0;
         g_gx.bp[0xF3] = saved_f3;
     }
 }
 
-void gx_draw_custom_racer(const uint32_t* transform, unsigned racer, int anim_id, float time) {
+void gx_draw_custom_racer(const uint32_t* board, const uint32_t* ground_mtx, unsigned racer, int anim_id, float time) {
     if (g_drop || racer >= 8 || !g_cr_name[racer][0]) return;
     CrModel* m = &g_cr[racer];
     if (!m->loaded) m->loaded = cr_load(m, racer) ? 1 : -1;
     if (m->loaded < 0) return;
-    int clip = m->default_clip;
-    for (int i = 0; i < m->nmap; i++) if (m->map_id[i] == anim_id) clip = m->map_clip[i];
+    int clip = m->default_clip, on_ground = 0;
+    for (int i = 0; i < m->nmap; i++) if (m->map_id[i] == anim_id) { clip = m->map_clip[i]; on_ground = m->map_ground[i]; }
+    const uint32_t* transform = on_ground ? ground_mtx : board;
     /* pose: rest, then the clip's channels (looping), then world matrices down the hierarchy */
     static CrTrs local[1024];
     static float world[1024][16];
@@ -336,12 +371,18 @@ void gx_draw_custom_racer(const uint32_t* transform, unsigned racer, int anim_id
     g_gx.xf_reg[GX_XR_RACER] = 0;  /* our own draws: no racer colour adjustment */
     cr_emit(f, (const float (*)[3])sp, (const float (*)[3])sn, (const float (*)[2])m->uv, m->idx, m->prim, m->nprim, transform);
     if (m->gnprim) {
+        /* the gear rides the joint the clips move it with (gear_joint), then the authored offset */
         uint32_t gt[12];
-        float tm[12];
+        float tm[12], g[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}, o[12];
         memcpy(tm, transform, sizeof tm);
-        for (int r = 0; r < 3; r++)  /* translate by the gear offset in model space */
-            tm[r * 4 + 3] += tm[r * 4] * m->gear_offset[0] + tm[r * 4 + 1] * m->gear_offset[1] + tm[r * 4 + 2] * m->gear_offset[2];
-        memcpy(gt, tm, sizeof gt);
+        if (m->gear_joint >= 0 && m->gear_joint < m->njoints) memcpy(g, world[m->joint_node[m->gear_joint]], sizeof g);
+        g[12] += g[0] * m->gear_offset[0] + g[4] * m->gear_offset[1] + g[8] * m->gear_offset[2];
+        g[13] += g[1] * m->gear_offset[0] + g[5] * m->gear_offset[1] + g[9] * m->gear_offset[2];
+        g[14] += g[2] * m->gear_offset[0] + g[6] * m->gear_offset[1] + g[10] * m->gear_offset[2];
+        for (int r = 0; r < 3; r++)  /* rows of the transform times the column-major joint matrix */
+            for (int c = 0; c < 4; c++)
+                o[r * 4 + c] = tm[r * 4] * g[c * 4] + tm[r * 4 + 1] * g[c * 4 + 1] + tm[r * 4 + 2] * g[c * 4 + 2] + (c == 3 ? tm[r * 4 + 3] : 0);
+        memcpy(gt, o, sizeof gt);
         cr_emit(f, (const float (*)[3])m->gpos, (const float (*)[3])m->gnrm, (const float (*)[2])m->guv, m->gidx, m->gprim, m->gnprim, gt);
     }
     g_gx.xf_reg[GX_XR_RACER] = tag;

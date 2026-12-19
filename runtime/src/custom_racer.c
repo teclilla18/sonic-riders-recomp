@@ -79,12 +79,13 @@ static void custom_racer_voice(int ri, uint32_t racer, uint32_t step) {
     voice_bank_play(ri, event);
 }
 
-/* rr_anim.c, once per draw of an added character: transform = the racer's model-to-view matrix (3x4 rows) */
-void custom_racer_send(int ri, uint32_t racer, const float* transform) {
+/* rr_anim.c, once per draw of an added character: board = the game's board base (node 1), ground = the racer's base,
+ * both model-to-view (3x4 rows) */
+void custom_racer_send(int ri, uint32_t racer, const float* board, const float* ground) {
     static uint32_t last_anim[8], start[8];
     uint32_t anim = ld32(racer + 0x764u), step = ld32(STEP_COUNTER);
     if (ri < 0 || ri >= 8) return;
     if (anim != last_anim[ri] || step < start[ri]) { last_anim[ri] = anim; start[ri] = step; }
-    gx_custom_racer(transform, (unsigned)ri, (int)anim, (float)(step - start[ri]) / 60.0f);
+    gx_custom_racer(board, ground, (unsigned)ri, (int)anim, (float)(step - start[ri]) / 60.0f);
     custom_racer_voice(ri, racer, step);
 }

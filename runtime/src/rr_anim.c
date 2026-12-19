@@ -282,7 +282,7 @@ static int aura_only(uint32_t racer) {
 }
 
 int custom_racer_on(int racer);
-void custom_racer_send(int ri, uint32_t racer, const float* transform);
+void custom_racer_send(int ri, uint32_t racer, const float* board, const float* ground);
 static int wants(int racer) {
     if (racer < 0 || racer >= RR_RACERS) return 0;
     if (custom_racer_on(racer)) return 1;  /* an added character: the game's model is hidden (custom_racer.c) */
@@ -2622,9 +2622,13 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     }
     if (!arm_pose(A, obj, palette, X)) return;
     if (custom) {
-        Mtx m;
-        m_mul(m, X, base);
-        custom_racer_send(ri, racer, &m[0][0]);
+        /* the added character stands on the game's board: its origin goes to node 1 of the racer skeleton (the
+         * board's base: height and tilt; node 2 under it is the gear itself, which the intro moves to the hand) */
+        Mtx m, g;
+        m_mul(g, X, base);  /* the ground under the racer (on-foot clips) */
+        if (n > 2) m_mul(m, X, g_gw[1]);
+        else memcpy(m, g, sizeof m);
+        custom_racer_send(ri, racer, &m[0][0], &g[0][0]);
         return;
     }
     const int shadow_aura = super_shadow_racer(racer) && super_shadow_uses_default_model();
