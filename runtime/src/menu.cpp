@@ -767,7 +767,7 @@ static void tab_picture_pc() {
         sub("NIGHT AND WEATHER");
         {
             int all = !s.neon_auto;
-            if (check("Night effects on every track##neonall", &all,
+            if (check("Extra details everywhere##neonall2", &all,
                       "Off: neon, wet streets and rain appear only on dark (night) tracks. On: on every track.")) {
                 s.neon_auto = !all;
                 settings_apply();
@@ -781,7 +781,7 @@ static void tab_picture_pc() {
                 "Softer, more natural road reflections. Turns on Wet streets if needed. Cost: low.", &s.wet, 50);
         pslider("##rain", &s.rain, 0, 100, s.rain ? "Rain %d%%" : "Rain: off",
                 "Rain falling in front of the camera, lit by the lights behind it. Cost: low.");
-        if (s.neon_auto && (s.neon || s.wet || s.rain)) note("These show on night tracks only (Night effects on every track is off).");
+        if (s.neon_auto && (s.neon || s.wet || s.rain)) note("These show on night tracks only (Extra details everywhere is off).");
     }
 #endif
 
@@ -815,14 +815,23 @@ static void tab_picture_pc() {
                 "Light trails at the sides as you gain speed; ripples on wet streets in the rain. Cost: low.");
     }
 
-    snprintf(sum, sizeof sum, "%d of 3 on", !!s.far_blur + !!s.lens + !!s.rain);
+    snprintf(sum, sizeof sum, "%d of 4 on", !s.neon_auto + !!s.far_blur + !!s.lens + !!s.rain);
     if (section_row(2, "Extras", sum, "A matter of taste: off in every preset.")) {
+        {
+            int all = !s.neon_auto;
+            if (check("Extra details everywhere##neonall", &all,
+                      "Reflective wet floors and glowing neon on every track, in daylight too. Off: only on night tracks. "
+                      "Needs Reflections at Low or higher. Cost: low.")) {
+                s.neon_auto = !all;
+                settings_apply();
+            }
+        }
         pslider("##farblur", &s.far_blur, 0, 100, s.far_blur ? "Depth of field %d%%" : "Depth of field: off",
                 "The far distance goes softly out of focus, like a camera. Cost: low.");
         pslider("##lens", &s.lens, 0, 100, s.lens ? "Lens effects %d%%" : "Lens effects: off",
                 "Slightly darker corners, faint colour fringes at the edges, light film grain. Cost: low.");
-        pslider("##rain", &s.rain, 0, 100, s.rain ? "Rain at night %d%%" : "Rain at night: off",
-                "Rain falling in front of the camera on night tracks, lit by the lights behind it. Cost: low.");
+        pslider("##rain", &s.rain, 0, 100, s.rain ? "Rain %d%%" : "Rain: off",
+                "Rain falling in front of the camera, lit by the lights behind it. Night tracks only, unless Extra details everywhere is on. Cost: low.");
     }
 
 #ifdef PIC_GRADE
@@ -1233,7 +1242,7 @@ void tab_display() {
 #endif
 #endif
     if (g_settings.neon_auto)
-        note("Wet streets, Neon night and Rain only appear on dark tracks. Turn on Night effects on every track to preview them anywhere.");
+        note("Wet streets, Neon night and Rain only appear on dark tracks. Turn on Extra details everywhere to see them on every track.");
     slider("##wet", &g_settings.wet, 0, 100, g_settings.wet ? "Wet streets %d%%" : "Wet streets: off",
            "The road shines like after rain: lights, signs and racers reflect in it (what is on screen).");
     slider("##neon", &g_settings.neon, 0, 100, g_settings.neon ? "Neon night %d%%" : "Neon night: off",
@@ -1241,7 +1250,7 @@ void tab_display() {
            "highlights. Best on night tracks.");
     {
         int all = !g_settings.neon_auto;
-        if (check("Night effects on every track##neonall", &all,
+        if (check("Extra details everywhere##neonall", &all,
                   "Apply neon, wet streets and rain everywhere. When off, the game uses the stage lighting to detect night tracks.")) {
             g_settings.neon_auto = !all;
             settings_apply();

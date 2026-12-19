@@ -19,8 +19,8 @@ import re
 import sys
 from pathlib import Path
 
-VERSION = "v0.15.0 Eight Players (Beta)"
-UPDATED = "2026-12-18"
+VERSION = "v0.15.2 Picture fix"
+UPDATED = "2026-12-19"
 
 # (label, weight, percent done); labels must match the README table's first column
 AREAS = [

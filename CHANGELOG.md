@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.15.2 · Picture fix (2026-12-19)
+
+- **Android / iPhone: no more half-screen "Tip" picture.** After the start-up tip, the F1 menu or the Online rows could show with the old tip picture still covering the right half of the screen. Fixed.
+- **FPS drop reports** now list the picture preset, the level of each picture group (Shadows, Ambient occlusion, ...) and every picture value, so a slow race can be matched to heavy picture settings.
+
+## v0.15.1 · Extra details (2026-12-18)
+
+- **PC: "Extra details everywhere"** (F1 > Picture > Extras): reflective wet floors and glowing neon on every track, in daylight too. Before, they only showed on night tracks, and v0.15.0 had hidden the switch that changes that (it was called "Night effects on every track"). Off by default; needs Reflections at Low or higher.
+
+  ![Night Chase with Extra details: the wet floor reflects the city lights](docs/images/v0.15.1/extra-details.jpg)
+
 ## v0.15.0 · Eight Players (Beta) (2026-12-18)
 
 - **No separate Online page any more:** online play lives in the game (Mode Select > Online). The PC launcher's Online page, the unused Online page of the settings menu, the Switch installer's second "Sonic Riders Online" icon and the Linux menu's "Sonic Riders Online" entry are gone. On a Switch that already has the old Online icon, it now simply starts the game.
@@ -56,7 +67,7 @@
 - **Online: held buttons no longer rapid-fire in the menus** when a player's input arrives late; a quiet player gets 8 seconds instead of 4 before being dropped; after a lost session the screen goes black with "Returning to main menu" and the reason; the connection message goes away after 15 seconds.
 - **Online: no more desync as a race loads** (in-game Online, version 39): the host now fixes its room rules before it sends them (with Time Attack uploads on, the host raced with Super Sonic flight on and its guests with it off), and a table the game's loader fills in a frame or two later on slower devices is no longer compared between machines.
 - **Charge aura**: while a Running character charges the spin dash at the start line, a moving aura of energy surrounds it, made from the boost effect and in that character's colours (blue for Sonic, red for Shadow). The speedometer shows "Hold B for a launch!" in the game's own font.
-- **Spin dash start for Running characters** (offline for now; Sonic's Shoes, both looks, and Shadow's Shoes): hold or tap B during the countdown. The character curls into a spin ball (and keeps spinning until GO) and a speedometer made from the race HUD's own pieces appears at the bottom. Needle in the green at GO: you leave the line in the ball at 250 km/h, once, at no air cost. Needle past the green: you are shocked on the spot for about three seconds. Needle under the green: nothing happens. B does nothing for the first 1.5 seconds after GO, so mashing it does not waste a boost.
+- **Spin dash start for Running characters** (offline for now; Sonic's Shoes, both looks, and Shadow's Shoes): hold or tap B during the countdown. The character curls into a spin ball (and keeps spinning until GO) and a speedometer made from the race HUD's own pieces appears at the bottom. Needle in the green at GO: you leave the line in the ball at 250 km/h, once, at no air cost. Needle past the green: you get an electric shock on the spot as a penalty, for about three seconds. Needle under the green: nothing happens. B does nothing for the first 1.5 seconds after GO, so mashing it does not waste a boost.
 - **Keyboard and controllers together, set up per player** (PC, F1 > Controls): each of the four players can be set to Automatic, Keyboard, Controller 1-4 or Nothing, and each has their own keys and controller buttons. Everything on Automatic works as before. Online play, recordings and Time Attack uploads keep the automatic order.
 - **No rain under roofs** (PC, Picture > Rain): rain now fades out when the top of the view has no open sky, so it stops in tunnels and under roofs and comes back outside.
 - **Night effects stay on through tunnels** (PC, Picture: Wet streets, Neon night, Rain on night tracks only): the game now decides from the average light of the first stretch of the race and keeps that choice, so a lit tunnel on the night city no longer switches the effects off for the rest of the race, and dim tunnels on day tracks never switch them on.

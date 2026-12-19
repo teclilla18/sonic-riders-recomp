@@ -53,6 +53,7 @@ OWN_ART = {
     "docs/images/v0.14.0/shoes-and-boosts.jpg": "3393bc4616e7ae1c09d573234418f93dd0aab848",  # v0.14.0 picture row made from the maintainer's own gameplay screenshots
     "docs/images/v0.15.0/ipad-touch-pad.jpg": "025a75c7c71d67d93c4933ed5f1016cb724218de",  # v0.15.0: the maintainer's own iPad running the port (Metal City attract demo with the on-screen GameCube pad), user approved 2026-12-18
     "docs/images/v0.15.0/collage.jpg": "ca282108df908048d432db69414c894f9930f448",  # v0.15.0 collage made from the maintainer's project's own PC captures (8-player race, Player Entry, track vote, start charge, cloud sky), user approved 2026-12-18
+    "docs/images/v0.15.1/extra-details.jpg": "8f4641b5f40f8819199f2c2ed579772d6b9054b0",  # v0.15.1: the maintainer's own PC capture (Night Chase, Extra details: wet reflective floor), approved by the user for the changelog
     "docs/images/v0.14.0/menu-and-music.jpg": "c326e00cccaba7a25662d307a1f6d954a7a877b7",  # v0.14.0: the maintainer's screenshots of the new menu and the launcher's Custom Music page (song name replaced by a neutral one)
     "docs/images/v0.13.5/super-shadow-toggle.jpg": "5ff73c078b875a31bf2876631c7ccbc6c09f7e30",  # Maintainer overlay screenshot (Gameplay tab, Shadow underlined), requested for the v0.13.5 notes 2026-12-07
     "docs/images/v0.13.5/shoes-and-shadow-labeled.jpg": "6e89f5efce94ec7d9128510a04e8a2f062ac649c",  # v0.13.0 collage (maintainer screenshots) with labels, approved for v0.13.5
