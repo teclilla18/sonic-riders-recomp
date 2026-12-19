@@ -2293,8 +2293,13 @@ static int sky_decode(void* arg) {
     return 0;
 }
 static int sky_wanted(const GxFrame* f) {
+#ifdef __SWITCH2__  /* GxFrame has no sky fields there (gx_render.h): no panorama on Switch 2 */
+    (void)f;
+    return 0;
+#else
     int st = f->stage;
     return f->in_race && f->sky_view && g_settings.pc_sky > 0 && g_settings.pc_day_clouds && (st == 1 || st == 2 || st == 8);
+#endif
 }
 /* frame start, outside rendering: start the decode once, upload when it is ready */
 static void sky_frame(const GxFrame* f) {
@@ -2332,7 +2337,11 @@ static void sky_draw(const GxFrame* f, const GxUniforms* u) {
     }
     if (x == 0.0f || y == 0.0f) return;
     float shape[4] = {(f32(u->xfr[0x1A]) < 0 ? -1.0f : 1.0f) / x, ox / x, (f32(u->xfr[0x1B]) < 0 ? -1.0f : 1.0f) / y, oy / y};
+#ifdef __SWITCH2__
+    static const float m[9];  /* never used: sky_wanted() is 0 on Switch 2 */
+#else
     const float* m = f->sky_basis;
+#endif
     float turn = g_settings.pc_cloud_drift ? (float)(f->picture_tick % 100000u) * 0.00001f : 0.0f;
     float extra[12] = {m[0], m[1], m[2], turn, m[3], m[4], m[5], 0, m[6], m[7], m[8], 0};
     float blue = f->stage == 8 ? 1.0f : 0.0f;  /* SEGA Carnival a little bluer (render_gl.c u_skyBlue) */
