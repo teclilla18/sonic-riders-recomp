@@ -62,11 +62,11 @@ IMAGES = [
 GUIDE_PICTURES = 'docs/images/installation/'   # every *.svg / *.png in it -> assets/guide/
 
 PLATFORMS = [
-    dict(id='switch2', online=True, experimental=True, name='Nintendo Switch 2', sub='Native homebrew', channel='stable',
+    dict(id='switch2', experimental=True, name='Nintendo Switch 2', sub='Native homebrew', channel='stable',
          pattern=r'Switch2.*\.zip$', fallback='SonicRiders-Switch2-Setup-v0.11.0.zip',
          needs='Native Switch 2 homebrew (tested: kaiHEN through Seedsow) and a Windows 10/11 PC to build on.',
          guide='install-switch2.html', guide_label='Switch 2 illustrated booklet', icon='switch'),
-    dict(id='switch', online=True, name='Nintendo Switch', sub='Switch · Lite · OLED', channel='stable',
+    dict(id='switch', name='Nintendo Switch', sub='Switch · Lite · OLED', channel='stable',
          pattern=r'^SonicRiders-Switch-Setup-.*\.zip$', fallback='SonicRiders-Switch-Setup-v0.8.7.zip',
          needs='Atmosphère custom firmware with the Homebrew Menu, and a Windows 10/11 PC to build on.',
          guide='install-switch.html', guide_label='Switch illustrated booklet', icon='switch'),
@@ -90,6 +90,10 @@ PLATFORMS = [
          pattern=r'Linux-Setup.*\.zip$', fallback='SonicRiders-Linux-Setup-v0.8.7.zip',
          needs='Builds on the Linux machine or Steam Deck itself. No Windows needed.',
          guide='install.html#linux', guide_label='Linux / Steam Deck install guide', icon='deck'),
+    dict(id='mac', online=True, name='Mac', sub='Apple silicon (M1 or newer)', channel='stable',
+         pattern=r'Mac-Setup.*\.zip$', fallback='SonicRiders-Mac-Setup-v0.15.0.zip',
+         needs='An Apple silicon Mac with Xcode and Homebrew. The setup builds the game app on the Mac.',
+         guide='https://github.com/teclilla18/sonic-riders-recomp/releases/latest', guide_label='Mac setup (README-FIRST in the zip)', icon='pc'),
     dict(id='ios', name='iPhone / iPad', sub='iOS 16+, built on a Mac', channel='stable',
          pattern=r'iOS-Setup.*\.zip$', fallback='SonicRiders-iOS-Setup-v0.8.7.zip',
          needs='An Apple silicon Mac with Xcode. A free Apple ID works (renew every 7 days).',
