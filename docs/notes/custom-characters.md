@@ -252,12 +252,46 @@ Silver's bit too). Nothing invented: every number is an existing character's or 
   voice is NOT muted yet (needs the voice lines among the A901 requests: sound test Sonic vs Shadow, lines that
   differ = voices). SR_VOICELOG=4 logs the racer state word (+0x1034): seen 0605FFxx -> 0506FF00 at the start,
   0710FFxx / 0705FFxx -> 0507 and 0805 -> 0F08 around jumps, 1905xxxx late in the run (not yet tied to events).
+- Sound test Sonic vs Shadow (2026-12-19, PC, SR_SOUNDTEST=0:63:1000:120, recordings local in .local/zg-silver):
+  lines 0E, 0F, 11, 12 differ between the characters (voice lines [likely]); 00, 01, 04, 10, 14, 15 are identical
+  (effects); the rest are silent standing still. voice_request() drops 0E / 0F / 11 / 12 for a racer with an
+  added voice (racer found in r28-r31). What each of the four means is still unlabelled.
 - Desktop: "Play Riders Rebuilt - Silver test.bat" = the BAT exe (visual-play/visual-light-clock.exe, now this
   branch, rollback visual-light-clock.previous-ca0c017b.exe) with SR_CUSTOM_RACER=0:Silver:Psychic Wave and
   SR_CUSTOM_ROOT=.local/zg-silver/content (character.glb, motion-map.ini, gear.glb, voices/Silver: local only).
 - Select artwork: chellchell's Silver (DeviantArt), background removed by a border flood fill through near-white
   (fur kept: enclosed by the outline), 1 px soft edge: .local/zg-silver/art/silver-select-cutout.png (from the chat
   JPEG; the original .webp would give cleaner edges). Credited in README Credits.
+
+## Placement, glow, hidden parts (2026-12-19, PC scripted race, pictures checked)
+- Silver's origin is the board's top (his feet at z ~0.04 in riding clips). Riding: origin = the game's node 1 (the
+  board's base; node 2 under it is the gear, which the intro moves to the hand). On-foot clips (motion-map
+  "<id> = <clip>, ground") use the racer's base instead; the race sends both matrices (pseudo-command 27 words).
+- Psychic Wave rides Silver's joint 64 (motion-map "gear_joint = 64"): at the feet in riding clips, moving with him
+  in BD 12 / BD 58 [confirmed, Blender joint positions], then "offset = 0 -0.045 0".
+- Materials with only an ambient colour (diffuse 0) are glows: drawn added, tinted by the ambient colour (Psychic
+  Wave's engines now green); alpha-0 materials are not drawn. motion-map "hide_materials = 0 26" hides the gravity
+  tool on the waist (maintainer, 2026-12-19) and its red centre. The model file is untouched.
+- Intro / countdown (game animations 66, 67, 69, 70, 86, state 1) -> WK 05 - Shared on the ground (provisional):
+  Silver stands upright on Psychic Wave at the start line [confirmed, picture].
+- Maintainer wants (later): Silver's boost = Super Sonic's boost presentation (board held in the hand, flowing
+  quills). Open: freeze for ~1 minute after quitting through the overlay (user, 2026-12-19; the log ends with a
+  normal "[gl] window closed", no error; not yet reproduced or tied to this branch).
+
+## Animation comparison tool (2026-12-19, local; code in tools/anim_compare/)
+- Left: what the game plays for each animation id, recorded in a race (SR_ANIMREC=<file>, rr_anim.c: racer 0's
+  current animation +0x764, state +0x1034 and the game's local pose per step) and played on the racer's rigged model
+  exported by the launcher's model exporter (SR_EXPORT=PS00,build/modkit-test, codex/modkit exe). Right: Silver's
+  clip from character.glb with Psychic Wave on joint 64. Synced cameras, play / pause, frame step (arrow keys),
+  speed 0.1-1, loop, stretch to the game's length; per id: clip, ground, approve / needs work, note; unapproved and
+  most frequent ids first; decisions saved in the browser; "Export motion-map.ini" writes the file the game reads.
+- Recording (AI board race, Sonic, 9,603 steps): 26 ids. The current-animation field uses its own ids (1 and 2 =
+  most of the riding, 26, 60, 68, 40, 21, 16 ...), not the request ids SR_FLYLOG logs; the runtime map
+  (custom_racer.c) reads this same field, so the tool's ids are the ones motion-map.ini needs. The earlier
+  provisional lines keyed by request ids (11, 13, 57, 58, 61 ...) only match where both numberings agree (66-70, 86, 73).
+- Local folder .local/zg-silver/compare (data from the player's disc: never in git); Desktop "Silver animation
+  comparison.bat" starts a local server (127.0.0.1:8765) and opens it. Checked in the browser pane: both views
+  animate, riding id 2 on Sonic next to BD 00 - Silver on Psychic Wave.
 
 ## Status
 - [done] audit, validator tool, offline converter (Checkpoint 1 offline part). [not started] runtime draw, ids / tables, select screen, gear, rendering, online.

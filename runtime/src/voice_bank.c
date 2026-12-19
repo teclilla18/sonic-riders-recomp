@@ -279,5 +279,17 @@ int voice_request(Cpu* c) {
     if (log < 0) { const char* e = getenv("SR_VOICELOG"); log = e && e[0] == '3'; }
     if (log) rt_log("[voice3] step %u line %02X lr %08X r28 %08X r29 %08X r30 %08X r31 %08X", ld32(0x8021BB64u),
                     (id >> 8) & 0xFF, c->lr, c->r[28], c->r[29], c->r[30], c->r[31]);
+    /* The character's own voice lines: of the 64 racer sound lines only 0E, 0F, 11 and 12 sound different for Sonic
+     * and Shadow (sound test, 2026-12-19, PC) [likely voices]. For a racer that speaks with an added voice they are
+     * dropped; the racer is found in the callee-saved registers the race code keeps it in. */
+    unsigned line = (id >> 8) & 0xFF;
+    if (line != 0x0E && line != 0x0F && line != 0x11 && line != 0x12) return 0;
+    for (int r = 28; r <= 31; r++) {
+        uint32_t d = c->r[r] - GAME_PLAYERS;
+        if (d < 8u * GAME_PLAYER_SIZE && d % GAME_PLAYER_SIZE == 0 && voice_bank_owns((int)(d / GAME_PLAYER_SIZE))) {
+            if (log) rt_log("[voice3] line %02X of racer %u muted (added voice)", line, d / GAME_PLAYER_SIZE);
+            return 1;
+        }
+    }
     return 0;
 }

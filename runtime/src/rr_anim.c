@@ -282,7 +282,7 @@ static int aura_only(uint32_t racer) {
 }
 
 int custom_racer_on(int racer);
-void custom_racer_send(int ri, uint32_t racer, const float* transform);
+void custom_racer_send(int ri, uint32_t racer, const float* board, const float* ground);
 static int wants(int racer) {
     if (racer < 0 || racer >= RR_RACERS) return 0;
     if (custom_racer_on(racer)) return 1;  /* an added character: the game's model is hidden (custom_racer.c) */
@@ -2534,6 +2534,31 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
         return;
     }
     int n = g_nodes.n;
+    {   /* SR_ANIMREC=<file> (research, the animation comparison tool): once per game step, racer 0's animation id
+         * (+0x764), state word (+0x1034) and the game's own local pose of every node. Record: "RRAR" header once
+         * (node count, parents), then per step u32 step, anim, state, then n x (t3 q4 s3) floats. */
+        static FILE* rec;
+        static int tried;
+        static uint32_t last_step = 0xFFFFFFFFu;
+        if (!tried) { tried = 1; const char* p = getenv("SR_ANIMREC"); if (p) rec = fopen(p, "wb"); }
+        uint32_t st = ld32(STEP_COUNTER);
+        if (rec && ri == 0 && st != last_step) {
+            if (last_step == 0xFFFFFFFFu) {
+                uint32_t h[2] = {0x52414152u, (uint32_t)n};
+                fwrite(h, 4, 2, rec);
+                for (int i = 0; i < n; i++) { int32_t pa = g_nodes.parent[i]; fwrite(&pa, 4, 1, rec); }
+            }
+            last_step = st;
+            uint32_t w[3] = {st, ld32(racer + 0x764u), ld32(racer + 0x1034u)};
+            fwrite(w, 4, 3, rec);
+            for (int i = 0; i < n; i++) {
+                fwrite(g_game_pose.t[i], 4, 3, rec);
+                fwrite(g_game_pose.q[i], 4, 4, rec);
+                fwrite(g_game_pose.s[i], 4, 3, rec);
+            }
+            fflush(rec);
+        }
+    }
 
     /* X from the first node that has a palette entry and an invertible matrix */
     Mtx X;
@@ -2622,9 +2647,13 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     }
     if (!arm_pose(A, obj, palette, X)) return;
     if (custom) {
-        Mtx m;
-        m_mul(m, X, base);
-        custom_racer_send(ri, racer, &m[0][0]);
+        /* the added character stands on the game's board: its origin goes to node 1 of the racer skeleton (the
+         * board's base: height and tilt; node 2 under it is the gear itself, which the intro moves to the hand) */
+        Mtx m, g;
+        m_mul(g, X, base);  /* the ground under the racer (on-foot clips) */
+        if (n > 2) m_mul(m, X, g_gw[1]);
+        else memcpy(m, g, sizeof m);
+        custom_racer_send(ri, racer, &m[0][0], &g[0][0]);
         return;
     }
     const int shadow_aura = super_shadow_racer(racer) && super_shadow_uses_default_model();
