@@ -353,21 +353,6 @@ static int trig_axis(SDL_GameController* c, int side) {
     return SDL_GameControllerGetAxis(c, ax);
 }
 
-/* a trigger's axis value (0..32767). Some Android handhelds (in some controller modes) send their triggers only as
- * the on/off keys L2 / R2, with no trigger axis: SDL's Android mapping then has no triggers at all and drifting
- * was impossible. SDL numbers those keys as joystick buttons 15 / 16, so they stand in for a fully pressed axis. */
-static int trig_axis(SDL_GameController* c, int side) {
-    SDL_GameControllerAxis ax = side ? SDL_CONTROLLER_AXIS_TRIGGERRIGHT : SDL_CONTROLLER_AXIS_TRIGGERLEFT;
-#ifdef __ANDROID__
-    if (!SDL_GameControllerHasAxis(c, ax)) {
-        SDL_Joystick* j = SDL_GameControllerGetJoystick(c);
-        int b = side ? 16 : 15;
-        return j && b < SDL_JoystickNumButtons(j) && SDL_JoystickGetButton(j, b) ? 32767 : 0;
-    }
-#endif
-    return SDL_GameControllerGetAxis(c, ax);
-}
-
 static void trigger(int port, int side, int v, uint8_t* analog, uint16_t* buttons, uint16_t click) {
     int* peak = &g_trig_peak[port][side];
     int* press = &g_trig_press[port][side];
