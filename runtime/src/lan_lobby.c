@@ -351,12 +351,23 @@ void lan_lobby_leave(void) {
     if (inet_mode) { inet_mode=0; v.inet=0; }
 }
 void lan_lobby_close(void) { close_session(); if (discovery!=BAD) closesocket(discovery); discovery=BAD; }
-void lan_lobby_start(void) {
-    if (v.state!=LAN_HOSTING || v.players<2) return;
+/* Start waits (4 s at most) until every guest has answered 3 pings: a room started at once used the 6-frame
+ * default, and at 600 ms ping nearly all of the guest's presses were replaced (test 2026-12-19). */
+static uint64_t start_asked;
+static void start_now(void) {
+    start_asked=0;
     v.state=LAN_STARTING; starting=platform_now_ns(); tick=0;
     if (relay_mode) relay_race(1);
     if (inet_mode) rt_log("[lobby] starting: ping %d ms, jitter %d ms (%d samples), input delay %d frames%s",
                           v.rtt_ms,v.jitter_ms,v.samples,v.delay,v.delay_manual?" (chosen by hand)":" (automatic)");
+}
+void lan_lobby_start(void) {
+    if (v.state!=LAN_HOSTING || v.players<2) return;
+    if (inet_mode && !v.delay_manual && v.samples<3) {
+        if (!start_asked) { start_asked=platform_now_ns(); rt_log("[lobby] Start: measuring the ping first (%d samples)",v.samples); }
+        return;
+    }
+    start_now();
 }
 static void update_delay(void) {
     int longest=0, second=0, rtt=0, jitter=0;
@@ -576,6 +587,8 @@ static void relay_step(uint64_t now) {
 
 const LanLobby* lan_lobby_poll(void) {
     uint64_t now=platform_now_ns();
+    if (start_asked && (v.state!=LAN_HOSTING || v.players<2)) start_asked=0;
+    if (start_asked && (v.samples>=3 || now-start_asked>4000000000ull)) start_now();
     if (relay_mode && !handed) relay_step(now);
     { static uint64_t dbg; if (getenv("SR_RELAYLOG") && now-dbg>2000000000ull) { dbg=now; rt_log("[lobby-dbg] inet=%d relay=%d state=%d players=%d handed=%d sid=%d",inet_mode,relay_mode,v.state,v.players,handed,sid!=0); } }
     use_local_address();
