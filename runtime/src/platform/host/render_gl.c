@@ -639,11 +639,10 @@ static struct {
 /* On by default on macOS only (measured there: the game's CPU use 54 -> 35 % of a core); elsewhere with SR_GL_FAST=1
  * until it has been tested on Windows and Linux GPUs. Also turns on merged draws (execute). */
 static int gl_fast_default(void) {
-#ifdef __APPLE__
-    return 1;
-#else
-    return getenv("SR_GL_FAST") != NULL;
-#endif
+    /* test build for a slow GTX 1660 Ti: on everywhere; SR_GL_FAST=0 turns it off */
+    static int on = -1;
+    if (on < 0) { const char *e = getenv("SR_GL_FAST"); on = e ? (e[0] != '0') : 1; }
+    return on;
 }
 static void gs_forget(void) {
     static int nocache = -1;
