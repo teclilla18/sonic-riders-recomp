@@ -3824,3 +3824,17 @@ screen. User decision: macOS gets the phones' frame rates (Auto / 30 / 60); afte
 --for mac|ios|both builds the Mac game, ~/Riders Rebuilt and Riders Rebuilt.app (update re-run 4 s). The PC now
 reaches the Mac over SSH for builds and tests. Not tested: a real release zip, sound by ear, pads, Windows with
 SR_GL_FAST. Details: docs/notes/ios.md "macOS game".
+
+## 2026-12-18 · v0.15.0 release build: Eight Players (Beta) (Claude)
+
+One release branch `claude/release-8p` (8P online, PC picture overhaul, Mac/iOS merged the same evening). All six
+targets were rebuilt from a clean configure. Switch 2 no longer compiled after the Mac merge: GxFrame's sky fields
+now exist on Linux (so Android's render_vk.c used them), but Switch 2 shares render_vk.c without those fields;
+the sky is now off there in render_vk.c, as before [confirmed: builds]. User decisions: full release, 8P online
+labelled BETA, online off on Switch and Switch 2, the Online tab gone everywhere (launcher Online page and
+lobby.cpp removed, unused settings-menu Online page removed, Switch installer installs one HOME icon, Linux setup no
+"Sonic Riders Online" entry). The PowerVR fixes were already on the branch; the stuck-loading report (d9deb743) was
+on the No-PC line only and was cherry-picked. Tests: PC zip install + SR_PERFTEST with the AI on player 1, 59.94 fps,
+no errors [confirmed]; cold Windows Sandbox PC + Android PASS [confirmed]. Not run on Switch, Switch 2, Android or
+Linux devices from this commit [uncertain: the idle-sleep change on Switch and Android hardware].
+

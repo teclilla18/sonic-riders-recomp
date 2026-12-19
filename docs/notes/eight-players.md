@@ -8,6 +8,19 @@ otherwise. Original audit built on `claude/release-0142` fe51118 (NET_COMPAT 24)
 Legend: [confirmed] verified directly; [likely] strong evidence; [uncertain] guess. Addresses are GXEE8P rev 0
 run-time addresses (REL code = dtk offset + 0x818000BC, REL bss base 0x819FF380).
 
+## Released as a beta in v0.15.0 (2026-12-18)
+
+Online version 49 ships as **eight players online (BETA)** on PC, Linux, Android and Mac (iOS never had online); online is off on
+Switch and Switch 2 (Switch 1 cannot hold eight racers at full speed, Switch 2 not tested on hardware).
+Last fixes before release: room paced to its slowest player, start charge for 8 seats, 2 s boost lock (47);
+effect pointer out of the checksum, the live desync (48); the "games no longer match" check compares only what the
+race consists of: each racer's position, speed, lap, air, level and state (49). Native sessions use
+`seats_sim_hash` for every room size (netplay.c ~2509); `tools/test_online_room.py --mode direct` (SR_NET)
+compares all of memory, so vote-sound differences there are not a player-facing desync and not a release gate.
+User test, 2026-12-18: fifth live 8-player round (PC host + S23 + six self-driving fill-ins, live relay): no desync,
+host hand-over worked, both devices returned to the menu [confirmed]. Not tested: real players on eight separate
+devices and networks.
+
 ## Status and next steps (2026-12-15)
 
 Online standard races now admit 2–8 players on the feature branch, NET_COMPAT 35. The host picks

@@ -19,17 +19,17 @@ import re
 import sys
 from pathlib import Path
 
-VERSION = "v0.14.4 Look Around"
-UPDATED = "2026-12-15"
+VERSION = "v0.15.0 Eight Players (Beta)"
+UPDATED = "2026-12-18"
 
 # (label, weight, percent done); labels must match the README table's first column
 AREAS = [
     ("Whole game playable",            25, 90),
-    ("Graphics match the GameCube",    15, 80),
+    ("Graphics match the GameCube",    15, 83),
     ("Switch performance",             15, 70),
-    ("Platforms",                      15, 88),
-    ("Online play",                    15, 90),
-    ("Features and polish",            15, 85),
+    ("Platforms",                      15, 92),
+    ("Online play",                    15, 92),
+    ("Features and polish",            15, 87),
 ]
 
 W = 720

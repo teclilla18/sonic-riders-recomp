@@ -1,7 +1,10 @@
 # Changelog
 
-## Unreleased
+## v0.15.0 · Eight Players (Beta) (2026-12-18)
 
+- **No separate Online page any more:** online play lives in the game (Mode Select > Online). The PC launcher's Online page, the unused Online page of the settings menu, the Switch installer's second "Sonic Riders Online" icon and the Linux menu's "Sonic Riders Online" entry are gone. On a Switch that already has the old Online icon, it now simply starts the game.
+- **Android, PowerVR phones:** the driver crash self-test (as on Mali phones) and new pipelines built in the background instead of freezing the race (#45); these were in the No-PC apps only until now.
+- **Stuck loading screens report themselves:** when a loading screen gets no disc data for 20 seconds, the log gets one report of where the game waits (#6, #104); the game keeps running. `SR_STUCKREPORT=0` turns it off.
 - **Fair 100-ring capsules** (Game rules, on by default with the Riders Rebuilt rules; online it is the host's choice): the gold 100-ring capsule comes back 0.3 seconds after it is taken instead of 25 seconds, so the racer behind the leader gets it too, and each racer can take one once per lap.
 - **Online: the "games no longer match" check looks at the race itself** (each racer's position, speed, lap, air, level and state), not at values that are only for show. Six eight-player test sessions had ended over such values.
 - **Track vote: the time left is shown,** as a number at the top right (red for the last five seconds) and a bar above the tracks.
@@ -85,7 +88,7 @@
 - **Cheats have their own page** in the F1 menu, right after Game rules.
 - **Game rules tidied** (F1 menu and the launcher's Game page, now the same): Running gear options sit right under Super Sonic and Super Shadow, **Keep gear level** moved to Cheats, and **Flight** is no longer marked experimental. The launcher's Game page now has all the rules and cheats too.
 - **Mods sorted by kind.** The Mods page (F1 menu and launcher) now lists **Textures**, **Characters and gear** and **Stages** apart instead of one long list. Song packs moved to the Music pages (in the launcher: the **Song packs** button on Custom Music). Mods sort themselves by what is inside them; mod makers can also set `type =` in `mod.ini`.
-## Unreleased (PC picture options, branch claude/visual-pack-taa-wip)
+### PC picture options (also in v0.15.0)
 
 - Made dark roads and walls easier to see with Remaster on Green Cave, White Cave, Egg Factory and Sand Ruins.
 - Reduced DLSS hitches when adaptive resolution restores quality on PCs with enough free video memory. Requires an updated rr_graphics.dll.
