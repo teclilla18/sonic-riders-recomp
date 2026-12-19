@@ -7,7 +7,7 @@ enum { VOICE_SELECT, VOICE_BOOST, VOICE_TRICK, VOICE_JUMP, VOICE_ATTACK, VOICE_D
 
 int voice_event_from_name(const char* s);
 const char* voice_event_name(int event);
-int voice_bank_owns(int racer);          /* this racer speaks with an added voice (the game's own is muted) */
+int voice_bank_owns(int racer);          /* an added character or test voice: the game's own lines are muted */
 void voice_bank_play(int racer, int event);
 int voice_bank_mix(int16_t* lr, unsigned frames, float volume);  /* audio_out.c; 1 = something was added */
 void voice_bank_set_racer(int racer, const char* name);  /* custom_racer.c: this racer speaks as <name> */

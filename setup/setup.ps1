@@ -656,10 +656,14 @@ $Extras = @(@("sonic-drift.rrdrift", "sonic-shoes-boost-aura.glb", "super-boost-
               "sonic-shoes.rrskate", "shadow-shoes.rrskate", "boost-fx.rrfx", "shadow-air-shoes.glb", "shadow-air-shoes.rrjets",
               "sonic-shoes-card.glb") |
     Where-Object { Test-Path -LiteralPath (Join-Path $Root $_) -PathType Leaf })
-$shoesDir = Join-Path $Root "running-shoes"
-if (Test-Path -LiteralPath $shoesDir -PathType Container) {
-    $Extras += @(Get-ChildItem -LiteralPath $shoesDir -Recurse -File | ForEach-Object {
-        "running-shoes/" + $_.FullName.Substring($shoesDir.Length + 1).Replace("\", "/") })
+# Whole folders, copied with everything inside: running-shoes (above) and, since 2026-12-19, voices (one folder per
+# added character, voice_bank.c; each folder carries its CREDITS.txt and origins.json).
+foreach ($top in @("running-shoes", "voices")) {
+    $shoesDir = Join-Path $Root $top
+    if (Test-Path -LiteralPath $shoesDir -PathType Container) {
+        $Extras += @(Get-ChildItem -LiteralPath $shoesDir -Recurse -File | ForEach-Object {
+            "$top/" + $_.FullName.Substring($shoesDir.Length + 1).Replace("\", "/") })
+    }
 }
 
 # ---------------------------------------------------------------- install

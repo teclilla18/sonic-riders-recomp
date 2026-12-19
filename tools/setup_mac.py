@@ -200,6 +200,8 @@ def write_renew_notes(ipa_dir, ipa, bundle, team):
 
 # the shipped extra files (Running Shoes models and animations, boost effects, Super Shadow's card pose): the game
 # reads them from its own folder (setup/setup.ps1 has the same list); loose names are what older zips shipped
+# shipped folders copied whole: Running Shoes files per character, added characters' voices (voice_bank.c)
+EXTRA_DIRS = ("running-shoes", "voices")
 EXTRAS = ("sonic-drift.rrdrift", "sonic-shoes-boost-aura.glb", "super-boost-aura.glb", "super-shadow-card.rrpose",
           "sonic-shoes.rrskate", "shadow-shoes.rrskate", "boost-fx.rrfx", "shadow-air-shoes.glb", "shadow-air-shoes.rrjets",
           "sonic-shoes-card.glb", "shadow-air-shoes.rrjetfx", "shoes-boost.rrsnd")
@@ -240,15 +242,16 @@ def mac_game(tools, iso, dtk, imgui):
         if os.path.isfile(src):
             shutil.copy2(src, os.path.join(MAC_DATA, name))
             n += 1
-    shoes = os.path.join(ROOT, "running-shoes")
-    for d, _, files in os.walk(shoes):
-        for name in files:
-            if name.startswith("."):  # Finder's .DS_Store and the like
-                continue
-            rel = os.path.relpath(os.path.join(d, name), shoes)
-            os.makedirs(os.path.join(MAC_DATA, "running-shoes", os.path.dirname(rel)), exist_ok=True)
-            shutil.copy2(os.path.join(d, name), os.path.join(MAC_DATA, "running-shoes", rel))
-            n += 1
+    for top in EXTRA_DIRS:
+        shoes = os.path.join(ROOT, top)
+        for d, _, files in os.walk(shoes):
+            for name in files:
+                if name.startswith("."):  # Finder's .DS_Store and the like
+                    continue
+                rel = os.path.relpath(os.path.join(d, name), shoes)
+                os.makedirs(os.path.join(MAC_DATA, top, os.path.dirname(rel)), exist_ok=True)
+                shutil.copy2(os.path.join(d, name), os.path.join(MAC_DATA, top, rel))
+                n += 1
     skies = os.path.join(ROOT, "Graphics", "Skies")  # optional picture extras (sky panoramas), when the zip carries them
     if os.path.isdir(skies):
         os.makedirs(os.path.join(MAC_DATA, "Graphics", "Skies"), exist_ok=True)
@@ -269,8 +272,8 @@ def add_extras_to_ipa(ipa):
     brings them too; those tools re-sign the whole app. Returns the number added."""
     import zipfile
     files = [n for n in EXTRAS if os.path.isfile(os.path.join(ROOT, n))]
-    shoes = os.path.join(ROOT, "running-shoes")
-    for d, _, names in os.walk(shoes):
+    for top in EXTRA_DIRS:
+      for d, _, names in os.walk(os.path.join(ROOT, top)):
         files += [os.path.relpath(os.path.join(d, n), ROOT).replace(os.sep, "/") for n in names if not n.startswith(".")]
     # the day sky panorama, when present (render_vk.c sky_draw; the night skies are not used on phones yet)
     if os.path.isfile(os.path.join(ROOT, "Graphics", "Skies", "sunflowers_puresky_4k.hdr")):

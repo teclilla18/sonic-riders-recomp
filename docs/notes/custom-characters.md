@@ -125,7 +125,7 @@ candidate Silver clips by pose, for the maintainer to confirm.
 ## Silver voice (2026-12-19): community voice recordings
 - Sources: the maintainer's bundle of six community packs was auditioned; the final bank uses 26 recordings from
   packs 01, 02 and 05 only (01: 16, 02: 6, 05: 4). Packs 03, 04 and 06 are unused. Recordings stay out of git
-  (local content folder); release packaging follows the policy below.
+  (local content and release extras folders) and ship in release zips (policy below).
 - Pack 01 = Unreal pak v3 (zlib, not encrypted) -> CriWare `VOICE_SIL.acb` (cue table) + `VOICE_SIL.awb` (AFS2,
   230 waveforms). Cue names state each clip's purpose, e.g. `voice_sil_characterselect`, `boost_low / mid_1-2 /
   high_1-2`, `stunt_first / second / third_1-2`, `push_1-2`, `use_item_attack_1-2`, `fail_damage_1-2`,
@@ -168,19 +168,26 @@ candidate Silver clips by pose, for the maintainer to confirm.
 - In-game test needs Silver's character entry (not built yet); until then a test-only switch can route one
   existing racer's voice events to the pack (never in releases).
 
-## Release policy for Silver's voice (maintainer, 2026-12-19)
-- Silver's chosen recordings ship by default in public releases on every platform (no extra download); the
-  maintainer handles permissions and contributor correspondence.
-- Keep a per-clip origin record (pack, creator, submission link, cue, voice actor) and package each pack's clips
-  separately so one contribution can be removed on its own. Credit every creator in README Credits.
-- Removal notice added to README Credits and CONTRIBUTING.md (standing policy for all community content).
+## Release policy for Silver's voice (maintainer decision, 2026-12-19, final)
+- Silver's 26 chosen recordings ship by default in public releases on every platform (no extra download), with their
+  event assignments as chosen. Never substitute another character's voice for Silver's.
+- Packaging: `voices/Silver/` in the local release extras folder (`make_release.py --extras`); setup.ps1 (Switch SD,
+  Android phone), setup_mac.py (Mac, iOS .ipa), ios_run.py push-extras and the No-PC app's extras zip carry the whole
+  `voices/` folder. Layout: `CREDITS.txt` + `origins.json` (everything shipped) and one folder per creator
+  (`p01-mirroredgem`, `p02-catgod13`, `p05-nia-the-gormotti`), each with its clips, voice.ini, CREDITS.txt and
+  origins.json. voice_bank.c reads every subfolder's voice.ini (name order).
+- Removal request: `py -3 -I tools/make_voice_folder.py <origins.json> <bank root> <out> --exclude <pack>`, replace
+  the shipped folder, update README Credits. The other creators' clips and events are untouched; an event left
+  without clips is silent. Once a racer is an added character its own game voice lines stay muted even with no voice
+  folder (voice_bank_set_racer), so no other voice is ever heard for it.
+- Credits: README Credits (mirroredgem, Catgod13, Nia the Gormotti with submission links, source game and voice
+  actor); the removal notice opens README Credits and is in CONTRIBUTING.md and every CREDITS.txt.
 
 ### Licensing (separate from the technical work; maintainer handles all correspondence)
-- Tracked only for recordings actually used: packs 01, 02, 05. Their pages list CC BY-NC-ND 4.0; the maintainer
-  is confirming permission for the conversion / trimming done here. Packs 03, 04, 06 are unused: not tracked.
-- This does not block the character, the gear, the voice code or any other feature: the voice files are a
-  separable package (voices/Silver, per-pack blocks in voice.ini) that can be left out of a release on its own.
-  Without the package the base racer's voice lines play (the mute applies only when Silver's voice loads).
+- Tracked only for recordings actually used: packs 01, 02, 05. Their pages list CC BY-NC-ND 4.0; the maintainer is
+  confirming permission for the conversion / trimming done here. Packs 03, 04, 06 are unused: not tracked.
+- Recorded in the release checklist (release skill step 4d); it never blocks the character, the gear, the voice
+  code or any other feature, and does not change the distribution decision above.
 
 ## Native animation requests, board (2026-12-19, PC, scripted Metal City, game AI drives Sonic, SR_FLYLOG=1)
 95 requests in 12,000 frames; animation id (racer state, count): 10 (16 x3), 11 (12 x1, 8 x5, 7 x7, 9 x7),

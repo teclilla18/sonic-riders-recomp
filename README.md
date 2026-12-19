@@ -276,6 +276,8 @@ Licensed under the [Mozilla Public License 2.0](LICENSE). The translator license
 
 ## Credits
 
+> Riders Rebuilt respects community creators and original rights holders. If your work is featured in this project and you would like it removed, replaced, or its attribution corrected, please contact ridersplusgame@gmail.com. We will address your request promptly.
+
 - Sonicvoir (@edieleneal22) — [sonic adventure 2: sonic model remake (rigged)](https://sketchfab.com/3d-models/sonic-adventure-2-sonic-model-remake-rigged-3c3e74419d3e4521937aa21d7dfaa919), [Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/). Riders Rebuilt uses only the Soap Shoes and their base-color texture. The pair was converted to GLB, resized and aligned to the Riders Sonic ankles with shin blending at the cuffs. This license covers Sonicvoir’s contribution and does not extend to native game assets or motion studies.
 - Anonymaus (GameBanana): the Shadow skating animations in Shadow's Shoes.
 
@@ -300,9 +302,16 @@ Licensed under the [Mozilla Public License 2.0](LICENSE). The translator license
 - gamemasterplc's 16:9 Gecko code: the idea behind the widescreen option.
 - brianuuuSonic's "Unleashed Drift" mod: the drift animation for Sonic's Shoes.
 - Silver character select artwork: [chellchell](https://www.deviantart.com/chellchell) on DeviantArt (background removed for the select card).
+- Silver's voice (26 clips, chosen per event; each creator's clips are in their own folder under `voices/Silver/`,
+  listed with sources in `voices/Silver/CREDITS.txt` and `origins.json`):
+  - mirroredgem: [06 Silver (Pete Capella) Voice Replacement](https://gamebanana.com/sounds/82258) (GameBanana),
+    Silver voiced by Pete Capella, recordings from Sonic Racing: CrossWorlds. 16 clips.
+  - Catgod13: [06 Silver Voice](https://gamebanana.com/sounds/82328) (GameBanana), Silver voiced by Pete Capella,
+    recordings from Sonic Racing: CrossWorlds. 6 clips.
+  - Nia the Gormotti: [Hybrid Silver the Hedgehog Voicebank](https://gamebanana.com/sounds/31820) (GameBanana),
+    recordings from Super Smash Bros. for Wii U. 4 clips.
 - Game icon (`setup/icon.png`): fan-made Sonic Riders icon by [cedry2kio](https://www.deviantart.com/cedry2kio) on
   DeviantArt, used with credit. cedry2kio, if you'd like it changed or removed, open an issue and we'll do it right away.
 
-> Riders Rebuilt respects community creators and original rights holders. If your work is featured in this project and you would like it removed, replaced, or its attribution corrected, please contact ridersplusgame@gmail.com. We will address your request promptly.
 
 Sonic Riders is © SEGA. This project is not affiliated with SEGA.
