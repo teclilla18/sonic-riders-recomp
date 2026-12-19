@@ -511,7 +511,7 @@ decl void online_result_begin(unsigned racer_index);
 # A racer file named after the shoes' model number (P<letter><NN>[M]) is served from Sonic's default model.
 decl void shoes_path(Cpu* cpu);
 decl void super_shadow_path(Cpu* c);
-80012EA8 before { super_shadow_path(c); shoes_path(c); }
+80012EA8 before { super_shadow_path(c); shoes_path(c); char_slots_path(c); }
 # Use Shadow's native character and preview letter when he selects the Chaos Emerald.
 decl uint32_t super_shadow_sonic_gear(uint32_t racer, uint32_t gear);
 8193F478 after c->r[0] = super_shadow_sonic_gear(c->r[15], c->r[0]);
@@ -721,3 +721,9 @@ decl void voice_probe(Cpu* c);
 # row's last tile (RIGHT past id 16; LEFT from id 8 wraps to the last added id). Other moves: the game's own code.
 decl int char_slots_cursor(Cpu* c);
 819417DC before { if (char_slots_cursor(c)) return; }
+# Added gears (char_slots.c, gear/<Name>/gear.ini): the gear cycler wraps after the last gear id in the moved table
+# (imm.txt's 42 is the Shoes' last), and racer files named after an added gear's number read its stats_from gear's.
+decl void char_slots_path(Cpu* c);
+decl int char_slots_gear_last(void);
+819415DC after cr_set_s_m(c, 0, (int32_t)c->r[3], char_slots_gear_last(), 2);
+819415F4 after c->r[3] = (uint32_t)char_slots_gear_last();

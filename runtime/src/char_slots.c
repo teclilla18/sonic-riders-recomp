@@ -62,6 +62,25 @@ static Added g_added[MAX_ADDED];
 static int g_nadded;
 static uint8_t g_base_of[256];  /* id -> the id loads see unless they are "real" */
 
+/* ---- added Extreme Gear (gear/<Name>/gear.ini): rows appended to the moved gear table after the game's own gears and
+ * the Running Shoes (shoes_gear.c), as the Shoes add theirs. gear.ini: name, kind = board (the only kind so far),
+ * stats_from = <gear id> (its record is copied: statistics and the model it shows), riders = all (or a list of
+ * character ids), available = yes|no. Record byte +5 is both the gear's status flag (ownership, kept in memory) and
+ * the model number in racer file names (P<l><nn>): file names with an added gear's number read the stats_from gear's. */
+#define GEAR_TABLE 0x819EA240u
+#define GEAR_REC 0x1D0u
+#define GEAR_SELECTOR 0x819D55F8u   /* Player Entry gear list: (u16 flag, s16 character) */
+#define GEAR_FLAGS 0x819D38B0u      /* u8 per gear id: its flag */
+#define GEAR_STATUS 0x81AAD348u     /* u8 per flag: bit 0 owned */
+#define MAX_GEARS 16
+typedef struct {
+    char name[48], dir[512];
+    int stats_from, kind, id, flag, from_model;
+    uint32_t riders;
+} AddedGear;
+static AddedGear g_gears[MAX_GEARS];
+static int g_ngears, g_gear_last = 42;  /* the Player Entry cycler's last gear id (shoes_gear.c's imm.txt value) */
+
 static const char* const k_names[17] = {"Sonic", "Tails", "Knuckles", "Amy", "Jet", "Storm", "Wave", "Eggman", "Cream",
                                         "Rouge", "Shadow", "Super Sonic", "NiGHTS", "AiAi", "Ulala", "E-10000G",
                                         "E-10000R"};
@@ -273,6 +292,54 @@ static void make_silent_voice(Added* a, const char* cache, void (*add)(const cha
     }
 }
 
+static void scan_gears(const char* root) {
+    DIR* d = opendir(root);
+    if (!d) return;
+    struct dirent* e;
+    while ((e = readdir(d)) && g_ngears < MAX_GEARS) {
+        if (e->d_name[0] == '.') continue;
+        char path[700], line[256];
+        snprintf(path, sizeof path, "%s/%s/gear.ini", root, e->d_name);
+        FILE* f = fopen(path, "r");
+        if (!f) continue;
+        AddedGear g;
+        memset(&g, 0, sizeof g);
+        snprintf(g.name, sizeof g.name, "%s", e->d_name);
+        snprintf(g.dir, sizeof g.dir, "%s/%s", root, e->d_name);
+        g.riders = 0xFFFFFFFFu;
+        g.kind = 0;
+        int off = 0;
+        while (fgets(line, sizeof line, f)) {
+            char* c = strpbrk(line, ";#");
+            if (c) *c = 0;
+            char* eq = strchr(line, '=');
+            if (!eq) continue;
+            *eq = 0;
+            char *k = line, *v = eq + 1;
+            trim(k);
+            trim(v);
+            if (!strcasecmp(k, "name") && *v) snprintf(g.name, sizeof g.name, "%s", v);
+            else if (!strcasecmp(k, "stats_from")) g.stats_from = atoi(v);
+            else if (!strcasecmp(k, "kind")) g.kind = !strcasecmp(v, "board") ? 0 : -1;
+            else if (!strcasecmp(k, "available")) off = !strcasecmp(v, "no") || !strcmp(v, "0");
+            else if (!strcasecmp(k, "riders") && strcasecmp(v, "all")) {
+                g.riders = 0;
+                for (char* t = strtok(v, ", "); t; t = strtok(NULL, ", ")) {
+                    int id = base_id(t);
+                    if (id >= 0) g.riders |= 1u << id;
+                }
+            }
+        }
+        fclose(f);
+        int dup = 0;
+        for (int i = 0; i < g_ngears; i++) dup |= !strcasecmp(g_gears[i].name, g.name);
+        if (off || dup) continue;
+        if (g.kind < 0) { rt_log("[gears] %s: only kind = board is supported so far", g.name); continue; }
+        g_gears[g_ngears++] = g;
+    }
+    closedir(d);
+}
+
 /* mods.c, while the virtual disc is built: find the added characters and make their files */
 void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t size)) {
     int mods_count(void);
@@ -286,6 +353,14 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
     for (int i = mods_count(); i-- > 0;)
         if (mods_enabled(i)) { snprintf(root, sizeof root, "%s/%s/characters", mods_base_dir(), mods_folder(i)); scan_root(root); }
     scan_root("characters");
+    if (test) { snprintf(root, sizeof root, "%s/gear", test); scan_gears(root); }
+    for (int i = mods_count(); i-- > 0;)
+        if (mods_enabled(i)) { snprintf(root, sizeof root, "%s/%s/gear", mods_base_dir(), mods_folder(i)); scan_gears(root); }
+    scan_gears("gear");
+    for (int i = 1; i < g_ngears; i++)  /* stable order: by name */
+        for (int j = i; j > 0 && strcasecmp(g_gears[j - 1].name, g_gears[j].name) > 0; j--) {
+            AddedGear t = g_gears[j]; g_gears[j] = g_gears[j - 1]; g_gears[j - 1] = t;
+        }
     if (!g_nadded) return;
     /* ids in a stable order: by name (the same on every machine with the same characters installed) */
     for (int i = 1; i < g_nadded; i++)
@@ -375,7 +450,96 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
 }
 
 /* loader.c, after _Main.rel is linked: grown tables get the added characters' rows */
+static const RecompMove* moved(uint32_t from) {
+    for (unsigned i = 0; i < g_data_move_count; i++)
+        if (g_data_moves[i].from == from) return &g_data_moves[i];
+    return NULL;
+}
+
+static void gears_linked(void) {
+    if (!g_ngears) return;
+    const RecompMove *t = moved(GEAR_TABLE), *sel = moved(GEAR_SELECTOR), *fl = moved(GEAR_FLAGS);
+    if (!t || !sel || !fl) { rt_log("[gears] gear tables not moved: added gears left out"); return; }
+    /* rows in use (the game's and the Running Shoes'), the highest flag, the selector's end */
+    uint32_t used = 0, top = 0;
+    for (uint32_t r = 0; r * GEAR_REC < t->cap; r++) {
+        uint32_t rec = t->to + r * GEAR_REC;
+        int any = 0;
+        for (uint32_t i = 0; i < GEAR_REC && !any; i += 4) any = ld32(rec + i) != 0;
+        if (!any) break;
+        used = r + 1;
+        if (ld8(rec + 5) > top) top = ld8(rec + 5);
+    }
+    uint32_t sel_end = sel->size;
+    while (sel_end + 4 <= sel->cap && ld32(sel->to + sel_end)) sel_end += 4;
+    for (int k = 0; k < g_ngears; k++) {
+        AddedGear* g = &g_gears[k];
+        uint32_t id = used + (uint32_t)k, flag = top + 1 + (uint32_t)k;
+        if ((id + 1) * GEAR_REC > t->cap || id + 1 > fl->cap || sel_end + 4 > sel->cap || flag >= 88 ||
+            g->stats_from < 0 || (uint32_t)g->stats_from >= used) {
+            rt_log("[gears] %s: no room (gear %u, flag %u) or stats_from %d not a gear: left out", g->name, id, flag,
+                   g->stats_from);
+            continue;
+        }
+        uint32_t dst = t->to + id * GEAR_REC, src = t->to + (uint32_t)g->stats_from * GEAR_REC;
+        memcpy(mem_phys(dst), mem_phys(src), GEAR_REC);
+        g->from_model = (int)ld8(src + 5);
+        st32(dst, g->riders == 0xFFFFFFFFu ? 0xFFFFFFFFu : g->riders);
+        st8(dst + 5, (uint8_t)flag);
+        st8(fl->to + id, (uint8_t)flag);
+        st16(sel->to + sel_end, (uint16_t)flag);
+        st16(sel->to + sel_end + 2, 0xFFFFu);
+        sel_end += 4;
+        g->id = (int)id;
+        g->flag = (int)flag;
+        if ((int)id > g_gear_last) g_gear_last = (int)id;
+        rt_log("[gears] %s: gear %u (a copy of gear %d), flag %u, riders %08X", g->name, id, g->stats_from, flag, g->riders);
+    }
+}
+
+/* patches.txt: the Player Entry gear cycler (f_81941560) wraps after the last gear id, added gears included */
+int char_slots_gear_last(void) { return g_gear_last; }
+/* the added gear of a gear id (racer +0xBB), -1 = none; its name (folder gear/<Name>/ for the renderer) */
+int registry_gear_index(int gear) {
+    for (int k = 0; k < g_ngears; k++)
+        if (g_gears[k].id == gear && g_gears[k].flag) return k;
+    return -1;
+}
+const char* registry_gear_name(int gear) { int k = registry_gear_index(gear); return k >= 0 ? g_gears[k].name : NULL; }
+
+/* once a frame after linking (game_mods.c frame order): added gears are owned from the start (in memory) */
+void char_slots_gears_frame(void) {
+    for (int k = 0; k < g_ngears; k++) {
+        if (!g_gears[k].flag) continue;
+        uint32_t status = GEAR_STATUS + (uint32_t)g_gears[k].flag;
+        if (!(ld8(status) & 1)) st8(status, (uint8_t)(ld8(status) | 1));
+    }
+}
+
+/* patches.txt, the SDK's path lookup: a racer file named with an added gear's model number reads its stats_from gear's */
+void char_slots_path(Cpu* cpu) {
+    uint32_t name = cpu->r[3];
+    if (!g_ngears || (name & 0xC0000000u) != 0x80000000u) return;
+    char s[32];
+    int n = 0;
+    while (n < 31 && (s[n] = (char)ld8(name + (uint32_t)n)) != 0) n++;
+    s[n] = 0;
+    const char* slash = strrchr(s, '/');
+    int b = slash ? (int)(slash - s) + 1 : 0, len = n - b;
+    if ((len != 4 && !(len == 5 && (s[b + 4] == 'M' || s[b + 4] == 'm'))) || (s[b] != 'P' && s[b] != 'p')) return;
+    if (s[b + 2] < '0' || s[b + 2] > '9' || s[b + 3] < '0' || s[b + 3] > '9') return;
+    int model = (s[b + 2] - '0') * 10 + (s[b + 3] - '0');
+    for (int k = 0; k < g_ngears; k++)
+        if (g_gears[k].flag && g_gears[k].flag == model) {
+            st8(name + (uint32_t)b + 2, (uint8_t)('0' + g_gears[k].from_model / 10));
+            st8(name + (uint32_t)b + 3, (uint8_t)('0' + g_gears[k].from_model % 10));
+            rt_log("[gears] %s: %s reads gear %d's model", g_gears[k].name, s + b, g_gears[k].stats_from);
+            return;
+        }
+}
+
 void char_slots_linked(void) {
+    gears_linked();
     if (!g_nadded) return;
     const RecompMove* info = NULL;
     for (unsigned i = 0; i < g_data_move_count; i++)
@@ -437,6 +601,7 @@ int char_slots_cursor(Cpu* c) {
 /* test switch (frame end): SR_CHARSLOT=<racer>:<Name>[@frame] sets the racer's character id, at that game frame
  * (default: whenever it differs, from frame 1) */
 void char_slots_frame(void) {
+    char_slots_gears_frame();
     static int racer = -2, id = -1;  /* racer -1: no SR_CHARSLOT */
     static unsigned at, frame;
     if (racer == -2) {

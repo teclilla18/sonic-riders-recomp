@@ -356,7 +356,14 @@ replace Amy's default-gear pack. Kept outside git (`characters/Blaze/` in the te
 - **render = gltf:** no pack needed; the racer loads its base's files (letter = base's) and `custom_racer.c` draws it.
   Calls (char_slots.c): `int registry_render_gltf(int racer)`, `const char* registry_racer_name(int racer)`,
   `registry_racer_dir(racer)`, `registry_default_gear(racer)`, `char_slots_name(id)`, `char_slots_base(id)`.
-- **Gears:** not in the registry yet (next: `gear.ini` rows appended to the moved gear table as shoes_gear.c does).
+- **Gears:** `gear/<Name>/gear.ini` (same roots): `name`, `kind = board`, `stats_from = <gear id>` (record copied),
+  `riders = all` (or a list of characters), `available`. Appended after the game's gears and the Running Shoes (Psychic
+  Wave test: gear 43, flag 78), in name order; owned from the start in memory (status byte = flag, as the Shoes);
+  selector entry added; the Player Entry cycler wraps at the real last id (patches 819415DC / 819415F4); the 13 gear
+  lookup loops search all 64 rows (imm.txt 29 -> 40). Racer files named with the gear's number (P<l>78) read the
+  stats_from gear's model (char_slots_path, logged). Calls: `registry_gear_index(gear)`, `registry_gear_name(gear)`.
+  PC tested: Blaze on gear 43 races (PX78 -> PX00). Not done: the gear card's name and picture (blank art), CPU picks,
+  default_gear on character select.
 - **Online (not done):** the id byte in the racer is game state, so every machine needs the same characters installed
   (same names -> same ids) and the same composed files (made from the same disc + pack). The roster (names + pack hashes)
   must go into the session handshake before added characters are allowed online.
