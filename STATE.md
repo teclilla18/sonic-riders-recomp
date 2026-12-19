@@ -40,6 +40,11 @@ from branch `claude/release-8p` (one release branch: 8P online, PC picture overh
 
 ## Next tests and open work
 
+- Added characters (branch `claude/blaze-character`, not released): character slots with real ids 17+ are
+  implemented and PC tested (Blaze, a community mod, races in id 17 on Amy's animations and board, silent, reachable
+  with the Player Entry cursor past E-10000R). Open: card art (missing from the mod), her stats, online, attack-motion
+  check of the head fix, Silver on slots. docs/notes/custom-characters.md "Character slots" / "Blaze".
+
 - No-PC Android apps for v0.15.0: merge `claude/release-8p` into the No-PC line (`claude/nopc-thor-drift`, clean
   merge), version code 34+, release signing needs the user's OK, then an S23 run.
 - Eight players: more live rounds with real players on separate networks; results artwork and pacing with 8

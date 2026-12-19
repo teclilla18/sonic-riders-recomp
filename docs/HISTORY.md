@@ -3851,3 +3851,16 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   the Mac (`~/sr-rel` at ee3513a5, make_release --flavor mac/ios; the iOS flavor needs Xcode). No-PC apps not rebuilt.
   Also: v0.15.0 notes no longer mention a hold-A slide (never worked) and say a failed start charge gives an electric
   shock, not a fall.
+
+## 2026-12-19 — Character slots and Blaze (Claude, branch claude/blaze-character)
+- Task: add Blaze from a community mod (one `PA00`, made to replace Amy) as her own character, reusing Silver's work.
+- Found [confirmed]: the pack keeps Amy's 71-node skeleton (same links and bone offsets), so Amy's animations drive it
+  unchanged; it has no board (made for builds with separate gear files); its head meshes sit on node 28, which Amy's
+  attack motions use for the hammer (the mod's known head/hammer issue). An added letter's race load waits forever
+  without `P<l>O`-style animation sets on the disc.
+- Built: character slots (ids 17+, every racer-id byte load routed through char_id_seen, real loads per grown table),
+  the per-gear pack composer run at start-up from the player's own disc (board graft, mesh rebind), disc aliases,
+  silent voice banks, Player Entry cursor extension, tools (char_table_scan, racer_pack_audit/compose, SR_UNPACK).
+- Tested on PC by scripted Metal City races [confirmed]: Blaze (id 17) chosen through the cursor races on Amy's board with
+  her own model, Amy's animations and a silent bank; native races unchanged. Not tested: the head during an attack
+  animation, online, Switch/Android, 2P split screen. The Player Entry card still shows Amy's art (no art in the mod).

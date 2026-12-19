@@ -294,6 +294,53 @@ Silver's bit too). Nothing invented: every number is an existing character's or 
   animate, riding id 2 on Sonic next to BD 00 - Silver on Psychic Wave.
 
 ## Status
-- [done] audit, validator tool, offline converter (Checkpoint 1 offline part). [not started] runtime draw, ids / tables, select screen, gear, rendering, online.
+- [done] audit, validator tool, offline converter, in-race draw (Silver). [started] ids / tables: see "Character slots" (Blaze races in her own id 17). [not started] select-screen art, online.
 - Next: maintainer's answers (STATE / handoff "Open work"), then Checkpoint 1 (model + textures drawn in a PC
   preview, compared against the blend).
+
+## Character slots: added characters with their own ids (2026-12-19, branch claude/blaze-character)
+Shared by every added character (Blaze first; Silver can use it with `base = Shadow` and the renderer path above).
+- **Ids:** each `characters/<Name>/character.ini` (enabled mods first, then beside the game; tests: SR_CUSTOM_ROOT) gets
+  id 17, 18, ... (room for 32 ids). The racer holds the real id at +0xBA like a native one.
+- **One rule for every id read:** the recompiler routes every byte load at +0xBA / +0xBF through `char_id_seen()`
+  (config `char_slots.txt`; 366 loads). Only loads listed `real` see the added id; all others see the base's id (the
+  hook checks the address is in the racer array). So un-grown tables, animation slots and character special cases act
+  exactly as for the base, and no read goes past a 17-row table. Growing a table = move it (moves.txt), fill the rows in
+  `char_slots_linked()`, list its readers as `real`.
+- **Grown so far:** character info table (letter; type/stats still the base's), both voice file tables. Real loads:
+  race model letter 8183E4FC, race voice loader 818B8368 (bound 17 -> 32 in imm.txt), Player Entry card model 8193F918.
+- **Files:** a free letter (X first) per character; at start-up the runtime unpacks the base's packs from the player's
+  disc with the game's decompressor and writes `P<l><gear>[M]` = the character's pack + the base's gear-node meshes
+  (racer_pack.c) into `cache/characters/<Name>/`, served on the virtual disc (mods.c). Animation sets `P<l>O/B/P/S` are
+  disc aliases of the base's (without them the race load waits forever). The game reads unpacked packs as they are.
+- **Voice = none:** a copy of the base's bank (gcax DTPK) with the `gcaxPCMD` samples zeroed, named `1Z<bank>`; same
+  sizes, so every racer keeps its own bank slot. Tested: Blaze loads 1ZAMY.DAT, the others their own banks.
+- **Player Entry:** the cursor continues past the second row's last tile (id 16) to the added ids (patches.txt,
+  `char_slots_cursor`). The card still shows the base's portrait, name plate and stats (menu textures picked by id).
+- Tools: `tools/char_table_scan.py` (per-character tables from build/gen: 12 tables of exactly 17 rows + larger ones
+  indexed as offset + id), SR_UNPACK (developer unpack), `tools/racer_pack_audit.py`, `tools/racer_pack_compose.py`
+  (Python prototype of the composer). Test switches: SR_CHARSLOT=<racer>:<Name>[@frame], SR_CHARCURSOR=<frame>:<dir>.
+
+## Blaze (community mod, 2026-12-19): audit and integration
+Source: "Blaze in Sonic Riders" by TDRR, model extraction JT_0907, https://gamebanana.com/mods/526765 (creator's terms:
+"Feel free to use and redistribute with credit"). One file, `PA00` (packed, 107,415 bytes; 129,664 unpacked), made to
+replace Amy's default-gear pack. Kept outside git (`characters/Blaze/` in the test content, not tracked).
+- **Rig [confirmed]:** 71 nodes, the same parent/child/sibling links and rest offsets as Amy's PA00 (USA disc); 35 nodes
+  differ only in rest rotation, node flags differ (exporter). So Amy's own animations drive it as they are: no
+  retargeting, no motion tables. 27 skin matrices (Amy 33). 2 textures (bla, bd_15; bd_15 unused by any material).
+- **Board missing [confirmed]:** no mesh on the gear node (2): packs made for builds that keep gear models in separate
+  files. Fixed by the composer: the base's own board per gear (62 of 68 packs; the 6 others carry no gear-node meshes, so
+  those gears show no gear yet).
+- **Amy head / hammer issue [likely fixed]:** Amy's hammer hangs on node 28 (a head child; hidden, shown and moved by her
+  attack motions). The mod put head meshes on node 28, so Amy's motions moved them. `rebind = 28:9` moves them to the
+  head (node 9, taking node 28's matrix slot). Head correct while racing [confirmed, pictures]; not yet seen during an
+  attack animation. Blaze has no hammer: Amy's attack shows no weapon.
+- **PC tested (scripted Metal City, AI drives player 1):** id 17 selected through the cursor, her composed model and board
+  load, she animates, tricks and finishes laps; silent bank loaded; native races unchanged (Jet, Amy).
+- **Missing from the mod (needed for a finished entry):** Player Entry tile icon, character card portrait and name plate
+  (the card shows Amy's now), results / HUD icon art; her own statistics and type (Amy's now: user's call); voice
+  recordings (silent now, user will supply); gear-specific packs for skates / bike gears.
+- **Third-party considerations (documented separately from DX):** the mod is an independent GameBanana submission under
+  the creator's own terms (user's statement, 2026-12-19); it does not need Sonic Riders DX installed and nothing from DX is
+  used. The model is an extraction (JT_0907) of a character whose underlying rights belong to SEGA; whether it may ship in
+  release zips is the maintainer's decision. Removal requests: README Credits notice.
