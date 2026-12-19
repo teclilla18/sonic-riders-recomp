@@ -140,8 +140,15 @@ candidate Silver clips by pose, for the maintainer to confirm.
   fail_wall / fail_spin; start dash -> startboost_*; 1st place -> goal_top; other places -> goal_high / middle /
   low; results win / lose -> result_movie_*. Each row needs the native event confirmed (voice request log during a
   scripted race, f_8188BE1C picks the voice).
-- Decoding the AWB (HCA streams) needs vgmstream r2168 (official release, SHA-256 692d4507..., in the root
-  build/ext); running it was refused by the agent's safety check, waiting for the maintainer's OK.
+- Decoded 2026-12-19 (maintainer's OK) with vgmstream r2168 (official release, SHA-256 692d4507..., root
+  build/ext): 230 HCA clips -> WAV named by cue, local only (`.local/zg-silver/voice-src/x01/wav/`, report
+  `clip-report.tsv`). Mixed sample rates inside the one pack: 48 kHz 148, 16 kHz 56, 32 kHz 14, 44.1 kHz 5,
+  22.05 kHz 4, 24 kHz 3 (4 stereo). Several mapped lines are 16 kHz (boost_low / mid, damage, spin, push_1). Peaks
+  -0.9 to 0 dBFS; a few samples clip in 10 damage / hit / push clips (in the source). 21 groups of identical clips.
+- **Tricks have no distinct line:** stunt_first, stunt_second, stunt_third_1, stunt_third_2, startboost_2 and
+  stamp_3 are one identical 0.32 s clip. Trick voices need the maintainer's choice (use it for every trick, leave
+  tricks silent, or another line). Mixed rates suggest more than one source recording inside pack 01; whether it is
+  one actor throughout is not provable from the data: the maintainer's ear decides.
 - In-game test needs Silver's character entry (not built yet); until then a test-only switch can route one
   existing racer's voice events to the pack (never in releases).
 
