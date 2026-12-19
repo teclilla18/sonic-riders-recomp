@@ -1968,69 +1968,6 @@ void tab_report() {
 enum { WRAP_NONE, WRAP_BOTTOM, WRAP_TOP };
 static int g_wrap;
 
-static void online_connection_option() {
-    heading("Connection indicator");
-    {
-        int shown = !g_settings.hide_connection;
-        if (check("Show the connection in online races", &shown,
-                  "Signal bars, ping and input delay, top left. Green: smooth. Yellow: the race may slow a little. "
-                  "Red: inputs arrive late and the race slows down.")) {
-            g_settings.hide_connection = !shown;
-            settings_apply();
-        }
-    }
-}
-
-void tab_online() {
-    heading("Online");
-    ImGui::TextWrapped("Race with 2 to 8 players, at home or over the internet. Each device needs its own copy of the game.");
-    ImGui::Spacing();
-    if (g_chat_room.load() && ImGui::Button("Room chat")) overlay_chat_open();
-    if (getenv("SR_NET")) {
-        if (netplay_in_session() && relay_can_return_party()) {
-            if (ImGui::Button("Return to lobby together")) ImGui::OpenPopup("Return the party?");
-            if (ImGui::BeginPopupModal("Return the party?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-                ImGui::TextWrapped("End this race and reopen the same room. The relay holds everyone's seat while they return.");
-                if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
-                ImGui::SetItemDefaultFocus();
-                ImGui::SameLine();
-                if (ImGui::Button("Return together")) {
-                    relay_request_party_return();
-                    ImGui::CloseCurrentPopup();
-                    close_menu();
-                }
-                ImGui::EndPopup();
-            }
-        }
-#if defined(__SWITCH__) || defined(__SWITCH2__)
-        ImGui::TextWrapped("You are in an online race. To leave, close the app; the others keep racing when "
-                           "at least two are left.");
-#else
-        ImGui::TextWrapped("You are in an online race. Leaving takes you back to the lobby; the others keep "
-                           "racing when at least two are left.");
-        if (ImGui::Button("Leave and go back to the lobby")) {
-            netplay_leave();
-            if (!platform_restart_online()) overlay_set_banner("Could not reopen Online. Close the game and use its Online launch mode.");
-        }
-#endif
-    } else {
-#ifdef __SWITCH2__
-        ImGui::TextWrapped("Close the game and open the Online application to start a lobby.");
-#elif defined(__SWITCH__)
-        /* no restart from inside the game on Switch: see platform_restart_online */
-        ImGui::TextWrapped("To play online: close the game (HOME, then X), then start \"Sonic Riders Online\" "
-                           "from the Homebrew Menu. Your offline save is kept.");
-#else
-        ImGui::TextWrapped("Opening Online restarts the game. Your offline save is kept.");
-        if (ImGui::Button("Open Online")) {
-            if (!platform_restart_online()) overlay_set_banner("Could not reopen Online. Close the game and use its Online launch mode.");
-        }
-#endif
-    }
-    ImGui::TextWrapped("The host chooses the menus; everyone votes for the track and chooses their character. Music packs are off online.");
-    online_connection_option();
-}
-
 /* Time Attack leaderboards (time_trial.c, run_upload.c, docs/notes/leaderboards.md). */
 extern "C" {
 int run_upload_supported(void);

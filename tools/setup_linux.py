@@ -403,18 +403,6 @@ def write_launcher(exe):
     return path
 
 
-def write_online_launcher():
-    """'Sonic Riders Online.sh': the same game, straight into the online lobby (like the Online app on PC/Switch/Android)."""
-    path = os.path.join(ROOT, "Sonic Riders Online.sh")
-    with open(path, "w", newline="\n") as f:
-        f.write('#!/bin/sh\n'
-                '# Sonic Riders Online: the same game and saves, opening the online lobby first.\n'
-                'cd "$(dirname "$0")" || exit 1\n'
-                'exec "./Sonic Riders.sh" --online "$@"\n')
-    os.chmod(path, 0o755)
-    return path
-
-
 def desktop_entry(launcher, icon, name="Sonic Riders", comment="Sonic Riders (native PC port; your own disc image)"):
     def q(p):  # the Exec key quotes arguments with spaces (Desktop Entry spec)
         return '"%s"' % p.replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$").replace("`", "\\`")
@@ -570,10 +558,10 @@ def main():
         with open(os.path.join(apps, "sonicriders.desktop"), "w") as f:
             f.write(entry)
         log("Added 'Sonic Riders' to the application menu (Games).")
-        online = write_online_launcher()
-        with open(os.path.join(apps, "sonicriders-online.desktop"), "w") as f:
-            f.write(desktop_entry(online, icon, "Sonic Riders Online", "Sonic Riders online races (LAN and invite codes)"))
-        log("Added 'Sonic Riders Online' to the application menu too.")
+        # online play is in the game (Mode Select > Online): the old separate "Sonic Riders Online" entry goes
+        for old in (os.path.join(apps, "sonicriders-online.desktop"), os.path.join(ROOT, "Sonic Riders Online.sh")):
+            if os.path.isfile(old):
+                os.remove(old)
     except OSError as e:
         log("Could not add the menu entry (%s)." % e, "yellow")
     ds = a.desktop_shortcut or ("yes" if ask("Put a 'Sonic Riders' shortcut on your desktop? (y/n)", "y", a.yes).lower().startswith("y") else "no")
@@ -596,7 +584,6 @@ def main():
     log("Steam Deck / Steam (Game Mode, controller):")
     log("  1. In Desktop Mode open Steam > Games > Add a Non-Steam Game to My Library.")
     log("  2. Tick 'Sonic Riders' in the list (or Browse to 'Sonic Riders.sh' in this folder) and click Add.")
-    log("     Do the same for 'Sonic Riders Online' to start straight in the online lobby.")
     log("  3. Back in Game Mode it is in your library under Non-Steam. The Deck's controls work as a game")
     log("     controller (Steam Input); hold the View button (or F1) for the settings menu.")
     log("Keyboard: WASD = move, J = A, K = B, L = X, I = Y, Enter = START, U/O = L/R, P = Z; F11 = fullscreen.")
