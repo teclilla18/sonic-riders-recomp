@@ -3851,3 +3851,16 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   the Mac (`~/sr-rel` at ee3513a5, make_release --flavor mac/ios; the iOS flavor needs Xcode). No-PC apps not rebuilt.
   Also: v0.15.0 notes no longer mention a hold-A slide (never worked) and say a failed start charge gives an electric
   shock, not a fall.
+
+## 2026-12-19 v0.15.2 · Picture fix (Android / iOS hotfix)
+
+- Discord reports after v0.15.0 (Ayn Odin 2 and Poco X6 Pro, No-PC app): the right half of the screen kept the start-up
+  "Tip" picture when the F1 menu or the Online rows opened [confirmed: player screenshots].
+- Cause: render_vk.c uploads only the changed area of the overlay texture; the old area (`g_ov_box`) was cleared
+  whenever nothing showed, so after the tip the next small picture uploaded only its own box and the texture kept the
+  tip elsewhere. A second box (`g_ov_tex_box`) now tracks what the texture holds [confirmed: reproduced on the S23
+  PC-assisted app with the FPS counter off (the counter keeps the overlay busy and hides it); fixed build shows the
+  game; No-PC 64-bit app the same].
+- Released as v0.15.2 (tag 3b1d5561): setup zips from the PC (extras = the 14 v0.15.1 files; `.local/release-extras`
+  now also holds unreleased characters), iOS zip on the Mac, No-PC code 35. Compiled PC, Switch, Switch 2, Android,
+  iOS and Mac [confirmed]; 32-bit No-PC, iOS device and the Online rows path not run [uncertain].

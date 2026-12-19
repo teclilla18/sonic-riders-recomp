@@ -1,9 +1,13 @@
-# State (2026-12-19, v0.15.1 · Extra details released)
+# State (2026-12-19, v0.15.2 · Picture fix released)
 
-Latest public release: **v0.15.1 · Extra details** (2026-12-19, tag on ee3513a5, 7 setup zips; No-PC apps stay
-v0.15.0): a PC-only hotfix that puts the hidden "Night effects on every track" switch back as F1 > Picture > Extras >
-"Extra details everywhere" (reflective wet floors + neon on every track). Tested: PC build, menu capture; zips
-checked; no Sandbox run, no device run. Its notes point to v0.15.0 for everything else.
+Latest public release: **v0.15.2 · Picture fix** (2026-12-19, tag on 3b1d5561, 7 setup zips + No-PC 64/32-bit
+code 35 from `claude/nopc-release-0152` 97ac92f5): Android / iOS overlay no longer leaves the start-up Tip on half
+the screen (render_vk.c, two Discord player reports). Tested: S23 PC-assisted + No-PC 64-bit (tip gone, start-up
+tip still shows); PC, Switch, Switch 2, iOS, Mac compiled. Not run: 32-bit No-PC, iOS device, Sandbox. Online
+version unchanged (49): v0.15.0-v0.15.2 race together. Player report sweep: `.local/plans/2026-12-19-online-emergency-issues.md` (local).
+
+Before it: **v0.15.1 · Extra details** (PC-only hotfix, tag ee3513a5): F1 > Picture > Extras > "Extra details
+everywhere" (reflective wet floors + neon on every track).
 
 Before it: **v0.15.0 · Eight Players (Beta)** (2026-12-18, tag on 26bf9f88, 7 zips incl. Mac and iOS),
 from branch `claude/release-8p` (one release branch: 8P online, PC picture overhaul, Mac/iOS). Online version 49.

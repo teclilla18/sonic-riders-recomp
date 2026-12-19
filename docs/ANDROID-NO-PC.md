@@ -13,8 +13,8 @@ own disc image. This is a beta: it has been tested on a Galaxy S23 Ultra so far.
 
 ## Install
 
-1. Download [`RidersRebuilt-Android-NoPC-64bit-v0.15.0.zip`](https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.15.0/RidersRebuilt-Android-NoPC-64bit-v0.15.0.zip)
-   (older 32-bit phones: [`RidersRebuilt-Android-NoPC-32bit-v0.15.0.zip`](https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.15.0/RidersRebuilt-Android-NoPC-32bit-v0.15.0.zip))
+1. Download [`RidersRebuilt-Android-NoPC-64bit-v0.15.2.zip`](https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.15.2/RidersRebuilt-Android-NoPC-64bit-v0.15.2.zip)
+   (older 32-bit phones: [`RidersRebuilt-Android-NoPC-32bit-v0.15.2.zip`](https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.15.2/RidersRebuilt-Android-NoPC-32bit-v0.15.2.zip))
    and open it. Inside is the app (`.apk`) and its source code (`-source.zip`, you don't need it to play).
 2. Tap the `.apk` and allow the install (Android asks once to allow installs from your browser or file app).
 3. Open **Riders Rebuilt**, tap **Choose an ISO** and pick your disc image. The app checks that it is the right game.
@@ -38,6 +38,6 @@ changes the game, the app shows **Prepare this version**: tap **Build update** (
 ## Playing online
 
 In the game, choose **Mode Select → Online**. Up to eight players can race in one room. Online is a **beta**: bugs
-still exist. Everyone in the room needs v0.15.0 or v0.15.1; the No-PC app, the PC-built Android app, PC, Linux / Steam Deck and
+still exist. Everyone in the room needs v0.15.0, v0.15.1 or v0.15.2; the No-PC app, the PC-built Android app, PC, Linux / Steam Deck and
 Mac can all join the same rooms. Switch, Switch 2, iPhone and iPad cannot play online in this version.
 See the [online play guide](MULTIPLAYER.md) for room codes, open rooms, and crossplay.
