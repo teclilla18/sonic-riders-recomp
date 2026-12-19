@@ -430,6 +430,11 @@ static void auto_online_tick(void) {  /* once a frame, with live_poll */
         {   /* SR_AUTO_LEAVE=<session frame>: this player leaves there, as the F1 menu's Return to Main Menu does */
             static int leave = -1;
             if (leave < 0) { const char* e = getenv("SR_AUTO_LEAVE"); leave = e ? atoi(e) : 0; }
+            {   /* SR_AUTO_SLOW=<ms>: this game loses that much time every frame of a race (a device below 60 fps) */
+                static int slow = -1;
+                if (slow < 0) { const char* e = getenv("SR_AUTO_SLOW"); slow = e ? atoi(e) : 0; }
+                if (slow && menu_screen(NULL) < 0) { uint64_t t0 = platform_now_ns(); while (platform_now_ns() - t0 < (uint64_t)slow * 1000000ull) {} }
+            }
             {   /* SR_AUTO_STALL=<session frame>: this game stops for 9 s there (a phone that falls behind) */
                 static int stall = -1;
                 if (stall < 0) { const char* e = getenv("SR_AUTO_STALL"); stall = e ? atoi(e) : 0; }

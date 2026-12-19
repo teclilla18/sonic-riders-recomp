@@ -209,7 +209,7 @@ enum {
     CHARGE_SHOW = 2000,        /* the ball shows from 3 % */
     CHARGE_PAD_B = 0x0002,     /* the game's held bits (A 0x0001, B 0x0002, X 0x0004) */
     CHARGE_LAUNCH_STEPS = 120, /* the spin dash is a real boost of the game's own length (its timer starts at 120) */
-    CHARGE_LOCK_STEPS = 90,    /* B does nothing for 1.5 s after GO (it was being mashed a moment ago) */
+    CHARGE_LOCK_STEPS = 120,   /* B does nothing for 2 s after GO (user, 2026-12-18: nobody skips the charge and boosts at once instead) */
     CHARGE_PENALTY_STEPS = 140,/* no input and no speed for 2.3 s after an overcharge (state 28 lasts about that) */
 };
 static const float CHARGE_LAUNCH_SPEED = 250.0f / 216.0f;
@@ -221,12 +221,18 @@ static uint8_t charge_a[8];  /* the ball is up (the needle is off the floor) */
 static uint8_t aura_phase[8], aura_age[8], aura_level[8], aura_zone[8];
 static uint32_t charge_air[8];  /* the air at GO, given back after the dash's boost has charged for itself */
 
+/* netplay.c, when a session starts: every machine begins from the same charge state */
+void shoes_charge_reset(void) {
+    memset(charge_needle, 0, sizeof charge_needle); memset(charge_vel, 0, sizeof charge_vel);
+    memset(charge_launch, 0, sizeof charge_launch); memset(charge_sound, 0, sizeof charge_sound);
+    memset(charge_lock, 0, sizeof charge_lock); memset(charge_penalty, 0, sizeof charge_penalty);
+    memset(charge_a, 0, sizeof charge_a); memset(charge_air, 0, sizeof charge_air);
+}
 static int charge_on(void) {
     static int off = -1;
     if (off < 0) off = getenv("SR_NOSTARTCHARGE") != NULL;
-    /* Offline only for now: the consoles and phones on test builds do not have it yet, and a charge on one machine
-     * alone would desync the race. To turn it on online: drop this line and raise NET_COMPAT. */
-    if (netplay_in_session()) return 0;
+    /* Online too since NET_COMPAT 47 (user, 2026-12-18): it reads each racer's own controller struct and keeps its
+     * state per racer, so every machine computes the same thing; shoes_charge_reset clears it when a session starts. */
     return !off;
 }
 
@@ -370,7 +376,7 @@ int shoes_start_step(uint32_t racer) {
     if (!shoes_local_racer(racer)) return 0;
     uint32_t pad = ld32(racer);
     unsigned seat = (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE;
-    if (pad >= GAME_PAD_BASE && pad < GAME_PAD_BASE + 4 * GAME_PAD_SIZE) {
+    if (pad >= GAME_PAD_BASE && pad < GAME_PAD_BASE + 8 * GAME_PAD_SIZE) {  /* 8 controller structs: seats 5-8 online */
         /* the game's own "pressed" bits are not reliable here (a scripted tap was never seen): use the edge */
         uint32_t held = ld32(pad + 8) & BOOST_BUTTONS;
         if (held & ~boost_held[seat]) { boost_pressed[seat] = ld32(SCENE_STEP) + 1; }
@@ -448,7 +454,7 @@ void shoes_penalty_step(Cpu* c, uint32_t racer) {
 /* si.c / netplay.c (through auto_spin_pad): B is taken out of a Running character's controller input for 1.5 s
  * after GO, and for the length of the overcharge penalty every button and the stick are. Input only. */
 void shoes_lock_pad(int port, GcPad* p) {
-    if (!p || port < 0 || port >= 4) return;
+    if (!p || port < 0 || port >= 8) return;
     for (unsigned seat = 0; seat < 8; seat++) {
         if (charge_lock[seat] <= 0 && charge_penalty[seat] <= 0) continue;
         uint32_t racer = GAME_PLAYERS + seat * GAME_PLAYER_SIZE;
@@ -515,7 +521,7 @@ int shoes_finish_start(Cpu* c, uint32_t racer) {
         }
     }
     if (charge_on()) return 1;  /* B is the charge button now: no boost bought at GO, and B rests for 1.5 s */
-    if (pad >= GAME_PAD_BASE && pad < GAME_PAD_BASE + 4 * GAME_PAD_SIZE) {
+    if (pad >= GAME_PAD_BASE && pad < GAME_PAD_BASE + 8 * GAME_PAD_SIZE) {  /* 8 controller structs: seats 5-8 online */
         int held = (ld32(pad + 8) & BOOST_BUTTONS) != 0;
         int buffered = pressed && ld32(SCENE_STEP) + 1 - pressed <= BOOST_BUFFER_STEPS;
         uint32_t cost = ld32(racer + R_BOOST_COST + 0x38u * ld8(racer + R_LEVEL));

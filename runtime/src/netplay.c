@@ -1395,7 +1395,33 @@ static void net_poll(int ms) {
 /* The host commits one shared sample per seat even during loading and menus.
  * A missing racer can coast on the previous input briefly. Never carry a
  * stale menu press forward when its release might have been lost. */
+/* The host runs no faster than its slowest player. Each player reports how many of the host's frames it holds; a
+ * device that draws fewer than 60 pictures a second in a full race (an OLED Switch with eight racers) slips a few
+ * frames further behind every second, its inputs arrive too late to be used, and after 8 s it was dropped for
+ * "falling behind" (live test 2026-12-18, the OLED 100 s into the race). So when a player is further behind than
+ * its own usual distance (network delay), the host sleeps a little each frame, up to 6 ms (about 44 frames a
+ * second): the room slows to that device, as lockstep did before, and only a device that cannot hold even that is
+ * dropped. The sleep is host time only; nothing in the game depends on it. */
+static void pace_to_slowest(uint32_t f, int racing) {
+    static uint32_t base[MAXP], base_f[MAXP];
+    static unsigned said;
+    if (!g_is_host || !racing) return;
+    uint32_t worst = 0; int who = -1;
+    for (int p = 0; p < g_players; p++) {
+        if (p == g_me || g_gone[p]) continue;
+        uint32_t ack = g_peers[p].ack[g_me], lag = f > ack ? f - ack : 0;
+        if (!base_f[p] || lag < base[p] || f < base_f[p] || f - base_f[p] > 600) { base[p] = lag; base_f[p] = f; }  /* its usual distance: the least seen lately */
+        uint32_t extra = lag > base[p] + 2 ? lag - base[p] - 2 : 0;
+        if (extra > worst) { worst = extra; who = p; }
+    }
+    if (!worst) return;
+    uint64_t ns = (uint64_t)worst * 700000ull;
+    if (ns > 6000000ull) ns = 6000000ull;
+    if (worst >= 6 && said++ < 20) rt_log("[net] frame %u: pacing the room for player %d (%u frames behind its usual distance)", f, who + 1, worst);
+    platform_sleep_ns(ns);
+}
 static void confirm_inputs(uint32_t f, int racing, uint64_t silence_ns) {
+    pace_to_slowest(f, racing);
     uint64_t now = platform_now_ns();
     for (int p = 0; p < g_players; ++p) {
         if (p == g_me || g_gone[p]) continue;
@@ -1840,6 +1866,7 @@ static int net_connect(const char* spec) {
         g_peers[p].last_recv_ns = now;
     }
     g_host = 0; g_mig = 0; g_seats_gone = 0; g_lead_btn = 0;
+    { void shoes_charge_reset(void); shoes_charge_reset(); }
     g_local_upto = (uint32_t)g_delay;
     g_host_tick = now;
     g_host_horizon = g_local_upto;
