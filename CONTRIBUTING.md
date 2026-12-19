@@ -88,3 +88,11 @@ Main places:
 - Keep changes focused; one topic per pull request.
 - Commit messages: a short imperative summary line, then the why if it isn't obvious.
 - Contributions are under the project's license, MPL-2.0.
+
+## Community content (models, animations, voices, art)
+
+Community-made content is credited in the README Credits section with the creator, the original submission link,
+and any voice actor or source it builds on. Each contribution stays a separate, removable piece (its own files and
+its own origin record), so one item can be removed or replaced without touching the rest.
+
+> Riders Rebuilt respects community creators and original rights holders. If your work is featured in this project and you would like it removed, replaced, or its attribution corrected, please contact ridersplusgame@gmail.com. We will address your request promptly.

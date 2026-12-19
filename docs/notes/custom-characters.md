@@ -160,6 +160,15 @@ candidate Silver clips by pose, for the maintainer to confirm.
 - In-game test needs Silver's character entry (not built yet); until then a test-only switch can route one
   existing racer's voice events to the pack (never in releases).
 
+## Release policy for Silver's voice (maintainer, 2026-12-19)
+- Silver's chosen recordings ship by default in public releases on every platform (no extra download); the
+  maintainer handles permissions and contributor correspondence.
+- Keep a per-clip origin record (pack, creator, submission link, cue, voice actor) and package each pack's clips
+  separately so one contribution can be removed on its own. Credit every creator in README Credits.
+- Removal notice added to README Credits and CONTRIBUTING.md (standing policy for all community content).
+- OUTSTANDING before publication: all six pack pages list CC BY-NC-ND 4.0 ("no derivatives" conflicts with
+  conversion / trimming); pack 06's author asks for permission before reuse.
+
 ## Status
 - [done] audit, validator tool, offline converter (Checkpoint 1 offline part). [not started] runtime draw, ids / tables, select screen, gear, rendering, online.
 - Next: maintainer's answers (STATE / handoff "Open work"), then Checkpoint 1 (model + textures drawn in a PC
