@@ -551,15 +551,22 @@ def main():
     step(6, "Installing")
     launcher = write_launcher(exe)
     log("Created the launcher 'Sonic Riders.sh' in this folder.")
-    entry = desktop_entry(launcher, icon)
+    # a test build (VERSION says "-test") gets its own menu entry and shortcut name, so an official install's
+    # 'Sonic Riders' entry keeps starting the official game (testers keep both, user 2026-12-19)
+    try:
+        test = "-test" in open(os.path.join(ROOT, "VERSION")).read()
+    except OSError:
+        test = False
+    title, file = ("Sonic Riders TEST", "sonicriders-test.desktop") if test else ("Sonic Riders", "sonicriders.desktop")
+    entry = desktop_entry(launcher, icon, name=title)
     apps = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "applications")
     try:
         os.makedirs(apps, exist_ok=True)
-        with open(os.path.join(apps, "sonicriders.desktop"), "w") as f:
+        with open(os.path.join(apps, file), "w") as f:
             f.write(entry)
-        log("Added 'Sonic Riders' to the application menu (Games).")
+        log("Added '%s' to the application menu (Games)." % title)
         # online play is in the game (Mode Select > Online): the old separate "Sonic Riders Online" entry goes
-        for old in (os.path.join(apps, "sonicriders-online.desktop"), os.path.join(ROOT, "Sonic Riders Online.sh")):
+        for old in ((os.path.join(apps, "sonicriders-online.desktop"),) if not test else ()) + (os.path.join(ROOT, "Sonic Riders Online.sh"),):
             if os.path.isfile(old):
                 os.remove(old)
     except OSError as e:
@@ -569,7 +576,7 @@ def main():
         desk = subprocess.run(["xdg-user-dir", "DESKTOP"], capture_output=True, text=True).stdout.strip() if shutil.which("xdg-user-dir") else ""
         desk = desk or os.path.expanduser("~/Desktop")
         if os.path.isdir(desk):
-            p = os.path.join(desk, "sonicriders.desktop")
+            p = os.path.join(desk, file)
             with open(p, "w") as f:
                 f.write(entry)
             os.chmod(p, 0o755)

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **Online: far-away players stay connected.** At very high ping (over half a second) the game said "Lost the online server" every 15 seconds and never got into a room. Fixed.
+- **Online: far-away players no longer fall behind and get dropped mid-race.** Input packets now always carry the newest frames.
+- **Online: your button presses count as a guest.** In rooms with higher ping the host was replacing most of a guest's presses with old ones. The automatic input delay now covers the whole round trip, so high-ping rooms get a little more delay but every press arrives.
+- **Online: plain reasons.** When Online gives up it now says why (for example "Nobody else is searching right now. Try again, or create a room.") instead of "Connection lost".
+- **Running Shoes: no doubled Sonic or Shadow** on the second screen (split screen and online guests): the skating legs no longer show through the running pose.
+- **Setup:** test builds name their shortcut and menu entry "Sonic Riders TEST", so they install next to the official game.
+
 ## v0.15.2 · Picture fix (2026-12-19)
 
 - **Android / iPhone: no more half-screen "Tip" picture.** After the start-up tip, the F1 menu or the Online rows could show with the old tip picture still covering the right half of the screen. Fixed.
