@@ -752,6 +752,34 @@ if ($sdDir) {
     Log "Switch: copy build\switch\sonicriders.nro and your disc image to sdmc:/switch/sonicriders/ on the SD card." "Green"
     if ($builtNsp) { Log "HOME-screen icon: $builtNsp - copy it to the SD card and install it with DBI or Goldleaf (docs\INSTALL.md)." "Green" }
 }
+# A test build (VERSION says "-test") starts with the tester's own settings and save: on its first install the files are
+# copied from the normal install, found through the official 'Sonic Riders' desktop shortcut (its start-in folder).
+# Once per test folder (saves\imported-from-normal.txt): copied, never moved; a test file it replaces is kept in
+# saves\before-import\; the online ID is not copied (user, 2026-12-19).
+function Import-NormalSettings([string]$testRoot, [string]$shortcutPath) {
+    if (-not (Test-Path $shortcutPath)) { Log "Test build: no 'Sonic Riders' desktop shortcut found, so it starts with fresh settings."; return }
+    try { $normal = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcutPath).WorkingDirectory } catch { return }
+    if (-not $normal -or -not (Test-Path (Join-Path $normal "saves"))) { return }
+    if ((Resolve-Path $normal).Path.TrimEnd('\') -eq (Resolve-Path $testRoot).Path.TrimEnd('\')) { return }
+    $dst = Join-Path $testRoot "saves"
+    $mark = Join-Path $dst "imported-from-normal.txt"
+    if (Test-Path $mark) { return }
+    New-Item -ItemType Directory -Force $dst | Out-Null
+    $copied = @()
+    foreach ($n in @("controls.ini", "settings.ini", "running-shoes.ini", "music.ini", "card_a.raw")) {
+        $from = Join-Path (Join-Path $normal "saves") $n; $to = Join-Path $dst $n
+        if (-not (Test-Path $from)) { continue }
+        if (Test-Path $to) {
+            $keep = Join-Path $dst "before-import"
+            New-Item -ItemType Directory -Force $keep | Out-Null
+            Copy-Item $to (Join-Path $keep $n) -Force
+        }
+        Copy-Item $from $to -Force; $copied += $n
+    }
+    Set-Content -Path $mark -Value "Settings and save copied from $normal on $(Get-Date -Format yyyy-MM-dd). Delete this file to copy them again." -Encoding utf8
+    if ($copied.Count) { Log "Test build: copied your settings and save from your normal install ($normal): $($copied -join ', ')." "Green" }
+}
+
 if ($builtExe) {
     # shortcuts start the game in this folder (its disc image link, saves\ and settings live here)
     $old = Join-Path $Root "Play on PC.bat"
@@ -771,7 +799,10 @@ if ($builtExe) {
     # keeps starting the official install (testers keep both, user 2026-12-19)
     $deskName = "Sonic Riders.lnk"
     $verFile = Join-Path $Root "VERSION"
-    if ((Test-Path $verFile) -and ((Get-Content -Raw $verFile) -match "-test")) { $deskName = "Sonic Riders TEST.lnk" }
+    if ((Test-Path $verFile) -and ((Get-Content -Raw $verFile) -match "-test")) {
+        $deskName = "Sonic Riders TEST.lnk"
+        Import-NormalSettings $Root (Join-Path ([Environment]::GetFolderPath("Desktop")) "Sonic Riders.lnk")
+    }
     if ($DesktopShortcut -eq "yes") {
         try { New-Shortcut (Join-Path ([Environment]::GetFolderPath("Desktop")) $deskName); Log "Created the desktop shortcut '$($deskName -replace '\.lnk$','')'." } catch { Log "Could not create the desktop shortcut." "Yellow" }
     }
