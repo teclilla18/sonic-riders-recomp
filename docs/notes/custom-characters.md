@@ -1,0 +1,101 @@
+# Additional characters and Extreme Gear (first case: Silver + Psychic Wave)
+
+Goal (user, 2026-12-19): Silver and Psychic Wave as **new, separately selectable entries** (own character id, own
+gear id, own name, model, textures, skeleton, animations, stats), never replacing or aliasing an existing entry.
+Built as general infrastructure so later characters and gears are data, not code. Public release planned; nothing
+is published without the user's approval. Builds on the approved roster design in notes/roster.md.
+
+Branch `claude/silver-psychic-wave` (from main bc5ac20a). Package: the maintainer's own asset package (local copy
+`.local/zg-silver/src/`, never in git; authorship, permissions and redistribution documentation are the
+maintainer's). Validator: `py -3 -I tools/ninja_pack_audit.py <package> [nodes|motions|tables|dupes|all]`.
+
+## Audit results (2026-12-19) — technical facts only
+
+### Package inventory
+- Model `silver_1v.gno` (NGIF / NGTL / NGOB / NOF0 / NFN0 / NEND), 4 textures (GVR, GCIX/GVRT).
+- Gear `G0.gno`, 4 textures. 16 tables `<GG>SLV.tbl` / `<GG>UNI.tbl`, 451 `.gnm` clips, 334 Blender actions.
+- The two `.blend` files are views of the same data: object names follow the binaries (`silver_1v_Mesh_NNNN`,
+  `silver_1v_Bone_NNNN`, `G0_Material_NNNN`), images packed. Silver armature: X rotation 90 deg (Y-up file in
+  Blender's Z-up), scene 30 fps. Psychic Wave armature is a child of Silver at (0, -0.045, 0) in Silver's blend
+  [use as the authored gear offset once its node meaning is confirmed]. Psychic Wave.blend's scene is 24 fps
+  (no actions in it; no effect).
+
+### Model format [confirmed]
+- Same Ninja GameCube container and node record (0x80 bytes: flags, palette index, parent, child, sibling,
+  translation, rotation as 16.16 angle ints, scale, inverse bind 3x4) that the game's own racer models use
+  (rr_flight_source.c reads PD70 / PP18 this way). Textures are GVR, the game's own texture format.
+- So the **game's own Ninja code can hold, skin and draw this model as it is** (no mesh conversion needed).
+
+### Skeleton: 65 vs 71 nodes [confirmed different topology]
+- Native racer skeleton (Sonic, dumped live with `SR_RRANIM=1 SR_RRANIM_DUMP=<file>`): 71 nodes, 36 skin
+  matrices. Root 0, 1 and 3 under 0, **gear node 2 (child of 1)**, spine 4-9, head and quills 10-29, arms 30-39 /
+  40-49 with six hand-shape nodes each (34-39, 44-49), 50-59 a second quill/tail set, legs 60-64 / 65-69, 70.
+- Silver: 65 nodes, 38 skin matrices. Roots 0, 1 (flags 003C10CF), 2; hips 3; spine 4-7; head 8-26 (quills
+  9-23, face 24-26); arms 27-29 / 36-38 with six hand-shape nodes each (30-35, 39-44, same flags pattern
+  00600084 / 00200084 as native 34-39); 45 chest piece; legs 46-49 / 50-53; 54-62 a back chain; 63 under the
+  hips, 64 under root 2 (flags 002000DF).
+- Rest pose: Silver's nodes rest with zero rotations (pure offsets); native nodes rest rotated.
+- **Consequence:** node indices do not line up, counts differ, rest frames differ. Retargeting onto the 71-node
+  skeleton would need a bone-by-bone mapping and rest re-basing = guessing (forbidden by the brief). The accurate
+  route is a **dedicated skeleton**: Silver keeps his own 65 nodes and his own clips.
+
+### Motions [confirmed]
+- All 451 clips: NGMO node motions, 30 fps, highest node 64 (fits the 65-node model).
+- Every transform track encoding (euler rotation 0x3812 / single axis 0x812 0x1012 0x2012, translation 0x701,
+  scale 0x38001, 0x201 / 0x401) is one the runtime's NGMO reader already decodes. 5,845 tracks (flags 100001)
+  carry no transform (visibility / event): likely the hand-shape and part switches [uncertain until sampled].
+- Motion type: 435 clips 0x10010001, 16 clips 0x10040001; the game's own looping banks use 0x10020001. Bits
+  0x70000 differ: loop / clamp behaviour is a playback-mode field; which value means what is not verified yet.
+
+### Tables, routing and the 117 unlisted clips [confirmed]
+- `.tbl` = slot count (64 for BD SK BK AR SF WH, 24 for SW WK), total size, then one offset per slot (0 = empty),
+  each pointing to a complete Ninja motion file. Each slot holds exactly the bytes of `<GG> <slot> - Silver.gnm`
+  (SLV) or `- Shared.gnm` (UNI): 0 mismatches.
+- Motion slots.csv agrees: 90 slots have both a Silver and a Shared clip, 271 Shared only, 71 empty.
+- **The 117 clips missing from Clip ranges.csv are byte-identical copies of listed clips** (451 files = 334
+  distinct contents + 117 copies in 63 groups, e.g. `BD 17 = BK 17 = AR 17 = SF 17 = WH 17 - Shared`). Nothing is
+  lost by keying clips by content; each slot keeps its own reference.
+- Not in the package: what each group (BD SK BK AR SF WH SW WK) and each slot is *for*, and whether the Silver
+  clip overrides the Shared one in the same slot. These need the maintainer's statement or a per-slot comparison
+  against the game's own requests (next section).
+
+### Gear [confirmed facts]
+- `G0.gno`: 4 nodes (root + 3 rigid parts on palette 0-2: Deck, Engines, Glow in the blend), 3 meshes, 4 textures
+  (`sil_boa`, `env01add`, `env02add`, `GEff01`). Vanilla packs hold character + gear in one object (gear on native
+  node 2); here the gear is a separate object, so it is drawn attached to a character node.
+
+## What the game needs per new character / gear (roster.md + this audit)
+1. **Ids:** character id 17+ (byte), gear id after the last vanilla gear. Per-id tables that must grow (roster.md
+   lists the readers: info table 0x819C4CC0, voice table, animation slots id x 5 + n, ~10 table readers, Player
+   Entry cursor `fn_1_141720`, gear compatibility mask). Unlock bytes: new ids always unlocked, never saved.
+2. **Animation requests:** the game asks for native slot numbers per gear type (board / skates / bike sets B O P
+   S). Silver's clips are numbered by his own groups. A **request map** (native group + slot -> Silver group +
+   slot) is required. Each row must come from evidence: the maintainer's labels, or a side-by-side of the native
+   clip's purpose (logged request ids during a scripted race, `super_flight_anim` hook) against the pose images.
+3. **Fixed node indices in game code:** native code may read nodes by number (gear node 2, hands, feet, head for
+   effects). Each such read needs Silver's matching node or a redirect. Not yet surveyed.
+4. **Online:** handshake carries the roster (ids + content hashes); a client missing the content cannot join.
+   Draw-only differences stay out of the checksum.
+
+## Two implementation routes (decision for the maintainer)
+- **A. Native:** Silver's GNO + motions packed as native files under a new file letter; the game's own code
+  animates and draws him. Most "native", but needs the request map, every fixed-node read redirected, and growth
+  of every per-id table (state that is checksummed online).
+- **B. Native ids + own renderer path (as Running Shoes / Super Shadow):** Silver is a real id 17 with his own
+  tables, stats, select-screen entry and gear; the game simulates him with stats the maintainer supplies, and our
+  renderer skins his own 65-node model with his own clips chosen through the same request map. Uses proven code
+  (rr_anim.c), keeps online checksums unaffected by visuals, works on every platform the renderer does.
+  Both routes need steps 1, 2 and 4; route B avoids step 3.
+
+## Packaging for release (proposal)
+- Runtime files (model, textures, motion banks, request map, `character.ini` / `gear.ini`) are produced by a
+  converter in `tools/` from the source package and shipped like the maintainer's other own assets
+  (`.local/release-extras` -> setup zips via `make_release.py --extras`, the No-PC apps' bundled files). Players need
+  no Blender and no conversion. Source files (`.blend`, CSVs, pose images) stay outside the runtime set.
+- Whether the binary assets themselves are tracked in git (needs guard approval by exact hash, as for other
+  approved files) is the maintainer's choice.
+
+## Status
+- [done] audit, validator tool. [not started] converter, ids / tables, select screen, gear, rendering, online.
+- Next: maintainer's answers (STATE / handoff "Open work"), then Checkpoint 1 (model + textures drawn in a PC
+  preview, compared against the blend).
