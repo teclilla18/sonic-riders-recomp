@@ -610,6 +610,7 @@ decl void seats_draw_begin(void);
 decl int shoes_sound_drop(uint32_t id, uint32_t lr);
 decl int vote_sound_drop(void);
 decl void se_probe(Cpu* c);
+decl int voice_request(Cpu* c);
 decl int shoes_loop_drop(Cpu* c);
 # Skip both wheel loops (racer +0xF44 / +0xF48) before either starts on the Shoes.
 # Online keep the existing sound handles in synced memory and mute only the host mix.
@@ -624,7 +625,7 @@ decl void ax_voice_watch(int phase, int mute);
 81816368 before { if (shoes_racer_on(c->r[29]) || shadow_shoes_racer(c->r[29])) ax_voice_watch(1, 1); }
 818163E8 before { if (shoes_racer_on(c->r[29]) || shadow_shoes_racer(c->r[29])) ax_voice_watch(0, 0); }
 818163EC before { if (shoes_racer_on(c->r[29]) || shadow_shoes_racer(c->r[29])) ax_voice_watch(1, 1); }
-80089120 before { se_probe(c); if (vote_sound_drop() || shoes_loop_drop(c) || shoes_sound_drop(c->r[3], c->lr)) { c->r[3] = 0xFFFFFFFDu; return; } }
+80089120 before { se_probe(c); if (voice_request(c) || vote_sound_drop() || shoes_loop_drop(c) || shoes_sound_drop(c->r[3], c->lr)) { c->r[3] = 0xFFFFFFFDu; return; } }
 # Super Shadow on his skates model: the draw flag the model was loaded with (rr_anim.c shadow_on_skates)
 decl int shadow_on_skates(uint32_t racer);
 8180FDD8 after { if (shadow_on_skates(c->r[25])) c->r[9] = 70; }
@@ -711,3 +712,7 @@ decl int netplay_finish_clock(void);
 # In a session the delay is zero, so every machine transfers at once.
 decl void si_session_delay(Cpu* c);
 80045B48 before si_session_delay(c);
+
+# ---- Voices of added characters (voice_bank.c): research probe on the game's voice player (SR_VOICELOG=2)
+decl void voice_probe(Cpu* c);
+80088D7C before voice_probe(c);

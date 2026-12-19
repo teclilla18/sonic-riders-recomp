@@ -185,6 +185,23 @@ cannot be copied across: the request map is needed (confirmed). Not covered by t
 skates, bike, Player Entry. Next: the same log for skates / bike and the missing states, then a picture sheet
 (native clip vs candidate Silver clips) for the maintainer to confirm each row.
 
+## Voice player (2026-12-19, implemented, not yet heard in a race)
+- `runtime/src/voice_bank.c` + `voice_bank.h`: folder `voices/<Name>/` (mods first, then the game folder), WAV 16-bit
+  any rate, resampled once to 32 kHz at load; `voice.ini` lines `event = file, gain dB`; events select boost trick
+  jump attack damage victory place defeat start (no lines = silent); host RNG (xorshift, clock seed), no repeat in a
+  row; one line per racer at a time; mixed in audio_out.c on the Voices slider. Test switch SR_VOICE_TEST=<racer>:<Name>.
+- `tools/make_voice_folder.py <origins.json> <bank root> <out>`: builds voices/Silver/ (26 original WAVs, voice.ini
+  grouped per source pack, CREDITS.txt with the removal notice). Built locally in .local/zg-silver/voices/Silver.
+- Game side (research, PC, scripted races): f_80088D7C is called only at menus and race load (loads sound data,
+  not per-line voices). Racer sounds are requests A901nn00 at 80089120 from the race code; the class mixes sound
+  effects and (maybe) voice: line 05 = the boost sound (8186E64C), 0C very frequent (8181FD5C), 03 on jumps /
+  landings (81870A20, 81873EE4), 13 repeated in menus (8186F434), 02 / 37 / 10 at the start. Probes: SR_VOICELOG=2
+  (f_80088D7C), SR_VOICELOG=3 (every A901 request with caller). AI-driven racers make no such requests, so voice
+  research needs a scripted human racer (-Manual, documented exception to the AI rule).
+- Next: a sound test (play one id via f_80089120 from the host, record with SR_WAVOUT, solo) to sort the A901
+  lines into voice vs effect and label the voice ones by ear; then voice_request() drops the game's voice lines for a
+  racer with an added voice and calls voice_bank_play(racer, event).
+
 ## Status
 - [done] audit, validator tool, offline converter (Checkpoint 1 offline part). [not started] runtime draw, ids / tables, select screen, gear, rendering, online.
 - Next: maintainer's answers (STATE / handoff "Open work"), then Checkpoint 1 (model + textures drawn in a PC

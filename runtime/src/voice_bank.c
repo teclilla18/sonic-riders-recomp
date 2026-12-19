@@ -1,0 +1,240 @@
+/* voice_bank.c: voices for added characters, played on this device only.
+ *
+ * A character's voice is a folder `voices/<Name>/` beside the game (any enabled mod may supply one too): plain WAV
+ * files (PCM 16-bit, mono or stereo, any rate) and `voice.ini`, one line per clip:
+ *     <event> = <file.wav> [, <gain dB>]
+ * Events: select boost trick jump attack damage victory place defeat start. An event with no lines is silent. When
+ * an event has several clips one is picked at random from this device's own generator (never the game's), and the
+ * same clip is not played twice in a row while others exist.
+ *
+ * Playback is host-side, mixed on top of the game's sound (audio_out.c), like the custom boost sound: the game's
+ * memory, its sound engine (AX) and its random numbers are untouched, so online sessions stay in sync whatever
+ * voice files a player has. Clips are resampled once at load to the mixer rate (32 kHz, linear); the files are not
+ * changed. Who speaks: the racers this device voices (its own seat online, every human racer offline).
+ *
+ * SR_VOICE_TEST=<racer>:<Name> (tests only): racer <racer>'s voice events use voices/<Name>/ (the game's own voice
+ * for that racer is muted). SR_VOICELOG=1: a line per voice played. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include <math.h>
+#include <sys/stat.h>
+
+#include "game_addrs.h"
+#include "runtime.h"
+#include "settings.h"
+#include "voice_bank.h"
+
+#define RATE 32000
+#define MAX_CLIPS 64
+#define MAX_PLAYING 4
+
+typedef struct { int16_t* pcm; uint32_t frames; float gain; int event; } Clip;
+typedef struct { char name[32]; Clip clip[MAX_CLIPS]; int n; int last[VOICE_EVENTS]; int loaded; } Bank;
+typedef struct { const Clip* c; uint32_t pos; int racer; } Playing;
+
+static const char* const k_event_names[VOICE_EVENTS] = {"select", "boost", "trick", "jump", "attack",
+                                                        "damage", "victory", "place", "defeat", "start"};
+static Bank g_test_bank;
+static int g_test_racer = -1;
+static Playing g_play[MAX_PLAYING];
+static uint32_t g_rng;
+static int g_log = -1;
+
+int voice_event_from_name(const char* s) {
+    for (int i = 0; i < VOICE_EVENTS; i++)
+        if (!strcmp(s, k_event_names[i])) return i;
+    return -1;
+}
+const char* voice_event_name(int e) { return e >= 0 && e < VOICE_EVENTS ? k_event_names[e] : "?"; }
+
+static uint32_t rng(void) {  /* xorshift32, seeded from the clock: this device only */
+    if (!g_rng) g_rng = (uint32_t)time(NULL) * 2654435761u | 1u;
+    g_rng ^= g_rng << 13; g_rng ^= g_rng >> 17; g_rng ^= g_rng << 5;
+    return g_rng;
+}
+
+static uint32_t le32(const uint8_t* p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
+static uint16_t le16(const uint8_t* p) { return (uint16_t)(p[0] | p[1] << 8); }
+
+/* WAV (PCM 16-bit) -> mono at RATE */
+static int load_wav(const char* path, Clip* out) {
+    FILE* f = fopen(path, "rb");
+    if (!f) return 0;
+    fseek(f, 0, SEEK_END);
+    long size = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    uint8_t* b = size > 44 && size < (64L << 20) ? malloc((size_t)size) : NULL;
+    int ok = b && fread(b, 1, (size_t)size, f) == (size_t)size;
+    fclose(f);
+    if (!ok || memcmp(b, "RIFF", 4) || memcmp(b + 8, "WAVE", 4)) { free(b); return 0; }
+    unsigned ch = 0, rate = 0, bits = 0, tag = 0;
+    const uint8_t* data = NULL;
+    uint32_t data_len = 0;
+    for (long o = 12; o + 8 <= size;) {
+        uint32_t n = le32(b + o + 4);
+        if (n > (uint32_t)(size - o - 8)) n = (uint32_t)(size - o - 8);
+        if (!memcmp(b + o, "fmt ", 4) && n >= 16) { tag = le16(b + o + 8); ch = le16(b + o + 10); rate = le32(b + o + 12); bits = le16(b + o + 22); }
+        if (!memcmp(b + o, "data", 4)) { data = b + o + 8; data_len = n; }
+        o += 8 + n + (n & 1);
+    }
+    if (tag != 1 || bits != 16 || !ch || ch > 2 || rate < 8000 || rate > 96000 || !data) { free(b); return 0; }
+    uint32_t in_frames = data_len / (2 * ch);
+    uint32_t frames = (uint32_t)((uint64_t)in_frames * RATE / rate);
+    int16_t* pcm = frames ? malloc(frames * sizeof *pcm) : NULL;
+    if (!pcm) { free(b); return 0; }
+    for (uint32_t i = 0; i < frames; i++) {  /* linear interpolation, channels averaged */
+        double x = (double)i * rate / RATE;
+        uint32_t i0 = (uint32_t)x, i1 = i0 + 1 < in_frames ? i0 + 1 : i0;
+        double t = x - i0, s = 0;
+        for (unsigned c = 0; c < ch; c++) {
+            double a = (int16_t)le16(data + 2 * (i0 * ch + c)), bb = (int16_t)le16(data + 2 * (i1 * ch + c));
+            s += a + (bb - a) * t;
+        }
+        s /= ch;
+        pcm[i] = (int16_t)(s < -32768 ? -32768 : s > 32767 ? 32767 : s);
+    }
+    free(b);
+    out->pcm = pcm;
+    out->frames = frames;
+    return 1;
+}
+
+int mods_count(void);
+int mods_enabled(int);
+const char* mods_base_dir(void);
+const char* mods_folder(int);
+
+/* voices/<name>/ from the last enabled mod that has one, else beside the game */
+static int find_dir(const char* name, char* dir, size_t n) {
+    struct stat st;
+    char ini[600];
+    for (int i = mods_count(); i-- > 0;) {
+        if (!mods_enabled(i)) continue;
+        snprintf(dir, n, "%s/%s/voices/%s", mods_base_dir(), mods_folder(i), name);
+        snprintf(ini, sizeof ini, "%s/voice.ini", dir);
+        if (stat(ini, &st) == 0) return 1;
+    }
+    snprintf(dir, n, "voices/%s", name);
+    snprintf(ini, sizeof ini, "%s/voice.ini", dir);
+    return stat(ini, &st) == 0;
+}
+
+static int load_bank(Bank* bank, const char* name) {
+    char dir[512], path[640], line[512];
+    if (!find_dir(name, dir, sizeof dir)) return 0;
+    snprintf(path, sizeof path, "%s/voice.ini", dir);
+    FILE* f = fopen(path, "r");
+    if (!f) return 0;
+    snprintf(bank->name, sizeof bank->name, "%s", name);
+    while (fgets(line, sizeof line, f) && bank->n < MAX_CLIPS) {
+        char* p = line;
+        while (*p == ' ' || *p == '\t') p++;
+        if (*p == '#' || *p == ';' || *p == '[' || *p < ' ') continue;
+        char ev[32], file[400];
+        float gain_db = 0;
+        if (sscanf(p, " %31[a-z] = %399[^,\r\n] , %f", ev, file, &gain_db) < 2) continue;
+        for (char* e = file + strlen(file); e > file && (e[-1] == ' ' || e[-1] == '\t'); ) *--e = 0;
+        int event = voice_event_from_name(ev);
+        if (event < 0) { rt_log("[voice] %s: unknown event '%s'", name, ev); continue; }
+        Clip* c = &bank->clip[bank->n];
+        snprintf(path, sizeof path, "%s/%s", dir, file);
+        if (!load_wav(path, c)) { rt_log("[voice] %s: could not read %s (WAV, 16-bit PCM)", name, file); continue; }
+        c->gain = powf(10.0f, gain_db / 20.0f);
+        c->event = event;
+        bank->n++;
+    }
+    fclose(f);
+    for (int e = 0; e < VOICE_EVENTS; e++) bank->last[e] = -1;
+    bank->loaded = bank->n > 0;
+    rt_log("[voice] %s: %d clips from %s", name, bank->n, dir);
+    return bank->loaded;
+}
+
+static Bank* bank_for_racer(int racer) {
+    if (g_test_racer < -1) return NULL;
+    if (g_test_racer == -1) {
+        const char* e = getenv("SR_VOICE_TEST");
+        char name[32];
+        g_test_racer = -2;
+        if (e && sscanf(e, "%d:%31s", &g_test_racer, name) == 2 && load_bank(&g_test_bank, name)) {
+            rt_log("[voice] test: racer %d speaks with voices/%s", g_test_racer, name);
+        } else {
+            g_test_racer = -2;
+            return NULL;
+        }
+    }
+    return racer == g_test_racer ? &g_test_bank : NULL;
+}
+
+int voice_bank_owns(int racer) { return racer >= 0 && racer < 8 && bank_for_racer(racer) != NULL; }
+
+void voice_bank_play(int racer, int event) {
+    if (g_log < 0) g_log = getenv("SR_VOICELOG") != NULL;
+    Bank* bank = bank_for_racer(racer);
+    if (!bank || event < 0 || event >= VOICE_EVENTS) return;
+    int pick[MAX_CLIPS], n = 0;
+    for (int i = 0; i < bank->n; i++)
+        if (bank->clip[i].event == event && (i != bank->last[event] || bank->n == 1)) pick[n++] = i;
+    if (!n)
+        for (int i = 0; i < bank->n; i++) if (bank->clip[i].event == event) pick[n++] = i;
+    if (!n) { if (g_log > 0) rt_log("[voice] racer %d %s: silent (no clip)", racer, voice_event_name(event)); return; }
+    int k = pick[rng() % (uint32_t)n];
+    bank->last[event] = k;
+    Playing* slot = NULL;
+    for (int i = 0; i < MAX_PLAYING; i++)  /* a racer's new line replaces its old one, as a voice does */
+        if (g_play[i].c && g_play[i].racer == racer) slot = &g_play[i];
+    for (int i = 0; !slot && i < MAX_PLAYING; i++) if (!g_play[i].c) slot = &g_play[i];
+    if (!slot) slot = &g_play[0];
+    slot->c = &bank->clip[k];
+    slot->pos = 0;
+    slot->racer = racer;
+    if (g_log > 0) rt_log("[voice] racer %d %s: clip %d of %s", racer, voice_event_name(event), k, bank->name);
+}
+
+int voice_bank_mix(int16_t* lr, unsigned frames, float volume) {
+    int any = 0;
+    for (int i = 0; i < MAX_PLAYING; i++) {
+        Playing* p = &g_play[i];
+        if (!p->c) continue;
+        any = 1;
+        float g = p->c->gain * volume;
+        for (unsigned n = 0; n < frames && p->pos < p->c->frames; n++, p->pos++) {
+            int32_t s = (int32_t)(p->c->pcm[p->pos] * g);
+            for (int c = 0; c < 2; c++) {
+                int32_t o = lr[2 * n + c] + s;
+                lr[2 * n + c] = (int16_t)(o < -32768 ? -32768 : o > 32767 ? 32767 : o);
+            }
+        }
+        if (p->pos >= p->c->frames) p->c = NULL;
+    }
+    return any;
+}
+
+/* SR_VOICELOG=2 (research): every distinct call of the game's voice player f_80088D7C (patches.txt) with its
+ * arguments and caller, to map the game's voice requests to events. */
+void voice_probe(Cpu* c) {
+    static int on = -1;
+    if (on < 0) { const char* e = getenv("SR_VOICELOG"); on = e && e[0] == '2'; }
+    if (!on) return;
+    static struct { uint32_t lr, r4; } seen[256];
+    static int n;
+    for (int i = 0; i < n; i++) if (seen[i].lr == c->lr && seen[i].r4 == c->r[4]) return;
+    if (n < 256) { seen[n].lr = c->lr; seen[n].r4 = c->r[4]; n++; }
+    rt_log("[voice2] step %u r3 %08X r4 %08X r5 %08X r6 %08X lr %08X", ld32(0x8021BB64u), c->r[3], c->r[4], c->r[5],
+           c->r[6], c->lr);
+}
+
+/* patches.txt, at the game's sound request (80089120): racer voices are ids A901nn00 (nn = the line in the
+ * character's voice bank) asked by the race code. SR_VOICELOG=3: one line per request with the caller and the
+ * registers that usually hold the racer. Returns 1 when the request must be dropped (an added voice speaks). */
+int voice_request(Cpu* c) {
+    uint32_t id = c->r[3];
+    if ((id & 0xFFFF00FFu) != 0xA9010000u) return 0;
+    static int log = -1;
+    if (log < 0) { const char* e = getenv("SR_VOICELOG"); log = e && e[0] == '3'; }
+    if (log) rt_log("[voice3] step %u line %02X lr %08X r28 %08X r29 %08X r30 %08X r31 %08X", ld32(0x8021BB64u),
+                    (id >> 8) & 0xFF, c->lr, c->r[28], c->r[29], c->r[30], c->r[31]);
+    return 0;
+}
