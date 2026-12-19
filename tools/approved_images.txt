@@ -73,6 +73,7 @@ f129cedbdcb85a73034e8369a40d640181d00cb0  assets/img/v0.10.0/online-crossplay.jp
 c326e00cccaba7a25662d307a1f6d954a7a877b7  assets/img/v0.14.0/menu-and-music.jpg  (from main:docs/images/v0.14.0/menu-and-music.jpg)
 6152ad3eeff668721812ff3b4ac252efe2b89cae  assets/img/v0.14.0/shadow-the-hedgehog.jpg  (from main:docs/images/v0.14.0/shadow-the-hedgehog.jpg)
 3393bc4616e7ae1c09d573234418f93dd0aab848  assets/img/v0.14.0/shoes-and-boosts.jpg  (from main:docs/images/v0.14.0/shoes-and-boosts.jpg)
+ca282108df908048d432db69414c894f9930f448  assets/img/v0.15.0/collage.jpg  (from main:docs/images/v0.15.0/collage.jpg)
 7e4b2bc2228d4a0f83d8a116145e89066cc52ea8  assets/guide/music/android-nopc.svg  (from main:docs/images/music/android-nopc.svg)
 c1b8fbd7767be47c58453ceeccf8eb9be77d5488  assets/guide/music/android.svg  (from main:docs/images/music/android.svg)
 993d415f017ca22d2fc825b820c6b2a74888a9d4  assets/guide/music/dpad.svg  (from main:docs/images/music/dpad.svg)

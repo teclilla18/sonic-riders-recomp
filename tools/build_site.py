@@ -37,6 +37,7 @@ IMAGES = [
     ('docs/images/v0.13.0/shoes-and-shadow.jpg', 'assets/img/riders-plus/shoes-and-shadow.jpg'),
     ('docs/images/v0.13.5/shoes-and-shadow-labeled.jpg', 'assets/img/riders-plus/shoes-and-shadow-labeled.jpg'),
     ('docs/images/v0.14.0/shadow-the-hedgehog.jpg', 'assets/img/v0.14.0/shadow-the-hedgehog.jpg'),
+    ('docs/images/v0.15.0/collage.jpg', 'assets/img/v0.15.0/collage.jpg'),
     ('docs/images/v0.14.0/shoes-and-boosts.jpg', 'assets/img/v0.14.0/shoes-and-boosts.jpg'),
     ('docs/images/v0.14.0/menu-and-music.jpg', 'assets/img/v0.14.0/menu-and-music.jpg'),
     ('docs/images/riders-plus/lv4-level-up.jpg', 'assets/img/riders-plus/lv4-level-up.jpg'),

@@ -57,8 +57,8 @@
   <div class="newbie panel online-box">
     <span class="ic" aria-hidden="true">🌐</span>
     <div><p><b>Find people to race in the public chat.</b> Choose <b>Looking for a race</b>, then agree on a room name.</p>
-      <p>Update every device in the room to <span data-latest="stable">v0.15.0</span>. Up to four racers can play together on Windows, Linux / Steam Deck, 64-bit Android (with or without a PC), Switch and Switch 2 (experimental).</p>
-      <p>In the game, choose <b>Create a room</b>. The others select your name under <b>Open rooms</b>. On Switch and Switch 2, launch the separate Online app.</p>
+      <p>Update every device in the room to <span data-latest="stable">v0.15.0</span>. Up to eight racers (beta) can play together on Windows, Linux / Steam Deck, 64-bit Android (with or without a PC) and Mac. Switch, Switch 2, iPhone and iPad play offline only in this version.</p>
+      <p>In the game, choose <b>Mode Select → Online</b>, then <b>Create a room</b>. The others select your name under <b>Open rooms</b>.</p>
       <div class="btn-row"><a class="btn btn-primary" href="race-room.html#race-public-title"><span class="btn-in">💬 Join the public chat</span></a>
         <a class="btn btn-ghost" href="online.html#play"><span class="btn-in">How to play online</span></a></div></div>
   </div>
@@ -68,6 +68,7 @@
     <button role="tab" id="u-pc" data-dev="pc" aria-controls="v-pc">Windows PC</button>
     <button role="tab" id="u-android" data-dev="android" aria-controls="v-android">Android</button>
     <button role="tab" id="u-linux" data-dev="linux" aria-controls="v-linux">Linux / Steam Deck</button>
+    <button role="tab" id="u-mac" data-dev="mac" aria-controls="v-mac">Mac</button>
     <button role="tab" id="u-ios" data-dev="ios" aria-controls="v-ios">iPhone / iPad</button>
   </div>
   <div class="legend"><p><b>Colour key:</b></p><p><span class="k-btn">Pink</span> = a button to press</p><p><span class="k-file">Teal</span> = a file or program</p><p><span class="k-sd">Purple</span> = SD card / hekate</p><p><span class="k-screen">Gold</span> = what you'll see on screen</p></div>
@@ -209,6 +210,20 @@
       </ol>
       <aside class="callout callout-good"><p><b>Nothing else to do.</b> Your saves stay in the same folder, and your Steam shortcut keeps working.</p></aside>
     </section>
+  </div>
+
+  <!-- MAC -->
+  <div id="v-mac" role="tabpanel" aria-labelledby="u-mac" hidden>
+    <section class="block panel t-install">
+      <h2>Every version <span class="tag">new in v0.15.0</span></h2>
+      <ol class="easy-steps">
+        <li><span class="txt">Download <span class="k-file"><span data-file="mac">SonicRiders-Mac-Setup-v0.15.0.zip</span></span> from the <a href="download.html#get-mac">download page</a>.</span></li>
+        <li><span class="txt">Unzip it and open <span class="k-file">README-FIRST</span> / <span class="k-file">START HERE</span> inside.</span></li>
+        <li><span class="txt">Run its setup again with the same disc image.</span><span class="detail">It builds the new game app on your Mac. Xcode and Homebrew are already there from the first time.</span></li>
+        <li><span class="txt">When it says <span class="k-screen">Done</span>, play as usual.</span></li>
+      </ol>
+    </section>
+    <section class="block panel check-final"><h2>Check it worked</h2><p>In the game, open the settings menu.</p><p>Look at the version number in the <span class="k-screen">About</span> tab.</p></section>
   </div>
 
   <!-- iOS -->

@@ -1,19 +1,19 @@
-<!-- title="How to Install Sonic Riders on PC, Switch and Android" nav="guides" description="Easy-read Riders Rebuilt install guide: set up Sonic Riders from your own GameCube disc image on Windows PC, Android, Nintendo Switch, Switch 2, Linux / Steam Deck and iPhone / iPad." -->
+<!-- title="How to Install Sonic Riders on PC, Mac, Switch and Android" nav="guides" description="Easy-read Riders Rebuilt install guide: set up Sonic Riders from your own GameCube disc image on Windows PC, Android, Nintendo Switch, Switch 2, Linux / Steam Deck, Mac and iPhone / iPad." -->
 <section class="page-hero">
   <p class="eyebrow">Easy-read guide · first install</p>
   <h1 class="display slant">How to install <span class="accent">Riders Rebuilt</span></h1>
   <p class="lead">Pick your device and follow only that part. Tap a step to tick it off.
     Already installed? Use the <a href="update.html">update guide</a>.</p>
   <p class="note-line">Go straight to: <a href="#pc">Windows PC</a> · <a href="#android">Android</a> · <a href="#switch">Nintendo Switch</a> ·
-    <a href="#switch2">Switch 2 (alpha)</a> · <a href="#linux">Linux / Steam Deck</a> · <a href="#ios">iPhone / iPad</a> · <a href="download.html">Downloads</a></p>
+    <a href="#switch2">Switch 2 (alpha)</a> · <a href="#linux">Linux / Steam Deck</a> · <a href="#mac">Mac</a> · <a href="#ios">iPhone / iPad</a> · <a href="download.html">Downloads</a></p>
 </section>
 
 <div class="wrap easy">
   <div class="newbie panel online-box">
     <span class="ic" aria-hidden="true">🌐</span>
     <div><p><b>Find people to race in the public chat.</b> Choose <b>Looking for a race</b>, then agree on a room name.</p>
-      <p>Install <span data-latest="stable">{{stable_tag}}</span> on every device in the room. Up to four racers can play together on Windows, Linux / Steam Deck, 64-bit Android (with or without a PC), Switch and Switch 2 (experimental).</p>
-      <p>In the game, choose <b>Create a room</b>. The others select your name under <b>Open rooms</b>. On Switch and Switch 2, launch the separate Online app.</p>
+      <p>Install <span data-latest="stable">{{stable_tag}}</span> on every device in the room. Up to eight racers (beta) can play together on Windows, Linux / Steam Deck, 64-bit Android and Mac. Switch, Switch 2, iPhone and iPad cannot play online in v0.15.0.</p>
+      <p>In the game, choose <b>Mode Select → Online</b>, then <b>Create a room</b>. The others select your name under <b>Open rooms</b>.</p>
       <div class="btn-row"><a class="btn btn-primary" href="race-room.html#race-public-title"><span class="btn-in">💬 Join the public chat</span></a>
         <a class="btn btn-ghost" href="online.html#play"><span class="btn-in">How to play online</span></a></div></div>
   </div>
@@ -26,6 +26,7 @@
     <button role="tab" id="t-pc" data-dev="pc" aria-controls="d-pc">Windows PC</button>
     <button role="tab" id="t-android" data-dev="android" aria-controls="d-android">Android</button>
     <button role="tab" id="t-linux" data-dev="linux" aria-controls="d-linux">Linux / Steam Deck</button>
+    <button role="tab" id="t-mac" data-dev="mac" aria-controls="d-mac">Mac</button>
     <button role="tab" id="t-ios" data-dev="ios" aria-controls="d-ios">iPhone / iPad</button>
   </div>
 
@@ -200,6 +201,22 @@
       </ol>
       <aside class="callout"><p><b>RVZ on Linux:</b> Dolphin's default RVZ works as it is. The setup fetches the small piece it needs by itself, only when you pick an .rvz.</p></aside>
     </section>
+  </div>
+
+  <!-- MAC -->
+  <div id="d-mac" role="tabpanel" aria-labelledby="t-mac" hidden>
+    <aside class="callout"><p><b>You need:</b> an Apple silicon Mac (M1 or newer) with Xcode and Homebrew, and internet the first time. It builds the game app on the Mac itself. New in v0.15.0.</p></aside>
+    <section class="block panel t-install">
+      <h2>Install on Mac <span class="tag">new in v0.15.0</span></h2>
+      <ol class="easy-steps">
+        <li><span class="txt">Download <span class="k-file">{{file:mac}}</span> from the <a href="download.html#get-mac">download page</a>.</span></li>
+        <li><span class="txt">Double-click it and keep the folder it makes.</span></li>
+        <li><span class="txt">Open <span class="k-file">README-FIRST</span> / <span class="k-file">START HERE</span> inside and follow it.</span>
+          <span class="detail">It tells you how to get Xcode and Homebrew if you don't have them yet, and how to pick your .iso or .rvz.</span></li>
+        <li><span class="txt">Wait for <span class="k-screen">Done</span>, then start Sonic Riders.</span><span class="detail">The setup builds the game app on your Mac from your own disc.</span></li>
+      </ol>
+    </section>
+    <section class="block panel check-final"><h2>Check it worked</h2><p>Start <span class="k-screen">Sonic Riders</span>, open the settings menu, and look at the version in the <span class="k-screen">About</span> tab.</p></section>
   </div>
 
   <!-- iOS -->

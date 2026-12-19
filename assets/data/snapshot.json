@@ -1,5 +1,5 @@
 {
- "main": "815cfa24",
+ "main": "3ecb0e10",
  "releases": [
   {
    "name": "v0.15.0 · Eight Players (Beta)",
@@ -9,10 +9,22 @@
    "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.0",
    "assets": [
     {
+     "name": "RidersRebuilt-Android-NoPC-32bit-v0.15.0.zip",
+     "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.15.0/RidersRebuilt-Android-NoPC-32bit-v0.15.0.zip",
+     "size": 112482113,
+     "downloads": 0
+    },
+    {
+     "name": "RidersRebuilt-Android-NoPC-64bit-v0.15.0.zip",
+     "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.15.0/RidersRebuilt-Android-NoPC-64bit-v0.15.0.zip",
+     "size": 125880117,
+     "downloads": 0
+    },
+    {
      "name": "SonicRiders-Android-Setup-v0.15.0.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.15.0/SonicRiders-Android-Setup-v0.15.0.zip",
      "size": 22720379,
-     "downloads": 0
+     "downloads": 4
     },
     {
      "name": "SonicRiders-iOS-Setup-v0.15.0.zip",
@@ -36,7 +48,7 @@
      "name": "SonicRiders-PC-Setup-v0.15.0.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.15.0/SonicRiders-PC-Setup-v0.15.0.zip",
      "size": 22714976,
-     "downloads": 0
+     "downloads": 6
     },
     {
      "name": "SonicRiders-Switch-Setup-v0.15.0.zip",
@@ -69,13 +81,13 @@
      "name": "RidersRebuilt-Android-NoPC-32bit-v0.14.4.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.14.4/RidersRebuilt-Android-NoPC-32bit-v0.14.4.zip",
      "size": 99029956,
-     "downloads": 92
+     "downloads": 95
     },
     {
      "name": "RidersRebuilt-Android-NoPC-64bit-v0.14.4.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.14.4/RidersRebuilt-Android-NoPC-64bit-v0.14.4.zip",
      "size": 107964179,
-     "downloads": 262
+     "downloads": 264
     },
     {
      "name": "SonicRiders-Android-Setup-v0.14.4.zip",
