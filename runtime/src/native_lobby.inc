@@ -358,6 +358,7 @@ static void live_poll(void) {
     g_native_session = 1;
     g_online_cpus = !!g_settings.online_cpus;
     g_online_ring_caps = !!g_settings.online_ring_capsules;
+    g_online_fair_caps = !!g_settings.fair_capsules;
     native_save_keep();
     /* The host fixes its own rules BEFORE it connects: net_connect() sends them to the guests (WELCOME), and an
      * unfixed rule can read differently at that moment than the value fixed afterwards. Super Sonic flight did: with

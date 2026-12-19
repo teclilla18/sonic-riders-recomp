@@ -2,7 +2,12 @@
 
 ## Unreleased
 
-- **Eight players online (BETA).** An online room now holds up to eight players in one race, on PC, Linux and Android. This is a beta test: bugs still exist (see the release notes for the known ones). Online version 47; every player needs this version.
+- **Fair 100-ring capsules** (Game rules, on by default with the Riders Rebuilt rules; online it is the host's choice): the gold 100-ring capsule comes back 0.3 seconds after it is taken instead of 25 seconds, so the racer behind the leader gets it too, and each racer can take one once per lap.
+- **Online: the "games no longer match" check looks at the race itself** (each racer's position, speed, lap, air, level and state), not at values that are only for show. Six eight-player test sessions had ended over such values.
+- **Track vote: the time left is shown,** as a number at the top right (red for the last five seconds) and a bar above the tracks.
+- **Track vote: a player's tag no longer shows another player's number.**
+- **PC: the keyboard plays player 1 even when player 1 has a controller chosen by name** on the Controls page.
+- **Eight players online (BETA).** An online room now holds up to eight players in one race, on PC, Linux and Android. This is a beta test: bugs still exist (see the release notes for the known ones). Online version 49; every player needs this version.
 - **Switch and Switch 2: no online play in this version.** The original Switch cannot keep an eight-racer online race at full speed, and Switch 2 online was not tested on hardware. Mode Select shows no Online row on these consoles. Everything offline works as before.
 - **Online: after a race the room goes back to the vote by itself.** The end-of-race menu no longer offers Restart and Replay online (Replay was broken there); the game chooses Back to Menu for the room.
 - **Online: a room carries on when player 1 leaves.** Another player's game takes over as host, also between races: the results, the way back to the vote and the next race all work without player 1.

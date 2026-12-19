@@ -1601,6 +1601,13 @@ void tab_gameplay() {
               "charge keeps your speed for 0.45 seconds, and the options below. Off: the original game's rules."))
         settings_apply();
     ImGui::BeginDisabled(!g_settings.ring_cap_999);
+    if (check("Fair 100-ring capsules", &g_settings.fair_capsules,
+              "On: the gold 100-ring capsule comes back almost at once, so the racer behind the leader gets it too, and "
+              "each racer can take one once per lap. Off: it comes back after 25 seconds. Online, the host's choice "
+              "counts for the room."))
+        settings_apply();
+    ImGui::EndDisabled();
+    ImGui::BeginDisabled(!g_settings.ring_cap_999);
     if (check("Hold up to 999 rings", &g_settings.rings_999,
               "On: a racer holds up to 999 rings. Off: 100 at most, like the original games; the other Riders "
               "Rebuilt rules stay. Online, rooms always use 999."))

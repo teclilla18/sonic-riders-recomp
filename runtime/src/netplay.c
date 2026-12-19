@@ -108,9 +108,10 @@ static uint32_t get32(const uint8_t* b) { return (uint32_t)b[0] | (uint32_t)b[1]
  * ports x 8 bytes (buttons u16, stick x/y, C x/y, L/R). Little-endian. */
 #define REC_HEADER 64
 enum { REC_BALANCED_SUPER = 128, REC_SUPER_RING_BUFF = 256, REC_ROSTER_LEVEL_BUFF = 512, REC_RELEASE_THRESHOLDS = 1024, REC_SUPER_TOP_FIRST_TEST = 2048, REC_SUPER_TOP_CURRENT = 4096, REC_ONLINE_ANNOUNCER_OFF = 8192 };
-enum { REC_EMERALD_START_50 = 16384, REC_ONLINE_CPUS = 32768, REC_NO_RING_CAPSULES = 65536, REC_INTRO_ZONES = 131072, REC_FINISH_RANKS = 262144, REC_FINISH_CLOCK = 524288 };
+enum { REC_EMERALD_START_50 = 16384, REC_ONLINE_CPUS = 32768, REC_NO_RING_CAPSULES = 65536, REC_INTRO_ZONES = 131072, REC_FINISH_RANKS = 262144, REC_FINISH_CLOCK = 524288, REC_FAIR_CAPSULES = 1048576 };
 static int g_legacy_intro, g_legacy_ranks, g_legacy_clock;
 static int g_online_cpus;
+static int g_online_fair_caps;      /* fair 100-ring capsules in this online race or recording (the host's room rule) */
 static int g_online_ring_caps = 1;  /* the 100-ring capsules in this online race (the host's room rule) */   /* CPU racers in this online race (the host's room rule; recordings carry it) */
 static int g_online_rules;  /* online_rules applies (a session, SR_ONLINE_RULES=1, or a recording made with them) */
 static int g_recorded_emerald_start_50 = 1;
@@ -139,7 +140,7 @@ static void rec_open(const char* path, int flags) {
           (settings_test_ring_thresholds() ? 0u : REC_RELEASE_THRESHOLDS) |
           (settings_super_top_speed_revision() >= SUPER_TOP_FIRST_TEST ? REC_SUPER_TOP_FIRST_TEST : 0u) |
           (settings_super_top_speed_revision() >= SUPER_TOP_CURRENT ? REC_SUPER_TOP_CURRENT : 0u) |
-          (g_online_announcer_off ? REC_ONLINE_ANNOUNCER_OFF : 0u) | (g_online_cpus ? REC_ONLINE_CPUS : 0u) | (g_online_ring_caps ? 0u : REC_NO_RING_CAPSULES) |
+          (g_online_announcer_off ? REC_ONLINE_ANNOUNCER_OFF : 0u) | (g_online_cpus ? REC_ONLINE_CPUS : 0u) | (g_online_ring_caps ? 0u : REC_NO_RING_CAPSULES) | (g_online_fair_caps ? REC_FAIR_CAPSULES : 0u) |
           (netplay_emerald_start_50() ? REC_EMERALD_START_50 : 0u));
     float k = settings_game_k();  /* the game's camera aspect (an online session's: the room's) */
     uint32_t kb;
@@ -184,6 +185,7 @@ static int rep_open(const char* path) {
     g_online_announcer_off = (super_flags & REC_ONLINE_ANNOUNCER_OFF) != 0;
     g_online_cpus = (super_flags & REC_ONLINE_CPUS) != 0;  /* older recordings: no CPU racers online */
     g_online_ring_caps = (super_flags & REC_NO_RING_CAPSULES) == 0;  /* older recordings: capsules on */
+    g_online_fair_caps = (super_flags & REC_FAIR_CAPSULES) != 0;     /* older recordings: 25 s respawn */
     settings_fix_super_classic(!(super_flags & REC_BALANCED_SUPER));  /* oldest recordings used Limit Break */
     settings_fix_legacy_super_balance((super_flags & REC_BALANCED_SUPER) && !(super_flags & REC_SUPER_RING_BUFF));
     settings_fix_legacy_gear_levels(!(super_flags & REC_ROSTER_LEVEL_BUFF));
@@ -799,7 +801,7 @@ static void net_send_welcome(int p) {
                      (uint8_t)((settings_ring_cap() == 999) | (settings_boost_hold() ? 2 : 0) |
                                (settings_ring_replenish() ? 4 : 0) | (settings_super_flight() ? 8 : 0) |
                                (settings_super_classic() ? 16 : 0) | (g_online_cpus ? 32 : 0) |
-                               (g_online_ring_caps ? 0 : 64)), 0};
+                               (g_online_ring_caps ? 0 : 64) | (g_online_fair_caps ? 128 : 0)), 0};
     float k = settings_game_k();
     uint32_t kb;
     memcpy(&kb, &k, 4);
@@ -1852,6 +1854,7 @@ static int net_connect(const char* spec) {
                 settings_fix_super_classic(m[6] & 16 ? 1 : 0);  /* and Classic Super Sonic */
                 g_online_cpus = m[6] & 32 ? 1 : 0;              /* and CPU racers */
                 g_online_ring_caps = m[6] & 64 ? 0 : 1;         /* and the 100-ring capsules */
+                g_online_fair_caps = m[6] & 128 ? 1 : 0;        /* and their fair respawn */
                 welcomed = 1;
                 if (!g_native_session || save_got == (1u << save_pieces) - 1) break;
                 continue;  /* seamless session: the save pieces follow (M_SAVE) */
@@ -1910,6 +1913,7 @@ void netplay_init(void) {  /* main(), before the devices: the modes decide SR_DE
         g_online_cpus = oc ? atoi(oc) != 0 : g_settings.online_cpus != 0;
         const char* rc = getenv("SR_ONLINE_RING_CAPSULES");  /* 0|1, tests */
         g_online_ring_caps = rc ? atoi(rc) != 0 : g_settings.online_ring_capsules != 0;
+        g_online_fair_caps = g_settings.fair_capsules != 0;
     }
     if (!rec && !rep && !net && !g_online_save) return;
     if (rep && net) rt_fatal("SR_REPLAY and SR_NET cannot be used together");
@@ -1977,6 +1981,8 @@ int netplay_online_cpus(void) { return g_online_rules && (g_online_cpus || big_r
 int netplay_extra_seats(void) { return big_room() ? g_ports - SI_PORTS : 0; }
 /* patches.txt (capsule update): the online rules apply and the room races without the 100-ring capsules */
 int netplay_no_ring_capsules(void) { return g_online_rules && !g_online_ring_caps; }
+/* game_levels.c: fair 100-ring capsules for this race (a session or recording: the host's rule; else the setting) */
+int netplay_fair_capsules(void) { return g_online_rules || g_rep ? g_online_fair_caps : g_settings.fair_capsules != 0; }
 int netplay_emerald_start_50(void) { return !g_online_rules && g_recorded_emerald_start_50; }
 /* three or four humans online: every peer runs the solo HUD per seat and shows only its own racer full screen */
 int netplay_solo_count(uint32_t n) { return g_online_rules && (n == 3 || n == 4); }

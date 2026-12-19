@@ -66,6 +66,7 @@ typedef struct Settings {
     int keep_level;     /* a racer keeps the gear level reached after losing rings (#55); offline */
     int ww_no_fall;     /* no fall after 5 s the wrong way, no turn-around sign or sound (cheats.c); on by default, offline */
     int prize_rings;    /* offline: rings for the Shop by finishing place (prize_rings.c, #55) */
+    int fair_capsules;        /* Riders Rebuilt rules: the 100-ring capsule comes back after 0.3 s, once a lap per racer (the host's choice online) */
     int online_ring_capsules; /* online races: 1 = the 100-ring capsules are on the course (the host's choice) */
     int shoes_fov;      /* field of view in a race on the Running Shoes (Sonic's / Shadow's Shoes), FOV_MIN..FOV_MAX; 120 by
                          * default (user, 2026-12-11: the runners look best wide); other gears use fov */
