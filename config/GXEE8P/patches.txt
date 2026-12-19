@@ -717,10 +717,21 @@ decl void si_session_delay(Cpu* c);
 decl void voice_probe(Cpu* c);
 80088D7C before voice_probe(c);
 
-# Character slots (runtime/src/char_slots.c): the Player Entry cursor reaches the added characters after the second
-# row's last tile (RIGHT past id 16; LEFT from id 8 wraps to the last added id). Other moves: the game's own code.
+# Character slots (runtime/src/char_slots.c): added characters have their own Player Entry page (R / L slides the
+# grid to it): the grid object's update builds and slides it, the cursor moves on it, and the cursor badge sits on the
+# added character's cell. Page 1 is the game's own.
 decl int char_slots_cursor(Cpu* c);
 819417DC before { if (char_slots_cursor(c)) return; }
+decl void char_slots_grid(Cpu* c, uint32_t obj);
+81938B8C before char_slots_grid(c, c->r[3]);
+decl uint32_t char_slots_highlight(uint32_t seat, uint32_t value);
+81940DBC after c->r[31] = char_slots_highlight(c->r[6], c->r[31]);
+decl void char_slots_grid_tile(uint32_t obj);
+8193FEA8 before char_slots_grid_tile(c->r[3]);
+# with a second page R / L flip pages: the game's random pick (R) moves to Z
+decl uint32_t char_slots_random(uint32_t racer, uint32_t pressed);
+8193E000 before c->r[3] = char_slots_random(c->r[14], c->r[3]);
+8193E970 before c->r[4] = char_slots_random(c->r[14], c->r[4]);
 # ... and the character card (f_81940A9C, after its picture and name sprites are stored) shows the added character's
 # own picture (card.png in its folder) instead of the base's.
 decl void char_slots_card(Cpu* c, uint32_t obj, uint32_t seat);

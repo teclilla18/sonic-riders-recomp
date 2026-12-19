@@ -3875,3 +3875,14 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   The plate uses the menu font, as typed when it lacks a capital (no Z).
 - Tested on PC [confirmed, pictures]: Blaze's card shows the user's art and "Blaze the Cat"; she still races after it;
   Amy's card with no added characters unchanged. Not tested: Switch, Android, online, 2P cards.
+
+### 2026-12-19 (later): Player Entry second page for added characters
+- User's design: R slides the whole character grid left to a second page whose cells added characters fill in order
+  (Silver first, then Blaze), "?" for the rest. Found with a RAM dump and pokes: the grid is the menu file's own layout
+  (scenes 0x0-0xF tiles, 0x15 the first seven top tiles on the grid object f_81938B8C, 0x24 the rest on one object
+  each f_8193FEA8); the object's matrix x moves the grid and cursors. The cursor badge's frame is the cell (8193DEE8).
+- Fix: page 2 = 16 more parts in a copy of scene 0x15 (tile-scene copies with the character's tile sprite or the
+  game's "?" sprite), slide 640 units in 12 frames, cursor keeps its cell, `order` key in character.ini. Vanilla R is
+  the game's random pick (8193E000, 8193E970): with added characters it moves to Z.
+- Tested on PC [confirmed, pictures]: both slides, Blaze picked on page 2 and raced, order with two entries, cursor back
+  to Amy, vanilla R unchanged, 16:9 clean. Not tested: 2+ local players, online, Switch/Android.

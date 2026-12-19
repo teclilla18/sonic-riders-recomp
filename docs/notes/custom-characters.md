@@ -315,8 +315,25 @@ Shared by every added character (Blaze first; Silver can use it with `base = Sha
   disc aliases of the base's (without them the race load waits forever). The game reads unpacked packs as they are.
 - **Voice = none:** a copy of the base's bank (gcax DTPK) with the `gcaxPCMD` samples zeroed, named `1Z<bank>`; same
   sizes, so every racer keeps its own bank slot. Tested: Blaze loads 1ZAMY.DAT, the others their own banks.
-- **Player Entry:** the cursor continues past the second row's last tile (id 16) to the added ids (patches.txt,
-  `char_slots_cursor`). The card shows the character's own picture and name plate; stats and type are still the base's.
+- **Player Entry, second page (2026-12-19, user's design):** R or L slides the whole grid 640 units left in 12 frames
+  (ease-out) to a page of 2 x 8 cells: the added characters in `order` (then name; ids follow the same order), "?"
+  tiles in the empty cells. Built from the menu file's own layout once per load (`grid_build`, free RAM 0x81AF7000):
+  scene list +8 {count, size, scene ptrs}; a scene {part count, size, part ptrs, parts}; part +8 = kind << 24 | number
+  (3 child scene, 4 sprite), +0x18 s16 x, y. Scenes 0x0-0xF = the 16 tiles {root, face sprite 0x37-0x47, frame 0x5C};
+  scene 0x15 places the first seven top tiles (played by the grid object, update f_81938B8C, whose matrix x +0x0C moves
+  them and the cursors), scene 0x24 the eighth and the second row (one object each, update f_8193FEA8, moved by
+  `char_slots_grid_tile`). Page 2 = 16 more parts in a copy of scene 0x15, each a copy of tile scene 0xF with the
+  character's tile sprite (`tile = <png>`, default: the head cut from the card picture; no picture: the base's face;
+  the second row's scenes start on their locked "?" frame, so they are not reused) or the game's "?" sprite 0x44.
+  The cursor badge's frame is the cell (8193DEE8 writes id, minus one past 11): 81940DBC gives an added id its own cell.
+  Flipping moves each player still choosing (work +0x38 + seat == 1; work = [[0x81A871F8] + obj+0x4E * 8 + 0x6000]) to
+  the same cell (a "?" cell: the last filled one) and back to where they were if they did not move. Vanilla R is the
+  game's random pick (internal bit 0x400, tested at 8193E000 and 8193E970): with added characters it moves to Z. Pads
+  from `si_camera_pad` (synced), so online every machine flips together. No added characters: nothing changes.
+  Tested on PC [confirmed, pictures]: slide both ways, Blaze picked on page 2 and raced, order (a test entry with
+  order 1 first, Blaze second), cursor back to Amy, vanilla R still random. Not tested: 2+ local players, online,
+  Switch/Android. 16:9 [confirmed, pictures]: only the page on screen is drawn once a slide ends.
+- **Card:** the card shows the character's own picture and name plate; stats and type are still the base's.
 - **Card picture and name plate (2026-12-19):** the card object (Sys2d, 0xC0 bytes) holds sprite numbers of the menu
   file: +0x88 picture (per id 819D3758[id]: c7 c9 c4 bd ...; Amy 0xBD = texture 62, a 128 x 128 C8), +0x8A name plate
   (819D376C[id] = 0x48 + ..., 162 x 32 strips of one 256 x 512 sheet, texture 2), set in f_81940A9C (81940B84 / 81940BA0).

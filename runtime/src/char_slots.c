@@ -22,6 +22,8 @@
  *   rebind = 28:9         ; optional, repeatable: meshes on node 28 follow node 9 (see racer_pack.c)
  *   card = card.png       ; optional (this is the default): the Player Entry card picture, any size (shown square)
  *   full_name = Blaze the Cat  ; optional: the card's name plate (default: name), shown in capitals
+ *   order = 2             ; optional: place on the added characters' grid page (lower first; then by name)
+ *   tile = tile.png       ; optional: the grid tile picture (default: the top of the card picture)
  * Test switch until the select screen lists added characters: SR_CHARSLOT=<racer>:<Name>[@frame] (sets the racer's id). */
 #include <dirent.h>
 #include <stdio.h>
@@ -64,6 +66,10 @@ typedef struct {
     char full_name[48];     /* the card's name plate (default: name), shown in capitals */
     uint8_t* name_px;       /* the plate, rendered once from the menu font */
     int name_sprite;
+    int order;              /* place on the added characters' grid page (then by name); ids follow it */
+    char tile[64];          /* grid tile picture (default: made from the card picture's top) */
+    uint8_t* tile_px;
+    int tile_sprite;
 } Added;
 
 static Added g_added[MAX_ADDED];
@@ -144,6 +150,7 @@ static int read_ini(Added* a, const char* dir, const char* folder) {
     if (!f) return 0;
     memset(a, 0, sizeof *a);
     a->base = -1;
+    a->order = 1000;
     a->type = -1;
     snprintf(a->name, sizeof a->name, "%s", folder);
     snprintf(a->dir, sizeof a->dir, "%s", dir);
@@ -172,6 +179,8 @@ static int read_ini(Added* a, const char* dir, const char* folder) {
         else if (!strcasecmp(k, "default_gear")) snprintf(a->default_gear, sizeof a->default_gear, "%s", v);
         else if (!strcasecmp(k, "card")) snprintf(a->card, sizeof a->card, "%s", v);
         else if (!strcasecmp(k, "full_name")) snprintf(a->full_name, sizeof a->full_name, "%s", v);
+        else if (!strcasecmp(k, "order")) a->order = atoi(v);
+        else if (!strcasecmp(k, "tile")) snprintf(a->tile, sizeof a->tile, "%s", v);
         else {
             static const char* const groups[4] = {"dash", "limit", "power", "cornering"};
             for (int g = 0; g < 4; g++)
@@ -181,7 +190,7 @@ static int read_ini(Added* a, const char* dir, const char* folder) {
     }
     fclose(f);
     if (!a->card[0]) snprintf(a->card, sizeof a->card, "card.png");
-    a->card_sprite = a->name_sprite = -1;
+    a->card_sprite = a->name_sprite = a->tile_sprite = -1;
     if (a->gltf && !a->pack[0] && !a->letter && a->base >= 0) a->letter = k_letters[a->base];  /* drawn by our renderer */
     if (a->unavailable) { rt_log("[chars] %s: available = no, left out", dir); return 0; }
     if (a->base < 0 || (!a->pack[0] && !a->letter)) {
@@ -376,7 +385,8 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
     if (!g_nadded) return;
     /* ids in a stable order: by name (the same on every machine with the same characters installed) */
     for (int i = 1; i < g_nadded; i++)
-        for (int j = i; j > 0 && strcasecmp(g_added[j - 1].name, g_added[j].name) > 0; j--) {
+        for (int j = i; j > 0 && (g_added[j - 1].order > g_added[j].order ||
+                                  (g_added[j - 1].order == g_added[j].order && strcasecmp(g_added[j - 1].name, g_added[j].name) > 0)); j--) {
             Added t = g_added[j]; g_added[j] = g_added[j - 1]; g_added[j - 1] = t;
         }
     /* composed packs: next to the mods folder, in a cache folder of their own (made again each start) */
@@ -590,22 +600,21 @@ void char_slots_linked(void) {
  * row continues past id 16 with the added characters (RIGHT from 16 -> 17, ..., the last added -> 8; LEFT the other
  * way), and the row toggle from an added id goes to the first row's last tile. Returns 1 when it moved the cursor
  * itself; 0 runs the game's own code. Reads the racer's id as stored (real). */
+/* The Player Entry cursor on the added characters' page (page 2: cell = id - 17, filled in order). Directions as the
+ * game's (0 right, 1 left, 2 and up: the other row). Page 1 is the game's own. */
 int char_slots_cursor(Cpu* c) {
     if (!g_nadded) return 0;
     const uint32_t racer = c->r[3], dir = c->r[4];
-    const int cur = (int)ld8(racer + 0xBA), last = FIRST_ADDED + g_nadded - 1;
-    int next = -1;
-    if (dir == 2) {
-        if (cur >= FIRST_ADDED) next = 7;
-    } else if (dir == 0) {
-        if (cur == 16) next = FIRST_ADDED;
-        else if (cur >= FIRST_ADDED) next = cur < last ? cur + 1 : 8;
-    } else {
-        if (cur == 8) next = last;
-        else if (cur >= FIRST_ADDED) next = cur > FIRST_ADDED ? cur - 1 : 16;
+    const int cur = (int)ld8(racer + 0xBA);
+    if (cur < FIRST_ADDED) return 0;
+    int cell = cur - FIRST_ADDED, n = g_nadded;
+    if (dir == 0) cell = (cell + 1) % n;
+    else if (dir == 1) cell = (cell + n - 1) % n;
+    else {
+        int other = cell < 8 ? cell + 8 : cell - 8;
+        if (other < n) cell = other;
     }
-    if (next < 0) return 0;
-    st8(racer + 0xBA, (uint8_t)next);
+    st8(racer + 0xBA, (uint8_t)(FIRST_ADDED + cell));
     c->r[4] = dir == 0 ? 0 : 1;
     return 1;
 }
@@ -667,8 +676,8 @@ void char_slots_frame(void) {
  * online play is unaffected; each machine shows the picture it has. */
 #include "third_party/stb_image.h"
 
-#define CARD_MARKS 0x81AFC000u  /* 0x300 per character: two 8 x 8 placeholders (picture, name), each after 0x20 bytes */
-#define CARD_MARK_STRIDE 0x300u
+#define CARD_MARKS 0x81AFC000u  /* 0x400 per character: three 8 x 8 placeholders (picture, name, tile), each after 0x20 bytes */
+#define CARD_MARK_STRIDE 0x400u
 void f_80031E2C(Cpu* c);  /* GXInitTexObj */
 void gx_host_image(uint32_t addr, const uint8_t* rgba, uint32_t w, uint32_t h);
 void shoes_menu_install(Cpu* c, uint32_t obj);
@@ -767,6 +776,81 @@ static int name_render(Added* a) {
     return 1;
 }
 
+/* The grid tile: tile = <png> if given, else the top of the card picture (the head), cut to the tiles' 54 x 30 shape
+ * around the picture's opaque middle, on the tiles' pale background. Drawn at twice the size (sharper). */
+enum { TILE_GX_W = 54, TILE_GX_H = 30, TILE_W = 108, TILE_H = 60 };
+static int tile_make(Added* a) {
+    if (a->tile_px) return 1;
+    const uint8_t* src = NULL;
+    uint8_t* own = NULL;
+    int w = 0, h = 0, x0 = 0, y0 = 0, cw = 0, ch = 0;
+    if (a->tile[0]) {
+        char path[600];
+        int n;
+        snprintf(path, sizeof path, "%s/%s", a->dir, a->tile);
+        own = stbi_load(path, &w, &h, &n, 4);
+        if (!own) rt_log("[chars] %s: tile picture %s not read", a->name, a->tile);
+        src = own;
+        cw = w;
+        ch = h;
+    }
+    if (!src) {
+        if (!card_load(a)) return 0;
+        src = a->card_px;
+        w = a->card_w;
+        h = a->card_h;
+        int bx0 = w, by0 = h, bx1 = -1, by1 = -1;
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+                if (src[((size_t)y * (size_t)w + (size_t)x) * 4 + 3] > 128) {
+                    if (x < bx0) bx0 = x;
+                    if (x > bx1) bx1 = x;
+                    if (y < by0) by0 = y;
+                    if (y > by1) by1 = y;
+                }
+        if (bx1 < 0) return 0;
+        /* the head: the top third of the figure, centred on its opaque pixels there */
+        int band = (by1 - by0 + 1) / 3;
+        long sx = 0, cnt = 0;
+        for (int y = by0; y < by0 + band; y++)
+            for (int x = bx0; x <= bx1; x++)
+                if (src[((size_t)y * (size_t)w + (size_t)x) * 4 + 3] > 128) { sx += x; cnt++; }
+        int cx = cnt ? (int)(sx / cnt) : (bx0 + bx1) / 2;
+        cw = (bx1 - bx0 + 1) * 3 / 4;
+        ch = cw * TILE_GX_H / TILE_GX_W;
+        x0 = cx - cw / 2;
+        y0 = by0;
+        if (x0 < 0) x0 = 0;
+        if (x0 + cw > w) x0 = w - cw;
+        if (y0 + ch > h) y0 = h - ch;
+        if (x0 < 0 || y0 < 0) return 0;
+    }
+    uint8_t* px = malloc((size_t)TILE_W * TILE_H * 4);
+    if (!px) { stbi_image_free(own); return 0; }
+    for (int y = 0; y < TILE_H; y++)
+        for (int x = 0; x < TILE_W; x++) {
+            /* box filter over the source pixels this one covers, over a pale blue-grey like the game's tiles */
+            int sx0 = x0 + x * cw / TILE_W, sx1 = x0 + (x + 1) * cw / TILE_W, sy0 = y0 + y * ch / TILE_H, sy1 = y0 + (y + 1) * ch / TILE_H;
+            if (sx1 <= sx0) sx1 = sx0 + 1;
+            if (sy1 <= sy0) sy1 = sy0 + 1;
+            unsigned r = 0, g = 0, b = 0, al = 0, n = 0;
+            for (int yy = sy0; yy < sy1 && yy < h; yy++)
+                for (int xx = sx0; xx < sx1 && xx < w; xx++) {
+                    const uint8_t* p = src + ((size_t)yy * (size_t)w + (size_t)xx) * 4;
+                    r += p[0] * p[3]; g += p[1] * p[3]; b += p[2] * p[3]; al += p[3]; n++;
+                }
+            uint8_t* d = px + ((size_t)y * TILE_W + (size_t)x) * 4;
+            unsigned bgr = 214, bgg = 222, bgb = 236, A = n ? al / n : 0;
+            d[0] = (uint8_t)(al ? (r / al * A + bgr * (255 - A)) / 255 : bgr);
+            d[1] = (uint8_t)(al ? (g / al * A + bgg * (255 - A)) / 255 : bgg);
+            d[2] = (uint8_t)(al ? (b / al * A + bgb * (255 - A)) / 255 : bgb);
+            d[3] = 255;
+        }
+    stbi_image_free(own);
+    a->tile_px = px;
+    return 1;
+}
+
 /* called by shoes_gear.c after it copied the menu lists (td: texture list header {count, entries}; sp: sprite list
  * {count, u32, records}; tmpl: a texture entry to start from) */
 void char_slots_menu_extend(Cpu* c, uint32_t td, uint32_t sp, uint32_t tmpl, uint32_t tex_cap, uint32_t sprite_cap) {
@@ -778,7 +862,10 @@ void char_slots_menu_extend(Cpu* c, uint32_t td, uint32_t sp, uint32_t tmpl, uin
             a->card_sprite = menu_entry(c, td, sp, tmpl, tex_cap, sprite_cap, marks + 0x20, a->card_px, a->card_w, a->card_h, 128, 128);
         if (name_render(a))
             a->name_sprite = menu_entry(c, td, sp, tmpl, tex_cap, sprite_cap, marks + 0x140, a->name_px, NAME_W, NAME_H, PLATE_W, PLATE_H);
-        rt_log("[chars] %s: Player Entry picture sprite %d, name sprite %d", a->name, a->card_sprite, a->name_sprite);
+        if (tile_make(a))
+            a->tile_sprite = menu_entry(c, td, sp, tmpl, tex_cap, sprite_cap, marks + 0x260, a->tile_px, TILE_W, TILE_H, TILE_GX_W, TILE_GX_H);
+        rt_log("[chars] %s: Player Entry picture sprite %d, name sprite %d, tile sprite %d", a->name, a->card_sprite,
+               a->name_sprite, a->tile_sprite);
     }
 }
 
@@ -791,4 +878,279 @@ void char_slots_card(Cpu* c, uint32_t obj, uint32_t seat) {
     if (a->card_sprite < 0 && !a->card_tried) shoes_menu_install(c, obj);
     if (a->card_sprite >= 0) st16(obj + 0x88, (uint16_t)a->card_sprite);
     if (a->name_sprite >= 0) st16(obj + 0x8A, (uint16_t)a->name_sprite);
+}
+
+/* ---- Player Entry: the added characters' page --------------------------------------------------------------------
+ *
+ * The grid is the menu file's own layout (graphicalData +8: scene list {u32 count, u32 size, scene pointers}; a scene:
+ * {u32 part count, u32 size, part pointers, parts}; a part's word +8 is (kind << 24 | number): kind 3 a child scene,
+ * 4 a sprite; its +0x18 holds s16 x, y). Scenes 0x0-0xF are the 16 tiles (part 1: the face sprite 0x37-0x47, part 2:
+ * the frame); scene 0x15 places the top row's first seven tiles, scene 0x24 the eighth and the second row. The object
+ * that plays scene 0x15 (update f_81938B8C) carries the whole grid: its matrix x (+0x0C) moves every tile and cursor.
+ *
+ * Page 2 is built from the same data once per menu load (free RAM at GRID_SCENES): a copy of the scene list whose
+ * scene 0x15 gets 16 more parts, 640 units to the right, on the same cells: the added characters' tiles in order
+ * (a copy of a tile scene with the character's tile sprite, char_slots_menu_extend), then "?" tiles (the game's own "?"
+ * sprite) for the empty cells. R or L flips the page for everyone (any player still choosing a character) and the
+ * grid slides 640 units in 12 frames with an ease-out; each such player's cursor keeps its cell (a "?" cell: the last
+ * filled one). The page is read from the synced pads, so every machine online flips together. No added characters:
+ * nothing changes. */
+#define GRID_SCENES 0x81AF7000u
+#define GRID_SCENES_END 0x81AFC000u
+#define GRID_STRIP 0x15u
+#define GRID_REST 0x24u
+#define GRID_TILE 0xFu        /* the scene copied for new tiles */
+#define GRID_QUESTION 0x44u   /* the game's "?" sprite (26 x 24) */
+#define GRID_SHIFT 640
+#define GRID_SLIDE_FRAMES 12
+void si_camera_pad(int ch, GcPad* p);
+extern unsigned long long g_game_frames_done;
+
+static uint32_t g_grid_gd, g_grid_list;
+static int g_grid_cells[16][2];
+static int g_page, g_slide;  /* g_slide: 0 .. GRID_SLIDE_FRAMES towards page 2 */
+static uint32_t g_grid_x;    /* the grid's x offset now (float bits) */
+static uint32_t g_strip, g_strip_parts[25];  /* our scene 0x15: the game's 9 parts, then page 2's 16 */
+static int g_strip_shown = -1;
+
+/* only the page on screen is drawn once a slide ends (wide screens show beyond the 640 units of the grid): page 1:
+ * the game's parts; sliding: both; page 2: the root, the game's last part, page 2's tiles */
+static void strip_show(int mode) {
+    if (!g_strip || mode == g_strip_shown) return;
+    g_strip_shown = mode;
+    uint32_t n = 0;
+    st32(g_strip + 8 + 4 * n++, g_strip_parts[0]);
+    if (mode != 2)
+        for (int k = 1; k < 9; k++) st32(g_strip + 8 + 4 * n++, g_strip_parts[k]);
+    else
+        st32(g_strip + 8 + 4 * n++, g_strip_parts[8]);
+    if (mode != 0)
+        for (int k = 9; k < 25; k++) st32(g_strip + 8 + 4 * n++, g_strip_parts[k]);
+    st32(g_strip, n);
+}
+static uint8_t g_z_pressed[4];
+
+static int native_at_cell(int cell) { return cell < 11 ? cell : cell + 1; }  /* the grid skips id 11 */
+static int cell_of_native(int id) { return id == 11 ? 0 : id < 11 ? id : id - 1; }
+
+static uint32_t grid_alloc(uint32_t* at, uint32_t n) {
+    uint32_t a = *at;
+    if (a + n > GRID_SCENES_END) return 0;
+    *at = (a + n + 31) & ~31u;
+    return a;
+}
+
+/* a copy of scene p; words pointing inside it are moved with it */
+static uint32_t scene_clone(uint32_t* at, uint32_t p) {
+    uint32_t size = ld32(p + 4);
+    if (size < 8 || size > 0x2000) return 0;
+    uint32_t q = grid_alloc(at, size);
+    if (!q) return 0;
+    for (uint32_t i = 0; i < size; i += 4) {
+        uint32_t w = ld32(p + i);
+        st32(q + i, w >= p && w < p + size ? w - p + q : w);
+    }
+    return q;
+}
+
+static int is_ptr(uint32_t p) { return p >> 24 == 0x80 || p >> 24 == 0x81; }
+
+/* the Player Entry grid's layout: scene 0x15 with 9 parts (a root, 7 tiles, one more), 0x24 with 10 (a root, 9 tiles),
+ * child-scene parts; tile scene 0xF {root, face sprite, frame}. The grid object's update is shared with other menus. */
+static int grid_layout(uint32_t gd) {
+    uint32_t sl = ld32(gd + 8);
+    if (!is_ptr(sl)) return 0;
+    uint32_t n = ld32(sl);
+    if (n <= GRID_REST || n > 200) return 0;
+    uint32_t strip = ld32(sl + 8 + 4 * GRID_STRIP), rest = ld32(sl + 8 + 4 * GRID_REST), tile = ld32(sl + 8 + 4 * GRID_TILE);
+    if (!is_ptr(strip) || !is_ptr(rest) || !is_ptr(tile)) return 0;
+    if (ld32(strip) != 9 || ld32(rest) != 10 || ld32(tile) != 3) return 0;
+    uint32_t p1 = ld32(strip + 12), r1 = ld32(rest + 12), t1 = ld32(tile + 12);
+    if (!is_ptr(p1) || !is_ptr(r1) || !is_ptr(t1)) return 0;
+    if (ld8(p1 + 8) != 3 || ld8(r1 + 8) != 3 || ld8(t1 + 8) != 4) return 0;
+    if ((ld32(r1 + 8) & 0xFFFF) != 8 || (ld32(t1 + 8) & 0xFFFF) != 0x37) return 0;  /* tile 8 first; face sprite 0x37 */
+    return 1;
+}
+
+static int grid_build(uint32_t gd) {
+    uint32_t sl = ld32(gd + 8), n = ld32(sl);
+    uint32_t strip = ld32(sl + 8 + 4 * GRID_STRIP), rest = ld32(sl + 8 + 4 * GRID_REST), tile = ld32(sl + 8 + 4 * GRID_TILE);
+    for (int k = 0; k < 7; k++) {
+        uint32_t xy = ld32(ld32(strip + 12 + 4 * (uint32_t)k) + 0x18);
+        g_grid_cells[k][0] = (int16_t)(xy >> 16);
+        g_grid_cells[k][1] = (int16_t)xy;
+    }
+    for (int k = 0; k < 9; k++) {
+        uint32_t xy = ld32(ld32(rest + 12 + 4 * (uint32_t)k) + 0x18);
+        g_grid_cells[7 + k][0] = (int16_t)(xy >> 16);
+        g_grid_cells[7 + k][1] = (int16_t)xy;
+    }
+    uint32_t at = GRID_SCENES;
+    uint32_t list = grid_alloc(&at, 8 + 4 * (n + 1 + (uint32_t)g_nadded));
+    if (!list) return 0;
+    for (uint32_t i = 0; i < 8 + 4 * n; i += 4) st32(list + i, ld32(sl + i));
+    uint32_t count = n;
+    /* the "?" tile: the game's "?" sprite, centred where the faces sit */
+    uint32_t q = scene_clone(&at, tile);
+    if (!q) return 0;
+    uint32_t face = ld32(q + 12);
+    uint32_t fxy = ld32(face + 0x18);
+    st32(face + 8, (ld32(face + 8) & 0xFFFF0000u) | GRID_QUESTION);
+    st32(face + 0x18, (uint32_t)(uint16_t)((int16_t)(fxy >> 16) + 14) << 16 | (uint16_t)((int16_t)fxy + 3));
+    uint32_t question = count;
+    st32(list + 8 + 4 * count++, q);
+    int scene_of[16], native_scene[16];
+    for (int k = 0; k < 16; k++) scene_of[k] = (int)question;
+    for (int k = 0; k < 7; k++) native_scene[k] = (int)(ld32(ld32(strip + 12 + 4 * (uint32_t)k) + 8) & 0xFFFF);
+    for (int k = 0; k < 9; k++) native_scene[7 + k] = (int)(ld32(ld32(rest + 12 + 4 * (uint32_t)k) + 8) & 0xFFFF);
+    for (int k = 0; k < g_nadded && k < 16; k++) {
+        uint32_t sprite = (uint32_t)g_added[k].tile_sprite;
+        if (g_added[k].tile_sprite < 0) {  /* no picture: its base's face (the second row's scenes open on "?") */
+            uint32_t ns = ld32(sl + 8 + 4 * (uint32_t)native_scene[cell_of_native(g_added[k].base)]);
+            sprite = ld32(ld32(ns + 12) + 8) & 0xFFFF;
+        }
+        uint32_t t = scene_clone(&at, tile);
+        if (!t) return 0;
+        uint32_t f = ld32(t + 12);
+        st32(f + 8, (ld32(f + 8) & 0xFFFF0000u) | sprite);
+        scene_of[k] = (int)count;
+        st32(list + 8 + 4 * count++, t);
+    }
+    /* the strip: its 9 parts (the game's), then 16 cells of page 2 (copies of its first tile part) */
+    uint32_t part = ld32(strip + 12), part_size = ld32(strip + 16) - part;
+    if (part_size < 0x1C || part_size > 0x200) return 0;
+    uint32_t s = grid_alloc(&at, 8 + 4 * 25 + 16 * part_size);
+    if (!s) return 0;
+    st32(s, 25);
+    st32(s + 4, 8 + 4 * 25 + 16 * part_size);
+    for (uint32_t k = 0; k < 9; k++) st32(s + 8 + 4 * k, ld32(strip + 8 + 4 * k));
+    for (uint32_t k = 0; k < 16; k++) {
+        uint32_t d = s + 8 + 4 * 25 + k * part_size;
+        for (uint32_t i = 0; i < part_size; i += 4) st32(d + i, ld32(part + i));
+        st32(d + 8, (ld32(part + 8) & 0xFFFF0000u) | (uint32_t)scene_of[k]);
+        st32(d + 0x18, (uint32_t)(uint16_t)(g_grid_cells[k][0] + GRID_SHIFT) << 16 | (uint16_t)g_grid_cells[k][1]);
+        st32(s + 8 + 4 * (9 + k), d);
+    }
+    g_strip = s;
+    for (uint32_t k = 0; k < 9; k++) g_strip_parts[k] = ld32(strip + 8 + 4 * k);
+    for (uint32_t k = 0; k < 16; k++) g_strip_parts[9 + k] = ld32(s + 8 + 4 * (9 + k));
+    st32(list + 8 + 4 * GRID_STRIP, s);
+    st32(list, count);
+    st32(gd + 8, list);
+    g_grid_list = list;
+    rt_log("[chars] Player Entry: second grid page built (%d added, scenes %u-%u, %u bytes)", g_nadded, question, count - 1,
+           at - GRID_SCENES);
+    return 1;
+}
+
+/* the menu's work for this screen (the cursor state per player: +0x38 + seat, 1 = choosing a character) */
+static uint32_t grid_work(uint32_t obj) {
+    uint32_t base = ld32(0x81A871F8u);
+    if (base >> 24 != 0x80 && base >> 24 != 0x81) return 0;
+    uint32_t w = ld32(base + ld8(obj + 0x4E) * 8u + 0x6000u);
+    return w >> 24 == 0x80 || w >> 24 == 0x81 ? w : 0;
+}
+
+static void grid_flip(uint32_t obj) {
+    static int8_t left_from[4] = {-1, -1, -1, -1}, put_on[4] = {-1, -1, -1, -1};  /* page 1 id, the page 2 id given */
+    uint32_t work = grid_work(obj);
+    g_page ^= 1;
+    for (uint32_t seat = 0; seat < 4; seat++) {
+        if (work && ld8(work + 0x38 + seat) != 1) continue;  /* not choosing a character */
+        uint32_t r = RACERS + seat * RACER_SIZE;
+        int id = (int)ld8(r + 0xBA), next;
+        if (g_page) {
+            int cell = id < FIRST_ADDED ? cell_of_native(id) : id - FIRST_ADDED;
+            next = FIRST_ADDED + (cell < g_nadded ? cell : g_nadded - 1);
+            left_from[seat] = (int8_t)id;
+            put_on[seat] = (int8_t)next;
+        } else {
+            /* not moved on page 2: back where the player was; else the same cell */
+            next = id == put_on[seat] && left_from[seat] >= 0 ? left_from[seat]
+                 : id >= FIRST_ADDED ? native_at_cell(id - FIRST_ADDED) : id;
+            left_from[seat] = put_on[seat] = -1;
+        }
+        st8(r + 0xBA, (uint8_t)next);
+    }
+    rt_log("[chars] Player Entry: page %d", g_page + 1);
+}
+
+/* patches.txt, 81938B8C: the grid object's update (once per frame while Player Entry is up) */
+void char_slots_grid(Cpu* c, uint32_t obj) {
+    if (!g_nadded || ld16(obj + 0x34) != GRID_STRIP) return;
+    uint32_t gd = ld32(obj + 0x40);
+    if (!is_ptr(gd)) return;
+    static uint32_t rejected;
+    if (gd == rejected) return;
+    if (gd != g_grid_gd || ld32(gd + 8) != g_grid_list) {
+        g_grid_list = g_strip = 0;
+        g_strip_shown = -1;
+        g_page = g_slide = 0;
+        if (!grid_layout(gd)) {  /* another menu */
+            rejected = gd;
+            return;
+        }
+        g_grid_gd = gd;
+        shoes_menu_install(c, obj);  /* the sprites (the tiles) first */
+        if (!grid_build(gd)) {
+            rt_log("[chars] Player Entry: no second grid page (no room)");
+            rejected = gd;
+            return;
+        }
+    }
+    static uint16_t previous[4];
+    static unsigned long long last;
+    int recent = g_game_frames_done - last <= 3;
+    last = g_game_frames_done;
+    int flip = 0;
+    for (int seat = 0; seat < 4; seat++) {
+        GcPad pad;
+        si_camera_pad(seat, &pad);
+        unsigned pressed = recent ? pad.buttons & ~previous[seat] : 0;
+        previous[seat] = pad.buttons;
+        if (pressed & 0x60) flip = 1;  /* R or L */
+        g_z_pressed[seat] = (pressed & 0x10) ? 1 : 0;  /* Z: the game's random pick (char_slots_random) */
+    }
+    if (flip) grid_flip(obj);
+    if (g_page && g_slide < GRID_SLIDE_FRAMES) g_slide++;
+    if (!g_page && g_slide > 0) g_slide--;
+    float t = (float)g_slide / GRID_SLIDE_FRAMES, e = 1.0f - (1.0f - t) * (1.0f - t);  /* ease-out */
+    if (!g_page) e = t * t;  /* coming back: the same curve mirrored */
+    float x = -(float)GRID_SHIFT * e;
+    memcpy(&g_grid_x, &x, 4);
+    st32(obj + 0x0C, g_grid_x);
+    int mode = g_slide == 0 ? 0 : g_slide == GRID_SLIDE_FRAMES ? 2 : 1;
+    strip_show(mode);
+    if (mode == 2) {  /* the second row's objects: out of every screen shape */
+        float far = -4.0f * GRID_SHIFT;
+        memcpy(&g_grid_x, &far, 4);
+    }
+}
+
+/* patches.txt, 8193FEA8: the objects that draw the eighth top tile and the second row (one tile each, scene 0x24) slide
+ * with the strip */
+void char_slots_grid_tile(uint32_t obj) {
+    if (!g_nadded || !g_grid_list || ld16(obj + 0x5E) != GRID_REST || ld32(obj + 0x40) != g_grid_gd) return;
+    st32(obj + 0x0C, g_grid_x);
+}
+
+/* patches.txt, 8193E000: the game picks a random character on R (internal bit 0x400); with a second page R and L flip
+ * pages, so the random pick moves to Z */
+uint32_t char_slots_random(uint32_t racer, uint32_t pressed) {
+    if (!g_nadded || !g_grid_list) return pressed;
+    uint32_t seat = (racer - RACERS) / RACER_SIZE;
+    pressed &= ~0x400u;
+    if (seat < 4 && g_z_pressed[seat]) {
+        g_z_pressed[seat] = 0;
+        pressed |= 0x400u;
+    }
+    return pressed;
+}
+
+/* patches.txt, 81940DBC: the cursor's place on the grid (an animation frame = the cell, 0-15: the id, one less past
+ * the skipped id 11); an added character's cursor sits on its own cell of page 2, on screen where that cell is */
+uint32_t char_slots_highlight(uint32_t seat, uint32_t value) {
+    if (seat >= 8 || !g_nadded) return value;
+    int id = (int)ld8(RACERS + seat * RACER_SIZE + 0xBA);
+    return id >= FIRST_ADDED ? (uint32_t)(id - FIRST_ADDED) : value;  /* the game's value is the cell (8193DEE8) */
 }
