@@ -95,7 +95,28 @@ maintainer's). Validator: `py -3 -I tools/ninja_pack_audit.py <package> [nodes|m
 - Whether the binary assets themselves are tracked in git (needs guard approval by exact hash, as for other
   approved files) is the maintainer's choice.
 
+## Decision (user, 2026-12-19): route B
+Real new ids, stats and select-screen entries; Silver's own 65-node skeleton and clips, drawn through our renderer
+path. Open: animation-group meanings, Silver-over-Shared rule, stats / texts / art / voice, git vs release extras.
+
+## Checkpoint 1: converter (2026-12-19)
+- `tools/ninja2glb/` (build: `tools/ninja2glb/build.ps1 -LlvmMingw <dir>`): `.gno` + `.gvr` folder -> `.glb`, using
+  the launcher model exporter's own reader and writer (copied from codex/modkit `gear_icon.cpp`,
+  `modkit_glb.cpp`), plus a GX texture decoder with in-file palettes (C4 / C8 needed by the gear). Textures are
+  re-indexed by NGTL order (the GVR files' own index fields are not local indices: gear `GEff01` says 0, is 3).
+- Silver: 65 nodes, 29 meshes, 4,818 triangles = Mesh materials.csv exactly; five alternate hand shapes per hand
+  kept as hidden switchable parts (as the game's racer models carry them), the third shape visible by default
+  (node flags). Psychic Wave: 4 nodes, 3 meshes, 477 triangles, bounds identical to Psychic Wave.blend.
+- Rendered side by side with the blends (same orthographic cameras, rest pose; sheets in the worktree's ignored
+  `build/ninja2glb/checkpoint1/`): proportions, orientation, scale, UVs and textures match [confirmed, offline
+  preview]. Differences, both material, not geometry: (1) the gear glow material has a green ambient colour and
+  zero diffuse; glTF has no slot for that (raw values kept in `extras.riders_material`), so the preview looks
+  black/white there; (2) the `ac_eff` effect ring shows in the preview, not in the blend's viewport.
+  Both need the game's own material evaluation, i.e. the runtime draw. GEff01 decodes pixel-identical to the
+  package PNG.
+- NOT done: the in-game runtime test of Checkpoint 1 (model drawn by the game's renderer).
+
 ## Status
-- [done] audit, validator tool. [not started] converter, ids / tables, select screen, gear, rendering, online.
+- [done] audit, validator tool, offline converter (Checkpoint 1 offline part). [not started] runtime draw, ids / tables, select screen, gear, rendering, online.
 - Next: maintainer's answers (STATE / handoff "Open work"), then Checkpoint 1 (model + textures drawn in a PC
   preview, compared against the blend).
