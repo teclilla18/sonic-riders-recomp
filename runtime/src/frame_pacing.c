@@ -515,6 +515,7 @@ static void frame_end_body(Cpu* c) {
     { void lv_racers_frame(void); lv_racers_frame(); }
     { void time_trial_frame(void); time_trial_frame(); }  /* Time Attack leaderboard runs (time_trial.c) */
     poke_at();
+    { void pack_unpack_frame(Cpu* c); pack_unpack_frame(c); }  /* SR_UNPACK (developer tool, pack_unpack.c) */
     ram_hash();
     { void netplay_frame_start(void); netplay_frame_start(); }  /* the state checksum for record/replay/online */
     shot_step();
