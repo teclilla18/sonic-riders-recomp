@@ -767,8 +767,13 @@ if ($builtExe) {
     $here = Join-Path $Root "Sonic Riders.lnk"
     try { New-Shortcut $here; Log "Created the shortcut 'Sonic Riders' in this folder." } catch { Log "Could not create a shortcut ($($_.Exception.Message)); start build\host-mingw\sonicriders.exe from this folder instead." "Yellow" }
     if (-not $DesktopShortcut) { $DesktopShortcut = (Ask "Put a 'Sonic Riders' shortcut on your desktop? (y/n)" "y") -replace "^[yY].*", "yes" -replace "^[nN].*", "no" }
+    # a test build (VERSION says "-test") gets its own desktop shortcut name, so the official 'Sonic Riders' shortcut
+    # keeps starting the official install (testers keep both, user 2026-12-19)
+    $deskName = "Sonic Riders.lnk"
+    $verFile = Join-Path $Root "VERSION"
+    if ((Test-Path $verFile) -and ((Get-Content -Raw $verFile) -match "-test")) { $deskName = "Sonic Riders TEST.lnk" }
     if ($DesktopShortcut -eq "yes") {
-        try { New-Shortcut (Join-Path ([Environment]::GetFolderPath("Desktop")) "Sonic Riders.lnk"); Log "Created the desktop shortcut." } catch { Log "Could not create the desktop shortcut." "Yellow" }
+        try { New-Shortcut (Join-Path ([Environment]::GetFolderPath("Desktop")) $deskName); Log "Created the desktop shortcut '$($deskName -replace '\.lnk$','')'." } catch { Log "Could not create the desktop shortcut." "Yellow" }
     }
     Log ""
     Log "PC: start the game with the 'Sonic Riders' shortcut. Keep this folder: the game, your disc image" "Green"
