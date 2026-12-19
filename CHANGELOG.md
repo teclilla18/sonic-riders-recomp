@@ -4,6 +4,8 @@
 
 - **PC: "Extra details everywhere"** (F1 > Picture > Extras): reflective wet floors and glowing neon on every track, in daylight too. Before, they only showed on night tracks, and v0.15.0 had hidden the switch that changes that (it was called "Night effects on every track"). Off by default; needs Reflections at Low or higher.
 
+  ![Night Chase with Extra details: the wet floor reflects the city lights](docs/images/v0.15.1/extra-details.jpg)
+
 ## v0.15.0 · Eight Players (Beta) (2026-12-18)
 
 - **No separate Online page any more:** online play lives in the game (Mode Select > Online). The PC launcher's Online page, the unused Online page of the settings menu, the Switch installer's second "Sonic Riders Online" icon and the Linux menu's "Sonic Riders Online" entry are gone. On a Switch that already has the old Online icon, it now simply starts the game.
