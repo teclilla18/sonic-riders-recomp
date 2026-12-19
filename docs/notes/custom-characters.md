@@ -157,6 +157,14 @@ candidate Silver clips by pose, for the maintainer to confirm.
   (purpose not labelled, author asks for permission). Audition folder `.local/zg-silver/audition/` (97 originals,
   10 events, READ ME FIRST.txt, clips.tsv). Builder script kept local (scratch). Loudness of the game's own voices
   still to be measured for levelling.
+- **Maintainer's picks (2026-12-19, silver-voice-selection.json): 26 clips, 9 events** (character select 1,
+  boost 2, trick 2, jump / exertion 4, attack 2, damage 7, victory 2, other places 3, defeat 3; start dash left
+  empty = silent). Sources: p01 16, p02 6, p05 4. Local bank `.local/zg-silver/voice-bank/<pack>/<event>/` (one
+  folder per source pack so a contribution can be removed alone) + `origins.json` (cue, packs, creator, link,
+  actor, rate, length, loudness, levelling gain). Levelling: active-part RMS, all picks turned down to the quietest
+  (-14.5 dB), gains 0 to -7.1 dB, nothing raised. The game's own voice banks (`gcax` DTPK) are not readable by
+  vgmstream, so the absolute level is set by ear against the other racers once the voice plays in a race.
+  Mixed rates (16 / 32 / 48 kHz) and one stereo clip: the runtime resamples / downmixes at play time.
 - In-game test needs Silver's character entry (not built yet); until then a test-only switch can route one
   existing racer's voice events to the pack (never in releases).
 
