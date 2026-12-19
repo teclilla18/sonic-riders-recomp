@@ -149,6 +149,14 @@ candidate Silver clips by pose, for the maintainer to confirm.
   stamp_3 are one identical 0.32 s clip. Trick voices need the maintainer's choice (use it for every trick, leave
   tricks silent, or another line). Mixed rates suggest more than one source recording inside pack 01; whether it is
   one actor throughout is not provable from the data: the maintainer's ear decides.
+- All six packs inspected 2026-12-19 (local only): p02 (CrossWorlds, Catgod13) has 66 real lines (the other 164
+  AWB entries hold no audio), mostly 48 kHz, incl. three distinct trick lines; p03 (Mario Kart 8 Deluxe) 80 BFWAV in
+  BARS at 28 kHz, names map via the BARS table (DSH dash, JP_ACT jump action, DMG, GOL_TOP / GOL_BAD); p04 / p05
+  (Smash Wii U nus3bank, 43 each); p06 (Frontiers ACB, opaque sa#### names). 418 clips, 338 distinct; 31 groups
+  repeat across packs: p01, p02 and p05 share recordings (same sessions). Excluded: p04 (different actor), p06
+  (purpose not labelled, author asks for permission). Audition folder `.local/zg-silver/audition/` (97 originals,
+  10 events, READ ME FIRST.txt, clips.tsv). Builder script kept local (scratch). Loudness of the game's own voices
+  still to be measured for levelling.
 - In-game test needs Silver's character entry (not built yet); until then a test-only switch can route one
   existing racer's voice events to the pack (never in releases).
 
