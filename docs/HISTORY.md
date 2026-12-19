@@ -3894,3 +3894,5 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - Blaze packaged like Silver's voice: `.local/release-extras/characters/Blaze/` (tdrr-model/, scrimblocrimbo-card/,
   each with CREDITS.txt / origins.json); setup.ps1 and setup_mac.py copy `characters/` whole; a character whose model
   file is missing is left out instead of hanging the race load. PC tested from that folder [confirmed].
+- Blaze attack check: computer racers as Blaze attack with Amy's attack entry without errors [confirmed, log]; no
+  picture of the head during the attack yet (the test cameras cannot show a computer racer from behind).

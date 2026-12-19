@@ -377,7 +377,10 @@ replace Amy's default-gear pack. Kept outside git (`characters/Blaze/` in the te
 - **Amy head / hammer issue [likely fixed]:** Amy's hammer hangs on node 28 (a head child; hidden, shown and moved by her
   attack motions). The mod put head meshes on node 28, so Amy's motions moved them. `rebind = 28:9` moves them to the
   head (node 9, taking node 28's matrix slot). Head correct while racing [confirmed, pictures]; not yet seen during an
-  attack animation. Blaze has no hammer: Amy's attack shows no weapon.
+  attack animation. Blaze has no hammer: Amy's attack shows no weapon. Attack runs (2026-12-19, PC): with all seven
+  computer racers poked to id 17 (`SR_POKEAT=<f>:<racer+0xBA>:11` at 4300-4420) and SR_ATKLOG=1, Blaze racers attack
+  (e.g. racer 5 at steps 7262, 7505, same steps on a rerun) without errors [confirmed, log]. No picture yet:
+  SR_CAMTARGET needs split screen and SR_CAMFOLLOW puts the view inside the racer; a chase view of a CPU is needed.
 - **PC tested (scripted Metal City, AI drives player 1):** id 17 selected through the cursor, her composed model and board
   load, she animates, tricks and finishes laps; silent bank loaded; native races unchanged (Jet, Amy).
 - **Missing from the mod (needed for a finished entry):** results / HUD icon art (card picture: scrimblocrimbo's
