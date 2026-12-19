@@ -346,7 +346,7 @@ static void page_hashes(uint32_t blk, uint32_t* out) {
  * last 64 frames, and a desync writes the frame in question to desync-<frame>-p<seat>.bin on each machine: two
  * such files, one per machine, show the exact bytes that differ (tools: compare them offset by offset). */
 static int menu_screen(uint32_t* work);
-enum { SIMRING = 64, SIM_RACERS = 8 * GAME_PLAYER_SIZE, SIM_BYTES = 8 * GAME_PLAYER_SIZE + 16 };
+enum { SIMRING = 600 /* 10 s (20 MB): a host that hears of a desync late, its guests running behind it, still holds that frame (64 did not: live test 2026-12-18) */, SIM_RACERS = 8 * GAME_PLAYER_SIZE, SIM_BYTES = 8 * GAME_PLAYER_SIZE + 16 };
 static uint8_t* g_sim_ring;
 static uint32_t g_sim_f[SIMRING];
 enum { TRACERING = 1024 };

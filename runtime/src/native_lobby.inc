@@ -525,6 +525,27 @@ static void auto_online_pad(GcPad* p) {  /* the local controller, each time it i
     int sc = menu_screen(NULL);
     if (g_net && !g_net_ended) {
         {   /* SR_AUTO_CPU=1: a fill-in player; the game's CPU drives its racer in races (netplay.c PAD_SEAT_CPU) */
+            {   /* SR_AUTO_DRIVE=1: this player drives like a person in races: the stick wanders, jumps, boosts, drifts
+                 * and tricks at random moments (the same sequence every run). A CPU-driven fill-in never showed the
+                 * differences a human racer on Running Gear triggers on other machines. */
+                static int drive = -1; static uint32_t rng = 0x2F6E2B1u; static int steer, hold_a, hold_b, hold_l, hold_r;
+                if (drive < 0) drive = getenv("SR_AUTO_DRIVE") != NULL;
+                if (drive && sc < 0) {
+                    rng = rng * 1664525u + 1013904223u;
+                    uint32_t r = rng >> 8;
+                    if (r % 40 == 0) steer = (int)(r >> 8) % 201 - 100;
+                    if (r % 90 == 1) hold_a = 4 + (int)(r >> 10) % 50;
+                    if (r % 240 == 2) hold_b = 2 + (int)(r >> 10) % 30;
+                    if (r % 200 == 3) { hold_l = 10 + (int)(r >> 10) % 60; hold_r = 0; }
+                    if (r % 200 == 4) { hold_r = 10 + (int)(r >> 10) % 60; hold_l = 0; }
+                    p->stick_x = (uint8_t)(128 + steer); p->stick_y = 228;
+                    if (hold_a > 0) { hold_a--; p->buttons |= 0x0100; }
+                    if (hold_b > 0) { hold_b--; p->buttons |= 0x0200; }
+                    if (hold_l > 0) { hold_l--; p->buttons |= 0x0040; p->trig_l = 255; }
+                    if (hold_r > 0) { hold_r--; p->buttons |= 0x0020; p->trig_r = 255; }
+                    return;
+                }
+            }
             static int cpu = -1;
             if (cpu < 0) cpu = getenv("SR_AUTO_CPU") != NULL;
             if (cpu && sc < 0) {
