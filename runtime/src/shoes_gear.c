@@ -760,7 +760,7 @@ static int menu_help_text(uint32_t dest, uint32_t large, uint32_t small, int sel
         "Connect with a friend.",
         "Select the number of players.",
         "Fill empty places with racers.",
-        "Allow the big ring items.",
+        "Allow hundred ring capsules.",
         "Allow more rings and levels.",
         "Gain rings from air rewards.",
         "Use the classic super rules.",

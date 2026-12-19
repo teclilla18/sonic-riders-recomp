@@ -376,6 +376,8 @@ static void sim_dump(uint32_t f) {
         rt_log("[net] desync detail: the state of frame %u is no longer kept", f);
         return;
     }
+    static int dumped;
+    if (dumped++) return;  /* one per run: every later goodbye asked for another frame (500 files in a live test) */
     char name[64];
     snprintf(name, sizeof name, "desync-%u-p%d.bin", f, g_me + 1);
     FILE* out = fopen(name, "wb");
@@ -1399,9 +1401,8 @@ static void net_poll(int ms) {
  * device that draws fewer than 60 pictures a second in a full race (an OLED Switch with eight racers) slips a few
  * frames further behind every second, its inputs arrive too late to be used, and after 8 s it was dropped for
  * "falling behind" (live test 2026-12-18, the OLED 100 s into the race). So when a player is further behind than
- * its own usual distance (network delay), the host sleeps a little each frame, up to 6 ms (about 44 frames a
- * second): the room slows to that device, as lockstep did before, and only a device that cannot hold even that is
- * dropped. The sleep is host time only; nothing in the game depends on it. */
+ * its own usual distance (network delay), the host sleeps a little each frame, 0.6 ms at most (58 frames a second):
+ * enough for a device that is a frame or two a second short; one that needs more has to draw fewer pictures. The sleep is host time only; nothing in the game depends on it. */
 static void pace_to_slowest(uint32_t f, int racing) {
     static uint32_t base[MAXP], base_f[MAXP];
     static unsigned said;
@@ -1417,8 +1418,10 @@ static void pace_to_slowest(uint32_t f, int racing) {
     static uint64_t last_ns;
     uint64_t now = platform_now_ns();
     if (!worst) { last_ns = now; return; }
-    uint64_t ns = (uint64_t)worst * 700000ull;
-    if (ns > 6000000ull) ns = 6000000ull;
+    /* 0.6 ms at most: 58 frames a second. The first version went to 6 ms (44 fps) and the whole room played in slow
+     * motion for one OLED (user, live test: not acceptable). A device that needs more must draw fewer pictures. */
+    uint64_t ns = (uint64_t)worst * 150000ull;
+    if (ns > 600000ull) ns = 600000ull;
     if (worst >= 6 && said++ < 6) rt_log("[net] frame %u: pacing the room for player %d (%u frames behind its usual distance)", f, who + 1, worst);
     /* this frame ends no sooner than a 60 Hz frame plus the extra after the last one: a sleep inside the frame alone
      * is swallowed by the frame limiter (first try: the host stayed at 60 and the slow player was still dropped) */
@@ -2556,6 +2559,7 @@ static void native_race_return(GcPad* pad) {
      * and the black "Returning to main menu" screen stayed for good, the race running behind it). */
     uint32_t pause = find_game_task(0x8193637Cu), race = find_game_task(0x81838714u), menu = find_game_task(0x8192CF9Cu);
     int state = menu ? END_MENU : pause ? ld8(pause + 0x14) : race && ld8(race + 0x14) == 9 ? RESULTS : WAIT_FOR_PAUSE;
+    int phase_e = ld32(GAME_RACE_PHASE) == 0xEu;  /* the case the walk was written and tested for */
     if (state != previous) {
         previous = state;
         ticks = 0;
@@ -2571,8 +2575,16 @@ static void native_race_return(GcPad* pad) {
     } else if (state == RESULTS) {
         if (ticks % 30 == 4) pad->buttons = 0x0100u;
     } else if (state == WAIT_FOR_PAUSE) {
-        /* The game ignores Start during the countdown. */
-        if (ticks % 30 == 4) pad->buttons = 0x1000u;
+        /* The game ignores Start during the countdown. Two tries only: in an eight-seat race the pause that opens
+         * is not the task this walk knows, and Start every half second paused and unpaused the game for good behind
+         * the black screen (user, live test 2026-12-18). Then the player is left in control: the screen clears and
+         * the banner says how to leave. */
+        if (phase_e ? ticks % 30 == 4 : (ticks == 20 || ticks == 140)) pad->buttons = 0x1000u;
+        if (!phase_e && ticks == 260 && g_restore_ticks < 1500) {
+            g_restore_ticks = 1500;
+            overlay_set_banner("The online session has ended. Press START and choose Quit to leave this race.");
+            rt_log("[net] the automatic way back to the menu did not find the pause menu; the player is in control");
+        }
     } else if (state == PAUSE_MENU || state == CONFIRM) {
         /* Pause starts on Cancel. Up selects Quit, then Yes in the dialog.
          * The dialog animates in more slowly than the pause list. */

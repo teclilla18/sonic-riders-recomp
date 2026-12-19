@@ -257,7 +257,7 @@ static void timers_align(uint64_t before) {
 }
 
 /* The device's keyboard for the text rows (menu.cpp overlay_native_edit): open while a field is edited; what was
- * typed goes into the field, Enter / the console keyboard's OK is Done, Backspace on an empty field goes back. */
+ * typed goes into the field, Enter / the console keyboard's OK is Done, Esc cancels. */
 void overlay_native_edit(int kind, const char* initial);
 int overlay_native_edit_take(char* out, int cap);
 static void live_keyboard(void) {
@@ -267,16 +267,16 @@ static void live_keyboard(void) {
     if (!kind) return;
     char typed[128];
     int n = overlay_native_edit_take(typed, (int)sizeof typed);
-    const char* allowed = kind == EDIT_NAME ? "abcdefghijklmnopqrstuvwxyz0123456789" : kind == EDIT_IP ? "0123456789." : "0123456789";
+    const char* allowed = kind == EDIT_NAME ? "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789" : kind == EDIT_IP ? "0123456789." : "0123456789";
     size_t max = kind == EDIT_CODE ? 10 : sizeof live.input - 1;
     for (int i = 0; i < n && live.editing == kind; i++) {
         char c = typed[i];
         size_t len = strlen(live.input);
         if (c == '\r') { live.input[0] = 0; continue; }           /* the whole text follows */
         if (c == 0x1B) { live.input[0] = 0; live_accept(1); break; }  /* cancelled */
-        if (c == '\b') { live_accept(1); continue; }
+        if (c == '\b') { if (len) live.input[len - 1] = 0; continue; }  /* deletes; on an empty field it does nothing (it used to leave the field: user, 2026-12-18). Esc / B go back */
         if (c == '\n') { live.cursor = 0; live_accept(0); break; }   /* row 0 is the field itself: Done */
-        if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+        if (kind != EDIT_NAME && c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');  /* names keep their capitals (user, 2026-12-18) */
         if (strchr(allowed, c) && c && len < max) { live.input[len] = c; live.input[len + 1] = 0; }
     }
     if (n) live_rows();
