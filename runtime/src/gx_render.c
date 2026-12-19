@@ -2048,6 +2048,7 @@ static void aura_mix(float out[3], const float a[3], const float b[3], float t) 
     for (int i = 0; i < 3; i++) out[i] = a[i] + (b[i] - a[i]) * t;
 }
 
+static int g_cr_alpha_test;  /* gx_custom_racer.h: alpha >= 64 passes (Ninja models' cut-out edges) */
 static void aura_submit(GxFrame* f, const uint32_t* transform, uint32_t first, int texture, int opaque) {
     /* Keep the guest viewport and depth. Restore the draw state after the effect. */
     uint32_t saved_bp[256], saved_xfr[128], saved_matrix[12];
@@ -2075,6 +2076,7 @@ static void aura_submit(GxFrame* f, const uint32_t* transform, uint32_t first, i
         g_gx.bp[0xC0] = (1 << 19) | 0xF8AF;        /* texture RGB x vertex RGB */
         g_gx.bp[0xC1] = (1 << 19) | 0xF2F0;        /* texture alpha x vertex alpha */
     }
+    if (g_cr_alpha_test) g_gx.bp[0xF3] = 64u | (6u << 16) | (7u << 19);  /* alpha >= 64 AND always */
     if (opaque) {
         g_gx.bp[0x40] |= 1 << 4;  /* write depth for the textured mesh */
         g_gx.bp[0x41] = (1 << 3) | (1 << 4);
@@ -2330,6 +2332,7 @@ static int draw_shoes_aura(const uint32_t* transform, uint32_t step, int gold) {
 
 #include "gx_boost_fx.h"
 #include "gx_charge_aura.h"
+#include "gx_custom_racer.h"
 
 /* flags: bits 0-2 the effect profile (0 Sonic's Shoes, 1 Super Shadow, 2 Shadow's Shoes, 3 Super Sonic), bit 3 = the
  * boost has ended (the shared effect fades out; the older auras draw nothing then, except the Air Shoes' release) */
@@ -2568,6 +2571,7 @@ void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer
 /* BP 0x52: copy the EFB (or a part) to an XFB or a texture, optionally clearing it */
 /* draws: decoded on the thread writing the GX FIFO (the game's), timed for [hitch] and [perf] */
 void gx_draw(int prim, int vat, uint32_t count, const uint8_t* vertices, uint32_t vertex_size) {
+    if (g_gx.xf_reg[GX_XR_RACER] == 2) return;  /* an added character: the game's model is not drawn (custom_racer.c) */
     uint64_t t = rt_ticks();
     draw(prim, vat, count, vertices, vertex_size);
     g_draw_total += rt_ticks() - t;

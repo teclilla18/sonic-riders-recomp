@@ -1,0 +1,354 @@
+/* Added characters (route B, docs/notes/custom-characters.md): the racer is drawn from its own skinned glTF model with
+ * its own clips instead of the game's model. Included by gx_render.c; runs on the render thread from the
+ * GX_XF_CUSTOM_RACER pseudo-command (gx_fifo.c gx_custom_racer), so nothing here touches game memory.
+ *
+ * Files, in characters/<Name>/ (mods first, then the game folder; see custom_racer.c):
+ *   character.glb   skinned model with its clips as named animations (tools/ninja2glb --clips)
+ *   motion-map.ini  "<game animation id> = <clip name>" lines, plus "default = <clip name>"
+ * A gear drawn with the racer: gear/<Gear>/gear.glb (rigid; placed with "offset = x y z" in the character's
+ * motion-map.ini). Lighting is a fixed key + fill light in view space (first version; the game's own lights later). */
+#include "third_party/cgltf.h"
+#include "third_party/stb_image.h"
+
+typedef struct { float t[3], r[4], s[3]; } CrTrs;
+typedef struct { int node; int path; const float* in; const float* out; int n; } CrChannel;  /* path 0 t, 1 r, 2 s */
+typedef struct { char name[48]; CrChannel* ch; int nch; float length; } CrAnim;
+typedef struct {
+    uint32_t first, count;  /* in the index list */
+    int texture;            /* renderer texture id, -1 none */
+    float color[4];
+} CrPrim;
+typedef struct {
+    int loaded;             /* 0 not tried, 1 ready, -1 failed */
+    int nnodes, njoints, nverts, nidx;
+    int* parent;            /* per node */
+    CrTrs* rest;            /* per node */
+    int* joint_node;        /* per joint */
+    float (*inv_bind)[16];  /* per joint, column-major */
+    float (*pos)[3], (*nrm)[3], (*uv)[2], (*w)[4];
+    uint16_t (*j)[4];
+    uint32_t* idx;
+    CrPrim* prim; int nprim;
+    CrAnim* anim; int nanim;
+    /* motion map */
+    int map_id[128]; int map_clip[128]; int nmap; int default_clip;
+    float gear_offset[3];
+    /* gear (rigid) */
+    float (*gpos)[3], (*gnrm)[3], (*guv)[2]; uint32_t* gidx; CrPrim* gprim; int gnprim, gnverts, gnidx;
+    cgltf_data* data;
+} CrModel;
+
+static CrModel g_cr[8];  /* by racer */
+static char g_cr_name[8][32], g_cr_gear[8][32];
+
+static void cr_mat_trs(float m[16], const CrTrs* p) {  /* column-major T * R * S */
+    float x = p->r[0], y = p->r[1], z = p->r[2], w = p->r[3];
+    float r[9] = {1 - 2 * (y * y + z * z), 2 * (x * y + z * w), 2 * (x * z - y * w),
+                  2 * (x * y - z * w), 1 - 2 * (x * x + z * z), 2 * (y * z + x * w),
+                  2 * (x * z + y * w), 2 * (y * z - x * w), 1 - 2 * (x * x + y * y)};
+    for (int c = 0; c < 3; c++)
+        for (int k = 0; k < 3; k++) m[c * 4 + k] = r[c * 3 + k] * p->s[c];
+    m[3] = m[7] = m[11] = 0;
+    m[12] = p->t[0]; m[13] = p->t[1]; m[14] = p->t[2]; m[15] = 1;
+}
+static void cr_mul(float o[16], const float a[16], const float b[16]) {
+    float t[16];
+    for (int c = 0; c < 4; c++)
+        for (int r = 0; r < 4; r++)
+            t[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3];
+    memcpy(o, t, sizeof t);
+}
+
+static int cr_texture(const cgltf_texture_view* view) {
+    if (!view || !view->texture || !view->texture->image || !view->texture->image->buffer_view) return -1;
+    const cgltf_buffer_view* bv = view->texture->image->buffer_view;
+    int w, h, ch;
+    unsigned char* px = stbi_load_from_memory((const unsigned char*)bv->buffer->data + bv->offset, (int)bv->size, &w, &h, &ch, 4);
+    if (!px) return -1;
+    return gx_texture_from_rgba(w, h, px);  /* the texture keeps the pixels (gx_texture.c new_texture) */
+}
+
+/* every triangle primitive of the meshes attached to nodes, appended (rigid = no skin data) */
+static int cr_read_meshes(cgltf_data* d, int skinned, float (**pos)[3], float (**nrm)[3], float (**uv)[2],
+                          uint16_t (**jj)[4], float (**ww)[4], uint32_t** idx, CrPrim** prim, int* nprim, int* nverts,
+                          int* nidx) {
+    for (cgltf_size ni = 0; ni < d->nodes_count; ni++) {
+        const cgltf_node* node = &d->nodes[ni];
+        if (!node->mesh || (skinned && !node->skin)) continue;
+        if (node->name && !strncmp(node->name, "mesh_variant", 12)) continue;  /* hidden hand shapes: later */
+        float scale_check[16];
+        cgltf_node_transform_local(node, scale_check);
+        if (fabsf(scale_check[0]) + fabsf(scale_check[5]) + fabsf(scale_check[10]) < 1e-6f) continue;  /* hidden */
+        for (cgltf_size pi = 0; pi < node->mesh->primitives_count; pi++) {
+            const cgltf_primitive* p = &node->mesh->primitives[pi];
+            if (p->type != cgltf_primitive_type_triangles) continue;
+            const cgltf_accessor *ap = NULL, *an = NULL, *at = NULL, *aj = NULL, *aw = NULL;
+            for (cgltf_size a = 0; a < p->attributes_count; a++) {
+                const cgltf_attribute* at_ = &p->attributes[a];
+                if (at_->type == cgltf_attribute_type_position) ap = at_->data;
+                else if (at_->type == cgltf_attribute_type_normal) an = at_->data;
+                else if (at_->type == cgltf_attribute_type_texcoord && at_->index == 0) at = at_->data;
+                else if (at_->type == cgltf_attribute_type_joints && at_->index == 0) aj = at_->data;
+                else if (at_->type == cgltf_attribute_type_weights && at_->index == 0) aw = at_->data;
+            }
+            if (!ap || (skinned && (!aj || !aw))) continue;
+            int base = *nverts, cnt = (int)ap->count;
+            *pos = realloc(*pos, sizeof **pos * (size_t)(base + cnt));
+            *nrm = realloc(*nrm, sizeof **nrm * (size_t)(base + cnt));
+            *uv = realloc(*uv, sizeof **uv * (size_t)(base + cnt));
+            if (skinned) { *jj = realloc(*jj, sizeof **jj * (size_t)(base + cnt)); *ww = realloc(*ww, sizeof **ww * (size_t)(base + cnt)); }
+            for (int v = 0; v < cnt; v++) {
+                cgltf_accessor_read_float(ap, (cgltf_size)v, (*pos)[base + v], 3);
+                float n3[3] = {0, 1, 0}, t2[2] = {0, 0};
+                if (an) cgltf_accessor_read_float(an, (cgltf_size)v, n3, 3);
+                if (at) cgltf_accessor_read_float(at, (cgltf_size)v, t2, 2);
+                memcpy((*nrm)[base + v], n3, sizeof n3);
+                memcpy((*uv)[base + v], t2, sizeof t2);
+                if (skinned) {
+                    cgltf_uint j4[4] = {0, 0, 0, 0};
+                    cgltf_accessor_read_uint(aj, (cgltf_size)v, j4, 4);
+                    for (int k = 0; k < 4; k++) (*jj)[base + v][k] = (uint16_t)j4[k];
+                    cgltf_accessor_read_float(aw, (cgltf_size)v, (*ww)[base + v], 4);
+                }
+            }
+            int icnt = p->indices ? (int)p->indices->count : cnt;
+            *idx = realloc(*idx, sizeof **idx * (size_t)(*nidx + icnt));
+            for (int i = 0; i < icnt; i++)
+                (*idx)[*nidx + i] = (uint32_t)base + (p->indices ? (uint32_t)cgltf_accessor_read_index(p->indices, (cgltf_size)i) : (uint32_t)i);
+            *prim = realloc(*prim, sizeof **prim * (size_t)(*nprim + 1));
+            CrPrim* cp = &(*prim)[(*nprim)++];
+            cp->first = (uint32_t)*nidx; cp->count = (uint32_t)icnt;
+            cp->texture = -1;
+            cp->color[0] = cp->color[1] = cp->color[2] = cp->color[3] = 1;
+            if (p->material) {
+                cp->texture = cr_texture(&p->material->pbr_metallic_roughness.base_color_texture);
+                memcpy(cp->color, p->material->pbr_metallic_roughness.base_color_factor, sizeof cp->color);
+                /* the exporter writes the game's colour scale (0.75 grey = white); diffuse 0 (glow, effects) shows
+                 * as black in plain glTF: keep it visible until the game's own material model is used */
+                if (cp->color[0] + cp->color[1] + cp->color[2] < 0.05f) cp->color[0] = cp->color[1] = cp->color[2] = 1;
+            }
+            *nverts = base + cnt;
+            *nidx += icnt;
+        }
+    }
+    return *nprim > 0;
+}
+
+static cgltf_data* cr_open(const char* path) {
+    cgltf_options o;
+    memset(&o, 0, sizeof o);
+    cgltf_data* d = NULL;
+    if (cgltf_parse_file(&o, path, &d) != cgltf_result_success) return NULL;
+    if (cgltf_load_buffers(&o, d, path) != cgltf_result_success) { cgltf_free(d); return NULL; }
+    return d;
+}
+
+static int cr_load(CrModel* m, unsigned racer) {
+    char path[600], dir[512], line[256];
+    int custom_racer_dir(const char* kind, const char* name, char* out, size_t n);
+    if (!custom_racer_dir("characters", g_cr_name[racer], dir, sizeof dir)) return 0;
+    snprintf(path, sizeof path, "%s/character.glb", dir);
+    cgltf_data* d = cr_open(path);
+    if (!d || !d->skins_count) { rt_log("[custom] %s: no skinned model", path); if (d) cgltf_free(d); return 0; }
+    m->data = d;
+    const cgltf_skin* skin = &d->skins[0];
+    m->nnodes = (int)d->nodes_count;
+    m->parent = calloc((size_t)m->nnodes, sizeof *m->parent);
+    m->rest = calloc((size_t)m->nnodes, sizeof *m->rest);
+    for (int i = 0; i < m->nnodes; i++) {
+        const cgltf_node* n = &d->nodes[i];
+        m->parent[i] = n->parent ? (int)(n->parent - d->nodes) : -1;
+        CrTrs* r = &m->rest[i];
+        float t[3] = {0, 0, 0}, q[4] = {0, 0, 0, 1}, s[3] = {1, 1, 1};
+        if (n->has_translation) memcpy(t, n->translation, sizeof t);
+        if (n->has_rotation) memcpy(q, n->rotation, sizeof q);
+        if (n->has_scale) memcpy(s, n->scale, sizeof s);
+        memcpy(r->t, t, sizeof t); memcpy(r->r, q, sizeof q); memcpy(r->s, s, sizeof s);
+    }
+    m->njoints = (int)skin->joints_count;
+    m->joint_node = calloc((size_t)m->njoints, sizeof *m->joint_node);
+    m->inv_bind = calloc((size_t)m->njoints, sizeof *m->inv_bind);
+    for (int j = 0; j < m->njoints; j++) {
+        m->joint_node[j] = (int)(skin->joints[j] - d->nodes);
+        if (skin->inverse_bind_matrices) cgltf_accessor_read_float(skin->inverse_bind_matrices, (cgltf_size)j, m->inv_bind[j], 16);
+        else { memset(m->inv_bind[j], 0, 64); m->inv_bind[j][0] = m->inv_bind[j][5] = m->inv_bind[j][10] = m->inv_bind[j][15] = 1; }
+    }
+    if (!cr_read_meshes(d, 1, &m->pos, &m->nrm, &m->uv, &m->j, &m->w, &m->idx, &m->prim, &m->nprim, &m->nverts, &m->nidx)) {
+        rt_log("[custom] %s: no skinned triangles", path);
+        return 0;
+    }
+    m->nanim = (int)d->animations_count;
+    m->anim = calloc((size_t)(m->nanim ? m->nanim : 1), sizeof *m->anim);
+    for (int a = 0; a < m->nanim; a++) {
+        const cgltf_animation* an = &d->animations[a];
+        CrAnim* ca = &m->anim[a];
+        snprintf(ca->name, sizeof ca->name, "%s", an->name ? an->name : "");
+        ca->ch = calloc(an->channels_count ? an->channels_count : 1, sizeof *ca->ch);
+        for (cgltf_size c = 0; c < an->channels_count; c++) {
+            const cgltf_animation_channel* ch = &an->channels[c];
+            if (!ch->target_node || !ch->sampler) continue;
+            int path_kind = ch->target_path == cgltf_animation_path_type_translation ? 0
+                          : ch->target_path == cgltf_animation_path_type_rotation ? 1
+                          : ch->target_path == cgltf_animation_path_type_scale ? 2 : -1;
+            if (path_kind < 0) continue;
+            const cgltf_accessor* in = ch->sampler->input;
+            const cgltf_accessor* out = ch->sampler->output;
+            CrChannel* cc = &ca->ch[ca->nch++];
+            cc->node = (int)(ch->target_node - d->nodes);
+            cc->path = path_kind;
+            cc->n = (int)in->count;
+            float* fin = malloc(sizeof(float) * in->count);
+            int comps = path_kind == 1 ? 4 : 3;
+            float* fout = malloc(sizeof(float) * out->count * (size_t)comps);
+            for (cgltf_size k = 0; k < in->count; k++) cgltf_accessor_read_float(in, k, &fin[k], 1);
+            for (cgltf_size k = 0; k < out->count; k++) cgltf_accessor_read_float(out, k, &fout[k * (size_t)comps], (cgltf_size)comps);
+            cc->in = fin; cc->out = fout;
+            if (cc->n && fin[cc->n - 1] > ca->length) ca->length = fin[cc->n - 1];
+        }
+    }
+    /* motion map */
+    m->default_clip = m->nanim ? 0 : -1;
+    snprintf(path, sizeof path, "%s/motion-map.ini", dir);
+    FILE* f = fopen(path, "r");
+    while (f && fgets(line, sizeof line, f)) {
+        char key[32], val[64];
+        if (line[0] == '#' || sscanf(line, " %31[^= ] = %63[^\r\n]", key, val) != 2) continue;
+        if (!strcmp(key, "offset")) { sscanf(val, "%f %f %f", &m->gear_offset[0], &m->gear_offset[1], &m->gear_offset[2]); continue; }
+        int clip = -1;
+        for (int a = 0; a < m->nanim; a++) if (!strcmp(m->anim[a].name, val)) clip = a;
+        if (clip < 0) { rt_log("[custom] %s: no clip named '%s'", path, val); continue; }
+        if (!strcmp(key, "default")) m->default_clip = clip;
+        else if (m->nmap < 128) { m->map_id[m->nmap] = atoi(key); m->map_clip[m->nmap++] = clip; }
+    }
+    if (f) fclose(f);
+    /* the gear */
+    if (g_cr_gear[racer][0] && custom_racer_dir("gear", g_cr_gear[racer], dir, sizeof dir)) {
+        snprintf(path, sizeof path, "%s/gear.glb", dir);
+        cgltf_data* g = cr_open(path);
+        if (g && cr_read_meshes(g, 0, &m->gpos, &m->gnrm, &m->guv, NULL, NULL, &m->gidx, &m->gprim, &m->gnprim, &m->gnverts, &m->gnidx))
+            rt_log("[custom] gear %s: %d triangles", g_cr_gear[racer], m->gnidx / 3);
+        else rt_log("[custom] gear %s: not loaded", path);
+    }
+    rt_log("[custom] %s: %d nodes, %d joints, %d triangles, %d clips, %d mapped game animations",
+           g_cr_name[racer], m->nnodes, m->njoints, m->nidx / 3, m->nanim, m->nmap);
+    return 1;
+}
+
+static void cr_sample(const CrChannel* c, float t, float* out) {
+    int comps = c->path == 1 ? 4 : 3;
+    if (c->n <= 1 || t <= c->in[0]) { memcpy(out, c->out, sizeof(float) * (size_t)comps); return; }
+    if (t >= c->in[c->n - 1]) { memcpy(out, c->out + (size_t)(c->n - 1) * (size_t)comps, sizeof(float) * (size_t)comps); return; }
+    int lo = 0, hi = c->n - 1;
+    while (hi - lo > 1) { int mid = (lo + hi) / 2; if (c->in[mid] <= t) lo = mid; else hi = mid; }
+    float u = (t - c->in[lo]) / (c->in[hi] - c->in[lo]);
+    const float *a = c->out + (size_t)lo * (size_t)comps, *b = c->out + (size_t)hi * (size_t)comps;
+    float sign = 1;
+    if (comps == 4 && a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3] < 0) sign = -1;
+    float len = 0;
+    for (int k = 0; k < comps; k++) { out[k] = a[k] + (sign * b[k] - a[k]) * u; len += out[k] * out[k]; }
+    if (comps == 4 && len > 0) { len = 1.0f / sqrtf(len); for (int k = 0; k < 4; k++) out[k] *= len; }
+}
+
+/* matrix: the racer's model-to-view transform (3x4 rows, as the boost aura gets it); time in seconds */
+static void cr_emit(GxFrame* f, const float (*pos)[3], const float (*nrm)[3], const float (*uv)[2], const uint32_t* idx,
+                    const CrPrim* prims, int nprim, const uint32_t* transform) {
+    float tm[12];
+    memcpy(tm, transform, sizeof tm);
+    for (int p = 0; p < nprim; p++) {
+        const CrPrim* cp = &prims[p];
+        if (f->nverts + cp->count > f->cap_verts) gx_decode_sync();
+        f->verts = grow(f->verts, &f->cap_verts, f->nverts + cp->count, sizeof *f->verts);
+        f->idx = grow(f->idx, &f->cap_idx, f->nidx + cp->count, sizeof *f->idx);
+        uint32_t first = f->nidx;
+        for (uint32_t i = 0; i < cp->count; i++) {
+            uint32_t v = idx[cp->first + i];
+            f->idx[f->nidx++] = f->nverts;
+            GxVertex* out = &f->verts[f->nverts++];
+            memset(out, 0, sizeof *out);
+            memcpy(out->pos, pos[v], sizeof pos[v]);
+            memcpy(out->tex[0], uv[v], sizeof uv[v]);
+            /* key light from the upper front left in view space, plus fill */
+            float n[3];
+            for (int r = 0; r < 3; r++) n[r] = tm[r * 4] * nrm[v][0] + tm[r * 4 + 1] * nrm[v][1] + tm[r * 4 + 2] * nrm[v][2];
+            float l = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+            float d = l > 0 ? (n[0] * -0.35f + n[1] * 0.6f + n[2] * 0.72f) / l : 0;
+            float shade = 0.55f + 0.5f * (d > 0 ? d : 0);
+            for (int k = 0; k < 3; k++) out->col[0][k] = fminf(1.0f, cp->color[k] * shade / 0.75f * 0.75f);
+            out->col[0][3] = cp->color[3];
+        }
+        /* like aura_submit's opaque textured path, plus the alpha test Ninja models rely on: texels with alpha
+         * below 64 are cut out (the quill and fur edges; their colour is black in the textures) */
+        const uint32_t saved_f3 = g_gx.bp[0xF3];
+        g_cr_alpha_test = 1;
+        aura_submit(f, transform, first, cp->texture, 1);
+        g_cr_alpha_test = 0;
+        g_gx.bp[0xF3] = saved_f3;
+    }
+}
+
+void gx_draw_custom_racer(const uint32_t* transform, unsigned racer, int anim_id, float time) {
+    if (g_drop || racer >= 8 || !g_cr_name[racer][0]) return;
+    CrModel* m = &g_cr[racer];
+    if (!m->loaded) m->loaded = cr_load(m, racer) ? 1 : -1;
+    if (m->loaded < 0) return;
+    int clip = m->default_clip;
+    for (int i = 0; i < m->nmap; i++) if (m->map_id[i] == anim_id) clip = m->map_clip[i];
+    /* pose: rest, then the clip's channels (looping), then world matrices down the hierarchy */
+    static CrTrs local[1024];
+    static float world[1024][16];
+    if (m->nnodes > 1024) return;
+    memcpy(local, m->rest, sizeof *local * (size_t)m->nnodes);
+    if (clip >= 0) {
+        const CrAnim* a = &m->anim[clip];
+        float t = a->length > 0 ? fmodf(time, a->length) : 0;
+        for (int c = 0; c < a->nch; c++) {
+            const CrChannel* ch = &a->ch[c];
+            cr_sample(ch, t, ch->path == 0 ? local[ch->node].t : ch->path == 1 ? local[ch->node].r : local[ch->node].s);
+        }
+    }
+    for (int i = 0; i < m->nnodes; i++) {  /* glTF lists parents before children for this exporter */
+        float lm[16];
+        cr_mat_trs(lm, &local[i]);
+        if (m->parent[i] >= 0) cr_mul(world[i], world[m->parent[i]], lm);
+        else memcpy(world[i], lm, sizeof lm);
+    }
+    static float jm[1024][16];
+    for (int j = 0; j < m->njoints && j < 1024; j++) cr_mul(jm[j], world[m->joint_node[j]], m->inv_bind[j]);
+    static float (*sp)[3], (*sn)[3];
+    static int cap;
+    if (cap < m->nverts) { cap = m->nverts; sp = realloc(sp, sizeof *sp * (size_t)cap); sn = realloc(sn, sizeof *sn * (size_t)cap); }
+    for (int v = 0; v < m->nverts; v++) {
+        float p[3] = {0, 0, 0}, n[3] = {0, 0, 0};
+        for (int k = 0; k < 4; k++) {
+            float wt = m->w[v][k];
+            if (wt <= 0) continue;
+            const float* M = jm[m->j[v][k] < m->njoints ? m->j[v][k] : 0];
+            for (int r = 0; r < 3; r++) {
+                p[r] += wt * (M[r] * m->pos[v][0] + M[4 + r] * m->pos[v][1] + M[8 + r] * m->pos[v][2] + M[12 + r]);
+                n[r] += wt * (M[r] * m->nrm[v][0] + M[4 + r] * m->nrm[v][1] + M[8 + r] * m->nrm[v][2]);
+            }
+        }
+        memcpy(sp[v], p, sizeof p);
+        memcpy(sn[v], n, sizeof n);
+    }
+    GxFrame* f = frame();
+    const uint32_t tag = g_gx.xf_reg[GX_XR_RACER];
+    g_gx.xf_reg[GX_XR_RACER] = 0;  /* our own draws: no racer colour adjustment */
+    cr_emit(f, (const float (*)[3])sp, (const float (*)[3])sn, (const float (*)[2])m->uv, m->idx, m->prim, m->nprim, transform);
+    if (m->gnprim) {
+        uint32_t gt[12];
+        float tm[12];
+        memcpy(tm, transform, sizeof tm);
+        for (int r = 0; r < 3; r++)  /* translate by the gear offset in model space */
+            tm[r * 4 + 3] += tm[r * 4] * m->gear_offset[0] + tm[r * 4 + 1] * m->gear_offset[1] + tm[r * 4 + 2] * m->gear_offset[2];
+        memcpy(gt, tm, sizeof gt);
+        cr_emit(f, (const float (*)[3])m->gpos, (const float (*)[3])m->gnrm, (const float (*)[2])m->guv, m->gidx, m->gprim, m->gnprim, gt);
+    }
+    g_gx.xf_reg[GX_XR_RACER] = tag;
+}
+
+void gx_custom_racer_set(unsigned racer, const char* character, const char* gear) {
+    if (racer >= 8) return;
+    snprintf(g_cr_name[racer], sizeof g_cr_name[racer], "%s", character ? character : "");
+    snprintf(g_cr_gear[racer], sizeof g_cr_gear[racer], "%s", gear ? gear : "");
+}

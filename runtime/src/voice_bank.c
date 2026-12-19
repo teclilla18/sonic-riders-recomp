@@ -260,11 +260,11 @@ static void sound_test(Cpu* c) {
 
 int voice_request(Cpu* c) {
     uint32_t id = c->r[3];
+    sound_test(c);  /* any request carries the test (the gear loop updates come every step) */
     if ((id & 0xFFFF00FFu) != 0xA9010000u) return 0;
     static int log = -1;
     if (log < 0) { const char* e = getenv("SR_VOICELOG"); log = e && e[0] == '3'; }
     if (log) rt_log("[voice3] step %u line %02X lr %08X r28 %08X r29 %08X r30 %08X r31 %08X", ld32(0x8021BB64u),
                     (id >> 8) & 0xFF, c->lr, c->r[28], c->r[29], c->r[30], c->r[31]);
-    sound_test(c);
     return 0;
 }

@@ -281,8 +281,11 @@ static int aura_only(uint32_t racer) {
            ld8(racer + GAME_RACER_GEAR) == GAME_GEAR_CHAOS_EMERALD;
 }
 
+int custom_racer_on(int racer);
+void custom_racer_send(int ri, uint32_t racer, const float* transform);
 static int wants(int racer) {
     if (racer < 0 || racer >= RR_RACERS) return 0;
+    if (custom_racer_on(racer)) return 1;  /* an added character: the game's model is hidden (custom_racer.c) */
     if (g_env) return racer == 0;
     uint32_t player = GAME_PLAYERS + (uint32_t)racer * GAME_PLAYER_SIZE;
     return shoes_racer_on(player) || shadow_shoes_racer(player) || super_shadow_racer(player);
@@ -2513,7 +2516,7 @@ static int arm_pose(Armed* A, uint32_t obj, uint32_t palette, Mtx X) {
 void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     if (air_shoe_racer != racer || air_shoe_object != obj) air_shoe_show = sonic_jets = 0;
     env_init();
-    gx_racer_tag(1);
+    gx_racer_tag(custom_racer_on(racer_index(racer)) ? 2u : 1u);  /* 2: an added character, the game's model is hidden */
     if (racer == GAME_PLAYERS) clip_log(racer, racer, 0);
     g_draws++;
     int ri = racer_index(racer);
@@ -2564,7 +2567,9 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
         return;
     }
     if (!built) build_pose(ri);
-    race_jets(X, ri, racer, obj);
+    const int custom = custom_racer_on(ri);
+    if (custom) memset(g_mw, 0, sizeof g_mw[0] * (size_t)n);  /* the game's model collapses to a point */
+    else race_jets(X, ri, racer, obj);
     if (getenv("SR_RRANIM_FEET") && n > 68) {  /* diagnostics: ankles and toes, model space relative to the root base */
         Mtx bi, a1, a2, t1, t2;
         if (m_inv(bi, base)) {
@@ -2616,6 +2621,12 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
         }
     }
     if (!arm_pose(A, obj, palette, X)) return;
+    if (custom) {
+        Mtx m;
+        m_mul(m, X, base);
+        custom_racer_send(ri, racer, &m[0][0]);
+        return;
+    }
     const int shadow_aura = super_shadow_racer(racer) && super_shadow_uses_default_model();
     const int air_shoes = shadow_shoes_racer(racer);
     const int boosting = (ld32(racer + 0xA28u) & 0x400u) != 0;

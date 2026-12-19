@@ -280,6 +280,16 @@ static void load_xf(uint32_t addr, const uint8_t* data, uint32_t n) {
         gx_draw_air_shoe(matrix, rd32(data + 48), n == 25 ? bend : NULL);
         return;
     }
+    if (addr == GX_XF_CUSTOM_RACER && n == 15) {
+        uint32_t matrix[12];
+        for (int i = 0; i < 12; i++) matrix[i] = rd32(data + 4 * i);
+        uint32_t tbits = rd32(data + 56);
+        float time;
+        memcpy(&time, &tbits, sizeof time);
+        void gx_draw_custom_racer(const uint32_t* transform, unsigned racer, int anim_id, float time);
+        gx_draw_custom_racer(matrix, rd32(data + 48), (int)rd32(data + 52), time);
+        return;
+    }
     if (addr == GX_XF_BOOST_AURA && n == 14) {
         uint32_t matrix[12];
         for (int i = 0; i < 12; i++) matrix[i] = rd32(data + 4 * i);
@@ -891,6 +901,20 @@ void gx_air_shoe(const float* transform, unsigned side, const float* bend) {
             cmd[5 + 4 * i + b] = (uint8_t)(words[i] >> (24 - 8 * b));
     pipe_flush();
     gp_submit(cmd, (size_t)(5 + 4 * n));
+}
+
+void gx_custom_racer(const float* transform, unsigned racer, int anim_id, float time) {
+    uint8_t cmd[5 + 15 * 4] = {0x10, 0, 14, GX_XF_CUSTOM_RACER >> 8, GX_XF_CUSTOM_RACER & 255};
+    uint32_t words[15];
+    memcpy(words, transform, 12 * sizeof(uint32_t));
+    words[12] = racer;
+    words[13] = (uint32_t)anim_id;
+    memcpy(&words[14], &time, sizeof time);
+    for (int i = 0; i < 15; i++)
+        for (int byte = 0; byte < 4; byte++)
+            cmd[5 + 4 * i + byte] = (uint8_t)(words[i] >> (24 - 8 * byte));
+    pipe_flush();
+    gp_submit(cmd, sizeof cmd);
 }
 
 void gx_boost_aura(const float* transform, uint32_t step, unsigned racer, int gold, unsigned flags) {

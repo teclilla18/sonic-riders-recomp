@@ -210,6 +210,20 @@ skates, bike, Player Entry. Next: the same log for skates / bike and the missing
   0.1-0.2 mm [confirmed, Blender]. Body bounds differ only around the hands: the clips' visibility tracks (flags
   100001, the hand-shape switches) are not exported yet; the runtime needs them (which hand mesh shows).
 
+## First in-race draw (2026-12-19, PC, implemented + tested by scripted race)
+- `custom_racer.c` (game thread) + `gx_custom_racer.h` (render thread, included by gx_render.c) + pseudo-command
+  GX_XF_CUSTOM_RACER (gx_fifo.c): for an added character rr_anim_draw tags the racer draw 2 (gx_draw skips the game's
+  own model draws), and sends the racer's model-to-view matrix (X x base), the game's current animation id (racer
+  +0x764) and the time in it. The render thread loads characters/<Name>/character.glb once (cgltf), samples the
+  clip that motion-map.ini assigns (fallback "default"), skins on the CPU, draws with a fixed view-space key/fill
+  light and an alpha test (alpha >= 64: Ninja cut-out edges), then gear/<Gear>/gear.glb at "offset" (0 -0.045 0
+  from the blend). Test switch SR_CUSTOM_RACER=<racer>:<Character>[:<Gear>], SR_CUSTOM_ROOT=<content folder>.
+- Result (Metal City, AI driving racer 0): Silver on Psychic Wave in place of Sonic, correct shape, fur, cuffs, boots
+  and deck colours (picture in the worktree's ignored build/checkpoint/). Bugs fixed on the way: textures must keep
+  their pixels (new_texture owns them), racer colour adjustment off for our draws.
+- Not yet: clip mapping (all game animations show BD 00), hand-shape switches, the game's own lights/shadow,
+  Player Entry card, other gears' groups (SK, BK ...), split-screen check, online check (render only, no state).
+
 ## Status
 - [done] audit, validator tool, offline converter (Checkpoint 1 offline part). [not started] runtime draw, ids / tables, select screen, gear, rendering, online.
 - Next: maintainer's answers (STATE / handoff "Open work"), then Checkpoint 1 (model + textures drawn in a PC
