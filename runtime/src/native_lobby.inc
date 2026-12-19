@@ -141,6 +141,28 @@ static void live_exit(void) {
 }
 /* A failed join still owns the Mode Select task. Drop every submenu before
  * releasing the lobby so Back and Confirm work immediately on the Online row. */
+/* The original Switch races in rooms of up to four players for now (user decision, 2026-12-18). Its processor cannot
+ * hold an eight-racer online race at full speed (45-52 fps on the OLED at CPU 1785, game thread busy all the time, GPU
+ * not the limit), and a device that is behind either slows the room or is dropped. Rooms it hosts hold four; a room
+ * that grows past four while it is a guest is left with a message. SR_TEST_SMALLROOM=1: the same on a PC (tests). */
+static int small_console(void) {
+#if defined(__SWITCH__) && !defined(__SWITCH2__)
+    return 1;
+#else
+    static int t = -1;
+    if (t < 0) t = getenv("SR_TEST_SMALLROOM") != NULL;
+    return t;
+#endif
+}
+static void live_too_big(void) {
+    press_frame = 0;
+    online_choices = online_capacity = online_options = 0;
+    live_exit();
+    mode_select_online(1);
+    online_loading_set(0);
+    overlay_set_banner("This console races in rooms of up to four players for now.\nThe room has more than four, so you were moved out.");
+    rt_log("[online] room of more than four players on a console limited to four: left, back at Mode Select");
+}
 static void live_connection_lost(void) {
     press_frame = 0;
     online_choices = online_capacity = online_options = 0;
@@ -296,6 +318,10 @@ static void live_poll(void) {
     const LanLobby* v = live.room = lan_lobby_poll();
     if (v->error[0] || (lan_lobby_relay() && relay_info()->error[0])) {
         live_connection_lost();
+        return;
+    }
+    if (small_console() && (lan_lobby_relay() ? relay_info()->in_room && relay_info()->count > 4 : v->players > 4)) {
+        live_too_big();
         return;
     }
     if (lan_lobby_relay() && relay_info()->state == RELAY_ONLINE && v->state == LAN_IDLE) {
@@ -466,7 +492,7 @@ static void auto_online_tick(void) {  /* once a frame, with live_poll */
             if (!g_settings.online_name[0]) snprintf(g_settings.online_name, sizeof g_settings.online_name, "%s", auto_mode() == 1 ? "AutoHost" : "AutoGuest");
             online_choices = 1;
             online_choice = auto_mode() == 1 ? ONLINE_CREATE : auto_mode() == 3 ? ONLINE_BROWSE : ONLINE_QUICK;
-            lan_set_room_limit(LAN_MAX_PLAYERS);  /* as the menu does */
+            lan_set_room_limit(small_console() ? 4 : LAN_MAX_PLAYERS);  /* as the menu does */
             rt_log("[auto] opening Online: %s", auto_mode() == 1 ? "host a public room" : "quick race");
             live_open();
         }

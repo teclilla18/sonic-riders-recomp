@@ -2319,7 +2319,7 @@ static uint32_t mode_online_action(uint32_t work, uint32_t buttons) {
         } else {
             /* user (2026-12-17): the host does not pick a room size; a room takes players as they come, up to the
              * most a race holds, and races with whoever is in it. SR_ROOM_SEATS (tests) still sets a size. */
-            int seats = getenv("SR_ROOM_SEATS") ? lan_room_limit() : LAN_MAX_PLAYERS;
+            int seats = getenv("SR_ROOM_SEATS") ? lan_room_limit() : small_console() ? 4 : LAN_MAX_PLAYERS;
             rt_log("[online] requesting service %d, limit %d", online_choice, seats);
             lan_set_room_limit(seats);
             online_capacity = 0;
