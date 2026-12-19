@@ -1414,11 +1414,17 @@ static void pace_to_slowest(uint32_t f, int racing) {
         uint32_t extra = lag > base[p] + 2 ? lag - base[p] - 2 : 0;
         if (extra > worst) { worst = extra; who = p; }
     }
-    if (!worst) return;
+    static uint64_t last_ns;
+    uint64_t now = platform_now_ns();
+    if (!worst) { last_ns = now; return; }
     uint64_t ns = (uint64_t)worst * 700000ull;
     if (ns > 6000000ull) ns = 6000000ull;
-    if (worst >= 6 && said++ < 20) rt_log("[net] frame %u: pacing the room for player %d (%u frames behind its usual distance)", f, who + 1, worst);
-    platform_sleep_ns(ns);
+    if (worst >= 6 && said++ < 6) rt_log("[net] frame %u: pacing the room for player %d (%u frames behind its usual distance)", f, who + 1, worst);
+    /* this frame ends no sooner than a 60 Hz frame plus the extra after the last one: a sleep inside the frame alone
+     * is swallowed by the frame limiter (first try: the host stayed at 60 and the slow player was still dropped) */
+    uint64_t due = last_ns + 16666667ull + ns;
+    if (last_ns && now < due && due - now < 40000000ull) platform_sleep_ns(due - now);
+    last_ns = platform_now_ns();
 }
 static void confirm_inputs(uint32_t f, int racing, uint64_t silence_ns) {
     pace_to_slowest(f, racing);
