@@ -93,6 +93,8 @@ Main places:
 
 Community-made content is credited in the README Credits section with the creator, the original submission link,
 and any voice actor or source it builds on. Each contribution stays a separate, removable piece (its own files and
-its own origin record), so one item can be removed or replaced without touching the rest.
+its own origin record), so one item can be removed or replaced without touching the rest. The maintainer handles
+contributor permissions, correspondence and removal requests personally; the release checklist
+(docs/notes/release-readiness.md) records each item's status.
 
 > Riders Rebuilt respects community creators and original rights holders. If your work is featured in this project and you would like it removed, replaced, or its attribution corrected, please contact ridersplusgame@gmail.com. We will address your request promptly.

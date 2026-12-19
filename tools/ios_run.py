@@ -328,9 +328,10 @@ def main():
                 if os.path.isfile(os.path.join(src, name)):
                     shutil.copy2(os.path.join(src, name), os.path.join(stage, name))
                     n += 1
-            if os.path.isdir(os.path.join(src, "running-shoes")):
-                shutil.copytree(os.path.join(src, "running-shoes"), os.path.join(stage, "running-shoes"))
-                n += sum(len(f) for _, _, f in os.walk(os.path.join(stage, "running-shoes")))
+            for top in setup_mac.EXTRA_DIRS:
+                if os.path.isdir(os.path.join(src, top)):
+                    shutil.copytree(os.path.join(src, top), os.path.join(stage, top))
+                    n += sum(len(f) for _, _, f in os.walk(os.path.join(stage, top)))
             if not n:
                 print("no extra files in %s: nothing copied" % src)
                 return

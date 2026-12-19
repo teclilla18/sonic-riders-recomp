@@ -20,6 +20,7 @@
 #include <time.h>
 #include <math.h>
 #include <sys/stat.h>
+#include <dirent.h>
 
 #include "game_addrs.h"
 #include "runtime.h"
@@ -109,31 +110,26 @@ const char* mods_folder(int);
 /* voices/<name>/ from the last enabled mod that has one, else beside the game */
 static int find_dir(const char* name, char* dir, size_t n) {
     struct stat st;
-    char ini[600];
     const char* root = getenv("SR_CUSTOM_ROOT");  /* tests: a content folder somewhere else */
     if (root) {
         snprintf(dir, n, "%s/voices/%s", root, name);
-        snprintf(ini, sizeof ini, "%s/voice.ini", dir);
-        if (stat(ini, &st) == 0) return 1;
+        if (stat(dir, &st) == 0 && S_ISDIR(st.st_mode)) return 1;
     }
     for (int i = mods_count(); i-- > 0;) {
         if (!mods_enabled(i)) continue;
         snprintf(dir, n, "%s/%s/voices/%s", mods_base_dir(), mods_folder(i), name);
-        snprintf(ini, sizeof ini, "%s/voice.ini", dir);
-        if (stat(ini, &st) == 0) return 1;
+        if (stat(dir, &st) == 0 && S_ISDIR(st.st_mode)) return 1;
     }
     snprintf(dir, n, "voices/%s", name);
-    snprintf(ini, sizeof ini, "%s/voice.ini", dir);
-    return stat(ini, &st) == 0;
+    return stat(dir, &st) == 0 && S_ISDIR(st.st_mode);
 }
 
-static int load_bank(Bank* bank, const char* name) {
-    char dir[512], path[640], line[512];
-    if (!find_dir(name, dir, sizeof dir)) return 0;
+/* One voice.ini: lines "event = file, gain dB", files relative to that ini's folder. */
+static void load_ini(Bank* bank, const char* name, const char* dir) {
+    char path[900], line[512];
     snprintf(path, sizeof path, "%s/voice.ini", dir);
     FILE* f = fopen(path, "r");
-    if (!f) return 0;
-    snprintf(bank->name, sizeof bank->name, "%s", name);
+    if (!f) return;
     while (fgets(line, sizeof line, f) && bank->n < MAX_CLIPS) {
         char* p = line;
         while (*p == ' ' || *p == '\t') p++;
@@ -152,6 +148,34 @@ static int load_bank(Bank* bank, const char* name) {
         bank->n++;
     }
     fclose(f);
+}
+
+static int cmp_names(const void* a, const void* b) { return strcmp((const char*)a, (const char*)b); }
+
+/* voices/<Name>/voice.ini and every voices/<Name>/<contribution>/voice.ini (one folder per source, so removing a
+ * contribution is deleting its folder), subfolders in name order. */
+static int load_bank(Bank* bank, const char* name) {
+    char dir[512], sub[64][96], path[700];
+    struct stat st;
+    if (bank->loaded && !strcmp(bank->name, name)) return 1;  /* already read (clips may be playing) */
+    if (!find_dir(name, dir, sizeof dir)) return 0;
+    for (int i = 0; i < bank->n; i++) free(bank->clip[i].pcm);
+    memset(bank, 0, sizeof *bank);
+    snprintf(bank->name, sizeof bank->name, "%s", name);
+    load_ini(bank, name, dir);
+    int ns = 0;
+    DIR* d = opendir(dir);
+    for (struct dirent* e; d && (e = readdir(d)) && ns < 64;) {
+        if (e->d_name[0] == '.' || strlen(e->d_name) >= sizeof sub[0]) continue;
+        snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
+        if (stat(path, &st) == 0 && S_ISDIR(st.st_mode)) snprintf(sub[ns++], sizeof sub[0], "%s", e->d_name);
+    }
+    if (d) closedir(d);
+    qsort(sub, (size_t)ns, sizeof sub[0], cmp_names);
+    for (int i = 0; i < ns; i++) {
+        snprintf(path, sizeof path, "%s/%s", dir, sub[i]);
+        load_ini(bank, name, path);
+    }
     for (int e = 0; e < VOICE_EVENTS; e++) bank->last[e] = -1;
     bank->loaded = bank->n > 0;
     rt_log("[voice] %s: %d clips from %s", name, bank->n, dir);
@@ -159,8 +183,15 @@ static int load_bank(Bank* bank, const char* name) {
 }
 
 static Bank g_char_bank[8];  /* added characters (custom_racer.c): by racer */
+/* An added character never speaks with another character's voice: once a racer is named here the game's own voice
+ * lines stay muted for it even when its voice folder is missing or a removed contribution left an event without
+ * clips (that event is then silent). NULL / "" gives the racer back to the game. */
+static unsigned char g_char_named[8];
+
 void voice_bank_set_racer(int racer, const char* name) {
-    if (racer < 0 || racer >= 8 || !name || !name[0]) return;
+    if (racer < 0 || racer >= 8) return;
+    g_char_named[racer] = name && name[0];
+    if (!g_char_named[racer]) { g_char_bank[racer].loaded = 0; return; }
     if (!load_bank(&g_char_bank[racer], name)) rt_log("[voice] %s: no voices/%s/voice.ini (silent)", name, name);
 }
 
@@ -181,7 +212,7 @@ static Bank* bank_for_racer(int racer) {
     return racer == g_test_racer ? &g_test_bank : NULL;
 }
 
-int voice_bank_owns(int racer) { return racer >= 0 && racer < 8 && bank_for_racer(racer) != NULL; }
+int voice_bank_owns(int racer) { return racer >= 0 && racer < 8 && (g_char_named[racer] || bank_for_racer(racer) != NULL); }
 
 void voice_bank_play(int racer, int event) {
     if (g_log < 0) g_log = getenv("SR_VOICELOG") != NULL;

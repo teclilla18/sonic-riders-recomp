@@ -3886,3 +3886,11 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   the game's random pick (8193E000, 8193E970): with added characters it moves to Z.
 - Tested on PC [confirmed, pictures]: both slides, Blaze picked on page 2 and raced, order with two entries, cursor back
   to Amy, vanilla R unchanged, 16:9 clean. Not tested: 2+ local players, online, Switch/Android.
+
+### 2026-12-19 (later): community content policy, Blaze ready for release packaging
+- User: they handle contributor permissions personally; credits + one consolidated checklist, concerns recorded once.
+  Added: CLAUDE.md rule 7, CONTRIBUTING.md line, docs/notes/release-readiness.md (credits, permission status,
+  packaging, checks), README Credits with scrimblocrimbo's artwork link, removal notice moved to the very bottom.
+- Blaze packaged like Silver's voice: `.local/release-extras/characters/Blaze/` (tdrr-model/, scrimblocrimbo-card/,
+  each with CREDITS.txt / origins.json); setup.ps1 and setup_mac.py copy `characters/` whole; a character whose model
+  file is missing is left out instead of hanging the race load. PC tested from that folder [confirmed].

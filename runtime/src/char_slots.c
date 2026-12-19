@@ -197,6 +197,13 @@ static int read_ini(Added* a, const char* dir, const char* folder) {
         rt_log("[chars] %s: character.ini needs base = <native character> and pack = <file>", dir);
         return 0;
     }
+    if (a->pack[0] && !a->letter) {  /* its model removed (e.g. on a creator's request): not listed, not a hang */
+        char p[700];
+        snprintf(p, sizeof p, "%s/%s", dir, a->pack);
+        FILE* pf = fopen(p, "rb");
+        if (!pf) { rt_log("[chars] %s: its pack %s is missing, left out", dir, a->pack); return 0; }
+        fclose(pf);
+    }
     return 1;
 }
 
