@@ -370,11 +370,14 @@ static void update_delay(void) {
         if (p->rtt_n<v.samples) v.samples=p->rtt_n;
     }
     v.rtt_ms=(rtt+500)/1000; v.jitter_ms=(jitter+500)/1000;
-    /* PROTO 7 (netplay.c): every player's inputs are sent the moment they exist and the host passes a guest's on at
-     * once. With 2 players an input crosses one leg (host <-> guest); with 3-4 a guest's input crosses two (guest ->
-     * host -> other guest), so the two slowest legs. A guest knows only its own leg: it assumes another like it.
-     * (v0.13.6-v0.14.1 needed a full round trip because the host sent a frame only once all inputs were in.) */
-    int need=v.players>2 ? longest+(v.me==0?second:longest) : longest;
+    /* PROTO 8 (v0.15.0, netplay.c confirm_inputs): the host decides every frame and fills in an input that is not
+     * there yet, and a guest plays a frame only once the host's decision is back. So a guest runs one leg behind the
+     * host, and its own input must make the whole round trip (guest -> host, decision -> guest) inside the delay, or
+     * the host replaces it with the previous one: at the old one-leg rule a 2-player room at 184 ms ping had ~600 of
+     * 600 guest frames filled in (test 2026-12-19). Another guest's input crosses two legs (guest -> host -> guest),
+     * which is never more than twice the slowest one. */
+    (void)second;
+    int need=2*longest;
     int d=(need+16666)/16667+1;
     v.delay_auto=d<2?2:d>LAN_DELAY_MAX?LAN_DELAY_MAX:d;
     if (v.state!=LAN_STARTING) v.delay=v.delay_manual?v.delay_manual:v.delay_auto; /* fixed once Start is pressed */

@@ -8,7 +8,7 @@
 
 You can also meet players on the [official Discord server](https://discord.gg/nUuvcCXcRj).
 
-This guide covers v0.15.0, the eight-player **beta** (bugs still exist). Everyone needs v0.15.0 or v0.15.1 (online version **49**).
+This guide covers v0.15.0, the eight-player **beta** (bugs still exist). Everyone needs v0.15.0, v0.15.1 or v0.15.2 (online version **49**).
 Online works on Windows PC, Linux / Steam Deck, Android (both apps) and Mac. Switch, Switch 2, iPhone and iPad cannot
 play online in this version.
 The [v0.14.4 guide](https://github.com/teclilla18/sonic-riders-recomp/blob/v0.14.4/docs/MULTIPLAYER.md) covers the previous lobby.

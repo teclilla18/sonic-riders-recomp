@@ -65,7 +65,7 @@ The existing technical instructions below remain available.
 
 ## Install on Switch 2 Alpha
 
-Download [SonicRiders-Switch2-Setup-v0.15.1.zip](https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.15.1/SonicRiders-Switch2-Setup-v0.15.1.zip). Switch 2 is offline only in v0.15.0. Start with the [illustrated beginner booklet](install-switch2.md), or follow the [technical Switch 2 guide](SWITCH2-ALPHA.md) for advanced details.
+Download [SonicRiders-Switch2-Setup-v0.15.2.zip](https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.15.2/SonicRiders-Switch2-Setup-v0.15.2.zip). Switch 2 is offline only in v0.15.0. Start with the [illustrated beginner booklet](install-switch2.md), or follow the [technical Switch 2 guide](SWITCH2-ALPHA.md) for advanced details.
 
 The target folder is `/switch/sonicriders-switch2/`. Fresh defaults are 2x, 60 FPS and no automatic exit; live resolution changes are disabled. Keep existing settings, saves and caches. Hold Minus about half a second, choose Quit Game and confirm for hbmenu. Stuttering, music/announcer dropout and temporary distortion remain known alpha issues. Updates are manual and separate from original Switch auto-updates.
 
@@ -95,7 +95,7 @@ The target folder is `/switch/sonicriders-switch2/`. Fresh defaults are 2x, 60 F
    game enough memory.
 
 Hold **−** (Minus) in the game for the settings menu. Your saves and settings stay on the SD card in
-`switch/sonicriders/`. The Switch is offline only in v0.15.1 (no online play in this version).
+`switch/sonicriders/`. The Switch is offline only in v0.15.2 (no online play in this version).
 
 ### Optional: a Sonic Riders icon on the HOME screen
 
@@ -185,7 +185,7 @@ on a very warm phone) is survived after the next update: the game pauses for abo
 
 ## Install on Linux / Steam Deck
 
-1. **Download** [SonicRiders-Linux-Setup-v0.15.1.zip](https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.15.1/SonicRiders-Linux-Setup-v0.15.1.zip) from the [v0.15.1 release](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.1).
+1. **Download** [SonicRiders-Linux-Setup-v0.15.2.zip](https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.15.2/SonicRiders-Linux-Setup-v0.15.2.zip) from the [v0.15.2 release](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.2).
    On the Steam Deck, do steps 1-4 in **Desktop Mode** (Power → Switch to Desktop).
 2. **Extract** the whole zip to a folder **you'll keep**, for example `~/Games/SonicRiders` (right-click
    the zip → Extract). The game, your saves and your settings live in that folder. Your disc image can stay
@@ -210,7 +210,7 @@ The Mac version is new in v0.15.0. It is built on your Mac from your disc image.
 (in Terminal: `xcode-select --install`), **Homebrew** ([brew.sh](https://brew.sh)), a few GB free and internet the
 first time.
 
-1. **Download** [SonicRiders-Mac-Setup-v0.15.1.zip](https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.15.1/SonicRiders-Mac-Setup-v0.15.1.zip),
+1. **Download** [SonicRiders-Mac-Setup-v0.15.2.zip](https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.15.2/SonicRiders-Mac-Setup-v0.15.2.zip),
    **double-click** it and keep the folder it makes (for example in your home folder).
 2. Open **`README-FIRST.txt`** in that folder and follow it: double-click **`Install Riders Rebuilt (Mac).command`**
    (the first time, allow it in *System Settings* → *Privacy & Security* → *Open Anyway*) and pick your disc image.
@@ -233,7 +233,7 @@ it once and add iOS when it asks), **Homebrew** ([brew.sh](https://brew.sh); the
 and `shaderc` with it), about 6 GB free, internet the first time, a cable for the device, and an
 iPhone/iPad on **iOS / iPadOS 16 or newer**. A free Apple ID is enough.
 
-1. **Download** [SonicRiders-iOS-Setup-v0.15.1.zip](https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.15.1/SonicRiders-iOS-Setup-v0.15.1.zip), **double-click** it and keep the folder it makes
+1. **Download** [SonicRiders-iOS-Setup-v0.15.2.zip](https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.15.2/SonicRiders-iOS-Setup-v0.15.2.zip), **double-click** it and keep the folder it makes
    (for example in your home folder). Open **`START HERE (Mac).html`** in it: it shows the first start with
    pictures.
 2. **Open the launcher the first time** (once; it's free and not signed by Apple, so macOS asks you to allow it):

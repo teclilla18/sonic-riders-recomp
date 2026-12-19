@@ -3866,6 +3866,7 @@ static void efb_copy(uint32_t v) {
      * every race frame) keeps the last drawn frame's for one more frame */
     if (!to_xfb && g_drop) return;
     if (to_xfb) {
+        { void rr_anim_frame_copied(uint64_t pos); uint64_t gx_cmd_pos(void); rr_anim_frame_copied(gx_cmd_pos()); }
         /* decide for the next frame; a dropped frame ends here without a picture */
         static uint64_t work0;
         static int off = -1;
