@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- **Eight players online (BETA).** An online room now holds up to eight players in one race, on PC, Linux and Android. This is a beta test: bugs still exist (see the release notes for the known ones). Online version 47; every player needs this version.
+- **Switch and Switch 2: no online play in this version.** The original Switch cannot keep an eight-racer online race at full speed, and Switch 2 online was not tested on hardware. Mode Select shows no Online row on these consoles. Everything offline works as before.
+- **Online: after a race the room goes back to the vote by itself.** The end-of-race menu no longer offers Restart and Replay online (Replay was broken there); the game chooses Back to Menu for the room.
+- **Online: a room carries on when player 1 leaves.** Another player's game takes over as host, also between races: the results, the way back to the vote and the next race all work without player 1.
+- **Online: no more memory card message after a race** ("The game cannot find the Memory Card ..."). A session now saves to a throwaway copy of your own card; your real save is never written during online play.
+- **Online: a player who falls behind no longer breaks the room.** A player the host goes on without is told so and returns to the main menu; the others keep their host and their race.
+- **Online: the black "Returning to main menu" screen can no longer stay for good.** If the game cannot find its own way back within a few seconds, the screen clears and a message says how to leave.
+- **Start charge online.** Holding B during the countdown (Running Gear) now works in online races too, for all eight players.
+- **Running Gear: no boost for 2 seconds after GO** (it was 1.5), so skipping the start charge and boosting at once is not the better choice.
+- **Touch controls: the whole GameCube pad on screen** (A, B, X, Y, L, R, Z, L+R and START), on Android and iPhone / iPad.
+- **Online name typing on PC:** Backspace deletes a letter and no longer leaves the field, and capital letters are kept.
+- **Auto spin no longer moves the stick on the results screen** after your racer has finished.
+- **Metal City's cloud sky is a little bluer**, like SEGA Carnival's.
+- **Online setting text:** "Allow hundred ring capsules."
 - **Android: drifting on handhelds whose triggers are on/off buttons.** Some handhelds (seen on an AYN Thor) send L2 / R2 only as plain buttons, with no trigger axis; the game then never saw L or R, so you could not drift. Those buttons now work as full trigger presses. The log names each controller's trigger type.
 - **Online: Return to Main Menu.** While you are in an online room or race, the F1 menu's first row leaves it and goes back to the main menu, after asking. The others race on without you.
 - **Online: a race survives its host leaving.** When the host leaves or loses the connection in a room of three or more, another player's game takes over the host's job and the race goes on, into the next vote and race too. Online version 45.
