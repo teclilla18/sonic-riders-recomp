@@ -1,0 +1,16 @@
+/* Racer packs of added characters (racer_pack.c). */
+#pragma once
+#include <stddef.h>
+#include <stdint.h>
+
+typedef struct { unsigned type, slot; const uint8_t* data; size_t size; } RacerPart;
+typedef struct { int from, to; } RacerRebind;
+
+/* parts of an unpacked Riders archive; returns the count */
+int racer_pack_parts(const uint8_t* f, size_t n, RacerPart* out, int max);
+/* the character's pack completed with the gear-node meshes of `gear` (a native pack, may be NULL) and the rebinds;
+ * malloc'd unpacked archive, NULL on failure; report: one line for the log */
+uint8_t* racer_pack_compose(const uint8_t* chr, size_t chn, const uint8_t* gear, size_t gn,
+                            const RacerRebind* rebind, int nrebind, size_t* outn, char* report, size_t rn);
+/* a packed (or already unpacked) disc file unpacked by the game's own decompressor; malloc'd */
+uint8_t* racer_pack_unpack(const uint8_t* raw, size_t size, size_t* outn);

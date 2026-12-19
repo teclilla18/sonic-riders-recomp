@@ -1,0 +1,8 @@
+# Character slots (runtime/src/char_slots.c, docs/notes/custom-characters.md "Character slots").
+# Every byte load of a racer's character id goes through char_id_seen(): an added character's id (17 and up) reads as
+# its base character's id, except at the loads listed as "real", which index tables grown for added ids.
+# tools/char_table_scan.py lists the game's per-character tables and the loads that index them.
+offset BA
+offset BF
+# race setup (f_8183DF8C): the racer's model file name, letter from the character info table (moved: moves.txt)
+real 8183E4FC

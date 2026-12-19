@@ -1,0 +1,321 @@
+/* Character slots: added characters as real roster entries with their own character ids (docs/notes/custom-characters.md,
+ * "Character slots"; design: notes/roster.md "Recommended design", approved 2026-11-14).
+ *
+ * Each added character (characters/<Name>/character.ini, in an enabled mod or beside the game) gets its own id from
+ * 17 up, held in the racer like any native id (+0xBA). Every byte load of a racer's id goes through char_id_seen()
+ * (the recompiler routes them, config char_slots.txt): loads listed there as "real" see the added id; every other
+ * load sees the character's base id. So everything not yet grown for added ids (animation slots, per-character
+ * tables, special cases) behaves exactly as for the base character (roster design point 2, "inherit from a base"),
+ * and nothing ever reads past the end of a 17-row table. Each table grown for added ids makes its readers "real".
+ *
+ * Grown so far: the character info table (moved, config moves.txt): the added character's row is its base's row with
+ * its own file letter. Files: P<letter><gear>[M] = the character's own racer pack completed per gear from the base's
+ * pack on the player's disc (racer_pack.c), served from the virtual disc (mods.c). Animation sets P<letter>O/B/P/S:
+ * aliases of the base's own sets (the game names them after the model file's letter; without them the race load
+ * waits forever, PC test 2026-12-19).
+ *
+ * character.ini:
+ *   [character]
+ *   name = Blaze          ; shown name (later: Player Entry, results)
+ *   base = Amy            ; native character whose skeleton, animations and (for now) statistics it uses
+ *   pack = PA00           ; its racer pack in this folder (packed or unpacked)
+ *   rebind = 28:9         ; optional, repeatable: meshes on node 28 follow node 9 (see racer_pack.c)
+ * Test switch until the select screen lists added characters: SR_CHARSLOT=<racer>:<Name>[@frame] (sets the racer's id). */
+#include <dirent.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+
+#include "game_addrs.h"
+#include "racer_pack.h"
+#include "recomp_table.h"
+#include "runtime.h"
+
+#define FIRST_ADDED 17
+#define MAX_ADDED 15            /* ids 17..31: the moved info table has 32 rows */
+#define INFO_TABLE 0x819C4CC0u  /* character info, 0x20 bytes per id (+3 file letter) */
+#define INFO_ROW 0x20u
+#define RACERS 0x81A0D740u
+#define RACER_SIZE 0x1080u
+
+typedef struct {
+    char name[32], dir[512], pack[64];
+    int base, id;
+    char letter;
+    RacerRebind rebind[8];
+    int nrebind;
+} Added;
+
+static Added g_added[MAX_ADDED];
+static int g_nadded;
+static uint8_t g_base_of[256];  /* id -> the id loads see unless they are "real" */
+
+static const char* const k_names[17] = {"Sonic", "Tails", "Knuckles", "Amy", "Jet", "Storm", "Wave", "Eggman", "Cream",
+                                        "Rouge", "Shadow", "Super Sonic", "NiGHTS", "AiAi", "Ulala", "E-10000G",
+                                        "E-10000R"};
+static const char k_letters[] = "STKAJMWECRDP012ZO";  /* native file letters by id (info table +3) */
+
+uint32_t char_id_seen(uint32_t id, uint32_t ea) {
+    if (id < FIRST_ADDED || id > 0xFF || ea - (RACERS + 0xB0u) >= 8u * RACER_SIZE) return id;
+    return g_base_of[id];
+}
+
+int char_slots_count(void) { return g_nadded; }
+const char* char_slots_name(int id) {
+    for (int i = 0; i < g_nadded; i++)
+        if (g_added[i].id == id) return g_added[i].name;
+    return id >= 0 && id < 17 ? k_names[id] : "";
+}
+int char_slots_base(int id) { return id >= 0 && id < 256 ? g_base_of[id] : id; }
+
+static void trim(char* s) {
+    char* e = s + strlen(s);
+    while (e > s && (e[-1] == ' ' || e[-1] == '\t' || e[-1] == '\r' || e[-1] == '\n')) *--e = 0;
+    size_t lead = strspn(s, " \t");
+    if (lead) memmove(s, s + lead, strlen(s + lead) + 1);
+}
+
+static int base_id(const char* v) {
+    char* end;
+    long n = strtol(v, &end, 10);
+    if (end != v && !*end && n >= 0 && n < 17 && n != 11) return (int)n;
+    for (int i = 0; i < 17; i++)
+        if (i != 11 && !strcasecmp(v, k_names[i])) return i;
+    return -1;
+}
+
+static int read_ini(Added* a, const char* dir, const char* folder) {
+    char path[600], line[256];
+    snprintf(path, sizeof path, "%s/character.ini", dir);
+    FILE* f = fopen(path, "r");
+    if (!f) return 0;
+    memset(a, 0, sizeof *a);
+    a->base = -1;
+    snprintf(a->name, sizeof a->name, "%s", folder);
+    snprintf(a->dir, sizeof a->dir, "%s", dir);
+    while (fgets(line, sizeof line, f)) {
+        char* c = strpbrk(line, ";#");
+        if (c) *c = 0;
+        char* eq = strchr(line, '=');
+        if (!eq) continue;
+        *eq = 0;
+        char *k = line, *v = eq + 1;
+        trim(k);
+        trim(v);
+        if (!strcasecmp(k, "name") && *v) snprintf(a->name, sizeof a->name, "%s", v);
+        else if (!strcasecmp(k, "base")) a->base = base_id(v);
+        else if (!strcasecmp(k, "pack")) snprintf(a->pack, sizeof a->pack, "%s", v);
+        else if (!strcasecmp(k, "letter") && *v) a->letter = *v;  /* tests: e.g. the base's own letter (its own files) */
+        else if (!strcasecmp(k, "rebind") && a->nrebind < 8 &&
+                 sscanf(v, "%d:%d", &a->rebind[a->nrebind].from, &a->rebind[a->nrebind].to) == 2)
+            a->nrebind++;
+    }
+    fclose(f);
+    if (a->base < 0 || (!a->pack[0] && !a->letter)) {
+        rt_log("[chars] %s: character.ini needs base = <native character> and pack = <file>", dir);
+        return 0;
+    }
+    return 1;
+}
+
+static void scan_root(const char* root) {
+    DIR* d = opendir(root);
+    if (!d) return;
+    struct dirent* e;
+    while ((e = readdir(d)) && g_nadded < MAX_ADDED) {
+        if (e->d_name[0] == '.') continue;
+        char dir[512];
+        snprintf(dir, sizeof dir, "%s/%s", root, e->d_name);
+        int dup = 0;
+        for (int i = 0; i < g_nadded; i++) dup |= !strcasecmp(g_added[i].name, e->d_name);
+        Added a;
+        if (dup || !read_ini(&a, dir, e->d_name)) continue;
+        for (int i = 0; i < g_nadded; i++) dup |= !strcasecmp(g_added[i].name, a.name);
+        if (dup) continue;
+        g_added[g_nadded++] = a;
+    }
+    closedir(d);
+}
+
+static uint8_t* read_file(const char* path, size_t* n) {
+    FILE* f = fopen(path, "rb");
+    if (!f) return NULL;
+    fseek(f, 0, SEEK_END);
+    long s = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    uint8_t* b = s > 0 ? malloc((size_t)s) : NULL;
+    if (b && fread(b, 1, (size_t)s, f) != (size_t)s) { free(b); b = NULL; }
+    fclose(f);
+    *n = (size_t)s;
+    return b;
+}
+
+static uint8_t* disc_file(const char* name, size_t* n) {
+    uint32_t off, size;
+    if (!disc_find(name, &off, &size)) return NULL;
+    uint8_t* b = malloc(size);
+    if (b && disc_read(off, b, size) != size) { free(b); return NULL; }
+    *n = size;
+    return b;
+}
+
+static int letter_free(char l) {
+    for (int i = 0; i < 17; i++)
+        if (k_letters[i] == l) return 0;
+    for (int i = 0; i < g_nadded; i++)
+        if (g_added[i].letter == l) return 0;
+    char name[8];
+    uint32_t off, size;
+    snprintf(name, sizeof name, "P%c00", l);
+    return !disc_find(name, &off, &size);
+}
+
+static void make_dir(const char* p) {
+#ifdef _WIN32
+    int _mkdir(const char*);
+    _mkdir(p);
+#else
+    mkdir(p, 0777);
+#endif
+}
+
+/* mods.c, while the virtual disc is built: find the added characters and make their files */
+void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t size)) {
+    int mods_count(void);
+    int mods_enabled(int);
+    const char* mods_base_dir(void);
+    const char* mods_folder(int);
+    for (int i = 0; i < 256; i++) g_base_of[i] = (uint8_t)i;
+    char root[600];
+    const char* test = getenv("SR_CUSTOM_ROOT");
+    if (test) { snprintf(root, sizeof root, "%s/characters", test); scan_root(root); }
+    for (int i = mods_count(); i-- > 0;)
+        if (mods_enabled(i)) { snprintf(root, sizeof root, "%s/%s/characters", mods_base_dir(), mods_folder(i)); scan_root(root); }
+    scan_root("characters");
+    if (!g_nadded) return;
+    /* composed packs: next to the mods folder, in a cache folder of their own (made again each start) */
+    char cache[600];
+    snprintf(cache, sizeof cache, "%s", mods_base_dir());
+    char* slash = strrchr(cache, '/');
+    if (slash) *slash = 0; else snprintf(cache, sizeof cache, ".");
+    strncat(cache, "/cache", sizeof cache - strlen(cache) - 1);
+    make_dir(cache);
+    strncat(cache, "/characters", sizeof cache - strlen(cache) - 1);
+    make_dir(cache);
+    static const char k_free[] = "XYUVQNLIHGF3456789";
+    for (int k = 0; k < g_nadded; k++) {
+        Added* a = &g_added[k];
+        a->id = FIRST_ADDED + k;
+        g_base_of[a->id] = (uint8_t)a->base;
+        if (a->letter) {  /* a given letter: that letter's files as they are (tests) */
+            rt_log("[chars] %s: id %d, base %s, letter %c given (no files made)", a->name, a->id, k_names[a->base], a->letter);
+            continue;
+        }
+        for (const char* l = k_free; *l && !a->letter; l++)
+            if (letter_free(*l)) a->letter = *l;
+        if (!a->letter) { rt_log("[chars] %s: no free file letter", a->name); continue; }
+        g_base_of[a->id] = (uint8_t)a->base;
+        char path[700];
+        snprintf(path, sizeof path, "%s/%s", a->dir, a->pack);
+        size_t rawn = 0, chn = 0;
+        uint8_t* raw = read_file(path, &rawn);
+        uint8_t* chr = raw ? racer_pack_unpack(raw, rawn, &chn) : NULL;
+        free(raw);
+        if (!chr) { rt_log("[chars] %s: cannot read its pack %s", a->name, path); continue; }
+        char dir[700];
+        snprintf(dir, sizeof dir, "%s/%s", cache, a->name);
+        make_dir(dir);
+        /* one file per pack the base has on the disc: P<base><gear> and P<base><gear>M */
+        const char bl = k_letters[a->base];
+        uint32_t fsize;
+        const uint8_t* fst = disc_fst(&fsize);
+        uint32_t n = (uint32_t)fst[8] << 24 | fst[9] << 16 | fst[10] << 8 | fst[11];
+        const char* names = (const char*)fst + n * 12;
+        int made = 0, board = 0;
+        for (uint32_t i = 1; i < n; i++) {
+            const uint8_t* e = fst + i * 12;
+            if (e[0]) continue;  /* a directory */
+            const char* nm = names + ((uint32_t)e[1] << 16 | e[2] << 8 | e[3]);
+            size_t len = strlen(nm);
+            if (len == 3 && nm[0] == 'P' && nm[1] == bl && (nm[2] < '0' || nm[2] > '9')) {
+                /* the base's animation sets (P<l>O board, B, P, S): the game names them after the model file's letter */
+                char disc[8], alias[16];
+                snprintf(disc, sizeof disc, "P%c%c", a->letter, nm[2]);
+                snprintf(alias, sizeof alias, "disc:%s", nm);
+                add(disc, alias, 0);
+                continue;
+            }
+            if ((len != 4 && len != 5) || nm[0] != 'P' || nm[1] != bl || nm[2] < '0' || nm[2] > '9' || nm[3] < '0' ||
+                nm[3] > '9' || (len == 5 && nm[4] != 'M'))
+                continue;
+            size_t gn_raw = 0, gn = 0, outn = 0;
+            uint8_t* graw = disc_file(nm, &gn_raw);
+            uint8_t* gear = graw ? racer_pack_unpack(graw, gn_raw, &gn) : NULL;
+            free(graw);
+            char report[256] = "";
+            uint8_t* out = racer_pack_compose(chr, chn, gear, gn, a->rebind, a->nrebind, &outn, report, sizeof report);
+            free(gear);
+            if (!out) { rt_log("[chars] %s: %s not made: %s", a->name, nm, report); continue; }
+            char disc[8], host[800];
+            snprintf(disc, sizeof disc, "P%c%c%c%s", a->letter, nm[2], nm[3], len == 5 ? "M" : "");
+            snprintf(host, sizeof host, "%s/%s", dir, disc);
+            FILE* f = fopen(host, "wb");
+            int ok = f && fwrite(out, 1, outn, f) == outn;
+            if (f) fclose(f);
+            free(out);
+            if (!ok) { rt_log("[chars] %s: cannot write %s", a->name, host); continue; }
+            add(disc, host, outn);
+            made++;
+            board += strstr(report, "gear: 0 meshes") == NULL;
+            if (!strcmp(nm + 2, "00")) rt_log("[chars] %s %s from %s: %s", a->name, disc, nm, report);
+        }
+        free(chr);
+        rt_log("[chars] %s: id %d, base %s, letter %c, %d racer files (%d with the base's gear meshes)", a->name, a->id,
+               k_names[a->base], a->letter, made, board);
+    }
+}
+
+/* loader.c, after _Main.rel is linked: grown tables get the added characters' rows */
+void char_slots_linked(void) {
+    if (!g_nadded) return;
+    const RecompMove* info = NULL;
+    for (unsigned i = 0; i < g_data_move_count; i++)
+        if (g_data_moves[i].from == INFO_TABLE) info = &g_data_moves[i];
+    if (!info) { rt_log("[chars] the character info table is not moved: added characters left out"); return; }
+    for (int k = 0; k < g_nadded; k++) {
+        const Added* a = &g_added[k];
+        if (!a->letter || (uint32_t)(a->id + 1) * INFO_ROW > info->cap) continue;
+        uint32_t row = info->to + (uint32_t)a->id * INFO_ROW;
+        memcpy(mem_phys(row), mem_phys(info->to + (uint32_t)a->base * INFO_ROW), INFO_ROW);
+        st8(row + 3, (uint8_t)a->letter);
+    }
+    rt_log("[chars] %d added characters in the character info table", g_nadded);
+}
+
+/* test switch (frame end): SR_CHARSLOT=<racer>:<Name>[@frame] sets the racer's character id, at that game frame
+ * (default: whenever it differs, from frame 1) */
+void char_slots_frame(void) {
+    static int racer = -2, id = -1;
+    static unsigned at, frame;
+    if (racer == -2) {
+        racer = -1;
+        const char* e = getenv("SR_CHARSLOT");
+        char name[32] = "";
+        int r;
+        if (e && sscanf(e, "%d:%31[^@]@%u", &r, name, &at) >= 2 && r >= 0 && r < 8) {
+            for (int i = 0; i < g_nadded; i++)
+                if (!strcasecmp(g_added[i].name, name)) id = g_added[i].id;
+            if (id >= 0) racer = r;
+            rt_log("[chars] test: racer %d %s %s%s", r, id >= 0 ? "becomes" : "cannot become (not installed)", name,
+                   at ? " at a set frame" : "");
+        }
+    }
+    frame++;
+    if (racer < 0 || (at && frame != at)) return;
+    uint32_t r = RACERS + (uint32_t)racer * RACER_SIZE;
+    if (ld8(r + 0xBA) != (uint32_t)id) {
+        st8(r + 0xBA, (uint8_t)id);
+        rt_log("[chars] test: racer %d is now id %d (frame %u)", racer, id, frame);
+    }
+}

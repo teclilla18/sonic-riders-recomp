@@ -8,3 +8,5 @@
 819D55F8 D8 81AC8000 200 gear_selector
 # Gear -> flag index (u8 per gear; Player Entry ownership check, f_81941560): 41 bytes -> room for 64.
 819D38B0 29 81AC8200 40 gear_flag
+# Character info table (char_slots.c): 17 rows of 0x20 bytes -> room for ids 0..31 (added characters from 17).
+819C4CC0 220 81AC8240 400 char_info
