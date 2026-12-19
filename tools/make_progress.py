@@ -19,7 +19,7 @@ import re
 import sys
 from pathlib import Path
 
-VERSION = "v0.15.0 Eight Players (Beta)"
+VERSION = "v0.15.1 Extra details"
 UPDATED = "2026-12-18"
 
 # (label, weight, percent done); labels must match the README table's first column

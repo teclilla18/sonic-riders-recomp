@@ -30,7 +30,7 @@
   &nbsp;·&nbsp;
   <a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.0"><b>🎮 Play on Switch 2 (Alpha)</b></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/teclilla18/sonic-riders-recomp/releases/latest"><b>⬇️ Download v0.15.0</b></a>
+  <a href="https://github.com/teclilla18/sonic-riders-recomp/releases/latest"><b>⬇️ Download v0.15.1</b></a>
   &nbsp;·&nbsp;
   <a href="#get-it"><b>📖 Install guides</b></a>
 </p>
