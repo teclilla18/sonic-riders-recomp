@@ -122,10 +122,10 @@ gear (gear follows the hand). Slot descriptions are visible-pose summaries, not 
 precedence is still not established. Next: a review sheet pairing each native request (logged per game state) with
 candidate Silver clips by pose, for the maintainer to confirm.
 
-## Silver voice (2026-12-19): optional community voice pack, local only
-- Sources: six community packs (maintainer's bundle, notes say CC BY-NC-ND 4.0, underlying recordings and
-  redistribution unverified). **Never in git, release zips or No-PC apps** until permissions are confirmed. Pack 01
-  first (one voice actor), no mixing with other packs.
+## Silver voice (2026-12-19): community voice recordings
+- Sources: the maintainer's bundle of six community packs was auditioned; the final bank uses 26 recordings from
+  packs 01, 02 and 05 only (01: 16, 02: 6, 05: 4). Packs 03, 04 and 06 are unused. Recordings stay out of git
+  (local content folder); release packaging follows the policy below.
 - Pack 01 = Unreal pak v3 (zlib, not encrypted) -> CriWare `VOICE_SIL.acb` (cue table) + `VOICE_SIL.awb` (AFS2,
   230 waveforms). Cue names state each clip's purpose, e.g. `voice_sil_characterselect`, `boost_low / mid_1-2 /
   high_1-2`, `stunt_first / second / third_1-2`, `push_1-2`, `use_item_attack_1-2`, `fail_damage_1-2`,
@@ -174,8 +174,13 @@ candidate Silver clips by pose, for the maintainer to confirm.
 - Keep a per-clip origin record (pack, creator, submission link, cue, voice actor) and package each pack's clips
   separately so one contribution can be removed on its own. Credit every creator in README Credits.
 - Removal notice added to README Credits and CONTRIBUTING.md (standing policy for all community content).
-- OUTSTANDING before publication: all six pack pages list CC BY-NC-ND 4.0 ("no derivatives" conflicts with
-  conversion / trimming); pack 06's author asks for permission before reuse.
+
+### Licensing (separate from the technical work; maintainer handles all correspondence)
+- Tracked only for recordings actually used: packs 01, 02, 05. Their pages list CC BY-NC-ND 4.0; the maintainer
+  is confirming permission for the conversion / trimming done here. Packs 03, 04, 06 are unused: not tracked.
+- This does not block the character, the gear, the voice code or any other feature: the voice files are a
+  separable package (voices/Silver, per-pack blocks in voice.ini) that can be left out of a release on its own.
+  Without the package the base racer's voice lines play (the mute applies only when Silver's voice loads).
 
 ## Native animation requests, board (2026-12-19, PC, scripted Metal City, game AI drives Sonic, SR_FLYLOG=1)
 95 requests in 12,000 frames; animation id (racer state, count): 10 (16 x3), 11 (12 x1, 8 x5, 7 x7, 9 x7),
