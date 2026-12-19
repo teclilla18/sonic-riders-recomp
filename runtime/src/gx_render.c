@@ -2711,11 +2711,12 @@ static void vote_copy(GxFrame* f, const VoteBase* B, float x0, float x1, float y
  * SR_GAUGEDUMP=1 (tests): once, while the needle is up, every flat (2D) quad of the frame with its texture size,
  * clip box and picture part, to pick the race HUD pieces the gauge is built from. */
 int shoes_charge_meter(unsigned seat, float* needle, float* lo, float* hi);
+unsigned shoes_charge_local_seat(void);  /* shoes_gear.c: this screen's own racer */
 static void charge_gauge_dump(GxFrame* f) {
     static int on = -1, done;
     if (on < 0) on = getenv("SR_GAUGEDUMP") != NULL;
     float n, lo, hi;
-    if (!on || done || !shoes_charge_meter(0, &n, &lo, &hi) || n < 0.3f) return;
+    if (!on || done || !shoes_charge_meter(shoes_charge_local_seat(), &n, &lo, &hi) || n < 0.3f) return;
     done = 1;
     int cu = -1, ct = -1;
     for (uint32_t i = 0; i < f->ncmds; i++) {
@@ -2816,7 +2817,7 @@ static void gauge_bar(GxFrame* f, const VoteBase* B, float x0, float y0, float x
 }
 static void charge_gauge_frame(GxFrame* f) {
     float needle, lo, hi;
-    if (!shoes_charge_meter(0, &needle, &lo, &hi)) return;
+    if (!shoes_charge_meter(shoes_charge_local_seat(), &needle, &lo, &hi)) return;
     VoteBase plain = {-1}, warm = {-1}, word = {-1};
     int cu = -1, ct = -1, si = -1, insert = -1;
     for (uint32_t i = 0; i < f->ncmds; i++) {
@@ -2865,7 +2866,7 @@ static void charge_gauge_frame(GxFrame* f) {
     int back_warm = 0;
     {
         int shoes_charge_character(unsigned seat);
-        int ch = shoes_charge_character(0);
+        int ch = shoes_charge_character(shoes_charge_local_seat());
         if (ch >= 0 && ch < 17) {
             memcpy(cback, k_primary[ch], sizeof cback);
             back_warm = cback[0] >= cback[2];

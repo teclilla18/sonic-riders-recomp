@@ -267,6 +267,15 @@ int shoes_charge_character(unsigned seat) {
     return seat < 8 ? ld8(GAME_PLAYERS + seat * GAME_PLAYER_SIZE + GAME_RACER_CHARACTER) : -1;
 }
 
+/* The seat whose charge this screen shows (gauge, zoom): this machine's own racer online (netplay_seat: a guest is
+ * not seat 0), the viewed player otherwise. Every HUD piece used seat 0, so online only the host saw a gauge and the
+ * zoom followed the host's charge (user, 2026-12-19). */
+int netplay_seat(void);
+unsigned shoes_charge_local_seat(void) {
+    int s = netplay_seat();
+    return s >= 0 && s < 8 ? (unsigned)s : 0u;
+}
+
 /* the camera closes in on the character while it charges: a field-of-view factor, eased (picture only) */
 float shoes_charge_zoom(void) {
     static float z = 1.0f;
@@ -274,7 +283,7 @@ float shoes_charge_zoom(void) {
     unsigned long long f = gx_frames_presented();
     if (f != last) {
         last = f;
-        float want = charge_on() && shoes_countdown_active() && charge_a[0] ? 0.74f : 1.0f;
+        float want = charge_on() && shoes_countdown_active() && charge_a[shoes_charge_local_seat()] ? 0.74f : 1.0f;
         z += (want - z) * (want < z ? 0.06f : 0.20f);
     }
     return z;
