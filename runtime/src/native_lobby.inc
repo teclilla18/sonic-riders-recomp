@@ -539,6 +539,12 @@ static void auto_online_pad(GcPad* p) {  /* the local controller, each time it i
                  * differences a human racer on Running Gear triggers on other machines. */
                 static int drive = -1; static uint32_t rng = 0x2F6E2B1u; static int steer, hold_a, hold_b, hold_l, hold_r;
                 if (drive < 0) drive = getenv("SR_AUTO_DRIVE") != NULL;
+                {   /* SR_AUTO_CHARGE=1: hold B through the countdown (the Running Shoes' start charge) */
+                    static int chg = -1;
+                    if (chg < 0) chg = getenv("SR_AUTO_CHARGE") != NULL;
+                    int shoes_countdown_active(void);
+                    if (chg && sc < 0 && shoes_countdown_active()) { p->buttons |= 0x0200; return; }
+                }
                 if (drive && sc < 0) {
                     rng = rng * 1664525u + 1013904223u;
                     uint32_t r = rng >> 8;
