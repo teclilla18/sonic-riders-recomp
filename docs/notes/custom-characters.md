@@ -278,6 +278,21 @@ Silver's bit too). Nothing invented: every number is an existing character's or 
   quills). Open: freeze for ~1 minute after quitting through the overlay (user, 2026-12-19; the log ends with a
   normal "[gl] window closed", no error; not yet reproduced or tied to this branch).
 
+## Animation comparison tool (2026-12-19, local; code in tools/anim_compare/)
+- Left: what the game plays for each animation id, recorded in a race (SR_ANIMREC=<file>, rr_anim.c: racer 0's
+  current animation +0x764, state +0x1034 and the game's local pose per step) and played on the racer's rigged model
+  exported by the launcher's model exporter (SR_EXPORT=PS00,build/modkit-test, codex/modkit exe). Right: Silver's
+  clip from character.glb with Psychic Wave on joint 64. Synced cameras, play / pause, frame step (arrow keys),
+  speed 0.1-1, loop, stretch to the game's length; per id: clip, ground, approve / needs work, note; unapproved and
+  most frequent ids first; decisions saved in the browser; "Export motion-map.ini" writes the file the game reads.
+- Recording (AI board race, Sonic, 9,603 steps): 26 ids. The current-animation field uses its own ids (1 and 2 =
+  most of the riding, 26, 60, 68, 40, 21, 16 ...), not the request ids SR_FLYLOG logs; the runtime map
+  (custom_racer.c) reads this same field, so the tool's ids are the ones motion-map.ini needs. The earlier
+  provisional lines keyed by request ids (11, 13, 57, 58, 61 ...) only match where both numberings agree (66-70, 86, 73).
+- Local folder .local/zg-silver/compare (data from the player's disc: never in git); Desktop "Silver animation
+  comparison.bat" starts a local server (127.0.0.1:8765) and opens it. Checked in the browser pane: both views
+  animate, riding id 2 on Sonic next to BD 00 - Silver on Psychic Wave.
+
 ## Status
 - [done] audit, validator tool, offline converter (Checkpoint 1 offline part). [not started] runtime draw, ids / tables, select screen, gear, rendering, online.
 - Next: maintainer's answers (STATE / handoff "Open work"), then Checkpoint 1 (model + textures drawn in a PC

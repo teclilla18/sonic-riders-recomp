@@ -2534,6 +2534,31 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
         return;
     }
     int n = g_nodes.n;
+    {   /* SR_ANIMREC=<file> (research, the animation comparison tool): once per game step, racer 0's animation id
+         * (+0x764), state word (+0x1034) and the game's own local pose of every node. Record: "RRAR" header once
+         * (node count, parents), then per step u32 step, anim, state, then n x (t3 q4 s3) floats. */
+        static FILE* rec;
+        static int tried;
+        static uint32_t last_step = 0xFFFFFFFFu;
+        if (!tried) { tried = 1; const char* p = getenv("SR_ANIMREC"); if (p) rec = fopen(p, "wb"); }
+        uint32_t st = ld32(STEP_COUNTER);
+        if (rec && ri == 0 && st != last_step) {
+            if (last_step == 0xFFFFFFFFu) {
+                uint32_t h[2] = {0x52414152u, (uint32_t)n};
+                fwrite(h, 4, 2, rec);
+                for (int i = 0; i < n; i++) { int32_t pa = g_nodes.parent[i]; fwrite(&pa, 4, 1, rec); }
+            }
+            last_step = st;
+            uint32_t w[3] = {st, ld32(racer + 0x764u), ld32(racer + 0x1034u)};
+            fwrite(w, 4, 3, rec);
+            for (int i = 0; i < n; i++) {
+                fwrite(g_game_pose.t[i], 4, 3, rec);
+                fwrite(g_game_pose.q[i], 4, 4, rec);
+                fwrite(g_game_pose.s[i], 4, 3, rec);
+            }
+            fflush(rec);
+        }
+    }
 
     /* X from the first node that has a palette entry and an invertible matrix */
     Mtx X;
