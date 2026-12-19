@@ -188,6 +188,108 @@ static const uint32_t SCENE_STEP = 0x8021BB64u;
 static uint32_t boost_pressed[8];
 static uint32_t boost_held[8];  /* B/X held on the previous countdown step: a new press is held now, not then */
 
+int shoes_countdown_active(void);
+static int shoes_local_racer(uint32_t racer);
+int netplay_in_session(void);
+
+/* Start charge (user, 2026-12-17): during the countdown a Running character holds A to curl into a spin ball and
+ * raise a needle; letting go lets it fall. With the needle inside the green zone at GO the racer leaves the line
+ * in the ball at 250 km/h, once, at no air cost. Whole numbers only, from the game's own held bits, so every
+ * machine online gets the same result. */
+enum {
+    CHARGE_MAX = 65536,
+    /* The needle has a speed of its own that eases towards "rising" while B is held and "falling" while it is up
+     * (a fifth of the difference each step), so it never jumps: a hold climbs smoothly (empty to full in about
+     * 2.2 s), taps hold it nearly still, and letting go sinks slowly. */
+    CHARGE_RISE = 900,         /* per step, B held (user, 2026-12-17: the first tuning was too slow and too easy) */
+    CHARGE_FALL = 700,         /* per step, B up */
+    CHARGE_EASE = 4,
+    CHARGE_GREEN_LO = 45875,   /* 70 % */
+    CHARGE_GREEN_HI = 53740,   /* 82 %: above it at GO = the penalty */
+    CHARGE_SHOW = 2000,        /* the ball shows from 3 % */
+    CHARGE_PAD_B = 0x0002,     /* the game's held bits (A 0x0001, B 0x0002, X 0x0004) */
+    CHARGE_LAUNCH_STEPS = 120, /* the spin dash is a real boost of the game's own length (its timer starts at 120) */
+    CHARGE_LOCK_STEPS = 120,   /* B does nothing for 2 s after GO (user, 2026-12-18: nobody skips the charge and boosts at once instead) */
+    CHARGE_PENALTY_STEPS = 140,/* no input and no speed for 2.3 s after an overcharge (state 28 lasts about that) */
+};
+static const float CHARGE_LAUNCH_SPEED = 250.0f / 216.0f;
+#define CHARGE_SOUND_ID 0xA9011E00u  /* the skate gear's Lv. 2 spin dash (PC log 2026-12-17, asked from 8189768C) */
+static int32_t charge_needle[8], charge_vel[8], charge_launch[8], charge_sound[8], charge_lock[8], charge_penalty[8];
+static uint8_t charge_a[8];  /* the ball is up (the needle is off the floor) */
+/* after GO, for the aura only (gx_charge_aura.h): 2 launched from the green, 3 the charge failed; steps since; the
+ * needle and zone it ended on */
+static uint8_t aura_phase[8], aura_age[8], aura_level[8], aura_zone[8];
+static uint32_t charge_air[8];  /* the air at GO, given back after the dash's boost has charged for itself */
+
+/* netplay.c, when a session starts: every machine begins from the same charge state */
+void shoes_charge_reset(void) {
+    memset(charge_needle, 0, sizeof charge_needle); memset(charge_vel, 0, sizeof charge_vel);
+    memset(charge_launch, 0, sizeof charge_launch); memset(charge_sound, 0, sizeof charge_sound);
+    memset(charge_lock, 0, sizeof charge_lock); memset(charge_penalty, 0, sizeof charge_penalty);
+    memset(charge_a, 0, sizeof charge_a); memset(charge_air, 0, sizeof charge_air);
+}
+static int charge_on(void) {
+    static int off = -1;
+    if (off < 0) off = getenv("SR_NOSTARTCHARGE") != NULL;
+    /* Online too since NET_COMPAT 47 (user, 2026-12-18): it reads each racer's own controller struct and keeps its
+     * state per racer, so every machine computes the same thing; shoes_charge_reset clears it when a session starts. */
+    return !off;
+}
+
+/* render and HUD side: 1 while the racer shows the ball (A held in the countdown, or the launch after GO) */
+int shoes_charge_ball(uint32_t racer) {
+    if (racer < GAME_PLAYERS) return 0;
+    unsigned seat = (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE;
+    if (seat >= 8) return 0;
+    return (shoes_countdown_active() && charge_a[seat]) || charge_launch[seat] > 0;
+}
+
+/* the gauge takes its colours from the character in that seat */
+/* The start charge as the aura shows it: 0 = none; else *packed = needle (0-255) | zone << 8 (0 under the green, 1 in
+ * it, 2 over it) | phase << 10 (1 charging, 2 launched, 3 failed or let go) | steps into the phase << 12. Read only:
+ * the charge itself (timing, zones, boost) is untouched. */
+int shoes_charge_aura(uint32_t racer, uint32_t* packed) {
+    unsigned seat = (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE;
+    if (racer < GAME_PLAYERS || seat >= 8 || !charge_on()) return 0;
+    if (shoes_countdown_active() && charge_a[seat]) {
+        int32_t n = charge_needle[seat];
+        uint32_t zone = n > CHARGE_GREEN_HI ? 2u : n >= CHARGE_GREEN_LO ? 1u : 0u;
+        *packed = (uint32_t)(n * 255 / CHARGE_MAX) | zone << 8 | 1u << 10;
+        return 1;
+    }
+    if (aura_phase[seat]) {
+        *packed = aura_level[seat] | (uint32_t)aura_zone[seat] << 8 | (uint32_t)aura_phase[seat] << 10 | (uint32_t)aura_age[seat] << 12;
+        return 1;
+    }
+    return 0;
+}
+int shoes_charge_character(unsigned seat) {
+    return seat < 8 ? ld8(GAME_PLAYERS + seat * GAME_PLAYER_SIZE + GAME_RACER_CHARACTER) : -1;
+}
+
+/* the camera closes in on the character while it charges: a field-of-view factor, eased (picture only) */
+float shoes_charge_zoom(void) {
+    static float z = 1.0f;
+    static unsigned long long last;
+    unsigned long long f = gx_frames_presented();
+    if (f != last) {
+        last = f;
+        float want = charge_on() && shoes_countdown_active() && charge_a[0] ? 0.74f : 1.0f;
+        z += (want - z) * (want < z ? 0.06f : 0.20f);
+    }
+    return z;
+}
+
+/* HUD: the needle 0..1 and the green zone, while the countdown runs for a Running character in that seat */
+int shoes_charge_meter(unsigned seat, float* needle, float* lo, float* hi) {
+    if (seat >= 8 || !charge_on() || !shoes_countdown_active()) return 0;
+    if (!shoes_local_racer(GAME_PLAYERS + seat * GAME_PLAYER_SIZE)) return 0;
+    *needle = (float)charge_needle[seat] / CHARGE_MAX;
+    *lo = (float)CHARGE_GREEN_LO / CHARGE_MAX;
+    *hi = (float)CHARGE_GREEN_HI / CHARGE_MAX;
+    return 1;
+}
+
 static int32_t shoes_start_phase(void) {
     uint32_t kind = ld32(RACE_KIND);
     return kind >= 100 ? (int32_t)(ld32(RACE_PROGRESS) - kind) : 0;
@@ -219,6 +321,54 @@ void shoes_start_reset(uint32_t racer) {
     if (!shoes_local_racer(racer)) return;
     boost_pressed[(racer - GAME_PLAYERS) / GAME_PLAYER_SIZE] = 0;
     boost_held[(racer - GAME_PLAYERS) / GAME_PLAYER_SIZE] = 0;
+    unsigned seat = (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE;
+    if (seat < 8)
+        charge_needle[seat] = charge_vel[seat] = charge_launch[seat] = charge_sound[seat] = charge_lock[seat] =
+            charge_penalty[seat] = charge_a[seat] = 0;
+}
+
+/* The skate gear's own Lv. 2 spin attack animation (a boost at Lv. 2 asks for 65; PC log 2026-12-17), asked from
+ * the game for the charge and the dash, so it is the real one, in the character's own colours. SR_SPINANIM=<id>. */
+/* NOT USED for the charge (PC test 2026-12-17): at the start line the racer is in its on-foot state, whose
+ * animation bank has no spin attack (animation 38 there is a standing pose), and after GO the game's pose brings
+ * the skate gear back into view. The charge draws the Shoes' own curled roll instead (rr_run.c), spun as fast as
+ * the game's attack. Kept for a later try with the bank switched.
+ * The same three calls the boost makes for its own animation (8186E5C0-8186E60C): empty the racer's animation
+ * queue, add an entry (animation, flags 8 as the boost's held animation has, blend and start values from the
+ * game's constant), start it. The spin attack itself is animation 38 (set at 818C8EE0). */
+void f_818B6730(Cpu* c);  /* empty the queue (r3 racer) */
+void f_818B6704(Cpu* c);  /* add (r3 racer, r4 animation, r5 flags, f1 blend, f2 start) */
+void f_818B6688(Cpu* c);  /* start the queue's entry (r3 racer) */
+static void charge_spin_anim(Cpu* c, uint32_t racer, int on) {
+    static int id = -1;
+    if (id < 0) { const char* e = getenv("SR_SPINANIM"); id = e && *e ? atoi(e) : 38; }
+    const double k = (double)ldf32(0x819C5690u), ride = (double)ldf32(0x819C569Cu);
+    Cpu call = *c;
+    call.r[3] = racer;
+    f_818B6730(&call);
+    call = *c;
+    call.r[3] = racer;
+    call.r[4] = on ? (uint32_t)id : 1u;  /* 1 = the ordinary ride, as the boost queues it first */
+    call.r[5] = on ? 8u : 0u;
+    call.f[1].ps0 = call.f[1].ps1 = on ? k : ride;
+    call.f[2].ps0 = call.f[2].ps1 = k;
+    f_818B6704(&call);
+    call = *c;
+    call.r[3] = racer;
+    f_818B6688(&call);
+}
+
+/* Start charge: the spin sound, once per press of A (the game's own sound request, so every machine online asks
+ * for it on the same step). */
+void f_80089120(Cpu* c);
+void shoes_charge_sound(Cpu* c, uint32_t racer) {
+    if (racer < GAME_PLAYERS) return;
+    unsigned seat = (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE;
+    if (seat >= 8 || !charge_sound[seat]) return;
+    charge_sound[seat] = 0;
+    Cpu sound = *c;
+    sound.r[3] = CHARGE_SOUND_ID;
+    f_80089120(&sound);
 }
 
 /* Called after the native standing-state setup. While waiting, skip its on-foot input and movement update. */
@@ -226,11 +376,22 @@ int shoes_start_step(uint32_t racer) {
     if (!shoes_local_racer(racer)) return 0;
     uint32_t pad = ld32(racer);
     unsigned seat = (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE;
-    if (pad >= GAME_PAD_BASE && pad < GAME_PAD_BASE + 4 * GAME_PAD_SIZE) {
+    if (pad >= GAME_PAD_BASE && pad < GAME_PAD_BASE + 8 * GAME_PAD_SIZE) {  /* 8 controller structs: seats 5-8 online */
         /* the game's own "pressed" bits are not reliable here (a scripted tap was never seen): use the edge */
         uint32_t held = ld32(pad + 8) & BOOST_BUTTONS;
         if (held & ~boost_held[seat]) { boost_pressed[seat] = ld32(SCENE_STEP) + 1; }
         boost_held[seat] = held;
+        if (charge_on() && seat < 8 && shoes_countdown_active()) {
+            int b = (ld32(pad + 8) & CHARGE_PAD_B) != 0;
+            int32_t want = b ? CHARGE_RISE : -CHARGE_FALL;
+            charge_vel[seat] += (want - charge_vel[seat]) / CHARGE_EASE;
+            int32_t n = charge_needle[seat] + charge_vel[seat];
+            if (n <= 0) { n = 0; if (charge_vel[seat] < 0) charge_vel[seat] = 0; }
+            if (n >= CHARGE_MAX) { n = CHARGE_MAX; if (charge_vel[seat] > 0) charge_vel[seat] = 0; }
+            charge_needle[seat] = n;
+            /* once he has curled up he keeps spinning until GO (user, 2026-12-17), whatever the needle does */
+            if (n >= CHARGE_SHOW && !charge_a[seat]) { charge_sound[seat] = 1; charge_a[seat] = 1; }
+        }
     }
 
     st32(racer + R_ACCELERATION, 0);
@@ -242,6 +403,71 @@ int shoes_start_step(uint32_t racer) {
 void f_8186E3A0(Cpu* c);
 void f_81895FF4(Cpu* c);
 
+/* Overcharge penalty (user, 2026-12-17: "just like Mario Kart"): the racer is knocked flat at the line with the
+ * game's own hit reaction and cannot move for a few seconds. SR_PENALTY=<state>[:<attack type>] (tests). */
+void f_818D1AAC(Cpu* c);  /* the game's set-state (r3 racer, r4 state) */
+static int penalty_state = -1, penalty_type;
+static void charge_flatten(Cpu* c, uint32_t racer) {
+    if (penalty_state < 0) {
+        const char* e = getenv("SR_PENALTY");
+        penalty_state = e && *e ? atoi(e) : 28;  /* 28: shocked on the spot, about 2 s, then gets up by itself */
+        penalty_type = e && strchr(e, ':') ? atoi(strchr(e, ':') + 1) : 0;
+    }
+    st32(racer + R_SPEED, 0);
+    st32(racer + R_ACCELERATION, 0);
+    if (penalty_state == 22) {  /* the knockdown: its reaction entry, and its own hold flag keeps it going */
+        st32(racer + 0xF40u, 0x819E73E4u + 0x9Cu * (uint32_t)penalty_type);
+        st8(racer + 0x8DAu, 1);
+        {   /* the reaction reads its attacker (+0xF38): the racer itself, or SR_PENALTY_BY=<seat> (tests) */
+            const char* e = getenv("SR_PENALTY_BY");
+            st32(racer + 0xF38u, e && *e ? GAME_PLAYERS + (uint32_t)atoi(e) * GAME_PLAYER_SIZE : racer);
+        }
+    }
+    Cpu set = *c;
+    set.r[3] = racer;
+    set.r[4] = (uint32_t)penalty_state;
+    f_818D1AAC(&set);
+}
+
+/* Once per racer step (the fuel step). SR_ANIMSCAN=<first id> (tests): during the penalty the racer is held in the
+ * plain hit state and shown one animation after another, 20 steps each, to find a reaction by eye. */
+void shoes_penalty_step(Cpu* c, uint32_t racer) {
+    static int scan = -2;
+    if (scan == -2) { const char* e = getenv("SR_ANIMSCAN"); scan = e && *e ? atoi(e) : -1; }
+    if (racer < GAME_PLAYERS) return;
+    unsigned seat = (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE;
+    if (seat >= 8) return;
+    /* the spin dash after GO: the spin animation again once the race state has set its own, the ride at its end */
+    (void)charge_spin_anim;
+    if (scan < 0 || charge_penalty[seat] <= 0) return;
+    int elapsed = 620 - charge_penalty[seat];
+    Cpu call = *c;
+    if (elapsed % 60 == 0) { call.r[3] = racer; call.r[4] = 23; f_818D1AAC(&call); call = *c; }
+    if (elapsed % 20 == 1) {
+        call.r[3] = racer;
+        call.r[4] = (uint32_t)(scan + elapsed / 20);
+        f_818B6688(&call);
+        rt_log("[animscan] step %u animation %u", ld32(SCENE_STEP), call.r[4]);
+    }
+}
+
+/* si.c / netplay.c (through auto_spin_pad): B is taken out of a Running character's controller input for 1.5 s
+ * after GO, and for the length of the overcharge penalty every button and the stick are. Input only. */
+void shoes_lock_pad(int port, GcPad* p) {
+    if (!p || port < 0 || port >= 8) return;
+    for (unsigned seat = 0; seat < 8; seat++) {
+        if (charge_lock[seat] <= 0 && charge_penalty[seat] <= 0) continue;
+        uint32_t racer = GAME_PLAYERS + seat * GAME_PLAYER_SIZE;
+        if (ld32(racer) != GAME_PAD_BASE + GAME_PAD_SIZE * (uint32_t)port) continue;
+        if (charge_lock[seat] > 0) p->buttons &= (uint16_t)~0x0200u;
+        if (charge_penalty[seat] > 0) {
+            p->buttons &= 0x1000u;  /* START still pauses */
+            p->stick_x = p->stick_y = 0x80;
+            p->trig_l = p->trig_r = 0;
+        }
+    }
+}
+
 int shoes_finish_start(Cpu* c, uint32_t racer) {
     if (!shoes_local_racer(racer)) return 0;
 
@@ -251,7 +477,51 @@ int shoes_finish_start(Cpu* c, uint32_t racer) {
     boost_pressed[seat] = 0;
     boost_held[seat] = 0;
     uint32_t pad = ld32(racer);
-    if (pad >= GAME_PAD_BASE && pad < GAME_PAD_BASE + 4 * GAME_PAD_SIZE) {
+    if (seat < 8) {
+        int32_t n = charge_needle[seat];
+        int green = charge_on() && n >= CHARGE_GREEN_LO && n <= CHARGE_GREEN_HI;
+        int over = charge_on() && n > CHARGE_GREEN_HI;
+        if (charge_on() && n)
+            rt_log("[shoes] GO: P%u start charge %d %%: %s", seat + 1, (int)(n * 100 / CHARGE_MAX),
+                   green ? "in the green, 250 km/h spin dash" : over ? "over the green, flattened" : "under the green");
+        if (charge_on() && n) {  /* what the aura does after GO */
+            aura_phase[seat] = green ? 2 : 3;
+            aura_zone[seat] = green ? 1 : over ? 2 : 0;
+            aura_level[seat] = (uint8_t)(n * 255 / CHARGE_MAX);
+            aura_age[seat] = 0;
+        }
+        charge_needle[seat] = charge_vel[seat] = 0;
+        charge_a[seat] = 0;
+        if (charge_on()) charge_lock[seat] = CHARGE_LOCK_STEPS;
+        if (over) {
+            charge_flatten(c, racer);
+            charge_penalty[seat] = getenv("SR_ANIMSCAN") ? 620 : CHARGE_PENALTY_STEPS;
+            return 1;
+        }
+        if (green) {
+            uint32_t bits;
+            memcpy(&bits, &CHARGE_LAUNCH_SPEED, 4);
+            st32(racer + R_SPEED, bits);
+            charge_launch[seat] = CHARGE_LAUNCH_STEPS;
+            {   /* the game's own boost (timer, effects, attack), paid back: the dash costs no air */
+                uint32_t air = ld32(racer + R_AIR), cost = ld32(racer + R_BOOST_COST + 0x38u * ld8(racer + R_LEVEL));
+                if ((int32_t)air < (int32_t)cost) st32(racer + R_AIR, cost);
+                st32(racer + R_ACTION, ld32(racer + R_ACTION) | BOOST_ACTION);
+                st32(racer + R_PREVIOUS_ACTION, ld32(racer + R_PREVIOUS_ACTION) & ~BOOST_ACTION);
+                Cpu boost = *c;
+                boost.r[3] = racer;
+                f_81895FF4(&boost);
+                boost.r[3] = racer;
+                f_8186E3A0(&boost);
+                st32(racer + R_AIR, air);
+                charge_air[seat] = air;
+                st32(racer + R_SPEED, bits);
+            }
+            return 1;
+        }
+    }
+    if (charge_on()) return 1;  /* B is the charge button now: no boost bought at GO, and B rests for 1.5 s */
+    if (pad >= GAME_PAD_BASE && pad < GAME_PAD_BASE + 8 * GAME_PAD_SIZE) {  /* 8 controller structs: seats 5-8 online */
         int held = (ld32(pad + 8) & BOOST_BUTTONS) != 0;
         int buffered = pressed && ld32(SCENE_STEP) + 1 - pressed <= BOOST_BUFFER_STEPS;
         uint32_t cost = ld32(racer + R_BOOST_COST + 0x38u * ld8(racer + R_LEVEL));
@@ -272,6 +542,26 @@ int shoes_finish_start(Cpu* c, uint32_t racer) {
 
 /* One unit displays as empty, stays below the paid boost costs, and bypasses the stock on-foot fallback. */
 void shoes_energy_floor(uint32_t racer) {
+    if (racer >= GAME_PLAYERS) {  /* once per racer step: the launch ball's clock */
+        unsigned seat = (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE;
+        if (seat < 8 && charge_launch[seat] > 0) {
+            /* the dash keeps its 250 km/h for the first half second, then the racer's own speed takes over */
+            uint32_t bits = ld32(racer + R_SPEED), want;
+            float now;
+            memcpy(&now, &bits, 4);
+            memcpy(&want, &CHARGE_LAUNCH_SPEED, 4);
+            if (now < CHARGE_LAUNCH_SPEED) st32(racer + R_SPEED, want);  /* a literal 250 km/h for the whole boost */
+            if (charge_launch[seat] >= CHARGE_LAUNCH_STEPS - 2 && (int32_t)ld32(racer + R_AIR) < (int32_t)charge_air[seat])
+                st32(racer + R_AIR, charge_air[seat]);
+            charge_launch[seat]--;
+        }
+        if (seat < 8 && aura_phase[seat] && ++aura_age[seat] >= 40) aura_phase[seat] = 0;
+        if (seat < 8 && charge_lock[seat] > 0) charge_lock[seat]--;
+        if (seat < 8 && charge_penalty[seat] > 0) {
+            st32(racer + R_SPEED, 0);
+            if (--charge_penalty[seat] == 0 && penalty_state == 22) st8(racer + 0x8DAu, 0);  /* get up */
+        }
+    }
     if (shoes_local_racer(racer) && (int32_t)ld32(racer + R_AIR) <= 0) st32(racer + R_AIR, 1);
 }
 
@@ -454,8 +744,91 @@ static int build_text(uint32_t at, const char* description) {
     return 1;
 }
 
+/* Mode Select uses the larger subfont 0. The two menu fonts carry the
+ * same strings in different cell orders. Match the live glyphs (including
+ * widths) by position, without assuming a particular large font atlas. */
+static int menu_help_text(uint32_t dest, uint32_t large, uint32_t small, int selected) {
+    static const char* const hints[] = {
+        "Race online with up to 8 players.",
+        "Change your name and the race rules.",
+        "Find a race with other players.",
+        "Browse open rooms.",
+        "Host a race anyone can enter.",
+        "Host a race with a private code.",
+        "Enter a private room code.",
+        "Race on the same network.",
+        "Connect with a friend.",
+        "Select the number of players.",
+        "Fill empty places with racers.",
+        "Allow hundred ring capsules.",
+        "Allow more rings and levels.",
+        "Gain rings from air rewards.",
+        "Use the classic super rules.",
+        "Fly when using super form.",
+        "Turn the stick automatically.",
+        "Change your player name.",
+        "Type it or select letters, then Done.",
+        "Select a player or start the race.",
+        "Could not connect. Please try again."
+    };
+    if (selected < 1 || selected > (int)(sizeof hints / sizeof hints[0])) return 0;
+    const char* help = hints[selected-1];
+    uint16_t glyph[256] = {0};
+    for (unsigned i = 606; i < 635; ++i) {
+        uint32_t a = ld32(small + 4*i), b = ld32(large + 4*i);
+        if (a < 0x80000000u || a > 0x81FFFE00u || b < 0x80000000u || b > 0x81FFFE00u) continue;
+        for (unsigned j = 0; j < 512; j += 2) {
+            uint16_t x = ld16(a+j), y = ld16(b+j);
+            if (x == 0x8000 || y == 0x8000) break;
+            if ((x & 0xC000) == 0x4000 && (y & 0xC000) == 0x4000) glyph[x & 255] = y;
+        }
+    }
+    for (unsigned i = 0; help[i]; ++i) {
+        int cell = font_cell(help[i]);
+        if (help[i] != ' ' && (cell < 0 || !glyph[cell])) return 0;
+        st16(dest + 2*i, help[i] == ' ' ? 0x8002 : glyph[cell]);
+    }
+    st16(dest + 2*strlen(help), 0x8000);
+    return 1;
+}
+
+/* Only redirect Normal Race's help while Online is highlighted. */
+void menu_online_help(int selected) {
+    enum { NORMAL_HELP = 607 };
+    const uint32_t SUBFONT0 = SUBFONT1 - 12;
+    const uint32_t text = NATIVE_TEXT + 0x800u;
+    static uint32_t original, slot;
+    uint32_t large = ld32(SUBFONT0 + 4), small = ld32(SUBFONT1 + 4);
+    if (large < 0x80000000u || large > 0x81FFF000u) return;
+    uint32_t entry = large + 4 * NORMAL_HELP, current = ld32(entry);
+    if (!selected) {
+        if (entry == slot && current == text) st32(entry, original);
+        slot = 0;
+        return;
+    }
+    if (small < 0x80000000u || small > 0x81FFF000u) return;
+    for (unsigned i = 0; i < 2; ++i) {
+        uint32_t hdr = ld32(i ? SUBFONT1 : SUBFONT0);
+        if (hdr < 0x80000000u || hdr > 0x81FFFFF0u || ld32(hdr + 8) < 635) return;
+    }
+    /* Leave translated or reordered messages alone. */
+    uint32_t hint = ld32(small + 4 * NORMAL_HELP);
+    if (hint < 0x80000000u || hint > 0x81FFFFE0u) return;
+    const char *prefix = "Select a track";
+    for (unsigned i = 0; prefix[i]; ++i) {
+        int cell = prefix[i] == ' ' ? 2 : font_cell(prefix[i]);
+        if (ld8(hint + 2*i + 1) != cell) return;
+    }
+    if (!menu_help_text(text, large, small, selected)) return;
+    if (current != text) original = current;
+    slot = entry;
+    st32(entry, text);
+}
+
 /* The name label: "Sonic's Shoes" drawn with the menu font's own glyphs (black, as the game's gear labels), 1:1.
  * Returns the text width in pixels, 0 if the font is not there. */
+static int g_font_scan;  /* widths measured from the glyphs' own pixels (in a race the font's strings, where the
+                          * widths are normally read, are not the menu's) */
 static int label_render(uint8_t* px, const char* name) {
     uint32_t tl = ld32(0x801AFC64u);  /* the subfont's texture list (gpasTexList_SubFont + 4) */
     if (tl >> 24 != 0x80 && tl >> 24 != 0x81) return 0;
@@ -463,6 +836,7 @@ static int label_render(uint8_t* px, const char* name) {
     if (e >> 24 != 0x80 && e >> 24 != 0x81) return 0;
     uint32_t img0 = ld32(e + 0x18), img3 = ld32(e + 0x1C), fmt = ld32(e + 0x24);
     uint32_t tw = (img0 & 0x3FF) + 1, th = ((img0 >> 10) & 0x3FF) + 1, slot = ld8(ld32(SUBFONT1) + 6);
+    if (g_font_scan) slot = 14;  /* the known strip's slot width; the font header is the menu's, not valid in a race */
     if (fmt != 8 || tw != 1024 || th != 32 || slot == 0) return 0;
     const uint8_t* src = mem_phys((img3 & 0xFFFFFFu) << 5);
     if (g_font_hash == FONT_HASH_UNSET) {
@@ -474,10 +848,19 @@ static int label_render(uint8_t* px, const char* name) {
     int per_row = (int)(tw / slot), x = 1;
     for (const char* s = name; *s; s++) {
         if (*s == ' ') { x += (int)slot / 2; continue; }
-        int cell = font_cell(*s), w = cell < 0 ? 0 : font_width(cell);
+        int cell = font_cell(*s), w = cell < 0 ? 0 : g_font_scan ? 0 : font_width(cell);
         if (cell < 0) return 0;
         int sx = (cell % per_row) * (int)slot, sy = (cell / per_row) * 16;
-        for (int y = 0; y < 16 && y < LABEL_H; y++)
+        if (g_font_scan) {
+            for (int y = 0; y < 15; y++)  /* the strip's last row holds marks that are not part of the letters */
+                for (int xx = 0; xx < (int)slot; xx++) {
+                    int u = sx + xx, v = sy + y;
+                    uint8_t byte = src[((v / 8) * (int)(tw / 8) + u / 8) * 32 + (v % 8) * 4 + (u % 8) / 2];
+                    if (((u & 1) ? byte & 15 : byte >> 4) && xx + 1 > w) w = xx + 1;
+                }
+            if (!w) w = (int)slot / 2;
+        }
+        for (int y = 0; y < (g_font_scan ? 15 : 16) && y < LABEL_H; y++)
             for (int xx = 0; xx < w && x + xx < LABEL_W; xx++) {
                 int u = sx + xx, v = sy + y;
                 uint8_t byte = src[((v / 8) * (int)(tw / 8) + u / 8) * 32 + (v % 8) * 4 + (u % 8) / 2];
@@ -490,6 +873,44 @@ static int label_render(uint8_t* px, const char* name) {
         x += w + 1;
     }
     return x + 2;
+}
+
+/* Names and codes include characters absent from the Mode Select sheet.
+ * Read them from the game's menu subfont at its original pixel size. */
+int menu_dynamic_word(uint8_t* out, const char* text);
+/* the same, usable in a race (gx_render.c, the start charge gauge's instruction) */
+int menu_dynamic_word_scan(uint8_t* out, const char* text) {
+    g_font_scan = 1;
+    int ok = menu_dynamic_word(out, text);
+    g_font_scan = 0;
+    return ok;
+}
+int menu_dynamic_word(uint8_t* out, const char* text) {
+    int left = 2;
+    memset(out, 0, 196*24*4);
+    for (; *text && left < 195; text++) {
+        if (*text == ' ') { left += 6; continue; }
+        uint8_t px[LABEL_W*LABEL_H*4] = {0};
+        char ch = *text;
+        if (font_cell(ch) < 0 && ch >= 'A' && ch <= 'Z') ch += 'a' - 'A';
+        if (font_cell(ch) < 0) ch = '?';
+        int w = label_render(px, (char[]){ch, 0}) - 3;
+        if (w <= 0) return 0;
+        if (left + w >= 196) break;
+        for (int y = 0; y < LABEL_H; y++) for (int x = 0; x < w; x++) {
+            uint8_t a = px[4*(LABEL_W*y + x + 1) + 3];
+            if (!a) continue;
+            uint8_t* d = out + 4*(196*(y+4) + left+x);
+            for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
+                uint8_t* edge = d + 4*(dy*196 + dx);
+                if (!edge[0] && edge[3] < a) edge[3] = a;
+            }
+            d[0] = d[1] = d[2] = 255;
+            d[3] = a;
+        }
+        left += w;
+    }
+    return 1;
 }
 
 /* Extend the loaded Player Entry data once per load: texture entries, sprite records, the font string. */
@@ -753,10 +1174,19 @@ int rs_soap_selected(uint32_t racer, int seat) {
     return (*appearance_bits(row) >> (2*seat)) & 2u;
 }
 
+/* game frame + 1 of the last time a Shoes card could switch its look (0: never): the phones' touch X shows then */
+static unsigned long long g_switch_seen;
+int shoes_switch_on_screen(void) {
+    extern unsigned long long g_game_frames_done;
+    return g_switch_seen && g_game_frames_done + 1 - g_switch_seen <= 10;
+}
+
 static void appearance_input(int row, unsigned seat) {
     static uint16_t previous[4];
     static unsigned long long last[4];
     extern unsigned long long g_game_frames_done;
+    if (!g_switch_seen) rt_log("[appearance] X switches the Shoes look here (phones: the touch X shows)");
+    g_switch_seen = g_game_frames_done + 1;
     GcPad pad;
     si_camera_pad((int)seat, &pad);
     unsigned pressed = g_game_frames_done - last[seat] > 3 ? 0 : pad.buttons & ~previous[seat];
@@ -1252,7 +1682,9 @@ int shoes_loop_drop(Cpu* c) {
     if (caller != 0x818170A0u && caller != 0x818170B0u && caller != 0x818170C0u && caller != 0x81815D74u && caller != 0x81815D84u) return 0;
     uint32_t racer = c->r[29], d = racer - GAME_PLAYERS;
     if (d >= 8u * GAME_PLAYER_SIZE || d % GAME_PLAYER_SIZE) return 0;
-    int drop = shoes_local_racer(racer);
+    /* Super Shadow on his skates is Shadow's Shoes in gold (user, 2026-12-15), so no rolling-skate loop either. Offline
+     * only (super_shadow_racer), like the rest of him. */
+    int drop = shoes_local_racer(racer) || (super_shadow_racer(racer) && super_shadow_uses_default_model());
     static unsigned told;
     if (getenv("SR_SELOG") && told < 12) {
         told++;

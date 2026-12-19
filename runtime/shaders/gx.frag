@@ -299,8 +299,10 @@ void main() {
     float spec = pow(max(dot(n, normalize(L + vv)), 0.0), 48.0) * 0.14 * ndl;
     float rim = pow(1.0 - facing, 3.0) * (0.06 + 0.10 * ndl);
     float lum = dot(o.rgb, vec3(0.299, 0.587, 0.114));
-    float fill = facing * (1.0 - ndl) * (1.0 - smoothstep(0.08, 0.40, lum));
-    o.rgb = o.rgb * (1.0 + 0.55 * fill) + 0.025 * fill * lc;
+    /* stronger and over a wider range of tones (user, 2026-12-18: with the sun ahead the racer's back, the side the
+       player looks at all race, went too dark and looked unnatural) */
+    float fill = facing * (1.0 - ndl) * (1.0 - smoothstep(0.10, 0.62, lum));
+    o.rgb = o.rgb * (1.0 + 0.95 * fill) + 0.05 * fill * lc;
     o.rgb += spec * lc + rim * lc;
     if (u_local_light.z > 0.0) {
       // The previous glow pyramid is a cheap approximation of nearby emissive surfaces.
@@ -332,6 +334,17 @@ void main() {
     o.rgb = floor((floor(o.rgb * 255.0 + 0.5) * (256.0 - ifog) + fogc * ifog) / 256.0) / 255.0;
     if (DEBUG_TEV == 11) o.rgb = vec3(clamp((gl_FragCoord.z - 0.9) * 10.0, 0.0, 1.0), float(bits(BP(0xEF), 0, 24)) / 8388608.0, fa * 5000.0);
     if (DEBUG_TEV == 10) o.rgb = vec3(fog, gl_FragCoord.z > 0.999 ? 1.0 : 0.0, ze > 1.0 ? 1.0 : 0.0);  /* debugging: fog amount */
+  }
+  /* a track's colour lift in races (gx_render.h GX_XR_GRADE, set for Metal City): 3D draws only, after the fog */
+  uint grade = XR(0x73);
+  if (grade != 0u && XR(0x26) == 0u) {
+    float sat = float(bits(grade, 24, 8)) / 100.0, con = float(bits(grade, 16, 8)) / 100.0;
+    float bright = float(bits(grade, 8, 8)) / 100.0, warm = float(bits(grade, 0, 8)) / 100.0;
+    float luma = dot(o.rgb, vec3(0.299, 0.587, 0.114));
+    vec3 c = mix(vec3(luma), o.rgb, sat);
+    c = (c - 0.5) * con + 0.5;
+    c *= bright * vec3(1.0 + warm, 1.0, 1.0 - warm);
+    o.rgb = clamp(c, 0.0, 1.0);
   }
   /* blending uses the TEV alpha (second source); the "destination alpha" register only sets the
      alpha the EFB stores. (The backends read DSTALPHA as 1 when the EFB format has no alpha.) */

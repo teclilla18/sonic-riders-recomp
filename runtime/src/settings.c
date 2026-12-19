@@ -12,7 +12,7 @@
 Settings g_settings = {SCREEN_4_3, 0, RES_1X, 0, 0, FR_AUTO, 1, 0, 100, 2, 1, 0, 0, 100, 100, 0, 0, 0, 1, 0, 1, 1, 1, 1, 1, .drop_reports = 1,
                        .vol_master = 100, .vol_music = 100, .vol_effects = 100, .vol_voices = 100, .vol_boost = 75, .boost_sound = 0,
                        .online_cpus = 1, .shoes_auto_accel = 1, .neon_auto = 1, .rings_999 = 1, .levels_45 = 1, .prize_rings = 1, .ww_no_fall = 1,
-                       .online_ring_capsules = 1, .shoes_fov = 120, .running_shoes = 1, .pc_night_sky = 35, .pc_galaxy = 1, .pc_day_clouds = 1, .pc_night_stars = 1};
+                       .online_ring_capsules = 1, .fair_capsules = 1, .shoes_fov = 120, .running_shoes = 1, .pc_night_sky = 35, .pc_galaxy = 1, .pc_day_clouds = 1, .pc_night_stars = 1};
 volatile int g_ring_hold = 999;  /* patches.txt: the most rings a racer holds (g_ring_cap unless "999 rings" is off) */
 volatile int g_keep_level;       /* patches.txt: the game's level-down checks are skipped */
 volatile int g_ww_no_fall;       /* cheats.c: a player going the wrong way never falls and gets no turn-around sign */
@@ -48,7 +48,7 @@ const char* settings_resolution_name(int res) {
 
 const int settings_pc_fps_presets[] = {30, 45, 60, 120, 144, 180, 240, PC_FPS_UNLIMITED, 0};
 const char* const pc_preset_names[PC_PRESETS] = {
-    "Custom", "Original", "Fast", "Balanced", "Beautiful", "Ultra", "Photo"
+    "Custom", "Original", "Low", "Medium", "High", "Ultra"
 };
 
 /* Switch from a common baseline. Only snapshot controls affected by these styles.
@@ -91,74 +91,123 @@ void settings_pc_preset(int preset) {
     preset_values(&g_settings, preset);
 }
 
-/* The one-click picture presets (remade 2026-12-14 from measurements, user: "presets that make sense and actually
- * work as intended, with visual and FPS proof"; proof script build/presets/presets.ps1). Each preset has one job and
- * each step up both costs more and changes the picture. Measured costs and the findings behind them are in
- * docs/notes/picture-presets.md. Key findings: at a 1080p-class screen 2x is already screen size, and the upscalers
- * (FSR / DLSS / temporal upscale) draw at 2/3 of the chosen size, so 3x / 4x add cost without sharpness; MSAA and
- * anisotropic filtering are nearly invisible; sun shadows, bloom, scattering, volumetric light and Remaster are the
- * visible ones.
- *   Original  - the game as it was at 2x, nothing added.
- *   Fast      - more FPS than Original: draws at 1x and sharpens (no smoothing), adaptive detail, plus
- *               only the free extras (custom skies, colours, sharpening, texture filtering).
- *   Balanced  - prettier at a small cost: glow, Remaster light, haze, sun rays, modern character light, night neon
- *               and wet streets, FSR 3.1 (or DLSS) smoothing at full size.
- *   Beautiful - Balanced plus shadows: sun shadows from a low sun, contact shading, light bouncing off walls.
- *   Ultra     - Beautiful with ray-traced sun shadows, sunbeams (volumetric light) and ray-traced contact shading
- *               on Windows; stronger light everywhere.
- *   Photo     - Ultra plus depth blur, lens touches and night rain, for pictures (softer for racing). */
+/* ---- Quality groups and presets (2026-12-18; user: the presets did not make sense next to other games). Laid out
+ * like the graphics menus of current PC games (the model looked at: an Unreal Engine 5 game's Shadows / Global
+ * illumination / Reflections / Post-processing / Effects ... each Low to Epic, plus an upscaler): every group is one
+ * choice of level, each level sets the group's underlying sliders (still open under Advanced), and a preset is one
+ * level for every group. Levels were set from the one-option-at-a-time audit (build/audit): a level must change the
+ * picture where it applies and cost more than the one below it. ---- */
+static const char* const k_levels5[] = {"Off", "Low", "Medium", "High", "Ultra"};
+static const char* const k_tex[] = {"Original", "8x", "16x"};
+static const char* const k_onoff[] = {"Off", "On"};
+static const struct { const char* name; int levels; const char* const* names; const char* tip; } k_groups[PG_GROUPS] = {
+    {"Texture filtering", 3, k_tex, "Keeps the road and walls sharp into the distance instead of blurry. Cost: very low."},
+    {"Shadows", 5, k_levels5, "The sun casts shadows from buildings, racers and the track. Low and Medium trace them on the "
+        "screen; High and Ultra use ray tracing (Windows, any modern card). Cost: medium, Ultra high."},
+    {"Ambient occlusion", 5, k_levels5, "Soft shade where things meet: under racers, in corners, between buildings. "
+        "High and Ultra are ray traced (Windows). Cost: low to medium."},
+    {"Global illumination", 4, k_levels5, "Light bounces off bright walls and the road onto what is near them. Cost: medium."},
+    {"Lighting", 4, k_levels5, "Film-style light as in modern remasters, eyes adjusting to bright and dark, modern light on "
+        "the racers and lit city windows and signs. Cost: low."},
+    {"Volumetric light", 5, k_levels5, "Sun rays, light scattering in the air and haze in the distance; Ultra adds sunbeams "
+        "cut by the buildings (needs Shadows on High or Ultra). Cost: low, Ultra medium."},
+    {"Reflections", 4, k_levels5, "Night tracks: wet streets that mirror the city, and glowing neon. No effect in daylight. Cost: low."},
+    {"Bloom", 4, k_levels5, "A soft glow round bright lights, signs and boosts. Cost: low."},
+    {"Sky", 2, k_onoff, "High-detail skies: moving clouds over Metal City, stars and the Milky Way at night. Cost: none."},
+    {"Effects", 4, k_levels5, "Brighter, livelier boost pads, rails, trails and track lights. Cost: very low."},
+    {"Motion blur", 4, k_levels5, "The edges of the picture streak at high speed. Off in every preset: a matter of taste. Cost: low."},
+};
+const char* settings_pc_group_name(int g) { return g >= 0 && g < PG_GROUPS ? k_groups[g].name : ""; }
+const char* settings_pc_group_tip(int g) { return g >= 0 && g < PG_GROUPS ? k_groups[g].tip : ""; }
+int settings_pc_group_levels(int g) { return g >= 0 && g < PG_GROUPS ? k_groups[g].levels : 0; }
+const char* settings_pc_group_level_name(int g, int l) {
+    return g >= 0 && g < PG_GROUPS && l >= 0 && l < k_groups[g].levels ? k_groups[g].names[l] : "Custom";
+}
+#define LV(...) ((const int[]){__VA_ARGS__})[l]
+static void pc_group_values(Settings* s, int g, int l) {
+    if (g < 0 || g >= PG_GROUPS || l < 0 || l >= k_groups[g].levels) return;
+#ifdef _WIN32
+    const int rays = 1;   /* hardware ray tracing through the Windows graphics module */
+#else
+    const int rays = 0;
+#endif
+    switch (g) {
+    case PG_TEXTURES: s->aniso = LV(0, 8, 16); break;
+    case PG_SHADOWS:
+        s->sun_pos = 0;  /* the stage's own sun: the low sun put whole streets in shade and glared when ahead (user, 2026-12-18) */
+        /* High and Ultra add ray-traced shadows to the screen-traced ones: alone they read weaker than Medium (audit) */
+        s->sun_shadows = rays ? LV(0, 55, 80, 80, 90) : LV(0, 55, 80, 90, 100);
+        s->rt_shadows = rays ? LV(0, 0, 0, 50, 80) : 0;
+        break;
+    case PG_AO:
+        s->ao = rays ? LV(0, 40, 70, 0, 0) : LV(0, 40, 70, 85, 100);
+        s->rt_ao = rays ? LV(0, 0, 0, 35, 55) : 0;  /* 85 greyed whole building fronts */
+        break;
+    case PG_GI: s->gi = LV(0, 30, 50, 75); break;
+    case PG_LIGHT:
+        s->remaster = LV(0, 45, 55, 72); s->auto_exposure = LV(0, 50, 50, 50);  /* without the eye adjusting, Remaster light washes daylight out */ s->char_light = LV(0, 1, 2, 2);
+        s->pc_lights = LV(0, 40, 60, 80); s->pc_clarity = LV(0, 40, 55, 55);
+        break;
+    case PG_VOLUME:
+        s->sun_rays = LV(0, 30, 40, 55, 55); s->pc_scatter = LV(0, 0, 35, 50, 50); s->haze = LV(0, 10, 15, 20, 20);  /* more haze washed the colours out */
+        s->pc_volume = rays ? LV(0, 0, 0, 0, 60) : 0;
+        break;
+    case PG_REFLECT:
+        s->neon_auto = 1;
+        s->wet = LV(0, 40, 55, 70); s->pc_rough = LV(0, 30, 45, 45); s->neon = LV(0, 50, 68, 82);
+        break;
+    case PG_BLOOM: s->bloom = LV(0, 25, 40, 55); break;
+    case PG_SKY:
+        s->pc_sky = l ? 100 : 0;
+        s->pc_day_clouds = s->pc_cloud_drift = s->pc_night_stars = s->pc_galaxy = l;
+        if (l && s->pc_night_sky < 10) s->pc_night_sky = 40;
+        break;
+    case PG_EFFECTS: s->pc_effects = LV(0, 30, 45, 60); break;
+    case PG_MOTION: s->speed_blur = LV(0, 30, 50, 75); break;
+    }
+}
+#undef LV
+void settings_pc_group_set(int g, int l) { pc_group_values(&g_settings, g, l); }
+int settings_pc_group_get(int g) {
+    for (int l = 0; l < settings_pc_group_levels(g); l++) {
+        Settings t = g_settings;
+        pc_group_values(&t, g, l);
+        if (!memcmp(&t, &g_settings, sizeof t)) return l;
+    }
+    return -1;
+}
+
+/* The presets. Each step up costs more and looks better (measured: docs/notes/picture-presets.md):
+ *   Original - the game as it was at 2x, nothing added.
+ *   Low      - for weak graphics cards: drawn at 1x and sharpened, only the nearly free upgrades.
+ *   Medium   - full size with FSR / DLSS smoothing, modern lighting, bloom, light in the air, night reflections.
+ *   High     - Medium plus sun shadows, ambient occlusion and light bouncing off walls. The recommended one.
+ *   Ultra    - ray-traced shadows and occlusion, sunbeams, everything at its highest. */
 static void preset_values(Settings* s, int preset) {
-    int original = preset == PC_ORIGINAL, fast = preset == PC_PERFORMANCE, bal = preset == PC_BALANCED;
-    int high = preset == PC_HIGH, ultra = preset == PC_ULTRA, photo = preset == PC_CINEMATIC;
-    int shadows = high || ultra || photo, rich = ultra || photo, look = !original && !fast;
+    static const int levels[PC_PRESETS][PG_GROUPS] = {
+        /*             tex shad ao gi light vol refl bloom sky fx motion */
+        [PC_ORIGINAL]    = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+        [PC_PERFORMANCE] = {2, 0, 0, 0, 1, 0, 0, 1, 1, 1, 0},
+        [PC_BALANCED]    = {2, 0, 1, 0, 2, 2, 2, 2, 1, 2, 0},
+        [PC_HIGH]        = {2, 2, 2, 2, 3, 3, 2, 2, 1, 2, 0},
+        [PC_ULTRA]       = {2, 4, 4, 3, 3, 4, 3, 3, 1, 3, 0},
+    };
+    if (preset <= PC_CUSTOM || preset >= PC_PRESETS) return;
+    int original = preset == PC_ORIGINAL, low = preset == PC_PERFORMANCE;
     s->pc_fps = 0;
     s->framerate = FR_AUTO;
-    s->pc_scale = fast ? 1 : 2;  /* 1x: +22% FPS over Original on an RTX 3060 at 2560x1080 */
+    s->pc_scale = low ? 1 : 2;
     s->msaa = 1;
-    /* smoothing: Fast has none (cheapest); the others keep DLSS when it was chosen
-     * (RTX cards), otherwise FSR 3.1 (the game's own temporal smoothing without the Windows graphics module) */
-    s->taa = original || fast ? 0 : s->taa == 3 ? 3 : 4;
+    /* upscaling: none on Original and Low; the others keep DLSS when it was chosen (RTX cards), otherwise FSR 3.1
+     * (the game's own temporal upscale without the Windows graphics module) */
+    s->taa = original || low ? 0 : s->taa == 3 ? 3 : 4;
     s->pc_adapt = original ? 0 : 1;
-    s->sharpness = original ? 0 : fast ? 40 : 30;
-    s->aniso = original ? 0 : 16;
-    s->char_light = look ? 2 : 0;
-    s->sun_pos = shadows ? 1 : 0;
-    /* custom skies (free) */
-    s->pc_sky = original ? 0 : 100;
-    s->pc_day_clouds = s->pc_cloud_drift = s->pc_night_stars = s->pc_galaxy = !original;
-    if (!original && s->pc_night_sky < 10) s->pc_night_sky = 40;
-    /* colours (free) */
+    s->sharpness = original ? 0 : low ? 40 : 30;
     s->grade_bright = s->grade_warm = 0;
-    s->grade_sat = original ? 100 : 108;
+    s->grade_sat = original ? 100 : 112;
     s->grade_contrast = original ? 100 : 104;
-    /* light */
-    s->bloom = !look ? 0 : rich ? 50 : 40;
-    s->remaster = !look ? 0 : rich ? 72 : 55;
-    s->auto_exposure = !look ? 0 : 50;
-    s->sun_rays = !look ? 0 : rich ? 55 : 40;
-    s->pc_scatter = !look ? 0 : rich ? 60 : 45;
-    s->haze = !look ? 0 : 30;
-    s->pc_lights = !look ? 0 : rich ? 78 : 60;
-    s->pc_effects = !look ? 0 : rich ? 55 : 45;
-    /* shadows */
-    s->gi = !shadows ? 0 : rich ? 60 : 40;
-    s->rt_shadows = s->rt_ao = s->pc_volume = 0;
-#ifdef _WIN32
-    if (rich) s->rt_shadows = 80, s->pc_volume = 60, s->rt_ao = 50;
-#endif
-    s->ao = shadows && !s->rt_ao ? 65 : 0;
-    s->sun_shadows = shadows && !s->rt_shadows ? 90 : 0;
-    /* night tracks (wet streets, neon and rain appear only where the stage is dark) */
-    s->neon_auto = 1;
-    s->neon = !look ? 0 : rich ? 82 : 68;
-    s->wet = !look ? 0 : rich ? 70 : 55;
-    s->pc_rough = !look ? 0 : 45;
-    s->rain = photo ? 35 : 0;
-    /* camera: no motion blur in the racing presets (it smears at speed) */
-    s->speed_blur = 0;
-    s->far_blur = photo ? 65 : 0;
-    s->lens = photo ? 50 : 0;
-    s->pc_clarity = !look ? 0 : 55;
+    s->rain = s->far_blur = s->lens = 0;
+    for (int g = 0; g < PG_GROUPS; g++) pc_group_values(s, g, levels[preset][g]);
 }
 
 /* 1 when the current picture settings are exactly what a preset gives (the menu marks that preset) */
@@ -189,6 +238,11 @@ void settings_pc_describe(char* out, size_t n) {
 void settings_pc_balanced(int restore) { settings_pc_preset(restore ? PC_CUSTOM : PC_BALANCED); }
 
 int settings_pc_fps_valid(int v) {
+#if defined(__APPLE__) && !defined(SR_IOS)
+    /* macOS (user, 2026-12-17): Auto / 30 / 60 like phones (setting framerate), no in-between pictures: 144 of them
+     * a second with TAA full screen kept a MacBook's GPU at ~13 W. An older pc_fps in settings.ini falls back to 0. */
+    return v == 0;
+#endif
     if (v == 0 || v == PC_FPS_UNLIMITED) return 1;
 #if defined(__SWITCH__) || defined(__ANDROID__) || defined(SR_IOS)
     for (int i = 0; settings_pc_fps_presets[i]; i++)
@@ -302,9 +356,8 @@ int settings_handheld_pc(void) {
 
 void settings_load(void) {
 #ifdef _WIN32
-    /* Local playtest launcher default. Explicit saved values, including zero, win. */
-    const char* skies = getenv("SR_CITY_SKIES");
-    if (skies && !strcmp(skies, "1")) g_settings.pc_sky = 100;
+    /* Apply before loading the profile so an explicit zero still wins. */
+    g_settings.pc_sky = 100;
 #endif
     FILE* f = fopen(platform_settings_path(), "r");
     if (f) {
@@ -396,6 +449,7 @@ void settings_load(void) {
             else if (!strcmp(line, "prize_rings")) g_settings.prize_rings = v != 0;
             else if (!strcmp(line, "story_choose")) g_settings.story_choose = v != 0;
             else if (!strcmp(line, "online_ring_capsules")) g_settings.online_ring_capsules = v != 0;
+            else if (!strcmp(line, "fair_capsules")) g_settings.fair_capsules = v != 0;
             else if (!strcmp(line, "shoes_fov") && v >= FOV_MIN && v <= FOV_MAX) g_settings.shoes_fov = v;
             else if (!strcmp(line, "auto_spin")) g_settings.auto_spin = v != 0;
             else if (!strcmp(line, "boost_hold")) g_settings.boost_hold = v != 0;
@@ -433,6 +487,11 @@ void settings_load(void) {
     if (fr && atoi(fr) >= 0 && atoi(fr) < FR_MODES) g_settings.framerate = atoi(fr);
 #if !defined(__SWITCH__) && !defined(__ANDROID__) && !defined(SR_IOS)
     if (getenv("SR_PC_PRESET")) settings_pc_preset(atoi(getenv("SR_PC_PRESET")));
+    for (const char* e = getenv("SR_PC_GROUP"); e && *e; ) {  /* tests: "group:level,..." on top of the preset */
+        int g = 0, l = 0;
+        if (sscanf(e, "%d:%d", &g, &l) == 2) settings_pc_group_set(g, l);
+        e = strchr(e, ','); if (e) e++;
+    }
     if (getenv("SR_PC_BALANCED") && atoi(getenv("SR_PC_BALANCED")) == 1) settings_pc_balanced(0);
 #endif
     const char* pf = getenv("SR_FPS");  /* testing: the PC picture rate (pc_fps; 0 = the game's, -1 = unlimited) */
@@ -508,6 +567,14 @@ void settings_fix_ring_cap(int cap) {
     g_fixed_ring_cap = cap == 100 || cap == 999 ? cap : 0;
     apply();
     rt_log("[settings] ring cap fixed for this run: %d", (int)g_ring_cap);
+}
+
+void settings_release_online_rules(void) {
+    g_fixed_k = 0;
+    g_fixed_ring_cap = 0;
+    g_fixed_boost_hold = g_fixed_ring_replenish = -1;
+    g_fixed_super_flight = g_fixed_super_classic = -1;
+    apply();
 }
 
 int settings_ring_cap(void) { return g_ring_cap; }
@@ -629,6 +696,7 @@ static void save_file(void) {
             g_settings.keep_level, g_settings.prize_rings);
     fprintf(f, "story_choose=%d\n", g_settings.story_choose);
     fprintf(f, "online_ring_capsules=%d\nshoes_fov=%d\n", g_settings.online_ring_capsules, g_settings.shoes_fov);
+    fprintf(f, "fair_capsules=%d\n", g_settings.fair_capsules);
     fprintf(f, "super_classic=%d\nperf_auto=%d\nvk_mode=%d\nvk_off=%d\n", g_settings.super_classic, g_settings.perf_auto,
             g_settings.vk_mode, g_settings.vk_off);
     fprintf(f, "shoes_auto_accel2=%d\n", g_settings.shoes_auto_accel);

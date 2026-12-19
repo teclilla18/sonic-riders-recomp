@@ -3640,3 +3640,207 @@ single start through the same sequence. Shadow also paused mid-boost and boosted
 Sonic had no skate pushes. Ordinary gear controls had no shared audio. The standalone harness
 covered a longer hold, four seats, ground/air transitions, scene changes and malformed inputs.
 [uncertain] Exact source automation and spatial routing. No live multiplayer or hardware tests.
+
+## 2026-12-15 night: steady audio buffer (PC + Android output)
+
+Idea from a study of another GameCube recomp (ideas only). The output used SDL's queue: no control of how full it
+was, the whole queue thrown away above 120 ms, and silence inserted by SDL whenever it ran dry.
+audio_sdl.c now feeds the device from its own ring buffer through an SDL callback: the playback speed follows the
+buffer level (at most +-0.5 %) around a 40 ms target (Android 60), a dry buffer fades out and waits for the target
+again (one gap instead of many), and a burst past target + 120 ms drops only the oldest part with a 2 ms fade-in.
+SR_AUDIO_OLD=1 replays the old behaviour in the same callback so both can be counted the same way.
+Test: Metal City AI race on PC, real sound device at master volume 0, ~130 s each [confirmed for this PC]:
+old 11-29 ms, 2 dropouts; new 40 ms 31-46 ms, 0 dropouts; 25 ms target 7 dropouts (kept 40).
+A game slowed with SR_TEST_GAME_LOAD_MS=14 made only ~45 % of its sound: old ~5,600 cut-offs, new ~3,900 faded
+gaps; both still sound broken there (missing sound cannot be invented). Average delay is ~20 ms longer than before.
+Android 64/32-bit: compile check only. [uncertain] by ear, other sound cards, Bluetooth headsets, Android devices.
+## 2026-12-11: eight human racers, audit and first experiments (Track C, research only)
+
+- Audit of every 4-player limit in the game, runtime and online code: `docs/notes/eight-players.md`.
+- The game owns 8 controller structs (`801AF9F0`, 0x180 bytes) and Player Entry binds racer i to struct i for all
+  8 racers (`8193D5F8`); the game's controller update `fn_80006778` fills only structs 0-3; CPU racers never
+  write their struct [confirmed, PC RAM samples].
+- E1 [confirmed, PC]: clearing racer 5's CPU flag (+0xBC) and writing a stick into struct 4 makes struct 4 steer
+  racer 5 (left / right runs mirror each other about the CPU line); the two human racers stayed identical.
+- E3 [likely, PC]: test-only hook `SR_CAMFOLLOW` (cam_presets.c) moved player 1's view onto racer 5 from step
+  4400 of a 2-player race; all 8 racer records stayed byte-identical at 4600 / 5200 / 6000, while view matrices,
+  ~512 KB of draw buffers and 5 unknown REL words differed. A per-device camera (one full screen for every
+  seat) looks possible; full races and other tracks still to test. First try never switched on: `8021BB64`
+  restarts with each scene, so the hook uses the runtime's step count.
+- Player Entry study (E6a, same day): its work block holds 4-wide per-player arrays (+0x38..+0x47) and the port of
+  each entry (+0x4B..), 33 loops stop at 4, but racer and controller struct are both chosen by port number, so
+  ports 4-7 would map to racers 5-8. Its end stage already loops all 8 racers. Options written in
+  notes/eight-players.md (8 smaller panels on the game's own screen, or each device's own panel enlarged).
+- E3 full races (same day): three pairs of whole Metal City races with and without `SR_CAMFOLLOW` (racers 5, 8, 2):
+  finish steps, positions and speeds identical in every pair [confirmed, PC], but a fixed set of ~45 racer fields
+  (+0x37C-0x390, +0x8B4, +0x8D4, +0xDC4-0xE70, +0xFD8, +0x1036, +0x105C) differed on and off [confirmed]: the
+  camera changes simulation memory without (yet) changing the race. Next: trace who reads those fields.
+  Test runner lesson: `kill` from Git Bash left two game windows at the results screen; runners now close the game
+  by its Windows PID and check it is gone.
+- E3 load trace (same day): a `--trace-loads` build showed every reader of the ~45 camera-dependent racer fields
+  sits in drawing code: per-racer lighting (`fn_1_A20C`, +0xDC4..+0xE73, +0xFD8, +0x1036), model animation
+  (`fn_1_D8400` / `fn_1_DAE0C`, +0x37C..+0x393, +0x105E) and effects (+0x8B4, +0x8D4); the respawn only resets
+  them. Nothing in movement, collisions, items or AI read them [likely, one route, 12,000 steps].
+- Right-stick look online (same day, implemented, PC-tested): every player's viewport turns by that player's
+  latched right stick, computed the same on every machine (no libm angles, no fused multiply-add), so the
+  full-RAM checksum stays equal; flat orbit, no tilt (user request). Two games over localhost: 6,000 checksums
+  equal [confirmed, PC]. Cross-platform equality untested. Turned views still show low-detail scenery; the
+  camera blocks and the current-camera copy are not what picks it [likely].
+- Scenery hunt (same day): no camera- or course-based scenery picker found; looking behind shows the full track,
+  so the flat city ground in sideways views is most likely the stage's own far backdrop seen off the course
+  [likely]. Racer +0xF74 turned out to be a speed-driven animation counter.
+- C2 logical controllers 5-8 (same day, implemented, PC-tested): seats.c runs the game's own controller update a
+  second time for structs 4-7 (three hle.txt entries); `SR_SEATS=8` with scripted ports 5-8 drove racers 5-8,
+  two runs byte-identical, and with the switch off guest RAM equals the previous build [confirmed, PC].
+- C3a lockstep for up to 8 seats (same day, implemented, PC-tested): netplay.c sized by MAXP 8, rooms of 5-8 use
+  8 acknowledgement slots, rooms of up to 4 unchanged on the wire. Eight games over localhost raced 3,500 frames
+  with racers 5-8 driven by seats 5-8 and all checksums equal [confirmed, PC]. Seats 5-8 have no character
+  select and no own picture yet.
+- C4a (same day): the camera's racer index (camera work +0x249) makes the game's own camera follow any racer; a
+  whole race stayed identical; rooms of 5-8 compare a simulation checksum (racers without presentation fields);
+  5 games in sync with seat 5 on its own camera [confirmed, PC]. Open: followed racer drawn as a marker, HUD of
+  player 1 (need patches.txt). Bug found, also before this work: 4 views + 8 racers (3-4 humans with CPU
+  racers, a released room rule) draws no track in viewport 1; cause not found yet.
+- The 4-view + 8-racer missing track (same day): racers 5-8 wrote past three 4-entry per-view zone tables, onto
+  viewport 1's zone (17B48[4] = 17B58[0]). Fix (one patches.txt line, 3-4 views only) on branch
+  claude/fix-4view-track-0142 for v0.14.2, with the right-stick camera on claude/camera-look-0142; both handed to
+  the release session. Tested on PC: track back on player 1's view, 4 games online in sync [confirmed, PC].
+- C3b (same day): recordings of 5-8 seat sessions replay by themselves (8 seats: 8,940 checksums matched); lobby
+  and relay capacities 8 (server maxSeats 8 + test), rooms still made for 4 unless SR_ROOM_SEATS; 8 players over
+  the LAN lobby and over a local relay pass tools/test_online_room.py [confirmed, PC]. Server not redeployed.
+
+## 2026-12-15 — Eight-player online standard races
+
+Added two-row Player Entry, independent seat choices, proportional portraits and matching labels,
+local model and HUD selection, and a host limit up to eight. Online version 30. Direct PC tests
+passed at 2–8 and the updated relay passed a private eight-player run. See [test scope](notes/eight-players.md).
+
+An Android report led to a parked 8P control on PC. The camera showed other racers’ trick names
+and rotations even at zero speed. Tagged three independent effect paths by racer. The control
+stayed clear and all eight recordings matched after the change.
+
+## 2026-12-15 — Full online race and guest delay
+
+Level changes run inside personal HUD code. Running every seat’s HUD on all devices resolved the
+frame 12140 mismatch. Eight direct peers finished, agreed on ranks and reached the next countdown.
+The next protocol confirms guests' inputs from the host so late packets cannot rewrite a frame.
+See [eight-player tests](notes/eight-players.md) and [native menus](notes/online-roadmap.md).
+
+### 2026-12-15 — Online guest catch-up and opening panorama
+
+The OLED consumed inputs 256 frames early after falling behind. Bound receipt relative to
+playback and service buffered retraces faster. Both devices matched the PC host through
+7,256 frames on version 32. Guard the four camera tables during the single-camera intro
+on version 33. Direct rooms and invite limits passed at each size from two through eight.
+See [eight-player tests](notes/eight-players.md) for remaining standings and hardware checks.
+
+### 2026-12-15 — Online version 34 and Windows skies
+
+The last finishers kept old ranks because the place task stopped after four camera views.
+Counting seats passed a full eight-player finish, Retry and replay. Android and OLED matched
+the same PC host for 7,260 frames. Both showed the opening track. Windows now defaults to
+installed skies and follows the displayed online camera. Checked Metal City solo and seat 8
+against explicit zero. Both replay settings matched all 5,480 recorded frames.
+
+### 2026-12-15 — Native Online help
+
+Online inherited the Normal Race description. Android touch confirmed the problem
+with Mission Mode unlocked. The PC fix uses the menu’s large font and restores the
+original description when moving away. A simulated relay outage also confirmed that
+Local Network stays accessible. See [online checks](notes/online-roadmap.md).
+
+### 2026-12-15 — Online Auto Spin for seats five through eight
+
+In an eight-seat race the final four input streams lacked stick turns on refill
+paths. Auto Spin rejected their seat numbers. Its state now covers the online
+room limit. PC confirmed stick turns on every seat. The offline player limit,
+room rules and protocol stay unchanged. See [online tests](notes/eight-players.md).
+
+## 2026-12-15 - Independent input clock experiment
+
+[confirmed] Three PC clients matched all 6,500 records while host isolation
+lost almost all guest throttle. Added a loopback-only coordinator and checks
+for simulation progress and actual controls. Both guests kept 96/96 throttle
+during P1 isolation in an isolated run. Standard direct rooms of 2 through 8
+each passed 5,400 frames. [uncertain] Production transport and slow rendering
+remain open. [likely] The eight-seat timer stops at the fourth finish, based
+on a 26,000-frame seat-two replay and six memory snapshots.
+
+## 2026-12-15 - Native Online menu checkpoint
+
+[confirmed] Windows Mode Select opened Online, selected a room size and
+returned to Online and Normal Race in the original process. The new rows
+reuse live game textures. [uncertain] The service handoff, portable lobby
+and device paths still need work. No protocol change.
+
+## 2026-12-15 — Online menu lettering and Race Settings
+
+The first service page used the smaller help font and compressed its plates.
+The English menu now scrolls at original spacing and builds its labels from
+the resident Mode Select artwork. Race Settings changes the session limit
+and seven rules inside the running game. Windows checks covered wrap,
+selection, changing the limit and rules, and returning to the same row.
+Direct 2–8 player tests passed 5,400 frames each. The 5P and 7P tests showed
+input duration differences under load despite identical recordings.
+Other services still use the startup lobby. No protocol change.
+
+## 2026-12-15 — Keep timing the last online racers
+
+The fourth finish froze the shared and lap clocks. Delaying the finish
+count in a replay moved the freeze. Restoring race state 7 resumed timing.
+Online rooms above four now compare the count to the number of players at
+81839E58. NET_COMPAT is 35 and PROTO stays 8. A recording flag preserves
+the earlier comparison. All eight PC seats matched for 30,000 frames,
+ranked correctly and entered Retry together. Standings still appeared
+early on the last racer's screen.
+
+## 2026-12-16 - Native Online in progress
+
+[confirmed] Replaced Mode Select's service restart with game-thread lobby polling.
+Two PC clients reached the race through a local public room. Another run diverged
+during Player Entry at frame 858. [uncertain] Verify controller polling, different
+offline saves and startup timing. Plate motion still overlaps labels during confirm.
+
+## 2026-12-16 · Eight-player integration
+
+[confirmed] Two of three Windows in-game starts split near frame 891. After
+aligning the audio phase and scheduling disc completion at frame boundaries,
+four relay pairs matched for 3,600 records each. Direct rooms passed at every
+size from two to eight. Linux, Switch OLED and both Android arm64 app variants
+each hosted seven Windows clients for 5,400 matching records. Switch 2 hardware
+and a full eight-person race over the internet remain unverified.
+
+[confirmed] The settings home still indexed fourteen rows after removing Online.
+Android faulted formatting help text and Switch stopped at overlay startup.
+Reindex Home, preserve test tab numbers and check the page permutation at compile time.
+Follow-up local relay runs also reproduced the intermittent frame 891 split.
+
+## 2026-12-16 — Eight-seat public relay QA
+
+NET_COMPAT 38 kept the save fragments within the relay payload limit. All eight seats crossed the real public relay handshake. The host reported a Player Entry checksum mismatch at frame 3,116. Windows tests verified return to Mode Select after cutting the relay before a race, including at Player Entry. Returning from a countdown loss remains open. Linux, Windows, Switch, Switch 2 and both Android ABIs were built locally.
+## 2026-12-17 · macOS game build (Claude, branch claude/macos-host)
+
+The Mac only built the iOS app. Added `configure.py --toolchain mac` (Xcode clang, Homebrew SDL2, OpenGL 3.3 core
+forward-compatible). First run failed with "No available video device": macOS wants windows on the main thread, so
+render_gl.c now runs on the main thread there (`render_main_loop`, as iOS). M1 Pro: Metal City AI race at 60 fps
+[confirmed]. The user reported a hot Mac; `sudo powermetrics` showed GPU 13.4 W with their pc_fps=144 + TAA full
+screen. User decision: macOS gets the phones' frame rates (Auto / 30 / 60); after it GPU 2.3 W, CPU 5.9 W
+[confirmed]. Also a GL state cache + merged same-state draws (macOS default, SR_GL_FAST=1 elsewhere): game CPU
+54 -> 35 % of a core; pixels identical where a byte check was possible [likely for race frames]. setup_mac.py
+--for mac|ios|both builds the Mac game, ~/Riders Rebuilt and Riders Rebuilt.app (update re-run 4 s). The PC now
+reaches the Mac over SSH for builds and tests. Not tested: a real release zip, sound by ear, pads, Windows with
+SR_GL_FAST. Details: docs/notes/ios.md "macOS game".
+
+## 2026-12-18 · v0.15.0 release build: Eight Players (Beta) (Claude)
+
+One release branch `claude/release-8p` (8P online, PC picture overhaul, Mac/iOS merged the same evening). All six
+targets were rebuilt from a clean configure. Switch 2 no longer compiled after the Mac merge: GxFrame's sky fields
+now exist on Linux (so Android's render_vk.c used them), but Switch 2 shares render_vk.c without those fields;
+the sky is now off there in render_vk.c, as before [confirmed: builds]. User decisions: full release, 8P online
+labelled BETA, online off on Switch and Switch 2, the Online tab gone everywhere (launcher Online page and
+lobby.cpp removed, unused settings-menu Online page removed, Switch installer installs one HOME icon, Linux setup no
+"Sonic Riders Online" entry). The PowerVR fixes were already on the branch; the stuck-loading report (d9deb743) was
+on the No-PC line only and was cherry-picked. Tests: PC zip install + SR_PERFTEST with the AI on player 1, 59.94 fps,
+no errors [confirmed]; cold Windows Sandbox PC + Android PASS [confirmed]. Not run on Switch, Switch 2, Android or
+Linux devices from this commit [uncertain: the idle-sleep change on Switch and Android hardware].
+

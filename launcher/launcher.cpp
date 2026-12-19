@@ -40,7 +40,6 @@
 #include <vector>
 
 #include "../runtime/src/update_core.h"  /* newest release on GitHub (WinHTTP) */
-#include "lobby.h"                        /* the Online page (UDP, its own thread) */
 #include "../runtime/src/save_import.h"   /* Import save (the Play page) */
 #include "imgui.h"
 #include "imgui_internal.h"  /* gradients on rounded shapes (the Custom Music page) */
@@ -822,8 +821,8 @@ bool big_button(const char* t, ImVec2 size, bool primary, bool enabled) {
 
 /* ---------------------------------------------------------------- pages */
 
-enum Page { P_PLAY, P_ONLINE, P_GRAPHICS, P_GAME, P_MODS, P_MUSIC, P_CONTROLS, P_ABOUT, P_UPDATE, P_COUNT };  /* Update: only with one */
-const char* kPages[P_COUNT] = {"Play", "Online", "Graphics", "Game", "Mods", "Custom Music", "Controls", "About", "Update"};
+enum Page { P_PLAY, P_GRAPHICS, P_GAME, P_MODS, P_MUSIC, P_CONTROLS, P_ABOUT, P_UPDATE, P_COUNT };  /* Update: only with one */
+const char* kPages[P_COUNT] = {"Play", "Graphics", "Game", "Mods", "Custom Music", "Controls", "About", "Update"};
 int g_page = P_PLAY;
 
 /* screen options: 4:3, 16:9 (back 2026-12-12, user: recording in 16:9 on an ultrawide monitor) and Fit to screen;
@@ -1353,14 +1352,9 @@ void installer_next_steps() {
                                "SD card.");
         ImGui::TextWrapped("1. Eject the SD card and put it in the Switch.");
         eject_button();
-        ImGui::TextWrapped("2. Hold R while starting any game to open the Homebrew Menu, then start Sonic Riders. "
-                           "To play online, start Sonic Riders Online instead.");
+        ImGui::TextWrapped("2. Hold R while starting any game to open the Homebrew Menu, then start Sonic Riders.");
         if (g_ic.home_icon)
-            ImGui::TextWrapped("3. HOME-screen icons: install NSP\\SonicRiders-HOME-icon.nsp and "
-                               "NSP\\SonicRiders-Online-HOME-icon.nsp with DBI or Goldleaf.");
-        else
-            ImGui::TextWrapped("Want Sonic Riders Online on the HOME screen? Run the installer again with "
-                               "\"Make HOME-screen icons\" ticked.");
+            ImGui::TextWrapped("3. HOME-screen icon: install NSP\\SonicRiders-HOME-icon.nsp with DBI or Goldleaf.");
         note("In game: hold Minus for the settings menu.");
     } else {
         ImGui::TextWrapped(g_ic.phone_install ? "Start Sonic Riders from the phone's app list (if the log above says "
@@ -1488,9 +1482,8 @@ void page_installer(float w) {
         note("Otherwise the Sonic Riders fan icon by cedry2kio (DeviantArt), credited in the README. Square pictures of 256 x 256 or more look best.");
         if (g_mode == M_SWITCH) {
             ImGui::Spacing();
-            ImGui::Checkbox("Make HOME-screen icons", &g_ic.home_icon);
-            note("Two icons: Sonic Riders, and Sonic Riders Online (opens the online lobby). They start the game from "
-                 "the HOME menu, without holding R. Updating? Tick this once to get the Online icon too.");
+            ImGui::Checkbox("Make a HOME-screen icon", &g_ic.home_icon);
+            note("A Sonic Riders icon on the HOME menu: it starts the game without holding R.");
             if (g_ic.home_icon) {
                 if (ImGui::Button("Pick prod.keys...")) {
                     std::wstring f = pick_file(GetActiveWindow(), L"prod.keys\0*.keys\0All files (*.*)\0*.*\0",
@@ -1838,9 +1831,6 @@ void page_game(float w) {
         CreateDirectoryW(path(L"saves").c_str(), nullptr);
         open_in_explorer(path(L"saves"));
     }
-    ImGui::Spacing();
-    section("ONLINE PLAY");
-    note("Two-player online races are being tested (docs\\ONLINE.md). They will get their own page here.");
 }
 
 /* ---------------------------------------------------------------- Add texture pack (Dolphin-format packs) */
@@ -3312,10 +3302,24 @@ void controls_defaults() {
         g_pad[i] = kBinds[i].pad ? kBinds[i].pad : "";
     }
 }
+/* lines this page does not edit (ports 2 to 4 and each port's device, set in the game's F1 menu: "p2.key.A=",
+ * "p1.device="; the chat key): kept as they are when the file is written again */
+std::string g_ctl_other;
 void controls_load() {
     controls_defaults();
+    g_ctl_other.clear();
     for (const std::string& l : split_lines(read_text(path(L"saves\\controls.ini")))) {
         size_t eq = l.find('=');
+        if (eq != std::string::npos && ((l.size() > 3 && l[0] == 'p' && l[1] >= '1' && l[1] <= '4' && l[2] == '.') ||
+                                        !l.compare(0, 9, "key.CHAT="))) {
+            bool own = false;  /* key.CHAT only if this page has no such row */
+            if (l[0] == 'k')
+                for (int i = 0; i < kNBinds; i++) own = own || std::string("CHAT") == kBinds[i].id;
+            if (!own) {
+                g_ctl_other += l + "\n";
+                continue;
+            }
+        }
         if (eq == std::string::npos || l.size() < 4 || (l.compare(0, 4, "key.") && l.compare(0, 4, "pad."))) continue;
         std::string id = l.substr(4, eq - 4), v = l.substr(eq + 1);
         for (int i = 0; i < kNBinds; i++)
@@ -3333,6 +3337,7 @@ void controls_save() {
     for (int i = 0; i < kNBinds; i++) s += std::string("key.") + kBinds[i].id + "=" + g_key[i] + "\n";
     for (int i = 0; i < kNBinds; i++)
         if (kBinds[i].pad) s += std::string("pad.") + kBinds[i].id + "=" + g_pad[i] + "\n";
+    s += g_ctl_other;
     write_text(path(L"saves\\controls.ini"), s);
     g_ctl_dirty = false;
 }
@@ -4000,192 +4005,13 @@ void page_about(float w) {
     note("Launcher: Dear ImGui (MIT). Fonts: Windows' Segoe UI.");
 }
 
-/* ---------------------------------------------------------------- Online (lobby.cpp) */
-
-/* the player's name, kept in saves\online.ini (the game rewrites settings.ini without keys it doesn't know) */
-char g_online_name[lobby::kNameMax + 1];
-char g_online_code[16];
-/* 0 no lobby race, 1 the game was started from the lobby, 2 it closed: waiting until the lobby has left the
- * "starting" state (before, the next frame saw "starting" again and started the game a second time) */
-int g_online_phase;
-std::string g_online_peer;  /* the other player's name in that race */
-void online_load() {
-    std::string n;
-    for (const std::string& l : split_lines(read_text(path(L"saves\\online.ini"))))
-        if (l.rfind("name=", 0) == 0) n = lobby::clean_name(l.substr(5));
-    /* no default: the Windows account name is often a real name, which other players would see */
-    snprintf(g_online_name, sizeof g_online_name, "%s", n.c_str());
-}
-void online_save() {
-    CreateDirectoryW(path(L"saves").c_str(), nullptr);
-    write_text(path(L"saves\\online.ini"), std::string("name=") + lobby::clean_name(g_online_name) + "\n");
-}
-void play_online(const lobby::View& v) {
-    if (g_set_dirty) settings_save();
-    if (g_mods_dirty) mods_save();
-    if (g_ctl_dirty) controls_save();
-    bool host = v.me == 0;
-    g_online_peer = v.players.size() > 1 ? v.players[host ? 1 : 0] : std::string("the other player");
-    std::wstring cmd = L"\"" + path(L"build\\host-mingw\\sonicriders.exe") + L"\"";
-    std::vector<std::pair<std::wstring, std::wstring>> env = {
-        {L"SR_NET", host ? L"host:" + std::to_wstring(lobby::kGamePort)
-                         : L"join:" + widen(v.host_ip) + L":" + std::to_wstring(lobby::kGamePort)},
-        {L"SR_NET_TIMEOUT", L"30"},
-        {L"SR_NET_NAME", widen(v.players.size() > (size_t)v.me ? v.players[v.me] : std::string())},
-        {L"SR_NET_PEER", widen(g_online_peer)}};
-    if (start_child(g_game, cmd, env, false, false, nullptr)) g_status = "Online race with " + g_online_peer;
-    else g_status = "Could not start the game.";
-    g_online_phase = 1;
-}
-void player_list(const lobby::View& v) {
-    for (size_t i = 0; i < v.players.size(); i++) {
-        std::string line = "  " + v.players[i];
-        if (i == 0) line += "   (host)";
-        if ((int)i == v.me) line += "   - you";
-        ImGui::TextColored(i == 0 ? kGoldV : ImVec4(0.86f, 0.89f, 0.95f, 1), "%s", line.c_str());
-    }
-    for (size_t i = v.players.size(); i < (size_t)lobby::kMaxPlayers; i++) ImGui::TextColored(kDim, "  (open)");
-}
-bool g_online_inited;  /* the lobby thread runs once the Online page was opened */
-/* every frame, on any page: start the game when the host starts the race; back to the lobby when it closes */
-void online_poll() {
-    if (!g_online_inited) return;
-    lobby::View v = lobby::view();
-    bool game_on = child_running(g_game);
-    if (g_online_phase == 2) {
-        if (v.state != lobby::STARTING) g_online_phase = 0;
-    } else if (g_online_phase == 0 && v.state == lobby::STARTING && !game_on) {
-        play_online(v);
-        g_page = P_ONLINE;
-    } else if (g_online_phase == 1 && !game_on) {  /* the race is over: back to the lobby page */
-        lobby::leave();
-        g_online_phase = 2;
-    }
-}
-void play(bool online = false);
-
-void page_online(float w) {
-    if (!g_online_inited) {
-        g_online_inited = true;
-        online_load();
-        lobby::init(path(L"build\\host-mingw\\sonicriders.exe"));
-    }
-    lobby::View v = lobby::view();
-    bool game_on = child_running(g_game);
-    float cw = std::min(w, 620.0f);
-    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + cw);
-    if (!g_ready.built || !g_ready.disc) {
-        section("ONLINE");
-        ImGui::TextWrapped("Install the game first (Play page).");
-        ImGui::PopTextWrapPos();
-        return;
-    }
-    section("ONLINE");
-    if (big_button("Open Online", ImVec2(180 * g_dpi, 40 * g_dpi), true,
-                   !game_on && v.state == lobby::IDLE)) play(true);
-    note("Host or join a race with 2 to 4 players on a home network or with an internet invite code.");
-    ImGui::Separator();
-    section("TWO-PLAYER LAN LOBBY");
-    section("YOUR NAME");
-    ImGui::BeginDisabled(v.state != lobby::IDLE);
-    ImGui::SetNextItemWidth(cw * 0.6f);
-    ImGui::InputTextWithHint("##name", "Type a name", g_online_name, sizeof g_online_name);
-    if (ImGui::IsItemDeactivatedAfterEdit()) online_save();
-    ImGui::EndDisabled();
-    note("Other players see this name in the lobby and in the race.");
-    std::string name = lobby::clean_name(g_online_name);
-    ImGui::Spacing();
-    if (!v.error.empty()) {
-        ImGui::TextColored(kRed, "%s", v.error.c_str());
-        ImGui::Spacing();
-    }
-    switch (v.state) {
-    case lobby::IDLE: {
-        section("HOST A RACE");
-        ImGui::BeginDisabled(name.empty() || game_on || !v.ready);
-        if (ImGui::Button("Host a lobby")) { lobby::clear_error(); online_save(); lobby::host(name); }
-        ImGui::EndDisabled();
-        if (name.empty()) ImGui::TextColored(kDim, "Type a name first.");
-        ImGui::Spacing();
-        section("JOIN A RACE");
-        label("Lobbies on your network");
-        if (v.found.empty()) ImGui::TextColored(kDim, "  Searching... (none found yet)");
-        for (size_t i = 0; i < v.found.size(); i++) {
-            const lobby::Found& f = v.found[i];
-            ImGui::PushID((int)i);
-            ImGui::Text("  %s's lobby   %d/%d", f.host_name.c_str(), f.players, f.max_players);
-            ImGui::SameLine();
-            bool can = f.open && f.same_game && !name.empty() && !game_on;
-            ImGui::BeginDisabled(!can);
-            if (ImGui::SmallButton("Join")) { lobby::clear_error(); online_save(); lobby::join(f.ip, name); }
-            ImGui::EndDisabled();
-            if (!f.same_game) { ImGui::SameLine(); ImGui::TextColored(kRed, "different game version"); }
-            else if (!f.open) { ImGui::SameLine(); ImGui::TextColored(kDim, "full"); }
-            ImGui::PopID();
-        }
-        ImGui::Spacing();
-        label("Or type a join code");
-        ImGui::SetNextItemWidth(cw * 0.35f);
-        ImGui::InputTextWithHint("##code", "ABC-DEFG", g_online_code, sizeof g_online_code, ImGuiInputTextFlags_CharsUppercase);
-        ImGui::SameLine();
-        std::string ip;
-        bool ok = lobby::code_to_ip(g_online_code, ip);
-        ImGui::BeginDisabled(!ok || name.empty() || game_on || !v.ready);
-        if (ImGui::Button("Join with code")) { lobby::clear_error(); online_save(); lobby::join(ip, name); }
-        ImGui::EndDisabled();
-        ImGui::Spacing();
-        note("The launcher lobby is for two players on a home network. Windows may ask to let the launcher and "
-             "game through the firewall on Private networks.");
-        break;
-    }
-    case lobby::HOSTING:
-        section("YOUR LOBBY");
-        ImGui::Text("Join code:");
-        ImGui::SameLine();
-        ImGui::PushFont(g_font_bold, 28 * g_dpi);
-        ImGui::TextColored(kGoldV, "%s", v.code.empty() ? "-" : v.code.c_str());
-        ImGui::PopFont();
-        note("Players on your network also see your lobby in their list, so they can join without the code.");
-        ImGui::Spacing();
-        label("Players");
-        player_list(v);
-        ImGui::Spacing();
-        if (big_button("Start race", ImVec2(180 * g_dpi, 40 * g_dpi), true, v.players.size() >= 2 && !game_on)) lobby::start_race();
-        ImGui::SameLine();
-        if (ImGui::Button("Close lobby")) lobby::leave();
-        if (v.players.size() < 2) ImGui::TextColored(kDim, "Waiting for a player to join...");
-        break;
-    case lobby::JOINING:
-        section("JOINING");
-        ImGui::TextWrapped("Looking for the lobby at %s...", v.host_ip.c_str());
-        if (ImGui::Button("Cancel")) lobby::leave();
-        break;
-    case lobby::JOINED:
-        section("LOBBY");
-        ImGui::Text("%s's lobby", v.players.empty() ? "?" : v.players[0].c_str());
-        ImGui::Spacing();
-        label("Players");
-        player_list(v);
-        ImGui::Spacing();
-        ImGui::TextColored(kDim, "Waiting for %s to start the race...", v.players.empty() ? "the host" : v.players[0].c_str());
-        if (ImGui::Button("Leave lobby")) lobby::leave();
-        break;
-    case lobby::STARTING:
-        section("RACING");
-        ImGui::TextWrapped("The game is running: racing %s. Close the game to come back here.", g_online_peer.c_str());
-        break;
-    }
-    ImGui::PopTextWrapPos();
-}
-
 /* ---------------------------------------------------------------- the frame */
 
-void play(bool online) {
+void play() {
     if (g_set_dirty) settings_save();
     if (g_mods_dirty) mods_save();
     if (g_ctl_dirty) controls_save();
     std::wstring cmd = L"\"" + path(L"build\\host-mingw\\sonicriders.exe") + L"\"";
-    if (online) cmd += L" --online";
     if (start_child(g_game, cmd, {}, false, false, nullptr)) g_status = "Running";
     else g_status = "Could not start the game.";
 }
@@ -4323,7 +4149,6 @@ void draw_ui(float W, float H) {
     if ((g_page != P_MUSIC || child_running(g_game)) && !g_prev.key.empty()) preview_stop();  /* a song being listened to stops with the page, and when the game starts */
     switch (g_page) {
     case P_PLAY: installer() ? page_installer(pw) : page_play(pw); break;
-    case P_ONLINE: page_online(pw); break;
     case P_GRAPHICS: page_graphics(pw); break;
     case P_GAME: page_game(pw); break;
     case P_MODS: page_mods(pw); break;
@@ -4368,12 +4193,6 @@ void draw_ui(float W, float H) {
     } else if (!g_ready.built) {
         if (big_button("INSTALL AND PLAY", ImVec2(playw, bh), true, !setup_on && !g_disc_choice.empty() && g_ready.setup))
             start_install(g_disc_choice);
-    } else if (g_online_inited && lobby::view().state != lobby::IDLE) {
-        /* in a lobby the big button is the lobby's (PLAY would start a game on this PC only) */
-        lobby::View v = lobby::view();
-        bool host = v.state == lobby::HOSTING;
-        const char* t = host ? "START RACE" : v.state == lobby::STARTING ? "RACING" : "WAITING FOR HOST";
-        if (big_button(t, ImVec2(playw, bh), true, host && v.players.size() >= 2 && !game_on)) lobby::start_race();
     } else if (g_ready.stale) {  /* finish the unpacked update first (then PLAY as usual) */
         if (big_button("FINISH UPDATE", ImVec2(playw, bh), true, !game_on && !setup_on && g_ready.disc && g_ready.setup)) {
             DeleteFileW(path(L"build\\launcher\\rebuild_after_update").c_str());
@@ -4496,7 +4315,6 @@ bool install_test_step(int frame) {
 
 /* the install's next steps, checked every frame */
 void poll_children() {
-    online_poll();  /* the Online lobby: start the game when the race starts (any page, minimized too) */
     static bool game_was;
     bool game_on = child_running(g_game);
     if (game_was && !game_on) {  /* the game closed: it may have changed its settings (F1 menu) */
@@ -4728,7 +4546,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     g_test = getenv("SR_LAUNCHER_TEST");
     g_install_test = getenv("SR_LAUNCHER_INSTALL");
     const char* upd_test = getenv("SR_LAUNCHER_UPDATE_TEST");
-    if (const char* pg = getenv("SR_LAUNCHER_PAGE")) g_page = std::clamp(atoi(pg), 0, P_COUNT - 1);
+    /* SR_LAUNCHER_PAGE keeps its old numbers for test scripts: 1 (the removed Online page) opens Play */
+    if (const char* pg = getenv("SR_LAUNCHER_PAGE")) { int n = atoi(pg); g_page = std::clamp(n <= 1 ? 0 : n - 1, 0, P_COUNT - 1); }
     /* testing the Custom Music page: SR_LAUNCHER_MUSIC_CAT=<1-19> chooses the stage or menu, SR_LAUNCHER_MUSIC_ADD=
      * <file>;<file> adds songs as a drop would, SR_LAUNCHER_MUSIC_SET="<entry>=<0-3>,shuffle=<0|1>,play=<entry>" clicks
      * choices (entry 0 = the original), SR_LAUNCHER_MUSIC_PLAY=<entry> starts a preview (silent with SR_LAUNCHER_SHOT),
@@ -4889,7 +4708,6 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     if (g_set_dirty) settings_save();
     if (g_mods_dirty) mods_save();
     if (g_ctl_dirty) controls_save();
-    lobby::shutdown();
     ImGui_ImplDX11_Shutdown();
     ImGui_ImplWin32_Shutdown();
     ImGui::DestroyContext();

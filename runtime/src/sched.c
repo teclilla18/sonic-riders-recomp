@@ -357,7 +357,11 @@ static void det_idle(Cpu* c) {
         while (gx_gp_backlog()) platform_sleep_ns(50000);
         if (gx_det_deliver()) continue;
         if (gx_det_wg()) { gx_pipe_idle(); continue; }
-        if (di_det_busy()) { di_det_poll(); continue; }
+        {   /* a seamless online session (di.c di_immediate) completes disc commands only at frame end: idle moments
+             * differ between machines (their audio threads run in other phases) */
+            int di_immediate(void);
+            if (di_det_busy() && !di_immediate()) { di_det_poll(); continue; }
+        }
         int vi_det_idle(void);
         if (vi_det_idle()) continue;
         mtx_lock(&g_irq_lock);
@@ -387,6 +391,35 @@ static void det_idle(Cpu* c) {
         }
         mtx_unlock(&g_irq_lock);
     }
+}
+
+/* patches.txt 80010574: each pass of the game's idle spin (SelectThread: "while no thread is ready: loop", interrupts
+ * on). Interrupts that ready no thread (audio, alarms) return there and it spun again, a whole core busy for the rest
+ * of every frame (iPad, 2026-12-18: the game thread at 95 %, 99 % of it here; the device got hot). Sleep instead
+ * until an interrupt is pending (posting one signals g_irq_cv) or 2 ms pass, doing the idle chores as
+ * sched_interrupts_enabled does. Not with the fixed clock (online, recordings: det_idle). SR_IDLE_SPIN=1: spin. */
+void sched_idle_wait(Cpu* c) {
+    (void)c;
+    static int spin = -1;
+    if (spin < 0) spin = getenv("SR_IDLE_SPIN") && atoi(getenv("SR_IDLE_SPIN")) == 1;
+    int ppc_detclock(void);
+    if (spin || ppc_detclock() || g_core_preempt[0] || ld32(OS_RUNQUEUE_BITS) != 0) return;
+    gx_pipe_idle();
+    { void di_det_poll(void); di_det_poll(); }
+    uint64_t t_idle = rt_ticks();
+    mtx_lock(&g_irq_lock);
+    if (!g_core_preempt[0]) {
+        struct timespec ts;
+        timespec_get(&ts, TIME_UTC);
+        ts.tv_nsec += 2000000;
+        if (ts.tv_nsec >= 1000000000) { ts.tv_sec++; ts.tv_nsec -= 1000000000; }
+        cnd_timedwait(&g_irq_cv, &g_irq_lock, &ts);
+    }
+    mtx_unlock(&g_irq_lock);
+    uint64_t d = rt_ticks() - t_idle;
+    g_spin_idle += d;
+    g_idle_ticks += d;
+    g_idle_total += d;
 }
 
 void sched_interrupts_enabled(Cpu* c) {

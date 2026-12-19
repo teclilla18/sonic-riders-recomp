@@ -6,6 +6,9 @@
   python3 tools/ios_run.py status                  what install would do: "status: update|new|move <old ID>"
   python3 tools/ios_run.py restore <folder>        copy a backup made by a move into the installed app
   python3 tools/ios_run.py push-iso <image.iso>    copy the disc image to Documents/baserom/ (once; ~1.4 GB)
+  python3 tools/ios_run.py push-extras [folder]    copy the shipped extra files (Running Shoes models and animations,
+                                                   effects; setup_mac.EXTRAS + running-shoes/) from the release folder
+                                                   (default: this one) into Documents, where the game reads them
   python3 tools/ios_run.py run [KEY=VALUE ...]     launch with the console attached (stdout/stderr on the Mac);
                                                    KEY=VALUE pairs become environment variables (SR_*)
   python3 tools/ios_run.py pull [name ...]         copy Documents/<name> back to build/ios/pulled/
@@ -316,6 +319,25 @@ def main():
         devicectl("device", "copy", "to", "--device", dev, "--domain-type", "appDataContainer",
                   "--domain-identifier", bundle_id(), "--source", rest[0],
                   "--destination", "Documents/baserom/" + os.path.basename(rest[0]))
+    elif cmd == "push-extras":
+        import setup_mac  # the list of extra files
+        src = os.path.abspath(rest[0]) if rest else ROOT
+        with tempfile.TemporaryDirectory() as stage:
+            n = 0
+            for name in setup_mac.EXTRAS:
+                if os.path.isfile(os.path.join(src, name)):
+                    shutil.copy2(os.path.join(src, name), os.path.join(stage, name))
+                    n += 1
+            if os.path.isdir(os.path.join(src, "running-shoes")):
+                shutil.copytree(os.path.join(src, "running-shoes"), os.path.join(stage, "running-shoes"))
+                n += sum(len(f) for _, _, f in os.walk(os.path.join(stage, "running-shoes")))
+            if not n:
+                print("no extra files in %s: nothing copied" % src)
+                return
+            bad = copy_in(dev, bundle_id(), stage)
+        if bad:
+            sys.exit("these extra files did not arrive: " + ", ".join(bad))
+        print("%d extra file(s) copied to the device" % n)
     elif cmd == "run":
         env = dict(kv.split("=", 1) for kv in rest if "=" in kv)
         extra = ["--environment-variables", json.dumps(env)] if env else []

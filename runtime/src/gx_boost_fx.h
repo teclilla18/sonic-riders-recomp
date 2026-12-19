@@ -14,7 +14,12 @@ static struct {
     float layer[FX_MAX_LAYER][FX_LAYER_FLOATS];
 } g_fx;
 typedef struct { uint32_t start, last_boost, sub_step; unsigned long long last_frame; float sub; } FxRacer;
-static FxRacer g_fx_racer[8];
+static FxRacer g_fx_racer[16];  /* 8-15: the start charge's aura, with its own clock */
+/* The start charge (user, 2026-12-17: "an aura, a moving aura, not a cone"): the same layers, textures and flicker,
+ * folded into a shell around the character instead of streaming behind it. Along the racer's length every piece is
+ * pulled in to within half a unit of the body (the long tube and the domes become a rounded bubble), the pieces
+ * turn slowly round the body, and the start burst is left out. */
+static int g_fx_charge;
 
 /* where the effect sits on each character (racer model space: y up, +z front) and how it is coloured.
  * SR_BOOSTFX="<profile>:<x>,<y>,<z>,<scale>,<gain>" overrides one profile (tuning). */
@@ -127,7 +132,7 @@ static void fx_palette(float rgb[3], int palette) {
 /* 1 = handled (drawn, or nothing left to draw); 0 = no effect file: the caller draws its own aura */
 static int boost_fx_draw(const uint32_t* transform, uint32_t step, unsigned racer, unsigned profile, int boosting) {
     if (!fx_load() || racer >= 8 || profile >= 4) return 0;
-    FxRacer* R = &g_fx_racer[racer];
+    FxRacer* R = &g_fx_racer[racer + (g_fx_charge ? 8 : 0)];
     const FxProfile* P = &g_fx_profile[profile];
     if (boosting) {
         if (!R->last_boost || step - R->last_boost > 3) R->start = step;  /* a new boost: the burst plays once */
@@ -139,7 +144,8 @@ static int boost_fx_draw(const uint32_t* transform, uint32_t step, unsigned race
     if (step != R->sub_step) { R->sub_step = step; R->sub = 0.0f; }
     else if (fr != R->last_frame) R->sub = fminf(R->sub + 0.34f, 0.95f);
     R->last_frame = fr;
-    const float now = (float)(step - R->start) + R->sub;                   /* steps since this boost began */
+    /* steps since this boost began; the charge aura plays at 40 % speed (slow, heavy) */
+    const float now = ((float)(step - R->start) + R->sub) * (g_fx_charge ? 0.4f : 1.0f);
     const float emit_end = boosting ? now : (float)(R->last_boost - R->start) + 0.5f;  /* nothing new after it ends */
     GxFrame* f = frame();
     for (uint32_t li = 0; li < g_fx.nlayer; li++) {
@@ -147,6 +153,7 @@ static int boost_fx_draw(const uint32_t* transform, uint32_t step, unsigned race
         const FxMesh* M = &g_fx.mesh[(int)L[1]];
         const float interval = L[3], life = L[5], delay = L[8];
         const int count = (int)L[4], impact = L[0] != 0.0f;
+        if (g_fx_charge && impact) continue;
         float last = fminf(now, emit_end) - delay;
         if (L[7] > 0) last = fminf(last, L[7] - 0.001f);
         if (last < 0) continue;
@@ -212,12 +219,27 @@ static int boost_fx_draw(const uint32_t* transform, uint32_t step, unsigned race
                     o->pos[0] = P->pos[0] + P->scale * (p[0] + L[78]);
                     o->pos[1] = P->pos[1] + P->scale * (p[1] + L[79]);
                     o->pos[2] = P->pos[2] + P->scale * (p[2] + (impact ? 0.45f : L[80]));
+                    if (g_fx_charge) {
+                        /* A standing flame of power (user, 2026-12-17: "Dragon Ball Z like aura, nice and slow
+                         * but intense", and no spinning round the character): the effect's length, which streams
+                         * behind a boosting racer, is stood upright, so its pieces rise from the feet and taper
+                         * above the head; its width wraps the body. Nothing turns: the motion is the pieces' own
+                         * growth and fade, at the slowed clock, plus a slow swell. */
+                        float x = p[0] + L[78], y = p[1] + L[79], z = p[2] + L[80];
+                        float rise = fabsf(z);                                   /* its whole length goes up */
+                        float h = tanhf(rise * 0.62f);                           /* 0 at the feet .. 1 at the tip */
+                        float swell = 1.0f + 0.07f * sinf(now * 0.16f + (float)li * 1.7f);
+                        float wide = 1.05f * swell * (1.0f - 0.62f * h * h);     /* a flame: narrow at the top */
+                        o->pos[0] = wide * x;
+                        o->pos[2] = wide * y;
+                        o->pos[1] = -0.05f + 2.45f * h;
+                    }
                     o->nrm[1] = 1.0f;
                     o->tex[0][0] = s[3] * L[31] + L[33];
                     o->tex[0][1] = s[4] * L[32] + L[34];
                     for (int a = 0; a < 3; a++) o->col[0][a] = rgb[a] * (float)c[a] / 255.0f;
                     /* the source blends these layers over the picture; added light needs more of it to read */
-                    float av = 2.0f * alpha * (float)c[3] / 255.0f;
+                    float av = (g_fx_charge ? 3.0f : 2.0f) * alpha * (float)c[3] / 255.0f;  /* the charge aura reads a bit stronger */
                     o->col[0][3] = av > 1.0f ? 1.0f : av;
                 }
             }

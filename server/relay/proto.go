@@ -43,7 +43,7 @@ const (
 	cookieSize   = 16
 	codeLen      = 10
 	maxPayload   = 1024
-	maxSeats     = 4
+	maxSeats     = 8 // the game has 8 racers (seats 5-8: runtime/src/seats.c); the DATA seat mask is a u8
 	roomsPerPage = 8
 
 	joinNoticeFlag  = 2 // rooms list only: the racing host can display join requests

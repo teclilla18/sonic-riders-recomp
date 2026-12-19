@@ -685,3 +685,40 @@ func TestPeersOnlyInsideTheRoomAndOnlyCapable(t *testing.T) {
 		t.Fatalf("second room: want a different key and no members, got %v", o)
 	}
 }
+
+// rooms of up to 8 seats (eight-player rooms, runtime/src/seats.c): a public room of 8 fills, data reaches seat 7,
+// and a 9th player is refused
+func TestEightSeats(t *testing.T) {
+	h := newHarness(t)
+	host := h.connect(1, 7, "Sonic")
+	host.send(tCreate, create(true, 8)...)
+	room := host.last(tRoom)
+	if room == nil {
+		t.Fatal("no room for 8 seats")
+	}
+	id := binary.LittleEndian.Uint32(room[4:])
+	var g []*client
+	for i := 0; i < 7; i++ {
+		c := h.connect(10+i, 7, fmt.Sprintf("P%d", i+2))
+		c.send(tJoin, 0, byte(id), byte(id>>8), byte(id>>16), byte(id>>24))
+		if r := c.last(tRoom); r == nil || int(r[4+4+codeLen+1]) != i+1 {
+			t.Fatalf("guest %d not seated: %v", i+1, r)
+		}
+		g = append(g, c)
+	}
+	late := h.connect(30, 7, "Late")
+	late.send(tJoin, 0, byte(id), byte(id>>8), byte(id>>16), byte(id>>24))
+	if e := late.last(tError); e == nil {
+		t.Fatal("a 9th player joined a room of 8")
+	}
+	h.out = nil
+	host.send(tData, 1<<7, 0xAB)
+	if f := g[6].last(tFrom); f == nil || f[4] != 0 || f[5] != 0xAB {
+		t.Fatalf("seat 7 did not get the host's data: %v", f)
+	}
+	other := h.connect(31, 7, "Nine")
+	other.send(tCreate, create(true, 9)...)
+	if other.last(tRoom) != nil {
+		t.Fatal("a room of 9 seats was created")
+	}
+}

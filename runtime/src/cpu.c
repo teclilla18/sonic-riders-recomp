@@ -142,9 +142,32 @@ int ppc_detclock(void) {
     return g_detclock;
 }
 void ppc_detclock_force(void) { g_detclock = 1; }  /* netplay.c: recording, replay and online play need it */
+/* An online session's start (native_lobby.inc), the same call at the same game frame on every machine. Game time used
+ * to start at "one minute + frames" when a running game switched to it: for a machine started normally the time base
+ * dropped BACKWARDS from the host clock. Code in the game that compares the time with a moment it noted earlier then
+ * saw no time pass until game time caught up with the old clock, minutes later and at a different frame on every
+ * machine. The controller library is such code: it asks an empty controller port again every 50 ms, each answer is
+ * an interrupt, and an interrupt at the frame's hand-over makes a chained disc read finish a frame later. A machine
+ * on game time since start-up (Time Attack uploads on) kept asking and loaded a stage in 242 frames; one that had
+ * just switched did not and took 221: the two desynced as the race loaded (the user's PC host + OLED guest, every
+ * run; reproduced 2026-12-17 with two PC copies, host upload_runs=1). And a machine whose game time later caught up
+ * started asking in the middle of a race.
+ * Now game time jumps FORWARD at a session's start, far past anything noted before (2^42 ticks, about 30 hours):
+ * every "has enough time passed" check answers yes on the session's first frame on every machine, and whatever is
+ * noted from then on is noted at the same frame everywhere. before = the time base just before (host clock, or
+ * game time if it was already on). */
+static uint64_t g_det_offset;
+uint64_t ppc_detclock_base(void);
+void ppc_detclock_session(uint64_t before) {
+    uint64_t want = before + (1ull << 42);
+    g_det_offset = 0;
+    uint64_t plain = ppc_detclock_base();
+    g_det_offset = want > plain ? want - plain : 0;
+    memset(g_det_threads, 0, sizeof g_det_threads);  /* the per-thread read counts start over too */
+}
 void ppc_detclock_step(void) { g_det_step++; }
 uint32_t ppc_detclock_steps(void) { return g_det_step; }
-uint64_t ppc_detclock_base(void) { return 40500000ull * 60 + (uint64_t)g_det_step * DET_TICKS_PER_STEP; }  /* this frame's start */
+uint64_t ppc_detclock_base(void) { return 40500000ull * 60 + g_det_offset + (uint64_t)g_det_step * DET_TICKS_PER_STEP; }  /* this frame's start */
 uint64_t ppc_timebase(void) {
     if (!ppc_detclock()) return rt_ticks();
     const uint8_t* cp = mem_phys(0x800000D4u);  /* OS_CURRENT_CONTEXT: the running guest thread */
@@ -156,7 +179,7 @@ uint64_t ppc_timebase(void) {
     if (t->ctx != ctx || t->step != g_det_step) { t->ctx = ctx; t->step = g_det_step; t->reads = 0; }
     /* a fixed start (a minute in), then one frame per step; a thread reading more than a frame's worth
      * of ticks in one step (a long wait loop) runs into the next frame's time, which is harmless */
-    return 40500000ull * 60 + (uint64_t)g_det_step * DET_TICKS_PER_STEP + t->reads++;
+    return 40500000ull * 60 + g_det_offset + (uint64_t)g_det_step * DET_TICKS_PER_STEP + t->reads++;
 }
 
 /* ---- supervisor state ---- */

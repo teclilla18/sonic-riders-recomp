@@ -662,6 +662,23 @@ static int air_set_ready(int set) {
 }
 static int air_clips_ready(void) { return air_set_ready(0); }
 
+/* Super Shadow on his skates is drawn as Shadow's Shoes in gold (user, 2026-12-15: "literally just copy it over"):
+ * the same custom skating, boost, release and idle clips, the boost fists, the worn Air Shoes, the jets and their
+ * sounds. Needs his skates and the Shoes' clip file; without them he keeps the older look (the flight clip). */
+static int shoes_look(uint32_t racer) {
+    /* out of rings he is plain Shadow again: regular Shadow's skate animations (out-of-air run included) until a ring
+     * transforms him back (user, 2026-12-15) */
+    return shadow_shoes_racer(racer) ||
+           (super_shadow_racer(racer) && ld32(racer + 0xB98u) > 0 && shadow_on_skates(racer) && air_clips_ready());
+}
+/* With the flight option, while he has rings, Super Shadow holds the Shoes' boost pose on the ground all the time
+ * (not on rails, in turbulence, jumps or tricks: those keep the skate animations, as on Shadow's Shoes). */
+/* The look follows the option itself: settings_super_flight() is off under the fixed clock (Time Attack uploads), and
+ * this pose changes only the picture (user, 2026-12-15: the toggle did nothing with uploads on). */
+static int shoes_flight_boost(uint32_t racer) {
+    return super_shadow_racer(racer) && settings_super_flight_setting() && ld32(racer + 0xB98u) > 0 && shoes_look(racer);
+}
+
 /* Which animation Shadow's Shoes show (render only; guest state is only read).
  * NATIVE: the game's own Shadow skate animation (skate_pose) - the intro and run-up (state 1), the jump charge (hold
  * A), jumps, tricks and falls (6-13), spins, rails (18), turbulence and paths, damage (21/22), and the landing or
@@ -749,6 +766,7 @@ static int air_category(const RrSkel* sk, AirHist* h, uint32_t step, int reset) 
     /* a real drift (L or R held): the game's own skate drift, blended in and out like every native state
      * (user, 2026-12-10) */
     if ((flags & 3u) && air_triggers(racer)) return CAT_NATIVE;
+    if (shoes_flight_boost(racer) && air_clip[AIR_BOOST].frames) return CAT_BOOST;
     if (h->cat == CAT_BOOST || h->cat == CAT_BRAKE) return air_clip[AIR_RELEASE].frames ? CAT_RELEASE : CAT_RIDE;
     if (h->cat == CAT_RELEASE && (step - h->start) * air_clip[AIR_RELEASE].fps / 60.0f < air_clip[AIR_RELEASE].frames)
         return CAT_RELEASE;
@@ -1359,6 +1377,8 @@ static void shadow_start_pose(const RrSkel* sk, Pose* pose) {
     static int off = -1;
     if (off < 0) off = getenv("SR_SHADOWANIM_FORCE") != NULL || getenv("SR_SHADOWSTART_OFF") != NULL;
     if (off) return;
+    int shoes_charge_ball(uint32_t racer);
+    if (shoes_charge_ball(sk->racer)) { weight[sk->index] = 0.0f; return; }  /* the spin charge: the game's own pose */
     float* w = &weight[sk->index];
     uint32_t step = ld32(STEP_COUNTER), d = step - last[sk->index];
     last[sk->index] = step;
@@ -1620,16 +1640,22 @@ static void build_pose(int ri) {
         int own_pose = !baked && n == SKATE_NODES && skeleton_signature(&g_nodes) == SKATE_SIGNATURE &&
                        (shadow_shoes_racer(sk.racer) || (super_shadow_racer(sk.racer) && ld8(sk.racer + 0xBEu) == 1));
         int skates = own_pose ? 1 : skate_pose(&sk, n, &g_pose);
-        if (skates && shadow_shoes_racer(sk.racer)) { air_pose(&sk, &g_pose); shadow_start_pose(&sk, &g_pose); }
-        if (ri >= 0 && ri < RR_RACERS) air_fist_object[ri] = skates && shadow_shoes_racer(sk.racer) && air_fist_now ? g_cap[ri].obj : 0;
-        if (super_shadow_racer(sk.racer)) rr_shadow_flight_apply(&sk, &g_pose);
+        const int look = shoes_look(sk.racer);
+        /* the sprinter start at the countdown is Shadow's Shoes' own; Super Shadow keeps his (user, 2026-12-15) */
+        if (skates && look) { air_pose(&sk, &g_pose); if (shadow_shoes_racer(sk.racer)) shadow_start_pose(&sk, &g_pose); }
+        {   /* the start charge: Shadow's skate attack is a kick, so he gets the curled roll of his own body */
+            int shoes_charge_ball(uint32_t racer);
+            if (shadow_shoes_racer(sk.racer) && shoes_charge_ball(sk.racer)) rr_run_apply(&sk, &g_pose);
+        }
+        if (ri >= 0 && ri < RR_RACERS) air_fist_object[ri] = skates && look && air_fist_now ? g_cap[ri].obj : 0;
+        if (super_shadow_racer(sk.racer) && !(skates && look)) rr_shadow_flight_apply(&sk, &g_pose);
         /* parts the game hides this frame (spare hand shapes, the small sphere) stay hidden on skates and in flight */
         if (skates)
             for (int i = 0; i < n; i++)
                 if (fabsf(g_game_pose.s[i][0]) + fabsf(g_game_pose.s[i][1]) + fabsf(g_game_pose.s[i][2]) < 1e-4f &&
-                    !(air_show[i] && shadow_shoes_racer(sk.racer)))
+                    !(air_show[i] && look))
                     memset(g_pose.s[i], 0, sizeof g_pose.s[i]);
-        if (skates && shadow_shoes_racer(sk.racer) && (ld32(sk.racer + 0xA28u) & 0x400u))
+        if (skates && look && (ld32(sk.racer + 0xA28u) & 0x400u))
             memset(g_pose.s[70], 0, sizeof g_pose.s[70]);  /* the skate rig's auxiliary attack mesh */
         if (!skates && (shadow_board_hidden(sk.racer) || shadow_shoes_racer(sk.racer))) hide_shadow_board(&g_pose, n);
     } else {
@@ -1638,8 +1664,20 @@ static void build_pose(int ri) {
          * Level byte +0x102E: 1 = Lv. 2. SR_SONICANIM=noball: our boost run at every level (comparison). */
         static int noball = -1;
         if (noball < 0) { const char* e = getenv("SR_SONICANIM"); noball = e && !strcmp(e, "noball"); }
+        int shoes_charge_ball(uint32_t racer);
         int own_ball = !noball && shoes_racer_on(sk.racer) && ld8(sk.racer + GAME_RACER_CHARACTER) == 0 &&
-                       ld8(sk.racer + 0x102Eu) == 1 && ld8(sk.racer + 0x1034u) == 5 && (ld32(sk.racer + 0xA28u) & 0x400u);
+                       ld8(sk.racer + 0x102Eu) == 1 && ld8(sk.racer + 0x1034u) == 5 && (ld32(sk.racer + 0xA28u) & 0x400u) &&
+                       !shoes_charge_ball(sk.racer);  /* the start charge draws its own ball (rr_run.c) */
+        {   /* The spin attack belongs to a boost that BEGAN at Lv. 2. A boost begun at Lv. 1 that reaches Lv. 2 on the
+             * way is still the plain boost in the game (log: animation 65 -> 2 at the level-up, no attack), and showing
+             * the game's pose then put Sonic in the skate stance for the rest of it (user, 2026-12-18). */
+            static uint8_t was[8], began[8];
+            unsigned seat = (unsigned)ri & 7u;
+            int boosting = (ld32(sk.racer + 0xA28u) & 0x400u) != 0;
+            if (boosting && !was[seat]) began[seat] = ld8(sk.racer + 0x102Eu);
+            was[seat] = (uint8_t)boosting;
+            if (began[seat] != 1) own_ball = 0;
+        }
         if (!own_ball) {
             rr_run_apply(&sk, &g_pose);
             if (shoes_racer_on(sk.racer) && ld8(sk.racer + GAME_RACER_CHARACTER) == 0) { sonic_clip_pose(&sk, &g_pose); sonic_air_pose(&sk, &g_pose); }
@@ -2281,8 +2319,11 @@ static void race_jets(const Mtx view, int ri, uint32_t racer, uint32_t obj) {
     int flight = super && active && settings_super_flight() && ld32(racer + 0xB98u) &&
                  super_flight_uses_clip(state, ld32(racer + 0x764u));
     int boost = active && (flags & 0x400u) && (state == 5 || air || flight);
+    const int look = shoes_look(racer);
+    if (look && active && state == 5 && shoes_flight_boost(racer)) boost = 1;  /* flight: the boost pose, full jets */
+    if (look) flight = 0;
     JetStride h = jet_stride[0][ri];
-    if (super) {
+    if (super && !look) {
         /* Native skates use their own sample position, not the retargeted dash clock. */
         unsigned clip = ld32(racer + 0x760u);
         unsigned count = clip < SKATE_CLIPS ? g_skate_samples[clip] : 0;
@@ -2564,6 +2605,16 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
         }
     }
 
+    {   /* the start charge: a round, moving aura around the spinning character, made from the boost effect's own
+         * pieces (gx_boost_fx.h, flag 16), in that character's effect colours */
+        int shoes_charge_aura(uint32_t racer, uint32_t* packed);
+        uint32_t charge;
+        if (shoes_charge_aura(racer, &charge)) {  /* while charging, and briefly after GO (it disperses or goes out) */
+            Mtx aura;
+            m_mul(aura, X, base);
+            gx_boost_aura(&aura[0][0], charge, (unsigned)ri, 0, (shadow_shoes_racer(racer) ? 2u : 0u) | 16u);
+        }
+    }
     if (!arm_pose(A, obj, palette, X)) return;
     const int shadow_aura = super_shadow_racer(racer) && super_shadow_uses_default_model();
     const int air_shoes = shadow_shoes_racer(racer);

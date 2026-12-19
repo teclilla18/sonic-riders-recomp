@@ -111,6 +111,7 @@ int g_box[2][4];
 int g_front;
 unsigned g_version;
 bool g_open, g_gate, g_quit_popup;
+bool g_leave_popup;  /* the quit confirmation page asks about leaving an online room instead (page_home) */
 unsigned g_prev;
 uint64_t g_menu_since;
 std::atomic<int> g_fps10{0};
@@ -463,7 +464,7 @@ void close_menu() {
     g_page = -1;
     g_open = false;
     g_gate = true;
-    g_quit_popup = false;
+    g_quit_popup = g_leave_popup = false;
 }
 
 #ifdef SR_PHONE
@@ -527,58 +528,41 @@ static void tab_picture_pc() {
     static bool test_open;  /* testing: SR_TEST_PICSEC=<n> starts with that section open (page pictures) */
     if (!test_open) { test_open = true; if (const char* t = getenv("SR_TEST_PICSEC")) g_pic_open = atoi(t); }
     Settings& s = g_settings;
-    PcPhoto* photo = render_pc_photo();
     const PcPictureInfo* pc = render_pc_picture_info();
-    if (photo->active) {  /* photo mode replaces the page while it runs */
-        heading("Photo mode");
-        note("The race is paused. Frame your shot within the visible scene. Close this menu to resume.");
-        ImGui::SliderFloat("Side", &photo->x, -12, 12);
-        ImGui::SliderFloat("Height", &photo->y, -8, 8);
-        ImGui::SliderFloat("Distance", &photo->z, -18, 18);
-        ImGui::SliderAngle("Yaw", &photo->yaw, -75, 75);
-        ImGui::SliderAngle("Pitch", &photo->pitch, -45, 45);
-        ImGui::SliderFloat("Exposure", &photo->exposure, -2, 2);
-        ImGui::SliderFloat("Focus", &photo->focus, 1, 250, "%.1f", ImGuiSliderFlags_Logarithmic);
-        ImGui::SliderFloat("Blur", &photo->blur, 0, 1);
-        if (ImGui::Button("Save clean PNG")) photo->capture = 1;
-        ImGui::SameLine();
-        if (ImGui::Button("Resume")) photo->active = 0;
-        if (photo->result) note(photo->result > 0 ? "Photo saved." : "Could not save. Check folder access and disk space.");
-        note("Saved pictures go in the build folder. Native resolution, no temporal effects or hardware rays during photos.");
-        return;
-    }
+    /* photo mode: removed from the menu (user, 2026-12-18) until it is rethought */
 
     /* ---- 1. presets ---- */
-    heading("Quick look");
+    heading("Graphics quality");
     static bool can_undo;
     struct P { int id; const char* tip; };
     static const P presets[] = {
-        {PC_ORIGINAL, "The game as it was, at 2x: nothing added."},
-        {PC_PERFORMANCE, "The most FPS: draws a smaller picture and sharpens it, and lowers detail if the "
-                         "card falls behind. Adds only the free extras: custom skies, richer colours, sharper textures."},
-        {PC_BALANCED, "Fast plus glow, modern lighting on buildings and characters, sun rays, haze, night neon and "
-                      "wet streets, with FSR 3.1 (or DLSS) smoothing. Small cost on any recent card."},
-        {PC_HIGH, "Balanced plus shadows: a low sun casting shadows, soft contact shadows and light bouncing off "
-                  "walls. Recommended for most graphics cards from the last few years."},
-        {PC_ULTRA, "The best lighting: ray-traced sun shadows, sunbeams through the buildings and ray-traced "
-                   "contact shadows (Windows), every light effect stronger. For fast graphics cards."},
-        {PC_CINEMATIC, "Ultra plus depth blur, lens touches and rain on night tracks. Made for pictures and videos, "
-                       "softer for racing."},
+        {PC_ORIGINAL, "The game as it was, drawn at 2x. Nothing added."},
+        {PC_PERFORMANCE, "For weak graphics cards and laptops. Drawn at 1x and sharpened, with only the nearly free "
+                         "upgrades: sharp textures, better skies, a touch of modern light and glow. Faster than Original."},
+        {PC_BALANCED, "Full size with FSR 3.1 or DLSS. Modern lighting on the world and the racers, bloom, sun rays and "
+                      "light in the air, soft contact shade, wet streets and neon at night. Light on any recent card."},
+        {PC_HIGH, "Medium plus sun shadows, fuller ambient occlusion and light bouncing off walls. "
+                  "The recommended setting for graphics cards from the last few years."},
+        {PC_ULTRA, "Everything at its highest: ray-traced sun shadows and occlusion (Windows), sunbeams cut by the "
+                   "buildings, the strongest light, glow and reflections. For fast graphics cards."},
     };
     int match = PC_CUSTOM;
     for (const P& p : presets) if (settings_pc_preset_matches(p.id)) match = p.id;
     ImGui::PushID("pc_presets");
-    for (const P& p : presets) {
-        char label[64];
-        snprintf(label, sizeof label, "%s%s", pc_preset_names[p.id], p.id == PC_HIGH ? "  (recommended)" : "");
-        if (radio(label, match == p.id, p.tip)) {
-            settings_pc_preset(p.id);
+    {   /* one row, as other games have it: left and right step through the presets */
+        int at = match == PC_CUSTOM ? -1 : match - PC_ORIGINAL, show = at < 0 ? PC_HIGH - PC_ORIGINAL : at;
+        char fmt[64];
+        snprintf(fmt, sizeof fmt, "Preset: %s%s", match == PC_CUSTOM ? "Custom" : pc_preset_names[match], match == PC_HIGH ? "  (recommended)" : "");
+        ImGui::SetNextItemWidth(-1.0f);
+        if (ImGui::SliderInt("##preset", &show, 0, PC_ULTRA - PC_ORIGINAL, fmt, ImGuiSliderFlags_NoInput) && show != at) {
+            settings_pc_preset(PC_CUSTOM);  /* from the settings before any preset, so Undo goes back to them */
+            settings_pc_preset(PC_ORIGINAL + show);
             can_undo = true;
-            settings_apply();
+            match = PC_ORIGINAL + show;
         }
+        help(match == PC_CUSTOM ? "Your own mix of the settings below. Move left or right to pick a preset." : presets[match - PC_ORIGINAL].tip);
+        if (ImGui::IsItemDeactivatedAfterEdit()) settings_apply();
     }
-    if (match == PC_CUSTOM) base_row("Custom (your own settings)", "selected", kAccent,
-        "Your own mix. Pick a look above to start from, then change anything in the sections below.", 2, 14.0f);
     if (can_undo) {
         if (base_row(settings_pc_comparing() ? "Compare: showing your old picture" : "Compare with your old picture",
                      "", kAccent, "Switch between the picture before the preset and the new one.", 0, 14.0f)) {
@@ -614,8 +598,29 @@ static void tab_picture_pc() {
         }
     } else note("Race with this menu closed for a few seconds to see how hard the graphics card is working.");
 
-    /* ---- 2. sections ---- */
-    heading("Fine tuning");
+    /* ---- 2. quality: one level per group, as in other games' graphics menus ---- */
+    heading("Quality");
+    for (int g = 0; g < PG_GROUPS; g++) {
+#ifndef _WIN32
+        (void)0;
+#endif
+        int level = settings_pc_group_get(g), top = settings_pc_group_levels(g) - 1, show = level < 0 ? 0 : level;
+        char id[24], fmt[80];
+        snprintf(id, sizeof id, "##pg%d", g);
+        snprintf(fmt, sizeof fmt, "%s: %s", settings_pc_group_name(g), level < 0 ? "Custom" : settings_pc_group_level_name(g, level));
+        ImGui::SetNextItemWidth(-1.0f);
+        if (ImGui::SliderInt(id, &show, 0, top, fmt, ImGuiSliderFlags_NoInput) && show != level) {
+            settings_pc_group_set(g, show);
+            can_undo = false;
+        }
+        help(settings_pc_group_tip(g));
+        if (ImGui::IsItemDeactivatedAfterEdit()) settings_apply();
+    }
+    note("Left and right change a level.");
+
+    /* ---- 3. sections ---- */
+    heading("More settings");
+    static const bool kAllSliders = false;  /* see below: the single sliders behind the Quality levels */
     static const char* const taa_names[] = {"Off", "TAA", "Temporal upscale", "DLSS", "FSR 3.1"};
     char sum[64];
 
@@ -649,7 +654,7 @@ static void tab_picture_pc() {
     }
 
     snprintf(sum, sizeof sum, "%s", s.taa ? taa_names[s.taa < 5 ? s.taa : 0] : s.msaa > 1 ? "MSAA" : "Off");
-    if (section_row(1, "Smoothing and sharpness", sum, "Smooth edges, sharpen the picture, keep far textures steady.")) {
+    if (section_row(1, "Upscaling and sharpness", sum, "Smooth moving edges with TAA, FSR or DLSS, and sharpen the picture.")) {
         sub("SMOOTH EDGES WHILE MOVING");
         static const char* const taa_tips[] = {
             "No smoothing over time. Use MSAA below for clean edges instead.",
@@ -667,6 +672,7 @@ static void tab_picture_pc() {
             snprintf(l, sizeof l, "%s##taa", taa_names[i]);
             if (radio(l, s.taa == i, taa_tips[i])) { s.taa = i; settings_apply(); }
         }
+        if (kAllSliders) {  /* MSAA: nearly invisible at 2x and above, and off under every upscaler */
         sub("CLASSIC EDGE SMOOTHING (MSAA)");
         if (s.taa >= 2 && s.pc_scale > 1) note("Off while an upscaler (Temporal upscale, DLSS or FSR) is on.");
         static const int samples[4] = {1, 2, 4, 8};
@@ -674,21 +680,18 @@ static void tab_picture_pc() {
         for (int i = 0; i < 4; i++)
             if (radio(ms[i], s.msaa == samples[i], i ? "Smooths jagged edges of 3D models. Cost: low (8x: medium)." : "No MSAA."))
                 { s.msaa = samples[i]; settings_apply(); }
-        sub("SHARPNESS AND TEXTURES");
+        }
+        sub("SHARPNESS");
         pslider("##sharp", &s.sharpness, 0, 100, s.sharpness ? "Sharpen %d%%" : "Sharpen: off",
                 "AMD FSR 1 sharpening of the final picture. 30% suits DLSS and FSR. Cost: low.");
-        static const int an[3] = {0, 8, 16};
-        static const char* const anames[3] = {"Distant textures: original##an", "Distant textures: sharp (8x)##an", "Distant textures: sharpest (16x)##an"};
-        for (int i = 0; i < 3; i++)
-            if (radio(anames[i], s.aniso == an[i], i ? "Far road and walls stay sharp instead of blurry or shimmering. Cost: very low."
-                                                     : "Textures filtered as on the GameCube."))
-                { s.aniso = an[i]; settings_apply(); }
     }
 
     int lit = !!s.remaster + !!s.auto_exposure + !!s.bloom + !!s.sun_rays + !!s.pc_scatter + !!s.sun_shadows +
               !!s.rt_shadows + !!s.pc_volume + !!s.ao + !!s.rt_ao + !!s.gi;
     snprintf(sum, sizeof sum, "%d of 11 on", lit);
-    if (section_row(2, "Lighting and shadows", sum, "Modern light, glow, sun rays, shadows and light bouncing off walls.")) {
+    /* 2026-12-18 (user: remove settings that are redundant or do nothing visible): the single sliders behind the
+     * Quality levels are no longer listed one by one; the levels set them. kAllSliders brings the old lists back. */
+    if (kAllSliders && section_row(2, "Lighting and shadows", sum, "Modern light, glow, sun rays, shadows and light bouncing off walls.")) {
         sub("LIGHT");
         pslider("##remaster", &s.remaster, 0, 100, s.remaster ? "Remaster light %d%%" : "Remaster light: off",
                 "Film-style light like modern remasters: bright parts glow, colours richer and slightly warmer. Cost: low.");
@@ -743,7 +746,7 @@ static void tab_picture_pc() {
 
 #ifdef _WIN32
     snprintf(sum, sizeof sum, "%s", s.pc_sky && (s.pc_day_clouds || s.pc_night_stars) ? "Custom skies" : "Original skies");
-    if (section_row(3, "Sky and weather", sum, "Custom skies, night city effects, wet streets and rain.")) {
+    if (kAllSliders && section_row(3, "Sky and weather", sum, "Custom skies, night city effects, wet streets and rain.")) {
         sub("SKIES");
         if (check("Metal City clouds", &s.pc_day_clouds, "A real daytime cloud sky on Metal City. Cost: none.")) {
             if (s.pc_day_clouds && !s.pc_sky) s.pc_sky = 100;
@@ -783,7 +786,7 @@ static void tab_picture_pc() {
 #endif
 
     snprintf(sum, sizeof sum, "%d of 5 on", !!s.speed_blur + !!s.far_blur + !!s.lens + !!s.haze + !!s.pc_clarity);
-    if (section_row(4, "Camera effects", sum, "Speed blur, distance haze, lens touches.")) {
+    if (kAllSliders && section_row(4, "Camera effects", sum, "Speed blur, distance haze, lens touches.")) {
         pslider("##speedblur", &s.speed_blur, 0, 100, s.speed_blur ? "Speed blur %d%%" : "Speed blur: off",
                 "The edges of the picture streak past from 120 km/h and more while boosting. Your racer and the road "
                 "ahead stay sharp. Cost: low.");
@@ -798,7 +801,7 @@ static void tab_picture_pc() {
     }
 
     snprintf(sum, sizeof sum, "%s", s.char_light == 2 ? "Modern" : s.char_light ? "Smooth" : "Original");
-    if (section_row(5, "Characters", sum, "How racers and boards are lit.")) {
+    if (kAllSliders && section_row(5, "Characters", sum, "How racers and boards are lit.")) {
         static const char* const cl[3] = {"Original##cl", "Smooth##cl", "Modern: shine and rim light##cl"};
         static const char* const cltip[3] = {
             "Lighting as on the GameCube.",
@@ -810,6 +813,16 @@ static void tab_picture_pc() {
                 &s.char_light, 2);
         pslider("##roadfx", &s.pc_effects, 0, 100, s.pc_effects ? "Speed trails and ripples %d%%" : "Speed trails and ripples: off",
                 "Light trails at the sides as you gain speed; ripples on wet streets in the rain. Cost: low.");
+    }
+
+    snprintf(sum, sizeof sum, "%d of 3 on", !!s.far_blur + !!s.lens + !!s.rain);
+    if (section_row(2, "Extras", sum, "A matter of taste: off in every preset.")) {
+        pslider("##farblur", &s.far_blur, 0, 100, s.far_blur ? "Depth of field %d%%" : "Depth of field: off",
+                "The far distance goes softly out of focus, like a camera. Cost: low.");
+        pslider("##lens", &s.lens, 0, 100, s.lens ? "Lens effects %d%%" : "Lens effects: off",
+                "Slightly darker corners, faint colour fringes at the edges, light film grain. Cost: low.");
+        pslider("##rain", &s.rain, 0, 100, s.rain ? "Rain at night %d%%" : "Rain at night: off",
+                "Rain falling in front of the camera on night tracks, lit by the lights behind it. Cost: low.");
     }
 
 #ifdef PIC_GRADE
@@ -837,33 +850,22 @@ static void tab_picture_pc() {
     }
 #endif
 
-    snprintf(sum, sizeof sum, "%s", s.pc_adapt == 0 ? "Fixed" : s.pc_adapt == 1 ? "Adaptive" : "Adaptive + size");
-    if (section_row(7, "Automatic quality", sum, "Keep 60 FPS by lowering the heaviest effects when the graphics card is busy.")) {
-        static const char* const ad[3] = {"Fixed quality##ad", "Lower effects when busy##ad", "Lower effects and size when busy##ad"};
-        static const char* const adtip[3] = {
-            "Always use your settings, even if frames drop.",
-            "When the graphics card is overloaded for a while, light bounce, contact shading and rays pause; they come "
-            "back when there is room.",
-            "Also draw DLSS / FSR / Temporal upscale smaller when busy. The HUD stays sharp."};
-        for (int i = 0; i < 3; i++) if (radio(ad[i], s.pc_adapt == i, adtip[i])) { s.pc_adapt = i; settings_apply(); }
+    snprintf(sum, sizeof sum, "%s", s.pc_adapt == 0 ? "Off" : "On");
+    if (section_row(7, "Dynamic resolution", sum, "Keep 60 FPS by drawing the picture smaller when the graphics card is busy.")) {
+        static const char* const ad[2] = {"Off##ad", "On##ad"};
+        static const char* const adtip[2] = {
+            "Always draw at your size, even if frames drop.",
+            "With FSR, DLSS or Temporal upscale on: when the graphics card is overloaded for a while the game is drawn "
+            "smaller and rebuilt to full size, and goes back when there is room. Effects are never switched off. The HUD stays sharp."};
+        for (int i = 0; i < 2; i++) if (radio(ad[i], (s.pc_adapt != 0) == i, adtip[i])) { s.pc_adapt = i; settings_apply(); }
         ImGui::TextWrapped("%s", pc->gpu);
         ImGui::Text("%dx drawn   %dx shown   ~%d MiB", pc->scale, pc->output, pc->targets_mb);
         if (pc->samples) {
-            static const char* const cur[] = {"Everything on", "Light bounce and ray shading paused", "Reduced shading", "Drawn smaller"};
+            static const char* const cur[] = {"Full size", "Drawn smaller to keep up", "Drawn smaller to keep up", "Drawn smaller to keep up"};
             ImGui::Text("Now: %s", cur[pc->level & 3]);
         }
     }
 
-    if (pc->race && !netplay_in_session()) {
-        ImGui::Dummy(ImVec2(0, 2.0f));
-        if (section_row(8, "Photo mode", "", "Pause the race and take a clean picture.")) {
-            *photo = PcPhoto{};
-            photo->active = 1;
-            photo->focus = 15;
-            photo->blur = 0.35f;
-            g_pic_open = -1;
-        }
-    }
 }
 #endif
 
@@ -872,6 +874,34 @@ void tab_display() {
     tab_picture_pc();  /* PC: the revamped page above; the code below stays for consoles and phones */
     return;
 #endif
+    {   /* Graphics quality on consoles and phones (2026-12-18): the same idea as the PC presets, over the upgrades
+         * these devices have: sharpening, richer colours, glow and modern light on the racers. The resolution and
+         * edge smoothing below stay as chosen: they are what costs frames here. */
+        struct Q { const char* name; int sharp, bloom, sat, contrast, light; const char* tip; };
+        static const Q q[] = {
+            {"Original", 0, 0, 100, 100, 0, "The game as it was. Nothing added."},
+            {"Low", 30, 0, 108, 104, 0, "A sharper picture and slightly richer colours. No cost worth measuring."},
+            {"Medium", 30, 40, 108, 104, 1, "Low plus a soft glow round lights and boosts, and softer light on the racers. Small cost."},
+            {"High", 35, 50, 110, 106, 2, "The strongest glow and modern lighting on the racers. Try Medium if races slow down."},
+        };
+        Settings& g = g_settings;
+        int at = -1;
+        for (int i = 0; i < 4; i++)
+            if (g.sharpness == q[i].sharp && g.bloom == q[i].bloom && g.grade_sat == q[i].sat && g.grade_contrast == q[i].contrast &&
+                g.char_light == q[i].light && !g.grade_bright && !g.grade_warm) at = i;
+        heading("Graphics quality");
+        int show = at < 0 ? 0 : at;
+        char fmt[48];
+        snprintf(fmt, sizeof fmt, "Preset: %s", at < 0 ? "Custom" : q[at].name);
+        ImGui::SetNextItemWidth(-1.0f);
+        if (ImGui::SliderInt("##devq", &show, 0, 3, fmt, ImGuiSliderFlags_NoInput) && show != at) {
+            g.sharpness = q[show].sharp; g.bloom = q[show].bloom; g.grade_sat = q[show].sat; g.grade_contrast = q[show].contrast;
+            g.char_light = q[show].light; g.grade_bright = g.grade_warm = 0;
+            at = show;
+        }
+        help(at < 0 ? "Your own mix of the options on the Look page. Move left or right to pick a preset." : q[at].tip);
+        if (ImGui::IsItemDeactivatedAfterEdit()) settings_apply();
+    }
 #ifdef PIC_WINDOW
     /* first on the page (user, 2026-12-10) */
     if (check("Fullscreen", &g_settings.fullscreen, "Borderless fullscreen on the current display."))
@@ -903,6 +933,20 @@ void tab_display() {
         g_settings.fov = 100;
         settings_apply();
     }
+#ifdef SR_PHONE
+    heading("Sky");
+    {   /* render_vk.c sky_draw: the local daytime panorama, as the PC's custom sky (2026-12-18) */
+        int on = g_settings.pc_sky > 0 && g_settings.pc_day_clouds;
+        if (check("Custom sky", &on, "A real daytime cloud sky on Metal City, Splash Canyon and SEGA Carnival, from the sky file "
+                                     "that comes with the app. Costs a little more graphics work in those races.")) {
+            g_settings.pc_sky = on ? 100 : 0;
+            if (on) g_settings.pc_day_clouds = 1;
+            settings_apply();
+        }
+        if (on && check("Moving clouds", &g_settings.pc_cloud_drift, "The clouds drift slowly during the race."))
+            settings_apply();
+    }
+#endif
 #ifdef PIC_RES_RADIO
     heading("Resolution");
 #ifdef __SWITCH2__
@@ -972,44 +1016,16 @@ void tab_display() {
 #endif
 #endif
 #ifdef PIC_SCALE_SLIDER
-    PcPhoto* photo = render_pc_photo();
-    if (render_pc_picture_info()->race && !netplay_in_session()) {
-        if (!photo->active && ImGui::Button("Photo mode")) {
-            *photo = PcPhoto{};
-            photo->active = 1;
-            photo->focus = 15;
-            photo->blur = 0.35f;
-        }
-        if (photo->active) {
-            heading("Photo mode");
-            note("The race is paused. Frame your shot within the visible scene. Close this menu to resume.");
-            ImGui::SliderFloat("Side", &photo->x, -12, 12);
-            ImGui::SliderFloat("Height", &photo->y, -8, 8);
-            ImGui::SliderFloat("Distance", &photo->z, -18, 18);
-            ImGui::SliderAngle("Yaw", &photo->yaw, -75, 75);
-            ImGui::SliderAngle("Pitch", &photo->pitch, -45, 45);
-            ImGui::SliderFloat("Exposure", &photo->exposure, -2, 2);
-            ImGui::SliderFloat("Focus", &photo->focus, 1, 250, "%.1f", ImGuiSliderFlags_Logarithmic);
-            ImGui::SliderFloat("Blur", &photo->blur, 0, 1);
-            if (ImGui::Button("Save clean PNG")) photo->capture = 1;
-            ImGui::SameLine();
-            if (ImGui::Button("Resume")) photo->active = 0;
-            if (photo->result) note(photo->result > 0 ? "Photo saved." : "Could not save. Check folder access and disk space.");
-            note("Saved pictures go in the build folder. Native resolution, no temporal effects or hardware rays during photos.");
-            return;
-        }
-    }
     heading("PC picture presets");
     ImGui::PushID("pc_presets");
     static bool can_restore_picture;
     static const char* const preset_tips[] = {
         "Return to the custom settings you had before trying a preset.",
         "Original resolution and lighting. Keeps your screen shape and field of view.",
-        "2x, lighter colour and texture filtering. For lower power GPUs.",
-        "Keep your colours and wet streets. Reduce blur and extra shading. Targets 60 FPS.",
-        "3x temporal upscale with wet streets and screen-space shadows.",
-        "4x output with temporal upscale, light bounce and optional hardware shadows.",
-        "4x native TAA with depth of field and night rain. Best for still pictures."
+        "For weak graphics cards: drawn smaller and sharpened, only the nearly free upgrades.",
+        "Full size with FSR or DLSS, modern lighting, bloom and night reflections.",
+        "Medium plus sun shadows, ambient occlusion and bounced light.",
+        "Ray-traced shadows and shading, sunbeams, every effect at its highest."
     };
     for (int i = PC_ORIGINAL; i < PC_PRESETS; ++i) {
         if ((i - 1) % 3) ImGui::SameLine();
@@ -1329,7 +1345,10 @@ void tab_display() {
 #endif
 }
 
-#if !defined(__SWITCH__) && !defined(SR_PHONE)
+#if defined(__APPLE__) && !defined(SR_IOS)
+#define SR_MAC 1  /* macOS: the phones' frame rate choices (Auto / 30 / 60), no in-between pictures */
+#endif
+#if !defined(__SWITCH__) && !defined(SR_PHONE) && !defined(SR_MAC)
 /* PC: frame rate presets. 30 = the game's 30 fps mode, 60 = the game's own pacing, the others draw in-between
  * pictures (render_gl.c; the game itself always runs 60 steps a second) */
 static void pc_frame_rate() {
@@ -1414,7 +1433,7 @@ void tab_performance() {
     if (check("FPS counter", &g_settings.show_fps, "Shows the frames drawn per second in the top left corner."))
         settings_apply();
     heading("Frame rate");
-#if !defined(__SWITCH__) && !defined(SR_PHONE)
+#if !defined(__SWITCH__) && !defined(SR_PHONE) && !defined(SR_MAC)
     pc_frame_rate();
 #else
     static const char* const tips[FR_MODES] = {
@@ -1501,26 +1520,68 @@ void tab_controls() {
          "triggers = L / R (pressed fully they click, as on a GameCube),  right shoulder = Z,  D-pad = D-pad. "
          "Hold Back (View / Select / Share) or press the phone's Back to open this menu.");
 #else
-    heading("Buttons");
-    if (ImGui::BeginTable("map", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) {
-        ImGui::TableSetupColumn("GameCube");
-        ImGui::TableSetupColumn("Keyboard");
-        ImGui::TableSetupColumn("Controller");
-        ImGui::TableHeadersRow();
-        const char *gc, *key, *pad;
-        for (int i = 0; input_map_row(i, &gc, &key, &pad); i++) {
-            ImGui::TableNextRow();
-            ImGui::TableNextColumn(); ImGui::TextUnformatted(gc);
-            ImGui::TableNextColumn(); ImGui::TextUnformatted(key);
-            ImGui::TableNextColumn(); ImGui::TextUnformatted(pad);
-        }
-        ImGui::EndTable();
+    /* each GameCube port (player) has its own device and its own keys and buttons (input_sdl.c; saved at once in
+     * saves/controls.ini) */
+    static int s_port;
+    char label[96], value[96];
+    heading("Player");
+    for (int p = 0; p < 4; p++) {
+        snprintf(label, sizeof label, "Player %d", p + 1);
+        if (radio(label, s_port == p, "Pick the player whose device, keys and buttons you want to see or change below."))
+            s_port = p;
     }
-    note("F1 held = this menu (Q / E switch its tabs), F11 = fullscreen. Controllers: Xbox and others; more "
-         "controllers are players 2 to 4 (the controller column is for all of them). Hold Back (View) to open "
-         "this menu.");
-    note("Change the buttons in the launcher (SonicRidersLauncher.exe, Controls page); they apply from the "
-         "next start.");
+    snprintf(label, sizeof label, "Player %d plays with", s_port + 1);
+    heading(label);
+    const int dev = input_port_device(s_port);
+    for (int d = 0; d < 7; d++) {
+        const char* tip = nullptr;
+        if (d == 0) {
+            snprintf(label, sizeof label, "Automatic");
+            tip = "Player 1: the keyboard and the first controller. Players 2 to 4: the next controllers. "
+                  "A keyboard or controller you give to another player by name is left out.";
+        } else if (d == 1) {
+            snprintf(label, sizeof label, "Keyboard");
+            tip = "Only the keyboard, with this player's own keys (below). Two players can share one keyboard: "
+                  "give each of them Keyboard and different keys.";
+        } else if (d == 6) {
+            snprintf(label, sizeof label, "Nothing");
+            tip = "This player has no keyboard and no controller.";
+        } else {
+            const char* name = input_controller_name(d - 2);
+            snprintf(label, sizeof label, "Controller %d (%s)", d - 1, name ? name : "not connected");
+            tip = "Controllers are numbered in the order they were connected.";
+        }
+        if (radio(label, dev == d, tip)) input_port_set_device(s_port, d);
+    }
+    if (input_ports_automatic_only())
+        note("Online play and recordings always use Automatic. Your choices come back in offline play.");
+    int w_port = -1, w_row = -1, w_pad = -1;
+    const bool waiting = input_remap_waiting(&w_port, &w_row, &w_pad) != 0;
+    const char *gc, *key, *pad;
+    snprintf(label, sizeof label, "Player %d: keyboard keys", s_port + 1);
+    heading(label);
+    note("Pick a row, then press the new key. Esc = keep the old one, Delete = no key.");
+    for (int i = 0; input_map_row_port(s_port, i, &gc, &key, &pad); i++) {
+        snprintf(label, sizeof label, "%s##key%d", gc, i);
+        const bool mine = waiting && w_port == s_port && w_row == i && !w_pad;
+        snprintf(value, sizeof value, "%s", mine ? "press a key..." : key[0] == '-' && !key[1] ? "no key" : key);
+        if (base_row(label, value, mine ? kAccent : kDim, nullptr, 0, 14.0f) && !waiting) input_remap_begin(s_port, i, 0);
+    }
+    snprintf(label, sizeof label, "Player %d: controller buttons", s_port + 1);
+    heading(label);
+    note("Pick a row, then press the new button on any controller. Esc = keep the old one, Delete = no button. "
+         "The sticks stay the sticks.");
+    for (int i = 0; i < 12 && input_map_row_port(s_port, i, &gc, &key, &pad); i++) {
+        snprintf(label, sizeof label, "%s##pad%d", gc, i);
+        const bool mine = waiting && w_port == s_port && w_row == i && w_pad;
+        snprintf(value, sizeof value, "%s", mine ? "press a button..." : pad[0] == '-' && !pad[1] ? "no button" : pad);
+        if (base_row(label, value, mine ? kAccent : kDim, nullptr, 0, 14.0f) && !waiting) input_remap_begin(s_port, i, 1);
+    }
+    snprintf(label, sizeof label, "Reset player %d's keys and buttons", s_port + 1);
+    if (base_row(label, "", kDim, "Back to the keys and buttons this player started with.", 0, 22.0f) && !waiting)
+        input_controls_reset(s_port);
+    note("F1 held = this menu (Q / E switch its tabs), F11 = fullscreen. On a controller, hold Back (View) to open "
+         "this menu. This menu itself always uses player 1's keys.");
     heading("Background");
     if (check("Controllers work in the background", &g_settings.pad_background,
               "Controllers keep playing while another window has focus (a second screen, a chat window). "
@@ -1556,6 +1617,13 @@ void tab_gameplay() {
               "On: the new rules. A hit takes 100 rings instead of all, dash panels and Speed Shoes add speed, a jump "
               "charge keeps your speed for 0.45 seconds, and the options below. Off: the original game's rules."))
         settings_apply();
+    ImGui::BeginDisabled(!g_settings.ring_cap_999);
+    if (check("Fair 100-ring capsules", &g_settings.fair_capsules,
+              "On: the gold 100-ring capsule comes back almost at once, so the racer behind the leader gets it too, and "
+              "each racer can take one once per lap. Off: it comes back after 25 seconds. Online, the host's choice "
+              "counts for the room."))
+        settings_apply();
+    ImGui::EndDisabled();
     ImGui::BeginDisabled(!g_settings.ring_cap_999);
     if (check("Hold up to 999 rings", &g_settings.rings_999,
               "On: a racer holds up to 999 rings. Off: 100 at most, like the original games; the other Riders "
@@ -1900,69 +1968,6 @@ void tab_report() {
 enum { WRAP_NONE, WRAP_BOTTOM, WRAP_TOP };
 static int g_wrap;
 
-static void online_connection_option() {
-    heading("Connection indicator");
-    {
-        int shown = !g_settings.hide_connection;
-        if (check("Show the connection in online races", &shown,
-                  "Signal bars, ping and input delay, top left. Green: smooth. Yellow: the race may slow a little. "
-                  "Red: inputs arrive late and the race slows down.")) {
-            g_settings.hide_connection = !shown;
-            settings_apply();
-        }
-    }
-}
-
-void tab_online() {
-    heading("Online");
-    ImGui::TextWrapped("Race with 2 to 4 players, at home or over the internet. Each device needs its own copy of the game.");
-    ImGui::Spacing();
-    if (g_chat_room.load() && ImGui::Button("Room chat")) overlay_chat_open();
-    if (getenv("SR_NET")) {
-        if (netplay_in_session() && relay_can_return_party()) {
-            if (ImGui::Button("Return to lobby together")) ImGui::OpenPopup("Return the party?");
-            if (ImGui::BeginPopupModal("Return the party?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-                ImGui::TextWrapped("End this race and reopen the same room. The relay holds everyone's seat while they return.");
-                if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
-                ImGui::SetItemDefaultFocus();
-                ImGui::SameLine();
-                if (ImGui::Button("Return together")) {
-                    relay_request_party_return();
-                    ImGui::CloseCurrentPopup();
-                    close_menu();
-                }
-                ImGui::EndPopup();
-            }
-        }
-#if defined(__SWITCH__) || defined(__SWITCH2__)
-        ImGui::TextWrapped("You are in an online race. To leave, close the app; the others keep racing when "
-                           "at least two are left.");
-#else
-        ImGui::TextWrapped("You are in an online race. Leaving takes you back to the lobby; the others keep "
-                           "racing when at least two are left.");
-        if (ImGui::Button("Leave and go back to the lobby")) {
-            netplay_leave();
-            if (!platform_restart_online()) overlay_set_banner("Could not reopen Online. Close the game and use its Online launch mode.");
-        }
-#endif
-    } else {
-#ifdef __SWITCH2__
-        ImGui::TextWrapped("Close the game and open the Online application to start a lobby.");
-#elif defined(__SWITCH__)
-        /* no restart from inside the game on Switch: see platform_restart_online */
-        ImGui::TextWrapped("To play online: close the game (HOME, then X), then start \"Sonic Riders Online\" "
-                           "from the Homebrew Menu. Your offline save is kept.");
-#else
-        ImGui::TextWrapped("Opening Online restarts the game. Your offline save is kept.");
-        if (ImGui::Button("Open Online")) {
-            if (!platform_restart_online()) overlay_set_banner("Could not reopen Online. Close the game and use its Online launch mode.");
-        }
-#endif
-    }
-    ImGui::TextWrapped("The host chooses the menus; everyone votes for the track and chooses their character. Music packs are off online.");
-    online_connection_option();
-}
-
 /* Time Attack leaderboards (time_trial.c, run_upload.c, docs/notes/leaderboards.md). */
 extern "C" {
 int run_upload_supported(void);
@@ -2076,7 +2081,7 @@ static bool code_pad(const char* title,char* typed,size_t cap,bool room=false) {
         if (ImGui::Button("OK",PAD_WIDE)) { ok=true; ImGui::CloseCurrentPopup(); }
         ImGui::EndDisabled();
         ImGui::SameLine();
-        if (ImGui::Button("Cancel",PAD_WIDE)) ImGui::CloseCurrentPopup();
+        if (ImGui::Button("Cancel",PAD_WIDE) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight,false)) ImGui::CloseCurrentPopup();
         ImGui::SetWindowFontScale(1.0f);
         ImGui::EndPopup();
     }
@@ -2110,7 +2115,7 @@ static void internet_lobby(const LanLobby* v,bool focus_start) {
     for (int i=0;i<v->players;i++) ImGui::Text("Player %d: %s",i+1,v->names[i]);
     if (v->state==LAN_HOSTING) {
         if (!v->inet_ready) ImGui::TextWrapped("Getting your invite code...");
-        else if (v->players<LAN_MAX_PLAYERS) {
+        else if (v->players<lan_room_limit()) {
             show_code("Your invite code:",v->my_code);
             if (v->note[0]) ImGui::TextWrapped("%s",v->note);
             if (v->pending) {
@@ -2185,8 +2190,146 @@ static void lobby_chat_box() {
     ImGui::EndChild();
 }
 
-static void server_lobby(const LanLobby* v,bool focus_start) {
+// The room handshake runs before synchronized frame zero. Use the game's
+// cross-platform UI renderer here, without loading anything from a race.
+enum class OnlinePage { Home, Browse, Create, Private, Options, Local, Direct };
+static OnlinePage online_page = OnlinePage::Home;
+static bool online_focus = true;
+
+static void online_title(ImDrawList* dl, float x, float y, float size, ImU32 color, const char* title) {
+    ImFont* font=ImGui::GetFont();
+    for (int i=-2;i<=2;i+=2)
+        for (int j=-2;j<=2;j+=2)
+            dl->AddText(font,size,ImVec2(x+i,y+j),IM_COL32(5,18,37,255),title);
+    dl->AddText(font,size,ImVec2(x,y),color,title);
+    dl->AddText(font,size,ImVec2(x+1,y),color,title);
+}
+
+static void online_frame(const char* title, const char* hint) {
+    auto* dl=ImGui::GetBackgroundDrawList();
+    const ImU32 blue=IM_COL32(53,111,170,255), sky=IM_COL32(120,178,231,255);
+    const ImU32 ink=IM_COL32(32,41,54,255), ice=IM_COL32(151,236,255,255);
+    dl->AddRectFilledMultiColor({0,0},{1280,720},sky,sky,blue,blue);
+    for (int i=0;i<720;i+=5)
+        dl->AddLine({0,float(i)},{1280,float(i)},IM_COL32(222,248,255,33));
+    for (float r : {258.f,276.f,350.f})
+        dl->AddCircle({1050,415},r,IM_COL32(220,250,255,52),96,8);
+    for (int i=0;i<6;i++) {
+        float x=710+i*44.f;
+        dl->AddQuadFilled({x,580},{x+24,580},{x+306,115},{x+282,115},IM_COL32(222,248,255,34));
+    }
+    dl->AddRectFilled({0,0},{1280,106},ink);
+    dl->AddTriangleFilled({540,99},{790,38},{790,99},blue);
+    dl->AddQuadFilled({680,98},{788,42},{1280,42},{1280,98},IM_COL32(46,81,124,255));
+    dl->AddRectFilled({0,99},{1280,103},ice);
+    online_title(dl,84,39,48,IM_COL32_WHITE,title);
+    for (int i=0;i<2;i++) {
+        float x=858+183.f*i;
+        dl->AddCircleFilled({x,70},19,i?IM_COL32(196,45,45,255):IM_COL32(0,173,163,255));
+        dl->AddCircle({x,70},19,IM_COL32_WHITE,0,2);
+        online_title(dl,x-9,56,27,IM_COL32_WHITE,i?"B":"A");
+        online_title(dl,x+31,57,26,IM_COL32_WHITE,i?"Back":"Select");
+    }
+    dl->AddRectFilled({0,625},{1280,720},ink);
+    dl->AddRectFilled({0,625},{1280,629},ice);
+    dl->AddRectFilledMultiColor({0,632},{1280,706},IM_COL32(69,90,112,255),IM_COL32(69,90,112,255),ink,ink);
+    online_title(dl,80,653,27,IM_COL32_WHITE,hint);
+}
+
+static void online_home(const LanLobby* v, const RelayInfo* r) {
+    const char* choices[]={"Quick Race","Open Rooms","Create Open Room","Create Private Room",
+                           "Join by Code","Race Settings","Local Network","Direct Connection"};
+    const char* help[]={"Find a race automatically with other players online.",
+        "Browse public rooms and choose who to race with.",
+        "Host a public race. Anyone with the same version can join.",
+        "Host an unlisted race. Share your room code with friends.",
+        "Enter the ten digits from a friend's private room.",
+        "Change your name, room size and racing rules.",
+        "Race with other devices on the same network.",
+        "Connect directly using a friend's connection code."};
     static char typed[24];
+    static int selected;
+    int action=-1;
+    auto* dl=ImGui::GetWindowDrawList();
+    bool connected=lan_lobby_relay() && r->state==RELAY_ONLINE;
+    bool looking=connected && r->searching;
+    const ImU32 ice=IM_COL32(138,247,255,255);
+    ImGui::PushStyleColor(ImGuiCol_NavCursor,IM_COL32(0,0,0,0));
+    int hover=-1;
+    for (int i=0;i<8;i++) {
+        float y=135+i*58.f;
+        ImGui::SetCursorScreenPos({86,y});
+        ImGui::PushID(i);
+        if (online_focus && i==selected) { ImGui::SetKeyboardFocusHere(); online_focus=false; }
+        if (ImGui::InvisibleButton("choice",{542,52},ImGuiButtonFlags_EnableNav)) action=i;
+        if (ImGui::IsItemFocused()) selected=i;
+        if (ImGui::IsItemHovered()) hover=i;
+        ImGui::PopID();
+    }
+    ImGui::PopStyleColor();
+    if (hover>=0) selected=hover;
+    for (int i=0;i<8;i++) {
+        float y=135+i*58.f;
+        bool active=i==selected;
+        float x=active?106:86;
+        auto plate=[&](float inset,ImU32 color) {
+            dl->AddQuadFilled({x+24+inset,y+inset},{x+520-inset,y+inset},
+                              {x+496-inset,y+52-inset},{x+inset,y+52-inset},color);
+        };
+        plate(0,IM_COL32(6,24,49,255));
+        plate(2,active?IM_COL32_WHITE:IM_COL32(145,188,225,255));
+        plate(4,active?IM_COL32(12,162,201,255):IM_COL32(26,65,117,255));
+        dl->AddQuadFilled({x+28,y+5},{x+512,y+5},{x+502,y+25},{x+18,y+25},IM_COL32(203,244,255,62));
+        if (active) dl->AddTriangleFilled({x-20,y+9},{x+7,y+26},{x-20,y+43},ice);
+        online_title(dl,x+44,y+9,32,active?ice:IM_COL32_WHITE,i==0 && looking?"Cancel Search":choices[i]);
+    }
+    online_frame("Online",looking?"Searching for racers. Select Cancel Search to stop.":help[selected]);
+    dl->AddRectFilled({691,166},{1190,532},IM_COL32(15,42,79,236),12);
+    dl->AddRect({691,166},{1190,532},IM_COL32(181,217,255,255),12,2.f);
+    online_title(dl,725,191,28,ice,connected?"CONNECTED":v->error[0]?"OFFLINE":"CONNECTING...");
+    dl->AddLine({725,235},{1150,235},ice,2);
+    ImGui::SetCursorScreenPos({726,255});
+    ImGui::BeginGroup();
+    ImGui::SetWindowFontScale(1.25f);
+    ImGui::Text("%s",g_settings.online_name);
+    ImGui::Spacing();
+    if (connected && r->counts_ok) {
+        ImGui::Text("%d online     %d racing",r->players_online,r->players_racing);
+        ImGui::Text("Open rooms    %d",r->public_rooms);
+    }
+    ImGui::Text("Room limit      %d players",lan_room_limit());
+    ImGui::SetWindowFontScale(1);
+    ImGui::Spacing(); ImGui::Spacing();
+    ImGui::PushTextWrapPos(1090);
+    if (v->error[0]) {
+        ImGui::TextWrapped("%s",v->error);
+        if (ImGui::Button("Reconnect")) lan_lobby_relay_open(g_settings.online_name);
+    } else if (connected && r->error[0]) ImGui::TextWrapped("%s",r->error);
+    else if (looking) ImGui::TextUnformatted("Looking for a race...");
+    else if (!connected) ImGui::TextUnformatted("Local Network is available while offline.");
+    else ImGui::TextUnformatted("Choose Race Settings to change your name or racing rules.");
+    ImGui::PopTextWrapPos();
+    ImGui::EndGroup();
+    if (action>=0 && action<5 && !connected) {
+        if (v->error[0]) lan_lobby_relay_open(g_settings.online_name);
+        action=-1;
+    }
+    if (action>0 && looking) lan_lobby_relay_quick(0);
+    switch (action) {
+    case 0: lan_lobby_relay_quick(!looking); break;
+    case 1: online_page=OnlinePage::Browse; lan_lobby_relay_list(0); break;
+    case 2: online_page=OnlinePage::Create; break;
+    case 3: online_page=OnlinePage::Private; break;
+    case 4: typed[0]=0; ImGui::OpenPopup("Room code"); break;
+    case 5: online_page=OnlinePage::Options; break;
+    case 6: online_page=OnlinePage::Local; break;
+    case 7: online_page=OnlinePage::Direct; break;
+    }
+    if (action>=5 && lan_lobby_relay()) lan_lobby_leave();
+    if (code_pad("Room code",typed,sizeof typed,true)) lan_lobby_relay_join(typed);
+}
+
+static void server_lobby(const LanLobby* v,bool focus_start) {
     static uint64_t last_list;
     const RelayInfo* r=relay_info();
     if (v->state==LAN_IDLE) {
@@ -2207,17 +2350,6 @@ static void server_lobby(const LanLobby* v,bool focus_start) {
                         r->public_rooms,r->public_rooms==1?"room":"rooms",r->players_racing);
         if (r->error[0]) ImGui::TextWrapped("%s",r->error);
         ImGui::Spacing();
-        if (r->searching) {
-            ImGui::TextWrapped("Looking for a race...");
-            if (ImGui::Button("Stop looking")) lan_lobby_relay_quick(0);
-        } else if (ImGui::Button("Quick race")) lan_lobby_relay_quick(1);
-        ImGui::SameLine();
-        if (ImGui::Button("Create a room")) lan_lobby_relay_create(1);
-        ImGui::SameLine();
-        if (ImGui::Button("Private room")) lan_lobby_relay_create(0);
-        ImGui::SameLine();
-        if (ImGui::Button("Join with a room code")) { typed[0]=0; ImGui::OpenPopup("Room code"); }
-        if (code_pad("Room code",typed,sizeof typed,true)) lan_lobby_relay_join(typed);
         heading("Open rooms");
         uint64_t now=platform_now_ns();
         if (now-last_list>3000000000ull) { last_list=now; lan_lobby_relay_list(0); }
@@ -2235,7 +2367,7 @@ static void server_lobby(const LanLobby* v,bool focus_start) {
             }
             ImGui::EndDisabled();
             ImGui::SameLine();
-            ImGui::Text("%s's room  %d/%d%s%s", room.host, room.players, room.seats, why ? "  " : "", why ? why : "");
+            ImGui::Text("%s's room    %d/%d    %d ms    %s",room.host,room.players,room.seats,room.ping,why?why:"Open");
             if (can_request && r->notified_room == room.id)
                 ImGui::TextWrapped("Request sent. If the host opens a new room, join it here.");
             ImGui::PopID();
@@ -2244,40 +2376,62 @@ static void server_lobby(const LanLobby* v,bool focus_start) {
         if (!shown) ImGui::TextWrapped("No open rooms right now. Create one, or press Quick race.");
         return;
     }
+    ImGui::SetWindowFontScale(1.3f);
+    ImGui::Text("Players   %d / %d",r->count,r->seats);
     if (r->code[0] && v->state==LAN_HOSTING) {
         char code[16]; room_code_text(r->code,code,sizeof code);
-        ImGui::Text("Private room code:");
-        ImGui::SetWindowFontScale(2.0f); ImGui::Text("%s",code); ImGui::SetWindowFontScale(1.0f);
-        ImGui::TextWrapped("Friends type this code to join. It does not contain your address.");
+        ImGui::SameLine(350);
+        ImGui::TextColored({.45f,.96f,1,1},"Private code    %s",code);
     }
-    lobby_chat_box();
-    /* the room's seats as the server sees them: name, and a tick once that player says they are ready */
-    int guests=0,ready=0;
-    ImGui::Text("Players %d / %d",r->count,r->seats);
+    if (r->rtt_ms>=0) { ImGui::SameLine(875); ImGui::Text("Server   %d ms",r->rtt_ms); }
+    ImGui::SetWindowFontScale(1);
+    ImGui::Spacing();
+    // Keep every seat and both race actions visible together on a handheld.
+    static const ImU32 colors[]={
+        IM_COL32(21,68,208,255), IM_COL32(228,202,18,255), IM_COL32(213,33,47,255), IM_COL32(13,162,89,255),
+        IM_COL32(19,21,25,255), IM_COL32(125,53,187,255), IM_COL32(176,190,209,255), IM_COL32(241,118,19,255)
+    };
+    int guests=0, ready=0;
+    ImVec2 origin=ImGui::GetCursorScreenPos();
+    auto* dl=ImGui::GetWindowDrawList();
     for (int i=0;i<r->seats && i<RELAY_SEATS;i++) {
-        if (!r->used[i]) { ImGui::TextDisabled("  Seat %d: free",i+1); continue; }
-        const char* tag=i==0?"host":r->ready[i]?"ready":"not ready";
-        if (i) { guests++; ready+=r->ready[i]!=0; }
-        if (i==0 || r->ready[i]) ImGui::Text("  %s%s  (%s)",r->names[i],i==r->seat?" (you)":"",tag);
-        else ImGui::TextDisabled("  %s%s  (%s)",r->names[i],i==r->seat?" (you)":"",tag);
-    }
-    if (v->state==LAN_HOSTING) {
-        if (v->players<2) ImGui::TextWrapped("Waiting for a player to join...");
-        else {
-            ImGui::Text("Ping %d ms (through the online server)",v->rtt_ms);
-            if (focus_start) ImGui::SetKeyboardFocusHere();
-            if (ready<guests) ImGui::TextWrapped("%d of %d players ready. You can start now or wait for them.",ready,guests);
-            if (ImGui::Button(ready<guests?"Start anyway":"Start race")) lan_lobby_start();
+        float x=origin.x+(i%2)*550, y=origin.y+(i/2)*47;
+        bool used=r->used[i];
+        if (used && i) { guests++; ready+=r->ready[i]!=0; }
+        dl->AddRectFilled({x,y},{x+539,y+41},used?IM_COL32(54,103,160,255):IM_COL32(32,64,103,255),5);
+        dl->AddRectFilled({x,y},{x+65,y+41},colors[i],5);
+        char seat[8]; snprintf(seat,sizeof seat,"%dP",i+1);
+        online_title(dl,x+18,y+8,24,IM_COL32_WHITE,seat);
+        dl->PushClipRect({x+72,y},{x+404,y+41},true);
+        dl->AddText({x+79,y+10},used?IM_COL32_WHITE:IM_COL32(170,195,221,255),used?r->names[i]:"Open seat");
+        dl->PopClipRect();
+        if (used) {
+            const char* state=!i?"Host":r->ready[i]?"Ready":"Waiting";
+            char status[32]; snprintf(status,sizeof status,"%s%s",i==r->seat?"You  /  ":"",state);
+            dl->AddText({x+522-ImGui::CalcTextSize(status).x,y+10},IM_COL32(165,245,255,255),status);
         }
-    } else if (v->state==LAN_JOINING) ImGui::TextWrapped("Joining the room...");
+    }
+    ImGui::Dummy({1090,188});
+    if (v->state==LAN_HOSTING) {
+        if (v->players<2) ImGui::TextUnformatted("Waiting for another player...");
+        else {
+            if (focus_start) ImGui::SetKeyboardFocusHere();
+            if (ImGui::Button(ready<guests?"Start anyway":"Start race",{200,44})) lan_lobby_start();
+            ImGui::SameLine();
+            ImGui::Text("%d of %d guests ready",ready,guests);
+        }
+    } else if (v->state==LAN_JOINING) ImGui::TextUnformatted("Joining the room...");
     else if (v->state==LAN_JOINED) {
         bool me_ready=r->seat>0 && r->seat<RELAY_SEATS && r->ready[r->seat];
-        if (ImGui::Button(me_ready?"Not ready":"I'm ready")) relay_set_ready(!me_ready);
-        ImGui::TextWrapped(me_ready?"Waiting for the host to start...":"Press I'm ready when you have picked your controller.");
-        ImGui::Text("Ping %d ms",v->rtt_ms);
+        if (ImGui::Button(me_ready?"Not ready":"I'm ready",{200,44})) relay_set_ready(!me_ready);
+        ImGui::SameLine();
+        ImGui::TextUnformatted(me_ready?"Waiting for the host to start...":"Ready up when you want to race.");
+    } else ImGui::TextUnformatted("Starting...");
+    if (v->state!=LAN_STARTING) {
+        ImGui::SameLine(920);
+        if (ImGui::Button("Leave room",{180,44})) lan_lobby_leave();
     }
-    else ImGui::TextWrapped("Starting...");
-    if (v->state!=LAN_STARTING && ImGui::Button("Leave room")) lan_lobby_leave();
+    lobby_chat_box();
 }
 
 void lobby_window() {
@@ -2333,145 +2487,219 @@ void lobby_window() {
             }
         }
     }
-    ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0,0),ImVec2(OVERLAY_W,OVERLAY_H),IM_COL32(0,0,0,255));
-    ImGui::SetNextWindowPos(ImVec2(OVERLAY_W/2,OVERLAY_H/2),ImGuiCond_Always,ImVec2(.5f,.5f));
-    ImGui::SetNextWindowSize(ImVec2(960,600),ImGuiCond_Always);
-    ImGui::Begin("Riders Rebuilt Online",nullptr,ImGuiWindowFlags_NoResize|ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoCollapse|ImGuiWindowFlags_NoSavedSettings);
-    ImGui::TextWrapped("Race with 2 to 4 players online or on your home network. The host starts the race.");
-    ImGui::Separator();
-    ImGui::BeginDisabled(v->state!=LAN_IDLE);
+    static bool first=true;
+    if (first) {
+        if (!g_settings.online_name[0]) online_page=OnlinePage::Options;
+        else if (!relay_default_server()[0]) online_page=OnlinePage::Local;
+        first=false;
+    }
+    bool idle=v->state==LAN_IDLE;
+    static bool was_seated;
+    if (idle && was_seated) {
+        online_page=OnlinePage::Home;
+        online_focus=true;
+    }
+    was_seated=!idle;
+    const RelayInfo* r=relay_info();
+    bool server=online_page!=OnlinePage::Local && online_page!=OnlinePage::Direct && online_page!=OnlinePage::Options;
+    if (idle && server && !lan_lobby_relay() && !v->error[0] && g_settings.online_name[0] && !getenv("SR_LOBBY_TEST"))
+        lan_lobby_relay_open(g_settings.online_name);
+    bool returning=lan_lobby_relay() && r->in_room && r->room_state==RELAY_ROOM_RETURNING;
+    static bool was_home;
+    bool home=idle && !returning && online_page==OnlinePage::Home;
+    if (was_home!=home) { online_focus=true; was_home=home; }
+    bool create=online_page==OnlinePage::Private || online_page==OnlinePage::Create;
+    bool options=online_page==OnlinePage::Options;
+    bool back=!g_chat_open && !ImGui::IsPopupOpen(nullptr,ImGuiPopupFlags_AnyPopupId) &&
+              !ImGui::GetIO().WantTextInput &&
+              (ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight,false) || ImGui::IsKeyPressed(ImGuiKey_Escape,false));
+    const char* title=!idle || returning?"Race Room":options?"Race Settings":create?
+        (online_page==OnlinePage::Private?"Create Private Room":"Create Open Room"):
+        online_page==OnlinePage::Local?"Local Network":online_page==OnlinePage::Direct?"Direct Connection":"Open Rooms";
+    if (!home) online_frame(title,!idle?"The host starts the race when everyone is here.":
+        options?"Choose a name and set the rules for races you host.":"Select an option or go back to Online.");
+    ImGui::SetNextWindowPos({60,120},ImGuiCond_Always);
+    ImGui::SetNextWindowSize({1160,490},ImGuiCond_Always);
+    ImGui::PushStyleColor(ImGuiCol_WindowBg,IM_COL32(12,38,78,237));
+    ImGui::PushStyleColor(ImGuiCol_Button,IM_COL32(32,94,158,255));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered,IM_COL32(0,131,168,255));
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,ImVec2(15,8));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,ImVec2(24,16));
+    ImGui::Begin("Riders Rebuilt Online",nullptr,ImGuiWindowFlags_NoTitleBar|ImGuiWindowFlags_NoResize|ImGuiWindowFlags_NoCollapse|ImGuiWindowFlags_NoMove|
+        ImGuiWindowFlags_NoSavedSettings|(home?ImGuiWindowFlags_NoBackground|ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoScrollWithMouse:0));
+    if (home) {
+        ImGui::SetScrollY(0);
+        online_home(v,r);
+        ImGui::SetCursorScreenPos({995,542});
+        if (ImGui::Button("Back to Offline",{195,43})) back=true;
+    } else {
+        static int last=-1;
+        int current=idle?(int)online_page:100+(int)v->state;
+        if (last!=current || online_focus) {
+            ImGui::SetScrollY(0);
+            ImGui::SetKeyboardFocusHere();
+            last=current;
+        }
+        online_focus=false;
+        if (idle && options) {
+            ImGui::SetNextItemWidth(380);
+            ImGui::BeginDisabled(v->state!=LAN_IDLE);
 #ifdef __SWITCH2__
-    ImGui::Text("Your name: %s",g_settings.online_name[0]?g_settings.online_name:"Choose a name");
-    if (ImGui::Button("Change name")) ImGui::OpenPopup("Your online name");
-    if (ImGui::BeginPopupModal("Your online name",nullptr,ImGuiWindowFlags_AlwaysAutoResize)) {
-        ImGui::Text("%s",g_settings.online_name);
-        const char* keys="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-        for (int i=0;keys[i];i++) {
-            ImGui::PushID(i); char label[2]={keys[i],0};
-            if (ImGui::Button(label,ImVec2(48,40))) {
-                size_t n=strlen(g_settings.online_name);
-                if (n<20) { g_settings.online_name[n]=keys[i]; g_settings.online_name[n+1]=0; }
+            ImGui::Text("Your name: %s",g_settings.online_name[0]?g_settings.online_name:"Choose a name");
+            if (ImGui::Button("Change name")) ImGui::OpenPopup("Your online name");
+            if (ImGui::BeginPopupModal("Your online name",nullptr,ImGuiWindowFlags_AlwaysAutoResize)) {
+                ImGui::Text("%s",g_settings.online_name);
+                const char* keys="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+                for (int i=0;keys[i];i++) {
+                    ImGui::PushID(i); char label[2]={keys[i],0};
+                    if (ImGui::Button(label,ImVec2(48,40))) {
+                        size_t n=strlen(g_settings.online_name);
+                        if (n<20) { g_settings.online_name[n]=keys[i]; g_settings.online_name[n+1]=0; }
+                    }
+                    if (i%10!=9 && keys[i+1]) ImGui::SameLine();
+                    ImGui::PopID();
+                }
+                if (ImGui::Button("Delete")) { size_t n=strlen(g_settings.online_name); if(n) g_settings.online_name[n-1]=0; }
+                ImGui::SameLine();
+                if (ImGui::Button("Done")) { settings_apply(); ImGui::CloseCurrentPopup(); }
+                ImGui::EndPopup();
             }
-            if (i%10!=9 && keys[i+1]) ImGui::SameLine();
-            ImGui::PopID();
-        }
-        if (ImGui::Button("Delete")) { size_t n=strlen(g_settings.online_name); if(n) g_settings.online_name[n-1]=0; }
-        ImGui::SameLine();
-        if (ImGui::Button("Done")) { settings_apply(); ImGui::CloseCurrentPopup(); }
-        ImGui::EndPopup();
-    }
 #elif defined(__SWITCH__)
-    ImGui::Text("Your name: %s",g_settings.online_name[0]?g_settings.online_name:"Choose a name");
-    if (ImGui::Button("Change name")) {
-        SwkbdConfig kb;
-        if (R_SUCCEEDED(swkbdCreate(&kb,0))) {
-            swkbdConfigMakePresetDefault(&kb);
-            swkbdConfigSetHeaderText(&kb,"Your online name");
-            swkbdConfigSetInitialText(&kb,g_settings.online_name);
-            swkbdConfigSetStringLenMax(&kb,20);
-            char name[128]={0};
-            if (R_SUCCEEDED(swkbdShow(&kb,name,sizeof name))) { lan_clean_name(g_settings.online_name,name); settings_apply(); }
-            swkbdClose(&kb);
-        }
-    }
+            ImGui::Text("Your name: %s",g_settings.online_name[0]?g_settings.online_name:"Choose a name");
+            if (ImGui::Button("Change name")) {
+                SwkbdConfig kb;
+                if (R_SUCCEEDED(swkbdCreate(&kb,0))) {
+                    swkbdConfigMakePresetDefault(&kb);
+                    swkbdConfigSetHeaderText(&kb,"Your online name");
+                    swkbdConfigSetInitialText(&kb,g_settings.online_name);
+                    swkbdConfigSetStringLenMax(&kb,20);
+                    char name[128]={0};
+                    if (R_SUCCEEDED(swkbdShow(&kb,name,sizeof name))) { lan_clean_name(g_settings.online_name,name); settings_apply(); }
+                    swkbdClose(&kb);
+                }
+            }
 #else
-    if (ImGui::InputTextWithHint("Your name","Choose a name",g_settings.online_name,sizeof g_settings.online_name,ImGuiInputTextFlags_CharsNoBlank)) settings_apply();
-    static bool typing;
-    bool want=ImGui::IsItemActive();
-    if (want!=typing) { if (want) SDL_StartTextInput(); else SDL_StopTextInput(); typing=want; }
+            if (ImGui::InputTextWithHint("Your name","Choose a name",g_settings.online_name,sizeof g_settings.online_name,ImGuiInputTextFlags_CharsNoBlank)) settings_apply();
+            static bool typing;
+            bool want=ImGui::IsItemActive();
+            if (want!=typing) { if (want) SDL_StartTextInput(); else SDL_StopTextInput(); typing=want; }
 #endif
-    ImGui::EndDisabled();
-    if (v->state == LAN_IDLE) {
-        /* a room rule in plain sight: the host's choice applies to everyone in the room */
-        if (check("CPU racers", &g_settings.online_cpus, "On: computer racers fill the empty places, so every race has 8 racers. Off: only the players race. If you host, this applies to the whole room.")) settings_apply();
-        if (check("100-ring capsules", &g_settings.online_ring_capsules, "On: the gold capsules that give 100 rings are on the course. Off: they are removed (the air capsules stay). If you host, this applies to the whole room.")) settings_apply();
-    }
-    if (v->state == LAN_IDLE && ImGui::TreeNode("Gameplay settings")) {
-        ImGui::TextWrapped("If you host, these rules apply to everyone until the room closes.");
-        if (check("Riders Rebuilt", &g_settings.ring_cap_999, "999 rings and gear levels 4 and 5.")) settings_apply();
-        ImGui::BeginDisabled(!g_settings.ring_cap_999);
-        if (check("Ring Replenish", &g_settings.ring_replenish, "Super Sonic gains rings from air rewards.")) settings_apply();
-        if (check("Limit Break Super Sonic", &g_settings.super_classic, "Off: balanced Super Sonic for fair races. On: the overpowered one from v0.9.0, for fun.")) settings_apply();
-        if (check("Super Sonic flight (experimental)", &g_settings.super_flight, "Use the flying pose while riding.")) settings_apply();
-        ImGui::EndDisabled();
-        if (check("Auto Spin on this device", &g_settings.auto_spin, "Assist this controller in spin sections when the room enables Riders Rebuilt.")) settings_apply();
-        ImGui::TextUnformatted("Hold to boost follows the host. Super Sonic only gets it with Limit Break.");
-        ImGui::TreePop();
-    }
-    if (v->error[0]) ImGui::TextWrapped("%s",v->error);
-    ImGui::Spacing();
-    /* 0 home network, 1 internet code (direct), 2 online server (shown first when this build has one) */
-    static int internet=-1;
-    bool has_server=relay_default_server()[0]!=0;
-    if (internet<0) internet=has_server?2:0;
-    if (lan_lobby_relay() && v->state!=LAN_IDLE) internet=2;
-    else if (v->inet && v->state!=LAN_IDLE) internet=1;
-    ImGui::BeginDisabled(v->state!=LAN_IDLE);
-    if (has_server) {
-        if (ImGui::RadioButton("Online",internet==2)) internet=2;
-        ImGui::SameLine();
-    }
-    if (ImGui::RadioButton("Home network",internet==0)) internet=0;
-    ImGui::SameLine();
-    if (ImGui::RadioButton(has_server?"Direct code":"Internet",internet==1)) internet=1;
-    ImGui::EndDisabled();
-    if (internet!=2 && lan_lobby_relay() && v->state==LAN_IDLE) lan_lobby_leave(); /* left the Online tab */
-    if (internet==2) server_lobby(v,focus_start);
-    else if (internet==1) internet_lobby(v,focus_start);
-    else if (v->state==LAN_IDLE) {
-        ImGui::BeginDisabled(!g_settings.online_name[0]);
-        if (ImGui::Button("Host a race")) { settings_apply(); lan_lobby_host(g_settings.online_name); }
-        heading("Races on your network");
-        if (!v->count) ImGui::TextWrapped("Searching... Ask the other player to choose Host a race. Guest Wi-Fi may block discovery.");
-        for (int i=0;i<v->count;i++) {
-            const LanFound& f=v->found[i]; ImGui::PushID(i);
-            ImGui::Text("%s's race  %d/%d",f.name,f.players,f.max_players); ImGui::SameLine();
-            ImGui::BeginDisabled(!f.open || !f.compatible);
-            if (ImGui::Button("Join")) { settings_apply(); lan_lobby_join(f.ip,g_settings.online_name); }
             ImGui::EndDisabled();
-            if (!f.compatible) ImGui::TextWrapped("Install the same Online Beta on both devices.");
-            ImGui::PopID();
+            if (v->state == LAN_IDLE) {
+                int seats = lan_room_limit();
+                ImGui::SetNextItemWidth(260);
+                if (ImGui::SliderInt("Room size when hosting", &seats, 2, LAN_MAX_PLAYERS, "%d players",
+                                     ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoInput))
+                    lan_set_room_limit(seats);
+                if (check("CPU racers", &g_settings.online_cpus, "Fill empty places with computer racers. With five or more players, empty places are always filled.")) settings_apply();
+                if (check("100-ring capsules", &g_settings.online_ring_capsules, "On: the gold capsules that give 100 rings are on the course. Off: they are removed (the air capsules stay). If you host, this applies to the whole room.")) settings_apply();
+            }
+            if (v->state == LAN_IDLE && ImGui::TreeNode("Gameplay settings")) {
+                ImGui::TextWrapped("If you host, these rules apply to everyone until the room closes.");
+                if (check("Riders Rebuilt", &g_settings.ring_cap_999, "999 rings and gear levels 4 and 5.")) settings_apply();
+                ImGui::BeginDisabled(!g_settings.ring_cap_999);
+                if (check("Ring Replenish", &g_settings.ring_replenish, "Super Sonic gains rings from air rewards.")) settings_apply();
+                if (check("Limit Break Super Sonic", &g_settings.super_classic, "Off: balanced Super Sonic for fair races. On: the overpowered one from v0.9.0, for fun.")) settings_apply();
+                if (check("Super Sonic flight (experimental)", &g_settings.super_flight, "Use the flying pose while riding.")) settings_apply();
+                ImGui::EndDisabled();
+                if (check("Auto Spin on this device", &g_settings.auto_spin, "Assist this controller in spin sections when the room enables Riders Rebuilt.")) settings_apply();
+                ImGui::TextUnformatted("Hold to boost follows the host. Super Sonic only gets it with Limit Break.");
+                ImGui::TreePop();
+            }
+            char clean[LAN_NAME];
+            lan_clean_name(clean,g_settings.online_name);
+            if (!clean[0]) ImGui::TextWrapped("Enter a name to continue.");
+            ImGui::BeginDisabled(!clean[0]);
+            if (ImGui::Button("Continue to Online",{250,48})) back=true;
+            ImGui::EndDisabled();
         }
-        /* Fallback when the network hides rooms (some routers drop console broadcasts): type the host's address. */
-        static char typed[48];
-        if (ImGui::Button("Join by address")) {
-            const char* dot=v->my_ip[0]?strrchr(v->my_ip,'.'):nullptr; /* start with this network's first three numbers */
-            if (dot) snprintf(typed,sizeof typed,"%.*s",(int)(dot-v->my_ip+1),v->my_ip); else typed[0]=0;
-            ImGui::OpenPopup("Host's address");
-        }
-        if (ImGui::BeginPopupModal("Host's address",nullptr,ImGuiWindowFlags_AlwaysAutoResize)) {
-            ImGui::TextWrapped("Type the address shown on the host's screen.");
-            ImGui::Text("%s_",typed);
-            const char* keys="123456789.0";
-            for (int i=0;keys[i];i++) {
-                ImGui::PushID(1000+i); char label[2]={keys[i],0};
-                if (ImGui::Button(label,ImVec2(64,48))) { size_t n=strlen(typed); if (n<15) { typed[n]=keys[i]; typed[n+1]=0; } }
-                if (i%3!=2 && keys[i+1]) ImGui::SameLine();
+        if (idle && create && !returning) {
+            bool priv=online_page==OnlinePage::Private;
+            ImGui::TextWrapped("%s",priv?"Only players with your ten-digit code can join.":"Your room will be listed in Open Rooms.");
+            int seats=lan_room_limit();
+            ImGui::SetNextItemWidth(420);
+            if (ImGui::SliderInt("Room size",&seats,2,LAN_MAX_PLAYERS,"%d players",
+                                 ImGuiSliderFlags_AlwaysClamp|ImGuiSliderFlags_NoInput)) lan_set_room_limit(seats);
+            ImGui::Text("Host: %s",g_settings.online_name);
+            ImGui::BeginDisabled(!lan_lobby_relay() || r->state!=RELAY_ONLINE);
+            if (ImGui::Button(priv?"Get room code":"Open room",{260,50})) lan_lobby_relay_create(!priv);
+            ImGui::EndDisabled();
+            if (r->error[0]) ImGui::TextWrapped("%s",r->error);
+        } else if (returning || (!idle && lan_lobby_relay()) || (idle && online_page==OnlinePage::Browse))
+            server_lobby(v,focus_start);
+        else if (!options && (online_page==OnlinePage::Direct || (!idle && v->inet))) internet_lobby(v,focus_start);
+        else if (!options && idle) {
+            ImGui::BeginDisabled(!g_settings.online_name[0]);
+            if (ImGui::Button("Host a race")) { settings_apply(); lan_lobby_host(g_settings.online_name); }
+            heading("Races on your network");
+            if (!v->count) ImGui::TextWrapped("Searching... Ask the other player to choose Host a race. Guest Wi-Fi may block discovery.");
+            for (int i=0;i<v->count;i++) {
+                const LanFound& f=v->found[i]; ImGui::PushID(i);
+                ImGui::Text("%s's race  %d/%d",f.name,f.players,f.max_players); ImGui::SameLine();
+                ImGui::BeginDisabled(!f.open || !f.compatible);
+                if (ImGui::Button("Join")) { settings_apply(); lan_lobby_join(f.ip,g_settings.online_name); }
+                ImGui::EndDisabled();
+                if (!f.compatible) ImGui::TextWrapped("Install the same Online Beta on both devices.");
                 ImGui::PopID();
             }
-            ImGui::SameLine();
-            if (ImGui::Button("Delete",ImVec2(100,48))) { size_t n=strlen(typed); if (n) typed[n-1]=0; }
-            if (ImGui::Button("Join",ImVec2(100,48))) { settings_apply(); lan_lobby_join(typed,g_settings.online_name); ImGui::CloseCurrentPopup(); }
-            ImGui::SameLine();
-            if (ImGui::Button("Cancel",ImVec2(100,48))) ImGui::CloseCurrentPopup();
-            ImGui::EndPopup();
-        }
-        ImGui::EndDisabled();
-    } else {
-        for (int i=0;i<v->players;i++) ImGui::Text("Player %d: %s",i+1,v->names[i]);
-        if (v->state==LAN_HOSTING) {
-            if (v->players<2) ImGui::TextWrapped("Waiting for a player to join...");
-            if (v->players<2 && v->my_ip[0]) ImGui::TextWrapped("If they can't see your race, they can choose Join by address and type: %s",v->my_ip);
-            ImGui::BeginDisabled(v->players<2);
-            if (focus_start) ImGui::SetKeyboardFocusHere();
-            if (ImGui::Button("Start race")) lan_lobby_start();
+            /* Fallback when the network hides rooms (some routers drop console broadcasts): type the host's address. */
+            static char typed[48];
+            if (ImGui::Button("Join by address")) {
+                const char* dot=v->my_ip[0]?strrchr(v->my_ip,'.'):nullptr; /* start with this network's first three numbers */
+                if (dot) snprintf(typed,sizeof typed,"%.*s",(int)(dot-v->my_ip+1),v->my_ip); else typed[0]=0;
+                ImGui::OpenPopup("Host's address");
+            }
+            if (ImGui::BeginPopupModal("Host's address",nullptr,ImGuiWindowFlags_AlwaysAutoResize)) {
+                ImGui::TextWrapped("Type the address shown on the host's screen.");
+                ImGui::Text("%s_",typed);
+                const char* keys="123456789.0";
+                for (int i=0;keys[i];i++) {
+                    ImGui::PushID(1000+i); char label[2]={keys[i],0};
+                    if (ImGui::Button(label,ImVec2(64,48))) { size_t n=strlen(typed); if (n<15) { typed[n]=keys[i]; typed[n+1]=0; } }
+                    if (i%3!=2 && keys[i+1]) ImGui::SameLine();
+                    ImGui::PopID();
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("Delete",ImVec2(100,48))) { size_t n=strlen(typed); if (n) typed[n-1]=0; }
+                if (ImGui::Button("Join",ImVec2(100,48))) { settings_apply(); lan_lobby_join(typed,g_settings.online_name); ImGui::CloseCurrentPopup(); }
+                ImGui::SameLine();
+                if (ImGui::Button("Cancel",ImVec2(100,48))) ImGui::CloseCurrentPopup();
+                ImGui::EndPopup();
+            }
             ImGui::EndDisabled();
-        } else ImGui::TextWrapped(v->state==LAN_JOINING?"Joining the race...":"Waiting for the host to start...");
-        if (v->state!=LAN_STARTING && ImGui::Button("Leave race")) lan_lobby_leave();
+        } else if (!idle) {
+            for (int i=0;i<v->players;i++) ImGui::Text("Player %d: %s",i+1,v->names[i]);
+            if (v->state==LAN_HOSTING) {
+                if (v->players<2) ImGui::TextWrapped("Waiting for a player to join...");
+                if (v->players<2 && v->my_ip[0]) ImGui::TextWrapped("If they can't see your race, they can choose Join by address and type: %s",v->my_ip);
+                ImGui::BeginDisabled(v->players<2);
+                if (focus_start) ImGui::SetKeyboardFocusHere();
+                if (ImGui::Button("Start race")) lan_lobby_start();
+                ImGui::EndDisabled();
+            } else ImGui::TextWrapped(v->state==LAN_JOINING?"Joining the race...":"Waiting for the host to start...");
+            if (v->state!=LAN_STARTING && ImGui::Button("Leave race")) lan_lobby_leave();
+        }
     }
-    ImGui::Separator();
-    if (v->state!=LAN_STARTING && ImGui::Button("Back to offline")) {
-        lan_lobby_leave(); lan_lobby_close(); online_lobby_finish(nullptr,nullptr,nullptr);
+    if (v->state!=LAN_STARTING && !home) {
+        if (v->error[0]) ImGui::TextWrapped("%s",v->error);
+        if (idle && !returning && ImGui::Button(options && !g_settings.online_name[0]?"Back to Offline":"Back")) back=true;
+    }
+    if (back && !v->ready && v->state!=LAN_STARTING) {
+        if (idle && options) {
+            lan_clean_name(g_settings.online_name,g_settings.online_name);
+            settings_apply();
+#if !defined(__SWITCH__) && !defined(__SWITCH2__)
+            SDL_StopTextInput();
+#endif
+        }
+        if (home && r->searching) lan_lobby_relay_quick(0);
+        else if (home || (idle && options && !g_settings.online_name[0])) {
+            lan_lobby_leave(); lan_lobby_close(); online_lobby_finish(nullptr,nullptr,nullptr);
+        } else {
+            if (!idle || returning || !server) lan_lobby_leave();
+            online_page=relay_default_server()[0]?OnlinePage::Home:OnlinePage::Local;
+            online_focus=true;
+        }
     }
     if (v->ready) {
         rt_log("[lobby] starting with %d players",v->players);
@@ -2482,6 +2710,22 @@ void lobby_window() {
         lan_lobby_close(); online_loading_set(1); online_lobby_finish(spec,name,peer);
     }
     ImGui::End();
+    ImGui::PopStyleVar(2);
+    ImGui::PopStyleColor(3);
+}
+
+extern "C" int netplay_returning(const char** why);
+/* an online session ended: the game walks back to the main menu behind this */
+void returning_screen() {
+    const char* why = "";
+    netplay_returning(&why);
+    ImDrawList* dl=ImGui::GetForegroundDrawList();
+    dl->AddRectFilled(ImVec2(0,0),ImVec2(OVERLAY_W,OVERLAY_H),IM_COL32(0,0,0,255));
+    const char* title="Returning to main menu";
+    ImVec2 size=ImGui::CalcTextSize(title);
+    dl->AddText(ImVec2((OVERLAY_W-size.x)/2,320),IM_COL32(255,255,255,255),title);
+    size=ImGui::CalcTextSize(why);
+    dl->AddText(ImVec2((OVERLAY_W-size.x)/2,360),IM_COL32(255,150,150,255),why);
 }
 
 void loading_screen() {
@@ -2518,14 +2762,13 @@ struct Page {
     const char* about;
     void (*draw)();
 };
-/* indices are kept from the old tab bar (SR_TEST_MENU=<n>, L / R); Home shows them in kHomeOrder */
-const Page kPages[] = {{"Picture", "Quick looks, skies, lighting, shadows, smoothing and colours", tab_display},
+/* Home and L / R use the same ordered list of page indices */
+const Page kPages[] = {{"Picture", "Graphics quality, resolution, lighting, shadows and colours", tab_display},
                        {"Frame rate", "How many pictures a second, and the counter", tab_performance},
                        {"Controls", "Buttons, sticks and controllers", tab_controls},
                        {"Game rules", "Riders Rebuilt rules, Chaos Emerald", tab_gameplay},
                        {"Cheats", "Infinite air, infinite rings and more, for offline races", tab_cheats},
                        {"Mods", "Textures, characters and gear, stages: turn them on or off", tab_mods},
-                       {"Online", "Race with others, room chat, connection indicator", tab_online},
                        {"About", "Version and updates", tab_about},
                        {"Sound", "Volume of music, sound effects and voices", tab_audio},
                        {"Report a problem", "Save a bug report, a screenshot or a frame rate report", tab_report},
@@ -2534,8 +2777,17 @@ const Page kPages[] = {{"Picture", "Quick looks, skies, lighting, shadows, smoot
                        {"Saves", "Import a downloaded save, for example a 100% save", tab_saves},
                        {"Running Shoes", "Every character's Running Shoes: on or off, how they play, camera", tab_running_shoes}};
 constexpr int kNPages = (int)(sizeof kPages / sizeof kPages[0]);
-const int kHomeOrder[] = {0, 8, 10, 1, 2, 3, 4, 13, 5, 6, 11, 12, 9, 7};  /* Cheats, then Running Shoes, right after Game rules */
+constexpr int kHomeOrder[] = {0, 7, 9, 1, 2, 3, 4, 12, 5, 10, 11, 8, 6};  /* Cheats, then Running Shoes, right after Game rules */
 constexpr int kNHome = (int)(sizeof kHomeOrder / sizeof kHomeOrder[0]);
+constexpr bool valid_home_order() {
+    bool seen[kNPages] = {};
+    for (int page : kHomeOrder) {
+        if (page < 0 || page >= kNPages || seen[page]) return false;
+        seen[page] = true;
+    }
+    return kNHome == kNPages;
+}
+static_assert(valid_home_order(), "Home must list every settings page exactly once");
 
 /* the buttons of the device in use, for the footer and the start-up tip */
 #if defined(__SWITCH__)
@@ -2586,7 +2838,30 @@ bool row(const char* label, const char* value, const char* tip = nullptr, bool f
 /* The quit confirmation, inside the panel like every other page (user, 2026-12-10: the centred dialog was "the old
  * one"). Cancel is selected first; B also cancels (overlay input: g_quit_popup). */
 bool g_quit_enter;
+extern "C" int netplay_online_place(void);
+extern "C" void netplay_online_exit(void);
 void quit_confirm() {
+    if (g_leave_popup) {
+        heading("Return to the main menu?");
+        const int place = netplay_online_place();
+        note(place == 2 ? "You will be disconnected from this race. The others carry on without you."
+                        : "You will leave this room. It stays open for the others.");
+        ImGui::Spacing();
+        const bool first = g_quit_enter;
+        g_quit_enter = false;
+        if (row("Cancel", BTN_BACK, "Stay in the room.", first)) {
+            g_quit_popup = g_leave_popup = false;
+            g_focus_home = -2;
+        }
+        ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
+        if (row("Leave", "", "Disconnect and go back to the main menu.")) {
+            g_quit_popup = g_leave_popup = false;
+            close_menu();
+            netplay_online_exit();
+        }
+        ImGui::PopStyleColor();
+        return;
+    }
     heading("Quit Sonic Riders?");
     note("Progress since your last save in the game is lost.");
     ImGui::Spacing();
@@ -2797,14 +3072,22 @@ void page_home() {
     const bool quit_focus = g_focus_home == -2;  /* back from the quit confirmation */
     if (quit_focus) g_focus_home = -1;
     bool first = g_just_opened || g_page_entered;
+    if (netplay_online_place()) {  /* only while in an online room or race: the way out */
+        ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
+        if (row("Return to Main Menu", "", "Leave this online room or race and go back to the main menu.")) {
+            g_quit_popup = g_leave_popup = true;
+            g_quit_enter = true;
+        }
+        ImGui::PopStyleColor();
+    }
     if (row("Resume", BTN_BACK, "Close this menu and go back to the game.", first && g_focus_home < 0)) close_menu();
     for (int k = 0; k < kNHome; k++) {
         const int i = kHomeOrder[k];
         value[0] = 0;
         if (i == 0) snprintf(value, sizeof value, "%s", g_settings.screen == SCREEN_4_3 ? "4:3" : g_settings.screen == SCREEN_WIDE ? "16:9" : "Fit to screen");
-        else if (i == 8) snprintf(value, sizeof value, "%d%%", g_settings.vol_master);
+        else if (i == 7) snprintf(value, sizeof value, "%d%%", g_settings.vol_master);
         else if (i == 5) snprintf(value, sizeof value, "%d", mods_count());
-        else if (i == 10) {
+        else if (i == 9) {
             int songs = 0;
             for (int c = 0; c < music_cat_count(); c++) songs += music_songs(c);
             if (songs) snprintf(value, sizeof value, "%d song%s", songs, songs == 1 ? "" : "s");
@@ -3176,21 +3459,22 @@ static const char* const k_vote_tracks[16] = {"Metal City", "Splash Canyon", "Eg
                                               "Dark Desert", "Sky Road", "Babylon Guardian", "SEGA Illusion"};
 static int g_vote_shown_key = -1;
 void vote_box() {
-    int secs, cursor, mine, result, votes[4], players, me;
-    if (g_vote_shown_key < 0 || !netplay_vote(&secs, &cursor, &mine, &result, votes, &players, &me)) return;
+    int secs, cursor, mine, result, votes[LAN_MAX_PLAYERS], players, me;
+    if (g_vote_shown_key < 0 || !netplay_vote(&secs, &cursor, &mine, &result, votes, LAN_MAX_PLAYERS, &players, &me)) return;
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     char head[96], line[96];
     if (result >= 1 && result <= 16) snprintf(head, sizeof head, "Next track: %s", k_vote_tracks[result - 1]);
     else snprintf(head, sizeof head, "Vote for the next track  (%d s)", secs);
     if (result) snprintf(line, sizeof line, "Your vote: %s", mine ? k_vote_tracks[mine - 1] : "none");
     else snprintf(line, sizeof line, "<  %s  >   %s", k_vote_tracks[cursor - 1], mine == cursor ? "your vote" : "A: vote");
-    float w = 760, x0 = (OVERLAY_W - w) * 0.5f, y0 = OVERLAY_H - 200, fs = ImGui::GetFontSize() * 1.4f, lh = fs + 8;
+    float w = 760, x0 = (OVERLAY_W - w) * 0.5f, fs = ImGui::GetFontSize() * 1.4f, lh = fs + 8;
     float h = 20 + lh * (2 + (players + 1) / 2);
+    float y0 = OVERLAY_H - std::max(200.0f, h + 8.0f);
     dl->AddRectFilled(ImVec2(x0, y0), ImVec2(x0 + w, y0 + h), IM_COL32(2, 10, 40, 220), 8.0f);
     dl->AddRect(ImVec2(x0, y0), ImVec2(x0 + w, y0 + h), IM_COL32(50, 118, 255, 230), 8.0f, 0, 2.0f);
     dl->AddText(ImGui::GetFont(), fs, ImVec2(x0 + 16, y0 + 10), IM_COL32(255, 210, 46, 255), head);
     dl->AddText(ImGui::GetFont(), fs, ImVec2(x0 + 16, y0 + 10 + lh), IM_COL32(255, 255, 255, 255), line);
-    for (int p = 0; p < players && p < 4; p++) {
+    for (int p = 0; p < players && p < LAN_MAX_PLAYERS; p++) {
         char t[64];
         snprintf(t, sizeof t, "P%d%s: %s", p + 1, p == me ? " (you)" : "", votes[p] >= 1 && votes[p] <= 16 ? k_vote_tracks[votes[p] - 1] : "...");
         dl->AddText(ImGui::GetFont(), fs, ImVec2(x0 + 16 + (p % 2) * (w / 2), y0 + 10 + lh * (2 + p / 2)),
@@ -3248,10 +3532,15 @@ void erase_chat_key() {
 
 #if !defined(__SWITCH__) && !defined(__SWITCH2__)
 bool room_chat_input(bool focus) {
+    /* user (2026-12-16): after sending, typing goes on in the box (Enter ends the field's editing in ImGui,
+     * so it is focused again the next frame) */
+    static bool refocus = false;
 #ifdef __ANDROID__
     (void)focus;
+    refocus = false;
 #else
-    if (focus) ImGui::SetKeyboardFocusHere();
+    if (focus || refocus) ImGui::SetKeyboardFocusHere();
+    refocus = false;
 #endif
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - 64);
     const bool send = ImGui::InputTextWithHint("##RoomMessage", "Message the room", g_chat_draft,
@@ -3276,7 +3565,9 @@ bool room_chat_input(bool focus) {
         g_chat_ime = active;
     }
     ImGui::SameLine();
-    return ImGui::Button("Send") || send;
+    const bool sent = ImGui::Button("Send") || send;
+    if (sent) refocus = true;
+    return sent;
 }
 #endif
 
@@ -3407,6 +3698,34 @@ void room_chat_bubble() {
 }
 #endif
 
+extern "C" int shoes_charge_meter(unsigned seat, float* needle, float* lo, float* hi);
+extern "C" int gx_charge_gauge_native(void);
+
+/* Running characters, race countdown: the start charge meter (hold A; needle in the green at GO = spin dash).
+ * A curved-free plain bar in the game's HUD colours, bottom centre. Player 1's on one screen. */
+void start_charge_meter() {
+    float n, lo, hi;
+    if (!shoes_charge_meter(0, &n, &lo, &hi)) return;
+    return;  /* user, 2026-12-17: never the plain bar; the gauge is the race HUD's own pieces (gx_render.c) */
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    const float w = OVERLAY_W * 0.30f, h = OVERLAY_H * 0.030f;
+    const float x = (OVERLAY_W - w) * 0.5f, y = OVERLAY_H * 0.90f;  /* under the racer, clear of the HUD corners */
+    const bool in = n >= lo && n <= hi;
+    dl->AddRectFilled(ImVec2(x - 4, y - 4), ImVec2(x + w + 4, y + h + 4), IM_COL32(8, 16, 40, 215), 6.0f);
+    dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), IM_COL32(40, 56, 96, 255), 3.0f);
+    dl->AddRectFilled(ImVec2(x + w * hi, y), ImVec2(x + w, y + h), IM_COL32(196, 48, 48, 255), 3.0f);
+    dl->AddRectFilled(ImVec2(x + w * lo, y), ImVec2(x + w * hi, y + h),
+                      in ? IM_COL32(96, 255, 120, 255) : IM_COL32(40, 190, 80, 255));
+    dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w * (n < lo ? n : lo), y + h), IM_COL32(64, 150, 255, 255), 3.0f);
+    const float nx = x + w * n;
+    dl->AddRectFilled(ImVec2(nx - 3, y - 8), ImVec2(nx + 3, y + h + 8), IM_COL32(255, 255, 255, 255), 2.0f);
+    dl->AddRect(ImVec2(nx - 3, y - 8), ImVec2(nx + 3, y + h + 8), IM_COL32(0, 0, 0, 255), 2.0f);
+    const char* text = in ? "Hold it there!" : "Hold or tap B: keep the needle in the green";
+    const ImVec2 ts = ImGui::CalcTextSize(text);
+    dl->AddText(ImVec2((OVERLAY_W - ts.x) * 0.5f + 1, y - ts.y - 9), IM_COL32(0, 0, 0, 255), text);
+    dl->AddText(ImVec2((OVERLAY_W - ts.x) * 0.5f, y - ts.y - 10), IM_COL32(255, 255, 255, 255), text);
+}
+
 void room_chat_notice() {
     if (!g_chat_notice || online_lobby_visible()) return;
     ImDrawList* draw = ImGui::GetForegroundDrawList();
@@ -3481,13 +3800,15 @@ void frame() {
     ImGui::NewFrame();
     if (online_lobby_visible()) lobby_window();
     else if (online_loading()) loading_screen();
+    else if (netplay_returning(nullptr)) returning_screen();
     else if (tip_active()) tip_window();
     else {
         if (g_open) settings_window();
         fps_counter();
         connection_box();
         vote_box();
-        banner_box();
+        if (!g_open) banner_box();  /* drawn beside the open menu it came out cut in two (user picture, 2026-12-17) */
+        start_charge_meter();
     }
     if (!online_loading()) {
         room_chat_window();
@@ -3732,11 +4053,75 @@ void overlay_mouse_wheel(float dx, float dy) {
     io.AddMouseWheelEvent(dx, dy);
 }
 
+/* ---- The device's own keyboard for the in-game Online menu (native_lobby.inc: player name, room code, address).
+ * The game's menu has no text entry, so its rows offered one character each. Now, while such a row list is open:
+ * PC: what is typed on the keyboard goes into the field (Enter = Done, Backspace = delete, or back when empty);
+ * Android: the phone's keyboard opens; Switch: the console's keyboard opens with the text so far. The rows stay as
+ * the way in for a controller on a PC. Typed text waits in a small queue the game thread empties each frame:
+ * plain characters, '\b' backspace, '\n' done, '\r'text'\n' = the whole text at once, 0x1B = cancelled. */
+static std::atomic<int> g_nedit{0}, g_nedit_req{0};
+static std::atomic_flag g_nedit_lock = ATOMIC_FLAG_INIT;
+static char g_nedit_q[128], g_nedit_init[40];
+static int g_nedit_n;
+static void nedit_push(const char* s) {
+    while (g_nedit_lock.test_and_set()) {}
+    for (; *s && g_nedit_n < (int)sizeof g_nedit_q - 1; ++s)
+        if ((unsigned char)*s < 0x80) g_nedit_q[g_nedit_n++] = *s;
+    g_nedit_lock.clear();
+}
+void overlay_native_edit(int kind, const char* initial) {  /* game thread; kind 0 = the field closed */
+    while (g_nedit_lock.test_and_set()) {}
+    snprintf(g_nedit_init, sizeof g_nedit_init, "%s", initial ? initial : "");
+    g_nedit_n = 0;
+    g_nedit_lock.clear();
+    g_nedit_req.store(kind);
+}
+int overlay_native_edit_take(char* out, int cap) {  /* game thread: what was typed since the last call */
+    while (g_nedit_lock.test_and_set()) {}
+    int n = g_nedit_n < cap ? g_nedit_n : cap;
+    memcpy(out, g_nedit_q, (size_t)n);
+    memmove(g_nedit_q, g_nedit_q + n, (size_t)(g_nedit_n - n));
+    g_nedit_n -= n;
+    g_nedit_lock.clear();
+    return n;
+}
+static void native_edit_service() {  /* the overlay's thread, every frame */
+    static int active;
+    int want = g_nedit_req.load();
+    if (want == active) return;
+    active = want;
+    g_nedit.store(want);
+#if defined(__SWITCH__)
+    if (want) {
+        SwkbdConfig kb;
+        int ok = 0;
+        if (R_SUCCEEDED(swkbdCreate(&kb, 0))) {
+            swkbdConfigMakePresetDefault(&kb);
+            if (want == 2 || want == 4) swkbdConfigSetType(&kb, SwkbdType_NumPad);
+            swkbdConfigSetHeaderText(&kb, want == 1 ? "Your online name" : want == 3 ? "The host's address" : "Room code");
+            swkbdConfigSetInitialText(&kb, g_nedit_init);
+            swkbdConfigSetStringLenMax(&kb, want == 2 ? 10 : 20);
+            char text[128] = {0};
+            if (R_SUCCEEDED(swkbdShow(&kb, text, sizeof text)) && text[0]) {
+                nedit_push("\r"); nedit_push(text); nedit_push("\n");
+                ok = 1;
+            }
+            swkbdClose(&kb);
+        }
+        if (!ok) nedit_push("\x1b");
+    }
+#elif !defined(SR_NO_SDL_TEXT)
+    if (want) SDL_StartTextInput(); else SDL_StopTextInput();
+#endif
+}
+
 void overlay_text(const char* text) {
+    if (g_nedit.load()) { nedit_push(text); return; }
     if (!online_lobby_visible() && !g_chat_open) return;
     init(); ImGui::GetIO().AddInputCharactersUTF8(text);
 }
 void overlay_edit_key(int backspace, int enter, int down) {
+    if (g_nedit.load()) { if (down) { if (backspace) nedit_push("\b"); else if (enter) nedit_push("\n"); } return; }
     if (!online_lobby_visible() && !g_chat_open) return;
     if (backspace || (enter && g_chat_open)) {
         init();
@@ -3773,7 +4158,14 @@ void overlay_shutdown(void) {
     g_ready = false;
 }
 
+extern "C" int game_menu_screen(void);
+/* 1 while the keyboard is typing text and must not press game buttons. Only where text can be typed: the in-game
+ * Online menu's fields (Mode Select, screen 0x0F), the old lobby window, or the open Game Chat. Outside those a
+ * leftover text focus must never take the keyboard away from the game (user, 2026-12-18: in an online race the
+ * keyboard did nothing after the controller was switched off). */
 int overlay_text_typing(void) {
+    if (g_nedit.load() && game_menu_screen() == 0x0F) return 1;
+    if (!online_lobby_visible() && !g_chat_open) return 0;
     return ImGui::GetCurrentContext() && ImGui::GetIO().WantTextInput;
 }
 
@@ -3844,6 +4236,7 @@ int overlay_input(unsigned held) {
         feed(ImGuiKey_GamepadDpadLeft, held, changed, OV_LEFT);
         feed(ImGuiKey_GamepadDpadRight, held, changed, OV_RIGHT);
         feed(ImGuiKey_GamepadFaceDown, held, changed, OV_ACCEPT);
+        feed(ImGuiKey_GamepadFaceRight, held, changed, OV_BACK);
         return 1;
     }
     static int tested;
@@ -3851,7 +4244,9 @@ int overlay_input(unsigned held) {
     const char* test_at = getenv("SR_TEST_MENU_AT");
     if (!tested && getenv("SR_TEST_MENU") && (!test_at || ++test_calls >= atoi(test_at)) && ++tested) {  /* debugging: start with the menu open (=N: on tab N) */
         g_open = g_just_opened = true;
-        g_select_tab = atoi(getenv("SR_TEST_MENU"));
+        /* Keep existing test scripts' tab numbers. The removed Online tab opens Home. */
+        const int tab = atoi(getenv("SR_TEST_MENU"));
+        g_select_tab = tab == 6 ? -1 : tab > 6 ? tab - 1 : tab;
     }
     unsigned pressed = held & ~g_prev;
     unsigned changed = held ^ g_prev;
@@ -3897,7 +4292,7 @@ int overlay_input(unsigned held) {
     }
 #endif
     if (pressed & OV_BACK) {
-        if (g_quit_popup) { g_quit_popup = false; g_focus_home = -2; }  /* back to the Home list, on Quit Game */
+        if (g_quit_popup) { g_quit_popup = g_leave_popup = false; g_focus_home = -2; }  /* back to the Home list, on Quit Game */
         else if (!ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId)) {
             if (g_page >= 0) {  /* from a page back to Home, cursor on that page's row */
                 g_focus_home = g_page;
@@ -3954,12 +4349,27 @@ const uint8_t* overlay_image(unsigned* version, int box[4]) {
         g_join_notice_shown_until = g_join_notice_until;
         g_shown_banner_seq = bseq;
     }
+    {   /* an error message stays 15 seconds (user, 2026-12-17), not until the next one */
+        static uint64_t banner_until;
+        static char banner_shown[sizeof g_banner];
+        if (strcmp(banner_shown, g_banner)) {
+            memcpy(banner_shown, g_banner, sizeof banner_shown);
+            banner_until = platform_now_ns() + 15000000000ull;
+        }
+        if (g_banner[0] && platform_now_ns() >= banner_until) {
+            std::lock_guard<std::mutex> l(g_banner_lock);
+            g_banner[0] = 0;
+            g_banner_next[0] = 0;
+            banner_shown[0] = 0;
+            banner_changed = true;
+        }
+    }
     if (g_join_notice[0] && platform_now_ns() >= g_join_notice_shown_until) {
         g_join_notice[0] = 0;
         banner_changed = true;
     }
     static bool was_open;
-    bool online = online_lobby_visible() || online_loading();
+    bool online = online_lobby_visible() || online_loading() || netplay_returning(nullptr);
     static bool was_online;
     int conn = conn_key_now();
     bool conn_changed = conn != g_conn_shown_key;
@@ -3973,6 +4383,13 @@ const uint8_t* overlay_image(unsigned* version, int box[4]) {
     was_tip = tip;
     bool shown = g_open || g_chat_open || g_chat_notice || g_settings.show_fps || g_banner[0] || g_join_notice[0] ||
                  online || conn >= 0 || vote >= 0 || tip;
+    static int was_charge = -1;
+    int charge = -1;
+    { float n, lo, hi; if (shoes_charge_meter(0, &n, &lo, &hi)) charge = (int)(n * 4096.0f); }
+    const bool charge_changed = charge != was_charge;  /* the start charge meter: redraw while its needle moves */
+    was_charge = charge;
+    charge = -1;  /* the overlay draws nothing for the charge any more */
+    shown |= charge >= 0;
 #ifdef __ANDROID__
     static bool was_bubble;
     const bool bubble = chat_bubble_visible();
@@ -3980,12 +4397,13 @@ const uint8_t* overlay_image(unsigned* version, int box[4]) {
     was_bubble = bubble;
     shown |= bubble;
 #endif
+    native_edit_service();
     /* the menu runs every frame while open (navigation, tooltips); the counter only when it changes */
     collect();
     /* a picture left waiting because the helper was busy is made again too */
     bool open_before = g_open;
     if (online || was_online != online || g_open || g_chat_open || chat_changed || fps_changed || conn_changed ||
-        banner_changed || was_open != g_open || g_retry || tip_changed) frame();
+        banner_changed || was_open != g_open || g_retry || tip_changed || charge_changed) frame();
     was_online = online;
     /* a touch on Close (or Quit) closes the menu inside frame(): that picture still shows the menu,
      * so the next call draws again without it */

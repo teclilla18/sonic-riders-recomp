@@ -544,7 +544,29 @@ void prize_step(void);  /* prize_rings.c */
  * rule "100-ring capsules" off, a 100-ring capsule (item type 12, u16 task +0x1A) goes to state 0, gone for the race,
  * one update after it is set up (before the countdown). The max-air capsule (type 13) and the others stay. The rule is the same on every machine
  * of a session (WELCOME bit 64) and in its recordings. SR_CAPLOG=1 logs each capsule once. */
+/* Fair 100-ring capsules (user, 2026-12-18; part of the Riders Rebuilt rules, the host's room rule online): the gold
+ * capsule comes back 0.3 s after it is taken, so the racer behind the leader gets it too, and a racer who took one in
+ * the current lap gets nothing from another until the next lap (nobody stands on it and farms rings). The capsule
+ * still vanishes for that racer for the 0.3 s. Game state only: the same on every machine. */
+int netplay_fair_capsules(void);
+int shoes_countdown_active(void);
+static uint8_t fair_taken[8];  /* laps done + 1 at the racer's last 100-ring capsule; cleared in each countdown */
+int capsule_fair(void) { return g_ring_cap != 100 && netplay_fair_capsules(); }
+/* patches.txt 8188060C: the respawn timer of a taken gold capsule, from the game's 3 s value */
+uint32_t capsule_fair_timer(uint32_t three_seconds) { return capsule_fair() ? three_seconds / 10u : three_seconds * 25u / 3u; }
+/* patches.txt 8188A0E8: 1 = this racer already had a 100-ring capsule in this lap (no rings this time) */
+int capsule_fair_block(uint32_t racer) {
+    if (!capsule_fair() || racer < GAME_PLAYERS) return 0;
+    unsigned i = (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE;
+    if (i >= 8) return 0;
+    uint8_t lap = (uint8_t)(ld8(racer + 0x102Bu) + 1);
+    int again = fair_taken[i] == lap;
+    if (getenv("SR_CAPLOG")) rt_log("[caps] racer %u took a 100-ring capsule in lap %u: %s", i + 1, lap, again ? "already had one this lap, no rings" : "100 rings");
+    fair_taken[i] = lap;
+    return again;
+}
 void capsule_check(uint32_t task) {
+    if (shoes_countdown_active()) memset(fair_taken, 0, sizeof fair_taken);
     int netplay_no_ring_capsules(void);
     static int log = -1;
     static uint32_t seen[64];

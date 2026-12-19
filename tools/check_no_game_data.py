@@ -51,6 +51,8 @@ HOME_OK = re.compile(r"(?i)(users[\\/](?:<[^>]+>|(?:you|name|username|me|public)
 OWN_ART = {
     "docs/images/v0.14.0/shadow-the-hedgehog.jpg": "6152ad3eeff668721812ff3b4ac252efe2b89cae",  # v0.14.0 hero and strip made from the maintainer's own screenshots (2026-12-10), supplied for the release page
     "docs/images/v0.14.0/shoes-and-boosts.jpg": "3393bc4616e7ae1c09d573234418f93dd0aab848",  # v0.14.0 picture row made from the maintainer's own gameplay screenshots
+    "docs/images/v0.15.0/ipad-touch-pad.jpg": "025a75c7c71d67d93c4933ed5f1016cb724218de",  # v0.15.0: the maintainer's own iPad running the port (Metal City attract demo with the on-screen GameCube pad), user approved 2026-12-18
+    "docs/images/v0.15.0/collage.jpg": "ca282108df908048d432db69414c894f9930f448",  # v0.15.0 collage made from the maintainer's project's own PC captures (8-player race, Player Entry, track vote, start charge, cloud sky), user approved 2026-12-18
     "docs/images/v0.14.0/menu-and-music.jpg": "c326e00cccaba7a25662d307a1f6d954a7a877b7",  # v0.14.0: the maintainer's screenshots of the new menu and the launcher's Custom Music page (song name replaced by a neutral one)
     "docs/images/v0.13.5/super-shadow-toggle.jpg": "5ff73c078b875a31bf2876631c7ccbc6c09f7e30",  # Maintainer overlay screenshot (Gameplay tab, Shadow underlined), requested for the v0.13.5 notes 2026-12-07
     "docs/images/v0.13.5/shoes-and-shadow-labeled.jpg": "6e89f5efce94ec7d9128510a04e8a2f062ac649c",  # v0.13.0 collage (maintainer screenshots) with labels, approved for v0.13.5
@@ -109,6 +111,11 @@ OWN_ART = {
     "android/touch_icons/stick_base.png": "7279efbd5b60980cf5af16cb5a1c6666f34a1455",
     "android/touch_icons/stick_knob.png": "181e6e6f4882716c1c743ee5fdd85286224dd6dc",
     "android/touch_icons/tornado_lr.png": "5ab1c2552a4a15757d974abf7aa8e87226a2b441",
+    "android/touch_icons/switch_x.png": "b4d3ab24e0c559fc80689a2885d5d0720056d5fb",  # the maintainer's X button (2026-12-17)
+    "android/touch_icons/switch_y.png": "9939bc546298b15648a66aab86f7bc2989f26abc",  # the maintainer's Y, L, R, Z (2026-12-18)
+    "android/touch_icons/shoulder_l.png": "4500ccccd0835ae6ec520ec3a99ab941692761d0",
+    "android/touch_icons/shoulder_r.png": "d9743cb61b25db09a3da4eb4a50c7975287c1e13",
+    "android/touch_icons/trigger_z.png": "fcfdcf14ec097c55f6d1fe65ab1f35f0c3bb67f7",
 }
 
 

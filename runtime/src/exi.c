@@ -85,7 +85,8 @@ static void card_save(Card* c) {  /* called with mem changed */
     atomic_store(&c->dirty, 1);
 }
 
-static Card g_card_a;
+static Card g_card_a, g_online_card;
+static Card* slot_a = &g_card_a;
 
 static int card_writer(void* arg) {
     Card* c = arg;
@@ -350,7 +351,7 @@ static void ipl_init(void) {
 /* ---------------------------------------------------------------- registers */
 static Device* selected(int ch) {
     uint32_t cs = (g_ch[ch].csr >> 7) & 7;
-    if (ch == 0 && cs == 1) return &g_card_a.base;
+    if (ch == 0 && cs == 1) return &slot_a->base;
     if (ch == 0 && cs == 2) return &g_ipl.base;
     return NULL;
 }
@@ -412,7 +413,7 @@ void exi_write(uint32_t ea, uint32_t v, int size) {
         uint32_t cs = (g_ch[ch].csr >> 7) & 7;
         if (cs != old_cs) {
             Device* d = selected((int)ch);
-            if (old_cs && ch == 0 && old_cs == 1) g_card_a.base.select(&g_card_a.base);  /* deselect commits */
+            if (old_cs && ch == 0 && old_cs == 1) slot_a->base.select(&slot_a->base);  /* deselect commits */
             if (d) d->select(d);
         }
         /* pending interrupt status still enabled: raise again */
@@ -430,4 +431,29 @@ void exi_init(const char* card_path) {  /* NULL: a fresh card in memory */
     ipl_init();
     if (card_path) save_import_boot(card_path);  /* saves/import: a downloaded save goes onto the card first */
     card_init(&g_card_a, 0, card_path, g_ipl.sram);
+}
+
+/* The writer and exit flush retain the original card and its mutex. */
+void exi_online_card(void) {
+    if (slot_a == &g_card_a) {
+        if (!g_online_card.mem) card_init(&g_online_card, 0, NULL, g_ipl.sram);
+        /* A throwaway copy of the player's own card, not an empty one: after a race the game saves, and on an empty
+         * card it stopped on "cannot find the Memory Card that has the original game data" (2026-12-18). Writes go to
+         * the copy and are dropped with it when the session ends. SR_ONLINE_EMPTYCARD=1: the empty card (tests). */
+        if (getenv("SR_ONLINE_EMPTYCARD")) card_format(g_online_card.mem, g_ipl.sram);
+        else {
+            mtx_lock(&g_card_a.lock);
+            memcpy(g_online_card.mem, g_card_a.mem, CARD_SIZE);
+            mtx_unlock(&g_card_a.lock);
+        }
+        slot_a = &g_online_card;
+    }
+}
+/* the session ended: slot A is the player's own card again (the online card's contents are dropped).
+ * 0 while the game is in the middle of a card transfer: try again next frame. */
+int exi_offline_card(void) {
+    if (slot_a == &g_card_a) return 1;
+    if (((g_ch[0].csr >> 7) & 7) == 1) return 0;
+    slot_a = &g_card_a;
+    return 1;
 }

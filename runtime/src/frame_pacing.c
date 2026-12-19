@@ -534,6 +534,7 @@ static void frame_end_body(Cpu* c) {
             static int det_skip = -1;
             if (det_skip < 0) det_skip = getenv("SR_DET_SKIP") ? atoi(getenv("SR_DET_SKIP")) : 0;
             if (det_skip) st32(GAME_FRAME_MODE, 1);
+            { void vote_sounds(Cpu* c); vote_sounds(c); }  /* the online track vote's menu sounds (netplay.c) */
             vi_det_frame_end(g_main_thread, 1);
             f_8000610C_orig(c);
             vi_det_frame_end(g_main_thread, 0);

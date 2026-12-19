@@ -96,7 +96,7 @@ static void execute(void) {
         if (log_reads) {
             uint32_t rel;
             const char* name = disc_name_at(off, &rel);
-            rt_log("[dvdlog] %s +%X, %X bytes -> %08X (field %u)", name, rel, n, g_di[DIMAR], vi_field_count());
+            { uint32_t netplay_frame_no(void); rt_log("[dvdlog] %s +%X, %X bytes -> %08X (frame %u thread %08X)", name, rel, n, g_di[DIMAR], netplay_frame_no(), ld32(0x800000E4u)); }
         }
         break;
     }
@@ -148,6 +148,17 @@ static void execute(void) {
 }
 
 int di_det_busy(void) { return g_det_pending != 0; }
+/* Seamless online (native_lobby.inc): each peer reached the session through its own menus, so the game's music
+ * stream and its audio threads run in a different phase on each machine. Completions at idle moments then came at
+ * different points, and a preview-model read landed a frame apart on one peer (Player Entry desync, frame ~857-891).
+ * In such a session the idle loop (sched.c det_idle) completes nothing: commands complete at frame end and at the
+ * retrace hand-over (vi.c), the same points on every machine. */
+static int g_di_immediate;
+void di_set_immediate(int on) { g_di_immediate = on; }
+int di_immediate(void) { return g_di_immediate; }
+/* In such a session a command completes only at frame end (frame_pacing.c), the same point on every machine, and
+ * os_irq.c completes the commands the DVD handler starts from there in the same hand-over (the whole queue drains),
+ * so a read of the game's never waits a frame behind a music or voice stream read. */
 /* vi.c's retrace backstop: a disc command is being read or waits to complete (no game time passes) */
 int di_det_in_progress(void) { return g_det_pending || g_det_reading; }
 /* SR_DETCLOCK: complete the command started by execute() (game thread: frame end or idle) */
@@ -156,6 +167,7 @@ void di_det_poll(void) {
     mtx_lock(&g_di_lock);
     g_det_pending = 0;
     dbg_event(4, 0, 0);
+    { static int lg = -1; if (lg < 0) lg = getenv("SR_DVDLOG") != NULL; if (lg) { uint32_t netplay_frame_no(void); rt_log("[dvdlog] done (frame %u thread %08X)", netplay_frame_no(), ld32(0x800000E4u)); } }
     g_di[DICR] &= ~1u;
     g_di[DISR] |= TCINT;
     int raise = (g_di[DISR] & TCINT_MASK) != 0;

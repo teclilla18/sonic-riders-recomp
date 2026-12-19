@@ -854,6 +854,9 @@ static void gx_presentation_tag(uint8_t reg, unsigned tag) {
     gp_submit(marker, sizeof marker);
 }
 
+void gx_mode_row(unsigned tag) { gx_presentation_tag(GX_XR_MODE_ROW, tag); }
+void gx_vote_tag(unsigned tag) { gx_presentation_tag(GX_XR_VOTE, tag); }
+void gx_entry_card(unsigned tag) { gx_presentation_tag(GX_XR_ENTRY_CARD, tag); }
 void gx_solo_hud_tag(unsigned tag) { gx_presentation_tag(GX_XR_HUD_SEAT, tag); }
 void gx_shared_standings(unsigned active) { gx_presentation_tag(GX_XR_STANDINGS, active); }
 void gx_shadow_colors(uint32_t object) {

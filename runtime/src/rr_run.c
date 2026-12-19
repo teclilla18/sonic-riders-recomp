@@ -68,6 +68,8 @@ typedef struct {
     uint32_t last_anim, last_state;
     /* Shoes spin-ball jump: player 1 released A and left the ground within a few steps */
     int a_held, ball;
+    int charge;                   /* start charge: the spin ball on the ground (countdown, launch) */
+    float charge_w;               /* 0..1, how far the ball has taken over from the start stance */
     uint32_t a_release_age;
     float ball_t, unroll;
     /* drift: side 1 left / 2 right (0 none), phase 0 start / 1 loop / 2 end, clip time, blend weight */
@@ -289,6 +291,8 @@ static int rr_dev_switch(void) {
 int shoes_racer_on(uint32_t racer);  /* shoes_gear.c */
 int shoes_race_started(void);
 int shoes_countdown_active(void);
+int shoes_charge_ball(uint32_t racer);  /* shoes_gear.c: A held in the countdown, or the spin dash after GO */
+int rs_racer_row(uint32_t racer);
 int shoes_refuelling(uint32_t racer);  /* rr_anim.c */
 
 /* ---- the pose being built: world rotations / positions in model space, parents first ---- */
@@ -578,7 +582,7 @@ static void air_pose(Rig* g, RunState* st, float pelvis_rest, float side_sign_a,
     pose_lerp(&ap, &P_LAUNCH, &P_FALL, smooth01((st->air_t - LAUNCH_SECONDS * 0.6f) / 0.35f));
     float qb[4] = {0, 0, 0, 1};
     if (st->ball) {  /* forward roll, about 2.5 turns a second; unrolls upright into the landing pose */
-        const float u = smooth01(st->unroll), turns = 2.5f;
+        const float u = smooth01(st->unroll), turns = st->charge ? 7.0f : 2.5f;  /* the spin charge whirls */
         float a = st->ball_t * turns * 2.0f * PI_F;
         if (u > 0.0f) {
             float whole = ceilf(a / (2.0f * PI_F)) * 2.0f * PI_F;  /* finish the turn, land upright */
@@ -1505,12 +1509,19 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
         rt_log("[rrmot] step %u field %u countdown %d blend %.3f", step, vi_field_count(),
                countdown, st->authored_start);
     /* Match the auto-spin state/flag check, including stages that use state 0. */
-    int on_skate_course = shoes && !sk->menu && (rstate == 18 || racer_on_auto_trail(sk->racer));
+    /* also: A held on the ground, the grind stance asked for in place of the jump crouch (super_flight.c) */
+    int on_skate_course = shoes && !sk->menu && (rstate == 18 || racer_on_auto_trail(sk->racer) ||
+                                                 (rstate == 5 && (anim == 27 || anim == 28)));
     /* every state past the ordinary ground run, jump and fall shows the skate gear's own animation: ramp tricks
      * (8-13), and turbulence, hits and the rest (14 and up; user, 2026-12-10: turbulence like the jumps). 25 = on
      * foot out of air stays the run. */
     int native_skate_pose = on_skate_course ||
                             (shoes && !sk->menu && ((rstate >= 8 && rstate <= 13) || (rstate >= 14 && rstate != 25)));
+    /* hold A on the ground: the skate gear's grind stance, asked for in place of the jump crouch (super_flight.c) */
+    if (shoes && !sk->menu && rstate == 5 && (anim == 27 || anim == 28)) native_skate_pose = 1;
+    /* walking backwards (stick pulled back at a standstill, as on skates out of air): the skate gear's own animation 23
+     * (user, 2026-12-18; log: state 5, animation 1 -> 23 while the stick is back, 23 -> 1 on release) */
+    if (shoes && !sk->menu && rstate == 5 && anim == 23) native_skate_pose = 1;
     if (!st->scene_known) {  /* the race scene opens on animation 86 (the intro scene does not) [likely] */
         st->race_scene = anim == 86;
         st->scene_known = 1;
@@ -1599,7 +1610,24 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
     }
     st->last_state = rstate;
     st->last_anim = anim;
-    if (countdown) {
+    {   /* start charge: the same curled roll as the Shoes' jump, held on the ground */
+        /* The spin ball of the start charge: the character's own body curled up and whirled at the speed of the
+         * skate gear's Lv. 2 spin attack (measured from captures), so the ball has that character's colours. */
+        int charge = !sk->menu && rs_racer_row(sk->racer) >= 0 && shoes_charge_ball(sk->racer);
+        if (charge) {
+            if (!st->charge) st->ball_t = 0.0f;
+            st->ball = 1;
+            st->unroll = 0.0f;
+            st->ball_t += (float)dsteps / 60.0f;
+            st->air_t = 1.0f;
+            st->skate_pose_w = 0.0f;
+            st->air_w = 1.0f;
+        }
+        if (g_log && charge != st->charge) rt_log("[rrrun] step %u: start charge ball %d (air weight %.2f, state %u)", step, charge, st->air_w, rstate);
+        st->charge = charge;
+        st->charge_w = charge ? fminf(1.0f, st->charge_w + (float)dsteps / 5.0f) : fmaxf(0.0f, st->charge_w - (float)dsteps / 8.0f);
+    }
+    if (countdown && !st->charge && st->charge_w <= 0.0f) {
         int applied = blend_authored_start(sk, p, smooth01(st->authored_start));
         if (!applied && g_log >= 2 && old_start == 0.0f && st->authored_start > 0.0f)
             rt_log("[rrmot] race P%d uses native pose: model signature %08x (%d nodes)",
@@ -1891,6 +1919,9 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
         rest_with(&g, h0 + 3, NULL);
         rest_with(&g, toe_node, NULL);
     }
+    if (g_log && st->charge && dsteps && step % 10 == 0)
+        rt_log("[rrrun] step %u charge: ball %d t %.2f unroll %.2f air_w %.2f skate %.2f state %u", step, st->ball,
+               st->ball_t, st->unroll, st->air_w, st->skate_pose_w, rstate);
     /* ---- the air layer, blended over the run (take-off and landing ease in a few frames) ---- */
     if (st->air_w > 0.002f) {
         static float rq[RR_MAX_NODES][4], bt[3];
@@ -1923,7 +1954,8 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
         for (int i = 0; i < sk->n; i++) rr_q_slerp(p->q[i], p->q[i], skate_q[i], skate_weight);
         v3lerp(p->t[N_BODY], p->t[N_BODY], skate_body, skate_weight);
     }
-    if (st->authored_start > 0.0f) blend_authored_start(sk, p, smooth01(st->authored_start));
+    if (st->authored_start > 0.0f && st->charge_w < 1.0f)  /* the ball replaces the start stance while it is held */
+        blend_authored_start(sk, p, smooth01(st->authored_start) * (1.0f - smooth01(st->charge_w)));
     if (sk->menu) menu_fit(sk, p);
     float yaw = g_yaw;
     if (g_yaws) key_eval(g_yaws, 1, &yaw);

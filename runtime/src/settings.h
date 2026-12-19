@@ -66,6 +66,7 @@ typedef struct Settings {
     int keep_level;     /* a racer keeps the gear level reached after losing rings (#55); offline */
     int ww_no_fall;     /* no fall after 5 s the wrong way, no turn-around sign or sound (cheats.c); on by default, offline */
     int prize_rings;    /* offline: rings for the Shop by finishing place (prize_rings.c, #55) */
+    int fair_capsules;        /* Riders Rebuilt rules: the 100-ring capsule comes back after 0.3 s, once a lap per racer (the host's choice online) */
     int online_ring_capsules; /* online races: 1 = the 100-ring capsules are on the course (the host's choice) */
     int shoes_fov;      /* field of view in a race on the Running Shoes (Sonic's / Shadow's Shoes), FOV_MIN..FOV_MAX; 120 by
                          * default (user, 2026-12-11: the runners look best wide); other gears use fov */
@@ -115,7 +116,17 @@ enum { PC_FPS_UNLIMITED = -1 };
  * the others with in-between pictures; 0-terminated, PC_FPS_UNLIMITED last */
 extern const int settings_pc_fps_presets[];
 int settings_pc_fps_valid(int v);
-enum { PC_CUSTOM, PC_ORIGINAL, PC_PERFORMANCE, PC_BALANCED, PC_HIGH, PC_ULTRA, PC_CINEMATIC, PC_PRESETS };
+/* the picture presets, named as in other PC games (2026-12-18): PC_PERFORMANCE is "Low", PC_BALANCED "Medium" */
+enum { PC_CUSTOM, PC_ORIGINAL, PC_PERFORMANCE, PC_BALANCED, PC_HIGH, PC_ULTRA, PC_PRESETS };
+/* quality groups: one Off / Low / Medium / High / Ultra choice each, as in other games' graphics menus; a preset is a
+ * level for every group (settings.c pc_group_values) */
+enum { PG_TEXTURES, PG_SHADOWS, PG_AO, PG_GI, PG_LIGHT, PG_VOLUME, PG_REFLECT, PG_BLOOM, PG_SKY, PG_EFFECTS, PG_MOTION, PG_GROUPS };
+const char* settings_pc_group_name(int group);
+const char* settings_pc_group_tip(int group);
+int settings_pc_group_levels(int group);                   /* how many levels, Off included */
+const char* settings_pc_group_level_name(int group, int level);
+int settings_pc_group_get(int group);                      /* the level in use, -1 = own values (Advanced) */
+void settings_pc_group_set(int group, int level);
 extern const char* const pc_preset_names[PC_PRESETS];
 void settings_pc_preset(int preset);
 int settings_pc_preset_matches(int preset);  /* 1: the picture settings are exactly that preset */
@@ -154,6 +165,7 @@ const char* settings_screen_name(int mode);
 void settings_fix_wide_k(float k);
 /* the ring cap from a recording or the online host (999 or 100): game state, kept for this run */
 void settings_fix_ring_cap(int cap);
+void settings_release_online_rules(void);
 int settings_ring_hold(void);   /* the most rings a racer holds: 999 or 100 */
 int settings_levels45(void);    /* gear levels 4 and 5 in effect */
 int settings_keep_level(void);  /* levels are kept after losing rings */

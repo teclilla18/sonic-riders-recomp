@@ -290,6 +290,49 @@ static void crash_install(void) {
  * env.txt holds KEY=VALUE lines (as on the Switch); launch arguments (SonicRidersActivity "args") win.
  * iOS: the same layout in the app's Documents folder (Files app "On My iPhone", Finder, devicectl copy;
  * deleting the app deletes it); environment from `devicectl ... launch --environment-variables` wins. */
+#ifdef SR_IOS
+#include <dirent.h>
+#include <sys/stat.h>
+/* iOS: the shipped extra files (Running Shoes models and animations, boost effects; tools/setup_mac.py EXTRAS) ride
+ * inside the app as extras/ (setup_mac.py adds them to the .ipa), so Sideloadly, AltStore or SideStore installs
+ * bring them too. Each start copies one into Documents when it is missing there or its size differs (a newer
+ * version shipped). Returns the number copied. */
+static int ios_copy_file(const char* src, const char* dst) {
+    FILE* in = fopen(src, "rb");
+    if (!in) return 0;
+    FILE* out = fopen(dst, "wb");
+    if (!out) { fclose(in); return 0; }
+    static char buf[65536];
+    size_t n;
+    while ((n = fread(buf, 1, sizeof buf, in)) > 0) fwrite(buf, 1, n, out);
+    fclose(in);
+    fclose(out);
+    return 1;
+}
+static int ios_bundle_extras(const char* src, const char* dst) {
+    DIR* d = opendir(src);
+    if (!d) return 0;
+    int n = 0;
+    struct dirent* e;
+    while ((e = readdir(d))) {
+        if (e->d_name[0] == '.') continue;
+        char s[1024], t[1024];
+        struct stat ss, ts;
+        snprintf(s, sizeof s, "%s/%s", src, e->d_name);
+        snprintf(t, sizeof t, "%s%s%s", dst, *dst ? "/" : "", e->d_name);
+        if (stat(s, &ss)) continue;
+        if (S_ISDIR(ss.st_mode)) {
+            mkdir(t, 0777);
+            n += ios_bundle_extras(s, t);
+        } else if (stat(t, &ts) || ts.st_size != ss.st_size) {
+            n += ios_copy_file(s, t);
+        }
+    }
+    closedir(d);
+    return n;
+}
+#endif
+
 static void android_files(void) {
 #ifdef SR_IOS
     static char docs[1024];
@@ -306,6 +349,18 @@ static void android_files(void) {
     rename("sonicriders.log", "sonicriders.prev.log");
     freopen("sonicriders.log", "w", stderr);
     mkdir("baserom", 0777);
+#ifdef SR_IOS
+    if (dir) {
+        char* base = SDL_GetBasePath();  /* the .app folder, with a trailing slash */
+        if (base) {
+            char extras[1024];
+            snprintf(extras, sizeof extras, "%sextras", base);
+            int n = ios_bundle_extras(extras, "");
+            if (n) fprintf(stderr, "[extras] %d shipped file(s) copied from the app into Documents\n", n);
+            SDL_free(base);
+        }
+    }
+#endif
     FILE* f = fopen("env.txt", "r");
     if (f) {
         char line[1024];
@@ -535,6 +590,16 @@ void rt_thread_start(int (*fn)(void*), void* arg) {
 static void* trampoline(void* p) {
     Start s = *(Start*)p;
     free(p);
+#ifdef __APPLE__
+    {   /* named after its start function, for the [cpu] report (platform_cpu_report) */
+        Dl_info info;
+        char name[64];
+        static int nth;
+        if (dladdr((void*)s.fn, &info) && info.dli_sname) snprintf(name, sizeof name, "%s", info.dli_sname);
+        else snprintf(name, sizeof name, "rt-%d", ++nth);
+        pthread_setname_np(name);
+    }
+#endif
     s.fn(s.arg);
     return NULL;
 }
@@ -554,6 +619,46 @@ void rt_thread_start(int (*fn)(void*), void* arg) {
 
 #ifndef __ANDROID__  /* Android: render_vk.c measures it */
 double platform_gpu_frame_ms(void) { return -1.0; }  /* not measured by the GL renderer */
+#endif
+
+#ifdef __APPLE__
+/* [cpu] in the [perf] report (gx_render.c, every 120 frames): each busy thread's share of one core (the kernel's
+ * recent average, thread_basic_info cpu_usage) and, on iPhone / iPad, iOS's heat level (NSProcessInfo
+ * thermalState): what keeps the device warm. 2026-12-18, the user: the iPad and iPhone got hot quickly. */
+#include <mach/mach.h>
+#ifdef SR_IOS
+int ios_thermal_state(void);  /* ios_scene.m */
+#endif
+void platform_cpu_report(void) {
+    thread_act_array_t th;
+    mach_msg_type_number_t n;
+    if (task_threads(mach_task_self(), &th, &n) != KERN_SUCCESS) return;
+    char line[700];
+    int len = 0, total = 0;
+    for (mach_msg_type_number_t i = 0; i < n; i++) {
+        thread_basic_info_data_t bi;
+        mach_msg_type_number_t cnt = THREAD_BASIC_INFO_COUNT;
+        if (thread_info(th[i], THREAD_BASIC_INFO, (thread_info_t)&bi, &cnt) == KERN_SUCCESS && !(bi.flags & TH_FLAGS_IDLE)) {
+            int pct = (int)(bi.cpu_usage * 100 / TH_USAGE_SCALE);
+            total += pct;
+            if (pct >= 2 && len < (int)sizeof line - 60) {
+                char name[64] = "";
+                pthread_t pt = pthread_from_mach_thread_np(th[i]);
+                if (pt) pthread_getname_np(pt, name, sizeof name);
+                len += snprintf(line + len, sizeof line - len, "%s %s %d%%", len ? "," : "", name[0] ? name : "?", pct);
+            }
+        }
+        mach_port_deallocate(mach_task_self(), th[i]);
+    }
+    vm_deallocate(mach_task_self(), (vm_address_t)th, n * sizeof *th);
+    int heat = -1;
+#ifdef SR_IOS
+    heat = ios_thermal_state();
+#endif
+    static const char* const k_heat[] = {"nominal", "fair", "serious", "critical"};
+    rt_log("[cpu] %d%% of one core in %u threads:%s%s%s", total, (unsigned)n, line,
+           heat >= 0 && heat < 4 ? "; heat " : "", heat >= 0 && heat < 4 ? k_heat[heat] : "");
+}
 #endif
 #ifdef __ANDROID__
 /* Android (#14: 50-150 ms game-thread stalls on an Adreno 810 phone, even on the title): the scheduler may park

@@ -16,6 +16,8 @@ Flavors (one download per platform, for players):
           tools/build_mac_launcher.py from the committed source) + "START HERE (Mac).html" + "Install Sonic
           Riders (iOS).command" (Terminal fallback) + README-FIRST.txt, for iPhone / iPad, built on the player's
           Mac (tools/setup_mac.py; no .ipa can be published)
+  mac     SonicRiders-Mac-Setup-<version>.zip: "Install Riders Rebuilt (Mac).command" (tools/setup_mac.py --for mac:
+          the game for the Mac itself, "Riders Rebuilt.app" on the Desktop) + README-FIRST.txt + the extras
   source  sonic-riders-recomp-<version>-<commit>.zip: the tree as is (SonicRidersSetup.bat asks)
 
 The zip holds every file tracked in git at REF (default HEAD) under one top folder, plus a VERSION
@@ -43,7 +45,7 @@ def git(*args):
 
 
 PLAT = {"switch": ("Switch", "switch"), "pc": ("PC", "pc"), "android": ("Android", "android"), "linux": ("Linux", "linux"),
-        "ios": ("iOS", "ios"), "switch2": ("Switch2", "switch2")}
+        "ios": ("iOS", "ios"), "mac": ("Mac", "mac"), "switch2": ("Switch2", "switch2")}
 
 
 def launcher(flavor):
@@ -101,6 +103,8 @@ def readme_first(flavor, version):
         return readme_linux(version)
     if flavor == "ios":
         return readme_ios(version)
+    if flavor == "mac":
+        return readme_mac(version)
     common = [
         "Sonic Riders native port %s - unofficial fan project, not affiliated with SEGA or Nintendo." % version,
         "",
@@ -223,6 +227,53 @@ def readme_linux(version):
     return ("\n".join(lines) + "\n").encode()
 
 
+MAC_COMMAND = """#!/bin/sh
+# Riders Rebuilt: builds the game for this Mac from your disc image (README-FIRST.txt)
+cd "$(dirname "$0")" || exit 1
+/usr/bin/python3 tools/setup_mac.py --for mac "$@"
+rc=$?
+echo
+[ -n "$SR_NOPAUSE" ] || { printf "Press Return to close. "; read -r _; }
+exit $rc
+"""
+
+
+def readme_mac(version):
+    lines = [
+        "Riders Rebuilt %s for Mac - unofficial fan project, not affiliated with SEGA or Nintendo." % version,
+        "",
+        "This download contains NO game files. You need your own Sonic Riders (USA) disc image:",
+        "GXEE8P, revision 0: a clean full .iso (1,459,978,240 bytes), or Dolphin's .rvz (the setup converts it).",
+        "",
+        "PLAY ON THIS MAC (Apple silicon: M1 or newer; no emulator: the game runs natively)",
+        "",
+        "Needs: Apple's compiler (Xcode from the App Store, or in Terminal: xcode-select --install),",
+        "Homebrew (brew.sh; the setup installs SDL2 and ninja with it), a few GB free and internet the",
+        "first time.",
+        "",
+        "1. Double-click the zip and keep the folder it makes (for example in your home folder).",
+        '2. Double-click "Install Riders Rebuilt (Mac).command". The first time macOS blocks it:',
+        "   System Settings > Privacy & Security, scroll down: Open Anyway, then Open.",
+        "   (Or in Terminal: sh, a space, drag the .command file into the window, Return.)",
+        "3. Pick your disc image when asked. The first build takes 10-20 minutes.",
+        '4. Play: "Riders Rebuilt.app" on your Desktop. Your saves, settings and mods are in the',
+        '   "Riders Rebuilt" folder in your home folder.',
+        "",
+        "Frame rate on a Mac: Auto, 30 or 60 (settings menu, F1), like on phones, so the Mac stays cool.",
+        "Online play works and races PCs, phones and other Macs.",
+        "",
+        "Updating: download the new version, extract it to a new folder and run the .command again",
+        "(a few minutes: only what changed is rebuilt). Your saves stay.",
+        "",
+        "iPhone / iPad: use the iOS download instead (it builds the phone app on this Mac).",
+        "Problems or bugs: https://github.com/teclilla18/sonic-riders-recomp/issues (attach setup.log",
+        "from this folder or sonicriders.log from ~/Riders Rebuilt; never attach game files).",
+        "",
+        "Never share your disc image or the files the setup builds from it.",
+    ]
+    return ("\n".join(lines) + "\n").encode()
+
+
 def readme_ios(version):
     lines = [
         "Sonic Riders native port %s - unofficial fan project, not affiliated with SEGA or Nintendo." % version,
@@ -335,7 +386,7 @@ def main():
     ap.add_argument("--version", default="dev", help="version in the zip name (default: dev)")
     ap.add_argument("--ref", default="HEAD", help="commit to package (default: HEAD)")
     ap.add_argument("--out", default=os.path.join("build", "release"), help="output folder")
-    ap.add_argument("--flavor", choices=["switch", "switch2", "pc", "android", "linux", "ios", "source"], default="source")
+    ap.add_argument("--flavor", choices=["switch", "switch2", "pc", "android", "linux", "ios", "mac", "source"], default="source")
     ap.add_argument("--extras", default="",
                     help="folder of the maintainer's optional files that are not in git (animations, effect, models, the "
                          "boost sound, mods/User Shoes/...): every file in it goes into the zip, next to the setup, which "
@@ -401,6 +452,9 @@ def main():
             files.append(("Install Sonic Riders (iOS).command", IOS_COMMAND.encode()))
             files.append(("START HERE (Mac).html", start))
             files += app
+        elif args.flavor == "mac":
+            files = [(n, d) for n, d in files if n not in ("SonicRidersSetup.bat", "SonicRidersSetup.sh")]
+            files.append(("Install Riders Rebuilt (Mac).command", MAC_COMMAND.encode()))
         elif args.flavor == "linux":
             setup_sh = [d for n, d in files if n == "SonicRidersSetup.sh"][0]
             files = [(n, d) for n, d in files if n not in ("SonicRidersSetup.bat", "SonicRidersSetup.sh")]
@@ -419,7 +473,7 @@ def main():
                 return 1
             files.append(("SonicRidersLauncher.exe" if args.flavor == "pc" else "Install Sonic Riders (%s).exe" % plat, exe))
         files.append(("README-FIRST.txt", readme_first(args.flavor, args.version)))
-    if args.extras and args.flavor not in ("source", "ios"):
+    if args.extras and args.flavor != "source":  # ios: the Mac game copies them too (setup_mac.py --for mac)
         have = {n for n, *_ in files}
         added = 0
         for dirpath, _, names in os.walk(args.extras):
