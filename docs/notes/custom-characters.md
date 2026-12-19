@@ -252,6 +252,10 @@ Silver's bit too). Nothing invented: every number is an existing character's or 
   voice is NOT muted yet (needs the voice lines among the A901 requests: sound test Sonic vs Shadow, lines that
   differ = voices). SR_VOICELOG=4 logs the racer state word (+0x1034): seen 0605FFxx -> 0506FF00 at the start,
   0710FFxx / 0705FFxx -> 0507 and 0805 -> 0F08 around jumps, 1905xxxx late in the run (not yet tied to events).
+- Sound test Sonic vs Shadow (2026-12-19, PC, SR_SOUNDTEST=0:63:1000:120, recordings local in .local/zg-silver):
+  lines 0E, 0F, 11, 12 differ between the characters (voice lines [likely]); 00, 01, 04, 10, 14, 15 are identical
+  (effects); the rest are silent standing still. voice_request() drops 0E / 0F / 11 / 12 for a racer with an
+  added voice (racer found in r28-r31). What each of the four means is still unlabelled.
 - Desktop: "Play Riders Rebuilt - Silver test.bat" = the BAT exe (visual-play/visual-light-clock.exe, now this
   branch, rollback visual-light-clock.previous-ca0c017b.exe) with SR_CUSTOM_RACER=0:Silver:Psychic Wave and
   SR_CUSTOM_ROOT=.local/zg-silver/content (character.glb, motion-map.ini, gear.glb, voices/Silver: local only).
