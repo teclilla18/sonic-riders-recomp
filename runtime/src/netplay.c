@@ -2246,7 +2246,11 @@ static unsigned online_title(void) {
     return 0;                                                            /* the Online page */
 }
 static int mode_online_enabled(uint32_t work) {
-#if defined(SR_IOS)
+#if defined(SR_IOS) || defined(__SWITCH__)
+    /* iOS: never had it. Switch and Switch 2: taken out for now (user decision, 2026-12-18): the original Switch
+     * cannot hold an eight-racer online race at full speed and was dropped or slowed the room, and Switch 2 online
+     * was never tested on hardware in this version. Mode Select shows no Online row, as on iOS. */
+    (void)work;
     return 0;
 #else
     return !g_net && !g_rep && work && !ld8(work + 0x39) && menu_screen(NULL) == 0x0F;
