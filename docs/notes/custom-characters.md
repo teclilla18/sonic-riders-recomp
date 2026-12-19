@@ -417,3 +417,23 @@ replace Amy's default-gear pack. Kept outside git (`characters/Blaze/` in the te
 - **Online (not done):** the id byte in the racer is game state, so every machine needs the same characters installed
   (same names -> same ids) and the same composed files (made from the same disc + pack). The roster (names + pack hashes)
   must go into the session handshake before added characters are allowed online.
+
+## Blaze voice (2026-12-19): sources, audition, player
+- Sources (maintainer's zip, five packs, MD5s match the listings; pack 03 fetched from its GameBanana link, MD5
+  ec082784...): p01 CrossWorlds (Ariami: Unreal pak v3 -> VOICE_BLA.acb/.awb, 230 cues; the AI-racer paks hold the
+  same audio; Standard vs Rush Tricks differ only in the four stunt lines, Rush ones 11 kHz), p02 Sonic 06 for SADX
+  (10 ADX: 6 are p01's recordings re-encoded), p03 / p05 Olympics (zhaodaniel228: CRI CSB banks, nested @UTF tables,
+  SOUND_ELEMENT rows are SWLPCM = embedded RIFF WAV, one AAX; English + Japanese; the two packs share 40+ lines),
+  p04 Smash Ultimate (nus3audio, 32 grunts / reactions). Decoded with vgmstream r2168 (same build as Silver's); pak
+  and CSB readers are small local scripts (not in git). Local work folder `.local/blaze-voice/` (never shipped).
+- Audition (local): `.local/blaze-voice/audition/` = Silver's page with Blaze's list (Desktop "Blaze voice
+  audition"): 136 clips in Silver's 10 events + "11 unsorted" (numbered files). Left out (left-out.tsv): 2 silent,
+  53 duplicates (exact audio, or same envelope at another rate: the higher rate is kept), 215 lines with no racing
+  purpose. Olympics / Smash event matches are guesses from names (flagged in the page). Performers as the packs list
+  them (p01 Erica Schroeder; p03 / p05 English and Japanese, listed Erica Schroeder / Laura Bailey: check by ear).
+- Player (char_slots.c `char_slots_voices`): in a race every racer holding an added id speaks with voices/<Name>/
+  (voice_bank.c, Silver's player); computer racers stay silent as in the game (SR_VOICE_CPU=1 for tests). Blaze's
+  game bank is the silent copy (voice = none), so no Amy line is ever heard; no folder / no line = silent. Event:
+  boost (+0xA28 bit 0x400 rising), 1.5 s between lines. PC test [confirmed, log]: computer Blazes with a two-clip
+  test bank, 7 boosts each played a clip, alternating. Next: the maintainer's picks -> voices/Blaze/ per creator
+  (tools/make_voice_folder.py), the other events (shared with Silver's voice work).

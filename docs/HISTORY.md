@@ -3896,3 +3896,10 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   file is missing is left out instead of hanging the race load. PC tested from that folder [confirmed].
 - Blaze attack check: computer racers as Blaze attack with Amy's attack entry without errors [confirmed, log]; no
   picture of the head during the attack yet (the test cameras cannot show a computer racer from behind).
+
+### 2026-12-19 (later): Blaze voice sources, audition page, player hookup
+- Five community packs decoded (pak, ADX, nus3audio, CRI CSB with embedded WAV), duplicates and silence removed,
+  136 clips sorted into Silver's events for the maintainer's audition (Desktop "Blaze voice audition", local only).
+- char_slots.c gives every racer holding an added id its voices/<Name>/ bank (Silver's player); computer racers
+  silent as in the game. Tested on PC [confirmed, log]: computer Blazes with a test bank voiced 7 boosts. Waiting
+  for the maintainer's picks.

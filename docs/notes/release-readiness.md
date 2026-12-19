@@ -15,6 +15,7 @@ development, and never change the intended distribution model; the maintainer de
 | Blaze model | TDRR, extraction JT_0907 ([GameBanana 526765](https://gamebanana.com/mods/526765)) | README, characters/Blaze/tdrr-model/CREDITS.txt | Creator's terms: "Feel free to use and redistribute with credit." Nothing outstanding. |
 | Blaze card picture | scrimblocrimbo ([DeviantArt](https://www.deviantart.com/scrimblocrimbo/art/Blaze-the-Cat---Sonic-Riders-946575464)) | README, characters/Blaze/scrimblocrimbo-card/CREDITS.txt | Outstanding: redistribution permission (no terms recorded). The source link was found by title in the artist's gallery; the shipped card is cut from the copy the maintainer supplied (original kept unchanged in `.local/character-sources/Blaze/`). |
 | Game icon | cedry2kio (DeviantArt) | README | Maintainer. |
+| Blaze voice sources (audition only until the maintainer picks) | Ariami (CrossWorlds, gamebanana 83382), Im_Percynator (Sonic 06 for SADX, 43895), zhaodaniel228 (Winter Olympics 80950, London Olympics 80090), Turkey83 (Smash Ultimate, 56779) | to be added with the picks | Listings show CC BY-NC-ND 4.0; permission for public in-game use unverified (maintainer). Source collection stays out of release artifacts; only picked clips ship, one folder per creator. |
 
 Underlying character rights belong to SEGA (README: "Sonic Riders is © SEGA"); documented once, not re-raised.
 

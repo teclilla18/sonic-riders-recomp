@@ -628,8 +628,45 @@ int char_slots_cursor(Cpu* c) {
 
 /* test switch (frame end): SR_CHARSLOT=<racer>:<Name>[@frame] sets the racer's character id, at that game frame
  * (default: whenever it differs, from frame 1) */
+/* An added character's own voice (voices/<Name>/, voice_bank.c, the same player as every added character): in a race
+ * each racer holding an added id speaks with its bank. The game's own voice is never heard for it: voice = none gives
+ * the racer a silent copy of the base's bank (Blaze never sounds like Amy); with no voices/<Name>/ folder, or an event
+ * with no line, the racer stays silent. Events so far: boost (racer +0xA28 bit 0x400 rising, as custom_racer.c), 1.5 s
+ * quiet between lines. Render side only: online state and checksums are not touched. */
+#include "voice_bank.h"
+#define STEP_COUNTER 0x8021BB64u
+static void char_slots_voices(void) {
+    static int bound[8] = {-1, -1, -1, -1, -1, -1, -1, -1};
+    static uint32_t last_flags[8], last_line[8];
+    int racing = GAME_MODE() == GAME_TOP_MODE_RACE;
+    uint32_t step = ld32(STEP_COUNTER);
+    for (int r = 0; r < 8; r++) {
+        int id = racing ? (int)ld8(RACERS + (uint32_t)r * RACER_SIZE + 0xBA) : -1;
+        const Added* a = id >= FIRST_ADDED && id < FIRST_ADDED + g_nadded ? &g_added[id - FIRST_ADDED] : NULL;
+        if (a && a->gltf) a = NULL;  /* drawn by our renderer: custom_racer.c gives it its voice */
+        int want = a ? id : -1;
+        if (want != bound[r]) {
+            if (a || bound[r] >= 0) voice_bank_set_racer(r, a ? a->name : NULL);
+            bound[r] = want;
+            last_flags[r] = 0;
+            last_line[r] = 0;
+        }
+        if (!a) continue;
+        static int cpu_too = -1;  /* SR_VOICE_CPU=1 (tests, where the AI drives player 1): computer racers speak too */
+        if (cpu_too < 0) cpu_too = getenv("SR_VOICE_CPU") != NULL;
+        if (ld8(RACERS + (uint32_t)r * RACER_SIZE + 0xBC) && !cpu_too) continue;  /* the game's computer racers are silent */
+        uint32_t flags = ld32(RACERS + (uint32_t)r * RACER_SIZE + 0xA28u);
+        int event = (flags & 0x400u) && !(last_flags[r] & 0x400u) ? VOICE_BOOST : -1;
+        last_flags[r] = flags;
+        if (event < 0 || (last_line[r] && step - last_line[r] < 90u)) continue;
+        last_line[r] = step;
+        voice_bank_play(r, event);
+    }
+}
+
 void char_slots_frame(void) {
     char_slots_gears_frame();
+    if (g_nadded) char_slots_voices();
     static int racer = -2, id = -1;  /* racer -1: no SR_CHARSLOT */
     static unsigned at, frame;
     if (racer == -2) {
