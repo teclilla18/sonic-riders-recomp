@@ -47,7 +47,7 @@ Captures on Splash Canyon (stage 2), SEGA Carnival (8), a dark track (9) and Met
   crossed its line. It now only draws smaller under an upscaler ("Dynamic resolution"); effects are never switched.
 - Cloud sky on Splash Canyon and SEGA Carnival as on Metal City (`day_sky_stage`).
 - Menu: the sliders behind the Quality levels and MSAA are no longer listed (`kAllSliders` in menu.cpp brings them
-  back); left: Display, Upscaling and sharpness, Extras (depth of field, lens, rain), Colours, Dynamic resolution.
+  back); left: Display, Upscaling and sharpness, Extras (Extra details everywhere = `neon_all`, depth of field, lens, rain; v0.15.1), Colours, Dynamic resolution.
 - GPU ms after (1920x1080, RTX 3060): Metal City Original 7.0, High 8.4, Ultra 9.6; SEGA Carnival High 8.2,
   Ultra 8.8; Splash Canyon Ultra 8.6; dark track Ultra 9.2.
 - Test tracks: `build/audit/groups.sh <day|splash|carnival|night> name=preset:groups`; poke 81A16CAB = stage number.

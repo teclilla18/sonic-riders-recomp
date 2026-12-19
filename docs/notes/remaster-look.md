@@ -338,7 +338,7 @@ The button changes saved settings. Take note of your old values before quitting 
 
 When using hardware shadows and contact shading, try disabling their screen-space counterparts first.
 Each is a separate pass. If the road ahead looks too soft, lower Far blur and Speed blur. During upscaling
-the selected MSAA value is saved for native modes. Night effects on every track lets you preview Wet streets,
+the selected MSAA value is saved for native modes. Extra details everywhere (named Night effects on every track before v0.15.1) lets you preview Wet streets,
 Rain and Neon on a bright stage. Auto exposure needs Remaster light above zero.
 
 The GL post passes share one depth resolve and one set of scene mipmaps. The velocity pass sets its own

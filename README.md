@@ -9,7 +9,8 @@
 
 <h2 align="center">💬 <a href="https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title">Join the public Race Room chat</a></h2>
 <p align="center">Looking for someone to race? Say hello, choose <b>Looking for a race</b>, and meet in an open room in-game.</p>
-<p align="center"><a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.0"><b>Download v0.15.0 · Eight Players (Beta)</b></a></p>
+<p align="center"><a href="https://github.com/teclilla18/sonic-riders-recomp/releases/latest"><b>Download v0.15.1 · Extra details</b></a></p>
+<p align="center"><b>New in v0.15.1 (PC):</b> <b>Extra details everywhere</b> (F1 &gt; Picture &gt; Extras) puts reflective wet floors and neon on every track, in daylight too.</p>
 <p align="center"><b>New in v0.15.0:</b> up to <b>eight players online in one race (BETA: bugs still exist)</b> on PC, Linux, Android and Mac, <b>Story Mode with any character you like</b>, a new PC picture page with Low to Ultra presets, fair 100-ring capsules and a Mac version. Switch, Switch 2, iPhone and iPad cannot play online in this version.</p>
 <p align="center"><a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.0"><img src="docs/images/v0.15.0/collage.jpg" width="70%" alt="Pictures from v0.15.0: an eight-player online race, the track vote and the new PC picture"></a></p>
 
@@ -28,7 +29,7 @@
   &nbsp;·&nbsp;
   <a href="https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title"><b>💬 Public Race Room chat</b></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.0"><b>🎮 Play on Switch 2 (Alpha)</b></a>
+  <a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.1"><b>🎮 Play on Switch 2 (Alpha)</b></a>
   &nbsp;·&nbsp;
   <a href="https://github.com/teclilla18/sonic-riders-recomp/releases/latest"><b>⬇️ Download v0.15.1</b></a>
   &nbsp;·&nbsp;
@@ -55,7 +56,7 @@
   <a href="https://github.com/teclilla18/sonic-riders-recomp/stargazers"><img src="https://img.shields.io/github/stars/teclilla18/sonic-riders-recomp?style=flat&logo=github&color=yellow" alt="GitHub stars"></a>
   <br>
   <img src="https://img.shields.io/badge/Platform-PC%20%7C%20Switch%20%7C%20Switch%202%20Alpha%20%7C%20Android%20%7C%20Linux%20%7C%20Mac%20%7C%20iOS-green" alt="Platforms: PC, Switch, Switch 2 Alpha, Android, Linux, Mac, iOS">
-  <a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.0"><img src="https://img.shields.io/badge/Nintendo%20Switch%202-Experimental-orange" alt="Nintendo Switch 2: experimental"></a>
+  <a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.1"><img src="https://img.shields.io/badge/Nintendo%20Switch%202-Experimental-orange" alt="Nintendo Switch 2: experimental"></a>
   <br>
   <img src="https://img.shields.io/badge/Type-Static%20Recompilation-blueviolet" alt="Type: static recompilation">
   <img src="https://img.shields.io/badge/Recompiler-gcrecomp-orange" alt="Recompiler: gcrecomp (this repo)">
@@ -83,7 +84,7 @@ Everyone needs the same online version (49, from v0.15.0). Switch, Switch 2, iPh
 - Choose **Quick Race** or **Open Rooms** to find other racers.
 - To play with friends, select **Create Private Room** and share the code privately. Friends select **Join by Code**.
 - **Two to eight players** can race online. Each player votes for the track and gets a full-screen view. Local split-screen still supports up to four players.
-- **Switch 2 remains experimental** (offline only in v0.15.0). See the [Switch 2 guide](docs/SWITCH2-ALPHA.md).
+- **Switch 2 remains experimental** (offline only in v0.15.1). See the [Switch 2 guide](docs/SWITCH2-ALPHA.md).
 
 [Join the public Race Room chat](https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title) · [How to play online](docs/MULTIPLAYER.md) · [Release notes](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.0)
 
@@ -153,7 +154,7 @@ Updating? Stable versions update with one press of **UPDATE NOW** in the app (th
 
 | I want to play on... | Download | Guide |
 |---|---|---|
-| **Nintendo Switch 2** (experimental alpha) | [SonicRiders-Switch2-Setup-v0.15.0.zip](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.0) | [Picture booklet](https://teclilla18.github.io/sonic-riders-recomp/install-switch2.html) · [Alpha guide](docs/SWITCH2-ALPHA.md) |
+| **Nintendo Switch 2** (experimental alpha) | [SonicRiders-Switch2-Setup-v0.15.1.zip](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.1) | [Picture booklet](https://teclilla18.github.io/sonic-riders-recomp/install-switch2.html) · [Alpha guide](docs/SWITCH2-ALPHA.md) |
 | a modded **Nintendo Switch** / Lite / OLED | `SonicRiders-Switch-Setup-<version>.zip` from the [latest release](../../releases/latest) | [Picture booklet](https://teclilla18.github.io/sonic-riders-recomp/install-switch.html) · [Install on Switch](docs/INSTALL.md#install-on-switch) |
 | a **Windows PC** | `SonicRiders-PC-Setup-<version>.zip` | [Install on PC](docs/INSTALL.md#install-on-pc) |
 | an **Android phone** (64-bit, Android 11+) | `SonicRiders-Android-Setup-<version>.zip` | [Install on Android](docs/INSTALL.md#install-on-android) |
