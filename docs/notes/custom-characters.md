@@ -116,6 +116,35 @@ path. Open: animation-group meanings, Silver-over-Shared rule, stats / texts / a
   package PNG.
 - NOT done: the in-game runtime test of Checkpoint 1 (model drawn by the game's renderer).
 
+## Animation groups (maintainer's labels, 2026-12-19, "Animation groups and slots.md")
+BD board, SK skates, BK bike, AR Air Ride, SF yacht (windsurf), WH wheel, SW on foot hands free, WK on foot carrying
+gear (gear follows the hand). Slot descriptions are visible-pose summaries, not gameplay triggers; SLV-over-UNI
+precedence is still not established. Next: a review sheet pairing each native request (logged per game state) with
+candidate Silver clips by pose, for the maintainer to confirm.
+
+## Silver voice (2026-12-19): optional community voice pack, local only
+- Sources: six community packs (maintainer's bundle, notes say CC BY-NC-ND 4.0, underlying recordings and
+  redistribution unverified). **Never in git, release zips or No-PC apps** until permissions are confirmed. Pack 01
+  first (one voice actor), no mixing with other packs.
+- Pack 01 = Unreal pak v3 (zlib, not encrypted) -> CriWare `VOICE_SIL.acb` (cue table) + `VOICE_SIL.awb` (AFS2,
+  230 waveforms). Cue names state each clip's purpose, e.g. `voice_sil_characterselect`, `boost_low / mid_1-2 /
+  high_1-2`, `stunt_first / second / third_1-2`, `push_1-2`, `use_item_attack_1-2`, `fail_damage_1-2`,
+  `fail_wall_1-2`, `fail_spin_1-2`, `startboost_1-4`, `goal_top_1-2`, `goal_high / middle / low_1-2`,
+  `result_movie_win / lose_rival`. Extraction scripts: local only (not in git).
+- The game's own voice banks are `10<NAME>.DAT` = Sega GameCube `gcax` DTPK sound banks (DSP ADPCM). Building new
+  DTPK banks is not needed: the planned path reuses boost_sfx.c's pattern (catch the game's request, host-side
+  PCM mix, the game's own voice muted for that racer only). Host mix = no game-state change, so online checksums,
+  other characters and the game's AX state are untouched.
+- Draft event mapping (by cue name; native voice event ids still to log): select -> characterselect; boost Lv. 1/2/3
+  -> boost_low / mid / high; tricks -> stunt_*; attack -> push / use_item_attack; damage -> fail_damage /
+  fail_wall / fail_spin; start dash -> startboost_*; 1st place -> goal_top; other places -> goal_high / middle /
+  low; results win / lose -> result_movie_*. Each row needs the native event confirmed (voice request log during a
+  scripted race, f_8188BE1C picks the voice).
+- Decoding the AWB (HCA streams) needs vgmstream r2168 (official release, SHA-256 692d4507..., in the root
+  build/ext); running it was refused by the agent's safety check, waiting for the maintainer's OK.
+- In-game test needs Silver's character entry (not built yet); until then a test-only switch can route one
+  existing racer's voice events to the pack (never in releases).
+
 ## Status
 - [done] audit, validator tool, offline converter (Checkpoint 1 offline part). [not started] runtime draw, ids / tables, select screen, gear, rendering, online.
 - Next: maintainer's answers (STATE / handoff "Open work"), then Checkpoint 1 (model + textures drawn in a PC
