@@ -299,6 +299,7 @@ Licensed under the [Mozilla Public License 2.0](LICENSE). The translator license
   `runtime/shaders/vk_easu.frag` / `vk_rcas.frag`.
 - gamemasterplc's 16:9 Gecko code: the idea behind the widescreen option.
 - brianuuuSonic's "Unleashed Drift" mod: the drift animation for Sonic's Shoes.
+- Silver character select artwork: [chellchell](https://www.deviantart.com/chellchell) on DeviantArt (background removed for the select card).
 - Game icon (`setup/icon.png`): fan-made Sonic Riders icon by [cedry2kio](https://www.deviantart.com/cedry2kio) on
   DeviantArt, used with credit. cedry2kio, if you'd like it changed or removed, open an issue and we'll do it right away.
 

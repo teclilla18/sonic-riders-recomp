@@ -224,6 +224,41 @@ skates, bike, Player Entry. Next: the same log for skates / bike and the missing
 - Not yet: clip mapping (all game animations show BD 00), hand-shape switches, the game's own lights/shadow,
   Player Entry card, other gears' groups (SK, BK ...), split-screen check, online check (render only, no state).
 
+## Silver and Psychic Wave: configuration (maintainer, 2026-12-19) and proposed statistics (FOR REVIEW)
+Maintainer: name Silver, type Fly, default gear Psychic Wave (Board), both available from the start, balanced Fly
+baseline with a bit of Speed, no special abilities. Values read from the user's disc (info table 0x819C4CC0, gear
+table 0x819EA240); the four select-screen star groups are Dash / Limit / Power / Cornering, one value per gear level.
+
+| Field | Fly characters (Tails / Cream / Wave / Rouge) | Speed (Sonic / Shadow / Jet / Amy) | **Silver (proposed)** |
+|---|---|---|---|
+| type (+0, +1) | 1 / 1 | 0 / 0 | **1 / 1 (Fly)** |
+| Dash stars | 4 4 5 | 3 3 4 | **4 4 5** (Fly) |
+| Limit stars | 3 3 4 | 4 4 5 | **3 4 5** (one step toward Speed at Lv. 2-3) |
+| Power stars | 2-3 3-4 3-4 | 3 4 4 | **3 4 4** (Wave / Rouge = Speed) |
+| Cornering stars | 2-3 2-3 2-3 | 2 2 2 | **2 2 2** |
+| camera height (+8) | 0.80-0.90 | 0.90-1.00 | **1.00** (Silver's model is Sonic's height) |
+| +0x0C (TE: speed multiplier, small per-character tweak) | -0.010 .. +0.010 | -0.020 .. 0.000 | **+0.010** (the Fly maximum, Rouge's value) |
+| +2 / +4 flags (meaning unconfirmed) | varies | varies | 0 / 0 (Sonic's) |
+
+Gameplay speed comes from the type and the gear; the stars are the select screen's display (confirm with a race once
+the entry exists). **Psychic Wave** = an exact copy of gear 0's record (the starter board: top speed modifier 0, boosts
+0.2315 / 0.3704 / 0.4630 per level, the same level blocks), with every character allowed (its rider mask gets
+Silver's bit too). Nothing invented: every number is an existing character's or board's.
+
+## Voice in races + Desktop test (2026-12-19)
+- The added character's racer gets its voice bank automatically (custom_racer.c -> voice_bank_set_racer). Event
+  wired and tested: boost (rising edge of racer +0xA28 bit 0x400), 1.5 s quiet between lines. PC scripted run:
+  26 clips loaded, every boost played one of the two picked boost lines, alternating. The base character's own
+  voice is NOT muted yet (needs the voice lines among the A901 requests: sound test Sonic vs Shadow, lines that
+  differ = voices). SR_VOICELOG=4 logs the racer state word (+0x1034): seen 0605FFxx -> 0506FF00 at the start,
+  0710FFxx / 0705FFxx -> 0507 and 0805 -> 0F08 around jumps, 1905xxxx late in the run (not yet tied to events).
+- Desktop: "Play Riders Rebuilt - Silver test.bat" = the BAT exe (visual-play/visual-light-clock.exe, now this
+  branch, rollback visual-light-clock.previous-ca0c017b.exe) with SR_CUSTOM_RACER=0:Silver:Psychic Wave and
+  SR_CUSTOM_ROOT=.local/zg-silver/content (character.glb, motion-map.ini, gear.glb, voices/Silver: local only).
+- Select artwork: chellchell's Silver (DeviantArt), background removed by a border flood fill through near-white
+  (fur kept: enclosed by the outline), 1 px soft edge: .local/zg-silver/art/silver-select-cutout.png (from the chat
+  JPEG; the original .webp would give cleaner edges). Credited in README Credits.
+
 ## Status
 - [done] audit, validator tool, offline converter (Checkpoint 1 offline part). [not started] runtime draw, ids / tables, select screen, gear, rendering, online.
 - Next: maintainer's answers (STATE / handoff "Open work"), then Checkpoint 1 (model + textures drawn in a PC

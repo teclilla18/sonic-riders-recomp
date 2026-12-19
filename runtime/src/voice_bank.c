@@ -110,6 +110,12 @@ const char* mods_folder(int);
 static int find_dir(const char* name, char* dir, size_t n) {
     struct stat st;
     char ini[600];
+    const char* root = getenv("SR_CUSTOM_ROOT");  /* tests: a content folder somewhere else */
+    if (root) {
+        snprintf(dir, n, "%s/voices/%s", root, name);
+        snprintf(ini, sizeof ini, "%s/voice.ini", dir);
+        if (stat(ini, &st) == 0) return 1;
+    }
     for (int i = mods_count(); i-- > 0;) {
         if (!mods_enabled(i)) continue;
         snprintf(dir, n, "%s/%s/voices/%s", mods_base_dir(), mods_folder(i), name);
@@ -152,7 +158,14 @@ static int load_bank(Bank* bank, const char* name) {
     return bank->loaded;
 }
 
+static Bank g_char_bank[8];  /* added characters (custom_racer.c): by racer */
+void voice_bank_set_racer(int racer, const char* name) {
+    if (racer < 0 || racer >= 8 || !name || !name[0]) return;
+    if (!load_bank(&g_char_bank[racer], name)) rt_log("[voice] %s: no voices/%s/voice.ini (silent)", name, name);
+}
+
 static Bank* bank_for_racer(int racer) {
+    if (racer >= 0 && racer < 8 && g_char_bank[racer].loaded) return &g_char_bank[racer];
     if (g_test_racer < -1) return NULL;
     if (g_test_racer == -1) {
         const char* e = getenv("SR_VOICE_TEST");

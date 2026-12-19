@@ -13,6 +13,7 @@
 #include "game_addrs.h"
 #include "gx.h"
 #include "runtime.h"
+#include "voice_bank.h"
 
 #define STEP_COUNTER 0x8021BB64u
 
@@ -50,10 +51,32 @@ int custom_racer_on(int racer) {
         if (e && sscanf(e, "%d:%31[^:]:%31[^\n]", &r, ch, gear) >= 2 && r >= 0 && r < 8) {
             g_test = r;
             gx_custom_racer_set((unsigned)r, ch, gear);
+            voice_bank_set_racer(r, ch);
             rt_log("[custom] test: racer %d is drawn as %s%s%s", r, ch, gear[0] ? " on " : "", gear);
         }
     }
     return racer >= 0 && racer == g_test;
+}
+
+/* The added character's voice, from changes of the racer's state seen here (render side, this device only; the game's
+ * memory is only read). Verified so far: the boost flag (racer +0xA28 bit 0x400, as the custom boost sound uses it).
+ * A line needs 1.5 s of quiet after the last one of this racer. SR_VOICELOG=4: a line per change of the state word
+ * (+0x1034) and the animation id, to find the other events (tricks, damage, finish). */
+static void custom_racer_voice(int ri, uint32_t racer, uint32_t step) {
+    static uint32_t last_flags[8], last_state[8], last_line[8];
+    static int log = -1;
+    if (log < 0) { const char* e = getenv("SR_VOICELOG"); log = e && e[0] == '4'; }
+    uint32_t flags = ld32(racer + 0xA28u), state = ld32(racer + 0x1034u);
+    if (log && state != last_state[ri])
+        rt_log("[voice4] racer %d step %u state %08X -> %08X anim %u flags %08X", ri, step, last_state[ri], state,
+               ld32(racer + 0x764u), flags);
+    int event = -1;
+    if ((flags & 0x400u) && !(last_flags[ri] & 0x400u)) event = VOICE_BOOST;
+    last_flags[ri] = flags;
+    last_state[ri] = state;
+    if (event < 0 || (last_line[ri] && step - last_line[ri] < 90u)) return;
+    last_line[ri] = step;
+    voice_bank_play(ri, event);
 }
 
 /* rr_anim.c, once per draw of an added character: transform = the racer's model-to-view matrix (3x4 rows) */
@@ -63,4 +86,5 @@ void custom_racer_send(int ri, uint32_t racer, const float* transform) {
     if (ri < 0 || ri >= 8) return;
     if (anim != last_anim[ri] || step < start[ri]) { last_anim[ri] = anim; start[ri] = step; }
     gx_custom_racer(transform, (unsigned)ri, (int)anim, (float)(step - start[ri]) / 60.0f);
+    custom_racer_voice(ri, racer, step);
 }
