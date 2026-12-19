@@ -70,12 +70,17 @@ struct Motion {
     std::vector<MotionTrack> tracks;
 };
 
+inline Motion read_motion_file(Bytes file, size_t bones);
 inline Motion read_motion(Bytes archive, unsigned clip, size_t bones) {
     Bytes file{};
     for (const auto& part : archive_parts(archive))
         if ((part.group == 10 || part.group == 20) && part.slot == clip && part.bytes.u32(0) == 0x4e474946)
             file = part.bytes;
     if (file.data.empty()) throw std::runtime_error("motion clip not found");
+    return read_motion_file(file, bones);
+}
+// ninja2glb: one stand-alone Ninja motion file (.gnm: NGIF ... NGMO ... NEND)
+inline Motion read_motion_file(Bytes file, size_t bones) {
     size_t base = 8+file.le32(4), cursor = base;
     while (file.u32(cursor) != 0x4e474d4f) {
         if (file.u32(cursor) == 0x4e454e44) throw std::runtime_error("clip has no NGMO chunk");

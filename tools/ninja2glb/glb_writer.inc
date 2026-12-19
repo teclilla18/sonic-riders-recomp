@@ -277,6 +277,16 @@ struct Glb {
     }
 
 
+    std::string extra_animations;  // ninja2glb: several named clips, filled by add_animation()
+    std::string extra_json;        // ninja2glb: more top-level members, e.g. ",\"extras\":{...}"
+    void add_animation(const Model& model, const Motion& motion, const std::string& name) {
+        std::string a = animation(model, motion);  // ",\"animations\":[{\"name\":\"Racer motion\",...}]"
+        a = a.substr(std::string(",\"animations\":[").size());
+        a.pop_back();
+        size_t at = a.find("Racer motion");
+        if (at != std::string::npos) a.replace(at, 12, name);
+        extra_animations += (extra_animations.empty() ? "" : ",") + a;
+    }
     void save(const fs::path& file, const Model& model, bool skin, const Motion* motion = nullptr, bool show_selected = false) {
         std::vector<std::string> primitives, variant_nodes;
         std::array<std::vector<std::string>, 2> shoes;
@@ -361,13 +371,15 @@ struct Glb {
             roots = {0,1};
             nodes = {"{\"name\":\"shoe_L\",\"mesh\":0}", "{\"name\":\"shoe_R\",\"mesh\":1}"};
         }
-        std::string skin_json = skin ? rig(model,roots,nodes,motion!=nullptr,variant_children) : "";
+        std::string skin_json = skin ? rig(model,roots,nodes,motion!=nullptr||!extra_animations.empty(),variant_children) : "";
         nodes.insert(nodes.end(),variant_nodes.begin(),variant_nodes.end());
         std::string json = "{\"asset\":{\"version\":\"2.0\",\"generator\":\"Riders Rebuilt\"},\"scene\":0,\"scenes\":[{\"nodes\":"
             + numbers(roots) + "}],\"nodes\":" + array(nodes) + skin_json
             + ",\"meshes\":" + array(gltf_meshes)
             + ",\"materials\":" + array(materials);
         if (motion) json += animation(model,*motion);
+        else if (!extra_animations.empty()) json += ",\"animations\":[" + extra_animations + "]";
+        json += extra_json;
         if (!images.empty()) json += ",\"images\":" + array(images) + ",\"textures\":" + array(textures);
         while (binary.size() % 4) binary.push_back(0);
         json += ",\"bufferViews\":" + array(views) + ",\"accessors\":" + array(accessors)

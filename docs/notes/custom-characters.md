@@ -202,6 +202,14 @@ skates, bike, Player Entry. Next: the same log for skates / bike and the missing
   lines into voice vs effect and label the voice ones by ear; then voice_request() drops the game's voice lines for a
   racer with an added voice and calls voice_bank_play(racer, event).
 
+## Checkpoint 2 offline: clips in the GLB (2026-12-19)
+- `ninja2glb ... --clips <folder>`: every .gnm becomes a named glTF animation (sampled twice per motion frame, linear,
+  by the exporter's own motion reader); byte-identical files are stored once and listed in extras.clip_aliases. BD:
+  61 clips + 6 aliases, 2.1 MB with the model.
+- Verified against Silver - Zero Gravity.blend at t = 0.5 s for BD 00 / 12 / 31 / 58: all 65 joint positions within
+  0.1-0.2 mm [confirmed, Blender]. Body bounds differ only around the hands: the clips' visibility tracks (flags
+  100001, the hand-shape switches) are not exported yet; the runtime needs them (which hand mesh shows).
+
 ## Status
 - [done] audit, validator tool, offline converter (Checkpoint 1 offline part). [not started] runtime draw, ids / tables, select screen, gear, rendering, online.
 - Next: maintainer's answers (STATE / handoff "Open work"), then Checkpoint 1 (model + textures drawn in a PC

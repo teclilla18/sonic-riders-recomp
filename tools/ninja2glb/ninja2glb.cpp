@@ -5,7 +5,12 @@
 // (codex/modkit), so a converted package is read exactly like the game's racer models. Nothing from any disc is
 // read: input is the package's files only.
 //
-//   ninja2glb <out.glb> <model.gno> <texture folder> [--rigid]
+//   ninja2glb <out.glb> <model.gno> <texture folder> [--rigid] [--clips <folder with .gnm files>]...
+//
+// --clips (repeatable): every .gnm in the folder becomes a glTF animation named after the file (e.g. "BD 00 - Silver"),
+// sampled twice per motion frame with linear steps by the exporter's own motion reader (modkit_motion.h), in sorted
+// file-name order. Byte-identical files are stored once; the duplicates are listed in the GLB's
+// extras.clip_aliases so every name still resolves.
 //
 // Textures are found in the folder by the names in the model's NGTL chunk. --rigid writes no skin (gear models
 // whose parts are fixed to their nodes). Build: tools/ninja2glb/build.ps1 (host compiler, no game files).
@@ -205,7 +210,14 @@ int main(int argc, char** argv) try {
         std::cerr << "usage: ninja2glb <out.glb> <model.gno> <texture folder> [--rigid]\n";
         return 2;
     }
-    bool rigid = argc > 4 && std::string(argv[4]) == "--rigid";
+    bool rigid = false;
+    std::vector<fs::path> clip_dirs;
+    for (int i = 4; i < argc; ++i) {
+        std::string a = argv[i];
+        if (a == "--rigid") rigid = true;
+        else if (a == "--clips" && i + 1 < argc) clip_dirs.push_back(argv[++i]);
+        else throw std::runtime_error("unknown option " + a);
+    }
     std::vector<uint8_t> data = read_file(argv[2]);
     // Append the textures as the game's racer packs carry them: GCIX {size 8, index} + the GVRT chunk.
     auto names = texture_names(data);
@@ -224,7 +236,32 @@ int main(int argc, char** argv) try {
     for (auto& mesh : model.meshes) mesh.gear = false;  // a separate file: nothing is split off as "gear"
     size_t verts = 0;
     for (const auto& m : model.meshes) verts += m.vertices.size();
-    Glb{}.save(argv[1], model, !rigid);
+    Glb glb;
+    size_t clips = 0, aliases = 0;
+    std::string alias_json;
+    for (const auto& dir : clip_dirs) {
+        std::vector<fs::path> files;
+        for (const auto& e : fs::directory_iterator(dir))
+            if (e.path().extension() == ".gnm") files.push_back(e.path());
+        std::sort(files.begin(), files.end());
+        std::vector<std::pair<std::vector<uint8_t>, std::string>> seen;
+        for (const auto& f : files) {
+            auto bytes = read_file(f);
+            std::string name = f.stem().string();
+            auto same = std::find_if(seen.begin(), seen.end(), [&](const auto& p) { return p.first == bytes; });
+            if (same != seen.end()) {
+                alias_json += std::string(alias_json.empty() ? "" : ",") + "\"" + name + "\":\"" + same->second + "\"";
+                ++aliases;
+                continue;
+            }
+            glb.add_animation(model, modkit::read_motion_file({std::span<const uint8_t>(bytes)}, model.bones.size()), name);
+            seen.emplace_back(std::move(bytes), name);
+            ++clips;
+        }
+    }
+    if (!alias_json.empty()) glb.extra_json = ",\"extras\":{\"clip_aliases\":{" + alias_json + "}}";
+    glb.save(argv[1], model, !rigid);
+    if (clips) std::cout << clips << " clips embedded, " << aliases << " byte-identical duplicates kept as aliases\n";
     std::cout << argv[1] << ": " << model.bones.size() << " nodes, " << model.meshes.size() << " meshes, " << verts
               << " vertices, " << names.size() << " textures\n";
     return 0;

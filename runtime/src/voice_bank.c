@@ -229,6 +229,35 @@ void voice_probe(Cpu* c) {
 /* patches.txt, at the game's sound request (80089120): racer voices are ids A901nn00 (nn = the line in the
  * character's voice bank) asked by the race code. SR_VOICELOG=3: one line per request with the caller and the
  * registers that usually hold the racer. Returns 1 when the request must be dropped (an added voice speaks). */
+/* SR_SOUNDTEST=<first line>:<last line>:<from step>[:<gap steps>] (research): from that game step on, each racer sound
+ * line A901nn00 is asked for once, <gap> steps apart (default 150), riding on the game's own requests (which give a
+ * CPU context). With SR_WAVOUT each line's place in the recording is logged ([soundtest] ... wav frame N), so the
+ * recording can be cut into one file per line. */
+void f_80089120(Cpu* c);
+uint32_t audio_wav_frames(void);
+static void sound_test(Cpu* c) {
+    static int first = -1, last, gap = 150, busy;
+    static uint32_t from, next;
+    if (first == -1) {
+        const char* e = getenv("SR_SOUNDTEST");
+        unsigned f = 0;
+        first = -2;
+        if (e && sscanf(e, "%d:%d:%u:%d", &first, &last, &f, &gap) >= 3) { from = f; next = 0; }
+        else first = -2;
+    }
+    if (first < 0 || busy) return;
+    uint32_t step = ld32(0x8021BB64u);
+    if (step < from || first > last || (next && step < next)) return;
+    Cpu s = *c;
+    s.r[3] = 0xA9010000u | (uint32_t)first << 8;
+    rt_log("[soundtest] line %02X at step %u wav frame %u", first, step, audio_wav_frames());
+    busy = 1;
+    f_80089120(&s);
+    busy = 0;
+    first++;
+    next = step + (uint32_t)gap;
+}
+
 int voice_request(Cpu* c) {
     uint32_t id = c->r[3];
     if ((id & 0xFFFF00FFu) != 0xA9010000u) return 0;
@@ -236,5 +265,6 @@ int voice_request(Cpu* c) {
     if (log < 0) { const char* e = getenv("SR_VOICELOG"); log = e && e[0] == '3'; }
     if (log) rt_log("[voice3] step %u line %02X lr %08X r28 %08X r29 %08X r30 %08X r31 %08X", ld32(0x8021BB64u),
                     (id >> 8) & 0xFF, c->lr, c->r[28], c->r[29], c->r[30], c->r[31]);
+    sound_test(c);
     return 0;
 }

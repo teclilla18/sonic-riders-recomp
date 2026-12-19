@@ -56,6 +56,7 @@ static void nos_process(int16_t* lr, unsigned frames, double want) {
 
 static FILE* g_wav;
 static uint32_t g_wav_bytes;
+uint32_t audio_wav_frames(void) { return g_wav_bytes / 4; }  /* SR_WAVOUT position (voice_bank.c sound test) */
 static int g_wav_init;
 
 static void wav_header(FILE* f, uint32_t data_bytes) {
