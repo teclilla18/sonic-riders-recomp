@@ -3864,3 +3864,11 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - Released as v0.15.2 (tag 3b1d5561): setup zips from the PC (extras = the 14 v0.15.1 files; `.local/release-extras`
   now also holds unreleased characters), iOS zip on the Mac, No-PC code 35. Compiled PC, Switch, Switch 2, Android,
   iOS and Mac [confirmed]; 32-bit No-PC, iOS device and the Online rows path not run [uncertain].
+
+## 2026-12-19 (late): Windows race lag on a GTX 1660 Ti laptop, fast GL path on by default
+
+- **Report:** a player on an HP Omen 15 (GTX 1660 Ti, offline) raced at 6-25 fps on v0.15.2; v0.14.4 had been fine. Their five logs: menus 55-59 fps, game work ~1 ms, GP thread waiting 50-90 ms per frame for the render thread, Custom picture with every effect off. [confirmed]
+- **A/B on our PC** (same scripted race, player settings, unlimited pictures): render-thread wait in races v0.14.4 0.00 ms, v0.15.2 0.50 ms avg (6 ms spells), v0.15.2 with the GL state cache + merged draws (SR_GL_FAST, default on macOS since 2026-12-17) 0.00 ms; GPU per picture 5.9 -> 3.1 ms. GP thread work grew 2.5 -> 4.4 ms from v0.14.4 to v0.15.x and is not changed by this. [confirmed on our PC]
+- **Player test build** (v0.15.2-gl-test1): 59.8 fps average over 330 race samples, render wait 0.07 ms, no drop reports. They also played at 1x resolution, so a 2x run is still unproven. [likely]
+- **Fix:** render_gl.c gl_fast_default on for Windows and macOS (SR_GL_FAST=0 off; Linux opt-in, untested). main 4804af22. The v0.15.2 PC setup zip was REPLACED with one built from 4804af22 (only render_gl.c differs in code; cold Sandbox PASS, two installs). Other v0.15.2 zips unchanged.
+- **Lesson:** the first run of a fresh exe on NVIDIA GL compiles the driver shader cache and can lose a few fps (one perf run read 37 fps under load, another 58): compare builds on their second run. [confirmed]
