@@ -748,15 +748,22 @@ static uint32_t input_batch(int sections, int budget) {
 }
 static void net_send_input_to(int p, uint32_t upto_unused) {
     (void)upto_unused;
-    uint8_t m[8 + 4 * MAXP + MAXP * (NET_SECTION_HEAD + NET_MAX_BATCH * 8) + NET_SUMS_ROOM];
+    uint8_t m[8 + 4 * MAXP + 2 * MAXP * (NET_SECTION_HEAD + NET_MAX_BATCH * 8) + NET_SUMS_ROOM];
     NetPeer* peer = &g_peers[p];
     int slots[MAXP], nsec = 0;
     for (int s = 0; s < g_players; s++)
         if (g_is_host || s == g_me) slots[nsec++] = s;
     int budget = relay_seat_of(&peer->addr) >= 0 ? RELAY_MAX_PAYLOAD : NET_SAFE_UDP;
     uint32_t max_frames = input_batch(nsec, budget);
+    /* More unacknowledged frames than fit: the packet carries a few of the oldest (resends of lost ones) and then
+     * the newest in a second section. Oldest-only stalled long round trips: until an acknowledgement came back
+     * every packet repeated the same oldest frames and the newest never left (Discord 2026-12-19: far players fell
+     * behind and were dropped; 8-player rooms fit only ~13 frames). Receivers already take several sections of
+     * one player (any order): no protocol change. */
+    int split_frames = (budget - INPUT_HEADER - NET_SUMS_ROOM - 2 * nsec * NET_SECTION_HEAD) / (nsec * 8);
     m[0] = 'S'; m[1] = 'R'; m[2] = M_INPUT; m[3] = (uint8_t)g_me;
-    m[4] = (uint8_t)nsec; m[6] = m[7] = 0;
+    m[6] = m[7] = 0;
+    int nout = 0;
     for (int s = 0; s < ACK_SLOTS; s++) put32(m + 8 + s * 4, s < g_players ? have_of(s) : 0);
     size_t len = (size_t)INPUT_HEADER;
     for (int i = 0; i < nsec; i++) {
@@ -765,11 +772,24 @@ static void net_send_input_to(int p, uint32_t upto_unused) {
         if (from < (uint32_t)g_delay + 1) from = (uint32_t)g_delay + 1;  /* the first D frames are neutral for all */
         uint32_t upto = g_is_host ? have_of(s) : g_local_upto;
         uint32_t n = upto >= from ? upto - from + 1 : 0;
-        if (n > max_frames) n = max_frames;
-        m[len] = (uint8_t)s; put32(m + len + 1, from); m[len + 5] = (uint8_t)n;
-        len += NET_SECTION_HEAD;
-        for (uint32_t k = 0; k < n; k++, len += 8) memcpy(m + len, (g_is_host ? g_in[s] : g_proposed)[(from + k) % RING], 8);
+        const uint8_t (*src)[8] = g_is_host ? g_in[s] : g_proposed;
+        uint32_t first[2] = {from, 0}, count[2] = {n > max_frames ? max_frames : n, 0};
+        if (n > max_frames && split_frames >= 4) {
+            uint32_t old = (uint32_t)split_frames / 4, fresh = (uint32_t)split_frames - old;
+            if (fresh > NET_MAX_BATCH) fresh = NET_MAX_BATCH;
+            if (old > NET_MAX_BATCH) old = NET_MAX_BATCH;
+            count[0] = old;
+            first[1] = upto - fresh + 1; count[1] = fresh;
+        }
+        for (int r = 0; r < 2; r++) {
+            if (r && !count[1]) break;
+            m[len] = (uint8_t)s; put32(m + len + 1, first[r]); m[len + 5] = (uint8_t)count[r];
+            len += NET_SECTION_HEAD;
+            for (uint32_t k = 0; k < count[r]; k++, len += 8) memcpy(m + len, src[(first[r] + k) % RING], 8);
+            nout++;
+        }
     }
+    m[4] = (uint8_t)nout;
     int ns = 0;
     for (uint32_t f = g_sum_upto >= 8 ? g_sum_upto - 7 : 1; f <= g_sum_upto; f++) {  /* our last 8 checksums */
         int s = (int)(f % RING);
@@ -1431,6 +1451,7 @@ static void pace_to_slowest(uint32_t f, int racing) {
     if (last_ns && now < due && due - now < 40000000ull) platform_sleep_ns(due - now);
     last_ns = platform_now_ns();
 }
+static uint32_t g_filled[MAXP];  /* host: frames whose late input was filled in, per player (since the last report) */
 static void confirm_inputs(uint32_t f, int racing, uint64_t silence_ns) {
     pace_to_slowest(f, racing);
     uint64_t now = platform_now_ns();
@@ -1447,6 +1468,7 @@ static void confirm_inputs(uint32_t f, int racing, uint64_t silence_ns) {
         if (g_have[p] >= f) { g_late[p] = 0; continue; }
         uint8_t* dst = g_in[p][f % RING];
         if (++g_late[p] == 1) rt_log("[net] frame %u: late input from player %d", f, p + 1);
+        g_filled[p]++;
         /* A late frame repeats the player's previous input, in the menus too: filled with a neutral controller
          * there, a held A or B came out as a burst of presses on Player Entry whenever the guest's inputs ran late
          * (user, OLED guest, 2026-12-17: "rapid fire", online only). Still neutral after a longer gap. */
@@ -1598,6 +1620,15 @@ static void net_frame(GcPad* pads) {
         rt_log("[net] frame %u: waited %.2f ms per frame for remote inputs (last 600 frames); %u checksums compared, all equal",
                f, (double)wait_total_ns / 600 / 1e6, g_sums_compared);
         wait_total_ns = 0;
+        if (g_is_host) {  /* a filled frame repeats that player's last input: their own presses arrived too late */
+            char t[160]; int n = 0, any = 0;
+            for (int p = 0; p < g_players && n < (int)sizeof t - 24; p++) {
+                if (p == g_me) continue;
+                n += snprintf(t + n, sizeof t - n, " p%d %u", p + 1, g_filled[p]);
+                any |= g_filled[p] != 0; g_filled[p] = 0;
+            }
+            if (any) rt_log("[net] frame %u: late inputs filled in (last 600 frames):%s", f, t);
+        }
     }
     for (int p = 0; p < g_players; p++) {
         if (g_net_ended && p != g_me) continue;
