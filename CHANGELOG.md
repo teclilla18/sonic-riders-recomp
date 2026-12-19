@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **FPS drop reports** now list the picture preset, the level of each picture group (Shadows, Ambient occlusion, ...) and every picture value, so a slow race can be matched to heavy picture settings.
+
 ## v0.15.1 · Extra details (2026-12-18)
 
 - **PC: "Extra details everywhere"** (F1 > Picture > Extras): reflective wet floors and glowing neon on every track, in daylight too. Before, they only showed on night tracks, and v0.15.0 had hidden the switch that changes that (it was called "Night effects on every track"). Off by default; needs Reflections at Low or higher.

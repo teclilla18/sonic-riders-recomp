@@ -73,9 +73,18 @@ static void write_report(const char* why, int target) {
     strftime(when, sizeof when, "%Y-%m-%d %H:%M:%S", lt);
     fprintf(f, "Riders Rebuilt FPS drop report\nversion: %s\nsaved: %s\ndevice: %s\nwhy: %s\n", g_build_version, when,
             g_gpu, why);
-    fprintf(f, "settings: framerate mode %d, picture rate %d, resolution %d, PC scale %dx, MSAA %d, bloom %d\n\n",
+    fprintf(f, "settings: framerate mode %d, picture rate %d, resolution %d, PC scale %dx, MSAA %d, bloom %d\n",
             g_settings.framerate, g_settings.pc_fps, g_settings.resolution, g_settings.pc_scale, g_settings.msaa,
             g_settings.bloom);
+    {   /* the picture preset and each quality group's level, then every picture value (Custom when changed by hand) */
+        fprintf(f, "picture preset: %s\npicture levels:", pc_preset_names[settings_pc_current_preset()]);
+        for (int g = 0; g < PG_GROUPS; g++)
+            fprintf(f, "%s %s %s", g ? "," : "", settings_pc_group_name(g),
+                    settings_pc_group_level_name(g, settings_pc_group_get(g)));
+        char all[2048];
+        settings_pc_describe(all, sizeof all);
+        fprintf(f, "\npicture values: %s\n\n", all);
+    }
 
     /* the last second: average split and the biggest part */
     unsigned n = g_count < (unsigned)target ? g_count : (unsigned)target;
