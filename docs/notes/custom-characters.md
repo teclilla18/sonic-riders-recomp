@@ -169,6 +169,14 @@ candidate Silver clips by pose, for the maintainer to confirm.
 - OUTSTANDING before publication: all six pack pages list CC BY-NC-ND 4.0 ("no derivatives" conflicts with
   conversion / trimming); pack 06's author asks for permission before reuse.
 
+## Native animation requests, board (2026-12-19, PC, scripted Metal City, game AI drives Sonic, SR_FLYLOG=1)
+95 requests in 12,000 frames; animation id (racer state, count): 10 (16 x3), 11 (12 x1, 8 x5, 7 x7, 9 x7),
+13 (12, 8, 9), 14 (7 x7), 17 (15), 22 (5 x3), 55 (9), 56 (12, 8, 9, 13 x3), 57/58/61/64/65 (5), 66/67/69/70/86
+(1), 73 (12, 8, 9 x10, 13). Native ids reach at least 86 while Silver's BD table has 64 slots, so slot numbers
+cannot be copied across: the request map is needed (confirmed). Not covered by this run: grind, fly, damage,
+skates, bike, Player Entry. Next: the same log for skates / bike and the missing states, then a picture sheet
+(native clip vs candidate Silver clips) for the maintainer to confirm each row.
+
 ## Status
 - [done] audit, validator tool, offline converter (Checkpoint 1 offline part). [not started] runtime draw, ids / tables, select screen, gear, rendering, online.
 - Next: maintainer's answers (STATE / handoff "Open work"), then Checkpoint 1 (model + textures drawn in a PC
