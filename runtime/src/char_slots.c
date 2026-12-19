@@ -47,7 +47,12 @@ static const uint32_t k_voice_rel[2] = {0x12220u, 0x123FCu};
 typedef struct {
     char name[32], dir[512], pack[64];
     char silent[2][16];  /* voice = none: the silent copies of the base's banks (file names on the virtual disc) */
-    int base, id, voice_none;
+    char default_gear[48];
+    int base, id, voice_none, gltf, unavailable;
+    int type;                   /* -1: the base's; 0 speed, 1 fly, 2 power (info +0, +1) */
+    int stars[4][3], has_stars[4];  /* dash, limit, power, cornering per gear level (info +0x10.. +0x1F) */
+    float camera, speed;
+    int has_camera, has_speed;
     char letter;
     RacerRebind rebind[8];
     int nrebind;
@@ -75,6 +80,20 @@ const char* char_slots_name(int id) {
 }
 int char_slots_base(int id) { return id >= 0 && id < 256 ? g_base_of[id] : id; }
 
+/* the added character a racer (0-7) is, by its stored id; NULL for a native character */
+static const Added* racer_added(int racer) {
+    if (racer < 0 || racer >= 8) return NULL;
+    uint32_t id = ld8(RACERS + (uint32_t)racer * RACER_SIZE + 0xBA);
+    for (int i = 0; i < g_nadded; i++)
+        if ((uint32_t)g_added[i].id == id) return &g_added[i];
+    return NULL;
+}
+/* render = gltf: our renderer draws this racer (custom_racer.c); the character's name / folder for its files */
+int registry_render_gltf(int racer) { const Added* a = racer_added(racer); return a && a->gltf; }
+const char* registry_racer_name(int racer) { const Added* a = racer_added(racer); return a ? a->name : NULL; }
+const char* registry_racer_dir(int racer) { const Added* a = racer_added(racer); return a ? a->dir : NULL; }
+const char* registry_default_gear(int racer) { const Added* a = racer_added(racer); return a ? a->default_gear : NULL; }
+
 static void trim(char* s) {
     char* e = s + strlen(s);
     while (e > s && (e[-1] == ' ' || e[-1] == '\t' || e[-1] == '\r' || e[-1] == '\n')) *--e = 0;
@@ -98,6 +117,7 @@ static int read_ini(Added* a, const char* dir, const char* folder) {
     if (!f) return 0;
     memset(a, 0, sizeof *a);
     a->base = -1;
+    a->type = -1;
     snprintf(a->name, sizeof a->name, "%s", folder);
     snprintf(a->dir, sizeof a->dir, "%s", dir);
     while (fgets(line, sizeof line, f)) {
@@ -112,13 +132,27 @@ static int read_ini(Added* a, const char* dir, const char* folder) {
         if (!strcasecmp(k, "name") && *v) snprintf(a->name, sizeof a->name, "%s", v);
         else if (!strcasecmp(k, "base")) a->base = base_id(v);
         else if (!strcasecmp(k, "pack")) snprintf(a->pack, sizeof a->pack, "%s", v);
-        else if (!strcasecmp(k, "letter") && *v) a->letter = *v;
-        else if (!strcasecmp(k, "voice")) a->voice_none = !strcasecmp(v, "none");  /* tests: e.g. the base's own letter (its own files) */
+        else if (!strcasecmp(k, "letter") && *v) a->letter = *v;  /* tests: e.g. the base's own letter (its own files) */
+        else if (!strcasecmp(k, "voice")) a->voice_none = !strcasecmp(v, "none");
+        else if (!strcasecmp(k, "render")) a->gltf = !strcasecmp(v, "gltf");
+        else if (!strcasecmp(k, "available")) a->unavailable = !strcasecmp(v, "no") || !strcmp(v, "0");
+        else if (!strcasecmp(k, "type")) a->type = !strcasecmp(v, "speed") ? 0 : !strcasecmp(v, "fly") ? 1 : !strcasecmp(v, "power") ? 2 : -1;
+        else if (!strcasecmp(k, "camera_height")) a->has_camera = sscanf(v, "%f", &a->camera) == 1;
+        else if (!strcasecmp(k, "speed_tweak")) a->has_speed = sscanf(v, "%f", &a->speed) == 1;
         else if (!strcasecmp(k, "rebind") && a->nrebind < 8 &&
                  sscanf(v, "%d:%d", &a->rebind[a->nrebind].from, &a->rebind[a->nrebind].to) == 2)
             a->nrebind++;
+        else if (!strcasecmp(k, "default_gear")) snprintf(a->default_gear, sizeof a->default_gear, "%s", v);
+        else {
+            static const char* const groups[4] = {"dash", "limit", "power", "cornering"};
+            for (int g = 0; g < 4; g++)
+                if (!strcasecmp(k, groups[g]))
+                    a->has_stars[g] = sscanf(v, "%d %d %d", &a->stars[g][0], &a->stars[g][1], &a->stars[g][2]) == 3;
+        }
     }
     fclose(f);
+    if (a->gltf && !a->pack[0] && !a->letter && a->base >= 0) a->letter = k_letters[a->base];  /* drawn by our renderer */
+    if (a->unavailable) { rt_log("[chars] %s: available = no, left out", dir); return 0; }
     if (a->base < 0 || (!a->pack[0] && !a->letter)) {
         rt_log("[chars] %s: character.ini needs base = <native character> and pack = <file>", dir);
         return 0;
@@ -253,6 +287,11 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
         if (mods_enabled(i)) { snprintf(root, sizeof root, "%s/%s/characters", mods_base_dir(), mods_folder(i)); scan_root(root); }
     scan_root("characters");
     if (!g_nadded) return;
+    /* ids in a stable order: by name (the same on every machine with the same characters installed) */
+    for (int i = 1; i < g_nadded; i++)
+        for (int j = i; j > 0 && strcasecmp(g_added[j - 1].name, g_added[j].name) > 0; j--) {
+            Added t = g_added[j]; g_added[j] = g_added[j - 1]; g_added[j - 1] = t;
+        }
     /* composed packs: next to the mods folder, in a cache folder of their own (made again each start) */
     char cache[600];
     snprintf(cache, sizeof cache, "%s", mods_base_dir());
@@ -267,6 +306,7 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
         Added* a = &g_added[k];
         a->id = FIRST_ADDED + k;
         g_base_of[a->id] = (uint8_t)a->base;
+        if (a->voice_none) make_silent_voice(a, cache, add);
         if (a->letter) {  /* a given letter: that letter's files as they are (tests) */
             rt_log("[chars] %s: id %d, base %s, letter %c given (no files made)", a->name, a->id, k_names[a->base], a->letter);
             continue;
@@ -274,8 +314,6 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
         for (const char* l = k_free; *l && !a->letter; l++)
             if (letter_free(*l)) a->letter = *l;
         if (!a->letter) { rt_log("[chars] %s: no free file letter", a->name); continue; }
-        g_base_of[a->id] = (uint8_t)a->base;
-        if (a->voice_none) make_silent_voice(a, cache, add);
         char path[700];
         snprintf(path, sizeof path, "%s/%s", a->dir, a->pack);
         size_t rawn = 0, chn = 0;
@@ -349,6 +387,12 @@ void char_slots_linked(void) {
         uint32_t row = info->to + (uint32_t)a->id * INFO_ROW;
         memcpy(mem_phys(row), mem_phys(info->to + (uint32_t)a->base * INFO_ROW), INFO_ROW);
         st8(row + 3, (uint8_t)a->letter);
+        if (a->type >= 0) { st8(row + 0, (uint8_t)a->type); st8(row + 1, (uint8_t)a->type); }
+        if (a->has_camera) { float f = a->camera; uint32_t u; memcpy(&u, &f, 4); st32(row + 8, u); }
+        if (a->has_speed) { float f = a->speed; uint32_t u; memcpy(&u, &f, 4); st32(row + 0xC, u); }
+        for (int g = 0; g < 4; g++)
+            if (a->has_stars[g])
+                for (int l = 0; l < 3; l++) st8(row + 0x10 + 4 * (uint32_t)g + (uint32_t)l, (uint8_t)a->stars[g][l]);
     }
     for (int t = 0; t < 2; t++) {
         const RecompMove* v = NULL;

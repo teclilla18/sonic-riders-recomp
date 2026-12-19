@@ -344,3 +344,19 @@ replace Amy's default-gear pack. Kept outside git (`characters/Blaze/` in the te
   the creator's own terms (user's statement, 2026-12-19); it does not need Sonic Riders DX installed and nothing from DX is
   used. The model is an extraction (JT_0907) of a character whose underlying rights belong to SEGA; whether it may ship in
   release zips is the maintainer's decision. Removal requests: README Credits notice.
+
+## Character slots: integration note for every added character (API and files, 2026-12-19)
+- **Folder:** `characters/<Name>/character.ini` in an enabled mod, beside the game, or under SR_CUSTOM_ROOT (tests).
+  Ids from 17 in name order (stable on every machine with the same characters). Keys: `name`, `base` (native
+  character: skeleton, animations, every table not grown yet), `pack` (its native racer pack, render native), `render =
+  native | gltf`, `voice = none`, `rebind = A:B`, `type` (speed/fly/power), `dash` / `limit` / `power` / `cornering` (3
+  stars, one per gear level), `camera_height`, `speed_tweak`, `default_gear` (stored, for the gear registry), `available`,
+  `letter` (tests). Type / stars / camera / speed go into the character's info row; which game reads use them is listed in
+  `char_slots.txt` (so far only file letters and the voice loader: gameplay type and stats are still the base's).
+- **render = gltf:** no pack needed; the racer loads its base's files (letter = base's) and `custom_racer.c` draws it.
+  Calls (char_slots.c): `int registry_render_gltf(int racer)`, `const char* registry_racer_name(int racer)`,
+  `registry_racer_dir(racer)`, `registry_default_gear(racer)`, `char_slots_name(id)`, `char_slots_base(id)`.
+- **Gears:** not in the registry yet (next: `gear.ini` rows appended to the moved gear table as shoes_gear.c does).
+- **Online (not done):** the id byte in the racer is game state, so every machine needs the same characters installed
+  (same names -> same ids) and the same composed files (made from the same disc + pack). The roster (names + pack hashes)
+  must go into the session handshake before added characters are allowed online.
