@@ -10,7 +10,7 @@
 <h2 align="center">💬 <a href="https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title">Join the public Race Room chat</a></h2>
 <p align="center">Looking for someone to race? Say hello, choose <b>Looking for a race</b>, and meet in an open room in-game.</p>
 <p align="center"><a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.0"><b>Download v0.15.0 · Eight Players (Beta)</b></a></p>
-<p align="center"><b>New in v0.15.0:</b> up to <b>eight players online in one race (BETA: bugs still exist)</b> on PC, Linux, Android and Mac, a new PC picture page with Low to Ultra presets, fair 100-ring capsules and a Mac version. Switch, Switch 2, iPhone and iPad cannot play online in this version.</p>
+<p align="center"><b>New in v0.15.0:</b> up to <b>eight players online in one race (BETA: bugs still exist)</b> on PC, Linux, Android and Mac, <b>Story Mode with any character you like</b>, a new PC picture page with Low to Ultra presets, fair 100-ring capsules and a Mac version. Switch, Switch 2, iPhone and iPad cannot play online in this version.</p>
 <p align="center"><a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.0"><img src="docs/images/v0.15.0/collage.jpg" width="70%" alt="Pictures from v0.15.0: an eight-player online race, the track vote and the new PC picture"></a></p>
 
 <p align="center">

@@ -1,7 +1,7 @@
-# State (2026-12-18, v0.15.0 · Eight Players (Beta) being released)
+# State (2026-12-18, v0.15.0 · Eight Players (Beta) released)
 
-Latest public release: v0.14.4 · Look Around (fix) (2026-12-12). Candidate: v0.15.0 · Eight Players (Beta), branch
-`claude/release-8p` (one release branch: 8P online, PC picture overhaul, Mac/iOS). Online version 49.
+Latest public release: **v0.15.0 · Eight Players (Beta)** (2026-12-18, tag on 26bf9f88, 7 zips incl. Mac and iOS),
+from branch `claude/release-8p` (one release branch: 8P online, PC picture overhaul, Mac/iOS). Online version 49.
 
 ## What v0.15.0 holds (status)
 
@@ -25,6 +25,10 @@ Latest public release: v0.14.4 · Look Around (fix) (2026-12-12). Candidate: v0.
 - Cold Windows Sandbox from the zips: PC PASS (two installs), Android PASS.
 - Mac zip (Mac session): cold install on an M1 Pro, Metal City AI race 60 fps with the custom sky; iOS zip built
   an unsigned .ipa.
+- Fair 100-ring capsules: **accepted** by the user (PC, offline, Desktop BAT bf7184e1); not tested online with two
+  real players or with the F1 switch off.
+- Choose story character (Story Mode as anyone): tested on PC only (not Babylon, four-entry races, Retry, Switch,
+  Android).
 - NOT tested: Switch / Switch 2 / Android / Linux runs from this commit (idle-sleep change untested on Switch and
   Android hardware), fair capsule pickup by hand, keyboard name typing, phone touch layout, iOS app on a device,
   Mac sound, Mac online with this exact commit.
