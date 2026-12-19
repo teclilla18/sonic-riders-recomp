@@ -300,7 +300,7 @@ Licensed under the [Mozilla Public License 2.0](LICENSE). The translator license
 - gamemasterplc's 16:9 Gecko code: the idea behind the widescreen option.
 - brianuuuSonic's "Unleashed Drift" mod: the drift animation for Sonic's Shoes.
 - Silver character select artwork: [chellchell](https://www.deviantart.com/chellchell) on DeviantArt (background removed for the select card).
-- Blaze the Cat: the [Blaze in Sonic Riders](https://gamebanana.com/mods/526765) community mod by TDRR (GameBanana; "Feel free to use and redistribute with credit"), model extraction by JT_0907. Riders Rebuilt loads it as her own character entry; the board she rides and her animations come from the player's own game files.
+- Blaze the Cat: the [Blaze in Sonic Riders](https://gamebanana.com/mods/526765) community mod by TDRR (GameBanana; "Feel free to use and redistribute with credit"), model extraction by JT_0907. Riders Rebuilt loads it as her own character entry; the board she rides and her animations come from the player's own game files. Her Player Entry card picture is fan art by scrimblocrimbo (DeviantArt).
 - Game icon (`setup/icon.png`): fan-made Sonic Riders icon by [cedry2kio](https://www.deviantart.com/cedry2kio) on
   DeviantArt, used with credit. cedry2kio, if you'd like it changed or removed, open an issue and we'll do it right away.
 

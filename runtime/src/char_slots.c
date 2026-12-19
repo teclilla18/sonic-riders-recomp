@@ -20,6 +20,8 @@
  *   base = Amy            ; native character whose skeleton, animations and (for now) statistics it uses
  *   pack = PA00           ; its racer pack in this folder (packed or unpacked)
  *   rebind = 28:9         ; optional, repeatable: meshes on node 28 follow node 9 (see racer_pack.c)
+ *   card = card.png       ; optional (this is the default): the Player Entry card picture, any size (shown square)
+ *   full_name = Blaze the Cat  ; optional: the card's name plate (default: name), shown in capitals
  * Test switch until the select screen lists added characters: SR_CHARSLOT=<racer>:<Name>[@frame] (sets the racer's id). */
 #include <dirent.h>
 #include <stdio.h>
@@ -56,6 +58,12 @@ typedef struct {
     char letter;
     RacerRebind rebind[8];
     int nrebind;
+    char card[64];          /* Player Entry picture (PNG in the folder; default card.png) */
+    uint8_t* card_px;       /* its pixels (RGBA), loaded on first use */
+    int card_w, card_h, card_tried, card_sprite;
+    char full_name[48];     /* the card's name plate (default: name), shown in capitals */
+    uint8_t* name_px;       /* the plate, rendered once from the menu font */
+    int name_sprite;
 } Added;
 
 static Added g_added[MAX_ADDED];
@@ -162,6 +170,8 @@ static int read_ini(Added* a, const char* dir, const char* folder) {
                  sscanf(v, "%d:%d", &a->rebind[a->nrebind].from, &a->rebind[a->nrebind].to) == 2)
             a->nrebind++;
         else if (!strcasecmp(k, "default_gear")) snprintf(a->default_gear, sizeof a->default_gear, "%s", v);
+        else if (!strcasecmp(k, "card")) snprintf(a->card, sizeof a->card, "%s", v);
+        else if (!strcasecmp(k, "full_name")) snprintf(a->full_name, sizeof a->full_name, "%s", v);
         else {
             static const char* const groups[4] = {"dash", "limit", "power", "cornering"};
             for (int g = 0; g < 4; g++)
@@ -170,6 +180,8 @@ static int read_ini(Added* a, const char* dir, const char* folder) {
         }
     }
     fclose(f);
+    if (!a->card[0]) snprintf(a->card, sizeof a->card, "card.png");
+    a->card_sprite = a->name_sprite = -1;
     if (a->gltf && !a->pack[0] && !a->letter && a->base >= 0) a->letter = k_letters[a->base];  /* drawn by our renderer */
     if (a->unavailable) { rt_log("[chars] %s: available = no, left out", dir); return 0; }
     if (a->base < 0 || (!a->pack[0] && !a->letter)) {
@@ -643,4 +655,140 @@ void char_slots_frame(void) {
         st8(r + 0xBA, (uint8_t)id);
         rt_log("[chars] test: racer %d is now id %d (frame %u)", racer, id, frame);
     }
+}
+
+/* ---- Player Entry: the added character's card picture ----------------------------------------------------------
+ *
+ * The card's picture is a sprite of the menu file (object +0x88; per id the game reads 819D3758[id], Amy's 0xBD =
+ * texture 62 of the menu's list, a 128 x 128 C8). shoes_gear.c copies the menu's texture and sprite lists into free
+ * guest RAM once per load; each added character with a picture gets one texture entry and one whole-texture sprite
+ * appended there. The texture is an 8 x 8 RGBA8 placeholder in guest RAM; the renderer draws the character's PNG in
+ * its place at the PNG's own size (gx_texture.c, gx_host_image). Nothing the game reads depends on the pixels, so
+ * online play is unaffected; each machine shows the picture it has. */
+#include "third_party/stb_image.h"
+
+#define CARD_MARKS 0x81AFC000u  /* 0x300 per character: two 8 x 8 placeholders (picture, name), each after 0x20 bytes */
+#define CARD_MARK_STRIDE 0x300u
+void f_80031E2C(Cpu* c);  /* GXInitTexObj */
+void gx_host_image(uint32_t addr, const uint8_t* rgba, uint32_t w, uint32_t h);
+void shoes_menu_install(Cpu* c, uint32_t obj);
+
+static int card_load(Added* a) {
+    if (a->card_tried) return a->card_px != NULL;
+    a->card_tried = 1;
+    char path[600];
+    snprintf(path, sizeof path, "%s/%s", a->dir, a->card);
+    int w, h, n;
+    uint8_t* px = stbi_load(path, &w, &h, &n, 4);
+    if (!px) {
+        rt_log("[chars] %s: no card picture (%s)", a->name, a->card);
+        return 0;
+    }
+    if (w < 8 || h < 8 || w > 2048 || h > 2048) {
+        rt_log("[chars] %s: card picture %dx%d left out (8 to 2048 pixels a side)", a->name, w, h);
+        stbi_image_free(px);
+        return 0;
+    }
+    a->card_px = px;
+    a->card_w = w;
+    a->card_h = h;
+    rt_log("[chars] %s: card picture %s (%dx%d)", a->name, a->card, w, h);
+    return 1;
+}
+
+/* one texture entry + one whole-texture sprite: an 8 x 8 RGBA8 placeholder at img (0x20 bytes of header room in
+ * front), drawn as px (w x h) by the renderer; ew x eh: the size the menu lays the sprite out at. -1: lists full. */
+static int menu_entry(Cpu* c, uint32_t td, uint32_t sp, uint32_t tmpl, uint32_t tex_cap, uint32_t sprite_cap, uint32_t img,
+                      const uint8_t* px, int w, int h, int ew, int eh) {
+    uint32_t t = ld32(td), te = ld32(td + 4), s = ld32(sp);
+    if (t + 1 > tex_cap || s + 1 > sprite_cap) return -1;
+    uint32_t e = te + t * 0x40u;
+    for (uint32_t i = 0; i < 0x20; i += 4) st32(img - 0x20 + i, 0);
+    for (int y = 0; y < 8; y++)  /* the placeholder: the picture point-sampled (what a renderer without the hook shows) */
+        for (int x = 0; x < 8; x++) {
+            const uint8_t* p = px + ((size_t)(y * h / 8) * (size_t)w + (size_t)(x * w / 8)) * 4;
+            uint32_t blk = img + (uint32_t)((y / 4) * 2 + x / 4) * 64u, i = (uint32_t)((y % 4) * 4 + x % 4);
+            st8(blk + 2 * i, p[3]);
+            st8(blk + 2 * i + 1, p[0]);
+            st8(blk + 32 + 2 * i, p[1]);
+            st8(blk + 32 + 2 * i + 1, p[2]);
+        }
+    for (uint32_t i = 0; i < 0x40; i += 4) st32(e + i, ld32(tmpl + i));
+    st32(e + 8, 0x2800u + t);
+    st16(e + 0xC, (uint16_t)ew);
+    st16(e + 0xE, (uint16_t)eh);
+    Cpu g = *c;
+    g.r[3] = e + 0x10;
+    g.r[4] = img;
+    g.r[5] = 8;
+    g.r[6] = 8;
+    g.r[7] = 6;  /* GX_TF_RGBA8 */
+    g.r[8] = g.r[9] = 0;  /* clamp */
+    g.r[10] = 0;  /* no mipmaps */
+    f_80031E2C(&g);
+    st32(e + 0x10, ld32(tmpl + 0x10));  /* filters as the template */
+    st32(e + 0x30, img - 0x20);
+    st32(td, t + 1);
+    uint32_t r = sp + 8 + s * 0x14u;
+    float one = 1.0f;
+    uint32_t f1;
+    memcpy(&f1, &one, 4);
+    st32(r, t); st32(r + 4, 0); st32(r + 8, 0); st32(r + 12, f1); st32(r + 16, f1);
+    st32(sp, s + 1);
+    gx_host_image(img, px, (uint32_t)w, (uint32_t)h);
+    return (int)s;
+}
+
+/* The name plate: the full name in capitals, in the menu font (white, outlined: menu_dynamic_word), on a canvas of
+ * the game's plate shape (its plates are 162 x 32 strips of one sheet). The font lacks some capitals (Z): a name
+ * that needs one is written as typed. */
+int menu_dynamic_word(uint8_t* out, const char* text);  /* shoes_gear.c: 196 x 24 RGBA */
+int menu_font_has(char ch);
+enum { WORD_W = 196, WORD_H = 24, PLATE_W = 162, PLATE_H = 32, NAME_W = WORD_W, NAME_H = WORD_W * PLATE_H / PLATE_W };
+static int name_render(Added* a) {
+    if (a->name_px) return 1;
+    char up[48];
+    size_t n = 0;
+    for (const char* s = a->full_name[0] ? a->full_name : a->name; *s && n + 1 < sizeof up; s++)
+        up[n++] = (char)(*s >= 'a' && *s <= 'z' ? *s - 32 : *s);
+    up[n] = 0;
+    for (size_t i = 0; i < n; i++)
+        if (up[i] >= 'A' && up[i] <= 'Z' && !menu_font_has(up[i])) {
+            snprintf(up, sizeof up, "%s", a->full_name[0] ? a->full_name : a->name);
+            break;
+        }
+    static uint8_t word[WORD_W * WORD_H * 4];
+    if (!menu_dynamic_word(word, up)) return 0;
+    uint8_t* px = calloc((size_t)NAME_W * NAME_H, 4);
+    if (!px) return 0;
+    int top = (NAME_H - WORD_H) / 2;
+    for (int y = 0; y < WORD_H; y++) memcpy(px + (size_t)(y + top) * NAME_W * 4, word + (size_t)y * WORD_W * 4, WORD_W * 4);
+    a->name_px = px;
+    return 1;
+}
+
+/* called by shoes_gear.c after it copied the menu lists (td: texture list header {count, entries}; sp: sprite list
+ * {count, u32, records}; tmpl: a texture entry to start from) */
+void char_slots_menu_extend(Cpu* c, uint32_t td, uint32_t sp, uint32_t tmpl, uint32_t tex_cap, uint32_t sprite_cap) {
+    for (int k = 0; k < g_nadded; k++) {
+        Added* a = &g_added[k];
+        uint32_t marks = CARD_MARKS + (uint32_t)k * CARD_MARK_STRIDE;
+        a->card_sprite = a->name_sprite = -1;
+        if (card_load(a))
+            a->card_sprite = menu_entry(c, td, sp, tmpl, tex_cap, sprite_cap, marks + 0x20, a->card_px, a->card_w, a->card_h, 128, 128);
+        if (name_render(a))
+            a->name_sprite = menu_entry(c, td, sp, tmpl, tex_cap, sprite_cap, marks + 0x140, a->name_px, NAME_W, NAME_H, PLATE_W, PLATE_H);
+        rt_log("[chars] %s: Player Entry picture sprite %d, name sprite %d", a->name, a->card_sprite, a->name_sprite);
+    }
+}
+
+/* patches.txt, 81940BA0: the card of seat <seat> was given its character's picture and name sprites */
+void char_slots_card(Cpu* c, uint32_t obj, uint32_t seat) {
+    if (seat >= 8) return;
+    uint32_t id = ld8(RACERS + seat * RACER_SIZE + 0xBA);  /* the real id (not through char_id_seen) */
+    if (id < FIRST_ADDED || id >= FIRST_ADDED + (uint32_t)g_nadded) return;
+    Added* a = &g_added[id - FIRST_ADDED];
+    if (a->card_sprite < 0 && !a->card_tried) shoes_menu_install(c, obj);
+    if (a->card_sprite >= 0) st16(obj + 0x88, (uint16_t)a->card_sprite);
+    if (a->name_sprite >= 0) st16(obj + 0x8A, (uint16_t)a->name_sprite);
 }

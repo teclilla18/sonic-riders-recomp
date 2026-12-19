@@ -109,6 +109,38 @@ static GxTexture* new_texture(uint32_t w, uint32_t h, int is_copy, uint8_t* pixe
     return t;
 }
 
+/* Host pictures for placeholder textures (char_slots.c: an added character's Player Entry picture). The game draws a
+ * small RGBA8 texture at a fixed guest address; a texture read from there is made from the registered host image
+ * instead, at the image's own size (render only: nothing the game reads changes). */
+#define MAX_HOST_IMAGES 32
+static struct { uint32_t addr, w, h; const uint8_t* rgba; } g_host_images[MAX_HOST_IMAGES];
+static int g_nhost_images;
+void gx_host_image(uint32_t addr, const uint8_t* rgba, uint32_t w, uint32_t h) {
+    addr &= 0x01FFFFFFu;
+    int i = 0;
+    while (i < g_nhost_images && g_host_images[i].addr != addr) i++;
+    if (i == MAX_HOST_IMAGES) return;
+    g_host_images[i].w = w;
+    g_host_images[i].h = h;
+    g_host_images[i].rgba = rgba;
+    g_host_images[i].addr = addr;
+    if (i == g_nhost_images) g_nhost_images++;
+}
+static uint8_t* host_image_copy(uint32_t addr, int fmt, uint32_t* w, uint32_t* h) {
+    if (fmt != 6) return NULL;
+    for (int i = 0; i < g_nhost_images; i++)
+        if (g_host_images[i].addr == addr && g_host_images[i].rgba) {
+            size_t n = (size_t)g_host_images[i].w * g_host_images[i].h * 4;
+            uint8_t* px = malloc(n);
+            if (!px) return NULL;
+            memcpy(px, g_host_images[i].rgba, n);
+            *w = g_host_images[i].w;
+            *h = g_host_images[i].h;
+            return px;
+        }
+    return NULL;
+}
+
 /* Ownership of the decoded pixels transfers to GX. */
 int gx_texture_from_rgba(uint32_t w, uint32_t h, uint8_t* rgba) {
     return new_texture(w, h, 0, rgba)->id;
@@ -522,7 +554,12 @@ int gx_texture_lookup(int map) {
     void* pending = NULL;
     char pack_name[96];
     int pack = texpack_active();  /* texpack.c: Dolphin-format texture packs in mods, SR_DUMPTEX_DOLPHIN */
-    if (pack) {
+    if (g_nhost_images) {
+        uint32_t pw, ph;
+        uint8_t* px = host_image_copy(addr, (int)fmt, &pw, &ph);
+        if (px) t = new_texture(pw, ph, 0, px);
+    }
+    if (pack && !t) {
         uint32_t mode0 = g_gx.bp[(hi ? 0xA0 : 0x80) + i];
         int has_tlut, mip = ((mode0 >> 5) & 3) != 0;  /* TexMode0 mipmap filter: Dolphin's "_m" */
         texpack_name(pack_name, sizeof pack_name, src, size, (int)fmt, w, h, mip, tlut, tlut_bytes, &has_tlut);

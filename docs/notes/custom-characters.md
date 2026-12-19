@@ -316,7 +316,21 @@ Shared by every added character (Blaze first; Silver can use it with `base = Sha
 - **Voice = none:** a copy of the base's bank (gcax DTPK) with the `gcaxPCMD` samples zeroed, named `1Z<bank>`; same
   sizes, so every racer keeps its own bank slot. Tested: Blaze loads 1ZAMY.DAT, the others their own banks.
 - **Player Entry:** the cursor continues past the second row's last tile (id 16) to the added ids (patches.txt,
-  `char_slots_cursor`). The card still shows the base's portrait, name plate and stats (menu textures picked by id).
+  `char_slots_cursor`). The card shows the character's own picture and name plate; stats and type are still the base's.
+- **Card picture and name plate (2026-12-19):** the card object (Sys2d, 0xC0 bytes) holds sprite numbers of the menu
+  file: +0x88 picture (per id 819D3758[id]: c7 c9 c4 bd ...; Amy 0xBD = texture 62, a 128 x 128 C8), +0x8A name plate
+  (819D376C[id] = 0x48 + ..., 162 x 32 strips of one 256 x 512 sheet, texture 2), set in f_81940A9C (81940B84 / 81940BA0).
+  Sprite records: menu data +0xC: {u32 count, u32, 0x14-byte {u32 texture, f32 x, y, w, h}}; texture list: object +0x44
+  {count, 0x40-byte entries}. shoes_gear.c already copies both lists into free RAM per load; `char_slots_menu_extend`
+  appends per added character a texture entry + whole-texture sprite for the picture and one for the plate, and the
+  patch at 81940BA0 (`char_slots_card`) stores them for an added id. The textures are 8 x 8 RGBA8 placeholders at
+  0x81AFC000 (0x300 per character); the renderer draws the host image in their place at its own size
+  (`gx_host_image`, gx_texture.c), so pictures cost no guest RAM and any size works. Picture: `card = <png>` (default
+  card.png), any size, drawn in the base's 128 x 128 box. Plate: `full_name` (default name) in capitals, menu font
+  (`menu_dynamic_word`), written as typed when the font lacks a capital (it has no Z). Render only: online unaffected.
+  Tested on PC: Blaze's card [confirmed, picture]; Amy's card with no added characters unchanged [confirmed, picture];
+  Blaze still races after it [confirmed]. Not yet: the grid tile icon (no tile for added ids until the paged grid), the
+  results screen and HUD icons.
 - Tools: `tools/char_table_scan.py` (per-character tables from build/gen: 12 tables of exactly 17 rows + larger ones
   indexed as offset + id), SR_UNPACK (developer unpack), `tools/racer_pack_audit.py`, `tools/racer_pack_compose.py`
   (Python prototype of the composer). Test switches: SR_CHARSLOT=<racer>:<Name>[@frame], SR_CHARCURSOR=<frame>:<dir>.
@@ -337,8 +351,9 @@ replace Amy's default-gear pack. Kept outside git (`characters/Blaze/` in the te
   attack animation. Blaze has no hammer: Amy's attack shows no weapon.
 - **PC tested (scripted Metal City, AI drives player 1):** id 17 selected through the cursor, her composed model and board
   load, she animates, tricks and finishes laps; silent bank loaded; native races unchanged (Jet, Amy).
-- **Missing from the mod (needed for a finished entry):** Player Entry tile icon, character card portrait and name plate
-  (the card shows Amy's now), results / HUD icon art; her own statistics and type (Amy's now: user's call); voice
+- **Missing from the mod (needed for a finished entry):** Player Entry tile icon, results / HUD icon art (card picture:
+  the user supplied fan art by scrimblocrimbo, DeviantArt, cut out to card.png; kept outside git); her own statistics and
+  type (Amy's now: user's call); voice
   recordings (silent now, user will supply); gear-specific packs for skates / bike gears.
 - **Third-party considerations (documented separately from DX):** the mod is an independent GameBanana submission under
   the creator's own terms (user's statement, 2026-12-19); it does not need Sonic Riders DX installed and nothing from DX is

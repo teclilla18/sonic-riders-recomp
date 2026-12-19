@@ -3864,3 +3864,14 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - Tested on PC by scripted Metal City races [confirmed]: Blaze (id 17) chosen through the cursor races on Amy's board with
   her own model, Amy's animations and a silent bank; native races unchanged. Not tested: the head during an attack
   animation, online, Switch/Android, 2P split screen. The Player Entry card still shows Amy's art (no art in the mod).
+
+### 2026-12-19 (later): an added character's own Player Entry card picture and name plate
+- Wrong: Blaze's card (id 17) showed Amy's picture and "AMY ROSE" (both picked by the base id). Found with SR_DVDLOG,
+  SR_DUMPTEX and a RAM dump at Player Entry: the picture is sprite 819D3758[id] of the menu file (Amy 0xBD = texture 62,
+  128 x 128 C8), the plate sprite 819D376C[id] (strips of one sheet); f_81940A9C stores both in the card object.
+- Fix: `card = <png>` and `full_name` in character.ini. The menu lists shoes_gear.c already copies get a texture entry +
+  sprite per added character for each; 81940BA0 (`char_slots_card`) stores them for an added id. Textures are 8 x 8
+  placeholders; gx_texture.c draws the registered host image in their place at its own size (no guest RAM, any size).
+  The plate uses the menu font, as typed when it lacks a capital (no Z).
+- Tested on PC [confirmed, pictures]: Blaze's card shows the user's art and "Blaze the Cat"; she still races after it;
+  Amy's card with no added characters unchanged. Not tested: Switch, Android, online, 2P cards.

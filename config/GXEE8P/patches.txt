@@ -721,6 +721,10 @@ decl void voice_probe(Cpu* c);
 # row's last tile (RIGHT past id 16; LEFT from id 8 wraps to the last added id). Other moves: the game's own code.
 decl int char_slots_cursor(Cpu* c);
 819417DC before { if (char_slots_cursor(c)) return; }
+# ... and the character card (f_81940A9C, after its picture and name sprites are stored) shows the added character's
+# own picture (card.png in its folder) instead of the base's.
+decl void char_slots_card(Cpu* c, uint32_t obj, uint32_t seat);
+81940BA0 after char_slots_card(c, c->r[30], c->r[3]);
 # Added gears (char_slots.c, gear/<Name>/gear.ini): the gear cycler wraps after the last gear id in the moved table
 # (imm.txt's 42 is the Shoes' last), and racer files named after an added gear's number read its stats_from gear's.
 decl void char_slots_path(Cpu* c);

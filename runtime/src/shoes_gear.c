@@ -878,6 +878,8 @@ static int label_render(uint8_t* px, const char* name) {
 /* Names and codes include characters absent from the Mode Select sheet.
  * Read them from the game's menu subfont at its original pixel size. */
 int menu_dynamic_word(uint8_t* out, const char* text);
+/* char_slots.c: whether the menu font has this letter (it lacks some capitals) */
+int menu_font_has(char ch) { return font_cell(ch) >= 0; }
 /* the same, usable in a race (gx_render.c, the start charge gauge's instruction) */
 int menu_dynamic_word_scan(uint8_t* out, const char* text) {
     g_font_scan = 1;
@@ -1364,6 +1366,10 @@ static void native_install(Cpu* c, uint32_t obj) {
         g_art_dirty = 1;  /* (re)write the pictures: the free RAM they live in is scratch in races */
         st32(NATIVE_SPRITES, ns + 5 + (prompt_sprite >= 0));
         st32(gd + 0xC, NATIVE_SPRITES);
+        {   /* added characters' card pictures (char_slots.c), after ours so our sprite numbers stay the same */
+            void char_slots_menu_extend(Cpu* c, uint32_t td, uint32_t sp, uint32_t tmpl, uint32_t tex_cap, uint32_t sprite_cap);
+            char_slots_menu_extend(c, td, NATIVE_SPRITES, NATIVE_TEXLIST + nt * 0x40u, NATIVE_TEXLIST_CAP, NATIVE_SPRITES_CAP);
+        }
         g_inst_gd = gd;
         g_inst_td = td;
         g_art_dirty = 1;
@@ -1462,6 +1468,9 @@ static void native_art(void) {
 /* the card slot of a Running Shoes gear (its row; slots exist for RS_MAX rows), -1 = another gear */
 static int card_slot(uint32_t gear) { int row = rs_row_of_gear(gear); return row < RS_MAX ? row : -1; }
 static int shoes_gear_value(uint32_t gear) { return card_slot(gear) >= 0; }
+
+/* char_slots.c: an added character's card may come before any gear card has extended the menu lists */
+void shoes_menu_install(Cpu* c, uint32_t obj) { native_install(c, obj); }
 
 /* patches.txt, Player Entry card (browse path 81940898, before the slot stores): picture and name label */
 
