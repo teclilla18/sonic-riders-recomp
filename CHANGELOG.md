@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Android / iPhone: no more half-screen "Tip" picture.** After the start-up tip, the F1 menu or the Online rows could show with the old tip picture still covering the right half of the screen. Fixed.
 - **FPS drop reports** now list the picture preset, the level of each picture group (Shadows, Ambient occlusion, ...) and every picture value, so a slow race can be matched to heavy picture settings.
 
 ## v0.15.1 · Extra details (2026-12-18)
