@@ -163,15 +163,23 @@ static void live_too_big(void) {
     overlay_set_banner("This console races in rooms of up to four players for now.\nThe room has more than four, so you were moved out.");
     rt_log("[online] room of more than four players on a console limited to four: left, back at Mode Select");
 }
-static void live_connection_lost(void) {
+/* why: the server's or lobby's own words (e.g. "Nobody else is searching right now. Try again, or create a room."),
+ * shown as they are: every reason used to read "Connection lost" (Discord 2026-12-19: Quick Race seemed to quit
+ * for no reason) */
+static void live_connection_lost_why(const char* why) {
     press_frame = 0;
     online_choices = online_capacity = online_options = 0;
     live_exit();
     mode_select_online(1);
     online_loading_set(0);
-    overlay_set_banner("Connection lost. Choose Online to try again.");
-    rt_log("[online] connection lost, back at Mode Select");
+    if (why && why[0]) {
+        char b[256];
+        snprintf(b, sizeof b, "%s\nChoose Online to try again.", why);
+        overlay_set_banner(b);
+    } else overlay_set_banner("Connection lost. Choose Online to try again.");
+    rt_log("[online] %s, back at Mode Select", why && why[0] ? why : "connection lost");
 }
+static void live_connection_lost(void) { live_connection_lost_why(NULL); }
 static void live_open(void) {
     live.active = 1;
     live.cursor = live.first = 0;
@@ -317,7 +325,7 @@ static void live_poll(void) {
     if (!live.opened) return;
     const LanLobby* v = live.room = lan_lobby_poll();
     if (v->error[0] || (lan_lobby_relay() && relay_info()->error[0])) {
-        live_connection_lost();
+        live_connection_lost_why(v->error[0] ? v->error : relay_info()->error);
         return;
     }
     if (small_console() && (lan_lobby_relay() ? relay_info()->in_room && relay_info()->count > 4 : v->players > 4)) {
