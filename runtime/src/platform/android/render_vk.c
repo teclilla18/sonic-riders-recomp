@@ -34,7 +34,9 @@
 #include <stdatomic.h>
 #ifdef __ANDROID__
 #include <fcntl.h>
-#include <unistd.h>
+#endif
+#if defined(__ANDROID__) || defined(__APPLE__)
+#include <unistd.h>  /* getcwd: the custom sky file */
 #endif
 #include <threads.h>
 
