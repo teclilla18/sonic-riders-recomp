@@ -753,14 +753,38 @@ if ($sdDir) {
     if ($builtNsp) { Log "HOME-screen icon: $builtNsp - copy it to the SD card and install it with DBI or Goldleaf (docs\INSTALL.md)." "Green" }
 }
 # A test build (VERSION says "-test") starts with the tester's own settings and save: on its first install the files are
-# copied from the normal install, found through the official 'Sonic Riders' desktop shortcut (its start-in folder).
+# copied from the normal install: the official 'Sonic Riders' desktop shortcut's start-in folder, else a Riders Rebuilt
+# folder (configure.py + VERSION + saves\, not a test build) at most two levels inside Desktop or Downloads (the
+# launcher's install makes no desktop shortcut); the one whose saves changed last.
 # Once per test folder (saves\imported-from-normal.txt): copied, never moved; a test file it replaces is kept in
 # saves\before-import\; the online ID is not copied (user, 2026-12-19).
-function Import-NormalSettings([string]$testRoot, [string]$shortcutPath) {
-    if (-not (Test-Path $shortcutPath)) { Log "Test build: no 'Sonic Riders' desktop shortcut found, so it starts with fresh settings."; return }
-    try { $normal = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcutPath).WorkingDirectory } catch { return }
-    if (-not $normal -or -not (Test-Path (Join-Path $normal "saves"))) { return }
-    if ((Resolve-Path $normal).Path.TrimEnd('\') -eq (Resolve-Path $testRoot).Path.TrimEnd('\')) { return }
+function Test-NormalInstall([string]$dir, [string]$testRoot) {
+    if (-not $dir -or -not (Test-Path (Join-Path $dir "saves")) -or -not (Test-Path (Join-Path $dir "configure.py"))) { return $false }
+    $v = Join-Path $dir "VERSION"
+    if (-not (Test-Path $v) -or ((Get-Content -Raw $v) -match "-test")) { return $false }
+    return (Resolve-Path $dir).Path.TrimEnd('\') -ne (Resolve-Path $testRoot).Path.TrimEnd('\')
+}
+function Find-NormalInstall([string]$testRoot, [string]$shortcutPath, [string[]]$searchRoots) {
+    if (Test-Path $shortcutPath) {
+        try { $w = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcutPath).WorkingDirectory } catch { $w = $null }
+        if (Test-NormalInstall $w $testRoot) { return $w }
+    }
+    $found = @()
+    foreach ($r in $searchRoots) {
+        if (-not $r -or -not (Test-Path $r)) { continue }
+        foreach ($d1 in @(Get-ChildItem -LiteralPath $r -Directory -ErrorAction SilentlyContinue)) {
+            if (Test-NormalInstall $d1.FullName $testRoot) { $found += $d1.FullName; continue }
+            foreach ($d2 in @(Get-ChildItem -LiteralPath $d1.FullName -Directory -ErrorAction SilentlyContinue)) {
+                if (Test-NormalInstall $d2.FullName $testRoot) { $found += $d2.FullName }
+            }
+        }
+    }
+    if (-not $found.Count) { return $null }
+    return ($found | Sort-Object { (Get-Item (Join-Path $_ "saves")).LastWriteTime } -Descending | Select-Object -First 1)
+}
+function Import-NormalSettings([string]$testRoot, [string]$shortcutPath, [string[]]$searchRoots) {
+    $normal = Find-NormalInstall $testRoot $shortcutPath $searchRoots
+    if (-not $normal) { Log "Test build: no normal Riders Rebuilt folder found (desktop shortcut, Desktop, Downloads), so it starts with fresh settings."; return }
     $dst = Join-Path $testRoot "saves"
     $mark = Join-Path $dst "imported-from-normal.txt"
     if (Test-Path $mark) { return }
@@ -801,7 +825,11 @@ if ($builtExe) {
     $verFile = Join-Path $Root "VERSION"
     if ((Test-Path $verFile) -and ((Get-Content -Raw $verFile) -match "-test")) {
         $deskName = "Sonic Riders TEST.lnk"
-        Import-NormalSettings $Root (Join-Path ([Environment]::GetFolderPath("Desktop")) "Sonic Riders.lnk")
+        $desk = [Environment]::GetFolderPath("Desktop")
+        $downloads = $null
+        try { $downloads = (New-Object -ComObject Shell.Application).Namespace("shell:Downloads").Self.Path } catch { }
+        if (-not $downloads) { $downloads = Join-Path $env:USERPROFILE "Downloads" }
+        Import-NormalSettings $Root (Join-Path $desk "Sonic Riders.lnk") @($desk, $downloads)
     }
     if ($DesktopShortcut -eq "yes") {
         try { New-Shortcut (Join-Path ([Environment]::GetFolderPath("Desktop")) $deskName); Log "Created the desktop shortcut '$($deskName -replace '\.lnk$','')'." } catch { Log "Could not create the desktop shortcut." "Yellow" }
