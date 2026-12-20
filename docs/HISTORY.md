@@ -3864,3 +3864,26 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - Released as v0.15.2 (tag 3b1d5561): setup zips from the PC (extras = the 14 v0.15.1 files; `.local/release-extras`
   now also holds unreleased characters), iOS zip on the Mac, No-PC code 35. Compiled PC, Switch, Switch 2, Android,
   iOS and Mac [confirmed]; 32-bit No-PC, iOS device and the Online rows path not run [uncertain].
+
+## 2026-12-19/20 · Online fixes for the online-overhaul test build (test6), iOS joins online
+
+- "Connection lost right after everyone is Ready" (Discord, Odin 2 at ~800 ms): a guest slow at the stage load
+  (phone building pipelines, far away) was filled in by the host and dropped as "fell behind" once the 512-frame
+  window ran out. Reproduced with two PC copies (400 ms each way, 9 s stall at the load). Fix: outside race phase E
+  the host waits for a late guest that still answers (netplay.c g_hold_late). Same run: same race start frame, all
+  checksums equal [confirmed, PC].
+- "My game becomes silent" after a room broke up: game time stays on after a session, and the AX worker next to it
+  made ~2/3 of the mixes (270 of 400 per interval, gaps every second). Fix: mixing stays on the game thread while
+  game time is on [confirmed, PC 2-copy run].
+- Dark box (the "black square"): the split-screen course map's dark backing (HUD sheet u 0.146-0.451, v 0.408) stood
+  alone in the one-player online views in the countdown (2P right of the middle, 4P a quarter). Hidden with the heads
+  on it in ownview_frame / solo_camera_frame [confirmed, 2P + 4P pictures]. Respawn case not seen directly [likely].
+- End-of-race menu (Restart / Replay / Back to Menu) stood ~1 s online and looked like a pause menu: chosen at
+  4/10/16 frames instead of 12/36/62 [confirmed, 2P CPU race].
+- Labels drawn from the menu font (vote seconds, tags, start charge hint) vanish when the font strip is not the
+  known one: built-in 5x7 fallback. The theory (another language's font) is not proven [uncertain].
+- iOS: Online row enabled (Switch stays off), chat hint, NSLocalNetworkUsageDescription. Mac host vs PC guest race
+  in sync over a LAN relay [confirmed]; iOS app built (unsigned .ipa with extras) but not run on a device.
+- Regression: 8P with host leaving mid-race (hand-over), 3P host gone at the load, 3P guest leaving at Player
+  Entry, 3P mixed Shoes/Super Shadow: all checksums equal. S23 No-PC QA test6 (code 105) vs PC: equal to frame
+  10,800 at 60 fps [confirmed]. Very high ping (~1 s) stays in sync but presses arrive late (lockstep limit).
