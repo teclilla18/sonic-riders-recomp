@@ -22,6 +22,7 @@
 
 ## v0.15.2 · Picture fix (2026-12-19)
 
+- **Windows: races no longer lag on some laptops.** Since v0.15.0 a GTX 1660 Ti laptop raced at 6-25 fps, waiting on the drawing thread. The game now groups its ~5,000 draws per race picture before sending them to the graphics card, as on the Mac: that laptop now races at 60 fps. (Added to the v0.15.2 PC download on 2026-12-19.)
 - **Android / iPhone: no more half-screen "Tip" picture.** After the start-up tip, the F1 menu or the Online rows could show with the old tip picture still covering the right half of the screen. Fixed.
 - **FPS drop reports** now list the picture preset, the level of each picture group (Shadows, Ambient occlusion, ...) and every picture value, so a slow race can be matched to heavy picture settings.
 
