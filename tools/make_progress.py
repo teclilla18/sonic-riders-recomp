@@ -19,8 +19,8 @@ import re
 import sys
 from pathlib import Path
 
-VERSION = "v0.15.2 Picture fix"
-UPDATED = "2026-12-19"
+VERSION = "v0.15.5 Better Online Compatibility"
+UPDATED = "2026-12-20"
 
 # (label, weight, percent done); labels must match the README table's first column
 AREAS = [
@@ -28,7 +28,7 @@ AREAS = [
     ("Graphics match the GameCube",    15, 83),
     ("Switch performance",             15, 70),
     ("Platforms",                      15, 92),
-    ("Online play",                    15, 92),
+    ("Online play",                    15, 94),
     ("Features and polish",            15, 87),
 ]
 

@@ -37,6 +37,6 @@ changes the game, the app shows **Prepare this version**: tap **Build update** (
 ## Playing online
 
 In the game, choose **Mode Select → Online**. Up to eight players can race in one room. Online is a **beta**: bugs
-still exist. Everyone in the room needs v0.15.0, v0.15.1 or v0.15.2; the No-PC app, the PC-built Android app, PC, Linux / Steam Deck and
-Mac can all join the same rooms. Switch, Switch 2, iPhone and iPad cannot play online in this version.
+still exist. Everyone in the room needs online version 49 (v0.15.5 recommended); the No-PC app, the PC-built Android app, PC, Linux / Steam Deck,
+Mac, iPhone and iPad can all join the same rooms. Switch and Switch 2 cannot play online for now.
 See the [online play guide](MULTIPLAYER.md) for room codes, open rooms, and crossplay.

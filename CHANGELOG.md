@@ -1,7 +1,12 @@
 # Changelog
 
-## Unreleased
+## v0.15.5 · Better Online Compatibility (2026-12-20)
 
+- **Online on iPhone and iPad.** iOS now has the Online row on Mode Select and races with PC, Mac, Linux and Android. Switch and Switch 2 stay offline for now.
+- **Online: player and CPU tags over the racers' heads in 3 to 8 player rooms.** Every player sees "1P"-"4P" and "COM" over the other racers again, on their own screen (players 5-8 show as COM: the game's tag sheet has four player labels).
+- **Online: no dark box on the screen.** The split-screen course map's dark panel showed alone in the countdown (and over a quarter of the screen in 3 to 8 player rooms). It is gone; the map after GO stays.
+- **Online: the end-of-race menu no longer looks like the pause menu.** The room now picks Back to Menu at once instead of showing Restart / Replay / Back to Menu for a second.
+- **Online: the vote's countdown and player tags always show.** On a game whose menu font differs (for example another language), they used to vanish; they now use a plain built-in font there.
 - **Online: far-away players stay connected.** At very high ping (over half a second) the game said "Lost the online server" every 15 seconds and never got into a room. Fixed.
 - **Online: far-away players no longer fall behind and get dropped mid-race.** Input packets now always carry the newest frames.
 - **Online: your button presses count as a guest.** In rooms with higher ping the host was replacing most of a guest's presses with old ones. The automatic input delay now covers the whole round trip, so high-ping rooms get a little more delay but every press arrives.
@@ -17,6 +22,7 @@
 
 ## v0.15.2 · Picture fix (2026-12-19)
 
+- **Windows: races no longer lag on some laptops.** Since v0.15.0 a GTX 1660 Ti laptop raced at 6-25 fps, waiting on the drawing thread. The game now groups its ~5,000 draws per race picture before sending them to the graphics card, as on the Mac: that laptop now races at 60 fps. (Added to the v0.15.2 PC download on 2026-12-19.)
 - **Android / iPhone: no more half-screen "Tip" picture.** After the start-up tip, the F1 menu or the Online rows could show with the old tip picture still covering the right half of the screen. Fixed.
 - **FPS drop reports** now list the picture preset, the level of each picture group (Shadows, Ambient occlusion, ...) and every picture value, so a slow race can be matched to heavy picture settings.
 

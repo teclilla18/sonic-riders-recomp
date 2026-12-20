@@ -636,14 +636,20 @@ static struct {
 } gs;
 /* the cache is used only inside the main draw loop (gs_resume at its start); gs_pause() around everything else, which
  * may set GL state directly, so it always sends every call */
-/* On by default on macOS only (measured there: the game's CPU use 54 -> 35 % of a core); elsewhere with SR_GL_FAST=1
- * until it has been tested on Windows and Linux GPUs. Also turns on merged draws (execute). */
+/* On by default on macOS (the game's CPU use 54 -> 35 % of a core) and Windows (a GTX 1660 Ti laptop raced at
+ * 6-25 fps on v0.15.2 with the render thread 50-90 ms behind; 60 fps with this). Linux: SR_GL_FAST=1 until tested there.
+ * SR_GL_FAST=0 turns it off anywhere. Also turns on merged draws (execute). */
 static int gl_fast_default(void) {
-#ifdef __APPLE__
-    return 1;
+    static int on = -1;
+    if (on < 0) {
+        const char* e = getenv("SR_GL_FAST");
+#if defined(__APPLE__) || defined(_WIN32)
+        on = e ? (e[0] != '0') : 1;
 #else
-    return getenv("SR_GL_FAST") != NULL;
+        on = e && e[0] != '0';
 #endif
+    }
+    return on;
 }
 static void gs_forget(void) {
     static int nocache = -1;
@@ -1127,7 +1133,7 @@ static void efb_copy(const GxCmd* c, const GxUniforms* u) {
             }
             if (!g_photo_draw) g_presented++;
             if (!g_photo_draw && g_presented % 600 == 0) {
-                rt_log("[gl] %u game draws per picture sent together with the one before (SR_GL_NOMERGE=1: off; on by default on macOS, elsewhere SR_GL_FAST=1)", g_fr_merged / 600);
+                rt_log("[gl] %u game draws per picture sent together with the one before (SR_GL_NOMERGE=1: off; on by default on Windows and macOS, SR_GL_FAST=0: off)", g_fr_merged / 600);
                 g_fr_merged = 0;
             }
             if (g_mark_request && !g_photo_draw) { int r = g_mark_request == 2; g_mark_request = 0; tester_mark(ww, wh, r); }
