@@ -464,3 +464,7 @@ void dsp_init(void) {
     if (g_ax_sync) rt_log("[dsp] SR_DSP_SYNC: audio mixed on the game thread");
     else { g_ax_worker = 1; rt_thread_start(ax_thread, NULL); }
 }
+
+/* SR_RBTEST (rbtest.c): this device's host-side state, saved and put back */
+#include "rb_io.h"
+size_t dsp_rb_io(uint8_t* p, int put) { RB_BEGIN; RB_IO(g_csr); RB_IO(g_regs); RB_IO(g_to_dsp_hi); RB_IO(g_out); RB_IO(g_out_head); RB_IO(g_out_tail); RB_IO(g_state); RB_IO(g_boot_step); RB_IO(g_boot); RB_IO(g_cmdlist_next); RB_IO(g_cmdlist_size); RB_IO(g_ai_dma_on); RB_IO(g_ai_start); RB_IO(g_ai_blocks); RB_IO(g_ai_det_tokens); RB_IO(g_ai_det_acc); RB_IO(g_ai); RB_END; }

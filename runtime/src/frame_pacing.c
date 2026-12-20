@@ -480,6 +480,7 @@ static void frame_end_body(Cpu* c);
 unsigned long long g_game_frames_done;
 void hle_frame_end(Cpu* c) {
     g_game_frames_done++;
+    { void rbtest_frame_entry(Cpu* c); rbtest_frame_entry(c); }  /* SR_RBTEST (rbtest.c): rollback research */
     while (g_host_pause) platform_sleep_ns(10000000);
     void perftest_frame_begin(void); void perftest_frame_done(void);
     perftest_frame_begin();  /* SR_PERFTEST (perftest.c): the game's work per step */
@@ -506,6 +507,7 @@ void hle_frame_end(Cpu* c) {
     }
 #endif
     perftest_frame_done();
+    { void rbtest_frame_exit(void); rbtest_frame_exit(); }
 #ifdef __ANDROID__
     step_start = platform_now_ns();
 #endif
@@ -535,6 +537,7 @@ static void frame_end_body(Cpu* c) {
             if (det_skip < 0) det_skip = getenv("SR_DET_SKIP") ? atoi(getenv("SR_DET_SKIP")) : 0;
             if (det_skip) st32(GAME_FRAME_MODE, 1);
             { void vote_sounds(Cpu* c); vote_sounds(c); }  /* the online track vote's menu sounds (netplay.c) */
+            { void rbtest_frame_wait(void); rbtest_frame_wait(); }
             vi_det_frame_end(g_main_thread, 1);
             f_8000610C_orig(c);
             vi_det_frame_end(g_main_thread, 0);

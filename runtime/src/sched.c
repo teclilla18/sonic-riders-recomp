@@ -748,3 +748,28 @@ void sched_dump(void) {
 
 /* the calling host thread runs the game's boot code (the default thread until __OSThreadInit) */
 void sched_enter_boot_thread(void) { t_self = &g_boot; }
+
+/* SR_RBTEST (rbtest.c, rollback research): every guest thread's host-side registers and park site, and the
+ * decrementer, saved and put back at a frame end. Only the game thread runs guest code there; the others
+ * are parked. */
+int sched_rb_count(void) { int n = 0; for (GThread* g = g_threads; g; g = g->next) n++; return n; }
+void sched_rb_get(int i, uint32_t* ctx, Cpu* cpu, uint32_t bt[12], int* self) {
+    GThread* g = g_threads;
+    while (g && i--) g = g->next;
+    if (!g) return;
+    *ctx = g->ctx; *cpu = g->cpu; memcpy(bt, g->bt, sizeof g->bt); *self = g == t_self;
+}
+void sched_rb_set_cpu(int i, const Cpu* cpu) {
+    GThread* g = g_threads;
+    while (g && i--) g = g->next;
+    if (!g || g == t_self) return;  /* the running thread's registers are the caller's c */
+    void* th = g->cpu.thread;
+    g->cpu = *cpu;
+    g->cpu.thread = th;
+}
+void sched_rb_dec(int64_t v[2], int put) {
+    mtx_lock(&g_dec_lock);
+    if (put) { g_dec_deadline = v[0]; g_dec_vdeadline = v[1]; }
+    else { v[0] = g_dec_deadline; v[1] = g_dec_vdeadline; }
+    mtx_unlock(&g_dec_lock);
+}

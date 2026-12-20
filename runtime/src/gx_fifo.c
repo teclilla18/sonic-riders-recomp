@@ -943,3 +943,7 @@ void gx_init(void) {
     cnd_init(&g_space_cv);
     rt_thread_start(gp_thread, NULL);
 }
+
+/* SR_RBTEST (rbtest.c): this device's host-side state, saved and put back */
+#include "rb_io.h"
+size_t gx_fifo_rb_io(uint8_t* p, int put) { RB_BEGIN; RB_IO(g_pi_base); RB_IO(g_pi_end); RB_IO(g_pi_wptr); RB_IO(g_pi_regs); RB_IO(g_cp_mmio); RB_IO(g_pe_mmio); RB_IO(g_wg); RB_IO(g_wg_n); RB_IO(g_wg_fix); RB_IO(g_wg_nfix); RB_IO(g_prev_bp_prefix); RB_END; }

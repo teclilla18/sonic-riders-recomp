@@ -222,3 +222,11 @@ void ppc_single_report(uint32_t addr, double v) {
                (unsigned long long)b);
     }
 }
+
+/* SR_RBTEST (rbtest.c): the frame-locked clock and the supervisor registers, saved and put back */
+size_t cpu_rb_size(void) { return sizeof g_det_step + sizeof g_det_offset + sizeof g_det_threads + sizeof g_spr; }
+void cpu_rb_io(uint8_t* p, int put) {
+#define RBIO(x) do { if (put) memcpy(&(x), p, sizeof(x)); else memcpy(p, &(x), sizeof(x)); p += sizeof(x); } while (0)
+    RBIO(g_det_step); RBIO(g_det_offset); RBIO(g_det_threads); RBIO(g_spr);
+#undef RBIO
+}

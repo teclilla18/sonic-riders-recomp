@@ -389,7 +389,7 @@ decl int netplay_online_cpus(void);
 # task's state byte; a 100-ring capsule (type 12) goes to state 0 (gone for the race). game_levels.c capsule_check
 decl void capsule_check(uint32_t task);
 81880458 before { capsule_check(c->r[4]); }
-8193F6DC before { if (netplay_no_cpus()) c->r[0] = netplay_online_cpus() ? 8 : c->r[17]; }
+8193F6DC before { int rbtest_racers(void); if (rbtest_racers()) c->r[0] = rbtest_racers(); else if (netplay_no_cpus()) c->r[0] = netplay_online_cpus() ? 8 : c->r[17]; }
 
 
 # ---- Super Sonic's invisible ring magnet (game_levels.c lv_magnet_*): the Magnetic Barrier item's task kept on for him,
