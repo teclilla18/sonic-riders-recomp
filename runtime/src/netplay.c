@@ -2695,8 +2695,12 @@ static void native_end_menu(GcPad* pads) {
          * or Replay about 2 times in 5; task + 0x37 is not the cursor (it counts by itself). */
         uint16_t b = 0;
         if (ld8(menu + 0x14) == 4) {
+            /* down, down, A as early as the menu takes them: it was 12 / 36 / 62 frames, the menu stood a second
+             * and players took it for the pause menu (user, 2026-12-19). SR_ENDMENU_T=<d1>,<d2>,<a> for tests. */
+            static int t1 = -1, t2, t3;
+            if (t1 < 0) { t1 = 4; t2 = 10; t3 = 16; const char* e = getenv("SR_ENDMENU_T"); if (e) sscanf(e, "%d,%d,%d", &t1, &t2, &t3); }
             unsigned k = open_ticks++ % 120;
-            b = ((k >= 12 && k < 15) || (k >= 36 && k < 39)) ? 0x0004u : (k >= 62 && k < 65) ? 0x0100u : 0;
+            b = (((int)k >= t1 && (int)k < t1 + 3) || ((int)k >= t2 && (int)k < t2 + 3)) ? 0x0004u : ((int)k >= t3 && (int)k < t3 + 3) ? 0x0100u : 0;
             if (open_ticks == 1) rt_log("[net] frame %u: the end-of-race menu is open; choosing Back to Menu for the room", g_frame);
         }
         for (int p = 0; p < MAXP; p++) { pads[p] = k_neutral; pads[p].buttons = b; }
