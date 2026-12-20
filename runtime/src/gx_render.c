@@ -2779,6 +2779,18 @@ static void gauge_quad(GxFrame* f, const VoteBase* B, const float bl[2], const f
         tx = tx < 0.5f ? 0.0f : 1.0f; ty = ty < 0.5f ? 0.0f : 1.0f;
         float nx = (1 - ty) * ((1 - tx) * bl[0] + tx * br[0]) + ty * ((1 - tx) * tl[0] + tx * tr[0]);
         float ny = (1 - ty) * ((1 - tx) * bl[1] + tx * br[1]) + ty * ((1 - tx) * tl[1] + tx * tr[1]);
+        {   /* nx, ny are screen positions; the piece draws through the base's viewport, which a two-player
+             * online picture moves (player 1's half made the whole screen): into that viewport's own space,
+             * or the gauge went off player 1's screen (user's picture 2026-12-19) */
+            float vxs = fbits(un->xfr[0x1A]), vys = fbits(un->xfr[0x1B]);
+            float vxo = fbits(un->xfr[0x1D]) - (float)((un->bp[0x59] & 0x3FF) * 2);
+            float vyo = fbits(un->xfr[0x1E]) - (float)(((un->bp[0x59] >> 10) & 0x3FF) * 2);
+            if (fabsf(vxs) > 1.0f && fabsf(vys) > 1.0f) {
+                float sx = (nx + 1.0f) * 320.0f, sy = (1.0f - ny) * 240.0f;
+                nx = (sx - vxo) / fabsf(vxs);
+                ny = (sy - vyo) / vys;
+            }
+        }
         if (mirror) nx = -nx;
         float py = ((ny - P3) / P2 - r[4] * w.pos[0] - r[6] * w.pos[2] - r[7]) / r[5];
         float px = ((nx - P1) / P0 - r[1] * py - r[2] * w.pos[2] - r[3]) / r[0];
@@ -2815,10 +2827,11 @@ static void gauge_bar(GxFrame* f, const VoteBase* B, float x0, float y0, float x
     gauge_pt(tr, x1 + nx * hw1, y1 + ny * hw1);
     gauge_quad(f, B, bl, br, tl, tr, rgba);
 }
+static int g_solo_me, g_solo_seat;  /* defined below (own-picture view) */
 static void charge_gauge_frame(GxFrame* f) {
     float needle, lo, hi;
     if (!shoes_charge_meter(shoes_charge_local_seat(), &needle, &lo, &hi)) return;
-    VoteBase plain = {-1}, warm = {-1}, word = {-1};
+    VoteBase plain = {-1}, warm = {-1}, word = {-1}, plain_top = {-1}, warm_top = {-1};
     int cu = -1, ct = -1, si = -1, insert = -1;
     for (uint32_t i = 0; i < f->ncmds; i++) {
         GxCmd* c = &f->cmds[i];
@@ -2826,20 +2839,43 @@ static void charge_gauge_frame(GxFrame* f) {
         if (c->type != GXC_DRAW || cu < 0 || ct < 0) continue;
         const GxUniforms* u = &f->unis[cu];
         if (u->xfr[0x26] == 0 || c->b != 6 || !vote_tex_size(c, 512, 512)) continue;
+        /* online the game still draws every player's HUD and the other seats' pieces are left out of this
+         * picture: take this screen's own air meter, or the gauge inherits a hidden piece's tag and vanishes
+         * (user, 2026-12-19: only one of two online players saw the gauge) */
+        unsigned hud_seat = u->xfr[GX_XR_HUD_SEAT] & 0x0Fu;
+        if (hud_seat && g_solo_me >= 0 && hud_seat != (unsigned)g_solo_seat + 1) continue;
         float b[4], u0, v0, u1, v1;
         ov_bbox(f, c, u, &f->xtabs[ct], b);
         vote_uv(f, c, &u0, &v0, &u1, &v1);
         VoteBase me = {(int)i, si, {b[0], b[1], b[2], b[3]}, u0, v0, u1, v1};
         const GxVertex* v = &f->verts[f->idx[c->a]];
         /* the air gauge's white fill plate (a plain white part of the sheet) and the word "BOOST" */
-        if (u0 > 0.945f && u0 < 0.97f && fabsf(v0 - 0.148f) < 0.003f && u1 - u0 < 0.03f) plain = me;  /* any alpha: the HUD fades in */
+        /* A two-player frame is the game's split screen: one air meter per half, player 1's on top (online each
+         * machine shows only its own half). Take the plates of this player's half (user, 2026-12-19: the host
+         * never saw the gauge, it was built on player 2's plate and drawn into player 2's half). */
+        int top = b[2] + b[3] > 0.0f;
+        if (u0 > 0.945f && u0 < 0.97f && fabsf(v0 - 0.148f) < 0.003f && u1 - u0 < 0.03f) {  /* any alpha: the HUD fades in */
+            /* the first one: player 1's screen of a two-player online race also carries player 2's plate, unmoved
+             * and not shown, after its own (user's picture 2026-12-19: the host never saw the gauge) */
+            if (top) { if (plain_top.cmd < 0) plain_top = me; } else if (plain.cmd < 0) plain = me;
+        }
         /* the same gauge's warm plate (red to orange): the sheet has no white one, and a tint cannot turn the
          * light blue plate red (PC captures 2026-12-17) */
-        else if (u0 > 0.945f && u0 < 0.97f && fabsf(v0 - 0.139f) < 0.003f && u1 - u0 < 0.03f) warm = me;
+        else if (u0 > 0.945f && u0 < 0.97f && fabsf(v0 - 0.139f) < 0.003f && u1 - u0 < 0.03f) {
+            if (top) { if (warm_top.cmd < 0) warm_top = me; } else if (warm.cmd < 0) warm = me;
+        }
         else if (u0 < 0.01f && fabsf(v0 - 0.875f) < 0.012f && u1 < 0.14f) word = me;
         insert = (int)i + 1;
     }
+    if (plain_top.cmd >= 0 && (plain.cmd < 0 || shoes_charge_local_seat() == 0)) {
+        plain = plain_top;
+        if (warm_top.cmd >= 0) warm = warm_top;
+    }
     if (plain.cmd < 0 || insert < 0) return;
+    /* drawn right after the air meter's own plate, which is on screen: "after the last HUD piece" landed, on
+     * player 1's screen of a two-player online race, after the frame's copy to the screen, where nothing shows
+     * (user's picture 2026-12-19: only one of two online players saw the gauge) */
+    insert = plain.cmd + 1;
     g_gauge_ns = platform_now_ns();
     if (warm.cmd < 0) warm = plain;
     const VoteBase* rimp = &warm;  /* both characters' rims are red */
