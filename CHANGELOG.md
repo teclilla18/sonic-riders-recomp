@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.15.5 · Better Online Compatibility (2026-12-20)
 
 - **Online on iPhone and iPad.** iOS now has the Online row on Mode Select and races with PC, Mac, Linux and Android. Switch and Switch 2 stay offline for now.
 - **Online: player and CPU tags over the racers' heads in 3 to 8 player rooms.** Every player sees "1P"-"4P" and "COM" over the other racers again, on their own screen (players 5-8 show as COM: the game's tag sheet has four player labels).

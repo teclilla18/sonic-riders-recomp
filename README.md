@@ -12,7 +12,7 @@
 <p align="center"><a href="https://github.com/teclilla18/sonic-riders-recomp/releases/latest"><b>Download v0.15.2 · Picture fix</b></a></p>
 <p align="center"><b>New in v0.15.2:</b> fixes the half-screen "Tip" picture on Android, iPhone and iPad.</p>
 <p align="center"><b>New in v0.15.1 (PC):</b> <b>Extra details everywhere</b> (F1 &gt; Picture &gt; Extras) puts reflective wet floors and neon on every track, in daylight too.</p>
-<p align="center"><b>New in v0.15.0:</b> up to <b>eight players online in one race (BETA: bugs still exist)</b> on PC, Linux, Android and Mac, <b>Story Mode with any character you like</b>, a new PC picture page with Low to Ultra presets, fair 100-ring capsules and a Mac version. Switch, Switch 2, iPhone and iPad cannot play online in this version.</p>
+<p align="center"><b>New in v0.15.5 · Better Online Compatibility:</b> online is <b>much steadier</b> (far-away and slower players stay in the room, sound and pictures fixed, player tags over every racer) and <b>iPhone and iPad can now play online</b> with PC, Linux, Android and Mac. Eight players online is still a beta. Switch and Switch 2 cannot play online for now.</p>
 <p align="center"><a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.0"><img src="docs/images/v0.15.0/collage.jpg" width="70%" alt="Pictures from v0.15.0: an eight-player online race, the track vote and the new PC picture"></a></p>
 
 <p align="center">
@@ -79,8 +79,8 @@
 
 ## Online crossplay
 
-Start the game and choose **Mode Select → Online**. Eight-player online is a **beta** in v0.15.0: bugs still exist.
-Everyone needs the same online version (49, from v0.15.0). Switch, Switch 2, iPhone and iPad cannot play online in this version.
+Start the game and choose **Mode Select → Online**. Eight-player online is a **beta**: bugs still exist. v0.15.5 made it much steadier.
+Everyone needs the same online version (49, v0.15.5 recommended). PC, Linux / Steam Deck, Android, Mac, iPhone and iPad race together; Switch and Switch 2 cannot play online for now.
 
 - Choose **Quick Race** or **Open Rooms** to find other racers.
 - To play with friends, select **Create Private Room** and share the code privately. Friends select **Join by Code**.
@@ -221,7 +221,7 @@ rest 15 % each), judged by hand at each release; `tools/make_progress.py` draws 
 | Graphics match the GameCube | 83 % | Lens flare (#7), story cutscene monitor (#4), stronger speed blur (#3) |
 | Switch performance | 70 % | 60 fps at stock clocks (#1), 3-4 player races at 60 with an overclock (#2) (done on main: heavy 1P views hold 60 at 1.5x with picture options, overclocked) |
 | Platforms | 92 % | Mac added in v0.15.0. Redmi A3 PowerVR (#45), physical Steam Deck, and Switch Lite / original / docked reports (#9) still need coverage. |
-| Online play | 92 % | Eight-player online shipped as a beta in v0.15.0 (not on Switch / Switch 2). Remaining work includes misplaced HUD elements in 3–4 player rooms, texture-pack stalls and iOS online. |
+| Online play | 94 % | Eight-player online shipped as a beta in v0.15.0 (not on Switch / Switch 2). Remaining work includes misplaced HUD elements in 3–4 player rooms, texture-pack stalls and iOS online. |
 | Features and polish | 87 % | [PC upscaling, ray shadows and city skies](docs/notes/remaster-look.md) tested on Windows in this development branch. Physical HDR and high refresh still need testing. Auto spin and installer improvements tested on PC. Sonic's Shoes full-speed card preview, authored countdown and native Super Shadow flight verified on Windows. Remaining: custom music, right-stick camera, code mods/new characters and background texture-pack loading on Switch. |
 
 Playable from boot to races, story mode and 4-player Free Race, with sound.
