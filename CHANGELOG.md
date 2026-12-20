@@ -7,6 +7,12 @@
 - **Online: your button presses count as a guest.** In rooms with higher ping the host was replacing most of a guest's presses with old ones. The automatic input delay now covers the whole round trip, so high-ping rooms get a little more delay but every press arrives.
 - **Online: plain reasons.** When Online gives up it now says why (for example "Nobody else is searching right now. Try again, or create a room.") instead of "Connection lost".
 - **Running Shoes: no doubled Sonic or Shadow** on the second screen (split screen and online guests): the skating legs no longer show through the running pose.
+- **Online: very far players can play.** The input delay can now go up to one second (was a third), and a room measures everyone's ping before the race starts, so a quick start no longer picks too little delay.
+- **Running Shoes start charge: a gauge for every player.** Online every player sees their own charge gauge and camera zoom in the countdown (it used to show for one player only), with 2 to 8 players; on one screen each split-screen player (2 or 4) gets their own gauge.
+- **Online: after finishing, START waits for the results.** Pressing START after crossing the line no longer reaches the game while others still race (it could open the pause menu for the whole room).
+- **Online: no more "Connection lost" right after everyone is Ready.** A player whose game loaded the race slowly (a phone, far away) was dropped while the host ran ahead. Outside the race itself the host now waits for a slow player who is still connected.
+- **Online: sound keeps playing after a room ends.** When a room broke up, the game could go almost silent until it was restarted. Fixed.
+- **Running Shoes card:** the confirmed card on Player Entry no longer stays white while the other players are still choosing.
 - **Setup:** test builds name their shortcut and menu entry "Sonic Riders TEST", so they install next to the official game.
 
 ## v0.15.2 · Picture fix (2026-12-19)

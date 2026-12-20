@@ -2658,6 +2658,29 @@ static void vote_uv(const GxFrame* f, const GxCmd* c, float* u0, float* v0, floa
     }
 }
 static int vote_near(float a, float b) { return fabsf(a - b) < 0.012f; }
+/* The split-screen course map's dark backing (HUD sheet 512x512, u 0.146-0.451 from v 0.408): in the one-player
+ * online views it stood alone as a dark see-through box with the racers' heads in it, in the countdown and when a
+ * racer respawned (2P: right of the middle; 4P: over a quarter of the screen; players' "black square"). Left out
+ * there; the map's own lines and heads stay. SR_TEST_MAPPANEL=1 keeps it. */
+static int map_panel_back(const GxFrame* f, const GxCmd* c) {
+    static int keep = -1;
+    if (keep < 0) keep = getenv("SR_TEST_MAPPANEL") != NULL;
+    if (keep || c->type != GXC_DRAW || !vote_tex_size(c, 512, 512)) return 0;
+    float u0, v0, u1, v1;
+    vote_uv(f, c, &u0, &v0, &u1, &v1);
+    return fabsf(u0 - 0.146f) < 0.006f && fabsf(u1 - 0.451f) < 0.006f && fabsf(v0 - 0.408f) < 0.006f && v1 < 0.47f;
+}
+/* the racers' heads drawn on that backing go with it (they floated in the air without it) */
+static void panel_box(float pb[4], const float b[4]) {
+    if (b[0] < pb[0]) pb[0] = b[0];
+    if (b[1] > pb[1]) pb[1] = b[1];
+    if (b[2] < pb[2]) pb[2] = b[2];
+    if (b[3] > pb[3]) pb[3] = b[3];
+}
+static int in_panel(const float pb[4], const float b[4]) {
+    float cx = 0.5f * (b[0] + b[1]), cy = 0.5f * (b[2] + b[3]);
+    return pb[0] < pb[1] && cx > pb[0] && cx < pb[1] && cy > pb[2] && cy < pb[3] && b[1] - b[0] < 0.2f;
+}
 /* one copy of base at clip box (x0..x1, y0..y1, +y up), its picture part uv (u0,v0)-(u1,v1), texture tex (-1: the
  * base's), colour rgba (multiplies the base's) */
 static void vote_copy(GxFrame* f, const VoteBase* B, float x0, float x1, float y0, float y1,
@@ -2711,11 +2734,12 @@ static void vote_copy(GxFrame* f, const VoteBase* B, float x0, float x1, float y
  * SR_GAUGEDUMP=1 (tests): once, while the needle is up, every flat (2D) quad of the frame with its texture size,
  * clip box and picture part, to pick the race HUD pieces the gauge is built from. */
 int shoes_charge_meter(unsigned seat, float* needle, float* lo, float* hi);
+unsigned shoes_charge_local_seat(void);  /* shoes_gear.c: this screen's own racer */
 static void charge_gauge_dump(GxFrame* f) {
     static int on = -1, done;
     if (on < 0) on = getenv("SR_GAUGEDUMP") != NULL;
     float n, lo, hi;
-    if (!on || done || !shoes_charge_meter(0, &n, &lo, &hi) || n < 0.3f) return;
+    if (!on || done || !shoes_charge_meter(shoes_charge_local_seat(), &n, &lo, &hi) || n < 0.3f) return;
     done = 1;
     int cu = -1, ct = -1;
     for (uint32_t i = 0; i < f->ncmds; i++) {
@@ -2778,6 +2802,18 @@ static void gauge_quad(GxFrame* f, const VoteBase* B, const float bl[2], const f
         tx = tx < 0.5f ? 0.0f : 1.0f; ty = ty < 0.5f ? 0.0f : 1.0f;
         float nx = (1 - ty) * ((1 - tx) * bl[0] + tx * br[0]) + ty * ((1 - tx) * tl[0] + tx * tr[0]);
         float ny = (1 - ty) * ((1 - tx) * bl[1] + tx * br[1]) + ty * ((1 - tx) * tl[1] + tx * tr[1]);
+        {   /* nx, ny are screen positions; the piece draws through the base's viewport, which a two-player
+             * online picture moves (player 1's half made the whole screen): into that viewport's own space,
+             * or the gauge went off player 1's screen (user's picture 2026-12-19) */
+            float vxs = fbits(un->xfr[0x1A]), vys = fbits(un->xfr[0x1B]);
+            float vxo = fbits(un->xfr[0x1D]) - (float)((un->bp[0x59] & 0x3FF) * 2);
+            float vyo = fbits(un->xfr[0x1E]) - (float)(((un->bp[0x59] >> 10) & 0x3FF) * 2);
+            if (fabsf(vxs) > 1.0f && fabsf(vys) > 1.0f) {
+                float sx = (nx + 1.0f) * 320.0f, sy = (1.0f - ny) * 240.0f;
+                nx = (sx - vxo) / fabsf(vxs);
+                ny = (sy - vyo) / vys;
+            }
+        }
         if (mirror) nx = -nx;
         float py = ((ny - P3) / P2 - r[4] * w.pos[0] - r[6] * w.pos[2] - r[7]) / r[5];
         float px = ((nx - P1) / P0 - r[1] * py - r[2] * w.pos[2] - r[3]) / r[0];
@@ -2801,7 +2837,14 @@ static void gauge_quad(GxFrame* f, const VoteBase* B, const float bl[2], const f
     g_mode_nlater++;
 }
 /* 640 x 480 game pixels (y down) to a clip point */
-static void gauge_pt(float out[2], float x, float y) { out[0] = x / 320.0f - 1.0f; out[1] = 1.0f - y / 240.0f; }
+/* The gauge is laid out for a one-player screen (640 x 480 game pixels, its hub at the bottom centre) and then put
+ * at the bottom centre of its player's view: the whole screen, a half of the two-player split or a quarter of the
+ * four-player one (user, 2026-12-19: the gauge for every player, 8 online and 4 on one screen). */
+static float g_gauge_vx, g_gauge_vy = -1.0f, g_gauge_s = 1.0f;  /* the view's bottom centre (clip space), size */
+static void gauge_pt(float out[2], float x, float y) {
+    out[0] = (x / 320.0f - 1.0f) * g_gauge_s + g_gauge_vx;
+    out[1] = (1.0f - y / 240.0f + 1.0f) * g_gauge_s + g_gauge_vy;
+}
 /* a plate from (x0,y0) to (x1,y1), half-width hw across it (pixels) */
 static void gauge_bar(GxFrame* f, const VoteBase* B, float x0, float y0, float x1, float y1, float hw0, float hw1,
                       const float rgba[4]) {
@@ -2814,33 +2857,107 @@ static void gauge_bar(GxFrame* f, const VoteBase* B, float x0, float y0, float x
     gauge_pt(tr, x1 + nx * hw1, y1 + ny * hw1);
     gauge_quad(f, B, bl, br, tl, tr, rgba);
 }
+static int g_solo_me, g_solo_seat;  /* defined below (own-picture view) */
+typedef struct { VoteBase plain, warm; float x, y, h; } GaugeView;
+static void charge_gauge_draw(GxFrame* f, unsigned seat, VoteBase plain, VoteBase warm, VoteBase word, int insert,
+                              float needle, float lo, float hi);
 static void charge_gauge_frame(GxFrame* f) {
-    float needle, lo, hi;
-    if (!shoes_charge_meter(0, &needle, &lo, &hi)) return;
-    VoteBase plain = {-1}, warm = {-1}, word = {-1};
-    int cu = -1, ct = -1, si = -1, insert = -1;
+    /* the air meters on screen: one per player's view (the first of each: player 1's screen of a two-player online
+     * race also carries player 2's plate, unmoved and not shown, after its own; user's picture 2026-12-19) */
+    GaugeView views[8];
+    int nv = 0;
+    VoteBase word = {-1};
+    int cu = -1, ct = -1, si = -1;
     for (uint32_t i = 0; i < f->ncmds; i++) {
         GxCmd* c = &f->cmds[i];
         if (c->type == GXC_STATE) { cu = (int)c->a; ct = (int)c->b; si = (int)i; continue; }
         if (c->type != GXC_DRAW || cu < 0 || ct < 0) continue;
         const GxUniforms* u = &f->unis[cu];
         if (u->xfr[0x26] == 0 || c->b != 6 || !vote_tex_size(c, 512, 512)) continue;
+        /* online with three or more players the game still draws every player's HUD and the other seats' pieces
+         * are left out of this picture: only this screen's own */
+        unsigned hud_seat = u->xfr[GX_XR_HUD_SEAT] & 0x0Fu;
+        if (hud_seat && g_solo_me >= 0 && hud_seat != (unsigned)g_solo_seat + 1) continue;
         float b[4], u0, v0, u1, v1;
         ov_bbox(f, c, u, &f->xtabs[ct], b);
         vote_uv(f, c, &u0, &v0, &u1, &v1);
         VoteBase me = {(int)i, si, {b[0], b[1], b[2], b[3]}, u0, v0, u1, v1};
-        const GxVertex* v = &f->verts[f->idx[c->a]];
-        /* the air gauge's white fill plate (a plain white part of the sheet) and the word "BOOST" */
-        if (u0 > 0.945f && u0 < 0.97f && fabsf(v0 - 0.148f) < 0.003f && u1 - u0 < 0.03f) plain = me;  /* any alpha: the HUD fades in */
-        /* the same gauge's warm plate (red to orange): the sheet has no white one, and a tint cannot turn the
-         * light blue plate red (PC captures 2026-12-17) */
-        else if (u0 > 0.945f && u0 < 0.97f && fabsf(v0 - 0.139f) < 0.003f && u1 - u0 < 0.03f) warm = me;
-        else if (u0 < 0.01f && fabsf(v0 - 0.875f) < 0.012f && u1 < 0.14f) word = me;
-        insert = (int)i + 1;
+        /* the air gauge's white fill plate (a plain white part of the sheet; any alpha: the HUD fades in), its
+         * warm plate (red to orange: the sheet has no white one, and a tint cannot turn the light blue plate red,
+         * PC captures 2026-12-17) and the word "BOOST" */
+        int white = u0 > 0.945f && u0 < 0.97f && fabsf(v0 - 0.148f) < 0.003f && u1 - u0 < 0.03f;
+        int warmp = u0 > 0.945f && u0 < 0.97f && fabsf(v0 - 0.139f) < 0.003f && u1 - u0 < 0.03f;
+        if (white || warmp) {
+            float x = 0.5f * (b[0] + b[1]), y = 0.5f * (b[2] + b[3]);
+            int k = 0;
+            while (k < nv && (fabsf(views[k].x - x) > 0.06f || fabsf(views[k].y - y) > 0.06f)) k++;
+            if (k == nv) {
+                if (nv == 8) continue;
+                views[nv].plain.cmd = views[nv].warm.cmd = -1;
+                views[nv].x = x; views[nv].y = y; views[nv].h = 0.0f;
+                nv++;
+            }
+            if (white && views[k].plain.cmd < 0) { views[k].plain = me; views[k].h = b[3] - b[2]; }
+            if (warmp && views[k].warm.cmd < 0) views[k].warm = me;
+        } else if (u0 < 0.01f && fabsf(v0 - 0.875f) < 0.012f && u1 < 0.14f) word = me;
     }
-    if (plain.cmd < 0 || insert < 0) return;
+    /* reading order: top to bottom, then left to right = player 1, 2, 3, 4 */
+    for (int a = 1; a < nv; a++)
+        for (int k = a; k > 0; k--) {
+            GaugeView* p = &views[k - 1], *q = &views[k];
+            int later = fabsf(p->y - q->y) > 0.1f ? p->y < q->y : p->x > q->x;
+            if (!later) break;
+            GaugeView t = *p; *p = *q; *q = t;
+        }
+    int pick[8], np = 0;
+    unsigned seat_of[8];
+    if (netplay_in_session()) {  /* one player per machine: this one's view (or the only one) */
+        unsigned me = shoes_charge_local_seat();
+        int k = nv == 1 ? 0 : me < (unsigned)nv ? (int)me : -1;
+        if (k >= 0) { pick[np] = k; seat_of[np++] = me; }
+    } else  /* one screen: each local player's own view */
+        for (int k = 0; k < nv; k++) { pick[np] = k; seat_of[np++] = (unsigned)k; }
+    /* drawn right after each view's own plate (which is on screen): "after the last HUD piece" landed, on player 1's
+     * screen of a two-player online race, after the frame's copy to the screen, where nothing shows. Latest first,
+     * so the earlier positions stay valid. */
+    for (int a = 1; a < np; a++)
+        for (int k = a; k > 0 && views[pick[k - 1]].plain.cmd < views[pick[k]].plain.cmd; k--) {
+            int t = pick[k - 1]; pick[k - 1] = pick[k]; pick[k] = t;
+            unsigned w = seat_of[k - 1]; seat_of[k - 1] = seat_of[k]; seat_of[k] = w;
+        }
+    for (int k = 0; k < np; k++) {
+        GaugeView* v = &views[pick[k]];
+        float needle, lo, hi;
+        if (v->plain.cmd < 0 || !shoes_charge_meter(seat_of[k], &needle, &lo, &hi)) continue;
+        /* the view from where its air meter is: one view = the screen, two = halves (top, bottom), more = quarters
+         * (the left ones are drawn mirrored, their meter at the left edge) */
+        g_gauge_vx = nv > 2 ? (v->x < 0.0f ? -0.5f : 0.5f) : 0.0f;
+        g_gauge_vy = nv > 1 && v->y > 0.0f ? 0.0f : -1.0f;
+        g_gauge_s = nv > 2 ? 0.7f : 1.0f;
+        int at = v->plain.cmd + 1;
+        uint32_t before = f->ncmds;
+        charge_gauge_draw(f, seat_of[k], v->plain, v->warm.cmd >= 0 ? v->warm : v->plain, word, at, needle, lo, hi);
+        /* the pieces went in at 'at': every command remembered after it moved (several views: a stale index read
+         * another command's vertices and crashed a four-player race, PC test 2026-12-19) */
+        int added = (int)(f->ncmds - before);
+        if (added > 0) {
+            VoteBase* all[2 * 8 + 1];
+            int na = 0;
+            all[na++] = &word;
+            for (int j = 0; j < nv; j++) { all[na++] = &views[j].plain; all[na++] = &views[j].warm; }
+            for (int j = 0; j < na; j++) {
+                if (all[j]->cmd >= at) all[j]->cmd += added;
+                if (all[j]->cmd >= 0 && all[j]->state >= at) all[j]->state += added;
+            }
+        }
+    }
+    g_gauge_vx = 0.0f;
+    g_gauge_vy = -1.0f;
+    g_gauge_s = 1.0f;
+}
+static void charge_gauge_draw(GxFrame* f, unsigned seat, VoteBase plain, VoteBase warm, VoteBase word, int insert,
+                              float needle, float lo, float hi) {
     g_gauge_ns = platform_now_ns();
-    if (warm.cmd < 0) warm = plain;
     const VoteBase* rimp = &warm;  /* both characters' rims are red */
     g_mode_nlater = 0;
     const float cx = 320.0f, cy = 436.0f, R = 74.0f, band = 13.0f;
@@ -2865,7 +2982,7 @@ static void charge_gauge_frame(GxFrame* f) {
     int back_warm = 0;
     {
         int shoes_charge_character(unsigned seat);
-        int ch = shoes_charge_character(0);
+        int ch = shoes_charge_character(seat);
         if (ch >= 0 && ch < 17) {
             memcpy(cback, k_primary[ch], sizeof cback);
             back_warm = cback[0] >= cback[2];
@@ -3560,11 +3677,24 @@ static void solo_camera_frame(GxFrame* f, int me, int seat) {
      * phone or Switch spends GPU time only on its own picture (the game still computed every view alike) */
     if (hidden) {
         uint32_t no = 0;
-        int cu = -1;
+        int cu = -1, ct = -1;
+        float pbox[4] = {1e30f, -1e30f, 1e30f, -1e30f}, bx[4];
+        for (uint32_t i = 0; i < f->ncmds; i++) {
+            const GxCmd* c = &f->cmds[i];
+            if (c->type == GXC_STATE) { cu = (int)c->a; ct = (int)c->b; continue; }
+            if (c->type == GXC_DRAW && cu >= 0 && ct >= 0 && (uint32_t)cu < f->nunis && hidden[cu] != 1 && map_panel_back(f, c)) {
+                ov_bbox(f, c, &f->unis[cu], &f->xtabs[ct], bx);
+                panel_box(pbox, bx);
+            }
+        }
+        cu = ct = -1;
         for (uint32_t i = 0; i < f->ncmds; i++) {
             GxCmd* c = &f->cmds[i];
-            if (c->type == GXC_STATE) cu = (int)c->a;
+            if (c->type == GXC_STATE) { cu = (int)c->a; ct = (int)c->b; }
             else if (c->type == GXC_DRAW && cu >= 0 && (uint32_t)cu < f->nunis && hidden[cu] == 1) { g_solo_dropped++; continue; }
+            else if (c->type == GXC_DRAW && map_panel_back(f, c)) { g_solo_dropped++; continue; }
+            else if (c->type == GXC_DRAW && pbox[0] < pbox[1] && cu >= 0 && ct >= 0 && (uint32_t)cu < f->nunis && hidden[cu] == 2 &&
+                     f->unis[cu].xfr[0x26] && (ov_bbox(f, c, &f->unis[cu], &f->xtabs[ct], bx), in_panel(pbox, bx))) { g_solo_dropped++; continue; }
             else if (c->type == GXC_DRAW && cu >= 0 && (uint32_t)cu < f->nunis && hidden[cu] == 2 && hudtask_debug(f->unis[cu].xfr[0x78])) {
                 g_solo_dropped++;
                 continue;
@@ -3638,7 +3768,7 @@ static void ownview_frame(GxFrame* f, int me) {
     if (!vp || !tx || !bb || !out) { free(vp); free(tx); free(bb); free(out); return; }
     for (uint32_t i = 0; i < nu0; i++) vp[i] = (int8_t)ov_viewport(&f->unis[i]);
     /* 1: the 2D draws' extents (original registers) and the map's (draws across the middle, not the width) */
-    float map[4] = {1e30f, -1e30f, 1e30f, -1e30f};
+    float map[4] = {1e30f, -1e30f, 1e30f, -1e30f}, pbox[4] = {1e30f, -1e30f, 1e30f, -1e30f};
     int cu = -1, ct = -1;
     uint32_t di = 0;
     for (uint32_t i = 0; i < f->ncmds; i++) {
@@ -3649,6 +3779,7 @@ static void ownview_frame(GxFrame* f, int me) {
         tx[di++] = OV_NONE;
         if (cu < 0 || ct < 0 || f->unis[cu].xfr[0x26] == 0 || (vp[cu] != 2 && vp[cu] != me)) continue;
         ov_bbox(f, c, &f->unis[cu], &f->xtabs[ct], b);
+        if (vp[cu] == 2 && map_panel_back(f, c)) panel_box(pbox, b);
         if (vp[cu] == 2 && b[2] < -0.02f && b[3] > 0.02f && b[1] - b[0] < 1.0f) {
             if (b[0] < map[0]) map[0] = b[0];
             if (b[1] > map[1]) map[1] = b[1];
@@ -3675,6 +3806,7 @@ static void ownview_frame(GxFrame* f, int me) {
             continue;
         }
         if (vp[cu] != 2) continue;
+        if (map_panel_back(f, c) || in_panel(pbox, b)) { t->hide = 1; continue; }
         /* a screen effect over one half (the speed blur: copies of the view, some a little enlarged, so they reach
          * past the middle): full width, about a half high, centred on a half; this view's covers the whole screen */
         if (b[0] <= -0.99f && b[1] >= 0.99f && b[3] - b[2] > 0.95f && b[3] - b[2] < 1.6f && fabsf(fabsf(cy) - 0.5f) < 0.15f) {

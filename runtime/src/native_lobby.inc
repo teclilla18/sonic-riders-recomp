@@ -539,6 +539,19 @@ static void auto_online_pad(GcPad* p) {  /* the local controller, each time it i
                  * differences a human racer on Running Gear triggers on other machines. */
                 static int drive = -1; static uint32_t rng = 0x2F6E2B1u; static int steer, hold_a, hold_b, hold_l, hold_r;
                 if (drive < 0) drive = getenv("SR_AUTO_DRIVE") != NULL;
+                {   /* SR_AUTO_FINISHSTART=1: after this player's racer finished, press START now and then (a player
+                     * mashing to move on; it must not open the pause menu while others race) */
+                    static int fs = -1;
+                    if (fs < 0) fs = getenv("SR_AUTO_FINISHSTART") != NULL;
+                    uint32_t me_racer = racer_for_port(g_me);
+                    if (fs && sc < 0 && me_racer && ld8(me_racer + 0xBCu) && auto_t % 60 < 3) p->buttons |= 0x1000;
+                }
+                {   /* SR_AUTO_CHARGE=1: hold B through the countdown (the Running Shoes' start charge) */
+                    static int chg = -1;
+                    if (chg < 0) chg = getenv("SR_AUTO_CHARGE") != NULL;
+                    int shoes_countdown_active(void);
+                    if (chg && sc < 0 && shoes_countdown_active()) { p->buttons |= 0x0200; return; }
+                }
                 if (drive && sc < 0) {
                     rng = rng * 1664525u + 1013904223u;
                     uint32_t r = rng >> 8;
@@ -602,14 +615,14 @@ static void auto_online_pad(GcPad* p) {  /* the local controller, each time it i
         /* SR_AUTO_PICK=<character 0-15 on the grid>,<gear steps: + right / - left>[,soap] (tests: every window its own
          * racer; user 2026-12-19). On the user's card: Sonic 0,-1 = Sonic's Shoes (",soap": X = Soap Shoes); Shadow 10,3 =
          * Shadow's Shoes; Shadow 10,19 = Chaos Emerald (Super Shadow). Host and guests alike; a guest first joins. */
-        static int pick_c = -2, pick_g, pick_soap;
+        static int pick_c = -2, pick_g, pick_soap, pick_nojoin;  /* ",nojoin": the seat is already in (8-seat rooms) */
         if (pick_c == -2) {
             const char* e = getenv("SR_AUTO_PICK");
             pick_c = -1;
-            if (e && *e) { pick_c = atoi(e); const char* q = strchr(e, ','); pick_g = q ? atoi(q + 1) : 0; pick_soap = strstr(e, "soap") != NULL; }
+            if (e && *e) { pick_c = atoi(e); const char* q = strchr(e, ','); pick_g = q ? atoi(q + 1) : 0; pick_soap = strstr(e, "soap") != NULL; pick_nojoin = strstr(e, "nojoin") != NULL; }
         }
         if (sc == 0x18 && pick_c >= 0 && pick_c < 16) {
-            const int guest = auto_mode() != 1, row = pick_c / 8, col = pick_c % 8, n = pick_g < 0 ? -pick_g : pick_g;
+            const int guest = auto_mode() != 1 && !pick_nojoin, row = pick_c / 8, col = pick_c % 8, n = pick_g < 0 ? -pick_g : pick_g;
             unsigned t = 100, char_a = 100u + 25u * (unsigned)(row + col) + 50u, gear0 = char_a + 60u,
                      gear_end = gear0 + 12u * (unsigned)n, soap_at = gear_end + 30u, gear_a = gear_end + 70u;
             if (entry < gear_a + 20u) {
