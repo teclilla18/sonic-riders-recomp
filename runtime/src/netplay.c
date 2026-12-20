@@ -2109,6 +2109,15 @@ uint32_t online_hud_begin(uint32_t base, int group) {
 }
 
 uint32_t online_hud_racer(uint32_t base) { return hud_racer ? hud_racer : base; }
+/* The personal HUD's racer tags ("2P", "COM" over the heads) are placed with view 0's projection matrix (81A05A80)
+ * and camera position (81A05D08): in the one-picture view only the machine on view 0 had them over the heads (PC
+ * test 2026-12-20). The seat's own view (racer +0x1029) is used instead: base + view * stride. Every machine runs
+ * every seat's HUD the same way. */
+uint32_t online_hud_view(uint32_t base, uint32_t stride) {
+    if (!hud_racer) return base;
+    unsigned view = ld8(hud_racer + 0x1029u);
+    return view < 4 ? base + view * stride : base;
+}
 
 void online_hud_init_record(uint32_t work) {
     if (hud_racer) memset(mem_phys(work + 3), 0, 3);
