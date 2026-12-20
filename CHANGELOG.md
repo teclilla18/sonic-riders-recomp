@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Online on iPhone and iPad.** iOS now has the Online row on Mode Select and races with PC, Mac, Linux and Android. Switch and Switch 2 stay offline for now.
+- **Online: no dark box on the screen.** The split-screen course map's dark panel showed alone in the countdown (and over a quarter of the screen in 3 to 8 player rooms). It is gone; the map after GO stays.
+- **Online: the end-of-race menu no longer looks like the pause menu.** The room now picks Back to Menu at once instead of showing Restart / Replay / Back to Menu for a second.
+- **Online: the vote's countdown and player tags always show.** On a game whose menu font differs (for example another language), they used to vanish; they now use a plain built-in font there.
 - **Online: far-away players stay connected.** At very high ping (over half a second) the game said "Lost the online server" every 15 seconds and never got into a room. Fixed.
 - **Online: far-away players no longer fall behind and get dropped mid-race.** Input packets now always carry the newest frames.
 - **Online: your button presses count as a guest.** In rooms with higher ping the host was replacing most of a guest's presses with old ones. The automatic input delay now covers the whole round trip, so high-ping rooms get a little more delay but every press arrives.
