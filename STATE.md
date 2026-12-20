@@ -1,16 +1,23 @@
-# State (2026-12-19, v0.15.2 · Picture fix released)
+# State (2026-12-20, v0.15.5 · Better Online Compatibility released)
 
-Latest public release: **v0.15.2 · Picture fix** (2026-12-19, tag on 3b1d5561, 7 setup zips + No-PC 64/32-bit
-code 35 from `claude/nopc-release-0152` 97ac92f5): Android / iOS overlay no longer leaves the start-up Tip on half
-the screen (render_vk.c, two Discord player reports). Tested: S23 PC-assisted + No-PC 64-bit (tip gone, start-up
-tip still shows); PC, Switch, Switch 2, iOS, Mac compiled. Not run: 32-bit No-PC, iOS device, Sandbox. Online
-version unchanged (49): v0.15.0-v0.15.2 race together. Player report sweep: `.local/plans/2026-12-19-online-emergency-issues.md` (local).
+Latest public release: **v0.15.5 · Better Online Compatibility** (2026-12-20, from branch `claude/online-delay`,
+merged into main; 7 setup zips + No-PC 64/32-bit code 37 from `claude/nopc-online-test1`). It replaces v0.15.0-v0.15.2
+(user decision: their pages removed, their notes folded into v0.15.5's page; copies in `.local/release-tonight-work/
+saved-before-v0155/`, local). Online version unchanged (49).
 
-Before it: **v0.15.1 · Extra details** (PC-only hotfix, tag ee3513a5): F1 > Picture > Extras > "Extra details
-everywhere" (reflective wet floors + neon on every track).
+What it fixed (all PC-tested with self-driving copies through a private relay; details docs/HISTORY.md 2026-12-19/20):
+far players (relay hello resend, newest-frame packets, delay = 2x slowest leg up to 60 frames, ping before Start);
+host waits outside race phase E for a late guest still answering (the "Connection lost after Ready" drop); AX
+mixing stays on the game thread after a session (near-silent sound); racer tags in 3-8P one-picture views
+(8183377C on the seat's view, swapped self tests); dark split-map panel hidden; end-of-race menu picked at
+4/10/16 frames; 5x7 fallback font for labels; start-charge gauge per player; iOS online enabled (Switch stays off).
 
-Before it: **v0.15.0 · Eight Players (Beta)** (2026-12-18, tag on 26bf9f88, 7 zips incl. Mac and iOS),
-from branch `claude/release-8p` (one release branch: 8P online, PC picture overhaul, Mac/iOS). Online version 49.
+Tested for the release: regression 8P host hand-over, 3P host gone at load, 3P leave at Player Entry; PC + Mac +
+S23 (release-signed No-PC v0.15.5) in one room, in sync, 60 fps on the phone; cold Windows Sandbox PC + Android
+PASS (two installs each); all targets compile. NOT tested: iOS on a device, Switch / Switch 2 hardware with this
+version (OLED was asleep; still test5), 32-bit No-PC on a device. Known: humans 5-8 show as COM tags; ~1 s ping
+apart = late presses (lockstep limit; rollback study `claude/rollback-feasibility`: rollback hides ~3 frames on
+PC, 1 on S23, 0 on Switch).
 
 ## What v0.15.0 holds (status)
 

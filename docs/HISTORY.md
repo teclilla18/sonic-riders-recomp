@@ -3895,3 +3895,17 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - Regression: 8P with host leaving mid-race (hand-over), 3P host gone at the load, 3P guest leaving at Player
   Entry, 3P mixed Shoes/Super Shadow: all checksums equal. S23 No-PC QA test6 (code 105) vs PC: equal to frame
   10,800 at 60 fps [confirmed]. Very high ping (~1 s) stays in sync but presses arrive late (lockstep limit).
+
+## 2026-12-20 · v0.15.5 · Better Online Compatibility released; racer tags in 3-8P online
+
+- Racer tags ("1P"-"4P", "COM") in the one-picture online views (3-8 players): the solo personal HUD's tag code
+  (8183377C) ran on every seat with view 0's projection matrix (81A05A80) and camera position (81A05D08), and its
+  racer loop started at the seat's racer (substituted base) while its per-racer tables stepped from 0 and its "self"
+  tests checked index 0. Fix: view by racer slot (the split-screen tag code 8182DAC8 steps racer +0x1080, matrix
+  +0x40, camera position +12 together), loop from racer 0 as written, and its seven "index 0" tests see racer 0 and
+  the seat's racer swapped (online_tag_index). gx_render.c keeps the seat's tags at twice the distance from the
+  middle, same size, middle-anchored on wide screens. [confirmed: PC pictures of all 4 seats (4:3) and 8 seats
+  (16:9)]. Wrong turns on the way: quarter-corner scaling, viewport scaling (doubled size), mirroring the right
+  views. Humans 5-8 show as COM (the sheet has four player labels).
+- Release v0.15.5 replaces v0.15.0-v0.15.2 (user). Tested: regression runs, PC + Mac + S23 No-PC v0.15.5 room,
+  cold Sandbox PC + Android PASS [confirmed]; iOS device, Switch hardware not run [uncertain].
