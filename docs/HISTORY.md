@@ -3887,3 +3887,15 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - Regression: 8P with host leaving mid-race (hand-over), 3P host gone at the load, 3P guest leaving at Player
   Entry, 3P mixed Shoes/Super Shadow: all checksums equal. S23 No-PC QA test6 (code 105) vs PC: equal to frame
   10,800 at 60 fps [confirmed]. Very high ping (~1 s) stays in sync but presses arrive late (lockstep limit).
+
+## 2026-12-20 · Rollback feasibility measured (research, branch claude/rollback-feasibility)
+
+- Question: could rollback replace delay-based lockstep for far players? New test switch `SR_RBTEST` (rbtest.c) saves
+  RAM, ARAM, thread registers and device host state at a race frame end, restores it K steps later and compares every
+  page of the reruns. PC: 264 rerun steps bit-identical [confirmed] once the GX write-gather buffer and audio state
+  (mixing on the game thread) were included; the host call stack matched at every restore.
+- Costs: game step 1.4-1.9 ms on PC (p95 2.5-3.7), 4.4-5.4 ms on the S23 (perf test), ~20 ms OLED with 8 racers;
+  ~0.5 MB of RAM written per step. Rollback window within 16.7 ms: PC ~3 frames, S23 ~1, Switch 0. It would not fix
+  the 1 s ping case; a shorter input path (guest to guest) helps more. Report: docs/notes/rollback-feasibility.md.
+- Not built: write tracking, rerun loop without retrace waits, GPU/audio drop of rerun steps, netcode. Not run on a
+  phone or console with the harness (perf-test scaling only) [likely].
