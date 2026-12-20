@@ -2464,7 +2464,11 @@ static void native_finish_return(void) {
     native_save_restore();
     settings_release_online_rules();
     di_set_immediate(0);
-    { void dsp_ax_sync(int on); dsp_ax_sync(0); }  /* audio back on its worker thread */
+    /* Audio stays on the game thread: game time (ppc_detclock_force at the session start) stays on after the session,
+     * and the mixing worker next to frame-locked game time made only ~2/3 of the sound (gaps every second, nearly
+     * silent: Discord 2026-12-19 "my game becomes silent" after a room broke up; reproduced with two PC copies, the
+     * host gone at frame 1700). A game started with game time on mixes on the game thread too (dsp.c dsp_init). */
+    { int ppc_detclock(void); void dsp_ax_sync(int on); if (!ppc_detclock()) dsp_ax_sync(0); }
     g_native_session = g_native_restore = g_inet = 0;
     g_online_rules = g_online_save = g_online_defaults_seeded = g_active = 0;
     g_ports = 1;
