@@ -2169,12 +2169,12 @@ static void lobby_chat_box() {
 #ifdef __SWITCH__
     const char* shortcut = g_chat_use_plus ? "Double-tap PLUS will open Game Chat" :
                                              "Double-tap MINUS will open Game Chat";
-#elif defined(__ANDROID__)
+#elif defined(__ANDROID__) || defined(SR_IOS)
     constexpr const char* shortcut = "Tap the chat bubble to open Game Chat";
-#elif !defined(SR_IOS)
+#else
     constexpr const char* shortcut = "Press \"/\" key for keyboard or double-tap \"BACK\" on controller to open Game Chat";
 #endif
-#ifndef SR_IOS
+    {
     const ImVec4 gold(1.0f, 0.82f, 0.27f, 1.0f);
     ImGui::SetWindowFontScale(1.25f);
     ImGui::TextColored(gold, "%s", shortcut);
@@ -2183,7 +2183,7 @@ static void lobby_chat_box() {
     emphasized.x += 0.8f;
     ImGui::GetWindowDrawList()->AddText(emphasized, ImGui::GetColorU32(gold), shortcut);
     ImGui::SetWindowFontScale(1.0f);
-#endif
+    }
     ChatLine latest{};
     {
         std::lock_guard<std::mutex> lock(g_chat_lock);
