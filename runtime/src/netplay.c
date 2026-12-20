@@ -1452,6 +1452,13 @@ static void pace_to_slowest(uint32_t f, int racing) {
     last_ns = platform_now_ns();
 }
 static uint32_t g_filled[MAXP];  /* host: frames whose late input was filled in, per player (since the last report) */
+/* Outside a race (menus, loading screens) the host WAITS for a late guest that is still answering instead of filling
+ * its inputs in. A phone building its graphics for the first race, far away, ran behind the host during the stage
+ * load, was filled in, and was dropped as "fell behind" once the 512-frame window ran out (~7 s with an 800 ms ping
+ * and 60 frames of delay): "Connection lost" for everyone right after everyone was Ready (Discord 2026-12-19, Odin 2;
+ * reproduced with two PC copies, 400 ms each way and a 9 s stall at the load). Waiting there costs nobody a race; a
+ * guest that goes silent is still given up after the usual time. Set once per frame by the first confirm_inputs. */
+static int g_hold_late;
 static void confirm_inputs(uint32_t f, int racing, uint64_t silence_ns) {
     pace_to_slowest(f, racing);
     uint64_t now = platform_now_ns();
@@ -1466,6 +1473,11 @@ static void confirm_inputs(uint32_t f, int racing, uint64_t silence_ns) {
             return;
         }
         if (g_have[p] >= f) { g_late[p] = 0; continue; }
+        if (g_hold_late && now - g_peers[p].last_recv_ns < 2000000000ull) {  /* answering: wait (above) */
+            static unsigned said;
+            if (!g_late[p]++ && said++ < 8) rt_log("[net] frame %u: waiting for player %d (not in a race)", f, p + 1);
+            continue;
+        }
         uint8_t* dst = g_in[p][f % RING];
         if (++g_late[p] == 1) rt_log("[net] frame %u: late input from player %d", f, p + 1);
         g_filled[p]++;
@@ -1557,6 +1569,7 @@ static void net_frame(GcPad* pads) {
         /* a guest that goes quiet costs the others nothing (the host fills its inputs and it catches up inside the
          * 512-frame window when it is back), so it gets 8 seconds before it is given up (user, 2026-12-17: be more
          * forgiving with momentary connection problems; it was 4) */
+        g_hold_late = !(racing && ld32(GAME_RACE_PHASE) == 0xEu) && !getenv("SR_TEST_NOHOLD");  /* the stage load has no menu either: hold until the race itself runs */
         if (!g_net_ended) confirm_inputs(f, racing, (uint64_t)((timeout_s > 0 && timeout_s < 8.0 ? timeout_s : 8.0) * 1e9));
     }
     static uint64_t wait_total_ns, waits;
