@@ -2658,6 +2658,29 @@ static void vote_uv(const GxFrame* f, const GxCmd* c, float* u0, float* v0, floa
     }
 }
 static int vote_near(float a, float b) { return fabsf(a - b) < 0.012f; }
+/* The split-screen course map's dark backing (HUD sheet 512x512, u 0.146-0.451 from v 0.408): in the one-player
+ * online views it stood alone as a dark see-through box with the racers' heads in it, in the countdown and when a
+ * racer respawned (2P: right of the middle; 4P: over a quarter of the screen; players' "black square"). Left out
+ * there; the map's own lines and heads stay. SR_TEST_MAPPANEL=1 keeps it. */
+static int map_panel_back(const GxFrame* f, const GxCmd* c) {
+    static int keep = -1;
+    if (keep < 0) keep = getenv("SR_TEST_MAPPANEL") != NULL;
+    if (keep || c->type != GXC_DRAW || !vote_tex_size(c, 512, 512)) return 0;
+    float u0, v0, u1, v1;
+    vote_uv(f, c, &u0, &v0, &u1, &v1);
+    return fabsf(u0 - 0.146f) < 0.006f && fabsf(u1 - 0.451f) < 0.006f && fabsf(v0 - 0.408f) < 0.006f && v1 < 0.47f;
+}
+/* the racers' heads drawn on that backing go with it (they floated in the air without it) */
+static void panel_box(float pb[4], const float b[4]) {
+    if (b[0] < pb[0]) pb[0] = b[0];
+    if (b[1] > pb[1]) pb[1] = b[1];
+    if (b[2] < pb[2]) pb[2] = b[2];
+    if (b[3] > pb[3]) pb[3] = b[3];
+}
+static int in_panel(const float pb[4], const float b[4]) {
+    float cx = 0.5f * (b[0] + b[1]), cy = 0.5f * (b[2] + b[3]);
+    return pb[0] < pb[1] && cx > pb[0] && cx < pb[1] && cy > pb[2] && cy < pb[3] && b[1] - b[0] < 0.2f;
+}
 /* one copy of base at clip box (x0..x1, y0..y1, +y up), its picture part uv (u0,v0)-(u1,v1), texture tex (-1: the
  * base's), colour rgba (multiplies the base's) */
 static void vote_copy(GxFrame* f, const VoteBase* B, float x0, float x1, float y0, float y1,
@@ -3654,11 +3677,24 @@ static void solo_camera_frame(GxFrame* f, int me, int seat) {
      * phone or Switch spends GPU time only on its own picture (the game still computed every view alike) */
     if (hidden) {
         uint32_t no = 0;
-        int cu = -1;
+        int cu = -1, ct = -1;
+        float pbox[4] = {1e30f, -1e30f, 1e30f, -1e30f}, bx[4];
+        for (uint32_t i = 0; i < f->ncmds; i++) {
+            const GxCmd* c = &f->cmds[i];
+            if (c->type == GXC_STATE) { cu = (int)c->a; ct = (int)c->b; continue; }
+            if (c->type == GXC_DRAW && cu >= 0 && ct >= 0 && (uint32_t)cu < f->nunis && hidden[cu] != 1 && map_panel_back(f, c)) {
+                ov_bbox(f, c, &f->unis[cu], &f->xtabs[ct], bx);
+                panel_box(pbox, bx);
+            }
+        }
+        cu = ct = -1;
         for (uint32_t i = 0; i < f->ncmds; i++) {
             GxCmd* c = &f->cmds[i];
-            if (c->type == GXC_STATE) cu = (int)c->a;
+            if (c->type == GXC_STATE) { cu = (int)c->a; ct = (int)c->b; }
             else if (c->type == GXC_DRAW && cu >= 0 && (uint32_t)cu < f->nunis && hidden[cu] == 1) { g_solo_dropped++; continue; }
+            else if (c->type == GXC_DRAW && map_panel_back(f, c)) { g_solo_dropped++; continue; }
+            else if (c->type == GXC_DRAW && pbox[0] < pbox[1] && cu >= 0 && ct >= 0 && (uint32_t)cu < f->nunis && hidden[cu] == 2 &&
+                     f->unis[cu].xfr[0x26] && (ov_bbox(f, c, &f->unis[cu], &f->xtabs[ct], bx), in_panel(pbox, bx))) { g_solo_dropped++; continue; }
             else if (c->type == GXC_DRAW && cu >= 0 && (uint32_t)cu < f->nunis && hidden[cu] == 2 && hudtask_debug(f->unis[cu].xfr[0x78])) {
                 g_solo_dropped++;
                 continue;
@@ -3732,7 +3768,7 @@ static void ownview_frame(GxFrame* f, int me) {
     if (!vp || !tx || !bb || !out) { free(vp); free(tx); free(bb); free(out); return; }
     for (uint32_t i = 0; i < nu0; i++) vp[i] = (int8_t)ov_viewport(&f->unis[i]);
     /* 1: the 2D draws' extents (original registers) and the map's (draws across the middle, not the width) */
-    float map[4] = {1e30f, -1e30f, 1e30f, -1e30f};
+    float map[4] = {1e30f, -1e30f, 1e30f, -1e30f}, pbox[4] = {1e30f, -1e30f, 1e30f, -1e30f};
     int cu = -1, ct = -1;
     uint32_t di = 0;
     for (uint32_t i = 0; i < f->ncmds; i++) {
@@ -3743,6 +3779,7 @@ static void ownview_frame(GxFrame* f, int me) {
         tx[di++] = OV_NONE;
         if (cu < 0 || ct < 0 || f->unis[cu].xfr[0x26] == 0 || (vp[cu] != 2 && vp[cu] != me)) continue;
         ov_bbox(f, c, &f->unis[cu], &f->xtabs[ct], b);
+        if (vp[cu] == 2 && map_panel_back(f, c)) panel_box(pbox, b);
         if (vp[cu] == 2 && b[2] < -0.02f && b[3] > 0.02f && b[1] - b[0] < 1.0f) {
             if (b[0] < map[0]) map[0] = b[0];
             if (b[1] > map[1]) map[1] = b[1];
@@ -3769,6 +3806,7 @@ static void ownview_frame(GxFrame* f, int me) {
             continue;
         }
         if (vp[cu] != 2) continue;
+        if (map_panel_back(f, c) || in_panel(pbox, b)) { t->hide = 1; continue; }
         /* a screen effect over one half (the speed blur: copies of the view, some a little enlarged, so they reach
          * past the middle): full width, about a half high, centred on a half; this view's covers the whole screen */
         if (b[0] <= -0.99f && b[1] >= 0.99f && b[3] - b[2] > 0.95f && b[3] - b[2] < 1.6f && fabsf(fabsf(cy) - 0.5f) < 0.15f) {
