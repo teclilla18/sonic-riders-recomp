@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Online on iPhone and iPad.** iOS now has the Online row on Mode Select and races with PC, Mac, Linux and Android. Switch and Switch 2 stay offline for now.
+- **Online: player and CPU tags over the racers' heads in 3 to 8 player rooms.** Every player sees "1P"-"4P" and "COM" over the other racers again, on their own screen (players 5-8 show as COM: the game's tag sheet has four player labels).
 - **Online: no dark box on the screen.** The split-screen course map's dark panel showed alone in the countdown (and over a quarter of the screen in 3 to 8 player rooms). It is gone; the map after GO stays.
 - **Online: the end-of-race menu no longer looks like the pause menu.** The room now picks Back to Menu at once instead of showing Restart / Replay / Back to Menu for a second.
 - **Online: the vote's countdown and player tags always show.** On a game whose menu font differs (for example another language), they used to vanish; they now use a plain built-in font there.
