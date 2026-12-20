@@ -3,7 +3,7 @@
 **New to this? [Open the illustrated Switch 2 installation booklet](https://teclilla18.github.io/sonic-riders-recomp/install-switch2.html)**
 or use its [accessible Markdown version](install-switch2.md). The technical reference below remains available.
 
-The [v0.15.2 release](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.2) includes the experimental native Switch 2 setup. **Switch 2 is offline only in v0.15.0:** online play was not tested on Switch 2 hardware, so Mode Select shows no Online row and there is no separate Online app any more. Everything offline works as before. Online racing (up to eight players, beta) is on PC, Linux / Steam Deck, Android and Mac: see the [multiplayer guide](MULTIPLAYER.md).
+The [v0.15.5 release](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.5) includes the experimental native Switch 2 setup. **Switch 2 is offline only in v0.15.0:** online play was not tested on Switch 2 hardware, so Mode Select shows no Online row and there is no separate Online app any more. Everything offline works as before. Online racing (up to eight players, beta) is on PC, Linux / Steam Deck, Android and Mac: see the [multiplayer guide](MULTIPLAYER.md).
 
 ## What has been tested
 
@@ -22,7 +22,7 @@ Unlimited/interpolation is included as an explicitly experimental opt-in; normal
 
 ## Install on Windows
 
-1. Download **SonicRiders-Switch2-Setup-v0.15.2.zip** from the [v0.15.2 release](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.2). Extract the whole ZIP.
+1. Download **SonicRiders-Switch2-Setup-v0.15.5.zip** from the [v0.15.5 release](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.5). Extract the whole ZIP.
 2. Run **Install Sonic Riders (Switch2).exe**. It uses the existing Switch
    installer's interface. Pick your own clean USA GXEE8P revision0 ISO/GCM or
    RVZ/WIA. Existing ISO hash checks and RVZ conversion are reused. Originals
