@@ -429,7 +429,25 @@ decl void online_hud_end(void);
 8183C6E4 after { if (netplay_solo_count(c->r[21])) online_hud_register(c); }
 81831740 after c->r[8] = online_hud_begin(c->r[8], 0);
 decl uint32_t online_hud_view(uint32_t base, uint32_t stride);
-818337DC after c->r[8] = online_hud_racer(c->r[8]);
+# The racer tag loop (8183377C) runs over the racers as the game wrote it, from racer 0 (it used to start at the
+# seat's racer: on a seat other than 1 the tag of racer 0 was missing, one past the last racer was read and the
+# labels and per-racer tables were one place off; PC 4P test 2026-12-20). Its "is this racer 0, i.e. me" tests
+# see racer 0 and this seat's racer swapped (online_tag_index, its own inverse), just around each test.
+decl uint32_t online_tag_index(uint32_t index);
+818338B4 before c->r[31] = online_tag_index(c->r[31]);
+818338B4 after c->r[31] = online_tag_index(c->r[31]);
+81833A10 before c->r[31] = online_tag_index(c->r[31]);
+81833A10 after c->r[31] = online_tag_index(c->r[31]);
+81833B8C before c->r[31] = online_tag_index(c->r[31]);
+81833B8C after c->r[31] = online_tag_index(c->r[31]);
+81833BE8 before c->r[31] = online_tag_index(c->r[31]);
+81833BF8 after c->r[31] = online_tag_index(c->r[31]);
+81833CB8 before c->r[31] = online_tag_index(c->r[31]);
+81833CB8 after c->r[31] = online_tag_index(c->r[31]);
+81833F44 before c->r[31] = online_tag_index(c->r[31]);
+81833F44 after c->r[31] = online_tag_index(c->r[31]);
+81834028 before c->r[31] = online_tag_index(c->r[31]);
+81834028 after c->r[31] = online_tag_index(c->r[31]);
 # its racer tags: the seat's own view's camera position (81A05D08 + view * 12) and projection (81A05A80 + view * 0x40)
 818337E8 after c->r[6] = online_hud_view(c->r[6], 12u);
 818337F0 after c->r[5] = online_hud_view(c->r[5], 0x40u);

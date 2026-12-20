@@ -3627,7 +3627,7 @@ static int hudtask_debug(uint32_t task) {
 
 /* a racer tag at twice its distance from the screen's middle, same size: its vertices move by its centre (clip
  * space), through the 2D position matrix (scale and offset only, else 0 = leave it out) */
-static int tag_spread(GxFrame* f, const GxCmd* c, const GxUniforms* u, const GxXTab* t, int me) {
+static int tag_spread(GxFrame* f, const GxCmd* c, const GxUniforms* u, const GxXTab* t) {
     float P0 = fbits(u->xfr[0x20]), P2 = fbits(u->xfr[0x22]);
     uint32_t seen[16], ns = 0;
     float lo = 1e30f, hi = -1e30f, ylo = 1e30f, yhi = -1e30f, sx = 0, sy = 0;
@@ -3660,9 +3660,7 @@ static int tag_spread(GxFrame* f, const GxCmd* c, const GxUniforms* u, const GxX
     float offx = (float)((u->bp[0x59] & 0x3ff) * 2), offy = (float)(((u->bp[0x59] >> 10) & 0x3ff) * 2);
     if (fabsf(A) < 1e-6f || fabsf(B) < 1e-6f) return 0;
     float scx = A * 0.5f * (lo + hi) + fbits(u->xfr[0x1D]) - offx, scy = B * 0.5f * (ylo + yhi) + fbits(u->xfr[0x1E]) - offy;
-    /* the right-hand views (1, 3) come out mirrored left to right (PC test 2026-12-20: 2P's view showed 3P over 4P) */
-    float want_x = (me & 1) && !getenv("SR_TEST_TAGNOMIRROR") ? 960.0f - 2.0f * scx : 2.0f * scx - 320.0f;
-    float dx = (want_x - scx) / A / sx, dy = (scy - 240.0f) / B / sy;
+    float dx = (scx - 320.0f) / A / sx, dy = (scy - 240.0f) / B / sy;
     /* a wide screen mode moved 2D by its side of the screen (wide_anchor): a tag follows the 3D picture instead,
      * the 4:3 layout in the middle (GX_ANCHOR_MIDDLE), where the heads are */
     for (uint32_t k = 0; k < ns; k++) {
@@ -3766,7 +3764,7 @@ static void solo_camera_frame(GxFrame* f, int me, int seat) {
             else if (c->type == GXC_DRAW && gx_texture_is_racer_tag(c->tex[0]) &&
                      !(cu >= 0 && (uint32_t)cu < f->nunis && f->unis[cu].xfr[GX_XR_STANDINGS]) &&
                      (no_tags() || !tagu || !(cu >= 0 && (uint32_t)cu < nu0 && tagu[cu] == 1) || ct < 0 ||
-                      !tag_spread(f, c, &f->unis[cu], &f->xtabs[ct], me))) {
+                      !tag_spread(f, c, &f->unis[cu], &f->xtabs[ct]))) {
                 g_solo_dropped++;
                 continue;
             }

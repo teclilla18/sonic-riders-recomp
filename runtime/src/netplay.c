@@ -2111,11 +2111,19 @@ uint32_t online_hud_begin(uint32_t base, int group) {
 uint32_t online_hud_racer(uint32_t base) { return hud_racer ? hud_racer : base; }
 /* The personal HUD's racer tags ("2P", "COM" over the heads) are placed with view 0's projection matrix (81A05A80)
  * and camera position (81A05D08): in the one-picture view only the machine on view 0 had them over the heads (PC
- * test 2026-12-20). The seat's own view (racer +0x1029) is used instead: base + view * stride. Every machine runs
+ * test 2026-12-20). The seat's own view is used instead: base + view * stride. Every machine runs
  * every seat's HUD the same way. */
+/* the tag loop's "is this racer 0 (me)" tests: racer 0 and this HUD seat's own racer swapped (its own inverse) */
+uint32_t online_tag_index(uint32_t index) {
+    if (!hud_racer) return index;
+    uint32_t me = (hud_racer - GAME_PLAYERS) / GAME_PLAYER_SIZE;
+    return index == 0 ? me : index == me ? 0 : index;
+}
 uint32_t online_hud_view(uint32_t base, uint32_t stride) {
     if (!hud_racer) return base;
-    unsigned view = ld8(hud_racer + 0x1029u);
+    /* views follow the racer slots (the split-screen tag code 8182DAC8 steps racer + 0x1080, matrix + 0x40 and camera
+     * position + 12 together); racer +0x1029 is not the view (first try: 2P's tags landed wrong) */
+    unsigned view = (hud_racer - GAME_PLAYERS) / GAME_PLAYER_SIZE;
     return view < 4 ? base + view * stride : base;
 }
 
