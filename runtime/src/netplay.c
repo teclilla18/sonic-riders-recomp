@@ -2774,6 +2774,12 @@ static void online_rules(GcPad* pads) {
         return;
     }
     uint32_t mode = GAME_MODE();
+    {   /* the pause menu opening in a race of the session (log only; it pauses the whole room) */
+        static int was_paused;
+        int paused = (mode == GAME_TOP_MODE_RACE || mode == GAME_TOP_MODE_MULTIPLAYER) && find_game_task(0x8193637Cu) != 0;
+        if (paused && !was_paused) rt_log("[net] frame %u: the pause menu opened (race phase %X)", g_frame, ld32(GAME_RACE_PHASE));
+        was_paused = paused;
+    }
     if ((mode == GAME_TOP_MODE_RACE || mode == GAME_TOP_MODE_MULTIPLAYER) && ld32(GAME_RACE_PHASE) != GAME_RACE_FINISHED) {
         /* Phase 9 interrupts the finish sequence for ten seconds. Keep each
          * crossing until the next race setup (phase E), including Retry. */
@@ -2786,7 +2792,18 @@ static void online_rules(GcPad* pads) {
          * the results and the end-of-race menu (player 1's) only once its own racer has finished. */
         for (int p = 0; p < g_ports && p < MAXP; p++) {
             int done = racer_finished(p);  /* also logs each player's finish */
-            if (p == 0) continue;          /* player 1 keeps the results and the end-of-race menu */
+            if (p == 0) {
+                /* player 1 keeps the results and the end-of-race menu, but not START before they are up: a host who
+                 * finished first and pressed START to move on opened the pause menu for the whole room while the
+                 * others still raced (user, 2026-12-19: "the pause menu appears for a second when the first online
+                 * person finishes"). Read from game memory: every machine strips it the same frame. */
+                uint32_t race = find_game_task(0x81838714u);
+                int results = (race && ld8(race + 0x14) == 9) || find_game_task(0x8192CF9Cu);
+                static int off = -1;  /* SR_TEST_NOPAUSEFIX=1: the old behaviour, for comparison runs */
+                if (off < 0) off = getenv("SR_TEST_NOPAUSEFIX") != NULL;
+                if (!results && !off) pads[p].buttons &= (uint16_t)~0x1000u;
+                continue;
+            }
             if (done) pads[p] = neutral;
             else pads[p].buttons &= (uint16_t)~0x1000u;  /* still racing: everything but START */
         }
