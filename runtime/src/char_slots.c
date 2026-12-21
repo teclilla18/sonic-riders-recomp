@@ -711,8 +711,7 @@ static void char_slots_voices(void) {
             else if (pending & 1) event = VOICE_ATTACK;
             else if (trick && !was_trick) event = VOICE_TRICK;
             else if (state == 6 && last_state[r] != 6) event = VOICE_JUMP;
-            else if ((flags & 0x400u) && !(last_flags[r] & 0x400u) && !a->gltf) event = VOICE_BOOST;
-            /* render = gltf characters: custom_racer.c still voices their boost (one place only) */
+            else if ((flags & 0x400u) && !(last_flags[r] & 0x400u)) event = VOICE_BOOST;
         }
         was_done[r] = done;
         last_flags[r] = flags;
