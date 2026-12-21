@@ -100,8 +100,24 @@ static const char* const k_names[17] = {"Sonic", "Tails", "Knuckles", "Amy", "Je
                                         "E-10000R"};
 static const char k_letters[] = "STKAJMWECRDP012ZO";  /* native file letters by id (info table +3) */
 
-uint32_t char_id_seen(uint32_t id, uint32_t ea) {
+/* site: the load's address. SR_IDSITES=1 (research): each site that reads an added character's id is logged once
+ * with the game mode, to find the reads a screen uses (the ones to make real in char_slots.txt). */
+uint32_t char_id_seen(uint32_t id, uint32_t ea, uint32_t site) {
     if (id < FIRST_ADDED || id > 0xFF || ea - (RACERS + 0xB0u) >= 8u * RACER_SIZE) return id;
+    static int log = -1;
+    if (log < 0) log = getenv("SR_IDSITES") != NULL;
+    if (log) {
+        static uint32_t seen[512];
+        static int n;
+        int k = 0;
+        while (k < n && seen[k] != site) k++;
+        if (k == n && n < 512) {
+            seen[n++] = site;
+            rt_log("[idsite] %08X reads id %u (racer %u +0x%X), mode %u phase %X step %u", site, id,
+                   (ea - RACERS) / RACER_SIZE, (ea - RACERS) % RACER_SIZE, GAME_MODE(), ld32(GAME_RACE_PHASE),
+                   ld32(0x8021BB64u));
+        }
+    }
     return g_base_of[id];
 }
 
@@ -567,7 +583,9 @@ void char_slots_path(Cpu* cpu) {
         }
 }
 
+static void faces_setup(void);
 void char_slots_linked(void) {
+    faces_setup();
     gears_linked();
     if (!g_nadded) return;
     const RecompMove* info = NULL;
@@ -1285,4 +1303,108 @@ void char_slots_name_plate(uint32_t obj, uint32_t slot) {
     if (seat >= 8 || !g_nadded) return;
     const Added* a = added_of((int)ld8(RACERS + seat * RACER_SIZE + 0xBA));
     if (a && a->name_sprite >= 0) st16(obj + slot, (uint16_t)a->name_sprite);
+}
+
+/* ---- Race and results faces --------------------------------------------------------------------------------------
+ *
+ * The results rows draw each racer's face from one 256 x 256 C8 sheet (the race HUD's: faces, "1P".."COM" tags), its
+ * rectangle from 819F28B8 + id x 16 {x, y, w, h} (38 x 30 cells; read at 8192C854, pointer at 8192C874). An added
+ * character gets a free cell of that sheet: the renderer paints its face there when it decodes the sheet
+ * (gx_sheet_overlay; the sheet is known by its Dolphin name, so another sheet is left alone) and the patch points the
+ * row at a rectangle for that cell (free RAM FACE_RECTS). The face: the head cut from the card picture (as the grid
+ * tile), see-through around it, with the white rim the game's faces have. Cells free on the USA sheet: 3. */
+#define FACE_SHEET "tex1_256x256_d8d7b29f19324bf2_843adf87433cfe86_9"
+#define FACE_RECTS 0x81AF6F00u  /* 16 bytes per added character */
+enum { FACE_W = 38, FACE_H = 30 };
+static const int k_face_cells[][2] = {{196, 178}, {94, 202}, {196, 208}};
+void gx_sheet_overlay(const char* name, int x, int y, int w, int h, const uint8_t* rgba);
+static uint8_t* g_face_px[MAX_ADDED];
+
+static uint8_t* face_make(Added* a) {
+    if (!card_load(a)) return NULL;
+    const uint8_t* src = a->card_px;
+    int w = a->card_w, h = a->card_h, bx0 = w, by0 = h, bx1 = -1, by1 = -1;
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++)
+            if (src[((size_t)y * (size_t)w + (size_t)x) * 4 + 3] > 128) {
+                if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y;
+            }
+    if (bx1 < 0) return NULL;
+    int band = (by1 - by0 + 1) / 3;
+    long sx = 0, cnt = 0;
+    for (int y = by0; y < by0 + band; y++)
+        for (int x = bx0; x <= bx1; x++)
+            if (src[((size_t)y * (size_t)w + (size_t)x) * 4 + 3] > 128) { sx += x; cnt++; }
+    int cx = cnt ? (int)(sx / cnt) : (bx0 + bx1) / 2;
+    int ch = band * 3 / 2, cw = ch * FACE_W / FACE_H, x0 = cx - cw / 2, y0 = by0;
+    if (x0 < 0) x0 = 0;
+    if (x0 + cw > w) cw = w - x0;
+    if (y0 + ch > h) ch = h - y0;
+    uint8_t* px = calloc((size_t)FACE_W * FACE_H, 4);
+    if (!px) return NULL;
+    const int in = 2;  /* room for the rim */
+    for (int y = in; y < FACE_H - in; y++)
+        for (int x = in; x < FACE_W - in; x++) {
+            int sx0 = x0 + (x - in) * cw / (FACE_W - 2 * in), sx1 = x0 + (x - in + 1) * cw / (FACE_W - 2 * in);
+            int sy0 = y0 + (y - in) * ch / (FACE_H - 2 * in), sy1 = y0 + (y - in + 1) * ch / (FACE_H - 2 * in);
+            if (sx1 <= sx0) sx1 = sx0 + 1;
+            if (sy1 <= sy0) sy1 = sy0 + 1;
+            unsigned r = 0, g = 0, b = 0, al = 0, n = 0;
+            for (int yy = sy0; yy < sy1 && yy < h; yy++)
+                for (int xx = sx0; xx < sx1 && xx < w; xx++) {
+                    const uint8_t* p = src + ((size_t)yy * (size_t)w + (size_t)xx) * 4;
+                    r += p[0] * p[3]; g += p[1] * p[3]; b += p[2] * p[3]; al += p[3]; n++;
+                }
+            uint8_t* d = px + ((size_t)y * FACE_W + (size_t)x) * 4;
+            if (al) { d[0] = (uint8_t)(r / al); d[1] = (uint8_t)(g / al); d[2] = (uint8_t)(b / al); }
+            d[3] = (uint8_t)(n ? al / n : 0);
+        }
+    uint8_t rim[FACE_W * FACE_H] = {0};  /* white rim: 2 pixels around the picture */
+    for (int y = 0; y < FACE_H; y++)
+        for (int x = 0; x < FACE_W; x++) {
+            int m = 0;
+            for (int dy = -2; dy <= 2; dy++)
+                for (int dx = -2; dx <= 2; dx++) {
+                    int yy = y + dy, xx = x + dx;
+                    if (yy >= 0 && yy < FACE_H && xx >= 0 && xx < FACE_W && px[((size_t)yy * FACE_W + (size_t)xx) * 4 + 3] > m)
+                        m = px[((size_t)yy * FACE_W + (size_t)xx) * 4 + 3];
+                }
+            rim[y * FACE_W + x] = (uint8_t)m;
+        }
+    for (int i = 0; i < FACE_W * FACE_H; i++) {
+        uint8_t* d = px + (size_t)i * 4;
+        unsigned fa = d[3], ra = rim[i];
+        if (ra > fa) {  /* white under the picture */
+            d[0] = (uint8_t)((d[0] * fa + 255 * (ra - fa)) / ra);
+            d[1] = (uint8_t)((d[1] * fa + 255 * (ra - fa)) / ra);
+            d[2] = (uint8_t)((d[2] * fa + 255 * (ra - fa)) / ra);
+            d[3] = (uint8_t)ra;
+        }
+    }
+    return px;
+}
+
+/* boot (char_slots_linked): one free cell per added character, in order; the rectangles in free RAM */
+static void faces_setup(void) {
+    int cell = 0;
+    for (int k = 0; k < g_nadded && cell < (int)(sizeof k_face_cells / sizeof k_face_cells[0]); k++) {
+        if (!g_face_px[k]) g_face_px[k] = face_make(&g_added[k]);
+        if (!g_face_px[k]) continue;
+        gx_sheet_overlay(FACE_SHEET, k_face_cells[cell][0], k_face_cells[cell][1], FACE_W, FACE_H, g_face_px[k]);
+        uint32_t r = FACE_RECTS + (uint32_t)k * 16u;
+        st32(r, (uint32_t)k_face_cells[cell][0]);
+        st32(r + 4, (uint32_t)k_face_cells[cell][1]);
+        st32(r + 8, FACE_W);
+        st32(r + 12, FACE_H);
+        rt_log("[chars] %s: race face in cell %d,%d", g_added[k].name, k_face_cells[cell][0], k_face_cells[cell][1]);
+        cell++;
+    }
+}
+
+/* patches.txt 8192C874: the results row's face rectangle (rect = 819F28B8 + base id x 16) */
+uint32_t char_slots_face_rect(uint32_t racer, uint32_t rect) {
+    if (!g_nadded || racer < RACERS || racer >= RACERS + 8 * RACER_SIZE) return rect;
+    int id = (int)ld8(racer + 0xBA);
+    if (id < FIRST_ADDED || id >= FIRST_ADDED + g_nadded || !g_face_px[id - FIRST_ADDED]) return rect;
+    return ld32(FACE_RECTS + (uint32_t)(id - FIRST_ADDED) * 16u + 8) ? FACE_RECTS + (uint32_t)(id - FIRST_ADDED) * 16u : rect;
 }

@@ -3969,3 +3969,6 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - 2026-12-21: gear-screen name plates (browse 819408A0, confirmed 81940224: same per-id table as the character
   card) show the added character's own plate [confirmed, PC pictures, Silver and Blaze]. Found: Silver's 3D preview
   on the confirmed card is Rouge's model (render = gltf; Blaze's native pack shows her own).
+- 2026-12-21: results rows show an added character's own face (free cell of the face sheet painted by the renderer,
+  rect patch 8192C874) [confirmed, PC picture, Silver and Blaze]; SR_IDSITES tool. Open: results names (no free
+  cell on the name sheet), the minimap face.

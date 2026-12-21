@@ -483,3 +483,18 @@ replace Amy's default-gear pack. Kept outside git (`characters/Blaze/` in the te
   because the race phase stays 0xE while the AI drives player 1). render = gltf characters' boost stays in
   custom_racer.c (one place). PC test [confirmed, log]: player 1 + seven computer Blazes, full Metal City race:
   select 1, boost 24, trick 95, jump 4, damage 10, attack 2, victory 1, place 3, defeat 1. Not heard by ear yet.
+
+## Race and results faces / names (2026-12-21)
+- Tool: SR_IDSITES=1 logs each code site that reads an added id once (site, racer, game mode, race phase, step):
+  char_id_seen() now gets the load's address (ppc2c.py). Race with Blaze: Player Entry 16 sites, race load
+  8183E3C8 81845640 81895E34 818D8528 81813708 818A7DC8, race 8199EA9C 81838DB4 81831E28 81832164 8182635C 81819380
+  81819BE4 8186F3D0 818B6A40 8199E984 81823034 81823040, results 81929CC0 8192AB30 (name rect) 8192C854 (face rect).
+- **Results faces [confirmed, PC picture]:** the rows draw faces from the race HUD's 256 x 256 C8 sheet (faces,
+  "1P".."COM" tags; Dolphin name tex1_256x256_d8d7b29f19324bf2_843adf87433cfe86_9), rect 819F28B8 + id x 16
+  {x, y, w, h} (38 x 30). An added character gets a free cell ((196,178), (94,202), (196,208) on the USA sheet; 3
+  characters); gx_sheet_overlay (gx_texture.c) paints its face (head cut from the card picture, white rim) into the
+  cell when the sheet is decoded; patch 8192C874 points the row at the cell's rect (FACE_RECTS 0x81AF6F00).
+- **Open:** results names (name sheet tex1_256x256_b2fa4848370a5ee8_038e246c9b4efd90_8, C4, 128 x 20 cells from
+  819F2DD0 + id x 16, read 8192AB30; the sheet has no free cell: needs another texture for that one quad, drawn by
+  f_80008C3C with the sheet bound earlier); the minimap face (not one of the race sites above that index a face
+  table; likely chosen at race load).

@@ -761,6 +761,9 @@ decl void char_slots_card(Cpu* c, uint32_t obj, uint32_t seat);
 # ... and the gear cards' name plates (same per-id table): the added character's own plate
 decl void char_slots_name_plate(uint32_t obj, uint32_t slot);
 81940224 after char_slots_name_plate(c->r[30], 0x88);
+# results rows: an added character's own face (a free cell of the face sheet, painted by the renderer)
+decl uint32_t char_slots_face_rect(uint32_t racer, uint32_t rect);
+8192C874 after c->r[15] = char_slots_face_rect(c->r[30], c->r[15]);
 819408A0 after char_slots_name_plate(c->r[30], 0x8A);
 # Added gears (char_slots.c, gear/<Name>/gear.ini): the gear cycler wraps after the last gear id in the moved table
 # (imm.txt's 42 is the Shoes' last), and racer files named after an added gear's number read its stats_from gear's.
