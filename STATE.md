@@ -19,6 +19,14 @@ version (OLED was asleep; still test5), 32-bit No-PC on a device. Known: humans 
 apart = late presses (lockstep limit; rollback study `claude/rollback-feasibility`: rollback hides ~3 frames on
 PC, 1 on S23, 0 on Switch).
 
+## PlayStation 5 alpha (2026-12-21)
+
+**Released** as an extra download on v0.15.5 (`SonicRiders-PS5-Setup-v0.15.5.zip`): a community port by magatsu_
+(Discord), now in the tree (`ps5/`, `setup.ps1 -Target ps5`, `make_release.py --flavor ps5`; guide
+docs/install-ps5.md). **Tested** by us: the Windows build from the tree and from the release zip (signed title
+folder made). **Not tested** by us: any PS5 (none here; the contributor ran their own build, online with PC
+included). Each release: build the PS5 zip too and say it was not run on hardware by the maintainer.
+
 ## What v0.15.0 holds (status)
 
 - **Eight players online, BETA** (PC, Linux, Android, Mac; never on iOS): up to eight humans in one race, in-game
