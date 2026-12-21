@@ -16,7 +16,7 @@ uint8_t* ppc_mem_base_var;
 
 #define WINDOW_SIZE (LOCKED_CACHE_PHYS + LOCKED_CACHE_SIZE)
 
-#ifndef __SWITCH__
+#if !defined(__SWITCH__) && !defined(SR_PS5)  /* PS5: ps5/src/platform_ps5.c (direct memory) */
 void mem_init(void) {
 #ifdef _WIN32
     uint8_t* w = VirtualAlloc(NULL, WINDOW_SIZE, MEM_RESERVE, PAGE_NOACCESS);

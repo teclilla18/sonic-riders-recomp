@@ -140,3 +140,7 @@ fps-drop-reports/
 *.rrsnd
 *.rrjetfx
 *.rrjets
+# a PS5 icon of your own (setup.ps1 -Target ps5 uses it by default): yours, not the repository's
+setup/ps5-icon.png
+# the PS5 title folder setup.ps1 -Target ps5 builds (game code made from your disc: never commit)
+dist/

@@ -8,13 +8,15 @@ extern "C" {
 /* SCREEN_FIT: the window's (or screen's) aspect, 4:3 to 32:9, with a wider picture (not stretched) */
 /* SCREEN_WIDE: a fixed 16:9 picture, HUD at its edges. 2 was "16:9 stretched" (removed 2026-11-06): a saved 2 reads as SCREEN_FIT */
 enum { SCREEN_4_3, SCREEN_WIDE, SCREEN_REMOVED_2, SCREEN_FIT, SCREEN_MODES };
+/* PC window modes (setting fullscreen; older builds saved 0/1, and read any non-zero value as fullscreen) */
+enum { FS_WINDOW, FS_BORDERLESS, FS_EXCLUSIVE, FS_MODES };
 
 typedef struct Settings {
     int screen;    /* SCREEN_*: 4:3 letterboxed, 16:9 widescreen (patched cameras), 16:9 stretched, fit window */
     int show_fps;  /* frame counter in the corner */
     int resolution;  /* RES_*: internal resolution of the Switch renderer (the PC build keeps 2x) */
     int chaos_emerald;  /* the Chaos Emerald gear (Super Sonic) is unlocked; nothing else is (gx_render.c) */
-    int fullscreen;     /* PC: borderless fullscreen window (F11 / Alt+Enter, or the menu); unused on the Switch */
+    int fullscreen;     /* PC: FS_* window mode (F11 / Alt+Enter toggles window <-> borderless); unused on the Switch */
     int framerate;      /* FR_*: what happens when a frame takes longer than a 60 Hz retrace (frame_pacing.c) */
     int handheld_gpu;   /* Switch: Nintendo's 384 MHz handheld GPU configuration (platform_set_handheld_gpu) */
     int hud_stretch;    /* SCREEN_WIDE: 2D (HUD, menus) stretched to the width instead of 4:3 in the middle;

@@ -21,7 +21,7 @@
 <h3 align="center">Sonic Riders, running natively. No emulator.<br>Race up to eight players online (beta) on Windows, Linux / Steam Deck, Android and Mac, or up to four on one screen.</h3>
 
 <p align="center">
-  On Windows PC, Nintendo Switch, Android, Linux / Steam Deck, Mac, iPhone / iPad, and Switch 2 via homebrew (experimental alpha).
+  On Windows PC, Nintendo Switch, Android, Linux / Steam Deck, Mac, iPhone / iPad, and Switch 2 and PlayStation 5 via homebrew (experimental alphas).
 </p>
 
 <p align="center">
@@ -55,7 +55,7 @@
   <img src="https://img.shields.io/badge/Status-Playable-brightgreen" alt="Status: playable">
   <a href="https://github.com/teclilla18/sonic-riders-recomp/stargazers"><img src="https://img.shields.io/github/stars/teclilla18/sonic-riders-recomp?style=flat&logo=github&color=yellow" alt="GitHub stars"></a>
   <br>
-  <img src="https://img.shields.io/badge/Platform-PC%20%7C%20Switch%20%7C%20Switch%202%20Alpha%20%7C%20Android%20%7C%20Linux%20%7C%20Mac%20%7C%20iOS-green" alt="Platforms: PC, Switch, Switch 2 Alpha, Android, Linux, Mac, iOS">
+  <img src="https://img.shields.io/badge/Platform-PC%20%7C%20Switch%20%7C%20Switch%202%20Alpha%20%7C%20PS5%20Alpha%20%7C%20Android%20%7C%20Linux%20%7C%20Mac%20%7C%20iOS-green" alt="Platforms: PC, Switch, Switch 2 Alpha, PS5 Alpha, Android, Linux, Mac, iOS">
   <a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.5"><img src="https://img.shields.io/badge/Nintendo%20Switch%202-Experimental-orange" alt="Nintendo Switch 2: experimental"></a>
   <br>
   <img src="https://img.shields.io/badge/Type-Static%20Recompilation-blueviolet" alt="Type: static recompilation">
@@ -79,7 +79,7 @@
 ## Online crossplay
 
 Start the game and choose **Mode Select → Online**. Eight-player online is a **beta**: bugs still exist. v0.15.5 made it much steadier.
-Everyone needs the same online version (49, v0.15.5 recommended). PC, Linux / Steam Deck, Android, Mac, iPhone and iPad race together; Switch and Switch 2 cannot play online for now.
+Everyone needs the same online version (49, v0.15.5 recommended). PC, Linux / Steam Deck, Android, Mac, iPhone and iPad race together, and the PlayStation 5 alpha joins them; Switch and Switch 2 cannot play online for now.
 
 - Choose **Quick Race** or **Open Rooms** to find other racers.
 - To play with friends, select **Create Private Room** and share the code privately. Friends select **Join by Code**.
@@ -156,6 +156,7 @@ Updating? Stable versions update with one press of **UPDATE NOW** in the app (th
 |---|---|---|
 | **Nintendo Switch 2** (experimental alpha) | [SonicRiders-Switch2-Setup-v0.15.5.zip](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.5) | [Picture booklet](https://teclilla18.github.io/sonic-riders-recomp/install-switch2.html) · [Alpha guide](docs/SWITCH2-ALPHA.md) |
 | a modded **Nintendo Switch** / Lite / OLED | `SonicRiders-Switch-Setup-<version>.zip` from the [latest release](../../releases/latest) | [Picture booklet](https://teclilla18.github.io/sonic-riders-recomp/install-switch.html) · [Install on Switch](docs/INSTALL.md#install-on-switch) |
+| a jailbroken **PlayStation 5** (alpha, community port; built on a Windows PC or Linux) | [SonicRiders-PS5-Setup-v0.15.5.zip](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.5) | [Install on PS5](docs/install-ps5.md) |
 | a **Windows PC** | `SonicRiders-PC-Setup-<version>.zip` | [Install on PC](docs/INSTALL.md#install-on-pc) |
 | an **Android phone** (64-bit, Android 11+) | `SonicRiders-Android-Setup-<version>.zip` | [Install on Android](docs/INSTALL.md#install-on-android) |
 | an **Android phone, no PC needed** (beta) | [v0.15.5 standalone installer](https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.15.5/RidersRebuilt-Android-NoPC-64bit-v0.15.5.zip) (older 32-bit phones: [32-bit zip](https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.15.5/RidersRebuilt-Android-NoPC-32bit-v0.15.5.zip)) | [How it works](docs/ANDROID-NO-PC.md) |
@@ -219,7 +220,7 @@ rest 15 % each), judged by hand at each release; `tools/make_progress.py` draws 
 | Whole game playable | 90 % | Grand Prix freeze after character select (#18), rare "Now Loading" hang (#6) |
 | Graphics match the GameCube | 83 % | Lens flare (#7), story cutscene monitor (#4), stronger speed blur (#3) |
 | Switch performance | 70 % | 60 fps at stock clocks (#1), 3-4 player races at 60 with an overclock (#2) (done on main: heavy 1P views hold 60 at 1.5x with picture options, overclocked) |
-| Platforms | 92 % | Mac added in v0.15.0. Redmi A3 PowerVR (#45), physical Steam Deck, and Switch Lite / original / docked reports (#9) still need coverage. |
+| Platforms | 92 % | Mac added in v0.15.0; PlayStation 5 alpha added (community port by magatsu_, not yet run on hardware by the maintainer). Redmi A3 PowerVR (#45), physical Steam Deck, and Switch Lite / original / docked reports (#9) still need coverage. |
 | Online play | 94 % | Eight-player online shipped as a beta in v0.15.0 (not on Switch / Switch 2). Remaining work includes misplaced HUD elements in 3–4 player rooms, texture-pack stalls and iOS online. |
 | Features and polish | 87 % | [PC upscaling, ray shadows and city skies](docs/notes/remaster-look.md) tested on Windows in this development branch. Physical HDR and high refresh still need testing. Auto spin and installer improvements tested on PC. Sonic's Shoes full-speed card preview, authored countdown and native Super Shadow flight verified on Windows. Remaining: custom music, right-stick camera, code mods/new characters and background texture-pack loading on Switch. |
 
@@ -281,6 +282,7 @@ Licensed under the [Mozilla Public License 2.0](LICENSE). The translator license
 
 - README header: Sonic Riders promotional artwork © [SEGA](https://sonic.sega.jp/riders/).
 - Riders Rebuilt section animation: [Sonic Riders GIF hosted on Reddit](https://i.redd.it/20rt6qvlpr1e1.gif).
+- magatsu_ (Discord): the PlayStation 5 port. It builds on Mihawk's [PS5_PayloadSDK](https://github.com/mihawk-99/PS5_PayloadSDK), [PS5_Vulkan](https://github.com/mihawk-99/PS5_Vulkan) and [PS5_Mesa](https://github.com/mihawk-99/PS5_Mesa) and on [PS5_Dusklight](https://github.com/griches/PS5_Dusklight); details in [ps5/VENDORED.md](ps5/VENDORED.md).
 - The teams behind ouncebrew/ounce-devkit, libounce, OunceVK, kaiHEN, Seedsow and OunceShell: the Switch 2 homebrew tools. See the [alpha guide](docs/SWITCH2-ALPHA.md#credits-and-transparency).
 - [SwitchWakerHD](https://github.com/centollOS/SwitchWakerHD) and
   [ZeldaWWHDRecomp](https://github.com/ZeldaWWHDRecomp/ZeldaWWHDRecomp): the approach, and the
