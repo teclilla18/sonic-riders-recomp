@@ -4058,3 +4058,8 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   fetch the id, 8193FA1C plays the character's own select line and skips the game's [confirmed, log]. (3) Trick
   lines at the landing: landed (state 8-13 -> 5 / 18 / 19) = trick line, failed (any other but jump / fall) = damage
   line [implemented; not yet seen in a log].
+- 2026-12-21: user: "Blaze should not be a fly type" (seen in the race). Checked on PC with Silver (17, fly) and Blaze
+  (18) both installed: racer +0xA40 = pointer to the character info row the race uses; Blaze's racer points at Amy's
+  row (type 0 = speed), and her racer struct equals Amy's on the same gear [confirmed, RAM dumps]. Racer +0xBE = the
+  gear's kind (gear record +4, +1 for Eggman), not the character type. Not reproduced: needs what the user saw.
+  Lead for the air tank colours: roster.md's two 0x220-byte per-character "colour ramp" tables (REL data 1CB18, 1D370).
