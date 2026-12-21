@@ -3972,3 +3972,9 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - 2026-12-21: results rows show an added character's own face (free cell of the face sheet painted by the renderer,
   rect patch 8192C874) [confirmed, PC picture, Silver and Blaze]; SR_IDSITES tool. Open: results names (no free
   cell on the name sheet), the minimap face.
+- 2026-12-21 (user's report from playing): page 2 fixes. (1) Picking by hand failed: after each cursor move the game
+  calls f_8193FB08 (set character) with the id it read back = the base, which overwrote the added id (stick on page 2:
+  Blaze became Rouge); 8193FB08 now keeps the added id in that case [confirmed, scripted stick moves]. (2) The dark
+  band slid away with the grid: our copy of the strip's band part is moved against the slide and listed last (parts
+  later in the list are drawn behind). (3) Tiles are faces: `face = x y w h` (percent of the card picture), fitted
+  whole, see-through around. (4) "?" centred on the plate. (5) The badge's cell is set on a flip back to page 1.
