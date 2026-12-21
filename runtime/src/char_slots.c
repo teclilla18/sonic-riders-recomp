@@ -117,8 +117,16 @@ static const char k_letters[] = "STKAJMWECRDP012ZO";  /* native file letters by 
 
 /* site: the load's address. SR_IDSITES=1 (research): each site that reads an added character's id is logged once
  * with the game mode, to find the reads a screen uses (the ones to make real in char_slots.txt). */
+static int g_select_racer = -1;
 uint32_t char_id_seen(uint32_t id, uint32_t ea, uint32_t site) {
     if (id < FIRST_ADDED || id > 0xFF || ea - (RACERS + 0xB0u) >= 8u * RACER_SIZE) return id;
+    switch (site) {  /* Player Entry: the id fetched for the game's own "selected" line (f_8193FA1C, kind 6) */
+    case 0x8193DFD4u: case 0x8193E160u: case 0x8193E280u: case 0x8193E2D8u:
+    case 0x8193E8F4u: case 0x8193EAD0u: case 0x8193EBF0u: case 0x8193EC48u:
+        g_select_racer = (int)((ea - RACERS) / RACER_SIZE);  /* char_slots_mute_select plays the character's own */
+        break;
+    default: break;
+    }
     static int log = -1;
     if (log < 0) log = getenv("SR_IDSITES") != NULL;
     if (log) {
@@ -744,7 +752,8 @@ int char_slots_cursor(Cpu* c) {
  * Events, from the racer's own state (notes/game-addresses.md):
  *   boost    +0xA28 bit 0x400 rising
  *   jump     state byte +0x1034 becomes 6
- *   trick    state enters 8-13 (trick jumps)
+ *   trick    a trick jump (states 8-13) ends on the board, a rail or in flight (5, 18, 19) = landed; ending in
+ *            any other state but a jump or fall = failed: a damage line
  *   damage   state enters 17 (spin) or 22 (knocked down), or the racer is hit by a boost attack
  *   attack   the racer's boost attack hits someone (81897034, shoes_attack_entry -> char_slots_attack)
  *   victory / place / defeat   at the finish (+0xBC 0 -> 1 with laps done +0x102B > 0, or for player 1 the race phase
@@ -816,7 +825,8 @@ static void char_slots_voices(void) {
             int trick = state >= 8 && state <= 13, was_trick = last_state[r] >= 8 && last_state[r] <= 13;
             if (pending & 2 || ((state == 17 || state == 22) && state != last_state[r])) event = VOICE_DAMAGE;
             else if (pending & 1) event = VOICE_ATTACK;
-            else if (trick && !was_trick) event = VOICE_TRICK;
+            else if (was_trick && !trick && (state == 5 || state == 18 || state == 19)) event = VOICE_TRICK;  /* landed it */
+            else if (was_trick && !trick && state != 6 && state != 7) event = VOICE_DAMAGE;             /* failed it */
             else if (state == 6 && last_state[r] != 6) event = VOICE_JUMP;
             else if ((flags & 0x400u) && !(last_flags[r] & 0x400u)) event = VOICE_BOOST;
         }
@@ -830,19 +840,35 @@ static void char_slots_voices(void) {
     }
 }
 
-/* Player Entry: an added character's select line when its player confirms it (state 1 -> 2, work +0x38 + seat) */
-static void char_slots_select_voice(uint32_t work) {
+/* Player Entry, once a frame (char_slots_grid): when a player confirms an added character (work +0x38 + seat goes
+ * 1 -> 2 / 3, the gear list opens) the gear list starts on the character's own gear (default_gear = <added gear>). */
+static void char_slots_default_gear(uint32_t work) {
     static uint8_t last[4];
-    static int bound[4] = {-1, -1, -1, -1};
     for (uint32_t seat = 0; seat < 4; seat++) {
         uint8_t st = ld8(work + 0x38 + seat);
         const Added* a = added_of((int)ld8(RACERS + seat * RACER_SIZE + 0xBA));
-        if (a && last[seat] == 1 && (st == 2 || st == 3)) {
-            if (bound[seat] != a->id) { voice_bank_set_racer((int)seat, a->name); bound[seat] = a->id; }
-            voice_bank_play((int)seat, VOICE_SELECT);
-        }
+        if (a && a->default_gear[0] && last[seat] == 1 && (st == 2 || st == 3))
+            for (int k = 0; k < g_ngears; k++)
+                if (g_gears[k].id && !strcasecmp(g_gears[k].name, a->default_gear)) {
+                    st8(RACERS + seat * RACER_SIZE + 0xBB, (uint8_t)g_gears[k].id);
+                    rt_log("[chars] %s: gear list starts on %s (gear %d)", a->name, g_gears[k].name, g_gears[k].id);
+                }
         last[seat] = st;
     }
+}
+
+/* patches.txt, 8193FA1C (Player Entry's "selected" voice line of a character, from the menu's voice bank): for an
+ * added character the game would say its base's line (Silver: Rouge's, Blaze: Amy's). Its own select line plays
+ * instead (voices/<Name>/, event select; none = silent). 1 = the game's line is skipped. */
+int char_slots_mute_select(void) {
+    int r = g_select_racer;
+    g_select_racer = -1;
+    if (r < 0 || r >= 8) return 0;
+    const Added* a = added_of((int)ld8(RACERS + (uint32_t)r * RACER_SIZE + 0xBA));
+    if (!a) return 0;
+    voice_bank_set_racer(r, a->name);
+    voice_bank_play(r, VOICE_SELECT);
+    return 1;
 }
 
 void char_slots_frame(void) {
@@ -1558,7 +1584,7 @@ void char_slots_grid(Cpu* c, uint32_t obj) {
     if (!g_page) e = t * t;  /* coming back: the same curve mirrored */
     {
         uint32_t work = grid_work(obj);
-        if (work) char_slots_select_voice(work);
+        if (work) char_slots_default_gear(work);
     }
     float x = -(float)GRID_SHIFT * e;
     memcpy(&g_grid_x, &x, 4);

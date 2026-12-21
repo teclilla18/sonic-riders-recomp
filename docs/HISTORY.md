@@ -4051,3 +4051,10 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - 2026-12-21: gear.ini `riders = <names>` now works for added characters (the game's rider mask knows 17 ids):
   81941728 char_slots_gear_rider decides by the racer's real character. Flame Lance is Blaze-only (user) [confirmed,
   PC: Blaze reaches it, Amy's list skips it].
+- 2026-12-21 (user's report): (1) `default_gear = <added gear>`: the gear list opens on it when the character is
+  confirmed (work +0x38 + seat 1 -> 2/3) [confirmed, log + picture]. (2) Select voice order: the game says a
+  character's "selected" line at the gear confirm through f_8193FA1C(id, 6) (table 819EA180 + id x 9 + kind, the
+  menu's voice bank), so added characters said their base's line; char_id_seen notes the racer at the 8 sites that
+  fetch the id, 8193FA1C plays the character's own select line and skips the game's [confirmed, log]. (3) Trick
+  lines at the landing: landed (state 8-13 -> 5 / 18 / 19) = trick line, failed (any other but jump / fall) = damage
+  line [implemented; not yet seen in a log].
