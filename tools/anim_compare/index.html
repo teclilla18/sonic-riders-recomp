@@ -80,8 +80,17 @@ function makeView(el){
 const L=makeView(document.getElementById('vl')), R=makeView(document.getElementById('vr'));
 let syncing=false; // the two cameras follow each other
 for(const [a,b] of [[L,R],[R,L]]) a.ctl.addEventListener('change',()=>{ if(syncing)return; syncing=true; b.cam.position.copy(a.cam.position); b.cam.quaternion.copy(a.cam.quaternion); b.ctl.target.copy(a.ctl.target); b.ctl.update(); syncing=false; });
-function resize(){ for(const v of [L,R]){ const w=v.el.clientWidth,h=v.el.clientHeight; v.r.setSize(w,h,false); v.cam.aspect=w/h; v.cam.updateProjectionMatrix(); } }
+// The views follow their boxes every frame (a tab opened in the background starts at size 0), and a lost graphics
+// context (a game starting or closing can take it) reloads the page once it is back instead of staying black.
+function resize(){ for(const v of [L,R]){ const w=v.el.clientWidth,h=v.el.clientHeight; if(!w||!h||(v.w===w&&v.h===h)) continue; v.w=w; v.h=h; v.r.setSize(w,h,false); v.cam.aspect=w/h; v.cam.updateProjectionMatrix(); } }
 addEventListener('resize',resize);
+function trouble(msg){ let d=document.getElementById('trouble'); if(!d){ d=document.createElement('div'); d.id='trouble'; d.style.cssText='position:fixed;left:50%;top:40%;transform:translate(-50%,-50%);background:#3a1620;color:#fff;border:1px solid #c66;padding:18px 22px;border-radius:10px;font:15px system-ui;z-index:99;max-width:520px;text-align:center'; document.body.appendChild(d); } d.innerHTML=msg+'<br><br><button onclick="location.reload()" style="font:15px system-ui;padding:6px 16px">Reload</button>'; }
+for(const v of [L,R]){
+  v.r.domElement.addEventListener('webglcontextlost',e=>{ e.preventDefault(); trouble('The 3D view lost the graphics card (this can happen when a game starts or closes).'); });
+  v.r.domElement.addEventListener('webglcontextrestored',()=>location.reload());
+}
+addEventListener('error',e=>trouble('The viewer hit an error: '+(e.message||'unknown')));
+addEventListener('unhandledrejection',e=>trouble('The viewer could not load a file: '+((e.reason&&e.reason.message)||e.reason||'unknown')));
 
 const loader=new GLTFLoader();
 const load=u=>new Promise((res,rej)=>loader.load(u,res,undefined,rej));
@@ -140,7 +149,7 @@ document.getElementById('export').onclick=()=>{
   const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([lines.join('\n')+'\n'],{type:'text/plain'})); a.download='motion-map.ini'; a.click(); };
 addEventListener('keydown',e=>{ if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return; if(e.key===' '){playBtn.click();e.preventDefault();} if(e.key==='ArrowLeft')document.getElementById('prev').click(); if(e.key==='ArrowRight')document.getElementById('next').click(); });
 let last=performance.now();
-function tick(now){ const dt=(now-last)/1000; last=now; if(playing) t+=dt*parseFloat(document.getElementById('speed').value); apply(); L.r.render(L.scene,L.cam); R.r.render(R.scene,R.cam); requestAnimationFrame(tick); }
+function tick(now){ const dt=Math.min((now-last)/1000,0.1); last=now; resize(); if(playing) t+=dt*parseFloat(document.getElementById('speed').value); apply(); L.r.render(L.scene,L.cam); R.r.render(R.scene,R.cam); requestAnimationFrame(tick); }
 resize(); select(cur||order()[0]); requestAnimationFrame(tick);
 window.__ready=true;
 </script></body></html>
