@@ -2057,6 +2057,8 @@ int mod_list(int kind, float cw) {
     return shown;
 }
 
+void tracks_ui(float cw);  /* Add track..., below the Custom Music stage names */
+
 /* Mods sorted by kind (user, 2026-12-12: one list mixing texture packs, songs and gear was a jumble). The kind comes
  * from what each mod folder holds (mod_kind); song packs are on the Custom Music page. */
 void page_mods(float w) {
@@ -2070,6 +2072,8 @@ void page_mods(float w) {
     if (!mod_list(MK_GEAR, cw)) note("None yet. Character models, Extreme Gear models and gear stats show up here.");
     ImGui::Spacing();
     section("STAGES");
+    tracks_ui(cw);
+    ImGui::Spacing();
     if (!mod_list(MK_STAGES, cw)) note("None yet. Mods that change the stages show up here.");
     bool other = false;
     for (const Mod& m : g_mods) other |= m.kind == MK_OTHER;
@@ -2123,6 +2127,171 @@ const MusCat kCats[kNCats] = {
     {"Title screen", "TS", MC(0x64748B, 0x1E293B), true},       {"Main menu", "MM", MC(0xE3A82B, 0x7C4A03), true},
     {"Results", "RS", MC(0x22C55E, 0x14532D), true}};
 #undef MC
+
+/* ---------------------------------------------------------------- Add track (user, 2026-12-21: players build their
+ * own tracks with a track editor and race them here). A race stage is three files: <n><s> (one player), <n><s>M (two
+ * players) and <n><s>V (three and four players), each a compressed archive (big-endian 0x80000001, then the unpacked
+ * size). The folder the player picks is searched, only that folder, for such sets; <n> (1-16) is the race track the
+ * stage was made on (its stage code), <s> an optional letter. Each set the player keeps becomes a stage mod that
+ * replaces one race track: mods\<name>\files\<track>, <track>M, <track>V (runtime/src/mods.c). Found by the files'
+ * shape, never by which program made them. */
+struct TrackSet { std::wstring dir; std::string base; int target = 0; bool on = true; };
+std::vector<TrackSet> g_trk;
+std::string g_trk_msg;
+int g_trk_state;  /* 0 nothing, 1 sets found (choose), 2 added, 3 problem */
+
+bool stage_archive_ok(const std::wstring& p) {
+    FILE* f = _wfopen(p.c_str(), L"rb");
+    if (!f) return false;
+    unsigned char h[8] = {};
+    bool ok = fread(h, 1, 8, f) == 8;
+    fseek(f, 0, SEEK_END);
+    long size = ftell(f);
+    fclose(f);
+    uint32_t magic = (uint32_t)h[0] << 24 | h[1] << 16 | h[2] << 8 | h[3];
+    uint32_t unpacked = (uint32_t)h[4] << 24 | h[5] << 16 | h[6] << 8 | h[7];
+    return ok && size > 8 && magic == 0x80000001u && unpacked > 0 && unpacked < (64u << 20);
+}
+
+void tracks_scan(const std::wstring& dir) {
+    g_trk.clear();
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW((dir + L"\\*").c_str(), &fd);
+    if (h != INVALID_HANDLE_VALUE) {
+        do {
+            if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+            std::string n = narrow(fd.cFileName);
+            size_t d = 0;
+            while (d < n.size() && n[d] >= '0' && n[d] <= '9') d++;
+            if (d == 0 || d > 2 || n.size() > d + 1) continue;
+            if (n.size() == d + 1 && !isalpha((unsigned char)n[d])) continue;
+            int stage = atoi(n.c_str());
+            if (stage < 1 || stage > kNStages) continue;
+            std::wstring b = dir + L"\\" + widen(n);
+            if (!stage_archive_ok(b) || !stage_archive_ok(b + L"M") || !stage_archive_ok(b + L"V")) continue;
+            TrackSet t;
+            t.dir = dir;
+            t.base = n;
+            t.target = stage;
+            g_trk.push_back(t);
+        } while (FindNextFileW(h, &fd));
+        FindClose(h);
+    }
+    std::sort(g_trk.begin(), g_trk.end(), [](const TrackSet& a, const TrackSet& b) { return a.base < b.base; });
+    if (g_trk.empty()) {
+        g_trk_state = 3;
+        g_trk_msg = "No track found in this folder. A track is three files that belong together, for example 6X, 6XM "
+                    "and 6XV: pick the folder that holds them.";
+        return;
+    }
+    g_trk_state = 1;
+    g_trk_msg = g_trk.size() == 1 ? "Found 1 track. Choose which race track it replaces, then press Add."
+                                  : "Found " + std::to_string(g_trk.size()) +
+                                        " tracks. Tick the ones you want, choose which race track each replaces, then "
+                                        "press Add.";
+}
+
+void tracks_install() {
+    std::wstring mods = path(L"mods");
+    CreateDirectoryW(mods.c_str(), nullptr);
+    int added = 0;
+    bool failed = false;
+    for (const TrackSet& t : g_trk) {
+        if (!t.on) continue;
+        std::string track = kCats[t.target - 1].name;
+        std::string name = "New track on " + track + " (" + t.base + ")";
+        std::string folder = name;
+        for (int i = 2; exists(mods + L"\\" + widen(folder)); i++) folder = name + " " + std::to_string(i);
+        std::wstring dst = mods + L"\\" + widen(folder), files = dst + L"\\files";
+        CreateDirectoryW(dst.c_str(), nullptr);
+        CreateDirectoryW(files.c_str(), nullptr);
+        std::wstring src = t.dir + L"\\" + widen(t.base), to = files + L"\\" + std::to_wstring(t.target);
+        bool ok = true;
+        for (const wchar_t* sfx : {L"", L"M", L"V"}) ok = CopyFileW((src + sfx).c_str(), (to + sfx).c_str(), FALSE) && ok;
+        ok = ok && write_text(dst + L"\\mod.ini", "[mod]\nname=" + name + "\ntype=stages\ngame=GXEE8P\ndescription=Track "
+                                                      "files " + t.base + ", in place of " + track + "\n");
+        if (!ok) { rm_tree(dst); failed = true; continue; }
+        added++;
+    }
+    mods_load();
+    mods_save();
+    g_trk.clear();
+    if (failed) {
+        g_trk_state = 3;
+        g_trk_msg = "Couldn't copy a track into the mods folder (disk full?).";
+    } else if (!added) {
+        g_trk_state = 0;
+    } else {
+        g_trk_state = 2;
+        g_trk_msg = (added == 1 ? std::string("Added the track") : "Added " + std::to_string(added) + " tracks") +
+                    ", turned on. Pick the replaced race track in the game. It keeps that track's name, music and map.";
+    }
+}
+
+void tracks_ui(float cw) {
+    note("Built a track with a track editor? Pick the folder that holds its stage files (three files that belong "
+         "together, for example 6X, 6XM and 6XV). Each new track takes the place of one race track.");
+    ImGui::BeginDisabled(g_trk_state == 1);
+    if (ImGui::Button("Add track...")) {
+        std::wstring f = pick_folder(GetActiveWindow(), L"Pick the folder with the track's stage files");
+        if (!f.empty()) tracks_scan(f);
+    }
+    ImGui::EndDisabled();
+    if (g_trk_state == 1) {
+        for (int i = 0; i < (int)g_trk.size(); i++) {
+            TrackSet& t = g_trk[i];
+            ImGui::PushID(i);
+            ImGui::Checkbox(t.base.c_str(), &t.on);
+            ImGui::SameLine(120);
+            ImGui::TextUnformatted("replaces");
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(std::min(260.0f, cw - 200));
+            if (ImGui::BeginCombo("##to", kCats[t.target - 1].name)) {
+                for (int s = 1; s <= kNStages; s++)
+                    if (ImGui::Selectable(kCats[s - 1].name, s == t.target)) t.target = s;
+                ImGui::EndCombo();
+            }
+            ImGui::PopID();
+        }
+        bool any = false;
+        for (const TrackSet& t : g_trk) any |= t.on;
+        ImGui::BeginDisabled(!any);
+        if (ImGui::Button("Add")) tracks_install();
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel")) { g_trk.clear(); g_trk_state = 0; }
+    }
+    if (g_trk_state != 0) {
+        ImVec4 col = g_trk_state == 3 ? ImVec4(1.0f, 0.55f, 0.45f, 1) : g_trk_state == 2 ? ImVec4(0.5f, 0.9f, 0.6f, 1)
+                                                                                         : ImVec4(1, 1, 1, 1);
+        ImGui::PushStyleColor(ImGuiCol_Text, col);
+        ImGui::TextWrapped("%s", g_trk_msg.c_str());
+        ImGui::PopStyleColor();
+    }
+}
+
+/* testing the Add track part of the Mods page: SR_LAUNCHER_TRACKS=<folder> scans it as if picked,
+ * SR_LAUNCHER_TRACKS_TO=<base>=<1-16>,... changes targets, <base>=0 unticks one, SR_LAUNCHER_TRACKS_ADD=1 presses Add */
+void tracks_test_setup() {
+    const char* dir = getenv("SR_LAUNCHER_TRACKS");
+    if (!dir) return;
+    tracks_scan(widen(dir));
+    if (const char* to = getenv("SR_LAUNCHER_TRACKS_TO")) {
+        std::string all = to;
+        for (size_t a = 0; a <= all.size();) {
+            size_t c = all.find(',', a);
+            if (c == std::string::npos) c = all.size();
+            std::string kv = all.substr(a, c - a);
+            a = c + 1;
+            size_t e = kv.find('=');
+            if (e == std::string::npos) continue;
+            int v = atoi(kv.c_str() + e + 1);
+            for (TrackSet& t : g_trk)
+                if (t.base == kv.substr(0, e)) { if (v >= 1 && v <= kNStages) t.target = v; else t.on = false; }
+        }
+    }
+    if (getenv("SR_LAUNCHER_TRACKS_ADD") && g_trk_state == 1) tracks_install();
+}
 const char* const kWeights[4] = {"off", "rare", "normal", "often"};
 /* state: 0 ready to play in the game, 1 being converted, 2 could not be converted here (the game tries again) */
 struct MusicSong { std::string pack, pack_title, file, key, title; std::wstring full, adx; int w = 2, len = -1, state = 0; };
@@ -4553,6 +4722,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
      * choices (entry 0 = the original), SR_LAUNCHER_MUSIC_PLAY=<entry> starts a preview (silent with SR_LAUNCHER_SHOT),
      * SR_LAUNCHER_MUSIC_SIM=<races> writes simulated shares next to the picture */
     if (g_page == P_MUSIC && g_shot_file) music_test_setup();
+    if (g_page == P_MODS && g_shot_file) tracks_test_setup();
     if (g_shot_file || g_test || g_install_test || upd_test) {  /* drawn off-screen, without taking the focus */
         SetWindowPos(hwnd, nullptr, -10000, -10000, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
         ShowWindow(hwnd, SW_SHOWNOACTIVATE);

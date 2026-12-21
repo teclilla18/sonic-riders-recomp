@@ -121,6 +121,22 @@ python tools/disc_files.py extract "<your image>.iso" sonic "PS*"
 Then rename each `PSnn` / `PSnnM` file to `PTnn` / `PTnnM` and put them in `mods/SonicAsTails/files/`.
 (This is the test used during development: in a 4-player race, player 2 picked Tails and rode as Sonic.)
 
+## Adding your own tracks
+
+A race track on the disc is three files that belong together: `<n>` for one player, `<n>M` for two players and `<n>V`
+for three and four players (`6`, `6M`, `6V` is Babylon Garden). Track editors that write Sonic Riders stage files make
+the same three files, often with a letter after the number (`6X`, `6XM`, `6XV`); the number is the race track the new
+one was built on.
+
+- **PC launcher:** Mods > Stages > **Add track...**, pick the folder that holds the three files, choose which race track
+  each new track replaces, press **Add**. It becomes a stage mod like any other (on/off, order).
+- **By hand:** make `mods\<Track name>\files\` and copy the three files there, renamed to the track they replace
+  (`6X` -> `6`, `6XM` -> `6M`, `6XV` -> `6V`). Add a `mod.ini` with `type = stages` if you like.
+
+For now a new track takes the place of an original one: it keeps that track's name, music and course map. Tracks that
+need changes to the game's code (extra menu slots, new object behaviour) work only as far as their stage files go.
+Not tested online yet.
+
 ## Changing stats
 
 Stat changes go in the mod's `mod.ini`, under sections of their own. A mod can have stats, files, or

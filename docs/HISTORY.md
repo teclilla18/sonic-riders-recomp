@@ -3909,3 +3909,19 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   views. Humans 5-8 show as COM (the sheet has four player labels).
 - Release v0.15.5 replaces v0.15.0-v0.15.2 (user). Tested: regression runs, PC + Mac + S23 No-PC v0.15.5 room,
   cold Sandbox PC + Android PASS [confirmed]; iOS device, Switch hardware not run [uncertain].
+
+## 2026-12-21 · Add track: race tracks made with a track editor (Claude)
+
+- **Why:** the user wants players to build their own tracks. A community track editor writes standard Sonic Riders
+  stage files (compressed archives, big-endian `0x80000001` + unpacked size) for each track: `<n><s>`, `<n><s>M`,
+  `<n><s>V`. It also patches the game's code (new menu slots), which our recompiled code does not run.
+- **Found:** such stage files race in our port with the original code when they replace an original track's three
+  files, as a normal stage mod (`mods\<name>\files\6`, `6M`, `6V`, runtime/src/mods.c). PC, scripted Babylon Garden
+  races with the AI driving: Sonic's Shoes, Shadow's Shoes, Super Shadow, 59.9 fps, ~9,000-11,500 draws/frame, a
+  minute of racing, positions change [confirmed for one track]. Not seen: a whole race to the finish, path rides,
+  devices, online. The course map, name and music stay the replaced track's.
+- **Built:** launcher Mods > Stages > Add track... (launcher.cpp tracks_scan / tracks_install / tracks_ui): finds
+  sets by their files' shape in the picked folder (only that folder), the player picks which of the 16 race tracks
+  each replaces, writes a stage mod. Test hooks SR_LAUNCHER_TRACKS / _TO / _ADD with SR_LAUNCHER_SHOT on page 4.
+  Tested: off-screen launcher picked up two sets, added one, the game raced it [confirmed, PC].
+- **Next:** extra track slots (new tracks next to the originals) need our own menu and stage-table work.
