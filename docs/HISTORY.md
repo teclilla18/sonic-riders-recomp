@@ -4068,3 +4068,10 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   page of the first choosing player's character (no slide), and each frame any choosing player found on the other
   page is moved to the same cell of the page shown [confirmed, PC pictures]. Open: user saw Blaze use fly rings in
   one earlier playthrough (not reproduced; her race info row is Amy's).
+- 2026-12-21: animation comparison tool revamped (user: black views, then "revamp ... better and more accurate").
+  tools/anim_compare: 60 fps recording data with per-id context (runs, usual length, ids before / after), plain
+  names from the racer state, the added character placed as the game places it (on the game's board node 1, or
+  node 0 for on-foot clips), clip restarted with the game animation and looped (the runtime's rule), hidden
+  materials and gear joint / offset from motion-map.ini, the game's pose drawn as lines over it, automatic clip
+  guesses (rest-pose joint pairing, 24 pairs for Sonic / Silver), scrubber, keyboard, progress, crash guards.
+  Checked in a browser: all 26 ids select without error [confirmed]; the guesses are a ranking aid, not verified.

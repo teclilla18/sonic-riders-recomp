@@ -5,8 +5,8 @@ the recording and the exported racer model come from the player's own disc.
     py -3 -I tools/anim_compare/make_data.py <recording.rrar> <motion-map.ini> <out folder>
 
 recording.rrar: a race recorded with SR_ANIMREC=<file> (rr_anim.c: racer 0's animation id, state word and the game's
-local pose per step). Writes native-board.js (per animation id the longest unbroken run, every 2nd step = 30 fps,
-up to 4 s) and current-map.js (the motion map the tool starts from). The tool folder also needs native.glb (the
+local pose per step). Writes native-board.js (per animation id the longest unbroken run, every step = 60 fps,
+up to 6 s, with how often and how long the id ran and which ids came before and after it) and current-map.js (the motion map the tool starts from). The tool folder also needs native.glb (the
 racer's rigged model, launcher model exporter: SR_EXPORT=PS00,build/modkit-test), silver.glb (the character's
 model with clips, tools/ninja2glb --clips), gear.glb, and three.js (vendor/: three.module.js, three.core.js,
 jsm/loaders/GLTFLoader.js, jsm/utils/BufferGeometryUtils.js, jsm/utils/SkeletonUtils.js, jsm/controls/OrbitControls.js).
@@ -43,12 +43,24 @@ def main():
             current = (anim, [i])
             runs[anim].append(current)
     total = collections.Counter(f[1] for f in frames)
-    data = {"nodes": n, "parents": parents, "anims": {}}
+    data = {"nodes": n, "parents": parents, "fps": 60, "anims": {}}
+    order = [r for rs in runs.values() for r in rs]
+    order.sort(key=lambda r: r[1][0])
+    before, after = collections.defaultdict(collections.Counter), collections.defaultdict(collections.Counter)
+    for a, b2 in zip(order, order[1:]):
+        if frames[a[1][-1]][0] + 1 == frames[b2[1][0]][0]:  # one follows the other without a gap in the recording
+            after[a[0]][b2[0]] += 1
+            before[b2[0]][a[0]] += 1
     for anim, rs in runs.items():
-        best = max(rs, key=lambda r: len(r[1]))[1][:240:2]
+        # every step (60 per second) of the longest unbroken run, up to 6 s
+        best = max(rs, key=lambda r: len(r[1]))[1][:360]
         state = collections.Counter(frames[i][2] for i in best).most_common(1)[0][0]
-        data["anims"][str(anim)] = {"steps": total[anim], "state": "%08X" % state, "first_step": frames[best[0]][0],
-                                    "frames": [[round(x, 4) for x in frames[i][3]] for i in best]}
+        lengths = sorted(len(r[1]) for r in rs)
+        data["anims"][str(anim)] = {
+            "steps": total[anim], "state": "%08X" % state, "first_step": frames[best[0]][0],
+            "runs": len(rs), "median_run": lengths[len(lengths) // 2], "longest_run": lengths[-1],
+            "before": [k for k, _ in before[anim].most_common(3)], "after": [k for k, _ in after[anim].most_common(3)],
+            "frames": [[round(x, 4) for x in frames[i][3]] for i in best]}
     os.makedirs(out, exist_ok=True)
     open(os.path.join(out, "native-board.js"), "w").write("window.NATIVE=" + json.dumps(data, separators=(",", ":")) + ";")
     m = {}

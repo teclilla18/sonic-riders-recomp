@@ -1,146 +1,268 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>Silver animation comparison</title>
+<html lang="en"><head><meta charset="utf-8"><title>Animation comparison</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-:root{--bg:#0f141b;--panel:#18202a;--row:#1e2834;--line:#2a3746;--text:#e8eef5;--dim:#8fa3b8;--acc:#7fd6e8;--ok:#3fbf93;--warn:#e8b34a}
+:root{--bg:#0f141b;--panel:#18202a;--row:#1e2834;--line:#2a3746;--text:#e8eef5;--dim:#8fa3b8;--acc:#7fd6e8;--ok:#3fbf93;--warn:#e8b34a;--bad:#e8788a}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.4 system-ui,Segoe UI,sans-serif;display:flex;height:100vh;overflow:hidden}
-nav{width:300px;flex:none;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column}
-nav h1{font-size:16px;margin:14px 14px 2px}nav p{color:var(--dim);font-size:12px;margin:0 14px 10px}
+nav{width:320px;flex:none;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column}
+nav h1{font-size:17px;margin:14px 14px 2px}nav p{color:var(--dim);font-size:12.5px;margin:0 14px 8px}
+#progress{margin:0 14px 10px;font-size:13px}#pbar{height:6px;background:var(--line);border-radius:3px;margin-top:5px;overflow:hidden}#pbar i{display:block;height:100%;background:var(--ok);width:0}
 #list{overflow:auto;flex:1;padding:0 8px 8px}
 .item{display:grid;grid-template-columns:auto 1fr auto;gap:2px 8px;padding:8px 10px;border-radius:8px;cursor:pointer;margin-bottom:3px}
-.item:hover{background:var(--row)}.item.on{background:#24364a}
-.item b{font-size:15px}.item .sub{grid-column:2/4;color:var(--dim);font-size:12px}
-.tag{font-size:11px;border-radius:8px;padding:1px 7px;align-self:center}
+.item:hover{background:var(--row)}.item.on{background:#24364a;outline:1px solid var(--acc)}
+.item b{font-size:15px}.item .sub{grid-column:1/4;color:var(--dim);font-size:12px}
+.tag{font-size:11px;border-radius:8px;padding:1px 7px;align-self:center;white-space:nowrap}
 .tag.approved{background:#1d4a3b;color:#a6f0d2}.tag.provisional{background:#4a3d1d;color:#f3d79a}.tag.needs{background:#4a1d26;color:#f3a6b4}.tag.unmapped{background:#2a3442;color:var(--dim)}
 main{flex:1;display:flex;flex-direction:column;min-width:0}
+#what{padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+#what h2{margin:0;font-size:18px}#what div{color:var(--dim);font-size:13px;margin-top:2px}
 #views{flex:1;display:flex;min-height:0}
 .view{flex:1;position:relative;border-right:1px solid var(--line);min-width:0}
 .view canvas{width:100%!important;height:100%!important;display:block}
-.label{position:absolute;left:12px;top:10px;background:#0f141bcc;padding:4px 10px;border-radius:6px;font-size:13px}
+.label{position:absolute;left:12px;top:10px;background:#0f141bcc;padding:5px 11px;border-radius:6px;font-size:13px;max-width:90%}
 .label small{color:var(--dim)}
-#bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px;background:var(--panel);border-top:1px solid var(--line)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:9px 14px;background:var(--panel);border-top:1px solid var(--line)}
 button{background:#24364a;color:var(--text);border:1px solid var(--line);border-radius:7px;padding:6px 11px;cursor:pointer;font:inherit}
 button:hover{border-color:var(--acc)}button.pri{background:var(--acc);color:#082029;border-color:var(--acc);font-weight:600}
-button.ok{background:var(--ok);color:#06231a;border-color:var(--ok);font-weight:600}
+button.ok{background:var(--ok);color:#06231a;border-color:var(--ok);font-weight:600;padding:8px 16px}
+button.bad{border-color:#6a2c3a;padding:8px 14px}
+button.sug{padding:4px 9px;font-size:13px}button.sug.on{border-color:var(--acc);background:#1d3a4a}
 select,input[type=text]{background:var(--row);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:6px;font:inherit}
-label{display:flex;gap:5px;align-items:center;color:var(--dim)}
-#time{font-variant-numeric:tabular-nums;color:var(--dim);min-width:150px}
+label{display:flex;gap:5px;align-items:center;color:var(--dim);user-select:none}
+#time{font-variant-numeric:tabular-nums;color:var(--dim);min-width:170px}
+#scrub{flex:1;min-width:120px}
 .sep{width:1px;height:24px;background:var(--line)}
 #note{flex:1;min-width:160px}
+#sugs{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.hint{color:var(--dim);font-size:12.5px}
+#trouble{position:fixed;left:50%;top:40%;transform:translate(-50%,-50%);background:#3a1620;color:#fff;border:1px solid #c66;padding:18px 22px;border-radius:10px;font:15px system-ui;z-index:99;max-width:560px;text-align:center}
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/jsm/"}}</script>
 <script src="native-board.js"></script>
 <script src="current-map.js"></script>
 </head><body>
-<nav><h1>Silver animation comparison</h1>
-<p>Left: what the game plays for each animation id (recorded in a race, on Sonic). Right: the Silver clip mapped to it. Unapproved ids come first. Decisions are saved in this browser.</p>
+<nav><h1 id="title">Animation comparison</h1>
+<p>Pick the clip that best matches what the game does, then press <b>Looks right</b>. Everything is saved in this browser as you go.</p>
+<div id="progress"><span id="ptext"></span><div id="pbar"><i></i></div></div>
 <div id="list"></div></nav>
-<main><div id="views">
+<main>
+<div id="what"><h2 id="wh"></h2><div id="wd"></div></div>
+<div id="views">
 <div class="view" id="vl"><div class="label" id="ll"></div></div>
 <div class="view" id="vr"><div class="label" id="lr"></div></div></div>
-<div id="bar">
-<button id="play" class="pri">❚❚ Pause</button><button id="prev">◀ Frame</button><button id="next">Frame ▶</button><button id="restart">⟲ Restart</button>
-<label>Speed <select id="speed"><option>0.1</option><option>0.25</option><option>0.5</option><option selected>1</option></select></label>
-<label><input type="checkbox" id="loop" checked> Loop</label>
-<label><input type="checkbox" id="fit"> Stretch Silver's clip to the game's length</label>
+<div class="bar">
+<button id="play" class="pri">❚❚ Pause</button><button id="prev" title="Left arrow">◀ Frame</button><button id="next" title="Right arrow">Frame ▶</button>
+<input type="range" id="scrub" min="0" max="1000" value="0">
 <span id="time"></span>
+<label>Speed <select id="speed"><option>0.1</option><option>0.25</option><option>0.5</option><option selected>1</option></select></label>
+<label title="Draws the game's pose as yellow lines on the right, to compare the two directly"><input type="checkbox" id="ghost" checked> Game pose as lines</label>
+<label title="Both characters stay in the middle of the view"><input type="checkbox" id="follow" checked> Keep centred</label>
+</div>
+<div class="bar">
+<span class="hint">Closest clips (automatic guess):</span><span id="sugs"></span>
+</div>
+<div class="bar">
+<label>Clip <select id="clip"></select></label>
+<button id="pclip" title="Up arrow">▲ Previous clip</button><button id="nclip" title="Down arrow">▼ Next clip</button>
+<label title="For clips where the character stands or walks: placed on the ground instead of on the board"><input type="checkbox" id="ground"> On foot (on the ground)</label>
 <div class="sep"></div>
-<label>Silver clip <select id="clip"></select></label>
-<label><input type="checkbox" id="ground"> On foot (ground)</label>
-<button id="approve" class="ok">✔ Approve</button><button id="needs">✖ Needs work</button>
-<input type="text" id="note" placeholder="Note for this id (optional)">
-<button id="export">Export motion-map.ini</button>
+<button id="approve" class="ok" title="Enter">✔ Looks right</button><button id="needs" class="bad" title="N">✖ Nothing fits</button>
+<input type="text" id="note" placeholder="Note (optional), e.g. what looks wrong">
+<button id="export">Save motion-map.ini</button>
 </div></main>
 <script type="module">
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 
-const KEY='silver-anim-compare-v1';
+function trouble(msg){ let d=document.getElementById('trouble'); if(!d){ d=document.createElement('div'); d.id='trouble'; document.body.appendChild(d); }
+  d.innerHTML=msg+'<br><br><button onclick="location.reload()" style="font:15px system-ui;padding:6px 16px">Reload</button>'; }
+addEventListener('error',e=>trouble('The viewer hit an error: '+(e.message||'unknown')));
+addEventListener('unhandledrejection',e=>trouble('The viewer could not load a file: '+((e.reason&&e.reason.message)||e.reason||'unknown')));
+
+const N=window.NATIVE, CUR=window.CURRENT_MAP||{};
+if(!N||!N.anims) trouble('The recorded game animations (native-board.js) are missing.');
+const FPS=N.fps||30;  // steps per second in the recording
+const NAME=CUR.name||'Silver';
+document.title=NAME+' animation comparison'; document.getElementById('title').textContent=NAME+' animation comparison';
+const KEY='silver-anim-compare-v1';  // the same store as the first version: earlier decisions stay
 const st=JSON.parse(localStorage.getItem(KEY)||'{}'); st.d=st.d||{};
 const save=()=>localStorage.setItem(KEY,JSON.stringify(st));
-const N=window.NATIVE, CUR=window.CURRENT_MAP;
-const ids=Object.keys(N.anims);
+// ids with at least a few frames; one- or two-frame ids are passing steps the eye cannot judge
+const ids=Object.keys(N.anims).filter(id=>N.anims[id].frames&&N.anims[id].frames.length>0);
 const parseMap=v=>{if(!v)return null;const [c,g]=v.split(',').map(s=>s.trim());return {clip:c,ground:g==='ground'};};
-function dec(id){ // the decision for an id: saved, else the current motion-map.ini line, else unmapped
-  if(st.d[id]) return st.d[id];
-  const m=parseMap(CUR[id]); return m?{clip:m.clip,ground:m.ground,status:'provisional',note:''}:{clip:parseMap(CUR.default).clip,ground:false,status:'unmapped',note:''};
-}
-let cur=st.cur&&N.anims[st.cur]?st.cur:null;
+const DEF=parseMap(CUR.default)||{clip:''};
+function dec(id){ if(st.d[id]) return st.d[id];
+  const m=parseMap(CUR[id]); if(m) return {clip:m.clip,ground:m.ground,status:'provisional',note:''};
+  const sb=parseInt(N.anims[id].state.slice(0,2),16);  // on-foot states start on the ground
+  return {clip:DEF.clip,ground:sb===1||sb===25||sb===0,status:'unmapped',note:''}; }
+
+// what the racer is doing: the first byte of the recorded state word is the racer's state
+const STATES={1:'Before the race (on foot, carrying the board)',5:'Riding the board',6:'Jump',7:'Falling / in the air',8:'Trick jump',9:'Trick jump',10:'Trick jump',11:'Trick jump',12:'Trick jump',13:'Trick jump',
+  16:'Hit / thrown',17:'Spinning out (hit)',18:'Grinding a rail',19:'Flying',22:'Knocked down',23:'Hit reaction',25:'On foot (out of air)',0:'Race start-up'};
+const stateOf=a=>parseInt(a.state.slice(0,2),16);
+function what(id){ const a=N.anims[id], s=stateOf(a); return STATES[s]||('State '+s); }
+function facts(id){ const a=N.anims[id], sec=x=>(x/60).toFixed(1)+' s';
+  const nm=x=>x+' ('+(N.anims[x]?what(x).split(' (')[0].toLowerCase():'?')+')';
+  return 'Played '+a.runs+' time'+(a.runs===1?'':'s')+' in the recorded race, usually '+sec(a.median_run||a.steps)+' long (longest '+sec(a.longest_run||a.frames.length*60/FPS)+')'+
+    (a.before&&a.before.length?' · comes after '+a.before.map(nm).join(', '):'')+(a.after&&a.after.length?' · followed by '+a.after.map(nm).join(', '):''); }
 
 function makeView(el){
-  const r=new THREE.WebGLRenderer({antialias:true}); r.setPixelRatio(devicePixelRatio); el.appendChild(r.domElement);
+  const r=new THREE.WebGLRenderer({antialias:true}); r.setPixelRatio(Math.min(devicePixelRatio,2)); el.appendChild(r.domElement);
   const scene=new THREE.Scene(); scene.background=new THREE.Color(0x1a2330);
   scene.add(new THREE.HemisphereLight(0xffffff,0x334455,2.2)); const d=new THREE.DirectionalLight(0xffffff,2.0); d.position.set(2,4,3); scene.add(d);
-  const grid=new THREE.GridHelper(4,16,0x3a4a5c,0x26313e); scene.add(grid);
-  const cam=new THREE.PerspectiveCamera(35,1,0.01,50); cam.position.set(1.6,1.3,2.4);
-  const ctl=new OrbitControls(cam,r.domElement); ctl.target.set(0,0.7,0); ctl.update();
-  return {r,scene,cam,ctl,el};
+  const grid=new THREE.GridHelper(6,24,0x3a4a5c,0x26313e); scene.add(grid);
+  const cam=new THREE.PerspectiveCamera(35,1,0.01,80); cam.position.set(1.7,1.2,2.5);
+  const ctl=new OrbitControls(cam,r.domElement); ctl.target.set(0,0.6,0); ctl.update();
+  return {r,scene,cam,ctl,el,grid};
 }
 const L=makeView(document.getElementById('vl')), R=makeView(document.getElementById('vr'));
 let syncing=false; // the two cameras follow each other
 for(const [a,b] of [[L,R],[R,L]]) a.ctl.addEventListener('change',()=>{ if(syncing)return; syncing=true; b.cam.position.copy(a.cam.position); b.cam.quaternion.copy(a.cam.quaternion); b.ctl.target.copy(a.ctl.target); b.ctl.update(); syncing=false; });
-function resize(){ for(const v of [L,R]){ const w=v.el.clientWidth,h=v.el.clientHeight; v.r.setSize(w,h,false); v.cam.aspect=w/h; v.cam.updateProjectionMatrix(); } }
+function resize(){ for(const v of [L,R]){ const w=v.el.clientWidth,h=v.el.clientHeight; if(!w||!h||(v.w===w&&v.h===h)) continue; v.w=w; v.h=h; v.r.setSize(w,h,false); v.cam.aspect=w/h; v.cam.updateProjectionMatrix(); } }
 addEventListener('resize',resize);
+for(const v of [L,R]){
+  v.r.domElement.addEventListener('webglcontextlost',e=>{ e.preventDefault(); trouble('The 3D view lost the graphics card (this can happen when a game starts or closes).'); });
+  v.r.domElement.addEventListener('webglcontextrestored',()=>location.reload());
+}
 
 const loader=new GLTFLoader();
-const load=u=>new Promise((res,rej)=>loader.load(u,res,undefined,rej));
-const [nat,sil,gear]=await Promise.all([load('native.glb'),load('silver.glb'),load('gear.glb')]);
-L.scene.add(nat.scene); R.scene.add(sil.scene);
-// the game's skeleton: "Joint i" = node i of the recorded pose
-const joints=[]; nat.scene.traverse(o=>{ const m=/^Joint[ _](\d+)$/.exec(o.name||''); if(m) joints[+m[1]]=o; });
-const sj=[]; sil.scene.traverse(o=>{ const m=/^Joint[ _](\d+)$/.exec(o.name||''); if(m) sj[+m[1]]=o; });
-// Psychic Wave on Silver's joint 64, offset (0, -0.045, 0) as in the game
-const g=gear.scene; g.position.set(0,-0.045,0); if(sj[64]) sj[64].add(g);
+const load=u=>new Promise((res,rej)=>loader.load(u,res,undefined,()=>rej(new Error(u+' did not load'))));
+const [nat,sil,gear]=await Promise.all([load('native.glb'),load('silver.glb'),load('gear.glb').catch(()=>null)]);
+L.scene.add(nat.scene);
+// the character sits in a holder that is placed where the game places it: on the game's board, or on the ground
+const holder=new THREE.Group(); holder.matrixAutoUpdate=false; holder.add(sil.scene); R.scene.add(holder);
+const byJoint=root=>{ const a=[]; root.traverse(o=>{ const m=/^Joint[ _](\d+)$/.exec(o.name||''); if(m) a[+m[1]]=o; }); return a; };
+const joints=byJoint(nat.scene), sj=byJoint(sil.scene);
+if(joints.filter(Boolean).length<3) trouble('native.glb has no "Joint N" nodes: export the racer model again.');
+// the gear on the joint that carries it, with the motion map's offset, as the game draws it
+const gj=CUR.gear_joint!==undefined?+CUR.gear_joint:-1, goff=(CUR.offset||'0 0 0').split(/\s+/).map(Number);
+if(gear){ gear.scene.position.set(goff[0]||0,goff[1]||0,goff[2]||0); (sj[gj]||sil.scene).add(gear.scene); }
+// parts the game does not show (motion-map "hide_materials": glTF material numbers)
+const hide=new Set((CUR.hide_materials||'').split(/\s+/).filter(s=>s!=='').map(Number));
+if(hide.size) sil.scene.traverse(o=>{ if(!o.isMesh) return; const as=sil.parser.associations.get(o.material); if(as&&hide.has(as.materials)) o.visible=false; });
 const mixer=new THREE.AnimationMixer(sil.scene);
-const clipNames=sil.animations.map(a=>a.name).sort();
-const clipSel=document.getElementById('clip'); for(const n of clipNames){ const o=document.createElement('option'); o.textContent=n; clipSel.appendChild(o); }
+const clips=sil.animations.slice().sort((a,b)=>a.name.localeCompare(b.name));
+const clipSel=document.getElementById('clip'); for(const c of clips){ const o=document.createElement('option'); o.textContent=c.name; clipSel.appendChild(o); }
 let action=null;
 
-let t=0, playing=true;
-function setPose(f){ const fr=N.anims[cur].frames[f]; for(let i=0;i<N.nodes;i++){ const j=joints[i]; if(!j)continue; const k=i*10;
-  j.position.set(fr[k],fr[k+1],fr[k+2]); j.quaternion.set(fr[k+3],fr[k+4],fr[k+5],fr[k+6]); j.scale.set(fr[k+7],fr[k+8],fr[k+9]); } }
-function nativeLen(){ return N.anims[cur].frames.length/30; }
+// ---- the game's pose ----
+let cur=null, t=0, playing=true;
+function setPose(id,f){ const fr=N.anims[id].frames[f]; if(!fr) return; for(let i=0;i<N.nodes;i++){ const j=joints[i]; if(!j)continue; const k=i*10;
+  j.position.set(fr[k],fr[k+1],fr[k+2]); j.quaternion.set(fr[k+3],fr[k+4],fr[k+5],fr[k+6]); j.scale.set(fr[k+7],fr[k+8],fr[k+9]); } nat.scene.updateMatrixWorld(true); }
+const nativeLen=id=>Math.max(1,N.anims[id].frames.length)/FPS;
+// where the game puts an added character: on the board's base (node 1 of the racer) or, for on-foot clips, on the racer's base (node 0)
+const _p=new THREE.Vector3(), _q=new THREE.Quaternion(), _s=new THREE.Vector3(), ONE=new THREE.Vector3(1,1,1);
+function place(ground){ const j=(ground?joints[0]:joints[1])||joints[0]; if(!j) return; j.matrixWorld.decompose(_p,_q,_s); holder.matrix.compose(_p,_q,ONE); holder.matrixWorldNeedsUpdate=true; }
+
+// ---- the game's pose as lines in the right view ----
+const nb=N.parents.filter(p=>p>=0).length, gpos=new Float32Array(nb*6), ggeo=new THREE.BufferGeometry(); ggeo.setAttribute('position',new THREE.BufferAttribute(gpos,3));
+const ghost=new THREE.LineSegments(ggeo,new THREE.LineBasicMaterial({color:0xffd84a,depthTest:false,transparent:true,opacity:0.9})); ghost.renderOrder=10; ghost.frustumCulled=false; R.scene.add(ghost);
+const _a=new THREE.Vector3(), _b=new THREE.Vector3();
+function ghostUpdate(){ let k=0; for(let i=0;i<N.nodes;i++){ const p=N.parents[i]; if(p<0) continue; if(joints[i]&&joints[p]){ joints[i].getWorldPosition(_a); joints[p].getWorldPosition(_b); } else { _a.set(0,0,0); _b.set(0,0,0); }
+  gpos[k++]=_a.x;gpos[k++]=_a.y;gpos[k++]=_a.z;gpos[k++]=_b.x;gpos[k++]=_b.y;gpos[k++]=_b.z; } ggeo.attributes.position.needsUpdate=true; }
+
+// ---- automatic guess: which clips move like the game's animation ----
+// The two rigs differ (Sonic 71 nodes, the added character its own), so each of its joints is paired with the game
+// joint that sits at the same place in the rest pose (both models standing, sizes divided by their own height). A
+// clip's score is how far the paired joints are apart, seen from the board (or the ground), over the game's own timing.
+const restPos=js=>js.map(j=>j?j.getWorldPosition(new THREE.Vector3()):null);
+function norm(ps){ let lo=1e9,hi=-1e9,cx=0,cz=0,n=0; for(const p of ps){ if(!p)continue; lo=Math.min(lo,p.y); hi=Math.max(hi,p.y); cx+=p.x; cz+=p.z; n++; } const h=Math.max(0.1,hi-lo); cx/=n||1; cz/=n||1;
+  return {h,pts:ps.map(p=>p?new THREE.Vector3((p.x-cx)/h,(p.y-lo)/h,(p.z-cz)/h):null)}; }
+nat.scene.updateMatrixWorld(true); sil.scene.updateMatrixWorld(true);
+const rN=norm(restPos(joints)), rS=norm(restPos(sj)), hN=rN.h, hS=rS.h;
+const pairs=[];  // [character joint, game joint]
+for(let a=0;a<sj.length;a++){ if(!rS.pts[a]||a===gj) continue; let best=-1,bd=1e9; for(let b=3;b<joints.length;b++){ if(!rN.pts[b]) continue; const d=rS.pts[a].distanceToSquared(rN.pts[b]); if(d<bd){bd=d;best=b;} }
+  if(best>=0&&bd<0.08*0.08) pairs.push([a,best]); }
+window.__pairs=pairs.length;
+const _inv=new THREE.Matrix4();
+function nativePts(id,f,ground){ setPose(id,f); const base=(ground?joints[0]:joints[1])||joints[0]; _inv.copy(base.matrixWorld).invert();
+  return pairs.map(([a,b])=>joints[b].getWorldPosition(new THREE.Vector3()).applyMatrix4(_inv).divideScalar(hN)); }
+const STEP=1/15, clipPts=new Map();
+function ptsOf(clip){ let s=clipPts.get(clip.name); if(s) return s; s=[]; const a=mixer.clipAction(clip); mixer.stopAllAction(); a.play();
+  holder.matrix.identity(); holder.updateMatrixWorld(true);
+  for(let tt=0; tt<=Math.max(clip.duration,STEP)+1e-6 && s.length<200; tt+=STEP){ mixer.setTime(Math.min(tt,Math.max(0,clip.duration-1e-4))); sil.scene.updateMatrixWorld(true);
+    s.push(pairs.map(([a,b])=>sj[a].getWorldPosition(new THREE.Vector3()).divideScalar(hS))); }
+  a.stop(); clipPts.set(clip.name,s); return s; }
+const guessCache={};
+function guesses(id,ground){ const key=id+(ground?'g':'b'); if(guessCache[key]) return guessCache[key]; if(pairs.length<6) return [];
+  const fr=N.anims[id].frames.length, n=Math.min(12,fr), ref=[];
+  for(let k=0;k<n;k++){ const f=Math.min(fr-1,Math.floor(k*fr/n)); ref.push([f/FPS,nativePts(id,f,ground)]); }
+  const out=[]; for(const c of clips){ const s=ptsOf(c), d=Math.max(c.duration,STEP); let sum=0,cnt=0;
+    for(const [time,np] of ref){ const cp=s[Math.min(s.length-1,Math.round((time%d)/STEP))]; if(!cp) continue; let e=0; for(let i=0;i<np.length;i++) e+=np[i].distanceToSquared(cp[i]); sum+=e/np.length; cnt++; }
+    if(cnt) out.push([sum/cnt,c.name]); }
+  out.sort((a,b)=>a[0]-b[0]); window.__lastGuess=out.slice(0,8); return guessCache[key]=out.slice(0,6).map(x=>x[1]); }
+
+// ---- playback: as the game does it. The clip starts when the game's animation starts and loops for as long as it lasts ----
 function apply(){
-  const nl=nativeLen(), loop=document.getElementById('loop').checked;
-  let tn=loop? t%nl : Math.min(t,nl-1/30);
-  const f=Math.min(N.anims[cur].frames.length-1,Math.floor(tn*30)); setPose(f);
-  if(action){ const d=action.getClip().duration||1; let ts=document.getElementById('fit').checked? tn/nl*d : (loop? t%d : Math.min(t,d)); mixer.setTime(ts); }
-  document.getElementById('time').textContent='game '+(f+1)+'/'+N.anims[cur].frames.length+'  ·  '+tn.toFixed(2)+' s';
+  if(!cur) return;
+  const a=N.anims[cur], nl=nativeLen(cur); if(!(t>=0)) t=0;
+  const tn=t%nl, f=Math.max(0,Math.min(a.frames.length-1,Math.floor(tn*FPS)));
+  setPose(cur,f);
+  const ground=document.getElementById('ground').checked;
+  place(ground);
+  if(action){ const d=action.getClip().duration; mixer.setTime(d>0?tn%d:0); }
+  holder.updateMatrixWorld(true);
+  ghost.visible=document.getElementById('ghost').checked; if(ghost.visible) ghostUpdate();
+  if(document.getElementById('follow').checked){ const j=joints[1]||joints[0]; if(j){ j.getWorldPosition(_a); _a.y+=0.55; for(const v of [L,R]){ _b.copy(_a).sub(v.ctl.target); v.ctl.target.copy(_a); v.cam.position.add(_b); v.grid.position.set(Math.round(_a.x),0,Math.round(_a.z)); } } }
+  document.getElementById('time').textContent='frame '+(f+1)+' of '+a.frames.length+'  ·  '+tn.toFixed(2)+' s';
+  if(!scrubbing) document.getElementById('scrub').value=Math.round(1000*tn/nl);
 }
+function setClip(name){ mixer.stopAllAction(); const c=clips.find(a=>a.name===name); action=c?mixer.clipAction(c):null; if(action) action.play();
+  document.getElementById('lr').innerHTML=NAME+': <b>'+(name||'no clip')+'</b> <small>'+(c?c.duration.toFixed(2)+' s, repeats while the game animation lasts':'missing in the model')+'</small>';
+  for(const b of document.querySelectorAll('button.sug')) b.classList.toggle('on',b.textContent===name); }
+function showGuesses(){ const el=document.getElementById('sugs'); el.innerHTML=''; let g=[]; try{ g=guesses(cur,document.getElementById('ground').checked); }catch(e){ g=[]; }
+  if(action){ const n=action.getClip().name; setClip(n); }  // the guess pass borrowed the mixer
+  for(const name of g){ const b=document.createElement('button'); b.className='sug'+(name===clipSel.value?' on':''); b.textContent=name; b.onclick=()=>{ clipSel.value=name; setClip(name); decide(); }; el.appendChild(b); }
+  if(!g.length) el.innerHTML='<span class="hint">none</span>'; }
 function select(id){
   cur=id; st.cur=id; save(); t=0;
-  const d=dec(id); clipSel.value=d.clip; document.getElementById('ground').checked=!!d.ground; document.getElementById('note').value=d.note||'';
-  setClip(d.clip); renderList();
-  const a=N.anims[id]; document.getElementById('ll').innerHTML='Game animation <b>'+id+'</b> <small>state '+a.state+' · '+a.steps+' steps in the race ('+(a.steps/60).toFixed(1)+' s)</small>';
+  const d=dec(id); clipSel.value=d.clip; if(clipSel.value!==d.clip) clipSel.selectedIndex=0;
+  document.getElementById('ground').checked=!!d.ground; document.getElementById('note').value=d.note||'';
+  setClip(clipSel.value); showGuesses(); renderList();
+  const a=N.anims[id];
+  document.getElementById('wh').textContent='Game animation '+id+': '+what(id);
+  document.getElementById('wd').textContent=facts(id);
+  document.getElementById('ll').innerHTML='The game (recorded on Sonic) <small>· animation '+id+' · '+(a.frames.length/FPS).toFixed(2)+' s shown</small>';
+  apply();
 }
-function setClip(name){ mixer.stopAllAction(); const c=sil.animations.find(a=>a.name===name); action=c?mixer.clipAction(c):null; if(action){action.play();}
-  document.getElementById('lr').innerHTML='Silver <b>'+name+'</b> <small>'+(c?c.duration.toFixed(2)+' s':'missing')+'</small>'; }
-function decide(status){ const d=dec(cur); st.d[cur]={clip:clipSel.value,ground:document.getElementById('ground').checked,status:status||d.status,note:document.getElementById('note').value}; save(); renderList(); }
-function order(){ const rank={unmapped:0,needs:1,provisional:2,approved:3};
+function decide(status){ const d=dec(cur); st.d[cur]={clip:clipSel.value,ground:document.getElementById('ground').checked,status:status||(d.status==='unmapped'?'provisional':d.status),note:document.getElementById('note').value}; save(); renderList(); }
+function order(){ const rank={needs:0,unmapped:1,provisional:2,approved:3};
   return ids.slice().sort((a,b)=>rank[dec(a).status]-rank[dec(b).status] || N.anims[b].steps-N.anims[a].steps); }
-function renderList(){ const el=document.getElementById('list'); el.innerHTML='';
-  for(const id of order()){ const d=dec(id), a=N.anims[id], div=document.createElement('div'); div.className='item'+(id===cur?' on':'');
-    div.innerHTML='<b>'+id+'</b><span>'+d.clip+(d.ground?' · ground':'')+'</span><span class="tag '+d.status+'">'+d.status+'</span><span class="sub">state '+a.state+' · '+(a.steps/60).toFixed(1)+' s in the race'+(d.note?' · '+d.note:'')+'</span>';
-    div.onclick=()=>select(id); el.appendChild(div);} }
+const TAG={approved:'done',provisional:'to check',needs:'nothing fits',unmapped:'not chosen'};
+function renderList(){ const el=document.getElementById('list'); el.innerHTML=''; let done=0;
+  for(const id of order()){ const d=dec(id), a=N.anims[id], div=document.createElement('div'); div.className='item'+(id===cur?' on':''); if(d.status==='approved') done++;
+    div.innerHTML='<b>'+id+'</b><span>'+what(id).split(' (')[0]+'</span><span class="tag '+d.status+'">'+TAG[d.status]+'</span><span class="sub">'+(d.clip||'no clip')+(d.ground?' · on foot':'')+' · '+(a.steps/60).toFixed(1)+' s in the race'+(d.note?' · '+d.note:'')+'</span>';
+    div.onclick=()=>select(id); el.appendChild(div);}
+  document.getElementById('ptext').textContent=done+' of '+ids.length+' done'; document.querySelector('#pbar i').style.width=(100*done/Math.max(1,ids.length))+'%'; }
 clipSel.onchange=()=>{ setClip(clipSel.value); decide(); };
-document.getElementById('ground').onchange=()=>decide();
+const stepClip=d=>{ clipSel.selectedIndex=(clipSel.selectedIndex+d+clipSel.options.length)%clipSel.options.length; clipSel.onchange(); };
+document.getElementById('pclip').onclick=()=>stepClip(-1); document.getElementById('nclip').onclick=()=>stepClip(1);
+document.getElementById('ground').onchange=()=>{ decide(); showGuesses(); };
 document.getElementById('note').oninput=()=>decide();
 document.getElementById('approve').onclick=()=>{ decide('approved'); const nx=order().find(i=>dec(i).status!=='approved'); if(nx) select(nx); };
-document.getElementById('needs').onclick=()=>decide('needs');
+document.getElementById('needs').onclick=()=>{ decide('needs'); const nx=order().find(i=>dec(i).status==='unmapped'||dec(i).status==='provisional'); if(nx) select(nx); };
 const playBtn=document.getElementById('play');
-playBtn.onclick=()=>{ playing=!playing; playBtn.textContent=playing?'❚❚ Pause':'▶ Play'; };
-document.getElementById('prev').onclick=()=>{ playing=false; playBtn.textContent='▶ Play'; t=Math.max(0,t-1/30); apply(); };
-document.getElementById('next').onclick=()=>{ playing=false; playBtn.textContent='▶ Play'; t+=1/30; apply(); };
-document.getElementById('restart').onclick=()=>{ t=0; apply(); };
+const setPlaying=p=>{ playing=p; playBtn.textContent=playing?'❚❚ Pause':'▶ Play'; };
+playBtn.onclick=()=>setPlaying(!playing);
+document.getElementById('prev').onclick=()=>{ setPlaying(false); t=Math.max(0,t-1/FPS); apply(); };
+document.getElementById('next').onclick=()=>{ setPlaying(false); t+=1/FPS; apply(); };
+let scrubbing=false; const scrub=document.getElementById('scrub');
+scrub.oninput=()=>{ scrubbing=true; setPlaying(false); t=nativeLen(cur)*scrub.value/1000*0.999; apply(); }; scrub.onchange=()=>{ scrubbing=false; };
 document.getElementById('export').onclick=()=>{
-  const lines=['# Silver: game animation id = Silver clip (exported from the animation comparison tool '+new Date().toISOString().slice(0,10)+')','# approved lines are verified by the maintainer; provisional ones are still unreviewed','default = '+(CUR.default||'BD 00 - Silver')];
-  for(const id of ids.slice().sort((a,b)=>a-b)){ const d=dec(id); if(d.status==='unmapped')continue; lines.push('# '+id+': '+d.status+(d.note?' - '+d.note:'')); lines.push(id+' = '+d.clip+(d.ground?', ground':'')); }
-  for(const k of ['offset','gear_joint','hide_materials']) if(CUR[k]) lines.push(k+' = '+CUR[k]);
+  const lines=['# '+NAME+': game animation id = clip (saved from the animation comparison tool, '+new Date().toISOString().slice(0,10)+')','# "done" lines were checked by eye in the tool; "to check" ones were not yet','default = '+(DEF.clip||'')];
+  for(const id of ids.slice().sort((a,b)=>a-b)){ const d=dec(id); if(d.status==='unmapped'||d.status==='needs'){ if(d.status==='needs') lines.push('# '+id+' ('+what(id)+'): nothing fits'+(d.note?' - '+d.note:'')); continue; }
+    lines.push('# '+id+' ('+what(id)+'): '+TAG[d.status]+(d.note?' - '+d.note:'')); lines.push(id+' = '+d.clip+(d.ground?', ground':'')); }
+  for(const k of Object.keys(CUR)) if(!/^\d+$/.test(k)&&k!=='default'&&k!=='name') lines.push(k+' = '+CUR[k]);
   const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([lines.join('\n')+'\n'],{type:'text/plain'})); a.download='motion-map.ini'; a.click(); };
-addEventListener('keydown',e=>{ if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return; if(e.key===' '){playBtn.click();e.preventDefault();} if(e.key==='ArrowLeft')document.getElementById('prev').click(); if(e.key==='ArrowRight')document.getElementById('next').click(); });
+addEventListener('keydown',e=>{ if(e.target.tagName==='INPUT'&&e.target.type==='text')return; const k=e.key;
+  if(k===' '){playBtn.click();e.preventDefault();} else if(k==='ArrowLeft')document.getElementById('prev').click(); else if(k==='ArrowRight')document.getElementById('next').click();
+  else if(k==='ArrowUp'){stepClip(-1);e.preventDefault();} else if(k==='ArrowDown'){stepClip(1);e.preventDefault();}
+  else if(k==='Enter')document.getElementById('approve').click(); else if(k==='n'||k==='N')document.getElementById('needs').click(); });
 let last=performance.now();
-function tick(now){ const dt=(now-last)/1000; last=now; if(playing) t+=dt*parseFloat(document.getElementById('speed').value); apply(); L.r.render(L.scene,L.cam); R.r.render(R.scene,R.cam); requestAnimationFrame(tick); }
-resize(); select(cur||order()[0]); requestAnimationFrame(tick);
+function tick(now){ requestAnimationFrame(tick);
+  try{ const dt=Math.max(0,Math.min(((now||performance.now())-last)/1000,0.1)); last=now||performance.now(); resize(); if(playing&&cur) t+=dt*parseFloat(document.getElementById('speed').value||'1'); apply(); L.r.render(L.scene,L.cam); R.r.render(R.scene,R.cam); }
+  catch(e){ if(!window.__failed){ window.__failed=true; trouble('The viewer hit an error: '+e.message); } } }
+resize(); select(st.cur&&ids.includes(st.cur)?st.cur:order()[0]); requestAnimationFrame(tick);
 window.__ready=true;
 </script></body></html>
