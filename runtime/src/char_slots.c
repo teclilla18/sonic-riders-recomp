@@ -22,12 +22,14 @@
  *   rebind = 28:9         ; optional, repeatable: meshes on node 28 follow node 9 (see racer_pack.c)
  *   card = card.png       ; optional (this is the default): the Player Entry card picture, any size (shown square)
  *   full_name = Blaze the Cat  ; optional: the card's name plate (default: name), shown in capitals
+ *   name_color = B060E0   ; optional: the plate's letter colour (default: the card picture's strongest colour)
  *   order = 2             ; optional: place on the added characters' grid page (lower first; then by name)
  *   face = 30 20 37 30    ; optional: where the face is on the card picture (x y w h in percent): grid tile and
  *                         ; results face are cut from it (default: guessed from the top of the figure)
  *   tile = tile.png       ; optional: a ready grid tile picture instead
  * Test switch until the select screen lists added characters: SR_CHARSLOT=<racer>:<Name>[@frame] (sets the racer's id). */
 #include <dirent.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -73,6 +75,8 @@ typedef struct {
     char tile[64];          /* grid tile picture (default: the face cut from the card picture) */
     float face[4];          /* face = x y w h, in percent of the card picture (default: found from its top) */
     int has_face;
+    uint32_t name_color;    /* name_color = RRGGBB: the name plate's letters (default: from the card picture) */
+    int has_name_color;
     uint8_t* tile_px;
     int tile_sprite;
 } Added;
@@ -96,6 +100,9 @@ typedef struct {
     char name[48], dir[512];
     int stats_from, kind, id, flag, from_model;
     int glb;  /* it has its own model (gear.glb, drawn by the custom gear renderer): racers load their boardless file */
+    char card[64];           /* card = <png>: the gear card's picture (default: rendered from gear.glb) */
+    uint8_t *card_px, *label_px;
+    int card_w, card_h, card_tried, card_sprite, label_sprite;
     uint32_t riders;
 } AddedGear;
 static AddedGear g_gears[MAX_GEARS];
@@ -203,6 +210,7 @@ static int read_ini(Added* a, const char* dir, const char* folder) {
         else if (!strcasecmp(k, "full_name")) snprintf(a->full_name, sizeof a->full_name, "%s", v);
         else if (!strcasecmp(k, "order")) a->order = atoi(v);
         else if (!strcasecmp(k, "tile")) snprintf(a->tile, sizeof a->tile, "%s", v);
+        else if (!strcasecmp(k, "name_color")) a->has_name_color = sscanf(v, "%x", &a->name_color) == 1;
         else if (!strcasecmp(k, "face"))
             a->has_face = sscanf(v, "%f %f %f %f", &a->face[0], &a->face[1], &a->face[2], &a->face[3]) == 4 &&
                           a->face[2] > 1 && a->face[3] > 1;
@@ -379,6 +387,7 @@ static void scan_gears(const char* root) {
             trim(k);
             trim(v);
             if (!strcasecmp(k, "name") && *v) snprintf(g.name, sizeof g.name, "%s", v);
+            else if (!strcasecmp(k, "card")) snprintf(g.card, sizeof g.card, "%s", v);
             else if (!strcasecmp(k, "stats_from")) g.stats_from = atoi(v);
             else if (!strcasecmp(k, "kind")) g.kind = !strcasecmp(v, "board") ? 0 : -1;
             else if (!strcasecmp(k, "available")) off = !strcasecmp(v, "no") || !strcmp(v, "0");
@@ -955,30 +964,149 @@ static int menu_entry(Cpu* c, uint32_t td, uint32_t sp, uint32_t tmpl, uint32_t 
     return (int)s;
 }
 
-/* The name plate: the full name in capitals, in the menu font (white, outlined: menu_dynamic_word), on a canvas of
- * the game's plate shape (its plates are 162 x 32 strips of one sheet). The font lacks some capitals (Z): a name
- * that needs one is written as typed. */
-int menu_dynamic_word(uint8_t* out, const char* text);  /* shoes_gear.c: 196 x 24 RGBA */
+/* The name plate, in the look of the game's own (its plates are 162 x 32 strips of one sheet: slanted bold capitals in
+ * the character's colour with a dark outline, long names on two lines, the second one set in). Letters come from the
+ * menu font (menu_dynamic_word, one letter at a time); a capital the font lacks (Z) is its small letter drawn at
+ * capital height. Colour: name_color = RRGGBB, else the card picture's strongest colour. Drawn at twice the size. */
+int menu_dynamic_word(uint8_t* out, const char* text);  /* shoes_gear.c: 196 x 24 RGBA, white letters, dark edge */
 int menu_font_has(char ch);
-enum { WORD_W = 196, WORD_H = 24, PLATE_W = 162, PLATE_H = 32, NAME_W = WORD_W, NAME_H = WORD_W * PLATE_H / PLATE_W };
+enum { WORD_W = 196, WORD_H = 24, PLATE_W = 162, PLATE_H = 32, NAME_W = PLATE_W * 2, NAME_H = PLATE_H * 2, LINE_W = 480 };
+
+/* one line of letters as coverage (0..255), LINE_W x WORD_H; returns its width, the capital height in *cap */
+static int name_line(const char* text, uint8_t* line, int* cap_top, int* cap_bottom) {
+    static uint8_t word[WORD_W * WORD_H * 4];
+    int top = WORD_H, bottom = -1;
+    if (menu_dynamic_word(word, "H"))
+        for (int y = 0; y < WORD_H; y++)
+            for (int x = 0; x < WORD_W; x++)
+                if (word[(y * WORD_W + x) * 4] == 255 && word[(y * WORD_W + x) * 4 + 3] > 128) {
+                    if (y < top) top = y;
+                    if (y > bottom) bottom = y;
+                }
+    if (bottom < 0) return 0;
+    *cap_top = top;
+    *cap_bottom = bottom;
+    memset(line, 0, (size_t)LINE_W * WORD_H);
+    int pen = 0;
+    for (const char* t = text; *t; t++) {
+        if (*t == ' ') { pen += 5; continue; }
+        char ch = *t;
+        int grow = 0;
+        if (!menu_font_has(ch) && ch >= 'A' && ch <= 'Z' && menu_font_has((char)(ch + 32))) { ch = (char)(ch + 32); grow = 1; }
+        if (!menu_dynamic_word(word, (char[]){ch, 0})) return 0;
+        int x0 = WORD_W, x1 = -1, y0 = WORD_H, y1 = -1;
+        for (int y = 0; y < WORD_H; y++)
+            for (int x = 0; x < WORD_W; x++)
+                if (word[(y * WORD_W + x) * 4] == 255 && word[(y * WORD_W + x) * 4 + 3] > 40) {
+                    if (x < x0) x0 = x;
+                    if (x > x1) x1 = x;
+                    if (y < y0) y0 = y;
+                    if (y > y1) y1 = y;
+                }
+        if (x1 < 0) { pen += 5; continue; }
+        int gw = x1 - x0 + 1, gh = y1 - y0 + 1, dw = gw, dh = gh, dy = y0;
+        if (grow) {  /* the small letter at capital height */
+            dh = bottom - top + 1;
+            dw = gw * dh / gh;
+            dy = top;
+        }
+        for (int y = 0; y < dh; y++)
+            for (int x = 0; x < dw && pen + x < LINE_W; x++) {
+                int sx = x0 + x * gw / dw, sy = y0 + y * gh / dh;
+                const uint8_t* q = word + (sy * WORD_W + sx) * 4;
+                if (q[0] == 255 && dy + y < WORD_H) line[(dy + y) * LINE_W + pen + x] = q[3];
+            }
+        pen += dw + 1;
+    }
+    return pen;
+}
+
+static uint32_t name_colour(Added* a) {
+    if (a->has_name_color) return a->name_color;
+    if (!card_load(a)) return 0xE0E0E8u;
+    double r = 0, g = 0, b = 0, wsum = 0;
+    for (int i = 0; i < a->card_w * a->card_h; i++) {
+        const uint8_t* p = a->card_px + (size_t)i * 4;
+        if (p[3] < 200) continue;
+        int mx = p[0] > p[1] ? (p[0] > p[2] ? p[0] : p[2]) : (p[1] > p[2] ? p[1] : p[2]);
+        int mn = p[0] < p[1] ? (p[0] < p[2] ? p[0] : p[2]) : (p[1] < p[2] ? p[1] : p[2]);
+        if (mx < 90 || mx - mn < 50) continue;  /* dark lines, whites and greys */
+        double w = (double)(mx - mn);
+        r += p[0] * w; g += p[1] * w; b += p[2] * w; wsum += w;
+    }
+    if (wsum <= 0) return 0xE0E0E8u;
+    return (uint32_t)(r / wsum) << 16 | (uint32_t)(g / wsum) << 8 | (uint32_t)(b / wsum);
+}
+
 static int name_render(Added* a) {
     if (a->name_px) return 1;
-    char up[48];
+    char up[48], l1[48] = "", l2[48] = "";
     size_t n = 0;
     for (const char* s = a->full_name[0] ? a->full_name : a->name; *s && n + 1 < sizeof up; s++)
         up[n++] = (char)(*s >= 'a' && *s <= 'z' ? *s - 32 : *s);
     up[n] = 0;
-    for (size_t i = 0; i < n; i++)
-        if (up[i] >= 'A' && up[i] <= 'Z' && !menu_font_has(up[i])) {
-            snprintf(up, sizeof up, "%s", a->full_name[0] ? a->full_name : a->name);
-            break;
-        }
-    static uint8_t word[WORD_W * WORD_H * 4];
-    if (!menu_dynamic_word(word, up)) return 0;
+    char* sp = strchr(up, ' ');
+    if (sp && n > 9) {  /* long names: the first word, then the rest set in (as the game's) */
+        snprintf(l1, sizeof l1, "%.*s", (int)(sp - up), up);
+        snprintf(l2, sizeof l2, "%s", sp + 1);
+    } else snprintf(l1, sizeof l1, "%s", up);
+    static uint8_t line[2][LINE_W * WORD_H];
+    int top = 0, bottom = 0, lw[2] = {0, 0}, lines = l2[0] ? 2 : 1;
+    lw[0] = name_line(l1, line[0], &top, &bottom);
+    if (!lw[0]) return 0;
+    if (lines == 2 && !(lw[1] = name_line(l2, line[1], &top, &bottom))) return 0;
+    int cap = bottom - top + 1;
+    float* cov = calloc((size_t)NAME_W * NAME_H, sizeof *cov);
     uint8_t* px = calloc((size_t)NAME_W * NAME_H, 4);
-    if (!px) return 0;
-    int top = (NAME_H - WORD_H) / 2;
-    for (int y = 0; y < WORD_H; y++) memcpy(px + (size_t)(y + top) * NAME_W * 4, word + (size_t)y * WORD_W * 4, WORD_W * 4);
+    if (!cov || !px) { free(cov); free(px); return 0; }
+    const int edge = 3, lh = lines == 2 ? 23 : 34;       /* outline width, letter height in output pixels */
+    const float slant = 0.32f;
+    for (int k = 0; k < lines; k++) {
+        float sc = (float)lh / (float)cap, indent = k ? 26.0f : 4.0f;
+        float room = (float)NAME_W - indent - (float)lh * slant - 2.0f * edge - 2.0f;
+        float sx = sc * 1.12f;                           /* a little wide, as the game's lettering */
+        if ((float)lw[k] * sx > room) sx = room / (float)lw[k];
+        int y_top = lines == 2 ? edge + 1 + k * (lh + 2 * edge + 1) : (NAME_H - lh) / 2;
+        for (int y = 0; y < lh; y++)
+            for (int x = 0; x < NAME_W; x++) {
+                float fx = ((float)x - indent - edge - (float)(lh - y) * slant) / sx, fy = (float)top + (float)y / sc;
+                float best = 0;
+                for (int bold = 0; bold < 2; bold++) {   /* bold: the letter twice, a source pixel apart */
+                    float gx = fx - (float)bold * 0.8f;
+                    int ix = (int)floorf(gx), iy = (int)floorf(fy);
+                    if (ix < 0 || ix + 1 >= LINE_W || iy < 0 || iy + 1 >= WORD_H) continue;
+                    float ax = gx - (float)ix, ay = fy - (float)iy;
+                    const uint8_t* L = line[k];
+                    float v = (L[iy * LINE_W + ix] * (1 - ax) + L[iy * LINE_W + ix + 1] * ax) * (1 - ay) +
+                              (L[(iy + 1) * LINE_W + ix] * (1 - ax) + L[(iy + 1) * LINE_W + ix + 1] * ax) * ay;
+                    if (v > best) best = v;
+                }
+                float c = best / 255.0f * 1.6f;          /* firm edges from the soft font */
+                if (y_top + y < NAME_H && c > cov[(y_top + y) * NAME_W + x]) cov[(y_top + y) * NAME_W + x] = c > 1 ? 1 : c;
+            }
+    }
+    uint32_t rgb = name_colour(a);
+    for (int y = 0; y < NAME_H; y++)
+        for (int x = 0; x < NAME_W; x++) {
+            float fill = cov[y * NAME_W + x], out = 0;
+            for (int dy = -edge; dy <= edge; dy++)
+                for (int dx = -edge; dx <= edge; dx++) {
+                    int yy = y + dy, xx = x + dx;
+                    if (yy < 0 || yy >= NAME_H || xx < 0 || xx >= NAME_W || dx * dx + dy * dy > edge * edge + 1) continue;
+                    if (cov[yy * NAME_W + xx] > out) out = cov[yy * NAME_W + xx];
+                }
+            /* a lighter top, as the game's letters: fill colour brightened towards the top of each line */
+            uint8_t* d = px + ((size_t)y * NAME_W + (size_t)x) * 4;
+            float a_out = out > fill ? out : fill;
+            if (a_out <= 0) continue;
+            float cr = (float)(rgb >> 16 & 255), cg = (float)(rgb >> 8 & 255), cb = (float)(rgb & 255);
+            float kf = a_out > 0 ? fill / a_out : 0;     /* fill over the dark edge (8, 12, 40) */
+            d[0] = (uint8_t)(cr * kf + 8.0f * (1 - kf));
+            d[1] = (uint8_t)(cg * kf + 12.0f * (1 - kf));
+            d[2] = (uint8_t)(cb * kf + 40.0f * (1 - kf));
+            d[3] = (uint8_t)(a_out * 255.0f);
+        }
+    free(cov);
     a->name_px = px;
     return 1;
 }
@@ -1068,6 +1196,75 @@ static int tile_make(Added* a) {
     return a->tile_px != NULL;
 }
 
+/* Gear cards of added gears: the picture (card = <png>, else the gear's own model rendered by gear_icon.c as the
+ * Running Shoes' pictures are) and the name (menu font), as two more menu entries each. The game's own tables for
+ * picture and name stop at its gears, so the gear cards (browse 81940898, confirmed 81940274) are given these. */
+#include "gear_icon.h"
+#define GEAR_MARKS 0x81AF9000u  /* 0x300 per added gear: picture and name placeholders */
+enum { GEAR_PIC = 256, GEAR_LABEL_W = 188, GEAR_LABEL_H = 30 };  /* the game's gear names are 94 x 15 */
+static void gear_cards_extend(Cpu* c, uint32_t td, uint32_t sp, uint32_t tmpl, uint32_t tex_cap, uint32_t sprite_cap) {
+    for (int k = 0; k < g_ngears; k++) {
+        AddedGear* g = &g_gears[k];
+        g->card_sprite = g->label_sprite = -1;
+        if (!g->card_tried) {
+            g->card_tried = 1;
+            char path[700];
+            if (g->card[0]) {
+                int n;
+                snprintf(path, sizeof path, "%s/%s", g->dir, g->card);
+                g->card_px = stbi_load(path, &g->card_w, &g->card_h, &n, 4);
+            }
+            if (!g->card_px && g->glb) {
+                /* the board from above its side, nose up to the right, as the game's gear pictures */
+                static const GearIconView view = {.yaw = -58.0f, .pitch = 38.0f, .roll = 28.0f, .fill = 0.74f, .ink = 0.8f,
+                                                  .crease = 0.45f};
+                uint8_t* px = calloc((size_t)GEAR_PIC * GEAR_PIC, 4);
+                snprintf(path, sizeof path, "%s/gear.glb", g->dir);
+                GearIconView v = view;
+                const char* ve = getenv("SR_GEARCARD_VIEW");  /* test aid: yaw,pitch,roll,fill */
+                if (ve) sscanf(ve, "%f,%f,%f,%f", &v.yaw, &v.pitch, &v.roll, &v.fill);
+                if (px && gear_icon_render_glb(path, &v, px, GEAR_PIC, GEAR_PIC)) {
+                    g->card_px = px;
+                    g->card_w = g->card_h = GEAR_PIC;
+                } else free(px);
+            }
+            static uint8_t word[WORD_W * WORD_H * 4];
+            if (menu_dynamic_word(word, g->name)) {
+                int x1 = 0;
+                for (int y = 0; y < WORD_H; y++)
+                    for (int x = 0; x < WORD_W; x++)
+                        if (word[(y * WORD_W + x) * 4 + 3] && x > x1) x1 = x;
+                g->label_px = calloc((size_t)GEAR_LABEL_W * GEAR_LABEL_H, 4);
+                if (g->label_px) {
+                    int ox = (GEAR_LABEL_W - (x1 + 1)) / 2, oy = (GEAR_LABEL_H - WORD_H) / 2;
+                    if (ox < 0) ox = 0;
+                    for (int y = 0; y < WORD_H; y++)
+                        for (int x = 0; x <= x1 && ox + x < GEAR_LABEL_W; x++)
+                            memcpy(g->label_px + ((size_t)(oy + y) * GEAR_LABEL_W + (size_t)(ox + x)) * 4, word + (y * WORD_W + x) * 4, 4);
+                }
+            }
+        }
+        uint32_t marks = GEAR_MARKS + (uint32_t)k * 0x300u;
+        if (g->card_px)
+            g->card_sprite = menu_entry(c, td, sp, tmpl, tex_cap, sprite_cap, marks + 0x20, g->card_px, g->card_w, g->card_h, 128, 128);
+        if (g->label_px)
+            g->label_sprite = menu_entry(c, td, sp, tmpl, tex_cap, sprite_cap, marks + 0x140, g->label_px, GEAR_LABEL_W, GEAR_LABEL_H, 94, 15);
+        rt_log("[gears] %s: card picture sprite %d, name sprite %d", g->name, g->card_sprite, g->label_sprite);
+    }
+}
+
+/* patches.txt, after shoes_card_browse (81940898: pic and name) and shoes_card_confirmed (81940274: name only) */
+void char_slots_gear_card(Cpu* c, uint32_t obj, uint32_t gear, uint32_t* pic, uint32_t* name) {
+    for (int k = 0; k < g_ngears; k++) {
+        AddedGear* g = &g_gears[k];
+        if (!g->id || (uint32_t)g->id != (gear & 0xFF)) continue;
+        if (!g->card_tried) shoes_menu_install(c, obj);
+        if (pic && g->card_sprite >= 0) *pic = (uint32_t)g->card_sprite;
+        if (name && g->label_sprite >= 0) *name = (uint32_t)g->label_sprite;
+        return;
+    }
+}
+
 /* called by shoes_gear.c after it copied the menu lists (td: texture list header {count, entries}; sp: sprite list
  * {count, u32, records}; tmpl: a texture entry to start from) */
 void char_slots_menu_extend(Cpu* c, uint32_t td, uint32_t sp, uint32_t tmpl, uint32_t tex_cap, uint32_t sprite_cap) {
@@ -1084,6 +1281,7 @@ void char_slots_menu_extend(Cpu* c, uint32_t td, uint32_t sp, uint32_t tmpl, uin
         rt_log("[chars] %s: Player Entry picture sprite %d, name sprite %d, tile sprite %d", a->name, a->card_sprite,
                a->name_sprite, a->tile_sprite);
     }
+    gear_cards_extend(c, td, sp, tmpl, tex_cap, sprite_cap);
 }
 
 /* patches.txt, 81940BA0: the card of seat <seat> was given its character's picture and name sprites */
@@ -1113,7 +1311,7 @@ void char_slots_card(Cpu* c, uint32_t obj, uint32_t seat) {
  * filled one). The page is read from the synced pads, so every machine online flips together. No added characters:
  * nothing changes. */
 #define GRID_SCENES 0x81AF7000u
-#define GRID_SCENES_END 0x81AFC000u
+#define GRID_SCENES_END 0x81AF9000u  /* then the gear cards' placeholders (GEAR_MARKS) */
 #define GRID_STRIP 0x15u
 #define GRID_REST 0x24u
 #define GRID_TILE 0xFu        /* the scene copied for new tiles */

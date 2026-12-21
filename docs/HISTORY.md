@@ -4043,3 +4043,8 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   sets taken out, racer_pack_strip_gear; added native characters: their pack without the graft). PC test
   [confirmed]: Blaze on Flame Lance (gear 43) loads PXNB and races; the board is not drawn yet (gear-only draw in
   the custom gear renderer is the Silver session's part; registry_gear_model(racer) names the gear).
+- 2026-12-21 (user's report): name plates redrawn in the game's look (slanted bold capitals, character colour
+  `name_color`, dark outline, long names on two lines; a missing capital = its small letter at capital height).
+  Added gears get a gear card: picture rendered from gear.glb (gear_icon_render_glb) or `card = <png>`, and the name;
+  hooks beside the Shoes' at 81940898 / 81940274 [confirmed, PC pictures: Psychic Wave, Flame Lance]. Flame Lance is
+  drawn under Blaze in races (custom_gear_send from rr_anim.c on the game's gear node) [confirmed, PC picture].
