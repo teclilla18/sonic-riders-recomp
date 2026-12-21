@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Online: a player with custom music can join a room again.** Since online moved into the game (v0.15.0), a player
+  who had their own songs on the title screen made the room fail right after it started ("connection lost", every
+  try). Their game started the room one step behind the others. Fixed, and custom music now really is off during
+  online rooms on every machine: everyone hears the game's own songs there (your songs still play offline).
+
 ## v0.15.5 · Better Online Compatibility (2026-12-20)
 
 - **Online on iPhone and iPad.** iOS now has the Online row on Mode Select and races with PC, Mac, Linux and Android. Switch and Switch 2 stay offline for now.
