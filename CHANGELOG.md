@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Android: no crash at start-up on PowerVR phones** (for example Honor X5 Plus, PowerVR GE8320). The on-screen touch buttons were stored in one picture 4118 pixels wide, wider than these chips allow (4096); they are now stored in rows.
+
 ## v0.15.5 · Better Online Compatibility (2026-12-20)
 
 - **Online on iPhone and iPad.** iOS now has the Online row on Mode Select and races with PC, Mac, Linux and Android. Switch and Switch 2 stay offline for now.
