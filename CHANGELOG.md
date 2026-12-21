@@ -30,6 +30,7 @@
 - **PC picture: "Effects" is now called "Speed lines"**, which is what it does (light streaks at the screen sides at speed); the lines are easier to see.
 - **Running Gear: Sonic no longer looks back over his shoulder while running.** That moment made him drop out of his run into the skating pose. He now keeps running; the walk backwards at a standstill is unchanged.
 - **The "Hold B for a launch!" hint no longer shows broken letters** (seen on Night Chase); when the game's menu font is not in memory it uses plain letters.
+- **Android: no crash at start-up on PowerVR phones** (for example Honor X5 Plus, PowerVR GE8320). The on-screen touch buttons were stored in one picture 4118 pixels wide, wider than these chips allow (4096); they are now stored in rows.
 
 ## v0.15.5 · Better Online Compatibility (2026-12-20)
 

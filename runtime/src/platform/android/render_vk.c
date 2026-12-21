@@ -1880,6 +1880,8 @@ static void device_setup(void) {
     to_layout(&g_dummy, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     /* the touch controls' pictures, once */
 #if !defined(__SWITCH2__) && !defined(SR_PS5)
+    _Static_assert(sizeof k_touch_atlas <= SLOT_STAGE && TOUCH_ATLAS_W <= 4096 && TOUCH_ATLAS_H <= 4096,
+                   "touch icon atlas: 4096 is the most every Vulkan device allows (PowerVR GE8320)");
     memcpy(g_smap[0] + OFF_STAGE, k_touch_atlas, sizeof k_touch_atlas);
     to_layout(&g_icons, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
     VkBufferImageCopy ir = {OFF_STAGE, 0, 0, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {0, 0, 0}, {TOUCH_ATLAS_W, TOUCH_ATLAS_H, 1}};
@@ -2624,7 +2626,8 @@ static void draw_overlay_and_touch(void) {
         float px[4] = {ts[i].cx - ts[i].r, ts[i].cy - ts[i].r, ts[i].cx + ts[i].r, ts[i].cy + ts[i].r};
         if (ts[i].image >= 0 && ts[i].image < TOUCH_ICONS) {  /* a picture: premultiplied, faded by its opacity */
             const uint16_t* ic = k_touch_icon[ts[i].image];
-            float uv[4] = {(float)ic[0] / TOUCH_ATLAS_W, 0, (float)(ic[0] + ic[1]) / TOUCH_ATLAS_W, (float)ic[2] / TOUCH_ATLAS_H};
+            float uv[4] = {(float)ic[0] / TOUCH_ATLAS_W, (float)ic[1] / TOUCH_ATLAS_H, (float)(ic[0] + ic[2]) / TOUCH_ATLAS_W,
+                            (float)(ic[1] + ic[3]) / TOUCH_ATLAS_H};  /* x, y, w, h: rows */
             float fade[4] = {ts[i].alpha, ts[i].alpha, ts[i].alpha, ts[i].alpha};
             quad(Q_TEX_OVER, TGT_SWAP, 15, g_icons.view, g_samp_lin, W, H, px, uv, fade, NULL);
             continue;
