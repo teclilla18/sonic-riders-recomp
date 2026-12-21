@@ -104,6 +104,8 @@ typedef struct {
     uint8_t *card_px, *label_px;
     int card_w, card_h, card_tried, card_sprite, label_sprite;
     uint32_t riders;
+    int restricted;            /* riders = a list: only those characters (native ids in `riders`, added ones by name) */
+    char rider_names[96];      /* ",Name,Name," of added characters in the list */
 } AddedGear;
 static AddedGear g_gears[MAX_GEARS];
 static int g_ngears, g_gear_last = 42;  /* the Player Entry cycler's last gear id (shoes_gear.c's imm.txt value) */
@@ -393,9 +395,16 @@ static void scan_gears(const char* root) {
             else if (!strcasecmp(k, "available")) off = !strcasecmp(v, "no") || !strcmp(v, "0");
             else if (!strcasecmp(k, "riders") && strcasecmp(v, "all")) {
                 g.riders = 0;
-                for (char* t = strtok(v, ", "); t; t = strtok(NULL, ", ")) {
+                g.restricted = 1;
+                snprintf(g.rider_names, sizeof g.rider_names, ",");
+                for (char* t = strtok(v, ","); t; t = strtok(NULL, ",")) {
+                    trim(t);
                     int id = base_id(t);
                     if (id >= 0) g.riders |= 1u << id;
+                    else if (strlen(g.rider_names) + strlen(t) + 2 < sizeof g.rider_names) {  /* an added character */
+                        strcat(g.rider_names, t);
+                        strcat(g.rider_names, ",");
+                    }
                 }
             }
         }
@@ -603,7 +612,7 @@ static void gears_linked(void) {
         uint32_t dst = t->to + id * GEAR_REC, src = t->to + (uint32_t)g->stats_from * GEAR_REC;
         memcpy(mem_phys(dst), mem_phys(src), GEAR_REC);
         g->from_model = (int)ld8(src + 5);
-        st32(dst, g->riders == 0xFFFFFFFFu ? 0xFFFFFFFFu : g->riders);
+        st32(dst, 0xFFFFFFFFu);  /* a rider list is checked by char_slots_gear_rider (the game's mask knows 17 ids) */
         st8(dst + 5, (uint8_t)flag);
         st8(fl->to + id, (uint8_t)flag);
         st16(sel->to + sel_end, (uint16_t)flag);
@@ -1687,4 +1696,24 @@ const char* registry_gear_model(int racer) {
     for (int k = 0; k < g_ngears; k++)
         if (g_gears[k].id == gear && g_gears[k].glb) return g_gears[k].name;
     return NULL;
+}
+
+/* patches.txt, 81941728 (the gear cycler's "may this character ride this gear": bit = 1 << id, tested against the
+ * gear's rider mask): an added gear with a rider list is decided here, by the racer's real character (added ones by
+ * name). Returns the bit to test (the mask of such gears is all ones). */
+uint32_t char_slots_gear_rider(uint32_t racer, uint32_t gear, uint32_t bit) {
+    for (int k = 0; k < g_ngears; k++) {
+        const AddedGear* g = &g_gears[k];
+        if (!g->id || (uint32_t)g->id != gear || !g->restricted) continue;
+        int id = (int)ld8(racer + 0xBA);
+        if (id < FIRST_ADDED) return (g->riders >> id) & 1u;
+        const Added* a = added_of(id);
+        if (!a) return 0;
+        char key[40];
+        snprintf(key, sizeof key, ",%s,", a->name);
+        for (const char* q = g->rider_names; *q; q++)
+            if (!strncasecmp(q, key, strlen(key))) return 1;
+        return 0;
+    }
+    return bit;
 }

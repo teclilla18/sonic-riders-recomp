@@ -4048,3 +4048,6 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   Added gears get a gear card: picture rendered from gear.glb (gear_icon_render_glb) or `card = <png>`, and the name;
   hooks beside the Shoes' at 81940898 / 81940274 [confirmed, PC pictures: Psychic Wave, Flame Lance]. Flame Lance is
   drawn under Blaze in races (custom_gear_send from rr_anim.c on the game's gear node) [confirmed, PC picture].
+- 2026-12-21: gear.ini `riders = <names>` now works for added characters (the game's rider mask knows 17 ids):
+  81941728 char_slots_gear_rider decides by the racer's real character. Flame Lance is Blaze-only (user) [confirmed,
+  PC: Blaze reaches it, Amy's list skips it].

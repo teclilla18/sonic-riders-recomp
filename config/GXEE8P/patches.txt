@@ -774,3 +774,6 @@ decl void char_slots_path(Cpu* c);
 decl int char_slots_gear_last(void);
 819415DC after cr_set_s_m(c, 0, (int32_t)c->r[3], char_slots_gear_last(), 2);
 819415F4 after c->r[3] = (uint32_t)char_slots_gear_last();
+# an added gear's rider list (riders = <names>): decided by the racer's real character
+decl uint32_t char_slots_gear_rider(uint32_t racer, uint32_t gear, uint32_t bit);
+81941728 after c->r[0] = char_slots_gear_rider(c->r[28], c->r[3], c->r[0]);
