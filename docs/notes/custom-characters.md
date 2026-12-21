@@ -445,3 +445,20 @@ replace Amy's default-gear pack. Kept outside git (`characters/Blaze/` in the te
   picks turned down to the quietest (-13.8 dB), gains 0 to -9.2 dB. PC test [confirmed, log]: the bank loads (30
   clips), computer Blazes' boosts play the two boost picks. Heard in races so far: boost only (the other events need
   the event triggers, shared work with Silver's voice).
+
+## Silver as a roster entry (2026-12-21, PC scripted runs)
+- Silver = added character id 17 through the shared registry (char_slots.c, from claude/blaze-character):
+  characters/Silver/character.ini with render = gltf, base = Rouge, card = chellchell-card/card.png, full_name,
+  order = 1 (first on Player Entry page 2). custom_racer.c now asks registry_render_gltf(racer) every frame: any racer
+  holding his id is drawn by our renderer and speaks with voices/Silver; the gear is drawn from gear/<Name>/gear.glb
+  when the racer rides an added gear (registry_gear_name of +0xBB). SR_CUSTOM_RACER stays as a test switch.
+  gx_custom_racer.h reloads a racer's model when its character or gear changes (g_cr_dirty).
+- Tested (PC, scripted Metal City, game AI drives): Player Entry card shows the chellchell picture, name plate
+  SILVER THE HEDGEHOG, his stats; race with id 17 on Psychic Wave (LEFT x1 on the gear list) drawn and riding; on a
+  native board only Silver is drawn (the game's board is hidden with the game's model: open). A gear byte poked
+  mid-race (not chosen at Player Entry) crashes the game's code (f_8186B590): test artefact, not a real path.
+- Open: the gear page name plate still reads ROUGE THE BAT (registry, Blaze session); HUD racer icons show Rouge;
+  native boards under Silver; the user's review of the animation map (comparison tool).
+- Release folders (.local/release-extras, local): characters/Silver (character.glb, motion-map.ini, character.ini,
+  CREDITS.txt, origins.json, chellchell-card/), gear/Psychic Wave (gear.glb, gear.ini, CREDITS.txt, origins.json),
+  voices/Silver. setup.ps1 / setup_mac.py / ios_run.py copy running-shoes, voices, characters and gear whole.

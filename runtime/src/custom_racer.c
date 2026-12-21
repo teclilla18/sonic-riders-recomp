@@ -42,7 +42,19 @@ int custom_racer_dir(const char* kind, const char* name, char* out, size_t n) {
 
 static int g_test = -2;  /* -2 not read yet, -1 none, else the racer */
 
+int registry_render_gltf(int racer);
+const char* registry_racer_name(int racer);
+const char* registry_gear_name(int gear);
+
+/* An added character with render = gltf in its character.ini (char_slots.c registry): any racer whose stored id is
+ * that character is drawn by our renderer and speaks with voices/<Name>. Its gear is drawn from gear/<Name>/gear.glb
+ * when the racer rides an added gear; on a native gear only the character is drawn (the game's board is hidden with
+ * the game's model: not handled yet). SR_CUSTOM_RACER=<racer>:<Character>[:<Gear>] is the old test switch, kept for
+ * scripted tests without the registry. Called on the game thread every frame; the renderer and the voice bank are
+ * told only when a racer's character or gear changes. */
 int custom_racer_on(int racer) {
+    static char cur_ch[8][32], cur_gear[8][32];
+    if (racer < 0 || racer >= 8) return 0;
     if (g_test == -2) {
         g_test = -1;
         const char* e = getenv("SR_CUSTOM_RACER");
@@ -55,7 +67,19 @@ int custom_racer_on(int racer) {
             rt_log("[custom] test: racer %d is drawn as %s%s%s", r, ch, gear[0] ? " on " : "", gear);
         }
     }
-    return racer >= 0 && racer == g_test;
+    if (racer == g_test) return 1;
+    const char* ch = registry_render_gltf(racer) ? registry_racer_name(racer) : NULL;
+    const char* gear = ch ? registry_gear_name(ld8(GAME_PLAYERS + (uint32_t)racer * GAME_PLAYER_SIZE + 0xBBu)) : NULL;
+    if (!ch) ch = "";
+    if (!gear) gear = "";
+    if (strcmp(ch, cur_ch[racer]) || strcmp(gear, cur_gear[racer])) {
+        snprintf(cur_ch[racer], sizeof cur_ch[racer], "%s", ch);
+        snprintf(cur_gear[racer], sizeof cur_gear[racer], "%s", gear);
+        gx_custom_racer_set((unsigned)racer, ch, gear);
+        voice_bank_set_racer(racer, ch[0] ? ch : NULL);
+        if (ch[0]) rt_log("[custom] racer %d is %s%s%s", racer, ch, gear[0] ? " on " : "", gear);
+    }
+    return ch[0] != 0;
 }
 
 /* The added character's voice, from changes of the racer's state seen here (render side, this device only; the game's
