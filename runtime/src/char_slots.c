@@ -39,6 +39,7 @@
 #include "runtime.h"
 
 #define FIRST_ADDED 17
+#define BOARDLESS "NB"          /* P<letter>NB[M]: a racer file without its board, for gears with their own model */
 #define MAX_ADDED 15            /* ids 17..31: the moved info table has 32 rows */
 #define INFO_TABLE 0x819C4CC0u  /* character info, 0x20 bytes per id (+3 file letter) */
 #define INFO_ROW 0x20u
@@ -94,6 +95,7 @@ static uint8_t g_base_of[256];  /* id -> the id loads see unless they are "real"
 typedef struct {
     char name[48], dir[512];
     int stats_from, kind, id, flag, from_model;
+    int glb;  /* it has its own model (gear.glb, drawn by the custom gear renderer): racers load their boardless file */
     uint32_t riders;
 } AddedGear;
 static AddedGear g_gears[MAX_GEARS];
@@ -359,6 +361,13 @@ static void scan_gears(const char* root) {
         snprintf(g.dir, sizeof g.dir, "%s/%s", root, e->d_name);
         g.riders = 0xFFFFFFFFu;
         g.kind = 0;
+        {
+            char glb[700];
+            snprintf(glb, sizeof glb, "%s/gear.glb", g.dir);
+            FILE* gf = fopen(glb, "rb");
+            g.glb = gf != NULL;
+            if (gf) fclose(gf);
+        }
         int off = 0;
         while (fgets(line, sizeof line, f)) {
             char* c = strpbrk(line, ";#");
@@ -412,7 +421,9 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
         for (int j = i; j > 0 && strcasecmp(g_gears[j - 1].name, g_gears[j].name) > 0; j--) {
             AddedGear t = g_gears[j]; g_gears[j] = g_gears[j - 1]; g_gears[j - 1] = t;
         }
-    if (!g_nadded) return;
+    int any_glb = 0;
+    for (int i = 0; i < g_ngears; i++) any_glb |= g_gears[i].glb;
+    if (!g_nadded && !any_glb) return;
     /* ids in a stable order: by name (the same on every machine with the same characters installed) */
     for (int i = 1; i < g_nadded; i++)
         for (int j = i; j > 0 && (g_added[j - 1].order > g_added[j].order ||
@@ -495,9 +506,56 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
             board += strstr(report, "gear: 0 meshes") == NULL;
             if (!strcmp(nm + 2, "00")) rt_log("[chars] %s %s from %s: %s", a->name, disc, nm, report);
         }
+        if (any_glb) {  /* its boardless file (gears with their own model): the pack as it is, rebinds applied */
+            size_t outn = 0;
+            char report[256] = "";
+            uint8_t* out = racer_pack_compose(chr, chn, NULL, 0, a->rebind, a->nrebind, &outn, report, sizeof report);
+            if (out) {
+                char host[800], disc[8];
+                snprintf(host, sizeof host, "%s/P%c" BOARDLESS, dir, a->letter);
+                FILE* f = fopen(host, "wb");
+                int ok = f && fwrite(out, 1, outn, f) == outn;
+                if (f) fclose(f);
+                free(out);
+                if (ok) {
+                    snprintf(disc, sizeof disc, "P%c" BOARDLESS, a->letter);
+                    add(disc, host, outn);
+                    snprintf(disc, sizeof disc, "P%c" BOARDLESS "M", a->letter);
+                    add(disc, host, outn);
+                }
+            }
+        }
         free(chr);
         rt_log("[chars] %s: id %d, base %s, letter %c, %d racer files (%d with the base's gear meshes)", a->name, a->id,
                k_names[a->base], a->letter, made, board);
+    }
+    if (any_glb) {  /* the game's own characters: their default-gear files with the board taken out */
+        char dir[700];
+        int made = 0;
+        snprintf(dir, sizeof dir, "%s/boardless", cache);
+        make_dir(dir);
+        for (int id = 0; id < 17; id++) {
+            if (id == 11) continue;  /* Super Sonic: Sonic's files */
+            for (int m = 0; m < 2; m++) {
+                char nm[8], disc[8], host[800];
+                snprintf(nm, sizeof nm, "P%c00%s", k_letters[id], m ? "M" : "");
+                size_t rn = 0, un = 0;
+                uint8_t* raw = disc_file(nm, &rn);
+                uint8_t* un_p = raw ? racer_pack_unpack(raw, rn, &un) : NULL;
+                free(raw);
+                if (!un_p) continue;
+                if (racer_pack_strip_gear(un_p, un) >= 0) {
+                    snprintf(disc, sizeof disc, "P%c" BOARDLESS "%s", k_letters[id], m ? "M" : "");
+                    snprintf(host, sizeof host, "%s/%s", dir, disc);
+                    FILE* f = fopen(host, "wb");
+                    int ok = f && fwrite(un_p, 1, un, f) == un;
+                    if (f) fclose(f);
+                    if (ok) { add(disc, host, un); made++; }
+                }
+                free(un_p);
+            }
+        }
+        rt_log("[gears] %d boardless racer files for gears with their own model", made);
     }
 }
 
@@ -583,6 +641,12 @@ void char_slots_path(Cpu* cpu) {
     int model = (s[b + 2] - '0') * 10 + (s[b + 3] - '0');
     for (int k = 0; k < g_ngears; k++)
         if (g_gears[k].flag && g_gears[k].flag == model) {
+            if (g_gears[k].glb) {  /* its own model: the racer's boardless file (char_slots_files) */
+                st8(name + (uint32_t)b + 2, (uint8_t)BOARDLESS[0]);
+                st8(name + (uint32_t)b + 3, (uint8_t)BOARDLESS[1]);
+                rt_log("[gears] %s: %s reads the boardless file", g_gears[k].name, s + b);
+                return;
+            }
             st8(name + (uint32_t)b + 2, (uint8_t)('0' + g_gears[k].from_model / 10));
             st8(name + (uint32_t)b + 3, (uint8_t)('0' + g_gears[k].from_model % 10));
             rt_log("[gears] %s: %s reads gear %d's model", g_gears[k].name, s + b, g_gears[k].stats_from);
@@ -1415,4 +1479,14 @@ uint32_t char_slots_set_id(uint32_t racer, uint32_t id) {
     if (!g_nadded || racer < RACERS || racer >= RACERS + 8 * RACER_SIZE) return id;
     uint32_t now = ld8(racer + 0xBA);
     return now >= FIRST_ADDED && now < FIRST_ADDED + (uint32_t)g_nadded && (id & 0xFF) == g_base_of[now] ? now : id;
+}
+
+/* For the gear renderer (custom_racer.c / rr_anim.c): the name of the racer's gear if it is an added gear with its own
+ * model file (gear/<Name>/gear.glb), else NULL. */
+const char* registry_gear_model(int racer) {
+    if (racer < 0 || racer >= 8 || !g_ngears) return NULL;
+    int gear = (int)ld8(RACERS + (uint32_t)racer * RACER_SIZE + 0xBB);
+    for (int k = 0; k < g_ngears; k++)
+        if (g_gears[k].id == gear && g_gears[k].glb) return g_gears[k].name;
+    return NULL;
 }

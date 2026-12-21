@@ -4037,3 +4037,9 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   band slid away with the grid: our copy of the strip's band part is moved against the slide and listed last (parts
   later in the list are drawn behind). (3) Tiles are faces: `face = x y w h` (percent of the card picture), fitted
   whole, see-through around. (4) "?" centred on the plate. (5) The badge's cell is set on a flip back to page 1.
+- 2026-12-21: Flame Lance (the maintainer's board for Blaze, OBJ + PNG) converted with tools/obj2glb.py to
+  gear/Flame Lance/gear.glb (458 triangles, already in the boards' own space). A gear with its own gear.glb makes
+  racers load a boardless racer file P<letter>NB[M] (the game's characters: default-gear file with the gear-node mesh
+  sets taken out, racer_pack_strip_gear; added native characters: their pack without the graft). PC test
+  [confirmed]: Blaze on Flame Lance (gear 43) loads PXNB and races; the board is not drawn yet (gear-only draw in
+  the custom gear renderer is the Silver session's part; registry_gear_model(racer) names the gear).
