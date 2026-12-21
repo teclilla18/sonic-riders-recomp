@@ -1276,3 +1276,13 @@ uint32_t char_slots_highlight(uint32_t seat, uint32_t value) {
     int id = (int)ld8(RACERS + seat * RACER_SIZE + 0xBA);
     return id >= FIRST_ADDED ? (uint32_t)(id - FIRST_ADDED) : value;  /* the game's value is the cell (8193DEE8) */
 }
+
+/* patches.txt, 81940224 (confirmed gear card) and 819408A0 (gear browsing card): those cards take the name plate
+ * from the same per-id table as the character card (819D376C[id]); an added character's own plate instead. The
+ * card's seat is its byte +0x37. */
+void char_slots_name_plate(uint32_t obj, uint32_t slot) {
+    uint32_t seat = ld8(obj + 0x37);
+    if (seat >= 8 || !g_nadded) return;
+    const Added* a = added_of((int)ld8(RACERS + seat * RACER_SIZE + 0xBA));
+    if (a && a->name_sprite >= 0) st16(obj + slot, (uint16_t)a->name_sprite);
+}
