@@ -30,6 +30,21 @@ typedef int Sock;
 #define WOULD_BLOCK(e) ((e) == EINPROGRESS || (e) == EWOULDBLOCK || (e) == EAGAIN)
 static int last_error(void) { return errno; }
 #endif
+#ifdef SR_PS5
+/* ps5/src/net_ps5.c: on the console this file's socket calls must never wait (a read or send here that waited
+ * froze the lobby on its first poll after Quick Race), so they pass MSG_DONTWAIT; the first of each kind and any
+ * error or slow call are logged ("[ps5] net:") */
+#include <sys/types.h>
+ssize_t ps5_recvfrom(int s, void* b, size_t n, int f, struct sockaddr* a, socklen_t* l);
+ssize_t ps5_recv(int s, void* b, size_t n, int f);
+ssize_t ps5_sendto(int s, const void* b, size_t n, int f, const struct sockaddr* a, socklen_t l);
+ssize_t ps5_send(int s, const void* b, size_t n, int f);
+int ps5_socket_nonblocking(int s);
+#define recvfrom(s, b, n, f, a, l) ps5_recvfrom(s, b, n, f, a, l)
+#define recv(s, b, n, f) ps5_recv(s, b, n, f)
+#define sendto(s, b, n, f, a, l) ps5_sendto(s, b, n, f, a, l)
+#define send(s, b, n, f) ps5_send(s, b, n, f)
+#endif
 
 enum { OWNER_NONE, OWNER_LOBBY, OWNER_NETPLAY };
 static _Atomic intptr_t g_sock = (intptr_t)-1;
@@ -49,6 +64,8 @@ static uint64_t rnd64(void) { /* splitmix64; ids only need to be hard to guess f
 static void nonblocking(Sock s) {
 #ifdef _WIN32
     u_long nb = 1; ioctlsocket(s, FIONBIO, &nb);
+#elif defined(SR_PS5)
+    ps5_socket_nonblocking(s);
 #else
     fcntl(s, F_SETFL, fcntl(s, F_GETFL, 0) | O_NONBLOCK);
 #ifdef __linux__

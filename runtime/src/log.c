@@ -62,6 +62,16 @@ void rt_log(const char* fmt, ...) {
         va_end(ap2);
         __android_log_write(ANDROID_LOG_INFO, "sonicriders", buf);
     }
+#elif defined(SR_PS5)
+    {   /* standard error is klog; the same line goes to sonicriders.log in the title folder (ps5/src) */
+        char buf[2048];
+        va_list ap2;
+        va_copy(ap2, ap);
+        vsnprintf(buf, sizeof buf, fmt, ap2);
+        va_end(ap2);
+        void ps5_log_line(const char* text);
+        ps5_log_line(buf);
+    }
 #elif defined(SR_IOS)
     {   /* stderr is the log file in Documents (platform_host.c); stdout reaches the Mac live
          * (tools/ios_run.py run: devicectl --console); flushed with the log below */
@@ -111,6 +121,15 @@ void rt_log(const char* fmt, ...) {
 _Noreturn void rt_fatal(const char* fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
+#ifdef SR_PS5
+    char ps5_text[1024];
+    {
+        va_list ap2;
+        va_copy(ap2, ap);
+        vsnprintf(ps5_text, sizeof ps5_text, fmt, ap2);
+        va_end(ap2);
+    }
+#endif
 #ifdef __ANDROID__
     {
         char buf[1024];
@@ -140,5 +159,11 @@ _Noreturn void rt_fatal(const char* fmt, ...) {
     va_end(ap);
     fputc('\n', stderr);
     fflush(stderr);
+#ifdef SR_PS5
+    {   /* a message on screen, then the title closes through the shell instead of crashing (ps5/src) */
+        _Noreturn void ps5_fatal(const char* text);
+        ps5_fatal(ps5_text);
+    }
+#endif
     abort();
 }
