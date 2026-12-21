@@ -748,15 +748,22 @@ static uint32_t input_batch(int sections, int budget) {
 }
 static void net_send_input_to(int p, uint32_t upto_unused) {
     (void)upto_unused;
-    uint8_t m[8 + 4 * MAXP + MAXP * (NET_SECTION_HEAD + NET_MAX_BATCH * 8) + NET_SUMS_ROOM];
+    uint8_t m[8 + 4 * MAXP + 2 * MAXP * (NET_SECTION_HEAD + NET_MAX_BATCH * 8) + NET_SUMS_ROOM];
     NetPeer* peer = &g_peers[p];
     int slots[MAXP], nsec = 0;
     for (int s = 0; s < g_players; s++)
         if (g_is_host || s == g_me) slots[nsec++] = s;
     int budget = relay_seat_of(&peer->addr) >= 0 ? RELAY_MAX_PAYLOAD : NET_SAFE_UDP;
     uint32_t max_frames = input_batch(nsec, budget);
+    /* More unacknowledged frames than fit: the packet carries a few of the oldest (resends of lost ones) and then
+     * the newest in a second section. Oldest-only stalled long round trips: until an acknowledgement came back
+     * every packet repeated the same oldest frames and the newest never left (Discord 2026-12-19: far players fell
+     * behind and were dropped; 8-player rooms fit only ~13 frames). Receivers already take several sections of
+     * one player (any order): no protocol change. */
+    int split_frames = (budget - INPUT_HEADER - NET_SUMS_ROOM - 2 * nsec * NET_SECTION_HEAD) / (nsec * 8);
     m[0] = 'S'; m[1] = 'R'; m[2] = M_INPUT; m[3] = (uint8_t)g_me;
-    m[4] = (uint8_t)nsec; m[6] = m[7] = 0;
+    m[6] = m[7] = 0;
+    int nout = 0;
     for (int s = 0; s < ACK_SLOTS; s++) put32(m + 8 + s * 4, s < g_players ? have_of(s) : 0);
     size_t len = (size_t)INPUT_HEADER;
     for (int i = 0; i < nsec; i++) {
@@ -765,11 +772,24 @@ static void net_send_input_to(int p, uint32_t upto_unused) {
         if (from < (uint32_t)g_delay + 1) from = (uint32_t)g_delay + 1;  /* the first D frames are neutral for all */
         uint32_t upto = g_is_host ? have_of(s) : g_local_upto;
         uint32_t n = upto >= from ? upto - from + 1 : 0;
-        if (n > max_frames) n = max_frames;
-        m[len] = (uint8_t)s; put32(m + len + 1, from); m[len + 5] = (uint8_t)n;
-        len += NET_SECTION_HEAD;
-        for (uint32_t k = 0; k < n; k++, len += 8) memcpy(m + len, (g_is_host ? g_in[s] : g_proposed)[(from + k) % RING], 8);
+        const uint8_t (*src)[8] = g_is_host ? g_in[s] : g_proposed;
+        uint32_t first[2] = {from, 0}, count[2] = {n > max_frames ? max_frames : n, 0};
+        if (n > max_frames && split_frames >= 4) {
+            uint32_t old = (uint32_t)split_frames / 4, fresh = (uint32_t)split_frames - old;
+            if (fresh > NET_MAX_BATCH) fresh = NET_MAX_BATCH;
+            if (old > NET_MAX_BATCH) old = NET_MAX_BATCH;
+            count[0] = old;
+            first[1] = upto - fresh + 1; count[1] = fresh;
+        }
+        for (int r = 0; r < 2; r++) {
+            if (r && !count[1]) break;
+            m[len] = (uint8_t)s; put32(m + len + 1, first[r]); m[len + 5] = (uint8_t)count[r];
+            len += NET_SECTION_HEAD;
+            for (uint32_t k = 0; k < count[r]; k++, len += 8) memcpy(m + len, src[(first[r] + k) % RING], 8);
+            nout++;
+        }
     }
+    m[4] = (uint8_t)nout;
     int ns = 0;
     for (uint32_t f = g_sum_upto >= 8 ? g_sum_upto - 7 : 1; f <= g_sum_upto; f++) {  /* our last 8 checksums */
         int s = (int)(f % RING);
@@ -1431,6 +1451,14 @@ static void pace_to_slowest(uint32_t f, int racing) {
     if (last_ns && now < due && due - now < 40000000ull) platform_sleep_ns(due - now);
     last_ns = platform_now_ns();
 }
+static uint32_t g_filled[MAXP];  /* host: frames whose late input was filled in, per player (since the last report) */
+/* Outside a race (menus, loading screens) the host WAITS for a late guest that is still answering instead of filling
+ * its inputs in. A phone building its graphics for the first race, far away, ran behind the host during the stage
+ * load, was filled in, and was dropped as "fell behind" once the 512-frame window ran out (~7 s with an 800 ms ping
+ * and 60 frames of delay): "Connection lost" for everyone right after everyone was Ready (Discord 2026-12-19, Odin 2;
+ * reproduced with two PC copies, 400 ms each way and a 9 s stall at the load). Waiting there costs nobody a race; a
+ * guest that goes silent is still given up after the usual time. Set once per frame by the first confirm_inputs. */
+static int g_hold_late;
 static void confirm_inputs(uint32_t f, int racing, uint64_t silence_ns) {
     pace_to_slowest(f, racing);
     uint64_t now = platform_now_ns();
@@ -1445,8 +1473,14 @@ static void confirm_inputs(uint32_t f, int racing, uint64_t silence_ns) {
             return;
         }
         if (g_have[p] >= f) { g_late[p] = 0; continue; }
+        if (g_hold_late && now - g_peers[p].last_recv_ns < 2000000000ull) {  /* answering: wait (above) */
+            static unsigned said;
+            if (!g_late[p]++ && said++ < 8) rt_log("[net] frame %u: waiting for player %d (not in a race)", f, p + 1);
+            continue;
+        }
         uint8_t* dst = g_in[p][f % RING];
         if (++g_late[p] == 1) rt_log("[net] frame %u: late input from player %d", f, p + 1);
+        g_filled[p]++;
         /* A late frame repeats the player's previous input, in the menus too: filled with a neutral controller
          * there, a held A or B came out as a burst of presses on Player Entry whenever the guest's inputs ran late
          * (user, OLED guest, 2026-12-17: "rapid fire", online only). Still neutral after a longer gap. */
@@ -1535,6 +1569,7 @@ static void net_frame(GcPad* pads) {
         /* a guest that goes quiet costs the others nothing (the host fills its inputs and it catches up inside the
          * 512-frame window when it is back), so it gets 8 seconds before it is given up (user, 2026-12-17: be more
          * forgiving with momentary connection problems; it was 4) */
+        g_hold_late = !(racing && ld32(GAME_RACE_PHASE) == 0xEu) && !getenv("SR_TEST_NOHOLD");  /* the stage load has no menu either: hold until the race itself runs */
         if (!g_net_ended) confirm_inputs(f, racing, (uint64_t)((timeout_s > 0 && timeout_s < 8.0 ? timeout_s : 8.0) * 1e9));
     }
     static uint64_t wait_total_ns, waits;
@@ -1598,6 +1633,15 @@ static void net_frame(GcPad* pads) {
         rt_log("[net] frame %u: waited %.2f ms per frame for remote inputs (last 600 frames); %u checksums compared, all equal",
                f, (double)wait_total_ns / 600 / 1e6, g_sums_compared);
         wait_total_ns = 0;
+        if (g_is_host) {  /* a filled frame repeats that player's last input: their own presses arrived too late */
+            char t[160]; int n = 0, any = 0;
+            for (int p = 0; p < g_players && n < (int)sizeof t - 24; p++) {
+                if (p == g_me) continue;
+                n += snprintf(t + n, sizeof t - n, " p%d %u", p + 1, g_filled[p]);
+                any |= g_filled[p] != 0; g_filled[p] = 0;
+            }
+            if (any) rt_log("[net] frame %u: late inputs filled in (last 600 frames):%s", f, t);
+        }
     }
     for (int p = 0; p < g_players; p++) {
         if (g_net_ended && p != g_me) continue;
@@ -2065,6 +2109,23 @@ uint32_t online_hud_begin(uint32_t base, int group) {
 }
 
 uint32_t online_hud_racer(uint32_t base) { return hud_racer ? hud_racer : base; }
+/* The personal HUD's racer tags ("2P", "COM" over the heads) are placed with view 0's projection matrix (81A05A80)
+ * and camera position (81A05D08): in the one-picture view only the machine on view 0 had them over the heads (PC
+ * test 2026-12-20). The seat's own view is used instead: base + view * stride. Every machine runs
+ * every seat's HUD the same way. */
+/* the tag loop's "is this racer 0 (me)" tests: racer 0 and this HUD seat's own racer swapped (its own inverse) */
+uint32_t online_tag_index(uint32_t index) {
+    if (!hud_racer) return index;
+    uint32_t me = (hud_racer - GAME_PLAYERS) / GAME_PLAYER_SIZE;
+    return index == 0 ? me : index == me ? 0 : index;
+}
+uint32_t online_hud_view(uint32_t base, uint32_t stride) {
+    if (!hud_racer) return base;
+    /* views follow the racer slots (the split-screen tag code 8182DAC8 steps racer + 0x1080, matrix + 0x40 and camera
+     * position + 12 together); racer +0x1029 is not the view (first try: 2P's tags landed wrong) */
+    unsigned view = (hud_racer - GAME_PLAYERS) / GAME_PLAYER_SIZE;
+    return view < 4 ? base + view * stride : base;
+}
 
 void online_hud_init_record(uint32_t work) {
     if (hud_racer) memset(mem_phys(work + 3), 0, 3);
@@ -2252,10 +2313,10 @@ static unsigned online_title(void) {
     return 0;                                                            /* the Online page */
 }
 static int mode_online_enabled(uint32_t work) {
-#if defined(SR_IOS) || defined(__SWITCH__)
-    /* iOS: never had it. Switch and Switch 2: taken out for now (user decision, 2026-12-18): the original Switch
-     * cannot hold an eight-racer online race at full speed and was dropped or slowed the room, and Switch 2 online
-     * was never tested on hardware in this version. Mode Select shows no Online row, as on iOS. */
+#if defined(__SWITCH__)
+    /* Switch and Switch 2: taken out for now (user decision, 2026-12-18): the original Switch cannot hold an
+     * eight-racer online race at full speed and was dropped or slowed the room, and Switch 2 online was never tested
+     * on hardware in this version. Mode Select shows no Online row there. iOS joins (user, 2026-12-19). */
     (void)work;
     return 0;
 #else
@@ -2433,7 +2494,11 @@ static void native_finish_return(void) {
     native_save_restore();
     settings_release_online_rules();
     di_set_immediate(0);
-    { void dsp_ax_sync(int on); dsp_ax_sync(0); }  /* audio back on its worker thread */
+    /* Audio stays on the game thread: game time (ppc_detclock_force at the session start) stays on after the session,
+     * and the mixing worker next to frame-locked game time made only ~2/3 of the sound (gaps every second, nearly
+     * silent: Discord 2026-12-19 "my game becomes silent" after a room broke up; reproduced with two PC copies, the
+     * host gone at frame 1700). A game started with game time on mixes on the game thread too (dsp.c dsp_init). */
+    { int ppc_detclock(void); void dsp_ax_sync(int on); if (!ppc_detclock()) dsp_ax_sync(0); }
     g_native_session = g_native_restore = g_inet = 0;
     g_online_rules = g_online_save = g_online_defaults_seeded = g_active = 0;
     g_ports = 1;
@@ -2647,8 +2712,12 @@ static void native_end_menu(GcPad* pads) {
          * or Replay about 2 times in 5; task + 0x37 is not the cursor (it counts by itself). */
         uint16_t b = 0;
         if (ld8(menu + 0x14) == 4) {
+            /* down, down, A as early as the menu takes them: it was 12 / 36 / 62 frames, the menu stood a second
+             * and players took it for the pause menu (user, 2026-12-19). SR_ENDMENU_T=<d1>,<d2>,<a> for tests. */
+            static int t1 = -1, t2, t3;
+            if (t1 < 0) { t1 = 4; t2 = 10; t3 = 16; const char* e = getenv("SR_ENDMENU_T"); if (e) sscanf(e, "%d,%d,%d", &t1, &t2, &t3); }
             unsigned k = open_ticks++ % 120;
-            b = ((k >= 12 && k < 15) || (k >= 36 && k < 39)) ? 0x0004u : (k >= 62 && k < 65) ? 0x0100u : 0;
+            b = (((int)k >= t1 && (int)k < t1 + 3) || ((int)k >= t2 && (int)k < t2 + 3)) ? 0x0004u : ((int)k >= t3 && (int)k < t3 + 3) ? 0x0100u : 0;
             if (open_ticks == 1) rt_log("[net] frame %u: the end-of-race menu is open; choosing Back to Menu for the room", g_frame);
         }
         for (int p = 0; p < MAXP; p++) { pads[p] = k_neutral; pads[p].buttons = b; }
@@ -2743,6 +2812,12 @@ static void online_rules(GcPad* pads) {
         return;
     }
     uint32_t mode = GAME_MODE();
+    {   /* the pause menu opening in a race of the session (log only; it pauses the whole room) */
+        static int was_paused;
+        int paused = (mode == GAME_TOP_MODE_RACE || mode == GAME_TOP_MODE_MULTIPLAYER) && find_game_task(0x8193637Cu) != 0;
+        if (paused && !was_paused) rt_log("[net] frame %u: the pause menu opened (race phase %X)", g_frame, ld32(GAME_RACE_PHASE));
+        was_paused = paused;
+    }
     if ((mode == GAME_TOP_MODE_RACE || mode == GAME_TOP_MODE_MULTIPLAYER) && ld32(GAME_RACE_PHASE) != GAME_RACE_FINISHED) {
         /* Phase 9 interrupts the finish sequence for ten seconds. Keep each
          * crossing until the next race setup (phase E), including Retry. */
@@ -2755,7 +2830,18 @@ static void online_rules(GcPad* pads) {
          * the results and the end-of-race menu (player 1's) only once its own racer has finished. */
         for (int p = 0; p < g_ports && p < MAXP; p++) {
             int done = racer_finished(p);  /* also logs each player's finish */
-            if (p == 0) continue;          /* player 1 keeps the results and the end-of-race menu */
+            if (p == 0) {
+                /* player 1 keeps the results and the end-of-race menu, but not START before they are up: a host who
+                 * finished first and pressed START to move on opened the pause menu for the whole room while the
+                 * others still raced (user, 2026-12-19: "the pause menu appears for a second when the first online
+                 * person finishes"). Read from game memory: every machine strips it the same frame. */
+                uint32_t race = find_game_task(0x81838714u);
+                int results = (race && ld8(race + 0x14) == 9) || find_game_task(0x8192CF9Cu);
+                static int off = -1;  /* SR_TEST_NOPAUSEFIX=1: the old behaviour, for comparison runs */
+                if (off < 0) off = getenv("SR_TEST_NOPAUSEFIX") != NULL;
+                if (!results && !off) pads[p].buttons &= (uint16_t)~0x1000u;
+                continue;
+            }
             if (done) pads[p] = neutral;
             else pads[p].buttons &= (uint16_t)~0x1000u;  /* still racing: everything but START */
         }

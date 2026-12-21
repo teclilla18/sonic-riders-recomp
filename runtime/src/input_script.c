@@ -69,6 +69,12 @@ void input_script_init(void) {
             axis = 1 + (name[1] == 'Y') + 2 * (name[0] == 'C');
         g_script[g_nscript++] = (Step){(uint32_t)atoi(tok), axis ? 0 : port < 0 ? menu_mask(name) : button_mask(name), press, port, axis, axis ? atoi(name + 3) : 0};
     }
+    /* in time order (steps are played from the front): a script may list one port's steps after another's later
+     * ones (stable, so a press and its release keep their order) */
+    for (int i = 1; i < g_nscript; i++)
+        for (int k = i; k > 0 && g_script[k - 1].field > g_script[k].field; k--) {
+            Step t = g_script[k - 1]; g_script[k - 1] = g_script[k]; g_script[k] = t;
+        }
     rt_log("[input] scripted input: %d steps", g_nscript);
 }
 

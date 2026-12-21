@@ -3852,6 +3852,63 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   Also: v0.15.0 notes no longer mention a hold-A slide (never worked) and say a failed start charge gives an electric
   shock, not a fall.
 
+## 2026-12-19 v0.15.2 · Picture fix (Android / iOS hotfix)
+
+- Discord reports after v0.15.0 (Ayn Odin 2 and Poco X6 Pro, No-PC app): the right half of the screen kept the start-up
+  "Tip" picture when the F1 menu or the Online rows opened [confirmed: player screenshots].
+- Cause: render_vk.c uploads only the changed area of the overlay texture; the old area (`g_ov_box`) was cleared
+  whenever nothing showed, so after the tip the next small picture uploaded only its own box and the texture kept the
+  tip elsewhere. A second box (`g_ov_tex_box`) now tracks what the texture holds [confirmed: reproduced on the S23
+  PC-assisted app with the FPS counter off (the counter keeps the overlay busy and hides it); fixed build shows the
+  game; No-PC 64-bit app the same].
+- Released as v0.15.2 (tag 3b1d5561): setup zips from the PC (extras = the 14 v0.15.1 files; `.local/release-extras`
+  now also holds unreleased characters), iOS zip on the Mac, No-PC code 35. Compiled PC, Switch, Switch 2, Android,
+  iOS and Mac [confirmed]; 32-bit No-PC, iOS device and the Online rows path not run [uncertain].
+
+## 2026-12-19 (late): Windows race lag on a GTX 1660 Ti laptop, fast GL path on by default
+
+- **Report:** a player on an HP Omen 15 (GTX 1660 Ti, offline) raced at 6-25 fps on v0.15.2; v0.14.4 had been fine. Their five logs: menus 55-59 fps, game work ~1 ms, GP thread waiting 50-90 ms per frame for the render thread, Custom picture with every effect off. [confirmed]
+- **A/B on our PC** (same scripted race, player settings, unlimited pictures): render-thread wait in races v0.14.4 0.00 ms, v0.15.2 0.50 ms avg (6 ms spells), v0.15.2 with the GL state cache + merged draws (SR_GL_FAST, default on macOS since 2026-12-17) 0.00 ms; GPU per picture 5.9 -> 3.1 ms. GP thread work grew 2.5 -> 4.4 ms from v0.14.4 to v0.15.x and is not changed by this. [confirmed on our PC]
+- **Player test build** (v0.15.2-gl-test1): 59.8 fps average over 330 race samples, render wait 0.07 ms, no drop reports. They also played at 1x resolution, so a 2x run is still unproven. [likely]
+- **Fix:** render_gl.c gl_fast_default on for Windows and macOS (SR_GL_FAST=0 off; Linux opt-in, untested). main 4804af22. The v0.15.2 PC setup zip was REPLACED with one built from 4804af22 (only render_gl.c differs in code; cold Sandbox PASS, two installs). Other v0.15.2 zips unchanged.
+- **Lesson:** the first run of a fresh exe on NVIDIA GL compiles the driver shader cache and can lose a few fps (one perf run read 37 fps under load, another 58): compare builds on their second run. [confirmed]
+
+## 2026-12-19/20 · Online fixes for the online-overhaul test build (test6), iOS joins online
+
+- "Connection lost right after everyone is Ready" (Discord, Odin 2 at ~800 ms): a guest slow at the stage load
+  (phone building pipelines, far away) was filled in by the host and dropped as "fell behind" once the 512-frame
+  window ran out. Reproduced with two PC copies (400 ms each way, 9 s stall at the load). Fix: outside race phase E
+  the host waits for a late guest that still answers (netplay.c g_hold_late). Same run: same race start frame, all
+  checksums equal [confirmed, PC].
+- "My game becomes silent" after a room broke up: game time stays on after a session, and the AX worker next to it
+  made ~2/3 of the mixes (270 of 400 per interval, gaps every second). Fix: mixing stays on the game thread while
+  game time is on [confirmed, PC 2-copy run].
+- Dark box (the "black square"): the split-screen course map's dark backing (HUD sheet u 0.146-0.451, v 0.408) stood
+  alone in the one-player online views in the countdown (2P right of the middle, 4P a quarter). Hidden with the heads
+  on it in ownview_frame / solo_camera_frame [confirmed, 2P + 4P pictures]. Respawn case not seen directly [likely].
+- End-of-race menu (Restart / Replay / Back to Menu) stood ~1 s online and looked like a pause menu: chosen at
+  4/10/16 frames instead of 12/36/62 [confirmed, 2P CPU race].
+- Labels drawn from the menu font (vote seconds, tags, start charge hint) vanish when the font strip is not the
+  known one: built-in 5x7 fallback. The theory (another language's font) is not proven [uncertain].
+- iOS: Online row enabled (Switch stays off), chat hint, NSLocalNetworkUsageDescription. Mac host vs PC guest race
+  in sync over a LAN relay [confirmed]; iOS app built (unsigned .ipa with extras) but not run on a device.
+- Regression: 8P with host leaving mid-race (hand-over), 3P host gone at the load, 3P guest leaving at Player
+  Entry, 3P mixed Shoes/Super Shadow: all checksums equal. S23 No-PC QA test6 (code 105) vs PC: equal to frame
+  10,800 at 60 fps [confirmed]. Very high ping (~1 s) stays in sync but presses arrive late (lockstep limit).
+
+## 2026-12-20 · v0.15.5 · Better Online Compatibility released; racer tags in 3-8P online
+
+- Racer tags ("1P"-"4P", "COM") in the one-picture online views (3-8 players): the solo personal HUD's tag code
+  (8183377C) ran on every seat with view 0's projection matrix (81A05A80) and camera position (81A05D08), and its
+  racer loop started at the seat's racer (substituted base) while its per-racer tables stepped from 0 and its "self"
+  tests checked index 0. Fix: view by racer slot (the split-screen tag code 8182DAC8 steps racer +0x1080, matrix
+  +0x40, camera position +12 together), loop from racer 0 as written, and its seven "index 0" tests see racer 0 and
+  the seat's racer swapped (online_tag_index). gx_render.c keeps the seat's tags at twice the distance from the
+  middle, same size, middle-anchored on wide screens. [confirmed: PC pictures of all 4 seats (4:3) and 8 seats
+  (16:9)]. Wrong turns on the way: quarter-corner scaling, viewport scaling (doubled size), mirroring the right
+  views. Humans 5-8 show as COM (the sheet has four player labels).
+- Release v0.15.5 replaces v0.15.0-v0.15.2 (user). Tested: regression runs, PC + Mac + S23 No-PC v0.15.5 room,
+  cold Sandbox PC + Android PASS [confirmed]; iOS device, Switch hardware not run [uncertain].
 ## 2026-12-19 — Character slots and Blaze (Claude, branch claude/blaze-character)
 - Task: add Blaze from a community mod (one `PA00`, made to replace Amy) as her own character, reusing Silver's work.
 - Found [confirmed]: the pack keeps Amy's 71-node skeleton (same links and bone offsets), so Amy's animations drive it

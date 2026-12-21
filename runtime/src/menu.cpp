@@ -2169,12 +2169,12 @@ static void lobby_chat_box() {
 #ifdef __SWITCH__
     const char* shortcut = g_chat_use_plus ? "Double-tap PLUS will open Game Chat" :
                                              "Double-tap MINUS will open Game Chat";
-#elif defined(__ANDROID__)
+#elif defined(__ANDROID__) || defined(SR_IOS)
     constexpr const char* shortcut = "Tap the chat bubble to open Game Chat";
-#elif !defined(SR_IOS)
+#else
     constexpr const char* shortcut = "Press \"/\" key for keyboard or double-tap \"BACK\" on controller to open Game Chat";
 #endif
-#ifndef SR_IOS
+    {
     const ImVec4 gold(1.0f, 0.82f, 0.27f, 1.0f);
     ImGui::SetWindowFontScale(1.25f);
     ImGui::TextColored(gold, "%s", shortcut);
@@ -2183,7 +2183,7 @@ static void lobby_chat_box() {
     emphasized.x += 0.8f;
     ImGui::GetWindowDrawList()->AddText(emphasized, ImGui::GetColorU32(gold), shortcut);
     ImGui::SetWindowFontScale(1.0f);
-#endif
+    }
     ChatLine latest{};
     {
         std::lock_guard<std::mutex> lock(g_chat_lock);
@@ -3708,13 +3708,14 @@ void room_chat_bubble() {
 #endif
 
 extern "C" int shoes_charge_meter(unsigned seat, float* needle, float* lo, float* hi);
+extern "C" unsigned shoes_charge_local_seat(void);
 extern "C" int gx_charge_gauge_native(void);
 
 /* Running characters, race countdown: the start charge meter (hold A; needle in the green at GO = spin dash).
  * A curved-free plain bar in the game's HUD colours, bottom centre. Player 1's on one screen. */
 void start_charge_meter() {
     float n, lo, hi;
-    if (!shoes_charge_meter(0, &n, &lo, &hi)) return;
+    if (!shoes_charge_meter(shoes_charge_local_seat(), &n, &lo, &hi)) return;
     return;  /* user, 2026-12-17: never the plain bar; the gauge is the race HUD's own pieces (gx_render.c) */
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     const float w = OVERLAY_W * 0.30f, h = OVERLAY_H * 0.030f;
@@ -4394,7 +4395,7 @@ const uint8_t* overlay_image(unsigned* version, int box[4]) {
                  online || conn >= 0 || vote >= 0 || tip;
     static int was_charge = -1;
     int charge = -1;
-    { float n, lo, hi; if (shoes_charge_meter(0, &n, &lo, &hi)) charge = (int)(n * 4096.0f); }
+    { float n, lo, hi; if (shoes_charge_meter(shoes_charge_local_seat(), &n, &lo, &hi)) charge = (int)(n * 4096.0f); }
     const bool charge_changed = charge != was_charge;  /* the start charge meter: redraw while its needle moves */
     was_charge = charge;
     charge = -1;  /* the overlay draws nothing for the charge any more */
