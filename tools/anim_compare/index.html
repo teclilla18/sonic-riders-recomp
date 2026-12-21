@@ -112,8 +112,9 @@ function setPose(f){ const fr=N.anims[cur].frames[f]; for(let i=0;i<N.nodes;i++)
 function nativeLen(){ return N.anims[cur].frames.length/30; }
 function apply(){
   const nl=nativeLen(), loop=document.getElementById('loop').checked;
+  if(!(t>=0)) t=0;  // never before the start (a first frame can carry a time earlier than the page's own clock)
   let tn=loop? t%nl : Math.min(t,nl-1/30);
-  const f=Math.min(N.anims[cur].frames.length-1,Math.floor(tn*30)); setPose(f);
+  const f=Math.max(0,Math.min(N.anims[cur].frames.length-1,Math.floor(tn*30))); setPose(f);
   if(action){ const d=action.getClip().duration||1; let ts=document.getElementById('fit').checked? tn/nl*d : (loop? t%d : Math.min(t,d)); mixer.setTime(ts); }
   document.getElementById('time').textContent='game '+(f+1)+'/'+N.anims[cur].frames.length+'  ·  '+tn.toFixed(2)+' s';
 }
@@ -149,7 +150,8 @@ document.getElementById('export').onclick=()=>{
   const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([lines.join('\n')+'\n'],{type:'text/plain'})); a.download='motion-map.ini'; a.click(); };
 addEventListener('keydown',e=>{ if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return; if(e.key===' '){playBtn.click();e.preventDefault();} if(e.key==='ArrowLeft')document.getElementById('prev').click(); if(e.key==='ArrowRight')document.getElementById('next').click(); });
 let last=performance.now();
-function tick(now){ const dt=Math.min((now-last)/1000,0.1); last=now; resize(); if(playing) t+=dt*parseFloat(document.getElementById('speed').value); apply(); L.r.render(L.scene,L.cam); R.r.render(R.scene,R.cam); requestAnimationFrame(tick); }
+function tick(now){ requestAnimationFrame(tick);  // first: one bad frame must never stop the views
+  const dt=Math.max(0,Math.min((now-last)/1000,0.1)); last=now; resize(); if(playing) t+=dt*parseFloat(document.getElementById('speed').value); apply(); L.r.render(L.scene,L.cam); R.r.render(R.scene,R.cam); }
 resize(); select(cur||order()[0]); requestAnimationFrame(tick);
 window.__ready=true;
 </script></body></html>
