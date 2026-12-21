@@ -3909,3 +3909,22 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   views. Humans 5-8 show as COM (the sheet has four player labels).
 - Release v0.15.5 replaces v0.15.0-v0.15.2 (user). Tested: regression runs, PC + Mac + S23 No-PC v0.15.5 room,
   cold Sandbox PC + Android PASS [confirmed]; iOS device, Switch hardware not run [uncertain].
+
+## 2026-12-21: custom music broke online rooms (Discord report)
+
+- Report (Discord, 12-21): a room could not play once someone with custom music joined. Reproduced at once on PC
+  with two self-driving copies (SR_AUTO_ONLINE, private relay): guest with a song in every My Music folder =
+  DESYNC at frame 1 on every try, room back to Mode Select; same run without music = equal [confirmed].
+- Cause: the compared state's race-phase word `801DFC80` (GAME_RACE_PHASE) was 0 on the music guest and 0x10 on
+  the others at session frame 1 (desync-1-p*.bin, offset 0x8400). The custom title song changes how the title runs,
+  so that game never set the word before the room [likely: cause of the title difference not traced]. Same kind of
+  leftover as the racer records cleared at session start (2026-12-17).
+- Fix (native_lobby.inc, session start): every machine sets the word to 0x10 (SR_TEST_STALE keeps the old way).
+  music.c: music_pick() serves the original song while netplay_in_session(), so custom music is really off online
+  (music.c decided that only once at start-up, before in-game Online existed).
+- Tested on PC: guest with music 12,600 session frames, 0 desync [confirmed]; host with music 7,200, 0 desync
+  [confirmed]; room log shows the game's own songs during the room. Not tested: devices, mixed old/new builds (an
+  old music guest still fails), the Ready-disconnect cases that have no custom music.
+- Test tool lesson: autoqa.py copied the exe over rr-test.exe and silently ran the OLD build when an earlier run
+  still held it; the worktree copy now refuses to start then.
+
