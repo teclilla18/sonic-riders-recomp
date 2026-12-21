@@ -659,7 +659,7 @@ $Extras = @(@("sonic-drift.rrdrift", "sonic-shoes-boost-aura.glb", "super-boost-
 # Whole folders, copied with everything inside: running-shoes (above) and, since 2026-12-19, voices (one folder per
 # added character, voice_bank.c) and characters (added characters, char_slots.c); each character's folder carries its
 # CREDITS.txt and origins.json, one subfolder per contribution.
-foreach ($top in @("running-shoes", "voices", "characters")) {
+foreach ($top in @("running-shoes", "voices", "characters", "gear")) {
     $shoesDir = Join-Path $Root $top
     if (Test-Path -LiteralPath $shoesDir -PathType Container) {
         $Extras += @(Get-ChildItem -LiteralPath $shoesDir -Recurse -File | ForEach-Object {

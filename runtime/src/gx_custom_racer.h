@@ -44,6 +44,7 @@ typedef struct {
 
 static CrModel g_cr[8];  /* by racer */
 static char g_cr_name[8][32], g_cr_gear[8][32];
+static volatile unsigned char g_cr_dirty[8];  /* set by the game thread when a racer's character or gear changes */
 
 static void cr_mat_trs(float m[16], const CrTrs* p) {  /* column-major T * R * S */
     float x = p->r[0], y = p->r[1], z = p->r[2], w = p->r[3];
@@ -323,6 +324,10 @@ static void cr_emit(GxFrame* f, const float (*pos)[3], const float (*nrm)[3], co
 void gx_draw_custom_racer(const uint32_t* board, const uint32_t* ground_mtx, unsigned racer, int anim_id, float time) {
     if (g_drop || racer >= 8 || !g_cr_name[racer][0]) return;
     CrModel* m = &g_cr[racer];
+    if (g_cr_dirty[racer]) {  /* another character or gear: load again (the old model's memory is left; changes are rare) */
+        g_cr_dirty[racer] = 0;
+        memset(m, 0, sizeof *m);
+    }
     if (!m->loaded) m->loaded = cr_load(m, racer) ? 1 : -1;
     if (m->loaded < 0) return;
     int clip = m->default_clip, on_ground = 0;
@@ -392,4 +397,5 @@ void gx_custom_racer_set(unsigned racer, const char* character, const char* gear
     if (racer >= 8) return;
     snprintf(g_cr_name[racer], sizeof g_cr_name[racer], "%s", character ? character : "");
     snprintf(g_cr_gear[racer], sizeof g_cr_gear[racer], "%s", gear ? gear : "");
+    g_cr_dirty[racer] = 1;
 }

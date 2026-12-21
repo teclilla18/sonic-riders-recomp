@@ -202,7 +202,7 @@ def write_renew_notes(ipa_dir, ipa, bundle, team):
 # reads them from its own folder (setup/setup.ps1 has the same list); loose names are what older zips shipped
 # shipped folders copied whole: Running Shoes files per character, added characters' voices (voice_bank.c) and the
 # added characters themselves (characters/<Name>/, char_slots.c)
-EXTRA_DIRS = ("running-shoes", "voices", "characters")
+EXTRA_DIRS = ("running-shoes", "voices", "characters", "gear")
 EXTRAS = ("sonic-drift.rrdrift", "sonic-shoes-boost-aura.glb", "super-boost-aura.glb", "super-shadow-card.rrpose",
           "sonic-shoes.rrskate", "shadow-shoes.rrskate", "boost-fx.rrfx", "shadow-air-shoes.glb", "shadow-air-shoes.rrjets",
           "sonic-shoes-card.glb", "shadow-air-shoes.rrjetfx", "shoes-boost.rrsnd")
