@@ -4063,3 +4063,8 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   row (type 0 = speed), and her racer struct equals Amy's on the same gear [confirmed, RAM dumps]. Racer +0xBE = the
   gear's kind (gear record +4, +1 for Eggman), not the character type. Not reproduced: needs what the user saw.
   Lead for the air tank colours: roster.md's two 0x220-byte per-character "colour ramp" tables (REL data 1CB18, 1D370).
+- 2026-12-21 (user's report): coming back to Player Entry after a race as an added character, the grid showed page 1
+  while the racer still held the added id (cursor behaved as on page 2 until R then L). Now the screen opens on the
+  page of the first choosing player's character (no slide), and each frame any choosing player found on the other
+  page is moved to the same cell of the page shown [confirmed, PC pictures]. Open: user saw Blaze use fly rings in
+  one earlier playthrough (not reproduced; her race info row is Amy's).

@@ -1578,6 +1578,30 @@ void char_slots_grid(Cpu* c, uint32_t obj) {
         g_z_pressed[seat] = (pressed & 0x10) ? 1 : 0;  /* Z: the game's random pick (char_slots_random) */
     }
     if (flip) grid_flip(obj);
+    {   /* every player still choosing a character is on the page shown. Coming back to this screen the racers still
+         * hold the characters of the last race: the screen opens on the first such player's page (no slide), like the
+         * game remembering the last character; anyone found on the other page is moved to the same cell of this one */
+        uint32_t work = grid_work(obj);
+        static uint32_t opened_for;
+        for (uint32_t seat = 0; work && seat < 4; seat++) {
+            if (ld8(work + 0x38 + seat) != 1) continue;
+            uint32_t r = RACERS + seat * RACER_SIZE;
+            int id = (int)ld8(r + 0xBA), added = id >= FIRST_ADDED && id < FIRST_ADDED + g_nadded;
+            if (opened_for != g_grid_list) {  /* first frame of this menu load with a player choosing */
+                opened_for = g_grid_list;
+                g_page = added;
+                g_slide = added ? GRID_SLIDE_FRAMES : 0;
+            }
+            if (g_page && !added) {
+                int cell = cell_of_native(id);
+                st8(r + 0xBA, (uint8_t)(FIRST_ADDED + (cell < g_nadded ? cell : g_nadded - 1)));
+            } else if (!g_page && id >= FIRST_ADDED) {
+                int next = native_at_cell(id - FIRST_ADDED < 16 ? id - FIRST_ADDED : 0);
+                st8(r + 0xBA, (uint8_t)next);
+                st8(work + 0x3C + seat, (uint8_t)cell_of_native(next));
+            }
+        }
+    }
     if (g_page && g_slide < GRID_SLIDE_FRAMES) g_slide++;
     if (!g_page && g_slide > 0) g_slide--;
     float t = (float)g_slide / GRID_SLIDE_FRAMES, e = 1.0f - (1.0f - t) * (1.0f - t);  /* ease-out */
