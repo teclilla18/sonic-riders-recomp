@@ -1895,6 +1895,11 @@ int rr_shadow_card_hand(int side);
 static int g_card_hands;
 static uint32_t g_menu_obj;  /* the card whose draw gets our pose (render-only), until its draw ends */
 static int g_menu_slot;
+static uint32_t g_menu_custom_obj;  /* an added character's confirmed card: our renderer draws it, the game's model is hidden */
+static int g_menu_custom_seat, g_menu_custom_on;
+static Mtx g_menu_custom_b, g_menu_custom_g;  /* view matrices for the card's end (the card's projection is set by then) */
+static Mtx g_menu_custom_gw[160];  /* the card's node world matrices (its skeleton has at most a few dozen) */
+void custom_racer_card(int seat, const float* board, const float* ground);
 void rr_anim_menu_hands(uint32_t obj, uint32_t status) {
     if (!g_card_hands) return;
     g_card_hands = 0;
@@ -1966,6 +1971,15 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
     const int confirmed = shoes_menu_confirmed(player);
 
     uint32_t racer = GAME_PLAYERS + player * GAME_PLAYER_SIZE;
+    if (custom_racer_on((int)player)) {  /* render = gltf: the card's 3D model (the game draws it once the pick is confirmed) is ours */
+        if (!read_nodes(&g_nodes, obj)) return;
+        for (int i = 0; i < g_nodes.n && i < 160; i++) m_load(g_menu_custom_gw[i], matlist + 0x30u * (uint32_t)i);
+        if (g_nodes.n < 2) memcpy(g_menu_custom_gw[1], g_menu_custom_gw[0], sizeof(Mtx));
+        if (g_nodes.n > 160) return;
+        g_menu_custom_obj = obj;
+        g_menu_custom_seat = (int)player;
+        return;
+    }
     const int air_shoes = shadow_shoes_racer(racer);
     if (player != 0 && !confirmed && !air_shoes) return;
     const int shadow = player == 0 && super_shadow_racer(racer);
@@ -2696,6 +2710,30 @@ void rr_anim_menu_draw(uint32_t obj, uint32_t palette) {
         void ram_hash_ignore(uint32_t lo, uint32_t hi);
         ram_hash_ignore(0x801D2B30u, 0x801D2E10u);
     }
+    if (g_menu_custom_obj && !((g_menu_custom_obj ^ obj) & 0x3FFFFFFFu)) {
+        /* an added character's card: the model-to-view of the card root from the first skinned node (palette =
+         * view * world * inverse bind), then our model on node 1 (the board base) and the game's draws hidden */
+        g_menu_custom_obj = 0;
+        for (int i = 0; i < g_nodes.n; i++) {
+            int pi = g_nodes.pal[i];
+            if (pi < 0) continue;
+            Mtx ib, mib, inv, f, X, b, g;
+            m_load(ib, g_nodes.node_ea[i] + 0x30u);
+            if (g_nodes.flags[i] & 8u) memcpy(mib, g_menu_custom_gw[i], sizeof(Mtx));
+            else m_mul(mib, g_menu_custom_gw[i], ib);
+            if (!m_inv(inv, mib)) continue;
+            m_load(f, palette + 0x30u * (uint32_t)pi);
+            m_mul(X, f, inv);
+            m_mul(b, X, g_menu_custom_gw[1]);
+            memcpy(g, X, sizeof g);
+            memcpy(g_menu_custom_b, b, sizeof b);
+            memcpy(g_menu_custom_g, g, sizeof g);
+            gx_racer_tag(2u);
+            g_menu_custom_on = 1;
+            break;
+        }
+        return;
+    }
     if (!g_menu_obj || ((g_menu_obj ^ obj) & 0x3FFFFFFFu)) return;
     int n = g_nodes.n, have_x = 0;
     Mtx X;
@@ -2718,6 +2756,11 @@ void rr_anim_menu_draw(uint32_t obj, uint32_t palette) {
     if (!logged++) rt_log("[rranim] Player Entry card pose drawn render-only (game memory untouched)");
 }
 void rr_anim_menu_draw_end(void) {
+    if (g_menu_custom_on) {
+        g_menu_custom_on = 0;
+        gx_racer_tag(0);
+        custom_racer_card(g_menu_custom_seat, &g_menu_custom_b[0][0], &g_menu_custom_g[0][0]);
+    }
     if (!g_menu_obj) return;
     g_menu_obj = 0;
     arm_clear();

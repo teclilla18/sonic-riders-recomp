@@ -82,6 +82,17 @@ int custom_racer_on(int racer) {
     return ch[0] != 0;
 }
 
+/* rr_anim.c: the confirmed Player Entry card of an added character (seat = racer): animation id -1 = the motion map's
+ * card clip (else its default), its own clock from the first card frame */
+void custom_racer_card(int seat, const float* board, const float* ground) {
+    static uint32_t start[8], last[8];
+    uint32_t step = ld32(STEP_COUNTER);
+    if (seat < 0 || seat >= 8) return;
+    if (step - last[seat] > 2u || step < start[seat]) start[seat] = step;
+    last[seat] = step;
+    gx_custom_racer(board, ground, (unsigned)seat, -1, (float)(step - start[seat]) / 60.0f);
+}
+
 /* rr_anim.c, once per draw of an added character: board = the game's board base (node 1), ground = the racer's base,
  * both model-to-view (3x4 rows) */
 void custom_racer_send(int ri, uint32_t racer, const float* board, const float* ground) {

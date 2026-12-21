@@ -252,7 +252,7 @@ static int cr_load(CrModel* m, unsigned racer) {
         for (int a = 0; a < m->nanim; a++) if (!strcmp(m->anim[a].name, val)) clip = a;
         if (clip < 0) { rt_log("[custom] %s: no clip named '%s'", path, val); continue; }
         if (!strcmp(key, "default")) m->default_clip = clip;
-        else if (m->nmap < 128) { m->map_id[m->nmap] = atoi(key); m->map_ground[m->nmap] = ground; m->map_clip[m->nmap++] = clip; }
+        else if (m->nmap < 128) { m->map_id[m->nmap] = !strcmp(key, "card") ? -1 : atoi(key);  /* card: Player Entry */ m->map_ground[m->nmap] = ground; m->map_clip[m->nmap++] = clip; }
     }
     if (f) fclose(f);
     /* the gear */
