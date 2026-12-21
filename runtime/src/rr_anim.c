@@ -282,6 +282,7 @@ static int aura_only(uint32_t racer) {
 }
 
 int custom_racer_on(int racer);
+const char* custom_gear_for(int ri);
 void custom_racer_send(int ri, uint32_t racer, const float* board, const float* ground);
 static int wants(int racer) {
     if (racer < 0 || racer >= RR_RACERS) return 0;
@@ -298,7 +299,7 @@ void rr_anim_trs(uint32_t racer, uint32_t out, uint32_t obj, uint32_t trs) {
     env_init();
     skin_detach();  /* a racer's draw task starts: the last one's skinned copy stays readable (rr_anim_frame_copied) */
     int i = racer_index(racer);
-    if (i < 0 || !(wants(i) || aura_only(racer))) return;
+    if (i < 0 || !(wants(i) || aura_only(racer) || custom_gear_for(i))) return;
     g_cap[i].matlist = out;
     g_cap[i].obj = obj;
     g_cap[i].trs = trs;
@@ -1900,6 +1901,8 @@ static int g_menu_custom_seat, g_menu_custom_on;
 static Mtx g_menu_custom_b, g_menu_custom_g;  /* view matrices for the card's end (the card's projection is set by then) */
 static Mtx g_menu_custom_gw[160];  /* the card's node world matrices (its skeleton has at most a few dozen) */
 void custom_racer_card(int seat, const float* board, const float* ground);
+const char* custom_gear_for(int ri);
+void custom_gear_send(int ri, const char* gear, const float* view);
 void rr_anim_menu_hands(uint32_t obj, uint32_t status) {
     if (!g_card_hands) return;
     g_card_hands = 0;
@@ -2540,7 +2543,7 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
                      (!shoes_race_started() || ld32(racer + 0xB98u) > 0) ? obj : 0);
     arm_clear();  /* nothing armed from an earlier draw may reach this one (shared palette buffer) */
     arm_refresh();
-    if (ri < 0 || !(wants(ri) || aura_only(racer))) return;
+    if (ri < 0 || !(wants(ri) || aura_only(racer) || custom_gear_for(ri))) return;
     Armed* A = &g_arm[ri];
     Capture* cap = &g_cap[ri];
     int rc = read_game(ri, obj);
@@ -2598,6 +2601,13 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     int built = g_built_obj == obj && g_built_ri == ri;
     g_built_obj = 0;
     if (!wants(ri)) {  /* aura only: the game's own pose stays */
+        /* an added gear with its own model under a game-drawn racer: ours at the game's gear node (node 2) */
+        const char* own_gear = n > 2 ? custom_gear_for(ri) : NULL;
+        if (own_gear) {
+            Mtx gv;
+            m_mul(gv, X, g_gw[2]);
+            custom_gear_send(ri, own_gear, &gv[0][0]);
+        } else custom_gear_send(ri, NULL, NULL);
         int ended = boost_fx_ended(ri, (ld32(racer + 0xA28u) & 0x400u) != 0, ld32(STEP_COUNTER));
         if (ended >= 0) {  /* Super Sonic: boosting, or the shared effect is still fading out */
             Mtx aura;

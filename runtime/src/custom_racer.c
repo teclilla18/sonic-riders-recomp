@@ -108,6 +108,26 @@ void custom_gear_send(int ri, const char* gear, const float* view) {
     if (gear[0]) gx_custom_racer(view, view, (unsigned)ri, -2, 0.0f);
 }
 
+/* The added gear this racer rides when that gear has its own model (gear/<Name>/gear.glb), else NULL. The file check
+ * is remembered per gear id. For racers drawn by the game: rr_anim.c draws the gear at the game's gear node. */
+const char* custom_gear_for(int ri) {
+    static signed char has[256];  /* 0 not checked, 1 yes, -1 no */
+    if (ri < 0 || ri >= 8) return NULL;
+    unsigned gear = ld8(GAME_PLAYERS + (uint32_t)ri * GAME_PLAYER_SIZE + 0xBBu);
+    const char* name = registry_gear_name((int)gear);
+    if (!name) return NULL;
+    if (!has[gear]) {
+        char dir[512], path[600];
+        struct stat st;
+        has[gear] = -1;
+        if (custom_racer_dir("gear", name, dir, sizeof dir)) {
+            snprintf(path, sizeof path, "%s/gear.glb", dir);
+            if (stat(path, &st) == 0) has[gear] = 1;
+        }
+    }
+    return has[gear] > 0 ? name : NULL;
+}
+
 /* rr_anim.c, once per draw of an added character: board = the game's board base (node 1), ground = the racer's base,
  * both model-to-view (3x4 rows) */
 void custom_racer_send(int ri, uint32_t racer, const float* board, const float* ground) {
