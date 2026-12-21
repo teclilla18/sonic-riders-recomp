@@ -472,3 +472,14 @@ replace Amy's default-gear pack. Kept outside git (`characters/Blaze/` in the te
 - Release folders (.local/release-extras, local): characters/Silver (character.glb, motion-map.ini, character.ini,
   CREDITS.txt, origins.json, chellchell-card/), gear/Psychic Wave (gear.glb, gear.ini, CREDITS.txt, origins.json),
   voices/Silver. setup.ps1 / setup_mac.py / ios_run.py copy running-shoes, voices, characters and gear whole.
+
+  clips), computer Blazes' boosts play the two boost picks.
+- **Voice events for every added character (2026-12-21, char_slots.c `char_slots_voices`):** boost (+0xA28 bit
+  0x400 rising), jump (state +0x1034 -> 6), trick (state enters 8-13), damage (state enters 17 spin / 22 knocked, or
+  hit by a boost attack), attack (its boost attack hits: shoes_attack_entry -> char_slots_attack), finish (+0xBC 0 -> 1
+  after a lap, or player 1's race phase 0xE -> 0xA; one per race): place +0x102C 0 victory, 1-3 place, 4+ defeat;
+  select at Player Entry (work +0x38 + seat 1 -> 2/3). 1.5 s between lines, the finish always speaks. Only racers
+  that start human-driven speak (SR_VOICE_CPU=1 for AI tests; then an AI racer's third lap counts as its finish,
+  because the race phase stays 0xE while the AI drives player 1). render = gltf characters' boost stays in
+  custom_racer.c (one place). PC test [confirmed, log]: player 1 + seven computer Blazes, full Metal City race:
+  select 1, boost 24, trick 95, jump 4, damage 10, attack 2, victory 1, place 3, defeat 1. Not heard by ear yet.
