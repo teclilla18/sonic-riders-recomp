@@ -3963,3 +3963,6 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - 2026-12-21: the maintainer's 30 Blaze voice picks built into voices/Blaze (one folder per creator, credits,
   origins.json, levelled as Silver's); README Credits list the three creators. PC test [confirmed, log]: bank loads,
   boosts play her picks. Other events wait for their triggers (shared with Silver).
+- 2026-12-21: merged main v0.15.5 (regression: Blaze via page 2 races, plain race unchanged). Voice events for every
+  added character: jump, trick, damage, attack, finish (victory / place / defeat by place), select; tested on PC by
+  log in a full race [confirmed]. Found: the results screen shows Amy's name and face for Blaze (open).

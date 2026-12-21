@@ -34,5 +34,5 @@ Underlying character rights belong to SEGA (README: "Sonic Riders is © SEGA"); 
 - [ ] Online: both machines need the same added characters in the same order (roster handshake not built yet).
 - [ ] Player Entry with 2+ local players on the second page.
 - [ ] Blaze: her own stats / type (Amy's now; maintainer's call), her voice (silent until recordings are supplied),
-      the head during Amy's attack animation (picture still missing: Blaze computer racers ran 6 attacks with Amy's attack entry without errors; recipe in custom-characters.md), skate / bike gears (6 of 68 packs carry no board).
+      results screen and HUD icons (her finish shows Amy's name and face), the head during Amy's attack animation (picture still missing: Blaze computer racers ran 6 attacks with Amy's attack entry without errors; recipe in custom-characters.md), skate / bike gears (6 of 68 packs carry no board).
 - [ ] Cold Windows Sandbox test from the zips (release skill), PC and Android.

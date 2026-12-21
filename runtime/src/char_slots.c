@@ -631,36 +631,110 @@ int char_slots_cursor(Cpu* c) {
 /* An added character's own voice (voices/<Name>/, voice_bank.c, the same player as every added character): in a race
  * each racer holding an added id speaks with its bank. The game's own voice is never heard for it: voice = none gives
  * the racer a silent copy of the base's bank (Blaze never sounds like Amy); with no voices/<Name>/ folder, or an event
- * with no line, the racer stays silent. Events so far: boost (racer +0xA28 bit 0x400 rising, as custom_racer.c), 1.5 s
- * quiet between lines. Render side only: online state and checksums are not touched. */
+ * with no line, the racer stays silent. Who speaks: racers that started the race human-driven (the game's computer
+ * racers are silent; SR_VOICE_CPU=1 lets them speak, for tests where the AI drives player 1). Render side only:
+ * game memory is only read, so online state and checksums are not touched.
+ * Events, from the racer's own state (notes/game-addresses.md):
+ *   boost    +0xA28 bit 0x400 rising
+ *   jump     state byte +0x1034 becomes 6
+ *   trick    state enters 8-13 (trick jumps)
+ *   damage   state enters 17 (spin) or 22 (knocked down), or the racer is hit by a boost attack
+ *   attack   the racer's boost attack hits someone (81897034, shoes_attack_entry -> char_slots_attack)
+ *   victory / place / defeat   at the finish (+0xBC 0 -> 1 with laps done +0x102B > 0, or for player 1 the race phase
+ *            0xE -> 0xA): place +0x102C 0 = victory,
+ *            1-3 = place, 4+ = defeat
+ *   select   Player Entry: the player confirms the character (char_slots_grid)
+ * One line at a time, 1.5 s quiet after a line; the finish line always speaks. */
 #include "voice_bank.h"
 #define STEP_COUNTER 0x8021BB64u
+static uint8_t g_hit_pending[8];  /* bit 0 attacked someone, bit 1 was hit */
+void char_slots_attack(uint32_t attacker, uint32_t victim) {
+    uint32_t a = (attacker - RACERS) / RACER_SIZE, v = (victim - RACERS) / RACER_SIZE;
+    if (attacker >= RACERS && a < 8) g_hit_pending[a] |= 1;
+    if (victim >= RACERS && v < 8) g_hit_pending[v] |= 2;
+}
+static const Added* added_of(int id) { return id >= FIRST_ADDED && id < FIRST_ADDED + g_nadded ? &g_added[id - FIRST_ADDED] : NULL; }
 static void char_slots_voices(void) {
     static int bound[8] = {-1, -1, -1, -1, -1, -1, -1, -1};
     static uint32_t last_flags[8], last_line[8];
-    int racing = GAME_MODE() == GAME_TOP_MODE_RACE;
+    static uint8_t last_state[8], was_done[8], speaks[8], finished[8], last_laps[8];
+    static int cpu_too = -1;
+    if (cpu_too < 0) cpu_too = getenv("SR_VOICE_CPU") != NULL;
+    uint32_t mode = GAME_MODE();
+    int racing = mode == GAME_TOP_MODE_RACE || mode == GAME_TOP_MODE_MULTIPLAYER;
+    uint32_t phase = ld32(GAME_RACE_PHASE);
+    static uint32_t last_phase;
+    int before_start = phase == 0x10u, p1_finished = last_phase == 0xEu && phase == 0xAu;  /* player 1's line */
+    last_phase = phase;
     uint32_t step = ld32(STEP_COUNTER);
     for (int r = 0; r < 8; r++) {
-        int id = racing ? (int)ld8(RACERS + (uint32_t)r * RACER_SIZE + 0xBA) : -1;
-        const Added* a = id >= FIRST_ADDED && id < FIRST_ADDED + g_nadded ? &g_added[id - FIRST_ADDED] : NULL;
-        if (a && a->gltf) a = NULL;  /* drawn by our renderer: custom_racer.c gives it its voice */
-        int want = a ? id : -1;
+        uint32_t racer = RACERS + (uint32_t)r * RACER_SIZE;
+        const Added* a = racing ? added_of((int)ld8(racer + 0xBA)) : NULL;
+        int want = a ? a->id : -1;
         if (want != bound[r]) {
             if (a || bound[r] >= 0) voice_bank_set_racer(r, a ? a->name : NULL);
             bound[r] = want;
-            last_flags[r] = 0;
-            last_line[r] = 0;
+            last_flags[r] = last_line[r] = 0;
+            last_state[r] = 0;
+            was_done[r] = 1;
+            speaks[r] = 0;
         }
+        uint8_t pending = g_hit_pending[r];
+        g_hit_pending[r] = 0;
         if (!a) continue;
-        static int cpu_too = -1;  /* SR_VOICE_CPU=1 (tests, where the AI drives player 1): computer racers speak too */
-        if (cpu_too < 0) cpu_too = getenv("SR_VOICE_CPU") != NULL;
-        if (ld8(RACERS + (uint32_t)r * RACER_SIZE + 0xBC) && !cpu_too) continue;  /* the game's computer racers are silent */
-        uint32_t flags = ld32(RACERS + (uint32_t)r * RACER_SIZE + 0xA28u);
-        int event = (flags & 0x400u) && !(last_flags[r] & 0x400u) ? VOICE_BOOST : -1;
+        uint8_t done = ld8(racer + 0xBC) != 0, state = ld8(racer + 0x1034);
+        uint32_t flags = ld32(racer + 0xA28u);
+        if (before_start) {  /* a new race: human-driven racers speak (the finish hands them to the computer later) */
+            speaks[r] = !done || cpu_too;
+            finished[r] = 0;
+            last_laps[r] = 0;
+            was_done[r] = done;
+            last_flags[r] = flags;
+            last_state[r] = state;
+            continue;
+        }
+        int event = -1, force = 0;
+        uint8_t laps = ld8(racer + 0x102Bu);
+        int ai_line = cpu_too && laps >= 3 && last_laps[r] < 3;  /* tests only: an AI-driven racer's third lap */
+        last_laps[r] = laps;
+        if (!finished[r] && ((done && !was_done[r] && laps > 0) || (r == 0 && p1_finished) || ai_line)) {
+            finished[r] = 1;  /* one finish line per race */
+            /* the finish: the racer handed to the computer after a lap at least (not the test hand-over at the start),
+             * or player 1's finish line (the race phase, which also works while the AI drives) */
+            unsigned place = ld8(racer + 0x102Cu);
+            event = place == 0 ? VOICE_VICTORY : place <= 3 ? VOICE_PLACE : VOICE_DEFEAT;
+            force = 1;
+            if (cpu_too) speaks[r] = 1;
+        } else if (!done || cpu_too) {
+            int trick = state >= 8 && state <= 13, was_trick = last_state[r] >= 8 && last_state[r] <= 13;
+            if (pending & 2 || ((state == 17 || state == 22) && state != last_state[r])) event = VOICE_DAMAGE;
+            else if (pending & 1) event = VOICE_ATTACK;
+            else if (trick && !was_trick) event = VOICE_TRICK;
+            else if (state == 6 && last_state[r] != 6) event = VOICE_JUMP;
+            else if ((flags & 0x400u) && !(last_flags[r] & 0x400u)) event = VOICE_BOOST;
+        }
+        was_done[r] = done;
         last_flags[r] = flags;
-        if (event < 0 || (last_line[r] && step - last_line[r] < 90u)) continue;
-        last_line[r] = step;
+        last_state[r] = state;
+        if (event < 0 || !speaks[r]) continue;
+        if (!force && last_line[r] && step - last_line[r] < 90u) continue;
+        last_line[r] = step ? step : 1;
         voice_bank_play(r, event);
+    }
+}
+
+/* Player Entry: an added character's select line when its player confirms it (state 1 -> 2, work +0x38 + seat) */
+static void char_slots_select_voice(uint32_t work) {
+    static uint8_t last[4];
+    static int bound[4] = {-1, -1, -1, -1};
+    for (uint32_t seat = 0; seat < 4; seat++) {
+        uint8_t st = ld8(work + 0x38 + seat);
+        const Added* a = added_of((int)ld8(RACERS + seat * RACER_SIZE + 0xBA));
+        if (a && last[seat] == 1 && (st == 2 || st == 3)) {
+            if (bound[seat] != a->id) { voice_bank_set_racer((int)seat, a->name); bound[seat] = a->id; }
+            voice_bank_play((int)seat, VOICE_SELECT);
+        }
+        last[seat] = st;
     }
 }
 
@@ -1160,6 +1234,10 @@ void char_slots_grid(Cpu* c, uint32_t obj) {
     if (!g_page && g_slide > 0) g_slide--;
     float t = (float)g_slide / GRID_SLIDE_FRAMES, e = 1.0f - (1.0f - t) * (1.0f - t);  /* ease-out */
     if (!g_page) e = t * t;  /* coming back: the same curve mirrored */
+    {
+        uint32_t work = grid_work(obj);
+        if (work) char_slots_select_voice(work);
+    }
     float x = -(float)GRID_SHIFT * e;
     memcpy(&g_grid_x, &x, 4);
     st32(obj + 0x0C, g_grid_x);
