@@ -1644,6 +1644,10 @@ static int knock_matches(uint32_t seat, uint32_t victim, uint32_t attacker) {
 }
 
 uint32_t shoes_attack_entry(uint32_t racer, uint32_t victim, uint32_t entry) {
+    {   /* added characters' attack / damage voice lines (char_slots.c; read only) */
+        void char_slots_attack(uint32_t attacker, uint32_t victim);
+        char_slots_attack(racer, victim);
+    }
     if (getenv("SR_ATKLOG")) {
         rt_log("[atklog] attack by %08X (state %u) on %08X (state %u): entry %08X pass %u", racer, ld8(racer + 0x1034), victim,
                ld8(victim + 0x1034), entry, ld8(entry + 0x24));
