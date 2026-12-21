@@ -3909,3 +3909,21 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   views. Humans 5-8 show as COM (the sheet has four player labels).
 - Release v0.15.5 replaces v0.15.0-v0.15.2 (user). Tested: regression runs, PC + Mac + S23 No-PC v0.15.5 room,
   cold Sandbox PC + Android PASS [confirmed]; iOS device, Switch hardware not run [uncertain].
+
+## 2026-12-21 · Windows borderless fullscreen without a display mode switch (#106)
+
+- Report (#106): the PC "Fullscreen borderless" acted like exclusive fullscreen: a black screen at start and at
+  every Alt+Tab, and the monitor's image/scaling changed; forcing a borderless window with a third-party tool on a
+  windowed game worked cleanly.
+- Cause [likely, not reproduced on screen]: the game used SDL's FULLSCREEN_DESKTOP, a popup window exactly the
+  size of the monitor; Windows OpenGL drivers promote such a window to exclusive fullscreen. The game was also not
+  DPI aware, so on a scaled display (125 %, 150 %) the window and any driver mode switch used the scaled-down size.
+- Fix (render_gl.c apply_window_mode, settings FS_WINDOW / FS_BORDERLESS / FS_EXCLUSIVE): Borderless = a normal
+  SDL window, border and resizing off, placed on the display's bounds and one pixel taller (the extra row lies
+  below the screen; SR_BORDERLESS_EXACT=1 = exactly the display), the windowed place and size restored on leaving.
+  Exclusive = SDL_WINDOW_FULLSCREEN at the desktop's own mode. The process is per-monitor DPI aware
+  (SR_DPI_UNAWARE=1 = old); the first window is capped at 90 % of the usable screen height. F11 / Alt+Enter go
+  between a window and the last fullscreen kind. Launcher and F1 > Display show three choices; old settings 0/1
+  read the same. Other systems keep FULLSCREEN_DESKTOP for borderless.
+- Tested: PC builds; hidden smoke run boots at 59.9 fps, no errors [confirmed]. NOT tested: a visible fullscreen
+  run, Alt+Tab, a scaled display, multi-monitor, the reporter's monitor [uncertain].

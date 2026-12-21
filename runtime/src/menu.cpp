@@ -459,6 +459,23 @@ bool check(const char* label, int* value, const char* tip = nullptr) {
     if (hit) *value = !*value;
     return hit;
 }
+#ifdef PIC_WINDOW
+/* PC window mode (setting fullscreen, #106): a window, a borderless window the size of the screen (no
+ * display mode change, instant Alt+Tab) or exclusive fullscreen */
+static bool window_mode_rows(int* v) {
+    static const char* const names[FS_MODES] = {"Window", "Borderless fullscreen", "Exclusive fullscreen"};
+    static const char* const tips[FS_MODES] = {
+        "A normal window you can move and resize.",
+        "A window without borders that covers the whole screen. The display is not switched to another mode: "
+        "no black screen when the game starts or when you Alt+Tab. F11 or Alt+Enter switch to it.",
+        "The display is handed to the game alone. Some screens go black for a moment when it starts or when you "
+        "Alt+Tab. Pick this only if Borderless fullscreen gives you trouble."};
+    bool hit = false;
+    for (int i = 0; i < FS_MODES; i++)
+        if (radio(names[i], *v == i, tips[i])) { *v = i; hit = true; }
+    return hit;
+}
+#endif
 
 void close_menu() {
     g_page = -1;
@@ -627,7 +644,8 @@ static void tab_picture_pc() {
     snprintf(sum, sizeof sum, "%dx  %s", s.pc_scale, s.screen == SCREEN_FIT ? "Fit to screen" : s.screen == SCREEN_WIDE ? "16:9" : "4:3");
     if (section_row(0, "Display", sum, "Window, screen shape, camera width and how sharp the game is drawn.")) {
 #ifdef PIC_WINDOW
-        if (check("Fullscreen", &s.fullscreen, "Borderless fullscreen on the current display.")) settings_apply();
+        sub("WINDOW");
+        if (window_mode_rows(&s.fullscreen)) settings_apply();
 #endif
         sub("SCREEN SHAPE");
         static const int modes[3] = {SCREEN_4_3, SCREEN_WIDE, SCREEN_FIT};
@@ -913,8 +931,8 @@ void tab_display() {
     }
 #ifdef PIC_WINDOW
     /* first on the page (user, 2026-12-10) */
-    if (check("Fullscreen", &g_settings.fullscreen, "Borderless fullscreen on the current display."))
-        settings_apply();
+    heading("Window");
+    if (window_mode_rows(&g_settings.fullscreen)) settings_apply();
 #endif
     heading("Screen shape");
     static const int modes[3] = {SCREEN_4_3, SCREEN_WIDE, SCREEN_FIT};

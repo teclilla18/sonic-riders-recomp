@@ -382,7 +382,7 @@ void settings_load(void) {
             else if (!strcmp(line, "resolution") && v >= 0 && v < RES_MODES) g_settings.resolution = v;
             /* a new key: older builds saved "chaos_emerald" as on by default */
             else if (!strcmp(line, "chaos_emerald_shop")) g_settings.chaos_emerald = v != 0;
-            else if (!strcmp(line, "fullscreen")) g_settings.fullscreen = v != 0;
+            else if (!strcmp(line, "fullscreen")) g_settings.fullscreen = v < 0 || v >= FS_MODES ? FS_BORDERLESS : v;
             else if (!strcmp(line, "framerate") && v >= 0 && v < FR_MODES) g_settings.framerate = v;
             else if (!strcmp(line, "handheld_gpu")) g_settings.handheld_gpu = v != 0;
             else if (!strcmp(line, "hud_stretch")) g_settings.hud_stretch = v != 0;
@@ -479,7 +479,7 @@ void settings_load(void) {
         /* first run on a Steam Deck (or under gamescope): fill the screen. gamescope scales the window to
          * the display, so a 4:3 picture got bars (gbatemp report, 2026-11-06) */
         g_settings.screen = SCREEN_FIT;
-        g_settings.fullscreen = 1;
+        g_settings.fullscreen = FS_BORDERLESS;
     }
     /* Older profiles stored a single sky strength. A zero meant both off. */
     if (!g_settings.pc_sky) g_settings.pc_day_clouds = g_settings.pc_night_stars = 0;
