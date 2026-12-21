@@ -4,6 +4,10 @@
     py -3 tools/test_state_sync.py --exe build/host-mingw/sonicriders.exe --iso <image.iso> --out build/ss/run1
         [--players 2] [--seat-ms 0,150] [--jitter-ms 10] [--loss 0.02] [--ss 0] [--extrap] [--race-frames 2400]
 
+Racers: the self-driving flow puts seat 1 on Sonic's Shoes and the others on Shadow's Shoes (--pick changes it); the
+Running Gear's own files (--assets, default build/net/assets: running-shoes/ models and animations, effects, sounds)
+are linked into every seat's folder so they race with their custom models and animations.
+
 Starts a local online server (build/riders-relay.exe), one delay proxy per seat (tools/netem_proxy.py, --seat-ms =
 one-way delay of each seat's line to the server) and the games, which drive themselves through the in-game Online
 flow (SR_AUTO_ONLINE, SR_AUTO_DRIVE: every player steers like a person). With --ss 1 (default) the race runs on
@@ -45,6 +49,12 @@ def main():
     ap.add_argument("--shots", default="1500,2400,3000", help="race frames to take a picture at (state sync only)")
     ap.add_argument("--timeout", type=float, default=420)
     ap.add_argument("--env", action="append", default=[], help="extra KEY=VALUE for every game")
+    ap.add_argument("--assets", type=Path, default=Path("build/net/assets"),
+                    help="the Running Gear's own files (running-shoes/ models and animations, effect and sound files): "
+                         "hard-linked into every seat's folder, so the Shoes race with their custom models and animations")
+    ap.add_argument("--pick", action="append", default=[],
+                    help="<seat>:<SR_AUTO_PICK value>, e.g. 1:0,-1,soap (Sonic's Soap Shoes) or 2:10,19 (Super Shadow); "
+                         "default: seat 1 Sonic's Shoes, the others Shadow's Shoes")
     ap.add_argument("--seat-env", action="append", default=[], help="extra <seat>:KEY=VALUE for one game, e.g. 1:SR_CAMTARGET=2")
     args = ap.parse_args()
 
@@ -70,6 +80,20 @@ def main():
             (out / "saves").mkdir(parents=True)
             (out / "build").mkdir()
             (out / "saves/settings.ini").write_text(f"online_name=Test{i + 1}\npc_scale=1\nupdate_check=0\n")
+            if args.assets.is_dir():  # the game reads them from its working folder
+                for src in args.assets.rglob("*"):
+                    dst = out / src.relative_to(args.assets)
+                    if src.is_dir():
+                        dst.mkdir(parents=True, exist_ok=True)
+                    else:
+                        dst.parent.mkdir(parents=True, exist_ok=True)
+                        try:
+                            os.link(src, dst)
+                        except OSError:
+                            import shutil
+                            shutil.copy2(src, dst)
+            elif i == 0:
+                print(f"NOTE: no Running Gear files at {args.assets}: the Shoes race without their custom models and animations", flush=True)
             env = {k: v for k, v in os.environ.items() if not k.startswith("SR_")}
             env.update(SR_WINDOW="1280x720", SR_MINIMIZED="1", SR_LOGSYNC="1", SR_NOAUDIO="1", SR_NOGAMEPADS="1",
                        SR_SCREEN="3", SR_FRAMERATE="0", SR_FPS="0", SR_UPDATECHECK="0",
@@ -79,6 +103,10 @@ def main():
             for kv in args.env:
                 k, v = kv.split("=", 1)
                 env[k] = v
+            for item in args.pick:
+                seat, value = item.split(":", 1)
+                if int(seat) == i + 1:
+                    env["SR_AUTO_PICK"] = value
             for item in args.seat_env:
                 seat, kv = item.split(":", 1)
                 if int(seat) == i + 1:

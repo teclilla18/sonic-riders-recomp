@@ -24,6 +24,18 @@
  * when it is behind, runs a little faster until it is level (the frame clock's catch-up pace, vi.c); nobody slows
  * down. SR_SS_CLOCK=0 turns that off.
  *
+ * Hits (boost attacks, game function 81896E54(attacker, victim, kind); SR_SS_HITS=0 turns this off): the attacker's
+ * machine decides. When its own racer hits a racer owned elsewhere, the game's routine runs there as usual (the
+ * attacker's side of the hit, and the victim's copy reacts at once on that screen), and a small message (M_HIT) goes
+ * to the victim's owner until it is acknowledged (M_HITACK). That machine then runs the same game routine on its own
+ * racer (ss_hit_tick, from the racer's step), so the victim really is hit, one network delay later. A hit that a
+ * machine sees from a racer it does not own is not run there: the attacker's owner decides, so both never disagree.
+ * After a hit the attacker's machine leaves the victim's copy alone until the owner's packets are from after the hit
+ * (or 90 frames), and ignores repeats of the same pair for 2 s.
+ * SR_SS_TEST_ATTACK=<race frame>[,<attacker seat>] (tests): both players coast, the attacker's racer is put right
+ * behind the other player's and boosts, and 8 frames later the game's attack routine is called for the pair, as if the
+ * collision code had found the hit (when the game itself finds one depends on more than nearness).
+ *
  * SR_SS_EXTRAP=1: the received position is moved on by the racer's last movement times the packet's age.
  * SR_SS_SKIP=<from>-<to>[,...] (hex offsets): more ranges of the racer record that stay local.
  * SR_SS_ONLY=<from>-<to>[,...]: only these ranges are taken from packets.
@@ -49,6 +61,8 @@ static float g_ss_lastpos[SS_RACERS][3]; static uint32_t g_ss_lastpos_r[SS_RACER
 static int g_ss_fresh[SS_RACERS];                          /* receiver: a newer frame arrived since the last apply */
 static GcPad g_ss_pad[MAXP];                               /* the newest controller of each seat */
 static uint8_t g_ss_ptr_seen[SS_RACERS][GAME_PLAYER_SIZE / 4];
+static uint32_t g_ss_r;                                    /* the race frame being stepped */
+static uint32_t g_ss_hold_until[SS_RACERS], g_ss_hold_need[SS_RACERS];  /* a copy we hit: left alone meanwhile */
 static struct {
     unsigned frames, pkts, bytes, mask, changed, recv, stale, applied, ptr_skips, age_n, age_max, late;
     double age_sum, err_sum, err_max; unsigned err_n;
@@ -59,9 +73,10 @@ static uint32_t ss_be32(const uint8_t* b) { return (uint32_t)b[0] << 24 | (uint3
 static float ss_bef(const uint8_t* b) { uint32_t v = ss_be32(b); float f; memcpy(&f, &v, 4); return f; }
 static void ss_putf(uint8_t* b, float f) { uint32_t v; memcpy(&v, &f, 4); b[0] = (uint8_t)(v >> 24); b[1] = (uint8_t)(v >> 16); b[2] = (uint8_t)(v >> 8); b[3] = (uint8_t)v; }
 /* a word that is an address in game memory, outside the racer array (racers may point at each other: the same
- * addresses on every machine). As a float such a word would be a negative number below 1e-37: not a real value. */
+ * addresses on every machine) and outside the REL's own code and data. As a float such a word would be a negative
+ * number below 1e-37: not a real value. (main.dol's sections are not told apart from the heap yet.) */
 static int ss_is_ptr(uint32_t v) {
-    if (v >= GAME_PLAYERS && v < GAME_PLAYERS + SS_RACERS * GAME_PLAYER_SIZE) return 0;
+    if (v >= 0x81800000u) return 0;                 /* the REL's code, data and bss (the racers too): the same everywhere */
     return v >= 0x80003000u && v < 0x81C00000u;
 }
 /* kept per device by the drawing code and the loader thread (seats.c seats_sim_hash): never taken from a packet */
@@ -80,16 +95,18 @@ static int ss_ranges(const char* e, void* out_) {
     }
     return n;
 }
+/* one byte of the racer record (a word that holds local and taken bytes is copied byte by byte: the movement state
+ * +0x1034 sits next to the lighting byte +0x1036, the CPU flag +0xBC next to the animation bank +0xBE) */
 static int ss_local_only(unsigned off) {
-    for (int i = 0; i < g_ss_nskip; i++) if (off + 4 > g_ss_skip[i].from && off < g_ss_skip[i].to) return 1;
+    for (int i = 0; i < g_ss_nskip; i++) if (off >= g_ss_skip[i].from && off < g_ss_skip[i].to) return 1;
     if (g_ss_nonly) {
         int in = 0;
-        for (int i = 0; i < g_ss_nonly; i++) if (off + 4 > g_ss_only[i].from && off < g_ss_only[i].to) in = 1;
+        for (int i = 0; i < g_ss_nonly; i++) if (off >= g_ss_only[i].from && off < g_ss_only[i].to) in = 1;
         if (!in) return 1;
     }
     static const struct { uint16_t from, to; } k[] = {
         {0x000, 0x004}, {0x00C, 0x0BA}, {0x0BE, 0x0BF}, {0xDC4, 0xE74}, {0xFD8, 0xFDC}, {0x1000, 0x1004}, {0x1036, 0x1037} };
-    for (unsigned i = 0; i < sizeof k / sizeof k[0]; i++) if (off + 4 > k[i].from && off < k[i].to) return 1;
+    for (unsigned i = 0; i < sizeof k / sizeof k[0]; i++) if (off >= k[i].from && off < k[i].to) return 1;
     return 0;
 }
 
@@ -198,6 +215,12 @@ static void ss_handle(int p, const uint8_t* m, int len) {
 /* the newest received bytes of a racer owned elsewhere, over the live racer */
 static void ss_apply(int i, uint32_t r) {
     if (!g_ss_rframe[i]) return;
+    if (g_ss_hold_until[i]) {  /* we hit this racer: our copy reacts by itself until its owner's packets are from after the hit */
+        int past = g_ss_hold_need[i] != 0xFFFFFFFFu && g_ss_rframe[i] >= g_ss_hold_need[i];
+        if (!past && r < g_ss_hold_until[i]) return;
+        rt_log("[sshit] r=%u: racer %d's copy follows its owner again (%s)", r, i + 1, past ? "its packets are from after the hit" : "time ran out");
+        g_ss_hold_until[i] = 0;
+    }
     uint8_t* live = ss_racer(i);
     const uint8_t* rem = g_ss_remote[i];
     uint32_t age = r > g_ss_rframe[i] ? r - g_ss_rframe[i] : 0;
@@ -220,7 +243,13 @@ static void ss_apply(int i, uint32_t r) {
     for (unsigned w = 0; w < GAME_PLAYER_SIZE; w += 4) {
         if (!(g_ss_got[i][w] | g_ss_got[i][w + 1] | g_ss_got[i][w + 2] | g_ss_got[i][w + 3])) continue;
         uint32_t rv = ss_be32(rem + w), lv = ss_be32(live + w);
-        if (rv == lv || ss_local_only(w)) continue;
+        if (rv == lv) continue;
+        int loc = ss_local_only(w) + ss_local_only(w + 1) + ss_local_only(w + 2) + ss_local_only(w + 3);
+        if (loc == 4) continue;
+        if (loc) {  /* bytes of different kinds share the word (never an address) */
+            for (unsigned b = w; b < w + 4; b++) if (g_ss_got[i][b] && !ss_local_only(b)) live[b] = rem[b];
+            continue;
+        }
         int close_by = g_ss_nearptr && ss_is_ptr(rv) && ss_is_ptr(lv) && (rv > lv ? rv - lv : lv - rv) <= g_ss_nearptr;
         if (!close_by && (ss_is_ptr(rv) || ss_is_ptr(lv))) {
             g_ss_st.ptr_skips++;
@@ -249,7 +278,16 @@ static void ss_report(uint32_t f, uint32_t r) {
             }
         }
         for (int i = 0; i < nshots; i++)
-            if ((int)r == shots[i]) { void overlay_request_screenshot(void); overlay_request_screenshot(); rt_log("[ss] picture at race frame %u", r); }
+            if ((int)r == shots[i]) {
+                void overlay_request_screenshot(void);
+                overlay_request_screenshot();
+                char t[160]; int n = 0;
+                for (int p = 0; p < g_players && n < (int)sizeof t - 40; p++) {
+                    uint32_t q = racer_for_port(p);
+                    if (q) n += snprintf(t + n, sizeof t - (size_t)n, " seat %d state %u clip %u/%u flags %08X;", p + 1, ld8(q + 0x1034u), ld32(q + 0x760u), ld32(q + 0x764u), ld32(q + 0xA28u));
+                }
+                rt_log("[ss] picture at race frame %u:%s", r, t);
+            }
     }
     if (r % 30 == 0) {
         int n = ss_racer_count();
@@ -274,6 +312,207 @@ static void ss_report(uint32_t f, uint32_t r) {
     memset(&g_ss_st, 0, sizeof g_ss_st);
 }
 
+
+/* ---- hits between racers of different machines ---- */
+enum { SS_HITQ = 8, SS_SEEN = 16 };
+static int g_ss_hits = 1, g_ss_hit_apply;
+typedef struct { uint8_t on, att, vic, kind, peer; uint16_t seq; unsigned age; } SsHit;
+static SsHit g_ss_out[SS_HITQ], g_ss_in[SS_HITQ];
+static uint16_t g_ss_seq;
+static struct { uint16_t seq; uint32_t applied_r; uint8_t used; } g_ss_seen[MAXP][SS_SEEN];
+static uint32_t g_ss_cool[SS_RACERS][SS_RACERS];  /* [attacker][victim]: repeats are ignored until this race frame */
+static int g_ss_test_at = -1, g_ss_test_seat = 2;
+void f_81896E54(Cpu* c);
+
+static int ss_racer_index(uint32_t racer) {
+    if (racer < GAME_PLAYERS || racer >= GAME_PLAYERS + SS_RACERS * GAME_PLAYER_SIZE) return -1;
+    return (int)((racer - GAME_PLAYERS) / GAME_PLAYER_SIZE);
+}
+
+/* patches.txt 8188B13C, where the collision code calls the attack routine: 1 = do not run it on this machine */
+int ss_hit_gate(uint32_t att, uint32_t vic, uint32_t kind) {
+    if (!g_ss_on || g_ss_hit_apply || kind == 0 || kind == 2) return 0;  /* the routine itself does nothing for kinds 0 and 2 */
+    int a = ss_racer_index(att), v = ss_racer_index(vic);
+    if (a < 0 || v < 0) return 0;
+    int ours_a = g_ss_owner[a] == g_me, ours_v = g_ss_owner[v] == g_me;
+    if (ours_a && ours_v) return 0;
+    uint32_t r = g_ss_r;
+    if (!g_ss_hits) {
+        if (r >= g_ss_cool[a][v]) {
+            g_ss_cool[a][v] = r + 120;
+            rt_log("[sshit] r=%u: racer %d hits racer %d here (attacker %s, victim %s); hit messages are off", r, a + 1, v + 1,
+                   ours_a ? "ours" : "not ours", ours_v ? "ours" : "not ours");
+        }
+        return 0;
+    }
+    if (!ours_a) {  /* its owner decides */
+        if (r >= g_ss_cool[a][v]) {
+            g_ss_cool[a][v] = r + 120;
+            rt_log("[sshit] r=%u: racer %d touches racer %d here; not run, racer %d's machine decides", r, a + 1, v + 1, a + 1);
+        }
+        return 1;
+    }
+    if (r < g_ss_cool[a][v]) return 1;
+    g_ss_cool[a][v] = r + 120;
+    int k = 0;
+    while (k < SS_HITQ && g_ss_out[k].on) k++;
+    if (k == SS_HITQ) k = 0;
+    g_ss_out[k] = (SsHit){1, (uint8_t)a, (uint8_t)v, (uint8_t)kind, (uint8_t)g_ss_owner[v], ++g_ss_seq, 0};
+    g_ss_hold_until[v] = r + 90; g_ss_hold_need[v] = 0xFFFFFFFFu;
+    rt_log("[sshit] r=%u: our racer %d hits racer %d (kind %u): told seat %d (message %u)", r, a + 1, v + 1, kind, g_ss_owner[v] + 1, g_ss_seq);
+    return 0;
+}
+
+static void ss_hit_ack(int p, uint16_t seq, uint32_t applied_r) {
+    uint8_t m[12] = {'S', 'R', M_HITACK, (uint8_t)g_me, (uint8_t)seq, (uint8_t)(seq >> 8), 0, 0};
+    put32(m + 8, applied_r);
+    send_peer(p, m, sizeof m);
+}
+
+/* patches.txt 81816298 (the racer's step fn 81815C2C, racer r29, right after its collision pass: where the game's own
+ * hits happen): a hit another machine reported on a racer we own happens now, through the game's own routine */
+static int g_ss_test_force;
+static void ss_call_attack(Cpu* c, uint32_t sp, uint32_t att, uint32_t vic, uint32_t kind) {
+    static Cpu saved;  /* game thread only */
+    saved = *c;
+    c->r[1] = (sp - 0x400u) & ~15u;  /* below the caller's live frame */
+    c->r[3] = att; c->r[4] = vic; c->r[5] = kind;
+    c->lr = 0;
+    f_81896E54(c);
+    *c = saved;
+}
+void ss_hit_tick(Cpu* c, uint32_t sp, uint32_t racer) {
+    if (!g_ss_on) return;
+    int v = ss_racer_index(racer);
+    if (g_ss_test_force && racer == racer_for_port(g_me)) {  /* SR_SS_TEST_ATTACK: as if the collision code had found the hit */
+        g_ss_test_force = 0;
+        for (int p = 0; p < g_players; p++) {
+            uint32_t other = p == g_me ? 0 : racer_for_port(p);
+            if (!other) continue;
+            int skip = ss_hit_gate(racer, other, 1);
+            rt_log("[sshit] r=%u: test: our racer %d attacks racer %d through the game's routine%s", g_ss_r, v + 1, ss_racer_index(other) + 1, skip ? " (not run)" : "");
+            if (!skip) ss_call_attack(c, sp, racer, other, 1);
+            break;
+        }
+    }
+    for (int k = 0; k < SS_HITQ; k++) {
+        SsHit* e = &g_ss_in[k];
+        if (!e->on || e->vic != v) continue;
+        e->on = 0;
+        unsigned before = ld8(racer + 0x1034u);
+        g_ss_hit_apply = 1;
+        ss_call_attack(c, sp, GAME_PLAYERS + e->att * GAME_PLAYER_SIZE, racer, e->kind);
+        g_ss_hit_apply = 0;
+        for (int i = 0; i < SS_SEEN; i++)
+            if (g_ss_seen[e->peer][i].used && g_ss_seen[e->peer][i].seq == e->seq) g_ss_seen[e->peer][i].applied_r = g_ss_r;
+        ss_hit_ack(e->peer, e->seq, g_ss_r);
+        rt_log("[sshit] r=%u: racer %d's hit on our racer %d happens now (message %u from seat %d; state %u -> %u)", g_ss_r,
+               e->att + 1, v + 1, e->seq, e->peer + 1, before, ld8(racer + 0x1034u));
+    }
+}
+
+/* net_handle: M_HIT (seat, seq u16, attacker, victim, kind, 0, 0, 0, race frame) and M_HITACK (seat, seq u16, 0, 0, the
+ * victim's race frame when the hit happened) */
+static void ss_hit_handle(int p, const uint8_t* m, int len) {
+    if (!g_ss_on || m[3] != p) return;
+    {   /* SR_SS_TEST_DROP=<n> (tests): the first n hit messages and confirmations that arrive are lost */
+        static int drop = -1;
+        if (drop < 0) drop = getenv("SR_SS_TEST_DROP") ? atoi(getenv("SR_SS_TEST_DROP")) : 0;
+        if (drop > 0) { drop--; rt_log("[sshit] r=%u: test: a hit %s from seat %d is dropped", g_ss_r, m[2] == M_HIT ? "message" : "confirmation", p + 1); return; }
+    }
+    uint16_t seq = (uint16_t)(m[4] | m[5] << 8);
+    if (m[2] == M_HITACK) {
+        if (len < 12) return;
+        for (int k = 0; k < SS_HITQ; k++) {
+            SsHit* e = &g_ss_out[k];
+            if (!e->on || e->peer != p || e->seq != seq) continue;
+            e->on = 0;
+            g_ss_hold_need[e->vic] = get32(m + 8);
+            rt_log("[sshit] r=%u: seat %d confirms the hit on racer %d (message %u, after %u frames; it happened at its race frame %u)",
+                   g_ss_r, p + 1, e->vic + 1, seq, e->age, get32(m + 8));
+        }
+        return;
+    }
+    if (len < 16 || m[6] >= SS_RACERS || m[7] >= SS_RACERS || g_ss_owner[m[6]] != p || g_ss_owner[m[7]] != g_me) return;
+    int free_slot = -1;
+    for (int i = 0; i < SS_SEEN; i++) {
+        if (g_ss_seen[p][i].used && g_ss_seen[p][i].seq == seq) {  /* a repeat: answer again once it has happened */
+            if (g_ss_seen[p][i].applied_r) ss_hit_ack(p, seq, g_ss_seen[p][i].applied_r);
+            return;
+        }
+        if (!g_ss_seen[p][i].used && free_slot < 0) free_slot = i;
+    }
+    if (free_slot < 0) free_slot = seq % SS_SEEN;
+    g_ss_seen[p][free_slot].used = 1; g_ss_seen[p][free_slot].seq = seq; g_ss_seen[p][free_slot].applied_r = 0;
+    int k = 0;
+    while (k < SS_HITQ && g_ss_in[k].on) k++;
+    if (k == SS_HITQ) return;
+    g_ss_in[k] = (SsHit){1, m[6], m[7], m[8], (uint8_t)p, seq, 0};
+    rt_log("[sshit] r=%u: seat %d says its racer %d hit our racer %d at its race frame %u (message %u)", g_ss_r, p + 1, m[6] + 1, m[7] + 1,
+           get32(m + 12), seq);
+}
+
+/* once a frame: unanswered hit messages again; the test attack; the players' racers' states around it */
+static void ss_hit_frame(uint32_t r, GcPad* local) {
+    for (int k = 0; k < SS_HITQ; k++) {
+        SsHit* e = &g_ss_out[k];
+        if (!e->on) continue;
+        if (e->age++ > 180) { e->on = 0; rt_log("[sshit] r=%u: message %u was never confirmed", r, e->seq); continue; }
+        uint8_t m[16] = {'S', 'R', M_HIT, (uint8_t)g_me, (uint8_t)e->seq, (uint8_t)(e->seq >> 8), e->att, e->vic, e->kind, 0, 0, 0};
+        put32(m + 12, r);
+        send_peer(e->peer, m, sizeof m);
+    }
+    if (g_ss_test_at < 0) {
+        const char* t = getenv("SR_SS_TEST_ATTACK");
+        g_ss_test_at = t ? atoi(t) : 0;
+        if (t && strchr(t, ',')) g_ss_test_seat = atoi(strchr(t, ',') + 1);
+        if (getenv("SR_SS_HITS")) g_ss_hits = atoi(getenv("SR_SS_HITS"));
+    }
+    uint32_t t0 = (uint32_t)g_ss_test_at;
+    int mine = -1, other = -1;
+    for (int i = 0; i < SS_RACERS; i++) {
+        uint32_t racer = GAME_PLAYERS + (uint32_t)i * GAME_PLAYER_SIZE;
+        if (racer == racer_for_port(g_me)) mine = i;
+        else for (int p = 0; p < g_players; p++) if (p != g_me && racer == racer_for_port(p) && other < 0) other = i;
+    }
+    if (t0 && mine >= 0 && other >= 0 && r + 90 >= t0 && r < t0 + 240) {
+        *local = k_neutral;  /* both players coast, stick forward */
+        local->stick_y = 228;
+        if (g_me + 1 == g_ss_test_seat) {
+            if (r == t0 + 8) g_ss_test_force = 1;
+            if (r >= t0 && r < t0 + 60) local->buttons |= 0x0200u;  /* boost, held (also right with Hold to boost) */
+            if (r + 2 >= t0 && r < t0) {  /* right behind the other player's racer, same heading and speed */
+                uint8_t* me = ss_racer(mine); const uint8_t* it = ss_racer(other);
+                const float* v = g_ss_vel[other];
+                float n = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+                if (n > 0.05f) {
+                    memcpy(me + 0x1E4, it + 0x1E4, 0x2C);
+                    memcpy(me + 0xAA8, it + 0xAA8, 0x10);
+                    for (int k = 0; k < 3; k++) ss_putf(me + SS_POS + k * 4, ss_bef(it + SS_POS + k * 4) - v[k] / n * 2.5f);
+                    me[0x984] = 0; me[0x985] = 0x01; me[0x986] = 0x86; me[0x987] = 0xA0;  /* a full tank (100,000): a boost needs air */
+                    rt_log("[sshit] r=%u: test: our racer %d placed 2.5 units behind racer %d (it moves %.2f units a frame)", r, mine + 1, other + 1, n);
+                } else rt_log("[sshit] r=%u: test: racer %d is not moving, no placement", r, other + 1);
+            }
+        }
+        static uint8_t last[SS_RACERS];
+        int who[2] = {mine, other};
+        for (int w = 0; w < 2; w++) {
+            const uint8_t* q = ss_racer(who[w]);
+            static int32_t last_air[SS_RACERS];
+            int32_t air = (int32_t)ss_be32(q + 0x984), reward = (int32_t)ss_be32(q + 0x988);
+            if (last_air[who[w]] && (air - last_air[who[w]] > 5000 || last_air[who[w]] - air > 5000))
+                rt_log("[sshit] r=%u: racer %d (%s) air %d -> %d (pending %d, state %u, attacker field %08X)", r, who[w] + 1, who[w] == mine ? "ours" : "copy",
+                       last_air[who[w]], air, reward, q[0x1034], ss_be32(q + 0xF38));
+            last_air[who[w]] = air;
+            if (q[0x1034] != last[who[w]] || (r >= t0 && r < t0 + 48 && (r - t0) % 6 == 0) || r == t0 + 200)
+                rt_log("[sshit] r=%u: racer %d (%s) state %u -> %u, air %u, speed %.3f, boosting %d, buttons held %04X, flags %08X %08X, level %u", r, who[w] + 1, who[w] == mine ? "ours" : "copy",
+                       last[who[w]], q[0x1034], ss_be32(q + 0x984), ss_bef(q + 0xAAC), (ss_be32(q + 0xA28) >> 10) & 1,
+                       ld32(ss_be32(q) + 8u), ss_be32(q + 0xA28), ss_be32(q + 0x9D4), q[0x102E]);
+            last[who[w]] = q[0x1034];
+        }
+    }
+}
+
 /* netplay_latch, in a session: 1 = state sync made this frame's controllers (and the lockstep step is skipped) */
 static int ss_step(GcPad* pads, uint32_t f) {
     if (!ss_env() || g_net_ended) return 0;
@@ -285,6 +524,7 @@ static int ss_step(GcPad* pads, uint32_t f) {
         ss_begin(f);
     }
     uint32_t r = f - g_ss_f0 + 1;
+    g_ss_r = r;
     GcPad local;
     input_get_pad(0, &local);
     auto_spin_pad(g_me, &local, f);
@@ -312,6 +552,8 @@ static int ss_step(GcPad* pads, uint32_t f) {
     int n = ss_racer_count();
     for (int i = 0; i < n; i++)
         if (g_ss_owner[i] != g_me) ss_apply(i, r);
+    ss_hit_frame(r, &local);
+    g_ss_pad[g_me] = local;
     for (int i = 0; i < n; i++) {
         if (g_ss_owner[i] != g_me) continue;
         int mine = racer_for_port(g_me) == GAME_PLAYERS + (uint32_t)i * GAME_PLAYER_SIZE;

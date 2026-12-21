@@ -248,7 +248,8 @@ enum { M_HELLO = 1, M_WELCOME = 2, M_REJECT = 3, M_INPUT = 4, M_BYE = 5,
        M_SAVE = 10,
        M_SEATS = 11,              /* the host, once a second: every seat's address and who has left (host hand-over) */
        M_RESYNC = 12,
-       M_STATE = 13 };           /* SR_SS (statesync.inc, research): a racer's record from the seat that owns it */           /* host hand-over: the inputs each remaining player already holds */             /* 10: seamless sessions, the host's save data in relay-sized pieces with WELCOME */
+       M_STATE = 13,             /* SR_SS (statesync.inc, research): a racer's record from the seat that owns it */
+       M_HIT = 14, M_HITACK = 15 };  /* SR_SS: a hit on a racer the receiver owns, and its confirmation */
 /* The relay budget includes the save packet's own eight-byte header. */
 enum { SAVE_HEADER = 8, SAVE_PIECE = RELAY_MAX_PAYLOAD - SAVE_HEADER };
 #define PROTO 8  /* the host also returns the sender confirmed inputs */
@@ -1253,12 +1254,14 @@ static void mig_handle(int p, const uint8_t* m, int len) {
 }
 
 static void ss_handle(int p, const uint8_t* m, int len);
+static void ss_hit_handle(int p, const uint8_t* m, int len);
 static void net_handle(const uint8_t* m, int len, const struct sockaddr_in* from) {
     if (len < 4 || m[0] != 'S' || m[1] != 'R') return;
     int p = 0;
     while (p < g_players && (p == g_me || !g_peers[p].addr.sin_port || !same_peer(from, &g_peers[p].addr))) p++;
     if (p == g_players || g_gone[p]) return;
     if (m[2] == M_STATE) { g_peers[p].last_recv_ns = platform_now_ns(); ss_handle(p, m, len); return; }  /* from any seat, not only the host */
+    if (m[2] == M_HIT || m[2] == M_HITACK) { ss_hit_handle(p, m, len); return; }
     if (!talks(p) && m[2] != M_RESYNC) return;
     NetPeer* peer = &g_peers[p];
     switch (m[2]) {

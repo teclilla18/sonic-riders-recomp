@@ -399,6 +399,14 @@ decl void lv_magnet_spawn(Cpu* c, uint32_t sp, uint32_t racer);
 decl void lv_magnet_keep(uint32_t task);
 decl int lv_magnet_hide(uint32_t task);
 81815EF0 before lv_magnet_spawn(c, c->r[1], c->r[29]);
+# State sync (SR_SS, statesync.inc, research): a boost attack between racers of different machines. The collision
+# code's call of the attack routine (81896E54: attacker r3, victim r4, kind r5) is skipped where the attacker belongs
+# to another machine, and a hit that machine reported happens in the victim's step (fn 81815C2C, racer r29) right after
+# its own collision pass (the call at 81816280), where the game's own hits happen. Both do nothing without SR_SS.
+decl int ss_hit_gate(uint32_t att, uint32_t vic, uint32_t kind);
+decl void ss_hit_tick(Cpu* c, uint32_t sp, uint32_t racer);
+8188B13C before if (ss_hit_gate(c->r[3], c->r[4], c->r[5])) goto L_8188BC04;
+81816298 before ss_hit_tick(c, c->r[1], c->r[29]);
 818F0D38 before lv_magnet_keep(c->r[8]);
 818F0DD8 after { if (lv_magnet_hide(c->r[8])) c->r[0] = 1; }
 

@@ -3920,3 +3920,14 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - Not built or tested: attacks, bumps and items between racers, finish and results, the way back to the menus,
   a small wire format (it sends 123 KB/s per player), smoothing, our gameplay modules' own state, 3-8 seats, phones
   and Switch. Details and phases: docs/notes/state-sync.md.
+- **Hits between players** (same day): with state sync a boost attack was lost (the victim's owner never saw it)
+  [confirmed]. Now the attacker's machine decides: the game's attack routine (81896E54) runs there, `M_HIT` goes to
+  the victim's owner until `M_HITACK`, and that machine runs the same routine on its own racer right after its
+  collision pass (patches.txt 81816298; 8188B13C skips hits whose attacker another machine owns). PC, two players:
+  the victim is hit 2-4 frames later on one PC, 11 frames at 150 ms; a hit found by the game's own collision code
+  and a scripted one both land the same on both screens; five lost messages only delayed it [confirmed].
+- **Running Gear files in tests** (user: tests must load the custom models and animations): the test script now
+  links them into every seat's folder. Found with them: the other player's custom Shoes model is not drawn for
+  stretches of 40+ frames on the other machine (3 of 10 pictures; 8 of 8 at one moment, 0 of 8 without the files)
+  [confirmed, cause open]. Also: the existing lobby stalled at session start in 4 of ~35 runs and never paired
+  with 3-10% packet loss (3 of 3) [confirmed, not looked into].

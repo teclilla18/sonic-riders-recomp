@@ -86,11 +86,96 @@ step, and six copies dropped to 45 fps). Races of 3,100-3,600 race frames = the 
 - **Not the same on both screens**: the ground effect around a racer (sparks on grass) showed only on its owner's
   machine in the pictures [likely: effects are tasks outside the racer record].
 
+## Hits between players (boost attacks), added 2026-12-21
+
+How the game does it: a racer's step (fn 81815C2C) runs its collision pass (the call at 81816280); when the racer
+touches another racer that is attacking, that pass calls the attack routine 81896E54(attacker, victim, kind) once.
+The routine does both sides: the attacker's reward or stop, and the victim's knock (state 22), air loss and speed.
+
+**Before (hit messages off, `SR_SS_HITS=0`)** [confirmed, scripted attack]: the hit is lost. On the attacker's
+screen the other racer is knocked for one frame, then its owner's next packet puts it back; the victim's own game
+never notices, and the attacker keeps its reward.
+
+**Now**: the attacker's machine decides.
+- Its own racer hits a racer owned elsewhere: the game's routine runs there as usual, so the attacker's side
+  happens and the victim's copy reacts at once on that screen. A message `M_HIT` (attacker, victim, kind) goes to the
+  victim's owner every frame until `M_HITACK` comes back.
+- The victim's owner runs the same game routine on its own racer, right after that racer's collision pass
+  (patches.txt 81816298: the place the game's own hits happen; from the fuel step earlier in the function the knock
+  did not last). So the victim is really hit, one network trip later, by the game's own code.
+- A machine that sees a hit from a racer it does not own does not run it (patches.txt 8188B13C skips the call):
+  the attacker's owner decides, so the two games cannot disagree. Hits between two racers of other machines are
+  not run either; they arrive as state.
+- After a hit the attacker's machine leaves the victim's copy alone until the owner's packets are from after the
+  hit (the confirmation carries that race frame; 90 frames at most), and ignores repeats of the pair for 2 s.
+
+Results [confirmed, PC, two players on the Running Gear with its files, Metal City]:
+
+| line, one way | attacker's screen shows the hit | victim's own game takes the hit | confirmed back |
+|---|---|---|---|
+| same PC | same frame | 2-4 frames later | after 3-5 frames |
+| 150 ms | same frame | 11 frames later | after 20-21 frames |
+
+At 150 ms with the per-byte fix: the victim's own knock ran from race frame 1082 to 1133 (51 frames); on the
+attacker's screen the copy was knocked from 1071 to 1142, one continuous knock that starts with the hit and ends one
+line delay after the real one.
+
+- Scripted attack (`SR_SS_TEST_ATTACK`: the attacker is put behind the other player, boosts, and the game's
+  routine is called for the pair), Shadow's Shoes on Sonic's Shoes: the victim's own game shows the same result as
+  the attacker's copy predicted (state 5 -> 22, air -30,000 twice, speed set to the attacker's).
+- A hit found by the game's own collision code, no script: at the start (race frame 997) Sonic's Shoes dash hit
+  Shadow. The host decided, the guest's game saw the same touch and did not run it, took the host's message 2
+  frames later and knocked its own racer (state 5 -> 22, 40 frames). A hit between two CPU racers was seen and left
+  to the host on the guest.
+- Soap Shoes Sonic (seat 1) boosting right behind Shadow: the game's own code found the attack on the boost's
+  first frame. With the first five hit messages and the first five confirmations thrown away on purpose
+  (`SR_SS_TEST_DROP=5`) the sixth message got through: Shadow was knocked in his own game 6 frames after the hit
+  (state 22 for 51 frames, speed 200 -> 30 km/h, air -30,000), and on Sonic's screen the copy was knocked from the
+  frame of the hit until one frame after the owner's knock ended: one continuous knock, no snap back.
+- When the game itself counts a boost as an attack depends on more than nearness: Shadow's Shoes boosting straight
+  through Sonic did not attack (3 tries), Sonic boosting behind Shadow did. That is the game's rule, unchanged; the
+  scripted test also calls the routine directly, so the message path is tested either way (the routine called that
+  way gives a one-frame knock and takes the air twice, the same on both machines).
+
+Not done for hits: the victim's machine applies a reported hit without checking its own racer's state (already
+knocked, finished, invincible); attack types other than the boost attack (items, turbulence, bumps) have no
+messages; three or more seats untested; the knock's sound and effects on the attacker's screen come from the
+copy's own reaction and may play slightly differently from the owner's.
+
+## The Running Gear's custom models and animations (user, 2026-12-21: tests must load them)
+
+The first measurements above ran the Shoes gear (the self-driving flow's default: seat 1 Sonic's Shoes, others
+Shadow's Shoes) but in bare test folders, so the custom models, skate / drift animations, jets and effects were
+never loaded. `tools/test_state_sync.py` now hard-links them into every seat's folder (`--assets`, default
+`build/net/assets`; the log must say "animation sidecar loaded"), and `--pick <seat>:<SR_AUTO_PICK>` sets a seat's
+racer (e.g. `1:0,-1,soap` = Sonic's Soap Shoes).
+
+With the files loaded [confirmed, PC]: the other player's racer is drawn with its custom model and pose on both
+screens (Sonic running, Shadow skating with jets, tricks), and the position numbers are unchanged (150 ms with
+prediction: mean 0.7 units = 1.4 frames of travel; a racer's record now differs in ~1,500 bytes).
+**Open bug**: in 3 of 10 pictures of the host's screen the other player's Shadow was not drawn at all, only its
+"2P" tag, while the owner's screen showed it (race frames 2200 and 3500 at 0 ms, 2400 at 150 ms); state and clip
+numbers at those frames were equal on both machines and the same as at frames where it was drawn. Not seen in the
+runs without the files (6 of 6 drawn while on the course). Same race, same moment, host's screen, eight pictures
+from race frame 2190 to 2230: with the files the model is missing in all eight (so for 40 frames or more, not a
+flicker), without the files it is drawn in all eight [confirmed]. So the custom model's drawing of a racer owned by
+another machine fails for stretches under state sync; cause not found yet (first suspects: the Shoes' own per-racer
+state that the copy never receives, or a pose built from a racer record that was written over). After the per-byte
+fix below it is still there: drawn at race frames 1600-2400, missing at 2600, 2900 and 3500 (4 of 8 pictures with
+3200, where the owner's own screen was hidden by dust).
+
+**A copy bug found on the way, fixed**: ranges kept local were skipped in whole 4-byte words, so the movement state
+(+0x1034, next to the lighting byte +0x1036) and the CPU flag (+0xBC, next to the animation bank +0xBE) were never
+taken from packets; a copy's state came only from the local game stepping it with the owner's controller. Now a
+word with both kinds of bytes is copied byte by byte. All numbers in "Results" above were measured before this fix;
+after it, same PC: position off by 0.3-0.4 units (1.0 frame of travel), was 0.5 (1.7).
+The Shoes' own state outside game memory (start charge, Soap switch, skate clocks: shoes_gear.c, rr_anim.c,
+rr_run.c) is still not sent; rr_anim builds its pose render-only from what the game computed for that racer.
+
 ## What is not built or tested (the real work)
 
-1. **Things between racers.** Attacks, bumps, turbulence, items. Each machine also steps the others' racers, so a
-   hit on the local racer by a remote one happens by itself on the victim's machine [uncertain, not tested]; the
-   attacker's side (rewards, the hit it expected) needs messages, and both sides can disagree at long pings.
+1. **Things between racers.** Boost attacks have messages now (section above). Bumps, turbulence and items do
+   not: each machine steps the others' racers itself, so they happen locally and can differ at long pings.
 2. **The race around the racers.** Race phase, finish order and times, results, item boxes and rings on the track
    live outside the racer records and are each machine's own now. The host must decide finishes and results.
 3. **After the race.** The games differ once a race has run on state sync, so the lockstep menus cannot simply
@@ -118,5 +203,9 @@ kept as a fallback, NET_COMPAT bump (2 weeks).
 `go build -o build/riders-relay.exe .` in server/relay, then
 `py -3 tools/test_state_sync.py --exe build/host-mingw/sonicriders.exe --iso <image.iso> --out build/ss/<name>
 [--seat-ms 0,150] [--extrap] [--jitter-ms 20 --loss 0.02] [--ss 0] [--seat-env 1:SR_CAMTARGET=2]`.
-It prints the `[ss]` summaries and the per-racer distances. `tools/test_online_room.py` does not run on this
+It prints the `[ss]` summaries and the per-racer distances. `--env SR_SS_TEST_ATTACK=1062,2` runs the scripted attack (seat 2 attacks), `--env SR_SS_HITS=0` turns hit messages
+off, `--env SR_SS_TEST_DROP=5` loses the first five hit messages. `tools/test_online_room.py` does not run on this
 branch (its lan/relay modes need the old overlay lobby; its direct mode loses sync at frame 1821 without `SR_SS`).
+Seen in the existing lobby, before state sync starts [confirmed, not looked into]: 4 of ~35 runs stalled at session
+frame 1-11 ("the game is held over 1 s"), and with 3-10% packet loss on both lines the host's public room never
+appeared to the guest (3 of 3 runs; 2% worked).
