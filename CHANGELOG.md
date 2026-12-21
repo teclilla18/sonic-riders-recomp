@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Race your own tracks.** Built a track with a track editor that writes Sonic Riders stage files? Launcher > Mods > Stages > **Add track...**: pick the folder with its stage files (three files that belong together, for example 6X, 6XM and 6XV), choose which race track it replaces, press Add. The new track keeps the replaced track's name, music and course map for now. PC launcher only; the Switch setup copies it to the SD card with the other mods (not tested on a console yet).
+- **Race your own tracks.** Built a track with a track editor that writes Sonic Riders stage files, such as [BOOST](https://github.com/RidersOverclocked/sonic-riders-overclocked)? Launcher > Mods > Stages > **Add track...**: pick the folder with its stage files (three files that belong together, for example 6X, 6XM and 6XV), choose which race track it replaces, press Add. The new track keeps the replaced track's name, music and course map for now. PC launcher only; the Switch setup copies it to the SD card with the other mods (not tested on a console yet).
 
 ## v0.15.5 · Better Online Compatibility (2026-12-20)
 

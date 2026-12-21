@@ -128,6 +128,9 @@ for three and four players (`6`, `6M`, `6V` is Babylon Garden). Track editors th
 the same three files, often with a letter after the number (`6X`, `6XM`, `6XV`); the number is the race track the new
 one was built on.
 
+One such editor is [BOOST](https://github.com/RidersOverclocked/sonic-riders-overclocked) (Windows, by the
+RidersOverclocked team, a separate project): after a build its tracks are in BOOST's `work\us\stages` folder.
+
 - **PC launcher:** Mods > Stages > **Add track...**, pick the folder that holds the three files, choose which race track
   each new track replaces, press **Add**. It becomes a stage mod like any other (on/off, order).
 - **By hand:** make `mods\<Track name>\files\` and copy the three files there, renamed to the track they replace
