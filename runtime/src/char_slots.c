@@ -23,7 +23,9 @@
  *   card = card.png       ; optional (this is the default): the Player Entry card picture, any size (shown square)
  *   full_name = Blaze the Cat  ; optional: the card's name plate (default: name), shown in capitals
  *   order = 2             ; optional: place on the added characters' grid page (lower first; then by name)
- *   tile = tile.png       ; optional: the grid tile picture (default: the top of the card picture)
+ *   face = 30 20 37 30    ; optional: where the face is on the card picture (x y w h in percent): grid tile and
+ *                         ; results face are cut from it (default: guessed from the top of the figure)
+ *   tile = tile.png       ; optional: a ready grid tile picture instead
  * Test switch until the select screen lists added characters: SR_CHARSLOT=<racer>:<Name>[@frame] (sets the racer's id). */
 #include <dirent.h>
 #include <stdio.h>
@@ -67,7 +69,9 @@ typedef struct {
     uint8_t* name_px;       /* the plate, rendered once from the menu font */
     int name_sprite;
     int order;              /* place on the added characters' grid page (then by name); ids follow it */
-    char tile[64];          /* grid tile picture (default: made from the card picture's top) */
+    char tile[64];          /* grid tile picture (default: the face cut from the card picture) */
+    float face[4];          /* face = x y w h, in percent of the card picture (default: found from its top) */
+    int has_face;
     uint8_t* tile_px;
     int tile_sprite;
 } Added;
@@ -197,6 +201,9 @@ static int read_ini(Added* a, const char* dir, const char* folder) {
         else if (!strcasecmp(k, "full_name")) snprintf(a->full_name, sizeof a->full_name, "%s", v);
         else if (!strcasecmp(k, "order")) a->order = atoi(v);
         else if (!strcasecmp(k, "tile")) snprintf(a->tile, sizeof a->tile, "%s", v);
+        else if (!strcasecmp(k, "face"))
+            a->has_face = sscanf(v, "%f %f %f %f", &a->face[0], &a->face[1], &a->face[2], &a->face[3]) == 4 &&
+                          a->face[2] > 1 && a->face[3] > 1;
         else {
             static const char* const groups[4] = {"dash", "limit", "power", "cornering"};
             for (int g = 0; g < 4; g++)
@@ -912,29 +919,17 @@ static int name_render(Added* a) {
     return 1;
 }
 
-/* The grid tile: tile = <png> if given, else the top of the card picture (the head), cut to the tiles' 54 x 30 shape
- * around the picture's opaque middle, on the tiles' pale background. Drawn at twice the size (sharper). */
-enum { TILE_GX_W = 54, TILE_GX_H = 30, TILE_W = 108, TILE_H = 60 };
-static int tile_make(Added* a) {
-    if (a->tile_px) return 1;
-    const uint8_t* src = NULL;
-    uint8_t* own = NULL;
-    int w = 0, h = 0, x0 = 0, y0 = 0, cw = 0, ch = 0;
-    if (a->tile[0]) {
-        char path[600];
-        int n;
-        snprintf(path, sizeof path, "%s/%s", a->dir, a->tile);
-        own = stbi_load(path, &w, &h, &n, 4);
-        if (!own) rt_log("[chars] %s: tile picture %s not read", a->name, a->tile);
-        src = own;
-        cw = w;
-        ch = h;
-    }
-    if (!src) {
-        if (!card_load(a)) return 0;
-        src = a->card_px;
-        w = a->card_w;
-        h = a->card_h;
+/* The character's face from its card picture, fitted whole into W x H (see-through around it, `inset` pixels kept
+ * free at the edges). The box: face = x y w h if given; else the top 45% of the figure, as wide as it is tall, centred
+ * on the figure's pixels there (a guess: hair and head; `face` gives a proper close-up). */
+static uint8_t* head_picture(Added* a, int W, int H, int inset) {
+    if (!card_load(a)) return NULL;
+    const uint8_t* src = a->card_px;
+    int w = a->card_w, h = a->card_h, x0, y0, bw, bh;
+    if (a->has_face) {
+        x0 = (int)(a->face[0] * w / 100); y0 = (int)(a->face[1] * h / 100);
+        bw = (int)(a->face[2] * w / 100); bh = (int)(a->face[3] * h / 100);
+    } else {
         int bx0 = w, by0 = h, bx1 = -1, by1 = -1;
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
@@ -944,47 +939,69 @@ static int tile_make(Added* a) {
                     if (y < by0) by0 = y;
                     if (y > by1) by1 = y;
                 }
-        if (bx1 < 0) return 0;
-        /* the head: the top third of the figure, centred on its opaque pixels there */
-        int band = (by1 - by0 + 1) / 3;
+        if (bx1 < 0) return NULL;
+        bh = (by1 - by0 + 1) * 45 / 100;
         long sx = 0, cnt = 0;
-        for (int y = by0; y < by0 + band; y++)
+        for (int y = by0; y < by0 + bh; y++)
             for (int x = bx0; x <= bx1; x++)
                 if (src[((size_t)y * (size_t)w + (size_t)x) * 4 + 3] > 128) { sx += x; cnt++; }
-        int cx = cnt ? (int)(sx / cnt) : (bx0 + bx1) / 2;
-        cw = (bx1 - bx0 + 1) * 3 / 4;
-        ch = cw * TILE_GX_H / TILE_GX_W;
-        x0 = cx - cw / 2;
+        bw = bh;
+        x0 = (cnt ? (int)(sx / cnt) : (bx0 + bx1) / 2) - bw / 2;
         y0 = by0;
-        if (x0 < 0) x0 = 0;
-        if (x0 + cw > w) x0 = w - cw;
-        if (y0 + ch > h) y0 = h - ch;
-        if (x0 < 0 || y0 < 0) return 0;
     }
-    uint8_t* px = malloc((size_t)TILE_W * TILE_H * 4);
-    if (!px) { stbi_image_free(own); return 0; }
-    for (int y = 0; y < TILE_H; y++)
-        for (int x = 0; x < TILE_W; x++) {
-            /* box filter over the source pixels this one covers, over a pale blue-grey like the game's tiles */
-            int sx0 = x0 + x * cw / TILE_W, sx1 = x0 + (x + 1) * cw / TILE_W, sy0 = y0 + y * ch / TILE_H, sy1 = y0 + (y + 1) * ch / TILE_H;
+    if (bw < 2 || bh < 2) return NULL;
+    uint8_t* px = calloc((size_t)W * H, 4);
+    if (!px) return NULL;
+    /* fit the box whole into the free area, centred */
+    int aw = W - 2 * inset, ah = H - 2 * inset, dw = aw, dh = aw * bh / bw;
+    if (dh > ah) { dh = ah; dw = ah * bw / bh; }
+    if (dw < 1 || dh < 1) { free(px); return NULL; }
+    int ox = (W - dw) / 2, oy = (H - dh) / 2;
+    for (int y = 0; y < dh; y++)
+        for (int x = 0; x < dw; x++) {
+            int sx0 = x0 + x * bw / dw, sx1 = x0 + (x + 1) * bw / dw, sy0 = y0 + y * bh / dh, sy1 = y0 + (y + 1) * bh / dh;
             if (sx1 <= sx0) sx1 = sx0 + 1;
             if (sy1 <= sy0) sy1 = sy0 + 1;
             unsigned r = 0, g = 0, b = 0, al = 0, n = 0;
-            for (int yy = sy0; yy < sy1 && yy < h; yy++)
-                for (int xx = sx0; xx < sx1 && xx < w; xx++) {
+            for (int yy = sy0; yy < sy1; yy++)
+                for (int xx = sx0; xx < sx1; xx++) {
+                    n++;
+                    if (yy < 0 || yy >= h || xx < 0 || xx >= w) continue;
                     const uint8_t* p = src + ((size_t)yy * (size_t)w + (size_t)xx) * 4;
-                    r += p[0] * p[3]; g += p[1] * p[3]; b += p[2] * p[3]; al += p[3]; n++;
+                    r += p[0] * p[3]; g += p[1] * p[3]; b += p[2] * p[3]; al += p[3];
                 }
-            uint8_t* d = px + ((size_t)y * TILE_W + (size_t)x) * 4;
-            unsigned bgr = 214, bgg = 222, bgb = 236, A = n ? al / n : 0;
-            d[0] = (uint8_t)(al ? (r / al * A + bgr * (255 - A)) / 255 : bgr);
-            d[1] = (uint8_t)(al ? (g / al * A + bgg * (255 - A)) / 255 : bgg);
-            d[2] = (uint8_t)(al ? (b / al * A + bgb * (255 - A)) / 255 : bgb);
-            d[3] = 255;
+            uint8_t* d = px + ((size_t)(oy + y) * (size_t)W + (size_t)(ox + x)) * 4;
+            if (al) { d[0] = (uint8_t)(r / al); d[1] = (uint8_t)(g / al); d[2] = (uint8_t)(b / al); }
+            d[3] = (uint8_t)(n ? al / n : 0);
         }
-    stbi_image_free(own);
-    a->tile_px = px;
-    return 1;
+    return px;
+}
+
+/* The grid tile (the game's are 54 x 30 faces, see-through around them, on the tile's plate): tile = <png> if given
+ * (resized), else the character's face (head_picture). Drawn at four times the size (sharper). */
+enum { TILE_GX_W = 54, TILE_GX_H = 30, TILE_W = 216, TILE_H = 120 };
+static int tile_make(Added* a) {
+    if (a->tile_px) return 1;
+    if (a->tile[0]) {
+        char path[600];
+        int w, h, n;
+        snprintf(path, sizeof path, "%s/%s", a->dir, a->tile);
+        uint8_t* own = stbi_load(path, &w, &h, &n, 4);
+        if (!own) rt_log("[chars] %s: tile picture %s not read", a->name, a->tile);
+        else {
+            uint8_t* px = malloc((size_t)TILE_W * TILE_H * 4);
+            if (px)
+                for (int y = 0; y < TILE_H; y++)
+                    for (int x = 0; x < TILE_W; x++)
+                        memcpy(px + ((size_t)y * TILE_W + (size_t)x) * 4,
+                               own + ((size_t)(y * h / TILE_H) * (size_t)w + (size_t)(x * w / TILE_W)) * 4, 4);
+            stbi_image_free(own);
+            a->tile_px = px;
+            if (px) return 1;
+        }
+    }
+    a->tile_px = head_picture(a, TILE_W, TILE_H, 4);
+    return a->tile_px != NULL;
 }
 
 /* called by shoes_gear.c after it copied the menu lists (td: texture list header {count, entries}; sp: sprite list
@@ -1048,6 +1065,8 @@ static int g_page, g_slide;  /* g_slide: 0 .. GRID_SLIDE_FRAMES towards page 2 *
 static uint32_t g_grid_x;    /* the grid's x offset now (float bits) */
 static uint32_t g_strip, g_strip_parts[25];  /* our scene 0x15: the game's 9 parts, then page 2's 16 */
 static int g_strip_shown = -1;
+static uint32_t g_band;  /* our copy of the band part */
+static int g_band_x;
 
 /* only the page on screen is drawn once a slide ends (wide screens show beyond the 640 units of the grid): page 1:
  * the game's parts; sliding: both; page 2: the root, the game's last part, page 2's tiles */
@@ -1057,11 +1076,10 @@ static void strip_show(int mode) {
     uint32_t n = 0;
     st32(g_strip + 8 + 4 * n++, g_strip_parts[0]);
     if (mode != 2)
-        for (int k = 1; k < 9; k++) st32(g_strip + 8 + 4 * n++, g_strip_parts[k]);
-    else
-        st32(g_strip + 8 + 4 * n++, g_strip_parts[8]);
+        for (int k = 1; k < 8; k++) st32(g_strip + 8 + 4 * n++, g_strip_parts[k]);
     if (mode != 0)
         for (int k = 9; k < 25; k++) st32(g_strip + 8 + 4 * n++, g_strip_parts[k]);
+    st32(g_strip + 8 + 4 * n++, g_strip_parts[8]);  /* the band: last in the list = drawn behind the tiles */
     st32(g_strip, n);
 }
 static uint8_t g_z_pressed[4];
@@ -1132,7 +1150,7 @@ static int grid_build(uint32_t gd) {
     uint32_t face = ld32(q + 12);
     uint32_t fxy = ld32(face + 0x18);
     st32(face + 8, (ld32(face + 8) & 0xFFFF0000u) | GRID_QUESTION);
-    st32(face + 0x18, (uint32_t)(uint16_t)((int16_t)(fxy >> 16) + 14) << 16 | (uint16_t)((int16_t)fxy + 3));
+    st32(face + 0x18, (uint32_t)(uint16_t)((int16_t)(fxy >> 16) + 13) << 16 | (uint16_t)((int16_t)fxy + 5));
     uint32_t question = count;
     st32(list + 8 + 4 * count++, q);
     int scene_of[16], native_scene[16];
@@ -1169,6 +1187,18 @@ static int grid_build(uint32_t gd) {
     }
     g_strip = s;
     for (uint32_t k = 0; k < 9; k++) g_strip_parts[k] = ld32(strip + 8 + 4 * k);
+    {   /* the strip's last part (the band behind the tiles) stays on screen: our own copy, moved against the slide */
+        uint32_t band = ld32(strip + 8 + 4 * 8), size = strip + ld32(strip + 4) - band;
+        uint32_t copy = size >= 0x1C && size <= 0x400 ? grid_alloc(&at, size) : 0;
+        g_band = 0;
+        if (copy) {
+            for (uint32_t i = 0; i < size; i += 4) st32(copy + i, ld32(band + i));
+            g_band = copy;
+            g_band_x = (int16_t)(ld32(band + 0x18) >> 16);
+            g_strip_parts[8] = copy;
+            st32(s + 8 + 4 * 8, copy);
+        }
+    }
     for (uint32_t k = 0; k < 16; k++) g_strip_parts[9 + k] = ld32(s + 8 + 4 * (9 + k));
     st32(list + 8 + 4 * GRID_STRIP, s);
     st32(list, count);
@@ -1207,8 +1237,11 @@ static void grid_flip(uint32_t obj) {
             left_from[seat] = put_on[seat] = -1;
         }
         st8(r + 0xBA, (uint8_t)next);
+        if (work && next < FIRST_ADDED) st8(work + 0x3C + seat, (uint8_t)cell_of_native(next));  /* the badge's cell */
+        rt_log("[chars] Player Entry: seat %u id %d -> %d", seat, id, next);
     }
-    rt_log("[chars] Player Entry: page %d", g_page + 1);
+    rt_log("[chars] Player Entry: page %d (states %u %u %u %u)", g_page + 1, work ? ld8(work + 0x38) : 99u,
+           work ? ld8(work + 0x39) : 99u, work ? ld8(work + 0x3A) : 99u, work ? ld8(work + 0x3B) : 99u);
 }
 
 /* patches.txt, 81938B8C: the grid object's update (once per frame while Player Entry is up) */
@@ -1259,6 +1292,7 @@ void char_slots_grid(Cpu* c, uint32_t obj) {
     float x = -(float)GRID_SHIFT * e;
     memcpy(&g_grid_x, &x, 4);
     st32(obj + 0x0C, g_grid_x);
+    if (g_band) st32(g_band + 0x18, (uint32_t)(uint16_t)(g_band_x + (int)(-x + 0.5f)) << 16 | (ld32(g_band + 0x18) & 0xFFFF));
     int mode = g_slide == 0 ? 0 : g_slide == GRID_SLIDE_FRAMES ? 2 : 1;
     strip_show(mode);
     if (mode == 2) {  /* the second row's objects: out of every screen shape */
@@ -1321,44 +1355,8 @@ void gx_sheet_overlay(const char* name, int x, int y, int w, int h, const uint8_
 static uint8_t* g_face_px[MAX_ADDED];
 
 static uint8_t* face_make(Added* a) {
-    if (!card_load(a)) return NULL;
-    const uint8_t* src = a->card_px;
-    int w = a->card_w, h = a->card_h, bx0 = w, by0 = h, bx1 = -1, by1 = -1;
-    for (int y = 0; y < h; y++)
-        for (int x = 0; x < w; x++)
-            if (src[((size_t)y * (size_t)w + (size_t)x) * 4 + 3] > 128) {
-                if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y;
-            }
-    if (bx1 < 0) return NULL;
-    int band = (by1 - by0 + 1) / 3;
-    long sx = 0, cnt = 0;
-    for (int y = by0; y < by0 + band; y++)
-        for (int x = bx0; x <= bx1; x++)
-            if (src[((size_t)y * (size_t)w + (size_t)x) * 4 + 3] > 128) { sx += x; cnt++; }
-    int cx = cnt ? (int)(sx / cnt) : (bx0 + bx1) / 2;
-    int ch = band * 3 / 2, cw = ch * FACE_W / FACE_H, x0 = cx - cw / 2, y0 = by0;
-    if (x0 < 0) x0 = 0;
-    if (x0 + cw > w) cw = w - x0;
-    if (y0 + ch > h) ch = h - y0;
-    uint8_t* px = calloc((size_t)FACE_W * FACE_H, 4);
+    uint8_t* px = head_picture(a, FACE_W, FACE_H, 2);  /* 2 pixels of room for the rim */
     if (!px) return NULL;
-    const int in = 2;  /* room for the rim */
-    for (int y = in; y < FACE_H - in; y++)
-        for (int x = in; x < FACE_W - in; x++) {
-            int sx0 = x0 + (x - in) * cw / (FACE_W - 2 * in), sx1 = x0 + (x - in + 1) * cw / (FACE_W - 2 * in);
-            int sy0 = y0 + (y - in) * ch / (FACE_H - 2 * in), sy1 = y0 + (y - in + 1) * ch / (FACE_H - 2 * in);
-            if (sx1 <= sx0) sx1 = sx0 + 1;
-            if (sy1 <= sy0) sy1 = sy0 + 1;
-            unsigned r = 0, g = 0, b = 0, al = 0, n = 0;
-            for (int yy = sy0; yy < sy1 && yy < h; yy++)
-                for (int xx = sx0; xx < sx1 && xx < w; xx++) {
-                    const uint8_t* p = src + ((size_t)yy * (size_t)w + (size_t)xx) * 4;
-                    r += p[0] * p[3]; g += p[1] * p[3]; b += p[2] * p[3]; al += p[3]; n++;
-                }
-            uint8_t* d = px + ((size_t)y * FACE_W + (size_t)x) * 4;
-            if (al) { d[0] = (uint8_t)(r / al); d[1] = (uint8_t)(g / al); d[2] = (uint8_t)(b / al); }
-            d[3] = (uint8_t)(n ? al / n : 0);
-        }
     uint8_t rim[FACE_W * FACE_H] = {0};  /* white rim: 2 pixels around the picture */
     for (int y = 0; y < FACE_H; y++)
         for (int x = 0; x < FACE_W; x++) {
@@ -1407,4 +1405,14 @@ uint32_t char_slots_face_rect(uint32_t racer, uint32_t rect) {
     int id = (int)ld8(racer + 0xBA);
     if (id < FIRST_ADDED || id >= FIRST_ADDED + g_nadded || !g_face_px[id - FIRST_ADDED]) return rect;
     return ld32(FACE_RECTS + (uint32_t)(id - FIRST_ADDED) * 16u + 8) ? FACE_RECTS + (uint32_t)(id - FIRST_ADDED) * 16u : rect;
+}
+
+/* patches.txt, 8193FB08 (Player Entry's "set this racer's character": stores +0xBA and +0xBF): the cursor code calls
+ * it after every move with the id it read back, which for an added character is its base (char_id_seen). Storing the
+ * base over the added character it stands for would undo the move (PC, stick on page 2: Blaze became Rouge, 2026-12-21),
+ * so that one case keeps the added id. */
+uint32_t char_slots_set_id(uint32_t racer, uint32_t id) {
+    if (!g_nadded || racer < RACERS || racer >= RACERS + 8 * RACER_SIZE) return id;
+    uint32_t now = ld8(racer + 0xBA);
+    return now >= FIRST_ADDED && now < FIRST_ADDED + (uint32_t)g_nadded && (id & 0xFF) == g_base_of[now] ? now : id;
 }

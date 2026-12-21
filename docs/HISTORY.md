@@ -3909,6 +3909,45 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   views. Humans 5-8 show as COM (the sheet has four player labels).
 - Release v0.15.5 replaces v0.15.0-v0.15.2 (user). Tested: regression runs, PC + Mac + S23 No-PC v0.15.5 room,
   cold Sandbox PC + Android PASS [confirmed]; iOS device, Switch hardware not run [uncertain].
+
+## 2026-12-21 · Windows borderless fullscreen without a display mode switch (#106)
+
+- Report (#106): the PC "Fullscreen borderless" acted like exclusive fullscreen: a black screen at start and at
+  every Alt+Tab, and the monitor's image/scaling changed; forcing a borderless window with a third-party tool on a
+  windowed game worked cleanly.
+- Cause [likely, not reproduced on screen]: the game used SDL's FULLSCREEN_DESKTOP, a popup window exactly the
+  size of the monitor; Windows OpenGL drivers promote such a window to exclusive fullscreen. The game was also not
+  DPI aware, so on a scaled display (125 %, 150 %) the window and any driver mode switch used the scaled-down size.
+- Fix (render_gl.c apply_window_mode, settings FS_WINDOW / FS_BORDERLESS / FS_EXCLUSIVE): Borderless = a normal
+  SDL window, border and resizing off, placed on the display's bounds and one pixel taller (the extra row lies
+  below the screen; SR_BORDERLESS_EXACT=1 = exactly the display), the windowed place and size restored on leaving.
+  Exclusive = SDL_WINDOW_FULLSCREEN at the desktop's own mode. The process is per-monitor DPI aware
+  (SR_DPI_UNAWARE=1 = old); the first window is capped at 90 % of the usable screen height. F11 / Alt+Enter go
+  between a window and the last fullscreen kind. Launcher and F1 > Display show three choices; old settings 0/1
+  read the same. Other systems keep FULLSCREEN_DESKTOP for borderless.
+- Tested: PC builds; hidden smoke run boots at 59.9 fps, no errors [confirmed]. Visible run on a 3440x1440 display
+  (RTX 3060): log "window 3440x1441 at 0,0", 59.9 fps, the user saw no black flash at start [confirmed]. NOT tested:
+  Alt+Tab, a scaled display, multi-monitor, Exclusive fullscreen, the reporter's monitor [uncertain].
+
+## 2026-12-21 · PlayStation 5 (jailbroken) alpha: community port imported and added to v0.15.5
+
+- A community member (credited as magatsu_ on Discord) ported the game to a jailbroken PS5 on main 6e483f8b and
+  sent it as a setup zip. Imported: `ps5/` (console layer, build and upload tools, ps5/VENDORED.md), setup.ps1
+  `-Target ps5`, the launcher's PS5 installer mode, `make_release.py --flavor ps5 [--ps5-buildkit <zip>]`,
+  tools/ps5_install.py, docs/install-ps5.md. Their runtime patch (applied to copies at build time) is folded into
+  the shared runtime behind `SR_PS5` (inet.c, lan_lobby.c, log.c, memory.c, menu.cpp, netplay.c, relay.c,
+  render_vk.c); build_ps5.py no longer patches. `.gitignore`: dist/ (the built title folder holds game code).
+- Review before import: no telemetry, no personal data; uploads go only to the player's own PS5 over FTP; the
+  build kit's libc.prx is PS5_Vulkan's clean-room build. A built title links GPL-3.0 parts with the MPL runtime;
+  the licences go into the title folder.
+- Released as an extra download on v0.15.5: `SonicRiders-PS5-Setup-v0.15.5.zip` (the 17 MB PS5 build kit inside,
+  built from 390db646), one line in the release notes. README (platform line, badge, download table, online line,
+  status row, Credits), website (download card, tables, lists, credits) and both easy-read guides (PS5 tab) updated.
+- Tested: `setup.ps1 -Target ps5` builds the signed title folder on Windows from this tree, and again from the
+  extracted release zip (as a player) [confirmed]. The eight shared files compile (syntax only) with the PC,
+  Android, Switch and Switch 2 settings [confirmed]. NOT tested: any PS5 with our build (the maintainer has none;
+  the contributor ran their own build, PC-PS5 online included) [uncertain], the launcher's PS5 page by hand.
+- PC testing: no emulator runs this build today (shadPS4 is PS4 only; KytyPS5 is the one long shot, untried).
 ## 2026-12-19 — Character slots and Blaze (Claude, branch claude/blaze-character)
 - Task: add Blaze from a community mod (one `PA00`, made to replace Amy) as her own character, reusing Silver's work.
 - Found [confirmed]: the pack keeps Amy's 71-node skeleton (same links and bone offsets), so Amy's animations drive it
@@ -3992,3 +4031,9 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - 2026-12-21: results rows show an added character's own face (free cell of the face sheet painted by the renderer,
   rect patch 8192C874) [confirmed, PC picture, Silver and Blaze]; SR_IDSITES tool. Open: results names (no free
   cell on the name sheet), the minimap face.
+- 2026-12-21 (user's report from playing): page 2 fixes. (1) Picking by hand failed: after each cursor move the game
+  calls f_8193FB08 (set character) with the id it read back = the base, which overwrote the added id (stick on page 2:
+  Blaze became Rouge); 8193FB08 now keeps the added id in that case [confirmed, scripted stick moves]. (2) The dark
+  band slid away with the grid: our copy of the strip's band part is moved against the slide and listed last (parts
+  later in the list are drawn behind). (3) Tiles are faces: `face = x y w h` (percent of the card picture), fitted
+  whole, see-through around. (4) "?" centred on the plate. (5) The badge's cell is set on a flip back to page 1.

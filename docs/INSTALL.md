@@ -5,7 +5,7 @@
 [← Back to the README](../README.md)
 
 **First time? Use a separate illustrated booklet:**
-[Nintendo Switch — Stable](install-switch.md) · [Nintendo Switch 2 — Experimental Alpha](install-switch2.md).
+[Nintendo Switch — Stable](install-switch.md) · [Nintendo Switch 2 — Experimental Alpha](install-switch2.md) · [PlayStation 5 (jailbroken)](install-ps5.md).
 Each includes actual installer pictures, one-action steps, SD folder examples, updates and help.
 The existing technical instructions below remain available.
 

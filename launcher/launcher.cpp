@@ -25,6 +25,9 @@
 #include <wincodec.h>
 #include <d2d1_3.h>
 #include <dwrite.h>
+#include <winsock2.h>  /* the PS5 installer looks for consoles on the network */
+#include <ws2tcpip.h>
+#include <iphlpapi.h>
 #include <map>
 #include <memory>
 
@@ -156,6 +159,7 @@ void settings_load() {
         else g_set.other.push_back({k, v});
     }
     if (g_set.screen == 2) g_set.screen = 3;  /* the removed "16:9 stretched"; 1 = 16:9 stays */
+    if (g_set.fullscreen < 0 || g_set.fullscreen > 2) g_set.fullscreen = 1;
     g_set.hud_stretch = 0;
     g_set.fov = std::clamp(g_set.fov, 80, 130);
     g_set.sharpness = std::clamp(g_set.sharpness, 0, 100);
@@ -854,7 +858,7 @@ void fps_selector(const char* id, float w) {
     }
     g_set_dirty = true;
 }
-const char* kWindow[] = {"Window", "Fullscreen borderless"};
+const char* kWindow[] = {"Window", "Borderless fullscreen", "Exclusive fullscreen"};  /* setting fullscreen 0/1/2 */
 const char* kOnOff[] = {"Off", "On"};
 
 struct Ready {
@@ -904,7 +908,7 @@ void quick_settings(float w) {
     int si = screen_to_idx(g_set.screen);
     if (selector("screen", &si, kScreens, 3, w)) { g_set.screen = idx_to_screen(si); g_set_dirty = true; }
     label("Window mode");
-    if (selector("window", &g_set.fullscreen, kWindow, 2, w)) g_set_dirty = true;
+    if (selector("window", &g_set.fullscreen, kWindow, 3, w)) g_set_dirty = true;
     label("Frame rate");
     fps_selector("fr", w);
     label("Frame counter");
@@ -917,7 +921,7 @@ void quick_settings(float w) {
  * release zips (or SR_INSTALLER=switch|android), is a window in front of setup\setup.ps1 for that target: it asks
  * the questions the console setup asks (disc image, SD card, own icon, HOME-screen icon, Android licence and
  * install), then runs the setup unattended (-Yes plus the answers) with its steps as a progress bar. */
-enum Mode { M_LAUNCHER, M_SWITCH, M_ANDROID, M_SWITCH2 };
+enum Mode { M_LAUNCHER, M_SWITCH, M_ANDROID, M_SWITCH2, M_PS5 };
 int g_mode = M_LAUNCHER;
 bool installer() { return g_mode != M_LAUNCHER; }
 bool switch_installer() { return g_mode == M_SWITCH || g_mode == M_SWITCH2; }
@@ -932,8 +936,214 @@ struct InstallerChoices {
     std::wstring keys;
     bool phone_install = true;           /* Android: install on the connected phone */
     bool license = false;                /* Android SDK License accepted */
+    bool ps5_send = false;               /* PS5: also send the game to the console over FTP (optional) */
+    std::wstring ps5_out;                /* PS5: the folder that gets PPSA99280 ("" = build\ps5\data\homebrew) */
+    std::wstring ps5_kit;                /* PS5: a build kit file (make_buildkit.py) while none is published ("" = pinned) */
+    char ps5_ip[32] = "";                /* PS5: its IP address (ADDRESS or ADDRESS:PORT) */
+    bool ps5_reupload = false;           /* PS5: send the disc image even though the console has it (not saved) */
     std::vector<std::wstring> mods_off;  /* Switch: mods / texture packs (folder names) kept off the SD card */
 } g_ic;
+
+/* PS5 installer: consoles on this network (an FTP server answering on port 2121, as ftpsrv does),
+ * looked for in the background so the page never waits: the PS5's counterpart of the SD card list (find_sd_cards) */
+std::mutex g_ps5_mx;
+std::vector<std::string> g_ps5_found;  /* addresses, under g_ps5_mx */
+std::atomic<int> g_ps5_scan{0};        /* 0 not yet, 1 looking, 2 done */
+
+void ps5_scan_thread() {
+    std::vector<std::string> found;
+    WSADATA wd;
+    if (WSAStartup(MAKEWORD(2, 2), &wd) == 0) {
+        std::vector<uint32_t> hosts;  /* host byte order */
+        ULONG size = 16384;
+        std::vector<unsigned char> buf(size);
+        ULONG flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
+        ULONG r = GetAdaptersAddresses(AF_INET, flags, nullptr, (IP_ADAPTER_ADDRESSES*)buf.data(), &size);
+        if (r == ERROR_BUFFER_OVERFLOW) {
+            buf.resize(size);
+            r = GetAdaptersAddresses(AF_INET, flags, nullptr, (IP_ADAPTER_ADDRESSES*)buf.data(), &size);
+        }
+        for (IP_ADAPTER_ADDRESSES* a = r == NO_ERROR ? (IP_ADAPTER_ADDRESSES*)buf.data() : nullptr; a; a = a->Next) {
+            if (a->OperStatus != IfOperStatusUp || a->IfType == IF_TYPE_SOFTWARE_LOOPBACK) continue;
+            for (IP_ADAPTER_UNICAST_ADDRESS* u = a->FirstUnicastAddress; u; u = u->Next) {
+                if (u->Address.lpSockaddr->sa_family != AF_INET) continue;
+                uint32_t ip = ntohl(((sockaddr_in*)u->Address.lpSockaddr)->sin_addr.s_addr);
+                if ((ip >> 16) == 0xA9FE) continue;  /* 169.254: no network */
+                int prefix = u->OnLinkPrefixLength < 24 ? 24 : u->OnLinkPrefixLength;  /* 254 addresses at most */
+                if (prefix > 30) continue;
+                uint32_t mask = 0xFFFFFFFFu << (32 - prefix), net = ip & mask;
+                for (uint32_t i = 1; i < ~mask; i++)
+                    if (net + i != ip) hosts.push_back(net + i);
+            }
+        }
+        for (size_t at = 0; at < hosts.size(); at += 60) {  /* a select() takes 64 sockets on Windows */
+            std::vector<std::pair<SOCKET, uint32_t>> socks;
+            fd_set wr, ex;
+            FD_ZERO(&wr);
+            FD_ZERO(&ex);
+            for (size_t k = at; k < hosts.size() && k < at + 60; k++) {
+                SOCKET sk = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+                if (sk == INVALID_SOCKET) continue;
+                u_long nb = 1;
+                ioctlsocket(sk, FIONBIO, &nb);
+                sockaddr_in to = {};
+                to.sin_family = AF_INET;
+                to.sin_port = htons(2121);
+                to.sin_addr.s_addr = htonl(hosts[k]);
+                connect(sk, (sockaddr*)&to, sizeof to);
+                socks.push_back({sk, hosts[k]});
+                FD_SET(sk, &wr);
+                FD_SET(sk, &ex);
+            }
+            timeval tv = {0, 700000};
+            if (!socks.empty() && select(0, nullptr, &wr, &ex, &tv) > 0)
+                for (auto& p : socks)
+                    if (FD_ISSET(p.first, &wr) && !FD_ISSET(p.first, &ex)) {
+                        char t[32];
+                        snprintf(t, sizeof t, "%u.%u.%u.%u", p.second >> 24, (p.second >> 16) & 255, (p.second >> 8) & 255, p.second & 255);
+                        found.push_back(t);
+                    }
+            for (auto& p : socks) closesocket(p.first);
+        }
+        WSACleanup();
+    }
+    {
+        std::lock_guard<std::mutex> lk(g_ps5_mx);
+        g_ps5_found = found;
+    }
+    g_ps5_scan = 2;
+}
+/* the PS5 build kit when none is picked: a published one (setup\toolchain.json "ps5" "buildkit" has a url), else the
+ * newest sonicriders-ps5-buildkit-*.zip in this folder or its build folder, where make_buildkit.py writes it */
+bool ps5_kit_published() {
+    std::string t = read_text(path(L"setup\\toolchain.json"));
+    size_t at = t.find("\"buildkit\"", t.find("\"ps5\""));
+    size_t url = at == std::string::npos ? at : t.find("\"url\"", at);
+    if (url == std::string::npos) return false;
+    size_t q = t.find('"', t.find(':', url) + 1);
+    return q != std::string::npos && q + 1 < t.size() && t[q + 1] != '"';
+}
+std::wstring ps5_local_kit() {
+    std::wstring best;
+    FILETIME newest = {};
+    for (const std::wstring& dir : {path(L""), path(L"build")}) {
+        WIN32_FIND_DATAW fd;
+        HANDLE h = FindFirstFileW((dir + L"\\sonicriders-ps5-buildkit-*.zip").c_str(), &fd);
+        if (h == INVALID_HANDLE_VALUE) continue;
+        do {
+            if (CompareFileTime(&fd.ftLastWriteTime, &newest) > 0) {
+                newest = fd.ftLastWriteTime;
+                best = dir + L"\\" + fd.cFileName;
+            }
+        } while (FindNextFileW(h, &fd));
+        FindClose(h);
+    }
+    return best;
+}
+
+/* PS5: is the disc image already on the console? The FTP server is asked the size of
+ * /data/homebrew/PPSA99280/SonicRiders.iso, in the background, for the address step 3 shows */
+std::mutex g_iso_mx;
+std::string g_iso_for;                 /* the address last asked (under g_iso_mx) */
+std::atomic<int> g_iso_state{0};       /* 0 not asked, 1 asking, 2 there, 3 not there, 4 no answer */
+std::atomic<long long> g_iso_size{0};
+
+static int ftp_reply(SOCKET s, std::string* text) {  /* the reply's code (multi-line replies read whole), -1 if none */
+    std::string line;
+    char c;
+    int code = -1;
+    for (;;) {
+        int n = recv(s, &c, 1, 0);
+        if (n <= 0) return -1;
+        if (c != '\n') { if (c != '\r') line += c; continue; }
+        if (line.size() >= 4 && isdigit((unsigned char)line[0]) && isdigit((unsigned char)line[1]) &&
+            isdigit((unsigned char)line[2]) && line[3] == ' ') {
+            code = atoi(line.substr(0, 3).c_str());
+            if (text) *text = line;
+            return code;
+        }
+        line.clear();
+    }
+}
+
+static int ftp_ask(SOCKET s, const std::string& cmd, std::string* text) {
+    std::string line = cmd + "\r\n";
+    if (send(s, line.data(), (int)line.size(), 0) != (int)line.size()) return -1;
+    return ftp_reply(s, text);
+}
+
+void iso_probe_thread(std::string address) {
+    int state = 4;
+    long long size = 0;
+    std::string host = address;
+    int port = 2121;
+    size_t colon = address.find(':');
+    if (colon != std::string::npos) {
+        host = address.substr(0, colon);
+        port = atoi(address.c_str() + colon + 1);
+    }
+    WSADATA wd;
+    if (WSAStartup(MAKEWORD(2, 2), &wd) == 0) {
+        SOCKET sk = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+        sockaddr_in to = {};
+        to.sin_family = AF_INET;
+        to.sin_port = htons((u_short)port);
+        if (sk != INVALID_SOCKET && inet_pton(AF_INET, host.c_str(), &to.sin_addr) == 1) {
+            u_long nb = 1;
+            ioctlsocket(sk, FIONBIO, &nb);
+            connect(sk, (sockaddr*)&to, sizeof to);
+            fd_set wr, ex;
+            FD_ZERO(&wr);
+            FD_ZERO(&ex);
+            FD_SET(sk, &wr);
+            FD_SET(sk, &ex);
+            timeval tv = {3, 0};
+            if (select(0, nullptr, &wr, &ex, &tv) > 0 && FD_ISSET(sk, &wr)) {
+                nb = 0;
+                ioctlsocket(sk, FIONBIO, &nb);
+                DWORD tmo = 4000;
+                setsockopt(sk, SOL_SOCKET, SO_RCVTIMEO, (const char*)&tmo, sizeof tmo);
+                setsockopt(sk, SOL_SOCKET, SO_SNDTIMEO, (const char*)&tmo, sizeof tmo);
+                std::string text;
+                if (ftp_reply(sk, nullptr) == 220) {
+                    int r = ftp_ask(sk, "USER anonymous", nullptr);
+                    if (r == 331) r = ftp_ask(sk, "PASS anonymous@", nullptr);
+                    if (r == 230 || r == 202) {
+                        ftp_ask(sk, "TYPE I", nullptr);
+                        r = ftp_ask(sk, "SIZE /data/homebrew/PPSA99280/SonicRiders.iso", &text);
+                        if (r == 213) {
+                            state = 2;
+                            size = atoll(text.c_str() + 4);
+                        } else if (r == 550) {
+                            state = 3;
+                        }
+                        ftp_ask(sk, "QUIT", nullptr);
+                    }
+                }
+            }
+        }
+        if (sk != INVALID_SOCKET) closesocket(sk);
+        WSACleanup();
+    }
+    g_iso_size = size;
+    g_iso_state = state;
+}
+void probe_iso(const std::string& address) {
+    if (g_iso_state == 1) return;
+    {
+        std::lock_guard<std::mutex> lk(g_iso_mx);
+        g_iso_for = address;
+    }
+    g_iso_state = 1;
+    std::thread(iso_probe_thread, address).detach();
+}
+
+void find_ps5s() {
+    if (g_ps5_scan == 1) return;
+    g_ps5_scan = 1;
+    std::thread(ps5_scan_thread).detach();
+}
+
 
 void find_sd_cards() {
     g_ic.sd_found.clear();
@@ -996,6 +1206,15 @@ std::string installer_blocker() {
     if (g_ic.own_icon && g_ic.icon.empty()) return "Pick your icon picture (or untick \"Use my own picture\").";
     if (g_mode == M_SWITCH && g_ic.home_icon && g_ic.keys.empty()) return "Pick your prod.keys (or untick the HOME-screen icon).";
     if ((g_mode == M_ANDROID || g_mode == M_SWITCH2) && !g_ic.license) return "Accept the Android SDK License to continue.";
+    if (g_mode == M_PS5 && !g_ic.license) return "Accept the shader compiler licence (step 4) to continue.";
+    if (g_mode == M_PS5 && g_ic.ps5_kit.empty() && !ps5_kit_published() && ps5_local_kit().empty())
+        return "No PS5 build kit yet: make one (docs\\install-ps5.md) or pick it with Use a file... (step 4).";
+    if (g_mode == M_PS5 && g_ic.ps5_send) {
+        int a, b, c, d, port = 2121, n = 0;
+        if (sscanf(g_ic.ps5_ip, "%d.%d.%d.%d%n", &a, &b, &c, &d, &n) != 4 || a > 255 || b > 255 || c > 255 || d > 255 ||
+            (g_ic.ps5_ip[n] && (sscanf(g_ic.ps5_ip + n, ":%d", &port) != 1 || port < 1 || port > 65535)))
+            return "Enter your PS5's IP address, like 192.168.1.20 (or untick sending it in step 3).";
+    }
     return "";
 }
 
@@ -1011,7 +1230,9 @@ std::wstring qpath(std::wstring p) {
 void save_install_choices() {
     std::string s = "disc=" + narrow(g_disc_choice) + "\nsd=" + narrow(g_ic.sd) + "\ncopy_iso=" + (g_ic.copy_iso ? "1" : "0") +
                     "\nown_icon=" + (g_ic.own_icon ? "1" : "0") + "\nicon=" + narrow(g_ic.icon) +
-                    "\nphone_install=" + (g_ic.phone_install ? "1" : "0") + "\nlicense=" + (g_ic.license ? "1" : "0") + "\n";
+                    "\nphone_install=" + (g_ic.phone_install ? "1" : "0") + "\nlicense=" + (g_ic.license ? "1" : "0") +
+                    "\nps5_send=" + (g_ic.ps5_send ? "1" : "0") + "\nps5_ip=" + g_ic.ps5_ip + "\nps5_out=" + narrow(g_ic.ps5_out) +
+                    "\nps5_kit=" + narrow(g_ic.ps5_kit) + "\n";
     std::string off;
     for (const std::wstring& m : g_ic.mods_off) off += (off.empty() ? "" : "|") + narrow(m);
     s += "mods_off=" + off + "\n";
@@ -1035,6 +1256,10 @@ void load_install_choices() {
         else if (k == "icon" && !v.empty() && exists(widen(v))) g_ic.icon = widen(v);
         else if (k == "phone_install") g_ic.phone_install = v == "1";
         else if (k == "license") g_ic.license = v == "1";
+        else if (k == "ps5_send") g_ic.ps5_send = v == "1";
+        else if (k == "ps5_ip") snprintf(g_ic.ps5_ip, sizeof g_ic.ps5_ip, "%s", v.c_str());
+        else if (k == "ps5_out" && !v.empty() && exists(widen(v))) g_ic.ps5_out = widen(v);
+        else if (k == "ps5_kit" && !v.empty() && exists(widen(v))) g_ic.ps5_kit = widen(v);
         else if (k == "mods_off") {
             g_ic.mods_off.clear();
             size_t a = 0;
@@ -1189,6 +1414,12 @@ void start_installer() {
         }
         if (g_mode == M_SWITCH && g_ic.home_icon) cmd += L" -HomeIcon yes -Keys " + qpath(g_ic.keys);
         else cmd += L" -HomeIcon no";
+    } else if (g_mode == M_PS5) {
+        cmd += L" -Target ps5 -AcceptAndroidSdkLicense";
+        if (!g_ic.ps5_kit.empty()) cmd += L" -Ps5BuildKit " + qpath(g_ic.ps5_kit);
+        if (!g_ic.ps5_out.empty()) cmd += L" -Out " + qpath(g_ic.ps5_out);
+        if (g_ic.ps5_send && g_ic.ps5_ip[0]) cmd += L" -Ps5Ip " + widen(g_ic.ps5_ip);
+        if (g_ic.ps5_send && g_ic.ps5_ip[0] && g_ic.ps5_reupload) cmd += L" -Ps5ReuploadIso";
     } else {
         cmd += L" -Target android -AcceptAndroidSdkLicense";
         if (!g_ic.phone_install) cmd += L" -Install no";
@@ -1313,6 +1544,7 @@ void eject_button() {
 std::wstring installer_output_folder() {
     if (g_mode == M_SWITCH) return path(L"build\\switch");
     if (g_mode == M_ANDROID) return path(L"build\\android");
+    if (g_mode == M_PS5) return (g_ic.ps5_out.empty() ? path(L"build\\ps5\\data\\homebrew") : g_ic.ps5_out) + L"\\PPSA99280";
     return path(L"build\\host-mingw");
 }
 void open_output_folder() {
@@ -1346,6 +1578,16 @@ void installer_next_steps() {
     }
     output_folder_details();
     section("NEXT");
+    if (g_mode == M_PS5) {
+        if (g_ic.ps5_send && g_ic.ps5_ip[0])
+            ImGui::TextWrapped("Sent to your PS5. ShadowMountPlus lists Sonic Riders on the home screen (/data/homebrew/PPSA99280).");
+        else
+            ImGui::TextWrapped("Copy the PPSA99280 folder (OUTPUT above) to /data/homebrew/ on the PS5 with an FTP client, with "
+                               "your disc image in it as SonicRiders.iso. ShadowMountPlus then lists Sonic Riders on the home screen.");
+        note("In game: press the touch pad for the settings menu. Your saves and settings stay in the game's folder on the "
+             "console; updates never touch them. The build is made from your disc: keep it to yourself.");
+        return;
+    }
     if (switch_installer()) {
         if (g_ic.sd.empty())
             ImGui::TextWrapped("Copy build\\switch\\sonicriders.nro and your disc image to /switch/sonicriders/ on the "
@@ -1433,6 +1675,98 @@ void page_installer(float w) {
             }
             ImGui::Spacing();
             import_save_section();  /* onto the SD card's game (it must be installed there) */
+        } else if (g_mode == M_PS5) {
+            section("2. OUTPUT FOLDER");
+            ImGui::TextWrapped("The game is built into a PPSA99280 folder, laid out as on the console. Copy it to /data/homebrew/ on "
+                               "the PS5 (with your disc image in it as SonicRiders.iso), or let step 3 send it.");
+            ImGui::BeginDisabled(!idle);
+            std::wstring out_dir = g_ic.ps5_out.empty() ? path(L"build\\ps5\\data\\homebrew") : g_ic.ps5_out;
+            ImGui::TextWrapped("%s\\PPSA99280", narrow(out_dir).c_str());
+            if (ImGui::Button("Choose folder...")) {
+                std::wstring f = pick_folder(GetActiveWindow(), L"Choose the folder for the PS5 game (it gets a PPSA99280 folder)");
+                if (!f.empty()) g_ic.ps5_out = f;
+            }
+            if (!g_ic.ps5_out.empty()) {
+                ImGui::SameLine();
+                if (ImGui::Button("Use the default")) g_ic.ps5_out.clear();
+            }
+            note("Your disc image is linked in when it is on the same drive as this folder; otherwise add it yourself.");
+            ImGui::EndDisabled();
+            ImGui::Spacing();
+            section("3. SEND TO YOUR PS5 (OPTIONAL)");
+            ImGui::BeginDisabled(!idle);
+            ImGui::Checkbox("Also send it to my PS5 over the network", &g_ic.ps5_send);
+            ImGui::EndDisabled();
+            if (g_ic.ps5_send) {
+            ImGui::TextWrapped("A jailbroken PS5 (kstuff or etaHEN) running ShadowMountPlus and an FTP server such as ftpsrv "
+                               "(port 2121), on this PC's network. The game goes to /data/homebrew/PPSA99280/.");
+            static bool autofilled;
+            std::vector<std::string> found;
+            {
+                std::lock_guard<std::mutex> lk(g_ps5_mx);
+                found = g_ps5_found;
+            }
+            if (g_ps5_scan == 2 && !autofilled) {  /* one console found: its address, as a single SD card is picked */
+                autofilled = true;
+                if (found.size() == 1 && !g_ic.ps5_ip[0]) snprintf(g_ic.ps5_ip, sizeof g_ic.ps5_ip, "%s", found[0].c_str());
+            }
+            std::string cur = g_ic.ps5_ip[0] ? g_ic.ps5_ip : "Pick your PS5, or type its address below";
+            const ImGuiStyle& st = ImGui::GetStyle();
+            float btns = ImGui::CalcTextSize("Searching...").x + 2 * st.FramePadding.x + st.ItemSpacing.x;
+            ImGui::SetNextItemWidth(std::max(col - btns, 80.0f));
+            if (ImGui::BeginCombo("##ps5", cur.c_str())) {
+                for (const std::string& f : found)
+                    if (ImGui::Selectable((f + "  (PS5 FTP server)").c_str(), f == g_ic.ps5_ip))
+                        snprintf(g_ic.ps5_ip, sizeof g_ic.ps5_ip, "%s", f.c_str());
+                if (found.empty()) ImGui::TextDisabled("No PS5 found yet: press Find");
+                ImGui::EndCombo();
+            }
+            ImGui::SameLine();
+            ImGui::BeginDisabled(g_ps5_scan == 1);
+            if (ImGui::Button(g_ps5_scan == 1 ? "Searching..." : "Find")) find_ps5s();
+            ImGui::EndDisabled();
+            ImGui::BeginDisabled(!idle);
+            ImGui::SetNextItemWidth(std::min(col, 260.0f * g_dpi));
+            ImGui::InputTextWithHint("##ps5ip", "PS5 IP address, e.g. 192.168.1.20", g_ic.ps5_ip, sizeof g_ic.ps5_ip,
+                                     ImGuiInputTextFlags_CharsNoBlank);
+            note("Settings > Network > View Connection Status on the PS5 shows it. Saves and settings on the console are kept.");
+            if (g_ps5_scan == 2 && found.empty() && !g_ic.ps5_ip[0])
+                ImGui::TextColored(kDim, "No PS5 found. Start its FTP server and press Find, or type its address.");
+            {   /* the disc image on the console: asked once the address has stayed the same for a second */
+                static std::string typed;
+                static double since;
+                if (typed != g_ic.ps5_ip) {
+                    typed = g_ic.ps5_ip;
+                    since = ImGui::GetTime();
+                }
+                int a, b, c, d, n = 0;
+                bool valid = sscanf(g_ic.ps5_ip, "%d.%d.%d.%d%n", &a, &b, &c, &d, &n) == 4 && a < 256 && b < 256 && c < 256 && d < 256;
+                std::string asked;
+                {
+                    std::lock_guard<std::mutex> lk(g_iso_mx);
+                    asked = g_iso_for;
+                }
+                if (valid && typed != asked && ImGui::GetTime() - since > 1.0) probe_iso(typed);
+                int st = valid && typed == asked ? g_iso_state.load() : 0;
+                if (st == 1) ImGui::TextColored(kDim, "Disc image on the PS5: checking...");
+                else if (st == 2) {
+                    ImGui::TextWrapped("Disc image on the PS5: already there (%.2f GB), so it is not sent again.",
+                                       (double)g_iso_size.load() / 1e9);
+                    ImGui::Checkbox("Send the disc image again (replaces the console's copy)", &g_ic.ps5_reupload);
+                } else if (st == 3)
+                    ImGui::TextWrapped("Disc image on the PS5: not there yet, so it is sent with the game (1.4 GB, once).");
+                else if (st == 4) {
+                    ImGui::TextWrapped("Disc image on the PS5: its FTP server did not say. It is sent if the console has none "
+                                       "or one of another size.");
+                    ImGui::Checkbox("Send the disc image again (replaces the console's copy)", &g_ic.ps5_reupload);
+                }
+                if (st >= 2) {
+                    ImGui::SameLine();
+                    if (ImGui::SmallButton("Check again")) probe_iso(typed);
+                }
+            }
+            ImGui::EndDisabled();
+            }
         } else {
             section("2. YOUR PHONE");
             ImGui::TextWrapped("64-bit Android 11 or newer with Vulkan. Turn on USB debugging (Settings > About phone > "
@@ -1466,8 +1800,38 @@ void page_installer(float w) {
                 ShellExecuteW(nullptr, L"open", L"https://developer.android.com/studio/terms", nullptr, nullptr, SW_SHOWNORMAL);
             note("Needed once to build the Switch 2 graphics (Android NDK shader compiler, about 1 GB). Defaults: 60 fps, 2x resolution. Your saves and settings are kept on updates. Existing choices retained.");
         }
+        if (g_mode == M_PS5) {
+            section("4. SHADER COMPILER LICENSE");
+            ImGui::Checkbox("I accept the Android SDK License", &g_ic.license);
+            if (ImGui::SmallButton("Read shader compiler license"))
+                ShellExecuteW(nullptr, L"open", L"https://developer.android.com/studio/terms", nullptr, nullptr, SW_SHOWNORMAL);
+            note("Needed once to build the PS5 graphics (the Android NDK's shader compiler, about 1 GB, shared with the "
+                 "Switch 2 and Android builds). Everything else is built on this PC: no Linux or WSL needed. Defaults: "
+                 "60 fps, 2x resolution. Your saves and settings stay on the console when you update.");
+            ImGui::Spacing();
+            ImGui::TextUnformatted("PS5 build kit:");
+            ImGui::SameLine();
+            std::wstring local = g_ic.ps5_kit.empty() && !ps5_kit_published() ? ps5_local_kit() : L"";
+            ImGui::TextUnformatted(!g_ic.ps5_kit.empty() ? short_path(g_ic.ps5_kit, 30).c_str()
+                                   : !local.empty() ? ("found here: " + short_path(local, 24)).c_str()
+                                   : ps5_kit_published() ? "downloaded with the tools" : "none yet (see below)");
+            ImGui::BeginDisabled(!idle);
+            if (ImGui::SmallButton("Use a file...")) {
+                std::wstring f = pick_file(GetActiveWindow(), L"PS5 build kit (*.zip)\0*.zip\0All files (*.*)\0*.*\0",
+                                           L"A PS5 build kit made with ps5/tools/make_buildkit.py");
+                if (!f.empty()) g_ic.ps5_kit = f;
+            }
+            if (!g_ic.ps5_kit.empty()) {
+                ImGui::SameLine();
+                if (ImGui::SmallButton("Download instead")) g_ic.ps5_kit.clear();
+            }
+            ImGui::EndDisabled();
+            note("The game-independent PS5 parts (SDK, graphics driver, signing tool), built on Linux once for everyone. "
+                 "The PS5 setup ZIP includes it (build\\sonicriders-ps5-buildkit-*.zip); Use a file... picks another.");
+        }
         if (g_mode != M_SWITCH2) {
-        section("3. ICON (OPTIONAL)");
+        if (g_mode == M_PS5) ImGui::Spacing();
+        section(g_mode == M_PS5 ? "5. ICON (OPTIONAL)" : "3. ICON (OPTIONAL)");
         ImGui::BeginDisabled(!idle);
         ImGui::Checkbox("Use my own picture", &g_ic.own_icon);
         if (g_ic.own_icon) {
@@ -1479,7 +1843,9 @@ void page_installer(float w) {
             ImGui::SameLine();
             ImGui::TextUnformatted(g_ic.icon.empty() ? "none" : short_path(g_ic.icon, 30).c_str());
         }
-        note("Otherwise the Sonic Riders fan icon by cedry2kio (DeviantArt), credited in the README. Square pictures of 256 x 256 or more look best.");
+        note(g_mode == M_PS5 ? "Otherwise setup\\ps5-icon.png, if you put a picture there (your default), or the Sonic Riders fan "
+                               "icon by cedry2kio (DeviantArt), credited in the README. Square, 512 x 512 or more looks best."
+                             : "Otherwise the Sonic Riders fan icon by cedry2kio (DeviantArt), credited in the README. Square pictures of 256 x 256 or more look best.");
         if (g_mode == M_SWITCH) {
             ImGui::Spacing();
             ImGui::Checkbox("Make a HOME-screen icon", &g_ic.home_icon);
@@ -1667,7 +2033,7 @@ void page_play(float w) {
                                               : std::string("No disc image in baserom\\ (run the install again)"));
         check_line(true, g_ready.saves ? "Saves found (saves\\card_a.raw)" : "No saves yet (made when you first save)");
         check_line(!g_gpu_name.empty(), "Graphics card: " + (g_gpu_name.empty() ? std::string("unknown") : g_gpu_name));
-        std::string sum = std::string(kScreens[screen_to_idx(g_set.screen)]) + "  \xC2\xB7  " + kWindow[g_set.fullscreen ? 1 : 0] +
+        std::string sum = std::string(kScreens[screen_to_idx(g_set.screen)]) + "  \xC2\xB7  " + kWindow[std::clamp(g_set.fullscreen, 0, 2)] +
                           "  \xC2\xB7  " + kFramerates[fps_to_idx()];
         check_line(true, sum);
         ImGui::Spacing();
@@ -1706,12 +2072,13 @@ void page_graphics(float w) {
          "FSR also does the upscaling. Off = the picture as before.");
     ImGui::Spacing();
     section("WINDOW AND FRAME RATE");
-    if (selector("window2", &g_set.fullscreen, kWindow, 2, cw)) g_set_dirty = true;
+    if (selector("window2", &g_set.fullscreen, kWindow, 3, cw)) g_set_dirty = true;
     fps_selector("fr2", cw);
     note("The game always runs at its own speed. Above 60 FPS the PC draws extra pictures between the game's own "
          "for smoother motion (the monitor has to refresh that fast to show them; high rates may need a lower "
          "resolution in the game's F1 menu). Unlimited turns vsync off. "
-         "F11 or Alt+Enter switches fullscreen in the game.");
+         "F11 or Alt+Enter switches fullscreen in the game. Borderless fullscreen never changes the display mode "
+         "(no black screen, quick Alt+Tab); pick Exclusive only if borderless gives you trouble.");
     bool fps = g_set.show_fps != 0;
     if (ImGui::Checkbox("Frame counter in the corner", &fps)) { g_set.show_fps = fps; g_set_dirty = true; }
 }
@@ -3517,7 +3884,7 @@ std::string update_tag() {
     std::lock_guard<std::mutex> lk(g_update_mx);
     return g_update_tag;
 }
-const char* zip_flavour() { return g_mode == M_SWITCH2 ? "Switch2" : switch_installer() ? "Switch" : g_mode == M_ANDROID ? "Android" : "PC"; }
+const char* zip_flavour() { return g_mode == M_PS5 ? "PS5" : g_mode == M_SWITCH2 ? "Switch2" : switch_installer() ? "Switch" : g_mode == M_ANDROID ? "Android" : "PC"; }
 void start_update_check() {
     /* off with update_check=0 in saves\settings.ini (the game's F1 > About), and for builds without a release tag;
      * SR_LAUNCHER_FAKE_VERSION (testing) pretends to be that version */
@@ -4055,7 +4422,7 @@ void draw_ui(float W, float H) {
     ImGui::PushFont(g_font_bold, kSize * g_dpi);
     ImGui::PushTextWrapPos(side - 18 * s);
     ImGui::TextColored(ImVec4(0.55f, 0.68f, 0.95f, 1), "%s",
-                       g_mode == M_SWITCH2 ? "Switch 2 installer" : switch_installer() ? "Switch installer" : g_mode == M_ANDROID ? "Android installer" : "PC recompilation");
+                       g_mode == M_PS5 ? "PS5 installer" : g_mode == M_SWITCH2 ? "Switch 2 installer" : switch_installer() ? "Switch installer" : g_mode == M_ANDROID ? "Android installer" : "PC recompilation");
     ImGui::PopTextWrapPos();
     ImGui::PopFont();
     float y = 140 * s;
@@ -4131,6 +4498,7 @@ void draw_ui(float W, float H) {
     ImGui::PushFont(g_font_small, kSizeSmall * g_dpi);
     ImGui::TextColored(kGoldV, "%s", g_mode == M_SWITCH2 ? "Static recompilation for Nintendo Switch 2  \xC2\xB7  GXEE8P" : switch_installer() ? "Static recompilation for Nintendo Switch  \xC2\xB7  GXEE8P"
                                      : g_mode == M_ANDROID ? "Static recompilation for Android  \xC2\xB7  GXEE8P"
+                                     : g_mode == M_PS5 ? "Static recompilation for PlayStation 5  \xC2\xB7  GXEE8P"
                                                            : "Static recompilation for PC  \xC2\xB7  GXEE8P");
     ImGui::PopFont();
     }
@@ -4478,11 +4846,13 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
         name = name.substr(name.find_last_of("\\/") + 1);
         if (const char* e = getenv("SR_INSTALLER")) name = e;
         std::transform(name.begin(), name.end(), name.begin(), [](unsigned char ch) { return (char)tolower(ch); });
-        if (name.find("switch 2") != std::string::npos || name.find("switch2") != std::string::npos) g_mode = M_SWITCH2;
+        if (name.find("ps5") != std::string::npos || name.find("playstation") != std::string::npos) g_mode = M_PS5;
+        else if (name.find("switch 2") != std::string::npos || name.find("switch2") != std::string::npos) g_mode = M_SWITCH2;
         else if (name.find("switch") != std::string::npos) g_mode = M_SWITCH;
         else if (name.find("android") != std::string::npos) g_mode = M_ANDROID;
         if (installer()) load_install_choices();
         if (switch_installer()) find_sd_cards();
+        if (g_mode == M_PS5) find_ps5s();
         if (wcsstr(GetCommandLineW(), L"--after-update")) g_after_update = true;
         /* --iso <path> or --iso=<path>: pre-selects the disc image (RecompLauncher passes the player's copy) */
         int argc = 0;
@@ -4532,7 +4902,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
         wh = std::min(wh, (int)(work.bottom - work.top));
     }
     const wchar_t* title = g_mode == M_SWITCH2 ? L"Sonic Riders - Switch 2 installer" : switch_installer() ? L"Sonic Riders - Switch installer"
-                           : g_mode == M_ANDROID ? L"Sonic Riders - Android installer" : L"Sonic Riders";
+                           : g_mode == M_ANDROID ? L"Sonic Riders - Android installer"
+                           : g_mode == M_PS5 ? L"Sonic Riders - PS5 installer" : L"Sonic Riders";
     HWND hwnd = CreateWindowW(wc.lpszClassName, title, WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, ww, wh,
                               nullptr, nullptr, inst, nullptr);
     DragAcceptFiles(hwnd, TRUE);  /* songs dropped on the Music page (WM_DROPFILES) */

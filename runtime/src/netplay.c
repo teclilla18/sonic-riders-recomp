@@ -60,6 +60,21 @@ typedef int sock_t;
 #ifdef __SWITCH__
 #include <switch.h>
 #endif
+#ifdef SR_PS5
+/* ps5/src/net_ps5.c: on the console this file's socket calls must never wait (a read or send here that waited
+ * froze the lobby on its first poll after Quick Race), so they pass MSG_DONTWAIT; the first of each kind and any
+ * error or slow call are logged ("[ps5] net:") */
+#include <sys/types.h>
+ssize_t ps5_recvfrom(int s, void* b, size_t n, int f, struct sockaddr* a, socklen_t* l);
+ssize_t ps5_recv(int s, void* b, size_t n, int f);
+ssize_t ps5_sendto(int s, const void* b, size_t n, int f, const struct sockaddr* a, socklen_t l);
+ssize_t ps5_send(int s, const void* b, size_t n, int f);
+int ps5_socket_nonblocking(int s);
+#define recvfrom(s, b, n, f, a, l) ps5_recvfrom(s, b, n, f, a, l)
+#define recv(s, b, n, f) ps5_recv(s, b, n, f)
+#define sendto(s, b, n, f, a, l) ps5_sendto(s, b, n, f, a, l)
+#define send(s, b, n, f) ps5_send(s, b, n, f)
+#endif
 
 extern const char g_build_version[];
 uint32_t ram_block_hash(uint32_t blk);
@@ -1736,6 +1751,9 @@ static int net_connect(const char* spec) {
     }
     g_sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     if (g_sock == SOCK_BAD) return net_fail("cannot open a network socket");
+#ifdef SR_PS5
+    ps5_socket_nonblocking(g_sock);  /* its reads loop until nothing is waiting */
+#endif
     struct sockaddr_in me;
     memset(&me, 0, sizeof me);
     me.sin_family = AF_INET;

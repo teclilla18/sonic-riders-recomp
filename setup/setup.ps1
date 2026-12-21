@@ -3,14 +3,16 @@ Sonic Riders native port: setup tool (Windows).
 
 Builds the port from YOUR OWN disc image, on your PC. Nothing from the game is downloaded or
 shipped: the tool checks your image, recompiles its code locally, builds the Switch homebrew
-(.nro), a PC build and/or an Android APK, and copies the Switch build to your SD card.
+(.nro), a PC build, an Android APK and/or a PlayStation 5 title folder, and copies the Switch build to your SD
+card (and, if you like, the PS5 one to the console over the network).
 
   SonicRidersSetup.bat                 (double-click: asks for everything)
   powershell -ExecutionPolicy Bypass -File setup\setup.ps1 -Iso <image> -Target switch -Sd E:\
 
 Parameters (all optional; asked for when missing):
   -Iso PATH          your Sonic Riders (USA) disc image, GXEE8P revision 0 (Redump, 1.4 GB .iso; Dolphin's .rvz / .wia are converted)
-  -Target T          switch2 (native alpha) | switch | pc | both (Switch + PC) | android | all
+  -Target T          switch2 (native alpha) | switch | pc | both (Switch + PC) | android | all | ps5 (a jailbroken
+                     PS5, see docs\install-ps5.md)
   -Abi A             Android: auto (default: asks the connected phone; 32-bit-only phones get armeabi-v7a) |
                      arm64-v8a (phones) | armeabi-v7a (32-bit phones) | x86_64 (the emulator) | both
   -Install yes|no    Android: install the APK on the phone connected by USB (adb), if there is one
@@ -20,12 +22,20 @@ Parameters (all optional; asked for when missing):
   -NoSd              build only, do not copy to an SD card
   -CopyIso yes|no    also copy the disc image to the SD card (the Switch build needs it there once)
   -DesktopShortcut yes|no   PC: also put a "Sonic Riders" shortcut on the desktop
-  -Icon PATH         your own icon picture for PC / Android / the Switch HOME screen (.ico or .png; other
+  -Icon PATH         your own icon picture for PC / Android / the Switch HOME screen / the PS5 (.ico or .png; other
                      pictures are converted) instead of the fan-made icon in setup\icon.png
   -HomeIcon yes|no   Switch: also make a HOME-screen icon (a forwarder .nsp); needs -Keys
   -Keys PATH         Switch HOME-screen icon: your console's prod.keys (dumped with Lockpick_RCM_Pro; read in
                      place, never copied)
   -ToolsDir PATH     where the downloaded toolchain is kept (default %LOCALAPPDATA%\SonicRidersSetup\tools)
+  -Out PATH          PS5: the folder that gets the game's PPSA99280 folder, laid out as on the console (default
+                     build\ps5\data\homebrew here); copy it to /data/homebrew/ on the PS5
+  -Ps5Ip ADDRESS     PS5: also send the game to the console at this address over FTP (an FTP server such as
+                     ftpsrv running on it; port 2121, or ADDRESS:PORT). Optional: without it nothing is sent.
+                     The disc image goes too when the console has none of its size
+  -Ps5ReuploadIso    PS5, with -Ps5Ip: send the disc image even though the console has it (to replace a bad copy)
+  -Ps5BuildKit PATH  PS5: a PS5 build kit (.zip, or its folder) made with ps5\tools\make_buildkit.py, instead of
+                     the one pinned in setup\toolchain.json (needed while none is published)
   -Yes               no questions: use the defaults (needs -Iso and -Target; -Sd or -NoSd)
 
 Everything is logged to setup.log next to this folder. Downloads are pinned by SHA-256 in
@@ -33,7 +43,7 @@ setup\toolchain.json and checked before use.
 #>
 param(
     [string]$Iso,
-    [ValidateSet("", "switch", "switch2", "pc", "both", "android", "all")][string]$Target = "",
+    [ValidateSet("", "switch", "switch2", "pc", "both", "android", "all", "ps5")][string]$Target = "",
     [ValidateSet("auto", "arm64-v8a", "armeabi-v7a", "x86_64", "both")][string]$Abi = "auto",
     [ValidateSet("", "yes", "no")][string]$Install = "",
     [switch]$AcceptAndroidSdkLicense,
@@ -46,6 +56,10 @@ param(
     [ValidateSet("", "yes", "no")][string]$HomeIcon = "",
     [string]$Keys,
     [string]$SkipMods = "",  # Switch: mod / texture pack folder names (separated by |) kept off the SD card
+    [string]$Out,
+    [string]$Ps5Ip,
+    [switch]$Ps5ReuploadIso,
+    [string]$Ps5BuildKit,
     [switch]$Yes
 )
 
@@ -180,14 +194,19 @@ if (-not $Target) {
     Log "  3) Both"
     Log "  4) Android phone (APK, installed over USB; 64-bit phone with Android 11 or newer)"
     Log "  5) All three"
-    $c = Ask "Choose 1, 2, 3, 4 or 5" "1"
-    switch ($c) { "1" { $Target = "switch" } "2" { $Target = "pc" } "3" { $Target = "both" } "4" { $Target = "android" } "5" { $Target = "all" } default { Fail "Unknown choice '$c'." } }
+    Log "  6) PlayStation 5 (jailbroken; copied to the console over FTP, or by hand)"
+    $c = Ask "Choose 1, 2, 3, 4, 5 or 6" "1"
+    switch ($c) { "1" { $Target = "switch" } "2" { $Target = "pc" } "3" { $Target = "both" } "4" { $Target = "android" } "5" { $Target = "all" } "6" { $Target = "ps5" } default { Fail "Unknown choice '$c'." } }
 }
 $doSwitch2 = $Target -eq "switch2"
 if ($doSwitch2) { $SdSub = "switch\sonicriders-switch2"; $HomeIcon = "no" }
 $doSwitch = @("switch", "both", "all") -contains $Target
 $doPc = @("pc", "both", "all") -contains $Target
 $doAndroid = @("android", "all") -contains $Target
+$doPs5 = $Target -eq "ps5"
+if ($doPs5 -and $Ps5Ip -and $Ps5Ip -notmatch '^[0-9]{1,3}(\.[0-9]{1,3}){3}(:[0-9]{1,5})?$') {
+    Fail "-Ps5Ip must be the console's IP address, like 192.168.1.20 (or 192.168.1.20:2121): $Ps5Ip"
+}
 Log "Building: $Target"
 
 $sdDir = $null
@@ -265,6 +284,13 @@ if ($HomeIcon -eq "yes") {
             }
         }
     }
+}
+# the PS5 icon: a picture you chose (-Icon), else setup\ps5-icon.png if you put one there (your default; .gitignore
+# keeps it out of the repository); else the build's own default, the fan-made setup\icon.png
+$ps5IconSrc = $null
+if ($doPs5) {
+    if ($PSBoundParameters.ContainsKey("Icon") -and $Icon) { $ps5IconSrc = $Icon }
+    elseif (Test-Path -LiteralPath (Join-Path $Root "setup\ps5-icon.png") -PathType Leaf) { $ps5IconSrc = Join-Path $Root "setup\ps5-icon.png" }
 }
 # no picture of your own: the fan-made icon shipped in setup\icon.png (by cedry2kio, see README credits)
 if (-not $Icon -and (Test-Path -LiteralPath (Join-Path $Root "setup\icon.png") -PathType Leaf)) { $Icon = Join-Path $Root "setup\icon.png" }
@@ -488,6 +514,51 @@ if ($doSwitch2) {
     if (-not (Test-Path $glslc)) { Fail "Pinned NDK is missing glslc." }
     Log "Native Switch 2 toolchain ready: ounce-devkit20261117, devkitA64, OunceVK and glslc."
 }
+$ps5Kit = $null
+if ($doPs5) {
+    # The PS5 version builds on Windows from the PS5 build kit: the game-independent parts that only build on Linux (the
+    # payload SDK, RADV, PS5_Vulkan's host tool and libc.prx), made once with ps5\tools\make_buildkit.py and pinned in
+    # toolchain.json like the Switch 2 SDK. clang for the PS5 is llvm-mingw's; the shaders use the pinned NDK's glslc.
+    if (-not $AcceptAndroidSdkLicense) {
+        Log "PS5 shaders use glslc from the pinned Android NDK (about 1 GB download, shared with the Switch 2 and Android builds)."
+        Log "License: https://developer.android.com/studio/terms"
+        if ($Yes) { Fail "Add -AcceptAndroidSdkLicense after reading the license, or run interactively." }
+        if ((Ask "Accept the Android SDK License for the shader compiler? (y/n)" "n") -notmatch "^[yY]") { Fail "Shader compiler license not accepted." }
+    }
+    $ndk = Ensure-Tool $tc.android.ndk
+    $glslc = Join-Path $ndk "shader-tools\windows-x86_64\glslc.exe"
+    if (-not (Test-Path $glslc)) { Fail "Pinned NDK is missing glslc." }
+    [void](Ensure-Tool $tc.llvm_mingw)
+    if (-not $Ps5BuildKit -and -not ($tc.ps5 -and $tc.ps5.buildkit.url)) {
+        # none published yet: one made with make_buildkit.py and left in this folder (or its build folder) is used
+        $found = @(Get-ChildItem -LiteralPath $Root, (Join-Path $Root "build") -Filter "sonicriders-ps5-buildkit-*.zip" -File -ErrorAction SilentlyContinue |
+                   Sort-Object LastWriteTime -Descending)
+        if ($found.Count) { $Ps5BuildKit = $found[0].FullName; Log "PS5 build kit found in this folder: $($found[0].Name)" }
+    }
+    if ($Ps5BuildKit) {
+        $kitSrc = (Resolve-Path -LiteralPath $Ps5BuildKit).Path
+        if ((Get-Item -LiteralPath $kitSrc).PSIsContainer) { $ps5Kit = $kitSrc }
+        else {
+            $kitHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $kitSrc).Hash.ToLower()
+            $ps5Kit = Join-Path $ToolsDir ("ps5-buildkit-" + $kitHash.Substring(0, 12))
+            $mark = Join-Path $ps5Kit ".setup-ok"
+            if (-not ((Test-Path $mark) -and ((Get-Content $mark -Raw).Trim() -eq $kitHash))) {
+                if (Test-Path $ps5Kit) { Remove-Item $ps5Kit -Recurse -Force }
+                Log "Extracting the PS5 build kit $kitSrc"
+                Extract $kitSrc $ps5Kit
+                Set-Content -Path $mark -Value $kitHash
+            }
+        }
+    } elseif ($tc.ps5 -and $tc.ps5.buildkit.url) {
+        $ps5Kit = Ensure-Tool $tc.ps5.buildkit
+    } else {
+        Fail "No PS5 build kit: none is published for this version yet, and there is none in this folder." ("Make one once on Linux or in WSL:" +
+             "  python3 ps5/tools/make_buildkit.py --zip  (docs\install-ps5.md). It is written to this folder's build\ folder and" +
+             " used from there, or pick it in the installer (Use a file...) or with -Ps5BuildKit.")
+    }
+    if (-not (Test-Path (Join-Path $ps5Kit "buildkit.json"))) { Fail "$ps5Kit is not a PS5 build kit (no buildkit.json)." }
+    Log "PS5 toolchain ready: the PS5 build kit, llvm-mingw (clang for the PS5) and glslc."
+}
 $llvm = $null; $sdl = $null
 if ($HomeIcon -eq "yes" -and -not $doPc) {
     $llvm = Ensure-Tool $tc.llvm_mingw  # a C compiler for the icon's packer (hacBrewPack)
@@ -516,6 +587,69 @@ if ($doAndroid) {
     $adb = Join-Path $asdk "platform-tools\adb.exe"
     if (-not (Test-Path (Join-Path $asdk "ndk\27.3.13750724\ndk-build.cmd"))) { Fail "The Android NDK is incomplete in $asdk" "Delete that folder and run the setup again." }
     Log "Android toolchain ready (NDK r27d, SDK build-tools 35, platform 35, JDK 17, SDL2 source)."
+}
+
+# ---------------------------------------------------------------- PlayStation 5
+# ps5\tools\build_ps5.py does what steps 4 to 6 do for the other versions (the build folder kept for updates, the
+# game code from your disc, the translation to C, ninja), then the console-ready folder, and the FTP send if asked
+if ($doPs5) {
+    $llvm = Ensure-Tool $tc.llvm_mingw
+    Step "4/7  Recompiling and building the PS5 version (the first time 10 to 40 minutes; updates rebuild what changed)"
+    $ps5Work = Join-Path $ToolsDir "build-ps5"
+    $ps5Args = @("ps5\tools\build_ps5.py", $Iso, "--work", $ps5Work, "--kit", $ps5Kit, "--llvm", (Join-Path $llvm "bin"),
+        "--dtk", $dtk, "--imgui", $imgui, "--glslc", $glslc, "--ninja", $ninja)
+    if ($ps5IconSrc) {
+        # the PS5 shows a 512 x 512 PNG: any picture, cropped to its middle square and scaled (as the PC icon is made)
+        $ps5Icon = Join-Path $Root "build\ps5\icon0.png"
+        New-Item -ItemType Directory -Force -Path (Split-Path $ps5Icon) | Out-Null
+        Add-Type -AssemblyName System.Drawing
+        $src = [System.Drawing.Image]::FromFile((Resolve-Path -LiteralPath $ps5IconSrc).Path)
+        try {
+            $side = [Math]::Min($src.Width, $src.Height)
+            $bmp = New-Object System.Drawing.Bitmap 512, 512, ([System.Drawing.Imaging.PixelFormat]::Format24bppRgb)
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            try {
+                $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+                $g.Clear([System.Drawing.Color]::Black)
+                $from = New-Object System.Drawing.Rectangle ([int](($src.Width - $side) / 2)), ([int](($src.Height - $side) / 2)), $side, $side
+                $g.DrawImage($src, (New-Object System.Drawing.Rectangle 0, 0, 512, 512), $from, [System.Drawing.GraphicsUnit]::Pixel)
+            } finally { $g.Dispose() }
+            $bmp.Save($ps5Icon, [System.Drawing.Imaging.ImageFormat]::Png)
+            $bmp.Dispose()
+        } finally { $src.Dispose() }
+        Log "PS5 icon: $ps5IconSrc (512 x 512)"
+        $ps5Args += @("--icon", $ps5Icon)
+    }
+    Run "build the PS5 title folder (ps5\tools\build_ps5.py)" $python $ps5Args
+    $ps5Out = Join-Path $Root "dist\PPSA99280"
+    if (-not (Test-Path -LiteralPath (Join-Path $ps5Out "eboot.bin"))) { Fail "The build finished but dist\PPSA99280\eboot.bin is missing." }
+
+    Step "5/7  The PS5-ready folder"
+    # as the Switch 2 build's SD-ready folder: only the build's own files, checked, laid out as on the console, in
+    # -Out (default build\ps5\data\homebrew); what is already there (saves, settings, the disc image) stays
+    $outDir = if ($Out) { $Out } else { Join-Path $Root "build\ps5\data\homebrew" }
+    New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+    $outDir = (Resolve-Path -LiteralPath $outDir).Path
+    $ready = Join-Path $outDir "PPSA99280"
+    Run "prepare verified PS5-ready layout" $python @("tools\ps5_install.py", "--title", $ps5Out, "--destination", $ready, "--iso", $Iso)
+    Log "PS5 output: $ps5Out; PS5-ready folder: $ready" "Green"
+
+    Step "6/7  Sending it to your PS5"
+    if ($Ps5Ip) {
+        $parts = $Ps5Ip.Split(":")
+        $port = if ($parts.Count -gt 1) { $parts[1] } else { "2121" }
+        Run "install on the PS5 at $($parts[0]) over FTP (preserve saves/settings/caches; your disc image too, the first time)" $python `
+            (@("ps5\tools\upload.py", $parts[0], "--port", $port, "--from", $ps5Out, "--iso", $Iso) + $(if ($Ps5ReuploadIso) { @("--reupload-iso") } else { @() }))
+        Log "Sent. On the PS5, ShadowMountPlus lists Sonic Riders on the home screen (/data/homebrew/PPSA99280)." "Green"
+    } else {
+        Log "Not sent (no -Ps5Ip). Copy the folder $ready to /data/homebrew/ on the PS5 with an FTP client (with your" "Green"
+        Log "disc image in it as SonicRiders.iso); ShadowMountPlus then lists the game on the home screen." "Green"
+    }
+    Step "7/7  Done"
+    Log "Your saves and settings stay on the console (in /data/homebrew/PPSA99280); updates never touch them." "Green"
+    Log "dist\PPSA99280 and the PS5-ready folder hold game code made from your disc: keep them to yourself (do not share them)."
+    Log "Log: $LogFile"
+    exit 0
 }
 
 # ---------------------------------------------------------------- recompile
