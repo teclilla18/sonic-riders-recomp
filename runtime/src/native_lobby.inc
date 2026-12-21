@@ -163,15 +163,23 @@ static void live_too_big(void) {
     overlay_set_banner("This console races in rooms of up to four players for now.\nThe room has more than four, so you were moved out.");
     rt_log("[online] room of more than four players on a console limited to four: left, back at Mode Select");
 }
-static void live_connection_lost(void) {
+/* why: the server's or lobby's own words (e.g. "Nobody else is searching right now. Try again, or create a room."),
+ * shown as they are: every reason used to read "Connection lost" (Discord 2026-12-19: Quick Race seemed to quit
+ * for no reason) */
+static void live_connection_lost_why(const char* why) {
     press_frame = 0;
     online_choices = online_capacity = online_options = 0;
     live_exit();
     mode_select_online(1);
     online_loading_set(0);
-    overlay_set_banner("Connection lost. Choose Online to try again.");
-    rt_log("[online] connection lost, back at Mode Select");
+    if (why && why[0]) {
+        char b[256];
+        snprintf(b, sizeof b, "%s\nChoose Online to try again.", why);
+        overlay_set_banner(b);
+    } else overlay_set_banner("Connection lost. Choose Online to try again.");
+    rt_log("[online] %s, back at Mode Select", why && why[0] ? why : "connection lost");
 }
+static void live_connection_lost(void) { live_connection_lost_why(NULL); }
 static void live_open(void) {
     live.active = 1;
     live.cursor = live.first = 0;
@@ -317,7 +325,7 @@ static void live_poll(void) {
     if (!live.opened) return;
     const LanLobby* v = live.room = lan_lobby_poll();
     if (v->error[0] || (lan_lobby_relay() && relay_info()->error[0])) {
-        live_connection_lost();
+        live_connection_lost_why(v->error[0] ? v->error : relay_info()->error);
         return;
     }
     if (small_console() && (lan_lobby_relay() ? relay_info()->in_room && relay_info()->count > 4 : v->players > 4)) {
@@ -531,6 +539,19 @@ static void auto_online_pad(GcPad* p) {  /* the local controller, each time it i
                  * differences a human racer on Running Gear triggers on other machines. */
                 static int drive = -1; static uint32_t rng = 0x2F6E2B1u; static int steer, hold_a, hold_b, hold_l, hold_r;
                 if (drive < 0) drive = getenv("SR_AUTO_DRIVE") != NULL;
+                {   /* SR_AUTO_FINISHSTART=1: after this player's racer finished, press START now and then (a player
+                     * mashing to move on; it must not open the pause menu while others race) */
+                    static int fs = -1;
+                    if (fs < 0) fs = getenv("SR_AUTO_FINISHSTART") != NULL;
+                    uint32_t me_racer = racer_for_port(g_me);
+                    if (fs && sc < 0 && me_racer && ld8(me_racer + 0xBCu) && auto_t % 60 < 3) p->buttons |= 0x1000;
+                }
+                {   /* SR_AUTO_CHARGE=1: hold B through the countdown (the Running Shoes' start charge) */
+                    static int chg = -1;
+                    if (chg < 0) chg = getenv("SR_AUTO_CHARGE") != NULL;
+                    int shoes_countdown_active(void);
+                    if (chg && sc < 0 && shoes_countdown_active()) { p->buttons |= 0x0200; return; }
+                }
                 if (drive && sc < 0) {
                     rng = rng * 1664525u + 1013904223u;
                     uint32_t r = rng >> 8;
@@ -563,12 +584,18 @@ static void auto_online_pad(GcPad* p) {  /* the local controller, each time it i
             if (vote < 0) { const char* e = getenv("SR_AUTO_VOTE"); vote = e ? atoi(e) : 0; }
             if (g_vote_on && !auto_pre) return;  /* the game itself gets nothing from this player during a vote */
             if (!g_vote_on) vote_at = 0;
-            else if (vote > 8) {
+            else if (vote > 1 && vote <= 16) {  /* any track: from track 1, RIGHT along the row, DOWN through the plates */
                 if (!vote_at) vote_at = auto_t;
                 unsigned v = auto_t - vote_at;
+                int k = (vote - 1) % 8, col = k % 4, rows = (k / 4) * 2 + (vote > 8);
                 if (!g_vote_result) {
-                    if (v >= 40 && v < 45) p->buttons |= 0x0004;
-                    if (v >= 80 && v < 85) p->buttons |= 0x0100;
+                    for (int i = 0; i < col; i++) if (v >= 40u + 20u * (unsigned)i && v < 45u + 20u * (unsigned)i) p->buttons |= 0x0002;
+                    for (int i = 0; i < rows; i++) {
+                        unsigned at = 40u + 20u * (unsigned)(col + i);
+                        if (v >= at && v < at + 5u) p->buttons |= 0x0004;
+                    }
+                    unsigned ok = 80u + 20u * (unsigned)(col + rows);
+                    if (v >= ok && v < ok + 5u) p->buttons |= 0x0100;
                 }
                 return;
             }
@@ -580,7 +607,39 @@ static void auto_online_pad(GcPad* p) {  /* the local controller, each time it i
         if (sc != 0x18) entry_at = 0;
         else if (!entry_at) entry_at = auto_t;
         unsigned entry = entry_at ? auto_t - entry_at : 0;
-        if (sc == 0x18 && shoes && entry < 520) {
+        {   /* SR_AUTO_PICKDELAY=<frames>: this player starts its Player Entry presses that much later (a slow guest) */
+            static int pd = -1;
+            if (pd < 0) { const char* e = getenv("SR_AUTO_PICKDELAY"); pd = e ? atoi(e) : 0; }
+            if (pd > 0 && sc == 0x18) { if (entry < (unsigned)pd) return; entry -= (unsigned)pd; }
+        }
+        /* SR_AUTO_PICK=<character 0-15 on the grid>,<gear steps: + right / - left>[,soap] (tests: every window its own
+         * racer; user 2026-12-19). On the user's card: Sonic 0,-1 = Sonic's Shoes (",soap": X = Soap Shoes); Shadow 10,3 =
+         * Shadow's Shoes; Shadow 10,19 = Chaos Emerald (Super Shadow). Host and guests alike; a guest first joins. */
+        static int pick_c = -2, pick_g, pick_soap, pick_nojoin;  /* ",nojoin": the seat is already in (8-seat rooms) */
+        if (pick_c == -2) {
+            const char* e = getenv("SR_AUTO_PICK");
+            pick_c = -1;
+            if (e && *e) { pick_c = atoi(e); const char* q = strchr(e, ','); pick_g = q ? atoi(q + 1) : 0; pick_soap = strstr(e, "soap") != NULL; pick_nojoin = strstr(e, "nojoin") != NULL; }
+        }
+        if (sc == 0x18 && pick_c >= 0 && pick_c < 16) {
+            const int guest = auto_mode() != 1 && !pick_nojoin, row = pick_c / 8, col = pick_c % 8, n = pick_g < 0 ? -pick_g : pick_g;
+            unsigned t = 100, char_a = 100u + 25u * (unsigned)(row + col) + 50u, gear0 = char_a + 60u,
+                     gear_end = gear0 + 12u * (unsigned)n, soap_at = gear_end + 30u, gear_a = gear_end + 70u;
+            if (entry < gear_a + 20u) {
+                if (guest && entry >= 40 && entry < 45) p->buttons |= 0x0100;  /* join */
+                for (int i = 0; i < row + col; i++, t += 25)
+                    if (entry >= t && entry < t + 5u) p->buttons |= i < row ? 0x0004 : 0x0002;
+                if (entry >= char_a && entry < char_a + 5u) p->buttons |= 0x0100;
+                for (int i = 0; i < n; i++) {
+                    unsigned at = gear0 + 12u * (unsigned)i;
+                    if (entry >= at && entry < at + 6u) p->stick_x = pick_g > 0 ? 255 : 1;
+                }
+                if (pick_soap && entry >= soap_at && entry < soap_at + 5u) p->buttons |= 0x0400;  /* X: Soap Shoes */
+                if (entry >= gear_a && entry < gear_a + 5u) p->buttons |= 0x0100;
+                return;
+            }
+        }
+        if (sc == 0x18 && shoes && pick_c < 0 && entry < 520) {
             /* host: A (Sonic), stick left once (Sonic's Shoes), A. guest: A (join), DOWN, RIGHT x2 (Shadow), A, stick
              * right three times (his Shoes), A. btn 0xFFFF / 0xFFFE = the stick right / left (the D-pad is often lost
              * on the gear list) */
@@ -594,7 +653,7 @@ static void auto_online_pad(GcPad* p) {  /* the local controller, each time it i
             }
             return;
         }
-        if (sc >= 0 && (sc != 0x18 || !shoes) && (k < 6 || (k >= 50 && k < 56))) p->buttons |= 0x0100;   /* A through the session's menus */
+        if (sc >= 0 && (sc != 0x18 || (!shoes && pick_c < 0)) && (k < 6 || (k >= 50 && k < 56))) p->buttons |= 0x0100;   /* A through the session's menus */
         if (sc == 0x18 && k >= 100 && k < 106) p->buttons |= 0x1000;         /* START: Player Entry begins the race */
         return;
     }

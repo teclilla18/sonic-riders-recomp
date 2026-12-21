@@ -1,7 +1,29 @@
 # Changelog
 
-## Unreleased
+## v0.15.5 · Better Online Compatibility (2026-12-20)
 
+- **Online on iPhone and iPad.** iOS now has the Online row on Mode Select and races with PC, Mac, Linux and Android. Switch and Switch 2 stay offline for now.
+- **Online: player and CPU tags over the racers' heads in 3 to 8 player rooms.** Every player sees "1P"-"4P" and "COM" over the other racers again, on their own screen (players 5-8 show as COM: the game's tag sheet has four player labels).
+- **Online: no dark box on the screen.** The split-screen course map's dark panel showed alone in the countdown (and over a quarter of the screen in 3 to 8 player rooms). It is gone; the map after GO stays.
+- **Online: the end-of-race menu no longer looks like the pause menu.** The room now picks Back to Menu at once instead of showing Restart / Replay / Back to Menu for a second.
+- **Online: the vote's countdown and player tags always show.** On a game whose menu font differs (for example another language), they used to vanish; they now use a plain built-in font there.
+- **Online: far-away players stay connected.** At very high ping (over half a second) the game said "Lost the online server" every 15 seconds and never got into a room. Fixed.
+- **Online: far-away players no longer fall behind and get dropped mid-race.** Input packets now always carry the newest frames.
+- **Online: your button presses count as a guest.** In rooms with higher ping the host was replacing most of a guest's presses with old ones. The automatic input delay now covers the whole round trip, so high-ping rooms get a little more delay but every press arrives.
+- **Online: plain reasons.** When Online gives up it now says why (for example "Nobody else is searching right now. Try again, or create a room.") instead of "Connection lost".
+- **Running Shoes: no doubled Sonic or Shadow** on the second screen (split screen and online guests): the skating legs no longer show through the running pose.
+- **Online: very far players can play.** The input delay can now go up to one second (was a third), and a room measures everyone's ping before the race starts, so a quick start no longer picks too little delay.
+- **Running Shoes start charge: a gauge for every player.** Online every player sees their own charge gauge and camera zoom in the countdown (it used to show for one player only), with 2 to 8 players; on one screen each split-screen player (2 or 4) gets their own gauge.
+- **Online: after finishing, START waits for the results.** Pressing START after crossing the line no longer reaches the game while others still race (it could open the pause menu for the whole room).
+- **Online: no more "Connection lost" right after everyone is Ready.** A player whose game loaded the race slowly (a phone, far away) was dropped while the host ran ahead. Outside the race itself the host now waits for a slow player who is still connected.
+- **Online: sound keeps playing after a room ends.** When a room broke up, the game could go almost silent until it was restarted. Fixed.
+- **Running Shoes card:** the confirmed card on Player Entry no longer stays white while the other players are still choosing.
+- **Setup:** test builds name their shortcut and menu entry "Sonic Riders TEST", so they install next to the official game.
+
+## v0.15.2 · Picture fix (2026-12-19)
+
+- **Windows: races no longer lag on some laptops.** Since v0.15.0 a GTX 1660 Ti laptop raced at 6-25 fps, waiting on the drawing thread. The game now groups its ~5,000 draws per race picture before sending them to the graphics card, as on the Mac: that laptop now races at 60 fps. (Added to the v0.15.2 PC download on 2026-12-19.)
+- **Android / iPhone: no more half-screen "Tip" picture.** After the start-up tip, the F1 menu or the Online rows could show with the old tip picture still covering the right half of the screen. Fixed.
 - **FPS drop reports** now list the picture preset, the level of each picture group (Shadows, Ambient occlusion, ...) and every picture value, so a slow race can be matched to heavy picture settings.
 
 ## v0.15.1 · Extra details (2026-12-18)

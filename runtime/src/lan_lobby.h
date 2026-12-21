@@ -6,7 +6,10 @@
 extern "C" {
 #endif
 enum { LAN_IDLE, LAN_HOSTING, LAN_JOINING, LAN_JOINED, LAN_STARTING };
-enum { LAN_DELAY_MAX = 20 }; /* input delay cap in frames (15 until v0.14.1): far-apart players stay at 60 fps */
+enum { LAN_DELAY_MAX = 60 }; /* input delay cap in frames (15 until v0.14.1, 20 until v0.15.2). Since PROTO 8 the host fills
+                              * in a late input instead of waiting, so a cap below the round trip did not keep 60 fps: it
+                              * threw the far player's presses away (user, 2026-12-19: raise it). 60 = 1 s, the most a
+                              * v0.15.x guest accepts in WELCOME (netplay.c). */
 enum { LAN_MAX_FOUND = 16, LAN_NAME = 21, LAN_MAX_PLAYERS = 8,  /* the game's 8 racers (seats 5-8: seats.c) */
        LAN_ROOM_DEFAULT = 4 };  /* initial choice, including the host */
 int lan_room_limit(void);  /* SR_ROOM_SEATS=<2-8> sets the initial choice for tests */

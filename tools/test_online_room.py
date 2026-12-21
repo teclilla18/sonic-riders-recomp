@@ -172,6 +172,7 @@ def race(args):
             coordinator = Coordinator(resources, args.port, args.players)
         relay = None
         netem = None
+        seat_netem = []  # --netem-seat-ms: one proxy per seat, each with its own one-way delay
         try:
             if args.mode == "relay":
                 root.mkdir(parents=True, exist_ok=True)
@@ -181,6 +182,13 @@ def race(args):
                     netem = netem_proxy.Proxy(("127.0.0.1", args.relay_port + 2), ("127.0.0.1", args.relay_port),
                                               args.netem_delay_ms, args.netem_jitter_ms, args.netem_loss, seed=1)
                     threading.Thread(target=netem.run, daemon=True).start()
+                if args.netem_seat_ms:
+                    import netem_proxy
+                    for i, ms in enumerate(float(x) for x in args.netem_seat_ms.split(",")):
+                        px = netem_proxy.Proxy(("127.0.0.1", args.relay_port + 10 + i), ("127.0.0.1", args.relay_port),
+                                               ms, args.netem_jitter_ms, args.netem_loss, seed=1 + i)
+                        threading.Thread(target=px.run, daemon=True).start()
+                        seat_netem.append(px)
             for slot in range(args.players):
                 out = (root / f"p{slot + 1}").resolve()
                 (out / "saves").mkdir(parents=True, exist_ok=True)
@@ -298,6 +306,8 @@ def race(args):
                     env.update(SR_ONLINE="1", SR_LOBBY_TEST="host" if slot == 0 else f"join:{peer_ip}")
                 elif args.mode == "relay":
                     env.update(SR_ONLINE="1", SR_RELAY=f"{pc_addr if mac else relay_ip(args, linux, host_ip)}:{args.relay_port + (2 if netem else 0)}")
+                    if seat_netem and slot < len(seat_netem):  # this seat's own distance to the server
+                        env["SR_RELAY"] = f"127.0.0.1:{args.relay_port + 10 + slot}"
                     if args.relay_join == "quick":
                         env["SR_LOBBY_TEST"] = "relay-quick"
                     elif args.relay_join == "browse":
@@ -392,6 +402,8 @@ def race(args):
                     raise AssertionError(f"Remaining players did not all leave lockstep. See {root}.")
                 print(f"PASS: remaining {args.players - 1} peers ended the session after the last guest disconnected.")
         finally:
+            for px in seat_netem:
+                px.stop()
             if netem:
                 netem.stop()
                 print("netem: %(in)d in, %(out)d out, %(dropped)d dropped" % netem.stats)
@@ -416,6 +428,8 @@ if __name__ == "__main__":
     parser.add_argument("--relay-exe", type=Path, default=Path("../build/riders-relay.exe"))
     parser.add_argument("--relay-port", type=int, default=17790)
     parser.add_argument("--netem-delay-ms", type=float, default=0.0, help="relay mode: one-way delay added each way (tools/netem_proxy.py)")
+    parser.add_argument("--netem-seat-ms", default="", help="relay mode: one-way delay per seat, e.g. 20,25,300 (seat 1 = host); "
+                        "rebuilds a mixed-region room on one PC")
     parser.add_argument("--netem-jitter-ms", type=float, default=0.0, help="relay mode: random extra delay 0..N ms")
     parser.add_argument("--netem-loss", type=float, default=0.0, help="relay mode: chance 0..1 of losing a packet")
     parser.add_argument("--relay-join", choices=("code", "quick", "browse"), default="code",

@@ -293,9 +293,10 @@ static int wants(int racer) {
 
 /* patches.txt: just before nnCalcMatrixListTRSList in a player draw task (out, obj, trs, base) */
 static void skin_close(void);
+static void skin_detach(void);
 void rr_anim_trs(uint32_t racer, uint32_t out, uint32_t obj, uint32_t trs) {
     env_init();
-    skin_close();  /* a racer's draw task starts: the last one's skinned copy is no longer drawn */
+    skin_detach();  /* a racer's draw task starts: the last one's skinned copy stays readable (rr_anim_frame_copied) */
     int i = racer_index(racer);
     if (i < 0 || !(wants(i) || aura_only(racer))) return;
     g_cap[i].matlist = out;
@@ -2726,7 +2727,7 @@ void rr_anim_draw_end(void) {
     gx_shadow_colors(0);
     gx_racer_tag(0);
     arm_clear();
-    skin_close();
+    skin_detach();
 }
 
 /* The game's matrix cache (func_800526D8) loads a palette entry with GXLoadPosMtxImm(src, slot) 80034320, then
@@ -2935,9 +2936,23 @@ static void skin_close(void) {
     g_sw_open = NULL;
 }
 
+/* A racer's skinned copy stays readable after his draw task: split screen (and online rooms, which run every view)
+ * skins a racer once per frame and draws him once per view, and the second view read the game's own skinning: the
+ * skating legs drawn with the Running Shoes body (user, 2026-12-19, "second screen"). The GP ends each copy at the
+ * frame's picture copy (rr_anim_frame_copied), so the next frame, menus and other models never read it. */
+static void skin_detach(void) { g_sw_open = NULL; }
+void rr_anim_frame_copied(uint64_t pos) {  /* gx_render.c, GP thread: an EFB copy to the picture at stream pos */
+    for (int k = 0; k < SW_N; k++) {
+        SkinWin* W = &g_sw[k];
+        uint64_t end = UINT64_MAX;
+        if (atomic_load_explicit(&W->start, memory_order_relaxed) < pos)
+            atomic_compare_exchange_strong_explicit(&W->end, &end, pos, memory_order_release, memory_order_relaxed);
+    }
+}
+
 static SkinWin* skin_win(uint32_t obj) {
     if (g_sw_open && g_sw_obj == obj) return g_sw_open;
-    skin_close();
+    skin_detach();  /* another model: the last one's copy stays readable until the picture copy */
     SkinWin* W = &g_sw[g_sw_next % SW_N];
     if (!W->data && !(W->data = malloc(SW_BYTES + 64))) return NULL;
     g_sw_next++;

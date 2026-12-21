@@ -445,7 +445,8 @@ static VkImg g_efb, g_depth, g_ov, g_dummy, g_icons;
 static VkImg* g_tex;
 static int g_tex_cap;
 static unsigned g_ov_version = ~0u;
-static int g_ov_box[4];
+static int g_ov_box[4];      /* what the shown picture covers (cleared while nothing shows) */
+static int g_ov_tex_box[4] = {0, 0, OVERLAY_W, OVERLAY_H};  /* what the overlay texture holds, kept until an upload clears it */
 static unsigned g_presented, g_frames_done;
 
 /* ---- legacy rendering objects ----
@@ -2503,13 +2504,15 @@ static void draw_overlay_and_touch(void) {
     const uint8_t* img = overlay_image(&version, box);
     if (img && version != g_ov_version) {
         int u[4] = {box[0], box[1], box[2], box[3]};
-        if (g_ov_box[0] < g_ov_box[2]) {  /* also what the old content covered */
-            if (u[0] >= u[2]) memcpy(u, g_ov_box, sizeof u);
+        /* also what the texture still holds from older pictures: g_ov_box is forgotten while nothing shows,
+         * the texture is not (the start-up tip stayed on half the screen beside the next small picture) */
+        if (g_ov_tex_box[0] < g_ov_tex_box[2]) {
+            if (u[0] >= u[2]) memcpy(u, g_ov_tex_box, sizeof u);
             else {
-                u[0] = g_ov_box[0] < u[0] ? g_ov_box[0] : u[0];
-                u[1] = g_ov_box[1] < u[1] ? g_ov_box[1] : u[1];
-                u[2] = g_ov_box[2] > u[2] ? g_ov_box[2] : u[2];
-                u[3] = g_ov_box[3] > u[3] ? g_ov_box[3] : u[3];
+                u[0] = g_ov_tex_box[0] < u[0] ? g_ov_tex_box[0] : u[0];
+                u[1] = g_ov_tex_box[1] < u[1] ? g_ov_tex_box[1] : u[1];
+                u[2] = g_ov_tex_box[2] > u[2] ? g_ov_tex_box[2] : u[2];
+                u[3] = g_ov_tex_box[3] > u[3] ? g_ov_tex_box[3] : u[3];
             }
         }
         uint32_t uw = u[2] > u[0] ? (uint32_t)(u[2] - u[0]) : 0, uh = u[3] > u[1] ? (uint32_t)(u[3] - u[1]) : 0;
@@ -2526,6 +2529,7 @@ static void draw_overlay_and_touch(void) {
             g_stage_off = (g_stage_off + bytes + 255) & ~255u;
             g_ov_version = version;
             memcpy(g_ov_box, box, sizeof g_ov_box);
+            memcpy(g_ov_tex_box, box, sizeof g_ov_tex_box);  /* outside box the new upload wrote zeros */
         }
     }
     if (!img) memset(g_ov_box, 0, sizeof g_ov_box);
@@ -2862,6 +2866,10 @@ static void device_teardown(void) {
     g_swap_bad = 0;
     g_shot_pending = 0;
     g_ov_version = ~0u;
+    {   /* a new overlay texture holds undefined pixels: the first upload writes all of it */
+        const int full[4] = {0, 0, OVERLAY_W, OVERLAY_H};
+        memcpy(g_ov_tex_box, full, sizeof g_ov_tex_box);
+    }
     g_in_efb = 0;
     g_bound = VK_NULL_HANDLE;
     g_dyn_valid = 0;

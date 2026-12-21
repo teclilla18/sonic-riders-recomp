@@ -39,6 +39,10 @@ static struct sockaddr_in server;
 static char server_name[128], my_name[RELAY_NAME];
 static uint8_t cookie[COOKIE], player_id[16];
 static uint64_t token, hello_last, keep_last, keep_sent, heard, started;
+/* hello resends wait longer each time (1 s, 2 s, 4 s): at a round trip over 0.5 s the old fixed 0.5 s resend made the
+ * server open a second session and drop the first, which the game had already taken: it was then ignored and gave
+ * up 15 s later ("Lost the online server", far-away players, Discord 2026-12-19) */
+static uint64_t hello_gap, online_since;
 static uint64_t resume_token, return_attempt, return_sent;
 static char resume_server[sizeof server_name];
 static _Atomic int return_allowed, return_requested, return_ready;
@@ -368,7 +372,7 @@ int relay_begin(const char* server_addr, const char* name) {
     snprintf(my_name, sizeof my_name, "%s", name && *name ? name : "Player");
     load_player_id();
     atomic_store(&resolved, 0);
-    started = platform_now_ns(); hello_last = heard = 0;
+    started = platform_now_ns(); hello_last = heard = online_since = 0; hello_gap = 1000000000ull;
     ri.state = RELAY_CONNECTING;
     rt_log("[relay] connecting to the online server");
     rt_thread_start(resolve_thread, NULL);
@@ -388,7 +392,10 @@ const RelayInfo* relay_poll(void) {
             memset(&server, 0, sizeof server);
             server.sin_family = AF_INET; server.sin_addr.s_addr = resolved_ip; server.sin_port = htons((uint16_t)resolved_port);
         }
-        if (r == 1 && now - hello_last > 500000000ull) { hello_last = now; send_hello(); }
+        if (r == 1 && now - hello_last > hello_gap) {
+            if (hello_last && hello_gap < 4000000000ull) hello_gap *= 2;
+            hello_last = now; send_hello();
+        }
         if (now - started > 6000000000ull)
             fail("The online server is not answering. You can still race on your home network or with a direct code.");
     } else if (ri.state == RELAY_ONLINE) {
@@ -529,12 +536,19 @@ int relay_unwrap(unsigned char* b, int n, void* from_v) {
         memmove(b, b + 5, n - 5);
         return n - 5;
     case T_COOKIE:
-        if (n == 4 + COOKIE && ri.state == RELAY_CONNECTING) { memcpy(cookie, b + 4, COOKIE); hello_last = 0; }
+        if (n == 4 + COOKIE && ri.state == RELAY_CONNECTING) { memcpy(cookie, b + 4, COOKIE); hello_last = 0; hello_gap = 1000000000ull; }
         return 0;
     case T_WELCOME:
+        if (n >= 4 + 8 + 1 + 16 && ri.state == RELAY_ONLINE && get64(b + 4) != token && online_since &&
+            now - online_since < 15000000000ull) {
+            /* a resent hello was answered too: the server keeps only its newest session for this address */
+            token = get64(b + 4); counts(b + 13);
+            rt_log("[relay] the server answered a repeated hello: using its newest session");
+            return 0;
+        }
         if (n >= 4 + 8 + 1 + 16 && ri.state == RELAY_CONNECTING) {
             token = get64(b + 4); counts(b + 13);
-            ri.state = RELAY_ONLINE; ri.rtt_ms = (int)((now - hello_last) / 1000000);
+            ri.state = RELAY_ONLINE; ri.rtt_ms = (int)((now - hello_last) / 1000000); online_since = now;
             if (resume_token && !strcmp(server_name, resume_server)) {
                 char path[512];
                 relay_file(path, "online-return.bin");

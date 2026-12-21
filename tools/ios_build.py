@@ -183,6 +183,7 @@ INFO_PLIST = """<?xml version="1.0" encoding="UTF-8"?>
   <array><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
   <key>UISupportedInterfaceOrientations~ipad</key>
   <array><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
+  <key>NSLocalNetworkUsageDescription</key><string>Online races with players on this network (Wi-Fi rooms and direct links).</string>
   <key>UIFileSharingEnabled</key><true/>
   <key>LSSupportsOpeningDocumentsInPlace</key><true/>
   <key>GCSupportsControllerUserInteraction</key><true/>
