@@ -141,6 +141,28 @@ static uint8_t* host_image_copy(uint32_t addr, int fmt, uint32_t* w, uint32_t* h
     return NULL;
 }
 
+/* Host pictures painted into cells of a known texture sheet when it is decoded (char_slots.c: an added character's
+ * face on the race / results face sheet). The sheet is known by its Dolphin name (data + palette), so any other
+ * sheet (a modded disc's) is left as it is. Render only. */
+#define MAX_SHEET_PATCHES 16
+static struct { char name[64]; int x, y, w, h; const uint8_t* rgba; } g_sheet_patches[MAX_SHEET_PATCHES];
+static int g_nsheet_patches;
+void gx_sheet_overlay(const char* name, int x, int y, int w, int h, const uint8_t* rgba) {
+    for (int i = 0; i < g_nsheet_patches; i++)
+        if (!strcmp(g_sheet_patches[i].name, name) && g_sheet_patches[i].x == x && g_sheet_patches[i].y == y) {
+            g_sheet_patches[i].rgba = rgba;
+            return;
+        }
+    if (g_nsheet_patches == MAX_SHEET_PATCHES) return;
+    snprintf(g_sheet_patches[g_nsheet_patches].name, sizeof g_sheet_patches[0].name, "%s", name);
+    g_sheet_patches[g_nsheet_patches].x = x;
+    g_sheet_patches[g_nsheet_patches].y = y;
+    g_sheet_patches[g_nsheet_patches].w = w;
+    g_sheet_patches[g_nsheet_patches].h = h;
+    g_sheet_patches[g_nsheet_patches].rgba = rgba;
+    g_nsheet_patches++;
+}
+
 /* Ownership of the decoded pixels transfers to GX. */
 int gx_texture_from_rgba(uint32_t w, uint32_t h, uint8_t* rgba) {
     return new_texture(w, h, 0, rgba)->id;
@@ -576,6 +598,18 @@ int gx_texture_lookup(int map) {
         g_decoded++;
         g_decoded_bytes += (unsigned long long)w * h * 4;
         decode(t->rgba, src, (int)fmt, w, h, tlut, tfmt);
+        if (g_nsheet_patches && fmt == 9 && w == 256 && h == 256) {
+            uint32_t mode0 = g_gx.bp[(hi ? 0xA0 : 0x80) + i];
+            int has_tlut, mip = ((mode0 >> 5) & 3) != 0;
+            char name[96];
+            texpack_name(name, sizeof name, src, size, (int)fmt, w, h, mip, tlut, tlut_bytes, &has_tlut);
+            for (int k = 0; k < g_nsheet_patches; k++) {
+                if (strcmp(name, g_sheet_patches[k].name) || !g_sheet_patches[k].rgba) continue;
+                for (int y = 0; y < g_sheet_patches[k].h && g_sheet_patches[k].y + y < (int)h; y++)
+                    memcpy(t->rgba + ((size_t)(g_sheet_patches[k].y + y) * w + (size_t)g_sheet_patches[k].x) * 4,
+                           g_sheet_patches[k].rgba + (size_t)y * (size_t)g_sheet_patches[k].w * 4, (size_t)g_sheet_patches[k].w * 4);
+            }
+        }
         lv_texture_decoded(t);  /* game_levels.c: the HUD's Lv. 4 / Lv. 5 digits */
         dump_texture(t, (int)fmt, tfmt, addr);
         if (pack) texpack_dump(pack_name, t->rgba, w, h);

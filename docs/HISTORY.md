@@ -3989,3 +3989,6 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - Test tool lesson: autoqa.py copied the exe over rr-test.exe and silently ran the OLD build when an earlier run
   still held it; the worktree copy now refuses to start then.
 
+- 2026-12-21: results rows show an added character's own face (free cell of the face sheet painted by the renderer,
+  rect patch 8192C874) [confirmed, PC picture, Silver and Blaze]; SR_IDSITES tool. Open: results names (no free
+  cell on the name sheet), the minimap face.

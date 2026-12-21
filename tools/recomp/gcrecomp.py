@@ -619,7 +619,7 @@ class GcRecompiler:
             lines += self.patch_decls
         if self.char_id_offsets:
             lines.append("\n/* character slots (config/GXEE8P/char_slots.txt, runtime/src/char_slots.c) */")
-            lines.append("uint32_t char_id_seen(uint32_t id, uint32_t ea);")
+            lines.append("uint32_t char_id_seen(uint32_t id, uint32_t ea, uint32_t site);")
         lines.append("\n/* native replacements (config/GXEE8P/hle.txt) */")
         for a, name in sorted(self.hooks.items()):
             lines.append("void f_%08X_orig(Cpu* __restrict c);\nvoid hle_%s(Cpu* c);" % (a, name))
