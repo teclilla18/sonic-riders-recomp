@@ -39,6 +39,7 @@
 #include "net_compat.h"
 #include "online_boot.h"
 #include <stdatomic.h>
+#include <math.h>
 
 #ifdef _WIN32
 #include <winsock2.h>
@@ -246,7 +247,8 @@ enum { M_HELLO = 1, M_WELCOME = 2, M_REJECT = 3, M_INPUT = 4, M_BYE = 5,
        M_VOTE = 8, M_VOTES = 9,   /* 8-9: stage voting, presentation only (never in guest memory) */
        M_SAVE = 10,
        M_SEATS = 11,              /* the host, once a second: every seat's address and who has left (host hand-over) */
-       M_RESYNC = 12 };           /* host hand-over: the inputs each remaining player already holds */             /* 10: seamless sessions, the host's save data in relay-sized pieces with WELCOME */
+       M_RESYNC = 12,
+       M_STATE = 13 };           /* SR_SS (statesync.inc, research): a racer's record from the seat that owns it */           /* host hand-over: the inputs each remaining player already holds */             /* 10: seamless sessions, the host's save data in relay-sized pieces with WELCOME */
 /* The relay budget includes the save packet's own eight-byte header. */
 enum { SAVE_HEADER = 8, SAVE_PIECE = RELAY_MAX_PAYLOAD - SAVE_HEADER };
 #define PROTO 8  /* the host also returns the sender confirmed inputs */
@@ -1250,11 +1252,13 @@ static void mig_handle(int p, const uint8_t* m, int len) {
     g_mig_heard[p] = 1;
 }
 
+static void ss_handle(int p, const uint8_t* m, int len);
 static void net_handle(const uint8_t* m, int len, const struct sockaddr_in* from) {
     if (len < 4 || m[0] != 'S' || m[1] != 'R') return;
     int p = 0;
     while (p < g_players && (p == g_me || !g_peers[p].addr.sin_port || !same_peer(from, &g_peers[p].addr))) p++;
     if (p == g_players || g_gone[p]) return;
+    if (m[2] == M_STATE) { g_peers[p].last_recv_ns = platform_now_ns(); ss_handle(p, m, len); return; }  /* from any seat, not only the host */
     if (!talks(p) && m[2] != M_RESYNC) return;
     NetPeer* peer = &g_peers[p];
     switch (m[2]) {
@@ -2851,6 +2855,7 @@ static void seat_left_frame(int p, uint32_t f) {
     rt_log("[net] frame %u: player %d's racer is driven by the CPU from here", f, p + 1);
 }
 
+#include "statesync.inc"
 void netplay_latch(GcPad* pads) {
 #if defined(__SWITCH__) && !defined(__SWITCH2__)
     if (g_net && (g_frame+1)%6000==0) { void platform_log_clocks(void); platform_log_clocks(); }
@@ -2886,6 +2891,8 @@ void netplay_latch(GcPad* pads) {
                 rt_log("[replay] frame %u: %u checksums compared, %u differed", f, g_rep_checked, g_rep_bad);
             }
         }
+    } else if (g_net && ss_step(pads, f)) {
+        /* SR_SS (research): each machine plays on, the racers are sent as state (statesync.inc) */
     } else if (g_net) {
         g_sum_mine[f % RING] = sum;
         g_sum_mine_f[f % RING] = f;

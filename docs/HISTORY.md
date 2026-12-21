@@ -3899,3 +3899,24 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   the 1 s ping case; a shorter input path (guest to guest) helps more. Report: docs/notes/rollback-feasibility.md.
 - Not built: write tracking, rerun loop without retrace waits, GPU/audio drop of rerun steps, netcode. Not run on a
   phone or console with the harness (perf-test scaling only) [likely].
+
+## 2026-12-21 · State sync online: a working prototype on PC (research, branch claude/state-sync)
+
+- Why: the user wants online play where a press acts at once, even as a rework of Online (2026-12-21); rollback
+  cannot hide a long line (rollback-feasibility.md). State sync: each machine plays its own game with no input delay
+  and sends its racer's record; the others are seen a little in the past.
+- Built: `SR_SS=1` (statesync.inc in netplay.c, `M_STATE` 13). Lockstep until the race runs, then every machine
+  switches at the same frame; the racer records at that frame are the baseline, and each owner sends the bytes that
+  ever differed (no field knowledge). The receiver writes them over its copy except address words and per-device
+  ranges, and steps the racer itself in between. Race clocks are levelled by a short catch-up. `SR_SS_EXTRAP=1`
+  predicts positions. Test: `tools/test_state_sync.py` (local server, delay proxies, two self-driving PC copies).
+- Measured [confirmed, PC, 2 players + 6 CPU racers, Metal City, first 45 s]: input delay 21 frames (317 ms ping) and
+  60 frames (1001 ms) under lockstep, 0 with state sync. The others' racers are 10 / 33 frames old; prediction brings
+  the median position error at 317 ms from ~10 frames of travel to under 1, at 1 s it does not (p95 30 units).
+  14 races, no crash; pictures of both machines at the same race frame match.
+- Found on the way: `tools/test_online_room.py` no longer runs on this branch (lan/relay modes need the removed
+  overlay lobby; direct mode loses sync at frame 1821 without `SR_SS`) [confirmed]; several rooms at once on one PC
+  stalled in the connect step [likely load].
+- Not built or tested: attacks, bumps and items between racers, finish and results, the way back to the menus,
+  a small wire format (it sends 123 KB/s per player), smoothing, our gameplay modules' own state, 3-8 seats, phones
+  and Switch. Details and phases: docs/notes/state-sync.md.

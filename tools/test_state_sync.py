@@ -1,0 +1,181 @@
+#!/usr/bin/env python3
+"""State sync prototype (SR_SS, runtime/src/statesync.inc): race a room of PC copies and measure it.
+
+    py -3 tools/test_state_sync.py --exe build/host-mingw/sonicriders.exe --iso <image.iso> --out build/ss/run1
+        [--players 2] [--seat-ms 0,150] [--jitter-ms 10] [--loss 0.02] [--ss 0] [--extrap] [--race-frames 2400]
+
+Starts a local online server (build/riders-relay.exe), one delay proxy per seat (tools/netem_proxy.py, --seat-ms =
+one-way delay of each seat's line to the server) and the games, which drive themselves through the in-game Online
+flow (SR_AUTO_ONLINE, SR_AUTO_DRIVE: every player steers like a person). With --ss 1 (default) the race runs on
+state sync; with --ss 0 on lockstep, for comparison. Stops the games it started when the race has run
+--race-frames frames, then reads the logs:
+  - the [ss] summary lines (packets, bytes, age of the other racers);
+  - the [sspos] lines: where every machine had every racer at the same race frame. The owner's machine is the
+    truth; the distance on the other machines, and that distance in frames of travel, is what the players see.
+Nothing here passes or fails a release: it prints numbers. The games run minimized, without sound or gamepads.
+"""
+import argparse
+import math
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import netem_proxy  # noqa: E402
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--exe", required=True, type=Path)
+    ap.add_argument("--iso", required=True, type=Path)
+    ap.add_argument("--out", required=True, type=Path)
+    ap.add_argument("--relay-exe", type=Path, default=Path("build/riders-relay.exe"))
+    ap.add_argument("--relay-port", type=int, default=17890)
+    ap.add_argument("--players", type=int, default=2)
+    ap.add_argument("--seat-ms", default="", help="one-way delay of each seat's line to the server, e.g. 0,150")
+    ap.add_argument("--jitter-ms", type=float, default=0.0)
+    ap.add_argument("--loss", type=float, default=0.0)
+    ap.add_argument("--ss", type=int, default=1)
+    ap.add_argument("--extrap", action="store_true")
+    ap.add_argument("--race-frames", type=int, default=2400)
+    ap.add_argument("--shots", default="1500,2400,3000", help="race frames to take a picture at (state sync only)")
+    ap.add_argument("--timeout", type=float, default=420)
+    ap.add_argument("--env", action="append", default=[], help="extra KEY=VALUE for every game")
+    ap.add_argument("--seat-env", action="append", default=[], help="extra <seat>:KEY=VALUE for one game, e.g. 1:SR_CAMTARGET=2")
+    args = ap.parse_args()
+
+    root = args.out.resolve()
+    if root.exists():
+        raise SystemExit(f"Use a new folder: {root} exists")
+    root.mkdir(parents=True)
+    delays = [float(x) for x in args.seat_ms.split(",")] if args.seat_ms else [0.0] * args.players
+    delays += [0.0] * (args.players - len(delays))
+    relay_log = (root / "relay.log").open("wb")
+    relay = subprocess.Popen([str(args.relay_exe.resolve()), "-udp", f"127.0.0.1:{args.relay_port}",
+                              "-status", f"127.0.0.1:{args.relay_port + 1}", "-debug"], stdout=relay_log, stderr=relay_log,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    proxies, games, logs = [], [], []
+    try:
+        for i in range(args.players):
+            px = netem_proxy.Proxy(("127.0.0.1", args.relay_port + 10 + i), ("127.0.0.1", args.relay_port),
+                                   delays[i], args.jitter_ms, args.loss, seed=1 + i)
+            threading.Thread(target=px.run, daemon=True).start()
+            proxies.append(px)
+        for i in range(args.players):
+            out = root / f"p{i + 1}"
+            (out / "saves").mkdir(parents=True)
+            (out / "build").mkdir()
+            (out / "saves/settings.ini").write_text(f"online_name=Test{i + 1}\npc_scale=1\nupdate_check=0\n")
+            env = {k: v for k, v in os.environ.items() if not k.startswith("SR_")}
+            env.update(SR_WINDOW="1280x720", SR_MINIMIZED="1", SR_LOGSYNC="1", SR_NOAUDIO="1", SR_NOGAMEPADS="1",
+                       SR_SCREEN="3", SR_FRAMERATE="0", SR_FPS="0", SR_UPDATECHECK="0",
+                       SR_RELAY=f"127.0.0.1:{args.relay_port + 10 + i}", SR_AUTO_ONLINE="host" if i == 0 else "join",
+                       SR_AUTO_PLAYERS=str(args.players), SR_AUTO_DRIVE="1", SR_SS=str(args.ss), SR_SS_LOG="300",
+                       SR_SS_SHOT=args.shots, SR_SS_EXTRAP="1" if args.extrap else "0")
+            for kv in args.env:
+                k, v = kv.split("=", 1)
+                env[k] = v
+            for item in args.seat_env:
+                seat, kv = item.split(":", 1)
+                if int(seat) == i + 1:
+                    k, v = kv.split("=", 1)
+                    env[k] = v
+            log = out / "sonicriders.log"
+            logs.append(log)
+            games.append(subprocess.Popen([str(args.exe.resolve()), str(args.iso.resolve())], cwd=out, env=env,
+                                          stdout=log.open("wb"), stderr=subprocess.STDOUT))
+            print(f"seat {i + 1}: pid {games[-1].pid}, line delay {delays[i]:.0f} ms", flush=True)
+            time.sleep(3 if i == 0 else 1)
+        deadline = time.monotonic() + args.timeout
+        said = set()
+        marks = ("[auto] opening Online", "[auto] starting the room", "[ss] frame", "state sync on", "session ended",
+                 "no longer match", "crash", "Exception")
+        while time.monotonic() < deadline:
+            time.sleep(2)
+            texts = [p.read_text(errors="replace") if p.exists() else "" for p in logs]
+            for i, t in enumerate(texts):
+                for line in t.splitlines():
+                    if any(m in line for m in marks) and (i, line) not in said:
+                        said.add((i, line))
+                        print(f"p{i + 1}: {line[:230]}", flush=True)
+            dead = [i + 1 for i, g in enumerate(games) if g.poll() is not None]
+            if dead:
+                print(f"STOPPED EARLY: game of seat {dead} exited", flush=True)
+                break
+            if args.ss:
+                done = [max([int(x) for x in re.findall(r"\[sspos\] r=(\d+) ", t)] or [0]) for t in texts]
+            else:  # lockstep: the session frame since the race phase began is not logged; count [net] frames
+                done = [max([int(x) for x in re.findall(r"\[net\] frame (\d+): waited", t)] or [0]) - 3000 for t in texts]
+            if min(done) >= args.race_frames:
+                break
+        else:
+            print("TIMEOUT", flush=True)
+    finally:
+        for g in games:
+            if g.poll() is None:
+                g.terminate()
+        for g in games:
+            try:
+                g.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                g.kill()
+        relay.terminate()
+        for px in proxies:
+            px.stop()
+        print("games still running:", sum(g.poll() is None for g in games), flush=True)
+    report(logs)
+
+
+def report(logs):
+    texts = [p.read_text(errors="replace") for p in logs]
+    for i, t in enumerate(texts):
+        ss = [line for line in t.splitlines() if line.startswith("[ss] frame") and "sent" in line]
+        for line in ss[-2:]:
+            print(f"p{i + 1}: {line}")
+        waits = re.findall(r"\[net\] frame \d+: waited ([\d.]+) ms per frame", t)
+        if waits:
+            print(f"p{i + 1}: lockstep waits per frame (ms), last five: {waits[-5:]}")
+        for line in t.splitlines():
+            if "holds an address" in line:
+                print(f"p{i + 1}: {line[:140]}")
+    pos = []  # per machine: {(race frame, racer): (own, lap, x, y, z)}
+    for t in texts:
+        d = {}
+        for m in re.finditer(r"\[sspos\] r=(\d+) racer=(\d+) own=(\d) lap=(\d+) x=(\S+) y=(\S+) z=(\S+)", t):
+            d[(int(m[1]), int(m[2]))] = (int(m[3]), int(m[4]), float(m[5]), float(m[6]), float(m[7]))
+        pos.append(d)
+    racers = sorted({k[1] for d in pos for k in d})
+    for racer in racers:
+        owner = next((i for i, d in enumerate(pos) if any(k[1] == racer and v[0] for k, v in d.items())), None)
+        if owner is None:
+            continue
+        truth = pos[owner]
+        frames = sorted(k[0] for k in truth if k[1] == racer)
+        speed = []
+        for a, b in zip(frames, frames[1:]):
+            speed.append(math.dist(truth[(a, racer)][2:], truth[(b, racer)][2:]) / (b - a))
+        mean_speed = sum(speed) / len(speed) if speed else 0
+        for i, d in enumerate(pos):
+            if i == owner:
+                continue
+            errs, laps = [], 0
+            for f in frames:
+                if (f, racer) in d:
+                    errs.append(math.dist(truth[(f, racer)][2:], d[(f, racer)][2:]))
+                    laps += truth[(f, racer)][1] != d[(f, racer)][1]
+            if not errs:
+                continue
+            errs.sort()
+            mean = sum(errs) / len(errs)
+            print(f"racer {racer} (owner p{owner + 1}) as p{i + 1} has it at the same race frame: {len(errs)} samples, "
+                  f"distance mean {mean:.1f}, median {errs[len(errs) // 2]:.1f}, p95 {errs[int(len(errs) * .95)]:.1f}, "
+                  f"max {errs[-1]:.1f} units; the racer moves {mean_speed:.2f} units a frame, so mean = "
+                  f"{mean / mean_speed if mean_speed else 0:.1f} frames of travel; lap differed in {laps} samples")
+
+
+if __name__ == "__main__":
+    main()

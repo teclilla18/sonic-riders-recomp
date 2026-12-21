@@ -133,6 +133,7 @@ to 8 KB). "PC" = desktop build only. Details: grep the variable in this file and
 - `SR_NET_NAME=<name>`, `SR_NET_PEER=<name>` (set by the launcher's lobby: this and the other player's names, for the banners and the log).
 - `SR_OWNVIEW=0|1|2` (online own view: half picture / full screen with more above and below, default / zoomed), `SR_OVLOG=<frame>` (that frame's own-view 2D moves); docs/ONLINE.md "Own view".
 - `SR_RECORD=<file>`, `SR_REPLAY=<file>`, `SR_NET=host:[<addr>:]<port>` / `join:<addr>:<port>`, `SR_NET_PLAYERS=<2-8>` (direct test host), `SR_NET_DELAY`, `SR_NET_TIMEOUT`, `SR_NET_TEST_DESYNC=<frame>`, `SR_ONLINE_SAVE=1`, `SR_VIEW=<1-4> (viewport) or SR_VIEW=<5-8> (extra seat in an online replay)`. `SR_DET_SKIP=1` (with `SR_DETCLOCK`): the game's own 30 fps mode on every frame (testing; ONLINE.md 2026-11-15).
+- `SR_SS=1` (research, docs/notes/state-sync.md): online races run on state sync instead of lockstep from the moment the race runs. `SR_SS_EXTRAP=1` position prediction, `SR_SS_CLOCK=0` no race-clock catch-up, `SR_SS_SHOT=<race frames>`, `SR_SS_LOG=<n>`, `SR_SS_SKIP` / `SR_SS_ONLY=<hex from>-<to>,...`, `SR_SS_NEARPTR=<hex>`. Test: `tools/test_state_sync.py`.
 
 **Render-only animation and camera (rr-anim, docs/notes/speed-shoes.md)**
 - `SR_RRANIM=1`: the first racer drawn with our pose (render only). `SR_RRRUN=0` game pose + test edits only;
