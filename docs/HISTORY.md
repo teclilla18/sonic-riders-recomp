@@ -3966,3 +3966,6 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - 2026-12-21: merged main v0.15.5 (regression: Blaze via page 2 races, plain race unchanged). Voice events for every
   added character: jump, trick, damage, attack, finish (victory / place / defeat by place), select; tested on PC by
   log in a full race [confirmed]. Found: the results screen shows Amy's name and face for Blaze (open).
+- 2026-12-21: gear-screen name plates (browse 819408A0, confirmed 81940224: same per-id table as the character
+  card) show the added character's own plate [confirmed, PC pictures, Silver and Blaze]. Found: Silver's 3D preview
+  on the confirmed card is Rouge's model (render = gltf; Blaze's native pack shows her own).
