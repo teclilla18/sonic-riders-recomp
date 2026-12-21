@@ -579,3 +579,32 @@ uint8_t* racer_pack_unpack(const uint8_t* raw, size_t size, size_t* outn) {
     *outn = out;
     return res;
 }
+
+/* The pack without its gear: every mesh set on the gear node (2) is taken out of its sub-object's list, in place (no
+ * size change; the unused records and blocks stay in the file). For gears drawn from their own model file
+ * (gear/<Name>/gear.glb): the racer file must not bring a board of its own. Returns the sets removed, -1 = not a pack. */
+int racer_pack_strip_gear(uint8_t* pack, size_t n) {
+    RacerPart parts[32];
+    int np = racer_pack_parts(pack, n, parts, 32);
+    const RacerPart* mp = np > 0 ? part_of(parts, np, 0, 0) : NULL;
+    Ninja m;
+    if (!mp || !ninja_open(&m, mp->data, mp->size)) return -1;
+    uint8_t* base = pack + (mp->data - pack) + m.base;
+    uint32_t obj = obj_of(&m), nsub = rd32(base + OH(obj, 10)), psub = rd32(base + OH(obj, 11));
+    int removed = 0;
+    if (nsub > 64) { free(m.ptrs.v); return -1; }
+    for (uint32_t k = 0; k < nsub; k++) {
+        uint8_t* sub = base + psub + 0x14 * k;
+        uint32_t nset = rd32(sub + 4), pset = rd32(sub + 8), w = 0;
+        if (nset > 4096) continue;
+        for (uint32_t i = 0; i < nset; i++) {
+            uint8_t* r = base + pset + 0x24 * i;
+            if ((int32_t)rd32(r + 0x10) == GEAR_NODE) { removed++; continue; }
+            if (w != i) memmove(base + pset + 0x24 * w, r, 0x24);
+            w++;
+        }
+        wr32(sub + 4, w);
+    }
+    free(m.ptrs.v);
+    return removed;
+}
