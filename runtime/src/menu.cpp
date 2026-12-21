@@ -13,8 +13,17 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#ifndef __SWITCH__
+#if !defined(__SWITCH__) && !defined(SR_PS5)
 #include <SDL.h>
+#endif
+#ifdef SR_PS5  /* the PS5 build has no SDL (ps5/): text comes from the system keyboard (ps5/src/keyboard_ps5.c) */
+[[maybe_unused]] static inline void SDL_StartTextInput(void) {}
+[[maybe_unused]] static inline void SDL_StopTextInput(void) {}
+typedef struct SDL_Rect { int x, y, w, h; } SDL_Rect;
+[[maybe_unused]] static inline void SDL_SetTextInputRect(const SDL_Rect*) {}
+extern "C" int ps5_kbd_open(int digits, const char* title, const char* initial, int max_len);
+extern "C" int ps5_kbd_poll(int ticket, char* out, int cap);
+extern "C" void ps5_kbd_close(int ticket);
 #endif
 
 #include "imgui.h"
@@ -61,7 +70,7 @@ const char* ios_bundle_id(void); /* ios_scene.m */
 #endif
 /* picture options (Display tab): each one shows only on platforms whose renderer does it
  * (docs/notes/picture-options-port.md). PC and Linux: render_gl.c has them all. */
-#if !defined(__SWITCH__) && !defined(SR_PHONE)
+#if !defined(__SWITCH__) && !defined(SR_PHONE) && !defined(SR_PS5)
 #define PIC_SCALE_SLIDER 1  /* 1x-4x */
 #define PIC_MSAA 1
 #define PIC_FSR 1
@@ -78,13 +87,13 @@ const char* ios_bundle_id(void); /* ios_scene.m */
 #define PIC_BLOOM 1
 #define PIC_GRADE 1
 #endif
-#if defined(__ANDROID__) || defined(SR_IOS)  /* render_vk.c (iOS: the same renderer on MoltenVK) */
+#if defined(__ANDROID__) || defined(SR_IOS) || defined(SR_PS5)  /* render_vk.c (iOS: on MoltenVK; PS5: on RADV) */
 #define PIC_RES_RADIO 1
 #define PIC_FSR 1
 #define PIC_BLOOM 1
 #define PIC_GRADE 1
 #endif
-#if !defined(__SWITCH__) && !defined(SR_PHONE)
+#if !defined(__SWITCH__) && !defined(SR_PHONE) && !defined(SR_PS5)
 #define HAVE_BUG_REPORT 1
 int platform_bug_report(char* name, size_t n);  /* platform_host.c */
 void platform_open_game_folder(void);
@@ -970,7 +979,11 @@ void tab_display() {
         const int r = order[i];
         static const char* const names[RES_MODES] = {"1x  (640x528)", "1.5x  (960x792)", "2x  (1280x1056)",
                                                      "1.25x  (800x660)", "0.75x  (480x396)", "0.5x  (320x264)"};
-#ifdef __SWITCH__
+#if defined(SR_PS5)
+        static const char* const tips[RES_MODES] = {
+            "The GameCube's own resolution.", "Sharper.", "Sharp: the PS5 keeps full speed here.",
+            "A little sharper than 1x.", "", ""};
+#elif defined(__SWITCH__)
         static const char* const tips[RES_MODES] = {
             "The GameCube's own resolution: the fastest, best for playing without an overclock.",
             "Sharper; needs more from the graphics chip.",
@@ -985,11 +998,28 @@ void tab_display() {
             "Softer picture, faster: for phones that cannot hold the speed at 1x.",
             "The fastest and the softest: for the slowest phones."};
 #endif
+#ifdef SR_PS5
+        if (radio(names[r], g_settings.resolution == r && !(r == RES_2X && g_settings.pc_scale >= 3), tips[r])) {
+            g_settings.pc_scale = 2;  /* 3x / 4x below off */
+#else
         if (radio(names[r], g_settings.resolution == r, tips[r])) {
+#endif
             g_settings.resolution = r;
             settings_apply();
         }
     }
+#ifdef SR_PS5
+    for (int s = 3; s <= 4; s++) {  /* render_vk.c vk_scale: the PS5's EFB is allocated at 4x */
+        char label[40];
+        snprintf(label, sizeof label, "%dx  (%dx%d)", s, 640 * s, 528 * s);
+        if (radio(label, g_settings.resolution == RES_2X && g_settings.pc_scale == s,
+                  s == 3 ? "Very sharp: a good match for a 4K TV." : "The sharpest: four times the GameCube's picture each way.")) {
+            g_settings.resolution = RES_2X;
+            g_settings.pc_scale = s;
+            settings_apply();
+        }
+    }
+#endif
  #ifdef __SWITCH2__
     ImGui::EndDisabled();
     note("Switch 2 Alpha: live resolution changes are disabled. Fresh default: 2x. Close the game, edit resolution in settings.ini (0=1x, 2=2x), then restart. Existing saved choices are retained.");
@@ -1517,6 +1547,14 @@ void tab_controls() {
     heading("Buttons");
     note("A B X Y = A B X Y,  + = START,  ZL / ZR = L / R,  R = Z,  sticks = control stick and C-stick, "
          "D-pad = D-pad. A single Joy-Con held sideways works as a small controller.");
+#elif defined(SR_PS5)
+    heading("Controllers");
+    note("A DualSense is player 1. Each signed-in user's controller is the next player (2 to 4): the console pairs "
+         "controllers with users, so sign in a user on each extra controller.");
+    heading("Buttons");
+    note("Cross Circle Square Triangle = A B X Y,  Options = START,  left stick = control stick,  right stick = "
+         "C-stick,  L2 / R2 = L / R (pressed fully they click, as on a GameCube),  R1 = Z,  D-pad = D-pad. "
+         "Click the touch pad to open or close this menu; L1 / R1 switch its tabs.");
 #elif defined(SR_PHONE)
     heading("Touch screen");
     note("Left half: the control stick (it appears where your thumb lands). Right side: JUMP (A, hold to charge), "
@@ -1992,7 +2030,7 @@ void tab_leaderboards() {
     heading("Time Attack leaderboards");
     ImGui::TextWrapped("Upload your Time Attack times (three laps, one player) to the leaderboards on the Riders "
                        "Rebuilt website.");
-#if !defined(__SWITCH__) && !defined(__ANDROID__) && !defined(SR_IOS)
+#if !defined(__SWITCH__) && !defined(__ANDROID__) && !defined(SR_IOS) && !defined(SR_PS5)
     if (ImGui::Button("Open the Leaderboards page")) SDL_OpenURL(run_upload_page());
 #else
     ImGui::TextUnformatted("teclilla18.github.io/sonic-riders-recomp/leaderboards.html");
@@ -2572,6 +2610,21 @@ void lobby_window() {
                 ImGui::SameLine();
                 if (ImGui::Button("Done")) { settings_apply(); ImGui::CloseCurrentPopup(); }
                 ImGui::EndPopup();
+            }
+#elif defined(SR_PS5)
+            ImGui::Text("Your name: %s", g_settings.online_name[0] ? g_settings.online_name : "Choose a name");
+            {   /* the system keyboard (ps5/src/keyboard_ps5.c): it answers a few frames later */
+                static int naming;
+                if (!naming && ImGui::Button("Change name"))
+                    naming = ps5_kbd_open(0, "Your online name", g_settings.online_name, 20);
+                if (naming) {
+                    char name[128];
+                    int r = ps5_kbd_poll(naming, name, (int)sizeof name);
+                    if (r) {
+                        naming = 0;
+                        if (r > 0 && name[0]) { lan_clean_name(g_settings.online_name, name); settings_apply(); }
+                    }
+                }
             }
 #elif defined(__SWITCH__)
             ImGui::Text("Your name: %s",g_settings.online_name[0]?g_settings.online_name:"Choose a name");
@@ -4098,6 +4151,18 @@ int overlay_native_edit_take(char* out, int cap) {  /* game thread: what was typ
 static void native_edit_service() {  /* the overlay's thread, every frame */
     static int active;
     int want = g_nedit_req.load();
+#ifdef SR_PS5
+    static int ticket;  /* the system keyboard open for the field being edited (ps5/src/keyboard_ps5.c) */
+    if (ticket) {
+        char text[128];
+        int r = ps5_kbd_poll(ticket, text, (int)sizeof text);
+        if (r) {  /* answered: the text replaces the field's and is Done; cancelled or empty closes the field */
+            ticket = 0;
+            if (r > 0 && text[0]) { nedit_push("\r"); nedit_push(text); nedit_push("\n"); }
+            else nedit_push("\x1b");
+        }
+    }
+#endif
     if (want == active) return;
     active = want;
     g_nedit.store(want);
@@ -4119,6 +4184,14 @@ static void native_edit_service() {  /* the overlay's thread, every frame */
             swkbdClose(&kb);
         }
         if (!ok) nedit_push("\x1b");
+    }
+#elif defined(SR_PS5)
+    if (ticket) { ps5_kbd_close(ticket); ticket = 0; }
+    if (want) {
+        ticket = ps5_kbd_open(want == 2 || want == 4,
+                              want == 1 ? "Your online name" : want == 3 ? "The host's address" : "Room code",
+                              g_nedit_init, want == 2 ? 10 : 20);
+        if (!ticket) nedit_push("\x1b");  /* no keyboard: the field closes again (the log says why) */
     }
 #elif !defined(SR_NO_SDL_TEXT)
     if (want) SDL_StartTextInput(); else SDL_StopTextInput();
