@@ -3870,8 +3870,78 @@ static void handle_event(const SDL_Event* e) {
     if (e->type == SDL_KEYDOWN && !e->key.repeat &&
         (e->key.keysym.scancode == SDL_SCANCODE_F11 ||
          (e->key.keysym.scancode == SDL_SCANCODE_RETURN && (e->key.keysym.mod & KMOD_ALT)))) {
-        g_settings.fullscreen = !g_settings.fullscreen;
+        /* the key goes between a window and the last fullscreen kind (borderless unless the menu picked
+         * exclusive) */
+        static int last_fs = FS_BORDERLESS;
+        if (g_settings.fullscreen) last_fs = g_settings.fullscreen, g_settings.fullscreen = FS_WINDOW;
+        else g_settings.fullscreen = last_fs;
         settings_apply();
+    }
+}
+
+/* Window modes (#106). Borderless fullscreen is a plain window without a border placed over the whole display,
+ * never an SDL fullscreen window: on Windows the OpenGL drivers turn a window that exactly covers a monitor into
+ * exclusive fullscreen (the screen blanks while the display switches over, again at every Alt+Tab, and the
+ * monitor's own scaling can change). The window is one pixel taller than the display on Windows, which keeps
+ * the driver from doing that; the extra row lies below the screen. SR_BORDERLESS_EXACT=1: exactly the display.
+ * Exclusive fullscreen is SDL's real fullscreen at the desktop's own resolution and refresh rate. */
+static int g_borderless_on, g_windowed_max;
+static SDL_Rect g_windowed;  /* the window's place and size before borderless fullscreen */
+
+static void window_restore(void) {
+    if (!g_borderless_on) return;
+    g_borderless_on = 0;
+    SDL_SetWindowBordered(g_win, SDL_TRUE);
+    SDL_SetWindowResizable(g_win, SDL_TRUE);
+    if (g_windowed.w > 0 && g_windowed.h > 0) {
+        SDL_SetWindowSize(g_win, g_windowed.w, g_windowed.h);
+        SDL_SetWindowPosition(g_win, g_windowed.x, g_windowed.y);
+    } else {
+        SDL_SetWindowSize(g_win, 1280, 960);
+        SDL_SetWindowPosition(g_win, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+    }
+    if (g_windowed_max) SDL_MaximizeWindow(g_win);
+}
+
+static void apply_window_mode(int mode) {
+    int d = SDL_GetWindowDisplayIndex(g_win);
+    if (d < 0) d = 0;
+    if (SDL_GetWindowFlags(g_win) & SDL_WINDOW_FULLSCREEN) SDL_SetWindowFullscreen(g_win, 0);
+#ifdef _WIN32
+    SDL_Rect b;
+    if (mode == FS_BORDERLESS && SDL_GetDisplayBounds(d, &b) == 0) {
+        if (!g_borderless_on) {
+            g_windowed_max = (SDL_GetWindowFlags(g_win) & SDL_WINDOW_MAXIMIZED) != 0;
+            if (g_windowed_max) SDL_RestoreWindow(g_win);
+            SDL_GetWindowPosition(g_win, &g_windowed.x, &g_windowed.y);
+            SDL_GetWindowSize(g_win, &g_windowed.w, &g_windowed.h);
+        }
+        g_borderless_on = 1;
+        int extra = getenv("SR_BORDERLESS_EXACT") ? 0 : 1;
+        SDL_SetWindowResizable(g_win, SDL_FALSE);
+        SDL_SetWindowBordered(g_win, SDL_FALSE);
+        SDL_SetWindowPosition(g_win, b.x, b.y);
+        SDL_SetWindowSize(g_win, b.w, b.h + extra);
+        SDL_RaiseWindow(g_win);
+        int x, y, w, h;
+        SDL_GetWindowPosition(g_win, &x, &y);
+        SDL_GetWindowSize(g_win, &w, &h);
+        rt_log("[gl] borderless fullscreen: display %d %dx%d at %d,%d, window %dx%d at %d,%d", d, b.w, b.h, b.x, b.y,
+               w, h, x, y);
+        return;
+    }
+    window_restore();
+#endif
+    if (mode == FS_EXCLUSIVE) {
+        SDL_DisplayMode dm;  /* the desktop's own mode: SDL would otherwise pick the one closest to the window */
+        if (SDL_GetDesktopDisplayMode(d, &dm) == 0) SDL_SetWindowDisplayMode(g_win, &dm);
+        SDL_SetWindowFullscreen(g_win, SDL_WINDOW_FULLSCREEN);
+        rt_log("[gl] exclusive fullscreen %dx%d %d Hz", dm.w, dm.h, dm.refresh_rate);
+    } else if (mode == FS_BORDERLESS) {
+        SDL_SetWindowFullscreen(g_win, SDL_WINDOW_FULLSCREEN_DESKTOP);  /* other systems: their own kind */
+        rt_log("[gl] fullscreen (desktop)");
+    } else {
+        rt_log("[gl] windowed");
     }
 }
 
@@ -3891,8 +3961,7 @@ static void sync_fullscreen(void) {
     }
     if (g_settings.fullscreen == applied || getenv("SR_MINIMIZED")) return;
     applied = g_settings.fullscreen;
-    SDL_SetWindowFullscreen(g_win, applied ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
-    rt_log("[gl] %s", applied ? "fullscreen" : "windowed");
+    apply_window_mode(applied);
 }
 
 /* ---- the picture rate (setting pc_fps): see "in-between pictures" above ---- */
@@ -4064,6 +4133,11 @@ static int render_thread(void* arg) {
     rt_thread_pin(1);
     if (!g_headless) {
         SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, g_settings.pad_background ? "1" : "0");
+#ifdef _WIN32
+        /* real pixels on scaled displays (125 %, 150 %...): without it Windows stretched the picture, and a
+         * fullscreen window asked the display for the scaled-down size (#106). SR_DPI_UNAWARE=1: the old way */
+        if (!getenv("SR_DPI_UNAWARE")) SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
+#endif
         if (SDL_InitSubSystem(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) != 0)
             rt_fatal("SDL_InitSubSystem: %s", SDL_GetError());
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
@@ -4082,6 +4156,12 @@ static int render_thread(void* arg) {
         SDL_DisplayMode dm;  /* Steam Deck / gamescope: the window as big as the screen (it is scaled to it) */
         if (!getenv("SR_WINDOW") && settings_handheld_pc() && SDL_GetDesktopDisplayMode(0, &dm) == 0 && dm.w >= 640)
             win_w = dm.w, win_h = dm.h;
+        SDL_Rect ub;  /* the first window fits the screen (real pixels now: a 1080p laptop at 150 %) */
+        if (!getenv("SR_WINDOW") && !settings_handheld_pc() && SDL_GetDisplayUsableBounds(0, &ub) == 0 &&
+            ub.h > 240 && win_h > ub.h * 9 / 10) {
+            win_h = ub.h * 9 / 10;
+            win_w = win_h * 4 / 3;
+        }
         g_win = SDL_CreateWindow("Sonic Riders (native)", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, win_w, win_h,
                                  SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | (minimized ? SDL_WINDOW_MINIMIZED : 0));
         if (!g_win) rt_fatal("SDL_CreateWindow: %s", SDL_GetError());

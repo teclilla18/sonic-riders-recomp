@@ -159,6 +159,7 @@ void settings_load() {
         else g_set.other.push_back({k, v});
     }
     if (g_set.screen == 2) g_set.screen = 3;  /* the removed "16:9 stretched"; 1 = 16:9 stays */
+    if (g_set.fullscreen < 0 || g_set.fullscreen > 2) g_set.fullscreen = 1;
     g_set.hud_stretch = 0;
     g_set.fov = std::clamp(g_set.fov, 80, 130);
     g_set.sharpness = std::clamp(g_set.sharpness, 0, 100);
@@ -857,7 +858,7 @@ void fps_selector(const char* id, float w) {
     }
     g_set_dirty = true;
 }
-const char* kWindow[] = {"Window", "Fullscreen borderless"};
+const char* kWindow[] = {"Window", "Borderless fullscreen", "Exclusive fullscreen"};  /* setting fullscreen 0/1/2 */
 const char* kOnOff[] = {"Off", "On"};
 
 struct Ready {
@@ -907,7 +908,7 @@ void quick_settings(float w) {
     int si = screen_to_idx(g_set.screen);
     if (selector("screen", &si, kScreens, 3, w)) { g_set.screen = idx_to_screen(si); g_set_dirty = true; }
     label("Window mode");
-    if (selector("window", &g_set.fullscreen, kWindow, 2, w)) g_set_dirty = true;
+    if (selector("window", &g_set.fullscreen, kWindow, 3, w)) g_set_dirty = true;
     label("Frame rate");
     fps_selector("fr", w);
     label("Frame counter");
@@ -2032,7 +2033,7 @@ void page_play(float w) {
                                               : std::string("No disc image in baserom\\ (run the install again)"));
         check_line(true, g_ready.saves ? "Saves found (saves\\card_a.raw)" : "No saves yet (made when you first save)");
         check_line(!g_gpu_name.empty(), "Graphics card: " + (g_gpu_name.empty() ? std::string("unknown") : g_gpu_name));
-        std::string sum = std::string(kScreens[screen_to_idx(g_set.screen)]) + "  \xC2\xB7  " + kWindow[g_set.fullscreen ? 1 : 0] +
+        std::string sum = std::string(kScreens[screen_to_idx(g_set.screen)]) + "  \xC2\xB7  " + kWindow[std::clamp(g_set.fullscreen, 0, 2)] +
                           "  \xC2\xB7  " + kFramerates[fps_to_idx()];
         check_line(true, sum);
         ImGui::Spacing();
@@ -2071,12 +2072,13 @@ void page_graphics(float w) {
          "FSR also does the upscaling. Off = the picture as before.");
     ImGui::Spacing();
     section("WINDOW AND FRAME RATE");
-    if (selector("window2", &g_set.fullscreen, kWindow, 2, cw)) g_set_dirty = true;
+    if (selector("window2", &g_set.fullscreen, kWindow, 3, cw)) g_set_dirty = true;
     fps_selector("fr2", cw);
     note("The game always runs at its own speed. Above 60 FPS the PC draws extra pictures between the game's own "
          "for smoother motion (the monitor has to refresh that fast to show them; high rates may need a lower "
          "resolution in the game's F1 menu). Unlimited turns vsync off. "
-         "F11 or Alt+Enter switches fullscreen in the game.");
+         "F11 or Alt+Enter switches fullscreen in the game. Borderless fullscreen never changes the display mode "
+         "(no black screen, quick Alt+Tab); pick Exclusive only if borderless gives you trouble.");
     bool fps = g_set.show_fps != 0;
     if (ImGui::Checkbox("Frame counter in the corner", &fps)) { g_set.show_fps = fps; g_set_dirty = true; }
 }
