@@ -3925,5 +3925,6 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   (SR_DPI_UNAWARE=1 = old); the first window is capped at 90 % of the usable screen height. F11 / Alt+Enter go
   between a window and the last fullscreen kind. Launcher and F1 > Display show three choices; old settings 0/1
   read the same. Other systems keep FULLSCREEN_DESKTOP for borderless.
-- Tested: PC builds; hidden smoke run boots at 59.9 fps, no errors [confirmed]. NOT tested: a visible fullscreen
-  run, Alt+Tab, a scaled display, multi-monitor, the reporter's monitor [uncertain].
+- Tested: PC builds; hidden smoke run boots at 59.9 fps, no errors [confirmed]. Visible run on a 3440x1440 display
+  (RTX 3060): log "window 3440x1441 at 0,0", 59.9 fps, the user saw no black flash at start [confirmed]. NOT tested:
+  Alt+Tab, a scaled display, multi-monitor, Exclusive fullscreen, the reporter's monitor [uncertain].
