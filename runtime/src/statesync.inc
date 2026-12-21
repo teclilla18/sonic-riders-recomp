@@ -13,8 +13,9 @@
  *  - sender: every byte of an owned racer that has ever differed from the baseline is sent each frame, as runs of
  *    (offset, length, bytes) in packets of at most SS_PKT bytes, each usable by itself (UDP may lose any of them);
  *  - receiver: the runs land in a copy of the racer; at each frame end that copy is written over the live racer,
- *    word by word, except words that hold a pointer into game memory on either side (heap addresses differ once
- *    the games differ) and the ranges the drawing code keeps per device (seats.c).
+ *    word by word, except the ranges the drawing code keeps per device (seats.c) and addresses that only one
+ *    machine has (ss_addr_kind below: addresses of things loaded before the race are the same everywhere and are
+ *    taken; while the owner's racer holds on to something made since, only its place is taken).
  * Between two packets the receiving game steps the racer itself with the sender's last controller, so the game's
  * own physics fill the gaps.
  *
@@ -39,7 +40,6 @@
  * SR_SS_EXTRAP=1: the received position is moved on by the racer's last movement times the packet's age.
  * SR_SS_SKIP=<from>-<to>[,...] (hex offsets): more ranges of the racer record that stay local.
  * SR_SS_ONLY=<from>-<to>[,...]: only these ranges are taken from packets.
- * SR_SS_NEARPTR=<bytes, hex>: an address word is taken when it is within that distance of ours (0 = never).
  * SR_SS_SHOT=<race frame>[,...]: a picture at those frames of the race (the same race frame on every machine).
  * SR_SS_LOG=<n>: a summary line every n frames (default 300) and a position line for every racer every 30. */
 enum { SS_PKT = 1000 /* the online server passes 1024 bytes on */, SS_HDR = 20, SS_RACERS = 8, SS_POS = 0x1E4 };
@@ -64,7 +64,7 @@ static uint8_t g_ss_ptr_seen[SS_RACERS][GAME_PLAYER_SIZE / 4];
 static uint32_t g_ss_r;                                    /* the race frame being stepped */
 static uint32_t g_ss_hold_until[SS_RACERS], g_ss_hold_need[SS_RACERS];  /* a copy we hit: left alone meanwhile */
 static struct {
-    unsigned frames, pkts, bytes, mask, changed, recv, stale, applied, ptr_skips, age_n, age_max, late;
+    unsigned frames, pkts, bytes, mask, changed, recv, stale, applied, ptr_skips, age_n, age_max, late, elsewhere;
     double age_sum, err_sum, err_max; unsigned err_n;
 } g_ss_st;
 
@@ -72,16 +72,32 @@ static uint8_t* ss_racer(int i) { return mem_phys((GAME_PLAYERS + (uint32_t)i * 
 static uint32_t ss_be32(const uint8_t* b) { return (uint32_t)b[0] << 24 | (uint32_t)b[1] << 16 | (uint32_t)b[2] << 8 | b[3]; }
 static float ss_bef(const uint8_t* b) { uint32_t v = ss_be32(b); float f; memcpy(&f, &v, 4); return f; }
 static void ss_putf(uint8_t* b, float f) { uint32_t v; memcpy(&v, &f, 4); b[0] = (uint8_t)(v >> 24); b[1] = (uint8_t)(v >> 16); b[2] = (uint8_t)(v >> 8); b[3] = (uint8_t)v; }
-/* a word that is an address in game memory, outside the racer array (racers may point at each other: the same
- * addresses on every machine) and outside the REL's own code and data. As a float such a word would be a negative
- * number below 1e-37: not a real value. (main.dol's sections are not told apart from the heap yet.) */
-static int ss_is_ptr(uint32_t v) {
-    if (v >= 0x81800000u) return 0;                 /* the REL's code, data and bss (the racers too): the same everywhere */
-    return v >= 0x80003000u && v < 0x81C00000u;
+/* Addresses in a racer record. 0 = the word is no address. 1 = an address that means the same on every machine by
+ * itself: another racer, or the REL's code and data (tables, routines). 2 = any other address in game memory. As a
+ * float a word of kind 2 would be a negative number below 1e-37: not a real value.
+ * A kind 2 address is taken only when it refers to the same unchanging thing on both machines. Game memory was
+ * identical on every machine at the switch (lockstep), and each keeps a copy of it from that frame (g_ss_ram0). If
+ * the memory at the address, with the 16 bytes before it (an allocation's header), is unchanged since then on the
+ * owner's machine AND on ours, it holds the same bytes on both: something loaded before the race (the stage's
+ * sections and rails, animation data), not something one machine made since (an effect, a task). The owner says
+ * which of its address words fail that test (the list in every packet); we test our side when we apply. */
+extern const uint32_t g_rel_base, g_rel_bss;  /* recomp_table.h: the REL's fixed image, and where its bss begins */
+static uint8_t* g_ss_ram0;
+static uint8_t g_ss_dyn[SS_RACERS][GAME_PLAYER_SIZE / 4];   /* receiver: address words the owner cannot vouch for */
+static uint8_t g_ss_elsewhere[SS_RACERS];
+static int ss_addr_kind(uint32_t v) {
+    if (v >= GAME_PLAYERS && v < GAME_PLAYERS + SS_RACERS * GAME_PLAYER_SIZE) return 1;
+    if (g_rel_bss > g_rel_base && v >= g_rel_base && v < g_rel_bss) return 1;
+    return v >= 0x80003000u && v < 0x80000000u + GUEST_RAM_SIZE ? 2 : 0;
+}
+static int ss_same_since_switch(uint32_t v) {
+    uint32_t off = v - 0x80000000u;
+    if (!g_ss_ram0 || off < 16 || off + 32 > GUEST_RAM_SIZE) return 0;
+    return !memcmp(mem_phys(off - 16), g_ss_ram0 + off - 16, 48);
 }
 /* kept per device by the drawing code and the loader thread (seats.c seats_sim_hash): never taken from a packet */
 static struct { unsigned from, to; } g_ss_skip[16], g_ss_only[16];
-static int g_ss_nskip, g_ss_nonly; static uint32_t g_ss_nearptr;
+static int g_ss_nskip, g_ss_nonly;
 static int ss_ranges(const char* e, void* out_) {
     struct { unsigned from, to; }* out = out_;
     int n = 0;
@@ -116,7 +132,6 @@ static int ss_env(void) {
         g_ss_extrap = getenv("SR_SS_EXTRAP") && atoi(getenv("SR_SS_EXTRAP"));
         g_ss_nskip = ss_ranges(getenv("SR_SS_SKIP"), g_ss_skip);
         g_ss_nonly = ss_ranges(getenv("SR_SS_ONLY"), g_ss_only);
-        if (getenv("SR_SS_NEARPTR")) g_ss_nearptr = (uint32_t)strtoul(getenv("SR_SS_NEARPTR"), NULL, 16);
         if (getenv("SR_SS_CLOCK")) g_ss_clock = atoi(getenv("SR_SS_CLOCK"));
         if (getenv("SR_SS_LOG")) g_ss_log = atoi(getenv("SR_SS_LOG"));
         if (g_ss_log < 1) g_ss_log = 300;
@@ -143,6 +158,10 @@ static void ss_begin(uint32_t f) {
         n += snprintf(who + n, sizeof who - (size_t)n, " %d", g_ss_owner[i] + 1);
     }
     for (int p = 0; p < MAXP; p++) g_ss_pad[p] = k_neutral;
+    if (!g_ss_ram0) g_ss_ram0 = malloc(GUEST_RAM_SIZE);
+    if (g_ss_ram0) memcpy(g_ss_ram0, mem_phys(0), GUEST_RAM_SIZE);  /* the same on every machine: what addresses are checked against */
+    memset(g_ss_dyn, 0, sizeof g_ss_dyn);
+    rt_log("[ss] addresses taken as they are: racers, REL code and data %08X-%08X; others when unchanged since this frame on both machines", g_rel_base, g_rel_bss);
     rt_log("[ss] frame %u: state sync on (seat %d of %d, %d racers; racer owners:%s; extrapolation %s; word order %s)",
            f, g_me + 1, g_players, ss_racer_count(), who, g_ss_extrap ? "on" : "off",
            ld32(GAME_PLAYERS) == ss_be32(ss_racer(0)) ? "ok" : "UNEXPECTED");
@@ -155,12 +174,19 @@ static void ss_flush(const uint8_t* m, int len) {
         g_ss_st.pkts++; g_ss_st.bytes += (unsigned)len;
     }
 }
+enum { SS_DYN_MAX = 48 };
+static uint16_t g_ss_dyn_out[SS_DYN_MAX]; static int g_ss_dyn_n;  /* the racer being sent */
 static int ss_header(uint8_t* m, int i, uint32_t r, const GcPad* pad) {
     m[0] = 'S'; m[1] = 'R'; m[2] = M_STATE; m[3] = (uint8_t)g_me; m[4] = (uint8_t)i;
     m[5] = pad ? 1 : 0; m[6] = m[7] = 0;
     put32(m + 8, r);
     if (pad) pack(pad, m + 12); else memset(m + 12, 0, 8);
-    return SS_HDR;
+    /* a run at "offset" 0xFFFF: the address words whose target changed on this machine since the switch */
+    int len = SS_HDR;
+    m[len] = 0xFF; m[len + 1] = 0xFF; m[len + 2] = (uint8_t)(g_ss_dyn_n * 2); m[len + 3] = 0;
+    len += 4;
+    for (int k = 0; k < g_ss_dyn_n; k++) { m[len++] = (uint8_t)g_ss_dyn_out[k]; m[len++] = (uint8_t)(g_ss_dyn_out[k] >> 8); }
+    return len;
 }
 /* one racer's bytes to every other seat we have an address for */
 static void ss_send_racer(int i, uint32_t r, const GcPad* pad) {
@@ -171,6 +197,12 @@ static void ss_send_racer(int i, uint32_t r, const GcPad* pad) {
         if (pad) { g_ss_st.changed += cur[j] != g_ss_prev[i][j]; g_ss_st.mask += mask[j]; }  /* numbers for our own racer */
     }
     memcpy(g_ss_prev[i], cur, GAME_PLAYER_SIZE);
+    g_ss_dyn_n = 0;
+    for (unsigned w = 0; w < GAME_PLAYER_SIZE && g_ss_dyn_n < SS_DYN_MAX; w += 4) {
+        if (!(mask[w] | mask[w + 1] | mask[w + 2] | mask[w + 3])) continue;
+        uint32_t v = ss_be32(cur + w);
+        if (ss_addr_kind(v) == 2 && !ss_same_since_switch(v)) g_ss_dyn_out[g_ss_dyn_n++] = (uint16_t)w;
+    }
     uint8_t m[SS_PKT];
     int len = ss_header(m, i, r, pad);
     for (unsigned j = 0; j < GAME_PLAYER_SIZE;) {
@@ -205,7 +237,17 @@ static void ss_handle(int p, const uint8_t* m, int len) {
     for (int at = SS_HDR; at + 4 <= len;) {
         unsigned off = (unsigned)m[at] | (unsigned)m[at + 1] << 8, n = (unsigned)m[at + 2] | (unsigned)m[at + 3] << 8;
         at += 4;
-        if (off + n > GAME_PLAYER_SIZE || at + (int)n > len) return;
+        if (at + (int)n > len) return;
+        if (off == 0xFFFFu) {  /* the owner's list of address words it cannot vouch for */
+            memset(g_ss_dyn[i], 0, sizeof g_ss_dyn[i]);
+            for (unsigned k = 0; k + 1 < n; k += 2) {
+                unsigned w = (unsigned)m[at + k] | (unsigned)m[at + k + 1] << 8;
+                if (w < GAME_PLAYER_SIZE) g_ss_dyn[i][w / 4] = 1;
+            }
+            at += (int)n;
+            continue;
+        }
+        if (off + n > GAME_PLAYER_SIZE) return;
         memcpy(g_ss_remote[i] + off, m + at, n);
         memset(g_ss_got[i] + off, 1, n);
         at += (int)n;
@@ -216,7 +258,7 @@ static void ss_handle(int p, const uint8_t* m, int len) {
 static void ss_apply(int i, uint32_t r) {
     if (!g_ss_rframe[i]) return;
     if (g_ss_hold_until[i]) {  /* we hit this racer: our copy reacts by itself until its owner's packets are from after the hit */
-        int past = g_ss_hold_need[i] != 0xFFFFFFFFu && g_ss_rframe[i] >= g_ss_hold_need[i];
+        int past = g_ss_hold_need[i] != 0xFFFFFFFFu && g_ss_rframe[i] > g_ss_hold_need[i];  /* the packet of that very frame was made before the hit ran */
         if (!past && r < g_ss_hold_until[i]) return;
         rt_log("[sshit] r=%u: racer %d's copy follows its owner again (%s)", r, i + 1, past ? "its packets are from after the hit" : "time ran out");
         g_ss_hold_until[i] = 0;
@@ -240,26 +282,45 @@ static void ss_apply(int i, uint32_t r) {
         g_ss_st.err_sum += d; g_ss_st.err_n++;
         if (d > g_ss_st.err_max) g_ss_st.err_max = d;
     }
+    /* pass 1: which words can be taken. An address is taken when it means the same on both machines (above). If the
+     * owner's racer holds on to something we cannot refer to and ours holds nothing there, its state cannot be made
+     * true here (a state's routine would follow an address we do not have: the crash of 2026-12-21, a CPU racer in a
+     * spin section on its owner's machine only): then only its place and heading are taken, and the game here keeps
+     * stepping it by itself. */
+    static uint8_t take[GAME_PLAYER_SIZE / 4];
+    int elsewhere = 0; unsigned ew = 0; uint32_t ev = 0;
     for (unsigned w = 0; w < GAME_PLAYER_SIZE; w += 4) {
+        take[w / 4] = 0;
         if (!(g_ss_got[i][w] | g_ss_got[i][w + 1] | g_ss_got[i][w + 2] | g_ss_got[i][w + 3])) continue;
         uint32_t rv = ss_be32(rem + w), lv = ss_be32(live + w);
         if (rv == lv) continue;
         int loc = ss_local_only(w) + ss_local_only(w + 1) + ss_local_only(w + 2) + ss_local_only(w + 3);
         if (loc == 4) continue;
-        if (loc) {  /* bytes of different kinds share the word (never an address) */
-            for (unsigned b = w; b < w + 4; b++) if (g_ss_got[i][b] && !ss_local_only(b)) live[b] = rem[b];
-            continue;
+        if (loc) { take[w / 4] = 2; continue; }  /* bytes of different kinds share the word (never an address): byte by byte */
+        int kr = ss_addr_kind(rv), kl = ss_addr_kind(lv), ok = 1;
+        if (kr == 2) ok = !g_ss_dyn[i][w / 4] && ss_same_since_switch(rv);
+        else if (kl == 2 && kr == 0) ok = ss_same_since_switch(lv);  /* ours points at something made here: it stays */
+        if (ok) { take[w / 4] = 1; continue; }
+        g_ss_st.ptr_skips++;
+        if (kr == 2 && kl != 2 && !elsewhere) { elsewhere = 1; ew = w; ev = rv; }
+        if (!g_ss_ptr_seen[i][w / 4]) {
+            g_ss_ptr_seen[i][w / 4] = 1;
+            rt_log("[ss] racer %d +0x%03X holds an address only one machine has (ours %08X, theirs %08X): left alone", i + 1, w, lv, rv);
         }
-        int close_by = g_ss_nearptr && ss_is_ptr(rv) && ss_is_ptr(lv) && (rv > lv ? rv - lv : lv - rv) <= g_ss_nearptr;
-        if (!close_by && (ss_is_ptr(rv) || ss_is_ptr(lv))) {
-            g_ss_st.ptr_skips++;
-            if (!g_ss_ptr_seen[i][w / 4]) {
-                g_ss_ptr_seen[i][w / 4] = 1;
-                rt_log("[ss] racer %d +0x%03X holds an address (ours %08X, theirs %08X): left alone", i + 1, w, lv, rv);
-            }
-            continue;
-        }
-        memcpy(live + w, rem + w, 4);
+    }
+    if (elsewhere != g_ss_elsewhere[i]) {
+        g_ss_elsewhere[i] = (uint8_t)elsewhere;
+        static unsigned said;
+        if (said++ < 40)
+            rt_log(elsewhere ? "[ss] r=%u: racer %d holds on to something only its owner has (+0x%03X = %08X): only its place is taken"
+                             : "[ss] r=%u: racer %d is taken whole again", r, i + 1, ew, ev);
+    }
+    g_ss_st.elsewhere += (unsigned)elsewhere;
+    /* pass 2 */
+    for (unsigned w = 0; w < GAME_PLAYER_SIZE; w += 4) {
+        if (!take[w / 4] || (elsewhere && (w < SS_POS || w >= SS_POS + 0x2Cu))) continue;
+        if (take[w / 4] == 2) { for (unsigned b = w; b < w + 4; b++) if (g_ss_got[i][b] && !ss_local_only(b)) live[b] = rem[b]; }
+        else memcpy(live + w, rem + w, 4);
     }
     if (g_ss_extrap && age)
         for (int k = 0; k < 3; k++) ss_putf(live + SS_POS + k * 4, pos[k] + g_ss_vel[i][k] * (float)age);
@@ -303,11 +364,11 @@ static void ss_report(uint32_t f, uint32_t r) {
     double mine = (double)n;
     rt_log("[ss] frame %u (race frame %u): sent %.1f packets, %.0f bytes a frame (%u racers; our own: %.0f bytes ever changed, %.0f changed "
            "per frame); received %.1f packets a frame (%u older ones dropped); age of the others' racers %.2f frames "
-           "(most %u, %u ahead of us); our guess was off by %.2f units (most %.2f); %u address words left alone; %u frames at catch-up pace",
+           "(most %u, %u ahead of us); our guess was off by %.2f units (most %.2f); %u address words left alone, %u racer-frames place only; %u frames at catch-up pace",
            f, r, (double)g_ss_st.pkts / n, (double)g_ss_st.bytes / n, own, (double)g_ss_st.mask / mine,
            (double)g_ss_st.changed / mine, (double)g_ss_st.recv / n, g_ss_st.stale,
            g_ss_st.age_n ? g_ss_st.age_sum / g_ss_st.age_n : 0, g_ss_st.age_max, g_ss_st.late,
-           g_ss_st.err_n ? g_ss_st.err_sum / g_ss_st.err_n : 0, g_ss_st.err_max, g_ss_st.ptr_skips, g_ss_fast);
+           g_ss_st.err_n ? g_ss_st.err_sum / g_ss_st.err_n : 0, g_ss_st.err_max, g_ss_st.ptr_skips, g_ss_st.elsewhere, g_ss_fast);
     g_ss_fast = 0;
     memset(&g_ss_st, 0, sizeof g_ss_st);
 }

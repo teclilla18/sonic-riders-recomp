@@ -3931,3 +3931,12 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   stretches of 40+ frames on the other machine (3 of 10 pictures; 8 of 8 at one moment, 0 of 8 without the files)
   [confirmed, cause open]. Also: the existing lobby stalled at session start in 4 of ~35 runs and never paired
   with 3-10% packet loss (3 of 3) [confirmed, not looked into].
+- **Correction, the "missing custom model"** (same day): not a bug. The game draws another racer as a full model
+  only near the view's own racer; the test camera (`SR_CAMTARGET`) looks at a racer that is often far away. Lockstep
+  with the same camera shows the marker alone in 6 of 8 pictures too; the model draw ran every frame with a sound
+  pose [confirmed]. Found while looking: with the movement state now taken from packets the guest crashed once
+  (a CPU racer's spin-section state without the section's address, fn 818A33F8 via the state table in 8189F498)
+  [confirmed, crash stack]. Fix: an address is taken when it is a racer, REL code/data, or points at memory unchanged
+  since the switch on both machines (each keeps a copy of game memory from that frame); otherwise only the racer's
+  place is taken. 6 full races after it, no crash. One commit (d1494daf) took every address from 81800000 up, the
+  REL's bss with it: wrong, replaced.

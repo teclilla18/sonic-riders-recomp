@@ -26,8 +26,8 @@ player sees the other racers a little in the past. A slow line makes the *others
   The seat's own racer every frame with its controller; CPU racers 20 times a second in turns. New message type
   `M_STATE` (13), accepted from any seat, so it uses direct links where they exist.
 - Receiver: the runs land in a copy of the racer. At each frame end the copy is written over the live racer word by
-  word, except (a) words holding an address in game memory on either side, outside the racer array (heap addresses
-  differ once the games differ), (b) the ranges the drawing code and loader keep per device (the list in seats.c).
+  word, except (a) addresses only one machine has (the rule is in "A crash that fix uncovered" below), (b) the
+  ranges the drawing code and loader keep per device (the list in seats.c), byte by byte.
   Between packets the receiving game steps that racer itself with the sender's last controller: the game's own
   physics and animation fill the gaps.
 - No field knowledge: the code never names what a racer field is (only +0x1E4, the position, for the measurements
@@ -38,8 +38,7 @@ player sees the other racers a little in the past. A slow line makes the *others
   clock's catch-up pace until level; nobody slows down (`SR_SS_CLOCK=0` = off).
 - `SR_SS_EXTRAP=1`: the received position is moved on by the racer's last movement x the packet's age.
 - Test switches: `SR_SS_SHOT=<race frames>` pictures, `SR_SS_LOG=<n>` summary period, `SR_SS_SKIP=<from>-<to>,...` /
-  `SR_SS_ONLY=...` (hex offsets: more local ranges / only these ranges), `SR_SS_NEARPTR=<hex>` (take an address word
-  within that distance of ours).
+  `SR_SS_ONLY=...` (hex offsets: more local ranges / only these ranges).
 
 ## How it was measured
 
@@ -153,22 +152,43 @@ racer (e.g. `1:0,-1,soap` = Sonic's Soap Shoes).
 With the files loaded [confirmed, PC]: the other player's racer is drawn with its custom model and pose on both
 screens (Sonic running, Shadow skating with jets, tricks), and the position numbers are unchanged (150 ms with
 prediction: mean 0.7 units = 1.4 frames of travel; a racer's record now differs in ~1,500 bytes).
-**Open bug**: in 3 of 10 pictures of the host's screen the other player's Shadow was not drawn at all, only its
-"2P" tag, while the owner's screen showed it (race frames 2200 and 3500 at 0 ms, 2400 at 150 ms); state and clip
-numbers at those frames were equal on both machines and the same as at frames where it was drawn. Not seen in the
-runs without the files (6 of 6 drawn while on the course). Same race, same moment, host's screen, eight pictures
-from race frame 2190 to 2230: with the files the model is missing in all eight (so for 40 frames or more, not a
-flicker), without the files it is drawn in all eight [confirmed]. So the custom model's drawing of a racer owned by
-another machine fails for stretches under state sync; cause not found yet (first suspects: the Shoes' own per-racer
-state that the copy never receives, or a pose built from a racer record that was written over). After the per-byte
-fix below it is still there: drawn at race frames 1600-2400, missing at 2600, 2900 and 3500 (4 of 8 pictures with
-3200, where the owner's own screen was hidden by dust).
+**Not a bug, a test-camera effect (corrected 2026-12-21)**: in many pictures of the host's screen the other
+player's Shadow was not drawn, only its "2P" tag, while the owner's screen showed it; first reported here as an open
+bug of the custom models. It is the game's own rule: the multiplayer scene draws another racer as a full model only
+near the view's own racer (distance / section cut, eight-players.md "Followed racer drawn as a marker"), and the
+test points the host's camera at the other racer with `SR_CAMTARGET`, which does not move that rule. Evidence
+[confirmed]: the model draw ran 120 times a second with a sound pose the whole time (probe in rr_anim.c, removed);
+with the two players' racers 126-848 units apart it was missing in 8 of 8 pictures, at 23-115 apart in 2 of 16;
+and **in lockstep, same camera, it was missing in 6 of 8 pictures too**. It also happened once without the files.
+Whenever the racers were near each other the custom model was drawn with the right pose on both screens. The test
+script now prints how far apart the two racers are at each picture and says when to expect a marker.
 
 **A copy bug found on the way, fixed**: ranges kept local were skipped in whole 4-byte words, so the movement state
 (+0x1034, next to the lighting byte +0x1036) and the CPU flag (+0xBC, next to the animation bank +0xBE) were never
 taken from packets; a copy's state came only from the local game stepping it with the owner's controller. Now a
 word with both kinds of bytes is copied byte by byte. All numbers in "Results" above were measured before this fix;
 after it, same PC: position off by 0.3-0.4 units (1.0 frame of travel), was 0.5 (1.7).
+
+**A crash that fix uncovered, fixed (addresses)**: with the state taken, the guest crashed once (race frame ~1860,
+the first crash in ~45 races): a CPU racer was in a stick-spin section on the host, its state arrived, but the
+section's address (+0x61C) was "left alone" like every address, so the state's routine (fn 818A33F8, reached from
+the state table in fn 8189F498) followed an address the copy did not have [confirmed: crash stack]. A state and the
+addresses it uses must arrive together or not at all. Rule now (statesync.inc `ss_addr_kind`):
+- Another racer, or the REL's code and data (81800000-819FF380: tables, routines): taken as they are. (For one
+  commit every address from 81800000 up was taken, the REL's bss with it; that was wrong, bss holds live objects.)
+- Any other address: taken when the memory it points at (with the 16 bytes before it, an allocation's header) is
+  unchanged since the switch on the owner's machine and on ours. Game memory was identical at the switch, and each
+  machine keeps a copy of it from that frame (28 MiB), so "unchanged on both" means the same bytes on both: something
+  loaded before the race (the stage's sections and rails, animation data), not something made since. The owner
+  sends the list of its address words that fail the test in every packet; the receiver tests its own side.
+- While the owner's racer holds an address that cannot be taken and ours holds none there, only its place and
+  heading are taken and the game here keeps stepping it (the log says so; "racer-frames place only" in the summary).
+After it: 5 full races (4,200 race frames each; three at 0 ms, two at 150 ms, one with Super Shadow) and 3 attack
+runs, no crash. Address words left alone per 300 frames: 0-14 on the host, 0-60 on the guest (mostly two animation
+words per CPU racer that point into different memory on the two machines). The place-only fallback was needed in
+one race, for one CPU racer on the guest, 36 racer-frames (+0x898 held an address only the host had).
+A knock's hold also ended one frame early (the packet of the frame the hit ran in was made before the hit): the
+copy flickered out of the knock for a frame; fixed (the hold now waits for a later frame).
 The Shoes' own state outside game memory (start charge, Soap switch, skate clocks: shoes_gear.c, rr_anim.c,
 rr_run.c) is still not sent; rr_anim builds its pose render-only from what the game computed for that racer.
 

@@ -176,6 +176,18 @@ def report(logs):
         for m in re.finditer(r"\[sspos\] r=(\d+) racer=(\d+) own=(\d) lap=(\d+) x=(\S+) y=(\S+) z=(\S+)", t):
             d[(int(m[1]), int(m[2]))] = (int(m[3]), int(m[4]), float(m[5]), float(m[6]), float(m[7]))
         pos.append(d)
+    # Pictures: the game draws another racer as a full model only near the view's own racer (the multiplayer scene's
+    # distance / section cut, docs/notes/eight-players.md), in lockstep too. With SR_CAMTARGET on a far racer the
+    # picture shows its marker alone: that is the game's rule, not a missing model.
+    for i, t in enumerate(texts):
+        for m in re.finditer(r"\[ss\] picture at race frame (\d+)", t):
+            f = int(m[1]) - int(m[1]) % 30
+            own = [k[1] for k, v in pos[i].items() if k[0] == f and v[0]]
+            other = [k[1] for k, v in pos[i].items() if k[0] == f and not v[0]]
+            if own and other and (f, 1) in pos[i] and (f, 2) in pos[i]:
+                d = math.dist(pos[i][(f, 1)][2:], pos[i][(f, 2)][2:])
+                print(f"p{i + 1}: picture at race frame {m[1]}: racers 1 and 2 are {d:.0f} units apart"
+                      f"{' (far: expect a marker, not a model, for the other one)' if d > 100 else ''}")
     racers = sorted({k[1] for d in pos for k in d})
     for racer in racers:
         owner = next((i for i, d in enumerate(pos) if any(k[1] == racer and v[0] for k, v in d.items())), None)
