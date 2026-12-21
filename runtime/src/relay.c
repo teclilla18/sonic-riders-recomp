@@ -209,7 +209,12 @@ static void send_simple(int type, const uint8_t* body, int len) {
  * turns it off (tests, or a player who wants the server path). */
 enum { DIRECT_PUNCH_SIZE = 22 };
 #define DIRECT_DOWN_NS 1000000000ull
-typedef struct { struct sockaddr_in addr; int known, verified, up, rtt_ms; uint64_t since, heard_answer, sent; } Direct;
+/* addr: where PUNCH and game packets go (the server's public address of the seat, or its home-network address once
+ * that answered); pub: the public address from PEERS (a new one means the seat moved); lan: the seat's home-network
+ * address, heard from its LAN hint (lan_lobby.c LANSEAT). Two devices behind one router share the public address and
+ * most routers do not loop it back, so without lan they always went through the server (2026-12-21: 67 ms, 10
+ * frames of input delay between a PC and a device in the same house). */
+typedef struct { struct sockaddr_in addr, pub, lan; int known, verified, up, rtt_ms, lan_known; uint64_t since, heard_answer, sent; } Direct;
 static Direct direct[RELAY_SEATS];
 static uint64_t direct_key, peers_asked, direct_log;
 static unsigned direct_sent, direct_got; /* game packets on direct links (SR_RELAYLOG=1 logs them every 5 s) */
@@ -229,7 +234,12 @@ static void direct_send_punch(int s, int answer, uint64_t t) {
     uint8_t b[DIRECT_PUNCH_SIZE];
     head(b, T_PUNCH, 0);
     put64(b + 4, direct_key); b[12] = (uint8_t)direct_seat; b[13] = (uint8_t)answer; put64(b + 14, t);
-    inet_send(b, sizeof b, &direct[s].addr);
+    Direct* d = &direct[s];
+    static int no_pub = -1; /* SR_TEST_NO_PUBLIC_PUNCH=1 (tests): the public path is dead, as behind a router without hairpin */
+    if (no_pub < 0) no_pub = getenv("SR_TEST_NO_PUBLIC_PUNCH") != NULL;
+    int on_pub = d->addr.sin_addr.s_addr == d->pub.sin_addr.s_addr && d->addr.sin_port == d->pub.sin_port;
+    if (!(no_pub && on_pub)) inet_send(b, sizeof b, &d->addr);
+    if (d->lan_known && on_pub) inet_send(b, sizeof b, &d->lan); /* not up yet: try the home network too */
 }
 static void direct_pump(uint64_t now) {
     if (direct_off() || ri.state != RELAY_ONLINE || !ri.in_room || ri.room_state == RELAY_ROOM_RETURNING) {
@@ -272,10 +282,10 @@ static void direct_peers(const uint8_t* b, int n, uint64_t now) { /* T_PEERS bod
         a.sin_family = AF_INET; memcpy(&a.sin_addr.s_addr, e + 1, 4); a.sin_port = htons((uint16_t)get16(e + 5));
         listed[s] = 1;
         Direct* d = &direct[s];
-        if (!d->known || d->addr.sin_addr.s_addr != a.sin_addr.s_addr || d->addr.sin_port != a.sin_port) {
+        if (!d->known || d->pub.sin_addr.s_addr != a.sin_addr.s_addr || d->pub.sin_port != a.sin_port) {
             if (d->up) rt_log("[direct] seat %d moved: trying again", s + 1);
             memset(d, 0, sizeof *d);
-            d->addr = a; d->known = 1; d->since = now;
+            d->addr = d->pub = a; d->known = 1; d->since = now;
             rt_log("[direct] seat %d: trying a direct link", s + 1);
         }
     }
@@ -288,10 +298,19 @@ static void direct_peers(const uint8_t* b, int n, uint64_t now) { /* T_PEERS bod
 /* A datagram that did not come from the server: a PUNCH, or lobby / race data from a verified seat. */
 static int direct_in(unsigned char* b, int n, struct sockaddr_in* from) {
     int s = -1;
+    int via_lan = 0;
     for (int i = 0; i < RELAY_SEATS && s < 0; i++)
         if (direct[i].known && direct[i].addr.sin_addr.s_addr == from->sin_addr.s_addr && direct[i].addr.sin_port == from->sin_port) s = i;
+    for (int i = 0; i < RELAY_SEATS && s < 0; i++)
+        if (direct[i].known && direct[i].lan_known && direct[i].lan.sin_addr.s_addr == from->sin_addr.s_addr &&
+            direct[i].lan.sin_port == from->sin_port) s = i, via_lan = 1;
     if (s < 0) return -1; /* not ours: the caller handles it as before */
     Direct* d = &direct[s];
+    {   /* SR_TEST_NO_PUBLIC_PUNCH=1: nothing arrives on the public path either */
+        static int no_pub = -1;
+        if (no_pub < 0) no_pub = getenv("SR_TEST_NO_PUBLIC_PUNCH") != NULL;
+        if (no_pub && !via_lan && d->addr.sin_addr.s_addr == d->pub.sin_addr.s_addr && d->addr.sin_port == d->pub.sin_port) return 0;
+    }
     uint64_t now = platform_now_ns();
     static uint64_t drop_ns = 1, first_up; /* SR_DIRECT_DROP_AFTER=<s>: test hook, this game goes deaf to direct
                                              * packets that long after the first link came up (fallback test) */
@@ -299,6 +318,7 @@ static int direct_in(unsigned char* b, int n, struct sockaddr_in* from) {
     if (drop_ns && first_up && now - first_up > drop_ns) return 0;
     if (n == DIRECT_PUNCH_SIZE && b[0] == 'R' && b[1] == 'R' && b[2] == 1 && b[3] == T_PUNCH) {
         if (get64(b + 4) != direct_key || b[12] != s) return 0;
+        if (via_lan) d->addr = d->lan; /* the seat answers on the home network: use that path from now on */
         d->verified = 1;
         if (!b[13]) { direct_send_punch(s, 1, get64(b + 14)); return 0; }
         uint64_t t = get64(b + 14);
@@ -308,7 +328,9 @@ static int direct_in(unsigned char* b, int n, struct sockaddr_in* from) {
         if (!d->up) {
             d->up = 1;
             if (!first_up) first_up = now;
-            rt_log("[direct] seat %d: direct link up, %d ms round trip (online server %d ms from here)", s + 1, d->rtt_ms, ri.rtt_ms);
+            int home = d->lan_known && d->addr.sin_addr.s_addr == d->lan.sin_addr.s_addr && d->addr.sin_port == d->lan.sin_port;
+            rt_log("[direct] seat %d: direct link up%s, %d ms round trip (online server %d ms from here)", s + 1,
+                   home ? " on this home network" : "", d->rtt_ms, ri.rtt_ms);
         }
         return 0;
     }
@@ -318,6 +340,42 @@ static int direct_in(unsigned char* b, int n, struct sockaddr_in* from) {
     return n;
 }
 void relay_direct_pump(void) { direct_pump(platform_now_ns()); }
+
+/* Same-house direct links (lan_lobby.c broadcasts these on the home network, UDP 7779). The tag is a hash of the room
+ * key, so the key itself never goes on the network; a seat's home address is only used after a PUNCH from it with
+ * the key. Older games ignore the broadcast and keep the server path. */
+static uint64_t direct_tag(void) {
+    uint64_t h = 0xCBF29CE484222325ull;
+    for (int i = 0; i < 8; i++) h = (h ^ ((direct_key >> (8 * i)) & 0xFF)) * 0x100000001B3ull;
+    return h ^ 0x5352484F4D454E45ull; /* never equal to the key */
+}
+static int direct_nolan(void) { /* SR_DIRECT_NOLAN=1 (tests): no home-network links, the old behaviour */
+    static int off = -1;
+    if (off < 0) off = getenv("SR_DIRECT_NOLAN") != NULL;
+    return off;
+}
+int relay_lan_wanted(uint64_t* tag, int* seat) {
+    if (direct_off() || direct_nolan() || !direct_key || direct_seat < 0) return 0;
+    int want = 0;
+    for (int s = 0; s < RELAY_SEATS; s++)
+        if (direct[s].known && !direct[s].up) want = 1;
+    if (!want) return 0;
+    *tag = direct_tag(); *seat = direct_seat;
+    return 1;
+}
+void relay_lan_hint(uint64_t tag, int seat, uint32_t ip, int port) {
+    if (direct_off() || direct_nolan() || !direct_key || tag != direct_tag() || seat < 0 || seat >= RELAY_SEATS || seat == direct_seat) return;
+    Direct* d = &direct[seat];
+    if (!d->known || d->up || port <= 0) return;
+    int loop = (ip >> 24) == 127;
+    if (d->lan_known && loop && (ntohl(d->lan.sin_addr.s_addr) >> 24) != 127) return; /* keep a real home address */
+    struct sockaddr_in a; memset(&a, 0, sizeof a);
+    a.sin_family = AF_INET; a.sin_addr.s_addr = htonl(ip); a.sin_port = htons((uint16_t)port);
+    if (d->lan_known && d->lan.sin_addr.s_addr == a.sin_addr.s_addr && d->lan.sin_port == a.sin_port) return;
+    d->lan = a; d->lan_known = 1;
+    rt_log("[direct] seat %d is on this home network: trying there too", seat + 1); /* never the address */
+    direct_send_punch(seat, 0, platform_now_ns());
+}
 int relay_direct_to(const void* to, void* real_out) {
     int s = relay_seat_of(to);
     if (s < 0 || !direct[s].up) return 0;

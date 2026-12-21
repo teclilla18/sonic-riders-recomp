@@ -8,6 +8,10 @@
   who had their own songs on the title screen made the room fail right after it started ("connection lost", every
   try). Their game started the room one step behind the others. Fixed, and custom music now really is off during
   online rooms on every machine: everyone hears the game's own songs there (your songs still play offline).
+- **Online: devices in the same house connect straight to each other.** Two devices on one home network (for
+  example a PC and a phone) always played through the online server, because most routers do not let a device
+  reach another one in the same house by the house's internet address. That doubled the ping and the input delay
+  (a test: 10 frames). The games now also find each other on the home network and link up directly there.
 
 ## v0.15.5 · Better Online Compatibility (2026-12-20)
 

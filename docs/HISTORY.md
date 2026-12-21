@@ -3967,3 +3967,19 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - Test tool lesson: autoqa.py copied the exe over rr-test.exe and silently ran the OLD build when an earlier run
   still held it; the worktree copy now refuses to start then.
 
+## 2026-12-21: same-house devices played through the server (user test)
+
+- User test of the custom-music fix (PC host + one device at home): worked, 14,232 frames equal, but the input delay
+  was "horrible". Log: `[direct] seat 2: trying a direct link` never came up, room through the online server
+  (33 ms each way), ping 67 ms, jitter 17 ms, automatic delay 10 frames [confirmed from the log].
+- Cause [likely]: direct links only punched the public address the server sees; both devices share it and the
+  router does not loop it back (no hairpin). Fix: LANSEAT broadcast on the home network + the seat's home address
+  as a second PUNCH target (docs/notes/online-relay.md "Direct links", relay.c, lan_lobby.c). No server change,
+  no NET_COMPAT change; old games keep the server path.
+- PC tests (two copies, private relay): SR_TEST_NO_PUBLIC_PUNCH=1 + SR_DIRECT_NOLAN=1 = no link, all through the
+  server (the user's case) [confirmed]; SR_TEST_NO_PUBLIC_PUNCH=1 alone = "direct link up on this home network",
+  7,677 game packets direct, 4,200 frames equal [confirmed]; normal path + a NOLAN guest: link up as before, equal
+  [confirmed]. Not tested: two real devices on a real router, phones, Switch, Mac.
+- Seen in every run (also before this change): a guest's direct link drops once at session start ("no answer for
+  1 s"), and comes back [uncertain why: probably the session start stalls the pump for over a second].
+
