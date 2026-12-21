@@ -36,6 +36,8 @@ typedef struct {
     /* motion map */
     int map_id[128]; int map_clip[128]; int map_ground[128]; int nmap; int default_clip;
     float gear_offset[3];
+    float card_offset[3], card_yaw;  /* card: the figure moved (model units) and turned about its up axis (degrees) */
+    float card_scale;       /* Player Entry card: size of the figure (motion-map.ini "card_scale", default 1) */
     int gear_joint;         /* the joint that carries the gear (motion-map.ini "gear_joint"), -1 = the origin */
     /* gear (rigid) */
     float (*gpos)[3], (*gnrm)[3], (*guv)[2]; uint32_t* gidx; CrPrim* gprim; int gnprim, gnverts, gnidx;
@@ -233,6 +235,7 @@ static int cr_load(CrModel* m, unsigned racer) {
     /* motion map */
     m->default_clip = m->nanim ? 0 : -1;
     m->gear_joint = -1;
+    m->card_scale = 1.0f;
     snprintf(path, sizeof path, "%s/motion-map.ini", dir);
     FILE* f = fopen(path, "r");
     while (f && fgets(line, sizeof line, f)) {
@@ -240,9 +243,12 @@ static int cr_load(CrModel* m, unsigned racer) {
         if (line[0] == '#' || sscanf(line, " %31[^= ] = %63[^\r\n]", key, val) != 2) continue;
         int ground = 0;  /* "<id> = <clip>, ground": an on-foot clip, placed on the ground instead of the board */
         char* comma = strchr(val, ',');
-        if (comma && strcmp(key, "hide_materials") && strcmp(key, "offset")) { ground = strstr(comma, "ground") != NULL; *comma = 0; }
+        if (comma && strcmp(key, "hide_materials") && strcmp(key, "offset") && strcmp(key, "card_offset")) { ground = strstr(comma, "ground") != NULL; *comma = 0; }
         if (!strcmp(key, "offset")) { sscanf(val, "%f %f %f", &m->gear_offset[0], &m->gear_offset[1], &m->gear_offset[2]); continue; }
         if (!strcmp(key, "gear_joint")) { m->gear_joint = atoi(val); continue; }
+        if (!strcmp(key, "card_offset")) { sscanf(val, "%f %f %f", &m->card_offset[0], &m->card_offset[1], &m->card_offset[2]); continue; }
+        if (!strcmp(key, "card_yaw")) { m->card_yaw = (float)atof(val); continue; }
+        if (!strcmp(key, "card_scale")) { m->card_scale = (float)atof(val); if (m->card_scale < 0.1f || m->card_scale > 10.0f) m->card_scale = 1.0f; continue; }
         if (!strcmp(key, "hide_materials")) {  /* parts the character does not show, by material index */
             for (char* t = strtok(val, " ,"); t; t = strtok(NULL, " ,"))
                 for (int i = 0; i < m->nprim; i++) if (m->prim[i].material == atoi(t)) m->prim[i].hidden = 1;
@@ -372,6 +378,18 @@ void gx_draw_custom_racer(const uint32_t* board, const uint32_t* ground_mtx, uns
     int clip = m->default_clip, on_ground = 0;
     for (int i = 0; i < m->nmap; i++) if (m->map_id[i] == anim_id) { clip = m->map_clip[i]; on_ground = m->map_ground[i]; }
     const uint32_t* transform = on_ground ? ground_mtx : board;
+    uint32_t card_mtx[12];
+    if (anim_id == -1) {  /* the card figure: view * T(card_offset) * RotY(card_yaw) * S(card_scale) */
+        float tm[12], o[12];
+        const float yaw = m->card_yaw * 3.14159265f / 180.0f, cs = cosf(yaw) * m->card_scale, sn = sinf(yaw) * m->card_scale;
+        const float L[12] = {cs, 0, sn, m->card_offset[0], 0, m->card_scale, 0, m->card_offset[1], -sn, 0, cs, m->card_offset[2]};
+        memcpy(tm, transform, sizeof tm);
+        for (int rr = 0; rr < 3; rr++)
+            for (int cc = 0; cc < 4; cc++)
+                o[rr * 4 + cc] = tm[rr * 4] * L[cc] + tm[rr * 4 + 1] * L[4 + cc] + tm[rr * 4 + 2] * L[8 + cc] + (cc == 3 ? tm[rr * 4 + 3] : 0);
+        memcpy(card_mtx, o, sizeof card_mtx);
+        transform = card_mtx;
+    }
     /* pose: rest, then the clip's channels (looping), then world matrices down the hierarchy */
     static CrTrs local[1024];
     static float world[1024][16];

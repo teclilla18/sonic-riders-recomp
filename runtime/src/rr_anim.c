@@ -1897,7 +1897,9 @@ static int g_card_hands;
 static uint32_t g_menu_obj;  /* the card whose draw gets our pose (render-only), until its draw ends */
 static int g_menu_slot;
 static uint32_t g_menu_custom_obj;  /* an added character's confirmed card: our renderer draws it, the game's model is hidden */
-static int g_menu_custom_seat, g_menu_custom_on;
+static int g_menu_custom_seat, g_menu_custom_on;  /* on: 1 an added character (the game's draws hidden), 2 only an added gear */
+static int g_menu_custom_mode;
+static const char* g_menu_custom_gear;
 static Mtx g_menu_custom_b, g_menu_custom_g;  /* view matrices for the card's end (the card's projection is set by then) */
 static Mtx g_menu_custom_gw[160];  /* the card's node world matrices (its skeleton has at most a few dozen) */
 void custom_racer_card(int seat, const float* board, const float* ground);
@@ -1981,7 +1983,17 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
         if (g_nodes.n > 160) return;
         g_menu_custom_obj = obj;
         g_menu_custom_seat = (int)player;
+        g_menu_custom_mode = 1;
         return;
+    }
+    /* a game-drawn character on an added gear that has its own model: the card gets the gear too (its pack has none) */
+    g_menu_custom_gear = player < 4 ? custom_gear_for((int)player) : NULL;
+    if (g_menu_custom_gear && read_nodes(&g_nodes, obj) && g_nodes.n > 2 && g_nodes.n <= 160) {
+        for (int i = 0; i < g_nodes.n; i++) m_load(g_menu_custom_gw[i], matlist + 0x30u * (uint32_t)i);
+        g_menu_custom_obj = obj;
+        g_menu_custom_seat = (int)player;
+        g_menu_custom_mode = 2;
+        return;  /* (a Running Shoes gear is never an added gear: nothing of the Shoes path is skipped) */
     }
     const int air_shoes = shadow_shoes_racer(racer);
     if (player != 0 && !confirmed && !air_shoes) return;
@@ -2734,12 +2746,12 @@ void rr_anim_menu_draw(uint32_t obj, uint32_t palette) {
             if (!m_inv(inv, mib)) continue;
             m_load(f, palette + 0x30u * (uint32_t)pi);
             m_mul(X, f, inv);
-            m_mul(b, X, g_menu_custom_gw[1]);
-            memcpy(g, X, sizeof g);
+            m_mul(b, X, g_menu_custom_gw[g_menu_custom_mode == 2 ? 2 : 1]);  /* the gear node / the board base */
+            m_mul(g, X, g_menu_custom_gw[0]);  /* the card figure's root: where a standing character is put */
             memcpy(g_menu_custom_b, b, sizeof b);
             memcpy(g_menu_custom_g, g, sizeof g);
-            gx_racer_tag(2u);
-            g_menu_custom_on = 1;
+            if (g_menu_custom_mode == 1) gx_racer_tag(2u);
+            g_menu_custom_on = g_menu_custom_mode;
             break;
         }
         return;
@@ -2767,9 +2779,13 @@ void rr_anim_menu_draw(uint32_t obj, uint32_t palette) {
 }
 void rr_anim_menu_draw_end(void) {
     if (g_menu_custom_on) {
+        const int mode = g_menu_custom_on;
         g_menu_custom_on = 0;
-        gx_racer_tag(0);
-        custom_racer_card(g_menu_custom_seat, &g_menu_custom_b[0][0], &g_menu_custom_g[0][0]);
+        if (mode == 2) custom_gear_send(g_menu_custom_seat, g_menu_custom_gear, &g_menu_custom_b[0][0]);
+        else {
+            gx_racer_tag(0);
+            custom_racer_card(g_menu_custom_seat, &g_menu_custom_b[0][0], &g_menu_custom_g[0][0]);
+        }
     }
     if (!g_menu_obj) return;
     g_menu_obj = 0;
