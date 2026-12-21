@@ -72,6 +72,10 @@ PLATFORMS = [
          pattern=r'^SonicRiders-Switch-Setup-.*\.zip$', fallback='SonicRiders-Switch-Setup-v0.8.7.zip',
          needs='Atmosphère custom firmware with the Homebrew Menu, and a Windows 10/11 PC to build on.',
          guide='install-switch.html', guide_label='Switch illustrated booklet', icon='switch'),
+    dict(id='ps5', experimental=True, online=True, name='PlayStation 5', sub='Jailbroken · community port', channel='stable',
+         pattern=r'^SonicRiders-PS5-Setup-.*\.zip$', fallback='SonicRiders-PS5-Setup-v0.15.5.zip',
+         needs='A jailbroken PS5 (kstuff or etaHEN) with ShadowMountPlus and an FTP server, and a Windows 10/11 PC to build on.',
+         guide='https://github.com/teclilla18/sonic-riders-recomp/blob/main/docs/install-ps5.md', guide_label='PlayStation 5 install guide', icon='pad'),
     dict(id='pc', online=True, name='Windows PC', sub='Windows 10 / 11, 64-bit', channel='stable',
          pattern=r'PC-Setup.*\.zip$', fallback='SonicRiders-PC-Setup-v0.8.7.zip',
          needs='A graphics card with OpenGL 3.3 and about 4 GB free. A controller is recommended.',
@@ -107,6 +111,7 @@ ICONS = {
     'pc': '<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="6" y="9" width="36" height="23" rx="2"/><path d="M18 39h12M24 32v7"/></svg>',
     'phone': '<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="14" y="5" width="20" height="38" rx="4"/><path d="M21 38h6"/></svg>',
     'deck': '<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="3" y="14" width="42" height="20" rx="8"/><rect x="14" y="17" width="20" height="14" rx="1"/><circle cx="8.5" cy="21" r="2"/><circle cx="39.5" cy="21" r="2"/></svg>',
+    'pad': '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M14 14h20c6 0 9 6 10 14 1 7-3 9-6 6l-5-6H15l-5 6c-3 3-7 1-6-6 1-8 4-14 10-14z"/><path d="M13 21v6M10 24h6"/><circle cx="33" cy="22" r="1.6"/><circle cx="36.5" cy="26" r="1.6"/></svg>',
     'tablet': '<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="9" y="5" width="30" height="38" rx="4"/><circle cx="24" cy="38.5" r="1.4"/></svg>',
 }
 
