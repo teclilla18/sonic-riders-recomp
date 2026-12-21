@@ -93,6 +93,21 @@ void custom_racer_card(int seat, const float* board, const float* ground) {
     gx_custom_racer(board, ground, (unsigned)seat, -1, (float)(step - start[seat]) / 60.0f);
 }
 
+/* An added gear under a racer drawn by the game (a native-model character): draw gear/<Name>/gear.glb rigid at
+ * view = model-to-view of the game's gear node (3x4 rows). Call once per draw of that racer, on the game thread, from
+ * where the game's own gear meshes are hidden. gear NULL / "" = nothing. */
+void custom_gear_send(int ri, const char* gear, const float* view) {
+    static char cur[8][32];
+    void gx_custom_gear_set(unsigned racer, const char* gear);
+    if (ri < 0 || ri >= 8) return;
+    if (!gear) gear = "";
+    if (strcmp(gear, cur[ri])) {
+        snprintf(cur[ri], sizeof cur[ri], "%s", gear);
+        gx_custom_gear_set((unsigned)ri, gear);
+    }
+    if (gear[0]) gx_custom_racer(view, view, (unsigned)ri, -2, 0.0f);
+}
+
 /* rr_anim.c, once per draw of an added character: board = the game's board base (node 1), ground = the racer's base,
  * both model-to-view (3x4 rows) */
 void custom_racer_send(int ri, uint32_t racer, const float* board, const float* ground) {

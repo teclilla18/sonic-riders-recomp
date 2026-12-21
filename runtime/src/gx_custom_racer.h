@@ -321,8 +321,47 @@ static void cr_emit(GxFrame* f, const float (*pos)[3], const float (*nrm)[3], co
     }
 }
 
+/* A gear alone, for a racer whose character is the game's own model (custom_racer.c custom_gear_send): the rigid
+ * meshes of gear/<Name>/gear.glb at the matrix given (model-to-view, 3x4 rows). Kept apart from the character models. */
+static char g_cg_name[8][32];
+static volatile unsigned char g_cg_dirty[8];
+static struct { int loaded; float (*pos)[3], (*nrm)[3], (*uv)[2]; uint32_t* idx; CrPrim* prim; int nprim, nverts, nidx; } g_cg[8];
+
+void gx_custom_gear_set(unsigned racer, const char* gear) {
+    if (racer >= 8) return;
+    snprintf(g_cg_name[racer], sizeof g_cg_name[racer], "%s", gear ? gear : "");
+    g_cg_dirty[racer] = 1;
+}
+
+static void cr_draw_gear_only(const uint32_t* mtx, unsigned racer) {
+    int custom_racer_dir(const char* kind, const char* name, char* out, size_t n);
+    if (g_cg_dirty[racer]) { g_cg_dirty[racer] = 0; memset(&g_cg[racer], 0, sizeof g_cg[racer]); }
+    if (!g_cg_name[racer][0]) return;
+    if (!g_cg[racer].loaded) {
+        char dir[512], path[600];
+        g_cg[racer].loaded = -1;
+        if (custom_racer_dir("gear", g_cg_name[racer], dir, sizeof dir)) {
+            snprintf(path, sizeof path, "%s/gear.glb", dir);
+            cgltf_data* g = cr_open(path);
+            if (g && cr_read_meshes(g, 0, &g_cg[racer].pos, &g_cg[racer].nrm, &g_cg[racer].uv, NULL, NULL, &g_cg[racer].idx,
+                                    &g_cg[racer].prim, &g_cg[racer].nprim, &g_cg[racer].nverts, &g_cg[racer].nidx)) {
+                g_cg[racer].loaded = 1;
+                rt_log("[custom] gear %s alone (racer %u): %d triangles", g_cg_name[racer], racer, g_cg[racer].nidx / 3);
+            } else rt_log("[custom] gear %s: not loaded", path);
+        }
+    }
+    if (g_cg[racer].loaded != 1) return;
+    const uint32_t tag = g_gx.xf_reg[GX_XR_RACER];
+    g_gx.xf_reg[GX_XR_RACER] = 0;
+    cr_emit(frame(), (const float (*)[3])g_cg[racer].pos, (const float (*)[3])g_cg[racer].nrm, (const float (*)[2])g_cg[racer].uv,
+            g_cg[racer].idx, g_cg[racer].prim, g_cg[racer].nprim, mtx);
+    g_gx.xf_reg[GX_XR_RACER] = tag;
+}
+
 void gx_draw_custom_racer(const uint32_t* board, const uint32_t* ground_mtx, unsigned racer, int anim_id, float time) {
-    if (g_drop || racer >= 8 || !g_cr_name[racer][0]) return;
+    if (g_drop || racer >= 8) return;
+    if (anim_id == -2) { cr_draw_gear_only(board, racer); return; }
+    if (!g_cr_name[racer][0]) return;
     CrModel* m = &g_cr[racer];
     if (g_cr_dirty[racer]) {  /* another character or gear: load again (the old model's memory is left; changes are rare) */
         g_cr_dirty[racer] = 0;
