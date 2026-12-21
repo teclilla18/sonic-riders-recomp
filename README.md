@@ -310,6 +310,14 @@ Licensed under the [Mozilla Public License 2.0](LICENSE). The translator license
   - Nia the Gormotti: [Hybrid Silver the Hedgehog Voicebank](https://gamebanana.com/sounds/31820) (GameBanana),
     recordings from Super Smash Bros. for Wii U. 4 clips.
 - Blaze the Cat: the [Blaze in Sonic Riders](https://gamebanana.com/mods/526765) community mod by TDRR (GameBanana; "Feel free to use and redistribute with credit"), model extraction by JT_0907. Riders Rebuilt loads it as her own character entry; the board she rides and her animations come from the player's own game files. Her Player Entry card picture: [Blaze the Cat - Sonic Riders](https://www.deviantart.com/scrimblocrimbo/art/Blaze-the-Cat---Sonic-Riders-946575464) by [scrimblocrimbo](https://www.deviantart.com/scrimblocrimbo) on DeviantArt (background removed and resized for the card; the drawing itself is unchanged).
+- Blaze's voice (30 clips chosen per event; each creator's clips are in their own folder under `voices/Blaze/`,
+  listed with sources in `voices/Blaze/CREDITS.txt` and `origins.json`):
+  - Ariami: [[Blaze] Erica Shroeder Voice Mod](https://gamebanana.com/sounds/83382) (GameBanana), Blaze voiced by
+    Erica Schroeder, recordings from Sonic Racing: CrossWorlds. 17 clips.
+  - zhaodaniel228: [Team Girls voice pack 2](https://gamebanana.com/sounds/80950) and
+    [Team Girls voice pack](https://gamebanana.com/sounds/80090) (GameBanana), English and Japanese recordings from
+    the Mario & Sonic Olympic games. 11 clips.
+  - Turkey83: [Blaze Voice Sonic](https://gamebanana.com/sounds/56779) (GameBanana). 2 clips.
 - Game icon (`setup/icon.png`): fan-made Sonic Riders icon by [cedry2kio](https://www.deviantart.com/cedry2kio) on
   DeviantArt, used with credit. cedry2kio, if you'd like it changed or removed, open an issue and we'll do it right away.
 

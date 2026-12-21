@@ -435,5 +435,13 @@ replace Amy's default-gear pack. Kept outside git (`characters/Blaze/` in the te
   (voice_bank.c, Silver's player); computer racers stay silent as in the game (SR_VOICE_CPU=1 for tests). Blaze's
   game bank is the silent copy (voice = none), so no Amy line is ever heard; no folder / no line = silent. Event:
   boost (+0xA28 bit 0x400 rising), 1.5 s between lines. PC test [confirmed, log]: computer Blazes with a two-clip
-  test bank, 7 boosts each played a clip, alternating. Next: the maintainer's picks -> voices/Blaze/ per creator
-  (tools/make_voice_folder.py), the other events (shared with Silver's voice work).
+  test bank, 7 boosts each played a clip, alternating.
+- **Maintainer's picks (2026-12-21, blaze-voice-selection.json): 30 clips, 9 events** (select 1, boost 2, trick 4:
+  stunt_first / stunt_second in both Standard and Rush Tricks, jump 4, attack 3, damage 4, victory 7, places 3,
+  defeat 2; start dash empty = silent). Packs: p01 17, p03 8, p05 3, p04 2; English and Japanese lines mixed as
+  picked. Built with tools/make_voice_folder.py from `.local/blaze-voice/blaze-origins.json` into
+  `.local/release-extras/voices/Blaze/` (p01-ariami, p03-zhaodaniel228, p04-turkey83, p05-zhaodaniel228, each with
+  voice.ini, CREDITS.txt, origins.json; originals byte for byte). Levelling as Silver's: active-part loudness, all
+  picks turned down to the quietest (-13.8 dB), gains 0 to -9.2 dB. PC test [confirmed, log]: the bank loads (30
+  clips), computer Blazes' boosts play the two boost picks. Heard in races so far: boost only (the other events need
+  the event triggers, shared work with Silver's voice).

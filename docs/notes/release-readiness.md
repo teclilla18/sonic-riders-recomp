@@ -15,13 +15,13 @@ development, and never change the intended distribution model; the maintainer de
 | Blaze model | TDRR, extraction JT_0907 ([GameBanana 526765](https://gamebanana.com/mods/526765)) | README, characters/Blaze/tdrr-model/CREDITS.txt | Creator's terms: "Feel free to use and redistribute with credit." Nothing outstanding. |
 | Blaze card picture | scrimblocrimbo ([DeviantArt](https://www.deviantart.com/scrimblocrimbo/art/Blaze-the-Cat---Sonic-Riders-946575464)) | README, characters/Blaze/scrimblocrimbo-card/CREDITS.txt | Outstanding: redistribution permission (no terms recorded). The source link was found by title in the artist's gallery; the shipped card is cut from the copy the maintainer supplied (original kept unchanged in `.local/character-sources/Blaze/`). |
 | Game icon | cedry2kio (DeviantArt) | README | Maintainer. |
-| Blaze voice sources (audition only until the maintainer picks) | Ariami (CrossWorlds, gamebanana 83382), Im_Percynator (Sonic 06 for SADX, 43895), zhaodaniel228 (Winter Olympics 80950, London Olympics 80090), Turkey83 (Smash Ultimate, 56779) | to be added with the picks | Listings show CC BY-NC-ND 4.0; permission for public in-game use unverified (maintainer). Source collection stays out of release artifacts; only picked clips ship, one folder per creator. |
+| Blaze voice, 30 picked clips (maintainer, 2026-12-21) | Ariami (CrossWorlds, gamebanana 83382) 17, zhaodaniel228 (Olympics, 80950 + 80090) 11, Turkey83 (Smash Ultimate, 56779) 2 | README, voices/Blaze/CREDITS.txt | Listings show CC BY-NC-ND 4.0; permission for public in-game use unverified (maintainer). Only the picks ship (voices/Blaze/, one folder per creator); the source collection stays out of release artifacts. |
 
 Underlying character rights belong to SEGA (README: "Sonic Riders is © SEGA"); documented once, not re-raised.
 
 ## Packaging (maintainer's release extras, `make_release.py --extras .local/release-extras`)
 
-- `voices/Silver/` (one folder per creator) and `characters/Blaze/` (`tdrr-model/`, `scrimblocrimbo-card/`, each with
+- `voices/Silver/` and `voices/Blaze/` (one folder per creator) and `characters/Blaze/` (`tdrr-model/`, `scrimblocrimbo-card/`, each with
   CREDITS.txt and origins.json; `character.ini`, `CREDITS.txt`, `origins.json` at the top).
 - setup.ps1 (PC, Switch SD, Android phone), setup_mac.py / ios_run.py (Mac, iOS) copy `running-shoes/`, `voices/` and
   `characters/` whole. Check the zips list them.

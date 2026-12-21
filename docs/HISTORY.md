@@ -3903,3 +3903,6 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - char_slots.c gives every racer holding an added id its voices/<Name>/ bank (Silver's player); computer racers
   silent as in the game. Tested on PC [confirmed, log]: computer Blazes with a test bank voiced 7 boosts. Waiting
   for the maintainer's picks.
+- 2026-12-21: the maintainer's 30 Blaze voice picks built into voices/Blaze (one folder per creator, credits,
+  origins.json, levelled as Silver's); README Credits list the three creators. PC test [confirmed, log]: bank loads,
+  boosts play her picks. Other events wait for their triggers (shared with Silver).
