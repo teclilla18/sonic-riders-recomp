@@ -192,16 +192,81 @@ copy flickered out of the knock for a frame; fixed (the hold now waits for a lat
 The Shoes' own state outside game memory (start charge, Soap switch, skate clocks: shoes_gear.c, rr_anim.c,
 rr_run.c) is still not sent; rr_anim builds its pose render-only from what the game computed for that racer.
 
+## The finish, the results and the way back to the menus (2026-12-22)
+
+Until this step the prototype stopped at the race. Now a room races, sees its results, goes back to the menus and
+races again, as often as it likes [tested on PC, two players; numbers below].
+
+**The finish.** The game's lap routines (fn 818A06DC, and 818A021C in race kind 200; course object r3, racer r4;
+called from the section-change routine fn 8189F92C) run when a racer passes the line. A pass with the lap byte
+(+0x102A) already on the lap count (819D9378, low 7 bits) is the finish: place, the count of finished players
+(81A16CB4) the race task waits for, flag +0xBA8 bit 0x00080000, hand-over to the CPU (+0xBC).
+- With nothing built, at 0 ms both machines finished every racer anyway: the copy passes the line on the other
+  machine a frame apart [confirmed, one run]. That is luck, not a rule: a copy is a little behind or ahead of the
+  real racer, and a lost packet skips the pass.
+- Now the owner decides, as for everything else about a racer. A pass that would finish a racer owned elsewhere is
+  not run (`ss_lap_gate`, patches at the two routines' entries). When the owner's record says "finished" the same
+  game routine runs here for the copy, from that racer's own step (`ss_finish_tick`), so this game counts the finish,
+  shows it and ends its race too. No new message: "finished" is state, it arrives with the racer.
+- Places: each machine places its own racer as it passes the line, from what it knows then. Two racers that finish
+  within the network delay of each other would both take the same place. The owner sends the race frame of the
+  finish with the racer (a run at "offset" 0xFFFE), and every machine applies one rule to the racers that have
+  finished: earlier race frame first; same frame and same owner: that game's own order (+0xBC4, a finish score,
+  higher = earlier); else the lower racer number. Same data, same rule, same places everywhere.
+
+**Back to lockstep.** After the results every game goes back to the menus by itself (the existing
+`native_end_menu` chooses Back to Menu; in state sync the load gate is off, each machine loads alone). The games
+are no longer equal then. They never had to be: an in-game session starts from whatever each machine did before,
+and its checksum covers the racers' main fields, the race phase, the player counts and the menu screen
+(seats.c `seats_sim_hash`), not all of memory. So no memory is sent:
+1. On its first menu frame after the race (screen 02) a machine stops and tells the host (`M_SSEND`, 16).
+2. When every seat is there, the host names a frame number 64 above the highest any machine has reached
+   (`M_SSGO`, 17; sent again to a guest that keeps asking).
+3. Each machine does what a session start does (native_lobby.inc): racer records cleared, the random seed, game
+   time moved on and the timers re-based, the audio interrupt phase, the load gate; and sets lockstep's counters
+   so every frame before that number counts as played and confirmed. Lockstep goes on from there: vote, Player
+   Entry, stage load. The next race switches to state sync again (packets carry a race number, so a late packet of
+   the race before is ignored).
+A machine that waits 20 s without the room ends the session as "Connection lost".
+
+**Tests** [PC, two players + 6 CPU racers, the Running Gear with its files]. `SR_AUTO_LASTLAP=2` (new) puts every
+racer on the lap count 5 s into the race, so the first pass of the line is the finish and a race lasts ~20 s
+(the self-driving players are too slow to finish a real lap; lap times therefore show 00'00"00 in these runs).
+
+| line of player 2 | races and returns in a row | finish on the other machine | wait at the meeting point | lockstep after |
+|---|---|---|---|---|
+| same PC | 2 | 0-4 frames later | 15-22 ms | 2,400 checksums equal |
+| 150 ms, 10 ms jitter, 1% loss, prediction | 3 | 10-11 frames later | 334-358 ms | 4,199 equal |
+| 500 ms, 20 ms jitter, 2% loss, prediction (Soap Shoes Sonic, Super Shadow, track vote 9) | 4 | 34-36 frames later | 1.06-1.08 s (0.1 s for the one that arrives last) | 4,800 equal |
+
+Places were the same on both machines in every race. At 500 ms the host's CPU racers moved down a place 30 frames
+after they finished, when the guest's earlier finish arrived: the rule at work.
+Lockstep alone with the new patches in place (`--ss 0`, same switch): two races and returns, 7,799 checksums equal
+[confirmed] (a control, and the reference for the screen order 02 -> 22 -> 10 -> 16 -> 18).
+`SR_SS_TEST_FINISH=<race frame>[,<seat>]` (tests) finishes the own player's racer at that race frame through the
+game's routine. With it on both machines both players finish in the same race frame, each first on its own
+screen: both took 1st, 11-13 frames later the guest's game moved its racer to 2nd, standings equal.
+That test ran 6 times at 150 ms: 5 clean, and once the guest's game crashed a few seconds after the finish (a read
+through a racer register that held a number instead, right after the racer's state routine in the racer step
+fn 81815C2C; the host went on) [confirmed once, not reproduced in the 5 runs after it, cause unknown]. The 9 races
+with real passes of the line (the table) never crashed. A check around that state routine (`ss_state_pre` /
+`ss_state_post`, patches 81816108 / 81816128; it logs `[ssdiag]` with the registers and the stack when the racer
+register comes back changed) stays in the prototype until this is explained.
+
+Not done here: the picture stands still while a machine waits at the meeting point (0.02-1.1 s); a player leaving
+during a state-sync race or at the meeting point; more than two seats (a guest talks to the host only, so with 3+
+seats the guests' racers and `M_SSEND` need passing on); save data (records, rings) differs between the machines
+after a race, which nothing checks. `SR_SS_FINISH=0` turns the finish rule off (the old behaviour).
+
 ## What is not built or tested (the real work)
 
 1. **Things between racers.** Boost attacks have messages now (section above). Bumps, turbulence and items do
    not: each machine steps the others' racers itself, so they happen locally and can differ at long pings.
-2. **The race around the racers.** Race phase, finish order and times, results, item boxes and rings on the track
-   live outside the racer records and are each machine's own now. The host must decide finishes and results.
-3. **After the race.** The games differ once a race has run on state sync, so the lockstep menus cannot simply
-   resume. Options: the host's state sent to the guests at the results screen (the rollback harness proved a full
-   restore at a frame end exact on PC; ~1-2 MB differ), or results and the way back driven by host messages.
-   The prototype stops at the race: nothing after the finish line was run.
+2. **The race around the racers.** Item boxes and rings on the track live outside the racer records and are each
+   machine's own. Finishes and places are decided now (section above); times on the results list are each
+   owner's.
+3. **After the race.** Done for two seats (section above): no memory is sent, the room meets on the first menu
+   frame and goes on in lockstep. Open: a player leaving on the way, 3+ seats, a picture for the wait.
 4. **Data size.** Send only bytes that changed since the receiver's last acknowledged frame plus a slow refresh,
    20-30 times a second with the game stepping in between: about 10-15 KB/s per racer [likely, from the 200-280
    changed bytes a frame]. The server's limits (1024-byte payload, 910 packets/s per session) must hold for 8 seats.

@@ -249,7 +249,8 @@ enum { M_HELLO = 1, M_WELCOME = 2, M_REJECT = 3, M_INPUT = 4, M_BYE = 5,
        M_SEATS = 11,              /* the host, once a second: every seat's address and who has left (host hand-over) */
        M_RESYNC = 12,
        M_STATE = 13,             /* SR_SS (statesync.inc, research): a racer's record from the seat that owns it */
-       M_HIT = 14, M_HITACK = 15 };  /* SR_SS: a hit on a racer the receiver owns, and its confirmation */
+       M_HIT = 14, M_HITACK = 15,   /* SR_SS: a hit on a racer the receiver owns, and its confirmation */
+       M_SSEND = 16, M_SSGO = 17 };  /* SR_SS: back in the menus after a race; the frame lockstep goes on from */
 /* The relay budget includes the save packet's own eight-byte header. */
 enum { SAVE_HEADER = 8, SAVE_PIECE = RELAY_MAX_PAYLOAD - SAVE_HEADER };
 #define PROTO 8  /* the host also returns the sender confirmed inputs */
@@ -1255,6 +1256,7 @@ static void mig_handle(int p, const uint8_t* m, int len) {
 
 static void ss_handle(int p, const uint8_t* m, int len);
 static void ss_hit_handle(int p, const uint8_t* m, int len);
+static void ss_end_handle(int p, const uint8_t* m, int len);
 static void net_handle(const uint8_t* m, int len, const struct sockaddr_in* from) {
     if (len < 4 || m[0] != 'S' || m[1] != 'R') return;
     int p = 0;
@@ -1262,6 +1264,7 @@ static void net_handle(const uint8_t* m, int len, const struct sockaddr_in* from
     if (p == g_players || g_gone[p]) return;
     if (m[2] == M_STATE) { g_peers[p].last_recv_ns = platform_now_ns(); ss_handle(p, m, len); return; }  /* from any seat, not only the host */
     if (m[2] == M_HIT || m[2] == M_HITACK) { ss_hit_handle(p, m, len); return; }
+    if (m[2] == M_SSEND || m[2] == M_SSGO) { ss_end_handle(p, m, len); return; }
     if (!talks(p) && m[2] != M_RESYNC) return;
     NetPeer* peer = &g_peers[p];
     switch (m[2]) {
@@ -2894,7 +2897,7 @@ void netplay_latch(GcPad* pads) {
                 rt_log("[replay] frame %u: %u checksums compared, %u differed", f, g_rep_checked, g_rep_bad);
             }
         }
-    } else if (g_net && ss_step(pads, f)) {
+    } else if (g_net && ss_step(pads, &f)) {
         /* SR_SS (research): each machine plays on, the racers are sent as state (statesync.inc) */
     } else if (g_net) {
         g_sum_mine[f % RING] = sum;
@@ -2925,11 +2928,14 @@ void netplay_latch(GcPad* pads) {
     {   /* SR_AUTO_LASTLAP=1 (self-driving tests only, every machine of the room): 5 s after each race's start all
          * racers are on their last lap, so a test race ends in about a minute (user's idea, 2026-12-18) */
         static int on = -1; static unsigned since;
-        if (on < 0) on = getenv("SR_AUTO_LASTLAP") != NULL;
+        if (on < 0) { const char* e = getenv("SR_AUTO_LASTLAP"); on = e ? (atoi(e) > 1 ? 2 : 1) : 0; }
         if (on && g_net) {
             since = (menu_screen(NULL) < 0 && ld32(GAME_RACE_PHASE) == 0xEu) ? since + 1 : 0;
+            /* =2: on the lap count itself, so the first crossing of the line (a few seconds after GO) is the finish:
+             * every racer finishes within a few seconds of the others (tests of the finish and of what follows it) */
+            uint8_t lap = on == 2 ? (uint8_t)(ld32(GAME_LAP_TOTAL) & 0x7Fu) : 2;
             if (since == 300)
-                for (uint32_t r = 0; r < 8; r++) { st8(GAME_PLAYERS + r * GAME_PLAYER_SIZE + 0x102Au, 2); st8(GAME_PLAYERS + r * GAME_PLAYER_SIZE + 0x102Bu, 2); }
+                for (uint32_t r = 0; r < 8; r++) { st8(GAME_PLAYERS + r * GAME_PLAYER_SIZE + 0x102Au, lap); st8(GAME_PLAYERS + r * GAME_PLAYER_SIZE + 0x102Bu, lap); }
         }
     }
     unsigned left = 0;
@@ -2953,7 +2959,7 @@ void netplay_latch(GcPad* pads) {
 }
 
 /* the load gate applies in a live in-game session only */
-static int gate_on(void) { return g_net && g_native_session && !g_net_ended; }
+static int gate_on(void) { return g_net && g_native_session && !g_net_ended && !g_ss_on; }  /* state sync: every machine loads by itself */
 
 static uint32_t g_trace_jobs(void) { return g_gate_jobs | (uint32_t)g_gate_open << 23; }
 

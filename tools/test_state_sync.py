@@ -121,7 +121,8 @@ def main():
         deadline = time.monotonic() + args.timeout
         said = set()
         marks = ("[auto] opening Online", "[auto] starting the room", "[ss] frame", "state sync on", "session ended",
-                 "no longer match", "crash", "Exception")
+                 "no longer match", "crash", "Exception", "[ssfin]", "crossed the finish line", "[standings]",
+                 "end-of-race menu", "DESYNC", "desync")
         while time.monotonic() < deadline:
             time.sleep(2)
             texts = [p.read_text(errors="replace") if p.exists() else "" for p in logs]

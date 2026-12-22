@@ -407,6 +407,17 @@ decl int ss_hit_gate(uint32_t att, uint32_t vic, uint32_t kind);
 decl void ss_hit_tick(Cpu* c, uint32_t sp, uint32_t racer);
 8188B13C before if (ss_hit_gate(c->r[3], c->r[4], c->r[5])) goto L_8188BC04;
 81816298 before ss_hit_tick(c, c->r[1], c->r[29]);
+# State sync (statesync.inc): the game's lap routines (course object r3, racer r4). A pass of the line that would be
+# the finish of a racer owned by another machine is not run here; its owner decides, and it runs here when it says so.
+decl int ss_lap_gate(uint32_t path, uint32_t racer);
+818A06DC before { if (ss_lap_gate(c->r[3], c->r[4])) return; }
+818A021C before { if (ss_lap_gate(c->r[3], c->r[4])) return; }
+# State sync, a check kept until one crash is explained (docs/notes/state-sync.md): the racer step around its state
+# routine. Both return at once unless SR_SS is on.
+decl void ss_state_pre(uint32_t racer, uint32_t sp);
+decl void ss_state_post(Cpu* c);
+81816108 before ss_state_pre(c->r[29], c->r[1]);
+81816128 before ss_state_post(c);
 818F0D38 before lv_magnet_keep(c->r[8]);
 818F0DD8 after { if (lv_magnet_hide(c->r[8])) c->r[0] = 1; }
 

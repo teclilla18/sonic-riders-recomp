@@ -3940,3 +3940,27 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   since the switch on both machines (each keeps a copy of game memory from that frame); otherwise only the racer's
   place is taken. 6 full races after it, no crash. One commit (d1494daf) took every address from 81800000 up, the
   REL's bss with it: wrong, replaced.
+
+## 2026-12-22 · State sync: the finish, the results and back to the menus (research, branch claude/state-sync)
+
+- **Asked:** a whole race from start to end, and the room back in the menus for the next one (user).
+- **Found first:** the self-driving test players (`SR_AUTO_DRIVE`) never finish a lap, in lockstep either
+  (`SR_AUTO_LASTLAP=1` ran 118 s without a finish). New `SR_AUTO_LASTLAP=2`: the first pass of the line is the
+  finish, a race lasts ~20 s [confirmed, lockstep: finish at session frames 2404 / 2408, menus at 3358].
+- **The finish:** the game's lap routines are fn 818A06DC / 818A021C (course object, racer); a pass on the lap
+  count is the finish (notes/game-addresses.md "Lap and finish routines"). With nothing built both machines finished
+  every racer at 0 ms by luck. Now the owner decides: a finishing pass of a racer owned elsewhere is not run
+  (`ss_lap_gate`), and when the owner's record says finished, the same routine runs here for the copy
+  (`ss_finish_tick`). Places: the owner sends its race frame at the finish; one rule on every machine [confirmed:
+  two players finishing in the same race frame at 150 ms both took 1st, the guest's game moved its racer to 2nd
+  11-13 frames later, standings equal].
+- **Back to lockstep without sending memory:** an in-game session's checksum never covered all of memory (racer
+  fields, race phase, counts, menu screen), and a session starts from whatever each machine did before. So each
+  machine stops on its first menu frame, the host names a frame number above everyone's, and each does what a
+  session start does (racer records cleared, seed, game time and timers, audio interrupt phase, load gate) and
+  sets lockstep's counters to that frame. [confirmed PC, two players: 2 races and returns on one PC, 3 at 150 ms +
+  1% loss, 4 at 500 ms + 2% loss with other racers and track; 2,400 / 4,199 / 4,800 checksums equal after the
+  returns; the room waits 0.02 / 0.35 / 1.1 s at the meeting point.]
+- **Open:** the tie test crashed the guest's game once in 6 runs, a few seconds after the finish (racer register
+  holding a number after the state routine in fn 81815C2C) [confirmed once, not reproduced, cause unknown]; a check
+  that logs `[ssdiag]` stays in. Not built: a player leaving on the way, 3+ seats, a picture for the wait.
