@@ -581,3 +581,12 @@ replace Amy's default-gear pack. Kept outside git (`characters/Blaze/` in the te
 - Running Shoes gears are not offered to added characters (`char_slots_gear_rider`).
 - gx_custom_racer.h: `cr_stage_light` (stage lights), the 9-frame ease between poses, follow anchors (the first joint
   listed for a base node moves the part; later joints on that node keep their place).
+
+## Native racer files for an added character (2026-12-23)
+- character.ini: `render = native`, `files = <folder>` (files named P?<suffix>), `pack = <folder>/<body file>`.
+  With `pack`: one racer file per base gear file is composed from the body (existing composer) and only the
+  non-model files of the folder (sets O / S / B / P, attack pack X, ...) are served under the character's letter.
+  Without `pack`: every file of the folder is served as it is (a family with one file per gear, as the original
+  game's), "M" files fall back to the model, the board-less file is made from model 00.
+- `tools/import_racer.py` fills the folder from the player's own disc image (GameCube .iso, read only).
+- The glb route (`render = gltf`, tools/zg_build_characters.py) stays available; the two are per character.

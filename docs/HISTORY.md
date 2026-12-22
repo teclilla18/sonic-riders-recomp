@@ -4226,3 +4226,16 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   the local content folder, not in git.
 - Silver: pseudo state 200 (boosting at a `boost_pass` level while cruising) + `gesture200`: the forward reach of his
   attack, held [implemented; the boost camera was too far to judge it].
+
+### 2026-12-23: added characters from native racer files (the game draws them itself)
+- The glb route (our renderer following the base racer) kept needing per-case repairs. New route: an added character
+  can bring native racer files from the player's own Riders-format disc image: `tools/import_racer.py <iso> <letter>
+  <character folder> [--sets X] [--base NAME]` copies them to `<character>/native/`; character.ini `render = native`,
+  `files = native`, `pack = native/<body file>`. The body file is composed with the base's gear per gear (as `pack`
+  always was); set / attack files in the folder are served under the character's letter; missing sets are the base's.
+- [confirmed, PC pictures] Silver (base Shadow) and Blaze (base Wave) from such files: card, start line, riding, a
+  trick, a real attack each; drawn, lit and animated by the game on boards (added boards too).
+- Limits found: body files split per gear type with separate gear models (not the original game's one file per
+  gear) cannot be used whole, hence the composing; an animation set laid out for a changed game crashed the race load
+  (C0000005 after reading it), so sets are opt-in; during Blaze's attack her textures are mixed up for its length
+  (the attack pack's textures and her body's share slots) [open]. Skates and bikes not yet looked at on this route.

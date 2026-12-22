@@ -78,6 +78,8 @@ typedef struct {
     int has_face;
     uint32_t name_color;    /* name_color = RRGGBB: the name plate's letters (default: from the card picture) */
     int has_name_color;
+    char files[64];         /* files = <folder>: the character's own native racer files (P?<suffix>: 00, 70-75, O, S, B,
+                             * P, X, CB, CO ...), as on a Riders-format disc; used as they are under its letter */
     int boost_pass;         /* boost_pass = <level 1-3>: from that gear level its boost goes through rivals and still hits them */
     int attack_fx;          /* attack_effect = psychic: 1 (a cyan aura on the attacker and on the racer it hits) */
     uint8_t* tile_px;
@@ -243,6 +245,7 @@ static int read_ini(Added* a, const char* dir, const char* folder) {
         if (!strcasecmp(k, "name") && *v) snprintf(a->name, sizeof a->name, "%s", v);
         else if (!strcasecmp(k, "base")) a->base = base_id(v);
         else if (!strcasecmp(k, "pack")) snprintf(a->pack, sizeof a->pack, "%s", v);
+        else if (!strcasecmp(k, "files")) snprintf(a->files, sizeof a->files, "%s", v);
         else if (!strcasecmp(k, "letter") && *v) a->letter = *v;  /* tests: e.g. the base's own letter (its own files) */
         else if (!strcasecmp(k, "voice")) a->voice_none = !strcasecmp(v, "none");
         else if (!strcasecmp(k, "render")) a->gltf = !strcasecmp(v, "gltf");
@@ -276,7 +279,7 @@ static int read_ini(Added* a, const char* dir, const char* folder) {
     a->card_sprite = a->name_sprite = a->tile_sprite = -1;
     if (a->gltf && !a->pack[0] && !a->letter && a->base >= 0) a->letter = k_letters[a->base];  /* drawn by our renderer */
     if (a->unavailable) { rt_log("[chars] %s: available = no, left out", dir); return 0; }
-    if (a->base < 0 || (!a->pack[0] && !a->letter)) {
+    if (a->base < 0 || (!a->pack[0] && !a->letter && !a->files[0])) {
         rt_log("[chars] %s: character.ini needs base = <native character> and pack = <file>", dir);
         return 0;
     }
@@ -287,6 +290,13 @@ static int read_ini(Added* a, const char* dir, const char* folder) {
         if (!gf) { rt_log("[chars] %s: character.glb is not there yet, left out", dir); return 0; }
         fclose(gf);
     }
+    if (a->files[0] && !a->gltf) {  /* its native files are brought by the player: not listed without them */
+        char p[700];
+        snprintf(p, sizeof p, "%s/%s", dir, a->files);
+        DIR* d = opendir(p);
+        if (!d) { rt_log("[chars] %s: its files folder %s is not there, left out", dir, a->files); return 0; }
+        closedir(d);
+    } else
     if (a->pack[0] && !a->letter) {  /* its model removed (e.g. on a creator's request): not listed, not a hang */
         char p[700];
         snprintf(p, sizeof p, "%s/%s", dir, a->pack);
@@ -513,6 +523,7 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
     strncat(cache, "/characters", sizeof cache - strlen(cache) - 1);
     make_dir(cache);
     static const char k_free[] = "XYUVQNLIHGF3456789";
+    int has_set[26];  /* files = <folder>: the animation sets / attack pack the character brings itself */
     for (int k = 0; k < g_nadded; k++) {
         Added* a = &g_added[k];
         a->id = FIRST_ADDED + k;
@@ -525,6 +536,99 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
         for (const char* l = k_free; *l && !a->letter; l++)
             if (letter_free(*l)) a->letter = *l;
         if (!a->letter) { rt_log("[chars] %s: no free file letter", a->name); continue; }
+        if (a->files[0]) {  /* a whole native file family: each file under this character's letter, as it is */
+            char fdir[700], cdir[700];
+            snprintf(fdir, sizeof fdir, "%s/%s", a->dir, a->files);
+            snprintf(cdir, sizeof cdir, "%s/%s", cache, a->name);
+            make_dir(cdir);
+            DIR* d = opendir(fdir);
+            struct dirent* de;
+            int own = 0, has_model[100] = {0}, has_m[100] = {0};
+            const int models_from_pack = a->pack[0] != 0;  /* pack = <body file>: one file per gear is composed below */
+            memset(has_set, 0, sizeof has_set);
+            char model_host[100][24];
+            while (d && (de = readdir(d)) != NULL) {
+                const char* nm = de->d_name;
+                const size_t len = strlen(nm);
+                if (len < 3 || len > 5 || (nm[0] != 'P' && nm[0] != 'p')) continue;
+                char sfx[8], disc[12], host[800];
+                int ok = 1;
+                for (size_t i = 2; i < len; i++) { sfx[i - 2] = (char)toupper((unsigned char)nm[i]); ok &= isalnum((unsigned char)nm[i]) != 0; }
+                sfx[len - 2] = 0;
+                if (!ok) continue;
+                snprintf(host, sizeof host, "%s/%s", fdir, nm);
+                struct stat st;
+                if (stat(host, &st) || !S_ISREG(st.st_mode)) continue;
+                if (models_from_pack && isdigit((unsigned char)sfx[0])) continue;
+                snprintf(disc, sizeof disc, "P%c%s", a->letter, sfx);
+                add(disc, host, (uint64_t)st.st_size);
+                own++;
+                if (len == 3 && sfx[0] >= 'A' && sfx[0] <= 'Z') has_set[sfx[0] - 'A'] = 1;
+                if (len >= 4 && isdigit((unsigned char)sfx[0]) && isdigit((unsigned char)sfx[1])) {
+                    const int mdl = (sfx[0] - '0') * 10 + (sfx[1] - '0');
+                    if (len == 4) { has_model[mdl] = 1; snprintf(model_host[mdl], sizeof model_host[mdl], "%s", nm); }
+                    else if (sfx[2] == 'M') has_m[mdl] = 1;
+                }
+            }
+            if (d) closedir(d);
+            if (models_from_pack) {
+                rt_log("[chars] %s: %d native set / attack files of its own (%s)", a->name, own, a->files);
+                goto compose;
+            }
+            /* what the family lacks: the base's animation sets under this letter, and a model's "M" file = the model */
+            const char bl = k_letters[a->base];
+            uint32_t fsize;
+            const uint8_t* fst = disc_fst(&fsize);
+            uint32_t n = (uint32_t)fst[8] << 24 | fst[9] << 16 | fst[10] << 8 | fst[11];
+            const char* names = (const char*)fst + n * 12;
+            for (uint32_t i = 1; i < n; i++) {
+                const uint8_t* e = fst + i * 12;
+                if (e[0]) continue;
+                const char* nm = names + ((uint32_t)e[1] << 16 | e[2] << 8 | e[3]);
+                if (strlen(nm) == 3 && nm[0] == 'P' && nm[1] == bl && nm[2] >= 'A' && nm[2] <= 'Z' && !has_set[nm[2] - 'A']) {
+                    char disc[8], alias[16];
+                    snprintf(disc, sizeof disc, "P%c%c", a->letter, nm[2]);
+                    snprintf(alias, sizeof alias, "disc:%s", nm);
+                    add(disc, alias, 0);
+                }
+            }
+            for (int mdl = 0; mdl < 100; mdl++) {
+                if (!has_model[mdl]) continue;
+                char host[800], disc[12];
+                struct stat st;
+                snprintf(host, sizeof host, "%s/%s", fdir, model_host[mdl]);
+                if (!has_m[mdl] && !stat(host, &st)) {
+                    snprintf(disc, sizeof disc, "P%c%02dM", a->letter, mdl);
+                    add(disc, host, (uint64_t)st.st_size);
+                }
+            }
+            if (has_model[0]) {  /* for gears with their own model: the board file without its board */
+                char host[800], out[800], disc[12];
+                size_t rn = 0, un = 0;
+                snprintf(host, sizeof host, "%s/%s", fdir, model_host[0]);
+                uint8_t* raw = read_file(host, &rn);
+                uint8_t* un_p = raw ? racer_pack_unpack(raw, rn, &un) : NULL;
+                free(raw);
+                if (un_p && racer_pack_strip_gear(un_p, un) >= 0) {
+                    snprintf(out, sizeof out, "%s/P%c" BOARDLESS, cdir, a->letter);
+                    FILE* f = fopen(out, "wb");
+                    int ok = f && fwrite(un_p, 1, un, f) == un;
+                    if (f) fclose(f);
+                    if (ok) {
+                        snprintf(disc, sizeof disc, "P%c" BOARDLESS, a->letter);
+                        add(disc, out, un);
+                        snprintf(disc, sizeof disc, "P%c" BOARDLESS "M", a->letter);
+                        add(disc, out, un);
+                    }
+                }
+                free(un_p);
+            }
+            rt_log("[chars] %s: id %d, base %s, letter %c, %d native files of its own (%s)", a->name, a->id, k_names[a->base],
+                   a->letter, own, a->files);
+            continue;
+        }
+        memset(has_set, 0, sizeof has_set);
+    compose:;
         char path[700];
         snprintf(path, sizeof path, "%s/%s", a->dir, a->pack);
         size_t rawn = 0, chn = 0;
@@ -547,6 +651,7 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
             if (e[0]) continue;  /* a directory */
             const char* nm = names + ((uint32_t)e[1] << 16 | e[2] << 8 | e[3]);
             size_t len = strlen(nm);
+            if (len == 3 && nm[0] == 'P' && nm[1] == bl && nm[2] >= 'A' && nm[2] <= 'Z' && has_set[nm[2] - 'A']) continue;
             if (len == 3 && nm[0] == 'P' && nm[1] == bl && (nm[2] < '0' || nm[2] > '9')) {
                 /* the base's animation sets (P<l>O board, B, P, S): the game names them after the model file's letter */
                 char disc[8], alias[16];
