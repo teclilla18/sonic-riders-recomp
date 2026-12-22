@@ -1,0 +1,203 @@
+#!/usr/bin/env python3
+"""Build Silver's and Blaze's models and clips from the player's own Sonic Riders: Zero Gravity files.
+
+    python tools/zg_build_characters.py <Zero Gravity DATA folder> <output folder> --ninja2glb <ninja2glb exe>
+
+<Zero Gravity DATA folder>: what Dolphin's "Extract Entire Disc" (or DolphinTool extract) makes from the player's
+disc: it holds files/Image1.cvm, Image2.cvm, Image3.cvm. Nothing is changed there.
+
+Writes, per character, <output>/characters/<Name>/character.glb (the body with every clip of its eight motion
+sets as a named animation: "<set> <slot> - <Name>" for its own clips, "<set> <slot> - Shared" for the common ones)
+and <output>/gear/<Gear>/gear.glb (its board). Everything written comes from the player's disc: it stays on their
+machine and never goes into this repository or a release. Standard library only.
+"""
+import argparse
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+
+CHARACTERS = [  # name, body pack, motion-table suffix, gear pack, gear name
+    ("Silver", "CIDEF_1V.P", "SLV", "G_SLV.P", "Psychic Wave"),
+    ("Blaze", "CBDEF_1V.P", "BLZ", "G_BLZ.P", "Flame Lance"),
+]
+SETS = ("BD", "SK", "BK", "AR", "SF", "WH", "SW", "WK")
+CVM_BASE = 0x1800  # a .cvm is this header followed by a plain ISO9660 image
+
+
+def cvm_listing(path):
+    """{upper-case name: (offset, size)} of one .cvm."""
+    out = {}
+    with open(path, "rb") as f:
+        f.seek(CVM_BASE + 16 * 2048)
+        pvd = f.read(2048)
+        if pvd[1:6] != b"CD001":
+            raise ValueError("%s is not a Zero Gravity .cvm" % path)
+        todo = [(struct.unpack_from("<I", pvd, 158)[0], struct.unpack_from("<I", pvd, 166)[0])]
+        while todo:
+            lba, size = todo.pop()
+            f.seek(CVM_BASE + lba * 2048)
+            d = f.read(size)
+            i = 0
+            while i < len(d):
+                n = d[i]
+                if not n:
+                    i = (i // 2048 + 1) * 2048
+                    continue
+                elba, esize = struct.unpack_from("<I", d, i + 2)[0], struct.unpack_from("<I", d, i + 10)[0]
+                name = d[i + 33:i + 33 + d[i + 32]]
+                if name not in (b"\x00", b"\x01"):
+                    if d[i + 25] & 2:
+                        todo.append((elba, esize))
+                    else:
+                        out[name.decode("latin1").split(";")[0].upper()] = (CVM_BASE + elba * 2048, esize)
+                i += n
+    return out
+
+
+def unpack(d):
+    """Zero Gravity 'OOCH' (and Riders 80000001) files: bits, most significant first: 0 + 8 bits = a literal byte,
+    1 + 8 bits distance + 8 bits length = a copy from that far back."""
+    if d[:4] == b"OOCH":
+        size, c = struct.unpack_from(">I", d, 12)[0], d[0x800:]
+    elif d[:4] == b"\x80\x00\x00\x01":
+        size, c = struct.unpack_from(">I", d, 4)[0], d[0x20:]
+    else:
+        return d
+    out = bytearray()
+    acc = nb = i = 0
+    while len(out) < size:
+        while nb < 17 and i < len(c):
+            acc = (acc << 8) | c[i]
+            i += 1
+            nb += 8
+        if nb < 9:
+            break
+        if (acc >> (nb - 1)) & 1:
+            if nb < 17:
+                break
+            v = (acc >> (nb - 17)) & 0xFFFF
+            nb -= 17
+            off, n = v >> 8, v & 0xFF
+            if not off or off > len(out):
+                raise ValueError("damaged compressed file")
+            if off >= n:
+                out += out[-off:len(out) - off + n]
+            else:
+                for _ in range(n):
+                    out.append(out[-off])
+        else:
+            out.append((acc >> (nb - 9)) & 0xFF)
+            nb -= 9
+        acc &= (1 << nb) - 1
+    return bytes(out)
+
+
+def carve_model(pack, index, folder):
+    """Write the index-th Ninja model of an unpacked pack as model.gno with its textures into `folder`."""
+    textures = []
+    for m in re.finditer(b"GCIX", pack):
+        p = m.start()
+        if pack[p + 16:p + 20] == b"GVRT":
+            textures.append(pack[p:p + 24 + struct.unpack_from("<I", pack, p + 20)[0]])
+    p = seen = used = 0
+    while True:
+        p = pack.find(b"NGIF", p)
+        if p < 0:
+            raise ValueError("model %d not found in the pack" % index)
+        q, names, has_object = p, [], False
+        while q + 8 <= len(pack) and pack[q:q + 1] == b"N" and pack[q:q + 4].isalnum():
+            tag, size = pack[q:q + 4], struct.unpack_from("<I", pack, q + 4)[0]
+            if tag == b"NGTL":
+                names = [x.decode("latin1") for x in re.findall(rb"[\x20-\x7e]{3,40}\.gvr", pack[q:q + 8 + size], re.I)]
+            has_object |= tag == b"NGOB"
+            q += 8 + size
+            if tag in (b"NEND", b"NGND"):
+                break
+        if has_object:
+            if seen == index:
+                os.makedirs(folder, exist_ok=True)
+                with open(os.path.join(folder, "model.gno"), "wb") as f:
+                    f.write(pack[p:q])
+                for k, name in enumerate(names):
+                    if used + k < len(textures):
+                        with open(os.path.join(folder, name), "wb") as f:
+                            f.write(textures[used + k])
+                return
+            seen += 1
+            used += len(names)
+        p = max(q, p + 4)
+
+
+def write_clips(table, set_name, who, folder):
+    """One .gnm per filled slot of a motion table (count, total size, offsets; each slot a complete motion)."""
+    count, total = struct.unpack_from(">II", table, 0)
+    offsets = [struct.unpack_from(">I", table, 8 + 4 * s)[0] for s in range(count)]
+    ends = sorted(set(o for o in offsets if o) | {min(total, len(table))})
+    n = 0
+    for slot, off in enumerate(offsets):
+        if not off or table[off:off + 4] != b"NGIF":
+            continue
+        end = next(e for e in ends if e > off)
+        with open(os.path.join(folder, "%s %02d - %s.gnm" % (set_name, slot, who)), "wb") as f:
+            f.write(table[off:end])
+        n += 1
+    return n
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("data", help="the Zero Gravity DATA folder (holds files/Image1.cvm ...)")
+    ap.add_argument("out", help="where characters/ and gear/ are written")
+    ap.add_argument("--ninja2glb", required=True, help="the ninja2glb program (tools/ninja2glb)")
+    ap.add_argument("--only", help="build just this character (Silver or Blaze)")
+    a = ap.parse_args()
+    files_dir = os.path.join(a.data, "files") if os.path.isdir(os.path.join(a.data, "files")) else a.data
+    index = {}
+    for n in (1, 2, 3):
+        path = os.path.join(files_dir, "Image%d.cvm" % n)
+        if not os.path.isfile(path):
+            sys.exit("ERROR %s is missing: this is not a Zero Gravity DATA folder" % path)
+        for name, where in cvm_listing(path).items():
+            index[name] = (path, where)
+
+    def read(name):
+        if name.upper() not in index:
+            sys.exit("ERROR %s is not on this disc (North American Zero Gravity, RS9E8P, is needed)" % name)
+        path, (off, size) = index[name.upper()]
+        with open(path, "rb") as f:
+            f.seek(off)
+            return unpack(f.read(size))
+
+    todo = [c for c in CHARACTERS if not a.only or c[0].lower() == a.only.lower()]
+    for step, (name, body, suffix, gear_pack, gear_name) in enumerate(todo, 1):
+        print("STEP %d/%d %s" % (step, len(todo), name), flush=True)
+        work = tempfile.mkdtemp(prefix="zgbuild-")
+        try:
+            carve_model(read(body), 0, os.path.join(work, "body"))
+            clips = os.path.join(work, "clips")
+            os.makedirs(clips)
+            own = shared = 0
+            for s in SETS:
+                own += write_clips(read(s + suffix + ".TBL"), s, name, clips)
+                shared += write_clips(read(s + "UNI.TBL"), s, "Shared", clips)
+            cdir = os.path.join(a.out, "characters", name)
+            os.makedirs(cdir, exist_ok=True)
+            subprocess.run([a.ninja2glb, os.path.join(cdir, "character.glb"), os.path.join(work, "body", "model.gno"),
+                            os.path.join(work, "body"), "--clips", clips], check=True)
+            carve_model(read(gear_pack), 0, os.path.join(work, "gear"))
+            gdir = os.path.join(a.out, "gear", gear_name)
+            os.makedirs(gdir, exist_ok=True)
+            subprocess.run([a.ninja2glb, os.path.join(gdir, "gear.glb"), os.path.join(work, "gear", "model.gno"),
+                            os.path.join(work, "gear"), "--rigid"], check=True)
+            print("  %s: %d own clips, %d shared clips" % (name, own, shared), flush=True)
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+    print("DONE")
+
+
+if __name__ == "__main__":
+    main()

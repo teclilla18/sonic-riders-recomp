@@ -537,3 +537,21 @@ replace Amy's default-gear pack. Kept outside git (`characters/Blaze/` in the te
   Not tested: 2-4 local players, online, the random pick, devices.
 - motion-map "<id> = <clip>, end 40" (2026-12-22): the clip plays once to that frame (60 a second) and holds there
   instead of looping; may be combined with ", ground". PC picture test: two captures 50 steps apart show the same held pose.
+
+## Follow mode, state clips, psychic attack, disc builder (2026-12-22)
+- motion-map.ini (gx_custom_racer.h): `follow = <own joint>:<base node> ...` (several lines) and `follow_gear = <base
+  node>`: an animation id without a clip line is drawn on the base racer's live skeleton (rr_anim.c sends every node's
+  matrix relative to node 0 and its inverse bind matrix, pseudo-command GX_XF_CUSTOM_POSE). Clip lines still win.
+  `<id> = <clip>, once` plays once and holds; `state<N> = <clip>` plays a clip while the racer is in state N;
+  `gesture<N> = <l shoulder> <l hand> <r shoulder> <r hand>` holds the pose and thrusts both arms forward in state N.
+- character.ini: `attack_effect = psychic`: a cyan halo (gx_charge_aura.h profile 4) on the racer in state 0x15 and on
+  a racer in state 0x16 whose attacker (+0xF38) has it (rr_anim.c psychic_hold).
+- Racer skeletons share one 71-node layout (0 root, 1-2 board, 3 body, 5 pelvis, 6-8 spine, 9 head, 11-19 three head
+  chains, 20-26, arms 30-33 / 40-43 with fingers 34-39 / 44-49, back 50-59, legs 60-64 / 65-69). Zero Gravity bodies
+  have 65 joints; the join list used for Silver and Blaze is in their local motion-map.ini.
+- Game facts: states 0x15 attacking, 0x16 attacked, 0x19 run, 0x12 grind, 0x13 fly; racer +0xC + 2*id = clip slot
+  (slot == id: shared set, 87+: the character's own set); the game's clip frame restarts at its own clip length.
+- `tools/zg_build_characters.py <Zero Gravity DATA> <out> --ninja2glb <exe>`: reads Image1-3.cvm (0x1800 header +
+  ISO9660), unpacks ('OOCH' = the Riders bit stream), carves the body (C<letter>DEF_1V.P: I Silver, B Blaze) and board
+  (G_SLV.P / G_BLZ.P), writes one .gnm per motion-table slot and calls ninja2glb. Tests: SR_TESTSTATE=<state>:<from
+  step>:<to step> (racer 0, drawing only), SR_ATKSHOT=1 (pictures while a psychic attack shows).

@@ -4131,3 +4131,24 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   PC pictures / logs [confirmed]: intro stand with the gear, countdown stand, jog, run; vortex centred; Blaze on
   Flame Lance AI-driven at 229 with an A-rank trick line. Not seen yet: the skid (69) and the hop-on (70) in a
   picture, sounds by ear.
+
+## 2026-12-22: added characters follow a base racer; Silver and Blaze from the player's own Zero Gravity disc
+- Problem: Silver (own skeleton, our renderer) needed a hand-picked clip for every game animation; many moments were
+  wrong or frozen. Studied how others do it (notes local, `.local/reference/README.md`): a new racer stands in for a
+  base racer and inherits its moves.
+- Found: the game restarts a looping clip's frame at its own clip's length, so following that frame cut our loops
+  short or repeated short one-shots (stand "with an end", hop three times): each clip now keeps its own clock
+  [confirmed, PC pictures]. The Player Entry card figure used the race step counter, which stands still in menus.
+- New: motion-map.ini `follow = own:base ...`: where the map names no clip, each of the figure's joints is carried by
+  the base racer's node as the game poses it that frame (skin matrix of the base node, after moving the part onto the
+  base joint). Silver on Sonic and Blaze (her Zero Gravity body) on Amy ride, jump and trick intact [confirmed, PC
+  pictures, stick-driven]. Clip <-> follow changes are mixed by the game's blend weight [implemented, not judged].
+- New: `attack_effect = psychic` (character.ini) and `gesture21 = ...` (motion map): in the attack state the figure
+  holds its pose and thrusts both arms forward inside a cyan halo; the racer it hits gets the halo too. Seen only with
+  the state forced for drawing (SR_TESTSTATE=21:560:620, SR_ATKSHOT=1) [tested that way]; a real attack, the base
+  racer's own attack effect and the halo on a victim are NOT verified.
+- New: `tools/zg_build_characters.py` builds both characters (body, all clips, board) from a Zero Gravity DATA folder
+  with ninja2glb [confirmed: 451 clips for Silver, 458 for Blaze; both drawn in a race]. Output is the player's own
+  data and never goes into git or a release.
+- Open: an AI-driven Silver stayed slow and off the racing line in one run (a stick-driven run was normal) [not looked
+  into]; float on Running Shoes; sounds; 2-4 players, online, devices; the launcher button for the builder.
