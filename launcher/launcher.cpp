@@ -2455,7 +2455,7 @@ void zg_start(const std::wstring& src) {
     }
 }
 void zg_ui() {
-    bool have = exists(path(L"characters\\Silver\\character.glb")) && exists(path(L"characters\\Blaze\\character.glb"));
+    bool have = exists(path(L"characters\\Silver\\body.pack")) && exists(path(L"characters\\Blaze\\body.pack"));
     int st = g_zg_state;
     if (st == 1 && !child_running(g_zg)) {  /* it ended without a DONE or ERROR line */
         std::lock_guard<std::mutex> lk(g_zg_mu);

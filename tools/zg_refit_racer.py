@@ -1,0 +1,296 @@
+#!/usr/bin/env python3
+"""Re-fit a Zero Gravity character body onto a Sonic Riders racer's skeleton, as a native racer pack.
+
+    python tools/zg_refit_racer.py <body folder> <base racer pack> <out pack> [--drop-sets 0,26]
+
+<body folder>: model.gno and its .gvr textures, as tools/zg_build_characters.py carves them from the player's own
+Zero Gravity disc. <base racer pack>: a racer's board file from the player's own Sonic Riders disc (P<letter>00,
+packed or unpacked). Both games use the same model format, and the body's vertices are stored in the model's bind
+pose, so nothing is re-modelled: the body's bone table is replaced by the base racer's (same bones, same order, so
+every animation of the game fits), each body part is hung on the base bone it belongs to, and that bone's bind
+matrix is shifted so the part sits where the base's joint is. The out pack is what character.ini `pack =` takes
+(runtime/src/char_slots.c): the game then draws, lights and animates the character itself.
+
+Everything read and written is the player's own data. Standard library only.
+"""
+import argparse
+import os
+import struct
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from zg_build_characters import unpack  # noqa: E402
+
+# Zero Gravity body joint -> Riders racer node (both games' bodies share their own fixed layouts)
+FOLLOW = ("0:0 1:1 2:3 3:5 4:6 5:7 6:8 7:9 " + " ".join("%d:9" % j for j in range(8, 27)) +
+          " 27:31 28:32 29:33 36:41 37:42 38:43 45:8"
+          " 46:60 47:61 48:62 49:63 50:65 51:66 52:67 53:68 54:50 55:52 56:53 57:54 58:55 59:56 60:57 61:58 62:59 63:5")
+GEAR_JOINT = 64      # the body's own board hangs here: left out (the base racer's gear is added per gear later)
+HIDDEN = 0x00400000  # node flag: not shown at first (the other hand shapes)
+NODE = 128
+
+
+def be32(d, o): return struct.unpack_from(">I", d, o)[0]
+def le32(d, o): return struct.unpack_from("<I", d, o)[0]
+
+
+class Model:
+    def __init__(self, d):
+        if d[:4] != b"NGIF":
+            raise ValueError("not a Ninja model")
+        self.d = bytearray(d)
+        self.base = 8 + le32(d, 4)
+        p = 0
+        self.chunk = {}
+        while p + 8 <= len(d):
+            tag, size = bytes(d[p:p + 4]), le32(d, p + 4)
+            self.chunk.setdefault(tag, p)
+            if tag == b"NEND":
+                break
+            p += 8 + size
+        for need in (b"NGTL", b"NGOB", b"NOF0"):
+            if need not in self.chunk:
+                raise ValueError("the model has no %s chunk" % need.decode())
+        self.obj = be32(d, self.chunk[b"NGOB"] + 8)
+
+    def at(self, off): return self.base + off
+    def rd(self, off): return be32(self.d, self.base + off)
+    def wr(self, off, v): struct.pack_into(">I", self.d, self.base + off, v & 0xFFFFFFFF)
+    def head(self, k): return self.rd(self.obj + 0x10 + 4 * k)
+
+    def nodes(self):
+        n, p = self.head(6), self.head(8)
+        return [bytes(self.d[self.at(p) + NODE * i:self.at(p) + NODE * (i + 1)]) for i in range(n)]
+
+    def texture_names(self):
+        lst = be32(self.d, self.chunk[b"NGTL"] + 8)
+        cnt, ents = self.rd(lst), self.rd(lst + 4)
+        out = []
+        for i in range(cnt):
+            s = self.at(self.rd(ents + 0x14 * i + 4))
+            out.append(bytes(self.d[s:self.d.index(b"\0", s)]).decode("latin1"))
+        return out
+
+
+def node_bind(node):
+    """(rotation rows, translation, bind position) of a node's inverse bind matrix."""
+    m = struct.unpack_from(">12f", node, 48)
+    R = [m[0:3], m[4:7], m[8:11]]
+    t = (m[3], m[7], m[11])
+    a, b, c = R
+    co = [[b[1] * c[2] - b[2] * c[1], b[2] * c[0] - b[0] * c[2], b[0] * c[1] - b[1] * c[0]],
+          [c[1] * a[2] - c[2] * a[1], c[2] * a[0] - c[0] * a[2], c[0] * a[1] - c[1] * a[0]],
+          [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]]
+    det = a[0] * co[0][0] + a[1] * co[0][1] + a[2] * co[0][2]
+    pos = [-(co[0][r] * t[0] + co[1][r] * t[1] + co[2][r] * t[2]) / det if abs(det) > 1e-12 else 0.0 for r in range(3)]
+    return R, t, pos
+
+
+def archive_parts(f):
+    groups = be32(f, 0)
+    if not groups or groups > 64:
+        raise ValueError("not a racer pack")
+    index = (groups + 7) & ~3
+    counts = [f[4 + g] for g in range(groups)]
+    total = sum(counts)
+    offs = index + 4 * groups
+    all_offs = [be32(f, offs + 4 * i) for i in range(total)]
+    parts = []
+    for g in range(groups):
+        first, kind = struct.unpack_from(">H", f, index + 2 * g)[0], struct.unpack_from(">H", f, index + 2 * (groups + g))[0]
+        for s in range(counts[g]):
+            o = all_offs[first + s]
+            end = min([e for e in all_offs if e > o] + [len(f)])
+            parts.append([kind, s, bytes(f[o:end]) if o else None])
+    return parts
+
+
+def write_archive(parts):
+    kinds = []
+    for k, _, _ in parts:
+        if k not in kinds:
+            kinds.append(k)
+    index = (len(kinds) + 7) & ~3
+    out = bytearray(index + 4 * len(kinds) + 4 * len(parts))
+    struct.pack_into(">I", out, 0, len(kinds))
+    first = n = 0
+    for g, k in enumerate(kinds):
+        mine = [p for p in parts if p[0] == k]
+        out[4 + g] = len(mine)
+        struct.pack_into(">H", out, index + 2 * g, first)
+        struct.pack_into(">H", out, index + 2 * (len(kinds) + g), k)
+        first += len(mine)
+        for p in mine:
+            out += b"\0" * (-len(out) % 0x20)
+            struct.pack_into(">I", out, index + 4 * len(kinds) + 4 * n, len(out) if p[2] is not None else 0)
+            n += 1
+            out += p[2] or b""
+    return bytes(out)
+
+
+def texture_archive(names, folder):
+    out = bytearray(4 + 4 * len(names))
+    struct.pack_into(">H", out, 0, len(names))
+    for n in names:
+        out += n.encode("latin1") + b"\0"
+    for i, n in enumerate(names):
+        path = os.path.join(folder, n)
+        if not os.path.isfile(path):
+            raise ValueError("texture %s is missing" % n)
+        blob = bytearray(open(path, "rb").read())
+        out += b"\0" * (-len(out) % 0x20)
+        struct.pack_into(">I", out, 4 + 4 * i, len(out))
+        if blob[:4] == b"GCIX":
+            struct.pack_into(">I", blob, 8, i)
+        out += blob
+    return bytes(out)
+
+
+def refit(body_dir, base_pack, drop_sets=()):
+    m = Model(open(os.path.join(body_dir, "model.gno"), "rb").read())
+    parts = archive_parts(unpack(base_pack) if base_pack[:1] == b"\x80" else base_pack)
+    base_model = next(p[2] for p in parts if p[0] == 0 and p[1] == 0)
+    b = Model(base_model)
+    own, std = m.nodes(), b.nodes()
+    follow = {}
+    for pair in FOLLOW.split():
+        j, n = pair.split(":")
+        follow[int(j)] = int(n)
+    parent = [struct.unpack_from(">h", n, 6)[0] for n in own]
+
+    def target(j):
+        while j >= 0 and j not in follow:
+            j = parent[j]
+        return follow.get(j, 0)
+
+    # the base's bone table; a bone that carries body parts gets its bind matrix shifted onto the body's joint
+    nodes = [bytearray(n) for n in std]
+    anchor = {}
+    for j in sorted(follow):
+        anchor.setdefault(follow[j], j)
+    for n, j in anchor.items():
+        R, t, bpos = node_bind(nodes[n])
+        _, _, opos = node_bind(own[j])
+        d = [bpos[k] - opos[k] for k in range(3)]
+        for r in range(3):
+            struct.pack_into(">f", nodes[n], 48 + 4 * (4 * r + 3), t[r] + R[r][0] * d[0] + R[r][1] * d[1] + R[r][2] * d[2])
+    # matrix slots: the body's slot -> its joint -> the base bone -> that bone's slot (a new one where it had none)
+    npal = b.head(9)
+    slot_of = {}
+
+    def slot(n):
+        nonlocal npal
+        s = struct.unpack_from(">h", nodes[n], 4)[0]
+        if s < 0:
+            s = npal
+            npal += 1
+            struct.pack_into(">h", nodes[n], 4, s)
+        return s
+
+    own_slot_joint = {}
+    for j, n in enumerate(own):
+        s = struct.unpack_from(">h", n, 4)[0]
+        if s >= 0:
+            own_slot_joint[s] = j
+    for s, j in own_slot_joint.items():
+        slot_of[s] = slot(target(j))
+    # mesh sets: dropped ones (the board, parts hidden at first, the ones named), the rest re-hung
+    hidden = [bool(be32(n, 0) & HIDDEN) for n in own]
+    index = kept = 0
+    for k in range(m.head(10)):
+        sub = m.head(11) + 0x14 * k
+        count, sets = m.rd(sub + 4), m.rd(sub + 8)
+        w = 0
+        for i in range(count):
+            rec = bytes(m.d[m.at(sets + 0x24 * i):m.at(sets + 0x24 * (i + 1))])
+            node, bone = struct.unpack_from(">ii", rec, 16)
+            joint = own_slot_joint.get(bone, node) if bone >= 0 else node
+            drop = index in drop_sets or node == GEAR_JOINT or joint == GEAR_JOINT or (0 <= node < len(hidden) and hidden[node])
+            index += 1
+            if drop:
+                continue
+            rec = bytearray(rec)
+            struct.pack_into(">i", rec, 16, target(node))
+            if bone >= 0:
+                struct.pack_into(">i", rec, 20, slot_of.get(bone, slot(target(node))))
+            m.d[m.at(sets + 0x24 * w):m.at(sets + 0x24 * (w + 1))] = rec
+            w += 1
+        m.wr(sub + 4, w)
+        kept += w
+    # skin weights name matrix slots too
+    lists, done = m.head(3), set()
+    for k in range(m.head(2)):
+        kind, arrays = m.rd(lists + 8 * k), m.rd(lists + 8 * k + 4)
+        if arrays in done:
+            continue
+        done.add(arrays)
+        if kind == 0x10000:
+            for a in range(4):
+                desc = arrays + 16 * a
+                if m.rd(desc) == 1025 and m.rd(desc + 8) == 24:
+                    for v in range(m.rd(desc + 4)):
+                        for c in (12, 16):
+                            o = m.rd(desc + 12) + 24 * v + c
+                            if m.rd(o) in slot_of:
+                                m.wr(o, slot_of[m.rd(o)])
+            continue
+        kind_w, count = struct.unpack_from(">HH", m.d, m.at(arrays + 40))
+        ptr = m.rd(arrays + 44)
+        for v in range(count):
+            o = m.at(ptr + 4 * v)
+            if kind_w == 8:
+                s = struct.unpack_from(">H", m.d, o)[0]
+                if s in slot_of:
+                    struct.pack_into(">H", m.d, o, slot_of[s])
+            elif kind_w == 1:
+                for c in (0, 1):
+                    if m.d[o + c] in slot_of:
+                        m.d[o + c] = slot_of[m.d[o + c]]
+            elif kind_w:
+                raise ValueError("skin weights of kind %d are not handled" % kind_w)
+    # the new bone table goes at the end of the model's data; the object header points at it
+    nof0 = m.chunk[b"NOF0"]
+    table = b"".join(bytes(n) for n in nodes)
+    pad = -(nof0 - m.base) % 0x20
+    at = nof0 - m.base + pad
+    add = b"\0" * pad + table
+    add += b"\0" * (-len(add) % 0x20)
+    m.wr(m.obj + 0x10 + 4 * 6, len(nodes))
+    m.wr(m.obj + 0x10 + 4 * 7, b.head(7))
+    m.wr(m.obj + 0x10 + 4 * 8, at)
+    m.wr(m.obj + 0x10 + 4 * 9, npal)
+    d = bytearray(m.d[:nof0]) + add + m.d[nof0:]
+    ngob = m.chunk[b"NGOB"]
+    struct.pack_into("<I", d, ngob + 4, le32(d, ngob + 4) + len(add))
+    nof0 += len(add)
+    struct.pack_into(">I", d, 16, nof0 - m.base)
+    struct.pack_into(">I", d, 20, nof0)
+    names = m.texture_names()
+    for p in parts:
+        if p[0] == 0 and p[1] == 0:
+            p[2] = bytes(d)
+        if p[0] == 0 and p[1] == 1:
+            p[2] = texture_archive(names, body_dir)
+    return write_archive(parts), kept, len(names), npal
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("body")
+    ap.add_argument("base")
+    ap.add_argument("out")
+    ap.add_argument("--drop-sets", default="", help="mesh sets left out, by number (parts the character does not show)")
+    a = ap.parse_args()
+    drop = {int(x) for x in a.drop_sets.replace(",", " ").split()}
+    try:
+        pack, kept, ntex, npal = refit(a.body, open(a.base, "rb").read(), drop)
+    except (ValueError, OSError, StopIteration, struct.error) as e:
+        sys.exit("ERROR %s" % e)
+    os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
+    with open(a.out, "wb") as f:
+        f.write(pack)
+    print("DONE %d mesh sets, %d textures, %d matrix slots" % (kept, ntex, npal))
+
+
+if __name__ == "__main__":
+    main()

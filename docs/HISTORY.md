@@ -4239,3 +4239,20 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   gear) cannot be used whole, hence the composing; an animation set laid out for a changed game crashed the race load
   (C0000005 after reading it), so sets are opt-in; during Blaze's attack her textures are mixed up for its length
   (the attack pack's textures and her body's share slots) [open]. Skates and bikes not yet looked at on this route.
+
+### 2026-12-23 (later): Zero Gravity bodies re-fitted as native racers
+- Zero Gravity's character bodies are in the same Ninja model format as this game's racers, with vertices stored in
+  the bind pose. `tools/zg_refit_racer.py` makes a native racer pack from one without re-modelling: the body's bone
+  table is replaced by the base racer's (71 nodes), each mesh set is hung on the base bone its joint maps to, matrix
+  slots in sets and skin weights are renumbered, and each used bone's inverse bind matrix is shifted so the part sits
+  on the base's joint (the same placement the follow mode computed every frame). Sets on the body's board joint, on
+  nodes hidden at first (other hand shapes) and the wrist device are left out. Textures go into the pack's archive.
+- `tools/zg_build_characters.py --riders <the player's Riders .iso>` writes `characters/<Name>/body.pack`
+  (Silver on Sonic's skeleton, Blaze on Wave's); `setup/add_characters.ps1` passes the game's own disc image; the
+  templates are `render = native`, `pack = body.pack`. The launcher's "added" line looks for body.pack.
+- [confirmed, PC pictures] Both as native racers: card, start line, riding, a trick, a real attack each; the game
+  draws, lights and animates them, with the base's gear per gear and the added boards. The pipeline run through
+  add_characters.ps1 gives byte-identical packs.
+- Correction to the entry above: there was no texture fault in the attack; the close-up showed the character's real
+  outfit and a rival in front of the camera.
+- Not looked at yet: skates and bikes, hand shapes (Blaze's hands look heavy), 2-4 players, online, devices.

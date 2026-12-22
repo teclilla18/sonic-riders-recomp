@@ -89,8 +89,12 @@ try {
     }
     Step "Building Silver and Blaze..."
     $code = 1
+    # the player's own Sonic Riders disc image (the one the game was installed from): the bodies are re-fitted onto its
+    # racers' skeletons, so the game draws and animates Silver and Blaze itself
+    $riders = Get-ChildItem (Join-Path $Root "baserom") -Filter "*.iso" -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $riders) { Fail "The game's own disc image was not found in the baserom folder. Install the game first." }
     & $python -I (Join-Path $Root "tools\zg_build_characters.py") $data $Game --ninja2glb $n2g --keep-gear `
-        --templates (Join-Path $Root "tools\zg_templates") 2>&1 | ForEach-Object {
+        --riders $riders.FullName --templates (Join-Path $Root "tools\zg_templates") 2>&1 | ForEach-Object {
         $line = "$_"
         if ($line -match "^STEP \d+/\d+ (.+)$") { Step "Building $($Matches[1])..." }
         elseif ($line -match "^ERROR ") { Write-Output $line }

@@ -20,9 +20,9 @@ import subprocess
 import sys
 import tempfile
 
-CHARACTERS = [  # name, body pack, motion-table suffix, gear pack, gear name
-    ("Silver", "CIDEF_1V.P", "SLV", "G_SLV.P", "Psychic Wave"),
-    ("Blaze", "CBDEF_1V.P", "BLZ", "G_BLZ.P", "Flame Lance"),
+CHARACTERS = [  # name, body pack, motion-table suffix, gear pack, gear name, base racer's file letter, sets left out
+    ("Silver", "CIDEF_1V.P", "SLV", "G_SLV.P", "Psychic Wave", "S", (0, 26)),
+    ("Blaze", "CBDEF_1V.P", "BLZ", "G_BLZ.P", "Flame Lance", "W", (0, 29)),
 ]
 SETS = ("BD", "SK", "BK", "AR", "SF", "WH", "SW", "WK")
 CVM_BASE = 0x1800  # a .cvm is this header followed by a plain ISO9660 image
@@ -148,6 +148,23 @@ def write_clips(table, set_name, who, folder):
     return n
 
 
+def riders_file(iso, name):
+    """One file of a GameCube disc image (the player's own Sonic Riders)."""
+    with open(iso, "rb") as f:
+        f.seek(0x424)
+        fst_off, fst_size = struct.unpack(">II", f.read(8))
+        f.seek(fst_off)
+        d = f.read(fst_size)
+        n = struct.unpack_from(">I", d, 8)[0]
+        for i in range(1, n):
+            w, off, size = struct.unpack_from(">III", d, i * 12)
+            s = n * 12 + (w & 0xFFFFFF)
+            if not w >> 24 and d[s:d.index(b"\0", s)].decode("latin1").upper() == name.upper():
+                f.seek(off)
+                return f.read(size)
+    sys.exit("ERROR %s is not on this Sonic Riders disc image" % name)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("data", help="the Zero Gravity DATA folder (holds files/Image1.cvm ...)")
@@ -157,6 +174,9 @@ def main():
     ap.add_argument("--templates", help="a folder with characters/<Name>/ and gear/<Gear>/ settings files "
                                         "(tools/zg_templates): copied where the output has none yet")
     ap.add_argument("--keep-gear", action="store_true", help="leave a gear.glb that is already there alone")
+    ap.add_argument("--riders", help="the player's own Sonic Riders disc image (.iso): each body is also re-fitted onto "
+                                     "its base racer's skeleton as a native racer pack, characters/<Name>/body.pack "
+                                     "(tools/zg_refit_racer.py), which the game draws and animates itself")
     a = ap.parse_args()
     files_dir = os.path.join(a.data, "files") if os.path.isdir(os.path.join(a.data, "files")) else a.data
     index = {}
@@ -176,7 +196,7 @@ def main():
             return unpack(f.read(size))
 
     todo = [c for c in CHARACTERS if not a.only or c[0].lower() == a.only.lower()]
-    for step, (name, body, suffix, gear_pack, gear_name) in enumerate(todo, 1):
+    for step, (name, body, suffix, gear_pack, gear_name, base_letter, left_out) in enumerate(todo, 1):
         print("STEP %d/%d %s" % (step, len(todo), name), flush=True)
         work = tempfile.mkdtemp(prefix="zgbuild-")
         try:
@@ -191,6 +211,13 @@ def main():
             os.makedirs(cdir, exist_ok=True)
             subprocess.run([a.ninja2glb, os.path.join(cdir, "character.glb"), os.path.join(work, "body", "model.gno"),
                             os.path.join(work, "body"), "--clips", clips], check=True)
+            if a.riders:
+                sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+                from zg_refit_racer import refit
+                pack, kept, ntex, _ = refit(os.path.join(work, "body"), riders_file(a.riders, "P%s00" % base_letter), set(left_out))
+                with open(os.path.join(cdir, "body.pack"), "wb") as f:
+                    f.write(pack)
+                print("  %s: native body, %d mesh sets, %d textures" % (name, kept, ntex), flush=True)
             carve_model(read(gear_pack), 0, os.path.join(work, "gear"))
             gdir = os.path.join(a.out, "gear", gear_name)
             os.makedirs(gdir, exist_ok=True)

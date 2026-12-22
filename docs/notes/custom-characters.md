@@ -590,3 +590,9 @@ replace Amy's default-gear pack. Kept outside git (`characters/Blaze/` in the te
   game's), "M" files fall back to the model, the board-less file is made from model 00.
 - `tools/import_racer.py` fills the folder from the player's own disc image (GameCube .iso, read only).
 - The glb route (`render = gltf`, tools/zg_build_characters.py) stays available; the two are per character.
+
+## Zero Gravity bodies as native racers (2026-12-23)
+- `tools/zg_refit_racer.py <body folder> <base racer pack> <out pack> [--drop-sets ...]`; joint -> node table
+  `FOLLOW` in the file (the two games' fixed layouts). Called by `zg_build_characters.py --riders <iso>`.
+- Result: `characters/<Name>/body.pack`, used with `render = native`, `pack = body.pack`, `base = <racer whose
+  skeleton it was fitted to>`. The glb (`render = gltf`) is still built and can be chosen per character.
