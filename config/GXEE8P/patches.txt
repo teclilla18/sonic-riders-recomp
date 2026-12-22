@@ -746,6 +746,9 @@ decl void voice_probe(Cpu* c);
 decl int char_slots_cursor(Cpu* c);
 819417DC before { if (char_slots_cursor(c)) return; }
 # the character's own "selected" line instead of its base's (the id is fetched just before, char_id_seen notes who)
+# a trick landed (the rank display's work gets its rank): added characters' success line from rank A up
+decl void char_slots_trick_landed(uint32_t racer, uint32_t rank);
+81877538 after char_slots_trick_landed(c->r[31], c->r[28]);
 decl int char_slots_mute_select(void);
 8193FA1C before { if (char_slots_mute_select()) return; }
 decl uint32_t char_slots_set_id(uint32_t racer, uint32_t id);

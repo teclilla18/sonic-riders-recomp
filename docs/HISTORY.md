@@ -4075,3 +4075,11 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   materials and gear joint / offset from motion-map.ini, the game's pose drawn as lines over it, automatic clip
   guesses (rest-pose joint pairing, 24 pairs for Sonic / Silver), scrubber, keyboard, progress, crash guards.
   Checked in a browser: all 26 ids select without error [confirmed]; the guesses are a ranking aid, not verified.
+- 2026-12-21 (later, work in progress, NOT tested end to end): (1) trick voice: the success line only when a trick
+  lands with rank A or better: hook 81877538 (the rank display's work gets the rank from racer +0x9FF), SR_TRICKRANK=1
+  logs it; seen values 0, 1, 2, 4; TRICK_RANK_A = 2 is a guess, the value-to-letter table is not confirmed. The jump
+  line also covers a ramp straight into a trick jump. No Blaze race with tricks logged yet (tr-4 raced without any).
+  (2) Player Entry opened on page 2 on a fresh start: a seat with no character (id 0xFF) was treated as an added
+  id; range checks added; a fresh start opens on page 1 [confirmed by log]. (3) L / R page prompts at the ends of
+  the message bar (prompt_make, PAGE_MARKS 0x81AF8C00, strip parts 25 / 26): shown on page 1 [picture]; a first
+  version froze on the page turn (part data at the old offset 4 * 25), fixed in code but not run again.

@@ -119,7 +119,8 @@ static const char k_letters[] = "STKAJMWECRDP012ZO";  /* native file letters by 
  * with the game mode, to find the reads a screen uses (the ones to make real in char_slots.txt). */
 static int g_select_racer = -1;
 uint32_t char_id_seen(uint32_t id, uint32_t ea, uint32_t site) {
-    if (id < FIRST_ADDED || id > 0xFF || ea - (RACERS + 0xB0u) >= 8u * RACER_SIZE) return id;
+    /* only an added character's id is translated: every other value (the game's 0xFF "none" too) is the game's own */
+    if (id < FIRST_ADDED || id >= FIRST_ADDED + (uint32_t)g_nadded || ea - (RACERS + 0xB0u) >= 8u * RACER_SIZE) return id;
     switch (site) {  /* Player Entry: the id fetched for the game's own "selected" line (f_8193FA1C, kind 6) */
     case 0x8193DFD4u: case 0x8193E160u: case 0x8193E280u: case 0x8193E2D8u:
     case 0x8193E8F4u: case 0x8193EAD0u: case 0x8193EBF0u: case 0x8193EC48u:
@@ -728,7 +729,7 @@ int char_slots_cursor(Cpu* c) {
     if (!g_nadded) return 0;
     const uint32_t racer = c->r[3], dir = c->r[4];
     const int cur = (int)ld8(racer + 0xBA);
-    if (cur < FIRST_ADDED) return 0;
+    if (cur < FIRST_ADDED || cur >= FIRST_ADDED + g_nadded) return 0;  /* 0xFF = no character yet: the game's own */
     int cell = cur - FIRST_ADDED, n = g_nadded;
     if (dir == 0) cell = (cell + 1) % n;
     else if (dir == 1) cell = (cell + n - 1) % n;
@@ -752,8 +753,8 @@ int char_slots_cursor(Cpu* c) {
  * Events, from the racer's own state (notes/game-addresses.md):
  *   boost    +0xA28 bit 0x400 rising
  *   jump     state byte +0x1034 becomes 6
- *   trick    a trick jump (states 8-13) ends on the board, a rail or in flight (5, 18, 19) = landed; ending in
- *            any other state but a jump or fall = failed: a damage line
+ *   trick    a trick lands with rank A or better (the game's rank display is made: char_slots_trick_landed)
+ *   (jump also covers a ramp that goes straight into a trick jump, states 8-13)
  *   damage   state enters 17 (spin) or 22 (knocked down), or the racer is hit by a boost attack
  *   attack   the racer's boost attack hits someone (81897034, shoes_attack_entry -> char_slots_attack)
  *   victory / place / defeat   at the finish (+0xBC 0 -> 1 with laps done +0x102B > 0, or for player 1 the race phase
@@ -764,6 +765,16 @@ int char_slots_cursor(Cpu* c) {
 #include "voice_bank.h"
 #define STEP_COUNTER 0x8021BB64u
 static uint8_t g_hit_pending[8];  /* bit 0 attacked someone, bit 1 was hit */
+/* patches.txt, 81877538: a trick landed and the game makes its rank display (rank = racer +0x9FF, stored in the
+ * display's work +0x0D). Kept until the voice pass: rank + 1, 0 = none. */
+#define TRICK_RANK_A 2
+static uint8_t g_trick_rank[8];
+void char_slots_trick_landed(uint32_t racer, uint32_t rank) {
+    uint32_t r = (racer - RACERS) / RACER_SIZE;
+    if (racer < RACERS || r >= 8) return;
+    g_trick_rank[r] = (uint8_t)(rank + 1);
+    if (getenv("SR_TRICKRANK")) rt_log("[trickrank] racer %u rank %u step %u", r, rank & 0xFF, ld32(0x8021BB64u));
+}
 void char_slots_attack(uint32_t attacker, uint32_t victim) {
     uint32_t a = (attacker - RACERS) / RACER_SIZE, v = (victim - RACERS) / RACER_SIZE;
     if (attacker >= RACERS && a < 8) g_hit_pending[a] |= 1;
@@ -797,6 +808,7 @@ static void char_slots_voices(void) {
         }
         uint8_t pending = g_hit_pending[r];
         g_hit_pending[r] = 0;
+        if (!a) g_trick_rank[r] = 0;
         if (!a) continue;
         uint8_t done = ld8(racer + 0xBC) != 0, state = ld8(racer + 0x1034);
         uint32_t flags = ld32(racer + 0xA28u);
@@ -825,14 +837,17 @@ static void char_slots_voices(void) {
             int trick = state >= 8 && state <= 13, was_trick = last_state[r] >= 8 && last_state[r] <= 13;
             if (pending & 2 || ((state == 17 || state == 22) && state != last_state[r])) event = VOICE_DAMAGE;
             else if (pending & 1) event = VOICE_ATTACK;
-            else if (was_trick && !trick && (state == 5 || state == 18 || state == 19)) event = VOICE_TRICK;  /* landed it */
-            else if (was_trick && !trick && state != 6 && state != 7) event = VOICE_DAMAGE;             /* failed it */
-            else if (state == 6 && last_state[r] != 6) event = VOICE_JUMP;
+            else if (g_trick_rank[r]) {  /* a trick landed: the success line from rank A up (user, 2026-12-21) */
+                if (g_trick_rank[r] - 1 >= TRICK_RANK_A) event = VOICE_TRICK;
+            }
+            else if ((state == 6 && last_state[r] != 6) || (trick && !was_trick && last_state[r] != 6))
+                event = VOICE_JUMP;  /* the take-off: a jump, or a ramp straight into a trick jump */
             else if ((flags & 0x400u) && !(last_flags[r] & 0x400u)) event = VOICE_BOOST;
         }
         was_done[r] = done;
         last_flags[r] = flags;
         last_state[r] = state;
+        g_trick_rank[r] = 0;
         if (event < 0 || !speaks[r]) continue;
         if (!force && last_line[r] && step - last_line[r] < 90u) continue;
         last_line[r] = step ? step : 1;
@@ -1302,7 +1317,76 @@ void char_slots_gear_card(Cpu* c, uint32_t obj, uint32_t gear, uint32_t* pic, ui
 
 /* called by shoes_gear.c after it copied the menu lists (td: texture list header {count, entries}; sp: sprite list
  * {count, u32, records}; tmpl: a texture entry to start from) */
+/* The page prompts (user, 2026-12-21: "a big R button and L button" showing the pages can be turned): an "L" and an
+ * "R" button with an arrow, drawn here (letter from the menu font), one at each end of the message bar. */
+#define PAGE_MARKS 0x81AF8C00u  /* two 8 x 8 placeholders, the top of the grid scenes' room */
+enum { PROMPT_W = 216, PROMPT_H = 120, PROMPT_GX_W = 72, PROMPT_GX_H = 40 };
+static int g_prompt_sprite[2] = {-1, -1};  /* L, R */
+static uint8_t* prompt_make(int left) {
+    static uint8_t word[WORD_W * WORD_H * 4];
+    uint8_t* px = calloc((size_t)PROMPT_W * PROMPT_H, 4);
+    if (!px) return NULL;
+    int x0 = WORD_W, x1 = -1, y0 = WORD_H, y1 = -1;
+    if (menu_dynamic_word(word, left ? "L" : "R"))
+        for (int y = 0; y < WORD_H; y++)
+            for (int x = 0; x < WORD_W; x++)
+                if (word[(y * WORD_W + x) * 4] == 255 && word[(y * WORD_W + x) * 4 + 3] > 40) {
+                    if (x < x0) x0 = x;
+                    if (x > x1) x1 = x;
+                    if (y < y0) y0 = y;
+                    if (y > y1) y1 = y;
+                }
+    const float bx0 = 8, by0 = 10, bx1 = PROMPT_W - 8, by1 = PROMPT_H - 10, rad = 36, LH = 62;
+    const float scale = x1 >= 0 ? LH / (float)(y1 - y0 + 1) : 1, lw = x1 >= 0 ? (float)(x1 - x0 + 1) * scale : 0;
+    const float lcx = left ? 132.0f : 84.0f;
+    for (int y = 0; y < PROMPT_H; y++)
+        for (int x = 0; x < PROMPT_W; x++) {
+            float fx = (float)x + 0.5f, fy = (float)y + 0.5f;
+            float cx = fx < bx0 + rad ? bx0 + rad : fx > bx1 - rad ? bx1 - rad : fx;
+            float cy = fy < by0 + rad ? by0 + rad : fy > by1 - rad ? by1 - rad : fy;
+            float d = sqrtf((fx - cx) * (fx - cx) + (fy - cy) * (fy - cy)) - rad;  /* <= 0: inside the button */
+            if (d > 1) continue;
+            float alpha = d > 0 ? 1 - d : 1, rim = d > -7 ? 1 : d > -8 ? d + 8 : 0, t = fy / PROMPT_H;
+            /* bright on purpose: the message bar is drawn over this at part strength */
+            float r = 255 - 30 * t, g = 255 - 24 * t, b = 255 - 8 * t;  /* white body, a little blue at the bottom */
+            r += (16 - r) * rim; g += (28 - g) * rim; b += (70 - b) * rim;  /* dark blue rim */
+            float cov = 0;
+            if (x1 >= 0) {
+                float u = (float)x0 + (fx - (lcx - lw / 2)) / scale - 0.5f, v = (float)y0 + (fy - (PROMPT_H - LH) / 2) / scale - 0.5f;
+                if (u >= (float)x0 - 1 && u <= (float)x1 + 1 && v >= (float)y0 - 1 && v <= (float)y1 + 1) {
+                    int ui = (int)floorf(u), vi = (int)floorf(v);
+                    float fu = u - (float)ui, fv = v - (float)vi, sum = 0;
+                    for (int k = 0; k < 4; k++) {
+                        int sx = ui + (k & 1), sy = vi + (k >> 1);
+                        float w = ((k & 1) ? fu : 1 - fu) * ((k >> 1) ? fv : 1 - fv);
+                        if (sx < x0 || sx > x1 || sy < y0 || sy > y1) continue;
+                        const uint8_t* q = word + (sy * WORD_W + sx) * 4;
+                        if (q[0] == 255) sum += w * (float)q[3] / 255.0f;
+                    }
+                    cov = (sum - 0.5f) * 3 + 0.5f;
+                    cov = cov < 0 ? 0 : cov > 1 ? 1 : cov;
+                }
+            }
+            r += (16 - r) * cov; g += (28 - g) * cov; b += (70 - b) * cov;  /* the letter, dark blue */
+            {   /* the arrow, orange: points away from the letter */
+                float ax = left ? (float)PROMPT_W - fx : fx, m = 26.0f * (190.0f - ax) / 38.0f - fabsf(fy - PROMPT_H / 2.0f);
+                float e = ax - 152.0f;
+                float a = (m < 0 ? 0 : m > 1 ? 1 : m) * (e < 0 ? 0 : e > 1 ? 1 : e);
+                r += (255 - r) * a; g += (120 - g) * a; b += (0 - b) * a;
+            }
+            uint8_t* o = px + ((size_t)y * PROMPT_W + (size_t)x) * 4;
+            o[0] = (uint8_t)r; o[1] = (uint8_t)g; o[2] = (uint8_t)b; o[3] = (uint8_t)(alpha * 255);
+        }
+    return px;
+}
+
 void char_slots_menu_extend(Cpu* c, uint32_t td, uint32_t sp, uint32_t tmpl, uint32_t tex_cap, uint32_t sprite_cap) {
+    for (int k = 0; k < 2 && g_nadded; k++) {
+        static uint8_t* px[2];
+        if (!px[k]) px[k] = prompt_make(k == 0);
+        g_prompt_sprite[k] = px[k] ? menu_entry(c, td, sp, tmpl, tex_cap, sprite_cap, PAGE_MARKS + 0x20 + (uint32_t)k * 0x120u, px[k],
+                                                PROMPT_W, PROMPT_H, PROMPT_GX_W, PROMPT_GX_H) : -1;
+    }
     for (int k = 0; k < g_nadded; k++) {
         Added* a = &g_added[k];
         uint32_t marks = CARD_MARKS + (uint32_t)k * CARD_MARK_STRIDE;
@@ -1346,7 +1430,7 @@ void char_slots_card(Cpu* c, uint32_t obj, uint32_t seat) {
  * filled one). The page is read from the synced pads, so every machine online flips together. No added characters:
  * nothing changes. */
 #define GRID_SCENES 0x81AF7000u
-#define GRID_SCENES_END 0x81AF9000u  /* then the gear cards' placeholders (GEAR_MARKS) */
+#define GRID_SCENES_END 0x81AF8C00u  /* then the page prompts' placeholders (PAGE_MARKS), then GEAR_MARKS */
 #define GRID_STRIP 0x15u
 #define GRID_REST 0x24u
 #define GRID_TILE 0xFu        /* the scene copied for new tiles */
@@ -1360,7 +1444,8 @@ static uint32_t g_grid_gd, g_grid_list;
 static int g_grid_cells[16][2];
 static int g_page, g_slide;  /* g_slide: 0 .. GRID_SLIDE_FRAMES towards page 2 */
 static uint32_t g_grid_x;    /* the grid's x offset now (float bits) */
-static uint32_t g_strip, g_strip_parts[25];  /* our scene 0x15: the game's 9 parts, then page 2's 16 */
+static uint32_t g_strip, g_strip_parts[27];  /* our scene 0x15: the game's 9 parts, page 2's 16, the L and R prompts */
+static int g_prompt_x[2];
 static int g_strip_shown = -1;
 static uint32_t g_band;  /* our copy of the band part */
 static int g_band_x;
@@ -1372,6 +1457,8 @@ static void strip_show(int mode) {
     g_strip_shown = mode;
     uint32_t n = 0;
     st32(g_strip + 8 + 4 * n++, g_strip_parts[0]);
+    for (int k = 25; k < 27; k++)  /* the page prompts: first = in front */
+        if (g_strip_parts[k]) st32(g_strip + 8 + 4 * n++, g_strip_parts[k]);
     if (mode != 2)
         for (int k = 1; k < 8; k++) st32(g_strip + 8 + 4 * n++, g_strip_parts[k]);
     if (mode != 0)
@@ -1437,7 +1524,7 @@ static int grid_build(uint32_t gd) {
         g_grid_cells[7 + k][1] = (int16_t)xy;
     }
     uint32_t at = GRID_SCENES;
-    uint32_t list = grid_alloc(&at, 8 + 4 * (n + 1 + (uint32_t)g_nadded));
+    uint32_t list = grid_alloc(&at, 8 + 4 * (n + 3 + (uint32_t)g_nadded));
     if (!list) return 0;
     for (uint32_t i = 0; i < 8 + 4 * n; i += 4) st32(list + i, ld32(sl + i));
     uint32_t count = n;
@@ -1467,20 +1554,47 @@ static int grid_build(uint32_t gd) {
         scene_of[k] = (int)count;
         st32(list + 8 + 4 * count++, t);
     }
-    /* the strip: its 9 parts (the game's), then 16 cells of page 2 (copies of its first tile part) */
+    int prompt_scene[2] = {-1, -1};
+    for (int k = 0; k < 2; k++) {
+        if (g_prompt_sprite[k] < 0) continue;
+        uint32_t t = scene_clone(&at, tile);
+        if (!t) return 0;
+        uint32_t f = ld32(t + 12);
+        st32(f + 8, (ld32(f + 8) & 0xFFFF0000u) | (uint32_t)g_prompt_sprite[k]);
+        prompt_scene[k] = (int)count;
+        st32(list + 8 + 4 * count++, t);
+    }
+    /* the strip: its 9 parts (the game's), then 16 cells of page 2 (copies of its first tile part), then the prompts */
     uint32_t part = ld32(strip + 12), part_size = ld32(strip + 16) - part;
     if (part_size < 0x1C || part_size > 0x200) return 0;
-    uint32_t s = grid_alloc(&at, 8 + 4 * 25 + 16 * part_size);
+    uint32_t s = grid_alloc(&at, 8 + 4 * 27 + 18 * part_size);
     if (!s) return 0;
     st32(s, 25);
-    st32(s + 4, 8 + 4 * 25 + 16 * part_size);
+    st32(s + 4, 8 + 4 * 27 + 18 * part_size);
+    for (int k = 0; k < 2; k++) {
+        static int px = -1, py = -1;
+        if (px < 0) {
+            const char* e = getenv("SR_PAGEPROMPT");  /* research: "x y" of the L prompt (R mirrored) */
+            px = 12; py = 407;
+            if (e) sscanf(e, "%d %d", &px, &py);
+        }
+        g_strip_parts[25 + k] = 0;
+        if (prompt_scene[k] < 0) continue;
+        uint32_t d = s + 8 + 4 * 27 + (16 + (uint32_t)k) * part_size;
+        for (uint32_t i = 0; i < part_size; i += 4) st32(d + i, ld32(part + i));
+        st32(d + 8, (ld32(part + 8) & 0xFFFF0000u) | (uint32_t)prompt_scene[k]);
+        g_prompt_x[k] = k ? 640 - px - PROMPT_GX_W : px;
+        st32(d + 0x18, (uint32_t)(uint16_t)g_prompt_x[k] << 16 | (uint16_t)py);
+        g_strip_parts[25 + k] = d;
+    }
     for (uint32_t k = 0; k < 9; k++) st32(s + 8 + 4 * k, ld32(strip + 8 + 4 * k));
     for (uint32_t k = 0; k < 16; k++) {
-        uint32_t d = s + 8 + 4 * 25 + k * part_size;
+        uint32_t d = s + 8 + 4 * 27 + k * part_size;
         for (uint32_t i = 0; i < part_size; i += 4) st32(d + i, ld32(part + i));
         st32(d + 8, (ld32(part + 8) & 0xFFFF0000u) | (uint32_t)scene_of[k]);
         st32(d + 0x18, (uint32_t)(uint16_t)(g_grid_cells[k][0] + GRID_SHIFT) << 16 | (uint16_t)g_grid_cells[k][1]);
         st32(s + 8 + 4 * (9 + k), d);
+        if (k < 2) rt_log("[chars] Player Entry: cell %u at %d, %d", k, g_grid_cells[k][0], g_grid_cells[k][1]);
     }
     g_strip = s;
     for (uint32_t k = 0; k < 9; k++) g_strip_parts[k] = ld32(strip + 8 + 4 * k);
@@ -1530,7 +1644,7 @@ static void grid_flip(uint32_t obj) {
         } else {
             /* not moved on page 2: back where the player was; else the same cell */
             next = id == put_on[seat] && left_from[seat] >= 0 ? left_from[seat]
-                 : id >= FIRST_ADDED ? native_at_cell(id - FIRST_ADDED) : id;
+                 : id >= FIRST_ADDED && id < FIRST_ADDED + g_nadded ? native_at_cell(id - FIRST_ADDED) : id;
             left_from[seat] = put_on[seat] = -1;
         }
         st8(r + 0xBA, (uint8_t)next);
@@ -1590,12 +1704,13 @@ void char_slots_grid(Cpu* c, uint32_t obj) {
             if (opened_for != g_grid_list) {  /* first frame of this menu load with a player choosing */
                 opened_for = g_grid_list;
                 g_page = added;
+                rt_log("[chars] Player Entry opens on page %d (seat %u holds id %d)", added + 1, seat, id);
                 g_slide = added ? GRID_SLIDE_FRAMES : 0;
             }
-            if (g_page && !added) {
+            if (g_page && !added && id < 17) {
                 int cell = cell_of_native(id);
                 st8(r + 0xBA, (uint8_t)(FIRST_ADDED + (cell < g_nadded ? cell : g_nadded - 1)));
-            } else if (!g_page && id >= FIRST_ADDED) {
+            } else if (!g_page && added) {
                 int next = native_at_cell(id - FIRST_ADDED < 16 ? id - FIRST_ADDED : 0);
                 st8(r + 0xBA, (uint8_t)next);
                 st8(work + 0x3C + seat, (uint8_t)cell_of_native(next));
@@ -1614,6 +1729,9 @@ void char_slots_grid(Cpu* c, uint32_t obj) {
     memcpy(&g_grid_x, &x, 4);
     st32(obj + 0x0C, g_grid_x);
     if (g_band) st32(g_band + 0x18, (uint32_t)(uint16_t)(g_band_x + (int)(-x + 0.5f)) << 16 | (ld32(g_band + 0x18) & 0xFFFF));
+    for (int k = 0; k < 2; k++)  /* the page prompts stay where they are too */
+        if (g_strip_parts[25 + k])
+            st32(g_strip_parts[25 + k] + 0x18, (uint32_t)(uint16_t)(g_prompt_x[k] + (int)(-x + 0.5f)) << 16 | (ld32(g_strip_parts[25 + k] + 0x18) & 0xFFFF));
     int mode = g_slide == 0 ? 0 : g_slide == GRID_SLIDE_FRAMES ? 2 : 1;
     strip_show(mode);
     if (mode == 2) {  /* the second row's objects: out of every screen shape */
@@ -1647,7 +1765,7 @@ uint32_t char_slots_random(uint32_t racer, uint32_t pressed) {
 uint32_t char_slots_highlight(uint32_t seat, uint32_t value) {
     if (seat >= 8 || !g_nadded) return value;
     int id = (int)ld8(RACERS + seat * RACER_SIZE + 0xBA);
-    return id >= FIRST_ADDED ? (uint32_t)(id - FIRST_ADDED) : value;  /* the game's value is the cell (8193DEE8) */
+    return id >= FIRST_ADDED && id < FIRST_ADDED + g_nadded ? (uint32_t)(id - FIRST_ADDED) : value;  /* the game's value is the cell (8193DEE8) */
 }
 
 /* patches.txt, 81940224 (confirmed gear card) and 819408A0 (gear browsing card): those cards take the name plate
