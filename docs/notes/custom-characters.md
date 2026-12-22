@@ -535,3 +535,5 @@ replace Amy's default-gear pack. Kept outside git (`characters/Blaze/` in the te
     SR_PEMOVE="fn:y,..." are research knobs.
   PC pictures [confirmed]: 4:3 and 16:9, Blaze and Silver picked on row 3, gear card, "Are you ready", race start.
   Not tested: 2-4 local players, online, the random pick, devices.
+- motion-map "<id> = <clip>, end 40" (2026-12-22): the clip plays once to that frame (60 a second) and holds there
+  instead of looping; may be combined with ", ground". PC picture test: two captures 50 steps apart show the same held pose.

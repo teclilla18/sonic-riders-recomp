@@ -34,7 +34,7 @@ typedef struct {
     CrPrim* prim; int nprim;
     CrAnim* anim; int nanim;
     /* motion map */
-    int map_id[128]; int map_clip[128]; int map_ground[128]; int nmap; int default_clip;
+    int map_id[128]; int map_clip[128]; int map_ground[128]; float map_end[128]; int nmap; int default_clip;
     float gear_offset[3];
     float card_offset[3], card_yaw;  /* card: the figure moved (model units) and turned about its up axis (degrees) */
     float card_scale;       /* Player Entry card: size of the figure (motion-map.ini "card_scale", default 1) */
@@ -243,8 +243,14 @@ static int cr_load(CrModel* m, unsigned racer) {
         char key[32], val[64];
         if (line[0] == '#' || sscanf(line, " %31[^= ] = %63[^\r\n]", key, val) != 2) continue;
         int ground = 0;  /* "<id> = <clip>, ground": an on-foot clip, placed on the ground instead of the board */
+        float end = 0;   /* "<id> = <clip>, end 40": plays once to that frame (60 a second) and holds there */
         char* comma = strchr(val, ',');
-        if (comma && strcmp(key, "hide_materials") && strcmp(key, "offset") && strcmp(key, "card_offset")) { ground = strstr(comma, "ground") != NULL; *comma = 0; }
+        if (comma && strcmp(key, "hide_materials") && strcmp(key, "offset") && strcmp(key, "card_offset")) {
+            const char* e = strstr(comma, "end");
+            ground = strstr(comma, "ground") != NULL;
+            if (e && atoi(e + 3) > 0) end = (float)atoi(e + 3) / 60.0f;
+            *comma = 0;
+        }
         if (!strcmp(key, "offset")) { sscanf(val, "%f %f %f", &m->gear_offset[0], &m->gear_offset[1], &m->gear_offset[2]); continue; }
         if (!strcmp(key, "gear_joint")) { m->gear_joint = atoi(val); continue; }
         if (!strcmp(key, "card_offset")) { sscanf(val, "%f %f %f", &m->card_offset[0], &m->card_offset[1], &m->card_offset[2]); continue; }
@@ -259,7 +265,7 @@ static int cr_load(CrModel* m, unsigned racer) {
         for (int a = 0; a < m->nanim; a++) if (!strcmp(m->anim[a].name, val)) clip = a;
         if (clip < 0) { rt_log("[custom] %s: no clip named '%s'", path, val); continue; }
         if (!strcmp(key, "default")) m->default_clip = clip;
-        else if (m->nmap < 128) { m->map_id[m->nmap] = !strcmp(key, "card") ? -1 : atoi(key);  /* card: Player Entry */ m->map_ground[m->nmap] = ground; m->map_clip[m->nmap++] = clip; }
+        else if (m->nmap < 128) { m->map_id[m->nmap] = !strcmp(key, "card") ? -1 : atoi(key);  /* card: Player Entry */ m->map_ground[m->nmap] = ground; m->map_end[m->nmap] = end; m->map_clip[m->nmap++] = clip; }
     }
     if (f) fclose(f);
     /* the gear */
@@ -377,7 +383,8 @@ void gx_draw_custom_racer(const uint32_t* board, const uint32_t* ground_mtx, uns
     if (!m->loaded) m->loaded = cr_load(m, racer) ? 1 : -1;
     if (m->loaded < 0) return;
     int clip = m->default_clip, on_ground = 0;
-    for (int i = 0; i < m->nmap; i++) if (m->map_id[i] == anim_id) { clip = m->map_clip[i]; on_ground = m->map_ground[i]; }
+    float hold = 0;
+    for (int i = 0; i < m->nmap; i++) if (m->map_id[i] == anim_id) { clip = m->map_clip[i]; on_ground = m->map_ground[i]; hold = m->map_end[i]; }
     const uint32_t* transform = on_ground ? ground_mtx : board;
     uint32_t card_mtx[12];
     if (anim_id == -1) {  /* the card figure: view * T(card_offset) * RotY(card_yaw) * S(card_scale) */
@@ -399,6 +406,8 @@ void gx_draw_custom_racer(const uint32_t* board, const uint32_t* ground_mtx, uns
     if (clip >= 0) {
         const CrAnim* a = &m->anim[clip];
         float t = a->length > 0 ? fmodf(time, a->length) : 0;
+        if (hold > 0) t = time < hold ? time : hold;  /* no loop: stops at the chosen frame */
+        if (hold > 0 && t > a->length) t = a->length;
         for (int c = 0; c < a->nch; c++) {
             const CrChannel* ch = &a->ch[c];
             cr_sample(ch, t, ch->path == 0 ? local[ch->node].t : ch->path == 1 ? local[ch->node].r : local[ch->node].s);
