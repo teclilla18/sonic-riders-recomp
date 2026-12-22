@@ -2007,7 +2007,7 @@ void netplay_init(void) {  /* main(), before the devices: the modes decide SR_DE
     rt_atexit(rec_close);
 }
 
-/* the rules this machine races a room with (tools/test_online_room.py compares the peers' lines) */
+/* the rules this machine races a room with (tools/test_emerald_boost.py --online compares the peers' lines) */
 static void log_room_rules(void) {
     rt_log("[room-rules] P%d cap=%d hold=%d replenish=%d flight=%d super-classic=%d local-auto-spin=%d emerald-opts=%02X",
            g_me+1, settings_ring_cap(), settings_boost_hold(), settings_ring_replenish(),

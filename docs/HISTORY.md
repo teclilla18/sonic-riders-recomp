@@ -3971,9 +3971,21 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   The in-game Online lobby's Race Settings page is unchanged (its eight rows are full): a room uses what the host
   set in Game rules.
 - **Tests (PC, Windows, this branch):** `tests/test_game_levels.c` (was stale: missing stubs added) passes with
-  the new cases. `tools/test_emerald_boost.py`: scripted races on the generated online save, RESULTS_OFFLINE.
-  `tools/test_online_room.py --emerald`: RESULTS_ONLINE. The game's AI cannot drive these races: a racer with the
-  CPU flag never pays rings on the Chaos Emerald, so player 1 is scripted.
+  the new cases [confirmed]. `tools/test_emerald_boost.py`, scripted Metal City races on the generated online save,
+  ring word sampled: Super Sonic and Super Shadow each start with 60 rings and pay 25 per boost by default; with
+  both options off 30 and 40; with Limit Break 18 (the gear's own); Limit Break without its cost part 25; Limit
+  Break's parts do nothing while Limit Break is off; a racer on a board gives 5,600 equal frame records with the
+  options on and off [confirmed]. `tools/test_emerald_boost.py --online`, two self-driving copies through the
+  in-game Online menu and a private relay, host Super Sonic, guest Super Shadow: default room; guest's own settings
+  off (the room still raced the host's 60 / 25); host's 25-ring boost off, guest's on (both raced 40); host Limit
+  Break without speeds and without the 60-ring start, guest with other parts off (both raced options 1D: 30-ring
+  start, 18 per boost). In every room both machines logged the same options byte, the same boost cost and the
+  same ring history for both racers, with no desync [confirmed]. The game's AI cannot drive these races: a racer
+  with the CPU flag never pays rings on the Chaos Emerald, so player 1 is scripted.
+- **Test tools:** `tools/test_online_room.py` no longer reaches a session on main in its lan / relay modes
+  (`SR_LOBBY_TEST` was read only by the removed overlay lobby) and its direct mode loses sync at frame 1821, the
+  vote-sound difference known since 2026-12-18 (same checksums). Not part of this change; the room test above
+  uses `SR_AUTO_ONLINE` instead.
 - **Not tested:** Switch, Android, iOS, Mac and Linux builds (shared code, not compiled here); the launcher page
   by hand (it compiles); a true offline race without `SR_ONLINE_RULES` (the unit test covers that path); real
   players. The user has not played it yet.

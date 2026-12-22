@@ -34,9 +34,12 @@ build.ninja holds one target at a time: configure, then ninja. From Git Bash use
   Chaos Emerald is 17 stick presses right on Sonic's gear list and 19 on Shadow's (Shadow = DOWN, RIGHT, RIGHT from
   Sonic); the racer's gear byte (+0xBB) follows the list while it is browsed. A racer with the CPU flag never pays
   rings on the Chaos Emerald (its rings sit at 100), so ring-cost tests drive player 1 by script, not by the AI.
-  `python tools/test_emerald_boost.py` runs the boost-cost cases (about 12 min); online:
-  `tools/test_online_room.py --emerald <rings> [--emerald-opts <hex>] --frames 7000` (seat 1 Super Sonic, seat 2
-  Super Shadow). Unit test without the game: `clang -std=c11 -Iruntime/src -Iruntime/include -Ibuild/gen
+  `python tools/test_emerald_boost.py` runs the offline cases (about 20 min); `--online` runs rooms of two
+  self-driving copies (`SR_AUTO_ONLINE`, `SR_AUTO_PICK=0,17` Super Sonic / `10,19` Super Shadow, `SR_AUTO_DRIVE=1`)
+  over a private relay (`go build -o ../../build/riders-relay.exe .` in server/relay), host and guest with
+  different settings of their own. `tools/test_online_room.py` cannot do this on main today: its lan / relay modes
+  use `SR_LOBBY_TEST`, which only the removed overlay lobby read, and its direct mode loses sync at frame 1821
+  (the vote sounds, known since 2026-12-18). Unit test without the game: `clang -std=c11 -Iruntime/src -Iruntime/include -Ibuild/gen
   tests/test_game_levels.c runtime/src/boost_hold.c -o build/tests/test_game_levels.exe`.
 - PC menu route from an empty card (`SR_CARD=<new file>`): START at 300/600/900/1200, A every 250 from 1500 to 6500
   → Player Entry; then START + A at 6800/7100/... → Free Race at Metal City (mode 8 from step ~6825).

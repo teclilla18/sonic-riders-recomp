@@ -26,25 +26,6 @@ def verify_race_results(args, logs):
                     assert f"[levels] racer {racer}: Lv. {level} ".encode() in report, (seat, racer, level)
         assert assigned == set(range(1, args.players + 1)), assigned
         print("PASS: room rules and both extended levels on every racer and peer")
-    if args.emerald is not None:
-        # every machine races the host's Chaos Emerald options, and every Chaos Emerald racer pays the same boost cost
-        for path in logs:
-            report = path.read_text(errors="replace")
-            opts = re.findall(r"\[room-rules\] P\d+ .* emerald-opts=([0-9A-F]{2})", report)
-            assert opts and opts[-1] == f"{args.emerald_opts:02X}", f"Room options {opts} in {path}, expected {args.emerald_opts:02X}"
-            for racer in range(min(args.players, 2)):
-                named = [int(r) for r, fuel in re.findall(r"\[levels\] racer %d: a boost costs (\d+) rings \((\d+) fuel" % racer, report) if int(fuel)]
-                assert named == [args.emerald] * len(named) and bool(named) == bool(args.emerald), (path, racer, named)
-                word = 0x81A0D740 + racer * 0x1080 + 0xB98
-                rings = [(int(a), int(b, 16), int(c, 16)) for a, b, c in
-                         re.findall(r"\[ramsample\] step (\d+) %08X (\w+) (\w+)" % word, report)]
-                drops = [old - new for step, old, new in rings if step > 4400 and old - new >= 10]
-                want = args.emerald or 18  # 0 = the gear's own cost (Limit Break): about 18 rings
-                assert drops and all(d in (want, want + 1) for d in drops), (path, racer, drops)
-                first = next((new for step, old, new in rings if old == 0 and new), -1)
-                assert first == args.emerald_start, f"{path}: racer {racer} started with {first} rings, expected {args.emerald_start}"
-        print(f"PASS: every peer raced options {args.emerald_opts:02X}; Super Sonic and Super Shadow started with "
-              f"{args.emerald_start} rings and paid {args.emerald or 'the gear cost (18)'} rings per boost on every machine")
     if args.finish:
         finishes = []
         for path in logs:
@@ -262,29 +243,6 @@ def race(args):
                     for k in range(1, 5):
                         route += press(t + 40 + 120 * k, "A")
                     route.sort(key=lambda e: int(e.split(":")[0]))
-                if args.emerald is not None:  # seat 1 Super Sonic, seat 2 Super Shadow (others: Sonic's first board)
-                    # the Chaos Emerald is 17 stick presses right on Sonic's gear list and 19 on Shadow's (the online save)
-                    route = [e for e in route if not (1990 <= int(e.split(":")[0]) < 2900 and e.split(":")[1] in ("A", "-A"))]
-                    t = 2080 if slot == 0 else 2090
-                    if slot and args.players <= 4:
-                        route += press(2060, "A")
-                    if slot == 1:
-                        route += press(t, "DOWN") + press(t + 16, "RIGHT") + press(t + 32, "RIGHT")
-                        t += 60
-                    route += press(t, "A")
-                    t += 30
-                    for k in range(17 if slot == 0 else 19 if slot == 1 else 0):
-                        route += [f"{t}:SX=127", f"{t + 10}:SX=0"]
-                        t += 30
-                    route += press(t + 10, "A")
-                    route += press(t + 130, "A")
-                    if slot == 0:  # START once every seat has its gear (the default ones come too early)
-                        route = [e for e in route if e.split(":")[1] not in ("START", "-START")]
-                        for k in range(6):
-                            route += press(3050 + 120 * k, "START")
-                    for tt in range(5600, args.frames, 300):  # a boost every five seconds
-                        route += [f"{tt + 20 * slot}:B", f"{tt + 20 * slot + 6}:-B"]
-                    route.sort(key=lambda e: int(e.split(":")[0]))
                 if args.vote_spread:  # seat n moves n - 1 cards right on the vote grid, then picks (2 seats per track)
                     route = [e for e in route if not (1730 <= int(e.split(":")[0]) < 2000 and e.split(":")[1] in ("A", "-A"))]
                     for j in range(slot // 2):
@@ -339,10 +297,6 @@ def race(args):
                     env["SR_POKEAT"] = ",".join(
                         f"{step}:{0x81A0D740 + i * 0x1080 + 0xB98:08X}:{rings:08X}"
                         for step, rings in ((4400, 100), (4900, 200)) for i in range(args.players))
-                if args.emerald is not None:  # 100 rings for the two Chaos Emerald racers on every machine, ring words logged
-                    env["SR_POKEAT"] = ",".join(f"5500:{0x81A0D740 + i * 0x1080 + 0x984:08X}:{110000:08X}" for i in range(2))
-                    (out / "sample.txt").write_text("".join(f"{0x81A0D740 + i * 0x1080 + 0xB98:08X}\n" for i in range(2)))
-                    env.update(SR_RAMHASH=str(args.frames + 100), SR_RAMHASH_BLOCKS="none", SR_RAMSAMPLE=str(out / "sample.txt"))
                 if args.mixed:
                     window, framerate, fps = profiles[slot]
                     env.update(SR_SCREEN="3", SR_WINDOW=window, SR_FRAMERATE=framerate, SR_FPS=fps,
@@ -497,12 +451,6 @@ if __name__ == "__main__":
     parser.add_argument("--desync-seat", type=int, default=2, help="the seat --desync-at changes")
     parser.add_argument("--user-rules", action="store_true", help="hold to boost, ring replenish and auto spin on for every player")
     parser.add_argument("--riders-plus", action="store_true", help="test host rules and each seat crossing 140 and 200 rings")
-    parser.add_argument("--emerald", type=int, default=None, metavar="RINGS",
-                        help="seat 1 races Super Sonic and seat 2 Super Shadow (Chaos Emerald) and boost; every peer must "
-                             "name this boost cost (0 = the gear's own, Limit Break). Use --seat-setting for the options.")
-    parser.add_argument("--emerald-opts", type=lambda t: int(t, 16), default=0x3F,
-                        help="with --emerald: the Chaos Emerald options byte every peer must race with (hex, default 3F)")
-    parser.add_argument("--emerald-start", type=int, default=60, help="with --emerald: the rings both must start with")
     parser.add_argument("--end-down", type=int, default=0,
                         help="with --press-a-from: press DOWN this many times first (2 = Back to Menu), then A once")
     parser.add_argument("--finish", action="store_true", help="require every racer to finish within --frames")
