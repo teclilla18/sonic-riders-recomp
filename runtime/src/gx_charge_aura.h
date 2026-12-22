@@ -40,11 +40,13 @@ typedef struct {
 
 /* by effect profile: 0 Sonic's Shoes (blue), 1 Super Shadow (gold), 2 Shadow's Shoes (crimson), 3 Super Sonic (gold).
  * A new character with the start charge takes a profile here (rr_anim.c picks it). */
-static ChargeAuraLook g_ca_look[4] = {
+static ChargeAuraLook g_ca_look[5] = {
     {{0.06f, 0.30f, 1.00f}, {0.30f, 0.66f, 1.00f}, 0.55f, 0.50f, 0.55f, 2.4f, 1.8f, 2.60f, 0.38f, 1.3f, 0.25f, 1.10f, 0.32f, 0.60f, 0.20f, 0.80f},
     {{1.00f, 0.72f, 0.12f}, {1.00f, 0.95f, 0.60f}, 0.55f, 0.50f, 0.55f, 2.4f, 1.8f, 2.60f, 0.38f, 1.3f, 0.25f, 1.10f, 0.32f, 0.60f, 0.20f, 0.80f},
     {{1.00f, 0.06f, 0.05f}, {1.00f, 0.30f, 0.16f}, 0.55f, 0.50f, 0.55f, 2.4f, 1.8f, 2.60f, 0.38f, 1.3f, 0.25f, 1.10f, 0.32f, 0.60f, 0.20f, 0.80f},
     {{1.00f, 0.80f, 0.16f}, {1.00f, 0.97f, 0.70f}, 0.55f, 0.50f, 0.55f, 2.4f, 1.8f, 2.60f, 0.38f, 1.3f, 0.25f, 1.10f, 0.32f, 0.60f, 0.20f, 0.80f},
+    /* 4 a psychic hold (an added character's attack, rr_anim.c psychic_hold): cyan, a little larger and lower */
+    {{0.04f, 0.90f, 0.80f}, {0.60f, 1.00f, 0.95f}, 0.60f, 0.62f, 0.40f, 2.4f, 1.9f, 2.20f, 0.38f, 1.3f, 0.25f, 1.10f, 0.32f, 0.60f, 0.20f, 0.60f},
 };
 
 enum { CA_RINGS = 28, CA_SIDES = 48, CA_TEX = 64 };
@@ -128,7 +130,7 @@ static CaState ca_state(float level, int zone, int phase) {
 
 /* packed (shoes_gear.c shoes_charge_aura): bits 0-7 the needle, 8-9 the zone, 10-11 the phase, 12-17 steps into the phase */
 static void charge_aura_draw(const uint32_t* transform, uint32_t packed, unsigned racer, unsigned profile) {
-    if (racer >= 8 || profile >= 4) return;
+    if (racer >= 8 || profile >= 5) return;
     static int tuned;
     if (!tuned) {
         tuned = 1;

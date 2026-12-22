@@ -129,6 +129,22 @@ const char* custom_gear_for(int ri) {
     return has[gear] > 0 ? name : NULL;
 }
 
+void gx_custom_racer_state(unsigned racer, int state_id, float state_time);
+/* SR_TESTSTATE=<state>:<from step>:<to step> (tests): racer 0 counts as being in that state during those race steps,
+ * for the drawing only (the attack pose and its effect can be looked at without setting up a real attack) */
+uint32_t custom_racer_state(uint32_t racer) {
+    static int st = -2;
+    static uint32_t from, to;
+    if (st == -2) {
+        const char* e = getenv("SR_TESTSTATE");
+        unsigned a = 0, b = 0, c = 0;
+        st = e && sscanf(e, "%u:%u:%u", &a, &b, &c) == 3 ? (int)a : -1;
+        from = b; to = c;
+    }
+    const uint32_t step = ld32(STEP_COUNTER);
+    if (st >= 0 && racer == 0x81A0D740u && step >= from && step <= to) return (uint32_t)st;
+    return ld8(racer + 0x1034u);
+}
 /* rr_anim.c, once per draw of an added character: board = the game's board base (node 1), ground = the racer's base,
  * both model-to-view (3x4 rows) */
 void custom_racer_send(int ri, uint32_t racer, const float* board, const float* ground) {
@@ -191,6 +207,14 @@ void custom_racer_send(int ri, uint32_t racer, const float* board, const float* 
                    step, state, cur, (double)fa, anim, (double)fb, (double)w,
                    (double)ldf32(racer + 0x77Cu), (double)ldf32(racer + 0x778u));
         }
+    }
+    {   /* a clip named for the racer's state in the motion map ("state21 = <clip>": the attack) wins over the
+         * animation ids while that state lasts; sent as the pseudo id 1000 + state with the state's own clock. The
+         * renderer falls back to the real id when the map names no such clip. */
+        static uint32_t st_last[8] = {~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u}, st_step[8];
+        const uint32_t shown = custom_racer_state(racer);
+        if (st_last[ri] != shown || step < st_step[ri]) { st_last[ri] = shown; st_step[ri] = step; }
+        gx_custom_racer_state((unsigned)ri, 1000 + (int)shown, (float)(step - st_step[ri]) / 60.0f);
     }
     gx_custom_racer_blend(board, ground, (unsigned)ri, (int)anim, (float)(step - start[ri]) / 60.0f, (int)cur, pa, pb, w);
 }

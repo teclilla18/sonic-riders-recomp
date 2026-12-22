@@ -280,6 +280,11 @@ static void load_xf(uint32_t addr, const uint8_t* data, uint32_t n) {
         gx_draw_air_shoe(matrix, rd32(data + 48), n == 25 ? bend : NULL);
         return;
     }
+    if (addr == GX_XF_CUSTOM_POSE && n == 4 && rd32(data + 4) == 0xFFFFFFFFu) {  /* the racer's state and its clock */
+        void gx_custom_racer_state_set(unsigned racer, int state_id, uint32_t time_bits);
+        gx_custom_racer_state_set(rd32(data), (int)rd32(data + 8), rd32(data + 12));
+        return;
+    }
     if (addr == GX_XF_CUSTOM_POSE && n >= 2 && n == 2 + rd32(data + 4) * 24u) {
         void gx_custom_racer_pose_set(unsigned racer, unsigned nodes, const uint8_t* words);
         gx_custom_racer_pose_set(rd32(data), rd32(data + 4), data + 8);
@@ -907,6 +912,16 @@ void gx_air_shoe(const float* transform, unsigned side, const float* bend) {
             cmd[5 + 4 * i + b] = (uint8_t)(words[i] >> (24 - 8 * b));
     pipe_flush();
     gp_submit(cmd, (size_t)(5 + 4 * n));
+}
+
+void gx_custom_racer_state(unsigned racer, int state_id, float state_time) {
+    uint8_t cmd[5 + 16] = {0x10, 0, 3, GX_XF_CUSTOM_POSE >> 8, GX_XF_CUSTOM_POSE & 255};
+    uint32_t w[4] = {racer, 0xFFFFFFFFu, (uint32_t)state_id, 0};
+    memcpy(&w[3], &state_time, 4);
+    for (int i = 0; i < 4; i++)
+        for (int b = 0; b < 4; b++) cmd[5 + 4 * i + b] = (uint8_t)(w[i] >> (24 - 8 * b));
+    pipe_flush();
+    gp_submit(cmd, sizeof cmd);
 }
 
 /* the base racer's skeleton as the game poses it this frame, for an added character that follows it (motion-map.ini

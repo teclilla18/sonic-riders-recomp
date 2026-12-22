@@ -39,6 +39,10 @@ typedef struct {
      * base; each of our joints is carried by the base node it names) wherever the motion map names no clip */
     int follow[1024]; int nfollow; int follow_gear;  /* base node per joint (-1 = its parent's); the gear's base node */
     float bind_pos[1024][3];  /* our joints' places in the bind pose */
+    /* "gesture<state> = <left shoulder> <left hand> <right shoulder> <right hand>" (own joints): while the racer is
+     * in that state the figure holds the pose it had and thrusts both arms forward (a push), instead of the base's move */
+    int gesture_state, gesture_joint[4];
+    float held[1024][16], held_gear[16]; int held_ok;
     float gear_offset[3];
     float card_offset[3], card_yaw;  /* card: the figure moved (model units) and turned about its up axis (degrees) */
     float card_scale;       /* Player Entry card: size of the figure (motion-map.ini "card_scale", default 1) */
@@ -269,6 +273,11 @@ static int cr_load(CrModel* m, unsigned racer) {
         if (!strcmp(key, "offset")) { sscanf(val, "%f %f %f", &m->gear_offset[0], &m->gear_offset[1], &m->gear_offset[2]); continue; }
         if (!strcmp(key, "gear_joint")) { m->gear_joint = atoi(val); continue; }
         if (!strcmp(key, "follow_gear")) { m->follow_gear = atoi(val); continue; }
+        if (!strncmp(key, "gesture", 7)) {
+            if (sscanf(val, "%d %d %d %d", &m->gesture_joint[0], &m->gesture_joint[1], &m->gesture_joint[2], &m->gesture_joint[3]) == 4)
+                m->gesture_state = atoi(key + 7);
+            continue;
+        }
         if (!strcmp(key, "follow")) {  /* may be given on several lines */
             if (!m->nfollow) for (int j = 0; j < 1024; j++) m->follow[j] = -1;
             for (char* t = strtok(val, " ,"); t; t = strtok(NULL, " ,")) {
@@ -289,7 +298,7 @@ static int cr_load(CrModel* m, unsigned racer) {
         for (int a = 0; a < m->nanim; a++) if (!strcmp(m->anim[a].name, val)) clip = a;
         if (clip < 0) { rt_log("[custom] %s: no clip named '%s'", path, val); continue; }
         if (!strcmp(key, "default")) m->default_clip = clip;
-        else if (m->nmap < 128) { m->map_id[m->nmap] = !strcmp(key, "card") ? -1 : atoi(key);  /* card: Player Entry */ m->map_ground[m->nmap] = ground; m->map_end[m->nmap] = end; m->map_clip[m->nmap++] = clip; }
+        else if (m->nmap < 128) { m->map_id[m->nmap] = !strcmp(key, "card") ? -1 : !strncmp(key, "state", 5) ? 1000 + atoi(key + 5) : atoi(key);  /* card: Player Entry */ m->map_ground[m->nmap] = ground; m->map_end[m->nmap] = end; m->map_clip[m->nmap++] = clip; }
     }
     if (f) fclose(f);
     /* the gear */
@@ -425,6 +434,14 @@ static void cr_pose(const CrModel* m, int clip, float time, float phase, float h
     }
 }
 
+/* the racer's state as a pseudo animation id (1000 + state) with the state's own clock, for the next draw */
+static struct { int id, fresh; float time; } g_cr_state[8];
+void gx_custom_racer_state_set(unsigned racer, int state_id, uint32_t time_bits) {
+    if (racer >= 8) return;
+    g_cr_state[racer].id = state_id;
+    memcpy(&g_cr_state[racer].time, &time_bits, 4);
+    g_cr_state[racer].fresh = 1;
+}
 /* the base racer's skeleton of this frame (gx_fifo.c GX_XF_CUSTOM_POSE), used by the next draw of that racer */
 static struct { unsigned nodes; int fresh; float rel[160][12], ib[160][12]; } g_cr_base[8];
 void gx_custom_racer_pose_set(unsigned racer, unsigned nodes, const uint8_t* words) {
@@ -506,13 +523,30 @@ void gx_draw_custom_racer(const uint32_t* board, const uint32_t* ground_mtx, uns
     if (m->loaded < 0) return;
     int clip = m->default_clip, on_ground = 0;
     float hold = 0;
+    int gesture = 0;
+    float gesture_time = 0;
+    if (racer < 8 && g_cr_state[racer].fresh) {  /* a clip named for the racer's state: it plays alone, on the state's clock */
+        g_cr_state[racer].fresh = 0;
+        if (anim_id >= 0 && m->gesture_state && g_cr_state[racer].id == 1000 + m->gesture_state) { gesture = 1; gesture_time = g_cr_state[racer].time; }
+        if (anim_id >= 0)
+            for (int i = 0; i < m->nmap; i++)
+                if (m->map_id[i] == g_cr_state[racer].id) { anim_id = anim_from = g_cr_state[racer].id; phase = phase_from = g_cr_state[racer].time; weight = 1.0f; break; }
+    }
     int mapped = 0;
     for (int i = 0; i < m->nmap; i++) if (m->map_id[i] == anim_id) { clip = m->map_clip[i]; on_ground = m->map_ground[i]; hold = m->map_end[i]; mapped = 1; }
     /* the clip the game is leaving (its "current" one), while it blends to anim_id: vanilla racers show both */
     int clip_from = m->default_clip, ground_from = 0, blend = anim_id >= 0 && anim_from >= 0 && weight < 0.999f;
     float hold_from = 0;
     if (!isfinite(weight) || weight < 0) weight = 0;
-    if (blend) for (int i = 0; i < m->nmap; i++) if (m->map_id[i] == anim_from) { clip_from = m->map_clip[i]; ground_from = m->map_ground[i]; hold_from = m->map_end[i]; }
+    int mapped_from = 0;
+    if (blend) for (int i = 0; i < m->nmap; i++) if (m->map_id[i] == anim_from) { clip_from = m->map_clip[i]; ground_from = m->map_ground[i]; hold_from = m->map_end[i]; mapped_from = 1; }
+    /* one side is a clip of its own, the other follows the base racer: the clip is posed alone and the two figures
+     * are mixed by the game's blend weight further down (the base's skeleton is already the game's own blend) */
+    const int cross = blend && m->nfollow && mapped != mapped_from;
+    if (cross) {
+        blend = 0;
+        if (!mapped) { clip = clip_from; hold = hold_from; phase = phase_from; on_ground = ground_from; }
+    }
     const uint32_t* transform = on_ground ? ground_mtx : board;
     uint32_t mixed_mtx[12];
     if (blend && ground_from != on_ground) {  /* one stands on the ground, the other on the board: the place blends too */
@@ -566,7 +600,89 @@ void gx_draw_custom_racer(const uint32_t* board, const uint32_t* ground_mtx, uns
     for (int j = 0; j < m->njoints && j < 1024; j++) cr_mul(jm[j], world[m->joint_node[j]], m->inv_bind[j]);
     /* no clip of its own for this animation: the figure follows the base racer's skeleton as the game poses it */
     static float follow_gear[16];
-    const int following = !mapped && anim_id >= 0 && ground_mtx && cr_follow(m, racer, jm, follow_gear);
+    int following = 0;
+    if (cross && ground_mtx) {
+        static float jf[1024][16];
+        if (cr_follow(m, racer, jf, follow_gear)) {
+            const float share = mapped ? 1.0f - weight : weight;  /* the following figure's part */
+            float tg[12], tc[12], gi[12], c2g[12];
+            memcpy(tg, ground_mtx, sizeof tg);
+            memcpy(tc, transform, sizeof tc);
+            int same = !memcmp(tg, tc, sizeof tg);
+            if (!same) {  /* the clip's figure into the ground's space: ground^-1 * its own place */
+                const float a[3] = {tg[0], tg[1], tg[2]}, b[3] = {tg[4], tg[5], tg[6]}, c[3] = {tg[8], tg[9], tg[10]};
+                const float co[3][3] = {{b[1] * c[2] - b[2] * c[1], b[2] * c[0] - b[0] * c[2], b[0] * c[1] - b[1] * c[0]},
+                                        {c[1] * a[2] - c[2] * a[1], c[2] * a[0] - c[0] * a[2], c[0] * a[1] - c[1] * a[0]},
+                                        {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]}};
+                const float det = a[0] * co[0][0] + a[1] * co[0][1] + a[2] * co[0][2];
+                if (fabsf(det) < 1e-12f) same = 1;
+                else {
+                    for (int r = 0; r < 3; r++) {
+                        for (int k = 0; k < 3; k++) gi[r * 4 + k] = co[k][r] / det;
+                        gi[r * 4 + 3] = -(gi[r * 4] * tg[3] + gi[r * 4 + 1] * tg[7] + gi[r * 4 + 2] * tg[11]);
+                    }
+                    cr_mul34(c2g, gi, tc);
+                }
+            }
+            for (int j = 0; j < m->njoints && j < 1024; j++) {
+                float cj[16];
+                memcpy(cj, jm[j], sizeof cj);
+                if (!same)
+                    for (int col = 0; col < 4; col++)
+                        for (int r = 0; r < 3; r++)
+                            cj[col * 4 + r] = c2g[r * 4] * jm[j][col * 4] + c2g[r * 4 + 1] * jm[j][col * 4 + 1] + c2g[r * 4 + 2] * jm[j][col * 4 + 2] + (col == 3 ? c2g[r * 4 + 3] : 0);
+                for (int k = 0; k < 16; k++) jm[j][k] = cj[k] + (jf[j][k] - cj[k]) * share;
+            }
+            following = 1;
+        }
+    } else if (gesture && m->held_ok && ground_mtx) {
+        /* the push: the pose held from before the state, both arms swung to point ahead (model space: y up, +z front) */
+        float k = gesture_time / 0.15f;
+        k = k < 0 ? 0 : k > 1 ? 1 : k;
+        k = k * k * (3 - 2 * k);
+        memcpy(jm, m->held, sizeof(float) * 16 * (size_t)(m->njoints < 1024 ? m->njoints : 1024));
+        memcpy(follow_gear, m->held_gear, sizeof follow_gear);
+        for (int arm = 0; arm < 2; arm++) {
+            const int sh = m->gesture_joint[arm * 2], hd = m->gesture_joint[arm * 2 + 1];
+            if (sh < 0 || hd < 0 || sh >= m->njoints || hd >= m->njoints || sh >= 1024 || hd >= 1024) continue;
+            float P[3], H[3], d[3], t[3] = {arm ? -0.32f : 0.32f, 0.12f, 1.0f}, ax[3];
+            for (int r = 0; r < 3; r++) {
+                P[r] = jm[sh][r] * m->bind_pos[sh][0] + jm[sh][4 + r] * m->bind_pos[sh][1] + jm[sh][8 + r] * m->bind_pos[sh][2] + jm[sh][12 + r];
+                H[r] = jm[hd][r] * m->bind_pos[hd][0] + jm[hd][4 + r] * m->bind_pos[hd][1] + jm[hd][8 + r] * m->bind_pos[hd][2] + jm[hd][12 + r];
+                d[r] = H[r] - P[r];
+            }
+            float dl = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]), tl = sqrtf(t[0] * t[0] + t[1] * t[1] + t[2] * t[2]);
+            if (dl < 1e-5f) continue;
+            for (int r = 0; r < 3; r++) { d[r] /= dl; t[r] /= tl; }
+            ax[0] = d[1] * t[2] - d[2] * t[1]; ax[1] = d[2] * t[0] - d[0] * t[2]; ax[2] = d[0] * t[1] - d[1] * t[0];
+            float al = sqrtf(ax[0] * ax[0] + ax[1] * ax[1] + ax[2] * ax[2]), dot = d[0] * t[0] + d[1] * t[1] + d[2] * t[2];
+            if (al < 1e-5f) continue;
+            for (int r = 0; r < 3; r++) ax[r] /= al;
+            const float ang = atan2f(al, dot) * k, cs = cosf(ang), sn = sinf(ang), ic = 1 - cs;
+            const float R[3][3] = {{cs + ax[0] * ax[0] * ic, ax[0] * ax[1] * ic - ax[2] * sn, ax[0] * ax[2] * ic + ax[1] * sn},
+                                   {ax[1] * ax[0] * ic + ax[2] * sn, cs + ax[1] * ax[1] * ic, ax[1] * ax[2] * ic - ax[0] * sn},
+                                   {ax[2] * ax[0] * ic - ax[1] * sn, ax[2] * ax[1] * ic + ax[0] * sn, cs + ax[2] * ax[2] * ic}};
+            for (int j = 0; j < m->njoints && j < 1024; j++) {  /* the shoulder and everything that hangs from it */
+                int node = m->joint_node[j], in = 0;
+                for (int hop = 0; node >= 0 && hop < 64; hop++) { if (node == m->joint_node[sh]) { in = 1; break; } node = m->parent[node]; }
+                if (!in) continue;
+                float o[16];
+                memcpy(o, jm[j], sizeof o);
+                for (int c = 0; c < 4; c++) {
+                    const float v[3] = {o[c * 4] - (c == 3 ? P[0] : 0), o[c * 4 + 1] - (c == 3 ? P[1] : 0), o[c * 4 + 2] - (c == 3 ? P[2] : 0)};
+                    for (int r = 0; r < 3; r++) jm[j][c * 4 + r] = R[r][0] * v[0] + R[r][1] * v[1] + R[r][2] * v[2] + (c == 3 ? P[r] : 0);
+                }
+            }
+        }
+        following = 1;
+    } else if (!mapped && anim_id >= 0 && ground_mtx) {
+        following = cr_follow(m, racer, jm, follow_gear);
+        if (following && !gesture) {  /* remembered for a gesture that may start next */
+            memcpy(m->held, jm, sizeof(float) * 16 * (size_t)(m->njoints < 1024 ? m->njoints : 1024));
+            memcpy(m->held_gear, follow_gear, sizeof m->held_gear);
+            m->held_ok = 1;
+        }
+    }
     if (following) transform = ground_mtx;
     if (racer < 8) g_cr_base[racer].fresh = 0;
     const float* gear_world = following ? follow_gear : m->gear_joint >= 0 && m->gear_joint < m->njoints ? world[m->joint_node[m->gear_joint]] : NULL;

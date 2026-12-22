@@ -78,6 +78,7 @@ typedef struct {
     int has_face;
     uint32_t name_color;    /* name_color = RRGGBB: the name plate's letters (default: from the card picture) */
     int has_name_color;
+    int attack_fx;          /* attack_effect = psychic: 1 (a cyan aura on the attacker and on the racer it hits) */
     uint8_t* tile_px;
     int tile_sprite;
 } Added;
@@ -147,6 +148,12 @@ uint32_t char_id_seen(uint32_t id, uint32_t ea, uint32_t site) {
 }
 
 int char_slots_count(void) { return g_nadded; }
+/* the attack effect of the added character with this id (character.ini attack_effect): 0 none, 1 psychic */
+int char_slots_attack_fx(int id) {
+    for (int i = 0; i < g_nadded; i++)
+        if (g_added[i].id == id) return g_added[i].attack_fx;
+    return 0;
+}
 const char* char_slots_name(int id) {
     for (int i = 0; i < g_nadded; i++)
         if (g_added[i].id == id) return g_added[i].name;
@@ -223,6 +230,7 @@ static int read_ini(Added* a, const char* dir, const char* folder) {
         else if (!strcasecmp(k, "order")) a->order = atoi(v);
         else if (!strcasecmp(k, "tile")) snprintf(a->tile, sizeof a->tile, "%s", v);
         else if (!strcasecmp(k, "name_color")) a->has_name_color = sscanf(v, "%x", &a->name_color) == 1;
+        else if (!strcasecmp(k, "attack_effect")) a->attack_fx = !strcasecmp(v, "psychic") ? 1 : 0;
         else if (!strcasecmp(k, "face"))
             a->has_face = sscanf(v, "%f %f %f %f", &a->face[0], &a->face[1], &a->face[2], &a->face[3]) == 4 &&
                           a->face[2] > 1 && a->face[3] > 1;
