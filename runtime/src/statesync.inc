@@ -202,7 +202,15 @@ static void ss_flush(const uint8_t* m, int len) {
         g_ss_st.pkts++; g_ss_st.bytes += (unsigned)len;
     }
 }
-enum { SS_DYN_MAX = 48 };
+enum { SS_DYN_MAX = 48, SS_EVQ = 8, SS_EV_SENDS = 6, SS_PEND = 48 };
+/* Pickups (item boxes, rings): what a racer we own took, sent with the racer for SS_EV_SENDS sends; and what the
+ * racers owned elsewhere took, until the object's own task has run its "taken" code here. */
+typedef struct { uint8_t seq, left; uint16_t kind; uint32_t id; } SsEv;
+static SsEv g_ss_ev_out[SS_RACERS][SS_EVQ];
+static uint8_t g_ss_ev_seq[SS_RACERS];
+static uint8_t g_ss_ev_seen[SS_RACERS][16]; static uint8_t g_ss_ev_seen_n[SS_RACERS];
+static struct { uint8_t on, racer; uint16_t kind; uint32_t id, until; } g_ss_pend[SS_PEND];
+static int g_ss_pend_n;
 static uint32_t g_ss_fin_r[SS_RACERS];  /* the race frame, on its owner's machine, at which the racer finished (0: not yet) */
 static uint16_t g_ss_dyn_out[SS_DYN_MAX]; static int g_ss_dyn_n;  /* the racer being sent */
 static int ss_header(uint8_t* m, int i, uint32_t r, const GcPad* pad) {
@@ -220,7 +228,18 @@ static int ss_header(uint8_t* m, int i, uint32_t r, const GcPad* pad) {
         put32(m + len + 4, g_ss_fin_r[i]);
         len += 8;
     }
-    m[7] = (uint8_t)(len - SS_HDR);  /* the record's bytes follow these two lists */
+    {   /* a run at "offset" 0xFFFD: the objects this racer took lately (number, kind, object) */
+        int at = len + 4, n = 0;
+        for (int k = 0; k < SS_EVQ; k++) {
+            const SsEv* e = &g_ss_ev_out[i][k];
+            if (!e->left) continue;
+            m[at] = e->seq; m[at + 1] = (uint8_t)e->kind; m[at + 2] = (uint8_t)(e->kind >> 8);
+            put32(m + at + 3, e->id);
+            at += 7; n++;
+        }
+        if (n) { m[len] = 0xFD; m[len + 1] = 0xFF; m[len + 2] = (uint8_t)(n * 7); m[len + 3] = 0; len = at; }
+    }
+    m[7] = (uint8_t)(len - SS_HDR);  /* the record's bytes follow these lists */
     return len;
 }
 /* a number in 7-bit pieces, low first (the top bit: more follow) */
@@ -295,6 +314,7 @@ static void ss_send_racer(int i, uint32_t r, const GcPad* pad) {
         }
     }
     ss_flush(m, len);  /* the last one; with nothing to send, the frame number and the controller alone */
+    for (int k = 0; k < SS_EVQ; k++) if (g_ss_ev_out[i][k].left) g_ss_ev_out[i][k].left--;
     if (pad) { g_ss_st.sel += nsel; g_ss_st.runs += runs; g_ss_st.sends++; }
 }
 
@@ -329,6 +349,24 @@ static void ss_handle(int p, const uint8_t* m, int len) {
             }
         } else if (off == 0xFFFEu) {  /* the owner's race frame at this racer's finish */
             if (n >= 4) g_ss_fin_r[i] = get32(m + at);
+        } else if (off == 0xFFFDu) {  /* the objects it took lately: each one once */
+            for (unsigned k = 0; k + 7 <= n; k += 7) {
+                uint8_t seq = m[at + k];
+                int known = 0;
+                for (int q = 0; q < 16 && q < g_ss_ev_seen_n[i]; q++) known |= g_ss_ev_seen[i][q] == seq;
+                if (known) continue;
+                g_ss_ev_seen[i][g_ss_ev_seen_n[i] % 16] = seq;
+                if (g_ss_ev_seen_n[i] < 32) g_ss_ev_seen_n[i]++; else g_ss_ev_seen_n[i] = 16 + (g_ss_ev_seen_n[i] + 1) % 16;
+                for (int q = 0; q < SS_PEND; q++) {
+                    if (g_ss_pend[q].on) continue;
+                    g_ss_pend[q].on = 1; g_ss_pend[q].racer = (uint8_t)i;
+                    g_ss_pend[q].kind = (uint16_t)(m[at + k + 1] | m[at + k + 2] << 8);
+                    g_ss_pend[q].id = get32(m + at + k + 3);
+                    g_ss_pend[q].until = g_ss_r + 180;
+                    g_ss_pend_n++;
+                    break;
+                }
+            }
         }
         at += (int)n;
     }
@@ -830,6 +868,87 @@ void ss_state_post(Cpu* c) {
     for (uint32_t a = g_ss_pre.sp - 0x100u; a < g_ss_pre.sp + 0x40u; a += 32)
         rt_log("[ssdiag]   %08X: %08X %08X %08X %08X %08X %08X %08X %08X", a, ld32(a), ld32(a + 4), ld32(a + 8), ld32(a + 12), ld32(a + 16), ld32(a + 20), ld32(a + 24), ld32(a + 28));
 }
+/* ---- Item boxes and rings ----
+ * Both are objects of the track with a task of their own. The task sees a racer touch it and goes to "taken"
+ * (hidden, back after a while); the racer's collision pass, separately, gives the racer the item or the ring.
+ * Left alone, a copy of a racer takes them on this machine too, at the place this machine has it: measured at 150 ms
+ * with six CPU racers, the other machine saw none of 4 boxes its owner's racers took and took 2 others; of 75 rings
+ * it saw 61 and took 5 others. So here too the owner decides:
+ *  - a racer owned elsewhere takes nothing on this machine (ss_pick_gate at the object's task, ss_pick_copy at the
+ *    racer's side);
+ *  - when our racer takes one, the object goes out with the racer's packets for a few sends, as a number made from
+ *    its kind and its place on the track (the same on every machine: it comes from the stage's files);
+ *  - a machine that hears of it makes that object's task run its own "taken" code (ss_pick_force).
+ * The racer's rings, air and item effects are in its record and come with it as before. Two players who take the same
+ * box within the network delay of each other both get it. SR_SS_PICKUPS=0: off, as before. */
+static int g_ss_pick_forced;
+static int ss_pick_on(void) { static int on = -1; if (on < 0) { const char* e = getenv("SR_SS_PICKUPS"); on = e ? atoi(e) : 1; } return on; }
+static uint32_t ss_obj_id(uint32_t task) {
+    uint32_t work = ld32(task + 0x10u);
+    if (work < 0x80000000u || work >= 0x81C00000u) return 0;
+    uint32_t obj = ld32(work + 0x24u);
+    if (obj < 0x80000000u || obj >= 0x81C00000u) return 0;
+    uint32_t h = 2166136261u ^ ld16(task + 0x16u);
+    for (uint32_t k = 0; k < 12; k++) h = (h ^ ld8(obj + 0x3Cu + k)) * 16777619u;
+    return h ? h : 1;
+}
+/* at the object's task, where it found a racer touching it (toucher: that racer's task, +0x1C its number): 1 = not here */
+int ss_pick_gate(uint32_t toucher, uint32_t task) {
+    if (g_ss_pick_forced) { g_ss_pick_forced = 0; return 0; }  /* we jumped here from ss_pick_force */
+    if (!g_ss_on || !ss_pick_on()) return 0;
+    unsigned i = ld8(toucher + 0x1Cu);
+    if (i >= SS_RACERS) return 0;
+    if (g_ss_owner[i] != g_me) return 1;
+    uint32_t id = ss_obj_id(task);
+    if (!id) return 0;
+    int k = 0;
+    for (int q = 1; q < SS_EVQ; q++) if (g_ss_ev_out[i][q].left < g_ss_ev_out[i][k].left) k = q;  /* a free one, or the oldest */
+    g_ss_ev_out[i][k] = (SsEv){++g_ss_ev_seq[i], SS_EV_SENDS, (uint16_t)ld16(task + 0x16u), id};
+    return 0;
+}
+/* the racer's side of a pickup (its collision pass): 1 = a racer owned elsewhere gets nothing from this machine */
+int ss_pick_copy(uint32_t racer) {
+    int i = ss_racer_index(racer);
+    return g_ss_on && ss_pick_on() && i >= 0 && g_ss_owner[i] != g_me;
+}
+void ss_event(uint32_t racer, uint32_t kind, uint32_t a, uint32_t b);
+/* at the top of an object's task, every frame: 1 = its owner's machine says a racer took it: run the "taken" code now */
+int ss_pick_force(uint32_t task) {
+    if (!g_ss_on || !g_ss_pend_n) return 0;
+    uint32_t id = ss_obj_id(task);
+    uint16_t kind = (uint16_t)ld16(task + 0x16u);
+    for (int q = 0; q < SS_PEND; q++) {
+        if (!g_ss_pend[q].on || g_ss_pend[q].id != id || g_ss_pend[q].kind != kind) continue;
+        g_ss_pend[q].on = 0; g_ss_pend_n--;
+        if (ld8(task + 0x14u) != 3) return 0;  /* not there to be taken (we took it ourselves a moment ago) */
+        ss_event(GAME_PLAYERS + g_ss_pend[q].racer * GAME_PLAYER_SIZE, kind, task, 99);
+        g_ss_pick_forced = 1;
+        return 1;
+    }
+    return 0;
+}
+static void ss_pick_frame(void) {  /* once a frame: what no object answered to is given up */
+    for (int q = 0; q < SS_PEND && g_ss_pend_n; q++)
+        if (g_ss_pend[q].on && g_ss_r > g_ss_pend[q].until) {
+            static unsigned said;
+            if (said++ < 12) rt_log("[ss] r=%u: racer %d took an object (kind %u, %08X) that this machine did not find", g_ss_r, g_ss_pend[q].racer + 1, g_ss_pend[q].kind, g_ss_pend[q].id);
+            g_ss_pend[q].on = 0; g_ss_pend_n--;
+        }
+}
+/* SR_SS_EVLOG=1 (measuring): what the game's collision pass does to a racer on this machine: an item box taken (kind
+ * 2010; a = its task, b = the item type), a ring (2100), caught by another racer's object 2020, knocked by a racer in
+ * a powered-up state (kind 1; a = that racer). The test compares the machines: what a racer's owner saw is what
+ * happened; what another machine saw happen to its copy is only that machine's guess. */
+void ss_event(uint32_t racer, uint32_t kind, uint32_t a, uint32_t b) {
+    static int on = -1;
+    if (on < 0) on = getenv("SR_SS_EVLOG") != NULL;
+    int i = ss_racer_index(racer);
+    if (!on || !g_ss_on || i < 0) return;
+    const uint8_t* q = ss_racer(i);
+    int other = kind == 1 ? ss_racer_index(a) : -1;
+    rt_log("[ssev] r=%u racer=%d own=%d kind=%u a=%d b=%u x=%.1f y=%.1f z=%.1f", g_ss_r, i + 1, g_ss_owner[i] == g_me, kind,
+           kind == 1 ? other + 1 : (int)(a & 0xFFFFFF), b, (double)ss_bef(q + SS_POS), (double)ss_bef(q + SS_POS + 4), (double)ss_bef(q + SS_POS + 8));
+}
 static uint8_t g_ss_end_have[MAXP];   /* host: this seat is back in the menus and waits */
 static uint32_t g_ss_end_f[MAXP];     /* ... at this session frame of its own */
 static uint32_t g_ss_go;              /* the frame lockstep goes on from (0: not named yet) */
@@ -943,6 +1062,9 @@ static void ss_race_reset(void) {
     memset(g_ss_out, 0, sizeof g_ss_out); memset(g_ss_in, 0, sizeof g_ss_in); memset(g_ss_seen, 0, sizeof g_ss_seen);
     memset(g_ss_cool, 0, sizeof g_ss_cool);
     memset(g_ss_fin_done, 0, sizeof g_ss_fin_done); memset(g_ss_fin_r, 0, sizeof g_ss_fin_r);
+    memset(g_ss_ev_out, 0, sizeof g_ss_ev_out); memset(g_ss_ev_seq, 0, sizeof g_ss_ev_seq);
+    memset(g_ss_ev_seen, 0, sizeof g_ss_ev_seen); memset(g_ss_ev_seen_n, 0, sizeof g_ss_ev_seen_n);
+    memset(g_ss_pend, 0, sizeof g_ss_pend); g_ss_pend_n = 0; g_ss_pick_forced = 0;
     memset(g_ss_end_have, 0, sizeof g_ss_end_have); memset(g_ss_end_f, 0, sizeof g_ss_end_f);
     g_ss_go = 0; g_ss_fast = 0; g_ss_path = 0; g_ss_r = 0;
 }
@@ -988,6 +1110,7 @@ static int ss_step(GcPad* pads, uint32_t* fp) {
     for (int i = 0; i < n; i++)
         if (g_ss_owner[i] != g_me) ss_apply(i, r);
     ss_places();
+    ss_pick_frame();
     ss_hit_frame(r, &local);
     g_ss_pad[g_me] = local;
     for (int i = 0; i < n; i++) {

@@ -193,6 +193,48 @@ copy flickered out of the knock for a frame; fixed (the hold now waits for a lat
 The Shoes' own state outside game memory (start charge, Soap switch, skate clocks: shoes_gear.c, rr_anim.c,
 rr_run.c) is still not sent; rr_anim builds its pose render-only from what the game computed for that racer.
 
+## Between racers, and the track's pickups (2026-12-22)
+
+Asked for as "bumps and items". What the game has, read from the racer's collision pass (fn 81888D3C, racer r21: a
+switch on the kind of each object it touches, the object's task +0x16):
+
+| what | in the game | in state sync |
+|---|---|---|
+| two racers touch (kind 0) | no bump that stops or blocks a racer. Three things: the attack test (-> the attack routine); a racer with flag +0xBB0 bit 8 knocks one without it (state 22, block at 8188920C); a soft push written to the racer whose pass is running (+0xAFC..+0xB04) | attack: messages, the attacker's machine decides (above). The other two: each machine applies them to its own racer from what it sees, so the racer it happens to decides; a copy reacts here for a frame and is put right by its owner's record. Not changed, and not seen in any test race (the self-driving players do neither) [untested] |
+| another racer's object (kind 2020, owner's player number at work +0x5E) | puts the racer into state 23 | the same: the racer it happens to decides [untested] |
+| item box (kind 2010), ring (kind 2100) | the object's own task sees a racer touch it and goes to "taken" (hidden, back later); the racer's pass, separately, gives it the item or the ring | **changed, below** |
+| dash panels, ramps, stage objects | act on the racer that touches them | each machine for its own racers; moving stage objects are each machine's own [not looked at] |
+
+**Item boxes and rings.** Left alone, a copy takes them on the other machine at the place that machine has it.
+Measured (`SR_SS_EVLOG=1`: both machines log every pickup, the test matches them), 150 ms, 80 s of Metal City:
+
+| | boxes the host's racers took | the other machine | rings they took | the other machine |
+|---|---|---|---|---|
+| before | 4 | saw 0 of them, and 2 others that nobody took | 75 | saw 61, missed 14, and 5 that nobody took |
+| now | 6 | 6, on average 13 frames later, none wrong | 77 (+3 of the guest's) | 77 (+3), none missed, none wrong |
+
+A box nobody took was gone for 3 s on one screen, and a box that was taken stayed on the other for a second
+player. Now the owner decides here too:
+- a racer owned elsewhere takes nothing on this machine: not at the object's task (`ss_pick_gate`, item box task
+  fn 8188043C at 818805C4, ring task fn 81848604 at 818488CC), not at the racer's side (`ss_pick_copy`);
+- when our racer takes one, the object goes out with the racer's packets for 6 sends: a number made from its kind and
+  its place on the track (from the stage's files, so the same everywhere; no addresses);
+- a machine that hears of it makes that object's task run its own "taken" code (`ss_pick_force`, a jump from the
+  task's entry into the game's code). The racer's rings, air and item effects are in its record, as before.
+With 20% of the racer packets thrown away (`SR_SS_TEST_LOSS=20`): 7 of 7 boxes, 72 of 73 rings; the one ring was
+heard of, but no ring task answered within 3 s (the game does not run the tasks of objects far from this machine's
+own views [likely]); it comes back by itself like any ring.
+Two players who take the same box within the network delay both get it. A copy shows no pickup effect of its own
+(the game's effect code ran for it before, at the wrong moments) [not looked at on screen]. A ring that is moving
+(the magnet item) has another number on each machine and is not found: it stays until it is taken there or its
+owner's record makes no difference [untested]. `SR_SS_PICKUPS=0`: off, as before.
+
+After it: three races with finishes and returns (the same final places, 4,180 checksums equal), the attack test,
+and lockstep alone with the new patches (two races, 7,800 checksums equal) [confirmed].
+
+Not looked at: turbulence (riding another racer's trail). By the same reasoning the rider's machine decides from
+the trail of its copy; nothing was measured.
+
 ## Data size (2026-12-22)
 
 The first version sent every byte of a racer that had ever changed, every frame: ~1,300 bytes in ~200 runs with
@@ -302,8 +344,9 @@ after a race, which nothing checks. `SR_SS_FINISH=0` turns the finish rule off (
 
 ## What is not built or tested (the real work)
 
-1. **Things between racers.** Boost attacks have messages now (section above). Bumps, turbulence and items do
-   not: each machine steps the others' racers itself, so they happen locally and can differ at long pings.
+1. **Things between racers.** Boost attacks have messages; item boxes and rings follow their taker's machine
+   ("Between racers, and the track's pickups" above; the game has no bumps). Untested: the powered-up knock, the
+   kind-2020 object, turbulence.
 2. **The race around the racers.** Item boxes and rings on the track live outside the racer records and are each
    machine's own. Finishes and places are decided now (section above); times on the results list are each
    owner's.

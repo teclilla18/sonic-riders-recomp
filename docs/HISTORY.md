@@ -3972,3 +3972,14 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   copy could hold a mix of two numbers) [likely]. Lower rates are switches, measured, not the default: 21 KB/s
   at 30 a second. With 20% of the racer packets thrown away: two races, finishes and returns, the same final
   places on both machines [confirmed]. 8 seats through one host would still need 1-2 MB/s of upload: open.
+- **Between racers, item boxes and rings (same day, user: "bumps and items"):** read from the collision pass
+  (fn 81888D3C): the game has no bump that blocks a racer; racers meet through the attack test (done), a knock by
+  a racer with flag +0xBB0 bit 8, a soft push, and another racer's object of kind 2020. The last three are applied
+  by each machine to its own racer from what it sees; none showed up in a test race [untested]. Item boxes and
+  rings were wrong: measured with both machines logging every pickup (`SR_SS_EVLOG=1`), at 150 ms the other
+  machine saw 0 of 4 boxes its owner's racers took (and 2 that nobody took) and 61 of 75 rings. The objects' own
+  tasks decide "taken" (item box fn 8188043C, ring fn 81848604). Now a racer owned elsewhere takes nothing here,
+  the owner sends which object it took (a number from the object's kind and place), and that object's task runs
+  its own "taken" code: 6 of 6 boxes and 77 of 77 rings, 7 of 7 and 72 of 73 with 20% of the packets thrown away
+  [confirmed PC, two players]. After it: three races with finishes and returns (same final places, 4,180 checksums
+  equal) and the attack test pass.

@@ -180,6 +180,37 @@ def report(logs):
         rows = [e[k].strip() if k < len(e) else "(not reached)" for e in ends]
         same = all(r == rows[0] for r in rows)
         print(f"race {k + 1}: final places of racers 1-8: {' | '.join(rows)}  -> {'the same on every machine' if same else 'DIFFERENT'}")
+    # SR_SS_EVLOG=1: what happened to each racer (item box, ring, caught, knocked) as its owner's machine saw it,
+    # against what the other machines saw happen to their copy of it (one race only).
+    evs = []
+    for t in texts:
+        evs.append([(int(m[1]), int(m[2]), int(m[3]), int(m[4]), (float(m[5]), float(m[6]), float(m[7])))
+                    for m in re.finditer(r"\[ssev\] r=(\d+) racer=(\d+) own=(\d) kind=(\d+) a=-?\d+ b=\d+ x=(\S+) y=(\S+) z=(\S+)", t)])
+    names = {2010: "item boxes", 2100: "rings", 2020: "caught by another racer's object", 1: "knocked by a powered-up racer"}
+    owned = [{int(x) for x in re.findall(r"\[sspos\] r=\d+ racer=(\d+) own=1", t)} for t in texts]
+    if any(evs):
+        for kind in sorted({e[3] for ev in evs for e in ev}):
+            for i, ev in enumerate(evs):
+                truth = [e for e in ev if e[1] in owned[i] and e[3] == kind]
+                for j, other in enumerate(evs):
+                    if j == i:
+                        continue
+                    seen = [e for e in other if e[1] in owned[i] and e[3] == kind]
+                    used, gaps = set(), []
+                    for t in truth:
+                        best = None
+                        for k, e in enumerate(seen):
+                            if k in used or e[1] != t[1] or abs(e[0] - t[0]) > 45 or math.dist(e[4], t[4]) > 25:
+                                continue
+                            if best is None or abs(e[0] - t[0]) < abs(seen[best][0] - t[0]):
+                                best = k
+                        if best is not None:
+                            used.add(best)
+                            gaps.append(seen[best][0] - t[0])
+                    if truth or seen:
+                        gap = f" ({sum(gaps) / len(gaps):+.1f} frames apart on average)" if gaps else ""
+                        print(f"{names.get(kind, kind)}: p{i + 1}'s racers had {len(truth)}; p{j + 1} saw {len(used)} of them happen "
+                              f"to its copies{gap}, missed {len(truth) - len(used)}, and saw {len(seen) - len(used)} that did not happen")
     pos = []  # per machine: {(race frame, racer): (own, lap, x, y, z)}
     for t in texts:
         d = {}

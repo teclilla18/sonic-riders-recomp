@@ -418,6 +418,26 @@ decl void ss_state_pre(uint32_t racer, uint32_t sp);
 decl void ss_state_post(Cpu* c);
 81816108 before ss_state_pre(c->r[29], c->r[1]);
 81816128 before ss_state_post(c);
+# State sync, measuring (SR_SS_EVLOG=1, docs/notes/state-sync.md): what the collision pass (fn 81888D3C, racer r21)
+# does to a racer, logged on every machine so the test can compare them. Each returns at once unless the switch is on.
+# State sync (statesync.inc): item boxes and rings. Their own tasks (item box fn 8188043C, ring fn 81848604; task
+# r31 / r30) see a racer touch them and go to "taken"; the racer's collision pass gives it the item or the ring.
+# A racer owned by another machine does neither here; its owner says which object it took, and that object's task
+# then runs its own "taken" code (the jump). All return 0 at once unless SR_SS is on.
+decl int ss_pick_gate(uint32_t toucher, uint32_t task);
+decl int ss_pick_force(uint32_t task);
+decl int ss_pick_copy(uint32_t racer);
+81880464 before { if (ss_pick_force(c->r[31])) goto L_818805C4; }
+818805C4 before { if (ss_pick_gate(c->r[3], c->r[31])) goto L_81880614; }
+8184863C before { if (ss_pick_force(c->r[30])) goto L_818488CC; }
+818488CC before { if (ss_pick_gate(c->r[3], c->r[30])) goto L_81848968; }
+81889C4C before { if (ss_pick_copy(c->r[21])) goto L_8188BC04; }
+81889668 before { if (ss_pick_copy(c->r[21])) goto L_8188BC04; }
+decl void ss_event(uint32_t racer, uint32_t kind, uint32_t a, uint32_t b);
+81889C7C before ss_event(c->r[21], 2010, c->r[3], c->r[15]);
+81889668 before ss_event(c->r[21], 2100, 0, 0);
+8188B054 before ss_event(c->r[21], 2020, 0, 0);
+81889204 before ss_event(c->r[15], 1, c->r[16], 0);
 818F0D38 before lv_magnet_keep(c->r[8]);
 818F0DD8 after { if (lv_magnet_hide(c->r[8])) c->r[0] = 1; }
 
