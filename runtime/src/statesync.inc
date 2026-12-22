@@ -10,8 +10,9 @@
  * The switch from lockstep happens at the same session frame on every machine (the first frames of a running race,
  * read from game memory that lockstep kept equal). The racer records at that frame are the same everywhere: the
  * baseline. Nothing below knows what the fields of a racer record are:
- *  - sender: every byte of an owned racer that has ever differed from the baseline is sent each frame, as runs of
- *    (offset, length, bytes) in packets of at most SS_PKT bytes, each usable by itself (UDP may lose any of them);
+ *  - sender: the 4-byte words of an owned racer that changed in the last few sends, plus a part of everything that
+ *    ever differed from the baseline in turns (ss_send_racer), as runs in packets of at most SS_PKT bytes, each
+ *    usable by itself (UDP may lose any of them);
  *  - receiver: the runs land in a copy of the racer; at each frame end that copy is written over the live racer,
  *    word by word, except the ranges the drawing code keeps per device (seats.c) and addresses that only one
  *    machine has (ss_addr_kind below: addresses of things loaded before the race are the same everywhere and are
@@ -41,6 +42,10 @@
  * SR_SS_FINISH=0: the owner-decides finish rule off. SR_SS_TEST_FINISH=<race frame>[,<seat>] (tests): our player's
  * racer finishes at that race frame.
  *
+ * Data size: SR_SS_DELTA=0 (everything that ever changed, every send), SR_SS_WINDOW=<sends> (3), SR_SS_REFRESH=<sends>
+ * (60), SR_SS_RATE=<n> (our own racer every n frames, 1), SR_SS_CPU_RATE=<n> (each racer nobody drives every n
+ * frames, in turns, 3), SR_SS_HIST=1 (log which words change in most sends),
+ * SR_SS_TEST_LOSS=<percent> (tests: that share of received racer packets is thrown away).
  * SR_SS_EXTRAP=1: the received position is moved on by the racer's last movement times the packet's age.
  * SR_SS_SKIP=<from>-<to>[,...] (hex offsets): more ranges of the racer record that stay local.
  * SR_SS_ONLY=<from>-<to>[,...]: only these ranges are taken from packets.
@@ -58,7 +63,12 @@ static uint8_t g_ss_base[SS_RACERS][GAME_PLAYER_SIZE];     /* the racers at the 
 static uint8_t g_ss_mask[SS_RACERS][GAME_PLAYER_SIZE];     /* sender: 1 = this byte has differed from the baseline */
 static uint8_t g_ss_remote[SS_RACERS][GAME_PLAYER_SIZE];   /* receiver: the newest bytes of a racer owned elsewhere */
 static uint8_t g_ss_got[SS_RACERS][GAME_PLAYER_SIZE];      /* receiver: 1 = received at least once */
-static uint8_t g_ss_prev[SS_RACERS][GAME_PLAYER_SIZE];     /* sender: the racer one frame ago (bytes changed per frame) */
+static uint8_t g_ss_prev[SS_RACERS][GAME_PLAYER_SIZE];     /* sender: the racer as it was last sent */
+static uint8_t g_ss_since[SS_RACERS][GAME_PLAYER_SIZE];    /* sender: sends since this byte last changed (255: long ago or never) */
+static uint16_t g_ss_cursor[SS_RACERS];                    /* sender: where the slow refresh is in the record */
+static int g_ss_delta = 1, g_ss_window = 3, g_ss_refresh = 60, g_ss_rate = 1, g_ss_cpu_rate = 3;
+static uint8_t g_ss_hist[GAME_PLAYER_SIZE / 4];            /* sender, our own racer: sends in which this word changed (SR_SS_HIST) */
+static int g_ss_test_loss;                                 /* SR_SS_TEST_LOSS=<percent> (tests): that share of the racer packets is not taken */
 static uint32_t g_ss_rframe[SS_RACERS];                    /* receiver: the newest race frame of that racer */
 static float g_ss_vel[SS_RACERS][3];                       /* receiver: movement per frame between its last two frames */
 static float g_ss_lastpos[SS_RACERS][3]; static uint32_t g_ss_lastpos_r[SS_RACERS];
@@ -68,7 +78,7 @@ static uint8_t g_ss_ptr_seen[SS_RACERS][GAME_PLAYER_SIZE / 4];
 static uint32_t g_ss_r;                                    /* the race frame being stepped */
 static uint32_t g_ss_hold_until[SS_RACERS], g_ss_hold_need[SS_RACERS];  /* a copy we hit: left alone meanwhile */
 static struct {
-    unsigned frames, pkts, bytes, mask, changed, recv, stale, applied, ptr_skips, age_n, age_max, late, elsewhere;
+    unsigned frames, pkts, bytes, mask, changed, sel, runs, sends, recv, stale, applied, ptr_skips, age_n, age_max, late, elsewhere;
     double age_sum, err_sum, err_max; unsigned err_n;
 } g_ss_st;
 
@@ -138,6 +148,16 @@ static int ss_env(void) {
         g_ss_nonly = ss_ranges(getenv("SR_SS_ONLY"), g_ss_only);
         if (getenv("SR_SS_CLOCK")) g_ss_clock = atoi(getenv("SR_SS_CLOCK"));
         if (getenv("SR_SS_LOG")) g_ss_log = atoi(getenv("SR_SS_LOG"));
+        if (getenv("SR_SS_DELTA")) g_ss_delta = atoi(getenv("SR_SS_DELTA"));
+        if (getenv("SR_SS_WINDOW")) g_ss_window = atoi(getenv("SR_SS_WINDOW"));
+        if (getenv("SR_SS_REFRESH")) g_ss_refresh = atoi(getenv("SR_SS_REFRESH"));
+        if (getenv("SR_SS_RATE")) g_ss_rate = atoi(getenv("SR_SS_RATE"));
+        if (g_ss_window < 1) g_ss_window = 1;
+        if (g_ss_window > 200) g_ss_window = 200;
+        if (g_ss_rate < 1) g_ss_rate = 1;
+        if (getenv("SR_SS_CPU_RATE")) g_ss_cpu_rate = atoi(getenv("SR_SS_CPU_RATE"));
+        if (g_ss_cpu_rate < 1) g_ss_cpu_rate = 1;
+        if (getenv("SR_SS_TEST_LOSS")) g_ss_test_loss = atoi(getenv("SR_SS_TEST_LOSS"));
         if (g_ss_log < 1) g_ss_log = 300;
     }
     return g_ss_env;
@@ -200,16 +220,56 @@ static int ss_header(uint8_t* m, int i, uint32_t r, const GcPad* pad) {
         put32(m + len + 4, g_ss_fin_r[i]);
         len += 8;
     }
+    m[7] = (uint8_t)(len - SS_HDR);  /* the record's bytes follow these two lists */
     return len;
 }
-/* one racer's bytes to every other seat we have an address for */
+/* a number in 7-bit pieces, low first (the top bit: more follow) */
+static int ss_put_var(uint8_t* m, unsigned v) {
+    int n = 0;
+    while (v >= 128) { m[n++] = (uint8_t)(v | 128u); v >>= 7; }
+    m[n++] = (uint8_t)v;
+    return n;
+}
+static const uint8_t* ss_local_tab(void) {  /* ss_local_only for every offset */
+    static uint8_t tab[GAME_PLAYER_SIZE]; static int ready;
+    if (!ready) { for (unsigned j = 0; j < GAME_PLAYER_SIZE; j++) tab[j] = (uint8_t)ss_local_only(j); ready = 1; }
+    return tab;
+}
+/* One racer's bytes to every other seat we have an address for.
+ * Which bytes (SR_SS_DELTA=0: all that ever changed, every time, as the first version did):
+ *  - those that changed in one of the last g_ss_window sends (SR_SS_WINDOW, 3), so a change is still there when one
+ *    or two packets in a row are lost;
+ *  - a part of the record in turns, so everything that ever changed is sent again within g_ss_refresh sends
+ *    (SR_SS_REFRESH, 60): what a longer loss left stale is put right within about a second;
+ *  - never the ranges the receiver keeps for itself (ss_local_only).
+ * How: whole 4-byte words, as runs of (distance from the end of the run before, length, bytes), the two numbers in
+ * 7-bit pieces: two bytes a run in most cases. Every packet can be used by itself. */
 static void ss_send_racer(int i, uint32_t r, const GcPad* pad) {
     const uint8_t* cur = ss_racer(i);
+    const uint8_t* loc = ss_local_tab();
     uint8_t* mask = g_ss_mask[i];
+    uint8_t* since = g_ss_since[i];
+    static uint8_t sel[GAME_PLAYER_SIZE];  /* game thread only */
+    unsigned span = !g_ss_delta ? GAME_PLAYER_SIZE : g_ss_refresh > 0 ? (GAME_PLAYER_SIZE + (unsigned)g_ss_refresh - 1) / (unsigned)g_ss_refresh : 0;
+    unsigned c0 = g_ss_cursor[i], nsel = 0;
     for (unsigned j = 0; j < GAME_PLAYER_SIZE; j++) {
+        int changed = cur[j] != g_ss_prev[i][j];
+        if (changed) { since[j] = 0; mask[j] = 1; }
+        else if (since[j] < 255) since[j]++;
         if (cur[j] != g_ss_base[i][j]) mask[j] = 1;
-        if (pad) { g_ss_st.changed += cur[j] != g_ss_prev[i][j]; g_ss_st.mask += mask[j]; }  /* numbers for our own racer */
+        unsigned d = j >= c0 ? j - c0 : j + GAME_PLAYER_SIZE - c0;
+        sel[j] = mask[j] && !loc[j] && ((int)since[j] < g_ss_window || d < span);
+        if (pad) { g_ss_st.changed += (unsigned)changed; g_ss_st.mask += mask[j]; g_ss_hist[j / 4] |= (uint8_t)(changed ? 0x80 : 0); }  /* numbers for our own racer */
     }
+    /* whole 4-byte words: a number's bytes belong together. Sent byte by byte, a top byte that never changes here
+     * was never sent, and a copy whose own stepping had changed it kept a mix of two numbers. */
+    for (unsigned w = 0; w < GAME_PLAYER_SIZE; w += 4) {
+        uint8_t any = sel[w] | sel[w + 1] | sel[w + 2] | sel[w + 3];
+        sel[w] = sel[w + 1] = sel[w + 2] = sel[w + 3] = any;
+        nsel += any ? 4u : 0u;
+        if (pad && (g_ss_hist[w / 4] & 0x80)) g_ss_hist[w / 4] = (uint8_t)((g_ss_hist[w / 4] & 0x7F) < 0x7F ? (g_ss_hist[w / 4] & 0x7F) + 1 : 0x7F);
+    }
+    g_ss_cursor[i] = (uint16_t)((c0 + span) % GAME_PLAYER_SIZE);
     memcpy(g_ss_prev[i], cur, GAME_PLAYER_SIZE);
     g_ss_dyn_n = 0;
     for (unsigned w = 0; w < GAME_PLAYER_SIZE && g_ss_dyn_n < SS_DYN_MAX; w += 4) {
@@ -219,21 +279,23 @@ static void ss_send_racer(int i, uint32_t r, const GcPad* pad) {
     }
     uint8_t m[SS_PKT];
     int len = ss_header(m, i, r, pad);
+    unsigned pos = 0, runs = 0;  /* pos: where the run before ended, in this packet */
     for (unsigned j = 0; j < GAME_PLAYER_SIZE;) {
-        while (j < GAME_PLAYER_SIZE && !mask[j]) j++;
+        while (j < GAME_PLAYER_SIZE && !sel[j]) j++;
         if (j >= GAME_PLAYER_SIZE) break;
-        unsigned end, quiet = 0;  /* a run ends where four bytes in a row never changed */
-        for (end = j; end < GAME_PLAYER_SIZE && quiet < 4; end++) quiet = mask[end] ? 0 : quiet + 1;
-        end -= quiet;
+        unsigned end = j + 1;
+        while (end < GAME_PLAYER_SIZE && sel[end]) end++;
         while (j < end) {
-            if (SS_PKT - len < 12) { ss_flush(m, len); len = ss_header(m, i, r, pad); }
+            if (SS_PKT - len < 8) { ss_flush(m, len); len = ss_header(m, i, r, pad); pos = 0; }
             unsigned room = (unsigned)(SS_PKT - len - 4), take = end - j < room ? end - j : room;
-            m[len] = (uint8_t)j; m[len + 1] = (uint8_t)(j >> 8); m[len + 2] = (uint8_t)take; m[len + 3] = (uint8_t)(take >> 8);
-            memcpy(m + len + 4, cur + j, take);
-            len += 4 + (int)take; j += take;
+            len += ss_put_var(m + len, j - pos);
+            len += ss_put_var(m + len, take);
+            memcpy(m + len, cur + j, take);
+            len += (int)take; j += take; pos = j; runs++;
         }
     }
-    ss_flush(m, len);  /* the last one; with nothing changed yet, the frame number and the controller alone */
+    ss_flush(m, len);  /* the last one; with nothing to send, the frame number and the controller alone */
+    if (pad) { g_ss_st.sel += nsel; g_ss_st.runs += runs; g_ss_st.sends++; }
 }
 
 /* net_handle: a racer's bytes from the seat that owns it */
@@ -241,6 +303,11 @@ static void ss_handle(int p, const uint8_t* m, int len) {
     if (!g_ss_on || len < SS_HDR || m[3] != p || m[4] >= SS_RACERS || m[6] != ss_race_id()) return;  /* before our switch: the next frame's packets repeat it all */
     int i = m[4];
     if (g_ss_owner[i] != p) return;
+    if (g_ss_test_loss) {
+        static uint32_t rng = 0x9E3779B9u;
+        rng = rng * 1664525u + 1013904223u;
+        if ((int)((rng >> 8) % 100u) < g_ss_test_loss) return;
+    }
     uint32_t r = get32(m + 8);
     g_ss_st.recv++;
     if (r < g_ss_rframe[i]) { g_ss_st.stale++; return; }  /* an older frame arriving late */
@@ -248,28 +315,42 @@ static void ss_handle(int p, const uint8_t* m, int len) {
         g_ss_rframe[i] = r; g_ss_fresh[i] = 1;
         if (m[5] & 1) { unpack(m + 12, &g_ss_pad[p]); g_ss_peer_r[p] = r; g_ss_peer_ns[p] = platform_now_ns(); }
     }
-    for (int at = SS_HDR; at + 4 <= len;) {
+    int lists = SS_HDR + m[7];  /* the two lists (below), then the record's runs */
+    if (lists > len) return;
+    for (int at = SS_HDR; at + 4 <= lists;) {
         unsigned off = (unsigned)m[at] | (unsigned)m[at + 1] << 8, n = (unsigned)m[at + 2] | (unsigned)m[at + 3] << 8;
         at += 4;
-        if (at + (int)n > len) return;
+        if (at + (int)n > lists) return;
         if (off == 0xFFFFu) {  /* the owner's list of address words it cannot vouch for */
             memset(g_ss_dyn[i], 0, sizeof g_ss_dyn[i]);
             for (unsigned k = 0; k + 1 < n; k += 2) {
                 unsigned w = (unsigned)m[at + k] | (unsigned)m[at + k + 1] << 8;
                 if (w < GAME_PLAYER_SIZE) g_ss_dyn[i][w / 4] = 1;
             }
-            at += (int)n;
-            continue;
-        }
-        if (off == 0xFFFEu) {  /* the owner's race frame at this racer's finish */
+        } else if (off == 0xFFFEu) {  /* the owner's race frame at this racer's finish */
             if (n >= 4) g_ss_fin_r[i] = get32(m + at);
-            at += (int)n;
-            continue;
         }
-        if (off + n > GAME_PLAYER_SIZE) return;
-        memcpy(g_ss_remote[i] + off, m + at, n);
-        memset(g_ss_got[i] + off, 1, n);
         at += (int)n;
+    }
+    unsigned pos = 0;
+    for (int at = lists; at < len;) {
+        unsigned v[2];
+        for (int k = 0; k < 2; k++) {
+            unsigned x = 0; int shift = 0;
+            for (;;) {
+                if (at >= len || shift > 14) return;
+                uint8_t b = m[at++];
+                x |= (unsigned)(b & 127u) << shift;
+                if (!(b & 128u)) break;
+                shift += 7;
+            }
+            v[k] = x;
+        }
+        pos += v[0];
+        if (pos + v[1] > GAME_PLAYER_SIZE || at + (int)v[1] > len) return;
+        memcpy(g_ss_remote[i] + pos, m + at, v[1]);
+        memset(g_ss_got[i] + pos, 1, v[1]);
+        at += (int)v[1]; pos += v[1];
     }
 }
 
@@ -380,14 +461,29 @@ static void ss_report(uint32_t f, uint32_t r) {
     if (++g_ss_st.frames < (unsigned)g_ss_log) return;
     unsigned n = g_ss_st.frames, own = 0;
     for (int i = 0; i < ss_racer_count(); i++) own += g_ss_owner[i] == g_me;
-    double mine = (double)n;
+    double mine = g_ss_st.sends ? (double)g_ss_st.sends : 1.0;
     rt_log("[ss] frame %u (race frame %u): sent %.1f packets, %.0f bytes a frame (%u racers; our own: %.0f bytes ever changed, %.0f changed "
-           "per frame); received %.1f packets a frame (%u older ones dropped); age of the others' racers %.2f frames "
+           "per send, %.0f sent in %.0f runs, %.1f sends a frame); received %.1f packets a frame (%u older ones dropped); age of the others' racers %.2f frames "
            "(most %u, %u ahead of us); our guess was off by %.2f units (most %.2f); %u address words left alone, %u racer-frames place only; %u frames at catch-up pace",
            f, r, (double)g_ss_st.pkts / n, (double)g_ss_st.bytes / n, own, (double)g_ss_st.mask / mine,
-           (double)g_ss_st.changed / mine, (double)g_ss_st.recv / n, g_ss_st.stale,
+           (double)g_ss_st.changed / mine, (double)g_ss_st.sel / mine, (double)g_ss_st.runs / mine, (double)g_ss_st.sends / n,
+           (double)g_ss_st.recv / n, g_ss_st.stale,
            g_ss_st.age_n ? g_ss_st.age_sum / g_ss_st.age_n : 0, g_ss_st.age_max, g_ss_st.late,
            g_ss_st.err_n ? g_ss_st.err_sum / g_ss_st.err_n : 0, g_ss_st.err_max, g_ss_st.ptr_skips, g_ss_st.elsewhere, g_ss_fast);
+    if (getenv("SR_SS_HIST") && g_ss_st.sends >= 100) {  /* which words of our own racer change in most sends */
+        char line[900]; int at = 0; unsigned words = 0, need = g_ss_st.sends > 250 ? 100 : g_ss_st.sends * 2 / 5;
+        const uint8_t* loc = ss_local_tab();
+        for (unsigned w = 0; w < GAME_PLAYER_SIZE / 4;) {
+            if ((g_ss_hist[w] & 0x7F) < need || loc[w * 4]) { w++; continue; }
+            unsigned e = w;
+            while (e < GAME_PLAYER_SIZE / 4 && (g_ss_hist[e] & 0x7F) >= need && !loc[e * 4]) e++;
+            words += e - w;
+            if (at < (int)sizeof line - 16) at += snprintf(line + at, sizeof line - (size_t)at, " %03X-%03X", w * 4, e * 4);
+            w = e;
+        }
+        rt_log("[sshist] r=%u: %u words of our own racer changed in most sends:%s", r, words, line);
+    }
+    memset(g_ss_hist, 0, sizeof g_ss_hist);
     g_ss_fast = 0;
     memset(&g_ss_st, 0, sizeof g_ss_st);
 }
@@ -795,6 +891,11 @@ static int ss_hold(GcPad* pads, uint32_t* fp) {
     uint8_t id = ss_race_id();
     rt_log("[ss] frame %u (race frame %u): back in the menus (screen %02X) after %u race frames; waiting for the room", *fp, g_ss_r,
            (unsigned)menu_screen(NULL) & 0xFFu, g_ss_r);
+    {   /* the places this game ended the race with (the test compares the machines) */
+        char t[64]; int n = 0;
+        for (int i = 0; i < ss_racer_count(); i++) n += snprintf(t + n, sizeof t - (size_t)n, " %u", 1u + ss_racer(i)[0x102C]);
+        rt_log("[ssfin] race %02X ended with the places (racers 1-%d):%s", id, ss_racer_count(), t);
+    }
     g_catch_up = 0;
     while (!g_ss_go && !g_net_ended) {
         uint64_t now = platform_now_ns();
@@ -833,6 +934,7 @@ static int ss_hold(GcPad* pads, uint32_t* fp) {
 }
 static void ss_race_reset(void) {
     memset(g_ss_mask, 0, sizeof g_ss_mask); memset(g_ss_got, 0, sizeof g_ss_got);
+    memset(g_ss_since, 255, sizeof g_ss_since); memset(g_ss_cursor, 0, sizeof g_ss_cursor);
     memset(g_ss_rframe, 0, sizeof g_ss_rframe); memset(g_ss_fresh, 0, sizeof g_ss_fresh);
     memset(g_ss_vel, 0, sizeof g_ss_vel); memset(g_ss_lastpos, 0, sizeof g_ss_lastpos); memset(g_ss_lastpos_r, 0, sizeof g_ss_lastpos_r);
     memset(g_ss_ptr_seen, 0, sizeof g_ss_ptr_seen); memset(g_ss_elsewhere, 0, sizeof g_ss_elsewhere);
@@ -892,7 +994,7 @@ static int ss_step(GcPad* pads, uint32_t* fp) {
         if (g_ss_owner[i] != g_me) continue;
         int mine = racer_for_port(g_me) == GAME_PLAYERS + (uint32_t)i * GAME_PLAYER_SIZE;
         /* our own racer every frame; the racers nobody drives 20 times a second, in turns (the server's packet limit) */
-        if (mine || (r + (uint32_t)i) % 3 == 0) ss_send_racer(i, r, mine ? &local : NULL);
+        if ((r + (mine ? 0u : (uint32_t)i)) % (uint32_t)(mine ? g_ss_rate : g_ss_cpu_rate) == 0) ss_send_racer(i, r, mine ? &local : NULL);
     }
     for (int p = 0; p < g_players; p++) pads[p] = g_gone[p] ? k_neutral : g_ss_pad[p];
     ss_report(f, r);

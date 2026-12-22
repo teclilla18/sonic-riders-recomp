@@ -3964,3 +3964,11 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - **Open:** the tie test crashed the guest's game once in 6 runs, a few seconds after the finish (racer register
   holding a number after the state routine in fn 81815C2C) [confirmed once, not reproduced, cause unknown]; a check
   that logs `[ssdiag]` stays in. Not built: a player leaving on the way, 3+ seats, a picture for the wait.
+- **Data size (same day, user: "shrink the data"):** a player's racer went from 123 KB/s (3 packets a frame) to
+  36-37 KB/s (1 packet), the host with 6 CPU racers from 340-410 to 125 KB/s, with the other racers placed as well
+  as before (0.6 units mean at 150 ms) [confirmed PC, two players]. How: only the words that changed in the last 3
+  sends plus a slow refresh of everything (no acknowledgements), nothing the receiver ignores, 2-byte run headers;
+  whole 4-byte words, which also closes a flaw (a top byte that never changed on the owner was never sent, so a
+  copy could hold a mix of two numbers) [likely]. Lower rates are switches, measured, not the default: 21 KB/s
+  at 30 a second. With 20% of the racer packets thrown away: two races, finishes and returns, the same final
+  places on both machines [confirmed]. 8 seats through one host would still need 1-2 MB/s of upload: open.

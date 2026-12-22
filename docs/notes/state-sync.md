@@ -21,8 +21,9 @@ player sees the other racers a little in the past. A slow line makes the *others
   menu, 30 frames in a row; read from game memory that lockstep kept equal) every machine switches at the same
   session frame. The racer records (8 x 0x1080 bytes at 81A0D740) at that frame are equal everywhere: the baseline.
 - Ownership: a machine owns its seat's racer; the host owns the racers no seat drives (CPU racers).
-- Sender: every byte of an owned racer that has ever differed from the baseline goes out each frame as
-  (offset, length, bytes) runs in packets of at most 1000 bytes (the online server passes 1024), each usable alone.
+- Sender: the words of an owned racer that changed lately, plus everything that ever differed from the baseline in
+  turns ("Data size" below; the first version sent all of it each frame), as runs in packets of at most 1000 bytes
+  (the online server passes 1024), each usable alone.
   The seat's own racer every frame with its controller; CPU racers 20 times a second in turns. New message type
   `M_STATE` (13), accepted from any seat, so it uses direct links where they exist.
 - Receiver: the runs land in a copy of the racer. At each frame end the copy is written over the live racer word by
@@ -192,6 +193,47 @@ copy flickered out of the knock for a frame; fixed (the hold now waits for a lat
 The Shoes' own state outside game memory (start charge, Soap switch, skate clocks: shoes_gear.c, rr_anim.c,
 rr_run.c) is still not sent; rr_anim builds its pose render-only from what the game computed for that racer.
 
+## Data size (2026-12-22)
+
+The first version sent every byte of a racer that had ever changed, every frame: ~1,300 bytes in ~200 runs with
+4-byte run headers, 3 packets a frame. Now (`ss_send_racer`):
+- **Only what changed lately.** A word that changed in one of the last 3 sends (`SR_SS_WINDOW`), so a change
+  survives two lost packets in a row; plus a part of the record in turns, so everything that ever changed is sent
+  again within 60 sends (`SR_SS_REFRESH`, about a second): what a longer loss left stale is put right by itself.
+  No acknowledgements, every packet still usable alone.
+- **Never what the receiver ignores**: the ranges it keeps per device (lighting, animation slots) were sent and
+  thrown away.
+- **Whole 4-byte words.** Byte by byte, a number's top byte that never changes on the owner was never sent; a
+  copy whose own stepping had changed it kept a mix of two numbers. [likely a real flaw of the first version, not
+  seen as such]
+- **Short run headers**: distance from the run before and length in 7-bit pieces, 2 bytes a run instead of 4.
+Still no field knowledge. `SR_SS_HIST=1` logs which words change in most sends: 103 words (412 bytes) of a
+player's racer in a race, in ~50 ranges all over the record.
+
+Measured [PC, two players + 6 CPU racers, 150 ms line with 10 ms jitter and 1% loss, prediction on; race frames
+1200-2400; data = what one machine sends to one other]:
+
+| | a player's racer | the host (its racer + 6 CPU racers) | players' racers off by (mean, units) |
+|---|---|---|---|
+| first version (2026-12-21) | 123 KB/s, 3 packets a frame | 340-410 KB/s | 0.7 |
+| short headers only (`SR_SS_DELTA=0`) | 90 KB/s, 2 packets | 258 KB/s | 1.5 / 1.9 |
+| **now** | **36-37 KB/s, 1 packet** | **125 KB/s** | 0.6 / 0.6 |
+| + CPU racers 10 times a second (`SR_SS_CPU_RATE=6`) | 37 KB/s | 86 KB/s | 0.8 / 0.6 |
+| + players' racers 30 times a second too (`SR_SS_RATE=2`) | 21 KB/s | 69 KB/s | 0.9 / 1.0 |
+
+The distance numbers move between runs (the self-driving players wander; 0.6 to 1.9 for the same quality), so the
+lower rates are "no clear loss", not "equal": CPU racers at 10 a second were off by 1.0-1.5 units (20 a second:
+0.9-1.2), p95 3.6-6.1 (1.8-3.9). Nobody has looked at moving pictures of 30 / 10 a second; the defaults stay 60 / 20.
+Loss: `SR_SS_TEST_LOSS=20` throws away 20% of the racer packets a machine receives (the line's own loss also
+breaks the existing lobby above 2%): two races with their finishes and returns, the final places of all 8 racers
+the same on both machines, 3,579 checksums equal after the returns [confirmed]. A natural close finish showed up
+in these runs (3 race frames apart, inside the delay): both first for a moment, then the same order everywhere.
+The attack test and three more race-and-return cycles (60 and 30 a second) pass with the new packets.
+
+For 8 seats: every machine would need the other 7 players' racers, 7 x 37 = ~260 KB/s to each machine at 60 a
+second, ~150 KB/s at 30. Through one host that is ~1-2 MB/s of upload, too much for a home line: the passing-on
+belongs to the online server, or the players' rate has to follow the room size. Not built.
+
 ## The finish, the results and the way back to the menus (2026-12-22)
 
 Until this step the prototype stopped at the race. Now a room races, sees its results, goes back to the menus and
@@ -267,9 +309,9 @@ after a race, which nothing checks. `SR_SS_FINISH=0` turns the finish rule off (
    owner's.
 3. **After the race.** Done for two seats (section above): no memory is sent, the room meets on the first menu
    frame and goes on in lockstep. Open: a player leaving on the way, 3+ seats, a picture for the wait.
-4. **Data size.** Send only bytes that changed since the receiver's last acknowledged frame plus a slow refresh,
-   20-30 times a second with the game stepping in between: about 10-15 KB/s per racer [likely, from the 200-280
-   changed bytes a frame]. The server's limits (1024-byte payload, 910 packets/s per session) must hold for 8 seats.
+4. **Data size.** Done for two seats ("Data size" above): 36 KB/s a player at 60 a second, 21 at 30. Open: who
+   passes the racers on in a room of 3-8 (the server's limits: 1024-byte payload, 910 packets/s per session), and
+   the rate per room size.
 5. **Smoothing.** The copy is written straight over the racer. With jitter the other racers step unevenly; a real
    version eases towards the predicted place and uses the track's shape, not a straight line.
 6. **Our own gameplay code** (Running Shoes, levels, boost hold: state kept outside game memory, the same list as in
@@ -288,7 +330,10 @@ kept as a fallback, NET_COMPAT bump (2 weeks).
 `go build -o build/riders-relay.exe .` in server/relay, then
 `py -3 tools/test_state_sync.py --exe build/host-mingw/sonicriders.exe --iso <image.iso> --out build/ss/<name>
 [--seat-ms 0,150] [--extrap] [--jitter-ms 20 --loss 0.02] [--ss 0] [--seat-env 1:SR_CAMTARGET=2]`.
-It prints the `[ss]` summaries and the per-racer distances. `--env SR_SS_TEST_ATTACK=1062,2` runs the scripted attack (seat 2 attacks), `--env SR_SS_HITS=0` turns hit messages
+It prints the `[ss]` summaries, the data sent, the per-racer distances (one race only: with several races in a run
+the samples of different races mix) and, per finished race, the final places on every machine.
+`--env SR_AUTO_LASTLAP=2 --race-frames 99000 --timeout 200` runs races with their finishes and returns until the
+time is up. `--env SR_SS_TEST_ATTACK=1062,2` runs the scripted attack (seat 2 attacks), `--env SR_SS_HITS=0` turns hit messages
 off, `--env SR_SS_TEST_DROP=5` loses the first five hit messages. `tools/test_online_room.py` does not run on this
 branch (its lan/relay modes need the old overlay lobby; its direct mode loses sync at frame 1821 without `SR_SS`).
 Seen in the existing lobby, before state sync starts [confirmed, not looked into]: 4 of ~35 runs stalled at session

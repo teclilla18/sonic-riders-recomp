@@ -122,7 +122,7 @@ def main():
         said = set()
         marks = ("[auto] opening Online", "[auto] starting the room", "[ss] frame", "state sync on", "session ended",
                  "no longer match", "crash", "Exception", "[ssfin]", "crossed the finish line", "[standings]",
-                 "end-of-race menu", "DESYNC", "desync")
+                 "end-of-race menu", "DESYNC", "desync", "[ssdiag]")
         while time.monotonic() < deadline:
             time.sleep(2)
             texts = [p.read_text(errors="replace") if p.exists() else "" for p in logs]
@@ -165,12 +165,21 @@ def report(logs):
         ss = [line for line in t.splitlines() if line.startswith("[ss] frame") and "sent" in line]
         for line in ss[-2:]:
             print(f"p{i + 1}: {line}")
+        sent = [(float(a), float(b)) for a, b in re.findall(r"sent ([\d.]+) packets, (\d+) bytes a frame", "\n".join(ss))]
+        if sent:
+            print(f"p{i + 1}: data sent, mean of {len(sent)} summaries: {sum(b for _, b in sent) / len(sent) * 60 / 1000:.1f} KB/s "
+                  f"in {sum(a for a, _ in sent) / len(sent) * 60:.0f} packets a second")
         waits = re.findall(r"\[net\] frame \d+: waited ([\d.]+) ms per frame", t)
         if waits:
             print(f"p{i + 1}: lockstep waits per frame (ms), last five: {waits[-5:]}")
         for line in t.splitlines():
             if "holds an address" in line:
                 print(f"p{i + 1}: {line[:140]}")
+    ends = [re.findall(r"\[ssfin\] race \w+ ended with the places \(racers 1-\d+\):([ \d]+)", t) for t in texts]
+    for k in range(max((len(e) for e in ends), default=0)):
+        rows = [e[k].strip() if k < len(e) else "(not reached)" for e in ends]
+        same = all(r == rows[0] for r in rows)
+        print(f"race {k + 1}: final places of racers 1-8: {' | '.join(rows)}  -> {'the same on every machine' if same else 'DIFFERENT'}")
     pos = []  # per machine: {(race frame, racer): (own, lap, x, y, z)}
     for t in texts:
         d = {}
