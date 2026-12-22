@@ -41,9 +41,13 @@ typedef struct {
     float bind_pos[1024][3];  /* our joints' places in the bind pose */
     /* "gesture<state> = <left shoulder> <left hand> <right shoulder> <right hand>" (own joints): while the racer is
      * in that state the figure holds the pose it had and thrusts both arms forward (a push), instead of the base's move */
-    int gesture_state, gesture_joint[4];
+    int gesture_state, gesture_state_b, gesture_joint[4];  /* two states may use the gesture (attack, pass-through boost) */
     float held[1024][16], held_gear[16]; int held_ok;
     float gear_offset[3];
+    /* an item held in a state (motion-map.ini "item = <state> <joint> <scale> <x y z> <rx ry rz>", the model is
+     * item.glb beside character.glb): drawn unlit on that joint while the racer is in that state (an attack's weapon) */
+    float (*ipos)[3], (*inrm)[3], (*iuv)[2]; uint32_t* iidx; CrPrim* iprim; int inprim, inverts, inidx;
+    int item_state, item_joint; float item_scale, item_off[3], item_rot[3];
     float card_offset[3], card_yaw;  /* card: the figure moved (model units) and turned about its up axis (degrees) */
     float card_scale;       /* Player Entry card: size of the figure (motion-map.ini "card_scale", default 1) */
     int gear_joint;         /* the joint that carries the gear (motion-map.ini "gear_joint"), -1 = the origin */
@@ -275,7 +279,7 @@ static int cr_load(CrModel* m, unsigned racer) {
         if (!strcmp(key, "follow_gear")) { m->follow_gear = atoi(val); continue; }
         if (!strncmp(key, "gesture", 7)) {
             if (sscanf(val, "%d %d %d %d", &m->gesture_joint[0], &m->gesture_joint[1], &m->gesture_joint[2], &m->gesture_joint[3]) == 4)
-                m->gesture_state = atoi(key + 7);
+                { if (m->gesture_state && m->gesture_state != atoi(key + 7)) m->gesture_state_b = atoi(key + 7); else m->gesture_state = atoi(key + 7); }
             continue;
         }
         if (!strcmp(key, "follow")) {  /* may be given on several lines */
@@ -288,6 +292,12 @@ static int cr_load(CrModel* m, unsigned racer) {
         }
         if (!strcmp(key, "card_offset")) { sscanf(val, "%f %f %f", &m->card_offset[0], &m->card_offset[1], &m->card_offset[2]); continue; }
         if (!strcmp(key, "card_yaw")) { m->card_yaw = (float)atof(val); continue; }
+        if (!strcmp(key, "item")) {
+            m->item_scale = 1.0f;
+            if (sscanf(val, "%d %d %f %f %f %f %f %f %f", &m->item_state, &m->item_joint, &m->item_scale, &m->item_off[0],
+                       &m->item_off[1], &m->item_off[2], &m->item_rot[0], &m->item_rot[1], &m->item_rot[2]) < 2) m->item_state = 0;
+            continue;
+        }
         if (!strcmp(key, "card_scale")) { m->card_scale = (float)atof(val); if (m->card_scale < 0.1f || m->card_scale > 10.0f) m->card_scale = 1.0f; continue; }
         if (!strcmp(key, "hide_materials")) {  /* parts the character does not show, by material index */
             for (char* t = strtok(val, " ,"); t; t = strtok(NULL, " ,"))
@@ -301,6 +311,13 @@ static int cr_load(CrModel* m, unsigned racer) {
         else if (m->nmap < 128) { m->map_id[m->nmap] = !strcmp(key, "card") ? -1 : !strncmp(key, "state", 5) ? 1000 + atoi(key + 5) : atoi(key);  /* card: Player Entry */ m->map_ground[m->nmap] = ground; m->map_end[m->nmap] = end; m->map_clip[m->nmap++] = clip; }
     }
     if (f) fclose(f);
+    if (m->item_state > 0) {
+        snprintf(path, sizeof path, "%s/item.glb", dir);
+        cgltf_data* it = cr_open(path);
+        if (it && cr_read_meshes(it, 0, &m->ipos, &m->inrm, &m->iuv, NULL, NULL, &m->iidx, &m->iprim, &m->inprim, &m->inverts, &m->inidx))
+            rt_log("[custom] %s: item for state %d on joint %d, %d triangles", g_cr_name[racer], m->item_state, m->item_joint, m->inidx / 3);
+        else { rt_log("[custom] item %s: not loaded", path); m->inprim = 0; }
+    }
     /* the gear */
     if (g_cr_gear[racer][0] && custom_racer_dir("gear", g_cr_gear[racer], dir, sizeof dir)) {
         snprintf(path, sizeof path, "%s/gear.glb", dir);
@@ -332,6 +349,7 @@ static void cr_sample(const CrChannel* c, float t, float* out) {
 /* matrix: the racer's model-to-view transform (3x4 rows, as the boost aura gets it); time in seconds */
 /* The stage's lighting at this point of the frame (the base racer's own draw has just set it): GX channel 0's ambient
  * colour and enabled lights, in eye space. cr_nlights < 0 = lighting is off or dark here: the fixed light is used. */
+static int cr_unlit;  /* this draw glows by itself (a held item): the texture's own colours */
 static int cr_nlights = -1;
 static float cr_amb[3], cr_ldir[8][3], cr_lcol[8][3];
 static void cr_stage_light(const float* tm) {
@@ -386,7 +404,8 @@ static void cr_emit(GxFrame* f, const float (*pos)[3], const float (*nrm)[3], co
             float l = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
             float d = l > 0 ? (n[0] * -0.35f + n[1] * 0.6f + n[2] * 0.72f) / l : 0;
             float shade = 0.55f + 0.5f * (d > 0 ? d : 0);
-            if (cr_nlights >= 0) {  /* the stage's own lights, as the game's racers get them */
+            if (cr_unlit) for (int k = 0; k < 3; k++) out->col[0][k] = cp->color[k];
+            else if (cr_nlights >= 0) {  /* the stage's own lights, as the game's racers get them */
                 float c3[3] = {cr_amb[0], cr_amb[1], cr_amb[2]};
                 for (int i = 0; i < cr_nlights; i++) {
                     float dd = l > 0 ? (n[0] * cr_ldir[i][0] + n[1] * cr_ldir[i][1] + n[2] * cr_ldir[i][2]) / l : 0;
@@ -574,7 +593,7 @@ void gx_draw_custom_racer(const uint32_t* board, const uint32_t* ground_mtx, uns
     float gesture_time = 0;
     if (racer < 8 && g_cr_state[racer].fresh) {  /* a clip named for the racer's state: it plays alone, on the state's clock */
         g_cr_state[racer].fresh = 0;
-        if (anim_id >= 0 && m->gesture_state && g_cr_state[racer].id == 1000 + m->gesture_state) { gesture = 1; gesture_time = g_cr_state[racer].time; }
+        if (anim_id >= 0 && m->gesture_state && (g_cr_state[racer].id == 1000 + m->gesture_state || (m->gesture_state_b && g_cr_state[racer].id == 1000 + m->gesture_state_b))) { gesture = 1; gesture_time = g_cr_state[racer].time; }
         if (anim_id >= 0)
             for (int i = 0; i < m->nmap; i++)
                 if (m->map_id[i] == g_cr_state[racer].id) { anim_id = anim_from = g_cr_state[racer].id; phase = phase_from = g_cr_state[racer].time; weight = 1.0f; break; }
@@ -862,6 +881,31 @@ void gx_draw_custom_racer(const uint32_t* board, const uint32_t* ground_mtx, uns
                 o[r * 4 + c] = tm[r * 4] * g[c * 4] + tm[r * 4 + 1] * g[c * 4 + 1] + tm[r * 4 + 2] * g[c * 4 + 2] + (c == 3 ? tm[r * 4 + 3] : 0);
         memcpy(gt, o, sizeof gt);
         cr_emit(f, (const float (*)[3])m->gpos, (const float (*)[3])m->gnrm, (const float (*)[2])m->guv, m->gidx, m->gprim, m->gnprim, gt);
+    }
+    if (m->inprim && anim_id >= 0 && racer < 8 && g_cr_state[racer].id == 1000 + m->item_state && m->item_joint >= 0 &&
+        m->item_joint < m->njoints && m->item_joint < 1024) {
+        /* joint skin matrix * T(joint's bind place + offset) * Rz Ry Rx * S, then the figure's own transform */
+        const float* J = jm[m->item_joint];
+        const float* bp = m->bind_pos[m->item_joint];
+        const float d2r = 3.14159265f / 180.0f, sc = m->item_scale;
+        const float cx = cosf(m->item_rot[0] * d2r), sx = sinf(m->item_rot[0] * d2r), cy = cosf(m->item_rot[1] * d2r),
+                    sy = sinf(m->item_rot[1] * d2r), cz = cosf(m->item_rot[2] * d2r), sz = sinf(m->item_rot[2] * d2r);
+        const float R[3][3] = {{cz * cy, cz * sy * sx - sz * cx, cz * sy * cx + sz * sx},
+                               {sz * cy, sz * sy * sx + cz * cx, sz * sy * cx - cz * sx},
+                               {-sy, cy * sx, cy * cx}};
+        const float t[3] = {bp[0] + m->item_off[0], bp[1] + m->item_off[1], bp[2] + m->item_off[2]};
+        float L[12], W[12], tm[12], o[12];
+        for (int r = 0; r < 3; r++) { for (int c = 0; c < 3; c++) L[r * 4 + c] = R[r][c] * sc; L[r * 4 + 3] = t[r]; }
+        for (int r = 0; r < 3; r++)
+            for (int c = 0; c < 4; c++)
+                W[r * 4 + c] = J[r] * L[c] + J[4 + r] * L[4 + c] + J[8 + r] * L[8 + c] + (c == 3 ? J[12 + r] : 0);
+        memcpy(tm, transform, sizeof tm);
+        cr_mul34(o, tm, W);
+        uint32_t it[12];
+        memcpy(it, o, sizeof it);
+        cr_unlit = 1;
+        cr_emit(f, (const float (*)[3])m->ipos, (const float (*)[3])m->inrm, (const float (*)[2])m->iuv, m->iidx, m->iprim, m->inprim, it);
+        cr_unlit = 0;
     }
     g_gx.xf_reg[GX_XR_RACER] = tag;
 }

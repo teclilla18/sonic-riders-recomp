@@ -260,7 +260,7 @@ static int read_ini(Added* a, const char* dir, const char* folder) {
         else if (!strcasecmp(k, "tile")) snprintf(a->tile, sizeof a->tile, "%s", v);
         else if (!strcasecmp(k, "name_color")) a->has_name_color = sscanf(v, "%x", &a->name_color) == 1;
         else if (!strcasecmp(k, "boost_pass")) a->boost_pass = atoi(v);
-        else if (!strcasecmp(k, "attack_effect")) a->attack_fx = !strcasecmp(v, "psychic") ? 1 : 0;
+        else if (!strcasecmp(k, "attack_effect")) a->attack_fx = !strcasecmp(v, "psychic") ? 1 : !strcasecmp(v, "fire") ? 2 : 0;
         else if (!strcasecmp(k, "face"))
             a->has_face = sscanf(v, "%f %f %f %f", &a->face[0], &a->face[1], &a->face[2], &a->face[3]) == 4 &&
                           a->face[2] > 1 && a->face[3] > 1;

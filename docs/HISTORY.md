@@ -4211,3 +4211,18 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   [confirmed, PC pictures: Silver on gear 1, carried, ridden, trick]. `SR_CR_NOGEAR=1` old behaviour,
   `SR_CR_GEARLOG=1` the sets kept. Skates are part of the legs (no node-2 sets): nothing shows for them yet; bikes
   not looked at.
+
+### 2026-12-23 (early): Blaze's attack, held items, a real attack route
+- A scripted real attack at last: park the rivals just after the start (their CPU flag +0xBC = 0 at frame 5680) and
+  boost every ~130 frames; Blaze hit a rival at frame 6168 (`SR_ATKLOG=1`). Before the start line boosting is not
+  possible (racers are on foot).
+- Blaze: base Wave (Wave's attack swing), `type = speed`, `attack_effect = fire` (the hold halo in fire colours,
+  charge-aura profile 5, on her and on the racer she hits) and a held item: motion map
+  `item = <state> <joint> <scale> <x y z> <rx ry rz>` draws `item.glb` (beside character.glb) unlit on that joint
+  while the racer is in that state [confirmed, PC pictures of the attack: sword in her hand, orange halo on both].
+  The base's own weapon is a mesh set on the hand node and is hidden with the body. The thrown second part of Wave's
+  attack was not seen in the route.
+- The sword model is a two-card cut-out made from "Fire Swords Concept" by zonked (CC0, opengameart.org); it is in
+  the local content folder, not in git.
+- Silver: pseudo state 200 (boosting at a `boost_pass` level while cruising) + `gesture200`: the forward reach of his
+  attack, held [implemented; the boost camera was too far to judge it].

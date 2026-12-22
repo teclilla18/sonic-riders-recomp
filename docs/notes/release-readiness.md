@@ -36,3 +36,6 @@ Underlying character rights belong to SEGA (README: "Sonic Riders is © SEGA"); 
 - [ ] Blaze: her own stats / type (Amy's now; maintainer's call), her voice (silent until recordings are supplied),
       results-screen names and the minimap face (results faces done), the head during Amy's attack animation (picture still missing: Blaze computer racers ran 6 attacks with Amy's attack entry without errors; recipe in custom-characters.md), skate / bike gears (6 of 68 packs carry no board).
 - [ ] Cold Windows Sandbox test from the zips (release skill), PC and Android.
+
+- 2026-12-23: Blaze's flaming sword (characters/Blaze/item.glb, local content) is made from "Fire Swords Concept" by
+  zonked, CC0 (https://opengameart.org/content/fire-swords-concept). No credit required; listed in her CREDITS.txt.

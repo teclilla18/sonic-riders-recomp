@@ -212,7 +212,12 @@ void custom_racer_send(int ri, uint32_t racer, const float* board, const float* 
          * animation ids while that state lasts; sent as the pseudo id 1000 + state with the state's own clock. The
          * renderer falls back to the real id when the map names no such clip. */
         static uint32_t st_last[8] = {~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u}, st_step[8];
-        const uint32_t shown = custom_racer_state(racer);
+        uint32_t shown = custom_racer_state(racer);
+        {   /* pseudo state 200: boosting at a gear level whose boost passes through rivals (character.ini boost_pass),
+             * while cruising: the motion map may give it a pose of its own ("gesture200", "state200") */
+            int char_slots_boost_pass(uint32_t racer);
+            if (shown == 5u && (ld32(racer + 0xA28u) & 0x400u) && char_slots_boost_pass(racer)) shown = 200u;
+        }
         if (st_last[ri] != shown || step < st_step[ri]) { st_last[ri] = shown; st_step[ri] = step; }
         gx_custom_racer_state((unsigned)ri, 1000 + (int)shown, (float)(step - st_step[ri]) / 60.0f);
     }
