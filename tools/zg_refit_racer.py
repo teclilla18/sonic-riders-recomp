@@ -27,6 +27,7 @@ FOLLOW = ("0:0 1:1 2:3 3:5 4:6 5:7 6:8 7:9 " + " ".join("%d:9" % j for j in rang
           " 46:60 47:61 48:62 49:63 50:65 51:66 52:67 53:68 54:50 55:52 56:53 57:54 58:55 59:56 60:57 61:58 62:59 63:5")
 GEAR_JOINT = 64      # the body's own board hangs here: left out (the base racer's gear is added per gear later)
 HIDDEN = 0x00400000  # node flag: not shown at first (the other hand shapes)
+GROUP = 0x00200000   # node flag: one of a group of which one shows
 NODE = 128
 
 
@@ -196,6 +197,17 @@ def refit(body_dir, base_pack, drop_sets=()):
         slot_of[s] = slot(target(j))
     # mesh sets: dropped ones (the board, parts hidden at first, the ones named), the rest re-hung
     hidden = [bool(be32(n, 0) & HIDDEN) for n in own]
+    # hand shapes: six sibling nodes per wrist, one meant to show. Some bodies mark several as shown: keep one (the
+    # only one shown if there is exactly one, else the third, the open hand of the bind pose)
+    groups = {}
+    for j, n in enumerate(own):
+        if be32(n, 0) & GROUP and parent[j] >= 0:
+            groups.setdefault(parent[j], []).append(j)
+    for members in groups.values():
+        shown = [j for j in members if not hidden[j]]
+        if len(members) == 6 and members[-1] - members[0] == 5 and len(shown) != 1:
+            for j in members:
+                hidden[j] = j != members[2]
     index = kept = 0
     for k in range(m.head(10)):
         sub = m.head(11) + 0x14 * k

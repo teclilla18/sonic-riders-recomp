@@ -21,7 +21,7 @@ import sys
 import tempfile
 
 CHARACTERS = [  # name, body pack, motion-table suffix, gear pack, gear name, base racer's file letter, sets left out
-    ("Silver", "CIDEF_1V.P", "SLV", "G_SLV.P", "Psychic Wave", "S", (0, 26)),
+    ("Silver", "CIDEF_1V.P", "SLV", "G_SLV.P", "Psychic Wave", "D", (0, 26)),
     ("Blaze", "CBDEF_1V.P", "BLZ", "G_BLZ.P", "Flame Lance", "W", (0, 29)),
 ]
 SETS = ("BD", "SK", "BK", "AR", "SF", "WH", "SW", "WK")

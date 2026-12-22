@@ -4248,7 +4248,7 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   on the base's joint (the same placement the follow mode computed every frame). Sets on the body's board joint, on
   nodes hidden at first (other hand shapes) and the wrist device are left out. Textures go into the pack's archive.
 - `tools/zg_build_characters.py --riders <the player's Riders .iso>` writes `characters/<Name>/body.pack`
-  (Silver on Sonic's skeleton, Blaze on Wave's); `setup/add_characters.ps1` passes the game's own disc image; the
+  (Silver on Shadow's skeleton, Blaze on Wave's); `setup/add_characters.ps1` passes the game's own disc image; the
   templates are `render = native`, `pack = body.pack`. The launcher's "added" line looks for body.pack.
 - [confirmed, PC pictures] Both as native racers: card, start line, riding, a trick, a real attack each; the game
   draws, lights and animates them, with the base's gear per gear and the added boards. The pipeline run through
@@ -4256,3 +4256,5 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - Correction to the entry above: there was no texture fault in the attack; the close-up showed the character's real
   outfit and a rival in front of the camera.
 - Not looked at yet: skates and bikes, hand shapes (Blaze's hands look heavy), 2-4 players, online, devices.
+- Later the same day: Silver is fitted to Shadow's skeleton (Shadow's moves and attack; maintainer's choice), and a
+  body that marks several hand shapes as shown keeps one per wrist (the third of the six) [confirmed, PC pictures].
