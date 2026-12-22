@@ -4097,3 +4097,12 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   places (8193FD74) and moved with the cards; dark band extended under the new row (user). Page code, L / R
   prompts and the random-on-Z change removed. Details: notes/custom-characters.md. PC pictures 4:3 and 16:9, full
   flow to a race [confirmed]; 2-4 players, online, devices not tested.
+- 2026-12-22: the user's motion-map.ini from the comparison tool installed for Silver (26 ids; loads, he races
+  [confirmed]). **Psychic Wave sunk in the track / invisible** (user): the gear model is 0.37 deep below its origin,
+  the game holds its board node about 0.33 above the racer's base (0.17 in some animations), and a riding id marked
+  "ground" put the figure on the base itself, the gear wholly under it. gx_draw_custom_racer now lifts figure and
+  gear along the base's up axis by the missing height whenever the gear's underside would be below the base's plane
+  (not on the card). PC pictures, six riding moments: gear on the track [confirmed]. The comparison page had no
+  floor, so the sunk gear looked fine there: a solid floor at the racer's base added. Open (user's notes in the
+  file): id 64 "stop at frame 40" (no key for an end frame yet), id 21 = the boost kick-off, wanted: Silver's flight
+  clip (none chosen).

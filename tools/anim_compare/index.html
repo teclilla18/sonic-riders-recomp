@@ -112,9 +112,11 @@ function makeView(el){
   const scene=new THREE.Scene(); scene.background=new THREE.Color(0x1a2330);
   scene.add(new THREE.HemisphereLight(0xffffff,0x334455,2.2)); const d=new THREE.DirectionalLight(0xffffff,2.0); d.position.set(2,4,3); scene.add(d);
   const grid=new THREE.GridHelper(6,24,0x3a4a5c,0x26313e); scene.add(grid);
+  // the track: a solid floor at the racer's base, so a board that sinks into it is hidden as in the game
+  const floor=new THREE.Mesh(new THREE.CircleGeometry(3,48),new THREE.MeshBasicMaterial({color:0x222c38})); floor.rotation.x=-Math.PI/2; scene.add(floor);
   const cam=new THREE.PerspectiveCamera(35,1,0.01,80); cam.position.set(1.7,1.2,2.5);
   const ctl=new OrbitControls(cam,r.domElement); ctl.target.set(0,0.6,0); ctl.update();
-  return {r,scene,cam,ctl,el,grid};
+  return {r,scene,cam,ctl,el,grid,floor};
 }
 const L=makeView(document.getElementById('vl')), R=makeView(document.getElementById('vr'));
 let syncing=false; // the two cameras follow each other
@@ -202,6 +204,7 @@ function apply(){
   const ground=document.getElementById('ground').checked;
   place(ground);
   if(action){ const d=action.getClip().duration; mixer.setTime(d>0?tn%d:0); }
+  if(joints[0]){ joints[0].getWorldPosition(_a); for(const v of [L,R]){ v.floor.position.copy(_a); v.grid.position.y=_a.y+0.002; } }
   holder.updateMatrixWorld(true);
   ghost.visible=document.getElementById('ghost').checked; if(ghost.visible) ghostUpdate();
   if(document.getElementById('follow').checked){ const j=joints[1]||joints[0]; if(j){ j.getWorldPosition(_a); _a.y+=0.55; for(const v of [L,R]){ _b.copy(_a).sub(v.ctl.target); v.ctl.target.copy(_a); v.cam.position.add(_b); v.grid.position.set(Math.round(_a.x),0,Math.round(_a.z)); } } }

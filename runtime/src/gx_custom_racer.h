@@ -39,6 +39,7 @@ typedef struct {
     float card_offset[3], card_yaw;  /* card: the figure moved (model units) and turned about its up axis (degrees) */
     float card_scale;       /* Player Entry card: size of the figure (motion-map.ini "card_scale", default 1) */
     int gear_joint;         /* the joint that carries the gear (motion-map.ini "gear_joint"), -1 = the origin */
+    float gear_low; int gear_low_set;  /* the gear model's lowest y (its underside) */
     /* gear (rigid) */
     float (*gpos)[3], (*gnrm)[3], (*guv)[2]; uint32_t* gidx; CrPrim* gprim; int gnprim, gnverts, gnidx;
     cgltf_data* data;
@@ -427,6 +428,38 @@ void gx_draw_custom_racer(const uint32_t* board, const uint32_t* ground_mtx, uns
         }
         memcpy(sp[v], p, sizeof p);
         memcpy(sn[v], n, sizeof n);
+    }
+    /* The gear never sinks into the track (user, 2026-12-22: "clipping the ground ... entirely invisible"): the game
+     * holds its own thin boards about 0.33 above the racer's base and lower in some animations, and a clip marked
+     * "ground" puts the figure on the base itself. When the underside of our gear would be below the base's plane,
+     * figure and gear are lifted together along the base's up axis by the missing height. Not on the card. */
+    uint32_t lifted[12];
+    if (m->gnprim && anim_id >= 0 && ground_mtx) {
+        if (!m->gear_low_set) {
+            m->gear_low_set = 1;
+            m->gear_low = 0;
+            for (int v = 0; v < m->gnverts; v++) if (m->gpos[v][1] < m->gear_low) m->gear_low = m->gpos[v][1];
+        }
+        float tm[12], gm[12], g[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+        memcpy(tm, transform, sizeof tm);
+        memcpy(gm, ground_mtx, sizeof gm);
+        if (m->gear_joint >= 0 && m->gear_joint < m->njoints) memcpy(g, world[m->joint_node[m->gear_joint]], sizeof g);
+        const float ly = m->gear_offset[1] + m->gear_low;  /* the underside, in the gear joint's space */
+        const float px = g[12] + g[0] * m->gear_offset[0] + g[4] * ly + g[8] * m->gear_offset[2];
+        const float py = g[13] + g[1] * m->gear_offset[0] + g[5] * ly + g[9] * m->gear_offset[2];
+        const float pz = g[14] + g[2] * m->gear_offset[0] + g[6] * ly + g[10] * m->gear_offset[2];
+        float up[3] = {gm[1], gm[5], gm[9]}, ul = sqrtf(up[0] * up[0] + up[1] * up[1] + up[2] * up[2]), h = 0;
+        if (ul > 1e-6f) {
+            for (int r = 0; r < 3; r++) {
+                up[r] /= ul;
+                h += (tm[r * 4] * px + tm[r * 4 + 1] * py + tm[r * 4 + 2] * pz + tm[r * 4 + 3] - gm[r * 4 + 3]) * up[r];
+            }
+            if (h < 0 && h > -1.0f) {
+                for (int r = 0; r < 3; r++) tm[r * 4 + 3] -= h * up[r];
+                memcpy(lifted, tm, sizeof lifted);
+                transform = lifted;
+            }
+        }
     }
     GxFrame* f = frame();
     const uint32_t tag = g_gx.xf_reg[GX_XR_RACER];
