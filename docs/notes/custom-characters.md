@@ -498,3 +498,17 @@ replace Amy's default-gear pack. Kept outside git (`characters/Blaze/` in the te
   819F2DD0 + id x 16, read 8192AB30; the sheet has no free cell: needs another texture for that one quad, drawn by
   f_80008C3C with the sheet bound earlier); the minimap face (not one of the race sites above that index a face
   table; likely chosen at race load).
+- **Trick rank and the voice (2026-12-21):** the rank a trick lands with is the byte racer +0x9FF, written at
+  81876E50..81876F30 from the trick amount (+0x9EC against 0x10000 / 0x20000 / 0x30000 and the trick kind +0x9FC):
+  0 C, 1 B, 2 A, 3 A+, 4 S, 5 S+ (higher: X) [likely: the order of the thresholds and the game's seven ranks; seen
+  in races: 0, 1, 2, 4]. When the trick lands the game makes the rank display (task 8181F020) and copies the rank
+  into its work +0x0D at 81877538: patch `char_slots_trick_landed(racer, rank)`. Only a racer with a rank display
+  gets one (player racers; none seen for CPU racers). Added characters say a `trick` line only from rank A (2) up
+  (user's rule); `jump` lines play on a jump or on a ramp straight into a trick jump. SR_TRICKRANK=1 logs each rank.
+- **Page prompts (2026-12-21, user: "a big R button and L button"):** two more menu entries drawn by prompt_make
+  (white button, dark letter from the menu font, orange arrow, 216 x 120 shown 72 x 40) at the ends of the message
+  bar (x 12 and 556, y 407 of 640 x 480; research: SR_PAGEPROMPT="x y"). They are parts 25 / 26 of our strip scene,
+  listed first (in front), moved against the slide like the band; placeholders at PAGE_MARKS 0x81AF8C00 (the grid
+  scenes' room now ends there). The bar draws over them at part strength, so they look light grey. PC pictures: 4:3
+  page 2 and 16:9 page 1 [confirmed]. A seat with no character (id 0xFF) is no longer taken for an added id: a fresh
+  start opens on page 1 [confirmed by log].

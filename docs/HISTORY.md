@@ -4083,3 +4083,11 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   id; range checks added; a fresh start opens on page 1 [confirmed by log]. (3) L / R page prompts at the ends of
   the message bar (prompt_make, PAGE_MARKS 0x81AF8C00, strip parts 25 / 26): shown on page 1 [picture]; a first
   version froze on the page turn (part data at the old offset 4 * 25), fixed in code but not run again.
+- 2026-12-21 (after the entry above): the work in progress tested on PC. Page turn with the L / R prompts: no
+  freeze, 4:3 and 16:9 pictures [confirmed]. Trick voice in a scripted race, Blaze picked on page 2, AI driving, a
+  game gear (one LEFT from Flame Lance): 5 jump lines on jumps, rank 0 landing silent, two rank 2 (A) landings each
+  followed by a trick line [confirmed by log]; ranks 0 C, 1 B, 2 A, 3 A+, 4 S, 5 S+ read from the code at 81876E50
+  [likely]. Not heard by ear. **Open:** on Flame Lance the AI-driven Blaze stayed 8th at about half speed with no
+  jump and no trick in two runs (a human race on it was fine for the user): AI or gear data for an added gear id,
+  not looked at. **User decision (same day): no pages; added characters go in rows on one screen, nothing shrunk
+  without need, same for all player counts** - the page code and the L / R prompts are to be replaced.
