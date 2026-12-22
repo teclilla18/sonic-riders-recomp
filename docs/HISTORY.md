@@ -4265,3 +4265,21 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   cornering 3 3 3).
 - Results list name [open]: the names come from the sheet tex1_256x256_b2fa4848370a5ee8_038e246c9b4efd90_8 (row by
   the byte table 819D7DA0, read at 81823040); it has no free row, so an added racer still shows its base's name.
+
+### 2026-12-23 (evening): results name of added racers; attack props of re-fitted characters
+- Results list: each name is a 128 x 20 cell of the sheet tex1_256x256_b2fa4848370a5ee8_038e246c9b4efd90_8 (C4), by
+  the rectangle table read at 8192AB30 (table r26 + base id x 16; patch 8192AB50 `char_slots_name_rect`). The sheet
+  has no free cell: an added racer borrows the cell of a character that is not in the race, and the cell is repainted
+  at decode with its name, set from the sheet's own letters (connected bright groups of each game name; B, P, F, Z
+  are made from R, R, E and a turned N). gx_texture.c: `gx_sheet_painter`, `gx_sheet_changed` (sheets of formats 8
+  and 9). [confirmed, PC pictures: SILVER, BLAZE]. `SR_NAMELOG=1`.
+- A riding set (P<letter>O / S / B / P) carries the base racer's attack props, among them figures of the base racer
+  itself drawn over the racer in level 2 / 3 attacks (seen as the base's upper body on the added character). The
+  game asks for these sets under the added character's own letter. `zg_refit_racer.attack_pack` writes the
+  character's own copies (`characters/<Name>/native/P_<set>`, served by `files = native`): every mesh set textured
+  with a body texture of the base racer file is taken out; for Blaze the time bomb (texture bomb.gvr) is turned
+  into a ball (its vertices moved onto a sphere) with a fire picture written into a 16-bit effect texture's
+  layout. [confirmed, PC pictures of a real level 2 and level 3 attack (rings poked to 100): Blaze stays herself, an
+  orange fire ball where the bomb was; Silver's level 3 attack runs]. The ball is faceted (the bomb's own pieces)
+  and lit by the stage; the wrench of the level 1 attack and the flattened-racer pictures are still the base's.
+- Note: the level poke alone (+0x102E) does not change the attack: the level is taken from the rings (+0xB98).

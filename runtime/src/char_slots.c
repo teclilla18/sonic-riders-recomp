@@ -80,6 +80,7 @@ typedef struct {
     int has_name_color;
     char files[64];         /* files = <folder>: the character's own native racer files (P?<suffix>: 00, 70-75, O, S, B,
                              * P, X, CB, CO ...), as on a Riders-format disc; used as they are under its letter */
+    uint8_t own_set[26];    /* the set letters its files folder brings (P?<letter>) */
     int boost_pass;         /* boost_pass = <level 1-3>: from that gear level its boost goes through rivals and still hits them */
     int attack_fx;          /* attack_effect = psychic: 1 (a cyan aura on the attacker and on the racer it hits) */
     uint8_t* tile_px;
@@ -563,7 +564,7 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
                 snprintf(disc, sizeof disc, "P%c%s", a->letter, sfx);
                 add(disc, host, (uint64_t)st.st_size);
                 own++;
-                if (len == 3 && sfx[0] >= 'A' && sfx[0] <= 'Z') has_set[sfx[0] - 'A'] = 1;
+                if (len == 3 && sfx[0] >= 'A' && sfx[0] <= 'Z') { has_set[sfx[0] - 'A'] = 1; a->own_set[sfx[0] - 'A'] = 1; }
                 if (len >= 4 && isdigit((unsigned char)sfx[0]) && isdigit((unsigned char)sfx[1])) {
                     const int mdl = (sfx[0] - '0') * 10 + (sfx[1] - '0');
                     if (len == 4) { has_model[mdl] = 1; snprintf(model_host[mdl], sizeof model_host[mdl], "%s", nm); }
@@ -811,13 +812,45 @@ static const Added* added_of(int id);
 /* patches.txt, the SDK's path lookup: racer files of a racer on an added gear with its own model */
 void char_slots_path(Cpu* cpu) {
     uint32_t name = cpu->r[3];
-    if (!g_ngears || (name & 0xC0000000u) != 0x80000000u) return;
+    if ((!g_ngears && !g_nadded) || (name & 0xC0000000u) != 0x80000000u) return;
     char s[32];
     int n = 0;
     while (n < 31 && (s[n] = (char)ld8(name + (uint32_t)n)) != 0) n++;
     s[n] = 0;
     const char* slash = strrchr(s, '/');
     int b = slash ? (int)(slash - s) + 1 : 0, len = n - b;
+    {
+        static int log = -1;
+        if (log < 0) log = getenv("SR_PATHLOG") != NULL;
+        if (log && len <= 6) rt_log("[path] %s (lr %08X)", s, cpu->lr);
+    }
+    if (len == 3 && (s[b] == 'P' || s[b] == 'p') && isalpha((unsigned char)s[b + 2])) {
+        /* a set the game asks for by the base racer's letter (the attack file, P<letter>P): an added racer that brings
+         * its own (files = <folder>) gets that one, unless the base character itself is racing too (one file per
+         * name is loaded) */
+        const char want = (char)toupper((unsigned char)s[b + 1]), set = (char)toupper((unsigned char)s[b + 2]);
+        /* the game asks once per racer, in racer order: the n-th request of a burst belongs to the n-th racer whose
+         * sets carry this letter (requests more than two seconds apart start a new burst) */
+        static uint64_t last_at;
+        static unsigned seq[26][26];
+        const uint64_t now_t = rt_ticks();
+        if (now_t - last_at > 2ull * 40500000ull) memset(seq, 0, sizeof seq);
+        last_at = now_t;
+        if (want < 'A' || want > 'Z') return;
+        unsigned nth = seq[want - 'A'][set - 'A']++, seen = 0;
+        for (uint32_t r = 0; r < 8; r++) {
+            const int id = (int)ld8(RACERS + r * RACER_SIZE + 0xBA);
+            const Added* a = added_of(id);
+            const char l = a ? (a->base >= 0 ? k_letters[a->base] : 0) : id >= 0 && id < 17 ? k_letters[id] : 0;
+            if (l != want || seen++ != nth) continue;
+            if (a && a->own_set[set - 'A']) {
+                st8(name + (uint32_t)b + 1, (uint8_t)a->letter);
+                rt_log("[chars] %s: P%c%c is its own file (racer %u)", a->name, want, set, r);
+            }
+            break;
+        }
+        return;
+    }
     if ((len != 4 && !(len == 5 && (s[b + 4] == 'M' || s[b + 4] == 'm'))) || (s[b] != 'P' && s[b] != 'p')) return;
     if (s[b + 2] < '0' || s[b + 2] > '9' || s[b + 3] < '0' || s[b + 3] > '9') return;
     int model = (s[b + 2] - '0') * 10 + (s[b + 3] - '0');
@@ -1968,6 +2001,205 @@ static void faces_setup(void) {
         rt_log("[chars] %s: race face in cell %d,%d", g_added[k].name, k_face_cells[cell][0], k_face_cells[cell][1]);
         cell++;
     }
+}
+
+/* ---- The results list's name of an added racer (user, 2026-12-23: "in the exact same style as the vanilla").
+ * The game draws each name from a 256 x 256 sheet of 128 x 20 cells, one per character (rectangle table + base id
+ * x 16, read at 8192AB50); the sheet is full. An added racer borrows the cell of a character that is not in the race,
+ * and that cell is repainted with its name, set from the sheet's own letters (each letter is cut from one of the
+ * game's names; B, P, F and Z, which no name has, are made from R, R, E and a turned N). A name with a letter that
+ * cannot be made keeps its base's name. Render only. */
+#define NAME_SHEET "tex1_256x256_b2fa4848370a5ee8_038e246c9b4efd90_8"
+enum { RNAME_W = 128, RNAME_H = 20, GLYPH_MAX = 24 };
+static uint32_t g_name_table;
+static int g_name_cell[MAX_ADDED];  /* the native id whose cell an added character borrows, -1 = none */
+typedef struct { int w, h, top; uint8_t px[GLYPH_MAX * GLYPH_MAX][4]; } Glyph;
+static int name_core(const uint8_t* p) { return p[3] >= 128 && (p[0] * 3 + p[1] * 6 + p[2]) / 10 >= 96; }
+/* the letters of one cell: connected groups of bright pixels, left to right; 0 unless there are exactly n */
+static int cell_glyphs(const uint8_t* rgba, int sw, int cx, int cy, int n, Glyph* out) {
+    static int label[RNAME_H][RNAME_W];
+    int minx[40], maxx[40], miny[40], maxy[40], groups = 0;
+    memset(label, 0, sizeof label);
+    for (int y = 0; y < RNAME_H; y++)
+        for (int x = 0; x < RNAME_W; x++) {
+            if (label[y][x] || !name_core(rgba + ((size_t)(cy + y) * (size_t)sw + (size_t)(cx + x)) * 4)) continue;
+            if (groups == 39) return 0;
+            int id = ++groups, sp = 0;
+            static int stack[RNAME_W * RNAME_H];
+            minx[id] = maxx[id] = x; miny[id] = maxy[id] = y;
+            stack[sp++] = y * RNAME_W + x;
+            label[y][x] = id;
+            while (sp) {
+                const int at = stack[--sp], px = at % RNAME_W, py = at / RNAME_W;
+                if (px < minx[id]) minx[id] = px;
+                if (px > maxx[id]) maxx[id] = px;
+                if (py < miny[id]) miny[id] = py;
+                if (py > maxy[id]) maxy[id] = py;
+                for (int dy = -1; dy <= 1; dy++)
+                    for (int dx = -1; dx <= 1; dx++) {
+                        const int nx = px + dx, ny = py + dy;
+                        if (nx < 0 || ny < 0 || nx >= RNAME_W || ny >= RNAME_H || label[ny][nx]) continue;
+                        if (!name_core(rgba + ((size_t)(cy + ny) * (size_t)sw + (size_t)(cx + nx)) * 4)) continue;
+                        label[ny][nx] = id;
+                        stack[sp++] = ny * RNAME_W + nx;
+                    }
+            }
+        }
+    /* specks (anti-aliasing crumbs) do not count as letters */
+    int order[40], k = 0;
+    for (int id = 1; id <= groups; id++)
+        if ((maxx[id] - minx[id] + 1) * (maxy[id] - miny[id] + 1) >= 12 && maxy[id] - miny[id] >= 5) order[k++] = id;
+    if (k != n) return 0;
+    for (int a = 0; a < k; a++)
+        for (int b = a + 1; b < k; b++)
+            if (minx[order[b]] < minx[order[a]]) { int t = order[a]; order[a] = order[b]; order[b] = t; }
+    for (int a = 0; a < k; a++) {
+        const int id = order[a];
+        Glyph* g = &out[a];
+        g->w = maxx[id] - minx[id] + 1;
+        g->h = maxy[id] - miny[id] + 1;
+        g->top = miny[id];
+        if (g->w > GLYPH_MAX || g->h > GLYPH_MAX) return 0;
+        memset(g->px, 0, sizeof g->px);
+        for (int y = 0; y < g->h; y++)
+            for (int x = 0; x < g->w; x++)
+                if (label[miny[id] + y][minx[id] + x] == id)
+                    memcpy(g->px[y * GLYPH_MAX + x], rgba + ((size_t)(cy + miny[id] + y) * (size_t)sw + (size_t)(cx + minx[id] + x)) * 4, 4);
+    }
+    return 1;
+}
+static void names_paint(uint8_t* rgba, int sw, int sh) {
+    if (getenv("SR_NAMELOG")) rt_log("[names] painter called, table %08X", g_name_table);
+    if (!g_name_table || sw != 256 || sh != 256) return;
+    static const char* const text[17] = {"SONIC", "TAILS", "KNUCKLES", "AMY", "JET", "STORM", "WAVE", NULL, "CREAM",
+                                         "ROUGE", "SHADOW", NULL, "NIGHTS", "AIAI", "ULALA", NULL, NULL};
+    static Glyph letter[26];
+    static Glyph row[12];
+    int have[26] = {0};
+    for (int id = 0; id < 17; id++) {
+        if (!text[id]) continue;
+        const int n = (int)strlen(text[id]), cx = (int)ld32(g_name_table + 16u * (uint32_t)id), cy = (int)ld32(g_name_table + 16u * (uint32_t)id + 4);
+        if (n > 12 || cx < 0 || cy < 0 || cx + RNAME_W > sw || cy + RNAME_H > sh || !cell_glyphs(rgba, sw, cx, cy, n, row)) continue;
+        for (int i = 0; i < n; i++) {
+            const int c = text[id][i] - 'A';
+            if (c >= 0 && c < 26 && !have[c]) { letter[c] = row[i]; have[c] = 1; }
+        }
+    }
+    if (getenv("SR_NAMELOG")) {
+        char got[32];
+        int n = 0;
+        for (int c = 0; c < 26; c++) if (have[c]) got[n++] = (char)('A' + c);
+        got[n] = 0;
+        rt_log("[names] sheet painted: letters found %s", got);
+    }
+    /* the letters no name of the game has */
+    if (!have['B' - 'A'] && have['R' - 'A']) {  /* R's upper bowl, and the same again upside down below it */
+        Glyph g = letter['R' - 'A'];
+        for (int y = g.h / 2; y < g.h; y++)
+            for (int x = 0; x < g.w; x++) memcpy(g.px[y * GLYPH_MAX + x], letter['R' - 'A'].px[(g.h - 1 - y) * GLYPH_MAX + x], 4);
+        letter['B' - 'A'] = g; have['B' - 'A'] = 1;
+    }
+    if (!have['P' - 'A'] && have['R' - 'A']) {  /* R without its leg */
+        Glyph g = letter['R' - 'A'];
+        for (int y = g.h * 6 / 10; y < g.h; y++)
+            for (int x = g.w * 4 / 10; x < g.w; x++) memset(g.px[y * GLYPH_MAX + x], 0, 4);
+        letter['P' - 'A'] = g; have['P' - 'A'] = 1;
+    }
+    if (!have['F' - 'A'] && have['E' - 'A']) {  /* E without its foot */
+        Glyph g = letter['E' - 'A'];
+        for (int y = g.h * 7 / 10; y < g.h; y++)
+            for (int x = g.w * 4 / 10; x < g.w; x++) memset(g.px[y * GLYPH_MAX + x], 0, 4);
+        letter['F' - 'A'] = g; have['F' - 'A'] = 1;
+    }
+    if (!have['Z' - 'A'] && have['N' - 'A']) {  /* N turned a quarter, in N's own box */
+        const Glyph* s = &letter['N' - 'A'];
+        Glyph g = *s;
+        for (int v = 0; v < g.h; v++)
+            for (int u = 0; u < g.w; u++) {
+                int x = v * s->w / s->h, y = s->h - 1 - u * s->h / s->w;
+                if (x >= s->w) x = s->w - 1;
+                if (y < 0) y = 0;
+                memcpy(g.px[v * GLYPH_MAX + u], s->px[y * GLYPH_MAX + x], 4);
+            }
+        letter['Z' - 'A'] = g; have['Z' - 'A'] = 1;
+    }
+    for (int k = 0; k < g_nadded; k++) {
+        const int cell = g_name_cell[k];
+        if (cell < 0 || cell >= 17) continue;
+        const char* nm = g_added[k].name;
+        int width = 0, n = 0, ok = 1;
+        for (const char* q = nm; *q && ok; q++, n++) {
+            const int c = toupper((unsigned char)*q) - 'A';
+            if (*q == ' ') { width += 5; continue; }
+            if (c < 0 || c >= 26 || !have[c]) ok = 0;
+            else width += letter[c].w + 1;
+        }
+        const int cx = (int)ld32(g_name_table + 16u * (uint32_t)cell), cy = (int)ld32(g_name_table + 16u * (uint32_t)cell + 4);
+        if (!ok || !n || width > RNAME_W - 4 || cx < 0 || cy < 0 || cx + RNAME_W > sw || cy + RNAME_H > sh) { g_name_cell[k] = -1; continue; }
+        /* the outline's colour: the darkest opaque pixel of the cell being replaced */
+        uint8_t ink[4] = {8, 8, 8, 255};
+        static uint8_t cellpx[RNAME_H][RNAME_W][4];
+        memset(cellpx, 0, sizeof cellpx);
+        int x = (RNAME_W - (width - 1)) / 2;
+        for (const char* q = nm; *q; q++) {
+            if (*q == ' ') { x += 5; continue; }
+            const Glyph* g = &letter[toupper((unsigned char)*q) - 'A'];
+            for (int gy = 0; gy < g->h; gy++)
+                for (int gx = 0; gx < g->w; gx++) {
+                    const uint8_t* s = g->px[gy * GLYPH_MAX + gx];
+                    const int py = g->top + gy, px = x + gx;
+                    if (s[3] && py >= 0 && py < RNAME_H && px >= 0 && px < RNAME_W) memcpy(cellpx[py][px], s, 4);
+                }
+            x += g->w + 1;
+        }
+        for (int y = 0; y < RNAME_H; y++)  /* the dark rim: every empty pixel next to a letter, two pixels deep, softer outside */
+            for (int xx = 0; xx < RNAME_W; xx++) {
+                if (cellpx[y][xx][3]) continue;
+                int near = 9;
+                for (int dy = -2; dy <= 2; dy++)
+                    for (int dx = -2; dx <= 2; dx++) {
+                        const int ny = y + dy, nx = xx + dx;
+                        if (ny < 0 || nx < 0 || ny >= RNAME_H || nx >= RNAME_W || !cellpx[ny][nx][3] || !name_core(cellpx[ny][nx])) continue;
+                        const int d = dx * dx + dy * dy;
+                        if (d < near) near = d;
+                    }
+                if (near <= 2) { memcpy(cellpx[y][xx], ink, 4); }
+                else if (near <= 5) { memcpy(cellpx[y][xx], ink, 4); cellpx[y][xx][3] = 150; }
+            }
+        for (int y = 0; y < RNAME_H; y++)
+            memcpy(rgba + ((size_t)(cy + y) * (size_t)sw + (size_t)cx) * 4, cellpx[y], RNAME_W * 4);
+    }
+}
+/* patches.txt 8192AB50 (the results list: a racer's name rectangle in the names sheet, table + base id x 16) */
+uint32_t char_slots_name_rect(uint32_t racer, uint32_t table, uint32_t rect) {
+    void gx_sheet_painter(const char* name, void (*paint)(uint8_t* rgba, int w, int h));
+    void gx_sheet_changed(void);
+    if (!g_nadded || racer < RACERS || racer >= RACERS + 8 * RACER_SIZE) return rect;
+    static uint8_t seen[8];
+    static int ready;
+    uint8_t now[8];
+    for (uint32_t r = 0; r < 8; r++) now[r] = ld8(RACERS + r * RACER_SIZE + 0xBA);
+    if (!ready || g_name_table != table || memcmp(seen, now, 8)) {
+        /* another set of racers: each added one takes the cell of a character that does not race */
+        static const uint8_t pick[] = {13, 14, 12, 8, 9, 5, 6, 4, 3, 2, 1, 10, 0};
+        int used[17] = {0};
+        memcpy(seen, now, 8);
+        g_name_table = table;
+        for (int r = 0; r < 8; r++) if (now[r] < 17) used[now[r] == 11 ? 0 : now[r]] = 1;
+        for (int k = 0; k < g_nadded; k++) g_name_cell[k] = -1;
+        for (int r = 0; r < 8; r++) {
+            const int k = (int)now[r] - FIRST_ADDED;
+            if (k < 0 || k >= g_nadded || g_name_cell[k] >= 0) continue;
+            for (unsigned i = 0; i < sizeof pick; i++)
+                if (!used[pick[i]]) { used[pick[i]] = 1; g_name_cell[k] = pick[i]; break; }
+        }
+        if (!ready) gx_sheet_painter(NAME_SHEET, names_paint);
+        ready = 1;
+        gx_sheet_changed();
+    }
+    const int k = (int)ld8(racer + 0xBA) - FIRST_ADDED;
+    if (k < 0 || k >= g_nadded || g_name_cell[k] < 0) return rect;
+    return table + 16u * (uint32_t)g_name_cell[k];
 }
 
 /* patches.txt 8192C874: the results row's face rectangle (rect = 819F28B8 + base id x 16) */

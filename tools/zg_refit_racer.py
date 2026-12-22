@@ -147,6 +147,166 @@ def texture_archive(names, folder):
     return bytes(out)
 
 
+def read_texture_archive(t):
+    """[(name, blob)] of a texture archive."""
+    count, flags = struct.unpack_from(">HH", t, 0)
+    offs = [be32(t, 4 + 4 * i) for i in range(count)] + [len(t)]
+    p = 4 + 4 * count + (count if flags else 0)
+    out = []
+    for i in range(count):
+        e = t.index(b"\0", p)
+        out.append((t[p:e].decode("latin1"), bytes(t[offs[i]:offs[i + 1]])))
+        p = e + 1
+    return out
+
+
+def write_texture_archive(entries):
+    out = bytearray(4 + 4 * len(entries))
+    struct.pack_into(">H", out, 0, len(entries))
+    for n, _ in entries:
+        out += n.encode("latin1") + b"\0"
+    for i, (_, blob) in enumerate(entries):
+        blob = bytearray(blob)
+        out += b"\0" * (-len(out) % 0x20)
+        struct.pack_into(">I", out, 4 + 4 * i, len(out))
+        if blob[:4] == b"GCIX":
+            struct.pack_into(">I", blob, 8, i)
+        out += blob
+    return bytes(out)
+
+
+def fire_texture(blob):
+    """A 16-bit (RGB5A3) GVR texture's picture replaced by bright fire: a hot yellow-white field with orange licks.
+
+    The size and layout stay the blob's own; any other format is returned as it is.
+    """
+    g = blob.find(b"GVRT")
+    if g < 0 or blob[g + 11] != 5:
+        return None
+    w, h = struct.unpack_from(">HH", blob, g + 12)
+    out = bytearray(blob)
+    import math
+    o = g + 16
+    for by in range(0, h, 4):  # 4 x 4 tiles, row by row
+        for bx in range(0, w, 4):
+            for y in range(by, by + 4):
+                for x in range(bx, bx + 4):
+                    u, v = x / w * 6.2832, y / h * 6.2832
+                    n = (math.sin(u * 3 + math.sin(v * 2) * 1.7) + math.sin(v * 5 + math.sin(u * 4) * 1.3) +
+                         math.sin((u + v) * 7)) / 3.0
+                    heat = 0.72 + 0.28 * n  # 0.44 .. 1
+                    r, gr, b = 1.0, min(1.0, 0.42 + heat * 0.62), max(0.0, (heat - 0.62) * 1.9)
+                    val = 0x8000 | int(r * 31) << 10 | int(gr * 31) << 5 | int(b * 31)
+                    if o + 1 < len(out):
+                        out[o], out[o + 1] = val >> 8, val & 255
+                    o += 2
+    return bytes(out)
+
+
+def model_sets(m):
+    """[(sub-object offset, record offset)] of every mesh set, in order."""
+    out = []
+    for k in range(m.head(10)):
+        sub = m.head(11) + 0x14 * k
+        for i in range(m.rd(sub + 4)):
+            out.append((sub, m.rd(sub + 8) + 0x24 * i))
+    return out
+
+
+def set_texture(m, rec):
+    data = m.rd(m.head(1) + 8 * struct.unpack_from(">I", m.d, m.at(rec + 24))[0] + 4)
+    for k in range(28):
+        if m.rd(data + 4 * k) == 0x400C0101:
+            return struct.unpack_from(">i", m.d, m.at(data + 4 * k + 4))[0]
+    return -1
+
+
+def keep_sets(m, keep):
+    """Cut every sub-object's set list down to the records `keep` says yes to (in place, same order)."""
+    for k in range(m.head(10)):
+        sub = m.head(11) + 0x14 * k
+        count, sets = m.rd(sub + 4), m.rd(sub + 8)
+        w = 0
+        for i in range(count):
+            rec = sets + 0x24 * i
+            if keep(rec):
+                if w != i:
+                    m.d[m.at(sets + 0x24 * w):m.at(sets + 0x24 * (w + 1))] = m.d[m.at(rec):m.at(rec + 0x24)]
+                w += 1
+        m.wr(sub + 4, w)
+
+
+def attack_pack(base_set, body_textures, ball_texture=None):
+    """A riding set (board, skates, bike) of the base racer, made fit for a re-fitted character.
+
+    A riding set carries the base racer's attack props: besides weapons and effects, figures of the base racer itself
+    (its body spinning, say), which the game draws over the racer in the stronger attacks. Every mesh set textured
+    with one of the base racer's own body textures (`body_textures`, the names in its racer file) is taken out, so
+    the character's own body stays. With `ball_texture` (a prop's texture name) that prop becomes a ball of fire of
+    about its size: its vertices are moved onto a sphere around their middle (same mesh, same texture coordinates)
+    and its texture is replaced by fire, where it can be (a prop without a 16-bit effect texture beside it keeps its
+    own picture).
+    """
+    parts = archive_parts(unpack(base_set) if base_set[:1] == b"\x80" else base_set)
+    body = {n.lower() for n in body_textures}
+    fire_blob = None
+    for p in parts:  # a 16-bit effect texture of this set, as the fire's carrier (64 x 64 or larger)
+        if p[2] is None or p[2][:4] == b"NGIF":
+            continue
+        try:
+            for _, blob in read_texture_archive(p[2]):
+                g = blob.find(b"GVRT")
+                if g >= 0 and blob[g + 11] == 5 and struct.unpack_from(">H", blob, g + 12)[0] >= 64 and fire_blob is None:
+                    fire_blob = fire_texture(blob)
+        except (struct.error, ValueError, IndexError):
+            pass
+    for k, p in enumerate(parts):
+        if p[2] is None or p[2][:4] != b"NGIF" or b"NGTL" not in p[2][:0x4000] or b"NGOB" not in p[2][:0x4000]:
+            continue
+        m = Model(p[2])
+        names = [n.lower() for n in m.texture_names()]
+        keep_sets(m, lambda rec: not (0 <= set_texture(m, rec) < len(names) and names[set_texture(m, rec)] in body))
+        if ball_texture and ball_texture.lower() in names:
+            # the prop's largest set stays, as a ball; its small parts go
+            sets = model_sets(m)
+            if sets:
+                big = max(sets, key=lambda sr: struct.unpack_from(">f", m.d, m.at(sr[1] + 12))[0])[1]
+                big_rec = bytes(m.d[m.at(big):m.at(big + 0x24)])
+                keep_sets(m, lambda rec: bytes(m.d[m.at(rec):m.at(rec + 0x24)]) == big_rec)
+                lists = m.head(3)
+                vl = struct.unpack_from(">I", big_rec, 28)[0]
+                kind, arrays = m.rd(lists + 8 * vl), m.rd(lists + 8 * vl + 4)
+                kind_p, count = struct.unpack_from(">HH", m.d, m.at(arrays))
+                ptr = m.rd(arrays + 4)
+                if kind != 0x10000 and kind_p == 1 and count:
+                    pts = [struct.unpack_from(">3f", m.d, m.at(ptr + 12 * v)) for v in range(count)]
+                    lo = [min(q[a] for q in pts) for a in range(3)]
+                    hi = [max(q[a] for q in pts) for a in range(3)]
+                    c = [(lo[a] + hi[a]) / 2 for a in range(3)]
+                    r = sum(hi[a] - lo[a] for a in range(3)) / 6.0 * 0.85  # a little under the mean half extent
+                    for v, q in enumerate(pts):
+                        d = [q[a] - c[a] for a in range(3)]
+                        ln = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) ** 0.5 or 1.0
+                        struct.pack_into(">3f", m.d, m.at(ptr + 12 * v), *[c[a] + d[a] / ln * r for a in range(3)])
+                    sets = model_sets(m)
+                    if sets:
+                        struct.pack_into(">4f", m.d, m.at(sets[0][1]), c[0], c[1], c[2], r)
+                # its texture: the fire, in the next texture list after the model
+                for q in parts[k + 1:]:
+                    if q[2] is None or q[2][:4] == b"NGIF":
+                        continue
+                    try:
+                        tex = read_texture_archive(q[2])
+                    except (struct.error, ValueError, IndexError):
+                        break
+                    if fire_blob:
+                        q[2] = write_texture_archive([(n, fire_blob if n.lower() == ball_texture.lower().replace(".gvr", "") or
+                                                      n.lower() == ball_texture.lower() else b) for n, b in tex])
+                    break
+        p[2] = bytes(m.d)
+    return write_archive(parts)
+
+
 def refit(body_dir, base_pack, drop_sets=()):
     m = Model(open(os.path.join(body_dir, "model.gno"), "rb").read())
     parts = archive_parts(unpack(base_pack) if base_pack[:1] == b"\x80" else base_pack)

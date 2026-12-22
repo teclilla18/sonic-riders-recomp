@@ -596,3 +596,9 @@ replace Amy's default-gear pack. Kept outside git (`characters/Blaze/` in the te
   `FOLLOW` in the file (the two games' fixed layouts). Called by `zg_build_characters.py --riders <iso>`.
 - Result: `characters/<Name>/body.pack`, used with `render = native`, `pack = body.pack`, `base = <racer whose
   skeleton it was fitted to>`. The glb (`render = gltf`) is still built and can be chosen per character.
+
+## Results name and attack props of added characters (2026-12-23)
+- Name: `char_slots_name_rect` + `names_paint` (char_slots.c); needs the original names sheet (a texture pack that
+  replaces it keeps the base's name).
+- Riding sets: `characters/<Name>/native/P_O, P_S, P_B, P_P` made by `tools/zg_refit_racer.py attack_pack`
+  (called from `zg_build_characters.py --riders`); character.ini `files = native` next to `pack = body.pack`.

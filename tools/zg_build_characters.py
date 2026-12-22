@@ -20,9 +20,10 @@ import subprocess
 import sys
 import tempfile
 
-CHARACTERS = [  # name, body pack, motion-table suffix, gear pack, gear name, base racer's file letter, sets left out
-    ("Silver", "CIDEF_1V.P", "SLV", "G_SLV.P", "Psychic Wave", "D", (0, 26)),
-    ("Blaze", "CBDEF_1V.P", "BLZ", "G_BLZ.P", "Flame Lance", "W", (0, 29)),
+CHARACTERS = [  # name, body pack, motion-table suffix, gear pack, gear name, base racer's file letter, sets left out,
+    # the base's attack prop that becomes a ball of fire ("" = none; None = the base's riding sets as they are)
+    ("Silver", "CIDEF_1V.P", "SLV", "G_SLV.P", "Psychic Wave", "D", (0, 26), ""),
+    ("Blaze", "CBDEF_1V.P", "BLZ", "G_BLZ.P", "Flame Lance", "W", (0, 29), "bomb.gvr"),
 ]
 SETS = ("BD", "SK", "BK", "AR", "SF", "WH", "SW", "WK")
 CVM_BASE = 0x1800  # a .cvm is this header followed by a plain ISO9660 image
@@ -196,7 +197,7 @@ def main():
             return unpack(f.read(size))
 
     todo = [c for c in CHARACTERS if not a.only or c[0].lower() == a.only.lower()]
-    for step, (name, body, suffix, gear_pack, gear_name, base_letter, left_out) in enumerate(todo, 1):
+    for step, (name, body, suffix, gear_pack, gear_name, base_letter, left_out, fire_attack) in enumerate(todo, 1):
         print("STEP %d/%d %s" % (step, len(todo), name), flush=True)
         work = tempfile.mkdtemp(prefix="zgbuild-")
         try:
@@ -213,10 +214,26 @@ def main():
                             os.path.join(work, "body"), "--clips", clips], check=True)
             if a.riders:
                 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-                from zg_refit_racer import refit
+                from zg_refit_racer import refit, attack_pack
                 pack, kept, ntex, _ = refit(os.path.join(work, "body"), riders_file(a.riders, "P%s00" % base_letter), set(left_out))
                 with open(os.path.join(cdir, "body.pack"), "wb") as f:
                     f.write(pack)
+                # its own riding sets (board O, skates S, bike B, P): each carries the base racer's attack figure, the
+                # base's own upper body with what it holds, drawn over the racer in the stronger attacks. The copies
+                # lose the base's body; Blaze's hold fire. Served in place of the base's (char_slots.c "files").
+                if fire_attack is not None:
+                    from zg_refit_racer import Model, archive_parts
+                    base_racer = riders_file(a.riders, "P%s00" % base_letter)
+                    base_model = next(p[2] for p in archive_parts(unpack(base_racer)) if p[0] == 0 and p[1] == 0)
+                    base_body_textures = Model(base_model).texture_names()
+                    os.makedirs(os.path.join(cdir, "native"), exist_ok=True)
+                    for set_letter in "OSBP":
+                        try:
+                            base_set = riders_file(a.riders, "P%s%s" % (base_letter, set_letter))
+                        except SystemExit:
+                            continue
+                        with open(os.path.join(cdir, "native", "P_" + set_letter), "wb") as f:
+                            f.write(attack_pack(base_set, base_body_textures, fire_attack))
                 print("  %s: native body, %d mesh sets, %d textures" % (name, kept, ntex), flush=True)
             carve_model(read(gear_pack), 0, os.path.join(work, "gear"))
             gdir = os.path.join(a.out, "gear", gear_name)

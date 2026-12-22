@@ -163,6 +163,20 @@ void gx_sheet_overlay(const char* name, int x, int y, int w, int h, const uint8_
     g_nsheet_patches++;
 }
 
+/* A sheet may also be repainted by code after it is decoded (char_slots.c: an added character's name on the results
+ * list, built from the sheet's own letters). gx_sheet_changed() makes such sheets decode again on their next use. */
+static struct { char name[64]; void (*paint)(uint8_t* rgba, int w, int h); } g_sheet_painters[4];
+static int g_nsheet_painters;
+static uint32_t g_sheet_gen;
+void gx_sheet_painter(const char* name, void (*paint)(uint8_t* rgba, int w, int h)) {
+    for (int i = 0; i < g_nsheet_painters; i++)
+        if (!strcmp(g_sheet_painters[i].name, name)) { g_sheet_painters[i].paint = paint; return; }
+    if (g_nsheet_painters == 4) return;
+    snprintf(g_sheet_painters[g_nsheet_painters].name, sizeof g_sheet_painters[0].name, "%s", name);
+    g_sheet_painters[g_nsheet_painters++].paint = paint;
+}
+void gx_sheet_changed(void) { g_sheet_gen++; }
+
 /* Ownership of the decoded pixels transfers to GX. */
 int gx_texture_from_rgba(uint32_t w, uint32_t h, uint8_t* rgba) {
     return new_texture(w, h, 0, rgba)->id;
@@ -533,6 +547,7 @@ int gx_texture_lookup(int map) {
     }
     uint64_t key = (uint64_t)addr << 32 ^ (uint64_t)fmt << 28 ^ (uint64_t)w << 14 ^ h ^ ((uint64_t)tfmt << 62) ^
                    th * 0xD6E8FEB86659FD93ull;
+    if (g_nsheet_painters && (fmt == 8 || fmt == 9) && w == 256 && h == 256) key ^= (uint64_t)g_sheet_gen * 0xA24BAED4963EE407ull;
     const int shadow_colors = g_gx.xf_reg[GX_XR_SHADOW_COLORS] && w == SHADOW_ATLAS_SIZE && h == SHADOW_ATLAS_SIZE && !tlut;
     if (shadow_colors) key ^= UINT64_C(1) << 63;
     /* two-way set: slots i and i ^ 1 of a well-mixed index; a miss replaces the free or older one */
@@ -598,11 +613,13 @@ int gx_texture_lookup(int map) {
         g_decoded++;
         g_decoded_bytes += (unsigned long long)w * h * 4;
         decode(t->rgba, src, (int)fmt, w, h, tlut, tfmt);
-        if (g_nsheet_patches && fmt == 9 && w == 256 && h == 256) {
+        if ((g_nsheet_patches || g_nsheet_painters) && (fmt == 8 || fmt == 9) && w == 256 && h == 256) {
             uint32_t mode0 = g_gx.bp[(hi ? 0xA0 : 0x80) + i];
             int has_tlut, mip = ((mode0 >> 5) & 3) != 0;
             char name[96];
             texpack_name(name, sizeof name, src, size, (int)fmt, w, h, mip, tlut, tlut_bytes, &has_tlut);
+            for (int k = 0; k < g_nsheet_painters; k++)
+                if (!strcmp(name, g_sheet_painters[k].name) && g_sheet_painters[k].paint) g_sheet_painters[k].paint(t->rgba, (int)w, (int)h);
             for (int k = 0; k < g_nsheet_patches; k++) {
                 if (strcmp(name, g_sheet_patches[k].name) || !g_sheet_patches[k].rgba) continue;
                 for (int y = 0; y < g_sheet_patches[k].h && g_sheet_patches[k].y + y < (int)h; y++)
