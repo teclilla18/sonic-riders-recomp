@@ -151,6 +151,11 @@ void shoes_gear_frame(void) {
  * they were cloned from */
 uint32_t shoes_side_gear(uint32_t gear) {
     if (rs_row_of_gear(gear) >= 0 && (int32_t)gear == (int8_t)gear) return (uint32_t)g_clone;
+    {   /* added gears (gear/<Name>/): the entry of the gear their record was copied from */
+        int char_slots_gear_source(uint32_t gear);
+        const int from = char_slots_gear_source(gear);
+        if (from >= 0) return (uint32_t)from;
+    }
     return gear;
 }
 

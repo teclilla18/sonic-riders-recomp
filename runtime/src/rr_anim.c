@@ -1521,7 +1521,61 @@ static int compatible_air_feet(uint32_t obj) {
     return 1;
 }
 
+/* An added character on one of the game's own gears (user, 2026-12-22: "the boards being invisible"): the base racer's
+ * model is drawn after all, but only its mesh sets on the gear node (2); the body is ours (custom_racer.c). The set
+ * lists are cut down for the draw and put back in rr_anim_native_feet_end. Gears that are not on the gear node
+ * (skates: part of the legs) show nothing. */
+enum { GO_SUBS = 8, GO_SETS = 96, GO_GEAR_NODE = 2 };
+static int g_gear_only;  /* this draw's racer: 1 = keep only the gear */
+static uint32_t go_sub[GO_SUBS], go_count[GO_SUBS], go_ptr[GO_SUBS];
+static uint8_t go_saved[GO_SUBS][GO_SETS * 0x24];
+static int go_n;
+static int gear_only_begin(uint32_t obj) {
+    if (go_n || (obj & 0xC0000000u) != 0x80000000u) return 0;
+    const uint32_t nsub = ld32(obj + 0x38u), psub = ld32(obj + 0x3Cu);
+    if (!nsub || nsub > GO_SUBS || (psub & 0xC0000000u) != 0x80000000u) return 0;
+    for (uint32_t k = 0; k < nsub; k++) {  /* check everything before changing anything */
+        const uint32_t sub = psub + 0x14u * k, n = ld32(sub + 4), p = ld32(sub + 8);
+        if (n > GO_SETS || (n && ((p & 0xC0000000u) != 0x80000000u || (p & PPC_PHYS_MASK) > GUEST_RAM_SIZE - n * 0x24u))) return 0;
+    }
+    for (uint32_t k = 0; k < nsub; k++) {
+        const uint32_t sub = psub + 0x14u * k, n = ld32(sub + 4), p = ld32(sub + 8);
+        uint32_t w = 0;
+        go_sub[go_n] = sub; go_count[go_n] = n; go_ptr[go_n] = p;
+        if (n) memcpy(go_saved[go_n], mem_phys(p), n * 0x24u);
+        for (uint32_t i = 0; i < n; i++)
+            if ((int32_t)ld32(p + i * 0x24u + 0x10u) == GO_GEAR_NODE) {
+                if (w != i) memmove(mem_phys(p + w * 0x24u), mem_phys(p + i * 0x24u), 0x24);
+                w++;
+            }
+        st32(sub + 4, w);
+        go_n++;
+        {
+            static int log = -1;
+            static uint32_t seen;
+            if (log < 0) log = getenv("SR_CR_GEARLOG") != NULL;
+            if (log && seen != obj + k) {
+                seen = obj + k;
+                char nodes[200] = "";
+                size_t at = 0;
+                for (uint32_t i = 0; i < n && at + 6 < sizeof nodes; i++)
+                    at += (size_t)snprintf(nodes + at, sizeof nodes - at, "%d ", (int)(go_saved[go_n - 1][i * 0x24 + 0x13]));
+                rt_log("[crgear] object %08X list %u: %u of %u sets kept; set nodes: %s", obj, k, w, n, nodes);
+            }
+        }
+    }
+    return 1;
+}
+static void gear_only_end(void) {
+    for (int k = 0; k < go_n; k++) {
+        if (go_count[k]) memcpy(mem_phys(go_ptr[k]), go_saved[k], go_count[k] * 0x24u);
+        st32(go_sub[k] + 4, go_count[k]);
+    }
+    go_n = 0;
+}
+
 void rr_anim_native_feet_begin(uint32_t obj) {
+    if (g_gear_only) { gear_only_begin(obj); return; }
     if (soap_show && air_shoe_show && obj == air_shoe_object && soap_model(obj)) {
         /* PS00 ends in two passes over ankle/toe pairs and one skinned overlay. */
         soap_sub = ld32(obj + 0x3Cu);
@@ -1575,6 +1629,7 @@ void rr_anim_native_feet_begin(uint32_t obj) {
 }
 
 void rr_anim_native_feet_end(void) {
+    gear_only_end();
     if (soap_sub) {
         st32(soap_sub + 4, 26);
         st32(soap_sub + 24, 3);
@@ -2560,7 +2615,14 @@ static int arm_pose(Armed* A, uint32_t obj, uint32_t palette, Mtx X) {
 void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     if (air_shoe_racer != racer || air_shoe_object != obj) air_shoe_show = sonic_jets = 0;
     env_init();
-    gx_racer_tag(custom_racer_on(racer_index(racer)) ? 2u : 1u);  /* 2: an added character, the game's model is hidden */
+    {   /* 2: an added character, the game's model is hidden; on one of the game's own gears only its body is */
+        const char* registry_gear_model(int racer);
+        const int idx = racer_index(racer), custom = custom_racer_on(idx);
+        static int off = -1;
+        if (off < 0) off = getenv("SR_CR_NOGEAR") != NULL;
+        g_gear_only = custom && !off && !registry_gear_model(idx) && !ld32(GAME_MENU_FLAG);
+        gx_racer_tag(custom && !g_gear_only ? 2u : 1u);
+    }
     if (racer == GAME_PLAYERS) clip_log(racer, racer, 0);
     g_draws++;
     int ri = racer_index(racer);
@@ -2646,7 +2708,12 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     }
     if (!built) build_pose(ri);
     const int custom = custom_racer_on(ri);
-    if (custom) memset(g_mw, 0, sizeof g_mw[0] * (size_t)n);  /* the game's model collapses to a point */
+    if (custom) {
+        const char* registry_gear_model(int racer);
+        memset(g_mw, 0, sizeof g_mw[0] * (size_t)n);  /* the game's model collapses to a point */
+        /* on one of the game's own gears the gear node keeps the game's pose: its meshes are drawn (gear_only_begin) */
+        if (n > GO_GEAR_NODE && !registry_gear_model(ri)) memcpy(g_mw[GO_GEAR_NODE], g_gw[GO_GEAR_NODE], sizeof g_mw[0]);
+    }
     else race_jets(X, ri, racer, obj);
     if (getenv("SR_RRANIM_FEET") && n > 68) {  /* diagnostics: ankles and toes, model space relative to the root base */
         Mtx bi, a1, a2, t1, t2;

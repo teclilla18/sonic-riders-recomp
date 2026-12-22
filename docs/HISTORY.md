@@ -4200,3 +4200,14 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - Open: level 2+ boost pose (Zero Gravity has no boost; no clip chosen), the game's own boards / bikes / skates under
   an added character (the whole game model is hidden today, its gear with it), AI after the finish, Blaze's attack
   (Wave's moves, sword, fireball).
+
+### 2026-12-22 (late night): added characters, AI driver and the game's own gears
+- Computer-driven Silver crawled off the line (about 50 km/h, 8th): the per-gear list at 81A86DD4 (#59) holds only the
+  game's gears and added gears (43+) read past it. `shoes_side_gear` now gives an added gear its `stats_from` gear
+  (`char_slots_gear_source`) [confirmed, PC: AI-driven Silver at 162-195 km/h on the track, catching up].
+- An added character on one of the game's own gears: the base racer's model was hidden whole, its gear with it. Now
+  the model is drawn with only its mesh sets on the gear node (2) (set lists cut for the draw in
+  `gear_only_begin`, restored after) and the gear node keeps the game's matrix while the other nodes collapse
+  [confirmed, PC pictures: Silver on gear 1, carried, ridden, trick]. `SR_CR_NOGEAR=1` old behaviour,
+  `SR_CR_GEARLOG=1` the sets kept. Skates are part of the legs (no node-2 sets): nothing shows for them yet; bikes
+  not looked at.

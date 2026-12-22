@@ -1885,6 +1885,13 @@ uint32_t char_slots_set_id(uint32_t racer, uint32_t id) {
 
 /* For the gear renderer (custom_racer.c / rr_anim.c): the name of the racer's gear if it is an added gear with its own
  * model file (gear/<Name>/gear.glb), else NULL. */
+/* the game gear an added gear's record was copied from (stats_from), -1 = not an added gear: for the game's lists
+ * that hold only its own gears (the computer driver's, #59) */
+int char_slots_gear_source(uint32_t gear) {
+    for (int k = 0; k < g_ngears; k++)
+        if (g_gears[k].id > 0 && (uint32_t)g_gears[k].id == gear) return g_gears[k].stats_from;
+    return -1;
+}
 const char* registry_gear_model(int racer) {
     if (racer < 0 || racer >= 8 || !g_ngears) return NULL;
     int gear = (int)ld8(RACERS + (uint32_t)racer * RACER_SIZE + 0xBB);
