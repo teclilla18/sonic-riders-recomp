@@ -4258,3 +4258,10 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - Not looked at yet: skates and bikes, hand shapes (Blaze's hands look heavy), 2-4 players, online, devices.
 - Later the same day: Silver is fitted to Shadow's skeleton (Shadow's moves and attack; maintainer's choice), and a
   body that marks several hand shapes as shown keeps one per wrist (the third of the six) [confirmed, PC pictures].
+- Re-fitted Silver (base Shadow) and Blaze (base Wave), more checks [confirmed, PC pictures]: a ride-on gear (gear
+  0x22) and skates (gear 0x28) for both: carried at the start, ridden, drawn by the game; Silver's attack on the
+  Shadow base. A gear the base racer has no file for (gear 0x26 forced by a poke) hangs on loading, as it would for
+  the base; the gear list does not offer it. Blaze got her own stars (dash 2 3 4, limit 3 4 4, power 3 3 3,
+  cornering 3 3 3).
+- Results list name [open]: the names come from the sheet tex1_256x256_b2fa4848370a5ee8_038e246c9b4efd90_8 (row by
+  the byte table 819D7DA0, read at 81823040); it has no free row, so an added racer still shows its base's name.
