@@ -236,13 +236,70 @@ def keep_sets(m, keep):
         m.wr(sub + 4, w)
 
 
-def attack_pack(base_set, body_textures, ball_texture=None):
+def principal_axes(pts):
+    """Centre and three unit axes (longest spread first) of a point cloud; plain Jacobi on the 3 x 3 covariance."""
+    n = float(len(pts))
+    c = [sum(q[a] for q in pts) / n for a in range(3)]
+    m = [[sum((q[a] - c[a]) * (q[b] - c[b]) for q in pts) / n for b in range(3)] for a in range(3)]
+    v = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+    import math
+    for _ in range(24):
+        p, q = max(((0, 1), (0, 2), (1, 2)), key=lambda ij: abs(m[ij[0]][ij[1]]))
+        if abs(m[p][q]) < 1e-12:
+            break
+        th = 0.5 * math.atan2(2 * m[p][q], m[q][q] - m[p][p])
+        cs, sn = math.cos(th), math.sin(th)
+        for k in range(3):
+            m[k][p], m[k][q] = cs * m[k][p] - sn * m[k][q], sn * m[k][p] + cs * m[k][q]
+        for k in range(3):
+            m[p][k], m[q][k] = cs * m[p][k] - sn * m[q][k], sn * m[p][k] + cs * m[q][k]
+        for k in range(3):
+            v[k][p], v[k][q] = cs * v[k][p] - sn * v[k][q], sn * v[k][p] + cs * v[k][q]
+    order = sorted(range(3), key=lambda k: -m[k][k])
+    return c, [[v[r][k] for r in range(3)] for k in order]
+
+
+def blade_points(pts):
+    """A long tool's points re-formed into a flat sword: thin grip, a guard, a blade that tapers to a point.
+
+    Along its longest spread the tool keeps its length; the end that is thinner across becomes the grip.
+    """
+    c, (ax, bx, cx) = principal_axes(pts)
+    co = [[sum((q[k] - c[k]) * axis[k] for k in range(3)) for axis in (ax, bx, cx)] for q in pts]
+    lo, hi = min(q[0] for q in co), max(q[0] for q in co)
+    length = (hi - lo) or 1.0
+    bmax = max(abs(q[1]) for q in co) or 1.0
+    ends = [[abs(q[1]) for q in co if (q[0] - lo) / length < 0.3], [abs(q[1]) for q in co if (q[0] - lo) / length > 0.7]]
+    flip = (sum(ends[0]) / max(1, len(ends[0]))) > (sum(ends[1]) / max(1, len(ends[1])))  # the grip is the thin end
+    half = 0.17 * length
+    keep = 0.72  # a sword is shorter than the tool it replaces: the tip is pulled in toward the grip
+    out = []
+    for a, b, cc in co:
+        t = (a - lo) / length
+        if flip:
+            t = 1.0 - t
+        if t < 0.17:
+            w = 0.22
+        elif t < 0.23:
+            w = 1.0
+        else:
+            w = 0.1 + 0.6 * (1.0 - (t - 0.23) / 0.77) ** 0.8
+        nb = (b / bmax) * w * half
+        nc = cc * 0.35
+        grip = hi if flip else lo
+        na = grip + (a - grip) * keep
+        out.append(tuple(c[k] + na * ax[k] + nb * bx[k] + nc * cx[k] for k in range(3)))
+    return out
+
+
+def attack_pack(base_set, body_textures, ball_texture=None, blade_texture=None):
     """A riding set (board, skates, bike) of the base racer, made fit for a re-fitted character.
 
     A riding set carries the base racer's attack props: besides weapons and effects, figures of the base racer itself
     (its body spinning, say), which the game draws over the racer in the stronger attacks. Every mesh set textured
     with one of the base racer's own body textures (`body_textures`, the names in its racer file) is taken out, so
-    the character's own body stays. With `ball_texture` (a prop's texture name) that prop becomes a ball of fire of
+    the character's own body stays. With `blade_texture` a hand tool is re-formed into a flat sword with the fire
+    picture. With `ball_texture` (a prop's texture name) that prop becomes a ball of fire of
     about its size: its vertices are moved onto a sphere around their middle (same mesh, same texture coordinates)
     and its texture is replaced by fire, where it can be (a prop without a 16-bit effect texture beside it keeps its
     own picture).
@@ -266,6 +323,32 @@ def attack_pack(base_set, body_textures, ball_texture=None):
         m = Model(p[2])
         names = [n.lower() for n in m.texture_names()]
         keep_sets(m, lambda rec: not (0 <= set_texture(m, rec) < len(names) and names[set_texture(m, rec)] in body))
+        if blade_texture and blade_texture.lower() in names:
+            # a hand tool becomes a blade of fire: every vertex list of the prop re-formed, its picture the fire
+            lists, done = m.head(3), set()
+            for v in range(m.head(2)):
+                kind, arrays = m.rd(lists + 8 * v), m.rd(lists + 8 * v + 4)
+                if kind == 0x10000 or arrays in done:
+                    continue
+                done.add(arrays)
+                kind_p, count = struct.unpack_from(">HH", m.d, m.at(arrays))
+                ptr = m.rd(arrays + 4)
+                if kind_p != 1 or count < 8:
+                    continue
+                pts = [struct.unpack_from(">3f", m.d, m.at(ptr + 12 * i)) for i in range(count)]
+                for i, q in enumerate(blade_points(pts)):
+                    struct.pack_into(">3f", m.d, m.at(ptr + 12 * i), *q)
+            for q in parts[k + 1:]:
+                if q[2] is None or q[2][:4] == b"NGIF":
+                    continue
+                try:
+                    tex = read_texture_archive(q[2])
+                except (struct.error, ValueError, IndexError):
+                    break
+                if fire_blob:
+                    q[2] = write_texture_archive([(n, fire_blob if n.lower() in (blade_texture.lower(), blade_texture.lower().replace(".gvr", ""))
+                                                   else b) for n, b in tex])
+                break
         if ball_texture and ball_texture.lower() in names:
             # the prop's largest set stays, as a ball; its small parts go
             sets = model_sets(m)

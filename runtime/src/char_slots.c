@@ -2245,6 +2245,21 @@ uint32_t char_slots_gear_rider(uint32_t racer, uint32_t gear, uint32_t bit) {
         int rs_row_of_gear(uint32_t gear);
         const int id = (int)ld8(racer + 0xBA);
         if (id >= FIRST_ADDED && added_of(id) && rs_row_of_gear(gear) >= 0) return 0;
+        /* a gear only one character may ride (Type-W is Wave's) stays that character's: an added character counts as
+         * its base in the game's rider check, so it would be offered it (user, 2026-12-23) */
+        /* gear 0 is every character's own signature board (for the base: Wave's Type-W, say). An added character
+         * that names a board of its own (default_gear) rides that one instead */
+        if (id >= FIRST_ADDED && gear == 0 && added_of(id) && added_of(id)->default_gear[0]) return 0;
+        const RecompMove* t = moved(GEAR_TABLE);
+        if (id >= FIRST_ADDED && added_of(id) && t && (gear + 1) * GEAR_REC <= t->cap) {
+            const uint32_t riders = ld32(t->to + gear * GEAR_REC);
+            if (getenv("SR_GEARLOG")) { static uint64_t seen; if (gear < 64 && !(seen >> gear & 1)) { seen |= 1ull << gear; rt_log("[gearlog] gear %u riders %08X bit %08X", gear, riders, bit); } }
+            if (riders && !(riders & (riders - 1))) {
+                static uint64_t told;
+                if (gear < 64 && !(told >> gear & 1)) { told |= 1ull << gear; rt_log("[gears] gear %u is one character's own (riders %08X): not offered to added characters", gear, riders); }
+                return 0;
+            }
+        }
     }
     for (int k = 0; k < g_ngears; k++) {
         const AddedGear* g = &g_gears[k];

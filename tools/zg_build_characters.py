@@ -21,9 +21,10 @@ import sys
 import tempfile
 
 CHARACTERS = [  # name, body pack, motion-table suffix, gear pack, gear name, base racer's file letter, sets left out,
-    # the base's attack prop that becomes a ball of fire ("" = none; None = the base's riding sets as they are)
-    ("Silver", "CIDEF_1V.P", "SLV", "G_SLV.P", "Psychic Wave", "D", (0, 26), ""),
-    ("Blaze", "CBDEF_1V.P", "BLZ", "G_BLZ.P", "Flame Lance", "W", (0, 29), "bomb.gvr"),
+    # the base's attack props that become a ball of fire and a blade of fire (() = none; None = the base's riding
+    # sets as they are)
+    ("Silver", "CIDEF_1V.P", "SLV", "G_SLV.P", "Psychic Wave", "D", (0, 26), ()),
+    ("Blaze", "CBDEF_1V.P", "BLZ", "G_BLZ.P", "Flame Lance", "W", (0, 29), ("bomb.gvr", "renchi.gvr")),
 ]
 SETS = ("BD", "SK", "BK", "AR", "SF", "WH", "SW", "WK")
 CVM_BASE = 0x1800  # a .cvm is this header followed by a plain ISO9660 image
@@ -233,7 +234,7 @@ def main():
                         except SystemExit:
                             continue
                         with open(os.path.join(cdir, "native", "P_" + set_letter), "wb") as f:
-                            f.write(attack_pack(base_set, base_body_textures, fire_attack))
+                            f.write(attack_pack(base_set, base_body_textures, *(fire_attack or (None, None))))
                 print("  %s: native body, %d mesh sets, %d textures" % (name, kept, ntex), flush=True)
             carve_model(read(gear_pack), 0, os.path.join(work, "gear"))
             gdir = os.path.join(a.out, "gear", gear_name)

@@ -4283,3 +4283,13 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   orange fire ball where the bomb was; Silver's level 3 attack runs]. The ball is faceted (the bomb's own pieces)
   and lit by the stage; the wrench of the level 1 attack and the flattened-racer pictures are still the base's.
 - Note: the level poke alone (+0x102E) does not change the attack: the level is taken from the rings (+0xB98).
+- Blaze's level 2 attack tool (texture renchi.gvr) is re-formed into a flat sword by `blade_points` (principal axes
+  of each vertex list: thin grip at the thinner end, a guard, a blade tapering to a point, 72 % of the tool's length)
+  with the fire picture [confirmed, PC pictures of a real level 2 attack with 45 rings]. The level 1 attack shows no
+  tool for a re-fitted character (the base's is part of its racer model).
+- Gear list: gear 0 is every character's own signature board (the base's for an added character: Blaze saw Wave's);
+  an added character with `default_gear` is not offered it, and a gear whose rider mask (record +0) has one bit is
+  not offered to added characters [confirmed, PC pictures: after Flame Lance comes High Booster]. `SR_GEARLOG=1`.
+- A crash the user hit (C0000005 right after "the game reads ... native/P_O"): the set files were being replaced by
+  a rebuild while that game was running (a file registered with its old size). Rule for agents: never rewrite the
+  test folder's content while its game runs (check tasklist for roster-test first).
