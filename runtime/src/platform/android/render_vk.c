@@ -73,8 +73,14 @@ static float g_s = EFB_SCALE;
 #define WIDE_K_MAX (1708.0f / 640.0f)
 static float g_k = 1.0f;
 #define XSC(v) ((uint32_t)((float)(v) * g_k * g_s + 0.5f))
-#define EFB_W ((int)(EFB_WIDTH * WIDE_K_MAX + 0.5f) * EFB_SCALE)
-#define EFB_H (EFB_HEIGHT * EFB_SCALE)
+/* the EFB image's size. Normally the largest the settings can ask for (2x, 32:9). Where every pass covers the
+ * whole image (g_full_area, PowerVR) that cost 19x the pixels of a 0.75x 4:3 picture on each pass (#45: 22 ms of
+ * GPU time in an empty menu), so there the image is made just big enough for this start's resolution and this
+ * screen's shape (efb_size_pick); a larger resolution chosen in the menu then counts from the next start. */
+static int g_efb_w = (int)(EFB_WIDTH * WIDE_K_MAX + 0.5f) * EFB_SCALE, g_efb_h = EFB_HEIGHT * EFB_SCALE;
+static float g_s_cap = EFB_SCALE, g_k_cap = WIDE_K_MAX;
+#define EFB_W g_efb_w
+#define EFB_H g_efb_h
 #define MAX_TEX 8192
 
 #define SLOT_VTX   (48u << 20)
@@ -107,7 +113,6 @@ static VkPhysicalDeviceProperties g_props;
 /* PowerVR (#33, Redmi A3 GE8320: races showed only a small top-left corner of the scene). Safer choices, on by
  * default on Imagination GPUs: EFB passes over the whole image, colour clears drawn as quads instead of
  * vkCmdClearAttachments. SR_VK_FULLAREA=0/1 and SR_VK_QUADCLEAR=0/1 override either on any GPU. */
-static int g_full_area, g_quad_clear;
 static VkPhysicalDeviceMemoryProperties g_mem;
 static VkDevice g_dev;
 static VkQueue g_q;
@@ -313,6 +318,26 @@ static void drawable_size(int* w, int* h) {
 #else
     SDL_Vulkan_GetDrawableSize(g_win, w, h);
 #endif
+}
+
+static int g_full_area, g_quad_clear;
+static void efb_size_pick(void) {  /* before the EFB images are made; SR_VK_EXACTEFB=0/1 */
+    const char* ex = getenv("SR_VK_EXACTEFB");
+    g_s_cap = EFB_SCALE, g_k_cap = WIDE_K_MAX;
+    if (ex ? atoi(ex) != 0 : g_full_area) {
+        int w = 0, h = 0;
+        drawable_size(&w, &h);
+        if (w < h) { int t = w; w = h; h = t; }
+        float k = h > 0 ? (float)w / (float)h * 0.75f * 1.002f : WIDE_K_MAX;
+        g_k_cap = k < 1.0f ? 1.0f : k > WIDE_K_MAX ? WIDE_K_MAX : k;
+        g_s_cap = settings_internal_scale();
+        if (g_s_cap > EFB_SCALE) g_s_cap = EFB_SCALE;
+    }
+    g_efb_w = (int)(EFB_WIDTH * g_k_cap * g_s_cap + 0.5f);
+    g_efb_h = (int)(EFB_HEIGHT * g_s_cap + 0.5f);
+    if (g_s_cap != EFB_SCALE || g_k_cap != WIDE_K_MAX)
+        rt_log("[vk] EFB image made to measure: %dx%d (resolution up to %.2fx, screen shape up to %.2f x 4:3)",
+               g_efb_w, g_efb_h, (double)g_s_cap, (double)g_k_cap);
 }
 
 static int surface_create(void) {
@@ -706,6 +731,7 @@ static VkImg* tex_prepare(int id) {
     if (!gt) return NULL;
     VkImg* t = tex_slot(id);
     float cs = settings_internal_scale();
+    if (cs > g_s_cap) cs = g_s_cap;
     uint32_t w = gt->is_copy ? (uint32_t)(gt->width * cs + 0.5f) : gt->width;
     uint32_t h = gt->is_copy ? (uint32_t)(gt->height * cs + 0.5f) : gt->height;
     if (!w) w = 1;
@@ -1602,6 +1628,7 @@ static void device_setup(void) {
     { char gpu[300]; snprintf(gpu, sizeof gpu, "%s, Vulkan driver %08X", g_props.deviceName, g_props.driverVersion); drop_report_set_gpu(gpu); }
 
     static const VkFormat depths[3] = {VK_FORMAT_D24_UNORM_S8_UINT, VK_FORMAT_D32_SFLOAT_S8_UINT, VK_FORMAT_D32_SFLOAT};
+    efb_size_pick();
     for (int i = 0; i < 3 && g_depth_fmt == VK_FORMAT_UNDEFINED; i++) {
         VkFormatProperties fp;
         vkGetPhysicalDeviceFormatProperties(g_pd, depths[i], &fp);
@@ -2930,8 +2957,9 @@ static void execute(GxFrame* f) {
     slot_reclaim(g_slot);
     if (g_lost) device_recover();  /* found by the fence wait */
     g_s = settings_internal_scale();
+    if (g_s > g_s_cap) g_s = g_s_cap;
     settings_set_window_aspect((float)g_ext.width / (float)g_ext.height);  /* the fit mode: the screen's */
-    g_k = f->wide_k > 1.0f ? (f->wide_k < WIDE_K_MAX ? f->wide_k : WIDE_K_MAX) : 1.0f;
+    g_k = f->wide_k > 1.0f ? (f->wide_k < g_k_cap ? f->wide_k : g_k_cap) : 1.0f;
     g_cmd = g_cb[g_slot];
     vkResetCommandBuffer(g_cmd, 0);
     if (!g_push_desc) {
