@@ -1218,8 +1218,29 @@ static uint8_t* head_picture(Added* a, int W, int H, int inset) {
 /* The grid tile (the game's are 54 x 30 faces, see-through around them, on the tile's plate): tile = <png> if given
  * (resized), else the character's face (head_picture). Drawn at four times the size (sharper). */
 enum { TILE_GX_W = 54, TILE_GX_H = 30, TILE_W = 216, TILE_H = 120 };
+/* A picture that reaches the tile's edges would sit on the plate as a hard box: trim it to the plate's rounded shape
+ * (soft edge), like the game's own faces, which leave the plate's rim free. */
+static void tile_round(uint8_t* px) {
+    const float in = 7.0f, rad = 22.0f, hw = TILE_W * 0.5f - in - rad, hh = TILE_H * 0.5f - in - rad;
+    for (int y = 0; y < TILE_H; y++)
+        for (int x = 0; x < TILE_W; x++) {
+            float dx = fabsf((float)x + 0.5f - TILE_W * 0.5f) - hw, dy = fabsf((float)y + 0.5f - TILE_H * 0.5f) - hh;
+            float ox = dx > 0 ? dx : 0, oy = dy > 0 ? dy : 0;
+            float d = sqrtf(ox * ox + oy * oy) + (dx > dy ? (dx < 0 ? dx : 0) : (dy < 0 ? dy : 0)) - rad;
+            float k = 0.5f - d * 0.5f;  /* two pixels of soft edge */
+            if (k >= 1.0f) continue;
+            uint8_t* a = px + ((size_t)y * TILE_W + (size_t)x) * 4 + 3;
+            *a = k <= 0 ? 0 : (uint8_t)((float)*a * k);
+        }
+}
+static uint8_t* tile_pixels(Added* a);
 static int tile_make(Added* a) {
     if (a->tile_px) return 1;
+    a->tile_px = tile_pixels(a);
+    if (a->tile_px) tile_round(a->tile_px);
+    return a->tile_px != NULL;
+}
+static uint8_t* tile_pixels(Added* a) {
     if (a->tile[0]) {
         char path[600];
         int w, h, n;
@@ -1234,12 +1255,10 @@ static int tile_make(Added* a) {
                         memcpy(px + ((size_t)y * TILE_W + (size_t)x) * 4,
                                own + ((size_t)(y * h / TILE_H) * (size_t)w + (size_t)(x * w / TILE_W)) * 4, 4);
             stbi_image_free(own);
-            a->tile_px = px;
-            if (px) return 1;
+            if (px) return px;
         }
     }
-    a->tile_px = head_picture(a, TILE_W, TILE_H, 4);
-    return a->tile_px != NULL;
+    return head_picture(a, TILE_W, TILE_H, 4);
 }
 
 /* Gear cards of added gears: the picture (card = <png>, else the gear's own model rendered by gear_icon.c as the

@@ -85,12 +85,13 @@ int custom_racer_on(int racer) {
 /* rr_anim.c: the confirmed Player Entry card of an added character (seat = racer): animation id -1 = the motion map's
  * card clip (else its default), its own clock from the first card frame */
 void custom_racer_card(int seat, const float* board, const float* ground) {
-    static uint32_t start[8], last[8];
-    uint32_t step = ld32(STEP_COUNTER);
+    /* the guest's time base: the race step counter stands still in the menus */
+    static uint64_t start[8], last[8];
+    const uint64_t now = rt_ticks(), sec = 40500000u;
     if (seat < 0 || seat >= 8) return;
-    if (step - last[seat] > 2u || step < start[seat]) start[seat] = step;
-    last[seat] = step;
-    gx_custom_racer(board, ground, (unsigned)seat, -1, (float)(step - start[seat]) / 60.0f);
+    if (now - last[seat] > sec / 4 || now < start[seat]) start[seat] = now;
+    last[seat] = now;
+    gx_custom_racer(board, ground, (unsigned)seat, -1, (float)((double)(now - start[seat]) / (double)sec));
 }
 
 /* An added gear under a racer drawn by the game (a native-model character): draw gear/<Name>/gear.glb rigid at
@@ -150,7 +151,35 @@ void custom_racer_send(int ri, uint32_t racer, const float* board, const float* 
     if (!isfinite(w) || w < 0) w = 0;
     if (w > 1) w = 1;
     const unsigned na = 0, nb = 0;
-    const float pa = isfinite(fa) && fa >= 0 ? fa / 30.0f : -1.0f, pb = isfinite(fb) && fb >= 0 ? fb / 30.0f : -1.0f;
+    float pa = isfinite(fa) && fa >= 0 ? fa / 30.0f : -1.0f, pb = isfinite(fb) && fb >= 0 ? fb / 30.0f : -1.0f;
+    /* The game restarts a looping clip's frame at its own clip's length, which is not our clip's: following the frame
+     * itself cut our loops short (a visible jump) or ran a short one-shot clip several times. So each clip gets a
+     * clock that follows the game's frame while it moves on and simply keeps running when the game's frame restarts;
+     * our clip then loops at its own length (or holds, "once" / "end" in the motion map). Jumps and tricks keep the
+     * game's frames: there the frame is the pose. */
+    if (!(cur == anim && state >= 6 && state <= 13 && ld32(racer + 0x770u) != ld32(racer + 0x774u))) {
+        static struct { uint32_t id, step; float frame, t; } ck[8][2];
+        const uint32_t ids[2] = {cur, anim};
+        const float fr[2] = {fa, fb};
+        float out[2] = {pa, pb};
+        typeof(ck[0][0]) nw[2];
+        for (int k = 0; k < 2; k++) {
+            nw[k].id = ids[k]; nw[k].step = step; nw[k].frame = fr[k]; nw[k].t = out[k];
+            if (out[k] < 0) continue;
+            for (int j = 0; j < 2; j++) {
+                if (ck[ri][j].id != ids[k] || step - ck[ri][j].step > 4u) continue;
+                const float d = fr[k] - ck[ri][j].frame, dt = (float)(step - ck[ri][j].step) / 60.0f;
+                if (d < 0 && getenv("SR_CRLOG") && ri == 0)
+                    rt_log("[crlog] step %u: clip %u restarted by the game at frame %.1f", step, ids[k], (double)ck[ri][j].frame);
+                nw[k].t = ck[ri][j].t + (d >= 0 && d < 8.0f ? d / 30.0f : dt);
+                break;
+            }
+            out[k] = nw[k].t;
+        }
+        if (cur == anim) nw[1] = nw[0], out[1] = out[0];
+        memcpy(ck[ri], nw, sizeof nw);
+        pa = out[0]; pb = out[1];
+    }
     {
         static uint32_t seen_a[8] = {~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u}, seen_b[8];
         static int on = -1;

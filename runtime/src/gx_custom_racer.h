@@ -249,6 +249,7 @@ static int cr_load(CrModel* m, unsigned racer) {
             const char* e = strstr(comma, "end");
             ground = strstr(comma, "ground") != NULL;
             if (e && atoi(e + 3) > 0) end = (float)atoi(e + 3) / 60.0f;
+            else if (strstr(comma, "once")) end = -1.0f;  /* "<id> = <clip>, once": plays once and holds its last frame */
             *comma = 0;
         }
         if (!strcmp(key, "offset")) { sscanf(val, "%f %f %f", &m->gear_offset[0], &m->gear_offset[1], &m->gear_offset[2]); continue; }
@@ -380,9 +381,24 @@ static void cr_pose(const CrModel* m, int clip, float time, float phase, float h
     if (phase >= 0) time = phase;
     float t = a->length > 0 ? fmodf(time, a->length) : 0;
     if (hold > 0) { t = time < hold ? time : hold; if (t > a->length) t = a->length; }
+    else if (hold < 0) t = time < a->length ? time : a->length;
+    /* a looping clip whose last pose is not its first would jump at the loop: its last part eases into the first pose
+     * (a clip that already loops cleanly is unchanged by this) */
+    float seam = a->length * 0.25f, back = 0;
+    if (seam > 0.25f) seam = 0.25f;
+    if (hold == 0 && seam > 0 && t > a->length - seam) { back = (t - (a->length - seam)) / seam; back = back * back * (3 - 2 * back); }
     for (int c = 0; c < a->nch; c++) {
         const CrChannel* ch = &a->ch[c];
-        cr_sample(ch, t, ch->path == 0 ? out[ch->node].t : ch->path == 1 ? out[ch->node].r : out[ch->node].s);
+        float* v = ch->path == 0 ? out[ch->node].t : ch->path == 1 ? out[ch->node].r : out[ch->node].s;
+        cr_sample(ch, t, v);
+        if (back > 0) {
+            float z[4] = {0, 0, 0, 1}, d = 0, l = 0;
+            const int n = ch->path == 1 ? 4 : 3;
+            cr_sample(ch, 0, z);
+            if (n == 4) for (int k = 0; k < 4; k++) d += v[k] * z[k];
+            for (int k = 0; k < n; k++) { v[k] = v[k] * (1 - back) + z[k] * (d < 0 ? -back : back); l += v[k] * v[k]; }
+            if (n == 4 && l > 1e-12f) { l = 1.0f / sqrtf(l); for (int k = 0; k < 4; k++) v[k] *= l; }
+        }
     }
 }
 
