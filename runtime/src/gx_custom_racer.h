@@ -330,10 +330,42 @@ static void cr_sample(const CrChannel* c, float t, float* out) {
 }
 
 /* matrix: the racer's model-to-view transform (3x4 rows, as the boost aura gets it); time in seconds */
+/* The stage's lighting at this point of the frame (the base racer's own draw has just set it): GX channel 0's ambient
+ * colour and enabled lights, in eye space. cr_nlights < 0 = lighting is off or dark here: the fixed light is used. */
+static int cr_nlights = -1;
+static float cr_amb[3], cr_ldir[8][3], cr_lcol[8][3];
+static void cr_stage_light(const float* tm) {
+    const uint32_t cc = g_gx.xf_reg[0x0E], amb = g_gx.xf_reg[0x0A];
+    const uint32_t mask = ((cc >> 2) & 15u) | (((cc >> 11) & 15u) << 4);
+    static int off = -1;
+    if (off < 0) off = getenv("SR_CR_FIXEDLIGHT") != NULL;
+    cr_nlights = -1;
+    if (off || !(cc & 2u)) return;
+    float peak = 0;
+    for (int k = 0; k < 3; k++) { cr_amb[k] = (float)((amb >> (24 - 8 * k)) & 255) / 255.0f; peak = fmaxf(peak, cr_amb[k]); }
+    int n = 0;
+    for (int i = 0; i < 8; i++) {
+        if (!(mask & (1u << i))) continue;
+        float p[3];
+        memcpy(p, &g_gx.xf_mem[0x600 + i * 16 + 10], sizeof p);
+        float d[3] = {p[0] - tm[3], p[1] - tm[7], p[2] - tm[11]};
+        float l = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+        if (!(l > 1e-3f) || !isfinite(l)) continue;
+        const uint32_t col = g_gx.xf_mem[0x600 + i * 16 + 3];
+        for (int k = 0; k < 3; k++) { cr_ldir[n][k] = d[k] / l; cr_lcol[n][k] = (float)((col >> (24 - 8 * k)) & 255) / 255.0f; peak = fmaxf(peak, cr_lcol[n][k]); }
+        n++;
+    }
+    if (peak < 0.08f) return;
+    cr_nlights = n;
+    static int log = -1;
+    if (log < 0) log = getenv("SR_CR_LIGHTLOG") != NULL;
+    if (log) { static unsigned k; if (k++ % 600 == 0) rt_log("[crlight] chan %08X ambient %08X lights %d (first %.2f %.2f %.2f)", cc, amb, n, n ? cr_lcol[0][0] : 0, n ? cr_lcol[0][1] : 0, n ? cr_lcol[0][2] : 0); }
+}
 static void cr_emit(GxFrame* f, const float (*pos)[3], const float (*nrm)[3], const float (*uv)[2], const uint32_t* idx,
                     const CrPrim* prims, int nprim, const uint32_t* transform) {
     float tm[12];
     memcpy(tm, transform, sizeof tm);
+    cr_stage_light(tm);
     for (int p = 0; p < nprim; p++) {
         const CrPrim* cp = &prims[p];
         if (cp->hidden) continue;
@@ -354,6 +386,15 @@ static void cr_emit(GxFrame* f, const float (*pos)[3], const float (*nrm)[3], co
             float l = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
             float d = l > 0 ? (n[0] * -0.35f + n[1] * 0.6f + n[2] * 0.72f) / l : 0;
             float shade = 0.55f + 0.5f * (d > 0 ? d : 0);
+            if (cr_nlights >= 0) {  /* the stage's own lights, as the game's racers get them */
+                float c3[3] = {cr_amb[0], cr_amb[1], cr_amb[2]};
+                for (int i = 0; i < cr_nlights; i++) {
+                    float dd = l > 0 ? (n[0] * cr_ldir[i][0] + n[1] * cr_ldir[i][1] + n[2] * cr_ldir[i][2]) / l : 0;
+                    if (dd > 0) for (int k = 0; k < 3; k++) c3[k] += cr_lcol[i][k] * dd;
+                }
+                /* a little of the fixed light stays, so the unlit side keeps its shape as on the game's models */
+                for (int k = 0; k < 3; k++) out->col[0][k] = fminf(1.0f, cp->color[k] * fminf(1.25f, c3[k] * (0.8f + 0.2f * shade)));
+            } else
             for (int k = 0; k < 3; k++) out->col[0][k] = fminf(1.0f, cp->color[k] * shade / 0.75f * 0.75f);
             out->col[0][3] = cp->color[3];
         }
@@ -692,6 +733,68 @@ void gx_draw_custom_racer(const uint32_t* board, const uint32_t* ground_mtx, uns
     if (following) transform = ground_mtx;
     if (racer < 8) g_cr_base[racer].fresh = 0;
     const float* gear_world = following ? follow_gear : m->gear_joint >= 0 && m->gear_joint < m->njoints ? world[m->joint_node[m->gear_joint]] : NULL;
+    /* A change of clip, or between a clip and following the base racer, is eased over a few frames from the pose last
+     * drawn (user, 2026-12-22: on-foot moves snapped from one to the next). Poses are kept in the ground's space, so
+     * the camera and the racer's own travel do not enter. Not on the card. */
+    static uint32_t ease_mtx[12];
+    static float ease_gear[16];
+    if (anim_id >= 0 && ground_mtx && racer < 8) {
+        enum { EASE_FRAMES = 9 };
+        static float (*prev)[1025][16], (*from)[1025][16];
+        static float cur[1025][16];
+        static int key[8], have[8];
+        static unsigned long long at[8], seen[8];
+        if (!prev) { prev = calloc(8, sizeof *prev); from = calloc(8, sizeof *from); }
+        const int nj = m->njoints < 1024 ? m->njoints : 1024;
+        const int now_key = gesture ? -3 : following ? -2 : clip;
+        float tg[12], tc[12], gi[12], c2g[12];
+        memcpy(tg, ground_mtx, sizeof tg);
+        memcpy(tc, transform, sizeof tc);
+        int same = !memcmp(tg, tc, sizeof tg), ok = prev && from;
+        if (!same) {
+            const float a[3] = {tg[0], tg[1], tg[2]}, b[3] = {tg[4], tg[5], tg[6]}, c[3] = {tg[8], tg[9], tg[10]};
+            const float co[3][3] = {{b[1] * c[2] - b[2] * c[1], b[2] * c[0] - b[0] * c[2], b[0] * c[1] - b[1] * c[0]},
+                                    {c[1] * a[2] - c[2] * a[1], c[2] * a[0] - c[0] * a[2], c[0] * a[1] - c[1] * a[0]},
+                                    {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]}};
+            const float det = a[0] * co[0][0] + a[1] * co[0][1] + a[2] * co[0][2];
+            if (fabsf(det) < 1e-12f) ok = 0;
+            else {
+                for (int r = 0; r < 3; r++) {
+                    for (int k = 0; k < 3; k++) gi[r * 4 + k] = co[k][r] / det;
+                    gi[r * 4 + 3] = -(gi[r * 4] * tg[3] + gi[r * 4 + 1] * tg[7] + gi[r * 4 + 2] * tg[11]);
+                }
+                cr_mul34(c2g, gi, tc);
+            }
+        }
+        if (ok) {
+            for (int j = 0; j <= nj; j++) {
+                const float* src = j < nj ? jm[j] : gear_world;
+                if (!src) { memset(cur[j], 0, sizeof cur[j]); cur[j][0] = cur[j][5] = cur[j][10] = cur[j][15] = 1; continue; }
+                memcpy(cur[j], src, sizeof cur[j]);
+                if (!same)
+                    for (int col = 0; col < 4; col++)
+                        for (int r = 0; r < 3; r++)
+                            cur[j][col * 4 + r] = c2g[r * 4] * src[col * 4] + c2g[r * 4 + 1] * src[col * 4 + 1] + c2g[r * 4 + 2] * src[col * 4 + 2] + (col == 3 ? c2g[r * 4 + 3] : 0);
+            }
+            if (have[racer] && g_frames - seen[racer] <= 2) {
+                if (now_key != key[racer]) { memcpy(from[racer], prev[racer], sizeof *from); at[racer] = g_frames; }
+            } else at[racer] = 0;  /* first seen, or back after a pause: no ease */
+            key[racer] = now_key;
+            if (at[racer] && g_frames - at[racer] < EASE_FRAMES) {
+                float k = (float)(g_frames - at[racer] + 1) / (float)EASE_FRAMES;
+                k = k * k * (3 - 2 * k);
+                for (int j = 0; j <= nj; j++)
+                    for (int e = 0; e < 16; e++) cur[j][e] = from[racer][j][e] + (cur[j][e] - from[racer][j][e]) * k;
+            }
+            memcpy(prev[racer], cur, sizeof *prev);
+            seen[racer] = g_frames;
+            have[racer] = 1;
+            memcpy(jm, cur, sizeof(float) * 16 * (size_t)nj);
+            if (gear_world) { memcpy(ease_gear, cur[nj], sizeof ease_gear); gear_world = ease_gear; }
+            memcpy(ease_mtx, ground_mtx, sizeof ease_mtx);
+            transform = ease_mtx;
+        }
+    }
     static float (*sp)[3], (*sn)[3];
     static int cap;
     if (cap < m->nverts) { cap = m->nverts; sp = realloc(sp, sizeof *sp * (size_t)cap); sn = realloc(sn, sizeof *sn * (size_t)cap); }

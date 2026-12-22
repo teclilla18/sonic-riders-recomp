@@ -78,6 +78,7 @@ typedef struct {
     int has_face;
     uint32_t name_color;    /* name_color = RRGGBB: the name plate's letters (default: from the card picture) */
     int has_name_color;
+    int boost_pass;         /* boost_pass = <level 1-3>: from that gear level its boost goes through rivals and still hits them */
     int attack_fx;          /* attack_effect = psychic: 1 (a cyan aura on the attacker and on the racer it hits) */
     uint8_t* tile_px;
     int tile_sprite;
@@ -149,6 +150,34 @@ uint32_t char_id_seen(uint32_t id, uint32_t ea, uint32_t site) {
 
 int char_slots_count(void) { return g_nadded; }
 /* the attack effect of the added character with this id (character.ini attack_effect): 0 none, 1 psychic */
+/* 1 = this racer's boost attack passes through its rival at the racer's current gear level (character.ini boost_pass) */
+int char_slots_boost_pass(uint32_t racer) {
+    const int id = ld8(racer + 0xBAu);
+    for (int i = 0; i < g_nadded; i++)
+        if (g_added[i].id == id) return g_added[i].boost_pass > 0 && (int)ld8(racer + 0x102Eu) + 1 >= g_added[i].boost_pass;
+    return 0;
+}
+/* patches.txt 818F2458 (the racer's stats are set up, r3 = racer): the type read from the character's info row
+ * (0 speed, 1 fly, 2 power) becomes the racer's type flag +0xBD0, together with the types its gear adds. An added
+ * character reads its base's row there: give its own type (character.ini type). */
+uint32_t char_slots_type(uint32_t racer, uint32_t type) {
+    if (racer < RACERS || (racer - RACERS) % RACER_SIZE || (racer - RACERS) / RACER_SIZE >= 8u) return type;
+    const int id = ld8(racer + 0xBAu);
+    for (int i = 0; i < g_nadded; i++)
+        if (g_added[i].id == id && g_added[i].type >= 0) {
+            if ((uint32_t)g_added[i].type != type) rt_log("[chars] %s: type %d (its base's is %u)", g_added[i].name, g_added[i].type, type);
+            return (uint32_t)g_added[i].type;
+        }
+    return type;
+}
+/* patches.txt 8199E984 (the spoken line of a racer from the game's voice archive, 51 lines per character, e.g. at the
+ * finish): 1 = this racer is an added character, whose base's line must not play (its own comes from voices/<Name>/) */
+int char_slots_added_racer(uint32_t racer) {
+    if (racer < RACERS || (racer - RACERS) % RACER_SIZE || (racer - RACERS) / RACER_SIZE >= 8u) return 0;
+    const int id = ld8(racer + 0xBAu);
+    for (int i = 0; i < g_nadded; i++) if (g_added[i].id == id) return 1;
+    return 0;
+}
 int char_slots_attack_fx(int id) {
     for (int i = 0; i < g_nadded; i++)
         if (g_added[i].id == id) return g_added[i].attack_fx;
@@ -230,6 +259,7 @@ static int read_ini(Added* a, const char* dir, const char* folder) {
         else if (!strcasecmp(k, "order")) a->order = atoi(v);
         else if (!strcasecmp(k, "tile")) snprintf(a->tile, sizeof a->tile, "%s", v);
         else if (!strcasecmp(k, "name_color")) a->has_name_color = sscanf(v, "%x", &a->name_color) == 1;
+        else if (!strcasecmp(k, "boost_pass")) a->boost_pass = atoi(v);
         else if (!strcasecmp(k, "attack_effect")) a->attack_fx = !strcasecmp(v, "psychic") ? 1 : 0;
         else if (!strcasecmp(k, "face"))
             a->has_face = sscanf(v, "%f %f %f %f", &a->face[0], &a->face[1], &a->face[2], &a->face[3]) == 4 &&
@@ -357,9 +387,9 @@ static void make_silent_voice(Added* a, const char* cache, void (*add)(const cha
     for (int t = 0; t < 2; t++) {
         char name[16];
         size_t n = 0;
-        if (!rel_voice_name(t, a->base, name)) continue;
+        if (!rel_voice_name(t, a->base, name)) { rt_log("[chars] %s: voice table %d has no file for its base", a->name, t); continue; }
         uint8_t* bank = disc_file(name, &n);
-        if (!bank) continue;
+        if (!bank) { rt_log("[chars] %s: voice file %s (table %d) is not on the disc", a->name, name, t); continue; }
         size_t pcm = 0;
         for (size_t i = 0; i + 16 <= n; i += 0x20)
             if (!memcmp(bank + i, "gcaxPCMD", 8)) { pcm = i; break; }
@@ -823,6 +853,12 @@ static void char_slots_voices(void) {
         if (!a) continue;
         uint8_t done = ld8(racer + 0xBC) != 0, state = ld8(racer + 0x1034);
         uint32_t flags = ld32(racer + 0xA28u);
+        {   /* the walk to the start line begins (the game's animation 86): the intro line */
+            static uint32_t last_clip[8];
+            const uint32_t clip = ld32(racer + 0x764u);
+            if (clip == 86u && last_clip[r] != 86u && state == 1 && (!done || cpu_too)) voice_bank_play(r, VOICE_INTRO);
+            last_clip[r] = clip;
+        }
         if (before_start) {  /* a new race: human-driven racers speak (the finish hands them to the computer later) */
             speaks[r] = !done || cpu_too;
             finished[r] = 0;
@@ -1861,6 +1897,11 @@ const char* registry_gear_model(int racer) {
  * gear's rider mask): an added gear with a rider list is decided here, by the racer's real character (added ones by
  * name). Returns the bit to test (the mask of such gears is all ones). */
 uint32_t char_slots_gear_rider(uint32_t racer, uint32_t gear, uint32_t bit) {
+    {   /* added characters have no Running Shoes of their own yet: their base's are not offered (user, 2026-12-22) */
+        int rs_row_of_gear(uint32_t gear);
+        const int id = (int)ld8(racer + 0xBA);
+        if (id >= FIRST_ADDED && added_of(id) && rs_row_of_gear(gear) >= 0) return 0;
+    }
     for (int k = 0; k < g_ngears; k++) {
         const AddedGear* g = &g_gears[k];
         if (!g->id || (uint32_t)g->id != gear || !g->restricted) continue;

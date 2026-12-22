@@ -1620,7 +1620,8 @@ static int shadow_pass_through(uint32_t racer) {
 
 static int pass_through_racer(uint32_t racer) {
     const int air_shoes_boost = shadow_shoes_racer(racer) && (ld32(racer + R_ACTION) & BOOST_ACTIVE);
-    return shoes_racer_on(racer) || air_shoes_boost || shadow_pass_through(racer);
+    int char_slots_boost_pass(uint32_t racer);  /* added characters (character.ini boost_pass) */
+    return shoes_racer_on(racer) || air_shoes_boost || shadow_pass_through(racer) || char_slots_boost_pass(racer);
 }
 
 uint32_t shoes_attack_pass(uint32_t racer, uint32_t flag) {

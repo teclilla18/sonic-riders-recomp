@@ -570,3 +570,14 @@ replace Amy's default-gear pack. Kept outside git (`characters/Blaze/` in the te
   tools/ninja2glb and runtime/src/third_party.
 - Other devices: build on the PC, then copy characters/ and gear/ next to the game there (no button yet). Online:
   every player needs their own build.
+
+## Added-character keys and hooks, 2026-12-22 (second batch)
+- character.ini: `boost_pass = <level 1-3>`; `type` now reaches gameplay (`char_slots_type`, patch 818F2458, racer
+  +0xBD0 type flags: 1 speed, 2 fly, 4 power; the gear's extra types are ORed in by the game, so a gear that adds a
+  type still does).
+- voices/<Name>/voice.ini event `intro` (the walk to the start line; without one the select line plays).
+- The base's archive voice line (VOICE_E.AFS, index = line + character x 51, chosen at 8199E984) is skipped for an
+  added racer (`char_slots_added_racer`).
+- Running Shoes gears are not offered to added characters (`char_slots_gear_rider`).
+- gx_custom_racer.h: `cr_stage_light` (stage lights), the 9-frame ease between poses, follow anchors (the first joint
+  listed for a base node moves the part; later joints on that node keep their place).

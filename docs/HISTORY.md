@@ -4181,3 +4181,22 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - Open, reported by the user the same evening: base racer's voice after the race; level 2+ boost like Super Sonic;
   AI after the finish; Blaze's intro line; choppy clip <-> follow changes; other boards / bikes / skates; no Running
   Shoes for them; their own type on every gear.
+
+### 2026-12-22 (night): added characters, second batch from the user's play test
+- Type: the racer's type flags (+0xBD0 = 1 << type from the character info row, OR the gear's extra types) are set at
+  818F2458; an added character read its base's row there (Silver on Sonic was speed type). `char_slots_type` gives
+  its own `type` [confirmed, log line "Silver: type 1 (its base's is 0)"; rails / fly rings not driven].
+- Base racer's finish line: the voice archive line is chosen at 8199E984 (line + character x 51); skipped for an
+  added racer [implemented; the route runs to the results, not listened to].
+- `boost_pass = <level>` (character.ini): from that gear level the boost attack passes through and still knocks down
+  (the Shoes' pass-through path) [implemented, no attack driven]. Silver: 2.
+- Voice event `intro` (animation 86 starts; falls back to the select line) [confirmed in the log for both].
+- No Running Shoes for added characters (gear cycler, `char_slots_gear_rider`) [implemented, not looked at].
+- Renderer: stage lighting (GX channel 0 ambient + enabled lights at the base racer's draw; `SR_CR_FIXEDLIGHT=1` the
+  old fixed light, `SR_CR_LIGHTLOG=1`) [pictures: Metal City start tunnel and daylight]; a change of clip or between
+  clip and follow is eased over 9 frames from the pose last drawn [implemented, pictures show nothing broken; the
+  hand-overs themselves not judged]. Blaze: `hide_materials = 0 29` (the Zero Gravity wrist device).
+- Found, open: the results list names an added racer by its base ("SONIC": name sprite table 819D7DA0 at 81823040).
+- Open: level 2+ boost pose (Zero Gravity has no boost; no clip chosen), the game's own boards / bikes / skates under
+  an added character (the whole game model is hidden today, its gear with it), AI after the finish, Blaze's attack
+  (Wave's moves, sword, fireball).

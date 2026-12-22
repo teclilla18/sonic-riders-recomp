@@ -3,7 +3,8 @@
  * A character's voice is a folder `voices/<Name>/` beside the game (any enabled mod may supply one too): plain WAV
  * files (PCM 16-bit, mono or stereo, any rate) and `voice.ini`, one line per clip:
  *     <event> = <file.wav> [, <gain dB>]
- * Events: select boost trick jump attack damage victory place defeat start. An event with no lines is silent. When
+ * Events: select boost trick jump attack damage victory place defeat start intro (intro: the walk to the start line;
+ * without one the select line is used). An event with no lines is silent. When
  * an event has several clips one is picked at random from this device's own generator (never the game's), and the
  * same clip is not played twice in a row while others exist.
  *
@@ -36,7 +37,7 @@ typedef struct { char name[32]; Clip clip[MAX_CLIPS]; int n; int last[VOICE_EVEN
 typedef struct { const Clip* c; uint32_t pos; int racer; } Playing;
 
 static const char* const k_event_names[VOICE_EVENTS] = {"select", "boost", "trick", "jump", "attack",
-                                                        "damage", "victory", "place", "defeat", "start"};
+                                                        "damage", "victory", "place", "defeat", "start", "intro"};
 static Bank g_test_bank;
 static int g_test_racer = -1;
 static Playing g_play[MAX_PLAYING];
@@ -218,6 +219,11 @@ void voice_bank_play(int racer, int event) {
     if (g_log < 0) g_log = getenv("SR_VOICELOG") != NULL;
     Bank* bank = bank_for_racer(racer);
     if (!bank || event < 0 || event >= VOICE_EVENTS) return;
+    if (event == VOICE_INTRO) {  /* no line of its own for the walk to the start line: the character-select line */
+        int has = 0;
+        for (int i = 0; i < bank->n; i++) has |= bank->clip[i].event == VOICE_INTRO;
+        if (!has) event = VOICE_SELECT;
+    }
     int pick[MAX_CLIPS], n = 0;
     for (int i = 0; i < bank->n; i++)
         if (bank->clip[i].event == event && (i != bank->last[event] || bank->n == 1)) pick[n++] = i;
@@ -305,6 +311,21 @@ static void sound_test(Cpu* c) {
 int voice_request(Cpu* c) {
     uint32_t id = c->r[3];
     sound_test(c);  /* any request carries the test (the gear loop updates come every step) */
+    {   /* SR_VOICELOG=4: every sound id the game asks for, once per run of the same id (research) */
+        static int all = -1;
+        static uint32_t seen[32];
+        static unsigned at;
+        if (all < 0) { const char* e = getenv("SR_VOICELOG"); all = e && e[0] == '4'; }
+        if (all) {
+            int known = 0;
+            for (int i = 0; i < 32; i++) known |= seen[i] == id;
+            if (!known) {
+                seen[at++ & 31] = id;
+                rt_log("[sound4] step %u id %08X lr %08X r28 %08X r29 %08X r30 %08X r31 %08X", ld32(0x8021BB64u), id, c->lr,
+                       c->r[28], c->r[29], c->r[30], c->r[31]);
+            }
+        }
+    }
     if ((id & 0xFFFF00FFu) != 0xA9010000u) return 0;
     static int log = -1;
     if (log < 0) { const char* e = getenv("SR_VOICELOG"); log = e && e[0] == '3'; }

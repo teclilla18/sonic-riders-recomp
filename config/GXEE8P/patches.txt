@@ -597,6 +597,13 @@ decl void shoes_card_tick(uint32_t obj);
 # Boost attack (fn 81896E54, attacker r28, victim r29): the attack entry byte +0x24 (table 819E73E4, by attack type
 # 81A17304[racer*2+1] and level) picks the pass-through branch (attacker keeps boost and speed, victim still hit at the
 # shared tail 818972B8) over the stopping attack (attacker state 21, animation 34). The Shoes pass through like Super Sonic.
+# An added character's own type (character.ini type) instead of its base's when the racer's type flags (+0xBD0) are
+# set up from the character info row (char_slots.c).
+# The racer's line from the voice archive (index = line + character x 51): never the base's for an added character.
+decl int char_slots_added_racer(uint32_t racer);
+8199E984 before if (char_slots_added_racer(c->r[3])) goto L_8199EA2C;
+decl uint32_t char_slots_type(uint32_t racer, uint32_t type);
+818F2458 after c->r[9] = char_slots_type(c->r[3], c->r[9]);
 decl uint32_t shoes_attack_pass(uint32_t racer, uint32_t flag);
 decl uint32_t shoes_attack_entry(uint32_t racer, uint32_t victim, uint32_t entry);
 decl uint32_t shoes_knock_hold(uint32_t victim, uint32_t attacker, uint32_t keep_flag);
