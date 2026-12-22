@@ -250,7 +250,8 @@ enum { M_HELLO = 1, M_WELCOME = 2, M_REJECT = 3, M_INPUT = 4, M_BYE = 5,
        M_RESYNC = 12,
        M_STATE = 13,             /* SR_SS (statesync.inc, research): a racer's record from the seat that owns it */
        M_HIT = 14, M_HITACK = 15,   /* SR_SS: a hit on a racer the receiver owns, and its confirmation */
-       M_SSEND = 16, M_SSGO = 17 };  /* SR_SS: back in the menus after a race; the frame lockstep goes on from */
+       M_SSEND = 16, M_SSGO = 17,   /* SR_SS: back in the menus after a race; the frame lockstep goes on from */
+       M_BUMP = 18 };               /* SR_SS: our racer pushed a racer the receiver owns */
 /* The relay budget includes the save packet's own eight-byte header. */
 enum { SAVE_HEADER = 8, SAVE_PIECE = RELAY_MAX_PAYLOAD - SAVE_HEADER };
 #define PROTO 8  /* the host also returns the sender confirmed inputs */
@@ -1257,6 +1258,7 @@ static void mig_handle(int p, const uint8_t* m, int len) {
 static void ss_handle(int p, const uint8_t* m, int len);
 static void ss_hit_handle(int p, const uint8_t* m, int len);
 static void ss_end_handle(int p, const uint8_t* m, int len);
+static void ss_bump_handle(int p, const uint8_t* m, int len);
 static void net_handle(const uint8_t* m, int len, const struct sockaddr_in* from) {
     if (len < 4 || m[0] != 'S' || m[1] != 'R') return;
     int p = 0;
@@ -1265,6 +1267,7 @@ static void net_handle(const uint8_t* m, int len, const struct sockaddr_in* from
     if (m[2] == M_STATE) { g_peers[p].last_recv_ns = platform_now_ns(); ss_handle(p, m, len); return; }  /* from any seat, not only the host */
     if (m[2] == M_HIT || m[2] == M_HITACK) { ss_hit_handle(p, m, len); return; }
     if (m[2] == M_SSEND || m[2] == M_SSGO) { ss_end_handle(p, m, len); return; }
+    if (m[2] == M_BUMP) { ss_bump_handle(p, m, len); return; }
     if (!talks(p) && m[2] != M_RESYNC) return;
     NetPeer* peer = &g_peers[p];
     switch (m[2]) {

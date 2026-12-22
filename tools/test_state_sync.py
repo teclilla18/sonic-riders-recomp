@@ -184,12 +184,37 @@ def report(logs):
     # against what the other machines saw happen to their copy of it (one race only).
     evs = []
     for t in texts:
-        evs.append([(int(m[1]), int(m[2]), int(m[3]), int(m[4]), (float(m[5]), float(m[6]), float(m[7])))
-                    for m in re.finditer(r"\[ssev\] r=(\d+) racer=(\d+) own=(\d) kind=(\d+) a=-?\d+ b=\d+ x=(\S+) y=(\S+) z=(\S+)", t)])
+        evs.append([(int(m[1]), int(m[2]), int(m[3]), int(m[4]), (float(m[7]), float(m[8]), float(m[9])), int(m[5]), int(m[6]))
+                    for m in re.finditer(r"\[ssev\] r=(\d+) racer=(\d+) own=(\d) kind=(\d+) a=(-?\d+) b=(\d+) x=(\S+) y=(\S+) z=(\S+)", t)])
     names = {2010: "item boxes", 2100: "rings", 2020: "caught by another racer's object", 1: "knocked by a powered-up racer"}
     owned = [{int(x) for x in re.findall(r"\[sspos\] r=\d+ racer=(\d+) own=1", t)} for t in texts]
     if any(evs):
-        for kind in sorted({e[3] for ev in evs for e in ev}):
+        # Bumps (kind 3: the game worked out a push here, racer = the pushed one, a = the pusher, b = 1 the pusher is
+        # ours; kind 4: a push another machine told us of happened to our racer). What the pusher's machine saw its
+        # racers do to another machine's racers, against what really happened to those racers on their own machine.
+        for i, ev in enumerate(evs):
+            for j, other in enumerate(evs):
+                if j == i:
+                    continue
+                gave = [e for e in ev if e[3] == 3 and e[5] in owned[i] and e[1] in owned[j]]
+                got = [e for e in other if e[1] in owned[j] and e[5] in owned[i] and e[3] in (3, 4)]
+                used, gaps = set(), []
+                for t in gave:
+                    best = None
+                    for k, e in enumerate(got):
+                        if k in used or e[1] != t[1] or e[5] != t[5] or abs(e[0] - t[0]) > 45:
+                            continue
+                        if best is None or abs(e[0] - t[0]) < abs(got[best][0] - t[0]):
+                            best = k
+                    if best is not None:
+                        used.add(best)
+                        gaps.append(got[best][0] - t[0])
+                if gave or got:
+                    gap = f" ({sum(gaps) / len(gaps):+.1f} frames apart on average)" if gaps else ""
+                    print(f"bumps: p{i + 1}'s racers pushed p{j + 1}'s racers {len(gave)} times on p{i + 1}'s screen; {len(used)} of them "
+                          f"happened to the real racer on p{j + 1}{gap}, {len(gave) - len(used)} did not, and {len(got) - len(used)} "
+                          f"happened there that p{i + 1} did not see")
+        for kind in sorted({e[3] for ev in evs for e in ev} - {3, 4}):
             for i, ev in enumerate(evs):
                 truth = [e for e in ev if e[1] in owned[i] and e[3] == kind]
                 for j, other in enumerate(evs):

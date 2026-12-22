@@ -433,6 +433,11 @@ decl int ss_pick_copy(uint32_t racer);
 818488CC before { if (ss_pick_gate(c->r[3], c->r[30])) goto L_81848968; }
 81889C4C before { if (ss_pick_copy(c->r[21])) goto L_8188BC04; }
 81889668 before { if (ss_pick_copy(c->r[21])) goto L_8188BC04; }
+# State sync (statesync.inc): a bump. In the pass of racer r21 the stronger of two touching racers pushes the other
+# (r23): the push goes into r23 +0x5B8 through fn 8188D8DC(r23 + 0x5B8, r4 = direction, f1, f2), then fn 8188D838 and
+# the bump sound. 1 = not on this machine (the racer that pushes belongs to another machine, which tells us).
+decl int ss_bump(uint32_t pusher, uint32_t victim, uint32_t vec, uint32_t consts);
+8188957C before { if (ss_bump(c->r[21], c->r[23], c->r[4], c->r[30])) goto L_8188BC04; }
 decl void ss_event(uint32_t racer, uint32_t kind, uint32_t a, uint32_t b);
 81889C7C before ss_event(c->r[21], 2010, c->r[3], c->r[15]);
 81889668 before ss_event(c->r[21], 2100, 0, 0);

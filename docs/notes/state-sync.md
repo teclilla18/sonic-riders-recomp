@@ -195,17 +195,53 @@ rr_run.c) is still not sent; rr_anim builds its pose render-only from what the g
 
 ## Between racers, and the track's pickups (2026-12-22)
 
-Asked for as "bumps and items". What the game has, read from the racer's collision pass (fn 81888D3C, racer r21: a
-switch on the kind of each object it touches, the object's task +0x16):
+Asked for as "bumps and items". **Correction (user, the same day):** the first version of this section said the game
+has no bumps between racers. It has; the user bumps racers all the time. The "soft push" in the code is the bump,
+read the wrong way round (it moves the OTHER racer, not the one whose pass runs) and left untested. "Bumps" below
+is the section written after that.
+
+What the game has, read from the racer's collision pass (fn 81888D3C, racer r21: a switch on the kind of each
+object it touches, the object's task +0x16):
 
 | what | in the game | in state sync |
 |---|---|---|
-| two racers touch (kind 0) | no bump that stops or blocks a racer. Three things: the attack test (-> the attack routine); a racer with flag +0xBB0 bit 8 knocks one without it (state 22, block at 8188920C); a soft push written to the racer whose pass is running (+0xAFC..+0xB04) | attack: messages, the attacker's machine decides (above). The other two: each machine applies them to its own racer from what it sees, so the racer it happens to decides; a copy reacts here for a frame and is put right by its owner's record. Not changed, and not seen in any test race (the self-driving players do neither) [untested] |
+| two racers touch (kind 0) | three things: the attack test (-> the attack routine); a racer with flag +0xBB0 bit 8 knocks one without it (state 22, block at 8188920C); **the bump**: the stronger of the two pushes the other | attack: messages, the attacker's machine decides (above). Bump: messages, the pusher's machine decides ("Bumps" below). The knock: each machine applies it to its own racer from what it sees; not changed, not seen in any test race [untested] |
 | another racer's object (kind 2020, owner's player number at work +0x5E) | puts the racer into state 23 | the same: the racer it happens to decides [untested] |
 | item box (kind 2010), ring (kind 2100) | the object's own task sees a racer touch it and goes to "taken" (hidden, back later); the racer's pass, separately, gives it the item or the ring | **changed, below** |
 | dash panels, ramps, stage objects | act on the racer that touches them | each machine for its own racers; moving stage objects are each machine's own [not looked at] |
 
-**Item boxes and rings.** Left alone, a copy takes them on the other machine at the place that machine has it.
+### Bumps
+
+In the pass of racer A, for a racer B it touches (neither knocked, A not boosting), the game works out a strength
+for both (speed, weight, how far the other is off A's own heading) and, when A is the stronger, pushes B: fn
+8188D8DC(B +0x5B8, a direction in B's own frame, two numbers), fn 8188D838(B, 0x10, 0) unless A's flag +0xBA8 bit
+0x100 is set, and the bump sound. A contact is worked out on single frames, a few in a row at most, not for as
+long as the two overlap.
+
+What went wrong [confirmed, PC, the scripted bump `SR_SS_TEST_BUMP`]: the push lands on the OTHER racer, which on
+the pusher's machine is a copy, so it was gone with the next packet. And the two machines do not agree who is the
+stronger: at 0 ms, on the host's screen the host's racer was (478 against 334, race frame 1313), on the guest's
+screen the guest's (503 against 295, race frame 1304). Each pushed the other's copy, both pushes were thrown away:
+nobody was bumped.
+
+Now the pusher's machine decides, as for attacks (`ss_bump`, patch at 8188957C): a push by our racer on a racer
+owned elsewhere also goes to that racer's owner (`M_BUMP`, 18: direction and the routine's numbers; sent three
+frames in a row, taken once), which runs the same three game functions on its own racer from that racer's step
+(`ss_bump_tick`). A push by a racer owned elsewhere on ours is not worked out here. When both machines see their
+own racer as the stronger, both racers are pushed. Nothing is held: the pusher sees the other give way when its
+record comes back, one round trip later. `SR_SS_BUMPS=0`: off, as before.
+Measured with the scripted bump at 150 ms [confirmed, PC]: before (one run), the host's racer pushed the
+guest's on 3 frames and the guest's machine saw none of them; now (two runs) 4 of 4 and 3 of 3 pushes on the host's
+screen were told and each ran on the guest's own racer 12-13 frames later (the game's function left the push 1.0 sideways in the racer's
++0x5B8). Two 80 s races of the self-driving players had no bump between racers of different machines at all, so
+there is no count from a plain race. After it: two races with finishes and returns (same final
+places, 4,178 checksums equal), the pickup counts (8 of 8 boxes, 65 of 65 rings), the attack test, and lockstep alone
+with the new patch (7,796 checksums equal) [confirmed]. Not looked at: how it looks and feels (no moving pictures; nobody has
+played it), pushes into walls or off the track, three and more racers in one pile.
+
+### Item boxes and rings
+
+Left alone, a copy takes them on the other machine at the place that machine has it.
 Measured (`SR_SS_EVLOG=1`: both machines log every pickup, the test matches them), 150 ms, 80 s of Metal City:
 
 | | boxes the host's racers took | the other machine | rings they took | the other machine |
@@ -344,9 +380,9 @@ after a race, which nothing checks. `SR_SS_FINISH=0` turns the finish rule off (
 
 ## What is not built or tested (the real work)
 
-1. **Things between racers.** Boost attacks have messages; item boxes and rings follow their taker's machine
-   ("Between racers, and the track's pickups" above; the game has no bumps). Untested: the powered-up knock, the
-   kind-2020 object, turbulence.
+1. **Things between racers.** Boost attacks and bumps have messages; item boxes and rings follow their taker's
+   machine ("Between racers, and the track's pickups" above). Untested: the powered-up knock, the kind-2020
+   object, turbulence.
 2. **The race around the racers.** Item boxes and rings on the track live outside the racer records and are each
    machine's own. Finishes and places are decided now (section above); times on the results list are each
    owner's.

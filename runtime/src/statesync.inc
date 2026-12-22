@@ -68,6 +68,7 @@ static uint8_t g_ss_since[SS_RACERS][GAME_PLAYER_SIZE];    /* sender: sends sinc
 static uint16_t g_ss_cursor[SS_RACERS];                    /* sender: where the slow refresh is in the record */
 static int g_ss_delta = 1, g_ss_window = 3, g_ss_refresh = 60, g_ss_rate = 1, g_ss_cpu_rate = 3;
 static uint8_t g_ss_hist[GAME_PLAYER_SIZE / 4];            /* sender, our own racer: sends in which this word changed (SR_SS_HIST) */
+static struct { unsigned sent, local, skipped, got, applied; } g_ss_bump_n;  /* bumps since the last summary (below) */
 static int g_ss_test_loss;                                 /* SR_SS_TEST_LOSS=<percent> (tests): that share of the racer packets is not taken */
 static uint32_t g_ss_rframe[SS_RACERS];                    /* receiver: the newest race frame of that racer */
 static float g_ss_vel[SS_RACERS][3];                       /* receiver: movement per frame between its last two frames */
@@ -521,6 +522,12 @@ static void ss_report(uint32_t f, uint32_t r) {
         }
         rt_log("[sshist] r=%u: %u words of our own racer changed in most sends:%s", r, words, line);
     }
+    if (g_ss_bump_n.sent | g_ss_bump_n.local | g_ss_bump_n.skipped | g_ss_bump_n.got | g_ss_bump_n.applied)
+        rt_log("[ssbump] r=%u: frames of pushing since the last summary: our racers pushed racers of other machines %u (told them), "
+               "racers of other machines would have pushed ours here %u (not worked out here), pushes other machines told us of %u, "
+               "of which happened %u; pushes on our racers worked out here %u", r, g_ss_bump_n.sent, g_ss_bump_n.skipped,
+               g_ss_bump_n.got, g_ss_bump_n.applied, g_ss_bump_n.local);
+    memset(&g_ss_bump_n, 0, sizeof g_ss_bump_n);
     memset(g_ss_hist, 0, sizeof g_ss_hist);
     g_ss_fast = 0;
     memset(&g_ss_st, 0, sizeof g_ss_st);
@@ -586,11 +593,14 @@ static void ss_hit_ack(int p, uint16_t seq, uint32_t applied_r) {
 /* patches.txt 81816298 (the racer's step fn 81815C2C, racer r29, right after its collision pass: where the game's own
  * hits happen): a hit another machine reported on a racer we own happens now, through the game's own routine */
 static int g_ss_test_force;
+static int g_ss_call_fn; static float g_ss_call_f[2];  /* ss_call_game: f1 and f2 for the next call */
 static void ss_call_game(Cpu* c, uint32_t sp, void (*fn)(Cpu*), uint32_t a, uint32_t b, uint32_t k) {
     static Cpu saved;  /* game thread only */
     saved = *c;
     c->r[1] = (sp - 0x400u) & ~15u;  /* below the caller's live frame */
     c->r[3] = a; c->r[4] = b; c->r[5] = k;
+    for (int q = 0; q < g_ss_call_fn; q++) c->f[1 + q].ps0 = c->f[1 + q].ps1 = (double)g_ss_call_f[q];
+    g_ss_call_fn = 0;
     c->lr = 0;
     fn(c);
     *c = saved;
@@ -599,10 +609,12 @@ static void ss_call_attack(Cpu* c, uint32_t sp, uint32_t att, uint32_t vic, uint
     ss_call_game(c, sp, f_81896E54, att, vic, kind);
 }
 static void ss_finish_tick(Cpu* c, uint32_t sp, uint32_t racer, int i);
+static void ss_bump_tick(Cpu* c, uint32_t sp, uint32_t racer, int i);
 void ss_hit_tick(Cpu* c, uint32_t sp, uint32_t racer) {
     if (!g_ss_on) return;
     int v = ss_racer_index(racer);
     if (v >= 0) ss_finish_tick(c, sp, racer, v);
+    if (v >= 0) ss_bump_tick(c, sp, racer, v);
     if (g_ss_test_force && racer == racer_for_port(g_me)) {  /* SR_SS_TEST_ATTACK: as if the collision code had found the hit */
         g_ss_test_force = 0;
         for (int p = 0; p < g_players; p++) {
@@ -681,8 +693,10 @@ static void ss_hit_frame(uint32_t r, GcPad* local) {
         put32(m + 12, r);
         send_peer(e->peer, m, sizeof m);
     }
+    static int bump_test;
     if (g_ss_test_at < 0) {
         const char* t = getenv("SR_SS_TEST_ATTACK");
+        if (!t && (t = getenv("SR_SS_TEST_BUMP")) != NULL) bump_test = 1;
         g_ss_test_at = t ? atoi(t) : 0;
         if (t && strchr(t, ',')) g_ss_test_seat = atoi(strchr(t, ',') + 1);
         if (getenv("SR_SS_HITS")) g_ss_hits = atoi(getenv("SR_SS_HITS"));
@@ -698,8 +712,13 @@ static void ss_hit_frame(uint32_t r, GcPad* local) {
         *local = k_neutral;  /* both players coast, stick forward */
         local->stick_y = 228;
         if (g_me + 1 == g_ss_test_seat) {
-            if (r == t0 + 8) g_ss_test_force = 1;
-            if (r >= t0 && r < t0 + 60) local->buttons |= 0x0200u;  /* boost, held (also right with Hold to boost) */
+            if (r == t0 + 8 && !bump_test) g_ss_test_force = 1;
+            if (r >= t0 && r < t0 + 60 && !bump_test) local->buttons |= 0x0200u;  /* boost, held (also right with Hold to boost) */
+            if (bump_test && r >= t0 && r < t0 + 45) {  /* a quarter faster than the racer in front: it runs into it */
+                uint8_t* me = ss_racer(mine);
+                float want = ss_bef(ss_racer(other) + 0xAAC) * 1.25f;
+                if (ss_bef(me + 0xAAC) < want) ss_putf(me + 0xAAC, want);
+            }
             if (r + 2 >= t0 && r < t0) {  /* right behind the other player's racer, same heading and speed */
                 uint8_t* me = ss_racer(mine); const uint8_t* it = ss_racer(other);
                 const float* v = g_ss_vel[other];
@@ -707,7 +726,7 @@ static void ss_hit_frame(uint32_t r, GcPad* local) {
                 if (n > 0.05f) {
                     memcpy(me + 0x1E4, it + 0x1E4, 0x2C);
                     memcpy(me + 0xAA8, it + 0xAA8, 0x10);
-                    for (int k = 0; k < 3; k++) ss_putf(me + SS_POS + k * 4, ss_bef(it + SS_POS + k * 4) - v[k] / n * 2.5f);
+                    for (int k = 0; k < 3; k++) ss_putf(me + SS_POS + k * 4, ss_bef(it + SS_POS + k * 4) - v[k] / n * (bump_test ? 1.5f : 2.5f));
                     me[0x984] = 0; me[0x985] = 0x01; me[0x986] = 0x86; me[0x987] = 0xA0;  /* a full tank (100,000): a boost needs air */
                     rt_log("[sshit] r=%u: test: our racer %d placed 2.5 units behind racer %d (it moves %.2f units a frame)", r, mine + 1, other + 1, n);
                 } else rt_log("[sshit] r=%u: test: racer %d is not moving, no placement", r, other + 1);
@@ -935,6 +954,104 @@ static void ss_pick_frame(void) {  /* once a frame: what no object answered to i
             g_ss_pend[q].on = 0; g_ss_pend_n--;
         }
 }
+/* ---- Bumps ----
+ * When two racers touch, the game works out which one is the stronger right now (speed, heading, the character) and,
+ * in the pass of the stronger one, pushes the other: every frame they touch (collision pass fn 81888D3C from 818892D8;
+ * the push itself is fn 8188D8DC(the pushed racer +0x5B8, a direction in that racer's own frame, two numbers), then
+ * fn 8188D838(the pushed racer, 0x10, 0) unless the pusher's flag +0xBA8 bit 0x100 is set, and the bump sound).
+ * The racer that gets pushed is the OTHER one, not the one whose pass runs. So on the pusher's machine the push
+ * landed on a copy and was gone with the next packet, and the real racer moved only if its own machine happened to
+ * see the two touch as well, a network delay later and from another angle.
+ * As for attacks, the pusher's machine decides: a push by our racer on a racer owned elsewhere also goes to that
+ * racer's owner (M_BUMP, one small message a frame while they touch; none is repeated, a lost one is one frame of
+ * push), which runs the same game functions on its own racer from that racer's step. A push by a racer owned
+ * elsewhere on ours is not worked out here. Nothing is held: the pusher sees the other racer give way when its
+ * record comes back, one round trip later. SR_SS_BUMPS=0: off, as before.
+ * SR_SS_TEST_BUMP=<race frame>[,<seat>] (tests): both players coast; that seat's racer is put right behind the other
+ * player's and kept a quarter faster for 45 frames, so it runs into it. */
+void f_8188D8DC(Cpu* c);
+void f_8188D838(Cpu* c);
+void f_8188D79C(Cpu* c);
+enum { SS_BUMPQ = 16 };
+static struct { uint8_t on, pusher, flags; uint32_t vec[3], k[3]; } g_ss_bump_in[SS_RACERS][SS_BUMPQ];
+static struct { uint8_t left, to, len; uint8_t m[40]; } g_ss_bump_out[8];  /* each message goes out three frames in a row */
+static uint8_t g_ss_bump_seq, g_ss_bump_seen[MAXP][8], g_ss_bump_seen_n[MAXP];
+static int ss_bump_on(void) { static int on = -1; if (on < 0) { const char* e = getenv("SR_SS_BUMPS"); on = e ? atoi(e) : 1; } return on; }
+void ss_event(uint32_t racer, uint32_t kind, uint32_t a, uint32_t b);
+/* patches.txt 8188957C: the game is about to push `victim` (vec: 3 floats on the game's stack; consts: the routine's
+ * table of numbers). 1 = not on this machine */
+int ss_bump(uint32_t pusher, uint32_t victim, uint32_t vec, uint32_t consts) {
+    if (!g_ss_on) return 0;
+    int a = ss_racer_index(pusher), v = ss_racer_index(victim);
+    if (a < 0 || v < 0) return 0;
+    int ours_a = g_ss_owner[a] == g_me, ours_v = g_ss_owner[v] == g_me;
+    ss_event(victim, 3, pusher, (uint32_t)(ours_a ? 1 : 0));
+    if (!ss_bump_on() || (ours_a && ours_v)) { g_ss_bump_n.local += (unsigned)ours_v; return 0; }
+    if (!ours_a) { g_ss_bump_n.skipped++; return 1; }  /* its owner decides, and tells the owner of the racer it pushes */
+    uint8_t m[48] = {'S', 'R', M_BUMP, (uint8_t)g_me, ss_race_id(), (uint8_t)a, (uint8_t)v,
+                     (uint8_t)((ld32(pusher + 0xBA8u) & 0x100u) ? 0 : 1)};
+    put32(m + 8, g_ss_r);
+    for (int k = 0; k < 3; k++) put32(m + 12 + k * 4, ld32(vec + (uint32_t)k * 4u));
+    put32(m + 24, ld32(consts + 0x1BCu)); put32(m + 28, ld32(consts + 0x1C0u)); put32(m + 32, ld32(consts + 0x19Cu));
+    m[36] = ++g_ss_bump_seq;
+    int slot = 0;
+    for (int q = 1; q < 8; q++) if (g_ss_bump_out[q].left < g_ss_bump_out[slot].left) slot = q;
+    g_ss_bump_out[slot].left = 3; g_ss_bump_out[slot].to = (uint8_t)g_ss_owner[v]; g_ss_bump_out[slot].len = 37;
+    memcpy(g_ss_bump_out[slot].m, m, 37);
+    g_ss_bump_n.sent++;
+    rt_log("[ssbump] r=%u: our racer %d pushes racer %d (seat %d's): told (message %u)", g_ss_r, a + 1, v + 1, g_ss_owner[v] + 1, g_ss_bump_seq);
+    return 0;  /* here the game goes on: the copy is pushed for this frame, the sound plays */
+}
+/* net_handle: M_BUMP (seat, race id, pusher, pushed, flags, the sender's race frame, direction 3 x f32, three numbers) */
+static void ss_bump_handle(int p, const uint8_t* m, int len) {
+    if (!g_ss_on || len < 37 || m[3] != p || m[4] != ss_race_id() || m[5] >= SS_RACERS || m[6] >= SS_RACERS) return;
+    int a = m[5], v = m[6];
+    if (g_ss_owner[a] != p || g_ss_owner[v] != g_me) return;
+    for (int q = 0; q < 8 && q < g_ss_bump_seen_n[p]; q++) if (g_ss_bump_seen[p][q] == m[36]) return;  /* a repeat */
+    g_ss_bump_seen[p][g_ss_bump_seen_n[p] % 8] = m[36];
+    g_ss_bump_seen_n[p] = (uint8_t)(g_ss_bump_seen_n[p] < 16 ? g_ss_bump_seen_n[p] + 1 : 8 + (g_ss_bump_seen_n[p] + 1) % 8);
+    g_ss_bump_n.got++;
+    for (int q = 0; q < SS_BUMPQ; q++) {
+        if (g_ss_bump_in[v][q].on) continue;
+        g_ss_bump_in[v][q].on = 1; g_ss_bump_in[v][q].pusher = (uint8_t)a; g_ss_bump_in[v][q].flags = m[7];
+        for (int k = 0; k < 3; k++) { g_ss_bump_in[v][q].vec[k] = get32(m + 12 + k * 4); g_ss_bump_in[v][q].k[k] = get32(m + 24 + k * 4); }
+        return;
+    }
+}
+static float ss_wf(uint32_t w) { float f; memcpy(&f, &w, 4); return f; }
+/* from the racer's step (ss_hit_tick): the pushes other machines' racers gave this racer of ours since the last step */
+static void ss_bump_tick(Cpu* c, uint32_t sp, uint32_t racer, int i) {
+    if (g_ss_owner[i] != g_me) return;
+    uint32_t vec = (sp - 0x200u) & ~15u;  /* free stack between the caller's frame and the call's own */
+    int n = 0;
+    for (int q = 0; q < SS_BUMPQ; q++) {
+        if (!g_ss_bump_in[i][q].on) continue;
+        g_ss_bump_in[i][q].on = 0;
+        if (n++ >= 2) continue;  /* the game gives one push a frame; a burst after a stall is not piled up */
+        for (uint32_t k = 0; k < 3; k++) st32(vec + k * 4u, g_ss_bump_in[i][q].vec[k]);
+        g_ss_call_f[0] = ss_wf(g_ss_bump_in[i][q].k[0]); g_ss_call_f[1] = ss_wf(g_ss_bump_in[i][q].k[1]); g_ss_call_fn = 2;
+        ss_call_game(c, sp, f_8188D8DC, racer + 0x5B8u, vec, 0);
+        if (g_ss_bump_in[i][q].flags & 1) {
+            g_ss_call_f[0] = ss_wf(g_ss_bump_in[i][q].k[2]); g_ss_call_fn = 1;
+            ss_call_game(c, sp, f_8188D838, racer, 0x10, 0);
+        }
+        ss_call_game(c, sp, f_8188D79C, 0xA9011A00u, 0, 0);
+        g_ss_bump_n.applied++;
+        rt_log("[ssbump] r=%u: racer %d pushes our racer %d (told by seat %d): direction %.2f %.2f %.2f, our push now %.3f %.3f %.3f", g_ss_r,
+               g_ss_bump_in[i][q].pusher + 1, i + 1, g_ss_owner[g_ss_bump_in[i][q].pusher] + 1, (double)ss_wf(g_ss_bump_in[i][q].vec[0]),
+               (double)ss_wf(g_ss_bump_in[i][q].vec[1]), (double)ss_wf(g_ss_bump_in[i][q].vec[2]), (double)ss_bef(ss_racer(i) + 0x5B8),
+               (double)ss_bef(ss_racer(i) + 0x5BC), (double)ss_bef(ss_racer(i) + 0x5C0));
+        ss_event(racer, 4, GAME_PLAYERS + g_ss_bump_in[i][q].pusher * GAME_PLAYER_SIZE, 0);
+    }
+}
+static void ss_bump_frame(void) {  /* once a frame: the bump messages still to repeat */
+    for (int q = 0; q < 8; q++) {
+        if (!g_ss_bump_out[q].left) continue;
+        g_ss_bump_out[q].left--;
+        int to = g_ss_bump_out[q].to;
+        if (to != g_me && !g_gone[to] && (g_peers[to].addr.sin_port || to == g_host)) send_peer(to, g_ss_bump_out[q].m, g_ss_bump_out[q].len);
+    }
+}
 /* SR_SS_EVLOG=1 (measuring): what the game's collision pass does to a racer on this machine: an item box taken (kind
  * 2010; a = its task, b = the item type), a ring (2100), caught by another racer's object 2020, knocked by a racer in
  * a powered-up state (kind 1; a = that racer). The test compares the machines: what a racer's owner saw is what
@@ -945,9 +1062,9 @@ void ss_event(uint32_t racer, uint32_t kind, uint32_t a, uint32_t b) {
     int i = ss_racer_index(racer);
     if (!on || !g_ss_on || i < 0) return;
     const uint8_t* q = ss_racer(i);
-    int other = kind == 1 ? ss_racer_index(a) : -1;
+    int other = kind == 1 || kind == 3 || kind == 4 ? ss_racer_index(a) : -1;
     rt_log("[ssev] r=%u racer=%d own=%d kind=%u a=%d b=%u x=%.1f y=%.1f z=%.1f", g_ss_r, i + 1, g_ss_owner[i] == g_me, kind,
-           kind == 1 ? other + 1 : (int)(a & 0xFFFFFF), b, (double)ss_bef(q + SS_POS), (double)ss_bef(q + SS_POS + 4), (double)ss_bef(q + SS_POS + 8));
+           other >= 0 ? other + 1 : (int)(a & 0xFFFFFF), b, (double)ss_bef(q + SS_POS), (double)ss_bef(q + SS_POS + 4), (double)ss_bef(q + SS_POS + 8));
 }
 static uint8_t g_ss_end_have[MAXP];   /* host: this seat is back in the menus and waits */
 static uint32_t g_ss_end_f[MAXP];     /* ... at this session frame of its own */
@@ -1065,6 +1182,8 @@ static void ss_race_reset(void) {
     memset(g_ss_ev_out, 0, sizeof g_ss_ev_out); memset(g_ss_ev_seq, 0, sizeof g_ss_ev_seq);
     memset(g_ss_ev_seen, 0, sizeof g_ss_ev_seen); memset(g_ss_ev_seen_n, 0, sizeof g_ss_ev_seen_n);
     memset(g_ss_pend, 0, sizeof g_ss_pend); g_ss_pend_n = 0; g_ss_pick_forced = 0;
+    memset(g_ss_bump_in, 0, sizeof g_ss_bump_in); memset(g_ss_bump_out, 0, sizeof g_ss_bump_out);
+    memset(g_ss_bump_seen, 0, sizeof g_ss_bump_seen); memset(g_ss_bump_seen_n, 0, sizeof g_ss_bump_seen_n);
     memset(g_ss_end_have, 0, sizeof g_ss_end_have); memset(g_ss_end_f, 0, sizeof g_ss_end_f);
     g_ss_go = 0; g_ss_fast = 0; g_ss_path = 0; g_ss_r = 0;
 }
@@ -1111,6 +1230,7 @@ static int ss_step(GcPad* pads, uint32_t* fp) {
         if (g_ss_owner[i] != g_me) ss_apply(i, r);
     ss_places();
     ss_pick_frame();
+    ss_bump_frame();
     ss_hit_frame(r, &local);
     g_ss_pad[g_me] = local;
     for (int i = 0; i < n; i++) {

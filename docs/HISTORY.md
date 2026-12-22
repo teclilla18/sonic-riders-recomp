@@ -3973,9 +3973,10 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   at 30 a second. With 20% of the racer packets thrown away: two races, finishes and returns, the same final
   places on both machines [confirmed]. 8 seats through one host would still need 1-2 MB/s of upload: open.
 - **Between racers, item boxes and rings (same day, user: "bumps and items"):** read from the collision pass
-  (fn 81888D3C): the game has no bump that blocks a racer; racers meet through the attack test (done), a knock by
-  a racer with flag +0xBB0 bit 8, a soft push, and another racer's object of kind 2020. The last three are applied
-  by each machine to its own racer from what it sees; none showed up in a test race [untested]. Item boxes and
+  (fn 81888D3C): racers meet through the attack test (done), a knock by a racer with flag +0xBB0 bit 8, the bump
+  (first written here as "a soft push" and "the game has no bump": wrong, see the correction below), and another
+  racer's object of kind 2020. The knock and the kind-2020 object are applied by each machine to its own racer
+  from what it sees; neither showed up in a test race [untested]. Item boxes and
   rings were wrong: measured with both machines logging every pickup (`SR_SS_EVLOG=1`), at 150 ms the other
   machine saw 0 of 4 boxes its owner's racers took (and 2 that nobody took) and 61 of 75 rings. The objects' own
   tasks decide "taken" (item box fn 8188043C, ring fn 81848604). Now a racer owned elsewhere takes nothing here,
@@ -3983,3 +3984,11 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   its own "taken" code: 6 of 6 boxes and 77 of 77 rings, 7 of 7 and 72 of 73 with 20% of the packets thrown away
   [confirmed PC, two players]. After it: three races with finishes and returns (same final places, 4,180 checksums
   equal) and the attack test pass.
+- **Correction, bumps (same day, user: "racers do bump each other. I do it all the time"):** the line above was
+  wrong. The bump is in the collision pass from 818892D8: the stronger of two touching racers pushes the OTHER one
+  (fn 8188D8DC on its +0x5B8), on single frames. I had read it as a push on the pass's own racer, called it minor
+  and not tested it. Measured with a scripted bump (`SR_SS_TEST_BUMP`): the push landed on a copy and was thrown
+  away, and the two machines did not even agree who was the stronger (each saw its own racer as it), so nobody was
+  bumped [confirmed]. Fix: the pusher's machine decides and tells the pushed racer's owner (`M_BUMP`), which runs
+  the game's own push on its racer: 4 of 4 pushes arrived 12-13 frames later at 150 ms [confirmed, one run].
+  Not judged: how it feels; nobody has played it.
