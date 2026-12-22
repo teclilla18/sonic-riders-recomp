@@ -555,3 +555,18 @@ replace Amy's default-gear pack. Kept outside git (`characters/Blaze/` in the te
   ISO9660), unpacks ('OOCH' = the Riders bit stream), carves the body (C<letter>DEF_1V.P: I Silver, B Blaze) and board
   (G_SLV.P / G_BLZ.P), writes one .gnm per motion-table slot and calls ninja2glb. Tests: SR_TESTSTATE=<state>:<from
   step>:<to step> (racer 0, drawing only), SR_ATKSHOT=1 (pictures while a psychic attack shows).
+
+## Launcher: Add Silver and Blaze (2026-12-22)
+- Mods page, CHARACTERS AND GEAR (`launcher.cpp` `zg_ui` / `zg_start` / `zg_sink`): runs
+  `setup/add_characters.ps1 -Source <disc image or unpacked folder> -Game <game folder>` hidden and shows its
+  `STEP <text>` / `ERROR <text>` / `DONE` lines. Needs the game's setup tools (python, llvm-mingw) in the tools folder.
+- A disc image is read with DolphinTool (`dolphin_tool` in setup/toolchain.json; `extract -g -s Image<N>.cvm`); we
+  carry no Wii key. Working copy: `<tools>/build/zg-disc`, removed at the end. An unpacked folder needs no Dolphin.
+- `tools/zg_templates/characters/<Name>/` and `gear/<Gear>/`: our own character.ini, motion-map.ini and gear.ini,
+  copied only where the game folder has none (a release may ship its own, with card art). `--keep-gear` keeps a
+  shipped gear.glb. A gltf character without character.glb is not listed by the game (char_slots.c).
+- Test: `SR_LAUNCHER_ZG=<image or folder>` with `SR_LAUNCHER_PAGE=4 SR_LAUNCHER_SHOT=<png>` starts the build at once;
+  the picture waits for it. A test root needs setup/, tools/zg_build_characters.py, tools/zg_templates,
+  tools/ninja2glb and runtime/src/third_party.
+- Other devices: build on the PC, then copy characters/ and gear/ next to the game there (no button yet). Online:
+  every player needs their own build.

@@ -250,6 +250,13 @@ static int read_ini(Added* a, const char* dir, const char* folder) {
         rt_log("[chars] %s: character.ini needs base = <native character> and pack = <file>", dir);
         return 0;
     }
+    if (a->gltf) {  /* its model is built on the player's machine (launcher: Add Silver and Blaze): not listed until then */
+        char p[700];
+        snprintf(p, sizeof p, "%s/character.glb", dir);
+        FILE* gf = fopen(p, "rb");
+        if (!gf) { rt_log("[chars] %s: character.glb is not there yet, left out", dir); return 0; }
+        fclose(gf);
+    }
     if (a->pack[0] && !a->letter) {  /* its model removed (e.g. on a creator's request): not listed, not a hang */
         char p[700];
         snprintf(p, sizeof p, "%s/%s", dir, a->pack);

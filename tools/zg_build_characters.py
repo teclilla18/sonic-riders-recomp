@@ -154,6 +154,9 @@ def main():
     ap.add_argument("out", help="where characters/ and gear/ are written")
     ap.add_argument("--ninja2glb", required=True, help="the ninja2glb program (tools/ninja2glb)")
     ap.add_argument("--only", help="build just this character (Silver or Blaze)")
+    ap.add_argument("--templates", help="a folder with characters/<Name>/ and gear/<Gear>/ settings files "
+                                        "(tools/zg_templates): copied where the output has none yet")
+    ap.add_argument("--keep-gear", action="store_true", help="leave a gear.glb that is already there alone")
     a = ap.parse_args()
     files_dir = os.path.join(a.data, "files") if os.path.isdir(os.path.join(a.data, "files")) else a.data
     index = {}
@@ -191,8 +194,15 @@ def main():
             carve_model(read(gear_pack), 0, os.path.join(work, "gear"))
             gdir = os.path.join(a.out, "gear", gear_name)
             os.makedirs(gdir, exist_ok=True)
-            subprocess.run([a.ninja2glb, os.path.join(gdir, "gear.glb"), os.path.join(work, "gear", "model.gno"),
-                            os.path.join(work, "gear"), "--rigid"], check=True)
+            if not (a.keep_gear and os.path.isfile(os.path.join(gdir, "gear.glb"))):
+                subprocess.run([a.ninja2glb, os.path.join(gdir, "gear.glb"), os.path.join(work, "gear", "model.gno"),
+                                os.path.join(work, "gear"), "--rigid"], check=True)
+            if a.templates:  # our own settings files, only where the player (or a release) has none
+                for sub in (os.path.join("characters", name), os.path.join("gear", gear_name)):
+                    src = os.path.join(a.templates, sub)
+                    for fn in (os.listdir(src) if os.path.isdir(src) else []):
+                        if not os.path.exists(os.path.join(a.out, sub, fn)):
+                            shutil.copyfile(os.path.join(src, fn), os.path.join(a.out, sub, fn))
             print("  %s: %d own clips, %d shared clips" % (name, own, shared), flush=True)
         finally:
             shutil.rmtree(work, ignore_errors=True)

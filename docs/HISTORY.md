@@ -4152,3 +4152,18 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   data and never goes into git or a release.
 - Open: an AI-driven Silver stayed slow and off the racing line in one run (a stick-driven run was normal) [not looked
   into]; float on Running Shoes; sounds; 2-4 players, online, devices; the launcher button for the builder.
+
+
+### 2026-12-22 (later): launcher button "Add Silver and Blaze"
+- New: Mods page > CHARACTERS AND GEAR has "Add Silver and Blaze..." (a Zero Gravity disc image) and "Use an unpacked
+  disc folder...". They run `setup/add_characters.ps1`: it builds ninja2glb once with the setup's llvm-mingw, downloads
+  Dolphin's DolphinTool once (pinned in setup/toolchain.json, unpacked with Windows' tar.exe), reads Image1-3.cvm into
+  the tools folder (about 4 GB, deleted afterwards) and runs `tools/zg_build_characters.py` into the game folder.
+- The builder got `--templates` (our settings files in `tools/zg_templates/`, copied only where none exist) and
+  `--keep-gear` (a gear.glb already there, e.g. a shipped board, is left alone).
+- Game: a `render = gltf` character without its character.glb is left out of the roster (so shipped settings files
+  alone show nothing until the button was used).
+- [confirmed, PC] From the user's USA disc image, through the launcher (off-screen, `SR_LAUNCHER_ZG=<image>`): both
+  glbs byte-identical to the ones raced before, an existing gear.glb kept, the page shows the green done line.
+  Not tested: Windows 10 (its tar.exe may not unpack 7z: the script then tells the player to extract with Dolphin and
+  use the folder button), .rvz/.wbfs images, a PC without the game installed (message only), other regions' discs.
