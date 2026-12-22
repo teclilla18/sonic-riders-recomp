@@ -280,6 +280,11 @@ static void load_xf(uint32_t addr, const uint8_t* data, uint32_t n) {
         gx_draw_air_shoe(matrix, rd32(data + 48), n == 25 ? bend : NULL);
         return;
     }
+    if (addr == GX_XF_CUSTOM_POSE && n >= 2 && n == 2 + rd32(data + 4) * 24u) {
+        void gx_custom_racer_pose_set(unsigned racer, unsigned nodes, const uint8_t* words);
+        gx_custom_racer_pose_set(rd32(data), rd32(data + 4), data + 8);
+        return;
+    }
     if (addr == GX_XF_CUSTOM_RACER && n == 31) {
         uint32_t matrix[24], w[5];
         float v[5];  /* time, then the game's blend: phase of the current clip, phase of the next, weight of the next */
@@ -902,6 +907,31 @@ void gx_air_shoe(const float* transform, unsigned side, const float* bend) {
             cmd[5 + 4 * i + b] = (uint8_t)(words[i] >> (24 - 8 * b));
     pipe_flush();
     gp_submit(cmd, (size_t)(5 + 4 * n));
+}
+
+/* the base racer's skeleton as the game poses it this frame, for an added character that follows it (motion-map.ini
+ * "follow"): per node its matrix relative to node 0 and its inverse bind matrix (3x4 rows each). Sent right before
+ * that racer's gx_custom_racer_blend. */
+void gx_custom_racer_pose(unsigned racer, unsigned nodes, const float* rel, const float* inv_bind) {
+    static uint8_t cmd[5 + (2 + 160 * 24) * 4];
+    if (!nodes || nodes > 160) return;
+    const uint32_t count = 2 + nodes * 24;
+    cmd[0] = 0x10; cmd[1] = (uint8_t)((count - 1) >> 8); cmd[2] = (uint8_t)(count - 1);
+    cmd[3] = GX_XF_CUSTOM_POSE >> 8; cmd[4] = GX_XF_CUSTOM_POSE & 255;
+    uint8_t* o = cmd + 5;
+    const uint32_t head[2] = {racer, nodes};
+    for (int i = 0; i < 2; i++) { o[0] = (uint8_t)(head[i] >> 24); o[1] = (uint8_t)(head[i] >> 16); o[2] = (uint8_t)(head[i] >> 8); o[3] = (uint8_t)head[i]; o += 4; }
+    for (unsigned k = 0; k < nodes; k++)
+        for (int part = 0; part < 2; part++) {
+            const float* src = (part ? inv_bind : rel) + 12 * k;
+            for (int i = 0; i < 12; i++) {
+                uint32_t w;
+                memcpy(&w, &src[i], 4);
+                o[0] = (uint8_t)(w >> 24); o[1] = (uint8_t)(w >> 16); o[2] = (uint8_t)(w >> 8); o[3] = (uint8_t)w; o += 4;
+            }
+        }
+    pipe_flush();
+    gp_submit(cmd, 5 + count * 4);
 }
 
 void gx_custom_racer(const float* board, const float* ground, unsigned racer, int anim_id, float time) {

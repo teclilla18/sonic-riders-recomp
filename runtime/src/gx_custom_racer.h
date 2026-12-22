@@ -35,6 +35,10 @@ typedef struct {
     CrAnim* anim; int nanim;
     /* motion map */
     int map_id[128]; int map_clip[128]; int map_ground[128]; float map_end[128]; int nmap; int default_clip;
+    /* "follow = <own joint>:<base node> ...": the figure follows the base racer's live skeleton (the game animates the
+     * base; each of our joints is carried by the base node it names) wherever the motion map names no clip */
+    int follow[1024]; int nfollow; int follow_gear;  /* base node per joint (-1 = its parent's); the gear's base node */
+    float bind_pos[1024][3];  /* our joints' places in the bind pose */
     float gear_offset[3];
     float card_offset[3], card_yaw;  /* card: the figure moved (model units) and turned about its up axis (degrees) */
     float card_scale;       /* Player Entry card: size of the figure (motion-map.ini "card_scale", default 1) */
@@ -198,6 +202,16 @@ static int cr_load(CrModel* m, unsigned racer) {
     for (int j = 0; j < m->njoints; j++) {
         m->joint_node[j] = (int)(skin->joints[j] - d->nodes);
         if (skin->inverse_bind_matrices) cgltf_accessor_read_float(skin->inverse_bind_matrices, (cgltf_size)j, m->inv_bind[j], 16);
+        if (j < 1024) {  /* the joint's place in the bind pose: -R^-1 t of the inverse bind matrix (column-major) */
+            const float* q = m->inv_bind[j];
+            const float a[3] = {q[0], q[4], q[8]}, b[3] = {q[1], q[5], q[9]}, c[3] = {q[2], q[6], q[10]};
+            const float co[3][3] = {{b[1] * c[2] - b[2] * c[1], b[2] * c[0] - b[0] * c[2], b[0] * c[1] - b[1] * c[0]},
+                                    {c[1] * a[2] - c[2] * a[1], c[2] * a[0] - c[0] * a[2], c[0] * a[1] - c[1] * a[0]},
+                                    {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]}};
+            const float det = a[0] * co[0][0] + a[1] * co[0][1] + a[2] * co[0][2];
+            for (int r = 0; r < 3; r++)
+                m->bind_pos[j][r] = fabsf(det) > 1e-12f ? -(co[0][r] * q[12] + co[1][r] * q[13] + co[2][r] * q[14]) / det : 0;
+        }
         else { memset(m->inv_bind[j], 0, 64); m->inv_bind[j][0] = m->inv_bind[j][5] = m->inv_bind[j][10] = m->inv_bind[j][15] = 1; }
     }
     if (!cr_read_meshes(d, 1, &m->pos, &m->nrm, &m->uv, &m->j, &m->w, &m->idx, &m->prim, &m->nprim, &m->nverts, &m->nidx)) {
@@ -240,8 +254,8 @@ static int cr_load(CrModel* m, unsigned racer) {
     snprintf(path, sizeof path, "%s/motion-map.ini", dir);
     FILE* f = fopen(path, "r");
     while (f && fgets(line, sizeof line, f)) {
-        char key[32], val[64];
-        if (line[0] == '#' || sscanf(line, " %31[^= ] = %63[^\r\n]", key, val) != 2) continue;
+        char key[32], val[512];
+        if (line[0] == '#' || sscanf(line, " %31[^= ] = %511[^\r\n]", key, val) != 2) continue;
         int ground = 0;  /* "<id> = <clip>, ground": an on-foot clip, placed on the ground instead of the board */
         float end = 0;   /* "<id> = <clip>, end 40": plays once to that frame (60 a second) and holds there */
         char* comma = strchr(val, ',');
@@ -254,6 +268,15 @@ static int cr_load(CrModel* m, unsigned racer) {
         }
         if (!strcmp(key, "offset")) { sscanf(val, "%f %f %f", &m->gear_offset[0], &m->gear_offset[1], &m->gear_offset[2]); continue; }
         if (!strcmp(key, "gear_joint")) { m->gear_joint = atoi(val); continue; }
+        if (!strcmp(key, "follow_gear")) { m->follow_gear = atoi(val); continue; }
+        if (!strcmp(key, "follow")) {  /* may be given on several lines */
+            if (!m->nfollow) for (int j = 0; j < 1024; j++) m->follow[j] = -1;
+            for (char* t = strtok(val, " ,"); t; t = strtok(NULL, " ,")) {
+                int a, b;
+                if (sscanf(t, "%d:%d", &a, &b) == 2 && a >= 0 && a < 1024 && b >= 0 && b < 160) { m->follow[a] = b; m->nfollow++; }
+            }
+            continue;
+        }
         if (!strcmp(key, "card_offset")) { sscanf(val, "%f %f %f", &m->card_offset[0], &m->card_offset[1], &m->card_offset[2]); continue; }
         if (!strcmp(key, "card_yaw")) { m->card_yaw = (float)atof(val); continue; }
         if (!strcmp(key, "card_scale")) { m->card_scale = (float)atof(val); if (m->card_scale < 0.1f || m->card_scale > 10.0f) m->card_scale = 1.0f; continue; }
@@ -402,6 +425,73 @@ static void cr_pose(const CrModel* m, int clip, float time, float phase, float h
     }
 }
 
+/* the base racer's skeleton of this frame (gx_fifo.c GX_XF_CUSTOM_POSE), used by the next draw of that racer */
+static struct { unsigned nodes; int fresh; float rel[160][12], ib[160][12]; } g_cr_base[8];
+void gx_custom_racer_pose_set(unsigned racer, unsigned nodes, const uint8_t* words) {
+    if (racer >= 8 || nodes > 160) return;
+    for (unsigned k = 0; k < nodes; k++)
+        for (int part = 0; part < 2; part++)
+            for (int i = 0; i < 12; i++) {
+                const uint8_t* b = words + 4 * (k * 24 + (unsigned)part * 12 + (unsigned)i);
+                uint32_t w = ((uint32_t)b[0] << 24) | ((uint32_t)b[1] << 16) | ((uint32_t)b[2] << 8) | b[3];
+                memcpy(part ? &g_cr_base[racer].ib[k][i] : &g_cr_base[racer].rel[k][i], &w, 4);
+            }
+    g_cr_base[racer].nodes = nodes;
+    g_cr_base[racer].fresh = 1;
+}
+/* 3x4 rows a * b */
+static void cr_mul34(float* o, const float* a, const float* b) {
+    for (int r = 0; r < 3; r++)
+        for (int c = 0; c < 4; c++)
+            o[r * 4 + c] = a[r * 4] * b[c] + a[r * 4 + 1] * b[4 + c] + a[r * 4 + 2] * b[8 + c] + (c == 3 ? a[r * 4 + 3] : 0);
+}
+/* The follow pose: each joint's skin matrix (column-major 4x4, model space of base node 0) = the base node's skin matrix
+ * (its matrix * its inverse bind) after moving our part so that its joint sits on the base node's joint. Returns 0 when
+ * the model has no follow list or no pose came this frame. */
+static int cr_follow(CrModel* m, unsigned racer, float (*jm)[16], float* gear16) {
+    if (!m->nfollow || racer >= 8 || !g_cr_base[racer].fresh) return 0;
+    g_cr_base[racer].fresh = 0;
+    const unsigned nb = g_cr_base[racer].nodes;
+    static float skin[160][12], bpos[160][3];
+    for (unsigned i = 0; i < nb; i++) {
+        const float* ib = g_cr_base[racer].ib[i];
+        cr_mul34(skin[i], g_cr_base[racer].rel[i], ib);
+        /* the node's place in the bind pose: -R^-1 t of its inverse bind matrix */
+        const float a[3] = {ib[0], ib[1], ib[2]}, b[3] = {ib[4], ib[5], ib[6]}, c[3] = {ib[8], ib[9], ib[10]};
+        const float co[3][3] = {{b[1] * c[2] - b[2] * c[1], b[2] * c[0] - b[0] * c[2], b[0] * c[1] - b[1] * c[0]},
+                                {c[1] * a[2] - c[2] * a[1], c[2] * a[0] - c[0] * a[2], c[0] * a[1] - c[1] * a[0]},
+                                {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]}};
+        const float det = a[0] * co[0][0] + a[1] * co[0][1] + a[2] * co[0][2];
+        for (int r = 0; r < 3; r++)
+            bpos[i][r] = fabsf(det) > 1e-12f ? -(co[0][r] * ib[3] + co[1][r] * ib[7] + co[2][r] * ib[11]) / det : 0;
+    }
+    for (int j = 0; j < m->njoints && j < 1024; j++) {
+        int node = m->joint_node[j], base = -1;
+        for (int hop = 0; node >= 0 && hop < 64; hop++) {  /* its own entry, else the nearest ancestor's */
+            for (int k = 0; k < m->njoints && k < 1024; k++)
+                if (m->joint_node[k] == node && m->follow[k] >= 0) { base = m->follow[k]; break; }
+            if (base >= 0) break;
+            node = m->parent[node];
+        }
+        if (base < 0 || (unsigned)base >= nb) base = 0;
+        const float* S = skin[base];
+        const float d[3] = {bpos[base][0] - m->bind_pos[j][0], bpos[base][1] - m->bind_pos[j][1], bpos[base][2] - m->bind_pos[j][2]};
+        float* o = jm[j];
+        for (int r = 0; r < 3; r++) {
+            o[r] = S[r * 4]; o[4 + r] = S[r * 4 + 1]; o[8 + r] = S[r * 4 + 2];
+            o[12 + r] = S[r * 4] * d[0] + S[r * 4 + 1] * d[1] + S[r * 4 + 2] * d[2] + S[r * 4 + 3];
+        }
+        o[3] = o[7] = o[11] = 0; o[15] = 1;
+    }
+    if (gear16) {
+        const unsigned g = (unsigned)m->follow_gear < nb ? (unsigned)m->follow_gear : 0;
+        const float* W = g_cr_base[racer].rel[g];
+        for (int r = 0; r < 3; r++) { gear16[r] = W[r * 4]; gear16[4 + r] = W[r * 4 + 1]; gear16[8 + r] = W[r * 4 + 2]; gear16[12 + r] = W[r * 4 + 3]; }
+        gear16[3] = gear16[7] = gear16[11] = 0; gear16[15] = 1;
+    }
+    return 1;
+}
+
 void gx_draw_custom_racer(const uint32_t* board, const uint32_t* ground_mtx, unsigned racer, int anim_id, float time,
                           int anim_from, float phase_from, float phase, float weight) {
     if (g_drop || racer >= 8) return;
@@ -416,7 +506,8 @@ void gx_draw_custom_racer(const uint32_t* board, const uint32_t* ground_mtx, uns
     if (m->loaded < 0) return;
     int clip = m->default_clip, on_ground = 0;
     float hold = 0;
-    for (int i = 0; i < m->nmap; i++) if (m->map_id[i] == anim_id) { clip = m->map_clip[i]; on_ground = m->map_ground[i]; hold = m->map_end[i]; }
+    int mapped = 0;
+    for (int i = 0; i < m->nmap; i++) if (m->map_id[i] == anim_id) { clip = m->map_clip[i]; on_ground = m->map_ground[i]; hold = m->map_end[i]; mapped = 1; }
     /* the clip the game is leaving (its "current" one), while it blends to anim_id: vanilla racers show both */
     int clip_from = m->default_clip, ground_from = 0, blend = anim_id >= 0 && anim_from >= 0 && weight < 0.999f;
     float hold_from = 0;
@@ -473,6 +564,12 @@ void gx_draw_custom_racer(const uint32_t* board, const uint32_t* ground_mtx, uns
     }
     static float jm[1024][16];
     for (int j = 0; j < m->njoints && j < 1024; j++) cr_mul(jm[j], world[m->joint_node[j]], m->inv_bind[j]);
+    /* no clip of its own for this animation: the figure follows the base racer's skeleton as the game poses it */
+    static float follow_gear[16];
+    const int following = !mapped && anim_id >= 0 && ground_mtx && cr_follow(m, racer, jm, follow_gear);
+    if (following) transform = ground_mtx;
+    if (racer < 8) g_cr_base[racer].fresh = 0;
+    const float* gear_world = following ? follow_gear : m->gear_joint >= 0 && m->gear_joint < m->njoints ? world[m->joint_node[m->gear_joint]] : NULL;
     static float (*sp)[3], (*sn)[3];
     static int cap;
     if (cap < m->nverts) { cap = m->nverts; sp = realloc(sp, sizeof *sp * (size_t)cap); sn = realloc(sn, sizeof *sn * (size_t)cap); }
@@ -495,7 +592,7 @@ void gx_draw_custom_racer(const uint32_t* board, const uint32_t* ground_mtx, uns
      * "ground" puts the figure on the base itself. When the underside of our gear would be below the base's plane,
      * figure and gear are lifted together along the base's up axis by the missing height. Not on the card. */
     uint32_t lifted[12];
-    if (m->gnprim && anim_id >= 0 && ground_mtx) {
+    if (m->gnprim && anim_id >= 0 && ground_mtx && !following) {
         if (!m->gear_low_set) {
             m->gear_low_set = 1;
             m->gear_low = 0;
@@ -504,7 +601,7 @@ void gx_draw_custom_racer(const uint32_t* board, const uint32_t* ground_mtx, uns
         float tm[12], gm[12], g[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
         memcpy(tm, transform, sizeof tm);
         memcpy(gm, ground_mtx, sizeof gm);
-        if (m->gear_joint >= 0 && m->gear_joint < m->njoints) memcpy(g, world[m->joint_node[m->gear_joint]], sizeof g);
+        if (gear_world) memcpy(g, gear_world, sizeof g);
         const float ly = m->gear_offset[1] + m->gear_low;  /* the underside, in the gear joint's space */
         const float px = g[12] + g[0] * m->gear_offset[0] + g[4] * ly + g[8] * m->gear_offset[2];
         const float py = g[13] + g[1] * m->gear_offset[0] + g[5] * ly + g[9] * m->gear_offset[2];
@@ -531,7 +628,7 @@ void gx_draw_custom_racer(const uint32_t* board, const uint32_t* ground_mtx, uns
         uint32_t gt[12];
         float tm[12], g[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}, o[12];
         memcpy(tm, transform, sizeof tm);
-        if (m->gear_joint >= 0 && m->gear_joint < m->njoints) memcpy(g, world[m->joint_node[m->gear_joint]], sizeof g);
+        if (gear_world) memcpy(g, gear_world, sizeof g);
         g[12] += g[0] * m->gear_offset[0] + g[4] * m->gear_offset[1] + g[8] * m->gear_offset[2];
         g[13] += g[1] * m->gear_offset[0] + g[5] * m->gear_offset[1] + g[9] * m->gear_offset[2];
         g[14] += g[2] * m->gear_offset[0] + g[6] * m->gear_offset[1] + g[10] * m->gear_offset[2];

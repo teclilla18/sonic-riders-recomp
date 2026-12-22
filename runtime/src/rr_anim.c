@@ -2693,6 +2693,23 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
         else m_mul(g, X, base);
         if (n > 2) m_mul(m, X, g_gw[1]);
         else memcpy(m, g, sizeof m);
+        {   /* the base racer's skeleton as posed this frame, relative to node 0, with each node's inverse bind
+             * matrix: a character whose motion map says "follow" is drawn on it (gx_custom_racer.h) */
+            void gx_custom_racer_pose(unsigned racer, unsigned nodes, const float* rel, const float* inv_bind);
+            static float rel[160][12], ibm[160][12];
+            Mtx r0;
+            if (n > 0 && n <= 160 && m_inv(r0, g_gw[0])) {
+                for (int i = 0; i < n; i++) {
+                    Mtx t, ib;
+                    m_mul(t, r0, g_gw[i]);
+                    memcpy(rel[i], t, sizeof t);
+                    if (g_nodes.flags[i] & 8u) { memset(ib, 0, sizeof ib); ib[0][0] = ib[1][1] = ib[2][2] = 1.0f; }
+                    else m_load(ib, g_nodes.node_ea[i] + 0x30u);
+                    memcpy(ibm[i], ib, sizeof ib);
+                }
+                gx_custom_racer_pose((unsigned)ri, (unsigned)n, &rel[0][0], &ibm[0][0]);
+            }
+        }
         custom_racer_send(ri, racer, &m[0][0], &g[0][0]);
         return;
     }
