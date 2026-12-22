@@ -581,6 +581,26 @@ static void send_peer(int p, const uint8_t* msg, int len) {
     net_sendto(msg, len, &g_peers[p].addr);
 }
 
+/* The same message to several seats (bit p of `seats`). Seats reached through the online server share one packet:
+ * the server copies it (relay_wrap_seats). Seats with a direct link, and LAN seats, get their own. Returns the
+ * number of packets that left this machine. */
+static int send_seats(unsigned seats, const uint8_t* msg, int len) {
+    unsigned via = 0; int sent = 0;
+    for (int p = 0; p < MAXP; p++) {
+        if (!(seats >> p & 1)) continue;
+        struct sockaddr_in real;
+        int seat = relay_seat_of(&g_peers[p].addr);
+        if (seat >= 0 && seat < 8 && !relay_direct_to(&g_peers[p].addr, &real)) via |= 1u << seat;
+        else { send_peer(p, msg, len); sent++; }
+    }
+    if (via) {
+        uint8_t w[1600];
+        int k = relay_wrap_seats(msg, len, via, w, sizeof w);
+        if (k) { sendto(g_sock, (const char*)w, k, 0, (const struct sockaddr*)relay_server(), sizeof(struct sockaddr_in)); sent++; }
+    }
+    return sent;
+}
+
 /* A guest who leaves a room of 3-4 (or stops answering) no longer ends the race for everyone: the host fills that
  * seat from the next frame it has not sent yet with a neutral controller carrying PAD_SEAT_LEFT (never a real
  * button), so every machine sees the departure in the same frame and does the same thing (seat_left_frame). */

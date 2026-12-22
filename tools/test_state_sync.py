@@ -2,7 +2,8 @@
 """State sync prototype (SR_SS, runtime/src/statesync.inc): race a room of PC copies and measure it.
 
     py -3 tools/test_state_sync.py --exe build/host-mingw/sonicriders.exe --iso <image.iso> --out build/ss/run1
-        [--players 2] [--seat-ms 0,150] [--jitter-ms 10] [--loss 0.02] [--ss 0] [--extrap] [--race-frames 2400]
+        [--players 2-8] [--seat-ms 0,150] [--jitter-ms 10] [--loss 0.02] [--ss 0] [--extrap] [--race-frames 2400]
+        [--kill <seat>:<race frame>]  (that player closes the game in the middle of a race)
 
 Racers: the self-driving flow puts seat 1 on Sonic's Shoes and the others on Shadow's Shoes (--pick changes it); the
 Running Gear's own files (--assets, default build/net/assets: running-shoes/ models and animations, effects, sounds)
@@ -56,6 +57,9 @@ def main():
                     help="<seat>:<SR_AUTO_PICK value>, e.g. 1:0,-1,soap (Sonic's Soap Shoes) or 2:10,19 (Super Shadow); "
                          "default: seat 1 Sonic's Shoes, the others Shadow's Shoes")
     ap.add_argument("--seat-env", action="append", default=[], help="extra <seat>:KEY=VALUE for one game, e.g. 1:SR_CAMTARGET=2")
+    ap.add_argument("--kill", action="append", default=[],
+                    help="<seat>:<race frame>: close that seat's game without a goodbye once it has logged that race "
+                         "frame (a player who leaves in the middle of a race); the run goes on with the others")
     args = ap.parse_args()
 
     root = args.out.resolve()
@@ -120,6 +124,8 @@ def main():
             time.sleep(3 if i == 0 else 1)
         deadline = time.monotonic() + args.timeout
         said = set()
+        kills = {int(k.split(":")[0]): int(k.split(":")[1]) for k in args.kill}
+        killed = set()
         marks = ("[auto] opening Online", "[auto] starting the room", "[ss] frame", "state sync on", "session ended",
                  "no longer match", "crash", "Exception", "[ssfin]", "crossed the finish line", "[standings]",
                  "end-of-race menu", "DESYNC", "desync", "[ssdiag]")
@@ -131,7 +137,12 @@ def main():
                     if any(m in line for m in marks) and (i, line) not in said:
                         said.add((i, line))
                         print(f"p{i + 1}: {line[:230]}", flush=True)
-            dead = [i + 1 for i, g in enumerate(games) if g.poll() is not None]
+            for seat, at in kills.items():
+                if seat not in killed and max([int(x) for x in re.findall(r"\[sspos\] r=(\d+) ", texts[seat - 1])] or [0]) >= at:
+                    games[seat - 1].terminate()
+                    killed.add(seat)
+                    print(f"KILLED the game of seat {seat} at its race frame {at} or later (no goodbye)", flush=True)
+            dead = [i + 1 for i, g in enumerate(games) if g.poll() is not None and i + 1 not in killed]
             if dead:
                 print(f"STOPPED EARLY: game of seat {dead} exited", flush=True)
                 break
@@ -139,7 +150,7 @@ def main():
                 done = [max([int(x) for x in re.findall(r"\[sspos\] r=(\d+) ", t)] or [0]) for t in texts]
             else:  # lockstep: the session frame since the race phase began is not logged; count [net] frames
                 done = [max([int(x) for x in re.findall(r"\[net\] frame (\d+): waited", t)] or [0]) - 3000 for t in texts]
-            if min(done) >= args.race_frames:
+            if min(d for i, d in enumerate(done) if i + 1 not in killed) >= args.race_frames:
                 break
         else:
             print("TIMEOUT", flush=True)
@@ -156,10 +167,10 @@ def main():
         for px in proxies:
             px.stop()
         print("games still running:", sum(g.poll() is None for g in games), flush=True)
-    report(logs)
+    report(logs, killed)
 
 
-def report(logs):
+def report(logs, killed=()):
     texts = [p.read_text(errors="replace") for p in logs]
     for i, t in enumerate(texts):
         ss = [line for line in t.splitlines() if line.startswith("[ss] frame") and "sent" in line]
@@ -177,8 +188,9 @@ def report(logs):
                 print(f"p{i + 1}: {line[:140]}")
     ends = [re.findall(r"\[ssfin\] race \w+ ended with the places \(racers 1-\d+\):([ \d]+)", t) for t in texts]
     for k in range(max((len(e) for e in ends), default=0)):
-        rows = [e[k].strip() if k < len(e) else "(not reached)" for e in ends]
-        same = all(r == rows[0] for r in rows)
+        rows = [e[k].strip() if k < len(e) else "(left)" if i + 1 in killed else "(not reached)" for i, e in enumerate(ends)]
+        stay = [r for i, r in enumerate(rows) if not (i + 1 in killed and r == "(left)")]
+        same = all(r == stay[0] for r in stay)
         print(f"race {k + 1}: final places of racers 1-8: {' | '.join(rows)}  -> {'the same on every machine' if same else 'DIFFERENT'}")
     # SR_SS_EVLOG=1: what happened to each racer (item box, ring, caught, knocked) as its owner's machine saw it,
     # against what the other machines saw happen to their copy of it (one race only).
@@ -197,7 +209,10 @@ def report(logs):
                 if j == i:
                     continue
                 gave = [e for e in ev if e[3] == 3 and e[5] in owned[i] and e[1] in owned[j]]
-                got = [e for e in other if e[1] in owned[j] and e[5] in owned[i] and e[3] in (3, 4)]
+                got = [e for e in other if e[1] in owned[j] and e[5] in owned[i] and e[3] == 4]
+                # what the pushed racer's own machine worked out by itself with its copy of the pusher: not applied
+                # there (the pusher's machine decides), so a push the pushed player saw coming and did not get
+                alone = [e for e in other if e[1] in owned[j] and e[5] in owned[i] and e[3] == 3]
                 used, gaps = set(), []
                 for t in gave:
                     best = None
@@ -209,11 +224,13 @@ def report(logs):
                     if best is not None:
                         used.add(best)
                         gaps.append(got[best][0] - t[0])
-                if gave or got:
+                both = sum(1 for e in alone if any(t[1] == e[1] and t[5] == e[5] and abs(t[0] - e[0]) <= 45 for t in gave))
+                if gave or got or alone:
                     gap = f" ({sum(gaps) / len(gaps):+.1f} frames apart on average)" if gaps else ""
-                    print(f"bumps: p{i + 1}'s racers pushed p{j + 1}'s racers {len(gave)} times on p{i + 1}'s screen; {len(used)} of them "
-                          f"happened to the real racer on p{j + 1}{gap}, {len(gave) - len(used)} did not, and {len(got) - len(used)} "
-                          f"happened there that p{i + 1} did not see")
+                    print(f"bumps: p{i + 1}'s racers pushed p{j + 1}'s racers on {len(gave)} frames on p{i + 1}'s screen; {len(used)} of them "
+                          f"were applied to the real racer on p{j + 1}{gap}, {len(gave) - len(used)} were not, {len(got) - len(used)} "
+                          f"were applied without one; p{j + 1} by itself saw such a push on {len(alone)} frames "
+                          f"({both} near one that p{i + 1} told, {len(alone) - both} that p{i + 1} never saw: no push for anyone)")
         for kind in sorted({e[3] for ev in evs for e in ev} - {3, 4}):
             for i, ev in enumerate(evs):
                 truth = [e for e in ev if e[1] in owned[i] and e[3] == kind]

@@ -308,9 +308,9 @@ the same on both machines, 3,579 checksums equal after the returns [confirmed]. 
 in these runs (3 race frames apart, inside the delay): both first for a moment, then the same order everywhere.
 The attack test and three more race-and-return cycles (60 and 30 a second) pass with the new packets.
 
-For 8 seats: every machine would need the other 7 players' racers, 7 x 37 = ~260 KB/s to each machine at 60 a
-second, ~150 KB/s at 30. Through one host that is ~1-2 MB/s of upload, too much for a home line: the passing-on
-belongs to the online server, or the players' rate has to follow the room size. Not built.
+For 8 seats: every machine needs the other 7 players' racers, 7 x 37 = ~260 KB/s to each machine at 60 a
+second, ~150 KB/s at 30. The upload is one packet per racer since "Three to eight players" below (the server
+copies it); the download still has to follow the room size (rate, or near racers only). Not built.
 
 ## The finish, the results and the way back to the menus (2026-12-22)
 
@@ -374,9 +374,67 @@ with real passes of the line (the table) never crashed. A check around that stat
 register comes back changed) stays in the prototype until this is explained.
 
 Not done here: the picture stands still while a machine waits at the meeting point (0.02-1.1 s); a player leaving
-during a state-sync race or at the meeting point; more than two seats (a guest talks to the host only, so with 3+
-seats the guests' racers and `M_SSEND` need passing on); save data (records, rings) differs between the machines
+during a state-sync race or at the meeting point and more than two seats (both in "Three to eight players"
+below since); save data (records, rings) differs between the machines
 after a race, which nothing checks. `SR_SS_FINISH=0` turns the finish rule off (the old behaviour).
+
+## Three to eight players (2026-12-22)
+
+Nothing in the prototype was two-seat only, and the earlier line here ("a guest talks to the host only, so the
+guests' racers need passing on") was wrong: guests learn every seat's address from the host (`M_SEATS`, once a
+second, there for host hand-over) and `M_STATE`, `M_HIT` and `M_BUMP` are taken from any seat. A room of 3 raced on
+the first try. What the rooms of 3-8 then showed, and what was built for it:
+
+- **One packet for the whole room.** A racer's packet went out once per other seat (4 seats: 180 packets, 46-55
+  KB/s up for a guest; 8 seats would be 420 packets, ~230 KB/s up). The online server's DATA message has always
+  carried a seat mask (server/relay `data()`), so `send_seats()` (netplay.c, `relay_wrap_seats` in relay.c) sends
+  one packet with the mask of every seat reached through the server; seats with a direct link and LAN seats still
+  get their own. No server change. 8 seats now: **60 packets and ~32 KB/s up per player** in the race (541-551
+  bytes a frame), 7 packets a frame down = ~230 KB/s (1.8 Mbit/s); the server passes ~1.8 MB/s on for a full
+  room. `SR_SS_FAN=0` is the old per-seat sending. The download is the open part ("Data size": rate per room
+  size, or only the near racers at 60 a second).
+- **The return to lockstep in a big room on slow lines.** First 8-seat cycle (lines of 0-150 ms, 10 ms jitter,
+  input delay 26 frames): race and places fine, but back in the menus the lockstep waits went from 0.1 to 5-22 ms
+  a frame and the host dropped the seats at 120 and 150 ms ("fell behind") within ~1,000 frames. Cause:
+  `ss_resume` set every counter to `go - 1`, so every machine owed every other the first 26 frames of all 8 seats
+  at once (1,728 bytes; an input packet holds ~13 frames of 8 seats), and the far seats crawled at 3 frames per
+  round trip. A session start avoids that: its first `g_delay` frames are neutral for all and never sent. The
+  resume now does the same (frames `go .. go + g_delay - 1` neutral in every ring, counters at
+  `go - 1 + g_delay`). After: waits 0.00-0.19 ms, nobody dropped [confirmed, 4 cycles of 8].
+- **A player who leaves in the middle of a race.** Before: the racer of a closed game stood still on the others'
+  machines, never finished, and the race never ended for anyone (3 seats, seat 3 closed at race frame 700: both
+  others finished at ~2,600 and sat in the race until the test's time ran out). Lockstep's watch
+  (`confirm_inputs`) does not run during a state-sync race, so `ss_watch` does it: host, `SR_SS_QUIET` seconds (4)
+  without a packet from a seat: `drop_seat` (told, neutral after the return, as in lockstep), the racer's owner
+  becomes the host and the game's CPU drives it from where it was (racer +0xBC = 1, what `seat_left_frame` does in
+  lockstep); the host's packets for that racer carry flag 0x40 in byte 5 and the others take the host as owner from
+  the first one (`ss_seat_gone`). Unanswered hit messages follow the racer's owner. A guest whose **host** is
+  silent for 6 s ends its session with "the host stopped answering": no hand-over of the host's part in a
+  state-sync race yet.
+
+Tested [confirmed, PC, one machine, all seats through the local server with their own delay, Running Gear files
+loaded, each seat its own character; the self-driving players, `SR_AUTO_LASTLAP=2` for the cycles]:
+
+| Room | Lines (one way) | Result |
+|---|---|---|
+| 3 seats + 5 CPU, one race | 0 / 150 / 80 ms | pickups 1/1 boxes, 23+1 rings seen on both other machines, none wrong |
+| 4 seats + 4 CPU, 3 cycles | 0 / 150 / 80 / 40 ms | places of all 8 the same on 4 machines each race; a natural close finish (9 race frames apart on two guests) sorted the same everywhere |
+| 8 seats, one race | 0-150 ms | 10 of 10 bump frames told and applied (+4 to +19 frames); pickups all seen; racers shown 2-17 frames of travel behind (= the two lines' delay, no prediction) |
+| 8 seats, 4 cycles (after the resume fix) | 0-150 ms, 10 ms jitter | places the same on 8 machines each race; 50,305 checksums equal on the host; bumps 7 of 7; pickups 301 of 308 (the 7: one ring taken after its taker's finish) |
+| 3 seats, seat 3 closed mid-race | 0 / 150 / 80 ms | host took the racer over 4 s later, it finished 8th; 3 cycles, places the same on both, 6,928 checksums equal; the next races start with that racer as the host's |
+| 8 seats, seats 5 and 8 closed mid-race | 0-150 ms, 10 ms jitter | 4 cycles, places the same on the 6 machines left, 38,923 checksums equal |
+| 3 seats, host closed mid-race | 0 / 150 / 80 ms | both guests: "the host stopped answering" after 6 s, back to Mode Select |
+| 2 seats, after all of it | 0 / 150 ms (+ 10 ms jitter, 1% loss for the cycles) | 2 cycles: places and pickups equal, 4,177 checksums; scripted attack delivered and confirmed after 20 frames; lockstep alone (`--ss 0`) 5,379 checksums equal |
+
+Bumps with delay, seen in the 8-seat runs: besides the pushes the pusher's machine told (all applied), the pushed
+racer's own machine worked out a push from its copy of the other racer about as often (8 frames against 7 told,
+6 of them with no told push near): the two screens disagree on whether they touched, and only the pusher's
+screen counts. Letting the pushed machine apply its own as well (with the told ones of the same contact
+dropped) is an open choice; it needs someone playing to judge.
+
+Not done: hand-over when the host leaves during a race; a player leaving exactly at the meeting point is covered
+by the same watch but was not tested; 8 seats were 8 games on one PC, never 8 machines, no phones or Switch;
+`tools/test_state_sync.py --kill <seat>:<race frame>` closes a seat's game in a run.
 
 ## What is not built or tested (the real work)
 
@@ -387,15 +445,16 @@ after a race, which nothing checks. `SR_SS_FINISH=0` turns the finish rule off (
    machine's own. Finishes and places are decided now (section above); times on the results list are each
    owner's.
 3. **After the race.** Done for two seats (section above): no memory is sent, the room meets on the first menu
-   frame and goes on in lockstep. Open: a player leaving on the way, 3+ seats, a picture for the wait.
-4. **Data size.** Done for two seats ("Data size" above): 36 KB/s a player at 60 a second, 21 at 30. Open: who
-   passes the racers on in a room of 3-8 (the server's limits: 1024-byte payload, 910 packets/s per session), and
-   the rate per room size.
+   frame and goes on in lockstep, for 2-8 seats ("Three to eight players"). Open: the host leaving, a picture
+   for the wait.
+4. **Data size.** 36 KB/s up a player at 60 a second, 21 at 30, for any room size (the server copies one packet
+   to the room). Open: the download in a room of 8 (~230 KB/s): rate per room size or near racers only.
 5. **Smoothing.** The copy is written straight over the racer. With jitter the other racers step unevenly; a real
    version eases towards the predicted place and uses the track's shape, not a straight line.
 6. **Our own gameplay code** (Running Shoes, levels, boost hold: state kept outside game memory, the same list as in
    rollback-feasibility.md) is not sent: a remote racer's start charge or Soap switch is unknown here.
-7. **More players and devices.** Only two PC copies ran. 3-8 seats, phones and the Switch are untested. A device
+7. **More players and devices.** 2-8 PC copies on one machine ran. Separate machines, phones and the Switch are
+   untested. A device
    below 60 fps no longer slows the room, but its own race clock falls behind; the catch-up pace cannot fix that.
 8. **Trust.** Each machine is believed about its own racer. Lockstep's checksum still compares builds and settings
    in the menus, so mismatched games are refused before a race, but nothing checks a race any more.

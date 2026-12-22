@@ -3992,3 +3992,27 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   bumped [confirmed]. Fix: the pusher's machine decides and tells the pushed racer's owner (`M_BUMP`), which runs
   the game's own push on its racer: 4 of 4 pushes arrived 12-13 frames later at 150 ms [confirmed, one run].
   Not judged: how it feels; nobody has played it.
+
+## 2026-12-22 · State sync: three to eight players (research, branch claude/state-sync)
+
+- Rooms of 3 and 4 raced on the first try: guests already know every seat's address (`M_SEATS`) and racer, hit
+  and bump messages are taken from any seat. The note's earlier "a guest talks to the host only" was wrong.
+- **One packet for the room:** the online server's DATA message always had a seat mask, so a racer's packet now
+  goes up once and the server copies it (`send_seats`, `relay_wrap_seats`; no server change). 8 seats: 60 packets
+  and ~32 KB/s up per player instead of 420 and ~230 (worked out); ~230 KB/s down is unchanged and open
+  [confirmed, PC].
+- **8 seats, back in the menus, slow lines dropped:** after the first 8-seat race the lockstep waits rose from
+  0.1 to 5-22 ms a frame and the host dropped the seats on 120 and 150 ms lines. Found in the logs (a far seat
+  ran 3 frames per round trip): `ss_resume` made every machine owe the first input delay's worth of frames of all
+  8 seats at once, more than a packet holds. Fix: like a session start, those frames are neutral and known
+  everywhere. After: 4 cycles of 8, waits 0.00-0.19 ms, 50,305 checksums equal [confirmed, PC].
+- **A player who closes the game mid-race** left the others in a race that never ended [confirmed, 3 seats].
+  Fix: the host notices 4 s of silence (`ss_watch`), drops the seat as lockstep does and takes its racer, which
+  the game's CPU drives to the finish; the others learn it from the host's packets. Tested: 3 seats with one
+  closed (3 cycles, places equal) and 8 seats with two closed (4 cycles, places equal on the 6 left). The host
+  closing ends the guests' sessions after 6 s with a message; no hand-over there yet.
+- Regression runs after it: 2 seats at 150 ms with jitter and 1% loss (2 cycles, places and pickups equal, 4,177
+  checksums), the scripted attack (delivered, confirmed after 20 frames), lockstep alone (5,379 checksums equal).
+- Not known: anything on separate machines, phones or the Switch (8 seats = 8 games on one PC); how any of it
+  feels. Seen with delay: the pushed player's machine works out about as many bumps of its own as the pusher's
+  machine tells; only the told ones count (open choice, state-sync.md "Three to eight players").
