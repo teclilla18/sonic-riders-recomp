@@ -371,7 +371,23 @@ static void cr_draw_gear_only(const uint32_t* mtx, unsigned racer) {
     g_gx.xf_reg[GX_XR_RACER] = tag;
 }
 
-void gx_draw_custom_racer(const uint32_t* board, const uint32_t* ground_mtx, unsigned racer, int anim_id, float time) {
+/* one clip's pose into out (rest, then its channels) at the game's own clock for it (phase: seconds, below 0 = not
+ * known: `time`); looping, or held at the map's "end" */
+static void cr_pose(const CrModel* m, int clip, float time, float phase, float hold, CrTrs* out) {
+    memcpy(out, m->rest, sizeof *out * (size_t)m->nnodes);
+    if (clip < 0) return;
+    const CrAnim* a = &m->anim[clip];
+    if (phase >= 0) time = phase;
+    float t = a->length > 0 ? fmodf(time, a->length) : 0;
+    if (hold > 0) { t = time < hold ? time : hold; if (t > a->length) t = a->length; }
+    for (int c = 0; c < a->nch; c++) {
+        const CrChannel* ch = &a->ch[c];
+        cr_sample(ch, t, ch->path == 0 ? out[ch->node].t : ch->path == 1 ? out[ch->node].r : out[ch->node].s);
+    }
+}
+
+void gx_draw_custom_racer(const uint32_t* board, const uint32_t* ground_mtx, unsigned racer, int anim_id, float time,
+                          int anim_from, float phase_from, float phase, float weight) {
     if (g_drop || racer >= 8) return;
     if (anim_id == -2) { cr_draw_gear_only(board, racer); return; }
     if (!g_cr_name[racer][0]) return;
@@ -385,7 +401,21 @@ void gx_draw_custom_racer(const uint32_t* board, const uint32_t* ground_mtx, uns
     int clip = m->default_clip, on_ground = 0;
     float hold = 0;
     for (int i = 0; i < m->nmap; i++) if (m->map_id[i] == anim_id) { clip = m->map_clip[i]; on_ground = m->map_ground[i]; hold = m->map_end[i]; }
+    /* the clip the game is leaving (its "current" one), while it blends to anim_id: vanilla racers show both */
+    int clip_from = m->default_clip, ground_from = 0, blend = anim_id >= 0 && anim_from >= 0 && weight < 0.999f;
+    float hold_from = 0;
+    if (!isfinite(weight) || weight < 0) weight = 0;
+    if (blend) for (int i = 0; i < m->nmap; i++) if (m->map_id[i] == anim_from) { clip_from = m->map_clip[i]; ground_from = m->map_ground[i]; hold_from = m->map_end[i]; }
     const uint32_t* transform = on_ground ? ground_mtx : board;
+    uint32_t mixed_mtx[12];
+    if (blend && ground_from != on_ground) {  /* one stands on the ground, the other on the board: the place blends too */
+        float a[12], b[12];
+        memcpy(a, ground_from ? ground_mtx : board, sizeof a);
+        memcpy(b, transform, sizeof b);
+        for (int i = 0; i < 12; i++) a[i] += (b[i] - a[i]) * weight;
+        memcpy(mixed_mtx, a, sizeof mixed_mtx);
+        transform = mixed_mtx;
+    }
     uint32_t card_mtx[12];
     if (anim_id == -1) {  /* the card figure: view * T(card_offset) * RotY(card_yaw) * S(card_scale) */
         float tm[12], o[12];
@@ -402,15 +432,21 @@ void gx_draw_custom_racer(const uint32_t* board, const uint32_t* ground_mtx, uns
     static CrTrs local[1024];
     static float world[1024][16];
     if (m->nnodes > 1024) return;
-    memcpy(local, m->rest, sizeof *local * (size_t)m->nnodes);
-    if (clip >= 0) {
-        const CrAnim* a = &m->anim[clip];
-        float t = a->length > 0 ? fmodf(time, a->length) : 0;
-        if (hold > 0) t = time < hold ? time : hold;  /* no loop: stops at the chosen frame */
-        if (hold > 0 && t > a->length) t = a->length;
-        for (int c = 0; c < a->nch; c++) {
-            const CrChannel* ch = &a->ch[c];
-            cr_sample(ch, t, ch->path == 0 ? local[ch->node].t : ch->path == 1 ? local[ch->node].r : local[ch->node].s);
+    cr_pose(m, clip, time, phase, hold, local);
+    if (blend) {
+        static CrTrs from[1024];
+        cr_pose(m, clip_from, time, phase_from, hold_from, from);
+        const float w = weight, u = 1 - weight;
+        for (int i = 0; i < m->nnodes; i++) {
+            float d = 0, q[4], l = 0;
+            for (int k = 0; k < 3; k++) {
+                local[i].t[k] = from[i].t[k] * u + local[i].t[k] * w;
+                local[i].s[k] = from[i].s[k] * u + local[i].s[k] * w;
+            }
+            for (int k = 0; k < 4; k++) d += from[i].r[k] * local[i].r[k];
+            for (int k = 0; k < 4; k++) { q[k] = from[i].r[k] * u + local[i].r[k] * (d < 0 ? -w : w); l += q[k] * q[k]; }
+            l = l > 1e-12f ? 1.0f / sqrtf(l) : 1;
+            for (int k = 0; k < 4; k++) local[i].r[k] = q[k] * l;
         }
     }
     for (int i = 0; i < m->nnodes; i++) {  /* glTF lists parents before children for this exporter */

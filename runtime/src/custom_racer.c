@@ -135,5 +135,33 @@ void custom_racer_send(int ri, uint32_t racer, const float* board, const float* 
     uint32_t anim = ld32(racer + 0x764u), step = ld32(STEP_COUNTER);
     if (ri < 0 || ri >= 8) return;
     if (anim != last_anim[ri] || step < start[ri]) { last_anim[ri] = anim; start[ri] = step; }
-    gx_custom_racer(board, ground, (unsigned)ri, (int)anim, (float)(step - start[ri]) / 60.0f);
+    /* The game's own animation state, as its racers are drawn (rr_anim.c skates, notes/game-addresses.md): the
+     * current clip +0x760 at frame +0x770 blends to the next clip +0x764 at frame +0x774 by +0x77C (0 -> 1 over 10-20
+     * steps, then the next clip becomes the current one). With both the same clip, frame A is the pose; in a jump or
+     * trick (states 6-13) it moves from frame A to frame B by the fraction +0x778. Frames advance 0.5 a step: 30 a
+     * second. Showing only the next clip on a clock of our own left out standing still and every blend, and played
+     * jumps and tricks through instead of holding their frames (user, 2026-12-22). */
+    const uint32_t cur = ld32(racer + 0x760u), state = ld8(racer + 0x1034u);
+    float fa = ldf32(racer + 0x770u), fb = ldf32(racer + 0x774u), w = ldf32(racer + 0x77Cu);
+    if (cur == anim) {
+        if (state >= 6 && state <= 13 && fa != fb) w = ldf32(racer + 0x778u);
+        else { fb = fa; w = 1.0f; }
+    }
+    if (!isfinite(w) || w < 0) w = 0;
+    if (w > 1) w = 1;
+    const unsigned na = 0, nb = 0;
+    const float pa = isfinite(fa) && fa >= 0 ? fa / 30.0f : -1.0f, pb = isfinite(fb) && fb >= 0 ? fb / 30.0f : -1.0f;
+    {
+        static uint32_t seen_a[8] = {~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u}, seen_b[8];
+        static int on = -1;
+        if (on < 0) on = getenv("SR_CRLOG") != NULL;
+        if (on && ri == 0 && (seen_a[ri] != cur || seen_b[ri] != anim)) {
+            seen_a[ri] = cur; seen_b[ri] = anim;
+            (void)na; (void)nb;
+            rt_log("[crlog] step %u state %u: clip %u at %.1f -> clip %u at %.1f, weight %.2f (77C %.2f, 778 %.2f)",
+                   step, state, cur, (double)fa, anim, (double)fb, (double)w,
+                   (double)ldf32(racer + 0x77Cu), (double)ldf32(racer + 0x778u));
+        }
+    }
+    gx_custom_racer_blend(board, ground, (unsigned)ri, (int)anim, (float)(step - start[ri]) / 60.0f, (int)cur, pa, pb, w);
 }

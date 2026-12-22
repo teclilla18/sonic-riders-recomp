@@ -280,14 +280,15 @@ static void load_xf(uint32_t addr, const uint8_t* data, uint32_t n) {
         gx_draw_air_shoe(matrix, rd32(data + 48), n == 25 ? bend : NULL);
         return;
     }
-    if (addr == GX_XF_CUSTOM_RACER && n == 27) {
-        uint32_t matrix[24];
+    if (addr == GX_XF_CUSTOM_RACER && n == 31) {
+        uint32_t matrix[24], w[5];
+        float v[5];  /* time, then the game's blend: phase of the current clip, phase of the next, weight of the next */
         for (int i = 0; i < 24; i++) matrix[i] = rd32(data + 4 * i);
-        uint32_t tbits = rd32(data + 104);
-        float time;
-        memcpy(&time, &tbits, sizeof time);
-        void gx_draw_custom_racer(const uint32_t* board, const uint32_t* ground, unsigned racer, int anim_id, float time);
-        gx_draw_custom_racer(matrix, matrix + 12, rd32(data + 96), (int)rd32(data + 100), time);
+        w[0] = rd32(data + 104); w[1] = rd32(data + 112); w[2] = rd32(data + 116); w[3] = rd32(data + 120);
+        memcpy(v, w, 4 * sizeof(float));
+        void gx_draw_custom_racer(const uint32_t* board, const uint32_t* ground, unsigned racer, int anim_id, float time,
+                                  int anim_from, float phase_from, float phase, float weight);
+        gx_draw_custom_racer(matrix, matrix + 12, rd32(data + 96), (int)rd32(data + 100), v[0], (int)rd32(data + 108), v[1], v[2], v[3]);
         return;
     }
     if (addr == GX_XF_BOOST_AURA && n == 14) {
@@ -904,14 +905,25 @@ void gx_air_shoe(const float* transform, unsigned side, const float* bend) {
 }
 
 void gx_custom_racer(const float* board, const float* ground, unsigned racer, int anim_id, float time) {
-    uint8_t cmd[5 + 27 * 4] = {0x10, 0, 26, GX_XF_CUSTOM_RACER >> 8, GX_XF_CUSTOM_RACER & 255};
-    uint32_t words[27];
+    gx_custom_racer_blend(board, ground, racer, anim_id, time, anim_id, -1.0f, -1.0f, 1.0f);
+}
+
+/* the game's own two-clip state: anim_from at phase_from (seconds on its own clock) blending to anim_id at phase by weight
+ * (1 = all anim_id); a phase below 0 = not known, the clip runs on `time` */
+void gx_custom_racer_blend(const float* board, const float* ground, unsigned racer, int anim_id, float time, int anim_from,
+                           float phase_from, float phase, float weight) {
+    uint8_t cmd[5 + 31 * 4] = {0x10, 0, 30, GX_XF_CUSTOM_RACER >> 8, GX_XF_CUSTOM_RACER & 255};
+    uint32_t words[31];
     memcpy(words, board, 12 * sizeof(uint32_t));
     memcpy(words + 12, ground, 12 * sizeof(uint32_t));
     words[24] = racer;
     words[25] = (uint32_t)anim_id;
     memcpy(&words[26], &time, sizeof time);
-    for (int i = 0; i < 27; i++)
+    words[27] = (uint32_t)anim_from;
+    memcpy(&words[28], &phase_from, sizeof phase_from);
+    memcpy(&words[29], &phase, sizeof phase);
+    memcpy(&words[30], &weight, sizeof weight);
+    for (int i = 0; i < 31; i++)
         for (int byte = 0; byte < 4; byte++)
             cmd[5 + 4 * i + byte] = (uint8_t)(words[i] >> (24 - 8 * byte));
     pipe_flush();

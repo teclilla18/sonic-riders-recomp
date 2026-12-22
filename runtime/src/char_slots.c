@@ -29,6 +29,7 @@
  *   tile = tile.png       ; optional: a ready grid tile picture instead
  * Test switch until the select screen lists added characters: SR_CHARSLOT=<racer>:<Name>[@frame] (sets the racer's id). */
 #include <dirent.h>
+#include <ctype.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -622,7 +623,10 @@ static void gears_linked(void) {
         memcpy(mem_phys(dst), mem_phys(src), GEAR_REC);
         g->from_model = (int)ld8(src + 5);
         st32(dst, 0xFFFFFFFFu);  /* a rider list is checked by char_slots_gear_rider (the game's mask knows 17 ids) */
-        st8(dst + 5, (uint8_t)flag);
+        /* +5, the model number, stays the copied gear's: the game looks things up by it (where the jump-charge vortex
+         * sits, among others), and a number past its own gears put the vortex beside the board (user, 2026-12-22).
+         * The flag (ownership, gear list) is the new one, in the flag and selector tables. */
+        st8(dst + 5, (uint8_t)g->from_model);
         st8(fl->to + id, (uint8_t)flag);
         st16(sel->to + sel_end, (uint16_t)flag);
         st16(sel->to + sel_end + 2, 0xFFFFu);
@@ -653,7 +657,8 @@ void char_slots_gears_frame(void) {
     }
 }
 
-/* patches.txt, the SDK's path lookup: a racer file named with an added gear's model number reads its stats_from gear's */
+static const Added* added_of(int id);
+/* patches.txt, the SDK's path lookup: racer files of a racer on an added gear with its own model */
 void char_slots_path(Cpu* cpu) {
     uint32_t name = cpu->r[3];
     if (!g_ngears || (name & 0xC0000000u) != 0x80000000u) return;
@@ -666,19 +671,23 @@ void char_slots_path(Cpu* cpu) {
     if ((len != 4 && !(len == 5 && (s[b + 4] == 'M' || s[b + 4] == 'm'))) || (s[b] != 'P' && s[b] != 'p')) return;
     if (s[b + 2] < '0' || s[b + 2] > '9' || s[b + 3] < '0' || s[b + 3] > '9') return;
     int model = (s[b + 2] - '0') * 10 + (s[b + 3] - '0');
-    for (int k = 0; k < g_ngears; k++)
-        if (g_gears[k].flag && g_gears[k].flag == model) {
-            if (g_gears[k].glb) {  /* its own model: the racer's boardless file (char_slots_files) */
-                st8(name + (uint32_t)b + 2, (uint8_t)BOARDLESS[0]);
-                st8(name + (uint32_t)b + 3, (uint8_t)BOARDLESS[1]);
-                rt_log("[gears] %s: %s reads the boardless file", g_gears[k].name, s + b);
-                return;
-            }
-            st8(name + (uint32_t)b + 2, (uint8_t)('0' + g_gears[k].from_model / 10));
-            st8(name + (uint32_t)b + 3, (uint8_t)('0' + g_gears[k].from_model % 10));
-            rt_log("[gears] %s: %s reads gear %d's model", g_gears[k].name, s + b, g_gears[k].stats_from);
-            return;
-        }
+    /* A gear with its own model keeps its copied gear's model number, so the name alone does not say it: a racer
+     * whose files carry this letter and who rides such a gear reads the boardless file instead (its own board would
+     * show under ours). Racers drawn by our renderer (render = gltf) need nothing: their game model is not shown. */
+    const char letter = (char)toupper((unsigned char)s[b + 1]);
+    for (uint32_t r = 0; r < 8; r++) {
+        const uint32_t racer = RACERS + r * RACER_SIZE;
+        const int id = (int)ld8(racer + 0xBA), k = registry_gear_index((int)ld8(racer + 0xBB));
+        if (k < 0 || !g_gears[k].glb || g_gears[k].from_model != model) continue;
+        const Added* a = added_of(id);
+        if (a ? a->gltf : 0) continue;
+        const char own = a ? (char)toupper((unsigned char)a->letter) : id >= 0 && id < 17 ? k_letters[id] : 0;
+        if (own != letter) continue;
+        st8(name + (uint32_t)b + 2, (uint8_t)BOARDLESS[0]);
+        st8(name + (uint32_t)b + 3, (uint8_t)BOARDLESS[1]);
+        rt_log("[gears] %s: %s reads the boardless file (racer %u)", g_gears[k].name, s + b, r);
+        return;
+    }
 }
 
 static void faces_setup(void);
@@ -766,6 +775,7 @@ void char_slots_attack(uint32_t attacker, uint32_t victim) {
     if (attacker >= RACERS && a < 8) g_hit_pending[a] |= 1;
     if (victim >= RACERS && v < 8) g_hit_pending[v] |= 2;
 }
+static const Added* added_of(int id);
 static const Added* added_of(int id) { return id >= FIRST_ADDED && id < FIRST_ADDED + g_nadded ? &g_added[id - FIRST_ADDED] : NULL; }
 static void char_slots_voices(void) {
     static int bound[8] = {-1, -1, -1, -1, -1, -1, -1, -1};
@@ -1361,6 +1371,9 @@ static int g_grid_cells[16][2];
 static uint32_t g_strip, g_strip_parts[27];  /* our scene 0x15: the game's 9 parts, then the third row's cells */
 static int g_strip_shown = -1;
 static uint32_t g_grid_obj;
+static int g_row_way[4];
+struct GcPad;
+static int rows_way(const GcPad* p);
 static void rows_layout(uint32_t obj);
 static void rows_place(uint32_t a, uint32_t gd, const int* dy, int pitch);
 static int g_rows_dy[4] = {26, 26, 20, 0};
@@ -1565,6 +1578,14 @@ void char_slots_grid(Cpu* c, uint32_t obj) {
             }
     }
     g_grid_obj = obj;
+    for (int seat = 0; seat < 4; seat++) {
+        static int level[4];
+        GcPad pad;
+        si_camera_pad(seat, &pad);
+        int way = rows_way(&pad);
+        if (way) { g_row_way[seat] = way; level[seat] = 0; }
+        else if (++level[seat] > 30) g_row_way[seat] = 0;
+    }
     {
         uint32_t work = grid_work(obj);
         if (work) char_slots_default_gear(work);
@@ -1656,6 +1677,12 @@ void char_slots_obj_place(uint32_t a) {
  * third row holds the added characters, eight to a row. The game asks for "the other row" on up and on down alike,
  * so the player's own stick or pad says which: down from the second row and up from the first go to the third; from
  * the third, up goes to the second and down to the first, in the same column. Returns 1 when it moved the cursor. */
+/* g_row_way, per seat: +1 up, -1 down, the last way the pad pointed (cleared after 30 frames level) */
+static int rows_way(const GcPad* p) {
+    const int dy = (int)p->stick_y - 0x80;
+    return (p->buttons & 0x8) || dy > 12 ? 1 : (p->buttons & 0x4) || dy < -12 ? -1 : 0;
+}
+
 static int rows_cursor(Cpu* c) {
     if (!g_nadded) return 0;
     const uint32_t racer = c->r[3], dir = c->r[4], seat = (racer - RACERS) / RACER_SIZE;
@@ -1665,7 +1692,12 @@ static int rows_cursor(Cpu* c) {
     GcPad pad = {0};
     pad.stick_y = 0x80;
     if (seat < 4) si_camera_pad((int)seat, &pad);
-    const int up = (pad.buttons & 0x8) || pad.stick_y > 0x80 + 0x30, down = (pad.buttons & 0x4) || pad.stick_y < 0x80 - 0x30;
+    /* which way: the pad now (any clear lean of the stick: the game takes a small one as a press already), else the
+     * way it last pointed (g_row_way, kept by the per-frame pass) */
+    int way = rows_way(&pad);
+    if (!way && seat < 4) way = g_row_way[seat];
+    const int up = way > 0, down = way < 0;
+    if (dir >= 2 && getenv("SR_PELOG")) rt_log("[pelog] row move: pad %04X stick y %02X way %d", pad.buttons, pad.stick_y, way);
     int next;
     if (added) {
         int col = (cur - FIRST_ADDED) % 8;

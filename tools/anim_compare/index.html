@@ -90,7 +90,9 @@ const st=JSON.parse(localStorage.getItem(KEY)||'{}'); st.d=st.d||{};
 const save=()=>localStorage.setItem(KEY,JSON.stringify(st));
 // ids with at least a few frames; one- or two-frame ids are passing steps the eye cannot judge
 const ids=Object.keys(N.anims).filter(id=>N.anims[id].frames&&N.anims[id].frames.length>0);
-const parseMap=v=>{if(!v)return null;const [c,g]=v.split(',').map(s=>s.trim());return {clip:c,ground:g==='ground'};};
+const parseMap=v=>{if(!v)return null;const p=v.split(',').map(s=>s.trim());const e=p.map(x=>/^end\s+(\d+)$/.exec(x)).find(Boolean);return {clip:p[0],ground:p.includes('ground'),end:e?+e[1]:0};};
+// ", end N" (the clip stops at frame N, 60 a second) is kept from the starting map while the clip stays the same
+const endOf=(id,clip)=>{const m=parseMap(CUR[id]);return m&&m.clip===clip?m.end:0;};
 const DEF=parseMap(CUR.default)||{clip:''};
 function dec(id){ if(st.d[id]) return st.d[id];
   const m=parseMap(CUR[id]); if(m) return {clip:m.clip,ground:m.ground,status:'provisional',note:''};
@@ -193,7 +195,7 @@ function guesses(id,ground){ const key=id+(ground?'g':'b'); if(guessCache[key]) 
   const out=[]; for(const c of clips){ const s=ptsOf(c), d=Math.max(c.duration,STEP); let sum=0,cnt=0;
     for(const [time,np] of ref){ const cp=s[Math.min(s.length-1,Math.round((time%d)/STEP))]; if(!cp) continue; let e=0; for(let i=0;i<np.length;i++) e+=np[i].distanceToSquared(cp[i]); sum+=e/np.length; cnt++; }
     if(cnt) out.push([sum/cnt,c.name]); }
-  out.sort((a,b)=>a[0]-b[0]); window.__lastGuess=out.slice(0,8); return guessCache[key]=out.slice(0,6).map(x=>x[1]); }
+  out.sort((a,b)=>a[0]-b[0]); window.__lastGuess=out.slice(0,8); window.__lastAll=out; return guessCache[key]=out.slice(0,6).map(x=>x[1]); }
 
 // ---- playback: as the game does it. The clip starts when the game's animation starts and loops for as long as it lasts ----
 function apply(){
@@ -255,7 +257,7 @@ scrub.oninput=()=>{ scrubbing=true; setPlaying(false); t=nativeLen(cur)*scrub.va
 document.getElementById('export').onclick=()=>{
   const lines=['# '+NAME+': game animation id = clip (saved from the animation comparison tool, '+new Date().toISOString().slice(0,10)+')','# "done" lines were checked by eye in the tool; "to check" ones were not yet','default = '+(DEF.clip||'')];
   for(const id of ids.slice().sort((a,b)=>a-b)){ const d=dec(id); if(d.status==='unmapped'||d.status==='needs'){ if(d.status==='needs') lines.push('# '+id+' ('+what(id)+'): nothing fits'+(d.note?' - '+d.note:'')); continue; }
-    lines.push('# '+id+' ('+what(id)+'): '+TAG[d.status]+(d.note?' - '+d.note:'')); lines.push(id+' = '+d.clip+(d.ground?', ground':'')); }
+    lines.push('# '+id+' ('+what(id)+'): '+TAG[d.status]+(d.note?' - '+d.note:'')); lines.push(id+' = '+d.clip+(d.ground?', ground':'')+(endOf(id,d.clip)?', end '+endOf(id,d.clip):'')); }
   for(const k of Object.keys(CUR)) if(!/^\d+$/.test(k)&&k!=='default'&&k!=='name') lines.push(k+' = '+CUR[k]);
   const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([lines.join('\n')+'\n'],{type:'text/plain'})); a.download='motion-map.ini'; a.click(); };
 addEventListener('keydown',e=>{ if(e.target.tagName==='INPUT'&&e.target.type==='text')return; const k=e.key;
@@ -267,5 +269,5 @@ function tick(now){ requestAnimationFrame(tick);
   try{ const dt=Math.max(0,Math.min(((now||performance.now())-last)/1000,0.1)); last=now||performance.now(); resize(); if(playing&&cur) t+=dt*parseFloat(document.getElementById('speed').value||'1'); apply(); L.r.render(L.scene,L.cam); R.r.render(R.scene,R.cam); }
   catch(e){ if(!window.__failed){ window.__failed=true; trouble('The viewer hit an error: '+e.message); } } }
 resize(); select(st.cur&&ids.includes(st.cur)?st.cur:order()[0]); requestAnimationFrame(tick);
-window.__ready=true;
+window.__ready=true; window.__api={L,R,clips,setGround:g=>{document.getElementById('ground').checked=g;apply();},shot:(v,ctx,x,y,w,h)=>{apply();v.r.render(v.scene,v.cam);ctx.drawImage(v.r.domElement,x,y,w,h);},guesses,select,setClip:n=>{clipSel.value=n;setClip(n);},ids,setTime:x=>{t=x;setPlaying(false);apply();}};
 </script></body></html>

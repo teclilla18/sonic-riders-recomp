@@ -4106,3 +4106,28 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   floor, so the sunk gear looked fine there: a solid floor at the racer's base added. Open (user's notes in the
   file): id 64 "stop at frame 40" (no key for an end frame yet), id 21 = the boost kick-off, wanted: Silver's flight
   clip (none chosen).
+- 2026-12-22 (later): **Silver's animations driven as the game drives its own racers** (user: no standing pose,
+  broken walk / jog / run / hop-on, no skid, Rouge's line in the intro, charge vortex beside the board).
+  - Playback: custom_racer_send now sends the game's two-clip state (current +0x760 at frame +0x770, next +0x764 at
+    +0x774, weight +0x77C; inside one clip in states 6-13 the fraction +0x778; frames run 30 a second) and
+    gx_draw_custom_racer blends the two mapped clips and their places (ground / board). Before, only the next clip
+    played on our own clock: the racer never stood still (66 was shown as the queued 67) and blends were cuts.
+    The u16 at racer + 12 + 2 * clip is not a frame count (it reads clip + 40 or so): not used.
+  - On-foot ids from a scripted human start (SR_ANIMREC with SR_RRANIM=1; stick 35 / 65 / 100 during the
+    countdown): 66 stand (intro and countdown), 67 jog (stick 35 and 65 alike), 68 run, 69 stop with the board
+    held in front (after 67, before 66), 70 hop onto the board (state 5), 74 / 81 the start-line shock (state
+    26), 86 the intro pose. Map (pose sheets in the comparison tool, game against clips): 66 = WK 04 - Silver,
+    69 = WK 21 - Shared held at its end, 86 = WK 02 - Silver (was WK 08, a tumble that laid him flat), 26 = BD 00.
+    74 / 81 not mapped (default clip).
+  - "ground" = the skeleton's root node 0 (X x g_gw[0]) instead of the plain base (rr_anim.c, one line).
+  - voice = none in Silver's character.ini: Rouge's bank is the silent copy (1ZROUGE.DAT) [log].
+  - **Added gears keep the copied gear's model number (record +5)**: the game looks things up by it; 78 / 79 put
+    the jump-charge vortex beside the board and (likely the same cause) made the AI ride Flame Lance at half speed
+    with no jumps. Ownership still uses the new flag. The boardless file is now chosen in char_slots_path by racer
+    (letter + a gear with its own model + not gltf-rendered). Open: two racers of one added character, one on such
+    a gear and one on the copied vanilla gear, would both read the boardless file.
+  - Player Entry rows: the row cursor takes any clear stick lean (12 of 128, was 48) and remembers the last way
+    (user: needed two cycles to reach the third row).
+  PC pictures / logs [confirmed]: intro stand with the gear, countdown stand, jog, run; vortex centred; Blaze on
+  Flame Lance AI-driven at 229 with an A-rank trick line. Not seen yet: the skid (69) and the hop-on (70) in a
+  picture, sounds by ear.

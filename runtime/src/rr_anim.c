@@ -2687,7 +2687,10 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
         /* the added character stands on the game's board: its origin goes to node 1 of the racer skeleton (the
          * board's base: height and tilt; node 2 under it is the gear itself, which the intro moves to the hand) */
         Mtx m, g;
-        m_mul(g, X, base);  /* the ground under the racer (on-foot clips) */
+        /* the ground under the racer (on-foot clips): the skeleton's root, node 0. Its own turn counts: in the
+         * intro before the countdown the game stands the racer up with it (the plain base left him lying flat) */
+        if (n > 0) m_mul(g, X, g_gw[0]);
+        else m_mul(g, X, base);
         if (n > 2) m_mul(m, X, g_gw[1]);
         else memcpy(m, g, sizeof m);
         custom_racer_send(ri, racer, &m[0][0], &g[0][0]);
