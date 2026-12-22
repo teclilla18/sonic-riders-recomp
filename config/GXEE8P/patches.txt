@@ -347,7 +347,7 @@ decl void gx_entry_card(unsigned tag);
 # floats follow the preview pointers. Keep the original 2x2 coordinates
 # here and apply the same projection as the rest of the panel.
 8193FCC4 after { if (seats_entry_count(c->r[24])) { unsigned i = c->r[22]; if (i >= 4) { uint32_t b = ld32(c->r[24]+0x34) + 0x100; c->r[26] = b + i - 4 - c->r[24]; c->r[29] = b + 0x10 + (i - 4) * 4; } gx_entry_card(i+1); } }
-8193FD74 after { if (c->r[22] >= 4) c->r[20] = (c->r[22] & 2) ? 131 : 0; }
+8193FD74 after { if (c->r[22] >= 4) c->r[20] = (c->r[22] & 2) ? 131 : 0; c->r[20] += char_slots_card_dy(); }
 8193FE54 before { if (seats_entry_count(c->r[24])) gx_entry_card(0); }
 8193FE5C after { if (c->r[22] >= 4 && c->r[22] < seats_entry_count(c->r[24])) c->cr[0] = 1; }
 818F9444 before seats_card_begin(c, c->r[27]);
@@ -755,14 +755,14 @@ decl uint32_t char_slots_set_id(uint32_t racer, uint32_t id);
 8193FB08 before c->r[4] = char_slots_set_id(c->r[3], c->r[4]);
 decl void char_slots_grid(Cpu* c, uint32_t obj);
 81938B8C before char_slots_grid(c, c->r[3]);
+# the stat stars are drawn at fixed screen places (8193FD74: r20 = the card row's y): they follow the cards
+decl uint32_t char_slots_card_dy(void);
+decl void char_slots_obj_place(uint32_t obj);
+818F84F8 before char_slots_obj_place(c->r[3]);
+decl void char_slots_layout(uint32_t last);
+8194000C before char_slots_layout(c->r[3]);
 decl uint32_t char_slots_highlight(uint32_t seat, uint32_t value);
 81940DBC after c->r[31] = char_slots_highlight(c->r[6], c->r[31]);
-decl void char_slots_grid_tile(uint32_t obj);
-8193FEA8 before char_slots_grid_tile(c->r[3]);
-# with a second page R / L flip pages: the game's random pick (R) moves to Z
-decl uint32_t char_slots_random(uint32_t racer, uint32_t pressed);
-8193E000 before c->r[3] = char_slots_random(c->r[14], c->r[3]);
-8193E970 before c->r[4] = char_slots_random(c->r[14], c->r[4]);
 # ... and the character card (f_81940A9C, after its picture and name sprites are stored) shows the added character's
 # own picture (card.png in its folder) instead of the base's.
 decl void char_slots_card(Cpu* c, uint32_t obj, uint32_t seat);

@@ -4091,3 +4091,9 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   jump and no trick in two runs (a human race on it was fine for the user): AI or gear data for an added gear id,
   not looked at. **User decision (same day): no pages; added characters go in rows on one screen, nothing shrunk
   without need, same for all player counts** - the page code and the L / R prompts are to be replaced.
+- 2026-12-21 (evening): **Player Entry rows instead of pages** (user: multiplayer would fight over page turns;
+  "logically placed rows that don't shrink things unnecessarily ... for all versions"). Third row of eight
+  full-size tiles; rows 3 closer, cards +26, message bar +20, header untouched; stat stars found drawn at fixed
+  places (8193FD74) and moved with the cards; dark band extended under the new row (user). Page code, L / R
+  prompts and the random-on-Z change removed. Details: notes/custom-characters.md. PC pictures 4:3 and 16:9, full
+  flow to a race [confirmed]; 2-4 players, online, devices not tested.

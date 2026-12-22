@@ -512,3 +512,26 @@ replace Amy's default-gear pack. Kept outside git (`characters/Blaze/` in the te
   scenes' room now ends there). The bar draws over them at part strength, so they look light grey. PC pictures: 4:3
   page 2 and 16:9 page 1 [confirmed]. A seat with no character (id 0xFF) is no longer taken for an added id: a fresh
   start opens on page 1 [confirmed by log].
+- **Player Entry: rows, not pages (2026-12-21, user's decision; replaces the second page and the page prompts
+  above).** The added characters are a third row of eight tiles under the game's two (Silver, Blaze, then "?"),
+  every tile at the game's size, header untouched. Room: the rows sit 3 closer (ROW_TIGHT; the game's pitch is 36),
+  the cards move down 26 and the message bar 20 into the empty band at the bottom. How:
+  - every 2D object of the screen is a 0xC0-byte record in one pool (49 of this menu's data, found with
+    SR_PELOG=1); its matrix y is +0x1C. rows_place() sets it by update function: second-row tile objects 8193FEA8
+    (scene 8 = the top row's last tile, left alone) -3; cursor 81940D80: 0, -3, or +66 on the third row (its
+    animation frame = the column on the top row, char_slots_highlight); card pieces 81940E9C / 81940958 /
+    81940770 / 81940660 / 81940504 / 81940308 / 81940A9C / 81940148 / 8193FF84 +26. Passes: the strip's update
+    (81938B8C), the last object's update (8194000C) and the place helper 818F84F8.
+  - the message bar belongs to the menus' shared frame (other menu data in the same pool): 81917160 (scene 0D) is
+    the bar, 81916BC8 its text (matrix y 417); 81917450 (scene 0B) is the header and top band: not moved.
+  - the stat stars are drawn straight to fixed screen places (f_8193FC24, y from r20 at 8193FD74): patch adds
+    char_slots_card_dy().
+  - third-row cells = parts 9-16 of our strip scene at the top row's x; the dark band behind the rows is listed a
+    second time 30 lower (g_band_low).
+  - cursor (rows_cursor at 819417DC): the game asks for "the other row" (direction 2) on up and down alike, so the
+    player's own pad says which: down from row 2 / up from row 1 -> row 3 (same column, or the last added one);
+    from row 3 up -> row 2, down -> row 1. R is the game's random pick again (vanilla characters only).
+  - limits: eight added characters (one extra row); a ninth is not shown. SR_PEDY="cards x bar x" and
+    SR_PEMOVE="fn:y,..." are research knobs.
+  PC pictures [confirmed]: 4:3 and 16:9, Blaze and Silver picked on row 3, gear card, "Are you ready", race start.
+  Not tested: 2-4 local players, online, the random pick, devices.
