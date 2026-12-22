@@ -12,7 +12,8 @@
 Settings g_settings = {SCREEN_4_3, 0, RES_1X, 0, 0, FR_AUTO, 1, 0, 100, 2, 1, 0, 0, 100, 100, 0, 0, 0, 1, 0, 1, 1, 1, 1, 1, .drop_reports = 1,
                        .vol_master = 100, .vol_music = 100, .vol_effects = 100, .vol_voices = 100, .vol_boost = 75, .boost_sound = 0,
                        .online_cpus = 1, .shoes_auto_accel = 1, .neon_auto = 1, .rings_999 = 1, .levels_45 = 1, .prize_rings = 1, .ww_no_fall = 1,
-                       .online_ring_capsules = 1, .fair_capsules = 1, .shoes_fov = 120, .running_shoes = 1, .pc_night_sky = 35, .pc_galaxy = 1, .pc_day_clouds = 1, .pc_night_stars = 1};
+                       .online_ring_capsules = 1, .fair_capsules = 1, .shoes_fov = 120, .running_shoes = 1, .pc_night_sky = 35, .pc_galaxy = 1, .pc_day_clouds = 1, .pc_night_stars = 1,
+                       .emerald_boost_25 = 1, .emerald_start_60 = 1, .lb_speed = 1, .lb_hold = 1, .lb_rings = 1, .lb_cost = 1};
 volatile int g_ring_hold = 999;  /* patches.txt: the most rings a racer holds (g_ring_cap unless "999 rings" is off) */
 volatile int g_keep_level;       /* patches.txt: the game's level-down checks are skipped */
 volatile int g_ww_no_fall;       /* cheats.c: a player going the wrong way never falls and gets no turn-around sign */
@@ -24,6 +25,8 @@ static int g_fixed_boost_hold = -1;  /* settings_fix_boost_hold, -1 = the settin
 static int g_ring_replenish;    /* Ring Replenish in effect */
 static int g_fixed_ring_replenish = -1;  /* settings_fix_ring_replenish, -1 = the setting's */
 static int g_fixed_super_classic = -1;   /* settings_fix_super_classic: an online room's (the host's) or a recording's */
+static int g_fixed_super_opts = -1;      /* settings_fix_super_opts: the same for the SUPER_OPT_* byte */
+static int g_emerald_tuning_online = 1;  /* settings_fix_emerald_tuning_online */
 static int g_legacy_super_balance;
 static int g_legacy_gear_levels;
 static int g_test_ring_thresholds;
@@ -456,6 +459,12 @@ void settings_load(void) {
             else if (!strcmp(line, "ring_replenish")) g_settings.ring_replenish = v != 0;
             else if (!strcmp(line, "super_flight")) g_settings.super_flight = v != 0;
             else if (!strcmp(line, "super_classic")) g_settings.super_classic = v != 0;
+            else if (!strcmp(line, "emerald_boost_25")) g_settings.emerald_boost_25 = v != 0;
+            else if (!strcmp(line, "emerald_start_60")) g_settings.emerald_start_60 = v != 0;
+            else if (!strcmp(line, "lb_speed")) g_settings.lb_speed = v != 0;
+            else if (!strcmp(line, "lb_hold")) g_settings.lb_hold = v != 0;
+            else if (!strcmp(line, "lb_rings")) g_settings.lb_rings = v != 0;
+            else if (!strcmp(line, "lb_cost")) g_settings.lb_cost = v != 0;
             /* Auto Accelerate is on for everyone since 2026-12-11 (user): the old key, saved as 0 by every earlier
              * version whether chosen or not, is no longer read; a choice made from now on is saved under the new key */
             else if (!strcmp(line, "shoes_auto_accel2")) g_settings.shoes_auto_accel = v != 0;
@@ -573,7 +582,8 @@ void settings_release_online_rules(void) {
     g_fixed_k = 0;
     g_fixed_ring_cap = 0;
     g_fixed_boost_hold = g_fixed_ring_replenish = -1;
-    g_fixed_super_flight = g_fixed_super_classic = -1;
+    g_fixed_super_flight = g_fixed_super_classic = g_fixed_super_opts = -1;
+    g_emerald_tuning_online = 1;
     apply();
 }
 
@@ -629,6 +639,28 @@ void settings_fix_super_classic(int on) {
     g_fixed_super_classic = on != 0;
     rt_log("[settings] Super Sonic: %s for this run", on ? "Limit Break (v0.9.0 numbers)" : "balanced");
 }
+/* The Chaos Emerald options byte (settings.h SUPER_OPT_*): game state, so a room / recording fixes it like Limit Break */
+unsigned settings_super_opts_setting(void) {
+    return (g_settings.emerald_boost_25 ? SUPER_OPT_BOOST_25 : 0u) | (g_settings.lb_speed ? SUPER_OPT_LB_SPEED : 0u) |
+           (g_settings.lb_hold ? SUPER_OPT_LB_HOLD : 0u) | (g_settings.lb_rings ? SUPER_OPT_LB_RINGS : 0u) |
+           (g_settings.lb_cost ? SUPER_OPT_LB_COST : 0u) | (g_settings.emerald_start_60 ? SUPER_OPT_START_60 : 0u);
+}
+unsigned settings_super_opts(void) {
+    return g_fixed_super_opts >= 0 ? (unsigned)g_fixed_super_opts : settings_super_opts_setting();
+}
+void settings_fix_super_opts(unsigned opts) {
+    g_fixed_super_opts = (int)(opts & SUPER_OPT_ALL);
+    rt_log("[settings] Chaos Emerald options for this run: 25-ring boost %s, 60-ring start %s, Limit Break parts: speed %s, "
+           "held boost %s, ring rewards %s, boost cost %s", opts & SUPER_OPT_BOOST_25 ? "on" : "off",
+           opts & SUPER_OPT_START_60 ? "on" : "off", opts & SUPER_OPT_LB_SPEED ? "on" : "off",
+           opts & SUPER_OPT_LB_HOLD ? "on" : "off", opts & SUPER_OPT_LB_RINGS ? "on" : "off",
+           opts & SUPER_OPT_LB_COST ? "on" : "off");
+}
+int settings_emerald_boost_25(void) { return (settings_super_opts() & SUPER_OPT_BOOST_25) != 0; }
+int settings_emerald_start_60(void) { return (settings_super_opts() & SUPER_OPT_START_60) != 0 && g_ring_cap != 100; }
+int settings_limit_break(unsigned part) { return settings_super_classic() && (settings_super_opts() & part) != 0; }
+int settings_emerald_tuning_online(void) { return g_emerald_tuning_online; }
+void settings_fix_emerald_tuning_online(int on) { g_emerald_tuning_online = on != 0; }
 int settings_inf_air(void) { int ppc_detclock(void); return g_settings.inf_air && !ppc_detclock(); }
 int settings_inf_rings(void) { int ppc_detclock(void); return g_settings.inf_rings && !ppc_detclock(); }
 int settings_no_ring_drain(void) { int ppc_detclock(void); return g_settings.no_ring_drain && !ppc_detclock(); }
@@ -699,6 +731,9 @@ static void save_file(void) {
     fprintf(f, "fair_capsules=%d\n", g_settings.fair_capsules);
     fprintf(f, "super_classic=%d\nperf_auto=%d\nvk_mode=%d\nvk_off=%d\n", g_settings.super_classic, g_settings.perf_auto,
             g_settings.vk_mode, g_settings.vk_off);
+    fprintf(f, "emerald_boost_25=%d\nlb_speed=%d\nlb_hold=%d\nlb_rings=%d\nlb_cost=%d\n", g_settings.emerald_boost_25,
+            g_settings.lb_speed, g_settings.lb_hold, g_settings.lb_rings, g_settings.lb_cost);
+    fprintf(f, "emerald_start_60=%d\n", g_settings.emerald_start_60);
     fprintf(f, "shoes_auto_accel2=%d\n", g_settings.shoes_auto_accel);
     fprintf(f, "aniso=%d\nao=%d\nspeed_blur=%d\nsun_rays=%d\nsun_shadows=%d\n", g_settings.aniso, g_settings.ao,
             g_settings.speed_blur, g_settings.sun_rays, g_settings.sun_shadows);

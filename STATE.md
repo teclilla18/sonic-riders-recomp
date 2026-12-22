@@ -27,6 +27,17 @@ docs/install-ps5.md). **Tested** by us: the Windows build from the tree and from
 folder made). **Not tested** by us: any PS5 (none here; the contributor ran their own build, online with PC
 included). Each release: build the PS5 zip too and say it was not run on hardware by the maintainer.
 
+## Chaos Emerald: 25-ring boost, 60-ring start and Limit Break options (2026-12-22, for the next release)
+
+**Implemented** on `claude/limit-break-options` (PR against main): every racer on the Chaos Emerald pays 25 rings
+per boost (option `emerald_boost_25`, on by default; off: 40) and starts a race with 60 rings (`emerald_start_60`,
+on by default; off: 50 offline, 30 online), and Limit Break has four switches under it
+(`lb_speed`, `lb_hold`, `lb_rings`, `lb_cost`, all on = Limit Break as before). F1 > Game rules and the PC
+launcher's Game page; a room uses the host's values (WELCOME byte 7; recordings keep theirs). NET_COMPAT 50; online
+every Chaos Emerald rider now uses the Super tuning (before: Super Sonic only). **Tested** on PC only: see
+docs/HISTORY.md 2026-12-22. **Not tested:** Switch, Android, iOS, Mac, Linux builds and menus; the launcher page by
+hand. **Not accepted** yet (the user has not played it).
+
 ## What v0.15.0 holds (status)
 
 - **Eight players online, BETA** (PC, Linux, Android, Mac; never on iOS): up to eight humans in one race, in-game

@@ -30,6 +30,14 @@ build.ninja holds one target at a time: configure, then ninja. From Git Bash use
   `SR_POKEAT=...,5470:81A0D7FC:01,5600:81A0D7FC:01,5900:81A0D7FC:01`. The racer then gets around the whole track. Use it
   in both runs of an on/off comparison. **Online tests are the exception: player 1 always stays human-driven (scripted
   inputs), never the AI** (user rule, 2026-12-13).
+- **Chaos Emerald tests (2026-12-22):** on the generated online save (`SR_ONLINE_SAVE=1 SR_ONLINE_RULES=1`) the
+  Chaos Emerald is 17 stick presses right on Sonic's gear list and 19 on Shadow's (Shadow = DOWN, RIGHT, RIGHT from
+  Sonic); the racer's gear byte (+0xBB) follows the list while it is browsed. A racer with the CPU flag never pays
+  rings on the Chaos Emerald (its rings sit at 100), so ring-cost tests drive player 1 by script, not by the AI.
+  `python tools/test_emerald_boost.py` runs the boost-cost cases (about 12 min); online:
+  `tools/test_online_room.py --emerald <rings> [--emerald-opts <hex>] --frames 7000` (seat 1 Super Sonic, seat 2
+  Super Shadow). Unit test without the game: `clang -std=c11 -Iruntime/src -Iruntime/include -Ibuild/gen
+  tests/test_game_levels.c runtime/src/boost_hold.c -o build/tests/test_game_levels.exe`.
 - PC menu route from an empty card (`SR_CARD=<new file>`): START at 300/600/900/1200, A every 250 from 1500 to 6500
   → Player Entry; then START + A at 6800/7100/... → Free Race at Metal City (mode 8 from step ~6825).
 - Full race to the results screen and back (2026-11-11, bloom check): the menu route above, START 6800, A at

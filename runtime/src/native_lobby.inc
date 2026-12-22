@@ -379,6 +379,7 @@ static void live_poll(void) {
         settings_fix_ring_replenish(settings_ring_replenish());
         settings_fix_super_flight(settings_super_flight_setting());
         settings_fix_super_classic(settings_super_classic_setting());
+        settings_fix_super_opts(settings_super_opts_setting());
     }
     if (!net_connect(spec)) {
         native_save_restore();
@@ -422,6 +423,7 @@ static void live_poll(void) {
     { void ai_det_align(void); ai_det_align(); }  /* the audio interrupts' rhythm in the same phase (dsp.c) */
     g_active = g_online_save = g_online_rules = 1;
     rt_log("[online] native session at Mode Select, seat %d", g_me + 1);
+    log_room_rules();
 }
 
 /* ---- SR_AUTO_ONLINE=host|join (tests): the game drives itself through the in-game Online flow, on any save and any

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Chaos Emerald: a boost costs 25 rings (was 40).** Super Sonic, Super Shadow and anyone else on the Chaos Emerald now pay 25 rings per boost. It is the new option **25-ring boost** (Game rules, on by default). Turn it off for 40 rings as before (#107).
+- **Chaos Emerald: races start with 60 rings.** Super Sonic and Super Shadow start a race with 60 rings (was 50 offline and 30 online). New option **Start with 60 rings** (Game rules, on by default); off brings the old numbers back.
+- **Limit Break now has its own options.** Under **Limit Break** there are four switches: **Higher speeds**, **Held boost**, **More ring rewards** and **Cheaper boost** (about 18 rings, as in the original game). All four are on, so Limit Break plays as before; turn off the parts you don't want. They are in the F1 menu (Game rules) and on the PC launcher's Game page.
+- **Online: the host's choices for these options apply to the whole room**, like Limit Break itself. Super Shadow now follows the same Chaos Emerald rules online as offline (online he was still on the original game's numbers). Online version 50: everyone in a room needs this version.
 - **PlayStation 5 (jailbroken), alpha.** A community-contributed PS5 version: the game is built on a Windows PC (or Linux) from your own disc with `setup.ps1 -Target ps5` or the PS5 installer, then sent to the console over FTP. Online works with PC. The console layer is in `ps5/`; guide: docs/install-ps5.md. Not tested by the maintainer on hardware (no PS5 here).
 - **Windows: true borderless fullscreen (#106).** Fullscreen is now a borderless window over the whole screen: the display no longer switches mode, so no black screen at start or on Alt+Tab, and the monitor's own scaling stays as it is. The game also draws in real pixels on scaled displays (125 %, 150 %), so the picture is sharp. Exclusive fullscreen is still there as its own choice (F1 > Display, launcher Window mode).
 

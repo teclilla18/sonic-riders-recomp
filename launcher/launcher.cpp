@@ -2180,7 +2180,17 @@ void page_game(float w) {
     section("CHAOS EMERALD (SUPER SONIC, SUPER SHADOW)");
     ImGui::BeginDisabled(!rules);
     opt_box("Ring Replenish", "ring_replenish", true, "Also gain rings from tricks, rails, smashed objects and air boxes.");
-    opt_box("Limit Break", "super_classic", false, "On: the overpowered version, much faster, for fun. Off: balanced.");
+    opt_box("25-ring boost", "emerald_boost_25", true, "On: a boost costs 25 rings. Off: 40 rings, as before.");
+    opt_box("Start with 60 rings", "emerald_start_60", true, "On: a race starts with 60 rings. Off: 50 rings offline and 30 online, as before.");
+    opt_box("Limit Break", "super_classic", false, "On: the overpowered version, much faster, for fun; pick its parts below. Off: balanced.");
+    ImGui::Indent();
+    ImGui::BeginDisabled(!opt_get("super_classic", false));
+    opt_box("Higher speeds", "lb_speed", true, "Up to 240 km/h, boost up to 330 km/h. Levels 4 and 5 come at 200 and 300 rings instead of 120 and 180.");
+    opt_box("Held boost", "lb_hold", true, "Keep B (or X) held and the boost goes on, climbing to 350 km/h. Needs Hold to boost.");
+    opt_box("More ring rewards", "lb_rings", true, "Rings also come back from grinding, flying, smashed objects and spin turns, and tricks pay more. Needs Ring Replenish.");
+    opt_box("Cheaper boost", "lb_cost", true, "A boost costs about 18 rings, as in the original game. Off: 25 rings (40 with the 25-ring boost off).");
+    ImGui::EndDisabled();
+    ImGui::Unindent();
     opt_box("Flight", "super_flight", false, "Super Sonic and Super Shadow fly off the board, except on rails, in tricks and in spin sections.");
     ImGui::EndDisabled();
     if (!rules) note("Most rules need Riders Rebuilt rules.");

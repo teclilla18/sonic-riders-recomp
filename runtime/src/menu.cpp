@@ -1655,6 +1655,41 @@ void tab_controls() {
 #endif
 }
 
+/* Limit Break's parts (super_tuning.h), under the Limit Break switch: each can be turned off on its own */
+static void limit_break_parts() {
+    ImGui::Indent();
+    ImGui::BeginDisabled(!g_settings.super_classic);
+    if (check("Higher speeds", &g_settings.lb_speed,
+              "Limit Break's speeds: up to 240 km/h, boost up to 330 km/h. Levels 4 and 5 come at 200 and 300 rings "
+              "instead of 120 and 180. Off: the balanced speeds."))
+        settings_apply();
+    if (check("Held boost", &g_settings.lb_hold,
+              "Keep B (or X) held and the boost goes on, climbing to 350 km/h. Needs Hold to boost. Off: no held "
+              "boost with the Chaos Emerald."))
+        settings_apply();
+    if (check("More ring rewards", &g_settings.lb_rings,
+              "Rings also come back from grinding, flying, smashed objects and spin turns, and tricks pay more. "
+              "Needs Ring Replenish. Off: the balanced rewards."))
+        settings_apply();
+    if (check("Cheaper boost", &g_settings.lb_cost,
+              "A boost costs about 18 rings, as in the original game. Off: 25 rings (40 with the 25-ring boost off)."))
+        settings_apply();
+    ImGui::EndDisabled();
+    ImGui::Unindent();
+}
+
+/* one line for the room's rules: the Chaos Emerald's start rings and boost cost, and Limit Break's parts when some are off */
+static void emerald_rules_line(char* line, size_t n) {
+    unsigned o = settings_super_opts();
+    int len = snprintf(line, n, "Chaos Emerald: starts with %s rings, a boost costs %s", settings_emerald_start_60() ? "60" : "30",
+                       settings_limit_break(SUPER_OPT_LB_COST) ? "about 18 rings" :
+                       settings_emerald_boost_25() ? "25 rings" : "40 rings");
+    if (len < 0 || (size_t)len >= n || !settings_super_classic() || (o & SUPER_OPT_LB_ALL) == SUPER_OPT_LB_ALL) return;
+    snprintf(line + len, n - (size_t)len, "  -  Limit Break parts: speeds %s, held boost %s, ring rewards %s, cheaper boost %s",
+             o & SUPER_OPT_LB_SPEED ? "on" : "off", o & SUPER_OPT_LB_HOLD ? "on" : "off",
+             o & SUPER_OPT_LB_RINGS ? "on" : "off", o & SUPER_OPT_LB_COST ? "on" : "off");
+}
+
 void tab_gameplay() {
     const bool online = netplay_in_session() != 0;
     if (online) {
@@ -1664,6 +1699,8 @@ void tab_gameplay() {
                  settings_ring_cap() == 999 ? "on" : "off", settings_boost_hold() ? "on" : "off",
                  settings_ring_replenish() ? "on" : "off", settings_super_classic() ? "Limit Break" : "balanced",
                  settings_super_flight() ? "on" : "off");
+        note(line);
+        emerald_rules_line(line, sizeof line);
         note(line);
         heading("Your own helper");
         ImGui::BeginDisabled(settings_ring_cap() == 100);
@@ -1730,10 +1767,18 @@ void tab_gameplay() {
               "With the Chaos Emerald, rings are your air. On: you also gain rings from tricks, rails, smashed "
               "objects and air boxes. Online, the host's choice is used."))
         settings_apply();
-    if (check("Limit Break", &g_settings.super_classic,
-              "Off: balanced, fair in races (boost 270 to 300 km/h, a boost costs 40 rings). On: the overpowered "
-              "version, much faster, for fun. Online, the host's choice is used."))
+    if (check("25-ring boost", &g_settings.emerald_boost_25,
+              "On (default): a boost costs 25 rings. Off: 40 rings, as before. Online, the host's choice is used."))
         settings_apply();
+    if (check("Start with 60 rings", &g_settings.emerald_start_60,
+              "On (default): a race starts with 60 rings. Off: 50 rings offline and 30 online, as before. Online, "
+              "the host's choice is used."))
+        settings_apply();
+    if (check("Limit Break", &g_settings.super_classic,
+              "Off: balanced, fair in races (boost 270 to 300 km/h). On: the overpowered version, much faster, for "
+              "fun; pick its parts below. Online, the host's choices are used."))
+        settings_apply();
+    limit_break_parts();
     if (check("Flight", &g_settings.super_flight,
               "Super Sonic and Super Shadow fly off the board, except on rails, in tricks and in spin sections. "
               "Online, the host's choice is used."))
@@ -2679,7 +2724,10 @@ void lobby_window() {
                 if (check("Riders Rebuilt", &g_settings.ring_cap_999, "999 rings and gear levels 4 and 5.")) settings_apply();
                 ImGui::BeginDisabled(!g_settings.ring_cap_999);
                 if (check("Ring Replenish", &g_settings.ring_replenish, "Super Sonic gains rings from air rewards.")) settings_apply();
-                if (check("Limit Break Super Sonic", &g_settings.super_classic, "Off: balanced Super Sonic for fair races. On: the overpowered one from v0.9.0, for fun.")) settings_apply();
+                if (check("25-ring boost", &g_settings.emerald_boost_25, "With the Chaos Emerald a boost costs 25 rings. Off: 40 rings.")) settings_apply();
+                if (check("Start with 60 rings", &g_settings.emerald_start_60, "With the Chaos Emerald a race starts with 60 rings. Off: 30 rings online.")) settings_apply();
+                if (check("Limit Break Super Sonic", &g_settings.super_classic, "Off: balanced Super Sonic for fair races. On: the overpowered one from v0.9.0, for fun; pick its parts below.")) settings_apply();
+                limit_break_parts();
                 if (check("Super Sonic flight (experimental)", &g_settings.super_flight, "Use the flying pose while riding.")) settings_apply();
                 ImGui::EndDisabled();
                 if (check("Auto Spin on this device", &g_settings.auto_spin, "Assist this controller in spin sections when the room enables Riders Rebuilt.")) settings_apply();

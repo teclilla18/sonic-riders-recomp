@@ -3948,3 +3948,32 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   Android, Switch and Switch 2 settings [confirmed]. NOT tested: any PS5 with our build (the maintainer has none;
   the contributor ran their own build, PC-PS5 online included) [uncertain], the launcher's PS5 page by hand.
 - PC testing: no emulator runs this build today (shadPS4 is PS4 only; KytyPS5 is the one long shot, untried).
+
+## 2026-12-22 · Chaos Emerald: 25-ring boost, 60-ring start, Limit Break in four parts (#107)
+
+- **Asked for** (user, after #107: a boost at 40 rings makes balanced Super Sonic a chore): every Chaos Emerald
+  user pays 25 rings per boost and starts with 60 rings, both as options that are on by default, and Limit Break
+  gets its own switches so players can turn single parts of it off.
+- **What was there:** one switch, `super_classic` (Limit Break), choosing between two number sets in
+  super_tuning.h. Measured on PC before the change: balanced 40 rings a boost, Limit Break 18 (the gear's own cost,
+  20000 fuel at 1100 a ring) [confirmed]. So the 25-ring boost has to act with Limit Break off; with Limit Break's
+  cost part on the gear's own 18 stays.
+- **Change:** `emerald_boost_25` and `emerald_start_60` (on by default) and Limit Break's parts `lb_speed` (speeds
+  and the 200 / 300 ring levels), `lb_hold` (held boost, climb to 350 km/h), `lb_rings` (grinding, flying, smashed
+  objects, spin turns, trick rewards) and `lb_cost` (the gear's own boost cost), all on by default = Limit Break as
+  before; a part that is off uses the balanced numbers. One options byte (`SUPER_OPT_*`, settings.h): fixed by the
+  host and sent in WELCOME byte 7, inverted bits in the recording header so older recordings replay as made.
+  A change in the F1 menu during an offline race rewrites the racer's values at once (`super_tune_state`).
+- **Found on the way:** online only the character Super Sonic used the Super tuning (`racer_uses_super_tuning`
+  asked for the character or an offline race), so Super Shadow raced rooms on the original game's numbers. It now
+  goes by the gear alone, online too. NET_COMPAT 50; a recording flag keeps the old rule for older online recordings.
+- **Shown in:** F1 > Game rules (every platform), the PC launcher's Game page, the room's rules line in a session.
+  The in-game Online lobby's Race Settings page is unchanged (its eight rows are full): a room uses what the host
+  set in Game rules.
+- **Tests (PC, Windows, this branch):** `tests/test_game_levels.c` (was stale: missing stubs added) passes with
+  the new cases. `tools/test_emerald_boost.py`: scripted races on the generated online save, RESULTS_OFFLINE.
+  `tools/test_online_room.py --emerald`: RESULTS_ONLINE. The game's AI cannot drive these races: a racer with the
+  CPU flag never pays rings on the Chaos Emerald, so player 1 is scripted.
+- **Not tested:** Switch, Android, iOS, Mac and Linux builds (shared code, not compiled here); the launcher page
+  by hand (it compiles); a true offline race without `SR_ONLINE_RULES` (the unit test covers that path); real
+  players. The user has not played it yet.

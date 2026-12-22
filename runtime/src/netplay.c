@@ -124,6 +124,23 @@ static uint32_t get32(const uint8_t* b) { return (uint32_t)b[0] | (uint32_t)b[1]
 #define REC_HEADER 64
 enum { REC_BALANCED_SUPER = 128, REC_SUPER_RING_BUFF = 256, REC_ROSTER_LEVEL_BUFF = 512, REC_RELEASE_THRESHOLDS = 1024, REC_SUPER_TOP_FIRST_TEST = 2048, REC_SUPER_TOP_CURRENT = 4096, REC_ONLINE_ANNOUNCER_OFF = 8192 };
 enum { REC_EMERALD_START_50 = 16384, REC_ONLINE_CPUS = 32768, REC_NO_RING_CAPSULES = 65536, REC_INTRO_ZONES = 131072, REC_FINISH_RANKS = 262144, REC_FINISH_CLOCK = 524288, REC_FAIR_CAPSULES = 1048576 };
+/* Chaos Emerald options (settings.h SUPER_OPT_*): an older recording has none of these bits = 40-ring boost, no 60-ring start, every
+ * Limit Break part on, and online only Super Sonic on the Super tuning: exactly how it was made */
+enum { REC_EMERALD_BOOST_25 = 1 << 21, REC_LB_NO_SPEED = 1 << 22, REC_LB_NO_HOLD = 1 << 23, REC_LB_NO_RINGS = 1 << 24,
+       REC_LB_NO_COST = 1 << 25, REC_EMERALD_TUNING_ONLINE = 1 << 26, REC_EMERALD_START_60 = 1 << 27 };
+static uint32_t rec_super_opts(void) {
+    unsigned o = settings_super_opts();
+    return (o & SUPER_OPT_BOOST_25 ? REC_EMERALD_BOOST_25 : 0u) | (o & SUPER_OPT_LB_SPEED ? 0u : REC_LB_NO_SPEED) |
+           (o & SUPER_OPT_LB_HOLD ? 0u : REC_LB_NO_HOLD) | (o & SUPER_OPT_LB_RINGS ? 0u : REC_LB_NO_RINGS) |
+           (o & SUPER_OPT_LB_COST ? 0u : REC_LB_NO_COST) | (o & SUPER_OPT_START_60 ? REC_EMERALD_START_60 : 0u) |
+           (settings_emerald_tuning_online() ? REC_EMERALD_TUNING_ONLINE : 0u);
+}
+static void rec_fix_super_opts(uint32_t f) {
+    settings_fix_super_opts((f & REC_EMERALD_BOOST_25 ? SUPER_OPT_BOOST_25 : 0u) | (f & REC_LB_NO_SPEED ? 0u : SUPER_OPT_LB_SPEED) |
+                            (f & REC_LB_NO_HOLD ? 0u : SUPER_OPT_LB_HOLD) | (f & REC_LB_NO_RINGS ? 0u : SUPER_OPT_LB_RINGS) |
+                            (f & REC_LB_NO_COST ? 0u : SUPER_OPT_LB_COST) | (f & REC_EMERALD_START_60 ? SUPER_OPT_START_60 : 0u));
+    settings_fix_emerald_tuning_online((f & REC_EMERALD_TUNING_ONLINE) != 0);
+}
 static int g_legacy_intro, g_legacy_ranks, g_legacy_clock;
 static int g_online_cpus;
 static int g_online_fair_caps;      /* fair 100-ring capsules in this online race or recording (the host's room rule) */
@@ -156,7 +173,7 @@ static void rec_open(const char* path, int flags) {
           (settings_super_top_speed_revision() >= SUPER_TOP_FIRST_TEST ? REC_SUPER_TOP_FIRST_TEST : 0u) |
           (settings_super_top_speed_revision() >= SUPER_TOP_CURRENT ? REC_SUPER_TOP_CURRENT : 0u) |
           (g_online_announcer_off ? REC_ONLINE_ANNOUNCER_OFF : 0u) | (g_online_cpus ? REC_ONLINE_CPUS : 0u) | (g_online_ring_caps ? 0u : REC_NO_RING_CAPSULES) | (g_online_fair_caps ? REC_FAIR_CAPSULES : 0u) |
-          (netplay_emerald_start_50() ? REC_EMERALD_START_50 : 0u));
+          (netplay_emerald_start_50() ? REC_EMERALD_START_50 : 0u) | rec_super_opts());
     float k = settings_game_k();  /* the game's camera aspect (an online session's: the room's) */
     uint32_t kb;
     memcpy(&kb, &k, 4);
@@ -202,6 +219,7 @@ static int rep_open(const char* path) {
     g_online_ring_caps = (super_flags & REC_NO_RING_CAPSULES) == 0;  /* older recordings: capsules on */
     g_online_fair_caps = (super_flags & REC_FAIR_CAPSULES) != 0;     /* older recordings: 25 s respawn */
     settings_fix_super_classic(!(super_flags & REC_BALANCED_SUPER));  /* oldest recordings used Limit Break */
+    rec_fix_super_opts(super_flags);
     settings_fix_legacy_super_balance((super_flags & REC_BALANCED_SUPER) && !(super_flags & REC_SUPER_RING_BUFF));
     settings_fix_legacy_gear_levels(!(super_flags & REC_ROSTER_LEVEL_BUFF));
     settings_fix_test_ring_thresholds(!(super_flags & REC_RELEASE_THRESHOLDS));
@@ -836,7 +854,8 @@ static void net_send_welcome(int p) {
                      (uint8_t)((settings_ring_cap() == 999) | (settings_boost_hold() ? 2 : 0) |
                                (settings_ring_replenish() ? 4 : 0) | (settings_super_flight() ? 8 : 0) |
                                (settings_super_classic() ? 16 : 0) | (g_online_cpus ? 32 : 0) |
-                               (g_online_ring_caps ? 0 : 64) | (g_online_fair_caps ? 128 : 0)), 0};
+                               (g_online_ring_caps ? 0 : 64) | (g_online_fair_caps ? 128 : 0)),
+                     (uint8_t)settings_super_opts()};  /* byte 7: the Chaos Emerald options (settings.h SUPER_OPT_*) */
     float k = settings_game_k();
     uint32_t kb;
     memcpy(&kb, &k, 4);
@@ -1914,6 +1933,7 @@ static int net_connect(const char* spec) {
                 settings_fix_ring_replenish(m[6] & 4 ? 1 : 0);  /* and Ring Replenish */
                 settings_fix_super_flight(m[6] & 8 ? 1 : 0);    /* and Super Sonic flight */
                 settings_fix_super_classic(m[6] & 16 ? 1 : 0);  /* and Classic Super Sonic */
+                settings_fix_super_opts(m[7]);                  /* and the Chaos Emerald options */
                 g_online_cpus = m[6] & 32 ? 1 : 0;              /* and CPU racers */
                 g_online_ring_caps = m[6] & 64 ? 0 : 1;         /* and the 100-ring capsules */
                 g_online_fair_caps = m[6] & 128 ? 1 : 0;        /* and their fair respawn */
@@ -1987,6 +2007,15 @@ void netplay_init(void) {  /* main(), before the devices: the modes decide SR_DE
     rt_atexit(rec_close);
 }
 
+/* the rules this machine races a room with (tools/test_online_room.py compares the peers' lines) */
+static void log_room_rules(void) {
+    rt_log("[room-rules] P%d cap=%d hold=%d replenish=%d flight=%d super-classic=%d local-auto-spin=%d emerald-opts=%02X",
+           g_me+1, settings_ring_cap(), settings_boost_hold(), settings_ring_replenish(),
+           settings_super_flight(), settings_super_classic(), settings_auto_spin(), settings_super_opts());
+    rt_log("[room-rules] CPU racers %s, 100-ring capsules %s", g_online_cpus ? "on" : "off",
+           g_online_ring_caps ? "on" : "off");
+}
+
 void netplay_connect(void) {  /* main(), after the memory card is loaded, before the game runs */
     const char* net = getenv("SR_NET");
     if (g_active) settings_fix_ring_cap(settings_ring_cap());  /* the ring cap too (a replay's is kept) */
@@ -1998,15 +2027,12 @@ void netplay_connect(void) {  /* main(), after the memory card is loaded, before
     {
         settings_fix_super_flight(settings_super_flight_setting());  /* a host offers its own choice (sent in WELCOME) */
         settings_fix_super_classic(settings_super_classic_setting());
+        settings_fix_super_opts(settings_super_opts_setting());
     }
     if (net && !net_connect(net)) { g_online_rules=0; g_ports=1; }
     /* A connected room or a replay already fixed the camera. For a local run use this machine's shape. */
     if (g_active && !settings_wide_k_fixed()) settings_fix_wide_k(settings_wide_k());
-    if (g_net) rt_log("[room-rules] P%d cap=%d hold=%d replenish=%d flight=%d super-classic=%d local-auto-spin=%d",
-                      g_me+1, settings_ring_cap(), settings_boost_hold(), settings_ring_replenish(),
-                      settings_super_flight(), settings_super_classic(), settings_auto_spin());
-    if (g_net) rt_log("[room-rules] CPU racers %s, 100-ring capsules %s", g_online_cpus ? "on" : "off",
-                      g_online_ring_caps ? "on" : "off");
+    if (g_net) log_room_rules();
     const char* rec = getenv("SR_RECORD");
     if (rec) rec_open(rec, g_net | g_online_save << 1);
 }

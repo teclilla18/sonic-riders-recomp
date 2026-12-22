@@ -110,6 +110,12 @@ typedef struct Settings {
     unsigned running_appearance[2]; /* footwear in odd bits, one per local port */
     int story_choose;   /* Story Mode: Player Entry before the story so player 1 picks character + gear (#102,
                          * story_pick.c); off by default, offline only */
+    int emerald_boost_25; /* Chaos Emerald gear: a boost costs 25 rings (on by default; off: 40). Not used where
+                           * Limit Break's own boost cost applies. The host's choice online. */
+    int emerald_start_60; /* Chaos Emerald gear: a race starts with 60 rings (on by default; off: 50 offline, 30
+                           * online, as before). The host's choice online. */
+    int lb_speed, lb_hold, lb_rings, lb_cost; /* Limit Break's parts (super_tuning.h), each on by default; they only
+                                               * act with Limit Break (super_classic) on. The host's choice online. */
 } Settings;
 
 enum { FR_60, FR_AUTO, FR_30, FR_MODES };
@@ -189,6 +195,28 @@ void settings_fix_super_flight(int on);
 int settings_super_classic(void);          /* in effect (online / recordings: the host's / recorded value) */
 int settings_super_classic_setting(void);  /* this machine's own choice */
 void settings_fix_super_classic(int on);
+/* Chaos Emerald options (game state, like Limit Break itself: a room uses the host's, a recording its own).
+ * One byte: it travels as it is in WELCOME (netplay.c) and, with the Limit Break parts inverted, in a recording. */
+enum {
+    SUPER_OPT_BOOST_25 = 1,  /* a boost costs 25 rings instead of 40 */
+    SUPER_OPT_LB_SPEED = 2,  /* Limit Break: its speeds, and Lv. 4 / Lv. 5 at 200 / 300 rings */
+    SUPER_OPT_LB_HOLD  = 4,  /* Limit Break: held boost, climbing to 350 km/h */
+    SUPER_OPT_LB_RINGS = 8,  /* Limit Break: rings from grinding, flying, smashed objects and spin turns, bigger trick rewards */
+    SUPER_OPT_LB_COST  = 16, /* Limit Break: a boost costs what the gear itself asks (about 18 rings) */
+    SUPER_OPT_LB_ALL   = 30,
+    SUPER_OPT_START_60 = 32, /* a race starts with 60 rings (off: 50 offline, 30 online) */
+    SUPER_OPT_ALL      = 63
+};
+unsigned settings_super_opts(void);          /* in effect */
+unsigned settings_super_opts_setting(void);  /* this machine's own choices */
+void settings_fix_super_opts(unsigned opts);
+int settings_emerald_boost_25(void);         /* in effect */
+int settings_emerald_start_60(void);         /* in effect (needs the Riders Rebuilt rules, like the rest) */
+int settings_limit_break(unsigned part);     /* Limit Break is on and this part (SUPER_OPT_LB_*) of it too */
+/* Chaos Emerald riders of every character use the Super tuning online as well (NET_COMPAT 50). Off only for the
+ * replay of an older online recording, where only Super Sonic did. */
+int settings_emerald_tuning_online(void);
+void settings_fix_emerald_tuning_online(int on);
 int settings_legacy_super_balance(void);
 void settings_fix_legacy_super_balance(int on);
 enum SuperTopSpeedRevision {
