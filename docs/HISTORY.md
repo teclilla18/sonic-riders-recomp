@@ -4167,3 +4167,17 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   glbs byte-identical to the ones raced before, an existing gear.glb kept, the page shows the green done line.
   Not tested: Windows 10 (its tar.exe may not unpack 7z: the script then tells the player to extract with Dolphin and
   use the folder button), .rvz/.wbfs images, a PC without the game installed (message only), other regions' discs.
+
+### 2026-12-22 (evening): Silver / Blaze fixes from the user's play test
+- Stand (66) was `WK 05 - Shared`, which is not a loop (first and last pose 94 degrees apart): now `WK 04 - <Name>`,
+  the character's own 1 s idle (seam 0) [confirmed, 12 pictures over one second].
+- Clip 69 is the backwards walk and loops in the game; it was mapped "once", so the figure froze and slid: now loops
+  [confirmed, stick held back during the countdown].
+- Follow mode moved every listed joint onto its base node's joint, so quills / hair mapped to other head nodes were
+  pulled out of shape. Now the first joint listed for a base node sets the move and the others keep their place;
+  head joints 8-26 all follow node 9 [confirmed, riding pictures of both].
+- Grid tile: only the lower half is trimmed to the plate (the game's faces stand out over the top); Silver's tile
+  re-cut wider so his hand is inside. Card figure: scale 1.25, offset -0.3 (was 0.85 / +0.25), like the game's own.
+- Open, reported by the user the same evening: base racer's voice after the race; level 2+ boost like Super Sonic;
+  AI after the finish; Blaze's intro line; choppy clip <-> follow changes; other boards / bikes / skates; no Running
+  Shoes for them; their own type on every gear.

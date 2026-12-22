@@ -492,7 +492,13 @@ static int cr_follow(CrModel* m, unsigned racer, float (*jm)[16], float* gear16)
         }
         if (base < 0 || (unsigned)base >= nb) base = 0;
         const float* S = skin[base];
-        const float d[3] = {bpos[base][0] - m->bind_pos[j][0], bpos[base][1] - m->bind_pos[j][1], bpos[base][2] - m->bind_pos[j][2]};
+        /* the part is moved as the first joint listed for this base node is (its joint onto the base joint): further
+         * joints on the same node (quills, hair, anything without a counterpart) stay where they are on that part */
+        int anchor = j;
+        for (int k = 0; k < m->njoints && k < 1024; k++)
+            if (m->follow[k] == base) { anchor = k; break; }
+        const float d[3] = {bpos[base][0] - m->bind_pos[anchor][0], bpos[base][1] - m->bind_pos[anchor][1],
+                            bpos[base][2] - m->bind_pos[anchor][2]};
         float* o = jm[j];
         for (int r = 0; r < 3; r++) {
             o[r] = S[r * 4]; o[4 + r] = S[r * 4 + 1]; o[8 + r] = S[r * 4 + 2];

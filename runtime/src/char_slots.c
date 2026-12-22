@@ -1237,7 +1237,7 @@ enum { TILE_GX_W = 54, TILE_GX_H = 30, TILE_W = 216, TILE_H = 120 };
  * (soft edge), like the game's own faces, which leave the plate's rim free. */
 static void tile_round(uint8_t* px) {
     const float in = 7.0f, rad = 22.0f, hw = TILE_W * 0.5f - in - rad, hh = TILE_H * 0.5f - in - rad;
-    for (int y = 0; y < TILE_H; y++)
+    for (int y = TILE_H / 2; y < TILE_H; y++)  /* the lower half only: the game's own faces stand out over the plate's top */
         for (int x = 0; x < TILE_W; x++) {
             float dx = fabsf((float)x + 0.5f - TILE_W * 0.5f) - hw, dy = fabsf((float)y + 0.5f - TILE_H * 0.5f) - hh;
             float ox = dx > 0 ? dx : 0, oy = dy > 0 ? dy : 0;
