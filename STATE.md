@@ -1,8 +1,5 @@
 # State (2026-12-23, v0.15.6 · Online Fixes)
 
-**DRAFT for the release, on `claude/release-0156`. v0.15.6 is NOT published yet; the latest public release is v0.15.5
-(2026-12-20). Lines marked TBD are settled when the final zips are built and tested; then delete this paragraph.**
-
 ## v0.15.6 · Online Fixes: what it holds
 
 NET_COMPAT **50** (v0.15.5 was 49): old and new versions cannot meet online, so every platform is released together.
@@ -29,13 +26,14 @@ NET_COMPAT **50** (v0.15.5 was 49): old and new versions cannot meet online, so 
 
 ## Release build and test
 
-- **Builds:** Windows, Linux, Android 64 / 32, No-PC runtime 64 / 32, Switch, Switch 2 and PS5 compile from b9d3a5d5
-  (main 50ac948e + the freeze fix, the Mac fix and the PowerVR fixes, 2026-12-23, docs/HISTORY.md). S23 (Android 64): perf test race 60 fps in normal and
+- **Builds:** Windows, Linux, Android 64 / 32, No-PC runtime 64 / 32, Switch, Switch 2 and PS5 compile from 05fdc9e7
+  (main 50ac948e + the freeze fix, the Mac fix, the PowerVR fixes and the Mode Select fix, 2026-12-23, docs/HISTORY.md). S23 (Android 64): perf test race 60 fps in normal and
   PowerVR mode, touch buttons right. PC + S23 room through the real server: 15,840 checksums equal,
   direct home link. Mode Select's empty row in rooms fixed after it (tested PC + PC, PC + S23 both ways). The other builds were not run. Run from main 50ac948e: PC only, a room of three
   self-driving copies, one race and back to the menus, 13,197 checksums equal (reported by the merging session). Mac: crashed at start with picture
-  effects on, fixed in render_gl.c, two AI races OK at 60 fps (M1 Pro). iPhone / iPad: compiles, not run.
-- **Cold Windows Sandbox, PC and Android:** TBD. **Final room test (PC + phone):** TBD.
+  effects on, fixed in render_gl.c, two AI races OK at 60 fps (M1 Pro). After the Mode Select fix the Mac game opened its
+  menu only. iPhone / iPad: compiles, not run.
+- **Cold Windows Sandbox, PC and Android:** run from the final zips; result in docs/HISTORY.md (2026-12-23) and the release notes.
 - Zips: `make_release.py --version v0.15.6 --flavor <pc|android|switch|switch2|linux|ps5>`. The extras folder must
   leave out `characters/`, `gear/` and `voices/` (Silver and Blaze are future work).
 - NOT tested with this version: iPhone / iPad, Switch, Switch 2, PS5 hardware; 32-bit No-PC on a device.
