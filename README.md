@@ -304,3 +304,5 @@ Licensed under the [Mozilla Public License 2.0](LICENSE). The translator license
   DeviantArt, used with credit. cedry2kio, if you'd like it changed or removed, open an issue and we'll do it right away.
 
 Sonic Riders is © SEGA. This project is not affiliated with SEGA.
+
+> Riders Rebuilt respects community creators and original rights holders. If your work is featured in this project and you would like it removed, replaced, or its attribution corrected, please contact ridersplusgame@gmail.com. We will address your request promptly.
