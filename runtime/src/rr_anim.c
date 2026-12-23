@@ -2208,23 +2208,16 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
     /* A character that borrows Sonic's run stands on its base's card, whose model the game places its own way (turned,
      * a little larger): the run is laid out for Sonic's card view (player 1's, measured 2026-12-23) and then carried
      * over into this card's own, so it shows where and how Sonic's does. */
+    static const float CARD_FIX_RIGHT = -0.60f, CARD_FIX_UP = 0.12f;  /* by pictures beside Sonic's card */
     enum { CARD_FIX_YAW = 90 };  /* found by pictures beside Sonic's card: 0 showed her back, 180 her front, 270 the other side */
     static const Mtx k_sonic_card = {{0.654f, -0.232f, 0.720f, -0.704f}, {0.000f, 0.952f, 0.306f, -0.241f}, {-0.756f, -0.201f, 0.623f, -4.500f}};
-    Mtx card_fix;
+    Mtx card_fix, card_inv;
     int card_fixed = 0;
     if (sk.has_view && player == 0 && ld8(racer + GAME_RACER_CHARACTER) != 0 && shoes_like_sonic(racer)) {
         Mtx inv;
         if (m_inv(inv, sk.view)) {
             m_mul(card_fix, inv, k_sonic_card);
-            {   /* the turn about the model's up axis that brings her to Sonic's side-on view (SR_CARDFIX_YAW tests it) */
-                static float yaw = 1e9f;
-                if (yaw == 1e9f) { const char* e = getenv("SR_CARDFIX_YAW"); yaw = e ? (float)atof(e) : CARD_FIX_YAW; }
-                const float a = yaw * 3.14159265f / 180.0f, cs = cosf(a), sn = sinf(a);
-                const Mtx ry = {{cs, 0, sn, 0}, {0, 1, 0, 0}, {-sn, 0, cs, 0}};
-                Mtx t;
-                m_mul(t, card_fix, ry);
-                memcpy(card_fix, t, sizeof t);
-            }
+            memcpy(card_inv, inv, sizeof inv);
             memcpy(sk.view, k_sonic_card, sizeof sk.view);
             card_fixed = 1;
         }
@@ -2254,7 +2247,28 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
         }
         if (shared_run) sonic_clip_pose(&sk, &g_pose);
         world(g_mw, &g_nodes, &g_pose, base, matlist);
-        if (card_fixed) for (int i = 0; i < n; i++) { Mtx t; m_mul(t, card_fix, g_mw[i]); memcpy(g_mw[i], t, sizeof t); }
+        if (card_fixed) {
+            /* first a quarter turn about her own up axis where she stands (it brings her to Sonic's side-on view;
+             * turning about the model's origin instead swung the card's placement round with her), then the carry */
+            static float yaw = 1e9f;
+            if (yaw == 1e9f) { const char* e = getenv("SR_CARDFIX_YAW"); yaw = e ? (float)atof(e) : CARD_FIX_YAW; }
+            const float a = yaw * 3.14159265f / 180.0f, cs = cosf(a), sn = sinf(a);
+            const float cx = g_mw[0][0][3], cz = g_mw[0][2][3];
+            const Mtx turn = {{cs, 0, sn, cx - (cs * cx + sn * cz)}, {0, 1, 0, 0}, {-sn, 0, cs, cz - (-sn * cx + cs * cz)}};
+            /* and where the card shows her: her card's own view puts her to the right of the box (the fitted view is
+             * not exact: the quarter turn above has the same cause), so she is moved across in the card's picture
+             * plane. SR_CARDFIX_SHIFT=<right>,<up> tests it. */
+            static float sx = 1e9f, sy;
+            if (sx == 1e9f) { sx = CARD_FIX_RIGHT; sy = CARD_FIX_UP; const char* e = getenv("SR_CARDFIX_SHIFT"); if (e) sscanf(e, "%f,%f", &sx, &sy); }
+            Mtx shifted, carry;
+            memcpy(shifted, k_sonic_card, sizeof shifted);
+            shifted[0][3] += sx;
+            shifted[1][3] += sy;
+            m_mul(carry, card_inv, shifted);
+            Mtx all;
+            m_mul(all, carry, turn);
+            for (int i = 0; i < n; i++) { Mtx t; m_mul(t, all, g_mw[i]); memcpy(g_mw[i], t, sizeof t); }
+        }
         if (shadow_native_card && n == SKATE_NODES) {
             /* Super Shadow's card: the game's own framing (from the knees up), turned and lifted to where default
              * Shadow's card shows him (side on, running left). SR_SSCARD=<yaw degrees>,<lift> for tests. */

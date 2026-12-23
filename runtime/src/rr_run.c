@@ -1375,8 +1375,16 @@ static void shoes_entry_placement(const RrSkel* sk, RrPose* p) {
     /* The stock right camera is aimed off-center. The lower row sits under the START banner. */
     float shift = (sk->index & 1) ? -0.18f : 0.0f;
     float lift = sk->index < 2 ? 0.54f : 0.35f;
+    /* In the middle of the card's picture box and a little larger (user, 2026-12-23: he sat on the box's upper edge):
+     * lower, a touch to the right, and nearer to the card's camera. SR_ENTRYCARD=<down>,<right>,<nearer> for tests. */
+    static float down = 0.17f, right = 0.06f, nearer = 0.60f;
+    static int tuned;
+    if (!tuned) { tuned = 1; const char* e = getenv("SR_ENTRYCARD"); if (e) sscanf(e, "%f,%f,%f", &down, &right, &nearer); }
+    lift -= down;
+    shift += right;
     for (int i = 0; i < 3; i++)
-        p->t[0][i] += (V[0][i] * u0[0] + V[1][i] * u0[1] + V[2][i] * u0[2]) * lift + V[0][i] * shift;
+        p->t[0][i] += (V[0][i] * u0[0] + V[1][i] * u0[1] + V[2][i] * u0[2]) * lift + V[0][i] * shift +
+                      (V[0][i] * d[0] + V[1][i] * d[1] + V[2][i] * d[2]) * nearer;
 }
 
 static int blend_authored_start(const RrSkel* sk, RrPose* p, float weight) {

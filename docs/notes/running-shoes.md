@@ -147,3 +147,22 @@ Third pass (2026-12-23, the user's test):
 - Correction (the user, same day): the carried-over card run showed her from behind; I had called it side-on. A quarter
   turn about her up axis (`CARD_FIX_YAW` 90, chosen from pictures of 90 / 180 / 270 beside Sonic's card) makes it
   Sonic's view. Lesson: judge a pose only against the reference picture side by side.
+
+Fourth pass (2026-12-23):
+- Cards of the Shoes (Sonic's too): lower, a touch right and nearer to the card's camera, so the runner is in the middle
+  of the picture box and larger (`shoes_entry_placement`, `SR_ENTRYCARD=<down>,<right>,<nearer>`; 0.17, 0.06, 0.60).
+- Blaze's card: the quarter turn is about her own place (about the origin it swung the placement round), and she is
+  moved across the card's picture plane (`CARD_FIX_RIGHT` -0.60, `CARD_FIX_UP` 0.12, `SR_CARDFIX_SHIFT`). The fitted
+  view of her card is evidently not exact (turn and shift both come from it); values chosen beside Sonic's card.
+- Model colours, three wrong tries: editing the picture inside Blender broke it (grey head); one fur picture for all
+  worn materials sampled its white part (white head); a plain multiply turned the light fur white (grey head, the
+  material multiplies by 0.533). Now `tools/shoes_model_fur.py` writes a recoloured copy of the character's own
+  glb (purple pixels moved towards white so the main purple lands on the target) and the worn parts keep their
+  imported materials. Blaze: target 170,109,237.
+- Race model without smoothing (`smooth` 0, about a third of the triangles); the card's `shoes.glb` keeps one level.
+- The user's slow start (log read 2026-12-23): render side, not game code: a 3.3 s stall at the race load and about
+  20 s at 15-25 fps at 2x of 3440x1441 until the automatic quality step; the same pattern in the run before. Cause
+  not proven (first-use shader work / upscaler start-up likely; the heavier model possible).
+- Open: the backwards walk. The game plays the skate gear's animation 23 only in short spells while the stick is held
+  back (log: 60 steps after about 340); in between the run clip shows. Showing 23 all through needs either the
+  game's animation request or a sampled copy of that clip: not done.

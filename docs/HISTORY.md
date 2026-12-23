@@ -4359,3 +4359,6 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - Third pass: her card runs side-on like Sonic's (three causes, docs/notes/running-shoes.md) [tested: PC pictures];
   no weapon on the Shoes (prop-less riding set) and no spin ball; drift side switched on the user's word; fur and
   coat colours matched; Z of her results name redrawn [tested: PC picture of the results list].
+- Fourth pass: both Shoes cards centred and larger, Blaze's card placed like Sonic's; her fur colour matched after
+  three wrong tries (docs/notes/running-shoes.md); lighter race model; the slow start read from the user's log
+  (render side). Backwards walk with the skate gear's animation: not done, findings in the note.

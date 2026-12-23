@@ -11,6 +11,7 @@ import bpy, sys, os
 argv = sys.argv[sys.argv.index("--") + 1:]
 tex_dir, out_body, out_shoes, scale = argv[0], argv[1], argv[2], float(argv[3])
 head_glb = argv[4] if len(argv) > 4 else None   # a racer-sized character.glb whose head and tail are worn instead
+smooth = int(argv[5]) if len(argv) > 5 else 1     # levels of smoothing kept (0 for the race model: a quarter of the triangles)
 KEEP = {"Blaze", "Hair", "gloves", "o_regular", "shoes", "Tail", "Torso", "ankle_bracelet"}
 if head_glb:
     KEEP -= {"Blaze", "Hair", "Tail"}
@@ -57,7 +58,7 @@ for o in bpy.data.objects:
             nt.links.new(t.outputs["Color"], bsdf.inputs["Base Color"])
         print("material", o.name, m.name, "->", img.name if img else None)
     # clothes a little looser and the body under them a little slimmer, so the body does not show through
-    grow = {"o_regular": 0.14, "Torso": -0.10, "gloves": 0.04}.get(o.name, 0.0)
+    grow = {"o_regular": 0.24, "Torso": -0.18, "gloves": 0.04}.get(o.name, 0.0)
     if grow:
         for v in me.vertices:
             v.co = v.co + v.normal * grow
@@ -66,7 +67,10 @@ for o in bpy.data.objects:
         o.shape_key_clear()
     for md in list(o.modifiers):
         if md.type == "SUBSURF":
-            md.levels = 1
+            if not smooth:
+                o.modifiers.remove(md)
+                continue
+            md.levels = smooth
         if md.type in ("MIRROR", "SUBSURF"):
             with bpy.context.temp_override(object=o, active_object=o, selected_objects=[o]):
                 bpy.ops.object.modifier_apply(modifier=md.name)
@@ -127,28 +131,8 @@ if head_glb:
     for o in new:
         if o not in made:
             bpy.data.objects.remove(o, do_unlink=True)
-    # one colour family: the worn head's fur is brought to the clothing's purple, a little lighter (fur over coat)
-    import numpy as np
-    def purple(img):
-        a = np.array(img.pixels[:], dtype=np.float32).reshape(-1, 4)[:, :3]
-        mx, mn = a.max(1), a.min(1)
-        pick = (mx - mn > 0.12) & (a[:, 2] > a[:, 1]) & (a[:, 0] > a[:, 1]) & (a[:, 2] >= a[:, 0] * 0.8)
-        return a[pick].mean(0) if pick.sum() > 50 else None
-    coat = next((purple(i) for i in bpy.data.images if i.name.startswith("outfit") and i.size[0]), None)
-    worn = {sl.material for o in made for sl in o.material_slots if sl.material}
-    for m in worn:
-        for n in (m.node_tree.nodes if m.node_tree else []):
-            if n.type == "TEX_IMAGE" and n.image and n.image.size[0]:
-                fur = purple(n.image)
-                if coat is None or fur is None:
-                    continue
-                gain = np.clip(coat * 1.18 / np.maximum(fur, 1e-3), 0.7, 2.2)
-                px = np.array(n.image.pixels[:], dtype=np.float32).reshape(-1, 4)
-                px[:, :3] = np.clip(px[:, :3] * gain, 0.0, 1.0)
-                n.image.pixels[:] = px.reshape(-1)
-                n.image.update()
-                n.image.pack()
-                print("fur colour", n.image.name, [round(float(x), 2) for x in fur], "->", [round(float(x), 2) for x in np.clip(fur * gain, 0, 1)])
+    # (the worn parts keep their imported materials: picture times a fixed factor, as the character's own model is drawn;
+    # recolour the file first with tools/shoes_model_fur.py to match the clothing)
 # size: the armature and everything on it
 bpy.context.view_layer.objects.active = arm
 arm.scale = (scale, scale, scale)
