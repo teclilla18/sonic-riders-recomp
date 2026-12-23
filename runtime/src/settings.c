@@ -152,8 +152,7 @@ static void pc_group_values(Settings* s, int g, int l) {
         s->sun_rays = LV(0, 30, 40, 55, 55); s->pc_scatter = LV(0, 0, 35, 50, 50); s->haze = LV(0, 10, 15, 20, 20);  /* more haze washed the colours out */
         s->pc_volume = rays ? LV(0, 0, 0, 0, 60) : 0;
         break;
-    case PG_REFLECT:
-        s->neon_auto = 1;
+    case PG_REFLECT:  /* never touches neon_auto: the level must stay adjustable with "Extra details everywhere" on */
         s->wet = LV(0, 40, 55, 70); s->pc_rough = LV(0, 30, 45, 45); s->neon = LV(0, 50, 68, 82);
         break;
     case PG_BLOOM: s->bloom = LV(0, 25, 40, 55); break;
@@ -207,6 +206,7 @@ static void preset_values(Settings* s, int preset) {
     s->grade_sat = original ? 100 : 112;
     s->grade_contrast = original ? 100 : 104;
     s->rain = s->far_blur = s->lens = 0;
+    s->neon_auto = 1;  /* the Extras, "Extra details everywhere" included, are off in every preset */
     for (int g = 0; g < PG_GROUPS; g++) pc_group_values(s, g, levels[preset][g]);
 }
 
