@@ -9,7 +9,7 @@ too (before: dropped at the race start). Any player's finish counts and the race
 only, scripted, Heroes race 1 with 1-4 players (docs/HISTORY.md 2026-12-23). **Not tested:** later chapters, Babylon,
 real "beat the opponent" chapters, Switch / Android builds and speed, hands-on play. **Not accepted** yet.
 
-## Local Network: addresses with letters and ports (2026-12-23, on `claude/address-letters`, not merged)
+## Local Network: addresses with letters and ports (2026-12-23, on main, not released)
 
 **Implemented:** the address field takes a name and an optional `:port` (lan_address.h, lan_lobby.c; looked up on a helper
 thread). NET_COMPAT unchanged. **Tested** on PC only: `tests/lan_address_test.c`; a self-driving three-player room, one
