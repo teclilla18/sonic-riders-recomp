@@ -1,7 +1,7 @@
 <h3 align="center">NEW HUMAN MADE LOGO :D</h3>
 
 <p align="center">
-  <a href="https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title">
+  <a href="https://discord.gg/nUuvcCXcRj">
     <img width="2048" height="916" alt="Riders Rebuilt Banner" src="https://github.com/user-attachments/assets/03c0c04d-b4b9-4850-964c-cbb636541a58" />
   </a>
 </p>
@@ -26,7 +26,7 @@
 <p align="center">
   <a href="docs/MULTIPLAYER.md"><b>🌐 Play online</b></a>
   &nbsp;·&nbsp;
-  <a href="https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title"><b>💬 Public Race Room chat</b></a>
+  <a href="https://discord.gg/nUuvcCXcRj"><b>💬 Join the Discord</b></a>
   &nbsp;·&nbsp;
   <a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.6"><b>🎮 Play on Switch 2 (Alpha)</b></a>
   &nbsp;·&nbsp;
@@ -85,7 +85,7 @@ Start the game and choose **Mode Select → Online**. Eight-player online is a *
 - **Two to eight players** can race online. Each player votes for the track and gets a full-screen view. Local split-screen still supports up to four players.
 - **Switch 2 remains experimental** (offline only in v0.15.6). See the [Switch 2 guide](docs/SWITCH2-ALPHA.md).
 
-[Join the public Race Room chat](https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title) · [How to play online](docs/MULTIPLAYER.md) · [Release notes](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.6)
+[Join the Discord](https://discord.gg/nUuvcCXcRj) · [How to play online](docs/MULTIPLAYER.md) · [Release notes](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.6)
 
 <a id="riders-crosswake-break-the-limits"></a>
 
