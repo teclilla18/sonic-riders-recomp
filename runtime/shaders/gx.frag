@@ -296,13 +296,15 @@ void main() {
        sunlit side, a thin light-coloured edge, and a soft fill so camera-facing sides away from the sun are not
        left nearly black */
     float ndl = max(dot(n, L), 0.0), facing = clamp(dot(n, vv), 0.0, 1.0);
-    float spec = pow(max(dot(n, normalize(L + vv)), 0.0), 48.0) * 0.14 * ndl;
-    float rim = pow(1.0 - facing, 3.0) * (0.06 + 0.10 * ndl);
+    /* halved again (user, 2026-12-22: racers too glossy with the picture settings on; measured on the racers alone,
+       frozen frames: Modern made them 9 to 19 % brighter than the game's own lighting, 26 % at the start line) */
+    float spec = pow(max(dot(n, normalize(L + vv)), 0.0), 48.0) * 0.07 * ndl;
+    float rim = pow(1.0 - facing, 3.0) * (0.03 + 0.05 * ndl);
     float lum = dot(o.rgb, vec3(0.299, 0.587, 0.114));
     /* stronger and over a wider range of tones (user, 2026-12-18: with the sun ahead the racer's back, the side the
        player looks at all race, went too dark and looked unnatural) */
     float fill = facing * (1.0 - ndl) * (1.0 - smoothstep(0.10, 0.62, lum));
-    o.rgb = o.rgb * (1.0 + 0.95 * fill) + 0.05 * fill * lc;
+    o.rgb = o.rgb * (1.0 + 0.36 * fill) + 0.02 * fill * lc;
     o.rgb += spec * lc + rim * lc;
     if (u_local_light.z > 0.0) {
       // The previous glow pyramid is a cheap approximation of nearby emissive surfaces.
@@ -312,7 +314,7 @@ void main() {
       vec3 incident = mix(left, right, n.x * 0.5 + 0.5);
       float fresnel = pow(1.0 - clamp(dot(n, vv), 0.0, 1.0), 2.0);
       /* nearby screen light tints the racer mostly at grazing angles; capped low so fur and skin stay matte */
-      o.rgb += u_local_light.z * min(incident * (0.25 + 0.55 * fresnel), vec3(0.12));
+      o.rgb += u_local_light.z * min(incident * (0.25 + 0.55 * fresnel), vec3(0.06));
     }
   }
 #endif
