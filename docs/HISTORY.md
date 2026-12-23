@@ -4349,3 +4349,7 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   matching extensions [uncertain].
 - The other session's look-back fix (animation 23 at speed keeps the run, main 3bafd5d6) reaches the roster build
   through the merge of origin/main.
+- Later (2026-12-23): on her Shoes Blaze wears J.C. Thornton's Blaze model (the user's file, converted with Blender;
+  local content), drawn on the Shoes' pose with her own bone lengths (`follow_bones = own`); her card shows that
+  model's shoes in the Shoes' picture style. First tries: half the arms and shoes missing (mirror modifiers), then
+  stretched shoes (parts moved onto Sonic's joints), a card without picture (2048 px textures) [tested: PC pictures].

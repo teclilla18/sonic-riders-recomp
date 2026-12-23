@@ -2678,6 +2678,7 @@ static int arm_pose(Armed* A, uint32_t obj, uint32_t palette, Mtx X) {
     return 1;
 }
 
+static Mtx g_mw_pose[RR_MAX_NODES];  /* g_mw before an added character's game model is collapsed */
 void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     if (air_shoe_racer != racer || air_shoe_object != obj) air_shoe_show = sonic_jets = 0;
     env_init();
@@ -2800,6 +2801,7 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     const int custom = custom_racer_on(ri);
     if (custom) {
         const char* registry_gear_model(int racer);
+        memcpy(g_mw_pose, g_mw, sizeof g_mw[0] * (size_t)n);  /* our pose, for a model that follows it (the Shoes) */
         memset(g_mw, 0, sizeof g_mw[0] * (size_t)n);  /* the game's model collapses to a point */
         /* on one of the game's own gears the gear node keeps the game's pose: its meshes are drawn (gear_only_begin) */
         if (n > GO_GEAR_NODE && !registry_gear_model(ri)) memcpy(g_mw[GO_GEAR_NODE], g_gw[GO_GEAR_NODE], sizeof g_mw[0]);
@@ -2892,13 +2894,21 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
             void gx_custom_racer_pose(unsigned racer, unsigned nodes, const float* rel, const float* inv_bind);
             static float rel[160][12], ibm[160][12];
             Mtx r0;
-            if (n > 0 && n <= 160 && m_inv(r0, g_gw[0])) {
+            /* on its Running Shoes the model follows the pose the Shoes build (ours), read against the borrowed
+             * skeleton's own joints; else the game's pose */
+            int registry_shoes_model(int racer);
+            const float* char_slots_shoes_rest(uint32_t racer);
+            const int ours = registry_shoes_model(ri) && rs_racer_row(racer) >= 0;
+            const float* own_ib = ours ? char_slots_shoes_rest(racer) : NULL;
+            const Mtx* pose = ours ? g_mw_pose : g_gw;
+            if (n > 0 && n <= 160 && m_inv(r0, pose[0])) {
                 for (int i = 0; i < n; i++) {
                     Mtx t, ib;
-                    m_mul(t, r0, g_gw[i]);
+                    m_mul(t, r0, pose[i]);
                     memcpy(rel[i], t, sizeof t);
                     if (g_nodes.flags[i] & 8u) { memset(ib, 0, sizeof ib); ib[0][0] = ib[1][1] = ib[2][2] = 1.0f; }
                     else m_load(ib, g_nodes.node_ea[i] + 0x30u);
+                    if (own_ib && i < RR_SKATE_NODES && !(g_nodes.flags[i] & 8u)) memcpy(ib, own_ib + 12 * i, sizeof ib);
                     memcpy(ibm[i], ib, sizeof ib);
                 }
                 gx_custom_racer_pose((unsigned)ri, (unsigned)n, &rel[0][0], &ibm[0][0]);

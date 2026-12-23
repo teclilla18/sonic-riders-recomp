@@ -76,7 +76,13 @@ int custom_racer_on(int racer) {
         snprintf(cur_ch[racer], sizeof cur_ch[racer], "%s", ch);
         snprintf(cur_gear[racer], sizeof cur_gear[racer], "%s", gear);
         gx_custom_racer_set((unsigned)racer, ch, gear);
-        voice_bank_set_racer(racer, ch[0] ? ch : NULL);
+        {   /* "<Name>/<folder>" (a model worn on the Running Shoes): the voice is the character's */
+            char who[32];
+            snprintf(who, sizeof who, "%s", ch);
+            char* cut = strchr(who, '/');
+            if (cut) *cut = 0;
+            voice_bank_set_racer(racer, who[0] ? who : NULL);
+        }
         if (ch[0]) rt_log("[custom] racer %d is %s%s%s", racer, ch, gear[0] ? " on " : "", gear);
     }
     return ch[0] != 0;

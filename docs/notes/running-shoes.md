@@ -99,3 +99,22 @@ Later the same night:
   a card slot read sprite `pic - 2`: another gear's picture ("Red Rock").
 - Fire on her Shoes: the cone at every level (`boost_fx_now`), the Shoes' shared boost effect is not drawn for a
   character with its own (`char_slots_own_boost_fx`), no attacker halo on the Shoes.
+
+## Another model on the Running Shoes (2026-12-23)
+
+- character.ini `running_shoes_model = <folder>` (in the character's folder: `character.glb`, `motion-map.ini`,
+  optional `shoes.glb` for the card picture). In a race on its Shoes the racer is drawn by our renderer with that
+  model (`registry_render_gltf` / `registry_racer_name` give "<Name>/<folder>"; the voice stays the character's);
+  the menus keep the native body.
+- The model follows the pose the Shoes build: rr_anim.c hands `g_mw_pose` (our pose, saved before the game's model
+  is collapsed) and the borrowed skeleton's inverse binds to `gx_custom_racer_pose`.
+- motion-map.ini `follow_bones = own` (gx_custom_racer.h `cr_follow`): each joint takes only the turn of its base
+  joint and stands at its own bind offset from its parent, so a model with other proportions is not pulled apart
+  (moving every part onto the base joints stretched the shoes between ankle and toe). The first joint goes where
+  the base joint is: size the model so its pelvis is at the racer's pelvis height.
+- Making one: `tools/shoes_model_blender.py` (Blender, from a .blend with bip_* bones) then
+  `tools/shoes_model_follow.py`. The card picture uses the Shoes' own angle; its textures must be PNG, 1024 px at most
+  (gear_icon.c), or no picture is made (sprite -1 in the log).
+- Tested: PC, scripted Metal City, Blaze on her Shoes picked in Player Entry: card picture, start line, run
+  [pictures]. Not tested: tricks, attacks, drift with this model, other stages, 2-4 players, Switch speed (24,848
+  triangles).

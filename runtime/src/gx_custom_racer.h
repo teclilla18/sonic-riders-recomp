@@ -37,7 +37,8 @@ typedef struct {
     int map_id[128]; int map_clip[128]; int map_ground[128]; float map_end[128]; int nmap; int default_clip;
     /* "follow = <own joint>:<base node> ...": the figure follows the base racer's live skeleton (the game animates the
      * base; each of our joints is carried by the base node it names) wherever the motion map names no clip */
-    int follow[1024]; int nfollow; int follow_gear;  /* base node per joint (-1 = its parent's); the gear's base node */
+    int follow[1024]; int nfollow; int follow_gear;
+    int follow_own;         /* "follow_bones = own": only the base joints' turns are taken; the figure keeps its own bone lengths */  /* base node per joint (-1 = its parent's); the gear's base node */
     float bind_pos[1024][3];  /* our joints' places in the bind pose */
     /* "gesture<state> = <left shoulder> <left hand> <right shoulder> <right hand>" (own joints): while the racer is
      * in that state the figure holds the pose it had and thrusts both arms forward (a push), instead of the base's move */
@@ -282,6 +283,7 @@ static int cr_load(CrModel* m, unsigned racer) {
                 { if (m->gesture_state && m->gesture_state != atoi(key + 7)) m->gesture_state_b = atoi(key + 7); else m->gesture_state = atoi(key + 7); }
             continue;
         }
+        if (!strcmp(key, "follow_bones")) { m->follow_own = strstr(line, "own") != NULL; continue; }
         if (!strcmp(key, "follow")) {  /* may be given on several lines */
             if (!m->nfollow) for (int j = 0; j < 1024; j++) m->follow[j] = -1;
             for (char* t = strtok(val, " ,"); t; t = strtok(NULL, " ,")) {
@@ -542,6 +544,56 @@ static int cr_follow(CrModel* m, unsigned racer, float (*jm)[16], float* gear16)
         for (int r = 0; r < 3; r++)
             bpos[i][r] = fabsf(det) > 1e-12f ? -(co[0][r] * ib[3] + co[1][r] * ib[7] + co[2][r] * ib[11]) / det : 0;
     }
+    if (m->follow_own) {
+        /* A figure with other proportions than the base racer (longer legs, smaller feet): moving each part onto the
+         * base joint pulled its skin apart between the joints. Here each joint takes only the turn of its base joint
+         * (the base's skin matrix has no scale), and stands where its own parent puts it: the first joint goes where
+         * the base joint is, every other one at its own bind offset from its parent, turned as the parent is. */
+        static int base_of[1024], parent_of[1024];
+        static float wp[1024][3];
+        const int nj = m->njoints < 1024 ? m->njoints : 1024;
+        for (int j = 0; j < nj; j++) {
+            int node = m->joint_node[j], base = -1;
+            for (int hop = 0; node >= 0 && hop < 64 && base < 0; hop++) {
+                for (int k = 0; k < nj; k++)
+                    if (m->joint_node[k] == node && m->follow[k] >= 0) { base = m->follow[k]; break; }
+                node = m->parent[node];
+            }
+            base_of[j] = base >= 0 && (unsigned)base < nb ? base : 0;
+            parent_of[j] = -1;
+            node = m->parent[m->joint_node[j]];
+            for (int hop = 0; node >= 0 && hop < 64 && parent_of[j] < 0; hop++) {
+                for (int k = 0; k < nj; k++) if (m->joint_node[k] == node) { parent_of[j] = k; break; }
+                node = m->parent[node];
+            }
+        }
+        static unsigned char done[1024];
+        memset(done, 0, sizeof done);
+        for (int pass = 0, left = nj; pass < 64 && left > 0; pass++)
+            for (int j = 0; j < nj; j++) {
+                if (done[j]) continue;
+                const int pj = parent_of[j];
+                if (pj >= 0 && !done[pj]) continue;
+                const float* S = skin[base_of[j]];
+                if (pj < 0) {  /* where the base joint is now */
+                    const float* b = bpos[base_of[j]];
+                    for (int r = 0; r < 3; r++) wp[j][r] = S[r * 4] * b[0] + S[r * 4 + 1] * b[1] + S[r * 4 + 2] * b[2] + S[r * 4 + 3];
+                } else {
+                    const float* P = skin[base_of[pj]];
+                    const float d[3] = {m->bind_pos[j][0] - m->bind_pos[pj][0], m->bind_pos[j][1] - m->bind_pos[pj][1], m->bind_pos[j][2] - m->bind_pos[pj][2]};
+                    for (int r = 0; r < 3; r++) wp[j][r] = wp[pj][r] + P[r * 4] * d[0] + P[r * 4 + 1] * d[1] + P[r * 4 + 2] * d[2];
+                }
+                float* o = jm[j];
+                const float* q = m->bind_pos[j];
+                for (int r = 0; r < 3; r++) {
+                    o[r] = S[r * 4]; o[4 + r] = S[r * 4 + 1]; o[8 + r] = S[r * 4 + 2];
+                    o[12 + r] = wp[j][r] - (S[r * 4] * q[0] + S[r * 4 + 1] * q[1] + S[r * 4 + 2] * q[2]);
+                }
+                o[3] = o[7] = o[11] = 0; o[15] = 1;
+                done[j] = 1;
+                left--;
+            }
+    } else
     for (int j = 0; j < m->njoints && j < 1024; j++) {
         int node = m->joint_node[j], base = -1;
         for (int hop = 0; node >= 0 && hop < 64; hop++) {  /* its own entry, else the nearest ancestor's */

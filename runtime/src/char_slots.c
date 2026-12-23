@@ -83,6 +83,8 @@ typedef struct {
     uint8_t own_set[26];    /* the set letters its files folder brings (P?<letter>) */
     int boost_pass;         /* boost_pass = <level 1-3>: from that gear level its boost goes through rivals and still hits them */
     int boost_snd, attack_snd[3];  /* boost_sound, attack_sound_<1-3> = <file.wav> [, <gain dB>]: voice_bank.c handles */
+    char shoes_model[48];   /* running_shoes_model = <folder in the character's>: character.glb + motion-map.ini drawn on the Shoes */
+    int shoes_model_ok;     /* that folder has a character.glb */
     char shoes_name[48], shoes_pack[64], shoes_clips[32];  /* running_shoes = <gear name>, running_shoes_pack, running_shoes_clips */
     uint8_t *shoes_pic_px, *shoes_label_px;  /* its Running Shoes' card: shoes-card.png, else shoes.glb drawn; the name */
     int shoes_pic_w, shoes_pic_h, shoes_card_tried, shoes_pic_sprite, shoes_label_sprite;
@@ -238,8 +240,23 @@ static const Added* racer_added(int racer) {
     return NULL;
 }
 /* render = gltf: our renderer draws this racer (custom_racer.c); the character's name / folder for its files */
-int registry_render_gltf(int racer) { const Added* a = racer_added(racer); return a && a->gltf; }
-const char* registry_racer_name(int racer) { const Added* a = racer_added(racer); return a ? a->name : NULL; }
+/* On its Running Shoes a character may wear another model (running_shoes_model): our renderer draws that one, on the
+ * skeleton as the Shoes pose it; the name is then "<Name>/<folder>" (a folder under characters/). */
+static int racer_on_shoes_model(int racer, const Added* a) {
+    int rs_row_of_gear(uint32_t gear);
+    return a && a->shoes_row >= 0 && a->shoes_model_ok && !ld32(0x8021C1ACu) /* not in the menus */ &&
+           rs_row_of_gear(ld8(RACERS + (uint32_t)racer * RACER_SIZE + 0xBB)) == a->shoes_row;
+}
+int registry_render_gltf(int racer) { const Added* a = racer_added(racer); return a && (a->gltf || racer_on_shoes_model(racer, a)); }
+const char* registry_racer_name(int racer) {
+    static char name[8][96];
+    const Added* a = racer_added(racer);
+    if (!a) return NULL;
+    if (a->gltf || !racer_on_shoes_model(racer, a)) return a->name;
+    snprintf(name[racer], sizeof name[racer], "%s/%s", a->name, a->shoes_model);
+    return name[racer];
+}
+int registry_shoes_model(int racer) { const Added* a = racer_added(racer); return racer_on_shoes_model(racer, a); }
 const char* registry_racer_dir(int racer) { const Added* a = racer_added(racer); return a ? a->dir : NULL; }
 const char* registry_default_gear(int racer) { const Added* a = racer_added(racer); return a ? a->default_gear : NULL; }
 
@@ -315,6 +332,7 @@ static int read_ini(Added* a, const char* dir, const char* folder) {
             }
         }
         else if (!strcasecmp(k, "running_shoes")) snprintf(a->shoes_name, sizeof a->shoes_name, "%s", v);
+        else if (!strcasecmp(k, "running_shoes_model")) snprintf(a->shoes_model, sizeof a->shoes_model, "%s", v);
         else if (!strcasecmp(k, "running_shoes_pack")) snprintf(a->shoes_pack, sizeof a->shoes_pack, "%s", v);
         else if (!strcasecmp(k, "running_shoes_clips")) snprintf(a->shoes_clips, sizeof a->shoes_clips, "%s", v);
         else if (!strcasecmp(k, "boost_level")) a->boost_level = atoi(v);
@@ -584,6 +602,13 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
         Added* a = &g_added[k];
         a->id = FIRST_ADDED + k;
         a->shoes_row = -1;
+        if (a->shoes_model[0]) {
+            char mp[800];
+            struct stat mst;
+            snprintf(mp, sizeof mp, "%s/%s/character.glb", a->dir, a->shoes_model);
+            a->shoes_model_ok = stat(mp, &mst) == 0;
+            rt_log("[chars] %s: Running Shoes model %s%s", a->name, a->shoes_model, a->shoes_model_ok ? "" : " (no character.glb there: its own body is used)");
+        }
         if (a->shoes_name[0]) {  /* its own Running Shoes: a row of the Shoes' table, a gear only it may pick */
             int rs_add_row(int character, const char* folder, const char* gear_name, const char* description, int style, const char* clips);
             char text[160];
@@ -1655,12 +1680,15 @@ static void shoes_cards_extend(Cpu* c, uint32_t td, uint32_t sp, uint32_t tmpl, 
             snprintf(path, sizeof path, "%s/shoes-card.png", a->dir);
             a->shoes_pic_px = stbi_load(path, &a->shoes_pic_w, &a->shoes_pic_h, &n, 4);
             if (!a->shoes_pic_px) {  /* its footwear as a model (the builder cuts it from the body): from the side, a little from above */
-                static const GearIconView view = {.yaw = -62.0f, .pitch = 14.0f, .roll = 0.0f, .fill = 0.80f, .ink = 0.8f, .crease = 0.45f};
+                /* the angle and drawing style of the other Running Shoes' pictures (shoes_gear.c k_view) */
+                static const GearIconView view = {.yaw = -72.0f, .pitch = 24.0f, .roll = 20.0f, .fill = 0.76f, .ink = 0.8f, .crease = 0.45f};
                 GearIconView v = view;
                 const char* ve = getenv("SR_GEARCARD_VIEW");
                 if (ve) sscanf(ve, "%f,%f,%f,%f", &v.yaw, &v.pitch, &v.roll, &v.fill);
                 uint8_t* px = calloc((size_t)GEAR_PIC * GEAR_PIC, 4);
-                snprintf(path, sizeof path, "%s/shoes.glb", a->dir);
+                snprintf(path, sizeof path, "%s/%s/shoes.glb", a->dir, a->shoes_model);  /* the footwear of the model worn on the Shoes */
+                struct stat sst;
+                if (!a->shoes_model[0] || stat(path, &sst)) snprintf(path, sizeof path, "%s/shoes.glb", a->dir);
                 if (px && gear_icon_render_glb(path, &v, px, GEAR_PIC, GEAR_PIC)) { a->shoes_pic_px = px; a->shoes_pic_w = a->shoes_pic_h = GEAR_PIC; }
                 else free(px);
             }
