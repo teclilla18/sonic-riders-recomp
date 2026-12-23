@@ -4,7 +4,7 @@
 
 ## Story Mode picker: up to four players in split screen (2026-12-23, for the next release)
 
-**Implemented** on `claude/story-split`: with "Choose story character" on, players 2-4 who join on Player Entry race
+**Implemented**, merged to main 2026-12-23, not released: with "Choose story character" on, players 2-4 who join on Player Entry race
 too (before: dropped at the race start). Any player's finish counts and the race waits for all of them. **Tested** on PC
 only, scripted, Heroes race 1 with 1-4 players (docs/HISTORY.md 2026-12-23). **Not tested:** later chapters, Babylon,
 real "beat the opponent" chapters, Switch / Android builds and speed, hands-on play. **Not accepted** yet.
