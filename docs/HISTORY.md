@@ -4053,3 +4053,18 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   log stops during boot); the repeat ran. After a hand-over the menus wait ~16-20 ms a frame in this test,
   because the room keeps the input delay made for the old host's lines (seen before this change too; not
   touched here).
+
+## 2026-12-22 · Hotfix candidate: custom-music and same-house fixes on today's main, PC + phone at home
+
+- `claude/hotfix-online-music` = main 11768f1d + `claude/music-online-session` (the custom-music fix and the
+  direct link between devices of one home network). Only this file conflicted in the merge.
+- Built for PC and Android (arm64) and run as a room of two through the real online server: a self-driving PC
+  host and the test phone (Galaxy S23 Ultra, Wi-Fi, the same router), which joined by itself.
+- **Same-house link on real devices [confirmed]:** both logs show "direct link up on this home network", 26 ms
+  round trip on the link against 32 ms (PC) and 49 ms (phone) to the online server.
+- Two races in a row with the return to the menus between them, 4,864 checksums compared, all equal; the phone
+  at 59 fps. The session ended when the test stopped the phone's app.
+- Seen: the room's input delay stayed at 9 frames, worked out from the ping through the server (67 ms) before
+  the direct link was up; the link itself would allow less. Not changed here.
+- Not tested: a player with custom music in this combination (tested on its own branch on 12-21), the Mac, more
+  than two devices, the Switch.
