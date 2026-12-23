@@ -50,7 +50,7 @@ static Sock discovery=BAD, session=BAD;
 typedef struct {
     struct sockaddr_in addr;
     uint64_t heard;
-    int rtt_us[16], rtt_n, rtt_i, median, jitter;
+    int rtt_us[16], rtt_n, rtt_i, median, jitter, best, answers; /* best: the quickest answer so far, 0 = none; answers: all of them */
 } LobbyPeer;
 static struct sockaddr_in host;
 static int room_limit;
@@ -368,7 +368,7 @@ void lan_lobby_answer(int accept) {
 void lan_lobby_set_delay(int frames) { v.delay_manual=frames<0?0:frames>LAN_DELAY_MAX?LAN_DELAY_MAX:frames; v.delay=v.delay_manual?v.delay_manual:v.delay_auto; }
 const char* lan_lobby_local_name(void) { return my_name; }
 
-enum { LOCAL_DELAY = 4, LOCAL_FAR_US = 50000 };
+enum { LOCAL_DELAY = 4, LOCAL_FAR_US = 70000, LOCAL_SURE = 30 };
 static int local_delay(void);
 void lan_lobby_handoff(void) {
     if (handed) return;
@@ -404,20 +404,22 @@ void lan_lobby_leave(void) {
 void lan_lobby_close(void) { close_session(); if (discovery!=BAD) closesocket(discovery); discovery=BAD; }
 /* Local Network Play's input delay. On a home network it stays at the 4 frames these rooms always had. A guest that is
  * really far away (a VPN, a tunnel, a named server) cannot get its presses to the host and back in that time, so only
- * then the delay follows the ping, by the online rooms' rule, never under 4. The line is the median ping: wobbly
- * Wi-Fi alone must not add delay. Guests older than this do not answer the pings: 4 frames, as before. */
+ * then the delay follows the ping, by the online rooms' rule, never under 4. The quickest answer decides: one under
+ * 70 ms (as measured: up to two screen frames more than the network) proves the guest is near, and a device that is busy loading or on wobbly Wi-Fi only makes others slower
+ * (a phone and a PC in one house: 5 ms apart, median 67 ms just after joining, 2026-12-23). A guest counts as far
+ * after LOCAL_SURE slow answers. Guests older than this do not answer the pings: 4 frames, as before. */
 static int local_delay(void) {
     int d=LOCAL_DELAY;
     for (int i=1;i<v.players;i++) {
         const LobbyPeer* p=&peers[i];
-        if (p->rtt_n<3 || p->median<=LOCAL_FAR_US) continue;
+        if (p->answers<LOCAL_SURE || p->best<=LOCAL_FAR_US) continue;
         int need=(p->median+4*p->jitter+16666)/16667+1;
         if (need>d) d=need;
     }
     return d>LAN_DELAY_MAX?LAN_DELAY_MAX:d;
 }
-static int local_unmeasured(void) { /* a guest that answers pings but has not answered 3 yet */
-    for (int i=1;i<v.players;i++) if (peers[i].rtt_n<3) return 1;
+static int local_unmeasured(void) { /* a guest that may be far, not sure yet */
+    for (int i=1;i<v.players;i++) if (peers[i].answers<LOCAL_SURE && (!peers[i].best || peers[i].best>LOCAL_FAR_US)) return 1;
     return 0;
 }
 /* Start waits (4 s at most) until every guest has answered 3 pings: a room started at once used the 6-frame
@@ -428,8 +430,8 @@ static void start_now(void) {
     v.state=LAN_STARTING; starting=platform_now_ns(); tick=0;
     if (relay_mode) relay_race(1);
     if (!inet_mode) {
-        int ping=0; for (int i=1;i<v.players;i++) if (peers[i].median>ping) ping=peers[i].median;
-        rt_log("[lobby] starting: ping %d ms, input delay %d frames (local network)",(ping+500)/1000,local_delay());
+        for (int i=1;i<v.players;i++) rt_log("[lobby] player %d: quickest answer %d ms, median %d ms (%d answers)",i+1,(peers[i].best+500)/1000,(peers[i].median+500)/1000,peers[i].answers);
+        rt_log("[lobby] starting: input delay %d frames (local network)",local_delay());
     }
     if (inet_mode) rt_log("[lobby] starting: ping %d ms, jitter %d ms (%d samples), input delay %d frames%s",
                           v.rtt_ms,v.jitter_ms,v.samples,v.delay,v.delay_manual?" (chosen by hand)":" (automatic)");
@@ -469,6 +471,8 @@ static void update_delay(void) {
 }
 static void rtt_add(int slot,int us) {
     LobbyPeer* p=&peers[slot];
+    if (!p->best || us<p->best) p->best=us>0?us:1;
+    p->answers++;
     p->rtt_us[p->rtt_i]=us; p->rtt_i=(p->rtt_i+1)%16; if (p->rtt_n<16) p->rtt_n++;
     int s[16]; memcpy(s,p->rtt_us,sizeof s);
     for (int i=1;i<p->rtt_n;i++) for (int j=i;j>0 && s[j]<s[j-1];j--) { int t=s[j]; s[j]=s[j-1]; s[j-1]=t; }
@@ -659,11 +663,13 @@ static void relay_step(uint64_t now) {
     }
 }
 
+/* does every guest answer pings (v0.15.7 or newer)? */
+static int local_answers(void) { for (int i=1;i<v.players;i++) if (!peers[i].answers) return 0; return 1; }
 const LanLobby* lan_lobby_poll(void) {
     uint64_t now=platform_now_ns();
     if (start_asked && (v.state!=LAN_HOSTING || v.players<2)) start_asked=0;
     if (start_asked && (inet_mode ? v.samples>=3 || now-start_asked>4000000000ull
-                                  : !local_unmeasured() || now-start_asked>1500000000ull)) start_now();
+                                  : !local_unmeasured() || now-start_asked>(local_answers()?5000000000ull:1500000000ull))) start_now();
     if (relay_mode && !handed) relay_step(now);
     { static uint64_t dbg; if (getenv("SR_RELAYLOG") && now-dbg>2000000000ull) { dbg=now; rt_log("[lobby-dbg] inet=%d relay=%d state=%d players=%d handed=%d sid=%d",inet_mode,relay_mode,v.state,v.players,handed,sid!=0); } }
     use_local_address();
@@ -782,7 +788,7 @@ const LanLobby* lan_lobby_poll(void) {
         if (now-tick>1000000000ull) {
             tick=now; announce(NULL); list();
         }
-        if (v.players>1 && now-ping_last>250000000ull) { /* measures the ping for local_delay */
+        if (v.players>1 && now-ping_last>100000000ull) { /* ten a second: some fall between a busy device's pauses; measures the ping for local_delay */
             ping_last=now; Packet p=packet(PING);
             for (int i=0;i<8;i++) p.b[p.n++]=(unsigned char)(now>>(8*i));
             for (int i=1;i<v.players;i++) send_packet(p,session,&peers[i].addr);
