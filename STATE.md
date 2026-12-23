@@ -15,8 +15,10 @@ NET_COMPAT **50** (v0.15.5 was 49): old and new versions cannot meet online, so 
   (main 11768f1d + the online fixes; before the last picture merge).
 - **Save notice after player 1 leaves mid-race:** the next seat answers it; the room goes on. **Tested** with three PC
   copies over a private server.
-- **Freeze when a room starts:** TBD (user's call): fix 9aa36065 on `claude/online-start-freeze`, not merged. Cause: the
-  game's own 30 fps mode carried into the session. **Tested** there on PC only: 94 starts, none froze.
+- **Freeze when a room starts:** a game that was a moment behind, or set to 30 fps, when its first room started carried the
+  game's own 30 fps mode into the session and stood still for good (since v0.15.0). frame_pacing.c `pacing_hand_over`.
+  **Tested** on PC only (`tools/test_online_start.py`): 94 room starts, none froze (before: 2 of 56, and every start with a
+  30 fps copy), one room race. That it is what the players hit is [likely]. Not tested: other devices, real players.
 - Chaos Emerald and Limit Break options, PC picture work, Running Gear look-back: sections below.
 - **Windows borderless fullscreen (#106):** true borderless window, no mode switch; exclusive is its own choice.
   **Tested** once on
@@ -27,7 +29,8 @@ NET_COMPAT **50** (v0.15.5 was 49): old and new versions cannot meet online, so 
 ## Release build and test
 
 - **Builds:** Windows, Linux, Android 64 / 32, No-PC runtime 64 / 32, Switch, Switch 2 and PS5 compile from main 50ac948e
-  (2026-12-23, docs/HISTORY.md); not run. Mac and iOS: TBD (Mac session).
+  (2026-12-23, docs/HISTORY.md). Run from that commit: PC only, a room of three
+  self-driving copies, one race and back to the menus, 13,197 checksums equal (reported by the merging session). Mac and iOS: TBD (Mac session).
 - **Cold Windows Sandbox, PC and Android:** TBD. **Final room test (PC + phone):** TBD.
 - Zips: `make_release.py --version v0.15.6 --flavor <pc|android|switch|switch2|linux|ps5>`. The extras folder must
   leave out `characters/`, `gear/` and `voices/` (Silver and Blaze are future work).

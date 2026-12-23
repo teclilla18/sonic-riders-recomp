@@ -10,7 +10,7 @@
 <h2 align="center">💬 <a href="https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title">Join the public Race Room chat</a></h2>
 <p align="center">Looking for someone to race? Say hello, choose <b>Looking for a race</b>, and meet in an open room in-game.</p>
 <p align="center"><a href="https://github.com/teclilla18/sonic-riders-recomp/releases/latest"><b>Download v0.15.6 · Online Fixes</b></a></p>
-<p align="center"><b>New in v0.15.6 · Online Fixes:</b> players with <b>custom music</b> can join rooms again, two devices in <b>the same house</b> connect straight to each other, and a room <b>no longer gets stuck</b> when player 1 leaves mid-race. Also new: Chaos Emerald and Limit Break options, and true borderless fullscreen on Windows. <b>Everyone in a room needs v0.15.6.</b> Switch and Switch 2 cannot play online for now.</p>
+<p align="center"><b>New in v0.15.6 · Online Fixes:</b> a game <b>no longer freezes</b> as a room starts, players with <b>custom music</b> can join rooms again, two devices in <b>the same house</b> connect straight to each other, and a room <b>no longer gets stuck</b> when player 1 leaves mid-race. Also new: Chaos Emerald and Limit Break options, and true borderless fullscreen on Windows. <b>Everyone in a room needs v0.15.6.</b> Switch and Switch 2 cannot play online for now.</p>
 <p align="center"><a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.5"><img src="docs/images/v0.15.0/collage.jpg" width="70%" alt="Pictures from v0.15.0: an eight-player online race, the track vote and the new PC picture"></a></p>
 
 <p align="center">
