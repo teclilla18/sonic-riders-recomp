@@ -432,7 +432,7 @@ def render(name, body, meta, partials):
         '{{canonical}}', canonical).replace('{{share_image}}', E(share_image))
     analytics = ('<meta name="referrer" content="no-referrer">' if meta.get('noanalytics')
                  else '<script src="assets/js/analytics.js" defer></script>')
-    head = head.replace('{{analytics}}', analytics)
+    head = head.replace('{{analytics}}', analytics).replace('{{build}}', BUILD['id']).replace('{{build_tag}}', E(BUILD['tag']))
     if meta.get('noindex'):
         head += '\n<meta name="robots" content="noindex">'
     if name == 'index.html':  # Google Search Console ownership check (keep: Google rechecks it)
@@ -448,14 +448,31 @@ def render(name, body, meta, partials):
         header = header.replace(f'data-nav="{active}"', f'data-nav="{active}" aria-current="page"')
     return (f'<!doctype html>\n<html lang="en">\n<head>\n{head}\n</head>\n<body class="page-{name[:-5]}">\n'
             f'<div class="bg" aria-hidden="true"></div>\n{header}\n<main id="main">\n{body}\n</main>\n{footer}\n'
-            f'<script src="assets/js/site.js" defer></script>\n</body>\n</html>\n')
+            f'<script src="assets/js/site.js?v={BUILD["id"]}" defer></script>\n</body>\n</html>\n')
 
 
 REDIRECTS = {'riders-plus.html': 'riders-rebuilt.html', 'riders-crosswake.html': 'riders-rebuilt.html', 'install-guide.html': 'install.html', 'update-guide.html': 'update.html'}
 
 
+BUILD = {'id': '', 'tag': ''}
+
+
+def build_id():
+    """Short id of everything the pages are made from. site.js compares the page's id with assets/data/build.json,
+    so a copy a phone kept for days notices that the site moved on."""
+    h = hashlib.sha1()
+    files = [p for p in SRC.rglob('*') if p.is_file()] + [ROOT / 'assets/data/snapshot.json', ROOT / 'assets/js/site.js',
+                                                          ROOT / 'socials.json', Path(__file__)]
+    for p in sorted(files, key=lambda p: p.name):
+        h.update(p.read_bytes().replace(b'\r\n', b'\n'))
+    return h.hexdigest()[:12]
+
+
 def build():
     snap = json.loads((ROOT / 'assets/data/snapshot.json').read_text(encoding='utf-8'))
+    BUILD['id'] = build_id()
+    BUILD['tag'] = next((r['tag'] for r in snap['releases'] if not r['prerelease']), '')
+    (ROOT / 'assets/data/build.json').write_text(json.dumps({'build': BUILD['id']}) + '\n', encoding='utf-8', newline='\n')
     partials = {p.stem: p.read_text(encoding='utf-8') for p in (SRC / 'partials').glob('*.html')}
     stable = next((r for r in snap['releases'] if not r['prerelease']), {'tag': ''})
     blocks = {'platforms': platform_cards(snap), 'releases': release_cards(snap), 'progress': progress_block(snap),

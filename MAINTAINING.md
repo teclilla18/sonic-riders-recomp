@@ -66,6 +66,10 @@ py -3 tools/preview.py            # http://localhost:8018/sonic-riders-recomp/
 Look at the changed pages in the preview (phone and desktop width), then commit and push `gh-pages`
 (after the maintainer's OK for anything visible). Pages redeploys within a minute or two.
 
+**Old copies on phones:** every page carries a build id (`site-build`) and `assets/data/build.json` holds the published one.
+`site.js` compares them when a page opens or comes back into view and loads the new page once (not while someone types or
+has ticked guide steps). Both are written by `build_site.py`, so never publish without building.
+
 Text that is still written by hand and may need a touch after big changes: the Riders Rebuilt rules page
 (`src/pages/riders-rebuilt.html`), FAQ and troubleshooting (`faq.html`), the easy-read guides (`install.html`,
 `update.html`; keep them in step with main's `docs/INSTALL.md`), credits (`community.html`).

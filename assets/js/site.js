@@ -10,6 +10,8 @@
     android: /Android-Setup.*\.zip$/, 'android-nopc': /^RidersRebuilt-Android-NoPC-(?:64bit-)?v[0-9]+(?:\.[0-9]+){2}\.zip$/, linux: /Linux-Setup.*\.zip$/, mac: /Mac-Setup.*\.zip$/, ios: /iOS-Setup.*\.zip$/
   };
   var TTL = 20 * 60 * 1000; // GitHub allows 60 anonymous API calls an hour; cache for 20 minutes
+  var META = document.querySelector('meta[name="site-build"]');
+  var PAGE_BUILD = META ? META.content : '', PAGE_TAG = META ? META.getAttribute('data-tag') : '';
   document.documentElement.classList.add('js');
 
   function $all(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
@@ -21,6 +23,8 @@
   }
   function cached(key, url, type) {
     var hit = store('rp:' + key);
+    // Saved before this page's release came out: older than the page itself, so never show it
+    if (hit && key === 'releases' && PAGE_TAG && !(Array.isArray(hit.v) && hit.v.some(function (r) { return r.tag_name === PAGE_TAG; }))) hit = null;
     if (hit && Date.now() - hit.t < TTL) return Promise.resolve(hit.v);
     var ctl = window.AbortController ? new AbortController() : null;
     var timer = setTimeout(function () { if (ctl) ctl.abort(); }, 8000);
@@ -90,9 +94,41 @@
       }
     });
   }
-  if (document.querySelector('[data-asset], [data-release], [data-stat], [data-latest], [data-file]')) {
-    cached('releases', API + '/releases?per_page=40').then(applyReleases);
+  function refreshReleases() {
+    if (document.querySelector('[data-asset], [data-release], [data-stat], [data-latest], [data-file]')) {
+      cached('releases', API + '/releases?per_page=40').then(applyReleases);
+    }
   }
+  refreshReleases();
+
+  /* ---------------------------------------------------------------- old copies of the page
+     Phones keep a tab for days and show it again without asking the server. When the page opens or comes back
+     into view, compare its build with the published one and load the new page once. Never while someone is
+     typing or has ticked steps in a guide; the version numbers above still refresh then. */
+  function busy() {
+    return !!document.querySelector('li.done, .ticked, dialog[open]') ||
+      $all('input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]), textarea').some(function (el) {
+        return el === document.activeElement || (el.value && el.value !== el.defaultValue);
+      });
+  }
+  var lastCheck = 0;
+  function checkBuild() {
+    if (!PAGE_BUILD || !window.fetch || Date.now() - lastCheck < 60000) return;
+    lastCheck = Date.now();
+    fetch('assets/data/build.json', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (b) {
+      if (!b || !b.build || b.build === PAGE_BUILD || busy()) return;
+      try {
+        if (sessionStorage.getItem('rp:reloaded') === b.build) return; // once per new build, never a loop
+        sessionStorage.setItem('rp:reloaded', b.build);
+        if (sessionStorage.getItem('rp:reloaded') !== b.build) return;
+      } catch (e) { return; }
+      location.reload();
+    }).catch(function () {});
+  }
+  checkBuild();
+  function cameBack() { refreshReleases(); checkBuild(); }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) cameBack(); });
+  window.addEventListener('pageshow', function (e) { if (e.persisted) cameBack(); });
 
   /* ---------------------------------------------------------------- social media (socials.json) */
   if (document.querySelector('[data-socials]')) {
