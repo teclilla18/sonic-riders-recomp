@@ -4216,5 +4216,15 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - Tested on PC, scripted, Heroes race 1 with 1 lap: both drive; a race finished with both players: results, save, scene, Player Entry
   for race 2; player 1 or 2 alone finishing gives no FAILED (the race waits for the other player); all CPUs ahead: FAILED, Retry = Yes
   brings both back; opponent moved (Jet put in entry 1 by a poke); one player as before.
-- NOT tested: later chapters and Babylon, "beat the opponent" goals for real, Switch / Android builds, hands-on play. Players 3 and 4
-  can still join on Player Entry but do not race.
+- Later the same day, 3 and 4 players (user request): every player's pick and pad is kept at 8193F6C0 (the menu's story exit
+  81915220 hands the pads out again, opener first). A main opponent in a player's place moves to the first racer behind the
+  players; with four players in a four-racer chapter that is a fifth racer.
+- Three things a split-screen story race needed [confirmed, watched counters]: (1) a win ends the race phase (8193C384), so the
+  win waits until every player is in, unless the goal is not the finish line; (2) with four views race setup sets +0xBD = 0 for
+  every racer past the players (8183BF78), so CPU finishers counted as players (81A16CB4) and the clock stopped at the fourth:
+  story keeps them CPU (8183BF70); (3) the panorama's zone-table guard (818129EC) now covers story races with 3-4 players.
+  Online 4-player rooms with 8 racers go through the same setup code (2): not changed and not checked here.
+- Tested on PC, scripted, Heroes race 1: 3 and 4 players, story opened by pad 2, pads 1 + 3 only; one player wins while the others
+  finish a minute later (clock runs on, right times); all lose: FAILED / Retry?; 4 players + moved opponent (5 racers), results.
+- NOT tested: later chapters and Babylon, "beat the opponent" goals for real, Switch / Android builds and speed with 3-4 views and 8
+  racers, hands-on play.

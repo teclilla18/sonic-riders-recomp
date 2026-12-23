@@ -685,7 +685,8 @@ decl void online_air_warning_begin(uint32_t work);
 # During the panorama the director sets the human count to one. Keep protecting all three
 # tables using the room size, even when the first table is absent (branch at 818129FC).
 decl int netplay_intro_zones(void);
-818129EC before if (ld8(c->r[30] + 0x1029u) >= 4 && netplay_intro_zones()) goto L_81812AC0;
+decl int story_pick_many(void);
+818129EC before if (ld8(c->r[30] + 0x1029u) >= 4 && (netplay_intro_zones() || story_pick_many())) goto L_81812AC0;
 # Retain the previous guard at its original location for older recordings.
 81812A00 before if (ld8(c->r[30] + 0x1029u) >= 4 && ld32(0x8021B8C8u) >= 3) goto L_81812AC0;
 
@@ -693,17 +694,20 @@ decl int netplay_intro_zones(void);
 # task (fn 8193B84C) copies the race's racer list into the racers in the loop 8193BD28-8193BDD0 (r26 = entry,
 # r24 = entry pointer, r25 = racer); 8193BD2C sign-extends entry r26's character in r4: entry 0 is the player.
 decl uint32_t story_pick_char(uint32_t entry, uint32_t list_char);
-decl void story_pick_after(uint32_t header);
+decl uint32_t story_pick_after(uint32_t header, uint32_t count);
 decl uint32_t story_pick_opponent(uint32_t index);
 decl uint32_t story_pick_judge(uint32_t racer);
 8193BD2C before { c->r[4] = story_pick_char(c->r[26], c->r[4]); }
-8193BDD4 before { story_pick_after(c->r[27]); }
-# two players: the main opponent's racer number, and the racer the win check looks at (either player)
+8193BDD4 before { c->r[26] = story_pick_after(c->r[27], c->r[26]); }
+# split screen: the main opponent's racer number, and the racer the win check looks at (any player)
 8193BE04 after { c->r[4] = story_pick_opponent(c->r[4]); }
-8193BE28 before { c->r[4] = story_pick_judge(c->r[4]); }
+8193BE28 before { uint32_t q = story_pick_judge(c->r[4]); if (!q) goto L_8193CA60; c->r[4] = q; }
 # two-player HUD (fn 818201C8): no pause menu over the story's FAILED / Retry? (r5 = one of its conditions)
 decl int story_pick_dialog(void);
 8182202C before { if (story_pick_dialog()) c->r[5] = 0; }
+# Four views: race setup (8183BF34 loop, racer index r18) gives every racer past the players "not a CPU" (+0xBD = 0),
+# so CPU finishers counted as players (81A16CB4) and the clock stopped at the fourth. Racers 5-8 stay CPUs in story.
+8183BF70 after { if (c->r[18] >= 4 && story_pick_many()) c->r[0] = 1; }
 # The picker: the Story menu's A sends the menu to Player Entry (0x18) instead of the fade-out (0); the menu's
 # story exit case (exit kind 3, after the racer swap loop) hands Player Entry's pick to story_pick_set.
 decl uint32_t story_pick_menu(uint32_t screen, uint32_t task, uint32_t menu_work);

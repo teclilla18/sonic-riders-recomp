@@ -2175,7 +2175,7 @@ void page_game(float w) {
             "sound. Off: after about 5 seconds you are put back and lose your rings, as in the original. Offline races.");
     opt_box("Prize rings", "prize_rings", true, "Rings for the Shop after a race by your place. Offline only.");
     opt_box("Choose story character", "story_choose", false,
-            "Story Mode asks for your character and gear first, and you race the story with them. A second player can join (split screen). Offline only.");
+            "Story Mode asks for your character and gear first, and you race the story with them. Up to four players can join (split screen). Offline only.");
     ImGui::Spacing();
     section("CHAOS EMERALD (SUPER SONIC, SUPER SHADOW)");
     ImGui::BeginDisabled(!rules);
