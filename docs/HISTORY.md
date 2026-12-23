@@ -4334,3 +4334,6 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - Unproven: picking the gear by hand in Player Entry, its card (no slot yet), tricks and attacks on the Sonic
   skeleton with her base's animation sets, 2-4 players. Planned by the user, not started: Fly type on these Shoes,
   a phoenix form on flight ramps, her boost after her handheld game.
+- Later: the first test picture showed the built-in run because the run folder had no `running-shoes/` (the user
+  noticed; rule for all agents now: every test folder carries the user's custom files). With the clips loaded her
+  legs follow them but spine and arms stay at rest: open bug, what was ruled out is in docs/notes/running-shoes.md.

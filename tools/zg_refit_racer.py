@@ -443,6 +443,7 @@ def refit(body_dir, base_pack, drop_sets=()):
 
     # the base's bone table; a bone that carries body parts gets its bind matrix shifted onto the body's joint
     nodes = [bytearray(n) for n in std]
+    refit.base_binds = b"".join(bytes(n[48:96]) for n in std)  # the base's own inverse bind matrices, as they were
     anchor = {}
     for j in sorted(follow):
         anchor.setdefault(follow[j], j)

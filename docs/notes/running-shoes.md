@@ -79,3 +79,16 @@ See docs/HISTORY.md 2026-12-14.
   online (a row adds a gear id).
 - Tested: PC, scripted Metal City, Blaze on gear 43 (poked): on foot with Sonic's run, start meter, no crash
   [pictures]. Not played by hand; the Player Entry list was not walked.
+
+Later the same night:
+- Test runs must have `running-shoes/` in the run folder (the clips are looked up from the working directory, not
+  from `SR_CUSTOM_ROOT`); without it the built-in procedural run shows. `build/blaze/race.ps1` copies it now.
+- `shoes-body.rest` beside the pack (the borrowed skeleton's own inverse binds) is read for the clip code's rest
+  pose (`char_slots_shoes_rest`); rigid loads are also matched for joints with a palette entry and by palette
+  value for such a body (`g_arm_all_nodes`, `by_palette_value`).
+- OPEN BUG: with the clips, Blaze's legs follow them but her spine and arms stay in the rest pose (T arms, upright)
+  although the log (`SR_SONICWHY=1`) shows the same joint rotations as Sonic's and W = 1. With `SR_SONICANIM=off`
+  (procedural run) her whole body follows, so the override reaches every part. Not found yet: what makes the same
+  rotations show as rest on her body. Ruled out: the clip weight, the rest matrices, the skin hook (ri 0), the
+  palette formula (`SR_RRANIM_PALCHECK` errors 0), the bind rotations (Sonic's and Wave's are alike). Serving
+  Sonic's riding set to her crashes the race load (sets are tied to the base character).

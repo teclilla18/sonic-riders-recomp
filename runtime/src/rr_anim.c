@@ -56,6 +56,7 @@ static int g_env = -1, g_check, g_dumped;
 typedef struct {
     uint32_t lo, hi, step;
     int np;
+    int by_palette_value;  /* 1 = rigid parts drawn with a copy of a palette entry (a re-fitted body): matched by value */
     uint32_t ov[RR_MAX_NODES * 12], pal[RR_MAX_NODES * 12];
     /* rigid parts (nodes without a palette entry, e.g. the shoes on the toe bones): the game builds view x node in
      * a scratch matrix and loads that, so they are matched by value (game's) and replaced by ours */
@@ -1149,6 +1150,9 @@ static void sonic_clip_pose(const RrSkel* sk, Pose* pose) {
         h->gate += ground ? fminf(1.0f - h->gate, 0.12f) : -fminf(h->gate, 0.15f);
     }
     float W = card ? 1.0f : h->gate * rr_run_ground_weight(sk->index);
+    if (getenv("SR_SONICWHY") && !card && step % 30u == 0)
+        rt_log("[sonicwhy] step %u: gate %.2f, ground weight %.2f, state %u, flags %08X, started %d, %.0f km/h", step, h->gate,
+               rr_run_ground_weight(sk->index), state, flags, shoes_race_started(), kmh);
     if (W <= 0.001f) return;
     W = W * W * (3.0f - 2.0f * W);
     /* gaits by (smoothed) speed: walking up to ~20 km/h, running from there, the dash from ~90, all of it by ~140 */
@@ -1270,6 +1274,9 @@ static void sonic_clip_pose(const RrSkel* sk, Pose* pose) {
     }
     if (card && getenv("SR_ENTRYRUN_TRACE") && h->stride * period < 1.0f && dsteps)
         rt_log("[shoes] Player Entry Sonic dash cycle: seat %d field %u", sk->index + 1, step);
+    if (getenv("SR_SONICWHY") && !card && step % 30u == 0)
+        rt_log("[sonicwhy] step %u: clips applied, W %.2f, arm q %.2f %.2f %.2f %.2f -> %.2f %.2f %.2f %.2f, spine -> %.2f %.2f %.2f %.2f", step, W, pose->q[31][0], pose->q[31][1],
+               pose->q[31][2], pose->q[31][3], target.q[31][0], target.q[31][1], target.q[31][2], target.q[31][3], target.q[6][0], target.q[6][1], target.q[6][2], target.q[6][3]);
     for (int node = 3; node < sk->n; node++) {
         rr_q_slerp(pose->q[node], pose->q[node], target.q[node], W);
         for (int a = 0; a < 3; a++) pose->t[node][a] += (target.t[node][a] - pose->t[node][a]) * W;
@@ -1710,12 +1717,16 @@ static void build_pose(int ri) {
     sk.index = ri;
     sk.menu = 0;
     sk.signature = shoes_racer_on(sk.racer) ? shoes_signature(sk.racer, &g_nodes) : 0;
+    const float* char_slots_shoes_rest(uint32_t racer);
+    int shoes_like_sonic(uint32_t racer);
+    const float* borrowed_rest = shoes_like_sonic(sk.racer) ? char_slots_shoes_rest(sk.racer) : NULL;
     for (int i = 0; i < n; i++) {
         Mtx ib;
         sk.flags[i] = g_nodes.flags[i];
         sk.pal[i] = g_nodes.pal[i];
         sk.parent[i] = g_nodes.parent[i];
         m_load(ib, g_nodes.node_ea[i] + 0x30u);
+        if (borrowed_rest && i < RR_SKATE_NODES) memcpy(ib, borrowed_rest + 12 * i, sizeof ib);
         sk.has_rest[i] = m_inv(sk.rest[i], ib);
         memcpy(sk.game[i], g_gw[i], sizeof(Mtx));
     }
@@ -2165,12 +2176,16 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
     sk.index = (int)player;
     sk.menu = !shadow && confirmed ? 2 : 1;
     sk.signature = sk.menu == 2 ? skeleton_signature(&g_nodes) : 0;
+    const float* char_slots_shoes_rest(uint32_t racer);
+    int shoes_like_sonic(uint32_t racer);
+    const float* borrowed_rest = shoes_like_sonic(sk.racer) ? char_slots_shoes_rest(sk.racer) : NULL;
     for (int i = 0; i < n; i++) {
         Mtx ib;
         sk.flags[i] = g_nodes.flags[i];
         sk.pal[i] = g_nodes.pal[i];
         sk.parent[i] = g_nodes.parent[i];
         m_load(ib, g_nodes.node_ea[i] + 0x30u);
+        if (borrowed_rest && i < RR_SKATE_NODES) memcpy(ib, borrowed_rest + 12 * i, sizeof ib);
         sk.has_rest[i] = m_inv(sk.rest[i], ib);
         memcpy(sk.game[i], g_gw[i], sizeof(Mtx));
     }
@@ -2541,11 +2556,15 @@ void rr_anim_menu_air_shoes(uint32_t racer, uint32_t palette, uint32_t view_addr
 static void win_open(const Armed* A);
 /* Our pose (g_mw against the game's g_gw, model matrix X) armed for one draw of obj: its palette entries and rigid nodes are
  * swapped on the way to the GPU (rr_anim_gx_pos, rr_anim_read). Guest memory is not touched. */
+/* 1 = this racer's body hangs rigid parts on joints that also have a palette entry (a re-fitted body: an added
+ * character on Running Shoes), so the loads of those joints' matrices are replaced too */
+static int g_arm_all_nodes;
 static int arm_pose(Armed* A, uint32_t obj, uint32_t palette, Mtx X) {
     int n = g_nodes.n;
     /* the palette */
     int np = (int)ld32(obj + 0x34u);
     if (np <= 0 || np > RR_MAX_NODES) return 0;
+    A->by_palette_value = g_arm_all_nodes;
     for (int k = 0; k < np * 12; k++) A->ov[k] = A->pal[k] = ld32(palette + 4u * (uint32_t)k);
     for (int i = 0; i < n; i++) {
         int pi = g_nodes.pal[i];
@@ -2586,7 +2605,7 @@ static int arm_pose(Armed* A, uint32_t obj, uint32_t palette, Mtx X) {
     }
     A->nr = 0;
     for (int i = 0; i < n && A->nr < RR_MAX_NODES; i++) {
-        if (g_nodes.pal[i] >= 0) continue;
+        if (g_nodes.pal[i] >= 0 && !g_arm_all_nodes) continue;
         Mtx gv, ov;
         m_mul(gv, X, g_gw[i]);
         m_mul(ov, X, g_mw[i]);
@@ -2822,6 +2841,11 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
         }
     }
     if (psychic_only) return;
+    {
+        const float* char_slots_shoes_rest(uint32_t racer);
+        g_arm_all_nodes = rs_racer_row(racer) >= 0 && char_slots_shoes_rest(racer) != NULL;
+        if (getenv("SR_SONICWHY")) { static int told = -1; if (told != g_arm_all_nodes) { told = g_arm_all_nodes; rt_log("[sonicwhy] all joints replaced: %d (racer %d)", told, ri); } }
+    }
     if (!arm_pose(A, obj, palette, X)) return;
     if (custom) {
         /* the added character stands on the game's board: its origin goes to node 1 of the racer skeleton (the
@@ -3039,6 +3063,32 @@ void rr_anim_gx_pos(uint32_t src) {
             while (k < 12 && fabsf(m[k] - A->rg[j][k]) <= 1e-3f * (1.0f + fabsf(A->rg[j][k]))) k++;
             if (k < 12) continue;
             g_last = A->ro[j];
+            memcpy(g_sub, g_last, 48);
+            g_sub_keep = 0;
+            sub_arm(12);
+            g_val_hits++;
+            return;
+        }
+    }
+    for (int r = 0; r < RR_RACERS; r++) {
+        /* a re-fitted body's rigid parts keep their points in the model's space, so the game draws them with the same
+         * matrix as that joint's palette entry, built in the scratch matrix: its value is one of the game's entries */
+        Armed* A = &g_arm[r];
+        if (!A->np || !A->by_palette_value) continue;
+        float m[12];
+        for (int k = 0; k < 12; k++) {
+            uint32_t w = ld32(0x80000000u | (src + 4u * (uint32_t)k));
+            memcpy(&m[k], &w, 4);
+        }
+        for (int j = 0; j < A->np; j++) {
+            int k = 0;
+            for (; k < 12; k++) {
+                float g;
+                memcpy(&g, &A->pal[j * 12 + k], 4);
+                if (!(fabsf(m[k] - g) <= 1e-3f * (1.0f + fabsf(g)))) break;
+            }
+            if (k < 12) continue;
+            g_last = &A->ov[j * 12];
             memcpy(g_sub, g_last, 48);
             g_sub_keep = 0;
             sub_arm(12);

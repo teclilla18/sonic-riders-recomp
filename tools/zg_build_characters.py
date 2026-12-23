@@ -223,6 +223,9 @@ def main():
                     spack = refit(os.path.join(work, "body"), riders_file(a.riders, "P%s00" % shoes_base), set(left_out))[0]
                     with open(os.path.join(cdir, "shoes-body.pack"), "wb") as f:
                         f.write(spack)
+                    # that racer's own joint matrices (the body's are shifted onto its parts): what its clips are read against
+                    with open(os.path.join(cdir, "shoes-body.rest"), "wb") as f:
+                        f.write(refit.base_binds)
                 # its own riding sets (board O, skates S, bike B, P): each carries the base racer's attack figure, the
                 # base's own upper body with what it holds, drawn over the racer in the stronger attacks. The copies
                 # lose the base's body; Blaze's hold fire. Served in place of the base's (char_slots.c "files").

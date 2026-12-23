@@ -84,6 +84,7 @@ typedef struct {
     int boost_pass;         /* boost_pass = <level 1-3>: from that gear level its boost goes through rivals and still hits them */
     int boost_snd, attack_snd[3];  /* boost_sound, attack_sound_<1-3> = <file.wav> [, <gain dB>]: voice_bank.c handles */
     char shoes_name[48], shoes_pack[64], shoes_clips[32];  /* running_shoes = <gear name>, running_shoes_pack, running_shoes_clips */
+    float* shoes_rest;      /* <running_shoes_pack>'s .rest beside it: 71 inverse bind matrices of the skeleton its clips were made on */
     int shoes_row;          /* its Running Shoes row (running_shoes.c), -1 = none */
     int boost_level;        /* boost_level = <1-3>: boost_effect and boost_sound only from that gear level (default 1) */
     int boost_fx;           /* boost_effect = fire: 2 (a cone of flame round the racer while it boosts) */
@@ -195,6 +196,14 @@ int char_slots_boost_fx(uint32_t racer) {
     for (int i = 0; i < g_nadded; i++)
         if (g_added[i].id == id) return g_added[i].boost_fx && boost_fx_now(&g_added[i], racer) ? g_added[i].boost_fx : 0;
     return 0;
+}
+/* rr_anim.c: the inverse bind matrices (71 x 12 floats) an added character's Running Shoes clips are read against,
+ * NULL = the model's own */
+const float* char_slots_shoes_rest(uint32_t racer) {
+    const int id = ld8(racer + 0xBAu);
+    for (int i = 0; i < g_nadded; i++)
+        if (g_added[i].id == id) return g_added[i].shoes_rest;
+    return NULL;
 }
 int char_slots_attack_fx(int id) {
     for (int i = 0; i < g_nadded; i++)
@@ -738,6 +747,21 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
             char report[256] = "";
             uint8_t* out = sbody ? racer_pack_compose(sbody, sn, NULL, 0, a->rebind, a->nrebind, &outn, report, sizeof report) : NULL;
             free(sbody);
+{   /* shoes-body.pack -> shoes-body.rest: big-endian floats, 12 a joint */
+                char rp[720];
+                snprintf(rp, sizeof rp, "%s", sp);
+                char* dot = strrchr(rp, '.');
+                if (dot && strlen(dot) >= 5) memcpy(dot, ".rest", 6);
+                size_t rn = 0;
+                uint8_t* rb = read_file(rp, &rn);
+                if (rb && rn == 71u * 48u && (a->shoes_rest = malloc(71 * 12 * sizeof(float))) != NULL)
+                    for (int i = 0; i < 71 * 12; i++) {
+                        uint32_t w = (uint32_t)rb[4 * i] << 24 | rb[4 * i + 1] << 16 | rb[4 * i + 2] << 8 | rb[4 * i + 3];
+                        memcpy(&a->shoes_rest[i], &w, 4);
+                    }
+                free(rb);
+                rt_log("[chars] %s: joint data of its Running Shoes body %s (%s, %u bytes)", a->name, a->shoes_rest ? "read" : "NOT read", rp, (unsigned)rn);
+            }
             snprintf(disc, sizeof disc, "P%c98", a->letter);
             snprintf(host, sizeof host, "%s/%s", dir, disc);
             FILE* f = out ? fopen(host, "wb") : NULL;
