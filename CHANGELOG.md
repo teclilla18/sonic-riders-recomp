@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Running Gear: Sonic no longer looks back over his shoulder while running.** That moment made him drop out of his run into the skating pose. He now keeps running; the walk backwards at a standstill is unchanged.
 - **PC: changing the Reflections level no longer turns off "Extra details everywhere".** With that Extra on you can now pick Low, Medium or High reflections on day tracks too. Picking a preset still turns the Extras off, as before.
 - **PlayStation 5 (jailbroken), alpha.** A community-contributed PS5 version: the game is built on a Windows PC (or Linux) from your own disc with `setup.ps1 -Target ps5` or the PS5 installer, then sent to the console over FTP. Online works with PC. The console layer is in `ps5/`; guide: docs/install-ps5.md. Not tested by the maintainer on hardware (no PS5 here).
 - **Windows: true borderless fullscreen (#106).** Fullscreen is now a borderless window over the whole screen: the display no longer switches mode, so no black screen at start or on Alt+Tab, and the monitor's own scaling stays as it is. The game also draws in real pixels on scaled displays (125 %, 150 %), so the picture is sharp. Exclusive fullscreen is still there as its own choice (F1 > Display, launcher Window mode).
