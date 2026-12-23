@@ -1767,7 +1767,8 @@ void tab_gameplay() {
         settings_apply();
     if (check("Choose story character", &g_settings.story_choose,
               "Story Mode asks for your character and Extreme Gear before the story starts, and you race the story "
-              "with them. The story scenes stay as they are. Off (default): the story's own racer. Offline only."))
+              "with them. Up to four players can join there: split screen, and any of you can win the race. "
+              "The story scenes stay as they are. Off (default): the story's own racer. Offline only."))
         settings_apply();
     if (check("Prize rings", &g_settings.prize_rings,
               "After a race you get rings for the Shop by your place: 1st 200, 2nd 140, 3rd 100, 4th 60, 5th to "
@@ -4203,7 +4204,7 @@ void overlay_mouse_wheel(float dx, float dy) {
  * plain characters, '\b' backspace, '\n' done, '\r'text'\n' = the whole text at once, 0x1B = cancelled. */
 static std::atomic<int> g_nedit{0}, g_nedit_req{0};
 static std::atomic_flag g_nedit_lock = ATOMIC_FLAG_INIT;
-static char g_nedit_q[128], g_nedit_init[40];
+static char g_nedit_q[128], g_nedit_init[LAN_ADDRESS];
 static int g_nedit_n;
 static void nedit_push(const char* s) {
     while (g_nedit_lock.test_and_set()) {}
@@ -4211,6 +4212,7 @@ static void nedit_push(const char* s) {
         if ((unsigned char)*s < 0x80) g_nedit_q[g_nedit_n++] = *s;
     g_nedit_lock.clear();
 }
+void nedit_test_type(const char* s) { nedit_push(s); }  /* SR_AUTO_LOCAL (tests): as if typed */
 void overlay_native_edit(int kind, const char* initial) {  /* game thread; kind 0 = the field closed */
     while (g_nedit_lock.test_and_set()) {}
     snprintf(g_nedit_init, sizeof g_nedit_init, "%s", initial ? initial : "");
@@ -4254,7 +4256,7 @@ static void native_edit_service() {  /* the overlay's thread, every frame */
             if (want == 2 || want == 4) swkbdConfigSetType(&kb, SwkbdType_NumPad);
             swkbdConfigSetHeaderText(&kb, want == 1 ? "Your online name" : want == 3 ? "The host's address" : "Room code");
             swkbdConfigSetInitialText(&kb, g_nedit_init);
-            swkbdConfigSetStringLenMax(&kb, want == 2 ? 10 : 20);
+            swkbdConfigSetStringLenMax(&kb, want == 2 ? 10 : want == 3 ? LAN_ADDRESS - 1 : 20);
             char text[128] = {0};
             if (R_SUCCEEDED(swkbdShow(&kb, text, sizeof text)) && text[0]) {
                 nedit_push("\r"); nedit_push(text); nedit_push("\n");
@@ -4269,7 +4271,7 @@ static void native_edit_service() {  /* the overlay's thread, every frame */
     if (want) {
         ticket = ps5_kbd_open(want == 2 || want == 4,
                               want == 1 ? "Your online name" : want == 3 ? "The host's address" : "Room code",
-                              g_nedit_init, want == 2 ? 10 : 20);
+                              g_nedit_init, want == 2 ? 10 : want == 3 ? LAN_ADDRESS - 1 : 20);
         if (!ticket) nedit_push("\x1b");  /* no keyboard: the field closes again (the log says why) */
     }
 #elif !defined(SR_NO_SDL_TEXT)

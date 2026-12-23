@@ -13,7 +13,7 @@ typedef struct {
 static struct {
     int hint, active, opened, sent, cursor, first, count, page, editing, failed;
     uint64_t refresh;
-    char input[LAN_NAME];
+    char input[LAN_ADDRESS];
     const LanLobby* room;
     LiveRow rows[64];
 } live;
@@ -53,6 +53,9 @@ static LiveRow* live_row(int action, const char* label) {
     return row;
 }
 enum { EDIT_NAME = 1, EDIT_CODE, EDIT_IP, EDIT_DIRECT };
+static size_t live_input_max(int kind) {
+    return kind == EDIT_CODE ? 10 : kind == EDIT_IP ? LAN_ADDRESS - 1 : LAN_NAME - 1;
+}
 static void live_rows(void) {
     const LanLobby* v = live.room;
     const RelayInfo* r = relay_info();
@@ -65,8 +68,11 @@ static void live_rows(void) {
         hint = 21;
     } else if (live.editing) {
         const char* keys = live.editing == EDIT_NAME ? "abcdefghijklmnopqrstuvwxyz0123456789" :
-                           live.editing == EDIT_IP ? "0123456789." : "0123456789";
-        live_row(L_DONE, live.input[0] ? live.input : live.editing == EDIT_NAME ? "Player Name" : "Enter");
+                           live.editing == EDIT_IP ? "0123456789.:abcdefghijklmnopqrstuvwxyz-" : "0123456789";
+        size_t len = strlen(live.input);
+        char tail[24];  /* a long address: its end, where the typing happens */
+        snprintf(tail, sizeof tail, "..%s", live.input + (len > 18 ? len - 18 : 0));
+        live_row(L_DONE, live.input[0] ? live.editing == EDIT_IP && len > 20 ? tail : live.input : live.editing == EDIT_NAME ? "Player Name" : "Enter");
         for (; *keys; ++keys) live_row(L_ADD, (char[]){*keys, 0});
         live_row(L_DONE, "Done");
         hint = 19;
@@ -98,7 +104,7 @@ static void live_rows(void) {
         hint = 20;
     } else if (online_choice == ONLINE_LOCAL) {
         live_row(L_HOST, "Host Race");
-        live_row(L_ENTER, "Enter IP");
+        live_row(L_ENTER, "Enter Address");
         for (int i = 0; v && i < v->count; i++) {
             const LanFound* f = &v->found[i];
             if (f->open && f->compatible) {
@@ -220,7 +226,7 @@ static void live_accept(int back) {
             live.cursor = 0;
             break;
         case L_ADD:
-            if (n < sizeof live.input - 1) {
+            if (n < live_input_max(live.editing)) {
                 live.input[n] = row->label[0];
                 live.input[n+1] = 0;
             }
@@ -297,8 +303,8 @@ static void live_keyboard(void) {
     if (!kind) return;
     char typed[128];
     int n = overlay_native_edit_take(typed, (int)sizeof typed);
-    const char* allowed = kind == EDIT_NAME ? "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789" : kind == EDIT_IP ? "0123456789." : "0123456789";
-    size_t max = kind == EDIT_CODE ? 10 : sizeof live.input - 1;
+    const char* allowed = kind == EDIT_NAME ? "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789" : kind == EDIT_IP ? "0123456789.:abcdefghijklmnopqrstuvwxyz-" : "0123456789";
+    size_t max = live_input_max(kind);
     for (int i = 0; i < n && live.editing == kind; i++) {
         char c = typed[i];
         size_t len = strlen(live.input);
@@ -521,7 +527,7 @@ static void auto_online_tick(void) {  /* once a frame, with live_poll */
         if (menu_screen(NULL) == 0x0F && auto_t % 180 == 0) {
             if (!g_settings.online_name[0]) snprintf(g_settings.online_name, sizeof g_settings.online_name, "%s", auto_mode() == 1 ? "AutoHost" : "AutoGuest");
             online_choices = 1;
-            online_choice = auto_mode() == 1 ? ONLINE_CREATE : auto_mode() == 3 ? ONLINE_BROWSE : ONLINE_QUICK;
+            online_choice = getenv("SR_AUTO_LOCAL") ? ONLINE_LOCAL : auto_mode() == 1 ? ONLINE_CREATE : auto_mode() == 3 ? ONLINE_BROWSE : ONLINE_QUICK;
             lan_set_room_limit(small_console() ? 4 : LAN_MAX_PLAYERS);  /* as the menu does */
             rt_log("[auto] opening Online: %s", auto_mode() == 1 ? "host a public room" : "quick race");
             live_open();
@@ -529,6 +535,22 @@ static void auto_online_tick(void) {  /* once a frame, with live_poll */
         return;
     }
     if (!live.opened || auto_t % 60) return;
+    const char* local = getenv("SR_AUTO_LOCAL");  /* Local Network Play; a guest types this address in the field */
+    if (local) {
+        void nedit_test_type(const char* s);
+        void overlay_request_screenshot(void);
+        static int typed;
+        const LanLobby* v = live.room;
+        if (live.editing == EDIT_IP) {
+            if (typed == 1) { typed = 2; nedit_test_type(local); overlay_request_screenshot(); }
+            else if (typed == 2) { typed = 3; overlay_request_screenshot(); }
+            else if (typed == 3) { typed = 4; nedit_test_type("\n"); }
+        } else if (v && v->state == LAN_IDLE && !v->error[0] && live.rows[0].action != L_EXIT) {
+            if (auto_mode() == 1) { live.cursor = 0; live_accept(0); }
+            else if (!typed) { typed = 1; live.cursor = 1; live_accept(0); }
+        } else if (v && v->state == LAN_HOSTING && v->players >= auto_players()) lan_lobby_start();
+        return;
+    }
     const RelayInfo* r = relay_info();
     if (!r->in_room) {
         if (auto_mode() == 3)  /* the first room in the list that can be joined */

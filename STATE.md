@@ -1,6 +1,25 @@
-# State (2026-12-23, v0.15.6 · Online Fixes)
+# State (2026-12-23, v0.15.7 · Story Together in preparation)
 
+**v0.15.7 is being prepared on `claude/release-0157`, NOT released:** Story Mode for 2-4 players, Local Network addresses
+with letters, and its delay for far-away rooms. NET_COMPAT stays 50: v0.15.6 and v0.15.7 race together.
 **v0.15.6 is RELEASED (2026-12-23, tag at 82da9aab).** Everything below marked "in v0.15.6" is public now.
+
+## Story Mode picker: up to four players in split screen (2026-12-23, for the next release)
+
+**Implemented**, merged to main 2026-12-23, not released: with "Choose story character" on, players 2-4 who join on Player Entry race
+too (before: dropped at the race start). Any player's finish counts and the race waits for all of them. **Tested** on PC
+only, scripted, Heroes race 1 with 1-4 players (docs/HISTORY.md 2026-12-23). **Not tested:** later chapters, Babylon,
+real "beat the opponent" chapters, Switch / Android builds and speed, hands-on play. **Not accepted** yet.
+
+## Local Network: addresses with letters and ports (2026-12-23, on main, not released)
+
+**Implemented:** the address field takes a name and an optional `:port` (lan_address.h, lan_lobby.c; looked up on a helper
+thread). NET_COMPAT unchanged. **Tested** on PC only: `tests/lan_address_test.c`; a self-driving three-player room, one
+guest by name through a one-port UDP forwarder, one by number: 7,800 frames equal, about 6,400 of them racing; a wrong
+name gives its message. **Not tested:** a real server or tunnel, phones, typing by hand. **Not accepted** yet.
+**Input delay** (on `claude/release-0157`): 4 frames as always on a home network; above 50 ms of median ping the host uses the
+online rooms' rule (`local_delay`). Guests on v0.15.6 or older do not answer the pings: 4 frames. **Tested** with PC copies:
+0 and 33 ms: 4 frames; 200 ms: 17-22 frames, 2,400 frames in the time the old 4-frame delay needed for 600.
 
 ## v0.15.6 · Online Fixes: what it holds
 

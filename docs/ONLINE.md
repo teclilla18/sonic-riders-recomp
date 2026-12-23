@@ -3,7 +3,7 @@
 [Join the public Race Room chat](https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title) to meet players. The [multiplayer guide](MULTIPLAYER.md) covers Quick race, open and private rooms, and LAN play in v0.15.0.
 
 Since v0.15.0, online is an eight-player **beta**, started in the game from **Mode Select → Online**, on Windows PC,
-Linux / Steam Deck, Android, Mac, iPhone and iPad (online version 50; everyone needs v0.15.6). Switch and Switch 2
+Linux / Steam Deck, Android, Mac, iPhone and iPad (online version 50; everyone needs v0.15.6 or v0.15.7). Switch and Switch 2
 cannot play online for now.
 
 ## Development history of the four-player prototype

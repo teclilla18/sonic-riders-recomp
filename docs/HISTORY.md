@@ -4210,3 +4210,41 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - **RELEASED v0.15.6 · Online Fixes (2026-12-23, user's OK).** main fast-forwarded to 82da9aab and tagged there; ten zips on the
   release page (SHA-256 compared with the local files), the automatic Discord announcement went out, v0.15.5's page points to it, both easy-read
   guides republished, website updated (gh-pages). The zips' VERSION says 0a38e45d: only docs changed between it and the tag.
+
+## 2026-12-23 · Story Mode picker: player 2 was dropped (split screen)
+
+- User report. Reproduced on PC (main 3ba92066): player 2 joins the story's Player Entry, the race starts in 1P [confirmed].
+  The story manager (8193B84C) sets one human (8021B8C8 / 8021B8C4 = 1) and makes racers 2-8 CPU; the original story is 1P only.
+- Fix (`runtime/src/story_pick.c`, branch `claude/story-split`): player 2's pick is kept at Player Entry's end (8193F6C0) and set
+  after the story's racer loop (racer 2 human, both counts 2, 8021BB74 = 1). A main opponent in racer 2's place (race header +3 = 1)
+  becomes racer 3 (8193BE04). The win check's racer (8193BE28) is whichever player finished, so either one's win counts. The
+  two-player HUD (818201C8) opened the pause menu over FAILED / Retry?: it lacks the 1P HUD's 81A16CCE != 3 test (8182202C).
+- Tested on PC, scripted, Heroes race 1 with 1 lap: both drive; a race finished with both players: results, save, scene, Player Entry
+  for race 2; player 1 or 2 alone finishing gives no FAILED (the race waits for the other player); all CPUs ahead: FAILED, Retry = Yes
+  brings both back; opponent moved (Jet put in entry 1 by a poke); one player as before.
+- Later the same day, 3 and 4 players (user request): every player's pick and pad is kept at 8193F6C0 (the menu's story exit
+  81915220 hands the pads out again, opener first). A main opponent in a player's place moves to the first racer behind the
+  players; with four players in a four-racer chapter that is a fifth racer.
+- Three things a split-screen story race needed [confirmed, watched counters]: (1) a win ends the race phase (8193C384), so the
+  win waits until every player is in, unless the goal is not the finish line; (2) with four views race setup sets +0xBD = 0 for
+  every racer past the players (8183BF78), so CPU finishers counted as players (81A16CB4) and the clock stopped at the fourth:
+  story keeps them CPU (8183BF70); (3) the panorama's zone-table guard (818129EC) now covers story races with 3-4 players.
+  Online 4-player rooms with 8 racers go through the same setup code (2): not changed and not checked here.
+- Tested on PC, scripted, Heroes race 1: 3 and 4 players, story opened by pad 2, pads 1 + 3 only; one player wins while the others
+  finish a minute later (clock runs on, right times); all lose: FAILED / Retry?; 4 players + moved opponent (5 racers), results.
+- NOT tested: later chapters and Babylon, "beat the opponent" goals for real, Switch / Android builds and speed with 3-4 views and 8
+  racers, hands-on play.
+
+## 2026-12-23 Local Network: a host address with letters and a port (Discord request)
+
+- Was: the native field took digits and dots, lan_lobby_join used inet_pton and always port 7778, so a server name could not be
+  typed or found. Now names and `:port` (lan_address.h), looked up on a helper thread (15 s limit); the picture shows the
+  end of a long address. The room and its race share one socket (lan_lobby_take_game), so one forwarded port is enough.
+- Tests: tests/lan_address_test.c; `SR_AUTO_LOCAL=1` on a `SR_AUTO_ONLINE=host` copy and `SR_AUTO_LOCAL=<address>` on
+  `join` copies drive Local Network by themselves. Three PC copies, one through a one-port forwarder by name: race phase E at
+  frame 1378, 7,800 frames equal [confirmed]. lan_lobby.c compiles for Android 64 / 32, Switch and Linux.
+- NOT tested: real servers or tunnels, hand typing.
+- Same day, the delay: these rooms used a fixed 4 frames. The host now pings guests (PING with a time stamp, answered by PONG;
+  older games ignore it) and `local_delay` keeps 4 unless a guest's median ping is above 50 ms. Forwarder with 100 ms each way:
+  old delay ~600 frames in 75 s (40 ms wait per frame), new 17 frames of delay and 2,400 frames [confirmed]. 0 / 33 ms: still 4.
+- v0.15.7 prepared on `claude/release-0157`: version texts, guides, progress card. NET_COMPAT stays 50, so v0.15.6 can join.

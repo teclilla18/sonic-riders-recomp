@@ -8,7 +8,7 @@
 
 You can also meet players on the [official Discord server](https://discord.gg/nUuvcCXcRj).
 
-This guide covers v0.15.6, the eight-player **beta** (bugs still exist). Everyone needs **v0.15.6** (online version 50): it cannot meet older versions online.
+This guide covers v0.15.7, the eight-player **beta** (bugs still exist). Everyone needs **v0.15.6 or v0.15.7** (online version 50): they cannot meet older versions online.
 Online works on Windows PC, Linux / Steam Deck, Android (both apps), Mac, iPhone and iPad. Switch and Switch 2 cannot
 play online for now.
 The [v0.14.4 guide](https://github.com/teclilla18/sonic-riders-recomp/blob/v0.14.4/docs/MULTIPLAYER.md) covers the previous lobby.
@@ -119,7 +119,7 @@ menu (F1 on PC) and choose **Return to Main Menu**; the others race on without y
 | What you see | What to do |
 | :--- | :--- |
 | *Different online version. Install the same Online Beta on both devices.* | Update both devices to the same version. |
-| *No race answered. Check both devices are on the same home network.* | Both devices must be on the same Wi-Fi. A guest Wi-Fi often blocks this: use the main one, or **Join by address**. |
+| *No race answered. Check the address, and that both devices are on the same home network.* | Both devices must be on the same Wi-Fi. A guest Wi-Fi often blocks this: use the main one, or **Enter Address**. The address can be a number (`10.0.0.114`) or a name, with a port if it needs one (`play.example.com:12345`). The host listens on UDP port 7778. |
 | *Searching... Ask the other player to choose Host a race.* stays on screen | The host has not started hosting yet, or a guest Wi-Fi blocks the search. Try **Join by address**. |
 | *A code has 11 or 16 numbers.* or *One number in that code is wrong.* | A number was mistyped or two were swapped. Check the code with your friend. |
 | *That code is not valid.* | The code is not an internet code. Ask your friend to copy it again. |

@@ -19,7 +19,7 @@ import re
 import sys
 from pathlib import Path
 
-VERSION = "v0.15.6 Online Fixes"
+VERSION = "v0.15.7 Story Together"
 UPDATED = "2026-12-23"
 
 # (label, weight, percent done); labels must match the README table's first column
