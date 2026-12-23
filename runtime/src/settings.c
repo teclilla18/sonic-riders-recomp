@@ -137,14 +137,14 @@ static void pc_group_values(Settings* s, int g, int l) {
         s->sun_pos = 0;  /* the stage's own sun: the low sun put whole streets in shade and glared when ahead (user, 2026-12-18) */
         /* High and Ultra add ray-traced shadows to the screen-traced ones: alone they read weaker than Medium (audit) */
         /* 2026-12-22: High and Ultra took 11 to 16 of 255 off whole scenes (both kinds of shadow on the same ground) */
-        s->sun_shadows = rays ? LV(0, 50, 75, 70, 80) : LV(0, 50, 75, 90, 100);
-        s->rt_shadows = rays ? LV(0, 0, 0, 35, 55) : 0;
+        s->sun_shadows = rays ? LV(0, 50, 75, 70, 75) : LV(0, 50, 75, 90, 100);
+        s->rt_shadows = rays ? LV(0, 0, 0, 30, 45) : 0;
         break;
     case PG_AO:
         /* every level shades more than the one below (frozen-frame audit, 2026-12-22: ray tracing alone at High and
          * Ultra shaded less than the screen-traced Medium, and Medium at 70 took a tenth of the picture's light) */
         s->ao = rays ? LV(0, 25, 45, 20, 25) : LV(0, 25, 45, 60, 75);
-        s->rt_ao = rays ? LV(0, 0, 0, 35, 55) : 0;  /* 85 greyed whole building fronts */
+        s->rt_ao = rays ? LV(0, 0, 0, 35, 48) : 0;  /* 85 greyed whole building fronts */
         break;
     case PG_GI: s->gi = LV(0, 30, 50, 75); break;
     case PG_LIGHT:

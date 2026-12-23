@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **The "Hold B for a launch!" hint no longer shows broken letters** (seen on Night Chase); when the game's menu font is not in memory it uses plain letters.
+- **PC picture: ray-traced shadows and occlusion also leave the racers alone** (needs the updated optional graphics module), and Ultra is a little lighter in covered places.
 - **PC: the Picture page is easier to use.** "On day tracks too" (was "Extra details everywhere") sits right under Reflections. Dynamic resolution is one switch inside Upscaling and turns an upscaler on when it needs one. Presets leave depth of field, lens effects, rain and the day-track switch as you set them. Volumetric light on Ultra raises Shadows to High by itself (it needs them), and the page says so when the graphics module or ray tracing is not available.
 - **PC picture: racers keep their own colours with the picture settings on.** Sun shadows and ambient occlusion no longer shade the racers themselves (they turned grey and muddy), and the Modern racer light is much gentler (it made racers up to a quarter brighter and shiny).
 - **PC picture: High and Ultra no longer wash out or dim the picture.** Bounced light is added only where a surface is darker than the light reaching it (it lifted whole bright scenes), bloom and sun rays glow less widely, shadows and occlusion are lighter and give some light back to open ground. Every Ambient occlusion level now shades more than the one below.

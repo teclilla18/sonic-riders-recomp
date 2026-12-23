@@ -10,25 +10,30 @@ Found, and what was done:
 - **Racers shaded by the screen effects.** Sun shadows and ambient occlusion treated racers as scenery: Amy and the
   robot at the start line lost their colour. Now a racer mask (`racer_mask_pass`, the draws tagged GX_XR_RACER drawn
   again flat against the finished depth) holds 85 % of the occlusion and 75 % of the screen shadows off them. Measured
-  on the racer pixels: 98-100 % of Original brightness with either on. NOT covered: the ray-traced part (drawn inside
-  the graphics module): racers are still 87-93 % at Shadows / Ambient occlusion Ultra in shaded places.
+  on the racer pixels: 98-100 % of Original brightness with either on. The ray-traced part is drawn inside
+  the graphics module (contact.comp): the mask goes to it in the alpha of the scene copy, announced by a sun
+  direction of length 4 (the module only uses the direction, so old and new modules and games mix without an ABI
+  change). Racers at Shadows / Ambient occlusion Ultra: 98-100 % (were 87-93 % in shaded places).
 - **Modern racer light too bright (the glossy look).** Racers were 9-19 % brighter than the game's own lighting, 26 %
-  at the start line with a preset. Shine, rim, fill and nearby glow cut to about half (gx.frag): now 0-10 %.
+  at the start line with a preset. Shine and rim halved, fill 0.95 -> 0.20, nearby glow cap a third (gx.frag): now 0-8 %.
 - **Global illumination lifted whole scenes** (+19 of 255 in the orange tunnel, the daylight city pale). It is now
   added only where the arriving light is brighter than the surface. High: mean 1-5, tunnel 13.
 - **Bloom and sun rays were a veil.** Bloom threshold 0.5 -> 0.62 and its mix x0.7; rays glow narrower and weaker when
   the sun is off screen. Bloom High: +3 to +6 (was +7 to +10); Volumetric light High at the open-sky frame +6 (was +10).
 - **High and Ultra dimmed whole scenes** once the bounce light no longer hid it (-10 to -14). Screen shadows 78 % ->
-  62 % at full, levels lowered (shadows 50/75/70+35/80+55, occlusion 25/45/20+35/25+55; second number = ray traced),
-  and open ground gets a little light back in the midtones. Now High -8 to +4, Ultra -13 to +6 on the frames without open sky (with a preset the racers are 3-15 % brighter than Original, from the Lighting group).
+  62 % at full, levels lowered (shadows 50/75/70+30/75+45, occlusion 25/45/20+35/25+48; second number = ray traced),
+  and open ground gets a little light back in the midtones. Now High -8 to +4, Ultra -11 to +7 on the frames without open sky (with a preset the racers are 3-13 % brighter than Original, from the Lighting group).
 - **Ambient occlusion levels were out of order** (ray tracing alone at High / Ultra shaded less than Medium). Every
-  level now shades more than the one below (start line: 5.0, 8.9, 8.7, 12.2; High equals Medium there, more elsewhere).
+  level now shades more than the one below (start line: 5.0, 8.9, 8.6, 11.1; High equals Medium there, more elsewhere).
 - **"Effects" did not do what it said.** It only draws light streaks at the screen sides at speed (mean 0.2). Renamed
   **Speed lines**, described as such, streaks a little stronger.
 - **Works as described, nothing changed:** Texture filtering (small: far road only), Lighting, Sky, Motion blur (at
   speed), Reflections and neon (night tracks, or with "On day tracks too"), rain (open sky only), depth of field,
   lens, sharpening, every upscaler, resolution, the four colour sliders, MSAA (tiny at 2x, not in the menu).
-- Seen on the night track, not picture settings: the "Hold B for a launch!" hint drew with broken letters again.
+- Seen on the night track, not picture settings: the "Hold B for a launch!" hint drew with broken letters. Cause: the
+  menu font was checked once, in the menus; in a race other memory can sit where its texture list points. Now checked
+  at every use (shoes_gear.c `menu_dynamic_word_scan`), plain 5x7 letters ("HOLD B: LAUNCH!") when it is not there.
+- Moving check: a night race on the High preset (FSR), consecutive pictures: racer sharp, no smears or dark patches.
 
 Menu (same day): "On day tracks too" under Reflections (was Extras > Extra details everywhere; a Reflections level
 no longer resets it); Dynamic resolution inside Upscaling, turning Temporal upscale on when no upscaler is; presets
@@ -37,7 +42,7 @@ together (`settings_pc_group_set`); notes when the graphics module or ray tracin
 order Upscaling, Display, Camera and weather, Colours. Tests: tests/test_pc_groups.c.
 
 NOT tested: other graphics cards, macOS (16 texture units: the mask shares the neon-streak unit there, untested),
-moving pictures of the temporal modes, the menu by hand with a controller, split screen.
+DLSS and plain TAA in motion (FSR was), the menu by hand with a controller, split screen.
 
 ---
 

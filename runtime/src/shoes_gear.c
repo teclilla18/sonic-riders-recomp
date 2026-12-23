@@ -888,7 +888,22 @@ static int label_render(uint8_t* px, const char* name) {
  * Read them from the game's menu subfont at its original pixel size. */
 int menu_dynamic_word(uint8_t* out, const char* text);
 /* the same, usable in a race (gx_render.c, the start charge gauge's instruction) */
-int menu_dynamic_word_scan(uint8_t* out, const char* text) {
+static int fallback_word(uint8_t* out, const char* text);
+int menu_dynamic_word_scan(uint8_t* out, const char* text, const char* short_text) {
+    /* In a race the menu font may no longer be where its texture list says: the strip is checked now, every time.
+     * The check made once in the menus let other memory be read as letters ("Hold B for a launch!" with broken
+     * letters, seen twice on the night track, 2026-12-19 and 2026-12-22). Not the font: the plain 5x7 letters. */
+    uint32_t tl = ld32(0x801AFC64u), e = (tl >> 24 == 0x80 || tl >> 24 == 0x81) ? ld32(tl + 4) : 0;
+    int known = 0;
+    if (e >> 24 == 0x80 || e >> 24 == 0x81) {
+        uint32_t img0 = ld32(e + 0x18), img3 = ld32(e + 0x1C);
+        uint32_t phys = (img3 & 0xFFFFFFu) << 5;
+        if (ld32(e + 0x24) == 8 && (img0 & 0x3FF) + 1 == 1024 && ((img0 >> 10) & 0x3FF) + 1 == 32 && phys + 1024 * 32 / 2 <= 0x01800000u)
+            known = texpack_xxh64(mem_phys(phys), 1024 * 32 / 2) == k_font_hash;
+    }
+    static int misses;  /* give the font 1.5 s to appear before settling for the plain letters */
+    /* the plain letters are wider: 16 of them fit the label (the launch hint lost its last letters) */
+    if (!known) return ++misses > 90 ? fallback_word(out, strlen(text) > 16 && short_text ? short_text : text) : 0;
     g_font_scan = 1;
     int ok = menu_dynamic_word(out, text);
     g_font_scan = 0;
