@@ -24,12 +24,14 @@ NET_COMPAT **50** (v0.15.5 was 49): old and new versions cannot meet online, so 
   **Tested** once on
   a 3440x1440 screen (the user saw no black flash). Alt+Tab, scaled displays and multi-monitor not tested.
 - **PS5 alpha** ships with each release (section below).
-- Not in it: Silver and Blaze, the state-sync online mode (`claude/state-sync`), PowerVR fixes (TBD, user's call).
+- Not in it: Silver and Blaze, the state-sync online mode (`claude/state-sync`).
+- **PowerVR phones** (user: in, 2026-12-23): touch icons in rows (start crash) and the EFB image made to measure (#45).
 
 ## Release build and test
 
-- **Builds:** Windows, Linux, Android 64 / 32, No-PC runtime 64 / 32, Switch, Switch 2 and PS5 compile from 5c10547c
-  (main 50ac948e + the freeze fix, 2026-12-23, docs/HISTORY.md); that merge was not run. Run from main 50ac948e: PC only, a room of three
+- **Builds:** Windows, Linux, Android 64 / 32, No-PC runtime 64 / 32, Switch, Switch 2 and PS5 compile from b9d3a5d5
+  (main 50ac948e + the freeze fix, the Mac fix and the PowerVR fixes, 2026-12-23, docs/HISTORY.md). S23 (Android 64): perf test race 60 fps in normal and
+  PowerVR mode, touch buttons right. The other builds of that commit were not run. Run from main 50ac948e: PC only, a room of three
   self-driving copies, one race and back to the menus, 13,197 checksums equal (reported by the merging session). Mac: crashed at start with picture
   effects on, fixed in render_gl.c, two AI races OK at 60 fps (M1 Pro). iPhone / iPad: compiles, not run.
 - **Cold Windows Sandbox, PC and Android:** TBD. **Final room test (PC + phone):** TBD.
@@ -85,8 +87,8 @@ included). Each release: build the PS5 zip too and say it was not run on hardwar
 - Switch and Switch 2: online off. Eight-player online is still a beta.
 - `tools/test_online_room.py` cannot reach a session on main; use `SR_AUTO_ONLINE` rooms (tools/test_emerald_boost.py
   `--online`).
-- PowerVR phones: start crash (touch-icon picture wider than the chip allows; fix on `claude/pvr-icon-atlas`) and slow
-  races (#45; fix on `claude/pvr-efb-exact`): both unmerged.
+- PowerVR phones: both fixes are in v0.15.6 (start crash; slow races, #45), but this build has not run on a real
+  PowerVR phone, and the S23 in PowerVR mode showed no speed difference.
 
 ## Next tests and open work
 
