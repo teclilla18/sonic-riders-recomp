@@ -200,6 +200,10 @@ def fire_texture(blob):
                     if o + 1 < len(out):
                         out[o], out[o + 1] = val >> 8, val & 255
                     o += 2
+    # the mark the game's renderer knows a fire picture by (gx_texture.c fire_texture_check): the first four texels
+    # magenta, green, magenta, green. A marked picture is repainted every frame with moving flames.
+    for i, val in enumerate((0xFC1F, 0x83E0, 0xFC1F, 0x83E0)):
+        out[g + 16 + 2 * i], out[g + 17 + 2 * i] = val >> 8, val & 255
     return bytes(out)
 
 
@@ -262,7 +266,7 @@ def principal_axes(pts):
 def blade_points(pts):
     """A long tool's points re-formed into a flat sword: thin grip, a guard, a blade that tapers to a point.
 
-    Along its longest spread the tool keeps its length; the end that is thinner across becomes the grip.
+    Along its longest spread; the end that is wider across (where the hand holds the tool) becomes the grip.
     """
     c, (ax, bx, cx) = principal_axes(pts)
     co = [[sum((q[k] - c[k]) * axis[k] for k in range(3)) for axis in (ax, bx, cx)] for q in pts]
@@ -270,7 +274,8 @@ def blade_points(pts):
     length = (hi - lo) or 1.0
     bmax = max(abs(q[1]) for q in co) or 1.0
     ends = [[abs(q[1]) for q in co if (q[0] - lo) / length < 0.3], [abs(q[1]) for q in co if (q[0] - lo) / length > 0.7]]
-    flip = (sum(ends[0]) / max(1, len(ends[0]))) > (sum(ends[1]) / max(1, len(ends[1])))  # the grip is the thin end
+    # the hand holds the tool by its wider end here (the user saw the sword held by the blade the other way round)
+    flip = (sum(ends[0]) / max(1, len(ends[0]))) < (sum(ends[1]) / max(1, len(ends[1])))
     half = 0.17 * length
     keep = 0.72  # a sword is shorter than the tool it replaces: the tip is pulled in toward the grip
     out = []

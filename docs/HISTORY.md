@@ -4293,3 +4293,9 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - A crash the user hit (C0000005 right after "the game reads ... native/P_O"): the set files were being replaced by
   a rebuild while that game was running (a file registered with its old size). Rule for agents: never rewrite the
   test folder's content while its game runs (check tasklist for roster-test first).
+- Living fire: the fire picture of the re-fitted props carries a four-texel mark; gx_texture.c
+  (`fire_texture_check`, `fire_textures_frame`) repaints a marked texture every frame with drifting flame colours
+  and bumps its generation, so Blaze's ball and blade burn [confirmed, PC pictures: the pattern differs frame to
+  frame]. The blade's grip is now the tool's wider end (the user saw it held by the blade) [not judged by me].
+- Silver's riding clips: the first 39 parts of the base racer's board set are the clips themselves, the parts after
+  them the attack figures; our Silver on that base plays the same clips part for part.

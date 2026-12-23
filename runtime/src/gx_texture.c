@@ -177,6 +177,51 @@ void gx_sheet_painter(const char* name, void (*paint)(uint8_t* rgba, int w, int 
 }
 void gx_sheet_changed(void) { g_sheet_gen++; }
 
+/* Living fire. A texture whose first four texels are magenta, green, magenta, green (the mark tools/zg_refit_racer.py
+ * puts on the fire picture of a re-fitted character's attack props) is repainted every frame with flowing flame
+ * colours, so the prop it covers burns instead of showing a still picture. Render only. */
+static struct { int id; GxTexture* t; } g_fire_tex[4];
+static void fire_texture_check(GxTexture* t) {
+    if (!t || !t->rgba || t->width < 8 || t->height < 8) return;
+    static const uint8_t mark[4][3] = {{255, 0, 255}, {0, 255, 0}, {255, 0, 255}, {0, 255, 0}};
+    for (int i = 0; i < 4; i++)
+        if (abs(t->rgba[i * 4] - mark[i][0]) > 12 || abs(t->rgba[i * 4 + 1] - mark[i][1]) > 12 || abs(t->rgba[i * 4 + 2] - mark[i][2]) > 12) return;
+    int slot = 0;
+    for (int i = 0; i < 4; i++) {
+        if (g_fire_tex[i].t == t) return;
+        if (!g_fire_tex[i].t || gx_texture_get(g_fire_tex[i].id) != g_fire_tex[i].t) slot = i;
+    }
+    g_fire_tex[slot].id = t->id;
+    g_fire_tex[slot].t = t;
+}
+static void fire_textures_frame(void) {
+    const float s = (float)g_frame / 60.0f;
+    for (int k = 0; k < 4; k++) {
+        GxTexture* t = g_fire_tex[k].t;
+        if (!t) continue;
+        if (gx_texture_get(g_fire_tex[k].id) != t || !t->rgba) { g_fire_tex[k].t = NULL; continue; }
+        const uint32_t w = t->width, h = t->height;
+        for (uint32_t y = 0; y < h; y++) {
+            const float v = (float)y / (float)h * 6.2831853f;
+            for (uint32_t x = 0; x < w; x++) {
+                const float u = (float)x / (float)w * 6.2831853f;
+                /* three layers of waves drifting at different speeds: tongues that rise and lick sideways */
+                float n = sinf(3.0f * u + 1.7f * sinf(2.0f * v + s * 2.1f)) + sinf(5.0f * v - s * 6.0f + 1.3f * sinf(4.0f * u + s)) +
+                          sinf(7.0f * (u + v) - s * 4.0f);
+                float heat = 0.60f + 0.40f * n / 3.0f * 1.6f;
+                heat = heat < 0 ? 0 : heat > 1 ? 1 : heat;
+                uint8_t* p = t->rgba + ((size_t)y * w + x) * 4;
+                float g = 0.18f + heat * 0.95f, b = (heat - 0.72f) * 3.4f;
+                p[0] = 255;
+                p[1] = (uint8_t)(255.0f * (g > 1 ? 1 : g));
+                p[2] = (uint8_t)(255.0f * (b < 0 ? 0 : b > 1 ? 1 : b));
+                p[3] = 255;
+            }
+        }
+        t->gen++;
+    }
+}
+
 /* Ownership of the decoded pixels transfers to GX. */
 int gx_texture_from_rgba(uint32_t w, uint32_t h, uint8_t* rgba) {
     return new_texture(w, h, 0, rgba)->id;
@@ -422,6 +467,7 @@ int gx_texture_copy_target(uint32_t addr, uint32_t w, uint32_t h) {
 #define EVICT_PAL_AFTER 30  /* palette textures: an animated palette makes a new one every frame */
 void gx_texture_new_frame(void) {
     g_frame++;
+    fire_textures_frame();
     texpack_new_frame();
     if (g_frame % 16) return;
     int full = g_frame % 64 == 0;
@@ -627,6 +673,7 @@ int gx_texture_lookup(int map) {
                            g_sheet_patches[k].rgba + (size_t)y * (size_t)g_sheet_patches[k].w * 4, (size_t)g_sheet_patches[k].w * 4);
             }
         }
+        fire_texture_check(t);
         lv_texture_decoded(t);  /* game_levels.c: the HUD's Lv. 4 / Lv. 5 digits */
         dump_texture(t, (int)fmt, tfmt, addr);
         if (pack) texpack_dump(pack_name, t->rgba, w, h);
