@@ -4107,5 +4107,8 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - **Found while preparing:** the Mac zip's read-me still said iPhone and iPad cannot race online, and the iPhone / iPad
   zip's said the same (wrong since v0.15.5): fixed in make_release.py. The No-PC version code has to be 40 or
   higher: the two PowerVR test apps (release-signed) used 38 and 39.
+- **Zip maker broken since the PS5 import, fixed:** `make_release.py` stopped with UnboundLocalError (zipfile) for every
+  flavor except ps5: an `import zipfile` inside the PS5 branch made the name local to the whole function. Found by
+  making trial zips.
 - **Waiting:** the room-start freeze fix (branch `claude/online-start-freeze`), the PowerVR fixes, Sandbox test, final
   zips, Mac and iOS.
