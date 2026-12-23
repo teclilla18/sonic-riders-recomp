@@ -1,5 +1,7 @@
 # State (2026-12-23, v0.15.6 · Online Fixes)
 
+**v0.15.6 is RELEASED (2026-12-23, tag at 82da9aab).** Everything below marked "in v0.15.6" is public now.
+
 ## v0.15.6 · Online Fixes: what it holds
 
 NET_COMPAT **50** (v0.15.5 was 49): old and new versions cannot meet online, so every platform is released together.

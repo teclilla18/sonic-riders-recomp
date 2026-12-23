@@ -4201,3 +4201,6 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - **Cold Windows Sandbox from those zips [confirmed]: PC PASS (2 min), Android PASS (3 min)**, each also in a folder with
   spaces. Installing only: the installed games were not started. The No-PC apps were not run on a phone.
 - Offline, the background of Mode Select ends in hard edges on wide screens too: not an online fault, not changed.
+- **RELEASED v0.15.6 · Online Fixes (2026-12-23, user's OK).** main fast-forwarded to 82da9aab and tagged there; ten zips on the
+  release page (SHA-256 compared with the local files), the automatic Discord announcement went out, v0.15.5's page points to it, both easy-read
+  guides republished, website updated (gh-pages). The zips' VERSION says 0a38e45d: only docs changed between it and the tag.
