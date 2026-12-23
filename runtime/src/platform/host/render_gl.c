@@ -1924,6 +1924,7 @@ static void taa_setup(void);
 static void taa_post(int w, int h, const GxUniforms* u);
 static int racer_mask_pass(int w, int h);
 static GLuint g_chr_prog, g_chr_tex, g_chr_fbo;  /* the racer mask (racer_mask_pass) */
+static int g_chr_ready;  /* this picture has a racer mask (the graphics module gets it in the scene copy's alpha) */
 static int g_chr_w, g_chr_h, g_chr_view;  /* g_chr_view: SR_AUDIT line key "chr_view=1": show the mask itself */
 /* the tracks under an open daytime sky that take the cloud sky: Metal City, and Splash Canyon and SEGA Carnival
  * (user, 2026-12-18) */
@@ -2329,6 +2330,14 @@ static void post_process(const GxUniforms* u3d) {
         p_glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g_fbo);
         p_glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
     }
+    /* the final shader already uses 16 textures (0-15). A 17th where the card has one (every Windows and Linux card);
+     * where it stops at 16 (macOS) the mask takes the neon streaks' place while those are off. */
+    static GLint max_units;
+    if (!max_units) glGetIntegerv(0x8872 /* GL_MAX_TEXTURE_IMAGE_UNITS */, &max_units);
+    int chr_unit = max_units > 16 ? 16 : 11;
+    int chr = g_in_race && u3d && (g_settings.ao || g_settings.sun_shadows || g_rt_shadow || g_rt_contact || g_chr_view) &&
+              (chr_unit == 16 || g_settings.neon <= 0) ? racer_mask_pass(w, h) : 0;
+    g_chr_ready = chr;
     if (g_taa_on) taa_post(w, h, u3d);
 #ifdef _WIN32
     else if (g_in_race && !g_settings.taa && (g_rt_shadow || g_rt_contact)) {
@@ -2336,13 +2345,6 @@ static void post_process(const GxUniforms* u3d) {
     }
 #endif
     p_glBindVertexArray(g_pp_vao);
-    /* the final shader already uses 16 textures (0-15). A 17th where the card has one (every Windows and Linux card);
-     * where it stops at 16 (macOS) the mask takes the neon streaks' place while those are off. */
-    static GLint max_units;
-    if (!max_units) glGetIntegerv(0x8872 /* GL_MAX_TEXTURE_IMAGE_UNITS */, &max_units);
-    int chr_unit = max_units > 16 ? 16 : 11;
-    int chr = g_in_race && u3d && (g_settings.ao || g_settings.sun_shadows || g_chr_view) &&
-              (chr_unit == 16 || g_settings.neon <= 0) ? racer_mask_pass(w, h) : 0;
     static float night = 0.0f;
     /* night test (dark tracks only): the stage's ambient light on lit draws (GxFrame.ambient), eased; frames
      * without lit draws keep the last value. Racers' ambient measured on nine tracks: night city 0.18-0.20, a dark
@@ -3159,7 +3161,7 @@ int render_pc_graphics_status(void) { return SDL_AtomicGet(&g_vk_status); }
 static int vk_picture(const GxUniforms* u, int w, int h, int ow, int oh, GLuint dest) {
     static RrGraphics run;
     static int attempted, last_mode;
-    static GLuint io, copy;
+    static GLuint io, copy, copy_mask;
     static uint64_t last_tick;
     if (!attempted) {
         attempted = 1;
@@ -3184,6 +3186,9 @@ static int vk_picture(const GxUniforms* u, int w, int h, int ow, int oh, GLuint 
         copy = link2(k_post_vert,
             "in vec2 v_uv; out vec4 o; uniform sampler2D u_src;\n"
             "void main() { o = texelFetch(u_src, ivec2(gl_FragCoord.xy), 0); }\n",0);
+        copy_mask = link2(k_post_vert,
+            "in vec2 v_uv; out vec4 o; uniform sampler2D u_src;\n"
+            "void main() { o = vec4(0.0, 0.0, 0.0, texelFetch(u_src, ivec2(gl_FragCoord.xy), 0).r); }\n",0);
     }
     RrPicture p = {0};
     p.abi = RR_GRAPHICS_ABI;
@@ -3214,6 +3219,15 @@ static int vk_picture(const GxUniforms* u, int w, int h, int ow, int oh, GLuint 
         p.sun[1] = 0.8f;
         p.sun[2] = -0.4f;
     }
+    /* The racer mask travels in the alpha of the scene copy. The sun direction at four times its length says so:
+     * the module only ever uses its direction, so an older module is not disturbed, and a newer module with an
+     * older game (length 1) leaves the alpha alone. No ABI change. */
+    int masked = g_chr_ready && (p.shadows > 0 || p.ao > 0);
+    if (masked) {
+        float l = sqrtf(p.sun[0] * p.sun[0] + p.sun[1] * p.sun[1] + p.sun[2] * p.sun[2]);
+        if (l > 1e-4f) for (int i = 0; i < 3; i++) p.sun[i] *= 4.0f / l;
+        else masked = 0;
+    }
     /* gx.vert applies viewport signs and FOV after the XF projection. */
     post_projection(u, &p.projection[0], &p.projection[1], &p.projection[2], &p.projection[3]);
     float sx = copysignf(1.0f, f32(u->xfr[0x1A])), sy = copysignf(1.0f, f32(u->xfr[0x1B]));
@@ -3239,6 +3253,11 @@ static int vk_picture(const GxUniforms* u, int w, int h, int ow, int oh, GLuint 
         p_glBindFramebuffer(GL_FRAMEBUFFER,io);
         p_glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,p.textures[i],0);
         if (i != 1 || p.mode >= 3) pp_pass_prog(copy,inputs[i],io,w,h);
+        if (i == 0 && masked) {
+            glColorMask(0, 0, 0, 1);
+            pp_pass_prog(copy_mask, g_chr_tex, io, w, h);
+            glColorMask(1, 1, 1, 1);
+        }
     }
     p_glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,0,0);
     if (!run(&p, 1)) {

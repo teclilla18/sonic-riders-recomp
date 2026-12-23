@@ -38,6 +38,24 @@ every Chaos Emerald rider now uses the Super tuning (before: Super Sonic only). 
 docs/HISTORY.md 2026-12-22. **Not tested:** Switch, Android, iOS, Mac, Linux builds and menus; the launcher page by
 hand. **Not accepted** yet (the user has not played it).
 
+## PC picture audit, Picture page and Running Gear look-back (2026-12-22, for the next release)
+
+**Implemented** and **tested** on PC only (RTX 3060, 1920x1080; frozen-frame audits on Metal City and the night
+track, a unit test, menu pictures). Not accepted (the user has not played it), not released.
+
+- Every PC picture option was compared on the same held race frame (`SR_AUDIT`, tools/picture_audit). Fixed: racers
+  shaded by sun shadows / ambient occlusion / ray-traced shade (racer mask, also sent to the graphics module in the
+  scene copy's alpha), Modern racer light too bright, bounce light and bloom / sun rays lifting whole scenes, High and
+  Ultra too dark, occlusion levels out of order, "Effects" renamed Speed lines. Notes: docs/notes/picture-presets.md.
+- Picture page: "On day tracks too" under Reflections, Dynamic resolution inside Upscaling, presets keep depth of
+  field / lens / rain / the day switch, Volumetric light Ultra and Shadows High move together.
+- Running Gear: Sonic no longer looks back at speed (it dropped him into the skating pose).
+- The start-charge hint checks the menu font each time (broken letters seen on the night track).
+- The optional Windows graphics module (`rr_graphics.dll`) changed (tools/build_pc_graphics.ps1): hand out the new
+  build with the picture extras. Old and new modules work with old and new games (no ABI change); with an old
+  module ray-traced shade still falls on the racers.
+- NOT tested: other graphics cards, macOS (the mask shares a texture unit there), split screen, hands-on play.
+
 ## What v0.15.0 holds (status)
 
 - **Eight players online, BETA** (PC, Linux, Android, Mac; never on iOS): up to eight humans in one race, in-game

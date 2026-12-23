@@ -304,7 +304,7 @@ void main() {
     /* stronger and over a wider range of tones (user, 2026-12-18: with the sun ahead the racer's back, the side the
        player looks at all race, went too dark and looked unnatural) */
     float fill = facing * (1.0 - ndl) * (1.0 - smoothstep(0.10, 0.62, lum));
-    o.rgb = o.rgb * (1.0 + 0.36 * fill) + 0.02 * fill * lc;
+    o.rgb = o.rgb * (1.0 + 0.20 * fill) + 0.01 * fill * lc;
     o.rgb += spec * lc + rim * lc;
     if (u_local_light.z > 0.0) {
       // The previous glow pyramid is a cheap approximation of nearby emissive surfaces.
@@ -314,7 +314,7 @@ void main() {
       vec3 incident = mix(left, right, n.x * 0.5 + 0.5);
       float fresnel = pow(1.0 - clamp(dot(n, vv), 0.0, 1.0), 2.0);
       /* nearby screen light tints the racer mostly at grazing angles; capped low so fur and skin stay matte */
-      o.rgb += u_local_light.z * min(incident * (0.25 + 0.55 * fresnel), vec3(0.06));
+      o.rgb += u_local_light.z * min(incident * (0.25 + 0.55 * fresnel), vec3(0.04));
     }
   }
 #endif

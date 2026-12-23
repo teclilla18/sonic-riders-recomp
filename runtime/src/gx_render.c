@@ -3059,9 +3059,9 @@ static void charge_gauge_draw(GxFrame* f, unsigned seat, VoteBase plain, VoteBas
         static int text_tex = -1, text_w, tries;
         if (text_tex < 0 && tries < 600) {
             tries++;
-            int menu_dynamic_word_scan(uint8_t* out, const char* text);
+            int menu_dynamic_word_scan(uint8_t* out, const char* text, const char* short_text);
             uint8_t* px = calloc(196 * 24, 4);
-            if (px && menu_dynamic_word_scan(px, "Hold B for a launch!")) {
+            if (px && menu_dynamic_word_scan(px, "Hold B for a launch!", "Hold B: launch!")) {
                 for (int y = 0; y < 24; y++)
                     for (int x = 0; x < 196; x++)
                         if (px[4 * (196 * y + x) + 3] && x + 1 > text_w) text_w = x + 1;

@@ -3989,3 +3989,22 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - **Not tested:** Switch, Android, iOS, Mac and Linux builds (shared code, not compiled here); the launcher page
   by hand (it compiles); a true offline race without `SR_ONLINE_RULES` (the unit test covers that path); real
   players. The user has not played it yet.
+
+## 2026-12-22 · PC picture audit on frozen frames, Picture page, Running Gear look-back
+
+- **Asked (user):** changing Reflections turned off "Extra details everywhere"; remove Sonic's look back on the
+  Running Gear; sanity check every PC picture setting with proof that each change is visible; racers look ugly with
+  the settings on (too glossy, or too dark and shadowy); make the Picture page more convenient.
+- **Reflections:** the Reflections group reset the switch at every level change (settings.c). Merged to main 23deebee.
+- **Look back:** animation 23 is asked for when Sonic brakes at speed (log: at 159 km/h); the Shoes showed the skate
+  gear's own pose for it. Now only at a standstill or moving backwards (rr_run.c) [confirmed by log, not by eye].
+- **Method:** `SR_AUDIT` holds one race frame and draws it again with each option (render_gl.c `audit_loop`,
+  tools/picture_audit): 76 option lines on six Metal City frames and six night-track frames, RTX 3060, 1920x1080.
+  Differences are per pixel on the same frame [confirmed]. Findings, numbers and what changed:
+  docs/notes/picture-presets.md (racer mask, Modern racer light, bounce light, bloom, sun rays, shadow and occlusion
+  levels, Speed lines, the graphics module's part).
+- **Picture page:** day-track switch under Reflections, Dynamic resolution inside Upscaling, presets keep the matters
+  of taste, linked levels, notes about the module. tests/test_pc_groups.c passes; page pictures taken.
+- **Launch hint:** broken letters on the night track came from reading other memory as the menu font; now verified
+  at every use, plain letters otherwise.
+- **Not tested:** hands-on play, other graphics cards, macOS, split screen, DLSS and TAA in motion. Not accepted yet.
