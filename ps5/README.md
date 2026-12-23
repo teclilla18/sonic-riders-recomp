@@ -91,7 +91,7 @@ The work folder and `dist/` hold game code translated from your disc. They stay 
   lobby poll) and logs the first call of each kind, errors and slow calls as `[ps5] net:`. Name lookup is the kit's own too: the platform layer's `getaddrinfo`
   always fails, even for a numeric address like the relay's, so `tools/link-title.sh` binds it to
   `net_ps5.c`'s (numbers as they are; names through the console's resolver, or DNS queries of its own). Players on other versions of the game cannot join: online needs the same release
-  (this kit: v0.15.5).
+  (this kit: v0.15.6).
 
 Not available on the PS5 build: opening web pages, leaderboard uploads (HTTPS), the custom sky panoramas.
 

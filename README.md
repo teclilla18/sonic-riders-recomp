@@ -9,9 +9,8 @@
 
 <h2 align="center">💬 <a href="https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title">Join the public Race Room chat</a></h2>
 <p align="center">Looking for someone to race? Say hello, choose <b>Looking for a race</b>, and meet in an open room in-game.</p>
-<p align="center"><a href="https://github.com/teclilla18/sonic-riders-recomp/releases/latest"><b>Download v0.15.5 · Better Online Compatibility</b></a></p>
-<p align="center"><b>New in v0.15.1 (PC):</b> <b>Extra details everywhere</b> (F1 &gt; Picture &gt; Extras) puts reflective wet floors and neon on every track, in daylight too.</p>
-<p align="center"><b>New in v0.15.5 · Better Online Compatibility:</b> online is <b>much steadier</b> (far-away and slower players stay in the room, sound and pictures fixed, player tags over every racer) and <b>iPhone and iPad can now play online</b> with PC, Linux, Android and Mac. Eight players online is still a beta. Switch and Switch 2 cannot play online for now.</p>
+<p align="center"><a href="https://github.com/teclilla18/sonic-riders-recomp/releases/latest"><b>Download v0.15.6 · Online Fixes</b></a></p>
+<p align="center"><b>New in v0.15.6 · Online Fixes:</b> players with <b>custom music</b> can join rooms again, two devices in <b>the same house</b> connect straight to each other, and a room <b>no longer gets stuck</b> when player 1 leaves mid-race. Also new: Chaos Emerald and Limit Break options, and true borderless fullscreen on Windows. <b>Everyone in a room needs v0.15.6.</b> Switch and Switch 2 cannot play online for now.</p>
 <p align="center"><a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.5"><img src="docs/images/v0.15.0/collage.jpg" width="70%" alt="Pictures from v0.15.0: an eight-player online race, the track vote and the new PC picture"></a></p>
 
 <p align="center">
@@ -29,9 +28,9 @@
   &nbsp;·&nbsp;
   <a href="https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title"><b>💬 Public Race Room chat</b></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.5"><b>🎮 Play on Switch 2 (Alpha)</b></a>
+  <a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.6"><b>🎮 Play on Switch 2 (Alpha)</b></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/teclilla18/sonic-riders-recomp/releases/latest"><b>⬇️ Download v0.15.5</b></a>
+  <a href="https://github.com/teclilla18/sonic-riders-recomp/releases/latest"><b>⬇️ Download v0.15.6</b></a>
   &nbsp;·&nbsp;
   <a href="#get-it"><b>📖 Install guides</b></a>
 </p>
@@ -56,7 +55,7 @@
   <a href="https://github.com/teclilla18/sonic-riders-recomp/stargazers"><img src="https://img.shields.io/github/stars/teclilla18/sonic-riders-recomp?style=flat&logo=github&color=yellow" alt="GitHub stars"></a>
   <br>
   <img src="https://img.shields.io/badge/Platform-PC%20%7C%20Switch%20%7C%20Switch%202%20Alpha%20%7C%20PS5%20Alpha%20%7C%20Android%20%7C%20Linux%20%7C%20Mac%20%7C%20iOS-green" alt="Platforms: PC, Switch, Switch 2 Alpha, PS5 Alpha, Android, Linux, Mac, iOS">
-  <a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.5"><img src="https://img.shields.io/badge/Nintendo%20Switch%202-Experimental-orange" alt="Nintendo Switch 2: experimental"></a>
+  <a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.6"><img src="https://img.shields.io/badge/Nintendo%20Switch%202-Experimental-orange" alt="Nintendo Switch 2: experimental"></a>
   <br>
   <img src="https://img.shields.io/badge/Type-Static%20Recompilation-blueviolet" alt="Type: static recompilation">
   <img src="https://img.shields.io/badge/Recompiler-gcrecomp-orange" alt="Recompiler: gcrecomp (this repo)">
@@ -78,15 +77,15 @@
 
 ## Online crossplay
 
-Start the game and choose **Mode Select → Online**. Eight-player online is a **beta**: bugs still exist. v0.15.5 made it much steadier.
-Everyone needs the same online version (49, v0.15.5 recommended). PC, Linux / Steam Deck, Android, Mac, iPhone and iPad race together, and the PlayStation 5 alpha joins them; Switch and Switch 2 cannot play online for now.
+Start the game and choose **Mode Select → Online**. Eight-player online is a **beta**: bugs still exist. v0.15.5 and v0.15.6 made it steadier.
+**Everyone in a room needs v0.15.6** (online version 50); it cannot meet older versions online. PC, Linux / Steam Deck, Android, Mac, iPhone and iPad race together, and the PlayStation 5 alpha joins them; Switch and Switch 2 cannot play online for now.
 
 - Choose **Quick Race** or **Open Rooms** to find other racers.
 - To play with friends, select **Create Private Room** and share the code privately. Friends select **Join by Code**.
 - **Two to eight players** can race online. Each player votes for the track and gets a full-screen view. Local split-screen still supports up to four players.
-- **Switch 2 remains experimental** (offline only in v0.15.5). See the [Switch 2 guide](docs/SWITCH2-ALPHA.md).
+- **Switch 2 remains experimental** (offline only in v0.15.6). See the [Switch 2 guide](docs/SWITCH2-ALPHA.md).
 
-[Join the public Race Room chat](https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title) · [How to play online](docs/MULTIPLAYER.md) · [Release notes](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.5)
+[Join the public Race Room chat](https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title) · [How to play online](docs/MULTIPLAYER.md) · [Release notes](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.6)
 
 <a id="riders-crosswake-break-the-limits"></a>
 
@@ -154,12 +153,12 @@ Updating? Stable versions update with one press of **UPDATE NOW** in the app (th
 
 | I want to play on... | Download | Guide |
 |---|---|---|
-| **Nintendo Switch 2** (experimental alpha) | [SonicRiders-Switch2-Setup-v0.15.5.zip](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.5) | [Picture booklet](https://teclilla18.github.io/sonic-riders-recomp/install-switch2.html) · [Alpha guide](docs/SWITCH2-ALPHA.md) |
+| **Nintendo Switch 2** (experimental alpha) | [SonicRiders-Switch2-Setup-v0.15.6.zip](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.6) | [Picture booklet](https://teclilla18.github.io/sonic-riders-recomp/install-switch2.html) · [Alpha guide](docs/SWITCH2-ALPHA.md) |
 | a modded **Nintendo Switch** / Lite / OLED | `SonicRiders-Switch-Setup-<version>.zip` from the [latest release](../../releases/latest) | [Picture booklet](https://teclilla18.github.io/sonic-riders-recomp/install-switch.html) · [Install on Switch](docs/INSTALL.md#install-on-switch) |
-| a jailbroken **PlayStation 5** (alpha, community port; built on a Windows PC or Linux) | [SonicRiders-PS5-Setup-v0.15.5.zip](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.5) | [Install on PS5](docs/install-ps5.md) |
+| a jailbroken **PlayStation 5** (alpha, community port; built on a Windows PC or Linux) | [SonicRiders-PS5-Setup-v0.15.6.zip](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.6) | [Install on PS5](docs/install-ps5.md) |
 | a **Windows PC** | `SonicRiders-PC-Setup-<version>.zip` | [Install on PC](docs/INSTALL.md#install-on-pc) |
 | an **Android phone** (64-bit, Android 11+) | `SonicRiders-Android-Setup-<version>.zip` | [Install on Android](docs/INSTALL.md#install-on-android) |
-| an **Android phone, no PC needed** (beta) | [v0.15.5 standalone installer](https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.15.5/RidersRebuilt-Android-NoPC-64bit-v0.15.5.zip) (older 32-bit phones: [32-bit zip](https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.15.5/RidersRebuilt-Android-NoPC-32bit-v0.15.5.zip)) | [How it works](docs/ANDROID-NO-PC.md) |
+| an **Android phone, no PC needed** (beta) | [v0.15.6 standalone installer](https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.15.6/RidersRebuilt-Android-NoPC-64bit-v0.15.6.zip) (older 32-bit phones: [32-bit zip](https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.15.6/RidersRebuilt-Android-NoPC-32bit-v0.15.6.zip)) | [How it works](docs/ANDROID-NO-PC.md) |
 | **Linux** or a **Steam Deck** | `SonicRiders-Linux-Setup-<version>.zip` | [Install on Linux / Steam Deck](docs/INSTALL.md#install-on-linux--steam-deck) |
 | a **Mac** (Apple silicon) | `SonicRiders-Mac-Setup-<version>.zip` | [Install on Mac](docs/INSTALL.md#install-on-mac) · README-FIRST inside the zip |
 | an **iPhone** or **iPad** (built on a Mac) | `SonicRiders-iOS-Setup-<version>.zip` | [Install on iPhone / iPad](docs/INSTALL.md#install-on-iphone--ipad) |
@@ -221,7 +220,7 @@ rest 15 % each), judged by hand at each release; `tools/make_progress.py` draws 
 | Graphics match the GameCube | 83 % | Lens flare (#7), story cutscene monitor (#4), stronger speed blur (#3) |
 | Switch performance | 70 % | 60 fps at stock clocks (#1), 3-4 player races at 60 with an overclock (#2) (done on main: heavy 1P views hold 60 at 1.5x with picture options, overclocked) |
 | Platforms | 92 % | Mac added in v0.15.0; PlayStation 5 alpha added (community port by magatsu_, not yet run on hardware by the maintainer). Redmi A3 PowerVR (#45), physical Steam Deck, and Switch Lite / original / docked reports (#9) still need coverage. |
-| Online play | 94 % | Eight-player online shipped as a beta in v0.15.0 (not on Switch / Switch 2). Remaining work includes misplaced HUD elements in 3–4 player rooms, texture-pack stalls and iOS online. |
+| Online play | 94 % | Eight-player online shipped as a beta in v0.15.0 (not on Switch / Switch 2). Remaining work includes misplaced HUD elements in 3–4 player rooms, texture-pack stalls, less input delay and Switch / Switch 2 online. |
 | Features and polish | 87 % | [PC upscaling, ray shadows and city skies](docs/notes/remaster-look.md) tested on Windows in this development branch. Physical HDR and high refresh still need testing. Auto spin and installer improvements tested on PC. Sonic's Shoes full-speed card preview, authored countdown and native Super Shadow flight verified on Windows. Remaining: custom music, right-stick camera, code mods/new characters and background texture-pack loading on Switch. |
 
 Playable from boot to races, story mode and 4-player Free Race, with sound.
