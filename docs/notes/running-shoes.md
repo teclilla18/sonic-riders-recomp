@@ -118,3 +118,14 @@ Later the same night:
 - Tested: PC, scripted Metal City, Blaze on her Shoes picked in Player Entry: card picture, start line, run
   [pictures]. Not tested: tricks, attacks, drift with this model, other stages, 2-4 players, Switch speed (24,848
   triangles).
+
+Later (2026-12-23, the user: "the model looks strange; Zero Gravity Blaze with J.C.'s clothing and shoes"):
+- `tools/shoes_model_blender.py` takes a fifth argument, the character's own racer-sized `character.glb`: its head
+  (joints 7-26) and tail (54-62) are put on the armature's head and pelvis bones in place of the model's own head,
+  hair and tail. Blaze's Shoes model is that hybrid now.
+- Player Entry: `shoes_gear_value` counted only rows with a card slot, so her confirmed card was never "confirmed"
+  and stood still; and in the menus the seat holds the base's id, so `rs_racer_row` takes an added row by its gear
+  alone. Her confirmed card runs the dash loop now [tested: PC pictures] (with her native body: the menus do not
+  use the Shoes model).
+- The ball of fire's flame is round (it stood upright through the boost cone at level 3).
+- Still open: the user reports her drift "reversed"; in numbers her drift pose equals Sonic's. Ask what is reversed.

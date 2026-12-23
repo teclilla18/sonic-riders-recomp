@@ -10,7 +10,10 @@ model itself is the creator's and is not part of this repository."""
 import bpy, sys, os
 argv = sys.argv[sys.argv.index("--") + 1:]
 tex_dir, out_body, out_shoes, scale = argv[0], argv[1], argv[2], float(argv[3])
+head_glb = argv[4] if len(argv) > 4 else None   # a racer-sized character.glb whose head and tail are worn instead
 KEEP = {"Blaze", "Hair", "gloves", "o_regular", "shoes", "Tail", "Torso", "ankle_bracelet"}
+if head_glb:
+    KEEP -= {"Blaze", "Hair", "Tail"}
 arm = bpy.data.objects["Armature2.002"]
 for o in list(bpy.data.objects):
     if o is arm or (o.type == "MESH" and o.name in KEEP):
@@ -72,11 +75,58 @@ for o in bpy.data.objects:
             y, z = v.co.y - py, v.co.z - pz
             v.co.y, v.co.z = py + c * y - sn * z, pz + sn * y + c * z
 print("kept", sorted(o.name for o in bpy.data.objects))
+if head_glb:
+    # The head and the tail of another model of the same character (its joints "Joint 7".."Joint 26" are the head, ears
+    # and hair; "Joint 54".."Joint 62" the tail), already at a racer's size: put on this armature's head and pelvis.
+    import bmesh
+    from mathutils import Matrix
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=head_glb)
+    new = [o for o in bpy.data.objects if o not in before]
+    zarm = next(o for o in new if o.type == "ARMATURE")
+    src = max((o for o in new if o.type == "MESH"), key=lambda o: len(o.data.vertices))
+    parts = (("bip_head", "Joint 7", set(range(7, 27))), ("bip_pelvis", "Joint 3", set(range(54, 63))))
+    M = src.matrix_world.copy()
+    owner = {}
+    for v in src.data.vertices:
+        if v.groups:
+            name = src.vertex_groups[max(v.groups, key=lambda g: g.weight).group].name
+            try:
+                owner[v.index] = int(name.split()[-1])
+            except ValueError:
+                pass
+    made = []
+    for bone, joint, joints in parts:
+        o = src.copy(); o.data = src.data.copy()
+        bpy.context.scene.collection.objects.link(o)
+        bm = bmesh.new(); bm.from_mesh(o.data)
+        bm.verts.ensure_lookup_table()
+        bmesh.ops.delete(bm, geom=[v for v in bm.verts if owner.get(v.index, -1) not in joints], context="VERTS")
+        bm.to_mesh(o.data); bm.free()
+        at = zarm.matrix_world @ zarm.data.bones[joint].head_local
+        to = arm.data.bones[bone].head_local
+        for v in o.data.vertices:
+            w = M @ v.co
+            v.co = (w - at) / scale + to
+        o.parent = arm
+        o.matrix_parent_inverse = Matrix.Identity(4)
+        o.matrix_basis = Matrix.Identity(4)
+        o.vertex_groups.clear()
+        o.vertex_groups.new(name=bone).add(list(range(len(o.data.vertices))), 1.0, "REPLACE")
+        for md in list(o.modifiers):
+            o.modifiers.remove(md)
+        o.modifiers.new("Armature", "ARMATURE").object = arm
+        o.name = "worn_" + bone
+        made.append(o)
+        print("worn part", bone, len(o.data.vertices), "vertices")
+    for o in new:
+        if o not in made:
+            bpy.data.objects.remove(o, do_unlink=True)
 # size: the armature and everything on it
 bpy.context.view_layer.objects.active = arm
 arm.scale = (scale, scale, scale)
 def select(names):
-    for o in bpy.data.objects:
+    for o in list(bpy.data.objects):
         try:
             o.select_set(names is None or o.name in names)
         except RuntimeError:

@@ -471,7 +471,7 @@ static void fire_prop_flush(void) {
         memcpy(M, g_fire_prop.transform, sizeof M);
         for (int a = 0; a < 3; a++) up[a] = M[1][a];  /* the screen's up, in the prop's own space */
         g_ca_place.gain = 1.6f;
-        flame_place_draw(g_fire_prop.transform, c, up, mean * 1.45f, 1.2f, 0.55f, 8, 5);
+        flame_place_draw(g_fire_prop.transform, c, up, mean * 1.45f, 0.30f, 0.35f, 8, 5);
         g_ca_place.gain = 1.0f;
         flame_core_draw(g_fire_prop.transform, c, mean * 1.15f);
     }

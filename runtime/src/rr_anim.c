@@ -2579,6 +2579,9 @@ static int arm_pose(Armed* A, uint32_t obj, uint32_t palette, Mtx X) {
                        r41[0][0], r41[1][0], r41[2][0], r42[0][0], r42[1][0], r42[2][0]);
             }
             {
+                rt_log("[sonicwhy] step %u game pose: node0 q %.2f %.2f %.2f %.2f, node1 q %.2f %.2f %.2f %.2f, node3 q %.2f %.2f %.2f %.2f, animation %u, state %u", ld32(STEP_COUNTER),
+                       g_game_pose.q[0][0], g_game_pose.q[0][1], g_game_pose.q[0][2], g_game_pose.q[0][3], g_game_pose.q[1][0], g_game_pose.q[1][1], g_game_pose.q[1][2], g_game_pose.q[1][3],
+                       g_game_pose.q[3][0], g_game_pose.q[3][1], g_game_pose.q[3][2], g_game_pose.q[3][3], ld32(GAME_PLAYERS + 0x764u), ld8(GAME_PLAYERS + 0x1034u));
                 Mtx g0, o3, q3, o4, q4;  /* against the skeleton's root (node 0): ours and the game's body and hips */
                 if (m_inv(g0, g_gw[0])) {
                     m_mul(o3, g0, g_mw[3]); m_mul(q3, g0, g_gw[3]); m_mul(o4, g0, g_mw[4]); m_mul(q4, g0, g_gw[4]);

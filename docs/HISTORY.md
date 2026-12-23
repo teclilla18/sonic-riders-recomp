@@ -4353,3 +4353,6 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   local content), drawn on the Shoes' pose with her own bone lengths (`follow_bones = own`); her card shows that
   model's shoes in the Shoes' picture style. First tries: half the arms and shoes missing (mirror modifiers), then
   stretched shoes (parts moved onto Sonic's joints), a card without picture (2048 px textures) [tested: PC pictures].
+- Later still: the user found J.C.'s whole model strange in the game, so the Shoes model is a hybrid (Zero Gravity
+  head and tail on J.C.'s clothed body and shoes); the confirmed Player Entry card runs (two causes, see
+  docs/notes/running-shoes.md); the fire ball's flame no longer stands upright. Drift "reversed": still not found.

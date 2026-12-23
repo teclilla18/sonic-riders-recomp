@@ -47,6 +47,9 @@ int rs_row_of_gear(uint32_t gear) {
 /* the row of a racer (guest address) on its own character's Running Shoes, -1 = not */
 int rs_racer_row(uint32_t racer) {
     int row = rs_row_of_gear(ld8(racer + GAME_RACER_GEAR));
+    /* an added character's pair: only that character is offered the gear, and in the menus its seat still holds its
+     * base's id (the Player Entry card of Blaze's Shoes stood still: the row was not found) */
+    if (row >= 0 && rs_row_added(row)) return row;
     return row >= 0 && ld8(racer + GAME_RACER_CHARACTER) == rs_row(row)->character ? row : -1;
 }
 
@@ -1570,7 +1573,8 @@ static void native_art(void) {
 
 /* the card slot of a Running Shoes gear (its row; slots exist for RS_MAX rows), -1 = another gear */
 static int card_slot(uint32_t gear) { int row = rs_row_of_gear(gear); return row < RS_MAX ? row : -1; }
-static int shoes_gear_value(uint32_t gear) { return card_slot(gear) >= 0; }
+/* any Running Shoes gear (a row past the card slots too: its card is drawn by char_slots.c, its confirmed state counts) */
+static int shoes_gear_value(uint32_t gear) { return rs_row_of_gear(gear) >= 0; }
 
 /* char_slots.c: an added character's card may come before any gear card has extended the menu lists */
 void shoes_menu_install(Cpu* c, uint32_t obj) { native_install(c, obj); }
