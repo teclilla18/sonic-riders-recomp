@@ -83,6 +83,7 @@ typedef struct {
     uint8_t own_set[26];    /* the set letters its files folder brings (P?<letter>) */
     int boost_pass;         /* boost_pass = <level 1-3>: from that gear level its boost goes through rivals and still hits them */
     int boost_snd, attack_snd[3];  /* boost_sound, attack_sound_<1-3> = <file.wav> [, <gain dB>]: voice_bank.c handles */
+    int shoes_drift_mirror; /* running_shoes_drift = mirror */
     char shoes_model[48];   /* running_shoes_model = <folder in the character's>: character.glb + motion-map.ini drawn on the Shoes */
     int shoes_model_ok;     /* that folder has a character.glb */
     char shoes_name[48], shoes_pack[64], shoes_clips[32];  /* running_shoes = <gear name>, running_shoes_pack, running_shoes_clips */
@@ -199,6 +200,12 @@ static int boost_fx_now(const Added* a, uint32_t racer) {
     return (ld32(racer + 0xA28u) & 0x400u) && ld32(racer + 0x984u) != 0 && (on_shoes || (int)ld8(racer + 0x102Eu) + 1 >= a->boost_level);
 }
 /* 1 = this racer's character brings a boost effect of its own (so the Running Shoes' shared one is not drawn too) */
+int char_slots_drift_mirror(uint32_t racer) {
+    const int id = ld8(racer + 0xBAu);
+    for (int i = 0; i < g_nadded; i++)
+        if (g_added[i].id == id) return g_added[i].shoes_drift_mirror;
+    return 0;
+}
 int char_slots_own_boost_fx(uint32_t racer) {
     const int id = ld8(racer + 0xBAu);
     for (int i = 0; i < g_nadded; i++)
@@ -332,6 +339,7 @@ static int read_ini(Added* a, const char* dir, const char* folder) {
             }
         }
         else if (!strcasecmp(k, "running_shoes")) snprintf(a->shoes_name, sizeof a->shoes_name, "%s", v);
+        else if (!strcasecmp(k, "running_shoes_drift")) a->shoes_drift_mirror = !strcasecmp(v, "mirror");
         else if (!strcasecmp(k, "running_shoes_model")) snprintf(a->shoes_model, sizeof a->shoes_model, "%s", v);
         else if (!strcasecmp(k, "running_shoes_pack")) snprintf(a->shoes_pack, sizeof a->shoes_pack, "%s", v);
         else if (!strcasecmp(k, "running_shoes_clips")) snprintf(a->shoes_clips, sizeof a->shoes_clips, "%s", v);
@@ -964,6 +972,19 @@ void char_slots_path(Cpu* cpu) {
         if (now_t - last_at > 2ull * 40500000ull) memset(seq, 0, sizeof seq);
         last_at = now_t;
         if (want < 'A' || want > 'Z') return;
+        for (uint32_t r = 0; r < 8; r++) {
+            /* a racer on its Running Shoes that brings a riding set for them (native/P_Z: its base's skate set without
+             * the attack props, so no weapon shows while it runs): that file. The game asks for an added character's
+             * sets by its own letter. */
+            int rs_row_of_gear(uint32_t gear);
+            const Added* a = added_of((int)ld8(RACERS + r * RACER_SIZE + 0xBA));
+            if (!a || toupper((unsigned char)a->letter) != want || a->shoes_row < 0 || !a->own_set['Z' - 'A'] ||
+                rs_row_of_gear(ld8(RACERS + r * RACER_SIZE + 0xBB)) != a->shoes_row)
+                continue;
+            st8(name + (uint32_t)b + 2, 'Z');
+            rt_log("[chars] %s on its Running Shoes: P%c%c read as P%cZ (racer %u)", a->name, want, set, want, r);
+            return;
+        }
         unsigned nth = seq[want - 'A'][set - 'A']++, seen = 0;
         for (uint32_t r = 0; r < 8; r++) {
             const int id = (int)ld8(RACERS + r * RACER_SIZE + 0xBA);
@@ -2317,17 +2338,31 @@ static void names_paint(uint8_t* rgba, int sw, int sh) {
             for (int x = g.w * 4 / 10; x < g.w; x++) memset(g.px[y * GLYPH_MAX + x], 0, 4);
         letter['F' - 'A'] = g; have['F' - 'A'] = 1;
     }
-    if (!have['Z' - 'A'] && have['N' - 'A']) {  /* N turned a quarter, in N's own box */
-        const Glyph* s = &letter['N' - 'A'];
+    if (!have['Z' - 'A'] && have['E' - 'A']) {
+        /* E's top and bottom arms, and between them its stem laid as the diagonal: every row of the stem (its own
+         * outline and shading) is moved from the right end of the top arm to the left end of the bottom one. (A turned
+         * N stood crooked: the lettering leans, and turning it leaned it the other way.) */
+        const Glyph* s = &letter['E' - 'A'];
         Glyph g = *s;
-        for (int v = 0; v < g.h; v++)
-            for (int u = 0; u < g.w; u++) {
-                int x = v * s->w / s->h, y = s->h - 1 - u * s->h / s->w;
-                if (x >= s->w) x = s->w - 1;
-                if (y < 0) y = 0;
-                memcpy(g.px[v * GLYPH_MAX + u], s->px[y * GLYPH_MAX + x], 4);
+        int bar = 0, ref = s->h * 3 / 10, stem = 0, x0 = 0;
+        while (bar < s->h / 2 && s->px[bar * GLYPH_MAX + s->w * 8 / 10][3]) bar++;   /* the top arm's thickness */
+        while (x0 < s->w && !s->px[ref * GLYPH_MAX + x0][3]) x0++;
+        while (x0 + stem < s->w && s->px[ref * GLYPH_MAX + x0 + stem][3]) stem++;       /* the stem's width, between arms */
+        if (bar > 0 && stem > 0 && bar * 2 < s->h && stem < s->w) {
+            const int y0 = bar, y1 = s->h - bar, span = y1 - y0 > 1 ? y1 - y0 - 1 : 1;
+            for (int y = y0; y < y1; y++) {
+                for (int x = 0; x < g.w; x++) memset(g.px[y * GLYPH_MAX + x], 0, 4);
+                /* a level run of a slanted stroke looks thinner than the stem it was cut from: twice its width, the
+                 * outline pixels at both ends kept, the inside repeated */
+                const int wide = stem * 2 < g.w ? stem * 2 : stem;
+                const int at = (g.w - wide) * (y1 - 1 - y) / span;
+                for (int x = 0; x < wide && at + x < g.w; x++) {
+                    const int from = x == 0 ? 0 : x == wide - 1 ? stem - 1 : stem > 2 ? 1 + (x - 1) * (stem - 2) / (wide - 2) : 0;
+                    memcpy(g.px[y * GLYPH_MAX + at + x], s->px[ref * GLYPH_MAX + x0 + from], 4);
+                }
             }
-        letter['Z' - 'A'] = g; have['Z' - 'A'] = 1;
+            letter['Z' - 'A'] = g; have['Z' - 'A'] = 1;
+        }
     }
     for (int k = 0; k < g_nadded; k++) {
         const int cell = g_name_cell[k];

@@ -1768,7 +1768,8 @@ static void build_pose(int ri) {
         if (noball < 0) { const char* e = getenv("SR_SONICANIM"); noball = e && !strcmp(e, "noball"); }
         int shoes_charge_ball(uint32_t racer);
         int shoes_like_sonic(uint32_t racer);
-        int own_ball = !noball && shoes_like_sonic(sk.racer) &&
+        /* (Sonic only: a character that borrows his run keeps running through every boost) */
+        int own_ball = !noball && shoes_like_sonic(sk.racer) && ld8(sk.racer + GAME_RACER_CHARACTER) == 0 &&
                        ld8(sk.racer + 0x102Eu) == 1 && ld8(sk.racer + 0x1034u) == 5 && (ld32(sk.racer + 0xA28u) & 0x400u) &&
                        !shoes_charge_ball(sk.racer);  /* the start charge draws its own ball (rr_run.c) */
         {   /* The spin attack belongs to a boost that BEGAN at Lv. 2. A boost begun at Lv. 1 that reaches Lv. 2 on the
@@ -1877,13 +1878,17 @@ static void entry_view_measure(unsigned player, int n) {
             if (cnt > bestc) { bestc = cnt; memcpy(best, V, sizeof best); }
         }
     }
-    if (bestc * 2 >= nm - 1 && bestc >= 3 && fabsf(best[0][0] * best[0][0] + best[1][0] * best[1][0] + best[2][0] * best[2][0] - 1.0f) < 0.05f) {
+    if (bestc * 2 >= nm - 1 && bestc >= 3 && fabsf(best[0][0] * best[0][0] + best[1][0] * best[1][0] + best[2][0] * best[2][0] - 1.0f) < 0.35f) {  /* (a card may draw its model a little larger: an added character's was 1.05 and was refused) */
         memcpy(g_entry_view[player], best, sizeof best);
         if (!g_entry_view_ok[player] || getenv("SR_ENTRYCAM"))
             rt_log("[entrycam] P%u card view: %d of %d matrices; model x(%.3f %.3f %.3f) y(%.3f %.3f %.3f) z(%.3f %.3f %.3f) at (%.3f %.3f %.3f)",
                    player + 1, bestc, nm - 1, best[0][0], best[1][0], best[2][0], best[0][1], best[1][1], best[2][1], best[0][2],
                    best[1][2], best[2][2], best[0][3], best[1][3], best[2][3]);
         g_entry_view_ok[player] = 1;
+    } else if (getenv("SR_ENTRYCAM")) {
+        static int left = 6;
+        if (left-- > 0) rt_log("[entrycam] P%u card view not found: %d of %d matrices fit, scale %.3f", player + 1, bestc, nm - 1,
+                               bestc ? best[0][0] * best[0][0] + best[1][0] * best[1][0] + best[2][0] * best[2][0] : 0.0f);
     }
 }
 
@@ -2175,7 +2180,7 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
     sk.racer = racer;
     sk.index = (int)player;
     sk.menu = !shadow && confirmed ? 2 : 1;
-    sk.signature = sk.menu == 2 ? skeleton_signature(&g_nodes) : 0;
+    sk.signature = sk.menu == 2 ? shoes_signature(racer, &g_nodes) : 0;  /* (a borrowed run counts as Sonic's: his set position) */
     const float* char_slots_shoes_rest(uint32_t racer);
     int shoes_like_sonic(uint32_t racer);
     const float* borrowed_rest = shoes_like_sonic(sk.racer) ? char_slots_shoes_rest(sk.racer) : NULL;
@@ -2200,6 +2205,20 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
     if (!shadow && (!air_shoes || !g_entry_view_ok[player])) entry_view_measure(player, n);
     sk.has_view = !shadow && g_entry_view_ok[player];
     if (sk.has_view) memcpy(sk.view, g_entry_view[player], sizeof sk.view);
+    /* A character that borrows Sonic's run stands on its base's card, whose model the game places its own way (turned,
+     * a little larger): the run is laid out for Sonic's card view (player 1's, measured 2026-12-23) and then carried
+     * over into this card's own, so it shows where and how Sonic's does. */
+    static const Mtx k_sonic_card = {{0.654f, -0.232f, 0.720f, -0.704f}, {0.000f, 0.952f, 0.306f, -0.241f}, {-0.756f, -0.201f, 0.623f, -4.500f}};
+    Mtx card_fix;
+    int card_fixed = 0;
+    if (sk.has_view && player == 0 && ld8(racer + GAME_RACER_CHARACTER) != 0 && shoes_like_sonic(racer)) {
+        Mtx inv;
+        if (m_inv(inv, sk.view)) {
+            m_mul(card_fix, inv, k_sonic_card);
+            memcpy(sk.view, k_sonic_card, sizeof sk.view);
+            card_fixed = 1;
+        }
+    }
     /* Sonic's Shoes, confirmed: the shared dash clip when the local sidecar is there, else the older private loop */
     int shoes_like_sonic(uint32_t racer);
     const int shared_run = !shadow && !air_shoes && sk.menu == 2 && (ld8(racer + GAME_RACER_CHARACTER) == 0 || shoes_like_sonic(racer)) &&
@@ -2225,6 +2244,7 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
         }
         if (shared_run) sonic_clip_pose(&sk, &g_pose);
         world(g_mw, &g_nodes, &g_pose, base, matlist);
+        if (card_fixed) for (int i = 0; i < n; i++) { Mtx t; m_mul(t, card_fix, g_mw[i]); memcpy(g_mw[i], t, sizeof t); }
         if (shadow_native_card && n == SKATE_NODES) {
             /* Super Shadow's card: the game's own framing (from the knees up), turned and lifted to where default
              * Shadow's card shows him (side on, running left). SR_SSCARD=<yaw degrees>,<lift> for tests. */

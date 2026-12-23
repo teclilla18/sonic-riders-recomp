@@ -323,6 +323,19 @@ def blade_points(pts, hand=None):
     return out
 
 
+def propless_pack(base_set):
+    """A riding set with the meshes of every model in it taken out: the motion clips stay, nothing of the base racer's
+    attack (figures, weapons, effects) is drawn. For a character that only runs on its Running Shoes."""
+    parts = archive_parts(unpack(base_set) if base_set[:1] == b"\x80" else base_set)
+    for p in parts:
+        if p[2] is None or p[2][:4] != b"NGIF" or b"NGOB" not in p[2][:0x4000]:
+            continue
+        m = Model(p[2])
+        keep_sets(m, lambda rec: False)
+        p[2] = bytes(m.d)
+    return write_archive(parts)
+
+
 def attack_pack(base_set, body_textures, ball_texture=None, blade_texture=None):
     """A riding set (board, skates, bike) of the base racer, made fit for a re-fitted character.
 

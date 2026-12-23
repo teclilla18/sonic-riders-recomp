@@ -129,3 +129,18 @@ Later (2026-12-23, the user: "the model looks strange; Zero Gravity Blaze with J
   use the Shoes model).
 - The ball of fire's flame is round (it stood upright through the boost cone at level 3).
 - Still open: the user reports her drift "reversed"; in numbers her drift pose equals Sonic's. Ask what is reversed.
+
+Third pass (2026-12-23, the user's test):
+- Card still skating: (1) the menu's `sk.signature` was the plain one, so `rr_mot_sonic_start` refused her body;
+  (2) `entry_view_measure` refused her card's view (the game draws an added character's card model 1.05 times larger;
+  the size check allows that now, `SR_ENTRYCAM=1` logs fits and refusals); (3) her card's view is not Sonic's (the
+  run came out front-on and high), so for player 1 the run is laid out for Sonic's card view (`k_sonic_card`, the
+  measured matrix) and carried into her card's (`card_fix`). Other seats keep their own view (not checked).
+- On the Shoes no attack prop: `native/P_Z` (tools `propless_pack`: the base's skate set with every model's meshes
+  taken out) is read in place of the skate set (`char_slots_path`); no spin ball for a borrowed run (`own_ball` is
+  Sonic's), so she runs through every boost; the Shoes' pass-through attack already applies to her.
+- `running_shoes_drift = mirror`: the drift clips of the other side. The user sees her lean away from the turn; in
+  numbers her pose equals Sonic's, cause not found; the switch is the user's observation applied [not judged by me].
+- Model: fur brought to the clothing's purple (a little lighter), coat grown and body slimmed a little against
+  clipping (tools/shoes_model_blender.py).
+- Results name: Z is made from E (arms and a doubled stem as the diagonal), not from a turned N.

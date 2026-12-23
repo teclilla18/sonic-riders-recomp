@@ -1573,7 +1573,18 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
     }
     for (uint32_t s = 0; s < dsteps; s++) {
         air_step(st, rstate, anim, !shoes, ball_ok);
-        if (!sk->menu && g_drift.ok) drift_step(st, rstate, drift_trigger, ld32(sk->racer + R_FLAGS), drift_side_hint);
+        if (!sk->menu && g_drift.ok) {
+            /* character.ini running_shoes_drift = mirror: the drift clips of the other side (the user saw Blaze lean
+             * away from her turn with the borrowed clips; in numbers her pose equalled Sonic's: cause not found) */
+            int char_slots_drift_mirror(uint32_t racer);
+            uint32_t dflags = ld32(sk->racer + R_FLAGS);
+            int hint = drift_side_hint;
+            if (char_slots_drift_mirror(sk->racer)) {
+                dflags = (dflags & ~3u) | ((dflags & 1u) << 1) | ((dflags & 2u) >> 1);
+                hint = hint ? 3 - hint : 0;
+            }
+            drift_step(st, rstate, drift_trigger, dflags, hint);
+        }
         st->skate_pose_w = native_skate_pose ? fminf(st->skate_pose_w + 0.20f, 1.0f) :
                                                fmaxf(st->skate_pose_w - 0.125f, 0.0f);
         st->sprint += (sprint_target - st->sprint) * 0.12f;

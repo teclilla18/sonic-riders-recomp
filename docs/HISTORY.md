@@ -4356,3 +4356,6 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - Later still: the user found J.C.'s whole model strange in the game, so the Shoes model is a hybrid (Zero Gravity
   head and tail on J.C.'s clothed body and shoes); the confirmed Player Entry card runs (two causes, see
   docs/notes/running-shoes.md); the fire ball's flame no longer stands upright. Drift "reversed": still not found.
+- Third pass: her card runs side-on like Sonic's (three causes, docs/notes/running-shoes.md) [tested: PC pictures];
+  no weapon on the Shoes (prop-less riding set) and no spin ball; drift side switched on the user's word; fur and
+  coat colours matched; Z of her results name redrawn [tested: PC picture of the results list].
