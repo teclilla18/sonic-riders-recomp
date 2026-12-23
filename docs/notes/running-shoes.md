@@ -86,9 +86,16 @@ Later the same night:
 - `shoes-body.rest` beside the pack (the borrowed skeleton's own inverse binds) is read for the clip code's rest
   pose (`char_slots_shoes_rest`); rigid loads are also matched for joints with a palette entry and by palette
   value for such a body (`g_arm_all_nodes`, `by_palette_value`).
-- OPEN BUG: with the clips, Blaze's legs follow them but her spine and arms stay in the rest pose (T arms, upright)
-  although the log (`SR_SONICWHY=1`) shows the same joint rotations as Sonic's and W = 1. With `SR_SONICANIM=off`
-  (procedural run) her whole body follows, so the override reaches every part. Not found yet: what makes the same
-  rotations show as rest on her body. Ruled out: the clip weight, the rest matrices, the skin hook (ri 0), the
-  palette formula (`SR_RRANIM_PALCHECK` errors 0), the bind rotations (Sonic's and Wave's are alike). Serving
-  Sonic's riding set to her crashes the race load (sets are tied to the base character).
+- NOT a bug (2026-12-23): "her spine and arms stay stiff with the clips". Compared in numbers with Sonic at the same
+  step (`SR_SONICWHY=1`, lines "arms" / "roots" / "armed"): her joints get the same rotations, in the run and in the
+  drift; the dash clip holds the arms straight back. Seen from behind on another part of the track it read as a
+  T pose. Two racers are at different places with different cameras: compare numbers, or `SR_RRRUN_YAW=90`
+  side views, never two behind views. (The first palette check was of the Player Entry model, the Wave-based body;
+  `SR_RRANIM_PALCHECK` now logs each object.) Serving Sonic's riding set to her crashes the race load.
+- Player Entry: the confirmed card's dash loop also for `shoes_like_sonic` racers (it was Sonic only: she waddled).
+- Her card: `shoes_cards_extend` / `char_slots_gear_card` (char_slots.c) give the gear its picture and name as menu
+  entries in the placeholders the added gears leave free; the picture is `shoes-card.png` or the model `shoes.glb`
+  in the character's folder (the builder cuts her boots, joints 48/49/52/53, from the body). Before, a row without
+  a card slot read sprite `pic - 2`: another gear's picture ("Red Rock").
+- Fire on her Shoes: the cone at every level (`boost_fx_now`), the Shoes' shared boost effect is not drawn for a
+  character with its own (`char_slots_own_boost_fx`), no attacker halo on the Shoes.

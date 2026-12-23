@@ -84,6 +84,8 @@ typedef struct {
     int boost_pass;         /* boost_pass = <level 1-3>: from that gear level its boost goes through rivals and still hits them */
     int boost_snd, attack_snd[3];  /* boost_sound, attack_sound_<1-3> = <file.wav> [, <gain dB>]: voice_bank.c handles */
     char shoes_name[48], shoes_pack[64], shoes_clips[32];  /* running_shoes = <gear name>, running_shoes_pack, running_shoes_clips */
+    uint8_t *shoes_pic_px, *shoes_label_px;  /* its Running Shoes' card: shoes-card.png, else shoes.glb drawn; the name */
+    int shoes_pic_w, shoes_pic_h, shoes_card_tried, shoes_pic_sprite, shoes_label_sprite;
     float* shoes_rest;      /* <running_shoes_pack>'s .rest beside it: 71 inverse bind matrices of the skeleton its clips were made on */
     int shoes_row;          /* its Running Shoes row (running_shoes.c), -1 = none */
     int boost_level;        /* boost_level = <1-3>: boost_effect and boost_sound only from that gear level (default 1) */
@@ -189,7 +191,17 @@ int char_slots_added_racer(uint32_t racer) {
 }
 /* the boost effect of this racer now: its character's boost_effect while it boosts with air left, at boost_level or above */
 static int boost_fx_now(const Added* a, uint32_t racer) {
-    return (ld32(racer + 0xA28u) & 0x400u) && ld32(racer + 0x984u) != 0 && (int)ld8(racer + 0x102Eu) + 1 >= a->boost_level;
+    int rs_row_of_gear(uint32_t gear);
+    /* on its own Running Shoes the effect belongs to every boost, whatever the level */
+    const int on_shoes = a->shoes_row >= 0 && rs_row_of_gear(ld8(racer + 0xBBu)) == a->shoes_row;
+    return (ld32(racer + 0xA28u) & 0x400u) && ld32(racer + 0x984u) != 0 && (on_shoes || (int)ld8(racer + 0x102Eu) + 1 >= a->boost_level);
+}
+/* 1 = this racer's character brings a boost effect of its own (so the Running Shoes' shared one is not drawn too) */
+int char_slots_own_boost_fx(uint32_t racer) {
+    const int id = ld8(racer + 0xBAu);
+    for (int i = 0; i < g_nadded; i++)
+        if (g_added[i].id == id) return g_added[i].boost_fx != 0;
+    return 0;
 }
 int char_slots_boost_fx(uint32_t racer) {
     const int id = ld8(racer + 0xBAu);
@@ -1610,8 +1622,70 @@ static void gear_cards_extend(Cpu* c, uint32_t td, uint32_t sp, uint32_t tmpl, u
     }
 }
 
+/* the name of a gear in the menu font, centred on a label of the game's size; NULL = the font is not there yet */
+static uint8_t* gear_label(const char* name) {
+    static uint8_t word[WORD_W * WORD_H * 4];
+    if (!menu_dynamic_word(word, name)) return NULL;
+    int x1 = 0;
+    for (int y = 0; y < WORD_H; y++)
+        for (int x = 0; x < WORD_W; x++)
+            if (word[(y * WORD_W + x) * 4 + 3] && x > x1) x1 = x;
+    uint8_t* px = calloc((size_t)GEAR_LABEL_W * GEAR_LABEL_H, 4);
+    if (!px) return NULL;
+    int ox = (GEAR_LABEL_W - (x1 + 1)) / 2, oy = (GEAR_LABEL_H - WORD_H) / 2;
+    if (ox < 0) ox = 0;
+    for (int y = 0; y < WORD_H; y++)
+        for (int x = 0; x <= x1 && ox + x < GEAR_LABEL_W; x++)
+            memcpy(px + ((size_t)(oy + y) * GEAR_LABEL_W + (size_t)(ox + x)) * 4, word + (y * WORD_W + x) * 4, 4);
+    return px;
+}
+
+/* The Running Shoes of added characters have no card slot in shoes_gear.c: their picture and name are menu entries
+ * here, in the placeholders the added gears leave free (from the last one down). */
+static void shoes_cards_extend(Cpu* c, uint32_t td, uint32_t sp, uint32_t tmpl, uint32_t tex_cap, uint32_t sprite_cap) {
+    int slot = MAX_GEARS - 1;
+    for (int k = 0; k < g_nadded; k++) {
+        Added* a = &g_added[k];
+        a->shoes_pic_sprite = a->shoes_label_sprite = -1;
+        if (a->shoes_row < 0 || slot < g_ngears) continue;
+        if (!a->shoes_card_tried) {
+            a->shoes_card_tried = 1;
+            char path[700];
+            int n;
+            snprintf(path, sizeof path, "%s/shoes-card.png", a->dir);
+            a->shoes_pic_px = stbi_load(path, &a->shoes_pic_w, &a->shoes_pic_h, &n, 4);
+            if (!a->shoes_pic_px) {  /* its footwear as a model (the builder cuts it from the body): from the side, a little from above */
+                static const GearIconView view = {.yaw = -62.0f, .pitch = 14.0f, .roll = 0.0f, .fill = 0.80f, .ink = 0.8f, .crease = 0.45f};
+                GearIconView v = view;
+                const char* ve = getenv("SR_GEARCARD_VIEW");
+                if (ve) sscanf(ve, "%f,%f,%f,%f", &v.yaw, &v.pitch, &v.roll, &v.fill);
+                uint8_t* px = calloc((size_t)GEAR_PIC * GEAR_PIC, 4);
+                snprintf(path, sizeof path, "%s/shoes.glb", a->dir);
+                if (px && gear_icon_render_glb(path, &v, px, GEAR_PIC, GEAR_PIC)) { a->shoes_pic_px = px; a->shoes_pic_w = a->shoes_pic_h = GEAR_PIC; }
+                else free(px);
+            }
+            a->shoes_label_px = gear_label(a->shoes_name);
+        }
+        uint32_t marks = GEAR_MARKS + (uint32_t)slot-- * 0x300u;
+        if (a->shoes_pic_px)
+            a->shoes_pic_sprite = menu_entry(c, td, sp, tmpl, tex_cap, sprite_cap, marks + 0x20, a->shoes_pic_px, a->shoes_pic_w, a->shoes_pic_h, 128, 128);
+        if (a->shoes_label_px)
+            a->shoes_label_sprite = menu_entry(c, td, sp, tmpl, tex_cap, sprite_cap, marks + 0x140, a->shoes_label_px, GEAR_LABEL_W, GEAR_LABEL_H, 94, 15);
+        rt_log("[chars] %s: %s card picture sprite %d, name sprite %d", a->name, a->shoes_name, a->shoes_pic_sprite, a->shoes_label_sprite);
+    }
+}
+
 /* patches.txt, after shoes_card_browse (81940898: pic and name) and shoes_card_confirmed (81940274: name only) */
 void char_slots_gear_card(Cpu* c, uint32_t obj, uint32_t gear, uint32_t* pic, uint32_t* name) {
+    for (int k = 0; k < g_nadded; k++) {  /* an added character's Running Shoes */
+        int rs_gear_of_row(int row);
+        Added* a = &g_added[k];
+        if (a->shoes_row < 0 || rs_gear_of_row(a->shoes_row) < 0 || (uint32_t)rs_gear_of_row(a->shoes_row) != (gear & 0xFF)) continue;
+        if (!a->shoes_card_tried) shoes_menu_install(c, obj);
+        if (pic && a->shoes_pic_sprite >= 0) *pic = (uint32_t)a->shoes_pic_sprite;
+        if (name && a->shoes_label_sprite >= 0) *name = (uint32_t)a->shoes_label_sprite;
+        return;
+    }
     for (int k = 0; k < g_ngears; k++) {
         AddedGear* g = &g_gears[k];
         if (!g->id || (uint32_t)g->id != (gear & 0xFF)) continue;
@@ -1639,6 +1713,7 @@ void char_slots_menu_extend(Cpu* c, uint32_t td, uint32_t sp, uint32_t tmpl, uin
                a->name_sprite, a->tile_sprite);
     }
     gear_cards_extend(c, td, sp, tmpl, tex_cap, sprite_cap);
+    shoes_cards_extend(c, td, sp, tmpl, tex_cap, sprite_cap);
 }
 
 /* patches.txt, 81940BA0: the card of seat <seat> was given its character's picture and name sprites */

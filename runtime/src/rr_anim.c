@@ -302,7 +302,7 @@ static int psychic_hold(uint32_t racer) {
     const uint32_t st = custom_racer_state(racer);
     if (st == 0x15u && (g_hold_fx = char_slots_attack_fx(ld8(racer + GAME_RACER_CHARACTER))) != 0) {
         /* fire: from level 2 the flames are on the weapon (the blade, the ball: gx_charge_aura.h), not on the racer */
-        if (g_hold_fx != 2 || ld8(racer + 0x102Eu) == 0) return 1;
+        if (g_hold_fx != 2 || (ld8(racer + 0x102Eu) == 0 && rs_racer_row(racer) < 0)) return 1;
     }
     if (st == 0x16u) {
         const uint32_t by = ld32(racer + 0xF38u);
@@ -2201,7 +2201,8 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
     sk.has_view = !shadow && g_entry_view_ok[player];
     if (sk.has_view) memcpy(sk.view, g_entry_view[player], sizeof sk.view);
     /* Sonic's Shoes, confirmed: the shared dash clip when the local sidecar is there, else the older private loop */
-    const int shared_run = !shadow && !air_shoes && sk.menu == 2 && ld8(racer + GAME_RACER_CHARACTER) == 0 &&
+    int shoes_like_sonic(uint32_t racer);
+    const int shared_run = !shadow && !air_shoes && sk.menu == 2 && (ld8(racer + GAME_RACER_CHARACTER) == 0 || shoes_like_sonic(racer)) &&
                            n == SKATE_NODES && air_set_ready(1) && air_clip[S_DASH].frames && !getenv("SR_SONICCARD_OLD");
     int framed_run = !air_shoes && sk.menu == 2 && !shared_run && entry_run_matrices(&sk, player);
     if (!framed_run) {
@@ -2565,6 +2566,32 @@ static int arm_pose(Armed* A, uint32_t obj, uint32_t palette, Mtx X) {
     int np = (int)ld32(obj + 0x34u);
     if (np <= 0 || np > RR_MAX_NODES) return 0;
     A->by_palette_value = g_arm_all_nodes;
+    if (getenv("SR_SONICWHY") && A == &g_arm[0] && ld32(STEP_COUNTER) % 30u == 0 && n > 32) {
+        Mtx gi, rel4, rel31;  /* our joints against the game's root: the same for every body on this skeleton */
+        if (m_inv(gi, g_mw[3])) {
+            m_mul(rel4, gi, g_mw[4]);
+            m_mul(rel31, gi, g_mw[31]);
+            {
+                Mtx r32, r33, r41, r42;
+                m_mul(r32, gi, g_mw[32]); m_mul(r33, gi, g_mw[33]); m_mul(r41, gi, g_mw[41]); m_mul(r42, gi, g_mw[42]);
+                rt_log("[sonicwhy] step %u arms: L upper %.2f %.2f %.2f fore %.2f %.2f %.2f hand at %.2f %.2f %.2f; R upper %.2f %.2f %.2f fore %.2f %.2f %.2f", ld32(STEP_COUNTER),
+                       rel31[0][0], rel31[1][0], rel31[2][0], r32[0][0], r32[1][0], r32[2][0], r33[0][3], r33[1][3], r33[2][3],
+                       r41[0][0], r41[1][0], r41[2][0], r42[0][0], r42[1][0], r42[2][0]);
+            }
+            {
+                Mtx g0, o3, q3, o4, q4;  /* against the skeleton's root (node 0): ours and the game's body and hips */
+                if (m_inv(g0, g_gw[0])) {
+                    m_mul(o3, g0, g_mw[3]); m_mul(q3, g0, g_gw[3]); m_mul(o4, g0, g_mw[4]); m_mul(q4, g0, g_gw[4]);
+                    rt_log("[sonicwhy] step %u roots: body ours x %.2f %.2f %.2f z %.2f %.2f %.2f, game x %.2f %.2f %.2f z %.2f %.2f %.2f; hips ours x %.2f %.2f %.2f z %.2f %.2f %.2f, game z %.2f %.2f %.2f", ld32(STEP_COUNTER),
+                           o3[0][0], o3[1][0], o3[2][0], o3[0][2], o3[1][2], o3[2][2], q3[0][0], q3[1][0], q3[2][0], q3[0][2], q3[1][2], q3[2][2],
+                           o4[0][0], o4[1][0], o4[2][0], o4[0][2], o4[1][2], o4[2][2], q4[0][2], q4[1][2], q4[2][2]);
+                }
+            }
+            rt_log("[sonicwhy] step %u armed: hips x %.2f %.2f %.2f y %.2f %.2f %.2f; arm x %.2f %.2f %.2f at %.2f %.2f %.2f; game arm x %.2f %.2f %.2f", ld32(STEP_COUNTER),
+                   rel4[0][0], rel4[1][0], rel4[2][0], rel4[0][1], rel4[1][1], rel4[2][1], rel31[0][0], rel31[1][0], rel31[2][0], rel31[0][3], rel31[1][3], rel31[2][3],
+                   g_gw[31][0][0], g_gw[31][1][0], g_gw[31][2][0]);
+        }
+    }
     for (int k = 0; k < np * 12; k++) A->ov[k] = A->pal[k] = ld32(palette + 4u * (uint32_t)k);
     for (int i = 0; i < n; i++) {
         int pi = g_nodes.pal[i];
@@ -2580,8 +2607,10 @@ static int arm_pose(Armed* A, uint32_t obj, uint32_t palette, Mtx X) {
             for (int k = 0; k < 4; k++) memcpy(&A->ov[pi * 12 + r * 4 + k], &f[r][k], 4);
     }
     if (getenv("SR_RRANIM_PALCHECK")) {  /* our palette formula on the game's own pose must give the game's palette */
-        static int done;
-        if (!done++) {
+        static uint32_t done_obj; static int done;
+        if (obj != done_obj && done++ < 4) {
+            done_obj = obj;
+            rt_log("[palcheck] object %08X, %d nodes, %d palette entries, menu flag %u", obj, n, np, ld32(GAME_MENU_FLAG));
             for (int i = 0; i < n; i++) {
                 int pi = g_nodes.pal[i];
                 if (pi < 0 || pi >= np) continue;
@@ -2843,7 +2872,8 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     if (psychic_only) return;
     {
         const float* char_slots_shoes_rest(uint32_t racer);
-        g_arm_all_nodes = rs_racer_row(racer) >= 0 && char_slots_shoes_rest(racer) != NULL;
+        g_arm_all_nodes = 0;  /* not needed so far: a re-fitted body's parts load their palette entries by address */
+        (void)char_slots_shoes_rest;
         if (getenv("SR_SONICWHY")) { static int told = -1; if (told != g_arm_all_nodes) { told = g_arm_all_nodes; rt_log("[sonicwhy] all joints replaced: %d (racer %d)", told, ri); } }
     }
     if (!arm_pose(A, obj, palette, X)) return;
@@ -2880,7 +2910,8 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     const int shadow_aura = super_shadow_racer(racer) && super_shadow_uses_default_model();
     const int air_shoes = shadow_shoes_racer(racer);
     const int boosting = (ld32(racer + 0xA28u) & 0x400u) != 0;
-    const int fx_user = air_shoes || shoes_racer_on(racer) || shadow_aura;
+    int char_slots_own_boost_fx(uint32_t racer);
+    const int fx_user = air_shoes || (shoes_racer_on(racer) && !char_slots_own_boost_fx(racer)) || shadow_aura;
     const int ended = fx_user ? boost_fx_ended(ri, boosting, A->step) : -1;
     if (air_shoes || ended >= 0) {
         Mtx aura;
@@ -3100,6 +3131,17 @@ void rr_anim_gx_pos(uint32_t src) {
     {   /* SR_RRANIM_WHY: the first loads during an armed draw that are not palette entries */
         static int on = -1, n;
         if (on < 0) on = getenv("SR_RRANIM_WHY") != NULL;
+        if (on) {  /* SR_RRANIM_WHY=2: every distinct value once, with the hits so far */
+            static float seen[64][3]; static int nseen;
+            float t3[3];
+            for (int k = 0; k < 3; k++) { uint32_t w = ld32(0x80000000u | (src + 4u * (uint32_t)(4 * k + 3))); memcpy(&t3[k], &w, 4); }
+            int known = 0;
+            for (int j = 0; j < nseen; j++) known |= fabsf(seen[j][0] - t3[0]) + fabsf(seen[j][1] - t3[1]) + fabsf(seen[j][2] - t3[2]) < 1e-4f;
+            if (!known && nseen < 64 && ld32(STEP_COUNTER) > 500) {
+                memcpy(seen[nseen++], t3, sizeof t3);
+                rt_log("[rranim] miss %d at step %u: src %08X t %.3f %.3f %.3f (hits: pointer %u, value %u)", nseen, ld32(STEP_COUNTER), src, t3[0], t3[1], t3[2], g_ptr_hits, g_val_hits);
+            }
+        }
         if (on && n < 40) {
             n++;
             uint32_t ml = g_cap[0].matlist & 0x3FFFFFFFu;

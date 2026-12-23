@@ -226,6 +226,11 @@ def main():
                     # that racer's own joint matrices (the body's are shifted onto its parts): what its clips are read against
                     with open(os.path.join(cdir, "shoes-body.rest"), "wb") as f:
                         f.write(refit.base_binds)
+                    # its own footwear as a model, for the Running Shoes' card picture (ankle and toe joints of both legs)
+                    from zg_refit_racer import subset_model
+                    subset_model(os.path.join(work, "body"), os.path.join(work, "boots"), {48, 49, 52, 53})
+                    subprocess.run([a.ninja2glb, os.path.join(cdir, "shoes.glb"), os.path.join(work, "boots", "model.gno"),
+                                    os.path.join(work, "boots"), "--rigid"], check=False)
                 # its own riding sets (board O, skates S, bike B, P): each carries the base racer's attack figure, the
                 # base's own upper body with what it holds, drawn over the racer in the stronger attacks. The copies
                 # lose the base's body; Blaze's hold fire. Served in place of the base's (char_slots.c "files").

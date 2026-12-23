@@ -1581,6 +1581,7 @@ void shoes_card_browse(Cpu* c, uint32_t obj, uint32_t gear, uint32_t* pic, uint3
     if (!shoes_gear_value(gear)) return;
     native_install(c, obj);
     const int row = card_slot(gear);
+    if (row < 0) return;  /* a row without a card slot here (an added character's: char_slots_gear_card draws it) */
     if (g_pic_sprite >= 0) *pic = (uint32_t)g_pic_sprite + 2u * (uint32_t)row;
     if (g_name_sprite >= 0) *name = (uint32_t)g_name_sprite + 2u * (uint32_t)row;
     const unsigned seat = ld8(obj + 0x37);
@@ -1612,6 +1613,7 @@ void shoes_card_confirmed(Cpu* c, uint32_t obj, uint32_t gear, uint32_t* name) {
     if (seat < 4) g_confirm_frame[seat] = g_game_frames_done;
     native_install(c, obj);
     int row = card_slot(gear);
+    if (row < 0) return;
     if (seat < 4 && appearance_available(row)) {
         appearance_input(row, seat);
         if (prompt_sprite >= 0 && ld16(obj+0x88) == 72) st16(obj+0x88, (uint16_t)prompt_sprite);
@@ -1620,7 +1622,7 @@ void shoes_card_confirmed(Cpu* c, uint32_t obj, uint32_t gear, uint32_t* name) {
 }
 /* the Information box (81940418): the description's text id */
 void shoes_card_text(uint32_t gear, uint32_t* text) {
-    if (shoes_gear_value(gear) && g_text_id >= 0 && ld32(SUBFONT1 + 4) == NATIVE_FONTPTR) *text = (uint32_t)g_text_id + (uint32_t)card_slot(gear);
+    if (shoes_gear_value(gear) && card_slot(gear) >= 0 && g_text_id >= 0 && ld32(SUBFONT1 + 4) == NATIVE_FONTPTR) *text = (uint32_t)g_text_id + (uint32_t)card_slot(gear);
 }
 
 /* patches.txt 81897094: boost attacks by the Shoes take the native pass-through branch (user, 2026-12-05: like Super

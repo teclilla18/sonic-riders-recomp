@@ -424,6 +424,29 @@ def attack_pack(base_set, body_textures, ball_texture=None, blade_texture=None):
     return write_archive(parts)
 
 
+def subset_model(body_dir, out_dir, joints):
+    """A copy of a carved body (model.gno and its textures) that keeps only the mesh sets hung on `joints` (the body's
+    own joint numbers): a part of the character as a model of its own (its boots for a picture)."""
+    import shutil
+    m = Model(open(os.path.join(body_dir, "model.gno"), "rb").read())
+    slot_joint = {}
+    for j, n in enumerate(m.nodes()):
+        s = struct.unpack_from(">h", n, 4)[0]
+        if s >= 0:
+            slot_joint[s] = j
+
+    def keep(rec):
+        node, bone = struct.unpack_from(">ii", m.d, m.at(rec + 16))
+        return (slot_joint.get(bone, node) if bone >= 0 else node) in joints
+    keep_sets(m, keep)
+    os.makedirs(out_dir, exist_ok=True)
+    for fn in os.listdir(body_dir):
+        if fn != "model.gno" and os.path.isfile(os.path.join(body_dir, fn)):
+            shutil.copyfile(os.path.join(body_dir, fn), os.path.join(out_dir, fn))
+    with open(os.path.join(out_dir, "model.gno"), "wb") as f:
+        f.write(bytes(m.d))
+
+
 def refit(body_dir, base_pack, drop_sets=()):
     m = Model(open(os.path.join(body_dir, "model.gno"), "rb").read())
     parts = archive_parts(unpack(base_pack) if base_pack[:1] == b"\x80" else base_pack)

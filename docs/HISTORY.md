@@ -4337,3 +4337,15 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - Later: the first test picture showed the built-in run because the run folder had no `running-shoes/` (the user
   noticed; rule for all agents now: every test folder carries the user's custom files). With the clips loaded her
   legs follow them but spine and arms stay at rest: open bug, what was ruled out is in docs/notes/running-shoes.md.
+
+## 2026-12-23: Blaze's Shoes, second pass
+
+- The "stiff upper body" was my misreading (behind views of two racers at different places): in numbers her run and
+  drift poses equal Sonic's [confirmed, logs]. Two load-matching extensions added while hunting it were removed.
+- Fixed or added: her Shoes' card (her boots, her gear's name; it showed another gear's picture) [tested: PC
+  picture]; Player Entry run loop for her [not seen: the scripted route did not confirm the gear]; fire cone on every
+  Shoes boost without the Shoes' own boost effect under it [not seen in a picture]; test folders get the user's
+  custom files. The user's "drift is backwards": not reproduced in numbers; could have come from the removed
+  matching extensions [uncertain].
+- The other session's look-back fix (animation 23 at speed keeps the run, main 3bafd5d6) reaches the roster build
+  through the merge of origin/main.
