@@ -4238,7 +4238,11 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   `join` copies drive Local Network by themselves. Three PC copies, one through a one-port forwarder by name: race phase E at
   frame 1378, 7,800 frames equal [confirmed]. lan_lobby.c compiles for Android 64 / 32, Switch and Linux.
 - NOT tested: real servers or tunnels, hand typing.
-- Same day, the delay: these rooms used a fixed 4 frames. The host now pings guests (PING with a time stamp, answered by PONG;
-  older games ignore it) and `local_delay` keeps 4 unless a guest's median ping is above 50 ms. Forwarder with 100 ms each way:
-  old delay ~600 frames in 75 s (40 ms wait per frame), new 17 frames of delay and 2,400 frames [confirmed]. 0 / 33 ms: still 4.
+- Same day, the delay: these rooms used a fixed 4 frames. The host now pings guests ten times a second (PING with a time stamp,
+  answered by PONG; older games ignore it). Forwarder with 100 ms each way: old delay ~600 frames in 75 s (40 ms wait per
+  frame), new 16-17 frames of delay and 2,400 frames [confirmed].
+- First rule (median above 50 ms = far) was wrong at home: PC + S23 on one Wi-Fi got 14 frames, the phone was still loading
+  (median 67-100 ms, real ping 5 ms). Now the quickest answer decides (`best`, line at 70 ms, far only after 30 slow answers):
+  S23 4 frames; PC on full load with 0 / 20 ms 4 frames; 70 ms 9 frames; 200 ms 16 frames [confirmed].
+- Names ending in `.local` are not reliable on the S23: the phone's own lookup found the PC once, then timed out (ping too).
 - v0.15.7 prepared on `claude/release-0157`: version texts, guides, progress card. NET_COMPAT stays 50, so v0.15.6 can join.

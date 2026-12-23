@@ -17,9 +17,10 @@ real "beat the opponent" chapters, Switch / Android builds and speed, hands-on p
 thread). NET_COMPAT unchanged. **Tested** on PC only: `tests/lan_address_test.c`; a self-driving three-player room, one
 guest by name through a one-port UDP forwarder, one by number: 7,800 frames equal, about 6,400 of them racing; a wrong
 name gives its message. **Not tested:** a real server or tunnel, phones, typing by hand. **Not accepted** yet.
-**Input delay** (on `claude/release-0157`): 4 frames as always on a home network; above 50 ms of median ping the host uses the
-online rooms' rule (`local_delay`). Guests on v0.15.6 or older do not answer the pings: 4 frames. **Tested** with PC copies:
-0 and 33 ms: 4 frames; 200 ms: 17-22 frames, 2,400 frames in the time the old 4-frame delay needed for 600.
+**Input delay** (on `claude/release-0157`): 4 frames as always, unless 30 answers from a guest were all slower than 70 ms; then
+the online rooms' rule (`local_delay`). Guests on v0.15.6 or older do not answer the pings: 4 frames. **Tested:** PC + S23 on one
+Wi-Fi, joined by an internet name: 4 frames, checksums equal; PC copies: 0 / 20 ms on an overloaded PC 4 frames, 70 ms 9
+frames, 200 ms 16 frames (2,400 frames in the time the old fixed delay needed for 600).
 
 ## v0.15.6 · Online Fixes: what it holds
 
