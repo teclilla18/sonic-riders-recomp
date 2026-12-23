@@ -4237,4 +4237,7 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - Tests: tests/lan_address_test.c; `SR_AUTO_LOCAL=1` on a `SR_AUTO_ONLINE=host` copy and `SR_AUTO_LOCAL=<address>` on
   `join` copies drive Local Network by themselves. Three PC copies, one through a one-port forwarder by name: race phase E at
   frame 1378, 7,800 frames equal [confirmed]. lan_lobby.c compiles for Android 64 / 32, Switch and Linux.
-- NOT tested: real servers or tunnels, phones, hand typing. Found, not changed: these rooms use a fixed 4-frame delay.
+- NOT tested: real servers or tunnels, hand typing.
+- Same day, the delay: these rooms used a fixed 4 frames. The host now pings guests (PING with a time stamp, answered by PONG;
+  older games ignore it) and `local_delay` keeps 4 unless a guest's median ping is above 50 ms. Forwarder with 100 ms each way:
+  old delay ~600 frames in 75 s (40 ms wait per frame), new 17 frames of delay and 2,400 frames [confirmed]. 0 / 33 ms: still 4.
