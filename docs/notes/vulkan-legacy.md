@@ -54,6 +54,8 @@ Diagnostics (not persisted in settings):
 - PowerVR (vendor 0x1010; #33 Redmi A3 GE8320 showed only a small top-left corner of the race): EFB passes over the
   whole image and colour clears drawn as quads by default (`SR_VK_FULLAREA`, `SR_VK_QUADCLEAR` = 0/1 override); startup logs
   `[vk] vendor ... device ...`. Not reproducible on the S23 (Adreno) even with legacy + no dual-source + no push descriptors.
+- The EFB image is made to measure where passes cover all of it (`efb_size_pick`, #45): this start's resolution and screen shape;
+  a higher resolution counts from the next start. `SR_VK_EXACTEFB=0/1` overrides. Log: `[vk] EFB image made to measure`.
 - `SR_VK_NODUALSRC=1`: select single-source shaders/separate alpha writes.
 - `SR_VK_NOPUSH=1`: exercise the existing descriptor-pool fallback.
 - `SR_VK_FAKELOST=<frame>`: existing simulated device-loss recovery test.

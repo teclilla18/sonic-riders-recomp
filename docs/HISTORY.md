@@ -4179,3 +4179,12 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   not run. iPhone / iPad: compiles (it uses the Vulkan renderer, not this file), not installed or run.
 - Left as it is: on a Mac the mask is off while neon reflections are on (High has them on), so there the racers still get
   the scene's shading.
+- **PowerVR fixes in (user: yes).** `claude/nopc-pvr-fix` 3faec1f0 (touch icons in rows, atlas 1928x1156 instead of one 4118-wide
+  strip: start crash on GE8320) and 25691d2a (EFB image made to measure where every pass covers it all, #45) picked onto the release branch as
+  d9c73259 and b9d3a5d5, so the normal Android app gets them too. Conflicts were the PS5's `vk_scale` (3x / 4x): the new
+  cap uses it, and without `SR_VK_FULLAREA` / PowerVR the image stays at its largest size as before.
+- Tested [confirmed]: every PC target and the iPhone / iPad app compile from b9d3a5d5. All 11 icons cut back out of both ABIs' atlas equal
+  their PNG. S23 Ultra (Android arm64), perf test race with `SR_VK_FULLAREA=1 SR_VK_QUADCLEAR=1`: EFB 1547x792, 60 fps, race picture and
+  touch buttons right; normal mode the same. GPU 13.2-13.8 ms per race frame with the new size, the old size and in normal mode, so **no
+  speed gain shown on this phone**.
+- Not tested: a PowerVR phone, a 32-bit phone, the No-PC app, a resolution raised in the menu while in PowerVR mode, iPhone / iPad (compiled only).
