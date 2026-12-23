@@ -108,3 +108,40 @@ void gx_frag_key_record(const GxFragKey* k, const char* path) {
     fflush(g_out);
     mtx_unlock(&g_lock);
 }
+
+/* ---- recording pipeline states (SR_PIPE_STATES=<file>, PC): every registers + primitive combination that decides a
+ * Vulkan pipeline (state_key in render_vk.c), with how often it was drawn. tools/make_pipe_list.py makes the list
+ * weak phones build at their first start (platform/android/vk_pipe_list.h). Line:
+ *   <shader hash> <bp00> <bp40> <bp41> <bp42> <bp43> <primitive> <draws> <frames>   (hex; the last three decimal) */
+typedef struct { uint64_t hash; uint32_t r[5]; int prim; unsigned draws, frames, last; } PipeState;
+#define PSTATES 4096
+void gx_pipe_state_record(const uint32_t* bp, int prim, unsigned frame, const char* path) {  /* render thread */
+    static PipeState* t;
+    static int n;
+    static unsigned saved;
+    if (!t && !(t = calloc(PSTATES, sizeof *t))) return;
+    if (!saved) saved = frame;
+    if (frame - saved >= 300) {
+        FILE* f = fopen(path, "w");
+        if (f) {
+            for (int i = 0; i < n; i++)
+                fprintf(f, "%016llx %06x %06x %06x %06x %06x %d %u %u\n", (unsigned long long)t[i].hash, t[i].r[0], t[i].r[1],
+                        t[i].r[2], t[i].r[3], t[i].r[4], t[i].prim, t[i].draws, t[i].frames);
+            fclose(f);
+        }
+        saved = frame;
+    }
+    GxFragKey k;
+    gx_frag_key(bp, &k);
+    uint32_t r[5] = {bp[0x00] & 0x07C000, bp[0x40] & 0x1F, bp[0x41] & 0x0FF9, bp[0x42] & 0x100, bp[0x43] & 7};
+    int i = 0;
+    while (i < n && (t[i].hash != k.hash || t[i].prim != prim || memcmp(t[i].r, r, sizeof r))) i++;
+    if (i == n) {
+        if (n == PSTATES) return;
+        t[n].hash = k.hash;
+        t[n].prim = prim;
+        memcpy(t[n++].r, r, sizeof r);
+    }
+    t[i].draws++;
+    if (t[i].last != frame + 1) t[i].last = frame + 1, t[i].frames++;
+}

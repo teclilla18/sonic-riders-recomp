@@ -46,6 +46,7 @@
 #include "gx.h"
 #include "gx_render.h"
 #include "gx_shaders_spv.h"  /* generated: tools/embed_shaders.py spv */
+#include "platform/android/vk_pipe_list.h"  /* tools/make_pipe_list.py */
 #include "gx_shader_key.h"
 #include "gx_spec_spv.h"     /* generated: tools/gen_shaders.py --vk (specialized fragment shaders) */
 #include "overlay.h"
@@ -1046,8 +1047,72 @@ static void pipelines_invalidate(void) {
     g_pipes_total = 0;
 }
 
-static uint64_t* g_pw_keys;  /* the helper's own copy of the recorded keys */
-static uint32_t g_pw_nkeys;
+static uint64_t* g_pw_keys;  /* the helper's own copy of the recorded keys, then the shipped ones (under g_pw_lock) */
+static uint8_t* g_pw_state;  /* per key: PW_WAITING, PW_TAKEN by the helper, or PW_ELSEWHERE (gx_pipe_async took it) */
+static uint32_t g_pw_nkeys, g_pw_nrec;  /* all, and how many of them this device recorded itself */
+enum { PW_WAITING, PW_TAKEN, PW_ELSEWHERE };
+
+/* ---- the shipped list (PowerVR, #45): a Redmi A3 (GE8320) needs 1.4-2 s for each new pipeline, so its first race
+ * was over before its 13 pipelines were made and most of the scene was missing. vk_pipe_list.h holds the states the
+ * races and menus use (tools/make_pipe_list.py), and the helper builds them from the first start on, before a race
+ * asks for them; what a race needs first jumps the queue (gx_pipe_async). Later starts take them from the pipeline
+ * cache in a moment. SR_VK_SHIPLIST=0/1; SR_VK_PIPEDELAY=<ms> (test): each new pipeline takes that much longer. */
+static int g_async_pipes;  /* SR_VK_ASYNC=0/1; default on PowerVR */
+static int shipped_on(void) {
+    const char* e = getenv("SR_VK_SHIPLIST");
+    if (e ? !atoi(e) : !g_async_pipes) return 0;
+    return g_spec_on && !(g_safe & (SAFE_SPEC | SAFE_PREWARM | SAFE_CACHE));  /* no cache: 3 minutes at every start */
+}
+
+static void pipe_test_delay(void) {
+    const char* e = getenv("SR_VK_PIPEDELAY");
+    if (e && atoi(e) > 0) platform_sleep_ns((uint64_t)atoi(e) * 1000000ull);
+}
+
+static void prewarm_add(uint64_t key) {
+    for (uint32_t i = 0; i < g_pw_nkeys; i++)
+        if (g_pw_keys[i] == key) return;
+    g_pw_keys[g_pw_nkeys++] = key;
+}
+
+static void prewarm_list(void) {  /* no helper is running */
+    uint32_t nship = shipped_on() ? (uint32_t)(sizeof k_ship_keys / sizeof *k_ship_keys) : 0;
+    g_pw_keys = malloc((g_nkeys + 2 * nship + 1) * sizeof *g_pw_keys);
+    g_pw_state = calloc(g_nkeys + 2 * nship + 1, 1);
+    if (g_nkeys) memcpy(g_pw_keys, g_keys, g_nkeys * sizeof *g_pw_keys);
+    g_pw_nkeys = g_pw_nrec = g_nkeys;
+    for (uint32_t i = 0; i < nship; i++) {
+        uint64_t key = k_ship_keys[i];
+        int known = 0;  /* a list older than the shader table would build ubershaders nobody asks for */
+        for (int j = 0; j < GX_SPEC_COUNT && !known; j++)
+            known = (k_spec_keys[j] & 0xFFFFFFu) == ((key >> SPEC_SHIFT) & 0xFFFFFFu) && g_spec_sm[j];
+        if (!known) continue;
+        if (g_dual_src) key &= ~CONST_ALPHA_FLAG;
+        prewarm_add(key);
+        if (key & CONST_ALPHA_FLAG) prewarm_add(key | ALPHA_PASS_FLAG);
+    }
+}
+
+/* the player's notices while a slow phone builds the shipped list */
+static void prewarm_notice(uint32_t left, uint32_t cold, uint64_t cold_ns, int done) {
+    static uint64_t next;
+    static int shown;
+    uint64_t now = platform_now_ns();
+    char t[128];
+    if (done) {
+        if (shown) overlay_join_notice("The graphics are ready. Have a good race!");
+        shown = 0;
+        return;
+    }
+    if (cold < 3 || now < next) return;
+    double sec = (double)left * (double)cold_ns / cold / 1e9;
+    if (!shown && sec < 20) return;
+    next = now + 30000000000ull;
+    if (sec >= 90) snprintf(t, sizeof t, "Preparing the graphics (only once): about %.0f minutes left.\nUntil then, parts of a race can be missing.", sec / 60);
+    else snprintf(t, sizeof t, "Preparing the graphics (only once): about %.0f seconds left.\nUntil then, parts of a race can be missing.", sec < 10 ? 10 : sec);
+    overlay_join_notice(t);
+    shown = 1;
+}
 
 static int prewarm_thread(void* arg) {
 #ifdef __ANDROID__
@@ -1055,8 +1120,8 @@ static int prewarm_thread(void* arg) {
 #endif
     (void)arg;
     rt_thread_lower_priority();
-    uint64_t t0 = platform_now_ns();
-    uint32_t n = 0;
+    uint64_t t0 = platform_now_ns(), cold_ns = 0;
+    uint32_t n = 0, nship = 0, cold = 0, elsewhere = 0;
     for (uint32_t i = 0; i < g_pw_nkeys; i++) {
         if (g_pw_cancel) break;  /* finish the current driver call, never destroy its device underneath it */
 #ifdef __SWITCH2__
@@ -1064,7 +1129,20 @@ static int prewarm_thread(void* arg) {
 #endif
         uint64_t key = g_pw_keys[i];
         if ((key >> 63) && ((key >> 4) & 15) == TGT_SWAP && g_swap_fmt == VK_FORMAT_UNDEFINED) continue;
+        mtx_lock(&g_pw_lock);
+        int skip = g_pw_state[i] != PW_WAITING;
+        if (!skip) g_pw_state[i] = PW_TAKEN;
+        mtx_unlock(&g_pw_lock);
+        if (skip) { elsewhere++; continue; }
+        uint64_t t1 = platform_now_ns();
         VkPipeline p = pipe_make(key);
+        if (i >= g_pw_nrec) {
+            nship++;
+            pipe_test_delay();
+            uint64_t dt = platform_now_ns() - t1;
+            if (dt >= 200000000ull) cold++, cold_ns += dt;
+            prewarm_notice(g_pw_nkeys - i - 1, cold, cold_ns, 0);
+        }
         mtx_lock(&g_pw_lock);
         if (g_pw_ndone == g_pw_cap) {
             g_pw_cap = g_pw_cap ? g_pw_cap * 2 : 64;
@@ -1075,8 +1153,18 @@ static int prewarm_thread(void* arg) {
         mtx_unlock(&g_pw_lock);
         n++;
     }
-    rt_log("[vk] prewarm: %u of %u recorded pipelines built in %.0f ms", n, g_pw_nkeys, (platform_now_ns() - t0) / 1e6);
+    rt_log("[vk] prewarm: %u of %u recorded pipelines built in %.0f ms", n - nship, g_pw_nrec, (platform_now_ns() - t0) / 1e6);
+    if (g_pw_nkeys > g_pw_nrec)
+        rt_log("[vk] prewarm: shipped list: %u of %u pipelines built (%u slow ones, %.0f ms), %u made for a draw first%s",
+               nship, g_pw_nkeys - g_pw_nrec, cold, cold_ns / 1e6, elsewhere, g_pw_cancel ? "; stopped" : "");
+    if (!g_pw_cancel) prewarm_notice(0, cold, cold_ns, 1);
+    mtx_lock(&g_pw_lock);
     free(g_pw_keys);
+    free(g_pw_state);
+    g_pw_keys = NULL;
+    g_pw_state = NULL;
+    g_pw_nkeys = g_pw_nrec = 0;
+    mtx_unlock(&g_pw_lock);
     g_pw_running = 0;
     return 0;
 }
@@ -1107,13 +1195,9 @@ static void prewarm_start(void) {
         return;
     }
     g_tr_prewarmed = g_nkeys != 0;
-    if (!g_nkeys) {
-        rt_log("[vk] prewarm: no recorded pipelines yet");
-        return;
-    }
-    g_pw_nkeys = g_nkeys;
-    g_pw_keys = malloc(g_nkeys * sizeof *g_pw_keys);
-    memcpy(g_pw_keys, g_keys, g_nkeys * sizeof *g_pw_keys);
+    if (!g_nkeys) rt_log("[vk] prewarm: no recorded pipelines yet");
+    if (!g_nkeys && !shipped_on()) return;
+    prewarm_list();
     prewarm_launch();
 }
 
@@ -1138,7 +1222,6 @@ static VkPipeline gx_pipe(uint64_t key) { return pipe_get(key); }
  * 14 at the first race frame froze the game for 15 s. With g_async_pipes a game draw whose pipeline is not made yet
  * is skipped while a helper thread builds it (a missing object for a few frames instead of a frozen game); the key
  * is recorded at once, so the next start prewarms it. Quad pipelines (EFB passes, post effects) stay synchronous. */
-static int g_async_pipes;  /* SR_VK_ASYNC=0/1; default on PowerVR */
 static unsigned g_fr_skip, g_skip_sum;
 #if !defined(__SWITCH2__) && !defined(SR_PS5)
 static SDL_Thread* g_aw_thread;
@@ -1167,6 +1250,7 @@ static int async_thread(void* arg) {
         mtx_unlock(&g_pw_lock);
         uint64_t t0 = platform_now_ns();
         VkPipeline p = pipe_make(key);
+        pipe_test_delay();
         uint64_t ms = (platform_now_ns() - t0) / 1000000;
         if (g_pipe_log || ms >= 200) rt_log("[vk] background pipeline %016llX built in %llu ms", (unsigned long long)key,
                                             (unsigned long long)ms);
@@ -1216,6 +1300,15 @@ static VkPipeline gx_pipe_async(uint64_t key) {  /* render thread: the pipeline,
     key_note(key);
     if (g_pipe_log) rt_log("[vk] new pipeline (background), key %016llX", (unsigned long long)key);
     mtx_lock(&g_pw_lock);
+    for (uint32_t i = 0; i < g_pw_nkeys && g_pw_keys; i++)
+        if (g_pw_keys[i] == key) {
+            if (g_pw_state[i] == PW_TAKEN) {  /* the helper has it in hand: pipe_drain brings it */
+                mtx_unlock(&g_pw_lock);
+                return VK_NULL_HANDLE;
+            }
+            g_pw_state[i] = PW_ELSEWHERE;  /* wanted now: built here, ahead of the rest of the list */
+            break;
+        }
     if (g_aq_n == g_aq_cap) {
         g_aq_cap = g_aq_cap ? g_aq_cap * 2 : 64;
         g_aq = realloc(g_aq, g_aq_cap * sizeof *g_aq);
@@ -2977,9 +3070,7 @@ static void device_recover(void) {
     device_setup();
     uint64_t t_dev = platform_now_ns();
     if (g_nkeys) {  /* the pipelines this run used, before the game goes on (the "short pause") */
-        g_pw_nkeys = g_nkeys;
-        g_pw_keys = malloc(g_nkeys * sizeof *g_pw_keys);
-        memcpy(g_pw_keys, g_keys, g_nkeys * sizeof *g_pw_keys);
+        prewarm_list();
         prewarm_launch();
         while (g_pw_running && platform_now_ns() - t_dev < 5000000000ull) {
             pump();

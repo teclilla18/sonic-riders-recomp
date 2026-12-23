@@ -3944,7 +3944,7 @@ void frame() {
     if (online_lobby_visible()) lobby_window();
     else if (online_loading()) loading_screen();
     else if (netplay_returning(nullptr)) returning_screen();
-    else if (tip_active()) tip_window();
+    else if (tip_active()) { tip_window(); banner_box(); }
     else {
         if (g_open) settings_window();
         fps_counter();
