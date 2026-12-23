@@ -4,7 +4,7 @@
     <p class="eyebrow">Riders Rebuilt online guide</p>
     <h1 class="display slant">How to Play Sonic Riders <span class="accent">Online</span></h1>
     <p class="lead">Race up to 8 people through our free online server, across Windows, Linux / Steam Deck, Android, Mac, iPhone and iPad. Install the game, choose <b>Mode Select → Online</b>, then pick <b>Quick race</b>, <b>Open rooms</b> or a <b>Private room</b>.</p>
-    <p class="lead"><b>New in v0.15.6:</b> rooms no longer freeze as they start, custom music and online work together again, and two devices in the same house connect straight to each other. <b>Everyone in a room needs v0.15.6.</b></p>
+    <p class="lead"><b>New in v0.15.7:</b> Local Network takes host addresses with letters, and rooms with far-away friends no longer crawl. <b>v0.15.6 and v0.15.7 can race together;</b> older versions cannot join them.</p>
     <p>Up to <b>eight players in one race</b> (beta: bugs still exist). Since v0.15.5, far-away and slower players stay in the room.</p>
     <p class="online-on"><b>Online on:</b> 💻 Windows PC · 🐧 Linux / Steam Deck · 📱 Android · 🍎 Mac · 📱 iPhone / iPad · 🎮 PlayStation 5 (alpha). <span>Not yet on Nintendo Switch or Switch 2.</span></p>
     <div class="btn-row">
@@ -31,7 +31,7 @@
   </div>
   <div class="panel prose">
     <ol class="steps">
-      <li><b>Install the same version as everyone else.</b> Every device in a room needs the same Riders Rebuilt version (now <b><span data-latest="stable">{{stable_tag}}</span></b>); different versions refuse to connect, so update first. Get it from <a href="download.html">Downloads</a> and follow the <a href="guides.html">install guide</a> for your device. You set the game up from your own Sonic Riders (USA) GameCube disc image.</li>
+      <li><b>Install the newest version.</b> v0.15.6 and v0.15.7 can race together; older versions cannot join them, so update first. Get it from <a href="download.html">Downloads</a> and follow the <a href="guides.html">install guide</a> for your device. You set the game up from your own Sonic Riders (USA) GameCube disc image.</li>
       <li><b>Open Online in the game.</b> Start Sonic Riders as usual and choose <b>Mode Select → Online</b>. It is the same on every device: Windows PC, Linux / Steam Deck, Android and Mac.
         Pick a name on your first visit. Online uses its own save, so your offline save stays as it is.</li>
       <li><b>Choose a race.</b>
@@ -39,7 +39,7 @@
           <li><b>Quick race:</b> matchmaking with anyone who is online.</li>
           <li><b>Open rooms:</b> select <b>Join</b> beside a public room, or choose <b>Create a room</b> and tell the <a href="race-room.html">Race Room</a> chat your in-game name so others can find it.</li>
           <li><b>Private room:</b> for invited friends. Send the room code; your friends select <b>Join with a room code</b>. The code comes from our server and does not contain your network address.</li>
-          <li><b>Home network:</b> for players on the same Wi-Fi or router. One person chooses <b>Host a race</b>; the others join from <b>Races on your network</b>. In any other room, two devices in the same house now find each other and connect directly by themselves.</li>
+          <li><b>Local Network:</b> for players on the same Wi-Fi or router. One person chooses <b>Host Race</b>; the others pick that race from the list. With a VPN (ZeroTier, Hamachi) or your own server, choose <b>Enter Address</b> and type the address the VPN program shows for the host, or a name such as <code>play.example.com:12345</code>. For this, update everyone to v0.15.7. In any other room, two devices in the same house now find each other and connect directly by themselves.</li>
         </ul></li>
       <li><b>Race.</b> When everyone is in the room and ready, the host selects <b>Start race</b>. In Free Race everyone votes for one of the 16 tracks at Track Select; the most votes wins after 15 seconds. In Tag Mode and Survival Mode the host picks the track.</li>
     </ol>
@@ -98,7 +98,7 @@
     <h2 class="slant">Rules, chat and <span class="accent">rematches</span></h2>
   </div>
   <div class="panel prose">
-    <aside class="callout callout-good"><p><b>Everything works online since v0.14.0.</b> Sonic's Shoes, Shadow's Shoes and Super Shadow play the same online and offline, on every device. Since v0.14.2 the right-stick camera works online too. Everyone in the room needs v0.15.6 (online version 50); older versions cannot join.</p></aside>
+    <aside class="callout callout-good"><p><b>Everything works online since v0.14.0.</b> Sonic's Shoes, Shadow's Shoes and Super Shadow play the same online and offline, on every device. Since v0.14.2 the right-stick camera works online too. Everyone in the room needs v0.15.6 or v0.15.7 (online version 50); older versions cannot join.</p></aside>
     <p><b>The host's settings count for everyone:</b> <a href="riders-rebuilt.html">Riders Rebuilt rules</a>, Hold to boost, Ring Replenish, Flight (Super Sonic and Super Shadow), Limit Break and its four parts, the Chaos Emerald's 25-ring boost and 60-ring start, CPU racers, 100-ring capsules (the host can take them off the course) and fair 100-ring capsules (new in v0.15.0). The lobby shows them before the race. The new ring rules on Game rules are offline choices; online rooms always use the standard set. Every player picks their own character and gear; Auto spin is each player's own choice.</p>
     <p><b>CPU racers:</b> on by default. They fill the empty places, so every race has 8 racers, however many players there are. The host can turn them off with the <b>CPU racers</b> box in the race lobby; then only the players race.</p>
     <p><b>Music and sound:</b> online races keep the game's own music, so Custom Music is not used there. The volumes on the <b>Sound</b> page only change your own device.</p>
@@ -117,7 +117,7 @@
     <ul>
       <li><b>"Different online version":</b> update every device to the same version, now <span data-latest="stable">{{stable_tag}}</span> (the <a href="update.html">update guide</a> takes one press).</li>
       <li><b>The games fell out of step (desync):</b> since v0.14.0 the report names where the games differed, so one player's bug report is enough. Send it with the game's <b>Report a problem</b> page.</li>
-      <li><b>Home network race not found:</b> a guest Wi-Fi often blocks the search. Use the main Wi-Fi, or <b>Join by address</b>.</li>
+      <li><b>Home network race not found:</b> a guest Wi-Fi often blocks the search. Use the main Wi-Fi, or <b>Enter Address</b> with the numbers shown in the host's room.</li>
       <li><b>"This race is full":</b> the room already has as many players as its host allows (up to eight). Look under <b>Open rooms</b> for another, or create your own.</li>
     </ul>
     <h3 id="direct-links">Automatic direct links (v0.13.7)</h3>
