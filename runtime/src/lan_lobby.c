@@ -16,6 +16,7 @@ typedef SOCKET Sock;
 #define BAD INVALID_SOCKET
 #else
 #include <arpa/inet.h>
+#include <netdb.h>
 #include <netinet/in.h>  /* sockaddr_in: FreeBSD's arpa/inet.h (the PS5's) does not bring it */
 #include <fcntl.h>
 #include <sys/socket.h>
@@ -24,6 +25,7 @@ typedef int Sock;
 #define BAD (-1)
 #define closesocket close
 #endif
+#include "lan_address.h"
 #ifdef __SWITCH__
 #include <switch.h>
 #endif
@@ -263,6 +265,26 @@ static void inet_reset(void) {
     v.inet=1; v.inet_ready=0; v.my_code[0]=v.note[0]=0; v.waiting=v.pending=v.punching=0;
     v.rtt_ms=v.jitter_ms=v.samples=0; v.delay_auto=v.delay=6; v.delay_manual=0;
 }
+/* ---- Local Network Play, a typed address: a number address or a name, with an optional :port (7778 when left out).
+ * Names let a player use a dynamic-DNS name or a tunnel service, which gives a name and a port of its own. The
+ * whole room and its race use the one session socket, so one forwarded UDP port is enough. The name is looked up
+ * on a helper thread (it can take seconds); lan_lobby_poll picks the answer up. */
+typedef struct { _Atomic int refs, done; uint32_t ip; char name[LAN_ADDRESS]; } Lookup;  /* ip: network order, 0 = not found */
+static Lookup* lookup;
+static void lookup_unref(Lookup* l) { if (atomic_fetch_sub(&l->refs,1)==1) free(l); }
+static int lookup_thread(void* p) {
+    Lookup* l=p;
+    struct addrinfo hints, *res=NULL;
+    memset(&hints,0,sizeof hints); hints.ai_family=AF_INET; hints.ai_socktype=SOCK_DGRAM;
+    if (!getaddrinfo(l->name,NULL,&hints,&res) && res) {
+        l->ip=((struct sockaddr_in*)res->ai_addr)->sin_addr.s_addr;
+        freeaddrinfo(res);
+    }
+    atomic_store(&l->done,1);
+    lookup_unref(l);
+    return 0;
+}
+static void lookup_drop(void) { if (lookup) { lookup_unref(lookup); lookup=NULL; } }
 void lan_lobby_host(const char* name) {
     if (v.state!=LAN_IDLE) return;
     lan_clean_name(my_name,name); if (!my_name[0]) return;
@@ -276,9 +298,18 @@ void lan_lobby_join(const char* ip,const char* name) {
     if (v.state!=LAN_IDLE) return;
     lan_clean_name(my_name,name); if (!my_name[0]) return;
     inet_mode=0; v.inet=0;
-    host=address(0,7778);
-    if (inet_pton(AF_INET,ip,&host.sin_addr)!=1) { fail("That address is not valid. It looks like 10.0.0.114."); return; }
-    rt_log("[lobby] joining %s",ip);
+    char target[LAN_ADDRESS]; int port; uint32_t number=0;
+    int kind=lan_parse_address(ip,target,&port,&number);
+    if (!kind) { fail("That address is not valid. It looks like 10.0.0.114, or a name like play.example.com:7778."); return; }
+    host=address(0,port); host.sin_addr.s_addr=number;
+    lookup_drop();
+    if (kind==2) {
+        lookup=calloc(1,sizeof *lookup);
+        if (!lookup) { fail("Out of memory."); return; }
+        lookup->refs=2; snprintf(lookup->name,sizeof lookup->name,"%s",target);
+        rt_thread_start(lookup_thread,lookup);
+    }
+    rt_log("[lobby] joining %s, port %d",kind==2?"a named address (looking it up)":target,port);
     session=udp(0,0); if (session==BAD) { fail("Could not join. Please report it with sonicriders.log from both machines."); return; }
     snprintf(v.host_ip,sizeof v.host_ip,"%s",ip); v.error[0]=0;
     v.state=LAN_JOINING; v.me=1; joining=platform_now_ns(); tick=0;
@@ -705,13 +736,23 @@ const LanLobby* lan_lobby_poll(void) {
         send_everywhere(discovery,p.b,p.n,7779);
     }
     if (inet_mode) { if (!handed) inet_timers(now); return &v; }
+    if (lookup && v.state!=LAN_JOINING) lookup_drop();
+    if (lookup) {
+        if (atomic_load(&lookup->done)) {
+            host.sin_addr.s_addr=lookup->ip; lookup_drop();
+            if (!host.sin_addr.s_addr) { fail("That name was not found. Check the spelling and your internet connection."); return &v; }
+            joining=now; tick=0;
+            rt_log("[lobby] name found: asking to join");
+        } else if (now-joining>15000000000ull) { lookup_drop(); fail("Looking up that name took too long. Check your internet connection."); return &v; }
+        else return &v;
+    }
     if (v.state==LAN_HOSTING) {
         expire_peers(now);
         if (now-tick>1000000000ull) {
             tick=now; announce(NULL); list();
         }
     } else if (v.state==LAN_JOINING && now-joining>6000000000ull)
-        fail("No race answered. Check both devices are on the same home network. Please report it with sonicriders.log from both machines.");
+        fail("No race answered. Check the address, and that both devices are on the same home network. Please report it with sonicriders.log from both machines.");
     else if (v.state==LAN_JOINED && now-heard>6000000000ull) fail("Lost the host. Please report it with sonicriders.log from both machines.");
     if (v.state==LAN_JOINING && now-tick>500000000ull) {
         tick=now; Packet p=packet(JOIN); compat(&p); string(&p,my_name); send_packet(p,session,&host);

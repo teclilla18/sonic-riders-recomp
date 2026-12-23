@@ -9,6 +9,15 @@ too (before: dropped at the race start). Any player's finish counts and the race
 only, scripted, Heroes race 1 with 1-4 players (docs/HISTORY.md 2026-12-23). **Not tested:** later chapters, Babylon,
 real "beat the opponent" chapters, Switch / Android builds and speed, hands-on play. **Not accepted** yet.
 
+## Local Network: addresses with letters and ports (2026-12-23, on `claude/address-letters`, not merged)
+
+**Implemented:** the address field takes a name and an optional `:port` (lan_address.h, lan_lobby.c; looked up on a helper
+thread). NET_COMPAT unchanged. **Tested** on PC only: `tests/lan_address_test.c`; a self-driving three-player room, one
+guest by name through a one-port UDP forwarder, one by number: 7,800 frames equal, about 6,400 of them racing; a wrong
+name gives its message. **Not tested:** a real server or tunnel, phones, typing by hand. **Not accepted** yet.
+Known: Local Network rooms always use a 4-frame input delay (lan_lobby_take_game), so over a VPN or a tunnel with more
+than about 65 ms of ping, presses arrive late.
+
 ## v0.15.6 · Online Fixes: what it holds
 
 NET_COMPAT **50** (v0.15.5 was 49): old and new versions cannot meet online, so every platform is released together.

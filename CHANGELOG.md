@@ -5,6 +5,9 @@
 - **Story Mode: up to four players in split screen.** With "Choose story character" on, players who joined on the
   character screen were left out when the race started. Now everyone who joins races, each with their own character and
   gear. If any of you reaches the goal, the story goes on; the race waits until every player has finished.
+- **Local Network: the host's address can be a name with letters.** The address box (now **Enter Address**) took only
+  numbers and dots. It now also takes names, and a port at the end when your server uses its own, for example
+  `play.example.com:12345`. Number addresses work as before.
 
 ## v0.15.6 · Online Fixes (2026-12-23)
 
