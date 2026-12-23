@@ -11,6 +11,7 @@
   `play.example.com:12345`. Number addresses work as before.
 - **Local Network: the host sees the address to share.** The host's room now shows it, for a player who does not see the race
   in the list. With a VPN, share the address the VPN program shows instead.
+- **Local Network: a failed join says why again**, for example that the name was not found. It always read "Connection lost".
 - **Local Network: far-away rooms no longer crawl.** These rooms always used the same short button delay, too short for a
   VPN (ZeroTier, Hamachi) or a server far away. The host now measures the ping and gives such a room the delay it needs.
   On a normal home network nothing changes: the delay stays as short as before. Everyone needs this version for it.

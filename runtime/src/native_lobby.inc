@@ -177,18 +177,20 @@ static void live_too_big(void) {
 /* why: the server's or lobby's own words (e.g. "Nobody else is searching right now. Try again, or create a room."),
  * shown as they are: every reason used to read "Connection lost" (Discord 2026-12-19: Quick Race seemed to quit
  * for no reason) */
-static void live_connection_lost_why(const char* why) {
+static void live_connection_lost_why(const char* reason) {
+    char why[200];  /* a copy: live_exit clears the lobby's text, and the reason read "Connection lost" again */
+    snprintf(why, sizeof why, "%s", reason ? reason : "");
     press_frame = 0;
     online_choices = online_capacity = online_options = 0;
     live_exit();
     mode_select_online(1);
     online_loading_set(0);
-    if (why && why[0]) {
+    if (why[0]) {
         char b[256];
         snprintf(b, sizeof b, "%s\nChoose Online to try again.", why);
         overlay_set_banner(b);
     } else overlay_set_banner("Connection lost. Choose Online to try again.");
-    rt_log("[online] %s, back at Mode Select", why && why[0] ? why : "connection lost");
+    rt_log("[online] %s, back at Mode Select", why[0] ? why : "connection lost");
 }
 static void live_connection_lost(void) { live_connection_lost_why(NULL); }
 static void live_open(void) {
