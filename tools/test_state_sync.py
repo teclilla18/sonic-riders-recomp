@@ -3,7 +3,8 @@
 
     py -3 tools/test_state_sync.py --exe build/host-mingw/sonicriders.exe --iso <image.iso> --out build/ss/run1
         [--players 2-8] [--seat-ms 0,150] [--jitter-ms 10] [--loss 0.02] [--ss 0] [--extrap] [--race-frames 2400]
-        [--kill <seat>:<race frame>]  (that player closes the game in the middle of a race)
+        [--leave <seat>:<race frame>] (that player closes the game in a race: with a goodbye)
+        [--kill <seat>:<race frame>] (the game is killed: no goodbye)  [--dies <seat>] (it stops on its finish line)
 
 Racers: the self-driving flow puts seat 1 on Sonic's Shoes and the others on Shadow's Shoes (--pick changes it); the
 Running Gear's own files (--assets, default build/net/assets: running-shoes/ models and animations, effects, sounds)
@@ -57,6 +58,12 @@ def main():
                     help="<seat>:<SR_AUTO_PICK value>, e.g. 1:0,-1,soap (Sonic's Soap Shoes) or 2:10,19 (Super Shadow); "
                          "default: seat 1 Sonic's Shoes, the others Shadow's Shoes")
     ap.add_argument("--seat-env", action="append", default=[], help="extra <seat>:KEY=VALUE for one game, e.g. 1:SR_CAMTARGET=2")
+    ap.add_argument("--leave", action="append", default=[],
+                    help="<seat>:<race frame>: that seat's window is asked to close once it has logged that race frame "
+                         "(a player who closes the game: it says goodbye to the room first); the run goes on")
+    ap.add_argument("--dies", action="append", default=[], type=int,
+                    help="<seat>: that seat's game stops by itself the moment its player passes the finish line, "
+                         "before anyone is told (SR_SS_TEST_DIE); the run goes on with the others")
     ap.add_argument("--kill", action="append", default=[],
                     help="<seat>:<race frame>: close that seat's game without a goodbye once it has logged that race "
                          "frame (a player who leaves in the middle of a race); the run goes on with the others")
@@ -73,6 +80,7 @@ def main():
                               "-status", f"127.0.0.1:{args.relay_port + 1}", "-debug"], stdout=relay_log, stderr=relay_log,
                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     proxies, games, logs = [], [], []
+    killed = set()
     try:
         for i in range(args.players):
             px = netem_proxy.Proxy(("127.0.0.1", args.relay_port + 10 + i), ("127.0.0.1", args.relay_port),
@@ -107,6 +115,8 @@ def main():
             for kv in args.env:
                 k, v = kv.split("=", 1)
                 env[k] = v
+            if i + 1 in args.dies:
+                env["SR_SS_TEST_DIE"] = "1"
             for item in args.pick:
                 seat, value = item.split(":", 1)
                 if int(seat) == i + 1:
@@ -124,8 +134,8 @@ def main():
             time.sleep(3 if i == 0 else 1)
         deadline = time.monotonic() + args.timeout
         said = set()
-        kills = {int(k.split(":")[0]): int(k.split(":")[1]) for k in args.kill}
-        killed = set()
+        kills = {int(k.split(":")[0]): (int(k.split(":")[1]), False) for k in args.kill}
+        kills.update({int(k.split(":")[0]): (int(k.split(":")[1]), True) for k in args.leave})
         marks = ("[auto] opening Online", "[auto] starting the room", "[ss] frame", "state sync on", "session ended",
                  "no longer match", "crash", "Exception", "[ssfin]", "crossed the finish line", "[standings]",
                  "end-of-race menu", "DESYNC", "desync", "[ssdiag]")
@@ -137,11 +147,19 @@ def main():
                     if any(m in line for m in marks) and (i, line) not in said:
                         said.add((i, line))
                         print(f"p{i + 1}: {line[:230]}", flush=True)
-            for seat, at in kills.items():
+            for seat, (at, politely) in kills.items():
                 if seat not in killed and max([int(x) for x in re.findall(r"\[sspos\] r=(\d+) ", texts[seat - 1])] or [0]) >= at:
-                    games[seat - 1].terminate()
+                    if politely:  # WM_CLOSE to that one process's window: the game ends its session with a goodbye
+                        subprocess.run(["taskkill", "/PID", str(games[seat - 1].pid)], capture_output=True)
+                    else:
+                        games[seat - 1].terminate()
                     killed.add(seat)
-                    print(f"KILLED the game of seat {seat} at its race frame {at} or later (no goodbye)", flush=True)
+                    print(f"{'CLOSED the window' if politely else 'KILLED the game'} of seat {seat} at its race frame {at} or later "
+                          f"({'with' if politely else 'no'} goodbye)", flush=True)
+            for seat in args.dies:
+                if seat not in killed and games[seat - 1].poll() is not None:
+                    killed.add(seat)
+                    print(f"the game of seat {seat} stopped by itself at its finish line (as asked)", flush=True)
             dead = [i + 1 for i, g in enumerate(games) if g.poll() is not None and i + 1 not in killed]
             if dead:
                 print(f"STOPPED EARLY: game of seat {dead} exited", flush=True)
@@ -200,6 +218,12 @@ def report(logs, killed=()):
                     for m in re.finditer(r"\[ssev\] r=(\d+) racer=(\d+) own=(\d) kind=(\d+) a=(-?\d+) b=(\d+) x=(\S+) y=(\S+) z=(\S+)", t)])
     names = {2010: "item boxes", 2100: "rings", 2020: "caught by another racer's object", 1: "knocked by a powered-up racer"}
     owned = [{int(x) for x in re.findall(r"\[sspos\] r=\d+ racer=(\d+) own=1", t)} for t in texts]
+    # A seat that left: its racer changed owner in the middle of the run and its log stops there. The comparisons
+    # below are between machines that stayed, about racers that kept their owner.
+    moved = set().union(*[owned[k - 1] for k in killed if k - 1 < len(owned)]) if killed else set()
+    owned = [set() if i + 1 in killed else o - moved for i, o in enumerate(owned)]
+    if moved:
+        print(f"seats {sorted(killed)} left: racers {sorted(moved)} changed owner and are left out of the comparisons below")
     if any(evs):
         # Bumps (kind 3: the game worked out a push here, racer = the pushed one, a = the pusher, b = 1 the pusher is
         # ours; kind 4: a push another machine told us of happened to our racer). What the pusher's machine saw its
@@ -235,10 +259,11 @@ def report(logs, killed=()):
             for i, ev in enumerate(evs):
                 truth = [e for e in ev if e[1] in owned[i] and e[3] == kind]
                 for j, other in enumerate(evs):
-                    if j == i:
+                    if j == i or j + 1 in killed:
                         continue
                     seen = [e for e in other if e[1] in owned[i] and e[3] == kind]
-                    used, gaps = set(), []
+                    used, gaps, both = set(), [], 0
+                    theirs = [e for e in other if e[1] in owned[j] and e[3] == kind]  # what p(j+1)'s own racers took
                     for t in truth:
                         best = None
                         for k, e in enumerate(seen):
@@ -249,10 +274,13 @@ def report(logs, killed=()):
                         if best is not None:
                             used.add(best)
                             gaps.append(seen[best][0] - t[0])
+                        elif any(abs(e[0] - t[0]) <= 90 and math.dist(e[4], t[4]) <= 8 for e in theirs):
+                            both += 1  # the same one, taken by a racer of each machine inside the delay: both have it
                     if truth or seen:
                         gap = f" ({sum(gaps) / len(gaps):+.1f} frames apart on average)" if gaps else ""
+                        twice = f" ({both} of them a racer of p{j + 1} took at the same place and time: taken twice)" if both else ""
                         print(f"{names.get(kind, kind)}: p{i + 1}'s racers had {len(truth)}; p{j + 1} saw {len(used)} of them happen "
-                              f"to its copies{gap}, missed {len(truth) - len(used)}, and saw {len(seen) - len(used)} that did not happen")
+                              f"to its copies{gap}, missed {len(truth) - len(used)}{twice}, and saw {len(seen) - len(used)} that did not happen")
     pos = []  # per machine: {(race frame, racer): (own, lap, x, y, z)}
     for t in texts:
         d = {}

@@ -471,6 +471,8 @@ static void conn_update(uint64_t now) {
 }
 static void net_send_input(void);
 static void send_peer(int p, const uint8_t* msg, int len);
+static int ss_racing(void);  /* statesync.inc: a state-sync race (or its wait for the room) is running */
+static void ss_session_reset(void);
 static void mig_send(int p);
 static int mig_begin(const char* why);
 static void mig_pump(void);
@@ -1359,7 +1361,11 @@ static void net_handle(const uint8_t* m, int len, const struct sockaddr_in* from
         } else if (m[5] == 2) {  /* the host went on without this machine */
             if (!g_is_host && p == g_host)
                 net_end(BYE_LOST, g_frame, "the host went on without this machine (it fell behind or stopped answering)", "Connection lost.");
-        } else if (g_is_host ? !drop_seat(p, "left") : !mig_begin("left")) {
+        } else if (!g_is_host && ss_racing()) {
+            /* a state-sync race: nobody takes the host's part over yet (statesync.inc ss_watch), so the host's
+             * goodbye ends the session here with a clear line instead of starting lockstep's hand-over */
+            if (p == g_host) net_end(BYE_LEFT, g_frame, "the host left during a state-sync race", "The host left the online session.");
+        } else if (g_is_host ? !drop_seat(p, "left") : !mig_begin("left")) {  /* host in a state-sync race: ss_watch takes the racer over */
             net_end(BYE_LEFT, g_frame, "the other player left", "The other player left the online session.");
         }
         break;
@@ -1949,6 +1955,7 @@ static int net_connect(const char* spec) {
     }
     g_ports = g_players;
     g_net = 1;
+    ss_session_reset();  /* a session that ended in the middle of a state-sync race left it switched on */
     uint64_t now = platform_now_ns();
     FOR_PEERS(p) {
         for (int s = 0; s < MAXP; s++) g_peers[p].ack[s] = (uint32_t)g_delay;

@@ -34,13 +34,18 @@
  * machine sees from a racer it does not own is not run there: the attacker's owner decides, so both never disagree.
  * After a hit the attacker's machine leaves the victim's copy alone until the owner's packets are from after the hit
  * (or 90 frames), and ignores repeats of the same pair for 2 s.
- * SR_SS_TEST_ATTACK=<race frame>[,<attacker seat>] (tests): both players coast, the attacker's racer is put right
- * behind the other player's and boosts, and 8 frames later the game's attack routine is called for the pair, as if the
+ * SR_SS_TEST_ATTACK=<race frame>[,<attacker seat>[,<attacked seat>]] (tests): the players coast, the attacker's racer is
+ * put right behind the other player's (the first other seat's, or the attacked seat's) and boosts, and 8 frames later the game's attack routine is called for the pair, as if the
  * collision code had found the hit (when the game itself finds one depends on more than nearness).
  *
  * The finish, the results and the way back to lockstep for the next race: "The finish, and back to lockstep" below.
  * SR_SS_FINISH=0: the owner-decides finish rule off. SR_SS_TEST_FINISH=<race frame>[,<seat>] (tests): our player's
- * racer finishes at that race frame.
+ * racer finishes at that race frame. SR_SS_TEST_DIE=1 (tests): this game exits the moment its player finishes.
+ *
+ * Rooms of 3-8: every seat sends its racer to every other seat (guests know the seats' addresses from the host's
+ * M_SEATS). Through the online server that is one packet, which the server copies to the room (ss_flush ->
+ * send_seats in netplay.c; SR_SS_FAN=0: one packet per seat). A seat that leaves or goes silent in a race:
+ * ss_watch / ss_seat_gone below (SR_SS_QUIET=<seconds>, 8).
  *
  * Data size: SR_SS_DELTA=0 (everything that ever changed, every send), SR_SS_WINDOW=<sends> (3), SR_SS_REFRESH=<sends>
  * (60), SR_SS_RATE=<n> (our own racer every n frames, 1), SR_SS_CPU_RATE=<n> (each racer nobody drives every n
@@ -171,9 +176,13 @@ static int ss_racer_count(void) {
 
 static void ss_race_reset(void);
 /* the same number on every machine for one race (the switch frame is), so a late packet of the race before is not taken */
-static uint8_t ss_race_id(void) { return (uint8_t)(g_ss_f0 ^ g_ss_f0 >> 8 ^ g_ss_f0 >> 16); }
+/* Which race of the session a packet belongs to: the count of state-sync races so far, the same on every machine
+ * (each one switches at the same session frame). It was the switch frame's bytes folded into one, and two races
+ * in a row could get the same number (frames 1399 and 5222 both gave 72 in a test run). */
+static unsigned g_ss_races;
+static uint8_t ss_race_id(void) { return (uint8_t)g_ss_races; }
 static void ss_begin(uint32_t f) {
-    g_ss_on = 1; g_ss_f0 = f; g_catch_up = 0;
+    g_ss_on = 1; g_ss_f0 = f; g_catch_up = 0; g_ss_races++;
     memset(&g_ss_st, 0, sizeof g_ss_st);
     ss_race_reset();
     char who[96]; int n = 0;
@@ -220,7 +229,7 @@ static int g_ss_pend_n;
 static uint32_t g_ss_fin_r[SS_RACERS];  /* the race frame, on its owner's machine, at which the racer finished (0: not yet) */
 static uint16_t g_ss_dyn_out[SS_DYN_MAX]; static int g_ss_dyn_n;  /* the racer being sent */
 static uint8_t g_ss_took[SS_RACERS];  /* host: this racer was a seat's that left; ours now, the game's CPU drives it */
-static void ss_seat_gone(int p, int told_by_host);
+static void ss_seat_gone(int p, const char* why);
 static int ss_header(uint8_t* m, int i, uint32_t r, const GcPad* pad) {
     m[0] = 'S'; m[1] = 'R'; m[2] = M_STATE; m[3] = (uint8_t)g_me; m[4] = (uint8_t)i;
     m[5] = (uint8_t)((pad ? 1 : 0) | (g_ss_took[i] ? 0x40 : 0)); m[6] = ss_race_id(); m[7] = 0;
@@ -333,7 +342,7 @@ static void ss_handle(int p, const uint8_t* m, int len) {
     if (g_ss_owner[i] != p) {
         /* the host drives the racer of a seat that left (flag 0x40): its owner from the first such packet */
         if (p != g_host || !(m[5] & 0x40) || g_ss_owner[i] == g_me) return;
-        ss_seat_gone(g_ss_owner[i], 1);
+        ss_seat_gone(g_ss_owner[i], "the host says");
     }
     if (g_ss_test_loss) {
         static uint32_t rng = 0x9E3779B9u;
@@ -553,7 +562,7 @@ static SsHit g_ss_out[SS_HITQ], g_ss_in[SS_HITQ];
 static uint16_t g_ss_seq;
 static struct { uint16_t seq; uint32_t applied_r; uint8_t used; } g_ss_seen[MAXP][SS_SEEN];
 static uint32_t g_ss_cool[SS_RACERS][SS_RACERS];  /* [attacker][victim]: repeats are ignored until this race frame */
-static int g_ss_test_at = -1, g_ss_test_seat = 2;
+static int g_ss_test_at = -1, g_ss_test_seat = 2, g_ss_test_vic;  /* SR_SS_TEST_ATTACK=<race frame>,<attacking seat>[,<attacked seat>] */
 void f_81896E54(Cpu* c);
 
 static int ss_racer_index(uint32_t racer) {
@@ -629,7 +638,7 @@ void ss_hit_tick(Cpu* c, uint32_t sp, uint32_t racer) {
     if (g_ss_test_force && racer == racer_for_port(g_me)) {  /* SR_SS_TEST_ATTACK: as if the collision code had found the hit */
         g_ss_test_force = 0;
         for (int p = 0; p < g_players; p++) {
-            uint32_t other = p == g_me ? 0 : racer_for_port(p);
+            uint32_t other = p == g_me || (g_ss_test_vic && p != g_ss_test_vic - 1) ? 0 : racer_for_port(p);
             if (!other) continue;
             int skip = ss_hit_gate(racer, other, 1);
             rt_log("[sshit] r=%u: test: our racer %d attacks racer %d through the game's routine%s", g_ss_r, v + 1, ss_racer_index(other) + 1, skip ? " (not run)" : "");
@@ -711,7 +720,7 @@ static void ss_hit_frame(uint32_t r, GcPad* local) {
         const char* t = getenv("SR_SS_TEST_ATTACK");
         if (!t && (t = getenv("SR_SS_TEST_BUMP")) != NULL) bump_test = 1;
         g_ss_test_at = t ? atoi(t) : 0;
-        if (t && strchr(t, ',')) g_ss_test_seat = atoi(strchr(t, ',') + 1);
+        if (t && strchr(t, ',')) { g_ss_test_seat = atoi(strchr(t, ',') + 1); if (strchr(strchr(t, ',') + 1, ',')) g_ss_test_vic = atoi(strchr(strchr(t, ',') + 1, ',') + 1); }
         if (getenv("SR_SS_HITS")) g_ss_hits = atoi(getenv("SR_SS_HITS"));
     }
     uint32_t t0 = (uint32_t)g_ss_test_at;
@@ -719,7 +728,7 @@ static void ss_hit_frame(uint32_t r, GcPad* local) {
     for (int i = 0; i < SS_RACERS; i++) {
         uint32_t racer = GAME_PLAYERS + (uint32_t)i * GAME_PLAYER_SIZE;
         if (racer == racer_for_port(g_me)) mine = i;
-        else for (int p = 0; p < g_players; p++) if (p != g_me && racer == racer_for_port(p) && other < 0) other = i;
+        else for (int p = 0; p < g_players; p++) if (p != g_me && (!g_ss_test_vic || p == g_ss_test_vic - 1) && racer == racer_for_port(p) && other < 0) other = i;
     }
     if (t0 && mine >= 0 && other >= 0 && r + 90 >= t0 && r < t0 + 240) {
         *local = k_neutral;  /* both players coast, stick forward */
@@ -786,6 +795,7 @@ void f_818A06DC(Cpu* c);
 void f_818A021C(Cpu* c);
 static uint32_t g_ss_path;                /* the course object the game hands its lap routines */
 static uint8_t g_ss_fin_done[SS_RACERS];  /* its finish has run in this game */
+static uint8_t g_ss_fin_owed[SS_RACERS];  /* a copy passed the line on its last lap here and waits for its owner's finish */
 static int g_ss_fin_force;
 static int ss_laps(void) { return (int)(ld32(GAME_LAP_TOTAL) & 0x7Fu); }
 static int ss_fin_on(void) { static int on = -1; if (on < 0) { const char* e = getenv("SR_SS_FINISH"); on = e ? atoi(e) : 1; } return on; }
@@ -802,6 +812,7 @@ int ss_lap_gate(uint32_t path, uint32_t racer) {
         said[i] = g_ss_f0;
         rt_log("[ssfin] r=%u: racer %d passes the line on its last lap here; not run, seat %d decides its finish", g_ss_r, i + 1, g_ss_owner[i] + 1);
     }
+    if (!g_ss_fin_done[i]) g_ss_fin_owed[i] = 1;
     return 1;
 }
 static int ss_human(uint32_t racer) {
@@ -813,6 +824,16 @@ static void ss_finish_tick(Cpu* c, uint32_t sp, uint32_t racer, int i) {
     int laps = ss_laps();
     if (g_ss_fin_done[i]) return;
     if (g_ss_owner[i] == g_me) {  /* ours: the game ran it by itself */
+        if (g_ss_fin_owed[i]) {
+            /* a racer taken over from a seat that left (ss_seat_gone) after its copy had passed the line here on
+             * its last lap: that pass was held back for an owner that never sent its finish, and left alone the
+             * racer would ride one lap more. The pass runs now. */
+            g_ss_fin_owed[i] = 0;
+            if (g_ss_path && (int)ld8(racer + 0x102Au) == laps && !(ld32(racer + 0xBA8u) & 0x00080000u)) {
+                rt_log("[ssfin] r=%u: racer %d is ours now and had passed the line on its last lap: its finish runs now", g_ss_r, i + 1);
+                ss_call_game(c, sp, ld32(SS_RACE_KIND) == 200 ? f_818A021C : f_818A06DC, g_ss_path, racer, 0);
+            }
+        }
         static int test_at = -2, test_seat;
         if (test_at == -2) {  /* SR_SS_TEST_FINISH=<race frame>[,<seat>] (tests): our player's racer finishes at that race frame */
             const char* e = getenv("SR_SS_TEST_FINISH");
@@ -827,6 +848,12 @@ static void ss_finish_tick(Cpu* c, uint32_t sp, uint32_t racer, int i) {
             ss_call_game(c, sp, ld32(SS_RACE_KIND) == 200 ? f_818A021C : f_818A06DC, g_ss_path, racer, 0);
         }
         if ((int)ld8(racer + 0x102Au) > laps && (ld32(racer + 0xBA8u) & 0x00080000u)) {
+            if (racer == racer_for_port(g_me) && getenv("SR_SS_TEST_DIE")) {
+                /* tests: this game is gone the moment its player passes the finish line, before anyone is told */
+                rt_log("[ssfin] r=%u: test: our racer %d finished; this game stops here without a word (SR_SS_TEST_DIE)", g_ss_r, i + 1);
+                fflush(NULL);
+                _Exit(3);
+            }
             g_ss_fin_done[i] = 1;
             g_ss_fin_r[i] = g_ss_r;
             rt_log("[ssfin] r=%u: our racer %d finished: place %u, race clock %u (1/100 s)", g_ss_r, i + 1, 1u + ld8(racer + 0x102Cu), ld32(racer + SS_FIN_TIME));
@@ -1061,7 +1088,7 @@ static void ss_bump_frame(void) {  /* once a frame: the bump messages still to r
     for (int q = 0; q < 8; q++) {
         if (!g_ss_bump_out[q].left) continue;
         g_ss_bump_out[q].left--;
-        int to = g_ss_bump_out[q].to;
+        int to = g_ss_owner[g_ss_bump_out[q].m[6] % SS_RACERS];  /* the pushed racer's owner now (a seat that left: the host) */
         if (to != g_me && !g_gone[to] && (g_peers[to].addr.sin_port || to == g_host)) send_peer(to, g_ss_bump_out[q].m, g_ss_bump_out[q].len);
     }
 }
@@ -1142,14 +1169,17 @@ static void ss_resume(uint32_t go) {
     finish_mask = 0;
 }
 /* ss_step, on this game's first menu frame after the race: wait for the room, then lockstep */
-/* A seat that stops answering during a state-sync race. Lockstep's own watch (confirm_inputs) does not run here.
- * Host: SR_SS_QUIET seconds (4) without a packet and the seat is dropped the way lockstep drops one (drop_seat: it
- * is told, and its inputs are neutral after the return to the menus); its racer becomes the host's and the game's
- * own CPU drives it from where it was (racer +0xBC = 1, as seat_left_frame does in lockstep), so it finishes the
- * race and the race ends for the others. The host's packets for that racer carry flag 0x40 and the others take
- * the host as its owner from the first one. A guest whose host is silent two seconds longer ends its session:
- * nobody takes over the host's part in a state-sync race yet. */
-static void ss_seat_gone(int p, int told_by_host) {
+/* A seat that leaves, or stops answering, during a state-sync race. Lockstep's own watch (confirm_inputs) does not
+ * run here. Host: a seat that said goodbye (net_handle M_BYE -> drop_seat), or SR_SS_QUIET seconds (8, the patience
+ * lockstep has with a quiet guest) without a packet, in which case it is dropped the way lockstep drops one
+ * (drop_seat: it is told, and its inputs are neutral after the return to the menus). Its racer becomes the host's
+ * and the game's own CPU drives it from where it was (racer +0xBC = 1, as seat_left_frame does in lockstep), so it
+ * finishes the race and the race ends for the others. The host's packets for that racer carry flag 0x40 and the
+ * others take the host as its owner from the first one. A guest whose host says goodbye, or is silent two seconds
+ * longer, ends its session: nobody takes over the host's part in a state-sync race yet. */
+static int ss_racing(void) { return g_ss_on && !g_net_ended; }
+static void ss_session_reset(void) { g_ss_on = 0; g_ss_run = 0; g_ss_races = 0; g_ss_last_go = 0; g_ss_last_id = 0; }
+static void ss_seat_gone(int p, const char* why) {
     if (p < 0 || p >= g_players || p == g_me) return;
     for (int i = 0; i < SS_RACERS; i++) {
         if (g_ss_owner[i] != p) continue;
@@ -1157,23 +1187,28 @@ static void ss_seat_gone(int p, int told_by_host) {
         g_ss_rframe[i] = 0;
         if (g_is_host) g_ss_took[i] = 1;
         rt_log("[ss] race frame %u: seat %d is gone (%s); its racer %d is the host's from here and the CPU drives it", g_ss_r, p + 1,
-               told_by_host ? "the host says" : "no packet for too long", i + 1);
+               why, i + 1);
     }
     g_ss_pad[p] = k_neutral;
     seat_left_frame(p, g_frame);  /* the banner, the log line, and on the host the racer's CPU flag */
 }
 static void ss_watch(uint32_t f) {
     static double quiet = -1;
-    if (quiet < 0) { const char* e = getenv("SR_SS_QUIET"); quiet = e ? atof(e) : 4.0; if (quiet < 1.0) quiet = 1.0; }
+    if (quiet < 0) { const char* e = getenv("SR_SS_QUIET"); quiet = e ? atof(e) : 8.0; if (quiet < 1.0) quiet = 1.0; }
     uint64_t now = platform_now_ns();
     if (g_is_host) {
         for (int p = 0; p < g_players; p++) {
-            if (p == g_me || g_gone[p] || now <= g_peers[p].last_recv_ns || (double)(now - g_peers[p].last_recv_ns) < quiet * 1e9) continue;
+            if (p == g_me) continue;
+            if (g_gone[p]) {  /* it said goodbye (or was dropped) and its racer is still its own */
+                for (int i = 0; i < SS_RACERS; i++) if (g_ss_owner[i] == p) { ss_seat_gone(p, "it left"); break; }
+                continue;
+            }
+            if (now <= g_peers[p].last_recv_ns || (double)(now - g_peers[p].last_recv_ns) < quiet * 1e9) continue;
             if (!drop_seat(p, "stopped answering (state sync)")) {
                 net_end(BYE_LOST, f, "last guest stopped answering", "Connection lost.");
                 return;
             }
-            ss_seat_gone(p, 0);
+            ss_seat_gone(p, "no packet for too long");
         }
     } else if (now > g_peers[g_host].last_recv_ns && (double)(now - g_peers[g_host].last_recv_ns) > (quiet + 2.0) * 1e9) {
         net_end(BYE_LOST, f, "connection lost: the host stopped answering (state sync)",
@@ -1239,6 +1274,7 @@ static void ss_race_reset(void) {
     memset(g_ss_out, 0, sizeof g_ss_out); memset(g_ss_in, 0, sizeof g_ss_in); memset(g_ss_seen, 0, sizeof g_ss_seen);
     memset(g_ss_cool, 0, sizeof g_ss_cool);
     memset(g_ss_fin_done, 0, sizeof g_ss_fin_done); memset(g_ss_fin_r, 0, sizeof g_ss_fin_r);
+    memset(g_ss_fin_owed, 0, sizeof g_ss_fin_owed);
     memset(g_ss_ev_out, 0, sizeof g_ss_ev_out); memset(g_ss_ev_seq, 0, sizeof g_ss_ev_seq);
     memset(g_ss_ev_seen, 0, sizeof g_ss_ev_seen); memset(g_ss_ev_seen_n, 0, sizeof g_ss_ev_seen_n);
     memset(g_ss_pend, 0, sizeof g_ss_pend); g_ss_pend_n = 0; g_ss_pick_forced = 0;

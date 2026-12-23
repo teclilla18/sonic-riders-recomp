@@ -404,13 +404,25 @@ the first try. What the rooms of 3-8 then showed, and what was built for it:
 - **A player who leaves in the middle of a race.** Before: the racer of a closed game stood still on the others'
   machines, never finished, and the race never ended for anyone (3 seats, seat 3 closed at race frame 700: both
   others finished at ~2,600 and sat in the race until the test's time ran out). Lockstep's watch
-  (`confirm_inputs`) does not run during a state-sync race, so `ss_watch` does it: host, `SR_SS_QUIET` seconds (4)
-  without a packet from a seat: `drop_seat` (told, neutral after the return, as in lockstep), the racer's owner
-  becomes the host and the game's CPU drives it from where it was (racer +0xBC = 1, what `seat_left_frame` does in
-  lockstep); the host's packets for that racer carry flag 0x40 in byte 5 and the others take the host as owner from
-  the first one (`ss_seat_gone`). Unanswered hit messages follow the racer's owner. A guest whose **host** is
-  silent for 6 s ends its session with "the host stopped answering": no hand-over of the host's part in a
-  state-sync race yet.
+  (`confirm_inputs`) does not run during a state-sync race, so `ss_watch` does it on the host, for both ways of
+  leaving:
+  - *closing the game or leaving from the menu* sends a goodbye (`M_BYE`): the host's `drop_seat` marks the seat
+    and `ss_watch` takes the racer over in the same frame;
+  - *a crash or a dead line*: `SR_SS_QUIET` seconds (8, the patience lockstep has with a quiet guest; user,
+    2026-12-17) without a packet, then `drop_seat` and the same take-over.
+  The racer's owner becomes the host and the game's CPU drives it from where it was (racer +0xBC = 1, what
+  `seat_left_frame` does in lockstep); the host's packets for it carry flag 0x40 in byte 5 and the others take the
+  host as owner from the first one (`ss_seat_gone`). Unanswered hit and bump messages follow the racer's owner. A
+  copy that had passed the line on its last lap while its owner was silent (held back for a finish that never
+  came) has that finish run at the take-over (`g_ss_fin_owed`); left alone it would ride one lap more.
+  **The host leaving:** its goodbye ends the guests' sessions at once ("the host left"), its silence after
+  `SR_SS_QUIET` + 2 s ("the host stopped answering"). Lockstep's hand-over of the host's part is not started in a
+  state-sync race (untested there); the guests go back to Mode Select.
+- **Race number.** Packets carry which race of the session they belong to. It was the switch frame folded into
+  one byte, and two races in a row got the same number in a test (frames 1399 and 5222 -> 72). Nothing went wrong
+  (the checks that use it also look at whether a race is running), but it is now a plain count of the session's
+  state-sync races, the same on every machine. `ss_session_reset` (called at a session start) also clears a
+  state-sync race that a session ended in.
 
 Tested [confirmed, PC, one machine, all seats through the local server with their own delay, Running Gear files
 loaded, each seat its own character; the self-driving players, `SR_AUTO_LASTLAP=2` for the cycles]:
@@ -421,10 +433,25 @@ loaded, each seat its own character; the self-driving players, `SR_AUTO_LASTLAP=
 | 4 seats + 4 CPU, 3 cycles | 0 / 150 / 80 / 40 ms | places of all 8 the same on 4 machines each race; a natural close finish (9 race frames apart on two guests) sorted the same everywhere |
 | 8 seats, one race | 0-150 ms | 10 of 10 bump frames told and applied (+4 to +19 frames); pickups all seen; racers shown 2-17 frames of travel behind (= the two lines' delay, no prediction) |
 | 8 seats, 4 cycles (after the resume fix) | 0-150 ms, 10 ms jitter | places the same on 8 machines each race; 50,305 checksums equal on the host; bumps 7 of 7; pickups 301 of 308 (the 7: one ring taken after its taker's finish) |
-| 3 seats, seat 3 closed mid-race | 0 / 150 / 80 ms | host took the racer over 4 s later, it finished 8th; 3 cycles, places the same on both, 6,928 checksums equal; the next races start with that racer as the host's |
-| 8 seats, seats 5 and 8 closed mid-race | 0-150 ms, 10 ms jitter | 4 cycles, places the same on the 6 machines left, 38,923 checksums equal |
-| 3 seats, host closed mid-race | 0 / 150 / 80 ms | both guests: "the host stopped answering" after 6 s, back to Mode Select |
-| 2 seats, after all of it | 0 / 150 ms (+ 10 ms jitter, 1% loss for the cycles) | 2 cycles: places and pickups equal, 4,177 checksums; scripted attack delivered and confirmed after 20 frames; lockstep alone (`--ss 0`) 5,379 checksums equal |
+| 3 seats, seat 3 closes its window (goodbye) | 0 / 150 / 80 ms | racer taken over in the frame the goodbye came; two runs of 2 cycles, places the same on both, 5,729 and 5,730 checksums equal; the next race starts with that racer as the host's |
+| 3 seats, seat 3's game killed (no goodbye) | 0 / 150 / 80 ms | taken over 8 s later, finished 8th; 2 cycles, places the same (with the first 4 s setting: 3 cycles, 6,928 checksums) |
+| 3 seats, seat 3's game stops on its own finish line (`SR_SS_TEST_DIE`) | 0 / 150 / 80 ms | its copies passed the line 6 and 15 frames later and were held; at the take-over 8 s later the held finish ran in the same frame; places the same on both, 2 cycles |
+| 8 seats, seat 4 closes its window, seat 7 killed | 0-150 ms, 10 ms jitter | two runs of 4 cycles: places the same on the 6 machines left (38,916 checksums equal in the first); among the racers that kept their owner bumps 3 of 3, pickups 175 of 175 (second) |
+| 8 seats, seats 5 and 8 killed (4 s setting) | 0-150 ms, 10 ms jitter | 4 cycles, places the same on the 6 machines left, 38,923 checksums equal |
+| 3 seats, host closes its window | 0 / 150 / 80 ms | both guests at once: "the host left", back to Mode Select |
+| 3 seats, host killed (4 s setting) | 0 / 150 / 80 ms | both guests: "the host stopped answering" after 6 s (now 10 s; not rerun), back to Mode Select |
+| 3 seats, guest attacks guest (`SR_SS_TEST_ATTACK=1062,2,3`) | 0 / 150 / 80 ms | the hit went from seat 2 to seat 3 directly, ran on seat 3's racer, confirmed after 31 frames |
+| 2 seats, after all of it | 0 / 150 ms, 10 ms jitter | four runs of 2-3 cycles: places equal, checksums equal (4,177-5,378 a run); in the last one (two Sonics of the same pace) natural bumps between the players: 6 of 6 and 4 of 4 frames told and applied 12 frames later; scripted attack delivered and confirmed after 20 frames; lockstep alone (`--ss 0`) 5,377 checksums equal |
+
+**A pickup two players reach inside the delay goes to both.** In one 2-seat run each machine "missed" 5 of the
+other's rings (14 of 19 and 10 of 15 seen). I removed that run's logs before looking (my mistake), taught the test
+to count the case ("taken twice") and it came back in a later run, read from the logs this time: after a close
+finish racer 1 took the row of 5 rings behind the line at race frames 1152-1177 on its machine and racer 2 the
+same row at 1160-1179 on its own, 8 frames apart on a 150 ms line. Each machine had used the rings up for its own
+racer when the other's message came, so both players have them [confirmed, two runs; in the second, two players
+of the same pace, 18 rings in three races]. It follows from "the taker's
+machine decides" and is the same for item boxes (both would get an item; not seen in a test). Having one machine
+decide would cost every pickup a round trip. Open choice; nothing changed.
 
 Bumps with delay, seen in the 8-seat runs: besides the pushes the pusher's machine told (all applied), the pushed
 racer's own machine worked out a push from its copy of the other racer about as often (8 frames against 7 told,
@@ -433,8 +460,10 @@ screen counts. Letting the pushed machine apply its own as well (with the told o
 dropped) is an open choice; it needs someone playing to judge.
 
 Not done: hand-over when the host leaves during a race; a player leaving exactly at the meeting point is covered
-by the same watch but was not tested; 8 seats were 8 games on one PC, never 8 machines, no phones or Switch;
-`tools/test_state_sync.py --kill <seat>:<race frame>` closes a seat's game in a run.
+by the same watch but was not tested; 8 seats were 8 games on one PC, never 8 machines, no phones or Switch.
+Test options: `--leave <seat>:<race frame>` (the window is closed: goodbye), `--kill <seat>:<race frame>` (no
+goodbye), `--dies <seat>` (stops on its finish line). With a seat that left, the bump and pickup comparisons leave
+out the racers that changed owner.
 
 ## What is not built or tested (the real work)
 

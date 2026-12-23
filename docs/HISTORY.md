@@ -4006,13 +4006,27 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   ran 3 frames per round trip): `ss_resume` made every machine owe the first input delay's worth of frames of all
   8 seats at once, more than a packet holds. Fix: like a session start, those frames are neutral and known
   everywhere. After: 4 cycles of 8, waits 0.00-0.19 ms, 50,305 checksums equal [confirmed, PC].
-- **A player who closes the game mid-race** left the others in a race that never ended [confirmed, 3 seats].
-  Fix: the host notices 4 s of silence (`ss_watch`), drops the seat as lockstep does and takes its racer, which
-  the game's CPU drives to the finish; the others learn it from the host's packets. Tested: 3 seats with one
-  closed (3 cycles, places equal) and 8 seats with two closed (4 cycles, places equal on the 6 left). The host
-  closing ends the guests' sessions after 6 s with a message; no hand-over there yet.
+- **A player who leaves mid-race** left the others in a race that never ended [confirmed, 3 seats]. Fix: the
+  host takes that racer over and the game's CPU drives it to the finish; the others learn it from the host's
+  packets (`ss_watch`, `ss_seat_gone`). The host closing ends the guests' sessions with a message; no hand-over.
+- **Review of the above the same day (user: "sanity check"), four things found and fixed:** (1) only a crash was
+  handled: closing the game normally sends a goodbye, which took another path (the racer was never taken over,
+  and a guest that got the host's goodbye started lockstep's hand-over in the middle of a state-sync race); the
+  first tests had only killed the process. Now both ways are handled and tested (`--leave`, `--kill`). (2) The
+  wait before a silent seat is given up was 4 s; lockstep's is 8 s since the user asked for more patience
+  (2026-12-17), now 8. (3) A racer whose game dies right on the finish line would have ridden one lap more: the
+  held finish now runs at the take-over (tested with `SR_SS_TEST_DIE`). (4) The race number in the packets could
+  repeat in two races in a row (seen once, harmless there): now a plain count. Also: a session that ended inside
+  a state-sync race left the mode switched on for the next session (`ss_session_reset`).
+- Tested after the review: 3 seats with a goodbye, a kill and a death on the finish line (places equal each
+  time), 8 seats with one goodbye and one kill (two runs of 4 cycles, places equal on the 6 left; bumps 3 of 3
+  and pickups 175 of 175 among the racers that kept their owner), the host's goodbye, a guest attacking a guest.
+- Seen in the checks: a pickup two players reach inside the delay goes to both (a row of 5 rings after a close
+  finish, 8 frames apart at 150 ms: each machine counted them for its own racer) [confirmed, two runs, from the
+  logs; an earlier run with the same numbers had its logs removed before they were read, my mistake]. It follows
+  from "the taker's machine decides"; open choice, nothing changed. The test counts the case ("taken twice").
 - Regression runs after it: 2 seats at 150 ms with jitter and 1% loss (2 cycles, places and pickups equal, 4,177
-  checksums), the scripted attack (delivered, confirmed after 20 frames), lockstep alone (5,379 checksums equal).
+  checksums), the scripted attack (delivered, confirmed after 20 frames), lockstep alone (5,377-5,379 checksums equal).
 - Not known: anything on separate machines, phones or the Switch (8 seats = 8 games on one PC); how any of it
   feels. Seen with delay: the pushed player's machine works out about as many bumps of its own as the pusher's
   machine tells; only the told ones count (open choice, state-sync.md "Three to eight players").
