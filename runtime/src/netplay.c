@@ -2725,6 +2725,19 @@ static void native_card_prompt(GcPad* pad) {
     (void)pad;
     if (ticks == 1) rt_log("[net] frame %u: the save prompt of the session's empty memory card; still shown", g_frame);
 }
+/* SR_TEST_NOLEADFIX=1 (comparison runs): the behaviour before 2026-12-22, when the seat that answers for a player 1
+ * who left was silenced like every other finished player and the save notice was not covered. */
+static int end_lead_fix(void) {
+    static int on = -1;
+    if (on < 0) on = getenv("SR_TEST_NOLEADFIX") == NULL;
+    return on;
+}
+/* the seat that answers the end-of-race screens: player 1, or the lowest seat still here once player 1 has left */
+static int end_lead(void) {
+    if (!(g_left_seen & 1u)) return 0;
+    for (int p = 1; p < g_players; p++) if (!(g_left_seen & (1u << p))) return p;
+    return -1;
+}
 /* The end of a race in a session. The results list is the race task (81838714) in state 9; the menu after it
  * (Restart / Replay / Back to Menu) is task 8192CF9C, open in state 4, cursor at task + 0x37 (0 / 1 / 2; found
  * 2026-12-18 by logging the tasks that appear after the results while the cursor moved).
@@ -2735,19 +2748,22 @@ static void native_card_prompt(GcPad* pad) {
  * All of it is game state written the same frame on every machine. */
 static void native_end_menu(GcPad* pads) {
     uint32_t mode = GAME_MODE();
+    static int past_results;  /* this race has shown its results: what follows until the menus is the way out */
     if (!g_net || !g_native_session || menu_screen(NULL) >= 0 ||
-        (mode != GAME_TOP_MODE_RACE && mode != GAME_TOP_MODE_MULTIPLAYER)) return;
+        (mode != GAME_TOP_MODE_RACE && mode != GAME_TOP_MODE_MULTIPLAYER)) { past_results = 0; return; }
     uint32_t race = find_game_task(0x81838714u), menu = find_game_task(0x8192CF9Cu);
     int results = race && ld8(race + 0x14) == 9;
     static unsigned open_ticks;
     if (!menu || ld8(menu + 0x14) != 4) open_ticks = 0;
-    if (!results && !menu) return;
-    int lead = 0;
-    if (g_left_seen & 1u) {
-        lead = -1;
-        for (int p = 1; p < g_players && lead < 0; p++) if (!(g_left_seen & (1u << p))) lead = p;
-        if (lead < 0) return;
-    }
+    if (results || menu) past_results = 1;
+    /* After the menu's choice the game saves and shows "Game Data saved successfully. Press the A Button to
+     * continue" (the card task 8196C8D4 in state 0x15), which also listens to player 1 only and is neither of the
+     * two tasks above. With player 1 gone the room sat there for good (found 2026-12-22: a room of three whose
+     * player 1 left in the middle of the race; picture of the screen, then a pair of runs with and without
+     * SR_TEST_NOLEADFIX). The answering seat's A goes to the vacated seats until the menus are back. */
+    if (!results && !menu && !(past_results && end_lead_fix())) return;
+    int lead = end_lead();
+    if (lead < 0) return;
     uint16_t a = pads[lead].buttons & 0x0100u;
     if (menu) {
         /* The menu opens on Restart. From the frame it is open (state 4): down, down, A, on every controller (with
@@ -2874,7 +2890,10 @@ static void online_rules(GcPad* pads) {
          * the results and the end-of-race menu (player 1's) only once its own racer has finished. */
         for (int p = 0; p < g_ports && p < MAXP; p++) {
             int done = racer_finished(p);  /* also logs each player's finish */
-            if (p == 0) {
+            /* With player 1 gone the lowest seat still here answers those screens (native_end_menu), so it is not
+             * silenced either. It was: its A never arrived, the results list only went by its own time-out and the
+             * save notice after the menu ("Press the A Button to continue") stood for good. */
+            if (p == 0 || (end_lead_fix() && p == end_lead())) {
                 /* player 1 keeps the results and the end-of-race menu, but not START before they are up: a host who
                  * finished first and pressed START to move on opened the pause menu for the whole room while the
                  * others still raced (user, 2026-12-19: "the pause menu appears for a second when the first online
@@ -2976,11 +2995,15 @@ void netplay_latch(GcPad* pads) {
     {   /* SR_AUTO_LASTLAP=1 (self-driving tests only, every machine of the room): 5 s after each race's start all
          * racers are on their last lap, so a test race ends in about a minute (user's idea, 2026-12-18) */
         static int on = -1; static unsigned since;
-        if (on < 0) on = getenv("SR_AUTO_LASTLAP") != NULL;
+        if (on < 0) { const char* e = getenv("SR_AUTO_LASTLAP"); on = e ? (atoi(e) > 1 ? 2 : 1) : 0; }
         if (on && g_net) {
             since = (menu_screen(NULL) < 0 && ld32(GAME_RACE_PHASE) == 0xEu) ? since + 1 : 0;
+            /* =2: on the lap count itself (0x819D9378, low 7 bits), so the first crossing of the line, a few seconds
+             * after GO, is the finish. The self-driving players (SR_AUTO_DRIVE) do not get round a lap, so with =1
+             * their races never end; with =2 every racer finishes within seconds (tests of what follows a race). */
+            uint8_t lap = on == 2 ? (uint8_t)(ld32(0x819D9378u) & 0x7Fu) : 2;
             if (since == 300)
-                for (uint32_t r = 0; r < 8; r++) { st8(GAME_PLAYERS + r * GAME_PLAYER_SIZE + 0x102Au, 2); st8(GAME_PLAYERS + r * GAME_PLAYER_SIZE + 0x102Bu, 2); }
+                for (uint32_t r = 0; r < 8; r++) { st8(GAME_PLAYERS + r * GAME_PLAYER_SIZE + 0x102Au, lap); st8(GAME_PLAYERS + r * GAME_PLAYER_SIZE + 0x102Bu, lap); }
         }
     }
     unsigned left = 0;
