@@ -16,7 +16,7 @@ real "beat the opponent" chapters, Switch / Android builds and speed, hands-on p
 **Implemented:** the address field takes a name and an optional `:port` (lan_address.h, lan_lobby.c; looked up on a helper
 thread). The host's room shows its own address (native_lobby.inc; not a VPN's). NET_COMPAT unchanged. **Tested** on PC only: `tests/lan_address_test.c`; a self-driving three-player room, one
 guest by name through a one-port UDP forwarder, one by number: 7,800 frames equal, about 6,400 of them racing; a wrong
-name gives its message. **Not tested:** a real server or tunnel, phones, typing by hand. **Not accepted** yet.
+name gives its message. S23: typed on its keyboard, joined a PC. **Not tested:** a real server or tunnel. **Not accepted** yet.
 **Input delay** (on `claude/release-0157`): 4 frames as always, unless 30 answers from a guest were all slower than 70 ms; then
 the online rooms' rule (`local_delay`). Guests on v0.15.6 or older do not answer the pings: 4 frames. **Tested:** PC + S23 on one
 Wi-Fi, joined by an internet name: 4 frames, checksums equal; PC copies: 0 / 20 ms on an overloaded PC 4 frames, 70 ms 9

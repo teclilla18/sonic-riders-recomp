@@ -4253,6 +4253,9 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - Names ending in `.local` are not reliable on the S23: the phone's own lookup found the PC once, then timed out (ping too).
 - The host's room did not show its address since online moved into the game's menus (v0.15.0); a row "Address <ip>" is back
   (pictures on PC, room of two still equal) [confirmed]. It is the default route's address, so not a VPN's.
+- S23, touch pad and its own keyboard: "10-0-0-32.sslip.io:7778" typed key by key, joined the PC, 4 frames, equal [confirmed].
+  A wrong name read "Connection lost": live_connection_lost_why printed the lobby's text after live_exit had cleared it; it
+  keeps a copy now.
 - v0.15.7 prepared on `claude/release-0157`: version texts, guides, progress card. NET_COMPAT stays 50, so v0.15.6 can join.
   The PowerVR fix below is merged into it too (user: next release).
 
