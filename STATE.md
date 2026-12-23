@@ -26,7 +26,8 @@ NET_COMPAT **50** (v0.15.5 was 49): old and new versions cannot meet online, so 
 
 ## Release build and test
 
-- **Builds:** see docs/HISTORY.md for the per-platform compile report. Mac and iOS: TBD (Mac session).
+- **Builds:** Windows, Linux, Android 64 / 32, No-PC runtime 64 / 32, Switch, Switch 2 and PS5 compile from main 50ac948e
+  (2026-12-23, docs/HISTORY.md); not run. Mac and iOS: TBD (Mac session).
 - **Cold Windows Sandbox, PC and Android:** TBD. **Final room test (PC + phone):** TBD.
 - Zips: `make_release.py --version v0.15.6 --flavor <pc|android|switch|switch2|linux|ps5>`. The extras folder must
   leave out `characters/`, `gear/` and `voices/` (Silver and Blaze are future work).

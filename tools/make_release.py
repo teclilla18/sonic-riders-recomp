@@ -484,7 +484,6 @@ def main():
                     "shader_compiler_ndk": json.loads(git("show", args.ref + ":setup/toolchain.json"))["android"]["ndk"]["url"]}
         if args.ps5_buildkit:  # bundled: the installer finds it in build/ (setup.ps1, launcher ps5_local_kit)
             import hashlib
-            import zipfile
             kit_path = args.ps5_buildkit
             kit_name = os.path.basename(kit_path)
             if not kit_name.startswith("sonicriders-ps5-buildkit-") or not kit_name.endswith(".zip"):
