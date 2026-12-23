@@ -2208,6 +2208,7 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
     /* A character that borrows Sonic's run stands on its base's card, whose model the game places its own way (turned,
      * a little larger): the run is laid out for Sonic's card view (player 1's, measured 2026-12-23) and then carried
      * over into this card's own, so it shows where and how Sonic's does. */
+    enum { CARD_FIX_YAW = 90 };  /* found by pictures beside Sonic's card: 0 showed her back, 180 her front, 270 the other side */
     static const Mtx k_sonic_card = {{0.654f, -0.232f, 0.720f, -0.704f}, {0.000f, 0.952f, 0.306f, -0.241f}, {-0.756f, -0.201f, 0.623f, -4.500f}};
     Mtx card_fix;
     int card_fixed = 0;
@@ -2215,6 +2216,15 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
         Mtx inv;
         if (m_inv(inv, sk.view)) {
             m_mul(card_fix, inv, k_sonic_card);
+            {   /* the turn about the model's up axis that brings her to Sonic's side-on view (SR_CARDFIX_YAW tests it) */
+                static float yaw = 1e9f;
+                if (yaw == 1e9f) { const char* e = getenv("SR_CARDFIX_YAW"); yaw = e ? (float)atof(e) : CARD_FIX_YAW; }
+                const float a = yaw * 3.14159265f / 180.0f, cs = cosf(a), sn = sinf(a);
+                const Mtx ry = {{cs, 0, sn, 0}, {0, 1, 0, 0}, {-sn, 0, cs, 0}};
+                Mtx t;
+                m_mul(t, card_fix, ry);
+                memcpy(card_fix, t, sizeof t);
+            }
             memcpy(sk.view, k_sonic_card, sizeof sk.view);
             card_fixed = 1;
         }

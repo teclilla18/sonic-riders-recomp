@@ -144,3 +144,6 @@ Third pass (2026-12-23, the user's test):
 - Model: fur brought to the clothing's purple (a little lighter), coat grown and body slimmed a little against
   clipping (tools/shoes_model_blender.py).
 - Results name: Z is made from E (arms and a doubled stem as the diagonal), not from a turned N.
+- Correction (the user, same day): the carried-over card run showed her from behind; I had called it side-on. A quarter
+  turn about her up axis (`CARD_FIX_YAW` 90, chosen from pictures of 90 / 180 / 270 beside Sonic's card) makes it
+  Sonic's view. Lesson: judge a pose only against the reference picture side by side.
