@@ -4053,6 +4053,28 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   log stops during boot); the repeat ran. After a hand-over the menus wait ~16-20 ms a frame in this test,
   because the room keeps the input delay made for the old host's lines (seen before this change too; not
   touched here).
+## 2026-12-22 · PC picture audit on frozen frames, Picture page, Running Gear look-back
+
+- **Asked (user):** changing Reflections turned off "Extra details everywhere"; remove Sonic's look back on the
+  Running Gear; sanity check every PC picture setting with proof that each change is visible; racers look ugly with
+  the settings on (too glossy, or too dark and shadowy); make the Picture page more convenient.
+- **Reflections:** the Reflections group reset the switch at every level change (settings.c). Merged to main 23deebee.
+- **Look back:** animation 23 is asked for when Sonic brakes at speed (log: at 159 km/h); the Shoes showed the skate
+  gear's own pose for it. Now only at a standstill or moving backwards (rr_run.c) [confirmed by log, not by eye].
+- **Method:** `SR_AUDIT` holds one race frame and draws it again with each option (render_gl.c `audit_loop`,
+  tools/picture_audit): 76 option lines on six Metal City frames and six night-track frames, RTX 3060, 1920x1080.
+  Differences are per pixel on the same frame [confirmed]. Findings, numbers and what changed:
+  docs/notes/picture-presets.md (racer mask, Modern racer light, bounce light, bloom, sun rays, shadow and occlusion
+  levels, Speed lines, the graphics module's part).
+- **Picture page:** day-track switch under Reflections, Dynamic resolution inside Upscaling, presets keep the matters
+  of taste, linked levels, notes about the module. tests/test_pc_groups.c passes; page pictures taken.
+- **Launch hint:** broken letters on the night track came from reading other memory as the menu font; now verified
+  at every use, plain letters otherwise.
+- **Still glossy (user picture):** with per-pixel racer lighting the game's shine (colour channel 1) drew as a thin
+  streak down Sonic's quills, and Remaster light pushed it to white. Racers keep channel 1 per vertex; the Remaster
+  highlight step and the neon grade are mostly off racers [confirmed on a frozen close-up with the user's settings].
+- **Accepted** by the user on the Desktop test build, 2026-12-23 ("Looks good"); merged to main.
+- **Not tested:** other graphics cards, macOS, split screen, DLSS and TAA in motion.
 
 ## 2026-12-22 · Hotfix candidate: custom-music and same-house fixes on today's main, PC + phone at home
 

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **PC picture: racers are no longer glossy.** With Smooth or Modern racer lighting the game's shine became a thin bright streak (down Sonic's quills, for one); it is soft and broad again, and the Lighting group no longer turns racers' highlights white.
+- **The "Hold B for a launch!" hint no longer shows broken letters** (seen on Night Chase); when the game's menu font is not in memory it uses plain letters.
+- **PC picture: ray-traced shadows and occlusion also leave the racers alone** (needs the updated optional graphics module), and Ultra is a little lighter in covered places.
+- **PC: the Picture page is easier to use.** "On day tracks too" (was "Extra details everywhere") sits right under Reflections. Dynamic resolution is one switch inside Upscaling and turns an upscaler on when it needs one. Presets leave depth of field, lens effects, rain and the day-track switch as you set them. Volumetric light on Ultra raises Shadows to High by itself (it needs them), and the page says so when the graphics module or ray tracing is not available.
+- **PC picture: racers keep their own colours with the picture settings on.** Sun shadows and ambient occlusion no longer shade the racers themselves (they turned grey and muddy), and the Modern racer light is much gentler (it made racers up to a quarter brighter and shiny).
+- **PC picture: High and Ultra no longer wash out or dim the picture.** Bounced light is added only where a surface is darker than the light reaching it (it lifted whole bright scenes), bloom and sun rays glow less widely, shadows and occlusion are lighter and give some light back to open ground. Every Ambient occlusion level now shades more than the one below.
+- **PC picture: "Effects" is now called "Speed lines"**, which is what it does (light streaks at the screen sides at speed); the lines are easier to see.
+- **Running Gear: Sonic no longer looks back over his shoulder while running.** That moment made him drop out of his run into the skating pose. He now keeps running; the walk backwards at a standstill is unchanged.
 - **Online: a room no longer gets stuck when player 1 leaves in the middle of a race.** In rooms of three or more, the others finished the race and then sat forever on "Game Data saved successfully. Press the A Button to continue", because that screen only listened to player 1. The next player in line now answers it, and the room goes on to the vote and the next race.
 - **PC: changing the Reflections level no longer turns off "Extra details everywhere".** With that Extra on you can now pick Low, Medium or High reflections on day tracks too. Picking a preset still turns the Extras off, as before.
 - **Chaos Emerald: a boost costs 25 rings (was 40).** Super Sonic, Super Shadow and anyone else on the Chaos Emerald now pay 25 rings per boost. It is the new option **25-ring boost** (Game rules, on by default). Turn it off for 40 rings as before (#107).

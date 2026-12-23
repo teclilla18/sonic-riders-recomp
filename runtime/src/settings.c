@@ -114,10 +114,10 @@ static const struct { const char* name; int levels; const char* const* names; co
         "the racers and lit city windows and signs. Cost: low."},
     {"Volumetric light", 5, k_levels5, "Sun rays, light scattering in the air and haze in the distance; Ultra adds sunbeams "
         "cut by the buildings (needs Shadows on High or Ultra). Cost: low, Ultra medium."},
-    {"Reflections", 4, k_levels5, "Wet streets that mirror the city, and glowing neon. Night tracks only, unless Extras > Extra details everywhere is on. Cost: low."},
+    {"Reflections", 4, k_levels5, "Wet streets that mirror the city, and glowing neon. Night tracks only, unless \"On day tracks too\" below is on. Cost: low."},
     {"Bloom", 4, k_levels5, "A soft glow round bright lights, signs and boosts. Cost: low."},
     {"Sky", 2, k_onoff, "High-detail skies: moving clouds over Metal City, stars and the Milky Way at night. Cost: none."},
-    {"Effects", 4, k_levels5, "Brighter, livelier boost pads, rails, trails and track lights. Cost: very low."},
+    {"Speed lines", 4, k_levels5, "Streaks of light at the sides of the screen at high speed, stronger while boosting; ripples on wet roads when it rains. Cost: very low."},
     {"Motion blur", 4, k_levels5, "The edges of the picture streak at high speed. Off in every preset: a matter of taste. Cost: low."},
 };
 const char* settings_pc_group_name(int g) { return g >= 0 && g < PG_GROUPS ? k_groups[g].name : ""; }
@@ -139,12 +139,15 @@ static void pc_group_values(Settings* s, int g, int l) {
     case PG_SHADOWS:
         s->sun_pos = 0;  /* the stage's own sun: the low sun put whole streets in shade and glared when ahead (user, 2026-12-18) */
         /* High and Ultra add ray-traced shadows to the screen-traced ones: alone they read weaker than Medium (audit) */
-        s->sun_shadows = rays ? LV(0, 55, 80, 80, 90) : LV(0, 55, 80, 90, 100);
-        s->rt_shadows = rays ? LV(0, 0, 0, 50, 80) : 0;
+        /* 2026-12-22: High and Ultra took 11 to 16 of 255 off whole scenes (both kinds of shadow on the same ground) */
+        s->sun_shadows = rays ? LV(0, 50, 75, 70, 75) : LV(0, 50, 75, 90, 100);
+        s->rt_shadows = rays ? LV(0, 0, 0, 30, 45) : 0;
         break;
     case PG_AO:
-        s->ao = rays ? LV(0, 40, 70, 0, 0) : LV(0, 40, 70, 85, 100);
-        s->rt_ao = rays ? LV(0, 0, 0, 35, 55) : 0;  /* 85 greyed whole building fronts */
+        /* every level shades more than the one below (frozen-frame audit, 2026-12-22: ray tracing alone at High and
+         * Ultra shaded less than the screen-traced Medium, and Medium at 70 took a tenth of the picture's light) */
+        s->ao = rays ? LV(0, 25, 45, 20, 25) : LV(0, 25, 45, 60, 75);
+        s->rt_ao = rays ? LV(0, 0, 0, 35, 48) : 0;  /* 85 greyed whole building fronts */
         break;
     case PG_GI: s->gi = LV(0, 30, 50, 75); break;
     case PG_LIGHT:
@@ -169,8 +172,17 @@ static void pc_group_values(Settings* s, int g, int l) {
     }
 }
 #undef LV
-void settings_pc_group_set(int g, int l) { pc_group_values(&g_settings, g, l); }
+void settings_pc_group_set(int g, int l) {
+    pc_group_values(&g_settings, g, l);
+#ifdef _WIN32
+    /* Volumetric light on Ultra is sunbeams cut by ray-traced shadows: the two levels move together */
+    if (g == PG_VOLUME && l == 4 && settings_pc_group_get(PG_SHADOWS) < 3) pc_group_values(&g_settings, PG_SHADOWS, 3);
+    if (g == PG_SHADOWS && l < 3 && g_settings.pc_volume > 0) pc_group_values(&g_settings, PG_VOLUME, 3);
+#endif
+}
 int settings_pc_group_get(int g) {
+    /* the sky is off at blend 0 whatever its parts say (a fresh settings file has them on: the row read "Custom") */
+    if (g == PG_SKY && g_settings.pc_sky == 0) return 0;
     for (int l = 0; l < settings_pc_group_levels(g); l++) {
         Settings t = g_settings;
         pc_group_values(&t, g, l);
@@ -208,9 +220,19 @@ static void preset_values(Settings* s, int preset) {
     s->grade_bright = s->grade_warm = 0;
     s->grade_sat = original ? 100 : 112;
     s->grade_contrast = original ? 100 : 104;
-    s->rain = s->far_blur = s->lens = 0;
-    s->neon_auto = 1;  /* the Extras, "Extra details everywhere" included, are off in every preset */
+    /* depth of field, lens, rain and "on day tracks too" are a matter of taste: a preset leaves them as they are */
     for (int g = 0; g < PG_GROUPS; g++) pc_group_values(s, g, levels[preset][g]);
+}
+
+/* SR_AUDIT (render_gl.c, testing): set one picture control by its settings.ini name; "preset" picks a preset,
+ * "group<N>" a quality group's level. Not saved. Returns 0 for an unknown name. */
+int settings_test_set(const char* key, int v) {
+    if (!strcmp(key, "preset")) { preset_values(&g_settings, v); return 1; }
+    if (!strncmp(key, "group", 5)) { pc_group_values(&g_settings, atoi(key + 5), v); return 1; }
+    if (!strcmp(key, "neon_all")) { g_settings.neon_auto = !v; return 1; }
+    for (size_t i = 0; i < sizeof controls / sizeof controls[0]; ++i)
+        if (!strcmp(key, controls[i].name)) { *controls[i].value = v; return 1; }
+    return 0;
 }
 
 /* 1 when the current picture settings are exactly what a preset gives (the menu marks that preset) */

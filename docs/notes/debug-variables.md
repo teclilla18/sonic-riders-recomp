@@ -28,6 +28,8 @@ to 8 KB). "PC" = desktop build only. Details: grep the variable in this file and
 - `SR_QUALITY_LOG=1` prints measured GPU windows. `SR_QUALITY_LEVEL=0..3` forces a reduction during races
   only if allowed by `pc_adapt`, output scale and reconstruction mode. `SR_NO_PREWARM=1` skips PC picture
   shader preparation on startup. These tests check for presence except the numbered overrides.
+- `SR_AUDIT=<file>` + `SR_AUDIT_AT=<picture>[,...]` (PC, offline race): at those shown pictures the game is held and the same frame is drawn again with every line of the file (`name key=value,...`; keys are settings.ini names of picture options, `preset=N`, `group<N>=<level>`, `neon_all`, `chr_view=1` = show the racer mask; the line `base` is applied before every other line), 40 times each, saved as `build/audit/<picture>_<name>.png` with `[audit] ... gpu ms` in the log. Start the run with `sun_rays=1,speed_blur=1,pc_effects=1` in settings.ini, or the frame holds no sun and speed data. Tools and how to read the result: `tools/picture_audit/`, docs/notes/picture-presets.md.
+- `SR_NO_RACER_MASK=1` (PC): sun shadows and ambient occlusion also shade the racers, as before 2026-12-22. `SR_CHRLOG=1`: how many racer draws the mask holds.
 - `SR_PHOTO_TEST=7601` takes a clean photo on that presented picture during an offline race and resumes.
 - Windows defaults to `pc_sky=100` when the profile has no saved value. See [sky files](remaster-look.md).
 - `SR_HDR_PROBE=1` with `SR_MINIMIZED` tests hidden FP16 presentation and logs peak and above-white sample counts at frames 600, 5451 and 7601. No monitor mode changes.
