@@ -65,3 +65,17 @@ The lean and crouch studies 104–111 have different start and end poses. Evalua
 ## Tested (2026-12-14, PC, scripted Metal City, game AI drives player 1)
 
 See docs/HISTORY.md 2026-12-14.
+
+## Running Shoes of an added character (2026-12-22)
+
+- character.ini: `running_shoes = <gear name>` adds a row at start-up (`rs_add_row`, up to `RS_ROWS` rows in all;
+  folder `running-shoes/<Name>/`), style RUN. `running_shoes_clips = Sonic`: files its own folder lacks come from
+  that folder, and the racer runs with Sonic's code paths (`shoes_like_sonic`). `running_shoes_pack = <file>`: the
+  character's body on the skeleton those clips were made on (tools/zg_build_characters.py writes
+  `shoes-body.pack`, the same re-fit on Sonic's 71 joints); served as `P<letter>98`, which `shoes_path` asks for
+  instead of `00`. Its inverse binds differ from Sonic's, so `shoes_signature` (rr_anim.c) counts it as Sonic's.
+- Only that character is offered the gear (`char_slots_gear_rider`; the record's mask is its own id's bit).
+- Not done: a card slot (rows past `RS_MAX` show the cloned skate gear's card), its own shoe model on the card,
+  online (a row adds a gear id).
+- Tested: PC, scripted Metal City, Blaze on gear 43 (poked): on foot with Sonic's run, start meter, no crash
+  [pictures]. Not played by hand; the Player Entry list was not walked.

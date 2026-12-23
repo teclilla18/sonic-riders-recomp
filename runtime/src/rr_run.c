@@ -886,7 +886,8 @@ void rr_move_step(uint32_t racer) {
     }
     /* Sonic, and Shadow on his Shoes. Online he keeps the game's own pace (accelerates by himself, like any gear): this stick pace
      * follows a local option and a local tuning file, which game memory may not follow in a session. */
-    if (netplay_in_session() || (ld8(racer + GAME_RACER_CHARACTER) != 0 && !shadow)) return;
+    int shoes_like_sonic(uint32_t racer);
+    if (netplay_in_session() || (!shoes_like_sonic(racer) && ld8(racer + GAME_RACER_CHARACTER) != 0 && !shadow)) return;
     const int auto_accel = g_settings.shoes_auto_accel;
     if (shoes && !shoes_race_started()) return;
     if (ld8(racer + R_STATE) != 5 || (ld32(racer + R_FLAGS) & (F_BOOST | F_DRIFT_DASH))) return;

@@ -4324,3 +4324,13 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   [tested: PC pictures]. The two CC0 sound clips are tracked (guard list OWN_SOUND, the user's decision).
   Agent note: a background job does not see the caller's variables; a run without SR_CUSTOM_ROOT races other
   characters.
+
+## 2026-12-22 (night): Blaze's Shoes
+
+- Asked for: Running Shoes for Blaze from her own boots, with the maintainer's Sonic run animation. Sonic's clips
+  are checked against his exact skeleton, so retargeting was avoided: the builder writes a second copy of her body
+  re-fitted on Sonic's joints, the Shoes' table takes rows from character.ini, and that body counts as Sonic's for
+  the clips (docs/notes/running-shoes.md "Running Shoes of an added character") [tested: PC pictures, gear poked].
+- Unproven: picking the gear by hand in Player Entry, its card (no slot yet), tricks and attacks on the Sonic
+  skeleton with her base's animation sets, 2-4 players. Planned by the user, not started: Fly type on these Shoes,
+  a phoenix form on flight ramps, her boost after her handheld game.

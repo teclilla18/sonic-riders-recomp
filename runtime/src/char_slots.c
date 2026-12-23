@@ -83,6 +83,8 @@ typedef struct {
     uint8_t own_set[26];    /* the set letters its files folder brings (P?<letter>) */
     int boost_pass;         /* boost_pass = <level 1-3>: from that gear level its boost goes through rivals and still hits them */
     int boost_snd, attack_snd[3];  /* boost_sound, attack_sound_<1-3> = <file.wav> [, <gain dB>]: voice_bank.c handles */
+    char shoes_name[48], shoes_pack[64], shoes_clips[32];  /* running_shoes = <gear name>, running_shoes_pack, running_shoes_clips */
+    int shoes_row;          /* its Running Shoes row (running_shoes.c), -1 = none */
     int boost_level;        /* boost_level = <1-3>: boost_effect and boost_sound only from that gear level (default 1) */
     int boost_fx;           /* boost_effect = fire: 2 (a cone of flame round the racer while it boosts) */
     int attack_fx;          /* attack_effect = psychic: 1 (a cyan aura on the attacker and on the racer it hits) */
@@ -291,6 +293,9 @@ static int read_ini(Added* a, const char* dir, const char* folder) {
                 else if (k[13] >= '1' && k[13] <= '3') a->attack_snd[k[13] - '1'] = h;
             }
         }
+        else if (!strcasecmp(k, "running_shoes")) snprintf(a->shoes_name, sizeof a->shoes_name, "%s", v);
+        else if (!strcasecmp(k, "running_shoes_pack")) snprintf(a->shoes_pack, sizeof a->shoes_pack, "%s", v);
+        else if (!strcasecmp(k, "running_shoes_clips")) snprintf(a->shoes_clips, sizeof a->shoes_clips, "%s", v);
         else if (!strcasecmp(k, "boost_level")) a->boost_level = atoi(v);
         else if (!strcasecmp(k, "boost_effect")) a->boost_fx = !strcasecmp(v, "fire") ? 2 : 0;
         else if (!strcasecmp(k, "attack_effect")) a->attack_fx = !strcasecmp(v, "psychic") ? 1 : !strcasecmp(v, "fire") ? 2 : 0;
@@ -557,6 +562,15 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
     for (int k = 0; k < g_nadded; k++) {
         Added* a = &g_added[k];
         a->id = FIRST_ADDED + k;
+        a->shoes_row = -1;
+        if (a->shoes_name[0]) {  /* its own Running Shoes: a row of the Shoes' table, a gear only it may pick */
+            int rs_add_row(int character, const char* folder, const char* gear_name, const char* description, int style, const char* clips);
+            char text[160];
+            snprintf(text, sizeof text, "%s's own shoes.\n%s only.", a->name, a->name);
+            a->shoes_row = rs_add_row(a->id, a->name, a->shoes_name, text, 0, a->shoes_clips[0] ? a->shoes_clips : NULL);
+            rt_log("[chars] %s: Running Shoes \"%s\" (row %d%s%s)", a->name, a->shoes_name, a->shoes_row,
+                   a->shoes_clips[0] ? ", clips of " : "", a->shoes_clips);
+        }
         g_base_of[a->id] = (uint8_t)a->base;
         if (a->voice_none) make_silent_voice(a, cache, add);
         if (a->letter) {  /* a given letter: that letter's files as they are (tests) */
@@ -714,6 +728,24 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
             board += strstr(report, "gear: 0 meshes") == NULL;
             if (!strcmp(nm + 2, "00")) rt_log("[chars] %s %s from %s: %s", a->name, disc, nm, report);
         }
+        if (a->shoes_pack[0]) {  /* its body for the Running Shoes (on the skeleton the borrowed clips were made on): P<l>98 */
+            char sp[700], host[800], disc[8];
+            snprintf(sp, sizeof sp, "%s/%s", a->dir, a->shoes_pack);
+            size_t srawn = 0, sn = 0, outn = 0;
+            uint8_t* sraw = read_file(sp, &srawn);
+            uint8_t* sbody = sraw ? racer_pack_unpack(sraw, srawn, &sn) : NULL;
+            free(sraw);
+            char report[256] = "";
+            uint8_t* out = sbody ? racer_pack_compose(sbody, sn, NULL, 0, a->rebind, a->nrebind, &outn, report, sizeof report) : NULL;
+            free(sbody);
+            snprintf(disc, sizeof disc, "P%c98", a->letter);
+            snprintf(host, sizeof host, "%s/%s", dir, disc);
+            FILE* f = out ? fopen(host, "wb") : NULL;
+            if (f && fwrite(out, 1, outn, f) == outn) { add(disc, host, outn); rt_log("[chars] %s %s: its Running Shoes body (%s)", a->name, disc, a->shoes_pack); }
+            else rt_log("[chars] %s: its Running Shoes body %s not made: %s", a->name, a->shoes_pack, report);
+            if (f) fclose(f);
+            free(out);
+        }
         if (any_glb) {  /* its boardless file (gears with their own model): the pack as it is, rebinds applied */
             size_t outn = 0;
             char report[256] = "";
@@ -819,7 +851,12 @@ static void gears_linked(void) {
 }
 
 /* patches.txt: the Player Entry gear cycler (f_81941560) wraps after the last gear id, added gears included */
-int char_slots_gear_last(void) { return g_gear_last; }
+int char_slots_gear_last(void) {
+    int rs_gear_of_row(int row);
+    int last = g_gear_last;
+    for (int row = 0; row < 6; row++) if (rs_gear_of_row(row) > last) last = rs_gear_of_row(row);  /* added characters' Shoes */
+    return last;
+}
 /* the added gear of a gear id (racer +0xBB), -1 = none; its name (folder gear/<Name>/ for the renderer) */
 int registry_gear_index(int gear) {
     for (int k = 0; k < g_ngears; k++)
@@ -2286,7 +2323,10 @@ uint32_t char_slots_gear_rider(uint32_t racer, uint32_t gear, uint32_t bit) {
     {   /* added characters have no Running Shoes of their own yet: their base's are not offered (user, 2026-12-22) */
         int rs_row_of_gear(uint32_t gear);
         const int id = (int)ld8(racer + 0xBA);
-        if (id >= FIRST_ADDED && added_of(id) && rs_row_of_gear(gear) >= 0) return 0;
+        if (id >= FIRST_ADDED && added_of(id) && rs_row_of_gear(gear) >= 0) {
+            /* Running Shoes: only its own pair (the gear's mask is its own id's bit, which the game's check never asks for) */
+            return rs_row_of_gear(gear) == added_of(id)->shoes_row ? 1u << (id & 31) : 0;
+        }
         /* a gear only one character may ride (Type-W is Wave's) stays that character's: an added character counts as
          * its base in the game's rider check, so it would be offered it (user, 2026-12-23) */
         /* gear 0 is every character's own signature board (for the base: Wave's Type-W, say). An added character

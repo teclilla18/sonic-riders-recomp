@@ -177,6 +177,15 @@ static uint32_t skeleton_signature(const Nodes* nodes) {
     return h;
 }
 
+/* The signature the Shoes' clips are checked against. A character whose Running Shoes borrow Sonic's clips brings a
+ * copy of its body on Sonic's skeleton (character.ini running_shoes_pack): the same joints, its own skin binding, so
+ * the inverse bind matrices differ and the plain signature would refuse it. It counts as Sonic's. */
+static uint32_t shoes_signature(uint32_t racer, const Nodes* nodes) {
+    int shoes_like_sonic(uint32_t racer);
+    if (nodes->n == RR_SKATE_NODES && ld8(racer + GAME_RACER_CHARACTER) != 0 && shoes_like_sonic(racer)) return 0x1D2D669Au;
+    return skeleton_signature(nodes);
+}
+
 static void read_pose(Pose* p, uint32_t trs, int n) {
     for (int i = 0; i < n; i++) {
         uint32_t ea = trs + 0x28u * (uint32_t)i;
@@ -1117,7 +1126,7 @@ static void sonic_clip_pose(const RrSkel* sk, Pose* pose) {
     static uint32_t sig_obj;
     static int sig_ok;
     uint32_t obj = g_nodes.node_ea[0];
-    if (obj != sig_obj) { sig_obj = obj; sig_ok = skeleton_signature(&g_nodes) == 0x1D2D669Au; }
+    if (obj != sig_obj) { sig_obj = obj; sig_ok = shoes_signature(sk->racer, &g_nodes) == 0x1D2D669Au; }
     if (getenv("SR_SONICWHY")) { static int told = -1; int code = sig_ok ? 1 : 0; if (code != told) { told = code; rt_log("[sonicwhy] sig_ok %d signature %08X nodes %d menu %d index %d", sig_ok, skeleton_signature(&g_nodes), sk->n, sk->menu, sk->index); } }
     if (!sig_ok || !air_set_ready(1) || !air_clip[S_RUN].frames || !air_clip[S_DASH].frames) return;
     SonicHist* h = &hist[sk->index];
@@ -1278,7 +1287,7 @@ static void sonic_air_pose(const RrSkel* sk, Pose* pose) {
     static uint32_t sig_obj;
     static int sig_ok;
     uint32_t obj = g_nodes.node_ea[0];
-    if (obj != sig_obj) { sig_obj = obj; sig_ok = skeleton_signature(&g_nodes) == 0x1D2D669Au; }
+    if (obj != sig_obj) { sig_obj = obj; sig_ok = shoes_signature(sk->racer, &g_nodes) == 0x1D2D669Au; }
     if (!sig_ok || !air_set_ready(1) || !air_clip[S_FALL].frames) return;
     static struct { uint32_t obj, last; float phase, rise, boost; int land, was_air; } hs[RR_RACERS];
     uint32_t racer = sk->racer, step = ld32(STEP_COUNTER), dsteps = step - hs[sk->index].last;
@@ -1700,7 +1709,7 @@ static void build_pose(int ri) {
     sk.racer = g_cap[ri].racer;
     sk.index = ri;
     sk.menu = 0;
-    sk.signature = shoes_racer_on(sk.racer) ? skeleton_signature(&g_nodes) : 0;
+    sk.signature = shoes_racer_on(sk.racer) ? shoes_signature(sk.racer, &g_nodes) : 0;
     for (int i = 0; i < n; i++) {
         Mtx ib;
         sk.flags[i] = g_nodes.flags[i];
@@ -1747,7 +1756,8 @@ static void build_pose(int ri) {
         static int noball = -1;
         if (noball < 0) { const char* e = getenv("SR_SONICANIM"); noball = e && !strcmp(e, "noball"); }
         int shoes_charge_ball(uint32_t racer);
-        int own_ball = !noball && shoes_racer_on(sk.racer) && ld8(sk.racer + GAME_RACER_CHARACTER) == 0 &&
+        int shoes_like_sonic(uint32_t racer);
+        int own_ball = !noball && shoes_like_sonic(sk.racer) &&
                        ld8(sk.racer + 0x102Eu) == 1 && ld8(sk.racer + 0x1034u) == 5 && (ld32(sk.racer + 0xA28u) & 0x400u) &&
                        !shoes_charge_ball(sk.racer);  /* the start charge draws its own ball (rr_run.c) */
         {   /* The spin attack belongs to a boost that BEGAN at Lv. 2. A boost begun at Lv. 1 that reaches Lv. 2 on the
@@ -1762,7 +1772,7 @@ static void build_pose(int ri) {
         }
         if (!own_ball) {
             rr_run_apply(&sk, &g_pose);
-            if (shoes_racer_on(sk.racer) && ld8(sk.racer + GAME_RACER_CHARACTER) == 0) { sonic_clip_pose(&sk, &g_pose); sonic_air_pose(&sk, &g_pose); }
+            if (shoes_like_sonic(sk.racer)) { sonic_clip_pose(&sk, &g_pose); sonic_air_pose(&sk, &g_pose); }
         }
     }
     rr_pose_apply(ri, &g_pose.t[0][0], &g_pose.q[0][0], &g_pose.s[0][0], n, g_nodes.parent);

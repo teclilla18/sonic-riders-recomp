@@ -23,8 +23,8 @@ import tempfile
 CHARACTERS = [  # name, body pack, motion-table suffix, gear pack, gear name, base racer's file letter, sets left out,
     # the base's attack props that become a ball of fire and a blade of fire (() = none; None = the base's riding
     # sets as they are)
-    ("Silver", "CIDEF_1V.P", "SLV", "G_SLV.P", "Psychic Wave", "D", (0, 26), ()),
-    ("Blaze", "CBDEF_1V.P", "BLZ", "G_BLZ.P", "Flame Lance", "W", (0, 29), ("bomb.gvr", "renchi.gvr")),
+    ("Silver", "CIDEF_1V.P", "SLV", "G_SLV.P", "Psychic Wave", "D", (0, 26), (), None),
+    ("Blaze", "CBDEF_1V.P", "BLZ", "G_BLZ.P", "Flame Lance", "W", (0, 29), ("bomb.gvr", "renchi.gvr"), "S"),
 ]
 SETS = ("BD", "SK", "BK", "AR", "SF", "WH", "SW", "WK")
 CVM_BASE = 0x1800  # a .cvm is this header followed by a plain ISO9660 image
@@ -198,7 +198,7 @@ def main():
             return unpack(f.read(size))
 
     todo = [c for c in CHARACTERS if not a.only or c[0].lower() == a.only.lower()]
-    for step, (name, body, suffix, gear_pack, gear_name, base_letter, left_out, fire_attack) in enumerate(todo, 1):
+    for step, (name, body, suffix, gear_pack, gear_name, base_letter, left_out, fire_attack, shoes_base) in enumerate(todo, 1):
         print("STEP %d/%d %s" % (step, len(todo), name), flush=True)
         work = tempfile.mkdtemp(prefix="zgbuild-")
         try:
@@ -219,6 +219,10 @@ def main():
                 pack, kept, ntex, _ = refit(os.path.join(work, "body"), riders_file(a.riders, "P%s00" % base_letter), set(left_out))
                 with open(os.path.join(cdir, "body.pack"), "wb") as f:
                     f.write(pack)
+                if shoes_base:  # the same body on another racer's skeleton, for Running Shoes that borrow its clips
+                    spack = refit(os.path.join(work, "body"), riders_file(a.riders, "P%s00" % shoes_base), set(left_out))[0]
+                    with open(os.path.join(cdir, "shoes-body.pack"), "wb") as f:
+                        f.write(spack)
                 # its own riding sets (board O, skates S, bike B, P): each carries the base racer's attack figure, the
                 # base's own upper body with what it holds, drawn over the racer in the stronger attacks. The copies
                 # lose the base's body; Blaze's hold fire. Served in place of the base's (char_slots.c "files").

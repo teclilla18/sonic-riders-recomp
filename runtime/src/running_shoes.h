@@ -33,11 +33,18 @@ typedef struct {
     const char* gear_name;  /* shown in menus and logs, and the Player Entry card's name */
     const char* description;  /* the card's Information box: the game's font, its own line breaks, four lines fit */
     int style;              /* RS_STYLE_* */
+    const char* clips;      /* NULL, or the folder whose files are used where this row's own folder has none */
 } RsChar;
 
 #define RS_MAX 2  /* rows with a card slot in game memory (shoes_gear.c); more rows need more slots there */
 
+#define RS_ROWS 6  /* rows in all: the table's and those added characters bring (rs_add_row) */
+
 int rs_count(void);
+/* An added character's Running Shoes (char_slots.c, character.ini running_shoes = <gear name>): one more row, before
+ * the game's tables are extended (rel_moves_linked). Returns the row, -1 = no room. Strings are copied. */
+int rs_add_row(int character, const char* folder, const char* gear_name, const char* description, int style, const char* clips);
+int rs_row_added(int row);                /* 1 = a row of an added character */
 const RsChar* rs_row(int row);
 int rs_row_of_character(int character);  /* -1 = no Running Shoes */
 int rs_row_of_gear(uint32_t gear);        /* shoes_gear.c: -1 = another gear */

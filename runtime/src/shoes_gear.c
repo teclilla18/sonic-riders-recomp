@@ -28,12 +28,13 @@ unsigned long long gx_frames_presented(void);
 #define GEAR_SELECTOR 0x819D55F8u     /* shop grid: (u16 flag, s16 character) */
 
 /* One gear per Running Shoes row (running_shoes.c), in table order after the game's own gears. */
-static int g_rs_gear[RS_MAX] = {-1, -1};  /* its gear id, -1 = not added */
-static int g_rs_flag[RS_MAX] = {-1, -1};  /* its model / flag index (the save's gear status byte) */
+static int g_rs_gear[RS_ROWS] = {-1, -1, -1, -1, -1, -1};  /* its gear id, -1 = not added */
+static int g_rs_flag[RS_ROWS] = {-1, -1, -1, -1, -1, -1};  /* its model / flag index (the save's gear status byte) */
 static int g_clone = -1;  /* the skate gear every Running Shoes gear is cloned from */
 
 int shoes_gear_id(void) { return g_rs_gear[0]; }
 int shoes_gear_clone(void) { return g_clone; }
+int rs_gear_of_row(int row) { return row >= 0 && row < RS_ROWS ? g_rs_gear[row] : -1; }
 int shoes_gear_flag(void) { return g_rs_flag[0]; }
 
 /* the Running Shoes row of a gear id, -1 = another gear */
@@ -164,6 +165,13 @@ uint32_t shoes_side_gear(uint32_t gear) {
 int shoes_racer_on(uint32_t racer) {
     int row = rs_racer_row(racer);
     return row >= 0 && rs_row(row)->style == RS_STYLE_RUN;
+}
+
+/* on Running Shoes that run the way Sonic does: Sonic himself, or a character whose row borrows his clips */
+int shoes_like_sonic(uint32_t racer) {
+    int row = rs_racer_row(racer);
+    if (row < 0 || rs_row(row)->style != RS_STYLE_RUN) return 0;
+    return rs_row(row)->character == 0 || (rs_row(row)->clips && !strcmp(rs_row(row)->clips, "Sonic"));
 }
 
 int shadow_shoes_racer(uint32_t racer) {
@@ -627,8 +635,9 @@ void shoes_path(Cpu* cpu) {
     char was[8];
     memcpy(was, s + b, (size_t)len);
     was[len] = 0;
-    st8(name + (uint32_t)b + 2, '0');  /* the character's own default file: his real shoes, no skates */
-    st8(name + (uint32_t)b + 3, '0');
+    /* the character's own default file: his real shoes, no skates. An added character: its file for the Shoes (98) */
+    st8(name + (uint32_t)b + 2, rs_row_added(row) ? '9' : '0');
+    st8(name + (uint32_t)b + 3, rs_row_added(row) ? '8' : '0');
     if (len == 5) st8(name + (uint32_t)b + 4, 0);  /* the full model in multiplayer too (see Shadow's above) */
     static int logged;
     if (logged++ < 16) rt_log("[shoes] file %s served as the character's own %c%c00%s", was, s[b], s[b + 1],
