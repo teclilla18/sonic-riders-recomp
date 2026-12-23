@@ -58,6 +58,9 @@ def main():
                     help="<seat>:<SR_AUTO_PICK value>, e.g. 1:0,-1,soap (Sonic's Soap Shoes) or 2:10,19 (Super Shadow); "
                          "default: seat 1 Sonic's Shoes, the others Shadow's Shoes")
     ap.add_argument("--seat-env", action="append", default=[], help="extra <seat>:KEY=VALUE for one game, e.g. 1:SR_CAMTARGET=2")
+    ap.add_argument("--real-server", action="store_true",
+                    help="no local server and no delay proxies: the games use the online server built into them "
+                         "(this branch's builds have their own online version number, so only they can meet)")
     ap.add_argument("--leave", action="append", default=[],
                     help="<seat>:<race frame>: that seat's window is asked to close once it has logged that race frame "
                          "(a player who closes the game: it says goodbye to the room first); the run goes on")
@@ -76,13 +79,14 @@ def main():
     delays = [float(x) for x in args.seat_ms.split(",")] if args.seat_ms else [0.0] * args.players
     delays += [0.0] * (args.players - len(delays))
     relay_log = (root / "relay.log").open("wb")
-    relay = subprocess.Popen([str(args.relay_exe.resolve()), "-udp", f"127.0.0.1:{args.relay_port}",
-                              "-status", f"127.0.0.1:{args.relay_port + 1}", "-debug"], stdout=relay_log, stderr=relay_log,
-                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    relay = None if args.real_server else subprocess.Popen(
+        [str(args.relay_exe.resolve()), "-udp", f"127.0.0.1:{args.relay_port}",
+         "-status", f"127.0.0.1:{args.relay_port + 1}", "-debug"], stdout=relay_log, stderr=relay_log,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     proxies, games, logs = [], [], []
     killed = set()
     try:
-        for i in range(args.players):
+        for i in range(0 if args.real_server else args.players):
             px = netem_proxy.Proxy(("127.0.0.1", args.relay_port + 10 + i), ("127.0.0.1", args.relay_port),
                                    delays[i], args.jitter_ms, args.loss, seed=1 + i)
             threading.Thread(target=px.run, daemon=True).start()
@@ -109,9 +113,11 @@ def main():
             env = {k: v for k, v in os.environ.items() if not k.startswith("SR_")}
             env.update(SR_WINDOW="1280x720", SR_MINIMIZED="1", SR_LOGSYNC="1", SR_NOAUDIO="1", SR_NOGAMEPADS="1",
                        SR_SCREEN="3", SR_FRAMERATE="0", SR_FPS="0", SR_UPDATECHECK="0",
-                       SR_RELAY=f"127.0.0.1:{args.relay_port + 10 + i}", SR_AUTO_ONLINE="host" if i == 0 else "join",
+                       SR_AUTO_ONLINE="host" if i == 0 else "join",
                        SR_AUTO_PLAYERS=str(args.players), SR_AUTO_DRIVE="1", SR_SS=str(args.ss), SR_SS_LOG="300",
                        SR_SS_SHOT=args.shots, SR_SS_EXTRAP="1" if args.extrap else "0")
+            if not args.real_server:
+                env["SR_RELAY"] = f"127.0.0.1:{args.relay_port + 10 + i}"
             for kv in args.env:
                 k, v = kv.split("=", 1)
                 env[k] = v
@@ -188,7 +194,8 @@ def main():
                 g.wait(timeout=10)
             except subprocess.TimeoutExpired:
                 g.kill()
-        relay.terminate()
+        if relay:
+            relay.terminate()
         for px in proxies:
             px.stop()
         print("games still running:", sum(g.poll() is None for g in games), flush=True)

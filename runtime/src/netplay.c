@@ -2804,19 +2804,6 @@ static int end_lead(void) {
  * - Both screens listen to player 1. When that player has left, the lowest seat still here answers them (A goes to
  *   every controller). g_left_seen comes from the input stream, so every machine picks the same seat.
  * All of it is game state written the same frame on every machine. */
-/* SR_TEST_NOLEADFIX=1 (comparison runs): the behaviour before 2026-12-22, when the seat that answers for a player 1
- * who left was silenced like every other finished player and the save notice was not covered. */
-static int end_lead_fix(void) {
-    static int on = -1;
-    if (on < 0) on = getenv("SR_TEST_NOLEADFIX") == NULL;
-    return on;
-}
-/* the seat that answers the end-of-race screens: player 1, or the lowest seat still here once player 1 has left */
-static int end_lead(void) {
-    if (!(g_left_seen & 1u)) return 0;
-    for (int p = 1; p < g_players; p++) if (!(g_left_seen & (1u << p))) return p;
-    return -1;
-}
 static void native_end_menu(GcPad* pads) {
     uint32_t mode = GAME_MODE();
     static int past_results;  /* this race has shown its results: what follows until the menus is the way out */
