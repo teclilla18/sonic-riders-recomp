@@ -4371,3 +4371,4 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   down on the board body [tested: PC pictures; eyes in a Blender render]. Two reports not reproduced (note).
 - Eighth pass: the whole V2 figure is out (user); on the Shoes she is her own body again, with only the model's
   heels worn on her feet (`running_shoes_model_body`, body file 97 without boots in a race) [tested: PC pictures].
+- Ninth pass: worn heels off (clipping); Shoes model = User8411-s7u's Blaze, colours fixed (linear factors) [tested: PC pictures].

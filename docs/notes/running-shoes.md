@@ -208,3 +208,10 @@ Eighth pass (2026-12-23, user: the whole V2 figure looks off; her own body with 
   in the plain follow mode a part moves by (base joint - FIRST joint listed for that base), so listing every joint
   put the pair on the ground under her.
   [tested: PC race pictures, start line and run; log "PY97". Not seen from the side or front yet.]
+
+Ninth pass (2026-12-23): the heels worn over her own body clipped with her boots (user) and are off
+(`running_shoes_model_body` commented out in her local character.ini; the code stays). Her Shoes model is now a
+rigged .glb by User8411-s7u, whole: `tools/shoes_model_glb_blender.py` (tail -58 degrees, rest pose, 512 px),
+`tools/glb_display_colors.py`, `tools/shoes_model_follow.py`. Lesson: glTF colour factors are linear light and the
+racer drawing uses them as shown colours, so a figure coloured by factors alone (coat 0.23/0.11/0.64) came out dark
+blue; the tool rewrites them to sRGB [tested: PC race pictures beside the user's reference picture].
