@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **PC picture: racers keep their own colours with the picture settings on.** Sun shadows and ambient occlusion no longer shade the racers themselves (they turned grey and muddy), and the Modern racer light is much gentler (it made racers up to a quarter brighter and shiny).
+- **PC picture: High and Ultra no longer wash out or dim the picture.** Bounced light is added only where a surface is darker than the light reaching it (it lifted whole bright scenes), bloom and sun rays glow less widely, shadows and occlusion are lighter and give some light back to open ground. Every Ambient occlusion level now shades more than the one below.
+- **PC picture: "Effects" is now called "Speed lines"**, which is what it does (light streaks at the screen sides at speed); the lines are easier to see.
 - **Running Gear: Sonic no longer looks back over his shoulder while running.** That moment made him drop out of his run into the skating pose. He now keeps running; the walk backwards at a standstill is unchanged.
 - **PC: changing the Reflections level no longer turns off "Extra details everywhere".** With that Extra on you can now pick Low, Medium or High reflections on day tracks too. Picking a preset still turns the Extras off, as before.
 - **PlayStation 5 (jailbroken), alpha.** A community-contributed PS5 version: the game is built on a Windows PC (or Linux) from your own disc with `setup.ps1 -Target ps5` or the PS5 installer, then sent to the console over FTP. Online works with PC. The console layer is in `ps5/`; guide: docs/install-ps5.md. Not tested by the maintainer on hardware (no PS5 here).
