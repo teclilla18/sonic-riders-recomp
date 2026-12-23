@@ -92,6 +92,11 @@ static void live_rows(void) {
         else if (server) live_row(L_READY, r->ready[r->seat] ? "Ready" : "Get Ready");
         else live_row(L_NONE, "Connected");
         if (v->my_code[0]) live_row(L_NONE, v->my_code);
+        else if (host && !server && online_choice == ONLINE_LOCAL && v->my_ip[0]) {  /* what others type in Enter Address */
+            char line[32];
+            snprintf(line, sizeof line, "%s%s", strlen(v->my_ip) > 12 ? "" : "Address ", v->my_ip);
+            live_row(L_NONE, line);
+        }
         for (int i = 0; i < seats && i < LAN_MAX_PLAYERS; ++i) {
             int used = server ? r->used[i] : i < v->players;
             const char* name = server ? r->names[i] : v->names[i];

@@ -31,6 +31,16 @@ Pick a name on your first visit. Online uses a separate save.
 
 When everyone is in the room and ready, the host selects **Start race**.
 
+### Which address do I share?
+
+Most players never need one: use **Quick Race** or a room code. **Enter Address** under **Local Network** is for these cases:
+
+- **Same Wi-Fi, but the race is not in the list:** the host's room shows **Address** with numbers. Type those.
+- **A VPN such as ZeroTier or Hamachi:** the host shares the address the VPN program shows for their device. The address in the
+  game's room is the home network's, which friends elsewhere cannot use.
+- **Your own server or tunnel:** share the name and port that service gave you, such as `play.example.com:12345`. It must
+  send UDP to port 7778 on the host's device.
+
 ### Add someone between races
 
 If a public room is racing and has a free seat, select **Request to join** to notify the host and racers. Each player can send a request once every 90 seconds. Watch **Open rooms** and select **Join** when the room reopens.

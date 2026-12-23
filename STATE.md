@@ -14,7 +14,7 @@ real "beat the opponent" chapters, Switch / Android builds and speed, hands-on p
 ## Local Network: addresses with letters and ports (2026-12-23, on main, not released)
 
 **Implemented:** the address field takes a name and an optional `:port` (lan_address.h, lan_lobby.c; looked up on a helper
-thread). NET_COMPAT unchanged. **Tested** on PC only: `tests/lan_address_test.c`; a self-driving three-player room, one
+thread). The host's room shows its own address (native_lobby.inc; not a VPN's). NET_COMPAT unchanged. **Tested** on PC only: `tests/lan_address_test.c`; a self-driving three-player room, one
 guest by name through a one-port UDP forwarder, one by number: 7,800 frames equal, about 6,400 of them racing; a wrong
 name gives its message. **Not tested:** a real server or tunnel, phones, typing by hand. **Not accepted** yet.
 **Input delay** (on `claude/release-0157`): 4 frames as always, unless 30 answers from a guest were all slower than 70 ms; then

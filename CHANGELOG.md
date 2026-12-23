@@ -9,6 +9,8 @@
 - **Local Network: the host's address can be a name with letters.** The address box (now **Enter Address**) took only
   numbers and dots. It now also takes names, and a port at the end when your server uses its own, for example
   `play.example.com:12345`. Number addresses work as before.
+- **Local Network: the host sees the address to share.** The host's room now shows it, for a player who does not see the race
+  in the list. With a VPN, share the address the VPN program shows instead.
 - **Local Network: far-away rooms no longer crawl.** These rooms always used the same short button delay, too short for a
   VPN (ZeroTier, Hamachi) or a server far away. The host now measures the ping and gives such a room the delay it needs.
   On a normal home network nothing changes: the delay stays as short as before. Everyone needs this version for it.

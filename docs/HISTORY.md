@@ -4245,6 +4245,8 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   (median 67-100 ms, real ping 5 ms). Now the quickest answer decides (`best`, line at 70 ms, far only after 30 slow answers):
   S23 4 frames; PC on full load with 0 / 20 ms 4 frames; 70 ms 9 frames; 200 ms 16 frames [confirmed].
 - Names ending in `.local` are not reliable on the S23: the phone's own lookup found the PC once, then timed out (ping too).
+- The host's room did not show its address since online moved into the game's menus (v0.15.0); a row "Address <ip>" is back
+  (pictures on PC, room of two still equal) [confirmed]. It is the default route's address, so not a VPN's.
 - v0.15.7 prepared on `claude/release-0157`: version texts, guides, progress card. NET_COMPAT stays 50, so v0.15.6 can join.
   The PowerVR fix below is merged into it too (user: next release).
 
