@@ -639,3 +639,18 @@ pictures) becomes a smaller ball of the same blue fire. `attack_pack(..., hit_te
 third mark (green, magenta, magenta, green; `fire_texture(blob, True, 3)`); gx_texture.c knows three kinds (12 marked
 pictures at most: with 4 slots the extra ones stayed still pictures and showed as a yellow blob), gx_render.c drops
 the draws of kinds 2 and 3, gx_charge_aura.h `fire_prop_flush` draws the flames. [tested: PC pictures, a level 3 attack]
+
+## Added characters: the base's spoken lines, 2026-12-23
+- The base's voice was still heard for an added character (walk to the start line, start, boost, jump, attack): the
+  game has TWO routines for a racer's archive line. f_8199E914 (29 call sites, racer POINTER in r3) was skipped
+  already; f_8199EA78 (107 call sites) takes the racer's NUMBER in r3 and the line (0-50) in r6 and was not.
+  Now `voice_line_request` (voice_bank.c, patch at 8199EA78) returns at once for an added racer.
+- Lines seen for player 1 on a hand-driven Metal City run (SR_VOICELOG=5): 05 at the end of the walk to the start
+  line (lr 8181E17C), 0C during the countdown at state 08 (lr 81874EE0), 11 at state 0F after it (lr 8181F120), 13
+  with 1E on each boost (lr 818963B0 / 8186E580), 14 on an attack (state 15, lr 818ED6A8). Computer racers ask for
+  none. The A901 line 13 that voice_request mutes comes eight times during the walk (lr 8186F434): footsteps
+  [likely], not a voice.
+- New voice.ini event `land`: played where the game asks for line 11 [likely the landing line; not confirmed on a
+  ramp jump].
+- Lesson: a plain-glTF figure coloured by factors needs tools/glb_display_colors.py; fur shells can be lifted
+  towards white in tools/shoes_model_glb_blender.py (4th argument, Blaze: 0.8).

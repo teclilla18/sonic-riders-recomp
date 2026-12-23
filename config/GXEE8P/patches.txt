@@ -605,6 +605,8 @@ decl uint32_t char_slots_name_rect(uint32_t racer, uint32_t table, uint32_t rect
 8192AB50 after c->r[4] = char_slots_name_rect(c->r[30], c->r[26], c->r[4]);
 decl int char_slots_added_racer(uint32_t racer);
 8199E984 before if (char_slots_added_racer(c->r[3])) goto L_8199EA2C;
+decl int voice_line_request(Cpu* c);
+8199EA78 before { if (voice_line_request(c)) return; }
 decl uint32_t char_slots_type(uint32_t racer, uint32_t type);
 818F2458 after c->r[9] = char_slots_type(c->r[3], c->r[9]);
 decl uint32_t shoes_attack_pass(uint32_t racer, uint32_t flag);

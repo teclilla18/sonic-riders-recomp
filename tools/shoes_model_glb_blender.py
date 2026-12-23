@@ -1,13 +1,15 @@
 """Blender script: a rigged .glb figure as the model an added character wears on its Running Shoes.
 
-    blender -b -P tools/shoes_model_glb_blender.py -- <in.glb> <out character.glb> <tail degrees, e.g. -58>
+    blender -b -P tools/shoes_model_glb_blender.py -- <in.glb> <out character.glb> <tail degrees, e.g. -58> [<fur white 0-1>]
 
 Hangs the tail down (bone "Tail" lies level in the reference pose), makes that the rest pose, pictures 512 px at most.
+Fur white: the see-through fur pictures (cuffs) are lifted that far towards white (0.75 = three quarters of the way).
 Then tools/glb_display_colors.py (plain material colours) and tools/shoes_model_follow.py (the joint list). Local use
 only: the model is its creator's and is not part of this repository."""
 import bpy, sys, math
 a = sys.argv[sys.argv.index("--") + 1:]
 src, out, hang = a[0], a[1], float(a[2])
+fur_white = float(a[3]) if len(a) > 3 else 0.0
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=src)
 arm = next(o for o in bpy.data.objects if o.type == "ARMATURE")
@@ -32,6 +34,25 @@ bpy.context.view_layer.objects.active = arm
 bpy.ops.object.mode_set(mode="POSE")
 bpy.ops.pose.armature_apply(selected=False)
 bpy.ops.object.mode_set(mode="OBJECT")
+if fur_white:
+    done = set()
+    for mat in bpy.data.materials:
+        if not mat.use_nodes:
+            continue
+        bsdf = next((n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+        if not bsdf or not bsdf.inputs["Alpha"].is_linked or not bsdf.inputs["Base Color"].is_linked:
+            continue
+        node = bsdf.inputs["Base Color"].links[0].from_node
+        img = node.image if node.type == "TEX_IMAGE" else None
+        if not img or img.name in done:
+            continue
+        done.add(img.name)
+        px = list(img.pixels)
+        for i in range(0, len(px), 4):
+            for k in range(3):
+                px[i + k] += (1.0 - px[i + k]) * fur_white
+        img.pixels = px
+        img.pack()
 for img in bpy.data.images:
     if img.size[0] > 512 or img.size[1] > 512:
         img.scale(min(512, img.size[0]), min(512, img.size[1]))

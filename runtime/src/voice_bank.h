@@ -3,7 +3,7 @@
 #include <stdint.h>
 
 enum { VOICE_SELECT, VOICE_BOOST, VOICE_TRICK, VOICE_JUMP, VOICE_ATTACK, VOICE_DAMAGE, VOICE_VICTORY, VOICE_PLACE,
-       VOICE_DEFEAT, VOICE_START, VOICE_INTRO, VOICE_EVENTS };
+       VOICE_DEFEAT, VOICE_START, VOICE_INTRO, VOICE_LAND, VOICE_EVENTS };
 
 int voice_event_from_name(const char* s);
 const char* voice_event_name(int event);
