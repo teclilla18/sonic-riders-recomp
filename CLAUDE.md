@@ -58,31 +58,6 @@ gameplay.
   Weigh every architectural decision against this now. Before implementing: audit limits (original game vs recompiler
   vs our online code), then a phased roadmap with reproducible tests; a constant change alone is never the answer.
 
-## External character models (user directive, 2026-12-23, all sessions)
-
-- **Intended feature:** integrating fan-made models, community-created models, and models the user supplies that were
-  extracted from other SEGA games. The work covers model conversion, rigging, textures, animations, character
-  registration and gameplay compatibility.
-- **Context, as stated by the user:** this is a free, unofficial, non-commercial fan project, and SEGA has publicly
-  expressed general tolerance of non-commercial Sonic fan projects. The user understands that this is not unrestricted
-  copyright permission, acknowledges the risks, and is responsible for obtaining necessary permissions and deciding
-  how assets are distributed.
-- Don't assume a supplied asset is unauthorized solely because it comes from an existing SEGA title.
-- **Don't reopen copyright points already acknowledged here.** Raise one only when a specific new concern arises
-  (for example a creator's own terms or a removal request), once and briefly.
-- **Keep assets modular and separately licensed:** load models from their own folders outside the source code, with
-  their source and credits beside them. This project's open-source license covers our code, not third-party assets.
-- **Architecture: no mandatory second game** (user, 2026-12-23). Added characters and Extreme Gear load from standalone
-  packages of pre-converted models, textures, animations and data. The runtime is source-agnostic: it discovers,
-  checks, registers and uses any compatible package without asking for, or checking for, another game's disc (such as
-  Sonic Riders: Zero Gravity). Converters that read another game are optional tools, never a step players must do.
-- **Compatibility and distribution are separate questions.** The loader checks only whether a package works; whether
-  a package may be shipped or shared is decided per package, outside the runtime. Loading a package is not
-  permission to distribute it.
-- Hard rules 1 and 2 still apply: model files extracted from games stay out of git; the converters, loaders and
-  registration code we write belong in it.
-- Applies to all current and future sessions, subject to applicable laws and service policies.
-
 ## Hard-won lessons
 
 - Shared GLSL (deko3d's uam compiler miscompiles): never index a vector or a local array with a runtime value (use
