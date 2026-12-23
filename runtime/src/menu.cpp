@@ -641,14 +641,83 @@ static void tab_picture_pc() {
         }
         help(settings_pc_group_tip(g));
         if (ImGui::IsItemDeactivatedAfterEdit()) settings_apply();
+        if (g == PG_REFLECT) {  /* right under the level it belongs to (it sat in another section, and a level change switched it off) */
+            int all = !s.neon_auto;
+            if (check("    On day tracks too##neonall", &all,
+                      "Wet streets, neon and rain on every track, in daylight too. Off: only on night tracks. "
+                      "Your Reflections level stays as it is. Cost: low.")) {
+                s.neon_auto = !all;
+                if (all && settings_pc_group_get(PG_REFLECT) == 0) settings_pc_group_set(PG_REFLECT, 2);  /* nothing to show at Off */
+                can_undo = false;
+                settings_apply();
+            }
+        }
     }
     note("Left and right change a level.");
+#ifdef _WIN32
+    if ((s.rt_shadows || s.rt_ao || s.pc_volume) && render_pc_graphics_status() != 0 && !(render_pc_graphics_status() > 0 && (render_pc_graphics_status() & 2)))
+        note("Ray tracing is not available here (graphics module missing, or a card without it): the ray-traced part of "
+             "Shadows, Ambient occlusion and Volumetric light on High and Ultra is not drawn.");
+#endif
 
     /* ---- 3. sections ---- */
     heading("More settings");
     static const bool kAllSliders = false;  /* see below: the single sliders behind the Quality levels */
     static const char* const taa_names[] = {"Off", "TAA", "Temporal upscale", "DLSS", "FSR 3.1"};
     char sum[64];
+
+    snprintf(sum, sizeof sum, "%s", s.taa ? taa_names[s.taa < 5 ? s.taa : 0] : s.msaa > 1 ? "MSAA" : "Off");
+    if (section_row(1, "Upscaling and sharpness", sum, "Smooth moving edges with TAA, FSR or DLSS, sharpen the picture, and keep 60 FPS by itself.")) {
+        sub("SMOOTH EDGES WHILE MOVING");
+        static const char* const taa_tips[] = {
+            "No smoothing over time. Use MSAA below for clean edges instead.",
+            "Smooths moving edges using the previous pictures. Can soften fine detail. Cost: low.",
+            "Draws smaller and rebuilds the full size from previous pictures. Works on any graphics card. Cost: low.",
+            "NVIDIA's AI smoothing for RTX cards: clean, steady edges at speed. Needs the Windows graphics module "
+            "(falls back to Temporal upscale). Cost: medium.",
+            "AMD FSR 3.1: sharp and steady, works on any modern card. Needs the Windows graphics module (falls back "
+            "to Temporal upscale). Cost: low."};
+        for (int i = 0; i < 5; i++) {
+#ifndef _WIN32
+            if (i >= 3) break;
+#endif
+            char l[40];
+            snprintf(l, sizeof l, "%s##taa", taa_names[i]);
+            if (radio(l, s.taa == i, taa_tips[i])) { s.taa = i; settings_apply(); }
+        }
+#ifdef _WIN32
+        if (s.taa >= 3 && render_pc_graphics_status() < 0)
+            note("The Windows graphics module is missing or did not start on this graphics card: Temporal upscale is used instead.");
+#endif
+        if (kAllSliders) {  /* MSAA: nearly invisible at 2x and above, and off under every upscaler */
+        sub("CLASSIC EDGE SMOOTHING (MSAA)");
+        if (s.taa >= 2 && s.pc_scale > 1) note("Off while an upscaler (Temporal upscale, DLSS or FSR) is on.");
+        static const int samples[4] = {1, 2, 4, 8};
+        static const char* const ms[4] = {"Off##msaa", "2x##msaa", "4x##msaa", "8x##msaa"};
+        for (int i = 0; i < 4; i++)
+            if (radio(ms[i], s.msaa == samples[i], i ? "Smooths jagged edges of 3D models. Cost: low (8x: medium)." : "No MSAA."))
+                { s.msaa = samples[i]; settings_apply(); }
+        }
+        sub("SHARPNESS");
+        pslider("##sharp", &s.sharpness, 0, 100, s.sharpness ? "Sharpen %d%%" : "Sharpen: off",
+                "AMD FSR 1 sharpening of the final picture. 30% suits DLSS and FSR. Cost: low.");
+        sub("DYNAMIC RESOLUTION");
+        {
+            int on = s.pc_adapt != 0;
+            if (check("Keep 60 FPS by drawing smaller when needed##ad", &on,
+                      "When the graphics card is overloaded for a while the game is drawn smaller and rebuilt to full size, "
+                      "and goes back when there is room. Works with Temporal upscale, DLSS or FSR. Effects are never "
+                      "switched off. The HUD stays sharp.")) {
+                s.pc_adapt = on;
+                if (on && s.taa < 2) s.taa = 2;  /* it needs an upscaler: the one that works on every card */
+                settings_apply();
+            }
+            if (s.pc_adapt && s.taa < 2) note("Needs Temporal upscale, DLSS or FSR above: it does nothing with them off.");
+        }
+        ImGui::TextWrapped("%s", pc->gpu);
+        ImGui::Text("%dx drawn   %dx shown   ~%d MiB", pc->scale, pc->output, pc->targets_mb);
+        if (pc->samples && pc->level) ImGui::TextUnformatted("Now: drawn smaller to keep up");
+    }
 
     snprintf(sum, sizeof sum, "%dx  %s", s.pc_scale, s.screen == SCREEN_FIT ? "Fit to screen" : s.screen == SCREEN_WIDE ? "16:9" : "4:3");
     if (section_row(0, "Display", sum, "Window, screen shape, camera width and how sharp the game is drawn.")) {
@@ -678,39 +747,6 @@ static void tab_picture_pc() {
                 "How much the cameras see; 100% is the game's own view. Cost: none.");
         pslider("##shoes_fov", &s.shoes_fov, FOV_MIN, FOV_MAX, "On the Running Shoes %d%%",
                 "In a race on Sonic's or Shadow's Shoes the camera uses this width instead. 120% shows the runners best.");
-    }
-
-    snprintf(sum, sizeof sum, "%s", s.taa ? taa_names[s.taa < 5 ? s.taa : 0] : s.msaa > 1 ? "MSAA" : "Off");
-    if (section_row(1, "Upscaling and sharpness", sum, "Smooth moving edges with TAA, FSR or DLSS, and sharpen the picture.")) {
-        sub("SMOOTH EDGES WHILE MOVING");
-        static const char* const taa_tips[] = {
-            "No smoothing over time. Use MSAA below for clean edges instead.",
-            "Smooths moving edges using the previous pictures. Can soften fine detail. Cost: low.",
-            "Draws smaller and rebuilds the full size from previous pictures. Works on any graphics card. Cost: low.",
-            "NVIDIA's AI smoothing for RTX cards: clean, steady edges at speed. Needs the Windows graphics module "
-            "(falls back to Temporal upscale). Cost: medium.",
-            "AMD FSR 3.1: sharp and steady, works on any modern card. Needs the Windows graphics module (falls back "
-            "to Temporal upscale). Cost: low."};
-        for (int i = 0; i < 5; i++) {
-#ifndef _WIN32
-            if (i >= 3) break;
-#endif
-            char l[40];
-            snprintf(l, sizeof l, "%s##taa", taa_names[i]);
-            if (radio(l, s.taa == i, taa_tips[i])) { s.taa = i; settings_apply(); }
-        }
-        if (kAllSliders) {  /* MSAA: nearly invisible at 2x and above, and off under every upscaler */
-        sub("CLASSIC EDGE SMOOTHING (MSAA)");
-        if (s.taa >= 2 && s.pc_scale > 1) note("Off while an upscaler (Temporal upscale, DLSS or FSR) is on.");
-        static const int samples[4] = {1, 2, 4, 8};
-        static const char* const ms[4] = {"Off##msaa", "2x##msaa", "4x##msaa", "8x##msaa"};
-        for (int i = 0; i < 4; i++)
-            if (radio(ms[i], s.msaa == samples[i], i ? "Smooths jagged edges of 3D models. Cost: low (8x: medium)." : "No MSAA."))
-                { s.msaa = samples[i]; settings_apply(); }
-        }
-        sub("SHARPNESS");
-        pslider("##sharp", &s.sharpness, 0, 100, s.sharpness ? "Sharpen %d%%" : "Sharpen: off",
-                "AMD FSR 1 sharpening of the final picture. 30% suits DLSS and FSR. Cost: low.");
     }
 
     int lit = !!s.remaster + !!s.auto_exposure + !!s.bloom + !!s.sun_rays + !!s.pc_scatter + !!s.sun_shadows +
@@ -842,23 +878,16 @@ static void tab_picture_pc() {
                 "Light trails at the sides as you gain speed; ripples on wet streets in the rain. Cost: low.");
     }
 
-    snprintf(sum, sizeof sum, "%d of 4 on", !s.neon_auto + !!s.far_blur + !!s.lens + !!s.rain);
-    if (section_row(2, "Extras", sum, "A matter of taste: off in every preset.")) {
-        {
-            int all = !s.neon_auto;
-            if (check("Extra details everywhere##neonall", &all,
-                      "Reflective wet floors and glowing neon on every track, in daylight too. Off: only on night tracks. "
-                      "Needs Reflections at Low or higher. Cost: low.")) {
-                s.neon_auto = !all;
-                settings_apply();
-            }
-        }
+    snprintf(sum, sizeof sum, "%d of 3 on", !!s.far_blur + !!s.lens + !!s.rain);
+    if (section_row(2, "Camera and weather", sum, "Depth of field, lens touches and rain. A matter of taste: presets leave them as you set them.")) {
         pslider("##farblur", &s.far_blur, 0, 100, s.far_blur ? "Depth of field %d%%" : "Depth of field: off",
                 "The far distance goes softly out of focus, like a camera. Cost: low.");
         pslider("##lens", &s.lens, 0, 100, s.lens ? "Lens effects %d%%" : "Lens effects: off",
                 "Slightly darker corners, faint colour fringes at the edges, light film grain. Cost: low.");
         pslider("##rain", &s.rain, 0, 100, s.rain ? "Rain %d%%" : "Rain: off",
-                "Rain falling in front of the camera, lit by the lights behind it. Night tracks only, unless Extra details everywhere is on. Cost: low.");
+                "Rain falling in front of the camera, lit by the lights behind it, where the sky is open. Cost: low.");
+        if (s.rain && s.neon_auto)
+            note("Rain falls on night tracks only. Turn on \"On day tracks too\" under Reflections (Quality) for rain everywhere.");
     }
 
 #ifdef PIC_GRADE
@@ -885,22 +914,6 @@ static void tab_picture_pc() {
         }
     }
 #endif
-
-    snprintf(sum, sizeof sum, "%s", s.pc_adapt == 0 ? "Off" : "On");
-    if (section_row(7, "Dynamic resolution", sum, "Keep 60 FPS by drawing the picture smaller when the graphics card is busy.")) {
-        static const char* const ad[2] = {"Off##ad", "On##ad"};
-        static const char* const adtip[2] = {
-            "Always draw at your size, even if frames drop.",
-            "With FSR, DLSS or Temporal upscale on: when the graphics card is overloaded for a while the game is drawn "
-            "smaller and rebuilt to full size, and goes back when there is room. Effects are never switched off. The HUD stays sharp."};
-        for (int i = 0; i < 2; i++) if (radio(ad[i], (s.pc_adapt != 0) == i, adtip[i])) { s.pc_adapt = i; settings_apply(); }
-        ImGui::TextWrapped("%s", pc->gpu);
-        ImGui::Text("%dx drawn   %dx shown   ~%d MiB", pc->scale, pc->output, pc->targets_mb);
-        if (pc->samples) {
-            static const char* const cur[] = {"Full size", "Drawn smaller to keep up", "Drawn smaller to keep up", "Drawn smaller to keep up"};
-            ImGui::Text("Now: %s", cur[pc->level & 3]);
-        }
-    }
 
 }
 #endif

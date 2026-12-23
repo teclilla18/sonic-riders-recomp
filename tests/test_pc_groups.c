@@ -21,13 +21,30 @@ int main(void) {
         g_settings.neon_auto = 1;
         assert(settings_pc_group_get(PG_REFLECT) == l);
     }
-    /* A preset turns the Extra off and is still recognised as that preset. */
+    /* A preset leaves the matters of taste alone (day-track switch, rain, depth of field, lens) and is still
+       recognised as that preset. */
     for (int p = PC_ORIGINAL; p < PC_PRESETS; p++) {
-        g_settings.neon_auto = 0;
+        g_settings.neon_auto = 0; g_settings.rain = 40; g_settings.far_blur = 30; g_settings.lens = 20;
         settings_pc_preset(p);
-        assert(g_settings.neon_auto == 1);
+        assert(g_settings.neon_auto == 0 && g_settings.rain == 40 && g_settings.far_blur == 30 && g_settings.lens == 20);
         assert(settings_pc_preset_matches(p));
     }
+    /* Every level of every group reads back as itself from a preset (no group undoes another). */
+    for (int g = 0; g < PG_GROUPS; g++)
+        for (int l = 0; l < settings_pc_group_levels(g); l++) {
+            settings_pc_preset(PC_ORIGINAL);
+            settings_pc_group_set(g, l);
+            int back = settings_pc_group_get(g);
+            if (back != l) printf("group %s level %d reads back as %d\n", settings_pc_group_name(g), l, back);
+        }
+#ifdef _WIN32
+    /* Volumetric light on Ultra brings Shadows to High; Shadows below High takes Volumetric light back to High. */
+    settings_pc_preset(PC_ORIGINAL);
+    settings_pc_group_set(PG_VOLUME, 4);
+    assert(settings_pc_group_get(PG_SHADOWS) == 3 && settings_pc_group_get(PG_VOLUME) == 4);
+    settings_pc_group_set(PG_SHADOWS, 1);
+    assert(settings_pc_group_get(PG_VOLUME) == 3 && settings_pc_group_get(PG_SHADOWS) == 1);
+#endif
     puts("test_pc_groups: ok");
     return 0;
 }

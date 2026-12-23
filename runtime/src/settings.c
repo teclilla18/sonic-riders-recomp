@@ -111,7 +111,7 @@ static const struct { const char* name; int levels; const char* const* names; co
         "the racers and lit city windows and signs. Cost: low."},
     {"Volumetric light", 5, k_levels5, "Sun rays, light scattering in the air and haze in the distance; Ultra adds sunbeams "
         "cut by the buildings (needs Shadows on High or Ultra). Cost: low, Ultra medium."},
-    {"Reflections", 4, k_levels5, "Wet streets that mirror the city, and glowing neon. Night tracks only, unless Extras > Extra details everywhere is on. Cost: low."},
+    {"Reflections", 4, k_levels5, "Wet streets that mirror the city, and glowing neon. Night tracks only, unless \"On day tracks too\" below is on. Cost: low."},
     {"Bloom", 4, k_levels5, "A soft glow round bright lights, signs and boosts. Cost: low."},
     {"Sky", 2, k_onoff, "High-detail skies: moving clouds over Metal City, stars and the Milky Way at night. Cost: none."},
     {"Speed lines", 4, k_levels5, "Streaks of light at the sides of the screen at high speed, stronger while boosting; ripples on wet roads when it rains. Cost: very low."},
@@ -169,8 +169,17 @@ static void pc_group_values(Settings* s, int g, int l) {
     }
 }
 #undef LV
-void settings_pc_group_set(int g, int l) { pc_group_values(&g_settings, g, l); }
+void settings_pc_group_set(int g, int l) {
+    pc_group_values(&g_settings, g, l);
+#ifdef _WIN32
+    /* Volumetric light on Ultra is sunbeams cut by ray-traced shadows: the two levels move together */
+    if (g == PG_VOLUME && l == 4 && settings_pc_group_get(PG_SHADOWS) < 3) pc_group_values(&g_settings, PG_SHADOWS, 3);
+    if (g == PG_SHADOWS && l < 3 && g_settings.pc_volume > 0) pc_group_values(&g_settings, PG_VOLUME, 3);
+#endif
+}
 int settings_pc_group_get(int g) {
+    /* the sky is off at blend 0 whatever its parts say (a fresh settings file has them on: the row read "Custom") */
+    if (g == PG_SKY && g_settings.pc_sky == 0) return 0;
     for (int l = 0; l < settings_pc_group_levels(g); l++) {
         Settings t = g_settings;
         pc_group_values(&t, g, l);
@@ -208,8 +217,7 @@ static void preset_values(Settings* s, int preset) {
     s->grade_bright = s->grade_warm = 0;
     s->grade_sat = original ? 100 : 112;
     s->grade_contrast = original ? 100 : 104;
-    s->rain = s->far_blur = s->lens = 0;
-    s->neon_auto = 1;  /* the Extras, "Extra details everywhere" included, are off in every preset */
+    /* depth of field, lens, rain and "on day tracks too" are a matter of taste: a preset leaves them as they are */
     for (int g = 0; g < PG_GROUPS; g++) pc_group_values(s, g, levels[preset][g]);
 }
 
