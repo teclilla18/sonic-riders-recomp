@@ -16,6 +16,12 @@ Found, and what was done:
   change). Racers at Shadows / Ambient occlusion Ultra: 98-100 % (were 87-93 % in shaded places).
 - **Modern racer light too bright (the glossy look).** Racers were 9-19 % brighter than the game's own lighting, 26 %
   at the start line with a preset. Shine and rim halved, fill 0.95 -> 0.20, nearby glow cap a third (gx.frag): now 0-8 %.
+- **Sonic still glossy (user picture, same night).** Tested with the user's own settings, one removed at a time on a
+  frozen close-up. Two causes, neither the Modern extras: (1) with per-pixel racer lighting (Smooth and Modern) the
+  game's shine, colour channel 1, was worked out per pixel and became a thin bright streak down each quill; racers now
+  keep channel 1 from the vertices (gx.frag), broad and soft as in Classic. (2) Remaster light opens up bright parts
+  into highlights: on racers that step is 90 % off, the whole Remaster curve 75 % off and the neon grade 60 % off (the
+  racer mask is drawn whenever Remaster or neon is on). Modern's own added shine is removed, its rim reduced.
 - **Global illumination lifted whole scenes** (+19 of 255 in the orange tunnel, the daylight city pale). It is now
   added only where the arriving light is brighter than the surface. High: mean 1-5, tunnel 13.
 - **Bloom and sun rays were a veil.** Bloom threshold 0.5 -> 0.62 and its mix x0.7; rays glow narrower and weaker when

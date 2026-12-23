@@ -1467,6 +1467,9 @@ static const char k_post_comp[] =
     "    vec3 lin = pow(max(c, 0.0), vec3(2.2));\n"
     "    float sl = dot(c, lw3);\n"
     "    float ex0 = sl > 0.6 ? 1.0 + 4.0 * pow((sl - 0.6) / 0.4, 2.0) : 1.0;\n"
+    /* not on the racers: opening up their highlights turned the game's own soft shine on Sonic's quills into white
+     * gloss streaks (user picture, 2026-12-22; frozen frame: gone with Remaster light off, there with Modern light off) */
+    "    ex0 = mix(ex0, 1.0, 0.9 * chr);\n"
     "    vec3 hdr = lin * ex0 * vec3(1.03, 1.0, 0.96);\n"
     /* automatic exposure: the scene's average (sRGB, eased) against a target of 0.42; down to 0.45x when bright,
      * up to 1.15x when dark */
@@ -1485,7 +1488,7 @@ static const char k_post_comp[] =
     "    float mx = max(f.r, max(f.g, f.b)), mn = min(f.r, min(f.g, f.b));\n"
     "    f = mix(vec3(fl), f, 1.0 + 0.18 * (1.0 - (mx - mn)));\n"
     "    f = mix(f, vec3(dot(f, lw3)), 0.3 * smoothstep(0.85, 1.0, fl));\n"
-    "    c = mix(c, f, u_rm.x);\n"
+    "    c = mix(c, f, u_rm.x * (1.0 - 0.75 * chr));\n"
     /* triangular-noise dither (1/255): no banding in dark gradients */
     "    float n1 = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);\n"
     "    float n2 = fract(sin(dot(gl_FragCoord.xy, vec2(39.3468, 11.135))) * 24634.6345);\n"
@@ -1512,7 +1515,7 @@ static const char k_post_comp[] =
     "    m = max(m - 0.025, 0.0) * 1.03;\n"
     "    float ml = dot(m, vec3(0.2126, 0.7152, 0.0722));\n"
     "    m = mix(vec3(ml), m, 1.13);\n"
-    "    c = mix(c, m, u_neon);\n"
+    "    c = mix(c, m, u_neon * (1.0 - 0.6 * chr));\n"
     "  }\n"
     /* Recover detail from the same scene sample after blur. Preserve black
      * where the course itself is black and leave bright lamps alone. */
@@ -2335,7 +2338,8 @@ static void post_process(const GxUniforms* u3d) {
     static GLint max_units;
     if (!max_units) glGetIntegerv(0x8872 /* GL_MAX_TEXTURE_IMAGE_UNITS */, &max_units);
     int chr_unit = max_units > 16 ? 16 : 11;
-    int chr = g_in_race && u3d && (g_settings.ao || g_settings.sun_shadows || g_rt_shadow || g_rt_contact || g_chr_view) &&
+    int chr = g_in_race && u3d && (g_settings.ao || g_settings.sun_shadows || g_rt_shadow || g_rt_contact || g_settings.remaster ||
+                                   g_settings.neon || g_chr_view) &&
               (chr_unit == 16 || g_settings.neon <= 0) ? racer_mask_pass(w, h) : 0;
     g_chr_ready = chr;
     if (g_taa_on) taa_post(w, h, u3d);
