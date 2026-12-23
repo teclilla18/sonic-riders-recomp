@@ -4160,4 +4160,16 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 
 - `claude/online-start-freeze` 9aa36065 merged into `claude/release-0156` (not into main) after the user's yes; only text
   files conflicted. Built again from the merge 5c10547c [confirmed]: Windows, Android arm64 / armv7, Switch, Switch 2, Linux,
-  PS5, No-PC runtime arm64 / armv7. Not run. Mac and iPhone / iPad still open.
+  PS5, No-PC runtime arm64 / armv7. Not run.
+- Mac (M1 Pro, macOS 27.2.1), 825f85f5: the Mac game and the unsigned iPhone / iPad app both compile, but **the Mac game
+  crashed at the first picture** ("post-process shader link error") [confirmed]. It happens
+  as soon as a picture effect is on; the default settings ran fine. Cause: the racer mask (e96a4ac7, new since v0.15.5) made the final picture
+  shader read 17 textures; macOS allows 16 per shader, counted by sampler, so sharing a unit was not enough.
+  Fix (render_gl.c): where the limit is 16, the mask is read through the neon streaks' sampler, as the binding code
+  already meant; the link error now prints the driver's text. Other systems compile the same shader as before.
+- Tested after the fix [confirmed]: Mac, Metal City with the AI driving, High picture values (neon 68, and again with neon 0 so
+  the mask is really used), minimized: no errors, 60 fps (lowest report 57), racer neither dark nor shiny in the pictures
+  at frames 5700 and 7000. Linux on a software renderer with the effects on: shaders link, no errors in 75 s. Windows: compiles,
+  not run. iPhone / iPad: compiles (it uses the Vulkan renderer, not this file), not installed or run.
+- Left as it is: on a Mac the mask is off while neon reflections are on (High has them on), so there the racers still get
+  the scene's shading.
