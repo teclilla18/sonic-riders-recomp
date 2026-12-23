@@ -1,3 +1,57 @@
+# Frozen-frame audit and fixes (2026-12-22)
+
+User: sanity check every PC picture setting, fix what does not work, and racers look ugly with the settings on (too
+glossy, or too dark and shadowy). Method: `SR_AUDIT` holds one race frame and draws it again with each option, so every
+comparison is pixel for pixel on the same frame (tools/picture_audit/README.md; the old two-run comparisons had a
+~30 % noise floor). Six Metal City frames (start line, city, grass, road, open sky, tunnel) and six on the night
+track (stage 9), 76 option lines each, RTX 3060, 1920x1080. "Mean" = mean per-pixel difference from Original, 0-255.
+
+Found, and what was done:
+- **Racers shaded by the screen effects.** Sun shadows and ambient occlusion treated racers as scenery: Amy and the
+  robot at the start line lost their colour. Now a racer mask (`racer_mask_pass`, the draws tagged GX_XR_RACER drawn
+  again flat against the finished depth) holds 85 % of the occlusion and 75 % of the screen shadows off them. Measured
+  on the racer pixels: 98-100 % of Original brightness with either on. The ray-traced part is drawn inside
+  the graphics module (contact.comp): the mask goes to it in the alpha of the scene copy, announced by a sun
+  direction of length 4 (the module only uses the direction, so old and new modules and games mix without an ABI
+  change). Racers at Shadows / Ambient occlusion Ultra: 98-100 % (were 87-93 % in shaded places).
+- **Modern racer light too bright (the glossy look).** Racers were 9-19 % brighter than the game's own lighting, 26 %
+  at the start line with a preset. Shine and rim halved, fill 0.95 -> 0.20, nearby glow cap a third (gx.frag): now 0-8 %.
+- **Sonic still glossy (user picture, same night).** Tested with the user's own settings, one removed at a time on a
+  frozen close-up. Two causes, neither the Modern extras: (1) with per-pixel racer lighting (Smooth and Modern) the
+  game's shine, colour channel 1, was worked out per pixel and became a thin bright streak down each quill; racers now
+  keep channel 1 from the vertices (gx.frag), broad and soft as in Classic. (2) Remaster light opens up bright parts
+  into highlights: on racers that step is 90 % off, the whole Remaster curve 75 % off and the neon grade 60 % off (the
+  racer mask is drawn whenever Remaster or neon is on). Modern's own added shine is removed, its rim reduced.
+- **Global illumination lifted whole scenes** (+19 of 255 in the orange tunnel, the daylight city pale). It is now
+  added only where the arriving light is brighter than the surface. High: mean 1-5, tunnel 13.
+- **Bloom and sun rays were a veil.** Bloom threshold 0.5 -> 0.62 and its mix x0.7; rays glow narrower and weaker when
+  the sun is off screen. Bloom High: +3 to +6 (was +7 to +10); Volumetric light High at the open-sky frame +6 (was +10).
+- **High and Ultra dimmed whole scenes** once the bounce light no longer hid it (-10 to -14). Screen shadows 78 % ->
+  62 % at full, levels lowered (shadows 50/75/70+30/75+45, occlusion 25/45/20+35/25+48; second number = ray traced),
+  and open ground gets a little light back in the midtones. Now High -8 to +4, Ultra -11 to +7 on the frames without open sky (with a preset the racers are 3-13 % brighter than Original, from the Lighting group).
+- **Ambient occlusion levels were out of order** (ray tracing alone at High / Ultra shaded less than Medium). Every
+  level now shades more than the one below (start line: 5.0, 8.9, 8.6, 11.1; High equals Medium there, more elsewhere).
+- **"Effects" did not do what it said.** It only draws light streaks at the screen sides at speed (mean 0.2). Renamed
+  **Speed lines**, described as such, streaks a little stronger.
+- **Works as described, nothing changed:** Texture filtering (small: far road only), Lighting, Sky, Motion blur (at
+  speed), Reflections and neon (night tracks, or with "On day tracks too"), rain (open sky only), depth of field,
+  lens, sharpening, every upscaler, resolution, the four colour sliders, MSAA (tiny at 2x, not in the menu).
+- Seen on the night track, not picture settings: the "Hold B for a launch!" hint drew with broken letters. Cause: the
+  menu font was checked once, in the menus; in a race other memory can sit where its texture list points. Now checked
+  at every use (shoes_gear.c `menu_dynamic_word_scan`), plain 5x7 letters ("HOLD B: LAUNCH!") when it is not there.
+- Moving check: a night race on the High preset (FSR), consecutive pictures: racer sharp, no smears or dark patches.
+
+Menu (same day): "On day tracks too" under Reflections (was Extras > Extra details everywhere; a Reflections level
+no longer resets it); Dynamic resolution inside Upscaling, turning Temporal upscale on when no upscaler is; presets
+leave depth of field, lens, rain and the day-track switch alone; Volumetric light Ultra and Shadows High move
+together (`settings_pc_group_set`); notes when the graphics module or ray tracing is not available; sections in the
+order Upscaling, Display, Camera and weather, Colours. Tests: tests/test_pc_groups.c.
+
+NOT tested: other graphics cards, macOS (16 texture units: the mask shares the neon-streak unit there, untested),
+DLSS and plain TAA in motion (FSR was), the menu by hand with a controller, split screen.
+
+---
+
 # PC picture settings: presets and quality groups (2026-12-18)
 
 Laid out like the graphics menus of current PC games (model: an Unreal Engine 5 game's menu: one overall preset,

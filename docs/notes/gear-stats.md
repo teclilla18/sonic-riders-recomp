@@ -11,12 +11,18 @@ Blue Star in RAM: +0x08 162/162/180, +0x34 200/230/250, +0x30 (drift dash) 50/80
 
 Super Sonic (Chaos Emerald, internal gear 18) uses the first live block and stays at native level 0.
 Unmodified baseline measured on PC: top 182, drift dash 100, boost 250; max-air/fuel scale 110000.
-Offline Chaos Emerald users start with 50 rings. The stat constructor initializes their fuel to half
-the active block's maximum. Online races and recordings made with the earlier starting fuel use 30.
+Chaos Emerald users start with 60 rings, offline and online (option `emerald_start_60`, on by default, needs the
+Riders Rebuilt rules; 2026-12-22): the stat constructor initializes their fuel to 60 % of the active block's
+maximum (`lv_starting_fuel`). With the option off: 50 offline (half the maximum) and the game's own 30 online;
+recordings keep the rule they were made with.
 Riders Rebuilt multiplies these live values, including stat mods, rather than substituting the gear-table row:
 Balanced Super Sonic targets, top/boost/drift in km/h: base 190/270/102, Lv. 4 200/280/105 at 120 rings,
-and Lv. 5 210/300/108 at 180 rings. Boost costs 40 rings. The optional Limit Break preset reaches Lv. 4 at
-200 and Lv. 5 at 300, with targets 195/270/110, 220/300/125 and 240/330/140. Other racers reach Lv. 4
+and Lv. 5 210/300/108 at 180 rings. A boost costs 25 rings (option `emerald_boost_25`, on by default; off: 40).
+The optional Limit Break preset reaches Lv. 4 at 200 and Lv. 5 at 300, with targets 195/270/110, 220/300/125 and
+240/330/140, and a boost costs what the gear asks: 20000 fuel, about 18 rings (measured on PC, 2026-12-22).
+Limit Break is four parts with their own switches (`lb_speed`, `lb_hold`, `lb_rings`, `lb_cost`, all on by
+default; `super_tuning.h`): a part that is off uses the balanced numbers. The tuning applies to every racer on
+the Chaos Emerald gear, offline and online (`racer_uses_super_tuning`). Other racers reach Lv. 4
 at 140 rings and Lv. 5 at 200.
 Each field uses target/vanilla-baseline ratios; Base ownership also restores original stats when disabled.
 The fuel ceiling is max-air × 999/100. Both presets use the original ring conversion denominator.

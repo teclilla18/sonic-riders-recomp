@@ -2,10 +2,18 @@
  *   balanced (default, 2026-11-25, the user's spec for the four-player Online Beta): stats a little above vanilla,
  *     boost 270 / 280 / 300 km/h, no held-boost climb, rings back only from the ring magnet and (much smaller)
  *     trick landings: nothing from grinding, flying, smashed objects or spin turns.
- *   classic (option "Limit Break Super Sonic"): the overpowered numbers of v0.9.0, when he first joined.
- * Online the host's choice is used by everyone (netplay.c WELCOME / recording header), so both presets are game
- * state: a change here must bump NET_COMPAT (netplay.c) if two different builds could meet online.
- * Used by game_levels.c (stats, tiers, ring rewards) and boost_hold.c (held boost). */
+ *   classic (option "Limit Break"): the overpowered numbers of v0.9.0, when he first joined.
+ * Limit Break is four parts, each with its own switch (settings.h SUPER_OPT_LB_*, all on by default); a part that is
+ * off uses the balanced numbers:
+ *   speed: top / drift / boost speeds, and the rings Lv. 4 and Lv. 5 need
+ *   hold:  held boost (boost_hold.c), its climb to 350 km/h and its cost
+ *   rings: ring rewards (smashed objects, spin turns, grinding, flying, trick landings)
+ *   cost:  the boost costs what the gear itself asks (20000 fuel, about 18 rings)
+ * Without Limit Break's cost part a boost costs 25 rings (option "25-ring boost", on by default) or 40.
+ * The numbers apply to every racer on the Chaos Emerald gear (game_levels.c racer_uses_super_tuning), whoever rides it.
+ * Online the host's choices are used by everyone (netplay.c WELCOME / recording header), so all of this is game
+ * state: a change here must bump NET_COMPAT (net_compat.h) if two different builds could meet online.
+ * Used by game_levels.c (stats, tiers, ring rewards, boost cost) and boost_hold.c (held boost). */
 #ifndef SUPER_TUNING_H
 #define SUPER_TUNING_H
 #include <stdint.h>
@@ -28,7 +36,7 @@ typedef struct SuperRingTune {
     uint32_t boost_cost_rings;         /* 0 uses the gear's own cost */
 } SuperRingTune;
 
-enum { SUPER_TRICK_X_REWARD = 100000 };
+enum { SUPER_TRICK_X_REWARD = 100000, SUPER_BOOST_25_RINGS = 25 };
 static const SuperRingTune k_super_rings_balanced = {120u, 180u, 30u, 40u};
 static const SuperRingTune k_super_rings_test     = {100u, 150u, 30u, 40u};
 static const SuperRingTune k_super_rings_legacy   = {200u, 300u, 25u, 50u};
@@ -53,9 +61,12 @@ static const SuperTune k_super_classic = {   /* v0.9.0 */
 int settings_super_classic(void);  /* settings.c: the option, or the room's / recording's value */
 int settings_legacy_super_balance(void);  /* playback of older balanced recordings */
 int settings_test_ring_thresholds(void);
-static inline const SuperTune* super_tune(void) {
-    return settings_super_classic() ? &k_super_classic : &k_super_balanced;
+static inline const SuperTune* super_tune_part(unsigned part) {
+    return settings_limit_break(part) ? &k_super_classic : &k_super_balanced;
 }
+static inline const SuperTune* super_speed_tune(void)  { return super_tune_part(SUPER_OPT_LB_SPEED); }  /* top, drift, boost */
+static inline const SuperTune* super_hold_tune(void)   { return super_tune_part(SUPER_OPT_LB_HOLD); }   /* hold_* */
+static inline const SuperTune* super_reward_tune(void) { return super_tune_part(SUPER_OPT_LB_RINGS); }  /* the rest */
 
 static inline float super_top_speed(const SuperTune* tune, int tier) {
     if (tune == &k_super_balanced) {
@@ -68,10 +79,18 @@ static inline float super_top_speed(const SuperTune* tune, int tier) {
     return tune->top[tier];
 }
 
-static inline const SuperRingTune* super_ring_tune(void) {
-    if (settings_super_classic()) return &k_super_rings_classic;
+static inline const SuperRingTune* super_ring_tune_part(unsigned part) {
+    if (settings_limit_break(part)) return &k_super_rings_classic;
     if (settings_legacy_super_balance()) return &k_super_rings_legacy;
     return settings_test_ring_thresholds() ? &k_super_rings_test : &k_super_rings_balanced;
+}
+static inline const SuperRingTune* super_level_rings(void) { return super_ring_tune_part(SUPER_OPT_LB_SPEED); }  /* lv4 / lv5 */
+static inline uint32_t super_trick_x_rings(void) { return super_ring_tune_part(SUPER_OPT_LB_RINGS)->trick_x_rings; }
+/* rings a boost costs; 0 = the gear's own cost (Limit Break's cost part) */
+static inline uint32_t super_boost_cost_rings(void) {
+    const SuperRingTune* t = super_ring_tune_part(SUPER_OPT_LB_COST);
+    if (!t->boost_cost_rings) return 0;
+    return settings_emerald_boost_25() ? SUPER_BOOST_25_RINGS : t->boost_cost_rings;
 }
 
 #endif

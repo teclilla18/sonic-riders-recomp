@@ -3901,3 +3901,198 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - Regression: 8P with host leaving mid-race (hand-over), 3P host gone at the load, 3P guest leaving at Player
   Entry, 3P mixed Shoes/Super Shadow: all checksums equal. S23 No-PC QA test6 (code 105) vs PC: equal to frame
   10,800 at 60 fps [confirmed]. Very high ping (~1 s) stays in sync but presses arrive late (lockstep limit).
+
+## 2026-12-20 · v0.15.5 · Better Online Compatibility released; racer tags in 3-8P online
+
+- Racer tags ("1P"-"4P", "COM") in the one-picture online views (3-8 players): the solo personal HUD's tag code
+  (8183377C) ran on every seat with view 0's projection matrix (81A05A80) and camera position (81A05D08), and its
+  racer loop started at the seat's racer (substituted base) while its per-racer tables stepped from 0 and its "self"
+  tests checked index 0. Fix: view by racer slot (the split-screen tag code 8182DAC8 steps racer +0x1080, matrix
+  +0x40, camera position +12 together), loop from racer 0 as written, and its seven "index 0" tests see racer 0 and
+  the seat's racer swapped (online_tag_index). gx_render.c keeps the seat's tags at twice the distance from the
+  middle, same size, middle-anchored on wide screens. [confirmed: PC pictures of all 4 seats (4:3) and 8 seats
+  (16:9)]. Wrong turns on the way: quarter-corner scaling, viewport scaling (doubled size), mirroring the right
+  views. Humans 5-8 show as COM (the sheet has four player labels).
+- Release v0.15.5 replaces v0.15.0-v0.15.2 (user). Tested: regression runs, PC + Mac + S23 No-PC v0.15.5 room,
+  cold Sandbox PC + Android PASS [confirmed]; iOS device, Switch hardware not run [uncertain].
+
+## 2026-12-21 · Windows borderless fullscreen without a display mode switch (#106)
+
+- Report (#106): the PC "Fullscreen borderless" acted like exclusive fullscreen: a black screen at start and at
+  every Alt+Tab, and the monitor's image/scaling changed; forcing a borderless window with a third-party tool on a
+  windowed game worked cleanly.
+- Cause [likely, not reproduced on screen]: the game used SDL's FULLSCREEN_DESKTOP, a popup window exactly the
+  size of the monitor; Windows OpenGL drivers promote such a window to exclusive fullscreen. The game was also not
+  DPI aware, so on a scaled display (125 %, 150 %) the window and any driver mode switch used the scaled-down size.
+- Fix (render_gl.c apply_window_mode, settings FS_WINDOW / FS_BORDERLESS / FS_EXCLUSIVE): Borderless = a normal
+  SDL window, border and resizing off, placed on the display's bounds and one pixel taller (the extra row lies
+  below the screen; SR_BORDERLESS_EXACT=1 = exactly the display), the windowed place and size restored on leaving.
+  Exclusive = SDL_WINDOW_FULLSCREEN at the desktop's own mode. The process is per-monitor DPI aware
+  (SR_DPI_UNAWARE=1 = old); the first window is capped at 90 % of the usable screen height. F11 / Alt+Enter go
+  between a window and the last fullscreen kind. Launcher and F1 > Display show three choices; old settings 0/1
+  read the same. Other systems keep FULLSCREEN_DESKTOP for borderless.
+- Tested: PC builds; hidden smoke run boots at 59.9 fps, no errors [confirmed]. Visible run on a 3440x1440 display
+  (RTX 3060): log "window 3440x1441 at 0,0", 59.9 fps, the user saw no black flash at start [confirmed]. NOT tested:
+  Alt+Tab, a scaled display, multi-monitor, Exclusive fullscreen, the reporter's monitor [uncertain].
+
+## 2026-12-21 · PlayStation 5 (jailbroken) alpha: community port imported and added to v0.15.5
+
+- A community member (credited as magatsu_ on Discord) ported the game to a jailbroken PS5 on main 6e483f8b and
+  sent it as a setup zip. Imported: `ps5/` (console layer, build and upload tools, ps5/VENDORED.md), setup.ps1
+  `-Target ps5`, the launcher's PS5 installer mode, `make_release.py --flavor ps5 [--ps5-buildkit <zip>]`,
+  tools/ps5_install.py, docs/install-ps5.md. Their runtime patch (applied to copies at build time) is folded into
+  the shared runtime behind `SR_PS5` (inet.c, lan_lobby.c, log.c, memory.c, menu.cpp, netplay.c, relay.c,
+  render_vk.c); build_ps5.py no longer patches. `.gitignore`: dist/ (the built title folder holds game code).
+- Review before import: no telemetry, no personal data; uploads go only to the player's own PS5 over FTP; the
+  build kit's libc.prx is PS5_Vulkan's clean-room build. A built title links GPL-3.0 parts with the MPL runtime;
+  the licences go into the title folder.
+- Released as an extra download on v0.15.5: `SonicRiders-PS5-Setup-v0.15.5.zip` (the 17 MB PS5 build kit inside,
+  built from 390db646), one line in the release notes. README (platform line, badge, download table, online line,
+  status row, Credits), website (download card, tables, lists, credits) and both easy-read guides (PS5 tab) updated.
+- Tested: `setup.ps1 -Target ps5` builds the signed title folder on Windows from this tree, and again from the
+  extracted release zip (as a player) [confirmed]. The eight shared files compile (syntax only) with the PC,
+  Android, Switch and Switch 2 settings [confirmed]. NOT tested: any PS5 with our build (the maintainer has none;
+  the contributor ran their own build, PC-PS5 online included) [uncertain], the launcher's PS5 page by hand.
+- PC testing: no emulator runs this build today (shadPS4 is PS4 only; KytyPS5 is the one long shot, untried).
+
+## 2026-12-21: custom music broke online rooms (Discord report)
+
+- Report (Discord, 12-21): a room could not play once someone with custom music joined. Reproduced at once on PC
+  with two self-driving copies (SR_AUTO_ONLINE, private relay): guest with a song in every My Music folder =
+  DESYNC at frame 1 on every try, room back to Mode Select; same run without music = equal [confirmed].
+- Cause: the compared state's race-phase word `801DFC80` (GAME_RACE_PHASE) was 0 on the music guest and 0x10 on
+  the others at session frame 1 (desync-1-p*.bin, offset 0x8400). The custom title song changes how the title runs,
+  so that game never set the word before the room [likely: cause of the title difference not traced]. Same kind of
+  leftover as the racer records cleared at session start (2026-12-17).
+- Fix (native_lobby.inc, session start): every machine sets the word to 0x10 (SR_TEST_STALE keeps the old way).
+  music.c: music_pick() serves the original song while netplay_in_session(), so custom music is really off online
+  (music.c decided that only once at start-up, before in-game Online existed).
+- Tested on PC: guest with music 12,600 session frames, 0 desync [confirmed]; host with music 7,200, 0 desync
+  [confirmed]; room log shows the game's own songs during the room. Not tested: devices, mixed old/new builds (an
+  old music guest still fails), the Ready-disconnect cases that have no custom music.
+- Test tool lesson: autoqa.py copied the exe over rr-test.exe and silently ran the OLD build when an earlier run
+  still held it; the worktree copy now refuses to start then.
+
+## 2026-12-21: same-house devices played through the server (user test)
+
+- User test of the custom-music fix (PC host + one device at home): worked, 14,232 frames equal, but the input delay
+  was "horrible". Log: `[direct] seat 2: trying a direct link` never came up, room through the online server
+  (33 ms each way), ping 67 ms, jitter 17 ms, automatic delay 10 frames [confirmed from the log].
+- Cause [likely]: direct links only punched the public address the server sees; both devices share it and the
+  router does not loop it back (no hairpin). Fix: LANSEAT broadcast on the home network + the seat's home address
+  as a second PUNCH target (docs/notes/online-relay.md "Direct links", relay.c, lan_lobby.c). No server change,
+  no NET_COMPAT change; old games keep the server path.
+- PC tests (two copies, private relay): SR_TEST_NO_PUBLIC_PUNCH=1 + SR_DIRECT_NOLAN=1 = no link, all through the
+  server (the user's case) [confirmed]; SR_TEST_NO_PUBLIC_PUNCH=1 alone = "direct link up on this home network",
+  7,677 game packets direct, 4,200 frames equal [confirmed]; normal path + a NOLAN guest: link up as before, equal
+  [confirmed]. Not tested: two real devices on a real router, phones, Switch, Mac.
+- Seen in every run (also before this change): a guest's direct link drops once at session start ("no answer for
+  1 s"), and comes back [uncertain why: probably the session start stalls the pump for over a second].
+
+## 2026-12-22 · Chaos Emerald: 25-ring boost, 60-ring start, Limit Break in four parts (#107)
+
+- **Asked for** (user, after #107: a boost at 40 rings makes balanced Super Sonic a chore): every Chaos Emerald
+  user pays 25 rings per boost and starts with 60 rings, both as options that are on by default, and Limit Break
+  gets its own switches so players can turn single parts of it off.
+- **What was there:** one switch, `super_classic` (Limit Break), choosing between two number sets in
+  super_tuning.h. Measured on PC before the change: balanced 40 rings a boost, Limit Break 18 (the gear's own cost,
+  20000 fuel at 1100 a ring) [confirmed]. So the 25-ring boost has to act with Limit Break off; with Limit Break's
+  cost part on the gear's own 18 stays.
+- **Change:** `emerald_boost_25` and `emerald_start_60` (on by default) and Limit Break's parts `lb_speed` (speeds
+  and the 200 / 300 ring levels), `lb_hold` (held boost, climb to 350 km/h), `lb_rings` (grinding, flying, smashed
+  objects, spin turns, trick rewards) and `lb_cost` (the gear's own boost cost), all on by default = Limit Break as
+  before; a part that is off uses the balanced numbers. One options byte (`SUPER_OPT_*`, settings.h): fixed by the
+  host and sent in WELCOME byte 7, inverted bits in the recording header so older recordings replay as made.
+  A change in the F1 menu during an offline race rewrites the racer's values at once (`super_tune_state`).
+- **Found on the way:** online only the character Super Sonic used the Super tuning (`racer_uses_super_tuning`
+  asked for the character or an offline race), so Super Shadow raced rooms on the original game's numbers. It now
+  goes by the gear alone, online too. NET_COMPAT 50; a recording flag keeps the old rule for older online recordings.
+- **Shown in:** F1 > Game rules (every platform), the PC launcher's Game page, the room's rules line in a session.
+  The in-game Online lobby's Race Settings page is unchanged (its eight rows are full): a room uses what the host
+  set in Game rules.
+- **Tests (PC, Windows, this branch):** `tests/test_game_levels.c` (was stale: missing stubs added) passes with
+  the new cases [confirmed]. `tools/test_emerald_boost.py`, scripted Metal City races on the generated online save,
+  ring word sampled: Super Sonic and Super Shadow each start with 60 rings and pay 25 per boost by default; with
+  both options off 30 and 40; with Limit Break 18 (the gear's own); Limit Break without its cost part 25; Limit
+  Break's parts do nothing while Limit Break is off; a racer on a board gives 5,600 equal frame records with the
+  options on and off [confirmed]. `tools/test_emerald_boost.py --online`, two self-driving copies through the
+  in-game Online menu and a private relay, host Super Sonic, guest Super Shadow: default room; guest's own settings
+  off (the room still raced the host's 60 / 25); host's 25-ring boost off, guest's on (both raced 40); host Limit
+  Break without speeds and without the 60-ring start, guest with other parts off (both raced options 1D: 30-ring
+  start, 18 per boost). In every room both machines logged the same options byte, the same boost cost and the
+  same ring history for both racers, with no desync [confirmed]. The game's AI cannot drive these races: a racer
+  with the CPU flag never pays rings on the Chaos Emerald, so player 1 is scripted.
+- **Test tools:** `tools/test_online_room.py` no longer reaches a session on main in its lan / relay modes
+  (`SR_LOBBY_TEST` was read only by the removed overlay lobby) and its direct mode loses sync at frame 1821, the
+  vote-sound difference known since 2026-12-18 (same checksums). Not part of this change; the room test above
+  uses `SR_AUTO_ONLINE` instead.
+- **Not tested:** Switch, Android, iOS, Mac and Linux builds (shared code, not compiled here); the launcher page
+  by hand (it compiles); a true offline race without `SR_ONLINE_RULES` (the unit test covers that path); real
+  players. The user has not played it yet.
+
+## 2026-12-22 · Online: a room stuck on the save notice after player 1 left mid-race
+
+- **What was wrong:** in a room of three or more, when player 1 left in the middle of a race, the others
+  finished, saw the results and the end-of-race menu (Back to Menu is chosen for the room) and then sat for good
+  on the game's notice "Game Data saved successfully. Press the A Button to continue".
+- **How it was found:** while testing a host leaving in a research build (branch `claude/state-sync`), the room
+  stood still after the race; a picture of the stuck screen; a log of the menu task showed Back to Menu had been
+  taken; counters showed the answering seat's A presses never reached the end-of-race code.
+- **Cause:** the results list, the end-of-race menu and the notice listen to player 1's controller.
+  `native_end_menu` passed the A of the lowest seat still here to the vacated seats, but only while the results
+  list or the menu task existed (the notice is the card task 8196C8D4 in state 0x15), and `online_rules`
+  silenced that seat like every other finished player, so its A never arrived at all (the results list only
+  went by its own time-out).
+- **Fix (netplay.c):** `end_lead()` names the answering seat; it is not silenced; its A goes to the vacated seats
+  from the results until the menus are back (`past_results`). Nothing changes while player 1 is in the room.
+- **Tested [confirmed, PC, 3 copies through the local server, lines of 0 / 150 / 80 ms, self-driving players,
+  `SR_AUTO_LASTLAP=2`, player 1's window closed 10 s into the race]:** with `SR_TEST_NOLEADFIX=1` (the old
+  behaviour) the two others opened the end-of-race menu and never reached a menu screen again (still in the race
+  at frame 7,200, 7,182 checksums equal); with the fix they were back in the menus 293 frames after the menu
+  opened, raced again and did the same after the second race (8,373 checksums equal). Unchanged: a room where
+  nobody leaves (2 races and returns, 19,163 checksums equal) and one where player 3 leaves (2 races and
+  returns, 11,820).
+- `SR_AUTO_LASTLAP=2` is new (tests): every racer's first crossing of the line is the finish; the self-driving
+  players never get round a lap, so their races did not end with `=1`.
+- **Not tested / not known:** other devices (shared code, compiled for PC only here); real players. In the first
+  try of the old-behaviour run one of the three games stood still while starting up, before any online code (its
+  log stops during boot); the repeat ran. After a hand-over the menus wait ~16-20 ms a frame in this test,
+  because the room keeps the input delay made for the old host's lines (seen before this change too; not
+  touched here).
+## 2026-12-22 · PC picture audit on frozen frames, Picture page, Running Gear look-back
+
+- **Asked (user):** changing Reflections turned off "Extra details everywhere"; remove Sonic's look back on the
+  Running Gear; sanity check every PC picture setting with proof that each change is visible; racers look ugly with
+  the settings on (too glossy, or too dark and shadowy); make the Picture page more convenient.
+- **Reflections:** the Reflections group reset the switch at every level change (settings.c). Merged to main 23deebee.
+- **Look back:** animation 23 is asked for when Sonic brakes at speed (log: at 159 km/h); the Shoes showed the skate
+  gear's own pose for it. Now only at a standstill or moving backwards (rr_run.c) [confirmed by log, not by eye].
+- **Method:** `SR_AUDIT` holds one race frame and draws it again with each option (render_gl.c `audit_loop`,
+  tools/picture_audit): 76 option lines on six Metal City frames and six night-track frames, RTX 3060, 1920x1080.
+  Differences are per pixel on the same frame [confirmed]. Findings, numbers and what changed:
+  docs/notes/picture-presets.md (racer mask, Modern racer light, bounce light, bloom, sun rays, shadow and occlusion
+  levels, Speed lines, the graphics module's part).
+- **Picture page:** day-track switch under Reflections, Dynamic resolution inside Upscaling, presets keep the matters
+  of taste, linked levels, notes about the module. tests/test_pc_groups.c passes; page pictures taken.
+- **Launch hint:** broken letters on the night track came from reading other memory as the menu font; now verified
+  at every use, plain letters otherwise.
+- **Still glossy (user picture):** with per-pixel racer lighting the game's shine (colour channel 1) drew as a thin
+  streak down Sonic's quills, and Remaster light pushed it to white. Racers keep channel 1 per vertex; the Remaster
+  highlight step and the neon grade are mostly off racers [confirmed on a frozen close-up with the user's settings].
+- **Accepted** by the user on the Desktop test build, 2026-12-23 ("Looks good"); merged to main.
+- **Not tested:** other graphics cards, macOS, split screen, DLSS and TAA in motion.
+
+## 2026-12-22 · Hotfix candidate: custom-music and same-house fixes on today's main, PC + phone at home
+
+- `claude/hotfix-online-music` = main 11768f1d + `claude/music-online-session` (the custom-music fix and the
+  direct link between devices of one home network). Only this file conflicted in the merge.
+- Built for PC and Android (arm64) and run as a room of two through the real online server: a self-driving PC
+  host and the test phone (Galaxy S23 Ultra, Wi-Fi, the same router), which joined by itself.
+- **Same-house link on real devices [confirmed]:** both logs show "direct link up on this home network", 26 ms
+  round trip on the link against 32 ms (PC) and 49 ms (phone) to the online server.
+- Two races in a row with the return to the menus between them, 4,864 checksums compared, all equal; the phone
+  at 59 fps. The session ended when the test stopped the phone's app.
+- Seen: the room's input delay stayed at 9 frames, worked out from the ping through the server (67 ms) before
+  the direct link was up; the link itself would allow less. Not changed here.
+- Not tested: a player with custom music in this combination (tested on its own branch on 12-21), the Mac, more
+  than two devices, the Switch.

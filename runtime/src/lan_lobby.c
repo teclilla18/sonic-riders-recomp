@@ -16,6 +16,7 @@ typedef SOCKET Sock;
 #define BAD INVALID_SOCKET
 #else
 #include <arpa/inet.h>
+#include <netinet/in.h>  /* sockaddr_in: FreeBSD's arpa/inet.h (the PS5's) does not bring it */
 #include <fcntl.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -26,7 +27,22 @@ typedef int Sock;
 #ifdef __SWITCH__
 #include <switch.h>
 #endif
-enum { ANNOUNCE=1, JOIN, LIST, REFUSE, PING, LEAVE, START, FIND, PUNCH, PONG, WAIT, CODEFIND, CODEHERE }; /* 9-11: internet mode only; 12-13: discovery port, internet rooms */
+#ifdef SR_PS5
+/* ps5/src/net_ps5.c: on the console this file's socket calls must never wait (a read or send here that waited
+ * froze the lobby on its first poll after Quick Race), so they pass MSG_DONTWAIT; the first of each kind and any
+ * error or slow call are logged ("[ps5] net:") */
+#include <sys/types.h>
+ssize_t ps5_recvfrom(int s, void* b, size_t n, int f, struct sockaddr* a, socklen_t* l);
+ssize_t ps5_recv(int s, void* b, size_t n, int f);
+ssize_t ps5_sendto(int s, const void* b, size_t n, int f, const struct sockaddr* a, socklen_t l);
+ssize_t ps5_send(int s, const void* b, size_t n, int f);
+int ps5_socket_nonblocking(int s);
+#define recvfrom(s, b, n, f, a, l) ps5_recvfrom(s, b, n, f, a, l)
+#define recv(s, b, n, f) ps5_recv(s, b, n, f)
+#define sendto(s, b, n, f, a, l) ps5_sendto(s, b, n, f, a, l)
+#define send(s, b, n, f) ps5_send(s, b, n, f)
+#endif
+enum { ANNOUNCE=1, JOIN, LIST, REFUSE, PING, LEAVE, START, FIND, PUNCH, PONG, WAIT, CODEFIND, CODEHERE, LANSEAT }; /* 9-11: internet mode only; 12-13: discovery port, internet rooms */
 static LanLobby v;
 static Sock discovery=BAD, session=BAD;
 typedef struct {
@@ -89,6 +105,8 @@ static Sock udp(int port, int reuse) {
     u_long nb=1; ioctlsocket(s,FIONBIO,&nb);
     BOOL off=FALSE; DWORD got;
     WSAIoctl(s,(DWORD)_WSAIOW(IOC_VENDOR,12),&off,sizeof off,NULL,0,&got,NULL,NULL);
+#elif defined(SR_PS5)
+    ps5_socket_nonblocking(s);
 #else
     fcntl(s,F_SETFL,fcntl(s,F_GETFL,0)|O_NONBLOCK);
 #endif
@@ -626,6 +644,10 @@ const LanLobby* lan_lobby_poll(void) {
                 send_everywhere(discovery,p.b,p.n,7779);
                 if (!logged) { logged=1; rt_log("[lobby] a player on this home network asked for our code: answered"); }
             }
+        } else if (s==0 && b[5]==LANSEAT && n>=17) {
+            /* a device in an online-server room says it is on this home network (relay.c relay_lan_hint) */
+            uint64_t tag=0; for (int i=0;i<8;i++) tag|=(uint64_t)b[6+i]<<(8*i);
+            relay_lan_hint(tag,b[14],ntohl(from.sin_addr.s_addr),b[15]|b[16]<<8);
         } else if (s==0 && inet_mode && b[5]==CODEHERE && n>=14 && v.state==LAN_JOINING && !sid) {
             uint32_t ip=(uint32_t)b[6]|(uint32_t)b[7]<<8|(uint32_t)b[8]<<16|(uint32_t)b[9]<<24; int port=b[10]|b[11]<<8;
             int local=b[12]|b[13]<<8;
@@ -665,6 +687,16 @@ const LanLobby* lan_lobby_poll(void) {
     }
     if (v.state==LAN_IDLE && now-search>1000000000ull) {
         search=now; Packet p=packet(FIND); send_everywhere(discovery,p.b,p.n,7778);
+    }
+    {   /* online-server rooms: tell devices on this home network where this game listens, once a second until every
+         * seat's direct link is up (most routers do not loop the shared public address back; relay.c) */
+        static uint64_t lan_last; uint64_t tag; int seat; const InetInfo* in=inet_info();
+        if (discovery!=BAD && in->ready && in->local_port>0 && now-lan_last>1000000000ull && relay_lan_wanted(&tag,&seat)) {
+            lan_last=now; Packet p=packet(LANSEAT);
+            for (int i=0;i<8;i++) p.b[p.n++]=(unsigned char)(tag>>(8*i));
+            p.b[p.n++]=(unsigned char)seat; p.b[p.n++]=(unsigned char)in->local_port; p.b[p.n++]=(unsigned char)(in->local_port>>8);
+            send_everywhere(discovery,p.b,p.n,7779);
+        }
     }
     if (inet_mode && v.state==LAN_JOINING && !sid && code_pub_ip && now-probe_last>1000000000ull) {
         probe_last=now; Packet p=packet(CODEFIND);

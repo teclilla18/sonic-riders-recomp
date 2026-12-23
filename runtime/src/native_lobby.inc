@@ -379,6 +379,7 @@ static void live_poll(void) {
         settings_fix_ring_replenish(settings_ring_replenish());
         settings_fix_super_flight(settings_super_flight_setting());
         settings_fix_super_classic(settings_super_classic_setting());
+        settings_fix_super_opts(settings_super_opts_setting());
     }
     if (!net_connect(spec)) {
         native_save_restore();
@@ -399,6 +400,12 @@ static void live_poll(void) {
      * starts a session from the freshly-started state. */
     if (!getenv("SR_TEST_STALE"))  /* tests: the old behaviour */
     memset(mem_phys(GAME_PLAYERS), 0, 8u * 0x1080u);
+    /* The race phase word (0x10 before a race) is another leftover: a machine whose title screen never ran its
+     * first race set-up (seen with custom music on the title: its own song changes how the title runs) still had 0
+     * there, every other machine 0x10, and the first checksum differed (DESYNC at frame 1, every try, 2026-12-21:
+     * Discord "a player with custom music joined and we couldn't play"). Every machine starts with 0x10. */
+    if (!getenv("SR_TEST_STALE"))
+    st32(GAME_RACE_PHASE, 0x10u);
     /* rand() at 8003C88C uses the small-data word at r13 - 0x7E48.
      * Offline menus can have consumed arbitrary numbers of draws. */
     if (native_seed_addr >= 0x80000000u && native_seed_addr < 0x81800000u)
@@ -422,6 +429,7 @@ static void live_poll(void) {
     { void ai_det_align(void); ai_det_align(); }  /* the audio interrupts' rhythm in the same phase (dsp.c) */
     g_active = g_online_save = g_online_rules = 1;
     rt_log("[online] native session at Mode Select, seat %d", g_me + 1);
+    log_room_rules();
 }
 
 /* ---- SR_AUTO_ONLINE=host|join (tests): the game drives itself through the in-game Online flow, on any save and any
