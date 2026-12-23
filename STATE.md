@@ -30,7 +30,8 @@ NET_COMPAT **50** (v0.15.5 was 49): old and new versions cannot meet online, so 
 
 - **Builds:** Windows, Linux, Android 64 / 32, No-PC runtime 64 / 32, Switch, Switch 2 and PS5 compile from 5c10547c
   (main 50ac948e + the freeze fix, 2026-12-23, docs/HISTORY.md); that merge was not run. Run from main 50ac948e: PC only, a room of three
-  self-driving copies, one race and back to the menus, 13,197 checksums equal (reported by the merging session). Mac and iOS: TBD (Mac session).
+  self-driving copies, one race and back to the menus, 13,197 checksums equal (reported by the merging session). Mac: crashed at start with picture
+  effects on, fixed in render_gl.c, two AI races OK at 60 fps (M1 Pro). iPhone / iPad: compiles, not run.
 - **Cold Windows Sandbox, PC and Android:** TBD. **Final room test (PC + phone):** TBD.
 - Zips: `make_release.py --version v0.15.6 --flavor <pc|android|switch|switch2|linux|ps5>`. The extras folder must
   leave out `characters/`, `gear/` and `voices/` (Silver and Blaze are future work).

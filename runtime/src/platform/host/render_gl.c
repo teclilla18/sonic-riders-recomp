@@ -412,8 +412,15 @@ static const char k_taa_frag[] =
     "  o = vec4(rg((cur * wc + h * wh) / (wc + wh)), cs.a);\n"
     "}\n";
 
+/* how many textures one shader may read: 16 on macOS, more on every Windows and Linux card */
+static GLint tex_units(void) {
+    static GLint n;
+    if (!n) glGetIntegerv(0x8872 /* GL_MAX_TEXTURE_IMAGE_UNITS */, &n);
+    return n;
+}
+
 static GLuint compile(GLenum type, const char* src) {
-    const char* parts[2] = {"#version 330 core\n", src};
+    const char* parts[2] = {tex_units() > 16 ? "#version 330 core\n" : "#version 330 core\n#define ONLY_16_TEXTURES\n", src};
     GLuint s = p_glCreateShader(type);
     p_glShaderSource(s, 2, parts, NULL);
     p_glCompileShader(s);
@@ -1265,7 +1272,9 @@ static const char k_post_comp[] =
     "uniform sampler2D u_panorama; uniform vec4 u_skyp,u_skyx,u_skyy,u_skyz; uniform float u_skyMix, u_cloudTurn, u_skyBlue;\n"
     "uniform float u_focus, u_clarity, u_scatter, u_shadowDetail, u_skyDetail; uniform vec4 u_grade; uniform vec4 u_dz; uniform vec4 u_rm; uniform sampler2D u_ssr; uniform float u_wet, u_neon;\n"
     "uniform vec2 u_fx; uniform float u_lens, u_time, u_rain, u_rainDark, u_gis, u_aexp, u_lc; uniform sampler2D u_gi, u_stk, u_exp;\n"
-    "uniform sampler2D u_chr; uniform float u_chrs;\n"
+    /* a 17th texture does not link where a shader may read 16 (macOS), even when it shares a unit: there the racer
+     * mask is read through the neon streaks' sampler (post() binds it in their place) */
+    "#ifdef ONLY_16_TEXTURES\n#define u_chr u_stk\n#else\nuniform sampler2D u_chr;\n#endif\nuniform float u_chrs;\n"
     /* rain: thin slanted streaks in columns, each column with its own speed and phase; three layers (near ones larger
      * and faster) */
     "float rain_layer(vec2 uv, float cols, float speed, float len, float seed) {\n"
@@ -2118,7 +2127,11 @@ static void post_setup(void) {
             p_glLinkProgram(g_pp_prog[i]);
             GLint ok;
             p_glGetProgramiv(g_pp_prog[i], GL_LINK_STATUS, &ok);
-            if (!ok) rt_fatal("post-process shader link error");
+            if (!ok) {
+                char log[2048];
+                p_glGetProgramInfoLog(g_pp_prog[i], sizeof log, NULL, log);
+                rt_fatal("post-process shader %d link error:\n%s", i, log);
+            }
             p_glUseProgram(g_pp_prog[i]);
             p_glUniform1i(p_glGetUniformLocation(g_pp_prog[i], "u_tex"), 0);
         }
@@ -2335,9 +2348,7 @@ static void post_process(const GxUniforms* u3d) {
     }
     /* the final shader already uses 16 textures (0-15). A 17th where the card has one (every Windows and Linux card);
      * where it stops at 16 (macOS) the mask takes the neon streaks' place while those are off. */
-    static GLint max_units;
-    if (!max_units) glGetIntegerv(0x8872 /* GL_MAX_TEXTURE_IMAGE_UNITS */, &max_units);
-    int chr_unit = max_units > 16 ? 16 : 11;
+    int chr_unit = tex_units() > 16 ? 16 : 11;
     int chr = g_in_race && u3d && (g_settings.ao || g_settings.sun_shadows || g_rt_shadow || g_rt_contact || g_settings.remaster ||
                                    g_settings.neon || g_chr_view) &&
               (chr_unit == 16 || g_settings.neon <= 0) ? racer_mask_pass(w, h) : 0;
