@@ -41,7 +41,8 @@ hand. **Not accepted** yet (the user has not played it).
 ## PC picture audit, Picture page and Running Gear look-back (2026-12-22, for the next release)
 
 **Implemented** and **tested** on PC only (RTX 3060, 1920x1080; frozen-frame audits on Metal City and the night
-track, a unit test, menu pictures). Not accepted (the user has not played it), not released.
+track, a unit test, menu pictures). **Accepted** by the user on the Desktop test build (2026-12-23: "Looks good"),
+merged to main the same day. Not released.
 
 - Every PC picture option was compared on the same held race frame (`SR_AUDIT`, tools/picture_audit). Fixed: racers
   shaded by sun shadows / ambient occlusion / ray-traced shade (racer mask, also sent to the graphics module in the

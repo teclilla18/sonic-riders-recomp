@@ -3990,6 +3990,35 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   by hand (it compiles); a true offline race without `SR_ONLINE_RULES` (the unit test covers that path); real
   players. The user has not played it yet.
 
+## 2026-12-22 · Online: a room stuck on the save notice after player 1 left mid-race
+
+- **What was wrong:** in a room of three or more, when player 1 left in the middle of a race, the others
+  finished, saw the results and the end-of-race menu (Back to Menu is chosen for the room) and then sat for good
+  on the game's notice "Game Data saved successfully. Press the A Button to continue".
+- **How it was found:** while testing a host leaving in a research build (branch `claude/state-sync`), the room
+  stood still after the race; a picture of the stuck screen; a log of the menu task showed Back to Menu had been
+  taken; counters showed the answering seat's A presses never reached the end-of-race code.
+- **Cause:** the results list, the end-of-race menu and the notice listen to player 1's controller.
+  `native_end_menu` passed the A of the lowest seat still here to the vacated seats, but only while the results
+  list or the menu task existed (the notice is the card task 8196C8D4 in state 0x15), and `online_rules`
+  silenced that seat like every other finished player, so its A never arrived at all (the results list only
+  went by its own time-out).
+- **Fix (netplay.c):** `end_lead()` names the answering seat; it is not silenced; its A goes to the vacated seats
+  from the results until the menus are back (`past_results`). Nothing changes while player 1 is in the room.
+- **Tested [confirmed, PC, 3 copies through the local server, lines of 0 / 150 / 80 ms, self-driving players,
+  `SR_AUTO_LASTLAP=2`, player 1's window closed 10 s into the race]:** with `SR_TEST_NOLEADFIX=1` (the old
+  behaviour) the two others opened the end-of-race menu and never reached a menu screen again (still in the race
+  at frame 7,200, 7,182 checksums equal); with the fix they were back in the menus 293 frames after the menu
+  opened, raced again and did the same after the second race (8,373 checksums equal). Unchanged: a room where
+  nobody leaves (2 races and returns, 19,163 checksums equal) and one where player 3 leaves (2 races and
+  returns, 11,820).
+- `SR_AUTO_LASTLAP=2` is new (tests): every racer's first crossing of the line is the finish; the self-driving
+  players never get round a lap, so their races did not end with `=1`.
+- **Not tested / not known:** other devices (shared code, compiled for PC only here); real players. In the first
+  try of the old-behaviour run one of the three games stood still while starting up, before any online code (its
+  log stops during boot); the repeat ran. After a hand-over the menus wait ~16-20 ms a frame in this test,
+  because the room keeps the input delay made for the old host's lines (seen before this change too; not
+  touched here).
 ## 2026-12-22 · PC picture audit on frozen frames, Picture page, Running Gear look-back
 
 - **Asked (user):** changing Reflections turned off "Extra details everywhere"; remove Sonic's look back on the
@@ -4007,4 +4036,8 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   of taste, linked levels, notes about the module. tests/test_pc_groups.c passes; page pictures taken.
 - **Launch hint:** broken letters on the night track came from reading other memory as the menu font; now verified
   at every use, plain letters otherwise.
-- **Not tested:** hands-on play, other graphics cards, macOS, split screen, DLSS and TAA in motion. Not accepted yet.
+- **Still glossy (user picture):** with per-pixel racer lighting the game's shine (colour channel 1) drew as a thin
+  streak down Sonic's quills, and Remaster light pushed it to white. Racers keep channel 1 per vertex; the Remaster
+  highlight step and the neon grade are mostly off racers [confirmed on a frozen close-up with the user's settings].
+- **Accepted** by the user on the Desktop test build, 2026-12-23 ("Looks good"); merged to main.
+- **Not tested:** other graphics cards, macOS, split screen, DLSS and TAA in motion.
