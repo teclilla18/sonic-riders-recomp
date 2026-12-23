@@ -131,6 +131,7 @@ to 8 KB). "PC" = desktop build only. Details: grep the variable in this file and
   tab in the lobby. `SR_RELAYLOG=1`: relay data counters and the lobby's mode every 2-5 s. Test hooks
   `SR_LOBBY_TEST=relay-host|relay-public|relay-join:<10 digits>|relay-quick|relay-browse`
   (`tools/test_online_room.py --mode relay --relay-join code|quick|browse` starts a local server).
+- `SR_AUTO_MENUWAIT=<session frames>` (self-driving online tests): stay on Mode Select that long at the start of a room, the cursor two rows down and back.
 - `SR_NOVOTE=1`: no stage vote at Track Select in an online session; the host's controller drives it (scripted
   menu tests). `SR_MENULOG=1`: logs each menu screen change with the menu work address (`[menu] frame N: screen XX`).
 - `SR_STORY_PICK=<character>[,<gear id>]` (hex): Story Mode races with that racer and gear, no menu (story_pick.c). `SR_STORY_CHOOSE=1` / `0`: the "Choose story character" option on / off whatever the settings say (Player Entry before each story race, #102).

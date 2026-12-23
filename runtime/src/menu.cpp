@@ -2876,7 +2876,7 @@ void loading_screen() {
     ImVec2 size=ImGui::CalcTextSize(title);
     dl->AddText(ImVec2((OVERLAY_W-size.x)/2,320),IM_COL32(255,255,255,255),title);
     char progress[128]; const char* peer=getenv("SR_NET_PEER");
-    snprintf(progress,sizeof progress,"Getting ready with %s...",peer&&*peer?peer:"the other player");
+    snprintf(progress,sizeof progress,"Getting ready with %s...",peer&&*peer?peer:"the other players");
     size=ImGui::CalcTextSize(progress);
     dl->AddText(ImVec2((OVERLAY_W-size.x)/2,360),IM_COL32(180,190,210,255),progress);
 }
