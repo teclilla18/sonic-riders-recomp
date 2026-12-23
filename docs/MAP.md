@@ -12,7 +12,7 @@ functions or macros (line numbers drift). Sizes are approximate line counts.
 | Boot, threads, main loop | main.c (150) | `main` |
 | Guest memory, address helpers | runtime.h, `runtime/include/ppc.h` | `ld32`, `mem_phys` |
 | Game addresses (modes, players, gear table) | game_addrs.h | `GAME_*` |
-| Frame pacing, 30/60/Auto, RAM hash/dump tools | frame_pacing.c (490) | `ram_hash`, `set_steps`, `SR_RAMDUMPAT` |
+| Frame pacing, 30/60/Auto, RAM hash/dump tools | frame_pacing.c (490) | `ram_hash`, `set_steps`, `pacing_hand_over` (30 fps mode off as an online session starts), `SR_RAMDUMPAT` |
 | Thread scheduler (guest threads) | sched.c (620) | |
 | GX FIFO parse, draw decode | gx_fifo.c (760), gx_render.c (870) | `decode_vertex`, `gx_draw` |
 | Textures | gx_texture.c (410) | `gx_texture_get` |

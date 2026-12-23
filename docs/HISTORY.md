@@ -4112,3 +4112,51 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   making trial zips.
 - **Waiting:** the room-start freeze fix (branch `claude/online-start-freeze`), the PowerVR fixes, Sandbox test, final
   zips, Mac and iOS.
+
+## 2026-12-23 · Online: a game froze as the room started (frame mode carried into the session)
+
+- **Report:** players, 2026-12-22 evening, v0.15.5, rooms of 3-4 (PCs and a Steam Deck): a game freezes right after
+  the room starts, the others see a black screen or "connection lost"; several tries in a row, one race in between.
+  Our own self-driving rooms had shown a copy standing still in the session's first frames twice that day.
+- **Reproduced** [confirmed] with a loop that only starts rooms (`tools/test_online_start.py`, new): N self-driving
+  copies on one PC through a private relay, good when every copy logs a menu screen after "main menu reached".
+  On main (11768f1d): 50 starts of 4 copies, two loops side by side: 1 start froze (two of its four copies stood
+  still); a room of 3 with one slow copy (`SR_TEST_GAME_LOAD_MS=20`, default frame rate Auto): 1 of 6; a room with
+  one copy on the 30 fps setting (`SR_FRAMERATE=2`): every start. The frozen copy's log ends the same way each
+  time, and as in the earlier sightings: `[net] frame 1: main menu reached`, `[net] the game is held over 1 s`,
+  then `[det] retraces handed over 0 ...; held: main running ~5000 (of 0 checks)` every 10 s.
+- **Cause** [confirmed]: offline (and in the Online menu) frame_pacing.c drives the game's own 30 fps mode: a game
+  that is a retrace late gets `GAME_FRAME_MODE` = 1 and `GAME_FRAME_SKIP` = 1 for the next iteration (Auto and 60),
+  the 30 fps setting keeps the mode on always. A room starting from the menus turns fixed game time on in the
+  middle of the run (native_lobby.inc `live_poll`), the frame end then takes its fixed-time branch and the pacing
+  never runs again, so the mode stayed as that last iteration left it. In that mode the game's frame end waits for
+  two retraces (the count loop at 800061C8, then VIWaitForRetrace), and since 22aef5b3 (2026-12-17, in v0.15.0 and
+  later) a session hands over one retrace per frame end except to the count loop: the second wait never ends. No
+  backstop in a session, so the game stands still for good and the room waits for it. Only a game's first room
+  after it was started can be hit (fixed game time stays on afterwards), and a game started with fixed timing
+  (recordings, replays, "Upload my Time Attack runs" on) never.
+- **Fix:** frame_pacing.c `pacing_hand_over`: at the first fixed-time frame end after paced ones, the game's frame
+  mode and skip flag are switched off and the steps value set as a paced iteration that keeps up leaves it. It is
+  the frame end in which the session starts, before the session's first checksum, the same point on every
+  machine. A game on fixed timing from its start never gets there (recordings and replays unchanged).
+  `SR_TEST_NOPACEFIX=1` keeps the old behaviour for comparison runs; the log says
+  `[pace] game time takes over with the game's 30 fps mode on (...)` whenever a machine entered that way.
+- **Tested** (PC, Windows, one machine, minimized copies, private relay; other copies of the game running at the
+  same time): with the fix 94 starts in the same loops, none bad: 50 of 4 copies, 14 of 3 with the slow copy (3
+  copies entered with the mode on and started), 10 of 3, 6 of 8, 14 of 4 on lines of 20/35/50/80 ms. The 30 fps
+  copy: froze with `SR_TEST_NOPACEFIX=1`, with the fix it started and raced to the finish (2,400 checksums equal).
+  One normal room of 4 through a race: every checksum equal on every copy (2,398-2,400 each), 4 finish lines, the same places
+  everywhere. Old behaviour plus `upload_runs=1` on the 30 fps copy: 4 of 4 started,
+  one of them followed through a race (2,396 checksums equal).
+- **Not tested / not known:** other devices (shared code, built for PC only here); real players and real
+  networks. That this is what the players hit is [likely], not proven: no log of theirs was read. A frozen
+  player's bug-report zip would show it (the three log lines above, right after "main menu reached").
+- **Also seen, not fixed:** 2 of 200 boots under that load, a copy hung while booting (log stops at 59 lines, about
+  10 s in, before any online code): every guest thread's host thread waits in `handoff` (sched.c) under
+  `hle_OSLoadContext`, one of them inside a timer interrupt's thread switch (`run_decrementer`). The same thing as
+  the "stood still while starting up" of 2026-12-22. Its own problem; stacks kept outside the repo.
+
+## 2026-12-23 · v0.15.6 prepared: the room-start freeze fix goes in (user's decision)
+
+- `claude/online-start-freeze` 9aa36065 merged into `claude/release-0156` (not into main) after the user's yes; only text
+  files conflicted.

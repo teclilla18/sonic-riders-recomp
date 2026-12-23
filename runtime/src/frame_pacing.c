@@ -80,6 +80,31 @@ static void set_steps(float n) {
     st32(GAME_FRAME_STEPS, f32_as_u32(n * scale));
 }
 
+/* Game time takes over the frame end in the middle of a run: an online room starting from the menus
+ * (native_lobby.inc live_poll, ppc_detclock_force; a game started with fixed timing never gets here). The pacing in
+ * this file stops there, so the game's 30 fps mode must not stay as the last paced iteration left it. A machine
+ * that was a retrace late just then (Auto and 60: the next iteration was to skip its drawing), or that draws at 30
+ * (the 30 fps setting, 60's busy sections), took that mode into the session: its frame end then waits for two
+ * retraces, an online session hands over one per frame end (vi.c det_raise, since 2026-12-17), and the game stood
+ * still for good in the session's second frame while the room waited for it (rooms of 3-4 players, 2026-12-22:
+ * "the game froze as the room started"). Every machine starts its session with the mode switched off. */
+static int g_paced;  /* this file has set the game's frame mode since game time last took over */
+static void pacing_hand_over(void) {
+    static int off = -1;  /* SR_TEST_NOPACEFIX=1 (comparison runs): the mode stays as it was left */
+    if (off < 0) off = getenv("SR_TEST_NOPACEFIX") != NULL;
+    uint32_t mode = ld32(GAME_FRAME_MODE), skip = ld32(GAME_FRAME_SKIP);
+    if (mode || skip)
+        rt_log("[pace] game time takes over with the game's 30 fps mode on (mode %u, skip %u, %d skipped in a row): %s",
+               mode, skip, g_skips_in_row, off ? "left on (SR_TEST_NOPACEFIX)" : "switched off");
+    if (off) return;
+    st32(GAME_FRAME_MODE, 0);
+    st32(GAME_FRAME_SKIP, 0);
+    float scale = u32_as_f32(ld32(GAME_SPEED_SCALE));
+    if (!(scale > 0.0f && scale < 8.0f)) scale = 1.0f;
+    st32(GAME_FRAME_STEPS, f32_as_u32(scale));  /* one iteration per drawn frame, as a paced iteration that keeps up leaves it */
+    g_skips_in_row = 0;
+}
+
 static uint32_t g_main_thread;  /* the guest thread that runs the frame end (SR_DETCLOCK) */
 void hle_vi_wait_retrace(Cpu* c) {
     if (g_present_now && g_present_now == ld32(OS_CURRENT_THREAD)) return;
@@ -529,6 +554,7 @@ static void frame_end_body(Cpu* c) {
          * 30 fps mode while loading */
         int ppc_detclock(void); void vi_det_frame_end(uint32_t thread, int in);
         if (ppc_detclock()) {
+            if (g_paced) { g_paced = 0; pacing_hand_over(); }
             /* SR_DET_SKIP=1 (testing, online "own frame rate" research): the game's own 30 fps mode on every
              * frame, to compare a session's game state drawn at 60 and at 30 */
             static int det_skip = -1;
@@ -541,6 +567,7 @@ static void frame_end_body(Cpu* c) {
             return;
         }
     }
+    g_paced = 1;
     int mode = g_settings.framerate;
     int skipped = ld32(GAME_FRAME_SKIP) != 0;  /* this iteration's draws were left out */
     test_load(!skipped);

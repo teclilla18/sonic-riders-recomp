@@ -30,6 +30,11 @@ build.ninja holds one target at a time: configure, then ninja. From Git Bash use
   `SR_POKEAT=...,5470:81A0D7FC:01,5600:81A0D7FC:01,5900:81A0D7FC:01`. The racer then gets around the whole track. Use it
   in both runs of an on/off comparison. **Online tests are the exception: player 1 always stays human-driven (scripted
   inputs), never the AI** (user rule, 2026-12-13).
+- **Room starts in a loop (2026-12-23):** `python tools/test_online_start.py --exe build/host-mingw/sonicriders.exe --iso <image.iso>
+  --relay-exe build/riders-relay.exe --out build/online-start --players 4 --runs 25` starts a room of self-driving
+  copies again and again and keeps only the starts that did not get going (logs, and native stacks with `--lldb
+  <llvm-mingw>/bin/lldb.exe`). `--seat-env 2:SR_FRAMERATE=2 --env SR_TEST_NOPACEFIX=1` is the room-start freeze on
+  demand; `--after 300 --until "race phase A" --env SR_AUTO_LASTLAP=2` follows a room through its race.
 - **Chaos Emerald tests (2026-12-22):** on the generated online save (`SR_ONLINE_SAVE=1 SR_ONLINE_RULES=1`) the
   Chaos Emerald is 17 stick presses right on Sonic's gear list and 19 on Shadow's (Shadow = DOWN, RIGHT, RIGHT from
   Sonic); the racer's gear byte (+0xBB) follows the list while it is browsed. A racer with the CPU flag never pays

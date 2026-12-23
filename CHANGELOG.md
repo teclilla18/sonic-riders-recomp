@@ -5,6 +5,7 @@
 ## v0.15.6 · Online Fixes (draft, not released yet)
 
 - **Everyone in a room needs v0.15.6.** This is online version 50 (the Chaos Emerald options below change the race itself), so it cannot meet v0.15.5 or older online.
+- **Online: a game no longer freezes as the room starts.** When a room started, a game could stand still on the black loading screen for good, and everyone else waited and then lost the connection. It happened when that game had just fallen a moment behind (a short stutter, a slower machine) or was set to 30 fps, and only in the first room after starting the game. Every game now starts its room the same way, whatever its frame rate was a moment before. Fixed on every device.
 - **Online: a player with custom music can join a room again.** Since online moved into the game (v0.15.0), a player
   who had their own songs on the title screen made the room fail right after it started ("connection lost", every
   try). Their game started the room one step behind the others. Fixed, and custom music now really is off during
