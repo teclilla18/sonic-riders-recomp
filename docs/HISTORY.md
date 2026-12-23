@@ -4299,3 +4299,19 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   frame]. The blade's grip is now the tool's wider end (the user saw it held by the blade) [not judged by me].
 - Silver's riding clips: the first 39 parts of the base racer's board set are the clips themselves, the parts after
   them the attack figures; our Silver on that base plays the same clips part for part.
+
+## 2026-12-22: Blaze's fire: sword grip, flames on sword and ball, boost flame and sounds
+
+- The user still saw the sword held by its point. Measured: the hand (the prop's joint) is 16 % along the tool from
+  its narrow end; the first version put the guard there, the second flipped the sword. `blade_points` now takes the
+  joint and centres the grip on it [tested: PC pictures, the hand lies on the sword's lower part; her hand shape is
+  open, so it does not close round the grip].
+- Native-drawn added characters never got their attack halo: rr_anim_draw's "aura only" branch drew Super Sonic's
+  gold aura instead (the yellow column in the user's picture) [confirmed by log and pictures]. Fixed.
+- New: `boost_effect = fire` (a flame cone that leans back), flames on the burning props (blade and ball), a
+  smoother fire picture, `boost_sound` / `attack_sound_3` (CC0 flamethrower recording, seconds 56-66 for the boost,
+  3.8-8 for the ball) [tested: PC, scripted level 2 and 3 attacks, pictures; sounds only by the "effect sound" log
+  lines, not by ear]. Details: docs/notes/custom-characters.md "Fire effects".
+- Test note: `-Char 09` alone races Wave; Blaze needs `3640:DOWN,3646:-DOWN` in the route.
+- Unproven: how it sounds, 2-4 players, online, devices. Silver's boost: no difference found in the clips; waiting
+  for the user's description.

@@ -39,3 +39,7 @@ Underlying character rights belong to SEGA (README: "Sonic Riders is © SEGA"); 
 
 - 2026-12-23: Blaze's flaming sword (characters/Blaze/item.glb, local content) is made from "Fire Swords Concept" by
   zonked, CC0 (https://opengameart.org/content/fire-swords-concept). No credit required; listed in her CREDITS.txt.
+- 2026-12-22: Blaze's fire sounds (characters/Blaze/fire-boost.wav, fire-ball.wav: local content, not in git, the guard refuses .wav) are
+  cut from "Flamethrower.wav" by sidequesting, CC0 (https://freesound.org/people/sidequesting/sounds/494085/). The
+  fire ball's bright heart follows the method of the core shader of "Stylized Flame FX" by Binbun3D, CC0
+  (bun3d.com); no file of that pack is used. No credit required for either; both named in her CREDITS.txt.

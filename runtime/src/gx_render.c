@@ -1484,6 +1484,10 @@ static void mode_row(GxFrame* f, uint32_t v0, GxCmd base, unsigned tag) {
 
 static void draw_impl(int prim, int vat, uint32_t count, const uint8_t* vertices, uint32_t vertex_size);
 static int solo_skip_draw(void);
+static int g_fire_draw_v0;        /* gx_charge_aura.h: the last draw used a living-fire texture */
+static uint32_t g_fire_draw_n;
+static int g_fire_pending;         /* a burning prop's draws are being gathered */
+static void fire_prop_after_draw(void);
 static void draw(int prim, int vat, uint32_t count, const uint8_t* vertices, uint32_t vertex_size) {
     if (g_gx.xf_reg[GX_XR_STANDINGS] == 2) return;  /* strip beyond the results row */
     if (g_gx.xf_reg[GX_XR_STANDINGS] && count) g_shared_standings = 1;
@@ -1491,11 +1495,13 @@ static void draw(int prim, int vat, uint32_t count, const uint8_t* vertices, uin
     if (count && solo_skip_draw()) return;
     if (gx_async()) {  /* on the GP thread: the profiler's variable is the game core's */
         draw_impl(prim, vat, count, vertices, vertex_size);
+        if (g_fire_draw_v0 >= 0 || g_fire_pending) fire_prop_after_draw();
         return;
     }
     uint32_t prev = g_ppc_cur_fn;
     g_ppc_cur_fn = PROF_DRAW;
     draw_impl(prim, vat, count, vertices, vertex_size);
+    if (g_fire_draw_v0 >= 0 || g_fire_pending) fire_prop_after_draw();
     g_ppc_cur_fn = prev;
 }
 /* wide screen modes (gx_render.h GX_ANCHOR_*): where a 2D (orthographic) draw goes, decided once for
@@ -1939,6 +1945,12 @@ static void draw_impl(int prim, int vat, uint32_t count, const uint8_t* vertices
             b->copy[0] = (uint32_t)bs; b->copy[1] = (uint32_t)bd; b->copy[2] = bw; b->copy[3] = bh;
         }
     }
+    {   /* a living-fire texture (a burning attack prop): gx_draw gives it its flames after the draw */
+        int gx_texture_is_fire(int id);
+        const int ft = tc.tex[g_gx.bp[0x28] & 7];
+        if (ft >= 0 && gx_texture_is_fire(ft) && getenv("SR_FXLOG")) { static int left = 8; if (left-- > 0) rt_log("[fx] fire draw: kind %d, projection %u, %u vertices", (int)kind, g_gx.xf_reg[0x26], count); }
+        if (ft >= 0 && kind == GXP_TRIANGLES && g_gx.xf_reg[0x26] == 0 && gx_texture_is_fire(ft)) { g_fire_draw_v0 = (int)v0; g_fire_draw_n = count; }
+    }
     unsigned card = g_gx.xf_reg[GX_XR_ENTRY_CARD];
     /* The portrait callback also draws the stat panel. Only its full
      * character image belongs above the confirmed gear name. */
@@ -2341,6 +2353,14 @@ void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer
     if (g_gx.xf_reg[0x26] != 0 || racer >= 8 || (unsigned)gold >= 4) return;
     if (flags & 64u) {  /* a fire attack (attack_effect = fire): the same halo in fire colours (profile 5) */
         charge_aura_draw(transform, 191u | (1u << 8) | (1u << 10) | (40u << 12), racer, 5);
+        return;
+    }
+    if (flags & 128u) {  /* a boost of fire (boost_effect = fire): the same flame as a cone round the racer, its tip
+                          * left behind (the racer's front is +z), not standing straight up */
+        static const float at[3] = {0.0f, 0.60f, 0.05f}, back[3] = {0.0f, 0.72f, -0.70f};
+        g_ca_place.gain = 1.7f;
+        flame_place_draw(transform, at, back, 0.80f, 1.25f, 0.85f, racer, 5);
+        g_ca_place.gain = 1.0f;
         return;
     }
     if (flags & 32u) {  /* a psychic hold: the charge aura's halo in cyan (gx_charge_aura.h profile 4) */

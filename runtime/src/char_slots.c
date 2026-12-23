@@ -82,6 +82,8 @@ typedef struct {
                              * P, X, CB, CO ...), as on a Riders-format disc; used as they are under its letter */
     uint8_t own_set[26];    /* the set letters its files folder brings (P?<letter>) */
     int boost_pass;         /* boost_pass = <level 1-3>: from that gear level its boost goes through rivals and still hits them */
+    int boost_snd, attack_snd[3];  /* boost_sound, attack_sound_<1-3> = <file.wav> [, <gain dB>]: voice_bank.c handles */
+    int boost_fx;           /* boost_effect = fire: 2 (a cone of flame round the racer while it boosts) */
     int attack_fx;          /* attack_effect = psychic: 1 (a cyan aura on the attacker and on the racer it hits) */
     uint8_t* tile_px;
     int tile_sprite;
@@ -181,6 +183,11 @@ int char_slots_added_racer(uint32_t racer) {
     for (int i = 0; i < g_nadded; i++) if (g_added[i].id == id) return 1;
     return 0;
 }
+int char_slots_boost_fx(int id) {
+    for (int i = 0; i < g_nadded; i++)
+        if (g_added[i].id == id) return g_added[i].boost_fx;
+    return 0;
+}
 int char_slots_attack_fx(int id) {
     for (int i = 0; i < g_nadded; i++)
         if (g_added[i].id == id) return g_added[i].attack_fx;
@@ -223,6 +230,7 @@ static int base_id(const char* v) {
     return -1;
 }
 
+int voice_bank_sound_load(const char* path, float gain_db);
 static int read_ini(Added* a, const char* dir, const char* folder) {
     char path[600], line[256];
     snprintf(path, sizeof path, "%s/character.ini", dir);
@@ -264,6 +272,20 @@ static int read_ini(Added* a, const char* dir, const char* folder) {
         else if (!strcasecmp(k, "tile")) snprintf(a->tile, sizeof a->tile, "%s", v);
         else if (!strcasecmp(k, "name_color")) a->has_name_color = sscanf(v, "%x", &a->name_color) == 1;
         else if (!strcasecmp(k, "boost_pass")) a->boost_pass = atoi(v);
+        else if (!strcasecmp(k, "boost_sound") || !strncasecmp(k, "attack_sound_", 13)) {
+            char file[128], wav[800];
+            float db = 0;
+            if (sscanf(v, "%127[^,],%f", file, &db) >= 1) {
+                size_t n = strlen(file);
+                while (n && (file[n - 1] == ' ' || file[n - 1] == '\t')) file[--n] = 0;
+                snprintf(wav, sizeof wav, "%s/%s", dir, file);
+                int h = voice_bank_sound_load(wav, db);
+                if (!h) rt_log("[chars] %s: sound %s not loaded (PCM 16-bit WAV wanted)", dir, file);
+                if (k[0] == 'b' || k[0] == 'B') a->boost_snd = h;
+                else if (k[13] >= '1' && k[13] <= '3') a->attack_snd[k[13] - '1'] = h;
+            }
+        }
+        else if (!strcasecmp(k, "boost_effect")) a->boost_fx = !strcasecmp(v, "fire") ? 2 : 0;
         else if (!strcasecmp(k, "attack_effect")) a->attack_fx = !strcasecmp(v, "psychic") ? 1 : !strcasecmp(v, "fire") ? 2 : 0;
         else if (!strcasecmp(k, "face"))
             a->has_face = sscanf(v, "%f %f %f %f", &a->face[0], &a->face[1], &a->face[2], &a->face[3]) == 4 &&
@@ -996,6 +1018,19 @@ static void char_slots_voices(void) {
             const uint32_t clip = ld32(racer + 0x764u);
             if (clip == 86u && last_clip[r] != 86u && state == 1 && (!done || cpu_too)) voice_bank_play(r, VOICE_INTRO);
             last_clip[r] = clip;
+        }
+        {   /* effect sounds over the game's own: while the boost lasts, and through an attack of a level */
+            static uint8_t fx_boost[8], fx_attack[8];
+            const int boosting = !before_start && speaks[r] && (flags & 0x400u) != 0;
+            if (a->boost_snd && boosting != fx_boost[r]) voice_bank_sound(r, a->boost_snd, boosting);
+            fx_boost[r] = (uint8_t)boosting;
+            const unsigned lv = ld8(racer + 0x102Eu);
+            const int attacking = !before_start && speaks[r] && state == 0x15 && lv < 3 && a->attack_snd[lv] ? (int)lv + 1 : 0;
+            if (attacking != fx_attack[r]) {
+                if (fx_attack[r]) voice_bank_sound(r, a->attack_snd[fx_attack[r] - 1], 0);
+                if (attacking) voice_bank_sound(r, a->attack_snd[attacking - 1], 1);
+            }
+            fx_attack[r] = (uint8_t)attacking;
         }
         if (before_start) {  /* a new race: human-driven racers speak (the finish hands them to the computer later) */
             speaks[r] = !done || cpu_too;

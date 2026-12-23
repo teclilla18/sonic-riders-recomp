@@ -602,3 +602,19 @@ replace Amy's default-gear pack. Kept outside git (`characters/Blaze/` in the te
   replaces it keeps the base's name).
 - Riding sets: `characters/<Name>/native/P_O, P_S, P_B, P_P` made by `tools/zg_refit_racer.py attack_pack`
   (called from `zg_build_characters.py --riders`); character.ini `files = native` next to `pack = body.pack`.
+
+## Fire effects of an added character (2026-12-22)
+
+- character.ini `boost_effect = fire`: while the racer boosts (+0xA28 bit 0x400) the start-charge flame
+  (gx_charge_aura.h, profile 5) is drawn as a cone round it that leans back (`flame_place_draw`, `g_ca_place`;
+  gx_draw_boost_aura flag 128; rr_anim.c `psychic_hold` answers 3). A racer the game draws itself (`render = native`)
+  gets its effect in rr_anim_draw's "aura only" branch; before, that branch drew Super Sonic's gold aura for it.
+- `boost_sound = <file.wav> [, <gain dB>]` and `attack_sound_<1-3> = ...` (files in the character's folder): laid over
+  the game's sound on this device (voice_bank.c `voice_bank_sound_load` / `voice_bank_sound`, own slots, fade on
+  release). The boost sound lasts as long as the boost; an attack sound as long as state 0x15 at that level.
+- Burning props: the draws of a living-fire texture are gathered in gx_render.c (`g_fire_draw_v0`) and after the
+  last one `fire_prop_flush` (gx_charge_aura.h) adds flames: a long prop a flame from its widest place to its tip, a
+  round one rising flames and a bright heart (`flame_core_draw`). `SR_NO_PROP_FLAMES=1` turns them off; `SR_FXLOG=1`
+  logs the shapes found.
+- tools/zg_refit_racer.py `blade_points(pts, hand)`: the grip is the end nearer the prop's joint and its middle sits
+  on the joint (the first version put the hand at the guard, the second at the tip).

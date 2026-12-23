@@ -290,11 +290,15 @@ static int g_hold_fx;  /* the effect of the last psychic_hold answer: 1 psychic 
 static int psychic_hold(uint32_t racer) {
     uint32_t custom_racer_state(uint32_t racer);
     const uint32_t st = custom_racer_state(racer);
-    if (st == 0x15u) return (g_hold_fx = char_slots_attack_fx(ld8(racer + GAME_RACER_CHARACTER))) != 0 ? 1 : 0;
+    if (st == 0x15u && (g_hold_fx = char_slots_attack_fx(ld8(racer + GAME_RACER_CHARACTER))) != 0) return 1;
     if (st == 0x16u) {
         const uint32_t by = ld32(racer + 0xF38u);
         if (by >= GAME_PLAYERS && by < GAME_PLAYERS + 8u * GAME_PLAYER_SIZE && !((by - GAME_PLAYERS) % GAME_PLAYER_SIZE))
             return (g_hold_fx = char_slots_attack_fx(ld8(by + GAME_RACER_CHARACTER))) != 0 ? 2 : 0;
+    }
+    {   /* boost_effect: a cone of flame while the racer boosts (3) */
+        int char_slots_boost_fx(int id);
+        if ((ld32(racer + 0xA28u) & 0x400u) && st != 0x16u && char_slots_boost_fx(ld8(racer + GAME_RACER_CHARACTER)) == 2) { g_hold_fx = 2; return 3; }
     }
     return 0;
 }
@@ -2633,6 +2637,11 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     arm_clear();  /* nothing armed from an earlier draw may reach this one (shared palette buffer) */
     arm_refresh();
     const int psychic = ri >= 0 ? psychic_hold(racer) : 0;
+    {   static int fxlog = -1; static int fxn;
+        if (fxlog < 0) fxlog = getenv("SR_FXLOG") != NULL;
+        if (fxlog && ri == 0 && (ld32(racer + 0xA28u) & 0x400u) && fxn++ < 6)
+            rt_log("[fx] racer 0 boosting: effect %d (character %u), pose read %d", psychic, ld8(racer + GAME_RACER_CHARACTER), read_game(ri, obj));
+    }
     const int psychic_only = psychic && !(wants(ri) || aura_only(racer) || custom_gear_for(ri));
     if (ri < 0 || !(wants(ri) || aura_only(racer) || custom_gear_for(ri) || psychic)) return;
     Armed* A = &g_arm[ri];
@@ -2699,7 +2708,12 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
             m_mul(gv, X, g_gw[2]);
             custom_gear_send(ri, own_gear, &gv[0][0]);
         } else custom_gear_send(ri, NULL, NULL);
-        int ended = boost_fx_ended(ri, (ld32(racer + 0xA28u) & 0x400u) != 0, ld32(STEP_COUNTER));
+        if (psychic) {  /* an added character the game draws itself: its own effect (not Super Sonic's gold) */
+            Mtx aura;
+            m_mul(aura, X, base);
+            gx_boost_aura(&aura[0][0], ld32(STEP_COUNTER), (unsigned)ri, 0, psychic == 3 ? 128u : g_hold_fx == 2 ? 64u : 32u);
+        }
+        int ended = aura_only(racer) ? boost_fx_ended(ri, (ld32(racer + 0xA28u) & 0x400u) != 0, ld32(STEP_COUNTER)) : -1;
         if (ended >= 0) {  /* Super Sonic: boosting, or the shared effect is still fading out */
             Mtx aura;
             m_mul(aura, X, base);
@@ -2769,7 +2783,7 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     if (psychic) {  /* the cyan hold around the attacker and around the racer it has caught */
         Mtx aura;
         m_mul(aura, X, base);
-        gx_boost_aura(&aura[0][0], ld32(STEP_COUNTER), (unsigned)ri, 0, g_hold_fx == 2 ? 64u : 32u);
+        gx_boost_aura(&aura[0][0], ld32(STEP_COUNTER), (unsigned)ri, 0, psychic == 3 ? 128u : g_hold_fx == 2 ? 64u : 32u);
         static int shots = -1;
         static uint32_t last_shot;
         if (shots < 0) shots = getenv("SR_ATKSHOT") != NULL;  /* tests: pictures while a psychic attack is on */

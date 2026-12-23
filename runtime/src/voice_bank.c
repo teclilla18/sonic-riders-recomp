@@ -243,8 +243,58 @@ void voice_bank_play(int racer, int event) {
     if (g_log > 0) rt_log("[voice] racer %d %s: clip %d of %s", racer, voice_event_name(event), k, bank->name);
 }
 
+/* effect sounds: their own clips and their own slots, so a voice line and an effect never cut each other off */
+static Clip g_fx_clip[16];
+static int g_nfx_clip;
+static struct { const Clip* c; uint32_t pos; int racer, handle; float level; int off; } g_fx_play[4];
+
+int voice_bank_sound_load(const char* path, float gain_db) {
+    if (g_nfx_clip == 16 || !load_wav(path, &g_fx_clip[g_nfx_clip])) return 0;
+    g_fx_clip[g_nfx_clip].gain = powf(10.0f, gain_db / 20.0f);
+    return ++g_nfx_clip;
+}
+
+void voice_bank_sound(int racer, int handle, int on) {
+    if (handle <= 0 || handle > g_nfx_clip) return;
+    int slot = -1;
+    for (int i = 0; i < 4; i++) if (g_fx_play[i].c && g_fx_play[i].racer == racer && g_fx_play[i].handle == handle) slot = i;
+    if (!on) { if (slot >= 0) g_fx_play[slot].off = 1; return; }
+    for (int i = 0; slot < 0 && i < 4; i++) if (!g_fx_play[i].c) slot = i;
+    if (slot < 0) slot = 0;
+    g_fx_play[slot].pos = 0;
+    g_fx_play[slot].racer = racer;
+    g_fx_play[slot].handle = handle;
+    g_fx_play[slot].level = 0.0f;
+    g_fx_play[slot].off = 0;
+    g_fx_play[slot].c = &g_fx_clip[handle - 1];
+    if (g_log < 0) g_log = getenv("SR_VOICELOG") != NULL;
+    if (g_log > 0) rt_log("[voice] racer %d effect sound %d", racer, handle);
+}
+
 int voice_bank_mix(int16_t* lr, unsigned frames, float volume) {
     int any = 0;
+    for (int i = 0; i < 4; i++) {
+        const Clip* c = g_fx_play[i].c;
+        if (!c) continue;
+        any = 1;
+        uint32_t pos = g_fx_play[i].pos;
+        float level = g_fx_play[i].level;
+        const int off = g_fx_play[i].off;
+        const float g = c->gain * volume;
+        for (unsigned n = 0; n < frames && pos < c->frames; n++, pos++) {
+            /* a quick rise at the start, a fifth of a second to fade when it is let go or runs out */
+            const float want = off || c->frames - pos < RATE / 5 ? 0.0f : 1.0f;
+            level += (want - level) * (want > level ? 0.004f : 0.0004f);
+            int32_t s = (int32_t)(c->pcm[pos] * g * level);
+            for (int ch = 0; ch < 2; ch++) {
+                int32_t o = lr[2 * n + ch] + s;
+                lr[2 * n + ch] = (int16_t)(o < -32768 ? -32768 : o > 32767 ? 32767 : o);
+            }
+        }
+        g_fx_play[i].pos = pos;
+        g_fx_play[i].level = level;
+        if (pos >= c->frames || (off && level < 0.003f)) g_fx_play[i].c = NULL;
+    }
     for (int i = 0; i < MAX_PLAYING; i++) {
         Playing* p = &g_play[i];
         if (!p->c) continue;

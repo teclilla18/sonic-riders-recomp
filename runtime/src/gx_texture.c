@@ -194,6 +194,24 @@ static void fire_texture_check(GxTexture* t) {
     g_fire_tex[slot].id = t->id;
     g_fire_tex[slot].t = t;
 }
+static float fire_noise(float x, float y) {  /* smooth value noise that repeats every 4 (the texture tiles), 0..1 */
+    float fx = floorf(x), fy = floorf(y), tx = x - fx, ty = y - fy;
+    int ix = (int)fx & 3, iy = (int)fy & 3;
+    tx = tx * tx * (3 - 2 * tx); ty = ty * ty * (3 - 2 * ty);
+    float c[2][2];
+    for (int j = 0; j < 2; j++)
+        for (int i = 0; i < 2; i++) {
+            uint32_t h = (uint32_t)((ix + i) & 3) * 374761393u + (uint32_t)((iy + j) & 3) * 668265263u;
+            h = (h ^ (h >> 13)) * 1274126177u;
+            c[j][i] = (float)((h ^ (h >> 16)) & 0xFFFFu) / 65535.0f;
+        }
+    float a = c[0][0] + (c[0][1] - c[0][0]) * tx, b = c[1][0] + (c[1][1] - c[1][0]) * tx;
+    return a + (b - a) * ty;
+}
+int gx_texture_is_fire(int id) {
+    for (int i = 0; i < 4; i++) if (g_fire_tex[i].t && g_fire_tex[i].id == id) return 1;
+    return 0;
+}
 static void fire_textures_frame(void) {
     const float s = (float)g_frame / 60.0f;
     for (int k = 0; k < 4; k++) {
@@ -205,13 +223,15 @@ static void fire_textures_frame(void) {
             const float v = (float)y / (float)h * 6.2831853f;
             for (uint32_t x = 0; x < w; x++) {
                 const float u = (float)x / (float)w * 6.2831853f;
-                /* three layers of waves drifting at different speeds: tongues that rise and lick sideways */
-                float n = sinf(3.0f * u + 1.7f * sinf(2.0f * v + s * 2.1f)) + sinf(5.0f * v - s * 6.0f + 1.3f * sinf(4.0f * u + s)) +
-                          sinf(7.0f * (u + v) - s * 4.0f);
-                float heat = 0.60f + 0.40f * n / 3.0f * 1.6f;
+                /* soft noise that rises (two sizes, the finer one faster), bent sideways by a slow wave: tongues of
+                 * flame, from deep orange through yellow to a nearly white heart; never dark */
+                const float bend = 0.35f * sinf(2.0f * v + s * 1.3f);
+                float n = 0.62f * fire_noise(u * 0.63662f + bend, v * 0.63662f + s * 1.9f) + 0.38f * fire_noise(u * 1.27324f - bend, v * 1.27324f + s * 3.4f);
+                float heat = (n - 0.22f) * 1.75f;
                 heat = heat < 0 ? 0 : heat > 1 ? 1 : heat;
+                heat = heat * heat * (3.0f - 2.0f * heat);
                 uint8_t* p = t->rgba + ((size_t)y * w + x) * 4;
-                float g = 0.18f + heat * 0.95f, b = (heat - 0.72f) * 3.4f;
+                float g = 0.34f + heat * 0.64f, b = (heat - 0.55f) * 1.7f;
                 p[0] = 255;
                 p[1] = (uint8_t)(255.0f * (g > 1 ? 1 : g));
                 p[2] = (uint8_t)(255.0f * (b < 0 ? 0 : b > 1 ? 1 : b));

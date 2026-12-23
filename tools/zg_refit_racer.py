@@ -263,10 +263,12 @@ def principal_axes(pts):
     return c, [[v[r][k] for r in range(3)] for k in order]
 
 
-def blade_points(pts):
+def blade_points(pts, hand=None):
     """A long tool's points re-formed into a flat sword: thin grip, a guard, a blade that tapers to a point.
 
-    Along its longest spread; the end that is wider across (where the hand holds the tool) becomes the grip.
+    Along its longest spread. `hand` is where the hand holds the tool (the prop's joint, in the points' own space):
+    the end nearer to it becomes the grip, and the grip's middle is put on the hand itself. A tool held nowhere near
+    an end (one that is thrown and spins round its middle) takes its narrower end as the grip and keeps its middle.
     """
     c, (ax, bx, cx) = principal_axes(pts)
     co = [[sum((q[k] - c[k]) * axis[k] for k in range(3)) for axis in (ax, bx, cx)] for q in pts]
@@ -274,10 +276,20 @@ def blade_points(pts):
     length = (hi - lo) or 1.0
     bmax = max(abs(q[1]) for q in co) or 1.0
     ends = [[abs(q[1]) for q in co if (q[0] - lo) / length < 0.3], [abs(q[1]) for q in co if (q[0] - lo) / length > 0.7]]
-    # the hand holds the tool by its wider end here (the user saw the sword held by the blade the other way round)
-    flip = (sum(ends[0]) / max(1, len(ends[0]))) < (sum(ends[1]) / max(1, len(ends[1])))
+    flip = (sum(ends[0]) / max(1, len(ends[0]))) > (sum(ends[1]) / max(1, len(ends[1])))  # the handle is the narrow end
+    held = None
+    if hand is not None:
+        h = (sum((hand[k] - c[k]) * ax[k] for k in range(3)) - lo) / length
+        if h < 0.3 or h > 0.7:
+            flip = h > 0.5
+            held = lo + h * length
     half = 0.17 * length
-    keep = 0.72  # a sword is shorter than the tool it replaces: the tip is pulled in toward the grip
+    blade = 0.72 * length  # a sword is shorter than the tool it replaces
+    sign = -1.0 if flip else 1.0
+    if held is not None:
+        start = held - sign * 0.085 * blade   # the grip (the first 0.17 of the sword) has its middle in the hand
+    else:
+        start = (lo + hi) / 2 - sign * 0.5 * blade
     out = []
     for a, b, cc in co:
         t = (a - lo) / length
@@ -291,8 +303,7 @@ def blade_points(pts):
             w = 0.1 + 0.6 * (1.0 - (t - 0.23) / 0.77) ** 0.8
         nb = (b / bmax) * w * half
         nc = cc * 0.35
-        grip = hi if flip else lo
-        na = grip + (a - grip) * keep
+        na = start + sign * t * blade
         out.append(tuple(c[k] + na * ax[k] + nb * bx[k] + nc * cx[k] for k in range(3)))
     return out
 
@@ -341,7 +352,9 @@ def attack_pack(base_set, body_textures, ball_texture=None, blade_texture=None):
                 if kind_p != 1 or count < 8:
                     continue
                 pts = [struct.unpack_from(">3f", m.d, m.at(ptr + 12 * i)) for i in range(count)]
-                for i, q in enumerate(blade_points(pts)):
+                node0 = bytes(m.d[m.at(m.head(8)):m.at(m.head(8)) + 128]) if m.head(6) else None
+                hand = node_bind(node0)[2] if node0 else None
+                for i, q in enumerate(blade_points(pts, hand)):
                     struct.pack_into(">3f", m.d, m.at(ptr + 12 * i), *q)
             for q in parts[k + 1:]:
                 if q[2] is None or q[2][:4] == b"NGIF":
