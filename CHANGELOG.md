@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Online: a game no longer freezes as the room starts.** When a room started, a game could stand still on the black loading screen for good, and everyone else waited and then lost the connection. It happened when that game had just fallen a moment behind (a short stutter, a slower machine) or was set to 30 fps, and only in the first room after starting the game. Every game now starts its room the same way, whatever its frame rate was a moment before. Fixed on every device.
 - **Online: a room no longer gets stuck when player 1 leaves in the middle of a race.** In rooms of three or more, the others finished the race and then sat forever on "Game Data saved successfully. Press the A Button to continue", because that screen only listened to player 1. The next player in line now answers it, and the room goes on to the vote and the next race.
 - **PC: changing the Reflections level no longer turns off "Extra details everywhere".** With that Extra on you can now pick Low, Medium or High reflections on day tracks too. Picking a preset still turns the Extras off, as before.
 - **Chaos Emerald: a boost costs 25 rings (was 40).** Super Sonic, Super Shadow and anyone else on the Chaos Emerald now pay 25 rings per boost. It is the new option **25-ring boost** (Game rules, on by default). Turn it off for 40 rings as before (#107).

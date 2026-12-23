@@ -38,6 +38,16 @@ every Chaos Emerald rider now uses the Super tuning (before: Super Sonic only). 
 docs/HISTORY.md 2026-12-22. **Not tested:** Switch, Android, iOS, Mac, Linux builds and menus; the launcher page by
 hand. **Not accepted** yet (the user has not played it).
 
+## Online: a game froze as the room started (2026-12-23, for the next release)
+
+**Implemented** on `claude/online-start-freeze` (from main 11768f1d): a game that was a moment behind, or set to
+30 fps, when its first room started carried the game's 30 fps mode into the session and stood still for good in
+the second frame (v0.15.0 and later). frame_pacing.c `pacing_hand_over` switches the mode off as fixed game time
+takes over. **Tested** on PC only: `tools/test_online_start.py`, 94 room starts of 3, 4 and 8 copies without a
+freeze (before: 2 of 56, and every start with a 30 fps copy), one room race; docs/HISTORY.md 2026-12-23.
+**Not tested:** other devices, real players. **Not accepted.** Open beside it: a rare hang while booting under
+heavy load (2 of 200 boots, guest thread hand-over in sched.c), not fixed.
+
 ## What v0.15.0 holds (status)
 
 - **Eight players online, BETA** (PC, Linux, Android, Mac; never on iOS): up to eight humans in one race, in-game
