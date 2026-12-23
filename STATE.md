@@ -1,17 +1,19 @@
-# State (2026-12-23, v0.15.7 · Story Together in preparation)
+# State (2026-12-23, v0.15.7 · Story Together)
 
-**v0.15.7 is being prepared on `claude/release-0157`, NOT released:** Story Mode for 2-4 players, Local Network addresses
-with letters, its delay for far-away rooms, and the PowerVR first-start graphics (#45). NET_COMPAT stays 50: v0.15.6 and v0.15.7 race together.
+**v0.15.7 is RELEASED (2026-12-23, tag at 8c2abaa9):** Story Mode for 2-4 players, Local Network addresses with letters, its
+delay for far-away rooms, the host's address in the room, PowerVR first-start graphics (#45). NET_COMPAT stays 50: v0.15.6
+and v0.15.7 race together. All platforms built from the tag; cold Sandbox PASS (PC, Android). Run from it: PC and S23
+(PC-assisted app); the Mac game from the build before. Not run: Switch, Switch 2, PS5, iPhone / iPad, No-PC apps.
 **v0.15.6 is RELEASED (2026-12-23, tag at 82da9aab).** Everything below marked "in v0.15.6" is public now.
 
-## Story Mode picker: up to four players in split screen (2026-12-23, for the next release)
+## Story Mode picker: up to four players in split screen (2026-12-23, in v0.15.7)
 
-**Implemented**, merged to main 2026-12-23, not released: with "Choose story character" on, players 2-4 who join on Player Entry race
+**Implemented**, merged to main 2026-12-23, in v0.15.7: with "Choose story character" on, players 2-4 who join on Player Entry race
 too (before: dropped at the race start). Any player's finish counts and the race waits for all of them. **Tested** on PC
 only, scripted, Heroes race 1 with 1-4 players (docs/HISTORY.md 2026-12-23). **Not tested:** later chapters, Babylon,
 real "beat the opponent" chapters, Switch / Android builds and speed, hands-on play. **Not accepted** yet.
 
-## Local Network: addresses with letters and ports (2026-12-23, on main, not released)
+## Local Network: addresses with letters and ports (2026-12-23, in v0.15.7)
 
 **Implemented:** the address field takes a name and an optional `:port` (lan_address.h, lan_lobby.c; looked up on a helper
 thread). The host's room shows its own address (native_lobby.inc; not a VPN's). NET_COMPAT unchanged. **Tested** on PC only: `tests/lan_address_test.c`; a self-driving three-player room, one
@@ -117,7 +119,7 @@ included). Each release: build the PS5 zip too and say it was not run on hardwar
   racers; docs/notes/eight-players.md.
 - Switch 2 online needs a hardware run before it can be switched on again; Switch 1 cannot hold 8 racers at speed.
 - #45: race graphics prepared at the first start: **implemented**, **tested** on the S23 only (acting as a Redmi),
-  merged to main 2026-12-23, in v0.15.7 (not released yet) (docs/HISTORY.md 2026-12-23). Still needs a race on a PowerVR phone; #42 one-setting-at-a-time tests on Mali.
+  merged to main 2026-12-23, released in v0.15.7 (docs/HISTORY.md 2026-12-23). Still needs a race on a PowerVR phone; #42 one-setting-at-a-time tests on Mali.
 - #6 rare post-race "Now Loading" hang: the new `[stuck]` log report should catch it (docs/notes/loading-hang.md).
 - Test a real Steam Deck against another device; Super Sonic overhaul is plan only.
 - v1.0 scope: #37 volume sliders, achievements, music packs; roadmap in docs/notes/architecture-roadmap.md.
