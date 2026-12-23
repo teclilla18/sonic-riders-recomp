@@ -1767,7 +1767,7 @@ void tab_gameplay() {
         settings_apply();
     if (check("Choose story character", &g_settings.story_choose,
               "Story Mode asks for your character and Extreme Gear before the story starts, and you race the story "
-              "with them. Up to four players can join there: split screen, and either of you can win the race. "
+              "with them. Up to four players can join there: split screen, and any of you can win the race. "
               "The story scenes stay as they are. Off (default): the story's own racer. Offline only."))
         settings_apply();
     if (check("Prize rings", &g_settings.prize_rings,
