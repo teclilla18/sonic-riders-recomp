@@ -1702,7 +1702,7 @@ static void shoes_cards_extend(Cpu* c, uint32_t td, uint32_t sp, uint32_t tmpl, 
             a->shoes_pic_px = stbi_load(path, &a->shoes_pic_w, &a->shoes_pic_h, &n, 4);
             if (!a->shoes_pic_px) {  /* its footwear as a model (the builder cuts it from the body): from the side, a little from above */
                 /* the angle and drawing style of the other Running Shoes' pictures (shoes_gear.c k_view) */
-                static const GearIconView view = {.yaw = -72.0f, .pitch = 24.0f, .roll = 20.0f, .fill = 0.76f, .ink = 0.8f, .crease = 0.45f};
+                static const GearIconView view = {.yaw = -72.0f, .pitch = 24.0f, .roll = 20.0f, .fill = 0.60f, .ink = 0.8f, .crease = 0.45f};  /* (a pair with its cuffs: smaller than a bare pair, user 2026-12-23) */
                 GearIconView v = view;
                 const char* ve = getenv("SR_GEARCARD_VIEW");
                 if (ve) sscanf(ve, "%f,%f,%f,%f", &v.yaw, &v.pitch, &v.roll, &v.fill);

@@ -2362,7 +2362,7 @@ void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer
                           * left behind (the racer's front is +z), not standing straight up */
         static const float at[3] = {0.0f, 0.60f, 0.15f}, back[3] = {0.0f, 0.10f, -1.0f};
         g_ca_place.gain = 1.7f;
-        flame_place_draw(transform, at, back, 0.85f, 1.9f, 0.70f, racer, 5);
+        flame_place_draw(transform, at, back, 0.85f, 1.9f, 0.70f, racer, (flags & 256u) ? 6 : 5);  /* 256: the blue, quick flame */
         g_ca_place.gain = 1.0f;
         return;
     }

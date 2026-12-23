@@ -25,6 +25,7 @@ from zg_build_characters import unpack  # noqa: E402
 FOLLOW = ("0:0 1:1 2:3 3:5 4:6 5:7 6:8 7:9 " + " ".join("%d:9" % j for j in range(8, 27)) +
           " 27:31 28:32 29:33 36:41 37:42 38:43 45:8"
           " 46:60 47:61 48:62 49:63 50:65 51:66 52:67 53:68 54:50 55:52 56:53 57:54 58:55 59:56 60:57 61:58 62:59 63:5")
+HEAD_DROP = 0.05     # how far the head part is set down onto the body (model units)
 GEAR_JOINT = 64      # the body's own board hangs here: left out (the base racer's gear is added per gear later)
 HIDDEN = 0x00400000  # node flag: not shown at first (the other hand shapes)
 GROUP = 0x00200000   # node flag: one of a group of which one shows
@@ -338,7 +339,7 @@ def propless_pack(base_set):
     return write_archive(parts)
 
 
-def attack_pack(base_set, body_textures, ball_texture=None, blade_texture=None, hit_textures=()):
+def attack_pack(base_set, body_textures, ball_texture=None, blade_texture=None, hit_textures=(), hide_textures=()):
     """A riding set (board, skates, bike) of the base racer, made fit for a re-fitted character.
 
     A riding set carries the base racer's attack props: besides weapons and effects, figures of the base racer itself
@@ -365,6 +366,21 @@ def attack_pack(base_set, body_textures, ball_texture=None, blade_texture=None, 
                     hit_blob = fire_texture(blob, True, 3)
         except (struct.error, ValueError, IndexError):
             pass
+    if hide_textures and fire_blob:
+        # pictures that are not to show at all (a fuse's little fire beside the ball): every texel clear
+        g = fire_blob.find(b"GVRT")
+        clear = bytearray(fire_blob)
+        clear[g + 16:] = bytes(len(clear) - g - 16)
+        gone = {t.lower() for t in hide_textures} | {t.lower().replace(".gvr", "") for t in hide_textures}
+        for q in parts:
+            if q[2] is None or q[2][:4] == b"NGIF":
+                continue
+            try:
+                tex = read_texture_archive(q[2])
+            except (struct.error, ValueError, IndexError):
+                continue
+            if any(n.lower() in gone for n, _ in tex):
+                q[2] = write_texture_archive([(n, bytes(clear) if n.lower() in gone else b) for n, b in tex])
     if hit_textures and hit_blob:
         # the effect shown on the racer that is hit (sparks, say): its pictures become the mark of a small ball of flames
         want = {t.lower() for t in hit_textures} | {t.lower().replace(".gvr", "") for t in hit_textures}
@@ -502,6 +518,8 @@ def refit(body_dir, base_pack, drop_sets=()):
         R, t, bpos = node_bind(nodes[n])
         _, _, opos = node_bind(own[j])
         d = [bpos[k] - opos[k] for k in range(3)]
+        if n == 9:
+            d[1] -= HEAD_DROP   # the head sat a little above the neck
         for r in range(3):
             struct.pack_into(">f", nodes[n], 48 + 4 * (4 * r + 3), t[r] + R[r][0] * d[0] + R[r][1] * d[1] + R[r][2] * d[2])
     # matrix slots: the body's slot -> its joint -> the base bone -> that bone's slot (a new one where it had none)

@@ -5,6 +5,12 @@ renderer draws: for the model an added character wears on its Running Shoes (doc
         [--skip <text in a material name>]...   leave those materials out (effect shells, say)
         [--only <text in a material name>]...   keep only those (the footwear alone, for a card picture: written unskinned)
         [--hang <bone name start>:<degrees>]    turn that chain's points down about its first bone (a tail lying level)
+        [--bones <bone name starts, comma separated>]   keep only triangles carried by those bones (with --only: the
+                                                footwear and its fur without the same fur at the wrists)
+        [--solid <0-255>]                       see-through pictures (fur shells) become solid, laid over that grey: for a
+                                                drawing that does not cut pictures out (the card picture)
+        [--open-eyes <degrees>]                 lift the upper lids (bones EyeLidUp*, Eyelash*) round the eye by that angle
+                                                and lower the lower ones a little: a reference pose with closed eyes
 
 The model's Z is up and it faces -Y; the GLB has Y up and faces +Z. Bones become joints at their reference places with no
 turn of their own (the reference pose is the bind pose), parented as in the file. Pictures are embedded as PNG, 512 px at
@@ -69,7 +75,7 @@ def bone_places(bones, rows):
 
 def main():
     a = sys.argv[1:]
-    opts = {"--skip": [], "--only": [], "--hang": []}
+    opts = {"--skip": [], "--only": [], "--hang": [], "--open-eyes": [], "--bones": [], "--solid": []}
     rest = []
     while a:
         if a[0] in opts:
@@ -106,12 +112,27 @@ def main():
         for i in chain:
             place[i] = turned(place[i], about, ang)
 
+    # eyes: each side's eye (the material with "eye" in its name) gives the axis the lids turn about
+    lids = None
+    if opts["--open-eyes"]:
+        eye = [p for mat, tri in tris if "eye" in mat.lower() for p, n, t, l in tri]
+        if eye:
+            lids = {}
+            for side in (1, -1):
+                pts = [p for p in eye if p[0] * side > 0]
+                ys, zs = [p[1] for p in pts], [p[2] for p in pts]
+                lids[side] = (max(ys), (min(zs) + max(zs)) / 2)   # the eye's back and its middle height
+            up = {i for i in bones if bones[i][0].startswith(("EyeLidUp", "Eyelash"))}
+            low = {i for i in bones if bones[i][0].startswith("EyeLidLow")}
+            lid_angle = math.radians(float(opts["--open-eyes"][0]))
+
     def conv(p):   # Z up, facing -Y  ->  Y up, facing +Z
         return (p[0] * scale, p[2] * scale, -p[1] * scale)
 
+    carried = tuple(t for o in opts["--bones"] for t in o.split(","))
     groups = {}
     for mat, tri in tris:
-        if keep(mat):
+        if keep(mat) and (not carried or all(bones[max(l, key=lambda x: x[1])[0]][0].startswith(carried) for _, _, _, l in tri)):
             groups.setdefault(mat, []).append(tri)
     blob = bytearray()
     views, accessors, meshes_prims, images_j, textures, materials = [], [], [], [], [], []
@@ -145,6 +166,14 @@ def main():
                         p = turned(p, about, ang)
                         n = turned(n, [0, 0, 0], ang)
                 total = sum(w for _, w in links) or 1.0
+                if lids:
+                    wu = sum(w for b, w in links if b in up) / total
+                    wl = sum(w for b, w in links if b in low) / total
+                    if wu or wl:
+                        cy, cz = lids[1 if p[0] > 0 else -1]
+                        ang = -(lid_angle * wu - lid_angle * 0.2 * wl)   # up over the eye (the face looks along -Y)
+                        p = turned(p, [0, cy, cz], ang)
+                        n = turned(n, [0, 0, 0], ang)
                 links = [(b, w / total) for b, w in links] + [(0, 0.0)] * (4 - len(links))
                 key = (tuple(p), tuple(n), t, tuple(links))
                 k = index.get(key)
@@ -173,6 +202,11 @@ def main():
         if f:
             img = Image.open(os.path.join(images, f))
             alpha = img.mode in ("RGBA", "LA", "P") and img.convert("RGBA").getextrema()[3][0] < 250
+            if alpha and opts["--solid"]:
+                g = int(opts["--solid"][0])
+                under = Image.new("RGBA", img.size, (g, g, g, 255))
+                under.alpha_composite(Image.eval(img.convert("RGBA"), lambda v: v))
+                img, alpha = under.convert("RGB"), False
             img = img.convert("RGBA" if alpha else "RGB")
             if max(img.size) > 512:
                 img = img.resize((512, 512))

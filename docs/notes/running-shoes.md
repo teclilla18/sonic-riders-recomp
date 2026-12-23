@@ -179,3 +179,18 @@ so `tools/smd_to_glb.py` writes the GLB itself (joints at their reference places
 as in the file; `--skip cell` leaves out ten flame shells, `--hang Tail:-58` hangs the tail, `--only shoes` writes the
 card's shoes unskinned); `tools/shoes_model_follow.py` knows its joint names too. 20,288 triangles, 110 joints.
 [tested: PC pictures: card, start line, run]
+
+Seventh pass (2026-12-23, the user's test of V2):
+- The ten "cell" materials are the FUR (shells at wrists and ankles, cut-out pictures), not flames: six are kept
+  (`--skip cellbase01 --skip cell05 --skip cell07 --skip cell09`); the racer drawing cuts pictures out already.
+- Eyes: the reference pose has closed lids. `--open-eyes 70` turns the points of the EyeLidUp* / Eyelash* bones up
+  round the eye (the lower lids a little down) [checked: a front picture rendered in Blender, 40 and 70 degrees].
+- Card shoes: `--only shoes --only cellbase03 --only cell06 --only cell10 --bones Socks,Foot,Toe,Calf --solid 245`
+  (the card drawing does not cut pictures out, so the fur shells are made solid white); picture `fill` 0.60.
+- Blue flame look (6) is quick (speed 5.6): the level 3 ball (smaller and denser), the hit ball, and the boost flame
+  on the Shoes at level 3 (`gx_draw_boost_aura` flag 256). The fuse's little fire (`wav_fire_*`) made a second ball
+  beside her: its pictures are cleared (`attack_pack(..., hide_textures=...)`).
+- Board body: the head part is set 0.05 down onto the neck (`HEAD_DROP`, tools/zg_refit_racer.py).
+- Not reproduced: "invisible on the card with her board" (visible here with the user's own picture settings too);
+  "Wave's voice in the countdown" (line 0x13 is muted; the lines asked for from the intro to GO on Shoes and on a
+  board were 05, 02, 37, 10, 03, 0C: none known as a voice). Ask for the exact moment / a clip.

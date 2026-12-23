@@ -50,7 +50,7 @@ static ChargeAuraLook g_ca_look[7] = {
     /* 5 a fire attack (attack_effect = fire): deep orange with a yellow-white rim, quicker */
     {{1.00f, 0.20f, 0.02f}, {1.00f, 0.55f, 0.12f}, 0.60f, 0.62f, 0.40f, 2.4f, 1.5f, 3.20f, 0.38f, 1.3f, 0.25f, 1.10f, 0.32f, 0.60f, 0.20f, 0.60f},
     /* 6 a ball of blue fire (an attack's fire ball and the fire it leaves on the racer it hits) */
-    {{0.05f, 0.30f, 1.00f}, {0.45f, 0.80f, 1.00f}, 0.60f, 0.62f, 0.40f, 2.4f, 1.5f, 3.20f, 0.38f, 1.3f, 0.25f, 1.10f, 0.32f, 0.60f, 0.20f, 0.60f},
+    {{0.05f, 0.30f, 1.00f}, {0.45f, 0.80f, 1.00f}, 0.60f, 0.62f, 0.40f, 5.6f, 1.5f, 3.20f, 0.38f, 1.3f, 0.25f, 1.10f, 0.32f, 0.60f, 0.20f, 0.60f},
 };
 
 enum { CA_RINGS = 28, CA_SIDES = 48, CA_TEX = 64 };
@@ -345,7 +345,7 @@ static void flame_core_draw(const uint32_t* transform, const float c[3], float r
         if (!(l > 0)) return;
         for (int a = 0; a < 3; a++) ax[r][a] = M[r][a] / l;
     }
-    const float flow = (float)((double)(platform_now_ns() % 3600000000000ull) / 1e9) * 2.6f;
+    const float flow = (float)((double)(platform_now_ns() % 3600000000000ull) / 1e9) * (blue ? 6.0f : 2.6f);
     GxFrame* f = frame();
     const uint32_t need_v = (RINGS + 1) * SIDES, need_i = RINGS * SIDES * 6;
     if (f->nverts + need_v > f->cap_verts) gx_decode_sync();
@@ -358,7 +358,7 @@ static void flame_core_draw(const uint32_t* transform, const float c[3], float r
         const float rr = (float)i / RINGS;
         for (int j = 0; j < SIDES; j++) {
             const float th = 6.2831853f * (float)j / SIDES, cs = cosf(th), sn = sinf(th);
-            const float reach = radius * 1.75f * (1.0f + 0.45f * (sn > 0 ? sn : 0));  /* the flames stand higher above */
+            const float reach = radius * (blue ? 1.35f : 1.75f) * (1.0f + (blue ? 0.20f : 0.45f) * (sn > 0 ? sn : 0));  /* the flames stand higher above */
             const float x = cs * rr * reach, y = sn * rr * reach;
             const float noise = ca_flame(cs * rr * 3.1f, sn * rr * 3.1f - flow, 7.3f);
             float value = ((1.0f - rr) * 4.0f - (1.0f - noise)) / 4.0f;
@@ -476,10 +476,11 @@ static void fire_prop_flush(void) {
         /* kind 2: the ball itself, in blue (so it is not taken for the boost's flame); kind 3: the hit effect's place,
          * a smaller ball of the same fire on the racer that was hit */
         const int kind = g_fire_prop.kind;
-        const float size = kind == 3 ? fminf(mean, 0.30f) * 0.80f : mean;
+        /* (blue: smaller and denser than the solid ball it stands for, user 2026-12-23) */
+        const float size = kind == 3 ? fminf(mean, 0.30f) * 0.80f : kind == 2 ? mean * 0.62f : mean;
         const unsigned look = kind >= 2 ? 6u : 5u;
         g_ca_place.gain = 1.6f;
-        flame_place_draw(g_fire_prop.transform, c, up, size * 1.45f, 0.30f, 0.35f, kind == 3 ? 10 : 8, look);
+        flame_place_draw(g_fire_prop.transform, c, up, size * (kind >= 2 ? 1.20f : 1.45f), 0.30f, 0.35f, kind == 3 ? 10 : 8, look);
         g_ca_place.gain = 1.0f;
         flame_core_draw(g_fire_prop.transform, c, size * 1.15f, kind >= 2);
     }

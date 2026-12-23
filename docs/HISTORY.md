@@ -4366,3 +4366,6 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   in place of the hit sparks [tested: PC pictures]. Not reproduced: no model on the card with her board.
 - Sixth pass: the Shoes model is J.C. Thornton's Blaze the Cat V2, whole (new tool tools/smd_to_glb.py)
   [tested: PC pictures].
+- Seventh pass: V2 with her fur shells (I had taken them for flames and left them out) and open eyes; card shoes
+  with fur, smaller; one small quick blue ball at level 3 and a blue boost flame on the Shoes at level 3; head set
+  down on the board body [tested: PC pictures; eyes in a Blender render]. Two reports not reproduced (note).
