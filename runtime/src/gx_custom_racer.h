@@ -152,6 +152,7 @@ static int cr_read_meshes(cgltf_data* d, int skinned, float (**pos)[3], float (*
                     /* the exporter keeps the game's material in extras.riders_material: diffuse 0 with an ambient
                      * colour is a glow (Psychic Wave's engines) */
                     float amb[3] = {1, 1, 1};
+                    int ours = 0;  /* the extras name the game's material */
                     cgltf_size n = 0;
                     if (cgltf_copy_extras_json(d, &p->material->extras, NULL, &n) == cgltf_result_success && n) {
                         char* js = malloc(n + 1);
@@ -159,12 +160,16 @@ static int cr_read_meshes(cgltf_data* d, int skinned, float (**pos)[3], float (*
                             js[n] = 0;
                             const char* a = strstr(js, "\"ambient\":[");
                             if (a) sscanf(a + 11, "%f,%f,%f", &amb[0], &amb[1], &amb[2]);
+                            ours = strstr(js, "riders_material") != NULL || a != NULL;
                         }
                         free(js);
                     }
-                    memcpy(cp->color, amb, sizeof amb);
-                    cp->additive = 1;
-                    if (cp->color[3] <= 0.0f) cp->hidden = 1;  /* alpha 0: not shown (as in the game) */
+                    /* a figure from elsewhere (no such extras): black is black (eyelashes, a nose) */
+                    if (ours) {
+                        memcpy(cp->color, amb, sizeof amb);
+                        cp->additive = 1;
+                        if (cp->color[3] <= 0.0f) cp->hidden = 1;  /* alpha 0: not shown (as in the game) */
+                    }
                 }
             }
             *nverts = base + cnt;

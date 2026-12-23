@@ -215,3 +215,8 @@ rigged .glb by User8411-s7u, whole: `tools/shoes_model_glb_blender.py` (tail -58
 `tools/glb_display_colors.py`, `tools/shoes_model_follow.py`. Lesson: glTF colour factors are linear light and the
 racer drawing uses them as shown colours, so a figure coloured by factors alone (coat 0.23/0.11/0.64) came out dark
 blue; the tool rewrites them to sRGB [tested: PC race pictures beside the user's reference picture].
+- Same day: a plain-glTF material with a black colour factor (eyelashes, nose) was drawn white: gx_custom_racer.h
+  took "diffuse 0" for one of our exporter's glow materials. Now only when the material's extras name the game's
+  material (`riders_material` / an ambient colour). Card shoes: `tools/shoes_card_glb_blender.py` (footwear by bone,
+  plain colours as small pictures because the card drawing takes pictures only, fur laid over near-white)
+  [tested: PC pictures of the card and the intro close-up]. J.C. Thornton's pack is no longer used.
