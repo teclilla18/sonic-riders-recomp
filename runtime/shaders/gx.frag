@@ -236,7 +236,10 @@ void main() {
     vec3 n = dot(v_n, v_n) > 0.0 ? normalize(v_n) : v_n;
     uint nchan = bits(XR(0x09), 0, 2);
     if (nchan >= 1u && (bits(XR(0x0E), 1, 1) | bits(XR(0x10), 1, 1)) != 0u) g_col0 = channel(0, v_vc0, v_pv, n);
-    if (nchan >= 2u && (bits(XR(0x0F), 1, 1) | bits(XR(0x11), 1, 1)) != 0u) g_col1 = channel(1, v_vc1, v_pv, n);
+    /* racers (XR 0x76) keep the second channel from the vertices: it holds the game's shine, and worked out per pixel
+       it drew a thin bright streak down Sonic's quills, the glossy plastic look (user picture, 2026-12-22; with
+       Classic lighting the same shine is broad and soft) */
+    if (nchan >= 2u && XR(0x76) == 0u && (bits(XR(0x0F), 1, 1) | bits(XR(0x11), 1, 1)) != 0u) g_col1 = channel(1, v_vc1, v_pv, n);
   }
 #endif
   vec4 r0 = tev_reg(0), r1 = tev_reg(1), r2 = tev_reg(2), r3 = tev_reg(3);
@@ -298,8 +301,9 @@ void main() {
     float ndl = max(dot(n, L), 0.0), facing = clamp(dot(n, vv), 0.0, 1.0);
     /* halved again (user, 2026-12-22: racers too glossy with the picture settings on; measured on the racers alone,
        frozen frames: Modern made them 9 to 19 % brighter than the game's own lighting, 26 % at the start line) */
-    float spec = pow(max(dot(n, normalize(L + vv)), 0.0), 48.0) * 0.07 * ndl;
-    float rim = pow(1.0 - facing, 3.0) * (0.03 + 0.05 * ndl);
+    /* no added shine at all (user, 2026-12-22, a second time: Sonic still glossy): the game's own highlight is enough */
+    float spec = 0.0;
+    float rim = pow(1.0 - facing, 3.0) * (0.02 + 0.03 * ndl);
     float lum = dot(o.rgb, vec3(0.299, 0.587, 0.114));
     /* stronger and over a wider range of tones (user, 2026-12-18: with the sun ahead the racer's back, the side the
        player looks at all race, went too dark and looked unnatural) */

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **PC picture: racers are no longer glossy.** With Smooth or Modern racer lighting the game's shine became a thin bright streak (down Sonic's quills, for one); it is soft and broad again, and the Lighting group no longer turns racers' highlights white.
 - **The "Hold B for a launch!" hint no longer shows broken letters** (seen on Night Chase); when the game's menu font is not in memory it uses plain letters.
 - **PC picture: ray-traced shadows and occlusion also leave the racers alone** (needs the updated optional graphics module), and Ultra is a little lighter in covered places.
 - **PC: the Picture page is easier to use.** "On day tracks too" (was "Extra details everywhere") sits right under Reflections. Dynamic resolution is one switch inside Upscaling and turns an upscaler on when it needs one. Presets leave depth of field, lens effects, rain and the day-track switch as you set them. Volumetric light on Ultra raises Shadows to High by itself (it needs them), and the page says so when the graphics module or ray tracing is not available.
