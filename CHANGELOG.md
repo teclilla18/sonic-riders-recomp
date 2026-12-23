@@ -5,6 +5,10 @@
 - **Story Mode: up to four players in split screen.** With "Choose story character" on, players who joined on the
   character screen were left out when the race started. Now everyone who joins races, each with their own character and
   gear. If any of you reaches the goal, the story goes on; the race waits until every player has finished.
+- **Android, PowerVR phones: the graphics are prepared before the first race (#45).** On chips such as the PowerVR
+  GE8320 (Redmi A3) each new graphics effect takes one to two seconds to prepare, and until then it was missing: the
+  first race could be over before the scene was complete. The game now prepares the effects of every track in the
+  background from its first start on (a few minutes, once), with a short message on screen. Not yet tried on such a phone.
 
 ## v0.15.6 · Online Fixes (2026-12-23)
 

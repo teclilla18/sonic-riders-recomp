@@ -4228,3 +4228,19 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   finish a minute later (clock runs on, right times); all lose: FAILED / Retry?; 4 players + moved opponent (5 racers), results.
 - NOT tested: later chapters and Babylon, "beat the opponent" goals for real, Switch / Android builds and speed with 3-4 views and 8
   racers, hands-on play.
+
+## 2026-12-23 · PowerVR phones: race graphics prepared at the first start (#45)
+
+- Reporter's logs of v0.15.5-pvr-fix2 (Redmi A3, GE8320, 0.75x): the made-to-measure EFB is in use (827x396; GPU 7-10 ms in
+  menus, was 22-24). The one race still lacked most of its scene: 13 new pipelines, 1.4-2.0 s each, one after the other, while
+  about 96 % of the draws were left out [confirmed]. The second start had its 15 recorded pipelines ready in 61 ms.
+- Fix (branch `claude/pvr-first-start`): a shipped list of 79 graphics states (`vk_pipe_list.h`), recorded on PC from one AI
+  race per track (all 16, 1 minute each) with the new `SR_PIPE_STATES`; it holds all 23 pipelines of the reporter's logs. On
+  PowerVR the helper thread builds it from the first start on, the most drawn first; the overlay says how long is left.
+- Tested on the S23 made to behave like the Redmi (single-source blending, background pipelines, 1.7 s added to each new
+  pipeline, empty cache), perf test's demo race from about 55 s after the start: draws left out 7.0 million without the
+  list, 28,000 with it. Second start: 81 of 81 ready in under 0.1 s. PC, Android 64-bit app; 32-bit Android and Switch 2:
+  the changed files compile only.
+- The message also shows over the start-up tip now (menu.cpp; it hid every notice before).
+- NOT tested: any PowerVR phone, the 32-bit or No-PC app, 2-4 player split screen and story states in the list.
+- Not solved by this: the Redmi's race speed (GP thread 27-38 ms per drawn frame, GPU 19-31 ms; 16-22 fps drawn).

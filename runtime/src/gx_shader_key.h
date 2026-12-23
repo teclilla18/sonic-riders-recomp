@@ -17,6 +17,8 @@ typedef struct GxFragKey {
 void gx_frag_key(const uint32_t* bp, GxFragKey* k);
 /* append the key to `path` once (the file's existing keys count as already written) */
 void gx_frag_key_record(const GxFragKey* k, const char* path);
+/* count a draw of this pipeline state; the table is rewritten to `path` every 300 frames (render thread) */
+void gx_pipe_state_record(const uint32_t* bp, int prim, unsigned frame, const char* path);
 
 #ifdef __cplusplus
 }
