@@ -1,7 +1,7 @@
 # State (2026-12-23, v0.15.7 · Story Together in preparation)
 
 **v0.15.7 is being prepared on `claude/release-0157`, NOT released:** Story Mode for 2-4 players, Local Network addresses
-with letters, and its delay for far-away rooms. NET_COMPAT stays 50: v0.15.6 and v0.15.7 race together.
+with letters, its delay for far-away rooms, and the PowerVR first-start graphics (#45). NET_COMPAT stays 50: v0.15.6 and v0.15.7 race together.
 **v0.15.6 is RELEASED (2026-12-23, tag at 82da9aab).** Everything below marked "in v0.15.6" is public now.
 
 ## Story Mode picker: up to four players in split screen (2026-12-23, for the next release)
@@ -116,7 +116,8 @@ included). Each release: build the PS5 zip too and say it was not run on hardwar
 - Eight players: more live rounds with real players on separate networks; results artwork and pacing with 8
   racers; docs/notes/eight-players.md.
 - Switch 2 online needs a hardware run before it can be switched on again; Switch 1 cannot hold 8 racers at speed.
-- #45 needs a race result from an affected PowerVR phone; #42 one-setting-at-a-time tests on Mali.
+- #45: race graphics prepared at the first start: **implemented**, **tested** on the S23 only (acting as a Redmi),
+  merged to main 2026-12-23, in v0.15.7 (not released yet) (docs/HISTORY.md 2026-12-23). Still needs a race on a PowerVR phone; #42 one-setting-at-a-time tests on Mali.
 - #6 rare post-race "Now Loading" hang: the new `[stuck]` log report should catch it (docs/notes/loading-hang.md).
 - Test a real Steam Deck against another device; Super Sonic overhaul is plan only.
 - v1.0 scope: #37 volume sliders, achievements, music packs; roadmap in docs/notes/architecture-roadmap.md.

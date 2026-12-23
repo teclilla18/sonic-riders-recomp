@@ -10,7 +10,9 @@ recompilation: the PowerPC code becomes C on each contributor's machine from the
    dtk output (`config/*/symbols.txt`, `splits.txt`), saves, console keys. Small facts (addresses,
    function names, register values) are fine; blocks of disassembly or recompiled code are not. One exception
    (user's decision, 2026-11-07): the shader-key list `config/GXEE8P/shader_keys.txt` (GPU TEV register settings)
-   is tracked, because release builds without it run Switch races at ~30 fps; other key files stay local.
+   is tracked, because release builds without it run Switch races at ~30 fps; other key files stay local. The pipeline list
+   `runtime/src/platform/android/vk_pipe_list.h` (GPU blend / depth / cull settings plus those shaders' tags) is tracked for
+   the same reason (user, 2026-12-23).
 2. Before every commit and push run `python tools/check_no_game_data.py` and check `git status --ignored`. If
    anything questionable would be included, **stop and ask the user**. Never `--no-verify` or weaken the check.
 3. **Push to GitHub at the end of every session**, after rule 2 passes.

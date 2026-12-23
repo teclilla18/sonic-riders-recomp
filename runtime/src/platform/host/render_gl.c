@@ -3761,6 +3761,18 @@ static void execute(GxFrame* f) {
             if (!cur || (g_photo_draw && ipost && cur->xfr[0x26])) break;
             if (scanning && draw_no >= skip_lo && draw_no < skip_hi) { draw_no++; break; }
             draw_no++;
+            {   /* SR_PIPE_STATES=<file>: record what decides a Vulkan pipeline (gx_shader_key.c) */
+                static const char* ps = (const char*)1;
+                static unsigned ps_frame;
+                static const GxFrame* ps_last;
+                static uint32_t ps_i;
+                if (ps == (const char*)1) ps = getenv("SR_PIPE_STATES");
+                if (ps) {
+                    if (f != ps_last || i <= ps_i) ps_frame++;
+                    ps_last = f, ps_i = i;
+                    gx_pipe_state_record(cur->bp, c->prim, ps_frame, ps);
+                }
+            }
             if (g_debug_frame) {
                 char t[160] = "";
                 int n = 0;
