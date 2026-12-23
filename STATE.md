@@ -1,5 +1,7 @@
-# State (2026-12-23, v0.15.6 · Online Fixes)
+# State (2026-12-23, v0.15.7 · Story Together in preparation)
 
+**v0.15.7 is being prepared on `claude/release-0157`, NOT released:** Story Mode for 2-4 players, Local Network addresses
+with letters, and its delay for far-away rooms. NET_COMPAT stays 50: v0.15.6 and v0.15.7 race together.
 **v0.15.6 is RELEASED (2026-12-23, tag at 82da9aab).** Everything below marked "in v0.15.6" is public now.
 
 ## Story Mode picker: up to four players in split screen (2026-12-23, for the next release)

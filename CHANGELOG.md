@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v0.15.7 · Story Together (2026-12-23)
+
+- You can still race online with v0.15.6 (online version 50 for both).
 
 - **Story Mode: up to four players in split screen.** With "Choose story character" on, players who joined on the
   character screen were left out when the race started. Now everyone who joins races, each with their own character and

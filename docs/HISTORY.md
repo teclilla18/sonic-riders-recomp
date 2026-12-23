@@ -4241,3 +4241,4 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - Same day, the delay: these rooms used a fixed 4 frames. The host now pings guests (PING with a time stamp, answered by PONG;
   older games ignore it) and `local_delay` keeps 4 unless a guest's median ping is above 50 ms. Forwarder with 100 ms each way:
   old delay ~600 frames in 75 s (40 ms wait per frame), new 17 frames of delay and 2,400 frames [confirmed]. 0 / 33 ms: still 4.
+- v0.15.7 prepared on `claude/release-0157`: version texts, guides, progress card. NET_COMPAT stays 50, so v0.15.6 can join.
