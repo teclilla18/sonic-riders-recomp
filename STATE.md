@@ -33,7 +33,7 @@ NET_COMPAT **50** (v0.15.5 was 49): old and new versions cannot meet online, so 
   self-driving copies, one race and back to the menus, 13,197 checksums equal (reported by the merging session). Mac: crashed at start with picture
   effects on, fixed in render_gl.c, two AI races OK at 60 fps (M1 Pro). After the Mode Select fix the Mac game opened its
   menu only. iPhone / iPad: compiles, not run.
-- **Cold Windows Sandbox, PC and Android:** run from the final zips; result in docs/HISTORY.md (2026-12-23) and the release notes.
+- **Cold Windows Sandbox, PC and Android:** PASS from the final zips (2026-12-23), also in a folder with spaces.
 - Zips: `make_release.py --version v0.15.6 --flavor <pc|android|switch|switch2|linux|ps5>`. The extras folder must
   leave out `characters/`, `gear/` and `voices/` (Silver and Blaze are future work).
 - NOT tested with this version: iPhone / iPad, Switch, Switch 2, PS5 hardware; 32-bit No-PC on a device.

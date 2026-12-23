@@ -4196,3 +4196,8 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - Tested [confirmed]: two PC rooms (Mission Mode poked unlocked on the guest only / on the host only) and PC + S23 with the phone's own
   save as guest and as host: same rows on both, cursor right, loading screen shown, checksums equal (600-1,200 per room).
   `SR_AUTO_MENUWAIT` (new) keeps a self-driving room on the menu. Not tested: iPhone / iPad, Mac, Linux, more than two devices.
+- **Final files made (not published):** eight setup zips from 0a38e45d (Mac and iOS on the Mac), the two No-PC apps from 8d75cd61
+  (code 40, same signing certificate as v0.15.5). Every zip opened: right version, NET_COMPAT 50, no game data, no file missing against v0.15.5.
+- **Cold Windows Sandbox from those zips [confirmed]: PC PASS (2 min), Android PASS (3 min)**, each also in a folder with
+  spaces. Installing only: the installed games were not started. The No-PC apps were not run on a phone.
+- Offline, the background of Mode Select ends in hard edges on wide screens too: not an online fault, not changed.
