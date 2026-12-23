@@ -172,3 +172,10 @@ head"): the Shoes model is J.C.'s body, clothes, shoes and tail as they are (no 
 again), only the head, ears and hair are her own; the head's materials lose their fixed 0.533 factor and its fur is
 recoloured to the body's purple (134,93,193). "She does not show on the card with her board": not reproduced (fresh
 pick, and Shoes first then Flame Lance): ask which board.
+
+Sixth pass (2026-12-23, the user: "J.C. has a V2: use that in its entirety"): the Shoes model is J.C. Thornton's
+Blaze the Cat V2, whole, nothing of the Zero Gravity body. It ships as SMD text files, which Blender 5 does not open,
+so `tools/smd_to_glb.py` writes the GLB itself (joints at their reference places without a turn of their own, parents
+as in the file; `--skip cell` leaves out ten flame shells, `--hang Tail:-58` hangs the tail, `--only shoes` writes the
+card's shoes unskinned); `tools/shoes_model_follow.py` knows its joint names too. 20,288 triangles, 110 joints.
+[tested: PC pictures: card, start line, run]

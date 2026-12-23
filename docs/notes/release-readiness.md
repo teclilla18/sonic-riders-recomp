@@ -43,8 +43,6 @@ Underlying character rights belong to SEGA (README: "Sonic Riders is © SEGA"); 
   cut from "Flamethrower.wav" by sidequesting, CC0 (https://freesound.org/people/sidequesting/sounds/494085/). The
   fire ball's bright heart follows the method of the core shader of "Stylized Flame FX" by Binbun3D, CC0
   (bun3d.com); no file of that pack is used. No credit required for either; both named in her CREDITS.txt.
-- 2026-12-23: Blaze's Running Shoes model and card shoes are J.C. Thornton's Blaze (Sonic The Hedgehog Model Pack;
-  the maintainer: free to use, credited in README Credits and running-shoes/CREDITS.txt). The credit is by
-  name, without a link (the maintainer's decision, 2026-12-23). One fact for the record: the mesh data inside
-  the file carries the name "rtbmodels/Sonic/Blaze.mdl", so parts of it may come from an earlier Source-engine model.
-  The model files are local content (characters/ is not in git).
+- 2026-12-23: Blaze's Running Shoes model and card shoes are "Blaze the Cat V2" from J.C. Thornton's Sonic The Hedgehog
+  Model Pack, used whole (the maintainer: free to use, and the maintainer answers for that; credited by name without a
+  link in README Credits and running-shoes/CREDITS.txt). The model files are local content (characters/ is not in git).

@@ -4364,3 +4364,5 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   (render side). Backwards walk with the skate gear's animation: not done, findings in the note.
 - Fifth pass: the Shoes model is J.C.'s body with her own head only; blue fire ball and a small blue ball of fire
   in place of the hit sparks [tested: PC pictures]. Not reproduced: no model on the card with her board.
+- Sixth pass: the Shoes model is J.C. Thornton's Blaze the Cat V2, whole (new tool tools/smd_to_glb.py)
+  [tested: PC pictures].

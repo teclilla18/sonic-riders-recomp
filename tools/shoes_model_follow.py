@@ -11,6 +11,18 @@ import sys
 def node(n):
     side = 0 if n.endswith("_L") or "_L." in n else 1 if n.endswith("_R") or "_R." in n else -1
     b = n.lower()
+    # a second naming (Hips / Spine / UpperArm_L ...)
+    if b.startswith("shoulder"): return (30, 40)[side]
+    if b.startswith("upperarm"): return (31, 41)[side]
+    if b.startswith(("forearm", "elbow")): return (32, 42)[side]
+    if b.startswith(("hand", "wrist", "thumb", "index", "middle", "ring", "pinky")) and side >= 0: return (33, 43)[side]
+    if b.startswith(("thigh", "knee")): return (60, 65)[side]
+    if b.startswith(("calf", "socks")): return (61, 66)[side]
+    if b.startswith("foot"): return (62, 67)[side]
+    if b.startswith("toe"): return (63, 68)[side]
+    if b == "spine": return 6
+    if b == "spine1": return 8
+    if b in ("neck", "head") or b.startswith(("hair", "lip", "teeth", "eyelid", "eyelash", "brow")): return 9
     if b.startswith("bip_collar"): return (30, 40)[side]
     if b.startswith("bip_upperarm"): return (31, 41)[side]
     if b.startswith("bip_lowerarm"): return (32, 42)[side]
