@@ -40,7 +40,7 @@ typedef struct {
 
 /* by effect profile: 0 Sonic's Shoes (blue), 1 Super Shadow (gold), 2 Shadow's Shoes (crimson), 3 Super Sonic (gold).
  * A new character with the start charge takes a profile here (rr_anim.c picks it). */
-static ChargeAuraLook g_ca_look[6] = {
+static ChargeAuraLook g_ca_look[7] = {
     {{0.06f, 0.30f, 1.00f}, {0.30f, 0.66f, 1.00f}, 0.55f, 0.50f, 0.55f, 2.4f, 1.8f, 2.60f, 0.38f, 1.3f, 0.25f, 1.10f, 0.32f, 0.60f, 0.20f, 0.80f},
     {{1.00f, 0.72f, 0.12f}, {1.00f, 0.95f, 0.60f}, 0.55f, 0.50f, 0.55f, 2.4f, 1.8f, 2.60f, 0.38f, 1.3f, 0.25f, 1.10f, 0.32f, 0.60f, 0.20f, 0.80f},
     {{1.00f, 0.06f, 0.05f}, {1.00f, 0.30f, 0.16f}, 0.55f, 0.50f, 0.55f, 2.4f, 1.8f, 2.60f, 0.38f, 1.3f, 0.25f, 1.10f, 0.32f, 0.60f, 0.20f, 0.80f},
@@ -49,6 +49,8 @@ static ChargeAuraLook g_ca_look[6] = {
     {{0.04f, 0.90f, 0.80f}, {0.60f, 1.00f, 0.95f}, 0.60f, 0.62f, 0.40f, 2.4f, 1.9f, 2.20f, 0.38f, 1.3f, 0.25f, 1.10f, 0.32f, 0.60f, 0.20f, 0.60f},
     /* 5 a fire attack (attack_effect = fire): deep orange with a yellow-white rim, quicker */
     {{1.00f, 0.20f, 0.02f}, {1.00f, 0.55f, 0.12f}, 0.60f, 0.62f, 0.40f, 2.4f, 1.5f, 3.20f, 0.38f, 1.3f, 0.25f, 1.10f, 0.32f, 0.60f, 0.20f, 0.60f},
+    /* 6 a ball of blue fire (an attack's fire ball and the fire it leaves on the racer it hits) */
+    {{0.05f, 0.30f, 1.00f}, {0.45f, 0.80f, 1.00f}, 0.60f, 0.62f, 0.40f, 2.4f, 1.5f, 3.20f, 0.38f, 1.3f, 0.25f, 1.10f, 0.32f, 0.60f, 0.20f, 0.60f},
 };
 
 enum { CA_RINGS = 28, CA_SIDES = 48, CA_TEX = 64 };
@@ -137,7 +139,7 @@ static struct { int on; float c[3], axis[3], radius, height, cone, gain; } g_ca_
 
 /* packed (shoes_gear.c shoes_charge_aura): bits 0-7 the needle, 8-9 the zone, 10-11 the phase, 12-17 steps into the phase */
 static void charge_aura_draw(const uint32_t* transform, uint32_t packed, unsigned racer, unsigned profile) {
-    if (racer >= 12 || profile >= 6) return;  /* 8-11: flames that are no racer's (attack props) */
+    if (racer >= 12 || profile >= 7) return;  /* 8-11: flames that are no racer's (attack props) */
     static int tuned;
     if (!tuned) {
         tuned = 1;
@@ -333,7 +335,7 @@ static void flame_place_draw(const uint32_t* transform, const float c[3], const 
 /* The bright heart of a ball of fire: a disc turned to the camera just in front of the ball, eaten at its edge by
  * rising noise into moving flames (a radial mask times four minus scrolling noise, cut with a hard edge: the way of
  * Binbun3D's "Stylized Flame FX" core shader, CC0 1.0, https://bun3d.com; no code or asset of the pack is used). */
-static void flame_core_draw(const uint32_t* transform, const float c[3], float radius) {
+static void flame_core_draw(const uint32_t* transform, const float c[3], float radius, int blue) {
     enum { RINGS = 12, SIDES = 36 };
     float M[3][4];
     memcpy(M, transform, sizeof M);
@@ -350,7 +352,8 @@ static void flame_core_draw(const uint32_t* transform, const float c[3], float r
     f->verts = grow(f->verts, &f->cap_verts, f->nverts + need_v, sizeof *f->verts);
     f->idx = grow(f->idx, &f->cap_idx, f->nidx + need_i, sizeof *f->idx);
     const uint32_t first = f->nidx, base = f->nverts;
-    static const float hot[3] = {1.0f, 0.96f, 0.62f}, warm[3] = {1.0f, 0.42f, 0.05f};
+    static const float hots[2][3] = {{1.0f, 0.96f, 0.62f}, {0.80f, 0.95f, 1.0f}}, warms[2][3] = {{1.0f, 0.42f, 0.05f}, {0.05f, 0.35f, 1.0f}};
+    const float *hot = hots[blue != 0], *warm = warms[blue != 0];
     for (int i = 0; i <= RINGS; i++) {
         const float rr = (float)i / RINGS;
         for (int j = 0; j < SIDES; j++) {
@@ -470,10 +473,15 @@ static void fire_prop_flush(void) {
         float M[3][4], up[3];
         memcpy(M, g_fire_prop.transform, sizeof M);
         for (int a = 0; a < 3; a++) up[a] = M[1][a];  /* the screen's up, in the prop's own space */
+        /* kind 2: the ball itself, in blue (so it is not taken for the boost's flame); kind 3: the hit effect's place,
+         * a smaller ball of the same fire on the racer that was hit */
+        const int kind = g_fire_prop.kind;
+        const float size = kind == 3 ? fminf(mean, 0.30f) * 0.80f : mean;
+        const unsigned look = kind >= 2 ? 6u : 5u;
         g_ca_place.gain = 1.6f;
-        flame_place_draw(g_fire_prop.transform, c, up, mean * 1.45f, 0.30f, 0.35f, 8, 5);
+        flame_place_draw(g_fire_prop.transform, c, up, size * 1.45f, 0.30f, 0.35f, kind == 3 ? 10 : 8, look);
         g_ca_place.gain = 1.0f;
-        flame_core_draw(g_fire_prop.transform, c, mean * 1.15f);
+        flame_core_draw(g_fire_prop.transform, c, size * 1.15f, kind >= 2);
     }
 }
 

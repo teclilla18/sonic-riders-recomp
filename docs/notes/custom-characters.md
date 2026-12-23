@@ -632,3 +632,10 @@ Later the same day (user's test):
   prop's origin); the joint of the thrown model is at its middle and is not the hand.
 - voice_bank.c: sound line 0x13 (game site 8186F434, the walk to the start line) is the base's voice too; muted for
   added voices.
+
+Blue fire (2026-12-23, the user): the level 3 ball is blue (flame look 6, so it is not taken for the boost's flame),
+and the effect on the racer that is hit (the base's sparks: the set's model with `wav_eff_en_*` / `wav_fire_*`
+pictures) becomes a smaller ball of the same blue fire. `attack_pack(..., hit_textures=...)` gives those pictures a
+third mark (green, magenta, magenta, green; `fire_texture(blob, True, 3)`); gx_texture.c knows three kinds (12 marked
+pictures at most: with 4 slots the extra ones stayed still pictures and showed as a yellow blob), gx_render.c drops
+the draws of kinds 2 and 3, gx_charge_aura.h `fire_prop_flush` draws the flames. [tested: PC pictures, a level 3 attack]

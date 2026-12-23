@@ -4362,3 +4362,5 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - Fourth pass: both Shoes cards centred and larger, Blaze's card placed like Sonic's; her fur colour matched after
   three wrong tries (docs/notes/running-shoes.md); lighter race model; the slow start read from the user's log
   (render side). Backwards walk with the skate gear's animation: not done, findings in the note.
+- Fifth pass: the Shoes model is J.C.'s body with her own head only; blue fire ball and a small blue ball of fire
+  in place of the hit sparks [tested: PC pictures]. Not reproduced: no model on the card with her board.

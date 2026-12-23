@@ -180,12 +180,13 @@ void gx_sheet_changed(void) { g_sheet_gen++; }
 /* Living fire. A texture whose first four texels are magenta, green, magenta, green (the mark tools/zg_refit_racer.py
  * puts on the fire picture of a re-fitted character's attack props) is repainted every frame with flowing flame
  * colours, so the prop it covers burns instead of showing a still picture. Render only. */
-static struct { int id, kind; GxTexture* t; } g_fire_tex[4];  /* kind 1: mark M G M G; 2: M G G M (flames only) */
+static struct { int id, kind; GxTexture* t; } g_fire_tex[12];  /* kind 1: mark M G M G; 2: M G G M (flames only); 3: G M M G (a small ball of flames) */
 static void fire_texture_check(GxTexture* t) {
     if (!t || !t->rgba || t->width < 8 || t->height < 8) return;
-    static const uint8_t mark[2][4][3] = {{{255, 0, 255}, {0, 255, 0}, {255, 0, 255}, {0, 255, 0}}, {{255, 0, 255}, {0, 255, 0}, {0, 255, 0}, {255, 0, 255}}};
+    static const uint8_t mark[3][4][3] = {{{255, 0, 255}, {0, 255, 0}, {255, 0, 255}, {0, 255, 0}}, {{255, 0, 255}, {0, 255, 0}, {0, 255, 0}, {255, 0, 255}},
+                                          {{0, 255, 0}, {255, 0, 255}, {255, 0, 255}, {0, 255, 0}}};
     int kind = 0;
-    for (int m = 0; m < 2 && !kind; m++) {
+    for (int m = 0; m < 3 && !kind; m++) {
         int ok = 1;
         for (int i = 0; i < 4; i++)
             if (abs(t->rgba[i * 4] - mark[m][i][0]) > 12 || abs(t->rgba[i * 4 + 1] - mark[m][i][1]) > 12 || abs(t->rgba[i * 4 + 2] - mark[m][i][2]) > 12) ok = 0;
@@ -193,7 +194,7 @@ static void fire_texture_check(GxTexture* t) {
     }
     if (!kind) return;
     int slot = 0;
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 12; i++) {
         if (g_fire_tex[i].t == t) return;
         if (!g_fire_tex[i].t || gx_texture_get(g_fire_tex[i].id) != g_fire_tex[i].t) slot = i;
     }
@@ -216,12 +217,12 @@ static float fire_noise(float x, float y) {  /* smooth value noise that repeats 
     return a + (b - a) * ty;
 }
 int gx_texture_is_fire(int id) {
-    for (int i = 0; i < 4; i++) if (g_fire_tex[i].t && g_fire_tex[i].id == id) return g_fire_tex[i].kind;
+    for (int i = 0; i < 12; i++) if (g_fire_tex[i].t && g_fire_tex[i].id == id) return g_fire_tex[i].kind;
     return 0;
 }
 static void fire_textures_frame(void) {
     const float s = (float)g_frame / 60.0f;
-    for (int k = 0; k < 4; k++) {
+    for (int k = 0; k < 12; k++) {
         GxTexture* t = g_fire_tex[k].t;
         if (!t) continue;
         if (gx_texture_get(g_fire_tex[k].id) != t || !t->rgba) { g_fire_tex[k].t = NULL; continue; }

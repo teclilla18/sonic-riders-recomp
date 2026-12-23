@@ -166,3 +166,9 @@ Fourth pass (2026-12-23):
 - Open: the backwards walk. The game plays the skate gear's animation 23 only in short spells while the stick is held
   back (log: 60 steps after about 340); in between the run clip shows. Showing 23 all through needs either the
   game's animation request or a sampled copy of that clip: not done.
+
+Fifth pass (2026-12-23, the user: "clothes look really bad, overlapping, blocky: J.C.'s body with her Zero Gravity
+head"): the Shoes model is J.C.'s body, clothes, shoes and tail as they are (no coat growing, one level of smoothing
+again), only the head, ears and hair are her own; the head's materials lose their fixed 0.533 factor and its fur is
+recoloured to the body's purple (134,93,193). "She does not show on the card with her board": not reproduced (fresh
+pick, and Shoes first then Flame Lance): ask which board.

@@ -175,7 +175,7 @@ def write_texture_archive(entries):
     return bytes(out)
 
 
-def fire_texture(blob, flames_only=False):
+def fire_texture(blob, flames_only=False, kind=None):
     """A 16-bit (RGB5A3) GVR texture's picture replaced by bright fire: a hot yellow-white field with orange licks.
 
     The size and layout stay the blob's own; any other format is returned as it is.
@@ -203,7 +203,9 @@ def fire_texture(blob, flames_only=False):
     # the mark the game's renderer knows a fire picture by (gx_texture.c fire_texture_check): the first four texels
     # magenta, green, magenta, green. A marked picture is repainted every frame with moving flames.
     # (flames_only: magenta, green, green, magenta: the prop's solid shape is not drawn at all, only flames in its place)
-    for i, val in enumerate((0xFC1F, 0x83E0, 0x83E0, 0xFC1F) if flames_only else (0xFC1F, 0x83E0, 0xFC1F, 0x83E0)):
+    # (kind 3: green, magenta, magenta, green: a small ball of blue flames where a hit effect was)
+    marks = (0x83E0, 0xFC1F, 0xFC1F, 0x83E0) if kind == 3 else (0xFC1F, 0x83E0, 0x83E0, 0xFC1F) if flames_only else (0xFC1F, 0x83E0, 0xFC1F, 0x83E0)
+    for i, val in enumerate(marks):
         out[g + 16 + 2 * i], out[g + 17 + 2 * i] = val >> 8, val & 255
     return bytes(out)
 
@@ -336,7 +338,7 @@ def propless_pack(base_set):
     return write_archive(parts)
 
 
-def attack_pack(base_set, body_textures, ball_texture=None, blade_texture=None):
+def attack_pack(base_set, body_textures, ball_texture=None, blade_texture=None, hit_textures=()):
     """A riding set (board, skates, bike) of the base racer, made fit for a re-fitted character.
 
     A riding set carries the base racer's attack props: besides weapons and effects, figures of the base racer itself
@@ -350,7 +352,7 @@ def attack_pack(base_set, body_textures, ball_texture=None, blade_texture=None):
     """
     parts = archive_parts(unpack(base_set) if base_set[:1] == b"\x80" else base_set)
     body = {n.lower() for n in body_textures}
-    fire_blob = ball_blob = None
+    fire_blob = ball_blob = hit_blob = None
     for p in parts:  # a 16-bit effect texture of this set, as the fire's carrier (64 x 64 or larger)
         if p[2] is None or p[2][:4] == b"NGIF":
             continue
@@ -360,8 +362,21 @@ def attack_pack(base_set, body_textures, ball_texture=None, blade_texture=None):
                 if g >= 0 and blob[g + 11] == 5 and struct.unpack_from(">H", blob, g + 12)[0] >= 64 and fire_blob is None:
                     fire_blob = fire_texture(blob)
                     ball_blob = fire_texture(blob, True)
+                    hit_blob = fire_texture(blob, True, 3)
         except (struct.error, ValueError, IndexError):
             pass
+    if hit_textures and hit_blob:
+        # the effect shown on the racer that is hit (sparks, say): its pictures become the mark of a small ball of flames
+        want = {t.lower() for t in hit_textures} | {t.lower().replace(".gvr", "") for t in hit_textures}
+        for q in parts:
+            if q[2] is None or q[2][:4] == b"NGIF":
+                continue
+            try:
+                tex = read_texture_archive(q[2])
+            except (struct.error, ValueError, IndexError):
+                continue
+            if any(n.lower() in want for n, _ in tex):
+                q[2] = write_texture_archive([(n, hit_blob if n.lower() in want else b) for n, b in tex])
     for k, p in enumerate(parts):
         if p[2] is None or p[2][:4] != b"NGIF" or b"NGTL" not in p[2][:0x4000] or b"NGOB" not in p[2][:0x4000]:
             continue

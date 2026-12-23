@@ -24,7 +24,7 @@ CHARACTERS = [  # name, body pack, motion-table suffix, gear pack, gear name, ba
     # the base's attack props that become a ball of fire and a blade of fire (() = none; None = the base's riding
     # sets as they are)
     ("Silver", "CIDEF_1V.P", "SLV", "G_SLV.P", "Psychic Wave", "D", (0, 26), (), None),
-    ("Blaze", "CBDEF_1V.P", "BLZ", "G_BLZ.P", "Flame Lance", "W", (0, 29), ("bomb.gvr", "renchi.gvr"), "S"),
+    ("Blaze", "CBDEF_1V.P", "BLZ", "G_BLZ.P", "Flame Lance", "W", (0, 29), ("bomb.gvr", "renchi.gvr", ("wav_eff_en_00.gvr", "wav_eff_en_01.gvr", "wav_fire_00.gvr", "wav_fire_01.gvr")), "S"),
 ]
 SETS = ("BD", "SK", "BK", "AR", "SF", "WH", "SW", "WK")
 CVM_BASE = 0x1800  # a .cvm is this header followed by a plain ISO9660 image

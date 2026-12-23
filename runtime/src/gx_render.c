@@ -1952,7 +1952,7 @@ static void draw_impl(int prim, int vat, uint32_t count, const uint8_t* vertices
         if (ft >= 0 && gx_texture_is_fire(ft) && getenv("SR_FXLOG")) { static int left = 8; if (left-- > 0) rt_log("[fx] fire draw: kind %d, projection %u, %u vertices", (int)kind, g_gx.xf_reg[0x26], count); }
         const int fire = ft >= 0 && kind == GXP_TRIANGLES && g_gx.xf_reg[0x26] == 0 ? gx_texture_is_fire(ft) : 0;
         if (fire) { g_fire_draw_v0 = (int)v0; g_fire_draw_n = count; g_fire_draw_kind = fire; }
-        if (fire == 2) return;  /* a ball of fire: flames only, its solid shape is not drawn */
+        if (fire >= 2) return;  /* a ball of fire (2) or a hit effect turned into one (3): flames only, its own shape is not drawn */
     }
     unsigned card = g_gx.xf_reg[GX_XR_ENTRY_CARD];
     /* The portrait callback also draws the stat panel. Only its full

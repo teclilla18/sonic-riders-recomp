@@ -14,7 +14,7 @@ head_glb = argv[4] if len(argv) > 4 else None   # a racer-sized character.glb wh
 smooth = int(argv[5]) if len(argv) > 5 else 1     # levels of smoothing kept (0 for the race model: a quarter of the triangles)
 KEEP = {"Blaze", "Hair", "gloves", "o_regular", "shoes", "Tail", "Torso", "ankle_bracelet"}
 if head_glb:
-    KEEP -= {"Blaze", "Hair", "Tail"}
+    KEEP -= {"Blaze", "Hair"}
 arm = bpy.data.objects["Armature2.002"]
 for o in list(bpy.data.objects):
     if o is arm or (o.type == "MESH" and o.name in KEEP):
@@ -58,7 +58,7 @@ for o in bpy.data.objects:
             nt.links.new(t.outputs["Color"], bsdf.inputs["Base Color"])
         print("material", o.name, m.name, "->", img.name if img else None)
     # clothes a little looser and the body under them a little slimmer, so the body does not show through
-    grow = {"o_regular": 0.24, "Torso": -0.18, "gloves": 0.04}.get(o.name, 0.0)
+    grow = 0.0   # (growing the coat and slimming the body made things overlap: the model is taken as it is)
     if grow:
         for v in me.vertices:
             v.co = v.co + v.normal * grow
@@ -94,7 +94,7 @@ if head_glb:
     new = [o for o in bpy.data.objects if o not in before]
     zarm = next(o for o in new if o.type == "ARMATURE")
     src = max((o for o in new if o.type == "MESH"), key=lambda o: len(o.data.vertices))
-    parts = (("bip_head", "Joint 7", set(range(7, 27))), ("bip_pelvis", "Joint 3", set(range(54, 63))))
+    parts = (("bip_head", "Joint 7", set(range(7, 27))),)   # the head, ears and hair; the body and tail stay the model's own
     M = src.matrix_world.copy()
     owner = {}
     for v in src.data.vertices:
@@ -131,8 +131,16 @@ if head_glb:
     for o in new:
         if o not in made:
             bpy.data.objects.remove(o, do_unlink=True)
-    # (the worn parts keep their imported materials: picture times a fixed factor, as the character's own model is drawn;
-    # recolour the file first with tools/shoes_model_fur.py to match the clothing)
+    # the worn head's materials lose the fixed factor the imported ones darken their picture by: the body beside it has
+    # none (recolour the file first with tools/shoes_model_fur.py so its fur is the body's)
+    for m in {sl.material for o in made for sl in o.material_slots if sl.material}:
+        for n in (m.node_tree.nodes if m.node_tree else []):
+            if n.type in ("MIX", "MIX_RGB"):
+                for i in n.inputs:
+                    if not i.is_linked and i.type == "RGBA":
+                        i.default_value = (1.0, 1.0, 1.0, 1.0)
+            if n.type == "BSDF_PRINCIPLED" and not n.inputs["Base Color"].is_linked:
+                n.inputs["Base Color"].default_value = (1.0, 1.0, 1.0, 1.0)
 # size: the armature and everything on it
 bpy.context.view_layer.objects.active = arm
 arm.scale = (scale, scale, scale)
