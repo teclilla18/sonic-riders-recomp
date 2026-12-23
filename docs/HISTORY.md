@@ -4188,3 +4188,17 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   touch buttons right; normal mode the same. GPU 13.2-13.8 ms per race frame with the new size, the old size and in normal mode, so **no
   speed gain shown on this phone**.
 - Not tested: a PowerVR phone, a 32-bit phone, the No-PC app, a resolution raised in the menu while in PowerVR mode, iPhone / iPad (compiled only).
+- **PC + S23 room test of b9d3a5d5 [confirmed]** (real online server, PC host Sonic's Shoes, phone guest Shadow's Shoes): direct
+  link on the home network up in both rooms (10-33 ms), room on track 3 10,830 checksums and Metal City room 5,010, all
+  equal, the Metal City race finished on both and the room went on to a second race; phone 60 fps. On the first track the
+  self-driving players never reached the line (stuck on walls), so that race was not finished.
+- **Mode Select in a room had an empty row (user picture, S23).** Cause [confirmed]: the game gives each row its place once,
+  when the menu opens (item +0x61, 81917A58), closing the gap of a locked Mission Mode; the room then swaps the host's save in under
+  the open menu. Guest unlocked + host locked = gap; the other way round, by the code, two rows on one place; the cursor
+  (placed every frame) a row off. Fix: `mode_row_place` (netplay.c, hook 81917AC0) applies the same rule every frame.
+- Also: net_connect and the wait for the first inputs froze the picture on that menu for up to 1.7 s on the phone. The black
+  "Loading online multiplayer" screen now goes up 4 frames before and leaves once the first inputs are through. A first version
+  that covered the menu up to the track vote was wrong (the host picks the kind of race there) and was not committed.
+- Tested [confirmed]: two PC rooms (Mission Mode poked unlocked on the guest only / on the host only) and PC + S23 with the phone's own
+  save as guest and as host: same rows on both, cursor right, loading screen shown, checksums equal (600-1,200 per room).
+  `SR_AUTO_MENUWAIT` (new) keeps a self-driving room on the menu. Not tested: iPhone / iPad, Mac, Linux, more than two devices.

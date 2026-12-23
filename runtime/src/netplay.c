@@ -2477,6 +2477,15 @@ static void online_transition(void) {
     if (++press_frame == 33) mode_online_action(work, press_button);
     if (press_frame >= 43) press_frame = 0;
 }
+/* Mode Select's rows: the game gives each its place once, as the menu opens, and closes the gap of a locked Mission
+ * Mode then (81917A58). A room swaps the host's save data in under the open menu: a player with Mission Mode unlocked
+ * kept its empty place between Story and Tag Mode (user picture, 2026-12-23), one with it locked got two rows on one
+ * place, and the cursor, placed every frame, stood a row off. The same rule every frame; no change when nothing was
+ * swapped. item +0x37: the row's number, +0x61: its place. */
+void mode_row_place(uint32_t item) {
+    unsigned row = ld8(item + 0x37u);
+    if (row <= 7) st8(item + 0x61u, (uint8_t)(row - (row > 2 && !(ld8(0x81AAD347u) & 1))));
+}
 void mode_online_draw(uint32_t work, unsigned part) {
     void gx_mode_row(unsigned row);
     static int tagged;
@@ -2845,9 +2854,12 @@ static void online_rules(GcPad* pads) {
      * nobody else heard */
     if (!g_reached_tracks && screen == SCREEN_MAIN_MENU) {
         g_reached_tracks = 1;
-        online_loading_set(0);
+        if (!g_native_session) online_loading_set(0);
         rt_log("[net] frame %u: main menu reached, the host has the menus", g_frame + 1);
     }
+    /* a room started in the game: the loading screen (live_poll) covers the connecting and the wait for the first
+     * real inputs, not the menu itself: the host picks the kind of race there */
+    if (g_native_session && online_loading() && g_frame >= (uint32_t)g_delay + 2u) online_loading_set(0);
     if (!g_reached_tracks && GAME_MODE() != GAME_TOP_MODE_RACE) {
         for (int p = 0; p < g_ports && p < MAXP; p++) pads[p] = neutral;
         if ((g_frame + 1) % 20 < 2) pads[0].buttons = screen >= 0 ? 0x0100u /* A */ : 0x1000u /* START */;

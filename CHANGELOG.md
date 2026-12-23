@@ -10,6 +10,7 @@
   who had their own songs on the title screen made the room fail right after it started ("connection lost", every
   try). Their game started the room one step behind the others. Fixed, and custom music now really is off during
   online rooms on every machine: everyone hears the game's own songs there (your songs still play offline).
+- **Online: no more gap in the menu when a room starts.** The host picks the kind of race on Mode Select, and a player whose own save has Mission Mode unlocked saw an empty place there when the host's save does not (with the saves the other way round, two rows could land on one place). The rows now always follow the host's save. While the games connect you see "Loading online multiplayer" instead of a frozen menu.
 - **Online: devices in the same house connect straight to each other.** Two devices on one home network (for
   example a PC and a phone) always played through the online server, because most routers do not let a device
   reach another one in the same house by the house's internet address. That doubled the ping and the input delay

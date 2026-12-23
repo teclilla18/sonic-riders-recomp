@@ -313,9 +313,12 @@ static void live_keyboard(void) {
 }
 
 static void live_poll(void) {
+    static int covered;  /* frames shown behind the black loading screen before the machines connect */
     live_keyboard();
-    if (!live.active) return;
+    if (!live.active) { covered = 0; return; }
     if (menu_screen(NULL) != 0x0F) {
+        if (covered) online_loading_set(0);
+        covered = 0;
         live_exit();
         online_choices = online_options = 0;
         mode_select_online(0);
@@ -353,7 +356,17 @@ static void live_poll(void) {
             live.refresh = platform_now_ns() + 3000000000ull;
         }
     }
-    if (!v->ready) { live_rows(); return; }
+    if (!v->ready) {
+        if (covered) { covered = 0; online_loading_set(0); }  /* called off again */
+        live_rows();
+        return;
+    }
+    /* The black "Loading online multiplayer" screen first, a few frames ahead: net_connect() and the wait for the
+     * other machines' first inputs stand still on the last picture. That was the game's own Mode Select without its
+     * Online row, frozen for a second or two (user picture, 2026-12-23). It goes once the first inputs
+     * are through (netplay.c). */
+    if (covered < 4) { if (!covered++) online_loading_set(1); return; }
+    covered = 0;
 
     /* The same Normal Race row is still active on every machine. Do not
      * reload the executable, reinitialise GX or touch the offline card. */
@@ -660,6 +673,17 @@ static void auto_online_pad(GcPad* p) {  /* the local controller, each time it i
                 else p->buttons |= q->btn;
             }
             return;
+        }
+        {   /* SR_AUTO_MENUWAIT=<session frames>: stay on Mode Select that long, the cursor two rows down and back (to
+             * look at the menu as a room shows it) */
+            static int mw = -1;
+            if (mw < 0) { const char* e = getenv("SR_AUTO_MENUWAIT"); mw = e ? atoi(e) : 0; }
+            int f = (int)g_frame;
+            if (sc == 0x0F && f < mw) {
+                if ((f >= 60 && f < 64) || (f >= 90 && f < 94)) p->buttons |= 0x0004;
+                if ((f >= mw - 80 && f < mw - 76) || (f >= mw - 50 && f < mw - 46)) p->buttons |= 0x0008;
+                return;
+            }
         }
         if (sc >= 0 && (sc != 0x18 || (!shoes && pick_c < 0)) && (k < 6 || (k >= 50 && k < 56))) p->buttons |= 0x0100;   /* A through the session's menus */
         if (sc == 0x18 && k >= 100 && k < 106) p->buttons |= 0x1000;         /* START: Player Entry begins the race */

@@ -31,7 +31,8 @@ NET_COMPAT **50** (v0.15.5 was 49): old and new versions cannot meet online, so 
 
 - **Builds:** Windows, Linux, Android 64 / 32, No-PC runtime 64 / 32, Switch, Switch 2 and PS5 compile from b9d3a5d5
   (main 50ac948e + the freeze fix, the Mac fix and the PowerVR fixes, 2026-12-23, docs/HISTORY.md). S23 (Android 64): perf test race 60 fps in normal and
-  PowerVR mode, touch buttons right. The other builds of that commit were not run. Run from main 50ac948e: PC only, a room of three
+  PowerVR mode, touch buttons right. PC + S23 room through the real server: 15,840 checksums equal,
+  direct home link. Mode Select's empty row in rooms fixed after it (tested PC + PC, PC + S23 both ways). The other builds were not run. Run from main 50ac948e: PC only, a room of three
   self-driving copies, one race and back to the menus, 13,197 checksums equal (reported by the merging session). Mac: crashed at start with picture
   effects on, fixed in render_gl.c, two AI races OK at 60 fps (M1 Pro). iPhone / iPad: compiles, not run.
 - **Cold Windows Sandbox, PC and Android:** TBD. **Final room test (PC + phone):** TBD.
