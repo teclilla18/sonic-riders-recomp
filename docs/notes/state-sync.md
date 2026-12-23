@@ -415,9 +415,8 @@ the first try. What the rooms of 3-8 then showed, and what was built for it:
   host as owner from the first one (`ss_seat_gone`). Unanswered hit and bump messages follow the racer's owner. A
   copy that had passed the line on its last lap while its owner was silent (held back for a finish that never
   came) has that finish run at the take-over (`g_ss_fin_owed`); left alone it would ride one lap more.
-  **The host leaving:** its goodbye ends the guests' sessions at once ("the host left"), its silence after
-  `SR_SS_QUIET` + 2 s ("the host stopped answering"). Lockstep's hand-over of the host's part is not started in a
-  state-sync race (untested there); the guests go back to Mode Select.
+  **The host leaving** has its own section now ("The host leaves in a race" below); the two "host" rows of the
+  table are from before it.
 - **Race number.** Packets carry which race of the session they belong to. It was the switch frame folded into
   one byte, and two races in a row got the same number in a test (frames 1399 and 5222 -> 72). Nothing went wrong
   (the checks that use it also look at whether a race is running), but it is now a plain count of the session's
@@ -459,11 +458,93 @@ racer's own machine worked out a push from its copy of the other racer about as 
 screen counts. Letting the pushed machine apply its own as well (with the told ones of the same contact
 dropped) is an open choice; it needs someone playing to judge.
 
-Not done: hand-over when the host leaves during a race; a player leaving exactly at the meeting point is covered
-by the same watch but was not tested; 8 seats were 8 games on one PC, never 8 machines, no phones or Switch.
+Not done: a player leaving exactly at the meeting point is covered by the same watch but was not tested; 8 seats were 8 games on one PC, never 8 machines, no phones or Switch.
 Test options: `--leave <seat>:<race frame>` (the window is closed: goodbye), `--kill <seat>:<race frame>` (no
 goodbye), `--dies <seat>` (stops on its finish line). With a seat that left, the bump and pickup comparisons leave
 out the racers that changed owner.
+
+## The host leaves in a race (2026-12-22)
+
+Until here the host's goodbye or silence ended the session for everyone. Now the room goes on:
+
+- **Who.** The lowest seat still there, the rule of lockstep's own hand-over (`mig_next`). Every guest works it out
+  by itself (`ss_host_gone`): on the host's goodbye (`M_BYE`, net_handle), or after `SR_SS_QUIET` + 2 s without a
+  packet from it (`ss_watch`). A guest that missed the goodbye follows the others once it has not heard its host
+  for 2 s: packets of seats that have moved on carry flag 0x20 in byte 5.
+- **What.** Nothing is pieced together as in lockstep's hand-over (no shared input stream in a race, no
+  `M_RESYNC`). The new host takes the old host's racers (its player's, which the game's CPU drives from there,
+  and the racers nobody drives; flag 0x40 as for any seat that left), watches for silent seats, names the frame
+  lockstep goes on from after the race, and is lockstep's host from then on (`g_is_host`, `g_host`; lockstep's
+  counters are set on every machine by `ss_resume` anyway). One machine left: the session ends as before.
+- **The room's input delay** was made for the lines to the old host. A host that took over works it out again
+  from its own lines (the lobby's rule: slowest round trip in frames + 1; it only goes up) and sends it with the
+  meeting frame (`M_SSGO` byte 5). Without it the menus waited 15-18 ms a frame after a hand-over to a seat on a
+  150 ms line (3 seats); with it 0.00-0.04 ms.
+
+What the tests turned up on the way, **the first three in code the normal mode shares**:
+
+1. **After the race the room sat on "Game Data saved successfully. Press the A Button to continue" for good**
+   (picture kept: build/ss/hl_p2_r2400.jpg). The results list, the end-of-race menu and that notice listen to
+   player 1. `native_end_menu` already let the lowest seat still here answer for a player 1 who left, but
+   `online_rules` silences every finished player except player 1, so that seat's A never arrived: the results
+   list only went by its own time-out, and the notice (the card task 8196C8D4 in state 0x15, neither the results
+   nor the menu task) was not covered at all. Now that seat is not silenced and answers until the menus are
+   back. **Lockstep had the same bug**: a controlled pair, 3 seats, the host closes its window 10 s into the race,
+   `--ss 0`: with `SR_TEST_NOLEADFIX=1` (the old behaviour) the two others reached the end-of-race menu at frame
+   3,460 and were still in the race at frame 6,600; without it they were back in the menus at frame 3,666 and
+   raced again [confirmed, PC]. This is in released versions; the fix is on this research branch only.
+2. **The copy of a racer was not its owner's record after all.** `ss_apply` only wrote the words the owner had
+   sent. A word that only this machine changed on its copy (its own run of the finish picks the goal animation by
+   the place it has here) stayed for good next to the owner's state for everything else. A guest crashed in the
+   second race after a hand-over, in a racer's state routine (fn 81874DE8) reading a table entry picked by
+   the racer bytes +0x9F9 / +0x9FA / +0x9FE (tables 819E6564, 819E64E8): an index mix. It is the same place as
+   the crash of the tie test ("The finish" above), which I had read one frame too high in the stack then. Now
+   every word is taken: the owner sends everything that ever differed from the baseline, so what it never sent
+   still holds the baseline there (`SR_SS_GOTONLY=1`: as before). [likely: the mechanism fits both crashes and
+   the log shows such words being set back; the crash was 2 in ~50 runs, so its absence in the few runs since
+   proves little.] Seen in the log since: words set back in the first seconds of a race, where this machine's
+   own step is ahead of the owner's packets (e.g. flags +0xBA8 at GO); shown positions are about the same (9.7 and
+   10.6 frames of travel at 150 ms; 9.5 and 9.9 in an earlier run).
+3. **A far seat that stalled for a moment in a big room never caught up and was dropped** (8 seats after a
+   hand-over to a host on a 150 ms line: at Player Entry seat 8 played 344 frames while the host played 1,250,
+   then "fell behind"). When more inputs wait for a seat than a packet holds, lockstep sent the oldest 3 frames
+   and the newest 10; what lay between moved up 3 frames per round trip. Every second packet now carries the
+   next piece of that stretch, in turns (`net_send_input_to`, `SR_TEST_NOROTATE=1`: as before).
+
+4. **The way out of a race depended on another machine's presses, and a machine that waited was taken for
+   gone.** (My own design from "The finish" and from the watch above; it held in every test until a race of 8
+   whose players came through their screens 13 s apart.) Each machine waited for player 1's A, or the answering
+   seat's, on its results list and save notice, as received in that seat's racer packets. A machine that is
+   through its own screens waits in the menus and sends no racer any more: the slower ones never got the A, and
+   10 s later took the quiet host for gone and made a new one, while the old host dropped them all for the same
+   reason. Now, in a state-sync race: every machine's **own player** answers its results list and its save notice
+   (`native_end_menu`, `online_rules`: `ss_racing() && p == g_me`); the notice is answered for a player who does
+   not press within 5 s; a machine that waits in the menus tells every seat it is still there four times a
+   second (`M_SSEND` with byte 5 = 1); the wait may last 45 s (was 20). Lockstep is not changed by this item.
+
+Tested [confirmed, PC, one machine, own delay per seat, Running Gear files, `SR_AUTO_LASTLAP=2`]:
+
+| Room | Result |
+|---|---|
+| 3 seats (0 / 150 / 80 ms), host closes its window at race frame ~700 | seat 2 is the host as soon as the goodbye comes; 4 cycles, places the same on both, 5,970 and 6,000 checksums equal, waits 0.00-0.04 ms after the delay went up |
+| 3 seats, host killed | hand-over after 10 s; 3 cycles, places the same, 4,776 checksums (run before the delay rule: waits 15 ms) |
+| 2 seats, 4 seats (no one leaves), after all of it | 2-3 cycles each, places the same (4,181 and 17,966 checksums); attack delivered and confirmed after 21 frames; 4 seats: bumps 5 of 5, pickups 18 pairs: 3 rings of one racer at one moment were seen by no other machine (not taken twice; cause not found), 2 taken twice |
+| lockstep alone, 2 seats | 5,382 checksums equal |
+| 8 seats (0-150 ms, 10 ms jitter): host closes its window, seat 5 killed; three builds | before the re-send change: 3 cycles the same, then the far seats fell behind at Player Entry and the new host dropped them all; before item 4: 5 cycles the same, then the split described there; final build: **6 cycles, places the same on the 6 machines left, 36,269 checksums equal, nobody dropped**, input delay 25 -> 37 -> 38 frames at the hand-over, longest wait at the meeting point 3.4 s |
+| final build: 3 seats host closes its window; 2 seats; 4 seats | 3 cycles (5,373 checksums), 2 cycles (4,179), 2 cycles (12,564): places the same every time |
+| lockstep, 3 seats, host closes its window (final build) | back in the menus, races again, checksums equal; waits 16-17 ms a frame afterwards (lockstep's own hand-over keeps the old input delay: not changed here) |
+| lockstep alone, 8 seats (same lines, 10 ms jitter), 3 races | 67,105 checksums equal on the host, nobody dropped (with the new re-send) |
+
+Not done, not known: the host leaving exactly while it names the meeting frame (some guests have the frame, some
+do not: those wait 45 s and end their session); the picture stands still while a machine waits for the others (up
+to 3.4 s here; a player who never presses A holds the others for ~20 s: results list time-out + 5 s); an old host that was only silent and comes back keeps believing
+it is the host until its own watch or the meeting point ends its session; everything on separate machines.
+The first of the fixes above belongs in the released game: it needs its own change for main.
+
+One run stalled for a reason outside this code [likely]: in the first try of the final 4-seat check a seat's game
+never left the first frame of the session (its log stops before the session's first disc read and shows the game
+thread running without a frame ending), and the room waited for it until the test's time was up. The repeat ran
+normally. Seen once in ~70 runs of the day; cause not found.
 
 ## What is not built or tested (the real work)
 

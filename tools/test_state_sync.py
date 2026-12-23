@@ -136,6 +136,7 @@ def main():
         said = set()
         kills = {int(k.split(":")[0]): (int(k.split(":")[1]), False) for k in args.kill}
         kills.update({int(k.split(":")[0]): (int(k.split(":")[1]), True) for k in args.leave})
+        race_seen = {}
         marks = ("[auto] opening Online", "[auto] starting the room", "[ss] frame", "state sync on", "session ended",
                  "no longer match", "crash", "Exception", "[ssfin]", "crossed the finish line", "[standings]",
                  "end-of-race menu", "DESYNC", "desync", "[ssdiag]")
@@ -148,7 +149,13 @@ def main():
                         said.add((i, line))
                         print(f"p{i + 1}: {line[:230]}", flush=True)
             for seat, (at, politely) in kills.items():
-                if seat not in killed and max([int(x) for x in re.findall(r"\[sspos\] r=(\d+) ", texts[seat - 1])] or [0]) >= at:
+                if args.ss:
+                    now_at = max([int(x) for x in re.findall(r"\[sspos\] r=(\d+) ", texts[seat - 1])] or [0])
+                else:  # lockstep logs no race frames: count from the moment its log shows the race running
+                    if seat not in race_seen and "race phase E" in texts[seat - 1]:
+                        race_seen[seat] = time.monotonic()
+                    now_at = int((time.monotonic() - race_seen[seat]) * 60) if seat in race_seen else 0
+                if seat not in killed and now_at >= at:
                     if politely:  # WM_CLOSE to that one process's window: the game ends its session with a goodbye
                         subprocess.run(["taskkill", "/PID", str(games[seat - 1].pid)], capture_output=True)
                     else:
@@ -209,7 +216,10 @@ def report(logs, killed=()):
         rows = [e[k].strip() if k < len(e) else "(left)" if i + 1 in killed else "(not reached)" for i, e in enumerate(ends)]
         stay = [r for i, r in enumerate(rows) if not (i + 1 in killed and r == "(left)")]
         same = all(r == stay[0] for r in stay)
-        print(f"race {k + 1}: final places of racers 1-8: {' | '.join(rows)}  -> {'the same on every machine' if same else 'DIFFERENT'}")
+        there = [r for r in stay if r != "(not reached)"]
+        cut = len(there) < len(stay) and all(r == there[0] for r in there)  # the run's time was up in this race
+        verdict = "the same on every machine" if same else "the run ended before every machine got there" if cut else "DIFFERENT"
+        print(f"race {k + 1}: final places of racers 1-8: {' | '.join(rows)}  -> {verdict}")
     # SR_SS_EVLOG=1: what happened to each racer (item box, ring, caught, knocked) as its owner's machine saw it,
     # against what the other machines saw happen to their copy of it (one race only).
     evs = []

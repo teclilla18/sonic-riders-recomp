@@ -4030,3 +4030,32 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - Not known: anything on separate machines, phones or the Switch (8 seats = 8 games on one PC); how any of it
   feels. Seen with delay: the pushed player's machine works out about as many bumps of its own as the pusher's
   machine tells; only the told ones count (open choice, state-sync.md "Three to eight players").
+
+## 2026-12-22 · State sync: the host leaves in a race, and three bugs in shared code (research, branch claude/state-sync)
+
+- **Hand-over.** The host's goodbye or silence ended a state-sync race for everyone. Now the lowest seat still
+  there is the host from that moment (`ss_host_gone`): it takes the old host's racers and duties and is lockstep's
+  host after the race; the room's input delay is worked out again for its lines. Tested: 3 seats, host closes
+  the game or is killed (3-4 cycles each, places and checksums equal), 8 seats (below).
+- **Found on the way, in the normal mode too [confirmed, PC, controlled pair with `SR_TEST_NOLEADFIX`]:** when
+  player 1 leaves in a race of 3+, the others end the race and then sit on "Game Data saved successfully. Press
+  the A Button to continue" for good. That screen listens to player 1; the seat meant to answer for them was
+  silenced by the rule that silences finished players, and the notice was not covered. How it was found: the
+  new mode's hand-over test stood still after the race; a picture of the stuck screen; a log of the menu task
+  (it did take Back to Menu); then counters showing the answering seat's A presses vanish between the state
+  sync step and the menu code. Fixed here; **released versions have it**, the fix needs its own change for main.
+- **The rare crash explained [likely]:** it came back (a guest, second race after a hand-over), this time read
+  correctly: fn 81874DE8, a racer's state routine indexing its tables with a mix of two machines' bytes. A copy
+  kept words that only this machine had changed (its own run of a finish) because only received words were
+  written. Now a copy is the owner's whole record. The earlier reading of that crash (one frame too high in the
+  stack) was wrong.
+- **Lockstep re-sends:** in a room of 8 a far seat that stalled for a moment got 3 old frames per round trip and
+  was dropped; the old part of an input packet now walks through everything that waits (`SR_TEST_NOROTATE`).
+- **A flaw of my own design, found by the 8-seat run:** after a race every machine waited for another machine's
+  A press on its results list and save notice, and a machine waiting in the menus said nothing more, so machines
+  still racing took it for gone after 10 s (this was in the commit of the same morning: a room whose host got
+  through its screens 10 s before the slowest player would have fallen apart). Now each machine's own player
+  answers its screens, the save notice is answered after 5 s without a press, and a waiting machine keeps saying
+  it is there. Final 8-seat run: 6 cycles, places and 36,269 checksums equal, nobody dropped.
+- Unproven / open: one 4-seat run stalled at the session's first frame on one seat (before its first disc read; not reproduced, cause not found); separate machines; the crash fix by absence only; 3 rings of one racer seen by no other
+  machine in a 4-seat run (cause not found); the host leaving exactly at the meeting point.

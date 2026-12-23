@@ -263,6 +263,7 @@ typedef struct {
     uint64_t last_recv_ns;
     int hello;
     int rtt_us[5], rtt_n, rtt_i;  /* race-time round trips (M_PING / M_PONG), the last five */
+    unsigned turn;                /* input packets sent to it (net_send_input_to: which old piece goes next) */
 } NetPeer;
 static NetPeer g_peers[MAXP];
 static _Atomic int g_net;         /* 1: a session is on */
@@ -473,6 +474,7 @@ static void net_send_input(void);
 static void send_peer(int p, const uint8_t* msg, int len);
 static int ss_racing(void);  /* statesync.inc: a state-sync race (or its wait for the room) is running */
 static void ss_session_reset(void);
+static int ss_host_gone(const char* why);  /* a guest in a state-sync race: the next host takes over; 0: nobody else is left */
 static void mig_send(int p);
 static int mig_begin(const char* why);
 static void mig_pump(void);
@@ -807,6 +809,20 @@ static void net_send_input_to(int p, uint32_t upto_unused) {
             if (old > NET_MAX_BATCH) old = NET_MAX_BATCH;
             count[0] = old;
             first[1] = upto - fresh + 1; count[1] = fresh;
+            /* The old part was always the oldest frames, so whatever lay between them and the fresh ones only
+             * moved up three frames per round trip: a far seat that stalled for a moment (a screen loading) in a
+             * big room never caught up and was dropped (8 seats after a hand-over to a host on a 150 ms line,
+             * 2026-12-22: 344 frames in the time the host played 1,250). Every second packet now carries the next
+             * piece of that stretch instead, in turns, so all of it arrives within a few packets; the others
+             * still carry the oldest, which the receiver needs first. SR_TEST_NOROTATE=1: as before. */
+            static int rotate = -1;
+            if (rotate < 0) rotate = getenv("SR_TEST_NOROTATE") == NULL;
+            uint32_t gap = n - fresh;  /* the frames before the fresh ones */
+            if (rotate && gap > old && (peer->turn & 1u)) {
+                uint32_t pieces = (gap + old - 1) / old, k = (peer->turn >> 1) % pieces;
+                first[0] = from + k * old;
+                if (first[0] + count[0] > from + gap) count[0] = from + gap - first[0];
+            }
         }
         for (int r = 0; r < 2; r++) {
             if (r && !count[1]) break;
@@ -825,6 +841,7 @@ static void net_send_input_to(int p, uint32_t upto_unused) {
         len += 8; ns++;
     }
     m[5] = (uint8_t)ns;
+    peer->turn++;
     send_peer(p, m, (int)len);
 }
 
@@ -1362,9 +1379,10 @@ static void net_handle(const uint8_t* m, int len, const struct sockaddr_in* from
             if (!g_is_host && p == g_host)
                 net_end(BYE_LOST, g_frame, "the host went on without this machine (it fell behind or stopped answering)", "Connection lost.");
         } else if (!g_is_host && ss_racing()) {
-            /* a state-sync race: nobody takes the host's part over yet (statesync.inc ss_watch), so the host's
-             * goodbye ends the session here with a clear line instead of starting lockstep's hand-over */
-            if (p == g_host) net_end(BYE_LEFT, g_frame, "the host left during a state-sync race", "The host left the online session.");
+            /* a state-sync race has its own, simpler hand-over (statesync.inc ss_host_gone): there is no shared
+             * input stream to piece together, the next host only takes the old one's racers over */
+            if (p == g_host && !ss_host_gone("said goodbye"))
+                net_end(BYE_LEFT, g_frame, "the other player left", "The other player left the online session.");
         } else if (g_is_host ? !drop_seat(p, "left") : !mig_begin("left")) {  /* host in a state-sync race: ss_watch takes the racer over */
             net_end(BYE_LEFT, g_frame, "the other player left", "The other player left the online session.");
         }
@@ -2712,21 +2730,41 @@ static void native_card_prompt(GcPad* pad) {
  * - Both screens listen to player 1. When that player has left, the lowest seat still here answers them (A goes to
  *   every controller). g_left_seen comes from the input stream, so every machine picks the same seat.
  * All of it is game state written the same frame on every machine. */
+/* SR_TEST_NOLEADFIX=1 (comparison runs): the behaviour before 2026-12-22, when the seat that answers for a player 1
+ * who left was silenced like every other finished player and the save notice was not covered. */
+static int end_lead_fix(void) {
+    static int on = -1;
+    if (on < 0) on = getenv("SR_TEST_NOLEADFIX") == NULL;
+    return on;
+}
+/* the seat that answers the end-of-race screens: player 1, or the lowest seat still here once player 1 has left */
+static int end_lead(void) {
+    if (!(g_left_seen & 1u)) return 0;
+    for (int p = 1; p < g_players; p++) if (!(g_left_seen & (1u << p))) return p;
+    return -1;
+}
 static void native_end_menu(GcPad* pads) {
     uint32_t mode = GAME_MODE();
+    static int past_results;  /* this race has shown its results: what follows until the menus is the way out */
     if (!g_net || !g_native_session || menu_screen(NULL) >= 0 ||
-        (mode != GAME_TOP_MODE_RACE && mode != GAME_TOP_MODE_MULTIPLAYER)) return;
+        (mode != GAME_TOP_MODE_RACE && mode != GAME_TOP_MODE_MULTIPLAYER)) { past_results = 0; return; }
     uint32_t race = find_game_task(0x81838714u), menu = find_game_task(0x8192CF9Cu);
     int results = race && ld8(race + 0x14) == 9;
     static unsigned open_ticks;
     if (!menu || ld8(menu + 0x14) != 4) open_ticks = 0;
-    if (!results && !menu) return;
-    int lead = 0;
-    if (g_left_seen & 1u) {
-        lead = -1;
-        for (int p = 1; p < g_players && lead < 0; p++) if (!(g_left_seen & (1u << p))) lead = p;
-        if (lead < 0) return;
-    }
+    if (results || menu) past_results = 1;
+    /* After the menu's choice the game saves and shows "Game Data saved successfully. Press the A Button to
+     * continue", which also listens to player 1 only and is neither of the two tasks above. With player 1 gone the
+     * room sat there for good (found 2026-12-22: a host that left in a state-sync race, picture of the screen). */
+    if (!results && !menu && !(past_results && end_lead_fix())) return;
+    int lead = end_lead();
+    /* A state-sync race: every machine goes through these screens by itself and meets the others in the menus
+     * (statesync.inc ss_hold), so its own player answers them. Waiting for another machine's A did not hold up:
+     * that machine can be through its own screens already and say nothing more (8 seats, 2026-12-22: the others
+     * sat on the results and the save notice until they took the quiet host for gone). */
+    int own = ss_racing() && end_lead_fix();
+    if (own) lead = g_me;
+    if (lead < 0) return;
     uint16_t a = pads[lead].buttons & 0x0100u;
     if (menu) {
         /* The menu opens on Restart. From the frame it is open (state 4): down, down, A, on every controller (with
@@ -2745,6 +2783,14 @@ static void native_end_menu(GcPad* pads) {
         }
         for (int p = 0; p < MAXP; p++) { pads[p] = k_neutral; pads[p].buttons = b; }
         (void)a;
+    } else if (own) {
+        /* the save notice ("Press the A Button to continue") must not hold the room up for a player who has put
+         * the controller down: after five seconds it is answered for them */
+        static unsigned notice_ticks;
+        uint32_t card = find_game_task(0x8196C8D4u);
+        notice_ticks = card && ld8(card + 0x14) == 0x15 ? notice_ticks + 1 : 0;
+        if (notice_ticks > 300 && notice_ticks % 30 < 3) a = 0x0100u;
+        pads[0] = k_neutral; pads[0].buttons = a;  /* both screens listen to player 1's controller */
     } else if (lead) {
         for (int p = 0; p < MAXP; p++) if (g_left_seen & (1u << p)) { pads[p] = k_neutral; pads[p].buttons = a; }
     }
@@ -2853,7 +2899,10 @@ static void online_rules(GcPad* pads) {
          * the results and the end-of-race menu (player 1's) only once its own racer has finished. */
         for (int p = 0; p < g_ports && p < MAXP; p++) {
             int done = racer_finished(p);  /* also logs each player's finish */
-            if (p == 0) {
+            /* With player 1 gone the lowest seat still here answers those screens (native_end_menu), so it is not
+             * silenced either. It was: its A never arrived, the results list only went by its own time-out and the
+             * save notice after the menu ("Press the A Button to continue") stood for good. */
+            if (p == 0 || (end_lead_fix() && (p == end_lead() || (ss_racing() && p == g_me)))) {  /* state sync: each machine's own player */
                 /* player 1 keeps the results and the end-of-race menu, but not START before they are up: a host who
                  * finished first and pressed START to move on opened the pause menu for the whole room while the
                  * others still raced (user, 2026-12-19: "the pause menu appears for a second when the first online
