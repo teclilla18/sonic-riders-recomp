@@ -10,6 +10,14 @@
 - **Online: the host's choices for these options apply to the whole room**, like Limit Break itself. Super Shadow now follows the same Chaos Emerald rules online as offline (online he was still on the original game's numbers). Online version 50: everyone in a room needs this version.
 - **PlayStation 5 (jailbroken), alpha.** A community-contributed PS5 version: the game is built on a Windows PC (or Linux) from your own disc with `setup.ps1 -Target ps5` or the PS5 installer, then sent to the console over FTP. Online works with PC. The console layer is in `ps5/`; guide: docs/install-ps5.md. Not tested by the maintainer on hardware (no PS5 here).
 - **Windows: true borderless fullscreen (#106).** Fullscreen is now a borderless window over the whole screen: the display no longer switches mode, so no black screen at start or on Alt+Tab, and the monitor's own scaling stays as it is. The game also draws in real pixels on scaled displays (125 %, 150 %), so the picture is sharp. Exclusive fullscreen is still there as its own choice (F1 > Display, launcher Window mode).
+- **Online: a player with custom music can join a room again.** Since online moved into the game (v0.15.0), a player
+  who had their own songs on the title screen made the room fail right after it started ("connection lost", every
+  try). Their game started the room one step behind the others. Fixed, and custom music now really is off during
+  online rooms on every machine: everyone hears the game's own songs there (your songs still play offline).
+- **Online: devices in the same house connect straight to each other.** Two devices on one home network (for
+  example a PC and a phone) always played through the online server, because most routers do not let a device
+  reach another one in the same house by the house's internet address. That doubled the ping and the input delay
+  (a test: 10 frames). The games now also find each other on the home network and link up directly there.
 
 ## v0.15.5 · Better Online Compatibility (2026-12-20)
 

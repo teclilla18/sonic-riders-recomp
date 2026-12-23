@@ -3949,6 +3949,40 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   the contributor ran their own build, PC-PS5 online included) [uncertain], the launcher's PS5 page by hand.
 - PC testing: no emulator runs this build today (shadPS4 is PS4 only; KytyPS5 is the one long shot, untried).
 
+## 2026-12-21: custom music broke online rooms (Discord report)
+
+- Report (Discord, 12-21): a room could not play once someone with custom music joined. Reproduced at once on PC
+  with two self-driving copies (SR_AUTO_ONLINE, private relay): guest with a song in every My Music folder =
+  DESYNC at frame 1 on every try, room back to Mode Select; same run without music = equal [confirmed].
+- Cause: the compared state's race-phase word `801DFC80` (GAME_RACE_PHASE) was 0 on the music guest and 0x10 on
+  the others at session frame 1 (desync-1-p*.bin, offset 0x8400). The custom title song changes how the title runs,
+  so that game never set the word before the room [likely: cause of the title difference not traced]. Same kind of
+  leftover as the racer records cleared at session start (2026-12-17).
+- Fix (native_lobby.inc, session start): every machine sets the word to 0x10 (SR_TEST_STALE keeps the old way).
+  music.c: music_pick() serves the original song while netplay_in_session(), so custom music is really off online
+  (music.c decided that only once at start-up, before in-game Online existed).
+- Tested on PC: guest with music 12,600 session frames, 0 desync [confirmed]; host with music 7,200, 0 desync
+  [confirmed]; room log shows the game's own songs during the room. Not tested: devices, mixed old/new builds (an
+  old music guest still fails), the Ready-disconnect cases that have no custom music.
+- Test tool lesson: autoqa.py copied the exe over rr-test.exe and silently ran the OLD build when an earlier run
+  still held it; the worktree copy now refuses to start then.
+
+## 2026-12-21: same-house devices played through the server (user test)
+
+- User test of the custom-music fix (PC host + one device at home): worked, 14,232 frames equal, but the input delay
+  was "horrible". Log: `[direct] seat 2: trying a direct link` never came up, room through the online server
+  (33 ms each way), ping 67 ms, jitter 17 ms, automatic delay 10 frames [confirmed from the log].
+- Cause [likely]: direct links only punched the public address the server sees; both devices share it and the
+  router does not loop it back (no hairpin). Fix: LANSEAT broadcast on the home network + the seat's home address
+  as a second PUNCH target (docs/notes/online-relay.md "Direct links", relay.c, lan_lobby.c). No server change,
+  no NET_COMPAT change; old games keep the server path.
+- PC tests (two copies, private relay): SR_TEST_NO_PUBLIC_PUNCH=1 + SR_DIRECT_NOLAN=1 = no link, all through the
+  server (the user's case) [confirmed]; SR_TEST_NO_PUBLIC_PUNCH=1 alone = "direct link up on this home network",
+  7,677 game packets direct, 4,200 frames equal [confirmed]; normal path + a NOLAN guest: link up as before, equal
+  [confirmed]. Not tested: two real devices on a real router, phones, Switch, Mac.
+- Seen in every run (also before this change): a guest's direct link drops once at session start ("no answer for
+  1 s"), and comes back [uncertain why: probably the session start stalls the pump for over a second].
+
 ## 2026-12-22 · Chaos Emerald: 25-ring boost, 60-ring start, Limit Break in four parts (#107)
 
 - **Asked for** (user, after #107: a boost at 40 rings makes balanced Super Sonic a chore): every Chaos Emerald
