@@ -3865,6 +3865,14 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   now also holds unreleased characters), iOS zip on the Mac, No-PC code 35. Compiled PC, Switch, Switch 2, Android,
   iOS and Mac [confirmed]; 32-bit No-PC, iOS device and the Online rows path not run [uncertain].
 
+## 2026-12-19 (late): Windows race lag on a GTX 1660 Ti laptop, fast GL path on by default
+
+- **Report:** a player on an HP Omen 15 (GTX 1660 Ti, offline) raced at 6-25 fps on v0.15.2; v0.14.4 had been fine. Their five logs: menus 55-59 fps, game work ~1 ms, GP thread waiting 50-90 ms per frame for the render thread, Custom picture with every effect off. [confirmed]
+- **A/B on our PC** (same scripted race, player settings, unlimited pictures): render-thread wait in races v0.14.4 0.00 ms, v0.15.2 0.50 ms avg (6 ms spells), v0.15.2 with the GL state cache + merged draws (SR_GL_FAST, default on macOS since 2026-12-17) 0.00 ms; GPU per picture 5.9 -> 3.1 ms. GP thread work grew 2.5 -> 4.4 ms from v0.14.4 to v0.15.x and is not changed by this. [confirmed on our PC]
+- **Player test build** (v0.15.2-gl-test1): 59.8 fps average over 330 race samples, render wait 0.07 ms, no drop reports. They also played at 1x resolution, so a 2x run is still unproven. [likely]
+- **Fix:** render_gl.c gl_fast_default on for Windows and macOS (SR_GL_FAST=0 off; Linux opt-in, untested). main 4804af22. The v0.15.2 PC setup zip was REPLACED with one built from 4804af22 (only render_gl.c differs in code; cold Sandbox PASS, two installs). Other v0.15.2 zips unchanged.
+- **Lesson:** the first run of a fresh exe on NVIDIA GL compiles the driver shader cache and can lose a few fps (one perf run read 37 fps under load, another 58): compare builds on their second run. [confirmed]
+
 ## 2026-12-19/20 · Online fixes for the online-overhaul test build (test6), iOS joins online
 
 - "Connection lost right after everyone is Ready" (Discord, Odin 2 at ~800 ms): a guest slow at the stage load
@@ -3888,6 +3896,129 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   Entry, 3P mixed Shoes/Super Shadow: all checksums equal. S23 No-PC QA test6 (code 105) vs PC: equal to frame
   10,800 at 60 fps [confirmed]. Very high ping (~1 s) stays in sync but presses arrive late (lockstep limit).
 
+## 2026-12-20 · v0.15.5 · Better Online Compatibility released; racer tags in 3-8P online
+
+- Racer tags ("1P"-"4P", "COM") in the one-picture online views (3-8 players): the solo personal HUD's tag code
+  (8183377C) ran on every seat with view 0's projection matrix (81A05A80) and camera position (81A05D08), and its
+  racer loop started at the seat's racer (substituted base) while its per-racer tables stepped from 0 and its "self"
+  tests checked index 0. Fix: view by racer slot (the split-screen tag code 8182DAC8 steps racer +0x1080, matrix
+  +0x40, camera position +12 together), loop from racer 0 as written, and its seven "index 0" tests see racer 0 and
+  the seat's racer swapped (online_tag_index). gx_render.c keeps the seat's tags at twice the distance from the
+  middle, same size, middle-anchored on wide screens. [confirmed: PC pictures of all 4 seats (4:3) and 8 seats
+  (16:9)]. Wrong turns on the way: quarter-corner scaling, viewport scaling (doubled size), mirroring the right
+  views. Humans 5-8 show as COM (the sheet has four player labels).
+- Release v0.15.5 replaces v0.15.0-v0.15.2 (user). Tested: regression runs, PC + Mac + S23 No-PC v0.15.5 room,
+  cold Sandbox PC + Android PASS [confirmed]; iOS device, Switch hardware not run [uncertain].
+
+## 2026-12-21 · Windows borderless fullscreen without a display mode switch (#106)
+
+- Report (#106): the PC "Fullscreen borderless" acted like exclusive fullscreen: a black screen at start and at
+  every Alt+Tab, and the monitor's image/scaling changed; forcing a borderless window with a third-party tool on a
+  windowed game worked cleanly.
+- Cause [likely, not reproduced on screen]: the game used SDL's FULLSCREEN_DESKTOP, a popup window exactly the
+  size of the monitor; Windows OpenGL drivers promote such a window to exclusive fullscreen. The game was also not
+  DPI aware, so on a scaled display (125 %, 150 %) the window and any driver mode switch used the scaled-down size.
+- Fix (render_gl.c apply_window_mode, settings FS_WINDOW / FS_BORDERLESS / FS_EXCLUSIVE): Borderless = a normal
+  SDL window, border and resizing off, placed on the display's bounds and one pixel taller (the extra row lies
+  below the screen; SR_BORDERLESS_EXACT=1 = exactly the display), the windowed place and size restored on leaving.
+  Exclusive = SDL_WINDOW_FULLSCREEN at the desktop's own mode. The process is per-monitor DPI aware
+  (SR_DPI_UNAWARE=1 = old); the first window is capped at 90 % of the usable screen height. F11 / Alt+Enter go
+  between a window and the last fullscreen kind. Launcher and F1 > Display show three choices; old settings 0/1
+  read the same. Other systems keep FULLSCREEN_DESKTOP for borderless.
+- Tested: PC builds; hidden smoke run boots at 59.9 fps, no errors [confirmed]. Visible run on a 3440x1440 display
+  (RTX 3060): log "window 3440x1441 at 0,0", 59.9 fps, the user saw no black flash at start [confirmed]. NOT tested:
+  Alt+Tab, a scaled display, multi-monitor, Exclusive fullscreen, the reporter's monitor [uncertain].
+
+## 2026-12-21 · PlayStation 5 (jailbroken) alpha: community port imported and added to v0.15.5
+
+- A community member (credited as magatsu_ on Discord) ported the game to a jailbroken PS5 on main 6e483f8b and
+  sent it as a setup zip. Imported: `ps5/` (console layer, build and upload tools, ps5/VENDORED.md), setup.ps1
+  `-Target ps5`, the launcher's PS5 installer mode, `make_release.py --flavor ps5 [--ps5-buildkit <zip>]`,
+  tools/ps5_install.py, docs/install-ps5.md. Their runtime patch (applied to copies at build time) is folded into
+  the shared runtime behind `SR_PS5` (inet.c, lan_lobby.c, log.c, memory.c, menu.cpp, netplay.c, relay.c,
+  render_vk.c); build_ps5.py no longer patches. `.gitignore`: dist/ (the built title folder holds game code).
+- Review before import: no telemetry, no personal data; uploads go only to the player's own PS5 over FTP; the
+  build kit's libc.prx is PS5_Vulkan's clean-room build. A built title links GPL-3.0 parts with the MPL runtime;
+  the licences go into the title folder.
+- Released as an extra download on v0.15.5: `SonicRiders-PS5-Setup-v0.15.5.zip` (the 17 MB PS5 build kit inside,
+  built from 390db646), one line in the release notes. README (platform line, badge, download table, online line,
+  status row, Credits), website (download card, tables, lists, credits) and both easy-read guides (PS5 tab) updated.
+- Tested: `setup.ps1 -Target ps5` builds the signed title folder on Windows from this tree, and again from the
+  extracted release zip (as a player) [confirmed]. The eight shared files compile (syntax only) with the PC,
+  Android, Switch and Switch 2 settings [confirmed]. NOT tested: any PS5 with our build (the maintainer has none;
+  the contributor ran their own build, PC-PS5 online included) [uncertain], the launcher's PS5 page by hand.
+- PC testing: no emulator runs this build today (shadPS4 is PS4 only; KytyPS5 is the one long shot, untried).
+
+## 2026-12-22 · Chaos Emerald: 25-ring boost, 60-ring start, Limit Break in four parts (#107)
+
+- **Asked for** (user, after #107: a boost at 40 rings makes balanced Super Sonic a chore): every Chaos Emerald
+  user pays 25 rings per boost and starts with 60 rings, both as options that are on by default, and Limit Break
+  gets its own switches so players can turn single parts of it off.
+- **What was there:** one switch, `super_classic` (Limit Break), choosing between two number sets in
+  super_tuning.h. Measured on PC before the change: balanced 40 rings a boost, Limit Break 18 (the gear's own cost,
+  20000 fuel at 1100 a ring) [confirmed]. So the 25-ring boost has to act with Limit Break off; with Limit Break's
+  cost part on the gear's own 18 stays.
+- **Change:** `emerald_boost_25` and `emerald_start_60` (on by default) and Limit Break's parts `lb_speed` (speeds
+  and the 200 / 300 ring levels), `lb_hold` (held boost, climb to 350 km/h), `lb_rings` (grinding, flying, smashed
+  objects, spin turns, trick rewards) and `lb_cost` (the gear's own boost cost), all on by default = Limit Break as
+  before; a part that is off uses the balanced numbers. One options byte (`SUPER_OPT_*`, settings.h): fixed by the
+  host and sent in WELCOME byte 7, inverted bits in the recording header so older recordings replay as made.
+  A change in the F1 menu during an offline race rewrites the racer's values at once (`super_tune_state`).
+- **Found on the way:** online only the character Super Sonic used the Super tuning (`racer_uses_super_tuning`
+  asked for the character or an offline race), so Super Shadow raced rooms on the original game's numbers. It now
+  goes by the gear alone, online too. NET_COMPAT 50; a recording flag keeps the old rule for older online recordings.
+- **Shown in:** F1 > Game rules (every platform), the PC launcher's Game page, the room's rules line in a session.
+  The in-game Online lobby's Race Settings page is unchanged (its eight rows are full): a room uses what the host
+  set in Game rules.
+- **Tests (PC, Windows, this branch):** `tests/test_game_levels.c` (was stale: missing stubs added) passes with
+  the new cases [confirmed]. `tools/test_emerald_boost.py`, scripted Metal City races on the generated online save,
+  ring word sampled: Super Sonic and Super Shadow each start with 60 rings and pay 25 per boost by default; with
+  both options off 30 and 40; with Limit Break 18 (the gear's own); Limit Break without its cost part 25; Limit
+  Break's parts do nothing while Limit Break is off; a racer on a board gives 5,600 equal frame records with the
+  options on and off [confirmed]. `tools/test_emerald_boost.py --online`, two self-driving copies through the
+  in-game Online menu and a private relay, host Super Sonic, guest Super Shadow: default room; guest's own settings
+  off (the room still raced the host's 60 / 25); host's 25-ring boost off, guest's on (both raced 40); host Limit
+  Break without speeds and without the 60-ring start, guest with other parts off (both raced options 1D: 30-ring
+  start, 18 per boost). In every room both machines logged the same options byte, the same boost cost and the
+  same ring history for both racers, with no desync [confirmed]. The game's AI cannot drive these races: a racer
+  with the CPU flag never pays rings on the Chaos Emerald, so player 1 is scripted.
+- **Test tools:** `tools/test_online_room.py` no longer reaches a session on main in its lan / relay modes
+  (`SR_LOBBY_TEST` was read only by the removed overlay lobby) and its direct mode loses sync at frame 1821, the
+  vote-sound difference known since 2026-12-18 (same checksums). Not part of this change; the room test above
+  uses `SR_AUTO_ONLINE` instead.
+- **Not tested:** Switch, Android, iOS, Mac and Linux builds (shared code, not compiled here); the launcher page
+  by hand (it compiles); a true offline race without `SR_ONLINE_RULES` (the unit test covers that path); real
+  players. The user has not played it yet.
+
+## 2026-12-22 · Online: a room stuck on the save notice after player 1 left mid-race
+
+- **What was wrong:** in a room of three or more, when player 1 left in the middle of a race, the others
+  finished, saw the results and the end-of-race menu (Back to Menu is chosen for the room) and then sat for good
+  on the game's notice "Game Data saved successfully. Press the A Button to continue".
+- **How it was found:** while testing a host leaving in a research build (branch `claude/state-sync`), the room
+  stood still after the race; a picture of the stuck screen; a log of the menu task showed Back to Menu had been
+  taken; counters showed the answering seat's A presses never reached the end-of-race code.
+- **Cause:** the results list, the end-of-race menu and the notice listen to player 1's controller.
+  `native_end_menu` passed the A of the lowest seat still here to the vacated seats, but only while the results
+  list or the menu task existed (the notice is the card task 8196C8D4 in state 0x15), and `online_rules`
+  silenced that seat like every other finished player, so its A never arrived at all (the results list only
+  went by its own time-out).
+- **Fix (netplay.c):** `end_lead()` names the answering seat; it is not silenced; its A goes to the vacated seats
+  from the results until the menus are back (`past_results`). Nothing changes while player 1 is in the room.
+- **Tested [confirmed, PC, 3 copies through the local server, lines of 0 / 150 / 80 ms, self-driving players,
+  `SR_AUTO_LASTLAP=2`, player 1's window closed 10 s into the race]:** with `SR_TEST_NOLEADFIX=1` (the old
+  behaviour) the two others opened the end-of-race menu and never reached a menu screen again (still in the race
+  at frame 7,200, 7,182 checksums equal); with the fix they were back in the menus 293 frames after the menu
+  opened, raced again and did the same after the second race (8,373 checksums equal). Unchanged: a room where
+  nobody leaves (2 races and returns, 19,163 checksums equal) and one where player 3 leaves (2 races and
+  returns, 11,820).
+- `SR_AUTO_LASTLAP=2` is new (tests): every racer's first crossing of the line is the finish; the self-driving
+  players never get round a lap, so their races did not end with `=1`.
+- **Not tested / not known:** other devices (shared code, compiled for PC only here); real players. In the first
+  try of the old-behaviour run one of the three games stood still while starting up, before any online code (its
+  log stops during boot); the repeat ran. After a hand-over the menus wait ~16-20 ms a frame in this test,
+  because the room keeps the input delay made for the old host's lines (seen before this change too; not
+  touched here).
 ## 2026-12-20 · Rollback feasibility measured (research, branch claude/rollback-feasibility)
 
 - Question: could rollback replace delay-based lockstep for far players? New test switch `SR_RBTEST` (rbtest.c) saves

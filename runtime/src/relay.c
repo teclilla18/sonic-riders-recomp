@@ -75,6 +75,8 @@ static void random_bytes(uint8_t* b, int n) {
     for (int i = 0; i < n; i++) { unsigned v = 0; rand_s(&v); b[i] = (uint8_t)v; }
 #elif defined(__SWITCH__)
     randomGet(b, n);
+#elif defined(SR_PS5)
+    arc4random_buf(b, (size_t)n);
 #else
     FILE* f = fopen("/dev/urandom", "rb");
     size_t got = f ? fread(b, 1, n, f) : 0;

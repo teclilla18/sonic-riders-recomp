@@ -19,6 +19,9 @@
 #include <switch.h>
 #include "platform/switch2/switch2_platform.h"
 #define VK_USE_PLATFORM_VI_NN 1
+#elif defined(SR_PS5)
+/* PS5 (ps5/): no SDL. The picture goes to the console's VideoOut through VK_KHR_display (surface_create),
+ * on Mesa's RADV linked into the title (ps5/src: the console's input, sound and files). */
 #else
 #include <SDL.h>
 #include <SDL_vulkan.h>
@@ -50,11 +53,11 @@
 #include "runtime.h"
 #include "drop_report.h"
 #include "settings.h"
-#ifndef __SWITCH2__
+#if !defined(__SWITCH2__) && !defined(SR_PS5)
 #include "touch_android.h"
 #include "touch_icons.h"     /* generated: tools/embed_icons.py (android/touch_icons) */
 #endif
-#if !defined(__APPLE__) && !defined(__SWITCH2__)
+#if !defined(__APPLE__) && !defined(__SWITCH2__) && !defined(SR_PS5)
 extern const char* volatile g_crash_step;  /* platform_host.c: printed in crash.txt (#42) */
 extern volatile unsigned long long g_crash_step_val;
 #define VK_STEP(name, val) (g_crash_step_val = (unsigned long long)(val), g_crash_step = (name))
@@ -65,7 +68,11 @@ extern volatile unsigned long long g_crash_step_val;
 void input_init(void);
 void input_pump(void);
 
+#ifdef SR_PS5
+#define EFB_SCALE 4  /* the PS5's 3x and 4x (vk_scale) */
+#else
 #define EFB_SCALE 2
+#endif
 static float g_s = EFB_SCALE;
 #define SC(v) ((uint32_t)((float)(v) * g_s + 0.5f))
 /* the wide screen modes (gx_render.h GX_XR_WIDE_K): X is also scaled by this frame's k; the EFB is
@@ -75,6 +82,16 @@ static float g_k = 1.0f;
 #define XSC(v) ((uint32_t)((float)(v) * g_k * g_s + 0.5f))
 #define EFB_W ((int)(EFB_WIDTH * WIDE_K_MAX + 0.5f) * EFB_SCALE)
 #define EFB_H (EFB_HEIGHT * EFB_SCALE)
+
+/* the internal scale: the Display tab's resolution radio, and on the PS5 its 3x and 4x, which ride on pc_scale (the
+ * PC's 1-4x setting, saved on every platform) with the radio at 2x (menu.cpp) */
+static float vk_scale(void) {
+#ifdef SR_PS5
+    if (g_settings.resolution == RES_2X && g_settings.pc_scale >= 3)
+        return (float)(g_settings.pc_scale < EFB_SCALE ? g_settings.pc_scale : EFB_SCALE);
+#endif
+    return settings_internal_scale();
+}
 #define MAX_TEX 8192
 
 #define SLOT_VTX   (48u << 20)
@@ -98,7 +115,7 @@ static const uint8_t k_xf_image_chunks[XF_IMAGE_CHUNKS] = {0, 1, 2, 3, 16, 17, 2
 #define VKC(x) do { VkResult r_ = (x); if (r_ != VK_SUCCESS) rt_fatal("[vk] %s failed: %d", #x, (int)r_); } while (0)
 
 /* ---- device ---- */
-#ifndef __SWITCH2__
+#if !defined(__SWITCH2__) && !defined(SR_PS5)
 static SDL_Window* g_win;
 #endif
 static VkInstance g_inst;
@@ -305,11 +322,16 @@ static void safe_trial_frame(int in_race, unsigned draws) {
 /* ---- swapchain ---- */
 static VkSurfaceKHR g_surf;
 
+#ifdef SR_PS5
+static int g_ps5_w = 1920, g_ps5_h = 1080;
+#endif
 static void drawable_size(int* w, int* h) {
 #ifdef __SWITCH2__
     u32 width = 0, height = 0;
     nwindowGetDimensions(nwindowGetDefault(), &width, &height);
     *w = (int)width; *h = (int)height;
+#elif defined(SR_PS5)
+    *w = g_ps5_w; *h = g_ps5_h;  /* the display mode surface_create chose */
 #else
     SDL_Vulkan_GetDrawableSize(g_win, w, h);
 #endif
@@ -322,6 +344,32 @@ static int surface_create(void) {
     VkResult rc = vkCreateViSurfaceNN(g_inst, &info, NULL, &g_surf);
     rt_log("[switch2] native surface rc=%d", rc);
     return rc == VK_SUCCESS;
+#elif defined(SR_PS5)
+    /* the console's VideoOut: VK_KHR_display's first display in its first mode, as the Brawl Recompiled
+     * port's Dawn presents (RADV's PS5 window system registers the swapchain's images with VideoOut) */
+    uint32_t count = 1;
+    VkDisplayPropertiesKHR display = {0};
+    VkResult r = vkGetPhysicalDeviceDisplayPropertiesKHR(g_pd, &count, &display);
+    if ((r != VK_SUCCESS && r != VK_INCOMPLETE) || !count) { rt_log("[vk] no display (%d)", (int)r); return 0; }
+    count = 1;
+    VkDisplayModePropertiesKHR mode = {0};
+    r = vkGetDisplayModePropertiesKHR(g_pd, display.display, &count, &mode);
+    if ((r != VK_SUCCESS && r != VK_INCOMPLETE) || !count) { rt_log("[vk] no display mode (%d)", (int)r); return 0; }
+    VkDisplaySurfaceCreateInfoKHR info = {VK_STRUCTURE_TYPE_DISPLAY_SURFACE_CREATE_INFO_KHR};
+    info.displayMode = mode.displayMode;
+    info.planeIndex = 0;
+    info.planeStackIndex = 0;
+    info.transform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
+    info.globalAlpha = 1.0f;
+    info.alphaMode = VK_DISPLAY_PLANE_ALPHA_OPAQUE_BIT_KHR;
+    info.imageExtent = mode.parameters.visibleRegion;
+    g_ps5_w = (int)info.imageExtent.width;
+    g_ps5_h = (int)info.imageExtent.height;
+    rt_log("[vk] display %s: %ux%u, %.2f Hz", display.displayName ? display.displayName : "VideoOut",
+           info.imageExtent.width, info.imageExtent.height, mode.parameters.refreshRate / 1000.0);
+    r = vkCreateDisplayPlaneSurfaceKHR(g_inst, &info, NULL, &g_surf);
+    if (r != VK_SUCCESS) rt_log("[vk] vkCreateDisplayPlaneSurfaceKHR: %d", (int)r);
+    return r == VK_SUCCESS;
 #else
     return SDL_Vulkan_CreateSurface(g_win, g_inst, &g_surf);
 #endif
@@ -362,7 +410,7 @@ static int g_one_pipe;
 static unsigned g_cnt[5];  /* per-draw state changes over the report's 300 frames: uniform rebinds, texture changes, viewports, scissors, alpha passes */
 static unsigned g_fr_binds, g_binds_sum;  /* GX pipeline switches this frame, and summed for the report */
 static uint64_t g_last_gpu_ns;  /* the last measured frame's GPU time (for the [hitch] line) */
-#if defined(__SWITCH2__) || defined(__ANDROID__)  /* the frame pacer needs it to know when 60 fits again */
+#if defined(__SWITCH2__) || defined(__ANDROID__) || defined(SR_PS5)  /* the frame pacer needs it to know when 60 fits again */
 double platform_gpu_frame_ms(void) { return g_last_gpu_ns ? (double)g_last_gpu_ns / 1e6 : -1.0; }
 #endif
 
@@ -705,7 +753,7 @@ static VkImg* tex_prepare(int id) {
     GxTexture* gt = gx_texture_get(id);
     if (!gt) return NULL;
     VkImg* t = tex_slot(id);
-    float cs = settings_internal_scale();
+    float cs = vk_scale();
     uint32_t w = gt->is_copy ? (uint32_t)(gt->width * cs + 0.5f) : gt->width;
     uint32_t h = gt->is_copy ? (uint32_t)(gt->height * cs + 0.5f) : gt->height;
     if (!w) w = 1;
@@ -911,7 +959,7 @@ static PipeEntry* g_pw_done;
 static uint32_t g_pw_ndone, g_pw_cap;
 static _Atomic int g_pw_running;  /* the render thread waits for all pass/pipeline users before teardown */
 static _Atomic int g_pw_cancel;
-#ifndef __SWITCH2__
+#if !defined(__SWITCH2__) && !defined(SR_PS5)
 static SDL_Thread* g_pw_thread;
 #endif
 
@@ -953,7 +1001,7 @@ static void async_stop(void);
 static void prewarm_stop(void) {
     async_stop();
     g_pw_cancel = 1;
-#ifdef __SWITCH2__
+#if defined(__SWITCH2__) || defined(SR_PS5)
     while (g_pw_running) platform_sleep_ns(1000000);  /* the helper clears it as its last step */
 #else
     if (g_pw_thread) {
@@ -1010,7 +1058,7 @@ static int prewarm_thread(void* arg) {
 static void prewarm_launch(void) {
     g_pw_cancel = 0;
     g_pw_running = 1;
-#ifdef __SWITCH2__
+#if defined(__SWITCH2__) || defined(SR_PS5)
     rt_thread_start(prewarm_thread, NULL);  /* the platform's helper thread (off the game's core) */
 #else
     g_pw_thread = SDL_CreateThreadWithStackSize(prewarm_thread, "vk-prewarm", 8u << 20, NULL);
@@ -1066,7 +1114,7 @@ static VkPipeline gx_pipe(uint64_t key) { return pipe_get(key); }
  * is recorded at once, so the next start prewarms it. Quad pipelines (EFB passes, post effects) stay synchronous. */
 static int g_async_pipes;  /* SR_VK_ASYNC=0/1; default on PowerVR */
 static unsigned g_fr_skip, g_skip_sum;
-#ifndef __SWITCH2__
+#if !defined(__SWITCH2__) && !defined(SR_PS5)
 static SDL_Thread* g_aw_thread;
 static _Atomic int g_aw_running, g_aw_cancel;
 static uint64_t* g_aq;  /* keys waiting for the helper (under g_pw_lock) */
@@ -1423,6 +1471,9 @@ static void vk_setup(void) {
     unsigned n = 2;
     const char* ie[16] = {VK_KHR_SURFACE_EXTENSION_NAME, VK_NN_VI_SURFACE_EXTENSION_NAME};
     switch2_checkpoint("BEGIN_VULKAN_INSTANCE");
+#elif defined(SR_PS5)
+    unsigned n = 2;
+    const char* ie[16] = {VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_DISPLAY_EXTENSION_NAME};
 #else
     unsigned n = 0;
     SDL_Vulkan_GetInstanceExtensions(g_win, &n, NULL);
@@ -1521,7 +1572,7 @@ static void vk_setup(void) {
         g_full_area = fa ? atoi(fa) != 0 : pvr;
         g_quad_clear = qc ? atoi(qc) != 0 : pvr;
         const char* as = getenv("SR_VK_ASYNC");
-#ifndef __SWITCH2__
+#if !defined(__SWITCH2__) && !defined(SR_PS5)
         g_async_pipes = as ? atoi(as) != 0 : pvr;
 #else
         (void)as;
@@ -1536,7 +1587,7 @@ static void vk_setup(void) {
         rt_log("[vk] SR_VK_DRAWS: only draws %u-%u of each frame", g_draw_lo, g_draw_hi);
     }
     if (!surface_create()) {
-#ifdef __SWITCH2__
+#if defined(__SWITCH2__) || defined(SR_PS5)
         rt_fatal("[vk] cannot create native presentation surface");
 #else
         rt_fatal("[vk] surface: %s", SDL_GetError());
@@ -1814,7 +1865,7 @@ static void device_setup(void) {
                VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, 0);
     image_make(&g_ov, OVERLAY_W, OVERLAY_H, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, 0);
     image_make(&g_dummy, 1, 1, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, 0);
-#ifndef __SWITCH2__
+#if !defined(__SWITCH2__) && !defined(SR_PS5)
     image_make(&g_icons, TOUCH_ATLAS_W, TOUCH_ATLAS_H, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, 0);
 #endif
 
@@ -1828,7 +1879,7 @@ static void device_setup(void) {
     vkCmdCopyBufferToImage(g_cmd, g_sbuf[0], g_dummy.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &r);
     to_layout(&g_dummy, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     /* the touch controls' pictures, once */
-#ifndef __SWITCH2__
+#if !defined(__SWITCH2__) && !defined(SR_PS5)
     memcpy(g_smap[0] + OFF_STAGE, k_touch_atlas, sizeof k_touch_atlas);
     to_layout(&g_icons, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
     VkBufferImageCopy ir = {OFF_STAGE, 0, 0, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {0, 0, 0}, {TOUCH_ATLAS_W, TOUCH_ATLAS_H, 1}};
@@ -2258,7 +2309,7 @@ static uint16_t sky_half(float f) {
 static int sky_decode(void* arg) {
     (void)arg;
     int w, h;
-#ifdef __SWITCH2__  /* no SDL / image reader there: no custom sky */
+#if defined(__SWITCH2__) || defined(SR_PS5)  /* no SDL / image reader there: no custom sky */
     float* px = NULL; w = h = 0;
 #else
     /* a full path: SDL reads a relative one from the app package on Android (and the bundle on iOS) */
@@ -2294,7 +2345,7 @@ static int sky_decode(void* arg) {
     return 0;
 }
 static int sky_wanted(const GxFrame* f) {
-#ifdef __SWITCH2__  /* GxFrame has no sky fields there (gx_render.h): no panorama on Switch 2 */
+#if defined(__SWITCH2__) || defined(SR_PS5)  /* no sky panorama there (texpack.c reads them with SDL) */
     (void)f;
     return 0;
 #else
@@ -2338,7 +2389,7 @@ static void sky_draw(const GxFrame* f, const GxUniforms* u) {
     }
     if (x == 0.0f || y == 0.0f) return;
     float shape[4] = {(f32(u->xfr[0x1A]) < 0 ? -1.0f : 1.0f) / x, ox / x, (f32(u->xfr[0x1B]) < 0 ? -1.0f : 1.0f) / y, oy / y};
-#ifdef __SWITCH2__
+#if defined(__SWITCH2__) || defined(SR_PS5)
     static const float m[9];  /* never used: sky_wanted() is 0 on Switch 2 */
 #else
     const float* m = f->sky_basis;
@@ -2536,7 +2587,7 @@ static void draw_overlay_and_touch(void) {
     float W = (float)g_ext.width, H = (float)g_ext.height;
     float ov[4];
     picture_rect(16.0f / 9.0f, ov);  /* the menu keeps its own 16:9 shape */
-#ifndef __SWITCH2__
+#if !defined(__SWITCH2__) && !defined(SR_PS5)
     touch_set_overlay_rect(ov[0], ov[1], ov[2], ov[3]);
     TouchShape ts[16];
     int nt = touch_shapes(ts, 16, (int)W, (int)H);
@@ -2568,7 +2619,7 @@ static void draw_overlay_and_touch(void) {
         } else
             quad(Q_TEX_OVER, TGT_SWAP, 15, g_ov.view, g_samp_lin, W, H, ov, NULL, NULL, NULL);
     }
-#ifndef __SWITCH2__
+#if !defined(__SWITCH2__) && !defined(SR_PS5)
     for (int i = 0; i < nt; i++) {
         float px[4] = {ts[i].cx - ts[i].r, ts[i].cy - ts[i].r, ts[i].cx + ts[i].r, ts[i].cy + ts[i].r};
         if (ts[i].image >= 0 && ts[i].image < TOUCH_ICONS) {  /* a picture: premultiplied, faded by its opacity */
@@ -2926,7 +2977,7 @@ static void execute(GxFrame* f) {
     pipe_drain();
     slot_reclaim(g_slot);
     if (g_lost) device_recover();  /* found by the fence wait */
-    g_s = settings_internal_scale();
+    g_s = vk_scale();
     settings_set_window_aspect((float)g_ext.width / (float)g_ext.height);  /* the fit mode: the screen's */
     g_k = f->wide_k > 1.0f ? (f->wide_k < WIDE_K_MAX ? f->wide_k : WIDE_K_MAX) : 1.0f;
     g_cmd = g_cb[g_slot];
@@ -3372,9 +3423,11 @@ static void renderer_shutdown(void) {
     if (g_inst) vkDestroyInstance(g_inst, NULL);
     g_inst = VK_NULL_HANDLE;
     shutdown_note("Vulkan surface and instance destroyed");
+#ifndef SR_PS5
     if (g_win) SDL_DestroyWindow(g_win);
     g_win = NULL;
     SDL_Quit();
+#endif
     shutdown_note("SDL stopped; shutdown complete");
 }
 #endif
@@ -3423,6 +3476,8 @@ static void pump(void) {
     if (overlay_take_quit_request()) g_quit = 1;
     if (platform_now_ns()-pump_t0 > 50000000ULL)
         rt_log("[vk2-loop] input/event pump %.2f ms", (platform_now_ns()-pump_t0)/1e6);
+#elif defined(SR_PS5)
+    input_pump();  /* the DualSense and the menu (ps5/src/input_ps5.c); the system closes a title itself */
 #else
     SDL_Event e;
     int w = (int)g_ext.width, h = (int)g_ext.height;
@@ -3475,6 +3530,8 @@ static int render_thread(void* arg) {
     rt_thread_pin(1);
 #ifdef __SWITCH2__
     switch2_checkpoint("BEGIN_NATIVE_VULKAN_RENDERER");
+#elif defined(SR_PS5)
+    rt_log("[vk] PS5: RADV, presenting through VK_KHR_display on VideoOut");
 #else
     SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
@@ -3555,7 +3612,7 @@ void render_start(void) {
     cnd_init(&g_cv);
     for (int i = 0; i < CPU_FRAMES; i++) g_free[i] = &g_frames[i];
     g_nfree = CPU_FRAMES;
-#ifndef __SWITCH2__
+#if !defined(__SWITCH2__) && !defined(SR_PS5)
     if (SDL_Init(SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) != 0) rt_fatal("SDL_Init: %s", SDL_GetError());
 #endif
     input_init();

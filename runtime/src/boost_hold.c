@@ -61,8 +61,8 @@ static uint32_t g_held[8];       /* frames this boost has been held */
 static float ldf(uint32_t ea) { return u32_as_f32(ld32(ea)); }
 static void stf(uint32_t ea, float v) { st32(ea, f32_as_u32(v)); }
 
-/* Chaos Emerald users get held boost with Limit Break enabled. */
-static int super_ok(uint32_t racer) { return !racer_uses_super_tuning(racer) || settings_super_classic(); }
+/* Chaos Emerald users get held boost with Limit Break (and its held-boost part) enabled. */
+static int super_ok(uint32_t racer) { return !racer_uses_super_tuning(racer) || settings_limit_break(SUPER_OPT_LB_HOLD); }
 
 /* 0..4096: (2^(3h/SUPER_RAMP) - 1) / 7, the power of two drawn as straight pieces (integers only) */
 static uint32_t ramp(uint32_t h) {
@@ -77,7 +77,7 @@ static void hold_speed(int i, uint32_t racer, uint32_t blk) {
     float boost = ldf(blk + 0x34u);
     if (!(boost > 0.0f) || boost > 5.0f) return;  /* not a speed */
     double target = boost, pull = PULL;
-    if (racer_uses_super_tuning(racer) && super_tune()->hold_climb && boost < SUPER_CAP) {  /* classic only */
+    if (racer_uses_super_tuning(racer) && super_hold_tune()->hold_climb && boost < SUPER_CAP) {  /* Limit Break only */
         uint32_t f = ramp(g_held[i]);
         double extra = SUPER_CAP - boost;
         extra = extra * (double)f;
@@ -229,7 +229,7 @@ void boost_hold_tick(uint32_t racer) {
     if (cost == 0 || cost > 10000000u) { stop(i, racer, "no boost cost"); return; }
     uint32_t frames = (uint32_t)(HOLD_T - (t < -1 ? -1 : t));
     uint32_t need = (uint32_t)(((uint64_t)frames * cost + BOOST_FRAMES - 1) / BOOST_FRAMES);  /* rounded up */
-    if (racer_uses_super_tuning(racer)) need = (uint32_t)((uint64_t)need * super_tune()->hold_cost_num / super_tune()->hold_cost_den);
+    if (racer_uses_super_tuning(racer)) need = (uint32_t)((uint64_t)need * super_hold_tune()->hold_cost_num / super_hold_tune()->hold_cost_den);
     /* A held boost drained too slowly at the higher levels (user, 2026-12-10): it takes 25% more than the gear's
      * own rate at level 2, 28% at level 3 and 35% at Riders Rebuilt's levels 4 and 5 (10 points more on each
      * since the same day: 15 / 18 / 25 still felt too slow). Level 1 and tapped boosts

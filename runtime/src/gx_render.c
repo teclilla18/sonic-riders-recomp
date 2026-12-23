@@ -3625,6 +3625,52 @@ static int hudtask_debug(uint32_t task) {
     return 0;
 }
 
+/* a racer tag at twice its distance from the screen's middle, same size: its vertices move by its centre (clip
+ * space), through the 2D position matrix (scale and offset only, else 0 = leave it out) */
+static int tag_spread(GxFrame* f, const GxCmd* c, const GxUniforms* u, const GxXTab* t) {
+    float P0 = fbits(u->xfr[0x20]), P2 = fbits(u->xfr[0x22]);
+    uint32_t seen[16], ns = 0;
+    float lo = 1e30f, hi = -1e30f, ylo = 1e30f, yhi = -1e30f, sx = 0, sy = 0;
+    for (uint32_t i = 0; i < c->b; i++) {
+        uint32_t vi = f->idx[c->a + i], k = 0;
+        while (k < ns && seen[k] != vi) k++;
+        if (k < ns) continue;
+        if (ns == 16) return 0;
+        seen[ns++] = vi;
+        const GxVertex* v = &f->verts[vi];
+        uint32_t pm = ((uint32_t)v->pos[3] * 4) & 0xFFC;
+        float r[8];
+        for (uint32_t q = 0; q < 8; q++) {
+            uint32_t w = pm + q;
+            r[q] = w / GX_XFM_CHUNK < GX_XFM_CHUNKS ? fbits(f->xchunks[(size_t)t->xtab[w / GX_XFM_CHUNK] * GX_XFM_CHUNK + w % GX_XFM_CHUNK]) : 0.0f;
+        }
+        if (fabsf(r[1]) > 1e-4f * fabsf(r[0]) || fabsf(r[4]) > 1e-4f * fabsf(r[5]) || fabsf(r[0]) < 1e-6f || fabsf(r[5]) < 1e-6f) return 0;
+        if (ns == 1) { sx = P0 * r[0]; sy = P2 * r[5]; }
+        float x = P0 * (r[0] * v->pos[0] + r[1] * v->pos[1] + r[2] * v->pos[2] + r[3]) + fbits(u->xfr[0x21]);
+        float y = P2 * (r[4] * v->pos[0] + r[5] * v->pos[1] + r[6] * v->pos[2] + r[7]) + fbits(u->xfr[0x23]);
+        if (x < lo) lo = x;
+        if (x > hi) hi = x;
+        if (y < ylo) ylo = y;
+        if (y > yhi) yhi = y;
+    }
+    if (!ns || fabsf(sx) < 1e-9f || fabsf(sy) < 1e-9f) return 0;
+    /* its centre on the screen (EFB pixels), moved to twice its distance from the screen's middle (320, 240): the
+     * same placement as the whole block scaled by 2 about the middle, which put the tags over the heads */
+    float A = fbits(u->xfr[0x1A]), B = fbits(u->xfr[0x1B]);
+    float offx = (float)((u->bp[0x59] & 0x3ff) * 2), offy = (float)(((u->bp[0x59] >> 10) & 0x3ff) * 2);
+    if (fabsf(A) < 1e-6f || fabsf(B) < 1e-6f) return 0;
+    float scx = A * 0.5f * (lo + hi) + fbits(u->xfr[0x1D]) - offx, scy = B * 0.5f * (ylo + yhi) + fbits(u->xfr[0x1E]) - offy;
+    float dx = (scx - 320.0f) / A / sx, dy = (scy - 240.0f) / B / sy;
+    /* a wide screen mode moved 2D by its side of the screen (wide_anchor): a tag follows the 3D picture instead,
+     * the 4:3 layout in the middle (GX_ANCHOR_MIDDLE), where the heads are */
+    for (uint32_t k = 0; k < ns; k++) {
+        f->verts[seen[k]].pos[0] += dx;
+        f->verts[seen[k]].pos[1] += dy;
+        f->verts[seen[k]].nrm[3] = (float)GX_ANCHOR_MIDDLE;
+    }
+    return 1;
+}
+static int no_tags(void) { static int v = -1; if (v < 0) v = getenv("SR_TEST_NOTAGS") != NULL; return v; }
 static void solo_camera_frame(GxFrame* f, int me, int seat) {
     uint8_t* hidden = calloc(f->nunis + 1, 1);
     for (uint32_t i = 0; i < f->nunis; i++) {
@@ -3679,6 +3725,8 @@ static void solo_camera_frame(GxFrame* f, int me, int seat) {
         uint32_t no = 0;
         int cu = -1, ct = -1;
         float pbox[4] = {1e30f, -1e30f, 1e30f, -1e30f}, bx[4];
+        uint32_t nu0 = f->nunis;
+        uint8_t* tagu = calloc(nu0 + 1, 1);  /* register blocks used by this seat's racer tags only: 1; mixed: 2 */
         for (uint32_t i = 0; i < f->ncmds; i++) {
             const GxCmd* c = &f->cmds[i];
             if (c->type == GXC_STATE) { cu = (int)c->a; ct = (int)c->b; continue; }
@@ -3686,7 +3734,16 @@ static void solo_camera_frame(GxFrame* f, int me, int seat) {
                 ov_bbox(f, c, &f->unis[cu], &f->xtabs[ct], bx);
                 panel_box(pbox, bx);
             }
+            if (tagu && c->type == GXC_DRAW && cu >= 0 && (uint32_t)cu < nu0) {
+                int mine = gx_texture_is_racer_tag(c->tex[0]) && !f->unis[cu].xfr[GX_XR_STANDINGS] && hidden[cu] == 0 &&
+                           (f->unis[cu].xfr[GX_XR_HUD_SEAT] & 0x0Fu) == (unsigned)seat + 1;
+                tagu[cu] = mine && tagu[cu] != 2 ? 1 : 2;
+            }
         }
+        /* The game lays this seat's tags out at split-screen scale around the middle of the screen: in the
+         * one-picture view they sat at half the distance from the middle, short of the heads. Each tag moves to twice
+         * that distance at its own size (tag_spread; the whole block scaled by 2 doubled their size, from a quarter's
+         * corner they left the screen: PC tests 2026-12-20). Kept only when their register block holds nothing else. */
         cu = ct = -1;
         for (uint32_t i = 0; i < f->ncmds; i++) {
             GxCmd* c = &f->cmds[i];
@@ -3699,11 +3756,15 @@ static void solo_camera_frame(GxFrame* f, int me, int seat) {
                 g_solo_dropped++;
                 continue;
             }
-            /* the racer tags are placed per split-screen quarter, so in the one-picture view they float in the wrong
-             * places (user, OLED + S23 2026-11-28: a red COM, a blue 3P): left out until they are placed for it */
+            /* the racer tags ("1P"-"8P", "COM" over the racers): the game draws the ones of this machine's own view over
+             * the whole screen, in that view's solo HUD pass (tagged with this seat), so they sit over the heads as they
+             * are; any other tag is left out (it used to be all of them: 2026-11-28, before the solo HUD tagging,
+             * they floated in the wrong places; players asked for them back, 2026-12-20). SR_TEST_NOTAGS=1 = old. */
             /* The shared results table uses the same sheet for the racer portraits. */
             else if (c->type == GXC_DRAW && gx_texture_is_racer_tag(c->tex[0]) &&
-                     !(cu >= 0 && (uint32_t)cu < f->nunis && f->unis[cu].xfr[GX_XR_STANDINGS])) {
+                     !(cu >= 0 && (uint32_t)cu < f->nunis && f->unis[cu].xfr[GX_XR_STANDINGS]) &&
+                     (no_tags() || !tagu || !(cu >= 0 && (uint32_t)cu < nu0 && tagu[cu] == 1) || ct < 0 ||
+                      !tag_spread(f, c, &f->unis[cu], &f->xtabs[ct]))) {
                 g_solo_dropped++;
                 continue;
             }
@@ -3711,6 +3772,7 @@ static void solo_camera_frame(GxFrame* f, int me, int seat) {
             f->cmds[no++] = *c;
         }
         f->ncmds = no;
+        free(tagu);
         free(hidden);
         hudtask_debug(0xFFFFFFFFu);
     }

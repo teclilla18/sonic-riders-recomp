@@ -137,6 +137,15 @@
     "sdl2_src": { "url": "https://github.com/libsdl-org/SDL/releases/download/release-2.32.10/SDL2-2.32.10.tar.gz", "sha256": "5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165", "kind": "tar", "dir": "SDL2-2.32.10", "strip": "SDL2-2.32.10" },
     "zstandard": { "_comment": "only for RVZ images (zstd, Dolphin's default): tools/rvz2iso.py imports it on Apple's /usr/bin/python3 3.9 (arm64); downloaded only when an RVZ/WIA is picked. Hash: the one PyPI publishes.", "url": "https://files.pythonhosted.org/packages/ca/aa/ceb8d79cbad6dabd4cb1178ca853f6a4374d791c5e0241a0988173e2a341/zstandard-0.25.0-cp39-cp39-macosx_11_0_arm64.whl", "sha256": "4b14abacf83dfb5c25eb4e4a79520de9e7e205f72c9ee7702f91233ae57d33a2", "kind": "zip", "dir": "zstandard-mac" }
   },
+  "ps5": {
+    "_comment": "PS5 (setup.ps1 -Target ps5): the PS5 build kit, the game-independent parts only Linux builds (payload SDK, RADV, PS5_Vulkan host tool, libc.prx), made with ps5/tools/make_buildkit.py --zip and published with a release; url and sha256 stay empty until then (the setup then asks for -Ps5BuildKit)",
+    "buildkit": {
+      "url": "",
+      "sha256": "",
+      "kind": "zip",
+      "dir": "ps5-buildkit"
+    }
+  },
   "switch2": {
     "_comment": "Native Switch 2 Alpha: devkitA64/switch-tools hashes reuse devkitpro entries; dedicated folder. SDK matches diagnostic lock. glslc reuses pinned android.ndk, requires Android SDK License acceptance.",
     "sdk": {

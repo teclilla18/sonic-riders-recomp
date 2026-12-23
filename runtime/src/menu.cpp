@@ -13,8 +13,17 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#ifndef __SWITCH__
+#if !defined(__SWITCH__) && !defined(SR_PS5)
 #include <SDL.h>
+#endif
+#ifdef SR_PS5  /* the PS5 build has no SDL (ps5/): text comes from the system keyboard (ps5/src/keyboard_ps5.c) */
+[[maybe_unused]] static inline void SDL_StartTextInput(void) {}
+[[maybe_unused]] static inline void SDL_StopTextInput(void) {}
+typedef struct SDL_Rect { int x, y, w, h; } SDL_Rect;
+[[maybe_unused]] static inline void SDL_SetTextInputRect(const SDL_Rect*) {}
+extern "C" int ps5_kbd_open(int digits, const char* title, const char* initial, int max_len);
+extern "C" int ps5_kbd_poll(int ticket, char* out, int cap);
+extern "C" void ps5_kbd_close(int ticket);
 #endif
 
 #include "imgui.h"
@@ -61,7 +70,7 @@ const char* ios_bundle_id(void); /* ios_scene.m */
 #endif
 /* picture options (Display tab): each one shows only on platforms whose renderer does it
  * (docs/notes/picture-options-port.md). PC and Linux: render_gl.c has them all. */
-#if !defined(__SWITCH__) && !defined(SR_PHONE)
+#if !defined(__SWITCH__) && !defined(SR_PHONE) && !defined(SR_PS5)
 #define PIC_SCALE_SLIDER 1  /* 1x-4x */
 #define PIC_MSAA 1
 #define PIC_FSR 1
@@ -78,13 +87,13 @@ const char* ios_bundle_id(void); /* ios_scene.m */
 #define PIC_BLOOM 1
 #define PIC_GRADE 1
 #endif
-#if defined(__ANDROID__) || defined(SR_IOS)  /* render_vk.c (iOS: the same renderer on MoltenVK) */
+#if defined(__ANDROID__) || defined(SR_IOS) || defined(SR_PS5)  /* render_vk.c (iOS: on MoltenVK; PS5: on RADV) */
 #define PIC_RES_RADIO 1
 #define PIC_FSR 1
 #define PIC_BLOOM 1
 #define PIC_GRADE 1
 #endif
-#if !defined(__SWITCH__) && !defined(SR_PHONE)
+#if !defined(__SWITCH__) && !defined(SR_PHONE) && !defined(SR_PS5)
 #define HAVE_BUG_REPORT 1
 int platform_bug_report(char* name, size_t n);  /* platform_host.c */
 void platform_open_game_folder(void);
@@ -459,6 +468,23 @@ bool check(const char* label, int* value, const char* tip = nullptr) {
     if (hit) *value = !*value;
     return hit;
 }
+#ifdef PIC_WINDOW
+/* PC window mode (setting fullscreen, #106): a window, a borderless window the size of the screen (no
+ * display mode change, instant Alt+Tab) or exclusive fullscreen */
+static bool window_mode_rows(int* v) {
+    static const char* const names[FS_MODES] = {"Window", "Borderless fullscreen", "Exclusive fullscreen"};
+    static const char* const tips[FS_MODES] = {
+        "A normal window you can move and resize.",
+        "A window without borders that covers the whole screen. The display is not switched to another mode: "
+        "no black screen when the game starts or when you Alt+Tab. F11 or Alt+Enter switch to it.",
+        "The display is handed to the game alone. Some screens go black for a moment when it starts or when you "
+        "Alt+Tab. Pick this only if Borderless fullscreen gives you trouble."};
+    bool hit = false;
+    for (int i = 0; i < FS_MODES; i++)
+        if (radio(names[i], *v == i, tips[i])) { *v = i; hit = true; }
+    return hit;
+}
+#endif
 
 void close_menu() {
     g_page = -1;
@@ -627,7 +653,8 @@ static void tab_picture_pc() {
     snprintf(sum, sizeof sum, "%dx  %s", s.pc_scale, s.screen == SCREEN_FIT ? "Fit to screen" : s.screen == SCREEN_WIDE ? "16:9" : "4:3");
     if (section_row(0, "Display", sum, "Window, screen shape, camera width and how sharp the game is drawn.")) {
 #ifdef PIC_WINDOW
-        if (check("Fullscreen", &s.fullscreen, "Borderless fullscreen on the current display.")) settings_apply();
+        sub("WINDOW");
+        if (window_mode_rows(&s.fullscreen)) settings_apply();
 #endif
         sub("SCREEN SHAPE");
         static const int modes[3] = {SCREEN_4_3, SCREEN_WIDE, SCREEN_FIT};
@@ -913,8 +940,8 @@ void tab_display() {
     }
 #ifdef PIC_WINDOW
     /* first on the page (user, 2026-12-10) */
-    if (check("Fullscreen", &g_settings.fullscreen, "Borderless fullscreen on the current display."))
-        settings_apply();
+    heading("Window");
+    if (window_mode_rows(&g_settings.fullscreen)) settings_apply();
 #endif
     heading("Screen shape");
     static const int modes[3] = {SCREEN_4_3, SCREEN_WIDE, SCREEN_FIT};
@@ -970,7 +997,11 @@ void tab_display() {
         const int r = order[i];
         static const char* const names[RES_MODES] = {"1x  (640x528)", "1.5x  (960x792)", "2x  (1280x1056)",
                                                      "1.25x  (800x660)", "0.75x  (480x396)", "0.5x  (320x264)"};
-#ifdef __SWITCH__
+#if defined(SR_PS5)
+        static const char* const tips[RES_MODES] = {
+            "The GameCube's own resolution.", "Sharper.", "Sharp: the PS5 keeps full speed here.",
+            "A little sharper than 1x.", "", ""};
+#elif defined(__SWITCH__)
         static const char* const tips[RES_MODES] = {
             "The GameCube's own resolution: the fastest, best for playing without an overclock.",
             "Sharper; needs more from the graphics chip.",
@@ -985,11 +1016,28 @@ void tab_display() {
             "Softer picture, faster: for phones that cannot hold the speed at 1x.",
             "The fastest and the softest: for the slowest phones."};
 #endif
+#ifdef SR_PS5
+        if (radio(names[r], g_settings.resolution == r && !(r == RES_2X && g_settings.pc_scale >= 3), tips[r])) {
+            g_settings.pc_scale = 2;  /* 3x / 4x below off */
+#else
         if (radio(names[r], g_settings.resolution == r, tips[r])) {
+#endif
             g_settings.resolution = r;
             settings_apply();
         }
     }
+#ifdef SR_PS5
+    for (int s = 3; s <= 4; s++) {  /* render_vk.c vk_scale: the PS5's EFB is allocated at 4x */
+        char label[40];
+        snprintf(label, sizeof label, "%dx  (%dx%d)", s, 640 * s, 528 * s);
+        if (radio(label, g_settings.resolution == RES_2X && g_settings.pc_scale == s,
+                  s == 3 ? "Very sharp: a good match for a 4K TV." : "The sharpest: four times the GameCube's picture each way.")) {
+            g_settings.resolution = RES_2X;
+            g_settings.pc_scale = s;
+            settings_apply();
+        }
+    }
+#endif
  #ifdef __SWITCH2__
     ImGui::EndDisabled();
     note("Switch 2 Alpha: live resolution changes are disabled. Fresh default: 2x. Close the game, edit resolution in settings.ini (0=1x, 2=2x), then restart. Existing saved choices are retained.");
@@ -1517,6 +1565,14 @@ void tab_controls() {
     heading("Buttons");
     note("A B X Y = A B X Y,  + = START,  ZL / ZR = L / R,  R = Z,  sticks = control stick and C-stick, "
          "D-pad = D-pad. A single Joy-Con held sideways works as a small controller.");
+#elif defined(SR_PS5)
+    heading("Controllers");
+    note("A DualSense is player 1. Each signed-in user's controller is the next player (2 to 4): the console pairs "
+         "controllers with users, so sign in a user on each extra controller.");
+    heading("Buttons");
+    note("Cross Circle Square Triangle = A B X Y,  Options = START,  left stick = control stick,  right stick = "
+         "C-stick,  L2 / R2 = L / R (pressed fully they click, as on a GameCube),  R1 = Z,  D-pad = D-pad. "
+         "Click the touch pad to open or close this menu; L1 / R1 switch its tabs.");
 #elif defined(SR_PHONE)
     heading("Touch screen");
     note("Left half: the control stick (it appears where your thumb lands). Right side: JUMP (A, hold to charge), "
@@ -1599,6 +1655,41 @@ void tab_controls() {
 #endif
 }
 
+/* Limit Break's parts (super_tuning.h), under the Limit Break switch: each can be turned off on its own */
+static void limit_break_parts() {
+    ImGui::Indent();
+    ImGui::BeginDisabled(!g_settings.super_classic);
+    if (check("Higher speeds", &g_settings.lb_speed,
+              "Limit Break's speeds: up to 240 km/h, boost up to 330 km/h. Levels 4 and 5 come at 200 and 300 rings "
+              "instead of 120 and 180. Off: the balanced speeds."))
+        settings_apply();
+    if (check("Held boost", &g_settings.lb_hold,
+              "Keep B (or X) held and the boost goes on, climbing to 350 km/h. Needs Hold to boost. Off: no held "
+              "boost with the Chaos Emerald."))
+        settings_apply();
+    if (check("More ring rewards", &g_settings.lb_rings,
+              "Rings also come back from grinding, flying, smashed objects and spin turns, and tricks pay more. "
+              "Needs Ring Replenish. Off: the balanced rewards."))
+        settings_apply();
+    if (check("Cheaper boost", &g_settings.lb_cost,
+              "A boost costs about 18 rings, as in the original game. Off: 25 rings (40 with the 25-ring boost off)."))
+        settings_apply();
+    ImGui::EndDisabled();
+    ImGui::Unindent();
+}
+
+/* one line for the room's rules: the Chaos Emerald's start rings and boost cost, and Limit Break's parts when some are off */
+static void emerald_rules_line(char* line, size_t n) {
+    unsigned o = settings_super_opts();
+    int len = snprintf(line, n, "Chaos Emerald: starts with %s rings, a boost costs %s", settings_emerald_start_60() ? "60" : "30",
+                       settings_limit_break(SUPER_OPT_LB_COST) ? "about 18 rings" :
+                       settings_emerald_boost_25() ? "25 rings" : "40 rings");
+    if (len < 0 || (size_t)len >= n || !settings_super_classic() || (o & SUPER_OPT_LB_ALL) == SUPER_OPT_LB_ALL) return;
+    snprintf(line + len, n - (size_t)len, "  -  Limit Break parts: speeds %s, held boost %s, ring rewards %s, cheaper boost %s",
+             o & SUPER_OPT_LB_SPEED ? "on" : "off", o & SUPER_OPT_LB_HOLD ? "on" : "off",
+             o & SUPER_OPT_LB_RINGS ? "on" : "off", o & SUPER_OPT_LB_COST ? "on" : "off");
+}
+
 void tab_gameplay() {
     const bool online = netplay_in_session() != 0;
     if (online) {
@@ -1608,6 +1699,8 @@ void tab_gameplay() {
                  settings_ring_cap() == 999 ? "on" : "off", settings_boost_hold() ? "on" : "off",
                  settings_ring_replenish() ? "on" : "off", settings_super_classic() ? "Limit Break" : "balanced",
                  settings_super_flight() ? "on" : "off");
+        note(line);
+        emerald_rules_line(line, sizeof line);
         note(line);
         heading("Your own helper");
         ImGui::BeginDisabled(settings_ring_cap() == 100);
@@ -1674,10 +1767,18 @@ void tab_gameplay() {
               "With the Chaos Emerald, rings are your air. On: you also gain rings from tricks, rails, smashed "
               "objects and air boxes. Online, the host's choice is used."))
         settings_apply();
-    if (check("Limit Break", &g_settings.super_classic,
-              "Off: balanced, fair in races (boost 270 to 300 km/h, a boost costs 40 rings). On: the overpowered "
-              "version, much faster, for fun. Online, the host's choice is used."))
+    if (check("25-ring boost", &g_settings.emerald_boost_25,
+              "On (default): a boost costs 25 rings. Off: 40 rings, as before. Online, the host's choice is used."))
         settings_apply();
+    if (check("Start with 60 rings", &g_settings.emerald_start_60,
+              "On (default): a race starts with 60 rings. Off: 50 rings offline and 30 online, as before. Online, "
+              "the host's choice is used."))
+        settings_apply();
+    if (check("Limit Break", &g_settings.super_classic,
+              "Off: balanced, fair in races (boost 270 to 300 km/h). On: the overpowered version, much faster, for "
+              "fun; pick its parts below. Online, the host's choices are used."))
+        settings_apply();
+    limit_break_parts();
     if (check("Flight", &g_settings.super_flight,
               "Super Sonic and Super Shadow fly off the board, except on rails, in tricks and in spin sections. "
               "Online, the host's choice is used."))
@@ -1992,7 +2093,7 @@ void tab_leaderboards() {
     heading("Time Attack leaderboards");
     ImGui::TextWrapped("Upload your Time Attack times (three laps, one player) to the leaderboards on the Riders "
                        "Rebuilt website.");
-#if !defined(__SWITCH__) && !defined(__ANDROID__) && !defined(SR_IOS)
+#if !defined(__SWITCH__) && !defined(__ANDROID__) && !defined(SR_IOS) && !defined(SR_PS5)
     if (ImGui::Button("Open the Leaderboards page")) SDL_OpenURL(run_upload_page());
 #else
     ImGui::TextUnformatted("teclilla18.github.io/sonic-riders-recomp/leaderboards.html");
@@ -2573,6 +2674,21 @@ void lobby_window() {
                 if (ImGui::Button("Done")) { settings_apply(); ImGui::CloseCurrentPopup(); }
                 ImGui::EndPopup();
             }
+#elif defined(SR_PS5)
+            ImGui::Text("Your name: %s", g_settings.online_name[0] ? g_settings.online_name : "Choose a name");
+            {   /* the system keyboard (ps5/src/keyboard_ps5.c): it answers a few frames later */
+                static int naming;
+                if (!naming && ImGui::Button("Change name"))
+                    naming = ps5_kbd_open(0, "Your online name", g_settings.online_name, 20);
+                if (naming) {
+                    char name[128];
+                    int r = ps5_kbd_poll(naming, name, (int)sizeof name);
+                    if (r) {
+                        naming = 0;
+                        if (r > 0 && name[0]) { lan_clean_name(g_settings.online_name, name); settings_apply(); }
+                    }
+                }
+            }
 #elif defined(__SWITCH__)
             ImGui::Text("Your name: %s",g_settings.online_name[0]?g_settings.online_name:"Choose a name");
             if (ImGui::Button("Change name")) {
@@ -2608,7 +2724,10 @@ void lobby_window() {
                 if (check("Riders Rebuilt", &g_settings.ring_cap_999, "999 rings and gear levels 4 and 5.")) settings_apply();
                 ImGui::BeginDisabled(!g_settings.ring_cap_999);
                 if (check("Ring Replenish", &g_settings.ring_replenish, "Super Sonic gains rings from air rewards.")) settings_apply();
-                if (check("Limit Break Super Sonic", &g_settings.super_classic, "Off: balanced Super Sonic for fair races. On: the overpowered one from v0.9.0, for fun.")) settings_apply();
+                if (check("25-ring boost", &g_settings.emerald_boost_25, "With the Chaos Emerald a boost costs 25 rings. Off: 40 rings.")) settings_apply();
+                if (check("Start with 60 rings", &g_settings.emerald_start_60, "With the Chaos Emerald a race starts with 60 rings. Off: 30 rings online.")) settings_apply();
+                if (check("Limit Break Super Sonic", &g_settings.super_classic, "Off: balanced Super Sonic for fair races. On: the overpowered one from v0.9.0, for fun; pick its parts below.")) settings_apply();
+                limit_break_parts();
                 if (check("Super Sonic flight (experimental)", &g_settings.super_flight, "Use the flying pose while riding.")) settings_apply();
                 ImGui::EndDisabled();
                 if (check("Auto Spin on this device", &g_settings.auto_spin, "Assist this controller in spin sections when the room enables Riders Rebuilt.")) settings_apply();
@@ -4098,6 +4217,18 @@ int overlay_native_edit_take(char* out, int cap) {  /* game thread: what was typ
 static void native_edit_service() {  /* the overlay's thread, every frame */
     static int active;
     int want = g_nedit_req.load();
+#ifdef SR_PS5
+    static int ticket;  /* the system keyboard open for the field being edited (ps5/src/keyboard_ps5.c) */
+    if (ticket) {
+        char text[128];
+        int r = ps5_kbd_poll(ticket, text, (int)sizeof text);
+        if (r) {  /* answered: the text replaces the field's and is Done; cancelled or empty closes the field */
+            ticket = 0;
+            if (r > 0 && text[0]) { nedit_push("\r"); nedit_push(text); nedit_push("\n"); }
+            else nedit_push("\x1b");
+        }
+    }
+#endif
     if (want == active) return;
     active = want;
     g_nedit.store(want);
@@ -4119,6 +4250,14 @@ static void native_edit_service() {  /* the overlay's thread, every frame */
             swkbdClose(&kb);
         }
         if (!ok) nedit_push("\x1b");
+    }
+#elif defined(SR_PS5)
+    if (ticket) { ps5_kbd_close(ticket); ticket = 0; }
+    if (want) {
+        ticket = ps5_kbd_open(want == 2 || want == 4,
+                              want == 1 ? "Your online name" : want == 3 ? "The host's address" : "Room code",
+                              g_nedit_init, want == 2 ? 10 : 20);
+        if (!ticket) nedit_push("\x1b");  /* no keyboard: the field closes again (the log says why) */
     }
 #elif !defined(SR_NO_SDL_TEXT)
     if (want) SDL_StartTextInput(); else SDL_StopTextInput();

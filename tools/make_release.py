@@ -10,6 +10,9 @@ Flavors (one download per platform, for players):
           from the committed launcher source) + "Install Sonic Riders (PC).bat" + README-FIRST.txt
   android SonicRiders-Android-Setup-<version>.zip: "Install Sonic Riders (Android).exe" (installer mode) +
           "Install Sonic Riders (Android) - command line.bat" + README-FIRST.txt
+  ps5     SonicRiders-PS5-Setup-<version>.zip: "Install Sonic Riders (PS5).exe" (installer mode) + "Install Sonic
+          Riders (PS5) - command line.bat" + README-FIRST.txt: built in Ubuntu under WSL (ps5/tools), for a
+          jailbroken PS5
   linux   SonicRiders-Linux-Setup-<version>.zip: "Install Sonic Riders (Linux).sh" (SonicRidersSetup.sh) +
           README-FIRST.txt, for Linux PCs and the Steam Deck (tools/setup_linux.py)
   ios     SonicRiders-iOS-Setup-<version>.zip: "Sonic Riders Launcher.app" (built here, on a Mac, by
@@ -45,7 +48,7 @@ def git(*args):
 
 
 PLAT = {"switch": ("Switch", "switch"), "pc": ("PC", "pc"), "android": ("Android", "android"), "linux": ("Linux", "linux"),
-        "ios": ("iOS", "ios"), "mac": ("Mac", "mac"), "switch2": ("Switch2", "switch2")}
+        "ios": ("iOS", "ios"), "mac": ("Mac", "mac"), "switch2": ("Switch2", "switch2"), "ps5": ("PS5", "ps5")}
 
 
 def launcher(flavor):
@@ -99,6 +102,28 @@ def readme_first(flavor, version):
                 "\r\n"
                 "Guide with pictures: https://teclilla18.github.io/sonic-riders-recomp/install-switch2.html\r\n"
                 "Problems? Attach sonicriders.log from the game folder to an issue. Never share your disc image, saves or keys.\r\n" % version).encode()
+    if flavor == "ps5":  # compact, like the Switch 2's: the steps the installer's own page follows
+        return ("Sonic Riders %s - PlayStation 5 (jailbroken; homebrew title PPSA99280)\r\n"
+                "\r\n"
+                "No game files are included: the game is built on your PC from your own Sonic Riders (USA) disc image\r\n"
+                "(.iso, or Dolphin's .rvz). Windows 10/11, internet, and 8 GB free the first time. No Linux or WSL needed.\r\n"
+                "\r\n"
+                "1. Extract this whole ZIP (right-click > Extract All). Don't run it from inside the ZIP.\r\n"
+                "2. On the PS5, run your jailbreak (kstuff or etaHEN), ShadowMountPlus and an FTP server (ftpsrv, port 2121).\r\n"
+                "3. Double-click \"Install Sonic Riders (PS5).exe\".\r\n"
+                "4. Select your disc image and an output folder (or keep the default). To also install it on the PS5, tick\r\n"
+                "   sending and pick your PS5 (Find looks for it, or type its IP address). Tick the shader compiler\r\n"
+                "   licence and press BUILD AND INSTALL. The first build takes 10-40 minutes; updates take minutes.\r\n"
+                "5. Not sent? Copy the PPSA99280 folder from the output folder to /data/homebrew/ on the PS5. Then start\r\n"
+                "   Sonic Riders from the PS5's home screen (ShadowMountPlus lists /data/homebrew/PPSA99280).\r\n"
+                "\r\n"
+                "Updating later: run the new version's installer the same way. Saves and settings on the console are kept.\r\n"
+                                "In the game, press the touch pad for the settings menu. Online: Mode Select > Online.\r\n"
+                "Command line: Install Sonic Riders (PS5) - command line.bat -Iso <image> [-Out <folder>] [-Ps5Ip <PS5 address>] -Yes -AcceptAndroidSdkLicense\r\n"
+                "\r\n"
+                "Guide: docs/install-ps5.md in this folder.\r\n"
+                "Problems? Attach setup.log, or sonicriders.log from the game folder, to an issue. Never share your disc image or the build.\r\n"
+                % version).encode()
     if flavor == "linux":
         return readme_linux(version)
     if flavor == "ios":
@@ -394,7 +419,9 @@ def main():
     ap.add_argument("--version", default="dev", help="version in the zip name (default: dev)")
     ap.add_argument("--ref", default="HEAD", help="commit to package (default: HEAD)")
     ap.add_argument("--out", default=os.path.join("build", "release"), help="output folder")
-    ap.add_argument("--flavor", choices=["switch", "switch2", "pc", "android", "linux", "ios", "mac", "source"], default="source")
+    ap.add_argument("--flavor", choices=["switch", "switch2", "pc", "android", "ps5", "linux", "ios", "mac", "source"], default="source")
+    ap.add_argument("--ps5-buildkit", help="ps5: include this PS5 build kit (ps5/tools/make_buildkit.py --zip) in the zip, "
+                    "as build/<its name>, where the installer finds it: players then make nothing themselves")
     ap.add_argument("--extras", default="",
                     help="folder of the maintainer's optional files that are not in git (animations, effect, models, the "
                          "boost sound, mods/User Shoes/...): every file in it goes into the zip, next to the setup, which "
@@ -404,8 +431,8 @@ def main():
     root = git("rev-parse", "--show-toplevel").decode().strip()
     os.chdir(root)
     full_commit = git("rev-parse", args.ref + "^{commit}").decode().strip()
-    if args.flavor == "switch2" and (git("status", "--porcelain").strip() or full_commit != git("rev-parse", "HEAD").decode().strip()):
-        print("make_release: the Switch 2 zip requires clean source at the exact packaged HEAD; no zip written.")
+    if args.flavor in ("switch2", "ps5") and (git("status", "--porcelain").strip() or full_commit != git("rev-parse", "HEAD").decode().strip()):
+        print("make_release: the %s zip requires clean source at the exact packaged HEAD; no zip written." % PLAT[args.flavor][0])
         return 1
     commit = git("rev-parse", "--short=8", args.ref + "^{commit}").decode().strip()  # a tag: its commit
     if git("status", "--porcelain", "--untracked-files=no").strip():
@@ -437,6 +464,42 @@ def main():
                     "sdk": deps["switch2"]["sdk"], "shader_compiler_ndk": deps["android"]["ndk"],
                     "imgui": deps["imgui"], "devkitpro_packages": [p for p in deps["devkitpro"]["packages"] if "devkita64-" in p["url"] or "switch-tools-" in p["url"]]}
         files.append(("release-metadata.json", (json.dumps(metadata, indent=2)+"\n").encode()))
+    if args.flavor == "ps5":  # as the Switch 2's: the source commit and the pins of everything the build uses
+        import json
+        import re
+        files.append(("SOURCE_COMMIT", (full_commit + "\n").encode()))
+        boot = git("show", args.ref + ":ps5/tools/bootstrap.sh").decode()
+
+        def pin(name):
+            m = re.search(r"^%s=(\S+)$" % name, boot, re.M)
+            return m.group(1) if m else None
+        metadata = {"version": args.version, "source_commit": full_commit, "title_id": "PPSA99280",
+                    "kit_version": git("show", args.ref + ":ps5/KIT_VERSION").decode().strip(),
+                    "llvm": pin("llvm"), "spirv_llvm_translator": pin("translator_tag"),
+                    "ps5_payload_sdk": {"url": pin("sdk_url"), "revision": pin("sdk_rev")},
+                    "ps5_vulkan": {"url": pin("vulkan_url"), "revision": pin("vulkan_rev")},
+                    "ps5_mesa": {"url": pin("mesa_url"), "revision": pin("mesa_rev")},
+                    "ps5_buildkit": json.loads(git("show", args.ref + ":setup/toolchain.json"))["ps5"]["buildkit"],
+                    "llvm_mingw": json.loads(git("show", args.ref + ":setup/toolchain.json"))["llvm_mingw"]["url"],
+                    "shader_compiler_ndk": json.loads(git("show", args.ref + ":setup/toolchain.json"))["android"]["ndk"]["url"]}
+        if args.ps5_buildkit:  # bundled: the installer finds it in build/ (setup.ps1, launcher ps5_local_kit)
+            import hashlib
+            import zipfile
+            kit_path = args.ps5_buildkit
+            kit_name = os.path.basename(kit_path)
+            if not kit_name.startswith("sonicriders-ps5-buildkit-") or not kit_name.endswith(".zip"):
+                print("make_release: --ps5-buildkit takes the zip make_buildkit.py --zip writes (sonicriders-ps5-buildkit-<id>.zip)")
+                return 1
+            with zipfile.ZipFile(kit_path) as kz:
+                manifest = json.loads(kz.read("buildkit.json"))
+                if manifest.get("format") != "sonicriders-ps5-buildkit-1" or "link/link.json" not in kz.namelist():
+                    print("make_release: %s is not a PS5 build kit" % kit_path)
+                    return 1
+            kit_bytes = open(kit_path, "rb").read()
+            files.append(("build/" + kit_name, kit_bytes))
+            metadata["ps5_buildkit_bundled"] = {"name": kit_name, "sha256": hashlib.sha256(kit_bytes).hexdigest(),
+                                                "pins": manifest.get("pins", {})}
+        files.append(("release-metadata.json", (json.dumps(metadata, indent=2) + "\n").encode()))
     files.append(("VERSION", ("%s (%s)\n" % (args.version, commit)).encode()))
     if args.flavor == "source":
         top = "sonic-riders-recomp-%s" % args.version
@@ -451,6 +514,12 @@ def main():
             label = "Alpha" + alpha.group(1) if alpha else args.version
             top = "SonicRiders-Switch2-" + label
             zipname = "SonicRiders-Switch2-Setup-" + label + ".zip"
+        if args.flavor == "ps5":  # an alpha is named like the Switch 2's: SonicRiders-PS5-Setup-AlphaN.zip
+            import re
+            alpha = re.fullmatch(r"v\d+\.\d+\.\d+-ps5-alpha\.(\d+)", args.version)
+            if alpha:
+                top = "SonicRiders-PS5-Alpha" + alpha.group(1)
+                zipname = "SonicRiders-PS5-Setup-Alpha" + alpha.group(1) + ".zip"
         if args.flavor == "ios":
             app = build_mac_launcher(args.ref)
             if app is None:
@@ -472,10 +541,10 @@ def main():
             files.append(("Install Sonic Riders (%s).bat" % plat, launcher(args.flavor)))
             # RecompLauncher reads its manifest next to the program it starts
             files.append(("recomplauncher.json", [d for n, d in files if n == "setup/recomplauncher.json"][0]))
-        else:  # Switch, Android: the launcher in installer mode (chosen by its name) + the console setup as a fallback
+        else:  # Switch, Android, PS5: the launcher in installer mode (chosen by its name) + the console setup as a fallback
             files = [(n, d) for n, d in files if n not in ("SonicRidersSetup.bat", "SonicRidersSetup.sh")]
             files.append(("Install Sonic Riders (%s) - command line.bat" % plat, launcher(args.flavor)))
-        if args.flavor in ("pc", "switch", "switch2", "android"):
+        if args.flavor in ("pc", "switch", "switch2", "android", "ps5"):
             exe = build_launcher(args.ref)
             if not exe:
                 return 1
@@ -519,7 +588,7 @@ def main():
             info.create_system = 3  # Unix, so the mode above is used
             z.writestr(info, data)
     os.replace(tmp, path)
-    if args.flavor == "switch2":
+    if args.flavor in ("switch2", "ps5"):
         import hashlib
         with open(path, "rb") as stream:
             checksum = hashlib.file_digest(stream, "sha256").hexdigest()

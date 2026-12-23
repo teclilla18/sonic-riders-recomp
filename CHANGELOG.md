@@ -2,7 +2,19 @@
 
 ## Unreleased
 
+- **Online: a room no longer gets stuck when player 1 leaves in the middle of a race.** In rooms of three or more, the others finished the race and then sat forever on "Game Data saved successfully. Press the A Button to continue", because that screen only listened to player 1. The next player in line now answers it, and the room goes on to the vote and the next race.
+- **PC: changing the Reflections level no longer turns off "Extra details everywhere".** With that Extra on you can now pick Low, Medium or High reflections on day tracks too. Picking a preset still turns the Extras off, as before.
+- **Chaos Emerald: a boost costs 25 rings (was 40).** Super Sonic, Super Shadow and anyone else on the Chaos Emerald now pay 25 rings per boost. It is the new option **25-ring boost** (Game rules, on by default). Turn it off for 40 rings as before (#107).
+- **Chaos Emerald: races start with 60 rings.** Super Sonic and Super Shadow start a race with 60 rings (was 50 offline and 30 online). New option **Start with 60 rings** (Game rules, on by default); off brings the old numbers back.
+- **Limit Break now has its own options.** Under **Limit Break** there are four switches: **Higher speeds**, **Held boost**, **More ring rewards** and **Cheaper boost** (about 18 rings, as in the original game). All four are on, so Limit Break plays as before; turn off the parts you don't want. They are in the F1 menu (Game rules) and on the PC launcher's Game page.
+- **Online: the host's choices for these options apply to the whole room**, like Limit Break itself. Super Shadow now follows the same Chaos Emerald rules online as offline (online he was still on the original game's numbers). Online version 50: everyone in a room needs this version.
+- **PlayStation 5 (jailbroken), alpha.** A community-contributed PS5 version: the game is built on a Windows PC (or Linux) from your own disc with `setup.ps1 -Target ps5` or the PS5 installer, then sent to the console over FTP. Online works with PC. The console layer is in `ps5/`; guide: docs/install-ps5.md. Not tested by the maintainer on hardware (no PS5 here).
+- **Windows: true borderless fullscreen (#106).** Fullscreen is now a borderless window over the whole screen: the display no longer switches mode, so no black screen at start or on Alt+Tab, and the monitor's own scaling stays as it is. The game also draws in real pixels on scaled displays (125 %, 150 %), so the picture is sharp. Exclusive fullscreen is still there as its own choice (F1 > Display, launcher Window mode).
+
+## v0.15.5 · Better Online Compatibility (2026-12-20)
+
 - **Online on iPhone and iPad.** iOS now has the Online row on Mode Select and races with PC, Mac, Linux and Android. Switch and Switch 2 stay offline for now.
+- **Online: player and CPU tags over the racers' heads in 3 to 8 player rooms.** Every player sees "1P"-"4P" and "COM" over the other racers again, on their own screen (players 5-8 show as COM: the game's tag sheet has four player labels).
 - **Online: no dark box on the screen.** The split-screen course map's dark panel showed alone in the countdown (and over a quarter of the screen in 3 to 8 player rooms). It is gone; the map after GO stays.
 - **Online: the end-of-race menu no longer looks like the pause menu.** The room now picks Back to Menu at once instead of showing Restart / Replay / Back to Menu for a second.
 - **Online: the vote's countdown and player tags always show.** On a game whose menu font differs (for example another language), they used to vanish; they now use a plain built-in font there.
@@ -21,6 +33,7 @@
 
 ## v0.15.2 · Picture fix (2026-12-19)
 
+- **Windows: races no longer lag on some laptops.** Since v0.15.0 a GTX 1660 Ti laptop raced at 6-25 fps, waiting on the drawing thread. The game now groups its ~5,000 draws per race picture before sending them to the graphics card, as on the Mac: that laptop now races at 60 fps. (Added to the v0.15.2 PC download on 2026-12-19.)
 - **Android / iPhone: no more half-screen "Tip" picture.** After the start-up tip, the F1 menu or the Online rows could show with the old tip picture still covering the right half of the screen. Fixed.
 - **FPS drop reports** now list the picture preset, the level of each picture group (Shadows, Ambient occlusion, ...) and every picture value, so a slow race can be matched to heavy picture settings.
 

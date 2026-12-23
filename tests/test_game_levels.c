@@ -13,6 +13,8 @@ static int online;
 static int legacy_emerald_start;
 static int enable_flight;
 static int classic = 1;
+static unsigned super_opts = SUPER_OPT_ALL;  /* the defaults: 25-ring boost and every Limit Break part on */
+static int emerald_online = 1;
 static int legacy_balance;
 static int super_top_revision = SUPER_TOP_CURRENT;
 static int legacy_levels;
@@ -26,12 +28,28 @@ int netplay_no_cpus(void) { return online; }
 int netplay_emerald_start_50(void) { return !online && !legacy_emerald_start; }
 int settings_ring_replenish(void) { return replenish; }
 int settings_super_classic(void) { return classic; }
+int settings_limit_break(unsigned part) { return classic && (super_opts & part) != 0; }
+int settings_emerald_boost_25(void) { return (super_opts & SUPER_OPT_BOOST_25) != 0; }
+int settings_emerald_start_60(void) { return (super_opts & SUPER_OPT_START_60) != 0 && g_ring_cap != 100; }
+int settings_emerald_tuning_online(void) { return emerald_online; }
 int settings_boost_hold(void) { return 1; }
 int settings_legacy_super_balance(void) { return legacy_balance; }
 int settings_super_top_speed_revision(void) { return super_top_revision; }
 int settings_legacy_gear_levels(void) { return legacy_levels; }
 int settings_test_ring_thresholds(void) { return test_ring_thresholds; }
 int settings_no_ring_drain(void) { return 0; }
+/* the rest of what game_levels.c, auto_spin.c and boost_hold.c link against */
+volatile int g_keep_level;
+int settings_levels45(void) { return 1; }
+int netplay_fair_capsules(void) { return 0; }
+int netplay_no_ring_capsules(void) { return 0; }
+int netplay_in_session(void) { return online; }
+int netplay_view_player(void) { return 0; }
+int shoes_countdown_active(void) { return 0; }
+void shoes_lock_pad(int port, GcPad* p) { (void)port; (void)p; }
+void auto_online_pad_port(int port, GcPad* p) { (void)port; (void)p; }
+void prize_step(void) {}
+int rs_racer_row(uint32_t racer) { (void)racer; return -1; }
 uint64_t rt_ticks(void) { return 0; }
 void f_8188CC74(Cpu* c) { (void)c; assert(0 && "unexpected magnetic barrier spawn"); }
 void rt_log(const char* fmt, ...) { (void)fmt; }
@@ -53,6 +71,18 @@ static void emerald_starting_fuel(void) {
     st8(p + 0x102E, 0);
     st32(p + 0x8DC + 0x1C, 110000);
     st8(p + GAME_RACER_GEAR, GAME_GEAR_CHAOS_EMERALD);
+    /* 60 rings (the default), for every character on the gear, offline and online; not with the original rules */
+    for (uint32_t character = GAME_CHAR_SHADOW; character <= GAME_CHAR_SUPER_SONIC; character++) {
+        st8(p + GAME_RACER_CHARACTER, character);
+        assert(lv_starting_fuel(p, 33000) == 66000);
+        online = 1;
+        assert(lv_starting_fuel(p, 33000) == 66000);
+        online = 0;
+    }
+    g_ring_cap = 100;
+    assert(lv_starting_fuel(p, 33000) == 55000);
+    g_ring_cap = 999;
+    super_opts = SUPER_OPT_ALL & ~SUPER_OPT_START_60;  /* the option off: 50 offline, the game's 30 online, as before */
     for (uint32_t character = GAME_CHAR_SHADOW; character <= GAME_CHAR_SUPER_SONIC; character++) {
         st8(p + GAME_RACER_CHARACTER, character);
         assert(lv_starting_fuel(p, 33000) == 55000);
@@ -63,8 +93,9 @@ static void emerald_starting_fuel(void) {
     legacy_emerald_start = 1;
     assert(lv_starting_fuel(p, 33000) == 33000);
     legacy_emerald_start = 0;
+    super_opts = SUPER_OPT_ALL;
     st8(p + GAME_RACER_GEAR, 0);
-    assert(lv_starting_fuel(p, 33000) == 33000);
+    assert(lv_starting_fuel(p, 33000) == 33000);  /* another gear: untouched */
 }
 
 static void limit_break_super_progression(uint32_t character) {
@@ -105,7 +136,10 @@ static void balanced_super_progression(uint32_t character) {
     st8(p + GAME_RACER_CHARACTER, character);
     st8(p + GAME_RACER_GEAR, GAME_GEAR_CHAOS_EMERALD);
     online = 1;
+    assert(racer_uses_super_tuning(p));  /* decided by the gear: every character, online too */
+    emerald_online = 0;                  /* the replay of an older online recording */
     assert(racer_uses_super_tuning(p) == (character == GAME_CHAR_SUPER_SONIC));
+    emerald_online = 1;
     online = 0;
     st8(p + 0xBC, 0);
     stats(p, block, 182, 100, 250);
@@ -118,7 +152,7 @@ static void balanced_super_progression(uint32_t character) {
         st32(p + 0xB98, rings[i]);
         lv_racer_update(p);
         assert(g_lv[0].ext == tier[i]);
-        assert(ld32(p + block + OFF_COST) == 40 * 1100);
+        assert(ld32(p + block + OFF_COST) == 25 * 1100);  /* the 25-ring boost, on by default */
         expect(p, block, OFF_TOP, top[tier[i]]);
         expect(p, block, OFF_BOOST, k_super_balanced.boost[tier[i]]);
     }
@@ -135,8 +169,16 @@ static void balanced_super_progression(uint32_t character) {
     st32(p + 0xB98, 100); lv_racer_update(p); assert(g_lv[0].ext == 1);
     st32(p + 0xB98, 150); lv_racer_update(p); assert(g_lv[0].ext == 2);
     test_ring_thresholds = 0;
+    /* the 25-ring boost off: 40 rings, as before the option */
+    super_opts = SUPER_OPT_LB_ALL;
+    lv_racer_update(p);
+    assert(ld32(p + block + OFF_COST) == 40 * 1100);
+    super_opts = SUPER_OPT_ALL;
+    lv_racer_update(p);
+    assert(ld32(p + block + OFF_COST) == 25 * 1100);
     lv_race_reset();
     legacy_balance = 1;
+    super_opts = SUPER_OPT_LB_ALL;  /* an older recording: no 25-ring boost */
     super_top_revision = SUPER_TOP_RELEASE_012;
     st32(p + 0xB98, 150); lv_racer_update(p);
     assert(g_lv[0].ext == 0 && ld32(p + block + OFF_COST) == 50 * 1100);
@@ -150,8 +192,90 @@ static void balanced_super_progression(uint32_t character) {
     assert(super_top_speed(&k_super_balanced, 1) == 205.0f);
     assert(super_top_speed(&k_super_balanced, 2) == 205.0f);
     super_top_revision = SUPER_TOP_CURRENT;
+    legacy_balance = 0;
+    super_opts = SUPER_OPT_ALL;
     lv_race_reset();
     assert(ld32(p + block + OFF_COST) == 9000);
+}
+
+/* Limit Break's four parts, one at a time: a part that is off uses the balanced numbers. */
+static void limit_break_parts(uint32_t character) {
+    const uint32_t p = player(0), block = 0x8DC;
+    classic = 1;
+    replenish = 1;
+    lv_race_reset();
+    st32(GAME_TOP_MODE, GAME_TOP_MODE_RACE);
+    st32(GAME_RACE_PHASE, 14);
+    st8(p + GAME_RACER_CHARACTER, character);
+    st8(p + GAME_RACER_GEAR, GAME_GEAR_CHAOS_EMERALD);
+    st8(p + 0xBC, 0);
+    stats(p, block, 182, 100, 250);
+    st32(p + block + 0x1C, 110000);
+    st32(p + block + OFF_COST, 20000);
+    /* every part on = Limit Break as before: its speeds, Lv. 4 at 200 rings, the gear's own boost cost, X trick 75 rings */
+    super_opts = SUPER_OPT_ALL;
+    st32(p + 0xB98, 150); lv_racer_update(p);
+    assert(g_lv[0].ext == 0 && ld32(p + block + OFF_COST) == 20000);
+    expect(p, block, OFF_TOP, 195); expect(p, block, OFF_BOOST, 270); expect(p, block, OFF_DRIFT, 110);
+    assert(lv_super_rewards(p, 100000, 0) == 75 * 1100);
+    /* speed off: balanced speeds and Lv. 4 at 120 rings; cost and rewards stay Limit Break's */
+    super_opts = SUPER_OPT_ALL & ~SUPER_OPT_LB_SPEED;
+    lv_racer_update(p);
+    assert(g_lv[0].ext == 1 && ld32(p + block + OFF_COST) == 20000);
+    expect(p, block, OFF_TOP, 200); expect(p, block, OFF_BOOST, 280); expect(p, block, OFF_DRIFT, 105);
+    assert(lv_super_rewards(p, 100000, 0) == 75 * 1100);
+    /* cost off: 25 rings with the 25-ring boost, 40 without; speeds stay Limit Break's */
+    super_opts = SUPER_OPT_ALL & ~SUPER_OPT_LB_COST;
+    lv_racer_update(p);
+    assert(g_lv[0].ext == 0 && ld32(p + block + OFF_COST) == 25 * 1100);
+    expect(p, block, OFF_TOP, 195);
+    super_opts = SUPER_OPT_LB_ALL & ~SUPER_OPT_LB_COST;
+    lv_racer_update(p);
+    assert(ld32(p + block + OFF_COST) == 40 * 1100);
+    /* rings off: the balanced trick reward (X = 30 rings), nothing from grinding */
+    super_opts = SUPER_OPT_ALL & ~SUPER_OPT_LB_RINGS;
+    lv_racer_update(p);
+    assert(ld32(p + block + OFF_COST) == 20000);
+    assert(lv_super_rewards(p, 100000, 0) == 30 * 1100);
+    uint32_t pad_was = ld32(p);
+    st32(p, 0x801AF9F0u);  /* a player's pad: the reward sites only tune players */
+    st32(p + 0x988, 0);
+    assert(lv_reward_site(0x8187BCACu, p, 10000) == 0 && g_site_paid[0] == 0);  /* grinding pays nothing */
+    g_site_paid[0] = g_site_raw[0] = 0;
+    super_opts = SUPER_OPT_ALL;
+    assert(lv_reward_site(0x8187BCACu, p, 10000) == 7000 && g_site_paid[0] == 7000);  /* 7/10 of it */
+    g_site_paid[0] = g_site_raw[0] = 0;
+    st32(p, pad_was);
+    /* Limit Break off: the parts do nothing */
+    classic = 0;
+    lv_racer_update(p);
+    assert(g_lv[0].ext == 1 && ld32(p + block + OFF_COST) == 25 * 1100);
+    expect(p, block, OFF_TOP, 200);
+    classic = 1;
+    lv_race_reset();
+    assert(ld32(p + block + OFF_COST) == 20000);
+}
+
+/* A racer on another gear never gets the Chaos Emerald boost cost. */
+static void other_gear_boost_cost(void) {
+    const uint32_t p = player(0);
+    lv_race_reset();
+    classic = 0;
+    super_opts = SUPER_OPT_ALL;
+    st32(GAME_TOP_MODE, GAME_TOP_MODE_RACE);
+    st32(GAME_RACE_PHASE, 14);
+    st8(p + GAME_RACER_CHARACTER, GAME_CHAR_SHADOW);
+    st8(p + GAME_RACER_GEAR, 0);
+    st8(p + 0x102E, 2);
+    stats(p, 0x8DC, 162, 50, 200); stats(p, BLK3, 180, 100, 250);
+    st32(p + 0x8DC + OFF_COST, 25000); st32(p + BLK3 + OFF_COST, 40000);
+    const uint32_t rings[] = {0, 150, 250};
+    for (unsigned i = 0; i < 3; i++) {
+        st32(p + 0xB98, rings[i]);
+        lv_racer_update(p);
+        assert(ld32(p + 0x8DC + OFF_COST) == 25000 && ld32(p + BLK3 + OFF_COST) == 40000);
+    }
+    lv_race_reset();
 }
 static void roster_progression(void) {
     const uint32_t p = player(0);
@@ -194,7 +318,10 @@ static void shadow_held_boost(void) {
     st32(p + 0xA28, 0x400);  /* active native boost */
     stats(p, 0x8DC, 210, 100, 330);
     st32(p + 0x8DC + OFF_COST, 20000);
-    for (classic = 0; classic <= 1; classic++) {
+    for (int round = 0; round <= 2; round++) {  /* Limit Break off; on without its held-boost part; on */
+        classic = round != 0;
+        super_opts = round == 1 ? SUPER_OPT_ALL & ~SUPER_OPT_LB_HOLD : SUPER_OPT_ALL;
+        int held = round == 2;
         st32(GAME_PAD_BASE + 8, 2);  /* B */
         st32(p + fuel, 100000);
         st32(p + timer, 119);
@@ -202,8 +329,8 @@ static void shadow_held_boost(void) {
         assert(boost_hold_fov() > 1.17f);
         st32(p + timer, 3);  /* the native tick is about to reach the hold window */
         boost_hold_tick(p);
-        assert(ld32(p + timer) == (classic ? 4u : 3u));
-        assert(ld32(p + fuel) == (classic ? 99516u : 100000u));
+        assert(ld32(p + timer) == (held ? 4u : 3u));
+        assert(ld32(p + fuel) == (held ? 99516u : 100000u));
     }
     classic = 1;
     st32(GAME_PAD_BASE + 8, 0);
@@ -373,6 +500,9 @@ int main(void) {
     limit_break_super_progression(GAME_CHAR_SHADOW);
     balanced_super_progression(GAME_CHAR_SUPER_SONIC);
     balanced_super_progression(GAME_CHAR_SHADOW);
+    limit_break_parts(GAME_CHAR_SUPER_SONIC);
+    limit_break_parts(GAME_CHAR_SHADOW);
+    other_gear_boost_cost();
     shadow_held_boost();
     puts("game_levels: thresholds, ownership/mods, resource isolation, finished-phase retirement, feedback, reset and eight racers PASS");
     free(ppc_mem_base_var);
