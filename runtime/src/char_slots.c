@@ -86,6 +86,9 @@ typedef struct {
     int shoes_drift_mirror; /* running_shoes_drift = mirror */
     char shoes_model[48];   /* running_shoes_model = <folder in the character's>: character.glb + motion-map.ini drawn on the Shoes */
     int shoes_model_ok;     /* that folder has a character.glb */
+    char shoes_wear[64];    /* running_shoes_model_body = <pack>: the model is only WORN (footwear): the game draws this body
+                             * (the character's without what the model replaces) and our renderer the model over it */
+    int shoes_wear_ok;      /* that body was made (P<l>97) */
     char shoes_name[48], shoes_pack[64], shoes_clips[32];  /* running_shoes = <gear name>, running_shoes_pack, running_shoes_clips */
     uint8_t *shoes_pic_px, *shoes_label_px;  /* its Running Shoes' card: shoes-card.png, else shoes.glb drawn; the name */
     int shoes_pic_w, shoes_pic_h, shoes_card_tried, shoes_pic_sprite, shoes_label_sprite;
@@ -264,6 +267,20 @@ const char* registry_racer_name(int racer) {
     return name[racer];
 }
 int registry_shoes_model(int racer) { const Added* a = racer_added(racer); return racer_on_shoes_model(racer, a); }
+/* 1 = that model is worn over the game's body, which stays drawn */
+int registry_shoes_model_over(int racer) { const Added* a = racer_added(racer); return racer_on_shoes_model(racer, a) && a->shoes_wear_ok; }
+/* shoes_gear.c: the Shoes row's body file is the one without what the worn model replaces (97), in a race */
+int char_slots_shoes_bare(int row) {
+    for (int i = 0; i < g_nadded; i++)
+        if (g_added[i].shoes_row == row) {
+            /* the menus' card keeps the whole body; a race's load (the menu flag is still set then) is told by the mode */
+            const uint32_t mode = GAME_MODE();
+            const int race = mode == GAME_TOP_MODE_RACE || mode == GAME_TOP_MODE_MULTIPLAYER;
+            if (getenv("SR_PATHLOG")) rt_log("[chars] Shoes body asked: model %d, body %d, mode %u (race %d)", g_added[i].shoes_model_ok, g_added[i].shoes_wear_ok, (unsigned)mode, race);
+            return g_added[i].shoes_model_ok && g_added[i].shoes_wear_ok && race;
+        }
+    return 0;
+}
 const char* registry_racer_dir(int racer) { const Added* a = racer_added(racer); return a ? a->dir : NULL; }
 const char* registry_default_gear(int racer) { const Added* a = racer_added(racer); return a ? a->default_gear : NULL; }
 
@@ -342,6 +359,7 @@ static int read_ini(Added* a, const char* dir, const char* folder) {
         else if (!strcasecmp(k, "running_shoes_drift")) a->shoes_drift_mirror = !strcasecmp(v, "mirror");
         else if (!strcasecmp(k, "running_shoes_model")) snprintf(a->shoes_model, sizeof a->shoes_model, "%s", v);
         else if (!strcasecmp(k, "running_shoes_pack")) snprintf(a->shoes_pack, sizeof a->shoes_pack, "%s", v);
+        else if (!strcasecmp(k, "running_shoes_model_body")) snprintf(a->shoes_wear, sizeof a->shoes_wear, "%s", v);
         else if (!strcasecmp(k, "running_shoes_clips")) snprintf(a->shoes_clips, sizeof a->shoes_clips, "%s", v);
         else if (!strcasecmp(k, "boost_level")) a->boost_level = atoi(v);
         else if (!strcasecmp(k, "boost_effect")) a->boost_fx = !strcasecmp(v, "fire") ? 2 : 0;
@@ -812,6 +830,24 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
             FILE* f = out ? fopen(host, "wb") : NULL;
             if (f && fwrite(out, 1, outn, f) == outn) { add(disc, host, outn); rt_log("[chars] %s %s: its Running Shoes body (%s)", a->name, disc, a->shoes_pack); }
             else rt_log("[chars] %s: its Running Shoes body %s not made: %s", a->name, a->shoes_pack, report);
+            if (f) fclose(f);
+            free(out);
+        }
+        if (a->shoes_wear[0]) {  /* the same body without what a worn model replaces: P<l>97 */
+            char sp[700], host[800], disc[8];
+            snprintf(sp, sizeof sp, "%s/%s", a->dir, a->shoes_wear);
+            size_t srawn = 0, sn = 0, outn = 0;
+            uint8_t* sraw = read_file(sp, &srawn);
+            uint8_t* sbody = sraw ? racer_pack_unpack(sraw, srawn, &sn) : NULL;
+            free(sraw);
+            char report[256] = "";
+            uint8_t* out = sbody ? racer_pack_compose(sbody, sn, NULL, 0, a->rebind, a->nrebind, &outn, report, sizeof report) : NULL;
+            free(sbody);
+            snprintf(disc, sizeof disc, "P%c97", a->letter);
+            snprintf(host, sizeof host, "%s/%s", dir, disc);
+            FILE* f = out ? fopen(host, "wb") : NULL;
+            if (f && fwrite(out, 1, outn, f) == outn) { add(disc, host, outn); a->shoes_wear_ok = 1; rt_log("[chars] %s %s: its body under the model worn on the Shoes (%s)", a->name, disc, a->shoes_wear); }
+            else rt_log("[chars] %s: its body %s not made: %s", a->name, a->shoes_wear, report);
             if (f) fclose(f);
             free(out);
         }

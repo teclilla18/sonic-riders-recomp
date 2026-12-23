@@ -194,3 +194,17 @@ Seventh pass (2026-12-23, the user's test of V2):
 - Not reproduced: "invisible on the card with her board" (visible here with the user's own picture settings too);
   "Wave's voice in the countdown" (line 0x13 is muted; the lines asked for from the intro to GO on Shoes and on a
   board were 05, 02, 37, 10, 03, 0C: none known as a voice). Ask for the exact moment / a clip.
+
+Eighth pass (2026-12-23, user: the whole V2 figure looks off; her own body with only the heels of the model):
+- `running_shoes_model_body = shoes-barefoot.pack` (character.ini): the model in `running_shoes_model` is only WORN.
+  The game draws the body from that pack (her Shoes body without the mesh sets of the ankle and toe joints,
+  `refit(..., drop_joints)`, composed as P<letter>97) and our renderer draws the model over it (rr_anim.c `worn`:
+  no collapse of the game's pose, racer tag 1, the draw goes on after `custom_racer_send`).
+- 97 is served only in a race's load (`char_slots_shoes_bare`: top mode race / multiplayer; the menu flag is still 1
+  while a race loads, so it cannot tell); the menus' card keeps 98, the whole body.
+- The pair: `smd_to_glb.py --only shoes --ankle Foot_L=0.116,0.226,-0.049 --ankle Foot_R=-0.116,0.226,-0.049`
+  (the base skeleton's ankle places in its bind pose, read from shoes-body.rest nodes 62 / 67); `--ankle` makes each
+  shoe one stiff piece on its side's bone. motion-map.ini lists only the two Foot joints (`follow = 94:62 100:67`):
+  in the plain follow mode a part moves by (base joint - FIRST joint listed for that base), so listing every joint
+  put the pair on the ground under her.
+  [tested: PC race pictures, start line and run; log "PY97". Not seen from the side or front yet.]

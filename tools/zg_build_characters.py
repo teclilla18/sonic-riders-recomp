@@ -226,6 +226,10 @@ def main():
                     # that racer's own joint matrices (the body's are shifted onto its parts): what its clips are read against
                     with open(os.path.join(cdir, "shoes-body.rest"), "wb") as f:
                         f.write(refit.base_binds)
+                    # the same without its footwear (ankle and toe joints): the body under footwear worn as a model
+                    # (character.ini running_shoes_model_body)
+                    with open(os.path.join(cdir, "shoes-barefoot.pack"), "wb") as f:
+                        f.write(refit(os.path.join(work, "body"), riders_file(a.riders, "P%s00" % shoes_base), set(left_out), {48, 49, 52, 53})[0])
                     # native/P_Z: its riding set on the Shoes, the base's skate set without any attack prop
                     from zg_refit_racer import propless_pack
                     os.makedirs(os.path.join(cdir, "native"), exist_ok=True)

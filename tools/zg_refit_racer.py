@@ -491,7 +491,7 @@ def subset_model(body_dir, out_dir, joints):
         f.write(bytes(m.d))
 
 
-def refit(body_dir, base_pack, drop_sets=()):
+def refit(body_dir, base_pack, drop_sets=(), drop_joints=()):
     m = Model(open(os.path.join(body_dir, "model.gno"), "rb").read())
     parts = archive_parts(unpack(base_pack) if base_pack[:1] == b"\x80" else base_pack)
     base_model = next(p[2] for p in parts if p[0] == 0 and p[1] == 0)
@@ -564,7 +564,7 @@ def refit(body_dir, base_pack, drop_sets=()):
             rec = bytes(m.d[m.at(sets + 0x24 * i):m.at(sets + 0x24 * (i + 1))])
             node, bone = struct.unpack_from(">ii", rec, 16)
             joint = own_slot_joint.get(bone, node) if bone >= 0 else node
-            drop = index in drop_sets or node == GEAR_JOINT or joint == GEAR_JOINT or (0 <= node < len(hidden) and hidden[node])
+            drop = index in drop_sets or joint in drop_joints or node == GEAR_JOINT or joint == GEAR_JOINT or (0 <= node < len(hidden) and hidden[node])
             index += 1
             if drop:
                 continue

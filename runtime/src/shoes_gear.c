@@ -640,7 +640,8 @@ void shoes_path(Cpu* cpu) {
     was[len] = 0;
     /* the character's own default file: his real shoes, no skates. An added character: its file for the Shoes (98) */
     st8(name + (uint32_t)b + 2, rs_row_added(row) ? '9' : '0');
-    st8(name + (uint32_t)b + 3, rs_row_added(row) ? '8' : '0');
+    int char_slots_shoes_bare(int row);
+    st8(name + (uint32_t)b + 3, rs_row_added(row) ? (char_slots_shoes_bare(row) ? '7' : '8') : '0');  /* 97: under a worn model */
     if (len == 5) st8(name + (uint32_t)b + 4, 0);  /* the full model in multiplayer too (see Shadow's above) */
     static int logged;
     if (logged++ < 16) rt_log("[shoes] file %s served as the character's own %c%c00%s", was, s[b], s[b + 1],

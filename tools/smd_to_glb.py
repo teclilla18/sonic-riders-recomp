@@ -9,6 +9,8 @@ renderer draws: for the model an added character wears on its Running Shoes (doc
                                                 footwear and its fur without the same fur at the wrists)
         [--solid <0-255>]                       see-through pictures (fur shells) become solid, laid over that grey: for a
                                                 drawing that does not cut pictures out (the card picture)
+        [--ankle <bone>=<x>,<y>,<z>[,<size>]]   footwear worn on another body: the points on that bone's side are sized
+                                                about the bone and moved so it stands at that place (output units)
         [--open-eyes <degrees>]                 lift the upper lids (bones EyeLidUp*, Eyelash*) round the eye by that angle
                                                 and lower the lower ones a little: a reference pose with closed eyes
 
@@ -75,7 +77,7 @@ def bone_places(bones, rows):
 
 def main():
     a = sys.argv[1:]
-    opts = {"--skip": [], "--only": [], "--hang": [], "--open-eyes": [], "--bones": [], "--solid": []}
+    opts = {"--skip": [], "--only": [], "--hang": [], "--open-eyes": [], "--bones": [], "--solid": [], "--ankle": []}
     rest = []
     while a:
         if a[0] in opts:
@@ -90,7 +92,7 @@ def main():
             bones, rows = b, r
         tris += t
     place = bone_places(bones, rows)
-    skinned = not opts["--only"]
+    skinned = not opts["--only"] or bool(opts["--ankle"])   # footwear worn on a body keeps its joints
 
     def keep(mat):
         m = mat.lower()
@@ -129,6 +131,20 @@ def main():
     def conv(p):   # Z up, facing -Y  ->  Y up, facing +Z
         return (p[0] * scale, p[2] * scale, -p[1] * scale)
 
+    ankles = []
+    for o in opts["--ankle"]:
+        bn, v = o.split("=")
+        v = [float(x) for x in v.split(",")]
+        bi = next(i for i in bones if bones[i][0] == bn)
+        ankles.append((conv(place[bi]), v[:3], v[3] if len(v) > 3 else 1.0, bi))
+    if ankles:
+        plain = conv
+
+        def conv(p):
+            q = plain(p)
+            a, to, size, _ = min(ankles, key=lambda k: abs(k[0][0] - q[0]))
+            return tuple(to[k] + (q[k] - a[k]) * size for k in range(3))
+
     carried = tuple(t for o in opts["--bones"] for t in o.split(","))
     groups = {}
     for mat, tri in tris:
@@ -165,6 +181,8 @@ def main():
                     if top in chain:
                         p = turned(p, about, ang)
                         n = turned(n, [0, 0, 0], ang)
+                if ankles:   # worn footwear is one stiff piece on its side's bone
+                    links = [(min(ankles, key=lambda k: abs(k[0][0] - plain(p)[0]))[3], 1.0)]
                 total = sum(w for _, w in links) or 1.0
                 if lids:
                     wu = sum(w for b, w in links if b in up) / total

@@ -2734,8 +2734,10 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
         const int idx = racer_index(racer), custom = custom_racer_on(idx);
         static int off = -1;
         if (off < 0) off = getenv("SR_CR_NOGEAR") != NULL;
-        g_gear_only = custom && !off && !registry_gear_model(idx) && !ld32(GAME_MENU_FLAG);
-        gx_racer_tag(custom && !g_gear_only ? 2u : 1u);
+        int registry_shoes_model_over(int racer);
+        const int over = custom && registry_shoes_model_over(idx);  /* a model only worn: the game's body stays */
+        g_gear_only = custom && !over && !off && !registry_gear_model(idx) && !ld32(GAME_MENU_FLAG);
+        gx_racer_tag(custom && !over && !g_gear_only ? 2u : 1u);
     }
     if (racer == GAME_PLAYERS) clip_log(racer, racer, 0);
     g_draws++;
@@ -2846,14 +2848,17 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     }
     if (!built) build_pose(ri);
     const int custom = custom_racer_on(ri);
-    if (custom) {
+    int registry_shoes_model_over(int racer);
+    const int worn = custom && registry_shoes_model_over(ri);
+    if (custom && worn) memcpy(g_mw_pose, g_mw, sizeof g_mw[0] * (size_t)n);
+    else if (custom) {
         const char* registry_gear_model(int racer);
         memcpy(g_mw_pose, g_mw, sizeof g_mw[0] * (size_t)n);  /* our pose, for a model that follows it (the Shoes) */
         memset(g_mw, 0, sizeof g_mw[0] * (size_t)n);  /* the game's model collapses to a point */
         /* on one of the game's own gears the gear node keeps the game's pose: its meshes are drawn (gear_only_begin) */
         if (n > GO_GEAR_NODE && !registry_gear_model(ri)) memcpy(g_mw[GO_GEAR_NODE], g_gw[GO_GEAR_NODE], sizeof g_mw[0]);
     }
-    else race_jets(X, ri, racer, obj);
+    if (!custom || worn) race_jets(X, ri, racer, obj);
     if (getenv("SR_RRANIM_FEET") && n > 68) {  /* diagnostics: ankles and toes, model space relative to the root base */
         Mtx bi, a1, a2, t1, t2;
         if (m_inv(bi, base)) {
@@ -2962,7 +2967,7 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
             }
         }
         custom_racer_send(ri, racer, &m[0][0], &g[0][0]);
-        return;
+        if (!worn) return;
     }
     const int shadow_aura = super_shadow_racer(racer) && super_shadow_uses_default_model();
     const int air_shoes = shadow_shoes_racer(racer);

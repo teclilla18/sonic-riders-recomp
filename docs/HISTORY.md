@@ -4369,3 +4369,5 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - Seventh pass: V2 with her fur shells (I had taken them for flames and left them out) and open eyes; card shoes
   with fur, smaller; one small quick blue ball at level 3 and a blue boost flame on the Shoes at level 3; head set
   down on the board body [tested: PC pictures; eyes in a Blender render]. Two reports not reproduced (note).
+- Eighth pass: the whole V2 figure is out (user); on the Shoes she is her own body again, with only the model's
+  heels worn on her feet (`running_shoes_model_body`, body file 97 without boots in a race) [tested: PC pictures].
