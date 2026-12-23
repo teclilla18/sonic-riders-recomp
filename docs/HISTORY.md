@@ -4204,3 +4204,17 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - **RELEASED v0.15.6 · Online Fixes (2026-12-23, user's OK).** main fast-forwarded to 82da9aab and tagged there; ten zips on the
   release page (SHA-256 compared with the local files), the automatic Discord announcement went out, v0.15.5's page points to it, both easy-read
   guides republished, website updated (gh-pages). The zips' VERSION says 0a38e45d: only docs changed between it and the tag.
+
+## 2026-12-23 · Story Mode picker: player 2 was dropped (split screen)
+
+- User report. Reproduced on PC (main 3ba92066): player 2 joins the story's Player Entry, the race starts in 1P [confirmed].
+  The story manager (8193B84C) sets one human (8021B8C8 / 8021B8C4 = 1) and makes racers 2-8 CPU; the original story is 1P only.
+- Fix (`runtime/src/story_pick.c`, branch `claude/story-split`): player 2's pick is kept at Player Entry's end (8193F6C0) and set
+  after the story's racer loop (racer 2 human, both counts 2, 8021BB74 = 1). A main opponent in racer 2's place (race header +3 = 1)
+  becomes racer 3 (8193BE04). The win check's racer (8193BE28) is whichever player finished, so either one's win counts. The
+  two-player HUD (818201C8) opened the pause menu over FAILED / Retry?: it lacks the 1P HUD's 81A16CCE != 3 test (8182202C).
+- Tested on PC, scripted, Heroes race 1 with 1 lap: both drive; a race finished with both players: results, save, scene, Player Entry
+  for race 2; player 1 or 2 alone finishing gives no FAILED (the race waits for the other player); all CPUs ahead: FAILED, Retry = Yes
+  brings both back; opponent moved (Jet put in entry 1 by a poke); one player as before.
+- NOT tested: later chapters and Babylon, "beat the opponent" goals for real, Switch / Android builds, hands-on play. Players 3 and 4
+  can still join on Player Entry but do not race.

@@ -51,6 +51,12 @@ static int g_have_pick;  /* a pick is waiting for the story's next race */
 static int32_t g_resume = -1;   /* story step counter to go on from, -1 = none */
 static uint8_t g_port;  /* the story player's pad: the one whose A opened the story (menu work +0x3D) */
 static uint8_t g_resume_story;  /* story byte 81A8C264 (0 Heroes, 1 Babylon) */
+/* Split screen: player 2 who joined Player Entry races too. The game's own story is 1P, so story_pick_after()
+ * does for the second racer what Player Entry does for a race (8193F5BC-8193F5D0). */
+static int g_humans = 1;
+static int g_pick2_char, g_pick2_gear;
+static int g_two_players;     /* this race has player 2 */
+static int g_opponent_moved;  /* the main opponent was in racer 2's place and is racer 3 now */
 static int choose_on(void) {  /* the option (Game rules), or SR_STORY_CHOOSE=1/0 for tests */
     const char* e = getenv("SR_STORY_CHOOSE");
     if (e && *e) return *e == '1';
@@ -129,6 +135,18 @@ uint32_t story_pick_resume(uint32_t screen, uint32_t task, uint32_t menu_work) {
     rt_log("[story] Story menu: Player Entry for the next race (pad %d)", g_port + 1);
     return 0x17;
 }
+/* Player Entry's own end (8193F6C0): its humans are now the first racers. The menu's story exit that follows
+ * puts the counts back to one player, so keep player 2 here. */
+void story_pick_entry_done(uint32_t humans) {
+    if (!g_choosing) return;
+    g_humans = humans >= 2 ? 2 : 1;
+    if (g_humans < 2) return;
+    uint32_t r2 = GAME_PLAYERS + GAME_PLAYER_SIZE;
+    g_pick2_char = ld8(r2 + 0xBAu);
+    g_pick2_gear = ld8(r2 + 0xBBu);
+    rt_log("[story] Player Entry: player 2 character %d gear %d", g_pick2_char, g_pick2_gear);
+}
+
 void story_pick_exit(void) {
     if (!g_choosing) return;
     g_choosing = 0;
@@ -143,8 +161,48 @@ void story_pick_exit(void) {
     story_pick_set(ld8(r + 0xBAu), ld8(r + 0xBBu));
 }
 
+/* The story's own dialog is up (FAILED / Retry?, pause state 81A16CCE = 3). The 1P HUD then leaves the pause menu
+ * alone (818242C4); the two-player HUD never met a story race and would open it on top. */
+int story_pick_dialog(void) { return g_two_players && ld8(0x81A16CCEu) == 3; }
+
+static void add_second_player(uint32_t r2, uint32_t header) {
+    if (ld8(header + 3u) == 1) {  /* the main opponent sits where player 2 goes: one place further back */
+        uint32_t r3 = r2 + GAME_PLAYER_SIZE;
+        st8(r3 + 0xBAu, ld8(r2 + 0xBAu));
+        st8(r3 + 0xBFu, ld8(r2 + 0xBFu));
+        st8(r3 + 0xBBu, ld8(r2 + 0xBBu));
+        st8(r3 + 0x08u, ld8(r2 + 0x08u));
+        g_opponent_moved = 1;
+    }
+    g_two_players = 1;
+    st8(r2 + 0xBAu, (uint8_t)g_pick2_char);
+    st8(r2 + 0xBFu, (uint8_t)g_pick2_char);
+    st8(r2 + 0xBBu, (uint8_t)g_pick2_gear);
+    st8(r2 + 0xBCu, 0);  /* not CPU */
+    st8(r2 + 0xBDu, 0);
+    st8(r2 + 0x08u, 0);
+    st32(GAME_HUMAN_COUNT, 2);
+    st32(0x8021B8C4u, 2);
+    st32(0x8021BB74u, 1);  /* multiplayer */
+    rt_log("[story] racer 2: player 2, character %d gear %d%s", g_pick2_char, g_pick2_gear,
+           g_opponent_moved ? ", main opponent moved to racer 3" : "");
+}
+/* the main opponent's racer number for the race (8193BE04, 0xFF = none) */
+uint32_t story_pick_opponent(uint32_t index) { return g_opponent_moved && index == 1 ? 2 : index; }
+/* The story manager judges the race by one racer (8193BE24: r4 = racer 1): finished (+0xBA8 bit 0x80000) or the
+ * goal reached (+0xBB0 bit 0x80). With two players either one's win counts (user's rule for shared story). */
+uint32_t story_pick_judge(uint32_t racer) {
+    if (!g_two_players) return racer;
+    for (uint32_t i = 0; i < 2; i++) {
+        uint32_t q = GAME_PLAYERS + i * GAME_PLAYER_SIZE;
+        if ((ld32(q + 0xBA8u) & 0x80000u) || (ld32(q + 0xBB0u) & 0x80u)) return q;
+    }
+    return racer;
+}
+
 /* after the loop: the chosen gear (the original character follows the chosen one) */
-void story_pick_after(void) {
+void story_pick_after(uint32_t header) {
+    g_two_players = g_opponent_moved = 0;
     g_have_pick = 0;  /* the pick is used by this race; the next race asks again */
     if (g_pick_char < 0 || g_pick_char > 16) return;
     uint32_t r = GAME_PLAYERS;
@@ -153,4 +211,5 @@ void story_pick_after(void) {
         st8(r + 0xBBu, (uint8_t)g_pick_gear);
         rt_log("[story] racer 1: gear %d", g_pick_gear);
     }
+    if (g_humans == 2 && choose_on()) add_second_player(r + GAME_PLAYER_SIZE, header);
 }

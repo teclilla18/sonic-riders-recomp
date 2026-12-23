@@ -693,15 +693,25 @@ decl int netplay_intro_zones(void);
 # task (fn 8193B84C) copies the race's racer list into the racers in the loop 8193BD28-8193BDD0 (r26 = entry,
 # r24 = entry pointer, r25 = racer); 8193BD2C sign-extends entry r26's character in r4: entry 0 is the player.
 decl uint32_t story_pick_char(uint32_t entry, uint32_t list_char);
-decl void story_pick_after(void);
+decl void story_pick_after(uint32_t header);
+decl uint32_t story_pick_opponent(uint32_t index);
+decl uint32_t story_pick_judge(uint32_t racer);
 8193BD2C before { c->r[4] = story_pick_char(c->r[26], c->r[4]); }
-8193BDD4 before { story_pick_after(); }
+8193BDD4 before { story_pick_after(c->r[27]); }
+# two players: the main opponent's racer number, and the racer the win check looks at (either player)
+8193BE04 after { c->r[4] = story_pick_opponent(c->r[4]); }
+8193BE28 before { c->r[4] = story_pick_judge(c->r[4]); }
+# two-player HUD (fn 818201C8): no pause menu over the story's FAILED / Retry? (r5 = one of its conditions)
+decl int story_pick_dialog(void);
+8182202C before { if (story_pick_dialog()) c->r[5] = 0; }
 # The picker: the Story menu's A sends the menu to Player Entry (0x18) instead of the fade-out (0); the menu's
 # story exit case (exit kind 3, after the racer swap loop) hands Player Entry's pick to story_pick_set.
 decl uint32_t story_pick_menu(uint32_t screen, uint32_t task, uint32_t menu_work);
 decl void story_pick_exit(void);
 81914208 before { c->r[0] = story_pick_menu(c->r[0], c->r[30], c->r[31]); }
 819152C0 before { story_pick_exit(); }
+decl void story_pick_entry_done(uint32_t humans);
+8193F6C0 before { story_pick_entry_done(c->r[17]); }
 # Player Entry's Back goes to Track Select (0x16, r3; r31 = menu work): back to the Story menu instead
 decl uint32_t story_pick_back(uint32_t screen, uint32_t menu_work);
 81914B48 before { c->r[3] = story_pick_back(c->r[3], c->r[31]); }

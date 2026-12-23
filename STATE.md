@@ -2,6 +2,13 @@
 
 **v0.15.6 is RELEASED (2026-12-23, tag at 82da9aab).** Everything below marked "in v0.15.6" is public now.
 
+## Story Mode picker: two players in split screen (2026-12-23, for the next release)
+
+**Implemented** on `claude/story-split`: with "Choose story character" on, player 2 who joins on Player Entry races
+too (before: dropped at the race start). Either player's finish counts. **Tested** on PC only, scripted, Heroes race 1
+(docs/HISTORY.md 2026-12-23). **Not tested:** later chapters, Babylon, Switch / Android builds, hands-on play.
+**Not accepted** yet. Open: players 3 and 4 can join on Player Entry but do not race.
+
 ## v0.15.6 · Online Fixes: what it holds
 
 NET_COMPAT **50** (v0.15.5 was 49): old and new versions cannot meet online, so every platform is released together.

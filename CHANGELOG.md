@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Story Mode: two players in split screen.** With "Choose story character" on, a second player who joined on the
+  character screen was left out when the race started. Now both race, each in their own half, and the story goes on
+  when either of you reaches the goal. Up to two players; offline only.
+
 ## v0.15.6 · Online Fixes (2026-12-23)
 
 - **Everyone in a room needs v0.15.6.** This is online version 50 (the Chaos Emerald options below change the race itself), so it cannot meet v0.15.5 or older online.
