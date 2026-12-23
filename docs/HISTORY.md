@@ -4229,6 +4229,16 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - NOT tested: later chapters and Babylon, "beat the opponent" goals for real, Switch / Android builds and speed with 3-4 views and 8
   racers, hands-on play.
 
+## 2026-12-23 Local Network: a host address with letters and a port (Discord request)
+
+- Was: the native field took digits and dots, lan_lobby_join used inet_pton and always port 7778, so a server name could not be
+  typed or found. Now names and `:port` (lan_address.h), looked up on a helper thread (15 s limit); the picture shows the
+  end of a long address. The room and its race share one socket (lan_lobby_take_game), so one forwarded port is enough.
+- Tests: tests/lan_address_test.c; `SR_AUTO_LOCAL=1` on a `SR_AUTO_ONLINE=host` copy and `SR_AUTO_LOCAL=<address>` on
+  `join` copies drive Local Network by themselves. Three PC copies, one through a one-port forwarder by name: race phase E at
+  frame 1378, 7,800 frames equal [confirmed]. lan_lobby.c compiles for Android 64 / 32, Switch and Linux.
+- NOT tested: real servers or tunnels, phones, hand typing. Found, not changed: these rooms use a fixed 4-frame delay.
+
 ## 2026-12-23 · PowerVR phones: race graphics prepared at the first start (#45)
 
 - Reporter's logs of v0.15.5-pvr-fix2 (Redmi A3, GE8320, 0.75x): the made-to-measure EFB is in use (827x396; GPU 7-10 ms in

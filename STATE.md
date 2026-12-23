@@ -9,6 +9,15 @@ too (before: dropped at the race start). Any player's finish counts and the race
 only, scripted, Heroes race 1 with 1-4 players (docs/HISTORY.md 2026-12-23). **Not tested:** later chapters, Babylon,
 real "beat the opponent" chapters, Switch / Android builds and speed, hands-on play. **Not accepted** yet.
 
+## Local Network: addresses with letters and ports (2026-12-23, on main, not released)
+
+**Implemented:** the address field takes a name and an optional `:port` (lan_address.h, lan_lobby.c; looked up on a helper
+thread). NET_COMPAT unchanged. **Tested** on PC only: `tests/lan_address_test.c`; a self-driving three-player room, one
+guest by name through a one-port UDP forwarder, one by number: 7,800 frames equal, about 6,400 of them racing; a wrong
+name gives its message. **Not tested:** a real server or tunnel, phones, typing by hand. **Not accepted** yet.
+Known: Local Network rooms always use a 4-frame input delay (lan_lobby_take_game), so over a VPN or a tunnel with more
+than about 65 ms of ping, presses arrive late.
+
 ## v0.15.6 · Online Fixes: what it holds
 
 NET_COMPAT **50** (v0.15.5 was 49): old and new versions cannot meet online, so every platform is released together.
@@ -104,7 +113,7 @@ included). Each release: build the PS5 zip too and say it was not run on hardwar
   racers; docs/notes/eight-players.md.
 - Switch 2 online needs a hardware run before it can be switched on again; Switch 1 cannot hold 8 racers at speed.
 - #45: race graphics prepared at the first start: **implemented**, **tested** on the S23 only (acting as a Redmi),
-  branch `claude/pvr-first-start`, for the next release (docs/HISTORY.md 2026-12-23). Still needs a race on a PowerVR phone; #42 one-setting-at-a-time tests on Mali.
+  merged to main 2026-12-23, not released, for the next release (docs/HISTORY.md 2026-12-23). Still needs a race on a PowerVR phone; #42 one-setting-at-a-time tests on Mali.
 - #6 rare post-race "Now Loading" hang: the new `[stuck]` log report should catch it (docs/notes/loading-hang.md).
 - Test a real Steam Deck against another device; Super Sonic overhaul is plan only.
 - v1.0 scope: #37 volume sliders, achievements, music packs; roadmap in docs/notes/architecture-roadmap.md.
