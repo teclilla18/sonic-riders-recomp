@@ -73,6 +73,7 @@ to 8 KB). "PC" = desktop build only. Details: grep the variable in this file and
 - `SR_BUGREPORT=1` (PC/Linux): write the menu's bug-report zip at start-up (test).
 - `SR_NOGAMEPADS=1` (PC): never open real gamepads, so scripted tests send no rumble to the player's controller and read none of its buttons.
 - `SR_PADS=N`: connect ports 1..N without gamepads (PC). `SR_CARD=<path>`: memory card image (both targets).
+- `SR_TEST_NOLEADFIX=1` (comparison runs): the end-of-race screens with player 1 gone as before 2026-12-22 (the seat that answers for them is silenced; the room sits on the save notice). `SR_AUTO_LASTLAP=2` (self-driving online tests, every machine): 5 s after each race's start every racer is on the lap count itself, so the first crossing of the line is the finish (`=1`: on lap 2, a race of about a minute for racers the game's CPU drives; the `SR_AUTO_DRIVE` players do not get round a lap).
 - `SR_TEST_MENU=1` / `<tab>` / `mods`: start with the settings menu open on that tab.
 - `SR_FRAMERATE=0/1/2`: 60 fps / Auto / 30 fps for tests (settings.c). `SR_TEST_GAME_LOAD_MS=DRAW[:LOGIC]`: busy-wait on the game thread to imitate a slow console.
 - `SR_HANDHELD_GPU=0` (Switch): don't apply the 384 MHz handheld GPU profile.
