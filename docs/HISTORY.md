@@ -4090,3 +4090,22 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   the direct link was up; the link itself would allow less. Not changed here.
 - Not tested: a player with custom music in this combination (tested on its own branch on 12-21), the Mac, more
   than two devices, the Switch.
+
+## 2026-12-23 · v0.15.6 · Online Fixes prepared (not released): compile check on every target
+
+- **What:** branch `claude/release-0156` from main 50ac948e (= v0.15.5 + save notice, Chaos Emerald options, borderless
+  fullscreen, PC picture work, PS5 alpha, custom-music and same-house online fixes). Version name proposed, not decided.
+  NET_COMPAT 50: no online play with v0.15.5 or older, so all platforms have to come out together.
+- **Compiled from 50ac948e [confirmed], all clean configures:** Windows, Android arm64 and armv7, Switch, Switch 2 (each with
+  its online build). From the drafts on top of it (docs only): Linux (Ubuntu in WSL, clang), PS5 (Windows route, build
+  kit 66c3091552b8, signed title folder made), No-PC runtime objects arm64 and armv7 (`claude/nopc-release-0156` = the
+  v0.15.5 No-PC line e177011d + this branch, merged without conflicts).
+- **Shaders:** gx.frag changed since v0.15.5 (racer mask, shine per vertex); all 48 Switch
+  shaders report per_warp_scratch 0 and 113 phone / Vulkan shader modules validate (tools/test_vk_shaders.py) [confirmed].
+- **Not built:** Mac and iPhone / iPad (only on the Mac). Not run: any of these builds; this was a compile check. The
+  online fixes ran on a PC + phone room before the picture merge (entry 2026-12-22 above).
+- **Found while preparing:** the Mac zip's read-me still said iPhone and iPad cannot race online, and the iPhone / iPad
+  zip's said the same (wrong since v0.15.5): fixed in make_release.py. The No-PC version code has to be 40 or
+  higher: the two PowerVR test apps (release-signed) used 38 and 39.
+- **Waiting:** the room-start freeze fix (branch `claude/online-start-freeze`), the PowerVR fixes, Sandbox test, final
+  zips, Mac and iOS.
