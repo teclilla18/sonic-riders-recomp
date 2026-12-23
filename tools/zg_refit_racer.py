@@ -175,7 +175,7 @@ def write_texture_archive(entries):
     return bytes(out)
 
 
-def fire_texture(blob):
+def fire_texture(blob, flames_only=False):
     """A 16-bit (RGB5A3) GVR texture's picture replaced by bright fire: a hot yellow-white field with orange licks.
 
     The size and layout stay the blob's own; any other format is returned as it is.
@@ -202,7 +202,8 @@ def fire_texture(blob):
                     o += 2
     # the mark the game's renderer knows a fire picture by (gx_texture.c fire_texture_check): the first four texels
     # magenta, green, magenta, green. A marked picture is repainted every frame with moving flames.
-    for i, val in enumerate((0xFC1F, 0x83E0, 0xFC1F, 0x83E0)):
+    # (flames_only: magenta, green, green, magenta: the prop's solid shape is not drawn at all, only flames in its place)
+    for i, val in enumerate((0xFC1F, 0x83E0, 0x83E0, 0xFC1F) if flames_only else (0xFC1F, 0x83E0, 0xFC1F, 0x83E0)):
         out[g + 16 + 2 * i], out[g + 17 + 2 * i] = val >> 8, val & 255
     return bytes(out)
 
@@ -267,8 +268,7 @@ def blade_points(pts, hand=None):
     """A long tool's points re-formed into a flat sword: thin grip, a guard, a blade that tapers to a point.
 
     Along its longest spread. `hand` is where the hand holds the tool (the prop's joint, in the points' own space):
-    the end nearer to it becomes the grip, and the grip's middle is put on the hand itself. A tool held nowhere near
-    an end (one that is thrown and spins round its middle) takes its narrower end as the grip and keeps its middle.
+    the narrower end (the tool's handle) becomes the grip, and the grip's middle is put on the hand.
     """
     c, (ax, bx, cx) = principal_axes(pts)
     co = [[sum((q[k] - c[k]) * axis[k] for k in range(3)) for axis in (ax, bx, cx)] for q in pts]
@@ -277,33 +277,48 @@ def blade_points(pts, hand=None):
     bmax = max(abs(q[1]) for q in co) or 1.0
     ends = [[abs(q[1]) for q in co if (q[0] - lo) / length < 0.3], [abs(q[1]) for q in co if (q[0] - lo) / length > 0.7]]
     flip = (sum(ends[0]) / max(1, len(ends[0]))) > (sum(ends[1]) / max(1, len(ends[1])))  # the handle is the narrow end
-    held = None
+    # Measured in the running game (SR_FXLOG, 2026-12-22): the hand is about a sixth of the tool's length from its
+    # narrow end in every model of the tool, also in the one whose joint sits at the tool's middle.
+    h = 1.0 - 0.165 if flip else 0.165
     if hand is not None:
-        h = (sum((hand[k] - c[k]) * ax[k] for k in range(3)) - lo) / length
-        if h < 0.3 or h > 0.7:
-            flip = h > 0.5
-            held = lo + h * length
-    half = 0.17 * length
+        hj = (sum((hand[k] - c[k]) * ax[k] for k in range(3)) - lo) / length
+        if (hj > 0.7) == flip and (hj < 0.3 or hj > 0.7):
+            h = hj   # the joint is at the handle: the hand itself
+    held = lo + h * length
+    half = 0.075 * length
     blade = 0.72 * length  # a sword is shorter than the tool it replaces
     sign = -1.0 if flip else 1.0
-    if held is not None:
-        start = held - sign * 0.085 * blade   # the grip (the first 0.17 of the sword) has its middle in the hand
-    else:
-        start = (lo + hi) / 2 - sign * 0.5 * blade
+
+    # the tool's own cross-section is not kept (a wrench's jaw would stay a fork): only on which side of the middle a
+    # point lies, in the blade's width and in its thickness
+    def ref(k):
+        v = sorted(abs(q[k]) for q in co if abs(q[k]) > 1e-5)
+        return v[len(v) // 3] if v else 1.0
+    bref, cref = ref(1), ref(2)
+    # A tool is a bare handle and a head with most of its points. The handle's free end becomes the pommel, the
+    # place where the head begins the end of the grip, and the head is drawn out into the guard and the blade.
+    ts = sorted(((q[0] - lo) / length if not flip else 1.0 - (q[0] - lo) / length) for q in co)
+    gap = max(range(1, len(ts)), key=lambda i: ts[i] - ts[i - 1]) if len(ts) > 1 else 0
+    end_a, start_b = (ts[gap - 1], ts[gap]) if gap and ts[gap] - ts[gap - 1] > 0.2 else (0.12, 0.2)
     out = []
     for a, b, cc in co:
         t = (a - lo) / length
         if flip:
             t = 1.0 - t
-        if t < 0.17:
-            w = 0.22
-        elif t < 0.23:
-            w = 1.0
+        if t <= end_a:                       # the handle's end: the pommel
+            pos, w = -0.085 + 0.03 * (t / end_a if end_a > 0 else 0.0), 0.22
         else:
-            w = 0.1 + 0.6 * (1.0 - (t - 0.23) / 0.77) ** 0.8
-        nb = (b / bmax) * w * half
-        nc = cc * 0.35
-        na = start + sign * t * blade
+            u = max(0.0, (t - start_b) / (1.0 - start_b)) if start_b < 1.0 else 0.0
+            if u < 0.05:                     # where the head begins: the end of the grip
+                pos, w = 0.085, 0.22
+            elif u < 0.15:                   # the guard
+                pos, w = 0.10, 1.0
+            else:                            # the blade, to its point
+                v = (u - 0.15) / 0.85
+                pos, w = 0.115 + 0.80 * v, 0.03 + 0.50 * (1.0 - v) ** 0.8
+        nb = max(-1.0, min(1.0, b / bref)) * w * half
+        nc = max(-1.0, min(1.0, cc / cref)) * 0.022 * length * (1.0 if w > 0.6 or pos < 0.09 else 0.6)
+        na = held + sign * pos * blade
         out.append(tuple(c[k] + na * ax[k] + nb * bx[k] + nc * cx[k] for k in range(3)))
     return out
 
@@ -322,7 +337,7 @@ def attack_pack(base_set, body_textures, ball_texture=None, blade_texture=None):
     """
     parts = archive_parts(unpack(base_set) if base_set[:1] == b"\x80" else base_set)
     body = {n.lower() for n in body_textures}
-    fire_blob = None
+    fire_blob = ball_blob = None
     for p in parts:  # a 16-bit effect texture of this set, as the fire's carrier (64 x 64 or larger)
         if p[2] is None or p[2][:4] == b"NGIF":
             continue
@@ -331,6 +346,7 @@ def attack_pack(base_set, body_textures, ball_texture=None, blade_texture=None):
                 g = blob.find(b"GVRT")
                 if g >= 0 and blob[g + 11] == 5 and struct.unpack_from(">H", blob, g + 12)[0] >= 64 and fire_blob is None:
                     fire_blob = fire_texture(blob)
+                    ball_blob = fire_texture(blob, True)
         except (struct.error, ValueError, IndexError):
             pass
     for k, p in enumerate(parts):
@@ -401,7 +417,7 @@ def attack_pack(base_set, body_textures, ball_texture=None, blade_texture=None):
                     except (struct.error, ValueError, IndexError):
                         break
                     if fire_blob:
-                        q[2] = write_texture_archive([(n, fire_blob if n.lower() == ball_texture.lower().replace(".gvr", "") or
+                        q[2] = write_texture_archive([(n, ball_blob if n.lower() == ball_texture.lower().replace(".gvr", "") or
                                                       n.lower() == ball_texture.lower() else b) for n, b in tex])
                     break
         p[2] = bytes(m.d)

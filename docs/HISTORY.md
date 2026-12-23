@@ -4315,3 +4315,12 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - Test note: `-Char 09` alone races Wave; Blaze needs `3640:DOWN,3646:-DOWN` in the route.
 - Unproven: how it sounds, 2-4 players, online, devices. Silver's boost: no difference found in the clips; waiting
   for the user's description.
+
+- Evening (user's test of the above): the base's voice before the countdown was sound line 0x13 (now muted,
+  [confirmed by log]); boost flame and sound limited to level 3 and to boosts with air left (`boost_level`), the
+  flame laid level; no halo on a fire attacker from level 2; the ball's solid shape is no longer drawn (flames
+  only) [code path confirmed by log, no clear picture of the ball itself]; the "sword" was still a wrench with its
+  jaw (read as a guard at the far end): rebuilt as pommel, grip, guard and pointed blade with the hand on the grip
+  [tested: PC pictures]. The two CC0 sound clips are tracked (guard list OWN_SOUND, the user's decision).
+  Agent note: a background job does not see the caller's variables; a run without SR_CUSTOM_ROOT races other
+  characters.

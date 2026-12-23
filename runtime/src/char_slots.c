@@ -83,6 +83,7 @@ typedef struct {
     uint8_t own_set[26];    /* the set letters its files folder brings (P?<letter>) */
     int boost_pass;         /* boost_pass = <level 1-3>: from that gear level its boost goes through rivals and still hits them */
     int boost_snd, attack_snd[3];  /* boost_sound, attack_sound_<1-3> = <file.wav> [, <gain dB>]: voice_bank.c handles */
+    int boost_level;        /* boost_level = <1-3>: boost_effect and boost_sound only from that gear level (default 1) */
     int boost_fx;           /* boost_effect = fire: 2 (a cone of flame round the racer while it boosts) */
     int attack_fx;          /* attack_effect = psychic: 1 (a cyan aura on the attacker and on the racer it hits) */
     uint8_t* tile_px;
@@ -183,9 +184,14 @@ int char_slots_added_racer(uint32_t racer) {
     for (int i = 0; i < g_nadded; i++) if (g_added[i].id == id) return 1;
     return 0;
 }
-int char_slots_boost_fx(int id) {
+/* the boost effect of this racer now: its character's boost_effect while it boosts with air left, at boost_level or above */
+static int boost_fx_now(const Added* a, uint32_t racer) {
+    return (ld32(racer + 0xA28u) & 0x400u) && ld32(racer + 0x984u) != 0 && (int)ld8(racer + 0x102Eu) + 1 >= a->boost_level;
+}
+int char_slots_boost_fx(uint32_t racer) {
+    const int id = ld8(racer + 0xBAu);
     for (int i = 0; i < g_nadded; i++)
-        if (g_added[i].id == id) return g_added[i].boost_fx;
+        if (g_added[i].id == id) return g_added[i].boost_fx && boost_fx_now(&g_added[i], racer) ? g_added[i].boost_fx : 0;
     return 0;
 }
 int char_slots_attack_fx(int id) {
@@ -285,6 +291,7 @@ static int read_ini(Added* a, const char* dir, const char* folder) {
                 else if (k[13] >= '1' && k[13] <= '3') a->attack_snd[k[13] - '1'] = h;
             }
         }
+        else if (!strcasecmp(k, "boost_level")) a->boost_level = atoi(v);
         else if (!strcasecmp(k, "boost_effect")) a->boost_fx = !strcasecmp(v, "fire") ? 2 : 0;
         else if (!strcasecmp(k, "attack_effect")) a->attack_fx = !strcasecmp(v, "psychic") ? 1 : !strcasecmp(v, "fire") ? 2 : 0;
         else if (!strcasecmp(k, "face"))
@@ -1021,7 +1028,7 @@ static void char_slots_voices(void) {
         }
         {   /* effect sounds over the game's own: while the boost lasts, and through an attack of a level */
             static uint8_t fx_boost[8], fx_attack[8];
-            const int boosting = !before_start && speaks[r] && (flags & 0x400u) != 0;
+            const int boosting = !before_start && speaks[r] && boost_fx_now(a, racer);
             if (a->boost_snd && boosting != fx_boost[r]) voice_bank_sound(r, a->boost_snd, boosting);
             fx_boost[r] = (uint8_t)boosting;
             const unsigned lv = ld8(racer + 0x102Eu);

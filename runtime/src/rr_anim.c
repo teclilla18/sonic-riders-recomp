@@ -290,15 +290,18 @@ static int g_hold_fx;  /* the effect of the last psychic_hold answer: 1 psychic 
 static int psychic_hold(uint32_t racer) {
     uint32_t custom_racer_state(uint32_t racer);
     const uint32_t st = custom_racer_state(racer);
-    if (st == 0x15u && (g_hold_fx = char_slots_attack_fx(ld8(racer + GAME_RACER_CHARACTER))) != 0) return 1;
+    if (st == 0x15u && (g_hold_fx = char_slots_attack_fx(ld8(racer + GAME_RACER_CHARACTER))) != 0) {
+        /* fire: from level 2 the flames are on the weapon (the blade, the ball: gx_charge_aura.h), not on the racer */
+        if (g_hold_fx != 2 || ld8(racer + 0x102Eu) == 0) return 1;
+    }
     if (st == 0x16u) {
         const uint32_t by = ld32(racer + 0xF38u);
         if (by >= GAME_PLAYERS && by < GAME_PLAYERS + 8u * GAME_PLAYER_SIZE && !((by - GAME_PLAYERS) % GAME_PLAYER_SIZE))
             return (g_hold_fx = char_slots_attack_fx(ld8(by + GAME_RACER_CHARACTER))) != 0 ? 2 : 0;
     }
     {   /* boost_effect: a cone of flame while the racer boosts (3) */
-        int char_slots_boost_fx(int id);
-        if ((ld32(racer + 0xA28u) & 0x400u) && st != 0x16u && char_slots_boost_fx(ld8(racer + GAME_RACER_CHARACTER)) == 2) { g_hold_fx = 2; return 3; }
+        int char_slots_boost_fx(uint32_t racer);
+        if (st != 0x15u && st != 0x16u && char_slots_boost_fx(racer) == 2) { g_hold_fx = 2; return 3; }
     }
     return 0;
 }
@@ -2694,6 +2697,20 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
         have_x = 1;
     }
     if (!have_x) { if (ri == 0) why(3, obj); return; }
+    {   /* SR_FXLOG (research): racer 0's joints in view space, for gx_charge_aura.h's burning-prop log */
+        extern float g_fx_dbg_nodes[80][3];
+        extern int g_fx_dbg_n;
+        static int fxlog = -1;
+        if (fxlog < 0) fxlog = getenv("SR_FXLOG") != NULL;
+        if (fxlog && ri == 0) {
+            g_fx_dbg_n = n < 80 ? n : 80;
+            for (int i = 0; i < g_fx_dbg_n; i++) {
+                Mtx v;
+                m_mul(v, X, g_gw[i]);
+                for (int a = 0; a < 3; a++) g_fx_dbg_nodes[i][a] = v[a][3];
+            }
+        }
+    }
     if (ri == 0) why(0, obj);
     Mtx base;
     memcpy(base, g_base, sizeof base);

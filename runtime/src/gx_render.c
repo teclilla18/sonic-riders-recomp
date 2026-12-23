@@ -1486,6 +1486,7 @@ static void draw_impl(int prim, int vat, uint32_t count, const uint8_t* vertices
 static int solo_skip_draw(void);
 static int g_fire_draw_v0;        /* gx_charge_aura.h: the last draw used a living-fire texture */
 static uint32_t g_fire_draw_n;
+static int g_fire_draw_kind;       /* 1 a burning solid prop, 2 flames only */
 static int g_fire_pending;         /* a burning prop's draws are being gathered */
 static void fire_prop_after_draw(void);
 static void draw(int prim, int vat, uint32_t count, const uint8_t* vertices, uint32_t vertex_size) {
@@ -1949,7 +1950,9 @@ static void draw_impl(int prim, int vat, uint32_t count, const uint8_t* vertices
         int gx_texture_is_fire(int id);
         const int ft = tc.tex[g_gx.bp[0x28] & 7];
         if (ft >= 0 && gx_texture_is_fire(ft) && getenv("SR_FXLOG")) { static int left = 8; if (left-- > 0) rt_log("[fx] fire draw: kind %d, projection %u, %u vertices", (int)kind, g_gx.xf_reg[0x26], count); }
-        if (ft >= 0 && kind == GXP_TRIANGLES && g_gx.xf_reg[0x26] == 0 && gx_texture_is_fire(ft)) { g_fire_draw_v0 = (int)v0; g_fire_draw_n = count; }
+        const int fire = ft >= 0 && kind == GXP_TRIANGLES && g_gx.xf_reg[0x26] == 0 ? gx_texture_is_fire(ft) : 0;
+        if (fire) { g_fire_draw_v0 = (int)v0; g_fire_draw_n = count; g_fire_draw_kind = fire; }
+        if (fire == 2) return;  /* a ball of fire: flames only, its solid shape is not drawn */
     }
     unsigned card = g_gx.xf_reg[GX_XR_ENTRY_CARD];
     /* The portrait callback also draws the stat panel. Only its full
@@ -2357,9 +2360,9 @@ void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer
     }
     if (flags & 128u) {  /* a boost of fire (boost_effect = fire): the same flame as a cone round the racer, its tip
                           * left behind (the racer's front is +z), not standing straight up */
-        static const float at[3] = {0.0f, 0.60f, 0.05f}, back[3] = {0.0f, 0.72f, -0.70f};
+        static const float at[3] = {0.0f, 0.60f, 0.15f}, back[3] = {0.0f, 0.10f, -1.0f};
         g_ca_place.gain = 1.7f;
-        flame_place_draw(transform, at, back, 0.80f, 1.25f, 0.85f, racer, 5);
+        flame_place_draw(transform, at, back, 0.85f, 1.9f, 0.70f, racer, 5);
         g_ca_place.gain = 1.0f;
         return;
     }

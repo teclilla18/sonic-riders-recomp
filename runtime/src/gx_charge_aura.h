@@ -384,8 +384,11 @@ static void flame_core_draw(const uint32_t* transform, const float c[3], float r
 /* Burning props. The draws of a living-fire texture (gx_texture.c: the ball and the blade of a re-fitted character's
  * attacks) are gathered while they follow one another; after the last one the prop gets its flames: a long prop (a
  * blade) a flame that runs from its widest place to its tip, a round one a bright heart and flames that rise. */
-static struct { int n, live; float pts[192][3]; uint32_t transform[12]; } g_fire_prop;
+static struct { int n, live, kind; float pts[192][3]; uint32_t transform[12]; } g_fire_prop;
 static int g_fire_draw_v0 = -1;
+
+float g_fx_dbg_nodes[80][3];
+int g_fx_dbg_n;
 
 static void fire_prop_flush(void) {
     const int n = g_fire_prop.n;
@@ -425,14 +428,39 @@ static void fire_prop_flush(void) {
     static int off = -1;
     if (off < 0) off = getenv("SR_NO_PROP_FLAMES") != NULL;
     if (off || !(mean > 0)) return;
-    {   static int log = -1, left = 12;
+    {   static int log = -1, left = 60;
         if (log < 0) log = getenv("SR_FXLOG") != NULL;
-        if (log && left > 0) { left--; rt_log("[fx] fire prop: %d points, long %.2f wide %.2f (widest at %.2f of %.2f..%.2f), mean radius %.2f", n, thi - tlo, wide, wide_at, tlo, thi, mean); }
+        if (log && left > 0 && g_fx_dbg_n) {  /* which of racer 0's joints are at the prop's two ends and at its own origin */
+            float M[3][4], e[3][3];
+            memcpy(M, g_fire_prop.transform, sizeof M);
+            for (int k = 0; k < 3; k++) {
+                const float t = k == 0 ? tlo : k == 1 ? thi : 0.0f;
+                float m[3];
+                for (int a = 0; a < 3; a++) m[a] = k == 2 ? 0.0f : c[a] + axis[a] * t;
+                for (int a = 0; a < 3; a++) e[k][a] = M[a][0] * m[0] + M[a][1] * m[1] + M[a][2] * m[2] + M[a][3];
+            }
+            char line[200];
+            int at = 0;
+            for (int k = 0; k < 3; k++) {
+                int best = -1; float bd = 1e30f;
+                for (int i = 0; i < g_fx_dbg_n; i++) {
+                    float d = 0;
+                    for (int a = 0; a < 3; a++) d += (g_fx_dbg_nodes[i][a] - e[k][a]) * (g_fx_dbg_nodes[i][a] - e[k][a]);
+                    if (d < bd) { bd = d; best = i; }
+                }
+                at += snprintf(line + at, sizeof line - (size_t)at, " %s: joint %d at %.2f;", k == 0 ? "low end" : k == 1 ? "high end" : "origin", best, sqrtf(bd));
+            }
+            rt_log("[fx] fire prop ends%s", line);
+        }
+        if (log && left > 0) { left--; float M[3][4]; memcpy(M, g_fire_prop.transform, sizeof M);
+            rt_log("[fx] fire prop: kind %d, %d points, long %.2f wide %.2f (widest at %.2f of %.2f..%.2f), mean radius %.2f; scale %.2f, centre in view %.1f %.1f %.1f", g_fire_prop.kind, n, thi - tlo, wide, wide_at, tlo, thi, mean,
+                   sqrtf(M[0][0] * M[0][0] + M[1][0] * M[1][0] + M[2][0] * M[2][0]), M[0][0] * c[0] + M[0][1] * c[1] + M[0][2] * c[2] + M[0][3],
+                   M[1][0] * c[0] + M[1][1] * c[1] + M[1][2] * c[2] + M[1][3], M[2][0] * c[0] + M[2][1] * c[1] + M[2][2] * c[2] + M[2][3]); }
     }
-    if (wide > 0 && (thi - tlo) > 3.2f * wide) {  /* a blade: from the guard (its widest place) to the tip */
+    if (g_fire_prop.kind != 2 && wide > 0 && (thi - tlo) > 3.2f * wide) {  /* a blade: from the guard (its widest place) to the tip */
         const float sign = (thi - wide_at) > (wide_at - tlo) ? 1.0f : -1.0f;
         const float reach = (sign > 0 ? thi - wide_at : wide_at - tlo) * 1.12f;
-        const float R = fmaxf(wide * 1.5f, (thi - tlo) * 0.10f);
+        const float R = fmaxf(wide * 1.0f, (thi - tlo) * 0.13f);
         float at[3], dir[3];
         for (int a = 0; a < 3; a++) { at[a] = c[a] + axis[a] * (wide_at + sign * R * 0.6f); dir[a] = axis[a] * sign; }
         g_ca_place.gain = 1.6f;
@@ -442,8 +470,10 @@ static void fire_prop_flush(void) {
         float M[3][4], up[3];
         memcpy(M, g_fire_prop.transform, sizeof M);
         for (int a = 0; a < 3; a++) up[a] = M[1][a];  /* the screen's up, in the prop's own space */
-        flame_place_draw(g_fire_prop.transform, c, up, mean * 1.30f, 1.0f, 0.55f, 8, 5);
-        flame_core_draw(g_fire_prop.transform, c, mean);
+        g_ca_place.gain = 1.6f;
+        flame_place_draw(g_fire_prop.transform, c, up, mean * 1.45f, 1.2f, 0.55f, 8, 5);
+        g_ca_place.gain = 1.0f;
+        flame_core_draw(g_fire_prop.transform, c, mean * 1.15f);
     }
 }
 
@@ -458,11 +488,13 @@ static void fire_prop_after_draw(void) {
     const GxVertex* v = f->verts + g_fire_draw_v0;
     const uint32_t count = g_fire_draw_n;
     g_fire_draw_v0 = -1;
-    if (!count || (uint32_t)(v - f->verts) + count > f->nverts) return;
+    /* (a flames-only draw was dropped before its vertices were counted in: they are still in the buffer) */
+    if (!count || (uint32_t)(v - f->verts) + count > f->cap_verts) return;
     const uint32_t pm = ((uint32_t)v->pos[3] * 4) & 0xFFC;
     if (g_fire_prop.live && memcmp(g_fire_prop.transform, &g_gx.xf_mem[pm], sizeof g_fire_prop.transform)) fire_prop_flush();
     memcpy(g_fire_prop.transform, &g_gx.xf_mem[pm], sizeof g_fire_prop.transform);
     g_fire_prop.live = 1;
+    g_fire_prop.kind = g_fire_draw_kind;
     g_fire_pending = 1;
     for (uint32_t i = 0; i < count && g_fire_prop.n < 192; i++, g_fire_prop.n++)
         for (int a = 0; a < 3; a++) g_fire_prop.pts[g_fire_prop.n][a] = v[i].pos[a];

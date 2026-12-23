@@ -618,3 +618,17 @@ replace Amy's default-gear pack. Kept outside git (`characters/Blaze/` in the te
   logs the shapes found.
 - tools/zg_refit_racer.py `blade_points(pts, hand)`: the grip is the end nearer the prop's joint and its middle sits
   on the joint (the first version put the hand at the guard, the second at the tip).
+
+Later the same day (user's test):
+- `boost_level = <1-3>`: boost_effect and boost_sound only from that gear level, and only while the racer has air
+  (+0x984; the boost flag alone stayed set when the air ran out). Blaze: 3. The cone now lies nearly level.
+- Fire attackers: the halo on the racer only at level 1; from level 2 the flames belong to the weapon.
+- Flames-only props: a second mark on the fire picture (magenta, green, green, magenta; `fire_texture(blob, True)`)
+  makes gx_render.c drop the prop's own draws and draw only flames in its place (the level 3 ball).
+- `blade_points`: a wrench has a bare handle (points only at its two ends) and a head with most of the points, so
+  moving points by a profile left a plank with the jaw as a fork. Now the handle's end is the pommel, the place
+  where the head begins the grip's end, and the head's points are drawn out into guard and blade. The hand is a sixth
+  of the tool's length from the narrow end in all three models (measured with `SR_FXLOG`: joint 43 at 0.23 of the
+  prop's origin); the joint of the thrown model is at its middle and is not the hand.
+- voice_bank.c: sound line 0x13 (game site 8186F434, the walk to the start line) is the base's voice too; muted for
+  added voices.

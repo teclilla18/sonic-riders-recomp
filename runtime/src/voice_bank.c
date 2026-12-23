@@ -385,7 +385,8 @@ int voice_request(Cpu* c) {
      * and Shadow (sound test, 2026-12-19, PC) [likely voices]. For a racer that speaks with an added voice they are
      * dropped; the racer is found in the callee-saved registers the race code keeps it in. */
     unsigned line = (id >> 8) & 0xFF;
-    if (line != 0x0E && line != 0x0F && line != 0x11 && line != 0x12) return 0;
+    /* 13: the line on the walk to the start line (game site 8186F434, the racer in r28) [confirmed by log, 2026-12-22] */
+    if (line != 0x0E && line != 0x0F && line != 0x11 && line != 0x12 && line != 0x13) return 0;
     for (int r = 28; r <= 31; r++) {
         uint32_t d = c->r[r] - GAME_PLAYERS;
         if (d < 8u * GAME_PLAYER_SIZE && d % GAME_PLAYER_SIZE == 0 && voice_bank_owns((int)(d / GAME_PLAYER_SIZE))) {
