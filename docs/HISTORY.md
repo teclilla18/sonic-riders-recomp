@@ -4159,4 +4159,5 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 ## 2026-12-23 · v0.15.6 prepared: the room-start freeze fix goes in (user's decision)
 
 - `claude/online-start-freeze` 9aa36065 merged into `claude/release-0156` (not into main) after the user's yes; only text
-  files conflicted.
+  files conflicted. Built again from the merge 5c10547c [confirmed]: Windows, Android arm64 / armv7, Switch, Switch 2, Linux,
+  PS5, No-PC runtime arm64 / armv7. Not run. Mac and iPhone / iPad still open.
