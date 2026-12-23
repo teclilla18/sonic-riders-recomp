@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Running Gear: Sonic no longer looks back over his shoulder while running.** That moment made him drop out of his run into the skating pose. He now keeps running; the walk backwards at a standstill is unchanged.
 - **PC: changing the Reflections level no longer turns off "Extra details everywhere".** With that Extra on you can now pick Low, Medium or High reflections on day tracks too. Picking a preset still turns the Extras off, as before.
 - **Chaos Emerald: a boost costs 25 rings (was 40).** Super Sonic, Super Shadow and anyone else on the Chaos Emerald now pay 25 rings per boost. It is the new option **25-ring boost** (Game rules, on by default). Turn it off for 40 rings as before (#107).
 - **Chaos Emerald: races start with 60 rings.** Super Sonic and Super Shadow start a race with 60 rings (was 50 offline and 30 online). New option **Start with 60 rings** (Game rules, on by default); off brings the old numbers back.
