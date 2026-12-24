@@ -272,11 +272,11 @@ def main():
                                 with open(path, "wb") as f:
                                     f.write(how(old))
                         body_glb = os.path.join(cdir, "character.glb")
-                        read = lambda n: open(os.path.join(cdir, n), "rb").read()
-                        redo("O", lambda d: own_start(d, body_glb, "WK 08 - " + name, read("body.pack"))[0])
+                        made = lambda n: open(os.path.join(cdir, n), "rb").read()
+                        redo("O", lambda d: own_start(d, body_glb, "WK 08 - " + name, made("body.pack"))[0])
                         redo("S", lambda d: other_start(d, riders_file(a.riders, "P%sS" % OWN_START[name])))
                         if shoes_base:
-                            redo("Z", lambda d: own_start(d, body_glb, "SW 08 - " + name, read("shoes-body.pack"), gear=False)[0])
+                            redo("Z", lambda d: own_start(d, body_glb, "SW 08 - " + name, made("shoes-body.pack"), gear=False)[0])
                 print("  %s: native body, %d mesh sets, %d textures" % (name, kept, ntex), flush=True)
             carve_model(read(gear_pack), 0, os.path.join(work, "gear"))
             gdir = os.path.join(a.out, "gear", gear_name)
