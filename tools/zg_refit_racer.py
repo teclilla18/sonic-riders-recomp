@@ -492,6 +492,44 @@ def subset_model(body_dir, out_dir, joints):
         f.write(bytes(m.d))
 
 
+def riders_light(m, b):
+    """Light the body as the game lights its own racers. The other game's materials carry less ambient colour than
+    diffuse (some none at all), so the unlit side came out nearly black; the game's own racers have ambient = diffuse
+    and one shine. Every visible material gets that convention, with the shine of the base racer's body material."""
+    shine = None
+    for i in range(b.head(0)):
+        data = b.rd(b.head(1) + 8 * i + 4)
+        if b.rd(b.head(1) + 8 * i) >> 16 == 3 and b.rd(data + 4 * 8):
+            shine = [b.rd(data + 4 * k) for k in range(8, 13)]
+            break
+    changed = 0
+    for i in range(m.head(0)):
+        data = m.rd(m.head(1) + 8 * i + 4)
+        diffuse = [m.rd(data + 4 * k) for k in (1, 2, 3)]
+        if not any(diffuse) or not m.rd(data + 4 * 4):   # a glow (ambient only) or not drawn (alpha 0): as it is
+            continue
+        for k in range(3):
+            m.wr(data + 4 * (5 + k), diffuse[k])
+        for k in range(5 if shine else 0):
+            m.wr(data + 4 * (8 + k), shine[k])
+        changed += 1
+    return changed
+
+
+def relight_pack(pack, base_pack):
+    """riders_light for a body pack that is already built."""
+    parts = archive_parts(unpack(pack) if pack[:1] == b"\x80" else pack)
+    base = archive_parts(unpack(base_pack) if base_pack[:1] == b"\x80" else base_pack)
+    b = Model(next(p[2] for p in base if p[0] == 0 and p[1] == 0))
+    n = 0
+    for p in parts:
+        if p[0] == 0 and p[1] == 0:
+            m = Model(p[2])
+            n = riders_light(m, b)
+            p[2] = bytes(m.d)
+    return write_archive(parts), n
+
+
 def refit(body_dir, base_pack, drop_sets=(), drop_joints=(), keep_nodes=None):
     # keep_nodes: only the parts that end up on those base nodes are kept (9: the head alone)
     m = Model(open(os.path.join(body_dir, "model.gno"), "rb").read())
@@ -676,6 +714,7 @@ def refit(body_dir, base_pack, drop_sets=(), drop_joints=(), keep_nodes=None):
     at = nof0 - m.base + pad
     add = b"\0" * pad + table
     add += b"\0" * (-len(add) % 0x20)
+    riders_light(m, b)
     m.wr(m.obj + 0x10 + 4 * 6, len(nodes))
     m.wr(m.obj + 0x10 + 4 * 7, b.head(7))
     m.wr(m.obj + 0x10 + 4 * 8, at)

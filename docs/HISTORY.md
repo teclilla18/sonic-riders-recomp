@@ -4817,3 +4817,11 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   at 8199E984 also jumped to the play call instead of the "not played" return: corrected (never seen to run in a countdown).
 - Blaze's walk-up burns: the start charge's fire rises and goes out over animation 86 for a character with `boost_effect = fire`
   (`intro_fire`, rr_anim.c) [confirmed, PC pictures, Shoes and board]. Picture only.
+- Lighting of the added characters (user: "are you sure Blaze gets the same shading?"). She did not. (1) Board body (drawn by the
+  game): the other game's materials have ambient 0.4-0.6 of diffuse (one none) and another shine; the game's racers have ambient =
+  diffuse. Seen in the GX registers (new SR_RACERLIGHTLOG): ambient 1E1E1E against the racers' 3B3B3B. `riders_light` in
+  tools/zg_refit_racer.py now writes the game's convention (also `relight_pack` for built packs); registers after: 3C3C3C / CCCCCC
+  against 3B3B3B / C8C8C8 [confirmed, PC log and pictures, Blaze and Silver]. (2) Figures we draw ourselves (worn Shoes models):
+  the stage lights at 0.753 (the racers' diffuse) instead of full strength, never above 1, ambient at least the racers' [pictures:
+  less flat; no glossy highlight as the game's materials have - not done]. Not explained: in runs beside a second test game she was
+  darker in the walk-up than alone (frame 5025 dark, 5085 bright in the same run: partly real shade).

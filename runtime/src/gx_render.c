@@ -2694,6 +2694,32 @@ void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer
 /* draws: decoded on the thread writing the GX FIFO (the game's), timed for [hitch] and [perf] */
 void gx_draw(int prim, int vat, uint32_t count, const uint8_t* vertices, uint32_t vertex_size) {
     if (g_gx.xf_reg[GX_XR_RACER] == 2) { cr_light_note(); return; }  /* an added character: the game's model is not drawn (custom_racer.c) */
+    if (g_gx.xf_reg[GX_XR_RACER]) {  /* SR_RACERLIGHTLOG (research): each lighting set-up the racers' draws use, once */
+        static int log = -1;
+        static uint32_t seen[64][5];
+        static int n;
+        if (log < 0) log = getenv("SR_RACERLIGHTLOG") != NULL;
+        if (log && n < 64) {
+            const uint32_t now[5] = {g_gx.xf_reg[0x0E], g_gx.xf_reg[0x0A], g_gx.xf_reg[0x0C], g_gx.xf_reg[0x09], g_gx.cp[0x50] & 0x7E00u};
+            int known = 0;
+            for (int i = 0; i < n; i++) known |= !memcmp(seen[i], now, sizeof now);
+            if (!known) {
+                memcpy(seen[n++], now, sizeof now);
+                const uint32_t vat0 = g_gx.cp[0x70 + vat], nf = (vat0 >> 10) & 7u, base = g_gx.cp[0xA1] | 0x80000000u, stride = g_gx.cp[0xB1] & 255u;
+                float len[3] = {0, 0, 0};
+                for (int q = 0; q < 3 && base >= 0x80000000u && base < 0x81800000u - 4096u; q++) {
+                    float nn[3];
+                    for (int k = 0; k < 3; k++) {
+                        const uint32_t at = base + (uint32_t)q * 40u * stride + (uint32_t)k * (nf == 4 ? 4u : nf == 3 ? 2u : 1u);
+                        nn[k] = nf == 4 ? ldf32(at) : nf == 3 ? (float)(int16_t)ld16(at) / 16384.0f : (float)(int8_t)ld8(at) / 64.0f;
+                    }
+                    len[q] = sqrtf(nn[0] * nn[0] + nn[1] * nn[1] + nn[2] * nn[2]);
+                }
+                rt_log("[racerlight] step %u chan %08X ambient %08X material %08X chans %u vcd %04X, normals format %u stride %u lengths %.2f %.2f %.2f, tev stages %u, colour scale %u", ld32(0x8021BB64u), now[0], now[1], now[2], now[3], now[4],
+                       nf, stride, len[0], len[1], len[2], ((g_gx.bp[0x00] >> 10) & 15u) + 1u, (g_gx.bp[0xC0] >> 20) & 3u);
+            }
+        }
+    }
     uint64_t t = rt_ticks();
     draw(prim, vat, count, vertices, vertex_size);
     g_draw_total += rt_ticks() - t;

@@ -673,6 +673,9 @@ the draws of kinds 2 and 3, gx_charge_aura.h `fire_prop_flush` draws the flames.
 - Its spoken line: archive file byte +6 of the row at 819EA180 + 9 x character (the scene's work +0x1C names the base of an added
   racer), played at 818D09BC through 8009A600; skipped for an added racer (`voice_walk_line_skip`). A character with
   `boost_effect = fire` does the move in flames (`intro_fire`). SR_VOICELOG=9 logs every voice route at once.
+- Lighting: a Ninja material is flags, diffuse RGB, alpha, ambient RGB, specular RGB, two shine values (words 0-12). The game's
+  racers have ambient = diffuse (0.753) and specular 0.9 / 2.0 / 0.3; bodies from the other game are given that
+  (`riders_light`). SR_RACERLIGHTLOG=1 lists each lighting set-up the racers' draws use (GX channel, ambient, material).
 - Writing a Ninja clip: tracks MUST be sorted by joint, and place, turn, shown/hidden within one (else the joints
   stand in the rest pose); moving turns use flags 0x3812 (three 16-bit angles) with mode 0x20200, places 0x101 / 0x201
   / 0x401 with 0x20002. The board in the hand hangs on node 1. Joint turn order: node flags 0x100 = X, Z, Y. Nodes 50

@@ -415,7 +415,8 @@ static void cr_stage_light(const float* tm) {
     cr_nlights = -1;
     if (off || !(cc & 2u)) return;
     float peak = 0;
-    for (int k = 0; k < 3; k++) { cr_amb[k] = (float)((amb >> (24 - 8 * k)) & 255) / 255.0f; peak = fmaxf(peak, cr_amb[k]); }
+    /* at least the game's racers' own ambient (3B): the hidden body's materials may carry less */
+    for (int k = 0; k < 3; k++) { cr_amb[k] = fmaxf((float)((amb >> (24 - 8 * k)) & 255) / 255.0f, 0.231f); peak = fmaxf(peak, cr_amb[k]); }
     int n = 0;
     for (int i = 0; i < 8; i++) {
         if (!(mask & (1u << i))) continue;
@@ -464,10 +465,12 @@ static void cr_emit(GxFrame* f, const float (*pos)[3], const float (*nrm)[3], co
                 float c3[3] = {cr_amb[0], cr_amb[1], cr_amb[2]};
                 for (int i = 0; i < cr_nlights; i++) {
                     float dd = l > 0 ? (n[0] * cr_ldir[i][0] + n[1] * cr_ldir[i][1] + n[2] * cr_ldir[i][2]) / l : 0;
-                    if (dd > 0) for (int k = 0; k < 3; k++) c3[k] += cr_lcol[i][k] * dd;
+                    /* 0.753: the diffuse colour of the game's own racer materials (C0C0C0); at full strength our
+                     * figures were brighter and flatter than the racers beside them (user, 2026-12-24) */
+                    if (dd > 0) for (int k = 0; k < 3; k++) c3[k] += 0.753f * cr_lcol[i][k] * dd;
                 }
                 /* a little of the fixed light stays, so the unlit side keeps its shape as on the game's models */
-                for (int k = 0; k < 3; k++) out->col[0][k] = fminf(1.0f, cp->color[k] * fminf(1.25f, c3[k] * (0.8f + 0.2f * shade)));
+                for (int k = 0; k < 3; k++) out->col[0][k] = fminf(1.0f, cp->color[k] * fminf(1.0f, c3[k] * (0.8f + 0.2f * shade)));
             } else
             for (int k = 0; k < 3; k++) out->col[0][k] = fminf(1.0f, cp->color[k] * shade / 0.75f * 0.75f);
             out->col[0][3] = cp->color[3];
