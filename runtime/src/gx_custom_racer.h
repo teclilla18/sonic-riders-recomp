@@ -390,6 +390,7 @@ static void cr_sample(const CrChannel* c, float t, float* out) {
 /* matrix: the racer's model-to-view transform (3x4 rows, as the boost aura gets it); time in seconds */
 /* The stage's lighting at this point of the frame (the base racer's own draw has just set it): GX channel 0's ambient
  * colour and enabled lights, in eye space. cr_nlights < 0 = lighting is off or dark here: the fixed light is used. */
+#define CR_GLOSS 0.3f  /* the strength of the game's racer materials' shine (their word 12) */
 static int cr_unlit;  /* this draw glows by itself (a held item): the texture's own colours */
 static int cr_nlights = -1;
 static float cr_amb[3], cr_ldir[8][3], cr_lcol[8][3];
@@ -462,15 +463,21 @@ static void cr_emit(GxFrame* f, const float (*pos)[3], const float (*nrm)[3], co
             float shade = 0.55f + 0.5f * (d > 0 ? d : 0);
             if (cr_unlit) for (int k = 0; k < 3; k++) out->col[0][k] = cp->color[k];
             else if (cr_nlights >= 0) {  /* the stage's own lights, as the game's racers get them */
-                float c3[3] = {cr_amb[0], cr_amb[1], cr_amb[2]};
+                float c3[3] = {cr_amb[0], cr_amb[1], cr_amb[2]}, gloss = 0;
                 for (int i = 0; i < cr_nlights; i++) {
                     float dd = l > 0 ? (n[0] * cr_ldir[i][0] + n[1] * cr_ldir[i][1] + n[2] * cr_ldir[i][2]) / l : 0;
+                    if (dd > 0) {  /* the soft shine of the game's racer materials: halfway between the light and the eye */
+                        float h[3] = {cr_ldir[i][0], cr_ldir[i][1], cr_ldir[i][2] + 1.0f};
+                        const float hl = sqrtf(h[0] * h[0] + h[1] * h[1] + h[2] * h[2]);
+                        float nh = hl > 1e-4f ? (n[0] * h[0] + n[1] * h[1] + n[2] * h[2]) / (l * hl) : 0;
+                        if (nh > 0) { nh *= nh; nh *= nh; gloss += CR_GLOSS * nh * nh * fmaxf(cr_lcol[i][0], fmaxf(cr_lcol[i][1], cr_lcol[i][2])); }
+                    }
                     /* 0.753: the diffuse colour of the game's own racer materials (C0C0C0); at full strength our
                      * figures were brighter and flatter than the racers beside them (user, 2026-12-24) */
                     if (dd > 0) for (int k = 0; k < 3; k++) c3[k] += 0.753f * cr_lcol[i][k] * dd;
                 }
                 /* a little of the fixed light stays, so the unlit side keeps its shape as on the game's models */
-                for (int k = 0; k < 3; k++) out->col[0][k] = fminf(1.0f, cp->color[k] * fminf(1.0f, c3[k] * (0.8f + 0.2f * shade)));
+                for (int k = 0; k < 3; k++) out->col[0][k] = fminf(1.3f, cp->color[k] * fminf(1.0f, c3[k] * (0.8f + 0.2f * shade)) + fminf(gloss, 0.3f));
             } else
             for (int k = 0; k < 3; k++) out->col[0][k] = fminf(1.0f, cp->color[k] * shade / 0.75f * 0.75f);
             out->col[0][3] = cp->color[3];

@@ -4825,3 +4825,7 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   the stage lights at 0.753 (the racers' diffuse) instead of full strength, never above 1, ambient at least the racers' [pictures:
   less flat; no glossy highlight as the game's materials have - not done]. Not explained: in runs beside a second test game she was
   darker in the walk-up than alone (frame 5025 dark, 5085 bright in the same run: partly real shade).
+- The shine of the game's racer materials on the figures we draw ourselves (`CR_GLOSS`, gx_custom_racer.h cr_emit): per vertex, halfway
+  between each stage light and the eye, eighth power, strength 0.3, added to the lit colour [confirmed, PC pictures beside Amy: Blaze
+  on her Shoes]. An approximation of the game's second light channel, not the same maths.
+- Open: the turbulence branch (claude/turbulence-y-3eed73) also took NET_COMPAT 65; one of the two must move before they meet.
