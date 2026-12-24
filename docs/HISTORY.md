@@ -4281,3 +4281,15 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   to frame 600 without a window.
   The manifest has 0 schema errors.
 - NOT tested: RecompLauncher itself, a Mac (it was off), a Steam Deck, RVZ through this path, a first download of the tools.
+
+## 2026-12-23: RetroAchievements on PC and Original Rules
+
+- User: start on RetroAchievements for PC; Original Rules as a switch on the main menu, right of the modes, in RetroAchievements' look;
+  the built-in features should count if they can. Branch `claude/retroachievements`; how it works: docs/notes/retroachievements.md.
+- Found on the way: the set's addresses are the GameCube's, but the race module lies elsewhere here (81800000, not 803FBD00), so
+  a plain copy of memory would have read the wrong place for every racer value. `console_byte` translates. [confirmed]
+- Tested on Windows, scripted, with a pretend server and a made-up set [confirmed]: sign-in, a refused sign-in, unlocks from main memory, from
+  the module and through a stored pointer, with Original Rules on and off; a cheat pauses; memory equal signed in or not for
+  5,785 frames; Mode Select: right, A, left / B, the game's cursor stays; two private online rooms with the switch on at the host / at the
+  guest: same rules on both, no desync. Linux (WSL): builds. Switch and Android: the changed files compile.
+- NOT tested: the real site, its 78 achievements and whether it knows the disc's hash; typing by hand; a Mac (off); split screen.
