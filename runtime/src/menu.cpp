@@ -2198,6 +2198,58 @@ static ImTextureData* badge_texture(const char* url, int size) {
     return made.back().tex;
 }
 
+/* the badge of one of ours: a coin with its number until each has its own picture; grey while locked */
+static void own_badge(ImDrawList* dl, ImVec2 at, float size, const char* image, float alpha) {
+    int id = 0;
+    sscanf(image, "own:%d", &id);
+    const bool locked = strstr(image, "_lock") != nullptr;
+    const int a = (int)(255 * alpha);
+    const ImU32 back = locked ? IM_COL32(44, 44, 44, a) : IM_COL32(20, 62, 128, a), rim = locked ? IM_COL32(112, 112, 112, a) : IM_COL32(255, 196, 32, a);
+    const ImU32 face = locked ? IM_COL32(78, 78, 78, a) : IM_COL32(224, 150, 16, a), ink = locked ? IM_COL32(150, 150, 150, a) : IM_COL32(255, 246, 214, a);
+    const ImVec2 c(at.x + size * 0.5f, at.y + size * 0.5f);
+    dl->AddRectFilled(at, ImVec2(at.x + size, at.y + size), back, 6.f);
+    dl->AddCircleFilled(c, size * 0.40f, rim, 40);
+    dl->AddCircleFilled(c, size * 0.33f, face, 40);
+    char text[8];
+    if (id) snprintf(text, sizeof text, "%d", id);
+    else snprintf(text, sizeof text, "?");  /* a secret one */
+    ImFont* f = ImGui::GetFont();
+    const float fs = size * 0.38f;
+    const ImVec2 ts = f->CalcTextSizeA(fs, FLT_MAX, 0, text);
+    dl->AddText(f, fs, ImVec2(c.x - ts.x * 0.5f, c.y - ts.y * 0.5f), ink, text);
+}
+/* one page section: what is still to get, then the earned ones */
+static void ach_rows(const AchItem* items, int n) {
+    for (int pass_ = 0; pass_ < 2; pass_++) {
+        int count = 0;
+        for (int i = 0; i < n; i++) count += (items[i].unlocked != 0) == pass_;
+        if (!count) continue;
+        char head[48];
+        snprintf(head, sizeof head, "%s (%d)", pass_ ? "Unlocked" : "Still to get", count);
+        heading(head);
+        for (int i = 0; i < n; i++) {
+            if ((items[i].unlocked != 0) != pass_) continue;
+            const bool own = !strncmp(items[i].image, "own:", 4);
+            char right[64];
+            if (own) snprintf(right, sizeof right, "%s", items[i].progress);
+            else snprintf(right, sizeof right, "%s%s%u points", items[i].progress, items[i].progress[0] ? "   " : "", items[i].points);
+            ImGui::PushID((int)items[i].id + (own ? 1 << 30 : 0));
+            const ImVec2 at = ImGui::GetCursorScreenPos();
+            const float size = 64, row = size + 8;  /* the badge's own size: never stretched */
+            ImGui::Indent(size + 8);
+            base_row(items[i].title, right, pass_ ? kAccent : kDim, items[i].text, 0, row - ImGui::GetTextLineHeight());
+            ImGui::Unindent(size + 8);
+            const ImVec2 b0(floorf(at.x), floorf(at.y + (row - size) * 0.5f)), b1(b0.x + size, b0.y + size);
+            if (ImGui::IsRectVisible(b0, b1)) {  /* only the badges on screen are fetched */
+                if (own) own_badge(ImGui::GetWindowDrawList(), b0, size, items[i].image, 1);
+                else if (ImTextureData* tex = badge_texture(items[i].image, (int)size))
+                    ImGui::GetWindowDrawList()->AddImage(ImTextureRef((ImTextureID)(uintptr_t)tex), b0, b1);
+            }
+            ImGui::PopID();
+        }
+    }
+}
+
 /* RetroAchievements (achievements.c, PC): sign-in, Original rules, the list. The password goes to the library and is
  * wiped here at once; only RetroAchievements' own token is kept (saves/retroachievements.json). */
 static std::atomic<int> g_ach_typing{0};  /* a sign-in field has the keyboard */
@@ -2213,22 +2265,37 @@ static bool ach_field(const char* label, char* text, size_t n, int flags, bool* 
 }
 #endif
 void tab_achievements() {
-#ifndef SR_RETROACH
-    note("Achievements work on PC in this version.");
-#else
-    static char user[64], pass[128];
     static AchItem items[256];
+    AchOwn own;
+    ach_own_view(&own);
+    heading("Achievements");
+    if (!own.slot) note("Load or make a save in the game to earn achievements. Every save has its own list.");
+    else {
+        ImGui::Text("Save %d: %d of %d unlocked.", own.slot, own.unlocked, own.total);
+        note("Every save has its own list. A new save starts from zero.");
+        if (own.paused[0]) warn(own.paused);
+    }
+    heading("Rules");
+    ImGui::BeginDisabled(netplay_in_session() != 0);
+    if (check("Original rules", &g_settings.original_rules,
+              "On: the original game's rules. The Riders Rebuilt rules, helpers and cheats are off until you turn this off "
+              "again; your choices for them are kept. Achievements count either way. Also on the main menu."))
+        settings_apply();
+    ImGui::EndDisabled();
+    if (own.slot) ach_rows(items, ach_own_items(items, 256));
+#ifdef SR_RETROACH
+    static char user[64], pass[128];
     AchView v;
     ach_view(&v);
-    if (!ach_supported()) { note("Achievements are off in this run of the game."); return; }
-    heading("RetroAchievements");
+    if (!ach_supported()) return;
+    heading("RetroAchievements (European disc)");
     if (v.user[0]) {
         ImGui::Text("Signed in as %s.", v.user);
         if (v.status == ACH_ACTIVE) ImGui::Text("%d of %d achievements unlocked (casual).", v.unlocked, v.total);
         else if (v.status != ACH_NO_GAME) ImGui::TextUnformatted("Loading the achievements...");  /* else v.message says why */
         if (ImGui::Button("Sign out")) ach_sign_out();
     } else {
-        ImGui::TextWrapped("Earn achievements while you play. You need a free account from retroachievements.org.");
+        ImGui::TextWrapped("The set on retroachievements.org. It needs a free account there and, for now, the European disc.");
         if (ImGui::Button("Open retroachievements.org")) SDL_OpenURL("https://retroachievements.org");
         bool typing = false;
         ImGui::BeginDisabled(v.status == ACH_SIGNING_IN);
@@ -2248,42 +2315,9 @@ void tab_achievements() {
         note("Your password is sent only to retroachievements.org and is not saved.");
     }
     if (v.message[0]) warn(v.message);
-    heading("Rules");
-    ImGui::BeginDisabled(netplay_in_session() != 0);
-    if (check("Original rules", &g_settings.original_rules,
-              "On: the original game's rules. The Riders Rebuilt rules, helpers and cheats are off until you turn this off "
-              "again; your choices for them are kept. Achievements count either way. Also on the main menu."))
-        settings_apply();
-    ImGui::EndDisabled();
     if (v.paused[0] && v.status != ACH_NO_GAME) warn(v.paused);
     else if (v.status == ACH_ACTIVE) note("Achievements are on.");
-    if (v.status == ACH_ACTIVE) {
-        int n = ach_items(items, 256);
-        for (int pass_ = 0; pass_ < 2; pass_++) {
-            int count = 0;
-            for (int i = 0; i < n; i++) count += (items[i].unlocked != 0) == pass_;
-            if (!count) continue;
-            char head[48];
-            snprintf(head, sizeof head, "%s (%d)", pass_ ? "Unlocked" : "Still to get", count);
-            heading(head);
-            for (int i = 0; i < n; i++) {
-                if ((items[i].unlocked != 0) != pass_) continue;
-                char right[64];
-                snprintf(right, sizeof right, "%s%s%u points", items[i].progress, items[i].progress[0] ? "   " : "", items[i].points);
-                ImGui::PushID((int)items[i].id);
-                const ImVec2 at = ImGui::GetCursorScreenPos();
-                const float size = 64, row = size + 8;  /* the badge's own size: never stretched */
-                ImGui::Indent(size + 8);
-                base_row(items[i].title, right, pass_ ? kAccent : kDim, items[i].text, 0, row - ImGui::GetTextLineHeight());
-                ImGui::Unindent(size + 8);
-                const ImVec2 b0(floorf(at.x), floorf(at.y + (row - size) * 0.5f)), b1(b0.x + size, b0.y + size);
-                if (ImGui::IsRectVisible(b0, b1))  /* only the badges on screen are fetched */
-                    if (ImTextureData* tex = badge_texture(items[i].image, (int)size))
-                        ImGui::GetWindowDrawList()->AddImage(ImTextureRef((ImTextureID)(uintptr_t)tex), b0, b1);
-                ImGui::PopID();
-            }
-        }
-    }
+    if (v.status == ACH_ACTIVE) ach_rows(items, ach_items(items, 256));
     note("Powered by RetroAchievements (retroachievements.org)");
 #endif
 }
@@ -2298,6 +2332,7 @@ static void ach_typing_service() {
 static ImFont* g_ra_font;
 static ImFont* g_ra_bold;
 static void load_ra_fonts() {
+    g_ra_font = g_ra_bold = ImGui::GetIO().Fonts->Fonts[0];  /* phones and consoles: the menu's own */
 #ifdef SR_RETROACH
     static const char* const files[2][5] = {
         {"C:/Windows/Fonts/verdana.ttf", "/System/Library/Fonts/Supplemental/Verdana.ttf",
@@ -2310,7 +2345,7 @@ static void load_ra_fonts() {
         ImFont* f = nullptr;
         for (const char* path : files[k])
             if (FILE* t = f ? nullptr : fopen(path, "rb")) { fclose(t); f = ImGui::GetIO().Fonts->AddFontFromFileTTF(path, kFontSize); }
-        (k ? g_ra_bold : g_ra_font) = f ? f : ImGui::GetIO().Fonts->Fonts[0];
+        if (f) (k ? g_ra_bold : g_ra_font) = f;
     }
 #endif
 }
@@ -2370,19 +2405,24 @@ static void ach_button_box() {
     dl->AddText(g_ra_bold, 18, ImVec2(bx + (bw - ts.x) * 0.5f, by + (bh - ts.y) * 0.5f), on ? IM_COL32(26, 26, 26, 255) : grey, state);
 
     /* the achievements: four at a time, badges at their own 64 x 64 (grey while locked: the site's own grey picture) */
-    const int n = v.status == ACH_ACTIVE ? ach_items(items, 256) : 0, rows = 4;
+    AchOwn own;
+    ach_own_view(&own);
+    int n = v.status == ACH_ACTIVE ? ach_items(items, 256) : 0;
+    const bool ours = !n;  /* RetroAchievements' set while one is running, else our own */
+    if (ours) n = ach_own_items(items, 256);
+    const int rows = 4, done = ours ? own.unlocked : v.unlocked, total = ours ? own.total : v.total;
+    const char* paused = ours ? own.paused : v.paused;
     const float ly = y + h + 4, top = ly + 23, row = 67, lh = n ? 23 + row * rows : 76;
     dl->AddRectFilled(ImVec2(x, ly), ImVec2(x + w, ly + lh), IM_COL32(26, 26, 26, 235), 5.f);
-    dl->AddText(g_ra_font, 14, ImVec2(x + pad, ly + 4), blue, "RetroAchievements");
+    dl->AddText(g_ra_font, 14, ImVec2(x + pad, ly + 4), blue, ours ? "Achievements" : "RetroAchievements");
     if (!n) {
-        const char* say = v.status == ACH_SIGNED_OUT ? "Sign in to see and earn achievements: F1 > Achievements."
-                        : v.message[0] ? v.message : v.status == ACH_ACTIVE ? "No achievements yet." : "Loading the achievements...";
+        const char* say = "Load or make a save to earn achievements. Every save has its own list.";
         ach_text(g_ra_font, 14, ImVec2(x + pad, ly + 25), IM_COL32(200, 200, 200, 255), say, w - pad * 2, 3);
         dl->AddRect(ImVec2(x, ly), ImVec2(x + w, ly + lh), rim, 5.f, 0, 1.5f);
         return;
     }
     char text[64];
-    snprintf(text, sizeof text, "%s%d of %d unlocked", v.paused[0] ? "Paused   " : "", v.unlocked, v.total);
+    snprintf(text, sizeof text, "%s%d of %d unlocked", paused[0] ? "Paused   " : "", done, total);
     dl->AddText(g_ra_font, 14, ImVec2(x + w - pad - g_ra_font->CalcTextSizeA(14, FLT_MAX, 0, text).x, ly + 4), grey, text);
     static int first;
     const int at = std::min(ach_menu_row(), n - 1);
@@ -2393,10 +2433,12 @@ static void ach_button_box() {
         const float ry = top + (i - first) * row, tx = x + 4 + 64 + 10, right = x + w - 14;
         const bool here = focus == 2 && i == at;
         if (here) dl->AddRectFilled(ImVec2(x + 2, ry - 1), ImVec2(x + w - 8, ry + 65), IM_COL32(64, 80, 104, 255), 3.f);
-        if (ImTextureData* tex = badge_texture(a.image, 64))
+        if (ours) own_badge(dl, ImVec2(x + 4, ry), 64, a.image, 1);
+        else if (ImTextureData* tex = badge_texture(a.image, 64))
             dl->AddImage(ImTextureRef((ImTextureID)(uintptr_t)tex), ImVec2(x + 4, ry), ImVec2(x + 68, ry + 64));
         else dl->AddRect(ImVec2(x + 4, ry), ImVec2(x + 68, ry + 64), rim);
-        snprintf(text, sizeof text, "%s%s%u", a.progress, a.progress[0] ? "   " : "", a.points);
+        if (ours) snprintf(text, sizeof text, "%s", a.progress);
+        else snprintf(text, sizeof text, "%s%s%u", a.progress, a.progress[0] ? "   " : "", a.points);
         const float pw = g_ra_font->CalcTextSizeA(14, FLT_MAX, 0, text).x;
         dl->AddText(g_ra_font, 14, ImVec2(right - pw, ry + 5), a.unlocked ? gold : grey, text);
         ach_text(g_ra_bold, 16, ImVec2(tx, ry + 4), a.unlocked ? gold : here ? white : IM_COL32(175, 175, 175, 255), a.title, right - pw - 8 - tx, 1);
@@ -2434,14 +2476,16 @@ static void ach_toast_box() {
     const float x = (OVERLAY_W - w) * 0.5f, y = OVERLAY_H - 40 - h + (h + 44) * gone * gone;
     char head[128];
     if (done) snprintf(head, sizeof head, "All achievements unlocked!");
+    else if (t.kind == ACH_TOAST_UNLOCK && !t.points) snprintf(head, sizeof head, "Achievement unlocked");
     else if (t.kind == ACH_TOAST_UNLOCK) snprintf(head, sizeof head, "Achievement unlocked  -  %u point%s", t.points, t.points == 1 ? "" : "s");
-    else snprintf(head, sizeof head, "RetroAchievements");
+    else snprintf(head, sizeof head, "%s", t.image[0] ? "RetroAchievements" : "Riders Rebuilt");
     const ImU32 back = done ? IM_COL32(104, 88, 32, 255) : IM_COL32(64, 80, 104, 255), shadow = IM_COL32(32, 32, 32, 255);
     dl->AddRectFilled(ImVec2(x + 3, y + 3), ImVec2(x + w + 3, y + h + 3), IM_COL32(0, 0, 0, 140), 4.0f);
     dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), back, 4.0f);
     dl->AddRect(ImVec2(x + 1, y + 1), ImVec2(x + w - 1, y + h - 1), done ? IM_COL32(255, 200, 60, 255) : shadow, 4.0f, 0, done ? 2.0f : 1.0f);
     const ImVec2 b0(x + edge, y + edge), b1(b0.x + badge, b0.y + badge);
-    if (ImTextureData* tex = badge_texture(t.image, (int)badge)) {
+    if (!strncmp(t.image, "own:", 4)) own_badge(dl, b0, badge, t.image, 1);
+    else if (ImTextureData* tex = badge_texture(t.image, (int)badge)) {
         dl->AddImage(ImTextureRef((ImTextureID)(uintptr_t)tex), b0, b1);
     } else {  /* no picture: a gold ring */
         const ImVec2 c((b0.x + b1.x) * 0.5f, (b0.y + b1.y) * 0.5f);

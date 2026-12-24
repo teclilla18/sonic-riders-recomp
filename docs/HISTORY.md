@@ -4302,3 +4302,20 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   (docs/notes/retroachievements.md) [confirmed]. The page now says so, and names the mod that pauses unlocks. User: the switch on
   Mode Select smaller and higher, a scrolling list under it, locked first in grey, unlocked last in colour. **Tested** on Windows with the
   pretend server: 78 achievements scrolled to the end and back, a long text, 4:3 / 21:9 / Fit to screen, the USA answer.
+
+## 2026-12-24: our own achievements, one list per save
+
+- User approved the drafted list and asked for: the two cups on Running Gear, all Storm / Wave / Jet missions, all gold + the Chaos
+  Emerald gear together, junk and the gears built from it, a separate list for each save, some secret ones like Sonic 3 A.I.R.
+  56 in all; rules, addresses and the list: docs/notes/achievements-list.md. Code: own_ach.c (new), the shared part of achievements.c.
+- Found by the tests: (1) GAME_RACE_PHASE is 0xE in only some races of a cup, so races 2-3 were missed; a race now begins when the racer
+  lines up (state 1); (2) a save with unlock codes has the all-gold flag without medals: the medals are counted; (3) gear flags are not gear
+  numbers (places 0-24, 40-49, 70-75); (4) the date in a save is when it was last saved, not made, so each autosave started the list again;
+  now the play time decides. GAME_TOP_MODE is the number of racers: 1 in Time Attack too, not only in the menus.
+- **Tested** on Windows, scripted [confirmed]: saving again keeps the list, a new save in the same slot and another slot get their own, going back finds the old one, read back after a restart; stories, cups, missions, junk and
+  repairs through written save values, all gold and the emerald gear in the same moment; Storm 0-39, Wave 40-79, Jet 80-99 (pictures of Mission
+  Mode); finish, win, led every lap, no boost, full air, Shadow's Shoes, 100 rings, turbulence, a rail, a Time Attack run; nothing with a cheat
+  on; a whole Heroes Cup on Sonic's Shoes, five races with the game's own autosaves between.
+  Game memory equal to the build before for 7,000 frames; the only thing an unlock changes is the sound memory (its ring sound). The changed files compile for Switch, Switch 2 and Android.
+- NOT tested: hands-on play, phones and consoles, an online room, split screen, a real mission or repair, the Babylon cup, tag and survival wins, the
+  Power, knock-down, trick X, perfect start, flying and comeback ones.

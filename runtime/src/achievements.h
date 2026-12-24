@@ -1,5 +1,5 @@
-/* RetroAchievements (achievements.c): the game's existing set on retroachievements.org, casual mode. PC builds only
- * (configure.py defines SR_RETROACH); elsewhere every call does nothing. The game thread runs the library; the menu
+/* Achievements (achievements.c): our own (own_ach.c, every platform, offline), and the game's existing set on
+ * retroachievements.org in casual mode: PC builds only (configure.py defines SR_RETROACH); elsewhere those calls do nothing. The game thread runs the library; the menu
  * reads copies, so the ach_* calls below are safe from any thread. */
 #ifndef ACHIEVEMENTS_H
 #define ACHIEVEMENTS_H
@@ -35,6 +35,14 @@ typedef struct {
     float age;           /* seconds since it came up */
     char title[96], text[256], image[160];
 } AchToast;
+
+typedef struct {
+    int slot;            /* the loaded save's number, 0 = no save loaded: nothing can be earned */
+    int unlocked, total;
+    char paused[160];
+} AchOwn;
+void ach_own_view(AchOwn* v);
+int ach_own_items(AchItem* out, int max);   /* image: "own:<place in the list>", with "_lock" while it is locked */
 
 void ach_init(const char* disc);   /* game thread, after settings_load */
 void ach_frame(void);              /* game thread, once per game step */

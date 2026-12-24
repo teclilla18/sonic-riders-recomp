@@ -749,3 +749,12 @@ decl int netplay_finish_clock(void);
 # In a session the delay is zero, so every machine transfers at once.
 decl void si_session_delay(Cpu* c);
 80045B48 before si_session_delay(c);
+
+# ---- Our own achievements (runtime/src/own_ach.c): only told, nothing is changed
+decl void own_ach_smash(uint32_t player);
+decl void own_ach_hit(uint32_t attacker);
+decl void own_ach_start(uint32_t racer);
+# an obstacle smashed with Power (r3 the player), a rival knocked down by a boost (r28 the attacker), the perfect start
+8188B6F4 before own_ach_smash(c->r[3]);
+818972C0 before own_ach_hit(c->r[28]);
+81872D48 before own_ach_start(c->r[29]);

@@ -1,4 +1,8 @@
-/* RetroAchievements for the PC game, through the Recomp Achievements library (third_party/rl_achievements).
+/* The achievements' shared part (the pop-ups, the Mode Select button and its list) and RetroAchievements.
+ *
+ * Our own achievements (own_ach.c) work everywhere; Mode Select lists them, or RetroAchievements' set while one is running.
+ *
+ * RetroAchievements for the PC game, through the Recomp Achievements library (third_party/rl_achievements), SR_RETROACH only.
  *
  * The set's rules read the GameCube's memory: RetroAchievements address 0 is 0x80000000. The port keeps the same byte
  * order and addresses, except the game's module (_Main.rel: most of the race's data), which lies elsewhere: the reader
@@ -12,25 +16,6 @@
  * Notes: docs/notes/retroachievements.md. */
 #include "achievements.h"
 
-#ifndef SR_RETROACH
-
-void ach_init(const char* disc) { (void)disc; }
-void ach_frame(void) {}
-int ach_supported(void) { return 0; }
-void ach_view(AchView* v) { *v = (AchView){0}; }
-int ach_items(AchItem* out, int max) { (void)out, (void)max; return 0; }
-void ach_sign_in(const char* user, const char* password) { (void)user, (void)password; }
-void ach_sign_out(void) {}
-int ach_toast(AchToast* t) { (void)t; return 0; }
-int ach_menu_button(int* focused) { *focused = 0; return 0; }
-int ach_menu_row(void) { return 0; }
-unsigned ach_badge_serial(void) { return 0; }
-int ach_toast_sound(void) { return 0; }
-const unsigned char* ach_badge(const char* url) { (void)url; return 0; }
-unsigned ach_menu_sound(void) { return 0; }
-
-#else
-
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -43,8 +28,11 @@ unsigned ach_menu_sound(void) { return 0; }
 #define MKDIR(p) mkdir(p, 0777)
 #endif
 #include "game_addrs.h"
+#include "own_ach.h"
+#ifdef SR_RETROACH
 #include "rl_achievements.h"
 #include "rl_retroachievements.h"
+#endif
 #include "runtime.h"
 #include <stdatomic.h>
 #include "settings.h"
@@ -82,16 +70,14 @@ static atomic_uint g_badge_serial;
 static char g_req_user[64], g_req_pass[128];
 static int g_req;                    /* 1 sign in, 2 sign out */
 
-static int g_on, g_list_due, g_held = -1;
-
-static uint32_t read_mem(uint32_t at, uint8_t* out, uint32_t n, void* ud) {
-    (void)ud;
-    if (at >= 0x01800000u || n > 0x01800000u - at) return 0;
-    for (uint32_t i = 0; i < n; i++) out[i] = console_byte(0x80000000u + at + i);
-    return n;
-}
-
-static void message(const char* text) { snprintf(g_view.message, sizeof g_view.message, "%s", text); }
+static int g_on, g_ready;            /* RetroAchievements is on; ach_init has run */
+#define MAX_OWN 64
+static AchItem g_own_items[MAX_OWN]; /* our own list (own_ach.c) */
+static int g_own_n;
+static AchOwn g_own;
+#ifdef SR_RETROACH
+static int g_list_due, g_held = -1;
+#endif
 
 static void push_toast(int kind, const char* title, const char* text, unsigned points, const char* image) {
     if (g_ntoasts == MAX_TOASTS) return;
@@ -103,6 +89,41 @@ static void push_toast(int kind, const char* title, const char* text, unsigned p
     snprintf(t->title, sizeof t->title, "%s", title);
     snprintf(t->text, sizeof t->text, "%s", text);
 }
+
+void ach_push_own(int kind, const char* title, const char* text, int id) {
+    char image[24] = "";
+    if (id) snprintf(image, sizeof image, "own:%d", id);
+    mtx_lock(&g_lock);
+    push_toast(kind, title, text, 0, image);
+    mtx_unlock(&g_lock);
+}
+
+/* our own list, copied for the menu */
+static void copy_own(void) {
+    static unsigned seen;
+    const unsigned now = own_ach_serial();
+    if (now == seen) return;
+    seen = now;
+    mtx_lock(&g_lock);
+    g_own_n = own_ach_items(g_own_items, MAX_OWN);
+    g_own.slot = own_ach_slot();
+    g_own.total = g_own_n;
+    g_own.unlocked = 0;
+    for (int i = 0; i < g_own_n; i++) g_own.unlocked += g_own_items[i].unlocked != 0;
+    snprintf(g_own.paused, sizeof g_own.paused, "%s", own_ach_paused());
+    g_badge_serial++;
+    mtx_unlock(&g_lock);
+}
+
+#ifdef SR_RETROACH
+static uint32_t read_mem(uint32_t at, uint8_t* out, uint32_t n, void* ud) {
+    (void)ud;
+    if (at >= 0x01800000u || n > 0x01800000u - at) return 0;
+    for (uint32_t i = 0; i < n; i++) out[i] = console_byte(0x80000000u + at + i);
+    return n;
+}
+
+static void message(const char* text) { snprintf(g_view.message, sizeof g_view.message, "%s", text); }
 
 static void on_notice(const rl_ra_notice_t* n, void* ud) {
     (void)ud;
@@ -220,6 +241,10 @@ static void hold_step(void) {
     }
 }
 
+#endif  /* SR_RETROACH */
+
+static int list_count(void) { return g_view.status == ACH_ACTIVE && g_nitems ? g_nitems : g_own_n; }
+
 /* The Mode Select button. Its presses are taken from the controller before the game reads it, so the game's own cursor
  * stays where it is; after leaving the button the pad stays quiet until the stick and A / B are let go. */
 static atomic_int g_btn_shown, g_btn_focus, g_btn_row;
@@ -230,7 +255,7 @@ void ach_menu_pad(int port, GcPad* p) {
     static uint64_t again[4];  /* a held stick goes on through the list */
     if (port < 0 || port > 3) return;
     static unsigned open_for[4];
-    open_for[port] = g_on && mode_select_plain() ? open_for[port] + 1 : 0;
+    open_for[port] = (g_on || own_ach_on()) && mode_select_plain() ? open_for[port] + 1 : 0;
     int show = open_for[port] > 40;  /* once the rows have slid in */
     if (port && open_for[port] && !show) return;
     g_btn_shown = show;
@@ -249,7 +274,7 @@ void ach_menu_pad(int port, GcPad* p) {
     if (!g_btn_focus) {
         if (press && right && !vert) { g_btn_focus = 1; g_btn_sound = 0xA9000000u; }
     } else if (step) {
-        const int n = g_nitems, at = g_btn_focus == 2 ? g_btn_row + 1 : 0, to = at + step;  /* 0 = the button */
+        const int n = list_count(), at = g_btn_focus == 2 ? g_btn_row + 1 : 0, to = at + step;  /* 0 = the button */
         if (to >= 0 && to <= n && (press || to > 0)) {  /* a held stick stops at the first row */
             g_btn_focus = to ? 2 : 1;
             g_btn_row = to ? to - 1 : 0;
@@ -275,15 +300,19 @@ int ach_menu_row(void) { return g_btn_row; }
 unsigned ach_badge_serial(void) { return g_badge_serial; }
 unsigned ach_menu_sound(void) { unsigned s = g_btn_sound; g_btn_sound = 0; return s; }
 
-void ach_init(const char* disc) {
-    char dir[256], version[32];
-    size_t n = 0;
-    mtx_init(&g_lock, mtx_plain);
-    if (getenv("SR_REPLAY") || getenv("SR_NET") || getenv("SR_PERFTEST")) return;
+static void saves_dir(char* out, size_t n) {
     const char* s = platform_settings_path();
     const char* slash = strrchr(s, '/');
-    if (slash) snprintf(dir, sizeof dir, "%.*s", (int)(slash - s), s);
-    else snprintf(dir, sizeof dir, ".");
+    if (slash) snprintf(out, n, "%.*s", (int)(slash - s), s);
+    else snprintf(out, n, ".");
+}
+
+#ifdef SR_RETROACH
+static void ra_init(const char* disc) {
+    char dir[256], version[32];
+    size_t n = 0;
+    if (getenv("SR_REPLAY") || getenv("SR_NET") || getenv("SR_PERFTEST")) return;
+    saves_dir(dir, sizeof dir);
     for (const char* p = g_build_version; *p && n + 1 < sizeof version; p++) {  /* "v0.15.7-6-g... (...)" -> "0.15.7" */
         if (n == 0 && (*p < '0' || *p > '9')) continue;
         if ((*p < '0' || *p > '9') && *p != '.') break;
@@ -307,7 +336,7 @@ void ach_init(const char* disc) {
     copy_state();
 }
 
-void ach_frame(void) {
+static void ra_frame(void) {
     static unsigned frames;
     if (!g_on) return;
     char user[sizeof g_req_user], pass[sizeof g_req_pass];
@@ -330,7 +359,46 @@ void ach_frame(void) {
     if (req || g_list_due || frames % 15 == 0) copy_state();
 }
 
+#endif
+
+void ach_init(const char* disc) {
+    char dir[256];
+    mtx_init(&g_lock, mtx_plain);
+    g_ready = 1;
+    saves_dir(dir, sizeof dir);
+    own_ach_init(dir);
+#ifdef SR_RETROACH
+    ra_init(disc);
+#else
+    (void)disc;
+#endif
+}
+
+void ach_frame(void) {
+    own_ach_frame();
+    copy_own();
+#ifdef SR_RETROACH
+    ra_frame();
+#endif
+}
+
 int ach_supported(void) { return g_on; }
+
+void ach_own_view(AchOwn* v) {
+    if (!g_ready) { memset(v, 0, sizeof *v); return; }
+    mtx_lock(&g_lock);
+    *v = g_own;
+    mtx_unlock(&g_lock);
+}
+
+int ach_own_items(AchItem* out, int max) {
+    if (!g_ready) return 0;
+    mtx_lock(&g_lock);
+    int n = g_own_n < max ? g_own_n : max;
+    memcpy(out, g_own_items, (size_t)n * sizeof *out);
+    mtx_unlock(&g_lock);
+    return n;
+}
 
 void ach_view(AchView* v) {
     if (!g_on) { *v = (AchView){0}; return; }
@@ -364,6 +432,7 @@ void ach_sign_out(void) {
     mtx_unlock(&g_lock);
 }
 
+#ifdef SR_RETROACH
 /* ---- badges: small PNG pictures from the site, kept in saves/achievements/ ---- */
 unsigned char* stbi_load_from_memory(const unsigned char* buffer, int len, int* x, int* y, int* comp, int req_comp);
 void stbi_image_free(void* p);
@@ -465,15 +534,20 @@ static int badge_waiting(const char* url) {  /* with g_lock: still on its way */
     return 0;
 }
 
+#else
+const unsigned char* ach_badge(const char* url) { (void)url; return NULL; }
+static int badge_waiting(const char* url) { (void)url; return 0; }
+#endif
+
 int ach_toast_sound(void) {
-    if (!g_on || !g_toast_sound) return 0;
+    if (!g_toast_sound) return 0;
     g_toast_sound = 0;
     return 1;
 }
 
 int ach_toast(AchToast* t) {
     char url[160] = "";
-    if (!g_on) return 0;
+    if (!g_ready) return 0;
     uint64_t now = platform_now_ns();
     mtx_lock(&g_lock);
     if (g_toast_start && now - g_toast_start >= TOAST_NS) {
@@ -499,5 +573,3 @@ int ach_toast(AchToast* t) {
     mtx_unlock(&g_lock);
     return on;
 }
-
-#endif

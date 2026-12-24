@@ -2291,6 +2291,7 @@ int netplay_view_player(void) {
     }
     return g_me < SI_PORTS ? g_me : 0;
 }
+uint32_t netplay_local_racer(void) { return g_net ? racer_for_port(g_me) : GAME_PLAYERS; }  /* own_ach.c */
 int netplay_seat(void) {
     if (g_net) return g_me;
     int forced = forced_view();
@@ -2351,6 +2352,8 @@ static void mode_select_online(int selected) {
     mode_online_selected = selected;
 }
 #include "native_lobby.inc"
+/* the save data in memory is this machine's own (not a room's host's, nor about to be): own_ach.c */
+int netplay_own_save(void) { return !g_net && !g_rep && !g_native_session && !live.active; }
 static unsigned online_title(void) {
     if (live.active) return online_options ? 15 : (unsigned)online_choice + 1;
     if (online_capacity && online_options) return ONLINE_OPTIONS + 1;  /* the limit, from Race Settings */

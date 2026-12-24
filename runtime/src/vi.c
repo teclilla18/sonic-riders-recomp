@@ -1,6 +1,7 @@
 /* Video Interface: a register model so the game's own VI library (VIInit, VIConfigure,
  * VIWaitForRetrace, retrace callbacks, __VIRetraceHandler) runs recompiled.
  * A host thread raises the retrace interrupt (DI0) at the NTSC field rate, 59.94 Hz. */
+#include <stdlib.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #ifdef _WIN32
@@ -322,6 +323,10 @@ static int vi_thread(void* arg) {
          * Keep every guest retrace, pad sample and checksum in sequence. */
         int netplay_catch_up(void);
         uint64_t period = netplay_catch_up() ? TICKS_PER_FIELD * 3 / 4 : TICKS_PER_FIELD;
+        static int test_speed = -1;  /* SR_TESTSPEED=<n>: scripted offline runs up to n times faster; only with SR_DETCLOCK */
+        int netplay_in_session(void);
+        if (test_speed < 0) { const char* e = getenv("SR_TESTSPEED"); int ppc_detclock(void); test_speed = e && ppc_detclock() ? atoi(e) : 0; }
+        if (test_speed > 1 && !netplay_in_session()) period = TICKS_PER_FIELD / (uint64_t)test_speed;
         uint64_t next = g_field_start + period;
         static unsigned fields;
         if (++fields == 300) rt_clock_gap_arm();

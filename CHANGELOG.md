@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Achievements, for everyone:** 56 of our own, offline and without an account, on every platform. Race, story, Mission Mode,
+  junk, Running Gear and more. Eight are secret and only give a hint. Every save in the game has its own list, so a new save starts from zero. What a save has
+  already done counts right away. Cheats pause them. See them on the main menu or under F1 > Achievements.
 - **RetroAchievements on PC (Windows, Linux, Mac):** sign in on the new Achievements page (F1) with your free account from
   retroachievements.org and earn the game's existing achievements while you play. Each unlock slides in with its badge and the
   game's ring sound, as in RetroAchievements' own pop-up, and the page lists them all. Casual mode, as RetroAchievements asks of games like this one. The Riders Rebuilt rules, options and

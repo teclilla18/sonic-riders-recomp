@@ -1,97 +1,101 @@
-# Our own achievements: draft list (2026-12-24)
+# Our own achievements
 
-**Draft, waiting for the user's changes and OK. Nothing here is built.** Written from the game's own modes and tracks;
-RetroAchievements' list was not opened or used, and must not be. Names, texts, rules and badges are ours.
-
-"Track" says how sure we are today: **known** = we already read this from the game; **find** = the place in memory still has to
-be found and tested. Anything that can't be tracked reliably gets replaced, not guessed.
-
-## First steps (8)
-
-| # | Name | How to earn it | Track |
-|---|------|----------------|-------|
-| 1 | First Gust | Finish any race | known |
-| 2 | Front of the Pack | Win a race against CPU racers | find |
-| 3 | Off the Road | Grind a rail | known |
-| 4 | Open Sky | Take a flying route | known |
-| 5 | Coming Through | Smash through an obstacle with a Power character | find |
-| 6 | Borrowed Wind | Ride another racer's turbulence | find |
-| 7 | Crowd Pleaser | Land a trick with the top rank | find |
-| 8 | Excuse Me | Knock down a rival with a boost | find |
-
-## Tracks (8), won in Free Race or World Grand Prix
-
-| # | Name | How to earn it | Track |
-|---|------|----------------|-------|
-| 9 | City Limits | Win on Metal City and Night Chase | find |
-| 10 | River Deep | Win on Splash Canyon and Red Canyon | find |
-| 11 | Overtime | Win on Egg Factory and Ice Factory | find |
-| 12 | Cave Dweller | Win on Green Cave and White Cave | find |
-| 13 | Sandstorm | Win on Sand Ruins and Dark Desert | find |
-| 14 | Head in the Clouds | Win on Babylon Garden and Sky Road | find |
-| 15 | Logged In | Win on Digital Dimension | find |
-| 16 | High Score | Win on SEGA Carnival and SEGA Illusion | find |
-
-## Modes (9)
-
-| # | Name | How to earn it | Track |
-|---|------|----------------|-------|
-| 17 | Hero's Welcome | Finish the Heroes story | find |
-| 18 | Rogue's Reward | Finish the Babylon story | find |
-| 19 | Guardian Down | Beat the Babylon Guardian | find |
-| 20 | World Class | Win a World Grand Prix | find |
-| 21 | Double Crown | Win every World Grand Prix cup | find |
-| 22 | Two of a Kind | Win in Tag Mode | find |
-| 23 | Last One Riding | Win in Survival | find |
-| 24 | On the Clock | Finish a Time Attack run | known |
-| 25 | Around the World | Finish a Time Attack run on all 15 race tracks | known |
-
-## Skill (7)
-
-| # | Name | How to earn it | Track |
-|---|------|----------------|-------|
-| 26 | Right on Time | Cross the start line at full speed without getting shocked | find |
-| 27 | Never Look Back | Win while leading at the end of every lap | find |
-| 28 | Not Over Yet | Win after starting the last lap in last place | find |
-| 29 | Air to Spare | Win without ever running out of air | find |
-| 30 | No Shortcuts | Win without boosting once | find |
-| 31 | Three Ways to Ride | Win on a board, on skates and on a bike | find |
-| 32 | Pocket Change | Finish a race with 100 rings or more | known |
-
-## Collection (4)
-
-| # | Name | How to earn it | Track |
-|---|------|----------------|-------|
-| 33 | New Ride | Get a new Extreme Gear | known |
-| 34 | Full Garage | Own every Extreme Gear | known |
-| 35 | Everybody's Here | Unlock every character | known |
-| 36 | Many Faces | Win with 10 different characters | find |
-
-## Riders Rebuilt (7)
-
-| # | Name | How to earn it | Track |
-|---|------|----------------|-------|
-| 37 | On Foot | Win with Sonic's Shoes | find |
-| 38 | Hover Shoes | Win with Shadow's Shoes | find |
-| 39 | Golden Hour | Win as Super Sonic | find |
-| 40 | Second Dawn | Win as Super Shadow | find |
-| 41 | Good Company (online, extra) | Finish an online race | known |
-| 42 | Room Champion (online, extra) | Win an online race | find |
-| 43 | Full House (online, extra) | Finish an online race with 8 players | known |
-
-## The last one (1)
-
-| # | Name | How to earn it | Track |
-|---|------|----------------|-------|
-| 44 | Rebuilt | Earn every achievement except the three online extras | known |
+**Approved by the user 2026-12-24** (44 drafted, then the Running Gear cups, the Mission Mode set and the junk set added).
+Offline, no account, on every platform. The code is `runtime/src/own_ach.c`; the pictures are a coin with the number until
+the user supplies art. Written from scratch: the list on RetroAchievements was never opened or copied.
 
 ## Rules
 
-- Decided (user, 2026-11-28): any option on the Cheats page on = no unlocks; in split screen only player 1 earns them; online
-  ones are extras.
-- Proposed: works offline with no account; saved next to the save file; Original Rules and Riders Rebuilt rules both count.
-- Proposed: a save that already owns the gear, characters or stories gets those at the first start; the rest starts fresh.
-- Proposed: tracking progress ("7 of 15 tracks") shows under each unfinished one.
-- Badges: made from our own art or our own screenshots, no AI pictures (art policy).
-- "Known" still needs a test per achievement: it fires when earned, and does not fire in the attract demo or on a loss.
-- Most of the "find" rows need one thing: the racer's finishing place.
+- **Each save in the game has its own list.** `saves/achievements/save<number>.txt`. A new save starts from zero, also one
+  made in the place of a deleted one (`save<number>-2.txt`, the old list stays). No save loaded: nothing is earned.
+  The save's date (+0x6B8) changes with every save, so a file keeps the last date and the play time: the same date, or a play
+  time that did not go back, is the same save.
+- What a save already holds (stories, cups, missions, junk, gear, characters) is given at its first look, as one message.
+- A race counts only if nothing on the Cheats page was on at any time in it. Riders Rebuilt's rules and Original Rules
+  both count. A mod that changes the game's rules pauses everything.
+- In an online room your own racer still earns the driving ones and the three online extras; the save is not looked at (a room
+  races on the host's).
+- Eight are **secret** (user, 2026-12-24, as in Sonic 3 A.I.R.): a grey "?" coin, "???" and a hint until earned.
+- "Rebuilt" needs every other one except the online extras.
+- "Good as Gold" and "Chaos Control" come together: the game gives the Chaos Emerald gear for 100 gold medals. Our Chaos
+  Emerald option does not give either.
+
+## The list
+
+| # | Name | How |
+|---|------|-----|
+| 1 | First Gust | Finish any race. |
+| 2 | Front of the Pack | Win a race against CPU racers. |
+| 3 | Off the Road | Grind a rail. |
+| 4 | Open Sky | Take a flying route. |
+| 5 | Coming Through | Smash through an obstacle with Power. |
+| 6 | Borrowed Wind | Ride another racer's turbulence. |
+| 7 | Crowd Pleaser | Land a trick with rank X. |
+| 8 | Excuse Me | Knock down a rival with a boost. |
+| 9 | City Limits | Win on Metal City and Night Chase. |
+| 10 | River Deep | Win on Splash Canyon and Red Canyon. |
+| 11 | Overtime | Win on Egg Factory and Ice Factory. |
+| 12 | Cave Dweller | Win on Green Cave and White Cave. |
+| 13 | Sandstorm | Win on Sand Ruins and Dark Desert. |
+| 14 | Head in the Clouds | Win on Babylon Garden and Sky Road. |
+| 15 | Logged In | Win on Digital Dimension. |
+| 16 | High Score | Win on SEGA Carnival and SEGA Illusion. |
+| 17 | Hero's Welcome | Finish the Heroes story. |
+| 18 | Rogue's Reward | Finish the Babylon story. |
+| 19 | Guardian Down (secret) | Beat the Babylon Guardian. |
+| 20 | World Class | Win a World Grand Prix. |
+| 21 | Double Crown | Win both World Grand Prix cups. |
+| 22 | Two of a Kind | Win in Tag Mode. |
+| 23 | Last One Riding | Win in Survival. |
+| 24 | On the Clock | Finish a Time Attack run. |
+| 25 | Around the World | Finish a Time Attack run on all 15 race tracks. |
+| 26 | Weathered the Storm | Clear all of Storm's missions. |
+| 27 | Rode the Wave | Clear all of Wave's missions. |
+| 28 | Jet Set | Clear all of Jet's missions. |
+| 29 | Good as Gold | Clear every mission with a gold medal. |
+| 30 | Chaos Control (secret) | Earn the Chaos Emerald gear. |
+| 31 | One Rogue's Trash | Bring back your first piece of junk from a mission. |
+| 32 | A Bit of Everything | Bring back all five kinds of junk. |
+| 33 | Scrap Collector | Bring back 100 pieces of junk. |
+| 34 | Some Assembly Required | Build a gear from junk. |
+| 35 | Another Rogue's Treasure | Build all four junk gears. |
+| 36 | Right on Time | Cross the start line at full speed right on GO. |
+| 37 | Never Look Back | Win while leading at the end of every lap. |
+| 38 | Not Over Yet (secret) | Win after starting the last lap in last place. |
+| 39 | Air to Spare | Win without ever running out of air. |
+| 40 | No Shortcuts (secret) | Win without boosting once. |
+| 41 | Three Ways to Ride | Win on a board, on skates and on a bike. |
+| 42 | Pocket Change | Finish a race with 100 rings or more. |
+| 43 | New Ride | Get a new Extreme Gear. |
+| 44 | Full Garage | Own every Extreme Gear. |
+| 45 | Everybody's Here | Unlock every character. |
+| 46 | Many Faces | Win with 10 different characters. |
+| 47 | On Foot | Win with Sonic's Shoes. |
+| 48 | Hover Shoes | Win with Shadow's Shoes. |
+| 49 | Why Hover When You Can Run? (secret) | Finish the Heroes Cup using only Running Gear. |
+| 50 | Gear? What Gear? (secret) | Finish the Babylon Cup using only Running Gear. |
+| 51 | Golden Hour (secret) | Win as Super Sonic. |
+| 52 | Second Dawn (secret) | Win as Super Shadow. |
+| 53 | Good Company | Online extra: finish an online race. |
+| 54 | Room Champion | Online extra: win an online race. |
+| 55 | Full House | Online extra: finish an online race with 8 players. |
+| 56 | Rebuilt | Earn every achievement except the online extras. |
+
+Numbers in the progress files are the enum in own_ach.c, not the place in this list: never reuse or change one.
+
+## Where the game keeps it (USA rev 0, runtime addresses)
+
+- Loaded save 81AAD000; its number on the card 819F73F0; last saved +0x6B8, play time +0x6E4.
+- Stories +0x003 (bit 0 Heroes, bit 1 Babylon). Best cup places +0x01B (low half Heroes, high half Babylon, 0 = first).
+- Missions +0x022, 100 x 8 bytes: result (3 = gold), then bit 0 = open. Storm 0-39, Wave 40-79, Jet 80-99 [confirmed by
+  pictures of Mission Mode].
+- Junk +0x33C, five 16-bit counters; a repair subtracts its price (819F2698: 4 pointers to 5 prices) and sets gear 4, 5, 3
+  or 14 as owned. "Brought back" is therefore the counters plus the prices of what is built.
+- Gear +0x348 (places 0-24, 40-49, 70-75: 41 gears), characters +0x3A0.
+- Game kind 81A16CA0: 200 mission, 300 tag, 600 Time Attack, 700 Free Race, 800 World Grand Prix; 400 / 500 the two
+  Survival games [likely]. Cup 81A16CAC, race of the cup 819F3DF0.
+
+## Tests
+
+`SR_ACHLOG=1` logs racer states, `SR_ACHTEST=1` also counts a race the game's AI drives from the start,
+`SR_TESTSPEED=<n>` (with `SR_DETCLOCK=1`) runs a scripted offline game up to n times faster.
