@@ -85,7 +85,7 @@ Offline, no account, on every platform. The code is `runtime/src/own_ach.c` (wha
 | 47 | Full Garage | Own every Extreme Gear. |
 | 48 | Everybody's Here | Unlock every character. |
 | 49 | Many Faces | Win with 10 different characters. |
-| 50 | On Foot | Win with Sonic's Shoes. |
+| 50 | On Foot | Win on foot with Running Gear. |
 | 51 | Hover Shoes | Win with Shadow's Shoes. |
 | 52 | Why Hover When You Can Run? | Finish the Heroes Cup using only Running Gear. |
 | 53 | Gear? What Gear? | Finish the Babylon Cup using only Running Gear. |

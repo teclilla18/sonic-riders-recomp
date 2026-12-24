@@ -124,7 +124,7 @@ static const Def k_defs[] = {
     {ALL_GEAR, "Full Garage", "Own every Extreme Gear."},
     {ALL_CHARS, "Everybody's Here", "Unlock every character."},
     {TEN_CHARS, "Many Faces", "Win with 10 different characters."},
-    {SHOES_SONIC, "On Foot", "Win with Sonic's Shoes."},
+    {SHOES_SONIC, "On Foot", "Win on foot with Running Gear."},
     {SHOES_SHADOW, "Hover Shoes", "Win with Shadow's Shoes."},
     {RUN_CUP1, "Why Hover When You Can Run?", "Finish the Heroes Cup using only Running Gear."},
     {RUN_CUP2, "Gear? What Gear?", "Finish the Babylon Cup using only Running Gear."},
