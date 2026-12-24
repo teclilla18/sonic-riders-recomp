@@ -423,7 +423,8 @@ int shoes_grind_boosting(uint32_t racer) {
  * interrupts goes on by itself while the button stays down, but an emptied bar asks for a new press. Always so for them, whatever the Hold to boost option says. Game state from the
  * racer's own buttons. boost_hold.c runs it in the game's boost tick; on rails shoes_grind_step does. */
 #define TAP_STEPS 90u
-static struct { uint8_t want, dry; uint32_t paid; } g_hold[8];
+#define TAP_MEMORY 12u  /* steps a press is remembered when the game cannot start a boost in that very step */
+static struct { uint8_t want, dry, down, memory; uint32_t paid; } g_hold[8];
 static uint32_t boost_button(uint32_t racer) {
     const uint32_t pad = ld32(racer);
     if (pad < GAME_PAD_BASE || pad >= GAME_PAD_BASE + 8u * GAME_PAD_SIZE || (pad - GAME_PAD_BASE) % GAME_PAD_SIZE) return 0;
@@ -444,8 +445,12 @@ static uint32_t shoes_hold_cost(uint32_t racer) {  /* a step */
  * shoes_energy_floor) */
 int shoes_hold_pay(uint32_t racer, uint32_t steps, uint32_t held) {
     const unsigned seat = (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE;
-    const uint32_t now = ld32(SCENE_STEP) + 1u, need = shoes_hold_cost(racer);
+    const uint32_t now = ld32(SCENE_STEP) + 1u;
+    uint32_t need = shoes_hold_cost(racer);
     const int32_t air = (int32_t)ld32(racer + R_AIR);
+    /* a held jump (A) ends the game's boost and the held button starts it again, every other step: the step between
+     * is paid for too, so boosting with A down costs what it costs without (user, 2026-12-24) */
+    if (held && g_hold[seat].want && now - g_hold[seat].paid == 2u) need *= 2u;
     if (!held && steps >= TAP_STEPS) return 0;
     if (g_hold[seat].dry) return 0;
     if (g_hold[seat].paid == now) return 1;
@@ -459,14 +464,26 @@ int shoes_hold_pay(uint32_t racer, uint32_t steps, uint32_t held) {
 uint32_t shoes_boost_gate(uint32_t racer, uint32_t price) { return shoes_hold_boost(racer) ? shoes_hold_cost(racer) + 1u : price; }
 /* ... and what starting it takes */
 uint32_t shoes_boost_charge(uint32_t racer, uint32_t price) { return shoes_hold_boost(racer) ? 0u : price; }
-/* 818A6D60: the buttons pressed this step. An interrupted boost whose button is still down starts again */
+/* 818A6D60: the buttons pressed this step. An interrupted boost whose button is still down starts again; and a press
+ * is remembered for a fifth of a second, so the quickest tap starts a boost even when it falls in a step in which the game
+ * takes none (a landing, the last step of another boost; user, 2026-12-24: quick taps did nothing) */
 uint32_t shoes_boost_pressed(uint32_t racer, uint32_t pressed) {
-    if (!shoes_hold_boost(racer) || !g_hold[(racer - GAME_PLAYERS) / GAME_PLAYER_SIZE].want || (ld32(racer + R_ACTION) & BOOST_ACTIVE)) return pressed;
+    if (!shoes_hold_boost(racer) || (ld32(racer + R_ACTION) & BOOST_ACTIVE)) return pressed;
+    const unsigned seat = (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE;
+    if (g_hold[seat].memory) pressed |= g_hold[seat].memory & BOOST_BUTTONS ? g_hold[seat].memory & BOOST_BUTTONS : CHARGE_PAD_B;
+    if (!g_hold[seat].want) return pressed;
     return ld8(racer + 0x1034u) == 5u ? pressed | boost_button(racer) : pressed;
 }
 static void hold_step(uint32_t racer) {  /* every racer, every step */
     const unsigned seat = (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE;
-    if (!boost_button(racer)) g_hold[seat].want = g_hold[seat].dry = 0;
+    const uint32_t held = boost_button(racer);
+    if (!held) g_hold[seat].want = g_hold[seat].dry = 0;
+    /* the tap's memory: the low bits hold the button, the rest the steps left */
+    if (ld32(racer + R_ACTION) & BOOST_ACTIVE) g_hold[seat].memory = 0;
+    else if (held && !g_hold[seat].down) g_hold[seat].memory = (uint8_t)(TAP_MEMORY << 3 | (held & BOOST_BUTTONS));
+    else if (g_hold[seat].memory >> 3) g_hold[seat].memory -= 8;
+    if (!(g_hold[seat].memory >> 3)) g_hold[seat].memory = 0;
+    g_hold[seat].down = held != 0;
 }
 /* The shockwave of every Running Gear boost (user, 2026-12-24: first Sonic's rail boost, then "all Running Gear users"), on
  * the road, in the air and on a rail: how many boosts this racer has started (the boom, boost_sfx.c) and the steps since the

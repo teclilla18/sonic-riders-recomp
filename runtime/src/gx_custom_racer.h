@@ -41,6 +41,7 @@ typedef struct {
     int finger[2][5][3]; int nfinger;  /* "finger = <L|R> <0 thumb .. 4 little> <three joints>": they take the hand shape the game shows */
     int hand_joint[2];
     int embers;
+    float size;  /* "size = <factor>": the whole figure that much larger or smaller, about its own origin */
     float burn;  /* "burn = <height>": its surface is on fire, flames that high grow out of it (cr_burn) */
     int ruffle_joint[32]; float ruffle_deg[32]; int nruffle;  /* "ruffle = <joint> <degrees>": hair, skirt ... blown about by the aura */
     int mouth_joint[16]; float mouth_move[16][3]; int nmouth;  /* "mouth = <joint> <x y z>": moved so far when she speaks loudest */
@@ -311,6 +312,7 @@ static int cr_load(CrModel* m, unsigned racer) {
             if (m->nruffle < 32 && sscanf(val, "%d %f", &jn, &dg) == 2 && jn >= 0 && jn < 1024) { m->ruffle_joint[m->nruffle] = jn; m->ruffle_deg[m->nruffle++] = dg; }
             continue;
         }
+        if (!strcmp(key, "size")) { m->size = (float)atof(val); continue; }
         if (!strcmp(key, "burn")) { m->burn = (float)atof(val); continue; }
         if (!strcmp(key, "mouth")) {
             int jn; float v[3];
@@ -1220,6 +1222,14 @@ void gx_draw_custom_racer(const uint32_t* board, const uint32_t* ground_mtx, uns
                 transform = lifted;
             }
         }
+    }
+    uint32_t sized[12];
+    if (m->size > 0.05f && m->size != 1.0f && anim_id >= 0) {
+        float tm[12];
+        memcpy(tm, transform, sizeof tm);
+        for (int r = 0; r < 3; r++) for (int k = 0; k < 3; k++) tm[r * 4 + k] *= m->size;
+        memcpy(sized, tm, sizeof sized);
+        transform = sized;
     }
     GxFrame* f = frame();
     const uint32_t tag = g_gx.xf_reg[GX_XR_RACER];

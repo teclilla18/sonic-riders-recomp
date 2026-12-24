@@ -783,11 +783,12 @@ static int shadow_flying(uint32_t racer) {
     const unsigned state = ld8(racer + 0x1034u);
     return state == 0x13u || (t && state == 5u && shoes_race_started());
 }
-/* his wings are out: flying, and in every boost with the wings chosen on his card (X; user, 2026-12-24) */
+/* his wings are out: flying, and in every boost with the wings chosen on his card (X; user, 2026-12-24), but not while he
+ * leaves the start line as a spin ball (user: it looks weird) */
 static int shadow_winged(uint32_t racer) {
-    int rs_wings_selected(uint32_t racer, int seat);
+    int rs_wings_selected(uint32_t racer, int seat), shoes_charge_ball(uint32_t racer);
     return shadow_shoes_racer(racer) && (shadow_flying(racer) || (ld8(racer + 0x1034u) == 5u && (ld32(racer + 0xA28u) & 0x400u) &&
-           shoes_race_started() && rs_wings_selected(racer, -1)));
+           shoes_race_started() && !shoes_charge_ball(racer) && rs_wings_selected(racer, -1)));
 }
 static int air_category(const RrSkel* sk, AirHist* h, uint32_t step, int reset) {
     if (sk->menu) return CAT_RIDE;

@@ -26,7 +26,9 @@ CHARACTERS = [  # name, body pack, motion-table suffix, gear pack, gear name, ba
     ("Silver", "CIDEF_1V.P", "SLV", "G_SLV.P", "Psychic Wave", "D", (0, 26), (), None),
     ("Blaze", "CBDEF_1V.P", "BLZ", "G_BLZ.P", "Flame Lance", "W", (0, 29), ("bomb.gvr", "renchi.gvr", ("wav_eff_en_00.gvr", "wav_eff_en_01.gvr"), ("wav_fire_00.gvr", "wav_fire_01.gvr")), "S"),
 ]
-OTHER_START = {"Blaze": "A"}  # whose walk-up before the countdown it does (file letter; the maintainer's pick: Amy's)
+# the walk-up before the countdown: its own from Zero Gravity with its board and on its Running Shoes (the maintainer's
+# pick, 2026-12-24); on skates and bikes, which Zero Gravity has no walk-up for, that of the racer with this file letter
+OTHER_START = {"Blaze": "A"}
 SETS = ("BD", "SK", "BK", "AR", "SF", "WH", "SW", "WK")
 CVM_BASE = 0x1800  # a .cvm is this header followed by a plain ISO9660 image
 
@@ -261,14 +263,23 @@ def main():
                             continue
                         with open(os.path.join(cdir, "native", "P_" + set_letter), "wb") as f:
                             f.write(attack_pack(base_set, base_body_textures, *(fire_attack or (None, None))))
-                    if name in OTHER_START:   # the walk-up before the countdown: that of the racer named, on every kind of gear
-                        from zg_intro import other_start
-                        for ours, theirs in (("O", "O"), ("S", "S"), ("B", "B"), ("P", "P"), ("Z", "S")):
+                    if name in OTHER_START:
+                        from zg_intro import other_start, own_start
+                        body_glb = os.path.join(cdir, "character.glb")
+                        made = lambda n: open(os.path.join(cdir, n), "rb").read()
+                        for ours, theirs in (("O", None), ("S", "S"), ("B", "B"), ("P", "P"), ("Z", None)):
                             path = os.path.join(cdir, "native", "P_" + ours)
-                            if os.path.isfile(path):
-                                old = open(path, "rb").read()
-                                with open(path, "wb") as f:
-                                    f.write(other_start(old, riders_file(a.riders, "P%s%s" % (OTHER_START[name], theirs))))
+                            if not os.path.isfile(path):
+                                continue
+                            old = open(path, "rb").read()
+                            if theirs:
+                                new = other_start(old, riders_file(a.riders, "P%s%s" % (OTHER_START[name], theirs)))
+                            elif ours == "O":   # the board in its hand
+                                new = own_start(old, body_glb, "WK 08 - " + name, made("body.pack"))[0]
+                            else:               # free hands
+                                new = own_start(old, body_glb, "SW 08 - " + name, made("shoes-body.pack"), gear=False)[0]
+                            with open(path, "wb") as f:
+                                f.write(new)
                 print("  %s: native body, %d mesh sets, %d textures" % (name, kept, ntex), flush=True)
             carve_model(read(gear_pack), 0, os.path.join(work, "gear"))
             gdir = os.path.join(a.out, "gear", gear_name)

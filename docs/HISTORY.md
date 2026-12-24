@@ -4803,3 +4803,10 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   before / after; shaking by code only]. Ordinary boards keep all of it and boost as before [confirmed, same run on both builds].
 - User: shockwave and boom for all Running Gear; Sonic far away in a rail boost (the camera pull is out). [confirmed, PC pictures: Sonic, Shadow, Blaze]
 - NET_COMPAT 64. NOT tested: by hand, online, split screen, Shadow's boost in flight, phones and consoles.
+- Later the same day (user, after playing it): boost use 33 -> 44 % of the tank per two seconds; a press is remembered 12 steps (quick taps
+  by hand started nothing; not reproduced with scripted taps of 1-3 frames, so [uncertain] that this was the cause); A + B halved the cost
+  (the game ends a boost under a held jump, the held button restarted it every other step) [confirmed by log before / after]. Shadow's wings
+  stay in during the start dash [code; the launch picture is too small to show more than "no wings seen"]. Blaze: her own Zero Gravity
+  walk-up again with the board and on her Shoes [confirmed, PC pictures]; phoenix `size = 0.85` [confirmed, picture]. NET_COMPAT 65.
+- NOT found: "Wave's voice in Blaze's countdown". Shoes and board, with and without the start charge: every line asked for her base is
+  dropped (logs SR_VOICELOG 3 and 5). SR_VOICELOG=9 (3 + 4 + 5 together) is new, and set in the maintainer's test launcher to catch it.

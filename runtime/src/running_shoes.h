@@ -41,8 +41,9 @@ typedef struct {
  * Game state: a change here needs a new NET_COMPAT (net_compat.h). Applied in shoes_gear.c rs_stats_built. */
 enum { RS_STAT_PERCENT = 110, RS_AIR_PERCENT = 120,
        /* two seconds (120 steps) of boost, in percent of the level's tank (user, 2026-12-24: hold to boost, as in Sonic
-        * Frontiers): a full bar lasts six seconds at every level. Computer racers buy the two seconds at once */
-       RS_BOOST_TANK_PERCENT = 33 };
+        * Frontiers): a full bar lasts four and a half seconds at every level (33 %, six seconds, was too cheap: user, same
+        * day). Computer racers buy the two seconds at once */
+       RS_BOOST_TANK_PERCENT = 44 };
 
 #define RS_MAX 2  /* rows with a card slot in game memory (shoes_gear.c); more rows need more slots there */
 

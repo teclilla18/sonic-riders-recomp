@@ -391,7 +391,7 @@ int voice_request(Cpu* c) {
         static int all = -1;
         static uint32_t seen[32];
         static unsigned at;
-        if (all < 0) { const char* e = getenv("SR_VOICELOG"); all = e && e[0] == '4'; }
+        if (all < 0) { const char* e = getenv("SR_VOICELOG"); all = e && (e[0] == '4' || e[0] == '9'); }
         if (all) {
             int known = 0;
             for (int i = 0; i < 32; i++) known |= seen[i] == id;
@@ -404,7 +404,7 @@ int voice_request(Cpu* c) {
     }
     if ((id & 0xFFFF00FFu) != 0xA9010000u) return 0;
     static int log = -1;
-    if (log < 0) { const char* e = getenv("SR_VOICELOG"); log = e && e[0] == '3'; }
+    if (log < 0) { const char* e = getenv("SR_VOICELOG"); log = e && (e[0] == '3' || e[0] == '9'); }
     if (log) rt_log("[voice3] step %u line %02X lr %08X r28 %08X r29 %08X r30 %08X r31 %08X", ld32(0x8021BB64u),
                     (id >> 8) & 0xFF, c->lr, c->r[28], c->r[29], c->r[30], c->r[31]);
     /* The character's own voice lines: of the 64 racer sound lines only 0E, 0F, 11 and 12 sound different for Sonic
@@ -431,7 +431,7 @@ int voice_line_request(Cpu* c) {
     int char_slots_added_racer(uint32_t racer);
     int char_slots_base(int id);
     static int log = -1;
-    if (log < 0) { const char* e = getenv("SR_VOICELOG"); log = e && e[0] == '5'; }
+    if (log < 0) { const char* e = getenv("SR_VOICELOG"); log = e && (e[0] == '5' || e[0] == '9'); }
     /* r4 is the racer; r3 only the channel it speaks on (its own number, or 4: everybody hears it). The line at the
      * start of a race comes on channel 4: read as the racer, Blaze's base spoke there (user, 2026-12-24) */
     const uint32_t racer = c->r[4] < 8u ? GAME_PLAYERS + c->r[4] * GAME_PLAYER_SIZE : 0;

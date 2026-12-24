@@ -303,6 +303,7 @@ blue; the tool rewrites them to sRGB [tested: PC race pictures beside the user's
   kind 0 like Sonic [tested: state 22, speed 1.0 -> 0.3, attacker stays in 5, the same as Sonic's log].
 - Boost flame (gx_draw_boost_aura flag 128): radius 0.85 -> 0.50 on a board, 0.38 on foot (flag 1024); round the flight
   figure (512) 1.5 -> 0.50.
+- motion-map.ini `size = <factor>`: the whole figure larger or smaller about its origin (the phoenix: 0.85).
 - motion-map.ini `burn = <height>` (the phoenix: 0.11): the figure's own surface burns (`cr_burn`: six layers along the
   normals, blown back, a tiling flame pattern cut harder further out, added light) over an ember tint of its colours.
 
@@ -374,9 +375,14 @@ blue; the tool rewrites them to sRGB [tested: PC race pictures beside the user's
 ## Boost cost, hits in the air, rail boost look (2026-12-24, user)
 
 - **Hold to boost, as in Sonic Frontiers** (`shoes_hold_pay`, `boost_hold.c shoes_tick`): a player boosts while B or X is held; a tap runs
-  90 steps (1.5 s). Starting costs nothing by itself: every step takes tank x 33 % / 120 (`RS_BOOST_TANK_PERCENT`), so a full bar lasts six
-  seconds at every level, and any air left can start one. An interrupted boost goes on while the button stays down; an emptied bar needs a
-  new press. Independent of the Hold to boost option. Computer racers keep the game's two seconds, paid at once. Ordinary gear: unchanged.
+  90 steps (1.5 s). Starting costs nothing by itself: every step takes tank x 44 % / 120 (`RS_BOOST_TANK_PERCENT`; 33 % was too cheap), so a
+  full bar lasts four and a half seconds at every level and a tap takes a third of it; any air left can start one. An interrupted boost goes
+  on while the button stays down; an emptied bar needs a new press. Independent of the Hold to boost option. Computer racers keep the game's
+  two seconds, paid at once. Ordinary gear: unchanged.
+  - A press is remembered for 12 steps (`TAP_MEMORY`, `shoes_boost_pressed`): a tap in a step in which the game takes no boost (the air
+    just before a landing) starts one as soon as it can. Scripted taps of one frame always worked; the user's quick taps by hand did not.
+  - A held jump (A) ends the game's boost every other step and the held button starts it again: the step between is charged too
+    (`need *= 2` after a gap of one step), so A + B costs what B costs [log: 380 a step against 367 + the jump's own drain].
 - **A boost gauge, not an air tank** (`shoes_low_air`): the game compares the air with one boost's price for the red blinking, DANGER!!, two
   alarms and the shaking rider (reads listed in patches.txt); Running Gear answers 0. No red tail either.
 - **Hits:** the game's own test (818980D8) needs attacker and rival both riding (racer +0x1034 = 5), so a boost in the air, in flight or on
