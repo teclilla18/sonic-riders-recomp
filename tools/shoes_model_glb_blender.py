@@ -20,7 +20,13 @@ if no_head:
     head = {b.name for b in arm.data.bones if b.name == "Head" or any(p.name == "Head" for p in b.parent_recursive)}
     for o in list(meshes):
         names = {g.index: g.name for g in o.vertex_groups}
-        gone = [v.index for v in o.data.vertices if v.groups and names[max(v.groups, key=lambda x: x.weight).group] in head]
+        # the neck stays: what the bone "Head" itself carries below a little above its joint
+        hz = (arm.matrix_world @ arm.data.bones["Head"].head_local).z
+        top = hz + 0.035 * max((arm.matrix_world @ b.head_local).z for b in arm.data.bones)
+        def off(v):
+            g = names[max(v.groups, key=lambda x: x.weight).group]
+            return g in head and not (g == "Head" and (o.matrix_world @ v.co).z < top)
+        gone = [v.index for v in o.data.vertices if v.groups and off(v)]
         if len(gone) == len(o.data.vertices):
             meshes.remove(o); bpy.data.objects.remove(o, do_unlink=True); continue
         if gone:

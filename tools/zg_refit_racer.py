@@ -25,6 +25,7 @@ from zg_build_characters import unpack  # noqa: E402
 FOLLOW = ("0:0 1:1 2:3 3:5 4:6 5:7 6:8 7:9 " + " ".join("%d:9" % j for j in range(8, 27)) +
           " 27:31 28:32 29:33 36:41 37:42 38:43 45:8"
           " 46:60 47:61 48:62 49:63 50:65 51:66 52:67 53:68 54:50 55:52 56:53 57:54 58:55 59:56 60:57 61:58 62:59 63:5")
+HEAD_ALONE_DROP = 0.05   # further down when only the head is kept (shoes-head.pack)
 HEAD_DROP = 0.05     # how far the head part is set down onto the body (model units)
 GEAR_JOINT = 64      # the body's own board hangs here: left out (the base racer's gear is added per gear later)
 HIDDEN = 0x00400000  # node flag: not shown at first (the other hand shapes)
@@ -521,6 +522,8 @@ def refit(body_dir, base_pack, drop_sets=(), drop_joints=(), keep_nodes=None):
         d = [bpos[k] - opos[k] for k in range(3)]
         if n == 9:
             d[1] -= HEAD_DROP   # the head sat a little above the neck
+            if keep_nodes is not None:
+                d[1] -= HEAD_ALONE_DROP   # the head alone, on another body's neck: its own neck is not there
         for r in range(3):
             struct.pack_into(">f", nodes[n], 48 + 4 * (4 * r + 3), t[r] + R[r][0] * d[0] + R[r][1] * d[1] + R[r][2] * d[2])
     # matrix slots: the body's slot -> its joint -> the base bone -> that bone's slot (a new one where it had none)
