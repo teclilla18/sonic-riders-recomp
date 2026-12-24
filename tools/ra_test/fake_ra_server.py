@@ -3,7 +3,8 @@
 
     fake_ra_server.py <port> <log file>      then run the game with SR_RA_HOST=http://127.0.0.1:<port> SR_RA_LOGIN=Player
 
-User "wrong" is refused; user "almost" has all but the first one. Badges are drawn here and served too, or taken from
+User "wrong" is refused; "almost" has all but the first one; "many" has every third of 78; "usa" gets the answer for a disc
+version the set does not support. Badges are drawn here and served too, or taken from
 the folder RA_TEST_PICTURES (badge.png, badge_lock.png, icon.png) to compare real ones. The small made-up set reads well-known addresses (docs/notes/game-addresses.md) the way a real
 one does: plain memory, the race module at the console's addresses, and through a pointer at 80002F00 (poked by the test)."""
 import http.server
@@ -28,6 +29,15 @@ SET = {"Success": True, "GameId": 1234, "Title": "Test Game", "ConsoleId": 16, "
                          "BadgeName": "%05d" % (i + 1), "BadgeURL": "%s/Badge/%05d.png" % (HOST, i + 1),
                          "BadgeLockedURL": "%s/Badge/%05d_lock.png" % (HOST, i + 1), "Created": 1367266583, "Modified": 1376929305} for i, (t, d, p, m) in enumerate(MEM)],
        "Leaderboards": []}]}
+
+MANY = json.loads(json.dumps(SET))
+MANY["Sets"][0]["Achievements"] = [dict(SET["Sets"][0]["Achievements"][5], ID=5501 + i, Title="Achievement %d" % (i + 1), Description="Number %d of a long list" % (i + 1) if i != 2 else
+                                        "A long text: " + "win every race of the story without losing a single ring, " * 4,
+                                        BadgeName="%05d" % (i + 1), BadgeURL="%s/Badge/%05d.png" % (HOST, i + 1),
+                                        BadgeLockedURL="%s/Badge/%05d_lock.png" % (HOST, i + 1)) for i in range(78)]
+USA = json.loads(json.dumps(SET))
+USA.update(GameId=1000006314, Title="Unsupported Game Version (Sonic Riders)")
+USA["Sets"][0]["Achievements"] = []
 
 
 def badge(path):
@@ -57,10 +67,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         elif r == "login2":
             body = {"Success": True, "User": q.get("u"), "Token": "TOK123", "Score": 0, "SoftcoreScore": 0, "Messages": 0}
         elif r == "achievementsets":
-            body = SET
+            body = {"many": MANY, "usa": USA}.get(q.get("u"), SET)
         elif r == "startsession":
             body = {"Success": True, "Unlocks": [{"ID": 5501 + i, "When": 1376929305} for i in range(1, len(MEM))]
-                    if q.get("u") == "almost" else [], "HardcoreUnlocks": []}
+                    if q.get("u") == "almost" else [{"ID": 5501 + i, "When": 1376929305} for i in range(0, 78, 3)]
+                    if q.get("u") == "many" else [], "HardcoreUnlocks": []}
         elif r == "awardachievement":
             body = {"Success": True, "Score": 0, "SoftcoreScore": 5, "AchievementID": int(q["a"]), "AchievementsRemaining": 0 if q.get("u") == "almost" else 5}
         else:

@@ -20,7 +20,13 @@ its README.txt names the commit). Built for `--target host` only (`SR_RETROACH`)
 - **Sign-in:** the password goes to the library, is sent to the site and wiped; `saves/retroachievements.json` keeps the site's token.
 - **Test:** `tools/ra_test/fake_ra_server.py <port> <log>`, then the game with `SR_RA_HOST=http://127.0.0.1:<port>` and
   `SR_RA_LOGIN=<any name>` (only with SR_RA_HOST; `wrong` is refused). Rooms: `tools/test_emerald_boost.py --online --only original`.
-- Disc hash of the USA disc (rcheevos method): 250d4cadac4d40361ea75b9b2ccf67bd. Whether the site knows it: first real sign-in.
+- **The set is for the European disc only** [confirmed 2026-12-23, the user's real sign-in]. The site knows the USA disc's hash
+  (250d4cadac4d40361ea75b9b2ccf67bd) but answers game 1000006314 "Unsupported Game Version (Sonic Riders)", with no real achievements;
+  its hash list gives game 6314 to b3fe27d7d71a3b02395a9df93ef295c3 only, "Sonic Riders (Europe)" in RetroAchievements/RAHashes. Two
+  honest ways on: the set's developers add the USA version, or the port learns to run the European disc. Never send the European
+  hash for a USA game: the rules would read the wrong addresses and the unlocks would be false.
+- **Mode Select** (`ach_menu_pad`, `ach_button_box`): the switch on top, under it the list, four rows, locked first (the site's grey
+  badges), then the unlocked in colour. Right reaches the switch, down / up the list (held: goes on), left or B leaves.
 
 ## The pop-up (2026-12-23)
 

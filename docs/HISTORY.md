@@ -4298,3 +4298,7 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   Linux: builds, signs in. NOT tested: real badges from the site, by ear, hands-on.
 - Badges had been stretched to 80 and shrunk to 40 units; now their own size, equal to the site's pictures on every pixel (one real badge and its grey one,
   2560x1440) [confirmed]; the finished set shows the game's icon. The Riders set's own badges are not seen yet (needs the user's sign-in).
+- The user's first real sign-in worked, but the site has no achievements for the USA disc: its set is for the European one
+  (docs/notes/retroachievements.md) [confirmed]. The page now says so, and names the mod that pauses unlocks. User: the switch on
+  Mode Select smaller and higher, a scrolling list under it, locked first in grey, unlocked last in colour. **Tested** on Windows with the
+  pretend server: 78 achievements scrolled to the end and back, a long text, 4:3 / 21:9 / Fit to screen, the USA answer.

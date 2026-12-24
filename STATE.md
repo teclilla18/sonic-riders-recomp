@@ -13,9 +13,10 @@ and v0.15.7 race together. All platforms built from the tag; cold Sandbox PASS (
 
 ## RetroAchievements on PC (2026-12-23, branch claude/retroachievements, not merged)
 
-**Implemented:** sign-in, list and pop-ups with badges and the ring sound (F1 > Achievements), Original Rules on Mode Select. **Tested** on Windows only, scripted,
-with a pretend server and a made-up set (docs/notes/retroachievements.md). **Not tested:** the real site and its 78
-achievements (needs the user's account), typing in the sign-in fields by hand, Mac. **Not accepted** yet.
+**Implemented:** sign-in, list and pop-ups with badges and the ring sound (F1 > Achievements), Original Rules on Mode Select. **BLOCKED: the site
+supports only the European disc, so the USA game gets no achievements** (real sign-in, 2026-12-23). **Tested** on Windows only, scripted,
+with a pretend server and a made-up set (docs/notes/retroachievements.md). **Not tested:** a real unlock
+(needs a set for the USA disc), Mac. **Not accepted** yet.
 
 ## Story Mode picker: up to four players in split screen (2026-12-23, in v0.15.7)
 

@@ -6,7 +6,9 @@
   retroachievements.org and earn the game's existing achievements while you play. Each unlock slides in with its badge and the
   game's ring sound, as in RetroAchievements' own pop-up, and the page lists them all. Casual mode, as RetroAchievements asks of games like this one. The Riders Rebuilt rules, options and
   Running Shoes can stay on; cheats, online rooms and mods that change the game pause the unlocks.
-- **Original Rules:** a new switch on the main menu, to the right of the game modes. On, you play by the original game's rules;
+- **Achievements on the main menu:** a list to the right of the game modes, still to get first (grey), unlocked last (in colour).
+  RetroAchievements' Sonic Riders set is for the European disc; the USA disc has none yet, and the page says so.
+- **Original Rules:** a new switch on the main menu, above that list. On, you play by the original game's rules;
   off, your own choices are back.
 - **RecompLauncher:** its Play button starts the game right away (a choice on the game's page opens the Riders Rebuilt
   launcher instead, on Windows). Setting up shows how far it is, says plainly what is wrong with a disc image, and an update

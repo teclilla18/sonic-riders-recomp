@@ -23,6 +23,8 @@ void ach_sign_in(const char* user, const char* password) { (void)user, (void)pas
 void ach_sign_out(void) {}
 int ach_toast(AchToast* t) { (void)t; return 0; }
 int ach_menu_button(int* focused) { *focused = 0; return 0; }
+int ach_menu_row(void) { return 0; }
+unsigned ach_badge_serial(void) { return 0; }
 int ach_toast_sound(void) { return 0; }
 const unsigned char* ach_badge(const char* url) { (void)url; return 0; }
 unsigned ach_menu_sound(void) { return 0; }
@@ -58,7 +60,7 @@ extern const char g_build_version[];
 int netplay_in_session(void);
 int ppc_detclock(void);
 uint8_t console_byte(uint32_t a);
-int mods_replace_files(void);
+const char* mods_replace_name(void);  /* the first mod in use that replaces game files, or NULL */
 int mods_data_changes(void);
 
 static mtx_t g_lock;                 /* everything below up to g_on */
@@ -76,6 +78,7 @@ static char g_dir[256], g_test_host[64];
 typedef struct { char url[160]; unsigned char* rgba; int state; } Badge;  /* state: 1 on its way, 2 here, 3 failed */
 static Badge g_badges[MAX_BADGES];
 static int g_nbadges, g_loading;
+static atomic_uint g_badge_serial;
 static char g_req_user[64], g_req_pass[128];
 static int g_req;                    /* 1 sign in, 2 sign out */
 
@@ -110,7 +113,12 @@ static void on_notice(const rl_ra_notice_t* n, void* ud) {
     case RL_RA_NOTICE_SIGN_IN_FAILED:
     case RL_RA_NOTICE_SIGN_IN_AGAIN:
     case RL_RA_NOTICE_SERVER_ERROR: message(n->text); break;
-    case RL_RA_NOTICE_GAME_NOT_FOUND: message("RetroAchievements does not know this disc image."); break;
+    case RL_RA_NOTICE_GAME_NOT_FOUND: 
+        /* the site knows the disc, but nobody has made its set work with that version (the USA disc, 2026-12-23) */
+        message(!strncmp(n->title, "Unsupported Game Version", 24)
+                    ? "RetroAchievements does not support this version of the disc yet: its Sonic Riders achievements are for the European disc."
+                    : "RetroAchievements has no achievements for this disc image.");
+        break;
     case RL_RA_NOTICE_GAME_READY: message(""); 
         snprintf(g_icon, sizeof g_icon, "%s", n->image_url);
         push_toast(ACH_TOAST_MESSAGE, n->title, n->text, 0, n->image_url);
@@ -140,6 +148,17 @@ static void add_item(const rl_ra_achievement_t* a, void* ud) {
     snprintf(i->image, sizeof i->image, "%s", a->image_url);
 }
 
+/* locked first, then the unlocked, each in the set's own order */
+static void sort_items(void) {
+    static AchItem done[MAX_ITEMS];
+    int n = 0, k = 0;
+    for (int i = 0; i < g_nitems; i++) {
+        if (g_items[i].unlocked) done[k++] = g_items[i];
+        else { if (n != i) g_items[n] = g_items[i]; n++; }
+    }
+    memcpy(g_items + n, done, (size_t)k * sizeof *done);
+}
+
 static void copy_state(void) {
     int s = rl_ra_status();
     mtx_lock(&g_lock);
@@ -149,6 +168,7 @@ static void copy_state(void) {
     if (g_list_due || s != RL_RA_ACTIVE) {
         g_nitems = 0;
         if (s == RL_RA_ACTIVE) rl_ra_list(add_item, NULL);
+        sort_items();
         g_view.total = g_nitems;
         g_view.unlocked = 0;
         for (int i = 0; i < g_nitems; i++) g_view.unlocked += g_items[i].unlocked != 0;
@@ -164,12 +184,18 @@ static int in_race(void) { return GAME_MODE() != GAME_TOP_MODE_MENUS; }
  * rooms (seat 1 may be another player) and mods that change the game (nobody knows what they move). */
 static const char* pause_reason(void) {
     static int mods = -1;
+    static char text[160];
     static unsigned tick;
-    if (mods < 0 || tick++ % 300 == 0) mods = mods_replace_files() || mods_data_changes();
+    if (mods < 0 || tick++ % 300 == 0) {
+        const char* name = mods_replace_name();
+        mods = name || mods_data_changes();
+        snprintf(text, sizeof text, name ? "Paused: the mod \"%.80s\" changes the game. Turn it off on the Mods page and restart."
+                                         : "Paused: a mod that changes the game is on.", name ? name : "");
+    }
     if (netplay_in_session()) return "Paused in online rooms.";
     if (settings_inf_air() || settings_inf_rings() || settings_no_ring_drain() || settings_keep_level())
         return "Paused: a cheat is on.";
-    if (mods) return "Paused: a mod that changes the game is on.";
+    if (mods) return text;
     return NULL;
 }
 
@@ -196,11 +222,12 @@ static void hold_step(void) {
 
 /* The Mode Select button. Its presses are taken from the controller before the game reads it, so the game's own cursor
  * stays where it is; after leaving the button the pad stays quiet until the stick and A / B are let go. */
-static atomic_int g_btn_shown, g_btn_focus;
+static atomic_int g_btn_shown, g_btn_focus, g_btn_row;
 static unsigned g_btn_sound;
 void ach_menu_pad(int port, GcPad* p) {
     int mode_select_plain(void);
     static uint8_t quiet[4], held[4];
+    static uint64_t again[4];  /* a held stick goes on through the list */
     if (port < 0 || port > 3) return;
     static unsigned open_for[4];
     open_for[port] = g_on && mode_select_plain() ? open_for[port] + 1 : 0;
@@ -212,11 +239,23 @@ void ach_menu_pad(int port, GcPad* p) {
     int vert = p->stick_y > 0x80 + 48 || p->stick_y < 0x80 - 48 || (p->buttons & 0xC);
     int down = right || left || vert || (p->buttons & 0x300);
     int press = down && !held[port];
+    const uint64_t now = platform_now_ns();
+    int step = vert && !(p->buttons & 0x300) ? (p->stick_y > 0x80 + 48 || (p->buttons & 0x8) ? -1 : 1) : 0;
+    if (press) again[port] = now + 350000000ull;
+    else if (step && now >= again[port]) again[port] = now + 90000000ull;
+    else step = 0;
     held[port] = (uint8_t)down;
     if (!down) quiet[port] = 0;
     if (!g_btn_focus) {
         if (press && right && !vert) { g_btn_focus = 1; g_btn_sound = 0xA9000000u; }
-    } else if (press && (p->buttons & 0x100)) {
+    } else if (step) {
+        const int n = g_nitems, at = g_btn_focus == 2 ? g_btn_row + 1 : 0, to = at + step;  /* 0 = the button */
+        if (to >= 0 && to <= n && (press || to > 0)) {  /* a held stick stops at the first row */
+            g_btn_focus = to ? 2 : 1;
+            g_btn_row = to ? to - 1 : 0;
+            g_btn_sound = 0xA9000000u;
+        }
+    } else if (press && g_btn_focus == 1 && (p->buttons & 0x100)) {
         g_settings.original_rules = !g_settings.original_rules;
         settings_apply();
         rt_log("[ra] Original rules %s (Mode Select)", g_settings.original_rules ? "on" : "off");
@@ -232,6 +271,8 @@ void ach_menu_pad(int port, GcPad* p) {
     }
 }
 int ach_menu_button(int* focused) { *focused = g_btn_focus; return g_btn_shown; }
+int ach_menu_row(void) { return g_btn_row; }
+unsigned ach_badge_serial(void) { return g_badge_serial; }
 unsigned ach_menu_sound(void) { unsigned s = g_btn_sound; g_btn_sound = 0; return s; }
 
 void ach_init(const char* disc) {
@@ -374,6 +415,7 @@ static void badge_done(void* token, int status, const char* body, size_t len) { 
     b->rgba = px;
     b->state = px ? 2 : 3;
     g_loading--;
+    g_badge_serial++;
     mtx_unlock(&g_lock);
 }
 
