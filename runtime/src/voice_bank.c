@@ -272,6 +272,31 @@ void voice_bank_sound(int racer, int handle, int on) {
     if (g_log > 0) rt_log("[voice] racer %d effect sound %d", racer, handle);
 }
 
+/* How loud the racer's voice clip is where it plays now, 0-1 against the clip's own loudest part (an added figure's
+ * mouth: gx_custom_racer.h). Read on the drawing thread; a clip that ends meanwhile only gives an old value. */
+float voice_bank_loudness(int racer) {
+    for (int i = 0; i < MAX_PLAYING; i++) {
+        const Clip* c = g_play[i].c;
+        if (!c || g_play[i].racer != racer || !c->frames) continue;
+        const uint32_t pos = g_play[i].pos, win = RATE / 25;
+        static const Clip* seen; static float top;
+        if (seen != c) {
+            top = 1;
+            for (uint32_t a = 0; a < c->frames; a += win) {
+                float e = 0; uint32_t n = 0;
+                for (uint32_t k = a; k < c->frames && k < a + win; k += 4, n++) e += (float)c->pcm[k] * (float)c->pcm[k];
+                if (n && sqrtf(e / (float)n) > top) top = sqrtf(e / (float)n);
+            }
+            seen = c;
+        }
+        float e = 0; uint32_t n = 0;
+        for (uint32_t k = pos > win / 2 ? pos - win / 2 : 0; k < c->frames && k < pos + win / 2; k += 2, n++) e += (float)c->pcm[k] * (float)c->pcm[k];
+        const float v = n ? sqrtf(e / (float)n) / top : 0;
+        return v < 0.08f ? 0 : v > 1 ? 1 : v;
+    }
+    return 0;
+}
+
 int voice_bank_mix(int16_t* lr, unsigned frames, float volume) {
     int any = 0;
     for (int i = 0; i < 4; i++) {

@@ -257,3 +257,17 @@ blue; the tool rewrites them to sRGB [tested: PC race pictures beside the user's
   Licence CC BY-NC 4.0 (recorded in release-readiness.md). [tested: Blender preview and PC race pictures.]
 - Head gap (user): the model keeps its neck (points the bone "Head" itself carries up to a little above its joint)
   and the head-only pack sets the head a further 0.05 down (`HEAD_ALONE_DROP`) [tested: six intro angles].
+
+## One model again, with hands and a mouth that move (2026-12-24)
+- User: the head's colour was far off the body's, the fingers stayed splayed, and Norberto3D's own bird was better.
+- Correction: Zero Gravity Blaze's head can NOT talk: it is one rigid part (joint 7) with no mouth and no jaw joint.
+  The game lights it (near black on the unlit side in dark places) while our renderer lights the body. So the worn
+  model is whole again (`running_shoes_model_body` off), its own head at 0.9 size (`shoes_model_glb_blender.py ... head=0.9`).
+- Hands: the game shows one of six whole hands by a node status list (34-39 left, 44-49 right): 0 relaxed, 1 flat,
+  2 open, 3 fist, 4 two fingers, 5 pointing [the shapes rendered from the re-fitted body; log `SR_HANDLOG=1`: fists
+  while running, relaxed in the intro, flat in a boost]. motion-map.ini `finger = <L|R> <0 thumb..4> <hand> <j1 j2 j3>`:
+  a followed figure's own fingers bend to the shape shown, eased over about a tenth of a second.
+- Mouth: `mouth = <joint> <x y z>`: moved by the loudness of the racer's voice clip (`voice_bank_loudness`). Both
+  lists are written by tools/shoes_model_follow.py from the joint names. This rig's eyelid joints carry no points
+  (no blinking). Draw side only: nothing the game or an online session sees.
+  [tested: PC pictures: intro, start, run, boost, flight.]

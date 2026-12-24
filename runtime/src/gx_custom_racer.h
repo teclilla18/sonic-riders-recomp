@@ -38,6 +38,9 @@ typedef struct {
     /* "follow = <own joint>:<base node> ...": the figure follows the base racer's live skeleton (the game animates the
      * base; each of our joints is carried by the base node it names) wherever the motion map names no clip */
     int follow[1024]; int nfollow; int follow_gear;
+    int finger[2][5][3]; int nfinger;  /* "finger = <L|R> <0 thumb .. 4 little> <three joints>": they take the hand shape the game shows */
+    int hand_joint[2];
+    int mouth_joint[16]; float mouth_move[16][3]; int nmouth;  /* "mouth = <joint> <x y z>": moved so far when she speaks loudest */
     unsigned char pin[1024];  /* "pin = <joint> ..." (with follow_bones = own): that joint stands where its base joint is,
                                * not where its own parent puts it (a neck that must meet a head the game draws) */
     int follow_own;         /* "follow_bones = own": only the base joints' turns are taken; the figure keeps its own bone lengths */  /* base node per joint (-1 = its parent's); the gear's base node */
@@ -291,6 +294,18 @@ static int cr_load(CrModel* m, unsigned racer) {
             continue;
         }
         if (!strcmp(key, "follow_bones")) { m->follow_own = strstr(line, "own") != NULL; continue; }
+        if (!strcmp(key, "finger")) {
+            char sd = 0; int f = -1, a = -1, b = -1, c = -1, h = -1;
+            if (sscanf(val, " %c %d %d %d %d %d", &sd, &f, &h, &a, &b, &c) == 6 && f >= 0 && f < 5 && h >= 0 && a >= 0 && b >= 0 && c >= 0 && h < 1024 && a < 1024 && b < 1024 && c < 1024) {
+                int* t = m->finger[sd == 'R'][f]; t[0] = a; t[1] = b; t[2] = c; m->hand_joint[sd == 'R'] = h; m->nfinger++;
+            }
+            continue;
+        }
+        if (!strcmp(key, "mouth")) {
+            int jn; float v[3];
+            if (m->nmouth < 16 && sscanf(val, "%d %f %f %f", &jn, &v[0], &v[1], &v[2]) == 4 && jn >= 0 && jn < 1024) { m->mouth_joint[m->nmouth] = jn; memcpy(m->mouth_move[m->nmouth++], v, sizeof v); }
+            continue;
+        }
         if (!strcmp(key, "pin")) {
             for (char* t = strtok(val, " \t"); t; t = strtok(NULL, " \t")) { int j = atoi(t); if (j >= 0 && j < 1024) m->pin[j] = 1; }
             continue;
@@ -538,6 +553,85 @@ static void cr_mul34(float* o, const float* a, const float* b) {
 /* The follow pose: each joint's skin matrix (column-major 4x4, model space of base node 0) = the base node's skin matrix
  * (its matrix * its inverse bind) after moving our part so that its joint sits on the base node's joint. Returns 0 when
  * the model has no follow list or no pose came this frame. */
+/* --- fingers and mouth of a followed figure ---
+ * The base racer has no finger joints: the game shows one of six whole hands (relaxed, flat, open, fist, two fingers,
+ * pointing). rr_anim.c tells which; the figure's own fingers bend to the same shape. The mouth opens with the loudness
+ * of the racer's voice clip (voice_bank.c). Bind space: Y up, the arms held out, palms down. */
+static volatile signed char g_cr_hand[8][2] = {{-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}};
+void gx_custom_racer_hands(unsigned racer, int left, int right) {
+    if (racer < 8) { g_cr_hand[racer][0] = (signed char)left; g_cr_hand[racer][1] = (signed char)right; }
+}
+static void cr_mul3(float* o, const float* a, const float* b) {
+    float t[9];
+    for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) t[r * 3 + c] = a[r * 3] * b[c] + a[r * 3 + 1] * b[3 + c] + a[r * 3 + 2] * b[6 + c];
+    memcpy(o, t, sizeof t);
+}
+static void cr_turned(float* o, const float* s, const float* t) {  /* 3x4 rows s, its turn times the 3x3 t */
+    for (int r = 0; r < 3; r++) {
+        for (int c = 0; c < 3; c++) o[r * 4 + c] = s[r * 4] * t[c] + s[r * 4 + 1] * t[3 + c] + s[r * 4 + 2] * t[6 + c];
+        o[r * 4 + 3] = s[r * 4 + 3];
+    }
+}
+static void cr_axis_turn(float* o, const float* axis, float deg) {
+    const float l = sqrtf(axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2]);
+    const float x = l > 1e-6f ? axis[0] / l : 0, y = l > 1e-6f ? axis[1] / l : 0, z = l > 1e-6f ? axis[2] / l : 0;
+    const float a = l > 1e-6f ? deg * 0.01745329f : 0, c = cosf(a), s = sinf(a), k = 1 - c;
+    const float t[9] = {c + x * x * k, x * y * k - z * s, x * z * k + y * s, y * x * k + z * s, c + y * y * k, y * z * k - x * s,
+                        z * x * k - y * s, z * y * k + x * s, c + z * z * k};
+    memcpy(o, t, sizeof t);
+}
+static void cr_small_parts(const CrModel* m, unsigned racer, int nj, float (*turn)[9], float (*move)[3]) {
+    /* bend of a finger's three joints and how far it closes up to the hand's direction, by shape and finger */
+    static const float bend[6][5][4] = {
+        {{12, 12, 8, 0.35f}, {18, 22, 14, 0.75f}, {28, 32, 20, 0.80f}, {32, 36, 22, 0.80f}, {34, 38, 24, 0.80f}},  /* relaxed */
+        {{8, 6, 4, 0.45f}, {5, 7, 5, 0.85f}, {5, 7, 5, 0.85f}, {6, 8, 5, 0.85f}, {8, 9, 6, 0.85f}},                /* flat */
+        {{4, 5, 3, 0.10f}, {6, 8, 5, 0.40f}, {6, 9, 6, 0.40f}, {8, 10, 7, 0.40f}, {10, 12, 8, 0.40f}},             /* open */
+        {{30, 35, 30, 0.75f}, {72, 88, 55, 0.90f}, {74, 90, 55, 0.90f}, {76, 90, 55, 0.90f}, {78, 90, 55, 0.90f}}, /* fist */
+        {{15, 15, 10, 0.40f}, {4, 5, 3, 0.70f}, {4, 5, 3, 0.70f}, {72, 88, 55, 0.90f}, {74, 88, 55, 0.90f}},       /* two fingers */
+        {{18, 18, 12, 0.45f}, {3, 4, 3, 0.80f}, {70, 86, 55, 0.90f}, {74, 88, 55, 0.90f}, {76, 88, 55, 0.90f}}};   /* pointing */
+    static float now[8][2][5][4], open[8];
+    static uint64_t last[8];
+    static const float unit[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1};
+    for (int j = 0; j < nj; j++) { memcpy(turn[j], unit, sizeof unit); move[j][0] = move[j][1] = move[j][2] = 0; }
+    if (!m->nfinger && !m->nmouth) return;
+    const uint64_t t = platform_now_ns();
+    float dt = last[racer] ? (float)((double)(t - last[racer]) / 1e9) : 1.0f;
+    last[racer] = t;
+    if (dt > 1.0f) dt = 1.0f;
+    const float ease = 1.0f - expf(-dt * 14.0f);
+    if (m->nfinger)
+        for (int sd = 0; sd < 2; sd++) {
+            const int shape = g_cr_hand[racer][sd] >= 0 && g_cr_hand[racer][sd] < 6 ? g_cr_hand[racer][sd] : 0;
+            const int hand = m->hand_joint[sd], mid = m->finger[sd][2][0];
+            if (hand >= nj || mid >= nj) continue;
+            const float hx = m->bind_pos[mid][0] - m->bind_pos[hand][0], hz = m->bind_pos[mid][2] - m->bind_pos[hand][2];
+            for (int f = 0; f < 5; f++) {
+                float* w = now[racer][sd][f];
+                for (int i = 0; i < 4; i++) w[i] += (bend[shape][f][i] - w[i]) * ease;
+                const int* fj = m->finger[sd][f];
+                if (fj[0] >= nj || fj[1] >= nj || fj[2] >= nj || !fj[1]) continue;
+                const float d[3] = {m->bind_pos[fj[1]][0] - m->bind_pos[fj[0]][0], m->bind_pos[fj[1]][1] - m->bind_pos[fj[0]][1], m->bind_pos[fj[1]][2] - m->bind_pos[fj[0]][2]};
+                /* close up: about the palm's normal (Y), towards the direction the hand points */
+                float off = (atan2f(d[2], d[0]) - atan2f(hz, hx)) * 57.29578f;
+                while (off > 180) off -= 360;
+                while (off < -180) off += 360;
+                static const float up[3] = {0, 1, 0};
+                float close[9], b[9];
+                cr_axis_turn(close, up, off * w[3]);   /* about +Y an angle takes Z towards X: this lowers the offset */
+                const float ax[3] = {d[2], 0, -d[0]};  /* d x (0,-1,0): bends the tip down, into the palm */
+                for (int k = 0; k < 3; k++) {
+                    cr_axis_turn(b, ax, w[k]);
+                    if (k == 0) cr_mul3(turn[fj[0]], close, b); else memcpy(turn[fj[k]], b, sizeof b);
+                }
+            }
+        }
+    if (m->nmouth) {
+        float voice_bank_loudness(int racer);
+        const float want = voice_bank_loudness((int)racer);
+        open[racer] += (want - open[racer]) * (1.0f - expf(-dt * (want > open[racer] ? 40.0f : 18.0f)));
+        for (int i = 0; i < m->nmouth; i++) if (m->mouth_joint[i] < nj) for (int k = 0; k < 3; k++) move[m->mouth_joint[i]][k] = m->mouth_move[i][k] * open[racer];
+    }
+}
 static int cr_follow(CrModel* m, unsigned racer, float (*jm)[16], float* gear16) {
     if (!m->nfollow || racer >= 8 || !g_cr_base[racer].fresh) return 0;
     g_cr_base[racer].fresh = 0;
@@ -580,18 +674,25 @@ static int cr_follow(CrModel* m, unsigned racer, float (*jm)[16], float* gear16)
         }
         static unsigned char done[1024];
         memset(done, 0, sizeof done);
+        static float own_turn[1024][9], all_turn[1024][9], own_move[1024][3];  /* fingers and mouth, in the figure's bind space */
+        cr_small_parts(m, racer, nj, own_turn, own_move);
         for (int pass = 0, left = nj; pass < 64 && left > 0; pass++)
             for (int j = 0; j < nj; j++) {
                 if (done[j]) continue;
                 const int pj = parent_of[j];
                 if (pj >= 0 && !done[pj]) continue;
-                const float* S = skin[base_of[j]];
+                /* the base joint's turn, after this joint's own small turn and those of its parents */
+                if (pj >= 0) cr_mul3(all_turn[j], all_turn[pj], own_turn[j]); else memcpy(all_turn[j], own_turn[j], sizeof own_turn[j]);
+                float St[12], Pt[12];
+                cr_turned(St, skin[base_of[j]], all_turn[j]);
+                const float* S = St;
                 if (pj < 0 || m->pin[j]) {  /* where the base joint is now */
-                    const float* b = bpos[base_of[j]];
-                    for (int r = 0; r < 3; r++) wp[j][r] = S[r * 4] * b[0] + S[r * 4 + 1] * b[1] + S[r * 4 + 2] * b[2] + S[r * 4 + 3];
+                    const float* b = bpos[base_of[j]]; const float* B0 = skin[base_of[j]];
+                    for (int r = 0; r < 3; r++) wp[j][r] = B0[r * 4] * b[0] + B0[r * 4 + 1] * b[1] + B0[r * 4 + 2] * b[2] + B0[r * 4 + 3];
                 } else {
-                    const float* P = skin[base_of[pj]];
-                    const float d[3] = {m->bind_pos[j][0] - m->bind_pos[pj][0], m->bind_pos[j][1] - m->bind_pos[pj][1], m->bind_pos[j][2] - m->bind_pos[pj][2]};
+                    cr_turned(Pt, skin[base_of[pj]], all_turn[pj]);
+                    const float* P = Pt;
+                    const float d[3] = {m->bind_pos[j][0] - m->bind_pos[pj][0] + own_move[j][0], m->bind_pos[j][1] - m->bind_pos[pj][1] + own_move[j][1], m->bind_pos[j][2] - m->bind_pos[pj][2] + own_move[j][2]};
                     for (int r = 0; r < 3; r++) wp[j][r] = wp[pj][r] + P[r * 4] * d[0] + P[r * 4 + 1] * d[1] + P[r * 4 + 2] * d[2];
                 }
                 float* o = jm[j];

@@ -48,6 +48,16 @@ def main():
         for k in range(0, len(pairs), 24):
             f.write("follow = " + " ".join(pairs[k:k + 24]) + "\n")
         f.write("follow_bones = own\n")
+        # fingers (they take the hand shape the game shows) and mouth (opens with her voice clips), where the rig has them
+        at = {n: i for i, n in enumerate(names)}
+        for side in "LR":
+            for k, finger in enumerate(("Thumb", "Index", "Middle", "Ring", "Pinky")):
+                js = [at.get("%s%d_%s" % (finger, q, side)) for q in (1, 2, 3)]
+                if None not in js and "Hand_" + side in at:
+                    f.write("finger = %s %d %d %d %d %d\n" % (side, k, at["Hand_" + side], *js))
+        for n, y in (("Lip_btm_C", -0.022), ("Lip_btm_side_L", -0.017), ("Lip_btm_side_R", -0.017), ("Teeth_Low", -0.018)):
+            if n in at:
+                f.write("mouth = %d 0 %g -0.002\n" % (at[n], y))
     print(len(pairs), "joints")
 
 

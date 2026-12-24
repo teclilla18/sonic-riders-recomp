@@ -1,8 +1,9 @@
 """Blender script: a rigged .glb figure as the model an added character wears on its Running Shoes.
 
-    blender -b -P tools/shoes_model_glb_blender.py -- <in.glb> <out character.glb> <tail degrees, e.g. -58> [<fur white 0-1>] [nohead]
+    blender -b -P tools/shoes_model_glb_blender.py -- <in.glb> <out character.glb> <tail degrees, e.g. -58> [<fur white 0-1>] [nohead] [head=<size>]
 
 Hangs the tail down (bone "Tail" lies level in the reference pose), makes that the rest pose, pictures 512 px at most.
+head=0.9: the head (bone "Head" and what hangs on it) at nine tenths of its size.
 nohead: everything the bone "Head" and the bones under it carry is left out (the game draws the head itself).
 Fur white: the see-through fur pictures (cuffs) are lifted that far towards white (0.75 = three quarters of the way).
 Then tools/glb_display_colors.py (plain material colours) and tools/shoes_model_follow.py (the joint list). Local use
@@ -45,6 +46,9 @@ if pb and hang:
     rest = arm.matrix_world @ pb.bone.matrix_local
     turn = mathutils.Matrix.Rotation(math.radians(hang), 4, "X")
     pb.matrix = arm.matrix_world.inverted() @ (mathutils.Matrix.Translation(rest.translation) @ turn @ mathutils.Matrix.Translation(-rest.translation) @ rest)
+head_size = next((float(x[5:]) for x in a[4:] if x.startswith("head=")), 1.0)
+if head_size != 1.0:
+    arm.pose.bones["Head"].scale = (head_size,) * 3
 bpy.ops.object.mode_set(mode="OBJECT")
 for o in meshes:   # the posed shape becomes the mesh, then the pose becomes the rest pose
     bpy.context.view_layer.objects.active = o

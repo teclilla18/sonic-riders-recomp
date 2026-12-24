@@ -1499,7 +1499,28 @@ static uint8_t air_shoe_saved_rigid[24 * 0x24], air_shoe_saved_skinned[4 * 0x24]
  * fist shape is marked instead and the list is put back after the draw (rr_anim_native_feet_end), so game memory
  * is unchanged afterwards. SR_SHADOW_FIST=<0..5> picks the shape, "cycle" steps through them (20 steps each). */
 static uint32_t race_hands_status, race_hands_saved[16];
+static uint32_t race_hands_racer;  /* the racer of the draw under way (rr_anim_draw) */
+/* which of the six hand shapes the game shows on each side: an added figure's fingers take the same (gx_custom_racer.h) */
+static void race_hands_tell(uint32_t obj, uint32_t status) {
+    void gx_custom_racer_hands(unsigned racer, int left, int right);
+    const int ri = racer_index(race_hands_racer);
+    if (ri < 0 || !custom_racer_on(ri) || (status & 0xC0000000u) != 0x80000000u || ld32(obj + 0x28u) != 71u) return;
+    int shown[2] = {-1, -1};
+    for (int side = 0; side < 2; side++) {
+        uint32_t w[6];
+        for (int k = 0; k < 6; k++) w[k] = ld32(status + 4u * (uint32_t)((side ? 44 : 34) + k));
+        const uint32_t hide = w[0] == w[1] || w[0] == w[2] ? w[0] : w[1];
+        for (int k = 0; k < 6; k++) if (w[k] != hide) shown[side] = k;
+    }
+    static int was[8][2];
+    if (getenv("SR_HANDLOG") && (was[ri][0] != shown[0] + 1 || was[ri][1] != shown[1] + 1)) {
+        was[ri][0] = shown[0] + 1; was[ri][1] = shown[1] + 1;
+        rt_log("[hands] step %u racer %d shapes %d %d (animation %u)", ld32(STEP_COUNTER), ri, shown[0], shown[1], ld32(race_hands_racer + 0x764u));
+    }
+    gx_custom_racer_hands((unsigned)ri, shown[0], shown[1]);
+}
 void rr_anim_race_hands(uint32_t obj, uint32_t status) {
+    race_hands_tell(obj, status);
     static int fist = -2;
     if (fist == -2) {
         const char* e = getenv("SR_SHADOW_FIST");
@@ -2746,6 +2767,7 @@ static int arm_pose(Armed* A, uint32_t obj, uint32_t palette, Mtx X) {
 
 static Mtx g_mw_pose[RR_MAX_NODES];  /* g_mw before an added character's game model is collapsed */
 void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
+    race_hands_racer = racer;
     if (air_shoe_racer != racer || air_shoe_object != obj) air_shoe_show = sonic_jets = 0;
     env_init();
     {   /* 2: an added character, the game's model is hidden; on one of the game's own gears only its body is */
