@@ -15,7 +15,7 @@ the user supplies art. Written from scratch: the list on RetroAchievements was n
   both count. A mod that changes the game's rules pauses everything.
 - In an online room your own racer still earns the driving ones and the three online extras; the save is not looked at (a room
   races on the host's).
-- Eight are **secret** (user, 2026-12-24, as in Sonic 3 A.I.R.): a grey "?" coin, "???" and a hint until earned.
+- None is secret (user, 2026-12-24): every one shows its name and what to do.
 - "Rebuilt" needs every other one except the online extras.
 - "Good as Gold" and "Chaos Control" come together: the game gives the Chaos Emerald gear for 100 gold medals. Our Chaos
   Emerald option does not give either.
@@ -42,7 +42,7 @@ the user supplies art. Written from scratch: the list on RetroAchievements was n
 | 16 | High Score | Win on SEGA Carnival and SEGA Illusion. |
 | 17 | Hero's Welcome | Finish the Heroes story. |
 | 18 | Rogue's Reward | Finish the Babylon story. |
-| 19 | Guardian Down (secret) | Beat the Babylon Guardian. |
+| 19 | Guardian Down | Beat the Babylon Guardian. |
 | 20 | World Class | Win a World Grand Prix. |
 | 21 | Double Crown | Win both World Grand Prix cups. |
 | 22 | Two of a Kind | Win in Tag Mode. |
@@ -53,7 +53,7 @@ the user supplies art. Written from scratch: the list on RetroAchievements was n
 | 27 | Rode the Wave | Clear all of Wave's missions. |
 | 28 | Jet Set | Clear all of Jet's missions. |
 | 29 | Good as Gold | Clear every mission with a gold medal. |
-| 30 | Chaos Control (secret) | Earn the Chaos Emerald gear. |
+| 30 | Chaos Control | Earn the Chaos Emerald gear. |
 | 31 | One Rogue's Trash | Bring back your first piece of junk from a mission. |
 | 32 | A Bit of Everything | Bring back all five kinds of junk. |
 | 33 | Scrap Collector | Bring back 100 pieces of junk. |
@@ -62,9 +62,9 @@ the user supplies art. Written from scratch: the list on RetroAchievements was n
 | 36 | Right on Time | Cross the start line at full speed right on GO. |
 | 37 | Never Look Back | Win while leading at the end of every lap. |
 | 38 | Only Way Is Up | Level up your gear and win without ever losing a level. |
-| 39 | Not Over Yet (secret) | Win after starting the last lap in last place. |
+| 39 | Not Over Yet | Win after starting the last lap in last place. |
 | 40 | Air to Spare | Win without ever running out of air. |
-| 41 | No Shortcuts (secret) | Win without boosting once. |
+| 41 | No Shortcuts | Win without boosting once. |
 | 42 | Three Ways to Ride | Win on a board, on skates and on a bike. |
 | 43 | Pocket Change | Finish a race with 100 rings or more. |
 | 44 | Fourth Gear | Reach gear level 4 in a race. |
@@ -75,10 +75,10 @@ the user supplies art. Written from scratch: the list on RetroAchievements was n
 | 49 | Many Faces | Win with 10 different characters. |
 | 50 | On Foot | Win with Sonic's Shoes. |
 | 51 | Hover Shoes | Win with Shadow's Shoes. |
-| 52 | Why Hover When You Can Run? (secret) | Finish the Heroes Cup using only Running Gear. |
-| 53 | Gear? What Gear? (secret) | Finish the Babylon Cup using only Running Gear. |
-| 54 | Golden Hour (secret) | Win as Super Sonic. |
-| 55 | Second Dawn (secret) | Win as Super Shadow. |
+| 52 | Why Hover When You Can Run? | Finish the Heroes Cup using only Running Gear. |
+| 53 | Gear? What Gear? | Finish the Babylon Cup using only Running Gear. |
+| 54 | Golden Hour | Win as Super Sonic. |
+| 55 | Second Dawn | Win as Super Shadow. |
 | 56 | Good Company | Online extra: finish an online race. |
 | 57 | Room Champion | Online extra: win an online race. |
 | 58 | Full House | Online extra: finish an online race with 8 players. |

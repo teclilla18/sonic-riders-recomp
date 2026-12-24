@@ -73,7 +73,7 @@ enum { FIRST = 1, WIN_CPU, RAIL, FLY, SMASH, DRAFT, TRICK_X, KNOCK, PAIR0, /* 9-
        RINGS, NEW_GEAR, ALL_GEAR, ALL_CHARS, TEN_CHARS, SHOES_SONIC, SHOES_SHADOW, SUPER_SONIC, SUPER_SHADOW, ONLINE, ONLINE_WIN,
        ONLINE_FULL, ALL, RUN_CUP1, RUN_CUP2, M_STORM, M_WAVE, M_JET, M_GOLD, EMERALD,
        JUNK_ONE, JUNK_KINDS, JUNK_100, REPAIR_ONE, REPAIR_ALL, LEVEL4, LEVEL5, NO_DROP, MAX_ID = NO_DROP };
-typedef struct { int id; const char *title, *text, *hint; } Def;  /* hint: a secret one, "???" and this line until it is earned */
+typedef struct { int id; const char *title, *text; } Def;
 static const Def k_defs[] = {
     {FIRST, "First Gust", "Finish any race."},
     {WIN_CPU, "Front of the Pack", "Win a race against CPU racers."},
@@ -93,8 +93,7 @@ static const Def k_defs[] = {
     {PAIR0 + 7, "High Score", "Win on SEGA Carnival and SEGA Illusion."},
     {HEROES, "Hero's Welcome", "Finish the Heroes story."},
     {BABYLON, "Rogue's Reward", "Finish the Babylon story."},
-    {GUARDIAN, "Guardian Down", "Beat the Babylon Guardian.",
-     "Every treasure has a guardian. The Rogues know where."},
+    {GUARDIAN, "Guardian Down", "Beat the Babylon Guardian."},
     {CUP, "World Class", "Win a World Grand Prix."},
     {CUPS, "Double Crown", "Win both World Grand Prix cups."},
     {TAG, "Two of a Kind", "Win in Tag Mode."},
@@ -105,8 +104,7 @@ static const Def k_defs[] = {
     {M_WAVE, "Rode the Wave", "Clear all of Wave's missions."},
     {M_JET, "Jet Set", "Clear all of Jet's missions."},
     {M_GOLD, "Good as Gold", "Clear every mission with a gold medal."},
-    {EMERALD, "Chaos Control", "Earn the Chaos Emerald gear.",
-     "Seven stones, one gear. Only perfection will do."},
+    {EMERALD, "Chaos Control", "Earn the Chaos Emerald gear."},
     {JUNK_ONE, "One Rogue's Trash", "Bring back your first piece of junk from a mission."},
     {JUNK_KINDS, "A Bit of Everything", "Bring back all five kinds of junk."},
     {JUNK_100, "Scrap Collector", "Bring back 100 pieces of junk."},
@@ -115,11 +113,9 @@ static const Def k_defs[] = {
     {START, "Right on Time", "Cross the start line at full speed right on GO."},
     {LEADER, "Never Look Back", "Win while leading at the end of every lap."},
     {NO_DROP, "Only Way Is Up", "Level up your gear and win without ever losing a level."},
-    {COMEBACK, "Not Over Yet", "Win after starting the last lap in last place.",
-     "The best comebacks start from the very back."},
+    {COMEBACK, "Not Over Yet", "Win after starting the last lap in last place."},
     {AIR, "Air to Spare", "Win without ever running out of air."},
-    {NO_BOOST, "No Shortcuts", "Win without boosting once.",
-     "Patience wins races too. Hold back that burst."},
+    {NO_BOOST, "No Shortcuts", "Win without boosting once."},
     {THREE_TYPES, "Three Ways to Ride", "Win on a board, on skates and on a bike."},
     {RINGS, "Pocket Change", "Finish a race with 100 rings or more."},
     {LEVEL4, "Fourth Gear", "Reach gear level 4 in a race."},
@@ -130,14 +126,10 @@ static const Def k_defs[] = {
     {TEN_CHARS, "Many Faces", "Win with 10 different characters."},
     {SHOES_SONIC, "On Foot", "Win with Sonic's Shoes."},
     {SHOES_SHADOW, "Hover Shoes", "Win with Shadow's Shoes."},
-    {RUN_CUP1, "Why Hover When You Can Run?", "Finish the Heroes Cup using only Running Gear.",
-     "Five races with the heroes, and not a board in sight."},
-    {RUN_CUP2, "Gear? What Gear?", "Finish the Babylon Cup using only Running Gear.",
-     "Take on the Rogues' cup the old-fashioned way."},
-    {SUPER_SONIC, "Golden Hour", "Win as Super Sonic.",
-     "Blue is fast. Gold is faster."},
-    {SUPER_SHADOW, "Second Dawn", "Win as Super Shadow.",
-     "Sonic is not the only one who can turn gold."},
+    {RUN_CUP1, "Why Hover When You Can Run?", "Finish the Heroes Cup using only Running Gear."},
+    {RUN_CUP2, "Gear? What Gear?", "Finish the Babylon Cup using only Running Gear."},
+    {SUPER_SONIC, "Golden Hour", "Win as Super Sonic."},
+    {SUPER_SHADOW, "Second Dawn", "Win as Super Shadow."},
     {ONLINE, "Good Company", "Online extra: finish an online race."},
     {ONLINE_WIN, "Room Champion", "Online extra: win an online race."},
     {ONLINE_FULL, "Full House", "Online extra: finish an online race with 8 players."},
@@ -544,12 +536,6 @@ int own_ach_items(AchItem* out, int max) {
             snprintf(a->title, sizeof a->title, "%s", d->title);
             snprintf(a->text, sizeof a->text, "%s", d->text);
             snprintf(a->image, sizeof a->image, "own:%d%s", i + 1, pass ? "" : "_lock");
-            if (d->hint && !pass) {
-                snprintf(a->title, sizeof a->title, "???");
-                snprintf(a->text, sizeof a->text, "Secret. Hint: %s", d->hint);
-                snprintf(a->image, sizeof a->image, "own:?_lock");
-                continue;
-            }
             int have = -1, of = 0;
             if (d->id >= PAIR0 && d->id < PAIR0 + 8 && d->id != PAIR0 + 6) {
                 int k = d->id - PAIR0;

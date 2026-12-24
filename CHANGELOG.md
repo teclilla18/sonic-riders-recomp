@@ -3,7 +3,7 @@
 ## Unreleased
 
 - **Achievements, for everyone:** 59 of our own, offline and without an account, on every platform. Race, story, Mission Mode,
-  junk, Running Gear and more. Eight are secret and only give a hint. Every save in the game has its own list, so a new save starts from zero. What a save has
+  junk, Running Gear and more. Every save in the game has its own list, so a new save starts from zero. What a save has
   already done counts right away. Cheats pause them. See them on the main menu, under F1 > Achievements, or in a race: pause and press right.
 - **Running Gear is 10% stronger, and thirstier.** Sonic's Shoes and Shadow's Shoes (and every Running Gear added later) have
   10% more top speed, acceleration, boost speed, drift dash, off-road speed and cornering. Everything they do also uses 20% more air:

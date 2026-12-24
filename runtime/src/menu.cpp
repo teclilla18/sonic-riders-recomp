@@ -2213,8 +2213,7 @@ static void own_badge(ImDrawList* dl, ImVec2 at, float size, const char* image, 
     dl->AddCircleFilled(c, size * 0.40f, rim, 40);
     dl->AddCircleFilled(c, size * 0.33f, face, 40);
     char text[8];
-    if (id) snprintf(text, sizeof text, "%d", id);
-    else snprintf(text, sizeof text, "?");  /* a secret one */
+    snprintf(text, sizeof text, "%d", id);
     ImFont* f = ImGui::GetFont();
     const float fs = size * 0.38f;
     const ImVec2 ts = f->CalcTextSizeA(fs, FLT_MAX, 0, text);
