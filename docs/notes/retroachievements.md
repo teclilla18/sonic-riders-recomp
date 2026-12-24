@@ -40,3 +40,19 @@ its README.txt names the commit). Built for `--target host` only (`SR_RETROACH`)
 - Tests: the pretend server draws badges; user "almost" has all but one, for the finished set.
 - Badges are drawn at their own 64 x 64 units, so nothing is resampled: with real pictures from the site (`RA_TEST_PICTURES`) the pop-up's badge and
   the list's grey one equal the original on every pixel at 2560x1440. The game's icon (96 x 96, finished set) is averaged down to 64.
+
+## European disc study (2026-12-24, research only, nothing built)
+
+- The European disc (GXEP8P, RetroAchievements hash `b3fe27d7d71a3b02395a9df93ef295c3`) is the version the set supports;
+  checked against a real dump. [confirmed]
+- It is nearly the same program as the USA disc: same main.dol + `_Main.rel` layout, 1,650 of 1,669 shared disc files
+  equal. By masked instruction matching, 2,875 of 2,881 main.dol functions and 2,306 of 2,321 REL functions have the
+  same shape. [confirmed]
+- Our addresses that have a match: 310 of 314 patches.txt addresses (not 818960BC, 81913CA8, 81913D04, 81913D34), all 16 in
+  hle.txt, all 30 game functions the runtime calls. Data mostly moves by a few fixed distances; a few runtime constants
+  need a look by hand (one code address: 8196C8D4). [confirmed for the addresses; not that the features work]
+- So a European build looks like a second config folder made by a mapping tool, not a new port. [likely]
+- Not known yet: 50 Hz mode, the module's address on a real European console (`console_byte` needs it), saves, the
+  set's own rules. Online between the two versions should stay off until checked.
+- The same map read backwards could let the set's rules read a USA game, but RetroAchievements must accept the USA disc
+  first; their recomp page allows address translation and casual mode only.
