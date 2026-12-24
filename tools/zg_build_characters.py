@@ -228,6 +228,10 @@ def main():
                         f.write(refit.base_binds)
                     # the same without its footwear (ankle and toe joints): the body under footwear worn as a model
                     # (character.ini running_shoes_model_body)
+                    # its head alone: under a body worn as a model, the game still draws (and animates) the face
+                    with open(os.path.join(cdir, "shoes-head.pack"), "wb") as f:
+                        f.write(refit(os.path.join(work, "body"), riders_file(a.riders, "P%s00" % shoes_base), set(left_out), (), {9})[0])
+                    print("   head-only body: %d points of skinned meshes folded away" % refit.folded)
                     with open(os.path.join(cdir, "shoes-barefoot.pack"), "wb") as f:
                         f.write(refit(os.path.join(work, "body"), riders_file(a.riders, "P%s00" % shoes_base), set(left_out), {48, 49, 52, 53})[0])
                     # native/P_Z: its riding set on the Shoes, the base's skate set without any attack prop

@@ -89,6 +89,8 @@ typedef struct {
     char shoes_wear[64];    /* running_shoes_model_body = <pack>: the model is only WORN (footwear): the game draws this body
                              * (the character's without what the model replaces) and our renderer the model over it */
     int shoes_wear_ok;      /* that body was made (P<l>97) */
+    int shoes_wear_keep;    /* running_shoes_model_keep = <node>: of that game-drawn body only the parts on this node of
+                             * the racer skeleton show (9: the head, so the face still animates); 0 = all of it */
     char flight_model[48];  /* flight_model = <folder in the character's>: the figure it becomes while it flies off a
                              * flight ramp on its Running Shoes (character.glb with a looping clip, motion-map.ini) */
     int flight_ok;          /* that folder has a character.glb */
@@ -300,6 +302,8 @@ const char* registry_racer_name(int racer) {
 int registry_shoes_model(int racer) { const Added* a = racer_added(racer); return racer_on_shoes_model(racer, a) && !racer_in_flight_form(racer, a); }
 /* 1 = that model is worn over the game's body, which stays drawn */
 int registry_shoes_model_over(int racer) { const Added* a = racer_added(racer); return racer_on_shoes_model(racer, a) && a->shoes_wear_ok && !racer_in_flight_form(racer, a); }
+/* rr_anim.c: the one node of the game-drawn body that shows under a worn model (0 = all) */
+int registry_shoes_model_keep(int racer) { const Added* a = racer_added(racer); return a ? a->shoes_wear_keep : 0; }
 /* shoes_gear.c: the Shoes row's body file is the one without what the worn model replaces (97), in a race */
 int char_slots_shoes_bare(int row) {
     for (int i = 0; i < g_nadded; i++)
@@ -391,6 +395,7 @@ static int read_ini(Added* a, const char* dir, const char* folder) {
         else if (!strcasecmp(k, "running_shoes_model")) snprintf(a->shoes_model, sizeof a->shoes_model, "%s", v);
         else if (!strcasecmp(k, "running_shoes_pack")) snprintf(a->shoes_pack, sizeof a->shoes_pack, "%s", v);
         else if (!strcasecmp(k, "running_shoes_model_body")) snprintf(a->shoes_wear, sizeof a->shoes_wear, "%s", v);
+        else if (!strcasecmp(k, "running_shoes_model_keep")) a->shoes_wear_keep = atoi(v);
         else if (!strcasecmp(k, "flight_model")) snprintf(a->flight_model, sizeof a->flight_model, "%s", v);
         else if (!strcasecmp(k, "running_shoes_type")) a->shoes_types = (strstr(v, "speed") ? 1 : 0) | (strstr(v, "fly") ? 2 : 0) | (strstr(v, "power") ? 4 : 0);
         else if (!strcasecmp(k, "running_shoes_clips")) snprintf(a->shoes_clips, sizeof a->shoes_clips, "%s", v);

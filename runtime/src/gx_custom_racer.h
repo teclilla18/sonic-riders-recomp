@@ -38,6 +38,8 @@ typedef struct {
     /* "follow = <own joint>:<base node> ...": the figure follows the base racer's live skeleton (the game animates the
      * base; each of our joints is carried by the base node it names) wherever the motion map names no clip */
     int follow[1024]; int nfollow; int follow_gear;
+    unsigned char pin[1024];  /* "pin = <joint> ..." (with follow_bones = own): that joint stands where its base joint is,
+                               * not where its own parent puts it (a neck that must meet a head the game draws) */
     int follow_own;         /* "follow_bones = own": only the base joints' turns are taken; the figure keeps its own bone lengths */  /* base node per joint (-1 = its parent's); the gear's base node */
     float bind_pos[1024][3];  /* our joints' places in the bind pose */
     /* "gesture<state> = <left shoulder> <left hand> <right shoulder> <right hand>" (own joints): while the racer is
@@ -289,6 +291,10 @@ static int cr_load(CrModel* m, unsigned racer) {
             continue;
         }
         if (!strcmp(key, "follow_bones")) { m->follow_own = strstr(line, "own") != NULL; continue; }
+        if (!strcmp(key, "pin")) {
+            for (char* t = strtok(val, " \t"); t; t = strtok(NULL, " \t")) { int j = atoi(t); if (j >= 0 && j < 1024) m->pin[j] = 1; }
+            continue;
+        }
         if (!strcmp(key, "follow")) {  /* may be given on several lines */
             if (!m->nfollow) for (int j = 0; j < 1024; j++) m->follow[j] = -1;
             for (char* t = strtok(val, " ,"); t; t = strtok(NULL, " ,")) {
@@ -580,7 +586,7 @@ static int cr_follow(CrModel* m, unsigned racer, float (*jm)[16], float* gear16)
                 const int pj = parent_of[j];
                 if (pj >= 0 && !done[pj]) continue;
                 const float* S = skin[base_of[j]];
-                if (pj < 0) {  /* where the base joint is now */
+                if (pj < 0 || m->pin[j]) {  /* where the base joint is now */
                     const float* b = bpos[base_of[j]];
                     for (int r = 0; r < 3; r++) wp[j][r] = S[r * 4] * b[0] + S[r * 4 + 1] * b[1] + S[r * 4 + 2] * b[2] + S[r * 4 + 3];
                 } else {

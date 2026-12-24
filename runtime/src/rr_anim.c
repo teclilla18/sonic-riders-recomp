@@ -1552,11 +1552,15 @@ static int compatible_air_feet(uint32_t obj) {
  * (skates: part of the legs) show nothing. */
 enum { GO_SUBS = 8, GO_SETS = 96, GO_GEAR_NODE = 2 };
 static int g_gear_only;  /* this draw's racer: 1 = keep only the gear */
+static int g_go_node = GO_GEAR_NODE;  /* the node whose sets stay (the gear; 9 = the head under a body worn as a model) */
 static uint32_t go_sub[GO_SUBS], go_count[GO_SUBS], go_ptr[GO_SUBS];
 static uint8_t go_saved[GO_SUBS][GO_SETS * 0x24];
 static int go_n;
+static int go_keep(uint32_t rec);
+static int go_keep_slot;
 static int gear_only_begin(uint32_t obj) {
     if (go_n || (obj & 0xC0000000u) != 0x80000000u) return 0;
+    go_keep_slot = g_go_node >= 0 && g_go_node < g_nodes.n ? g_nodes.pal[g_go_node] : -1;
     const uint32_t nsub = ld32(obj + 0x38u), psub = ld32(obj + 0x3Cu);
     if (!nsub || nsub > GO_SUBS || (psub & 0xC0000000u) != 0x80000000u) return 0;
     for (uint32_t k = 0; k < nsub; k++) {  /* check everything before changing anything */
@@ -1569,7 +1573,7 @@ static int gear_only_begin(uint32_t obj) {
         go_sub[go_n] = sub; go_count[go_n] = n; go_ptr[go_n] = p;
         if (n) memcpy(go_saved[go_n], mem_phys(p), n * 0x24u);
         for (uint32_t i = 0; i < n; i++)
-            if ((int32_t)ld32(p + i * 0x24u + 0x10u) == GO_GEAR_NODE) {
+            if (go_keep(p + i * 0x24u)) {
                 if (w != i) memmove(mem_phys(p + w * 0x24u), mem_phys(p + i * 0x24u), 0x24);
                 w++;
             }
@@ -1584,12 +1588,26 @@ static int gear_only_begin(uint32_t obj) {
                 char nodes[200] = "";
                 size_t at = 0;
                 for (uint32_t i = 0; i < n && at + 6 < sizeof nodes; i++)
-                    at += (size_t)snprintf(nodes + at, sizeof nodes - at, "%d ", (int)(go_saved[go_n - 1][i * 0x24 + 0x13]));
-                rt_log("[crgear] object %08X list %u: %u of %u sets kept; set nodes: %s", obj, k, w, n, nodes);
+                    at += (size_t)snprintf(nodes + at, sizeof nodes - at, "%d/%d ", (int)(go_saved[go_n - 1][i * 0x24 + 0x13]), (int)(int8_t)(go_saved[go_n - 1][i * 0x24 + 0x17]));
+                rt_log("[crgear] object %08X list %u: %u of %u sets kept (slot %d); set node/slot: %s", obj, k, w, n, go_keep_slot, nodes);
             }
         }
     }
     return 1;
+}
+/* a set stays when it hangs on the kept node; a re-fitted body's sets all hang on node 1 and name their part by its
+ * matrix slot (+0x14), so there the kept node's slot decides (log, 2026-12-23) */
+static int go_keep(uint32_t rec) {
+    if ((int32_t)ld32(rec + 0x10u) == g_go_node) return 1;
+    if (g_go_node == GO_GEAR_NODE || go_keep_slot < 0) return 0;
+    const int32_t slot = (int32_t)ld32(rec + 0x14u);
+    if (slot == go_keep_slot) return 1;
+    {   /* SR_GO_KEEP=<slot>,<slot>... (research): further slots that stay */
+        static int n = -1, more[16];
+        if (n < 0) { n = 0; const char* e = getenv("SR_GO_KEEP"); while (e && *e && n < 16) { more[n++] = atoi(e); e = strchr(e, ','); if (e) e++; } }
+        for (int i = 0; i < n; i++) if (more[i] == slot) return 1;
+    }
+    return 0;
 }
 static void gear_only_end(void) {
     for (int k = 0; k < go_n; k++) {
@@ -2737,7 +2755,10 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
         if (off < 0) off = getenv("SR_CR_NOGEAR") != NULL;
         int registry_shoes_model_over(int racer);
         const int over = custom && registry_shoes_model_over(idx);  /* a model only worn: the game's body stays */
-        g_gear_only = custom && !over && !off && !registry_gear_model(idx) && !ld32(GAME_MENU_FLAG);
+        int registry_shoes_model_keep(int racer);
+        const int keep = over ? registry_shoes_model_keep(idx) : 0;  /* of the game's body under a worn model only this node's parts show */
+        g_go_node = keep > 0 ? keep : GO_GEAR_NODE;
+        g_gear_only = keep > 0 || (custom && !over && !off && !registry_gear_model(idx) && !ld32(GAME_MENU_FLAG));
         gx_racer_tag(custom && !over && !g_gear_only ? 2u : 1u);
     }
     if (racer == GAME_PLAYERS) clip_log(racer, racer, 0);

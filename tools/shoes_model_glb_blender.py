@@ -1,8 +1,9 @@
 """Blender script: a rigged .glb figure as the model an added character wears on its Running Shoes.
 
-    blender -b -P tools/shoes_model_glb_blender.py -- <in.glb> <out character.glb> <tail degrees, e.g. -58> [<fur white 0-1>]
+    blender -b -P tools/shoes_model_glb_blender.py -- <in.glb> <out character.glb> <tail degrees, e.g. -58> [<fur white 0-1>] [nohead]
 
 Hangs the tail down (bone "Tail" lies level in the reference pose), makes that the rest pose, pictures 512 px at most.
+nohead: everything the bone "Head" and the bones under it carry is left out (the game draws the head itself).
 Fur white: the see-through fur pictures (cuffs) are lifted that far towards white (0.75 = three quarters of the way).
 Then tools/glb_display_colors.py (plain material colours) and tools/shoes_model_follow.py (the joint list). Local use
 only: the model is its creator's and is not part of this repository."""
@@ -10,10 +11,24 @@ import bpy, sys, math
 a = sys.argv[sys.argv.index("--") + 1:]
 src, out, hang = a[0], a[1], float(a[2])
 fur_white = float(a[3]) if len(a) > 3 else 0.0
+no_head = "nohead" in a[4:]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=src)
 arm = next(o for o in bpy.data.objects if o.type == "ARMATURE")
 meshes = [o for o in bpy.data.objects if o.type == "MESH"]
+if no_head:
+    head = {b.name for b in arm.data.bones if b.name == "Head" or any(p.name == "Head" for p in b.parent_recursive)}
+    for o in list(meshes):
+        names = {g.index: g.name for g in o.vertex_groups}
+        gone = [v.index for v in o.data.vertices if v.groups and names[max(v.groups, key=lambda x: x.weight).group] in head]
+        if len(gone) == len(o.data.vertices):
+            meshes.remove(o); bpy.data.objects.remove(o, do_unlink=True); continue
+        if gone:
+            import bmesh
+            bm = bmesh.new(); bm.from_mesh(o.data); bm.verts.ensure_lookup_table()
+            bmesh.ops.delete(bm, geom=[bm.verts[i] for i in gone], context="VERTS")
+            bm.to_mesh(o.data); bm.free()
+    meshes = [o for o in meshes if o.type == "MESH" and o.data.vertices]
 bpy.context.view_layer.objects.active = arm
 bpy.ops.object.mode_set(mode="POSE")
 pb = arm.pose.bones.get("Tail")

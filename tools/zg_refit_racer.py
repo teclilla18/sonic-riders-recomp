@@ -491,7 +491,8 @@ def subset_model(body_dir, out_dir, joints):
         f.write(bytes(m.d))
 
 
-def refit(body_dir, base_pack, drop_sets=(), drop_joints=()):
+def refit(body_dir, base_pack, drop_sets=(), drop_joints=(), keep_nodes=None):
+    # keep_nodes: only the parts that end up on those base nodes are kept (9: the head alone)
     m = Model(open(os.path.join(body_dir, "model.gno"), "rb").read())
     parts = archive_parts(unpack(base_pack) if base_pack[:1] == b"\x80" else base_pack)
     base_model = next(p[2] for p in parts if p[0] == 0 and p[1] == 0)
@@ -564,7 +565,8 @@ def refit(body_dir, base_pack, drop_sets=(), drop_joints=()):
             rec = bytes(m.d[m.at(sets + 0x24 * i):m.at(sets + 0x24 * (i + 1))])
             node, bone = struct.unpack_from(">ii", rec, 16)
             joint = own_slot_joint.get(bone, node) if bone >= 0 else node
-            drop = index in drop_sets or joint in drop_joints or node == GEAR_JOINT or joint == GEAR_JOINT or (0 <= node < len(hidden) and hidden[node])
+            # (a skinned set, bone < 0, is kept whole here: its points off the kept nodes are folded away below)
+            drop = index in drop_sets or joint in drop_joints or (keep_nodes is not None and bone >= 0 and target(joint) not in keep_nodes) or node == GEAR_JOINT or joint == GEAR_JOINT or (0 <= node < len(hidden) and hidden[node])
             index += 1
             if drop:
                 continue
@@ -576,6 +578,63 @@ def refit(body_dir, base_pack, drop_sets=(), drop_joints=()):
             w += 1
         m.wr(sub + 4, w)
         kept += w
+    # keep_nodes: in a skinned mesh (one set for coat, hair, tail ...) the points that mostly follow another node are
+    # all put on one kept point: their triangles have no area and do not show, and the set itself stays (cutting the
+    # set out left the hair in the wrong place: 2026-12-23)
+    def kept_slot(sl):
+        return sl in own_slot_joint and target(own_slot_joint[sl]) in keep_nodes
+
+    def fold(positions, stride, owner):
+        """owner[v] = the slot a point mostly follows; the others' position bytes become a kept point's"""
+        keep_v = [v for v, sl in enumerate(owner) if sl is not None and kept_slot(sl)]
+        if not keep_v:
+            return 0
+        a = m.at(positions + stride * keep_v[0])
+        anchor = bytes(m.d[a:a + min(stride, 12)])
+        n = 0
+        for v, sl in enumerate(owner):
+            if sl is not None and not kept_slot(sl):
+                o = m.at(positions + stride * v)
+                m.d[o:o + len(anchor)] = anchor
+                n += 1
+        return n
+
+    refit.folded = 0
+    if keep_nodes is not None:
+        lists, seen = m.head(3), set()
+        for k in range(m.head(2)):
+            kind, arrays = m.rd(lists + 8 * k), m.rd(lists + 8 * k + 4)
+            if arrays in seen:
+                continue
+            seen.add(arrays)
+            if kind == 0x10000:
+                for a in range(4):
+                    desc = arrays + 16 * a
+                    if m.rd(desc) == 1025 and m.rd(desc + 8) == 24:
+                        base_p, owner = m.rd(desc + 12), []
+                        for v in range(m.rd(desc + 4)):
+                            w = struct.unpack_from(">f", m.d, m.at(base_p + 24 * v + 20))[0]
+                            owner.append(m.rd(base_p + 24 * v + (12 if w >= 0.5 else 16)))
+                        refit.folded += fold(base_p, 24, owner)
+                continue
+            kind_p, count_p = struct.unpack_from(">HH", m.d, m.at(arrays))
+            kind_w, count_w = struct.unpack_from(">HH", m.d, m.at(arrays + 40))
+            if not kind_w or not kind_p:
+                continue
+            stride = 12 if kind_p == 1 else 6
+            wp = m.rd(arrays + 44)
+            owner = [None] * count_p
+            if kind_w == 8:
+                nr, rp = struct.unpack_from(">H", m.d, m.at(arrays + 50))[0], m.rd(arrays + 52)
+                for v in range(min(nr, count_p)):
+                    cnt, first = struct.unpack_from(">HH", m.d, m.at(rp + 4 * v))
+                    best = max((struct.unpack_from(">HH", m.d, m.at(wp + 4 * (first + i))) for i in range(cnt)), key=lambda e: e[1], default=None)
+                    owner[v] = best[0] if best else None
+            elif kind_w == 1:
+                for v in range(min(count_w, count_p)):
+                    o = m.at(wp + 4 * v)
+                    owner[v] = m.d[o] if struct.unpack_from(">H", m.d, o + 2)[0] >= 8192 else m.d[o + 1]
+            refit.folded += fold(m.rd(arrays + 4), stride, owner)
     # skin weights name matrix slots too
     lists, done = m.head(3), set()
     for k in range(m.head(2)):

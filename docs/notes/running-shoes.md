@@ -235,3 +235,18 @@ blue; the tool rewrites them to sRGB [tested: PC race pictures beside the user's
   named "fly", sized 3x, turned to face +Z), motion-map.ini `default = fly`.
   [tested: PC pictures, steps 1556-1772 of a Metal City race: phoenix with flames, herself again on landing.]
 - Not done: a flight sound; the figure's own colours are kept (red / green / blue); players 2-4 and online unchecked.
+
+## Her own head on the worn body (2026-12-23)
+- User: the model's head is a little big and its face does not move when she talks; use Zero Gravity Blaze's head.
+  The face only animates when the GAME draws the head, so: `running_shoes_model_body = shoes-head.pack` (her Shoes
+  body with only the head left), the model without its head (`shoes_model_glb_blender.py ... nohead`: everything the
+  bone "Head" and its children carry), and motion-map.ini `pin = <Head joint>` (with `follow_bones = own`: that joint
+  stands where the base joint is, so the neck meets the head the game draws).
+- shoes-head.pack (`refit(..., keep_nodes={9})`): rigid sets on other nodes are dropped; a SKINNED set is kept whole
+  and its points that mostly follow another node are folded onto one kept point (no area, not drawn). Her ponytail
+  is in the same skinned set as the coat: cutting that set out (in the file, or at draw time by matrix slot) left
+  the ponytail as loose shards far from the head [seen in pictures, both ways].
+- A re-fitted body's sets all hang on node 1 and name their part by the matrix slot at +0x14 (log `SR_CR_GEARLOG`),
+  so `gear_only_begin` with a node other than the gear goes by the kept node's slot (`running_shoes_model_keep`,
+  `SR_GO_KEEP`: research; not used for Blaze because of the shards).
+  [tested: PC pictures, intro close-up, start line, run, boost.]
