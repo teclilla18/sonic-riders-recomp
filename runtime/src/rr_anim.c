@@ -316,6 +316,15 @@ static int psychic_hold(uint32_t racer) {
     }
     return 0;
 }
+/* a Running Gear boost's shock ring (gx_render.c shock_ring), its run in the step word */
+static void shock_ring_send(const Mtx X, const Mtx base, int ri, uint32_t racer) {
+    uint32_t shoes_shock_age(uint32_t racer);
+    const uint32_t age = shoes_shock_age(racer);
+    if (age >= 30u) return;
+    Mtx at;
+    m_mul(at, X, base);
+    gx_boost_aura(&at[0][0], age, (unsigned)ri, 0, 4096u);
+}
 void custom_racer_send(int ri, uint32_t racer, const float* board, const float* ground);
 static int wants(int racer) {
     if (racer < 0 || racer >= RR_RACERS) return 0;
@@ -3088,8 +3097,9 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
             gx_custom_racer_ruffle((unsigned)ri, blow);
         }
         custom_racer_send(ri, racer, &m[0][0], &g[0][0]);
-        if (!worn) return;
+        if (!worn) { shock_ring_send(X, base, ri, racer); return; }
     }
+    shock_ring_send(X, base, ri, racer);
     const int shadow_aura = super_shadow_racer(racer) && super_shadow_uses_default_model();
     const int air_shoes = shadow_shoes_racer(racer);
     const int boosting = (ld32(racer + 0xA28u) & 0x400u) != 0 || shoes_grind_boosting(racer);
@@ -3103,15 +3113,6 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
         /* the effect profile: 0 Sonic's Shoes (blue), 1 Super Shadow (gold), 2 Shadow's Shoes (its own colours) */
         gx_boost_aura(&aura[0][0], A->step, (unsigned)ri, air_shoes ? (boosting ? 2 : 3) : shadow_aura,
                       (air_shoes ? 2u : shadow_aura ? 1u : 0u) | (ended > 0 ? 8u : 0u));
-    }
-    {   /* a rail boost's shock ring (gx_render.c shock_ring), its run in the step word */
-        uint32_t shoes_grind_boost_age(uint32_t racer);
-        const uint32_t age = shoes_grind_boost_age(racer);
-        if (age < 30u) {
-            Mtx at;
-            m_mul(at, X, base);
-            gx_boost_aura(&at[0][0], age, (unsigned)ri, 0, 4096u);
-        }
     }
 }
 

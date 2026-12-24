@@ -4794,3 +4794,12 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - Rail boost: the view snaps wide with the camera close, ring + ripple, deep boom. [confirmed, PC pictures and sound file, played on the road;
   NOT on a real rail by hand]
 - NET_COMPAT 63. NOT tested: by hand, online, split screen, phones and consoles.
+
+## 2026-12-24 · Hold to boost, boost gauge, shockwave for all Running Gear (Silver/Blaze branch, user requests)
+
+- User: boost should work like Sonic Frontiers: held, and as long as any air is left; a tap gives 1.5 s at its air cost. Replaces the 44 % price
+  of the same day. [confirmed, PC logs: tap 90 steps, hold until release, empty bar stops it, a held button on a rail]
+- User: it is a boost gauge: no red, DANGER!!, alarm or shaking. All hung on "less air than one boost costs". [confirmed, PC pictures and sound,
+  before / after; shaking by code only]. Ordinary boards keep all of it and boost as before [confirmed, same run on both builds].
+- User: shockwave and boom for all Running Gear; Sonic far away in a rail boost (the camera pull is out). [confirmed, PC pictures: Sonic, Shadow, Blaze]
+- NET_COMPAT 64. NOT tested: by hand, online, split screen, Shadow's boost in flight, phones and consoles.

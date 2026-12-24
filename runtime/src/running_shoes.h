@@ -40,8 +40,9 @@ typedef struct {
  * and everything he pays in air, in percent. Every row of k_rs[] gets it, so an added character has it by itself.
  * Game state: a change here needs a new NET_COMPAT (net_compat.h). Applied in shoes_gear.c rs_stats_built. */
 enum { RS_STAT_PERCENT = 110, RS_AIR_PERCENT = 120,
-       /* a press of boost, in percent of the level's tank (user, 2026-12-24: near High Booster's, which takes half) */
-       RS_BOOST_TANK_PERCENT = 44 };
+       /* two seconds (120 steps) of boost, in percent of the level's tank (user, 2026-12-24: hold to boost, as in Sonic
+        * Frontiers): a full bar lasts six seconds at every level. Computer racers buy the two seconds at once */
+       RS_BOOST_TANK_PERCENT = 33 };
 
 #define RS_MAX 2  /* rows with a card slot in game memory (shoes_gear.c); more rows need more slots there */
 

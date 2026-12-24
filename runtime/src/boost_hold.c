@@ -119,8 +119,8 @@ static double g_fov_target;      /* in FOV_BOOST_MAX units: 1 plus the climb's s
 static double g_fov_climb;       /* 0..1: the climb towards SUPER_CAP */
 static double g_fov_now, g_fov_from;  /* now; the value the way back started from */
 static int g_fov_owner = -1;     /* the racer whose held boost widens the view, -1 = none (on the way back) */
-static int g_shock_on;           /* the rail boost's shockwave: running or still the same boost */
-static uint32_t g_shock_frame, g_shock_seen;
+static int g_shock_on;           /* the boost shockwave is running */
+static uint32_t g_shock_frame;
 static uint32_t g_fov_frame, g_fov_tick, g_fov_out;  /* boost_hold_fov calls; at the last tick; frames back */
 
 /* a player's racer: a controller struct and the CPU flag +0xBC clear (racers 1-3 have controller structs in a
@@ -154,18 +154,21 @@ void boost_hold_grind(uint32_t racer, unsigned age) {
     if (g_fov_owner != i) return;  /* split screen */
     const double t = age >= 14u ? 1.0 : (double)age / 14.0;
     g_fov_climb = 0.0;
-    g_fov_target = 3.3 - 0.7 * t * t * (3.0 - 2.0 * t);  /* +59 % on the very step, then held at +47 %; the camera comes in with it (cam_presets.c) */
-    if (age == 0 || !g_shock_on) { g_shock_on = 1; g_shock_frame = g_fov_frame; }
-    g_shock_seen = g_fov_frame;
+    g_fov_target = 3.3 - 0.7 * t * t * (3.0 - 2.0 * t);  /* +59 % on the very step, then held at +47 %; the camera stays, so he looks far away and fast */
 }
 
-/* The rail boost's shockwave across the picture (render_gl.c): 0..1 through its run, below 0 = none. Picture only. */
+/* A Running Gear boost's shockwave across the picture (render_gl.c): 0..1 through its run, below 0 = none. Only the racer this
+ * screen follows; split screen: none. Picture only. */
 #define SHOCK_FRAMES 26
+static uint32_t view_racer(void);
+void boost_hold_shock_start(uint32_t racer) {
+    if (view_racer() == racer) { g_shock_on = 1; g_shock_frame = g_fov_frame; }
+}
 float boost_hold_shock(void) {
     if (!g_shock_on) return -1.0f;
     const uint32_t n = g_fov_frame - g_shock_frame;
-    if (g_fov_frame - g_shock_seen > 4u) g_shock_on = 0;  /* that boost is over: the next one starts a new wave */
-    return n < SHOCK_FRAMES ? (float)n / SHOCK_FRAMES : -1.0f;
+    if (n >= SHOCK_FRAMES) { g_shock_on = 0; return -1.0f; }
+    return (float)n / SHOCK_FRAMES;
 }
 
 /* Flying on Running Gear opens the view (user, 2026-12-24): in over a third of a second, out like a boost's end. */
@@ -191,18 +194,20 @@ static void fov_release(int i) {  /* the held boost ended: back at once */
  * online this machine's racer, offline the only human racer (split screen: none). Out: km/h and whether it boosts.
  * Reads only; picture only. */
 int netplay_view_player(void);
-int boost_hold_view_speed(float* kmh, int* boosting) {
+static uint32_t view_racer(void) {  /* 0 = none (split screen) */
     uint32_t racer = 0;
     int v = netplay_view_player();
-    if (v >= 0 && v < 8) racer = GAME_PLAYERS + (uint32_t)v * GAME_PLAYER_SIZE;
-    else
-        for (int j = 0; j < 8; j++) {
-            uint32_t r = GAME_PLAYERS + (uint32_t)j * GAME_PLAYER_SIZE;
-            if (!human(r)) continue;
-            if (racer) return 0;  /* split screen */
-            racer = r;
-        }
-    if (!racer && v < 0) racer = GAME_PLAYERS;  /* no human racer (a test run with the AI driving player 1): racer 1 */
+    if (v >= 0 && v < 8) return GAME_PLAYERS + (uint32_t)v * GAME_PLAYER_SIZE;
+    for (int j = 0; j < 8; j++) {
+        uint32_t r = GAME_PLAYERS + (uint32_t)j * GAME_PLAYER_SIZE;
+        if (!human(r)) continue;
+        if (racer) return 0;  /* split screen */
+        racer = r;
+    }
+    return !racer && v < 0 ? GAME_PLAYERS : racer;  /* no human racer (a test run with the AI driving player 1): racer 1 */
+}
+int boost_hold_view_speed(float* kmh, int* boosting) {
+    const uint32_t racer = view_racer();
     if (!racer) return 0;
     *kmh = (float)(ldf32(racer + R_SPEED) * 216.0);
     *boosting = (ld32(racer + R_STATE) & STATE_BOOST) != 0;
@@ -243,12 +248,43 @@ static void stop(int i, uint32_t racer, const char* why) {
     g_extra[i] = 0;
 }
 
+/* Running Gear (shoes_gear.c, "Hold to boost, as in Sonic Frontiers"): it runs while the button is held and the bar lasts, a
+ * tap for 1.5 seconds. The timer is left alone down to HOLD_T; 0 ends the boost on the next step, the game's own way. */
+static void shoes_tick(int i, uint32_t racer, int32_t t) {
+    int shoes_hold_pay(uint32_t racer, uint32_t steps, uint32_t held), shoes_launching(uint32_t racer);
+    uint32_t shoes_boost_button(uint32_t racer);
+    static uint8_t dash[8];
+    g_armed[i] = 0;
+    if (t < 0 || !(ld32(racer + R_STATE) & STATE_BOOST)) return;
+    if (t == BOOST_FRAMES - 1) { g_held[i] = 0; dash[i] = (uint8_t)shoes_launching(racer); }
+    if (dash[i]) {  /* the dash off the start runs its own two seconds; holding on afterwards goes on from it */
+        if (t > HOLD_T) return;
+        dash[i] = 0;
+        g_held[i] = BOOST_FRAMES;
+    }
+    if (t == 0) return;  /* ending */
+    if (!shoes_hold_pay(racer, g_held[i], shoes_boost_button(racer))) {
+        st32(racer + R_BOOST_TIMER, 0);
+        if (log_on()) rt_log("[boost] racer %d: ends after %u steps, air %d, %d km/h", i, g_held[i], (int)(int32_t)ld32(racer + R_AIR), (int)(ldf(racer + R_SPEED) * 216.0f));
+        fov_release(i);
+        return;
+    }
+    if (log_on() && g_held[i] == 0) rt_log("[boost] racer %d: starts, air %d", i, (int)(int32_t)ld32(racer + R_AIR));
+    g_held[i]++;
+    hold_speed(i, racer, racer + R_BLOCKS + 0x38u * (ld8(racer + R_LEVEL) > 2 ? 2u : ld8(racer + R_LEVEL)));
+    if (t < HOLD_T) st32(racer + R_BOOST_TIMER, HOLD_T);
+}
+
 void boost_hold_tick(uint32_t racer) {
     uint32_t d = racer - GAME_PLAYERS;
     if (d >= 8 * GAME_PLAYER_SIZE || d % GAME_PLAYER_SIZE) return;
     int i = (int)(d / GAME_PLAYER_SIZE);
     int32_t t = (int32_t)ld32(racer + R_BOOST_TIMER);  /* already counted down this step */
     if (t >= 0 && (ld32(racer + R_STATE) & STATE_BOOST)) fov_tick(i, racer);  /* the speed view: every boost */
+    {
+        int shoes_hold_boost(uint32_t racer);
+        if (shoes_hold_boost(racer)) { shoes_tick(i, racer, t); return; }
+    }
     if (t == BOOST_FRAMES - 1) {  /* a new boost's first tick */
         g_extra[i] = 0;
         g_held[i] = 0;
@@ -270,10 +306,6 @@ void boost_hold_tick(uint32_t racer) {
     hold_speed(i, racer, blk);
     if (t >= HOLD_T) return;
     uint32_t cost = ld32(blk + 0x28u);
-    {
-        uint32_t rs_hold_cost(uint32_t racer, uint32_t level, uint32_t cost);  /* shoes_gear.c: Running Gear */
-        cost = rs_hold_cost(racer, lv, cost);
-    }
     if (cost == 0 || cost > 10000000u) { stop(i, racer, "no boost cost"); return; }
     uint32_t frames = (uint32_t)(HOLD_T - (t < -1 ? -1 : t));
     uint32_t need = (uint32_t)(((uint64_t)frames * cost + BOOST_FRAMES - 1) / BOOST_FRAMES);  /* rounded up */

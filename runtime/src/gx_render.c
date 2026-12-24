@@ -2401,7 +2401,7 @@ static int draw_shoes_aura(const uint32_t* transform, uint32_t step, int gold) {
 #include "gx_charge_aura.h"
 #include "gx_custom_racer.h"
 
-/* A boost on a rail breaks the air (user, 2026-12-24, after Sonic Frontiers' boost): a thin pale ring round him, square to
+/* A Running Gear boost breaks the air (user, 2026-12-24, after Sonic Frontiers' boost): a thin pale ring round him, square to
  * his way, that opens fast past the edges of the picture, and a second one behind it. t 0..1. */
 static void shock_ring(const uint32_t* transform, float t) {
     enum { SIDES = 48, RINGS = 2 };

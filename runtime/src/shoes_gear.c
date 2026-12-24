@@ -224,8 +224,7 @@ void rs_stats_built(uint32_t racer) {
         float v[9];
         for (int i = 0; i < 9; ++i) v[i] = scale_f32(b + k_f[i], k);
         /* the boost's and the tornado's air; the steady drain (+0x20, +0x24): rs_air_drain */
-        /* starting one costs nearly what High Booster asks (half its tank); holding it on keeps the old rate, which is
-         * the tornado's figure on the skate gear these are built on (rs_hold_cost) */
+        /* the boost's is a rate: 120 steps of it (shoes_hold_cost) */
         st32(b + 0x28u, on ? percent_u32(ld32(b + 0x1Cu), RS_BOOST_TANK_PERCENT) : ld32(b + 0x28u));
         st32(b + 0x2Cu, percent_u32(ld32(b + 0x2Cu), p));
         rt_log("[shoes] stats %s Lv. %u%s: top %.1f, drift dash %.1f, boost %.1f km/h, off-road %.1f, acceleration %.5f %.5f %.5f, "
@@ -236,13 +235,6 @@ void rs_stats_built(uint32_t racer) {
     /* cornering: +0x998 the speed kept while turning at top speed, +0x99C / +0x9A0 the turn rate slow / fast */
     float c0 = scale_f32(racer + 0x998u, k), c1 = scale_f32(racer + 0x99Cu, k), c2 = scale_f32(racer + 0x9A0u, k);
     rt_log("[shoes] stats %s cornering: grip %.4f, turn %.5f slow %.5f fast", rs_row(row)->gear_name, c0, c1, c2);
-}
-
-/* the cost a held boost's drain goes by (boost_hold.c, the grind boost): only the press itself became dearer */
-uint32_t rs_hold_cost(uint32_t racer, uint32_t level, uint32_t cost) {
-    if (!rs_buffed(racer)) return cost;
-    const uint32_t old = ld32(racer + 0x8DCu + 0x38u * (level > 2 ? 2u : level) + 0x2Cu);
-    return old && old < cost ? old : cost;
 }
 
 /* 81815FB8: the air this step takes for riding, drifting and holding a jump. Whole units, 16 a step for riding: the
@@ -411,11 +403,12 @@ int shoes_sonic_racer(uint32_t racer) {
  * runs out leaves him his momentum: the extra speed only fades slowly; boosting again brings it back to +40, it never
  * piles up. The base is whatever the game makes of the speed: a rail caught from a rail keeps the extra, and what the link
  * adds counts as base. Game state from the racer's own held buttons, in single steps, the same on every machine. */
-enum { GRIND_BOOST_STEPS = 120, GRIND_FADE_STEPS = 600, GRIND_HOLD_STEPS = 4 };
+enum { GRIND_FADE_STEPS = 600 };
 static const float GRIND_EXTRA = 40.0f / 216.0f;
-static struct { float extra, last, base; int32_t timer; uint32_t held, step, began; uint8_t holding; uint32_t boosts; float pull; } g_grind[8];
+static struct { float extra, last, base; int32_t timer; uint32_t step, began, boosts; } g_grind[8];
 void shoes_hit_reset(void);
-void shoes_grind_reset(void) { memset(g_grind, 0, sizeof g_grind); shoes_hit_reset(); }
+static void shock_reset(void);
+void shoes_grind_reset(void) { memset(g_grind, 0, sizeof g_grind); shock_reset(); shoes_hit_reset(); }
 int shoes_grind_boosting(uint32_t racer) {
     const uint32_t d = racer - GAME_PLAYERS;
     if (d >= 8u * GAME_PLAYER_SIZE || d % GAME_PLAYER_SIZE) return 0;
@@ -424,37 +417,99 @@ int shoes_grind_boosting(uint32_t racer) {
     if (look) return shoes_sonic_racer(racer) && ld8(racer + 0x1034u) == 5u && (ld32(SCENE_STEP) / 60u) % 2u;
     return g_grind[d / GAME_PLAYER_SIZE].timer > 0 && ld8(racer + 0x1034u) == 0x12u && ld32(SCENE_STEP) - g_grind[d / GAME_PLAYER_SIZE].step <= 2u;
 }
-/* how many rail boosts this racer has started (the boom, boost_sfx.c) and the steps since the last one (the shock ring,
- * rr_anim.c; ~0 = none lately) */
-uint32_t shoes_grind_boosts(uint32_t racer) {
-    const uint32_t d = racer - GAME_PLAYERS;
-    return d >= 8u * GAME_PLAYER_SIZE || d % GAME_PLAYER_SIZE ? 0u : g_grind[d / GAME_PLAYER_SIZE].boosts;
+/* Hold to boost, as in Sonic Frontiers (user, 2026-12-24): a player on Running Gear boosts for as long as B (or X) is held and
+ * there is something left in the bar. Starting costs nothing by itself; each step takes the same small share. A tap is
+ * good for a second and a half (user), paid the same way; after that, letting go ends it at once. A boost that something
+ * interrupts goes on by itself while the button stays down, but an emptied bar asks for a new press. Always so for them, whatever the Hold to boost option says. Game state from the
+ * racer's own buttons. boost_hold.c runs it in the game's boost tick; on rails shoes_grind_step does. */
+#define TAP_STEPS 90u
+static struct { uint8_t want, dry; uint32_t paid; } g_hold[8];
+static uint32_t boost_button(uint32_t racer) {
+    const uint32_t pad = ld32(racer);
+    if (pad < GAME_PAD_BASE || pad >= GAME_PAD_BASE + 8u * GAME_PAD_SIZE || (pad - GAME_PAD_BASE) % GAME_PAD_SIZE) return 0;
+    return ld32(pad + 8u) & BOOST_BUTTONS;
 }
-uint32_t shoes_grind_boost_age(uint32_t racer) {
-    const uint32_t d = racer - GAME_PLAYERS;
-    if (d >= 8u * GAME_PLAYER_SIZE || d % GAME_PLAYER_SIZE || !g_grind[d / GAME_PLAYER_SIZE].boosts) return ~0u;
-    return ld32(SCENE_STEP) - g_grind[d / GAME_PLAYER_SIZE].began;
+uint32_t shoes_boost_button(uint32_t racer) { return boost_button(racer); }
+int shoes_hold_boost(uint32_t racer) {
+    int racer_uses_super_tuning(uint32_t racer);
+    const uint32_t d = racer - GAME_PLAYERS, pad = d < 8u * GAME_PLAYER_SIZE && d % GAME_PLAYER_SIZE == 0 ? ld32(racer) : 0u;
+    return pad >= GAME_PAD_BASE && pad < GAME_PAD_BASE + 8u * GAME_PAD_SIZE && ld8(racer + 0xBCu) == 0 &&
+           rs_racer_row(racer) >= 0 && !racer_uses_super_tuning(racer);
 }
-/* 0..1: how far the camera is pulled in to him by a rail boost (cam_presets.c): there in two steps, back in 0.25 s.
- * Once per racer and step; plain sums, the same on every machine (the camera is game state online). */
-float shoes_grind_pull(uint32_t racer) {
-    const uint32_t d = racer - GAME_PLAYERS;
-    return d >= 8u * GAME_PLAYER_SIZE || d % GAME_PLAYER_SIZE ? 0.0f : g_grind[d / GAME_PLAYER_SIZE].pull;
+static uint32_t shoes_hold_cost(uint32_t racer) {  /* a step */
+    const uint32_t lv = ld8(racer + R_LEVEL), cost = ld32(racer + R_BOOST_COST + 0x38u * (lv > 2u ? 2u : lv));
+    return cost && cost <= 10000000u ? (cost + 119u) / 120u : 1u;
 }
-static void grind_pull_step(uint32_t racer) {
+/* may a boost that has run `steps` steps go on? Takes this step's share; 0: let go, or nothing left (one unit always stays,
+ * shoes_energy_floor) */
+int shoes_hold_pay(uint32_t racer, uint32_t steps, uint32_t held) {
+    const unsigned seat = (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE;
+    const uint32_t now = ld32(SCENE_STEP) + 1u, need = shoes_hold_cost(racer);
+    const int32_t air = (int32_t)ld32(racer + R_AIR);
+    if (!held && steps >= TAP_STEPS) return 0;
+    if (g_hold[seat].dry) return 0;
+    if (g_hold[seat].paid == now) return 1;
+    if (air <= (int32_t)need) { g_hold[seat].dry = 1; g_hold[seat].want = 0; return 0; }
+    st32(racer + R_AIR, (uint32_t)air - need);
+    g_hold[seat].paid = now;
+    g_hold[seat].want = 1;
+    return 1;
+}
+/* patches.txt: the game's own reads of the boost's price: what must be there to start one (and to show the button) ... */
+uint32_t shoes_boost_gate(uint32_t racer, uint32_t price) { return shoes_hold_boost(racer) ? shoes_hold_cost(racer) + 1u : price; }
+/* ... and what starting it takes */
+uint32_t shoes_boost_charge(uint32_t racer, uint32_t price) { return shoes_hold_boost(racer) ? 0u : price; }
+/* 818A6D60: the buttons pressed this step. An interrupted boost whose button is still down starts again */
+uint32_t shoes_boost_pressed(uint32_t racer, uint32_t pressed) {
+    if (!shoes_hold_boost(racer) || !g_hold[(racer - GAME_PLAYERS) / GAME_PLAYER_SIZE].want || (ld32(racer + R_ACTION) & BOOST_ACTIVE)) return pressed;
+    return ld8(racer + 0x1034u) == 5u ? pressed | boost_button(racer) : pressed;
+}
+static void hold_step(uint32_t racer) {  /* every racer, every step */
+    const unsigned seat = (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE;
+    if (!boost_button(racer)) g_hold[seat].want = g_hold[seat].dry = 0;
+}
+/* The shockwave of every Running Gear boost (user, 2026-12-24: first Sonic's rail boost, then "all Running Gear users"), on
+ * the road, in the air and on a rail: how many boosts this racer has started (the boom, boost_sfx.c) and the steps since the
+ * last one (the ring, rr_anim.c; ~0 = none yet). Picture and sound only. */
+static struct { uint32_t count, began, grinds, last; uint8_t was; } g_shock[8];
+uint32_t shoes_shock_count(uint32_t racer) {
+    const uint32_t d = racer - GAME_PLAYERS;
+    return d >= 8u * GAME_PLAYER_SIZE || d % GAME_PLAYER_SIZE ? 0u : g_shock[d / GAME_PLAYER_SIZE].count;
+}
+uint32_t shoes_shock_age(uint32_t racer) {
+    const uint32_t d = racer - GAME_PLAYERS;
+    if (d >= 8u * GAME_PLAYER_SIZE || d % GAME_PLAYER_SIZE || !g_shock[d / GAME_PLAYER_SIZE].count) return ~0u;
+    return ld32(SCENE_STEP) - g_shock[d / GAME_PLAYER_SIZE].began;
+}
+static void shock_reset(void) { memset(g_shock, 0, sizeof g_shock); memset(g_hold, 0, sizeof g_hold); }
+static void shock_step(uint32_t racer) {
     static int look = -1;  /* SR_GRINDTEST=3: the rail boost's whole look on the road, one second on and one off */
     if (look < 0) { const char* e = getenv("SR_GRINDTEST"); look = e && atoi(e) == 3; }
+    const unsigned seat = (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE;
+    const uint32_t now = ld32(SCENE_STEP);
     if (look && shoes_grind_boosting(racer)) {
-        const unsigned seat = (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE;
-        const uint32_t now = ld32(SCENE_STEP);
         void boost_hold_grind(uint32_t racer, unsigned age);
-        if (now / 60u != g_grind[seat].step) { g_grind[seat].step = now / 60u; g_grind[seat].began = now; g_grind[seat].boosts++; rt_log("[grind] look test: step %u racer %u", now, seat); }
+        if (now / 60u != g_grind[seat].step) { g_grind[seat].step = now / 60u; g_grind[seat].began = now; g_grind[seat].boosts++; }
         if (seat == 0) boost_hold_grind(racer, now - g_grind[seat].began);
     }
-    float* p = &g_grind[(racer - GAME_PLAYERS) / GAME_PLAYER_SIZE].pull;
-    *p += shoes_grind_boosting(racer) ? 0.5f : -0.0625f;
-    if (*p > 1.0f) *p = 1.0f;
-    if (*p < 0.0f) *p = 0.0f;
+    const int on = rs_racer_row(racer) >= 0 && (ld32(racer + R_ACTION) & BOOST_ACTIVE) != 0;
+    const int fresh = now - g_shock[seat].last > 20u;  /* not when one goes on after a bump, or from the road to a rail */
+    if (on || shoes_grind_boosting(racer)) g_shock[seat].last = now;
+    if (((on && !g_shock[seat].was) || g_grind[seat].boosts != g_shock[seat].grinds) && fresh) {
+        void boost_hold_shock_start(uint32_t racer);
+        g_shock[seat].count++;
+        g_shock[seat].began = now;
+        boost_hold_shock_start(racer);
+        if (getenv("SR_GRINDLOG") || look) rt_log("[shock] step %u racer %u state %u", now, seat, ld8(racer + 0x1034u));
+    }
+    g_shock[seat].was = (uint8_t)on;
+    g_shock[seat].grinds = g_grind[seat].boosts;
+}
+/* Running Gear's bar is a boost gauge, not an air tank (user, 2026-12-24). The game calls a tank low below the price of one
+ * boost and then blinks it red, shows DANGER!!, sounds two alarms and shakes the rider; each of those asks here for that
+ * price, and Running Gear answers 0: never low. The boost's own price is read elsewhere. */
+uint32_t shoes_low_air(uint32_t racer, uint32_t price) {
+    return rs_racer_row(racer) >= 0 ? 0u : price;
 }
 /* round the game's own change of a rail speed: its rule is about the grind's own speed */
 void shoes_grind_law(uint32_t racer, int after) {
@@ -490,39 +545,23 @@ void shoes_grind_step(uint32_t racer) {
         if (!linked) g_grind[seat].extra = 0;
         g_grind[seat].base = speed - g_grind[seat].extra;
         g_grind[seat].timer = 0;
-        g_grind[seat].holding = 0;
-        g_grind[seat].held = ~0u;  /* a button already down counts once it is pressed anew, or held with Hold to boost */
         if (log) rt_log("[grind] base %.0f km/h%s, extra %.0f", g_grind[seat].base * 216.0f, linked ? " (linked)" : "", g_grind[seat].extra * 216.0f);
     } else g_grind[seat].base += speed - g_grind[seat].last;  /* whatever the game itself changed */
     g_grind[seat].step = now;
-    const uint32_t pad = ld32(racer);
-    uint32_t held = pad >= GAME_PAD_BASE && pad < GAME_PAD_BASE + 8 * GAME_PAD_SIZE ? ld32(pad + 8) & BOOST_BUTTONS : 0;
+    uint32_t held = boost_button(racer);
     if (test) held = test == 2 || now % 97u < 5u ? CHARGE_PAD_B : 0;
-    const int hold_on = settings_boost_hold();
-    const uint32_t pressed = g_grind[seat].held == ~0u ? (hold_on ? held : 0) : held & ~g_grind[seat].held;
-    g_grind[seat].held = held;
-    const uint32_t cost = ld32(racer + R_BOOST_COST + 0x38u * (ld8(racer + R_LEVEL) > 2 ? 2u : ld8(racer + R_LEVEL)));
-    int32_t air = (int32_t)ld32(racer + R_AIR);
-    if (pressed && g_grind[seat].timer <= 0 && cost && cost <= 10000000u && air >= (int32_t)cost) {
-        st32(racer + R_AIR, (uint32_t)(air - (int32_t)cost));
-        g_grind[seat].timer = GRIND_BOOST_STEPS;
-        g_grind[seat].holding = (uint8_t)hold_on;
+    /* with something in the bar he boosts: while held (also when the button was down before the rail), a tap's length at least */
+    const int runs = g_grind[seat].timer > 0;
+    const int go = (runs || held) && shoes_hold_pay(racer, runs ? now - g_grind[seat].began : 0u, held);
+    if (go && !runs) {
         g_grind[seat].began = now;
         g_grind[seat].boosts++;
-        if (log) rt_log("[grind] step %u boost: base %.0f, now %.0f km/h, air %d - %u", now, g_grind[seat].base * 216.0f, speed * 216.0f, air, cost);
+        if (log) rt_log("[grind] step %u boost: base %.0f, now %.0f km/h, air %d", now, g_grind[seat].base * 216.0f, speed * 216.0f, (int)(int32_t)ld32(racer + R_AIR));
     }
-    if (g_grind[seat].timer > 0) {
+    g_grind[seat].timer = go;
+    if (go) {
         void boost_hold_grind(uint32_t racer, unsigned age);
         boost_hold_grind(racer, now - g_grind[seat].began);  /* the view opens at once (boost_hold.c; picture only) */
-        g_grind[seat].timer--;
-        if (!held) g_grind[seat].holding = 0;
-        if (g_grind[seat].holding && g_grind[seat].timer < GRIND_HOLD_STEPS && cost && cost <= 10000000u) {
-            /* held on: air drains at the boost's own rate */
-            const int32_t need = (int32_t)((rs_hold_cost(racer, ld8(racer + R_LEVEL), cost) + GRIND_BOOST_STEPS - 1u) / GRIND_BOOST_STEPS);
-            air = (int32_t)ld32(racer + R_AIR);
-            if (air >= need) { st32(racer + R_AIR, (uint32_t)(air - need)); g_grind[seat].timer = GRIND_HOLD_STEPS; }
-            else g_grind[seat].holding = 0;
-        }
         if (g_grind[seat].extra < GRIND_EXTRA) {
             g_grind[seat].extra += GRIND_EXTRA / 12.0f;  /* a fifth of a second to get there */
             if (g_grind[seat].extra > GRIND_EXTRA) g_grind[seat].extra = GRIND_EXTRA;
@@ -586,7 +625,8 @@ static void shoes_hill_step(uint32_t racer, unsigned seat, unsigned state) {
 void shoes_momentum_note(uint32_t racer) {
     const uint32_t d = racer - GAME_PLAYERS;
     if (d >= 8u * GAME_PLAYER_SIZE || d % GAME_PLAYER_SIZE) return;
-    grind_pull_step(racer);
+    hold_step(racer);
+    shock_step(racer);
     if (ld8(racer + 0x1034u) == 0x13u && rs_racer_row(racer) >= 0) {
         void boost_hold_fly(uint32_t racer);
         boost_hold_fly(racer);  /* picture only */
@@ -850,7 +890,7 @@ int shoes_finish_start(Cpu* c, uint32_t racer) {
         int held = (ld32(pad + 8) & BOOST_BUTTONS) != 0;
         int buffered = pressed && ld32(SCENE_STEP) + 1 - pressed <= BOOST_BUFFER_STEPS;
         uint32_t cost = ld32(racer + R_BOOST_COST + 0x38u * ld8(racer + R_LEVEL));
-        int fire = (held || buffered) && cost && ld32(racer + R_AIR) >= cost;
+        int fire = (held || buffered) && cost && ld32(racer + R_AIR) >= shoes_boost_gate(racer, cost);
         rt_log("[shoes] GO at step %u (frame %llu): P%u boost %s", ld32(SCENE_STEP), gx_frames_presented(), seat + 1, fire ? (held ? "held" : "tapped") : held || buffered ? "pressed, not enough air" : "not pressed");
         if (fire) {
             st32(racer + R_ACTION, ld32(racer + R_ACTION) | BOOST_ACTION);
@@ -866,6 +906,10 @@ int shoes_finish_start(Cpu* c, uint32_t racer) {
 }
 
 /* One unit displays as empty, stays below the paid boost costs, and bypasses the stock on-foot fallback. */
+int shoes_launching(uint32_t racer) {  /* the start's own dash: free, and not held */
+    const uint32_t d = racer - GAME_PLAYERS;
+    return d < 8u * GAME_PLAYER_SIZE && charge_launch[d / GAME_PLAYER_SIZE] > 0;
+}
 void shoes_energy_floor(uint32_t racer) {
     if (racer >= GAME_PLAYERS) {  /* once per racer step: the launch ball's clock */
         unsigned seat = (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE;

@@ -373,15 +373,20 @@ blue; the tool rewrites them to sRGB [tested: PC race pictures beside the user's
 
 ## Boost cost, hits in the air, rail boost look (2026-12-24, user)
 
-- **Boost cost:** a press of B takes 44 % of the tank (`RS_BOOST_TANK_PERCENT`): 44000 / 66000 / 88000. High Booster pays 50 %.
-  Holding B drains at the old rate (`rs_hold_cost`).
+- **Hold to boost, as in Sonic Frontiers** (`shoes_hold_pay`, `boost_hold.c shoes_tick`): a player boosts while B or X is held; a tap runs
+  90 steps (1.5 s). Starting costs nothing by itself: every step takes tank x 33 % / 120 (`RS_BOOST_TANK_PERCENT`), so a full bar lasts six
+  seconds at every level, and any air left can start one. An interrupted boost goes on while the button stays down; an emptied bar needs a
+  new press. Independent of the Hold to boost option. Computer racers keep the game's two seconds, paid at once. Ordinary gear: unchanged.
+- **A boost gauge, not an air tank** (`shoes_low_air`): the game compares the air with one boost's price for the red blinking, DANGER!!, two
+  alarms and the shaking rider (reads listed in patches.txt); Running Gear answers 0. No red tail either.
 - **Hits:** the game's own test (818980D8) needs attacker and rival both riding (racer +0x1034 = 5), so a boost in the air, in flight or on
   a rail, or at a rival who jumps, tricks or grinds, never hit. `shoes_hit_step` (818160CC, every step) adds those: reach 3, the same rival
   again after 120 steps; not in Survival / Battle (81A16CA0 = 400 / 500; a normal race is 700), own team or a rival who is protected.
   A rival with no ground under him cannot be knocked down (81891728 turns it into a fall at once): the hit is done again where he lands.
 - **Start charge:** every racer has Blaze's colours, orange, then blue, then rainbow (rr_anim.c, flag 2048).
 - **Flight:** the view opens 22 % for all Running Gear in state 0x13 (`boost_hold_fly`).
-- **Sonic's rail boost:** view +59 % in one step, settling at +47 %; the camera comes in 52 % so he keeps his size (`cam_grind_view`, one
-  human or online); a ring, a ripple over the picture (PC, only while a picture effect runs) and a boom we synthesize (boost_sfx.c).
+- **Every Running Gear boost** (`shock_step`): a ring round the racer, a ripple over the picture (PC, only while a picture effect runs; not in
+  split screen) and a boom we synthesize (boost_sfx.c). Not again within 20 steps of the last boost.
+- **Sonic's rail boost:** view +59 % in one step, settling at +47 %; the camera stays, so he looks far away and fast (user).
 - **Shadow's wing outline:** half as wide, darker and dimmer (`racer_outline`).
 - Tests: `SR_GRINDTEST=3` (rail look on the road), `SR_HITWANT=<state>` with `SR_ATKLOG=1`, `SR_FLYFOV=1`.

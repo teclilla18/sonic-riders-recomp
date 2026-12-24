@@ -867,3 +867,34 @@ decl void own_ach_start(uint32_t racer);
 8188B6F4 before own_ach_smash(c->r[3]);
 818972C0 before own_ach_hit(c->r[28]);
 81872D48 before own_ach_start(c->r[29]);
+
+# ---- Running Gear's bar is a boost gauge, not an air tank (shoes_gear.c shoes_low_air): never low, so no red blinking, DANGER!!,
+# alarm or shaking. Each line is the game's own read of the low mark (the price of one boost).
+decl uint32_t shoes_low_air(uint32_t racer, uint32_t price);
+81829874 after c->r[0] = shoes_low_air(c->r[24], c->r[0]);
+8182A2E0 after c->r[0] = shoes_low_air(c->r[24], c->r[0]);
+8182A87C after c->r[0] = shoes_low_air(c->r[20], c->r[0]);
+81828B6C after c->r[0] = shoes_low_air(c->r[4], c->r[0]);
+8182D8F0 after c->r[0] = shoes_low_air(c->r[21], c->r[0]);
+818335E0 after c->r[0] = shoes_low_air(c->r[26], c->r[0]);
+818D80B8 after c->r[4] = shoes_low_air(c->r[27], c->r[4]);
+818DBF90 after c->r[4] = shoes_low_air(c->r[29], c->r[4]);
+818DC2CC after c->r[4] = shoes_low_air(c->r[29], c->r[4]);
+818DC840 after c->r[4] = shoes_low_air(c->r[28], c->r[4]);
+# The bar's red tail (what was just spent) follows at once for them.
+818297B4 before if (!shoes_low_air(c->r[24], 1)) st32(c->r[18], ld32(c->r[1] + 0x10u));
+8182A378 after if (!shoes_low_air(c->r[24], 1)) c->r[5] = ld32(c->r[29] + 0x10u);
+8182A3F4 after if (!shoes_low_air(c->r[24], 1)) c->r[0] = ld32(c->r[29] + 0x10u);
+
+# ---- Hold to boost on Running Gear, as in Sonic Frontiers (shoes_gear.c, boost_hold.c): what the bar must hold to start (and for the
+# HUD to show the button), what starting takes (nothing), and a held button that carries an interrupted boost on.
+decl uint32_t shoes_boost_gate(uint32_t racer, uint32_t price);
+decl uint32_t shoes_boost_charge(uint32_t racer, uint32_t price);
+decl uint32_t shoes_boost_pressed(uint32_t racer, uint32_t pressed);
+818A6D60 after c->r[6] = shoes_boost_pressed(c->r[3], c->r[6]);
+818A6D8C after c->r[5] = shoes_boost_gate(c->r[3], c->r[5]);
+8186E52C after c->r[0] = shoes_boost_charge(c->r[30], c->r[0]);
+8186E5B4 after c->r[29] = shoes_boost_charge(c->r[30], c->r[29]);
+8182D2A4 after c->r[0] = shoes_boost_gate(c->r[21], c->r[0]);
+81831048 after c->r[3] = shoes_boost_gate(c->r[21], c->r[3]);
+81833030 after c->r[0] = shoes_boost_gate(c->r[26], c->r[0]);

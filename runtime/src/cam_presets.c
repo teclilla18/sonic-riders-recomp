@@ -129,36 +129,8 @@ static void cam_follow_view(uint32_t view) {
 }
 
 /* patches.txt (818B5A40): the viewport's view matrix at `view` was just built from its camera. */
-/* Sonic boosting on a rail (user, 2026-12-24: "extremely sudden and pulled tight"): while the view opens wide
- * (boost_hold.c) the camera comes in along its line to him, so he stays large and the track rushes away around him.
- * Alone on the screen or online (then every machine moves every racer's camera alike); not in split screen. */
-#define GRIND_CLOSE 0.52f  /* of the distance */
-static void cam_grind_view(uint32_t view) {
-    float shoes_grind_pull(uint32_t racer);
-    if (view < CAM_VIEW || (view - CAM_VIEW) % 0x30u || GAME_MODE() != GAME_TOP_MODE_RACE) return;
-    const uint32_t v = (view - CAM_VIEW) / 0x30u, humans = ld32(GAME_HUMAN_COUNT);
-    if (v >= LOOK_VIEWS || v >= humans || (humans > 1 && !netplay_in_session())) return;
-    const uint32_t racer = racer_of_port((int)v);
-    const float pull = racer ? shoes_grind_pull(racer) : 0.0f;
-    if (!(pull > 0.0f)) return;
-    float p[3], t[3];
-    for (uint32_t k = 0; k < 3; k++) p[k] = ldf32(racer + RACER_POS + 4 * k);
-    if (!isfinite(p[0]) || !isfinite(p[1]) || !isfinite(p[2])) return;
-    for (uint32_t j = 0; j < 3; j++) {
-        const uint32_t row = view + 16 * j;
-        t[j] = ldf32(row + 12);
-        const float at = ldf32(row) * p[0] + ldf32(row + 4) * p[1] + ldf32(row + 8) * p[2] + t[j];
-        t[j] -= at * (GRIND_CLOSE * pull);
-    }
-    for (uint32_t j = 0; j < 3; j++) stf32(view + 16 * j + 12, t[j]);
-    static int log = -1;
-    if (log < 0) log = getenv("SR_GRINDTEST") != NULL;
-    if (log) rt_log("[grind] camera in %.2f: view step %.2f %.2f %.2f", pull, t[0], t[1], t[2]);
-}
-
 void cam_look_view(uint32_t view) {
     cam_follow_view(view);
-    cam_grind_view(view);
     if (!cam_look_enabled()) return;
     static int trace = -1;
     if (trace < 0) trace = getenv("SR_CAMERA_TRACE") != NULL;

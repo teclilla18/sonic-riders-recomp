@@ -95,7 +95,7 @@ static void render(Voice* v, float target, float up, float down, int16_t* lr, un
     }
 }
 
-/* The boom of a boost on a rail (user, 2026-12-24, after Sonic Frontiers): made here, no file. A thump that starts at
+/* The boom of a Running Gear boost (user, 2026-12-24, after Sonic Frontiers): made here, no file. A thump that starts at
  * full strength and drops from about 100 to 28 Hz, bent a little so small speakers carry it too, the crack of the air
  * and a rumble that rolls off within a second and a half. */
 #define BOOM_LEN (RATE * 17 / 10)
@@ -120,7 +120,7 @@ static void boom_make(void) {
     g_boom = pcm;
 }
 static int boom_mix(int16_t* lr, unsigned frames, float volume) {
-    uint32_t shoes_grind_boosts(uint32_t racer);
+    uint32_t shoes_shock_count(uint32_t racer);
     static struct { uint32_t seen; int at; } v[8];
     static int tried;
     if (!tried) { tried = 1; boom_make(); for (int i = 0; i < 8; i++) v[i].at = BOOM_LEN; }
@@ -129,7 +129,7 @@ static int boom_mix(int16_t* lr, unsigned frames, float volume) {
     static int all = -1;  /* SR_GRINDTEST: a racer the AI drives is heard too */
     if (all < 0) all = getenv("SR_GRINDTEST") != NULL;
     for (int i = 0; i < 8; i++) {
-        const uint32_t n = shoes_grind_boosts(GAME_PLAYERS + (uint32_t)i * GAME_PLAYER_SIZE);
+        const uint32_t n = shoes_shock_count(GAME_PLAYERS + (uint32_t)i * GAME_PLAYER_SIZE);
         if (n != v[i].seen) { v[i].seen = n; if (n && (all || mine(i))) v[i].at = 0; }
         if (v[i].at >= BOOM_LEN || ld32(GAME_MENU_FLAG)) continue;
         any = 1;
@@ -147,8 +147,8 @@ static int boom_mix(int16_t* lr, unsigned frames, float volume) {
 static int boost_sfx_bank(int16_t* lr, unsigned frames, float volume);
 int boost_sfx_mix(int16_t* lr, unsigned frames, float volume) {
     const float effects = (float)g_settings.vol_effects * .01f;
-    const int boom = boom_mix(lr, frames, 1.15f * volume * effects * effects);
-    return boost_sfx_bank(lr, frames, volume) || boom;
+    const int own = boost_sfx_bank(lr, frames, volume);  /* first: the boom's soft limit then covers both */
+    return boom_mix(lr, frames, 1.15f * volume * effects * effects) || own;
 }
 
 static int boost_sfx_bank(int16_t* lr, unsigned frames, float volume) {
