@@ -29,11 +29,13 @@ extern "C" void ps5_kbd_close(int ticket);
 #include "imgui.h"
 #include "imgui_internal.h"  /* ClearActiveID: touch scrolling (phones) */
 #include <string>
+#include <vector>
 #include "menu_raster.h"
 #include "overlay.h"
 #include <time.h>
 #include "runtime.h"
 #include "settings.h"
+#include "achievements.h"
 #include "running_shoes.h"
 #include "pc_picture.h"
 #include "lan_lobby.h"
@@ -340,6 +342,7 @@ void setup_fonts() {
     rt_log("[menu] font: Dear ImGui's default");
 }
 
+static void load_ra_fonts();
 void init() {
     if (g_ready) return;
     g_ready = true;
@@ -355,6 +358,7 @@ void init() {
     io.ConfigNavCursorVisibleAlways = true;
     setup_style();
     setup_fonts();
+    load_ra_fonts();
     g_last_ns = platform_now_ns();
 }
 
@@ -486,7 +490,9 @@ static bool window_mode_rows(int* v) {
 }
 #endif
 
+void tip_menu_closed();
 void close_menu() {
+    tip_menu_closed();
     g_page = -1;
     g_open = false;
     g_gate = true;
@@ -641,14 +647,83 @@ static void tab_picture_pc() {
         }
         help(settings_pc_group_tip(g));
         if (ImGui::IsItemDeactivatedAfterEdit()) settings_apply();
+        if (g == PG_REFLECT) {  /* right under the level it belongs to (it sat in another section, and a level change switched it off) */
+            int all = !s.neon_auto;
+            if (check("    On day tracks too##neonall", &all,
+                      "Wet streets, neon and rain on every track, in daylight too. Off: only on night tracks. "
+                      "Your Reflections level stays as it is. Cost: low.")) {
+                s.neon_auto = !all;
+                if (all && settings_pc_group_get(PG_REFLECT) == 0) settings_pc_group_set(PG_REFLECT, 2);  /* nothing to show at Off */
+                can_undo = false;
+                settings_apply();
+            }
+        }
     }
     note("Left and right change a level.");
+#ifdef _WIN32
+    if ((s.rt_shadows || s.rt_ao || s.pc_volume) && render_pc_graphics_status() != 0 && !(render_pc_graphics_status() > 0 && (render_pc_graphics_status() & 2)))
+        note("Ray tracing is not available here (graphics module missing, or a card without it): the ray-traced part of "
+             "Shadows, Ambient occlusion and Volumetric light on High and Ultra is not drawn.");
+#endif
 
     /* ---- 3. sections ---- */
     heading("More settings");
     static const bool kAllSliders = false;  /* see below: the single sliders behind the Quality levels */
     static const char* const taa_names[] = {"Off", "TAA", "Temporal upscale", "DLSS", "FSR 3.1"};
     char sum[64];
+
+    snprintf(sum, sizeof sum, "%s", s.taa ? taa_names[s.taa < 5 ? s.taa : 0] : s.msaa > 1 ? "MSAA" : "Off");
+    if (section_row(1, "Upscaling and sharpness", sum, "Smooth moving edges with TAA, FSR or DLSS, sharpen the picture, and keep 60 FPS by itself.")) {
+        sub("SMOOTH EDGES WHILE MOVING");
+        static const char* const taa_tips[] = {
+            "No smoothing over time. Use MSAA below for clean edges instead.",
+            "Smooths moving edges using the previous pictures. Can soften fine detail. Cost: low.",
+            "Draws smaller and rebuilds the full size from previous pictures. Works on any graphics card. Cost: low.",
+            "NVIDIA's AI smoothing for RTX cards: clean, steady edges at speed. Needs the Windows graphics module "
+            "(falls back to Temporal upscale). Cost: medium.",
+            "AMD FSR 3.1: sharp and steady, works on any modern card. Needs the Windows graphics module (falls back "
+            "to Temporal upscale). Cost: low."};
+        for (int i = 0; i < 5; i++) {
+#ifndef _WIN32
+            if (i >= 3) break;
+#endif
+            char l[40];
+            snprintf(l, sizeof l, "%s##taa", taa_names[i]);
+            if (radio(l, s.taa == i, taa_tips[i])) { s.taa = i; settings_apply(); }
+        }
+#ifdef _WIN32
+        if (s.taa >= 3 && render_pc_graphics_status() < 0)
+            note("The Windows graphics module is missing or did not start on this graphics card: Temporal upscale is used instead.");
+#endif
+        if (kAllSliders) {  /* MSAA: nearly invisible at 2x and above, and off under every upscaler */
+        sub("CLASSIC EDGE SMOOTHING (MSAA)");
+        if (s.taa >= 2 && s.pc_scale > 1) note("Off while an upscaler (Temporal upscale, DLSS or FSR) is on.");
+        static const int samples[4] = {1, 2, 4, 8};
+        static const char* const ms[4] = {"Off##msaa", "2x##msaa", "4x##msaa", "8x##msaa"};
+        for (int i = 0; i < 4; i++)
+            if (radio(ms[i], s.msaa == samples[i], i ? "Smooths jagged edges of 3D models. Cost: low (8x: medium)." : "No MSAA."))
+                { s.msaa = samples[i]; settings_apply(); }
+        }
+        sub("SHARPNESS");
+        pslider("##sharp", &s.sharpness, 0, 100, s.sharpness ? "Sharpen %d%%" : "Sharpen: off",
+                "AMD FSR 1 sharpening of the final picture. 30% suits DLSS and FSR. Cost: low.");
+        sub("DYNAMIC RESOLUTION");
+        {
+            int on = s.pc_adapt != 0;
+            if (check("Keep 60 FPS by drawing smaller when needed##ad", &on,
+                      "When the graphics card is overloaded for a while the game is drawn smaller and rebuilt to full size, "
+                      "and goes back when there is room. Works with Temporal upscale, DLSS or FSR. Effects are never "
+                      "switched off. The HUD stays sharp.")) {
+                s.pc_adapt = on;
+                if (on && s.taa < 2) s.taa = 2;  /* it needs an upscaler: the one that works on every card */
+                settings_apply();
+            }
+            if (s.pc_adapt && s.taa < 2) note("Needs Temporal upscale, DLSS or FSR above: it does nothing with them off.");
+        }
+        ImGui::TextWrapped("%s", pc->gpu);
+        ImGui::Text("%dx drawn   %dx shown   ~%d MiB", pc->scale, pc->output, pc->targets_mb);
+        if (pc->samples && pc->level) ImGui::TextUnformatted("Now: drawn smaller to keep up");
+    }
 
     snprintf(sum, sizeof sum, "%dx  %s", s.pc_scale, s.screen == SCREEN_FIT ? "Fit to screen" : s.screen == SCREEN_WIDE ? "16:9" : "4:3");
     if (section_row(0, "Display", sum, "Window, screen shape, camera width and how sharp the game is drawn.")) {
@@ -678,39 +753,6 @@ static void tab_picture_pc() {
                 "How much the cameras see; 100% is the game's own view. Cost: none.");
         pslider("##shoes_fov", &s.shoes_fov, FOV_MIN, FOV_MAX, "On the Running Shoes %d%%",
                 "In a race on Sonic's or Shadow's Shoes the camera uses this width instead. 120% shows the runners best.");
-    }
-
-    snprintf(sum, sizeof sum, "%s", s.taa ? taa_names[s.taa < 5 ? s.taa : 0] : s.msaa > 1 ? "MSAA" : "Off");
-    if (section_row(1, "Upscaling and sharpness", sum, "Smooth moving edges with TAA, FSR or DLSS, and sharpen the picture.")) {
-        sub("SMOOTH EDGES WHILE MOVING");
-        static const char* const taa_tips[] = {
-            "No smoothing over time. Use MSAA below for clean edges instead.",
-            "Smooths moving edges using the previous pictures. Can soften fine detail. Cost: low.",
-            "Draws smaller and rebuilds the full size from previous pictures. Works on any graphics card. Cost: low.",
-            "NVIDIA's AI smoothing for RTX cards: clean, steady edges at speed. Needs the Windows graphics module "
-            "(falls back to Temporal upscale). Cost: medium.",
-            "AMD FSR 3.1: sharp and steady, works on any modern card. Needs the Windows graphics module (falls back "
-            "to Temporal upscale). Cost: low."};
-        for (int i = 0; i < 5; i++) {
-#ifndef _WIN32
-            if (i >= 3) break;
-#endif
-            char l[40];
-            snprintf(l, sizeof l, "%s##taa", taa_names[i]);
-            if (radio(l, s.taa == i, taa_tips[i])) { s.taa = i; settings_apply(); }
-        }
-        if (kAllSliders) {  /* MSAA: nearly invisible at 2x and above, and off under every upscaler */
-        sub("CLASSIC EDGE SMOOTHING (MSAA)");
-        if (s.taa >= 2 && s.pc_scale > 1) note("Off while an upscaler (Temporal upscale, DLSS or FSR) is on.");
-        static const int samples[4] = {1, 2, 4, 8};
-        static const char* const ms[4] = {"Off##msaa", "2x##msaa", "4x##msaa", "8x##msaa"};
-        for (int i = 0; i < 4; i++)
-            if (radio(ms[i], s.msaa == samples[i], i ? "Smooths jagged edges of 3D models. Cost: low (8x: medium)." : "No MSAA."))
-                { s.msaa = samples[i]; settings_apply(); }
-        }
-        sub("SHARPNESS");
-        pslider("##sharp", &s.sharpness, 0, 100, s.sharpness ? "Sharpen %d%%" : "Sharpen: off",
-                "AMD FSR 1 sharpening of the final picture. 30% suits DLSS and FSR. Cost: low.");
     }
 
     int lit = !!s.remaster + !!s.auto_exposure + !!s.bloom + !!s.sun_rays + !!s.pc_scatter + !!s.sun_shadows +
@@ -842,23 +884,16 @@ static void tab_picture_pc() {
                 "Light trails at the sides as you gain speed; ripples on wet streets in the rain. Cost: low.");
     }
 
-    snprintf(sum, sizeof sum, "%d of 4 on", !s.neon_auto + !!s.far_blur + !!s.lens + !!s.rain);
-    if (section_row(2, "Extras", sum, "A matter of taste: off in every preset.")) {
-        {
-            int all = !s.neon_auto;
-            if (check("Extra details everywhere##neonall", &all,
-                      "Reflective wet floors and glowing neon on every track, in daylight too. Off: only on night tracks. "
-                      "Needs Reflections at Low or higher. Cost: low.")) {
-                s.neon_auto = !all;
-                settings_apply();
-            }
-        }
+    snprintf(sum, sizeof sum, "%d of 3 on", !!s.far_blur + !!s.lens + !!s.rain);
+    if (section_row(2, "Camera and weather", sum, "Depth of field, lens touches and rain. A matter of taste: presets leave them as you set them.")) {
         pslider("##farblur", &s.far_blur, 0, 100, s.far_blur ? "Depth of field %d%%" : "Depth of field: off",
                 "The far distance goes softly out of focus, like a camera. Cost: low.");
         pslider("##lens", &s.lens, 0, 100, s.lens ? "Lens effects %d%%" : "Lens effects: off",
                 "Slightly darker corners, faint colour fringes at the edges, light film grain. Cost: low.");
         pslider("##rain", &s.rain, 0, 100, s.rain ? "Rain %d%%" : "Rain: off",
-                "Rain falling in front of the camera, lit by the lights behind it. Night tracks only, unless Extra details everywhere is on. Cost: low.");
+                "Rain falling in front of the camera, lit by the lights behind it, where the sky is open. Cost: low.");
+        if (s.rain && s.neon_auto)
+            note("Rain falls on night tracks only. Turn on \"On day tracks too\" under Reflections (Quality) for rain everywhere.");
     }
 
 #ifdef PIC_GRADE
@@ -885,22 +920,6 @@ static void tab_picture_pc() {
         }
     }
 #endif
-
-    snprintf(sum, sizeof sum, "%s", s.pc_adapt == 0 ? "Off" : "On");
-    if (section_row(7, "Dynamic resolution", sum, "Keep 60 FPS by drawing the picture smaller when the graphics card is busy.")) {
-        static const char* const ad[2] = {"Off##ad", "On##ad"};
-        static const char* const adtip[2] = {
-            "Always draw at your size, even if frames drop.",
-            "With FSR, DLSS or Temporal upscale on: when the graphics card is overloaded for a while the game is drawn "
-            "smaller and rebuilt to full size, and goes back when there is room. Effects are never switched off. The HUD stays sharp."};
-        for (int i = 0; i < 2; i++) if (radio(ad[i], (s.pc_adapt != 0) == i, adtip[i])) { s.pc_adapt = i; settings_apply(); }
-        ImGui::TextWrapped("%s", pc->gpu);
-        ImGui::Text("%dx drawn   %dx shown   ~%d MiB", pc->scale, pc->output, pc->targets_mb);
-        if (pc->samples) {
-            static const char* const cur[] = {"Full size", "Drawn smaller to keep up", "Drawn smaller to keep up", "Drawn smaller to keep up"};
-            ImGui::Text("Now: %s", cur[pc->level & 3]);
-        }
-    }
 
 }
 #endif
@@ -1655,6 +1674,41 @@ void tab_controls() {
 #endif
 }
 
+/* Limit Break's parts (super_tuning.h), under the Limit Break switch: each can be turned off on its own */
+static void limit_break_parts() {
+    ImGui::Indent();
+    ImGui::BeginDisabled(!g_settings.super_classic);
+    if (check("Higher speeds", &g_settings.lb_speed,
+              "Limit Break's speeds: up to 240 km/h, boost up to 330 km/h. Levels 4 and 5 come at 200 and 300 rings "
+              "instead of 120 and 180. Off: the balanced speeds."))
+        settings_apply();
+    if (check("Held boost", &g_settings.lb_hold,
+              "Keep B (or X) held and the boost goes on, climbing to 350 km/h. Needs Hold to boost. Off: no held "
+              "boost with the Chaos Emerald."))
+        settings_apply();
+    if (check("More ring rewards", &g_settings.lb_rings,
+              "Rings also come back from grinding, flying, smashed objects and spin turns, and tricks pay more. "
+              "Needs Ring Replenish. Off: the balanced rewards."))
+        settings_apply();
+    if (check("Cheaper boost", &g_settings.lb_cost,
+              "A boost costs about 18 rings, as in the original game. Off: 25 rings (40 with the 25-ring boost off)."))
+        settings_apply();
+    ImGui::EndDisabled();
+    ImGui::Unindent();
+}
+
+/* one line for the room's rules: the Chaos Emerald's start rings and boost cost, and Limit Break's parts when some are off */
+static void emerald_rules_line(char* line, size_t n) {
+    unsigned o = settings_super_opts();
+    int len = snprintf(line, n, "Chaos Emerald: starts with %s rings, a boost costs %s", settings_emerald_start_60() ? "60" : "30",
+                       settings_limit_break(SUPER_OPT_LB_COST) ? "about 18 rings" :
+                       settings_emerald_boost_25() ? "25 rings" : "40 rings");
+    if (len < 0 || (size_t)len >= n || !settings_super_classic() || (o & SUPER_OPT_LB_ALL) == SUPER_OPT_LB_ALL) return;
+    snprintf(line + len, n - (size_t)len, "  -  Limit Break parts: speeds %s, held boost %s, ring rewards %s, cheaper boost %s",
+             o & SUPER_OPT_LB_SPEED ? "on" : "off", o & SUPER_OPT_LB_HOLD ? "on" : "off",
+             o & SUPER_OPT_LB_RINGS ? "on" : "off", o & SUPER_OPT_LB_COST ? "on" : "off");
+}
+
 void tab_gameplay() {
     const bool online = netplay_in_session() != 0;
     if (online) {
@@ -1665,12 +1719,19 @@ void tab_gameplay() {
                  settings_ring_replenish() ? "on" : "off", settings_super_classic() ? "Limit Break" : "balanced",
                  settings_super_flight() ? "on" : "off");
         note(line);
+        emerald_rules_line(line, sizeof line);
+        note(line);
         heading("Your own helper");
         ImGui::BeginDisabled(settings_ring_cap() == 100);
         if (check("Auto spin", &g_settings.auto_spin, "Spins the stick for you in the spin sections. Only your own racer.")) settings_apply();
         ImGui::EndDisabled();
         return;
     }
+    if (g_settings.original_rules) {
+        warn("Original rules is on (Achievements page), so everything here is off for now. Your choices are kept.");
+        ImGui::BeginDisabled(true);
+    }
+    struct EndOriginal { bool on = g_settings.original_rules != 0; ~EndOriginal() { if (on) ImGui::EndDisabled(); } } end_original;
     heading("Super Sonic and Super Shadow");
     if (check("Unlock the Chaos Emerald (Super Sonic, Super Shadow)", &g_settings.chaos_emerald,
               "On: the Chaos Emerald is in the gear list at once (no Shop). Pick it for Sonic to ride as Super Sonic, "
@@ -1717,7 +1778,8 @@ void tab_gameplay() {
         settings_apply();
     if (check("Choose story character", &g_settings.story_choose,
               "Story Mode asks for your character and Extreme Gear before the story starts, and you race the story "
-              "with them. The story scenes stay as they are. Off (default): the story's own racer. Offline only."))
+              "with them. Up to four players can join there: split screen, and any of you can win the race. "
+              "The story scenes stay as they are. Off (default): the story's own racer. Offline only."))
         settings_apply();
     if (check("Prize rings", &g_settings.prize_rings,
               "After a race you get rings for the Shop by your place: 1st 200, 2nd 140, 3rd 100, 4th 60, 5th to "
@@ -1730,10 +1792,18 @@ void tab_gameplay() {
               "With the Chaos Emerald, rings are your air. On: you also gain rings from tricks, rails, smashed "
               "objects and air boxes. Online, the host's choice is used."))
         settings_apply();
-    if (check("Limit Break", &g_settings.super_classic,
-              "Off: balanced, fair in races (boost 270 to 300 km/h, a boost costs 40 rings). On: the overpowered "
-              "version, much faster, for fun. Online, the host's choice is used."))
+    if (check("25-ring boost", &g_settings.emerald_boost_25,
+              "On (default): a boost costs 25 rings. Off: 40 rings, as before. Online, the host's choice is used."))
         settings_apply();
+    if (check("Start with 60 rings", &g_settings.emerald_start_60,
+              "On (default): a race starts with 60 rings. Off: 50 rings offline and 30 online, as before. Online, "
+              "the host's choice is used."))
+        settings_apply();
+    if (check("Limit Break", &g_settings.super_classic,
+              "Off: balanced, fair in races (boost 270 to 300 km/h). On: the overpowered version, much faster, for "
+              "fun; pick its parts below. Online, the host's choices are used."))
+        settings_apply();
+    limit_break_parts();
     if (check("Flight", &g_settings.super_flight,
               "Super Sonic and Super Shadow fly off the board, except on rails, in tricks and in spin sections. "
               "Online, the host's choice is used."))
@@ -1844,6 +1914,9 @@ void tab_running_shoes() {
 
 void tab_cheats() {
     heading("Cheats (offline only)");
+    const bool original = g_settings.original_rules != 0;
+    if (original) warn("Original rules is on (Achievements page), so cheats are off for now. Your choices are kept.");
+    ImGui::BeginDisabled(original);
     cheat_air_rings();
     if (check("Keep gear level", &g_settings.keep_level,
               "On: a gear level you reached stays for the rest of the race, even after you lose rings. Off: you "
@@ -1853,6 +1926,7 @@ void tab_cheats() {
               "Off by default. While using the Chaos Emerald offline, boosting, hits, falls and the steady drain "
               "cost nothing. Ring pickups still count."))
         settings_apply();
+    ImGui::EndDisabled();
     note("Cheats are never used in online races.");
 }
 
@@ -2085,6 +2159,406 @@ void tab_leaderboards() {
     if (time_trial_last()[0]) ImGui::TextWrapped("Last run: %s", time_trial_last());
     if (waiting) ImGui::Text("%d run%s waiting to upload.", waiting, waiting == 1 ? "" : "s");
     note("Runs with gameplay mods or cheats are not counted. On the website you choose whether others see your times.");
+}
+
+/* an RGBA picture scaled with an area filter to the size it is drawn at (the overlay rasterizer samples the nearest texel) */
+static ImTextureData* scaled_texture(const unsigned char* src, int w, int h, int tw, int th) {
+    ImTextureData* tex = IM_NEW(ImTextureData)();
+    tex->Create(ImTextureFormat_RGBA32, tw, th);
+    unsigned char* dst = (unsigned char*)tex->Pixels;
+    for (int y = 0; y < th; y++) {
+        const int y0 = y * h / th, y1 = (y + 1) * h / th > y0 ? (y + 1) * h / th : y0 + 1;
+        for (int x = 0; x < tw; x++) {
+            const int x0 = x * w / tw, x1 = (x + 1) * w / tw > x0 ? (x + 1) * w / tw : x0 + 1;
+            double r = 0, g = 0, b = 0, a = 0;  /* premultiplied while averaging: no dark fringes */
+            for (int sy = y0; sy < y1; sy++)
+                for (int sx = x0; sx < x1; sx++) {
+                    const unsigned char* p = src + ((size_t)sy * w + sx) * 4;
+                    const double pa = p[3];
+                    r += p[0] * pa; g += p[1] * pa; b += p[2] * pa; a += pa;
+                }
+            unsigned char* d = dst + ((size_t)y * tw + x) * 4;
+            const double cnt = (double)(x1 - x0) * (y1 - y0);
+            d[0] = a > 0 ? (unsigned char)(r / a + 0.5) : 0;
+            d[1] = a > 0 ? (unsigned char)(g / a + 0.5) : 0;
+            d[2] = a > 0 ? (unsigned char)(b / a + 0.5) : 0;
+            d[3] = (unsigned char)(a / cnt + 0.5);
+        }
+    }
+    tex->SetTexID((ImTextureID)(uintptr_t)tex);
+    tex->SetStatus(ImTextureStatus_OK);
+    return tex;
+}
+/* a RetroAchievements badge at `size` units, NULL until it is here (achievements.c) */
+static ImTextureData* badge_texture(const char* url, int size) {
+    struct Entry { const unsigned char* px; int size; ImTextureData* tex; };
+    static std::vector<Entry> made;
+    const unsigned char* px = ach_badge(url);
+    if (!px) return nullptr;
+    for (const Entry& e : made) if (e.px == px && e.size == size) return e.tex;
+    made.push_back({px, size, scaled_texture(px, 64, 64, size * OVERLAY_DENSITY, size * OVERLAY_DENSITY)});
+    return made.back().tex;
+}
+
+/* the badge of one of ours: a coin with its number until each has its own picture; grey while locked */
+static void own_badge(ImDrawList* dl, ImVec2 at, float size, const char* image, float alpha) {
+    int id = 0;
+    sscanf(image, "own:%d", &id);
+    const bool locked = strstr(image, "_lock") != nullptr;
+    const int a = (int)(255 * alpha);
+    const ImU32 back = locked ? IM_COL32(44, 44, 44, a) : IM_COL32(20, 62, 128, a), rim = locked ? IM_COL32(112, 112, 112, a) : IM_COL32(255, 196, 32, a);
+    const ImU32 face = locked ? IM_COL32(78, 78, 78, a) : IM_COL32(224, 150, 16, a), ink = locked ? IM_COL32(150, 150, 150, a) : IM_COL32(255, 246, 214, a);
+    const ImVec2 c(at.x + size * 0.5f, at.y + size * 0.5f);
+    dl->AddRectFilled(at, ImVec2(at.x + size, at.y + size), back, 6.f);
+    dl->AddCircleFilled(c, size * 0.40f, rim, 40);
+    dl->AddCircleFilled(c, size * 0.33f, face, 40);
+    char text[8];
+    snprintf(text, sizeof text, "%d", id);
+    ImFont* f = ImGui::GetFont();
+    const float fs = size * 0.38f;
+    const ImVec2 ts = f->CalcTextSizeA(fs, FLT_MAX, 0, text);
+    dl->AddText(f, fs, ImVec2(c.x - ts.x * 0.5f, c.y - ts.y * 0.5f), ink, text);
+}
+/* one page section: what is still to get, then the earned ones */
+static void ach_rows(const AchItem* items, int n) {
+    for (int pass_ = 0; pass_ < 2; pass_++) {
+        int count = 0;
+        for (int i = 0; i < n; i++) count += (items[i].unlocked != 0) == pass_;
+        if (!count) continue;
+        char head[48];
+        snprintf(head, sizeof head, "%s (%d)", pass_ ? "Unlocked" : "Still to get", count);
+        heading(head);
+        for (int i = 0; i < n; i++) {
+            if ((items[i].unlocked != 0) != pass_) continue;
+            const bool own = !strncmp(items[i].image, "own:", 4);
+            char right[64];
+            if (own) snprintf(right, sizeof right, "%s", items[i].progress);
+            else snprintf(right, sizeof right, "%s%s%u points", items[i].progress, items[i].progress[0] ? "   " : "", items[i].points);
+            ImGui::PushID((int)items[i].id + (own ? 1 << 30 : 0));
+            const ImVec2 at = ImGui::GetCursorScreenPos();
+            const float size = 64, row = size + 8;  /* the badge's own size: never stretched */
+            ImGui::Indent(size + 8);
+            base_row(items[i].title, right, pass_ ? kAccent : kDim, items[i].text, 0, row - ImGui::GetTextLineHeight());
+            ImGui::Unindent(size + 8);
+            const ImVec2 b0(floorf(at.x), floorf(at.y + (row - size) * 0.5f)), b1(b0.x + size, b0.y + size);
+            if (ImGui::IsRectVisible(b0, b1)) {  /* only the badges on screen are fetched */
+                if (own) own_badge(ImGui::GetWindowDrawList(), b0, size, items[i].image, 1);
+                else if (ImTextureData* tex = badge_texture(items[i].image, (int)size))
+                    ImGui::GetWindowDrawList()->AddImage(ImTextureRef((ImTextureID)(uintptr_t)tex), b0, b1);
+            }
+            ImGui::PopID();
+        }
+    }
+}
+
+/* RetroAchievements (achievements.c, PC): sign-in, Original rules, the list. The password goes to the library and is
+ * wiped here at once; only RetroAchievements' own token is kept (saves/retroachievements.json). */
+static std::atomic<int> g_ach_typing{0};  /* a sign-in field has the keyboard */
+#ifdef SR_RETROACH
+static uint64_t g_ach_typing_seen;
+static bool ach_field(const char* label, char* text, size_t n, int flags, bool* typing) {
+    ImGui::SetNextItemWidth(-1);
+    ImGui::PushID(label);
+    bool enter = ImGui::InputTextWithHint("##field", label, text, n, flags | ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CharsNoBlank);
+    *typing |= ImGui::IsItemActive();
+    ImGui::PopID();
+    return enter;
+}
+#endif
+void tab_achievements() {
+    static AchItem items[256];
+    AchOwn own;
+    ach_own_view(&own);
+    heading("Achievements");
+    if (!own.slot) note("Load or make a save in the game to earn achievements. Every save has its own list.");
+    else {
+        ImGui::Text("Save %d: %d of %d unlocked.", own.slot, own.unlocked, own.total);
+        note("Every save has its own list. A new save starts from zero.");
+        if (own.paused[0]) warn(own.paused);
+    }
+    heading("Rules");
+    ImGui::BeginDisabled(netplay_in_session() != 0);
+    if (check("Original rules", &g_settings.original_rules,
+              "On: the original game's rules. The Riders Rebuilt rules, helpers and cheats are off until you turn this off "
+              "again; your choices for them are kept. Achievements count either way. Also on the main menu."))
+        settings_apply();
+    ImGui::EndDisabled();
+    if (own.slot) ach_rows(items, ach_own_items(items, 256));
+#ifdef SR_RETROACH
+    static char user[64], pass[128];
+    AchView v;
+    ach_view(&v);
+    if (!ach_supported()) return;
+    heading("RetroAchievements (European disc)");
+    if (v.user[0]) {
+        ImGui::Text("Signed in as %s.", v.user);
+        if (v.status == ACH_ACTIVE) ImGui::Text("%d of %d achievements unlocked (casual).", v.unlocked, v.total);
+        else if (v.status != ACH_NO_GAME) ImGui::TextUnformatted("Loading the achievements...");  /* else v.message says why */
+        if (ImGui::Button("Sign out")) ach_sign_out();
+    } else {
+        ImGui::TextWrapped("The set on retroachievements.org. It needs a free account there and, for now, the European disc.");
+        if (ImGui::Button("Open retroachievements.org")) SDL_OpenURL("https://retroachievements.org");
+        bool typing = false;
+        ImGui::BeginDisabled(v.status == ACH_SIGNING_IN);
+        bool go = ach_field("User name", user, sizeof user, 0, &typing);
+        go |= ach_field("Password", pass, sizeof pass, ImGuiInputTextFlags_Password, &typing);
+        go |= ImGui::Button(v.status == ACH_SIGNING_IN ? "Signing in..." : "Sign in");
+        ImGui::EndDisabled();
+        if (go && user[0] && pass[0]) {
+            ach_sign_in(user, pass);
+            memset(pass, 0, sizeof pass);
+            typing = false;
+            ImGui::ClearActiveID();
+        }
+        if (typing != (g_ach_typing.load() != 0)) { if (typing) SDL_StartTextInput(); else SDL_StopTextInput(); }
+        g_ach_typing = typing;
+        g_ach_typing_seen = platform_now_ns();
+        note("Your password is sent only to retroachievements.org and is not saved.");
+    }
+    if (v.message[0]) warn(v.message);
+    if (v.paused[0] && v.status != ACH_NO_GAME) warn(v.paused);
+    else if (v.status == ACH_ACTIVE) note("Achievements are on.");
+    if (v.status == ACH_ACTIVE) ach_rows(items, ach_items(items, 256));
+    note("Powered by RetroAchievements (retroachievements.org)");
+#endif
+}
+/* the sign-in fields lose the keyboard with their page (the menu closed, another page) */
+static void ach_typing_service() {
+#ifdef SR_RETROACH
+    if (g_ach_typing.load() && platform_now_ns() - g_ach_typing_seen > 200000000ull) { g_ach_typing = 0; SDL_StopTextInput(); }
+#endif
+}
+/* RetroAchievements' own look (their site's button.css / theme.css): Verdana, dark grey rounded boxes, light blue text;
+ * gold when on. The font comes from the computer (it is not ours to ship); DejaVu Sans, its close relative, on Linux. */
+static ImFont* g_ra_font;
+static ImFont* g_ra_bold;
+static void load_ra_fonts() {
+    g_ra_font = g_ra_bold = ImGui::GetIO().Fonts->Fonts[0];  /* phones and consoles: the menu's own */
+#ifdef SR_RETROACH
+    static const char* const files[2][5] = {
+        {"C:/Windows/Fonts/verdana.ttf", "/System/Library/Fonts/Supplemental/Verdana.ttf",
+         "/usr/share/fonts/truetype/msttcorefonts/Verdana.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+         "/usr/share/fonts/TTF/DejaVuSans.ttf"},
+        {"C:/Windows/Fonts/verdanab.ttf", "/System/Library/Fonts/Supplemental/Verdana Bold.ttf",
+         "/usr/share/fonts/truetype/msttcorefonts/Verdana_Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+         "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf"}};
+    for (int k = 0; k < 2; k++) {
+        ImFont* f = nullptr;
+        for (const char* path : files[k])
+            if (FILE* t = f ? nullptr : fopen(path, "rb")) { fclose(t); f = ImGui::GetIO().Fonts->AddFontFromFileTTF(path, kFontSize); }
+        if (f) (k ? g_ra_bold : g_ra_font) = f;
+    }
+#endif
+}
+/* Original rules on the game's Mode Select, right of its rows (achievements.c ach_menu_pad) */
+static unsigned g_ach_button_shown;
+static unsigned ach_button_key() {  /* another number whenever the picture changes */
+    int focus;
+    if (!ach_menu_button(&focus)) return 0;
+    AchView v;
+    ach_view(&v);
+    AchOwn own;
+    ach_own_view(&own);
+    unsigned h = 2166136261u;
+    for (unsigned x : {(unsigned)ach_menu_button(&focus), (unsigned)own.unlocked, (unsigned)own.slot, (unsigned)focus, (unsigned)ach_menu_row(), (unsigned)g_settings.original_rules, (unsigned)v.status, (unsigned)v.unlocked,
+                       (unsigned)v.total, ach_badge_serial(), (unsigned)(v.paused[0] != 0), (unsigned)strlen(v.message)})
+        h = (h ^ x) * 16777619u;
+    return h | 1;
+}
+/* text cut to `lines` lines of width w, "..." at the end when it is longer */
+static void ach_text(ImFont* f, float size, ImVec2 at, ImU32 col, const char* text, float w, int lines) {
+    char s[260];
+    snprintf(s, sizeof s - 4, "%s", text);
+    const float most = size * (lines + 0.5f);
+    for (size_t n = strlen(s); n > 1 && f->CalcTextSizeA(size, FLT_MAX, lines > 1 ? w : 0, s).y > most; ) {
+        while (n > 1 && (s[n - 1] & 0xC0) == 0x80) n--;  /* a whole UTF-8 letter */
+        snprintf(s + --n, 4, "...");
+    }
+    if (lines == 1)
+        for (size_t n = strlen(s); n > 1 && f->CalcTextSizeA(size, FLT_MAX, 0, s).x > w; ) {
+            while (n > 1 && (s[n - 1] & 0xC0) == 0x80) n--;
+            snprintf(s + --n, 4, "...");
+        }
+    ImGui::GetForegroundDrawList()->AddText(f, size, at, col, s, nullptr, lines > 1 ? w : 0.0f);
+}
+/* the first row on screen when `rows` of n fit and row `at` must be seen */
+static int ach_first(int first, int at, int n, int rows) {
+    first = std::max(0, std::min(std::min(first, at), n - rows));
+    return at >= first + rows ? at - rows + 1 : first;
+}
+/* The small list right of the game's pause box: one line each, the chosen one's text underneath. */
+static void ach_pause_box(int focus) {
+    static AchItem items[256];
+    AchView v;
+    ach_view(&v);
+    AchOwn own;
+    ach_own_view(&own);
+    int n = v.status == ACH_ACTIVE ? ach_items(items, 256) : 0;
+    const bool ours = !n;
+    if (ours) n = ach_own_items(items, 256);
+    if (!n) return;
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    const ImU32 gold = IM_COL32(255, 196, 32, 255), blue = IM_COL32(96, 165, 250, 255), white = IM_COL32(238, 238, 238, 255);
+    const ImU32 grey = IM_COL32(150, 150, 150, 255), rim = IM_COL32(75, 75, 75, 255);
+    const int rows = 6;
+    const float w = 380, x = 872, y = 246, pad = 10, row = 30, top = y + 26, foot = top + row * rows + 3, h = foot + 41 - y;
+    dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), IM_COL32(18, 18, 18, 232), 5.f);
+    dl->AddText(g_ra_font, 14, ImVec2(x + pad, y + 5), blue, ours ? "Achievements" : "RetroAchievements");
+    char text[64];
+    const char* paused = ours ? own.paused : v.paused;
+    snprintf(text, sizeof text, "%s%d of %d", paused[0] ? "Paused   " : "", ours ? own.unlocked : v.unlocked, ours ? own.total : v.total);
+    dl->AddText(g_ra_font, 14, ImVec2(x + w - pad - g_ra_font->CalcTextSizeA(14, FLT_MAX, 0, text).x, y + 5), grey, text);
+    static int first;
+    const int at = std::min(ach_menu_row(), n - 1);
+    first = ach_first(first, at, n, rows);
+    for (int i = first; i < n && i < first + rows; i++) {
+        const AchItem& a = items[i];
+        const float ry = top + (i - first) * row, right = x + w - 14;
+        const bool here = focus == 2 && i == at;
+        if (here) dl->AddRectFilled(ImVec2(x + 2, ry), ImVec2(x + w - 8, ry + row), IM_COL32(64, 80, 104, 255), 3.f);
+        const ImVec2 b(x + 6, ry + 2);
+        if (ours) own_badge(dl, b, 26, a.image, 1);
+        else if (ImTextureData* tex = badge_texture(a.image, 64))
+            dl->AddImage(ImTextureRef((ImTextureID)(uintptr_t)tex), b, ImVec2(b.x + 26, b.y + 26));
+        const float pw = g_ra_font->CalcTextSizeA(13, FLT_MAX, 0, a.progress).x;
+        dl->AddText(g_ra_font, 13, ImVec2(right - pw, ry + 8), grey, a.progress);
+        ach_text(g_ra_bold, 15, ImVec2(x + 40, ry + 6), a.unlocked ? gold : here ? white : IM_COL32(185, 185, 185, 255), a.title, right - pw - 8 - x - 40, 1);
+    }
+    if (n > rows) {
+        const float track = row * rows, bar = std::max(14.0f, track * rows / n), pos = (track - bar) * first / (n - rows);
+        dl->AddRectFilled(ImVec2(x + w - 6, top + pos), ImVec2(x + w - 3, top + pos + bar), IM_COL32(150, 150, 150, 200), 2.f);
+    }
+    dl->AddLine(ImVec2(x + 1, foot), ImVec2(x + w - 1, foot), rim);
+    ach_text(g_ra_font, 14, ImVec2(x + pad, foot + 4), focus == 2 ? IM_COL32(220, 220, 220, 255) : grey,
+             focus == 2 ? items[at].text : "Press right to look through the list.", w - pad * 2, 2);
+    dl->AddRect(ImVec2(x, y), ImVec2(x + w, y + h), focus == 2 ? white : rim, 5.f, 0, focus == 2 ? 2.5f : 1.5f);
+}
+static void ach_button_box() {
+    int focus;
+    if (!g_ach_button_shown || !g_ra_font) return;
+    const int place = ach_menu_button(&focus);
+    if (place == 2) ach_pause_box(focus);
+    if (place != 1) return;
+    static AchItem items[256];
+    AchView v;
+    ach_view(&v);
+    const bool on = g_settings.original_rules != 0;
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    /* both boxes lie inside the blue middle of the screen: 164-508 of 720 */
+    const float w = 470, h = 50, x = OVERLAY_W - w - 44, y = 164, pad = 12;
+    const ImU32 gold = IM_COL32(255, 196, 32, 255), blue = IM_COL32(96, 165, 250, 255), white = IM_COL32(238, 238, 238, 255);
+    const ImU32 grey = IM_COL32(150, 150, 150, 255), rim = IM_COL32(75, 75, 75, 255);
+    if (on) for (int i = 3; i > 0; i--)  /* lit up */
+        dl->AddRect(ImVec2(x - i * 1.5f, y - i * 1.5f), ImVec2(x + w + i * 1.5f, y + h + i * 1.5f), IM_COL32(255, 190, 30, 22 + (3 - i) * 26), 5.f + i, 0, 2.f);
+    dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), focus == 1 ? IM_COL32(42, 42, 42, 250) : IM_COL32(26, 26, 26, 235), 5.f);
+    dl->AddRect(ImVec2(x, y), ImVec2(x + w, y + h), focus == 1 ? white : on ? gold : rim, 5.f, 0, focus == 1 ? 3.f : 1.5f);
+    const float bw = 62, bh = 30, bx = x + w - pad - bw, by = y + (h - bh) * 0.5f;
+    dl->AddText(g_ra_bold, 19, ImVec2(x + pad, y + 5), white, "Original Rules");
+    ach_text(g_ra_font, 14, ImVec2(x + pad, y + 28), IM_COL32(200, 200, 200, 255),
+             on ? "The original game's rules. Our extras and cheats are off." : "Turn on for the original game's rules.", bx - x - pad * 2, 1);
+    dl->AddRectFilled(ImVec2(bx, by), ImVec2(bx + bw, by + bh), on ? gold : IM_COL32(12, 12, 12, 255), 4.f);
+    dl->AddRect(ImVec2(bx, by), ImVec2(bx + bw, by + bh), on ? IM_COL32(255, 232, 150, 255) : rim, 4.f, 0, 1.5f);
+    const char* state = on ? "ON" : "OFF";
+    const ImVec2 ts = g_ra_bold->CalcTextSizeA(18, FLT_MAX, 0, state);
+    dl->AddText(g_ra_bold, 18, ImVec2(bx + (bw - ts.x) * 0.5f, by + (bh - ts.y) * 0.5f), on ? IM_COL32(26, 26, 26, 255) : grey, state);
+
+    /* the achievements: four at a time, badges at their own 64 x 64 (grey while locked: the site's own grey picture) */
+    AchOwn own;
+    ach_own_view(&own);
+    int n = v.status == ACH_ACTIVE ? ach_items(items, 256) : 0;
+    const bool ours = !n;  /* RetroAchievements' set while one is running, else our own */
+    if (ours) n = ach_own_items(items, 256);
+    const int rows = 4, done = ours ? own.unlocked : v.unlocked, total = ours ? own.total : v.total;
+    const char* paused = ours ? own.paused : v.paused;
+    const float ly = y + h + 4, top = ly + 23, row = 67, lh = n ? 23 + row * rows : 76;
+    dl->AddRectFilled(ImVec2(x, ly), ImVec2(x + w, ly + lh), IM_COL32(26, 26, 26, 235), 5.f);
+    dl->AddText(g_ra_font, 14, ImVec2(x + pad, ly + 4), blue, ours ? "Achievements" : "RetroAchievements");
+    if (!n) {
+        const char* say = "Load or make a save to earn achievements. Every save has its own list.";
+        ach_text(g_ra_font, 14, ImVec2(x + pad, ly + 25), IM_COL32(200, 200, 200, 255), say, w - pad * 2, 3);
+        dl->AddRect(ImVec2(x, ly), ImVec2(x + w, ly + lh), rim, 5.f, 0, 1.5f);
+        return;
+    }
+    char text[64];
+    snprintf(text, sizeof text, "%s%d of %d unlocked", paused[0] ? "Paused   " : "", done, total);
+    dl->AddText(g_ra_font, 14, ImVec2(x + w - pad - g_ra_font->CalcTextSizeA(14, FLT_MAX, 0, text).x, ly + 4), grey, text);
+    static int first;
+    const int at = std::min(ach_menu_row(), n - 1);
+    first = ach_first(first, at, n, rows);
+    for (int i = first; i < n && i < first + rows; i++) {
+        const AchItem& a = items[i];
+        const float ry = top + (i - first) * row, tx = x + 4 + 64 + 10, right = x + w - 14;
+        const bool here = focus == 2 && i == at;
+        if (here) dl->AddRectFilled(ImVec2(x + 2, ry - 1), ImVec2(x + w - 8, ry + 65), IM_COL32(64, 80, 104, 255), 3.f);
+        if (ours) own_badge(dl, ImVec2(x + 4, ry), 64, a.image, 1);
+        else if (ImTextureData* tex = badge_texture(a.image, 64))
+            dl->AddImage(ImTextureRef((ImTextureID)(uintptr_t)tex), ImVec2(x + 4, ry), ImVec2(x + 68, ry + 64));
+        else dl->AddRect(ImVec2(x + 4, ry), ImVec2(x + 68, ry + 64), rim);
+        if (ours) snprintf(text, sizeof text, "%s", a.progress);
+        else snprintf(text, sizeof text, "%s%s%u", a.progress, a.progress[0] ? "   " : "", a.points);
+        const float pw = g_ra_font->CalcTextSizeA(14, FLT_MAX, 0, text).x;
+        dl->AddText(g_ra_font, 14, ImVec2(right - pw, ry + 5), a.unlocked ? gold : grey, text);
+        ach_text(g_ra_bold, 16, ImVec2(tx, ry + 4), a.unlocked ? gold : here ? white : IM_COL32(175, 175, 175, 255), a.title, right - pw - 8 - tx, 1);
+        ach_text(g_ra_font, 14, ImVec2(tx, ry + 26), a.unlocked || here ? IM_COL32(220, 220, 220, 255) : grey, a.text, right - tx, 2);
+    }
+    if (n > rows) {  /* where in the list */
+        const float track = row * rows - 4, bar = std::max(16.0f, track * rows / n), pos = (track - bar) * first / (n - rows);
+        dl->AddRectFilled(ImVec2(x + w - 6, top + pos), ImVec2(x + w - 3, top + pos + bar), IM_COL32(150, 150, 150, 200), 2.f);
+    }
+    dl->AddRect(ImVec2(x, ly), ImVec2(x + w, ly + lh), focus == 2 ? white : rim, 5.f, 0, focus == 2 ? 2.5f : 1.5f);
+}
+/* an unlock or a message, bottom centre for a few seconds */
+static unsigned g_ach_toast_shown;
+static unsigned ach_toast_key() {  /* changes with every picture of the slide, stands still between */
+    AchToast t;
+    if (!ach_toast(&t)) return 0;
+    const float out = ACH_TOAST_S - ACH_TOAST_SLIDE_S;
+    const unsigned step = t.age < ACH_TOAST_SLIDE_S ? 1 + (unsigned)(t.age * 60.0f)
+                        : t.age < out ? 100 : 101 + (unsigned)((t.age - out) * 60.0f);
+    return t.serial << 8 | step;
+}
+/* RetroAchievements' own pop-up (RAIntegration, MIT: PopupMessageViewModel, OverlayTheme): it slides up from under the
+ * screen in 0.8 s, slowing down, stays, and leaves the same way after 5 s; badge at the left, their casual-mode colours,
+ * gold for a finished set. In the middle here: the race's lap and record stand at the left. */
+static void ach_toast_box() {
+    AchToast t;
+    if (!ach_toast(&t)) return;
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    ImFont* f = g_ra_font ? g_ra_font : ImGui::GetFont();
+    ImFont* bold = g_ra_bold ? g_ra_bold : f;
+    const bool done = t.kind == ACH_TOAST_COMPLETE;
+    const float w = 600, h = 80, badge = 64, edge = 8, tx0 = edge + badge + 14, tw = w - tx0 - 14;
+    const float gone = t.age < ACH_TOAST_SLIDE_S ? 1.0f - t.age / ACH_TOAST_SLIDE_S
+                     : t.age > ACH_TOAST_S - ACH_TOAST_SLIDE_S ? 1.0f - (ACH_TOAST_S - t.age) / ACH_TOAST_SLIDE_S : 0.0f;
+    const float x = (OVERLAY_W - w) * 0.5f, y = OVERLAY_H - 40 - h + (h + 44) * gone * gone;
+    char head[128];
+    if (done) snprintf(head, sizeof head, "All achievements unlocked!");
+    else if (t.kind == ACH_TOAST_UNLOCK && !t.points) snprintf(head, sizeof head, "Achievement unlocked");
+    else if (t.kind == ACH_TOAST_UNLOCK) snprintf(head, sizeof head, "Achievement unlocked  -  %u point%s", t.points, t.points == 1 ? "" : "s");
+    else snprintf(head, sizeof head, "%s", t.image[0] ? "RetroAchievements" : "Riders Rebuilt");
+    const ImU32 back = done ? IM_COL32(104, 88, 32, 255) : IM_COL32(64, 80, 104, 255), shadow = IM_COL32(32, 32, 32, 255);
+    dl->AddRectFilled(ImVec2(x + 3, y + 3), ImVec2(x + w + 3, y + h + 3), IM_COL32(0, 0, 0, 140), 4.0f);
+    dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), back, 4.0f);
+    dl->AddRect(ImVec2(x + 1, y + 1), ImVec2(x + w - 1, y + h - 1), done ? IM_COL32(255, 200, 60, 255) : shadow, 4.0f, 0, done ? 2.0f : 1.0f);
+    const ImVec2 b0(x + edge, y + edge), b1(b0.x + badge, b0.y + badge);
+    if (!strncmp(t.image, "own:", 4)) own_badge(dl, b0, badge, t.image, 1);
+    else if (ImTextureData* tex = badge_texture(t.image, (int)badge)) {
+        dl->AddImage(ImTextureRef((ImTextureID)(uintptr_t)tex), b0, b1);
+    } else {  /* no picture: a gold ring */
+        const ImVec2 c((b0.x + b1.x) * 0.5f, (b0.y + b1.y) * 0.5f);
+        dl->AddCircle(c, badge * 0.34f, IM_COL32(255, 200, 60, 255), 32, 13.0f);
+        dl->AddCircle(c, badge * 0.34f + 3, IM_COL32(255, 236, 160, 255), 32, 2.0f);
+    }
+    /* one line each; a long one is made smaller, never cut */
+    auto line = [&](ImFont* font, float size, float ly, ImU32 col, const char* text) {
+        const float need = font->CalcTextSizeA(size, FLT_MAX, 0, text).x;
+        if (need > tw) { ly += size * (1 - tw / need) * 0.5f; size *= tw / need; }
+        dl->AddText(font, size, ImVec2(x + tx0 + 1.5f, y + ly + 1.5f), shadow, text);
+        dl->AddText(font, size, ImVec2(x + tx0, y + ly), col, text);
+    };
+    line(f, 16, 6, IM_COL32(64, 192, 224, 255), head);
+    line(bold, 23, 25, IM_COL32(255, 255, 255, 255), t.title);
+    line(f, 17, 55, IM_COL32(240, 224, 64, 255), t.text);
 }
 
 /* Internet races: a number pad for invite codes (10 or 15 digits), the code screen, approval and input delay. */
@@ -2679,7 +3153,10 @@ void lobby_window() {
                 if (check("Riders Rebuilt", &g_settings.ring_cap_999, "999 rings and gear levels 4 and 5.")) settings_apply();
                 ImGui::BeginDisabled(!g_settings.ring_cap_999);
                 if (check("Ring Replenish", &g_settings.ring_replenish, "Super Sonic gains rings from air rewards.")) settings_apply();
-                if (check("Limit Break Super Sonic", &g_settings.super_classic, "Off: balanced Super Sonic for fair races. On: the overpowered one from v0.9.0, for fun.")) settings_apply();
+                if (check("25-ring boost", &g_settings.emerald_boost_25, "With the Chaos Emerald a boost costs 25 rings. Off: 40 rings.")) settings_apply();
+                if (check("Start with 60 rings", &g_settings.emerald_start_60, "With the Chaos Emerald a race starts with 60 rings. Off: 30 rings online.")) settings_apply();
+                if (check("Limit Break Super Sonic", &g_settings.super_classic, "Off: balanced Super Sonic for fair races. On: the overpowered one from v0.9.0, for fun; pick its parts below.")) settings_apply();
+                limit_break_parts();
                 if (check("Super Sonic flight (experimental)", &g_settings.super_flight, "Use the flying pose while riding.")) settings_apply();
                 ImGui::EndDisabled();
                 if (check("Auto Spin on this device", &g_settings.auto_spin, "Assist this controller in spin sections when the room enables Riders Rebuilt.")) settings_apply();
@@ -2815,7 +3292,7 @@ void loading_screen() {
     ImVec2 size=ImGui::CalcTextSize(title);
     dl->AddText(ImVec2((OVERLAY_W-size.x)/2,320),IM_COL32(255,255,255,255),title);
     char progress[128]; const char* peer=getenv("SR_NET_PEER");
-    snprintf(progress,sizeof progress,"Getting ready with %s...",peer&&*peer?peer:"the other player");
+    snprintf(progress,sizeof progress,"Getting ready with %s...",peer&&*peer?peer:"the other players");
     size=ImGui::CalcTextSize(progress);
     dl->AddText(ImVec2((OVERLAY_W-size.x)/2,360),IM_COL32(180,190,210,255),progress);
 }
@@ -2855,9 +3332,10 @@ const Page kPages[] = {{"Picture", "Graphics quality, resolution, lighting, shad
                        {"Music", "Your own songs and song packs, for each stage and menu", tab_music},
                        {"Leaderboards", "Upload your Time Attack times to the website", tab_leaderboards},
                        {"Saves", "Import a downloaded save, for example a 100% save", tab_saves},
-                       {"Running Shoes", "Every character's Running Shoes: on or off, how they play, camera", tab_running_shoes}};
+                       {"Running Shoes", "Every character's Running Shoes: on or off, how they play, camera", tab_running_shoes},
+                       {"Achievements", "RetroAchievements: sign in, the list, original rules", tab_achievements}};
 constexpr int kNPages = (int)(sizeof kPages / sizeof kPages[0]);
-constexpr int kHomeOrder[] = {0, 7, 9, 1, 2, 3, 4, 12, 5, 10, 11, 8, 6};  /* Cheats, then Running Shoes, right after Game rules */
+constexpr int kHomeOrder[] = {0, 7, 9, 1, 2, 3, 4, 12, 5, 13, 10, 11, 8, 6};  /* Cheats, then Running Shoes, right after Game rules */
 constexpr int kNHome = (int)(sizeof kHomeOrder / sizeof kHomeOrder[0]);
 constexpr bool valid_home_order() {
     bool seen[kNPages] = {};
@@ -3212,32 +3690,9 @@ static ImTextureData* logo_texture(int tw) {
     }
     const int th = (int)((double)h * tw / w + 0.5);
     const int slot = cache[0] ? 1 : 0;
-    if (cache[slot]) return cache[slot];  /* two sizes only */
-    ImTextureData* tex = IM_NEW(ImTextureData)();
-    tex->Create(ImTextureFormat_RGBA32, tw, th);
-    unsigned char* dst = (unsigned char*)tex->Pixels;
-    for (int y = 0; y < th; y++) {
-        const int y0 = y * h / th, y1 = (y + 1) * h / th > y0 ? (y + 1) * h / th : y0 + 1;
-        for (int x = 0; x < tw; x++) {
-            const int x0 = x * w / tw, x1 = (x + 1) * w / tw > x0 ? (x + 1) * w / tw : x0 + 1;
-            double r = 0, g = 0, b = 0, a = 0;  /* premultiplied while averaging: no dark fringes */
-            for (int sy = y0; sy < y1; sy++)
-                for (int sx = x0; sx < x1; sx++) {
-                    const unsigned char* p = src + ((size_t)sy * w + sx) * 4;
-                    const double pa = p[3];
-                    r += p[0] * pa; g += p[1] * pa; b += p[2] * pa; a += pa;
-                }
-            unsigned char* d = dst + ((size_t)y * tw + x) * 4;
-            const double cnt = (double)(x1 - x0) * (y1 - y0);
-            d[0] = a > 0 ? (unsigned char)(r / a + 0.5) : 0;
-            d[1] = a > 0 ? (unsigned char)(g / a + 0.5) : 0;
-            d[2] = a > 0 ? (unsigned char)(b / a + 0.5) : 0;
-            d[3] = (unsigned char)(a / cnt + 0.5);
-        }
-    }
+    if (cache[slot]) { stbi_image_free(src); return cache[slot]; }  /* two sizes only */
+    ImTextureData* tex = scaled_texture(src, w, h, tw, th);
     stbi_image_free(src);
-    tex->SetTexID((ImTextureID)(uintptr_t)tex);
-    tex->SetStatus(ImTextureStatus_OK);
     rt_log("[menu] Riders Rebuilt logo %dx%d shown as %dx%d", w, h, tw, th);
     cache[slot] = tex;
     cache_w[slot] = tw;
@@ -3439,7 +3894,7 @@ uint64_t g_tip_from;  /* 0 = not decided, 1 = no tip (or closed), else when it b
 /* 0 = no tip, 1 = showing and locked, 2 = showing, may be skipped */
 int tip_phase();
 void tip_skip() {
-    if (tip_phase() != 2) return;
+    if (g_open || tip_phase() != 2) return;
     g_tip_from = 1;
     rt_log("[menu] start-up tip closed by the player");
 }
@@ -3449,10 +3904,20 @@ bool tip_active() {
         bool online = online_lobby_visible() || online_loading() || getenv("SR_NET") || netplay_in_session();
         g_tip_from = (e && *e && *e != '0') || online ? 1 : platform_now_ns();
     }
-    return g_tip_from > 1 && platform_now_ns() - g_tip_from < kTipEndNs;
+    if (g_tip_from <= 1) return false;
+    if (g_open) return true;  /* the menu is open over it (user, 2026-12-24): it waits underneath */
+    if (platform_now_ns() - g_tip_from < kTipEndNs) return true;
+    g_tip_from = 1;  /* over: opening the menu later must not bring it back */
+    return false;
+}
+/* the menu over the tip was closed: the tip is there again and may be skipped at once; its closing time starts anew */
+void tip_menu_closed() {
+    if (g_open && g_tip_from > 1) g_tip_from = platform_now_ns() - kTipLockNs;
 }
 int tip_phase() { return !tip_active() ? 0 : platform_now_ns() - g_tip_from < kTipLockNs ? 1 : 2; }
 void tip_window() {
+    /* with the menu open over it: only the logo, in the middle of the space beside the panel */
+    const float mid = g_open ? (kPanelW + (float)OVERLAY_W) * 0.5f : (float)OVERLAY_W * 0.5f;
     ImGui::SetNextWindowPos(ImVec2(0, 0), ImGuiCond_Always);
     ImGui::SetNextWindowSize(ImVec2((float)OVERLAY_W, (float)OVERLAY_H), ImGuiCond_Always);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
@@ -3467,22 +3932,24 @@ void tip_window() {
             ImGui::SetWindowFontScale(1.0f);
         };
         if (ImTextureData* logo = logo_texture(500)) {  /* the handmade logo, drawn at its prepared size */
-            const float x = (OVERLAY_W - (float)logo->Width) * 0.5f, y = 330.0f - (float)logo->Height;
+            const float x = mid - (float)logo->Width * 0.5f, y = 330.0f - (float)logo->Height;
             ImGui::GetWindowDrawList()->AddImage(ImTextureRef((ImTextureID)(uintptr_t)logo), ImVec2(x, y),
                                                  ImVec2(x + (float)logo->Width, y + (float)logo->Height));
         } else {
             ImGui::SetWindowFontScale(2.6f);
             const float w1 = ImGui::CalcTextSize("Riders").x, w2 = ImGui::CalcTextSize("Rebuilt").x;
-            ImGui::SetCursorPos(ImVec2((OVERLAY_W - w1 - w2 - 10.0f) * 0.5f, 250.0f));
+            ImGui::SetCursorPos(ImVec2(mid - (w1 + w2 + 10.0f) * 0.5f, 250.0f));
             ImGui::TextUnformatted("Riders");
             ImGui::SameLine(0, 10);
             ImGui::TextColored(kAccent, "Rebuilt");
             ImGui::SetWindowFontScale(1.0f);
         }
-        centred("Tip", 360.0f, 1.0f, kAccent);
-        centred(BTN_MENU " to open the Riders Rebuilt menu.", 390.0f, 1.25f, ImVec4(1, 1, 1, 1));
-        centred("Volume, display, controls and more are in there, at any time.", 432.0f, 1.0f, kNote);
-        if (tip_phase() == 2) centred(BTN_SKIP " to continue", 560.0f, 1.0f, kAccent);
+        if (!g_open) {
+            centred("Tip", 360.0f, 1.0f, kAccent);
+            centred(BTN_MENU " to open the Riders Rebuilt menu.", 390.0f, 1.25f, ImVec4(1, 1, 1, 1));
+            centred("Volume, display, controls and more are in there, at any time.", 432.0f, 1.0f, kNote);
+            if (tip_phase() == 2) centred(BTN_SKIP " to continue", 560.0f, 1.0f, kAccent);
+        }
     }
     ImGui::End();
     ImGui::PopStyleColor();
@@ -3882,12 +4349,18 @@ void frame() {
     if (online_lobby_visible()) lobby_window();
     else if (online_loading()) loading_screen();
     else if (netplay_returning(nullptr)) returning_screen();
-    else if (tip_active()) tip_window();
+    else if (tip_active()) {
+        tip_window();
+        if (g_open) settings_window();
+        else banner_box();
+    }
     else {
         if (g_open) settings_window();
         fps_counter();
         connection_box();
         vote_box();
+        if (!g_open) ach_button_box();
+        ach_toast_box();
         if (!g_open) banner_box();  /* drawn beside the open menu it came out cut in two (user picture, 2026-12-17) */
         start_charge_meter();
     }
@@ -4060,7 +4533,7 @@ int overlay_menu_open(void) { return g_open || g_chat_open || online_lobby_visib
  * strip at the screen's own left edge and the rest of the picture in the 16:9 middle as before (user, 2026-12-10:
  * in Fit to screen on an ultrawide monitor the panel floated inside the middle). 0 = no panel in the picture. */
 int overlay_left_panel(void) {
-    if (!((g_open || g_front_open) && !online_lobby_visible() && !online_loading() && !tip_phase())) return 0;
+    if (!((g_open || g_front_open) && !online_lobby_visible() && !online_loading())) return 0;
     /* with a dialog open the whole picture is drawn from the left edge, so the dialog is not cut in two between the
      * strip and the middle (user, 2026-12-10: the quit confirmation on an ultrawide screen) */
     return g_popup_shown ? OVERLAY_W : (int)kPanelW;
@@ -4142,7 +4615,7 @@ void overlay_mouse_wheel(float dx, float dy) {
  * plain characters, '\b' backspace, '\n' done, '\r'text'\n' = the whole text at once, 0x1B = cancelled. */
 static std::atomic<int> g_nedit{0}, g_nedit_req{0};
 static std::atomic_flag g_nedit_lock = ATOMIC_FLAG_INIT;
-static char g_nedit_q[128], g_nedit_init[40];
+static char g_nedit_q[128], g_nedit_init[LAN_ADDRESS];
 static int g_nedit_n;
 static void nedit_push(const char* s) {
     while (g_nedit_lock.test_and_set()) {}
@@ -4150,6 +4623,7 @@ static void nedit_push(const char* s) {
         if ((unsigned char)*s < 0x80) g_nedit_q[g_nedit_n++] = *s;
     g_nedit_lock.clear();
 }
+void nedit_test_type(const char* s) { nedit_push(s); }  /* SR_AUTO_LOCAL (tests): as if typed */
 void overlay_native_edit(int kind, const char* initial) {  /* game thread; kind 0 = the field closed */
     while (g_nedit_lock.test_and_set()) {}
     snprintf(g_nedit_init, sizeof g_nedit_init, "%s", initial ? initial : "");
@@ -4193,7 +4667,7 @@ static void native_edit_service() {  /* the overlay's thread, every frame */
             if (want == 2 || want == 4) swkbdConfigSetType(&kb, SwkbdType_NumPad);
             swkbdConfigSetHeaderText(&kb, want == 1 ? "Your online name" : want == 3 ? "The host's address" : "Room code");
             swkbdConfigSetInitialText(&kb, g_nedit_init);
-            swkbdConfigSetStringLenMax(&kb, want == 2 ? 10 : 20);
+            swkbdConfigSetStringLenMax(&kb, want == 2 ? 10 : want == 3 ? LAN_ADDRESS - 1 : 20);
             char text[128] = {0};
             if (R_SUCCEEDED(swkbdShow(&kb, text, sizeof text)) && text[0]) {
                 nedit_push("\r"); nedit_push(text); nedit_push("\n");
@@ -4208,7 +4682,7 @@ static void native_edit_service() {  /* the overlay's thread, every frame */
     if (want) {
         ticket = ps5_kbd_open(want == 2 || want == 4,
                               want == 1 ? "Your online name" : want == 3 ? "The host's address" : "Room code",
-                              g_nedit_init, want == 2 ? 10 : 20);
+                              g_nedit_init, want == 2 ? 10 : want == 3 ? LAN_ADDRESS - 1 : 20);
         if (!ticket) nedit_push("\x1b");  /* no keyboard: the field closes again (the log says why) */
     }
 #elif !defined(SR_NO_SDL_TEXT)
@@ -4218,13 +4692,13 @@ static void native_edit_service() {  /* the overlay's thread, every frame */
 
 void overlay_text(const char* text) {
     if (g_nedit.load()) { nedit_push(text); return; }
-    if (!online_lobby_visible() && !g_chat_open) return;
+    if (!online_lobby_visible() && !g_chat_open && !g_ach_typing.load()) return;
     init(); ImGui::GetIO().AddInputCharactersUTF8(text);
 }
 void overlay_edit_key(int backspace, int enter, int down) {
     if (g_nedit.load()) { if (down) { if (backspace) nedit_push("\b"); else if (enter) nedit_push("\n"); } return; }
-    if (!online_lobby_visible() && !g_chat_open) return;
-    if (backspace || (enter && g_chat_open)) {
+    if (!online_lobby_visible() && !g_chat_open && !g_ach_typing.load()) return;
+    if (backspace || (enter && (g_chat_open || g_ach_typing.load()))) {
         init();
         ImGui::GetIO().AddKeyEvent(backspace ? ImGuiKey_Backspace : ImGuiKey_Enter, down != 0);
     }
@@ -4266,6 +4740,7 @@ extern "C" int game_menu_screen(void);
  * keyboard did nothing after the controller was switched off). */
 int overlay_text_typing(void) {
     if (g_nedit.load() && game_menu_screen() == 0x0F) return 1;
+    if (g_ach_typing.load()) return 1;
     if (!online_lobby_visible() && !g_chat_open) return 0;
     return ImGui::GetCurrentContext() && ImGui::GetIO().WantTextInput;
 }
@@ -4278,10 +4753,21 @@ int overlay_take_quit_request(void) {
 
 int overlay_input(unsigned held) {
     if (online_loading()) return 1;
-    if (int tp = tip_phase()) {  /* the start-up tip: the game sees nothing; A / START closes it once it may be skipped */
+    if (int tp = g_open ? 0 : tip_phase()) {  /* the start-up tip: the game sees nothing; A / START closes it once it may be skipped */
         if (tp == 2 && (held & ~g_prev & (OV_ACCEPT | OV_CHAT_SEND))) {
             tip_skip();
             g_gate = true;  /* the button that closed it stays away from the game until it is let go */
+        }
+        if (held & OV_MENU) {  /* the menu button, held as in the game, opens the menu over it, also while the tip is locked */
+            const uint64_t now = rt_ticks();
+            if (!g_menu_since) g_menu_since = now;
+            if (now - g_menu_since >= kHoldTicks) {
+                g_menu_since = 0;
+                overlay_menu_toggle();
+                rt_log("[menu] opened over the start-up tip");
+            }
+        } else {
+            g_menu_since = 0;
         }
         g_prev = held;
         return 1;
@@ -4482,8 +4968,14 @@ const uint8_t* overlay_image(unsigned* version, int box[4]) {
     const int tip = online ? 0 : tip_phase();
     const bool tip_changed = tip != was_tip;
     was_tip = tip;
+    ach_typing_service();
+    const unsigned ach = ach_toast_key();
+    const unsigned ach_button = g_open ? 0 : ach_button_key();
+    const bool ach_changed = ach != g_ach_toast_shown || ach_button != g_ach_button_shown;
+    g_ach_button_shown = ach_button;
+    g_ach_toast_shown = ach;
     bool shown = g_open || g_chat_open || g_chat_notice || g_settings.show_fps || g_banner[0] || g_join_notice[0] ||
-                 online || conn >= 0 || vote >= 0 || tip;
+                 online || conn >= 0 || vote >= 0 || tip || ach || ach_button;
     static int was_charge = -1;
     int charge = -1;
     { float n, lo, hi; if (shoes_charge_meter(shoes_charge_local_seat(), &n, &lo, &hi)) charge = (int)(n * 4096.0f); }
@@ -4504,7 +4996,7 @@ const uint8_t* overlay_image(unsigned* version, int box[4]) {
     /* a picture left waiting because the helper was busy is made again too */
     bool open_before = g_open;
     if (online || was_online != online || g_open || g_chat_open || chat_changed || fps_changed || conn_changed ||
-        banner_changed || was_open != g_open || g_retry || tip_changed || charge_changed) frame();
+        banner_changed || was_open != g_open || g_retry || tip_changed || charge_changed || ach_changed) frame();
     was_online = online;
     /* a touch on Close (or Quit) closes the menu inside frame(): that picture still shows the menu,
      * so the next call draws again without it */

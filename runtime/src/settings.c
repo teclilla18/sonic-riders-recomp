@@ -12,7 +12,8 @@
 Settings g_settings = {SCREEN_4_3, 0, RES_1X, 0, 0, FR_AUTO, 1, 0, 100, 2, 1, 0, 0, 100, 100, 0, 0, 0, 1, 0, 1, 1, 1, 1, 1, .drop_reports = 1,
                        .vol_master = 100, .vol_music = 100, .vol_effects = 100, .vol_voices = 100, .vol_boost = 75, .boost_sound = 0,
                        .online_cpus = 1, .shoes_auto_accel = 1, .neon_auto = 1, .rings_999 = 1, .levels_45 = 1, .prize_rings = 1, .ww_no_fall = 1,
-                       .online_ring_capsules = 1, .fair_capsules = 1, .shoes_fov = 120, .running_shoes = 1, .pc_night_sky = 35, .pc_galaxy = 1, .pc_day_clouds = 1, .pc_night_stars = 1};
+                       .online_ring_capsules = 1, .fair_capsules = 1, .shoes_fov = 120, .running_shoes = 1, .pc_night_sky = 35, .pc_galaxy = 1, .pc_day_clouds = 1, .pc_night_stars = 1,
+                       .emerald_boost_25 = 1, .emerald_start_60 = 1, .lb_speed = 1, .lb_hold = 1, .lb_rings = 1, .lb_cost = 1};
 volatile int g_ring_hold = 999;  /* patches.txt: the most rings a racer holds (g_ring_cap unless "999 rings" is off) */
 volatile int g_keep_level;       /* patches.txt: the game's level-down checks are skipped */
 volatile int g_ww_no_fall;       /* cheats.c: a player going the wrong way never falls and gets no turn-around sign */
@@ -24,6 +25,9 @@ static int g_fixed_boost_hold = -1;  /* settings_fix_boost_hold, -1 = the settin
 static int g_ring_replenish;    /* Ring Replenish in effect */
 static int g_fixed_ring_replenish = -1;  /* settings_fix_ring_replenish, -1 = the setting's */
 static int g_fixed_super_classic = -1;   /* settings_fix_super_classic: an online room's (the host's) or a recording's */
+static int g_fixed_super_opts = -1;      /* settings_fix_super_opts: the same for the SUPER_OPT_* byte */
+static int g_running_gear_stats = 1;    /* settings_fix_running_gear_stats */
+static int g_emerald_tuning_online = 1;  /* settings_fix_emerald_tuning_online */
 static int g_legacy_super_balance;
 static int g_legacy_gear_levels;
 static int g_test_ring_thresholds;
@@ -111,10 +115,10 @@ static const struct { const char* name; int levels; const char* const* names; co
         "the racers and lit city windows and signs. Cost: low."},
     {"Volumetric light", 5, k_levels5, "Sun rays, light scattering in the air and haze in the distance; Ultra adds sunbeams "
         "cut by the buildings (needs Shadows on High or Ultra). Cost: low, Ultra medium."},
-    {"Reflections", 4, k_levels5, "Wet streets that mirror the city, and glowing neon. Night tracks only, unless Extras > Extra details everywhere is on. Cost: low."},
+    {"Reflections", 4, k_levels5, "Wet streets that mirror the city, and glowing neon. Night tracks only, unless \"On day tracks too\" below is on. Cost: low."},
     {"Bloom", 4, k_levels5, "A soft glow round bright lights, signs and boosts. Cost: low."},
     {"Sky", 2, k_onoff, "High-detail skies: moving clouds over Metal City, stars and the Milky Way at night. Cost: none."},
-    {"Effects", 4, k_levels5, "Brighter, livelier boost pads, rails, trails and track lights. Cost: very low."},
+    {"Speed lines", 4, k_levels5, "Streaks of light at the sides of the screen at high speed, stronger while boosting; ripples on wet roads when it rains. Cost: very low."},
     {"Motion blur", 4, k_levels5, "The edges of the picture streak at high speed. Off in every preset: a matter of taste. Cost: low."},
 };
 const char* settings_pc_group_name(int g) { return g >= 0 && g < PG_GROUPS ? k_groups[g].name : ""; }
@@ -136,12 +140,15 @@ static void pc_group_values(Settings* s, int g, int l) {
     case PG_SHADOWS:
         s->sun_pos = 0;  /* the stage's own sun: the low sun put whole streets in shade and glared when ahead (user, 2026-12-18) */
         /* High and Ultra add ray-traced shadows to the screen-traced ones: alone they read weaker than Medium (audit) */
-        s->sun_shadows = rays ? LV(0, 55, 80, 80, 90) : LV(0, 55, 80, 90, 100);
-        s->rt_shadows = rays ? LV(0, 0, 0, 50, 80) : 0;
+        /* 2026-12-22: High and Ultra took 11 to 16 of 255 off whole scenes (both kinds of shadow on the same ground) */
+        s->sun_shadows = rays ? LV(0, 50, 75, 70, 75) : LV(0, 50, 75, 90, 100);
+        s->rt_shadows = rays ? LV(0, 0, 0, 30, 45) : 0;
         break;
     case PG_AO:
-        s->ao = rays ? LV(0, 40, 70, 0, 0) : LV(0, 40, 70, 85, 100);
-        s->rt_ao = rays ? LV(0, 0, 0, 35, 55) : 0;  /* 85 greyed whole building fronts */
+        /* every level shades more than the one below (frozen-frame audit, 2026-12-22: ray tracing alone at High and
+         * Ultra shaded less than the screen-traced Medium, and Medium at 70 took a tenth of the picture's light) */
+        s->ao = rays ? LV(0, 25, 45, 20, 25) : LV(0, 25, 45, 60, 75);
+        s->rt_ao = rays ? LV(0, 0, 0, 35, 48) : 0;  /* 85 greyed whole building fronts */
         break;
     case PG_GI: s->gi = LV(0, 30, 50, 75); break;
     case PG_LIGHT:
@@ -152,8 +159,7 @@ static void pc_group_values(Settings* s, int g, int l) {
         s->sun_rays = LV(0, 30, 40, 55, 55); s->pc_scatter = LV(0, 0, 35, 50, 50); s->haze = LV(0, 10, 15, 20, 20);  /* more haze washed the colours out */
         s->pc_volume = rays ? LV(0, 0, 0, 0, 60) : 0;
         break;
-    case PG_REFLECT:
-        s->neon_auto = 1;
+    case PG_REFLECT:  /* never touches neon_auto: the level must stay adjustable with "Extra details everywhere" on */
         s->wet = LV(0, 40, 55, 70); s->pc_rough = LV(0, 30, 45, 45); s->neon = LV(0, 50, 68, 82);
         break;
     case PG_BLOOM: s->bloom = LV(0, 25, 40, 55); break;
@@ -167,8 +173,17 @@ static void pc_group_values(Settings* s, int g, int l) {
     }
 }
 #undef LV
-void settings_pc_group_set(int g, int l) { pc_group_values(&g_settings, g, l); }
+void settings_pc_group_set(int g, int l) {
+    pc_group_values(&g_settings, g, l);
+#ifdef _WIN32
+    /* Volumetric light on Ultra is sunbeams cut by ray-traced shadows: the two levels move together */
+    if (g == PG_VOLUME && l == 4 && settings_pc_group_get(PG_SHADOWS) < 3) pc_group_values(&g_settings, PG_SHADOWS, 3);
+    if (g == PG_SHADOWS && l < 3 && g_settings.pc_volume > 0) pc_group_values(&g_settings, PG_VOLUME, 3);
+#endif
+}
 int settings_pc_group_get(int g) {
+    /* the sky is off at blend 0 whatever its parts say (a fresh settings file has them on: the row read "Custom") */
+    if (g == PG_SKY && g_settings.pc_sky == 0) return 0;
     for (int l = 0; l < settings_pc_group_levels(g); l++) {
         Settings t = g_settings;
         pc_group_values(&t, g, l);
@@ -206,8 +221,19 @@ static void preset_values(Settings* s, int preset) {
     s->grade_bright = s->grade_warm = 0;
     s->grade_sat = original ? 100 : 112;
     s->grade_contrast = original ? 100 : 104;
-    s->rain = s->far_blur = s->lens = 0;
+    /* depth of field, lens, rain and "on day tracks too" are a matter of taste: a preset leaves them as they are */
     for (int g = 0; g < PG_GROUPS; g++) pc_group_values(s, g, levels[preset][g]);
+}
+
+/* SR_AUDIT (render_gl.c, testing): set one picture control by its settings.ini name; "preset" picks a preset,
+ * "group<N>" a quality group's level. Not saved. Returns 0 for an unknown name. */
+int settings_test_set(const char* key, int v) {
+    if (!strcmp(key, "preset")) { preset_values(&g_settings, v); return 1; }
+    if (!strncmp(key, "group", 5)) { pc_group_values(&g_settings, atoi(key + 5), v); return 1; }
+    if (!strcmp(key, "neon_all")) { g_settings.neon_auto = !v; return 1; }
+    for (size_t i = 0; i < sizeof controls / sizeof controls[0]; ++i)
+        if (!strcmp(key, controls[i].name)) { *controls[i].value = v; return 1; }
+    return 0;
 }
 
 /* 1 when the current picture settings are exactly what a preset gives (the menu marks that preset) */
@@ -331,16 +357,20 @@ static void apply_view(void) {
     g_fov_scale = g_settings.fov / 100.0;
 }
 
+/* "Original rules" in effect: never in an online room or a recording, which have rules of their own (Race Settings) */
+static int g_room_rules;
+static int original(void) { return g_settings.original_rules && !g_room_rules; }
+
 static void apply(void) {
     apply_view();
-    g_ring_cap = g_fixed_ring_cap ? g_fixed_ring_cap : g_settings.ring_cap_999 ? 999 : 100;
+    g_ring_cap = g_fixed_ring_cap ? g_fixed_ring_cap : g_settings.ring_cap_999 && !original() ? 999 : 100;
     /* #55: the parts of Riders Rebuilt a player can switch one by one. An online room or a recording fixes the
      * rules (g_fixed_ring_cap): there they are the standard set, so every machine plays the same game. */
-    int own = !g_fixed_ring_cap;
+    int own = !g_fixed_ring_cap, extras = own && !original();
     g_ring_hold = g_ring_cap == 100 || (own && !g_settings.rings_999) ? 100 : g_ring_cap;
     g_levels45 = g_ring_cap != 100 && g_ring_hold != 100 && (!own || g_settings.levels_45);
-    g_keep_level = own && g_settings.keep_level;
-    g_ww_no_fall = own && g_settings.ww_no_fall;  /* offline only (an online room / a recording plays the original) */
+    g_keep_level = extras && g_settings.keep_level;
+    g_ww_no_fall = extras && g_settings.ww_no_fall;  /* offline only (an online room / a recording plays the original) */
     /* part of Riders Rebuilt: only with it (an online host / a recording: its value) */
     g_boost_hold = g_fixed_boost_hold >= 0 ? g_fixed_boost_hold : g_settings.boost_hold && g_ring_cap != 100;
     g_ring_replenish = g_fixed_ring_replenish >= 0 ? g_fixed_ring_replenish
@@ -447,6 +477,7 @@ void settings_load(void) {
             else if (!strcmp(line, "keep_level")) g_settings.keep_level = v != 0;
             else if (!strcmp(line, "ww_no_fall")) g_settings.ww_no_fall = v != 0;
             else if (!strcmp(line, "prize_rings")) g_settings.prize_rings = v != 0;
+            else if (!strcmp(line, "original_rules")) g_settings.original_rules = v != 0;
             else if (!strcmp(line, "story_choose")) g_settings.story_choose = v != 0;
             else if (!strcmp(line, "online_ring_capsules")) g_settings.online_ring_capsules = v != 0;
             else if (!strcmp(line, "fair_capsules")) g_settings.fair_capsules = v != 0;
@@ -456,6 +487,12 @@ void settings_load(void) {
             else if (!strcmp(line, "ring_replenish")) g_settings.ring_replenish = v != 0;
             else if (!strcmp(line, "super_flight")) g_settings.super_flight = v != 0;
             else if (!strcmp(line, "super_classic")) g_settings.super_classic = v != 0;
+            else if (!strcmp(line, "emerald_boost_25")) g_settings.emerald_boost_25 = v != 0;
+            else if (!strcmp(line, "emerald_start_60")) g_settings.emerald_start_60 = v != 0;
+            else if (!strcmp(line, "lb_speed")) g_settings.lb_speed = v != 0;
+            else if (!strcmp(line, "lb_hold")) g_settings.lb_hold = v != 0;
+            else if (!strcmp(line, "lb_rings")) g_settings.lb_rings = v != 0;
+            else if (!strcmp(line, "lb_cost")) g_settings.lb_cost = v != 0;
             /* Auto Accelerate is on for everyone since 2026-12-11 (user): the old key, saved as 0 by every earlier
              * version whether chosen or not, is no longer read; a choice made from now on is saved under the new key */
             else if (!strcmp(line, "shoes_auto_accel2")) g_settings.shoes_auto_accel = v != 0;
@@ -563,17 +600,23 @@ void settings_fix_wide_k(float k) {
 
 int settings_wide_k_fixed(void) { return g_fixed_k >= 1.0f; }
 
+void settings_room_rules(void) { g_room_rules = 1; apply(); }
+
 void settings_fix_ring_cap(int cap) {
+    g_room_rules = cap != 0;
     g_fixed_ring_cap = cap == 100 || cap == 999 ? cap : 0;
     apply();
     rt_log("[settings] ring cap fixed for this run: %d", (int)g_ring_cap);
 }
 
 void settings_release_online_rules(void) {
+    g_room_rules = 0;
     g_fixed_k = 0;
     g_fixed_ring_cap = 0;
     g_fixed_boost_hold = g_fixed_ring_replenish = -1;
-    g_fixed_super_flight = g_fixed_super_classic = -1;
+    g_fixed_super_flight = g_fixed_super_classic = g_fixed_super_opts = -1;
+    g_emerald_tuning_online = 1;
+    g_running_gear_stats = 1;
     apply();
 }
 
@@ -581,8 +624,9 @@ int settings_ring_cap(void) { return g_ring_cap; }
 int settings_ring_hold(void) { return g_ring_hold; }
 int settings_levels45(void) { return g_levels45; }
 int settings_keep_level(void) { return g_keep_level; }
-int settings_prize_rings(void) { return !g_fixed_ring_cap && g_settings.prize_rings; }
-int settings_story_choose(void) { return !g_fixed_ring_cap && g_settings.story_choose; }  /* offline only */
+int settings_original_rules(void) { return original(); }
+int settings_prize_rings(void) { return !g_fixed_ring_cap && !original() && g_settings.prize_rings; }
+int settings_story_choose(void) { return !g_fixed_ring_cap && !original() && g_settings.story_choose; }  /* offline only */
 
 void settings_fix_boost_hold(int on) {
     g_fixed_boost_hold = on != 0;
@@ -614,9 +658,9 @@ void settings_fix_super_flight(int on) {
 }
 /* Limit Break Super Sonic (super_tuning.h; internally "classic") changes game state: online / recordings use the host's / recorded value */
 int settings_super_classic(void) {
-    return g_fixed_super_classic >= 0 ? g_fixed_super_classic : g_settings.super_classic;
+    return g_fixed_super_classic >= 0 ? g_fixed_super_classic : settings_super_classic_setting();
 }
-int settings_super_classic_setting(void) { return g_settings.super_classic; }
+int settings_super_classic_setting(void) { return g_settings.super_classic && !original(); }
 int settings_legacy_super_balance(void) { return g_legacy_super_balance; }
 int settings_super_top_speed_revision(void) { return g_super_top_speed_revision; }
 void settings_fix_super_top_speed_revision(int revision) { g_super_top_speed_revision = revision; }
@@ -629,9 +673,34 @@ void settings_fix_super_classic(int on) {
     g_fixed_super_classic = on != 0;
     rt_log("[settings] Super Sonic: %s for this run", on ? "Limit Break (v0.9.0 numbers)" : "balanced");
 }
-int settings_inf_air(void) { int ppc_detclock(void); return g_settings.inf_air && !ppc_detclock(); }
-int settings_inf_rings(void) { int ppc_detclock(void); return g_settings.inf_rings && !ppc_detclock(); }
-int settings_no_ring_drain(void) { int ppc_detclock(void); return g_settings.no_ring_drain && !ppc_detclock(); }
+/* The Chaos Emerald options byte (settings.h SUPER_OPT_*): game state, so a room / recording fixes it like Limit Break */
+unsigned settings_super_opts_setting(void) {
+    if (original()) return 0;
+    return (g_settings.emerald_boost_25 ? SUPER_OPT_BOOST_25 : 0u) | (g_settings.lb_speed ? SUPER_OPT_LB_SPEED : 0u) |
+           (g_settings.lb_hold ? SUPER_OPT_LB_HOLD : 0u) | (g_settings.lb_rings ? SUPER_OPT_LB_RINGS : 0u) |
+           (g_settings.lb_cost ? SUPER_OPT_LB_COST : 0u) | (g_settings.emerald_start_60 ? SUPER_OPT_START_60 : 0u);
+}
+unsigned settings_super_opts(void) {
+    return g_fixed_super_opts >= 0 ? (unsigned)g_fixed_super_opts : settings_super_opts_setting();
+}
+void settings_fix_super_opts(unsigned opts) {
+    g_fixed_super_opts = (int)(opts & SUPER_OPT_ALL);
+    rt_log("[settings] Chaos Emerald options for this run: 25-ring boost %s, 60-ring start %s, Limit Break parts: speed %s, "
+           "held boost %s, ring rewards %s, boost cost %s", opts & SUPER_OPT_BOOST_25 ? "on" : "off",
+           opts & SUPER_OPT_START_60 ? "on" : "off", opts & SUPER_OPT_LB_SPEED ? "on" : "off",
+           opts & SUPER_OPT_LB_HOLD ? "on" : "off", opts & SUPER_OPT_LB_RINGS ? "on" : "off",
+           opts & SUPER_OPT_LB_COST ? "on" : "off");
+}
+int settings_emerald_boost_25(void) { return (settings_super_opts() & SUPER_OPT_BOOST_25) != 0; }
+int settings_emerald_start_60(void) { return (settings_super_opts() & SUPER_OPT_START_60) != 0 && g_ring_cap != 100; }
+int settings_limit_break(unsigned part) { return settings_super_classic() && (settings_super_opts() & part) != 0; }
+int settings_running_gear_stats(void) { return g_running_gear_stats; }
+void settings_fix_running_gear_stats(int on) { g_running_gear_stats = on != 0; }
+int settings_emerald_tuning_online(void) { return g_emerald_tuning_online; }
+void settings_fix_emerald_tuning_online(int on) { g_emerald_tuning_online = on != 0; }
+int settings_inf_air(void) { int ppc_detclock(void); return g_settings.inf_air && !original() && !ppc_detclock(); }
+int settings_inf_rings(void) { int ppc_detclock(void); return g_settings.inf_rings && !original() && !ppc_detclock(); }
+int settings_no_ring_drain(void) { int ppc_detclock(void); return g_settings.no_ring_drain && !original() && !ppc_detclock(); }
 int settings_auto_spin(void) { return g_settings.auto_spin && g_ring_cap != 100; }  /* part of Riders Rebuilt */
 
 void settings_set_window_aspect(float aspect) {
@@ -694,11 +763,14 @@ static void save_file(void) {
             g_settings.ring_replenish, g_settings.no_ring_drain, g_settings.super_flight);
     fprintf(f, "rings_999=%d\nlevels_45=%d\nkeep_level=%d\nprize_rings=%d\n", g_settings.rings_999, g_settings.levels_45,
             g_settings.keep_level, g_settings.prize_rings);
-    fprintf(f, "story_choose=%d\n", g_settings.story_choose);
+    fprintf(f, "story_choose=%d\noriginal_rules=%d\n", g_settings.story_choose, g_settings.original_rules);
     fprintf(f, "online_ring_capsules=%d\nshoes_fov=%d\n", g_settings.online_ring_capsules, g_settings.shoes_fov);
     fprintf(f, "fair_capsules=%d\n", g_settings.fair_capsules);
     fprintf(f, "super_classic=%d\nperf_auto=%d\nvk_mode=%d\nvk_off=%d\n", g_settings.super_classic, g_settings.perf_auto,
             g_settings.vk_mode, g_settings.vk_off);
+    fprintf(f, "emerald_boost_25=%d\nlb_speed=%d\nlb_hold=%d\nlb_rings=%d\nlb_cost=%d\n", g_settings.emerald_boost_25,
+            g_settings.lb_speed, g_settings.lb_hold, g_settings.lb_rings, g_settings.lb_cost);
+    fprintf(f, "emerald_start_60=%d\n", g_settings.emerald_start_60);
     fprintf(f, "shoes_auto_accel2=%d\n", g_settings.shoes_auto_accel);
     fprintf(f, "aniso=%d\nao=%d\nspeed_blur=%d\nsun_rays=%d\nsun_shadows=%d\n", g_settings.aniso, g_settings.ao,
             g_settings.speed_blur, g_settings.sun_rays, g_settings.sun_shadows);

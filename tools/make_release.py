@@ -292,7 +292,7 @@ def readme_mac(version):
         "",
         "Frame rate on a Mac: Auto, 30 or 60 (settings menu, F1), like on phones, so the Mac stays cool.",
         "Online (BETA, up to 8 players; bugs still exist): in the game, Mode Select > Online. Races PCs,",
-        "Linux / Steam Deck, Android phones and other Macs on the same version (not Switch, iPhone or iPad).",
+        "Linux / Steam Deck, Android phones, iPhone, iPad and other Macs on the same version (not Switch).",
         "",
         "Updating: download the new version, extract it to a new folder and run the .command again",
         "(a few minutes: only what changed is rebuilt). Your saves stay.",
@@ -359,7 +359,7 @@ def readme_ios(version):
         "",
         "Controls: touch (an on-screen stick and the whole GameCube pad: A, B, X, Y, L, R, Z, L+R, START),",
         "or a game controller (Xbox, PlayStation, MFi). The round button at the top left opens the settings menu.",
-        "Online play is not available on iPhone or iPad yet (it is on PC, Linux, Android and Mac).",
+        "Online (BETA, up to 8 players; bugs still exist): in the game, Mode Select > Online.",
         "",
         "Updating: download the new version, extract it to a new folder and run the installer again.",
         "Problems or bugs: https://github.com/teclilla18/sonic-riders-recomp/issues (attach setup.log, or",
@@ -484,7 +484,6 @@ def main():
                     "shader_compiler_ndk": json.loads(git("show", args.ref + ":setup/toolchain.json"))["android"]["ndk"]["url"]}
         if args.ps5_buildkit:  # bundled: the installer finds it in build/ (setup.ps1, launcher ps5_local_kit)
             import hashlib
-            import zipfile
             kit_path = args.ps5_buildkit
             kit_name = os.path.basename(kit_path)
             if not kit_name.startswith("sonicriders-ps5-buildkit-") or not kit_name.endswith(".zip"):
@@ -539,8 +538,6 @@ def main():
         elif args.flavor == "pc":
             files = [(n, d) for n, d in files if n not in ("SonicRidersSetup.bat", "SonicRidersSetup.sh")]
             files.append(("Install Sonic Riders (%s).bat" % plat, launcher(args.flavor)))
-            # RecompLauncher reads its manifest next to the program it starts
-            files.append(("recomplauncher.json", [d for n, d in files if n == "setup/recomplauncher.json"][0]))
         else:  # Switch, Android, PS5: the launcher in installer mode (chosen by its name) + the console setup as a fallback
             files = [(n, d) for n, d in files if n not in ("SonicRidersSetup.bat", "SonicRidersSetup.sh")]
             files.append(("Install Sonic Riders (%s) - command line.bat" % plat, launcher(args.flavor)))
@@ -549,6 +546,10 @@ def main():
             if not exe:
                 return 1
             files.append(("SonicRidersLauncher.exe" if args.flavor == "pc" else "Install Sonic Riders (%s).exe" % plat, exe))
+        if args.flavor in ("pc", "linux", "mac"):  # RecompLauncher reads its file next to the program it starts
+            files.append(("recomplauncher.json", [d for n, d in files if n == "setup/recomplauncher.json"][0]))
+        else:
+            files = [f for f in files if f[0] != "RidersRebuilt.sh"]
         files.append(("README-FIRST.txt", readme_first(args.flavor, args.version)))
     if args.extras and args.flavor != "source":  # ios: the Mac game copies them too (setup_mac.py --for mac)
         have = {n for n, *_ in files}

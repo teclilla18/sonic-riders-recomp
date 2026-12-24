@@ -16,6 +16,7 @@ typedef SOCKET Sock;
 #define BAD INVALID_SOCKET
 #else
 #include <arpa/inet.h>
+#include <netdb.h>
 #include <netinet/in.h>  /* sockaddr_in: FreeBSD's arpa/inet.h (the PS5's) does not bring it */
 #include <fcntl.h>
 #include <sys/socket.h>
@@ -24,6 +25,7 @@ typedef int Sock;
 #define BAD (-1)
 #define closesocket close
 #endif
+#include "lan_address.h"
 #ifdef __SWITCH__
 #include <switch.h>
 #endif
@@ -42,13 +44,13 @@ int ps5_socket_nonblocking(int s);
 #define sendto(s, b, n, f, a, l) ps5_sendto(s, b, n, f, a, l)
 #define send(s, b, n, f) ps5_send(s, b, n, f)
 #endif
-enum { ANNOUNCE=1, JOIN, LIST, REFUSE, PING, LEAVE, START, FIND, PUNCH, PONG, WAIT, CODEFIND, CODEHERE }; /* 9-11: internet mode only; 12-13: discovery port, internet rooms */
+enum { ANNOUNCE=1, JOIN, LIST, REFUSE, PING, LEAVE, START, FIND, PUNCH, PONG, WAIT, CODEFIND, CODEHERE, LANSEAT }; /* 9-11: internet mode only; 12-13: discovery port, internet rooms */
 static LanLobby v;
 static Sock discovery=BAD, session=BAD;
 typedef struct {
     struct sockaddr_in addr;
     uint64_t heard;
-    int rtt_us[16], rtt_n, rtt_i, median, jitter;
+    int rtt_us[16], rtt_n, rtt_i, median, jitter, best, answers; /* best: the quickest answer so far, 0 = none; answers: all of them */
 } LobbyPeer;
 static struct sockaddr_in host;
 static int room_limit;
@@ -263,6 +265,26 @@ static void inet_reset(void) {
     v.inet=1; v.inet_ready=0; v.my_code[0]=v.note[0]=0; v.waiting=v.pending=v.punching=0;
     v.rtt_ms=v.jitter_ms=v.samples=0; v.delay_auto=v.delay=6; v.delay_manual=0;
 }
+/* ---- Local Network Play, a typed address: a number address or a name, with an optional :port (7778 when left out).
+ * Names let a player use a dynamic-DNS name or a tunnel service, which gives a name and a port of its own. The
+ * whole room and its race use the one session socket, so one forwarded UDP port is enough. The name is looked up
+ * on a helper thread (it can take seconds); lan_lobby_poll picks the answer up. */
+typedef struct { _Atomic int refs, done; uint32_t ip; char name[LAN_ADDRESS]; } Lookup;  /* ip: network order, 0 = not found */
+static Lookup* lookup;
+static void lookup_unref(Lookup* l) { if (atomic_fetch_sub(&l->refs,1)==1) free(l); }
+static int lookup_thread(void* p) {
+    Lookup* l=p;
+    struct addrinfo hints, *res=NULL;
+    memset(&hints,0,sizeof hints); hints.ai_family=AF_INET; hints.ai_socktype=SOCK_DGRAM;
+    if (!getaddrinfo(l->name,NULL,&hints,&res) && res) {
+        l->ip=((struct sockaddr_in*)res->ai_addr)->sin_addr.s_addr;
+        freeaddrinfo(res);
+    }
+    atomic_store(&l->done,1);
+    lookup_unref(l);
+    return 0;
+}
+static void lookup_drop(void) { if (lookup) { lookup_unref(lookup); lookup=NULL; } }
 void lan_lobby_host(const char* name) {
     if (v.state!=LAN_IDLE) return;
     lan_clean_name(my_name,name); if (!my_name[0]) return;
@@ -276,9 +298,18 @@ void lan_lobby_join(const char* ip,const char* name) {
     if (v.state!=LAN_IDLE) return;
     lan_clean_name(my_name,name); if (!my_name[0]) return;
     inet_mode=0; v.inet=0;
-    host=address(0,7778);
-    if (inet_pton(AF_INET,ip,&host.sin_addr)!=1) { fail("That address is not valid. It looks like 10.0.0.114."); return; }
-    rt_log("[lobby] joining %s",ip);
+    char target[LAN_ADDRESS]; int port; uint32_t number=0;
+    int kind=lan_parse_address(ip,target,&port,&number);
+    if (!kind) { fail("That address is not valid. It looks like 10.0.0.114, or a name like play.example.com:7778."); return; }
+    host=address(0,port); host.sin_addr.s_addr=number;
+    lookup_drop();
+    if (kind==2) {
+        lookup=calloc(1,sizeof *lookup);
+        if (!lookup) { fail("Out of memory."); return; }
+        lookup->refs=2; snprintf(lookup->name,sizeof lookup->name,"%s",target);
+        rt_thread_start(lookup_thread,lookup);
+    }
+    rt_log("[lobby] joining %s, port %d",kind==2?"a named address (looking it up)":target,port);
     session=udp(0,0); if (session==BAD) { fail("Could not join. Please report it with sonicriders.log from both machines."); return; }
     snprintf(v.host_ip,sizeof v.host_ip,"%s",ip); v.error[0]=0;
     v.state=LAN_JOINING; v.me=1; joining=platform_now_ns(); tick=0;
@@ -337,6 +368,8 @@ void lan_lobby_answer(int accept) {
 void lan_lobby_set_delay(int frames) { v.delay_manual=frames<0?0:frames>LAN_DELAY_MAX?LAN_DELAY_MAX:frames; v.delay=v.delay_manual?v.delay_manual:v.delay_auto; }
 const char* lan_lobby_local_name(void) { return my_name; }
 
+enum { LOCAL_DELAY = 4, LOCAL_FAR_US = 70000, LOCAL_SURE = 30 };
+static int local_delay(void);
 void lan_lobby_handoff(void) {
     if (handed) return;
     if (inet_mode) inet_handoff();
@@ -354,7 +387,7 @@ int lan_lobby_take_game(long long* sock,void* peer_addrs,int* delay) {
     }
     if (v.me==0) for (int p=1; p<v.players; p++) out[p]=peers[p].addr;
     else out[0]=host;
-    *delay=inet_mode?v.delay:4;
+    *delay=inet_mode?v.delay:v.me==0?local_delay():LOCAL_DELAY; /* a guest gets the host's in WELCOME */
     return v.players;
 }
 void lan_lobby_leave(void) {
@@ -369,6 +402,26 @@ void lan_lobby_leave(void) {
     if (inet_mode) { inet_mode=0; v.inet=0; }
 }
 void lan_lobby_close(void) { close_session(); if (discovery!=BAD) closesocket(discovery); discovery=BAD; }
+/* Local Network Play's input delay. On a home network it stays at the 4 frames these rooms always had. A guest that is
+ * really far away (a VPN, a tunnel, a named server) cannot get its presses to the host and back in that time, so only
+ * then the delay follows the ping, by the online rooms' rule, never under 4. The quickest answer decides: one under
+ * 70 ms (as measured: up to two screen frames more than the network) proves the guest is near, and a device that is busy loading or on wobbly Wi-Fi only makes others slower
+ * (a phone and a PC in one house: 5 ms apart, median 67 ms just after joining, 2026-12-23). A guest counts as far
+ * after LOCAL_SURE slow answers. Guests older than this do not answer the pings: 4 frames, as before. */
+static int local_delay(void) {
+    int d=LOCAL_DELAY;
+    for (int i=1;i<v.players;i++) {
+        const LobbyPeer* p=&peers[i];
+        if (p->answers<LOCAL_SURE || p->best<=LOCAL_FAR_US) continue;
+        int need=(p->median+4*p->jitter+16666)/16667+1;
+        if (need>d) d=need;
+    }
+    return d>LAN_DELAY_MAX?LAN_DELAY_MAX:d;
+}
+static int local_unmeasured(void) { /* a guest that may be far, not sure yet */
+    for (int i=1;i<v.players;i++) if (peers[i].answers<LOCAL_SURE && (!peers[i].best || peers[i].best>LOCAL_FAR_US)) return 1;
+    return 0;
+}
 /* Start waits (4 s at most) until every guest has answered 3 pings: a room started at once used the 6-frame
  * default, and at 600 ms ping nearly all of the guest's presses were replaced (test 2026-12-19). */
 static uint64_t start_asked;
@@ -376,11 +429,16 @@ static void start_now(void) {
     start_asked=0;
     v.state=LAN_STARTING; starting=platform_now_ns(); tick=0;
     if (relay_mode) relay_race(1);
+    if (!inet_mode) {
+        for (int i=1;i<v.players;i++) rt_log("[lobby] player %d: quickest answer %d ms, median %d ms (%d answers)",i+1,(peers[i].best+500)/1000,(peers[i].median+500)/1000,peers[i].answers);
+        rt_log("[lobby] starting: input delay %d frames (local network)",local_delay());
+    }
     if (inet_mode) rt_log("[lobby] starting: ping %d ms, jitter %d ms (%d samples), input delay %d frames%s",
                           v.rtt_ms,v.jitter_ms,v.samples,v.delay,v.delay_manual?" (chosen by hand)":" (automatic)");
 }
 void lan_lobby_start(void) {
     if (v.state!=LAN_HOSTING || v.players<2) return;
+    if (!inet_mode && local_unmeasured()) { if (!start_asked) start_asked=platform_now_ns(); return; }
     if (inet_mode && !v.delay_manual && v.samples<3) {
         if (!start_asked) { start_asked=platform_now_ns(); rt_log("[lobby] Start: measuring the ping first (%d samples)",v.samples); }
         return;
@@ -413,6 +471,8 @@ static void update_delay(void) {
 }
 static void rtt_add(int slot,int us) {
     LobbyPeer* p=&peers[slot];
+    if (!p->best || us<p->best) p->best=us>0?us:1;
+    p->answers++;
     p->rtt_us[p->rtt_i]=us; p->rtt_i=(p->rtt_i+1)%16; if (p->rtt_n<16) p->rtt_n++;
     int s[16]; memcpy(s,p->rtt_us,sizeof s);
     for (int i=1;i<p->rtt_n;i++) for (int j=i;j>0 && s[j]<s[j-1];j--) { int t=s[j]; s[j]=s[j-1]; s[j-1]=t; }
@@ -603,10 +663,13 @@ static void relay_step(uint64_t now) {
     }
 }
 
+/* does every guest answer pings (v0.15.7 or newer)? */
+static int local_answers(void) { for (int i=1;i<v.players;i++) if (!peers[i].answers) return 0; return 1; }
 const LanLobby* lan_lobby_poll(void) {
     uint64_t now=platform_now_ns();
     if (start_asked && (v.state!=LAN_HOSTING || v.players<2)) start_asked=0;
-    if (start_asked && (v.samples>=3 || now-start_asked>4000000000ull)) start_now();
+    if (start_asked && (inet_mode ? v.samples>=3 || now-start_asked>4000000000ull
+                                  : !local_unmeasured() || now-start_asked>(local_answers()?5000000000ull:1500000000ull))) start_now();
     if (relay_mode && !handed) relay_step(now);
     { static uint64_t dbg; if (getenv("SR_RELAYLOG") && now-dbg>2000000000ull) { dbg=now; rt_log("[lobby-dbg] inet=%d relay=%d state=%d players=%d handed=%d sid=%d",inet_mode,relay_mode,v.state,v.players,handed,sid!=0); } }
     use_local_address();
@@ -644,6 +707,10 @@ const LanLobby* lan_lobby_poll(void) {
                 send_everywhere(discovery,p.b,p.n,7779);
                 if (!logged) { logged=1; rt_log("[lobby] a player on this home network asked for our code: answered"); }
             }
+        } else if (s==0 && b[5]==LANSEAT && n>=17) {
+            /* a device in an online-server room says it is on this home network (relay.c relay_lan_hint) */
+            uint64_t tag=0; for (int i=0;i<8;i++) tag|=(uint64_t)b[6+i]<<(8*i);
+            relay_lan_hint(tag,b[14],ntohl(from.sin_addr.s_addr),b[15]|b[16]<<8);
         } else if (s==0 && inet_mode && b[5]==CODEHERE && n>=14 && v.state==LAN_JOINING && !sid) {
             uint32_t ip=(uint32_t)b[6]|(uint32_t)b[7]<<8|(uint32_t)b[8]<<16|(uint32_t)b[9]<<24; int port=b[10]|b[11]<<8;
             int local=b[12]|b[13]<<8;
@@ -667,6 +734,10 @@ const LanLobby* lan_lobby_poll(void) {
                 }
             } else if (slot) {
                 if (b[5]==PING) peers[slot].heard=now;
+                else if (b[5]==PONG && n==14) {
+                    uint64_t sent=0; for (int i=0;i<8;i++) sent|=(uint64_t)b[6+i]<<(8*i);
+                    if (sent<=now && now-sent<5000000000ull) rtt_add(slot,(int)((now-sent)/1000));
+                }
                 else if (b[5]==LEAVE) { remove_peer(slot); list(); }
             }
         } else if ((v.state==LAN_JOINING || v.state==LAN_JOINED) && s==1 && same(&host,&from)) {
@@ -675,6 +746,7 @@ const LanLobby* lan_lobby_poll(void) {
             } else if (b[5]==REFUSE) {
                 char reason[160]; if (read_string(b,n,&pos,reason,sizeof reason)) fail(reason);
             } else if (b[5]==LEAVE) fail("The host closed the race.");
+            else if (b[5]==PING && n==14) { Packet p=packet(PONG); memcpy(p.b+6,b+6,8); p.n=14; send_packet(p,session,&host); }
             else if (b[5]==START && v.state==LAN_JOINED) { v.state=LAN_STARTING; v.ready=1; }
         }
     }
@@ -684,6 +756,16 @@ const LanLobby* lan_lobby_poll(void) {
     if (v.state==LAN_IDLE && now-search>1000000000ull) {
         search=now; Packet p=packet(FIND); send_everywhere(discovery,p.b,p.n,7778);
     }
+    {   /* online-server rooms: tell devices on this home network where this game listens, once a second until every
+         * seat's direct link is up (most routers do not loop the shared public address back; relay.c) */
+        static uint64_t lan_last; uint64_t tag; int seat; const InetInfo* in=inet_info();
+        if (discovery!=BAD && in->ready && in->local_port>0 && now-lan_last>1000000000ull && relay_lan_wanted(&tag,&seat)) {
+            lan_last=now; Packet p=packet(LANSEAT);
+            for (int i=0;i<8;i++) p.b[p.n++]=(unsigned char)(tag>>(8*i));
+            p.b[p.n++]=(unsigned char)seat; p.b[p.n++]=(unsigned char)in->local_port; p.b[p.n++]=(unsigned char)(in->local_port>>8);
+            send_everywhere(discovery,p.b,p.n,7779);
+        }
+    }
     if (inet_mode && v.state==LAN_JOINING && !sid && code_pub_ip && now-probe_last>1000000000ull) {
         probe_last=now; Packet p=packet(CODEFIND);
         for (int i=0;i<4;i++) p.b[p.n++]=(unsigned char)(code_pub_ip>>(8*i));
@@ -691,13 +773,28 @@ const LanLobby* lan_lobby_poll(void) {
         send_everywhere(discovery,p.b,p.n,7779);
     }
     if (inet_mode) { if (!handed) inet_timers(now); return &v; }
+    if (lookup && v.state!=LAN_JOINING) lookup_drop();
+    if (lookup) {
+        if (atomic_load(&lookup->done)) {
+            host.sin_addr.s_addr=lookup->ip; lookup_drop();
+            if (!host.sin_addr.s_addr) { fail("That name was not found. Check the spelling and your internet connection."); return &v; }
+            joining=now; tick=0;
+            rt_log("[lobby] name found: asking to join");
+        } else if (now-joining>15000000000ull) { lookup_drop(); fail("Looking up that name took too long. Check your internet connection."); return &v; }
+        else return &v;
+    }
     if (v.state==LAN_HOSTING) {
         expire_peers(now);
         if (now-tick>1000000000ull) {
             tick=now; announce(NULL); list();
         }
+        if (v.players>1 && now-ping_last>100000000ull) { /* ten a second: some fall between a busy device's pauses; measures the ping for local_delay */
+            ping_last=now; Packet p=packet(PING);
+            for (int i=0;i<8;i++) p.b[p.n++]=(unsigned char)(now>>(8*i));
+            for (int i=1;i<v.players;i++) send_packet(p,session,&peers[i].addr);
+        }
     } else if (v.state==LAN_JOINING && now-joining>6000000000ull)
-        fail("No race answered. Check both devices are on the same home network. Please report it with sonicriders.log from both machines.");
+        fail("No race answered. Check the address, and that both devices are on the same home network. Please report it with sonicriders.log from both machines.");
     else if (v.state==LAN_JOINED && now-heard>6000000000ull) fail("Lost the host. Please report it with sonicriders.log from both machines.");
     if (v.state==LAN_JOINING && now-tick>500000000ull) {
         tick=now; Packet p=packet(JOIN); compat(&p); string(&p,my_name); send_packet(p,session,&host);

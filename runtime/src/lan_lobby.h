@@ -10,7 +10,7 @@ enum { LAN_DELAY_MAX = 60 }; /* input delay cap in frames (15 until v0.14.1, 20 
                               * in a late input instead of waiting, so a cap below the round trip did not keep 60 fps: it
                               * threw the far player's presses away (user, 2026-12-19: raise it). 60 = 1 s, the most a
                               * v0.15.x guest accepts in WELCOME (netplay.c). */
-enum { LAN_MAX_FOUND = 16, LAN_NAME = 21, LAN_MAX_PLAYERS = 8,  /* the game's 8 racers (seats 5-8: seats.c) */
+enum { LAN_MAX_FOUND = 16, LAN_NAME = 21, LAN_ADDRESS = 72 /* a typed address: a name of up to 63 characters + :port */, LAN_MAX_PLAYERS = 8,  /* the game's 8 racers (seats 5-8: seats.c) */
        LAN_ROOM_DEFAULT = 4 };  /* initial choice, including the host */
 int lan_room_limit(void);  /* SR_ROOM_SEATS=<2-8> sets the initial choice for tests */
 void lan_set_room_limit(int n);  /* host choice before opening a room */
@@ -34,7 +34,7 @@ uint64_t lan_session_compat(void);
 int lan_lobby_open(void);
 const LanLobby* lan_lobby_poll(void);
 void lan_lobby_host(const char* name);
-void lan_lobby_join(const char* ip, const char* name);
+void lan_lobby_join(const char* ip, const char* name); /* a number address or a name, with an optional :port */
 void lan_lobby_leave(void);
 void lan_lobby_start(void);
 void lan_lobby_close(void);

@@ -185,6 +185,20 @@ Legend: **[confirmed]** = verified directly; **[likely]** = strong evidence, not
   crash). A dev-only `--abi x86` build (same 32-bit pointers, no translator) ran both scenes there at 60 fps.
   Use real ARM hardware for armeabi-v7a; the x86 build only checks 32-bit pointer/format issues.
 
+## PowerVR: pipelines prepared at the first start (#45; 2026-12-23)
+
+- The Redmi A3 (GE8320) needs 1.4-2 s per new pipeline [confirmed, reporter's log of v0.15.5-pvr-fix2]: 13 were asked
+  for in its first race, one after the other, and about 96 % of the draws were left out meanwhile.
+- `runtime/src/platform/android/vk_pipe_list.h` (tracked, generated) lists the graphics states of the menus and all 16
+  tracks. The prewarm helper builds this device's recorded keys first, then the list (`prewarm_list`, PowerVR only);
+  a draw that needs a listed pipeline now takes it out of turn (`gx_pipe_async`, `PW_ELSEWHERE`). The driver cache keeps
+  them for later starts. Off with the shader, cache or prewarm safe switches. The overlay shows how long is left.
+- Keys are for single-source blending; `CONST_ALPHA_FLAG` keys also get their separate alpha pass. States whose shader is
+  not in `config/GXEE8P/shader_keys.txt` are left out.
+- Remake the list after a change to `state_key`, the shader table or the drawing states: PC build, one offline race per
+  track with `SR_PIPE_STATES=<file>`, then `python tools/make_pipe_list.py <files>`. `--check <vk_pipeline_keys*.bin>`
+  compares with a phone's own file.
+
 ## Weak phones: ARM Mali safe mode, merged draws, low resolutions (#42, #56, #57, #66; 2026-12-11, branch `claude/mali-perf`)
 
 - **Safe mode is five switches** (render_vk.c `g_safe`, `safe_setup`): `dualsrc` (dual-source blending), `push` (push

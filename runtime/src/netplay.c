@@ -124,6 +124,26 @@ static uint32_t get32(const uint8_t* b) { return (uint32_t)b[0] | (uint32_t)b[1]
 #define REC_HEADER 64
 enum { REC_BALANCED_SUPER = 128, REC_SUPER_RING_BUFF = 256, REC_ROSTER_LEVEL_BUFF = 512, REC_RELEASE_THRESHOLDS = 1024, REC_SUPER_TOP_FIRST_TEST = 2048, REC_SUPER_TOP_CURRENT = 4096, REC_ONLINE_ANNOUNCER_OFF = 8192 };
 enum { REC_EMERALD_START_50 = 16384, REC_ONLINE_CPUS = 32768, REC_NO_RING_CAPSULES = 65536, REC_INTRO_ZONES = 131072, REC_FINISH_RANKS = 262144, REC_FINISH_CLOCK = 524288, REC_FAIR_CAPSULES = 1048576 };
+/* Chaos Emerald options (settings.h SUPER_OPT_*): an older recording has none of these bits = 40-ring boost, no 60-ring start, every
+ * Limit Break part on, and online only Super Sonic on the Super tuning: exactly how it was made */
+enum { REC_EMERALD_BOOST_25 = 1 << 21, REC_LB_NO_SPEED = 1 << 22, REC_LB_NO_HOLD = 1 << 23, REC_LB_NO_RINGS = 1 << 24,
+       REC_LB_NO_COST = 1 << 25, REC_EMERALD_TUNING_ONLINE = 1 << 26, REC_EMERALD_START_60 = 1 << 27,
+       REC_RUNNING_GEAR_STATS = 1 << 28 /* not in older recordings: the Shoes ride with the skate gear's own stats */ };
+static uint32_t rec_super_opts(void) {
+    unsigned o = settings_super_opts();
+    return (o & SUPER_OPT_BOOST_25 ? REC_EMERALD_BOOST_25 : 0u) | (o & SUPER_OPT_LB_SPEED ? 0u : REC_LB_NO_SPEED) |
+           (o & SUPER_OPT_LB_HOLD ? 0u : REC_LB_NO_HOLD) | (o & SUPER_OPT_LB_RINGS ? 0u : REC_LB_NO_RINGS) |
+           (o & SUPER_OPT_LB_COST ? 0u : REC_LB_NO_COST) | (o & SUPER_OPT_START_60 ? REC_EMERALD_START_60 : 0u) |
+           (settings_emerald_tuning_online() ? REC_EMERALD_TUNING_ONLINE : 0u) |
+           (settings_running_gear_stats() ? REC_RUNNING_GEAR_STATS : 0u);
+}
+static void rec_fix_super_opts(uint32_t f) {
+    settings_fix_super_opts((f & REC_EMERALD_BOOST_25 ? SUPER_OPT_BOOST_25 : 0u) | (f & REC_LB_NO_SPEED ? 0u : SUPER_OPT_LB_SPEED) |
+                            (f & REC_LB_NO_HOLD ? 0u : SUPER_OPT_LB_HOLD) | (f & REC_LB_NO_RINGS ? 0u : SUPER_OPT_LB_RINGS) |
+                            (f & REC_LB_NO_COST ? 0u : SUPER_OPT_LB_COST) | (f & REC_EMERALD_START_60 ? SUPER_OPT_START_60 : 0u));
+    settings_fix_emerald_tuning_online((f & REC_EMERALD_TUNING_ONLINE) != 0);
+    settings_fix_running_gear_stats((f & REC_RUNNING_GEAR_STATS) != 0);
+}
 static int g_legacy_intro, g_legacy_ranks, g_legacy_clock;
 static int g_online_cpus;
 static int g_online_fair_caps;      /* fair 100-ring capsules in this online race or recording (the host's room rule) */
@@ -156,7 +176,7 @@ static void rec_open(const char* path, int flags) {
           (settings_super_top_speed_revision() >= SUPER_TOP_FIRST_TEST ? REC_SUPER_TOP_FIRST_TEST : 0u) |
           (settings_super_top_speed_revision() >= SUPER_TOP_CURRENT ? REC_SUPER_TOP_CURRENT : 0u) |
           (g_online_announcer_off ? REC_ONLINE_ANNOUNCER_OFF : 0u) | (g_online_cpus ? REC_ONLINE_CPUS : 0u) | (g_online_ring_caps ? 0u : REC_NO_RING_CAPSULES) | (g_online_fair_caps ? REC_FAIR_CAPSULES : 0u) |
-          (netplay_emerald_start_50() ? REC_EMERALD_START_50 : 0u));
+          (netplay_emerald_start_50() ? REC_EMERALD_START_50 : 0u) | rec_super_opts());
     float k = settings_game_k();  /* the game's camera aspect (an online session's: the room's) */
     uint32_t kb;
     memcpy(&kb, &k, 4);
@@ -202,6 +222,7 @@ static int rep_open(const char* path) {
     g_online_ring_caps = (super_flags & REC_NO_RING_CAPSULES) == 0;  /* older recordings: capsules on */
     g_online_fair_caps = (super_flags & REC_FAIR_CAPSULES) != 0;     /* older recordings: 25 s respawn */
     settings_fix_super_classic(!(super_flags & REC_BALANCED_SUPER));  /* oldest recordings used Limit Break */
+    rec_fix_super_opts(super_flags);
     settings_fix_legacy_super_balance((super_flags & REC_BALANCED_SUPER) && !(super_flags & REC_SUPER_RING_BUFF));
     settings_fix_legacy_gear_levels(!(super_flags & REC_ROSTER_LEVEL_BUFF));
     settings_fix_test_ring_thresholds(!(super_flags & REC_RELEASE_THRESHOLDS));
@@ -836,7 +857,8 @@ static void net_send_welcome(int p) {
                      (uint8_t)((settings_ring_cap() == 999) | (settings_boost_hold() ? 2 : 0) |
                                (settings_ring_replenish() ? 4 : 0) | (settings_super_flight() ? 8 : 0) |
                                (settings_super_classic() ? 16 : 0) | (g_online_cpus ? 32 : 0) |
-                               (g_online_ring_caps ? 0 : 64) | (g_online_fair_caps ? 128 : 0)), 0};
+                               (g_online_ring_caps ? 0 : 64) | (g_online_fair_caps ? 128 : 0)),
+                     (uint8_t)settings_super_opts()};  /* byte 7: the Chaos Emerald options (settings.h SUPER_OPT_*) */
     float k = settings_game_k();
     uint32_t kb;
     memcpy(&kb, &k, 4);
@@ -1914,6 +1936,7 @@ static int net_connect(const char* spec) {
                 settings_fix_ring_replenish(m[6] & 4 ? 1 : 0);  /* and Ring Replenish */
                 settings_fix_super_flight(m[6] & 8 ? 1 : 0);    /* and Super Sonic flight */
                 settings_fix_super_classic(m[6] & 16 ? 1 : 0);  /* and Classic Super Sonic */
+                settings_fix_super_opts(m[7]);                  /* and the Chaos Emerald options */
                 g_online_cpus = m[6] & 32 ? 1 : 0;              /* and CPU racers */
                 g_online_ring_caps = m[6] & 64 ? 0 : 1;         /* and the 100-ring capsules */
                 g_online_fair_caps = m[6] & 128 ? 1 : 0;        /* and their fair respawn */
@@ -1987,8 +2010,18 @@ void netplay_init(void) {  /* main(), before the devices: the modes decide SR_DE
     rt_atexit(rec_close);
 }
 
+/* the rules this machine races a room with (tools/test_emerald_boost.py --online compares the peers' lines) */
+static void log_room_rules(void) {
+    rt_log("[room-rules] P%d cap=%d hold=%d replenish=%d flight=%d super-classic=%d local-auto-spin=%d emerald-opts=%02X",
+           g_me+1, settings_ring_cap(), settings_boost_hold(), settings_ring_replenish(),
+           settings_super_flight(), settings_super_classic(), settings_auto_spin(), settings_super_opts());
+    rt_log("[room-rules] CPU racers %s, 100-ring capsules %s", g_online_cpus ? "on" : "off",
+           g_online_ring_caps ? "on" : "off");
+}
+
 void netplay_connect(void) {  /* main(), after the memory card is loaded, before the game runs */
     const char* net = getenv("SR_NET");
+    if (g_active) settings_room_rules();
     if (g_active) settings_fix_ring_cap(settings_ring_cap());  /* the ring cap too (a replay's is kept) */
     if (net) {
         settings_fix_boost_hold(settings_boost_hold());  /* the host's (joiners: replaced by WELCOME); Super Sonic only with Limit Break */
@@ -1998,15 +2031,12 @@ void netplay_connect(void) {  /* main(), after the memory card is loaded, before
     {
         settings_fix_super_flight(settings_super_flight_setting());  /* a host offers its own choice (sent in WELCOME) */
         settings_fix_super_classic(settings_super_classic_setting());
+        settings_fix_super_opts(settings_super_opts_setting());
     }
     if (net && !net_connect(net)) { g_online_rules=0; g_ports=1; }
     /* A connected room or a replay already fixed the camera. For a local run use this machine's shape. */
     if (g_active && !settings_wide_k_fixed()) settings_fix_wide_k(settings_wide_k());
-    if (g_net) rt_log("[room-rules] P%d cap=%d hold=%d replenish=%d flight=%d super-classic=%d local-auto-spin=%d",
-                      g_me+1, settings_ring_cap(), settings_boost_hold(), settings_ring_replenish(),
-                      settings_super_flight(), settings_super_classic(), settings_auto_spin());
-    if (g_net) rt_log("[room-rules] CPU racers %s, 100-ring capsules %s", g_online_cpus ? "on" : "off",
-                      g_online_ring_caps ? "on" : "off");
+    if (g_net) log_room_rules();
     const char* rec = getenv("SR_RECORD");
     if (rec) rec_open(rec, g_net | g_online_save << 1);
 }
@@ -2264,6 +2294,7 @@ int netplay_view_player(void) {
     }
     return g_me < SI_PORTS ? g_me : 0;
 }
+uint32_t netplay_local_racer(void) { return g_net ? racer_for_port(g_me) : GAME_PLAYERS; }  /* own_ach.c */
 int netplay_seat(void) {
     if (g_net) return g_me;
     int forced = forced_view();
@@ -2324,6 +2355,8 @@ static void mode_select_online(int selected) {
     mode_online_selected = selected;
 }
 #include "native_lobby.inc"
+/* the save data in memory is this machine's own (not a room's host's, nor about to be): own_ach.c */
+int netplay_own_save(void) { return !g_net && !g_rep && !g_native_session && !live.active; }
 static unsigned online_title(void) {
     if (live.active) return online_options ? 15 : (unsigned)online_choice + 1;
     if (online_capacity && online_options) return ONLINE_OPTIONS + 1;  /* the limit, from Race Settings */
@@ -2422,6 +2455,8 @@ static uint32_t mode_online_action(uint32_t work, uint32_t buttons) {
 void f_80089120(Cpu* c);
 uint32_t mode_online_accept(Cpu* c, uint32_t work, uint32_t buttons) {
     native_seed_addr = c->r[13] - 0x7E48u;  /* known from the first Mode Select frame on, whatever is pressed */
+    { unsigned ach_menu_sound(void), id = ach_menu_sound();
+      if (id) { Cpu s = *c; s.r[3] = id; f_80089120(&s); } }  /* the Original rules button (achievements.c) */
     if (!mode_online_selected || !mode_online_enabled(work)) return buttons;
     if (press_frame) return 0;
     if (!(buttons & 3) || ((buttons & 2) && !online_choices))
@@ -2450,6 +2485,15 @@ static void online_transition(void) {
     }
     if (++press_frame == 33) mode_online_action(work, press_button);
     if (press_frame >= 43) press_frame = 0;
+}
+/* Mode Select's rows: the game gives each its place once, as the menu opens, and closes the gap of a locked Mission
+ * Mode then (81917A58). A room swaps the host's save data in under the open menu: a player with Mission Mode unlocked
+ * kept its empty place between Story and Tag Mode (user picture, 2026-12-23), one with it locked got two rows on one
+ * place, and the cursor, placed every frame, stood a row off. The same rule every frame; no change when nothing was
+ * swapped. item +0x37: the row's number, +0x61: its place. */
+void mode_row_place(uint32_t item) {
+    unsigned row = ld8(item + 0x37u);
+    if (row <= 7) st8(item + 0x61u, (uint8_t)(row - (row > 2 && !(ld8(0x81AAD347u) & 1))));
 }
 void mode_online_draw(uint32_t work, unsigned part) {
     void gx_mode_row(unsigned row);
@@ -2699,6 +2743,19 @@ static void native_card_prompt(GcPad* pad) {
     (void)pad;
     if (ticks == 1) rt_log("[net] frame %u: the save prompt of the session's empty memory card; still shown", g_frame);
 }
+/* SR_TEST_NOLEADFIX=1 (comparison runs): the behaviour before 2026-12-22, when the seat that answers for a player 1
+ * who left was silenced like every other finished player and the save notice was not covered. */
+static int end_lead_fix(void) {
+    static int on = -1;
+    if (on < 0) on = getenv("SR_TEST_NOLEADFIX") == NULL;
+    return on;
+}
+/* the seat that answers the end-of-race screens: player 1, or the lowest seat still here once player 1 has left */
+static int end_lead(void) {
+    if (!(g_left_seen & 1u)) return 0;
+    for (int p = 1; p < g_players; p++) if (!(g_left_seen & (1u << p))) return p;
+    return -1;
+}
 /* The end of a race in a session. The results list is the race task (81838714) in state 9; the menu after it
  * (Restart / Replay / Back to Menu) is task 8192CF9C, open in state 4, cursor at task + 0x37 (0 / 1 / 2; found
  * 2026-12-18 by logging the tasks that appear after the results while the cursor moved).
@@ -2709,19 +2766,22 @@ static void native_card_prompt(GcPad* pad) {
  * All of it is game state written the same frame on every machine. */
 static void native_end_menu(GcPad* pads) {
     uint32_t mode = GAME_MODE();
+    static int past_results;  /* this race has shown its results: what follows until the menus is the way out */
     if (!g_net || !g_native_session || menu_screen(NULL) >= 0 ||
-        (mode != GAME_TOP_MODE_RACE && mode != GAME_TOP_MODE_MULTIPLAYER)) return;
+        (mode != GAME_TOP_MODE_RACE && mode != GAME_TOP_MODE_MULTIPLAYER)) { past_results = 0; return; }
     uint32_t race = find_game_task(0x81838714u), menu = find_game_task(0x8192CF9Cu);
     int results = race && ld8(race + 0x14) == 9;
     static unsigned open_ticks;
     if (!menu || ld8(menu + 0x14) != 4) open_ticks = 0;
-    if (!results && !menu) return;
-    int lead = 0;
-    if (g_left_seen & 1u) {
-        lead = -1;
-        for (int p = 1; p < g_players && lead < 0; p++) if (!(g_left_seen & (1u << p))) lead = p;
-        if (lead < 0) return;
-    }
+    if (results || menu) past_results = 1;
+    /* After the menu's choice the game saves and shows "Game Data saved successfully. Press the A Button to
+     * continue" (the card task 8196C8D4 in state 0x15), which also listens to player 1 only and is neither of the
+     * two tasks above. With player 1 gone the room sat there for good (found 2026-12-22: a room of three whose
+     * player 1 left in the middle of the race; picture of the screen, then a pair of runs with and without
+     * SR_TEST_NOLEADFIX). The answering seat's A goes to the vacated seats until the menus are back. */
+    if (!results && !menu && !(past_results && end_lead_fix())) return;
+    int lead = end_lead();
+    if (lead < 0) return;
     uint16_t a = pads[lead].buttons & 0x0100u;
     if (menu) {
         /* The menu opens on Restart. From the frame it is open (state 4): down, down, A, on every controller (with
@@ -2747,6 +2807,17 @@ static void native_end_menu(GcPad* pads) {
 /* the session's frame number: the same on every machine (presentation clocks are not) */
 uint32_t netplay_game_frame(void) { return g_frame; }
 uint32_t netplay_menu_work(void) { uint32_t w = 0; return menu_screen(&w) >= 0 ? w : 0; }
+/* Mode Select with its own rows showing: no Online page, no room, nothing chosen yet (achievements.c) */
+/* the race's pause menu is open and its rows take presses (achievements.c) */
+int netplay_pause_rows(void) {
+    uint32_t pause = find_game_task(0x8193637Cu);
+    return pause && ld8(pause + 0x14) == 4;
+}
+int mode_select_plain(void) {
+    uint32_t work = 0;
+    return !g_net && !g_rep && menu_screen(&work) == 0x0F && work && !ld8(work + 0x39) && !online_choices &&
+           !live.active && !press_frame;
+}
 int game_menu_screen(void) { return menu_screen(NULL); }  /* gx_render.c: Player Entry's models (#35) */
 /* the racer driven by controller port p has crossed the finish line (the game hands it to the CPU: +0xBC = 1) */
 static unsigned finish_mask;
@@ -2803,9 +2874,12 @@ static void online_rules(GcPad* pads) {
      * nobody else heard */
     if (!g_reached_tracks && screen == SCREEN_MAIN_MENU) {
         g_reached_tracks = 1;
-        online_loading_set(0);
+        if (!g_native_session) online_loading_set(0);
         rt_log("[net] frame %u: main menu reached, the host has the menus", g_frame + 1);
     }
+    /* a room started in the game: the loading screen (live_poll) covers the connecting and the wait for the first
+     * real inputs, not the menu itself: the host picks the kind of race there */
+    if (g_native_session && online_loading() && g_frame >= (uint32_t)g_delay + 2u) online_loading_set(0);
     if (!g_reached_tracks && GAME_MODE() != GAME_TOP_MODE_RACE) {
         for (int p = 0; p < g_ports && p < MAXP; p++) pads[p] = neutral;
         if ((g_frame + 1) % 20 < 2) pads[0].buttons = screen >= 0 ? 0x0100u /* A */ : 0x1000u /* START */;
@@ -2848,7 +2922,10 @@ static void online_rules(GcPad* pads) {
          * the results and the end-of-race menu (player 1's) only once its own racer has finished. */
         for (int p = 0; p < g_ports && p < MAXP; p++) {
             int done = racer_finished(p);  /* also logs each player's finish */
-            if (p == 0) {
+            /* With player 1 gone the lowest seat still here answers those screens (native_end_menu), so it is not
+             * silenced either. It was: its A never arrived, the results list only went by its own time-out and the
+             * save notice after the menu ("Press the A Button to continue") stood for good. */
+            if (p == 0 || (end_lead_fix() && p == end_lead())) {
                 /* player 1 keeps the results and the end-of-race menu, but not START before they are up: a host who
                  * finished first and pressed START to move on opened the pause menu for the whole room while the
                  * others still raced (user, 2026-12-19: "the pause menu appears for a second when the first online
@@ -2950,11 +3027,15 @@ void netplay_latch(GcPad* pads) {
     {   /* SR_AUTO_LASTLAP=1 (self-driving tests only, every machine of the room): 5 s after each race's start all
          * racers are on their last lap, so a test race ends in about a minute (user's idea, 2026-12-18) */
         static int on = -1; static unsigned since;
-        if (on < 0) on = getenv("SR_AUTO_LASTLAP") != NULL;
+        if (on < 0) { const char* e = getenv("SR_AUTO_LASTLAP"); on = e ? (atoi(e) > 1 ? 2 : 1) : 0; }
         if (on && g_net) {
             since = (menu_screen(NULL) < 0 && ld32(GAME_RACE_PHASE) == 0xEu) ? since + 1 : 0;
+            /* =2: on the lap count itself (0x819D9378, low 7 bits), so the first crossing of the line, a few seconds
+             * after GO, is the finish. The self-driving players (SR_AUTO_DRIVE) do not get round a lap, so with =1
+             * their races never end; with =2 every racer finishes within seconds (tests of what follows a race). */
+            uint8_t lap = on == 2 ? (uint8_t)(ld32(0x819D9378u) & 0x7Fu) : 2;
             if (since == 300)
-                for (uint32_t r = 0; r < 8; r++) { st8(GAME_PLAYERS + r * GAME_PLAYER_SIZE + 0x102Au, 2); st8(GAME_PLAYERS + r * GAME_PLAYER_SIZE + 0x102Bu, 2); }
+                for (uint32_t r = 0; r < 8; r++) { st8(GAME_PLAYERS + r * GAME_PLAYER_SIZE + 0x102Au, lap); st8(GAME_PLAYERS + r * GAME_PLAYER_SIZE + 0x102Bu, lap); }
         }
     }
     unsigned left = 0;

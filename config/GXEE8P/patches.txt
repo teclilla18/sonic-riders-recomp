@@ -334,6 +334,8 @@ decl void mode_online_draw(uint32_t work, unsigned part);
 81913CA8 before mode_online_move(c->r[31], 0);
 81913D04 before mode_online_move(c->r[31], 1);
 81913D34 before c->r[3] = mode_online_accept(c, c->r[31], c->r[3]);
+decl void mode_row_place(uint32_t item);
+81917AC0 before mode_row_place(c->r[30]);
 81917B54 before mode_online_draw(c->r[31], (ld8(c->r[30] + 0x37u) ? 3 : 1) | (ld8(c->r[30]+0x61u)<<4));
 81917B58 before mode_online_draw(0, 0);
 81916F88 before mode_online_draw(c->r[31], 4 | (ld8(c->r[31]+0x0Du)<<4));
@@ -597,6 +599,15 @@ decl int motion_event_table_valid(uint32_t motion);
 8189E21C before if (!motion_event_table_valid(c->r[29])) { st16(c->r[25] + 0x10u, 1); goto L_8189E410; }
 
 # After the native fuel update, before the racer-state dispatch and its empty-tank fallback.
+# Running Gear: more of every stat and of the air it uses (running_shoes.h RS_STAT_PERCENT / RS_AIR_PERCENT): the end of the stat
+# constructor (r8 = racer + 0x8DC) and the step's steady drain
+# The small achievement list beside the pause menu (achievements.c): its cursor sound, from the pause task itself
+decl void ach_pause_sound(Cpu* c);
+819363BC before ach_pause_sound(c);
+decl void rs_stats_built(uint32_t racer);
+818F2604 before rs_stats_built(c->r[8] - 0x8DCu);
+decl uint32_t rs_air_drain(uint32_t racer, uint32_t drain);
+81815FB8 before c->r[4] = rs_air_drain(c->r[29], c->r[4]);
 decl void shoes_energy_floor(uint32_t racer);
 818160CC before shoes_energy_floor(c->r[29]);
 # Sonic and Shadow on their Shoes keep their speed after a boost (shoes_gear.c)
@@ -725,7 +736,8 @@ decl void online_air_warning_begin(uint32_t work);
 # During the panorama the director sets the human count to one. Keep protecting all three
 # tables using the room size, even when the first table is absent (branch at 818129FC).
 decl int netplay_intro_zones(void);
-818129EC before if (ld8(c->r[30] + 0x1029u) >= 4 && netplay_intro_zones()) goto L_81812AC0;
+decl int story_pick_many(void);
+818129EC before if (ld8(c->r[30] + 0x1029u) >= 4 && (netplay_intro_zones() || story_pick_many())) goto L_81812AC0;
 # Retain the previous guard at its original location for older recordings.
 81812A00 before if (ld8(c->r[30] + 0x1029u) >= 4 && ld32(0x8021B8C8u) >= 3) goto L_81812AC0;
 
@@ -733,15 +745,28 @@ decl int netplay_intro_zones(void);
 # task (fn 8193B84C) copies the race's racer list into the racers in the loop 8193BD28-8193BDD0 (r26 = entry,
 # r24 = entry pointer, r25 = racer); 8193BD2C sign-extends entry r26's character in r4: entry 0 is the player.
 decl uint32_t story_pick_char(uint32_t entry, uint32_t list_char);
-decl void story_pick_after(void);
+decl uint32_t story_pick_after(uint32_t header, uint32_t count);
+decl uint32_t story_pick_opponent(uint32_t index);
+decl uint32_t story_pick_judge(uint32_t racer);
 8193BD2C before { c->r[4] = story_pick_char(c->r[26], c->r[4]); }
-8193BDD4 before { story_pick_after(); }
+8193BDD4 before { c->r[26] = story_pick_after(c->r[27], c->r[26]); }
+# split screen: the main opponent's racer number, and the racer the win check looks at (any player)
+8193BE04 after { c->r[4] = story_pick_opponent(c->r[4]); }
+8193BE28 before { uint32_t q = story_pick_judge(c->r[4]); if (!q) goto L_8193CA60; c->r[4] = q; }
+# two-player HUD (fn 818201C8): no pause menu over the story's FAILED / Retry? (r5 = one of its conditions)
+decl int story_pick_dialog(void);
+8182202C before { if (story_pick_dialog()) c->r[5] = 0; }
+# Four views: race setup (8183BF34 loop, racer index r18) gives every racer past the players "not a CPU" (+0xBD = 0),
+# so CPU finishers counted as players (81A16CB4) and the clock stopped at the fourth. Racers 5-8 stay CPUs in story.
+8183BF70 after { if (c->r[18] >= 4 && story_pick_many()) c->r[0] = 1; }
 # The picker: the Story menu's A sends the menu to Player Entry (0x18) instead of the fade-out (0); the menu's
 # story exit case (exit kind 3, after the racer swap loop) hands Player Entry's pick to story_pick_set.
 decl uint32_t story_pick_menu(uint32_t screen, uint32_t task, uint32_t menu_work);
 decl void story_pick_exit(void);
 81914208 before { c->r[0] = story_pick_menu(c->r[0], c->r[30], c->r[31]); }
 819152C0 before { story_pick_exit(); }
+decl void story_pick_entry_done(uint32_t humans);
+8193F6C0 before { story_pick_entry_done(c->r[17]); }
 # Player Entry's Back goes to Track Select (0x16, r3; r31 = menu work): back to the Story menu instead
 decl uint32_t story_pick_back(uint32_t screen, uint32_t menu_work);
 81914B48 before { c->r[3] = story_pick_back(c->r[3], c->r[31]); }
@@ -831,3 +856,11 @@ decl int char_slots_gear_last(void);
 # an added gear's rider list (riders = <names>): decided by the racer's real character
 decl uint32_t char_slots_gear_rider(uint32_t racer, uint32_t gear, uint32_t bit);
 81941728 after c->r[0] = char_slots_gear_rider(c->r[28], c->r[3], c->r[0]);
+# ---- Our own achievements (runtime/src/own_ach.c): only told, nothing is changed
+decl void own_ach_smash(uint32_t player);
+decl void own_ach_hit(uint32_t attacker);
+decl void own_ach_start(uint32_t racer);
+# an obstacle smashed with Power (r3 the player), a rival knocked down by a boost (r28 the attacker), the perfect start
+8188B6F4 before own_ach_smash(c->r[3]);
+818972C0 before own_ach_hit(c->r[28]);
+81872D48 before own_ach_start(c->r[29]);

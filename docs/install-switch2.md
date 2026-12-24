@@ -2,9 +2,9 @@
 
 ## Experimental Alpha Release
 
-Downloads for **v0.15.2** on December 19, 2026.
+Downloads for **v0.15.7** on December 23, 2026.
 
-Online play is not in the Switch 2 version of v0.15.2. Everything offline works as before.
+Online play is not in the Switch 2 version of v0.15.7. Everything offline works as before.
 
 This is an early test version (an alpha). Bugs can interrupt play.
 
@@ -85,21 +85,21 @@ Tick the checkpoints as you go. Pictures have text descriptions.
 
 ## 03. Download the correct setup package
 
-![Illustration of the GitHub download choices: select SonicRiders-Switch2-Setup-v0.15.5.zip under Assets, not Source code.](images/installation/switch2-release.svg)
+![Illustration of the GitHub download choices: select SonicRiders-Switch2-Setup-v0.15.7.zip under Assets, not Source code.](images/installation/switch2-release.svg)
 
 *Illustration, not a screenshot.*
 
-1. Open the [Nintendo Switch 2 release page](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.5). GitHub is the website that holds this project’s downloads. You can read the page and download without an account.
-2. Check that the release heading includes **v0.15.2**.
+1. Open the [Nintendo Switch 2 release page](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.7). GitHub is the website that holds this project’s downloads. You can read the page and download without an account.
+2. Check that the release heading includes **v0.15.7**.
 3. Scroll down to **Assets**. Assets means the downloadable files. If the list is folded up, click **Assets** to open it.
-4. Click **`SonicRiders-Switch2-Setup-v0.15.5.zip`**. You can also use the big download button below.
+4. Click **`SonicRiders-Switch2-Setup-v0.15.7.zip`**. You can also use the big download button below.
 5. Wait for the download to finish. Do not choose **Source code (zip)** or **Source code (tar.gz)**. Those are for developers and do not contain the ready-to-use Windows installer.
 
-**[Download SonicRiders-Switch2-Setup-v0.15.5.zip](https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.15.5/SonicRiders-Switch2-Setup-v0.15.5.zip)**
+**[Download SonicRiders-Switch2-Setup-v0.15.7.zip](https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.15.7/SonicRiders-Switch2-Setup-v0.15.7.zip)**
 
 > Choose the Switch 2 ZIP for the experimental native version. Its updates are manual.
 
-- [ ] **Checkpoint:** The downloaded filename is exactly `SonicRiders-Switch2-Setup-v0.15.5.zip`.
+- [ ] **Checkpoint:** The downloaded filename is exactly `SonicRiders-Switch2-Setup-v0.15.7.zip`.
 
 <a id="extract"></a>
 
@@ -110,11 +110,11 @@ Tick the checkpoints as you go. Pictures have text descriptions.
 *Illustration, not a screenshot.*
 
 1. Open **File Explorer**. It is the yellow folder app on the Windows taskbar, at the bottom of the screen.
-2. Click **Downloads** in the left column. Find `SonicRiders-Switch2-Setup-v0.15.5.zip`. If you chose a different download location, open that folder instead.
+2. Click **Downloads** in the left column. Find `SonicRiders-Switch2-Setup-v0.15.7.zip`. If you chose a different download location, open that folder instead.
 3. Click the ZIP with the **right mouse button**. Choose **Extract All…**. A ZIP stores several files in one file. Extracting restores those files to a normal folder.
 4. In the extraction window, choose a short place you can find again, such as `C:\SonicRidersAlpha`. Use English letters and numbers in the path. Spaces work, but accented characters in the path can stop the tools.
 5. Click **Extract**. Wait until it finishes. Keep all the extracted files together.
-6. Open the extracted folder. Open `SonicRiders-Switch2-v0.15.2` if there is one more folder inside. Stop when you can see `Install Sonic Riders (Switch2).exe`, `setup`, and `tools` together.
+6. Open the extracted folder. Open `SonicRiders-Switch2-v0.15.7` if there is one more folder inside. Stop when you can see `Install Sonic Riders (Switch2).exe`, `setup`, and `tools` together.
 
 > Do not double-click the installer while browsing inside the ZIP. Copying only the EXE is not enough. [Windows extraction help](https://support.microsoft.com/en-us/windows/experience/storage-filemanagement/zip-and-unzip-files).
 
@@ -348,7 +348,7 @@ SD card (top folder)
 *Illustration, not a screenshot.*
 
 1. In the game, hold **Minus (−)** for about half a second. This opens the port’s settings menu.
-2. Open **About**. Check the version/build information against **v0.15.2**. If an old version is still shown, follow **Update without losing your progress** below.
+2. Open **About**. Check the version/build information against **v0.15.7**. If an old version is still shown, follow **Update without losing your progress** below.
 3. Keep normal **60 FPS** selected for a first test. **Unlimited rendering** is experimental. The number 60 is a target, not a guarantee for every scene or setup.
 4. To quit normally, open the Minus menu, choose **Quit Game**, and confirm. Wait to return to Homebrew Menu. Do not remove the SD card while the game is saving.
 
@@ -364,7 +364,7 @@ SD card (top folder)
 
 1. Quit Sonic Riders normally before you update. Connect the SD card to your computer using the same safe steps as before.
 2. **Back up first.** Copy the whole `/switch/sonicriders-switch2/` folder from the SD card to a safe folder on your computer. A backup is a spare copy. Keep it until you know the update works.
-3. Open the [Nintendo Switch 2 release page](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.5). For a future update, check for a newer release for **this same platform**. Download its matching setup ZIP.
+3. Open the [Nintendo Switch 2 release page](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.7). For a future update, check for a newer release for **this same platform**. Download its matching setup ZIP.
 4. Extract the new ZIP to a **new normal folder** on the PC. Open its installer. Select your same own game image and the same SD card root.
 5. Build and install. Keep the existing full game image if it is already verified on the card; **Copy the disc image too** can be unticked for that case.
 6. For a manual update, copy **only** the new `sonicriders-switch2.nro` and its matching `build-info.json` into the existing game folder. Replace that pair together. Do not overwrite your SD card’s `env.txt` or `settings.ini` with fresh defaults.
@@ -381,7 +381,7 @@ SD card (top folder)
 
 ### My download does not contain the right installer
 
-Check the full ZIP name: `SonicRiders-Switch2-Setup-v0.15.5.zip`. Open the release page and choose that asset. **Source code (zip)** is not the setup package. Keep all extracted files together.
+Check the full ZIP name: `SonicRiders-Switch2-Setup-v0.15.7.zip`. Open the release page and choose that asset. **Source code (zip)** is not the setup package. Keep all extracted files together.
 
 [Picture and steps](#download).
 
@@ -463,7 +463,7 @@ Compare the new local NRO with the file in `/switch/sonicriders-switch2/`. Make 
 
 ```text
 Platform: Nintendo Switch 2
-Setup ZIP: SonicRiders-Switch2-Setup-v0.15.5.zip
+Setup ZIP: SonicRiders-Switch2-Setup-v0.15.7.zip
 Version/build in About: …
 Firmware and homebrew loader/version: …
 Handheld or docked; known clocks: …

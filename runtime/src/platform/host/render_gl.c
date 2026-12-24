@@ -145,6 +145,8 @@ static unsigned g_presented;
 static PcPictureInfo g_picture;
 static PcPhoto g_photo;
 static int g_photo_draw, g_city_ready;
+static unsigned g_audit_ns;      /* SR_AUDIT: the newest GPU time read back */
+static char g_audit_path[128];  /* SR_AUDIT: save the next shown picture here */
 PcPhoto* render_pc_photo(void) { return &g_photo; }
 static PcBudget g_budget;
 static int g_quality, g_rt_shadow, g_rt_contact, g_bounce;
@@ -279,6 +281,7 @@ static void pc_prepare(void) {
         if (ready) {
             GLuint ns;
             p_glGetQueryObjectuiv(id, GL_QUERY_RESULT, &ns);
+            g_audit_ns = ns;
             if (sample && g_clock_epoch == g_clock_stamp[g_clock_slot]) {
                 if (benchmark) {
                     void perftest_gpu_sample(unsigned us);
@@ -409,8 +412,15 @@ static const char k_taa_frag[] =
     "  o = vec4(rg((cur * wc + h * wh) / (wc + wh)), cs.a);\n"
     "}\n";
 
+/* how many textures one shader may read: 16 on macOS, more on every Windows and Linux card */
+static GLint tex_units(void) {
+    static GLint n;
+    if (!n) glGetIntegerv(0x8872 /* GL_MAX_TEXTURE_IMAGE_UNITS */, &n);
+    return n;
+}
+
 static GLuint compile(GLenum type, const char* src) {
-    const char* parts[2] = {"#version 330 core\n", src};
+    const char* parts[2] = {tex_units() > 16 ? "#version 330 core\n" : "#version 330 core\n#define ONLY_16_TEXTURES\n", src};
     GLuint s = p_glCreateShader(type);
     p_glShaderSource(s, 2, parts, NULL);
     p_glCompileShader(s);
@@ -1113,6 +1123,17 @@ static void efb_copy(const GxCmd* c, const GxUniforms* u) {
                     free(pixels);
                 }
             }
+            if (g_audit_path[0]) {  /* SR_AUDIT: this picture, as shown, to a file */
+                uint8_t* pixels = malloc((size_t)ww * wh * 4);
+                if (pixels) {
+                    p_glBindFramebuffer(GL_READ_FRAMEBUFFER, g_pres_fbo);
+                    glReadPixels(0, 0, ww, wh, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+                    for (size_t k = 3; k < (size_t)ww * wh * 4; k += 4) pixels[k] = 255;
+                    if (!save_png(g_audit_path, ww, wh, pixels)) rt_log("[audit] write failed: %s", g_audit_path);
+                    free(pixels);
+                }
+                g_audit_path[0] = 0;
+            }
             uint8_t* menu_px = NULL;
             if (!g_photo_draw && g_same_k < 0 && overlay_take_screenshot_request()) {
                 menu_px = malloc((size_t)ww * wh * 4);
@@ -1229,7 +1250,7 @@ static const char k_post_bright[] =
     "  vec3 c = textureLod(u_tex, v_uv, u_lod).rgb;\n"
     /* neon night: coloured (saturated) lights pass at a lower threshold, so signs glow, not just white */
     "  float mx = max(c.r, max(c.g, c.b)), sat = mx - min(c.r, min(c.g, c.b));\n"
-    "  float th = 0.5 - u_neon * 0.25 * smoothstep(0.15, 0.6, sat);\n"
+    "  float th = 0.62 - u_neon * 0.37 * smoothstep(0.15, 0.6, sat);\n"
     /* soft knee (0.15) and firefly damping: single very bright pixels do not sparkle */
     "  float kn = 0.15, sk = clamp(mx - th + kn, 0.0, 2.0 * kn); sk = sk * sk / (4.0 * kn);\n"
     "  float k = clamp(max(sk, mx - th) / (1.0 - th), 0.0, 1.0) / (1.0 + 0.5 * dot(c, vec3(0.2126, 0.7152, 0.0722)));\n"
@@ -1251,6 +1272,9 @@ static const char k_post_comp[] =
     "uniform sampler2D u_panorama; uniform vec4 u_skyp,u_skyx,u_skyy,u_skyz; uniform float u_skyMix, u_cloudTurn, u_skyBlue;\n"
     "uniform float u_focus, u_clarity, u_scatter, u_shadowDetail, u_skyDetail; uniform vec4 u_grade; uniform vec4 u_dz; uniform vec4 u_rm; uniform sampler2D u_ssr; uniform float u_wet, u_neon;\n"
     "uniform vec2 u_fx; uniform float u_lens, u_time, u_rain, u_rainDark, u_gis, u_aexp, u_lc; uniform sampler2D u_gi, u_stk, u_exp;\n"
+    /* a 17th texture does not link where a shader may read 16 (macOS), even when it shares a unit: there the racer
+     * mask is read through the neon streaks' sampler (post() binds it in their place) */
+    "#ifdef ONLY_16_TEXTURES\n#define u_chr u_stk\n#else\nuniform sampler2D u_chr;\n#endif\nuniform float u_chrs;\n"
     /* rain: thin slanted streaks in columns, each column with its own speed and phase; three layers (near ones larger
      * and faster) */
     "float rain_layer(vec2 uv, float cols, float speed, float len, float seed) {\n"
@@ -1357,20 +1381,35 @@ static const char k_post_comp[] =
     "    }\n"
     "  }\n"
     /* four glow sizes (1/4 .. 1/32 of native): tight glow plus a wide soft halo */
-    "  vec3 b = clamp(u_bloom * ((texture(u_b0, v_uv).rgb + texture(u_b1, v_uv).rgb) * 0.8 +\n"
-    "                            (texture(u_b2, v_uv).rgb + texture(u_b3, v_uv).rgb) * 0.65), 0.0, 1.0);\n"
-    "  vec3 c = u_aos > 1.5 ? vec3(texture(u_ao, v_uv).r) : s.rgb * mix(1.0, pow(texture(u_ao, v_uv).r, 2.2), u_aos);\n"
+    /* 0.56 / 0.46 were 0.8 / 0.65: Bloom on High lifted the whole picture by 8 of 255, a veil more than a glow (audit, 2026-12-22) */
+    "  vec3 b = clamp(u_bloom * ((texture(u_b0, v_uv).rgb + texture(u_b1, v_uv).rgb) * 0.56 +\n"
+    "                            (texture(u_b2, v_uv).rgb + texture(u_b3, v_uv).rgb) * 0.46), 0.0, 1.0);\n"
+    /* racers (u_chr, racer_mask_pass) keep the game's own lighting: only a little of the screen shading on them */
+    "  float chr = u_chrs > 0.0 ? texture(u_chr, v_uv).r : 0.0;\n"
+    "  vec3 c = u_aos > 1.5 ? vec3(texture(u_ao, v_uv).r) : s.rgb * mix(1.0, pow(texture(u_ao, v_uv).r, 2.2), u_aos * (1.0 - 0.85 * chr));\n"
     "  if (u_shs > 1.5) c = vec3(texture(u_sh, v_uv).r); else if (u_shs > 0.0) {\n"
     /* shade is cool, not grey (sky light fills it), and is held back where the picture is already dark: full-strength
      * grey shadows drained a colourful track and turned tunnels and night tracks black (audit, 2026-12-18) */
-    "    float sk = (1.0 - texture(u_sh, v_uv).r) * u_shs * smoothstep(0.03, 0.30, dot(c, vec3(0.299, 0.587, 0.114)));\n"
+    "    float sk = (1.0 - texture(u_sh, v_uv).r) * u_shs * smoothstep(0.03, 0.30, dot(c, vec3(0.299, 0.587, 0.114))) * (1.0 - 0.75 * chr);\n"
     "    c *= vec3(1.0) - sk * vec3(0.86, 0.78, 0.60);\n"
+    "  }\n"
+    /* Shade should carve contrast, not dim the whole picture (High and Ultra were 10 to 14 of 255 darker than the
+     * original game in whole scenes; audit, 2026-12-22): what is open to the sun and the sky gets a little light
+     * back, most in the midtones, nothing at white or black, nothing on the racers. */
+    "  if ((u_aos > 0.0 && u_aos < 1.5) || (u_shs > 0.0 && u_shs < 1.5)) {\n"
+    "    float open = (u_aos < 1.5 ? 0.15 * u_aos * texture(u_ao, v_uv).r : 0.0) + (u_shs > 0.0 && u_shs < 1.5 ? 0.20 * u_shs * texture(u_sh, v_uv).r : 0.0);\n"
+    "    c += c * (1.0 - c) * open * (1.0 - chr);\n"
     "  }\n"
     /* ray-traced light bounce: the light arriving from nearby surfaces, tinted by this surface's colour (and a little
      * of it on its own, so dark walls still pick up neon) */
     "  if (u_gis > 0.0) {\n"
     "    vec4 gl = texture(u_gi, v_uv);\n"
-    "    if (u_gis > 1.5) c = gl.rgb; else c += min(gl.rgb * (c * 0.82 + 0.085) * u_gis * 2.2, vec3(0.34));\n"
+    /* only where the arriving light is brighter than the surface itself (a dark wall beside a lit one, the road
+     * under a sign). Added everywhere it lifted a whole bright scene: +19 brightness of 255 in an orange tunnel, the
+     * daylight city pale (frozen-frame audit, 2026-12-22); the game's own lighting already holds the even part. */
+    "    float gL = dot(gl.rgb, vec3(0.2126, 0.7152, 0.0722)), cL = dot(c, vec3(0.2126, 0.7152, 0.0722));\n"
+    "    float need = smoothstep(-0.08, 0.22, gL - cL * 0.6);\n"
+    "    if (u_gis > 1.5) c = gl.rgb; else c += min(gl.rgb * (c * 0.82 + 0.085) * u_gis * 2.6 * need, vec3(0.30));\n"
     "  }\n"
     /* wet streets: the surface a little darker (wet), the reflection added on top */
     "  if (u_wet > 0.0) {\n"
@@ -1437,6 +1476,9 @@ static const char k_post_comp[] =
     "    vec3 lin = pow(max(c, 0.0), vec3(2.2));\n"
     "    float sl = dot(c, lw3);\n"
     "    float ex0 = sl > 0.6 ? 1.0 + 4.0 * pow((sl - 0.6) / 0.4, 2.0) : 1.0;\n"
+    /* not on the racers: opening up their highlights turned the game's own soft shine on Sonic's quills into white
+     * gloss streaks (user picture, 2026-12-22; frozen frame: gone with Remaster light off, there with Modern light off) */
+    "    ex0 = mix(ex0, 1.0, 0.9 * chr);\n"
     "    vec3 hdr = lin * ex0 * vec3(1.03, 1.0, 0.96);\n"
     /* automatic exposure: the scene's average (sRGB, eased) against a target of 0.42; down to 0.45x when bright,
      * up to 1.15x when dark */
@@ -1455,7 +1497,7 @@ static const char k_post_comp[] =
     "    float mx = max(f.r, max(f.g, f.b)), mn = min(f.r, min(f.g, f.b));\n"
     "    f = mix(vec3(fl), f, 1.0 + 0.18 * (1.0 - (mx - mn)));\n"
     "    f = mix(f, vec3(dot(f, lw3)), 0.3 * smoothstep(0.85, 1.0, fl));\n"
-    "    c = mix(c, f, u_rm.x);\n"
+    "    c = mix(c, f, u_rm.x * (1.0 - 0.75 * chr));\n"
     /* triangular-noise dither (1/255): no banding in dark gradients */
     "    float n1 = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);\n"
     "    float n2 = fract(sin(dot(gl_FragCoord.xy, vec2(39.3468, 11.135))) * 24634.6345);\n"
@@ -1482,7 +1524,7 @@ static const char k_post_comp[] =
     "    m = max(m - 0.025, 0.0) * 1.03;\n"
     "    float ml = dot(m, vec3(0.2126, 0.7152, 0.0722));\n"
     "    m = mix(vec3(ml), m, 1.13);\n"
-    "    c = mix(c, m, u_neon);\n"
+    "    c = mix(c, m, u_neon * (1.0 - 0.6 * chr));\n"
     "  }\n"
     /* Recover detail from the same scene sample after blur. Preserve black
      * where the course itself is black and leave bright lamps alone. */
@@ -1534,7 +1576,7 @@ static const char k_post_comp[] =
     "    float s = fract(length(d) * 1.9 - u_time * 0.052 + h * 16.0);\n"
     "    float tail = smoothstep(0.32, 0.5, abs(d.x)) * smoothstep(0.68, 0.96, s) * (1.0 - smoothstep(0.96, 1.0, s));\n"
     "    tail *= (1.0 - smoothstep(0.02, 0.165, abs(fract(a) - 0.5))) * smoothstep(0.48, 0.86, h);\n"
-    "    c += vec3(0.52, 0.78, 1.0) * (min(u_fx.y * (1.0 + 1.8 * u_fx.x), 1.35) * tail);\n"
+    "    c += vec3(0.52, 0.78, 1.0) * (min(u_fx.y * (2.0 + 1.8 * u_fx.x), 1.35) * tail);\n"
     "  }\n"
     /* lens: soft vignette and a faint moving film grain */
     "  if (u_lens > 0.0) {\n"
@@ -1544,6 +1586,7 @@ static const char k_post_comp[] =
     "    c += g * 0.022 * u_lens * (1.0 - dot(c, vec3(0.33)));\n"
     "  }\n"
     "  if (u_skyMix>0.0 && skyMix>0.0) c=mix(clamp(c,0.0,1.0),background,skyMix);\n"
+    "  if (u_chrs > 1.5) c = vec3(chr);\n"
     "  if (u_rm.y > 1.5) c = vec3(dist < 1e8 ? 1.0 - exp(-dist / 380.0) : 1.0, smoothstep(60.0, 250.0, min(dist, 1e5)), 0.0);\n"  /* testing: SR_HAZE_VIEW */
     "  o = vec4(clamp(c, 0.0, 1.0), s.a);\n"
     "}\n";
@@ -1617,7 +1660,7 @@ static const char k_post_raymask[] =
     "  if (textureLod(u_dep, v_uv, 0.0).r < 0.99999) { o = vec4(0.0, 0.0, 0.0, 1.0); return; }\n"
     "  vec3 c = textureLod(u_tex, v_uv, 1.0).rgb;\n"
     "  vec2 d = (v_uv - u_sun.xy) * vec2(u_sun.z, 1.0);\n"
-    "  float near = exp(-dot(d, d) * 3.0);\n"
+    "  float near = exp(-dot(d, d) * 5.5);\n"
     "  float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));\n"
     "  o = vec4(mix(c, vec3(1.0, 0.93, 0.78), 0.6) * smoothstep(0.08, 0.5, lum) * near * 1.3, 1.0);\n"
     "}\n";
@@ -1891,6 +1934,10 @@ static int vk_picture(const GxUniforms* u, int w, int h, int ow, int oh, GLuint 
 #endif
 static void taa_setup(void);
 static void taa_post(int w, int h, const GxUniforms* u);
+static int racer_mask_pass(int w, int h);
+static GLuint g_chr_prog, g_chr_tex, g_chr_fbo;  /* the racer mask (racer_mask_pass) */
+static int g_chr_ready;  /* this picture has a racer mask (the graphics module gets it in the scene copy's alpha) */
+static int g_chr_w, g_chr_h, g_chr_view;  /* g_chr_view: SR_AUDIT line key "chr_view=1": show the mask itself */
 /* the tracks under an open daytime sky that take the cloud sky: Metal City, and Splash Canyon and SEGA Carnival
  * (user, 2026-12-18) */
 static int day_sky_stage(int stage) { return stage == 1 || stage == 2 || stage == 8; }
@@ -2025,7 +2072,7 @@ static float shadow_pass(const GxUniforms* u, int w, int h) {
     p_glUniform2f(p_glGetUniformLocation(pr, "u_dir"), 0.0f, 1.0f / (float)g_ao_h);
     pp_pass_prog(pr, g_sh_tex[1], g_sh_fbo[0], g_ao_w, g_ao_h);
     if (getenv("SR_SHADOW_VIEW")) return 2.0f;  /* testing: the shadows alone, in grey */
-    return (float)g_settings.sun_shadows / 100.0f * 0.78f;  /* 100% = 78 % of the light gone in shadow (was half: the audit of 2026-12-18 could hardly see it) */
+    return (float)g_settings.sun_shadows / 100.0f * 0.62f;  /* 100% = 78 % of the light gone in shadow (was half: the audit of 2026-12-18 could hardly see it) */
 }
 
 /* sun rays into g_ray_tex[1] (half size); returns their strength for the composite, 0 = none this picture */
@@ -2048,7 +2095,7 @@ static float rays_pass(const GxUniforms* u, int w, int h) {
         dx /= dl, dy /= dl;
         float t = 0.62f / (fabsf(dx) > fabsf(dy) ? fabsf(dx) : fabsf(dy));
         sx = 0.5f + dx * t, sy = 0.5f + dy * t;
-        fade = 0.75f;
+        fade = 0.45f;  /* was 0.75: with the sun overhead the rays were a warm veil over the whole sky and city (audit, 2026-12-22) */
     }
     static unsigned logged;
     if (getenv("SR_SUNLOG") && logged++ % 120 == 0)
@@ -2080,7 +2127,11 @@ static void post_setup(void) {
             p_glLinkProgram(g_pp_prog[i]);
             GLint ok;
             p_glGetProgramiv(g_pp_prog[i], GL_LINK_STATUS, &ok);
-            if (!ok) rt_fatal("post-process shader link error");
+            if (!ok) {
+                char log[2048];
+                p_glGetProgramInfoLog(g_pp_prog[i], sizeof log, NULL, log);
+                rt_fatal("post-process shader %d link error:\n%s", i, log);
+            }
             p_glUseProgram(g_pp_prog[i]);
             p_glUniform1i(p_glGetUniformLocation(g_pp_prog[i], "u_tex"), 0);
         }
@@ -2295,6 +2346,13 @@ static void post_process(const GxUniforms* u3d) {
         p_glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g_fbo);
         p_glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
     }
+    /* the final shader already uses 16 textures (0-15). A 17th where the card has one (every Windows and Linux card);
+     * where it stops at 16 (macOS) the mask takes the neon streaks' place while those are off. */
+    int chr_unit = tex_units() > 16 ? 16 : 11;
+    int chr = g_in_race && u3d && (g_settings.ao || g_settings.sun_shadows || g_rt_shadow || g_rt_contact || g_settings.remaster ||
+                                   g_settings.neon || g_chr_view) &&
+              (chr_unit == 16 || g_settings.neon <= 0) ? racer_mask_pass(w, h) : 0;
+    g_chr_ready = chr;
     if (g_taa_on) taa_post(w, h, u3d);
 #ifdef _WIN32
     else if (g_in_race && !g_settings.taa && (g_rt_shadow || g_rt_contact)) {
@@ -2546,6 +2604,12 @@ static void post_process(const GxUniforms* u3d) {
     p_glUniform4f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_dz"), dz[0], dz[1], dz[2], dz[3]);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_shs"), shs);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_aos"), aos);
+    p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_chrs"), chr ? (g_chr_view ? 2.0f : 1.0f) : 0.0f);
+    if (chr) {
+        p_glUniform1i(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_chr"), chr_unit);
+        p_glActiveTexture(GL_TEXTURE0 + chr_unit);
+        glBindTexture(GL_TEXTURE_2D, g_chr_tex);
+    }
     float effects = g_in_race ? g_settings.pc_effects * 0.01f : 0;
     p_glUniform2f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_fx"), effects, effects * g_post_sb);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_sb"), g_post_sb * (float)g_settings.speed_blur / 100.0f);
@@ -2576,7 +2640,7 @@ static void post_process(const GxUniforms* u3d) {
     p_glActiveTexture(GL_TEXTURE10);
     glBindTexture(GL_TEXTURE_2D, g_gi_tex[0]);
     p_glActiveTexture(GL_TEXTURE11);
-    glBindTexture(GL_TEXTURE_2D, g_stk_tex[0]);
+    glBindTexture(GL_TEXTURE_2D, chr && chr_unit == 11 ? g_chr_tex : g_stk_tex[0]);
     p_glActiveTexture(GL_TEXTURE12);
     glBindTexture(GL_TEXTURE_2D, g_exp_tex[g_exp_cur]);
     p_glActiveTexture(GL_TEXTURE13);
@@ -3112,7 +3176,7 @@ int render_pc_graphics_status(void) { return SDL_AtomicGet(&g_vk_status); }
 static int vk_picture(const GxUniforms* u, int w, int h, int ow, int oh, GLuint dest) {
     static RrGraphics run;
     static int attempted, last_mode;
-    static GLuint io, copy;
+    static GLuint io, copy, copy_mask;
     static uint64_t last_tick;
     if (!attempted) {
         attempted = 1;
@@ -3137,6 +3201,9 @@ static int vk_picture(const GxUniforms* u, int w, int h, int ow, int oh, GLuint 
         copy = link2(k_post_vert,
             "in vec2 v_uv; out vec4 o; uniform sampler2D u_src;\n"
             "void main() { o = texelFetch(u_src, ivec2(gl_FragCoord.xy), 0); }\n",0);
+        copy_mask = link2(k_post_vert,
+            "in vec2 v_uv; out vec4 o; uniform sampler2D u_src;\n"
+            "void main() { o = vec4(0.0, 0.0, 0.0, texelFetch(u_src, ivec2(gl_FragCoord.xy), 0).r); }\n",0);
     }
     RrPicture p = {0};
     p.abi = RR_GRAPHICS_ABI;
@@ -3167,6 +3234,15 @@ static int vk_picture(const GxUniforms* u, int w, int h, int ow, int oh, GLuint 
         p.sun[1] = 0.8f;
         p.sun[2] = -0.4f;
     }
+    /* The racer mask travels in the alpha of the scene copy. The sun direction at four times its length says so:
+     * the module only ever uses its direction, so an older module is not disturbed, and a newer module with an
+     * older game (length 1) leaves the alpha alone. No ABI change. */
+    int masked = g_chr_ready && (p.shadows > 0 || p.ao > 0);
+    if (masked) {
+        float l = sqrtf(p.sun[0] * p.sun[0] + p.sun[1] * p.sun[1] + p.sun[2] * p.sun[2]);
+        if (l > 1e-4f) for (int i = 0; i < 3; i++) p.sun[i] *= 4.0f / l;
+        else masked = 0;
+    }
     /* gx.vert applies viewport signs and FOV after the XF projection. */
     post_projection(u, &p.projection[0], &p.projection[1], &p.projection[2], &p.projection[3]);
     float sx = copysignf(1.0f, f32(u->xfr[0x1A])), sy = copysignf(1.0f, f32(u->xfr[0x1B]));
@@ -3192,6 +3268,11 @@ static int vk_picture(const GxUniforms* u, int w, int h, int ow, int oh, GLuint 
         p_glBindFramebuffer(GL_FRAMEBUFFER,io);
         p_glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,p.textures[i],0);
         if (i != 1 || p.mode >= 3) pp_pass_prog(copy,inputs[i],io,w,h);
+        if (i == 0 && masked) {
+            glColorMask(0, 0, 0, 1);
+            pp_pass_prog(copy_mask, g_chr_tex, io, w, h);
+            glColorMask(1, 1, 1, 1);
+        }
     }
     p_glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,0,0);
     if (!run(&p, 1)) {
@@ -3205,6 +3286,109 @@ static int vk_picture(const GxUniforms* u, int w, int h, int ow, int oh, GLuint 
     return 1;
 }
 #endif
+
+/* Racer mask (g_chr_tex, 1 = a racer's model is the nearest surface there): the racers' draws (GX_XR_RACER) again,
+ * flat, against the finished depth. The final picture holds sun shadows, ambient occlusion and ray shading back on
+ * it: those screen effects shaded the racers themselves, grey and muddy, on top of the game's own lighting of them
+ * (user, 2026-12-22: characters too dark and shadowy with the picture settings on; frozen-frame audit: Amy and the
+ * robot at the start line lost their colour with Ambient occlusion on Medium). Returns 0 when there is none. */
+static const char k_chr_vert[] =
+    "layout(std140) uniform GX { uvec4 bp[64]; uvec4 xfr[32]; uvec4 konst[2]; };\n"
+    "layout(std140) uniform GXT { uvec4 xtab[8]; };\n"
+    "uniform usamplerBuffer u_xfm; uniform vec2 u_jit;\n"
+    "in vec4 a_pos;\n"
+    "uint pick(uvec4 v, int c) { return c == 0 ? v.x : c == 1 ? v.y : c == 2 ? v.z : v.w; }\n"
+    "uint XR(int i) { return pick(xfr[i >> 2], i & 3); }\n"
+    "int slot(int i) { int c = i >> 6; return int(pick(xtab[c >> 2], c & 3)) * 64 + (i & 63); }\n"
+    "float XC(int i) { return uintBitsToFloat(texelFetch(u_xfm, slot(i)).r); }\n"
+    "void main() {\n"
+    "  int pm = int(a_pos.w) * 4;\n"
+    "  vec4 p4 = vec4(a_pos.xyz, 1.0);\n"
+    "  vec3 pv = vec3(dot(vec4(XC(pm), XC(pm + 1), XC(pm + 2), XC(pm + 3)), p4), dot(vec4(XC(pm + 4), XC(pm + 5), XC(pm + 6), XC(pm + 7)), p4),\n"
+    "                 dot(vec4(XC(pm + 8), XC(pm + 9), XC(pm + 10), XC(pm + 11)), p4));\n"
+    "  float P0 = uintBitsToFloat(XR(0x20)), P1 = uintBitsToFloat(XR(0x21)), P2 = uintBitsToFloat(XR(0x22));\n"
+    "  float P3 = uintBitsToFloat(XR(0x23)), P4 = uintBitsToFloat(XR(0x24)), P5 = uintBitsToFloat(XR(0x25));\n"
+    "  vec4 clip = vec4(P0 * pv.x + P1 * pv.z, P2 * pv.y + P3 * pv.z, P4 * pv.z + P5, -pv.z);\n"
+    "  float ac = uintBitsToFloat(XR(0x7C));\n"
+    "  if (ac > 1.0) clip.x = clip.x * ac;\n"
+    "  float fs = uintBitsToFloat(XR(0x7D));\n"
+    "  if (fs > 0.0 && fs != 1.0 && P2 != 0.0) { float m = 1.0 / (tan(fs * atan(1.0 / abs(P2))) * abs(P2)); clip.xy *= m; }\n"
+    "  float xs = uintBitsToFloat(XR(0x1A)), ys = uintBitsToFloat(XR(0x1B)), zs = uintBitsToFloat(XR(0x1C)), zo = uintBitsToFloat(XR(0x1F));\n"
+    "  gl_Position = vec4(clip.x * sign(xs), clip.y * sign(ys), (2.0 * zo / 16777215.0 - 1.0) * clip.w + 2.0 * zs / 16777215.0 * clip.z, clip.w);\n"
+    "  gl_Position.xy += u_jit * gl_Position.w;\n"
+    "}\n";
+static const char k_chr_frag[] = "out vec4 o;\nvoid main() { o = vec4(1.0); }\n";
+static GLuint link2(const char* vs, const char* fs, int a1);
+static int racer_mask_pass(int w, int h) {
+    GxFrame* f = g_post_frame;
+    if (!f || getenv("SR_NO_RACER_MASK")) return 0;
+    if (!g_chr_prog) {
+        g_chr_prog = link2(k_chr_vert, k_chr_frag, 0);
+        p_glUseProgram(g_chr_prog);
+        p_glUniformBlockBinding(g_chr_prog, p_glGetUniformBlockIndex(g_chr_prog, "GX"), 0);
+        p_glUniformBlockBinding(g_chr_prog, p_glGetUniformBlockIndex(g_chr_prog, "GXT"), 1);
+        p_glUniform1i(p_glGetUniformLocation(g_chr_prog, "u_xfm"), XFM_UNIT);
+        glGenTextures(1, &g_chr_tex);
+        p_glGenFramebuffers(1, &g_chr_fbo);
+    }
+    if (w != g_chr_w || h != g_chr_h) {
+        g_chr_w = w, g_chr_h = h;
+        glBindTexture(GL_TEXTURE_2D, g_chr_tex);
+        glTexImage2D(GL_TEXTURE_2D, 0, 0x8229 /* GL_R8 */, w, h, 0, 0x1903 /* GL_RED */, GL_UNSIGNED_BYTE, NULL);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    }
+    p_glBindFramebuffer(GL_FRAMEBUFFER, g_chr_fbo);
+    p_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g_chr_tex, 0);
+    p_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, g_efb_depth, 0);
+    glDisable(GL_SCISSOR_TEST);
+    glViewport(0, 0, w, h);
+    glColorMask(1, 1, 1, 1);
+    glClearColor(0, 0, 0, 0);
+    glClear(GL_COLOR_BUFFER_BIT);
+    p_glUseProgram(g_chr_prog);
+    p_glUniform2f(p_glGetUniformLocation(g_chr_prog, "u_jit"), g_jit[0], g_jit[1]);
+    p_glBindVertexArray(g_vao);
+    const GxUniforms* cur = NULL;
+    const GxCmd* state = NULL;
+    int drawn = 0;
+    glDisable(GL_BLEND);
+    glEnable(GL_DEPTH_TEST);
+    glDepthFunc(GL_LEQUAL);
+    glDepthMask(GL_FALSE);
+    glEnable(GL_POLYGON_OFFSET_FILL);
+    glPolygonOffset(-1.0f, -4.0f);
+    for (uint32_t i = 0; i <= g_post_upto && i < f->ncmds; i++) {
+        const GxCmd* c = &f->cmds[i];
+        if (c->type == GXC_STATE) {
+            state = c;
+            cur = &f->unis[c->a];
+        } else if (c->type == GXC_DRAW && cur && cur->xfr[0x26] == 0 && cur->xfr[GX_XR_RACER] && (cur->bp[0x40] & 0x10) &&
+                   c->prim == GXP_TRIANGLES) {
+            if (state) {
+                p_glBindBufferRange(GL_UNIFORM_BUFFER, 1, g_ubo_xt, (GLintptr)(g_xt_stride * state->b), sizeof(GxXTab));
+                p_glBindBufferRange(GL_UNIFORM_BUFFER, 0, g_ubo, (GLintptr)(g_ubo_stride * state->a), sizeof(GxUniforms));
+                apply_view(cur);
+                apply_cull(cur);
+                state = NULL;
+            }
+            glDrawElements(GL_TRIANGLES, (GLsizei)c->b, GL_UNSIGNED_INT, (const void*)((uintptr_t)c->a * 4));
+            drawn++;
+        }
+    }
+    glDisable(GL_POLYGON_OFFSET_FILL);
+    glDisable(GL_SCISSOR_TEST);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_CULL_FACE);
+    glColorMask(1, 1, 1, 1);
+    p_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, 0, 0);
+    p_glBindVertexArray(g_pp_vao);
+    static unsigned logn;
+    if (getenv("SR_CHRLOG") && logn++ % 120 == 0) rt_log("[chr] racer mask: %d draws", drawn);
+    return drawn > 0;
+}
 
 /* the motion pass (the frame's 3D draws up to the post point, with the previous matrices) and the resolve into
  * g_scene_tex */
@@ -3577,6 +3761,18 @@ static void execute(GxFrame* f) {
             if (!cur || (g_photo_draw && ipost && cur->xfr[0x26])) break;
             if (scanning && draw_no >= skip_lo && draw_no < skip_hi) { draw_no++; break; }
             draw_no++;
+            {   /* SR_PIPE_STATES=<file>: record what decides a Vulkan pipeline (gx_shader_key.c) */
+                static const char* ps = (const char*)1;
+                static unsigned ps_frame;
+                static const GxFrame* ps_last;
+                static uint32_t ps_i;
+                if (ps == (const char*)1) ps = getenv("SR_PIPE_STATES");
+                if (ps) {
+                    if (f != ps_last || i <= ps_i) ps_frame++;
+                    ps_last = f, ps_i = i;
+                    gx_pipe_state_record(cur->bp, c->prim, ps_frame, ps);
+                }
+            }
             if (g_debug_frame) {
                 char t[160] = "";
                 int n = 0;
@@ -4009,6 +4205,74 @@ static void ip_pump(void) {
     input_pump();
 }
 
+/* SR_AUDIT=<file> with SR_AUDIT_AT=<picture>[,<picture>...] (testing, PC): at those shown pictures of a race the
+ * game is held and the same frame is drawn again with each line of the file ("name key=value,key=value ..."; the
+ * line named "base" is applied before every other line), 24 times each so that eased and temporal effects settle,
+ * and saved as build/audit/<picture>_<name>.png with the GPU time in the log. Every picture option is then compared
+ * on exactly the same frame (two runs of a race never show the same frame). */
+static void audit_loop(GxFrame* f) {
+    static const char* file = (const char*)1;
+    static const char* at;
+    if (file == (const char*)1) file = getenv("SR_AUDIT"), at = getenv("SR_AUDIT_AT");
+    if (!file || !at || !f->in_race) return;
+    int hit = 0;
+    for (const char* q = at; q && *q; q = strchr(q, ',') ? strchr(q, ',') + 1 : NULL)
+        if ((unsigned)atoi(q) == g_presented) hit = 1;
+    if (!hit) return;
+    FILE* in = fopen(file, "r");
+    if (!in) { rt_log("[audit] cannot open %s", file); return; }
+    int settings_test_set(const char* key, int v);
+    unsigned point = g_presented;
+    Settings keep = g_settings;
+    char base[2048] = "", line[2048];
+    rt_host_pause(1);
+#ifdef _WIN32
+    _mkdir("build"); _mkdir("build/audit");
+#else
+    mkdir("build", 0777); mkdir("build/audit", 0777);
+#endif
+    while (fgets(line, sizeof line, in) && !g_quit) {
+        char name[64];
+        int used = 0;
+        if (sscanf(line, "%63s %n", name, &used) < 1 || name[0] == '#') continue;
+        if (!strcmp(name, "base")) snprintf(base, sizeof base, "%s", line + used);
+        g_settings = keep;
+        g_chr_view = 0;
+        for (int pass = 0; pass < 2; pass++) {
+            char buf[2048];
+            snprintf(buf, sizeof buf, "%s", pass ? line + used : base);
+            for (char* t = strtok(buf, ", \r\n"); t; t = strtok(NULL, ", \r\n")) {
+                char* eq = strchr(t, '=');
+                if (!eq) continue;
+                *eq = 0;
+                if (!strcmp(t, "chr_view")) { g_chr_view = atoi(eq + 1); continue; }
+                if (!settings_test_set(t, atoi(eq + 1))) rt_log("[audit] unknown setting %s", t);
+            }
+        }
+        float gpu = 0;
+        /* temporal smoothing and upscaling need a pair of frames: this one, twice (nothing moves) */
+        g_ip_fa = g_ip_fb = NULL;
+        if (g_settings.taa) {
+            ip_frame_info(f, &g_ip_info[f - g_frames]);
+            g_ip_fa = g_ip_fb = f;
+            ip_match(f, &g_ip_info[f - g_frames], f, &g_ip_info[f - g_frames]);
+        }
+        for (int k = 0; k < 40 && !g_quit; k++) {
+            ip_pump();
+            if (k == 39) snprintf(g_audit_path, sizeof g_audit_path, "build/audit/%u_%s.png", point, name);
+            execute(f);
+            if (k >= 24) gpu += (float)g_audit_ns * 1e-6f / 16.0f;
+        }
+        rt_log("[audit] %u %s gpu %.2f ms", point, name, gpu);
+    }
+    fclose(in);
+    g_settings = keep;
+    g_ip_fa = g_ip_fb = NULL;
+    g_presented = point + 1;
+    g_hist_valid = 0;
+    rt_host_pause(0);
+}
+
 /* Keep this frame alive while the camera moves. Only the host image changes.
  * The game already culled geometry outside the original view. */
 static void photo_loop(GxFrame* f) {
@@ -4275,6 +4539,7 @@ static int render_thread(void* arg) {
             }
             execute(f);
             photo_loop(f);
+            audit_loop(f);
             retire(f);
             g_debug_frame = 0;
         }

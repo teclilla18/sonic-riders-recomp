@@ -44,8 +44,8 @@ static const float k_boost[3] = {1.0f, 1.10f, 1.20f};
 static const float k_drift[3] = {1.0f, 1.10f, 1.25f};
 /* Super only, Riders Rebuilt on: target top/drift/boost from the unmodified 182/100/250 live baseline.
  * Ratios preserve stat mods; always multiply the captured unscaled field, including the Base tier. */
-static float k_super(int f, int ext) {  /* super_tuning.h: the balanced or classic preset */
-    const SuperTune* t = super_tune();
+static float k_super(int f, int ext) {  /* super_tuning.h: the balanced or Limit Break speeds */
+    const SuperTune* t = super_speed_tune();
     return f == 0 ? super_top_speed(t, ext) / 182.0f : f == 1 ? t->drift[ext] / 100.0f : t->boost[ext] / 250.0f;
 }
 
@@ -65,6 +65,7 @@ typedef struct {
     int applied;                 /* owned writes, including Super's balanced Base tier (ext == 0) */
     uint32_t cost_base, cost_wrote;  /* Super balanced: the block's boost cost (+0x28, fuel) before / as written */
     int cost_on;
+    uint32_t tune;               /* Chaos Emerald: the options the values were written with (super_tune_state) */
 } LvRacer;
 static LvRacer g_lv[8];
 /* boost_hold.c: a racer's Riders Rebuilt tier, 0 = base, 1 = Lv. 4, 2 = Lv. 5 */
@@ -74,6 +75,13 @@ int lv_tier(uint32_t racer) {
     return g_lv[d / GAME_PLAYER_SIZE].ext;
 }
 static const uint32_t k_off[3] = {OFF_TOP, OFF_DRIFT, OFF_BOOST};
+
+/* Limit Break, its parts and the 25-ring boost as one word: a change (the F1 menu in an offline race) rewrites the
+ * racer's values at once instead of at the next level change */
+static uint32_t super_tune_state(void) {
+    return 1u | (uint32_t)(settings_super_classic() != 0) << 1 | (uint32_t)settings_emerald_boost_25() << 2 |
+           (uint32_t)settings_limit_break(SUPER_OPT_LB_SPEED) << 3 | (uint32_t)settings_limit_break(SUPER_OPT_LB_COST) << 4;
+}
 
 /* patches.txt: "Keep gear level" for this racer (not for a Chaos Emerald rider, whose rings are the air) */
 int racer_uses_super_tuning(uint32_t racer);
@@ -85,16 +93,24 @@ static int racer_index(uint32_t racer) {
     return (int)(d / GAME_PLAYER_SIZE);
 }
 
+/* Every racer on the Chaos Emerald gear, whoever rides it: decided by the gear, never by the character. (Until
+ * NET_COMPAT 50 only Super Sonic was tuned online: the replay of an older online recording keeps that.) */
 int racer_uses_super_tuning(uint32_t racer) {
+    if (settings_original_rules()) return 0;  /* the game's own Super Sonic */
     return ld8(racer + GAME_RACER_GEAR) == GAME_GEAR_CHAOS_EMERALD &&
-           (ld8(racer + GAME_RACER_CHARACTER) == GAME_CHAR_SUPER_SONIC || !netplay_no_cpus());
+           (settings_emerald_tuning_online() || !netplay_no_cpus() ||
+            ld8(racer + GAME_RACER_CHARACTER) == GAME_CHAR_SUPER_SONIC);
 }
 
+/* A Chaos Emerald rider's rings at the start: 60 (option "Start with 60 rings", on by default, offline and online);
+ * without it 50 offline and the game's own 30 online, as before the option. */
 uint32_t lv_starting_fuel(uint32_t racer, uint32_t original) {
-    if (ld8(racer + GAME_RACER_GEAR) != GAME_GEAR_CHAOS_EMERALD || !netplay_emerald_start_50())
-        return original;
+    if (ld8(racer + GAME_RACER_GEAR) != GAME_GEAR_CHAOS_EMERALD) return original;
+    if (settings_original_rules()) return original;
     uint32_t level = ld8(racer + 0x102Eu);
     uint32_t max_air = ld32(racer + 0x8F8u + level * 0x38u);
+    if (settings_emerald_start_60()) return (uint32_t)((uint64_t)max_air * 60u / 100u);
+    if (!netplay_emerald_start_50()) return original;
     return max_air / 2u + max_air % 2u;
 }
 
@@ -221,7 +237,7 @@ uint32_t lv_reward_site(uint32_t site, uint32_t racer, uint32_t value) {
     int32_t gain = (int32_t)(value - old);
     if (gain <= 0 || !settings_ring_replenish()) return value;
     uint32_t g = (uint32_t)gain, paid;
-    const SuperTune* tu = super_tune();
+    const SuperTune* tu = super_reward_tune();
     uint32_t ring = ld32(racer + 0x8DCu + 0x1Cu) / 100u;  /* fuel per ring */
     if (site == 0x8187BCACu) {
         paid = g * tu->grind_num / tu->grind_den;
@@ -293,11 +309,11 @@ uint32_t lv_super_rewards(uint32_t racer, uint32_t rewards, uint32_t original) {
     /* The sites' part is already tuned. Landing ranks C through X award 20,000 to 100,000 units.
      * Super Sonic gets the same fraction of his tuned X-rank ring reward. */
     /* classic (v0.9.0): what the sites did not pay also counted as a trick; balanced: only real landings */
-    uint32_t done = settings_super_classic() ? paid : raw;
+    uint32_t done = settings_limit_break(SUPER_OPT_LB_RINGS) ? paid : raw;
     uint32_t rest = rewards > done ? rewards - done : 0;
     uint32_t max_air = ld32(racer + 0x8DCu + 0x1Cu), ring = max_air / 100u;
     uint32_t reward = rest > SUPER_TRICK_X_REWARD ? SUPER_TRICK_X_REWARD : rest;
-    uint64_t t = (uint64_t)reward * super_ring_tune()->trick_x_rings * ring / SUPER_TRICK_X_REWARD;
+    uint64_t t = (uint64_t)reward * super_trick_x_rings() * ring / SUPER_TRICK_X_REWARD;
     uint32_t trick = (uint32_t)t;
     if (rest && getenv("SR_BOOSTLOG"))
         rt_log("[trick] racer %d: landing reward %u (paid %u), state %u, anim %u", i, rest, trick, ld8(racer + 0x1034u),
@@ -347,6 +363,13 @@ void lv_racer_reset(uint32_t racer) {
     memset(&g_lv[i], 0, sizeof g_lv[i]);
 }
 
+/* the level a racer's gear shows, 1-5 (own_ach.c) */
+int lv_level(uint32_t racer) {
+    int i = racer_index(racer);
+    if (i < 0) return 0;
+    return g_lv[i].valid && g_lv[i].ext ? 3 + g_lv[i].ext : ld8(racer + 0x102Eu) + 1;
+}
+
 /* Before the game's race initialization; identical stats in consecutive races are still a new owner. */
 void lv_race_reset(void) {
     for (int i = 0; i < 8; i++) restore_level(GAME_PLAYERS + (uint32_t)i * GAME_PLAYER_SIZE, &g_lv[i]);
@@ -363,10 +386,15 @@ static void write_level(uint32_t racer, LvRacer* r, int ext) {
     }
     if (ext > r->ext) r->levelup = 1;
     if (ext != r->ext) rt_log("[levels] racer %d: Lv. %d (rings %u)", racer_index(racer), 3 + ext, ld32(racer + 0xB98));
-    /* balanced Super Sonic: each boost costs boost_cost_rings rings (1 ring = max air / 100) */
-    uint32_t rings_cost = balance ? super_ring_tune()->boost_cost_rings : 0;
+    /* Chaos Emerald riders: each boost costs this many rings (1 ring = max air / 100); 0 = the gear's own cost
+     * (super_tuning.h super_boost_cost_rings: 25, 40 with the 25-ring option off, the gear's with Limit Break) */
+    uint32_t rings_cost = balance ? super_boost_cost_rings() : 0;
     if (rings_cost) {
-        r->cost_wrote = ld32(racer + r->block + 0x1Cu) / 100u * rings_cost;
+        uint32_t cost = ld32(racer + r->block + 0x1Cu) / 100u * rings_cost;
+        if (cost && (!r->cost_on || cost != r->cost_wrote))
+            rt_log("[levels] racer %d: a boost costs %u rings (%u fuel; the gear's own %u)", racer_index(racer),
+                   rings_cost, cost, r->cost_base);
+        r->cost_wrote = cost;
         st32(racer + r->block + OFF_COST, r->cost_wrote);
         r->cost_on = 1;
     } else if (r->cost_on) {
@@ -411,10 +439,12 @@ void lv_racer_update(uint32_t racer) {
         if (!r->valid || !r->cost_on || cur != r->cost_wrote) { if (!r->cost_on || cur != r->cost_wrote) r->cost_base = cur; changed |= r->cost_on && cur != r->cost_wrote; }
     }
     r->block = block; r->identity = identity; r->valid = 1;
+    uint32_t tune_state = super ? super_tune_state() : 0;
+    if (tune_state != r->tune) { r->tune = tune_state; changed = 1; }
     int want = 0;
     if (g_ring_cap != 100 && (super || ld8(racer + 0x102E) == 2)) {
         uint32_t rings = ld32(racer + 0xB98);
-        const SuperRingTune* tune = super ? super_ring_tune() : NULL;
+        const SuperRingTune* tune = super ? super_level_rings() : NULL;
         int legacy = !super && settings_legacy_gear_levels();
         uint32_t lv4 = tune ? tune->lv4_rings : (legacy ? 200 : settings_test_ring_thresholds() ? 100 : LV4_RINGS);
         uint32_t lv5 = tune ? tune->lv5_rings : (legacy ? 300 : LV5_RINGS);
@@ -773,11 +803,11 @@ void lv_texture_decoded(GxTexture* t) {
  * gives him SPIN_FUEL here (1600, about 1.45 rings), up to the Riders Rebuilt ceiling (lv_super_air_cap). patches.txt: the turn is
  * counted at 818A78E8 (racer r3: +0xA04 bit 31), once per turn. */
 void lv_super_spin_turn(uint32_t racer) {
-    if (!settings_ring_replenish() || !racer_uses_super_tuning(racer) || !super_tune()->spin_fuel) return;
+    if (!settings_ring_replenish() || !racer_uses_super_tuning(racer) || !super_reward_tune()->spin_fuel) return;
     uint32_t max_air = ld32(racer + 0x8DCu + 0x1Cu), air = ld32(racer + 0x984u);
     if (!max_air || (int32_t)air < 0) return;
     uint64_t cap = (uint64_t)max_air * (uint32_t)g_ring_cap / 100u,
-             now = (uint64_t)air + super_tune()->spin_fuel;
+             now = (uint64_t)air + super_reward_tune()->spin_fuel;
     if (now > cap) now = cap;
     st32(racer + 0x984u, (uint32_t)now);
     if (getenv("SR_BOOSTLOG")) rt_log("[spin] Super Sonic turn: fuel %u -> %u", air, (uint32_t)now);

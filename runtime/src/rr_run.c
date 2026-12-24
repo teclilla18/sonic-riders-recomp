@@ -57,6 +57,7 @@ typedef struct {
     float authored_start;         /* 0..1, driven by the director's countdown phase */
     float launch;                 /* blast-off after the ready stance, 1 -> 0 */
     int ab_on;                    /* arms-back latch */
+    uint32_t last_anim_log;       /* SR_FLYLOG: the animation at the last look */
     float gait_kmh;               /* speed the gaits follow: moves only when the speed leaves a +-spd_hyst band */
     int race_scene, scene_known;
     uint32_t last_anim_step;
@@ -1532,7 +1533,14 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
     if (shoes && !sk->menu && rstate == 5 && (anim == 27 || anim == 28)) native_skate_pose = 1;
     /* walking backwards (stick pulled back at a standstill, as on skates out of air): the skate gear's own animation 23
      * (user, 2026-12-18; log: state 5, animation 1 -> 23 while the stick is back, 23 -> 1 on release) */
-    if (shoes && !sk->menu && rstate == 5 && anim == 23) native_skate_pose = 1;
+    /* Only at a standstill or moving backwards: the game asks for the same animation 23 when he brakes at speed, and
+     * on skates that one is the look over the shoulder, so he dropped out of his run into the skating pose for a
+     * moment (user, 2026-12-22: remove the look back altogether). At speed he keeps running. */
+    if (shoes && !sk->menu && rstate == 5 && anim == 23 && (reversing || kmh < 20.0f)) native_skate_pose = 1;
+    if (shoes && !sk->menu && rstate == 5 && anim == 23 && sk->index == 0 && getenv("SR_FLYLOG") &&
+        st->last_anim_log != 23)
+        rt_log("[rrmot] step %u animation 23 at %.0f km/h, skating pose %d", step, kmh, native_skate_pose);
+    if (sk->index == 0) st->last_anim_log = anim;
     if (!st->scene_known) {  /* the race scene opens on animation 86 (the intro scene does not) [likely] */
         st->race_scene = anim == 86;
         st->scene_known = 1;

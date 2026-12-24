@@ -22,6 +22,7 @@ import hashlib
 import json
 import os
 import platform
+import re
 import shlex
 import shutil
 import stat
@@ -36,6 +37,12 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ISO_SHA1 = "ce0cecf57034bef8bab7d6f588ce92c85a849613"
 LOG = os.path.join(ROOT, "setup.log")
 STEPS = 6
+# --prepare (RecompLauncher's setup step, RidersRebuilt.sh): "progress 0.4 text" lines, the reason of a failure last,
+# and nothing written outside the game's folder
+PREPARE = False
+STEP_AT = (0, 0.01, 0.03, 0.25, 0.28, 0.32, 0.97, 1)  # where each step starts, 0-1
+BUILD_AT = (0.32, 0.97)
+_step = 0
 
 
 def log(msg="", color=""):
@@ -48,12 +55,29 @@ def log(msg="", color=""):
         f.write(msg + "\n")
 
 
+def progress(part, msg):
+    if PREPARE:
+        print("progress %.3f %s" % (part, msg), flush=True)
+
+
 def step(n, msg):
+    global _step
+    _step = n
+    progress(STEP_AT[n], msg)
     log()
     log("== %d/%d  %s" % (n, STEPS, msg), "cyan")
 
 
 def fail(msg, hint=""):
+    if PREPARE:
+        with open(LOG, "a", encoding="utf-8") as f:
+            f.write("SETUP FAILED: %s\n%s\n" % (msg, hint))
+        if _step == 1:  # the disc image: the launcher asks for another one
+            print("wrong-input game " + msg, flush=True)
+        print(msg, flush=True)
+        if hint:
+            print(hint, flush=True)
+        sys.exit(1)
     log()
     log("SETUP FAILED: " + msg, "red")
     if hint:
@@ -84,11 +108,93 @@ def run(what, cmd, cwd=ROOT, env=None):
         for line in p.stdout:
             f.write("  " + line)
             tail = (tail + [line.rstrip()])[-30:]
+            m = re.match(r"\[(\d+)/(\d+)\]", line) if PREPARE else None
+            if m:  # ninja's counter
+                n, of = int(m.group(1)), int(m.group(2))
+                progress(BUILD_AT[0] + (BUILD_AT[1] - BUILD_AT[0]) * min(n, of) / max(of, 1), "Building the game: %d of %d" % (n, of))
+                continue
             if line.startswith("[") or "error" in line.lower() or "RECOMP" in line:
                 print("  " + line.rstrip()[:160], flush=True)
     if p.wait() != 0:
         log("\n".join("  " + t for t in tail[-12:]))
         fail("%s failed (exit code %d)." % (what, p.returncode))
+
+
+# ---------------------------------------------------------------- RecompLauncher's setup step
+def release_version():
+    try:
+        with open(os.path.join(ROOT, "VERSION"), encoding="utf-8") as f:
+            return f.readline().strip()
+    except OSError:
+        return ""
+
+
+def prepared_file():
+    return os.path.join(os.environ.get("RECOMPLAUNCHER_DATA") or os.path.join(ROOT, "build"), "prepared.txt")
+
+
+def kept_iso():
+    """the disc image an earlier setup kept in baserom/ ("" when there is none)"""
+    d = os.path.join(ROOT, "baserom")
+    names = sorted(n for n in os.listdir(d) if n.lower().endswith(".iso")) if os.path.isdir(d) else []
+    return next((os.path.join(d, n) for n in names if os.path.isfile(os.path.join(d, n))), "")
+
+
+def prepare_begin(exe, iso):
+    """--prepare runs again after every new version: a game that is already this version is left alone. Returns the
+    disc image to use; without a picked one, the kept one. prepared.txt goes away until the build has finished, so a
+    cancelled one never looks finished."""
+    global PREPARE, _step
+    PREPARE, _step = True, 1
+    version, mark = release_version(), prepared_file()
+    if version and os.path.isfile(exe) and os.path.isfile(os.path.join(ROOT, "Sonic Riders.sh")) and kept_iso():
+        with open(exe, "rb") as f:
+            if version.encode() in f.read():
+                prepare_done()
+                print("progress 1 Already built", flush=True)
+                sys.exit(0)
+    if os.path.isfile(mark):
+        os.remove(mark)
+    iso = iso or kept_iso()
+    if not iso:
+        fail("Pick your Sonic Riders (USA) disc image.")
+    return iso
+
+
+def prepare_done():
+    os.makedirs(os.path.dirname(prepared_file()), exist_ok=True)
+    with open(prepared_file(), "w", encoding="utf-8") as f:
+        f.write(release_version() + "\n")
+
+
+def keep_iso(iso, iso_size):
+    """the disc image into this folder's baserom/, where the game reads it"""
+    baserom = os.path.join(ROOT, "baserom")
+    os.makedirs(baserom, exist_ok=True)
+    if any(n.endswith(".iso") and os.path.getsize(os.path.join(baserom, n)) == iso_size
+           for n in os.listdir(baserom) if os.path.exists(os.path.join(baserom, n))):
+        return
+    dest = os.path.join(baserom, os.path.basename(iso) if iso.endswith(".iso") else "SonicRiders.iso")
+    if os.path.lexists(dest):
+        os.remove(dest)
+    try:
+        os.link(iso, dest)
+        log("Linked the disc image into baserom/.")
+    except OSError:
+        if PREPARE:  # a real copy: the game plays, and updates build, without the player's file
+            log("Copying the disc image into baserom/ ...")
+            shutil.copyfile(iso, dest + ".part")
+            os.replace(dest + ".part", dest)
+        else:
+            os.symlink(iso, dest)
+            log("Linked the disc image into baserom/ (a symbolic link: keep the image where it is).")
+
+
+def install_exe(built, exe):
+    """under another name first, so a setup stopped in the middle never leaves half a program"""
+    os.makedirs(os.path.dirname(exe), exist_ok=True)
+    shutil.copy2(built, exe + ".new")
+    os.replace(exe + ".new", exe)
 
 
 # ---------------------------------------------------------------- disc image
@@ -345,7 +451,7 @@ def write_zig_wrappers(zig, tools, arch):
     log("Zig target: %s (bundled development files, system glibc/SDL2/OpenGL)." % target)
     # Ninja runs $cc/$cxx through the shell; keep the existing no-spaces tools rule.
     wrap = os.path.join(tools, "zig-bin")
-    if " " in wrap:
+    if " " in wrap and not PREPARE:
         fail("The tools folder must not contain spaces: %s" % tools, "Pass another one with --tools DIR.")
     os.makedirs(wrap, exist_ok=True)
     commands = []
@@ -423,10 +529,15 @@ def main():
     ap.add_argument("--compiler", choices=["auto", "system", "zig"], default="auto",
                     help="auto: a system compiler with musttail support, else download Zig (default)")
     ap.add_argument("--desktop-shortcut", choices=["", "yes", "no"], default="", help="also put a shortcut on the desktop")
+    ap.add_argument("--prepare", action="store_true", help="for launchers: see RidersRebuilt.sh")
     a = ap.parse_args()
 
     with open(LOG, "w", encoding="utf-8") as f:
         f.write("Sonic Riders setup (Linux) %s\n" % time.strftime("%Y-%m-%d %H:%M:%S"))
+    if a.prepare:
+        a.iso = prepare_begin(os.path.join(ROOT, "build", "host-linux", "sonicriders"), a.iso)
+        if os.environ.get("RECOMPLAUNCHER_DATA"):
+            a.tools = os.path.join(os.environ["RECOMPLAUNCHER_DATA"], "tools")
     log("Sonic Riders setup for Linux / Steam Deck")
     log("System: %s %s, Python %s" % (platform.system(), platform.machine(), platform.python_version()))
     try:
@@ -512,19 +623,7 @@ def main():
         [sys.executable, "-I", os.path.join(ROOT, "tools", "build_workdir.py"), "sync", ROOT, work])
     os.makedirs(os.path.join(work, "baserom"), exist_ok=True)
     run("extract main.dol and _Main.rel", [sys.executable, "-I", "tools/extract_iso.py", iso, "baserom", "--no-verify-iso"], cwd=work)
-    baserom = os.path.join(ROOT, "baserom")  # the game reads the disc image from this folder's baserom/
-    os.makedirs(baserom, exist_ok=True)
-    if not any(n.endswith(".iso") and os.path.getsize(os.path.join(baserom, n)) == iso_size
-               for n in os.listdir(baserom) if os.path.exists(os.path.join(baserom, n))):
-        dest = os.path.join(baserom, os.path.basename(iso) if iso.endswith(".iso") else "SonicRiders.iso")
-        if os.path.lexists(dest):
-            os.remove(dest)
-        try:
-            os.link(iso, dest)
-            log("Linked the disc image into baserom/.")
-        except OSError:
-            os.symlink(iso, dest)
-            log("Linked the disc image into baserom/ (a symbolic link: keep the image where it is).")
+    keep_iso(iso, iso_size)
     os.makedirs(os.path.join(ROOT, "build"), exist_ok=True)
     icon = os.path.join(ROOT, "setup", "icon.png")  # the fan-made icon by cedry2kio (README credits)
     if not os.path.isfile(icon):
@@ -537,20 +636,25 @@ def main():
 
     # 5 -------------------------------------------------------------
     step(5, "Recompiling and building (the first time takes a while; updates only rebuild what changed)")
+    if " " in tools:  # the build's commands are split at spaces: name the tools from the build folder (<tools>/build)
+        conf_args = [os.path.relpath(x, work) if x.startswith(tools + os.sep) else x for x in conf_args]
     run("configure", [sys.executable, "configure.py", "--target", "host", "--toolchain", "linux"] + conf_args, cwd=work)
     run("build the Linux version", [ninja], cwd=work)
     built = os.path.join(work, "build", "host-linux", "sonicriders")
     if not os.path.isfile(built):
         fail("The build finished but %s is missing." % built)
     exe = os.path.join(ROOT, "build", "host-linux", "sonicriders")
-    os.makedirs(os.path.dirname(exe), exist_ok=True)
-    shutil.copy2(built, exe)
+    install_exe(built, exe)
     log("Built %s" % os.path.relpath(exe, ROOT), "green")
 
     # 6 -------------------------------------------------------------
     step(6, "Installing")
     launcher = write_launcher(exe)
     log("Created the launcher 'Sonic Riders.sh' in this folder.")
+    if PREPARE:  # no menu entry, no desktop shortcut: the launcher that asked starts the game
+        prepare_done()
+        progress(1, "Ready to play")
+        return
     # a test build (VERSION says "-test") gets its own menu entry and shortcut name, so an official install's
     # 'Sonic Riders' entry keeps starting the official game (testers keep both, user 2026-12-19)
     try:

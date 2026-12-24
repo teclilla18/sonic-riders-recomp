@@ -120,6 +120,9 @@ def check_brew_tools(assume_yes, ios=True, mac=False):
     if not brew:
         fail("Homebrew is needed for two small build tools (%s)." % " and ".join(missing),
              "Install Homebrew (https://brew.sh: paste its one-line command into Terminal), then run this setup again.")
+    if S.PREPARE:  # a launcher's setup step installs nothing into the system
+        fail("Two small build tools from Homebrew are missing: %s." % " and ".join(missing),
+             "Paste this into Terminal, then set up again: brew install %s" % " ".join(missing))
     if not ask("Install %s with Homebrew now? (y/n)" % " and ".join(missing), "y", assume_yes).lower().startswith("y"):
         fail("%s are needed." % " and ".join(missing), "Run: brew install %s, then this setup again." % " ".join(missing))
     run("brew install " + " ".join(missing), [brew, "install"] + missing)
@@ -209,7 +212,7 @@ EXTRAS = ("sonic-drift.rrdrift", "sonic-shoes-boost-aura.glb", "super-boost-aura
 MAC_DATA = os.path.join(os.path.expanduser("~"), "Riders Rebuilt")
 
 
-def mac_game(tools, iso, dtk, imgui):
+def mac_game(tools, iso, dtk, imgui, iso_size=0):
     """the game for this Mac: build in <tools>/build-mac (kept, so updates rebuild only what changed), then the data
     folder and the Desktop app. Returns the app's path."""
     work = os.path.join(tools, "build-mac")
@@ -220,12 +223,22 @@ def mac_game(tools, iso, dtk, imgui):
     run("extract main.dol and _Main.rel", [sys.executable, "-I", "tools/extract_iso.py", iso, "baserom", "--no-verify-iso"],
         cwd=work)
     run("decomp-toolkit analysis", [sys.executable, "-I", "tools/build_workdir.py", "dtk", work, dtk], cwd=work)
+    if " " in tools:  # as on Linux: the build's commands are split at spaces
+        imgui = os.path.relpath(imgui, work)
     run("configure (Mac)", [sys.executable, "configure.py", "--target", "host", "--toolchain", "mac", "--imgui", imgui],
         cwd=work)
     run("build the Mac game", ["ninja"], cwd=work)
     exe = os.path.join(work, "build", "host-mac", "sonicriders")
     if not os.path.isfile(exe):
         fail("The Mac build finished but %s is missing." % exe)
+    if S.PREPARE:  # RidersRebuilt.sh: everything stays in this folder, which already holds the extra files
+        here = os.path.join(ROOT, "build", "host-mac", "sonicriders")
+        S.install_exe(exe, here)
+        S.keep_iso(iso, iso_size)
+        S.write_launcher(here)
+        S.prepare_done()
+        S.progress(1, "Ready to play")
+        return here
     os.makedirs(MAC_DATA, exist_ok=True)
     if any(n.lower().endswith(".iso") for n in os.listdir(MAC_DATA)):
         log("Your disc image is already in %s." % MAC_DATA)
@@ -337,11 +350,19 @@ def main():
     ap.add_argument("--device", default="", help="which connected device (name or id) when there are several")
     ap.add_argument("--unsigned", action="store_true", help="build an unsigned .ipa even with an Apple ID in Xcode")
     ap.add_argument("--ipa-dir", default=IPA_DIR, help="where SonicRiders.ipa is copied (default ~/Desktop/Sonic Riders iOS)")
+    ap.add_argument("--prepare", action="store_true", help="for launchers: see RidersRebuilt.sh (--for mac)")
     a = ap.parse_args()
     ipa_dir = os.path.abspath(os.path.expanduser(a.ipa_dir))
 
     with open(S.LOG, "w", encoding="utf-8") as f:
         f.write("Sonic Riders setup (iOS, on a Mac) %s\n" % time.strftime("%Y-%m-%d %H:%M:%S"))
+    if a.prepare:
+        a.target = "mac"
+        a.iso = S.prepare_begin(os.path.join(ROOT, "build", "host-mac", "sonicriders"), a.iso)
+        S.BUILD_AT = (0.10, 0.97)  # the Mac game builds inside step 3
+        S.STEP_AT = (0, 0.01, 0.02, 0.03, 0.97, 0.98, 0.99, 1)
+        if os.environ.get("RECOMPLAUNCHER_DATA"):
+            a.tools = os.path.join(os.environ["RECOMPLAUNCHER_DATA"], "tools")
     log("Sonic Riders setup for this Mac, iPhone and iPad")
     log("System: macOS %s %s, Python %s" % (platform.mac_ver()[0], platform.machine(), platform.python_version()))
     if platform.system() != "Darwin":
@@ -351,7 +372,7 @@ def main():
     if not os.path.isfile(os.path.join(ROOT, "configure.py")):
         fail("This does not look like the complete release folder (configure.py is missing).",
              "Extract the whole zip first, then run the installer from inside it.")
-    if " " in ROOT or not ROOT.isascii():
+    if (" " in ROOT and not S.PREPARE) or not ROOT.isascii():
         fail("This folder's path has spaces or non-English letters: %s" % ROOT,
              "Move the folder to e.g. ~/SonicRiders (Finder: drag it into your home folder) and run it again.")
     import json
@@ -401,7 +422,7 @@ def main():
     # 3 -------------------------------------------------------------
     step(3, "Tools (downloaded once, checked by SHA-256)")
     tools = os.path.abspath(os.path.expanduser(a.tools))
-    if " " in tools:
+    if " " in tools and not S.PREPARE:
         fail("The tools folder must not contain spaces: %s" % tools, "Pass another one with --tools DIR.")
     os.makedirs(tools, exist_ok=True)
     log("Tools folder: %s" % tools)
@@ -415,7 +436,9 @@ def main():
     if want_mac:
         log()
         log("Building the game for this Mac (10-20 minutes the first time; updates only rebuild what changed)", "cyan")
-        mac_app = mac_game(tools, iso, dtk, imgui)
+        mac_app = mac_game(tools, iso, dtk, imgui, iso_size)
+        if S.PREPARE:
+            return
         log("Built %s" % mac_app, "green")
         if not want_ios:
             log()

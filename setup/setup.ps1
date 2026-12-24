@@ -334,12 +334,18 @@ if ($Icon -and $doPc -and $Icon -notmatch "\.ico$") {
 # ---------------------------------------------------------------- toolchain
 Step "3/7  Toolchain (downloaded once, checked by SHA-256)"
 $tc = Get-Content -Raw (Join-Path $PSScriptRoot "toolchain.json") | ConvertFrom-Json
+$pcOnly = $doPc -and -not ($doSwitch -or $doSwitch2 -or $doAndroid -or $doPs5)
+if (-not $ToolsDir -and $pcOnly -and $env:RECOMPLAUNCHER_DATA) {
+    # started by RecompLauncher: everything stays in the game's own folder ({data}), so it moves and uninstalls with it
+    $ToolsDir = Join-Path $env:RECOMPLAUNCHER_DATA "tools"
+}
 if (-not $ToolsDir) {
     $ToolsDir = Join-Path $env:LOCALAPPDATA "SonicRidersSetup\tools"
     # devkitPro paths must not contain spaces, and no tool path may have letters outside English
     if ($ToolsDir -match "[^!-~]") { $ToolsDir = Join-Path $env:SystemDrive "SonicRidersTools" }
 }
-if ($ToolsDir -match "[^!-~]") { Fail "The tools folder must not contain spaces or non-English letters: $ToolsDir" "Pass -ToolsDir C:\SonicRidersTools (or another such folder)." }
+# the PC build copes with spaces (configure.py cmd_path); devkitPro and the others can't
+if ($ToolsDir -match "[^!-~]" -and -not ($pcOnly -and $ToolsDir -notmatch "[^ -~]")) { Fail "The tools folder must not contain spaces or non-English letters: $ToolsDir" "Pass -ToolsDir C:\SonicRidersTools (or another such folder)." }
 $dlDir = Join-Path $ToolsDir "downloads"
 New-Item -ItemType Directory -Force -Path $dlDir | Out-Null
 Log "Tools folder: $ToolsDir"
@@ -674,7 +680,9 @@ function Copy-Built([string]$rel) {
     $src = Join-Path $Work $rel; $dst = Join-Path $Root $rel
     if (-not (Test-Path -LiteralPath $src)) { return $null }
     New-Item -ItemType Directory -Force -Path (Split-Path $dst) | Out-Null
-    Copy-Item -LiteralPath $src $dst -Force
+    # under another name first: a setup stopped in the middle never leaves half a program that looks finished
+    Copy-Item -LiteralPath $src "$dst.new" -Force
+    Move-Item -LiteralPath "$dst.new" $dst -Force
     return $dst
 }
 
@@ -732,7 +740,7 @@ if ($doPc) {
     # optional picture extras bundled in a test zip (Graphics\: FSR / DLSS module, skies): the game looks for
     # them in %LOCALAPPDATA%\RidersRebuilt\Graphics, so copy them there (same as "Install picture extras.bat")
     $gfx = Join-Path $Root "Graphics"
-    if (Test-Path (Join-Path $gfx "rr_graphics.dll")) {
+    if ((Test-Path (Join-Path $gfx "rr_graphics.dll")) -and -not $env:RECOMPLAUNCHER_DATA) {
         $gfxDest = Join-Path $env:LOCALAPPDATA "RidersRebuilt\Graphics"
         New-Item -ItemType Directory -Force -Path (Join-Path $gfxDest "Skies") | Out-Null
         Copy-Item -Path (Join-Path $gfx "*.dll") -Destination $gfxDest -Force

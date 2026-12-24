@@ -149,6 +149,8 @@ if os.path.normcase(os.path.abspath(_imgui_src)) != os.path.normcase(os.path.joi
         if not os.path.exists(dst) or open(src, "rb").read() != open(dst, "rb").read():
             shutil.copyfile(src, dst)
 inc = "-Iruntime/include -Iruntime/src -I%s -DIMGUI_DISABLE_DEMO_WINDOWS -DIMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS -I%s -I%s/gen" % (IMGUI, GEN, OUT)
+if args.target == "host":
+    inc += " -DSR_RETROACH -Ithird_party/rl_achievements/include"  # runtime/src/achievements.c
 if args.trace_loads:
     inc += " -DPPC_TRACE_LOADS"
 # generated code: no FMA contraction (Gekko rounds the product of fmadds; ppc.h models it exactly)
@@ -308,7 +310,7 @@ with open(os.path.join(ROOT, "build.ninja"), "w") as f:
             n.variable("cflags", "-std=gnu11 -g " + hostinc)
             n.variable("cxxflags", "-std=c++20 -g " + hostinc)
             # a windowed program (no console window); the log goes to sonicriders.log then (platform_host.c)
-            n.variable("ldflags", "-g -static-libstdc++ -static-libgcc -L%s/lib -lSDL2 -lopengl32 -lwinmm -lws2_32 -lwinhttp -Wl,--subsystem,windows -Wl,-Map=%s/sonicriders.map" % (sdl, OUT))
+            n.variable("ldflags", "-g -static-libstdc++ -static-libgcc -L%s/lib -lSDL2 -lopengl32 -lwinmm -lws2_32 -lwinhttp -l:libwinpthread.a -Wl,--subsystem,windows -Wl,-Map=%s/sonicriders.map" % (sdl, OUT))
             sdl_dll = sdl + "/bin/SDL2.dll"
         else:
             sdl = args.sdl or pick_sdl(lambda d: os.path.isdir(os.path.join(d, "lib", "x64")))
@@ -462,6 +464,16 @@ with open(os.path.join(ROOT, "build.ninja"), "w") as f:
         o = "%s/obj/%s.o" % (OUT, src.replace("/", "_"))
         n.build(o, "cxx", src, implicit=shader_h, order_only=generated_headers, variables={"extra": "-O2 -Wall"})
         objs.append(o)
+    # RetroAchievements (runtime/src/achievements.c): the Recomp Achievements library, on PC
+    if args.target == "host":
+        lib = "third_party/rl_achievements"
+        extra = ("-O2 -w -I%s/include -I%s/cjson -I%s/rcheevos/include -I%s/rcheevos/src -DRC_DISABLE_LUA -DRL_ACH_WITH_RA "
+                 "-DRC_CLIENT_SUPPORTS_HASH -DRC_HASH_NO_ENCRYPTED -DRC_HASH_NO_ZIP" % (lib, lib, lib, lib))
+        ra_c = [os.path.relpath(p, ROOT).replace("\\", "/") for p in sorted(glob.glob(os.path.join(ROOT, lib, "**", "*.c"), recursive=True))]
+        for src in ra_c:
+            o = "%s/obj/%s.o" % (OUT, src.replace("/", "_"))
+            n.build(o, "cc", src, variables={"extra": extra})
+            objs.append(o)
     # Dear ImGui (MIT, --imgui): the settings menu (runtime/src/menu.cpp)
     for src in ("imgui.cpp", "imgui_draw.cpp", "imgui_tables.cpp", "imgui_widgets.cpp"):
         o = "%s/obj/imgui_%s.o" % (OUT, src)

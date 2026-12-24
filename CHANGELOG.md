@@ -2,12 +2,79 @@
 
 ## Unreleased
 
-- **PlayStation 5 (jailbroken), alpha.** A community-contributed PS5 version: the game is built on a Windows PC (or Linux) from your own disc with `setup.ps1 -Target ps5` or the PS5 installer, then sent to the console over FTP. Online works with PC. The console layer is in `ps5/`; guide: docs/install-ps5.md. Not tested by the maintainer on hardware (no PS5 here).
-- **Windows: true borderless fullscreen (#106).** Fullscreen is now a borderless window over the whole screen: the display no longer switches mode, so no black screen at start or on Alt+Tab, and the monitor's own scaling stays as it is. The game also draws in real pixels on scaled displays (125 %, 150 %), so the picture is sharp. Exclusive fullscreen is still there as its own choice (F1 > Display, launcher Window mode).
+- **Achievements, for everyone:** 59 of our own, offline and without an account, on every platform. Race, story, Mission Mode,
+  junk, Running Gear and more. Every save in the game has its own list, so a new save starts from zero. What a save has
+  already done counts right away. Cheats pause them. See them on the main menu, under F1 > Achievements, or in a race: pause and press right.
+- **Running Gear is 10% stronger, and thirstier.** Sonic's Shoes and Shadow's Shoes (and every Running Gear added later) have
+  10% more top speed, acceleration, boost speed, drift dash, off-road speed and cornering. Everything they do also uses 20% more air:
+  riding, drifting, boosting and tornadoes. The air tank stays the same size. Original Rules turns this off.
+- **Online version 51:** this version cannot race online with v0.15.7 or older. Update every device you play with.
+- **RetroAchievements on PC (Windows, Linux, Mac):** sign in on the new Achievements page (F1) with your free account from
+  retroachievements.org and earn the game's existing achievements while you play. Each unlock slides in with its badge and the
+  game's ring sound, as in RetroAchievements' own pop-up, and the page lists them all. Casual mode, as RetroAchievements asks of games like this one. The Riders Rebuilt rules, options and
+  Running Shoes can stay on; cheats, online rooms and mods that change the game pause the unlocks.
+- **Achievements on the main menu:** a list to the right of the game modes, still to get first (grey), unlocked last (in colour).
+  RetroAchievements' Sonic Riders set is for the European disc; the USA disc has none yet, and the page says so.
+- **Original Rules:** a new switch on the main menu, above that list. On, you play by the original game's rules;
+  off, your own choices are back.
+- **The menu opens on the start screen too.** On the black screen with the Riders Rebuilt logo you can now hold the menu
+  button right away. The logo screen waits while the menu is open.
+- **RecompLauncher:** its Play button starts the game right away (a choice on the game's page opens the Riders Rebuilt
+  launcher instead, on Windows). Setting up shows how far it is, says plainly what is wrong with a disc image, and an update
+  no longer asks for the disc again. Picture, gameplay and sound settings and the mods folder are on the game's page too. The
+  Linux and Mac downloads now work with it as well (`RidersRebuilt.sh`).
+
+## v0.15.7 · Story Together (2026-12-23)
+
+- You can still race online with v0.15.6 (online version 50 for both).
+- **Story Mode: up to four players in split screen.** With "Choose story character" on, players who joined on the
+  character screen were left out when the race started. Now everyone who joins races, each with their own character and
+  gear. If any of you reaches the goal, the story goes on; the race waits until every player has finished.
+- **Local Network: the host's address can be a name with letters.** The address box (now **Enter Address**) took only
+  numbers and dots. It now also takes names, and a port at the end when your server uses its own, for example
+  `play.example.com:12345`. Number addresses work as before.
+- **Local Network: the host sees the address to share.** The host's room now shows it, for a player who does not see the race
+  in the list. With a VPN, share the address the VPN program shows instead.
+- **Local Network: a failed join says why again**, for example that the name was not found. It always read "Connection lost".
+- **Local Network: far-away rooms no longer crawl.** These rooms always used the same short button delay, too short for a
+  VPN (ZeroTier, Hamachi) or a server far away. The host now measures the ping and gives such a room the delay it needs.
+  On a normal home network nothing changes: the delay stays as short as before. Everyone needs this version for it.
+- **Android, PowerVR phones: the graphics are prepared before the first race (#45).** On chips such as the PowerVR
+  GE8320 (Redmi A3) each new graphics effect takes one to two seconds to prepare, and until then it was missing: the
+  first race could be over before the scene was complete. The game now prepares the effects of every track in the
+  background from its first start on (a few minutes, once), with a short message on screen. Not yet tried on such a phone.
+
+## v0.15.6 · Online Fixes (2026-12-23)
+
+- **Everyone in a room needs v0.15.6.** This is online version 50 (the Chaos Emerald options below change the race itself), so it cannot meet v0.15.5 or older online.
+- **Online: a game no longer freezes as the room starts.** When a room started, a game could stand still on the black loading screen for good, and everyone else waited and then lost the connection. It happened when that game had just fallen a moment behind (a short stutter, a slower machine) or was set to 30 fps, and only in the first room after starting the game. Every game now starts its room the same way, whatever its frame rate was a moment before. Fixed on every device.
 - **Online: a player with custom music can join a room again.** Since online moved into the game (v0.15.0), a player
   who had their own songs on the title screen made the room fail right after it started ("connection lost", every
   try). Their game started the room one step behind the others. Fixed, and custom music now really is off during
   online rooms on every machine: everyone hears the game's own songs there (your songs still play offline).
+- **Online: no more gap in the menu when a room starts.** The host picks the kind of race on Mode Select, and a player whose own save has Mission Mode unlocked saw an empty place there when the host's save does not (with the saves the other way round, two rows could land on one place). The rows now always follow the host's save. While the games connect you see "Loading online multiplayer" instead of a frozen menu.
+- **Online: devices in the same house connect straight to each other.** Two devices on one home network (for
+  example a PC and a phone) always played through the online server, because most routers do not let a device
+  reach another one in the same house by the house's internet address. That doubled the ping and the input delay
+  (a test: 10 frames). The games now also find each other on the home network and link up directly there.
+- **Online: a room no longer gets stuck when player 1 leaves in the middle of a race.** In rooms of three or more, the others finished the race and then sat forever on "Game Data saved successfully. Press the A Button to continue", because that screen only listened to player 1. The next player in line now answers it, and the room goes on to the vote and the next race.
+- **Chaos Emerald: a boost costs 25 rings (was 40).** Super Sonic, Super Shadow and anyone else on the Chaos Emerald now pay 25 rings per boost. It is the new option **25-ring boost** (Game rules, on by default). Turn it off for 40 rings as before (#107).
+- **Chaos Emerald: races start with 60 rings.** Super Sonic and Super Shadow start a race with 60 rings (was 50 offline and 30 online). New option **Start with 60 rings** (Game rules, on by default); off brings the old numbers back.
+- **Limit Break now has its own options.** Under **Limit Break** there are four switches: **Higher speeds**, **Held boost**, **More ring rewards** and **Cheaper boost** (about 18 rings, as in the original game). All four are on, so Limit Break plays as before; turn off the parts you don't want. They are in the F1 menu (Game rules) and on the PC launcher's Game page.
+- **Online: the host's choices for these options apply to the whole room**, like Limit Break itself. Super Shadow now follows the same Chaos Emerald rules online as offline (online he was still on the original game's numbers). Online version 50: everyone in a room needs this version.
+- **Windows: true borderless fullscreen (#106).** Fullscreen is now a borderless window over the whole screen: the display no longer switches mode, so no black screen at start or on Alt+Tab, and the monitor's own scaling stays as it is. The game also draws in real pixels on scaled displays (125 %, 150 %), so the picture is sharp. Exclusive fullscreen is still there as its own choice (F1 > Display, launcher Window mode).
+- **PlayStation 5 (jailbroken), alpha.** A community-contributed PS5 version: the game is built on a Windows PC (or Linux) from your own disc with `setup.ps1 -Target ps5` or the PS5 installer, then sent to the console over FTP. Online works with PC. The console layer is in `ps5/`; guide: docs/install-ps5.md. Not tested by the maintainer on hardware (no PS5 here).
+- **PC: changing the Reflections level no longer turns off "Extra details everywhere".** With that Extra on you can now pick Low, Medium or High reflections on day tracks too. Picking a preset still turns the Extras off, as before.
+- **PC: the Picture page is easier to use.** "On day tracks too" (was "Extra details everywhere") sits right under Reflections. Dynamic resolution is one switch inside Upscaling and turns an upscaler on when it needs one. Presets leave depth of field, lens effects, rain and the day-track switch as you set them. Volumetric light on Ultra raises Shadows to High by itself (it needs them), and the page says so when the graphics module or ray tracing is not available.
+- **PC picture: racers keep their own colours with the picture settings on.** Sun shadows and ambient occlusion no longer shade the racers themselves (they turned grey and muddy), and the Modern racer light is much gentler (it made racers up to a quarter brighter and shiny).
+- **PC picture: racers are no longer glossy.** With Smooth or Modern racer lighting the game's shine became a thin bright streak (down Sonic's quills, for one); it is soft and broad again, and the Lighting group no longer turns racers' highlights white.
+- **PC picture: High and Ultra no longer wash out or dim the picture.** Bounced light is added only where a surface is darker than the light reaching it (it lifted whole bright scenes), bloom and sun rays glow less widely, shadows and occlusion are lighter and give some light back to open ground. Every Ambient occlusion level now shades more than the one below.
+- **PC picture: ray-traced shadows and occlusion also leave the racers alone** (needs the updated optional graphics module), and Ultra is a little lighter in covered places.
+- **PC picture: "Effects" is now called "Speed lines"**, which is what it does (light streaks at the screen sides at speed); the lines are easier to see.
+- **Running Gear: Sonic no longer looks back over his shoulder while running.** That moment made him drop out of his run into the skating pose. He now keeps running; the walk backwards at a standstill is unchanged.
+- **The "Hold B for a launch!" hint no longer shows broken letters** (seen on Night Chase); when the game's menu font is not in memory it uses plain letters.
+- **Android: no crash at start-up on PowerVR phones** (for example Honor X5 Plus, PowerVR GE8320). The on-screen touch buttons were stored in one picture 4118 pixels wide, wider than these chips allow (4096); they are now stored in rows.
+- **Android: less work for PowerVR phones** (#45). The game's picture was always kept at the largest possible size, and these phones went over all of it on every step, even in a menu. It now has the size your settings and screen need. If you pick a higher resolution on such a phone, it counts from the next start of the game.
 
 ## v0.15.5 · Better Online Compatibility (2026-12-20)
 

@@ -2175,12 +2175,22 @@ void page_game(float w) {
             "sound. Off: after about 5 seconds you are put back and lose your rings, as in the original. Offline races.");
     opt_box("Prize rings", "prize_rings", true, "Rings for the Shop after a race by your place. Offline only.");
     opt_box("Choose story character", "story_choose", false,
-            "Story Mode asks for your character and gear first, and you race the story with them. Offline only.");
+            "Story Mode asks for your character and gear first, and you race the story with them. Up to four players can join (split screen). Offline only.");
     ImGui::Spacing();
     section("CHAOS EMERALD (SUPER SONIC, SUPER SHADOW)");
     ImGui::BeginDisabled(!rules);
     opt_box("Ring Replenish", "ring_replenish", true, "Also gain rings from tricks, rails, smashed objects and air boxes.");
-    opt_box("Limit Break", "super_classic", false, "On: the overpowered version, much faster, for fun. Off: balanced.");
+    opt_box("25-ring boost", "emerald_boost_25", true, "On: a boost costs 25 rings. Off: 40 rings, as before.");
+    opt_box("Start with 60 rings", "emerald_start_60", true, "On: a race starts with 60 rings. Off: 50 rings offline and 30 online, as before.");
+    opt_box("Limit Break", "super_classic", false, "On: the overpowered version, much faster, for fun; pick its parts below. Off: balanced.");
+    ImGui::Indent();
+    ImGui::BeginDisabled(!opt_get("super_classic", false));
+    opt_box("Higher speeds", "lb_speed", true, "Up to 240 km/h, boost up to 330 km/h. Levels 4 and 5 come at 200 and 300 rings instead of 120 and 180.");
+    opt_box("Held boost", "lb_hold", true, "Keep B (or X) held and the boost goes on, climbing to 350 km/h. Needs Hold to boost.");
+    opt_box("More ring rewards", "lb_rings", true, "Rings also come back from grinding, flying, smashed objects and spin turns, and tricks pay more. Needs Ring Replenish.");
+    opt_box("Cheaper boost", "lb_cost", true, "A boost costs about 18 rings, as in the original game. Off: 25 rings (40 with the 25-ring boost off).");
+    ImGui::EndDisabled();
+    ImGui::Unindent();
     opt_box("Flight", "super_flight", false, "Super Sonic and Super Shadow fly off the board, except on rails, in tricks and in spin sections.");
     ImGui::EndDisabled();
     if (!rules) note("Most rules need Riders Rebuilt rules.");
@@ -4450,6 +4460,94 @@ void play() {
     else g_status = "Could not start the game.";
 }
 
+/* ---------------------------------------------------------------- RecompLauncher's setup step (--prepare) */
+
+/* One line for the program that started this one (it reads UTF-8), and nothing when nobody listens. */
+void say(const std::string& s) {
+    HANDLE h = GetStdHandle(STD_OUTPUT_HANDLE);
+    if (!h || h == INVALID_HANDLE_VALUE) return;
+    std::string line = s + "\n";
+    DWORD n;
+    WriteFile(h, line.data(), (DWORD)line.size(), &n, nullptr);
+}
+void say_progress(double part, const std::string& text) {
+    char b[24];
+    snprintf(b, sizeof b, "progress %.3f ", part);
+    say(b + text);
+}
+
+int g_prep_step = 0;
+std::string g_prep_error, g_prep_hint;
+
+/* setup.ps1's output: its steps ("== 4/7  ...") and ninja's counter ("[12/345] ...") become progress lines */
+void prepare_sink(const std::string& raw) {
+    static const double at[] = {0, 0.01, 0.02, 0.03, 0.25, 0.28, 0.32, 0.97, 1};
+    int wn = MultiByteToWideChar(CP_OEMCP, 0, raw.data(), (int)raw.size(), nullptr, 0);  /* PowerShell writes OEM letters */
+    std::wstring w(wn, 0);
+    MultiByteToWideChar(CP_OEMCP, 0, raw.data(), (int)raw.size(), &w[0], wn);
+    std::string s = narrow(w);
+    size_t from = s.find_first_not_of(' ');
+    if (from == std::string::npos) return;
+    const char* t = s.c_str() + from;
+    int n, m, used = 0;
+    if (sscanf(t, "== %d/7 %n", &n, &used) == 1 && used && n >= 1 && n <= 7) {
+        g_prep_step = n;
+        say_progress(at[n], t + used);
+        return;
+    }
+    if (sscanf(t, "[%d/%d]", &n, &m) == 2 && m > 0) {
+        if (g_prep_step == 6)
+            say_progress(at[6] + (at[7] - at[6]) * std::min(n, m) / m,
+                         "Building the game: " + std::to_string(n) + " of " + std::to_string(m));
+        return;
+    }
+    if (!strncmp(t, "ERROR: ", 7)) g_prep_error = t + 7;
+    else if (!g_prep_error.empty() && g_prep_hint.empty() && strncmp(t, "The full log", 12)) g_prep_hint = t;
+    say(s);
+}
+
+/* The same PC setup as "Install and play", without a window. It runs again after every new version: a game that is
+ * already this version is left alone, and without --iso the disc image kept in baserom\ is used. prepared.txt holds
+ * the version of a finished build; it goes away before a build starts, so a cancelled one never looks finished. */
+int prepare_game() {
+    const wchar_t* data = _wgetenv(L"RECOMPLAUNCHER_DATA");
+    std::wstring dir = data && *data ? std::wstring(data) : path(L"build"), mark = dir + L"\\prepared.txt";
+    refresh_ready();
+    if (g_ready.built && !g_ready.stale && !g_version.empty() && g_ready.disc && exists(path(L"build\\host-mingw\\SDL2.dll"))) {
+        CreateDirectoryW(dir.c_str(), nullptr);
+        write_text(mark, g_version + "\n");
+        say("progress 1 Already built");
+        return 0;
+    }
+    const bool picked = !g_disc_choice.empty();
+    std::wstring disc = picked ? g_disc_choice : g_ready.disc_path;
+    if (disc.empty()) {
+        say("wrong-input game Pick your Sonic Riders (USA) disc image.");
+        return 2;
+    }
+    DeleteFileW(mark.c_str());
+    std::wstring cmd = L"powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"" + path(L"setup\\setup.ps1") +
+                       L"\" -Target pc -NoSd -Yes -DesktopShortcut no -Iso \"" + disc + L"\"";
+    Child c;
+    if (!start_child(c, cmd, {{L"SR_NOPAUSE", L"1"}}, true, true, prepare_sink)) {
+        say("Windows PowerShell could not be started, and the setup needs it.");
+        return 3;
+    }
+    c.reader.join();
+    if (c.exit_code == 0) {
+        CreateDirectoryW(dir.c_str(), nullptr);
+        write_text(mark, g_version + "\n");
+        say("progress 1 Ready to play");
+        return 0;
+    }
+    bool rvz = g_prep_error.find("RVZ/WIA") != std::string::npos;
+    if (rvz) g_prep_error = "This image could not be converted. Pick a clean .iso, or an .rvz made without \"Remove Junk Data\".";
+    if (picked && (g_prep_step == 1 || rvz)) say("wrong-input game " + g_prep_error);
+    if (!g_prep_error.empty()) say(g_prep_error);  /* the reason last: players see the last lines */
+    if (!g_prep_hint.empty() && !rvz) say(g_prep_hint);
+    return (int)c.exit_code;
+}
+
 void draw_ui(float W, float H) {
     ImGuiViewport* vp = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(vp->Pos);
@@ -4923,7 +5021,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
         if (wcsstr(GetCommandLineW(), L"--after-update")) g_after_update = true;
         /* --iso <path> or --iso=<path>: pre-selects the disc image (RecompLauncher passes the player's copy) */
         int argc = 0;
-        bool prepare = false;
+        bool prepare = false, play_now = false, window = false;
         if (wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc)) {
             for (int i = 1; i < argc; i++) {
                 std::wstring a = argv[i], d;
@@ -4931,26 +5029,23 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
                 else if (a.rfind(L"--iso=", 0) == 0) d = a.substr(6);
                 if (!d.empty() && exists(d)) g_disc_choice = d;
                 if (a == L"--prepare") prepare = true;
+                if (a == L"--play") play_now = true;
+                if (a == L"--window") window = true;
             }
             LocalFree(argv);
         }
-        /* --prepare --iso <path>: RecompLauncher's Easy Setup step (recomplauncher.json "prepare"): the same PC setup
-         * as "Install and play", without a window; the exit code is the setup's (0 = the game is built) */
-        if (prepare) {
-            if (g_disc_choice.empty()) ExitProcess(2);
-            std::wstring cmd = L"powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"" + path(L"setup\\setup.ps1") +
-                               L"\" -Target pc -NoSd -Yes -DesktopShortcut no -Iso \"" + g_disc_choice + L"\"";
-            SetEnvironmentVariableW(L"SR_NOPAUSE", L"1");
-            STARTUPINFOW si = {sizeof si};
-            PROCESS_INFORMATION pi = {};
-            DWORD code = 3;
-            if (CreateProcessW(nullptr, &cmd[0], nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
-                WaitForSingleObject(pi.hProcess, INFINITE);
-                GetExitCodeProcess(pi.hProcess, &code);
-                CloseHandle(pi.hThread);
-                CloseHandle(pi.hProcess);
-            }
-            ExitProcess(code);
+        /* recomplauncher.json: "prepare" (RecompLauncher's Easy Setup step) and "start". --window opens this launcher
+         * instead of the game: the player's choice on the game's page in RecompLauncher */
+        if (prepare) ExitProcess(prepare_game());
+        if (play_now && !window) {
+            refresh_ready();
+            if (g_ready.built && g_ready.disc) {
+                Child game;
+                if (start_child(game, L"\"" + path(L"build\\host-mingw\\sonicriders.exe") + L"\"", {}, false, false, nullptr)) {
+                    game.reader.join();
+                    ExitProcess(game.exit_code);
+                }
+            }  /* not built yet: this window can do it */
         }
     }
     if (!(getenv("SR_LAUNCHER_UI_TEST") && getenv("SR_LAUNCHER_SHOT"))) start_update_check();

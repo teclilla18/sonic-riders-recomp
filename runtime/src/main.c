@@ -14,6 +14,7 @@
 #include "recomp_table.h"
 #include "runtime.h"
 #include "settings.h"
+#include "achievements.h"
 
 static Cpu g_main_cpu;
 
@@ -185,6 +186,7 @@ int main(int argc, char** argv) {
         platform_bug_report(name, sizeof name);
     }
 #endif
+    ach_init(disc);  /* RetroAchievements (PC) */
     { void time_trial_init(void); time_trial_init(); }  /* Time Attack leaderboard uploads (fixed timing when on) */
     { void update_check_start(void); update_check_start(); }  /* newer release on GitHub? (banner) */  /* SR_RECORD / SR_REPLAY / SR_NET (they turn SR_DETCLOCK on) */
 #ifdef SR_IOS

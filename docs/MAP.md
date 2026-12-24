@@ -12,7 +12,7 @@ functions or macros (line numbers drift). Sizes are approximate line counts.
 | Boot, threads, main loop | main.c (150) | `main` |
 | Guest memory, address helpers | runtime.h, `runtime/include/ppc.h` | `ld32`, `mem_phys` |
 | Game addresses (modes, players, gear table) | game_addrs.h | `GAME_*` |
-| Frame pacing, 30/60/Auto, RAM hash/dump tools | frame_pacing.c (490) | `ram_hash`, `set_steps`, `SR_RAMDUMPAT` |
+| Frame pacing, 30/60/Auto, RAM hash/dump tools | frame_pacing.c (490) | `ram_hash`, `set_steps`, `pacing_hand_over` (30 fps mode off as an online session starts), `SR_RAMDUMPAT` |
 | Thread scheduler (guest threads) | sched.c (620) | |
 | GX FIFO parse, draw decode | gx_fifo.c (760), gx_render.c (870) | `decode_vertex`, `gx_draw` |
 | Textures | gx_texture.c (410) | `gx_texture_get` |
@@ -34,6 +34,7 @@ functions or macros (line numbers drift). Sizes are approximate line counts.
 | Add texture pack (launcher + Switch installer) | launcher/launcher.cpp | `texpack_install`, `texpack_ui` |
 | Add Silver and Blaze (launcher; from the player's own Zero Gravity disc) | launcher/launcher.cpp `zg_ui`, `zg_start`; setup/add_characters.ps1; tools/zg_build_characters.py; tools/zg_templates/ | docs/notes/custom-characters.md "Launcher: Add Silver and Blaze"; `SR_LAUNCHER_ZG` |
 | Gear Lv. 4 / 5 (999 rings, Super Sonic) | game_levels.c, config/GXEE8P/patches.txt, frame_pacing.c | `lv_racer_update`, `lv_racer_reset`, `lv_race_reset`, `lv_super_air_cap`, `lv_super_player_update`, `lv_racers_frame`, `lv_hud_cell`, `lv_texture_decoded` |
+| Chaos Emerald balance: 25-ring boost, 60-ring start, Limit Break and its four parts | super_tuning.h (numbers, `super_boost_cost_rings`, `super_*_tune`), settings.c (`settings_super_opts`, `settings_limit_break`, `SUPER_OPT_*` in settings.h), game_levels.c (`racer_uses_super_tuning`, `write_level`, `lv_starting_fuel`), boost_hold.c, netplay.c (WELCOME byte 7, `rec_super_opts`), menu.cpp (`limit_break_parts`), launcher.cpp (`page_game`) | tests: `tests/test_game_levels.c`, `tools/test_emerald_boost.py` (offline cases; `--online` = two self-driving copies in a room) |
 | Local split-screen edge HUD | gx_render.c `local_hud_frame` (`hud_viewport`, `hud_owner`, `hud_join`) | `SR_LOCALHUDLOG`; tests/test_gameplay_hud.py |
 | Online / lockstep | netplay.c (600) | `SR_NET` |
 | Online LAN lobby / pre-game screen | lan_lobby.c, online_boot.c, menu.cpp | `lan_lobby_poll`, `online_boot_wait`, `lobby_window`, `loading_screen` |

@@ -36,6 +36,11 @@ typedef struct {
     const char* clips;      /* NULL, or the folder whose files are used where this row's own folder has none */
 } RsChar;
 
+/* The whole Running Gear category against the skate gear it is cloned from (user, 2026-12-24): every stat of the racer
+ * and everything he pays in air, in percent. Every row of k_rs[] gets it, so an added character has it by itself.
+ * Game state: a change here needs a new NET_COMPAT (net_compat.h). Applied in shoes_gear.c rs_stats_built. */
+enum { RS_STAT_PERCENT = 110, RS_AIR_PERCENT = 120 };
+
 #define RS_MAX 2  /* rows with a card slot in game memory (shoes_gear.c); more rows need more slots there */
 
 #define RS_ROWS 6  /* rows in all: the table's and those added characters bring (rs_add_row) */
