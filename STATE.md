@@ -11,6 +11,11 @@ and v0.15.7 race together. All platforms built from the tag; cold Sandbox PASS (
 **Implemented:** Play starts the game, setup with progress, updates without the disc, settings page, Linux and Mac zips.
 **Tested** with a script in RecompLauncher's place on Windows and Linux (WSL). **Not tested:** RecompLauncher itself, a Mac.
 
+## Running Gear +15 % (2026-12-24, branch claude/retroachievements, not merged)
+
+**Implemented:** every Running Gear has 15 % more of each stat and uses 15 % more air (docs/notes/running-shoes.md). **NET_COMPAT 51:** cannot race online
+with v0.15.7. **Tested** on Windows only, scripted (docs/HISTORY.md). **Not tested:** hands-on feel, phones and consoles. **Not accepted** yet.
+
 ## Our own achievements (2026-12-24, branch claude/retroachievements, not merged)
 
 **Implemented:** 56 achievements, offline, on every platform, one list per game save (own_ach.c; docs/notes/achievements-list.md), shown on

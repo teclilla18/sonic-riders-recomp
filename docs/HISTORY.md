@@ -4328,3 +4328,15 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - [confirmed, PC, scripted with pictures]: open while locked, a page used, still open after 15 s, closed back to the
   logo (the logo moves beside the panel while it is open), A starts the game; the menu later in the game, and after the tip ran out by itself, does not bring the logo
   back; 1720x720 with Fit to screen. Same code on the other devices, not run there.
+
+## 2026-12-24 · Running Gear: 15 % more of every stat, 15 % more air used (user request)
+
+- One rule for the whole category (`running_shoes.h`), applied at the end of the game's stat constructor and to the step's steady air drain
+  (`shoes_gear.c` `rs_stats_built`, `rs_air_drain`); numbers and addresses: docs/notes/running-shoes.md. The tank keeps its size, else the extra
+  air use would cancel out. Off with Original Rules and in older recordings. NET_COMPAT 51 (was 50): no rooms with v0.15.7 or older.
+- [confirmed, PC, scripted]: Sonic's and Shadow's Shoes, same runs with and without: top 162 -> 186, boost 200 -> 230 km/h reached, riding 480 -> 552
+  air a second, a boost 22,000 -> 25,300. Game memory of a race on a normal board equal to the build before for 7,717 frames. A two-player room with
+  both Shoes and random driving: 2,400 frames into the race, all checksums equal. Original Rules: the skate gear's own numbers.
+- The changed files compile for Switch, Switch 2 and Android. NOT tested: hands-on feel, drifting and tornado air measured in a race (set by the
+  same percentage), off-road, courses at the higher speeds (corners, ramps), any phone or console.
+- Lesson: after a change in `patches.txt` run `tools/recomp/gcrecomp.py` before ninja; ninja alone kept the old game code and the first run showed no change.

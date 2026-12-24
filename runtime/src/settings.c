@@ -26,6 +26,7 @@ static int g_ring_replenish;    /* Ring Replenish in effect */
 static int g_fixed_ring_replenish = -1;  /* settings_fix_ring_replenish, -1 = the setting's */
 static int g_fixed_super_classic = -1;   /* settings_fix_super_classic: an online room's (the host's) or a recording's */
 static int g_fixed_super_opts = -1;      /* settings_fix_super_opts: the same for the SUPER_OPT_* byte */
+static int g_running_gear_stats = 1;    /* settings_fix_running_gear_stats */
 static int g_emerald_tuning_online = 1;  /* settings_fix_emerald_tuning_online */
 static int g_legacy_super_balance;
 static int g_legacy_gear_levels;
@@ -615,6 +616,7 @@ void settings_release_online_rules(void) {
     g_fixed_boost_hold = g_fixed_ring_replenish = -1;
     g_fixed_super_flight = g_fixed_super_classic = g_fixed_super_opts = -1;
     g_emerald_tuning_online = 1;
+    g_running_gear_stats = 1;
     apply();
 }
 
@@ -692,6 +694,8 @@ void settings_fix_super_opts(unsigned opts) {
 int settings_emerald_boost_25(void) { return (settings_super_opts() & SUPER_OPT_BOOST_25) != 0; }
 int settings_emerald_start_60(void) { return (settings_super_opts() & SUPER_OPT_START_60) != 0 && g_ring_cap != 100; }
 int settings_limit_break(unsigned part) { return settings_super_classic() && (settings_super_opts() & part) != 0; }
+int settings_running_gear_stats(void) { return g_running_gear_stats; }
+void settings_fix_running_gear_stats(int on) { g_running_gear_stats = on != 0; }
 int settings_emerald_tuning_online(void) { return g_emerald_tuning_online; }
 void settings_fix_emerald_tuning_online(int on) { g_emerald_tuning_online = on != 0; }
 int settings_inf_air(void) { int ppc_detclock(void); return g_settings.inf_air && !original() && !ppc_detclock(); }

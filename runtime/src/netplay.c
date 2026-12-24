@@ -127,19 +127,22 @@ enum { REC_EMERALD_START_50 = 16384, REC_ONLINE_CPUS = 32768, REC_NO_RING_CAPSUL
 /* Chaos Emerald options (settings.h SUPER_OPT_*): an older recording has none of these bits = 40-ring boost, no 60-ring start, every
  * Limit Break part on, and online only Super Sonic on the Super tuning: exactly how it was made */
 enum { REC_EMERALD_BOOST_25 = 1 << 21, REC_LB_NO_SPEED = 1 << 22, REC_LB_NO_HOLD = 1 << 23, REC_LB_NO_RINGS = 1 << 24,
-       REC_LB_NO_COST = 1 << 25, REC_EMERALD_TUNING_ONLINE = 1 << 26, REC_EMERALD_START_60 = 1 << 27 };
+       REC_LB_NO_COST = 1 << 25, REC_EMERALD_TUNING_ONLINE = 1 << 26, REC_EMERALD_START_60 = 1 << 27,
+       REC_RUNNING_GEAR_STATS = 1 << 28 /* not in older recordings: the Shoes ride with the skate gear's own stats */ };
 static uint32_t rec_super_opts(void) {
     unsigned o = settings_super_opts();
     return (o & SUPER_OPT_BOOST_25 ? REC_EMERALD_BOOST_25 : 0u) | (o & SUPER_OPT_LB_SPEED ? 0u : REC_LB_NO_SPEED) |
            (o & SUPER_OPT_LB_HOLD ? 0u : REC_LB_NO_HOLD) | (o & SUPER_OPT_LB_RINGS ? 0u : REC_LB_NO_RINGS) |
            (o & SUPER_OPT_LB_COST ? 0u : REC_LB_NO_COST) | (o & SUPER_OPT_START_60 ? REC_EMERALD_START_60 : 0u) |
-           (settings_emerald_tuning_online() ? REC_EMERALD_TUNING_ONLINE : 0u);
+           (settings_emerald_tuning_online() ? REC_EMERALD_TUNING_ONLINE : 0u) |
+           (settings_running_gear_stats() ? REC_RUNNING_GEAR_STATS : 0u);
 }
 static void rec_fix_super_opts(uint32_t f) {
     settings_fix_super_opts((f & REC_EMERALD_BOOST_25 ? SUPER_OPT_BOOST_25 : 0u) | (f & REC_LB_NO_SPEED ? 0u : SUPER_OPT_LB_SPEED) |
                             (f & REC_LB_NO_HOLD ? 0u : SUPER_OPT_LB_HOLD) | (f & REC_LB_NO_RINGS ? 0u : SUPER_OPT_LB_RINGS) |
                             (f & REC_LB_NO_COST ? 0u : SUPER_OPT_LB_COST) | (f & REC_EMERALD_START_60 ? SUPER_OPT_START_60 : 0u));
     settings_fix_emerald_tuning_online((f & REC_EMERALD_TUNING_ONLINE) != 0);
+    settings_fix_running_gear_stats((f & REC_RUNNING_GEAR_STATS) != 0);
 }
 static int g_legacy_intro, g_legacy_ranks, g_legacy_clock;
 static int g_online_cpus;

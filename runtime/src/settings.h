@@ -220,6 +220,8 @@ int settings_limit_break(unsigned part);     /* Limit Break is on and this part 
  * replay of an older online recording, where only Super Sonic did. */
 int settings_emerald_tuning_online(void);
 void settings_fix_emerald_tuning_online(int on);
+int settings_running_gear_stats(void);  /* Running Gear's +15 % (running_shoes.h): off only for recordings made before it */
+void settings_fix_running_gear_stats(int on);
 int settings_legacy_super_balance(void);
 void settings_fix_legacy_super_balance(int on);
 enum SuperTopSpeedRevision {

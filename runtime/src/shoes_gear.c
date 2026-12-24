@@ -171,6 +171,64 @@ int shadow_shoes_racer(uint32_t racer) {
     return row >= 0 && rs_row(row)->style == RS_STYLE_AIR;
 }
 
+/* ---- the category's stats (running_shoes.h RS_STAT_PERCENT / RS_AIR_PERCENT) ---- */
+static int rs_buffed(uint32_t racer) {
+    static int off = -1;
+    if (off < 0) { const char* e = getenv("SR_SHOES_STATS"); off = e && *e == '0'; }  /* tests: 0 = the skate gear's own */
+    return !off && settings_running_gear_stats() && !settings_original_rules() && rs_racer_row(racer) >= 0;
+}
+
+static float scale_f32(uint32_t addr, float k) {
+    uint32_t bits = ld32(addr);
+    float v;
+    memcpy(&v, &bits, 4);
+    v *= k;
+    memcpy(&bits, &v, 4);
+    st32(addr, bits);
+    return v;
+}
+
+static uint32_t percent_u32(uint32_t v, uint32_t percent) { return (uint32_t)(((uint64_t)v * percent + 50) / 100); }
+
+/* The end of the game's stat constructor (818F2604), which builds the racer's three level blocks from the character,
+ * the gear and the course from nothing each time: so the percentages never add up. The tank keeps its size: a bigger
+ * one would give back the air the higher costs take. */
+void rs_stats_built(uint32_t racer) {
+    if (racer < GAME_PLAYERS || (racer - GAME_PLAYERS) % GAME_PLAYER_SIZE || (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE >= 8)
+        return;
+    int row = rs_racer_row(racer);
+    if (row < 0) return;
+    const int on = rs_buffed(racer);
+    const float k = on ? (float)RS_STAT_PERCENT / 100.0f : 1.0f;
+    const uint32_t p = on ? RS_AIR_PERCENT : 100u;
+    for (uint32_t lv = 0; lv < 3; ++lv) {
+        uint32_t b = racer + 0x8DCu + lv * 0x38u;
+        /* the three speed steps (+0x08 = top speed) and the acceleration in each, off-road, drift dash, boost */
+        static const uint8_t k_f[] = {0x00, 0x04, 0x08, 0x0C, 0x10, 0x14, 0x18, 0x30, 0x34};
+        float v[9];
+        for (int i = 0; i < 9; ++i) v[i] = scale_f32(b + k_f[i], k);
+        /* the boost's and the tornado's air; the steady drain (+0x20, +0x24): rs_air_drain */
+        st32(b + 0x28u, percent_u32(ld32(b + 0x28u), p));
+        st32(b + 0x2Cu, percent_u32(ld32(b + 0x2Cu), p));
+        rt_log("[shoes] stats %s Lv. %u%s: top %.1f, drift dash %.1f, boost %.1f km/h, off-road %.1f, acceleration %.5f %.5f %.5f, "
+               "air: tank %u, boost %u, tornado %u, a step riding %u, drifting %u, both x %u%%", rs_row(row)->gear_name, lv + 1,
+               on ? "" : " (skate gear's own)", v[2] * 216.0f, v[7] * 216.0f, v[8] * 216.0f, v[6], v[3], v[4], v[5],
+               ld32(b + 0x1Cu), ld32(b + 0x28u), ld32(b + 0x2Cu), ld32(b + 0x20u), ld32(b + 0x24u), p);
+    }
+    /* cornering: +0x998 the speed kept while turning at top speed, +0x99C / +0x9A0 the turn rate slow / fast */
+    float c0 = scale_f32(racer + 0x998u, k), c1 = scale_f32(racer + 0x99Cu, k), c2 = scale_f32(racer + 0x9A0u, k);
+    rt_log("[shoes] stats %s cornering: grip %.4f, turn %.5f slow %.5f fast", rs_row(row)->gear_name, c0, c1, c2);
+}
+
+/* 81815FB8: the air this step takes for riding, drifting and holding a jump. Whole units, 16 a step for riding: the
+ * part under one unit is spread over the steps by the race's own step counter, so the sum is right and every machine
+ * takes the same. */
+uint32_t rs_air_drain(uint32_t racer, uint32_t drain) {
+    if ((int32_t)drain <= 0 || !rs_buffed(racer)) return drain;
+    uint32_t n = ld32(0x8021BB64u) % 100u, more = drain * (RS_AIR_PERCENT - 100u);
+    return drain + (n + 1u) * more / 100u - n * more / 100u;
+}
+
 enum {
     R_AIR = 0x984,
     R_BOOST_COST = 0x904,
