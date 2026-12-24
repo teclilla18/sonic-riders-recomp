@@ -189,6 +189,11 @@ int char_slots_boost_pass(uint32_t racer) {
 uint32_t char_slots_gear_types(uint32_t racer, uint32_t flags) {
     int rs_row_of_gear(uint32_t gear);
     if (racer < RACERS || (racer - RACERS) % RACER_SIZE || (racer - RACERS) / RACER_SIZE >= 8u) return flags;
+    int shadow_shoes_racer(uint32_t racer);
+    if (shadow_shoes_racer(racer)) {  /* Shadow on his Shoes flies too (user, 2026-12-24) */
+        rt_log("[shoes] Shadow's Shoes: type flags %X -> %X", flags, flags | 2u);
+        return flags | 2u;
+    }
     const int id = ld8(racer + 0xBAu);
     for (int i = 0; i < g_nadded; i++)
         if (g_added[i].id == id && g_added[i].shoes_types && g_added[i].shoes_row >= 0 && rs_row_of_gear(ld8(racer + 0xBB)) == g_added[i].shoes_row) {
@@ -1847,6 +1852,84 @@ void char_slots_gear_card(Cpu* c, uint32_t obj, uint32_t gear, uint32_t* pic, ui
     }
 }
 
+/* ---- Player Entry: two type words -------------------------------------------------------------------------------
+ *
+ * The cards show the character's type as one see-through word (sprites 0x72 SPEED, 0x73 FLY, 0x74 POWER). A racer on
+ * Running Shoes that add a type shows both, the added one under his own (user, 2026-12-24): Sonic's Shoes Speed and
+ * Power, Shadow's and Blaze's Speed and Fly. The pairs are put together from the game's own words, once per menu. */
+#define WORD_MARKS 0x81AF6A00u  /* three placeholders of 0x120 bytes, up to FACE_RECTS */
+#define TYPE_WORD 0x72u
+void gx_texture_decode_rgba(uint8_t* out, uint32_t addr, int fmt, uint32_t w, uint32_t h, uint32_t tlut, int tfmt);
+static const uint8_t k_word_pair[3][2] = {{0, 2}, {0, 1}, {1, 2}};
+static int g_word_sprite[3] = {-1, -1, -1};
+static uint8_t* g_word_px[3];
+static float guest_f32(uint32_t a) { uint32_t u = ld32(a); float f; memcpy(&f, &u, 4); return f; }
+/* the word of sprite <rec>, cut from its sheet; NULL: a format this does not know */
+static uint8_t* type_word_pixels(uint32_t td, uint32_t sp, uint32_t rec, int* w, int* h) {
+    const uint32_t r = sp + 8 + rec * 0x14u, e = ld32(td + 4) + ld32(r) * 0x40u;
+    const uint32_t i0 = ld32(e + 0x18), img = (ld32(e + 0x1C) & 0xFFFFFFu) << 5, fmt = ld32(e + 0x24);
+    const uint32_t tw = (i0 & 0x3FF) + 1, th = ((i0 >> 10) & 0x3FF) + 1;
+    if (tw > 1024 || th > 1024 || (fmt > 6 && fmt != 8 && fmt != 9 && fmt != 14)) return NULL;
+    const int x0 = (int)(guest_f32(r + 4) * (float)tw + 0.5f), y0 = (int)(guest_f32(r + 8) * (float)th + 0.5f);
+    const int x1 = x0 + (int)(guest_f32(r + 12) * (float)tw + 0.5f), y1 = y0 + (int)(guest_f32(r + 16) * (float)th + 0.5f);  /* u, v, width, height */
+    rt_log("[chars] type word %u: texture %u, %ux%u format %u, cell %d,%d-%d,%d, laid out %ux%u", rec, ld32(r), tw, th, fmt, x0, y0,
+           x1, y1, ld16(e + 0xC), ld16(e + 0xE));
+    if (x0 < 0 || y0 < 0 || x1 > (int)tw || y1 > (int)th || x1 <= x0 || y1 <= y0) return NULL;
+    uint8_t* all = malloc((size_t)((tw + 7) & ~7u) * ((th + 7) & ~7u) * 4);
+    uint8_t* px = malloc((size_t)(x1 - x0) * (size_t)(y1 - y0) * 4);
+    if (all && px) {
+        gx_texture_decode_rgba(all, img, (int)fmt, tw, th, fmt == 8 || fmt == 9 ? ld32(e + 0x30) : 0, 2);
+        for (int y = y0; y < y1; y++)
+            memcpy(px + (size_t)(y - y0) * (size_t)(x1 - x0) * 4, all + ((size_t)y * tw + (size_t)x0) * 4, (size_t)(x1 - x0) * 4);
+        *w = x1 - x0; *h = y1 - y0;
+    } else { free(px); px = NULL; }
+    free(all);
+    return px;
+}
+static void type_words_extend(Cpu* c, uint32_t td, uint32_t sp, uint32_t tmpl, uint32_t tex_cap, uint32_t sprite_cap) {
+    uint8_t* word[3] = {NULL, NULL, NULL};
+    int w[3] = {0}, h[3] = {0};
+    for (int k = 0; k < 3; k++) {
+        g_word_sprite[k] = -1;
+        word[k] = type_word_pixels(td, sp, TYPE_WORD + (uint32_t)k, &w[k], &h[k]);
+    }
+    for (int k = 0; k < 3; k++) {
+        const int a = k_word_pair[k][0], b = k_word_pair[k][1];
+        if (!word[a] || !word[b]) continue;
+        const int pw = w[a] > w[b] ? w[a] : w[b], ph = h[a] + h[b];
+        uint8_t* px = g_word_px[k] ? g_word_px[k] : calloc((size_t)pw * (size_t)ph, 4);  /* the renderer keeps the pointer: made once */
+        if (!px) continue;
+        for (int y = 0; y < h[a]; y++) memcpy(px + (size_t)y * (size_t)pw * 4, word[a] + (size_t)y * (size_t)w[a] * 4, (size_t)w[a] * 4);
+        for (int y = 0; y < h[b]; y++) memcpy(px + (size_t)(h[a] + y) * (size_t)pw * 4, word[b] + (size_t)y * (size_t)w[b] * 4, (size_t)w[b] * 4);
+        g_word_sprite[k] = menu_entry(c, td, sp, tmpl, tex_cap, sprite_cap, WORD_MARKS + (uint32_t)k * 0x120u + 0x20u, px, pw, ph, pw, ph);
+        g_word_px[k] = px;
+    }
+    for (int k = 0; k < 3; k++) free(word[k]);
+}
+/* patches.txt, after a card's type word was stored (81940BAC character, 819408A8 gear browsing, 81940248 confirmed) */
+void char_slots_type_word(uint32_t obj, uint32_t slot, uint32_t gear) {
+    int shoes_gear_value(uint32_t gear), rs_gear_of_row(int row);
+    const uint32_t seat = ld8(obj + 0x37), id = seat < 8 ? ld8(RACERS + seat * RACER_SIZE + 0xBA) : 0;
+    if (id >= FIRST_ADDED && id < FIRST_ADDED + (uint32_t)g_nadded && g_added[id - FIRST_ADDED].type >= 0)
+        st16(obj + slot, (uint16_t)(TYPE_WORD + (uint32_t)g_added[id - FIRST_ADDED].type));  /* its own type, not its base's */
+    gear &= 0xFF;
+    if (!shoes_gear_value(gear)) return;
+    int add = gear == 41 ? 2 : gear == 42 ? 1 : -1;
+    for (int k = 0; k < g_nadded; k++)
+        if (g_added[k].shoes_row >= 0 && rs_gear_of_row(g_added[k].shoes_row) == (int)gear)
+            add = g_added[k].shoes_types & 2 ? 1 : g_added[k].shoes_types & 4 ? 2 : -1;
+    const int own = (int)ld16(obj + slot) - (int)TYPE_WORD;
+    for (int k = 0; k < 3; k++)
+        if (k_word_pair[k][0] == own && k_word_pair[k][1] == add && g_word_sprite[k] >= 0) st16(obj + slot, (uint16_t)g_word_sprite[k]);
+}
+
+/* patches.txt 8193FD54: the info row the card's stars are read from: an added character's own instead of its base's */
+uint32_t char_slots_star_row(uint32_t racer, uint32_t row) {
+    const uint32_t id = ld8(racer + 0xBA);
+    if (id < FIRST_ADDED || id >= FIRST_ADDED + (uint32_t)g_nadded) return row;
+    return row + (id - (uint32_t)g_added[id - FIRST_ADDED].base) * INFO_ROW;
+}
+
 /* called by shoes_gear.c after it copied the menu lists (td: texture list header {count, entries}; sp: sprite list
  * {count, u32, records}; tmpl: a texture entry to start from) */
 void char_slots_menu_extend(Cpu* c, uint32_t td, uint32_t sp, uint32_t tmpl, uint32_t tex_cap, uint32_t sprite_cap) {
@@ -1865,6 +1948,7 @@ void char_slots_menu_extend(Cpu* c, uint32_t td, uint32_t sp, uint32_t tmpl, uin
     }
     gear_cards_extend(c, td, sp, tmpl, tex_cap, sprite_cap);
     shoes_cards_extend(c, td, sp, tmpl, tex_cap, sprite_cap);
+    type_words_extend(c, td, sp, tmpl, tex_cap, sprite_cap);
 }
 
 /* patches.txt, 81940BA0: the card of seat <seat> was given its character's picture and name sprites */

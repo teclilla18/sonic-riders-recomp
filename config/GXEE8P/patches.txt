@@ -570,6 +570,27 @@ decl uint32_t shoes_obstacle_types(uint32_t racer, uint32_t types, uint32_t site
 8188B550 after c->r[0] = shoes_obstacle_types(c->r[21], c->r[0], 0x8188B550u);
 8188B6B8 after c->r[0] = shoes_obstacle_types(c->r[21], c->r[0], 0x8188B6B8u);
 819BC854 after c->r[0] = shoes_obstacle_types(c->r[3], c->r[0], 0x819BC854u);
+# the ten other Power checks: the barriers and gates of the Power type's own ways (user, 2026-12-24: Sonic's boost
+# breaks everything a Power type can)
+8185FF5C after c->r[0] = shoes_obstacle_types(c->r[31], c->r[0], 0x8185FF5Cu);
+818601A8 after c->r[3] = shoes_obstacle_types(c->r[31], c->r[3], 0x818601A8u);
+8185ACEC after c->r[0] = shoes_obstacle_types(c->r[31], c->r[0], 0x8185ACECu);
+8185AF38 after c->r[3] = shoes_obstacle_types(c->r[31], c->r[3], 0x8185AF38u);
+8185C4F8 after c->r[0] = shoes_obstacle_types(c->r[31], c->r[0], 0x8185C4F8u);
+8185C744 after c->r[3] = shoes_obstacle_types(c->r[31], c->r[3], 0x8185C744u);
+8185ECD0 after c->r[0] = shoes_obstacle_types(c->r[31], c->r[0], 0x8185ECD0u);
+8185EF1C after c->r[3] = shoes_obstacle_types(c->r[31], c->r[3], 0x8185EF1Cu);
+8188C314 after c->r[0] = shoes_obstacle_types(c->r[3], c->r[0], 0x8188C314u);
+8188C454 after c->r[0] = shoes_obstacle_types(c->r[3], c->r[0], 0x8188C454u);
+# ---- Sonic's Shoes: a boost on a grind rail (shoes_gear.c): once per step of a grind (racer r31), before the rail is
+# followed at the racer's speed
+decl void shoes_grind_step(uint32_t racer);
+8187B944 before shoes_grind_step(c->r[31]);
+# the game's own law of the rail's speed (faster below its target, slower above it) sees his speed without the boost's
+# share, which is put back after it
+decl void shoes_grind_law(uint32_t racer, int after);
+8187B418 before shoes_grind_law(c->r[31], 0);
+8187B44C before shoes_grind_law(c->r[31], 1);
 
 # A motion without a valid event table has nothing to scan backwards at the race finish.
 decl int motion_event_table_valid(uint32_t motion);
@@ -578,6 +599,11 @@ decl int motion_event_table_valid(uint32_t motion);
 # After the native fuel update, before the racer-state dispatch and its empty-tank fallback.
 decl void shoes_energy_floor(uint32_t racer);
 818160CC before shoes_energy_floor(c->r[29]);
+# Sonic and Shadow on their Shoes keep their speed after a boost (shoes_gear.c)
+decl void shoes_momentum_note(uint32_t racer);
+decl float shoes_momentum_ease(uint32_t racer, float before, float after);
+818160CC before shoes_momentum_note(c->r[29]);
+81815ABC before c->f[0].ps0 = c->f[0].ps1 = shoes_momentum_ease(c->r[24], (float)c->f[3].ps0, (float)c->f[0].ps0);
 decl void shoes_penalty_step(Cpu* c, uint32_t racer);
 818160CC before shoes_penalty_step(c, c->r[29]);
 
@@ -788,6 +814,14 @@ decl void char_slots_name_plate(uint32_t obj, uint32_t slot);
 decl uint32_t char_slots_face_rect(uint32_t racer, uint32_t rect);
 8192C874 after c->r[15] = char_slots_face_rect(c->r[30], c->r[15]);
 819408A0 after char_slots_name_plate(c->r[30], 0x8A);
+# ... and their type word: both types when the Running Shoes add one (Speed over Power, Speed over Fly)
+decl void char_slots_type_word(uint32_t obj, uint32_t slot, uint32_t gear);
+# the card's stars: an added character's own row
+decl uint32_t char_slots_star_row(uint32_t racer, uint32_t row);
+8193FD54 after c->r[5] = char_slots_star_row(c->r[23], c->r[5]);
+81940BAC after char_slots_type_word(c->r[30], 0x8C, 0xFF);
+819408A8 after char_slots_type_word(c->r[30], 0x8C, c->r[27]);
+81940248 after char_slots_type_word(c->r[30], 0x8A, c->r[10]);
 # Added gears (char_slots.c, gear/<Name>/gear.ini): the gear cycler wraps after the last gear id in the moved table
 # (imm.txt's 42 is the Shoes' last), and racer files named after an added gear's number read its stats_from gear's.
 decl void char_slots_path(Cpu* c);

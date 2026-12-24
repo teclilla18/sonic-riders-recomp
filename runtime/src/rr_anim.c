@@ -767,6 +767,13 @@ static int air_triggers(uint32_t racer) {  /* L or R held (the game's held bits;
     return (ld32(pad + 8) & 0x0600u) != 0;
 }
 
+/* flying off a flight ramp (state 0x13). SR_WINGTEST=1 (tests): whenever he rides */
+static int shadow_flying(uint32_t racer) {
+    static int t = -1;
+    if (t < 0) t = getenv("SR_WINGTEST") != NULL;
+    const unsigned state = ld8(racer + 0x1034u);
+    return state == 0x13u || (t && state == 5u && shoes_race_started());
+}
 static int air_category(const RrSkel* sk, AirHist* h, uint32_t step, int reset) {
     if (sk->menu) return CAT_RIDE;
     uint32_t racer = sk->racer;
@@ -783,6 +790,8 @@ static int air_category(const RrSkel* sk, AirHist* h, uint32_t step, int reset) 
         if (force && !strcmp(force, "ride")) return CAT_RIDE;
         return CAT_NATIVE;
     }
+    /* flying off a flight ramp: his boost pose, under the wings (user, 2026-12-24) */
+    if (shadow_flying(racer) && shadow_shoes_racer(racer) && air_clip[AIR_BOOST].frames) return CAT_BOOST;
     if (state != 5) return CAT_NATIVE;
     /* back on the ground from the air, a trick, a spin, a rail, turbulence or a hit: the game's landing / recovery
      * clip plays first (the animation it had when he touched down), then skating blends in */
@@ -2508,6 +2517,7 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
 
 /* The shared boost effect keeps being drawn for a moment after a boost ends, so it fades instead of vanishing.
  * 0 = boosting, 1 = just ended (still fading), -1 = nothing to draw. Per racer; render only. */
+int shoes_grind_boosting(uint32_t racer);  /* shoes_gear.c: Sonic boosting on a rail */
 static int boost_fx_ended(int ri, int boosting, uint32_t step) {
     static uint32_t last[RR_RACERS];
     static uint8_t seen[RR_RACERS];
@@ -2527,7 +2537,7 @@ static void race_jets(const Mtx view, int ri, uint32_t racer, uint32_t obj) {
     if (sonic_jets) {
         unsigned flags = ld32(racer + 0xA28u), state = ld8(racer + 0x1034u);
         int active = shoes_race_started() && ld32(GAME_MENU_FLAG) == 0 && ld32(GAME_RACE_PHASE) != GAME_RACE_FINISHED;
-        int boost = active && (flags & 0x400u) && (state == 5 || (state >= 6 && state <= 13));
+        int boost = active && (((flags & 0x400u) && (state == 5 || (state >= 6 && state <= 13))) || shoes_grind_boosting(racer));
         unsigned gold = racer_uses_super_tuning(racer) ? JET_GOLD : 0;
         for (unsigned side = 0; boost && side < 2; ++side) {
             Mtx transform;
@@ -2780,6 +2790,26 @@ static int arm_pose(Armed* A, uint32_t obj, uint32_t palette, Mtx X) {
     return 1;
 }
 
+/* Shadow's Shoes, flying off a flight ramp: the wings (running-shoes/Shadow/wings/character.glb, brought by the player)
+ * on his chest joint, opening in a fifth of a second and beating while he flies (user, 2026-12-24) */
+static void shadow_wings(const Mtx X, int ri, uint32_t racer) {
+    void gx_custom_racer_set(unsigned racer, const char* character, const char* gear);
+    void gx_custom_racer(const float* board, const float* ground, unsigned racer, int anim_id, float time);
+    static uint32_t last[8], from[8];
+    const uint32_t step = ld32(STEP_COUNTER);
+    (void)racer;
+    if (ri < 0 || ri >= 8 || g_nodes.n <= 8) return;
+    if (step - last[ri] > 3u) { from[ri] = step; gx_custom_racer_set((unsigned)ri, "running-shoes/Shadow/wings", ""); }
+    last[ri] = step;
+    float k = (float)(step - from[ri] + 1u) / 12.0f;
+    k = k > 1.0f ? 1.0f : k; k = k * k * (3.0f - 2.0f * k);
+    Mtx ib, at, m;
+    m_load(ib, g_nodes.node_ea[8] + 0x30u);
+    for (int r = 0; r < 3; r++) for (int c = 0; c < 4; c++) ib[r][c] *= k;  /* about the joint */
+    m_mul(at, X, g_mw[8]);
+    m_mul(m, at, ib);
+    gx_custom_racer(&m[0][0], &m[0][0], (unsigned)ri, 0, (float)(step - from[ri]) / 60.0f);
+}
 static Mtx g_mw_pose[RR_MAX_NODES];  /* g_mw before an added character's game model is collapsed */
 void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     race_hands_racer = racer;
@@ -2796,7 +2826,8 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
         const int keep = over ? registry_shoes_model_keep(idx) : 0;  /* of the game's body under a worn model only this node's parts show */
         g_go_node = keep > 0 ? keep : GO_GEAR_NODE;
         g_gear_only = keep > 0 || (custom && !over && !off && !registry_gear_model(idx) && !ld32(GAME_MENU_FLAG));
-        gx_racer_tag(custom && !over && !g_gear_only ? 2u : 1u);
+        /* 3: its outline drawn round it as a thin dark aura (gx_render.c racer_outline): Shadow's Shoes in flight */
+        gx_racer_tag(custom && !over && !g_gear_only ? 2u : shadow_shoes_racer(racer) && shadow_flying(racer) ? 3u : 1u);
     }
     if (racer == GAME_PLAYERS) clip_log(racer, racer, 0);
     g_draws++;
@@ -3040,8 +3071,9 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     }
     const int shadow_aura = super_shadow_racer(racer) && super_shadow_uses_default_model();
     const int air_shoes = shadow_shoes_racer(racer);
-    const int boosting = (ld32(racer + 0xA28u) & 0x400u) != 0;
+    const int boosting = (ld32(racer + 0xA28u) & 0x400u) != 0 || shoes_grind_boosting(racer);
     int char_slots_own_boost_fx(uint32_t racer);
+    if (air_shoes && shadow_flying(racer)) shadow_wings(X, ri, racer);
     const int fx_user = air_shoes || (shoes_racer_on(racer) && !char_slots_own_boost_fx(racer)) || shadow_aura;
     const int ended = fx_user ? boost_fx_ended(ri, boosting, A->step) : -1;
     if (air_shoes || ended >= 0) {

@@ -309,3 +309,21 @@ blue; the tool rewrites them to sRGB [tested: PC race pictures beside the user's
   [all tested on PC with pictures beside Sonic's.]
 - 15 fps in the maintainer's race at 01:52: another session ran four test games at once then; GPU time per picture was
   normal (15-20 ms), the wait 60 ms.
+
+## Shadow's wings, Sonic's Power and grind boost, momentum (2026-12-24)
+- Shadow's Shoes add the Fly type (`char_slots_gear_types`). Off a flight ramp (state 0x13): boost pose, wings from
+  `running-shoes/Shadow/wings` on node 8 (`shadow_wings`, made by tools/shoes_wings_blender.py), a thin dark red and
+  black outline of his body (racer tag 3, gx_render.c `racer_outline`) [tested: PC pictures of a real flight; he was
+  put on the ramp by a poke]. `SR_WINGTEST=1`: wings while riding.
+- Only Sonic's boost counts as Power (`shoes_obstacle_types`, 22 checks now, not only breakable objects); Shadow's and
+  Blaze's no longer [by code; not yet seen on an obstacle].
+- Sonic's grind boost (`shoes_grind_step`, 8187B944): +40 km/h over the grind's own speed, normal air cost, tap or hold;
+  after it the extra fades over 600 steps, a new boost brings it back to +40, linked rails keep it. The game's own rail
+  law runs without the extra (8187B418 / 8187B44C) [tested on a computer racer's rails, SR_GRINDTEST=1/2 + SR_GRINDLOG=1;
+  look checked while riding, SR_GRINDTEST=3; not by hand, sound not listened to].
+- Momentum out of a boost, Sonic's and Shadow's Shoes (`shoes_momentum_*`): two things slowed them, the game's easing
+  above top speed (81815ABC, now x0.4) and our own coasting in rr_move_step (skipped with the stick forward). 200 -> 162
+  km/h: 0.4 s before, about 5 s now. Braking, walls and hits as before. `SR_MOMENTUMLOG=1`, `SR_MOMENTUM=<share>` [PC logs].
+- Player Entry type words (`type_words_extend`): Speed over Power (Sonic), Speed over Fly (Shadow, Blaze), browsing and
+  confirmed. Sprite records are u, v, WIDTH, HEIGHT. An added character's card shows its own type and stars (8193FD54),
+  not its base's [tested: PC pictures].

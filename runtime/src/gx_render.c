@@ -1490,6 +1490,46 @@ static int g_fire_draw_kind;       /* 1 a burning solid prop, 2 flames only */
 static int g_fire_pending;         /* a burning prop's draws are being gathered */
 static void fire_prop_after_draw(void);
 static void cr_light_note(void);  /* gx_custom_racer.h */
+/* A racer's outline as a thin aura (racer tag 3, rr_anim.c: Shadow flying on his Shoes): each of its draws again, a
+ * little to each side in the picture and set behind the body, so only a rim shows: blood red against him, black smoke
+ * outside. It follows whatever is drawn, in any pose. The rim breathes unevenly. */
+static void racer_outline(int prim, int vat, uint32_t count, const uint8_t* vertices, uint32_t vertex_size) {
+    if (g_gx.xf_reg[0x26] != 0 || !count) return;  /* 3D draws only */
+    static uint32_t bp[256], xfr[128];
+    memcpy(bp, g_gx.bp, sizeof bp);
+    memcpy(xfr, g_gx.xf_reg, sizeof xfr);
+    float P[6], z;
+    memcpy(P, &g_gx.xf_reg[0x20], sizeof P);
+    memcpy(&z, &g_gx.xf_mem[11], 4);
+    const float w = fabsf(z) > 1.0f ? fabsf(z) : 1.0f, t = (float)((double)(platform_now_ns() % 3600000000000ull) / 1e9);
+    g_gx.xf_reg[GX_XR_RACER] = 0;
+    g_gx.xf_reg[0x09] = 1; g_gx.xf_reg[0x0E] = g_gx.xf_reg[0x10] = 1; g_gx.xf_reg[0x3F] = 0;
+    g_gx.bp[0x00] = g_gx.bp[0x28] = 0;
+    g_gx.bp[0x41] = 1 | (1 << 3) | (5 << 5) | (4 << 8);  /* src alpha over */
+    g_gx.bp[0x42] = 0;
+    g_gx.bp[0xC0] = (1 << 19) | 0xFFF2;  /* the colour and alpha of register 0 */
+    g_gx.bp[0xC1] = (1 << 19) | 0xFF90;
+    g_gx.bp[0xF1] = g_gx.bp[0xF4] = 0;
+    g_gx.bp[0xF3] = (7 << 16) | (7 << 19);
+    for (int ring = 0; ring < 2; ring++) {
+        const uint32_t r = ring ? 14u : 205u, g = ring ? 0u : 10u, b = ring ? 10u : 26u, a = ring ? 120u : 200u;
+        g_gx.bp[0xE2] = 0xE2000000u | r | a << 12;
+        g_gx.bp[0xE3] = 0xE3000000u | b | g << 12;
+        g_gx.bp[0x40] = 1 | (3 << 1) | (ring ? 0 : 1 << 4);
+        const float push = fabsf(P[5]) * (ring ? 0.75f : 0.45f) / (w * w);
+        for (int k = 0; k < 8; k++) {
+            const float th = 0.7853982f * (float)k, wave = 0.75f + 0.45f * sinf(t * (9.0f + (float)(k % 3)) + (float)k * 2.1f);
+            const float d = (ring ? 0.062f : 0.026f) * wave;
+            const float p1 = P[1] - P[0] * d / w * cosf(th), p3 = P[3] - P[2] * d / w * (sinf(th) + (ring ? 0.25f : 0.0f)), p4 = P[4] - push;
+            memcpy(&g_gx.xf_reg[0x21], &p1, 4); memcpy(&g_gx.xf_reg[0x23], &p3, 4); memcpy(&g_gx.xf_reg[0x24], &p4, 4);
+            g_gx.xfm_dirty |= 1; g_gx.regs_dirty = 1; g_state_dirty = 1;
+            draw_impl(prim, vat, count, vertices, vertex_size);
+        }
+    }
+    memcpy(g_gx.bp, bp, sizeof bp);
+    memcpy(g_gx.xf_reg, xfr, sizeof xfr);
+    g_gx.xfm_dirty |= 1; g_gx.regs_dirty = 1; g_state_dirty = 1;
+}
 static void draw(int prim, int vat, uint32_t count, const uint8_t* vertices, uint32_t vertex_size) {
     if (g_gx.xf_reg[GX_XR_STANDINGS] == 2) return;  /* strip beyond the results row */
     if (g_gx.xf_reg[GX_XR_STANDINGS] && count) g_shared_standings = 1;
@@ -1497,12 +1537,14 @@ static void draw(int prim, int vat, uint32_t count, const uint8_t* vertices, uin
     if (count && solo_skip_draw()) return;
     if (gx_async()) {  /* on the GP thread: the profiler's variable is the game core's */
         draw_impl(prim, vat, count, vertices, vertex_size);
+        if (g_gx.xf_reg[GX_XR_RACER] == 3) racer_outline(prim, vat, count, vertices, vertex_size);
         if (g_fire_draw_v0 >= 0 || g_fire_pending) fire_prop_after_draw();
         return;
     }
     uint32_t prev = g_ppc_cur_fn;
     g_ppc_cur_fn = PROF_DRAW;
     draw_impl(prim, vat, count, vertices, vertex_size);
+    if (g_gx.xf_reg[GX_XR_RACER] == 3) racer_outline(prim, vat, count, vertices, vertex_size);
     if (g_fire_draw_v0 >= 0 || g_fire_pending) fire_prop_after_draw();
     g_ppc_cur_fn = prev;
 }

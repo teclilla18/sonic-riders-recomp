@@ -370,6 +370,11 @@ static void dump_texture(const GxTexture* t, int fmt, int tfmt, uint32_t addr) {
     fclose(f);
 }
 
+static void decode(uint8_t* out, const uint8_t* src, int fmt, uint32_t w, uint32_t h, const uint8_t* tlut, int tfmt);
+/* a texture in guest memory as RGBA (menu art put together from the game's own pictures, char_slots.c) */
+void gx_texture_decode_rgba(uint8_t* out, uint32_t addr, int fmt, uint32_t w, uint32_t h, uint32_t tlut, int tfmt) {
+    decode(out, mem_phys(addr & 0x1FFFFFFFu), fmt, w, h, tlut ? mem_phys(tlut & 0x1FFFFFFFu) : NULL, tfmt);
+}
 static void decode(uint8_t* out, const uint8_t* src, int fmt, uint32_t w, uint32_t h, const uint8_t* tlut, int tfmt) {
     int bw = k_bw[fmt], bh = k_bh[fmt];
     uint32_t bx_n = (w + bw - 1) / bw, by_n = (h + bh - 1) / bh;

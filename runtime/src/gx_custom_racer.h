@@ -199,7 +199,9 @@ static cgltf_data* cr_open(const char* path) {
 static int cr_load(CrModel* m, unsigned racer) {
     char path[600], dir[512], line[256];
     int custom_racer_dir(const char* kind, const char* name, char* out, size_t n);
-    if (!custom_racer_dir("characters", g_cr_name[racer], dir, sizeof dir)) return 0;
+    /* "running-shoes/<Name>/wings": what a racer wears on the Shoes, beside its clips */
+    const int worn = !strncmp(g_cr_name[racer], "running-shoes/", 14);
+    if (!custom_racer_dir(worn ? "running-shoes" : "characters", g_cr_name[racer] + (worn ? 14 : 0), dir, sizeof dir)) return 0;
     snprintf(path, sizeof path, "%s/character.glb", dir);
     cgltf_data* d = cr_open(path);
     if (!d || !d->skins_count) { rt_log("[custom] %s: no skinned model", path); if (d) cgltf_free(d); return 0; }

@@ -54,3 +54,6 @@ Underlying character rights belong to SEGA (README: "Sonic Riders is © SEGA"); 
   (same mesh files, byte for byte), and its own archive names a Sonic Generations (PC) folder as its source. Not
   used: the user had already turned that figure down for its look. If either is ever wanted in a release, the
   maintainer decides with this in view; until then only the card picture's shoes come from it (local files).
+- 2026-12-24: Shadow's doom wings (credited to Guilherme Navarro as supplied): the files inside carry the names a game's
+  own assets have (`chr_shadow_dwing`, `Dwing1_L`, `_abd/_prm/_nrm` textures: Shadow Generations' naming). Local content
+  only (not in git); the maintainer decides with this in view before a release includes them.

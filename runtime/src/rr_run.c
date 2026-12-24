@@ -914,6 +914,8 @@ void rr_move_step(uint32_t racer) {
         braking = triggers;
         up = braking ? 0.0f : 1.0f;
     }
+    int shoes_momentum_kept(uint32_t racer);
+    if (!braking && up > 0.0f && kmh > top && shoes_momentum_kept(racer)) return;  /* out of a boost: only the slow loss (shoes_gear.c) */
     float target = top * up;
     if (!braking && (sx > 40 || sx < -40) && sy > -24 && target < kmh) target = kmh;  /* steering keeps the pace */
     float decel = braking ? T.move_brake : T.move_coast;  /* km/h per step */
