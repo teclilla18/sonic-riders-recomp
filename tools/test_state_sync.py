@@ -61,6 +61,9 @@ def main():
     ap.add_argument("--real-server", action="store_true",
                     help="no local server and no delay proxies: the games use the online server built into them "
                          "(this branch's builds have their own online version number, so only they can meet)")
+    ap.add_argument("--cpu-seat", action="append", default=[], type=int,
+                    help="<seat>: the game's own CPU drives that seat's racer (SR_AUTO_CPU instead of SR_AUTO_DRIVE): "
+                         "it laps like a real racer, for full-length races")
     ap.add_argument("--direct", action="store_true",
                     help="let the games link up directly (they are on one network, so they would, and the delay "
                          "proxies would be passed by); default: SR_DIRECT=0, everything through the proxies")
@@ -123,6 +126,9 @@ def main():
                 env["SR_RELAY"] = f"127.0.0.1:{args.relay_port + 10 + i}"
                 if not args.direct:
                     env["SR_DIRECT"] = "0"
+            if i + 1 in args.cpu_seat:
+                del env["SR_AUTO_DRIVE"]
+                env["SR_AUTO_CPU"] = "1"
             if args.ss < 0:  # as a player has it: no SR_SS at all (state sync unless the host says classic)
                 del env["SR_SS"]
             for kv in args.env:

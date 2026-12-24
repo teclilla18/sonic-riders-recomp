@@ -580,6 +580,33 @@ normally. Seen once in ~70 runs of the day; cause not found.
 - Seen in the Silver picture: the start-charge glow of the other player is not drawn (state of our own code is
   not sent, item 6 of the list below).
 
+## The default way a room races (user decision, 2026-12-24)
+
+The user's plan: state sync replaces lockstep for races, with no switch for players ("Why does it need a switch
+to turn on? If this is going to be replacing how online works"). So:
+
+- A room's races run on state sync unless its **host** has `SR_SS=0` (a fallback no menu shows; on a phone or a
+  console it goes in `env.txt`). The menus stay lockstep as before.
+- The host's choice travels in the welcome (byte 7, bit 0x80; the Chaos Emerald options keep bits 0-6), and
+  `g_ss_room` holds it for the session: every machine of a room does the same whatever its own setting.
+- Checked [confirmed, PC, two copies]: nothing set = state sync on both; host with `SR_SS=0` = lockstep races on
+  both (7,172 checksums); guest with `SR_SS=0` = state sync on both. Through the real online server with no
+  settings at all: two cycles, places the same, 3,600 checksums.
+- This branch's online version number stays apart from released builds (main's + 1000) until the mode is released.
+
+Also since then:
+- **The start charge travels with the racer** (12 bytes of shoes_gear.c's state, a list at "offset" 0xFFFC): the
+  needle on a copy went its own way, because another machine's controller arrives a packet at a time. The values
+  arrive [confirmed, log]; not seen in a picture (in the test the needle stayed under the point where the ball
+  shows). The glow visible in the test pictures is another effect and is still drawn for the own racer only.
+- **A black loading screen for the wait after a race: tried and taken out.** The picture that stands still while
+  a machine waits for the others is the results list, not a menu [picture]. A black screen would flash after
+  every race (waits are 0-0.6 s most of the time). Left as it is.
+- **A full-length race** (3 laps, 11,090 race frames, 8 racers, 60 ms line; the game's CPU drove both players'
+  racers, because the self-driving test players never get round a lap; `--cpu-seat`): places the same on both
+  machines, bumps 6 of 6 and 10 of 10 told and applied, item boxes 55 of 56, rings 355 of 364 (7 of the 9 taken
+  twice), back to the menus with checksums equal [confirmed, one run].
+
 ## What is not built or tested (the real work)
 
 1. **Things between racers.** Boost attacks and bumps have messages; item boxes and rings follow their taker's
