@@ -187,6 +187,7 @@ int settings_ring_cap(void);  /* the cap in effect: 999 or 100 */
 void settings_fix_boost_hold(int on);
 int settings_boost_hold(void);  /* in effect: 1 = on */
 int boost_hold_view_speed(float* kmh, int* boosting);  /* boost_hold.c: the followed racer's speed, 0 = none */
+float boost_hold_shock(void);   /* boost_hold.c: the rail boost's shockwave, 0..1, below 0 = none */
 float boost_hold_fov(void);     /* boost_hold.c: this frame's extra field of view (1 = none), once per frame */
 double boost_hold_audio(void);  /* boost_hold.c: the same effect's strength 0..1 for the sound (audio_out.c) */
 int settings_auto_spin(void);   /* in effect (needs Riders Rebuilt): 1 = on */

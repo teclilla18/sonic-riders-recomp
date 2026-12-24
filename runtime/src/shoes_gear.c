@@ -224,7 +224,9 @@ void rs_stats_built(uint32_t racer) {
         float v[9];
         for (int i = 0; i < 9; ++i) v[i] = scale_f32(b + k_f[i], k);
         /* the boost's and the tornado's air; the steady drain (+0x20, +0x24): rs_air_drain */
-        st32(b + 0x28u, percent_u32(ld32(b + 0x28u), p));
+        /* starting one costs nearly what High Booster asks (half its tank); holding it on keeps the old rate, which is
+         * the tornado's figure on the skate gear these are built on (rs_hold_cost) */
+        st32(b + 0x28u, on ? percent_u32(ld32(b + 0x1Cu), RS_BOOST_TANK_PERCENT) : ld32(b + 0x28u));
         st32(b + 0x2Cu, percent_u32(ld32(b + 0x2Cu), p));
         rt_log("[shoes] stats %s Lv. %u%s: top %.1f, drift dash %.1f, boost %.1f km/h, off-road %.1f, acceleration %.5f %.5f %.5f, "
                "air: tank %u, boost %u, tornado %u, a step riding %u, drifting %u, both x %u%%", rs_row(row)->gear_name, lv + 1,
@@ -234,6 +236,13 @@ void rs_stats_built(uint32_t racer) {
     /* cornering: +0x998 the speed kept while turning at top speed, +0x99C / +0x9A0 the turn rate slow / fast */
     float c0 = scale_f32(racer + 0x998u, k), c1 = scale_f32(racer + 0x99Cu, k), c2 = scale_f32(racer + 0x9A0u, k);
     rt_log("[shoes] stats %s cornering: grip %.4f, turn %.5f slow %.5f fast", rs_row(row)->gear_name, c0, c1, c2);
+}
+
+/* the cost a held boost's drain goes by (boost_hold.c, the grind boost): only the press itself became dearer */
+uint32_t rs_hold_cost(uint32_t racer, uint32_t level, uint32_t cost) {
+    if (!rs_buffed(racer)) return cost;
+    const uint32_t old = ld32(racer + 0x8DCu + 0x38u * (level > 2 ? 2u : level) + 0x2Cu);
+    return old && old < cost ? old : cost;
 }
 
 /* 81815FB8: the air this step takes for riding, drifting and holding a jump. Whole units, 16 a step for riding: the
@@ -404,8 +413,9 @@ int shoes_sonic_racer(uint32_t racer) {
  * adds counts as base. Game state from the racer's own held buttons, in single steps, the same on every machine. */
 enum { GRIND_BOOST_STEPS = 120, GRIND_FADE_STEPS = 600, GRIND_HOLD_STEPS = 4 };
 static const float GRIND_EXTRA = 40.0f / 216.0f;
-static struct { float extra, last, base; int32_t timer; uint32_t held, step, began; uint8_t holding; } g_grind[8];
-void shoes_grind_reset(void) { memset(g_grind, 0, sizeof g_grind); }
+static struct { float extra, last, base; int32_t timer; uint32_t held, step, began; uint8_t holding; uint32_t boosts; float pull; } g_grind[8];
+void shoes_hit_reset(void);
+void shoes_grind_reset(void) { memset(g_grind, 0, sizeof g_grind); shoes_hit_reset(); }
 int shoes_grind_boosting(uint32_t racer) {
     const uint32_t d = racer - GAME_PLAYERS;
     if (d >= 8u * GAME_PLAYER_SIZE || d % GAME_PLAYER_SIZE) return 0;
@@ -413,6 +423,38 @@ int shoes_grind_boosting(uint32_t racer) {
     if (look < 0) { const char* e = getenv("SR_GRINDTEST"); look = e && atoi(e) == 3; }  /* tests: the boost's look while riding, on and off */
     if (look) return shoes_sonic_racer(racer) && ld8(racer + 0x1034u) == 5u && (ld32(SCENE_STEP) / 60u) % 2u;
     return g_grind[d / GAME_PLAYER_SIZE].timer > 0 && ld8(racer + 0x1034u) == 0x12u && ld32(SCENE_STEP) - g_grind[d / GAME_PLAYER_SIZE].step <= 2u;
+}
+/* how many rail boosts this racer has started (the boom, boost_sfx.c) and the steps since the last one (the shock ring,
+ * rr_anim.c; ~0 = none lately) */
+uint32_t shoes_grind_boosts(uint32_t racer) {
+    const uint32_t d = racer - GAME_PLAYERS;
+    return d >= 8u * GAME_PLAYER_SIZE || d % GAME_PLAYER_SIZE ? 0u : g_grind[d / GAME_PLAYER_SIZE].boosts;
+}
+uint32_t shoes_grind_boost_age(uint32_t racer) {
+    const uint32_t d = racer - GAME_PLAYERS;
+    if (d >= 8u * GAME_PLAYER_SIZE || d % GAME_PLAYER_SIZE || !g_grind[d / GAME_PLAYER_SIZE].boosts) return ~0u;
+    return ld32(SCENE_STEP) - g_grind[d / GAME_PLAYER_SIZE].began;
+}
+/* 0..1: how far the camera is pulled in to him by a rail boost (cam_presets.c): there in two steps, back in 0.25 s.
+ * Once per racer and step; plain sums, the same on every machine (the camera is game state online). */
+float shoes_grind_pull(uint32_t racer) {
+    const uint32_t d = racer - GAME_PLAYERS;
+    return d >= 8u * GAME_PLAYER_SIZE || d % GAME_PLAYER_SIZE ? 0.0f : g_grind[d / GAME_PLAYER_SIZE].pull;
+}
+static void grind_pull_step(uint32_t racer) {
+    static int look = -1;  /* SR_GRINDTEST=3: the rail boost's whole look on the road, one second on and one off */
+    if (look < 0) { const char* e = getenv("SR_GRINDTEST"); look = e && atoi(e) == 3; }
+    if (look && shoes_grind_boosting(racer)) {
+        const unsigned seat = (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE;
+        const uint32_t now = ld32(SCENE_STEP);
+        void boost_hold_grind(uint32_t racer, unsigned age);
+        if (now / 60u != g_grind[seat].step) { g_grind[seat].step = now / 60u; g_grind[seat].began = now; g_grind[seat].boosts++; rt_log("[grind] look test: step %u racer %u", now, seat); }
+        if (seat == 0) boost_hold_grind(racer, now - g_grind[seat].began);
+    }
+    float* p = &g_grind[(racer - GAME_PLAYERS) / GAME_PLAYER_SIZE].pull;
+    *p += shoes_grind_boosting(racer) ? 0.5f : -0.0625f;
+    if (*p > 1.0f) *p = 1.0f;
+    if (*p < 0.0f) *p = 0.0f;
 }
 /* round the game's own change of a rail speed: its rule is about the grind's own speed */
 void shoes_grind_law(uint32_t racer, int after) {
@@ -466,6 +508,7 @@ void shoes_grind_step(uint32_t racer) {
         g_grind[seat].timer = GRIND_BOOST_STEPS;
         g_grind[seat].holding = (uint8_t)hold_on;
         g_grind[seat].began = now;
+        g_grind[seat].boosts++;
         if (log) rt_log("[grind] step %u boost: base %.0f, now %.0f km/h, air %d - %u", now, g_grind[seat].base * 216.0f, speed * 216.0f, air, cost);
     }
     if (g_grind[seat].timer > 0) {
@@ -475,7 +518,7 @@ void shoes_grind_step(uint32_t racer) {
         if (!held) g_grind[seat].holding = 0;
         if (g_grind[seat].holding && g_grind[seat].timer < GRIND_HOLD_STEPS && cost && cost <= 10000000u) {
             /* held on: air drains at the boost's own rate */
-            const int32_t need = (int32_t)((cost + GRIND_BOOST_STEPS - 1u) / GRIND_BOOST_STEPS);
+            const int32_t need = (int32_t)((rs_hold_cost(racer, ld8(racer + R_LEVEL), cost) + GRIND_BOOST_STEPS - 1u) / GRIND_BOOST_STEPS);
             air = (int32_t)ld32(racer + R_AIR);
             if (air >= need) { st32(racer + R_AIR, (uint32_t)(air - need)); g_grind[seat].timer = GRIND_HOLD_STEPS; }
             else g_grind[seat].holding = 0;
@@ -543,6 +586,11 @@ static void shoes_hill_step(uint32_t racer, unsigned seat, unsigned state) {
 void shoes_momentum_note(uint32_t racer) {
     const uint32_t d = racer - GAME_PLAYERS;
     if (d >= 8u * GAME_PLAYER_SIZE || d % GAME_PLAYER_SIZE) return;
+    grind_pull_step(racer);
+    if (ld8(racer + 0x1034u) == 0x13u && rs_racer_row(racer) >= 0) {
+        void boost_hold_fly(uint32_t racer);
+        boost_hold_fly(racer);  /* picture only */
+    }
     uint8_t* m = &g_momentum[d / GAME_PLAYER_SIZE];
     static int log = -1;
     if (log < 0) log = getenv("SR_MOMENTUMLOG") != NULL;
@@ -1988,7 +2036,12 @@ static int knock_matches(uint32_t seat, uint32_t victim, uint32_t attacker) {
     return seat < 8 && g_knock_victim[seat] == victim && g_knock_attacker[seat] == attacker;
 }
 
+static uint32_t g_hit_step[8][8];  /* [attacker][rival]: the step of the last hit, 0 = none */
 uint32_t shoes_attack_entry(uint32_t racer, uint32_t victim, uint32_t entry) {
+    {
+        const uint32_t a = (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE, b = (victim - GAME_PLAYERS) / GAME_PLAYER_SIZE;
+        if (a < 8 && b < 8) g_hit_step[a][b] = ld32(SCENE_STEP);
+    }
     {   /* added characters' attack / damage voice lines (char_slots.c; read only) */
         void char_slots_attack(uint32_t attacker, uint32_t victim);
         char_slots_attack(racer, victim);
@@ -2016,6 +2069,83 @@ uint32_t shoes_attack_entry(uint32_t racer, uint32_t victim, uint32_t entry) {
      * falling to 0.2 at Lv. 1 ("boost at level 2 and higher ... don't damage anyone", 2026-12-10). */
     (void)shadow;
     return SKATE_ATTACK_TABLE;
+}
+
+/* Running Gear's boosts hit whoever they reach (user, 2026-12-24: "some hits dont register").
+ * The game's own test (818980D8) only counts a hit while both racers ride on the ground (state 5): a boost in the air,
+ * in flight or on a rail passed through everybody, and so did any boost into a rival who was jumping, doing tricks or
+ * grinding. The rail boost never had the game's attack object at all. For these racers the test is repeated here
+ * without that, with the attack's own reach (radius 3 round the racer), and the game's own hit is asked for. Kept from
+ * the game: no hit on a rival who is down or still protected after a hit, none on the own team. The mission and battle
+ * modes keep the game's rules. Game state in single steps, the same on every machine. */
+void f_81896E54(Cpu* c);  /* the boost attack: r3 attacker, r4 rival, r5 1 */
+#define HIT_REACH 3.0f
+#define HIT_AGAIN 120u  /* steps before the same racer can hit the same rival again */
+static int hit_state(unsigned s) { return s >= 5u && s <= 13u; }  /* riding, jumping, falling, tricks */
+/* The knockdown (state 22) needs ground: with none under the rival the game turns it into a plain fall on the same step
+ * (81891728) and nothing shows. Such a hit is remembered and done again where the rival lands. */
+#define HIT_LATE 180u  /* steps a rival may stay in the air */
+static struct { uint32_t by, step; } g_hit_late[8];  /* [rival]: the attacker (guest address), when */
+void shoes_hit_reset(void) { memset(g_hit_late, 0, sizeof g_hit_late); memset(g_hit_step, 0, sizeof g_hit_step); }
+static void hit_call(Cpu* c, uint32_t racer, uint32_t victim) {
+    Cpu call = *c;
+    call.r[3] = racer;
+    call.r[4] = victim;
+    call.r[5] = 1;
+    f_81896E54(&call);
+}
+static void hit_landed(Cpu* c, uint32_t victim, unsigned seat, uint32_t now) {
+    const uint32_t by = g_hit_late[seat].by, age = now - g_hit_late[seat].step;
+    const unsigned st = ld8(victim + 0x1034u);
+    if (!by) return;
+    if (age > HIT_LATE || (st == 0x16u && age > 4u) || !(st == 0x16u || st == 5u || hit_state(st) || st == 0x12u)) { g_hit_late[seat].by = 0; return; }
+    if (st != 5u || age < 2u) return;
+    g_hit_late[seat].by = 0;
+    const uint32_t gain = ld32(by + 0x988u), own = ld32(victim + 0x988u);  /* its air was paid with the first */
+    hit_call(c, by, victim);
+    st32(by + 0x988u, gain);
+    st32(victim + 0x988u, own);
+    if (getenv("SR_ATKLOG")) rt_log("[atklog] step %u: racer %u lands from its hit %u steps ago", now, seat, age);
+}
+void shoes_hit_step(Cpu* c, uint32_t racer) {
+    const uint32_t d = racer - GAME_PLAYERS;
+    if (d >= 8u * GAME_PLAYER_SIZE || d % GAME_PLAYER_SIZE) return;
+    const unsigned me = d / GAME_PLAYER_SIZE;
+    const uint32_t kind = ld32(RACE_KIND), now = ld32(SCENE_STEP);
+    hit_landed(c, racer, me, now);
+    if (kind == 400u || kind == 500u || !shoes_race_started() || rs_racer_row(racer) < 0) return;
+    static int want = -2, log = -1;  /* SR_HITWANT=<state> (tests): player 1 hits any rival found in that state, near or not */
+    if (want == -2) { const char* e = getenv("SR_HITWANT"); want = e ? atoi(e) : -1; }
+    if (log < 0) log = getenv("SR_ATKLOG") != NULL;
+    const unsigned st = ld8(racer + 0x1034u);
+    const int test = want >= 0 && me == 0;
+    const int on = shoes_grind_boosting(racer) || ((ld32(racer + R_ACTION) & BOOST_ACTIVE) && (hit_state(st) || st == 0x12u || st == 0x13u));
+    if (log && me == 0 && now % 60u == 0) {  /* tests: what the test sees */
+        char line[256]; int k = 0;
+        for (unsigned i = 0; i < 8; i++) { const uint32_t v = GAME_PLAYERS + i * GAME_PLAYER_SIZE; k += snprintf(line + k, sizeof line - (size_t)k, " %u:%08X:%08X", ld8(v + 0x1034u), ld32(v + 0xBA8u), ld32(v + 0xBB0u)); }
+        rt_log("[atklog] step %u kind %u racers %u on %d:%s", now, kind, ld32(0x8021B8C0u), on, line);
+    }
+    if (!on && !test) return;
+    uint32_t n = ld32(0x8021B8C0u);
+    if (n > 8u) n = 8u;
+    for (unsigned i = 0; i < n; i++) {
+        const uint32_t v = GAME_PLAYERS + i * GAME_PLAYER_SIZE;
+        const unsigned vs = ld8(v + 0x1034u);
+        if (i == me || (kind == 300u && i / 2u == me / 2u)) continue;
+        if (test ? vs != (unsigned)want : !(hit_state(vs) || vs == 0x12u || vs == 0x13u)) continue;
+        if (g_hit_step[me][i] && now - g_hit_step[me][i] < HIT_AGAIN) continue;
+        if ((ld32(v + 0xBA8u) & 0x00400000u) || (ld32(v + 0xBB0u) & 0x8u)) continue;
+        float d2 = 0;
+        for (uint32_t k = 0; k < 3; k++) {
+            const float x = ldf32(v + 0x1E4u + 4u * k) - ldf32(racer + 0x1E4u + 4u * k);
+            d2 += x * x;
+        }
+        if (!test && !(d2 < HIT_REACH * HIT_REACH)) continue;
+        if (log) rt_log("[atklog] step %u: racer %u (state %u) reaches racer %u (state %u) at %.1f", now, me, st, i, vs, sqrtf(d2));
+        hit_call(c, racer, v);
+        if (vs != 5u) { g_hit_late[i].by = racer; g_hit_late[i].step = now; }
+        if (test) return;
+    }
 }
 
 uint32_t shoes_knock_type(uint32_t victim, uint32_t type) {

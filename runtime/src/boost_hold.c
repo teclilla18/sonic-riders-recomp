@@ -119,6 +119,8 @@ static double g_fov_target;      /* in FOV_BOOST_MAX units: 1 plus the climb's s
 static double g_fov_climb;       /* 0..1: the climb towards SUPER_CAP */
 static double g_fov_now, g_fov_from;  /* now; the value the way back started from */
 static int g_fov_owner = -1;     /* the racer whose held boost widens the view, -1 = none (on the way back) */
+static int g_shock_on;           /* the rail boost's shockwave: running or still the same boost */
+static uint32_t g_shock_frame, g_shock_seen;
 static uint32_t g_fov_frame, g_fov_tick, g_fov_out;  /* boost_hold_fov calls; at the last tick; frames back */
 
 /* a player's racer: a controller struct and the CPU flag +0xBC clear (racers 1-3 have controller structs in a
@@ -150,9 +152,35 @@ void boost_hold_grind(uint32_t racer, unsigned age) {
     if (test) { g_fov_owner = i; g_fov_tick = g_fov_frame; }
     else fov_tick(i, racer);
     if (g_fov_owner != i) return;  /* split screen */
-    const double t = age >= 24u ? 1.0 : (double)age / 24.0;
+    const double t = age >= 14u ? 1.0 : (double)age / 14.0;
     g_fov_climb = 0.0;
-    g_fov_target = 1.65 - 0.45 * t * t * (3.0 - 2.0 * t);  /* +30 %, then +22 % */
+    g_fov_target = 3.3 - 0.7 * t * t * (3.0 - 2.0 * t);  /* +59 % on the very step, then held at +47 %; the camera comes in with it (cam_presets.c) */
+    if (age == 0 || !g_shock_on) { g_shock_on = 1; g_shock_frame = g_fov_frame; }
+    g_shock_seen = g_fov_frame;
+}
+
+/* The rail boost's shockwave across the picture (render_gl.c): 0..1 through its run, below 0 = none. Picture only. */
+#define SHOCK_FRAMES 26
+float boost_hold_shock(void) {
+    if (!g_shock_on) return -1.0f;
+    const uint32_t n = g_fov_frame - g_shock_frame;
+    if (g_fov_frame - g_shock_seen > 4u) g_shock_on = 0;  /* that boost is over: the next one starts a new wave */
+    return n < SHOCK_FRAMES ? (float)n / SHOCK_FRAMES : -1.0f;
+}
+
+/* Flying on Running Gear opens the view (user, 2026-12-24): in over a third of a second, out like a boost's end. */
+#define FOV_FLY 1.25  /* x FOV_BOOST_MAX: +22 % */
+void boost_hold_fly(uint32_t racer) {
+    const int i = (int)((racer - GAME_PLAYERS) / GAME_PLAYER_SIZE);
+    if (i < 0 || i >= 8) return;
+    static int test = -1;  /* SR_FLYFOV: tests, a racer the AI drives */
+    if (test < 0) test = getenv("SR_FLYFOV") != NULL;
+    const double was = g_fov_now;
+    if (test && i == 0) { g_fov_owner = i; g_fov_tick = g_fov_frame; }
+    else fov_tick(i, racer);
+    if (g_fov_owner != i) return;
+    g_fov_climb = 0.0;
+    g_fov_target = was + (FOV_FLY - was) * 0.14;
 }
 
 static void fov_release(int i) {  /* the held boost ended: back at once */
@@ -242,6 +270,10 @@ void boost_hold_tick(uint32_t racer) {
     hold_speed(i, racer, blk);
     if (t >= HOLD_T) return;
     uint32_t cost = ld32(blk + 0x28u);
+    {
+        uint32_t rs_hold_cost(uint32_t racer, uint32_t level, uint32_t cost);  /* shoes_gear.c: Running Gear */
+        cost = rs_hold_cost(racer, lv, cost);
+    }
     if (cost == 0 || cost > 10000000u) { stop(i, racer, "no boost cost"); return; }
     uint32_t frames = (uint32_t)(HOLD_T - (t < -1 ? -1 : t));
     uint32_t need = (uint32_t)(((uint64_t)frames * cost + BOOST_FRAMES - 1) / BOOST_FRAMES);  /* rounded up */

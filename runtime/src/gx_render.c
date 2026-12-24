@@ -313,6 +313,7 @@ static GxFrame* frame(void) {
             }
             blur_now += (target - blur_now) * 0.15f;
             g_frame->speed_blur = blur_now < 0.005f ? 0.0f : blur_now;
+            g_frame->shock = g_frame->in_race ? boost_hold_shock() : -1.0f;
         }
         /* the HUD goes to the edges whenever the picture is wide: Fit to screen, or an online session or recording
          * whose (host's) camera is wide on a machine set to 4:3 (the joiner's HUD stayed in the middle, 2026-11-14) */
@@ -1520,14 +1521,14 @@ static void racer_outline(int prim, int vat, uint32_t count, const uint8_t* vert
     g_gx.bp[0xF1] = g_gx.bp[0xF4] = 0;
     g_gx.bp[0xF3] = (7 << 16) | (7 << 19);
     for (int ring = 0; ring < 2; ring++) {
-        const uint32_t r = ring ? 14u : 205u, g = ring ? 0u : 10u, b = ring ? 10u : 26u, a = ring ? 45u : 85u;
+        const uint32_t r = ring ? 10u : 120u, g = ring ? 0u : 5u, b = ring ? 7u : 15u, a = ring ? 22u : 40u;  /* dimmer and half as wide (user, 2026-12-24) */
         g_gx.bp[0xE2] = 0xE2000000u | r | a << 12;
         g_gx.bp[0xE3] = 0xE3000000u | b | g << 12;
         g_gx.bp[0x40] = 1 | (3 << 1) | (ring ? 0 : 1 << 4);
         const float push = fabsf(P[5]) * (ring ? 0.75f : 0.45f) / (w * w);
         for (int k = 0; k < 8; k++) {
             const float th = 0.7853982f * (float)k, wave = 0.75f + 0.45f * sinf(t * (9.0f + (float)(k % 3)) + (float)k * 2.1f);
-            const float d = (ring ? 0.062f : 0.026f) * wave;
+            const float d = (ring ? 0.028f : 0.012f) * wave;
             const float p1 = P[1] - P[0] * d / w * cosf(th), p3 = P[3] - P[2] * d / w * (sinf(th) + (ring ? 0.25f : 0.0f)), p4 = P[4] - push;
             memcpy(&g_gx.xf_reg[0x21], &p1, 4); memcpy(&g_gx.xf_reg[0x23], &p3, 4); memcpy(&g_gx.xf_reg[0x24], &p4, 4);
             g_gx.xfm_dirty |= 1; g_gx.regs_dirty = 1; g_state_dirty = 1;
@@ -2400,11 +2401,48 @@ static int draw_shoes_aura(const uint32_t* transform, uint32_t step, int gold) {
 #include "gx_charge_aura.h"
 #include "gx_custom_racer.h"
 
+/* A boost on a rail breaks the air (user, 2026-12-24, after Sonic Frontiers' boost): a thin pale ring round him, square to
+ * his way, that opens fast past the edges of the picture, and a second one behind it. t 0..1. */
+static void shock_ring(const uint32_t* transform, float t) {
+    enum { SIDES = 48, RINGS = 2 };
+    if (!(t >= 0.0f && t < 1.0f)) return;
+    GxFrame* f = frame();
+    const uint32_t need_v = RINGS * SIDES * 8, need_i = RINGS * SIDES * 12;
+    if (f->nverts + need_v > f->cap_verts) gx_decode_sync();
+    f->verts = grow(f->verts, &f->cap_verts, f->nverts + need_v, sizeof *f->verts);
+    f->idx = grow(f->idx, &f->cap_idx, f->nidx + need_i, sizeof *f->idx);
+    const uint32_t first = f->nidx;
+    AuraCtx a = {{0}, {1, 1, 1}, 1, f};
+    static const float pale[3] = {0.80f, 0.93f, 1.0f}, blue[3] = {0.25f, 0.55f, 1.0f};
+    for (int r = 0; r < RINGS; r++) {
+        const float s = (t - 0.14f * (float)r) / (1.0f - 0.14f * (float)r);
+        if (s <= 0.0f) continue;
+        const float open = 1.0f - (1.0f - s) * (1.0f - s) * (1.0f - s), size = (r ? 2.3f : 3.6f) * open + 0.25f;
+        const float wide = (r ? 0.10f : 0.20f) * (0.4f + open), glow = (r ? 0.35f : 0.60f) * (1.0f - s) * (1.0f - s);
+        const float z = 0.35f - 1.3f * open - 0.5f * (float)r;
+        for (int k = 0; k < SIDES; k++) {
+            const float q[2] = {6.2831853f * (float)k / SIDES, 6.2831853f * (float)(k + 1) / SIDES};
+            const float in[3] = {size - wide, size, size + 0.35f * wide}, al[3] = {0.0f, glow, 0.0f};
+            for (int b = 0; b < 2; b++) {
+                const uint32_t v = f->nverts;
+                for (int c = 0; c < 4; c++) {
+                    const int e = b + (c == 1 || c == 2), w = c >= 2;
+                    const float p[3] = {in[e] * cosf(q[w]), AURA_CY + in[e] * sinf(q[w]), z};
+                    aura_put(&a, p, e == 1 ? pale : blue, al[e]);
+                }
+                aura_quad(&a, v);
+            }
+        }
+    }
+    if (f->nidx > first) aura_submit(f, transform, first, -1, 0);
+}
+
 /* flags: bits 0-2 the effect profile (0 Sonic's Shoes, 1 Super Shadow, 2 Shadow's Shoes, 3 Super Sonic), bit 3 = the
  * boost has ended (the shared effect fades out; the older auras draw nothing then, except the Air Shoes' release) */
 void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer, int gold, unsigned flags) {
     if (g_drop) return;
     if (g_gx.xf_reg[0x26] != 0 || racer >= 8 || (unsigned)gold >= 4) return;
+    if (flags & 4096u) { shock_ring(transform, (float)step / 30.0f); return; }
     if (flags & 64u) {  /* a fire attack (attack_effect = fire): the same halo in fire colours (profile 5) */
         charge_aura_draw(transform, 191u | (1u << 8) | (1u << 10) | (40u << 12), racer, 5);
         return;

@@ -3016,8 +3016,9 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
         if (shoes_charge_aura(racer, &charge)) {  /* while charging, and briefly after GO (it disperses or goes out) */
             Mtx aura;
             m_mul(aura, X, base);
-            /* 2048: a character of fire charges in flames (user, 2026-12-24: orange, not Sonic's blue) */
-            gx_boost_aura(&aura[0][0], charge, (unsigned)ri, 0, (shadow_shoes_racer(racer) ? 2u : 0u) | 16u | (char_slots_attack_fx(ld8(racer + GAME_RACER_CHARACTER)) == 2 ? 2048u : 0u));
+            /* 2048: the staged colours for everybody (user, 2026-12-24, first Blaze's, then "everyone's"): orange, blue in the
+             * green area, all colours over it */
+            gx_boost_aura(&aura[0][0], charge, (unsigned)ri, 0, (shadow_shoes_racer(racer) ? 2u : 0u) | 16u | 2048u);
         }
     }
     if (psychic) {  /* the cyan hold around the attacker and around the racer it has caught */
@@ -3102,6 +3103,15 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
         /* the effect profile: 0 Sonic's Shoes (blue), 1 Super Shadow (gold), 2 Shadow's Shoes (its own colours) */
         gx_boost_aura(&aura[0][0], A->step, (unsigned)ri, air_shoes ? (boosting ? 2 : 3) : shadow_aura,
                       (air_shoes ? 2u : shadow_aura ? 1u : 0u) | (ended > 0 ? 8u : 0u));
+    }
+    {   /* a rail boost's shock ring (gx_render.c shock_ring), its run in the step word */
+        uint32_t shoes_grind_boost_age(uint32_t racer);
+        const uint32_t age = shoes_grind_boost_age(racer);
+        if (age < 30u) {
+            Mtx at;
+            m_mul(at, X, base);
+            gx_boost_aura(&at[0][0], age, (unsigned)ri, 0, 4096u);
+        }
     }
 }
 

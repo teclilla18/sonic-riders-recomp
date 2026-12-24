@@ -4784,3 +4784,13 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - User: wings like in Shadow Generations: held, not flapping, dripping black. Rebuilt with our own script; the wing model stays the one given. [confirmed, PC pictures]
 - User: a sudden wider view when boosting on a rail. [confirmed on a computer racer's rail; NOT by hand]
 - NOT tested: online, split screen, by hand.
+
+## 2026-12-24 · Hits in the air and on rails, dearer boost, rail boost shockwave, start colours (Silver/Blaze branch, user requests)
+
+- User: some hits still don't register. Cause: the game only tests a boost while both racers ride on the ground. Now jumping, tricking, flying and
+  grinding count on both sides; rivals in the air are knocked down where they land. [confirmed, PC logs: rivals forced in states 5, 6, 7, 18
+  and two ordinary hits; Sonic boosting on a rail INTO a rival not seen]
+- Boost press 44 % of the tank, start charge colours for all, thinner wing outline, wider view in flight. [confirmed, PC logs and pictures]
+- Rail boost: the view snaps wide with the camera close, ring + ripple, deep boom. [confirmed, PC pictures and sound file, played on the road;
+  NOT on a real rail by hand]
+- NET_COMPAT 63. NOT tested: by hand, online, split screen, phones and consoles.

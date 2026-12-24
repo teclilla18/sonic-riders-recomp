@@ -614,6 +614,9 @@ decl void shoes_energy_floor(uint32_t racer);
 decl void shoes_momentum_note(uint32_t racer);
 decl float shoes_momentum_ease(uint32_t racer, float before, float after);
 818160CC before shoes_momentum_note(c->r[29]);
+# Running Gear's boosts also hit in the air, in flight, on rails, and rivals who are jumping or grinding.
+decl void shoes_hit_step(Cpu* c, uint32_t racer);
+818160CC before shoes_hit_step(c, c->r[29]);
 81815ABC before c->f[0].ps0 = c->f[0].ps1 = shoes_momentum_ease(c->r[24], (float)c->f[3].ps0, (float)c->f[0].ps0);
 decl void shoes_penalty_step(Cpu* c, uint32_t racer);
 818160CC before shoes_penalty_step(c, c->r[29]);

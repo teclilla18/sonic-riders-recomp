@@ -95,7 +95,63 @@ static void render(Voice* v, float target, float up, float down, int16_t* lr, un
     }
 }
 
+/* The boom of a boost on a rail (user, 2026-12-24, after Sonic Frontiers): made here, no file. A thump that starts at
+ * full strength and drops from about 100 to 28 Hz, bent a little so small speakers carry it too, the crack of the air
+ * and a rumble that rolls off within a second and a half. */
+#define BOOM_LEN (RATE * 17 / 10)
+static int16_t* g_boom;
+static void boom_make(void) {
+    int16_t* pcm = malloc(BOOM_LEN * sizeof *pcm);
+    if (!pcm) return;
+    float ph = 0, low = 0, low2 = 0, mid = 0, mid2 = 0;
+    uint32_t seed = 0x1234567u;
+    for (int n = 0; n < BOOM_LEN; n++) {
+        const float t = (float)n / RATE;
+        ph += 6.2831853f * (28.0f + 72.0f * expf(-t / 0.075f)) / RATE;
+        seed = seed * 1664525u + 1013904223u;
+        const float w = (float)(int32_t)seed / 2147483648.0f;
+        low += (w - low) * 0.022f; low2 += (low - low2) * 0.022f;    /* below ~110 Hz */
+        mid += (w - mid) * 0.13f; mid2 += (mid - mid2) * 0.13f;      /* below ~700 Hz */
+        const float thump = tanhf(2.4f * sinf(ph) * expf(-t / 0.42f));
+        const float x = 0.78f * thump + 0.85f * mid2 * expf(-t / 0.11f) + 4.2f * low2 * expf(-t / 0.55f);
+        const float in = t < 0.002f ? t / 0.002f : 1.0f, out = n > BOOM_LEN - 4800 ? (float)(BOOM_LEN - n) / 4800.0f : 1.0f;
+        pcm[n] = (int16_t)(26000.0f * tanhf(x) * in * out);
+    }
+    g_boom = pcm;
+}
+static int boom_mix(int16_t* lr, unsigned frames, float volume) {
+    uint32_t shoes_grind_boosts(uint32_t racer);
+    static struct { uint32_t seen; int at; } v[8];
+    static int tried;
+    if (!tried) { tried = 1; boom_make(); for (int i = 0; i < 8; i++) v[i].at = BOOM_LEN; }
+    if (!g_boom) return 0;
+    int any = 0;
+    static int all = -1;  /* SR_GRINDTEST: a racer the AI drives is heard too */
+    if (all < 0) all = getenv("SR_GRINDTEST") != NULL;
+    for (int i = 0; i < 8; i++) {
+        const uint32_t n = shoes_grind_boosts(GAME_PLAYERS + (uint32_t)i * GAME_PLAYER_SIZE);
+        if (n != v[i].seen) { v[i].seen = n; if (n && (all || mine(i))) v[i].at = 0; }
+        if (v[i].at >= BOOM_LEN || ld32(GAME_MENU_FLAG)) continue;
+        any = 1;
+        for (unsigned k = 0; k < frames && v[i].at < BOOM_LEN; k++, v[i].at++)
+            for (int c = 0; c < 2; c++) {
+                float x = (float)lr[2 * k + c] + (float)g_boom[v[i].at] * volume;
+                const float over = fabsf(x) - 28000.0f;
+                if (over > 0) x = copysignf(28000.0f + 4767.0f * over / (4767.0f + over), x);
+                lr[2 * k + c] = (int16_t)x;
+            }
+    }
+    return any;
+}
+
+static int boost_sfx_bank(int16_t* lr, unsigned frames, float volume);
 int boost_sfx_mix(int16_t* lr, unsigned frames, float volume) {
+    const float effects = (float)g_settings.vol_effects * .01f;
+    const int boom = boom_mix(lr, frames, 1.15f * volume * effects * effects);
+    return boost_sfx_bank(lr, frames, volume) || boom;
+}
+
+static int boost_sfx_bank(int16_t* lr, unsigned frames, float volume) {
     if (bank_ready < 0) {
         const char *e = getenv("SR_BOOSTSFX");
         g_log = getenv("SR_BOOSTSFX_LOG") != NULL;
