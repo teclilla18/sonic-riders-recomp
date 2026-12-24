@@ -45,7 +45,7 @@ def main():
     ap.add_argument("--seat-ms", default="", help="one-way delay of each seat's line to the server, e.g. 0,150")
     ap.add_argument("--jitter-ms", type=float, default=0.0)
     ap.add_argument("--loss", type=float, default=0.0)
-    ap.add_argument("--ss", type=int, default=1)
+    ap.add_argument("--ss", type=int, default=1, help="1 state sync, 0 classic (lockstep) races, -1 SR_SS not set at all")
     ap.add_argument("--extrap", action="store_true")
     ap.add_argument("--race-frames", type=int, default=2400)
     ap.add_argument("--shots", default="1500,2400,3000", help="race frames to take a picture at (state sync only)")
@@ -123,6 +123,8 @@ def main():
                 env["SR_RELAY"] = f"127.0.0.1:{args.relay_port + 10 + i}"
                 if not args.direct:
                     env["SR_DIRECT"] = "0"
+            if args.ss < 0:  # as a player has it: no SR_SS at all (state sync unless the host says classic)
+                del env["SR_SS"]
             for kv in args.env:
                 k, v = kv.split("=", 1)
                 env[k] = v

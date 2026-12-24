@@ -148,7 +148,7 @@ static int ss_local_only(unsigned off) {
 
 static int ss_env(void) {
     if (g_ss_env < 0) {
-        g_ss_env = getenv("SR_SS") && atoi(getenv("SR_SS"));
+        g_ss_env = !getenv("SR_SS") || atoi(getenv("SR_SS"));  /* on unless SR_SS=0 (a host's fallback to classic races) */
         g_ss_extrap = getenv("SR_SS_EXTRAP") && atoi(getenv("SR_SS_EXTRAP"));
         g_ss_nskip = ss_ranges(getenv("SR_SS_SKIP"), g_ss_skip);
         g_ss_nonly = ss_ranges(getenv("SR_SS_ONLY"), g_ss_only);
@@ -1387,7 +1387,8 @@ static void ss_race_reset(void) {
 
 static int ss_step(GcPad* pads, uint32_t* fp) {
     uint32_t f = *fp;
-    if (!ss_env() || g_net_ended) { g_ss_on = 0; return 0; }
+    (void)ss_env();  /* the test switches; the room's choice (g_ss_room) was made when the session began */
+    if (!g_ss_room || g_net_ended) { g_ss_on = 0; return 0; }
     if (!g_ss_on) {
         int racing = menu_screen(NULL) < 0 && ld32(GAME_RACE_PHASE) == 0xEu &&
                      (GAME_MODE() == GAME_TOP_MODE_RACE || GAME_MODE() == GAME_TOP_MODE_MULTIPLAYER);

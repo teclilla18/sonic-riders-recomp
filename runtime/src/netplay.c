@@ -509,6 +509,11 @@ static void conn_update(uint64_t now) {
 static void net_send_input(void);
 static void send_peer(int p, const uint8_t* msg, int len);
 static int ss_racing(void);  /* statesync.inc: a state-sync race (or its wait for the room) is running */
+/* How a room's races run: 1 = state sync (statesync.inc; the way online works since 2026-12-24), 0 = lockstep as
+ * in the menus ("classic"). The host decides and tells every joiner in its welcome (byte 7, bit 0x80); a host
+ * runs classic only with SR_SS=0, a fallback no menu shows. */
+static int g_ss_room = 1;
+static int ss_env(void);
 static void ss_session_reset(void);
 static int ss_host_gone(const char* why);  /* a guest in a state-sync race: the next host takes over; 0: nobody else is left */
 static void mig_send(int p);
@@ -902,7 +907,7 @@ static void net_send_welcome(int p) {
                                (settings_ring_replenish() ? 4 : 0) | (settings_super_flight() ? 8 : 0) |
                                (settings_super_classic() ? 16 : 0) | (g_online_cpus ? 32 : 0) |
                                (g_online_ring_caps ? 0 : 64) | (g_online_fair_caps ? 128 : 0)),
-                     (uint8_t)settings_super_opts()};  /* byte 7: the Chaos Emerald options (settings.h SUPER_OPT_*) */
+                     (uint8_t)((settings_super_opts() & 0x7F) | (ss_env() ? 0 : 0x80))};  /* byte 7: the Chaos Emerald options (settings.h SUPER_OPT_*); 0x80: classic races (g_ss_room) */
     float k = settings_game_k();
     uint32_t kb;
     memcpy(&kb, &k, 4);
@@ -1993,7 +1998,8 @@ static int net_connect(const char* spec) {
                 settings_fix_ring_replenish(m[6] & 4 ? 1 : 0);  /* and Ring Replenish */
                 settings_fix_super_flight(m[6] & 8 ? 1 : 0);    /* and Super Sonic flight */
                 settings_fix_super_classic(m[6] & 16 ? 1 : 0);  /* and Classic Super Sonic */
-                settings_fix_super_opts(m[7]);                  /* and the Chaos Emerald options */
+                settings_fix_super_opts(m[7] & 0x7F);           /* and the Chaos Emerald options */
+                g_ss_room = !(m[7] & 0x80);                     /* and how the races run */
                 g_online_cpus = m[6] & 32 ? 1 : 0;              /* and CPU racers */
                 g_online_ring_caps = m[6] & 64 ? 0 : 1;         /* and the 100-ring capsules */
                 g_online_fair_caps = m[6] & 128 ? 1 : 0;        /* and their fair respawn */
@@ -2014,6 +2020,7 @@ static int net_connect(const char* spec) {
     }
     g_ports = g_players;
     g_net = 1;
+    if (g_is_host) g_ss_room = ss_env();  /* the room's races: state sync unless this host says classic (SR_SS=0); joiners: from the welcome */
     ss_session_reset();  /* a session that ended in the middle of a state-sync race left it switched on */
     uint64_t now = platform_now_ns();
     FOR_PEERS(p) {
