@@ -4402,3 +4402,29 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   autosave comes later). own_ach.c `choose_list`: a save with no play time only matches its exact date, or the list in use.
 - The list on Mode Select and in the pause menu was hidden while F1 was open. It stays now, under the panel and dialogs
   (menu.cpp `ach_layer`). [confirmed, PC pictures, both places]. NOT tested: phones, consoles, a save imported over another one.
+
+
+## 2026-12-24: Turbulence with Y (branch claude/turbulence-y-3eed73, not merged)
+
+- Asked for: an option, on by default, where a player enters another racer's turbulence with Y instead of being pulled in; a Y
+  button shows only while the game would have pulled them in.
+- Found [confirmed, PC probes]: the stream is track surface type 24; three copies of the entry code (818616B8, 8185CD20,
+  8185F4A4) set +0xBA8 bit 0x800, and the riding states then go to state 16. Heavy Bike never reaches them; the check that
+  keeps it out was not located. docs/notes/turbulence.md.
+- Built: turb_button.c (gate at the three sites; players only, Y held = enter), gx_turb_prompt.h (the button, drawn in code,
+  through the view's air-meter plate), setting `turb_button` (F1 > Gameplay, launcher), off with Original rules, the host's
+  value online (WELCOME byte 7 bit 6), recordings (`REC_TURB_BUTTON`). NET_COMPAT 65.
+- Tested, PC only, scripted (Metal City, generated save):
+  - option off, and option on with the AI driving player 1: 9,000 frames each, every checksum equal to the build from before
+    the change [confirmed].
+  - player 1 made a player six steps before a stream: without Y not entered (224 refused steps), the button on screen, gone
+    after the stream; with a Y tap entered two steps later; option off: entered as before [confirmed, pictures looked at].
+  - computer racers entered in every run. Heavy Bike as a player beside the pack: 0 gate calls in 980 frames (17 entries by
+    the others) [confirmed for that window].
+  - two-player split screen: a button in each view (forced with SR_TURB_SHOW) [confirmed].
+  - online, two self-driving copies over a private relay, host on / guest's own setting off: both raced "on", the same 31
+    gate decisions on both machines (2 entries with Y), 14,400 checksums equal; one button per machine [confirmed].
+- NOT tested: hands-on play, three- and four-player split screen (my scripted four-player route gave a picture with one HUD
+  and one button; not looked into), other tracks, Story / Mission / Survival, Running Gear, Switch / Android / other builds
+  (not compiled), widescreen pictures.
+- A recording made with the option on, replayed on a copy whose own setting is off: all 4,740 checksums matched [confirmed].

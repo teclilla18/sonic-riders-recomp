@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Turbulence with Y (new option, on):** you are no longer pulled into another racer's turbulence. A Y button shows low on
+  your screen while you could ride it; press Y to go in. Computer racers still go in by themselves. Turn it off under
+  F1 > Gameplay or on the launcher's Game page to get the original behaviour; Original Rules turns it off too. Online, the
+  room uses the host's choice.
+- **Online version 65:** this version cannot race online with older ones. Update every device you play with.
 - **Achievements, for everyone:** 59 of our own (60 once Blaze is in the game), offline and without an account, on every platform. Race, story, Mission Mode,
   junk, Running Gear and more. Every save in the game has its own list, so a new save starts from zero. What a save has
   already done counts right away. Cheats pause them. See them on the main menu, under F1 > Achievements, or in a race: pause and press right.

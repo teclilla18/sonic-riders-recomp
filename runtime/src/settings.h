@@ -67,6 +67,7 @@ typedef struct Settings {
     int levels_45;      /* with Riders Rebuilt and 999 rings: gear levels 4 and 5 (#55) */
     int keep_level;     /* a racer keeps the gear level reached after losing rings (#55); offline */
     int ww_no_fall;     /* no fall after 5 s the wrong way, no turn-around sign or sound (cheats.c); on by default, offline */
+    int turb_button;    /* races: turbulence is entered with Y, not by itself (turb_button.c); on by default */
     int prize_rings;    /* offline: rings for the Shop by finishing place (prize_rings.c, #55) */
     int fair_capsules;        /* Riders Rebuilt rules: the 100-ring capsule comes back after 0.3 s, once a lap per racer (the host's choice online) */
     int online_ring_capsules; /* online races: 1 = the 100-ring capsules are on the course (the host's choice) */
@@ -190,6 +191,9 @@ int boost_hold_view_speed(float* kmh, int* boosting);  /* boost_hold.c: the foll
 float boost_hold_fov(void);     /* boost_hold.c: this frame's extra field of view (1 = none), once per frame */
 double boost_hold_audio(void);  /* boost_hold.c: the same effect's strength 0..1 for the sound (audio_out.c) */
 int settings_auto_spin(void);   /* in effect (needs Riders Rebuilt): 1 = on */
+/* Turbulence by button (turb_button.c): game state, so a recording or the online host fixes it (0 / 1) */
+void settings_fix_turb_button(int on);
+int settings_turb_button(void);  /* in effect: 1 = on */
 void settings_fix_ring_replenish(int on);
 int settings_ring_replenish(void);
 int settings_super_flight(void);  /* on, Riders Rebuilt; online / recordings: the host's / recorded value */
