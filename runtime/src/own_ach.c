@@ -223,7 +223,7 @@ static void choose_list(uint32_t slot, uint64_t date, uint32_t played, int curre
     uint32_t t, exact_played = 0;
     Progress mine = g_p, best = {0};
     for (; n < 100 && read_list(slot, n, &d, &t); n++) {
-        if (d != date && t > played) continue;
+        if (d != date && (t > played || !played)) continue;  /* a save never played yet is a new one */
         pick = n;
         best = g_p;
         if (d == date) { exact = 1; exact_played = t; break; }
