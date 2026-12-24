@@ -36,6 +36,7 @@ def dsp_decode(data, nsamples, coefs):
 
 def bank_samples(d):
     """[(rate, sample count, coefs, data offset)] of one DTPK bank."""
+    # (2026-12-23: +0x40 was first read as a sample count, which cut every clip at 57% of its length)
     if d[:8] != b"gcaxDTPK":
         return []
     at = struct.unpack_from(">I", d, 0xB8)[0]   # the sample table: a count (minus one), then the records
@@ -51,7 +52,8 @@ def bank_samples(d):
         off, kind = struct.unpack_from(">II", d, r)
         coefs = struct.unpack_from(">16h", d, r + 12)
         rate = struct.unpack_from(">H", d, r + 0x3C)[0]
-        count = struct.unpack_from(">I", d, r + 0x40)[0]
+        size = struct.unpack_from(">I", d, r + 0x40)[0]   # the sample data's length in BYTES (8 bytes hold 14 samples)
+        count = (size + 7) // 8 * 14
         if not rate or not count or kind != 2:
             continue
         out.append((rate, count, coefs, pcm + off))
