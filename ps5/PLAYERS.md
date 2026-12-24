@@ -18,7 +18,7 @@ Controls (DualSense)
   More players: sign in a user on each extra controller (players 2 to 4).
 
 Files that come with the game
-  running-shoes, achievements and the .glb / .rr... files hold the Running Shoes, boost effects and achievement
+  running-shoes, achievements and the .glb / .rr... files hold the Running Gear, boost effects and achievement
   pictures. Keep them beside eboot.bin.
 
 Files the game makes here

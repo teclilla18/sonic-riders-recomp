@@ -2137,13 +2137,13 @@ void opt_box(const char* label, const char* key, bool def, const char* tip, bool
  * reads them from saves\settings.ini at its next start (user, 2026-12-12: the same choices in both places). */
 void page_game(float w) {
     (void)w;
-    section("RUNNING SHOES");
+    section("RUNNING GEAR");
     {
         bool on = other_get("running_shoes", 1) != 0;
-        if (ImGui::Checkbox("Running Shoes", &on)) other_set("running_shoes", on);
+        if (ImGui::Checkbox("Running Gear", &on)) other_set("running_shoes", on);
         std::string found = running_shoes_found();
-        note(("On: every character with Running Shoes can pick them at Player Entry, like a gear. Off: nobody has them. "
-              "Online rooms always have them. Files found for: " + (found.empty() ? std::string("nobody yet") : found) + ".").c_str());
+        note(("On: every character with Running Gear can pick it at Player Entry, next to the Extreme Gear. Off: nobody has it. "
+              "Online rooms always have it. Files found for: " + (found.empty() ? std::string("nobody yet") : found) + ".").c_str());
         bool accel = other_get("shoes_auto_accel2", 1) != 0;
         if (ImGui::Checkbox("Auto Accelerate", &accel)) other_set("shoes_auto_accel2", accel);
         note("On: the racer runs at full pace by himself and you only steer; L or R brakes. Off: push the stick up to run.");

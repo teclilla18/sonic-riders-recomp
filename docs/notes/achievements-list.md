@@ -87,14 +87,15 @@ Offline, no account, on every platform. The code is `runtime/src/own_ach.c` (wha
 | 49 | Many Faces | Win with 10 different characters. |
 | 50 | On Foot | Win on foot with Running Gear. |
 | 51 | Hover Shoes | Win as Shadow with Running Gear. |
-| 52 | Why Hover When You Can Run? | Finish the Heroes Cup using only Running Gear. |
-| 53 | Gear? What Gear? | Finish the Babylon Cup using only Running Gear. |
-| 54 | Golden Hour | Win as Super Sonic. |
-| 55 | Second Dawn | Win as Super Shadow. |
-| 56 | Good Company | Online extra: finish an online race. |
-| 57 | Room Champion | Online extra: win an online race. |
-| 58 | Full House | Online extra: finish an online race with 8 players. |
-| 59 | Rebuilt | Earn every achievement except the online extras. |
+| 52 | Hot on Their Heels | Win as Blaze with Running Gear. Listed only when Blaze is in the game. |
+| 53 | Why Hover When You Can Run? | Finish the Heroes Cup using only Running Gear. |
+| 54 | Gear? What Gear? | Finish the Babylon Cup using only Running Gear. |
+| 55 | Golden Hour | Win as Super Sonic. |
+| 56 | Second Dawn | Win as Super Shadow. |
+| 57 | Good Company | Online extra: finish an online race. |
+| 58 | Room Champion | Online extra: win an online race. |
+| 59 | Full House | Online extra: finish an online race with 8 players. |
+| 60 | Rebuilt | Earn every achievement except the online extras. |
 
 Wording (user, 2026-12-24): the modded shoes are officially called "Running Gear", as the game's boards, skates and bikes are "Extreme Gear".
 Use that name in every achievement text.

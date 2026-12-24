@@ -4372,3 +4372,13 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   ones from 2a150177 (branch claude/v0157-setup-fix = the tag + the setup fix; the tag did not move). Every other file in them is unchanged; the PS5
   zip now holds the 14 files. [confirmed]: real installs from the PS5 zip (pretend FTP server) and the Switch zip (a folder as SD card): 14 of 14 files.
 - NOT tested: a PS5, a real SD card or phone, the Switch 2 and Android zips' installs, upload.sh against a server.
+
+## 2026-12-24: one name, Running Gear; Blaze's achievement
+
+- User: the modded shoes are officially "Running Gear", as the game's own are "Extreme Gear". Renamed in the achievements, the settings page
+  (F1) and the launcher. The files, folders and setting names (`running-shoes/`, `running_shoes`) and each gear's own label (Sonic's Shoes) stay.
+- New achievement "Hot on Their Heels" (number 60 in the progress files): win as Blaze with Running Gear. She is an added character, not on main
+  yet: own_ach.c looks for the Running Gear row with the folder "Blaze" and lists, counts and asks for it only when there is one.
+- [confirmed, PC, scripted]: pictures of the settings page and the launcher's Game page; without her 59 in the list, a win gives On Foot only.
+  With Sonic's row standing in for hers 60, and a win gives it too (throwaway builds that count any finish as a win).
+- NOT tested: the real Blaze (her branch, claude/blaze-character, has to merge main first).

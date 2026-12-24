@@ -751,8 +751,8 @@ static void tab_picture_pc() {
         sub("CAMERA WIDTH");
         pslider("##fov", &s.fov, FOV_MIN, FOV_MAX, "Field of view %d%%",
                 "How much the cameras see; 100% is the game's own view. Cost: none.");
-        pslider("##shoes_fov", &s.shoes_fov, FOV_MIN, FOV_MAX, "On the Running Shoes %d%%",
-                "In a race on Sonic's or Shadow's Shoes the camera uses this width instead. 120% shows the runners best.");
+        pslider("##shoes_fov", &s.shoes_fov, FOV_MIN, FOV_MAX, "With Running Gear %d%%",
+                "In a race with Running Gear the camera uses this width instead. 120% shows the runners best.");
     }
 
     int lit = !!s.remaster + !!s.auto_exposure + !!s.bloom + !!s.sun_rays + !!s.pc_scatter + !!s.sun_shadows +
@@ -1863,13 +1863,13 @@ void tab_audio() {
 /* Running Shoes (user, 2026-12-14: every character's Running Shoes in one place, one switch for all of them).
  * The characters come from the table in running_shoes.c. */
 void tab_running_shoes() {
-    heading("Everyone's Running Shoes");
-    if (check("Running Shoes", &g_settings.running_shoes,
-              "On: every character below can pick their Running Shoes at Player Entry, like a gear. Off: nobody "
-              "has them. Used from the next start of the game. Online rooms always have them."))
+    heading("Everyone's Running Gear");
+    if (check("Running Gear", &g_settings.running_shoes,
+              "On: every character below can pick their Running Gear at Player Entry, next to the Extreme Gear. Off: nobody "
+              "has it. Used from the next start of the game. Online rooms always have it."))
         settings_apply();
     if ((g_settings.running_shoes != 0) != (rs_enabled() != 0))
-        note(g_settings.running_shoes ? "Restart the game to turn them on." : "Restart the game to turn them off.");
+        note(g_settings.running_shoes ? "Restart the game to turn it on." : "Restart the game to turn it off.");
     heading("Characters");
     for (int row = 0; row < rs_count(); ++row) {
         static int found[16][2], looked;
@@ -1884,9 +1884,9 @@ void tab_running_shoes() {
                           f[0] && f[1] ? "model and animations found" : f[0] ? "model found, animations missing"
                           : f[1] ? "animations found, model missing" : "model and animations missing");
     }
-    note("Their files are in the running-shoes folder of the game, one folder per character. A mod can bring its "
+    note("The files are in the running-shoes folder of the game, one folder per character. A mod can bring its "
          "own in the same layout.");
-    heading("How they play");
+    heading("How it plays");
     if (check("Auto Accelerate", &g_settings.shoes_auto_accel,
               "On: the racer runs at full pace by himself, like any other gear, and you only steer; L or R brakes. "
               "Off: push the stick up to run, further up is faster, and pull back to brake. Offline races."))
@@ -1903,7 +1903,7 @@ void tab_running_shoes() {
     heading("Camera width");
     ImGui::SetNextItemWidth(-90.0f);
     ImGui::SliderInt("##shoes_fov", &g_settings.shoes_fov, FOV_MIN, FOV_MAX, "%d%%");
-    help("In a race on Running Shoes the camera uses this width instead. 120% shows the runners best.");
+    help("In a race with Running Gear the camera uses this width instead. 120% shows the runners best.");
     if (ImGui::IsItemDeactivatedAfterEdit()) settings_apply();
     ImGui::SameLine();
     if (ImGui::Button("Reset##shoes_fov") && g_settings.shoes_fov != 120) {
@@ -3253,7 +3253,7 @@ const Page kPages[] = {{"Picture", "Graphics quality, resolution, lighting, shad
                        {"Music", "Your own songs and song packs, for each stage and menu", tab_music},
                        {"Leaderboards", "Upload your Time Attack times to the website", tab_leaderboards},
                        {"Saves", "Import a downloaded save, for example a 100% save", tab_saves},
-                       {"Running Shoes", "Every character's Running Shoes: on or off, how they play, camera", tab_running_shoes},
+                       {"Running Gear", "Every character's Running Gear: on or off, how it plays, camera", tab_running_shoes},
                        {"Achievements", "What you can earn, what you have, and Original rules", tab_achievements}};
 constexpr int kNPages = (int)(sizeof kPages / sizeof kPages[0]);
 constexpr int kHomeOrder[] = {0, 7, 9, 1, 2, 3, 4, 12, 5, 13, 10, 11, 8, 6};  /* Cheats, then Running Shoes, right after Game rules */

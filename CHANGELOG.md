@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Achievements, for everyone:** 59 of our own, offline and without an account, on every platform. Race, story, Mission Mode,
+- **Achievements, for everyone:** 59 of our own (60 once Blaze is in the game), offline and without an account, on every platform. Race, story, Mission Mode,
   junk, Running Gear and more. Every save in the game has its own list, so a new save starts from zero. What a save has
   already done counts right away. Cheats pause them. See them on the main menu, under F1 > Achievements, or in a race: pause and press right.
 - **Your own achievement pictures:** put them in the `achievements` folder next to the game, named after the achievement
@@ -12,9 +12,10 @@
   riding, drifting, boosting and tornadoes. The air tank stays the same size. Original Rules turns this off.
 - **Online version 51:** this version cannot race online with v0.15.7 or older. Update every device you play with.
 - **Achievements on the main menu:** a list to the right of the game modes, still to get first (grey), unlocked last (in colour).
-- **PS5: Running Shoes and boost effects:** the PS5 setup left out the Running Shoes models and animations, the boost effects and
+- **PS5: Running Gear and boost effects:** the PS5 setup left out the Running Gear models and animations, the boost effects and
   Super Shadow's pose. They are installed with the game now.
-- **Switch and Android setup:** two files were left out, the flames of Shadow's Air Shoes and the Running Shoes boost sound.
+- **Switch and Android setup:** two files were left out, the flames of Shadow's Air Shoes and the Running Gear boost sound.
+- **One name: Running Gear.** The settings page and the launcher called it Running Shoes; now it has the same name everywhere.
 - **Original Rules:** a new switch on the main menu, above that list. On, you play by the original game's rules;
   off, your own choices are back.
 - **The menu opens on the start screen too.** On the black screen with the Riders Rebuilt logo you can now hold the menu

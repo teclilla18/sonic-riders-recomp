@@ -18,7 +18,7 @@ with v0.15.7. **Tested** on Windows only, scripted (docs/HISTORY.md). **Not test
 
 ## Our own achievements (2026-12-24, merged to main 2026-12-24, not released)
 
-**Implemented:** 59 achievements, offline, on every platform, one list per game save (own_ach.c; docs/notes/achievements-list.md), shown on
+**Implemented:** 59 achievements (a 60th, for Blaze's Running Gear, is listed only once she is in the game), offline, on every platform, one list per game save (own_ach.c; docs/notes/achievements-list.md), shown on
 Mode Select, F1 > Achievements, beside the race's pause menu (right) and as pop-ups. **Tested** on Windows only, scripted: docs/HISTORY.md 2026-12-24. The changed files compile for
 Switch, Switch 2 and Android. **Not tested:** hands-on play, phones and consoles, online rooms, split screen, a real mission or repair, Survival.
 **Not accepted** yet.
