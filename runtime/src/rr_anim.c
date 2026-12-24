@@ -774,6 +774,12 @@ static int shadow_flying(uint32_t racer) {
     const unsigned state = ld8(racer + 0x1034u);
     return state == 0x13u || (t && state == 5u && shoes_race_started());
 }
+/* his wings are out: flying, and in every boost with the wings chosen on his card (X; user, 2026-12-24) */
+static int shadow_winged(uint32_t racer) {
+    int rs_wings_selected(uint32_t racer, int seat);
+    return shadow_shoes_racer(racer) && (shadow_flying(racer) || (ld8(racer + 0x1034u) == 5u && (ld32(racer + 0xA28u) & 0x400u) &&
+           shoes_race_started() && rs_wings_selected(racer, -1)));
+}
 static int air_category(const RrSkel* sk, AirHist* h, uint32_t step, int reset) {
     if (sk->menu) return CAT_RIDE;
     uint32_t racer = sk->racer;
@@ -2790,19 +2796,24 @@ static int arm_pose(Armed* A, uint32_t obj, uint32_t palette, Mtx X) {
     return 1;
 }
 
-/* Shadow's Shoes, flying off a flight ramp: the wings (running-shoes/Shadow/wings/character.glb, brought by the player)
- * on his chest joint, opening in a fifth of a second and beating while he flies (user, 2026-12-24) */
-static void shadow_wings(const Mtx X, int ri, uint32_t racer) {
+/* Shadow's Shoes, flying off a flight ramp or boosting with the wings chosen: the wings (running-shoes/Shadow/wings/
+ * character.glb, brought by the player) on his chest joint, opening in a fifth of a second, beating while they are out and
+ * folding away after (user, 2026-12-24) */
+static void shadow_wings(const Mtx X, int ri, int out) {
     void gx_custom_racer_set(unsigned racer, const char* character, const char* gear);
     void gx_custom_racer(const float* board, const float* ground, unsigned racer, int anim_id, float time);
     static uint32_t last[8], from[8];
+    static float amount[8];
     const uint32_t step = ld32(STEP_COUNTER);
-    (void)racer;
     if (ri < 0 || ri >= 8 || g_nodes.n <= 8) return;
-    if (step - last[ri] > 3u) { from[ri] = step; gx_custom_racer_set((unsigned)ri, "running-shoes/Shadow/wings", ""); }
+    if (step - last[ri] > 8u) amount[ri] = 0.0f;  /* not seen for a while, another race */
+    if (out && amount[ri] <= 0.0f) { from[ri] = step; gx_custom_racer_set((unsigned)ri, "running-shoes/Shadow/wings", ""); }
+    if (step != last[ri]) amount[ri] += out ? 1.0f / 12.0f : -1.0f / 9.0f;
     last[ri] = step;
-    float k = (float)(step - from[ri] + 1u) / 12.0f;
-    k = k > 1.0f ? 1.0f : k; k = k * k * (3.0f - 2.0f * k);
+    amount[ri] = amount[ri] < 0.0f ? 0.0f : amount[ri] > 1.0f ? 1.0f : amount[ri];
+    if (amount[ri] <= 0.0f) return;
+    float k = amount[ri];
+    k = k * k * (3.0f - 2.0f * k);
     Mtx ib, at, m;
     m_load(ib, g_nodes.node_ea[8] + 0x30u);
     for (int r = 0; r < 3; r++) for (int c = 0; c < 4; c++) ib[r][c] *= k;  /* about the joint */
@@ -2827,7 +2838,7 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
         g_go_node = keep > 0 ? keep : GO_GEAR_NODE;
         g_gear_only = keep > 0 || (custom && !over && !off && !registry_gear_model(idx) && !ld32(GAME_MENU_FLAG));
         /* 3: its outline drawn round it as a thin dark aura (gx_render.c racer_outline): Shadow's Shoes in flight */
-        gx_racer_tag(custom && !over && !g_gear_only ? 2u : shadow_shoes_racer(racer) && shadow_flying(racer) ? 3u : 1u);
+        gx_racer_tag(custom && !over && !g_gear_only ? 2u : shadow_winged(racer) ? 3u : 1u);
     }
     if (racer == GAME_PLAYERS) clip_log(racer, racer, 0);
     g_draws++;
@@ -3073,7 +3084,7 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     const int air_shoes = shadow_shoes_racer(racer);
     const int boosting = (ld32(racer + 0xA28u) & 0x400u) != 0 || shoes_grind_boosting(racer);
     int char_slots_own_boost_fx(uint32_t racer);
-    if (air_shoes && shadow_flying(racer)) shadow_wings(X, ri, racer);
+    if (air_shoes) shadow_wings(X, ri, shadow_winged(racer));
     const int fx_user = air_shoes || (shoes_racer_on(racer) && !char_slots_own_boost_fx(racer)) || shadow_aura;
     const int ended = fx_user ? boost_fx_ended(ri, boosting, A->step) : -1;
     if (air_shoes || ended >= 0) {

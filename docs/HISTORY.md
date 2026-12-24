@@ -4768,3 +4768,11 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   both]: 178 -> 232 km/h on the first descent, then fading on the flat and faster on the climb. First try also sped up a boost downhill; fixed.
 - The user found it far too strong by hand: down 1.6 -> 0.55 with a taper, up 0.6 -> 0.3; the same descent now peaks at 192 [confirmed, PC log].
 - NOT tested: the softer numbers by hand, other tracks, online. The numbers are ours by feel, not taken from the Frontiers mod the user named.
+
+## 2026-12-24 · Shadow's wings: right way round, on his card; Player Entry figures back in their boxes (Silver/Blaze branch)
+
+- User: "the wings are flapping backwards". Cause: posed for a standing body, he flies leaning 70 degrees. Rebuilt; feathers trail, beat is up and down. [confirmed, PC pictures]
+- User: thinner-looking aura, and X on Shadow's shoe card for wings in every boost. Both in. [confirmed, PC pictures; card, boost on / off, ramp]
+- User: the figures on the confirmed cards sat too high. The cards had moved down 26 pixels for the third row of tiles, the 3D figures had not; now they do
+  (gx_render.c, `char_slots_card_dy`). [confirmed, PC pictures: Sonic, Shadow, Blaze, player 1]
+- NOT tested: players 2-4's figures, online, by hand.

@@ -67,6 +67,11 @@ W = arm.matrix_world.copy(); n = len(flap)
 chain = {s: ["Dwing%d_%s" % (k, s) for k in range(1, 10)] for s in "LR"}
 subs = {s: [b.name for b in arm.data.bones if b.name.startswith("Dwingsub1") and b.name.endswith("_" + s)] for s in "LR"}
 back = mathutils.Vector((1, 0, 0))   # the wings' own axes: +X back, +Z up, L = -Y
+# He flies leaning about 70 degrees forward (measured in the game): his chest's up is the way he flies, its back is the sky.
+# The wing's arm is its +X edge, the feathers are at -X: turned like this the arm leads, the feathers trail behind him, and the
+# wings beat up and down in the air (an angle over 90 at the shoulder = below his back).
+TILT = math.radians(-114)
+beat = mathutils.Matrix.Rotation(TILT, 3, "Y") @ back
 for i in range(n):
     for pb in arm.pose.bones: pb.matrix_basis = mathutils.Matrix.Identity(4)
     bpy.context.view_layer.update()
@@ -76,10 +81,11 @@ for i in range(n):
             R = mathutils.Matrix.Translation(h) @ mathutils.Matrix.Rotation(ang, 4, axis) @ mathutils.Matrix.Translation(-h)
             pb.matrix = W.inverted() @ R @ m; bpy.context.view_layer.update()
         late = lambda k: flap[(i - k) % n]
-        turn(chain[s][0], back, sg * (math.radians(98) + 0.58 * late(0)))
-        turn(chain[s][0], mathutils.Vector((0, 1, 0)), math.radians(-58))   # tilted: their face, not their edge, to a camera behind
-        for k in (3, 4, 5, 6, 7): turn(chain[s][k], back, sg * (math.radians(3.0) + 0.10 * (late(2 * (k - 2)) - late(2 * (k - 3)) * 0.2)))
-        for q in subs[s]: turn(q, back, sg * 0.12 * late(7))
+        turn(chain[s][0], mathutils.Vector((0, 0, 1)), -sg * math.radians(38))   # front edge up: a camera behind sees the feathers, not the edge
+        turn(chain[s][0], back, sg * (math.radians(92) - 0.46 * late(0)))
+        turn(chain[s][0], mathutils.Vector((0, 1, 0)), TILT)
+        for k in (3, 4, 5, 6, 7): turn(chain[s][k], beat, -sg * (math.radians(3.0) + 0.10 * (late(2 * (k - 2)) - late(2 * (k - 3)) * 0.2)))
+        for q in subs[s]: turn(q, beat, -sg * 0.12 * late(7))
     for name in chain["L"] + chain["R"] + subs["L"] + subs["R"]:
         pb = arm.pose.bones[name]; pb.rotation_mode = "QUATERNION"
         pb.keyframe_insert("rotation_quaternion", frame=i + 1); pb.keyframe_insert("location", frame=i + 1)
@@ -97,5 +103,19 @@ if len(a) > 10:
         sc.frame_set(f); cam = bpy.data.objects.new("c", bpy.data.cameras.new("c")); sc.collection.objects.link(cam)
         at = mathutils.Vector((0, 0, chest_y)); cam.location = at + mathutils.Vector(d); cam.rotation_euler = (at - cam.location).to_track_quat("-Z", "Y").to_euler()
         sc.camera = cam; sc.render.filepath = a[10] + "%d.png" % q; bpy.ops.render.render(write_still=True)
+# the Player Entry card's picture beside the model: both wings raised, square to the feathers, on nothing
+sc.render.engine = "BLENDER_WORKBENCH"; sc.display.shading.light = "STUDIO"; sc.display.shading.color_type = "TEXTURE"
+sc.render.film_transparent = True; sc.render.resolution_x = sc.render.resolution_y = 512; sc.render.image_settings.color_mode = "RGBA"
+sc.frame_set(min(range(n), key=lambda i: abs(flap[i] - 0.85 * max(flap))) + 1)
+pts = []; dg = bpy.context.evaluated_depsgraph_get()
+for o in meshes: e = o.evaluated_get(dg); pts += [e.matrix_world @ v.co for v in e.data.vertices]
+at = (mathutils.Vector(map(min, *pts)) + mathutils.Vector(map(max, *pts))) / 2
+cam = bpy.data.objects.new("card", bpy.data.cameras.new("card")); sc.collection.objects.link(cam); cam.data.type = "ORTHO"
+way = mathutils.Vector((0, 0.79, -0.62)); cam.location = at + way * 6; cam.rotation_euler = (-way).to_track_quat("-Z", "Y").to_euler()
+bpy.context.view_layer.update(); inv = cam.matrix_world.inverted(); q = [inv @ p for p in pts]
+cam.data.ortho_scale = 1.12 * max(max(p.x for p in q) - min(p.x for p in q), max(p.y for p in q) - min(p.y for p in q))
+sc.camera = cam; sc.render.filepath = os.path.join(os.path.dirname(os.path.abspath(out)), "card.png"); bpy.ops.render.render(write_still=True)
+img = bpy.data.images.load(sc.render.filepath); img.scale(128, 128); img.save(); bpy.data.images.remove(img)
+bpy.data.objects.remove(cam, do_unlink=True)
 bpy.ops.export_scene.gltf(filepath=out, export_format="GLB", export_animations=True, export_yup=True, export_skins=True, export_force_sampling=True, export_frame_range=True)
 print("FLAP", len(flap), round(math.degrees(min(flap)), 1), round(math.degrees(max(flap)), 1))

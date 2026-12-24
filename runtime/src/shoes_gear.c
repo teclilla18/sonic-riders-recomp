@@ -928,6 +928,7 @@ void shoes_path(Cpu* cpu) {
 #define NATIVE_LABEL 0x81B30000u    /* LABEL_W x LABEL_H RGBA8 */
 #define NATIVE_NAME4 0x81B34000u    /* LABEL_W x LABEL_H C4: the name in the game's own gear-name lettering */
 #define SOAP_PIC 0x81BA0000u        /* 128 x 128 RGBA8: Sonic's card picture with the Soap Shoes (X while browsing) */
+#define WINGS_PIC 0x81BB0000u       /* the same for Shadow's card: his wings (X) */
 #define SUBFONT1 0x801AFCA8u
 enum { PIC_W = 128, PIC_H = 128, LABEL_W = 128, LABEL_H = 16 };
 
@@ -938,10 +939,12 @@ static uint8_t g_shadow_pic[128 * 128 * 4];
 static uint8_t g_pic[128 * 128 * 4];
 static uint8_t g_soap_pic[128 * 128 * 4];
 static int g_soap_ok, g_soap_sprite = -1;
+static uint8_t g_wings_pic[128 * 128 * 4];
+static int g_wings_ok, g_wings_sprite = -1;
 /* the X prompt ("X Shoes") as host pixels, put on Sonic's card pictures (prompt_art) */
 enum { PROMPT_W = 168, PROMPT_H = 40 };
-static uint8_t g_prompt_px[PROMPT_W * PROMPT_H * 4];
-static int g_prompt_x0 = -1, g_prompt_w;
+static uint8_t g_prompt_px[2][PROMPT_W * PROMPT_H * 4];  /* "X Shoes" (Sonic), "X Wings" (Shadow) */
+static int g_prompt_x0[2] = {-1, -1}, g_prompt_w[2];
 
 void gx_decode_guest(uint8_t* out, uint32_t addr, int fmt, uint32_t w, uint32_t h);
 void f_80031E2C(Cpu* c);  /* GXInitTexObj */
@@ -979,6 +982,7 @@ static int font_cell(char ch) {
     if (ch == 'O') return 0x46;
     if (ch == 'M') return 0x47;
     if (ch == 'm') return 0x48;
+    if (ch == 'W') return 0x49;
     const char* p = strchr(k_order, ch);
     return p && ch ? (int)(p - k_order) : -1;
 }
@@ -1343,6 +1347,7 @@ static void shoes_ignore_pixels(void) {
     ram_hash_ignore(NATIVE_PIC, NATIVE_PIC + PIC_W * PIC_H * 4);
     ram_hash_ignore(NATIVE_LABEL, NATIVE_LABEL + LABEL_W * LABEL_H * 4);
     ram_hash_ignore(SOAP_PIC, SOAP_PIC + PIC_W * PIC_H * 4);
+    ram_hash_ignore(WINGS_PIC, WINGS_PIC + PIC_W * PIC_H * 4);
 }
 static void sheet_preload(Cpu* c) {
     static int tried;
@@ -1377,6 +1382,15 @@ static void sheet_preload(Cpu* c) {
     const char* glb = rs_path(rs_row_of_character(GAME_CHAR_SHADOW), "shoes.glb", path, sizeof path);
     if (!shadow_ok && glb && gear_icon_render_shoe_glb(glb, &air_view, g_shadow_pic, PIC_W, PIC_H)) shadow_ok = 1;
     if (!shadow_ok && !online) shadow_ok = disc_picture(c, "PD00", &view, g_shadow_pic);
+    if (!g_wings_ok && (glb = rs_path(rs_row_of_character(GAME_CHAR_SHADOW), "wings/card.png", path, sizeof path))) {  /* his wings' picture */
+        unsigned char* stbi_load(char const* filename, int* x, int* y, int* comp, int req_comp);
+        void stbi_image_free(void* p);
+        int w, h, n;
+        uint8_t* px = stbi_load(glb, &w, &h, &n, 4);
+        if (px && w == PIC_W && h == PIC_H) { memcpy(g_wings_pic, px, sizeof g_wings_pic); g_wings_ok = 1; }
+        else rt_log("[shoes] %s: not a %d x %d picture, left out", glb, PIC_W, PIC_H);
+        if (px) stbi_image_free(px);
+    }
     // The card model: an enabled mod's running-shoes/Sonic/shoes.glb, else the shipped one (running_shoes.c). The
     // race still uses the normal racer model; without a file the picture is made from the racer model below.
     glb = rs_path(rs_row_of_character(0), "shoes.glb", path, sizeof path);
@@ -1532,20 +1546,33 @@ static unsigned* appearance_bits(int row) {
     if (!g_net_appearance_session) { memset(g_net_appearance, 0, sizeof g_net_appearance); g_net_appearance_session = 1; }
     return &g_net_appearance[row];
 }
+/* what X switches on this row's card: 1 Sonic's footwear, 2 Shadow's wings in a boost (user, 2026-12-24), 0 nothing */
+static int appearance_kind(int row) {
+    if (row < 0 || row >= RS_MAX) return 0;
+    return row == rs_row_of_character(0) ? 1 : row == rs_row_of_character(GAME_CHAR_SHADOW) ? 2 : 0;
+}
 static int appearance_available(int row) {
-    return row >= 0 && row == rs_row_of_character(0) && (netplay_in_session() || gear_soap_shoes());
+    static int wings = -1;
+    const int kind = appearance_kind(row);
+    if (!kind || netplay_in_session()) return kind;
+    if (kind == 1) return gear_soap_shoes() ? kind : 0;
+    char path[512];
+    if (wings < 0) wings = rs_path(row, "wings/character.glb", path, sizeof path) != NULL;
+    return wings ? kind : 0;
 }
 
-int rs_soap_selected(uint32_t racer, int seat) {
+static int appearance_selected(uint32_t racer, int seat, int kind) {
     int row = rs_racer_row(racer);
     if (seat < 0) {
         uint32_t pad = ld32(racer);
         if (pad < GAME_PAD_BASE || (pad - GAME_PAD_BASE) % GAME_PAD_SIZE) return 0;
         seat = (int)((pad - GAME_PAD_BASE) / GAME_PAD_SIZE);
     }
-    if (seat >= 4 || row < 0 || row >= RS_MAX || !appearance_available(row)) return 0;
+    if (seat >= 4 || appearance_available(row) != kind) return 0;
     return (*appearance_bits(row) >> (2*seat)) & 2u;
 }
+int rs_soap_selected(uint32_t racer, int seat) { return appearance_selected(racer, seat, 1); }
+int rs_wings_selected(uint32_t racer, int seat) { return appearance_selected(racer, seat, 2); }
 
 /* game frame + 1 of the last time a Shoes card could switch its look (0: never): the phones' touch X shows then */
 static unsigned long long g_switch_seen;
@@ -1594,11 +1621,11 @@ static int card_cell(uint8_t* out, uint32_t te, unsigned index, int x, int y, in
     return 1;
 }
 
-static int prompt_art(uint32_t te) {
+static int prompt_art(uint32_t te, int which) {
     static uint8_t px[PROMPT_W*PROMPT_H*4];
     memset(px,0,sizeof px);
     uint8_t label[LABEL_W*LABEL_H*4]={0};
-    int w=label_render(label, "Shoes");
+    int w=label_render(label, which ? "Wings" : "Shoes");
     if (w <= 0 || w > 140) return 0;
     /* Right-align against the preview edge of the native 162-pixel name cell. */
     const int x = 160 - w - 20;
@@ -1620,10 +1647,10 @@ static int prompt_art(uint32_t te) {
     }
     for (int k=0;k<16;++k)
         memcpy(px+4*((19+k)*PROMPT_W+x+20),label+4*k*LABEL_W,w*4);
-    put_rgba8(RS_PROMPT,px,PROMPT_W,PROMPT_H);
-    memcpy(g_prompt_px,px,sizeof px);
-    g_prompt_x0 = x;
-    g_prompt_w = 20 + w;
+    if (!which) put_rgba8(RS_PROMPT,px,PROMPT_W,PROMPT_H);
+    memcpy(g_prompt_px[which],px,sizeof px);
+    g_prompt_x0[which] = x;
+    g_prompt_w[which] = 20 + w;
     g_art_dirty = 1;
     return 1;
 }
@@ -1634,7 +1661,7 @@ static void native_install(Cpu* c, uint32_t obj) {
     if ((gd >> 24 != 0x80 && gd >> 24 != 0x81) || (td >> 24 != 0x80 && td >> 24 != 0x81)) return;
     if (gd != g_inst_gd || td != g_inst_td || ld32(gd + 0xC) != NATIVE_SPRITES || ld32(td + 4) != NATIVE_TEXLIST) {
         uint32_t nt = ld32(td), te = ld32(td + 4), sp = ld32(gd + 0xC), ns = ld32(sp);
-        if (nt + 7 > NATIVE_TEXLIST_CAP || ns + 6 > NATIVE_SPRITES_CAP || te == NATIVE_TEXLIST || sp == NATIVE_SPRITES) {
+        if (nt + 8 > NATIVE_TEXLIST_CAP || ns + 7 > NATIVE_SPRITES_CAP || te == NATIVE_TEXLIST || sp == NATIVE_SPRITES) {
             if (gd != g_inst_gd) rt_log("[shoes] Player Entry data not extended (%u textures, %u sprites)", nt, ns);
             g_inst_gd = gd;
             g_inst_td = td;
@@ -1702,7 +1729,7 @@ static void native_install(Cpu* c, uint32_t obj) {
             st32(r + 0x14, nt + 4); st32(r + 0x20, uw); st32(r + 0x24, uh);
         }
         prompt_sprite = -1;
-        if (nt >= 5 && ns > 114 && prompt_art(te)) {  /* online too: the same on every machine (no local files) */
+        if (nt >= 5 && ns > 114 && prompt_art(te, 0)) {  /* online too: the same on every machine (no local files) */
             uint32_t t = ld32(td), e = NATIVE_TEXLIST + t*64;
             memcpy(mem_phys(e),mem_phys(NATIVE_TEXLIST+nt*64),64);
             st32(e+8,0x2800u+t);
@@ -1734,8 +1761,25 @@ static void native_install(Cpu* c, uint32_t obj) {
             memcpy(mem_phys(sr),mem_phys(r),20);
             st32(sr,t);
         }
+        if (prompt_sprite >= 0) prompt_art(te, 1);  /* "X Wings", drawn onto his pictures */
+        {   /* Shadow's wings: the picture. Always added, like the one above */
+            uint32_t t = ld32(td), e = NATIVE_TEXLIST + t*64;
+            memcpy(mem_phys(e),mem_phys(NATIVE_TEXLIST+nt*64),64);
+            st32(e+8,0x2800u+t);
+            Cpu g = *c;
+            g.r[3]=e+16; g.r[4]=WINGS_PIC; g.r[5]=PIC_W; g.r[6]=PIC_H;
+            g.r[7]=6; g.r[8]=g.r[9]=g.r[10]=0;
+            f_80031E2C(&g);
+            st32(e+16,ld32(te+16));
+            st32(e+48,WINGS_PIC-32);
+            st32(td,t+1);
+            g_wings_sprite = g_soap_sprite + 1;
+            uint32_t sr = NATIVE_SPRITES + 8 + (uint32_t)g_wings_sprite * 0x14u;
+            memcpy(mem_phys(sr),mem_phys(r),20);
+            st32(sr,t);
+        }
         g_art_dirty = 1;  /* (re)write the pictures: the free RAM they live in is scratch in races */
-        st32(NATIVE_SPRITES, ns + 5 + (prompt_sprite >= 0));
+        st32(NATIVE_SPRITES, ns + 6 + (prompt_sprite >= 0));
         st32(gd + 0xC, NATIVE_SPRITES);
         {   /* added characters' card pictures (char_slots.c), after ours so our sprite numbers stay the same */
             void char_slots_menu_extend(Cpu* c, uint32_t td, uint32_t sp, uint32_t tmpl, uint32_t tex_cap, uint32_t sprite_cap);
@@ -1770,9 +1814,9 @@ static void native_install(Cpu* c, uint32_t obj) {
 }
 
 /* "X Shoes" in the bottom-right corner of a card picture (blended over it) */
-static void put_prompt(uint8_t* pic) {
-    if (g_prompt_x0 < 0) return;
-    const int w = g_prompt_w, h = 19, dx = PIC_W - w - 12, dy = PIC_H - h - 16;
+static void put_prompt(uint8_t* pic, int which) {
+    if (g_prompt_x0[which] < 0) return;
+    const int w = g_prompt_w[which], h = 19, dx = PIC_W - w - 12, dy = PIC_H - h - 16;
     if (dx < 3) return;
     /* a dark blue backing like the card's bottom bar, so the white letters read on the white box */
     for (int j = -2; j < h + 2; ++j) for (int i = -3; i < w + 3; ++i) {
@@ -1785,7 +1829,7 @@ static void put_prompt(uint8_t* pic) {
         d[3] = (uint8_t)(a + d[3] * (255 - a) / 255);
     }
     for (int j = 0; j < h; ++j) for (int i = 0; i < w; ++i) {
-        const uint8_t* s = g_prompt_px + 4 * ((18 + j) * PROMPT_W + g_prompt_x0 + i);
+        const uint8_t* s = g_prompt_px[which] + 4 * ((18 + j) * PROMPT_W + g_prompt_x0[which] + i);
         uint8_t* d = pic + 4 * ((dy + j) * PIC_W + dx + i);
         const unsigned a = s[3];
         for (int k = 0; k < 3; ++k) d[k] = (uint8_t)((s[k] * a + d[k] * (255 - a)) / 255);
@@ -1800,12 +1844,12 @@ static void native_art(void) {
         if (g_sheet_ok) memcpy(px, g_pic, sizeof px);
         else memset(px, 0, sizeof px);
         const int prompt = appearance_available(rs_row_of_character(0));
-        if (prompt) put_prompt(px);
+        if (prompt) put_prompt(px, 0);
         put_rgba8(NATIVE_PIC, px, PIC_W, PIC_H);
         if (g_soap_ok) memcpy(px, g_soap_pic, sizeof px);
         else if (g_sheet_ok) memcpy(px, g_pic, sizeof px);
         else memset(px, 0, sizeof px);
-        if (prompt) put_prompt(px);
+        if (prompt) put_prompt(px, 0);
         put_rgba8(SOAP_PIC, px, PIC_W, PIC_H);
         memset(px, 0, LABEL_W * LABEL_H * 4);
         int tw = label_render(px, rs_row(0)->gear_name);
@@ -1816,7 +1860,13 @@ static void native_art(void) {
             memcpy(&u, &fw, 4); st32(r + 12, u);
             memcpy(&u, &fh2, 4); st32(r + 16, u);
         }
-        put_rgba8(SHADOW_PIC, g_shadow_pic, PIC_W, PIC_H);
+        const int wings = appearance_available(rs_row_of_character(GAME_CHAR_SHADOW));
+        memcpy(px, g_shadow_pic, sizeof px);
+        if (wings) put_prompt(px, 1);
+        put_rgba8(SHADOW_PIC, px, PIC_W, PIC_H);
+        memcpy(px, g_wings_ok ? g_wings_pic : g_shadow_pic, sizeof px);
+        if (wings) put_prompt(px, 1);
+        put_rgba8(WINGS_PIC, px, PIC_W, PIC_H);
         memset(px, 0, LABEL_W * LABEL_H * 4);
         tw = label_render(px, rs_row(1)->gear_name);
         const int width = tw > NAME_MAX_W ? NAME_MAX_W : tw;
@@ -1854,20 +1904,25 @@ void shoes_card_browse(Cpu* c, uint32_t obj, uint32_t gear, uint32_t* pic, uint3
     if (g_pic_sprite >= 0) *pic = (uint32_t)g_pic_sprite + 2u * (uint32_t)row;
     if (g_name_sprite >= 0) *name = (uint32_t)g_name_sprite + 2u * (uint32_t)row;
     const unsigned seat = ld8(obj + 0x37);
-    if (seat < 4 && g_soap_sprite >= 0 && appearance_available(row) && ((*appearance_bits(row) >> (2*seat)) & 2u))
-        *pic = (uint32_t)g_soap_sprite;
+    const int kind = appearance_available(row), other = kind == 2 ? g_wings_sprite : g_soap_sprite;
+    if (seat < 4 && other >= 0 && kind && ((*appearance_bits(row) >> (2*seat)) & 2u)) *pic = (uint32_t)other;
 }
-/* patches.txt 81940928: the card's update, every game frame. While Sonic's Shoes are browsed (their picture is in the
+/* patches.txt 81940928: the card's update, every game frame. While Sonic's or Shadow's Shoes are browsed (their picture is in the
  * card's picture slot), X switches the footwear before the gear is confirmed too (user, 2026-12-15), the same switch
  * as on the confirmed card; the picture follows. Reads the synced pad (appearance_input), so online stays equal. */
 void shoes_card_tick(uint32_t obj) {
     if (g_pic_sprite < 0 || g_soap_sprite < 0) return;
     const unsigned slot = ld16(obj + 0x88), seat = ld8(obj + 0x37);
-    if ((slot != (unsigned)g_pic_sprite && slot != (unsigned)g_soap_sprite) || seat >= 4) return;
-    const int row = rs_row_of_character(0);
-    if (!appearance_available(row)) return;
-    appearance_input(row, seat);
-    st16(obj + 0x88, (uint16_t)(((*appearance_bits(row) >> (2*seat)) & 2u) ? g_soap_sprite : g_pic_sprite));
+    if (seat >= 4) return;
+    for (int kind = 1; kind <= 2; kind++) {
+        const int row = rs_row_of_character(kind == 1 ? 0 : GAME_CHAR_SHADOW), other = kind == 1 ? g_soap_sprite : g_wings_sprite;
+        if (row < 0 || other < 0 || appearance_available(row) != kind) continue;
+        const int own = g_pic_sprite + 2 * row;
+        if (slot != (unsigned)own && slot != (unsigned)other) continue;
+        appearance_input(row, seat);
+        st16(obj + 0x88, (uint16_t)(((*appearance_bits(row) >> (2*seat)) & 2u) ? other : own));
+        return;
+    }
 }
 /* the confirmed card (81940274): the name label */
 static unsigned long long g_confirm_frame[4];
@@ -1883,7 +1938,8 @@ void shoes_card_confirmed(Cpu* c, uint32_t obj, uint32_t gear, uint32_t* name) {
     native_install(c, obj);
     int row = card_slot(gear);
     if (row < 0) return;
-    if (seat < 4 && appearance_available(row)) {
+    /* Sonic only: Shadow's name takes both lines, no place for the prompt, and nothing on this card shows his wings */
+    if (seat < 4 && appearance_available(row) == 1) {
         appearance_input(row, seat);
         if (prompt_sprite >= 0 && ld16(obj+0x88) == 72) st16(obj+0x88, (uint16_t)prompt_sprite);
     }

@@ -339,6 +339,13 @@ blue; the tool rewrites them to sRGB [tested: PC race pictures beside the user's
   `running-shoes/Shadow/wings` on node 8 (`shadow_wings`, made by tools/shoes_wings_blender.py), a thin dark red and
   black outline of his body (racer tag 3, gx_render.c `racer_outline`) [tested: PC pictures of a real flight; he was
   put on the ramp by a poke]. `SR_WINGTEST=1`: wings while riding.
+- Wings, second pass (user, 2026-12-24): in the flying pose his chest leans about 70 degrees forward, so the wings made for a
+  standing body beat down-and-forward on the up stroke. tools/shoes_wings_blender.py `TILT` puts the arm edge (+X) in front, the
+  feathers behind and the beat up and down. Dark outline more see-through (`racer_outline` alphas 85 / 45, were 200 / 120).
+- X on Shadow's shoe card (browsing) switches "Wings", like Sonic's footwear (`appearance_kind` 2, `running_appearance1`; needs
+  `wings/character.glb`, picture `wings/card.png`, made by the same script): on, the wings and the outline are out in every boost
+  (`shadow_winged`), open in 12 steps, fold in 9. A flight ramp shows them either way. The confirmed card has no switch (his name
+  takes both lines) [tested: PC pictures of the card, boosts with it on and off, a real ramp flight with SR_SHOES_STATS=0].
 - Only Sonic's boost counts as Power (`shoes_obstacle_types`, 22 checks now, not only breakable objects); Shadow's and
   Blaze's no longer [by code; not yet seen on an obstacle].
 - Sonic's grind boost (`shoes_grind_step`, 8187B944): +40 km/h over the grind's own speed, normal air cost, tap or hold;

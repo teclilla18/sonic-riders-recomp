@@ -506,6 +506,14 @@ static void push_state(void) {
             unsigned entry = u->xfr[GX_XR_ENTRY_PREVIEW];
             if ((entry & 3u) == GX_ENTRY_PREVIEW_ORTHO)
                 shoes_preview_projection(u, (entry >> GX_ENTRY_PREVIEW_SEAT_SHIFT) - 1, f->wide_k);
+            uint32_t char_slots_card_dy(void);
+            const uint32_t card_dy = entry ? char_slots_card_dy() : 0;
+            if (card_dy) {  /* the cards moved down for the added characters' tiles: their figures go with them */
+                float p3;
+                memcpy(&p3, &u->xfr[0x23], 4);
+                p3 += (u->xfr[0x26] ? -1.0f : 1.0f) * (float)card_dy / 240.0f;
+                memcpy(&u->xfr[0x23], &p3, 4);
+            }
             memcpy(u->konst, g_gx.konst, sizeof u->konst);
             new_regs = 1;
             note_split_view();
@@ -1512,7 +1520,7 @@ static void racer_outline(int prim, int vat, uint32_t count, const uint8_t* vert
     g_gx.bp[0xF1] = g_gx.bp[0xF4] = 0;
     g_gx.bp[0xF3] = (7 << 16) | (7 << 19);
     for (int ring = 0; ring < 2; ring++) {
-        const uint32_t r = ring ? 14u : 205u, g = ring ? 0u : 10u, b = ring ? 10u : 26u, a = ring ? 120u : 200u;
+        const uint32_t r = ring ? 14u : 205u, g = ring ? 0u : 10u, b = ring ? 10u : 26u, a = ring ? 45u : 85u;
         g_gx.bp[0xE2] = 0xE2000000u | r | a << 12;
         g_gx.bp[0xE3] = 0xE3000000u | b | g << 12;
         g_gx.bp[0x40] = 1 | (3 << 1) | (ring ? 0 : 1 << 4);
