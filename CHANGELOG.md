@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **The menu opens on the start screen too.** On the black screen with the Riders Rebuilt logo you can now hold the menu
+  button right away. The logo screen waits while the menu is open.
 - **RecompLauncher:** its Play button starts the game right away (a choice on the game's page opens the Riders Rebuilt
   launcher instead, on Windows). Setting up shows how far it is, says plainly what is wrong with a disc image, and an update
   no longer asks for the disc again. Picture, gameplay and sound settings and the mods folder are on the game's page too. The

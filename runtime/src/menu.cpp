@@ -486,7 +486,9 @@ static bool window_mode_rows(int* v) {
 }
 #endif
 
+void tip_menu_closed();
 void close_menu() {
+    tip_menu_closed();
     g_page = -1;
     g_open = false;
     g_gate = true;
@@ -3501,7 +3503,7 @@ uint64_t g_tip_from;  /* 0 = not decided, 1 = no tip (or closed), else when it b
 /* 0 = no tip, 1 = showing and locked, 2 = showing, may be skipped */
 int tip_phase();
 void tip_skip() {
-    if (tip_phase() != 2) return;
+    if (g_open || tip_phase() != 2) return;
     g_tip_from = 1;
     rt_log("[menu] start-up tip closed by the player");
 }
@@ -3511,10 +3513,20 @@ bool tip_active() {
         bool online = online_lobby_visible() || online_loading() || getenv("SR_NET") || netplay_in_session();
         g_tip_from = (e && *e && *e != '0') || online ? 1 : platform_now_ns();
     }
-    return g_tip_from > 1 && platform_now_ns() - g_tip_from < kTipEndNs;
+    if (g_tip_from <= 1) return false;
+    if (g_open) return true;  /* the menu is open over it (user, 2026-12-24): it waits underneath */
+    if (platform_now_ns() - g_tip_from < kTipEndNs) return true;
+    g_tip_from = 1;  /* over: opening the menu later must not bring it back */
+    return false;
+}
+/* the menu over the tip was closed: the tip is there again and may be skipped at once; its closing time starts anew */
+void tip_menu_closed() {
+    if (g_open && g_tip_from > 1) g_tip_from = platform_now_ns() - kTipLockNs;
 }
 int tip_phase() { return !tip_active() ? 0 : platform_now_ns() - g_tip_from < kTipLockNs ? 1 : 2; }
 void tip_window() {
+    /* with the menu open over it: only the logo, in the middle of the space beside the panel */
+    const float mid = g_open ? (kPanelW + (float)OVERLAY_W) * 0.5f : (float)OVERLAY_W * 0.5f;
     ImGui::SetNextWindowPos(ImVec2(0, 0), ImGuiCond_Always);
     ImGui::SetNextWindowSize(ImVec2((float)OVERLAY_W, (float)OVERLAY_H), ImGuiCond_Always);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
@@ -3529,22 +3541,24 @@ void tip_window() {
             ImGui::SetWindowFontScale(1.0f);
         };
         if (ImTextureData* logo = logo_texture(500)) {  /* the handmade logo, drawn at its prepared size */
-            const float x = (OVERLAY_W - (float)logo->Width) * 0.5f, y = 330.0f - (float)logo->Height;
+            const float x = mid - (float)logo->Width * 0.5f, y = 330.0f - (float)logo->Height;
             ImGui::GetWindowDrawList()->AddImage(ImTextureRef((ImTextureID)(uintptr_t)logo), ImVec2(x, y),
                                                  ImVec2(x + (float)logo->Width, y + (float)logo->Height));
         } else {
             ImGui::SetWindowFontScale(2.6f);
             const float w1 = ImGui::CalcTextSize("Riders").x, w2 = ImGui::CalcTextSize("Rebuilt").x;
-            ImGui::SetCursorPos(ImVec2((OVERLAY_W - w1 - w2 - 10.0f) * 0.5f, 250.0f));
+            ImGui::SetCursorPos(ImVec2(mid - (w1 + w2 + 10.0f) * 0.5f, 250.0f));
             ImGui::TextUnformatted("Riders");
             ImGui::SameLine(0, 10);
             ImGui::TextColored(kAccent, "Rebuilt");
             ImGui::SetWindowFontScale(1.0f);
         }
-        centred("Tip", 360.0f, 1.0f, kAccent);
-        centred(BTN_MENU " to open the Riders Rebuilt menu.", 390.0f, 1.25f, ImVec4(1, 1, 1, 1));
-        centred("Volume, display, controls and more are in there, at any time.", 432.0f, 1.0f, kNote);
-        if (tip_phase() == 2) centred(BTN_SKIP " to continue", 560.0f, 1.0f, kAccent);
+        if (!g_open) {
+            centred("Tip", 360.0f, 1.0f, kAccent);
+            centred(BTN_MENU " to open the Riders Rebuilt menu.", 390.0f, 1.25f, ImVec4(1, 1, 1, 1));
+            centred("Volume, display, controls and more are in there, at any time.", 432.0f, 1.0f, kNote);
+            if (tip_phase() == 2) centred(BTN_SKIP " to continue", 560.0f, 1.0f, kAccent);
+        }
     }
     ImGui::End();
     ImGui::PopStyleColor();
@@ -3944,7 +3958,11 @@ void frame() {
     if (online_lobby_visible()) lobby_window();
     else if (online_loading()) loading_screen();
     else if (netplay_returning(nullptr)) returning_screen();
-    else if (tip_active()) { tip_window(); banner_box(); }
+    else if (tip_active()) {
+        tip_window();
+        if (g_open) settings_window();
+        else banner_box();
+    }
     else {
         if (g_open) settings_window();
         fps_counter();
@@ -4122,7 +4140,7 @@ int overlay_menu_open(void) { return g_open || g_chat_open || online_lobby_visib
  * strip at the screen's own left edge and the rest of the picture in the 16:9 middle as before (user, 2026-12-10:
  * in Fit to screen on an ultrawide monitor the panel floated inside the middle). 0 = no panel in the picture. */
 int overlay_left_panel(void) {
-    if (!((g_open || g_front_open) && !online_lobby_visible() && !online_loading() && !tip_phase())) return 0;
+    if (!((g_open || g_front_open) && !online_lobby_visible() && !online_loading())) return 0;
     /* with a dialog open the whole picture is drawn from the left edge, so the dialog is not cut in two between the
      * strip and the middle (user, 2026-12-10: the quit confirmation on an ultrawide screen) */
     return g_popup_shown ? OVERLAY_W : (int)kPanelW;
@@ -4341,10 +4359,21 @@ int overlay_take_quit_request(void) {
 
 int overlay_input(unsigned held) {
     if (online_loading()) return 1;
-    if (int tp = tip_phase()) {  /* the start-up tip: the game sees nothing; A / START closes it once it may be skipped */
+    if (int tp = g_open ? 0 : tip_phase()) {  /* the start-up tip: the game sees nothing; A / START closes it once it may be skipped */
         if (tp == 2 && (held & ~g_prev & (OV_ACCEPT | OV_CHAT_SEND))) {
             tip_skip();
             g_gate = true;  /* the button that closed it stays away from the game until it is let go */
+        }
+        if (held & OV_MENU) {  /* the menu button, held as in the game, opens the menu over it, also while the tip is locked */
+            const uint64_t now = rt_ticks();
+            if (!g_menu_since) g_menu_since = now;
+            if (now - g_menu_since >= kHoldTicks) {
+                g_menu_since = 0;
+                overlay_menu_toggle();
+                rt_log("[menu] opened over the start-up tip");
+            }
+        } else {
+            g_menu_since = 0;
         }
         g_prev = held;
         return 1;

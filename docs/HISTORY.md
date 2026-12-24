@@ -4281,3 +4281,12 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   to frame 600 without a window.
   The manifest has 0 schema errors.
 - NOT tested: RecompLauncher itself, a Mac (it was off), a Steam Deck, RVZ through this path, a first download of the tools.
+
+## 2026-12-24 · The settings menu over the start-up logo screen (user request)
+
+- `overlay_input` returned early while the start-up tip was up, so the menu button did nothing there. Now holding it
+  opens the menu over the tip, also in its locked 3 seconds; the tip waits underneath (no 15-second end) and comes
+  back when the menu closes, skippable at once. The panel sits at the screen's left edge there too.
+- [confirmed, PC, scripted with pictures]: open while locked, a page used, still open after 15 s, closed back to the
+  logo (the logo moves beside the panel while it is open), A starts the game; the menu later in the game, and after the tip ran out by itself, does not bring the logo
+  back; 1720x720 with Fit to screen. Same code on the other devices, not run there.
