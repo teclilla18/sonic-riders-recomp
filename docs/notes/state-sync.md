@@ -546,6 +546,40 @@ never left the first frame of the session (its log stops before the session's fi
 thread running without a frame ending), and the room waited for it until the test's time was up. The repeat ran
 normally. Seen once in ~70 runs of the day; cause not found.
 
+## Up to date with main, and the added characters (2026-12-24)
+
+- **Merged with main** (v0.15.6 and what came after, 78 commits). Conflicts only in notes and the online version
+  number: this branch uses main's number + 1000 (1051), so a build of it never meets a released build online.
+- **Test tool, two false alarms explained:** (1) since main's same-house link, test games on one PC linked up
+  directly and went round the delay proxies (gaps of 2 frames instead of 12): the tool now sets `SR_DIRECT=0`
+  (`--direct` keeps the link). (2) Events of different races paired up and showed as "missed": events are now
+  compared inside one race. The "pickups no longer applied after the merge" of 12-22 was mostly (2).
+- **A real one: rings that move.** main gave every Chaos Emerald rider the Super tuning online, and rings fly to
+  Super Shadow: when taken they are somewhere else on each machine, and the object's name was made from its
+  place. Of 63 rings he took, the other machine applied 11 [confirmed, 150 ms]. Now an object that was there at
+  the switch is named by its task's address (the same on every machine, memory was equal then; `ss_obj_id`);
+  objects made since keep the name from their place. After: 61 of 61, the host's 8 of 8, item boxes 2 of 2
+  [confirmed]. Still "missed" and harmless [likely]: rings an item gives (they exist on the taker's machine only;
+  the ring count comes with the racer) and pickups after the race is over on the other machine.
+- **Checks on the merged build** [confirmed, PC]: 2 seats (2 cycles, 4,183 checksums), scripted attack, 3 seats
+  with the host leaving (3 cycles, 5,372), 8 seats with one killed (5 cycles, 44,604 checksums, bumps 9 of 9),
+  lockstep alone (5,381).
+- **With the added characters** (branch `claude/blaze-character`, which holds Silver and Blaze; 130 commits ahead
+  of main, 9 behind it): that branch changes nothing in netplay.c, native_lobby.inc, seats.c or the relay code.
+  A local combination (the character branch + this branch's state-sync commits; its conflicts with main's newer
+  files are that branch's own and were taken as that branch has them; never pushed) builds and ran, with the
+  character files of the test folder linked in and `SR_CHARSLOT`:
+  - Silver as the guest's racer, 2 seats, 150 ms: 2 cycles, places the same, 3,581 checksums, pickups 1 of 1 box
+    and 68 of 71 rings (2 of the 3 taken twice); the other machine draws him as Silver [picture
+    build/ss/silver_copy_vs_own.jpg].
+  - Blaze as the host's racer, 3 seats: 2 cycles, places the same on all, 8,365 checksums, bumps applied.
+  - Silver attacking the other player's racer: the game found the hit by itself, the message arrived, the hit ran
+    on the victim's machine (state 5 -> 22), confirmed after 20 frames.
+  Not checked: the look of the attack effects on the other machine, both characters in one room, their own
+  Running Gear, the paged Player Entry in a room (the test switch sets the racer's character directly).
+- Seen in the Silver picture: the start-charge glow of the other player is not drawn (state of our own code is
+  not sent, item 6 of the list below).
+
 ## What is not built or tested (the real work)
 
 1. **Things between racers.** Boost attacks and bumps have messages; item boxes and rings follow their taker's
