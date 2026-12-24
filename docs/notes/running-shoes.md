@@ -342,6 +342,14 @@ blue; the tool rewrites them to sRGB [tested: PC race pictures beside the user's
 - Wings, second pass (user, 2026-12-24): in the flying pose his chest leans about 70 degrees forward, so the wings made for a
   standing body beat down-and-forward on the up stroke. tools/shoes_wings_blender.py `TILT` puts the arm edge (+X) in front, the
   feathers behind and the beat up and down. Dark outline more see-through (`racer_outline` alphas 85 / 45, were 200 / 120).
+- Wings, third pass (user, 2026-12-24; replaces the beating ones above): held still like in Shadow Generations, no flapping, about 1.6
+  times bigger, on the upper spine, dripping something black. Clips "fly" (wide, 4 s sway) and "boost" (closer, further back), chosen
+  by motion-map.ini (0 / `1 = boost`, `shadow_wings`). The script takes the held joint angles from a local hold.json and makes the
+  strands and drops itself; nothing of that game is in our files [PC pictures: riding, boost, a real ramp flight, card].
+- Grind boost view (user, 2026-12-24): `boost_hold_grind` opens the field of view 30 % at once, easing to 22 % within 24 steps, back in
+  a quarter of a second. Picture only, one local player [PC pictures of a computer racer's rail boost, SR_GRINDTEST=1].
+- Player Entry: the card's measured view (`g_entry_view`) belongs to one racer + gear; `view_of` starts afresh on another pick. Before,
+  Sonic picked after Shadow used Shadow's view for up to a second and stood outside his box [reproduced, fixed, PC pictures].
 - X on Shadow's shoe card (browsing) switches "Wings", like Sonic's footwear (`appearance_kind` 2, `running_appearance1`; needs
   `wings/character.glb`, picture `wings/card.png`, made by the same script): on, the wings and the outline are out in every boost
   (`shadow_winged`), open in 12 steps, fold in 9. A flight ramp shows them either way. The confirmed card has no switch (his name

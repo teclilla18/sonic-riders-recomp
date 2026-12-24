@@ -404,7 +404,7 @@ int shoes_sonic_racer(uint32_t racer) {
  * adds counts as base. Game state from the racer's own held buttons, in single steps, the same on every machine. */
 enum { GRIND_BOOST_STEPS = 120, GRIND_FADE_STEPS = 600, GRIND_HOLD_STEPS = 4 };
 static const float GRIND_EXTRA = 40.0f / 216.0f;
-static struct { float extra, last, base; int32_t timer; uint32_t held, step; uint8_t holding; } g_grind[8];
+static struct { float extra, last, base; int32_t timer; uint32_t held, step, began; uint8_t holding; } g_grind[8];
 void shoes_grind_reset(void) { memset(g_grind, 0, sizeof g_grind); }
 int shoes_grind_boosting(uint32_t racer) {
     const uint32_t d = racer - GAME_PLAYERS;
@@ -465,9 +465,12 @@ void shoes_grind_step(uint32_t racer) {
         st32(racer + R_AIR, (uint32_t)(air - (int32_t)cost));
         g_grind[seat].timer = GRIND_BOOST_STEPS;
         g_grind[seat].holding = (uint8_t)hold_on;
+        g_grind[seat].began = now;
         if (log) rt_log("[grind] step %u boost: base %.0f, now %.0f km/h, air %d - %u", now, g_grind[seat].base * 216.0f, speed * 216.0f, air, cost);
     }
     if (g_grind[seat].timer > 0) {
+        void boost_hold_grind(uint32_t racer, unsigned age);
+        boost_hold_grind(racer, now - g_grind[seat].began);  /* the view opens at once (boost_hold.c; picture only) */
         g_grind[seat].timer--;
         if (!held) g_grind[seat].holding = 0;
         if (g_grind[seat].holding && g_grind[seat].timer < GRIND_HOLD_STEPS && cost && cost <= 10000000u) {

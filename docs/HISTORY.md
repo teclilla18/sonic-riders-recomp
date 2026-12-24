@@ -4776,3 +4776,11 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - User: the figures on the confirmed cards sat too high. The cards had moved down 26 pixels for the third row of tiles, the 3D figures had not; now they do
   (gx_render.c, `char_slots_card_dy`). [confirmed, PC pictures: Sonic, Shadow, Blaze, player 1]
 - NOT tested: players 2-4's figures, online, by hand.
+
+## 2026-12-24 · Shadow's wings held open with black drops, grind boost view, Sonic's card after Shadow (Silver/Blaze branch)
+
+- User: Sonic's body gone from his card, shoes in the wrong place. Only after another racer had been confirmed before him: the card kept that racer's
+  view for up to a second. Now measured afresh for each pick. [confirmed, PC pictures: Sonic after Shadow, Blaze, Jet]
+- User: wings like in Shadow Generations: held, not flapping, dripping black. Rebuilt with our own script; the wing model stays the one given. [confirmed, PC pictures]
+- User: a sudden wider view when boosting on a rail. [confirmed on a computer racer's rail; NOT by hand]
+- NOT tested: online, split screen, by hand.

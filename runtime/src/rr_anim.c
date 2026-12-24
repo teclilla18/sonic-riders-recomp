@@ -2252,13 +2252,19 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
         sk.has_rest[i] = m_inv(sk.rest[i], ib);
         memcpy(sk.game[i], g_gw[i], sizeof(Mtx));
     }
-    if (air_shoes) {
-        static uint32_t view_object[4];
-        if (view_object[player] != obj) {
-            view_object[player] = obj;
+    if (!shadow && player < 4) {
+        /* The card's view belongs to the racer and gear it was measured on. Another pick (or a card that comes back) is
+         * measured afresh: Sonic picked after Shadow stood outside his box for up to a second (user, 2026-12-24). */
+        static struct { uint32_t obj, field; uint16_t who; } view_of[4];
+        const uint16_t who = (uint16_t)(ld8(racer + GAME_RACER_CHARACTER) << 8 | ld8(racer + 0xBBu));
+        const uint32_t field = vi_field_count();
+        if (view_of[player].obj != obj || view_of[player].who != who || field - view_of[player].field > 8u) {
+            view_of[player].obj = obj;
+            view_of[player].who = who;
             g_entry_view_ok[player] = 0;
             g_entry_prev_n[player] = 0;
         }
+        view_of[player].field = field;
     }
     if (!shadow && (!air_shoes || !g_entry_view_ok[player])) entry_view_measure(player, n);
     sk.has_view = !shadow && g_entry_view_ok[player];
@@ -2797,15 +2803,17 @@ static int arm_pose(Armed* A, uint32_t obj, uint32_t palette, Mtx X) {
 }
 
 /* Shadow's Shoes, flying off a flight ramp or boosting with the wings chosen: the wings (running-shoes/Shadow/wings/
- * character.glb, brought by the player) on his chest joint, opening in a fifth of a second, beating while they are out and
+ * character.glb, brought by the player) on his chest joint, opening in a fifth of a second, held still while they are out and
  * folding away after (user, 2026-12-24) */
 static void shadow_wings(const Mtx X, int ri, int out) {
     void gx_custom_racer_set(unsigned racer, const char* character, const char* gear);
     void gx_custom_racer(const float* board, const float* ground, unsigned racer, int anim_id, float time);
     static uint32_t last[8], from[8];
     static float amount[8];
+    static uint8_t boost[8];
     const uint32_t step = ld32(STEP_COUNTER);
     if (ri < 0 || ri >= 8 || g_nodes.n <= 8) return;
+    if (out) boost[ri] = !shadow_flying(GAME_PLAYERS + (uint32_t)ri * GAME_PLAYER_SIZE);
     if (step - last[ri] > 8u) amount[ri] = 0.0f;  /* not seen for a while, another race */
     if (out && amount[ri] <= 0.0f) { from[ri] = step; gx_custom_racer_set((unsigned)ri, "running-shoes/Shadow/wings", ""); }
     if (step != last[ri]) amount[ri] += out ? 1.0f / 12.0f : -1.0f / 9.0f;
@@ -2819,7 +2827,8 @@ static void shadow_wings(const Mtx X, int ri, int out) {
     for (int r = 0; r < 3; r++) for (int c = 0; c < 4; c++) ib[r][c] *= k;  /* about the joint */
     m_mul(at, X, g_mw[8]);
     m_mul(m, at, ib);
-    gx_custom_racer(&m[0][0], &m[0][0], (unsigned)ri, 0, (float)(step - from[ri]) / 60.0f);
+    /* motion-map.ini: 0 = held wide open in flight, 1 = held closer and further back in a boost */
+    gx_custom_racer(&m[0][0], &m[0][0], (unsigned)ri, boost[ri], (float)(step - from[ri]) / 60.0f);
 }
 static Mtx g_mw_pose[RR_MAX_NODES];  /* g_mw before an added character's game model is collapsed */
 void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {

@@ -139,6 +139,22 @@ static void fov_tick(int i, uint32_t racer) {  /* each step of any boost */
     g_fov_tick = g_fov_frame;
 }
 
+/* Sonic's Shoes boosting on a rail (shoes_gear.c; user, 2026-12-24: "a sudden increase in fov when boosting on grind so that
+ * it feels fast"): wider than a boost on the road at once, then easing to a little above it while the boost goes on.
+ * age: steps since the boost began. */
+void boost_hold_grind(uint32_t racer, unsigned age) {
+    const int i = (int)((racer - GAME_PLAYERS) / GAME_PLAYER_SIZE);
+    static int test = -1;  /* SR_GRINDTEST: any racer on a rail opens the view */
+    if (test < 0) test = getenv("SR_GRINDTEST") != NULL;
+    if (i < 0 || i >= 8 || !(human(racer) || test)) return;
+    if (test) { g_fov_owner = i; g_fov_tick = g_fov_frame; }
+    else fov_tick(i, racer);
+    if (g_fov_owner != i) return;  /* split screen */
+    const double t = age >= 24u ? 1.0 : (double)age / 24.0;
+    g_fov_climb = 0.0;
+    g_fov_target = 1.65 - 0.45 * t * t * (3.0 - 2.0 * t);  /* +30 %, then +22 % */
+}
+
 static void fov_release(int i) {  /* the held boost ended: back at once */
     if (g_fov_owner == i) g_fov_owner = -1;
 }
