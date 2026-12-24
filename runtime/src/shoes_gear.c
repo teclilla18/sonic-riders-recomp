@@ -2215,7 +2215,10 @@ uint32_t shoes_knock_type(uint32_t victim, uint32_t type) {
     /* The knockdown's kind goes by the attacker's character. A character on its Running Shoes runs through rivals as
      * Sonic does, whoever it is built on: Blaze's rivals got Wave's dynamite kind, which ends at once when the
      * attacker does not stop, and rode on unhurt (user, 2026-12-24). */
-    return knock_matches(v, victim, attacker) && (super_shadow_racer(attacker) || shoes_racer_on(attacker)) ? 0u : type;
+    /* ... and so does an added character that flies through them (character.ini boost_pass): Silver's rivals got
+     * Shadow's kind and rode on (user, same day) */
+    int char_slots_boost_pass(uint32_t racer);
+    return knock_matches(v, victim, attacker) && (super_shadow_racer(attacker) || shoes_racer_on(attacker) || char_slots_boost_pass(attacker)) ? 0u : type;
 }
 
 /* patches.txt 818C8918 (before): r4 = this, 0 keeps the knockdown going */

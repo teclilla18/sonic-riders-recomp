@@ -4829,3 +4829,12 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   between each stage light and the eye, eighth power, strength 0.3, added to the lit colour [confirmed, PC pictures beside Amy: Blaze
   on her Shoes]. An approximation of the game's second light channel, not the same maths.
 - Open: the turbulence branch (claude/turbulence-y-3eed73) also took NET_COMPAT 65; one of the two must move before they meet.
+- "A tap boosts for half a second" (user, by hand): the real cause of the quick-tap reports. The game's boost timer starts at 120
+  only at gear level 1 (about 180 at level 3); `shoes_tick` took "timer = 119" for a new boost, so at levels 2 and 3 the step count
+  went on from the boost before and a tap ended at once. A new boost is now "not boosting the step before" [confirmed, PC log at
+  level 3: three taps, 90 steps each]. The ordinary Hold to boost option arms by the same test (boost_hold_tick): not touched, open.
+- Silver's attack hurt nobody (user): from his boost_pass level on he flies through rivals, whose knockdown took Shadow's kind and
+  ended at once. `shoes_knock_type` gives kind 0 for a `boost_pass` racer too [confirmed, PC log: state 22, speed 1.0 -> 0.2].
+- Reported, NOT fixed: Silver missing on his Player Entry card (not reproduced, 4:3 and 1720x720, same files); Silver's shoes in the
+  floor and Blaze's tail through her board while they stand with the board (seen from behind in the countdown; the bodies hang on
+  the base's joints, so longer legs / a tail meet what the base never had there).

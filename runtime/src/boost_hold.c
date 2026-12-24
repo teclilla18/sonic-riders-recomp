@@ -254,9 +254,15 @@ static void shoes_tick(int i, uint32_t racer, int32_t t) {
     int shoes_hold_pay(uint32_t racer, uint32_t steps, uint32_t held), shoes_launching(uint32_t racer);
     uint32_t shoes_boost_button(uint32_t racer);
     static uint8_t dash[8];
+    static uint32_t last[8];
     g_armed[i] = 0;
     if (t < 0 || !(ld32(racer + R_STATE) & STATE_BOOST)) return;
-    if (t == BOOST_FRAMES - 1) { g_held[i] = 0; dash[i] = (uint8_t)shoes_launching(racer); }
+    /* a new boost: this racer was not boosting in the step before. (Not "the timer reads 119": it starts at 120 only at
+     * gear level 1, higher at levels 2 and 3, where the count of a boost then went on from the last one and a tap
+     * ended at once: user, 2026-12-24.) */
+    const uint32_t now = ld32(0x8021BB64u);
+    if (now - last[i] > 1u) { g_held[i] = 0; dash[i] = (uint8_t)shoes_launching(racer); }
+    last[i] = now;
     if (dash[i]) {  /* the dash off the start runs its own two seconds; holding on afterwards goes on from it */
         if (t > HOLD_T) return;
         dash[i] = 0;
