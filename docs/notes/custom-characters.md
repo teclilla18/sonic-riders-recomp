@@ -650,7 +650,15 @@ the draws of kinds 2 and 3, gx_charge_aura.h `fire_prop_flush` draws the flames.
   with 1E on each boost (lr 818963B0 / 8186E580), 14 on an attack (state 15, lr 818ED6A8). Computer racers ask for
   none. The A901 line 13 that voice_request mutes comes eight times during the walk (lr 8186F434): footsteps
   [likely], not a voice.
-- New voice.ini event `land`: played where the game asks for line 11 [likely the landing line; not confirmed on a
-  ramp jump].
+- Voice.ini event `land` = a bad landing: a trick that lands with the lowest rank (C, +0x9FF = 0), from the same
+  rank hook as `trick` (rank A or better = a good landing). The jump at the start line lands with a rank too, so a
+  start without a dash says the `land` line [tested: PC log]. (First wired to the game's line 11; dropped.)
+- `tools/zg_voice.py <folder with Image2.cvm> <out> [--list] [--banks=E41,...] [--spoken=E_bl]`: a Zero Gravity
+  character's own voice from the player's disc as WAV. Race sounds: <language><30 + n>.DAT, 13 banks of 14 samples
+  (E30-E42) for the main cast plus smaller ones (E44-E48, E50-E68); `gcax` DTPK: sample table at the offset stored
+  at 0xB8 (a count minus one, then 0x44-byte records: data offset in gcaxPCMD, kind 2, 16 DSP coefficients at +12,
+  rate at +0x3C, data length in BYTES at +0x40). Spoken lines: <language>2.AFS, ADX, names <lang>_<who>_05..07
+  (bl = Blaze; 05 is the pre-race line). Blaze's race sounds are E41 (the user's ear; my spectrum comparison could
+  not tell E41 from E42). Her picks live in voices/Blaze/p06-zero-gravity/ (local only, never shipped).
 - Lesson: a plain-glTF figure coloured by factors needs tools/glb_display_colors.py; fur shells can be lifted
   towards white in tools/shoes_model_glb_blender.py (4th argument, Blaze: 0.8).

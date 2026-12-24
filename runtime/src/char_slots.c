@@ -1116,6 +1116,7 @@ int char_slots_cursor(Cpu* c) { return rows_cursor(c); }
  *   boost    +0xA28 bit 0x400 rising
  *   jump     state byte +0x1034 becomes 6
  *   trick    a trick lands with rank A or better (the game's rank display is made: char_slots_trick_landed)
+ *   land     a trick lands with the lowest rank (a bad landing)
  *   (jump also covers a ramp that goes straight into a trick jump, states 8-13)
  *   damage   state enters 17 (spin) or 22 (knocked down), or the racer is hit by a boost attack
  *   attack   the racer's boost attack hits someone (81897034, shoes_attack_entry -> char_slots_attack)
@@ -1221,6 +1222,7 @@ static void char_slots_voices(void) {
             else if (pending & 1) event = VOICE_ATTACK;
             else if (g_trick_rank[r]) {  /* a trick landed: the success line from rank A up (user, 2026-12-21) */
                 if (g_trick_rank[r] - 1 >= TRICK_RANK_A) event = VOICE_TRICK;
+                else if (g_trick_rank[r] - 1 == 0) event = VOICE_LAND;  /* the lowest rank: a bad landing (user, 2026-12-23) */
             }
             else if ((state == 6 && last_state[r] != 6) || (trick && !was_trick && last_state[r] != 6))
                 event = VOICE_JUMP;  /* the take-off: a jump, or a ramp straight into a trick jump */

@@ -4,8 +4,8 @@
  * files (PCM 16-bit, mono or stereo, any rate) and `voice.ini`, one line per clip:
  *     <event> = <file.wav> [, <gain dB>]
  * Events: select boost trick jump attack damage victory place defeat start intro land (intro: the walk to the start
- * line; without one the select line is used. land: where the game asks for its line 11, heard after a jump comes
- * down [likely the landing line]). An event with no lines is silent. When
+ * line; without one the select line is used. trick: a good landing, rank A or better; land: a bad one, the lowest
+ * rank). An event with no lines is silent. When
  * an event has several clips one is picked at random from this device's own generator (never the game's), and the
  * same clip is not played twice in a row while others exist.
  *
@@ -410,6 +410,5 @@ int voice_line_request(Cpu* c) {
     const int added = racer && char_slots_added_racer(racer);
     if (log) rt_log("[voice5] step %u lr %08X racer %u line %02X state %08X anim %u%s", ld32(0x8021BB64u), c->lr, c->r[3], c->r[6],
                     racer ? ld32(racer + 0x1034u) : 0u, racer ? ld32(racer + 0x764u) : 0u, added ? " (added: not played)" : "");
-    if (added && c->r[6] == 0x11u) voice_bank_play((int)c->r[3], VOICE_LAND);  /* its own line for coming down */
     return added;
 }
