@@ -638,9 +638,25 @@ void gx_draw_custom_racer(const uint32_t* board, const uint32_t* ground_mtx, uns
     if (anim_id == -2) { cr_draw_gear_only(board, racer); return; }
     if (!g_cr_name[racer][0]) return;
     CrModel* m = &g_cr[racer];
-    if (g_cr_dirty[racer]) {  /* another character or gear: load again (the old model's memory is left; changes are rare) */
+    if (g_cr_dirty[racer]) {
+        /* another character or gear. The one before is kept aside: a racer that changes to and fro in a race (its
+         * flight figure) loads each model once */
+        static CrModel aside[8];
+        static char aside_key[8][128], now_key[8][128];
+        char key[128];
         g_cr_dirty[racer] = 0;
-        memset(m, 0, sizeof *m);
+        snprintf(key, sizeof key, "%s|%s", g_cr_name[racer], g_cr_gear[racer]);
+        if (strcmp(key, now_key[racer])) {
+            if (!strcmp(key, aside_key[racer])) {
+                static CrModel t;
+                t = *m; *m = aside[racer]; aside[racer] = t;
+                snprintf(aside_key[racer], sizeof aside_key[racer], "%s", now_key[racer]);
+            } else {
+                if (m->loaded > 0) { aside[racer] = *m; snprintf(aside_key[racer], sizeof aside_key[racer], "%s", now_key[racer]); }
+                memset(m, 0, sizeof *m);
+            }
+            snprintf(now_key[racer], sizeof now_key[racer], "%s", key);
+        }
     }
     if (!m->loaded) m->loaded = cr_load(m, racer) ? 1 : -1;
     if (m->loaded < 0) return;

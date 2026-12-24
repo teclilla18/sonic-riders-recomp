@@ -83,7 +83,7 @@ int custom_racer_on(int racer) {
             if (cut) *cut = 0;
             voice_bank_set_racer(racer, who[0] ? who : NULL);
         }
-        if (ch[0]) rt_log("[custom] racer %d is %s%s%s", racer, ch, gear[0] ? " on " : "", gear);
+        if (ch[0]) rt_log("[custom] racer %d is %s%s%s (step %u)", racer, ch, gear[0] ? " on " : "", gear, ld32(0x8021BB64u));
     }
     return ch[0] != 0;
 }

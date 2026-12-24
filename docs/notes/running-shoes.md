@@ -220,3 +220,18 @@ blue; the tool rewrites them to sRGB [tested: PC race pictures beside the user's
   material (`riders_material` / an ambient colour). Card shoes: `tools/shoes_card_glb_blender.py` (footwear by bone,
   plain colours as small pictures because the card drawing takes pictures only, fur laid over near-white)
   [tested: PC pictures of the card and the intro close-up]. J.C. Thornton's pack is no longer used.
+
+## Blaze's phoenix form (2026-12-23)
+- character.ini `running_shoes_type = fly` (also `speed` / `power`): type flags her Running Shoes add, ORed into
+  racer +0xBD0 where the game makes them (patch 818F2470, `char_slots_gear_types`). Game state, the same on every
+  device that has the same character.ini. [tested: PC log "type flags 1 -> 3"; the game's AI then takes Metal City's
+  flight ramp with her.]
+- `flight_model = <folder>`: while she is in state 0x13 (flying off a flight ramp) on her Shoes, our renderer draws
+  characters/<Name>/<folder>/character.glb with its `default` clip instead of her (registry_racer_name gives
+  "<Name>/<folder>"; `racer_in_flight_form`). Her fire is round the figure all the flight (boost effect flag 512: a
+  wide, long cone). Draw side only.
+- gx_custom_racer.h keeps the model a racer had before aside, so changing to the figure and back loads each once.
+- The figure: `tools/flight_model_blender.py <fbx> <textures> <out.glb> 3.0 -90` (pictures by material name, loop
+  named "fly", sized 3x, turned to face +Z), motion-map.ini `default = fly`.
+  [tested: PC pictures, steps 1556-1772 of a Metal City race: phoenix with flames, herself again on landing.]
+- Not done: a flight sound; the figure's own colours are kept (red / green / blue); players 2-4 and online unchecked.

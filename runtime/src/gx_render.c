@@ -2362,6 +2362,13 @@ void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer
                           * left behind (the racer's front is +z), not standing straight up */
         static const float at[3] = {0.0f, 0.60f, 0.15f}, back[3] = {0.0f, 0.10f, -1.0f};
         g_ca_place.gain = 1.7f;
+        if (flags & 512u) {  /* a flight figure (a phoenix): the fire is round all of it, wide and long */
+            static const float mid[3] = {0.0f, 0.55f, 0.35f};
+            g_ca_place.gain = 1.5f;  /* (2.0 with radius 1.9 filled the screen from behind) */
+            flame_place_draw(transform, mid, back, 1.5f, 3.2f, 0.75f, racer, 5);
+            g_ca_place.gain = 1.0f;
+            return;
+        }
         flame_place_draw(transform, at, back, 0.85f, 1.9f, 0.70f, racer, (flags & 256u) ? 6 : 5);  /* 256: the blue, quick flame */
         g_ca_place.gain = 1.0f;
         return;

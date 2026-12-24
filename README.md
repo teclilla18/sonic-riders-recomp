@@ -314,6 +314,8 @@ Licensed under the [Mozilla Public License 2.0](LICENSE). The translator license
 - Blaze the Cat: the [Blaze in Sonic Riders](https://gamebanana.com/mods/526765) community mod by TDRR (GameBanana; "Feel free to use and redistribute with credit"), model extraction by JT_0907. Riders Rebuilt loads it as her own character entry; the board she rides and her animations come from the player's own game files. Her Player Entry card picture: [Blaze the Cat - Sonic Riders](https://www.deviantart.com/scrimblocrimbo/art/Blaze-the-Cat---Sonic-Riders-946575464) by [scrimblocrimbo](https://www.deviantart.com/scrimblocrimbo) on DeviantArt (background removed and resized for the card; the drawing itself is unchanged).
 - Blaze on her Running Shoes, and the shoes on her gear card: Blaze the Cat model by User8411-s7u (converted for
   this project).
+- Blaze's phoenix form (flying off a flight ramp on her Running Shoes): "phoenix bird" by Norberto3D
+  (Sketchfab, CC Attribution; resized and turned for this project).
 - Blaze's voice (30 clips chosen per event; each creator's clips are in their own folder under `voices/Blaze/`,
   listed with sources in `voices/Blaze/CREDITS.txt` and `origins.json`):
   - Ariami: [[Blaze] Erica Shroeder Voice Mod](https://gamebanana.com/sounds/83382) (GameBanana), Blaze voiced by

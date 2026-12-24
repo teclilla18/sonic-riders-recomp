@@ -297,6 +297,7 @@ int char_slots_attack_fx(int id);
 /* an added character's psychic attack (character.ini attack_effect = psychic): 1 while this racer attacks with it
  * (state 0x15), 2 while it is being hit by such a racer (state 0x16, the attacker's pointer at +0xF38) */
 static int g_hold_fx;  /* the effect of the last psychic_hold answer: 1 psychic (cyan), 2 fire */
+int registry_flight_form(int racer);  /* char_slots.c: 1 = the racer is in its flight figure now (512: a large flame) */
 static int psychic_hold(uint32_t racer) {
     uint32_t custom_racer_state(uint32_t racer);
     const uint32_t st = custom_racer_state(racer);
@@ -2836,7 +2837,7 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
         if (psychic) {  /* an added character the game draws itself: its own effect (not Super Sonic's gold) */
             Mtx aura;
             m_mul(aura, X, base);
-            gx_boost_aura(&aura[0][0], ld32(STEP_COUNTER), (unsigned)ri, 0, psychic == 3 ? (128u | (rs_racer_row(racer) >= 0 && ld8(racer + 0x102Eu) >= 2 ? 256u : 0u)) : g_hold_fx == 2 ? 64u : 32u);  /* 256: on its Running Shoes at level 3 the boost flame is blue */
+            gx_boost_aura(&aura[0][0], ld32(STEP_COUNTER), (unsigned)ri, 0, psychic == 3 ? (128u | (registry_flight_form(ri) ? 512u : rs_racer_row(racer) >= 0 && ld8(racer + 0x102Eu) >= 2 ? 256u : 0u)) : g_hold_fx == 2 ? 64u : 32u);  /* 256: on its Running Shoes at level 3 the boost flame is blue */
         }
         int ended = aura_only(racer) ? boost_fx_ended(ri, (ld32(racer + 0xA28u) & 0x400u) != 0, ld32(STEP_COUNTER)) : -1;
         if (ended >= 0) {  /* Super Sonic: boosting, or the shared effect is still fading out */
@@ -2912,7 +2913,7 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     if (psychic) {  /* the cyan hold around the attacker and around the racer it has caught */
         Mtx aura;
         m_mul(aura, X, base);
-        gx_boost_aura(&aura[0][0], ld32(STEP_COUNTER), (unsigned)ri, 0, psychic == 3 ? (128u | (rs_racer_row(racer) >= 0 && ld8(racer + 0x102Eu) >= 2 ? 256u : 0u)) : g_hold_fx == 2 ? 64u : 32u);  /* 256: on its Running Shoes at level 3 the boost flame is blue */
+        gx_boost_aura(&aura[0][0], ld32(STEP_COUNTER), (unsigned)ri, 0, psychic == 3 ? (128u | (registry_flight_form(ri) ? 512u : rs_racer_row(racer) >= 0 && ld8(racer + 0x102Eu) >= 2 ? 256u : 0u)) : g_hold_fx == 2 ? 64u : 32u);  /* 256: on its Running Shoes at level 3 the boost flame is blue */
         static int shots = -1;
         static uint32_t last_shot;
         if (shots < 0) shots = getenv("SR_ATKSHOT") != NULL;  /* tests: pictures while a psychic attack is on */

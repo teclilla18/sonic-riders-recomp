@@ -89,6 +89,10 @@ typedef struct {
     char shoes_wear[64];    /* running_shoes_model_body = <pack>: the model is only WORN (footwear): the game draws this body
                              * (the character's without what the model replaces) and our renderer the model over it */
     int shoes_wear_ok;      /* that body was made (P<l>97) */
+    char flight_model[48];  /* flight_model = <folder in the character's>: the figure it becomes while it flies off a
+                             * flight ramp on its Running Shoes (character.glb with a looping clip, motion-map.ini) */
+    int flight_ok;          /* that folder has a character.glb */
+    int shoes_types;        /* running_shoes_type = fly | power | speed ...: type flags its Running Shoes add (+0xBD0) */
     char shoes_name[48], shoes_pack[64], shoes_clips[32];  /* running_shoes = <gear name>, running_shoes_pack, running_shoes_clips */
     uint8_t *shoes_pic_px, *shoes_label_px;  /* its Running Shoes' card: shoes-card.png, else shoes.glb drawn; the name */
     int shoes_pic_w, shoes_pic_h, shoes_card_tried, shoes_pic_sprite, shoes_label_sprite;
@@ -177,6 +181,19 @@ int char_slots_boost_pass(uint32_t racer) {
 /* patches.txt 818F2458 (the racer's stats are set up, r3 = racer): the type read from the character's info row
  * (0 speed, 1 fly, 2 power) becomes the racer's type flag +0xBD0, together with the types its gear adds. An added
  * character reads its base's row there: give its own type (character.ini type). */
+/* patches.txt 818F2470 (the type flags are made: 1 speed, 2 fly, 4 power, the gear's own added): the types an added
+ * character's Running Shoes give it (character.ini running_shoes_type) */
+uint32_t char_slots_gear_types(uint32_t racer, uint32_t flags) {
+    int rs_row_of_gear(uint32_t gear);
+    if (racer < RACERS || (racer - RACERS) % RACER_SIZE || (racer - RACERS) / RACER_SIZE >= 8u) return flags;
+    const int id = ld8(racer + 0xBAu);
+    for (int i = 0; i < g_nadded; i++)
+        if (g_added[i].id == id && g_added[i].shoes_types && g_added[i].shoes_row >= 0 && rs_row_of_gear(ld8(racer + 0xBB)) == g_added[i].shoes_row) {
+            rt_log("[chars] %s on its Running Shoes: type flags %X -> %X", g_added[i].name, flags, flags | (uint32_t)g_added[i].shoes_types);
+            return flags | (uint32_t)g_added[i].shoes_types;
+        }
+    return flags;
+}
 uint32_t char_slots_type(uint32_t racer, uint32_t type) {
     if (racer < RACERS || (racer - RACERS) % RACER_SIZE || (racer - RACERS) / RACER_SIZE >= 8u) return type;
     const int id = ld8(racer + 0xBAu);
@@ -215,10 +232,15 @@ int char_slots_own_boost_fx(uint32_t racer) {
         if (g_added[i].id == id) return g_added[i].boost_fx != 0;
     return 0;
 }
+static int racer_in_flight_form(int racer, const Added* a);
 int char_slots_boost_fx(uint32_t racer) {
     const int id = ld8(racer + 0xBAu);
     for (int i = 0; i < g_nadded; i++)
-        if (g_added[i].id == id) return g_added[i].boost_fx && boost_fx_now(&g_added[i], racer) ? g_added[i].boost_fx : 0;
+        if (g_added[i].id == id) {
+            /* in its flight form the character's fire is round it all the way (user, 2026-12-23) */
+            if (g_added[i].boost_fx && racer >= RACERS && racer_in_flight_form((int)((racer - RACERS) / RACER_SIZE), &g_added[i])) return g_added[i].boost_fx;
+            return g_added[i].boost_fx && boost_fx_now(&g_added[i], racer) ? g_added[i].boost_fx : 0;
+        }
     return 0;
 }
 /* rr_anim.c: the inverse bind matrices (71 x 12 floats) an added character's Running Shoes clips are read against,
@@ -257,18 +279,27 @@ static int racer_on_shoes_model(int racer, const Added* a) {
     return a && a->shoes_row >= 0 && a->shoes_model_ok && !ld32(0x8021C1ACu) /* not in the menus */ &&
            rs_row_of_gear(ld8(RACERS + (uint32_t)racer * RACER_SIZE + 0xBB)) == a->shoes_row;
 }
-int registry_render_gltf(int racer) { const Added* a = racer_added(racer); return a && (a->gltf || racer_on_shoes_model(racer, a)); }
+/* On its Running Shoes, flying off a flight ramp (state 0x13), a character may become another figure (flight_model) */
+static int racer_in_flight_form(int racer, const Added* a) {
+    int rs_row_of_gear(uint32_t gear);
+    const uint32_t r = RACERS + (uint32_t)racer * RACER_SIZE;
+    return a && a->flight_ok && a->shoes_row >= 0 && !ld32(0x8021C1ACu) && ld8(r + 0x1034u) == 0x13u &&
+           rs_row_of_gear(ld8(r + 0xBB)) == a->shoes_row;
+}
+int registry_flight_form(int racer) { const Added* a = racer_added(racer); return racer_in_flight_form(racer, a); }
+int registry_render_gltf(int racer) { const Added* a = racer_added(racer); return a && (a->gltf || racer_on_shoes_model(racer, a) || racer_in_flight_form(racer, a)); }
 const char* registry_racer_name(int racer) {
     static char name[8][96];
     const Added* a = racer_added(racer);
     if (!a) return NULL;
+    if (racer_in_flight_form(racer, a)) { snprintf(name[racer], sizeof name[racer], "%s/%s", a->name, a->flight_model); return name[racer]; }
     if (a->gltf || !racer_on_shoes_model(racer, a)) return a->name;
     snprintf(name[racer], sizeof name[racer], "%s/%s", a->name, a->shoes_model);
     return name[racer];
 }
-int registry_shoes_model(int racer) { const Added* a = racer_added(racer); return racer_on_shoes_model(racer, a); }
+int registry_shoes_model(int racer) { const Added* a = racer_added(racer); return racer_on_shoes_model(racer, a) && !racer_in_flight_form(racer, a); }
 /* 1 = that model is worn over the game's body, which stays drawn */
-int registry_shoes_model_over(int racer) { const Added* a = racer_added(racer); return racer_on_shoes_model(racer, a) && a->shoes_wear_ok; }
+int registry_shoes_model_over(int racer) { const Added* a = racer_added(racer); return racer_on_shoes_model(racer, a) && a->shoes_wear_ok && !racer_in_flight_form(racer, a); }
 /* shoes_gear.c: the Shoes row's body file is the one without what the worn model replaces (97), in a race */
 int char_slots_shoes_bare(int row) {
     for (int i = 0; i < g_nadded; i++)
@@ -360,6 +391,8 @@ static int read_ini(Added* a, const char* dir, const char* folder) {
         else if (!strcasecmp(k, "running_shoes_model")) snprintf(a->shoes_model, sizeof a->shoes_model, "%s", v);
         else if (!strcasecmp(k, "running_shoes_pack")) snprintf(a->shoes_pack, sizeof a->shoes_pack, "%s", v);
         else if (!strcasecmp(k, "running_shoes_model_body")) snprintf(a->shoes_wear, sizeof a->shoes_wear, "%s", v);
+        else if (!strcasecmp(k, "flight_model")) snprintf(a->flight_model, sizeof a->flight_model, "%s", v);
+        else if (!strcasecmp(k, "running_shoes_type")) a->shoes_types = (strstr(v, "speed") ? 1 : 0) | (strstr(v, "fly") ? 2 : 0) | (strstr(v, "power") ? 4 : 0);
         else if (!strcasecmp(k, "running_shoes_clips")) snprintf(a->shoes_clips, sizeof a->shoes_clips, "%s", v);
         else if (!strcasecmp(k, "boost_level")) a->boost_level = atoi(v);
         else if (!strcasecmp(k, "boost_effect")) a->boost_fx = !strcasecmp(v, "fire") ? 2 : 0;
@@ -628,6 +661,13 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
         Added* a = &g_added[k];
         a->id = FIRST_ADDED + k;
         a->shoes_row = -1;
+        if (a->flight_model[0]) {
+            char fp[800];
+            struct stat fst;
+            snprintf(fp, sizeof fp, "%s/%s/character.glb", a->dir, a->flight_model);
+            a->flight_ok = stat(fp, &fst) == 0;
+            rt_log("[chars] %s: flight figure %s%s", a->name, a->flight_model, a->flight_ok ? "" : " (no character.glb there: it flies as itself)");
+        }
         if (a->shoes_model[0]) {
             char mp[800];
             struct stat mst;

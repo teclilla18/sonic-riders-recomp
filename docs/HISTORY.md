@@ -4373,3 +4373,4 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   heels worn on her feet (`running_shoes_model_body`, body file 97 without boots in a race) [tested: PC pictures].
 - Ninth pass: worn heels off (clipping); Shoes model = User8411-s7u's Blaze, colours fixed (linear factors) [tested: PC pictures].
 - 2026-12-23: Wave's voice behind Blaze: the game's second spoken-line routine (8199EA78, 107 sites) was not skipped for added racers; now it is [confirmed by log: lines 05, 0C, 11, 13, 1E, 14 not played]. New voice event `land`. Cuff fur whiter.
+- 2026-12-23: Blaze's phoenix form: Fly type on her Shoes (patch 818F2470), a flight figure drawn while state 0x13 with her fire round it [tested: PC log and pictures]. Her Zero Gravity voice from the player's disc (tools/zg_voice.py).

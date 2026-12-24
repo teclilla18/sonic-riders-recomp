@@ -609,6 +609,8 @@ decl int voice_line_request(Cpu* c);
 8199EA78 before { if (voice_line_request(c)) return; }
 decl uint32_t char_slots_type(uint32_t racer, uint32_t type);
 818F2458 after c->r[9] = char_slots_type(c->r[3], c->r[9]);
+decl uint32_t char_slots_gear_types(uint32_t racer, uint32_t flags);
+818F2470 after c->r[6] = char_slots_gear_types(c->r[3], c->r[6]);
 decl uint32_t shoes_attack_pass(uint32_t racer, uint32_t flag);
 decl uint32_t shoes_attack_entry(uint32_t racer, uint32_t victim, uint32_t entry);
 decl uint32_t shoes_knock_hold(uint32_t victim, uint32_t attacker, uint32_t keep_flag);
