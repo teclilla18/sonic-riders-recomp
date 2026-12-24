@@ -540,6 +540,12 @@ void hle_frame_end(Cpu* c) {
 static void frame_end_body(Cpu* c) {
     { void lv_racers_frame(void); lv_racers_frame(); }
     ach_frame();  /* RetroAchievements (PC, achievements.c) */
+    if (ach_toast_sound() && !netplay_in_session()) {  /* an unlock: the game's own ring sound (81889620, the ring pick-up) */
+        void f_80089120(Cpu*);
+        Cpu s = *c;
+        s.r[3] = 0xA9013800u;
+        f_80089120(&s);
+    }
     { void time_trial_frame(void); time_trial_frame(); }  /* Time Attack leaderboard runs (time_trial.c) */
     poke_at();
     ram_hash();

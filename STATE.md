@@ -13,7 +13,7 @@ and v0.15.7 race together. All platforms built from the tag; cold Sandbox PASS (
 
 ## RetroAchievements on PC (2026-12-23, branch claude/retroachievements, not merged)
 
-**Implemented:** sign-in, list and pop-ups (F1 > Achievements), Original Rules on Mode Select. **Tested** on Windows only, scripted,
+**Implemented:** sign-in, list and pop-ups with badges and the ring sound (F1 > Achievements), Original Rules on Mode Select. **Tested** on Windows only, scripted,
 with a pretend server and a made-up set (docs/notes/retroachievements.md). **Not tested:** the real site and its 78
 achievements (needs the user's account), typing in the sign-in fields by hand, Mac. **Not accepted** yet.
 

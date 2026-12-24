@@ -4293,3 +4293,6 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   5,785 frames; Mode Select: right, A, left / B, the game's cursor stays; two private online rooms with the switch on at the host / at the
   guest: same rules on both, no desync. Linux (WSL): builds. Switch and Android: the changed files compile.
 - NOT tested: the real site, its 78 achievements and whether it knows the disc's hash; typing by hand; a Mac (off); split screen.
+- Same evening (user: "Build all of it"): RetroAchievements' own pop-up: slide, badges, gold for a finished set, the game's ring sound; badges
+  in the list. Tested on Windows with the pretend server: pictures of each, the ring heard in two compared recordings (menu, race) [confirmed].
+  Linux: builds, signs in. NOT tested: real badges from the site, by ear, hands-on.

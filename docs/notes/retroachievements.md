@@ -21,3 +21,14 @@ its README.txt names the commit). Built for `--target host` only (`SR_RETROACH`)
 - **Test:** `tools/ra_test/fake_ra_server.py <port> <log>`, then the game with `SR_RA_HOST=http://127.0.0.1:<port>` and
   `SR_RA_LOGIN=<any name>` (only with SR_RA_HOST; `wrong` is refused). Rooms: `tools/test_emerald_boost.py --online --only original`.
 - Disc hash of the USA disc (rcheevos method): 250d4cadac4d40361ea75b9b2ccf67bd. Whether the site knows it: first real sign-in.
+
+## The pop-up (2026-12-23)
+
+- Timing, order and colours are RetroAchievements' own (RAIntegration, MIT, `third_party/RAIntegration-LICENSE.txt`): 5 s in all, 0.8 s slide in
+  and out, casual-mode blue, gold for a finished set. Ours stands in the middle (lap and record are at the left) and uses Verdana.
+- Badges: `ach_badge(url)` fetches a picture once from media.retroachievements.org (test server too, nothing else), four at a time,
+  and keeps it in `saves/achievements/`. A pop-up waits up to 2 s for its picture; without one it shows a gold ring. The list on the page
+  fetches only the badges on screen.
+- Sound: the game's own ring pick-up, id A9013800 (81889620, asked only for a human racer), through 80089120 at the frame's end;
+  not in an online room. The same tones come out in the menus and in a race (two recordings compared).
+- Tests: the pretend server draws badges; user "almost" has all but one, for the finished set.

@@ -29,6 +29,7 @@ extern "C" void ps5_kbd_close(int ticket);
 #include "imgui.h"
 #include "imgui_internal.h"  /* ClearActiveID: touch scrolling (phones) */
 #include <string>
+#include <vector>
 #include "menu_raster.h"
 #include "overlay.h"
 #include <time.h>
@@ -2158,6 +2159,45 @@ void tab_leaderboards() {
     note("Runs with gameplay mods or cheats are not counted. On the website you choose whether others see your times.");
 }
 
+/* an RGBA picture scaled with an area filter to the size it is drawn at (the overlay rasterizer samples the nearest texel) */
+static ImTextureData* scaled_texture(const unsigned char* src, int w, int h, int tw, int th) {
+    ImTextureData* tex = IM_NEW(ImTextureData)();
+    tex->Create(ImTextureFormat_RGBA32, tw, th);
+    unsigned char* dst = (unsigned char*)tex->Pixels;
+    for (int y = 0; y < th; y++) {
+        const int y0 = y * h / th, y1 = (y + 1) * h / th > y0 ? (y + 1) * h / th : y0 + 1;
+        for (int x = 0; x < tw; x++) {
+            const int x0 = x * w / tw, x1 = (x + 1) * w / tw > x0 ? (x + 1) * w / tw : x0 + 1;
+            double r = 0, g = 0, b = 0, a = 0;  /* premultiplied while averaging: no dark fringes */
+            for (int sy = y0; sy < y1; sy++)
+                for (int sx = x0; sx < x1; sx++) {
+                    const unsigned char* p = src + ((size_t)sy * w + sx) * 4;
+                    const double pa = p[3];
+                    r += p[0] * pa; g += p[1] * pa; b += p[2] * pa; a += pa;
+                }
+            unsigned char* d = dst + ((size_t)y * tw + x) * 4;
+            const double cnt = (double)(x1 - x0) * (y1 - y0);
+            d[0] = a > 0 ? (unsigned char)(r / a + 0.5) : 0;
+            d[1] = a > 0 ? (unsigned char)(g / a + 0.5) : 0;
+            d[2] = a > 0 ? (unsigned char)(b / a + 0.5) : 0;
+            d[3] = (unsigned char)(a / cnt + 0.5);
+        }
+    }
+    tex->SetTexID((ImTextureID)(uintptr_t)tex);
+    tex->SetStatus(ImTextureStatus_OK);
+    return tex;
+}
+/* a RetroAchievements badge at `size` units, NULL until it is here (achievements.c) */
+static ImTextureData* badge_texture(const char* url, int size) {
+    struct Entry { const unsigned char* px; int size; ImTextureData* tex; };
+    static std::vector<Entry> made;
+    const unsigned char* px = ach_badge(url);
+    if (!px) return nullptr;
+    for (const Entry& e : made) if (e.px == px && e.size == size) return e.tex;
+    made.push_back({px, size, scaled_texture(px, 64, 64, size * OVERLAY_DENSITY, size * OVERLAY_DENSITY)});
+    return made.back().tex;
+}
+
 /* RetroAchievements (achievements.c, PC): sign-in, Original rules, the list. The password goes to the library and is
  * wiped here at once; only RetroAchievements' own token is kept (saves/retroachievements.json). */
 static std::atomic<int> g_ach_typing{0};  /* a sign-in field has the keyboard */
@@ -2227,7 +2267,15 @@ void tab_achievements() {
                 char right[64];
                 snprintf(right, sizeof right, "%s%s%u points", items[i].progress, items[i].progress[0] ? "   " : "", items[i].points);
                 ImGui::PushID((int)items[i].id);
-                base_row(items[i].title, right, pass_ ? kAccent : kDim, items[i].text, 0, 14.0f);
+                const ImVec2 at = ImGui::GetCursorScreenPos();
+                const float size = 40, row = ImGui::GetTextLineHeight() + 22.0f;
+                ImGui::Indent(size + 8);
+                base_row(items[i].title, right, pass_ ? kAccent : kDim, items[i].text, 0, 22.0f);
+                ImGui::Unindent(size + 8);
+                const ImVec2 b0(at.x, at.y + (row - size) * 0.5f), b1(b0.x + size, b0.y + size);
+                if (ImGui::IsRectVisible(b0, b1))  /* only the badges on screen are fetched */
+                    if (ImTextureData* tex = badge_texture(items[i].image, (int)size))
+                        ImGui::GetWindowDrawList()->AddImage(ImTextureRef((ImTextureID)(uintptr_t)tex), b0, b1);
                 ImGui::PopID();
             }
         }
@@ -2298,33 +2346,54 @@ static void ach_button_box() {
 }
 /* an unlock or a message, bottom centre for a few seconds */
 static unsigned g_ach_toast_shown;
-static unsigned ach_toast_key() { AchToast t; return ach_toast(&t) ? t.serial : 0; }
+static unsigned ach_toast_key() {  /* changes with every picture of the slide, stands still between */
+    AchToast t;
+    if (!ach_toast(&t)) return 0;
+    const float out = ACH_TOAST_S - ACH_TOAST_SLIDE_S;
+    const unsigned step = t.age < ACH_TOAST_SLIDE_S ? 1 + (unsigned)(t.age * 60.0f)
+                        : t.age < out ? 100 : 101 + (unsigned)((t.age - out) * 60.0f);
+    return t.serial << 8 | step;
+}
+/* RetroAchievements' own pop-up (RAIntegration, MIT: PopupMessageViewModel, OverlayTheme): it slides up from under the
+ * screen in 0.8 s, slowing down, stays, and leaves the same way after 5 s; badge at the left, their casual-mode colours,
+ * gold for a finished set. In the middle here: the race's lap and record stand at the left. */
 static void ach_toast_box() {
     AchToast t;
     if (!ach_toast(&t)) return;
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     ImFont* f = g_ra_font ? g_ra_font : ImGui::GetFont();
     ImFont* bold = g_ra_bold ? g_ra_bold : f;
-    const float fs = ImGui::GetFontSize(), big = fs * 1.15f, w = 560, pad = 16, icon = 52;
+    const bool done = t.kind == ACH_TOAST_COMPLETE;
+    const float w = 600, h = 96, badge = 80, edge = 8, tx0 = edge + badge + 14, tw = w - tx0 - 14;
+    const float gone = t.age < ACH_TOAST_SLIDE_S ? 1.0f - t.age / ACH_TOAST_SLIDE_S
+                     : t.age > ACH_TOAST_S - ACH_TOAST_SLIDE_S ? 1.0f - (ACH_TOAST_S - t.age) / ACH_TOAST_SLIDE_S : 0.0f;
+    const float x = (OVERLAY_W - w) * 0.5f, y = OVERLAY_H - 40 - h + (h + 44) * gone * gone;
     char head[128];
-    if (t.points) snprintf(head, sizeof head, "Achievement unlocked  -  %u point%s", t.points, t.points == 1 ? "" : "s");
+    if (done) snprintf(head, sizeof head, "All achievements unlocked!");
+    else if (t.kind == ACH_TOAST_UNLOCK) snprintf(head, sizeof head, "Achievement unlocked  -  %u point%s", t.points, t.points == 1 ? "" : "s");
     else snprintf(head, sizeof head, "RetroAchievements");
-    const char* line = t.points ? t.title : t.text;
-    const float tw = w - pad * 2 - icon - 12;
-    const ImVec2 b = f->CalcTextSizeA(fs * 0.85f, FLT_MAX, tw, t.points ? t.text : "");
-    const float h = pad * 2 + fs * 0.85f + 4 + big + (t.points ? 4 + b.y : 0);
-    const float x = (OVERLAY_W - w) * 0.5f, y = OVERLAY_H - h - 40;
-    dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), IM_COL32(26, 26, 26, 240), 6.0f);
-    dl->AddRect(ImVec2(x, y), ImVec2(x + w, y + h), IM_COL32(255, 200, 60, 230), 6.0f, 0, 2.0f);
-    const ImVec2 c(x + pad + icon * 0.5f, y + h * 0.5f);  /* a gold ring */
-    dl->AddCircle(c, icon * 0.36f, IM_COL32(255, 200, 60, 255), 32, 9.0f);
-    dl->AddCircle(c, icon * 0.36f + 2, IM_COL32(255, 236, 160, 255), 32, 2.0f);
-    const float tx = x + pad + icon + 12;
-    float ty = y + pad;
-    dl->AddText(f, fs * 0.85f, ImVec2(tx, ty), IM_COL32(255, 210, 90, 255), head);
-    ty += fs * 0.85f + 4;
-    dl->AddText(bold, big, ImVec2(tx, ty), IM_COL32(255, 255, 255, 255), line, nullptr, tw);
-    if (t.points) dl->AddText(f, fs * 0.85f, ImVec2(tx, ty + big + 4), IM_COL32(200, 212, 235, 255), t.text, nullptr, tw);
+    const ImU32 back = done ? IM_COL32(104, 88, 32, 255) : IM_COL32(64, 80, 104, 255), shadow = IM_COL32(32, 32, 32, 255);
+    dl->AddRectFilled(ImVec2(x + 3, y + 3), ImVec2(x + w + 3, y + h + 3), IM_COL32(0, 0, 0, 140), 4.0f);
+    dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), back, 4.0f);
+    dl->AddRect(ImVec2(x + 1, y + 1), ImVec2(x + w - 1, y + h - 1), done ? IM_COL32(255, 200, 60, 255) : shadow, 4.0f, 0, done ? 2.0f : 1.0f);
+    const ImVec2 b0(x + edge, y + edge), b1(b0.x + badge, b0.y + badge);
+    if (ImTextureData* tex = badge_texture(t.image, (int)badge)) {
+        dl->AddImage(ImTextureRef((ImTextureID)(uintptr_t)tex), b0, b1);
+    } else {  /* no picture: a gold ring */
+        const ImVec2 c((b0.x + b1.x) * 0.5f, (b0.y + b1.y) * 0.5f);
+        dl->AddCircle(c, badge * 0.34f, IM_COL32(255, 200, 60, 255), 32, 13.0f);
+        dl->AddCircle(c, badge * 0.34f + 3, IM_COL32(255, 236, 160, 255), 32, 2.0f);
+    }
+    /* one line each; a long one is made smaller, never cut */
+    auto line = [&](ImFont* font, float size, float ly, ImU32 col, const char* text) {
+        const float need = font->CalcTextSizeA(size, FLT_MAX, 0, text).x;
+        if (need > tw) { ly += size * (1 - tw / need) * 0.5f; size *= tw / need; }
+        dl->AddText(font, size, ImVec2(x + tx0 + 1.5f, y + ly + 1.5f), shadow, text);
+        dl->AddText(font, size, ImVec2(x + tx0, y + ly), col, text);
+    };
+    line(f, 17, 10, IM_COL32(64, 192, 224, 255), head);
+    line(bold, 25, 31, IM_COL32(255, 255, 255, 255), t.title);
+    line(f, 18, 65, IM_COL32(240, 224, 64, 255), t.text);
 }
 
 /* Internet races: a number pad for invite codes (10 or 15 digits), the code screen, approval and input delay. */
@@ -3456,32 +3525,9 @@ static ImTextureData* logo_texture(int tw) {
     }
     const int th = (int)((double)h * tw / w + 0.5);
     const int slot = cache[0] ? 1 : 0;
-    if (cache[slot]) return cache[slot];  /* two sizes only */
-    ImTextureData* tex = IM_NEW(ImTextureData)();
-    tex->Create(ImTextureFormat_RGBA32, tw, th);
-    unsigned char* dst = (unsigned char*)tex->Pixels;
-    for (int y = 0; y < th; y++) {
-        const int y0 = y * h / th, y1 = (y + 1) * h / th > y0 ? (y + 1) * h / th : y0 + 1;
-        for (int x = 0; x < tw; x++) {
-            const int x0 = x * w / tw, x1 = (x + 1) * w / tw > x0 ? (x + 1) * w / tw : x0 + 1;
-            double r = 0, g = 0, b = 0, a = 0;  /* premultiplied while averaging: no dark fringes */
-            for (int sy = y0; sy < y1; sy++)
-                for (int sx = x0; sx < x1; sx++) {
-                    const unsigned char* p = src + ((size_t)sy * w + sx) * 4;
-                    const double pa = p[3];
-                    r += p[0] * pa; g += p[1] * pa; b += p[2] * pa; a += pa;
-                }
-            unsigned char* d = dst + ((size_t)y * tw + x) * 4;
-            const double cnt = (double)(x1 - x0) * (y1 - y0);
-            d[0] = a > 0 ? (unsigned char)(r / a + 0.5) : 0;
-            d[1] = a > 0 ? (unsigned char)(g / a + 0.5) : 0;
-            d[2] = a > 0 ? (unsigned char)(b / a + 0.5) : 0;
-            d[3] = (unsigned char)(a / cnt + 0.5);
-        }
-    }
+    if (cache[slot]) { stbi_image_free(src); return cache[slot]; }  /* two sizes only */
+    ImTextureData* tex = scaled_texture(src, w, h, tw, th);
     stbi_image_free(src);
-    tex->SetTexID((ImTextureID)(uintptr_t)tex);
-    tex->SetStatus(ImTextureStatus_OK);
     rt_log("[menu] Riders Rebuilt logo %dx%d shown as %dx%d", w, h, tw, th);
     cache[slot] = tex;
     cache_w[slot] = tw;

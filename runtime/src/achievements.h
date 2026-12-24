@@ -9,6 +9,10 @@ extern "C" {
 
 enum { ACH_OFF, ACH_SIGNED_OUT, ACH_SIGNING_IN, ACH_LOADING, ACH_ACTIVE, ACH_NO_GAME };
 
+enum { ACH_TOAST_MESSAGE, ACH_TOAST_UNLOCK, ACH_TOAST_COMPLETE };
+#define ACH_TOAST_S 5.0f       /* a pop-up's whole time and its slide in / out: as RetroAchievements' own (RAIntegration) */
+#define ACH_TOAST_SLIDE_S 0.8f
+
 typedef struct {
     int status;          /* ACH_* */
     int unlocked, total;
@@ -21,12 +25,15 @@ typedef struct {
     unsigned id, points;
     int unlocked;
     char title[96], text[256], progress[32];
+    char image[160];     /* the badge's address, for ach_badge */
 } AchItem;
 
 typedef struct {
     unsigned serial;     /* changes with every pop-up */
-    unsigned points;     /* 0 = a message, not an unlock */
-    char title[96], text[256];
+    int kind;            /* ACH_TOAST_* */
+    unsigned points;
+    float age;           /* seconds since it came up */
+    char title[96], text[256], image[160];
 } AchToast;
 
 void ach_init(const char* disc);   /* game thread, after settings_load */
@@ -42,6 +49,10 @@ int ach_items(AchItem* out, int max);
 void ach_sign_in(const char* user, const char* password);   /* the password is only passed on, never kept */
 void ach_sign_out(void);
 int ach_toast(AchToast* t);        /* 1 while a pop-up is showing */
+int ach_toast_sound(void);         /* game thread: 1 once as an unlock comes up */
+/* A badge, 64 x 64 RGBA (the pointer stays good), or NULL while it is not here: the first call fetches it, from
+ * saves/achievements/ or the site. */
+const unsigned char* ach_badge(const char* url);
 
 #ifdef __cplusplus
 }

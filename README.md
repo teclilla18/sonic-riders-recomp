@@ -297,6 +297,7 @@ Licensed under the [Mozilla Public License 2.0](LICENSE). The translator license
 - RetroAchievements support powered by [RetroAchievements](https://retroachievements.org), through
   [Recomp Achievements](https://github.com/elripalda/RecompAchievements) by elripalda, with
   [rcheevos](https://github.com/RetroAchievements/rcheevos) (MIT) and [cJSON](https://github.com/DaveGamble/cJSON) (MIT).
+  The pop-up follows the one in [RAIntegration](https://github.com/RetroAchievements/RAIntegration) (MIT).
 - [Dear ImGui](https://github.com/ocornut/imgui) (MIT): the settings menu; its layout follows [SwitchWakerHD](https://github.com/centollOS/SwitchWakerHD)'s settings overlay.
 - [AMD FidelityFX Super Resolution 1](https://github.com/GPUOpen-Effects/FidelityFX-FSR) (MIT): the
   sharpening and upscaling (EASU, RCAS), ported to GLSL in `runtime/src/platform/host/fsr1_gl.h` and

@@ -3,14 +3,17 @@
 
     fake_ra_server.py <port> <log file>      then run the game with SR_RA_HOST=http://127.0.0.1:<port> SR_RA_LOGIN=Player
 
-User "wrong" is refused. The small made-up set reads well-known addresses (docs/notes/game-addresses.md) the way a real
+User "wrong" is refused; user "almost" has all but the first one. Badges are drawn here and served too. The small made-up set reads well-known addresses (docs/notes/game-addresses.md) the way a real
 one does: plain memory, the race module at the console's addresses, and through a pointer at 80002F00 (poked by the test)."""
 import http.server
 import json
+import struct
 import sys
 import urllib.parse
+import zlib
 
 RACER = 0x81A0D740 - (0x81800000 - 0x803FBD00) - 0x80000000   # the first racer, where a GameCube has it
+HOST = "http://127.0.0.1:" + sys.argv[1]
 MEM = [("In a race", "Start any race", 5, "0xG21b8c0=8"),
        ("Shadow", "Race as Shadow", 10, "0xH%06x=10_0xG21b8c0=8" % (RACER + 0xBA)),
        ("Pointer", "Follow a stored address", 10, "I:0xG002f00&33554431_0xH0000ba=10"),
@@ -20,8 +23,20 @@ MEM = [("In a race", "Start any race", 5, "0xG21b8c0=8"),
 SET = {"Success": True, "GameId": 1234, "Title": "Test Game", "ConsoleId": 16, "ImageIconUrl": "", "RichPresenceGameId": 1234,
        "RichPresencePatch": "", "Sets": [{"AchievementSetId": 1, "GameId": 1234, "Title": None, "Type": "core", "ImageIconUrl": "",
        "Achievements": [{"ID": 5501 + i, "Title": t, "Description": d, "Flags": 3, "Points": p, "MemAddr": m, "Author": "A",
-                         "BadgeName": "00234", "Created": 1367266583, "Modified": 1376929305} for i, (t, d, p, m) in enumerate(MEM)],
+                         "BadgeName": "%05d" % (i + 1), "BadgeURL": "%s/Badge/%05d.png" % (HOST, i + 1),
+                         "BadgeLockedURL": "%s/Badge/%05d_lock.png" % (HOST, i + 1), "Created": 1367266583, "Modified": 1376929305} for i, (t, d, p, m) in enumerate(MEM)],
        "Leaderboards": []}]}
+
+
+def badge(path):
+    """a 64 x 64 PNG: a coloured disc, another colour per achievement, grey when locked"""
+    n, lock = int(path[7:12]), "_lock" in path
+    col = (130, 130, 130) if lock else ((230, 60, 60), (60, 60, 60), (70, 160, 250), (250, 200, 40), (90, 200, 90), (190, 90, 220))[n % 6]
+    rows = b"".join(b"\0" + b"".join(bytes(col if (x - 32) ** 2 + (y - 32) ** 2 < 700 else (245, 245, 245)) for x in range(64))
+                    for y in range(64))
+    chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 64, 64, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -34,16 +49,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
             status, body = 401, {"Success": False, "Error": "Invalid User/Password combination. Please try again",
                                  "Status": 401, "Code": "invalid_credentials"}
         elif r == "login2":
-            body = {"Success": True, "User": "Player", "Token": "TOK123", "Score": 0, "SoftcoreScore": 0, "Messages": 0}
+            body = {"Success": True, "User": q.get("u"), "Token": "TOK123", "Score": 0, "SoftcoreScore": 0, "Messages": 0}
         elif r == "achievementsets":
             body = SET
         elif r == "startsession":
-            body = {"Success": True, "Unlocks": [], "HardcoreUnlocks": []}
+            body = {"Success": True, "Unlocks": [{"ID": 5501 + i, "When": 1376929305} for i in range(1, len(MEM))]
+                    if q.get("u") == "almost" else [], "HardcoreUnlocks": []}
         elif r == "awardachievement":
-            body = {"Success": True, "Score": 0, "SoftcoreScore": 5, "AchievementID": int(q["a"]), "AchievementsRemaining": 5}
+            body = {"Success": True, "Score": 0, "SoftcoreScore": 5, "AchievementID": int(q["a"]), "AchievementsRemaining": 0 if q.get("u") == "almost" else 5}
         else:
             body = {"Success": True}
-        out = json.dumps(body).encode()
+        out = badge(self.path) if self.path.startswith("/Badge/") else json.dumps(body).encode()
         self.send_response(status)
         self.send_header("Content-Length", str(len(out)))
         self.end_headers()

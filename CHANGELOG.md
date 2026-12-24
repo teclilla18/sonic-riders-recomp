@@ -3,8 +3,8 @@
 ## Unreleased
 
 - **RetroAchievements on PC (Windows, Linux, Mac):** sign in on the new Achievements page (F1) with your free account from
-  retroachievements.org and earn the game's existing achievements while you play. A message shows each unlock and the page
-  lists them all. Casual mode, as RetroAchievements asks of games like this one. The Riders Rebuilt rules, options and
+  retroachievements.org and earn the game's existing achievements while you play. Each unlock slides in with its badge and the
+  game's ring sound, as in RetroAchievements' own pop-up, and the page lists them all. Casual mode, as RetroAchievements asks of games like this one. The Riders Rebuilt rules, options and
   Running Shoes can stay on; cheats, online rooms and mods that change the game pause the unlocks.
 - **Original Rules:** a new switch on the main menu, to the right of the game modes. On, you play by the original game's rules;
   off, your own choices are back.

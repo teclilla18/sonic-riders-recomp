@@ -23,6 +23,8 @@ void ach_sign_in(const char* user, const char* password) { (void)user, (void)pas
 void ach_sign_out(void) {}
 int ach_toast(AchToast* t) { (void)t; return 0; }
 int ach_menu_button(int* focused) { *focused = 0; return 0; }
+int ach_toast_sound(void) { return 0; }
+const unsigned char* ach_badge(const char* url) { (void)url; return 0; }
 unsigned ach_menu_sound(void) { return 0; }
 
 #else
@@ -31,6 +33,13 @@ unsigned ach_menu_sound(void) { return 0; }
 #include <stdlib.h>
 #include <string.h>
 #include <threads.h>
+#include <sys/stat.h>
+#ifdef _WIN32
+#include <direct.h>
+#define MKDIR(p) _mkdir(p)
+#else
+#define MKDIR(p) mkdir(p, 0777)
+#endif
 #include "game_addrs.h"
 #include "rl_achievements.h"
 #include "rl_retroachievements.h"
@@ -41,7 +50,9 @@ unsigned ach_menu_sound(void) { return 0; }
 #define GAME_FRAME_MODE_30 0x8021BB7Cu  /* != 0: the game's own 30 fps mode (frame_pacing.c) */
 #define MAX_ITEMS 256
 #define MAX_TOASTS 8
-#define TOAST_NS 6000000000ull
+#define TOAST_NS ((uint64_t)(ACH_TOAST_S * 1e9f))
+#define BADGE_WAIT_NS 2000000000ull  /* a pop-up waits this long for its picture */
+#define MAX_BADGES 512
 
 extern const char g_build_version[];
 int netplay_in_session(void);
@@ -57,7 +68,13 @@ static int g_nitems;
 static AchToast g_toasts[MAX_TOASTS];
 static int g_ntoasts;
 static unsigned g_serial;
-static uint64_t g_toast_until;
+static uint64_t g_toast_start, g_toast_asked;
+static int g_toast_sound;
+static char g_dir[256], g_test_host[64];
+
+typedef struct { char url[160]; unsigned char* rgba; int state; } Badge;  /* state: 1 on its way, 2 here, 3 failed */
+static Badge g_badges[MAX_BADGES];
+static int g_nbadges, g_loading;
 static char g_req_user[64], g_req_pass[128];
 static int g_req;                    /* 1 sign in, 2 sign out */
 
@@ -72,11 +89,13 @@ static uint32_t read_mem(uint32_t at, uint8_t* out, uint32_t n, void* ud) {
 
 static void message(const char* text) { snprintf(g_view.message, sizeof g_view.message, "%s", text); }
 
-static void push_toast(const char* title, const char* text, unsigned points) {
+static void push_toast(int kind, const char* title, const char* text, unsigned points, const char* image) {
     if (g_ntoasts == MAX_TOASTS) return;
     AchToast* t = &g_toasts[g_ntoasts++];
     t->serial = ++g_serial;
+    t->kind = kind;
     t->points = points;
+    snprintf(t->image, sizeof t->image, "%s", image);
     snprintf(t->title, sizeof t->title, "%s", title);
     snprintf(t->text, sizeof t->text, "%s", text);
 }
@@ -91,9 +110,9 @@ static void on_notice(const rl_ra_notice_t* n, void* ud) {
     case RL_RA_NOTICE_SIGN_IN_AGAIN:
     case RL_RA_NOTICE_SERVER_ERROR: message(n->text); break;
     case RL_RA_NOTICE_GAME_NOT_FOUND: message("RetroAchievements does not know this disc image."); break;
-    case RL_RA_NOTICE_GAME_READY: message(""); push_toast("RetroAchievements", n->text, 0); break;
-    case RL_RA_NOTICE_UNLOCK: push_toast(n->title, n->text, n->points ? n->points : 1); break;
-    case RL_RA_NOTICE_COMPLETED: push_toast(n->title, n->text, 0); break;
+    case RL_RA_NOTICE_GAME_READY: message(""); push_toast(ACH_TOAST_MESSAGE, n->title, n->text, 0, n->image_url); break;
+    case RL_RA_NOTICE_UNLOCK: push_toast(ACH_TOAST_UNLOCK, n->title, n->text, n->points, n->image_url); break;
+    case RL_RA_NOTICE_COMPLETED: push_toast(ACH_TOAST_COMPLETE, n->title, n->text, 0, n->image_url); break;
     case RL_RA_NOTICE_DISCONNECTED: message("No connection. What you unlock is kept and sent later."); break;
     case RL_RA_NOTICE_RECONNECTED: message(""); break;
     default: break;
@@ -114,6 +133,7 @@ static void add_item(const rl_ra_achievement_t* a, void* ud) {
     snprintf(i->title, sizeof i->title, "%s", a->title);
     snprintf(i->text, sizeof i->text, "%s", a->description);
     snprintf(i->progress, sizeof i->progress, "%s", a->progress);
+    snprintf(i->image, sizeof i->image, "%s", a->image_url);
 }
 
 static void copy_state(void) {
@@ -229,7 +249,11 @@ void ach_init(const char* disc) {
     rl_ra_on_notice(on_notice, NULL);
     rl_ach_init("gc", read_mem, NULL);
     rl_ra_set_data_dir(dir);
-    if (getenv("SR_RA_HOST")) rl_ra_set_host(getenv("SR_RA_HOST"));  /* tests: a pretend server on this PC */
+    snprintf(g_dir, sizeof g_dir, "%s", dir);
+    if (getenv("SR_RA_HOST")) {  /* tests: a pretend server on this PC */
+        snprintf(g_test_host, sizeof g_test_host, "%s/", getenv("SR_RA_HOST"));
+        rl_ra_set_host(getenv("SR_RA_HOST"));
+    }
     g_on = rl_ra_enable("RidersRebuilt", n ? version : "0.0.1");
     if (!g_on) { rt_log("[ra] RetroAchievements could not start"); return; }
     rl_ra_load_game_file(disc);  /* waits for the sign-in */
@@ -295,17 +319,126 @@ void ach_sign_out(void) {
     mtx_unlock(&g_lock);
 }
 
+/* ---- badges: small PNG pictures from the site, kept in saves/achievements/ ---- */
+unsigned char* stbi_load_from_memory(const unsigned char* buffer, int len, int* x, int* y, int* comp, int req_comp);
+void stbi_image_free(void* p);
+void rl__ra_http_builtin(const char* url, const char* post_data, const char* content_type, const char* user_agent,
+                         rl_ra_http_done_fn done, void* token, void* ud);  /* the library's own downloader (rl_ra_http.c) */
+
+static int badge_path(const char* url, char* out, size_t n) {  /* .../Badge/00234_lock.png -> <saves>/achievements/00234_lock.png */
+    const char* name = strrchr(url, '/');
+    if (!name || !name[1] || strlen(++name) > 40) return 0;
+    for (const char* p = name; *p; p++)
+        if (!((*p >= '0' && *p <= '9') || (*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') || *p == '_' || *p == '-' || *p == '.'))
+            return 0;
+    snprintf(out, n, "%s/achievements/%s", g_dir, name);
+    return 1;
+}
+
+/* any size to 64 x 64 (the site's badges are 64 x 64 already) */
+static unsigned char* badge_decode(const void* png, size_t len) {
+    int w = 0, h = 0, comp;
+    if (len < 8 || len > 1u << 20) return NULL;
+    unsigned char* px = stbi_load_from_memory(png, (int)len, &w, &h, &comp, 4);
+    unsigned char* out = px && w > 0 && h > 0 ? malloc(64 * 64 * 4) : NULL;
+    for (int i = 0; out && i < 64 * 64; i++) memcpy(out + i * 4, px + ((i / 64 * h / 64) * w + i % 64 * w / 64) * 4, 4);
+    stbi_image_free(px);
+    return out;
+}
+
+static void badge_done(void* token, int status, const char* body, size_t len) {  /* the downloader's thread */
+    Badge* b = token;
+    char path[320];
+    unsigned char* px = status == 200 && body ? badge_decode(body, len) : NULL;
+    if (px && badge_path(b->url, path, sizeof path)) {
+        FILE* f = fopen(path, "wb");
+        if (f) { fwrite(body, 1, len, f); fclose(f); }
+    }
+    if (!px) rt_log("[ra] badge not loaded (%d): %s", status, b->url);
+    mtx_lock(&g_lock);
+    b->rgba = px;
+    b->state = px ? 2 : 3;
+    g_loading--;
+    mtx_unlock(&g_lock);
+}
+
+const unsigned char* ach_badge(const char* url) {
+    static const char site[] = "https://media.retroachievements.org/";
+    if (!g_on || !url[0] || (strncmp(url, site, sizeof site - 1) && !(g_test_host[0] && !strncmp(url, g_test_host, strlen(g_test_host)))))
+        return NULL;
+    Badge* b = NULL;
+    mtx_lock(&g_lock);
+    for (int i = 0; i < g_nbadges && !b; i++) if (!strcmp(g_badges[i].url, url)) b = &g_badges[i];
+    int known = b != NULL;
+    const unsigned char* px = known ? b->rgba : NULL;
+    if (!known && g_nbadges < MAX_BADGES && g_loading < 4) {  /* a few at a time; the caller asks again */
+        b = &g_badges[g_nbadges++];
+        snprintf(b->url, sizeof b->url, "%s", url);
+        b->state = 1;
+        g_loading++;
+    }
+    mtx_unlock(&g_lock);
+    if (known || !b) return px;
+    char path[320];
+    if (badge_path(url, path, sizeof path)) {
+        FILE* f = fopen(path, "rb");
+        if (f) {
+            unsigned char buf[65536];
+            size_t n = fread(buf, 1, sizeof buf, f);
+            fclose(f);
+            unsigned char* kept = badge_decode(buf, n);
+            if (kept) {
+                mtx_lock(&g_lock);
+                b->rgba = kept;
+                b->state = 2;
+                g_loading--;
+                mtx_unlock(&g_lock);
+                return kept;
+            }
+        }
+        snprintf(path, sizeof path, "%s/achievements", g_dir);
+        MKDIR(path);
+    }
+    rl__ra_http_builtin(url, NULL, NULL, rl_ra_user_agent(), badge_done, b, NULL);
+    return NULL;
+}
+
+static int badge_waiting(const char* url) {  /* with g_lock: still on its way */
+    for (int i = 0; i < g_nbadges; i++) if (!strcmp(g_badges[i].url, url)) return g_badges[i].state == 1;
+    return 0;
+}
+
+int ach_toast_sound(void) {
+    if (!g_on || !g_toast_sound) return 0;
+    g_toast_sound = 0;
+    return 1;
+}
+
 int ach_toast(AchToast* t) {
+    char url[160] = "";
     if (!g_on) return 0;
     uint64_t now = platform_now_ns();
     mtx_lock(&g_lock);
-    if (g_ntoasts && !g_toast_until) g_toast_until = now + TOAST_NS;
-    if (g_ntoasts && now >= g_toast_until) {
+    if (g_toast_start && now - g_toast_start >= TOAST_NS) {
         memmove(g_toasts, g_toasts + 1, (size_t)(--g_ntoasts) * sizeof *g_toasts);
-        g_toast_until = g_ntoasts ? now + TOAST_NS : 0;
+        g_toast_start = g_toast_asked = 0;
     }
-    int on = g_ntoasts > 0;
-    if (on) *t = g_toasts[0];
+    if (g_ntoasts && !g_toast_start && !g_toast_asked) {
+        g_toast_asked = now;
+        memcpy(url, g_toasts[0].image, sizeof url);
+    }
+    mtx_unlock(&g_lock);
+    if (url[0]) ach_badge(url);  /* ask for the picture first, then slide in with it */
+    mtx_lock(&g_lock);
+    if (g_ntoasts && !g_toast_start && (!badge_waiting(g_toasts[0].image) || now - g_toast_asked > BADGE_WAIT_NS)) {
+        g_toast_start = now;
+        if (g_toasts[0].kind != ACH_TOAST_MESSAGE) g_toast_sound = 1;
+    }
+    int on = g_ntoasts && g_toast_start;
+    if (on) {
+        *t = g_toasts[0];
+        t->age = (float)((double)(now - g_toast_start) * 1e-9);
+    }
     mtx_unlock(&g_lock);
     return on;
 }
