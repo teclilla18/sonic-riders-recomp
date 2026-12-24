@@ -710,6 +710,11 @@ static void auto_online_pad(GcPad* p) {  /* the local controller, each time it i
             if (mw < 0) { const char* e = getenv("SR_AUTO_MENUWAIT"); mw = e ? atoi(e) : 0; }
             int f = (int)g_frame;
             if (sc == 0x0F && f < mw) {
+                {   /* SR_AUTO_BACK=<session frame>: Back is pressed there, on Mode Select (leaves the room) */
+                    static int back = -1;
+                    if (back < 0) { const char* e = getenv("SR_AUTO_BACK"); back = e ? atoi(e) : 0; }
+                    if (back && f >= back && f < back + 4) p->buttons |= 0x0200;
+                }
                 if ((f >= 60 && f < 64) || (f >= 90 && f < 94)) p->buttons |= 0x0004;
                 if ((f >= mw - 80 && f < mw - 76) || (f >= mw - 50 && f < mw - 46)) p->buttons |= 0x0008;
                 return;

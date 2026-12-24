@@ -287,7 +287,8 @@ enum { M_HELLO = 1, M_WELCOME = 2, M_REJECT = 3, M_INPUT = 4, M_BYE = 5,
        M_STATE = 13,             /* SR_SS (statesync.inc, research): a racer's record from the seat that owns it */
        M_HIT = 14, M_HITACK = 15,   /* SR_SS: a hit on a racer the receiver owns, and its confirmation */
        M_SSEND = 16, M_SSGO = 17,   /* SR_SS: back in the menus after a race; the frame lockstep goes on from */
-       M_BUMP = 18 };               /* SR_SS: our racer pushed a racer the receiver owns */
+       M_BUMP = 18,                 /* SR_SS: our racer pushed a racer the receiver owns */
+       M_SSAT = 19 };               /* SR_SS: this machine has reached the race's first frame (seat, race id) */
 /* The relay budget includes the save packet's own eight-byte header. */
 enum { SAVE_HEADER = 8, SAVE_PIECE = RELAY_MAX_PAYLOAD - SAVE_HEADER };
 #define PROTO 8  /* the host also returns the sender confirmed inputs */
@@ -356,7 +357,10 @@ static unsigned g_late[MAXP];
 static uint64_t g_host_tick;
 static uint32_t g_host_horizon;  /* host input clock, independent of local playback */
 static _Atomic int g_catch_up;
+static int g_ss_on, g_ss_pace;  /* statesync.inc */
+static uint8_t g_ss_at[MAXP];
 int netplay_catch_up(void) {
+    if (g_ss_on && g_ss_pace) return 0;  /* a state-sync race catches up by leaving pictures out, at 60 retraces a second */
     /* SR_TEST_CATCHUP=1 (tests): a guest stays in catch-up, as a slower device behind a real connection does */
     static int force = -1;
     if (force < 0) force = getenv("SR_TEST_CATCHUP") != NULL;
@@ -1349,6 +1353,10 @@ static void net_handle(const uint8_t* m, int len, const struct sockaddr_in* from
     if (m[2] == M_HIT || m[2] == M_HITACK) { ss_hit_handle(p, m, len); return; }
     if (m[2] == M_SSEND || m[2] == M_SSGO) { ss_end_handle(p, m, len); return; }
     if (m[2] == M_BUMP) { ss_bump_handle(p, m, len); return; }
+    if (m[2] == M_SSAT) {
+        if (len >= 12 && m[3] == p) { g_ss_at[p] = (uint8_t)(m[4] + 1); g_peers[p].last_recv_ns = platform_now_ns(); }
+        return;
+    }
     if (!talks(p) && m[2] != M_RESYNC) return;
     NetPeer* peer = &g_peers[p];
     switch (m[2]) {
@@ -2963,6 +2971,25 @@ static void online_rules(GcPad* pads) {
         for (int p = 0; p < g_ports && p < MAXP; p++) pads[p] = neutral;
         if ((g_frame + 1) % 20 < 2) pads[0].buttons = screen >= 0 ? 0x0100u /* A */ : 0x1000u /* START */;
         return;
+    }
+    if (screen >= 0 && g_net && !g_net_ended) {
+        /* Back on Mode Select's own rows, in a room (user, 2026-12-24): this player leaves the room, exactly as the
+         * F1 menu's "Return to Main Menu" does. Any player's own Back, host or not; the game itself never gets it
+         * (it would walk the whole room to the title screen). A fresh press only, and only once the rows have stood
+         * for a third of a second: Back held or mashed on the way out of a submenu does not leave by accident. */
+        static uint16_t was;
+        static unsigned stood;
+        int rows = screen == SCREEN_MAIN_MENU && work >= 0x80000000u && work < 0x81C00000u && !ld8(work + 0x39);
+        uint16_t b = g_me < MAXP ? (uint16_t)(pads[g_me].buttons & 0x0200u) : 0;
+        stood = rows ? stood + 1 : 0;
+        if (rows) for (int p = 0; p < g_ports && p < MAXP; p++) pads[p].buttons &= (uint16_t)~0x0200u;
+        if (rows && stood > 20 && b && !was) {
+            was = b;
+            rt_log("[online] frame %u: Back on Mode Select: this player leaves the room", g_frame + 1);
+            netplay_leave();
+            return;
+        }
+        was = b;
     }
     if (screen >= 0) {
         for (int p = 1; p < g_ports && p < MAXP; p++) {

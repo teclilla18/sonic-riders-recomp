@@ -4594,3 +4594,19 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   was asleep, so nothing was installed on it.
 - Not done: other players' effects from our own code beyond the start charge, smoothing on a shaky line, phones
   and Mac, a real PowerVR or Switch device, the user's play test.
+
+## 2026-12-24 · State sync: lag and slow motion in the user's first play test; pace, start line, Back button
+
+- The user played the new mode on the PC with the self-driving partner: laggy, slow motion. Found in the logs
+  (their copy at 27-55 fps most of the race; a PC host at race frame 1,146 while the phone was at 2,130) and in
+  the code: a machine that draws too slowly runs slower online; the 80-retrace catch-up pace makes a machine with
+  vsync or a busy GPU slower still; the clock estimate read 2-4 frames ahead, so copies chased each other; no
+  common start [confirmed]. The PC was also loaded by a third game (my phone test) at that moment.
+- Fix: a race keeps 60 steps a second by leaving pictures out (own clock and other machines' clocks), a better
+  clock estimate, a start line where every machine waits for the others. Tested with a slow-drawing copy, 2, 3
+  and 8 copies, and the classic fallback [confirmed, PC]. Not on the phone (asleep), not with vsync in a visible
+  window, not played. Details: docs/notes/state-sync.md "Pace and the start line".
+- Back on Mode Select in a room leaves the room like the F1 menu's Return to Main Menu [confirmed, scripted press].
+- The first phone run (before the fix): phone 60 fps, places and menus in step, but the PC host half speed.
+- Mistake: my phone test hosted a public room while the user's test partner was running; the partner joined it.
+  The research build now has online version 1052 and the play-test shortcuts use new program names.

@@ -607,6 +607,59 @@ Also since then:
   machines, bumps 6 of 6 and 10 of 10 told and applied, item boxes 55 of 56, rings 355 of 364 (7 of the 9 taken
   twice), back to the menus with checksums equal [confirmed, one run].
 
+## Pace and the start line (2026-12-24, after the user's first play test)
+
+The user played the new mode on the PC against the self-driving partner and saw **lag and slow motion**. Their log:
+the race ran at 27-55 fps for 75 of 106 two-second samples, and one of the two copies was "catching up" nearly all
+the time. A PC-against-phone run at the same time showed the PC host at race frame 1,146 when the phone was at
+2,130. Causes [confirmed, logs and code]:
+
+1. **A machine that drew too slowly ran slower.** An online session's frame end waits for the next retrace
+   (frame_pacing.c, game time), so a late frame costs game speed. In lockstep that slows the whole room; in state
+   sync that machine alone falls behind, its racers are seen in slow motion, and its player plays in slow motion.
+2. **Catching up made it slower.** It was lockstep's catch-up pace: 80 retraces a second. With vsync on, or a busy
+   GPU, a machine cannot draw 80 pictures a second; each frame then takes two or three retraces (40 or 27 fps).
+3. **The clock estimate read 2-4 frames too far ahead** (a packet waits up to a frame before it is read; the usual
+   round trip includes such waits at both ends), so the copies kept catching up with each other in turn.
+4. **No start line.** Lockstep takes the machines to the switch frame at different moments; a copy that was slow
+   in the menus started the race 21 s behind its host and crashed (the host's racers had finished while its own
+   game was in the countdown; fn 81868054 on such a racer).
+
+What a race does now (`SR_SS_PACE=0`: as before; `SR_SS_NOSTARTWAIT=1`: no start line):
+
+- **Real time, 60 steps a second, on every machine.** A machine that is behind runs the next iteration without
+  drawing and without waiting for the retrace (the game's own undrawn iteration, as the offline "keep game speed"
+  mode; `netplay_ss_skip`, frame_pacing.c). Behind its own clock (retraces passed since the race began against
+  race frames run): up to 4 undrawn steps in a row. Behind another machine: one undrawn step per drawn one (more
+  when far behind) until level. The retraces stay at 60 a second. The game's 30 fps mode is game state, so
+  frame_pacing.c puts it back before the menus (lockstep, checksums) go on.
+- **The clock estimate** is the best of a seat's last 32 packets (one that did not wait) plus half the shortest
+  round trip measured in the race.
+- **The start line** (`ss_start_wait`, message `M_SSAT` 19): every machine stops at its first race frame until
+  every other seat is there (30 s at most), then they go together. Usual waits: 0-0.4 s.
+- The research build's online version is 1052.
+
+Checked [confirmed, PC, copies on one machine]:
+- A copy that draws at 33-37 fps all the time (`SR_TEST_GAME_LOAD_MS=22`, now also in online sessions): before, it
+  crashed 21 s behind; now its host waits 22 s at the start line (the copy was that slow in the menus), then the
+  race runs level: the slow copy leaves about 125 pictures out per 300 frames, stays 3-4 frames behind at most,
+  the places are the same, checksums equal afterwards.
+- Three copies (0/150/80 ms, 10 ms jitter): two cycles, places the same, pickups as before; with the usual round
+  trip in the estimate every copy left ~120 pictures out per session to catch up with the others, with the
+  shortest one 6-18 (nearly all at the start).
+- Eight copies: three cycles, places the same, checksums equal. Two copies: 2-8 pictures left out in a race.
+- Classic races (`SR_SS=0` on the host) unchanged: 4,789 checksums equal.
+
+Not checked: vsync on in a visible window (the user's setup; tests run minimized), a phone (the S23 was asleep),
+separate machines, how it feels. A machine that cannot even run the steps in time (not only the drawing) still
+falls behind; nothing here helps that case. Other racers still move unevenly on a shaky line (no smoothing yet).
+
+**Back on Mode Select leaves the room** (user, 2026-12-24): in a room, a player's own Back on Mode Select's rows
+calls the same `netplay_leave` as the F1 menu's "Return to Main Menu" (online_rules; a fresh press, after the rows
+have stood for 20 frames; the game itself never gets Back there). Tested with a scripted press
+(`SR_AUTO_MENUWAIT` + `SR_AUTO_BACK=<frame>`) for a guest and for the host [confirmed, PC]. This part is not
+tied to state sync and could go to main on its own.
+
 ## What is not built or tested (the real work)
 
 1. **Things between racers.** Boost attacks and bumps have messages; item boxes and rings follow their taker's

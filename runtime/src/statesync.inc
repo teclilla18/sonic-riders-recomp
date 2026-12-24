@@ -23,8 +23,21 @@
  * Race clocks: the machines reach the switch frame at different moments (a guest runs behind its host by about the
  * network delay), so one would see the others far in the past and be seen almost live. Each machine estimates where
  * the others' race clocks are now (newest race frame received + the time since + half the measured round trip) and,
- * when it is behind, runs a little faster until it is level (the frame clock's catch-up pace, vi.c); nobody slows
- * down. SR_SS_CLOCK=0 turns that off.
+ * when it is behind, catches up until it is level; nobody slows down. SR_SS_CLOCK=0 turns that off.
+ *
+ * Pace (2026-12-24, the user's first play test: "laggy and slow motion"; SR_SS_PACE=0: as before). A race here is
+ * tied to real time, as in any online racing game: 60 steps a second on every machine, whatever it manages to draw.
+ *  - Before, a machine that could not finish its picture in time simply ran slower (the online frame end waits for
+ *    the next retrace, frame_pacing.c), so its racers were seen in slow motion by everyone, and its own player
+ *    played in slow motion. And catching up was the lockstep catch-up pace, 80 retraces a second: with vsync on, or
+ *    a busy GPU, a machine cannot draw 80 pictures a second, each frame then took two or three retraces and the
+ *    game ran at 27-55 fps: catching up made it slower. The clock estimate also read 2-4 frames too far ahead
+ *    (packets wait up to a frame before they are read), so one of two machines was catching up nearly all the time.
+ *  - Now a machine that is behind leaves pictures out instead (the game's own undrawn iteration, as offline in the
+ *    "keep game speed" mode): the step runs, nothing is drawn, the frame end does not wait. Behind its own clock
+ *    (retraces that passed since the race began against race frames run, ss_step): up to 4 undrawn steps in a row.
+ *    Behind another machine (the best of the last 32 packets, so the time packets wait is not counted): one undrawn
+ *    step after each drawn one until level. The retraces stay at 60 a second.
  *
  * Hits (boost attacks, game function 81896E54(attacker, victim, kind); SR_SS_HITS=0 turns this off): the attacker's
  * machine decides. When its own racer hits a racer owned elsewhere, the game's routine runs there as usual (the
@@ -61,6 +74,15 @@ enum { SS_PKT = 1000 /* the online server passes 1024 bytes on */, SS_HDR = 20, 
 static int g_ss_env = -1, g_ss_on, g_ss_extrap, g_ss_clock = 1, g_ss_log = 300;
 static uint32_t g_ss_peer_r[MAXP]; static uint64_t g_ss_peer_ns[MAXP];  /* each seat's newest race frame, and when it came */
 static unsigned g_ss_fast;                                 /* frames run at the catch-up pace (since the last summary) */
+static int g_ss_pace = 1;                                  /* SR_SS_PACE=0: the pace as before 2026-12-24 */
+enum { SS_LEADW = 32 };
+static float g_ss_lead_s[MAXP][SS_LEADW];                  /* a seat's race frame against ours, as each of its packets came */
+static unsigned g_ss_lead_n[MAXP];
+static int g_ss_rtt_lo[MAXP];                              /* the shortest round trip measured to a seat in this race (us) */
+static uint64_t g_ss_step_ns;                              /* when our newest race frame began */
+static uint32_t g_ss_tick0;                                /* the retrace count as the race began here */
+static int g_ss_own_base, g_ss_own, g_ss_pull, g_ss_skip_row;  /* frames behind our own clock / another machine's */
+static unsigned g_ss_skipped, g_ss_pulled, g_ss_own_max;   /* pictures left out since the last summary, for each reason */
 static uint32_t g_ss_f0;                                   /* the session frame the switch happened at */
 static unsigned g_ss_run;                                  /* frames of a running race seen in a row */
 static int g_ss_owner[SS_RACERS];                          /* the seat that owns racer i */
@@ -153,6 +175,7 @@ static int ss_env(void) {
         g_ss_nskip = ss_ranges(getenv("SR_SS_SKIP"), g_ss_skip);
         g_ss_nonly = ss_ranges(getenv("SR_SS_ONLY"), g_ss_only);
         if (getenv("SR_SS_CLOCK")) g_ss_clock = atoi(getenv("SR_SS_CLOCK"));
+        if (getenv("SR_SS_PACE")) g_ss_pace = atoi(getenv("SR_SS_PACE"));
         if (getenv("SR_SS_LOG")) g_ss_log = atoi(getenv("SR_SS_LOG"));
         if (getenv("SR_SS_DELTA")) g_ss_delta = atoi(getenv("SR_SS_DELTA"));
         if (getenv("SR_SS_WINDOW")) g_ss_window = atoi(getenv("SR_SS_WINDOW"));
@@ -181,8 +204,13 @@ static void ss_race_reset(void);
  * in a row could get the same number (frames 1399 and 5222 both gave 72 in a test run). */
 static unsigned g_ss_races;
 static uint8_t ss_race_id(void) { return (uint8_t)g_ss_races; }
+static uint8_t g_ss_at[MAXP];  /* the race (id + 1) each seat last said it has reached; 0 none */
 static void ss_begin(uint32_t f) {
     g_ss_on = 1; g_ss_f0 = f; g_catch_up = 0; g_ss_races++;
+    g_ss_tick0 = vi_field_count(); g_ss_own_base = 0x7FFFFFFF; g_ss_own = g_ss_pull = g_ss_skip_row = 0; g_ss_step_ns = 0;
+    g_ss_skipped = g_ss_pulled = g_ss_own_max = 0;
+    memset(g_ss_lead_n, 0, sizeof g_ss_lead_n);
+    for (int p = 0; p < MAXP; p++) g_ss_rtt_lo[p] = 0x7FFFFFFF;
     memset(&g_ss_st, 0, sizeof g_ss_st);
     ss_race_reset();
     char who[96]; int n = 0;
@@ -346,6 +374,7 @@ static void ss_send_racer(int i, uint32_t r, const GcPad* pad) {
 static void ss_handle(int p, const uint8_t* m, int len) {
     if (!g_ss_on || len < SS_HDR || m[3] != p || m[4] >= SS_RACERS || m[6] != ss_race_id()) return;  /* before our switch: the next frame's packets repeat it all */
     int i = m[4];
+    g_ss_at[p] = (uint8_t)(m[6] + 1);  /* it is in this race (ss_start_wait) */
     /* another seat has already gone on without our host (flag 0x20), and our host has been quiet for two seconds:
      * its goodbye did not reach us. (A host we still hear is fine for us: that seat's own line to it broke.) */
     if ((m[5] & 0x20) && !g_is_host && p != g_host && ss_host_quiet()) ss_host_gone("is gone for the others");
@@ -364,7 +393,13 @@ static void ss_handle(int p, const uint8_t* m, int len) {
     if (r < g_ss_rframe[i]) { g_ss_st.stale++; return; }  /* an older frame arriving late */
     if (r > g_ss_rframe[i]) {
         g_ss_rframe[i] = r; g_ss_fresh[i] = 1;
-        if (m[5] & 1) { unpack(m + 12, &g_ss_pad[p]); g_ss_peer_r[p] = r; g_ss_peer_ns[p] = platform_now_ns(); }
+        if (m[5] & 1) {
+            unpack(m + 12, &g_ss_pad[p]); g_ss_peer_r[p] = r; g_ss_peer_ns[p] = platform_now_ns();
+            if (g_ss_step_ns) {  /* its race frame against ours at this moment (ours counts on between two steps) */
+                double part = (double)(g_ss_peer_ns[p] - g_ss_step_ns) * 60e-9;
+                g_ss_lead_s[p][g_ss_lead_n[p]++ % SS_LEADW] = (float)((double)r - ((double)g_ss_r + (part < 3.0 ? part : 3.0)));
+            }
+        }
     }
     int lists = SS_HDR + m[7];  /* the two lists (below), then the record's runs */
     if (lists > len) return;
@@ -579,6 +614,10 @@ static void ss_report(uint32_t f, uint32_t r) {
                g_ss_bump_n.got, g_ss_bump_n.applied, g_ss_bump_n.local);
     memset(&g_ss_bump_n, 0, sizeof g_ss_bump_n);
     memset(g_ss_hist, 0, sizeof g_ss_hist);
+    if (g_ss_skipped || g_ss_pulled || g_ss_own_max)
+        rt_log("[sspace] r=%u: pictures left out since the last summary: %u behind our own clock (most %d frames behind), "
+               "%u behind another machine", r, g_ss_skipped, (int)g_ss_own_max, g_ss_pulled);
+    g_ss_skipped = g_ss_pulled = g_ss_own_max = 0;
     g_ss_fast = 0;
     memset(&g_ss_st, 0, sizeof g_ss_st);
 }
@@ -1258,6 +1297,60 @@ static int ss_host_gone(const char* why) {
     return 1;
 }
 static int ss_racing(void) { return g_ss_on && !g_net_ended; }
+
+static void ss_end_send(int p, int type, uint32_t frame, uint8_t id, uint8_t delay);
+static void ss_watch(uint32_t f);
+/* The start line (2026-12-24). Lockstep takes the machines to the switch frame at different moments: a guest runs a
+ * little behind its host, and a machine that was slow in the menus or at loading far behind (a test copy that drew
+ * at 37 fps reached it 21 s after its host; the host's racers had finished the race while its own game was still in
+ * the countdown, and the game crashed on such a racer, fn 81868054). So every machine stops at its first race frame
+ * until each other seat says it is there too (M_SSAT, or a racer packet of this race): the race starts together,
+ * as a racing game's loading screen does. The last to arrive goes at once, the others when its word reaches them;
+ * what is left (one trip of the line) the clocks settle. A machine on its way still needs the lockstep inputs of
+ * the last frames, so those keep going out. SR_SS_NOSTARTWAIT=1: as before. */
+static void ss_start_wait(uint32_t f) {
+    static int off = -1;
+    if (off < 0) off = getenv("SR_SS_NOSTARTWAIT") != NULL;
+    if (off) return;
+    uint8_t id = ss_race_id();
+    uint64_t t0 = platform_now_ns(), last = 0, inputs = 0;
+    int missing = 0;
+    while (!g_net_ended) {
+        uint64_t now = platform_now_ns();
+        if (now - last > 30000000ull) {
+            for (int p = 0; p < g_players; p++) if (p != g_me && !g_gone[p]) ss_end_send(p, M_SSAT, f, id, 0);
+            last = now;
+        }
+        missing = 0;
+        for (int p = 0; p < g_players; p++) if (p != g_me && !g_gone[p] && g_ss_at[p] != (uint8_t)(id + 1)) missing++;
+        if (!missing) break;
+        if (now - t0 > 30000000000ull) break;  /* the race goes on; ss_watch deals with a seat that is gone */
+        if (!g_ss_host_moved && now - inputs > 16000000ull) { net_send_input(); inputs = now; }
+        net_poll(2);
+        vi_det_keepalive();  /* the game is held on purpose */
+        ping_tick();
+        ss_watch(f);
+    }
+    uint64_t ms = (platform_now_ns() - t0) / 1000000ull;
+    rt_log("[ss] frame %u: the start line: waited %llu ms for the other machines%s", f, (unsigned long long)ms,
+           missing ? " (not all came: going on without them)" : "");
+}
+
+/* frame_pacing.c, at every frame end of an online session: -1 not in a state-sync race, 1 the next iteration runs
+ * the game without drawing and without waiting for the retrace, 0 it draws (see "Pace" at the top) */
+int netplay_ss_skip(void) {
+    if (!g_net || g_net_ended || !g_ss_on || !g_ss_pace) { g_ss_skip_row = 0; return -1; }
+    int want = g_ss_own >= 2 ? g_ss_own - 1 : 0, pull = 0;
+    if (!want && g_ss_pull > 0) { want = 1; pull = 1; }
+    int cap = pull ? (g_ss_pull >= 30 ? 4 : g_ss_pull >= 8 ? 2 : 1) : want >= 10 ? 4 : want >= 4 ? 2 : 1;
+    if (!want || g_ss_skip_row >= cap) { g_ss_skip_row = 0; return 0; }
+    g_ss_skip_row++;
+    if (pull) {  /* a frame gained on the others: their packets read one frame less ahead from here on */
+        g_ss_pull--; g_ss_pulled++;
+        FOR_PEERS(p) for (int k = 0; k < SS_LEADW; k++) g_ss_lead_s[p][k] -= 1.0f;
+    } else g_ss_skipped++;
+    return 1;
+}
 static void ss_session_reset(void) { g_ss_on = 0; g_ss_run = 0; g_ss_races = 0; g_ss_last_go = 0; g_ss_last_id = 0; g_ss_last_delay = 0; }
 static void ss_seat_gone(int p, const char* why) {
     if (p < 0 || p >= g_players || p == g_me) return;
@@ -1403,6 +1496,8 @@ static int ss_step(GcPad* pads, uint32_t* fp) {
         g_ss_run = racing ? g_ss_run + 1 : 0;
         if (g_ss_run < 30) return 0;
         ss_begin(f);
+        ss_start_wait(f);
+        if (g_net_ended) { g_ss_on = 0; return 0; }
     }
     if (menu_screen(NULL) >= 0) return ss_hold(pads, fp);  /* the race, its results and the way back are over */
     uint32_t r = f - g_ss_f0 + 1;
@@ -1412,25 +1507,49 @@ static int ss_step(GcPad* pads, uint32_t* fp) {
     auto_spin_pad(g_me, &local, f);
     local.buttons &= (uint16_t)~(PAD_LOADED_MASK | PAD_SEAT_LEFT | PAD_SEAT_CPU);
     g_ss_pad[g_me] = local;
+    g_ss_step_ns = platform_now_ns();
+    {   /* our own clock: the retraces that passed since the race began against the race frames run. The frame end
+         * keeps one or two late retraces for the next frames (vi.c), so a frame behind is not yet a reason */
+        int raw = (int32_t)(vi_field_count() - g_ss_tick0) - (int32_t)r;
+        if (raw < g_ss_own_base) g_ss_own_base = raw;
+        g_ss_own = raw - g_ss_own_base;
+        if (g_ss_own > 600) {  /* ten seconds: a machine that cannot run the steps either; it starts again from here */
+            rt_log("[sspace] r=%u: %d frames behind our own clock: counting from here again", r, g_ss_own);
+            g_ss_own_base = raw; g_ss_own = 0;
+        }
+        if ((unsigned)g_ss_own > g_ss_own_max) g_ss_own_max = (unsigned)g_ss_own;
+    }
     net_poll(0);
     ping_tick();
     ss_watch(f);
     if (g_net_ended) { g_ss_on = 0; return 0; }
-    if (g_ss_clock) {  /* behind another machine's race clock: run a little faster until level */
+    if (g_ss_clock) {  /* behind another machine's race clock: catch up until level */
         double lead = 0;
         uint64_t now = platform_now_ns();
         FOR_PEERS(p) {
             int rtt = median5(&g_peers[p]);
             if (g_gone[p] || !g_ss_peer_r[p] || rtt < 0) continue;
-            double est = g_ss_peer_r[p] + (double)(now - g_ss_peer_ns[p]) * 60e-9 + rtt * 30e-6;
-            if (est - r > lead) lead = est - r;
+            double ahead;
+            if (g_ss_pace) {  /* the best of its last packets: one that did not wait to be read */
+                unsigned n = g_ss_lead_n[p] < SS_LEADW ? g_ss_lead_n[p] : SS_LEADW;
+                if (n < 8 || now - g_ss_peer_ns[p] > 500000000ull) continue;
+                float best = g_ss_lead_s[p][0];
+                for (unsigned k = 1; k < n; k++) if (g_ss_lead_s[p][k] > best) best = g_ss_lead_s[p][k];
+                /* the shortest round trip, not the usual one: a ping waits up to a frame at each end before it
+                 * is read, and with the usual one every machine saw the others about a frame too far ahead and
+                 * all of them kept catching up with each other (three copies: a picture left out every 40) */
+                for (int k = 0; k < g_peers[p].rtt_n; k++) if (g_peers[p].rtt_us[k] < g_ss_rtt_lo[p]) g_ss_rtt_lo[p] = g_peers[p].rtt_us[k];
+                ahead = best + g_ss_rtt_lo[p] * 30e-6;
+            } else ahead = g_ss_peer_r[p] + (double)(now - g_ss_peer_ns[p]) * 60e-9 + rtt * 30e-6 - r;
+            if (ahead > lead) lead = ahead;
         }
-        int fast = lead > (g_catch_up ? 0.5 : 2.0);
+        int fast = lead > (g_catch_up ? (g_ss_pace ? 0.75 : 0.5) : 2.0);
         static unsigned said;
-        if (fast != g_catch_up && said++ < 12)
+        if (fast != g_catch_up && said++ < 40)
             rt_log("[ss] race frame %u: %s (the furthest race clock is %.1f frames ahead of ours)", r, fast ? "catching up" : "level", lead);
         g_catch_up = fast;
         g_ss_fast += (unsigned)fast;
+        g_ss_pull = fast ? (int)(lead + 0.5) : 0;
     }
     if (r < 600 && !g_ss_host_moved) net_send_input();  /* a machine still on its way to the switch frame needs the last lockstep inputs */
     int n = ss_racer_count();
