@@ -6,6 +6,11 @@ and v0.15.7 race together. All platforms built from the tag; cold Sandbox PASS (
 (PC-assisted app); the Mac game from the build before. Not run: Switch, Switch 2, PS5, iPhone / iPad, No-PC apps.
 **v0.15.6 is RELEASED (2026-12-23, tag at 82da9aab).** Everything below marked "in v0.15.6" is public now.
 
+## RecompLauncher support (2026-12-23, branch `claude/recomplauncher-standard`, not merged)
+
+**Implemented:** Play starts the game, setup with progress, updates without the disc, settings page, Linux and Mac zips.
+**Tested** with a script in RecompLauncher's place on Windows and Linux (WSL). **Not tested:** RecompLauncher itself, a Mac.
+
 ## Story Mode picker: up to four players in split screen (2026-12-23, in v0.15.7)
 
 **Implemented**, merged to main 2026-12-23, in v0.15.7: with "Choose story character" on, players 2-4 who join on Player Entry race

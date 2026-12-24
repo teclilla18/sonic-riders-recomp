@@ -4268,3 +4268,16 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - The message also shows over the start-up tip now (menu.cpp; it hid every notice before).
 - NOT tested: any PowerVR phone, the 32-bit or No-PC app, 2-4 player split screen and story states in the list.
 - Not solved by this: the Redmi's race speed (GP thread 27-38 ms per drawn frame, GPU 19-31 ms; 16-22 fps drawn).
+
+## 2026-12-23: RecompLauncher support brought up to its current guide
+
+- Before: only the PC zip carried `recomplauncher.json`, the setup step printed nothing, every update asked for the disc, Play
+  opened our launcher window, and the setup wrote outside the game's folder. Branch `claude/recomplauncher-standard`; how it
+  works now: docs/notes/recomplauncher.md. No game code changed.
+- Tested with a script that runs the manifest's steps as RecompLauncher does (stdout piped, folder with spaces) [confirmed]:
+  Windows: full setup 105 s with the downloads already there, wrong disc, no disc, second run 0 s, update without the
+  disc 5 s, stopped setup (not seen as finished, the next one works), Play, the launcher choice, settings read by the game.
+  Linux (WSL, zig from its cached downloads): full setup 119 s with a copied disc, second run, update 2 s, stopped setup, Play
+  to frame 600 without a window.
+  The manifest has 0 schema errors.
+- NOT tested: RecompLauncher itself, a Mac (it was off), a Steam Deck, RVZ through this path, a first download of the tools.

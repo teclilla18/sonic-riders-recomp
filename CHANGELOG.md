@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **RecompLauncher:** its Play button starts the game right away (a choice on the game's page opens the Riders Rebuilt
+  launcher instead, on Windows). Setting up shows how far it is, says plainly what is wrong with a disc image, and an update
+  no longer asks for the disc again. Picture, gameplay and sound settings and the mods folder are on the game's page too. The
+  Linux and Mac downloads now work with it as well (`RidersRebuilt.sh`).
+
 ## v0.15.7 · Story Together (2026-12-23)
 
 - You can still race online with v0.15.6 (online version 50 for both).
