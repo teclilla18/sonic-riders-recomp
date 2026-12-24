@@ -4368,4 +4368,7 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   never copied). Added; tests/test_extra_files.py compares both lists.
 - [confirmed, Windows]: the PS5 version builds and links from this tree; the setup put all 16 files into the PS5-ready folder; upload.py sent
   them to a pretend FTP server twice: every file equal, a changed one replaced, the save and the disc image left alone.
-- NOT tested: a PS5, upload.sh against a server, the SD card and phone copies.
+- User: also in the current release, only this fix. The four v0.15.7 setup zips (Switch, Switch 2, Android, PS5) were replaced the same day by
+  ones from 2a150177 (branch claude/v0157-setup-fix = the tag + the setup fix; the tag did not move). Every other file in them is unchanged; the PS5
+  zip now holds the 14 files. [confirmed]: real installs from the PS5 zip (pretend FTP server) and the Switch zip (a folder as SD card): 14 of 14 files.
+- NOT tested: a PS5, a real SD card or phone, the Switch 2 and Android zips' installs, upload.sh against a server.
