@@ -4766,4 +4766,5 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 
 - Riding without a boost: descents add speed past top speed, climbs cost it, the flat only fades it (docs/notes/running-shoes.md). [confirmed, PC logs, Metal City,
   both]: 178 -> 232 km/h on the first descent, then fading on the flat and faster on the climb. First try also sped up a boost downhill; fixed.
-- NOT tested: by hand, other tracks, online. The numbers are ours by feel, not taken from the Frontiers mod the user named.
+- The user found it far too strong by hand: down 1.6 -> 0.55 with a taper, up 0.6 -> 0.3; the same descent now peaks at 192 [confirmed, PC log].
+- NOT tested: the softer numbers by hand, other tracks, online. The numbers are ours by feel, not taken from the Frontiers mod the user named.

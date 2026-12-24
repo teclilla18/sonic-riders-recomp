@@ -348,10 +348,10 @@ blue; the tool rewrites them to sRGB [tested: PC race pictures beside the user's
 - Momentum out of a boost, Sonic's and Shadow's Shoes (`shoes_momentum_*`): two things slowed them, the game's easing
   above top speed (81815ABC, now x0.4) and our own coasting in rr_move_step (skipped with the stick forward). 200 -> 162
   km/h: 0.4 s before, about 5 s now. Braking, walls and hits as before. `SR_MOMENTUMLOG=1`, `SR_MOMENTUM=<share>` [PC logs].
-- Hills, same two (`shoes_hill_step`, user 2026-12-24): riding without a boost, a descent adds 1.6 km/h a step x its steepness
-  (sine of the slope), past top speed up to 320 km/h, and nothing fades there; a climb costs 0.6 a step x steepness on top of
+- Hills, same two (`shoes_hill_step`, user 2026-12-24): riding without a boost, a descent adds 0.55 km/h a step x its steepness
+  (sine of the slope), past top speed too but less and less (nothing at 45 km/h over), and nothing fades there; a climb costs 0.3 a step x steepness on top of
   the game's own loss; flat: the slow fade above. While boosting hills do nothing. A boost started faster than its own speed
-  keeps the higher speed, fading slowly. Metal City's first descent: 178 -> 232 km/h, before 178. `SR_HILLS=<down>,<up>` [PC logs].
+  keeps the higher speed, fading slowly. Metal City's first descent: 178 -> 192 km/h, before 178 (first numbers, 1.6 / 0.6 / up to 320 = 232 km/h: far too much, user). `SR_HILLS=<down>,<up>` [PC logs].
 - Player Entry type words (`type_words_extend`): Speed over Power (Sonic), Speed over Fly (Shadow, Blaze), browsing and
   confirmed. Sprite records are u, v, WIDTH, HEIGHT. An added character's card shows its own type and stars (8193FD54),
   not its base's [tested: PC pictures].

@@ -502,9 +502,9 @@ static uint8_t g_momentum[8];
 /* Hills (user, 2026-12-24, after a Sonic Frontiers physics mod's feel; our own code and numbers): while they ride without
  * boosting, a climb costs speed and a descent adds a lot of it, past top speed too; on the flat it then only fades. The
  * slope is the racer's own way over the last steps: shared game state. */
-#define HILL_DOWN 1.6f     /* km/h a step at a straight drop: a 30 degree descent gives half of it, 48 km/h a second */
-#define HILL_UP 0.6f       /* on top of the game's own loss */
-#define HILL_MAX 320.0f    /* km/h a descent can reach */
+#define HILL_DOWN 0.55f    /* km/h a step at a straight drop (1.6 was far too much by hand, user 2026-12-24) */
+#define HILL_UP 0.3f       /* on top of the game's own loss */
+#define HILL_OVER 45.0f    /* km/h past top speed where a descent stops adding; it adds less and less on the way there */
 #define HILL_FLAT 0.04f    /* gentler than this is flat */
 static struct { float x, y, z, slope, last; uint32_t step; uint8_t on, boost, fast; } g_hill[8];
 static void shoes_hill_step(uint32_t racer, unsigned seat, unsigned state) {
@@ -526,8 +526,9 @@ static void shoes_hill_step(uint32_t racer, unsigned seat, unsigned state) {
         g_hill[seat].fast = 1;
     }
     if (follows && !boost && speed > 0.0f) {
-        if (slope < -HILL_FLAT && speed * 216.0f < HILL_MAX) {
-            speed += -slope * down / 216.0f;
+        const float over = (speed - ldf32(racer + 0xAB4u)) * 216.0f;
+        if (slope < -HILL_FLAT && over < HILL_OVER) {
+            speed += -slope * down / 216.0f * (over > 0.0f ? 1.0f - over / HILL_OVER : 1.0f);
             stf32(racer + R_SPEED, speed);
             if (speed > ldf32(racer + 0xAB4u)) g_momentum[seat] = 1;
         } else if (slope > HILL_FLAT && speed * 216.0f > 60.0f) stf32(racer + R_SPEED, speed -= slope * up / 216.0f);
