@@ -4429,4 +4429,10 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - Later the same day: the user supplied a button icon pack; the prompt now shows its GameCube Y (Xelu, CC0; turb_y_icon.h,
   black background cut away) instead of the drawn round button. Pictures of one player and two-player split looked at
   [confirmed]. The pack's bigger idea (a Button Icons setting for every controller) is not built.
+- **User's play test (same day): "did not work at all"**: the controller rumbled and the racer slowed as if entering. Cause
+  [confirmed]: the stream hit replaces the track collision for that step, and a second stream question starts the pull
+  (rumble, speed) before the entry; only the entry was blocked. Fix: both answers become "no hit" for a player kept out
+  (patches 81811224, 81811818). Measured on PC: kept out for 376 steps, speed steady at 162 km/h, no rumble command in
+  that time (option off: rumble from the first step in the stream); Y still enters; option off and AI-driven runs equal
+  a build without the hooks (9,000 checksums each). My first tests had not looked at speed or rumble.
 - A recording made with the option on, replayed on a copy whose own setting is off: all 4,740 checksums matched [confirmed].

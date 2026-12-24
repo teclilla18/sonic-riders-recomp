@@ -773,6 +773,12 @@ decl void own_ach_start(uint32_t racer);
 # surface functions 8185BB4C / 8185E1A8, racer r31). A player who is not holding Y is left out of it: the
 # function returns / the case goes to its function's common end, as for a surface with nothing to do.
 decl int turb_button_gate(uint32_t racer);
+# The racer's step (fn 81810A20, racer r30) asks the streams first (fn 818BFB44): a hit (+0x6BC) takes the place of
+# the track's own collision for that step, and a second question (result on the stack, r1+0x160, hit at +0x10)
+# starts the pull towards the stream (rumble, speed). For a player kept out both answers become "no hit", so the
+# step goes on with the plain track. The three entry sites below stay as a second lock.
+81811224 before if (ld16(c->r[30] + 0x6BCu) && turb_button_gate(c->r[30])) st16(c->r[30] + 0x6BCu, 0);
+81811818 before if (ld16r(c->r[1] + 0x170u) && turb_button_gate(c->r[30])) st16r(c->r[1] + 0x170u, 0);
 818616B8 before if (turb_button_gate(c->r[3])) return;
 8185CD20 before if (turb_button_gate(c->r[31])) goto L_8185D5DC;
 8185F4A4 before if (turb_button_gate(c->r[31])) goto L_8185FD5C;

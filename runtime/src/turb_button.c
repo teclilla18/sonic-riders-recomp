@@ -7,10 +7,14 @@
  * (+0xBA8), puts the racer on the surface and starts the wind effect; the riding states then see the bit and switch
  * to state 16 (+0x1034). A racer on the Heavy Bike is never given that surface, so none of this runs for it.
  *
- * The hook (config/GXEE8P/patches.txt) stands at the top of the three entry sites: turb_button_gate() says whether
- * the entry is left out this step. Nothing else of the game is changed, so with the option off, for computer
- * racers and for gears the game keeps out, the game runs exactly as before. A racer who is not let in rides
- * through the stream as if it was not there.
+ * Before that, the racer's step (fn 81810A20) asks the streams first (fn 818BFB44): a hit takes the place of the
+ * track's own collision for that step, and a second question starts the pull towards the stream (rumble, speed).
+ *
+ * The hooks (config/GXEE8P/patches.txt) stand after those two questions and, as a second lock, at the top of the
+ * three entry sites: turb_button_gate() says whether the stream is left out this step. For a player kept out the
+ * answers become "no hit", so the step goes on with the plain track: no pull, no rumble, no entry (leaving out the
+ * entry alone, the first version, kept the pull and cost the racer its track collision: user's play test,
+ * 2026-12-24). With the option off, for computer racers and for gears the game keeps out, the game runs as before.
  *
  * It decides from game memory (the racer, its controller struct) and one setting, on game steps: the same on every
  * machine of an online room, which uses the host's setting (settings_fix_turb_button, netplay.c), and in a

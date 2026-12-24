@@ -26,7 +26,14 @@ Addresses are this build's (REL at 0x81800000). Found 2026-12-24 on PC with prob
 
 ## Turbulence with Y (turb_button.c, option `turb_button`, on by default)
 
-- patches.txt puts `turb_button_gate(racer)` at the top of the three entry sites. It returns 1 (leave the entry out)
+- The racer's step, fn 81810A20 (racer r30): fn 8186CBF0 first says whether a stream is in reach (stack byte r1+8;
+  forced to 0 while +0x1053 counts or +0xA28 has 0x5000). Then **two questions to the stream** (fn 818BFB44): at
+  81811220 the hit goes to +0x6BC and **takes the place of the track's own collision for that step** (81811284:
+  hit = skip the track query); at 81811814 a second answer (stack, r1+0x160, hit at +0x10) starts the **pull**
+  towards the stream: rumble and speed change before the entry. [confirmed by play test + rumble log]
+- patches.txt hooks both answers (81811224, 81811818): for a player kept out they become "no hit". The first version
+  hooked only the entry sites: the player still felt the pull and the rumble and lost speed (user, 2026-12-24).
+- patches.txt also puts `turb_button_gate(racer)` at the top of the three entry sites (second lock). It returns 1 (leave the entry out)
   when the option is on, the racer is a player (+0xBC == 0) and that player's Y is not held; the site then returns /
   goes to its function's common end. Computer racers and the option off: the game's code runs untouched.
 - A racer kept out rides on as if the stream was not there (state stays 5, speed normal). Holding Y while reaching a
