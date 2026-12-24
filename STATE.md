@@ -22,7 +22,7 @@ with v0.15.7. **Tested** on Windows only, scripted (docs/HISTORY.md). **Not test
 Mode Select, F1 > Achievements, beside the race's pause menu (right) and as pop-ups. **Tested** on Windows only, scripted: docs/HISTORY.md 2026-12-24. The changed files compile for
 Switch, Switch 2 and Android. **Not tested:** hands-on play, phones and consoles, online rooms, split screen, a real mission or repair, Survival.
 **Not accepted** yet.
-**Pictures** (branch claude/retroachievements, not merged): each shows its picture from the `achievements` folder beside the game, or a
+**Pictures** (merged to main 2026-12-24, not released): each shows its picture from the `achievements` folder beside the game, or a
 numbered coin while it has none; all setups copy the folder. The user supplies them. **Tested** on Windows only with made-up pictures.
 RetroAchievements (sign-in, their list) was removed 2026-12-24, never released: their set is for the European disc.
 **Original Rules** (Mode Select, F1 > Achievements) stays.
