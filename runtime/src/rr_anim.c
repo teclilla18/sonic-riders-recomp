@@ -1499,6 +1499,7 @@ static uint8_t air_shoe_saved_rigid[24 * 0x24], air_shoe_saved_skinned[4 * 0x24]
  * fist shape is marked instead and the list is put back after the draw (rr_anim_native_feet_end), so game memory
  * is unchanged afterwards. SR_SHADOW_FIST=<0..5> picks the shape, "cycle" steps through them (20 steps each). */
 static uint32_t race_hands_status, race_hands_saved[16];
+int char_slots_boost_fx(uint32_t racer);
 static uint32_t race_hands_racer;  /* the racer of the draw under way (rr_anim_draw) */
 /* which of the six hand shapes the game shows on each side: an added figure's fingers take the same (gx_custom_racer.h) */
 static void race_hands_tell(uint32_t obj, uint32_t status) {
@@ -2950,7 +2951,8 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
         if (shoes_charge_aura(racer, &charge)) {  /* while charging, and briefly after GO (it disperses or goes out) */
             Mtx aura;
             m_mul(aura, X, base);
-            gx_boost_aura(&aura[0][0], charge, (unsigned)ri, 0, (shadow_shoes_racer(racer) ? 2u : 0u) | 16u);
+            /* 2048: a character of fire charges in flames (user, 2026-12-24: orange, not Sonic's blue) */
+            gx_boost_aura(&aura[0][0], charge, (unsigned)ri, 0, (shadow_shoes_racer(racer) ? 2u : 0u) | 16u | (char_slots_attack_fx(ld8(racer + GAME_RACER_CHARACTER)) == 2 ? 2048u : 0u));
         }
     }
     if (psychic) {  /* the cyan hold around the attacker and around the racer it has caught */
@@ -3009,6 +3011,15 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
                 }
                 gx_custom_racer_pose((unsigned)ri, (unsigned)n, &rel[0][0], &ibm[0][0]);
             }
+        }
+        {   /* the figure's hair and skirt are blown about by its aura: the start charge (more with the needle), a boost */
+            void gx_custom_racer_ruffle(unsigned racer, float amount);
+            int shoes_charge_aura(uint32_t racer, uint32_t* packed);
+            uint32_t packed = 0;
+            float blow = 0;
+            if (rs_racer_row(racer) >= 0 && shoes_charge_aura(racer, &packed) && ((packed >> 10) & 3u) == 1u) blow = 0.45f + 0.55f * (float)(packed & 255u) / 255.0f;
+            else if ((ld32(racer + 0xA28u) & 0x400u) && char_slots_boost_fx(racer)) blow = 0.45f;
+            gx_custom_racer_ruffle((unsigned)ri, blow);
         }
         custom_racer_send(ri, racer, &m[0][0], &g[0][0]);
         if (!worn) return;

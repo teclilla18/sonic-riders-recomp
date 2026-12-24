@@ -42,6 +42,7 @@ typedef struct {
     int hand_joint[2];
     int embers;
     float burn;  /* "burn = <height>": its surface is on fire, flames that high grow out of it (cr_burn) */
+    int ruffle_joint[32]; float ruffle_deg[32]; int nruffle;  /* "ruffle = <joint> <degrees>": hair, skirt ... blown about by the aura */
     int mouth_joint[16]; float mouth_move[16][3]; int nmouth;  /* "mouth = <joint> <x y z>": moved so far when she speaks loudest */
     unsigned char pin[1024];  /* "pin = <joint> ..." (with follow_bones = own): that joint stands where its base joint is,
                                * not where its own parent puts it (a neck that must meet a head the game draws) */
@@ -301,6 +302,11 @@ static int cr_load(CrModel* m, unsigned racer) {
             if (sscanf(val, " %c %d %d %d %d %d", &sd, &f, &h, &a, &b, &c) == 6 && f >= 0 && f < 5 && h >= 0 && a >= 0 && b >= 0 && c >= 0 && h < 1024 && a < 1024 && b < 1024 && c < 1024) {
                 int* t = m->finger[sd == 'R'][f]; t[0] = a; t[1] = b; t[2] = c; m->hand_joint[sd == 'R'] = h; m->nfinger++;
             }
+            continue;
+        }
+        if (!strcmp(key, "ruffle")) {
+            int jn; float dg;
+            if (m->nruffle < 32 && sscanf(val, "%d %f", &jn, &dg) == 2 && jn >= 0 && jn < 1024) { m->ruffle_joint[m->nruffle] = jn; m->ruffle_deg[m->nruffle++] = dg; }
             continue;
         }
         if (!strcmp(key, "burn")) { m->burn = (float)atof(val); continue; }
@@ -564,6 +570,8 @@ static volatile signed char g_cr_hand[8][2] = {{-1, -1}, {-1, -1}, {-1, -1}, {-1
 void gx_custom_racer_hands(unsigned racer, int left, int right) {
     if (racer < 8) { g_cr_hand[racer][0] = (signed char)left; g_cr_hand[racer][1] = (signed char)right; }
 }
+static volatile float g_cr_ruffle[8];
+void gx_custom_racer_ruffle(unsigned racer, float amount) { if (racer < 8) g_cr_ruffle[racer] = amount; }
 static void cr_mul3(float* o, const float* a, const float* b) {
     float t[9];
     for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) t[r * 3 + c] = a[r * 3] * b[c] + a[r * 3 + 1] * b[3 + c] + a[r * 3 + 2] * b[6 + c];
@@ -596,7 +604,7 @@ static void cr_small_parts(const CrModel* m, unsigned racer, int nj, float (*tur
     static uint64_t last[8];
     static const float unit[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1};
     for (int j = 0; j < nj; j++) { memcpy(turn[j], unit, sizeof unit); move[j][0] = move[j][1] = move[j][2] = 0; }
-    if (!m->nfinger && !m->nmouth) return;
+    if (!m->nfinger && !m->nmouth && !m->nruffle) return;
     const uint64_t t = platform_now_ns();
     float dt = last[racer] ? (float)((double)(t - last[racer]) / 1e9) : 1.0f;
     last[racer] = t;
@@ -628,6 +636,23 @@ static void cr_small_parts(const CrModel* m, unsigned racer, int nj, float (*tur
                 }
             }
         }
+    static float blown[8];
+    blown[racer] += (g_cr_ruffle[racer] - blown[racer]) * (1.0f - expf(-dt * 7.0f));
+    if (m->nruffle && blown[racer] > 0.01f) {
+        /* the energy rises round the figure: strands lift and whip, each at its own beat */
+        const float s = (float)((double)(t % 3600000000000ull) / 1e9), a = blown[racer];
+        for (int i = 0; i < m->nruffle; i++) {
+            const int j = m->ruffle_joint[i];
+            if (j >= nj) continue;
+            const float ph = (float)i * 1.9f, d = m->ruffle_deg[i] * a;
+            const float gust = ca_noise(s * 5.5f + ph, (float)i * 3.7f, 0.5f) - 0.5f;
+            static const float side[3] = {1, 0, 0}, fwd[3] = {0, 0, 1};
+            float x[9], z[9];
+            cr_axis_turn(x, side, d * (0.35f + 0.9f * gust + 0.35f * sinf(s * 17.0f + ph)));   /* + = lifts what hangs behind */
+            cr_axis_turn(z, fwd, d * (0.55f * sinf(s * 13.0f + ph * 1.7f) + 0.7f * gust));
+            cr_mul3(turn[j], x, z);
+        }
+    }
     if (m->nmouth) {
         float voice_bank_loudness(int racer);
         const float want = voice_bank_loudness((int)racer);
@@ -777,6 +802,51 @@ static int cr_burn_texture(int layer) {
     }
     return id[layer];
 }
+/* A thin rim of fire that follows the burning figure's outline: its own shape a little larger, set behind it (away from
+ * the eye), so only what stands out past the body shows. */
+static void cr_contour(const CrModel* m, const float (*pos)[3], const float (*nrm)[3], const uint32_t* transform) {
+    float M[12], c[3] = {0}, eye[3];
+    memcpy(M, transform, sizeof M);
+    if (m->nverts <= 0) return;
+    for (int v = 0; v < m->nverts; v++) for (int a = 0; a < 3; a++) c[a] += pos[v][a];
+    for (int a = 0; a < 3; a++) c[a] /= (float)m->nverts;
+    const float s2 = M[0] * M[0] + M[4] * M[4] + M[8] * M[8];
+    if (!(s2 > 0)) return;
+    for (int a = 0; a < 3; a++) eye[a] = -(M[a] * M[3] + M[4 + a] * M[7] + M[8 + a] * M[11]) / s2;
+    const float t = (float)((double)(platform_now_ns() % 3600000000000ull) / 1e9);
+    for (int l = 0; l < 3; l++) {
+        const float reach = m->burn * (0.75f + 0.55f * (float)l);
+        const int tex = l ? cr_burn_texture(2 * l - 1) : -1;   /* the innermost is whole, the outer two flicker */
+        for (int p = 0; p < m->nprim; p++) {
+            const CrPrim* cp = &m->prim[p];
+            if (cp->hidden) continue;
+            GxFrame* f = frame();
+            if (f->nverts + cp->count > f->cap_verts) gx_decode_sync();
+            f->verts = grow(f->verts, &f->cap_verts, f->nverts + cp->count, sizeof *f->verts);
+            f->idx = grow(f->idx, &f->cap_idx, f->nidx + cp->count, sizeof *f->idx);
+            const uint32_t first = f->nidx;
+            for (uint32_t i = 0; i < cp->count; i++) {
+                const uint32_t v = m->idx[cp->first + i];
+                const float *q = pos[v], *n = nrm[v];
+                float d[3] = {q[0] - c[0], q[1] - c[1], q[2] - c[2]}, e[3];
+                const float ld = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]), ln = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+                f->idx[f->nidx++] = f->nverts;
+                GxVertex* o = &f->verts[f->nverts++];
+                memset(o, 0, sizeof *o);
+                for (int a = 0; a < 3; a++) o->pos[a] = q[a] + (ld > 0 ? d[a] / ld * reach * fminf(1.0f, ld * 2.0f) : 0) + (ln > 0 ? n[a] / ln * reach * 0.6f : 0);
+                float le = 0;
+                for (int a = 0; a < 3; a++) { e[a] = o->pos[a] - eye[a]; le += e[a] * e[a]; }
+                le = sqrtf(le);
+                if (le > 0) for (int a = 0; a < 3; a++) o->pos[a] += e[a] / le * 0.45f;
+                o->nrm[1] = 1.0f;
+                o->col[0][0] = 1.0f; o->col[0][1] = 0.50f - 0.14f * (float)l; o->col[0][2] = 0.06f; o->col[0][3] = l ? 0.42f : 0.20f;
+                o->tex[0][0] = q[0] * 1.4f + q[1] * 0.9f + 0.31f * (float)l;
+                o->tex[0][1] = q[2] * 0.7f + t * 1.7f;
+            }
+            aura_submit(f, transform, first, tex, 0);
+        }
+    }
+}
 static void cr_burn(const CrModel* m, const float (*pos)[3], const float (*nrm)[3], const uint32_t* transform) {
     const float t = (float)((double)(platform_now_ns() % 3600000000000ull) / 1e9);
     for (int l = 0; l < BURN_LAYERS; l++) {
@@ -865,6 +935,7 @@ void gx_draw_custom_racer(const uint32_t* board, const uint32_t* ground_mtx, uns
     /* one side is a clip of its own, the other follows the base racer: the clip is posed alone and the two figures
      * are mixed by the game's blend weight further down (the base's skeleton is already the game's own blend) */
     const int cross = blend && m->nfollow && mapped != mapped_from;
+    if (blend && !m->nfollow && !mapped && !mapped_from) blend = 0;  /* its one clip for everything: nothing to mix, it starts anew */
     if (cross) {
         blend = 0;
         if (!mapped) { clip = clip_from; hold = hold_from; phase = phase_from; on_ground = ground_from; }
@@ -912,11 +983,22 @@ void gx_draw_custom_racer(const uint32_t* board, const uint32_t* ground_mtx, uns
             for (int k = 0; k < 4; k++) local[i].r[k] = q[k] * l;
         }
     }
-    for (int i = 0; i < m->nnodes; i++) {  /* glTF lists parents before children for this exporter */
-        float lm[16];
-        cr_mat_trs(lm, &local[i]);
-        if (m->parent[i] >= 0) cr_mul(world[i], world[m->parent[i]], lm);
-        else memcpy(world[i], lm, sizeof lm);
+    /* a parent before its children, whatever order the file lists them in: Blender's exports do not keep it, and a
+     * child then took its parent's place from the frame before (at a change of figure: from the other figure, so the
+     * phoenix took off stretched over the screen; user, 2026-12-24) */
+    static unsigned char placed[1024];
+    memset(placed, 0, sizeof placed);
+    for (int i = 0; i < m->nnodes; i++) {
+        int chain[64], n = 0;
+        for (int k = i; k >= 0 && k < 1024 && !placed[k] && n < 64; k = m->parent[k]) chain[n++] = k;
+        while (n > 0) {
+            const int k = chain[--n];
+            float lm[16];
+            cr_mat_trs(lm, &local[k]);
+            if (m->parent[k] >= 0) cr_mul(world[k], world[m->parent[k]], lm);
+            else memcpy(world[k], lm, sizeof lm);
+            placed[k] = 1;
+        }
     }
     static float jm[1024][16];
     for (int j = 0; j < m->njoints && j < 1024; j++) cr_mul(jm[j], world[m->joint_node[j]], m->inv_bind[j]);
@@ -1026,6 +1108,9 @@ void gx_draw_custom_racer(const uint32_t* board, const uint32_t* ground_mtx, uns
         memcpy(tg, ground_mtx, sizeof tg);
         memcpy(tc, transform, sizeof tc);
         int same = !memcmp(tg, tc, sizeof tg), ok = prev && from;
+        static const CrPrim* figure[8];  /* another figure's joints are no pose to ease from: it came out stretched over the
+                                          * screen for its first frames (the phoenix taking off, 2026-12-24) */
+        if (figure[racer] != m->prim) { figure[racer] = m->prim; have[racer] = 0; }
         if (!same) {
             const float a[3] = {tg[0], tg[1], tg[2]}, b[3] = {tg[4], tg[5], tg[6]}, c[3] = {tg[8], tg[9], tg[10]};
             const float co[3][3] = {{b[1] * c[2] - b[2] * c[1], b[2] * c[0] - b[0] * c[2], b[0] * c[1] - b[1] * c[0]},
@@ -1128,7 +1213,10 @@ void gx_draw_custom_racer(const uint32_t* board, const uint32_t* ground_mtx, uns
         m->embers = 1;
     }
     cr_emit(f, (const float (*)[3])sp, (const float (*)[3])sn, (const float (*)[2])m->uv, m->idx, m->prim, m->nprim, transform);
-    if (m->burn > 0) cr_burn(m, (const float (*)[3])sp, (const float (*)[3])sn, transform);
+    if (m->burn > 0) {
+        cr_burn(m, (const float (*)[3])sp, (const float (*)[3])sn, transform);
+        cr_contour(m, (const float (*)[3])sp, (const float (*)[3])sn, transform);
+    }
     if (m->gnprim) {
         /* the gear rides the joint the clips move it with (gear_joint), then the authored offset */
         uint32_t gt[12];

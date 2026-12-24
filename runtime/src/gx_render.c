@@ -2362,15 +2362,9 @@ void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer
                           * left behind (the racer's front is +z), not standing straight up */
         static const float at[3] = {0.0f, 0.60f, 0.15f}, back[3] = {0.0f, 0.10f, -1.0f};
         g_ca_place.gain = 1.7f;
-        if (flags & 512u) {  /* a flight figure (a phoenix): the fire is round all of it, wide and long */
-            static const float mid[3] = {0.0f, 0.55f, 0.20f};
-            g_ca_place.gain = 1.0f;  /* only round its body; its feathers burn by themselves (cr_burn; user, 2026-12-24) */
-            flame_place_draw(transform, mid, back, 0.50f, 1.7f, 0.75f, racer, 5);
-            g_ca_place.gain = 1.0f;
-            return;
-        }
+        if (flags & 512u) { g_ca_place.gain = 1.0f; return; }  /* a flight figure: its fire follows its own outline (gx_custom_racer.h cr_contour) */
         /* (radius 0.85 stood far off her body: user, 2026-12-24) */
-        flame_place_draw(transform, at, back, (flags & 1024u) ? 0.38f : 0.50f, 1.9f, 0.70f, racer, (flags & 256u) ? 6 : 5);  /* 1024: on foot (narrower than on a board) */  /* 256: the blue, quick flame */
+        flame_place_draw(transform, at, back, (flags & 1024u) ? 0.48f : 0.62f, 1.9f, 0.70f, racer, (flags & 256u) ? 6 : 5);  /* 1024: on foot (narrower than on a board) */  /* 256: the blue, quick flame */
         g_ca_place.gain = 1.0f;
         return;
     }
@@ -2382,7 +2376,7 @@ void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer
         static int old = -1;
         if (old < 0) old = getenv("SR_AURA_OLD") != NULL;  /* tests: the earlier aura made of the boost effect's pieces */
         if (old) { g_fx_charge = 1; boost_fx_draw(transform, (uint32_t)(platform_now_ns() / 16666667ull), racer, flags & 3u, 1); g_fx_charge = 0; }
-        else charge_aura_draw(transform, step, racer, flags & 3u);
+        else charge_aura_draw(transform, step, racer, (flags & 2048u) ? 5u : flags & 3u);
         return;
     }
     const int ended = (flags & 8u) != 0 || gold == 3;

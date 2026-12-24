@@ -55,6 +55,10 @@ def main():
                 js = [at.get("%s%d_%s" % (finger, q, side)) for q in (1, 2, 3)]
                 if None not in js and "Hand_" + side in at:
                     f.write("finger = %s %d %d %d %d %d\n" % (side, k, at["Hand_" + side], *js))
+        for i, n in enumerate(names):   # what the aura blows about
+            for t, deg in (("Hair1", 9), ("Hair2", 16), ("Skirt1", 10), ("Skirt2", 14), ("Tail1", 8), ("Tail2", 9), ("Tail3", 10), ("Tail4", 14), ("Ear_", 5)):
+                if n.startswith(t):
+                    f.write("ruffle = %d %d\n" % (i, deg))
         for n, y in (("Lip_btm_C", -0.022), ("Lip_btm_side_L", -0.017), ("Lip_btm_side_R", -0.017), ("Teeth_Low", -0.018)):
             if n in at:
                 f.write("mouth = %d 0 %g -0.002\n" % (at[n], y))

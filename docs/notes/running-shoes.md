@@ -281,3 +281,18 @@ blue; the tool rewrites them to sRGB [tested: PC race pictures beside the user's
   figure (512) 1.5 -> 0.50.
 - motion-map.ini `burn = <height>` (the phoenix: 0.11): the figure's own surface burns (`cr_burn`: six layers along the
   normals, blown back, a tiling flame pattern cut harder further out, added light) over an ember tint of its colours.
+
+## Phoenix take-off, start charge without a ball (2026-12-24)
+- The phoenix was stretched over the screen for its first ~9 frames: gx_custom_racer.h posed the nodes in file order,
+  but Blender's .glb does not list parents first, so a joint took its parent's place from the frame before (one level a
+  frame; at a change of figure, the other figure's). Parents are placed first now, for every animated .glb [tested:
+  frame by frame, 6670 on]. Two earlier guesses (the ease between poses, the blend between clips) were not it; both
+  stay switched off at a change of figure / for a figure with a single clip.
+- `cr_contour`: with `burn`, a thin rim of fire outside the figure's outline (its shape a little larger, set behind it);
+  the flame cone round the flight figure is gone. Boost flame radius 0.62 on a board, 0.48 on foot.
+- character.ini `spinball = no` (Blaze): the start charge keeps the start stance, no curled roll in Shoes jumps, no spin
+  sound (A9011E00) [tested: pictures, 0 requests in the log]. The start charge's aura is orange for a character of fire
+  (flag 2048, profile 5).
+- motion-map.ini `ruffle = <joint> <degrees>`: hair, tail, skirt, ears blown about by the aura (start charge, boost).
+- "Sonic's voice when she hits someone": the log shows only the rival's own hurt line (8199EA78 line 15, racer = the
+  rival, at 818C8A90) and her own attack clip; it is Sonic when Sonic is the one hit.

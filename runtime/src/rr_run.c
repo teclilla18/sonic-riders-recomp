@@ -1580,7 +1580,8 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
         ball_ok = st->a_release_age <= 8;
     }
     for (uint32_t s = 0; s < dsteps; s++) {
-        air_step(st, rstate, anim, !shoes, ball_ok);
+        int char_slots_no_spinball(uint32_t racer);
+        air_step(st, rstate, anim, !shoes, (ball_ok) && !char_slots_no_spinball(sk->racer));
         if (!sk->menu && g_drift.ok) {
             /* character.ini running_shoes_drift = mirror: the drift clips of the other side (the user saw Blaze lean
              * away from her turn with the borrowed clips; in numbers her pose equalled Sonic's: cause not found) */
@@ -1633,7 +1634,8 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
     {   /* start charge: the same curled roll as the Shoes' jump, held on the ground */
         /* The spin ball of the start charge: the character's own body curled up and whirled at the speed of the
          * skate gear's Lv. 2 spin attack (measured from captures), so the ball has that character's colours. */
-        int charge = !sk->menu && rs_racer_row(sk->racer) >= 0 && shoes_charge_ball(sk->racer);
+        int char_slots_no_spinball(uint32_t racer);  /* it charges standing, in its start stance (user, 2026-12-24) */
+        int charge = !sk->menu && rs_racer_row(sk->racer) >= 0 && shoes_charge_ball(sk->racer) && !char_slots_no_spinball(sk->racer);
         if (charge) {
             if (!st->charge) st->ball_t = 0.0f;
             st->ball = 1;

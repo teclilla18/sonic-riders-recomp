@@ -668,7 +668,8 @@ the draws of kinds 2 and 3, gx_charge_aura.h `fire_prop_flush` draws the flames.
   in each riding set: PWO 26, PWS 23, PWB 27, PAS 17 (70 frames, 30 a second).
 - `tools/zg_intro.py`: `other_start` puts another racer's in its place (Blaze on skates: Amy's), `own_start` writes
   the character's own from Zero Gravity (WK 08 with the board in hand; SW 08 with free hands for the Running Shoes).
-  Set per character in zg_build_characters.py `OWN_START`. Bikes keep the base's.
+  Set per character in zg_build_characters.py `OTHER_START`: Blaze does Amy's on every gear and on her Shoes (the
+  maintainer's pick, 2026-12-24; her own looked in pieces on the Shoes). `own_start` is kept but not used.
 - Writing a Ninja clip: tracks MUST be sorted by joint, and place, turn, shown/hidden within one (else the joints
   stand in the rest pose); moving turns use flags 0x3812 (three 16-bit angles) with mode 0x20200, places 0x101 / 0x201
   / 0x401 with 0x20002. The board in the hand hangs on node 1. Joint turn order: node flags 0x100 = X, Z, Y. Nodes 50

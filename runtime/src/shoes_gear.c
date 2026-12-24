@@ -391,6 +391,8 @@ void shoes_charge_sound(Cpu* c, uint32_t racer) {
     unsigned seat = (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE;
     if (seat >= 8 || !charge_sound[seat]) return;
     charge_sound[seat] = 0;
+    int char_slots_no_spinball(uint32_t racer);
+    if (char_slots_no_spinball(racer)) return;
     Cpu sound = *c;
     sound.r[3] = CHARGE_SOUND_ID;
     f_80089120(&sound);
