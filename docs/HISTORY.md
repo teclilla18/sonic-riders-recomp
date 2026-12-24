@@ -4349,3 +4349,12 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - Lists go round; a held stick stops at the ends. The small list beside the pause menu: docs/notes/achievements-list.md. [confirmed, PC, pictures]: 4:3 picture in a
   16:9 window and in a 4:3 window; right, down, round both ways, B back to Retry / Quit / Cancel, which still move, START back to the race.
 - The changed files compile for Switch, Switch 2 and Android. NOT tested: hands-on, split screen, phones and consoles, the cursor sound by ear.
+
+## 2026-12-24: RetroAchievements removed, achievement pictures
+
+- User: "Remove the log in stuff for retroachievement since we're doing our own", and pictures for ours. Out: the sign-in, their list,
+  `third_party/rl_achievements`, the pretend server, `console_byte`. Never released. Original Rules stays. Note: docs/archive/retroachievements.md.
+- Pictures from the `achievements` folder (docs/notes/achievements-list.md), copied by the Windows, Mac and iOS setups. [confirmed, PC, scripted]: PNG and JPEG, wide, tall and
+  tiny ones, on Mode Select, the F1 page, the pop-up and the pause list, grey while locked; a broken or misnamed file is logged and the coin stays.
+  The changed files compile for Switch, Switch 2 and Android 64.
+- NOT tested: phones, consoles, the setups' copy step on a device, the No-PC apps (their packing is separate).

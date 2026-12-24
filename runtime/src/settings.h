@@ -116,7 +116,7 @@ typedef struct Settings {
                            * online, as before). The host's choice online. */
     int lb_speed, lb_hold, lb_rings, lb_cost; /* Limit Break's parts (super_tuning.h), each on by default; they only
                                                * act with Limit Break (super_classic) on. The host's choice online. */
-    int original_rules; /* the original game's rules whatever the options say (settings_original_rules), for RetroAchievements */
+    int original_rules; /* the original game's rules whatever the options say (settings_original_rules) */
 } Settings;
 
 enum { FR_60, FR_AUTO, FR_30, FR_MODES };
@@ -178,7 +178,7 @@ void settings_release_online_rules(void);
 int settings_ring_hold(void);   /* the most rings a racer holds: 999 or 100 */
 int settings_levels45(void);    /* gear levels 4 and 5 in effect */
 int settings_keep_level(void);  /* levels are kept after losing rings */
-int settings_original_rules(void);  /* "Original rules" (Achievements page): every option that changes the game counts as off */
+int settings_original_rules(void);  /* "Original rules" (Mode Select, Achievements page): every option that changes the game counts as off */
 void settings_room_rules(void);     /* a room / recording is about to fix its rules from this machine's choices: without Original rules */
 int settings_story_choose(void); /* "Choose story character" in effect (never online or in a replay) */
 int settings_prize_rings(void); /* prize rings in effect (never online or in a replay) */

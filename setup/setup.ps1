@@ -798,10 +798,13 @@ $Extras = @(@("sonic-drift.rrdrift", "sonic-shoes-boost-aura.glb", "super-boost-
               "sonic-shoes.rrskate", "shadow-shoes.rrskate", "boost-fx.rrfx", "shadow-air-shoes.glb", "shadow-air-shoes.rrjets",
               "sonic-shoes-card.glb") |
     Where-Object { Test-Path -LiteralPath (Join-Path $Root $_) -PathType Leaf })
-$shoesDir = Join-Path $Root "running-shoes"
-if (Test-Path -LiteralPath $shoesDir -PathType Container) {
-    $Extras += @(Get-ChildItem -LiteralPath $shoesDir -Recurse -File | ForEach-Object {
-        "running-shoes/" + $_.FullName.Substring($shoesDir.Length + 1).Replace("\", "/") })
+# achievements: the achievements' pictures (docs/notes/achievements-list.md).
+foreach ($folder in @("running-shoes", "achievements")) {
+    $extraDir = Join-Path $Root $folder
+    if (Test-Path -LiteralPath $extraDir -PathType Container) {
+        $Extras += @(Get-ChildItem -LiteralPath $extraDir -Recurse -File | ForEach-Object {
+            "$folder/" + $_.FullName.Substring($extraDir.Length + 1).Replace("\", "/") })
+    }
 }
 
 # ---------------------------------------------------------------- install

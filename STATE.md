@@ -21,14 +21,11 @@ with v0.15.7. **Tested** on Windows only, scripted (docs/HISTORY.md). **Not test
 **Implemented:** 59 achievements, offline, on every platform, one list per game save (own_ach.c; docs/notes/achievements-list.md), shown on
 Mode Select, F1 > Achievements, beside the race's pause menu (right) and as pop-ups. **Tested** on Windows only, scripted: docs/HISTORY.md 2026-12-24. The changed files compile for
 Switch, Switch 2 and Android. **Not tested:** hands-on play, phones and consoles, online rooms, split screen, a real mission or repair, Survival.
-**Not accepted** yet. The badges are plain numbered coins until the user has pictures.
-
-## RetroAchievements on PC (2026-12-23, merged to main 2026-12-24, not released)
-
-**Implemented:** sign-in, list and pop-ups with badges and the ring sound (F1 > Achievements), Original Rules on Mode Select. **BLOCKED: the site
-supports only the European disc, so the USA game gets no achievements** (real sign-in, 2026-12-23). **Tested** on Windows only, scripted,
-with a pretend server and a made-up set (docs/notes/retroachievements.md). **Not tested:** a real unlock
-(needs a set for the USA disc), Mac. **Not accepted** yet.
+**Not accepted** yet.
+**Pictures** (branch claude/retroachievements, not merged): each shows its picture from the `achievements` folder beside the game, or a
+numbered coin while it has none; all setups copy the folder. The user supplies them. **Tested** on Windows only with made-up pictures.
+RetroAchievements (sign-in, their list) was removed 2026-12-24, never released: their set is for the European disc.
+**Original Rules** (Mode Select, F1 > Achievements) stays.
 
 ## Story Mode picker: up to four players in split screen (2026-12-23, in v0.15.7)
 

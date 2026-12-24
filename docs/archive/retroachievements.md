@@ -1,3 +1,5 @@
+> Removed 2026-12-24 (the user: our own achievements instead). Never released. The code is in git at fe9e6a3b.
+
 # RetroAchievements (PC)
 
 Code: `runtime/src/achievements.c` / `.h`, the page and the pop-up in `menu.cpp` (`tab_achievements`, `ach_button_box`,

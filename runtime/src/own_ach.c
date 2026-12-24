@@ -516,6 +516,7 @@ void own_ach_frame(void) {
 }
 
 int own_ach_on(void) { return g_on; }
+const char* own_ach_title(int number) { return number > 0 && number <= N_DEFS ? k_defs[number - 1].title : NULL; }
 unsigned own_ach_serial(void) { return g_serial; }
 int own_ach_slot(void) { return g_loaded ? (int)g_slot : 0; }
 const char* own_ach_paused(void) { return g_pause; }
@@ -535,7 +536,7 @@ int own_ach_items(AchItem* out, int max) {
             a->unlocked = pass;
             snprintf(a->title, sizeof a->title, "%s", d->title);
             snprintf(a->text, sizeof a->text, "%s", d->text);
-            snprintf(a->image, sizeof a->image, "own:%d%s", i + 1, pass ? "" : "_lock");
+            a->number = i + 1;
             int have = -1, of = 0;
             if (d->id >= PAIR0 && d->id < PAIR0 + 8 && d->id != PAIR0 + 6) {
                 int k = d->id - PAIR0;

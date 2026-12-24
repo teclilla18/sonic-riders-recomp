@@ -1,8 +1,8 @@
 # Our own achievements
 
 **Approved by the user 2026-12-24** (44 drafted, then the Running Gear cups, the Mission Mode set and the junk set added).
-Offline, no account, on every platform. The code is `runtime/src/own_ach.c`; the pictures are a coin with the number until
-the user supplies art. Written from scratch: the list on RetroAchievements was never opened or copied.
+Offline, no account, on every platform. The code is `runtime/src/own_ach.c` (what is earned) and
+`runtime/src/achievements.c` (list, pop-ups, pictures). Written from scratch: the list on RetroAchievements was never opened or copied.
 
 ## Rules
 
@@ -19,6 +19,18 @@ the user supplies art. Written from scratch: the list on RetroAchievements was n
 - "Rebuilt" needs every other one except the online extras.
 - "Good as Gold" and "Chaos Control" come together: the game gives the Chaos Emerald gear for 100 gold medals. Our Chaos
   Emerald option does not give either.
+
+## Pictures
+
+- Folder `achievements` beside the game (the phone's `files` folder, `/switch/sonicriders/`), PNG or JPEG, any size up to
+  4096 x 4096: the middle square is used, shown at 26 to 64 units, drawn from 128 x 128. Best supplied square, 256 x 256.
+- The name is the achievement's title; capitals, spaces and signs do not matter, so letters a file cannot have are left out:
+  `First Gust.png`, `Why Hover When You Can Run.png`. A number in front is ignored (`01 First Gust.png`). Only a number
+  (`1.png`) means that place in the list below; titles are safer, places move when one is added in between.
+- One picture each: the game makes the grey one. None: a coin with the number. Read when first shown; a new one needs a restart.
+  The log says how many were found, and names each file that fits no achievement (`[ach]`).
+- Shipping: `.local/release-extras/achievements/`; every setup copies the folder like `running-shoes/`. The No-PC apps' own
+  packing must be checked when the first pictures ship. Pictures are not in git.
 
 ## The list
 
