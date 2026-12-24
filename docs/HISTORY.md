@@ -4296,3 +4296,5 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - Same evening (user: "Build all of it"): RetroAchievements' own pop-up: slide, badges, gold for a finished set, the game's ring sound; badges
   in the list. Tested on Windows with the pretend server: pictures of each, the ring heard in two compared recordings (menu, race) [confirmed].
   Linux: builds, signs in. NOT tested: real badges from the site, by ear, hands-on.
+- Badges had been stretched to 80 and shrunk to 40 units; now their own size, equal to the site's pictures on every pixel (one real badge and its grey one,
+  2560x1440) [confirmed]; the finished set shows the game's icon. The Riders set's own badges are not seen yet (needs the user's sign-in).

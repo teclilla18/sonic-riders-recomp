@@ -32,3 +32,5 @@ its README.txt names the commit). Built for `--target host` only (`SR_RETROACH`)
 - Sound: the game's own ring pick-up, id A9013800 (81889620, asked only for a human racer), through 80089120 at the frame's end;
   not in an online room. The same tones come out in the menus and in a race (two recordings compared).
 - Tests: the pretend server draws badges; user "almost" has all but one, for the finished set.
+- Badges are drawn at their own 64 x 64 units, so nothing is resampled: with real pictures from the site (`RA_TEST_PICTURES`) the pop-up's badge and
+  the list's grey one equal the original on every pixel at 2560x1440. The game's icon (96 x 96, finished set) is averaged down to 64.

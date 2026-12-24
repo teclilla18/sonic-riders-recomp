@@ -2268,11 +2268,11 @@ void tab_achievements() {
                 snprintf(right, sizeof right, "%s%s%u points", items[i].progress, items[i].progress[0] ? "   " : "", items[i].points);
                 ImGui::PushID((int)items[i].id);
                 const ImVec2 at = ImGui::GetCursorScreenPos();
-                const float size = 40, row = ImGui::GetTextLineHeight() + 22.0f;
+                const float size = 64, row = size + 8;  /* the badge's own size: never stretched */
                 ImGui::Indent(size + 8);
-                base_row(items[i].title, right, pass_ ? kAccent : kDim, items[i].text, 0, 22.0f);
+                base_row(items[i].title, right, pass_ ? kAccent : kDim, items[i].text, 0, row - ImGui::GetTextLineHeight());
                 ImGui::Unindent(size + 8);
-                const ImVec2 b0(at.x, at.y + (row - size) * 0.5f), b1(b0.x + size, b0.y + size);
+                const ImVec2 b0(floorf(at.x), floorf(at.y + (row - size) * 0.5f)), b1(b0.x + size, b0.y + size);
                 if (ImGui::IsRectVisible(b0, b1))  /* only the badges on screen are fetched */
                     if (ImTextureData* tex = badge_texture(items[i].image, (int)size))
                         ImGui::GetWindowDrawList()->AddImage(ImTextureRef((ImTextureID)(uintptr_t)tex), b0, b1);
@@ -2364,7 +2364,7 @@ static void ach_toast_box() {
     ImFont* f = g_ra_font ? g_ra_font : ImGui::GetFont();
     ImFont* bold = g_ra_bold ? g_ra_bold : f;
     const bool done = t.kind == ACH_TOAST_COMPLETE;
-    const float w = 600, h = 96, badge = 80, edge = 8, tx0 = edge + badge + 14, tw = w - tx0 - 14;
+    const float w = 600, h = 80, badge = 64, edge = 8, tx0 = edge + badge + 14, tw = w - tx0 - 14;
     const float gone = t.age < ACH_TOAST_SLIDE_S ? 1.0f - t.age / ACH_TOAST_SLIDE_S
                      : t.age > ACH_TOAST_S - ACH_TOAST_SLIDE_S ? 1.0f - (ACH_TOAST_S - t.age) / ACH_TOAST_SLIDE_S : 0.0f;
     const float x = (OVERLAY_W - w) * 0.5f, y = OVERLAY_H - 40 - h + (h + 44) * gone * gone;
@@ -2391,9 +2391,9 @@ static void ach_toast_box() {
         dl->AddText(font, size, ImVec2(x + tx0 + 1.5f, y + ly + 1.5f), shadow, text);
         dl->AddText(font, size, ImVec2(x + tx0, y + ly), col, text);
     };
-    line(f, 17, 10, IM_COL32(64, 192, 224, 255), head);
-    line(bold, 25, 31, IM_COL32(255, 255, 255, 255), t.title);
-    line(f, 18, 65, IM_COL32(240, 224, 64, 255), t.text);
+    line(f, 16, 6, IM_COL32(64, 192, 224, 255), head);
+    line(bold, 23, 25, IM_COL32(255, 255, 255, 255), t.title);
+    line(f, 17, 55, IM_COL32(240, 224, 64, 255), t.text);
 }
 
 /* Internet races: a number pad for invite codes (10 or 15 digits), the code screen, approval and input delay. */

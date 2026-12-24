@@ -3,10 +3,12 @@
 
     fake_ra_server.py <port> <log file>      then run the game with SR_RA_HOST=http://127.0.0.1:<port> SR_RA_LOGIN=Player
 
-User "wrong" is refused; user "almost" has all but the first one. Badges are drawn here and served too. The small made-up set reads well-known addresses (docs/notes/game-addresses.md) the way a real
+User "wrong" is refused; user "almost" has all but the first one. Badges are drawn here and served too, or taken from
+the folder RA_TEST_PICTURES (badge.png, badge_lock.png, icon.png) to compare real ones. The small made-up set reads well-known addresses (docs/notes/game-addresses.md) the way a real
 one does: plain memory, the race module at the console's addresses, and through a pointer at 80002F00 (poked by the test)."""
 import http.server
 import json
+import os
 import struct
 import sys
 import urllib.parse
@@ -20,8 +22,8 @@ MEM = [("In a race", "Start any race", 5, "0xG21b8c0=8"),
        ("Rings", "Hold 100 rings", 10, "0xG%06x=100" % (RACER + 0xB98)),
        ("Too many", "Must not happen: more than 100 rings", 25, "0xG%06x>100_0xG21b8c0=8" % (RACER + 0xB98)),
        ("Never", "Cannot happen", 25, "0xG21b8c0=77")]
-SET = {"Success": True, "GameId": 1234, "Title": "Test Game", "ConsoleId": 16, "ImageIconUrl": "", "RichPresenceGameId": 1234,
-       "RichPresencePatch": "", "Sets": [{"AchievementSetId": 1, "GameId": 1234, "Title": None, "Type": "core", "ImageIconUrl": "",
+SET = {"Success": True, "GameId": 1234, "Title": "Test Game", "ConsoleId": 16, "ImageIconUrl": HOST + "/Badge/icon.png", "RichPresenceGameId": 1234,
+       "RichPresencePatch": "", "Sets": [{"AchievementSetId": 1, "GameId": 1234, "Title": None, "Type": "core", "ImageIconUrl": HOST + "/Badge/icon.png",
        "Achievements": [{"ID": 5501 + i, "Title": t, "Description": d, "Flags": 3, "Points": p, "MemAddr": m, "Author": "A",
                          "BadgeName": "%05d" % (i + 1), "BadgeURL": "%s/Badge/%05d.png" % (HOST, i + 1),
                          "BadgeLockedURL": "%s/Badge/%05d_lock.png" % (HOST, i + 1), "Created": 1367266583, "Modified": 1376929305} for i, (t, d, p, m) in enumerate(MEM)],
@@ -30,7 +32,11 @@ SET = {"Success": True, "GameId": 1234, "Title": "Test Game", "ConsoleId": 16, "
 
 def badge(path):
     """a 64 x 64 PNG: a coloured disc, another colour per achievement, grey when locked"""
-    n, lock = int(path[7:12]), "_lock" in path
+    icon, lock = "icon" in path, "_lock" in path
+    if os.environ.get("RA_TEST_PICTURES"):
+        with open(os.path.join(os.environ["RA_TEST_PICTURES"], "icon.png" if icon else "badge_lock.png" if lock else "badge.png"), "rb") as f:
+            return f.read()
+    n = 4 if icon else int(path[7:12])
     col = (130, 130, 130) if lock else ((230, 60, 60), (60, 60, 60), (70, 160, 250), (250, 200, 40), (90, 200, 90), (190, 90, 220))[n % 6]
     rows = b"".join(b"\0" + b"".join(bytes(col if (x - 32) ** 2 + (y - 32) ** 2 < 700 else (245, 245, 245)) for x in range(64))
                     for y in range(64))

@@ -70,6 +70,7 @@ static int g_ntoasts;
 static unsigned g_serial;
 static uint64_t g_toast_start, g_toast_asked;
 static int g_toast_sound;
+static char g_icon[160];  /* the game's own picture, for the finished set */
 static char g_dir[256], g_test_host[64];
 
 typedef struct { char url[160]; unsigned char* rgba; int state; } Badge;  /* state: 1 on its way, 2 here, 3 failed */
@@ -110,9 +111,12 @@ static void on_notice(const rl_ra_notice_t* n, void* ud) {
     case RL_RA_NOTICE_SIGN_IN_AGAIN:
     case RL_RA_NOTICE_SERVER_ERROR: message(n->text); break;
     case RL_RA_NOTICE_GAME_NOT_FOUND: message("RetroAchievements does not know this disc image."); break;
-    case RL_RA_NOTICE_GAME_READY: message(""); push_toast(ACH_TOAST_MESSAGE, n->title, n->text, 0, n->image_url); break;
+    case RL_RA_NOTICE_GAME_READY: message(""); 
+        snprintf(g_icon, sizeof g_icon, "%s", n->image_url);
+        push_toast(ACH_TOAST_MESSAGE, n->title, n->text, 0, n->image_url);
+        break;
     case RL_RA_NOTICE_UNLOCK: push_toast(ACH_TOAST_UNLOCK, n->title, n->text, n->points, n->image_url); break;
-    case RL_RA_NOTICE_COMPLETED: push_toast(ACH_TOAST_COMPLETE, n->title, n->text, 0, n->image_url); break;
+    case RL_RA_NOTICE_COMPLETED: push_toast(ACH_TOAST_COMPLETE, n->title, n->text, 0, n->image_url[0] ? n->image_url : g_icon); break;
     case RL_RA_NOTICE_DISCONNECTED: message("No connection. What you unlock is kept and sent later."); break;
     case RL_RA_NOTICE_RECONNECTED: message(""); break;
     default: break;
@@ -335,13 +339,24 @@ static int badge_path(const char* url, char* out, size_t n) {  /* .../Badge/0023
     return 1;
 }
 
-/* any size to 64 x 64 (the site's badges are 64 x 64 already) */
+/* The site's badges are 64 x 64 and stay as they are, pixel for pixel; its game icons are 96 x 96: averaged down to 64. */
 static unsigned char* badge_decode(const void* png, size_t len) {
     int w = 0, h = 0, comp;
     if (len < 8 || len > 1u << 20) return NULL;
     unsigned char* px = stbi_load_from_memory(png, (int)len, &w, &h, &comp, 4);
     unsigned char* out = px && w > 0 && h > 0 ? malloc(64 * 64 * 4) : NULL;
-    for (int i = 0; out && i < 64 * 64; i++) memcpy(out + i * 4, px + ((i / 64 * h / 64) * w + i % 64 * w / 64) * 4, 4);
+    for (int i = 0; out && i < 64 * 64; i++) {
+        /* source pixels under this one, weighted by the part covered (in 1/64 of a source pixel) */
+        const int x0 = i % 64 * w, x1 = x0 + w, y0 = i / 64 * h, y1 = y0 + h;
+        uint64_t sum[4] = {0};
+        for (int y = y0 / 64; y * 64 < y1; y++)
+            for (int x = x0 / 64; x * 64 < x1; x++) {
+                const int cw = (x1 < x * 64 + 64 ? x1 : x * 64 + 64) - (x0 > x * 64 ? x0 : x * 64);
+                const int ch = (y1 < y * 64 + 64 ? y1 : y * 64 + 64) - (y0 > y * 64 ? y0 : y * 64);
+                for (int c = 0; c < 4; c++) sum[c] += (uint64_t)px[((size_t)y * w + x) * 4 + c] * (unsigned)(cw * ch);
+            }
+        for (int c = 0; c < 4; c++) out[i * 4 + c] = (unsigned char)((sum[c] + (uint64_t)w * h / 2) / ((uint64_t)w * h));
+    }
     stbi_image_free(px);
     return out;
 }
