@@ -61,6 +61,9 @@ def main():
     ap.add_argument("--real-server", action="store_true",
                     help="no local server and no delay proxies: the games use the online server built into them "
                          "(this branch's builds have their own online version number, so only they can meet)")
+    ap.add_argument("--direct", action="store_true",
+                    help="let the games link up directly (they are on one network, so they would, and the delay "
+                         "proxies would be passed by); default: SR_DIRECT=0, everything through the proxies")
     ap.add_argument("--leave", action="append", default=[],
                     help="<seat>:<race frame>: that seat's window is asked to close once it has logged that race frame "
                          "(a player who closes the game: it says goodbye to the room first); the run goes on")
@@ -118,6 +121,8 @@ def main():
                        SR_SS_SHOT=args.shots, SR_SS_EXTRAP="1" if args.extrap else "0")
             if not args.real_server:
                 env["SR_RELAY"] = f"127.0.0.1:{args.relay_port + 10 + i}"
+                if not args.direct:
+                    env["SR_DIRECT"] = "0"
             for kv in args.env:
                 k, v = kv.split("=", 1)
                 env[k] = v
@@ -229,10 +234,18 @@ def report(logs, killed=()):
         print(f"race {k + 1}: final places of racers 1-8: {' | '.join(rows)}  -> {verdict}")
     # SR_SS_EVLOG=1: what happened to each racer (item box, ring, caught, knocked) as its owner's machine saw it,
     # against what the other machines saw happen to their copy of it (one race only).
+    # Events are compared within one race: the race frame gets the race's number in front (race 2, frame 1040 ->
+    # 2001040), so events of different races never pair up (they did, and showed as "missed").
     evs = []
     for t in texts:
-        evs.append([(int(m[1]), int(m[2]), int(m[3]), int(m[4]), (float(m[7]), float(m[8]), float(m[9])), int(m[5]), int(m[6]))
-                    for m in re.finditer(r"\[ssev\] r=(\d+) racer=(\d+) own=(\d) kind=(\d+) a=(-?\d+) b=(\d+) x=(\S+) y=(\S+) z=(\S+)", t)])
+        race, ev = 0, []
+        for line in t.splitlines():
+            if "state sync on" in line:
+                race += 1
+            m = re.search(r"\[ssev\] r=(\d+) racer=(\d+) own=(\d) kind=(\d+) a=(-?\d+) b=(\d+) x=(\S+) y=(\S+) z=(\S+)", line)
+            if m:
+                ev.append((int(m[1]) + race * 1000000, int(m[2]), int(m[3]), int(m[4]), (float(m[7]), float(m[8]), float(m[9])), int(m[5]), int(m[6])))
+        evs.append(ev)
     names = {2010: "item boxes", 2100: "rings", 2020: "caught by another racer's object", 1: "knocked by a powered-up racer"}
     owned = [{int(x) for x in re.findall(r"\[sspos\] r=\d+ racer=(\d+) own=1", t)} for t in texts]
     # A seat that left: its racer changed owner in the middle of the run and its log stops there. The comparisons

@@ -217,13 +217,13 @@ static void ss_flush(const uint8_t* m, int len) {
     }
     if (seats) { int k = send_seats(seats, m, len); g_ss_st.pkts += (unsigned)k; g_ss_st.bytes += (unsigned)(k * len); }
 }
-enum { SS_DYN_MAX = 48, SS_EVQ = 8, SS_EV_SENDS = 6, SS_PEND = 48 };
+enum { SS_DYN_MAX = 48, SS_EVQ = 16, SS_EV_SENDS = 6, SS_PEND = 96 };  /* lists in a packet: 100 + 8 + 116 bytes at most (one length byte) */
 /* Pickups (item boxes, rings): what a racer we own took, sent with the racer for SS_EV_SENDS sends; and what the
  * racers owned elsewhere took, until the object's own task has run its "taken" code here. */
 typedef struct { uint8_t seq, left; uint16_t kind; uint32_t id; } SsEv;
 static SsEv g_ss_ev_out[SS_RACERS][SS_EVQ];
 static uint8_t g_ss_ev_seq[SS_RACERS];
-static uint8_t g_ss_ev_seen[SS_RACERS][16]; static uint8_t g_ss_ev_seen_n[SS_RACERS];
+static uint8_t g_ss_ev_seen[SS_RACERS][32]; static uint8_t g_ss_ev_seen_n[SS_RACERS];
 static struct { uint8_t on, racer; uint16_t kind; uint32_t id, until; } g_ss_pend[SS_PEND];
 static int g_ss_pend_n;
 static uint32_t g_ss_fin_r[SS_RACERS];  /* the race frame, on its owner's machine, at which the racer finished (0: not yet) */
@@ -379,10 +379,10 @@ static void ss_handle(int p, const uint8_t* m, int len) {
             for (unsigned k = 0; k + 7 <= n; k += 7) {
                 uint8_t seq = m[at + k];
                 int known = 0;
-                for (int q = 0; q < 16 && q < g_ss_ev_seen_n[i]; q++) known |= g_ss_ev_seen[i][q] == seq;
+                for (int q = 0; q < 32 && q < g_ss_ev_seen_n[i]; q++) known |= g_ss_ev_seen[i][q] == seq;
                 if (known) continue;
-                g_ss_ev_seen[i][g_ss_ev_seen_n[i] % 16] = seq;
-                if (g_ss_ev_seen_n[i] < 32) g_ss_ev_seen_n[i]++; else g_ss_ev_seen_n[i] = 16 + (g_ss_ev_seen_n[i] + 1) % 16;
+                g_ss_ev_seen[i][g_ss_ev_seen_n[i] % 32] = seq;
+                if (g_ss_ev_seen_n[i] < 64) g_ss_ev_seen_n[i]++; else g_ss_ev_seen_n[i] = 32 + (g_ss_ev_seen_n[i] + 1) % 32;
                 for (int q = 0; q < SS_PEND; q++) {
                     if (g_ss_pend[q].on) continue;
                     g_ss_pend[q].on = 1; g_ss_pend[q].racer = (uint8_t)i;
@@ -965,12 +965,26 @@ void ss_state_post(Cpu* c) {
 static int g_ss_pick_forced;
 static int ss_pick_on(void) { static int on = -1; if (on < 0) { const char* e = getenv("SR_SS_PICKUPS"); on = e ? atoi(e) : 1; } return on; }
 static uint32_t ss_obj_id(uint32_t task) {
+    /* An object that was there when the room switched to state sync has the same task at the same address on
+     * every machine (memory was equal then): its address names it, wherever the object is by now. The place it
+     * is at did not hold up as a name: rings that fly to a Chaos Emerald rider are somewhere else on each
+     * machine at the moment they are taken (2026-12-24, after main gave every Chaos Emerald rider the Super
+     * tuning online: of 63 rings Super Shadow took, the other machine applied 11). Top bit set = named by
+     * address; an object made since (a ring a racer dropped) keeps the name made from its place. */
+    {
+        uint32_t off = task - 0x80000000u;
+        if (g_ss_ram0 && off >= 16 && off + 0x20u <= GUEST_RAM_SIZE &&
+            !memcmp(mem_phys(off), g_ss_ram0 + off, 4) && !memcmp(mem_phys(off + 0x10u), g_ss_ram0 + off + 0x10u, 4) &&
+            !memcmp(mem_phys(off + 0x16u), g_ss_ram0 + off + 0x16u, 2))
+            return 0x80000000u | (off & 0x03FFFFFFu);
+    }
     uint32_t work = ld32(task + 0x10u);
     if (work < 0x80000000u || work >= 0x81C00000u) return 0;
     uint32_t obj = ld32(work + 0x24u);
     if (obj < 0x80000000u || obj >= 0x81C00000u) return 0;
     uint32_t h = 2166136261u ^ ld16(task + 0x16u);
     for (uint32_t k = 0; k < 12; k++) h = (h ^ ld8(obj + 0x3Cu + k)) * 16777619u;
+    h &= 0x7FFFFFFFu;
     return h ? h : 1;
 }
 /* at the object's task, where it found a racer touching it (toucher: that racer's task, +0x1C its number): 1 = not here */
