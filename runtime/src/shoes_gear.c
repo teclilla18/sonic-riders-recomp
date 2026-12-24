@@ -499,6 +499,42 @@ void shoes_grind_step(uint32_t racer) {
  * and braking cost what they always do. Shared game state: the same on every machine online. */
 #define MOMENTUM_SHARE 0.4f  /* of the game's own loss */
 static uint8_t g_momentum[8];
+/* Hills (user, 2026-12-24, after a Sonic Frontiers physics mod's feel; our own code and numbers): while they ride without
+ * boosting, a climb costs speed and a descent adds a lot of it, past top speed too; on the flat it then only fades. The
+ * slope is the racer's own way over the last steps: shared game state. */
+#define HILL_DOWN 1.6f     /* km/h a step at a straight drop: a 30 degree descent gives half of it, 48 km/h a second */
+#define HILL_UP 0.6f       /* on top of the game's own loss */
+#define HILL_MAX 320.0f    /* km/h a descent can reach */
+#define HILL_FLAT 0.04f    /* gentler than this is flat */
+static struct { float x, y, z, slope, last; uint32_t step; uint8_t on, boost, fast; } g_hill[8];
+static void shoes_hill_step(uint32_t racer, unsigned seat, unsigned state) {
+    static float down = -1, up;
+    if (down < 0) { const char* e = getenv("SR_HILLS"); down = HILL_DOWN; up = HILL_UP; if (e) sscanf(e, "%f,%f", &down, &up); }  /* tests */
+    const uint32_t now = ld32(SCENE_STEP);
+    const float x = ldf32(racer + 0x1E4u), y = ldf32(racer + 0x1E8u), z = ldf32(racer + 0x1ECu);
+    const float dx = x - g_hill[seat].x, dy = y - g_hill[seat].y, dz = z - g_hill[seat].z, way = sqrtf(dx * dx + dy * dy + dz * dz);
+    const int boost = (ld32(racer + R_ACTION) & BOOST_ACTIVE) != 0;
+    float speed = ldf32(racer + R_SPEED);
+    if (g_hill[seat].on && now == g_hill[seat].step) return;
+    const int follows = g_hill[seat].on && now == g_hill[seat].step + 1u && state == 5u && isfinite(way) && way > 0.05f && way < 4.0f;
+    g_hill[seat].slope = follows ? g_hill[seat].slope + (dy / way - g_hill[seat].slope) * 0.25f : 0.0f;
+    const float slope = g_hill[seat].slope;
+    /* a boost sets its own speed, some steps after its flag: never a slower one than he already has */
+    if (!boost) g_hill[seat].fast = 0;
+    else if (g_hill[seat].boost < 10u && follows && g_hill[seat].last > speed) {
+        stf32(racer + R_SPEED, speed = g_hill[seat].last);
+        g_hill[seat].fast = 1;
+    }
+    if (follows && !boost && speed > 0.0f) {
+        if (slope < -HILL_FLAT && speed * 216.0f < HILL_MAX) {
+            speed += -slope * down / 216.0f;
+            stf32(racer + R_SPEED, speed);
+            if (speed > ldf32(racer + 0xAB4u)) g_momentum[seat] = 1;
+        } else if (slope > HILL_FLAT && speed * 216.0f > 60.0f) stf32(racer + R_SPEED, speed -= slope * up / 216.0f);
+    }
+    g_hill[seat].x = x; g_hill[seat].y = y; g_hill[seat].z = z;
+    g_hill[seat].last = speed; g_hill[seat].step = now; g_hill[seat].boost = (uint8_t)(!boost ? 0 : g_hill[seat].boost < 255u ? g_hill[seat].boost + 1 : 255); g_hill[seat].on = 1;
+}
 /* patches.txt 818160CC, every racer once per step */
 void shoes_momentum_note(uint32_t racer) {
     const uint32_t d = racer - GAME_PLAYERS;
@@ -508,10 +544,11 @@ void shoes_momentum_note(uint32_t racer) {
     if (log < 0) log = getenv("SR_MOMENTUMLOG") != NULL;
     const unsigned state = ld8(racer + 0x1034u);
     if (log && d == 0 && ld32(SCENE_STEP) % 10u == 0)
-        rt_log("[momentum] step %u state %u speed %.1f top %.1f boost %d kept %d place %.1f %.1f %.1f", ld32(SCENE_STEP), state,
-               ldf32(racer + R_SPEED) * 216.0f, ldf32(racer + 0xAB4u) * 216.0f, (ld32(racer + R_ACTION) & BOOST_ACTIVE) != 0, *m,
+        rt_log("[momentum] step %u state %u speed %.1f top %.1f boost %d kept %d slope %.2f place %.1f %.1f %.1f", ld32(SCENE_STEP), state,
+               ldf32(racer + R_SPEED) * 216.0f, ldf32(racer + 0xAB4u) * 216.0f, (ld32(racer + R_ACTION) & BOOST_ACTIVE) != 0, *m, g_hill[0].slope,
                ldf32(racer + 0x1E4u), ldf32(racer + 0x1E8u), ldf32(racer + 0x1ECu));
-    if (!shoes_sonic_racer(racer) && !shadow_shoes_racer(racer)) { *m = 0; return; }
+    if (!shoes_sonic_racer(racer) && !shadow_shoes_racer(racer)) { *m = 0; g_hill[d / GAME_PLAYER_SIZE].on = 0; return; }
+    shoes_hill_step(racer, d / GAME_PLAYER_SIZE, state);
     if (ld32(racer + R_ACTION) & BOOST_ACTIVE) *m = 1;
     /* a jump keeps it (its own ceiling is higher); a trick off a ramp has its own speeds */
     else if (*m && ((state >= 8u && state <= 13u) || state == 0x16u || (state == 5u && ldf32(racer + R_SPEED) <= ldf32(racer + 0xAB4u)))) *m = 0;
@@ -524,7 +561,9 @@ int shoes_momentum_kept(uint32_t racer) {
 float shoes_momentum_ease(uint32_t racer, float before, float after) {
     const uint32_t d = racer - GAME_PLAYERS;
     if (d >= 8u * GAME_PLAYER_SIZE || d % GAME_PLAYER_SIZE || !g_momentum[d / GAME_PLAYER_SIZE] || !(after < before)) return after;
-    if (ld32(racer + R_ACTION) & BOOST_ACTIVE) return after;
+    if (ld32(racer + R_ACTION) & BOOST_ACTIVE) {  /* the boost's own speed, unless he came in faster: that fades slowly */
+        if (!g_hill[d / GAME_PLAYER_SIZE].fast) return after;
+    } else if (g_hill[d / GAME_PLAYER_SIZE].slope < -HILL_FLAT) return before;  /* downhill nothing is lost */
     static float share = -1;
     if (share < 0) { const char* e = getenv("SR_MOMENTUM"); share = e ? (float)atof(e) : MOMENTUM_SHARE; }  /* tests: 1 = the game's own */
     return before - (before - after) * share;

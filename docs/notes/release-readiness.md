@@ -57,3 +57,6 @@ Underlying character rights belong to SEGA (README: "Sonic Riders is © SEGA"); 
 - 2026-12-24: Shadow's doom wings (credited to Guilherme Navarro as supplied): the files inside carry the names a game's
   own assets have (`chr_shadow_dwing`, `Dwing1_L`, `_abd/_prm/_nrm` textures: Shadow Generations' naming). Local content
   only (not in git); the maintainer decides with this in view before a release includes them.
+- 2026-12-24: the maintainer's decision: the Silver / Blaze / Shoes work of this branch goes into a release once it is
+  finished (not yet). To settle per item at that point: files taken from a game disc (Blaze's Zero Gravity voice
+  clips) cannot be in a public download under CLAUDE.md rule 1; the wings' file names (entry above).

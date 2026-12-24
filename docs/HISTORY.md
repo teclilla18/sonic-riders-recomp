@@ -4761,3 +4761,9 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - Lists go round; a held stick stops at the ends. The small list beside the pause menu: docs/notes/achievements-list.md. [confirmed, PC, pictures]: 4:3 picture in a
   16:9 window and in a 4:3 window; right, down, round both ways, B back to Retry / Quit / Cancel, which still move, START back to the race.
 - The changed files compile for Switch, Switch 2 and Android. NOT tested: hands-on, split screen, phones and consoles, the cursor sound by ear.
+
+## 2026-12-24 · Hill momentum for Sonic's and Shadow's Shoes (Silver/Blaze branch, user request)
+
+- Riding without a boost: descents add speed past top speed, climbs cost it, the flat only fades it (docs/notes/running-shoes.md). [confirmed, PC logs, Metal City,
+  both]: 178 -> 232 km/h on the first descent, then fading on the flat and faster on the climb. First try also sped up a boost downhill; fixed.
+- NOT tested: by hand, other tracks, online. The numbers are ours by feel, not taken from the Frontiers mod the user named.
