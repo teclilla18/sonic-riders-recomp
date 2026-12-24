@@ -271,3 +271,13 @@ blue; the tool rewrites them to sRGB [tested: PC race pictures beside the user's
   lists are written by tools/shoes_model_follow.py from the joint names. This rig's eyelid joints carry no points
   (no blinking). Draw side only: nothing the game or an online session sees.
   [tested: PC pictures: intro, start, run, boost, flight.]
+
+## Boost hits, smaller auras, burning phoenix (2026-12-24)
+- "She hurts nobody when boosting on her Shoes" [reproduced, SR_ATKLOG, same script as Sonic's]: the hit landed but the
+  rival stayed in state 5. The knockdown's kind goes by the attacker's character (`shoes_knock_type`): Blaze's rivals
+  got Wave's dynamite kind, which ends at once when the attacker does not stop. A racer on its Running Shoes now gives
+  kind 0 like Sonic [tested: state 22, speed 1.0 -> 0.3, attacker stays in 5, the same as Sonic's log].
+- Boost flame (gx_draw_boost_aura flag 128): radius 0.85 -> 0.50 on a board, 0.38 on foot (flag 1024); round the flight
+  figure (512) 1.5 -> 0.50.
+- motion-map.ini `burn = <height>` (the phoenix: 0.11): the figure's own surface burns (`cr_burn`: six layers along the
+  normals, blown back, a tiling flame pattern cut harder further out, added light) over an ember tint of its colours.

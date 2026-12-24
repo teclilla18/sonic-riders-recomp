@@ -662,3 +662,16 @@ the draws of kinds 2 and 3, gx_charge_aura.h `fire_prop_flush` draws the flames.
   not tell E41 from E42). Her picks live in voices/Blaze/p06-zero-gravity/ (local only, never shipped).
 - Lesson: a plain-glTF figure coloured by factors needs tools/glb_display_colors.py; fur shells can be lifted
   towards white in tools/shoes_model_glb_blender.py (4th argument, Blaze: 0.8).
+
+## The walk-up before the countdown (2026-12-24)
+- It is animation 86 (races start with 66, 86 comes at step 365) = the clip whose file name ends in `_start.gnm`, one
+  in each riding set: PWO 26, PWS 23, PWB 27, PAS 17 (70 frames, 30 a second).
+- `tools/zg_intro.py`: `other_start` puts another racer's in its place (Blaze on skates: Amy's), `own_start` writes
+  the character's own from Zero Gravity (WK 08 with the board in hand; SW 08 with free hands for the Running Shoes).
+  Set per character in zg_build_characters.py `OWN_START`. Bikes keep the base's.
+- Writing a Ninja clip: tracks MUST be sorted by joint, and place, turn, shown/hidden within one (else the joints
+  stand in the rest pose); moving turns use flags 0x3812 (three 16-bit angles) with mode 0x20200, places 0x101 / 0x201
+  / 0x401 with 0x20002. The board in the hand hangs on node 1. Joint turn order: node flags 0x100 = X, Z, Y. Nodes 50
+  and 51 of Wave's model have angles that disagree with their bind matrices: take the matrices.
+- Gear kinds: byte +4 of a gear record (0 board, 1 bike: ids 35-40, 2 skates: 25-34).
+  [tested: PC pictures: board, Running Shoes, skate gear 25.]

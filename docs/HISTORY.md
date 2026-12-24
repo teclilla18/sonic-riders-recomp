@@ -4376,3 +4376,4 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - 2026-12-23: Blaze's phoenix form: Fly type on her Shoes (patch 818F2470), a flight figure drawn while state 0x13 with her fire round it [tested: PC log and pictures]. Her Zero Gravity voice from the player's disc (tools/zg_voice.py).
 - 2026-12-23: Blaze on her Shoes: the model's body with her own Zero Gravity head drawn by the game (head-only body pack with the skinned mesh's other points folded away, `pin`) [tested: PC pictures].
 - 2026-12-24: Blaze on her Shoes is one model again (own head at 0.9 size, same light as the body); fingers follow the game's hand shape, mouth follows her voice clip; Norberto3D's bird back [tested: PC pictures].
+- 2026-12-24: Blaze: boosting on her Shoes hurts rivals (knockdown kind), tighter boost flames, the phoenix's feathers burn, her own Zero Gravity walk-up before the countdown (Amy's on skates) [tested: PC logs and pictures].

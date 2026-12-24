@@ -2880,7 +2880,7 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
         if (psychic) {  /* an added character the game draws itself: its own effect (not Super Sonic's gold) */
             Mtx aura;
             m_mul(aura, X, base);
-            gx_boost_aura(&aura[0][0], ld32(STEP_COUNTER), (unsigned)ri, 0, psychic == 3 ? (128u | (registry_flight_form(ri) ? 512u : rs_racer_row(racer) >= 0 && ld8(racer + 0x102Eu) >= 2 ? 256u : 0u)) : g_hold_fx == 2 ? 64u : 32u);  /* 256: on its Running Shoes at level 3 the boost flame is blue */
+            gx_boost_aura(&aura[0][0], ld32(STEP_COUNTER), (unsigned)ri, 0, psychic == 3 ? (128u | (registry_flight_form(ri) ? 512u : rs_racer_row(racer) < 0 ? 0u : ld8(racer + 0x102Eu) >= 2 ? 256u | 1024u : 1024u)) : g_hold_fx == 2 ? 64u : 32u);  /* 256: on its Running Shoes at level 3 the boost flame is blue */
         }
         int ended = aura_only(racer) ? boost_fx_ended(ri, (ld32(racer + 0xA28u) & 0x400u) != 0, ld32(STEP_COUNTER)) : -1;
         if (ended >= 0) {  /* Super Sonic: boosting, or the shared effect is still fading out */
@@ -2956,7 +2956,7 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     if (psychic) {  /* the cyan hold around the attacker and around the racer it has caught */
         Mtx aura;
         m_mul(aura, X, base);
-        gx_boost_aura(&aura[0][0], ld32(STEP_COUNTER), (unsigned)ri, 0, psychic == 3 ? (128u | (registry_flight_form(ri) ? 512u : rs_racer_row(racer) >= 0 && ld8(racer + 0x102Eu) >= 2 ? 256u : 0u)) : g_hold_fx == 2 ? 64u : 32u);  /* 256: on its Running Shoes at level 3 the boost flame is blue */
+        gx_boost_aura(&aura[0][0], ld32(STEP_COUNTER), (unsigned)ri, 0, psychic == 3 ? (128u | (registry_flight_form(ri) ? 512u : rs_racer_row(racer) < 0 ? 0u : ld8(racer + 0x102Eu) >= 2 ? 256u | 1024u : 1024u)) : g_hold_fx == 2 ? 64u : 32u);  /* 256: on its Running Shoes at level 3 the boost flame is blue */
         static int shots = -1;
         static uint32_t last_shot;
         if (shots < 0) shots = getenv("SR_ATKSHOT") != NULL;  /* tests: pictures while a psychic attack is on */

@@ -1698,7 +1698,10 @@ uint32_t shoes_attack_entry(uint32_t racer, uint32_t victim, uint32_t entry) {
 uint32_t shoes_knock_type(uint32_t victim, uint32_t type) {
     uint32_t v = (victim - GAME_PLAYERS) / GAME_PLAYER_SIZE;
     uint32_t attacker = ld32(victim + 0xF38u);
-    return knock_matches(v, victim, attacker) && super_shadow_racer(attacker) ? 0u : type;
+    /* The knockdown's kind goes by the attacker's character. A character on its Running Shoes runs through rivals as
+     * Sonic does, whoever it is built on: Blaze's rivals got Wave's dynamite kind, which ends at once when the
+     * attacker does not stop, and rode on unhurt (user, 2026-12-24). */
+    return knock_matches(v, victim, attacker) && (super_shadow_racer(attacker) || shoes_racer_on(attacker)) ? 0u : type;
 }
 
 /* patches.txt 818C8918 (before): r4 = this, 0 keeps the knockdown going */

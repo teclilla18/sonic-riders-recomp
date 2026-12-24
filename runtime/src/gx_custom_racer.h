@@ -40,6 +40,8 @@ typedef struct {
     int follow[1024]; int nfollow; int follow_gear;
     int finger[2][5][3]; int nfinger;  /* "finger = <L|R> <0 thumb .. 4 little> <three joints>": they take the hand shape the game shows */
     int hand_joint[2];
+    int embers;
+    float burn;  /* "burn = <height>": its surface is on fire, flames that high grow out of it (cr_burn) */
     int mouth_joint[16]; float mouth_move[16][3]; int nmouth;  /* "mouth = <joint> <x y z>": moved so far when she speaks loudest */
     unsigned char pin[1024];  /* "pin = <joint> ..." (with follow_bones = own): that joint stands where its base joint is,
                                * not where its own parent puts it (a neck that must meet a head the game draws) */
@@ -301,6 +303,7 @@ static int cr_load(CrModel* m, unsigned racer) {
             }
             continue;
         }
+        if (!strcmp(key, "burn")) { m->burn = (float)atof(val); continue; }
         if (!strcmp(key, "mouth")) {
             int jn; float v[3];
             if (m->nmouth < 16 && sscanf(val, "%d %f %f %f", &jn, &v[0], &v[1], &v[2]) == 4 && jn >= 0 && jn < 1024) { m->mouth_joint[m->nmouth] = jn; memcpy(m->mouth_move[m->nmouth++], v, sizeof v); }
@@ -739,6 +742,79 @@ static int cr_follow(CrModel* m, unsigned racer, float (*jm)[16], float* gear16)
     return 1;
 }
 
+/* --- a figure on fire ---
+ * Thin layers of its own surface, each a little further out along the normals and blown back, carry a flame pattern that
+ * streams towards the tail; the pattern is cut harder the further out a layer is, so tongues stand off the feathers.
+ * Added light, colours from yellow at the surface to deep red at the tips. */
+enum { BURN_LAYERS = 6, BURN_TEX = 128 };
+static int cr_burn_texture(int layer) {
+    static int id[BURN_LAYERS], made;
+    if (!made) {
+        made = 1;
+        for (int l = 0; l < BURN_LAYERS; l++) {
+            id[l] = -1;
+            uint8_t* px = malloc(BURN_TEX * BURN_TEX * 4);
+            if (!px) continue;
+            const float cut = 0.34f + 0.30f * (float)l / (BURN_LAYERS - 1);
+            for (int y = 0; y < BURN_TEX; y++)
+                for (int x = 0; x < BURN_TEX; x++) {
+                    float v = 0, w = 0.5f;
+                    for (int o = 0, per = 5; o < 4; o++, per *= 2, w *= 0.5f) {  /* tiling value noise */
+                        const float fx = (float)x * (float)per / BURN_TEX, fy = (float)y * (float)per / BURN_TEX;
+                        const int ix = (int)fx, iy = (int)fy;
+                        float tx = fx - (float)ix, ty = fy - (float)iy;
+                        tx = tx * tx * (3 - 2 * tx); ty = ty * ty * (3 - 2 * ty);
+                        const float a = ca_hash(ix % per, iy % per, 90 + o), b = ca_hash((ix + 1) % per, iy % per, 90 + o);
+                        const float c = ca_hash(ix % per, (iy + 1) % per, 90 + o), d = ca_hash((ix + 1) % per, (iy + 1) % per, 90 + o);
+                        v += w * ((a + (b - a) * tx) * (1 - ty) + (c + (d - c) * tx) * ty);
+                    }
+                    uint8_t* p = px + (size_t)(y * BURN_TEX + x) * 4;
+                    p[0] = p[1] = p[2] = 255;
+                    p[3] = (uint8_t)(255.0f * ca_smooth(cut, cut + 0.17f, v / 0.9375f));
+                }
+            id[l] = gx_texture_from_rgba(BURN_TEX, BURN_TEX, px);
+        }
+    }
+    return id[layer];
+}
+static void cr_burn(const CrModel* m, const float (*pos)[3], const float (*nrm)[3], const uint32_t* transform) {
+    const float t = (float)((double)(platform_now_ns() % 3600000000000ull) / 1e9);
+    for (int l = 0; l < BURN_LAYERS; l++) {
+        const int tex = cr_burn_texture(l);
+        const float k = (float)l / (BURN_LAYERS - 1);
+        const float out = m->burn * (0.03f + 0.97f * k), back = m->burn * 1.5f * k * k, flow = t * (1.5f + 0.5f * k);
+        const float light = 0.34f + 0.30f * k;  /* faint on the feathers, so the bird is still seen; the tongues carry the fire */
+        const float red = 1.0f, green = 0.46f - 0.26f * k, blue = 0.06f * (1.0f - k);
+        for (int p = 0; p < m->nprim; p++) {
+            const CrPrim* cp = &m->prim[p];
+            if (cp->hidden || tex < 0) continue;
+            GxFrame* f = frame();
+            if (f->nverts + cp->count > f->cap_verts) gx_decode_sync();
+            f->verts = grow(f->verts, &f->cap_verts, f->nverts + cp->count, sizeof *f->verts);
+            f->idx = grow(f->idx, &f->cap_idx, f->nidx + cp->count, sizeof *f->idx);
+            const uint32_t first = f->nidx;
+            for (uint32_t i = 0; i < cp->count; i++) {
+                const uint32_t v = m->idx[cp->first + i];
+                const float* q = pos[v];
+                const float* n = nrm[v];
+                const float ln = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]), s = ln > 0 ? out / ln : 0;
+                const float sway = sinf(t * 9.0f + q[0] * 5.0f + q[2] * 7.0f) * m->burn * 0.22f * k;
+                f->idx[f->nidx++] = f->nverts;
+                GxVertex* o = &f->verts[f->nverts++];
+                memset(o, 0, sizeof *o);
+                o->pos[0] = q[0] + n[0] * s + sway;
+                o->pos[1] = q[1] + n[1] * s + back * 0.45f;
+                o->pos[2] = q[2] + n[2] * s - back;
+                o->nrm[1] = 1.0f;
+                o->col[0][0] = red; o->col[0][1] = green; o->col[0][2] = blue; o->col[0][3] = light;
+                o->tex[0][0] = q[0] * 1.15f + q[1] * 0.80f + 0.13f * (float)l;
+                o->tex[0][1] = q[2] * 0.55f + flow;
+            }
+            aura_submit(f, transform, first, tex, 0);
+        }
+    }
+}
+
 void gx_draw_custom_racer(const uint32_t* board, const uint32_t* ground_mtx, unsigned racer, int anim_id, float time,
                           int anim_from, float phase_from, float phase, float weight) {
     if (g_drop || racer >= 8) return;
@@ -1046,7 +1122,13 @@ void gx_draw_custom_racer(const uint32_t* board, const uint32_t* ground_mtx, uns
     GxFrame* f = frame();
     const uint32_t tag = g_gx.xf_reg[GX_XR_RACER];
     g_gx.xf_reg[GX_XR_RACER] = 0;  /* our own draws: no racer colour adjustment */
+    if (m->burn > 0) {  /* its own colours show through as embers */
+        static const float ember[3] = {0.95f, 0.50f, 0.30f};
+        for (int p = 0; p < m->nprim; p++) for (int k = 0; k < 3; k++) if (!m->embers) m->prim[p].color[k] *= ember[k];
+        m->embers = 1;
+    }
     cr_emit(f, (const float (*)[3])sp, (const float (*)[3])sn, (const float (*)[2])m->uv, m->idx, m->prim, m->nprim, transform);
+    if (m->burn > 0) cr_burn(m, (const float (*)[3])sp, (const float (*)[3])sn, transform);
     if (m->gnprim) {
         /* the gear rides the joint the clips move it with (gear_joint), then the authored offset */
         uint32_t gt[12];
