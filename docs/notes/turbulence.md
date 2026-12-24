@@ -32,8 +32,9 @@ Addresses are this build's (REL at 0x81800000). Found 2026-12-24 on PC with prob
 - A racer kept out rides on as if the stream was not there (state stays 5, speed normal). Holding Y while reaching a
   stream enters at once, like the original.
 - The prompt: `turb_button_prompt(racer index)` is true for 4 scene steps (0x8021BB64) after the last refused entry.
-  gx_render.c `charge_gauge_frame` draws it through the view's own air-meter plate (gx_turb_prompt.h: picture made in
-  code, a grey round Y). Place: low, right of the middle; smaller in a split screen.
+  gx_render.c `charge_gauge_frame` draws it through the view's own air-meter plate (gx_turb_prompt.h). The picture is
+  the GameCube Y button from Xelu's CC0 prompt pack, embedded as pixels in turb_y_icon.h (the user's icon pack,
+  2026-12-24; its black background cut away; source and licence in that file and the README credits). Place: low, right of the middle; smaller in a split screen.
 - Settings: F1 > Gameplay and the launcher's Game page, "Turbulence with Y". Original rules: off. Online and in
   recordings it is game state: the host's value goes out in WELCOME (byte 7 bit 6), a recording keeps it in header
   flag `REC_TURB_BUTTON` (1 << 29; older recordings: off). **NET_COMPAT 65** (52-64 are used on the unreleased

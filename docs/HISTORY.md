@@ -4416,4 +4416,7 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - NOT tested: hands-on play, three- and four-player split screen (my scripted four-player route gave a picture with one HUD
   and one button; not looked into), other tracks, Story / Mission / Survival, Running Gear, Switch / Android / other builds
   (not compiled), widescreen pictures.
+- Later the same day: the user supplied a button icon pack; the prompt now shows its GameCube Y (Xelu, CC0; turb_y_icon.h,
+  black background cut away) instead of the drawn round button. Pictures of one player and two-player split looked at
+  [confirmed]. The pack's bigger idea (a Button Icons setting for every controller) is not built.
 - A recording made with the option on, replayed on a copy whose own setting is off: all 4,740 checksums matched [confirmed].
