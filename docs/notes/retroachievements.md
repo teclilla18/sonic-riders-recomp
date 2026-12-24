@@ -1,0 +1,23 @@
+# RetroAchievements (PC)
+
+Code: `runtime/src/achievements.c` / `.h`, the page and the pop-up in `menu.cpp` (`tab_achievements`, `ach_button_box`,
+`ach_toast_box`), `console_byte` in `mods_data.c`. Library: `third_party/rl_achievements` (Recomp Achievements, unchanged copy;
+its README.txt names the commit). Built for `--target host` only (`SR_RETROACH`); elsewhere the calls do nothing.
+
+- **Rules of the site** (docs.retroachievements.org, "Recomps and decomps", read 2026-12-23): casual mode only, the existing set
+  unchanged, a User-Agent of our own. Casual mode allows cheats in general; the page says nothing about a port's own extras.
+- **Memory:** the set uses the GameCube's addresses. Main memory is the same here, but the game's module (`_Main.rel`: racers,
+  laps, rings, save data) lies at 81800000 instead of 803FBD00. `console_byte` translates each address and also shows stored
+  pointers into the module as the console's own. Heap objects may lie elsewhere than on a console: a rule with a
+  fixed heap address would not work; one that follows pointers does. [likely fine, not checked against the real set]
+- **Our features count.** The set sees at most 100 rings, the Chaos Emerald as the save had it before our option unlocked it,
+  and not the added Shoes among the owned gears. The gear level byte stays 0-2 with our levels 4 and 5 (game_levels.c).
+- **Paused:** a cheat from the Cheats page, an online room, a mod with a `files/` folder or data / Gecko changes. A race begun while
+  paused does not count when the reason goes away; checking starts afresh after it (`rl_ra_reset`).
+- **Original Rules** (`original_rules` in settings.ini): on Mode Select, stick right, then A; also on the page. Every gameplay
+  option counts as off and the choices are kept. Online rooms and recordings ignore it (`settings_room_rules`). A Chaos
+  Emerald already unlocked in the save stays, and the Running Shoes stay on the gear list.
+- **Sign-in:** the password goes to the library, is sent to the site and wiped; `saves/retroachievements.json` keeps the site's token.
+- **Test:** `tools/ra_test/fake_ra_server.py <port> <log>`, then the game with `SR_RA_HOST=http://127.0.0.1:<port>` and
+  `SR_RA_LOGIN=<any name>` (only with SR_RA_HOST; `wrong` is refused). Rooms: `tools/test_emerald_boost.py --online --only original`.
+- Disc hash of the USA disc (rcheevos method): 250d4cadac4d40361ea75b9b2ccf67bd. Whether the site knows it: first real sign-in.

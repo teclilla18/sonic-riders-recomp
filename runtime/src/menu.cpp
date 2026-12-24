@@ -34,6 +34,7 @@ extern "C" void ps5_kbd_close(int ticket);
 #include <time.h>
 #include "runtime.h"
 #include "settings.h"
+#include "achievements.h"
 #include "running_shoes.h"
 #include "pc_picture.h"
 #include "lan_lobby.h"
@@ -340,6 +341,7 @@ void setup_fonts() {
     rt_log("[menu] font: Dear ImGui's default");
 }
 
+static void load_ra_fonts();
 void init() {
     if (g_ready) return;
     g_ready = true;
@@ -355,6 +357,7 @@ void init() {
     io.ConfigNavCursorVisibleAlways = true;
     setup_style();
     setup_fonts();
+    load_ra_fonts();
     g_last_ns = platform_now_ns();
 }
 
@@ -1721,6 +1724,11 @@ void tab_gameplay() {
         ImGui::EndDisabled();
         return;
     }
+    if (g_settings.original_rules) {
+        warn("Original rules is on (Achievements page), so everything here is off for now. Your choices are kept.");
+        ImGui::BeginDisabled(true);
+    }
+    struct EndOriginal { bool on = g_settings.original_rules != 0; ~EndOriginal() { if (on) ImGui::EndDisabled(); } } end_original;
     heading("Super Sonic and Super Shadow");
     if (check("Unlock the Chaos Emerald (Super Sonic, Super Shadow)", &g_settings.chaos_emerald,
               "On: the Chaos Emerald is in the gear list at once (no Shop). Pick it for Sonic to ride as Super Sonic, "
@@ -1903,6 +1911,9 @@ void tab_running_shoes() {
 
 void tab_cheats() {
     heading("Cheats (offline only)");
+    const bool original = g_settings.original_rules != 0;
+    if (original) warn("Original rules is on (Achievements page), so cheats are off for now. Your choices are kept.");
+    ImGui::BeginDisabled(original);
     cheat_air_rings();
     if (check("Keep gear level", &g_settings.keep_level,
               "On: a gear level you reached stays for the rest of the race, even after you lose rings. Off: you "
@@ -1912,6 +1923,7 @@ void tab_cheats() {
               "Off by default. While using the Chaos Emerald offline, boosting, hits, falls and the steady drain "
               "cost nothing. Ring pickups still count."))
         settings_apply();
+    ImGui::EndDisabled();
     note("Cheats are never used in online races.");
 }
 
@@ -2144,6 +2156,175 @@ void tab_leaderboards() {
     if (time_trial_last()[0]) ImGui::TextWrapped("Last run: %s", time_trial_last());
     if (waiting) ImGui::Text("%d run%s waiting to upload.", waiting, waiting == 1 ? "" : "s");
     note("Runs with gameplay mods or cheats are not counted. On the website you choose whether others see your times.");
+}
+
+/* RetroAchievements (achievements.c, PC): sign-in, Original rules, the list. The password goes to the library and is
+ * wiped here at once; only RetroAchievements' own token is kept (saves/retroachievements.json). */
+static std::atomic<int> g_ach_typing{0};  /* a sign-in field has the keyboard */
+#ifdef SR_RETROACH
+static uint64_t g_ach_typing_seen;
+static bool ach_field(const char* label, char* text, size_t n, int flags, bool* typing) {
+    ImGui::SetNextItemWidth(-1);
+    ImGui::PushID(label);
+    bool enter = ImGui::InputTextWithHint("##field", label, text, n, flags | ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CharsNoBlank);
+    *typing |= ImGui::IsItemActive();
+    ImGui::PopID();
+    return enter;
+}
+#endif
+void tab_achievements() {
+#ifndef SR_RETROACH
+    note("Achievements work on PC in this version.");
+#else
+    static char user[64], pass[128];
+    static AchItem items[256];
+    AchView v;
+    ach_view(&v);
+    if (!ach_supported()) { note("Achievements are off in this run of the game."); return; }
+    heading("RetroAchievements");
+    if (v.user[0]) {
+        ImGui::Text("Signed in as %s.", v.user);
+        if (v.status == ACH_ACTIVE) ImGui::Text("%d of %d achievements unlocked (casual).", v.unlocked, v.total);
+        else if (v.status == ACH_NO_GAME) ImGui::TextUnformatted("No achievements for this disc image.");
+        else ImGui::TextUnformatted("Loading the achievements...");
+        if (ImGui::Button("Sign out")) ach_sign_out();
+    } else {
+        ImGui::TextWrapped("Earn achievements while you play. You need a free account from retroachievements.org.");
+        if (ImGui::Button("Open retroachievements.org")) SDL_OpenURL("https://retroachievements.org");
+        bool typing = false;
+        ImGui::BeginDisabled(v.status == ACH_SIGNING_IN);
+        bool go = ach_field("User name", user, sizeof user, 0, &typing);
+        go |= ach_field("Password", pass, sizeof pass, ImGuiInputTextFlags_Password, &typing);
+        go |= ImGui::Button(v.status == ACH_SIGNING_IN ? "Signing in..." : "Sign in");
+        ImGui::EndDisabled();
+        if (go && user[0] && pass[0]) {
+            ach_sign_in(user, pass);
+            memset(pass, 0, sizeof pass);
+            typing = false;
+            ImGui::ClearActiveID();
+        }
+        if (typing != (g_ach_typing.load() != 0)) { if (typing) SDL_StartTextInput(); else SDL_StopTextInput(); }
+        g_ach_typing = typing;
+        g_ach_typing_seen = platform_now_ns();
+        note("Your password is sent only to retroachievements.org and is not saved.");
+    }
+    if (v.message[0]) warn(v.message);
+    heading("Rules");
+    ImGui::BeginDisabled(netplay_in_session() != 0);
+    if (check("Original rules", &g_settings.original_rules,
+              "On: the original game's rules. The Riders Rebuilt rules, helpers and cheats are off until you turn this off "
+              "again; your choices for them are kept. Achievements count either way. Also on the main menu."))
+        settings_apply();
+    ImGui::EndDisabled();
+    if (v.paused[0]) warn(v.paused);
+    else if (v.status == ACH_ACTIVE) note("Achievements are on.");
+    if (v.status == ACH_ACTIVE) {
+        int n = ach_items(items, 256);
+        for (int pass_ = 0; pass_ < 2; pass_++) {
+            heading(pass_ ? "Unlocked" : "Still to get");
+            for (int i = 0; i < n; i++) {
+                if (items[i].unlocked != pass_) continue;
+                char right[64];
+                snprintf(right, sizeof right, "%s%s%u points", items[i].progress, items[i].progress[0] ? "   " : "", items[i].points);
+                ImGui::PushID((int)items[i].id);
+                base_row(items[i].title, right, pass_ ? kAccent : kDim, items[i].text, 0, 14.0f);
+                ImGui::PopID();
+            }
+        }
+    }
+    note("Powered by RetroAchievements (retroachievements.org)");
+#endif
+}
+/* the sign-in fields lose the keyboard with their page (the menu closed, another page) */
+static void ach_typing_service() {
+#ifdef SR_RETROACH
+    if (g_ach_typing.load() && platform_now_ns() - g_ach_typing_seen > 200000000ull) { g_ach_typing = 0; SDL_StopTextInput(); }
+#endif
+}
+/* RetroAchievements' own look (their site's button.css / theme.css): Verdana, dark grey rounded boxes, light blue text;
+ * gold when on. The font comes from the computer (it is not ours to ship); DejaVu Sans, its close relative, on Linux. */
+static ImFont* g_ra_font;
+static ImFont* g_ra_bold;
+static void load_ra_fonts() {
+#ifdef SR_RETROACH
+    static const char* const files[2][5] = {
+        {"C:/Windows/Fonts/verdana.ttf", "/System/Library/Fonts/Supplemental/Verdana.ttf",
+         "/usr/share/fonts/truetype/msttcorefonts/Verdana.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+         "/usr/share/fonts/TTF/DejaVuSans.ttf"},
+        {"C:/Windows/Fonts/verdanab.ttf", "/System/Library/Fonts/Supplemental/Verdana Bold.ttf",
+         "/usr/share/fonts/truetype/msttcorefonts/Verdana_Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+         "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf"}};
+    for (int k = 0; k < 2; k++) {
+        ImFont* f = nullptr;
+        for (const char* path : files[k])
+            if (FILE* t = f ? nullptr : fopen(path, "rb")) { fclose(t); f = ImGui::GetIO().Fonts->AddFontFromFileTTF(path, kFontSize); }
+        (k ? g_ra_bold : g_ra_font) = f ? f : ImGui::GetIO().Fonts->Fonts[0];
+    }
+#endif
+}
+/* Original rules on the game's Mode Select, right of its rows (achievements.c ach_menu_pad) */
+static int g_ach_button_shown;
+static int ach_button_key() {
+    int focus, on = ach_menu_button(&focus);
+    if (!on) return 0;
+    AchView v;
+    ach_view(&v);
+    return 1 | focus << 1 | (g_settings.original_rules != 0) << 2 | (v.status == ACH_SIGNED_OUT) << 3;
+}
+static void ach_button_box() {
+    const int key = g_ach_button_shown;
+    if (!key || !g_ra_font) return;
+    const bool focus = key & 2, on = key & 4;
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    const float w = 470, h = 178, x = OVERLAY_W - w - 44, y = OVERLAY_H * 0.36f, pad = 20;
+    const ImU32 gold = IM_COL32(255, 196, 32, 255), blue = IM_COL32(96, 165, 250, 255);
+    if (on) for (int i = 4; i > 0; i--)  /* lit up */
+        dl->AddRect(ImVec2(x - i * 2.f, y - i * 2.f), ImVec2(x + w + i * 2.f, y + h + i * 2.f), IM_COL32(255, 190, 30, 22 + (4 - i) * 20), 6.f + i * 2, 0, 3.f);
+    dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), focus ? IM_COL32(42, 42, 42, 250) : IM_COL32(26, 26, 26, 235), 6.f);
+    dl->AddRect(ImVec2(x, y), ImVec2(x + w, y + h), focus ? IM_COL32(238, 238, 238, 255) : on ? gold : IM_COL32(75, 75, 75, 255), 6.f, 0, focus ? 3.f : 2.f);
+    dl->AddText(g_ra_font, 19, ImVec2(x + pad, y + 14), blue, "RetroAchievements");
+    dl->AddText(g_ra_bold, 29, ImVec2(x + pad, y + 42), IM_COL32(238, 238, 238, 255), "Original Rules");
+    const float bw = 88, bh = 42, bx = x + w - pad - bw, by = y + 38;
+    dl->AddRectFilled(ImVec2(bx, by), ImVec2(bx + bw, by + bh), on ? gold : IM_COL32(12, 12, 12, 255), 4.f);
+    dl->AddRect(ImVec2(bx, by), ImVec2(bx + bw, by + bh), on ? IM_COL32(255, 232, 150, 255) : IM_COL32(75, 75, 75, 255), 4.f, 0, 1.5f);
+    const char* state = on ? "ON" : "OFF";
+    const ImVec2 ts = g_ra_bold->CalcTextSizeA(25, FLT_MAX, 0, state);
+    dl->AddText(g_ra_bold, 25, ImVec2(bx + (bw - ts.x) * 0.5f, by + (bh - ts.y) * 0.5f), on ? IM_COL32(26, 26, 26, 255) : IM_COL32(150, 150, 150, 255), state);
+    dl->AddText(g_ra_font, 20, ImVec2(x + pad, y + 96), IM_COL32(200, 200, 200, 255),
+                key & 8 ? (on ? "The original game's rules are on. Sign in for achievements: F1 > Achievements."
+                              : "Turn on to play by the original game's rules. Sign in for achievements: F1 > Achievements.")
+                : on ? "The original game's rules. Riders Rebuilt rules and cheats are off."
+                     : "Turn on to play by the original game's rules. Achievements count either way.", nullptr, w - pad * 2);
+}
+/* an unlock or a message, bottom centre for a few seconds */
+static unsigned g_ach_toast_shown;
+static unsigned ach_toast_key() { AchToast t; return ach_toast(&t) ? t.serial : 0; }
+static void ach_toast_box() {
+    AchToast t;
+    if (!ach_toast(&t)) return;
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    ImFont* f = g_ra_font ? g_ra_font : ImGui::GetFont();
+    ImFont* bold = g_ra_bold ? g_ra_bold : f;
+    const float fs = ImGui::GetFontSize(), big = fs * 1.15f, w = 560, pad = 16, icon = 52;
+    char head[128];
+    if (t.points) snprintf(head, sizeof head, "Achievement unlocked  -  %u point%s", t.points, t.points == 1 ? "" : "s");
+    else snprintf(head, sizeof head, "RetroAchievements");
+    const char* line = t.points ? t.title : t.text;
+    const float tw = w - pad * 2 - icon - 12;
+    const ImVec2 b = f->CalcTextSizeA(fs * 0.85f, FLT_MAX, tw, t.points ? t.text : "");
+    const float h = pad * 2 + fs * 0.85f + 4 + big + (t.points ? 4 + b.y : 0);
+    const float x = (OVERLAY_W - w) * 0.5f, y = OVERLAY_H - h - 40;
+    dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), IM_COL32(26, 26, 26, 240), 6.0f);
+    dl->AddRect(ImVec2(x, y), ImVec2(x + w, y + h), IM_COL32(255, 200, 60, 230), 6.0f, 0, 2.0f);
+    const ImVec2 c(x + pad + icon * 0.5f, y + h * 0.5f);  /* a gold ring */
+    dl->AddCircle(c, icon * 0.36f, IM_COL32(255, 200, 60, 255), 32, 9.0f);
+    dl->AddCircle(c, icon * 0.36f + 2, IM_COL32(255, 236, 160, 255), 32, 2.0f);
+    const float tx = x + pad + icon + 12;
+    float ty = y + pad;
+    dl->AddText(f, fs * 0.85f, ImVec2(tx, ty), IM_COL32(255, 210, 90, 255), head);
+    ty += fs * 0.85f + 4;
+    dl->AddText(bold, big, ImVec2(tx, ty), IM_COL32(255, 255, 255, 255), line, nullptr, tw);
+    if (t.points) dl->AddText(f, fs * 0.85f, ImVec2(tx, ty + big + 4), IM_COL32(200, 212, 235, 255), t.text, nullptr, tw);
 }
 
 /* Internet races: a number pad for invite codes (10 or 15 digits), the code screen, approval and input delay. */
@@ -2917,9 +3098,10 @@ const Page kPages[] = {{"Picture", "Graphics quality, resolution, lighting, shad
                        {"Music", "Your own songs and song packs, for each stage and menu", tab_music},
                        {"Leaderboards", "Upload your Time Attack times to the website", tab_leaderboards},
                        {"Saves", "Import a downloaded save, for example a 100% save", tab_saves},
-                       {"Running Shoes", "Every character's Running Shoes: on or off, how they play, camera", tab_running_shoes}};
+                       {"Running Shoes", "Every character's Running Shoes: on or off, how they play, camera", tab_running_shoes},
+                       {"Achievements", "RetroAchievements: sign in, the list, original rules", tab_achievements}};
 constexpr int kNPages = (int)(sizeof kPages / sizeof kPages[0]);
-constexpr int kHomeOrder[] = {0, 7, 9, 1, 2, 3, 4, 12, 5, 10, 11, 8, 6};  /* Cheats, then Running Shoes, right after Game rules */
+constexpr int kHomeOrder[] = {0, 7, 9, 1, 2, 3, 4, 12, 5, 13, 10, 11, 8, 6};  /* Cheats, then Running Shoes, right after Game rules */
 constexpr int kNHome = (int)(sizeof kHomeOrder / sizeof kHomeOrder[0]);
 constexpr bool valid_home_order() {
     bool seen[kNPages] = {};
@@ -3950,6 +4132,8 @@ void frame() {
         fps_counter();
         connection_box();
         vote_box();
+        if (!g_open) ach_button_box();
+        ach_toast_box();
         if (!g_open) banner_box();  /* drawn beside the open menu it came out cut in two (user picture, 2026-12-17) */
         start_charge_meter();
     }
@@ -4281,13 +4465,13 @@ static void native_edit_service() {  /* the overlay's thread, every frame */
 
 void overlay_text(const char* text) {
     if (g_nedit.load()) { nedit_push(text); return; }
-    if (!online_lobby_visible() && !g_chat_open) return;
+    if (!online_lobby_visible() && !g_chat_open && !g_ach_typing.load()) return;
     init(); ImGui::GetIO().AddInputCharactersUTF8(text);
 }
 void overlay_edit_key(int backspace, int enter, int down) {
     if (g_nedit.load()) { if (down) { if (backspace) nedit_push("\b"); else if (enter) nedit_push("\n"); } return; }
-    if (!online_lobby_visible() && !g_chat_open) return;
-    if (backspace || (enter && g_chat_open)) {
+    if (!online_lobby_visible() && !g_chat_open && !g_ach_typing.load()) return;
+    if (backspace || (enter && (g_chat_open || g_ach_typing.load()))) {
         init();
         ImGui::GetIO().AddKeyEvent(backspace ? ImGuiKey_Backspace : ImGuiKey_Enter, down != 0);
     }
@@ -4329,6 +4513,7 @@ extern "C" int game_menu_screen(void);
  * keyboard did nothing after the controller was switched off). */
 int overlay_text_typing(void) {
     if (g_nedit.load() && game_menu_screen() == 0x0F) return 1;
+    if (g_ach_typing.load()) return 1;
     if (!online_lobby_visible() && !g_chat_open) return 0;
     return ImGui::GetCurrentContext() && ImGui::GetIO().WantTextInput;
 }
@@ -4545,8 +4730,14 @@ const uint8_t* overlay_image(unsigned* version, int box[4]) {
     const int tip = online ? 0 : tip_phase();
     const bool tip_changed = tip != was_tip;
     was_tip = tip;
+    ach_typing_service();
+    const unsigned ach = ach_toast_key();
+    const int ach_button = g_open ? 0 : ach_button_key();
+    const bool ach_changed = ach != g_ach_toast_shown || ach_button != g_ach_button_shown;
+    g_ach_button_shown = ach_button;
+    g_ach_toast_shown = ach;
     bool shown = g_open || g_chat_open || g_chat_notice || g_settings.show_fps || g_banner[0] || g_join_notice[0] ||
-                 online || conn >= 0 || vote >= 0 || tip;
+                 online || conn >= 0 || vote >= 0 || tip || ach || ach_button;
     static int was_charge = -1;
     int charge = -1;
     { float n, lo, hi; if (shoes_charge_meter(shoes_charge_local_seat(), &n, &lo, &hi)) charge = (int)(n * 4096.0f); }
@@ -4567,7 +4758,7 @@ const uint8_t* overlay_image(unsigned* version, int box[4]) {
     /* a picture left waiting because the helper was busy is made again too */
     bool open_before = g_open;
     if (online || was_online != online || g_open || g_chat_open || chat_changed || fps_changed || conn_changed ||
-        banner_changed || was_open != g_open || g_retry || tip_changed || charge_changed) frame();
+        banner_changed || was_open != g_open || g_retry || tip_changed || charge_changed || ach_changed) frame();
     was_online = online;
     /* a touch on Close (or Quit) closes the menu inside frame(): that picture still shows the menu,
      * so the next call draws again without it */

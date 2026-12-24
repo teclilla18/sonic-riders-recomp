@@ -96,6 +96,7 @@ static int racer_index(uint32_t racer) {
 /* Every racer on the Chaos Emerald gear, whoever rides it: decided by the gear, never by the character. (Until
  * NET_COMPAT 50 only Super Sonic was tuned online: the replay of an older online recording keeps that.) */
 int racer_uses_super_tuning(uint32_t racer) {
+    if (settings_original_rules()) return 0;  /* the game's own Super Sonic */
     return ld8(racer + GAME_RACER_GEAR) == GAME_GEAR_CHAOS_EMERALD &&
            (settings_emerald_tuning_online() || !netplay_no_cpus() ||
             ld8(racer + GAME_RACER_CHARACTER) == GAME_CHAR_SUPER_SONIC);
@@ -105,6 +106,7 @@ int racer_uses_super_tuning(uint32_t racer) {
  * without it 50 offline and the game's own 30 online, as before the option. */
 uint32_t lv_starting_fuel(uint32_t racer, uint32_t original) {
     if (ld8(racer + GAME_RACER_GEAR) != GAME_GEAR_CHAOS_EMERALD) return original;
+    if (settings_original_rules()) return original;
     uint32_t level = ld8(racer + 0x102Eu);
     uint32_t max_air = ld32(racer + 0x8F8u + level * 0x38u);
     if (settings_emerald_start_60()) return (uint32_t)((uint64_t)max_air * 60u / 100u);

@@ -35,6 +35,7 @@
 #include "runtime.h"
 #include "game_addrs.h"
 #include "settings.h"
+#include "achievements.h"
 
 #define GAME_FRAME_MODE   0x8021BB7Cu  /* u32: the game's 30 fps mode (0 off) */
 #define GAME_FRAME_SKIP   0x8021BB80u  /* u32: this iteration does not draw */
@@ -538,6 +539,7 @@ void hle_frame_end(Cpu* c) {
 
 static void frame_end_body(Cpu* c) {
     { void lv_racers_frame(void); lv_racers_frame(); }
+    ach_frame();  /* RetroAchievements (PC, achievements.c) */
     { void time_trial_frame(void); time_trial_frame(); }  /* Time Attack leaderboard runs (time_trial.c) */
     poke_at();
     ram_hash();

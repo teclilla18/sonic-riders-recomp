@@ -234,6 +234,9 @@ def main():
         # the options byte (settings.h SUPER_OPT_*), the named cost, the ring drop of a boost, the rings at the start
         rooms = [
             ("room-defaults", [], [], 0x3F, 25, 25, 60),
+            # Original rules (achievements.c) is for offline play: a room keeps its own rules
+            ("room-host-original-rules", ["original_rules=1"], [], 0x3F, 25, 25, 60),
+            ("room-guest-original-rules", [], ["original_rules=1"], 0x3F, 25, 25, 60),
             ("room-guest-has-options-off", [], ["emerald_boost_25=0", "emerald_start_60=0", "super_classic=1"], 0x3F, 25, 25, 60),
             ("room-host-has-25-ring-boost-off", ["emerald_boost_25=0"], [], 0x3E, 40, 40, 60),
             # (with a 30-ring start a 40-ring boost is rarely affordable: the start option is switched off here instead)

@@ -356,16 +356,20 @@ static void apply_view(void) {
     g_fov_scale = g_settings.fov / 100.0;
 }
 
+/* "Original rules" in effect: never in an online room or a recording, which have rules of their own (Race Settings) */
+static int g_room_rules;
+static int original(void) { return g_settings.original_rules && !g_room_rules; }
+
 static void apply(void) {
     apply_view();
-    g_ring_cap = g_fixed_ring_cap ? g_fixed_ring_cap : g_settings.ring_cap_999 ? 999 : 100;
+    g_ring_cap = g_fixed_ring_cap ? g_fixed_ring_cap : g_settings.ring_cap_999 && !original() ? 999 : 100;
     /* #55: the parts of Riders Rebuilt a player can switch one by one. An online room or a recording fixes the
      * rules (g_fixed_ring_cap): there they are the standard set, so every machine plays the same game. */
-    int own = !g_fixed_ring_cap;
+    int own = !g_fixed_ring_cap, extras = own && !original();
     g_ring_hold = g_ring_cap == 100 || (own && !g_settings.rings_999) ? 100 : g_ring_cap;
     g_levels45 = g_ring_cap != 100 && g_ring_hold != 100 && (!own || g_settings.levels_45);
-    g_keep_level = own && g_settings.keep_level;
-    g_ww_no_fall = own && g_settings.ww_no_fall;  /* offline only (an online room / a recording plays the original) */
+    g_keep_level = extras && g_settings.keep_level;
+    g_ww_no_fall = extras && g_settings.ww_no_fall;  /* offline only (an online room / a recording plays the original) */
     /* part of Riders Rebuilt: only with it (an online host / a recording: its value) */
     g_boost_hold = g_fixed_boost_hold >= 0 ? g_fixed_boost_hold : g_settings.boost_hold && g_ring_cap != 100;
     g_ring_replenish = g_fixed_ring_replenish >= 0 ? g_fixed_ring_replenish
@@ -472,6 +476,7 @@ void settings_load(void) {
             else if (!strcmp(line, "keep_level")) g_settings.keep_level = v != 0;
             else if (!strcmp(line, "ww_no_fall")) g_settings.ww_no_fall = v != 0;
             else if (!strcmp(line, "prize_rings")) g_settings.prize_rings = v != 0;
+            else if (!strcmp(line, "original_rules")) g_settings.original_rules = v != 0;
             else if (!strcmp(line, "story_choose")) g_settings.story_choose = v != 0;
             else if (!strcmp(line, "online_ring_capsules")) g_settings.online_ring_capsules = v != 0;
             else if (!strcmp(line, "fair_capsules")) g_settings.fair_capsules = v != 0;
@@ -594,13 +599,17 @@ void settings_fix_wide_k(float k) {
 
 int settings_wide_k_fixed(void) { return g_fixed_k >= 1.0f; }
 
+void settings_room_rules(void) { g_room_rules = 1; apply(); }
+
 void settings_fix_ring_cap(int cap) {
+    g_room_rules = cap != 0;
     g_fixed_ring_cap = cap == 100 || cap == 999 ? cap : 0;
     apply();
     rt_log("[settings] ring cap fixed for this run: %d", (int)g_ring_cap);
 }
 
 void settings_release_online_rules(void) {
+    g_room_rules = 0;
     g_fixed_k = 0;
     g_fixed_ring_cap = 0;
     g_fixed_boost_hold = g_fixed_ring_replenish = -1;
@@ -613,8 +622,9 @@ int settings_ring_cap(void) { return g_ring_cap; }
 int settings_ring_hold(void) { return g_ring_hold; }
 int settings_levels45(void) { return g_levels45; }
 int settings_keep_level(void) { return g_keep_level; }
-int settings_prize_rings(void) { return !g_fixed_ring_cap && g_settings.prize_rings; }
-int settings_story_choose(void) { return !g_fixed_ring_cap && g_settings.story_choose; }  /* offline only */
+int settings_original_rules(void) { return original(); }
+int settings_prize_rings(void) { return !g_fixed_ring_cap && !original() && g_settings.prize_rings; }
+int settings_story_choose(void) { return !g_fixed_ring_cap && !original() && g_settings.story_choose; }  /* offline only */
 
 void settings_fix_boost_hold(int on) {
     g_fixed_boost_hold = on != 0;
@@ -646,9 +656,9 @@ void settings_fix_super_flight(int on) {
 }
 /* Limit Break Super Sonic (super_tuning.h; internally "classic") changes game state: online / recordings use the host's / recorded value */
 int settings_super_classic(void) {
-    return g_fixed_super_classic >= 0 ? g_fixed_super_classic : g_settings.super_classic;
+    return g_fixed_super_classic >= 0 ? g_fixed_super_classic : settings_super_classic_setting();
 }
-int settings_super_classic_setting(void) { return g_settings.super_classic; }
+int settings_super_classic_setting(void) { return g_settings.super_classic && !original(); }
 int settings_legacy_super_balance(void) { return g_legacy_super_balance; }
 int settings_super_top_speed_revision(void) { return g_super_top_speed_revision; }
 void settings_fix_super_top_speed_revision(int revision) { g_super_top_speed_revision = revision; }
@@ -663,6 +673,7 @@ void settings_fix_super_classic(int on) {
 }
 /* The Chaos Emerald options byte (settings.h SUPER_OPT_*): game state, so a room / recording fixes it like Limit Break */
 unsigned settings_super_opts_setting(void) {
+    if (original()) return 0;
     return (g_settings.emerald_boost_25 ? SUPER_OPT_BOOST_25 : 0u) | (g_settings.lb_speed ? SUPER_OPT_LB_SPEED : 0u) |
            (g_settings.lb_hold ? SUPER_OPT_LB_HOLD : 0u) | (g_settings.lb_rings ? SUPER_OPT_LB_RINGS : 0u) |
            (g_settings.lb_cost ? SUPER_OPT_LB_COST : 0u) | (g_settings.emerald_start_60 ? SUPER_OPT_START_60 : 0u);
@@ -683,9 +694,9 @@ int settings_emerald_start_60(void) { return (settings_super_opts() & SUPER_OPT_
 int settings_limit_break(unsigned part) { return settings_super_classic() && (settings_super_opts() & part) != 0; }
 int settings_emerald_tuning_online(void) { return g_emerald_tuning_online; }
 void settings_fix_emerald_tuning_online(int on) { g_emerald_tuning_online = on != 0; }
-int settings_inf_air(void) { int ppc_detclock(void); return g_settings.inf_air && !ppc_detclock(); }
-int settings_inf_rings(void) { int ppc_detclock(void); return g_settings.inf_rings && !ppc_detclock(); }
-int settings_no_ring_drain(void) { int ppc_detclock(void); return g_settings.no_ring_drain && !ppc_detclock(); }
+int settings_inf_air(void) { int ppc_detclock(void); return g_settings.inf_air && !original() && !ppc_detclock(); }
+int settings_inf_rings(void) { int ppc_detclock(void); return g_settings.inf_rings && !original() && !ppc_detclock(); }
+int settings_no_ring_drain(void) { int ppc_detclock(void); return g_settings.no_ring_drain && !original() && !ppc_detclock(); }
 int settings_auto_spin(void) { return g_settings.auto_spin && g_ring_cap != 100; }  /* part of Riders Rebuilt */
 
 void settings_set_window_aspect(float aspect) {
@@ -748,7 +759,7 @@ static void save_file(void) {
             g_settings.ring_replenish, g_settings.no_ring_drain, g_settings.super_flight);
     fprintf(f, "rings_999=%d\nlevels_45=%d\nkeep_level=%d\nprize_rings=%d\n", g_settings.rings_999, g_settings.levels_45,
             g_settings.keep_level, g_settings.prize_rings);
-    fprintf(f, "story_choose=%d\n", g_settings.story_choose);
+    fprintf(f, "story_choose=%d\noriginal_rules=%d\n", g_settings.story_choose, g_settings.original_rules);
     fprintf(f, "online_ring_capsules=%d\nshoes_fov=%d\n", g_settings.online_ring_capsules, g_settings.shoes_fov);
     fprintf(f, "fair_capsules=%d\n", g_settings.fair_capsules);
     fprintf(f, "super_classic=%d\nperf_auto=%d\nvk_mode=%d\nvk_off=%d\n", g_settings.super_classic, g_settings.perf_auto,
