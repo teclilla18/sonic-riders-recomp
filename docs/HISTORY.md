@@ -4345,7 +4345,7 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 
 - Running Gear: +10 % stats and +20 % air (tried first: 15 / 15 and 12 / 20, never released). [confirmed, PC]: top 178, boost 220 km/h at Lv. 1, riding 576 air a second, a boost 26,400.
 - "Fourth Gear", "High Five", "Only Way Is Up" (59 in all). [confirmed, PC, rings set by the test]: levels 4 and 5 unlock; a win after losing a level gives nothing, a win without does.
-- The eight secret hints say a little more (user). A two-player room with both Shoes (at 12 / 20): 2,400 frames, all checksums equal.
+- The eight secret hints were reworded (user: a little more helpful, not obvious). A two-player room with both Shoes (at 12 / 20): 2,400 frames, all checksums equal.
 - Lists go round; a held stick stops at the ends. The small list beside the pause menu: docs/notes/achievements-list.md. [confirmed, PC, pictures]: 4:3 picture in a
   16:9 window and in a 4:3 window; right, down, round both ways, B back to Retry / Quit / Cancel, which still move, START back to the race.
 - The changed files compile for Switch, Switch 2 and Android. NOT tested: hands-on, split screen, phones and consoles, the cursor sound by ear.
