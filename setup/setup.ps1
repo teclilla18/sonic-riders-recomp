@@ -631,7 +631,7 @@ if ($doPs5) {
     New-Item -ItemType Directory -Force -Path $outDir | Out-Null
     $outDir = (Resolve-Path -LiteralPath $outDir).Path
     $ready = Join-Path $outDir "PPSA99280"
-    Run "prepare verified PS5-ready layout" $python @("tools\ps5_install.py", "--title", $ps5Out, "--destination", $ready, "--iso", $Iso)
+    Run "prepare verified PS5-ready layout" $python @("tools\ps5_install.py", "--title", $ps5Out, "--destination", $ready, "--iso", $Iso, "--extras", $Root)
     Log "PS5 output: $ps5Out; PS5-ready folder: $ready" "Green"
 
     Step "6/7  Sending it to your PS5"
@@ -639,7 +639,7 @@ if ($doPs5) {
         $parts = $Ps5Ip.Split(":")
         $port = if ($parts.Count -gt 1) { $parts[1] } else { "2121" }
         Run "install on the PS5 at $($parts[0]) over FTP (preserve saves/settings/caches; your disc image too, the first time)" $python `
-            (@("ps5\tools\upload.py", $parts[0], "--port", $port, "--from", $ps5Out, "--iso", $Iso) + $(if ($Ps5ReuploadIso) { @("--reupload-iso") } else { @() }))
+            (@("ps5\tools\upload.py", $parts[0], "--port", $port, "--from", $ps5Out, "--iso", $Iso, "--extras", $Root) + $(if ($Ps5ReuploadIso) { @("--reupload-iso") } else { @() }))
         Log "Sent. On the PS5, ShadowMountPlus lists Sonic Riders on the home screen (/data/homebrew/PPSA99280)." "Green"
     } else {
         Log "Not sent (no -Ps5Ip). Copy the folder $ready to /data/homebrew/ on the PS5 with an FTP client (with your" "Green"
@@ -788,7 +788,7 @@ $RunDir = $null
 # (runtime/src/running_shoes.h); the loose names below are what older setups shipped, still copied when present.
 $Extras = @(@("sonic-drift.rrdrift", "sonic-shoes-boost-aura.glb", "super-boost-aura.glb", "super-shadow-card.rrpose",
               "sonic-shoes.rrskate", "shadow-shoes.rrskate", "boost-fx.rrfx", "shadow-air-shoes.glb", "shadow-air-shoes.rrjets",
-              "sonic-shoes-card.glb") |
+              "sonic-shoes-card.glb", "shadow-air-shoes.rrjetfx", "shoes-boost.rrsnd") |
     Where-Object { Test-Path -LiteralPath (Join-Path $Root $_) -PathType Leaf })
 $shoesDir = Join-Path $Root "running-shoes"
 if (Test-Path -LiteralPath $shoesDir -PathType Container) {

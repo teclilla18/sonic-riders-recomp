@@ -31,6 +31,11 @@ src=$root/dist/$title
 dst=/data/homebrew/$title
 commands="set net:max-retries 2; set net:timeout 20; mkdir -p -f $dst; mirror -R --only-newer --no-perms --verbose=1 '$src' '$dst';"
 commands+=" chmod 777 $dst/eboot.bin; chmod 777 $dst/sce_module/libc.prx;"
+# the optional files (Running Shoes models and animations, effects), when this folder has them
+while IFS= read -r extra; do
+    [[ $extra == */* ]] && commands+=" mkdir -p -f \"$dst/${extra%/*}\";"
+    commands+=" put \"$root/$extra\" -o \"$dst/$extra\";"
+done < <(python3 "$root/tools/extra_files.py" "$root" | tr -d '\r')
 if [[ -n $iso ]]; then
     [[ -f $iso ]] || { echo "upload.sh: no disc image at $iso" >&2; exit 2; }
     size=$(stat -c %s "$iso")
