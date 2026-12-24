@@ -128,19 +128,22 @@ enum { REC_EMERALD_START_50 = 16384, REC_ONLINE_CPUS = 32768, REC_NO_RING_CAPSUL
 /* Chaos Emerald options (settings.h SUPER_OPT_*): an older recording has none of these bits = 40-ring boost, no 60-ring start, every
  * Limit Break part on, and online only Super Sonic on the Super tuning: exactly how it was made */
 enum { REC_EMERALD_BOOST_25 = 1 << 21, REC_LB_NO_SPEED = 1 << 22, REC_LB_NO_HOLD = 1 << 23, REC_LB_NO_RINGS = 1 << 24,
-       REC_LB_NO_COST = 1 << 25, REC_EMERALD_TUNING_ONLINE = 1 << 26, REC_EMERALD_START_60 = 1 << 27 };
+       REC_LB_NO_COST = 1 << 25, REC_EMERALD_TUNING_ONLINE = 1 << 26, REC_EMERALD_START_60 = 1 << 27,
+       REC_RUNNING_GEAR_STATS = 1 << 28 /* not in older recordings: the Shoes ride with the skate gear's own stats */ };
 static uint32_t rec_super_opts(void) {
     unsigned o = settings_super_opts();
     return (o & SUPER_OPT_BOOST_25 ? REC_EMERALD_BOOST_25 : 0u) | (o & SUPER_OPT_LB_SPEED ? 0u : REC_LB_NO_SPEED) |
            (o & SUPER_OPT_LB_HOLD ? 0u : REC_LB_NO_HOLD) | (o & SUPER_OPT_LB_RINGS ? 0u : REC_LB_NO_RINGS) |
            (o & SUPER_OPT_LB_COST ? 0u : REC_LB_NO_COST) | (o & SUPER_OPT_START_60 ? REC_EMERALD_START_60 : 0u) |
-           (settings_emerald_tuning_online() ? REC_EMERALD_TUNING_ONLINE : 0u);
+           (settings_emerald_tuning_online() ? REC_EMERALD_TUNING_ONLINE : 0u) |
+           (settings_running_gear_stats() ? REC_RUNNING_GEAR_STATS : 0u);
 }
 static void rec_fix_super_opts(uint32_t f) {
     settings_fix_super_opts((f & REC_EMERALD_BOOST_25 ? SUPER_OPT_BOOST_25 : 0u) | (f & REC_LB_NO_SPEED ? 0u : SUPER_OPT_LB_SPEED) |
                             (f & REC_LB_NO_HOLD ? 0u : SUPER_OPT_LB_HOLD) | (f & REC_LB_NO_RINGS ? 0u : SUPER_OPT_LB_RINGS) |
                             (f & REC_LB_NO_COST ? 0u : SUPER_OPT_LB_COST) | (f & REC_EMERALD_START_60 ? SUPER_OPT_START_60 : 0u));
     settings_fix_emerald_tuning_online((f & REC_EMERALD_TUNING_ONLINE) != 0);
+    settings_fix_running_gear_stats((f & REC_RUNNING_GEAR_STATS) != 0);
 }
 static int g_legacy_intro, g_legacy_ranks, g_legacy_clock;
 static int g_online_cpus;
@@ -2076,6 +2079,7 @@ static void log_room_rules(void) {
 
 void netplay_connect(void) {  /* main(), after the memory card is loaded, before the game runs */
     const char* net = getenv("SR_NET");
+    if (g_active) settings_room_rules();
     if (g_active) settings_fix_ring_cap(settings_ring_cap());  /* the ring cap too (a replay's is kept) */
     if (net) {
         settings_fix_boost_hold(settings_boost_hold());  /* the host's (joiners: replaced by WELCOME); Super Sonic only with Limit Break */
@@ -2348,6 +2352,7 @@ int netplay_view_player(void) {
     }
     return g_me < SI_PORTS ? g_me : 0;
 }
+uint32_t netplay_local_racer(void) { return g_net ? racer_for_port(g_me) : GAME_PLAYERS; }  /* own_ach.c */
 int netplay_seat(void) {
     if (g_net) return g_me;
     int forced = forced_view();
@@ -2408,6 +2413,8 @@ static void mode_select_online(int selected) {
     mode_online_selected = selected;
 }
 #include "native_lobby.inc"
+/* the save data in memory is this machine's own (not a room's host's, nor about to be): own_ach.c */
+int netplay_own_save(void) { return !g_net && !g_rep && !g_native_session && !live.active; }
 static unsigned online_title(void) {
     if (live.active) return online_options ? 15 : (unsigned)online_choice + 1;
     if (online_capacity && online_options) return ONLINE_OPTIONS + 1;  /* the limit, from Race Settings */
@@ -2506,6 +2513,8 @@ static uint32_t mode_online_action(uint32_t work, uint32_t buttons) {
 void f_80089120(Cpu* c);
 uint32_t mode_online_accept(Cpu* c, uint32_t work, uint32_t buttons) {
     native_seed_addr = c->r[13] - 0x7E48u;  /* known from the first Mode Select frame on, whatever is pressed */
+    { unsigned ach_menu_sound(void), id = ach_menu_sound();
+      if (id) { Cpu s = *c; s.r[3] = id; f_80089120(&s); } }  /* the Original rules button (achievements.c) */
     if (!mode_online_selected || !mode_online_enabled(work)) return buttons;
     if (press_frame) return 0;
     if (!(buttons & 3) || ((buttons & 2) && !online_choices))
@@ -2534,6 +2543,15 @@ static void online_transition(void) {
     }
     if (++press_frame == 33) mode_online_action(work, press_button);
     if (press_frame >= 43) press_frame = 0;
+}
+/* Mode Select's rows: the game gives each its place once, as the menu opens, and closes the gap of a locked Mission
+ * Mode then (81917A58). A room swaps the host's save data in under the open menu: a player with Mission Mode unlocked
+ * kept its empty place between Story and Tag Mode (user picture, 2026-12-23), one with it locked got two rows on one
+ * place, and the cursor, placed every frame, stood a row off. The same rule every frame; no change when nothing was
+ * swapped. item +0x37: the row's number, +0x61: its place. */
+void mode_row_place(uint32_t item) {
+    unsigned row = ld8(item + 0x37u);
+    if (row <= 7) st8(item + 0x61u, (uint8_t)(row - (row > 2 && !(ld8(0x81AAD347u) & 1))));
 }
 void mode_online_draw(uint32_t work, unsigned part) {
     void gx_mode_row(unsigned row);
@@ -2861,6 +2879,17 @@ static void native_end_menu(GcPad* pads) {
 /* the session's frame number: the same on every machine (presentation clocks are not) */
 uint32_t netplay_game_frame(void) { return g_frame; }
 uint32_t netplay_menu_work(void) { uint32_t w = 0; return menu_screen(&w) >= 0 ? w : 0; }
+/* Mode Select with its own rows showing: no Online page, no room, nothing chosen yet (achievements.c) */
+/* the race's pause menu is open and its rows take presses (achievements.c) */
+int netplay_pause_rows(void) {
+    uint32_t pause = find_game_task(0x8193637Cu);
+    return pause && ld8(pause + 0x14) == 4;
+}
+int mode_select_plain(void) {
+    uint32_t work = 0;
+    return !g_net && !g_rep && menu_screen(&work) == 0x0F && work && !ld8(work + 0x39) && !online_choices &&
+           !live.active && !press_frame;
+}
 int game_menu_screen(void) { return menu_screen(NULL); }  /* gx_render.c: Player Entry's models (#35) */
 /* the racer driven by controller port p has crossed the finish line (the game hands it to the CPU: +0xBC = 1) */
 static unsigned finish_mask;
@@ -2917,9 +2946,12 @@ static void online_rules(GcPad* pads) {
      * nobody else heard */
     if (!g_reached_tracks && screen == SCREEN_MAIN_MENU) {
         g_reached_tracks = 1;
-        online_loading_set(0);
+        if (!g_native_session) online_loading_set(0);
         rt_log("[net] frame %u: main menu reached, the host has the menus", g_frame + 1);
     }
+    /* a room started in the game: the loading screen (live_poll) covers the connecting and the wait for the first
+     * real inputs, not the menu itself: the host picks the kind of race there */
+    if (g_native_session && online_loading() && g_frame >= (uint32_t)g_delay + 2u) online_loading_set(0);
     if (!g_reached_tracks && GAME_MODE() != GAME_TOP_MODE_RACE) {
         for (int p = 0; p < g_ports && p < MAXP; p++) pads[p] = neutral;
         if ((g_frame + 1) % 20 < 2) pads[0].buttons = screen >= 0 ? 0x0100u /* A */ : 0x1000u /* START */;

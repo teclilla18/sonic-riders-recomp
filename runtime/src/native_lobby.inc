@@ -13,7 +13,7 @@ typedef struct {
 static struct {
     int hint, active, opened, sent, cursor, first, count, page, editing, failed;
     uint64_t refresh;
-    char input[LAN_NAME];
+    char input[LAN_ADDRESS];
     const LanLobby* room;
     LiveRow rows[64];
 } live;
@@ -53,6 +53,9 @@ static LiveRow* live_row(int action, const char* label) {
     return row;
 }
 enum { EDIT_NAME = 1, EDIT_CODE, EDIT_IP, EDIT_DIRECT };
+static size_t live_input_max(int kind) {
+    return kind == EDIT_CODE ? 10 : kind == EDIT_IP ? LAN_ADDRESS - 1 : LAN_NAME - 1;
+}
 static void live_rows(void) {
     const LanLobby* v = live.room;
     const RelayInfo* r = relay_info();
@@ -65,8 +68,11 @@ static void live_rows(void) {
         hint = 21;
     } else if (live.editing) {
         const char* keys = live.editing == EDIT_NAME ? "abcdefghijklmnopqrstuvwxyz0123456789" :
-                           live.editing == EDIT_IP ? "0123456789." : "0123456789";
-        live_row(L_DONE, live.input[0] ? live.input : live.editing == EDIT_NAME ? "Player Name" : "Enter");
+                           live.editing == EDIT_IP ? "0123456789.:abcdefghijklmnopqrstuvwxyz-" : "0123456789";
+        size_t len = strlen(live.input);
+        char tail[24];  /* a long address: its end, where the typing happens */
+        snprintf(tail, sizeof tail, "..%s", live.input + (len > 18 ? len - 18 : 0));
+        live_row(L_DONE, live.input[0] ? live.editing == EDIT_IP && len > 20 ? tail : live.input : live.editing == EDIT_NAME ? "Player Name" : "Enter");
         for (; *keys; ++keys) live_row(L_ADD, (char[]){*keys, 0});
         live_row(L_DONE, "Done");
         hint = 19;
@@ -86,6 +92,11 @@ static void live_rows(void) {
         else if (server) live_row(L_READY, r->ready[r->seat] ? "Ready" : "Get Ready");
         else live_row(L_NONE, "Connected");
         if (v->my_code[0]) live_row(L_NONE, v->my_code);
+        else if (host && !server && online_choice == ONLINE_LOCAL && v->my_ip[0]) {  /* what others type in Enter Address */
+            char line[32];
+            snprintf(line, sizeof line, "%s%s", strlen(v->my_ip) > 12 ? "" : "Address ", v->my_ip);
+            live_row(L_NONE, line);
+        }
         for (int i = 0; i < seats && i < LAN_MAX_PLAYERS; ++i) {
             int used = server ? r->used[i] : i < v->players;
             const char* name = server ? r->names[i] : v->names[i];
@@ -98,7 +109,7 @@ static void live_rows(void) {
         hint = 20;
     } else if (online_choice == ONLINE_LOCAL) {
         live_row(L_HOST, "Host Race");
-        live_row(L_ENTER, "Enter IP");
+        live_row(L_ENTER, "Enter Address");
         for (int i = 0; v && i < v->count; i++) {
             const LanFound* f = &v->found[i];
             if (f->open && f->compatible) {
@@ -166,18 +177,20 @@ static void live_too_big(void) {
 /* why: the server's or lobby's own words (e.g. "Nobody else is searching right now. Try again, or create a room."),
  * shown as they are: every reason used to read "Connection lost" (Discord 2026-12-19: Quick Race seemed to quit
  * for no reason) */
-static void live_connection_lost_why(const char* why) {
+static void live_connection_lost_why(const char* reason) {
+    char why[200];  /* a copy: live_exit clears the lobby's text, and the reason read "Connection lost" again */
+    snprintf(why, sizeof why, "%s", reason ? reason : "");
     press_frame = 0;
     online_choices = online_capacity = online_options = 0;
     live_exit();
     mode_select_online(1);
     online_loading_set(0);
-    if (why && why[0]) {
+    if (why[0]) {
         char b[256];
         snprintf(b, sizeof b, "%s\nChoose Online to try again.", why);
         overlay_set_banner(b);
     } else overlay_set_banner("Connection lost. Choose Online to try again.");
-    rt_log("[online] %s, back at Mode Select", why && why[0] ? why : "connection lost");
+    rt_log("[online] %s, back at Mode Select", why[0] ? why : "connection lost");
 }
 static void live_connection_lost(void) { live_connection_lost_why(NULL); }
 static void live_open(void) {
@@ -220,7 +233,7 @@ static void live_accept(int back) {
             live.cursor = 0;
             break;
         case L_ADD:
-            if (n < sizeof live.input - 1) {
+            if (n < live_input_max(live.editing)) {
                 live.input[n] = row->label[0];
                 live.input[n+1] = 0;
             }
@@ -297,8 +310,8 @@ static void live_keyboard(void) {
     if (!kind) return;
     char typed[128];
     int n = overlay_native_edit_take(typed, (int)sizeof typed);
-    const char* allowed = kind == EDIT_NAME ? "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789" : kind == EDIT_IP ? "0123456789." : "0123456789";
-    size_t max = kind == EDIT_CODE ? 10 : sizeof live.input - 1;
+    const char* allowed = kind == EDIT_NAME ? "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789" : kind == EDIT_IP ? "0123456789.:abcdefghijklmnopqrstuvwxyz-" : "0123456789";
+    size_t max = live_input_max(kind);
     for (int i = 0; i < n && live.editing == kind; i++) {
         char c = typed[i];
         size_t len = strlen(live.input);
@@ -313,9 +326,12 @@ static void live_keyboard(void) {
 }
 
 static void live_poll(void) {
+    static int covered;  /* frames shown behind the black loading screen before the machines connect */
     live_keyboard();
-    if (!live.active) return;
+    if (!live.active) { covered = 0; return; }
     if (menu_screen(NULL) != 0x0F) {
+        if (covered) online_loading_set(0);
+        covered = 0;
         live_exit();
         online_choices = online_options = 0;
         mode_select_online(0);
@@ -353,7 +369,17 @@ static void live_poll(void) {
             live.refresh = platform_now_ns() + 3000000000ull;
         }
     }
-    if (!v->ready) { live_rows(); return; }
+    if (!v->ready) {
+        if (covered) { covered = 0; online_loading_set(0); }  /* called off again */
+        live_rows();
+        return;
+    }
+    /* The black "Loading online multiplayer" screen first, a few frames ahead: net_connect() and the wait for the
+     * other machines' first inputs stand still on the last picture. That was the game's own Mode Select without its
+     * Online row, frozen for a second or two (user picture, 2026-12-23). It goes once the first inputs
+     * are through (netplay.c). */
+    if (covered < 4) { if (!covered++) online_loading_set(1); return; }
+    covered = 0;
 
     /* The same Normal Race row is still active on every machine. Do not
      * reload the executable, reinitialise GX or touch the offline card. */
@@ -374,6 +400,7 @@ static void live_poll(void) {
      * host sent "off" and then raced with "on" (user's PC host + OLED guest, 2026-12-17: desync at the stage load,
      * frames 9599 and 1579). */
     if (!v->me) {
+        settings_room_rules();
         settings_fix_ring_cap(settings_ring_cap());
         settings_fix_boost_hold(settings_boost_hold());
         settings_fix_ring_replenish(settings_ring_replenish());
@@ -400,6 +427,12 @@ static void live_poll(void) {
      * starts a session from the freshly-started state. */
     if (!getenv("SR_TEST_STALE"))  /* tests: the old behaviour */
     memset(mem_phys(GAME_PLAYERS), 0, 8u * 0x1080u);
+    /* The race phase word (0x10 before a race) is another leftover: a machine whose title screen never ran its
+     * first race set-up (seen with custom music on the title: its own song changes how the title runs) still had 0
+     * there, every other machine 0x10, and the first checksum differed (DESYNC at frame 1, every try, 2026-12-21:
+     * Discord "a player with custom music joined and we couldn't play"). Every machine starts with 0x10. */
+    if (!getenv("SR_TEST_STALE"))
+    st32(GAME_RACE_PHASE, 0x10u);
     /* rand() at 8003C88C uses the small-data word at r13 - 0x7E48.
      * Offline menus can have consumed arbitrary numbers of draws. */
     if (native_seed_addr >= 0x80000000u && native_seed_addr < 0x81800000u)
@@ -502,7 +535,7 @@ static void auto_online_tick(void) {  /* once a frame, with live_poll */
         if (menu_screen(NULL) == 0x0F && auto_t % 180 == 0) {
             if (!g_settings.online_name[0]) snprintf(g_settings.online_name, sizeof g_settings.online_name, "%s", auto_mode() == 1 ? "AutoHost" : "AutoGuest");
             online_choices = 1;
-            online_choice = auto_mode() == 1 ? ONLINE_CREATE : auto_mode() == 3 ? ONLINE_BROWSE : ONLINE_QUICK;
+            online_choice = getenv("SR_AUTO_LOCAL") ? ONLINE_LOCAL : auto_mode() == 1 ? ONLINE_CREATE : auto_mode() == 3 ? ONLINE_BROWSE : ONLINE_QUICK;
             lan_set_room_limit(small_console() ? 4 : LAN_MAX_PLAYERS);  /* as the menu does */
             rt_log("[auto] opening Online: %s", auto_mode() == 1 ? "host a public room" : "quick race");
             live_open();
@@ -510,6 +543,22 @@ static void auto_online_tick(void) {  /* once a frame, with live_poll */
         return;
     }
     if (!live.opened || auto_t % 60) return;
+    const char* local = getenv("SR_AUTO_LOCAL");  /* Local Network Play; a guest types this address in the field */
+    if (local) {
+        void nedit_test_type(const char* s);
+        void overlay_request_screenshot(void);
+        static int typed;
+        const LanLobby* v = live.room;
+        if (live.editing == EDIT_IP) {
+            if (typed == 1) { typed = 2; nedit_test_type(local); overlay_request_screenshot(); }
+            else if (typed == 2) { typed = 3; overlay_request_screenshot(); }
+            else if (typed == 3) { typed = 4; nedit_test_type("\n"); }
+        } else if (v && v->state == LAN_IDLE && !v->error[0] && live.rows[0].action != L_EXIT) {
+            if (auto_mode() == 1) { live.cursor = 0; live_accept(0); }
+            else if (!typed) { typed = 1; live.cursor = 1; live_accept(0); }
+        } else if (v && v->state == LAN_HOSTING && v->players >= auto_players()) lan_lobby_start();
+        return;
+    }
     const RelayInfo* r = relay_info();
     if (!r->in_room) {
         if (auto_mode() == 3)  /* the first room in the list that can be joined */
@@ -654,6 +703,17 @@ static void auto_online_pad(GcPad* p) {  /* the local controller, each time it i
                 else p->buttons |= q->btn;
             }
             return;
+        }
+        {   /* SR_AUTO_MENUWAIT=<session frames>: stay on Mode Select that long, the cursor two rows down and back (to
+             * look at the menu as a room shows it) */
+            static int mw = -1;
+            if (mw < 0) { const char* e = getenv("SR_AUTO_MENUWAIT"); mw = e ? atoi(e) : 0; }
+            int f = (int)g_frame;
+            if (sc == 0x0F && f < mw) {
+                if ((f >= 60 && f < 64) || (f >= 90 && f < 94)) p->buttons |= 0x0004;
+                if ((f >= mw - 80 && f < mw - 76) || (f >= mw - 50 && f < mw - 46)) p->buttons |= 0x0008;
+                return;
+            }
         }
         if (sc >= 0 && (sc != 0x18 || (!shoes && pick_c < 0)) && (k < 6 || (k >= 50 && k < 56))) p->buttons |= 0x0100;   /* A through the session's menus */
         if (sc == 0x18 && k >= 100 && k < 106) p->buttons |= 0x1000;         /* START: Player Entry begins the race */

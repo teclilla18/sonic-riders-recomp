@@ -3949,6 +3949,40 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   the contributor ran their own build, PC-PS5 online included) [uncertain], the launcher's PS5 page by hand.
 - PC testing: no emulator runs this build today (shadPS4 is PS4 only; KytyPS5 is the one long shot, untried).
 
+## 2026-12-21: custom music broke online rooms (Discord report)
+
+- Report (Discord, 12-21): a room could not play once someone with custom music joined. Reproduced at once on PC
+  with two self-driving copies (SR_AUTO_ONLINE, private relay): guest with a song in every My Music folder =
+  DESYNC at frame 1 on every try, room back to Mode Select; same run without music = equal [confirmed].
+- Cause: the compared state's race-phase word `801DFC80` (GAME_RACE_PHASE) was 0 on the music guest and 0x10 on
+  the others at session frame 1 (desync-1-p*.bin, offset 0x8400). The custom title song changes how the title runs,
+  so that game never set the word before the room [likely: cause of the title difference not traced]. Same kind of
+  leftover as the racer records cleared at session start (2026-12-17).
+- Fix (native_lobby.inc, session start): every machine sets the word to 0x10 (SR_TEST_STALE keeps the old way).
+  music.c: music_pick() serves the original song while netplay_in_session(), so custom music is really off online
+  (music.c decided that only once at start-up, before in-game Online existed).
+- Tested on PC: guest with music 12,600 session frames, 0 desync [confirmed]; host with music 7,200, 0 desync
+  [confirmed]; room log shows the game's own songs during the room. Not tested: devices, mixed old/new builds (an
+  old music guest still fails), the Ready-disconnect cases that have no custom music.
+- Test tool lesson: autoqa.py copied the exe over rr-test.exe and silently ran the OLD build when an earlier run
+  still held it; the worktree copy now refuses to start then.
+
+## 2026-12-21: same-house devices played through the server (user test)
+
+- User test of the custom-music fix (PC host + one device at home): worked, 14,232 frames equal, but the input delay
+  was "horrible". Log: `[direct] seat 2: trying a direct link` never came up, room through the online server
+  (33 ms each way), ping 67 ms, jitter 17 ms, automatic delay 10 frames [confirmed from the log].
+- Cause [likely]: direct links only punched the public address the server sees; both devices share it and the
+  router does not loop it back (no hairpin). Fix: LANSEAT broadcast on the home network + the seat's home address
+  as a second PUNCH target (docs/notes/online-relay.md "Direct links", relay.c, lan_lobby.c). No server change,
+  no NET_COMPAT change; old games keep the server path.
+- PC tests (two copies, private relay): SR_TEST_NO_PUBLIC_PUNCH=1 + SR_DIRECT_NOLAN=1 = no link, all through the
+  server (the user's case) [confirmed]; SR_TEST_NO_PUBLIC_PUNCH=1 alone = "direct link up on this home network",
+  7,677 game packets direct, 4,200 frames equal [confirmed]; normal path + a NOLAN guest: link up as before, equal
+  [confirmed]. Not tested: two real devices on a real router, phones, Switch, Mac.
+- Seen in every run (also before this change): a guest's direct link drops once at session start ("no answer for
+  1 s"), and comes back [uncertain why: probably the session start stalls the pump for over a second].
+
 ## 2026-12-22 · Chaos Emerald: 25-ring boost, 60-ring start, Limit Break in four parts (#107)
 
 - **Asked for** (user, after #107: a boost at 40 rings makes balanced Super Sonic a chore): every Chaos Emerald
@@ -4019,6 +4053,344 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   log stops during boot); the repeat ran. After a hand-over the menus wait ~16-20 ms a frame in this test,
   because the room keeps the input delay made for the old host's lines (seen before this change too; not
   touched here).
+## 2026-12-22 · PC picture audit on frozen frames, Picture page, Running Gear look-back
+
+- **Asked (user):** changing Reflections turned off "Extra details everywhere"; remove Sonic's look back on the
+  Running Gear; sanity check every PC picture setting with proof that each change is visible; racers look ugly with
+  the settings on (too glossy, or too dark and shadowy); make the Picture page more convenient.
+- **Reflections:** the Reflections group reset the switch at every level change (settings.c). Merged to main 23deebee.
+- **Look back:** animation 23 is asked for when Sonic brakes at speed (log: at 159 km/h); the Shoes showed the skate
+  gear's own pose for it. Now only at a standstill or moving backwards (rr_run.c) [confirmed by log, not by eye].
+- **Method:** `SR_AUDIT` holds one race frame and draws it again with each option (render_gl.c `audit_loop`,
+  tools/picture_audit): 76 option lines on six Metal City frames and six night-track frames, RTX 3060, 1920x1080.
+  Differences are per pixel on the same frame [confirmed]. Findings, numbers and what changed:
+  docs/notes/picture-presets.md (racer mask, Modern racer light, bounce light, bloom, sun rays, shadow and occlusion
+  levels, Speed lines, the graphics module's part).
+- **Picture page:** day-track switch under Reflections, Dynamic resolution inside Upscaling, presets keep the matters
+  of taste, linked levels, notes about the module. tests/test_pc_groups.c passes; page pictures taken.
+- **Launch hint:** broken letters on the night track came from reading other memory as the menu font; now verified
+  at every use, plain letters otherwise.
+- **Still glossy (user picture):** with per-pixel racer lighting the game's shine (colour channel 1) drew as a thin
+  streak down Sonic's quills, and Remaster light pushed it to white. Racers keep channel 1 per vertex; the Remaster
+  highlight step and the neon grade are mostly off racers [confirmed on a frozen close-up with the user's settings].
+- **Accepted** by the user on the Desktop test build, 2026-12-23 ("Looks good"); merged to main.
+- **Not tested:** other graphics cards, macOS, split screen, DLSS and TAA in motion.
+
+## 2026-12-22 · Hotfix candidate: custom-music and same-house fixes on today's main, PC + phone at home
+
+- `claude/hotfix-online-music` = main 11768f1d + `claude/music-online-session` (the custom-music fix and the
+  direct link between devices of one home network). Only this file conflicted in the merge.
+- Built for PC and Android (arm64) and run as a room of two through the real online server: a self-driving PC
+  host and the test phone (Galaxy S23 Ultra, Wi-Fi, the same router), which joined by itself.
+- **Same-house link on real devices [confirmed]:** both logs show "direct link up on this home network", 26 ms
+  round trip on the link against 32 ms (PC) and 49 ms (phone) to the online server.
+- Two races in a row with the return to the menus between them, 4,864 checksums compared, all equal; the phone
+  at 59 fps. The session ended when the test stopped the phone's app.
+- Seen: the room's input delay stayed at 9 frames, worked out from the ping through the server (67 ms) before
+  the direct link was up; the link itself would allow less. Not changed here.
+- Not tested: a player with custom music in this combination (tested on its own branch on 12-21), the Mac, more
+  than two devices, the Switch.
+
+## 2026-12-23 · v0.15.6 · Online Fixes prepared (not released): compile check on every target
+
+- **What:** branch `claude/release-0156` from main 50ac948e (= v0.15.5 + save notice, Chaos Emerald options, borderless
+  fullscreen, PC picture work, PS5 alpha, custom-music and same-house online fixes). Version name proposed, not decided.
+  NET_COMPAT 50: no online play with v0.15.5 or older, so all platforms have to come out together.
+- **Compiled from 50ac948e [confirmed], all clean configures:** Windows, Android arm64 and armv7, Switch, Switch 2 (each with
+  its online build). From the drafts on top of it (docs only): Linux (Ubuntu in WSL, clang), PS5 (Windows route, build
+  kit 66c3091552b8, signed title folder made), No-PC runtime objects arm64 and armv7 (`claude/nopc-release-0156` = the
+  v0.15.5 No-PC line e177011d + this branch, merged without conflicts).
+- **Shaders:** gx.frag changed since v0.15.5 (racer mask, shine per vertex); all 48 Switch
+  shaders report per_warp_scratch 0 and 113 phone / Vulkan shader modules validate (tools/test_vk_shaders.py) [confirmed].
+- **Not built:** Mac and iPhone / iPad (only on the Mac). Not run: any of these builds; this was a compile check. The
+  online fixes ran on a PC + phone room before the picture merge (entry 2026-12-22 above).
+- **Found while preparing:** the Mac zip's read-me still said iPhone and iPad cannot race online, and the iPhone / iPad
+  zip's said the same (wrong since v0.15.5): fixed in make_release.py. The No-PC version code has to be 40 or
+  higher: the two PowerVR test apps (release-signed) used 38 and 39.
+- **Zip maker broken since the PS5 import, fixed:** `make_release.py` stopped with UnboundLocalError (zipfile) for every
+  flavor except ps5: an `import zipfile` inside the PS5 branch made the name local to the whole function. Found by
+  making trial zips.
+- **Waiting:** the room-start freeze fix (branch `claude/online-start-freeze`), the PowerVR fixes, Sandbox test, final
+  zips, Mac and iOS.
+
+## 2026-12-23 · Online: a game froze as the room started (frame mode carried into the session)
+
+- **Report:** players, 2026-12-22 evening, v0.15.5, rooms of 3-4 (PCs and a Steam Deck): a game freezes right after
+  the room starts, the others see a black screen or "connection lost"; several tries in a row, one race in between.
+  Our own self-driving rooms had shown a copy standing still in the session's first frames twice that day.
+- **Reproduced** [confirmed] with a loop that only starts rooms (`tools/test_online_start.py`, new): N self-driving
+  copies on one PC through a private relay, good when every copy logs a menu screen after "main menu reached".
+  On main (11768f1d): 50 starts of 4 copies, two loops side by side: 1 start froze (two of its four copies stood
+  still); a room of 3 with one slow copy (`SR_TEST_GAME_LOAD_MS=20`, default frame rate Auto): 1 of 6; a room with
+  one copy on the 30 fps setting (`SR_FRAMERATE=2`): every start. The frozen copy's log ends the same way each
+  time, and as in the earlier sightings: `[net] frame 1: main menu reached`, `[net] the game is held over 1 s`,
+  then `[det] retraces handed over 0 ...; held: main running ~5000 (of 0 checks)` every 10 s.
+- **Cause** [confirmed]: offline (and in the Online menu) frame_pacing.c drives the game's own 30 fps mode: a game
+  that is a retrace late gets `GAME_FRAME_MODE` = 1 and `GAME_FRAME_SKIP` = 1 for the next iteration (Auto and 60),
+  the 30 fps setting keeps the mode on always. A room starting from the menus turns fixed game time on in the
+  middle of the run (native_lobby.inc `live_poll`), the frame end then takes its fixed-time branch and the pacing
+  never runs again, so the mode stayed as that last iteration left it. In that mode the game's frame end waits for
+  two retraces (the count loop at 800061C8, then VIWaitForRetrace), and since 22aef5b3 (2026-12-17, in v0.15.0 and
+  later) a session hands over one retrace per frame end except to the count loop: the second wait never ends. No
+  backstop in a session, so the game stands still for good and the room waits for it. Only a game's first room
+  after it was started can be hit (fixed game time stays on afterwards), and a game started with fixed timing
+  (recordings, replays, "Upload my Time Attack runs" on) never.
+- **Fix:** frame_pacing.c `pacing_hand_over`: at the first fixed-time frame end after paced ones, the game's frame
+  mode and skip flag are switched off and the steps value set as a paced iteration that keeps up leaves it. It is
+  the frame end in which the session starts, before the session's first checksum, the same point on every
+  machine. A game on fixed timing from its start never gets there (recordings and replays unchanged).
+  `SR_TEST_NOPACEFIX=1` keeps the old behaviour for comparison runs; the log says
+  `[pace] game time takes over with the game's 30 fps mode on (...)` whenever a machine entered that way.
+- **Tested** (PC, Windows, one machine, minimized copies, private relay; other copies of the game running at the
+  same time): with the fix 94 starts in the same loops, none bad: 50 of 4 copies, 14 of 3 with the slow copy (3
+  copies entered with the mode on and started), 10 of 3, 6 of 8, 14 of 4 on lines of 20/35/50/80 ms. The 30 fps
+  copy: froze with `SR_TEST_NOPACEFIX=1`, with the fix it started and raced to the finish (2,400 checksums equal).
+  One normal room of 4 through a race: every checksum equal on every copy (2,398-2,400 each), 4 finish lines, the same places
+  everywhere. Old behaviour plus `upload_runs=1` on the 30 fps copy: 4 of 4 started,
+  one of them followed through a race (2,396 checksums equal).
+- **Not tested / not known:** other devices (shared code, built for PC only here); real players and real
+  networks. That this is what the players hit is [likely], not proven: no log of theirs was read. A frozen
+  player's bug-report zip would show it (the three log lines above, right after "main menu reached").
+- **Also seen, not fixed:** 2 of 200 boots under that load, a copy hung while booting (log stops at 59 lines, about
+  10 s in, before any online code): every guest thread's host thread waits in `handoff` (sched.c) under
+  `hle_OSLoadContext`, one of them inside a timer interrupt's thread switch (`run_decrementer`). The same thing as
+  the "stood still while starting up" of 2026-12-22. Its own problem; stacks kept outside the repo.
+
+## 2026-12-23 · v0.15.6 prepared: the room-start freeze fix goes in (user's decision)
+
+- `claude/online-start-freeze` 9aa36065 merged into `claude/release-0156` (not into main) after the user's yes; only text
+  files conflicted. Built again from the merge 5c10547c [confirmed]: Windows, Android arm64 / armv7, Switch, Switch 2, Linux,
+  PS5, No-PC runtime arm64 / armv7. Not run.
+- Mac (M1 Pro, macOS 27.2.1), 825f85f5: the Mac game and the unsigned iPhone / iPad app both compile, but **the Mac game
+  crashed at the first picture** ("post-process shader link error") [confirmed]. It happens
+  as soon as a picture effect is on; the default settings ran fine. Cause: the racer mask (e96a4ac7, new since v0.15.5) made the final picture
+  shader read 17 textures; macOS allows 16 per shader, counted by sampler, so sharing a unit was not enough.
+  Fix (render_gl.c): where the limit is 16, the mask is read through the neon streaks' sampler, as the binding code
+  already meant; the link error now prints the driver's text. Other systems compile the same shader as before.
+- Tested after the fix [confirmed]: Mac, Metal City with the AI driving, High picture values (neon 68, and again with neon 0 so
+  the mask is really used), minimized: no errors, 60 fps (lowest report 57), racer neither dark nor shiny in the pictures
+  at frames 5700 and 7000. Linux on a software renderer with the effects on: shaders link, no errors in 75 s. Windows: compiles,
+  not run. iPhone / iPad: compiles (it uses the Vulkan renderer, not this file), not installed or run.
+- Left as it is: on a Mac the mask is off while neon reflections are on (High has them on), so there the racers still get
+  the scene's shading.
+- **PowerVR fixes in (user: yes).** `claude/nopc-pvr-fix` 3faec1f0 (touch icons in rows, atlas 1928x1156 instead of one 4118-wide
+  strip: start crash on GE8320) and 25691d2a (EFB image made to measure where every pass covers it all, #45) picked onto the release branch as
+  d9c73259 and b9d3a5d5, so the normal Android app gets them too. Conflicts were the PS5's `vk_scale` (3x / 4x): the new
+  cap uses it, and without `SR_VK_FULLAREA` / PowerVR the image stays at its largest size as before.
+- Tested [confirmed]: every PC target and the iPhone / iPad app compile from b9d3a5d5. All 11 icons cut back out of both ABIs' atlas equal
+  their PNG. S23 Ultra (Android arm64), perf test race with `SR_VK_FULLAREA=1 SR_VK_QUADCLEAR=1`: EFB 1547x792, 60 fps, race picture and
+  touch buttons right; normal mode the same. GPU 13.2-13.8 ms per race frame with the new size, the old size and in normal mode, so **no
+  speed gain shown on this phone**.
+- Not tested: a PowerVR phone, a 32-bit phone, the No-PC app, a resolution raised in the menu while in PowerVR mode, iPhone / iPad (compiled only).
+- **PC + S23 room test of b9d3a5d5 [confirmed]** (real online server, PC host Sonic's Shoes, phone guest Shadow's Shoes): direct
+  link on the home network up in both rooms (10-33 ms), room on track 3 10,830 checksums and Metal City room 5,010, all
+  equal, the Metal City race finished on both and the room went on to a second race; phone 60 fps. On the first track the
+  self-driving players never reached the line (stuck on walls), so that race was not finished.
+- **Mode Select in a room had an empty row (user picture, S23).** Cause [confirmed]: the game gives each row its place once,
+  when the menu opens (item +0x61, 81917A58), closing the gap of a locked Mission Mode; the room then swaps the host's save in under
+  the open menu. Guest unlocked + host locked = gap; the other way round, by the code, two rows on one place; the cursor
+  (placed every frame) a row off. Fix: `mode_row_place` (netplay.c, hook 81917AC0) applies the same rule every frame.
+- Also: net_connect and the wait for the first inputs froze the picture on that menu for up to 1.7 s on the phone. The black
+  "Loading online multiplayer" screen now goes up 4 frames before and leaves once the first inputs are through. A first version
+  that covered the menu up to the track vote was wrong (the host picks the kind of race there) and was not committed.
+- Tested [confirmed]: two PC rooms (Mission Mode poked unlocked on the guest only / on the host only) and PC + S23 with the phone's own
+  save as guest and as host: same rows on both, cursor right, loading screen shown, checksums equal (600-1,200 per room).
+  `SR_AUTO_MENUWAIT` (new) keeps a self-driving room on the menu. Not tested: iPhone / iPad, Mac, Linux, more than two devices.
+- **Final files made (not published):** eight setup zips from 0a38e45d (Mac and iOS on the Mac), the two No-PC apps from 8d75cd61
+  (code 40, same signing certificate as v0.15.5). Every zip opened: right version, NET_COMPAT 50, no game data, no file missing against v0.15.5.
+- **Cold Windows Sandbox from those zips [confirmed]: PC PASS (2 min), Android PASS (3 min)**, each also in a folder with
+  spaces. Installing only: the installed games were not started. The No-PC apps were not run on a phone.
+- Offline, the background of Mode Select ends in hard edges on wide screens too: not an online fault, not changed.
+- **RELEASED v0.15.6 · Online Fixes (2026-12-23, user's OK).** main fast-forwarded to 82da9aab and tagged there; ten zips on the
+  release page (SHA-256 compared with the local files), the automatic Discord announcement went out, v0.15.5's page points to it, both easy-read
+  guides republished, website updated (gh-pages). The zips' VERSION says 0a38e45d: only docs changed between it and the tag.
+
+## 2026-12-23 · Story Mode picker: player 2 was dropped (split screen)
+
+- User report. Reproduced on PC (main 3ba92066): player 2 joins the story's Player Entry, the race starts in 1P [confirmed].
+  The story manager (8193B84C) sets one human (8021B8C8 / 8021B8C4 = 1) and makes racers 2-8 CPU; the original story is 1P only.
+- Fix (`runtime/src/story_pick.c`, branch `claude/story-split`): player 2's pick is kept at Player Entry's end (8193F6C0) and set
+  after the story's racer loop (racer 2 human, both counts 2, 8021BB74 = 1). A main opponent in racer 2's place (race header +3 = 1)
+  becomes racer 3 (8193BE04). The win check's racer (8193BE28) is whichever player finished, so either one's win counts. The
+  two-player HUD (818201C8) opened the pause menu over FAILED / Retry?: it lacks the 1P HUD's 81A16CCE != 3 test (8182202C).
+- Tested on PC, scripted, Heroes race 1 with 1 lap: both drive; a race finished with both players: results, save, scene, Player Entry
+  for race 2; player 1 or 2 alone finishing gives no FAILED (the race waits for the other player); all CPUs ahead: FAILED, Retry = Yes
+  brings both back; opponent moved (Jet put in entry 1 by a poke); one player as before.
+- Later the same day, 3 and 4 players (user request): every player's pick and pad is kept at 8193F6C0 (the menu's story exit
+  81915220 hands the pads out again, opener first). A main opponent in a player's place moves to the first racer behind the
+  players; with four players in a four-racer chapter that is a fifth racer.
+- Three things a split-screen story race needed [confirmed, watched counters]: (1) a win ends the race phase (8193C384), so the
+  win waits until every player is in, unless the goal is not the finish line; (2) with four views race setup sets +0xBD = 0 for
+  every racer past the players (8183BF78), so CPU finishers counted as players (81A16CB4) and the clock stopped at the fourth:
+  story keeps them CPU (8183BF70); (3) the panorama's zone-table guard (818129EC) now covers story races with 3-4 players.
+  Online 4-player rooms with 8 racers go through the same setup code (2): not changed and not checked here.
+- Tested on PC, scripted, Heroes race 1: 3 and 4 players, story opened by pad 2, pads 1 + 3 only; one player wins while the others
+  finish a minute later (clock runs on, right times); all lose: FAILED / Retry?; 4 players + moved opponent (5 racers), results.
+- NOT tested: later chapters and Babylon, "beat the opponent" goals for real, Switch / Android builds and speed with 3-4 views and 8
+  racers, hands-on play.
+
+## 2026-12-23 Local Network: a host address with letters and a port (Discord request)
+
+- Was: the native field took digits and dots, lan_lobby_join used inet_pton and always port 7778, so a server name could not be
+  typed or found. Now names and `:port` (lan_address.h), looked up on a helper thread (15 s limit); the picture shows the
+  end of a long address. The room and its race share one socket (lan_lobby_take_game), so one forwarded port is enough.
+- Tests: tests/lan_address_test.c; `SR_AUTO_LOCAL=1` on a `SR_AUTO_ONLINE=host` copy and `SR_AUTO_LOCAL=<address>` on
+  `join` copies drive Local Network by themselves. Three PC copies, one through a one-port forwarder by name: race phase E at
+  frame 1378, 7,800 frames equal [confirmed]. lan_lobby.c compiles for Android 64 / 32, Switch and Linux.
+- NOT tested: real servers or tunnels, hand typing.
+- Same day, the delay: these rooms used a fixed 4 frames. The host now pings guests ten times a second (PING with a time stamp,
+  answered by PONG; older games ignore it). Forwarder with 100 ms each way: old delay ~600 frames in 75 s (40 ms wait per
+  frame), new 16-17 frames of delay and 2,400 frames [confirmed].
+- First rule (median above 50 ms = far) was wrong at home: PC + S23 on one Wi-Fi got 14 frames, the phone was still loading
+  (median 67-100 ms, real ping 5 ms). Now the quickest answer decides (`best`, line at 70 ms, far only after 30 slow answers):
+  S23 4 frames; PC on full load with 0 / 20 ms 4 frames; 70 ms 9 frames; 200 ms 16 frames [confirmed].
+- Names ending in `.local` are not reliable on the S23: the phone's own lookup found the PC once, then timed out (ping too).
+- The host's room did not show its address since online moved into the game's menus (v0.15.0); a row "Address <ip>" is back
+  (pictures on PC, room of two still equal) [confirmed]. It is the default route's address, so not a VPN's.
+- S23, touch pad and its own keyboard: "10-0-0-32.sslip.io:7778" typed key by key, joined the PC, 4 frames, equal [confirmed].
+  A wrong name read "Connection lost": live_connection_lost_why printed the lobby's text after live_exit had cleared it; it
+  keeps a copy now.
+- v0.15.7 prepared on `claude/release-0157`: version texts, guides, progress card. NET_COMPAT stays 50, so v0.15.6 can join.
+  The PowerVR fix below is merged into it too (user: next release).
+
+## 2026-12-23 · PowerVR phones: race graphics prepared at the first start (#45)
+
+- Reporter's logs of v0.15.5-pvr-fix2 (Redmi A3, GE8320, 0.75x): the made-to-measure EFB is in use (827x396; GPU 7-10 ms in
+  menus, was 22-24). The one race still lacked most of its scene: 13 new pipelines, 1.4-2.0 s each, one after the other, while
+  about 96 % of the draws were left out [confirmed]. The second start had its 15 recorded pipelines ready in 61 ms.
+- Fix (branch `claude/pvr-first-start`): a shipped list of 79 graphics states (`vk_pipe_list.h`), recorded on PC from one AI
+  race per track (all 16, 1 minute each) with the new `SR_PIPE_STATES`; it holds all 23 pipelines of the reporter's logs. On
+  PowerVR the helper thread builds it from the first start on, the most drawn first; the overlay says how long is left.
+- Tested on the S23 made to behave like the Redmi (single-source blending, background pipelines, 1.7 s added to each new
+  pipeline, empty cache), perf test's demo race from about 55 s after the start: draws left out 7.0 million without the
+  list, 28,000 with it. Second start: 81 of 81 ready in under 0.1 s. PC, Android 64-bit app; 32-bit Android and Switch 2:
+  the changed files compile only.
+- The message also shows over the start-up tip now (menu.cpp; it hid every notice before).
+- NOT tested: any PowerVR phone, the 32-bit or No-PC app, 2-4 player split screen and story states in the list.
+- Not solved by this: the Redmi's race speed (GP thread 27-38 ms per drawn frame, GPU 19-31 ms; 16-22 fps drawn).
+
+## 2026-12-23: RecompLauncher support brought up to its current guide
+
+- Before: only the PC zip carried `recomplauncher.json`, the setup step printed nothing, every update asked for the disc, Play
+  opened our launcher window, and the setup wrote outside the game's folder. Branch `claude/recomplauncher-standard`; how it
+  works now: docs/notes/recomplauncher.md. No game code changed.
+- Tested with a script that runs the manifest's steps as RecompLauncher does (stdout piped, folder with spaces) [confirmed]:
+  Windows: full setup 105 s with the downloads already there, wrong disc, no disc, second run 0 s, update without the
+  disc 5 s, stopped setup (not seen as finished, the next one works), Play, the launcher choice, settings read by the game.
+  Linux (WSL, zig from its cached downloads): full setup 119 s with a copied disc, second run, update 2 s, stopped setup, Play
+  to frame 600 without a window.
+  The manifest has 0 schema errors.
+- NOT tested: RecompLauncher itself, a Mac (it was off), a Steam Deck, RVZ through this path, a first download of the tools.
+
+## 2026-12-23: RetroAchievements on PC and Original Rules
+
+- User: start on RetroAchievements for PC; Original Rules as a switch on the main menu, right of the modes, in RetroAchievements' look;
+  the built-in features should count if they can. Branch `claude/retroachievements`; how it works: docs/notes/retroachievements.md.
+- Found on the way: the set's addresses are the GameCube's, but the race module lies elsewhere here (81800000, not 803FBD00), so
+  a plain copy of memory would have read the wrong place for every racer value. `console_byte` translates. [confirmed]
+- Tested on Windows, scripted, with a pretend server and a made-up set [confirmed]: sign-in, a refused sign-in, unlocks from main memory, from
+  the module and through a stored pointer, with Original Rules on and off; a cheat pauses; memory equal signed in or not for
+  5,785 frames; Mode Select: right, A, left / B, the game's cursor stays; two private online rooms with the switch on at the host / at the
+  guest: same rules on both, no desync. Linux (WSL): builds. Switch and Android: the changed files compile.
+- NOT tested: the real site, its 78 achievements and whether it knows the disc's hash; typing by hand; a Mac (off); split screen.
+- Same evening (user: "Build all of it"): RetroAchievements' own pop-up: slide, badges, gold for a finished set, the game's ring sound; badges
+  in the list. Tested on Windows with the pretend server: pictures of each, the ring heard in two compared recordings (menu, race) [confirmed].
+  Linux: builds, signs in. NOT tested: real badges from the site, by ear, hands-on.
+- Badges had been stretched to 80 and shrunk to 40 units; now their own size, equal to the site's pictures on every pixel (one real badge and its grey one,
+  2560x1440) [confirmed]; the finished set shows the game's icon. The Riders set's own badges are not seen yet (needs the user's sign-in).
+- The user's first real sign-in worked, but the site has no achievements for the USA disc: its set is for the European one
+  (docs/notes/retroachievements.md) [confirmed]. The page now says so, and names the mod that pauses unlocks. User: the switch on
+  Mode Select smaller and higher, a scrolling list under it, locked first in grey, unlocked last in colour. **Tested** on Windows with the
+  pretend server: 78 achievements scrolled to the end and back, a long text, 4:3 / 21:9 / Fit to screen, the USA answer.
+
+## 2026-12-24: our own achievements, one list per save
+
+- User approved the drafted list and asked for: the two cups on Running Gear, all Storm / Wave / Jet missions, all gold + the Chaos
+  Emerald gear together, junk and the gears built from it, a separate list for each save, some secret ones like Sonic 3 A.I.R.
+  56 in all; rules, addresses and the list: docs/notes/achievements-list.md. Code: own_ach.c (new), the shared part of achievements.c.
+- Found by the tests: (1) GAME_RACE_PHASE is 0xE in only some races of a cup, so races 2-3 were missed; a race now begins when the racer
+  lines up (state 1); (2) a save with unlock codes has the all-gold flag without medals: the medals are counted; (3) gear flags are not gear
+  numbers (places 0-24, 40-49, 70-75); (4) the date in a save is when it was last saved, not made, so each autosave started the list again;
+  now the play time decides. GAME_TOP_MODE is the number of racers: 1 in Time Attack too, not only in the menus.
+- **Tested** on Windows, scripted [confirmed]: saving again keeps the list, a new save in the same slot and another slot get their own, going back finds the old one, read back after a restart; stories, cups, missions, junk and
+  repairs through written save values, all gold and the emerald gear in the same moment; Storm 0-39, Wave 40-79, Jet 80-99 (pictures of Mission
+  Mode); finish, win, led every lap, no boost, full air, Shadow's Shoes, 100 rings, turbulence, a rail, a Time Attack run; nothing with a cheat
+  on; a whole Heroes Cup on Sonic's Shoes, five races with the game's own autosaves between.
+  Game memory equal to the build before for 7,000 frames; the only thing an unlock changes is the sound memory (its ring sound). The changed files compile for Switch, Switch 2 and Android.
+- NOT tested: hands-on play, phones and consoles, an online room, split screen, a real mission or repair, the Babylon cup, tag and survival wins, the
+  Power, knock-down, trick X, perfect start, flying and comeback ones.
+
+## 2026-12-24 · The settings menu over the start-up logo screen (user request)
+
+- `overlay_input` returned early while the start-up tip was up, so the menu button did nothing there. Now holding it
+  opens the menu over the tip, also in its locked 3 seconds; the tip waits underneath (no 15-second end) and comes
+  back when the menu closes, skippable at once. The panel sits at the screen's left edge there too.
+- [confirmed, PC, scripted with pictures]: open while locked, a page used, still open after 15 s, closed back to the
+  logo (the logo moves beside the panel while it is open), A starts the game; the menu later in the game, and after the tip ran out by itself, does not bring the logo
+  back; 1720x720 with Fit to screen. Same code on the other devices, not run there.
+
+## 2026-12-24 · Running Gear: 15 % more of every stat, 15 % more air used (user request)
+
+- One rule for the whole category (`running_shoes.h`), applied at the end of the game's stat constructor and to the step's steady air drain
+  (`shoes_gear.c` `rs_stats_built`, `rs_air_drain`); numbers and addresses: docs/notes/running-shoes.md. The tank keeps its size, else the extra
+  air use would cancel out. Off with Original Rules and in older recordings. NET_COMPAT 51 (was 50): no rooms with v0.15.7 or older.
+- [confirmed, PC, scripted]: Sonic's and Shadow's Shoes, same runs with and without: top 162 -> 186, boost 200 -> 230 km/h reached, riding 480 -> 552
+  air a second, a boost 22,000 -> 25,300. Game memory of a race on a normal board equal to the build before for 7,717 frames. A two-player room with
+  both Shoes and random driving: 2,400 frames into the race, all checksums equal. Original Rules: the skate gear's own numbers.
+- The changed files compile for Switch, Switch 2 and Android. NOT tested: hands-on feel, drifting and tornado air measured in a race (set by the
+  same percentage), off-road, courses at the higher speeds (corners, ramps), any phone or console.
+- Lesson: after a change in `patches.txt` run `tools/recomp/gcrecomp.py` before ninja; ninja alone kept the old game code and the first run showed no change.
+
+## 2026-12-24 · Running Gear retuned, three level achievements, the list goes round and shows in the pause menu (user request)
+
+- Running Gear: +10 % stats and +20 % air (tried first: 15 / 15 and 12 / 20, never released). [confirmed, PC]: top 178, boost 220 km/h at Lv. 1, riding 576 air a second, a boost 26,400.
+- "Fourth Gear", "High Five", "Only Way Is Up" (59 in all). [confirmed, PC, rings set by the test]: levels 4 and 5 unlock; a win after losing a level gives nothing, a win without does.
+- No secret achievements after all (user): all 59 show their name and what to do. A two-player room with both Shoes (at 12 / 20): 2,400 frames, all checksums equal.
+- Lists go round; a held stick stops at the ends. The small list beside the pause menu: docs/notes/achievements-list.md. [confirmed, PC, pictures]: 4:3 picture in a
+  16:9 window and in a 4:3 window; right, down, round both ways, B back to Retry / Quit / Cancel, which still move, START back to the race.
+- The changed files compile for Switch, Switch 2 and Android. NOT tested: hands-on, split screen, phones and consoles, the cursor sound by ear.
+
+## 2026-12-24: RetroAchievements removed, achievement pictures
+
+- User: "Remove the log in stuff for retroachievement since we're doing our own", and pictures for ours. Out: the sign-in, their list,
+  `third_party/rl_achievements`, the pretend server, `console_byte`. Never released. Original Rules stays. Note: docs/archive/retroachievements.md.
+- Pictures from the `achievements` folder (docs/notes/achievements-list.md), copied by the Windows, Mac and iOS setups. [confirmed, PC, scripted]: PNG and JPEG, wide, tall and
+  tiny ones, on Mode Select, the F1 page, the pop-up and the pause list, grey while locked; a broken or misnamed file is logged and the coin stays.
+  The changed files compile for Switch, Switch 2 and Android 64.
+- NOT tested: phones, consoles, the setups' copy step on a device, the No-PC apps (their packing is separate).
+
+## 2026-12-24: PS5 setup sends the extra files
+
+- The PS5 setup never copied the Running Shoes models and animations or the boost effects, and the released PS5 zips (checked: v0.15.7)
+  did not hold them: build the PS5 zip with `--extras` too. Now into the
+  PS5-ready folder (tools/ps5_install.py) and over FTP (ps5/tools/upload.py, upload.sh). One list: tools/extra_files.py (Mac and iOS too).
+- Found on the way: setup.ps1's list for the SD card and Android lacked `shadow-air-shoes.rrjetfx` and `shoes-boost.rrsnd` (in the zips,
+  never copied). Added; tests/test_extra_files.py compares both lists.
+- [confirmed, Windows]: the PS5 version builds and links from this tree; the setup put all 16 files into the PS5-ready folder; upload.py sent
+  them to a pretend FTP server twice: every file equal, a changed one replaced, the save and the disc image left alone.
+- User: also in the current release, only this fix. The four v0.15.7 setup zips (Switch, Switch 2, Android, PS5) were replaced the same day by
+  ones from 2a150177 (branch claude/v0157-setup-fix = the tag + the setup fix; the tag did not move). Every other file in them is unchanged; the PS5
+  zip now holds the 14 files. [confirmed]: real installs from the PS5 zip (pretend FTP server) and the Switch zip (a folder as SD card): 14 of 14 files.
+- NOT tested: a PS5, a real SD card or phone, the Switch 2 and Android zips' installs, upload.sh against a server.
+
+## 2026-12-24: one name, Running Gear; Blaze's achievement
+
+- User: the modded shoes are officially "Running Gear", as the game's own are "Extreme Gear". Renamed in the achievements, the settings page
+  (F1) and the launcher. The files, folders and setting names (`running-shoes/`, `running_shoes`) and each gear's own label (Sonic's Shoes) stay.
+- New achievement "Hot on Their Heels" (number 60 in the progress files): win as Blaze with Running Gear. She is an added character, not on main
+  yet: own_ach.c looks for the Running Gear row with the folder "Blaze" and lists, counts and asks for it only when there is one.
+- [confirmed, PC, scripted]: pictures of the settings page and the launcher's Game page; without her 59 in the list, a win gives On Foot only.
+  With Sonic's row standing in for hers 60, and a win gives it too (throwaway builds that count any finish as a win).
+- NOT tested: the real Blaze (her branch, claude/blaze-character, has to merge main first).
+
+## 2026-12-24: Windows, started by Steam
+
+- Player report (Discord): sonicriders.exe added to Steam closes after 3 seconds, no window; fine outside Steam. Cause [confirmed]: Steam starts an
+  exe in its own folder (build/host-mingw), and `baserom/` is looked for from the start folder. Reproduced with that start folder.
+- Fix: platform_host.c `platform_find_home` goes up from the exe to the folder that has `baserom` (not when a disc is named or the start folder
+  has one); `platform_no_disc_message` shows a box when there is no disc image.
+- Tested on PC: started in the exe's folder and in an unrelated folder (runs), a named disc that is missing and no disc (error as before). NOT
+  tested: inside Steam itself, the message box by eye. Until it is released: add SonicRidersLauncher.exe to Steam instead.
 ## 2026-12-20 · Rollback feasibility measured (research, branch claude/rollback-feasibility)
 
 - Question: could rollback replace delay-based lockstep for far players? New test switch `SR_RBTEST` (rbtest.c) saves

@@ -53,6 +53,30 @@ The lean and crouch studies 104–111 have different start and end poses. Evalua
 - **Packaging:** `setup.ps1` copies the whole `running-shoes` folder (PC zip root, SD card, phone);
   `make_release.py --extras` and the No-PC `package_poc.py --extras` already keep sub-folders.
 
+## The category's stats (2026-12-24, user)
+
+- One rule for every row of `k_rs[]` (`running_shoes.h` `RS_STAT_PERCENT` 110 / `RS_AIR_PERCENT` 120; the first try the same day was 115 / 115): a new character gets it by itself.
+  Not for the Chaos Emerald (Super Sonic, Super Shadow), which has its own tuning (`super_tuning.h`).
+- `rs_stats_built` (818F2604, the end of the game's stat constructor): each level block's speeds +0x00..+0x08, accelerations
+  +0x0C..+0x14, off-road +0x18, drift dash +0x30, boost +0x34, costs of a boost +0x28 and a tornado +0x2C; and the racer's cornering
+  +0x998 (speed kept in a turn), +0x99C / +0x9A0 (turn rate slow / fast). The tank (+0x1C) keeps its size.
+- `rs_air_drain` (81815FB8): the steady drain per step (riding +0x20, drifting +0x24, held jump). Riding takes 8 a step, so the part
+  under one unit is spread over the steps by the race step counter 8021BB64: 576 a second for 480, measured.
+- Off with Original Rules, in recordings made before it (`REC_RUNNING_GEAR_STATS`), and in tests with `SR_SHOES_STATS=0`. NET_COMPAT 51.
+- Sonic and Shadow are both speed types and have the same numbers. km/h, before -> now (Lv. 4 and 5 multiply Lv. 3, `game_levels.c`):
+
+| | Lv. 1 | Lv. 2 | Lv. 3 | Lv. 4 | Lv. 5 |
+|---|---|---|---|---|---|
+| Top speed | 162 -> 178 | 162 -> 178 | 180 -> 198 | 200 -> 220 | 215 -> 237 |
+| Boost | 200 -> 220 | 230 -> 253 | 250 -> 275 | 275 -> 303 | 300 -> 330 |
+| Drift dash | 50 -> 55 | 80 -> 88 | 100 -> 110 | 110 -> 121 | 125 -> 138 |
+| Air tank | 100,000 | 150,000 | 200,000 | 200,000 | 200,000 |
+| Air for a boost or tornado | 22,000 -> 26,400 | 26,000 -> 31,200 | 35,000 -> 42,000 | same as Lv. 3 | same as Lv. 3 |
+| Air per second, drifting (on top of riding) | 6,960 -> 8,352 | 12,000 -> 14,400 | 16,980 -> 20,376 | same as Lv. 3 | same as Lv. 3 |
+
+Cornering 0.80 -> 0.88 (speed kept), turn rate 0.0253 -> 0.0278 slow and 0.0096 -> 0.0106 fast. The start charge's launch (250 km/h) is a
+fixed number and did not change.
+
 ## Adding a character
 
 1. Append a row to `k_rs[]` (character id from `game_addrs.h`, folder name, gear name, description, style).

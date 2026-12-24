@@ -7,7 +7,7 @@
   python3 tools/ios_run.py restore <folder>        copy a backup made by a move into the installed app
   python3 tools/ios_run.py push-iso <image.iso>    copy the disc image to Documents/baserom/ (once; ~1.4 GB)
   python3 tools/ios_run.py push-extras [folder]    copy the shipped extra files (Running Shoes models and animations,
-                                                   effects; setup_mac.EXTRAS + running-shoes/) from the release folder
+                                                   effects; setup_mac.EXTRAS + EXTRA_DIRS) from the release folder
                                                    (default: this one) into Documents, where the game reads them
   python3 tools/ios_run.py run [KEY=VALUE ...]     launch with the console attached (stdout/stderr on the Mac);
                                                    KEY=VALUE pairs become environment variables (SR_*)
@@ -328,9 +328,10 @@ def main():
                 if os.path.isfile(os.path.join(src, name)):
                     shutil.copy2(os.path.join(src, name), os.path.join(stage, name))
                     n += 1
-            if os.path.isdir(os.path.join(src, "running-shoes")):
-                shutil.copytree(os.path.join(src, "running-shoes"), os.path.join(stage, "running-shoes"))
-                n += sum(len(f) for _, _, f in os.walk(os.path.join(stage, "running-shoes")))
+            for folder in setup_mac.EXTRA_DIRS:
+                if os.path.isdir(os.path.join(src, folder)):
+                    shutil.copytree(os.path.join(src, folder), os.path.join(stage, folder))
+                    n += sum(len(f) for _, _, f in os.walk(os.path.join(stage, folder)))
             if not n:
                 print("no extra files in %s: nothing copied" % src)
                 return

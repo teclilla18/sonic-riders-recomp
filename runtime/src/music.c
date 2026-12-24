@@ -468,6 +468,15 @@ static int pick_for(Cat* c, uint32_t held, const char** how) {
 
 /* which file to serve for slot k now: a song's path and size, or NULL for the slot's own file */
 const char* music_pick(int k, uint64_t* size) {
+    /* Online (in-game Online since v0.15.0, started after this game was): every player hears the game's own songs,
+     * as the Music page says. The slots stay (the file table cannot change while the game runs) and serve the
+     * original song. */
+    int netplay_in_session(void);
+    if (netplay_in_session()) {
+        static int told;
+        if (!told++) rt_log("[music] online session: the game's own songs play (custom music is off online)");
+        return NULL;
+    }
     static int seeded;
     if (!seeded) {
         seeded = 1;

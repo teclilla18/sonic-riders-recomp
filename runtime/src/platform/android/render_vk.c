@@ -46,6 +46,7 @@
 #include "gx.h"
 #include "gx_render.h"
 #include "gx_shaders_spv.h"  /* generated: tools/embed_shaders.py spv */
+#include "platform/android/vk_pipe_list.h"  /* tools/make_pipe_list.py */
 #include "gx_shader_key.h"
 #include "gx_spec_spv.h"     /* generated: tools/gen_shaders.py --vk (specialized fragment shaders) */
 #include "overlay.h"
@@ -80,8 +81,14 @@ static float g_s = EFB_SCALE;
 #define WIDE_K_MAX (1708.0f / 640.0f)
 static float g_k = 1.0f;
 #define XSC(v) ((uint32_t)((float)(v) * g_k * g_s + 0.5f))
-#define EFB_W ((int)(EFB_WIDTH * WIDE_K_MAX + 0.5f) * EFB_SCALE)
-#define EFB_H (EFB_HEIGHT * EFB_SCALE)
+/* the EFB image's size. Normally the largest the settings can ask for (2x, 32:9). Where every pass covers the
+ * whole image (g_full_area, PowerVR) that cost 19x the pixels of a 0.75x 4:3 picture on each pass (#45: 22 ms of
+ * GPU time in an empty menu), so there the image is made just big enough for this start's resolution and this
+ * screen's shape (efb_size_pick); a larger resolution chosen in the menu then counts from the next start. */
+static int g_efb_w = (int)(EFB_WIDTH * WIDE_K_MAX + 0.5f) * EFB_SCALE, g_efb_h = EFB_HEIGHT * EFB_SCALE;
+static float g_s_cap = EFB_SCALE, g_k_cap = WIDE_K_MAX;
+#define EFB_W g_efb_w
+#define EFB_H g_efb_h
 
 /* the internal scale: the Display tab's resolution radio, and on the PS5 its 3x and 4x, which ride on pc_scale (the
  * PC's 1-4x setting, saved on every platform) with the radio at 2x (menu.cpp) */
@@ -124,7 +131,6 @@ static VkPhysicalDeviceProperties g_props;
 /* PowerVR (#33, Redmi A3 GE8320: races showed only a small top-left corner of the scene). Safer choices, on by
  * default on Imagination GPUs: EFB passes over the whole image, colour clears drawn as quads instead of
  * vkCmdClearAttachments. SR_VK_FULLAREA=0/1 and SR_VK_QUADCLEAR=0/1 override either on any GPU. */
-static int g_full_area, g_quad_clear;
 static VkPhysicalDeviceMemoryProperties g_mem;
 static VkDevice g_dev;
 static VkQueue g_q;
@@ -335,6 +341,26 @@ static void drawable_size(int* w, int* h) {
 #else
     SDL_Vulkan_GetDrawableSize(g_win, w, h);
 #endif
+}
+
+static int g_full_area, g_quad_clear;
+static void efb_size_pick(void) {  /* before the EFB images are made; SR_VK_EXACTEFB=0/1 */
+    const char* ex = getenv("SR_VK_EXACTEFB");
+    g_s_cap = EFB_SCALE, g_k_cap = WIDE_K_MAX;
+    if (ex ? atoi(ex) != 0 : g_full_area) {
+        int w = 0, h = 0;
+        drawable_size(&w, &h);
+        if (w < h) { int t = w; w = h; h = t; }
+        float k = h > 0 ? (float)w / (float)h * 0.75f * 1.002f : WIDE_K_MAX;
+        g_k_cap = k < 1.0f ? 1.0f : k > WIDE_K_MAX ? WIDE_K_MAX : k;
+        g_s_cap = vk_scale();
+        if (g_s_cap > EFB_SCALE) g_s_cap = EFB_SCALE;
+    }
+    g_efb_w = (int)(EFB_WIDTH * g_k_cap * g_s_cap + 0.5f);
+    g_efb_h = (int)(EFB_HEIGHT * g_s_cap + 0.5f);
+    if (g_s_cap != EFB_SCALE || g_k_cap != WIDE_K_MAX)
+        rt_log("[vk] EFB image made to measure: %dx%d (resolution up to %.2fx, screen shape up to %.2f x 4:3)",
+               g_efb_w, g_efb_h, (double)g_s_cap, (double)g_k_cap);
 }
 
 static int surface_create(void) {
@@ -754,6 +780,7 @@ static VkImg* tex_prepare(int id) {
     if (!gt) return NULL;
     VkImg* t = tex_slot(id);
     float cs = vk_scale();
+    if (cs > g_s_cap) cs = g_s_cap;
     uint32_t w = gt->is_copy ? (uint32_t)(gt->width * cs + 0.5f) : gt->width;
     uint32_t h = gt->is_copy ? (uint32_t)(gt->height * cs + 0.5f) : gt->height;
     if (!w) w = 1;
@@ -1020,8 +1047,72 @@ static void pipelines_invalidate(void) {
     g_pipes_total = 0;
 }
 
-static uint64_t* g_pw_keys;  /* the helper's own copy of the recorded keys */
-static uint32_t g_pw_nkeys;
+static uint64_t* g_pw_keys;  /* the helper's own copy of the recorded keys, then the shipped ones (under g_pw_lock) */
+static uint8_t* g_pw_state;  /* per key: PW_WAITING, PW_TAKEN by the helper, or PW_ELSEWHERE (gx_pipe_async took it) */
+static uint32_t g_pw_nkeys, g_pw_nrec;  /* all, and how many of them this device recorded itself */
+enum { PW_WAITING, PW_TAKEN, PW_ELSEWHERE };
+
+/* ---- the shipped list (PowerVR, #45): a Redmi A3 (GE8320) needs 1.4-2 s for each new pipeline, so its first race
+ * was over before its 13 pipelines were made and most of the scene was missing. vk_pipe_list.h holds the states the
+ * races and menus use (tools/make_pipe_list.py), and the helper builds them from the first start on, before a race
+ * asks for them; what a race needs first jumps the queue (gx_pipe_async). Later starts take them from the pipeline
+ * cache in a moment. SR_VK_SHIPLIST=0/1; SR_VK_PIPEDELAY=<ms> (test): each new pipeline takes that much longer. */
+static int g_async_pipes;  /* SR_VK_ASYNC=0/1; default on PowerVR */
+static int shipped_on(void) {
+    const char* e = getenv("SR_VK_SHIPLIST");
+    if (e ? !atoi(e) : !g_async_pipes) return 0;
+    return g_spec_on && !(g_safe & (SAFE_SPEC | SAFE_PREWARM | SAFE_CACHE));  /* no cache: 3 minutes at every start */
+}
+
+static void pipe_test_delay(void) {
+    const char* e = getenv("SR_VK_PIPEDELAY");
+    if (e && atoi(e) > 0) platform_sleep_ns((uint64_t)atoi(e) * 1000000ull);
+}
+
+static void prewarm_add(uint64_t key) {
+    for (uint32_t i = 0; i < g_pw_nkeys; i++)
+        if (g_pw_keys[i] == key) return;
+    g_pw_keys[g_pw_nkeys++] = key;
+}
+
+static void prewarm_list(void) {  /* no helper is running */
+    uint32_t nship = shipped_on() ? (uint32_t)(sizeof k_ship_keys / sizeof *k_ship_keys) : 0;
+    g_pw_keys = malloc((g_nkeys + 2 * nship + 1) * sizeof *g_pw_keys);
+    g_pw_state = calloc(g_nkeys + 2 * nship + 1, 1);
+    if (g_nkeys) memcpy(g_pw_keys, g_keys, g_nkeys * sizeof *g_pw_keys);
+    g_pw_nkeys = g_pw_nrec = g_nkeys;
+    for (uint32_t i = 0; i < nship; i++) {
+        uint64_t key = k_ship_keys[i];
+        int known = 0;  /* a list older than the shader table would build ubershaders nobody asks for */
+        for (int j = 0; j < GX_SPEC_COUNT && !known; j++)
+            known = (k_spec_keys[j] & 0xFFFFFFu) == ((key >> SPEC_SHIFT) & 0xFFFFFFu) && g_spec_sm[j];
+        if (!known) continue;
+        if (g_dual_src) key &= ~CONST_ALPHA_FLAG;
+        prewarm_add(key);
+        if (key & CONST_ALPHA_FLAG) prewarm_add(key | ALPHA_PASS_FLAG);
+    }
+}
+
+/* the player's notices while a slow phone builds the shipped list */
+static void prewarm_notice(uint32_t left, uint32_t cold, uint64_t cold_ns, int done) {
+    static uint64_t next;
+    static int shown;
+    uint64_t now = platform_now_ns();
+    char t[128];
+    if (done) {
+        if (shown) overlay_join_notice("The graphics are ready. Have a good race!");
+        shown = 0;
+        return;
+    }
+    if (cold < 3 || now < next) return;
+    double sec = (double)left * (double)cold_ns / cold / 1e9;
+    if (!shown && sec < 20) return;
+    next = now + 30000000000ull;
+    if (sec >= 90) snprintf(t, sizeof t, "Preparing the graphics (only once): about %.0f minutes left.\nUntil then, parts of a race can be missing.", sec / 60);
+    else snprintf(t, sizeof t, "Preparing the graphics (only once): about %.0f seconds left.\nUntil then, parts of a race can be missing.", sec < 10 ? 10 : sec);
+    overlay_join_notice(t);
+    shown = 1;
+}
 
 static int prewarm_thread(void* arg) {
 #ifdef __ANDROID__
@@ -1029,8 +1120,8 @@ static int prewarm_thread(void* arg) {
 #endif
     (void)arg;
     rt_thread_lower_priority();
-    uint64_t t0 = platform_now_ns();
-    uint32_t n = 0;
+    uint64_t t0 = platform_now_ns(), cold_ns = 0;
+    uint32_t n = 0, nship = 0, cold = 0, elsewhere = 0;
     for (uint32_t i = 0; i < g_pw_nkeys; i++) {
         if (g_pw_cancel) break;  /* finish the current driver call, never destroy its device underneath it */
 #ifdef __SWITCH2__
@@ -1038,7 +1129,20 @@ static int prewarm_thread(void* arg) {
 #endif
         uint64_t key = g_pw_keys[i];
         if ((key >> 63) && ((key >> 4) & 15) == TGT_SWAP && g_swap_fmt == VK_FORMAT_UNDEFINED) continue;
+        mtx_lock(&g_pw_lock);
+        int skip = g_pw_state[i] != PW_WAITING;
+        if (!skip) g_pw_state[i] = PW_TAKEN;
+        mtx_unlock(&g_pw_lock);
+        if (skip) { elsewhere++; continue; }
+        uint64_t t1 = platform_now_ns();
         VkPipeline p = pipe_make(key);
+        if (i >= g_pw_nrec) {
+            nship++;
+            pipe_test_delay();
+            uint64_t dt = platform_now_ns() - t1;
+            if (dt >= 200000000ull) cold++, cold_ns += dt;
+            prewarm_notice(g_pw_nkeys - i - 1, cold, cold_ns, 0);
+        }
         mtx_lock(&g_pw_lock);
         if (g_pw_ndone == g_pw_cap) {
             g_pw_cap = g_pw_cap ? g_pw_cap * 2 : 64;
@@ -1049,8 +1153,18 @@ static int prewarm_thread(void* arg) {
         mtx_unlock(&g_pw_lock);
         n++;
     }
-    rt_log("[vk] prewarm: %u of %u recorded pipelines built in %.0f ms", n, g_pw_nkeys, (platform_now_ns() - t0) / 1e6);
+    rt_log("[vk] prewarm: %u of %u recorded pipelines built in %.0f ms", n - nship, g_pw_nrec, (platform_now_ns() - t0) / 1e6);
+    if (g_pw_nkeys > g_pw_nrec)
+        rt_log("[vk] prewarm: shipped list: %u of %u pipelines built (%u slow ones, %.0f ms), %u made for a draw first%s",
+               nship, g_pw_nkeys - g_pw_nrec, cold, cold_ns / 1e6, elsewhere, g_pw_cancel ? "; stopped" : "");
+    if (!g_pw_cancel) prewarm_notice(0, cold, cold_ns, 1);
+    mtx_lock(&g_pw_lock);
     free(g_pw_keys);
+    free(g_pw_state);
+    g_pw_keys = NULL;
+    g_pw_state = NULL;
+    g_pw_nkeys = g_pw_nrec = 0;
+    mtx_unlock(&g_pw_lock);
     g_pw_running = 0;
     return 0;
 }
@@ -1081,13 +1195,9 @@ static void prewarm_start(void) {
         return;
     }
     g_tr_prewarmed = g_nkeys != 0;
-    if (!g_nkeys) {
-        rt_log("[vk] prewarm: no recorded pipelines yet");
-        return;
-    }
-    g_pw_nkeys = g_nkeys;
-    g_pw_keys = malloc(g_nkeys * sizeof *g_pw_keys);
-    memcpy(g_pw_keys, g_keys, g_nkeys * sizeof *g_pw_keys);
+    if (!g_nkeys) rt_log("[vk] prewarm: no recorded pipelines yet");
+    if (!g_nkeys && !shipped_on()) return;
+    prewarm_list();
     prewarm_launch();
 }
 
@@ -1112,7 +1222,6 @@ static VkPipeline gx_pipe(uint64_t key) { return pipe_get(key); }
  * 14 at the first race frame froze the game for 15 s. With g_async_pipes a game draw whose pipeline is not made yet
  * is skipped while a helper thread builds it (a missing object for a few frames instead of a frozen game); the key
  * is recorded at once, so the next start prewarms it. Quad pipelines (EFB passes, post effects) stay synchronous. */
-static int g_async_pipes;  /* SR_VK_ASYNC=0/1; default on PowerVR */
 static unsigned g_fr_skip, g_skip_sum;
 #if !defined(__SWITCH2__) && !defined(SR_PS5)
 static SDL_Thread* g_aw_thread;
@@ -1141,6 +1250,7 @@ static int async_thread(void* arg) {
         mtx_unlock(&g_pw_lock);
         uint64_t t0 = platform_now_ns();
         VkPipeline p = pipe_make(key);
+        pipe_test_delay();
         uint64_t ms = (platform_now_ns() - t0) / 1000000;
         if (g_pipe_log || ms >= 200) rt_log("[vk] background pipeline %016llX built in %llu ms", (unsigned long long)key,
                                             (unsigned long long)ms);
@@ -1190,6 +1300,15 @@ static VkPipeline gx_pipe_async(uint64_t key) {  /* render thread: the pipeline,
     key_note(key);
     if (g_pipe_log) rt_log("[vk] new pipeline (background), key %016llX", (unsigned long long)key);
     mtx_lock(&g_pw_lock);
+    for (uint32_t i = 0; i < g_pw_nkeys && g_pw_keys; i++)
+        if (g_pw_keys[i] == key) {
+            if (g_pw_state[i] == PW_TAKEN) {  /* the helper has it in hand: pipe_drain brings it */
+                mtx_unlock(&g_pw_lock);
+                return VK_NULL_HANDLE;
+            }
+            g_pw_state[i] = PW_ELSEWHERE;  /* wanted now: built here, ahead of the rest of the list */
+            break;
+        }
     if (g_aq_n == g_aq_cap) {
         g_aq_cap = g_aq_cap ? g_aq_cap * 2 : 64;
         g_aq = realloc(g_aq, g_aq_cap * sizeof *g_aq);
@@ -1653,6 +1772,7 @@ static void device_setup(void) {
     { char gpu[300]; snprintf(gpu, sizeof gpu, "%s, Vulkan driver %08X", g_props.deviceName, g_props.driverVersion); drop_report_set_gpu(gpu); }
 
     static const VkFormat depths[3] = {VK_FORMAT_D24_UNORM_S8_UINT, VK_FORMAT_D32_SFLOAT_S8_UINT, VK_FORMAT_D32_SFLOAT};
+    efb_size_pick();
     for (int i = 0; i < 3 && g_depth_fmt == VK_FORMAT_UNDEFINED; i++) {
         VkFormatProperties fp;
         vkGetPhysicalDeviceFormatProperties(g_pd, depths[i], &fp);
@@ -1880,6 +2000,8 @@ static void device_setup(void) {
     to_layout(&g_dummy, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     /* the touch controls' pictures, once */
 #if !defined(__SWITCH2__) && !defined(SR_PS5)
+    _Static_assert(sizeof k_touch_atlas <= SLOT_STAGE && TOUCH_ATLAS_W <= 4096 && TOUCH_ATLAS_H <= 4096,
+                   "touch icon atlas: 4096 is the most every Vulkan device allows (PowerVR GE8320)");
     memcpy(g_smap[0] + OFF_STAGE, k_touch_atlas, sizeof k_touch_atlas);
     to_layout(&g_icons, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
     VkBufferImageCopy ir = {OFF_STAGE, 0, 0, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {0, 0, 0}, {TOUCH_ATLAS_W, TOUCH_ATLAS_H, 1}};
@@ -2624,7 +2746,8 @@ static void draw_overlay_and_touch(void) {
         float px[4] = {ts[i].cx - ts[i].r, ts[i].cy - ts[i].r, ts[i].cx + ts[i].r, ts[i].cy + ts[i].r};
         if (ts[i].image >= 0 && ts[i].image < TOUCH_ICONS) {  /* a picture: premultiplied, faded by its opacity */
             const uint16_t* ic = k_touch_icon[ts[i].image];
-            float uv[4] = {(float)ic[0] / TOUCH_ATLAS_W, 0, (float)(ic[0] + ic[1]) / TOUCH_ATLAS_W, (float)ic[2] / TOUCH_ATLAS_H};
+            float uv[4] = {(float)ic[0] / TOUCH_ATLAS_W, (float)ic[1] / TOUCH_ATLAS_H, (float)(ic[0] + ic[2]) / TOUCH_ATLAS_W,
+                            (float)(ic[1] + ic[3]) / TOUCH_ATLAS_H};  /* x, y, w, h: rows */
             float fade[4] = {ts[i].alpha, ts[i].alpha, ts[i].alpha, ts[i].alpha};
             quad(Q_TEX_OVER, TGT_SWAP, 15, g_icons.view, g_samp_lin, W, H, px, uv, fade, NULL);
             continue;
@@ -2947,9 +3070,7 @@ static void device_recover(void) {
     device_setup();
     uint64_t t_dev = platform_now_ns();
     if (g_nkeys) {  /* the pipelines this run used, before the game goes on (the "short pause") */
-        g_pw_nkeys = g_nkeys;
-        g_pw_keys = malloc(g_nkeys * sizeof *g_pw_keys);
-        memcpy(g_pw_keys, g_keys, g_nkeys * sizeof *g_pw_keys);
+        prewarm_list();
         prewarm_launch();
         while (g_pw_running && platform_now_ns() - t_dev < 5000000000ull) {
             pump();
@@ -2978,8 +3099,9 @@ static void execute(GxFrame* f) {
     slot_reclaim(g_slot);
     if (g_lost) device_recover();  /* found by the fence wait */
     g_s = vk_scale();
+    if (g_s > g_s_cap) g_s = g_s_cap;
     settings_set_window_aspect((float)g_ext.width / (float)g_ext.height);  /* the fit mode: the screen's */
-    g_k = f->wide_k > 1.0f ? (f->wide_k < WIDE_K_MAX ? f->wide_k : WIDE_K_MAX) : 1.0f;
+    g_k = f->wide_k > 1.0f ? (f->wide_k < g_k_cap ? f->wide_k : g_k_cap) : 1.0f;
     g_cmd = g_cb[g_slot];
     vkResetCommandBuffer(g_cmd, 0);
     if (!g_push_desc) {

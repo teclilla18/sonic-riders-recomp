@@ -133,6 +133,9 @@ void main() {
         float visibility=weight>0.001 ? sum/weight : 1.;
         vec4 src=imageLoad(color,p);
         float light=smoothstep(.55,.96,max(src.r,max(src.g,src.b)));
+        // A host that sends the sun direction four times its length has put its racer mask in the
+        // picture's alpha: racers keep the game's own lighting, with a fifth of the traced shade.
+        if(dot(sun.xyz,sun.xyz)>9.) visibility=mix(visibility,1.,.8*clamp(src.a,0.,1.));
         src.rgb*=mix(visibility,1.,max(.90*light,smoothstep(240.,500.,distance)));
         if(volume && weight>0.001) {
             float amount=shaft/weight*(1.-smoothstep(260.,500.,distance));

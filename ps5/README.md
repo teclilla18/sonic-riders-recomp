@@ -65,8 +65,8 @@ The work folder and `dist/` hold game code translated from your disc. They stay 
 ## Playing
 
 `ps5/tools/upload.sh <PS5 IP> --iso <your .iso>` puts `dist/PPSA99280/` and the disc image in
-`/data/homebrew/PPSA99280/` (ftpsrv, port 2121). Or by hand: copy the folder there, copy the disc image into it as
-`SonicRiders.iso`, and set `eboot.bin` and `sce_module/libc.prx` to 777 (otherwise CE-107750-0).
+`/data/homebrew/PPSA99280/` (ftpsrv, port 2121), with the optional files of `tools/extra_files.py` (Running Shoes, effects, achievement pictures)
+when this folder has them. Or by hand: copy the folder there, those files and the disc image (as `SonicRiders.iso`) into it, and set `eboot.bin` and `sce_module/libc.prx` to 777 (otherwise CE-107750-0).
 
 - **Controls**: Cross / Circle / Square / Triangle = A / B / X / Y, Options = START, L2 / R2 = L / R (analog,
   a full press clicks), R1 = Z, sticks and D-pad as on a GameCube. The PC build's PlayStation layout.
@@ -91,7 +91,7 @@ The work folder and `dist/` hold game code translated from your disc. They stay 
   lobby poll) and logs the first call of each kind, errors and slow calls as `[ps5] net:`. Name lookup is the kit's own too: the platform layer's `getaddrinfo`
   always fails, even for a numeric address like the relay's, so `tools/link-title.sh` binds it to
   `net_ps5.c`'s (numbers as they are; names through the console's resolver, or DNS queries of its own). Players on other versions of the game cannot join: online needs the same release
-  (this kit: v0.15.5).
+  (this kit: v0.15.7).
 
 Not available on the PS5 build: opening web pages, leaderboard uploads (HTTPS), the custom sky panoramas.
 

@@ -86,6 +86,15 @@ region); direct links are (plan: `.local/plans/2026-12-10-eu-relay-plan.md`, use
 - The lobby measures ping on whatever path is up, so the automatic input delay follows the direct link.
 - Mixed builds: an old client never announces bit 8, so it is never listed and never punched; it races through the
   server as before. No NET_COMPAT change.
+- **Same house (2026-12-21):** two devices behind one router share the public address, and most routers do not loop
+  it back (no hairpin), so their PUNCHes never arrived and the room ran through the server (user test: 67 ms ping,
+  10 frames of input delay). Now each game in a room broadcasts LANSEAT on the home network (lan_lobby.c, UDP 7779,
+  type 14: tag u64 = hash of the room key, own seat u8, own online-socket port u16) once a second while a seat is
+  not up. A game that hears it for a seat of its own room also PUNCHes that home address; a PUNCH with the key from
+  there switches the seat's path to it (relay.c `relay_lan_hint`, Direct.lan; Direct.pub keeps the server's address
+  so PEERS updates do not reset it). Old games ignore type 14 and keep the server path; no server change.
+  Test hooks: `SR_TEST_NO_PUBLIC_PUNCH=1` (the public path is dead, as behind such a router), `SR_DIRECT_NOLAN=1`
+  (old behaviour). PC test: no link without LANSEAT, link "up on this home network" with it, 4,200 frames equal.
 - `SR_DIRECT=0` turns direct links off; `SR_DIRECT_DROP_AFTER=<s>` (test hook) makes a game ignore direct packets
   that long after its first link came up. Log lines: `[direct] seat N: ...` (never the address).
 
