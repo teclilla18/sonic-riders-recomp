@@ -11,7 +11,7 @@
 /* the 999 ring cap starts on, the original 100 one menu switch away (user, 2026-11-12) */
 Settings g_settings = {SCREEN_4_3, 0, RES_1X, 0, 0, FR_AUTO, 1, 0, 100, 2, 1, 0, 0, 100, 100, 0, 0, 0, 1, 0, 1, 1, 1, 1, 1, .drop_reports = 1,
                        .vol_master = 100, .vol_music = 100, .vol_effects = 100, .vol_voices = 100, .vol_boost = 75, .boost_sound = 0,
-                       .online_cpus = 1, .shoes_auto_accel = 1, .neon_auto = 1, .rings_999 = 1, .levels_45 = 1, .prize_rings = 1, .ww_no_fall = 1,
+                       .online_cpus = 1, .shoes_auto_accel = 1, .neon_auto = 1, .rings_999 = 1, .levels_45 = 1, .prize_rings = 1, .ww_no_fall = 1, .turb_button = 1,
                        .online_ring_capsules = 1, .fair_capsules = 1, .shoes_fov = 120, .running_shoes = 1, .pc_night_sky = 35, .pc_galaxy = 1, .pc_day_clouds = 1, .pc_night_stars = 1,
                        .emerald_boost_25 = 1, .emerald_start_60 = 1, .lb_speed = 1, .lb_hold = 1, .lb_rings = 1, .lb_cost = 1};
 volatile int g_ring_hold = 999;  /* patches.txt: the most rings a racer holds (g_ring_cap unless "999 rings" is off) */
@@ -23,6 +23,8 @@ static int g_fixed_ring_cap;    /* settings_fix_ring_cap, 0 = the setting's */
 static int g_boost_hold;        /* Hold to boost in effect */
 static int g_fixed_boost_hold = -1;  /* settings_fix_boost_hold, -1 = the setting's */
 static int g_ring_replenish;    /* Ring Replenish in effect */
+static int g_turb_button;       /* Turbulence by button in effect */
+static int g_fixed_turb_button = -1;  /* settings_fix_turb_button, -1 = the setting's */
 static int g_fixed_ring_replenish = -1;  /* settings_fix_ring_replenish, -1 = the setting's */
 static int g_fixed_super_classic = -1;   /* settings_fix_super_classic: an online room's (the host's) or a recording's */
 static int g_fixed_super_opts = -1;      /* settings_fix_super_opts: the same for the SUPER_OPT_* byte */
@@ -375,6 +377,8 @@ static void apply(void) {
     g_boost_hold = g_fixed_boost_hold >= 0 ? g_fixed_boost_hold : g_settings.boost_hold && g_ring_cap != 100;
     g_ring_replenish = g_fixed_ring_replenish >= 0 ? g_fixed_ring_replenish
                                                    : g_settings.ring_replenish && g_ring_cap != 100;
+    /* its own option, not a part of the Riders Rebuilt rules; Original rules: the game's automatic entry */
+    g_turb_button = g_fixed_turb_button >= 0 ? g_fixed_turb_button : g_settings.turb_button && !original();
     platform_set_handheld_gpu(g_settings.handheld_gpu);
 }
 
@@ -476,6 +480,7 @@ void settings_load(void) {
             else if (!strcmp(line, "levels_45")) g_settings.levels_45 = v != 0;
             else if (!strcmp(line, "keep_level")) g_settings.keep_level = v != 0;
             else if (!strcmp(line, "ww_no_fall")) g_settings.ww_no_fall = v != 0;
+            else if (!strcmp(line, "turb_button")) g_settings.turb_button = v != 0;
             else if (!strcmp(line, "prize_rings")) g_settings.prize_rings = v != 0;
             else if (!strcmp(line, "original_rules")) g_settings.original_rules = v != 0;
             else if (!strcmp(line, "story_choose")) g_settings.story_choose = v != 0;
@@ -613,7 +618,7 @@ void settings_release_online_rules(void) {
     g_room_rules = 0;
     g_fixed_k = 0;
     g_fixed_ring_cap = 0;
-    g_fixed_boost_hold = g_fixed_ring_replenish = -1;
+    g_fixed_boost_hold = g_fixed_ring_replenish = g_fixed_turb_button = -1;
     g_fixed_super_flight = g_fixed_super_classic = g_fixed_super_opts = -1;
     g_emerald_tuning_online = 1;
     g_running_gear_stats = 1;
@@ -643,6 +648,14 @@ void settings_fix_ring_replenish(int on) {
 }
 
 int settings_ring_replenish(void) { return g_ring_replenish; }
+
+void settings_fix_turb_button(int on) {
+    g_fixed_turb_button = on != 0;
+    apply();
+    rt_log("[settings] turbulence by button fixed for this run: %s", g_turb_button ? "on" : "off");
+}
+
+int settings_turb_button(void) { return g_turb_button; }
 /* a cheat: never in online play, a recording or a replay (they all run on the game-driven clock) */
 int settings_super_flight(void) {
     int ppc_detclock(void);
@@ -804,6 +817,7 @@ static void save_file(void) {
     fprintf(f, "hide_connection=%d\n", g_settings.hide_connection);
     fprintf(f, "inf_air=%d\ninf_rings=%d\n", g_settings.inf_air, g_settings.inf_rings);
     fprintf(f, "ww_no_fall=%d\n", g_settings.ww_no_fall);
+    fprintf(f, "turb_button=%d\n", g_settings.turb_button);
     fprintf(f, "upload_runs=%d\n", g_settings.upload_runs);
     fprintf(f, "online_cpus=%d\n", g_settings.online_cpus);
     fprintf(f, "drop_reports=%d\n", g_settings.drop_reports);

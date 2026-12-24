@@ -2173,6 +2173,9 @@ void page_game(float w) {
     opt_box("No wrong-way respawn", "ww_no_fall", true,
             "On: riding the wrong way never sends you back onto the track, with no turn-around sign or warning "
             "sound. Off: after about 5 seconds you are put back and lose your rings, as in the original. Offline races.");
+    opt_box("Turbulence with Y", "turb_button", true,
+            "On: you are no longer pulled into another racer's turbulence. A Y button shows when you can ride it; "
+            "press Y to go in. Off: you go in by yourself, as in the original.");
     opt_box("Prize rings", "prize_rings", true, "Rings for the Shop after a race by your place. Offline only.");
     opt_box("Choose story character", "story_choose", false,
             "Story Mode asks for your character and gear first, and you race the story with them. Up to four players can join (split screen). Offline only.");

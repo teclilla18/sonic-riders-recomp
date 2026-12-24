@@ -1714,8 +1714,8 @@ void tab_gameplay() {
     if (online) {
         heading("This room's rules (set by the host)");
         char line[200];
-        snprintf(line, sizeof line, "Riders Rebuilt %s  -  Hold to boost %s  -  Ring Replenish %s  -  Super Sonic: %s  -  Flight %s",
-                 settings_ring_cap() == 999 ? "on" : "off", settings_boost_hold() ? "on" : "off",
+        snprintf(line, sizeof line, "Riders Rebuilt %s  -  Hold to boost %s  -  Turbulence with Y %s  -  Ring Replenish %s  -  Super Sonic: %s  -  Flight %s",
+                 settings_ring_cap() == 999 ? "on" : "off", settings_boost_hold() ? "on" : "off", settings_turb_button() ? "on" : "off",
                  settings_ring_replenish() ? "on" : "off", settings_super_classic() ? "Limit Break" : "balanced",
                  settings_super_flight() ? "on" : "off");
         note(line);
@@ -1775,6 +1775,11 @@ void tab_gameplay() {
               "On (default): riding the wrong way never sends you back onto the track, so you keep your rings and "
               "level, and there is no turn-around sign or warning sound. Off: after about 5 seconds the wrong way "
               "you are put back on the track and lose your rings, as in the original. Offline races only."))
+        settings_apply();
+    if (check("Turbulence with Y", &g_settings.turb_button,
+              "On (default): you are no longer pulled into another racer's turbulence. A Y button shows while you "
+              "could ride it; press Y to go in. Off: you go in by yourself, as in the original. Computer racers "
+              "always go in by themselves. Online, the host's choice is used."))
         settings_apply();
     if (check("Choose story character", &g_settings.story_choose,
               "Story Mode asks for your character and Extreme Gear before the story starts, and you race the story "

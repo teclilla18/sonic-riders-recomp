@@ -767,3 +767,12 @@ decl void own_ach_start(uint32_t racer);
 8188B6F4 before own_ach_smash(c->r[3]);
 818972C0 before own_ach_hit(c->r[28]);
 81872D48 before own_ach_start(c->r[29]);
+
+# ---- Turbulence by button (turb_button.c, Gameplay option): the three copies of the game's turbulence entry (a
+# racer has touched the stream's surface, type 24: fn 818616B8 with the racer in r3, and the type 24 cases of the
+# surface functions 8185BB4C / 8185E1A8, racer r31). A player who is not holding Y is left out of it: the
+# function returns / the case goes to its function's common end, as for a surface with nothing to do.
+decl int turb_button_gate(uint32_t racer);
+818616B8 before if (turb_button_gate(c->r[3])) return;
+8185CD20 before if (turb_button_gate(c->r[31])) goto L_8185D5DC;
+8185F4A4 before if (turb_button_gate(c->r[31])) goto L_8185FD5C;

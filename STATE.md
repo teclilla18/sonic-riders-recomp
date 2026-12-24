@@ -6,6 +6,14 @@ and v0.15.7 race together. All platforms built from the tag; cold Sandbox PASS (
 (PC-assisted app); the Mac game from the build before. Not run: Switch, Switch 2, PS5, iPhone / iPad, No-PC apps.
 **v0.15.6 is RELEASED (2026-12-23, tag at 82da9aab).** Everything below marked "in v0.15.6" is public now.
 
+## Turbulence with Y (2026-12-24, branch claude/turbulence-y-3eed73, NOT merged, not released)
+
+**Implemented:** option `turb_button`, on by default: a player enters another racer's turbulence with Y; a Y button shows low,
+right of the middle, while the game would have pulled them in (turb_button.c, docs/notes/turbulence.md). Computer racers and
+Heavy Bike as before; Original rules: off; online the host's choice. **NET_COMPAT 65** on that branch. **Tested** on Windows
+only, scripted (docs/HISTORY.md 2026-12-24): off = the old game checksum for checksum, on with / without Y, two-player split,
+an online room of two. **Not tested:** hands-on play, 3-4 player split screen, other platforms (not compiled). **Not accepted** yet.
+
 ## RecompLauncher support (2026-12-23, merged to main, not released)
 
 **Implemented:** Play starts the game, setup with progress, updates without the disc, settings page, Linux and Mac zips.

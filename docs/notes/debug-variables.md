@@ -169,3 +169,5 @@ Environment variables read by `tools/recomp/gcrecomp.py` when generating code (a
 - `SR_ACHLOG=1`: our achievements log player 1's racer states. `SR_ACHTEST=1`: a race the AI drives from the start counts too.
 - `SR_TESTSPEED=<n>`: with `SR_DETCLOCK=1`, offline: a scripted run goes up to n times faster (add `SR_NOVSYNC=1`).
 - `SR_SHOES_STATS=0`: Running Gear with the skate gear's own stats and air use (without the category's bonus), to compare. The log's `[shoes] stats` lines print the numbers at each race start.
+
+- `SR_TURB_LOG=1`: Turbulence with Y logs every decision (`[turb] step N racer R ... kept out | enters`). `SR_TURB_SHOW=1`: the Y button in every view (layout checks). `SR_AUTO_Y=1`: a self-driving online player (`SR_AUTO_DRIVE`) holds Y five seconds in every ten. docs/notes/turbulence.md.
