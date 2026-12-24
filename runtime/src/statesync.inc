@@ -75,6 +75,7 @@ static int g_ss_env = -1, g_ss_on, g_ss_extrap, g_ss_clock = 1, g_ss_log = 300;
 static uint32_t g_ss_peer_r[MAXP]; static uint64_t g_ss_peer_ns[MAXP];  /* each seat's newest race frame, and when it came */
 static unsigned g_ss_fast;                                 /* frames run at the catch-up pace (since the last summary) */
 static int g_ss_pace = 1;                                  /* SR_SS_PACE=0: the pace as before 2026-12-24 */
+static int g_ss_buf;                                       /* the playout buffer (below) */
 enum { SS_LEADW = 32 };
 static float g_ss_lead_s[MAXP][SS_LEADW];                  /* a seat's race frame against ours, as each of its packets came */
 static unsigned g_ss_lead_n[MAXP];
@@ -176,6 +177,7 @@ static int ss_env(void) {
         g_ss_nonly = ss_ranges(getenv("SR_SS_ONLY"), g_ss_only);
         if (getenv("SR_SS_CLOCK")) g_ss_clock = atoi(getenv("SR_SS_CLOCK"));
         if (getenv("SR_SS_PACE")) g_ss_pace = atoi(getenv("SR_SS_PACE"));
+        if (getenv("SR_SS_BUF")) g_ss_buf = atoi(getenv("SR_SS_BUF"));
         if (getenv("SR_SS_LOG")) g_ss_log = atoi(getenv("SR_SS_LOG"));
         if (getenv("SR_SS_DELTA")) g_ss_delta = atoi(getenv("SR_SS_DELTA"));
         if (getenv("SR_SS_WINDOW")) g_ss_window = atoi(getenv("SR_SS_WINDOW"));
@@ -205,12 +207,34 @@ static void ss_race_reset(void);
 static unsigned g_ss_races;
 static uint8_t ss_race_id(void) { return (uint8_t)g_ss_races; }
 static uint8_t g_ss_at[MAXP];  /* the race (id + 1) each seat last said it has reached; 0 none */
+
+/* The playout buffer (2026-12-24; SR_SS_BUF=0: off). Packets do not arrive as evenly as they were sent: on a shaky
+ * line one frame brings none and the next brings two, and a copy that takes each packet as it comes stands for a
+ * frame (it runs on by itself) and then jumps. So a racer's packets wait here until their turn: the packet of the
+ * owner's race frame n is used at our race frame n + D. The race clocks are level (see "Pace"), so D is simply how
+ * late that seat's packets usually come, in frames: nearly all of the last 120 arrived within D (at most 6 more than
+ * the usual one). It goes up at once and comes down one frame after three quiet seconds. A packet that comes later
+ * than that is used at once, as before. Clock samples, the start line and the seat bookkeeping do not wait. */
+static int g_ss_buf = 1, g_ss_playing;
+enum { SS_Q = 32, SS_OFFW = 120 };
+static struct { uint32_t r; uint16_t len; uint8_t p, on; uint8_t m[SS_PKT]; } g_ss_q[SS_RACERS][SS_Q];
+static int8_t g_ss_off[MAXP][SS_OFFW];   /* how many frames after its race frame each of a seat's packets came */
+static unsigned g_ss_off_n[MAXP], g_ss_d_calm[MAXP];
+static int g_ss_d[MAXP];                 /* D for each seat */
+static uint32_t g_ss_seen_r[SS_RACERS];  /* the newest owner frame used for a racer, as of our previous frame */
+static uint32_t g_ss_here[SS_RACERS][GAME_PLAYER_SIZE / 4];  /* our race frame at which a never-sent word first differed here */
+static struct { unsigned one, none, jump, jump_max, late, full, age_n, age_sum; int age_lo, age_hi; } g_ss_bufst;
 static void ss_begin(uint32_t f) {
     g_ss_on = 1; g_ss_f0 = f; g_catch_up = 0; g_ss_races++;
     g_ss_tick0 = vi_field_count(); g_ss_own_base = 0x7FFFFFFF; g_ss_own = g_ss_pull = g_ss_skip_row = 0; g_ss_step_ns = 0;
     g_ss_skipped = g_ss_pulled = g_ss_own_max = 0;
     memset(g_ss_lead_n, 0, sizeof g_ss_lead_n);
     for (int p = 0; p < MAXP; p++) g_ss_rtt_lo[p] = 0x7FFFFFFF;
+    for (int i = 0; i < SS_RACERS; i++) for (int k = 0; k < SS_Q; k++) g_ss_q[i][k].on = 0;
+    memset(g_ss_off_n, 0, sizeof g_ss_off_n); memset(g_ss_d_calm, 0, sizeof g_ss_d_calm);
+    for (int p = 0; p < MAXP; p++) g_ss_d[p] = 2;
+    memset(g_ss_seen_r, 0, sizeof g_ss_seen_r); memset(&g_ss_bufst, 0, sizeof g_ss_bufst);
+    memset(g_ss_here, 0, sizeof g_ss_here);
     memset(&g_ss_st, 0, sizeof g_ss_st);
     ss_race_reset();
     char who[96]; int n = 0;
@@ -383,23 +407,37 @@ static void ss_handle(int p, const uint8_t* m, int len) {
         if (p != g_host || !(m[5] & 0x40) || g_ss_owner[i] == g_me) return;
         ss_seat_gone(g_ss_owner[i], "the host says");
     }
-    if (g_ss_test_loss) {
-        static uint32_t rng = 0x9E3779B9u;
-        rng = rng * 1664525u + 1013904223u;
-        if ((int)((rng >> 8) % 100u) < g_ss_test_loss) return;
-    }
     uint32_t r = get32(m + 8);
-    g_ss_st.recv++;
-    if (r < g_ss_rframe[i]) { g_ss_st.stale++; return; }  /* an older frame arriving late */
-    if (r > g_ss_rframe[i]) {
-        g_ss_rframe[i] = r; g_ss_fresh[i] = 1;
-        if (m[5] & 1) {
-            unpack(m + 12, &g_ss_pad[p]); g_ss_peer_r[p] = r; g_ss_peer_ns[p] = platform_now_ns();
+    if (!g_ss_playing) {  /* as it arrives */
+        if (g_ss_test_loss) {
+            static uint32_t rng = 0x9E3779B9u;
+            rng = rng * 1664525u + 1013904223u;
+            if ((int)((rng >> 8) % 100u) < g_ss_test_loss) return;
+        }
+        if ((m[5] & 1) && r > g_ss_peer_r[p]) {
+            g_ss_peer_r[p] = r; g_ss_peer_ns[p] = platform_now_ns();
             if (g_ss_step_ns) {  /* its race frame against ours at this moment (ours counts on between two steps) */
                 double part = (double)(g_ss_peer_ns[p] - g_ss_step_ns) * 60e-9;
                 g_ss_lead_s[p][g_ss_lead_n[p]++ % SS_LEADW] = (float)((double)r - ((double)g_ss_r + (part < 3.0 ? part : 3.0)));
             }
+            int o = (int)((int32_t)g_ss_r - (int32_t)r);
+            g_ss_off[p][g_ss_off_n[p]++ % SS_OFFW] = (int8_t)(o < -8 ? -8 : o > 100 ? 100 : o);
         }
+        if (g_ss_buf && len <= SS_PKT && (int32_t)(r + (uint32_t)g_ss_d[p] - g_ss_r) > 0) {  /* not its turn yet */
+            for (int k = 0; k < SS_Q; k++) {
+                if (g_ss_q[i][k].on) continue;
+                g_ss_q[i][k].on = 1; g_ss_q[i][k].r = r; g_ss_q[i][k].p = (uint8_t)p; g_ss_q[i][k].len = (uint16_t)len;
+                memcpy(g_ss_q[i][k].m, m, (size_t)len);
+                return;
+            }
+            g_ss_bufst.full++;  /* no room: used now */
+        } else if (g_ss_buf && (int32_t)(r + (uint32_t)g_ss_d[p] - g_ss_r) < 0) g_ss_bufst.late++;
+    }
+    g_ss_st.recv++;
+    if (r < g_ss_rframe[i]) { g_ss_st.stale++; return; }  /* an older frame arriving late */
+    if (r > g_ss_rframe[i]) {
+        g_ss_rframe[i] = r; g_ss_fresh[i] = 1;
+        if (m[5] & 1) unpack(m + 12, &g_ss_pad[p]);
     }
     int lists = SS_HDR + m[7];  /* the two lists (below), then the record's runs */
     if (lists > len) return;
@@ -461,6 +499,52 @@ static void ss_handle(int p, const uint8_t* m, int len) {
     }
 }
 
+/* each frame, before the copies are made: every seat's D, the packets whose turn it is, and how evenly the other
+ * racers' frames came (the summary) */
+static void ss_playout(uint32_t r) {
+    for (int p = 0; p < g_players && p < MAXP; p++) {
+        unsigned n = g_ss_off_n[p] < SS_OFFW ? g_ss_off_n[p] : SS_OFFW;
+        if (p == g_me || n < 20) continue;
+        int8_t t[SS_OFFW];
+        memcpy(t, g_ss_off[p], n);
+        for (unsigned a = 1; a < n; a++) for (unsigned b = a; b > 0 && t[b] < t[b - 1]; b--) { int8_t x = t[b]; t[b] = t[b - 1]; t[b - 1] = x; }
+        int want = t[n - 1 - n / 30], cap = t[n / 2] + 6;  /* all but the latest 3 % of them; not far above the usual one */
+        if (want > cap) want = cap;
+        if (want < 0) want = 0;
+        if (want > g_ss_d[p]) { g_ss_d[p] = want; g_ss_d_calm[p] = 0; }
+        else if (want < g_ss_d[p] && ++g_ss_d_calm[p] >= 180) { g_ss_d[p]--; g_ss_d_calm[p] = 0; }
+        else if (want == g_ss_d[p]) g_ss_d_calm[p] = 0;
+    }
+    g_ss_playing = 1;
+    for (int i = 0; g_ss_buf && i < SS_RACERS; i++) {
+        for (;;) {
+            int best = -1;
+            for (int k = 0; k < SS_Q; k++) {
+                if (!g_ss_q[i][k].on || (int32_t)(g_ss_q[i][k].r + (uint32_t)g_ss_d[g_ss_q[i][k].p] - r) > 0) continue;
+                if (best < 0 || g_ss_q[i][k].r < g_ss_q[i][best].r) best = k;
+            }
+            if (best < 0) break;
+            g_ss_q[i][best].on = 0;
+            ss_handle(g_ss_q[i][best].p, g_ss_q[i][best].m, g_ss_q[i][best].len);
+        }
+    }
+    g_ss_playing = 0;
+    for (int i = 0; i < ss_racer_count(); i++) {
+        if (g_ss_owner[i] == g_me || !g_ss_rframe[i]) continue;
+        uint32_t adv = g_ss_seen_r[i] ? g_ss_rframe[i] - g_ss_seen_r[i] : 1;
+        if (adv == 1) g_ss_bufst.one++;
+        else if (!adv) g_ss_bufst.none++;
+        else { g_ss_bufst.jump++; if (adv > g_ss_bufst.jump_max) g_ss_bufst.jump_max = adv; }
+        if (adv) {  /* how old the owner's frame is as it is first used */
+            int age = (int)((int32_t)r - (int32_t)g_ss_rframe[i]);
+            if (!g_ss_bufst.age_n || age < g_ss_bufst.age_lo) g_ss_bufst.age_lo = age;
+            if (!g_ss_bufst.age_n || age > g_ss_bufst.age_hi) g_ss_bufst.age_hi = age;
+            g_ss_bufst.age_n++; g_ss_bufst.age_sum += (unsigned)(age < 0 ? 0 : age);
+        }
+        g_ss_seen_r[i] = g_ss_rframe[i];
+    }
+}
+
 /* the newest received bytes of a racer owned elsewhere, over the live racer */
 static void ss_apply(int i, uint32_t r) {
     if (!g_ss_rframe[i]) return;
@@ -509,8 +593,15 @@ static void ss_apply(int i, uint32_t r) {
         int got = g_ss_got[i][w] | g_ss_got[i][w + 1] | g_ss_got[i][w + 2] | g_ss_got[i][w + 3];
         if (!got && got_only) continue;
         uint32_t rv = ss_be32(rem + w), lv = ss_be32(live + w);
-        if (rv == lv) continue;
+        if (rv == lv) { g_ss_here[i][w / 4] = 0; continue; }
         if (!got) {
+            /* Changed here, and its owner has never sent it: only frames of the owner from AFTER the change can say
+             * that the change is wrong. The copy runs the same game, so at a moment every racer changes (GO) it
+             * changes the word at the same race frame as its owner, whose packet with it is still on its way (the
+             * line's delay, the playout buffer's wait). Setting it back in between put start-of-race values into a
+             * racer that had just started (a crash at GO with the buffer on a shaky line, fn 818C07DC). */
+            if (!g_ss_here[i][w / 4]) g_ss_here[i][w / 4] = r;
+            if (g_ss_rframe[i] <= g_ss_here[i][w / 4] + 1) continue;
             g_ss_st.back++;
             static uint8_t said_w[GAME_PLAYER_SIZE / 4]; static unsigned said;
             if (!said_w[w / 4] && said < 60) {
@@ -614,6 +705,19 @@ static void ss_report(uint32_t f, uint32_t r) {
                g_ss_bump_n.got, g_ss_bump_n.applied, g_ss_bump_n.local);
     memset(&g_ss_bump_n, 0, sizeof g_ss_bump_n);
     memset(g_ss_hist, 0, sizeof g_ss_hist);
+    {
+        char t[96]; int n = 0;
+        t[0] = 0;
+        for (int p = 0; p < g_players && p < MAXP; p++) if (p != g_me && !g_gone[p]) n += snprintf(t + n, sizeof t - (size_t)n, " %d:%d", p + 1, g_ss_d[p]);
+        unsigned all = g_ss_bufst.one + g_ss_bufst.none + g_ss_bufst.jump;
+        rt_log("[ssbuf] r=%u: other racers' frames since the last summary: %u came one at a time (%.1f %%), %u frames brought none, "
+               "%u brought several (most %u); a frame was %d to %d frames old when first used (%.1f on average); %u packets came "
+               "after their turn, %u found no room; frames of waiting for each seat:%s%s",
+               r, g_ss_bufst.one, all ? 100.0 * g_ss_bufst.one / all : 0.0, g_ss_bufst.none, g_ss_bufst.jump, g_ss_bufst.jump_max,
+               g_ss_bufst.age_lo, g_ss_bufst.age_hi, g_ss_bufst.age_n ? (double)g_ss_bufst.age_sum / g_ss_bufst.age_n : 0.0,
+               g_ss_bufst.late, g_ss_bufst.full, t, g_ss_buf ? "" : " (buffer off)");
+        memset(&g_ss_bufst, 0, sizeof g_ss_bufst);
+    }
     if (g_ss_skipped || g_ss_pulled || g_ss_own_max)
         rt_log("[sspace] r=%u: pictures left out since the last summary: %u behind our own clock (most %d frames behind), "
                "%u behind another machine", r, g_ss_skipped, (int)g_ss_own_max, g_ss_pulled);
@@ -1553,6 +1657,7 @@ static int ss_step(GcPad* pads, uint32_t* fp) {
     }
     if (r < 600 && !g_ss_host_moved) net_send_input();  /* a machine still on its way to the switch frame needs the last lockstep inputs */
     int n = ss_racer_count();
+    ss_playout(r);
     for (int i = 0; i < n; i++)
         if (g_ss_owner[i] != g_me) ss_apply(i, r);
     ss_places();

@@ -650,8 +650,12 @@ Checked [confirmed, PC, copies on one machine]:
 - Eight copies: three cycles, places the same, checksums equal. Two copies: 2-8 pictures left out in a race.
 - Classic races (`SR_SS=0` on the host) unchanged: 4,789 checksums equal.
 
-Not checked: vsync on in a visible window (the user's setup; tests run minimized), a phone (the S23 was asleep),
-separate machines, how it feels. A machine that cannot even run the steps in time (not only the drawing) still
+**PC host against the phone, real online server, after the fix** [confirmed, Galaxy S23 Ultra on Wi-Fi + PC]: the
+PC's racers finished at its race frames 1146-1151 and the phone saw them at its frames 1149-1154 (before the fix:
+2130-2140); both near 60 fps in the races (lowest sample 54-55), 17 + 20 pictures left out on the PC and 18 on
+the phone in two races; places the same in both races, 3,598 checksums equal.
+
+Not checked: vsync on in a visible window (the user's setup; tests run minimized), separate PCs, how it feels. A machine that cannot even run the steps in time (not only the drawing) still
 falls behind; nothing here helps that case. Other racers still move unevenly on a shaky line (no smoothing yet).
 
 **Back on Mode Select leaves the room** (user, 2026-12-24): in a room, a player's own Back on Mode Select's rows
@@ -659,6 +663,34 @@ calls the same `netplay_leave` as the F1 menu's "Return to Main Menu" (online_ru
 have stood for 20 frames; the game itself never gets Back there). Tested with a scripted press
 (`SR_AUTO_MENUWAIT` + `SR_AUTO_BACK=<frame>`) for a guest and for the host [confirmed, PC]. This part is not
 tied to state sync and could go to main on its own.
+
+## The playout buffer (2026-12-24)
+
+Other racers moved unevenly on a shaky line: packets do not arrive as evenly as they were sent, and a copy that
+takes each packet as it comes stands for a frame (running on by itself) and then jumps. Measured on an 80 ms line
+with 25 ms jitter (two copies): an owner's frame was 4 to 10 frames old when first used, changing all the time.
+
+- A racer's packets now wait until their turn (`ss_playout`, `SR_SS_BUF=0`: off): the packet of the owner's race
+  frame n is used at our race frame n + D. The clocks are level, so D is how late that seat's packets usually come:
+  nearly all (97 %) of its last 120 arrived within D frames, at most 6 above the usual one; up at once, down one
+  frame after three quiet seconds. A packet that comes later still is used at once. Clock samples, the start line
+  and seat bookkeeping do not wait; hits and pushes are messages of their own and do not wait either.
+- Same line with the buffer: a frame is 8-10 (or 10-11) frames old when used, 1-2 frames of spread instead of 6;
+  the copy was off by 0.00-0.04 units when its owner's frame came, against 0.23 before (the host's view of the
+  other player's racer). The price: about 2 frames (33 ms) more delay on the other racers on such a line.
+- A racer the host owns for others (CPU racers) is sent every third frame as before; the buffer makes that even,
+  it does not fill the two frames between (the copy runs by itself there, off by ~0.3 units when corrected).
+- `[ssbuf]` in the log every 300 frames: how the frames came, their age, D for each seat.
+- **A word changed here only is judged later.** The copy runs the same game, so at GO it changes some words at the
+  same race frame as its owner, whose packet with them is still on its way. Setting such a word back to the
+  start-of-race value right away (the all-words rule) put start values into a racer that had just started: one
+  crash at GO in four runs with the buffer on the shaky line (fn 818C07DC, a table index out of range). Now a
+  never-sent word is set back only once frames of its owner from after the change have been used. Three runs
+  after that without a crash [likely fixed: the crash was not on every run].
+- Checked [confirmed, PC]: 3 copies (0/150/80 ms, 10 ms jitter) two cycles, 8 copies three cycles: places the
+  same, checksums equal, pickups and bumps as before.
+- Not done: filling between the frames of racers that are sent every third frame; smoothing of the correction
+  itself (a copy that was wrong still snaps). Not played.
 
 ## What is not built or tested (the real work)
 

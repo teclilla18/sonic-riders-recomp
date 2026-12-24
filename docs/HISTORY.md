@@ -4610,3 +4610,16 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - The first phone run (before the fix): phone 60 fps, places and menus in step, but the PC host half speed.
 - Mistake: my phone test hosted a public room while the user's test partner was running; the partner joined it.
   The research build now has online version 1052 and the play-test shortcuts use new program names.
+
+## 2026-12-24 · State sync: phone re-test after the pace fix; a playout buffer for other racers
+
+- PC host against the S23 through the real online server with the pace fix: level (3 frames apart at the finish
+  line, 1,000 before), both near 60 fps, places the same in two races [confirmed, hardware: S23 Ultra + PC].
+- Other racers on a shaky line: a per-seat playout buffer keyed by race frame (the clocks are level). 80 ms line
+  with 25 ms jitter: the age of an owner's frame when used went from 4-10 frames to 8-10; position error at
+  correction 0.23 -> 0.02 units. ~2 frames more delay on such a line [confirmed, PC copies].
+- With it, one crash at GO in four runs: the all-words rule set a word back to its start-of-race value while the
+  owner's packet with the new value was still waiting. A never-sent word is now judged only against owner frames
+  from after the change [likely fixed, three runs].
+- Looked at another fan project's netplay (same idea as ours: own racer simulated, state sent; it has a small
+  jitter buffer, which we lacked). Notes local only.
