@@ -516,6 +516,31 @@ def riders_light(m, b):
     return changed
 
 
+def shift_parts(m, shifts):
+    """Move the body parts that hang on some bones: shifts = {bone: (x, y, z)} in model units, in the bind pose (y up).
+    Feet with thicker soles than the base racer's stand in the floor otherwise; a tail may run through what the base
+    carries on its back."""
+    p = m.head(8)
+    for n, d in shifts.items():
+        if n >= m.head(6):
+            continue
+        o = m.at(p) + NODE * n
+        R, t, _ = node_bind(bytes(m.d[o:o + NODE]))
+        for r in range(3):
+            struct.pack_into(">f", m.d, o + 48 + 4 * (4 * r + 3), t[r] + R[r][0] * d[0] + R[r][1] * d[1] + R[r][2] * d[2])
+
+
+def shift_pack(pack, shifts):
+    """shift_parts for a body pack that is already built."""
+    parts = archive_parts(unpack(pack) if pack[:1] == b"\x80" else pack)
+    for q in parts:
+        if q[0] == 0 and q[1] == 0:
+            m = Model(q[2])
+            shift_parts(m, shifts)
+            q[2] = bytes(m.d)
+    return write_archive(parts)
+
+
 def relight_pack(pack, base_pack):
     """riders_light for a body pack that is already built."""
     parts = archive_parts(unpack(pack) if pack[:1] == b"\x80" else pack)
@@ -530,8 +555,12 @@ def relight_pack(pack, base_pack):
     return write_archive(parts), n
 
 
-def refit(body_dir, base_pack, drop_sets=(), drop_joints=(), keep_nodes=None):
+def refit(body_dir, base_pack, drop_sets=(), drop_joints=(), keep_nodes=None, shoes_on_toes=False, tail_droop=None):
     # keep_nodes: only the parts that end up on those base nodes are kept (9: the head alone)
+    # shoes_on_toes: the footwear follows the base's toe bones (63, 68) instead of its ankles (62, 67), from where it
+    # sits now. The base's stance on its toes bends at the toe joint; a stiff shoe on the ankle went into the floor.
+    # tail_droop = (the body's tail root joint, degrees): the tail hangs down by that much instead of pointing straight
+    # back, where the base racer carries its board when it stands.
     m = Model(open(os.path.join(body_dir, "model.gno"), "rb").read())
     parts = archive_parts(unpack(base_pack) if base_pack[:1] == b"\x80" else base_pack)
     base_model = next(p[2] for p in parts if p[0] == 0 and p[1] == 0)
@@ -541,6 +570,10 @@ def refit(body_dir, base_pack, drop_sets=(), drop_joints=(), keep_nodes=None):
     for pair in FOLLOW.split():
         j, n = pair.split(":")
         follow[int(j)] = int(n)
+    if shoes_on_toes:
+        for j in follow:
+            if follow[j] in (62, 67):
+                follow[j] += 1
     parent = [struct.unpack_from(">h", n, 6)[0] for n in own]
 
     def target(j):
@@ -556,6 +589,8 @@ def refit(body_dir, base_pack, drop_sets=(), drop_joints=(), keep_nodes=None):
         anchor.setdefault(follow[j], j)
     for n, j in anchor.items():
         R, t, bpos = node_bind(nodes[n])
+        if shoes_on_toes and n in (63, 68):
+            bpos = node_bind(nodes[n - 1])[2]   # where the ankle is: the shoe stays where it sat
         _, _, opos = node_bind(own[j])
         d = [bpos[k] - opos[k] for k in range(3)]
         if n == 9:
@@ -564,6 +599,23 @@ def refit(body_dir, base_pack, drop_sets=(), drop_joints=(), keep_nodes=None):
                 d[1] -= HEAD_ALONE_DROP   # the head alone, on another body's neck: its own neck is not there
         for r in range(3):
             struct.pack_into(">f", nodes[n], 48 + 4 * (4 * r + 3), t[r] + R[r][0] * d[0] + R[r][1] * d[1] + R[r][2] * d[2])
+    if tail_droop:
+        import math
+        root, degrees = tail_droop
+        pivot = node_bind(own[root])[2]
+        c, sn = math.cos(math.radians(-degrees)), math.sin(math.radians(-degrees))
+        Q = [[1, 0, 0], [0, c, -sn], [0, sn, c]]   # about the body's side-to-side axis
+        moved = [pivot[k] - sum(Q[k][i] * pivot[i] for i in range(3)) for k in range(3)]
+        tail = {root}
+        for j in range(len(own)):
+            if parent[j] in tail:
+                tail.add(j)
+        for n in sorted({follow[j] for j in tail if j in follow}):
+            R, t, _ = node_bind(nodes[n])
+            for r in range(3):
+                row = [sum(R[r][i] * Q[i][k] for i in range(3)) for k in range(3)]
+                struct.pack_into(">4f", nodes[n], 48 + 16 * r, row[0], row[1], row[2],
+                                 t[r] + sum(R[r][i] * moved[i] for i in range(3)))
     # matrix slots: the body's slot -> its joint -> the base bone -> that bone's slot (a new one where it had none)
     npal = b.head(9)
     slot_of = {}

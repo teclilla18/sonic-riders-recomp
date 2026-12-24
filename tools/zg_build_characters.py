@@ -29,6 +29,9 @@ CHARACTERS = [  # name, body pack, motion-table suffix, gear pack, gear name, ba
 # the walk-up before the countdown: its own from Zero Gravity with its board and on its Running Shoes (the maintainer's
 # pick, 2026-12-24); on skates and bikes, which Zero Gravity has no walk-up for, that of the racer with this file letter
 OTHER_START = {"Blaze": "A"}
+# The body on the game's own skeleton (zg_refit_racer.refit), per character:
+SHOES_ON_TOES = {"Silver"}        # big stiff shoes: they follow the base's toe bones (its stance on its toes dug them into the floor)
+TAIL_DROOP = {"Blaze": (54, 40)}  # (tail root joint, degrees down): straight back it ran through the board she carries
 SETS = ("BD", "SK", "BK", "AR", "SF", "WH", "SW", "WK")
 CVM_BASE = 0x1800  # a .cvm is this header followed by a plain ISO9660 image
 
@@ -219,7 +222,8 @@ def main():
             if a.riders:
                 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
                 from zg_refit_racer import refit, attack_pack
-                pack, kept, ntex, _ = refit(os.path.join(work, "body"), riders_file(a.riders, "P%s00" % base_letter), set(left_out))
+                pack, kept, ntex, _ = refit(os.path.join(work, "body"), riders_file(a.riders, "P%s00" % base_letter), set(left_out),
+                                             shoes_on_toes=name in SHOES_ON_TOES, tail_droop=TAIL_DROOP.get(name))
                 with open(os.path.join(cdir, "body.pack"), "wb") as f:
                     f.write(pack)
                 if shoes_base:  # the same body on another racer's skeleton, for Running Shoes that borrow its clips

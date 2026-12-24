@@ -673,6 +673,9 @@ the draws of kinds 2 and 3, gx_charge_aura.h `fire_prop_flush` draws the flames.
 - Its spoken line: archive file byte +6 of the row at 819EA180 + 9 x character (the scene's work +0x1C names the base of an added
   racer), played at 818D09BC through 8009A600; skipped for an added racer (`voice_walk_line_skip`). A character with
   `boost_effect = fire` does the move in flames (`intro_fire`). SR_VOICELOG=9 logs every voice route at once.
+- Fitting options of `refit` (set per character in zg_build_characters.py): `shoes_on_toes` (footwear on the base's toe bones
+  63 / 68 instead of the ankles), `tail_droop = (root joint, degrees)`. Base leg chain: 60-64 and 65-69 (hip, knee, ankle, toe,
+  end); a view from the side in the countdown: right stick, script `CX=100`.
 - Lighting: a Ninja material is flags, diffuse RGB, alpha, ambient RGB, specular RGB, two shine values (words 0-12). The game's
   racers have ambient = diffuse (0.753) and specular 0.9 / 2.0 / 0.3; bodies from the other game are given that
   (`riders_light`). SR_RACERLIGHTLOG=1 lists each lighting set-up the racers' draws use (GX channel, ambient, material).

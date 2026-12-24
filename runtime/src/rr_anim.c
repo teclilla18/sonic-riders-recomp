@@ -3004,6 +3004,13 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
             rt_log("[feet] step %u A ankle %.2f %.2f %.2f toe %.2f %.2f %.2f | B ankle %.2f %.2f %.2f toe %.2f %.2f %.2f",
                    ld32(STEP_COUNTER), a1[0][3], a1[1][3], a1[2][3], t1[0][3], t1[1][3], t1[2][3], a2[0][3], a2[1][3],
                    a2[2][3], t2[0][3], t2[1][3], t2[2][3]);
+            {   /* heights of ankle, toe joint and toe end of both legs, and how far each toe joint's bone leans */
+                Mtx j1, j2;
+                m_mul(j1, bi, g_mw[63]); m_mul(j2, bi, g_mw[68]);
+                rt_log("[feet] heights A %.3f %.3f %.3f B %.3f %.3f %.3f; ankle bone A %.2f %.2f %.2f toe bone A %.2f %.2f %.2f; ankle bone B %.2f %.2f %.2f toe bone B %.2f %.2f %.2f",
+                       a1[1][3], j1[1][3], t1[1][3], a2[1][3], j2[1][3], t2[1][3], a1[0][0], a1[1][0], a1[2][0], j1[0][0], j1[1][0], j1[2][0],
+                       a2[0][0], a2[1][0], a2[2][0], j2[0][0], j2[1][0], j2[2][0]);
+            }
         }
     }
 

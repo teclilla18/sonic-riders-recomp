@@ -4838,3 +4838,11 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - Reported, NOT fixed: Silver missing on his Player Entry card (not reproduced, 4:3 and 1720x720, same files); Silver's shoes in the
   floor and Blaze's tail through her board while they stand with the board (seen from behind in the countdown; the bodies hang on
   the base's joints, so longer legs / a tail meet what the base never had there).
+- Silver's shoes in the floor (user). Not sole height (his soles sit 0.04 ABOVE Shadow's): in Shadow's stance with a board one foot
+  stands on its toes, bending at the toe joint, and Silver's stiff shoe hung on the ankle, so its front went down into the floor
+  [seen beside Shadow, side view with the right stick]. `refit(shoes_on_toes=True)`: the footwear follows the toe bones 63 / 68 from
+  where it sat [confirmed, PC pictures: flat in the stance, unchanged in the walk-up]. The body packs can be rebuilt from the carved
+  model alone (byte-identical to the build's): no need to run the whole character build.
+- Blaze's tail through her board (user): `refit(tail_droop=(54, 40))` turns the tail parts 40 degrees down about its root. [Riding
+  pictures only: before it stood out sideways at her waist; the clip itself was NOT seen from the test camera, so unconfirmed.]
+- Still open: Silver missing on his Player Entry card (not reproduced).
