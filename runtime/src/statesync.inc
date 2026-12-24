@@ -217,7 +217,7 @@ static void ss_flush(const uint8_t* m, int len) {
     }
     if (seats) { int k = send_seats(seats, m, len); g_ss_st.pkts += (unsigned)k; g_ss_st.bytes += (unsigned)(k * len); }
 }
-enum { SS_DYN_MAX = 48, SS_EVQ = 16, SS_EV_SENDS = 6, SS_PEND = 96 };  /* lists in a packet: 100 + 8 + 116 bytes at most (one length byte) */
+enum { SS_DYN_MAX = 48, SS_EVQ = 16, SS_EV_SENDS = 6, SS_PEND = 96 };  /* lists in a packet: 100 + 8 + 116 + 16 bytes at most (one length byte) */
 /* Pickups (item boxes, rings): what a racer we own took, sent with the racer for SS_EV_SENDS sends; and what the
  * racers owned elsewhere took, until the object's own task has run its "taken" code here. */
 typedef struct { uint8_t seq, left; uint16_t kind; uint32_t id; } SsEv;
@@ -257,6 +257,11 @@ static int ss_header(uint8_t* m, int i, uint32_t r, const GcPad* pad) {
             at += 7; n++;
         }
         if (n) { m[len] = 0xFD; m[len + 1] = 0xFF; m[len + 2] = (uint8_t)(n * 7); m[len + 3] = 0; len = at; }
+    }
+    {   /* a run at "offset" 0xFFFC: state our own features keep for this racer outside game memory (the start charge) */
+        int shoes_charge_pack(unsigned seat, uint8_t* out);
+        int n = shoes_charge_pack((unsigned)i, m + len + 4);
+        if (n > 0) { m[len] = 0xFC; m[len + 1] = 0xFF; m[len + 2] = (uint8_t)n; m[len + 3] = 0; len += 4 + n; }
     }
     m[7] = (uint8_t)(len - SS_HDR);  /* the record's bytes follow these lists */
     return len;
@@ -375,6 +380,9 @@ static void ss_handle(int p, const uint8_t* m, int len) {
             }
         } else if (off == 0xFFFEu) {  /* the owner's race frame at this racer's finish */
             if (n >= 4) g_ss_fin_r[i] = get32(m + at);
+        } else if (off == 0xFFFCu) {  /* our own features' state for this racer (shoes_gear.c) */
+            void shoes_charge_unpack(unsigned seat, const uint8_t* in, int n);
+            if (r >= g_ss_rframe[i]) shoes_charge_unpack((unsigned)i, m + at, (int)n);
         } else if (off == 0xFFFDu) {  /* the objects it took lately: each one once */
             for (unsigned k = 0; k + 7 <= n; k += 7) {
                 uint8_t seq = m[at + k];

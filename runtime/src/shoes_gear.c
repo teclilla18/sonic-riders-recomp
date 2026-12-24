@@ -294,6 +294,31 @@ static int charge_on(void) {
     return !off;
 }
 
+/* State sync (statesync.inc): a racer's start charge as its owner's machine has it. The charge is worked out here
+ * for every racer from its controller, but another machine's controller arrives a packet at a time, so its copy's
+ * needle went its own way and the ball and the glow of the other players were not shown (picture, 2026-12-24).
+ * The owner sends these 12 bytes with the racer while there is anything to show; the others take them as they are.
+ * Drawing and sound only: the dash itself comes with the racer's record. 0 = nothing to send. */
+int shoes_charge_pack(unsigned seat, uint8_t* out) {
+    if (seat >= 8) return 0;
+    static uint8_t tail[8];  /* a few sends after it ends, so the others see it end */
+    int on = charge_a[seat] || charge_needle[seat] || aura_phase[seat] || charge_launch[seat] > 0;
+    if (on) tail[seat] = 6; else if (tail[seat]) tail[seat]--; else return 0;
+    int32_t n = charge_needle[seat], l = charge_launch[seat];
+    out[0] = (uint8_t)n; out[1] = (uint8_t)(n >> 8); out[2] = (uint8_t)(n >> 16); out[3] = (uint8_t)(n >> 24);
+    out[4] = (uint8_t)l; out[5] = (uint8_t)(l >> 8);
+    out[6] = charge_a[seat]; out[7] = aura_phase[seat]; out[8] = aura_zone[seat]; out[9] = aura_level[seat];
+    out[10] = aura_age[seat]; out[11] = 0;
+    return 12;
+}
+void shoes_charge_unpack(unsigned seat, const uint8_t* in, int n) {
+    if (seat >= 8 || n < 12) return;
+    charge_needle[seat] = (int32_t)((uint32_t)in[0] | (uint32_t)in[1] << 8 | (uint32_t)in[2] << 16 | (uint32_t)in[3] << 24);
+    charge_launch[seat] = (int16_t)(in[4] | in[5] << 8);
+    if (in[6] && !charge_a[seat]) charge_sound[seat] = 1;  /* the curl-up sound, once, as when it happens here */
+    charge_a[seat] = in[6]; aura_phase[seat] = in[7]; aura_zone[seat] = in[8]; aura_level[seat] = in[9]; aura_age[seat] = in[10];
+}
+
 /* render and HUD side: 1 while the racer shows the ball (A held in the countdown, or the launch after GO) */
 int shoes_charge_ball(uint32_t racer) {
     if (racer < GAME_PLAYERS) return 0;
