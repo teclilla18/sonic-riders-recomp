@@ -2808,6 +2808,11 @@ static void native_end_menu(GcPad* pads) {
 uint32_t netplay_game_frame(void) { return g_frame; }
 uint32_t netplay_menu_work(void) { uint32_t w = 0; return menu_screen(&w) >= 0 ? w : 0; }
 /* Mode Select with its own rows showing: no Online page, no room, nothing chosen yet (achievements.c) */
+/* the race's pause menu is open and its rows take presses (achievements.c) */
+int netplay_pause_rows(void) {
+    uint32_t pause = find_game_task(0x8193637Cu);
+    return pause && ld8(pause + 0x14) == 4;
+}
 int mode_select_plain(void) {
     uint32_t work = 0;
     return !g_net && !g_rep && menu_screen(&work) == 0x0F && work && !ld8(work + 0x39) && !online_choices &&

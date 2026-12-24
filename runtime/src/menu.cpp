@@ -2358,8 +2358,10 @@ static unsigned ach_button_key() {  /* another number whenever the picture chang
     if (!ach_menu_button(&focus)) return 0;
     AchView v;
     ach_view(&v);
+    AchOwn own;
+    ach_own_view(&own);
     unsigned h = 2166136261u;
-    for (unsigned x : {(unsigned)focus, (unsigned)ach_menu_row(), (unsigned)g_settings.original_rules, (unsigned)v.status, (unsigned)v.unlocked,
+    for (unsigned x : {(unsigned)ach_menu_button(&focus), (unsigned)own.unlocked, (unsigned)own.slot, (unsigned)focus, (unsigned)ach_menu_row(), (unsigned)g_settings.original_rules, (unsigned)v.status, (unsigned)v.unlocked,
                        (unsigned)v.total, ach_badge_serial(), (unsigned)(v.paused[0] != 0), (unsigned)strlen(v.message)})
         h = (h ^ x) * 16777619u;
     return h | 1;
@@ -2380,9 +2382,64 @@ static void ach_text(ImFont* f, float size, ImVec2 at, ImU32 col, const char* te
         }
     ImGui::GetForegroundDrawList()->AddText(f, size, at, col, s, nullptr, lines > 1 ? w : 0.0f);
 }
+/* the first row on screen when `rows` of n fit and row `at` must be seen */
+static int ach_first(int first, int at, int n, int rows) {
+    first = std::max(0, std::min(std::min(first, at), n - rows));
+    return at >= first + rows ? at - rows + 1 : first;
+}
+/* The small list right of the game's pause box: one line each, the chosen one's text underneath. */
+static void ach_pause_box(int focus) {
+    static AchItem items[256];
+    AchView v;
+    ach_view(&v);
+    AchOwn own;
+    ach_own_view(&own);
+    int n = v.status == ACH_ACTIVE ? ach_items(items, 256) : 0;
+    const bool ours = !n;
+    if (ours) n = ach_own_items(items, 256);
+    if (!n) return;
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    const ImU32 gold = IM_COL32(255, 196, 32, 255), blue = IM_COL32(96, 165, 250, 255), white = IM_COL32(238, 238, 238, 255);
+    const ImU32 grey = IM_COL32(150, 150, 150, 255), rim = IM_COL32(75, 75, 75, 255);
+    const int rows = 6;
+    const float w = 380, x = 872, y = 246, pad = 10, row = 30, top = y + 26, foot = top + row * rows + 3, h = foot + 41 - y;
+    dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), IM_COL32(18, 18, 18, 232), 5.f);
+    dl->AddText(g_ra_font, 14, ImVec2(x + pad, y + 5), blue, ours ? "Achievements" : "RetroAchievements");
+    char text[64];
+    const char* paused = ours ? own.paused : v.paused;
+    snprintf(text, sizeof text, "%s%d of %d", paused[0] ? "Paused   " : "", ours ? own.unlocked : v.unlocked, ours ? own.total : v.total);
+    dl->AddText(g_ra_font, 14, ImVec2(x + w - pad - g_ra_font->CalcTextSizeA(14, FLT_MAX, 0, text).x, y + 5), grey, text);
+    static int first;
+    const int at = std::min(ach_menu_row(), n - 1);
+    first = ach_first(first, at, n, rows);
+    for (int i = first; i < n && i < first + rows; i++) {
+        const AchItem& a = items[i];
+        const float ry = top + (i - first) * row, right = x + w - 14;
+        const bool here = focus == 2 && i == at;
+        if (here) dl->AddRectFilled(ImVec2(x + 2, ry), ImVec2(x + w - 8, ry + row), IM_COL32(64, 80, 104, 255), 3.f);
+        const ImVec2 b(x + 6, ry + 2);
+        if (ours) own_badge(dl, b, 26, a.image, 1);
+        else if (ImTextureData* tex = badge_texture(a.image, 64))
+            dl->AddImage(ImTextureRef((ImTextureID)(uintptr_t)tex), b, ImVec2(b.x + 26, b.y + 26));
+        const float pw = g_ra_font->CalcTextSizeA(13, FLT_MAX, 0, a.progress).x;
+        dl->AddText(g_ra_font, 13, ImVec2(right - pw, ry + 8), grey, a.progress);
+        ach_text(g_ra_bold, 15, ImVec2(x + 40, ry + 6), a.unlocked ? gold : here ? white : IM_COL32(185, 185, 185, 255), a.title, right - pw - 8 - x - 40, 1);
+    }
+    if (n > rows) {
+        const float track = row * rows, bar = std::max(14.0f, track * rows / n), pos = (track - bar) * first / (n - rows);
+        dl->AddRectFilled(ImVec2(x + w - 6, top + pos), ImVec2(x + w - 3, top + pos + bar), IM_COL32(150, 150, 150, 200), 2.f);
+    }
+    dl->AddLine(ImVec2(x + 1, foot), ImVec2(x + w - 1, foot), rim);
+    ach_text(g_ra_font, 14, ImVec2(x + pad, foot + 4), focus == 2 ? IM_COL32(220, 220, 220, 255) : grey,
+             focus == 2 ? items[at].text : "Press right to look through the list.", w - pad * 2, 2);
+    dl->AddRect(ImVec2(x, y), ImVec2(x + w, y + h), focus == 2 ? white : rim, 5.f, 0, focus == 2 ? 2.5f : 1.5f);
+}
 static void ach_button_box() {
     int focus;
-    if (!g_ach_button_shown || !g_ra_font || !ach_menu_button(&focus)) return;
+    if (!g_ach_button_shown || !g_ra_font) return;
+    const int place = ach_menu_button(&focus);
+    if (place == 2) ach_pause_box(focus);
+    if (place != 1) return;
     static AchItem items[256];
     AchView v;
     ach_view(&v);
@@ -2428,8 +2485,7 @@ static void ach_button_box() {
     dl->AddText(g_ra_font, 14, ImVec2(x + w - pad - g_ra_font->CalcTextSizeA(14, FLT_MAX, 0, text).x, ly + 4), grey, text);
     static int first;
     const int at = std::min(ach_menu_row(), n - 1);
-    first = std::max(0, std::min(std::min(first, at), n - rows));
-    if (at >= first + rows) first = at - rows + 1;
+    first = ach_first(first, at, n, rows);
     for (int i = first; i < n && i < first + rows; i++) {
         const AchItem& a = items[i];
         const float ry = top + (i - first) * row, tx = x + 4 + 64 + 10, right = x + w - 14;

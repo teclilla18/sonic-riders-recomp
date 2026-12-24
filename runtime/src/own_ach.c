@@ -65,13 +65,14 @@ int mods_data_changes(void);
 int shoes_racer_on(uint32_t racer);
 int shadow_shoes_racer(uint32_t racer);
 int super_shadow_racer(uint32_t racer);
+int lv_level(uint32_t racer);  /* game_levels.c */
 
 /* The numbers are kept in the progress files: never reuse or change one. The order here is the list's. */
 enum { FIRST = 1, WIN_CPU, RAIL, FLY, SMASH, DRAFT, TRICK_X, KNOCK, PAIR0, /* 9-16 */
        HEROES = 17, BABYLON, GUARDIAN, CUP, CUPS, TAG, SURVIVAL, TIME_ONE, TIME_ALL, START, LEADER, COMEBACK, AIR, NO_BOOST, THREE_TYPES,
        RINGS, NEW_GEAR, ALL_GEAR, ALL_CHARS, TEN_CHARS, SHOES_SONIC, SHOES_SHADOW, SUPER_SONIC, SUPER_SHADOW, ONLINE, ONLINE_WIN,
        ONLINE_FULL, ALL, RUN_CUP1, RUN_CUP2, M_STORM, M_WAVE, M_JET, M_GOLD, EMERALD,
-       JUNK_ONE, JUNK_KINDS, JUNK_100, REPAIR_ONE, REPAIR_ALL, MAX_ID = REPAIR_ALL };
+       JUNK_ONE, JUNK_KINDS, JUNK_100, REPAIR_ONE, REPAIR_ALL, LEVEL4, LEVEL5, NO_DROP, MAX_ID = NO_DROP };
 typedef struct { int id; const char *title, *text, *hint; } Def;  /* hint: a secret one, "???" and this line until it is earned */
 static const Def k_defs[] = {
     {FIRST, "First Gust", "Finish any race."},
@@ -93,7 +94,7 @@ static const Def k_defs[] = {
     {HEROES, "Hero's Welcome", "Finish the Heroes story."},
     {BABYLON, "Rogue's Reward", "Finish the Babylon story."},
     {GUARDIAN, "Guardian Down", "Beat the Babylon Guardian.",
-     "Something old still watches over Babylon."},
+     "Something old guards the end of the Babylon story. Outride it."},
     {CUP, "World Class", "Win a World Grand Prix."},
     {CUPS, "Double Crown", "Win both World Grand Prix cups."},
     {TAG, "Two of a Kind", "Win in Tag Mode."},
@@ -105,7 +106,7 @@ static const Def k_defs[] = {
     {M_JET, "Jet Set", "Clear all of Jet's missions."},
     {M_GOLD, "Good as Gold", "Clear every mission with a gold medal."},
     {EMERALD, "Chaos Control", "Earn the Chaos Emerald gear.",
-     "The seven emeralds only answer to the very best."},
+     "A certain gear waits for whoever gets gold in every mission."},
     {JUNK_ONE, "One Rogue's Trash", "Bring back your first piece of junk from a mission."},
     {JUNK_KINDS, "A Bit of Everything", "Bring back all five kinds of junk."},
     {JUNK_100, "Scrap Collector", "Bring back 100 pieces of junk."},
@@ -113,13 +114,16 @@ static const Def k_defs[] = {
     {REPAIR_ALL, "Another Rogue's Treasure", "Build all four junk gears."},
     {START, "Right on Time", "Cross the start line at full speed right on GO."},
     {LEADER, "Never Look Back", "Win while leading at the end of every lap."},
+    {NO_DROP, "Only Way Is Up", "Level up your gear and win without ever losing a level."},
     {COMEBACK, "Not Over Yet", "Win after starting the last lap in last place.",
-     "It is always darkest before the finish line."},
+     "Be dead last as the final lap begins, then turn it around."},
     {AIR, "Air to Spare", "Win without ever running out of air."},
     {NO_BOOST, "No Shortcuts", "Win without boosting once.",
-     "Leave one button alone."},
+     "Win a race and leave the boost button alone."},
     {THREE_TYPES, "Three Ways to Ride", "Win on a board, on skates and on a bike."},
     {RINGS, "Pocket Change", "Finish a race with 100 rings or more."},
+    {LEVEL4, "Fourth Gear", "Reach gear level 4 in a race."},
+    {LEVEL5, "High Five", "Reach gear level 5 in a race."},
     {NEW_GEAR, "New Ride", "Get a new Extreme Gear."},
     {ALL_GEAR, "Full Garage", "Own every Extreme Gear."},
     {ALL_CHARS, "Everybody's Here", "Unlock every character."},
@@ -127,13 +131,13 @@ static const Def k_defs[] = {
     {SHOES_SONIC, "On Foot", "Win with Sonic's Shoes."},
     {SHOES_SHADOW, "Hover Shoes", "Win with Shadow's Shoes."},
     {RUN_CUP1, "Why Hover When You Can Run?", "Finish the Heroes Cup using only Running Gear.",
-     "The heroes brought boards. You did not."},
+     "Run the whole Heroes Cup on your own two feet."},
     {RUN_CUP2, "Gear? What Gear?", "Finish the Babylon Cup using only Running Gear.",
-     "Show the Rogues what feet are for."},
+     "Run the whole Babylon Cup on your own two feet."},
     {SUPER_SONIC, "Golden Hour", "Win as Super Sonic.",
-     "All that glitters is hedgehog."},
+     "Win with Sonic when he is at his most golden."},
     {SUPER_SHADOW, "Second Dawn", "Win as Super Shadow.",
-     "The other one can shine too."},
+     "Shadow and the Chaos Emerald make a winning pair."},
     {ONLINE, "Good Company", "Online extra: finish an online race."},
     {ONLINE_WIN, "Room Champion", "Online extra: win an online race."},
     {ONLINE_FULL, "Full House", "Online extra: finish an online race with 8 players."},
@@ -343,6 +347,7 @@ static struct {
     int on, over, clean, started, state;
     int kind, track, online, laps, lead, last, shocked, boosted, empty;
     unsigned steps, players;
+    int level, top, low, dropped;  /* the gear's level: now, the highest so far, steps below it, a level was lost */
 } r;
 static uint32_t g_local;
 static int g_cup_feet, g_cup_next;  /* a grand prix on Running Gear so far, and its next race */
@@ -373,6 +378,7 @@ static void win(uint32_t p) {
     if (r.last) unlock(COMEBACK);
     if (!r.empty) unlock(AIR);
     if (!r.boosted) unlock(NO_BOOST);
+    if (r.top > r.level && !r.dropped) unlock(NO_DROP);
 }
 
 static void finished(uint32_t p) {
@@ -462,6 +468,15 @@ static void race_step(void) {
     r.steps++;
     if (ld32(p + R_ACTION) & 0x400u) r.boosted = 1;
     if (r.steps > 120 && (int32_t)ld32(p + R_AIR) <= 0) r.empty = 1;
+    if (r.steps > 1 && done < laps && ld32(GAME_RACE_PHASE) != GAME_RACE_FINISHED) {  /* the finish takes levels 4 and 5 away */
+        const int level = lv_level(p);
+        if (!r.level) r.level = r.top = level;  /* the one it started with */
+        if (level > r.top) r.top = level;
+        r.low = level < r.top ? r.low + 1 : 0;
+        if (r.low == 5 && !r.dropped) { r.dropped = 1; if (getenv("SR_ACHLOG")) rt_log("[ach] level lost: %d -> %d", r.top, level); }
+        if (r.clean && level >= 4) unlock(LEVEL4);
+        if (r.clean && level >= 5) unlock(LEVEL5);
+    }
     if (r.clean) {
         if (state == 18) unlock(RAIL);
         if (state == 19) unlock(FLY);

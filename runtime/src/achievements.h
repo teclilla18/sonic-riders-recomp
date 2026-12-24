@@ -48,7 +48,7 @@ void ach_init(const char* disc);   /* game thread, after settings_load */
 void ach_frame(void);              /* game thread, once per game step */
 
 /* "Original rules" on the game's own Mode Select, right of the rows: stick right reaches it, A switches it. */
-int ach_menu_button(int* focused);          /* 1 while it is on screen; focused: 0 the game's rows, 1 the button, 2 the list */
+int ach_menu_button(int* focused);          /* 1 while it is on screen, 2: the small list beside the pause menu; focused: 0 the game's rows, 1 the button, 2 the list */
 int ach_menu_row(void);                     /* the list's row under it (down / up): what is still locked, then the unlocked */
 unsigned ach_badge_serial(void);            /* changes when a badge has arrived */
 unsigned ach_menu_sound(void);              /* the game's menu sound to play now, 0 = none (netplay.c) */

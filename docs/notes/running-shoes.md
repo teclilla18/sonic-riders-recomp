@@ -55,26 +55,26 @@ The lean and crouch studies 104–111 have different start and end poses. Evalua
 
 ## The category's stats (2026-12-24, user)
 
-- One rule for every row of `k_rs[]` (`running_shoes.h` `RS_STAT_PERCENT` / `RS_AIR_PERCENT`, both 115): a new character gets it by itself.
+- One rule for every row of `k_rs[]` (`running_shoes.h` `RS_STAT_PERCENT` 112 / `RS_AIR_PERCENT` 120; the first try the same day was 115 / 115): a new character gets it by itself.
   Not for the Chaos Emerald (Super Sonic, Super Shadow), which has its own tuning (`super_tuning.h`).
 - `rs_stats_built` (818F2604, the end of the game's stat constructor): each level block's speeds +0x00..+0x08, accelerations
   +0x0C..+0x14, off-road +0x18, drift dash +0x30, boost +0x34, costs of a boost +0x28 and a tornado +0x2C; and the racer's cornering
   +0x998 (speed kept in a turn), +0x99C / +0x9A0 (turn rate slow / fast). The tank (+0x1C) keeps its size.
 - `rs_air_drain` (81815FB8): the steady drain per step (riding +0x20, drifting +0x24, held jump). Riding takes 8 a step, so the part
-  under one unit is spread over the steps by the race step counter 8021BB64: 552 a second for 480, measured.
+  under one unit is spread over the steps by the race step counter 8021BB64: 576 a second for 480, measured.
 - Off with Original Rules, in recordings made before it (`REC_RUNNING_GEAR_STATS`), and in tests with `SR_SHOES_STATS=0`. NET_COMPAT 51.
 - Sonic and Shadow are both speed types and have the same numbers. km/h, before -> now (Lv. 4 and 5 multiply Lv. 3, `game_levels.c`):
 
 | | Lv. 1 | Lv. 2 | Lv. 3 | Lv. 4 | Lv. 5 |
 |---|---|---|---|---|---|
-| Top speed | 162 -> 186 | 162 -> 186 | 180 -> 207 | 200 -> 230 | 215 -> 247 |
-| Boost | 200 -> 230 | 230 -> 265 | 250 -> 288 | 275 -> 316 | 300 -> 345 |
-| Drift dash | 50 -> 58 | 80 -> 92 | 100 -> 115 | 110 -> 127 | 125 -> 144 |
+| Top speed | 162 -> 181 | 162 -> 181 | 180 -> 202 | 200 -> 224 | 215 -> 241 |
+| Boost | 200 -> 224 | 230 -> 258 | 250 -> 280 | 275 -> 308 | 300 -> 336 |
+| Drift dash | 50 -> 56 | 80 -> 90 | 100 -> 112 | 110 -> 123 | 125 -> 140 |
 | Air tank | 100,000 | 150,000 | 200,000 | 200,000 | 200,000 |
-| Air for a boost or tornado | 22,000 -> 25,300 | 26,000 -> 29,900 | 35,000 -> 40,250 | same as Lv. 3 | same as Lv. 3 |
-| Air per second, drifting (on top of riding) | 6,960 -> 8,004 | 12,000 -> 13,800 | 16,980 -> 19,527 | same as Lv. 3 | same as Lv. 3 |
+| Air for a boost or tornado | 22,000 -> 26,400 | 26,000 -> 31,200 | 35,000 -> 42,000 | same as Lv. 3 | same as Lv. 3 |
+| Air per second, drifting (on top of riding) | 6,960 -> 8,352 | 12,000 -> 14,400 | 16,980 -> 20,376 | same as Lv. 3 | same as Lv. 3 |
 
-Cornering 0.80 -> 0.92 (speed kept), turn rate 0.0253 -> 0.0291 slow and 0.0096 -> 0.0110 fast. The start charge's launch (250 km/h) is a
+Cornering 0.80 -> 0.90 (speed kept), turn rate 0.0253 -> 0.0283 slow and 0.0096 -> 0.0108 fast. The start charge's launch (250 km/h) is a
 fixed number and did not change.
 
 ## Adding a character

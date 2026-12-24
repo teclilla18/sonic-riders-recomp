@@ -363,6 +363,13 @@ void lv_racer_reset(uint32_t racer) {
     memset(&g_lv[i], 0, sizeof g_lv[i]);
 }
 
+/* the level a racer's gear shows, 1-5 (own_ach.c) */
+int lv_level(uint32_t racer) {
+    int i = racer_index(racer);
+    if (i < 0) return 0;
+    return g_lv[i].valid && g_lv[i].ext ? 3 + g_lv[i].ext : ld8(racer + 0x102Eu) + 1;
+}
+
 /* Before the game's race initialization; identical stats in consecutive races are still a new owner. */
 void lv_race_reset(void) {
     for (int i = 0; i < 8; i++) restore_level(GAME_PLAYERS + (uint32_t)i * GAME_PLAYER_SIZE, &g_lv[i]);

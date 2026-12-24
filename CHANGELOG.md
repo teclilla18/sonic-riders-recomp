@@ -2,11 +2,11 @@
 
 ## Unreleased
 
-- **Achievements, for everyone:** 56 of our own, offline and without an account, on every platform. Race, story, Mission Mode,
+- **Achievements, for everyone:** 59 of our own, offline and without an account, on every platform. Race, story, Mission Mode,
   junk, Running Gear and more. Eight are secret and only give a hint. Every save in the game has its own list, so a new save starts from zero. What a save has
-  already done counts right away. Cheats pause them. See them on the main menu or under F1 > Achievements.
-- **Running Gear is 15% stronger, and thirstier.** Sonic's Shoes and Shadow's Shoes (and every Running Gear added later) have
-  15% more top speed, acceleration, boost speed, drift dash, off-road speed and cornering. Everything they do also uses 15% more air:
+  already done counts right away. Cheats pause them. See them on the main menu, under F1 > Achievements, or in a race: pause and press right.
+- **Running Gear is 12% stronger, and thirstier.** Sonic's Shoes and Shadow's Shoes (and every Running Gear added later) have
+  12% more top speed, acceleration, boost speed, drift dash, off-road speed and cornering. Everything they do also uses 20% more air:
   riding, drifting, boosting and tornadoes. The air tank stays the same size. Original Rules turns this off.
 - **Online version 51:** this version cannot race online with v0.15.7 or older. Update every device you play with.
 - **RetroAchievements on PC (Windows, Linux, Mac):** sign in on the new Achievements page (F1) with your free account from

@@ -578,8 +578,11 @@ decl int motion_event_table_valid(uint32_t motion);
 8189E21C before if (!motion_event_table_valid(c->r[29])) { st16(c->r[25] + 0x10u, 1); goto L_8189E410; }
 
 # After the native fuel update, before the racer-state dispatch and its empty-tank fallback.
-# Running Gear: +15 % on every stat and on the air it uses (running_shoes.h RS_STAT_PERCENT): the end of the stat
+# Running Gear: more of every stat and of the air it uses (running_shoes.h RS_STAT_PERCENT / RS_AIR_PERCENT): the end of the stat
 # constructor (r8 = racer + 0x8DC) and the step's steady drain
+# The small achievement list beside the pause menu (achievements.c): its cursor sound, from the pause task itself
+decl void ach_pause_sound(Cpu* c);
+819363BC before ach_pause_sound(c);
 decl void rs_stats_built(uint32_t racer);
 818F2604 before rs_stats_built(c->r[8] - 0x8DCu);
 decl uint32_t rs_air_drain(uint32_t racer, uint32_t drain);

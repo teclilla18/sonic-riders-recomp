@@ -61,25 +61,28 @@ the user supplies art. Written from scratch: the list on RetroAchievements was n
 | 35 | Another Rogue's Treasure | Build all four junk gears. |
 | 36 | Right on Time | Cross the start line at full speed right on GO. |
 | 37 | Never Look Back | Win while leading at the end of every lap. |
-| 38 | Not Over Yet (secret) | Win after starting the last lap in last place. |
-| 39 | Air to Spare | Win without ever running out of air. |
-| 40 | No Shortcuts (secret) | Win without boosting once. |
-| 41 | Three Ways to Ride | Win on a board, on skates and on a bike. |
-| 42 | Pocket Change | Finish a race with 100 rings or more. |
-| 43 | New Ride | Get a new Extreme Gear. |
-| 44 | Full Garage | Own every Extreme Gear. |
-| 45 | Everybody's Here | Unlock every character. |
-| 46 | Many Faces | Win with 10 different characters. |
-| 47 | On Foot | Win with Sonic's Shoes. |
-| 48 | Hover Shoes | Win with Shadow's Shoes. |
-| 49 | Why Hover When You Can Run? (secret) | Finish the Heroes Cup using only Running Gear. |
-| 50 | Gear? What Gear? (secret) | Finish the Babylon Cup using only Running Gear. |
-| 51 | Golden Hour (secret) | Win as Super Sonic. |
-| 52 | Second Dawn (secret) | Win as Super Shadow. |
-| 53 | Good Company | Online extra: finish an online race. |
-| 54 | Room Champion | Online extra: win an online race. |
-| 55 | Full House | Online extra: finish an online race with 8 players. |
-| 56 | Rebuilt | Earn every achievement except the online extras. |
+| 38 | Only Way Is Up | Level up your gear and win without ever losing a level. |
+| 39 | Not Over Yet (secret) | Win after starting the last lap in last place. |
+| 40 | Air to Spare | Win without ever running out of air. |
+| 41 | No Shortcuts (secret) | Win without boosting once. |
+| 42 | Three Ways to Ride | Win on a board, on skates and on a bike. |
+| 43 | Pocket Change | Finish a race with 100 rings or more. |
+| 44 | Fourth Gear | Reach gear level 4 in a race. |
+| 45 | High Five | Reach gear level 5 in a race. |
+| 46 | New Ride | Get a new Extreme Gear. |
+| 47 | Full Garage | Own every Extreme Gear. |
+| 48 | Everybody's Here | Unlock every character. |
+| 49 | Many Faces | Win with 10 different characters. |
+| 50 | On Foot | Win with Sonic's Shoes. |
+| 51 | Hover Shoes | Win with Shadow's Shoes. |
+| 52 | Why Hover When You Can Run? (secret) | Finish the Heroes Cup using only Running Gear. |
+| 53 | Gear? What Gear? (secret) | Finish the Babylon Cup using only Running Gear. |
+| 54 | Golden Hour (secret) | Win as Super Sonic. |
+| 55 | Second Dawn (secret) | Win as Super Shadow. |
+| 56 | Good Company | Online extra: finish an online race. |
+| 57 | Room Champion | Online extra: win an online race. |
+| 58 | Full House | Online extra: finish an online race with 8 players. |
+| 59 | Rebuilt | Earn every achievement except the online extras. |
 
 Numbers in the progress files are the enum in own_ach.c, not the place in this list: never reuse or change one.
 
@@ -99,3 +102,10 @@ Numbers in the progress files are the enum in own_ach.c, not the place in this l
 
 `SR_ACHLOG=1` logs racer states, `SR_ACHTEST=1` also counts a race the game's AI drives from the start,
 `SR_TESTSPEED=<n>` (with `SR_DETCLOCK=1`) runs a scripted offline game up to n times faster.
+
+## Levels and the pause menu (2026-12-24)
+
+- Level = `lv_level()` (game_levels.c): the game's 1-3, and our 4 and 5, so those two need the Riders Rebuilt rules (not Original Rules, not "levels 4 and 5" off).
+  "Keep gear level" is a cheat and pauses them. "Only Way Is Up" needs at least one level gained; a level counts as lost after 5 steps below the highest.
+- The small list beside the race's pause menu: `netplay_pause_rows()` (task 8193637C in state 4), `ach_pause_box` (menu.cpp); right enters it, left or B leaves, START closes
+  the pause as always. Its cursor sound comes from the pause task (819363BC). Not in online rooms (no pause there). Both lists go round: up on the first row reaches the last.
