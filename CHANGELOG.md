@@ -12,6 +12,9 @@
   riding, drifting, boosting and tornadoes. The air tank stays the same size. Original Rules turns this off.
 - **Online version 51:** this version cannot race online with v0.15.7 or older. Update every device you play with.
 - **Achievements on the main menu:** a list to the right of the game modes, still to get first (grey), unlocked last (in colour).
+- **PS5: Running Shoes and boost effects:** the PS5 setup left out the Running Shoes models and animations, the boost effects and
+  Super Shadow's pose. They are installed with the game now.
+- **Switch and Android setup:** two files were left out, the flames of Shadow's Air Shoes and the Running Shoes boost sound.
 - **Original Rules:** a new switch on the main menu, above that list. On, you play by the original game's rules;
   off, your own choices are back.
 - **The menu opens on the start screen too.** On the black screen with the Riders Rebuilt logo you can now hold the menu

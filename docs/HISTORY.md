@@ -4358,3 +4358,14 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   tiny ones, on Mode Select, the F1 page, the pop-up and the pause list, grey while locked; a broken or misnamed file is logged and the coin stays.
   The changed files compile for Switch, Switch 2 and Android 64.
 - NOT tested: phones, consoles, the setups' copy step on a device, the No-PC apps (their packing is separate).
+
+## 2026-12-24: PS5 setup sends the extra files
+
+- The PS5 setup never copied the Running Shoes models and animations or the boost effects, and the released PS5 zips (checked: v0.15.7)
+  did not hold them: build the PS5 zip with `--extras` too. Now into the
+  PS5-ready folder (tools/ps5_install.py) and over FTP (ps5/tools/upload.py, upload.sh). One list: tools/extra_files.py (Mac and iOS too).
+- Found on the way: setup.ps1's list for the SD card and Android lacked `shadow-air-shoes.rrjetfx` and `shoes-boost.rrsnd` (in the zips,
+  never copied). Added; tests/test_extra_files.py compares both lists.
+- [confirmed, Windows]: the PS5 version builds and links from this tree; the setup put all 16 files into the PS5-ready folder; upload.py sent
+  them to a pretend FTP server twice: every file equal, a changed one replaced, the save and the disc image left alone.
+- NOT tested: a PS5, upload.sh against a server, the SD card and phone copies.

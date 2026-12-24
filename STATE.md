@@ -117,7 +117,8 @@ merged to main the same day.
 
 **Released** with every version since v0.15.5 (`SonicRiders-PS5-Setup-<version>.zip`): a community port by magatsu_
 (Discord), now in the tree (`ps5/`, `setup.ps1 -Target ps5`, `make_release.py --flavor ps5`; guide
-docs/install-ps5.md). **Tested** by us: the Windows build from the tree and from the release zip (signed title
+docs/install-ps5.md). Since 2026-12-24 (branch claude/retroachievements, not merged) the setup also sends the Running Shoes, effects
+and achievement pictures (tools/extra_files.py; before: none of them). **Tested** by us: the Windows build from the tree and from the release zip (signed title
 folder made). **Not tested** by us: any PS5 (none here; the contributor ran their own build, online with PC
 included). Each release: build the PS5 zip too and say it was not run on hardware by the maintainer.
 
