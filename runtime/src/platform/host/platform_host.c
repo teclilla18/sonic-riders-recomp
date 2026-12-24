@@ -435,6 +435,35 @@ int platform_restart_online(void) {
 #endif
 }
 
+#ifdef _WIN32
+/* Steam (and a double click on the exe itself) starts the game in the exe's own folder, build/host-mingw, where there is no
+ * baserom, saves or mods: go up to the install folder. Not when a disc is named, or when this folder has a baserom. */
+void platform_find_home(int argc, char** argv) {
+    for (int i = 1; i < argc; i++)
+        if (strncmp(argv[i], "--", 2)) return;
+    if (GetFileAttributesW(L"baserom") != INVALID_FILE_ATTRIBUTES) return;
+    static wchar_t dir[32768], probe[32768 + 16];
+    DWORD n = GetModuleFileNameW(NULL, dir, 32768);
+    if (!n || n >= 32768) return;
+    for (int up = 0; up < 4; up++) {  /* the exe's folder, then the three above it */
+        wchar_t* s = wcsrchr(dir, L'\\');
+        if (!s) return;
+        *s = 0;
+        swprintf(probe, sizeof probe / sizeof *probe, L"%ls\\baserom", dir);
+        if (GetFileAttributesW(probe) != INVALID_FILE_ATTRIBUTES) { SetCurrentDirectoryW(dir); return; }
+    }
+}
+
+/* the game has no window yet: say why it closes (scripted runs: no box) */
+void platform_no_disc_message(void) {
+    if (getenv("SR_MINIMIZED")) return;
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Riders Rebuilt could not find your disc image",
+        "The game looks for your Sonic Riders (USA) disc image in the \"baserom\" folder of the Riders Rebuilt folder.\n\n"
+        "Start the game with SonicRidersLauncher.exe: it shows what is missing.\n\n"
+        "In Steam, add SonicRidersLauncher.exe as the non-Steam game.", NULL);
+}
+#endif
+
 void platform_init(void) {
 #if defined(__ANDROID__) || defined(SR_IOS)
     android_files();

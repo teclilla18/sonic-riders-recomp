@@ -4382,3 +4382,12 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - [confirmed, PC, scripted]: pictures of the settings page and the launcher's Game page; without her 59 in the list, a win gives On Foot only.
   With Sonic's row standing in for hers 60, and a win gives it too (throwaway builds that count any finish as a win).
 - NOT tested: the real Blaze (her branch, claude/blaze-character, has to merge main first).
+
+## 2026-12-24: Windows, started by Steam
+
+- Player report (Discord): sonicriders.exe added to Steam closes after 3 seconds, no window; fine outside Steam. Cause [confirmed]: Steam starts an
+  exe in its own folder (build/host-mingw), and `baserom/` is looked for from the start folder. Reproduced with that start folder.
+- Fix: platform_host.c `platform_find_home` goes up from the exe to the folder that has `baserom` (not when a disc is named or the start folder
+  has one); `platform_no_disc_message` shows a box when there is no disc image.
+- Tested on PC: started in the exe's folder and in an unrelated folder (runs), a named disc that is missing and no disc (error as before). NOT
+  tested: inside Steam itself, the message box by eye. Until it is released: add SonicRidersLauncher.exe to Steam instead.

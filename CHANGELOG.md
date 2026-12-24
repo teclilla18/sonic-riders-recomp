@@ -16,6 +16,8 @@
   Super Shadow's pose. They are installed with the game now.
 - **Switch and Android setup:** two files were left out, the flames of Shadow's Air Shoes and the Running Gear boost sound.
 - **One name: Running Gear.** The settings page and the launcher called it Running Shoes; now it has the same name everywhere.
+- **Windows: the game starts from Steam.** Added to Steam as a non-Steam game, it closed at once: it looked for the disc in the wrong
+  folder. It now finds its own folder, and says so when the disc image is missing instead of just closing.
 - **Original Rules:** a new switch on the main menu, above that list. On, you play by the original game's rules;
   off, your own choices are back.
 - **The menu opens on the start screen too.** On the black screen with the Riders Rebuilt logo you can now hold the menu
