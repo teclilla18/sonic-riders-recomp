@@ -13,7 +13,7 @@ and v0.15.7 race together. All platforms built from the tag; cold Sandbox PASS (
 
 ## Running Gear stats (2026-12-24, branch claude/retroachievements, not merged)
 
-**Implemented:** every Running Gear has 12 % more of each stat and uses 20 % more air (docs/notes/running-shoes.md). **NET_COMPAT 51:** cannot race online
+**Implemented:** every Running Gear has 10 % more of each stat and uses 20 % more air (docs/notes/running-shoes.md). **NET_COMPAT 51:** cannot race online
 with v0.15.7. **Tested** on Windows only, scripted (docs/HISTORY.md). **Not tested:** hands-on feel, phones and consoles. **Not accepted** yet.
 
 ## Our own achievements (2026-12-24, branch claude/retroachievements, not merged)

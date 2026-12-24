@@ -55,7 +55,7 @@ The lean and crouch studies 104–111 have different start and end poses. Evalua
 
 ## The category's stats (2026-12-24, user)
 
-- One rule for every row of `k_rs[]` (`running_shoes.h` `RS_STAT_PERCENT` 112 / `RS_AIR_PERCENT` 120; the first try the same day was 115 / 115): a new character gets it by itself.
+- One rule for every row of `k_rs[]` (`running_shoes.h` `RS_STAT_PERCENT` 110 / `RS_AIR_PERCENT` 120; the first try the same day was 115 / 115): a new character gets it by itself.
   Not for the Chaos Emerald (Super Sonic, Super Shadow), which has its own tuning (`super_tuning.h`).
 - `rs_stats_built` (818F2604, the end of the game's stat constructor): each level block's speeds +0x00..+0x08, accelerations
   +0x0C..+0x14, off-road +0x18, drift dash +0x30, boost +0x34, costs of a boost +0x28 and a tornado +0x2C; and the racer's cornering
@@ -67,14 +67,14 @@ The lean and crouch studies 104–111 have different start and end poses. Evalua
 
 | | Lv. 1 | Lv. 2 | Lv. 3 | Lv. 4 | Lv. 5 |
 |---|---|---|---|---|---|
-| Top speed | 162 -> 181 | 162 -> 181 | 180 -> 202 | 200 -> 224 | 215 -> 241 |
-| Boost | 200 -> 224 | 230 -> 258 | 250 -> 280 | 275 -> 308 | 300 -> 336 |
-| Drift dash | 50 -> 56 | 80 -> 90 | 100 -> 112 | 110 -> 123 | 125 -> 140 |
+| Top speed | 162 -> 178 | 162 -> 178 | 180 -> 198 | 200 -> 220 | 215 -> 237 |
+| Boost | 200 -> 220 | 230 -> 253 | 250 -> 275 | 275 -> 303 | 300 -> 330 |
+| Drift dash | 50 -> 55 | 80 -> 88 | 100 -> 110 | 110 -> 121 | 125 -> 138 |
 | Air tank | 100,000 | 150,000 | 200,000 | 200,000 | 200,000 |
 | Air for a boost or tornado | 22,000 -> 26,400 | 26,000 -> 31,200 | 35,000 -> 42,000 | same as Lv. 3 | same as Lv. 3 |
 | Air per second, drifting (on top of riding) | 6,960 -> 8,352 | 12,000 -> 14,400 | 16,980 -> 20,376 | same as Lv. 3 | same as Lv. 3 |
 
-Cornering 0.80 -> 0.90 (speed kept), turn rate 0.0253 -> 0.0283 slow and 0.0096 -> 0.0108 fast. The start charge's launch (250 km/h) is a
+Cornering 0.80 -> 0.88 (speed kept), turn rate 0.0253 -> 0.0278 slow and 0.0096 -> 0.0106 fast. The start charge's launch (250 km/h) is a
 fixed number and did not change.
 
 ## Adding a character
