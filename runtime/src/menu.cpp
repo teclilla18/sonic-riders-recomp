@@ -2312,7 +2312,7 @@ static unsigned ach_button_key() {  /* another number whenever the picture chang
     return h | 1;
 }
 /* text cut to `lines` lines of width w, "..." at the end when it is longer */
-static void ach_text(ImFont* f, float size, ImVec2 at, ImU32 col, const char* text, float w, int lines) {
+static void ach_text(ImDrawList* dl, ImFont* f, float size, ImVec2 at, ImU32 col, const char* text, float w, int lines) {
     char s[260];
     snprintf(s, sizeof s - 4, "%s", text);
     const float most = size * (lines + 0.5f);
@@ -2325,13 +2325,15 @@ static void ach_text(ImFont* f, float size, ImVec2 at, ImU32 col, const char* te
             while (n > 1 && (s[n - 1] & 0xC0) == 0x80) n--;
             snprintf(s + --n, 4, "...");
         }
-    ImGui::GetForegroundDrawList()->AddText(f, size, at, col, s, nullptr, lines > 1 ? w : 0.0f);
+    dl->AddText(f, size, at, col, s, nullptr, lines > 1 ? w : 0.0f);
 }
 /* the first row on screen when `rows` of n fit and row `at` must be seen */
 static int ach_first(int first, int at, int n, int rows) {
     first = std::max(0, std::min(std::min(first, at), n - rows));
     return at >= first + rows ? at - rows + 1 : first;
 }
+/* the list stays on screen beside the open F1 menu, under its panel and dialogs (user, 2026-12-24) */
+static ImDrawList* ach_layer() { return g_open ? ImGui::GetBackgroundDrawList() : ImGui::GetForegroundDrawList(); }
 /* The small list right of the game's pause box: one line each, the chosen one's text underneath. */
 static void ach_pause_box(int focus) {
     static AchItem items[256];
@@ -2339,7 +2341,7 @@ static void ach_pause_box(int focus) {
     ach_own_view(&own);
     const int n = ach_own_items(items, 256);
     if (!n) return;
-    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    ImDrawList* dl = ach_layer();
     const ImU32 gold = IM_COL32(255, 196, 32, 255), blue = IM_COL32(96, 165, 250, 255), white = IM_COL32(238, 238, 238, 255);
     const ImU32 grey = IM_COL32(150, 150, 150, 255), rim = IM_COL32(75, 75, 75, 255);
     const int rows = 6;
@@ -2361,14 +2363,14 @@ static void ach_pause_box(int focus) {
         own_badge(dl, b, 26, a.number, !a.unlocked);
         const float pw = g_ach_font->CalcTextSizeA(13, FLT_MAX, 0, a.progress).x;
         dl->AddText(g_ach_font, 13, ImVec2(right - pw, ry + 8), grey, a.progress);
-        ach_text(g_ach_bold, 15, ImVec2(x + 40, ry + 6), a.unlocked ? gold : here ? white : IM_COL32(185, 185, 185, 255), a.title, right - pw - 8 - x - 40, 1);
+        ach_text(dl, g_ach_bold, 15, ImVec2(x + 40, ry + 6), a.unlocked ? gold : here ? white : IM_COL32(185, 185, 185, 255), a.title, right - pw - 8 - x - 40, 1);
     }
     if (n > rows) {
         const float track = row * rows, bar = std::max(14.0f, track * rows / n), pos = (track - bar) * first / (n - rows);
         dl->AddRectFilled(ImVec2(x + w - 6, top + pos), ImVec2(x + w - 3, top + pos + bar), IM_COL32(150, 150, 150, 200), 2.f);
     }
     dl->AddLine(ImVec2(x + 1, foot), ImVec2(x + w - 1, foot), rim);
-    ach_text(g_ach_font, 14, ImVec2(x + pad, foot + 4), focus == 2 ? IM_COL32(220, 220, 220, 255) : grey,
+    ach_text(dl, g_ach_font, 14, ImVec2(x + pad, foot + 4), focus == 2 ? IM_COL32(220, 220, 220, 255) : grey,
              focus == 2 ? items[at].text : "Press right to look through the list.", w - pad * 2, 2);
     dl->AddRect(ImVec2(x, y), ImVec2(x + w, y + h), focus == 2 ? white : rim, 5.f, 0, focus == 2 ? 2.5f : 1.5f);
 }
@@ -2380,7 +2382,7 @@ static void ach_button_box() {
     if (place != 1) return;
     static AchItem items[256];
     const bool on = g_settings.original_rules != 0;
-    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    ImDrawList* dl = ach_layer();
     /* both boxes lie inside the blue middle of the screen: 164-508 of 720 */
     const float w = 470, h = 50, x = OVERLAY_W - w - 44, y = 164, pad = 12;
     const ImU32 gold = IM_COL32(255, 196, 32, 255), blue = IM_COL32(96, 165, 250, 255), white = IM_COL32(238, 238, 238, 255);
@@ -2391,7 +2393,7 @@ static void ach_button_box() {
     dl->AddRect(ImVec2(x, y), ImVec2(x + w, y + h), focus == 1 ? white : on ? gold : rim, 5.f, 0, focus == 1 ? 3.f : 1.5f);
     const float bw = 62, bh = 30, bx = x + w - pad - bw, by = y + (h - bh) * 0.5f;
     dl->AddText(g_ach_bold, 19, ImVec2(x + pad, y + 5), white, "Original Rules");
-    ach_text(g_ach_font, 14, ImVec2(x + pad, y + 28), IM_COL32(200, 200, 200, 255),
+    ach_text(dl, g_ach_font, 14, ImVec2(x + pad, y + 28), IM_COL32(200, 200, 200, 255),
              on ? "The original game's rules. Our extras and cheats are off." : "Turn on for the original game's rules.", bx - x - pad * 2, 1);
     dl->AddRectFilled(ImVec2(bx, by), ImVec2(bx + bw, by + bh), on ? gold : IM_COL32(12, 12, 12, 255), 4.f);
     dl->AddRect(ImVec2(bx, by), ImVec2(bx + bw, by + bh), on ? IM_COL32(255, 232, 150, 255) : rim, 4.f, 0, 1.5f);
@@ -2408,7 +2410,7 @@ static void ach_button_box() {
     dl->AddText(g_ach_font, 14, ImVec2(x + pad, ly + 4), blue, "Achievements");
     if (!n) {
         const char* say = "Load or make a save to earn achievements. Every save has its own list.";
-        ach_text(g_ach_font, 14, ImVec2(x + pad, ly + 25), IM_COL32(200, 200, 200, 255), say, w - pad * 2, 3);
+        ach_text(dl, g_ach_font, 14, ImVec2(x + pad, ly + 25), IM_COL32(200, 200, 200, 255), say, w - pad * 2, 3);
         dl->AddRect(ImVec2(x, ly), ImVec2(x + w, ly + lh), rim, 5.f, 0, 1.5f);
         return;
     }
@@ -2427,8 +2429,8 @@ static void ach_button_box() {
         snprintf(text, sizeof text, "%s", a.progress);
         const float pw = g_ach_font->CalcTextSizeA(14, FLT_MAX, 0, text).x;
         dl->AddText(g_ach_font, 14, ImVec2(right - pw, ry + 5), a.unlocked ? gold : grey, text);
-        ach_text(g_ach_bold, 16, ImVec2(tx, ry + 4), a.unlocked ? gold : here ? white : IM_COL32(175, 175, 175, 255), a.title, right - pw - 8 - tx, 1);
-        ach_text(g_ach_font, 14, ImVec2(tx, ry + 26), a.unlocked || here ? IM_COL32(220, 220, 220, 255) : grey, a.text, right - tx, 2);
+        ach_text(dl, g_ach_bold, 16, ImVec2(tx, ry + 4), a.unlocked ? gold : here ? white : IM_COL32(175, 175, 175, 255), a.title, right - pw - 8 - tx, 1);
+        ach_text(dl, g_ach_font, 14, ImVec2(tx, ry + 26), a.unlocked || here ? IM_COL32(220, 220, 220, 255) : grey, a.text, right - tx, 2);
     }
     if (n > rows) {  /* where in the list */
         const float track = row * rows - 4, bar = std::max(16.0f, track * rows / n), pos = (track - bar) * first / (n - rows);
@@ -4285,7 +4287,7 @@ void frame() {
         fps_counter();
         connection_box();
         vote_box();
-        if (!g_open) ach_button_box();
+        ach_button_box();
         ach_toast_box();
         if (!g_open) banner_box();  /* drawn beside the open menu it came out cut in two (user picture, 2026-12-17) */
         start_charge_meter();
@@ -4894,7 +4896,7 @@ const uint8_t* overlay_image(unsigned* version, int box[4]) {
     const bool tip_changed = tip != was_tip;
     was_tip = tip;
     const unsigned ach = ach_toast_key();
-    const unsigned ach_button = g_open ? 0 : ach_button_key();
+    const unsigned ach_button = ach_button_key();
     const bool ach_changed = ach != g_ach_toast_shown || ach_button != g_ach_button_shown;
     g_ach_button_shown = ach_button;
     g_ach_toast_shown = ach;

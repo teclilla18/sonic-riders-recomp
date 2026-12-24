@@ -4392,6 +4392,16 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - Tested on PC: started in the exe's folder and in an unrelated folder (runs), a named disc that is missing and no disc (error as before). NOT
   tested: inside Steam itself, the message box by eye. Until it is released: add SonicRidersLauncher.exe to Steam instead.
 
+## 2026-12-24 · Achievements: saves checked with the game's own save screens, the list stays beside F1 (user request)
+
+- The user asked whether each save really has its own list. Until now switching was only tested with values written into memory. Now with
+  real saves on a card, scripted on PC [confirmed]: New Game (save 2) starts at 0; a race finished on it earns five there and
+  nothing on save 1 (8 from its own progress); each reads back its own after a restart; changing save under Options > Game Data
+  changes the list; deleting save 2 and making a new one gives an empty list, from the start screen and in the middle of a game.
+- Found by reading: a new save in the place of one whose file still said play time 0 took over the old list (the first race's
+  autosave comes later). own_ach.c `choose_list`: a save with no play time only matches its exact date, or the list in use.
+- The list on Mode Select and in the pause menu was hidden while F1 was open. It stays now, under the panel and dialogs
+  (menu.cpp `ach_layer`). [confirmed, PC pictures, both places]. NOT tested: phones, consoles, a save imported over another one.
 
 ## 2026-12-24: Turbulence with Y (branch claude/turbulence-y-3eed73, not merged)
 
