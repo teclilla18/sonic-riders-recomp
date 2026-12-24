@@ -250,3 +250,10 @@ blue; the tool rewrites them to sRGB [tested: PC race pictures beside the user's
   so `gear_only_begin` with a node other than the gear goes by the kept node's slot (`running_shoes_model_keep`,
   `SR_GO_KEEP`: research; not used for Blaze because of the shards).
   [tested: PC pictures, intro close-up, start line, run, boost.]
+- Phoenix figure, second version (user: BelBuilds' model with Norberto3D's animation): the model is one solid .stl
+  for printing (1.9 million faces, upright, no bones or colours). `tools/flight_sculpture_blender.py <stl> <fbx>
+  B_Left_Wing_8 B_Left_Wing_0 <out.glb> 20000 3.0 55`: thinned, leaned forward 55 degrees, a fire gradient picture,
+  five bones, and the wings turned by the other bird's flap angle per frame (tip above shoulder, 0.6 of its sweep).
+  Licence CC BY-NC 4.0 (recorded in release-readiness.md). [tested: Blender preview and PC race pictures.]
+- Head gap (user): the model keeps its neck (points the bone "Head" itself carries up to a little above its joint)
+  and the head-only pack sets the head a further 0.05 down (`HEAD_ALONE_DROP`) [tested: six intro angles].

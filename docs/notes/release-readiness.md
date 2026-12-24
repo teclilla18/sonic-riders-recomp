@@ -46,6 +46,9 @@ Underlying character rights belong to SEGA (README: "Sonic Riders is © SEGA"); 
 - 2026-12-23: Blaze's Running Shoes model and card shoes are "Blaze the Cat V2" from J.C. Thornton's Sonic The Hedgehog
   Model Pack, used whole (the maintainer: free to use, and the maintainer answers for that; credited by name without a
   link in README Credits and running-shoes/CREDITS.txt). The model files are local content (characters/ is not in git).
+- 2026-12-24: Blaze's phoenix model (BelBuilds) is CC BY-NC 4.0: credit is required and nothing that includes it
+  may be sold or put behind a paywall (paid builds, supporter-only downloads). Fine while the project is free;
+  if that ever changes, the model comes out or its creator is asked first. The maintainer knows (2026-12-23).
 - 2026-12-23: a second Blaze model supplied for the Shoes (by Ser21) is file-for-file the same model as the V2 above
   (same mesh files, byte for byte), and its own archive names a Sonic Generations (PC) folder as its source. Not
   used: the user had already turned that figure down for its look. If either is ever wanted in a release, the
