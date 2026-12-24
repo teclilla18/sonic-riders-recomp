@@ -427,6 +427,36 @@ int voice_request(Cpu* c) {
  * walk to the start line, the start, boost, jump, attack ...): r3 = the channel, r4 = the racer's number, r6 = the line (0-50 of its
  * character's 51). 1 = that racer is an added character: its base's line is not played (its own come from
  * voices/<Name>/). SR_VOICELOG=5: a line per call (research). */
+/* patches.txt 8199E984: a spoken line picked for a racer from the voice archive (the countdown's lines come this way,
+ * each with its own chance); an added character has none there */
+int voice_archive_skip(uint32_t racer, uint32_t line) {
+    int char_slots_added_racer(uint32_t racer);
+    static int log = -1;
+    if (log < 0) { const char* e = getenv("SR_VOICELOG"); log = e && (e[0] == '5' || e[0] == '9'); }
+    const int added = char_slots_added_racer(racer);
+    if (log) rt_log("[voice5] step %u archive line %u for racer %u (character %u)%s", ld32(0x8021BB64u), line,
+                    (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE, ld8(racer + 0xBAu), added ? " (added: not played)" : "");
+    return added;
+}
+int voice_walk_line_skip(uint32_t character) {
+    int char_slots_added_racer(uint32_t racer);
+    int char_slots_base(int id);
+    static int log = -1;
+    if (log < 0) { const char* e = getenv("SR_VOICELOG"); log = e && (e[0] == '5' || e[0] == '9'); }
+    int added = char_slots_base((int)character) != (int)character;
+    /* the scene may name the base: then it is the line of an added racer that stands in for it */
+    for (uint32_t i = 0; i < 8u && !added; i++) {
+        const uint32_t racer = GAME_PLAYERS + i * GAME_PLAYER_SIZE;
+        added = char_slots_added_racer(racer) && char_slots_base(ld8(racer + 0xBAu)) == (int)character && ld8(racer + 0xBCu) == 0;
+    }
+    if (log) rt_log("[voice5] step %u walk-up line of character %u%s", ld32(0x8021BB64u), character, added ? " (added: not played)" : "");
+    return added;
+}
+void voice_stream_probe(Cpu* c) {
+    static int log = -1;
+    if (log < 0) { const char* e = getenv("SR_VOICELOG"); log = e && (e[0] == '5' || e[0] == '9'); }
+    if (log) rt_log("[voice5] step %u archive file %u (r3 %08X r4 %u) lr %08X", ld32(0x8021BB64u), c->r[5], c->r[3], c->r[4], c->lr);
+}
 int voice_line_request(Cpu* c) {
     int char_slots_added_racer(uint32_t racer);
     int char_slots_base(int id);

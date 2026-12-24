@@ -227,6 +227,13 @@ static int boost_fx_now(const Added* a, uint32_t racer) {
     const int on_shoes = a->shoes_row >= 0 && rs_row_of_gear(ld8(racer + 0xBBu)) == a->shoes_row;
     return (ld32(racer + 0xA28u) & 0x400u) && ld32(racer + 0x984u) != 0 && (on_shoes || (int)ld8(racer + 0x102Eu) + 1 >= a->boost_level);
 }
+/* 1 = a character of fire (character.ini boost_effect = fire), whatever it is doing */
+int char_slots_fire_character(uint32_t racer) {
+    const int id = ld8(racer + 0xBAu);
+    for (int i = 0; i < g_nadded; i++)
+        if (g_added[i].id == id) return g_added[i].boost_fx == 2;
+    return 0;
+}
 /* 1 = this racer's character brings a boost effect of its own (so the Running Shoes' shared one is not drawn too) */
 int char_slots_drift_mirror(uint32_t racer) {
     const int id = ld8(racer + 0xBAu);

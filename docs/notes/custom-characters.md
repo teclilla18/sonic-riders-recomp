@@ -670,6 +670,9 @@ the draws of kinds 2 and 3, gx_charge_aura.h `fire_prop_flush` draws the flames.
   the character's own from Zero Gravity (WK 08 with the board in hand; SW 08 with free hands for the Running Shoes).
   Set per character in zg_build_characters.py `OTHER_START`: Blaze does her own with her board and on her Shoes
   (the maintainer's second pick, 2026-12-24; pictures of both are whole), Amy's on skates and bikes.
+- Its spoken line: archive file byte +6 of the row at 819EA180 + 9 x character (the scene's work +0x1C names the base of an added
+  racer), played at 818D09BC through 8009A600; skipped for an added racer (`voice_walk_line_skip`). A character with
+  `boost_effect = fire` does the move in flames (`intro_fire`). SR_VOICELOG=9 logs every voice route at once.
 - Writing a Ninja clip: tracks MUST be sorted by joint, and place, turn, shown/hidden within one (else the joints
   stand in the rest pose); moving turns use flags 0x3812 (three 16-bit angles) with mode 0x20200, places 0x101 / 0x201
   / 0x401 with 0x20002. The board in the hand hangs on node 1. Joint turn order: node flags 0x100 = X, Z, Y. Nodes 50

@@ -4810,3 +4810,10 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   walk-up again with the board and on her Shoes [confirmed, PC pictures]; phoenix `size = 0.85` [confirmed, picture]. NET_COMPAT 65.
 - NOT found: "Wave's voice in Blaze's countdown". Shoes and board, with and without the start charge: every line asked for her base is
   dropped (logs SR_VOICELOG 3 and 5). SR_VOICELOG=9 (3 + 4 + 5 together) is new, and set in the maintainer's test launcher to catch it.
+- FOUND, same day: the voice was the base's spoken line on the walk to the start line. Fn at 818D09xx plays archive file = byte +6 of
+  the 9-byte row at 819EA180 for the character in the scene's work (+0x1C, the BASE's id for an added racer; Wave = file 40) through
+  the archive player 8009A600, past both hooks we had. Found with the maintainer's own log (SR_VOICELOG=9) and a probe on 8009A600.
+  Now skipped for an added racer (`voice_walk_line_skip`) [confirmed, PC log: Blaze not played, a game character still is]. The hook
+  at 8199E984 also jumped to the play call instead of the "not played" return: corrected (never seen to run in a countdown).
+- Blaze's walk-up burns: the start charge's fire rises and goes out over animation 86 for a character with `boost_effect = fire`
+  (`intro_fire`, rr_anim.c) [confirmed, PC pictures, Shoes and board]. Picture only.

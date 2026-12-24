@@ -325,6 +325,23 @@ static void shock_ring_send(const Mtx X, const Mtx base, int ri, uint32_t racer)
     m_mul(at, X, base);
     gx_boost_aura(&at[0][0], age, (unsigned)ri, 0, 4096u);
 }
+/* a character of fire does its move before the countdown in flames, as in its own game (user, 2026-12-24): the start
+ * charge's fire, rising and going out with the move (animation 86). Picture only. */
+static void intro_fire(const Mtx X, const Mtx base, int ri, uint32_t racer) {
+    int char_slots_fire_character(uint32_t racer);
+    static uint32_t from[8], last[8];
+    if (ri < 0 || ri >= 8 || shoes_race_started() || ld32(racer + 0x764u) != 86u) return;
+    const uint32_t step = ld32(STEP_COUNTER);
+    if (step == last[ri]) return;  /* once a step, whichever draw path comes first */
+    if (step - last[ri] > 2u) from[ri] = step;
+    last[ri] = step;
+    const uint32_t t = step - from[ri];
+    if (t >= 130u || !char_slots_fire_character(racer)) return;
+    Mtx aura;
+    m_mul(aura, X, base);
+    const float k = sinf(3.14159265f * (float)t / 130.0f);
+    gx_boost_aura(&aura[0][0], (uint32_t)(255.0f * (k > 0.0f ? k : 0.0f)) | 1u << 10, (unsigned)ri, 0, 16u | 2048u);
+}
 void custom_racer_send(int ri, uint32_t racer, const float* board, const float* ground);
 static int wants(int racer) {
     if (racer < 0 || racer >= RR_RACERS) return 0;
@@ -2953,6 +2970,7 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
             m_mul(gv, X, g_gw[2]);
             custom_gear_send(ri, own_gear, &gv[0][0]);
         } else custom_gear_send(ri, NULL, NULL);
+        intro_fire(X, base, ri, racer);
         if (psychic) {  /* an added character the game draws itself: its own effect (not Super Sonic's gold) */
             Mtx aura;
             m_mul(aura, X, base);
@@ -3029,7 +3047,7 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
             /* 2048: the staged colours for everybody (user, 2026-12-24, first Blaze's, then "everyone's"): orange, blue in the
              * green area, all colours over it */
             gx_boost_aura(&aura[0][0], charge, (unsigned)ri, 0, (shadow_shoes_racer(racer) ? 2u : 0u) | 16u | 2048u);
-        }
+        } else intro_fire(X, base, ri, racer);
     }
     if (psychic) {  /* the cyan hold around the attacker and around the racer it has caught */
         Mtx aura;
