@@ -307,6 +307,16 @@ const char* registry_racer_name(int racer) {
     snprintf(name[racer], sizeof name[racer], "%s/%s", a->name, a->shoes_model);
     return name[racer];
 }
+/* Player Entry's confirmed card: the model this seat's character wears on the Running Shoes it picked, NULL = none */
+const char* registry_card_shoes_model(int racer) {
+    int rs_row_of_gear(uint32_t gear);
+    static char name[8][96];
+    const Added* a = racer_added(racer);
+    if (!a || a->gltf || a->shoes_row < 0 || !a->shoes_model_ok || a->shoes_wear_ok) return NULL;
+    if (rs_row_of_gear(ld8(RACERS + (uint32_t)racer * RACER_SIZE + 0xBB)) != a->shoes_row) return NULL;
+    snprintf(name[racer], sizeof name[racer], "%s/%s", a->name, a->shoes_model);
+    return name[racer];
+}
 int registry_shoes_model(int racer) { const Added* a = racer_added(racer); return racer_on_shoes_model(racer, a) && !racer_in_flight_form(racer, a); }
 /* 1 = that model is worn over the game's body, which stays drawn */
 int registry_shoes_model_over(int racer) { const Added* a = racer_added(racer); return racer_on_shoes_model(racer, a) && a->shoes_wear_ok && !racer_in_flight_form(racer, a); }

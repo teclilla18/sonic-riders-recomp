@@ -296,3 +296,16 @@ blue; the tool rewrites them to sRGB [tested: PC race pictures beside the user's
 - motion-map.ini `ruffle = <joint> <degrees>`: hair, tail, skirt, ears blown about by the aura (start charge, boost).
 - "Sonic's voice when she hits someone": the log shows only the rival's own hurt line (8199EA78 line 15, racer = the
   rival, at 818C8A90) and her own attack clip; it is Sonic when Sonic is the one hit.
+
+## Confirm card, light, start flames, Wave at the start (2026-12-24)
+- Wave's line at every race start: 8199EA78 takes r3 = the CHANNEL (4 = everybody) and r4 = the RACER; the mute read r3
+  as the racer. At the start (81838C40) that is channel 4, racer 0 [log: "character 18, base 6 ... not played"].
+- Confirmed Player Entry card: a character with a Shoes model of its own shows it (`registry_card_shoes_model`,
+  `custom_racer_card_model`), posed in Sonic's card view (X = k_sonic_card, equal to his real card matrix). Wave's card
+  base is a MIRROR image (x = -1): that was the odd quarter turn of the older card fix; it is undone for the model.
+- Light on our figures: they are sent before the game's own draws set the racer's lights, so mostly the fixed light was
+  used (flat, bright). The hidden draws of that racer now leave their lights for its next frame (`cr_light_note`).
+- Start charge of a character of fire: orange under the green area, blue in it, all colours racing over it (profile 7).
+  [all tested on PC with pictures beside Sonic's.]
+- 15 fps in the maintainer's race at 01:52: another session ran four test games at once then; GPU time per picture was
+  normal (15-20 ms), the wait 60 ms.

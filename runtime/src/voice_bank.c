@@ -424,16 +424,20 @@ int voice_request(Cpu* c) {
 }
 
 /* patches.txt 8199EA78 (entry): the game's other routine for a racer's spoken line, the one most sites use (the
- * walk to the start line, the start, boost, jump, attack ...): r3 = the racer's number, r6 = the line (0-50 of its
+ * walk to the start line, the start, boost, jump, attack ...): r3 = the channel, r4 = the racer's number, r6 = the line (0-50 of its
  * character's 51). 1 = that racer is an added character: its base's line is not played (its own come from
  * voices/<Name>/). SR_VOICELOG=5: a line per call (research). */
 int voice_line_request(Cpu* c) {
     int char_slots_added_racer(uint32_t racer);
+    int char_slots_base(int id);
     static int log = -1;
     if (log < 0) { const char* e = getenv("SR_VOICELOG"); log = e && e[0] == '5'; }
-    const uint32_t racer = c->r[3] < 8u ? GAME_PLAYERS + c->r[3] * GAME_PLAYER_SIZE : 0;
+    /* r4 is the racer; r3 only the channel it speaks on (its own number, or 4: everybody hears it). The line at the
+     * start of a race comes on channel 4: read as the racer, Blaze's base spoke there (user, 2026-12-24) */
+    const uint32_t racer = c->r[4] < 8u ? GAME_PLAYERS + c->r[4] * GAME_PLAYER_SIZE : 0;
     const int added = racer && char_slots_added_racer(racer);
-    if (log) rt_log("[voice5] step %u lr %08X racer %u line %02X state %08X anim %u%s", ld32(0x8021BB64u), c->lr, c->r[3], c->r[6],
+    if (log) rt_log("[voice5] step %u lr %08X channel %u racer %u (character %u, base %u) line %02X state %08X anim %u%s", ld32(0x8021BB64u), c->lr, c->r[3], c->r[4],
+                    racer ? ld8(racer + 0xBAu) : 255u, racer ? (unsigned)char_slots_base(ld8(racer + 0xBAu)) : 255u, c->r[6],
                     racer ? ld32(racer + 0x1034u) : 0u, racer ? ld32(racer + 0x764u) : 0u, added ? " (added: not played)" : "");
     return added;
 }

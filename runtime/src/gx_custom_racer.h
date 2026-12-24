@@ -389,8 +389,22 @@ static void cr_sample(const CrChannel* c, float t, float* out) {
 static int cr_unlit;  /* this draw glows by itself (a held item): the texture's own colours */
 static int cr_nlights = -1;
 static float cr_amb[3], cr_ldir[8][3], cr_lcol[8][3];
+/* Our figure is sent before the game's own draws of that racer, which set its lighting; what stands in the registers
+ * then is often no light at all, and she came out flat and bright (user, 2026-12-24). The game's draws, although not
+ * shown, leave their lights here for the racer's next frame. */
+static struct { uint32_t cc, amb, lights[8 * 16]; int ok; } g_cr_light[8];
+static unsigned g_cr_light_of;
+static void cr_light_note(void) {
+    const uint32_t cc = g_gx.xf_reg[0x0E];
+    if (!(cc & 2u) || !(((cc >> 2) & 15u) | ((cc >> 11) & 15u)) || g_cr_light_of >= 8) return;
+    g_cr_light[g_cr_light_of].cc = cc; g_cr_light[g_cr_light_of].amb = g_gx.xf_reg[0x0A];
+    memcpy(g_cr_light[g_cr_light_of].lights, &g_gx.xf_mem[0x600], sizeof g_cr_light[0].lights);
+    g_cr_light[g_cr_light_of].ok = 1;
+}
 static void cr_stage_light(const float* tm) {
-    const uint32_t cc = g_gx.xf_reg[0x0E], amb = g_gx.xf_reg[0x0A];
+    const int noted = g_cr_light_of < 8 && g_cr_light[g_cr_light_of].ok;
+    const uint32_t cc = noted ? g_cr_light[g_cr_light_of].cc : g_gx.xf_reg[0x0E], amb = noted ? g_cr_light[g_cr_light_of].amb : g_gx.xf_reg[0x0A];
+    const uint32_t* const light_mem = noted ? g_cr_light[g_cr_light_of].lights : &g_gx.xf_mem[0x600];
     const uint32_t mask = ((cc >> 2) & 15u) | (((cc >> 11) & 15u) << 4);
     static int off = -1;
     if (off < 0) off = getenv("SR_CR_FIXEDLIGHT") != NULL;
@@ -402,11 +416,11 @@ static void cr_stage_light(const float* tm) {
     for (int i = 0; i < 8; i++) {
         if (!(mask & (1u << i))) continue;
         float p[3];
-        memcpy(p, &g_gx.xf_mem[0x600 + i * 16 + 10], sizeof p);
+        memcpy(p, &light_mem[i * 16 + 10], sizeof p);
         float d[3] = {p[0] - tm[3], p[1] - tm[7], p[2] - tm[11]};
         float l = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
         if (!(l > 1e-3f) || !isfinite(l)) continue;
-        const uint32_t col = g_gx.xf_mem[0x600 + i * 16 + 3];
+        const uint32_t col = light_mem[i * 16 + 3];
         for (int k = 0; k < 3; k++) { cr_ldir[n][k] = d[k] / l; cr_lcol[n][k] = (float)((col >> (24 - 8 * k)) & 255) / 255.0f; peak = fmaxf(peak, cr_lcol[n][k]); }
         n++;
     }
@@ -414,7 +428,7 @@ static void cr_stage_light(const float* tm) {
     cr_nlights = n;
     static int log = -1;
     if (log < 0) log = getenv("SR_CR_LIGHTLOG") != NULL;
-    if (log) { static unsigned k; if (k++ % 600 == 0) rt_log("[crlight] chan %08X ambient %08X lights %d (first %.2f %.2f %.2f)", cc, amb, n, n ? cr_lcol[0][0] : 0, n ? cr_lcol[0][1] : 0, n ? cr_lcol[0][2] : 0); }
+    if (log) { static unsigned k; if (k++ % 600 == 0) rt_log("[crlight] noted %d chan %08X ambient %08X lights %d (first %.2f %.2f %.2f)", noted, cc, amb, n, n ? cr_lcol[0][0] : 0, n ? cr_lcol[0][1] : 0, n ? cr_lcol[0][2] : 0); }
 }
 static void cr_emit(GxFrame* f, const float (*pos)[3], const float (*nrm)[3], const float (*uv)[2], const uint32_t* idx,
                     const CrPrim* prims, int nprim, const uint32_t* transform) {
@@ -890,6 +904,7 @@ void gx_draw_custom_racer(const uint32_t* board, const uint32_t* ground_mtx, uns
     if (g_drop || racer >= 8) return;
     if (anim_id == -2) { cr_draw_gear_only(board, racer); return; }
     if (!g_cr_name[racer][0]) return;
+    g_cr_light_of = racer;
     CrModel* m = &g_cr[racer];
     if (g_cr_dirty[racer]) {
         /* another character or gear. The one before is kept aside: a racer that changes to and fro in a race (its

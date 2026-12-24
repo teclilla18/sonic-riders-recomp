@@ -100,6 +100,18 @@ void custom_racer_card(int seat, const float* board, const float* ground) {
     gx_custom_racer(board, ground, (unsigned)seat, -1, (float)((double)(now - start[seat]) / (double)sec));
 }
 
+/* rr_anim.c: a confirmed Player Entry card with the character's Running Shoes model; it follows the pose sent before */
+void custom_racer_card_model(int seat, const char* model, const float* place) {
+    static char cur[8][96];
+    static uint64_t last[8];
+    if (seat < 0 || seat >= 8 || !model) return;
+    const uint64_t now = rt_ticks();
+    /* (after a race the seat may hold another model: set again when the card comes back) */
+    if (strcmp(cur[seat], model) || now - last[seat] > 40500000u / 2) { snprintf(cur[seat], sizeof cur[seat], "%s", model); gx_custom_racer_set((unsigned)seat, model, ""); }
+    last[seat] = now;
+    gx_custom_racer(place, place, (unsigned)seat, 0, 0.0f);
+}
+
 /* An added gear under a racer drawn by the game (a native-model character): draw gear/<Name>/gear.glb rigid at
  * view = model-to-view of the game's gear node (3x4 rows). Call once per draw of that racer, on the game thread, from
  * where the game's own gear meshes are hidden. gear NULL / "" = nothing. */

@@ -2107,6 +2107,8 @@ static void clip_log(uint32_t base, uint32_t racer, int menu) {
     }
 }
 
+static const char* g_card_model;  /* the confirmed card shows this model of ours instead of the game's figure */
+static Mtx g_card_view;
 void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
     air_shoe_show = sonic_jets = 0;
     env_init();
@@ -2254,7 +2256,13 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
     static const Mtx k_sonic_card = {{0.654f, -0.232f, 0.720f, -0.704f}, {0.000f, 0.952f, 0.306f, -0.241f}, {-0.756f, -0.201f, 0.623f, -4.500f}};
     Mtx card_fix, card_inv;
     int card_fixed = 0;
-    if (sk.has_view && player == 0 && ld8(racer + GAME_RACER_CHARACTER) != 0 && shoes_like_sonic(racer)) {
+    /* a character with a model of its own for the Shoes (char_slots.c): that model on the card too, just where Sonic
+     * runs on his: posed in his card's view, and the base's mirroring of its card (Wave's is a mirror image) undone */
+    const char* registry_card_shoes_model(int racer);
+    const char* card_model = !shadow && !air_shoes && sk.menu == 2 && shoes_like_sonic(racer) ? registry_card_shoes_model((int)player) : NULL;
+    g_card_model = NULL;
+    if (card_model) { memcpy(sk.view, k_sonic_card, sizeof sk.view); sk.has_view = 1; }
+    if (!card_model && sk.has_view && player == 0 && ld8(racer + GAME_RACER_CHARACTER) != 0 && shoes_like_sonic(racer)) {
         Mtx inv;
         if (m_inv(inv, sk.view)) {
             m_mul(card_fix, inv, k_sonic_card);
@@ -2288,6 +2296,12 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
         }
         if (shared_run) sonic_clip_pose(&sk, &g_pose);
         world(g_mw, &g_nodes, &g_pose, base, matlist);
+        Mtx plain;
+        if (card_model && m_inv(plain, base)) {
+            for (int i = 0; i < n; i++) { Mtx t; m_mul(t, plain, g_mw[i]); memcpy(g_mw[i], t, sizeof t); }
+            g_card_model = card_model;
+            memcpy(g_card_view, k_sonic_card, sizeof g_card_view);
+        }
         if (card_fixed) {
             /* first a quarter turn about her own up axis where she stands (it brings her to Sonic's side-on view;
              * turning about the model's origin instead swung the card's placement round with her), then the carry */
@@ -3103,6 +3117,35 @@ void rr_anim_menu_draw(uint32_t obj, uint32_t palette) {
         m_mul(X, f, inv);
         have_x = 1;
     }
+    if (have_x && g_card_model && n > 0 && n <= 160) {
+        /* our model follows the pose; the game's own figure is not drawn */
+        void gx_custom_racer_pose(unsigned racer, unsigned nodes, const float* rel, const float* inv_bind);
+        const float* char_slots_shoes_rest(uint32_t racer);
+        const float* own_ib = char_slots_shoes_rest(GAME_PLAYERS + (uint32_t)g_menu_slot * GAME_PLAYER_SIZE);
+        static float rel[160][12], ibm[160][12];
+        Mtx r0, at;
+        if (own_ib && m_inv(r0, g_mw[0])) {
+            for (int i = 0; i < n; i++) {
+                Mtx t, ib;
+                m_mul(t, r0, g_mw[i]);
+                memcpy(rel[i], t, sizeof t);
+                if (g_nodes.flags[i] & 8u) { memset(ib, 0, sizeof ib); ib[0][0] = ib[1][1] = ib[2][2] = 1.0f; }
+                else if (i < RR_SKATE_NODES) memcpy(ib, own_ib + 12 * i, sizeof ib);
+                else m_load(ib, g_nodes.node_ea[i] + 0x30u);
+                memcpy(ibm[i], ib, sizeof ib);
+            }
+            /* the other players' cards lie as far from the first as the game puts its own figure */
+            memcpy(at, g_card_view, sizeof at);
+            if (g_menu_slot > 0) { at[0][3] += X[0][3] + 0.904f; at[1][3] += X[1][3] + 0.241f; at[2][3] += X[2][3] + 4.5f; }
+            m_mul(g_menu_custom_g, at, g_mw[0]);
+            memcpy(g_menu_custom_b, g_menu_custom_g, sizeof g_menu_custom_b);
+            gx_custom_racer_pose((unsigned)g_menu_slot, (unsigned)n, &rel[0][0], &ibm[0][0]);
+            g_menu_custom_seat = g_menu_slot;
+            g_menu_custom_on = 3;
+            gx_racer_tag(2u);
+            return;
+        }
+    }
     win_close();
     for (int r = 0; r < RR_RACERS; r++) g_arm[r].np = 0;
     if (!have_x || !arm_pose(&g_arm[g_menu_slot], obj, palette, X)) return;
@@ -3113,7 +3156,11 @@ void rr_anim_menu_draw_end(void) {
     if (g_menu_custom_on) {
         const int mode = g_menu_custom_on;
         g_menu_custom_on = 0;
-        if (mode == 2) custom_gear_send(g_menu_custom_seat, g_menu_custom_gear, &g_menu_custom_b[0][0]);
+        if (mode == 3) {
+            gx_racer_tag(0);
+            void custom_racer_card_model(int seat, const char* model, const float* place);
+            custom_racer_card_model(g_menu_custom_seat, g_card_model, &g_menu_custom_g[0][0]);
+        } else if (mode == 2) custom_gear_send(g_menu_custom_seat, g_menu_custom_gear, &g_menu_custom_b[0][0]);
         else {
             gx_racer_tag(0);
             custom_racer_card(g_menu_custom_seat, &g_menu_custom_b[0][0], &g_menu_custom_g[0][0]);

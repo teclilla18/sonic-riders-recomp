@@ -139,6 +139,10 @@ static struct { int on; float c[3], axis[3], radius, height, cone, gain; } g_ca_
 
 /* packed (shoes_gear.c shoes_charge_aura): bits 0-7 the needle, 8-9 the zone, 10-11 the phase, 12-17 steps into the phase */
 static void charge_aura_draw(const uint32_t* transform, uint32_t packed, unsigned racer, unsigned profile) {
+    /* 7: the start charge of a character of fire (user, 2026-12-24): orange under the green area, blue in it, and over
+     * it all colours at once, mixed and racing, like Hyper Sonic's */
+    const int staged = profile == 7;
+    if (staged) profile = 5;
     if (racer >= 12 || profile >= 7) return;  /* 8-11: flames that are no racer's (attack props) */
     static int tuned;
     if (!tuned) {
@@ -190,6 +194,18 @@ static void charge_aura_draw(const uint32_t* transform, uint32_t packed, unsigne
     S[racer].flow += dt * L->speed * S[racer].speed;
     S[racer].t += dt;
     const float flow = S[racer].flow, t = S[racer].t;
+    static float in_blue[12], in_rainbow[12];
+    if (staged) {
+        const float kz = 1.0f - expf(-dt * 12.0f);
+        if (dt <= 0) in_blue[racer] = in_rainbow[racer] = 0;
+        in_blue[racer] += ((zone == 1 ? 1.0f : 0.0f) - in_blue[racer]) * kz;
+        in_rainbow[racer] += ((zone == 2 ? 1.0f : 0.0f) - in_rainbow[racer]) * kz;
+        for (int a = 0; a < 3; a++) {
+            look.aura[a] += (g_ca_look[6].aura[a] - look.aura[a]) * in_blue[racer];
+            look.rim[a] += (g_ca_look[6].rim[a] - look.rim[a]) * in_blue[racer];
+        }
+    }
+    const float rainbow = staged ? in_rainbow[racer] : 0.0f;
 
     /* after GO. Launched: the energy is left behind the ball, widening and thinning. Failed / let go: it sinks in
      * and goes out; from over the green it flares once first. */
@@ -283,6 +299,15 @@ static void charge_aura_draw(const uint32_t* transform, uint32_t packed, unsigne
                 float total = body * L->fill + band + 0.0001f, hot = shell ? 1.0f : band / total;  /* the veil is all edge colour */
                 hot = ca_sat(hot + S[racer].white);
                 for (int a = 0; a < 3; a++) o->col[0][a] = L->aura[a] + (L->rim[a] - L->aura[a]) * hot;
+                if (rainbow > 0.01f) {  /* bands of every colour that wander over the flame and flash on */
+                    const float hue = t * 1.9f + 0.9f * u + 0.16f * sinf(th * 2.0f + t * 5.0f) + 0.75f * n + (shell ? 0.35f : 0.0f);
+                    const float flash = 0.82f + 0.18f * sinf(t * 31.0f + u * 6.0f);
+                    for (int a = 0; a < 3; a++) {
+                        const float c = ca_sat(fabsf((hue + (float)(3 - a) / 3.0f - floorf(hue + (float)(3 - a) / 3.0f)) * 6.0f - 3.0f) - 1.0f);
+                        const float pastel = (0.12f + 0.88f * c) * (1.0f - 0.25f * hot) + 0.25f * hot;
+                        o->col[0][a] += (pastel * flash - o->col[0][a]) * rainbow;
+                    }
+                }
                 o->col[0][3] = light > 1.0f ? 1.0f : light;
                 o->tex[0][0] = 5.0f * (float)j / CA_SIDES + seed;
                 o->tex[0][1] = 0.9f * u * stretch - flow * 0.45f + seed * 0.3f;

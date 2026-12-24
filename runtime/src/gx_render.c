@@ -1489,6 +1489,7 @@ static uint32_t g_fire_draw_n;
 static int g_fire_draw_kind;       /* 1 a burning solid prop, 2 flames only */
 static int g_fire_pending;         /* a burning prop's draws are being gathered */
 static void fire_prop_after_draw(void);
+static void cr_light_note(void);  /* gx_custom_racer.h */
 static void draw(int prim, int vat, uint32_t count, const uint8_t* vertices, uint32_t vertex_size) {
     if (g_gx.xf_reg[GX_XR_STANDINGS] == 2) return;  /* strip beyond the results row */
     if (g_gx.xf_reg[GX_XR_STANDINGS] && count) g_shared_standings = 1;
@@ -2376,7 +2377,7 @@ void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer
         static int old = -1;
         if (old < 0) old = getenv("SR_AURA_OLD") != NULL;  /* tests: the earlier aura made of the boost effect's pieces */
         if (old) { g_fx_charge = 1; boost_fx_draw(transform, (uint32_t)(platform_now_ns() / 16666667ull), racer, flags & 3u, 1); g_fx_charge = 0; }
-        else charge_aura_draw(transform, step, racer, (flags & 2048u) ? 5u : flags & 3u);
+        else charge_aura_draw(transform, step, racer, (flags & 2048u) ? 7u : flags & 3u);
         return;
     }
     const int ended = (flags & 8u) != 0 || gold == 3;
@@ -2604,7 +2605,7 @@ void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer
 /* BP 0x52: copy the EFB (or a part) to an XFB or a texture, optionally clearing it */
 /* draws: decoded on the thread writing the GX FIFO (the game's), timed for [hitch] and [perf] */
 void gx_draw(int prim, int vat, uint32_t count, const uint8_t* vertices, uint32_t vertex_size) {
-    if (g_gx.xf_reg[GX_XR_RACER] == 2) return;  /* an added character: the game's model is not drawn (custom_racer.c) */
+    if (g_gx.xf_reg[GX_XR_RACER] == 2) { cr_light_note(); return; }  /* an added character: the game's model is not drawn (custom_racer.c) */
     uint64_t t = rt_ticks();
     draw(prim, vat, count, vertices, vertex_size);
     g_draw_total += rt_ticks() - t;
