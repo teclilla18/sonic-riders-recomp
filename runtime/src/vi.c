@@ -322,7 +322,11 @@ static int vi_thread(void* arg) {
         /* A lagging receiver can service more retraces per wall second.
          * Keep every guest retrace, pad sample and checksum in sequence. */
         int netplay_catch_up(void);
-        uint64_t period = netplay_catch_up() ? TICKS_PER_FIELD * 3 / 4 : TICKS_PER_FIELD;
+        int netplay_backlog(void);
+        /* 80 retraces a second while it is a little behind, 120 while it is more than a second and a half behind
+         * (a slow stage load, a console that could not keep 60 in a busy stretch): the pictures it leaves out
+         * meanwhile (gx_render.c efb_copy) are what lets its steps run faster than its screen */
+        uint64_t period = !netplay_catch_up() ? TICKS_PER_FIELD : netplay_backlog() > 90 ? TICKS_PER_FIELD / 2 : TICKS_PER_FIELD * 3 / 4;
         static int test_speed = -1;  /* SR_TESTSPEED=<n>: scripted offline runs up to n times faster; only with SR_DETCLOCK */
         int netplay_in_session(void);
         if (test_speed < 0) { const char* e = getenv("SR_TESTSPEED"); int ppc_detclock(void); test_speed = e && ppc_detclock() ? atoi(e) : 0; }

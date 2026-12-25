@@ -4300,6 +4300,18 @@ static void efb_copy(uint32_t v) {
         int racing = GAME_MODE() == GAME_TOP_MODE_RACE || GAME_MODE() == GAME_TOP_MODE_MULTIPLAYER;
         int limit = g_drop_work > 27.0 ? 2 : g_drop_work > 12.5 ? 1 : 0;  /* 20 or 30 pictures a second at worst */
         if (off || !netplay_in_session() || !racing || g_drop_hold) limit = 0;
+        {   /* A machine that is behind the room (a guest catching up, netplay.c) leaves pictures out
+             * whatever its draw work, in the menus too: a picture shown waits for the screen, so with all of them
+             * shown its steps could never run faster than the screen and it stayed behind for the rest of the
+             * session (OLED guest, 2026-12-25: 3 s further behind after every race). Pictures only: the game's
+             * steps, and so the room's checksums, are the same. */
+            int netplay_catch_up(void), netplay_backlog(void);
+            if (!off && netplay_in_session() && !g_drop_hold && netplay_catch_up()) {
+                /* the further behind, the fewer pictures: 1 of 2, of 3, of 4, of 6 (10 a second at worst, at full speed) */
+                const int b = netplay_backlog(), want = b > 180 ? 5 : b > 90 ? 3 : b > 45 ? 2 : b > 12 ? 1 : 0;
+                if (want > limit) limit = want;
+            }
+        }
         {
             static unsigned n;
             static unsigned long long told;
