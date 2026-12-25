@@ -398,7 +398,13 @@ static float cr_amb[3], cr_ldir[8][3], cr_lcol[8][3];
  * then is often no light at all, and she came out flat and bright (user, 2026-12-24). The game's draws, although not
  * shown, leave their lights here for the racer's next frame. */
 static struct { uint32_t cc, amb, lights[8 * 16]; int ok; } g_cr_light[8];
-static unsigned g_cr_light_of;
+/* the racer whose custom figure was sent last and whose own draws by the game are still coming: 8 = none. Set back
+ * when that racer's draw ends (the racer tag goes to 0, gx_fifo.c). Until 2026-12-25 it stayed, and only a hidden
+ * model's draws (tag 2) were noted: a figure worn over the game's body or riding one of the game's gears (tag 1)
+ * never got a light of its own and took what stood in the registers, the light of the racer drawn before it. With
+ * that racer in Metal City's tunnel it stayed tunnel-dark out in the open (user's picture of a Story room). */
+static unsigned g_cr_light_of = 8;
+void gx_racer_draw_ended(void) { g_cr_light_of = 8; }
 static void cr_light_note(void) {
     const uint32_t cc = g_gx.xf_reg[0x0E];
     if (!(cc & 2u) || !(((cc >> 2) & 15u) | ((cc >> 11) & 15u)) || g_cr_light_of >= 8) return;

@@ -433,6 +433,15 @@ static void live_poll(void) {
      * Discord "a player with custom music joined and we couldn't play"). Every machine starts with 0x10. */
     if (!getenv("SR_TEST_STALE"))
     st32(GAME_RACE_PHASE, 0x10u);
+    /* The racer count (8021B8C0) and the human count are two more leftovers the session's checksum covers: a freshly
+     * started game has 1 and 1 at Mode Select, a machine whose last race ended in the middle (a room that broke up)
+     * still had that race's 8 racers, or 8 and no humans. Every room it joined after that ended at once with
+     * "DESYNC at frame 1" against it, for everybody, until that player restarted the game (testers' five-player
+     * rooms, 2026-12-25: the two checksums in their logs are exactly those values). Every machine starts with 1, 1.
+     * SR_TEST_STALECOUNTS=1 (tests): this machine comes with 8 racers and no humans. */
+    if (getenv("SR_TEST_STALECOUNTS")) { st32(GAME_TOP_MODE, 8u); st32(GAME_HUMAN_COUNT, 0u); }
+    rt_log("[online] session start: the game's racer count was %u, its human count %u", ld32(GAME_TOP_MODE), ld32(GAME_HUMAN_COUNT));
+    if (!getenv("SR_TEST_STALE")) { st32(GAME_TOP_MODE, 1u); st32(GAME_HUMAN_COUNT, 1u); }
     /* rand() at 8003C88C uses the small-data word at r13 - 0x7E48.
      * Offline menus can have consumed arbitrary numbers of draws. */
     if (native_seed_addr >= 0x80000000u && native_seed_addr < 0x81800000u)
@@ -584,6 +593,21 @@ static void auto_online_pad(GcPad* p) {  /* the local controller, each time it i
     }
     int sc = menu_screen(NULL);
     if (g_net && !g_net_ended) {
+        {   /* SR_AUTO_STORY=1 (tests): on Mode Select the host goes DOWN to Story Mode and takes the room in; the A
+             * presses below carry it on. SR_AUTO_STARTKEY=<n>: this player presses START every n frames while no
+             * menu is up (a player trying to skip a story scene). */
+            static int story = -1, every; static unsigned mm_at;
+            if (story < 0) { story = getenv("SR_AUTO_STORY") != NULL; const char* e = getenv("SR_AUTO_STARTKEY"); every = e ? atoi(e) : 0; }
+            if (every > 0 && sc < 0 && auto_t % (unsigned)every < 4) p->buttons |= 0x1000;
+            if (story && sc == 0x0F) {
+                if (!mm_at) mm_at = auto_t;
+                unsigned t = auto_t - mm_at;
+                if (t >= 60 && t < 64) p->buttons |= 0x0004;
+                if (t >= 120 && t < 124) p->buttons |= 0x0100;
+                return;
+            }
+            mm_at = 0;
+        }
         {   /* SR_AUTO_CPU=1: a fill-in player; the game's CPU drives its racer in races (netplay.c PAD_SEAT_CPU) */
             {   /* SR_AUTO_DRIVE=1: this player drives like a person in races: the stick wanders, jumps, boosts, drifts
                  * and tricks at random moments (the same sequence every run). A CPU-driven fill-in never showed the
@@ -637,7 +661,15 @@ static void auto_online_pad(GcPad* p) {  /* the local controller, each time it i
         {   /* SR_AUTO_VOTE=9: at the track vote go DOWN to the second course of the pair (track 9) and vote for it;
              * unset = A on track 1. Players voting for different halves of a pair is the user's failing case. */
             static int vote = -1; static unsigned vote_at;
-            if (vote < 0) { const char* e = getenv("SR_AUTO_VOTE"); vote = e ? atoi(e) : 0; }
+            static int all, was_on, votes;  /* SR_AUTO_VOTE=all[,<first>]: track 1 (or <first>), 2, ... 16, 1, ... one after the other */
+            if (vote < 0) {
+                const char* e = getenv("SR_AUTO_VOTE");
+                all = e && !strncmp(e, "all", 3);
+                if (all && e[3] == ',' && atoi(e + 4) >= 1) votes = atoi(e + 4) - 1;
+                vote = e && !all ? atoi(e) : 0;
+            }
+            if (all && g_vote_on && !was_on) vote = votes++ % 16 + 1;
+            was_on = g_vote_on;
             if (g_vote_on && !auto_pre) return;  /* the game itself gets nothing from this player during a vote */
             if (!g_vote_on) vote_at = 0;
             else if (vote > 1 && vote <= 16) {  /* any track: from track 1, RIGHT along the row, DOWN through the plates */

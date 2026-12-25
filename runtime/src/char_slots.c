@@ -2892,6 +2892,30 @@ uint32_t char_slots_gear_rider(uint32_t racer, uint32_t gear, uint32_t bit) {
                 if (gear < 64 && !(told >> gear & 1)) { told |= 1ull << gear; rt_log("[gears] gear %u is not offered to added characters (riders %08X%s)", gear, riders, own ? ", one character's own" : ", on the no_gears list"); }
                 return 0;
             }
+            /* The game's check asks with the base's id, so a character whose own type is not its base's was offered
+             * its base's type's gears (Silver, a Fly character built on Shadow, had the Speed gears and Blaze, Speed
+             * on Wave, the Fly ones; testers, 2026-12-25). Such a character is offered what the game's characters of
+             * its own type are: a gear that at least half of them may ride (a type's gears list all of them; no
+             * names or gear numbers here, the tables as they are say it). */
+            const RecompMove* info = moved(INFO_TABLE);
+            const Added* a = added_of(id);
+            int added_gear = 0;
+            for (int k = 0; k < g_ngears; k++) if (g_gears[k].id && (uint32_t)g_gears[k].id == gear && g_gears[k].restricted) added_gear = 1;
+            if (!added_gear && a->type >= 0 && a->base >= 0 && a->base < 17) {
+                const uint32_t rows = info ? info->to : INFO_TABLE;
+                if ((int)ld8(rows + (uint32_t)a->base * INFO_ROW) != a->type) {
+                    int of_type = 0, may = 0;
+                    for (uint32_t c = 0; c < 17; c++) {
+                        if ((int)ld8(rows + c * INFO_ROW) != a->type) continue;
+                        of_type++;
+                        may += riders >> c & 1;
+                    }
+                    const int ok = of_type && may * 2 >= of_type;
+                    if (getenv("SR_GEARLOG")) rt_log("[gearlog] %s (type %d): gear %u riders %08X: %d of its type's %d may ride it: %s",
+                                                     a->name, a->type, gear, riders, may, of_type, ok ? "offered" : "not offered");
+                    return ok ? (riders & bit ? bit : riders & (0u - riders)) : 0;
+                }
+            }
         }
     }
     for (int k = 0; k < g_ngears; k++) {

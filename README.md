@@ -78,7 +78,7 @@
 ## Online crossplay
 
 Start the game and choose **Mode Select → Online**. v0.16.0 rebuilt online play: your racer answers the moment you press, and a slow device or connection no longer slows the room. Rooms of more than four players are still a **beta**: bugs still exist.
-**Everyone in a room needs v0.16.0** (online version 73); it cannot race online with v0.15.7 or older. PC, Linux / Steam Deck, Android, Mac, iPhone and iPad race together, and the PlayStation 5 alpha joins them. The original Nintendo Switch can play online again, in rooms of up to four players. Switch 2 is offline only.
+**Everyone in a room needs v0.16.0** (online version 74); it cannot race online with v0.15.7 or older. PC, Linux / Steam Deck, Android, Mac, iPhone and iPad race together, and the PlayStation 5 alpha joins them. The original Nintendo Switch can play online again, in rooms of up to four players. Switch 2 is offline only.
 
 - Choose **Quick Race** or **Open Rooms** to find other racers.
 - To play with friends, select **Create Private Room** and share the code privately. Friends select **Join by Code**.

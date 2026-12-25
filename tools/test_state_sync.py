@@ -54,6 +54,11 @@ def main():
     ap.add_argument("--assets", type=Path, default=Path("build/net/assets"),
                     help="the Running Gear's own files (running-shoes/ models and animations, effect and sound files): "
                          "hard-linked into every seat's folder, so the Shoes race with their custom models and animations")
+    ap.add_argument("--setting", action="append", default=[],
+                    help="KEY=VALUE line for every game's settings.ini, e.g. online_cpus=0 (the host's room rules)")
+    ap.add_argument("--seat-assets", action="append", default=[],
+                    help="<seat>:<folder>: that seat's game folder gets this folder's files instead of --assets "
+                         "(a room where not every player has the same added characters)")
     ap.add_argument("--pick", action="append", default=[],
                     help="<seat>:<SR_AUTO_PICK value>, e.g. 1:0,-1,soap (Sonic's Soap Shoes) or 2:10,19 (Super Shadow); "
                          "default: seat 1 Sonic's Shoes, the others Shadow's Shoes")
@@ -101,10 +106,15 @@ def main():
             out = root / f"p{i + 1}"
             (out / "saves").mkdir(parents=True)
             (out / "build").mkdir()
-            (out / "saves/settings.ini").write_text(f"online_name=Test{i + 1}\npc_scale=1\nupdate_check=0\n")
-            if args.assets.is_dir():  # the game reads them from its working folder
-                for src in args.assets.rglob("*"):
-                    dst = out / src.relative_to(args.assets)
+            (out / "saves/settings.ini").write_text(f"online_name=Test{i + 1}\npc_scale=1\nupdate_check=0\n" +
+                                                    "".join(s + "\n" for s in args.setting))
+            assets = args.assets
+            for sa in args.seat_assets:
+                if sa.split(":", 1)[0] == str(i + 1):
+                    assets = Path(sa.split(":", 1)[1])
+            if assets.is_dir():  # the game reads them from its working folder
+                for src in assets.rglob("*"):
+                    dst = out / src.relative_to(assets)
                     if src.is_dir():
                         dst.mkdir(parents=True, exist_ok=True)
                     else:

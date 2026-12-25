@@ -17,9 +17,12 @@ Legend: **[confirmed]** = verified directly; **[likely]** = strong evidence, not
   Extras), 0 in races, paused or in the quit dialog; blips to 1 for single frames during a race (found
   2026-11-07, RAM dumps, det route) [likely]. `8021C2FC` looks like a screen id (2 title, 1 Normal Race menu,
   0 Extras, 0x10 race) [uncertain].
-- `801DFC80` (main.dol .bss, `GAME_RACE_PHASE`): 0x10 before a race, 0xE during it, 0xA from the player's
-  finish line through the results screen; steady over a whole Free Race (SR_RAMSAMPLE every step), 0xE in the
-  1P/2P demo races (2026-11-07) [likely]. Rejected as race/results flags: `8021C1B8` (0 racing but 1/3/7 for
+- `801DFC80` (main.dol .bss, `GAME_RACE_PHASE`): 0x10 before a race, 0xA from the player's finish line through
+  the results screen [confirmed, every track]. **During a race the value depends on the track** (a two-copy room
+  through tracks 1-15, 2026-12-25): 0xE on tracks 1, 2, 4, 6, 9, 10, 12, 14; 0xD on 3 and 11; 0x16 on 5 and 13; 3 on 8
+  (16 is 8's pair); 7 and 15 keep 0x10. Never use "== 0xE" as "a race runs": the sign every track gives is the first
+  racer's state (+0x1034) turning 1, "on the start line", when the stage is loaded (`race_live`, netplay.c). 9 shows
+  for ten seconds at a time on some tracks (lap crossings seen on track 7). Rejected as race/results flags: `8021C1B8` (0 racing but 1/3/7 for
   seconds), the 8-racer array at `801D746C` (stride 0x128; 1 racing, 2 results, but 2 during jumps).
 
 Guest addresses as the port sees them (REL linked at 0x81800000; original GameCube REL addresses + 0x01404300).

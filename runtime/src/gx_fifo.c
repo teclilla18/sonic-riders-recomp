@@ -333,6 +333,7 @@ static void load_xf(uint32_t addr, const uint8_t* data, uint32_t n) {
         } else if (addr < 0x1100 && (addr < 0x1000 + GX_XR_ASPECT || addr > 0x1000 + GX_XR_WIDE_FLAGS)) {
             if (g_gx.xf_reg[addr - 0x1000] == v) continue;
             g_gx.xf_reg[addr - 0x1000] = v;
+            if (addr - 0x1000 == GX_XR_RACER && !v) { void gx_racer_draw_ended(void); gx_racer_draw_ended(); }
             g_gx.regs_dirty = 1;
             changed = 1;
         }
