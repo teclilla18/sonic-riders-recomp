@@ -412,6 +412,8 @@ replace Amy's default-gear pack. Kept outside git (`characters/Blaze/` in the te
   selector entry added; the Player Entry cycler wraps at the real last id (patches 819415DC / 819415F4); the 13 gear
   lookup loops search all 64 rows (imm.txt 29 -> 40). Racer files named with the gear's number (P<l>78) read the
   stats_from gear's model (char_slots_path, logged). Calls: `registry_gear_index(gear)`, `registry_gear_name(gear)`.
+  Model: `tools/obj2glb.py <obj> <png or texture folder> gear.glb [--length 1.15 --top --turn]` (top of the deck at y = 0, nose +z).
+  Picture: rendered from gear.glb, nose up to the right as Blue Star's (test aid `SR_GEARCARD_VIEW=yaw,pitch,roll,fill`), or `card = <png>`.
   PC tested: Blaze on gear 43 races (PX78 -> PX00). Not done: the gear card's name and picture (blank art), CPU picks,
   default_gear on character select.
 - **Online (not done):** the id byte in the racer is game state, so every machine needs the same characters installed

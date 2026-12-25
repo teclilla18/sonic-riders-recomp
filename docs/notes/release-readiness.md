@@ -60,3 +60,6 @@ Underlying character rights belong to SEGA (README: "Sonic Riders is © SEGA"); 
 - 2026-12-24: the maintainer's decision: the Silver / Blaze / Shoes work of this branch goes into a release once it is
   finished (not yet). To settle per item at that point: files taken from a game disc (Blaze's Zero Gravity voice
   clips) cannot be in a public download under CLAUDE.md rule 1; the wings' file names (entry above).
+- 2026-12-24: the two board models credited to CrossTheWorlds (Flame Lance, Psychic Wave; local content) carry a note inside
+  that names their base: ripped by Sonic Konga from Sonic Free Riders, "Please credit if used". Game-extracted base, so the
+  files stay out of git (rule 1) and whether they go into a release is the maintainer's call; both names are in the gears' CREDITS.txt.

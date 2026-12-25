@@ -4851,3 +4851,9 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   turned tail about a point it no longer passed through. Now `tail_droop=(54, 50)`: the whole tail hangs stiff on its root's bone,
   50 degrees down. [confirmed in pictures: standing with the board the tail hangs at her back, clear of body and board; riding it
   hangs beside her legs. It no longer sways. Not played by hand.]
+- New board models for Flame Lance and Psychic Wave (user: two boards credited to CrossTheWorlds, local content). `tools/obj2glb.py`
+  now takes a texture folder (one part per `usemtl`, `<name>.png`) and `--length`, `--top`, `--turn`; both converted with
+  `--length 1.15 --top`. Gear-list picture (user: placed and turned like Blue Star's): the default view of an added gear's
+  picture is now yaw 122, fill 0.95 (char_slots.c `gear_cards_extend`); yaw -58 showed boards tail first. [tested: PC pictures of
+  both gear cards beside Blue Star's, both boards at the start line and riding. Not played by hand; ours sit inside the white
+  panel, Blue Star's own art overflows it.]

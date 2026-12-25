@@ -1744,8 +1744,9 @@ static void gear_cards_extend(Cpu* c, uint32_t td, uint32_t sp, uint32_t tmpl, u
                 g->card_px = stbi_load(path, &g->card_w, &g->card_h, &n, 4);
             }
             if (!g->card_px && g->glb) {
-                /* the board from above its side, nose up to the right, as the game's gear pictures */
-                static const GearIconView view = {.yaw = -58.0f, .pitch = 38.0f, .roll = 28.0f, .fill = 0.74f, .ink = 0.8f,
+                /* the board from above its side, nose (+z) up to the right, tail near and large, as the game's own board
+                 * pictures (Blue Star); yaw -58 showed it tail first */
+                static const GearIconView view = {.yaw = 122.0f, .pitch = 38.0f, .roll = 28.0f, .fill = 0.95f, .ink = 0.8f,
                                                   .crease = 0.45f};
                 uint8_t* px = calloc((size_t)GEAR_PIC * GEAR_PIC, 4);
                 snprintf(path, sizeof path, "%s/gear.glb", g->dir);
