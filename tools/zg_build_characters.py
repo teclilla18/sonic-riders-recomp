@@ -336,7 +336,8 @@ def main():
                 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
                 from zg_refit_racer import refit, attack_pack
                 pack, kept, ntex, _ = refit(os.path.join(work, "body"), riders_file(a.riders, "P%s00" % base_letter), set(left_out),
-                                             shoes_on_toes=name in SHOES_ON_TOES, tail_droop=TAIL_DROOP.get(name))
+                                             shoes_on_toes=name in SHOES_ON_TOES, tail_droop=TAIL_DROOP.get(name),
+                                             hand_shapes=True)
                 with open(os.path.join(cdir, "body.pack"), "wb") as f:
                     f.write(pack)
                 if shoes_base:  # the same body on another racer's skeleton, for Running Shoes that borrow its clips

@@ -930,6 +930,13 @@ decl int char_slots_gear_last(void);
 # an added gear's rider list (riders = <names>): decided by the racer's real character
 decl uint32_t char_slots_gear_rider(uint32_t racer, uint32_t gear, uint32_t bit);
 81941728 after c->r[0] = char_slots_gear_rider(c->r[28], c->r[3], c->r[0]);
+# an added character is never locked: the save's character byte the game reads here is its base's (Player Entry:
+# the A press on a character 8193DF38 / 8193E858, the card 8193FCF0 / 81940B58), and a new save has most racers locked
+decl uint32_t char_slots_unlocked(uint32_t racer, uint32_t status);
+8193DF38 after c->r[0] = char_slots_unlocked(c->r[14], c->r[0]);
+8193E858 after c->r[0] = char_slots_unlocked(c->r[14], c->r[0]);
+8193FCF0 after c->r[0] = char_slots_unlocked(c->r[23], c->r[0]);
+81940B58 after c->r[0] = char_slots_unlocked(c->r[5], c->r[0]);
 # ---- Our own achievements (runtime/src/own_ach.c): only told, nothing is changed
 decl void own_ach_smash(uint32_t player);
 decl void own_ach_hit(uint32_t attacker);

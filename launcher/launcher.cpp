@@ -2450,7 +2450,8 @@ void zg_sink(const std::string& line) {
     if (line.compare(0, 5, "STEP ") == 0 && g_zg_state == 1) g_zg_msg = line.substr(5);
     else if (line.compare(0, 6, "ERROR ") == 0 && g_zg_state == 1) { g_zg_msg = line.substr(6); g_zg_state = 3; }
     else if (line == "DONE" && g_zg_state == 1) {
-        g_zg_msg = "Silver and Blaze are added. Press PLAY: they are on the second row of the character select.";
+        g_zg_msg = installer() ? "Silver and Blaze are built. Press the install button once more to copy them to your device."
+                               : "Silver and Blaze are added. Press PLAY: they are on the second page of the character select (press R there).";
         g_zg_state = 2;
     }
 }
@@ -2500,6 +2501,172 @@ void zg_ui() {
         ImGui::TextWrapped("%s", m.c_str());
         ImGui::PopStyleColor();
     }
+}
+
+/* The one-time question (user, 2026-12-25). New players and players who update are asked once whether they have their
+ * own Sonic Riders: Zero Gravity disc image, which Silver and Blaze are built from. "No" asks once more and says what
+ * stays out of the game. The answer is kept in build\launcher\zero_gravity_asked.txt (this PC only), so the question
+ * never comes back; the Mods page keeps its button. It comes up once an install has been started or done (a first-time
+ * player picks the game's own disc first); a disc picked while an install or update is still running waits in that
+ * file ("pending=") and its build starts when the install is done.
+ * Testing: in picture and scripted runs the question stays away unless SR_LAUNCHER_ZG_ASK is set: "auto" = as for a
+ * player, "1" / "2" = show the first / second question, "decline" = answer No and confirm it. */
+enum { ZQ_CLOSED, ZQ_ASK, ZQ_SURE, ZQ_WORKING, ZQ_QUEUED };
+int g_zq = ZQ_CLOSED;
+bool g_zq_asked = false;
+std::wstring g_zq_pending;
+void zq_save() {
+    CreateDirectoryW(path(L"build").c_str(), nullptr);
+    CreateDirectoryW(path(L"build\\launcher").c_str(), nullptr);
+    write_text(path(L"build\\launcher\\zero_gravity_asked.txt"),
+               std::string("asked=") + (g_zq_asked ? "1" : "0") + "\npending=" + narrow(g_zq_pending) + "\n");
+}
+void zq_load() {
+    for (const std::string& l : split_lines(read_text(path(L"build\\launcher\\zero_gravity_asked.txt")))) {
+        size_t eq = l.find('=');
+        if (eq == std::string::npos) continue;
+        std::string k = l.substr(0, eq), v = l.substr(eq + 1);
+        while (!v.empty() && (v.back() == '\r' || v.back() == ' ')) v.pop_back();
+        if (k == "asked") g_zq_asked = v == "1";
+        else if (k == "pending" && !v.empty() && exists(widen(v))) g_zq_pending = widen(v);
+    }
+}
+bool zq_have() { return exists(path(L"characters\\Silver\\body.pack")) && exists(path(L"characters\\Blaze\\body.pack")); }
+/* the game's own setup has run here, so its tools (which the build needs) are on this PC */
+bool zq_installed() {
+    return g_mode == M_LAUNCHER ? g_ready.built : exists(path(L"build\\launcher\\last_install.txt")) && g_install != INST_FAILED;
+}
+void zq_take(const std::wstring& src, bool busy) {
+    if (src.empty()) return;  /* the file window was closed: the question stays */
+    g_zq_asked = true;
+    if (!busy && zq_installed()) {
+        g_zq_pending.clear();
+        zg_start(src);
+        g_zq = ZQ_WORKING;
+    } else {
+        g_zq_pending = src;
+        g_zq = ZQ_QUEUED;
+    }
+    zq_save();
+}
+void zq_frame() {
+    static int inited = 0;
+    static const char* test = nullptr;
+    if (!inited) {
+        inited = 1;
+        zq_load();
+        test = getenv("SR_LAUNCHER_ZG_ASK");
+        bool scripted = getenv("SR_LAUNCHER_SHOT") || getenv("SR_LAUNCHER_TEST") || getenv("SR_LAUNCHER_INSTALL") ||
+                        getenv("SR_LAUNCHER_UPDATE_TEST") || getenv("SR_LAUNCHER_ZG");
+        if (scripted && !test) inited = 2;  /* 2 = never ask in this run */
+        if (test && !strcmp(test, "1")) g_zq = ZQ_ASK;
+        if (test && !strcmp(test, "2")) g_zq = ZQ_SURE;
+        if (test && !strcmp(test, "decline")) { g_zq_asked = true; g_zq_pending.clear(); zq_save(); }
+    }
+    bool busy = g_install == INST_RUNNING || child_running(g_setup) || child_running(g_game) || child_running(g_zg);
+    if (!g_zq_pending.empty() && !busy && zq_installed() && g_zq != ZQ_QUEUED) {  /* the disc picked earlier: its turn */
+        std::wstring src = g_zq_pending;
+        g_zq_pending.clear();
+        zq_save();
+        zg_start(src);
+        g_zq = ZQ_WORKING;
+    }
+    if (inited != 2 && g_zq == ZQ_CLOSED && !g_zq_asked && !zq_have() && g_zg_state == 0 &&
+        (zq_installed() || g_install == INST_RUNNING))
+        g_zq = ZQ_ASK;
+    if (g_zq == ZQ_CLOSED) return;
+    const char* title = "Silver and Blaze##zq";
+    if (!ImGui::IsPopupOpen(title)) ImGui::OpenPopup(title);
+    ImVec2 centre = ImGui::GetMainViewport()->GetCenter();
+    ImGui::SetNextWindowPos(centre, ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(600 * g_dpi, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(22 * g_dpi, 18 * g_dpi));
+    if (!ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+                                                    ImGuiWindowFlags_NoTitleBar)) {
+        ImGui::PopStyleVar();
+        return;
+    }
+    ImVec2 half((ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f, 40 * g_dpi);
+    if (g_zq == ZQ_ASK) {
+        section("NEW: SILVER AND BLAZE");
+        ImGui::Spacing();
+        ImGui::TextWrapped("Silver the Hedgehog and Blaze the Cat can race in this version, with their own boards "
+                           "(Psychic Wave and Flame Lance) and Blaze's Running Gear.");
+        ImGui::Spacing();
+        ImGui::TextWrapped("They are built on this PC from your own copy of Sonic Riders: Zero Gravity "
+                           "(Wii, North American version). Do you have its disc image?");
+        ImGui::Spacing();
+        note("It takes a few minutes and needs about 5 GB of free space while it works. Your disc image is only read, "
+             "never changed, and nothing from it leaves this PC.");
+        ImGui::Spacing();
+        ImGui::Spacing();
+        if (big_button("Yes, pick my disc image...", half, true, true))
+            zq_take(pick_file(GetActiveWindow(),
+                              L"Wii disc images (*.iso, *.rvz, *.wbfs, *.wia, *.gcz, *.ciso)\0*.iso;*.rvz;*.wbfs;*.wia;*.gcz;*.ciso\0All files (*.*)\0*.*\0",
+                              L"Pick your Sonic Riders: Zero Gravity disc image"), busy);
+        ImGui::SameLine();
+        if (big_button("No, I don't have it", half, false, true)) g_zq = ZQ_SURE;
+        ImGui::Spacing();
+        if (ImGui::SmallButton("My disc is an unpacked folder..."))
+            zq_take(pick_folder(GetActiveWindow(), L"Pick the folder Dolphin's \"Extract Entire Disc\" made"), busy);
+        ImGui::SameLine();
+        note("You are asked only this once.");
+    } else if (g_zq == ZQ_SURE) {
+        section("ARE YOU SURE?");
+        ImGui::Spacing();
+        ImGui::TextWrapped("Without Sonic Riders: Zero Gravity these stay out of the game:");
+        ImGui::Spacing();
+        ImGui::BulletText("Silver the Hedgehog and Blaze the Cat");
+        ImGui::BulletText("their boards, Psychic Wave and Flame Lance");
+        ImGui::BulletText("Blaze's Running Gear");
+        ImGui::Spacing();
+        ImGui::TextWrapped("Everything else in the game works the same, online too.");
+        ImGui::Spacing();
+        note("This question will not come back. You can still add them any time: open the Mods page and press "
+             "\"Add Silver and Blaze...\".");
+        ImGui::Spacing();
+        ImGui::Spacing();
+        if (big_button("Go back", half, true, true)) g_zq = ZQ_ASK;
+        ImGui::SameLine();
+        if (big_button("Continue without them", half, false, true)) {
+            g_zq_asked = true;
+            g_zq_pending.clear();
+            zq_save();
+            g_zq = ZQ_CLOSED;
+            ImGui::CloseCurrentPopup();
+        }
+    } else if (g_zq == ZQ_QUEUED) {
+        section("GOT IT");
+        ImGui::Spacing();
+        ImGui::TextWrapped("Silver and Blaze are built right after the install that is running now. You don't have to do anything: "
+                           "it starts by itself and takes a few minutes more.");
+        ImGui::Spacing();
+        ImGui::Spacing();
+        if (big_button("OK", half, true, true)) { g_zq = ZQ_CLOSED; ImGui::CloseCurrentPopup(); }
+    } else {  /* ZQ_WORKING: the build's own lines, then its result */
+        int st = g_zg_state;
+        if (st == 1 && !child_running(g_zg)) {  /* it ended without a DONE or ERROR line */
+            std::lock_guard<std::mutex> lk(g_zg_mu);
+            if (g_zg_state == 1) { g_zg_msg = "It stopped before it was finished. Try again."; g_zg_state = 3; }
+            st = g_zg_state;
+        }
+        section(st == 2 ? "DONE" : st == 3 ? "IT DID NOT WORK" : "BUILDING SILVER AND BLAZE");
+        ImGui::Spacing();
+        std::string m;
+        { std::lock_guard<std::mutex> lk(g_zg_mu); m = g_zg_msg; }
+        if (st == 1) m += "  " + std::to_string((GetTickCount() - g_zg_start) / 1000) + " s";
+        ImGui::PushStyleColor(ImGuiCol_Text, st == 3 ? ImVec4(1.0f, 0.55f, 0.45f, 1) : st == 2 ? ImVec4(0.5f, 0.9f, 0.6f, 1) : ImVec4(1, 1, 1, 1));
+        ImGui::TextWrapped("%s", m.c_str());
+        ImGui::PopStyleColor();
+        ImGui::Spacing();
+        if (st == 1) note("You can keep this window open or hide it: the work goes on, and the Mods page shows it too.");
+        if (st == 3) note("To try again, open the Mods page and press \"Add Silver and Blaze...\".");
+        ImGui::Spacing();
+        ImGui::Spacing();
+        if (big_button(st == 1 ? "Hide" : "OK", half, true, true)) { g_zq = ZQ_CLOSED; ImGui::CloseCurrentPopup(); }
+    }
+    ImGui::EndPopup();
+    ImGui::PopStyleVar();
 }
 
 /* Mods sorted by kind (user, 2026-12-12: one list mixing texture packs, songs and gear was a jumble). The kind comes
@@ -4694,6 +4861,7 @@ void draw_ui(float W, float H) {
     case P_UPDATE: page_update(pw); break;
     }
     ImGui::EndChild();
+    zq_frame();  /* the one-time Silver and Blaze question */
 
     /* bottom bar: status, Stop, PLAY / INSTALL AND PLAY */
     dl->AddLine(ImVec2(side + 1, H - bar), ImVec2(W, H - bar), kLine);

@@ -577,3 +577,30 @@ Plan:
 Protocol tests (`tools/test_online_protocol.py`) extended per phase; PC copies on loopback with checksums through
 a full race; packet loss/lag proxy runs; PC + Switch 1 + Android over LAN and over the internet (state mode +
 clocks for Switch); offline regression (a normal race and a recording replay byte-identical); LAN regression.
+
+## A guest that falls behind the room (2026-12-25)
+- **Seen:** PC host + OLED guest (handheld, CPU 1785 / GPU 614 / MEM 2133 MHz), self-driving, 8 racers with Running
+  Gear and an added character (6,000-10,000 draws a frame at the start line, GP thread 19-30 ms a frame). The guest ran
+  about 200 frames further behind the host after every race (220, 416, 474 ... 920 frames = 15 s) and never came
+  back. Its catch-up was on from frame 785 to the end, but its steps stayed at 60 a second: every picture shown waits
+  for the screen. Once it was over 512 frames behind, its checksums arrived outside the window (`RING / 2`) and none
+  was compared any more (the host's count stopped at about frame 11,000 of each session); in one of three rooms a
+  "games no longer matched" came up at that point.
+- **Now** (netplay.c, vi.c, gx_render.c; pictures and pace only, no game state, no protocol change):
+  - `netplay_backlog()`: how many confirmed frames a guest has not played yet beyond the input delay.
+  - In catch-up it leaves pictures out whatever its draw work, in the menus too: 1 of 2 when over 12 frames behind,
+    2 of 3 over 45, 3 of 4 over 90, 5 of 6 over 180 (efb_copy). The catch-up clock is 80 retraces a second, 120 when
+    over 90 frames behind (vi.c).
+  - Checksums are accepted up to `RING - 64` frames from this machine's frame (was `RING / 2`).
+  - The guest logs `[net] frame N: up to X frames behind the room in the last 600 (now Y)` every ten seconds while behind.
+- **Results:** PC + PC, the guest slowed with `SR_GPSLOW=6`: up to 230-320 frames behind in a race (500 before), back
+  to 1-2 after each; 16,668 of 16,800 checksums compared, all equal. PC + 2 PC guests at full speed, 4 races: no
+  "behind" line, every checksum equal. **PC + OLED, 9 races: 100-156 frames behind at each race start, back to 5-8
+  within about 1,000 frames, never adding up; 30,501 checksums compared on the console (every frame), all equal**
+  [tested, hardware]. While it catches up the console shows 10-30 pictures a second.
+- **Still true in this mode:** a device that cannot run the game's steps at 60 a second sees the race late until it has
+  caught up (2 s at a race start on the OLED with this content). Leaving out the game's own drawing would change the
+  race (docs/ONLINE.md, 2026-11-15), so lockstep cannot do better; the state-sync mode (docs/notes/state-sync.md,
+  branch claude/state-sync) is the answer: every machine on its own clock.
+- Test aid: a self-driving PC host for a device or for slowed PC copies is described in docs/notes/build-and-test.md
+  ("Room starts in a loop"); `SR_GPSLOW=<n>` makes a copy's GP thread n times slower.

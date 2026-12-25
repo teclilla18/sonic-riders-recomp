@@ -174,3 +174,9 @@ Environment variables read by `tools/recomp/gcrecomp.py` when generating code (a
 - `SR_SHOES_STATS=0`: Running Gear with the skate gear's own stats and air use (without the category's bonus), to compare. The log's `[shoes] stats` lines print the numbers at each race start.
 
 - `SR_TURB_LOG=1`: Turbulence with Y logs every decision (`[turb] step N racer R ... kept out | enters`). `SR_TURB_SHOW=1`: the Y button in every view (layout checks). `SR_AUTO_Y=1`: a self-driving online player (`SR_AUTO_DRIVE`) holds Y five seconds in every ten. docs/notes/turbulence.md.
+- Added characters and the launcher (2026-12-25): `SR_GEARLOG=1` prints every gear's rider mask and kind ten seconds in, and
+  each gear the cycler refuses an added character; `SR_CHARSLOT=<racer>:<Name>@<frame>` with `SR_POKEAT=<frame>:81A0D7FB:<gear>`
+  puts an added character on a chosen gear without the menus (docs/notes/custom-characters.md). Launcher:
+  `SR_LAUNCHER_ZG_ASK=auto|1|2|decline` (the one-time Silver and Blaze question; never shown in picture or scripted runs
+  without it), `SR_LAUNCHER_ZG=<image or folder>` starts the build. A guest logs `[net] ... frames behind the room` every
+  ten seconds while it is behind; `SR_GPSLOW=<n>` makes a PC copy's GP thread n times slower (a slow device in a room).

@@ -19,7 +19,21 @@
 - **Running Gear's boost lasts a little longer:** a full bar is about five seconds of boost (was four and a half).
 - **Picture page:** Display is at the top, right under the presets.
 - **Sonic's Shoes on a rail:** the boost there is free (no air), and the view widens and narrows smoothly instead of snapping.
-- **Online version 69:** this version cannot race online with older ones. Update every device you play with.
+- **The launcher asks once about Silver and Blaze.** They are built on your PC from your own Sonic Riders: Zero Gravity disc
+  image (Wii, North American version). New players and players who update get the question one time; "No" explains what stays
+  out of the game, and it never asks again. You can still add them later on the Mods page.
+- **Silver and Blaze on skates:** the skates are on their feet now (they were missing).
+- **Silver and Blaze on bikes:** their hands close around the handles (Blaze's stayed open). Build them again once on the Mods
+  page ("Build Silver and Blaze again...") to get this.
+- **Silver and Blaze work on a new save.** Silver's card was empty and he could not be chosen until Shadow was unlocked.
+- **Silver and Blaze: gear list.** They are no longer offered the Chaos Emerald or the E-Rider (other racers' own gear). Shadow's
+  skates (Darkness) stay, as for most racers.
+- **Online: a device that falls behind catches up again.** A console or phone that could not keep up in a busy stretch
+  (the start of a race, a slow stage load) stayed behind for the rest of the session, a few seconds more after every
+  race. Now it shows fewer pictures until it is back in step, and nobody else is slowed down.
+- **Online: the "games no longer matched" check keeps working** however far behind a device is (it stopped after a few
+  races with a slow device, and could end a session by mistake).
+- **Online version 70:** this version cannot race online with older ones. Update every device you play with.
 - **Turbulence with Y (new option, on):** you are no longer pulled into another racer's turbulence. A Y button shows on
   your screen while you could ride it; press Y to go in. Computer racers still go in by themselves. Turn it off under
   F1 > Gameplay or on the launcher's Game page to get the original behaviour. Online, the

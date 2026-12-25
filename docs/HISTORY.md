@@ -2638,3 +2638,31 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   to race frame 2600: both copies ran to the end, the boost bar is drawn, no face icon floats mid-screen, other
   racers 4-7 frames of travel from their owner's place [tested, pictures at race frames 1100-2400]. No racer was close
   behind at the pictured frames, so an icon ON the ruler was not captured in this mode [open].
+## 2026-12-25 · Pre-release checks: skates, bike hands, new saves, the launcher's question, a slow guest online
+
+Branch `claude/zg-first-ask` (from main 61f6c1e3, not merged). The user asked for a check of everything that is to be
+released, on PC, Switch, S23 and Mac, online included, and reported two things while it ran.
+- **Skates missing on Silver and Blaze (user).** The pack composer copied only the sets on the gear node; a skate
+  pack has none: its skates are sets on the leg bones with a texture of their own. Now added, slots renumbered, points
+  moved by each bone's bind fix (docs/notes/custom-characters.md). [confirmed, PC pictures, both characters]
+- **Blaze's hands open on bike handles (user).** The body kept one hand shape a wrist. `body.pack` now keeps all six
+  on the base's hand-shape bones, so the game's animations switch them. [confirmed: same frames side by side, fists
+  with the new body, open hands with the old]. Attacks on skates and bikes ran for both (one hit each, `SR_ATKLOG`).
+- **A new save: Silver's card empty, could not be chosen.** Found while scripting Player Entry on an empty card: the
+  unlock byte read is his base's (Shadow, locked on a new save). `char_slots_unlocked`. [confirmed, PC pictures]
+- **Gear list (user):** no Chaos Emerald, no E-Rider for added characters; Shadow's skates stay. [confirmed, pictures
+  of both whole lists]
+- **Launcher:** the one-time Zero Gravity question (zq_frame). [tested: pictures of both questions, the answer kept,
+  a real build from the user's disc image in a throw-away folder: 17 s, same body.pack as the test's; a race on a new
+  save with exactly what it built]. Without its card pictures (release extras) a character shows its base's.
+- **Online, OLED guest:** two clean races, then "the games no longer matched" at frame 10,980; in two more rooms no
+  checksum was compared after frame ~11,000. Cause: the console fell about 200 frames further behind in every race
+  and never caught up (pictures shown wait for the screen), and checksums over 512 frames old were not accepted.
+  Fixed (docs/notes/online-roadmap.md "A guest that falls behind the room"). The mismatch itself was seen once and
+  not explained [open]; it did not come back in 17 more races on the console.
+- **Rooms after the fixes** (self-driving, the real server, online number 70): PC + OLED 9 races / 30,501 checksums;
+  PC + S23 6 / 22,411; PC + Mac 5 / 18,868; **PC + S23 + Mac + OLED 8 races / 96,989; all equal** [confirmed]. In the
+  four-device room the OLED was up to 340 frames behind in the races and back to 6-10 after each.
+- Not done: Switch docked, Switch 2, PS5, iPhone, Linux, 8 players, the Switch / Android installers with built
+  characters, anything by hand. `voices/` was not made by the launcher's build in the throw-away folder [not looked into].
+
