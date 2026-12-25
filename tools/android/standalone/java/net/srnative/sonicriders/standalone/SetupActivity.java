@@ -174,12 +174,14 @@ public final class SetupActivity extends Activity {
         characters.setOnClickListener(view -> charactersAction());
         add(page, characters, 10);
         render();
-        // tests: `am start ... --es zg_test <name>` builds from a file of that name already in this app's own folder
+        // tests: `am start ... --es zg_test <name>` builds from a file of that name already in this app's own folder,
+        // in place; with `--ez zg_copy true` the file goes the way a picked document does (copied first)
         String test = getIntent().getStringExtra("zg_test");
         if (test != null && test.matches("[A-Za-z0-9._-]{1,64}")) {
             java.io.File image = new java.io.File(installer.gameData(), test);
             if (image.isFile()) {
-                installer.startCharacters(null, image);
+                if (getIntent().getBooleanExtra("zg_copy", false)) installer.startCharacters(Uri.fromFile(image), null);
+                else installer.startCharacters(null, image);
                 timer.removeCallbacks(refresh);
                 timer.post(refresh);
             }
