@@ -289,19 +289,85 @@ static int bg_own_quad(const GxFrame* f, const GxCmd* c, uint32_t* first) {
     return 1;
 }
 
+/* SR_BOOSTBARLOG=1 (tests): once, every piece of the HUD sheet in a frame that carries more than one view's HUD */
+static void bg_dump_views(GxFrame* f) {
+    static int dumped;
+    if (!getenv("SR_BOOSTBARLOG") || dumped || !f->in_race) return;
+    dumped = 1;
+    int u2 = -1, t2 = -1;
+    for (uint32_t q = 0; q < f->ncmds; q++) {
+        GxCmd* d = &f->cmds[q];
+        if (d->type == GXC_STATE) { u2 = (int)d->a; t2 = (int)d->b; continue; }
+        if (d->type != GXC_DRAW || u2 < 0 || t2 < 0 || f->unis[u2].xfr[0x26] == 0 || d->b != 6 || !vote_tex_size(d, 512, 512)) continue;
+        float bb[4], a0, a1, a2, a3;
+        ov_bbox(f, d, &f->unis[u2], &f->xtabs[t2], bb);
+        vote_uv(f, d, &a0, &a1, &a2, &a3);
+        const GxUniforms* uu = &f->unis[u2];
+        rt_log("[boostbar] 2v cmd %u tag %02X vp %.0f %.0f %.0f %.0f box x %.3f..%.3f y %.3f..%.3f uv %.3f,%.3f-%.3f,%.3f col %.2f %.2f %.2f", q,
+               uu->xfr[GX_XR_HUD_SEAT] & 0xFFu, fbits(uu->xfr[0x1A]), fbits(uu->xfr[0x1B]), fbits(uu->xfr[0x1D]), fbits(uu->xfr[0x1E]),
+               bb[0], bb[1], bb[2], bb[3], a0, a1, a2, a3, f->verts[f->idx[d->a]].col[0][0], f->verts[f->idx[d->a]].col[0][1], f->verts[f->idx[d->a]].col[0][2]);
+    }
+}
+
 static void boost_gauge_frame(GxFrame* f) {
     if (boost_gauge_off()) return;
     const unsigned seat = shoes_charge_local_seat();
     float fill;
     int boosting, ready, level;
+    {
+        static int log = -1;
+        static unsigned long long last;
+        if (log < 0) log = getenv("SR_BOOSTBARLOG") != NULL;
+        if (log && gx_frames_presented() - last >= 120) {
+            last = gx_frames_presented();
+            const int m = shoes_boost_meter(seat, &fill, &boosting, &ready, &level);
+            rt_log("[boostbar] seat %u meter %d in_race %d", seat, m, f->in_race);
+        }
+    }
     if (!shoes_boost_meter(seat, &fill, &boosting, &ready, &level)) return;
     level = level < 0 ? 0 : level >= BG_LEVELS ? BG_LEVELS - 1 : level;
     /* the air meter's pieces (its plates, its frame with the foot under SPEED), the HUD's word BOOST */
     enum { MAXP = 12, MAXS = 16 };
     BgPiece plates[MAXP], speed[MAXS], tank = {0, -1, -1};
     int ns = 0, np = 0, cu = -1, ct = -1, si = -1, tank_cmd = -1;
-    VoteBase base = {-1}, word = {-1};
-    float px = 0.0f;
+    VoteBase base = {-1}, word = {-1}, word2 = {-1};
+    float tank_y0 = -2.0f, tank_y1 = 2.0f;
+    /* Whose HUD: a frame may carry more than one racer's (a split screen; online, where every machine shows one
+     * player, the other players' sets are still in the frame, unmoved and not shown). The air meters' frames, in
+     * reading order, are the views; online this machine's own is taken (as the start charge gauge does), on a split
+     * screen the game's own meters stay. */
+    float own_y0 = -2.0f, own_y1 = 2.0f;
+    {
+        float ty0[8], ty1[8], tx[8];
+        int nt = 0, u2 = -1, t2 = -1;
+        for (uint32_t i = 0; i < f->ncmds && nt < 8; i++) {
+            GxCmd* c = &f->cmds[i];
+            if (c->type == GXC_STATE) { u2 = (int)c->a; t2 = (int)c->b; continue; }
+            if (c->type != GXC_DRAW || u2 < 0 || t2 < 0 || f->unis[u2].xfr[0x26] == 0 || c->b != 6 || !vote_tex_size(c, 512, 512)) continue;
+            unsigned hud_seat = f->unis[u2].xfr[GX_XR_HUD_SEAT] & 0x0Fu;
+            if (hud_seat && g_solo_me >= 0 && hud_seat != (unsigned)g_solo_seat + 1) continue;
+            float b[4], u0, v0, u1, v1;
+            vote_uv(f, c, &u0, &v0, &u1, &v1);
+            if (!(fabsf(u0 - 0.781f) < 0.01f && fabsf(v0 - 0.586f) < 0.01f && u1 > 0.89f)) continue;
+            ov_bbox(f, c, &f->unis[u2], &f->xtabs[t2], b);
+            ty0[nt] = b[2]; ty1[nt] = b[3]; tx[nt] = 0.5f * (b[0] + b[1]); nt++;
+        }
+        if (nt > 1) {
+            if (!netplay_in_session()) { bg_dump_views(f); return; }
+            for (int a2 = 1; a2 < nt; a2++)   /* reading order: top to bottom, then left to right */
+                for (int k = a2; k > 0; k--) {
+                    const int later = fabsf(ty1[k - 1] - ty1[k]) > 0.1f ? ty1[k - 1] < ty1[k] : tx[k - 1] > tx[k];
+                    if (!later) break;
+                    float t;
+                    t = ty0[k]; ty0[k] = ty0[k - 1]; ty0[k - 1] = t;
+                    t = ty1[k]; ty1[k] = ty1[k - 1]; ty1[k - 1] = t;
+                    t = tx[k]; tx[k] = tx[k - 1]; tx[k - 1] = t;
+                }
+            bg_dump_views(f);
+            if (seat >= (unsigned)nt) return;
+            own_y0 = ty0[seat] - 0.03f; own_y1 = ty1[seat] + 0.03f;
+        }
+    }
     for (uint32_t i = 0; i < f->ncmds; i++) {
         GxCmd* c = &f->cmds[i];
         if (c->type == GXC_STATE) { cu = (int)c->a; ct = (int)c->b; si = (int)i; continue; }
@@ -315,17 +381,21 @@ static void boost_gauge_frame(GxFrame* f) {
         ov_bbox(f, c, u, &f->xtabs[ct], b);
         vote_uv(f, c, &u0, &v0, &u1, &v1);
         if (!bg_own_quad(f, c, &first)) continue;
+        const float cy = 0.5f * (b[2] + b[3]);
+        const int mine = cy > own_y0 && cy < own_y1;  /* inside this racer's own meter's height */
+        const int small_word = fabsf(u0 - 0.777f) < 0.01f && fabsf(v0 - 0.432f) < 0.01f && u1 < 0.91f;  /* the HUD's small BOOST */
+        if (!mine && !small_word && !(u0 < 0.01f && fabsf(v0 - 0.875f) < 0.012f && u1 < 0.14f)) continue;
         if (u0 > 0.945f && u0 < 0.975f && v0 > 0.135f && v0 < 0.152f && u1 - u0 < 0.03f && b[0] > 0.6f) {
-            const float x = 0.5f * (b[0] + b[1]);
-            if (np && fabsf(x - px) > 0.06f) return;  /* a second view's meter: a split screen keeps the game's own */
-            px = x;
-            if (base.cmd < 0) base = (VoteBase){(int)i, si, {b[0], b[1], b[2], b[3]}, u0, v0, u1, v1};
+            /* a plate of this racer's own meter (inside its frame, which is drawn first), not one left from another's */
+            if (base.cmd < 0 && (tank.cu < 0 || (cy > tank_y0 && cy < tank_y1))) base = (VoteBase){(int)i, si, {b[0], b[1], b[2], b[3]}, u0, v0, u1, v1};
             if (np < MAXP) plates[np++] = (BgPiece){first, cu, ct};
         } else if (fabsf(u0 - 0.781f) < 0.01f && fabsf(v0 - 0.586f) < 0.01f && u1 > 0.89f && b[0] > 0.5f) {
-            if (tank.cu >= 0) return;
+            if (tank.cu >= 0) continue;
             tank = (BgPiece){first, cu, ct};
             tank_cmd = (int)i;
+            tank_y0 = b[2]; tank_y1 = b[3];
         } else if (u0 < 0.01f && fabsf(v0 - 0.875f) < 0.012f && u1 < 0.14f) word = (VoteBase){(int)i, si, {b[0], b[1], b[2], b[3]}, u0, v0, u1, v1};
+        else if (small_word) { if (word2.cmd < 0 || mine) word2 = (VoteBase){(int)i, si, {b[0], b[1], b[2], b[3]}, u0, v0, u1, v1}; }
         else if (b[0] > 0.58f && b[3] < -0.60f && b[2] > -0.85f && ns < MAXS) speed[ns++] = (BgPiece){first, cu, ct};  /* SPEED and its digits */
     }
     {   /* SR_BOOSTBARLOG=1 (tests): what was found, now and then; with nothing found, the HUD sheet's thin plates */
@@ -335,6 +405,22 @@ static void boost_gauge_frame(GxFrame* f) {
         if (log && gx_frames_presented() - last >= 240) {
             last = gx_frames_presented();
             rt_log("[boostbar] seat %u plates %d tank %d word %d speed %d base %d solo %d/%d", seat, np, tank_cmd, word.cmd, ns, base.cmd, g_solo_me, g_solo_seat);
+            if (base.cmd < 0) {   /* every flat draw by index count and texture size */
+                struct { uint32_t b; int w, h, n, sheet; } hist[24]; int nh = 0, cu3 = -1;
+                for (uint32_t i = 0; i < f->ncmds; i++) {
+                    GxCmd* c = &f->cmds[i];
+                    if (c->type == GXC_STATE) { cu3 = (int)c->a; continue; }
+                    if (c->type != GXC_DRAW || cu3 < 0) continue;
+                    GxTexture* tx = gx_texture_get(c->tex[0]);
+                    const int w = tx ? (int)tx->width : 0, h = tx ? (int)tx->height : 0, flat = f->unis[cu3].xfr[0x26] != 0;
+                    if (!flat && !(w == 512 && h == 512)) continue;
+                    int k = 0;
+                    while (k < nh && !(hist[k].b == c->b && hist[k].w == w && hist[k].h == h && hist[k].sheet == flat)) k++;
+                    if (k == nh) { if (nh == 24) continue; hist[nh].b = c->b; hist[nh].w = w; hist[nh].h = h; hist[nh].n = 0; hist[nh].sheet = flat; nh++; }
+                    hist[k].n++;
+                }
+                for (int k = 0; k < nh; k++) rt_log("[boostbar]   %d draws of %u indices, texture %dx%d, %s", hist[k].n, hist[k].b, hist[k].w, hist[k].h, hist[k].sheet ? "flat" : "3D");
+            }
             if (base.cmd < 0) {
                 int u2 = -1, t2 = -1, n = 0;
                 for (uint32_t i = 0; i < f->ncmds && n < 40; i++) {
@@ -370,6 +456,7 @@ static void boost_gauge_frame(GxFrame* f) {
                 }
         }
     }
+    if (word.cmd < 0) word = word2;  /* the many-player HUD has only the small word */
     bg_make(level);
     if (bg_tex_frame[level] < 0 || bg_tex_white < 0) return;
     bg_xl = bg_level_x(level);

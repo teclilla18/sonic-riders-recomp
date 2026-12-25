@@ -5042,3 +5042,14 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - Running Gear's boost: 41 % of the tank for two seconds, 4.9 seconds a full bar (user: 5.5 was a little long). NET_COMPAT 68.
 - `SR_BOOSTBARLOG=1`: what the boost bar found of the HUD (tests; another session reported that the bar does not show in an
   online room: open, next).
+- 2026-12-25. The boost bar did not show in an online room (reported by the state-sync session; the game's air meter showed).
+  Found with `SR_BOOSTBARLOG=1` in a two-player relay room (that session's tools/test_state_sync.py with --ss -1, both racers
+  on Running Gear): online, a frame carries every player's HUD set (the other players' unmoved and not shown; this machine's
+  own at the full-screen places, in the many-player HUD's sizes), and the bar took a second meter for a split screen and
+  stepped aside. Now the air meters' frames are the views, in reading order: online this machine's own is taken (as the start
+  charge gauge does), only its plates, frame and speed pieces are used (by the frame's height), a split screen still keeps the
+  game's meters; the many-player HUD's small BOOST word stands in for the large one. [tested: PC, two-player relay room,
+  pictures of both screens: the bar in each racer's colour, the air meter gone, no desync; single player unchanged.
+  Three and more players online and state sync not run here.]
+- tools/test_online_room.py --mode direct --players 2 reports a desync at frame 1821 (the vote) with every build tried, back
+  to v0.15.6-9: a matter of that script's scenario, not of this work. Not looked into.
