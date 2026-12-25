@@ -2354,4 +2354,8 @@ released, on PC, Switch, S23 and Mac, online included, and reported two things w
   four-device room the OLED was up to 340 frames behind in the races and back to 6-10 after each.
 - Not done: Switch docked, Switch 2, PS5, iPhone, Linux, 8 players, the Switch / Android installers with built
   characters, anything by hand. `voices/` was not made by the launcher's build in the throw-away folder [not looked into].
-
+- Add Silver and Blaze from the launcher made no voices/ folder (found in the pre-release checks): the launcher hands the
+  tool the folder that holds the three .cvm files, and the voice step alone looked for a files/ folder inside it (it had
+  only been run by hand on a whole unpacked disc). It now takes either, like the rest of the tool
+  (tools/zg_build_characters.py zg_voice_folder). [tested: the setup's own Python with -I on the three files read the
+  launcher's way: Silver 1 clip, Blaze 10 clips, both map markers; the launcher itself not rerun]

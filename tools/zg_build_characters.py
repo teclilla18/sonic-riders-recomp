@@ -254,10 +254,12 @@ def zg_voice_folder(a, name):
     if not os.path.isfile(os.path.join(src, "voice.ini")) or os.path.isfile(os.path.join(dst, "voice.ini")):
         return
     tag, bank = VOICES[name]
+    # the disc as Dolphin unpacks it (DATA/files/) or the bare .cvm files in one folder (the launcher reads just those)
+    files = os.path.join(a.data, "files") if os.path.isdir(os.path.join(a.data, "files")) else a.data
     work = tempfile.mkdtemp(prefix="zgvoice-")
     try:
         subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "zg_voice.py"),
-                        os.path.join(a.data, "files"), work, "--banks=" + (bank or "NONE"), "--spoken=" + tag], check=True)
+                        files, work, "--banks=" + (bank or "NONE"), "--spoken=" + tag], check=True)
         wanted = set()
         for line in open(os.path.join(src, "voice.ini"), encoding="utf-8", errors="replace"):
             if "=" in line and line.strip()[:1] not in ";#":
