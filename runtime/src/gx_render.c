@@ -1526,8 +1526,10 @@ static void racer_outline(int prim, int vat, uint32_t count, const uint8_t* vert
         g_gx.bp[0xE3] = 0xE3000000u | b | g << 12;
         g_gx.bp[0x40] = 1 | (3 << 1) | (ring ? 0 : 1 << 4);
         const float push = fabsf(P[5]) * (ring ? 0.75f : 0.45f) / (w * w);
-        for (int k = 0; k < 8; k++) {
-            const float th = 0.7853982f * (float)k, wave = 0.75f + 0.45f * sinf(t * (9.0f + (float)(k % 3)) + (float)k * 2.1f);
+        /* three copies a ring, the rings turned against each other: eight each made 16 more draws for every draw of
+         * the racer (about 1300 a frame) and the render thread fell to 30 fps while he boosted (user's log, 2026-12-24) */
+        for (int k = 0; k < 3; k++) {
+            const float th = 2.0943951f * (float)k + (ring ? 1.0471976f : 0.0f), wave = 0.75f + 0.45f * sinf(t * (9.0f + (float)(k % 3)) + (float)k * 2.1f);
             const float d = (ring ? 0.028f : 0.012f) * wave;
             const float p1 = P[1] - P[0] * d / w * cosf(th), p3 = P[3] - P[2] * d / w * (sinf(th) + (ring ? 0.25f : 0.0f)), p4 = P[4] - push;
             memcpy(&g_gx.xf_reg[0x21], &p1, 4); memcpy(&g_gx.xf_reg[0x23], &p3, 4); memcpy(&g_gx.xf_reg[0x24], &p4, 4);
@@ -2921,6 +2923,7 @@ static void charge_gauge_dump(GxFrame* f) {
 static volatile uint64_t g_gauge_ns;
 int gx_charge_gauge_native(void) { uint64_t t = g_gauge_ns; return t && platform_now_ns() - t < 500000000ull; }
 /* a copy of base with its four corners at clip points bl, br, tl, tr */
+static int g_gauge_anchor;  /* gx_boost_gauge.h: the screen edge the next pieces go with in wide modes */
 static int g_gauge_tex = -1;  /* >= 0: the next gauge_quad shows this whole texture in place of the base's */
 static void gauge_quad(GxFrame* f, const VoteBase* B, const float bl[2], const float br[2], const float tl[2],
                        const float tr[2], const float rgba[4]) {
@@ -2982,7 +2985,7 @@ static void gauge_quad(GxFrame* f, const VoteBase* B, const float bl[2], const f
             w.tex[0][0] = B->u1 > B->u0 ? (w.tex[0][0] - B->u0) / (B->u1 - B->u0) : 0.0f;
             w.tex[0][1] = B->v1 > B->v0 ? (w.tex[0][1] - B->v0) / (B->v1 - B->v0) : 0.0f;
         }
-        w.nrm[3] = (float)GX_ANCHOR_MIDDLE;
+        w.nrm[3] = (float)g_gauge_anchor;
         m->v[k] = w;
     }
     if (g_gauge_tex >= 0) m->draw.tex[0] = g_gauge_tex;
@@ -3251,6 +3254,7 @@ static void charge_gauge_draw(GxFrame* f, unsigned seat, VoteBase plain, VoteBas
     f->ncmds += ntail;
     free(tail);
 }
+#include "gx_boost_gauge.h"
 /* 640 x 480 game pixels to clip space */
 #define VX(px) ((float)(px) / 320.0f - 1.0f)
 #define VY(py) (1.0f - (float)(py) / 240.0f)
@@ -4314,6 +4318,7 @@ static void efb_copy(uint32_t v) {
         vote_layout_frame(g_frame);  /* online Track Select vote, native pieces (netplay.c vote_publish) */
         charge_gauge_dump(g_frame);
         charge_gauge_frame(g_frame);
+        boost_gauge_frame(g_frame);  /* Running Gear: the boost bar in place of the air meter */
         uint32_t ndraws = 0;
         for (uint32_t i = 0; i < g_frame->ncmds; i++) ndraws += g_frame->cmds[i].type == GXC_DRAW;
         uint64_t ts = rt_ticks();

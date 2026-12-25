@@ -4866,3 +4866,14 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   (4) Blaze: no fire halo on her in the level 1 attack (a shout; rr_anim.c psychic_hold), and no hurt line on entering a stage's
   automatic section: racer state 17 counted as a hit for the voice bank (char_slots.c); only state 22 and a landed attack do now.
   [both implemented, not reproduced in a test: state 17 as the automatic section is an inference from the report]
+- Running Gear boost bar (user: the boost gauge of the modern Sonic games, in this game's colours, at the bottom left, in place
+  of the air meter; no other game's files). `runtime/src/gx_boost_gauge.h` (`boost_gauge_frame`, after the start charge gauge):
+  plate, slot, cog, rings and the B button are drawn by code into our own textures; the fill follows air / the level's max air
+  (`shoes_boost_meter`), with a tail for what was spent, a white flash when air comes in, a glow, a running band and sparks in
+  a boost, a shine when full, a dim button when empty. The game's meter: its plates are folded away, its frame cut to the foot
+  under SPEED, the lap panel and the place move up 0.19 clip. One view only (a split screen keeps the game's meter);
+  `SR_NO_BOOST_GAUGE=1` turns it off. [tested: PC pictures, 4:3 and 1720x720 fit-to-screen: countdown, boost, drain, after.
+  Not played by hand; online and phones untested.]
+- Shadow's wings: 30 fps while boosting (user's log: 4439 draws a frame, 1428 state snapshots, render wait 20 ms). The red rim
+  (`racer_outline`, gx_render.c) drew every draw of his body 16 more times; now 6 (three a ring). [The draw count was
+  reproduced, the slowdown itself not (small test window): the frame rate on the user's screen is unconfirmed.]

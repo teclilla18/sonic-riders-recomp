@@ -381,6 +381,21 @@ int shoes_charge_meter(unsigned seat, float* needle, float* lo, float* hi) {
     return 1;
 }
 
+/* HUD (gx_boost_gauge.h): the boost bar of a racer on Running Gear in that seat: how full its tank is (0..1), whether
+ * it is boosting, and whether a boost can be paid now. 0 = no such racer there: the game's air meter stays. */
+int shoes_boost_meter(unsigned seat, float* fill, int* boosting, int* ready) {
+    if (seat >= 8) return 0;
+    const uint32_t racer = GAME_PLAYERS + seat * GAME_PLAYER_SIZE;
+    if (!shoes_local_racer(racer)) return 0;
+    const unsigned level = ld8(racer + 0x102Eu);
+    const int32_t air = (int32_t)ld32(racer + 0x984u), max = (int32_t)ld32(racer + 0x8DCu + 0x38u * level + 0x1Cu);
+    if (max <= 0) return 0;
+    *fill = air <= 0 ? 0.0f : air >= max ? 1.0f : (float)air / (float)max;
+    *boosting = (ld32(racer + 0xA28u) & 0x400u) != 0;
+    *ready = *boosting || *fill > 0.03f;
+    return 1;
+}
+
 static int32_t shoes_start_phase(void) {
     uint32_t kind = ld32(RACE_KIND);
     return kind >= 100 ? (int32_t)(ld32(RACE_PROGRESS) - kind) : 0;
