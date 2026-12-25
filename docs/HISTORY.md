@@ -5181,3 +5181,9 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   drawing (4-8 frames). A machine that leaves pictures out all the time no longer keeps a spare frame behind its own
   clock, and the playout wait drops faster after a hitch (docs/notes/state-sync.md "A machine that cannot draw 60
   pictures a second"). About one frame sooner on average, 4 frames at best [confirmed, PC]; not run on the Switch.
+- Switch: the game closed with an error at start-up once an added character's files were on the SD card (found on the OLED by
+  the state-sync session; crash report: st32r <- f_81959DB8 <- racer_pack_unpack <- char_slots_files <- mods_build_fst <-
+  disc_open). The pack unpacker runs the game's own decompressor while the disc is opened, before a guest thread exists, and
+  on the Switch the generated code takes the guest memory base from register x28, which only a guest thread had set.
+  racer_pack_unpack now calls ppc_enter_guest_thread() first (nothing on other platforms). [implemented; PC build and a
+  Blaze race unchanged; NOT built or run for the Switch here: for the session with the console to confirm]
