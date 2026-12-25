@@ -3,7 +3,7 @@
 // File offsets here stay relative to the NGIF base, with no guest pointers.
 #include "gear_icon.h"
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(NINJA2GLB_PORTABLE)  /* the Android app's packaging builds it for the phone */
 #include <algorithm>
 #include <bit>
 #include <cmath>

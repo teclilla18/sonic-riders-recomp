@@ -294,7 +294,7 @@ def main():
     # the model converter the character builder runs (tools/ninja2glb; setup/add_characters.ps1 builds it on a PC)
     ninja2glb = WORK / "libsr_ninja2glb.so"
     android_build.run([
-        str(ndk / "bin" / ("clang++" + exe)), f"--target={ABI.clang}", "-std=c++20", "-O2", "-static-libstdc++",
+        str(ndk / "bin" / ("clang++" + exe)), f"--target={ABI.clang}", "-std=c++20", "-O2", "-static-libstdc++", "-DNINJA2GLB_PORTABLE",
         "-Wl,-z,max-page-size=16384", str(ROOT / "tools/ninja2glb/ninja2glb.cpp"),
         str(ROOT / "tools/ninja2glb/gear_icon.cpp"), "-o", str(ninja2glb),
     ])
