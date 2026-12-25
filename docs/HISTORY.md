@@ -5056,8 +5056,11 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   whole-file clash): stored like main again, the real difference is the 34 pace lines. Research online number: 1066.
 - Tested on PC, default mode, races to the finish: 2 copies (60 ms line) with Silver as the second player's racer, two
   races, places the same on both [confirmed]. 3 copies (0 / 150 / 80 ms, 10 ms jitter) with Blaze as the host's racer:
-  first race, places the same on all three [confirmed]; then stopped by hand, because the user had opened their own game
-  (four games at once: 16-20 fps in the test copies).
+  two races, places the same on all three, about 60 fps [confirmed] (a first try was stopped by hand: another game was
+  opened on the PC, and four games at once ran at 16-20 fps). Classic fallback (host `SR_SS=0`, Soap Shoes Sonic and
+  Super Shadow, 60 ms): no state sync, a full race and the way back to the menu, the same finish frames and standings on
+  both, no loss of sync reported in 6,600 frames [confirmed].
 - This file passed the guard's 512 KB limit with the merge: the entries of 2026-10-26 to 2026-10-30 moved, unchanged, to
   `docs/archive/history-2026-10-26_to_30.md`.
-- NOT run on the merged build yet: 8 copies, the classic fallback (`SR_SS=0`), Turbulence with Y in a room, the phone.
+- NOT run on the merged build yet: 8 copies (the shared rule since today: at most three test games at once),
+  Turbulence with Y in a room, both added characters in one room, the phone.

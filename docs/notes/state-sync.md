@@ -723,9 +723,11 @@ kept as a fallback, NET_COMPAT bump (2 weeks).
 
 main's Silver, Blaze, hold to boost, boost bar and Turbulence with Y are merged in (research number 1066). The
 welcome's byte 7: Chaos Emerald options bits 0-5, Turbulence with Y bit 6, classic races bit 7. Checked on PC in the
-default mode: Silver as the second player's racer (2 copies, two races) and Blaze as the host's racer (3 copies, one
-race): places the same on every copy [confirmed]. Not run on this merge yet: 8 copies, the classic fallback,
-Turbulence with Y in a room, both added characters in one room (`SR_CHARSLOT` sets one racer), the phone.
+default mode: Silver as the second player's racer (2 copies, two races) and Blaze as the host's racer (3 copies, 0 /
+150 / 80 ms with jitter, two races): places the same on every copy, about 60 fps [confirmed]. Classic fallback (host
+`SR_SS=0`): a full lockstep race and the return to the menu, same finish frames and standings on both, no loss of
+sync reported [confirmed]. Not run on this merge yet: 8 copies, Turbulence with Y in a room, both added characters
+in one room (`SR_CHARSLOT` sets one racer), the phone.
 
 ## Reproduce
 
