@@ -295,3 +295,28 @@ activity with advancing render frames. The race and overlay changes were tested 
 - Release-signed: `build/standalone/sign-release-armv7.ps1`. Tested on the S23 in 32-bit only (race ~43-47 fps).
 
 The v0.12.1 64-bit No-PC ZIP passed fresh build, in-place update, and a complete S23/Windows race. The separate ARMv7 PowerVR test passed startup on the S23 and awaits a full Redmi A3 race in #45.
+
+## Silver and Blaze, built on the phone (2026-12-25)
+
+The user's rule for v0.16.0: players of this app must be able to add Silver and Blaze by themselves.
+
+- **Button "Add Silver and Blaze"** on the setup screen (`SetupActivity.charactersAction`), at any time once the game is
+  ready: a short explanation, then the system file picker. `Installer.startCharacters` copies the picked document to
+  `zero-gravity.import` in the game data folder (the disc tool needs a file it can seek in), checks the space (image +
+  4.5 GB), runs `add_characters_on_phone.py` under the packaged Python and shows its `<percent>|<stage>` lines in the
+  same progress card. The copy is deleted as soon as it has been read, and in every failure path.
+- **No new disc reader:** the packaged decomp-toolkit (`libsr_dtk.so`, 1.8.4) reads Wii images itself: `vfs cp
+  <image>:files/Image1.cvm <folder>` (ISO, WBFS, RVZ, WIA, CISO, GCZ through its disc library). The three archives are
+  3.4 GB together; on the S23 each took a few seconds.
+- **The builder is the PC's:** `tools/zg_build_characters.py` with `zg_refit_racer.py`, `zg_voice.py`, `zg_intro.py` and
+  `tools/zg_templates` are in the tool bundle (package_poc.py `DISC_TOOLS`, so a change to them refreshes the tools
+  without invalidating a prepared game). `libsr_ninja2glb.so` is tools/ninja2glb built with the NDK
+  (`-DNINJA2GLB_PORTABLE`: its model reader was compiled on Windows only; `-ffile-prefix-map`: no host paths).
+- **`char_slots.txt` is in the bundle's config now.** Without it the game built on the phone had no character-slot hooks
+  and a race with an added character crashed while loading (SIGSEGV in the game's copy routine, a wild pointer). It
+  changes the module key: every phone rebuilds its game once after this update.
+- Tested on the Galaxy S23 Ultra (arm64): the image (4.4 GB ISO) sent the picked-document way by the test switch
+  (`am start ... --es zg_test <name in the app's folder> --ez zg_copy true`); one minute; the same body packs as the PC
+  launcher's, byte for byte; then online as Blaze against a PC as Silver, 3 races, places the same.
+- Not tested: a 32-bit phone (the armv7 app gets the same tools; Python there is 3.11), the picker by hand, a
+  provider that only streams, WBFS / RVZ images, cancelling during the copy.
