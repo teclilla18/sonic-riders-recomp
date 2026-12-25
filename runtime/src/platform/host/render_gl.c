@@ -1267,7 +1267,7 @@ static const char k_post_blur[] =  /* 9-tap Gaussian in 5 linear fetches */
     "  o = vec4(c, 1.0);\n"
     "}\n";
 static const char k_post_comp[] =
-    "in vec2 v_uv; out vec4 o;\n"
+    "in vec2 v_uv; out vec4 o; uniform vec2 u_shock;\n"
     "uniform sampler2D u_scene, u_b0, u_b1, u_b2, u_b3, u_ao, u_rays, u_sh, u_dep, u_dofb, u_sky; uniform float u_bloom, u_aos, u_sb, u_ray, u_shs;\n"
     "uniform sampler2D u_panorama; uniform vec4 u_skyp,u_skyx,u_skyy,u_skyz; uniform float u_skyMix, u_cloudTurn, u_skyBlue;\n"
     "uniform float u_focus, u_clarity, u_scatter, u_shadowDetail, u_skyDetail; uniform vec4 u_grade; uniform vec4 u_dz; uniform vec4 u_rm; uniform sampler2D u_ssr; uniform float u_wet, u_neon;\n"
@@ -1297,7 +1297,17 @@ static const char k_post_comp[] =
     "}\n"
     "vec3 gt3(vec3 x) { return vec3(gt1(x.r), gt1(x.g), gt1(x.b)); }\n"
     "void main() {\n"
-    "  vec4 s = textureLod(u_scene, v_uv, 0.0);\n"
+    /* a rail boost's shockwave: a ring that runs outwards from him and bends the picture, its colours a little apart */
+    "  vec4 s;\n"
+    "  if (u_shock.x >= 0.0) {\n"
+    "    vec2 d = (v_uv - vec2(0.5, 0.42)) * vec2(u_shock.y, 1.0);\n"
+    "    float r = length(d), open = 1.0 - (1.0 - u_shock.x) * (1.0 - u_shock.x), fade = 1.0 - u_shock.x;\n"
+    "    float x = (r - open * 1.15) / (0.07 + 0.10 * open);\n"
+    "    float bend = x * exp(-x * x) * 0.075 * fade - 0.035 * fade * fade * fade * smoothstep(0.0, 0.5, r);\n"
+    "    vec2 o2 = d / max(r, 1e-4) * bend / vec2(u_shock.y, 1.0);\n"
+    "    s = vec4(textureLod(u_scene, v_uv + o2 * 1.18, 0.0).r, textureLod(u_scene, v_uv + o2, 0.0).g, textureLod(u_scene, v_uv + o2 * 0.82, 0.0).b, 1.0);\n"
+    "    s.rgb += vec3(0.07, 0.09, 0.11) * exp(-x * x * 2.0) * fade;\n"
+    "  } else s = textureLod(u_scene, v_uv, 0.0);\n"
     "  float d0 = 1.0, dist = 1e9;\n"
     "  if (u_rm.y > 0.0 || u_rm.z > 0.0 || u_clarity > 0.0 || u_scatter > 0.0 || u_skyDetail > 0.0 || u_skyMix != 0.0) {\n"
     "    d0 = textureLod(u_dep, v_uv, 0.0).r;\n"
@@ -1927,6 +1937,7 @@ static int night_needed(void) {
     return g_settings.neon_auto && (g_settings.neon > 0 || g_settings.wet > 0 || g_settings.rain > 0);
 }
 static float g_post_time;  /* animation follows game frames, including interpolated poses */
+static float g_post_shock = -1.0f;  /* GxFrame shock */
 static float g_post_sb;  /* this frame's speed blur amount (GxFrame speed_blur) */
 
 #ifdef _WIN32
@@ -2612,6 +2623,7 @@ static void post_process(const GxUniforms* u3d) {
     }
     float effects = g_in_race ? g_settings.pc_effects * 0.01f : 0;
     p_glUniform2f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_fx"), effects, effects * g_post_sb);
+    p_glUniform2f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_shock"), g_in_race ? g_post_shock : -1.0f, (float)w / (float)(h > 0 ? h : 1));
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_sb"), g_post_sb * (float)g_settings.speed_blur / 100.0f);
     p_glUniform1f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_bloom"), bloom * 0.72f);  /* 100% = the first build's 45% (above was too much) */
     p_glUniform4f(p_glGetUniformLocation(g_pp_prog[PP_COMP], "u_grade"), exp2f(
@@ -3584,6 +3596,7 @@ static void execute(GxFrame* f) {
 #endif
     g_post_time = (float)(f->picture_tick % 100000u) + (g_ip_on ? g_ip_t - 1.0f : 0.0f);
     g_post_sb = g_photo_draw ? 0 : f->speed_blur;
+    g_post_shock = g_photo_draw ? -1.0f : f->shock;
     g_post_has_sun = f->has_sun;
     g_post_amb = f->ambient;
     memcpy(g_post_sun, f->sun, sizeof g_post_sun);

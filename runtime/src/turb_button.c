@@ -1,0 +1,73 @@
+/* Turbulence by button (Gameplay option, on by default): a player is no longer pulled into another racer's
+ * turbulence. While the game would pull them in, their view shows a Y button, and pressing Y enters it.
+ *
+ * How the game enters turbulence: the stream behind a racer is a track surface of its own, type 24 (racer +0x6C0,
+ * u16). A racer who touches it goes through one of three copies of the same entry code (fn 818616B8, and the type 24
+ * cases at 8185CD20 and 8185F4A4 of the two surface functions 8185BB4C / 8185E1A8), which sets the status bit 0x800
+ * (+0xBA8), puts the racer on the surface and starts the wind effect; the riding states then see the bit and switch
+ * to state 16 (+0x1034). A racer on the Heavy Bike is never given that surface, so none of this runs for it.
+ *
+ * Before that, the racer's step (fn 81810A20) asks the streams first (fn 818BFB44): a hit takes the place of the
+ * track's own collision for that step, and a second question starts the pull towards the stream (rumble, speed).
+ *
+ * The hooks (config/GXEE8P/patches.txt) stand after those two questions and, as a second lock, at the top of the
+ * three entry sites: turb_button_gate() says whether the stream is left out this step. For a player kept out the
+ * answers become "no hit", so the step goes on with the plain track: no pull, no rumble, no entry (leaving out the
+ * entry alone, the first version, kept the pull and cost the racer its track collision: user's play test,
+ * 2026-12-24). With the option off, for computer racers and for gears the game keeps out, the game runs as before.
+ *
+ * It decides from game memory (the racer, its controller struct) and one setting, on game steps: the same on every
+ * machine of an online room, which uses the host's setting (settings_fix_turb_button, netplay.c), and in a
+ * recording. The prompt (turb_button_prompt, drawn by gx_render.c in the player's own view) is picture only. */
+#include <stdint.h>
+#include <stdlib.h>
+#include "game_addrs.h"
+#include "runtime.h"
+#include "settings.h"
+
+#define PAD_STRUCTS    0x801AF9F0u   /* the game's controller structs, 0x30 per port; racer +0x0 points to its own */
+#define PAD_STRUCT_SZ  0x30u
+#define PAD_HELD       0x8u          /* u32: held buttons */
+#define PAD_Y          0x0008u       /* B 0x0002, X 0x0004 (boost_hold.c), Y 0x0008 */
+#define R_CPU          0xBCu         /* u8: not 0 = a computer racer (the attract demo's racers too) */
+#define R_INDEX        0x1029u       /* u8: racer number 0-7 */
+#define R_STATE        0x1034u
+#define SCENE_STEP     0x8021BB64u   /* counts the scene's game steps */
+#define PROMPT_STEPS   4u            /* the prompt stays this many steps after the last refused entry (no flicker) */
+
+static uint32_t g_refused[8];        /* SCENE_STEP + 1 of the last entry kept back, 0 = none (picture only) */
+static int g_log = -1;
+
+/* 1 = this racer stays out of the turbulence it has just touched (the prompt shows); 0 = the game goes on */
+int turb_button_gate(uint32_t racer) {
+    if (!settings_turb_button() || ld8(racer + R_CPU)) return 0;
+    uint32_t n = ld8(racer + R_INDEX), pad = ld32(racer);
+    if (n >= 8) return 0;
+    uint32_t held = 0;
+    if (pad >= PAD_STRUCTS && pad < PAD_STRUCTS + 8 * PAD_STRUCT_SZ && (pad - PAD_STRUCTS) % PAD_STRUCT_SZ == 0)
+        held = ld32(pad + PAD_HELD);
+    if (g_log < 0) g_log = getenv("SR_TURB_LOG") != NULL;
+    if (g_log)
+        rt_log("[turb] step %u racer %u state %u held %04X: %s", ld32(SCENE_STEP), n, ld8(racer + R_STATE), held,
+               held & PAD_Y ? "enters" : "kept out");
+    if (held & PAD_Y) {
+        g_refused[n] = 0;
+        return 0;
+    }
+    g_refused[n] = ld32(SCENE_STEP) + 1;
+    return 1;
+}
+
+/* picture: does this racer's view show the Y button now? (SR_TURB_SHOW=1: always, to check where it sits) */
+int turb_button_prompt(unsigned racer_index) {
+    static int show = -1;
+    if (show < 0) show = getenv("SR_TURB_SHOW") != NULL;
+    if (show) return racer_index < 8;
+    if (racer_index >= 8 || !g_refused[racer_index] || !settings_turb_button()) return 0;
+    uint32_t now = ld32(SCENE_STEP) + 1;
+    if (now < g_refused[racer_index] || now - g_refused[racer_index] > PROMPT_STEPS) {
+        g_refused[racer_index] = 0;
+        return 0;
+    }
+    return ld8(GAME_PLAYERS + racer_index * GAME_PLAYER_SIZE + R_CPU) == 0;
+}

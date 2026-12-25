@@ -587,7 +587,7 @@ to turn on? If this is going to be replacing how online works"). So:
 
 - A room's races run on state sync unless its **host** has `SR_SS=0` (a fallback no menu shows; on a phone or a
   console it goes in `env.txt`). The menus stay lockstep as before.
-- The host's choice travels in the welcome (byte 7, bit 0x80; the Chaos Emerald options keep bits 0-6), and
+- The host's choice travels in the welcome (byte 7, bit 0x80; the Chaos Emerald options keep bits 0-5, Turbulence with Y has bit 6), and
   `g_ss_room` holds it for the session: every machine of a room does the same whatever its own setting.
 - Checked [confirmed, PC, two copies]: nothing set = state sync on both; host with `SR_SS=0` = lockstep races on
   both (7,172 checksums); guest with `SR_SS=0` = state sync on both. Through the real online server with no
@@ -718,6 +718,14 @@ with 25 ms jitter (two copies): an owner's frame was 4 to 10 frames old when fir
 Rough phases after this prototype: wire format + smoothing + 3-8 seats (2 weeks); racer interactions and the race
 flow from start to results and back to the room (3 weeks, most of the risk); devices, real-internet tests, lockstep
 kept as a fallback, NET_COMPAT bump (2 weeks).
+
+## Up to date with main's 66 (2026-12-24, night)
+
+main's Silver, Blaze, hold to boost, boost bar and Turbulence with Y are merged in (research number 1066). The
+welcome's byte 7: Chaos Emerald options bits 0-5, Turbulence with Y bit 6, classic races bit 7. Checked on PC in the
+default mode: Silver as the second player's racer (2 copies, two races) and Blaze as the host's racer (3 copies, one
+race): places the same on every copy [confirmed]. Not run on this merge yet: 8 copies, the classic fallback,
+Turbulence with Y in a room, both added characters in one room (`SR_CHARSLOT` sets one racer), the phone.
 
 ## Reproduce
 

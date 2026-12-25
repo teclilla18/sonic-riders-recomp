@@ -112,10 +112,14 @@ OWN_ART = {
     "android/touch_icons/stick_base.png": "7279efbd5b60980cf5af16cb5a1c6666f34a1455",
     "android/touch_icons/stick_knob.png": "181e6e6f4882716c1c743ee5fdd85286224dd6dc",
     "android/touch_icons/tornado_lr.png": "5ab1c2552a4a15757d974abf7aa8e87226a2b441",
-    "android/touch_icons/switch_x.png": "b4d3ab24e0c559fc80689a2885d5d0720056d5fb",  # the maintainer's X button (2026-12-17)
-    "android/touch_icons/switch_y.png": "9939bc546298b15648a66aab86f7bc2989f26abc",  # the maintainer's Y, L, R, Z (2026-12-18)
-    "android/touch_icons/shoulder_l.png": "4500ccccd0835ae6ec520ec3a99ab941692761d0",
-    "android/touch_icons/shoulder_r.png": "d9743cb61b25db09a3da4eb4a50c7975287c1e13",
+    "android/touch_icons/switch_x.png": "b4d3ab24e0c559fc80689a2885d5d0720056d5fb",  # the maintainer's X button (2026-12-17)
+
+    "android/touch_icons/switch_y.png": "9939bc546298b15648a66aab86f7bc2989f26abc",  # the maintainer's Y, L, R, Z (2026-12-18)
+
+    "android/touch_icons/shoulder_l.png": "4500ccccd0835ae6ec520ec3a99ab941692761d0",
+
+    "android/touch_icons/shoulder_r.png": "d9743cb61b25db09a3da4eb4a50c7975287c1e13",
+
     "android/touch_icons/trigger_z.png": "fcfdcf14ec097c55f6d1fe65ab1f35f0c3bb67f7",
 }
 
@@ -154,7 +158,17 @@ BIG_SOURCE = {"runtime/src/third_party/dr_flac.h": {"272d110d41977fbda711512da91
                                                      "025caf9e45afdf6ac8daaeeb7495e6c0520d3db7"}}   # a Windows checkout (CRLF)
 
 
+# Two sound effects that are not from the game (the user's decision, 2026-12-22: "everything on the repo"): cut from
+# "Flamethrower.wav" by sidequesting, CC0 (https://freesound.org/people/sidequesting/sounds/494085/). Exactly these
+# files with exactly this content; any other .wav is still refused.
+OWN_SOUND = {
+    "tools/zg_templates/characters/Blaze/fire-ball.wav": "6b2932bc54bd6cb0eee21472451197d05559457a",
+    "tools/zg_templates/characters/Blaze/fire-boost.wav": "5c9f814feb630547d04c4bbac50baa0879b34989",
+}
+
 def check(path, data, past=False):
+    if OWN_SOUND.get(path) == hashlib.sha1(data).hexdigest() and data[:4] == b"RIFF" and len(data) <= MAX_BYTES:
+        return []
     if past and hashlib.sha1(data).hexdigest() in PAST_ART.get(path, ()) and (data[:8] == b"\x89PNG\r\n\x1a\n" or data[:3] == b"\xff\xd8\xff") and len(data) <= MAX_BYTES:
         return []
     if OWN_ART.get(path) == hashlib.sha1(data).hexdigest() and (data[:8] == b"\x89PNG\r\n\x1a\n" or data[:3] == b"\xff\xd8\xff") and len(data) <= MAX_BYTES:

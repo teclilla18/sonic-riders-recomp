@@ -36,9 +36,9 @@ int ach_own_items(AchItem* out, int max);   /* still to get first, then the unlo
 void ach_init(void);               /* game thread, after settings_load */
 void ach_frame(void);              /* game thread, once per game step */
 
-/* "Original rules" on the game's own Mode Select, right of the rows: stick right reaches it, A switches it. */
-int ach_menu_button(int* focused);          /* 1 while it is on screen, 2: the small list beside the pause menu; focused: 0 the game's rows, 1 the button, 2 the list */
-int ach_menu_row(void);                     /* the list's row under it (down / up) */
+/* The list on the game's own Mode Select, right of the rows, and beside the pause menu: stick right reaches it. */
+int ach_menu_list(int* focused);            /* 0 not on screen, 1 Mode Select, 2 the small one beside the pause menu; focused: it has the stick */
+int ach_menu_row(void);                     /* the chosen row */
 unsigned ach_list_serial(void);             /* changes with the list */
 unsigned ach_menu_sound(void);              /* the game's menu sound to play now, 0 = none (netplay.c) */
 

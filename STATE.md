@@ -6,6 +6,24 @@ and v0.15.7 race together. All platforms built from the tag; cold Sandbox PASS (
 (PC-assisted app); the Mac game from the build before. Not run: Switch, Switch 2, PS5, iPhone / iPad, No-PC apps.
 **v0.15.6 is RELEASED (2026-12-23, tag at 82da9aab).** Everything below marked "in v0.15.6" is public now.
 
+## Silver, Blaze and the Running Gear boost work (merged to main 2026-12-24, not released)
+
+**Implemented and tested on PC (scripted races, pictures), not accepted yet, nothing by hand, online and other platforms untested:**
+added characters Silver and Blaze (second Player Entry page; docs/notes/custom-characters.md), their boards from the maintainer's
+OBJ files (tools/obj2glb.py), hold to boost and the boost bar for Running Gear (runtime/src/gx_boost_gauge.h,
+docs/notes/running-shoes.md), Shadow's wing rim at 6 copies. Online version 66. Their content (characters/, gear/, voices/)
+is local and outside git; what may ship is listed in docs/notes/release-readiness.md.
+Open: Silver's Player Entry card once seen empty (not reproduced); the wings' frame rate on a large screen is unconfirmed;
+Blaze's hurt line in automatic sections (state 17 left out, an inference); Silver's level 1 attack not reached in a test.
+
+## Turbulence with Y (2026-12-24, on main, not released)
+
+**Implemented:** option `turb_button`, on by default: a player enters another racer's turbulence with Y; a Y button shows
+right of the middle (moved up 2026-12-24), while the game would have pulled them in (turb_button.c, docs/notes/turbulence.md). Computer racers and
+Heavy Bike as before; online the host's choice. **NET_COMPAT 65**. **Tested** on Windows
+only, scripted (docs/HISTORY.md 2026-12-24): off = the old game checksum for checksum, on with / without Y, two-player split,
+an online room of two. **Accepted** (user played it on PC, 2026-12-24). **Not tested:** other platforms (not compiled).
+
 ## RecompLauncher support (2026-12-23, merged to main, not released)
 
 **Implemented:** Play starts the game, setup with progress, updates without the disc, settings page, Linux and Mac zips.
@@ -25,7 +43,7 @@ Switch, Switch 2 and Android. **Not tested:** hands-on play, phones and consoles
 **Pictures** (merged to main 2026-12-24, not released): each shows its picture from the `achievements` folder beside the game, or a
 numbered coin while it has none; all setups copy the folder. The user supplies them. **Tested** on Windows only with made-up pictures.
 RetroAchievements (sign-in, their list) was removed 2026-12-24, never released: their set is for the European disc.
-**Original Rules** (Mode Select, F1 > Achievements) stays.
+**Look** (2026-12-24, merged to main 2026-12-24, not released): the game's own menu style; the Original Rules switch is removed. **Tested** on Windows only, scripted.
 
 ## Story Mode picker: up to four players in split screen (2026-12-23, in v0.15.7)
 
@@ -66,7 +84,7 @@ NET_COMPAT **50** (v0.15.5 was 49): old and new versions cannot meet online, so 
   **Tested** once on
   a 3440x1440 screen (the user saw no black flash). Alt+Tab, scaled displays and multi-monitor not tested.
 - **PS5 alpha** ships with each release (section below).
-- Not in it: Silver and Blaze, the state-sync online mode (`claude/state-sync`).
+- Not in it: the state-sync online mode (`claude/state-sync`). (Silver and Blaze came to main later, see above.)
 - **PowerVR phones** (user: in, 2026-12-23): touch icons in rows (start crash) and the EFB image made to measure (#45).
 
 ## Release build and test
@@ -138,6 +156,15 @@ included). Each release: build the PS5 zip too and say it was not run on hardwar
 
 ## Next tests and open work
 
+- Added characters (branch `claude/blaze-character`, not released): character slots with real ids 17+ are
+  implemented and PC tested (Blaze, a community mod, races in id 17 on Amy's animations and board, silent, reachable
+  on Player Entry's second page: R / L slides the grid, added characters fill it in `order`, "?" tiles the rest). Her
+  card shows her own picture (`card.png`, user-supplied fan art) and name plate (PC tested). Added gears (gear.ini)
+  work too. Open: her stats, online, 2+ local players on the page,
+  attack-motion check of the head fix, Silver on slots. docs/notes/custom-characters.md "Character slots" / "Blaze".
+
+- No-PC Android apps for v0.15.0: merge `claude/release-8p` into the No-PC line (`claude/nopc-thor-drift`, clean
+  merge), version code 34+, release signing needs the user's OK, then an S23 run.
 - Eight players: more live rounds with real players on separate networks; results artwork and pacing with 8
   racers; docs/notes/eight-players.md.
 - Switch 2 online needs a hardware run before it can be switched on again; Switch 1 cannot hold 8 racers at speed.

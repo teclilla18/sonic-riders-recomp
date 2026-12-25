@@ -129,7 +129,8 @@ enum { REC_EMERALD_START_50 = 16384, REC_ONLINE_CPUS = 32768, REC_NO_RING_CAPSUL
  * Limit Break part on, and online only Super Sonic on the Super tuning: exactly how it was made */
 enum { REC_EMERALD_BOOST_25 = 1 << 21, REC_LB_NO_SPEED = 1 << 22, REC_LB_NO_HOLD = 1 << 23, REC_LB_NO_RINGS = 1 << 24,
        REC_LB_NO_COST = 1 << 25, REC_EMERALD_TUNING_ONLINE = 1 << 26, REC_EMERALD_START_60 = 1 << 27,
-       REC_RUNNING_GEAR_STATS = 1 << 28 /* not in older recordings: the Shoes ride with the skate gear's own stats */ };
+       REC_RUNNING_GEAR_STATS = 1 << 28 /* not in older recordings: the Shoes ride with the skate gear's own stats */,
+       REC_TURB_BUTTON = 1 << 29 /* Turbulence with Y (turb_button.c); older recordings: the game's automatic entry */ };
 static uint32_t rec_super_opts(void) {
     unsigned o = settings_super_opts();
     return (o & SUPER_OPT_BOOST_25 ? REC_EMERALD_BOOST_25 : 0u) | (o & SUPER_OPT_LB_SPEED ? 0u : REC_LB_NO_SPEED) |
@@ -168,7 +169,7 @@ static void rec_open(const char* path, int flags) {
           (g_online_rules && !g_legacy_intro ? REC_INTRO_ZONES : 0u) |
           (g_online_rules && !g_legacy_ranks ? REC_FINISH_RANKS : 0u) |
           (g_online_rules && !g_legacy_clock ? REC_FINISH_CLOCK : 0u) |
-          (settings_boost_hold() ? 16u : 0u) |
+          (settings_boost_hold() ? 16u : 0u) | (settings_turb_button() ? REC_TURB_BUTTON : 0u) |
           (settings_ring_replenish() ? 32u : 0u) | (settings_super_flight() ? 64u : 0u) |
           (settings_super_classic() ? 0u : REC_BALANCED_SUPER |
           (settings_legacy_super_balance() ? 0u : REC_SUPER_RING_BUFF)) |
@@ -211,6 +212,7 @@ static int rep_open(const char* path) {
     if (get32(h + 16) & 8) g_online_rules = 1;  /* the online rules changed the controllers: replayed with them */
     settings_fix_ring_cap(get32(h + 16) & 4 ? 999 : 100);  /* the recorded ring cap: game state */
     settings_fix_boost_hold(get32(h + 16) & 16 ? 1 : 0);   /* and Hold to boost (older recordings: off) */
+    settings_fix_turb_button(get32(h + 16) & REC_TURB_BUTTON ? 1 : 0);  /* and Turbulence with Y (older: off) */
     settings_fix_ring_replenish(get32(h + 16) & 32 ? 1 : 0);  /* and Ring Replenish (older: off) */
     settings_fix_super_flight(get32(h + 16) & 64 ? 1 : 0);    /* and Super Sonic flight (older: off) */
     uint32_t super_flags = get32(h + 16);
@@ -911,7 +913,9 @@ static void net_send_welcome(int p) {
                                (settings_ring_replenish() ? 4 : 0) | (settings_super_flight() ? 8 : 0) |
                                (settings_super_classic() ? 16 : 0) | (g_online_cpus ? 32 : 0) |
                                (g_online_ring_caps ? 0 : 64) | (g_online_fair_caps ? 128 : 0)),
-                     (uint8_t)((settings_super_opts() & 0x7F) | (ss_env() ? 0 : 0x80))};  /* byte 7: the Chaos Emerald options (settings.h SUPER_OPT_*); 0x80: classic races (g_ss_room) */
+                     /* byte 7: the Chaos Emerald options (settings.h SUPER_OPT_*, bits 0-5); bit 6: Turbulence with Y;
+                      * bit 7: classic races (g_ss_room) */
+                     (uint8_t)((settings_super_opts() & 0x3F) | (settings_turb_button() ? 64u : 0u) | (ss_env() ? 0 : 0x80u))};
     float k = settings_game_k();
     uint32_t kb;
     memcpy(&kb, &k, 4);
@@ -2006,7 +2010,8 @@ static int net_connect(const char* spec) {
                 settings_fix_ring_replenish(m[6] & 4 ? 1 : 0);  /* and Ring Replenish */
                 settings_fix_super_flight(m[6] & 8 ? 1 : 0);    /* and Super Sonic flight */
                 settings_fix_super_classic(m[6] & 16 ? 1 : 0);  /* and Classic Super Sonic */
-                settings_fix_super_opts(m[7] & 0x7F);           /* and the Chaos Emerald options */
+                settings_fix_super_opts(m[7] & 0x3F);           /* and the Chaos Emerald options */
+                settings_fix_turb_button(m[7] & 64 ? 1 : 0);    /* and Turbulence with Y */
                 g_ss_room = !(m[7] & 0x80);                     /* and how the races run */
                 g_online_cpus = m[6] & 32 ? 1 : 0;              /* and CPU racers */
                 g_online_ring_caps = m[6] & 64 ? 0 : 1;         /* and the 100-ring capsules */
@@ -2088,18 +2093,21 @@ static void log_room_rules(void) {
     rt_log("[room-rules] P%d cap=%d hold=%d replenish=%d flight=%d super-classic=%d local-auto-spin=%d emerald-opts=%02X",
            g_me+1, settings_ring_cap(), settings_boost_hold(), settings_ring_replenish(),
            settings_super_flight(), settings_super_classic(), settings_auto_spin(), settings_super_opts());
-    rt_log("[room-rules] CPU racers %s, 100-ring capsules %s", g_online_cpus ? "on" : "off",
-           g_online_ring_caps ? "on" : "off");
+    rt_log("[room-rules] CPU racers %s, 100-ring capsules %s, turbulence with Y %s", g_online_cpus ? "on" : "off",
+           g_online_ring_caps ? "on" : "off", settings_turb_button() ? "on" : "off");
 }
 
 void netplay_connect(void) {  /* main(), after the memory card is loaded, before the game runs */
     const char* net = getenv("SR_NET");
-    if (g_active) settings_room_rules();
     if (g_active) settings_fix_ring_cap(settings_ring_cap());  /* the ring cap too (a replay's is kept) */
     if (net) {
         settings_fix_boost_hold(settings_boost_hold());  /* the host's (joiners: replaced by WELCOME); Super Sonic only with Limit Break */
+        settings_fix_turb_button(settings_turb_button());
         settings_fix_ring_replenish(settings_ring_replenish());
-    } else if (g_active) settings_fix_boost_hold(settings_boost_hold());
+    } else if (g_active) {
+        settings_fix_boost_hold(settings_boost_hold());
+        settings_fix_turb_button(settings_turb_button());  /* a recording keeps what it is made with (a replay: its own, fixed already) */
+    }
     if (net && (!strncmp(net, "host:", 5) || !strcmp(net, "inet:host") || !strcmp(net, "lan:host")))
     {
         settings_fix_super_flight(settings_super_flight_setting());  /* a host offers its own choice (sent in WELCOME) */
@@ -2529,7 +2537,7 @@ void f_80089120(Cpu* c);
 uint32_t mode_online_accept(Cpu* c, uint32_t work, uint32_t buttons) {
     native_seed_addr = c->r[13] - 0x7E48u;  /* known from the first Mode Select frame on, whatever is pressed */
     { unsigned ach_menu_sound(void), id = ach_menu_sound();
-      if (id) { Cpu s = *c; s.r[3] = id; f_80089120(&s); } }  /* the Original rules button (achievements.c) */
+      if (id) { Cpu s = *c; s.r[3] = id; f_80089120(&s); } }  /* the achievement list beside the rows (achievements.c) */
     if (!mode_online_selected || !mode_online_enabled(work)) return buttons;
     if (press_frame) return 0;
     if (!(buttons & 3) || ((buttons & 2) && !online_choices))

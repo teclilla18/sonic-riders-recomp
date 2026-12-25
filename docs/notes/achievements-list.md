@@ -11,14 +11,21 @@ Offline, no account, on every platform. The code is `runtime/src/own_ach.c` (wha
   The save's date (+0x6B8) changes with every save, so a file keeps the last date and the play time: the same date, or a play
   time that did not go back, is the same save.
 - What a save already holds (stories, cups, missions, junk, gear, characters) is given at its first look, as one message.
-- A race counts only if nothing on the Cheats page was on at any time in it. Riders Rebuilt's rules and Original Rules
-  both count. A mod that changes the game's rules pauses everything.
+- A race counts only if nothing on the Cheats page was on at any time in it. Every rule option
+  counts. A mod that changes the game's rules pauses everything.
 - In an online room your own racer still earns the driving ones and the three online extras; the save is not looked at (a room
   races on the host's).
 - None is secret (user, 2026-12-24): every one shows its name and what to do.
 - "Rebuilt" needs every other one except the online extras.
 - "Good as Gold" and "Chaos Control" come together: the game gives the Chaos Emerald gear for 100 gold medals. Our Chaos
   Emerald option does not give either.
+
+## Look
+
+The game's own menus (user, 2026-12-24): slanted blue plates with a dark left end on Mode Select, the pause menu's box beside
+it, a plate that slides up as the pop-up (gold for the last one). menu.cpp `ach_plate`, `ach_list_box`, `ach_pause_box`,
+`ach_toast_box`. Titles: Russo One (OFL, `runtime/src/font_russo.h`), the same on every device. The lists end at the picture's
+right edge (`settings_picture_right`), never over a black bar.
 
 ## Pictures
 
@@ -27,7 +34,7 @@ Offline, no account, on every platform. The code is `runtime/src/own_ach.c` (wha
 - The name is the achievement's title; capitals, spaces and signs do not matter, so letters a file cannot have are left out:
   `First Gust.png`, `Why Hover When You Can Run.png`. A number in front is ignored (`01 First Gust.png`). Only a number
   (`1.png`) means that place in the list below; titles are safer, places move when one is added in between.
-- One picture each: the game makes the grey one. None: a coin with the number. Read when first shown; a new one needs a restart.
+- One picture each: the game makes the grey one. None: a ring with the number. Read when first shown; a new one needs a restart.
   The log says how many were found, and names each file that fits no achievement (`[ach]`).
 - Shipping: `.local/release-extras/achievements/`; every setup copies the folder like `running-shoes/`. The No-PC apps' own
   packing must be checked when the first pictures ship. Pictures are not in git.
@@ -121,7 +128,7 @@ Numbers in the progress files are the enum in own_ach.c, not the place in this l
 
 ## Levels and the pause menu (2026-12-24)
 
-- Level = `lv_level()` (game_levels.c): the game's 1-3, and our 4 and 5, so those two need the Riders Rebuilt rules (not Original Rules, not "levels 4 and 5" off).
+- Level = `lv_level()` (game_levels.c): the game's 1-3, and our 4 and 5, so those two need the Riders Rebuilt rules (not "levels 4 and 5" off).
   "Keep gear level" is a cheat and pauses them. "Only Way Is Up" needs at least one level gained; a level counts as lost after 5 steps below the highest.
 - The small list beside the race's pause menu: `netplay_pause_rows()` (task 8193637C in state 4), `ach_pause_box` (menu.cpp); right enters it, left or B leaves, START closes
   the pause as always. Its cursor sound comes from the pause task (819363BC). Not in online rooms (no pause there). Both lists go round: up on the first row reaches the last.

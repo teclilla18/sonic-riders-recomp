@@ -400,9 +400,9 @@ static void live_poll(void) {
      * host sent "off" and then raced with "on" (user's PC host + OLED guest, 2026-12-17: desync at the stage load,
      * frames 9599 and 1579). */
     if (!v->me) {
-        settings_room_rules();
         settings_fix_ring_cap(settings_ring_cap());
         settings_fix_boost_hold(settings_boost_hold());
+        settings_fix_turb_button(settings_turb_button());
         settings_fix_ring_replenish(settings_ring_replenish());
         settings_fix_super_flight(settings_super_flight_setting());
         settings_fix_super_classic(settings_super_classic_setting());
@@ -616,6 +616,11 @@ static void auto_online_pad(GcPad* p) {  /* the local controller, each time it i
                     if (hold_b > 0) { hold_b--; p->buttons |= 0x0200; }
                     if (hold_l > 0) { hold_l--; p->buttons |= 0x0040; p->trig_l = 255; }
                     if (hold_r > 0) { hold_r--; p->buttons |= 0x0020; p->trig_r = 255; }
+                    {   /* SR_AUTO_Y=1: Y held five seconds in every ten (Turbulence with Y, turb_button.c) */
+                        static int y = -1;
+                        if (y < 0) y = getenv("SR_AUTO_Y") != NULL;
+                        if (y && auto_t % 600 < 300) p->buttons |= 0x0800;
+                    }
                     return;
                 }
             }

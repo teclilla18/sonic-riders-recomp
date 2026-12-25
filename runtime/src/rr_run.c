@@ -887,7 +887,8 @@ void rr_move_step(uint32_t racer) {
     }
     /* Sonic, and Shadow on his Shoes. Online he keeps the game's own pace (accelerates by himself, like any gear): this stick pace
      * follows a local option and a local tuning file, which game memory may not follow in a session. */
-    if (netplay_in_session() || (ld8(racer + GAME_RACER_CHARACTER) != 0 && !shadow)) return;
+    int shoes_like_sonic(uint32_t racer);
+    if (netplay_in_session() || (!shoes_like_sonic(racer) && ld8(racer + GAME_RACER_CHARACTER) != 0 && !shadow)) return;
     const int auto_accel = g_settings.shoes_auto_accel;
     if (shoes && !shoes_race_started()) return;
     if (ld8(racer + R_STATE) != 5 || (ld32(racer + R_FLAGS) & (F_BOOST | F_DRIFT_DASH))) return;
@@ -914,6 +915,8 @@ void rr_move_step(uint32_t racer) {
         braking = triggers;
         up = braking ? 0.0f : 1.0f;
     }
+    int shoes_momentum_kept(uint32_t racer);
+    if (!braking && up > 0.0f && kmh > top && shoes_momentum_kept(racer)) return;  /* out of a boost: only the slow loss (shoes_gear.c) */
     float target = top * up;
     if (!braking && (sx > 40 || sx < -40) && sy > -24 && target < kmh) target = kmh;  /* steering keeps the pace */
     float decel = braking ? T.move_brake : T.move_coast;  /* km/h per step */
@@ -1375,8 +1378,16 @@ static void shoes_entry_placement(const RrSkel* sk, RrPose* p) {
     /* The stock right camera is aimed off-center. The lower row sits under the START banner. */
     float shift = (sk->index & 1) ? -0.18f : 0.0f;
     float lift = sk->index < 2 ? 0.54f : 0.35f;
+    /* In the middle of the card's picture box and a little larger (user, 2026-12-23: he sat on the box's upper edge):
+     * lower, a touch to the right, and nearer to the card's camera. SR_ENTRYCARD=<down>,<right>,<nearer> for tests. */
+    static float down = 0.17f, right = 0.06f, nearer = 0.60f;
+    static int tuned;
+    if (!tuned) { tuned = 1; const char* e = getenv("SR_ENTRYCARD"); if (e) sscanf(e, "%f,%f,%f", &down, &right, &nearer); }
+    lift -= down;
+    shift += right;
     for (int i = 0; i < 3; i++)
-        p->t[0][i] += (V[0][i] * u0[0] + V[1][i] * u0[1] + V[2][i] * u0[2]) * lift + V[0][i] * shift;
+        p->t[0][i] += (V[0][i] * u0[0] + V[1][i] * u0[1] + V[2][i] * u0[2]) * lift + V[0][i] * shift +
+                      (V[0][i] * d[0] + V[1][i] * d[1] + V[2][i] * d[2]) * nearer;
 }
 
 static int blend_authored_start(const RrSkel* sk, RrPose* p, float weight) {
@@ -1579,8 +1590,20 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
         ball_ok = st->a_release_age <= 8;
     }
     for (uint32_t s = 0; s < dsteps; s++) {
-        air_step(st, rstate, anim, !shoes, ball_ok);
-        if (!sk->menu && g_drift.ok) drift_step(st, rstate, drift_trigger, ld32(sk->racer + R_FLAGS), drift_side_hint);
+        int char_slots_no_spinball(uint32_t racer);
+        air_step(st, rstate, anim, !shoes, (ball_ok) && !char_slots_no_spinball(sk->racer));
+        if (!sk->menu && g_drift.ok) {
+            /* character.ini running_shoes_drift = mirror: the drift clips of the other side (the user saw Blaze lean
+             * away from her turn with the borrowed clips; in numbers her pose equalled Sonic's: cause not found) */
+            int char_slots_drift_mirror(uint32_t racer);
+            uint32_t dflags = ld32(sk->racer + R_FLAGS);
+            int hint = drift_side_hint;
+            if (char_slots_drift_mirror(sk->racer)) {
+                dflags = (dflags & ~3u) | ((dflags & 1u) << 1) | ((dflags & 2u) >> 1);
+                hint = hint ? 3 - hint : 0;
+            }
+            drift_step(st, rstate, drift_trigger, dflags, hint);
+        }
         st->skate_pose_w = native_skate_pose ? fminf(st->skate_pose_w + 0.20f, 1.0f) :
                                                fmaxf(st->skate_pose_w - 0.125f, 0.0f);
         st->sprint += (sprint_target - st->sprint) * 0.12f;
@@ -1621,7 +1644,8 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
     {   /* start charge: the same curled roll as the Shoes' jump, held on the ground */
         /* The spin ball of the start charge: the character's own body curled up and whirled at the speed of the
          * skate gear's Lv. 2 spin attack (measured from captures), so the ball has that character's colours. */
-        int charge = !sk->menu && rs_racer_row(sk->racer) >= 0 && shoes_charge_ball(sk->racer);
+        int char_slots_no_spinball(uint32_t racer);  /* it charges standing, in its start stance (user, 2026-12-24) */
+        int charge = !sk->menu && rs_racer_row(sk->racer) >= 0 && shoes_charge_ball(sk->racer) && !char_slots_no_spinball(sk->racer);
         if (charge) {
             if (!st->charge) st->ball_t = 0.0f;
             st->ball = 1;

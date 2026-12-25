@@ -2,23 +2,28 @@
 # The recompiler refuses a line whose instruction does not hold OLD, so a different build fails loudly.
 
 # ---- Sonic's Shoes (runtime/src/shoes_gear.c): the gear table holds 43 records (41 + both shoes), so the
-# Player Entry loops that look a gear up by its model/flag index (cmplwi rX, 41) search two more records.
-8199326C 29 2B
-819932A8 29 2B
-819934A8 29 2B
-819934E4 29 2B
-81993668 29 2B
-819936A4 29 2B
-819937A4 29 2B
-81993970 29 2B
-81993C94 29 2B
-81993CD0 29 2B
-81998D20 29 2B
-81998F3C 29 2B
-819992C8 29 2B
+# Player Entry loops that look a gear up by its model/flag index (cmplwi rX, 41) search every row of the moved table
+# (64; rows past the last gear are zero), so added gears (char_slots.c) are found too.
+8199326C 29 40
+819932A8 29 40
+819934A8 29 40
+819934E4 29 40
+81993668 29 40
+819936A4 29 40
+819937A4 29 40
+81993970 29 40
+81993C94 29 40
+81993CD0 29 40
+81998D20 29 40
+81998F3C 29 40
+819992C8 29 40
 
 # The Player Entry gear cycler (f_81941560) steps through gear ids 0..40: next wraps after 40, previous wraps to 40.
 # Both become 42 so both shoes are selectable. The random pick (mulli 41 at 81941614) stays: CPU racers never
 # draw the shoes.
 819415DC 28 2A
 819415F4 28 2A
+
+# ---- Character slots (runtime/src/char_slots.c): the race voice loader (f_818B830C) loads ids below 32 (was 17), from
+# the moved voice tables (moves.txt), so an added character gets its own row (a silent copy of its base's bank).
+818B8370 11 20

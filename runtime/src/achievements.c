@@ -1,5 +1,5 @@
-/* The achievements' shared part: the pop-ups, the copies the menu draws from, their pictures, and the Original Rules
- * button and the list on Mode Select and beside the pause menu. What is earned, and when: own_ach.c.
+/* The achievements' shared part: the pop-ups, the copies the menu draws from, their pictures, and the list on
+ * Mode Select and beside the pause menu. What is earned, and when: own_ach.c.
  *
  * Notes: docs/notes/achievements-list.md. */
 #include "achievements.h"
@@ -73,21 +73,21 @@ static int list_place(void) {
     return mode_select_plain() ? 1 : !netplay_in_session() && netplay_pause_rows() ? 2 : 0;
 }
 
-/* The Mode Select button. Its presses are taken from the controller before the game reads it, so the game's own cursor
- * stays where it is; after leaving the button the pad stays quiet until the stick and A / B are let go. */
-static atomic_int g_btn_shown, g_btn_focus, g_btn_row;
-static unsigned g_btn_sound;
+/* The list's cursor. Its presses are taken from the controller before the game reads it, so the game's own cursor stays
+ * where it is; after leaving the list the pad stays quiet until the stick and A / B are let go. */
+static atomic_int g_list_shown, g_list_focus, g_list_row;
+static unsigned g_list_sound;
 void ach_menu_pad(int port, GcPad* p) {
     static uint8_t quiet[4], held[4];
     static uint64_t again[4];  /* a held stick goes on through the list */
     if (port < 0 || port > 3) return;
     static unsigned open_for[4];
-    const int place = list_place(), top = place == 2;  /* top: the first row (Mode Select: 0, the button) */
+    const int place = list_place(), n = g_own_n;
     open_for[port] = place ? open_for[port] + 1 : 0;
     int show = open_for[port] > (place == 2 ? 2 : 40) ? place : 0;  /* once the rows have slid in */
     if (port && open_for[port] && !show) return;
-    g_btn_shown = show;
-    if (!show) { g_btn_focus = 0; quiet[port] = 0; held[port] = 1; return; }
+    g_list_shown = show;
+    if (!show || !n) { g_list_focus = 0; quiet[port] = 0; held[port] = 1; return; }
     int right = p->stick_x > 0x80 + 48 || (p->buttons & 0x2), left = p->stick_x < 0x80 - 48 || (p->buttons & 0x1);
     int vert = p->stick_y > 0x80 + 48 || p->stick_y < 0x80 - 48 || (p->buttons & 0xC);
     int down = right || left || vert || (p->buttons & 0x300);
@@ -99,38 +99,31 @@ void ach_menu_pad(int port, GcPad* p) {
     else step = 0;
     held[port] = (uint8_t)down;
     if (!down) quiet[port] = 0;
-    if (!g_btn_focus) {
-        if (press && right && !vert && (place == 1 || g_own_n)) { g_btn_focus = place; g_btn_sound = 0xA9000000u; }
+    if (!g_list_focus) {
+        if (press && right && !vert) { g_list_focus = 1; g_list_sound = 0xA9000000u; }
     } else if (step) {
-        const int n = g_own_n, at = g_btn_focus == 2 ? g_btn_row + 1 : 0,   /* 0 = the button */
-                  to = at + step < top ? n : at + step > n ? top : at + step;  /* round and round */
-        if (press || (to == at + step && to > 0)) {  /* a held stick stops at both ends */
-            g_btn_focus = to ? 2 : 1;
-            g_btn_row = to ? to - 1 : 0;
-            g_btn_sound = 0xA9000000u;
+        const int to = g_list_row + step, in = to >= 0 && to < n;
+        if (press || in) {  /* round and round; a held stick stops at both ends */
+            g_list_row = in ? to : to < 0 ? n - 1 : 0;
+            g_list_sound = 0xA9000000u;
         }
-    } else if (press && g_btn_focus == 1 && (p->buttons & 0x100)) {
-        g_settings.original_rules = !g_settings.original_rules;
-        settings_apply();
-        rt_log("[ach] Original rules %s (Mode Select)", g_settings.original_rules ? "on" : "off");
-        g_btn_sound = 0xA9000100u;
     } else if (press && (left || (p->buttons & 0x200))) {
-        g_btn_focus = 0;
+        g_list_focus = 0;
         quiet[port] = 1;
-        g_btn_sound = p->buttons & 0x200 ? 0xA9000200u : 0xA9000000u;
+        g_list_sound = p->buttons & 0x200 ? 0xA9000200u : 0xA9000000u;
     }
-    if (g_btn_focus || quiet[port]) {  /* START too: it accepts a row like A; the pause menu it closes, as always */
+    if (g_list_focus || quiet[port]) {  /* START too: it accepts a row like A; the pause menu it closes, as always */
         p->buttons &= (uint16_t)(place == 2 ? ~0x030Fu : ~0x130Fu);
         p->stick_x = p->stick_y = 0x80;
     }
 }
-int ach_menu_button(int* focused) { *focused = g_btn_focus; return g_btn_shown; }
-int ach_menu_row(void) { return g_btn_row; }
+int ach_menu_list(int* focused) { *focused = g_list_focus; return g_list_shown; }
+int ach_menu_row(void) { return g_list_row; }
 unsigned ach_list_serial(void) { return g_list_serial; }
-unsigned ach_menu_sound(void) { unsigned s = g_btn_sound; g_btn_sound = 0; return s; }
+unsigned ach_menu_sound(void) { unsigned s = g_list_sound; g_list_sound = 0; return s; }
 void f_80089120(Cpu* c);
 void ach_pause_sound(Cpu* c) {  /* patches.txt, the pause task */
-    unsigned id = g_btn_shown == 2 ? ach_menu_sound() : 0;
+    unsigned id = g_list_shown == 2 ? ach_menu_sound() : 0;
     if (!id) return;
     Cpu s = *c;
     s.r[3] = id;

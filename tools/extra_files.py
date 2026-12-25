@@ -11,7 +11,8 @@ import sys
 EXTRAS = ("sonic-drift.rrdrift", "sonic-shoes-boost-aura.glb", "super-boost-aura.glb", "super-shadow-card.rrpose",
           "sonic-shoes.rrskate", "shadow-shoes.rrskate", "boost-fx.rrfx", "shadow-air-shoes.glb", "shadow-air-shoes.rrjets",
           "sonic-shoes-card.glb", "shadow-air-shoes.rrjetfx", "shoes-boost.rrsnd")
-EXTRA_DIRS = ("running-shoes", "achievements")  # copied whole
+# copied whole; voices, characters, gear: one folder per added character or gear (voice_bank.c, char_slots.c)
+EXTRA_DIRS = ("running-shoes", "achievements", "voices", "characters", "gear")
 
 
 def extra_files(root):

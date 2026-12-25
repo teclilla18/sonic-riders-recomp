@@ -62,7 +62,7 @@ The lean and crouch studies 104–111 have different start and end poses. Evalua
   +0x998 (speed kept in a turn), +0x99C / +0x9A0 (turn rate slow / fast). The tank (+0x1C) keeps its size.
 - `rs_air_drain` (81815FB8): the steady drain per step (riding +0x20, drifting +0x24, held jump). Riding takes 8 a step, so the part
   under one unit is spread over the steps by the race step counter 8021BB64: 576 a second for 480, measured.
-- Off with Original Rules, in recordings made before it (`REC_RUNNING_GEAR_STATS`), and in tests with `SR_SHOES_STATS=0`. NET_COMPAT 51.
+- Off in recordings made before it (`REC_RUNNING_GEAR_STATS`), and in tests with `SR_SHOES_STATS=0`. NET_COMPAT 51.
 - Sonic and Shadow are both speed types and have the same numbers. km/h, before -> now (Lv. 4 and 5 multiply Lv. 3, `game_levels.c`):
 
 | | Lv. 1 | Lv. 2 | Lv. 3 | Lv. 4 | Lv. 5 |
@@ -89,3 +89,318 @@ fixed number and did not change.
 ## Tested (2026-12-14, PC, scripted Metal City, game AI drives player 1)
 
 See docs/HISTORY.md 2026-12-14.
+
+## Running Shoes of an added character (2026-12-22)
+
+- character.ini: `running_shoes = <gear name>` adds a row at start-up (`rs_add_row`, up to `RS_ROWS` rows in all;
+  folder `running-shoes/<Name>/`), style RUN. `running_shoes_clips = Sonic`: files its own folder lacks come from
+  that folder, and the racer runs with Sonic's code paths (`shoes_like_sonic`). `running_shoes_pack = <file>`: the
+  character's body on the skeleton those clips were made on (tools/zg_build_characters.py writes
+  `shoes-body.pack`, the same re-fit on Sonic's 71 joints); served as `P<letter>98`, which `shoes_path` asks for
+  instead of `00`. Its inverse binds differ from Sonic's, so `shoes_signature` (rr_anim.c) counts it as Sonic's.
+- Only that character is offered the gear (`char_slots_gear_rider`; the record's mask is its own id's bit).
+- Not done: a card slot (rows past `RS_MAX` show the cloned skate gear's card), its own shoe model on the card,
+  online (a row adds a gear id).
+- Tested: PC, scripted Metal City, Blaze on gear 43 (poked): on foot with Sonic's run, start meter, no crash
+  [pictures]. Not played by hand; the Player Entry list was not walked.
+
+Later the same night:
+- Test runs must have `running-shoes/` in the run folder (the clips are looked up from the working directory, not
+  from `SR_CUSTOM_ROOT`); without it the built-in procedural run shows. `build/blaze/race.ps1` copies it now.
+- `shoes-body.rest` beside the pack (the borrowed skeleton's own inverse binds) is read for the clip code's rest
+  pose (`char_slots_shoes_rest`); rigid loads are also matched for joints with a palette entry and by palette
+  value for such a body (`g_arm_all_nodes`, `by_palette_value`).
+- NOT a bug (2026-12-23): "her spine and arms stay stiff with the clips". Compared in numbers with Sonic at the same
+  step (`SR_SONICWHY=1`, lines "arms" / "roots" / "armed"): her joints get the same rotations, in the run and in the
+  drift; the dash clip holds the arms straight back. Seen from behind on another part of the track it read as a
+  T pose. Two racers are at different places with different cameras: compare numbers, or `SR_RRRUN_YAW=90`
+  side views, never two behind views. (The first palette check was of the Player Entry model, the Wave-based body;
+  `SR_RRANIM_PALCHECK` now logs each object.) Serving Sonic's riding set to her crashes the race load.
+- Player Entry: the confirmed card's dash loop also for `shoes_like_sonic` racers (it was Sonic only: she waddled).
+- Her card: `shoes_cards_extend` / `char_slots_gear_card` (char_slots.c) give the gear its picture and name as menu
+  entries in the placeholders the added gears leave free; the picture is `shoes-card.png` or the model `shoes.glb`
+  in the character's folder (the builder cuts her boots, joints 48/49/52/53, from the body). Before, a row without
+  a card slot read sprite `pic - 2`: another gear's picture ("Red Rock").
+- Fire on her Shoes: the cone at every level (`boost_fx_now`), the Shoes' shared boost effect is not drawn for a
+  character with its own (`char_slots_own_boost_fx`), no attacker halo on the Shoes.
+
+## Another model on the Running Shoes (2026-12-23)
+
+- character.ini `running_shoes_model = <folder>` (in the character's folder: `character.glb`, `motion-map.ini`,
+  optional `shoes.glb` for the card picture). In a race on its Shoes the racer is drawn by our renderer with that
+  model (`registry_render_gltf` / `registry_racer_name` give "<Name>/<folder>"; the voice stays the character's);
+  the menus keep the native body.
+- The model follows the pose the Shoes build: rr_anim.c hands `g_mw_pose` (our pose, saved before the game's model
+  is collapsed) and the borrowed skeleton's inverse binds to `gx_custom_racer_pose`.
+- motion-map.ini `follow_bones = own` (gx_custom_racer.h `cr_follow`): each joint takes only the turn of its base
+  joint and stands at its own bind offset from its parent, so a model with other proportions is not pulled apart
+  (moving every part onto the base joints stretched the shoes between ankle and toe). The first joint goes where
+  the base joint is: size the model so its pelvis is at the racer's pelvis height.
+- Making one: `tools/shoes_model_blender.py` (Blender, from a .blend with bip_* bones) then
+  `tools/shoes_model_follow.py`. The card picture uses the Shoes' own angle; its textures must be PNG, 1024 px at most
+  (gear_icon.c), or no picture is made (sprite -1 in the log).
+- Tested: PC, scripted Metal City, Blaze on her Shoes picked in Player Entry: card picture, start line, run
+  [pictures]. Not tested: tricks, attacks, drift with this model, other stages, 2-4 players, Switch speed (24,848
+  triangles).
+
+Later (2026-12-23, the user: "the model looks strange; Zero Gravity Blaze with J.C.'s clothing and shoes"):
+- `tools/shoes_model_blender.py` takes a fifth argument, the character's own racer-sized `character.glb`: its head
+  (joints 7-26) and tail (54-62) are put on the armature's head and pelvis bones in place of the model's own head,
+  hair and tail. Blaze's Shoes model is that hybrid now.
+- Player Entry: `shoes_gear_value` counted only rows with a card slot, so her confirmed card was never "confirmed"
+  and stood still; and in the menus the seat holds the base's id, so `rs_racer_row` takes an added row by its gear
+  alone. Her confirmed card runs the dash loop now [tested: PC pictures] (with her native body: the menus do not
+  use the Shoes model).
+- The ball of fire's flame is round (it stood upright through the boost cone at level 3).
+- Still open: the user reports her drift "reversed"; in numbers her drift pose equals Sonic's. Ask what is reversed.
+
+Third pass (2026-12-23, the user's test):
+- Card still skating: (1) the menu's `sk.signature` was the plain one, so `rr_mot_sonic_start` refused her body;
+  (2) `entry_view_measure` refused her card's view (the game draws an added character's card model 1.05 times larger;
+  the size check allows that now, `SR_ENTRYCAM=1` logs fits and refusals); (3) her card's view is not Sonic's (the
+  run came out front-on and high), so for player 1 the run is laid out for Sonic's card view (`k_sonic_card`, the
+  measured matrix) and carried into her card's (`card_fix`). Other seats keep their own view (not checked).
+- On the Shoes no attack prop: `native/P_Z` (tools `propless_pack`: the base's skate set with every model's meshes
+  taken out) is read in place of the skate set (`char_slots_path`); no spin ball for a borrowed run (`own_ball` is
+  Sonic's), so she runs through every boost; the Shoes' pass-through attack already applies to her.
+- `running_shoes_drift = mirror`: the drift clips of the other side. The user sees her lean away from the turn; in
+  numbers her pose equals Sonic's, cause not found; the switch is the user's observation applied [not judged by me].
+- Model: fur brought to the clothing's purple (a little lighter), coat grown and body slimmed a little against
+  clipping (tools/shoes_model_blender.py).
+- Results name: Z is made from E (arms and a doubled stem as the diagonal), not from a turned N.
+- Correction (the user, same day): the carried-over card run showed her from behind; I had called it side-on. A quarter
+  turn about her up axis (`CARD_FIX_YAW` 90, chosen from pictures of 90 / 180 / 270 beside Sonic's card) makes it
+  Sonic's view. Lesson: judge a pose only against the reference picture side by side.
+
+Fourth pass (2026-12-23):
+- Cards of the Shoes (Sonic's too): lower, a touch right and nearer to the card's camera, so the runner is in the middle
+  of the picture box and larger (`shoes_entry_placement`, `SR_ENTRYCARD=<down>,<right>,<nearer>`; 0.17, 0.06, 0.60).
+- Blaze's card: the quarter turn is about her own place (about the origin it swung the placement round), and she is
+  moved across the card's picture plane (`CARD_FIX_RIGHT` -0.60, `CARD_FIX_UP` 0.12, `SR_CARDFIX_SHIFT`). The fitted
+  view of her card is evidently not exact (turn and shift both come from it); values chosen beside Sonic's card.
+- Model colours, three wrong tries: editing the picture inside Blender broke it (grey head); one fur picture for all
+  worn materials sampled its white part (white head); a plain multiply turned the light fur white (grey head, the
+  material multiplies by 0.533). Now `tools/shoes_model_fur.py` writes a recoloured copy of the character's own
+  glb (purple pixels moved towards white so the main purple lands on the target) and the worn parts keep their
+  imported materials. Blaze: target 170,109,237.
+- Race model without smoothing (`smooth` 0, about a third of the triangles); the card's `shoes.glb` keeps one level.
+- The user's slow start (log read 2026-12-23): render side, not game code: a 3.3 s stall at the race load and about
+  20 s at 15-25 fps at 2x of 3440x1441 until the automatic quality step; the same pattern in the run before. Cause
+  not proven (first-use shader work / upscaler start-up likely; the heavier model possible).
+- Open: the backwards walk. The game plays the skate gear's animation 23 only in short spells while the stick is held
+  back (log: 60 steps after about 340); in between the run clip shows. Showing 23 all through needs either the
+  game's animation request or a sampled copy of that clip: not done.
+
+Fifth pass (2026-12-23, the user: "clothes look really bad, overlapping, blocky: J.C.'s body with her Zero Gravity
+head"): the Shoes model is J.C.'s body, clothes, shoes and tail as they are (no coat growing, one level of smoothing
+again), only the head, ears and hair are her own; the head's materials lose their fixed 0.533 factor and its fur is
+recoloured to the body's purple (134,93,193). "She does not show on the card with her board": not reproduced (fresh
+pick, and Shoes first then Flame Lance): ask which board.
+
+Sixth pass (2026-12-23, the user: "J.C. has a V2: use that in its entirety"): the Shoes model is J.C. Thornton's
+Blaze the Cat V2, whole, nothing of the Zero Gravity body. It ships as SMD text files, which Blender 5 does not open,
+so `tools/smd_to_glb.py` writes the GLB itself (joints at their reference places without a turn of their own, parents
+as in the file; `--skip cell` leaves out ten flame shells, `--hang Tail:-58` hangs the tail, `--only shoes` writes the
+card's shoes unskinned); `tools/shoes_model_follow.py` knows its joint names too. 20,288 triangles, 110 joints.
+[tested: PC pictures: card, start line, run]
+
+Seventh pass (2026-12-23, the user's test of V2):
+- The ten "cell" materials are the FUR (shells at wrists and ankles, cut-out pictures), not flames: six are kept
+  (`--skip cellbase01 --skip cell05 --skip cell07 --skip cell09`); the racer drawing cuts pictures out already.
+- Eyes: the reference pose has closed lids. `--open-eyes 70` turns the points of the EyeLidUp* / Eyelash* bones up
+  round the eye (the lower lids a little down) [checked: a front picture rendered in Blender, 40 and 70 degrees].
+- Card shoes: `--only shoes --only cellbase03 --only cell06 --only cell10 --bones Socks,Foot,Toe,Calf --solid 245`
+  (the card drawing does not cut pictures out, so the fur shells are made solid white); picture `fill` 0.60.
+- Blue flame look (6) is quick (speed 5.6): the level 3 ball (smaller and denser), the hit ball, and the boost flame
+  on the Shoes at level 3 (`gx_draw_boost_aura` flag 256). The fuse's little fire (`wav_fire_*`) made a second ball
+  beside her: its pictures are cleared (`attack_pack(..., hide_textures=...)`).
+- Board body: the head part is set 0.05 down onto the neck (`HEAD_DROP`, tools/zg_refit_racer.py).
+- Not reproduced: "invisible on the card with her board" (visible here with the user's own picture settings too);
+  "Wave's voice in the countdown" (line 0x13 is muted; the lines asked for from the intro to GO on Shoes and on a
+  board were 05, 02, 37, 10, 03, 0C: none known as a voice). Ask for the exact moment / a clip.
+
+Eighth pass (2026-12-23, user: the whole V2 figure looks off; her own body with only the heels of the model):
+- `running_shoes_model_body = shoes-barefoot.pack` (character.ini): the model in `running_shoes_model` is only WORN.
+  The game draws the body from that pack (her Shoes body without the mesh sets of the ankle and toe joints,
+  `refit(..., drop_joints)`, composed as P<letter>97) and our renderer draws the model over it (rr_anim.c `worn`:
+  no collapse of the game's pose, racer tag 1, the draw goes on after `custom_racer_send`).
+- 97 is served only in a race's load (`char_slots_shoes_bare`: top mode race / multiplayer; the menu flag is still 1
+  while a race loads, so it cannot tell); the menus' card keeps 98, the whole body.
+- The pair: `smd_to_glb.py --only shoes --ankle Foot_L=0.116,0.226,-0.049 --ankle Foot_R=-0.116,0.226,-0.049`
+  (the base skeleton's ankle places in its bind pose, read from shoes-body.rest nodes 62 / 67); `--ankle` makes each
+  shoe one stiff piece on its side's bone. motion-map.ini lists only the two Foot joints (`follow = 94:62 100:67`):
+  in the plain follow mode a part moves by (base joint - FIRST joint listed for that base), so listing every joint
+  put the pair on the ground under her.
+  [tested: PC race pictures, start line and run; log "PY97". Not seen from the side or front yet.]
+
+Ninth pass (2026-12-23): the heels worn over her own body clipped with her boots (user) and are off
+(`running_shoes_model_body` commented out in her local character.ini; the code stays). Her Shoes model is now a
+rigged .glb by User8411-s7u, whole: `tools/shoes_model_glb_blender.py` (tail -58 degrees, rest pose, 512 px),
+`tools/glb_display_colors.py`, `tools/shoes_model_follow.py`. Lesson: glTF colour factors are linear light and the
+racer drawing uses them as shown colours, so a figure coloured by factors alone (coat 0.23/0.11/0.64) came out dark
+blue; the tool rewrites them to sRGB [tested: PC race pictures beside the user's reference picture].
+- Same day: a plain-glTF material with a black colour factor (eyelashes, nose) was drawn white: gx_custom_racer.h
+  took "diffuse 0" for one of our exporter's glow materials. Now only when the material's extras name the game's
+  material (`riders_material` / an ambient colour). Card shoes: `tools/shoes_card_glb_blender.py` (footwear by bone,
+  plain colours as small pictures because the card drawing takes pictures only, fur laid over near-white)
+  [tested: PC pictures of the card and the intro close-up]. J.C. Thornton's pack is no longer used.
+
+## Blaze's phoenix form (2026-12-23)
+- character.ini `running_shoes_type = fly` (also `speed` / `power`): type flags her Running Shoes add, ORed into
+  racer +0xBD0 where the game makes them (patch 818F2470, `char_slots_gear_types`). Game state, the same on every
+  device that has the same character.ini. [tested: PC log "type flags 1 -> 3"; the game's AI then takes Metal City's
+  flight ramp with her.]
+- `flight_model = <folder>`: while she is in state 0x13 (flying off a flight ramp) on her Shoes, our renderer draws
+  characters/<Name>/<folder>/character.glb with its `default` clip instead of her (registry_racer_name gives
+  "<Name>/<folder>"; `racer_in_flight_form`). Her fire is round the figure all the flight (boost effect flag 512: a
+  wide, long cone). Draw side only.
+- gx_custom_racer.h keeps the model a racer had before aside, so changing to the figure and back loads each once.
+- The figure: `tools/flight_model_blender.py <fbx> <textures> <out.glb> 3.0 -90` (pictures by material name, loop
+  named "fly", sized 3x, turned to face +Z), motion-map.ini `default = fly`.
+  [tested: PC pictures, steps 1556-1772 of a Metal City race: phoenix with flames, herself again on landing.]
+- Not done: a flight sound; the figure's own colours are kept (red / green / blue); players 2-4 and online unchecked.
+
+## Her own head on the worn body (2026-12-23)
+- User: the model's head is a little big and its face does not move when she talks; use Zero Gravity Blaze's head.
+  The face only animates when the GAME draws the head, so: `running_shoes_model_body = shoes-head.pack` (her Shoes
+  body with only the head left), the model without its head (`shoes_model_glb_blender.py ... nohead`: everything the
+  bone "Head" and its children carry), and motion-map.ini `pin = <Head joint>` (with `follow_bones = own`: that joint
+  stands where the base joint is, so the neck meets the head the game draws).
+- shoes-head.pack (`refit(..., keep_nodes={9})`): rigid sets on other nodes are dropped; a SKINNED set is kept whole
+  and its points that mostly follow another node are folded onto one kept point (no area, not drawn). Her ponytail
+  is in the same skinned set as the coat: cutting that set out (in the file, or at draw time by matrix slot) left
+  the ponytail as loose shards far from the head [seen in pictures, both ways].
+- A re-fitted body's sets all hang on node 1 and name their part by the matrix slot at +0x14 (log `SR_CR_GEARLOG`),
+  so `gear_only_begin` with a node other than the gear goes by the kept node's slot (`running_shoes_model_keep`,
+  `SR_GO_KEEP`: research; not used for Blaze because of the shards).
+  [tested: PC pictures, intro close-up, start line, run, boost.]
+- Phoenix figure, second version (user: BelBuilds' model with Norberto3D's animation): the model is one solid .stl
+  for printing (1.9 million faces, upright, no bones or colours). `tools/flight_sculpture_blender.py <stl> <fbx>
+  B_Left_Wing_8 B_Left_Wing_0 <out.glb> 20000 3.0 55`: thinned, leaned forward 55 degrees, a fire gradient picture,
+  five bones, and the wings turned by the other bird's flap angle per frame (tip above shoulder, 0.6 of its sweep).
+  Licence CC BY-NC 4.0 (recorded in release-readiness.md). [tested: Blender preview and PC race pictures.]
+- Head gap (user): the model keeps its neck (points the bone "Head" itself carries up to a little above its joint)
+  and the head-only pack sets the head a further 0.05 down (`HEAD_ALONE_DROP`) [tested: six intro angles].
+
+## One model again, with hands and a mouth that move (2026-12-24)
+- User: the head's colour was far off the body's, the fingers stayed splayed, and Norberto3D's own bird was better.
+- Correction: Zero Gravity Blaze's head can NOT talk: it is one rigid part (joint 7) with no mouth and no jaw joint.
+  The game lights it (near black on the unlit side in dark places) while our renderer lights the body. So the worn
+  model is whole again (`running_shoes_model_body` off), its own head at 0.9 size (`shoes_model_glb_blender.py ... head=0.9`).
+- Hands: the game shows one of six whole hands by a node status list (34-39 left, 44-49 right): 0 relaxed, 1 flat,
+  2 open, 3 fist, 4 two fingers, 5 pointing [the shapes rendered from the re-fitted body; log `SR_HANDLOG=1`: fists
+  while running, relaxed in the intro, flat in a boost]. motion-map.ini `finger = <L|R> <0 thumb..4> <hand> <j1 j2 j3>`:
+  a followed figure's own fingers bend to the shape shown, eased over about a tenth of a second.
+- Mouth: `mouth = <joint> <x y z>`: moved by the loudness of the racer's voice clip (`voice_bank_loudness`). Both
+  lists are written by tools/shoes_model_follow.py from the joint names. This rig's eyelid joints carry no points
+  (no blinking). Draw side only: nothing the game or an online session sees.
+  [tested: PC pictures: intro, start, run, boost, flight.]
+
+## Boost hits, smaller auras, burning phoenix (2026-12-24)
+- "She hurts nobody when boosting on her Shoes" [reproduced, SR_ATKLOG, same script as Sonic's]: the hit landed but the
+  rival stayed in state 5. The knockdown's kind goes by the attacker's character (`shoes_knock_type`): Blaze's rivals
+  got Wave's dynamite kind, which ends at once when the attacker does not stop. A racer on its Running Shoes now gives
+  kind 0 like Sonic [tested: state 22, speed 1.0 -> 0.3, attacker stays in 5, the same as Sonic's log].
+- Boost flame (gx_draw_boost_aura flag 128): radius 0.85 -> 0.50 on a board, 0.38 on foot (flag 1024); round the flight
+  figure (512) 1.5 -> 0.50.
+- motion-map.ini `size = <factor>`: the whole figure larger or smaller about its origin (the phoenix: 0.85).
+- motion-map.ini `burn = <height>` (the phoenix: 0.11): the figure's own surface burns (`cr_burn`: six layers along the
+  normals, blown back, a tiling flame pattern cut harder further out, added light) over an ember tint of its colours.
+
+## Phoenix take-off, start charge without a ball (2026-12-24)
+- The phoenix was stretched over the screen for its first ~9 frames: gx_custom_racer.h posed the nodes in file order,
+  but Blender's .glb does not list parents first, so a joint took its parent's place from the frame before (one level a
+  frame; at a change of figure, the other figure's). Parents are placed first now, for every animated .glb [tested:
+  frame by frame, 6670 on]. Two earlier guesses (the ease between poses, the blend between clips) were not it; both
+  stay switched off at a change of figure / for a figure with a single clip.
+- `cr_contour`: with `burn`, a thin rim of fire outside the figure's outline (its shape a little larger, set behind it);
+  the flame cone round the flight figure is gone. Boost flame radius 0.62 on a board, 0.48 on foot.
+- character.ini `spinball = no` (Blaze): the start charge keeps the start stance, no curled roll in Shoes jumps, no spin
+  sound (A9011E00) [tested: pictures, 0 requests in the log]. The start charge's aura is orange for a character of fire
+  (flag 2048, profile 5).
+- motion-map.ini `ruffle = <joint> <degrees>`: hair, tail, skirt, ears blown about by the aura (start charge, boost).
+- "Sonic's voice when she hits someone": the log shows only the rival's own hurt line (8199EA78 line 15, racer = the
+  rival, at 818C8A90) and her own attack clip; it is Sonic when Sonic is the one hit.
+
+## Confirm card, light, start flames, Wave at the start (2026-12-24)
+- Wave's line at every race start: 8199EA78 takes r3 = the CHANNEL (4 = everybody) and r4 = the RACER; the mute read r3
+  as the racer. At the start (81838C40) that is channel 4, racer 0 [log: "character 18, base 6 ... not played"].
+- Confirmed Player Entry card: a character with a Shoes model of its own shows it (`registry_card_shoes_model`,
+  `custom_racer_card_model`), posed in Sonic's card view (X = k_sonic_card, equal to his real card matrix). Wave's card
+  base is a MIRROR image (x = -1): that was the odd quarter turn of the older card fix; it is undone for the model.
+- Light on our figures: they are sent before the game's own draws set the racer's lights, so mostly the fixed light was
+  used (flat, bright). The hidden draws of that racer now leave their lights for its next frame (`cr_light_note`).
+- Start charge of a character of fire: orange under the green area, blue in it, all colours racing over it (profile 7).
+  [all tested on PC with pictures beside Sonic's.]
+- 15 fps in the maintainer's race at 01:52: another session ran four test games at once then; GPU time per picture was
+  normal (15-20 ms), the wait 60 ms.
+
+## Shadow's wings, Sonic's Power and grind boost, momentum (2026-12-24)
+- Shadow's Shoes add the Fly type (`char_slots_gear_types`). Off a flight ramp (state 0x13): boost pose, wings from
+  `running-shoes/Shadow/wings` on node 8 (`shadow_wings`, made by tools/shoes_wings_blender.py), a thin dark red and
+  black outline of his body (racer tag 3, gx_render.c `racer_outline`) [tested: PC pictures of a real flight; he was
+  put on the ramp by a poke]. `SR_WINGTEST=1`: wings while riding.
+- Wings, second pass (user, 2026-12-24): in the flying pose his chest leans about 70 degrees forward, so the wings made for a
+  standing body beat down-and-forward on the up stroke. tools/shoes_wings_blender.py `TILT` puts the arm edge (+X) in front, the
+  feathers behind and the beat up and down. Dark outline more see-through (`racer_outline` alphas 85 / 45, were 200 / 120).
+- Wings, third pass (user, 2026-12-24; replaces the beating ones above): held still like in Shadow Generations, no flapping, about 1.6
+  times bigger, on the upper spine, dripping something black. Clips "fly" (wide, 4 s sway) and "boost" (closer, further back), chosen
+  by motion-map.ini (0 / `1 = boost`, `shadow_wings`). The script takes the held joint angles from a local hold.json and makes the
+  strands and drops itself; nothing of that game is in our files [PC pictures: riding, boost, a real ramp flight, card].
+- Grind boost view (user, 2026-12-24): `boost_hold_grind` opens the field of view 30 % at once, easing to 22 % within 24 steps, back in
+  a quarter of a second. Picture only, one local player [PC pictures of a computer racer's rail boost, SR_GRINDTEST=1].
+- Player Entry: the card's measured view (`g_entry_view`) belongs to one racer + gear; `view_of` starts afresh on another pick. Before,
+  Sonic picked after Shadow used Shadow's view for up to a second and stood outside his box [reproduced, fixed, PC pictures].
+- X on Shadow's shoe card (browsing) switches "Wings", like Sonic's footwear (`appearance_kind` 2, `running_appearance1`; needs
+  `wings/character.glb`, picture `wings/card.png`, made by the same script): on, the wings and the outline are out in every boost
+  (`shadow_winged`), open in 12 steps, fold in 9. A flight ramp shows them either way. The confirmed card has no switch (his name
+  takes both lines) [tested: PC pictures of the card, boosts with it on and off, a real ramp flight with SR_SHOES_STATS=0].
+- Only Sonic's boost counts as Power (`shoes_obstacle_types`, 22 checks now, not only breakable objects); Shadow's and
+  Blaze's no longer [by code; not yet seen on an obstacle].
+- Sonic's grind boost (`shoes_grind_step`, 8187B944): +40 km/h over the grind's own speed, normal air cost, tap or hold;
+  after it the extra fades over 600 steps, a new boost brings it back to +40, linked rails keep it. The game's own rail
+  law runs without the extra (8187B418 / 8187B44C) [tested on a computer racer's rails, SR_GRINDTEST=1/2 + SR_GRINDLOG=1;
+  look checked while riding, SR_GRINDTEST=3; not by hand, sound not listened to].
+- Momentum out of a boost, Sonic's and Shadow's Shoes (`shoes_momentum_*`): two things slowed them, the game's easing
+  above top speed (81815ABC, now x0.4) and our own coasting in rr_move_step (skipped with the stick forward). 200 -> 162
+  km/h: 0.4 s before, about 5 s now. Braking, walls and hits as before. `SR_MOMENTUMLOG=1`, `SR_MOMENTUM=<share>` [PC logs].
+- Hills, same two (`shoes_hill_step`, user 2026-12-24): riding without a boost, a descent adds 0.55 km/h a step x its steepness
+  (sine of the slope), past top speed too but less and less (nothing at 45 km/h over), and nothing fades there; a climb costs 0.3 a step x steepness on top of
+  the game's own loss; flat: the slow fade above. While boosting hills do nothing. A boost started faster than its own speed
+  keeps the higher speed, fading slowly. Metal City's first descent: 178 -> 192 km/h, before 178 (first numbers, 1.6 / 0.6 / up to 320 = 232 km/h: far too much, user). `SR_HILLS=<down>,<up>` [PC logs].
+- Player Entry type words (`type_words_extend`): Speed over Power (Sonic), Speed over Fly (Shadow, Blaze), browsing and
+  confirmed. Sprite records are u, v, WIDTH, HEIGHT. An added character's card shows its own type and stars (8193FD54),
+  not its base's [tested: PC pictures].
+
+## Boost cost, hits in the air, rail boost look (2026-12-24, user)
+
+- **Hold to boost, as in Sonic Frontiers** (`shoes_hold_pay`, `boost_hold.c shoes_tick`): a player boosts while B or X is held; a tap runs
+  90 steps (1.5 s). Starting costs nothing by itself: every step takes tank x 44 % / 120 (`RS_BOOST_TANK_PERCENT`; 33 % was too cheap), so a
+  full bar lasts four and a half seconds at every level and a tap takes a third of it; any air left can start one. An interrupted boost goes
+  on while the button stays down; an emptied bar needs a new press. Independent of the Hold to boost option. Computer racers keep the game's
+  two seconds, paid at once. Ordinary gear: unchanged.
+  - A press is remembered for 12 steps (`TAP_MEMORY`, `shoes_boost_pressed`): a tap in a step in which the game takes no boost (the air
+    just before a landing) starts one as soon as it can. Scripted taps of one frame always worked; the user's quick taps by hand did not.
+  - A held jump (A) ends the game's boost every other step and the held button starts it again: the step between is charged too
+    (`need *= 2` after a gap of one step), so A + B costs what B costs [log: 380 a step against 367 + the jump's own drain].
+- **A boost gauge, not an air tank** (`shoes_low_air`): the game compares the air with one boost's price for the red blinking, DANGER!!, two
+  alarms and the shaking rider (reads listed in patches.txt); Running Gear answers 0. No red tail either.
+- **Hits:** the game's own test (818980D8) needs attacker and rival both riding (racer +0x1034 = 5), so a boost in the air, in flight or on
+  a rail, or at a rival who jumps, tricks or grinds, never hit. `shoes_hit_step` (818160CC, every step) adds those: reach 3, the same rival
+  again after 120 steps; not in Survival / Battle (81A16CA0 = 400 / 500; a normal race is 700), own team or a rival who is protected.
+  A rival with no ground under him cannot be knocked down (81891728 turns it into a fall at once): the hit is done again where he lands.
+- **Start charge:** every racer has Blaze's colours, orange, then blue, then rainbow (rr_anim.c, flag 2048).
+- **Flight:** the view opens 22 % for all Running Gear in state 0x13 (`boost_hold_fly`).
+- **Every Running Gear boost** (`shock_step`): a ring round the racer, a ripple over the picture (PC, only while a picture effect runs; not in
+  split screen) and a boom we synthesize (boost_sfx.c). Not again within 20 steps of the last boost.
+- **Sonic's rail boost:** view +59 % in one step, settling at +47 %; the camera stays, so he looks far away and fast (user).
+- **Shadow's wing outline:** half as wide, darker and dimmer (`racer_outline`).
+- Tests: `SR_GRINDTEST=3` (rail look on the road), `SR_HITWANT=<state>` with `SR_ATKLOG=1`, `SR_FLYFOV=1`.
+
+## Boost bar (2026-12-24)
+- `gx_boost_gauge.h`: the Running Gear's boost bar at the bottom left, in place of the air meter (one view on screen). Pieces are
+  copies of the air meter's plate draw with our own textures (`bg_make`), placed in 640 x 480 game pixels (`gauge_pt`), left-anchored
+  in wide modes. HUD facts: air meter plates = thin parts of the 512 sheet at u 0.945-0.975, v 0.135-0.152; its frame u 0.781,
+  v 0.586-1.0 (the lower 30 % is the foot under SPEED); the plate's picture part runs bottom to top (our pictures are drawn
+  the other way up). `shoes_boost_meter(seat, &fill, &boosting, &ready)`; max air = racer +0x8DC + level x 0x38 + 0x1C.
+  `SR_NO_BOOST_GAUGE=1`: off (the game's meter).

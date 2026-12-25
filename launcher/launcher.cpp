@@ -2173,6 +2173,9 @@ void page_game(float w) {
     opt_box("No wrong-way respawn", "ww_no_fall", true,
             "On: riding the wrong way never sends you back onto the track, with no turn-around sign or warning "
             "sound. Off: after about 5 seconds you are put back and lose your rings, as in the original. Offline races.");
+    opt_box("Turbulence with Y", "turb_button", true,
+            "On: you are no longer pulled into another racer's turbulence. A Y button shows when you can ride it; "
+            "press Y to go in. Off: you go in by yourself, as in the original.");
     opt_box("Prize rings", "prize_rings", true, "Rings for the Shop after a race by your place. Offline only.");
     opt_box("Choose story character", "story_choose", false,
             "Story Mode asks for your character and gear first, and you race the story with them. Up to four players can join (split screen). Offline only.");
@@ -2434,6 +2437,71 @@ int mod_list(int kind, float cw) {
     return shown;
 }
 
+/* Add Silver and Blaze (user, 2026-12-22): built on this PC from the player's own Sonic Riders: Zero Gravity disc by
+ * setup\add_characters.ps1 (DolphinTool reads the image, tools\zg_build_characters.py makes characters\ and gear\).
+ * Nothing from that disc is shipped by us or leaves the PC. */
+Child g_zg;
+std::atomic<int> g_zg_state{0};  /* 0 idle, 1 working, 2 done, 3 failed */
+std::mutex g_zg_mu;
+std::string g_zg_msg;
+DWORD g_zg_start;
+void zg_sink(const std::string& line) {
+    std::lock_guard<std::mutex> lk(g_zg_mu);
+    if (line.compare(0, 5, "STEP ") == 0 && g_zg_state == 1) g_zg_msg = line.substr(5);
+    else if (line.compare(0, 6, "ERROR ") == 0 && g_zg_state == 1) { g_zg_msg = line.substr(6); g_zg_state = 3; }
+    else if (line == "DONE" && g_zg_state == 1) {
+        g_zg_msg = "Silver and Blaze are added. Press PLAY: they are on the second row of the character select.";
+        g_zg_state = 2;
+    }
+}
+void zg_start(const std::wstring& src) {
+    if (child_running(g_zg)) return;
+    { std::lock_guard<std::mutex> lk(g_zg_mu); g_zg_msg = "Starting..."; }
+    g_zg_state = 1;
+    g_zg_start = GetTickCount();
+    std::wstring cmd = L"powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"" + path(L"setup\\add_characters.ps1") +
+                       L"\" -Source \"" + src + L"\" -Game \"" + g_root + L"\"";
+    if (!start_child(g_zg, cmd, {}, true, true, zg_sink)) {
+        std::lock_guard<std::mutex> lk(g_zg_mu);
+        g_zg_msg = "Could not start it (PowerShell).";
+        g_zg_state = 3;
+    }
+}
+void zg_ui() {
+    bool have = exists(path(L"characters\\Silver\\body.pack")) && exists(path(L"characters\\Blaze\\body.pack"));
+    int st = g_zg_state;
+    if (st == 1 && !child_running(g_zg)) {  /* it ended without a DONE or ERROR line */
+        std::lock_guard<std::mutex> lk(g_zg_mu);
+        if (g_zg_state == 1) { g_zg_msg = "It stopped before it was finished. Try again."; g_zg_state = 3; }
+        st = g_zg_state;
+    }
+    note(have ? "Silver and Blaze are added (built from your own Sonic Riders: Zero Gravity)."
+              : "Silver and Blaze: own Sonic Riders: Zero Gravity (Wii, North American version)? Pick your disc image and "
+                "both are built from it on this PC. It takes a few minutes and needs 5 GB of free space for that time.");
+    ImGui::BeginDisabled(st == 1);
+    if (ImGui::Button(have ? "Build Silver and Blaze again..." : "Add Silver and Blaze...")) {
+        std::wstring f = pick_file(GetActiveWindow(),
+                                   L"Wii disc images (*.iso, *.rvz, *.wbfs, *.wia, *.gcz, *.ciso)\0*.iso;*.rvz;*.wbfs;*.wia;*.gcz;*.ciso\0All files (*.*)\0*.*\0",
+                                   L"Pick your Sonic Riders: Zero Gravity disc image");
+        if (!f.empty()) zg_start(f);
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Use an unpacked disc folder...")) {
+        std::wstring f = pick_folder(GetActiveWindow(), L"Pick the folder Dolphin's \"Extract Entire Disc\" made");
+        if (!f.empty()) zg_start(f);
+    }
+    ImGui::EndDisabled();
+    if (st != 0) {
+        std::string m;
+        { std::lock_guard<std::mutex> lk(g_zg_mu); m = g_zg_msg; }
+        if (st == 1) m += "  " + std::to_string((GetTickCount() - g_zg_start) / 1000) + " s";
+        ImVec4 col = st == 3 ? ImVec4(1.0f, 0.55f, 0.45f, 1) : st == 2 ? ImVec4(0.5f, 0.9f, 0.6f, 1) : ImVec4(1, 1, 1, 1);
+        ImGui::PushStyleColor(ImGuiCol_Text, col);
+        ImGui::TextWrapped("%s", m.c_str());
+        ImGui::PopStyleColor();
+    }
+}
+
 /* Mods sorted by kind (user, 2026-12-12: one list mixing texture packs, songs and gear was a jumble). The kind comes
  * from what each mod folder holds (mod_kind); song packs are on the Custom Music page. */
 void page_mods(float w) {
@@ -2445,6 +2513,8 @@ void page_mods(float w) {
     ImGui::Spacing();
     section("CHARACTERS AND GEAR");
     if (!mod_list(MK_GEAR, cw)) note("None yet. Character models, Extreme Gear models and gear stats show up here.");
+    ImGui::Spacing();
+    zg_ui();
     ImGui::Spacing();
     section("STAGES");
     if (!mod_list(MK_STAGES, cw)) note("None yet. Mods that change the stages show up here.");
@@ -5019,6 +5089,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
      * choices (entry 0 = the original), SR_LAUNCHER_MUSIC_PLAY=<entry> starts a preview (silent with SR_LAUNCHER_SHOT),
      * SR_LAUNCHER_MUSIC_SIM=<races> writes simulated shares next to the picture */
     if (g_page == P_MUSIC && g_shot_file) music_test_setup();
+    if (const char* zg = getenv("SR_LAUNCHER_ZG")) zg_start(widen(zg));  /* testing: Add Silver and Blaze from this disc image / folder */
     if (g_shot_file || g_test || g_install_test || upd_test) {  /* drawn off-screen, without taking the focus */
         SetWindowPos(hwnd, nullptr, -10000, -10000, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
         ShowWindow(hwnd, SW_SHOWNOACTIVATE);
@@ -5144,7 +5215,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
                 break;
             }
         }
-        if (g_shot_file && frames >= 20 && ((g_update_done && !notes_pictures_loading() && !music_busy()) || frames >= 3000)) {  /* fonts, textures, update check settled */
+        static int zg_settled = 0;  /* SR_LAUNCHER_ZG: the picture waits for the build and a few frames more */
+        zg_settled = g_zg_state == 1 ? 0 : zg_settled + 1;
+        if (g_shot_file && frames >= 20 && zg_settled > 3 && ((g_update_done && !notes_pictures_loading() && !music_busy()) || frames >= 3000)) {  /* fonts, textures, update check settled */
             save_backbuffer(widen(g_shot_file));
             if (ui_test) {
                 RECT client; GetClientRect(hwnd, &client);
@@ -5180,5 +5253,6 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     if (g_setup.reader.joinable()) g_setup.reader.detach();
     if (g_game.reader.joinable()) g_game.reader.detach();
     if (g_upd_child.reader.joinable()) g_upd_child.reader.detach();
+    if (g_zg.reader.joinable()) g_zg.reader.detach();
     return g_install_test || upd_test ? g_install_test_exit : 0;
 }
