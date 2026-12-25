@@ -755,6 +755,33 @@ in a test; a machine sending odd values could have stalled or sped up the others
 Not checked by design: the racer's record itself is taken as its owner sends it (apart from the address rules), so a
 changed program on one machine can still show the others nonsense for its own racer. Lockstep has the same trust.
 
+## On the Switch (OLED, 2026-12-25)
+
+Build v0.15.7-221-ge08f8194 of this branch as the Switch program, the PC as host of a public room on the real online
+server, the Switch as a self-driving guest (`env.txt`: `SR_AUTO_ONLINE=join`, `SR_AUTO_PLAYERS=2`, `SR_AUTO_DRIVE=1`,
+`SR_AUTO_LASTLAP=2`, `SR_SS_LOG=300`, `SR_LOGSYNC=1`). Console: handheld, its log's start line says CPU 1020.0 / GPU
+307.2 / MEM 2133.0 MHz. Same content files on both sides (the Desktop test build's, without `characters/` and `gear/`,
+see below). [confirmed on hardware]
+
+- The Switch joins, the menus stay lockstep (3,600 checksums equal), the race switches to state sync on both at the
+  same frame, the start line waits 0-174 ms. Two races: the same places on the PC and on the Switch in both
+  (1 2 7 8 3 6 4 5 and 1 2 7 8 3 4 5 6); both go back to the menus together and into a third race.
+- The PC is not held back: 60 fps, 0-6 pictures left out per 300 race frames.
+- The Switch draws less than 60 pictures a second in parts of a race (samples of 18 to 55 fps) and leaves the missing
+  pictures out instead of slowing the race: 27-110 per 300 race frames, at most 2 frames behind its own clock in the
+  race, 13-17 around the countdown. In the classic mode, same console and files, its race samples were 20 to 48 fps
+  too (6,000 checksums equal): the picture rate is the console at these clocks, not the new mode.
+- Seen from the PC the Switch's racer is 7-9 frames old (the playout buffer waits 7 frames for that seat: a machine
+  that leaves pictures out runs its steps in pairs, so its packets come in pairs). The Switch sees the PC's racers 2-3
+  frames old. [open: send from a slow machine evenly, or count such pairs as one arrival]
+- Not tested: docked, the overclocked profile, a Switch 2 (same online code, another platform layer), two consoles,
+  three or more players, a full-length race, by hand.
+- **Separate finding (main's added-content code, reported to its session):** with the test build's `characters/` or
+  `gear/` folder on the card the Switch program closes at start-up ("The software was closed because an error
+  occurred"). Crash report: data abort in the game's own unpack routine called from `racer_pack_unpack`
+  (racer_pack.c) <- `char_slots_files` <- `mods_build_fst` <- `disc_open`, before the game thread exists; on the
+  Switch the recompiled code takes the guest memory base from a register that is not set there yet [likely].
+
 ## Reproduce
 
 `go build -o build/riders-relay.exe .` in server/relay, then

@@ -5111,3 +5111,24 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   and a flag written more often than needed. All fixed: docs/notes/state-sync.md "What another machine sends is
   checked". None of it had shown in a test.
 - main's newest commits (the boost bar) merged in again.
+
+## 2026-12-25 · State sync on the Switch (OLED), and two HUD gaps seen in online test windows
+
+- User: can the Switch play the new online mode? Built this branch for the Switch (16 shaders, per_warp_scratch 0),
+  PC host against the OLED as a self-driving guest through the real online server. Handheld, start line of its log:
+  CPU 1020.0 / GPU 307.2 / MEM 2133.0 MHz. Result [confirmed on hardware]: two races with the same places on both,
+  3,600 menu checksums equal, the PC stays at 60 fps, the Switch leaves pictures out instead of slowing the race
+  (docs/notes/state-sync.md "On the Switch"). The classic mode on the same console had the same picture rate.
+- Found on the way [confirmed, twice]: the Switch program closes at start-up with the Desktop test build's
+  `characters/` or `gear/` folder on the card (crash report mapped to racer_pack_unpack <- char_slots_files). Not this
+  branch's code; reported to the session that owns it. The test ran with both folders moved aside.
+- The user saw in the online test windows that the faces of racers close behind sit mid-screen instead of on the
+  rear-view ruler, and that the Running Gear boost bar does not show. Both reproduced on PC in the classic mode too
+  [confirmed by pictures], so neither comes from state sync: online races use the game's split-view HUD re-placed on
+  the full screen. The boost bar finds none of the HUD pieces it looks for there (measured with a temporary log,
+  removed). The faces went to a session of their own; the boost bar to its owner.
+- The review fixes of 2026-12-24 passed four PC checks: a shaky line (2 races), a seat killed in a race (2 races, the
+  other two agree), the scripted attack (delivered, confirmed after 9 frames), a full three-lap race with CPU-driven
+  seats (bumps applied, same places).
+- My mistake: one 2-copy picture test ran while the user's own game was open (the check printed it, the command went
+  on). The later queue waits for the game to close.
