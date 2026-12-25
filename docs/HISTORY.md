@@ -5132,3 +5132,43 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   seats (bumps applied, same places).
 - My mistake: one 2-copy picture test ran while the user's own game was open (the check printed it, the command went
   on). The later queue waits for the game to close.
+- Shadow's wings still slowed the user's game (log: 30.9 fps, 977 state snapshots a frame, render wait 24 ms, borderless
+  3440 x 1440, double resolution, 180 pictures a second). Reproduced with those settings in a scripted race (SR_WINDOW, the
+  user's picture values): wings on 41-49 fps with 800-1000 states and 12.3 ms render wait, wings off 57-60 fps with 180-260
+  states and 3.6 ms. The rim (`racer_outline`) is the cost: every copy of every racer draw is a renderer state of its own.
+  Now one copy a ring a frame, its direction going round over five frames. After: 59-60 fps, about 500 states, 2.7-3.5 ms
+  render wait with the wings out. [measured on PC while the user's own game was open: the numbers are relative; the rim's
+  look was not judged up close]
+- Added gears' pictures (user's marked Blue Star: front at the bottom left, back up to the right): yaw back to -58 (my
+  change to 122 had turned them round), and no crease lines (they scribbled over a finely modelled board's texture).
+  [tested: PC pictures of both cards]
+- Late 2026-12-24, five requests. (1) Picture page: Display sits right under the presets and the graphics load (menu.cpp
+  tab_picture_pc). [built, not looked at in the menu] (2) Running Gear's boost drained too fast: RS_BOOST_TANK_PERCENT 44 ->
+  37 (a full bar about five and a half seconds); NET_COMPAT 67. [built; the drain time was not measured] (3) Added gears'
+  pictures reach where Blue Star's art does: roll 19, fill 0.90. [tested: PC pictures beside Blue Star] (4) Silver's line on
+  the walk to the start: his own from Zero Gravity (E_sv_05), made by the optional converter: `tools/zg_build_characters.py
+  ... --voices-only` writes voices/<Name>/p06-zero-gravity/ from the player's own disc with the voice.ini of
+  tools/zg_templates/voices (Blaze's picks are there too). [tested: PC log "racer 0 intro: clip 26 of Silver"]
+  (5) Without Zero Gravity nothing changes: a content folder without the p06 folders raced Silver and Blaze to the end
+  with no error, the intro silent. [tested: PC, two scripted races]
+- Wings still slowed the user's game after the cut to two rim copies. Their log of that run settles it: samples with up to
+  about 300 state snapshots a frame run at 60 fps with 0-4 ms render wait, samples with 450-700 (wings out) at 43-55 fps with
+  9-16 ms; with 180 in-between pictures a second every state is paid three times. (Some of their slow samples in earlier logs
+  were my own test games running beside theirs: logs taken while I test prove nothing.) The rim now draws ONE copy of each
+  racer draw a frame (inner and outer ring on alternate frames, the direction going round) and leaves out draws under 24
+  vertices. [measured: PC scripted race, wings out: 158-299 states a frame against 487-525 before and 180-260 without wings;
+  the frame rate on the user's screen and the rim's look are for the user to confirm]
+- Running Gear's boost: 41 % of the tank for two seconds, 4.9 seconds a full bar (user: 5.5 was a little long). NET_COMPAT 68.
+- `SR_BOOSTBARLOG=1`: what the boost bar found of the HUD (tests; another session reported that the bar does not show in an
+  online room: open, next).
+- 2026-12-25. The boost bar did not show in an online room (reported by the state-sync session; the game's air meter showed).
+  Found with `SR_BOOSTBARLOG=1` in a two-player relay room (that session's tools/test_state_sync.py with --ss -1, both racers
+  on Running Gear): online, a frame carries every player's HUD set (the other players' unmoved and not shown; this machine's
+  own at the full-screen places, in the many-player HUD's sizes), and the bar took a second meter for a split screen and
+  stepped aside. Now the air meters' frames are the views, in reading order: online this machine's own is taken (as the start
+  charge gauge does), only its plates, frame and speed pieces are used (by the frame's height), a split screen still keeps the
+  game's meters; the many-player HUD's small BOOST word stands in for the large one. [tested: PC, two-player relay room,
+  pictures of both screens: the bar in each racer's colour, the air meter gone, no desync; single player unchanged.
+  Three and more players online and state sync not run here.]
+- tools/test_online_room.py --mode direct --players 2 reports a desync at frame 1821 (the vote) with every build tried, back
+  to v0.15.6-9: a matter of that script's scenario, not of this work. Not looked into.

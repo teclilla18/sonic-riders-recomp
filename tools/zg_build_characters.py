@@ -33,6 +33,9 @@ OTHER_START = {"Blaze": "A"}
 SHOES_ON_TOES = {"Silver"}        # big stiff shoes: they follow the base's toe bones (its stance on its toes dug them into the floor)
 # the base racer's attack effects in the character's own colour (texture names in the base's riding sets, colour)
 ATTACK_TINT = {"Silver": (("sha_pera_back", "sha_pera_front", "sha_lv3_1", "sha_lv3_2", "nuc_atkeff_Lv3"), (0.15, 0.95, 1.0))}
+# its own voice on the Zero Gravity disc: the tag of its spoken lines, its bank of race sounds ("" = none taken).
+# Written to voices/<Name>/p06-zero-gravity/ with the voice.ini of tools/zg_templates; only the clips that ini names stay.
+VOICES = {"Silver": ("E_sv", ""), "Blaze": ("E_bl", "E41")}
 TAIL_DROOP = {"Blaze": (54, 50)}  # (tail root joint, degrees down): straight back it ran through the board she carries
 SETS = ("BD", "SK", "BK", "AR", "SF", "WH", "SW", "WK")
 CVM_BASE = 0x1800  # a .cvm is this header followed by a plain ISO9660 image
@@ -175,14 +178,46 @@ def riders_file(iso, name):
     sys.exit("ERROR %s is not on this Sonic Riders disc image" % name)
 
 
+def zg_voice_folder(a, name):
+    """voices/<Name>/p06-zero-gravity/: the character's own clips from this disc, as its template voice.ini picks them.
+    Left alone where the player already has that folder's voice.ini."""
+    if name not in VOICES or not a.templates:
+        return
+    sub = os.path.join("voices", name, "p06-zero-gravity")
+    src, dst = os.path.join(a.templates, sub), os.path.join(a.out, sub)
+    if not os.path.isfile(os.path.join(src, "voice.ini")) or os.path.isfile(os.path.join(dst, "voice.ini")):
+        return
+    tag, bank = VOICES[name]
+    work = tempfile.mkdtemp(prefix="zgvoice-")
+    try:
+        subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "zg_voice.py"),
+                        os.path.join(a.data, "files"), work, "--banks=" + (bank or "NONE"), "--spoken=" + tag], check=True)
+        wanted = set()
+        for line in open(os.path.join(src, "voice.ini"), encoding="utf-8", errors="replace"):
+            if "=" in line and line.strip()[:1] not in ";#":
+                wanted.add(line.split("=", 1)[1].split(",")[0].strip())
+        missing = [w for w in sorted(wanted) if not os.path.isfile(os.path.join(work, w))]
+        if missing:
+            raise RuntimeError("not on the disc: " + ", ".join(missing))
+        os.makedirs(dst, exist_ok=True)
+        for w in sorted(wanted):
+            shutil.copyfile(os.path.join(work, w), os.path.join(dst, w))
+        for fn in os.listdir(src):
+            shutil.copyfile(os.path.join(src, fn), os.path.join(dst, fn))
+        print("  %s: %d voice clips of its own from this disc" % (name, len(wanted)), flush=True)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("data", help="the Zero Gravity DATA folder (holds files/Image1.cvm ...)")
     ap.add_argument("out", help="where characters/ and gear/ are written")
-    ap.add_argument("--ninja2glb", required=True, help="the ninja2glb program (tools/ninja2glb)")
+    ap.add_argument("--ninja2glb", default="", help="the ninja2glb program (tools/ninja2glb)")
     ap.add_argument("--only", help="build just this character (Silver or Blaze)")
     ap.add_argument("--templates", help="a folder with characters/<Name>/ and gear/<Gear>/ settings files "
                                         "(tools/zg_templates): copied where the output has none yet")
+    ap.add_argument("--voices-only", action="store_true", help="only the voices/<Name>/p06-zero-gravity folders")
     ap.add_argument("--keep-gear", action="store_true", help="leave a gear.glb that is already there alone")
     ap.add_argument("--riders", help="the player's own Sonic Riders disc image (.iso): each body is also re-fitted onto "
                                      "its base racer's skeleton as a native racer pack, characters/<Name>/body.pack "
@@ -208,6 +243,12 @@ def main():
     todo = [c for c in CHARACTERS if not a.only or c[0].lower() == a.only.lower()]
     for step, (name, body, suffix, gear_pack, gear_name, base_letter, left_out, fire_attack, shoes_base) in enumerate(todo, 1):
         print("STEP %d/%d %s" % (step, len(todo), name), flush=True)
+        try:
+            zg_voice_folder(a, name)
+        except Exception as e:  # a voice is an extra: the character is built without it
+            print("  %s: no voice from this disc (%s)" % (name, e), flush=True)
+        if a.voices_only:
+            continue
         work = tempfile.mkdtemp(prefix="zgbuild-")
         try:
             carve_model(read(body), 0, os.path.join(work, "body"))

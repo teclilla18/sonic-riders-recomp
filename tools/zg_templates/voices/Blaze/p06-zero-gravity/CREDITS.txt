@@ -1,0 +1,2 @@
+Blaze's voice from Sonic Riders: Zero Gravity, converted from the player's own disc on this machine
+(tools/zg_voice.py). Local only: never part of the repository or a release.
