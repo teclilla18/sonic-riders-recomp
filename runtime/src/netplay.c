@@ -2276,13 +2276,13 @@ void online_hud_end(void) {
  * racer tag code draws them in its racer loop, three sprite calls per HUD kind (solo HUD 8183377C: 81834718,
  * 818347DC, 81834938; split-screen HUDs 8182DAC8: 8182EC78, 8182ED3C, 8182EEA4; patches.txt). They come from the
  * racer tag sheet and, in a split view, are drawn inside the view's own viewport, so the one-picture online views
- * took them for head tags and moved them with the 3D picture: in a 2-player room they floated around the middle of
- * the screen (user, 2026-12-24). Their draws carry GX_HUD_REAR_ICON, and gx_render.c keeps them on the ruler
- * (ownview_frame, solo_camera_frame). Presentation only: a host marker, the same on every machine.
- * SR_TEST_NOREARFIX=1 (comparison runs): no flag, as before. */
-void online_rear_icon(int on) {
+ * took them for head tags: in a 2-player room they floated around the middle of the screen (user, 2026-12-24), with
+ * more players they were not drawn. And in a wide screen mode, online or not, one that slid past the ruler's end
+ * went to the screen's edge. Their draws carry GX_HUD_REAR_ICON, and gx_render.c keeps them on the ruler
+ * (ownview_frame, solo_camera_frame, wide_anchor). Presentation only: a host marker, the same on every machine,
+ * in every race (offline too). SR_TEST_NOREARFIX=1 (comparison runs): no flag, as before. */
+void hud_rear_icon(int on) {
     static int off = -1;
-    if (!g_online_rules) return;
     if (off < 0) off = getenv("SR_TEST_NOREARFIX") != NULL;
     if (off) return;
     gx_solo_hud_tag(on ? hud_tag_now | 0x20u : hud_tag_now);  /* 0x20 = GX_HUD_REAR_ICON */

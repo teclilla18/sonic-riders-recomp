@@ -27,9 +27,11 @@ an online room of two. **Accepted** (user played it on PC, 2026-12-24). **Not te
 ## Online: rear-view face icons on the ruler (2026-12-25, branch `claude/online-rear-icons`, not merged)
 
 **Implemented:** in an online race the faces of the racers close behind sit on the ruler at the bottom middle again
-(2 players: they floated mid-screen; 3-8 players: they were missing). Drawing only, no NET_COMPAT change.
-**Tested** on PC: 2 and 3 copies, every seat, pictures; checksums equal; offline demos match main. **Not tested:** 4 and
-8 copies, other platforms. **Not accepted** yet. Notes: docs/notes/online-roadmap.md "Rear-view icons".
+(2 players: they floated mid-screen; 3-8 players: they were missing), and in a wide screen mode, offline too, an
+icon past the ruler's end no longer jumps to the screen's edge. Drawing only, no NET_COMPAT change.
+**Tested** on PC: 2 and 3 copies, every seat, boards and Running Gear, pictures; checksums equal; offline demos in 16:9
+(1 player: only the icon's place changes; split screen: identical). **Not tested:** 4 and 8 copies, other platforms.
+**Not accepted** yet. Notes: docs/notes/online-roadmap.md "Rear-view icons".
 
 ## RecompLauncher support (2026-12-23, merged to main, not released)
 

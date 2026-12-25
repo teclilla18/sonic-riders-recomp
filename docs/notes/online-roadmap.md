@@ -348,17 +348,19 @@ Nothing goes public (main, release, deployed server) without the user's OK.
     the right place; the racer-tag rule then treated them as head tags (twice the distance from the middle, which
     is below the screen, or left out) [likely, from the code]. Seen: no icons at all [confirmed, PC 3 copies: none
     through the countdown, where the fixed build shows them on every seat].
-  Fix: their draws carry `GX_HUD_REAR_ICON` (0x20 on the HUD seat marker; netplay.c `online_rear_icon`, six patch
+  Fix: their draws carry `GX_HUD_REAR_ICON` (0x20 on the HUD seat marker; netplay.c `hud_rear_icon`, six patch
   points). ownview_frame moves a flagged draw with the ruler (y' = y / 2 - 0.5, own size); solo_camera_frame keeps a
   flagged draw of this seat where it is (other seats' are hidden by their seat as before); wide_anchor keeps
   flagged draws with the middle (an icon slides past the ruler's ends, x up to +-0.5: past the 0.3 dead zone a wide
   mode sent it to the screen's edge). Presentation only (a host marker, no game memory): no NET_COMPAT change.
-  Online only (`g_online_rules`): offline streams are byte for byte as before. Tests: `SR_REARSHOT=<n>` (a picture
-  whenever an own icon is drawn), `SR_TEST_NOREARFIX=1` (no flag: the old picture, same build).
-  **Open:** offline in a wide screen mode the same dead-zone rule sends an icon past the ruler's end to the
-  screen's edge (1-player demo, 16:9 window: icon far left of the ruler) [confirmed on main, not changed here:
-  offline was to stay as it is; emitting the flag offline too would fix it]. 4 and 8 copies were not run (three
-  test games at most on the PC); seats 5-8 use the same solo HUD pass [likely fine, untested].
+  The flag is set in every race, offline too (user, 2026-12-25: "Fix offline too"), because the dead-zone jump was
+  the same offline: 1-player demo in a 16:9 window, the icon lay over the lap plate at the left edge; now it sits
+  by the ruler's end [confirmed, same frames with and without the flag: only the icon's place differs]. Local
+  split screen is pixel-identical with and without the flag, icons past the dead zone included [confirmed, 2-player
+  demo]. Tests: `SR_REARSHOT=<n>` (a picture whenever an own icon is drawn), `SR_TEST_NOREARFIX=1` (no flag: the
+  old picture, same build).
+  **Open:** 4 and 8 copies were not run (three test games at most on the PC); seats 5-8 use the same solo HUD pass
+  [likely fine, untested].
 
 ### Milestone 1 notes (2026-11-28)
 

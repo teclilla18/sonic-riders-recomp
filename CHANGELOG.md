@@ -11,6 +11,8 @@
   your speed inside it. The bar gets longer with every gear level, up to level 5. It glows and flickers while you boost and shows what you just spent in red. With a split screen the game's own meter stays.
 - **Online: the faces of the racers right behind you are back on the ruler** at the bottom of the screen. In a
   2-player room they floated in the middle of the screen; with 3 or more players they were missing.
+- **Wide screens: a face on the rear-view ruler no longer jumps to the edge of the screen** when the racer behind you is
+  far to one side (offline too).
 - **Picture presets leave your frame rate alone.** Choosing Low, Balanced, High or Ultra no longer resets the frame rate you set.
 - **Shadow's wings no longer slow the game down** while he boosts (his red rim was drawn far too often).
 - **Running Gear's boost lasts a little longer:** a full bar is about five and a half seconds of boost (was four and a half).

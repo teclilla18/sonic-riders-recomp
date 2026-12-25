@@ -506,20 +506,21 @@ decl void online_racer_tag(uint32_t racer);
 81821FB4 before online_hud_end();
 # The rear-view icons (faces of the racers close behind, on the ruler at the bottom middle of a view) are three
 # sprite calls in the racer tag code's racer loop, in the solo HUD's (8183377C) and the split-screen HUDs' (8182DAC8).
-# Their draws carry a flag so the one-picture online views keep them on the ruler (netplay.c online_rear_icon).
-decl void online_rear_icon(int on);
-81834718 before online_rear_icon(1);
-81834718 after online_rear_icon(0);
-818347DC before online_rear_icon(1);
-818347DC after online_rear_icon(0);
-81834938 before online_rear_icon(1);
-81834938 after online_rear_icon(0);
-8182EC78 before online_rear_icon(1);
-8182EC78 after online_rear_icon(0);
-8182ED3C before online_rear_icon(1);
-8182ED3C after online_rear_icon(0);
-8182EEA4 before online_rear_icon(1);
-8182EEA4 after online_rear_icon(0);
+# Their draws carry a flag so the one-picture online views and the wide screen modes keep them on the ruler
+# (netplay.c hud_rear_icon; in every race, offline too).
+decl void hud_rear_icon(int on);
+81834718 before hud_rear_icon(1);
+81834718 after hud_rear_icon(0);
+818347DC before hud_rear_icon(1);
+818347DC after hud_rear_icon(0);
+81834938 before hud_rear_icon(1);
+81834938 after hud_rear_icon(0);
+8182EC78 before hud_rear_icon(1);
+8182EC78 after hud_rear_icon(0);
+8182ED3C before hud_rear_icon(1);
+8182ED3C after hud_rear_icon(0);
+8182EEA4 before hud_rear_icon(1);
+8182EEA4 after hud_rear_icon(0);
 # Choose the original solo map position when the map task initializes. Its
 # separate racer iteration still receives the actual field size for the markers.
 81818B50 after { if (netplay_solo_count(c->r[3])) c->r[3] = 1; }

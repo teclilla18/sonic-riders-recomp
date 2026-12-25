@@ -1563,6 +1563,22 @@ static void draw(int prim, int vat, uint32_t count, const uint8_t* vertices, uin
     if (g_fire_draw_v0 >= 0 || g_fire_pending) fire_prop_after_draw();
     g_ppc_cur_fn = prev;
 }
+/* SR_REARSHOT=<n> (tests): up to n pictures (as SR_SCREENSHOT's) of frames in which this machine's own view draws a
+ * rear-view icon at least 28 pixels wide, 90 frames apart, each with a "[rear]" log line of the icon's place (clip
+ * space: online after the one-picture view placed it; offline, in a wide screen mode only, within its viewport before
+ * the wide mode placed it). Racers are close behind only now and then. */
+static void rear_icon_seen(const char* view, float x0, float x1, float y0, float y1) {
+    static int left = -1;
+    static unsigned last;
+    if (left < 0) left = getenv("SR_REARSHOT") ? atoi(getenv("SR_REARSHOT")) : 0;
+    if (left <= 0 || x1 - x0 < 28.0f / 320.0f || (last && g_frames < last + 90)) return;
+    void overlay_request_screenshot(void);
+    overlay_request_screenshot();
+    last = g_frames + 1;
+    left--;
+    rt_log("[rear] frame %u (%s): icon x %.3f..%.3f y %.3f..%.3f", g_frames + 1, view, x0, x1, y0, y1);
+}
+
 /* wide screen modes (gx_render.h GX_ANCHOR_*): where a 2D (orthographic) draw goes, decided once for
  * the whole draw from its extent in clip space (X -1..1 = the game's 640 columns), so the pieces of
  * one HUD element move together. Spanning the width: stretched (fades, backgrounds, the speed-blur
@@ -1650,10 +1666,12 @@ static void wide_anchor(GxFrame* f, uint32_t v0, uint32_t count) {
     }
     int code = GX_ANCHOR_MIDDLE;
     if (g_gx.xf_reg[GX_XR_HUD_SEAT] & GX_HUD_REAR_ICON) {
-        /* a rear-view icon (netplay.c online_rear_icon) slides along the ruler in the middle of the screen, past its
+        /* a rear-view icon (netplay.c hud_rear_icon) slides along the ruler in the middle of the screen, past its
          * ends too: it stays with the ruler whichever side its own middle is on (past the dead zone it went to the
-         * screen's edge in a wide mode) */
+         * screen's edge in a wide mode; offline and split screen as well) */
         for (uint32_t i = 0; i < count; i++) v[i].nrm[3] = (float)GX_ANCHOR_MIDDLE;
+        int netplay_view_player(void);
+        if (netplay_view_player() < 0) rear_icon_seen("wide", lo, hi, ylo, yhi);
         return;
     }
     if (lo <= -0.99f && hi >= 0.99f && ylo <= -0.99f && yhi >= 0.99f && is_movie_draw()) {
@@ -3804,21 +3822,6 @@ static int hudtask_debug(uint32_t task) {
     return 0;
 }
 
-/* SR_REARSHOT=<n> (tests): up to n pictures (as SR_SCREENSHOT's) of frames in which this machine's own view draws a
- * rear-view icon at least 28 pixels wide, 90 frames apart, each with a "[rear]" log line of the icon's place on
- * the screen (clip space, after the one-picture view placed it). Racers are close behind only now and then. */
-static void rear_icon_seen(const char* view, float x0, float x1, float y0, float y1) {
-    static int left = -1;
-    static unsigned last;
-    if (left < 0) left = getenv("SR_REARSHOT") ? atoi(getenv("SR_REARSHOT")) : 0;
-    if (left <= 0 || x1 - x0 < 28.0f / 320.0f || (last && g_frames < last + 90)) return;
-    void overlay_request_screenshot(void);
-    overlay_request_screenshot();
-    last = g_frames + 1;
-    left--;
-    rt_log("[rear] frame %u (%s): icon x %.3f..%.3f y %.3f..%.3f", g_frames + 1, view, x0, x1, y0, y1);
-}
-
 /* a racer tag at twice its distance from the screen's middle, same size: its vertices move by its centre (clip
  * space), through the 2D position matrix (scale and offset only, else 0 = leave it out) */
 static int tag_spread(GxFrame* f, const GxCmd* c, const GxUniforms* u, const GxXTab* t) {
@@ -3958,7 +3961,7 @@ static void solo_camera_frame(GxFrame* f, int me, int seat) {
             /* The shared results table uses the same sheet for the racer portraits. */
             /* So do the rear-view icons (faces of the racers close behind): this seat's HUD pass lays them out on the
              * ruler at the bottom middle, as in a 1-player race. They are HUD pieces, not head tags: kept where they
-             * are (GX_HUD_REAR_ICON, netplay.c online_rear_icon; as tags they were moved away from the ruler). */
+             * are (GX_HUD_REAR_ICON, netplay.c hud_rear_icon; as tags they were moved away from the ruler). */
             else if (c->type == GXC_DRAW && cu >= 0 && (uint32_t)cu < nu0 && (f->unis[cu].xfr[GX_XR_HUD_SEAT] & GX_HUD_REAR_ICON)) {
                 if (ct >= 0) {
                     ov_bbox(f, c, &f->unis[cu], &f->xtabs[ct], bx);
@@ -4069,7 +4072,7 @@ static void ownview_frame(GxFrame* f, int me) {
             if (b[2] <= -0.99f && b[3] >= 0.99f) continue;  /* covers the view (a screen effect): stays covering */
             t->sy = 0.5f;
             if (f->unis[cu].xfr[GX_XR_HUD_SEAT] & GX_HUD_REAR_ICON) {
-                /* a rear-view icon (netplay.c online_rear_icon): the game lays it out on the ruler at the bottom
+                /* a rear-view icon (netplay.c hud_rear_icon): the game lays it out on the ruler at the bottom
                  * middle of this player's half, inside the half's viewport. The ruler is a full-screen HUD piece
                  * and went to the bottom of the screen (below); the icon goes with it, at its own size, to where
                  * it sat in the lower half: y' = y / 2 - 0.5. With the 3D picture it floated around the middle. */
