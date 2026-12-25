@@ -31,6 +31,7 @@
 #define RACER_STATE   0x1034u      /* u8: current movement state */
 #define STATE_AUTO_PATH 0u         /* observed in the Metal City stick-spin section */
 #define STATE_SPIN    17u
+#define STATE_RAIL    18u          /* a grind rail; Babylon Garden runs one of its spin parts in it (see auto_spin_pad) */
 #define RACE_CLOCK    0x81A16E40u  /* race clock (game-addresses.md): stands still while the game is paused */
 #define QUARTERS 7                /* quarter turns per 15 frames: 7 turns a second at 60 frames */
 
@@ -119,9 +120,19 @@ void auto_spin_pad(int port, GcPad* p, int64_t frame) {
     static uint8_t s_clock_run[LAN_MAX_PLAYERS];
     static uint64_t s_start_t[LAN_MAX_PLAYERS];   /* tick of the last Start press: the pause opens on it */
     if (port < 0 || port >= LAN_MAX_PLAYERS) return;
-    if (port == 0 && frame >= 0) spin_log((uint64_t)frame);
     uint64_t frame_no = frame >= 0 ? (uint64_t)frame : (uint64_t)ppc_detclock_steps() + 1;
+    if (port == 0) spin_log(frame_no);  /* also when the game reads the controller live (an offline race) */
     uint32_t r = settings_auto_spin() ? port_racer(port) : 0;
+    {   /* SR_SPIN_TEST_HANDBACK=<state> (tests): a racer the game's CPU drives for the test (the offline routes) is
+         * the player's again from the moment it is in that movement state with the spin flag at 1, so a spin part
+         * deep in a lap can be tried without driving there */
+        static int hb = -2;
+        if (hb == -2) { const char* e = getenv("SR_SPIN_TEST_HANDBACK"); hb = e ? atoi(e) : -1; }
+        if (hb >= 0 && r && ld8(r + 0xBCu) && ld8(r + RACER_STATE) == (uint8_t)hb && ld16(r + RACER_SPIN) == 1) {
+            st8(r + 0xBCu, 0);
+            rt_log("[autospin] test: racer %u handed to the player in state %d with the spin flag set", (r - GAME_PLAYERS) / GAME_PLAYER_SIZE, hb);
+        }
+    }
     if (r && ld8(r + 0xBCu)) r = 0;  /* finished (the CPU drives it): the stick belongs to the results menu (user, 2026-12-18) */
     /* Some stages (Green Cave: seen with SR_SPINLOG) set the spin flag for one frame only and then run the whole
      * spin part with the flag at 0, the racer staying in the automatic-path state. So once a part was entered with
@@ -133,6 +144,10 @@ void auto_spin_pad(int port, GcPad* p, int64_t frame) {
         int path = state == STATE_AUTO_PATH || state == STATE_SPIN;
         if (path && flag == 1) s_latch[port] = r;
         else if (!path || flag != 0 || s_latch[port] != r) s_latch[port] = 0;
+        /* Babylon Garden's second spin part runs on a rail: state 18 with the flag at 1 for the whole part (244
+         * frames, its progress +0x626 counting up as in the other parts; SR_SPINLOG, 2026-12-25; testers: "Babylon
+         * QTE still no spinning automatically"). Only while both hold: a rail with the flag at 0 or 3 is a rail. */
+        if (state == STATE_RAIL && flag == 1) s_latch[port] = r;
         /* Sand Ruins' arrow shot runs in the automatic-path state with the flag still 3 from the part before
          * (SR_SPINLOG and a user recording, 2026-12-11; grind rails are state 18). The same state with the flag at 0
          * is the race start and other automatic paths (Green Cave, track 6), so it counts only with the flag at 3. */
