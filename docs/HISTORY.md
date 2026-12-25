@@ -2744,3 +2744,49 @@ released, on PC, Switch, S23 and Mac, online included, and reported two things w
   withdrawn for the two faults above. Clean install in Windows Sandbox from the test3 PC zip: PASS.
 - Unproven: the No-PC build on a 32-bit phone, and through the system file picker by hand (the test sent the file
   the picked-document way by a test switch); a room where the picks differ in more than Blaze's file; play by hand.
+
+## 2026-12-25 (evening) · Testers' reports on v0.16.0-test3: eight faults fixed, online number 74
+
+Source: the testers' channel (three bug reports with logs, pictures). Each line: what, cause, fix, test.
+- **Half the tracks never switched to state sync** ("back to the old netcode with lag"). The switch waited for race
+  phase 0xE, a value that depends on the track (8 of 16 never show it). Now: the racers on the start line
+  (`race_live`, netplay.c). [confirmed: reproduced with two copies on track 7; after the fix one room raced tracks
+  1-14 and 16 on state sync with the same places on both copies, track 15 ran 18,900 race frames on it.]
+- **"DESYNC at frame 1" against one player, every room, until that player restarted** ("connection lost multiple
+  times with 5 players"). The session checksum covers the game's racer count (8021B8C0) and human count; a machine
+  whose last race ended in the middle kept 8 / 1 or 8 / 0 instead of 1 / 1. The two odd checksums in the testers'
+  logs (81C720A5, 81BDE34C) are exactly those values (worked out from the hash). Every machine now starts a session
+  with 1 / 1. [confirmed: `SR_TEST_STALECOUNTS=1` on one of two copies: old behaviour fails at frame 1 every try,
+  fixed build races.] How a machine gets into that state was not looked for.
+- **Install stopped at the last step** on a PC whose Downloads held a folder with `[ ]` in its name: the test
+  build's settings import used wildcard paths. `-LiteralPath`, and the import can no longer fail an install.
+  [confirmed: the step run alone against such a folder, old and new.]
+- **Silver had the Speed gears and Blaze the Fly ones.** The game's rider check asks with the base's id. A character
+  whose type is not its base's is offered what at least half the game's characters of its own type may ride.
+  [confirmed: `SR_GEARLOG=1` room, both copies the same lists: Silver the Fly bike, Blaze the Speed one.]
+- **Gears looked metallic and discoloured on Silver and Blaze.** The pack composer moved on only the first texture
+  index of a gear material; most gears name a second one for the shine. [confirmed by the material dump (56 of 179
+  materials have it) and a before / after picture of Silver on gear 3; not compared with the base racer's picture.]
+- **Babylon Garden: falling through the turbulence without Y.** The track's own stream is stream number
+  `racers` (racer +0xE90); the button now leaves it alone. [confirmed: offline race, the eight computer racers
+  counted as players who never press Y (`SR_TURB_TEST_CPU=1`): kept out of each other's streams 6,082 times, carried
+  by the track's own.] Not played by hand.
+- **Story scenes could not be skipped in a room, and a Story room on state sync started its first race again.**
+  Story races stay lockstep (`story_room`), and there START is player 1's alone until the racers are off.
+  [confirmed, two copies: host pressing START went through three story races, 10,198 checksums equal; with only the
+  guest pressing, the first scene was still playing after 70 s.] Not looked at as pictures.
+- **A racer drawn tunnel-dark out in the open** (user's picture of a test room). A custom figure worn over the
+  game's body or riding one of the game's gears never noted its own light and took the registers as they stood, the
+  racer's drawn before it. Every racer draw now notes into the slot of the figure sent last, set back at the racer's
+  draw end. [pictures of a normal room before and after look right; the Story-room case itself was not re-shot.]
+- **Rooms of five and six:** in a tester's six-player room the host sent 6 KB a frame (8.5 packets) over direct
+  links, then lost every player at once after 47 s (all five direct links, then nothing through the server
+  either, while a leave notice still arrived). Cause unproven: this is the host's log only. Changed: racers go out
+  30 times a second in rooms of 5-6, 20 in 7-8, CPU racers 10 [tested with three copies at that rate: races run,
+  data halved]. Needs a guest's log from such a room.
+- Open from the same reports: computer racers in rooms of five and more although the host's option is off (by
+  design of the eight-seat rooms: seats 5-8 take racers the game made as CPU ones); the fifth player "falling off the
+  map", camera leaving the racer and crashing (no guest log; not reproduced: needs more than three test games);
+  the room page shows five rows and scrolls with the cursor (a tester's pictures, no words with them).
+- Tools: `tools/test_state_sync.py --seat-assets`, `--setting`; `SR_AUTO_VOTE=all[,<first>]`, `SR_AUTO_STORY`,
+  `SR_AUTO_STARTKEY`, `SR_TURB_TEST_CPU`, `SR_TEST_STALECOUNTS` (debug-variables.md).

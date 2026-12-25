@@ -17,8 +17,8 @@ player sees the other racers a little in the past. A slow line makes the *others
 
 ## What the prototype does (`SR_SS=1`, runtime/src/statesync.inc, part of netplay.c)
 
-- Lobby, vote, Player Entry and the stage load stay on lockstep, unchanged. When a race runs (race phase 0xE, no
-  menu, 30 frames in a row; read from game memory that lockstep kept equal) every machine switches at the same
+- Lobby, vote, Player Entry and the stage load stay on lockstep, unchanged. When a race runs (the racers are on the start line, `race_live` in netplay.c, no
+  menu, 30 frames in a row; until 2026-12-25 it waited for race phase 0xE, which half the tracks never show; read from game memory that lockstep kept equal) every machine switches at the same
   session frame. The racer records (8 x 0x1080 bytes at 81A0D740) at that frame are equal everywhere: the baseline.
 - Ownership: a machine owns its seat's racer; the host owns the racers no seat drives (CPU racers).
 - Sender: the words of an owned racer that changed lately, plus everything that ever differed from the baseline in
@@ -837,6 +837,24 @@ real online server; the Desktop test build's whole content on both sides, `chara
 - Still open at release (see "What is not built or tested" above): smoothing or prediction of the other racers, a
   check of what another machine says about its own racer, the download in a room of eight, turbulence between
   players, a race by hand on separate networks.
+
+## Half the tracks never switched to state sync (testers, 2026-12-25)
+
+- Report (two testers, v0.16.0-test3, a room over the internet): "no lag" for two races, then "back to the previous
+  netcode with lag" on Digital Dimension, Sega Carnival, Sega Illusion, Babylon Guardian, Sand Ruins, Dark Desert.
+  Their log: the first race (track 4) logs `state sync on`; the races on track 7 and 3 never do and show
+  `[timing] race phase 9 / 10 / D`, never E.
+- Cause: the switch waited for `GAME_RACE_PHASE == 0xE`. That value depends on the track (game-addresses.md): eight
+  of the sixteen never show it. Reproduced here with two copies voting for track 7.
+- Fix (online version 74): `race_live()` in netplay.c: no menu, a racing mode, and the first racer's state (+0x1034)
+  is 1 ("on the start line") three frames running; it stays on until a menu is back. The same sign now also frees
+  lockstep's hold in a classic race (`g_hold_late`), resets the finish mask and drives `SR_AUTO_LASTLAP`.
+- Tested (PC, two copies, local server, self-driving, `SR_AUTO_VOTE=all`): one room raced tracks 1 to 14 one after
+  the other, every race on state sync, the same finishing places on both copies in all 14; track 15 (the boss stage)
+  switched to state sync and ran 18,900 race frames (the self-driving players do not beat the boss; stopped by
+  hand). A second room: track 16, then 1 and 2, all on state sync, the same places on both copies.
+- Why no test caught it: every earlier room voted for track 1, 2 or 9, and `SR_AUTO_LASTLAP` waited for the same value.
+  `SR_AUTO_VOTE=all[,<first>]` now takes a room through the tracks in order: use it before a release.
 
 ## Reproduce
 

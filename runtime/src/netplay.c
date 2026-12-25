@@ -670,6 +670,7 @@ static int send_seats(unsigned seats, const uint8_t* msg, int len) {
 static int menu_screen(uint32_t* work);
 static void native_race_return(GcPad* pad);
 static uint32_t find_game_task(uint32_t function);
+static int race_live(void);
 static unsigned g_restore_ticks;
 static void auto_online_tick(void);
 static void auto_online_pad(GcPad* p);
@@ -1696,7 +1697,7 @@ static void net_frame(GcPad* pads) {
         /* a guest that goes quiet costs the others nothing (the host fills its inputs and it catches up inside the
          * 512-frame window when it is back), so it gets 8 seconds before it is given up (user, 2026-12-17: be more
          * forgiving with momentary connection problems; it was 4) */
-        g_hold_late = !(racing && ld32(GAME_RACE_PHASE) == 0xEu) && !getenv("SR_TEST_NOHOLD");  /* the stage load has no menu either: hold until the race itself runs */
+        g_hold_late = !(racing && race_live() && ld32(GAME_RACE_PHASE) != GAME_RACE_FINISHED) && !getenv("SR_TEST_NOHOLD");  /* the stage load has no menu either: hold until the race itself runs */
         if (!g_net_ended) confirm_inputs(f, racing, (uint64_t)((timeout_s > 0 && timeout_s < 8.0 ? timeout_s : 8.0) * 1e9));
     }
     static uint64_t wait_total_ns, waits;
@@ -2827,6 +2828,32 @@ static int menu_screen(uint32_t* work) {
     if (work) *work = ld32(task + 0x10);
     return ld8(task + 0x14);
 }
+/* 1 = a race of this session is on: its stage is loaded and the racers have been put on the start line (the intro,
+ * the countdown, the race, the results), until a menu is back. Read from game memory, the same on every machine for
+ * a lockstep frame. The sign: no menu, a racing mode, and the first racer's state (+0x1034) is 1, "on the start
+ * line", three frames running; every racer gets it in the same step once the stage is loaded, and the menus and the
+ * load before it never show it (0 while loading).
+ * Before 2026-12-25 the sign was GAME_RACE_PHASE == 0xE, three frames later on the tracks that set it. Half the
+ * tracks do not (a room through all of them: tracks 3 and 11 show 0xD, 5 and 13 0x16, 8 and 16 3, and 7 and 15
+ * keep 0x10), so races there never switched to state sync and ran as lockstep with every seat held (testers). */
+#define GAME_KIND_ADDR 0x81A16CA0u  /* what is being played: 100 Story Mode, 700 a free race, ... (own_ach.c GAME_KIND) */
+/* 1 = the room is in Story Mode. Its races stay lockstep (a story goes from a race into scenes and the next race with
+ * no menu in between for state sync to hand back to: a two-copy room on state sync started its first race again
+ * after the finish, 2026-12-25; on lockstep the same room went through two story races, 8,399 checksums equal). */
+static int story_room(void) { return ld32(GAME_KIND_ADDR) == 100u; }
+static int race_live(void) {
+    static uint32_t at = ~0u;
+    static int run, live;
+    if (at == g_frame) return live;
+    at = g_frame;
+    const uint32_t mode = GAME_MODE();
+    if (menu_screen(NULL) >= 0 || (mode != GAME_TOP_MODE_RACE && mode != GAME_TOP_MODE_MULTIPLAYER)) { run = 0; live = 0; }
+    else if (!live) {
+        run = ld8(GAME_PLAYERS + 0x1034u) == 1 ? run + 1 : 0;
+        if (run >= 3) live = 1;
+    }
+    return live;
+}
 
 /* After lockstep ends, each client reaches the countdown and pause menu
  * independently. Drive the native flow on port 0, leaving task ownership,
@@ -3088,6 +3115,22 @@ static void online_rules(GcPad* pads) {
         return;
     }
     uint32_t mode = GAME_MODE();
+    if (story_room()) {
+        /* Story Mode in a room is the host's (maintainer, 2026-12-25: "only host should be able to skip cutscenes"):
+         * START, which skips a scene, is taken from player 1 alone, wherever the story is: a movie, a scene staged
+         * in the stage before GO, the results. Testers could not skip the staged scenes at all: they run in a racing
+         * mode, where the rule below takes START from everybody. Once the racers are off (state 2 and up) until the
+         * finish it is a race like any other: no START, so nobody pauses the room. */
+        const int lead = end_lead_fix() ? end_lead() : 0;
+        const int racing = (mode == GAME_TOP_MODE_RACE || mode == GAME_TOP_MODE_MULTIPLAYER) &&
+                           ld32(GAME_RACE_PHASE) != GAME_RACE_FINISHED && ld8(GAME_PLAYERS + 0x1034u) >= 2;
+        for (int p = 0; p < g_ports && p < MAXP; p++)
+            if (p != lead || racing) pads[p].buttons &= (uint16_t)~0x1000u;
+        if (ld8(GAME_PLAYERS + 0x1034u) == 1) finish_mask = 0;
+        if ((mode == GAME_TOP_MODE_RACE || mode == GAME_TOP_MODE_MULTIPLAYER) && ld32(GAME_RACE_PHASE) == GAME_RACE_FINISHED)
+            for (int p = 0; p < g_ports && p < MAXP; p++) if (p != lead && racer_finished(p)) pads[p] = neutral;
+        return;
+    }
     {   /* the pause menu opening in a race of the session (log only; it pauses the whole room) */
         static int was_paused;
         int paused = (mode == GAME_TOP_MODE_RACE || mode == GAME_TOP_MODE_MULTIPLAYER) && find_game_task(0x8193637Cu) != 0;
@@ -3096,8 +3139,8 @@ static void online_rules(GcPad* pads) {
     }
     if ((mode == GAME_TOP_MODE_RACE || mode == GAME_TOP_MODE_MULTIPLAYER) && ld32(GAME_RACE_PHASE) != GAME_RACE_FINISHED) {
         /* Phase 9 interrupts the finish sequence for ten seconds. Keep each
-         * crossing until the next race setup (phase E), including Retry. */
-        if (ld32(GAME_RACE_PHASE) == 0xEu) finish_mask = 0;
+         * crossing until the next race's start line, including Retry. */
+        if (ld8(GAME_PLAYERS + 0x1034u) == 1) finish_mask = 0;
         for (int p = 0; p < g_ports && p < MAXP; p++) pads[p].buttons &= (uint16_t)~0x1000u;  /* START */
     } else if (mode == GAME_TOP_MODE_RACE || mode == GAME_TOP_MODE_MULTIPLAYER)
         /* The phase turns "finished" when the FIRST player crosses the line, while the others still race (2026-11-21:
@@ -3216,7 +3259,7 @@ void netplay_latch(GcPad* pads) {
         static int on = -1; static unsigned since;
         if (on < 0) { const char* e = getenv("SR_AUTO_LASTLAP"); on = e ? (atoi(e) > 1 ? 2 : 1) : 0; }
         if (on && g_net) {
-            since = (menu_screen(NULL) < 0 && ld32(GAME_RACE_PHASE) == 0xEu) ? since + 1 : 0;
+            since = race_live() ? since + 1 : 0;
             /* =2: on the lap count itself (0x819D9378, low 7 bits), so the first crossing of the line, a few seconds
              * after GO, is the finish. The self-driving players (SR_AUTO_DRIVE) do not get round a lap, so with =1
              * their races never end; with =2 every racer finishes within seconds (tests of what follows a race). */

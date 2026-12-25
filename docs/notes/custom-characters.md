@@ -777,3 +777,14 @@ the draws of kinds 2 and 3, gx_charge_aura.h `fire_prop_flush` draws the flames.
   on machines without the character, so that a room could mix; added gears of one player only (a mod gear changes
   the gear list, which is menu state too); a seat that joins later in a session (the decision is made once, in the
   handshake).
+
+## Testers' round, 2026-12-25: gear list by type, gear shine, a figure's light
+- **Gear list by the character's own type** (`char_slots_gear_rider`): the game's check asks with the base's id. Where
+  character.ini `type` is not the base's, a gear is offered when at least half the game's characters of that type may
+  ride it (rider mask against the info table's type bytes; no names or gear numbers). Seen with `SR_GEARLOG=1`: the
+  three type bikes are gears 30 (riders 0x419, Speed), 31 (0x1342, Fly), 32 (0x20A4, Power); character ids as bits.
+- **Gear materials name up to two textures** (racer_pack.c): entries of five words {flags, index, ...}, 0x400C0101 the
+  colour, 0x400C2004 the shine. The composer moves every entry's index behind the character's textures (it moved only
+  the first: gears came out metallic and discoloured).
+- **A figure's light** (gx_custom_racer.h `cr_light_note`): noted from every draw the game still makes of that racer
+  (tag 1, 2 or 3) between the figure and the racer's draw end, into that racer's slot.

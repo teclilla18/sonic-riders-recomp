@@ -5,7 +5,7 @@
 The biggest update so far: online play rebuilt from the ground up, two new racers, a reworked Running Gear and
 achievements for everyone.
 
-**Online version 73:** v0.16.0 cannot race online with older versions. Update every device you play with.
+**Online version 74:** v0.16.0 cannot race online with older versions. Update every device you play with.
 
 ### 🌐 Online, rebuilt
 
@@ -28,6 +28,9 @@ achievements for everyone.
 - **Silver and Blaze online:** a room offers them when every player in it has them. If someone does not, the room
   races without them (the third row is not shown) instead of ending with "the games no longer matched".
 - **A race with Silver next to Shadow on his Running Gear no longer stops while loading.**
+- **Story Mode in a room:** the story's races keep the earlier way of racing online (every game in step), and only
+  the host's START skips a scene.
+- **Rooms of five and more send less data,** so they ask less of everyone's connection.
 
 ### 🦔 Two new racers: Silver and Blaze
 
@@ -83,6 +86,7 @@ achievements for everyone.
   to go in. Computer racers still go in by themselves.
 - Turn it off under F1 > Gameplay or on the launcher's Game page for the original behaviour. Online, the room uses
   the host's choice.
+- A track's own turbulence, the kind that carries every racer through the air (Babylon Garden), needs no button.
 
 ### 🖥️ Launcher, picture and platforms
 

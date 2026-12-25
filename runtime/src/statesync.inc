@@ -95,6 +95,17 @@ static uint8_t g_ss_prev[SS_RACERS][GAME_PLAYER_SIZE];     /* sender: the racer 
 static uint8_t g_ss_since[SS_RACERS][GAME_PLAYER_SIZE];    /* sender: sends since this byte last changed (255: long ago or never) */
 static uint16_t g_ss_cursor[SS_RACERS];                    /* sender: where the slow refresh is in the record */
 static int g_ss_delta = 1, g_ss_window = 3, g_ss_refresh = 60, g_ss_rate = 1, g_ss_cpu_rate = 3;
+static int g_ss_rate_set;  /* SR_SS_RATE or SR_SS_CPU_RATE given: as given, in every room */
+/* How often the racers go out, by the size of the room (2026-12-25). Over direct links a machine sends its racer
+ * to every other player itself: at 60 a second a six-player room cost its host about 360 KB/s up (6 KB a frame in
+ * 8.5 packets, a tester's log) and every player about 250 KB/s down, and twice such a room lost every player at
+ * once in the middle of a race. Rooms of five and six send 30 times a second, seven and eight 20 times; the racers
+ * nobody drives 10 times a second. Between two packets the game itself moves the racer on, as it always did. */
+static int ss_rate(int mine) {
+    if (g_ss_rate_set) return mine ? g_ss_rate : g_ss_cpu_rate;
+    if (mine) return g_players >= 7 ? 3 : g_players >= 5 ? 2 : 1;
+    return g_players >= 5 ? 6 : 3;
+}
 static uint8_t g_ss_hist[GAME_PLAYER_SIZE / 4];            /* sender, our own racer: sends in which this word changed (SR_SS_HIST) */
 static struct { unsigned sent, local, skipped, got, applied; } g_ss_bump_n;  /* bumps since the last summary (below) */
 static int g_ss_test_loss;                                 /* SR_SS_TEST_LOSS=<percent> (tests): that share of the racer packets is not taken */
@@ -182,11 +193,11 @@ static int ss_env(void) {
         if (getenv("SR_SS_DELTA")) g_ss_delta = atoi(getenv("SR_SS_DELTA"));
         if (getenv("SR_SS_WINDOW")) g_ss_window = atoi(getenv("SR_SS_WINDOW"));
         if (getenv("SR_SS_REFRESH")) g_ss_refresh = atoi(getenv("SR_SS_REFRESH"));
-        if (getenv("SR_SS_RATE")) g_ss_rate = atoi(getenv("SR_SS_RATE"));
+        if (getenv("SR_SS_RATE")) { g_ss_rate = atoi(getenv("SR_SS_RATE")); g_ss_rate_set = 1; }
         if (g_ss_window < 1) g_ss_window = 1;
         if (g_ss_window > 200) g_ss_window = 200;
         if (g_ss_rate < 1) g_ss_rate = 1;
-        if (getenv("SR_SS_CPU_RATE")) g_ss_cpu_rate = atoi(getenv("SR_SS_CPU_RATE"));
+        if (getenv("SR_SS_CPU_RATE")) { g_ss_cpu_rate = atoi(getenv("SR_SS_CPU_RATE")); g_ss_rate_set = 1; }
         if (g_ss_cpu_rate < 1) g_ss_cpu_rate = 1;
         if (getenv("SR_SS_TEST_LOSS")) g_ss_test_loss = atoi(getenv("SR_SS_TEST_LOSS"));
         if (g_ss_log < 1) g_ss_log = 300;
@@ -1637,8 +1648,9 @@ static int ss_step(GcPad* pads, uint32_t* fp) {
     (void)ss_env();  /* the test switches; the room's choice (g_ss_room) was made when the session began */
     if (!g_ss_room || g_net_ended) { g_ss_on = 0; return 0; }
     if (!g_ss_on) {
-        int racing = menu_screen(NULL) < 0 && ld32(GAME_RACE_PHASE) == 0xEu &&
-                     (GAME_MODE() == GAME_TOP_MODE_RACE || GAME_MODE() == GAME_TOP_MODE_MULTIPLAYER);
+        /* the racers are on the start line (race_live, netplay.c: every track gives that sign; the race phase 0xE
+         * this waited for until 2026-12-25 is not set on every track, so races there stayed lockstep) */
+        int racing = race_live() && !story_room();  /* Story Mode stays lockstep (story_room, netplay.c) */
         g_ss_run = racing ? g_ss_run + 1 : 0;
         if (g_ss_run < 30) return 0;
         ss_begin(f);
@@ -1716,7 +1728,7 @@ static int ss_step(GcPad* pads, uint32_t* fp) {
         if (g_ss_owner[i] != g_me) continue;
         int mine = racer_for_port(g_me) == GAME_PLAYERS + (uint32_t)i * GAME_PLAYER_SIZE;
         /* our own racer every frame; the racers nobody drives 20 times a second, in turns (the server's packet limit) */
-        if ((r + (mine ? 0u : (uint32_t)i)) % (uint32_t)(mine ? g_ss_rate : g_ss_cpu_rate) == 0) ss_send_racer(i, r, mine ? &local : NULL);
+        if ((r + (mine ? 0u : (uint32_t)i)) % (uint32_t)ss_rate(mine) == 0) ss_send_racer(i, r, mine ? &local : NULL);
     }
     for (int p = 0; p < g_players; p++) pads[p] = g_gone[p] ? k_neutral : g_ss_pad[p];
     ss_report(f, r);

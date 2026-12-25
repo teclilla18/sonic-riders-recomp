@@ -2730,6 +2730,7 @@ void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer
 /* draws: decoded on the thread writing the GX FIFO (the game's), timed for [hitch] and [perf] */
 void gx_draw(int prim, int vat, uint32_t count, const uint8_t* vertices, uint32_t vertex_size) {
     if (g_gx.xf_reg[GX_XR_RACER] == 2) { cr_light_note(); return; }  /* an added character: the game's model is not drawn (custom_racer.c) */
+    if (g_gx.xf_reg[GX_XR_RACER]) cr_light_note();  /* a custom figure over the game's body or on a game's gear: the light of what the game still draws of that racer */
     if (g_gx.xf_reg[GX_XR_RACER]) {  /* SR_RACERLIGHTLOG (research): each lighting set-up the racers' draws use, once */
         static int log = -1;
         static uint32_t seen[64][5];

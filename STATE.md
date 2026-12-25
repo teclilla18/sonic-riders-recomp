@@ -11,7 +11,14 @@ and v0.15.7 race together. All platforms built from the tag; cold Sandbox PASS (
 **Decided by the user (2026-12-25):** v0.16.0 "Silver, Blaze and the New Online" ships the state-sync mode as the way
 every room races (lockstep stays for the menus and as a host fallback, `SR_SS=0`), and the original Switch has its
 Online row again (rooms of up to four; Switch 2 stays offline). `claude/zg-first-ask` is merged into main.
-**Online number 73.** How the mode works and what is open: docs/notes/state-sync.md.
+**Online number 74 (2026-12-25 evening).** How the mode works and what is open: docs/notes/state-sync.md.
+**Testers' round on test3 (HISTORY 2026-12-25 evening): eight faults fixed and tested on PC:** state sync never started
+on half the tracks; "DESYNC at frame 1" against a machine with leftover racer counts; the test install on a folder
+name with `[ ]`; Silver / Blaze gear lists by their own type; the shine texture of gears on them; a track's own
+turbulence without Y; Story rooms (lockstep races, host-only START); a custom figure's light. Rooms of 5-8 send
+racers less often. **Open, from the same reports:** a six-player room that lost every player at once (cause unproven,
+needs a guest's log); the fifth player falling off the map / camera / crash (not reproduced, needs more than three test
+games); CPU racers in rooms of 5+ with the option off (by design of the eight-seat rooms); the room page's five rows.
 
 **Implemented and tested on PC** (docs/HISTORY.md 2026-12-25 "v0.16.0 release candidate"):
 - Rooms of 2 and 3 copies on shaky lines, with Silver: places the same in every race; a host that leaves: the rest
