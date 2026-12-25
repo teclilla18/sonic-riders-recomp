@@ -841,6 +841,17 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
         uint32_t n = (uint32_t)fst[8] << 24 | fst[9] << 16 | fst[10] << 8 | fst[11];
         const char* names = (const char*)fst + n * 12;
         int made = 0, board = 0;
+        /* the base's first board pack: what the body alone looks like (tells worn gear, skates, from the body) */
+        size_t refn = 0;
+        uint8_t* ref = NULL;
+        {
+            char rname[8];
+            snprintf(rname, sizeof rname, "P%c00", bl);
+            size_t rr = 0;
+            uint8_t* rraw = disc_file(rname, &rr);
+            ref = rraw ? racer_pack_unpack(rraw, rr, &refn) : NULL;
+            free(rraw);
+        }
         for (uint32_t i = 1; i < n; i++) {
             const uint8_t* e = fst + i * 12;
             if (e[0]) continue;  /* a directory */
@@ -863,7 +874,7 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
             uint8_t* gear = graw ? racer_pack_unpack(graw, gn_raw, &gn) : NULL;
             free(graw);
             char report[256] = "";
-            uint8_t* out = racer_pack_compose(chr, chn, gear, gn, a->rebind, a->nrebind, &outn, report, sizeof report);
+            uint8_t* out = racer_pack_compose(chr, chn, gear, gn, ref, refn, a->rebind, a->nrebind, &outn, report, sizeof report);
             free(gear);
             if (!out) { rt_log("[chars] %s: %s not made: %s", a->name, nm, report); continue; }
             char disc[8], host[800];
@@ -877,8 +888,9 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
             add(disc, host, outn);
             made++;
             board += strstr(report, "gear: 0 meshes") == NULL;
-            if (!strcmp(nm + 2, "00")) rt_log("[chars] %s %s from %s: %s", a->name, disc, nm, report);
+            if (!strcmp(nm + 2, "00") || (strstr(report, "worn") && len == 4)) rt_log("[chars] %s %s from %s: %s", a->name, disc, nm, report);
         }
+        free(ref);
         if (a->shoes_pack[0]) {  /* its body for the Running Shoes (on the skeleton the borrowed clips were made on): P<l>98 */
             char sp[700], host[800], disc[8];
             snprintf(sp, sizeof sp, "%s/%s", a->dir, a->shoes_pack);
@@ -887,7 +899,7 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
             uint8_t* sbody = sraw ? racer_pack_unpack(sraw, srawn, &sn) : NULL;
             free(sraw);
             char report[256] = "";
-            uint8_t* out = sbody ? racer_pack_compose(sbody, sn, NULL, 0, a->rebind, a->nrebind, &outn, report, sizeof report) : NULL;
+            uint8_t* out = sbody ? racer_pack_compose(sbody, sn, NULL, 0, NULL, 0, a->rebind, a->nrebind, &outn, report, sizeof report) : NULL;
             free(sbody);
 {   /* shoes-body.pack -> shoes-body.rest: big-endian floats, 12 a joint */
                 char rp[720];
@@ -920,7 +932,7 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
             uint8_t* sbody = sraw ? racer_pack_unpack(sraw, srawn, &sn) : NULL;
             free(sraw);
             char report[256] = "";
-            uint8_t* out = sbody ? racer_pack_compose(sbody, sn, NULL, 0, a->rebind, a->nrebind, &outn, report, sizeof report) : NULL;
+            uint8_t* out = sbody ? racer_pack_compose(sbody, sn, NULL, 0, NULL, 0, a->rebind, a->nrebind, &outn, report, sizeof report) : NULL;
             free(sbody);
             snprintf(disc, sizeof disc, "P%c97", a->letter);
             snprintf(host, sizeof host, "%s/%s", dir, disc);
@@ -933,7 +945,7 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
         if (any_glb) {  /* its boardless file (gears with their own model): the pack as it is, rebinds applied */
             size_t outn = 0;
             char report[256] = "";
-            uint8_t* out = racer_pack_compose(chr, chn, NULL, 0, a->rebind, a->nrebind, &outn, report, sizeof report);
+            uint8_t* out = racer_pack_compose(chr, chn, NULL, 0, NULL, 0, a->rebind, a->nrebind, &outn, report, sizeof report);
             if (out) {
                 char host[800], disc[8];
                 snprintf(host, sizeof host, "%s/P%c" BOARDLESS, dir, a->letter);

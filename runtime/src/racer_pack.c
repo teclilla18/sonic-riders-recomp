@@ -5,6 +5,9 @@
  * completed here, on the player's machine, from the base character's own packs on the player's disc:
  *   - the gear: every mesh on the gear node (2) of the base's pack for that gear (with its materials, vertex lists,
  *     display lists and textures) is added, so the character rides the same board the base would;
+ *   - gear worn on the body (skates): a pack with nothing on the gear node carries its gear as mesh sets on the leg
+ *     bones, drawn with a texture the base's reference pack (its first board's) does not have. Those sets are added
+ *     too, their skin matrix slots renumbered to the character's own (same skeleton, other slot numbers);
  *   - rebinds: meshes on a node the base's animations use for something else move to another node (that node takes
  *     the old node's matrix slot), e.g. Amy's motions carry her hammer on node 28.
  * The result is an unpacked pack: the game reads unpacked packs as they are (header word without the packed bit).
@@ -222,7 +225,56 @@ static int material_texture_at(const uint8_t* mat) {
 }
 
 /* ---- compose ---- */
-uint8_t* racer_pack_compose(const uint8_t* chr, size_t chn, const uint8_t* gear, size_t gn,
+/* the character's matrix slot for the node that has slot `gs` in the gear pack; a node without one gets the next free */
+static int worn_slot(Buf* o, uint32_t obj, const Ninja* g, uint32_t gobj, int gs) {
+    const uint32_t g_nnode = rd32(D(g, OH(gobj, 6))), g_pnode = rd32(D(g, OH(gobj, 8)));
+    const uint32_t nnode = rd32(o->p + OH(obj, 6)), pnode = rd32(o->p + OH(obj, 8));
+    for (uint32_t n = 0; n < g_nnode && n < nnode; n++) {
+        if ((int16_t)rd16(D(g, g_pnode + 0x80 * n + 4)) != gs) continue;
+        int16_t cs = (int16_t)rd16(o->p + pnode + 0x80 * n + 4);
+        if (cs < 0) {
+            uint32_t npal = rd32(o->p + OH(obj, 9));
+            if (npal > 250) return -1;
+            cs = (int16_t)npal;
+            wr16(o->p + pnode + 0x80 * n + 4, (uint16_t)cs);
+            wr32(o->p + OH(obj, 9), npal + 1);
+        }
+        return cs;
+    }
+    return -1;
+}
+
+/* the gear pack's node that has matrix slot `gs`, -1 = none */
+static int slot_node(const Ninja* g, uint32_t gobj, int gs) {
+    const uint32_t g_nnode = rd32(D(g, OH(gobj, 6))), g_pnode = rd32(D(g, OH(gobj, 8)));
+    for (uint32_t n = 0; n < g_nnode; n++)
+        if ((int16_t)rd16(D(g, g_pnode + 0x80 * n + 4)) == gs) return (int)n;
+    return -1;
+}
+static float rdf(const uint8_t* p) { uint32_t u = rd32(p); float f; memcpy(&f, &u, 4); return f; }
+static void wrf(uint8_t* p, float f) { uint32_t u; memcpy(&u, &f, 4); wr32(p, u); }
+/* A character's bones stand where the base's do, but a bone that carries the body has its bind matrix moved onto the
+ * body's joint. Worn gear was modelled for the base's own bind matrices: fix = (character's bind)^-1 x (gear pack's
+ * bind) puts a point of the gear where the base's bone would have it (node +0x30: 3 x 4 floats, rows). */
+static int bind_fix(const uint8_t* cnode, const uint8_t* gnode, float fix[12]) {
+    float c[12], gm[12];
+    for (int i = 0; i < 12; i++) { c[i] = rdf(cnode + 0x30 + 4 * i); gm[i] = rdf(gnode + 0x30 + 4 * i); }
+    float det = c[0] * (c[5] * c[10] - c[6] * c[9]) - c[1] * (c[4] * c[10] - c[6] * c[8]) + c[2] * (c[4] * c[9] - c[5] * c[8]);
+    if (det > -1e-9f && det < 1e-9f) return 0;
+    float inv[9] = {(c[5] * c[10] - c[6] * c[9]) / det, (c[2] * c[9] - c[1] * c[10]) / det, (c[1] * c[6] - c[2] * c[5]) / det,
+                    (c[6] * c[8] - c[4] * c[10]) / det, (c[0] * c[10] - c[2] * c[8]) / det, (c[2] * c[4] - c[0] * c[6]) / det,
+                    (c[4] * c[9] - c[5] * c[8]) / det, (c[1] * c[8] - c[0] * c[9]) / det, (c[0] * c[5] - c[1] * c[4]) / det};
+    for (int r = 0; r < 3; r++) {
+        for (int k = 0; k < 3; k++) fix[4 * r + k] = inv[3 * r] * gm[k] + inv[3 * r + 1] * gm[4 + k] + inv[3 * r + 2] * gm[8 + k];
+        fix[4 * r + 3] = inv[3 * r] * (gm[3] - c[3]) + inv[3 * r + 1] * (gm[7] - c[7]) + inv[3 * r + 2] * (gm[11] - c[11]);
+    }
+    return 1;
+}
+static void fix_point(const float fix[12], const float v[3], float out[3]) {
+    for (int r = 0; r < 3; r++) out[r] = fix[4 * r] * v[0] + fix[4 * r + 1] * v[1] + fix[4 * r + 2] * v[2] + fix[4 * r + 3];
+}
+
+uint8_t* racer_pack_compose(const uint8_t* chr, size_t chn, const uint8_t* gear, size_t gn, const uint8_t* ref, size_t refn,
                             const RacerRebind* rebind, int nrebind, size_t* outn, char* report, size_t rn) {
     RacerPart cp[8], gp[8];
     int ncp = racer_pack_parts(chr, chn, cp, 8), ngp = gear ? racer_pack_parts(gear, gn, gp, 8) : 0;
@@ -315,16 +367,55 @@ uint8_t* racer_pack_compose(const uint8_t* chr, size_t chn, const uint8_t* gear,
         for (size_t i = 0; i < g.ptrs.n; i++) add(&ptrpos, g.ptrs.v[i]);
         qsort(ptrpos.v, ptrpos.n, 4, cmp_u32);
         /* picked sets and the entries they use */
-        typedef struct { uint32_t sub; uint8_t rec[0x24]; } Pick;
+        typedef struct { uint32_t sub; int worn; uint8_t rec[0x24]; } Pick;
         Pick picks[32];
         int np = 0;
         int mats[32], vtxs[32], prims[32], nm = 0, nv = 0, npr = 0;
+        /* gear worn on the body: only in a pack with nothing on the gear node, and only with the base's reference
+         * pack to tell the gear's textures from the body's */
+        int on_gear_node = 0, worn_sets = 0;
+        for (uint32_t k = 0; k < g_nsub; k++) {
+            uint32_t sub = g_psub + 0x14 * k, nset = rd32(D(&g, sub + 4)), pset = rd32(D(&g, sub + 8));
+            for (uint32_t m = 0; m < nset; m++) on_gear_node += (int32_t)rd32(D(&g, pset + 0x24 * m + 0x10)) == GEAR_NODE;
+        }
+        Ninja rf;
+        Tex rtex[64];
+        int nrt = -1;
+        if (!on_gear_node && ref && rd32(D(&g, OH(gobj, 6))) == OB(6)) {
+            RacerPart rp[8];
+            int nrp = racer_pack_parts(ref, refn, rp, 8);
+            const RacerPart* rm = part_of(rp, nrp, 0, 0);
+            if (rm && ninja_open(&rf, rm->data, rm->size)) nrt = textures(&rf, rtex, 64);
+        }
         for (uint32_t k = 0; k < g_nsub; k++) {
             uint32_t sub = g_psub + 0x14 * k, nset = rd32(D(&g, sub + 4)), pset = rd32(D(&g, sub + 8));
             for (uint32_t m = 0; m < nset && np < 32; m++) {
                 const uint8_t* r = D(&g, pset + 0x24 * m);
-                if ((int32_t)rd32(r + 0x10) != GEAR_NODE) continue;
-                picks[np].sub = k;
+                uint32_t to_sub = k;
+                int worn = 0;
+                if ((int32_t)rd32(r + 0x10) != GEAR_NODE) {
+                    if (nrt < 0) continue;
+                    /* its texture: one the reference pack does not name */
+                    const uint8_t* mat = D(&g, rd32(D(&g, gp_mat + 8 * rd32(r + 0x18) + 4)));
+                    int w = material_texture_at(mat);
+                    uint32_t t = w < 0 ? 0xFFFFFFFFu : rd32(mat + 4 * w);
+                    if (t >= (uint32_t)ngt) continue;
+                    int body = 0;
+                    for (int q = 0; q < nrt; q++) body |= !strcmp(rtex[q].name, gtex[t].name);
+                    if (body) continue;
+                    /* a vertex list of the kinds renumbered below, and a sub-object of the same kind to go into */
+                    const uint8_t* ve = D(&g, gp_vtx + 8 * rd32(r + 0x1C));
+                    unsigned kw = rd16(D(&g, rd32(ve + 4) + 40));
+                    if (rd32(ve) != 1 || kw > 1 || rd16(D(&g, rd32(ve + 4))) != 1) continue;  /* float points only */
+                    uint32_t c_nsub = OB(10), c_psub = OB(11), kind = rd32(D(&g, sub));
+                    for (to_sub = 0; to_sub < c_nsub; to_sub++)
+                        if (rd32(o.p + c_psub + 0x14 * to_sub) == kind) break;
+                    if (to_sub == c_nsub) continue;
+                    worn = 1;
+                }
+                picks[np].sub = to_sub;
+                picks[np].worn = worn;
+                worn_sets += worn;
                 memcpy(picks[np++].rec, r, 0x24);
                 int idx[3] = {(int)rd32(r + 0x18), (int)rd32(r + 0x1C), (int)rd32(r + 0x20)};
                 int* lists[3] = {mats, vtxs, prims};
@@ -395,11 +486,14 @@ uint8_t* racer_pack_compose(const uint8_t* chr, size_t chn, const uint8_t* gear,
         int counts[3] = {nm, nv, npr};
         const uint32_t gptrs[3] = {gp_mat, gp_vtx, gp_prim};
         int* maps[3] = {map_m, map_v, map_p};
+        int own_lists = 0;  /* a worn set on one bone gets its own copy of its vertex list (see below) */
+        for (int j = 0; j < np; j++) own_lists += picks[j].worn && (int32_t)rd32(picks[j].rec + 0x14) >= 0;
+        uint32_t vtx_at = 0, vtx_n = 0;
         for (int q = 0; q < 3; q++) {
             uint32_t n_old = OB(2 * q), p_old = OB(2 * q + 1);
             pad_to(&o, 4, 0);
             uint32_t at = (uint32_t)o.n;
-            put(&o, NULL, 8 * ((size_t)n_old + (size_t)counts[q]));
+            put(&o, NULL, 8 * ((size_t)n_old + (size_t)counts[q] + (q == 1 ? (size_t)own_lists : 0)));
             if (o.bad) goto fail;
             memcpy(o.p + at, o.p + p_old, 8 * (size_t)n_old);
             for (uint32_t i = 0; i < n_old; i++) add(&ptrs, at + 8 * i + 4);
@@ -414,8 +508,84 @@ uint8_t* racer_pack_compose(const uint8_t* chr, size_t chn, const uint8_t* gear,
             }
             heads[q][0] = n_old + (uint32_t)counts[q];
             heads[q][1] = at;
+            if (q == 1) { vtx_at = at; vtx_n = heads[q][0]; }
         }
         for (int q = 0; q < 3; q++) { wr32(o.p + OH(obj, 2 * q), heads[q][0]); wr32(o.p + OH(obj, 2 * q + 1), heads[q][1]); }
+        /* Worn gear, its points: moved by each bone's fix (bind_fix). A set on one bone gets its own copy of its vertex
+         * list's points (the base's body and its skates share one list, each bone's set using some of the points). A
+         * skinned list is changed in place, each point by its two bones' fixes mixed by its weight (exact in the bind
+         * pose), and its weights' matrix slots renumbered to the character's. */
+        const uint32_t g_pnode = rd32(D(&g, OH(gobj, 8))), g_nnode = rd32(D(&g, OH(gobj, 6)));
+        int own_list[32];
+        for (int j = 0; j < np; j++) {
+            own_list[j] = -1;
+            int gs = (int32_t)rd32(picks[j].rec + 0x14);
+            if (!picks[j].worn || gs < 0) continue;
+            int node = slot_node(&g, gobj, gs);
+            size_t bi;
+            FIND_BLOCK(rd32(D(&g, gp_vtx + 8 * rd32(picks[j].rec + 0x1C) + 4)), bi);
+            float fix[12];
+            if (node < 0 || bi == (size_t)-1 || !bind_fix(o.p + OB(8) + 0x80 * (uint32_t)node, D(&g, g_pnode + 0x80 * (uint32_t)node), fix)) continue;
+            /* the list's header again (its pointers as in the first copy), then its points */
+            const uint32_t hlen = blocks[bi].to - blocks[bi].from;
+            pad_to(&o, 0x20, blocks[bi].from);
+            const uint32_t hat = (uint32_t)o.n;
+            put(&o, NULL, hlen);
+            if (o.bad) goto fail;
+            memcpy(o.p + hat, o.p + blocks[bi].at, hlen);
+            for (size_t q = 0; q < ptrpos.n; q++)
+                if (ptrpos.v[q] >= blocks[bi].from && ptrpos.v[q] < blocks[bi].to) add(&ptrs, hat + (ptrpos.v[q] - blocks[bi].from));
+            const uint32_t cnt = rd16(o.p + hat + 2), src = rd32(o.p + hat + 4);
+            if ((size_t)src + 12ull * cnt > o.n) continue;
+            pad_to(&o, 0x20, 0);
+            const uint32_t pat = (uint32_t)o.n;
+            put(&o, NULL, 12 * (size_t)cnt);
+            if (o.bad) goto fail;
+            for (uint32_t v = 0; v < cnt; v++) {
+                float in[3] = {rdf(o.p + src + 12 * v), rdf(o.p + src + 12 * v + 4), rdf(o.p + src + 12 * v + 8)}, out[3];
+                fix_point(fix, in, out);
+                for (int k = 0; k < 3; k++) wrf(o.p + pat + 12 * v + 4 * k, out[k]);
+            }
+            wr32(o.p + hat + 4, pat);
+            wr32(o.p + vtx_at + 8 * vtx_n, 1);
+            wr32(o.p + vtx_at + 8 * vtx_n + 4, hat);
+            add(&ptrs, vtx_at + 8 * vtx_n + 4);
+            own_list[j] = (int)vtx_n++;
+        }
+        heads[1][0] = vtx_n;
+        wr32(o.p + OH(obj, 2), vtx_n);
+        for (int j = 0; worn_sets && j < nv; j++) {
+            int used = 0;
+            for (int q = 0; q < np; q++) used |= picks[q].worn && (int32_t)rd32(picks[q].rec + 0x14) < 0 && (int)rd32(picks[q].rec + 0x1C) == vtxs[j];
+            size_t bi;
+            FIND_BLOCK(rd32(D(&g, gp_vtx + 8 * (uint32_t)vtxs[j] + 4)), bi);
+            if (!used || bi == (size_t)-1 || rd16(o.p + blocks[bi].at + 40) != 1) continue;
+            uint32_t cnt = rd16(o.p + blocks[bi].at + 42), wp = rd32(o.p + blocks[bi].at + 44);
+            uint32_t pcnt = rd16(o.p + blocks[bi].at + 2), pp = rd32(o.p + blocks[bi].at + 4);
+            for (uint32_t v = 0; v < cnt && (size_t)wp + 4 * v + 4 <= o.n; v++) {
+                uint8_t* wv = o.p + wp + 4 * v;
+                if (v < pcnt && (size_t)pp + 12 * v + 12 <= o.n) {
+                    float w = (float)rd16(wv + 2) / 16384.0f, in[3], out[3] = {0, 0, 0};
+                    if (w > 1.0f) w = 1.0f;
+                    for (int k = 0; k < 3; k++) in[k] = rdf(o.p + pp + 12 * v + 4 * k);
+                    for (int c = 0; c < 2; c++) {
+                        float part = c ? 1.0f - w : w, fix[12], moved[3];
+                        int node = slot_node(&g, gobj, wv[c]);
+                        if (part <= 0.0f) continue;
+                        if (node < 0 || (uint32_t)node >= g_nnode ||
+                            !bind_fix(o.p + OB(8) + 0x80 * (uint32_t)node, D(&g, g_pnode + 0x80 * (uint32_t)node), fix))
+                            memcpy(moved, in, sizeof moved);
+                        else fix_point(fix, in, moved);
+                        for (int k = 0; k < 3; k++) out[k] += part * moved[k];
+                    }
+                    for (int k = 0; k < 3; k++) wrf(o.p + pp + 12 * v + 4 * k, out[k]);
+                }
+                for (int c = 0; c < 2; c++) {
+                    int cs = worn_slot(&o, obj, &g, gobj, wv[c]);
+                    if (cs >= 0) wv[c] = (uint8_t)cs;
+                }
+            }
+        }
         /* the gear materials' texture index follows the character's textures */
         int used_tex[32], nut = 0;
         for (int j = 0; j < nm; j++) {
@@ -447,7 +617,12 @@ uint8_t* racer_pack_compose(const uint8_t* chr, size_t chn, const uint8_t* gear,
                 int mi = (int)rd32(r + 0x18), vi = (int)rd32(r + 0x1C), pi = (int)rd32(r + 0x20);
                 for (int q = 0; q < nm; q++) if (mats[q] == mi) wr32(r + 0x18, (uint32_t)map_m[q]);
                 for (int q = 0; q < nv; q++) if (vtxs[q] == vi) wr32(r + 0x1C, (uint32_t)map_v[q]);
+                if (own_list[j] >= 0) wr32(r + 0x1C, (uint32_t)own_list[j]);
                 for (int q = 0; q < npr; q++) if (prims[q] == pi) wr32(r + 0x20, (uint32_t)map_p[q]);
+                if (picks[j].worn && (int32_t)rd32(r + 0x14) >= 0) {
+                    int cs = worn_slot(&o, obj, &g, gobj, (int)rd32(r + 0x14));
+                    if (cs >= 0) wr32(r + 0x14, (uint32_t)cs);
+                }
                 w += 0x24;
             }
             memcpy(o.p + w, o.p + pset, 0x24 * (size_t)nset);
@@ -471,8 +646,9 @@ uint8_t* racer_pack_compose(const uint8_t* chr, size_t chn, const uint8_t* gear,
             gear_sets += add_n;
         }
         size_t l = strlen(log);
-        snprintf(log + l, sizeof log - l, "gear: %d meshes, %zu blocks (%zu bytes), %d textures", gear_sets, nb, copied,
-                 ngt);
+        snprintf(log + l, sizeof log - l, "gear: %d meshes%s, %zu blocks (%zu bytes), %d textures", gear_sets,
+                 worn_sets ? " (worn on the body)" : "", nb, copied, ngt);
+        if (nrt >= 0) free(rf.ptrs.v);
         free(blocks);
         free(bounds.v);
         free(ptrpos.v);
