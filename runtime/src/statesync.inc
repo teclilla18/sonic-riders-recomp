@@ -521,7 +521,9 @@ static void ss_playout(uint32_t r) {
         if (want > cap) want = cap;
         if (want < 0) want = 0;
         if (want > g_ss_d[p]) { g_ss_d[p] = want; g_ss_d_calm[p] = 0; }
-        else if (want < g_ss_d[p] && ++g_ss_d_calm[p] >= 180) { g_ss_d[p]--; g_ss_d_calm[p] = 0; }
+        /* down slowly, a frame after 3 calm seconds; well above what the last two seconds needed (one long hitch of
+         * that machine: 11 frames where 4 would do, for 20 s) a frame every 45 frames */
+        else if (want < g_ss_d[p] && ++g_ss_d_calm[p] >= (g_ss_d[p] - want >= 2 ? 45u : 180u)) { g_ss_d[p]--; g_ss_d_calm[p] = 0; }
         else if (want == g_ss_d[p]) g_ss_d_calm[p] = 0;
     }
     g_ss_playing = 1;
@@ -1460,17 +1462,24 @@ static void ss_start_wait(uint32_t f) {
 
 /* frame_pacing.c, at every frame end of an online session: -1 not in a state-sync race, 1 the next iteration runs
  * the game without drawing and without waiting for the retrace, 0 it draws (see "Pace" at the top) */
+static int g_ss_slow, g_ss_slow_on = -1;  /* SR_SS_SLOWPACE=0: every machine keeps the one frame (to compare) */
 int netplay_ss_skip(void) {
-    if (!g_net || g_net_ended || !g_ss_on || !g_ss_pace) { g_ss_skip_row = 0; return -1; }
-    int want = g_ss_own >= 2 ? g_ss_own - 1 : 0, pull = 0;
+    if (g_ss_slow_on < 0) { const char* e = getenv("SR_SS_SLOWPACE"); g_ss_slow_on = e ? atoi(e) : 1; }
+    if (!g_net || g_net_ended || !g_ss_on || !g_ss_pace) { g_ss_skip_row = 0; g_ss_slow = 0; return -1; }
+    /* One frame behind our own clock is let be: a single late frame costs no picture. A machine that leaves pictures
+     * out all the time (it cannot draw 60 a second) gets no such frame: it would sit a frame further behind for
+     * the whole race, and the others would show its racer that much later (OLED Switch against a PC, 2026-12-25:
+     * its racer was 7-9 frames old on the PC). g_ss_slow: 8 up for each picture left out, 1 down for each drawn. */
+    const int slow = g_ss_slow_on && g_ss_slow > 60;
+    int want = slow ? g_ss_own : g_ss_own >= 2 ? g_ss_own - 1 : 0, pull = 0;
     if (!want && g_ss_pull > 0) { want = 1; pull = 1; }
     int cap = pull ? (g_ss_pull >= 30 ? 4 : g_ss_pull >= 8 ? 2 : 1) : want >= 10 ? 4 : want >= 4 ? 2 : 1;
-    if (!want || g_ss_skip_row >= cap) { g_ss_skip_row = 0; return 0; }
+    if (!want || g_ss_skip_row >= cap) { g_ss_skip_row = 0; if (g_ss_slow > 0) g_ss_slow--; return 0; }
     g_ss_skip_row++;
     if (pull) {  /* a frame gained on the others: their packets read one frame less ahead from here on */
         g_ss_pull--; g_ss_pulled++;
         FOR_PEERS(p) for (int k = 0; k < SS_LEADW; k++) g_ss_lead_s[p][k] -= 1.0f;
-    } else g_ss_skipped++;
+    } else { g_ss_skipped++; if (g_ss_slow < 400) g_ss_slow += 8; }
     return 1;
 }
 static void ss_session_reset(void) {

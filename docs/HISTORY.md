@@ -5172,3 +5172,12 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   Three and more players online and state sync not run here.]
 - tools/test_online_room.py --mode direct --players 2 reports a desync at frame 1821 (the vote) with every build tried, back
   to v0.15.6-9: a matter of that script's scenario, not of this work. Not looked into.
+
+## 2026-12-25 (later) · State sync: a slow machine's racer shown sooner; main's 68 merged
+
+- main's boost bar fix for online rooms and its online number 68 merged (research number 1068). The bar draws in a
+  state-sync race on both copies [confirmed by pictures, PC].
+- From the Switch test: the PC showed the Switch's racer 7-9 frames old. Reproduced on PC with a copy made slow at
+  drawing (4-8 frames). A machine that leaves pictures out all the time no longer keeps a spare frame behind its own
+  clock, and the playout wait drops faster after a hitch (docs/notes/state-sync.md "A machine that cannot draw 60
+  pictures a second"). About one frame sooner on average, 4 frames at best [confirmed, PC]; not run on the Switch.

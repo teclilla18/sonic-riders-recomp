@@ -782,6 +782,27 @@ see below). [confirmed on hardware]
   (racer_pack.c) <- `char_slots_files` <- `mods_build_fst` <- `disc_open`, before the game thread exists; on the
   Switch the recompiled code takes the guest memory base from a register that is not set there yet [likely].
 
+## A machine that cannot draw 60 pictures a second (2026-12-25)
+
+Reproduced on PC with one copy made slow at drawing (`--seat-env 2:SR_TEST_GAME_LOAD_MS=22`, 8 ms line): it leaves
+100-150 pictures out per 300 race frames, and the other copy showed its racer 4-8 frames old. Two changes:
+
+- **No spare frame for such a machine** (`netplay_ss_skip`, `g_ss_slow`; `SR_SS_SLOWPACE=0` turns it off): a machine
+  is let be one frame behind its own clock, so that one late frame costs no picture. One that leaves pictures out
+  all the time sat that frame further behind for the whole race. Now it does not (a count that goes 8 up for a
+  picture left out and 1 down for one drawn, above 60).
+- **The playout wait comes down faster after a hitch** (`ss_playout`): two or more frames above what the last two
+  seconds needed, it drops a frame every 45 frames (before: every 180; one 15-frame hitch kept 11 frames for 20 s).
+
+Measured, one full race each, age of the slow copy's racer on the other screen per 300 race frames [confirmed, PC]:
+off 8.7, 5.8, 5.0, 4.4, 4.0; on 5.5, 5.0, 4.5, 4.0, 4.0. The slow copy then needs no pull towards the other clock
+(0-1 pictures against 3-87) and is at most 2 frames behind its own. Both end at 4 frames: a healthy copy on the same
+line is 2-3. The rest needs the other racers predicted or smoothed [open]. Regression: 3 copies on shaky lines, two
+races, same places. NOT run on the Switch (its numbers are from before these two changes).
+
+Also checked after merging main's 68: the Running Gear boost bar now draws in a state-sync race on both copies
+[confirmed by pictures, PC].
+
 ## Reproduce
 
 `go build -o build/riders-relay.exe .` in server/relay, then
