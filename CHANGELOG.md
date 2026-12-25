@@ -18,6 +18,8 @@ achievements for everyone.
 - **Races still count the same for everyone:** boost attacks, bumps, item boxes, rings, places and the results list.
 - **Everyone starts together.** The countdown waits a moment until every game is on the start line.
 - **Rooms work as before:** 2 to 8 players, the same room screens, the same server, every platform together.
+- **The Switch is back online.** The original Switch has its Online row again, in rooms of up to four players. It
+  was taken out in v0.15.0 because it slowed rooms down; now it cannot. Switch 2 stays offline for now.
 - **Back on Mode Select leaves the room**, like "Return to Main Menu" in the menu.
 - **The faces of the racers right behind you are back on the ruler** at the bottom of the screen. In a 2-player room
   they floated in the middle of the screen; with 3 or more players they were missing.
@@ -32,9 +34,11 @@ achievements for everyone.
 - **Their own voices, cards, faces on the results list and markers on the course map.**
 - **They ride everything:** boards, skates and bikes, with the skates on their feet and their hands round the handles.
 - **Blaze has her own Running Gear.** Off a flight ramp she turns into a phoenix and flies as a firebird.
-- **How you get them:** they are built on your PC from your own *Sonic Riders: Zero Gravity* disc image (Wii, North
-  American version). The launcher asks once, for new players and for players who update. "No" tells you what stays
-  out of the game and never asks again; you can still add them later on the launcher's Mods page.
+- **How you get them:** they are built on your Windows PC from your own *Sonic Riders: Zero Gravity* disc image (Wii,
+  North American version). The launcher asks once, for new players and for players who update. "No" tells you what
+  stays out of the game and never asks again; you can still add them later on the launcher's Mods page. The Switch,
+  PS5 and Android setups copy them to your device. Mac, Linux, iPhone / iPad and the Android apps without a PC have no
+  builder yet.
 - **They work on a new save**, and they are not offered other racers' own gear (Chaos Emerald, E-Rider).
 - Their models, boards and voices are community work, credited in the README. They sit in their own folders next
   to the game.

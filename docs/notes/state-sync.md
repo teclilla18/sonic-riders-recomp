@@ -819,6 +819,18 @@ real online server; the Desktop test build's whole content on both sides, `chara
 - Not tested: Blaze or the added gears in a race on the Switch, docked, the overclocked profile, a Switch 2, two
   consoles, by hand.
 
+## The default from v0.16.0 on (user decision, 2026-12-25)
+
+- The user decided to ship the mode in v0.16.0 as the way every room races. The branch was merged with main and its
+  online version number left the research range: **NET_COMPAT 71** (older notes above say 1052 to 1070).
+- **The original Switch has its Online row again** (`mode_online_enabled`, netplay.c; it was taken out on 2026-12-18
+  because a console that could not keep up slowed a lockstep room). It still races in rooms of up to four
+  (`small_console`). Switch 2 stays without the row: never tested online on its hardware.
+- The fallback stays: a host with `SR_SS=0` gives its room lockstep races.
+- Still open at release (see "What is not built or tested" above): smoothing or prediction of the other racers, a
+  check of what another machine says about its own racer, the download in a room of eight, turbulence between
+  players, a race by hand on separate networks.
+
 ## Reproduce
 
 `go build -o build/riders-relay.exe .` in server/relay, then

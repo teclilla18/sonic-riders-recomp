@@ -2480,10 +2480,11 @@ static unsigned online_title(void) {
     return 0;                                                            /* the Online page */
 }
 static int mode_online_enabled(uint32_t work) {
-#if defined(__SWITCH__)
-    /* Switch and Switch 2: taken out for now (user decision, 2026-12-18): the original Switch cannot hold an
-     * eight-racer online race at full speed and was dropped or slowed the room, and Switch 2 online was never tested
-     * on hardware in this version. Mode Select shows no Online row there. iOS joins (user, 2026-12-19). */
+#if defined(__SWITCH2__)
+    /* Switch 2: no Online row (user decision, 2026-12-18): online was never tested on its hardware. The original
+     * Switch has the row again since v0.16.0 (user, 2026-12-25): with state sync a machine that cannot draw 60
+     * pictures a second no longer slows the room (docs/notes/state-sync.md "On the Switch"); it still races in
+     * rooms of up to four (small_console). */
     (void)work;
     return 0;
 #else
