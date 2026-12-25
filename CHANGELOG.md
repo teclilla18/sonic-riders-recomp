@@ -13,9 +13,9 @@
 - **Picture presets leave your frame rate alone.** Choosing Low, Balanced, High or Ultra no longer resets the frame rate you set.
 - **Shadow's wings no longer slow the game down** while he boosts (his red rim was drawn far too often).
 - **Online version 66:** this version cannot race online with older ones. Update every device you play with.
-- **Turbulence with Y (new option, on):** you are no longer pulled into another racer's turbulence. A Y button shows low on
+- **Turbulence with Y (new option, on):** you are no longer pulled into another racer's turbulence. A Y button shows on
   your screen while you could ride it; press Y to go in. Computer racers still go in by themselves. Turn it off under
-  F1 > Gameplay or on the launcher's Game page to get the original behaviour; Original Rules turns it off too. Online, the
+  F1 > Gameplay or on the launcher's Game page to get the original behaviour. Online, the
   room uses the host's choice.
 - **Online version 65:** this version cannot race online with older ones. Update every device you play with.
 - **Achievements, for everyone:** 59 of our own (60 once Blaze is in the game), offline and without an account, on every platform. Race, story, Mission Mode,
@@ -25,18 +25,16 @@
   (`First Gust.png`). Any size; they are grey until you earn them.
 - **Running Gear is 10% stronger, and thirstier.** Sonic's Shoes and Shadow's Shoes (and every Running Gear added later) have
   10% more top speed, acceleration, boost speed, drift dash, off-road speed and cornering. Everything they do also uses 20% more air:
-  riding, drifting, boosting and tornadoes. The air tank stays the same size. Original Rules turns this off.
+  riding, drifting, boosting and tornadoes. The air tank stays the same size.
 - **Online version 51:** this version cannot race online with v0.15.7 or older. Update every device you play with.
 - **Achievements on the main menu:** a list to the right of the game modes, still to get first (grey), unlocked last (in colour).
-  It stays on screen while the F1 menu is open.
+  It stays on screen while the F1 menu is open. The list and the pop-ups look like the game's own menus.
 - **PS5: Running Gear and boost effects:** the PS5 setup left out the Running Gear models and animations, the boost effects and
   Super Shadow's pose. They are installed with the game now.
 - **Switch and Android setup:** two files were left out, the flames of Shadow's Air Shoes and the Running Gear boost sound.
 - **One name: Running Gear.** The settings page and the launcher called it Running Shoes; now it has the same name everywhere.
 - **Windows: the game starts from Steam.** Added to Steam as a non-Steam game, it closed at once: it looked for the disc in the wrong
   folder. It now finds its own folder, and says so when the disc image is missing instead of just closing.
-- **Original Rules:** a new switch on the main menu, above that list. On, you play by the original game's rules;
-  off, your own choices are back.
 - **The menu opens on the start screen too.** On the black screen with the Riders Rebuilt logo you can now hold the menu
   button right away. The logo screen waits while the menu is open.
 - **RecompLauncher:** its Play button starts the game right away (a choice on the game's page opens the Riders Rebuilt

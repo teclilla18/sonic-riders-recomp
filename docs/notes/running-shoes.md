@@ -62,7 +62,7 @@ The lean and crouch studies 104–111 have different start and end poses. Evalua
   +0x998 (speed kept in a turn), +0x99C / +0x9A0 (turn rate slow / fast). The tank (+0x1C) keeps its size.
 - `rs_air_drain` (81815FB8): the steady drain per step (riding +0x20, drifting +0x24, held jump). Riding takes 8 a step, so the part
   under one unit is spread over the steps by the race step counter 8021BB64: 576 a second for 480, measured.
-- Off with Original Rules, in recordings made before it (`REC_RUNNING_GEAR_STATS`), and in tests with `SR_SHOES_STATS=0`. NET_COMPAT 51.
+- Off in recordings made before it (`REC_RUNNING_GEAR_STATS`), and in tests with `SR_SHOES_STATS=0`. NET_COMPAT 51.
 - Sonic and Shadow are both speed types and have the same numbers. km/h, before -> now (Lv. 4 and 5 multiply Lv. 3, `game_levels.c`):
 
 | | Lv. 1 | Lv. 2 | Lv. 3 | Lv. 4 | Lv. 5 |

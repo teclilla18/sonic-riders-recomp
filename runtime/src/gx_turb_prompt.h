@@ -28,10 +28,12 @@ static void turb_prompt_draw(GxFrame* f, VoteBase base, int insert, int split) {
     g_mode_nlater = 0;
     /* a slow pulse, so the eye finds it (picture only) */
     float beat = 0.5f + 0.5f * sinf((float)(platform_now_ns() / 1000000ull % 700ull) * (6.2831853f / 700.0f));
-    /* low, right of the middle (user, 2026-12-24): between the lap bar and the speed meter, clear of the character
-     * in every view. A split screen's views are half as high: a little smaller there, left of the map that hangs
-     * there. The button is wider than high, as on the controller. */
-    const float cx = split ? 392.0f : 448.0f, cy = split ? 452.0f : 446.0f;
+    /* right of the middle, a little above half the view's height: where the user circled it (2026-12-24), on the way
+     * ahead and clear of the character. A split screen's views use the same spot of their own, smaller: two halves
+     * are 240 of the layout's 480 high, four quarters use a smaller scale (g_gauge_s). The button is wider than
+     * high, as on the controller. */
+    const int quarter = split && g_gauge_s < 1.0f;
+    const float cx = quarter ? 394.0f : split ? 385.0f : 423.0f, cy = quarter ? 297.0f : split ? 352.0f : 223.0f;
     const float h = (split ? 13.0f : 18.0f) + 2.0f * beat, w = h * (float)TURB_Y_W / (float)TURB_Y_H;
     const float white[4] = {1, 1, 1, 1};
     float bl[2], br[2], tl[2], tr[2];

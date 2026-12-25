@@ -4965,6 +4965,18 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - A recording made with the option on, replayed on a copy whose own setting is off: all 4,740 checksums matched [confirmed].
 - **Accepted** (user, 2026-12-24): played the fixed build (c802cbf3) on PC with a controller and said it feels good;
   merged into main on request. Still not tested: 3-4 player split screen, other platforms.
+
+## 2026-12-24: Original Rules removed, the achievements in the game's own look
+
+- User: the achievements are ours with our own rules, so the Original Rules switch is not needed, and the list need not look like
+  RetroAchievements; keep the pop-up's movement, in Sonic Riders' style and colours.
+- Removed: setting `original_rules` (an old settings file's line is ignored), its Mode Select button, F1 row and every check.
+- New look: docs/notes/achievements-list.md "Look". The user's picture showed the list over the black bar of a 4:3 picture in a wide
+  window; it now ends at the picture's edge, beside the pause menu too.
+- Tested on Windows, scripted, by pictures: Mode Select in 4:3, Fit 16:9 and a 4:3 window, the pause menu in 4:3, the list's
+  stick and B, a normal pop-up and the gold one (made-up progress file). [confirmed] Not tested: phones, consoles, by hand.
+- The Y button of Turbulence with Y moved to the spot the user circled on a race picture: right of the middle, a little above half the
+  height; the same spot of each view in split screen. Tested by pictures with `SR_TURB_SHOW=1`: 21:9, 4:3, 2 and 4 players. [confirmed]
 - Boost bar, second round (user: the orange still read as another game's bar; a piece of the air meter stayed at the right; put
   the bar at the bottom right, mirrored, with the speed inside; keep the shape, change only the colour; the B from the icon pack).
   gx_boost_gauge.h: the same parts (plate, slot, cog, rings, stripes, burst) mirrored, in the HUD's teal with a dark teal edge; the

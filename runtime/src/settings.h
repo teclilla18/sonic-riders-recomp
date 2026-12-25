@@ -117,7 +117,6 @@ typedef struct Settings {
                            * online, as before). The host's choice online. */
     int lb_speed, lb_hold, lb_rings, lb_cost; /* Limit Break's parts (super_tuning.h), each on by default; they only
                                                * act with Limit Break (super_classic) on. The host's choice online. */
-    int original_rules; /* the original game's rules whatever the options say (settings_original_rules) */
 } Settings;
 
 enum { FR_60, FR_AUTO, FR_30, FR_MODES };
@@ -167,6 +166,7 @@ float settings_display_aspect(void);  /* of the presented picture: 4/3, 16/9 or 
  * the backends scale viewports, scissors and copies by it (gx_render.c frame start) */
 float settings_wide_k(void);  /* this machine's EFB width factor */
 float settings_game_k(void);  /* the game's camera aspect factor (game state; online: the room's) */
+float settings_picture_right(void);  /* the picture's right end, part of the overlay's width: left of any black bar */
 /* backends: the window's or screen's aspect (width / height), for SCREEN_FIT; cheap when unchanged */
 void settings_set_window_aspect(float aspect);
 const char* settings_screen_name(int mode);
@@ -179,8 +179,6 @@ void settings_release_online_rules(void);
 int settings_ring_hold(void);   /* the most rings a racer holds: 999 or 100 */
 int settings_levels45(void);    /* gear levels 4 and 5 in effect */
 int settings_keep_level(void);  /* levels are kept after losing rings */
-int settings_original_rules(void);  /* "Original rules" (Mode Select, Achievements page): every option that changes the game counts as off */
-void settings_room_rules(void);     /* a room / recording is about to fix its rules from this machine's choices: without Original rules */
 int settings_story_choose(void); /* "Choose story character" in effect (never online or in a replay) */
 int settings_prize_rings(void); /* prize rings in effect (never online or in a replay) */
 int settings_ring_cap(void);  /* the cap in effect: 999 or 100 */

@@ -18,11 +18,11 @@ Blaze's hurt line in automatic sections (state 17 left out, an inference); Silve
 
 ## Turbulence with Y (2026-12-24, on main, not released)
 
-**Implemented:** option `turb_button`, on by default: a player enters another racer's turbulence with Y; a Y button shows low,
-right of the middle, while the game would have pulled them in (turb_button.c, docs/notes/turbulence.md). Computer racers and
-Heavy Bike as before; Original rules: off; online the host's choice. **NET_COMPAT 65**. **Tested** on Windows
+**Implemented:** option `turb_button`, on by default: a player enters another racer's turbulence with Y; a Y button shows
+right of the middle (moved up 2026-12-24), while the game would have pulled them in (turb_button.c, docs/notes/turbulence.md). Computer racers and
+Heavy Bike as before; online the host's choice. **NET_COMPAT 65**. **Tested** on Windows
 only, scripted (docs/HISTORY.md 2026-12-24): off = the old game checksum for checksum, on with / without Y, two-player split,
-an online room of two. **Accepted** (user played it on PC, 2026-12-24). **Not tested:** 3-4 player split screen, other platforms (not compiled).
+an online room of two. **Accepted** (user played it on PC, 2026-12-24). **Not tested:** other platforms (not compiled).
 
 ## RecompLauncher support (2026-12-23, merged to main, not released)
 
@@ -43,7 +43,7 @@ Switch, Switch 2 and Android. **Not tested:** hands-on play, phones and consoles
 **Pictures** (merged to main 2026-12-24, not released): each shows its picture from the `achievements` folder beside the game, or a
 numbered coin while it has none; all setups copy the folder. The user supplies them. **Tested** on Windows only with made-up pictures.
 RetroAchievements (sign-in, their list) was removed 2026-12-24, never released: their set is for the European disc.
-**Original Rules** (Mode Select, F1 > Achievements) stays.
+**Look** (2026-12-24, merged to main 2026-12-24, not released): the game's own menu style; the Original Rules switch is removed. **Tested** on Windows only, scripted.
 
 ## Story Mode picker: up to four players in split screen (2026-12-23, in v0.15.7)
 

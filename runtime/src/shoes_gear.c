@@ -186,7 +186,7 @@ int shadow_shoes_racer(uint32_t racer) {
 static int rs_buffed(uint32_t racer) {
     static int off = -1;
     if (off < 0) { const char* e = getenv("SR_SHOES_STATS"); off = e && *e == '0'; }  /* tests: 0 = the skate gear's own */
-    return !off && settings_running_gear_stats() && !settings_original_rules() && rs_racer_row(racer) >= 0;
+    return !off && settings_running_gear_stats() && rs_racer_row(racer) >= 0;
 }
 
 static float scale_f32(uint32_t addr, float k) {

@@ -400,7 +400,6 @@ static void live_poll(void) {
      * host sent "off" and then raced with "on" (user's PC host + OLED guest, 2026-12-17: desync at the stage load,
      * frames 9599 and 1579). */
     if (!v->me) {
-        settings_room_rules();
         settings_fix_ring_cap(settings_ring_cap());
         settings_fix_boost_hold(settings_boost_hold());
         settings_fix_turb_button(settings_turb_button());

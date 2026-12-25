@@ -1727,11 +1727,6 @@ void tab_gameplay() {
         ImGui::EndDisabled();
         return;
     }
-    if (g_settings.original_rules) {
-        warn("Original rules is on (Achievements page), so everything here is off for now. Your choices are kept.");
-        ImGui::BeginDisabled(true);
-    }
-    struct EndOriginal { bool on = g_settings.original_rules != 0; ~EndOriginal() { if (on) ImGui::EndDisabled(); } } end_original;
     heading("Super Sonic and Super Shadow");
     if (check("Unlock the Chaos Emerald (Super Sonic, Super Shadow)", &g_settings.chaos_emerald,
               "On: the Chaos Emerald is in the gear list at once (no Shop). Pick it for Sonic to ride as Super Sonic, "
@@ -1919,9 +1914,6 @@ void tab_running_shoes() {
 
 void tab_cheats() {
     heading("Cheats (offline only)");
-    const bool original = g_settings.original_rules != 0;
-    if (original) warn("Original rules is on (Achievements page), so cheats are off for now. Your choices are kept.");
-    ImGui::BeginDisabled(original);
     cheat_air_rings();
     if (check("Keep gear level", &g_settings.keep_level,
               "On: a gear level you reached stays for the rest of the race, even after you lose rings. Off: you "
@@ -2212,25 +2204,27 @@ static ImTextureData* badge_texture(int number, bool locked, int size) {
     return made.back().tex;
 }
 
-/* an achievement's badge: its picture, or a coin with its number while it has none; grey while locked */
+static ImFont* g_ach_bold;
+/* an achievement's badge: its picture, or a ring with its number while it has none; grey while locked */
 static void own_badge(ImDrawList* dl, ImVec2 at, float size, int number, bool locked) {
     if (ImTextureData* tex = badge_texture(number, locked, (int)size)) {
         dl->AddImage(ImTextureRef((ImTextureID)(uintptr_t)tex), at, ImVec2(at.x + size, at.y + size));
         return;
     }
-    const int a = 255;
-    const ImU32 back = locked ? IM_COL32(44, 44, 44, a) : IM_COL32(20, 62, 128, a), rim = locked ? IM_COL32(112, 112, 112, a) : IM_COL32(255, 196, 32, a);
-    const ImU32 face = locked ? IM_COL32(78, 78, 78, a) : IM_COL32(224, 150, 16, a), ink = locked ? IM_COL32(150, 150, 150, a) : IM_COL32(255, 246, 214, a);
+    /* a ring with its number */
+    const ImU32 ring = locked ? IM_COL32(92, 104, 122, 255) : IM_COL32(255, 190, 24, 255);
+    const ImU32 shine = locked ? IM_COL32(140, 152, 170, 255) : IM_COL32(255, 238, 150, 255);
     const ImVec2 c(at.x + size * 0.5f, at.y + size * 0.5f);
-    dl->AddRectFilled(at, ImVec2(at.x + size, at.y + size), back, 6.f);
-    dl->AddCircleFilled(c, size * 0.40f, rim, 40);
-    dl->AddCircleFilled(c, size * 0.33f, face, 40);
+    dl->AddCircleFilled(c, size * 0.47f, IM_COL32(6, 10, 20, 255), 40);
+    dl->AddCircleFilled(c, size * 0.44f, ring, 40);
+    dl->AddCircle(c, size * 0.40f, shine, 40, size * 0.035f);
+    dl->AddCircleFilled(c, size * 0.32f, locked ? IM_COL32(30, 38, 54, 255) : IM_COL32(16, 48, 120, 255), 40);
     char text[8];
     snprintf(text, sizeof text, "%d", number);
-    ImFont* f = ImGui::GetFont();
-    const float fs = size * 0.38f;
+    ImFont* f = g_ach_bold ? g_ach_bold : ImGui::GetFont();
+    const float fs = size * 0.34f;
     const ImVec2 ts = f->CalcTextSizeA(fs, FLT_MAX, 0, text);
-    dl->AddText(f, fs, ImVec2(c.x - ts.x * 0.5f, c.y - ts.y * 0.5f), ink, text);
+    dl->AddText(f, fs, ImVec2(c.x - ts.x * 0.5f, c.y - ts.y * 0.5f), locked ? IM_COL32(160, 170, 186, 255) : IM_COL32(255, 255, 255, 255), text);
 }
 /* one page section: what is still to get, then the earned ones */
 static void ach_rows(const AchItem* items, int n) {
@@ -2268,51 +2262,64 @@ void tab_achievements() {
         note("Every save has its own list. A new save starts from zero.");
         if (own.paused[0]) warn(own.paused);
     }
-    heading("Rules");
-    ImGui::BeginDisabled(netplay_in_session() != 0);
-    if (check("Original rules", &g_settings.original_rules,
-              "On: the original game's rules. The Riders Rebuilt rules, helpers and cheats are off until you turn this off "
-              "again; your choices for them are kept. Achievements count either way. Also on the main menu."))
-        settings_apply();
-    ImGui::EndDisabled();
     if (own.slot) ach_rows(items, ach_own_items(items, 256));
 }
-/* The achievements' own look: Verdana, dark grey rounded boxes, light blue text; gold when on. The font comes from the computer (it is not ours to ship); DejaVu Sans, its close relative, on Linux. */
+/* The achievements' look: the game's own menus (its slanted blue plates, white letters with a dark edge, the pause menu's
+ * yellow). Titles in Russo One (OFL), the same on every device; the small text in the menu's font. */
+#include "font_russo.h"
 static ImFont* g_ach_font;
-static ImFont* g_ach_bold;
 static void load_ach_fonts() {
-    g_ach_font = g_ach_bold = ImGui::GetIO().Fonts->Fonts[0];  /* phones and consoles: the menu's own */
-#if !defined(__SWITCH__) && !defined(SR_PHONE) && !defined(SR_PS5)
-    static const char* const files[2][5] = {
-        {"C:/Windows/Fonts/verdana.ttf", "/System/Library/Fonts/Supplemental/Verdana.ttf",
-         "/usr/share/fonts/truetype/msttcorefonts/Verdana.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-         "/usr/share/fonts/TTF/DejaVuSans.ttf"},
-        {"C:/Windows/Fonts/verdanab.ttf", "/System/Library/Fonts/Supplemental/Verdana Bold.ttf",
-         "/usr/share/fonts/truetype/msttcorefonts/Verdana_Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-         "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf"}};
-    for (int k = 0; k < 2; k++) {
-        ImFont* f = nullptr;
-        for (const char* path : files[k])
-            if (FILE* t = f ? nullptr : fopen(path, "rb")) { fclose(t); f = ImGui::GetIO().Fonts->AddFontFromFileTTF(path, kFontSize); }
-        if (f) (k ? g_ach_bold : g_ach_font) = f;
-    }
-#endif
+    g_ach_font = g_ach_bold = ImGui::GetIO().Fonts->Fonts[0];
+    ImFontConfig cfg;
+    cfg.FontDataOwnedByAtlas = false;
+    if (ImFont* f = ImGui::GetIO().Fonts->AddFontFromMemoryTTF((void*)k_russo_ttf, (int)sizeof k_russo_ttf, kFontSize, &cfg)) g_ach_bold = f;
 }
-/* Original rules on the game's Mode Select, right of its rows (achievements.c ach_menu_pad) */
-static unsigned g_ach_button_shown;
-static unsigned ach_button_key() {  /* another number whenever the picture changes */
+const ImU32 kAchWhite = IM_COL32(255, 255, 255, 255), kAchDim = IM_COL32(172, 186, 208, 255), kAchGold = IM_COL32(255, 212, 48, 255),
+            kAchPause = IM_COL32(246, 242, 24, 255), kAchEdge = IM_COL32(6, 10, 20, 255), kAchIce = IM_COL32(151, 236, 255, 255);
+
+/* one plate as the game's menu rows: upright-left corner and lower-right corner rounded into a slant of s units */
+static void ach_plate_shape(ImDrawList* dl, float x0, float y0, float x1, float y1, float s, ImU32 col) {
+    dl->PathClear();
+    dl->PathLineTo(ImVec2(x0, y1));
+    dl->PathBezierQuadraticCurveTo(ImVec2(x0 + s * 0.55f, y0), ImVec2(x0 + s * 1.5f, y0), 10);
+    dl->PathLineTo(ImVec2(x1, y0));
+    dl->PathBezierQuadraticCurveTo(ImVec2(x1 - s * 0.55f, y1), ImVec2(x1 - s * 1.5f, y1), 10);
+    dl->PathFillConvex(col);
+}
+enum { PLATE_ROW, PLATE_CHOSEN, PLATE_GOLD };
+static void ach_plate(ImDrawList* dl, float x0, float y0, float x1, float y1, float s, int kind) {
+    const ImU32 rim = kind == PLATE_CHOSEN ? IM_COL32(214, 230, 244, 255) : kind == PLATE_GOLD ? IM_COL32(255, 214, 70, 255) : IM_COL32(70, 104, 160, 255);
+    const ImU32 body = kind == PLATE_CHOSEN ? IM_COL32(74, 104, 146, 255) : kind == PLATE_GOLD ? IM_COL32(136, 92, 8, 255) : IM_COL32(28, 50, 98, 255);
+    ach_plate_shape(dl, x0, y0, x1, y1, s, kAchEdge);
+    ach_plate_shape(dl, x0 + 2.5f, y0 + 2, x1 - 3, y1 - 2, s, rim);
+    ach_plate_shape(dl, x0 + 4.5f, y0 + 3.5f, x1 - 5.5f, y1 - 3.5f, s, body);
+    /* the light on the upper half */
+    const float my = y0 + (y1 - y0) * 0.42f;
+    dl->AddRectFilledMultiColor(ImVec2(x0 + s * 1.5f, y0 + 3.5f), ImVec2(x1 - s * 0.9f, my), IM_COL32(190, 220, 255, 72), IM_COL32(190, 220, 255, 0),
+                                IM_COL32(190, 220, 255, 0), IM_COL32(190, 220, 255, 0));
+}
+/* letters with a dark edge, as the game's */
+static void ach_edged(ImDrawList* dl, ImFont* f, float size, ImVec2 at, ImU32 col, const char* text) {
+    const float e = size >= 22 ? 2.0f : 1.4f;
+    for (int i = 0; i < 9; i++)
+        if (i != 4) dl->AddText(f, size, ImVec2(at.x + (i % 3 - 1) * e, at.y + (i / 3 - 1) * e), kAchEdge, text);
+    dl->AddText(f, size, at, col, text);
+}
+static unsigned g_ach_list_shown;
+static unsigned ach_list_key() {  /* another number whenever the picture changes */
     int focus;
-    if (!ach_menu_button(&focus)) return 0;
+    const int place = ach_menu_list(&focus);
+    if (!place) return 0;
     AchOwn own;
     ach_own_view(&own);
     unsigned h = 2166136261u;
-    for (unsigned x : {(unsigned)ach_menu_button(&focus), (unsigned)own.unlocked, (unsigned)own.slot, (unsigned)focus, (unsigned)ach_menu_row(),
-                       (unsigned)g_settings.original_rules, ach_list_serial(), (unsigned)(own.paused[0] != 0)})
+    for (unsigned x : {(unsigned)place, (unsigned)own.unlocked, (unsigned)own.slot, (unsigned)focus, (unsigned)ach_menu_row(),
+                       ach_list_serial(), (unsigned)(own.paused[0] != 0), (unsigned)(settings_picture_right() * OVERLAY_W)})
         h = (h ^ x) * 16777619u;
     return h | 1;
 }
 /* text cut to `lines` lines of width w, "..." at the end when it is longer */
-static void ach_text(ImDrawList* dl, ImFont* f, float size, ImVec2 at, ImU32 col, const char* text, float w, int lines) {
+static void ach_text(ImDrawList* dl, ImFont* f, float size, ImVec2 at, ImU32 col, const char* text, float w, int lines, bool edged = false) {
     char s[260];
     snprintf(s, sizeof s - 4, "%s", text);
     const float most = size * (lines + 0.5f);
@@ -2325,7 +2332,8 @@ static void ach_text(ImDrawList* dl, ImFont* f, float size, ImVec2 at, ImU32 col
             while (n > 1 && (s[n - 1] & 0xC0) == 0x80) n--;
             snprintf(s + --n, 4, "...");
         }
-    dl->AddText(f, size, at, col, s, nullptr, lines > 1 ? w : 0.0f);
+    if (edged) ach_edged(dl, f, size, at, col, s);
+    else dl->AddText(f, size, at, col, s, nullptr, lines > 1 ? w : 0.0f);
 }
 /* the first row on screen when `rows` of n fit and row `at` must be seen */
 static int ach_first(int first, int at, int n, int rows) {
@@ -2334,109 +2342,92 @@ static int ach_first(int first, int at, int n, int rows) {
 }
 /* the list stays on screen beside the open F1 menu, under its panel and dialogs (user, 2026-12-24) */
 static ImDrawList* ach_layer() { return g_open ? ImGui::GetBackgroundDrawList() : ImGui::GetForegroundDrawList(); }
-/* The small list right of the game's pause box: one line each, the chosen one's text underneath. */
-static void ach_pause_box(int focus) {
+static void ach_bar(ImDrawList* dl, float x, float y, float h, int first, int n, int rows) {  /* where in the list */
+    if (n <= rows) return;
+    const float bar = std::max(16.0f, h * rows / n), pos = (h - bar) * first / (n - rows);
+    dl->AddRectFilled(ImVec2(x, y), ImVec2(x + 5, y + h), IM_COL32(6, 10, 20, 200), 2.f);
+    dl->AddRectFilled(ImVec2(x + 1, y + pos), ImVec2(x + 4, y + pos + bar), kAchIce, 1.5f);
+}
+/* The small list right of the game's pause box, in that box's look: one line each, the chosen one's text underneath. */
+static void ach_pause_box(bool focus) {
     static AchItem items[256];
     AchOwn own;
     ach_own_view(&own);
     const int n = ach_own_items(items, 256);
     if (!n) return;
     ImDrawList* dl = ach_layer();
-    const ImU32 gold = IM_COL32(255, 196, 32, 255), blue = IM_COL32(96, 165, 250, 255), white = IM_COL32(238, 238, 238, 255);
-    const ImU32 grey = IM_COL32(150, 150, 150, 255), rim = IM_COL32(75, 75, 75, 255);
     const int rows = 6;
-    const float w = 380, x = 872, y = 246, pad = 10, row = 30, top = y + 26, foot = top + row * rows + 3, h = foot + 41 - y;
-    dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), IM_COL32(18, 18, 18, 232), 5.f);
-    dl->AddText(g_ach_font, 14, ImVec2(x + pad, y + 5), blue, "Achievements");
+    const float edge = floorf(settings_picture_right() * OVERLAY_W);  /* never over a black bar (user, 2026-12-24) */
+    const float x = edge < 1264 ? 812 : 872, w = std::min(380.0f, edge - 10 - x), y = 246, pad = 12, row = 28, top = y + 38, foot = top + row * rows + 3, h = foot + 42 - y;
+    dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), kAchEdge);
+    dl->AddRectFilledMultiColor(ImVec2(x + 2, y + 2), ImVec2(x + w - 2, y + 30), IM_COL32(52, 66, 128, 255), IM_COL32(52, 66, 128, 255),
+                                IM_COL32(18, 24, 60, 255), IM_COL32(18, 24, 60, 255));
+    const ImU32 steel = focus ? IM_COL32(206, 236, 246, 255) : IM_COL32(120, 158, 176, 255);
+    dl->AddRectFilled(ImVec2(x + 2, y + 32), ImVec2(x + w - 2, y + h - 2), steel);
+    dl->AddRectFilled(ImVec2(x + 6, y + 36), ImVec2(x + w - 6, y + h - 6), IM_COL32(0, 0, 0, 255));
+    ach_edged(dl, g_ach_bold, 19, ImVec2(x + pad, y + 5), kAchPause, "Achievements");
     char text[64];
     snprintf(text, sizeof text, "%s%d of %d", own.paused[0] ? "Paused   " : "", own.unlocked, own.total);
-    dl->AddText(g_ach_font, 14, ImVec2(x + w - pad - g_ach_font->CalcTextSizeA(14, FLT_MAX, 0, text).x, y + 5), grey, text);
+    ach_edged(dl, g_ach_bold, 15, ImVec2(x + w - pad - g_ach_bold->CalcTextSizeA(15, FLT_MAX, 0, text).x, y + 8), kAchWhite, text);
     static int first;
     const int at = std::min(ach_menu_row(), n - 1);
     first = ach_first(first, at, n, rows);
     for (int i = first; i < n && i < first + rows; i++) {
         const AchItem& a = items[i];
-        const float ry = top + (i - first) * row, right = x + w - 14;
-        const bool here = focus == 2 && i == at;
-        if (here) dl->AddRectFilled(ImVec2(x + 2, ry), ImVec2(x + w - 8, ry + row), IM_COL32(64, 80, 104, 255), 3.f);
-        const ImVec2 b(x + 6, ry + 2);
-        own_badge(dl, b, 26, a.number, !a.unlocked);
-        const float pw = g_ach_font->CalcTextSizeA(13, FLT_MAX, 0, a.progress).x;
-        dl->AddText(g_ach_font, 13, ImVec2(right - pw, ry + 8), grey, a.progress);
-        ach_text(dl, g_ach_bold, 15, ImVec2(x + 40, ry + 6), a.unlocked ? gold : here ? white : IM_COL32(185, 185, 185, 255), a.title, right - pw - 8 - x - 40, 1);
+        const float ry = top + (i - first) * row, right = x + w - 24;
+        const bool here = focus && i == at;
+        if (here) ach_plate_shape(dl, x + 8, ry, x + w - 16, ry + row, 9, IM_COL32(40, 84, 160, 255));
+        own_badge(dl, ImVec2(x + 18, ry + 2), 24, a.number, !a.unlocked);
+        const float pw = g_ach_font->CalcTextSizeA(14, FLT_MAX, 0, a.progress).x;
+        dl->AddText(g_ach_font, 14, ImVec2(right - pw, ry + 6), kAchDim, a.progress);
+        ach_text(dl, g_ach_bold, 16, ImVec2(x + 50, ry + 5), a.unlocked ? kAchGold : here ? kAchWhite : IM_COL32(150, 150, 150, 255), a.title, right - pw - 8 - x - 50, 1);
     }
-    if (n > rows) {
-        const float track = row * rows, bar = std::max(14.0f, track * rows / n), pos = (track - bar) * first / (n - rows);
-        dl->AddRectFilled(ImVec2(x + w - 6, top + pos), ImVec2(x + w - 3, top + pos + bar), IM_COL32(150, 150, 150, 200), 2.f);
-    }
-    dl->AddLine(ImVec2(x + 1, foot), ImVec2(x + w - 1, foot), rim);
-    ach_text(dl, g_ach_font, 14, ImVec2(x + pad, foot + 4), focus == 2 ? IM_COL32(220, 220, 220, 255) : grey,
-             focus == 2 ? items[at].text : "Press right to look through the list.", w - pad * 2, 2);
-    dl->AddRect(ImVec2(x, y), ImVec2(x + w, y + h), focus == 2 ? white : rim, 5.f, 0, focus == 2 ? 2.5f : 1.5f);
+    ach_bar(dl, x + w - 13, top, row * rows, first, n, rows);
+    dl->AddLine(ImVec2(x + 8, foot), ImVec2(x + w - 8, foot), IM_COL32(60, 90, 130, 255));
+    ach_text(dl, g_ach_font, 14, ImVec2(x + pad, foot + 2), focus ? kAchWhite : kAchDim,
+             focus ? items[at].text : "Press right to look through the list.", w - pad * 2, 2);
 }
-static void ach_button_box() {
+/* The list on Mode Select: four at a time, as plates like the game's own rows, inside the blue middle (164-508 of 720). */
+static void ach_list_box() {
     int focus;
-    if (!g_ach_button_shown || !g_ach_font) return;
-    const int place = ach_menu_button(&focus);
-    if (place == 2) ach_pause_box(focus);
+    if (!g_ach_list_shown || !g_ach_font) return;
+    const int place = ach_menu_list(&focus);
+    if (place == 2) ach_pause_box(focus != 0);
     if (place != 1) return;
     static AchItem items[256];
-    const bool on = g_settings.original_rules != 0;
     ImDrawList* dl = ach_layer();
-    /* both boxes lie inside the blue middle of the screen: 164-508 of 720 */
-    const float w = 470, h = 50, x = OVERLAY_W - w - 44, y = 164, pad = 12;
-    const ImU32 gold = IM_COL32(255, 196, 32, 255), blue = IM_COL32(96, 165, 250, 255), white = IM_COL32(238, 238, 238, 255);
-    const ImU32 grey = IM_COL32(150, 150, 150, 255), rim = IM_COL32(75, 75, 75, 255);
-    if (on) for (int i = 3; i > 0; i--)  /* lit up */
-        dl->AddRect(ImVec2(x - i * 1.5f, y - i * 1.5f), ImVec2(x + w + i * 1.5f, y + h + i * 1.5f), IM_COL32(255, 190, 30, 22 + (3 - i) * 26), 5.f + i, 0, 2.f);
-    dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), focus == 1 ? IM_COL32(42, 42, 42, 250) : IM_COL32(26, 26, 26, 235), 5.f);
-    dl->AddRect(ImVec2(x, y), ImVec2(x + w, y + h), focus == 1 ? white : on ? gold : rim, 5.f, 0, focus == 1 ? 3.f : 1.5f);
-    const float bw = 62, bh = 30, bx = x + w - pad - bw, by = y + (h - bh) * 0.5f;
-    dl->AddText(g_ach_bold, 19, ImVec2(x + pad, y + 5), white, "Original Rules");
-    ach_text(dl, g_ach_font, 14, ImVec2(x + pad, y + 28), IM_COL32(200, 200, 200, 255),
-             on ? "The original game's rules. Our extras and cheats are off." : "Turn on for the original game's rules.", bx - x - pad * 2, 1);
-    dl->AddRectFilled(ImVec2(bx, by), ImVec2(bx + bw, by + bh), on ? gold : IM_COL32(12, 12, 12, 255), 4.f);
-    dl->AddRect(ImVec2(bx, by), ImVec2(bx + bw, by + bh), on ? IM_COL32(255, 232, 150, 255) : rim, 4.f, 0, 1.5f);
-    const char* state = on ? "ON" : "OFF";
-    const ImVec2 ts = g_ach_bold->CalcTextSizeA(18, FLT_MAX, 0, state);
-    dl->AddText(g_ach_bold, 18, ImVec2(bx + (bw - ts.x) * 0.5f, by + (bh - ts.y) * 0.5f), on ? IM_COL32(26, 26, 26, 255) : grey, state);
-
-    /* the achievements: four at a time, badges at 64 x 64 (grey while locked) */
+    const float w = 486, edge = floorf(settings_picture_right() * OVERLAY_W);  /* never over a black bar (user, 2026-12-24) */
+    const float x = std::min(edge - 8, OVERLAY_W - 32.0f) - w, y = 162;
     AchOwn own;
     ach_own_view(&own);
     const int n = ach_own_items(items, 256), rows = 4;
-    const float ly = y + h + 4, top = ly + 23, row = 67, lh = n ? 23 + row * rows : 76;
-    dl->AddRectFilled(ImVec2(x, ly), ImVec2(x + w, ly + lh), IM_COL32(26, 26, 26, 235), 5.f);
-    dl->AddText(g_ach_font, 14, ImVec2(x + pad, ly + 4), blue, "Achievements");
+    ach_edged(dl, g_ach_bold, 26, ImVec2(x + 14, y), kAchWhite, "Achievements");
+    dl->AddRectFilledMultiColor(ImVec2(x + 8, y + 33), ImVec2(x + w - 10, y + 36), kAchIce, IM_COL32(151, 236, 255, 40), IM_COL32(151, 236, 255, 40), kAchIce);
     if (!n) {
-        const char* say = "Load or make a save to earn achievements. Every save has its own list.";
-        ach_text(dl, g_ach_font, 14, ImVec2(x + pad, ly + 25), IM_COL32(200, 200, 200, 255), say, w - pad * 2, 3);
-        dl->AddRect(ImVec2(x, ly), ImVec2(x + w, ly + lh), rim, 5.f, 0, 1.5f);
+        ach_plate(dl, x, y + 42, x + w - 8, y + 112, 16, PLATE_ROW);
+        ach_text(dl, g_ach_font, 17, ImVec2(x + 30, y + 54), kAchWhite, "Load or make a save to earn achievements. Every save has its own list.", w - 80, 2);
         return;
     }
     char text[64];
-    snprintf(text, sizeof text, "%s%d of %d unlocked", own.paused[0] ? "Paused   " : "", own.unlocked, own.total);
-    dl->AddText(g_ach_font, 14, ImVec2(x + w - pad - g_ach_font->CalcTextSizeA(14, FLT_MAX, 0, text).x, ly + 4), grey, text);
+    snprintf(text, sizeof text, "%s%d of %d", own.paused[0] ? "Paused   " : "", own.unlocked, own.total);
+    ach_edged(dl, g_ach_bold, 19, ImVec2(x + w - 14 - g_ach_bold->CalcTextSizeA(19, FLT_MAX, 0, text).x, y + 7), kAchPause, text);
     static int first;
     const int at = std::min(ach_menu_row(), n - 1);
     first = ach_first(first, at, n, rows);
+    const float top = y + 42, row = 76, ph = 73;
     for (int i = first; i < n && i < first + rows; i++) {
         const AchItem& a = items[i];
-        const float ry = top + (i - first) * row, tx = x + 4 + 64 + 10, right = x + w - 14;
-        const bool here = focus == 2 && i == at;
-        if (here) dl->AddRectFilled(ImVec2(x + 2, ry - 1), ImVec2(x + w - 8, ry + 65), IM_COL32(64, 80, 104, 255), 3.f);
-        own_badge(dl, ImVec2(x + 4, ry), 64, a.number, !a.unlocked);
-        snprintf(text, sizeof text, "%s", a.progress);
-        const float pw = g_ach_font->CalcTextSizeA(14, FLT_MAX, 0, text).x;
-        dl->AddText(g_ach_font, 14, ImVec2(right - pw, ry + 5), a.unlocked ? gold : grey, text);
-        ach_text(dl, g_ach_bold, 16, ImVec2(tx, ry + 4), a.unlocked ? gold : here ? white : IM_COL32(175, 175, 175, 255), a.title, right - pw - 8 - tx, 1);
-        ach_text(dl, g_ach_font, 14, ImVec2(tx, ry + 26), a.unlocked || here ? IM_COL32(220, 220, 220, 255) : grey, a.text, right - tx, 2);
+        const float ry = top + (i - first) * row, tx = x + 100, right = x + w - 40;
+        const bool here = focus && i == at;
+        ach_plate(dl, x, ry, x + w - 8, ry + ph, 16, here ? PLATE_CHOSEN : PLATE_ROW);
+        ach_plate_shape(dl, x + 4.5f, ry + 3.5f, x + 96, ry + ph - 3.5f, 16, kAchEdge);  /* a row's dark left end */
+        own_badge(dl, ImVec2(x + 18, ry + (ph - 64) * 0.5f), 64, a.number, !a.unlocked);
+        const float pw = g_ach_bold->CalcTextSizeA(15, FLT_MAX, 0, a.progress).x;
+        if (pw > 0) ach_edged(dl, g_ach_bold, 15, ImVec2(right - pw, ry + 9), a.unlocked ? kAchGold : kAchIce, a.progress);
+        ach_text(dl, g_ach_bold, 19, ImVec2(tx, ry + 7), a.unlocked ? kAchGold : here ? kAchWhite : IM_COL32(200, 208, 222, 255), a.title, right - pw - 8 - tx, 1, true);
+        ach_text(dl, g_ach_font, 15, ImVec2(tx, ry + 32), a.unlocked || here ? kAchWhite : kAchDim, a.text, right - tx, 2);
     }
-    if (n > rows) {  /* where in the list */
-        const float track = row * rows - 4, bar = std::max(16.0f, track * rows / n), pos = (track - bar) * first / (n - rows);
-        dl->AddRectFilled(ImVec2(x + w - 6, top + pos), ImVec2(x + w - 3, top + pos + bar), IM_COL32(150, 150, 150, 200), 2.f);
-    }
-    dl->AddRect(ImVec2(x, ly), ImVec2(x + w, ly + lh), focus == 2 ? white : rim, 5.f, 0, focus == 2 ? 2.5f : 1.5f);
+    ach_bar(dl, x + w - 5, top, row * rows - 3, first, n, rows);
 }
 /* an unlock or a message, bottom centre for a few seconds */
 static unsigned g_ach_toast_shown;
@@ -2448,9 +2439,9 @@ static unsigned ach_toast_key() {  /* changes with every picture of the slide, s
                         : t.age < out ? 100 : 101 + (unsigned)((t.age - out) * 60.0f);
     return t.serial << 8 | step;
 }
-/* The pop-up, in the manner of RAIntegration's (MIT, README credits): it slides up from under the screen in 0.8 s,
- * slowing down, stays, and leaves the same way after 5 s; gold for the last one. In the middle: the race's lap and
- * record stand at the left. */
+/* The pop-up: it slides up from under the screen in 0.8 s, slowing down, stays, and leaves the same way after 5 s (the
+ * movement follows RAIntegration's, MIT, README credits); a plate of the game's menus, gold for the last one. In the
+ * middle: the race's lap and record stand at the left. */
 static void ach_toast_box() {
     AchToast t;
     if (!ach_toast(&t)) return;
@@ -2458,35 +2449,36 @@ static void ach_toast_box() {
     ImFont* f = g_ach_font ? g_ach_font : ImGui::GetFont();
     ImFont* bold = g_ach_bold ? g_ach_bold : f;
     const bool done = t.kind == ACH_TOAST_COMPLETE;
-    const float w = 600, h = 80, badge = 64, edge = 8, tx0 = edge + badge + 14, tw = w - tx0 - 14;
+    const float w = 620, h = 88, badge = 68, slant = 24, tx0 = 118, tw = w - tx0 - 44;
     const float gone = t.age < ACH_TOAST_SLIDE_S ? 1.0f - t.age / ACH_TOAST_SLIDE_S
                      : t.age > ACH_TOAST_S - ACH_TOAST_SLIDE_S ? 1.0f - (ACH_TOAST_S - t.age) / ACH_TOAST_SLIDE_S : 0.0f;
     const float x = (OVERLAY_W - w) * 0.5f, y = OVERLAY_H - 40 - h + (h + 44) * gone * gone;
     char head[128];
     if (done) snprintf(head, sizeof head, "All achievements unlocked!");
-    else snprintf(head, sizeof head, "%s", t.kind == ACH_TOAST_UNLOCK ? "Achievement unlocked" : "Riders Rebuilt");
-    const ImU32 back = done ? IM_COL32(104, 88, 32, 255) : IM_COL32(64, 80, 104, 255), shadow = IM_COL32(32, 32, 32, 255);
-    dl->AddRectFilled(ImVec2(x + 3, y + 3), ImVec2(x + w + 3, y + h + 3), IM_COL32(0, 0, 0, 140), 4.0f);
-    dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), back, 4.0f);
-    dl->AddRect(ImVec2(x + 1, y + 1), ImVec2(x + w - 1, y + h - 1), done ? IM_COL32(255, 200, 60, 255) : shadow, 4.0f, 0, done ? 2.0f : 1.0f);
-    const ImVec2 b0(x + edge, y + edge), b1(b0.x + badge, b0.y + badge);
-    if (t.number) {
-        own_badge(dl, b0, badge, t.number, false);
-    } else {  /* no picture: a gold ring */
-        const ImVec2 c((b0.x + b1.x) * 0.5f, (b0.y + b1.y) * 0.5f);
-        dl->AddCircle(c, badge * 0.34f, IM_COL32(255, 200, 60, 255), 32, 13.0f);
-        dl->AddCircle(c, badge * 0.34f + 3, IM_COL32(255, 236, 160, 255), 32, 2.0f);
+    else snprintf(head, sizeof head, "%s", t.kind == ACH_TOAST_UNLOCK ? "Achievement unlocked!" : "Riders Rebuilt");
+    ach_plate(dl, x, y, x + w, y + h, slant, done ? PLATE_GOLD : PLATE_ROW);
+    /* the menu's thin bright lines, fading out to the right */
+    const ImU32 line0 = done ? IM_COL32(255, 230, 130, 70) : IM_COL32(120, 190, 255, 70), line1 = line0 & ~IM_COL32_A_MASK;
+    for (float ly = y + 8; ly < y + h - 8; ly += 6)
+        dl->AddRectFilledMultiColor(ImVec2(x + tx0 - 14, ly), ImVec2(x + tx0 + 250, ly + 2), line0, line1, line1, line0);
+    /* the dark left end of a menu row, with the picture on it */
+    ach_plate_shape(dl, x + 4.5f, y + 3.5f, x + tx0 - 8, y + h - 3.5f, slant, kAchEdge);
+    const ImVec2 b0(x + 24, y + (h - badge) * 0.5f);
+    if (t.number) own_badge(dl, b0, badge, t.number, false);
+    else {  /* no picture: a gold ring */
+        const ImVec2 c(b0.x + badge * 0.5f, b0.y + badge * 0.5f);
+        dl->AddCircle(c, badge * 0.34f, IM_COL32(255, 190, 24, 255), 32, 12.0f);
+        dl->AddCircle(c, badge * 0.34f + 3, IM_COL32(255, 238, 150, 255), 32, 2.0f);
     }
     /* one line each; a long one is made smaller, never cut */
     auto line = [&](ImFont* font, float size, float ly, ImU32 col, const char* text) {
         const float need = font->CalcTextSizeA(size, FLT_MAX, 0, text).x;
         if (need > tw) { ly += size * (1 - tw / need) * 0.5f; size *= tw / need; }
-        dl->AddText(font, size, ImVec2(x + tx0 + 1.5f, y + ly + 1.5f), shadow, text);
-        dl->AddText(font, size, ImVec2(x + tx0, y + ly), col, text);
+        ach_edged(dl, font, size, ImVec2(x + tx0, y + ly), col, text);
     };
-    line(f, 16, 6, IM_COL32(64, 192, 224, 255), head);
-    line(bold, 23, 25, IM_COL32(255, 255, 255, 255), t.title);
-    line(f, 17, 55, IM_COL32(240, 224, 64, 255), t.text);
+    line(bold, 16, 8, kAchPause, head);
+    line(bold, 25, 27, kAchWhite, t.title);
+    line(f, 17, 60, IM_COL32(214, 232, 255, 255), t.text);
 }
 
 /* Internet races: a number pad for invite codes (10 or 15 digits), the code screen, approval and input delay. */
@@ -3261,7 +3253,7 @@ const Page kPages[] = {{"Picture", "Graphics quality, resolution, lighting, shad
                        {"Leaderboards", "Upload your Time Attack times to the website", tab_leaderboards},
                        {"Saves", "Import a downloaded save, for example a 100% save", tab_saves},
                        {"Running Gear", "Every character's Running Gear: on or off, how it plays, camera", tab_running_shoes},
-                       {"Achievements", "What you can earn, what you have, and Original rules", tab_achievements}};
+                       {"Achievements", "What you can earn and what you have", tab_achievements}};
 constexpr int kNPages = (int)(sizeof kPages / sizeof kPages[0]);
 constexpr int kHomeOrder[] = {0, 7, 9, 1, 2, 3, 4, 12, 5, 13, 10, 11, 8, 6};  /* Cheats, then Running Shoes, right after Game rules */
 constexpr int kNHome = (int)(sizeof kHomeOrder / sizeof kHomeOrder[0]);
@@ -4287,7 +4279,7 @@ void frame() {
         fps_counter();
         connection_box();
         vote_box();
-        ach_button_box();
+        ach_list_box();
         ach_toast_box();
         if (!g_open) banner_box();  /* drawn beside the open menu it came out cut in two (user picture, 2026-12-17) */
         start_charge_meter();
@@ -4896,12 +4888,12 @@ const uint8_t* overlay_image(unsigned* version, int box[4]) {
     const bool tip_changed = tip != was_tip;
     was_tip = tip;
     const unsigned ach = ach_toast_key();
-    const unsigned ach_button = ach_button_key();
-    const bool ach_changed = ach != g_ach_toast_shown || ach_button != g_ach_button_shown;
-    g_ach_button_shown = ach_button;
+    const unsigned ach_list_now = ach_list_key();
+    const bool ach_changed = ach != g_ach_toast_shown || ach_list_now != g_ach_list_shown;
+    g_ach_list_shown = ach_list_now;
     g_ach_toast_shown = ach;
     bool shown = g_open || g_chat_open || g_chat_notice || g_settings.show_fps || g_banner[0] || g_join_notice[0] ||
-                 online || conn >= 0 || vote >= 0 || tip || ach || ach_button;
+                 online || conn >= 0 || vote >= 0 || tip || ach || ach_list_now;
     static int was_charge = -1;
     int charge = -1;
     { float n, lo, hi; if (shoes_charge_meter(shoes_charge_local_seat(), &n, &lo, &hi)) charge = (int)(n * 4096.0f); }
