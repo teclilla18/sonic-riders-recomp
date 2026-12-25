@@ -4965,3 +4965,12 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - A recording made with the option on, replayed on a copy whose own setting is off: all 4,740 checksums matched [confirmed].
 - **Accepted** (user, 2026-12-24): played the fixed build (c802cbf3) on PC with a controller and said it feels good;
   merged into main on request. Still not tested: 3-4 player split screen, other platforms.
+- Boost bar, second round (user: the orange still read as another game's bar; a piece of the air meter stayed at the right; put
+  the bar at the bottom right, mirrored, with the speed inside; keep the shape, change only the colour; the B from the icon pack).
+  gx_boost_gauge.h: the same parts (plate, slot, cog, rings, stripes, burst) mirrored, in the HUD's teal with a dark teal edge; the
+  plate's wide end is a pod with a window, drawn before the game's SPEED word and digits (inserted at the meter's frame, which
+  is folded away whole); the fill runs from the pod leftwards; right-anchored; the lap panel is no longer moved. The button is
+  ButtonIcon-Gamecube-B.png of Xelu's CC0 prompts (boost_b_icon.h, as the Y of Turbulence with Y). [tested: PC pictures 4:3:
+  countdown, boost, after. The game itself hides the speed digits in the air (same without the bar).]
+- Picture presets reset the frame rate (user): preset_values() set pc_fps = 0 and framerate = Auto; both lines removed
+  (settings.c). [implemented; built, not tested in the menu]

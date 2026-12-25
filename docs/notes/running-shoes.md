@@ -398,8 +398,9 @@ blue; the tool rewrites them to sRGB [tested: PC race pictures beside the user's
 - Tests: `SR_GRINDTEST=3` (rail look on the road), `SR_HITWANT=<state>` with `SR_ATKLOG=1`, `SR_FLYFOV=1`.
 
 ## Boost bar (2026-12-24)
-- `gx_boost_gauge.h`: the Running Gear's boost bar at the bottom left, in place of the air meter (one view on screen). Pieces are
-  copies of the air meter's plate draw with our own textures (`bg_make`), placed in 640 x 480 game pixels (`gauge_pt`), left-anchored
+- `gx_boost_gauge.h`: the Running Gear's boost bar at the bottom right, in place of the air meter, the game's SPEED word and digits
+  inside its wide end (one view on screen). Pieces are
+  copies of the air meter's plate draw with our own textures (`bg_make`), placed in 640 x 480 game pixels (`gauge_pt`), right-anchored
   in wide modes. HUD facts: air meter plates = thin parts of the 512 sheet at u 0.945-0.975, v 0.135-0.152; its frame u 0.781,
   v 0.586-1.0 (the lower 30 % is the foot under SPEED); the plate's picture part runs bottom to top (our pictures are drawn
   the other way up). `shoes_boost_meter(seat, &fill, &boosting, &ready)`; max air = racer +0x8DC + level x 0x38 + 0x1C.

@@ -7,8 +7,10 @@
   boards and voices are community work, credited in the README; they come as separate folders next to the game.
 - **Running Gear: hold to boost.** Hold the boost button to keep boosting for as long as the bar lasts; a tap gives 1.5 seconds.
   The bar is a boost gauge now: no red warning, alarm or shaking when it is low.
-- **Running Gear: a boost bar of its own.** At the bottom left, in place of the air meter at the right. It glows and sparks while
-  you boost, shows what you just spent, flashes when air comes in and shines when full. With a split screen the game's own meter stays.
+- **Running Gear: a boost bar of its own.** At the bottom right, in place of the upright air meter, in the HUD's own colours, with
+  your speed inside it. It glows and sparks while you boost, shows what you just spent, flashes when air comes in and shines when
+  full. With a split screen the game's own meter stays.
+- **Picture presets leave your frame rate alone.** Choosing Low, Balanced, High or Ultra no longer resets the frame rate you set.
 - **Shadow's wings no longer slow the game down** while he boosts (his red rim was drawn far too often).
 - **Online version 66:** this version cannot race online with older ones. Update every device you play with.
 - **Turbulence with Y (new option, on):** you are no longer pulled into another racer's turbulence. A Y button shows low on

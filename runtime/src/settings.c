@@ -211,8 +211,7 @@ static void preset_values(Settings* s, int preset) {
     };
     if (preset <= PC_CUSTOM || preset >= PC_PRESETS) return;
     int original = preset == PC_ORIGINAL, low = preset == PC_PERFORMANCE;
-    s->pc_fps = 0;
-    s->framerate = FR_AUTO;
+    /* the frame rate is the player's own choice: a preset leaves it as it is (user, 2026-12-24) */
     s->pc_scale = low ? 1 : 2;
     s->msaa = 1;
     /* upscaling: none on Original and Low; the others keep DLSS when it was chosen (RTX cards), otherwise FSR 3.1
