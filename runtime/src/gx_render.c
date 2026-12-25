@@ -1503,7 +1503,7 @@ static void cr_light_note(void);  /* gx_custom_racer.h */
  * little to each side in the picture and set behind the body, so only a rim shows: blood red against him, black smoke
  * outside. It follows whatever is drawn, in any pose. The rim breathes unevenly. */
 static void racer_outline(int prim, int vat, uint32_t count, const uint8_t* vertices, uint32_t vertex_size) {
-    if (g_gx.xf_reg[0x26] != 0 || !count) return;  /* 3D draws only */
+    if (g_gx.xf_reg[0x26] != 0 || count < 24) return;  /* 3D draws only, and not the racer's smallest pieces */
     static uint32_t bp[256], xfr[128];
     memcpy(bp, g_gx.bp, sizeof bp);
     memcpy(xfr, g_gx.xf_reg, sizeof xfr);
@@ -1520,7 +1520,12 @@ static void racer_outline(int prim, int vat, uint32_t count, const uint8_t* vert
     g_gx.bp[0xC1] = (1 << 19) | 0xFF90;
     g_gx.bp[0xF1] = g_gx.bp[0xF4] = 0;
     g_gx.bp[0xF3] = (7 << 16) | (7 << 19);
-    for (int ring = 0; ring < 2; ring++) {
+    /* One copy of each draw a frame: the inner ring on one frame, the outer on the next, the direction going round. The
+     * game's own blending of frames makes the rim whole. Every copy is a state of its own for the renderer, and with
+     * in-between pictures every state is paid for each picture: the user's log (3440 x 1440, 180 pictures a second) has
+     * 60 fps up to about 300 states a frame and 43-55 fps at 450-700 with the wings out, even at two copies. */
+    const unsigned long long tick = (unsigned long long)(platform_now_ns() / 16666667ull);
+    for (int ring = (int)(tick & 1ull); ring <= (int)(tick & 1ull); ring++) {
         const uint32_t r = ring ? 10u : 120u, g = ring ? 0u : 5u, b = ring ? 7u : 15u, a = ring ? 22u : 40u;  /* dimmer and half as wide (user, 2026-12-24) */
         g_gx.bp[0xE2] = 0xE2000000u | r | a << 12;
         g_gx.bp[0xE3] = 0xE3000000u | b | g << 12;
@@ -1531,7 +1536,7 @@ static void racer_outline(int prim, int vat, uint32_t count, const uint8_t* vert
          * renderer: eight a ring made about 1300 more states a frame and three still about 800, 9 ms a frame at
          * 3440 x 1440 with double resolution (measured with the user's settings, 2026-12-24: 12.3 ms render wait
          * against 3.6 without the wings). */
-        const float turn = (float)((unsigned long long)(platform_now_ns() / 16666667ull) % 5ull) * 1.2566371f;
+        const float turn = (float)((tick >> 1) % 5ull) * 1.2566371f;
         for (int k = 0; k < 1; k++) {
             const float th = turn + (ring ? 3.1415927f : 0.0f), wave = 0.75f + 0.45f * sinf(t * 9.0f + (float)ring * 2.1f);
             const float d = (ring ? 0.028f : 0.012f) * wave;

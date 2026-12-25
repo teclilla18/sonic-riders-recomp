@@ -5032,6 +5032,41 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   tools/zg_templates/voices (Blaze's picks are there too). [tested: PC log "racer 0 intro: clip 26 of Silver"]
   (5) Without Zero Gravity nothing changes: a content folder without the p06 folders raced Silver and Blaze to the end
   with no error, the intro silent. [tested: PC, two scripted races]
+- Wings still slowed the user's game after the cut to two rim copies. Their log of that run settles it: samples with up to
+  about 300 state snapshots a frame run at 60 fps with 0-4 ms render wait, samples with 450-700 (wings out) at 43-55 fps with
+  9-16 ms; with 180 in-between pictures a second every state is paid three times. (Some of their slow samples in earlier logs
+  were my own test games running beside theirs: logs taken while I test prove nothing.) The rim now draws ONE copy of each
+  racer draw a frame (inner and outer ring on alternate frames, the direction going round) and leaves out draws under 24
+  vertices. [measured: PC scripted race, wings out: 158-299 states a frame against 487-525 before and 180-260 without wings;
+  the frame rate on the user's screen and the rim's look are for the user to confirm]
+- Running Gear's boost: 41 % of the tank for two seconds, 4.9 seconds a full bar (user: 5.5 was a little long). NET_COMPAT 68.
+- `SR_BOOSTBARLOG=1`: what the boost bar found of the HUD (tests; another session reported that the bar does not show in an
+  online room: open, next).
+- 2026-12-25. The boost bar did not show in an online room (reported by the state-sync session; the game's air meter showed).
+  Found with `SR_BOOSTBARLOG=1` in a two-player relay room (that session's tools/test_state_sync.py with --ss -1, both racers
+  on Running Gear): online, a frame carries every player's HUD set (the other players' unmoved and not shown; this machine's
+  own at the full-screen places, in the many-player HUD's sizes), and the bar took a second meter for a split screen and
+  stepped aside. Now the air meters' frames are the views, in reading order: online this machine's own is taken (as the start
+  charge gauge does), only its plates, frame and speed pieces are used (by the frame's height), a split screen still keeps the
+  game's meters; the many-player HUD's small BOOST word stands in for the large one. [tested: PC, two-player relay room,
+  pictures of both screens: the bar in each racer's colour, the air meter gone, no desync; single player unchanged.
+  Three and more players online and state sync not run here.]
+- tools/test_online_room.py --mode direct --players 2 reports a desync at frame 1821 (the vote) with every build tried, back
+  to v0.15.6-9: a matter of that script's scenario, not of this work. Not looked into.
+- Switch: the game closed with an error at start-up once an added character's files were on the SD card (found on the OLED by
+  the state-sync session; crash report: st32r <- f_81959DB8 <- racer_pack_unpack <- char_slots_files <- mods_build_fst <-
+  disc_open). The pack unpacker runs the game's own decompressor while the disc is opened, before a guest thread exists, and
+  on the Switch the generated code takes the guest memory base from register x28, which only a guest thread had set.
+  racer_pack_unpack now calls ppc_enter_guest_thread() first (nothing on other platforms). [implemented; PC build and a
+  Blaze race unchanged; NOT built or run for the Switch here: for the session with the console to confirm]
+- Course-map markers of added characters (user: Silver's and Blaze's as in Zero Gravity). Found by swapping the id at one
+  load site at a time (a research switch, removed): the map takes sprite-table entry 0x58 + id {x, y, w, h}, read at
+  81819380 and 81819BE4: an 18 x 18 coloured head shape on the race HUD's 512 x 512 sheet (y 191, x 74 + 18 x id, and a
+  second row). character.ini `map_icon = <png>` (default map-icon.png): the picture goes into an empty cell of that sheet
+  (gx_sheet_overlay now also serves 512 x 512 sheets) and `char_slots_map_cell` points the map at it; without a picture the
+  base's marker stays. The optional converter writes map-icon.png from the player's Zero Gravity disc (zg_build_characters
+  MAP_ICONS: cells of the 128 x 128 sheet in G2DE.P), with the voices (--voices-only does both). [tested: PC pictures, both
+  markers on the map; a folder without the pictures shows the base's as before]
 
 ## 2026-12-25 · Online: rear-view face icons back on the ruler
 
@@ -5048,7 +5083,7 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   Details and addresses: docs/notes/online-roadmap.md "Rear-view icons".
 - **Fix:** the six sprite calls flag their draws (`hud_rear_icon`, `GX_HUD_REAR_ICON`); the 2-player view moves a
   flagged draw with the ruler, the 3-8 player view keeps it where its seat's HUD put it, and a wide screen mode
-  keeps it with the middle. Drawing only: no NET_COMPAT change (67). First online only; in every race since the
+  keeps it with the middle. Drawing only: no NET_COMPAT change. First online only; in every race since the
   offline part below.
 - **Tested (PC, 1280x720 window, 16:9, boards, Tails / Amy / Knuckles, Metal City):** 2 copies and 3 copies, every
   seat's own picture with `SR_REARSHOT`: icons at y -0.85..-0.65 on the ruler's line, x -0.47..0.52, the other HUD

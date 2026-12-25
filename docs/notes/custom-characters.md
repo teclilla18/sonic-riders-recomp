@@ -655,6 +655,8 @@ the draws of kinds 2 and 3, gx_charge_aura.h `fire_prop_flush` draws the flames.
 - Voice.ini event `land` = a bad landing: a trick that lands with the lowest rank (C, +0x9FF = 0), from the same
   rank hook as `trick` (rank A or better = a good landing). The jump at the start line lands with a rank too, so a
   start without a dash says the `land` line [tested: PC log]. (First wired to the game's line 11; dropped.)
+- `map_icon = <png>` (default `map-icon.png` in the character's folder): its marker on the course map, shown 18 x 18; without one
+  the map shows its base's. Sprite-table entry 0x58 + id on the race HUD's 512 sheet; room made for 2 (`k_map_cells`).
 - Voices from Zero Gravity are an extra for players who own that disc, never needed: `tools/zg_build_characters.py <DATA> <out>
   --templates tools/zg_templates [--voices-only]` writes voices/<Name>/p06-zero-gravity/ (the clips named by the template's
   voice.ini: Silver's walk-up line E_sv_05, Blaze's picks). Without that folder the character just has no line there.

@@ -557,6 +557,11 @@ uint8_t* racer_pack_unpack(const uint8_t* raw, size_t size, size_t* outn) {
     mem_write_bytes(UP_SRC, raw, (uint32_t)size);
     for (uint32_t i = 0; i < 0x50; i += 4) st32(UP_STATE + i, 0);
     st32(UP_STATE + 0x40, (uint32_t)size);
+    /* This runs while the disc is opened, before the game thread exists: on the Switch the generated code takes the
+     * guest memory base from a register only a guest thread has set (ppc.h), so the game's decompressor wrote to a
+     * wild address and the console closed the game at start-up as soon as an added character's files were on the
+     * card (OLED, 2026-12-24). Set here; a no-op on the other platforms. */
+    ppc_enter_guest_thread();
     Cpu g;
     memset(&g, 0, sizeof g);
     g.r[1] = UP_STACK;
