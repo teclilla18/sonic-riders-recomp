@@ -33,7 +33,7 @@ Switch, Switch 2 and Android. **Not tested:** hands-on play, phones and consoles
 **Pictures** (merged to main 2026-12-24, not released): each shows its picture from the `achievements` folder beside the game, or a
 numbered coin while it has none; all setups copy the folder. The user supplies them. **Tested** on Windows only with made-up pictures.
 RetroAchievements (sign-in, their list) was removed 2026-12-24, never released: their set is for the European disc.
-**Original Rules** (Mode Select, F1 > Achievements) stays.
+**Look** (2026-12-24, on `claude/retroachievements`, not merged): the game's own menu style; the Original Rules switch is removed. **Tested** on Windows only, scripted.
 
 ## Story Mode picker: up to four players in split screen (2026-12-23, in v0.15.7)
 

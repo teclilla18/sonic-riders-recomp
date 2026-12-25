@@ -2025,7 +2025,6 @@ static void log_room_rules(void) {
 
 void netplay_connect(void) {  /* main(), after the memory card is loaded, before the game runs */
     const char* net = getenv("SR_NET");
-    if (g_active) settings_room_rules();
     if (g_active) settings_fix_ring_cap(settings_ring_cap());  /* the ring cap too (a replay's is kept) */
     if (net) {
         settings_fix_boost_hold(settings_boost_hold());  /* the host's (joiners: replaced by WELCOME); Super Sonic only with Limit Break */
@@ -2464,7 +2463,7 @@ void f_80089120(Cpu* c);
 uint32_t mode_online_accept(Cpu* c, uint32_t work, uint32_t buttons) {
     native_seed_addr = c->r[13] - 0x7E48u;  /* known from the first Mode Select frame on, whatever is pressed */
     { unsigned ach_menu_sound(void), id = ach_menu_sound();
-      if (id) { Cpu s = *c; s.r[3] = id; f_80089120(&s); } }  /* the Original rules button (achievements.c) */
+      if (id) { Cpu s = *c; s.r[3] = id; f_80089120(&s); } }  /* the achievement list beside the rows (achievements.c) */
     if (!mode_online_selected || !mode_online_enabled(work)) return buttons;
     if (press_frame) return 0;
     if (!(buttons & 3) || ((buttons & 2) && !online_choices))

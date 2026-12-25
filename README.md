@@ -294,7 +294,8 @@ Licensed under the [Mozilla Public License 2.0](LICENSE). The translator license
 - [nx-hbloader](https://github.com/switchbrew/nx-hbloader) (ISC) and
   [hacBrewPack](https://github.com/The-4n/hacBrewPack): the optional forwarder NSP.
 - [SDL2](https://www.libsdl.org/) and [llvm-mingw](https://github.com/mstorsjo/llvm-mingw): the PC version.
-- The achievement pop-up's look follows [RAIntegration](https://github.com/RetroAchievements/RAIntegration) (MIT).
+- The achievement pop-up's slide follows [RAIntegration](https://github.com/RetroAchievements/RAIntegration) (MIT); achievement titles use the
+  [Russo One](https://github.com/google/fonts/tree/main/ofl/russoone) font by Jovanny Lemonad ([SIL Open Font License](runtime/fonts/RussoOne-OFL.txt)).
 - [Dear ImGui](https://github.com/ocornut/imgui) (MIT): the settings menu; its layout follows [SwitchWakerHD](https://github.com/centollOS/SwitchWakerHD)'s settings overlay.
 - [AMD FidelityFX Super Resolution 1](https://github.com/GPUOpen-Effects/FidelityFX-FSR) (MIT): the
   sharpening and upscaling (EASU, RCAS), ported to GLSL in `runtime/src/platform/host/fsr1_gl.h` and
