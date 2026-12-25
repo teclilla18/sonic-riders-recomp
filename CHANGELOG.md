@@ -26,6 +26,8 @@
 - **Silver and Blaze on bikes:** their hands close around the handles (Blaze's stayed open). Build them again once on the Mods
   page ("Build Silver and Blaze again...") to get this.
 - **Silver and Blaze work on a new save.** Silver's card was empty and he could not be chosen until Shadow was unlocked.
+- **A race with Silver and Shadow on his Running Gear no longer stops while loading** (the same for any added character next
+  to its base racer on skates).
 - **Silver and Blaze: gear list.** They are no longer offered the Chaos Emerald or the E-Rider (other racers' own gear). Shadow's
   skates (Darkness) stay, as for most racers.
 - **Online: a device that falls behind catches up again.** A console or phone that could not keep up in a busy stretch

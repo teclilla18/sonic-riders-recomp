@@ -745,3 +745,14 @@ the draws of kinds 2 and 3, gx_charge_aura.h `fire_prop_flush` draws the flames.
 - Scripted Player Entry (PC, DETCLOCK): screen 0x18 opens at step 3252 on an empty card and 3402 on the user's (Track
   Select comes first there). The stick moves the cursor (`SY=-100` down; two steps reach the third row), then A, then
   `SX=100` pulses step through the gear list. `SR_CHARCURSOR` only knows the game's own two rows.
+
+## The base racer next to its added character: which racer a set request belongs to (2026-12-25)
+- The game asks for a riding set by the base's letter (`PDS`) once for each racer that needs it, in racer order.
+  `char_slots_path` matched the n-th request to the n-th racer of that letter whatever its gear: with Silver (base
+  Shadow, on a board) in front of Shadow on his Running Gear, Shadow's skate set request was renamed to Silver's own
+  `native/P_S` and the race stopped while loading (game code read outside memory) [found in a three-copy room].
+- Now a request counts only the racers whose gear rides that way (kind 0 board = O, 1 skates and Running Gear = S,
+  2 bike = B; any other set, the attack file P, is every racer's), and while the base character itself needs the set
+  nothing is renamed (one file is loaded under that name; the added character then uses its base's own set).
+  [tested: PC, three copies, Silver + Shadow on Shadow's Shoes + Sonic's Shoes, 3 lockstep races, checksums equal;
+  the state-sync room that stopped before runs.]

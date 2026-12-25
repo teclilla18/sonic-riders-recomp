@@ -1124,12 +1124,41 @@ void char_slots_path(Cpu* cpu) {
             rt_log("[chars] %s on its Running Shoes: P%c%c read as P%cZ (racer %u)", a->name, want, set, want, r);
             return;
         }
+        /* The game asks once for each racer that needs the set, in racer order, and a riding set only for the racers
+         * whose gear rides that way (O a board, B a bike, S skates and Running Gear; any other set, the attack file
+         * P, is every racer's). Counting every racer of the letter gave Shadow on his Running Gear the skate set of
+         * a Silver on a board in front of him: the race stopped while loading (found 2026-12-25, three-copy room).
+         * And while the base character itself needs the set too, nobody's request is renamed: one file is loaded
+         * under that name, and it has to be the base's own. */
+        unsigned char needs[8];
+        int base_too = 0;
+        {
+            const RecompMove* gt = moved(GEAR_TABLE);
+            for (uint32_t r = 0; r < 8; r++) {
+                const int id = (int)ld8(RACERS + r * RACER_SIZE + 0xBA);
+                const Added* a = added_of(id);
+                const char l = a ? (a->base >= 0 ? k_letters[a->base] : 0) : id >= 0 && id < 17 ? k_letters[id] : 0;
+                needs[r] = l == want;
+                if (needs[r] && (set == 'O' || set == 'S' || set == 'B')) {
+                    const uint32_t gear = ld8(RACERS + r * RACER_SIZE + 0xBB);
+                    int rs_row_of_gear(uint32_t gear);
+                    char rides = 0;
+                    if (rs_row_of_gear(gear) >= 0) rides = 'S';
+                    else if (gt && (gear + 1) * GEAR_REC <= gt->cap) {
+                        const uint32_t kind = ld8(gt->to + gear * GEAR_REC + 4);
+                        rides = kind == 0 ? 'O' : kind == 1 ? 'S' : kind == 2 ? 'B' : 0;
+                    }
+                    if (rides && rides != set) needs[r] = 0;
+                }
+                if (needs[r] && !a) base_too = 1;
+            }
+        }
+        if (base_too) return;
         unsigned nth = seq[want - 'A'][set - 'A']++, seen = 0;
         for (uint32_t r = 0; r < 8; r++) {
             const int id = (int)ld8(RACERS + r * RACER_SIZE + 0xBA);
             const Added* a = added_of(id);
-            const char l = a ? (a->base >= 0 ? k_letters[a->base] : 0) : id >= 0 && id < 17 ? k_letters[id] : 0;
-            if (l != want || seen++ != nth) continue;
+            if (!needs[r] || seen++ != nth) continue;
             if (a && a->own_set[set - 'A']) {
                 st8(name + (uint32_t)b + 1, (uint8_t)a->letter);
                 rt_log("[chars] %s: P%c%c is its own file (racer %u)", a->name, want, set, r);

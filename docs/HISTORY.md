@@ -2354,4 +2354,7 @@ released, on PC, Switch, S23 and Mac, online included, and reported two things w
   four-device room the OLED was up to 340 frames behind in the races and back to 6-10 after each.
 - Not done: Switch docked, Switch 2, PS5, iPhone, Linux, 8 players, the Switch / Android installers with built
   characters, anything by hand. `voices/` was not made by the launcher's build in the throw-away folder [not looked into].
-
+- **Later the same night: a race with Silver and Shadow on his Running Gear stopped while loading** (three-copy room on
+  the state-sync branch; the code is main's). The set request of Shadow was given Silver's own skate set. Requests now
+  count only the racers that need the set, and nothing is renamed while the base racer needs it too
+  (char_slots_path; docs/notes/custom-characters.md). [confirmed: the room that stopped runs; 3 lockstep races equal]
