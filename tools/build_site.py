@@ -442,6 +442,9 @@ def render(name, body, meta, partials):
     socials = load_socials()
     body = body.replace('{{social_cards}}', '<div class="social-slot" data-socials="cards" hidden></div>\n' + social_cards(socials, name == 'index.html'))
     footer = partials['footer'].replace('{{social_links}}', '<span data-socials="links">' + social_links(socials) + '</span>')
+    if name == 'player-guide.html':
+        head += f'\n<link rel="stylesheet" href="assets/css/player-guide.css?v={BUILD["id"]}">'
+        head += f'\n<script src="assets/js/player-guide.js?v={BUILD["id"]}" defer></script>'
     header = partials['header']
     active = meta.get('nav', '')
     if active:
@@ -462,7 +465,8 @@ def build_id():
     so a copy a phone kept for days notices that the site moved on."""
     h = hashlib.sha1()
     files = [p for p in SRC.rglob('*') if p.is_file()] + [ROOT / 'assets/data/snapshot.json', ROOT / 'assets/js/site.js',
-                                                          ROOT / 'socials.json', Path(__file__)]
+                                                          ROOT / 'socials.json', ROOT / 'assets/css/player-guide.css',
+                                                          ROOT / 'assets/js/player-guide.js', Path(__file__)]
     for p in sorted(files, key=lambda p: p.name):
         h.update(p.read_bytes().replace(b'\r\n', b'\n'))
     return h.hexdigest()[:12]

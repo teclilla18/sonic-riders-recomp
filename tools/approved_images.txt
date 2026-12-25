@@ -84,3 +84,4 @@ c326e00cccaba7a25662d307a1f6d954a7a877b7  assets/img/v0.14.0/menu-and-music.jpg 
 3393bc4616e7ae1c09d573234418f93dd0aab848  assets/img/v0.14.0/shoes-and-boosts.jpg  (from main:docs/images/v0.14.0/shoes-and-boosts.jpg)
 ca282108df908048d432db69414c894f9930f448  assets/img/v0.15.0/collage.jpg  (from main:docs/images/v0.15.0/collage.jpg)
 8f4641b5f40f8819199f2c2ed579772d6b9054b0  assets/img/v0.15.1/extra-details.jpg  (from main:docs/images/v0.15.1/extra-details.jpg)
+897e381c293d2a3296be7fdfcca67567bafb8346  assets/img/player-guide.jpg  (maintainer-supplied player guide banner)
