@@ -2664,7 +2664,7 @@ released, on PC, Switch, S23 and Mac, online included, and reported two things w
   PC + S23 6 / 22,411; PC + Mac 5 / 18,868; **PC + S23 + Mac + OLED 8 races / 96,989; all equal** [confirmed]. In the
   four-device room the OLED was up to 340 frames behind in the races and back to 6-10 after each.
 - Not done: Switch docked, Switch 2, PS5, iPhone, Linux, 8 players, the Switch / Android installers with built
-  characters, anything by hand. `voices/` was not made by the launcher's build in the throw-away folder [not looked into].
+  characters, anything by hand. `voices/` was not made by the launcher's build in the throw-away folder (fixed below).
 - **Later the same night: a race with Silver and Shadow on his Running Gear stopped while loading** (three-copy room on
   the state-sync branch; the code is main's). The set request of Shadow was given Silver's own skate set. Requests now
   count only the racers that need the set, and nothing is renamed while the base racer needs it too
@@ -2679,3 +2679,9 @@ released, on PC, Switch, S23 and Mac, online included, and reported two things w
   at loading before the set-request fix runs its race to race frame 2400 [tested]. With the third copy on another
   racer: the same before the fix. Not run on the merged build: the classic fallback, 8 copies, the phone, the Switch.
 
+- Add Silver and Blaze from the launcher made no voices/ folder (found in the pre-release checks): the launcher hands the
+  tool the folder that holds the three .cvm files, and the voice step alone looked for a files/ folder inside it (it had
+  only been run by hand on a whole unpacked disc). It now takes either, like the rest of the tool
+  (tools/zg_build_characters.py zg_voice_folder). [tested: the setup's own Python with -I on the three files read the
+  launcher's way: Silver 1 clip, Blaze 10 clips, both map markers. Then through the launcher itself in a
+  throw-away folder from the disc image: voices/ with the same clips and both map markers [confirmed]]
