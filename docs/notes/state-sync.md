@@ -729,6 +729,32 @@ default mode: Silver as the second player's racer (2 copies, two races) and Blaz
 sync reported [confirmed]. Not run on this merge yet: 8 copies, Turbulence with Y in a room, both added characters
 in one room (`SR_CHARSLOT` sets one racer), the phone.
 
+## What another machine sends is checked (review, 2026-12-24 night)
+
+An independent read of the code looked for values taken from a packet without a check. Nothing of it had gone wrong
+in a test; a machine sending odd values could have stalled or sped up the others. Now:
+
+- **Back to lockstep** (`M_SSEND` / `M_SSGO`): the host counts a seat's frame only within 36,000 frames of its own; a
+  guest ends the session if the host's frame is not shortly after its own (within 80,000). `ss_resume` fills the first
+  delay's inputs by counting the delay (a frame near 2^32 made its loops endless).
+- **Clock**: a racer packet's race frame further than 600 from ours is no clock sample; the catch-up count is at most 60.
+- **Controller in a racer packet**: lockstep's own bits (seat left 0x8000, CPU 0x0080, load state 0x6000) are cut.
+- **Bumps**: the six numbers must be ordinary (not a NaN, under 10,000). **Hits**: kind 0 and 2 are not taken (never
+  sent), one hit of a racer on another in 60 frames, and a hit that finds no free place is not marked as seen (its
+  repeat is taken).
+- **Start charge** (`shoes_charge_unpack`): needle, launch counter and glow values are kept inside their own ranges.
+- **A session after another in one run of the game**: the seats' "I am in race N" answers are cleared
+  (`ss_session_reset`); the second session's first race had skipped the start line.
+- **A seat that leaves just before the race starts**: the host marks its racer as taken over (packet flag 0x40) from
+  the start, so a machine that had not heard of the leaving yet follows the host's packets [not reproduced in a test].
+- **Take-over in a race**: the host sends on every byte the old owner ever sent (the others kept the old owner's last
+  value where the host's copy held the start value again) [not reproduced in a test].
+- **30 fps flag** (frame_pacing.c): written only once this machine has left a picture out in this race; until then
+  the game's own value stands, as without state sync.
+
+Not checked by design: the racer's record itself is taken as its owner sends it (apart from the address rules), so a
+changed program on one machine can still show the others nonsense for its own racer. Lockstep has the same trust.
+
 ## Reproduce
 
 `go build -o build/riders-relay.exe .` in server/relay, then

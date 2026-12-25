@@ -5100,3 +5100,14 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   second later). [tested: PC pictures, Sonic teal, Shadow grey, Blaze purple] (2) a level up is plain to see (user): 55 game
   pixels of plate a level, slot 79 at level 1 to 299 at level 5; the plate runs left under the rear-view marks. [tested: PC
   pictures at levels 1, 3 and 5, countdown and race]
+
+## 2026-12-24 (late) · State sync: a sanity check of the work (user request), branch claude/state-sync
+
+- Checked: branch state against main, compiler warnings (none in the changed files with the stricter switches), the
+  changed files for the phone (arm64 compile, clean), every test switch in the notes (`SR_RBTEST_DUMP` was missing),
+  and an independent read of statesync.inc and the branch's other changes.
+- The read found values from another machine used without a check (frame numbers, a clock value, controller bits, bump
+  and hit numbers, the start-charge values), a start line skipped in a second session, two gaps when a seat leaves,
+  and a flag written more often than needed. All fixed: docs/notes/state-sync.md "What another machine sends is
+  checked". None of it had shown in a test.
+- main's newest commits (the boost bar) merged in again.
