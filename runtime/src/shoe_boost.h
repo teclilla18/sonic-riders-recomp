@@ -4,6 +4,7 @@
 #include <math.h>
 int shoes_racer_on(uint32_t racer);
 int shadow_shoes_racer(uint32_t racer);
+int shoes_grind_boosting(uint32_t racer);
 
 enum { BODY, RISE, WIND, SWEEP, IMPACT, AIR, LAYERS };
 typedef struct {
@@ -113,8 +114,8 @@ static int shared_boost(int16_t *lr, unsigned frames, float volume) {
         BoostSeat *seat = &seat_mix[i];
         uint32_t r = GAME_PLAYERS + GAME_PLAYER_SIZE*(unsigned)i;
         int state = ld8(r + 0x1034u), air = state >= 6 && state <= 13;
-        const BoostMix *mix = race && mine(i) && (ld32(r+R_FLAGS) & F_BOOST) &&
-                              (state == 5 || air) ? shoe_mix(r) : NULL;
+        const BoostMix *mix = race && mine(i) && (((ld32(r+R_FLAGS) & F_BOOST) && (state == 5 || air)) ||
+                                                   shoes_grind_boosting(r)) ? shoe_mix(r) : NULL;
         /* AX sometimes reads a partially updated racer during the same
          * game step. Confirm loss for three 5 ms blocks before release. */
         if (mix) seat->missing = 0;

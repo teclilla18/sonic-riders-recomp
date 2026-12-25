@@ -49,6 +49,11 @@ void gx_draw(int prim, int vat, uint32_t count, const uint8_t* vertices, uint32_
 void gx_air_shoe(const float* transform, unsigned side, const float* bend);
 void gx_draw_air_shoe(const uint32_t* transform, unsigned side, const uint32_t* bend);
 #define GX_XF_BOOST_AURA 0x10FEu
+#define GX_XF_CUSTOM_POSE 0x10FBu   /* the base racer's live skeleton for an added character that follows it */
+#define GX_XF_CUSTOM_RACER 0x10FCu  /* an added character drawn from its own model (gx_custom_racer.h) */
+void gx_custom_racer(const float* board, const float* ground, unsigned racer, int anim_id, float time);
+void gx_custom_racer_blend(const float* board, const float* ground, unsigned racer, int anim_id, float time, int anim_from,
+                           float phase_from, float phase, float weight);
 void gx_boost_aura(const float* transform, uint32_t step, unsigned racer, int gold, unsigned flags);
 void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer, int gold, unsigned flags);
 void gx_shadow_colors(uint32_t object);

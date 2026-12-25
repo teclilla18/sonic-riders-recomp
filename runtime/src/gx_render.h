@@ -117,6 +117,7 @@ typedef struct GxFrame {
 #endif
     unsigned char stage;                           /* per-track PC picture adjustment */
     int in_race;                                   /* the game is in a race (PC bloom: races only) */
+    float shock;                                   /* a rail boost's shockwave across the picture: 0..1, below 0 = none */
     float speed_blur;                              /* PC speed blur amount 0..~1.4 this frame (0 = none) */
     int has_sun; float sun[4], sun_l2;
     float ambient;                                 /* PC night test: brightness of the lit draws' ambient (0 = none) */                     /* PC sun rays: a far light of a lit 3D draw (eye space, unit) +

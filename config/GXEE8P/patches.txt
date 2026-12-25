@@ -349,7 +349,7 @@ decl void gx_entry_card(unsigned tag);
 # floats follow the preview pointers. Keep the original 2x2 coordinates
 # here and apply the same projection as the rest of the panel.
 8193FCC4 after { if (seats_entry_count(c->r[24])) { unsigned i = c->r[22]; if (i >= 4) { uint32_t b = ld32(c->r[24]+0x34) + 0x100; c->r[26] = b + i - 4 - c->r[24]; c->r[29] = b + 0x10 + (i - 4) * 4; } gx_entry_card(i+1); } }
-8193FD74 after { if (c->r[22] >= 4) c->r[20] = (c->r[22] & 2) ? 131 : 0; }
+8193FD74 after { if (c->r[22] >= 4) c->r[20] = (c->r[22] & 2) ? 131 : 0; c->r[20] += char_slots_card_dy(); }
 8193FE54 before { if (seats_entry_count(c->r[24])) gx_entry_card(0); }
 8193FE5C after { if (c->r[22] >= 4 && c->r[22] < seats_entry_count(c->r[24])) c->cr[0] = 1; }
 818F9444 before seats_card_begin(c, c->r[27]);
@@ -535,7 +535,7 @@ decl void online_result_begin(unsigned racer_index);
 # A racer file named after the shoes' model number (P<letter><NN>[M]) is served from Sonic's default model.
 decl void shoes_path(Cpu* cpu);
 decl void super_shadow_path(Cpu* c);
-80012EA8 before { super_shadow_path(c); shoes_path(c); }
+80012EA8 before { super_shadow_path(c); shoes_path(c); char_slots_path(c); }
 # Use Shadow's native character and preview letter when he selects the Chaos Emerald.
 decl uint32_t super_shadow_sonic_gear(uint32_t racer, uint32_t gear);
 8193F478 after c->r[0] = super_shadow_sonic_gear(c->r[15], c->r[0]);
@@ -572,6 +572,27 @@ decl uint32_t shoes_obstacle_types(uint32_t racer, uint32_t types, uint32_t site
 8188B550 after c->r[0] = shoes_obstacle_types(c->r[21], c->r[0], 0x8188B550u);
 8188B6B8 after c->r[0] = shoes_obstacle_types(c->r[21], c->r[0], 0x8188B6B8u);
 819BC854 after c->r[0] = shoes_obstacle_types(c->r[3], c->r[0], 0x819BC854u);
+# the ten other Power checks: the barriers and gates of the Power type's own ways (user, 2026-12-24: Sonic's boost
+# breaks everything a Power type can)
+8185FF5C after c->r[0] = shoes_obstacle_types(c->r[31], c->r[0], 0x8185FF5Cu);
+818601A8 after c->r[3] = shoes_obstacle_types(c->r[31], c->r[3], 0x818601A8u);
+8185ACEC after c->r[0] = shoes_obstacle_types(c->r[31], c->r[0], 0x8185ACECu);
+8185AF38 after c->r[3] = shoes_obstacle_types(c->r[31], c->r[3], 0x8185AF38u);
+8185C4F8 after c->r[0] = shoes_obstacle_types(c->r[31], c->r[0], 0x8185C4F8u);
+8185C744 after c->r[3] = shoes_obstacle_types(c->r[31], c->r[3], 0x8185C744u);
+8185ECD0 after c->r[0] = shoes_obstacle_types(c->r[31], c->r[0], 0x8185ECD0u);
+8185EF1C after c->r[3] = shoes_obstacle_types(c->r[31], c->r[3], 0x8185EF1Cu);
+8188C314 after c->r[0] = shoes_obstacle_types(c->r[3], c->r[0], 0x8188C314u);
+8188C454 after c->r[0] = shoes_obstacle_types(c->r[3], c->r[0], 0x8188C454u);
+# ---- Sonic's Shoes: a boost on a grind rail (shoes_gear.c): once per step of a grind (racer r31), before the rail is
+# followed at the racer's speed
+decl void shoes_grind_step(uint32_t racer);
+8187B944 before shoes_grind_step(c->r[31]);
+# the game's own law of the rail's speed (faster below its target, slower above it) sees his speed without the boost's
+# share, which is put back after it
+decl void shoes_grind_law(uint32_t racer, int after);
+8187B418 before shoes_grind_law(c->r[31], 0);
+8187B44C before shoes_grind_law(c->r[31], 1);
 
 # A motion without a valid event table has nothing to scan backwards at the race finish.
 decl int motion_event_table_valid(uint32_t motion);
@@ -589,6 +610,14 @@ decl uint32_t rs_air_drain(uint32_t racer, uint32_t drain);
 81815FB8 before c->r[4] = rs_air_drain(c->r[29], c->r[4]);
 decl void shoes_energy_floor(uint32_t racer);
 818160CC before shoes_energy_floor(c->r[29]);
+# Sonic and Shadow on their Shoes keep their speed after a boost (shoes_gear.c)
+decl void shoes_momentum_note(uint32_t racer);
+decl float shoes_momentum_ease(uint32_t racer, float before, float after);
+818160CC before shoes_momentum_note(c->r[29]);
+# Running Gear's boosts also hit in the air, in flight, on rails, and rivals who are jumping or grinding.
+decl void shoes_hit_step(Cpu* c, uint32_t racer);
+818160CC before shoes_hit_step(c, c->r[29]);
+81815ABC before c->f[0].ps0 = c->f[0].ps1 = shoes_momentum_ease(c->r[24], (float)c->f[3].ps0, (float)c->f[0].ps0);
 decl void shoes_penalty_step(Cpu* c, uint32_t racer);
 818160CC before shoes_penalty_step(c, c->r[29]);
 
@@ -598,15 +627,40 @@ decl void shoes_penalty_step(Cpu* c, uint32_t racer);
 # font strings).
 decl void shoes_card_browse(Cpu* c, uint32_t obj, uint32_t gear, uint32_t* pic, uint32_t* name);
 decl void shoes_card_confirmed(Cpu* c, uint32_t obj, uint32_t gear, uint32_t* name);
+decl void char_slots_gear_card(Cpu* c, uint32_t obj, uint32_t gear, uint32_t* pic, uint32_t* name);
 decl void shoes_card_text(uint32_t gear, uint32_t* text);
-81940898 before shoes_card_browse(c, c->r[30], c->r[27], &c->r[12], &c->r[4]);
-81940274 before shoes_card_confirmed(c, c->r[30], c->r[10], &c->r[0]);
+81940898 before { shoes_card_browse(c, c->r[30], c->r[27], &c->r[12], &c->r[4]); char_slots_gear_card(c, c->r[30], c->r[27], &c->r[12], &c->r[4]); }
+81940274 before { shoes_card_confirmed(c, c->r[30], c->r[10], &c->r[0]); char_slots_gear_card(c, c->r[30], c->r[10], NULL, &c->r[0]); }
 81940418 after shoes_card_text(c->r[7], &c->r[30]);
 decl void shoes_card_tick(uint32_t obj);
 81940928 before shoes_card_tick(c->r[30]);
 # Boost attack (fn 81896E54, attacker r28, victim r29): the attack entry byte +0x24 (table 819E73E4, by attack type
 # 81A17304[racer*2+1] and level) picks the pass-through branch (attacker keeps boost and speed, victim still hit at the
 # shared tail 818972B8) over the stopping attack (attacker state 21, animation 34). The Shoes pass through like Super Sonic.
+# An added character's own type (character.ini type) instead of its base's when the racer's type flags (+0xBD0) are
+# set up from the character info row (char_slots.c).
+# The racer's line from the voice archive (index = line + character x 51): never the base's for an added character.
+# The results list's name of a racer: its rectangle in the names sheet (table r26 + base id x 16).
+decl uint32_t char_slots_name_rect(uint32_t racer, uint32_t table, uint32_t rect);
+8192AB50 after c->r[4] = char_slots_name_rect(c->r[30], c->r[26], c->r[4]);
+decl int char_slots_added_racer(uint32_t racer);
+# fn 8199E914 (r3 = line range and chance, r4 = racer or -1): for an added racer nothing is played (returns 0). Jumping
+# past the character's offset instead played the same line of character 0 (user, 2026-12-24: a voice in the countdown).
+decl int voice_archive_skip(uint32_t racer, uint32_t line);
+# The walk to the start line (animation 86): the spoken line of the character in the scene's work (+0x1C), file byte +6
+# of its 9-byte row at 819EA180. An added character has its own line (voice_bank.c), never its base's.
+decl int voice_walk_line_skip(uint32_t character);
+818D09A0 before { if (voice_walk_line_skip(ld8(c->r[5] + 0x1Cu))) goto L_818D09CC; }
+# the archive's player (r5 = file index): research log, SR_VOICELOG=5 or 9
+decl void voice_stream_probe(Cpu* c);
+8009A600 before voice_stream_probe(c);
+8199E984 before if (voice_archive_skip(c->r[3], c->r[30])) goto L_8199EA58;
+decl int voice_line_request(Cpu* c);
+8199EA78 before { if (voice_line_request(c)) return; }
+decl uint32_t char_slots_type(uint32_t racer, uint32_t type);
+818F2458 after c->r[9] = char_slots_type(c->r[3], c->r[9]);
+decl uint32_t char_slots_gear_types(uint32_t racer, uint32_t flags);
+818F2470 after c->r[6] = char_slots_gear_types(c->r[3], c->r[6]);
 decl uint32_t shoes_attack_pass(uint32_t racer, uint32_t flag);
 decl uint32_t shoes_attack_entry(uint32_t racer, uint32_t victim, uint32_t entry);
 decl uint32_t shoes_knock_hold(uint32_t victim, uint32_t attacker, uint32_t keep_flag);
@@ -643,6 +697,7 @@ decl void seats_draw_begin(void);
 decl int shoes_sound_drop(uint32_t id, uint32_t lr);
 decl int vote_sound_drop(void);
 decl void se_probe(Cpu* c);
+decl int voice_request(Cpu* c);
 decl int shoes_loop_drop(Cpu* c);
 # Skip both wheel loops (racer +0xF44 / +0xF48) before either starts on the Shoes.
 # Online keep the existing sound handles in synced memory and mute only the host mix.
@@ -657,7 +712,7 @@ decl void ax_voice_watch(int phase, int mute);
 81816368 before { if (shoes_racer_on(c->r[29]) || shadow_shoes_racer(c->r[29])) ax_voice_watch(1, 1); }
 818163E8 before { if (shoes_racer_on(c->r[29]) || shadow_shoes_racer(c->r[29])) ax_voice_watch(0, 0); }
 818163EC before { if (shoes_racer_on(c->r[29]) || shadow_shoes_racer(c->r[29])) ax_voice_watch(1, 1); }
-80089120 before { se_probe(c); if (vote_sound_drop() || shoes_loop_drop(c) || shoes_sound_drop(c->r[3], c->lr)) { c->r[3] = 0xFFFFFFFDu; return; } }
+80089120 before { se_probe(c); if (voice_request(c) || vote_sound_drop() || shoes_loop_drop(c) || shoes_sound_drop(c->r[3], c->lr)) { c->r[3] = 0xFFFFFFFDu; return; } }
 # Super Shadow on his skates model: the draw flag the model was loaded with (rr_anim.c shadow_on_skates)
 decl int shadow_on_skates(uint32_t racer);
 8180FDD8 after { if (shadow_on_skates(c->r[25])) c->r[9] = 70; }
@@ -759,6 +814,61 @@ decl int netplay_finish_clock(void);
 decl void si_session_delay(Cpu* c);
 80045B48 before si_session_delay(c);
 
+# ---- Voices of added characters (voice_bank.c): research probe on the game's voice player (SR_VOICELOG=2)
+decl void voice_probe(Cpu* c);
+80088D7C before voice_probe(c);
+
+# Character slots (runtime/src/char_slots.c): added characters have their own Player Entry page (R / L slides the
+# grid to it): the grid object's update builds and slides it, the cursor moves on it, and the cursor badge sits on the
+# added character's cell. Page 1 is the game's own.
+decl int char_slots_cursor(Cpu* c);
+819417DC before { if (char_slots_cursor(c)) return; }
+# the character's own "selected" line instead of its base's (the id is fetched just before, char_id_seen notes who)
+# a trick landed (the rank display's work gets its rank): added characters' success line from rank A up
+decl void char_slots_trick_landed(uint32_t racer, uint32_t rank);
+81877538 after char_slots_trick_landed(c->r[31], c->r[28]);
+decl int char_slots_mute_select(void);
+8193FA1C before { if (char_slots_mute_select()) return; }
+decl uint32_t char_slots_set_id(uint32_t racer, uint32_t id);
+8193FB08 before c->r[4] = char_slots_set_id(c->r[3], c->r[4]);
+decl void char_slots_grid(Cpu* c, uint32_t obj);
+81938B8C before char_slots_grid(c, c->r[3]);
+# the stat stars are drawn at fixed screen places (8193FD74: r20 = the card row's y): they follow the cards
+decl uint32_t char_slots_card_dy(void);
+decl void char_slots_obj_place(uint32_t obj);
+818F84F8 before char_slots_obj_place(c->r[3]);
+decl void char_slots_layout(uint32_t last);
+8194000C before char_slots_layout(c->r[3]);
+decl uint32_t char_slots_highlight(uint32_t seat, uint32_t value);
+81940DBC after c->r[31] = char_slots_highlight(c->r[6], c->r[31]);
+# ... and the character card (f_81940A9C, after its picture and name sprites are stored) shows the added character's
+# own picture (card.png in its folder) instead of the base's.
+decl void char_slots_card(Cpu* c, uint32_t obj, uint32_t seat);
+81940BA0 after char_slots_card(c, c->r[30], c->r[3]);
+# ... and the gear cards' name plates (same per-id table): the added character's own plate
+decl void char_slots_name_plate(uint32_t obj, uint32_t slot);
+81940224 after char_slots_name_plate(c->r[30], 0x88);
+# results rows: an added character's own face (a free cell of the face sheet, painted by the renderer)
+decl uint32_t char_slots_face_rect(uint32_t racer, uint32_t rect);
+8192C874 after c->r[15] = char_slots_face_rect(c->r[30], c->r[15]);
+819408A0 after char_slots_name_plate(c->r[30], 0x8A);
+# ... and their type word: both types when the Running Shoes add one (Speed over Power, Speed over Fly)
+decl void char_slots_type_word(uint32_t obj, uint32_t slot, uint32_t gear);
+# the card's stars: an added character's own row
+decl uint32_t char_slots_star_row(uint32_t racer, uint32_t row);
+8193FD54 after c->r[5] = char_slots_star_row(c->r[23], c->r[5]);
+81940BAC after char_slots_type_word(c->r[30], 0x8C, 0xFF);
+819408A8 after char_slots_type_word(c->r[30], 0x8C, c->r[27]);
+81940248 after char_slots_type_word(c->r[30], 0x8A, c->r[10]);
+# Added gears (char_slots.c, gear/<Name>/gear.ini): the gear cycler wraps after the last gear id in the moved table
+# (imm.txt's 42 is the Shoes' last), and racer files named after an added gear's number read its stats_from gear's.
+decl void char_slots_path(Cpu* c);
+decl int char_slots_gear_last(void);
+819415DC after cr_set_s_m(c, 0, (int32_t)c->r[3], char_slots_gear_last(), 2);
+819415F4 after c->r[3] = (uint32_t)char_slots_gear_last();
+# an added gear's rider list (riders = <names>): decided by the racer's real character
+decl uint32_t char_slots_gear_rider(uint32_t racer, uint32_t gear, uint32_t bit);
+81941728 after c->r[0] = char_slots_gear_rider(c->r[28], c->r[3], c->r[0]);
 # ---- Our own achievements (runtime/src/own_ach.c): only told, nothing is changed
 decl void own_ach_smash(uint32_t player);
 decl void own_ach_hit(uint32_t attacker);
@@ -767,6 +877,37 @@ decl void own_ach_start(uint32_t racer);
 8188B6F4 before own_ach_smash(c->r[3]);
 818972C0 before own_ach_hit(c->r[28]);
 81872D48 before own_ach_start(c->r[29]);
+
+# ---- Running Gear's bar is a boost gauge, not an air tank (shoes_gear.c shoes_low_air): never low, so no red blinking, DANGER!!,
+# alarm or shaking. Each line is the game's own read of the low mark (the price of one boost).
+decl uint32_t shoes_low_air(uint32_t racer, uint32_t price);
+81829874 after c->r[0] = shoes_low_air(c->r[24], c->r[0]);
+8182A2E0 after c->r[0] = shoes_low_air(c->r[24], c->r[0]);
+8182A87C after c->r[0] = shoes_low_air(c->r[20], c->r[0]);
+81828B6C after c->r[0] = shoes_low_air(c->r[4], c->r[0]);
+8182D8F0 after c->r[0] = shoes_low_air(c->r[21], c->r[0]);
+818335E0 after c->r[0] = shoes_low_air(c->r[26], c->r[0]);
+818D80B8 after c->r[4] = shoes_low_air(c->r[27], c->r[4]);
+818DBF90 after c->r[4] = shoes_low_air(c->r[29], c->r[4]);
+818DC2CC after c->r[4] = shoes_low_air(c->r[29], c->r[4]);
+818DC840 after c->r[4] = shoes_low_air(c->r[28], c->r[4]);
+# The bar's red tail (what was just spent) follows at once for them.
+818297B4 before if (!shoes_low_air(c->r[24], 1)) st32(c->r[18], ld32(c->r[1] + 0x10u));
+8182A378 after if (!shoes_low_air(c->r[24], 1)) c->r[5] = ld32(c->r[29] + 0x10u);
+8182A3F4 after if (!shoes_low_air(c->r[24], 1)) c->r[0] = ld32(c->r[29] + 0x10u);
+
+# ---- Hold to boost on Running Gear, as in Sonic Frontiers (shoes_gear.c, boost_hold.c): what the bar must hold to start (and for the
+# HUD to show the button), what starting takes (nothing), and a held button that carries an interrupted boost on.
+decl uint32_t shoes_boost_gate(uint32_t racer, uint32_t price);
+decl uint32_t shoes_boost_charge(uint32_t racer, uint32_t price);
+decl uint32_t shoes_boost_pressed(uint32_t racer, uint32_t pressed);
+818A6D60 after c->r[6] = shoes_boost_pressed(c->r[3], c->r[6]);
+818A6D8C after c->r[5] = shoes_boost_gate(c->r[3], c->r[5]);
+8186E52C after c->r[0] = shoes_boost_charge(c->r[30], c->r[0]);
+8186E5B4 after c->r[29] = shoes_boost_charge(c->r[30], c->r[29]);
+8182D2A4 after c->r[0] = shoes_boost_gate(c->r[21], c->r[0]);
+81831048 after c->r[3] = shoes_boost_gate(c->r[21], c->r[3]);
+81833030 after c->r[0] = shoes_boost_gate(c->r[26], c->r[0]);
 
 # ---- Turbulence by button (turb_button.c, Gameplay option): the three copies of the game's turbulence entry (a
 # racer has touched the stream's surface, type 24: fn 818616B8 with the racer in r3, and the type 24 cases of the

@@ -40,11 +40,17 @@ typedef struct {
 
 /* by effect profile: 0 Sonic's Shoes (blue), 1 Super Shadow (gold), 2 Shadow's Shoes (crimson), 3 Super Sonic (gold).
  * A new character with the start charge takes a profile here (rr_anim.c picks it). */
-static ChargeAuraLook g_ca_look[4] = {
+static ChargeAuraLook g_ca_look[7] = {
     {{0.06f, 0.30f, 1.00f}, {0.30f, 0.66f, 1.00f}, 0.55f, 0.50f, 0.55f, 2.4f, 1.8f, 2.60f, 0.38f, 1.3f, 0.25f, 1.10f, 0.32f, 0.60f, 0.20f, 0.80f},
     {{1.00f, 0.72f, 0.12f}, {1.00f, 0.95f, 0.60f}, 0.55f, 0.50f, 0.55f, 2.4f, 1.8f, 2.60f, 0.38f, 1.3f, 0.25f, 1.10f, 0.32f, 0.60f, 0.20f, 0.80f},
     {{1.00f, 0.06f, 0.05f}, {1.00f, 0.30f, 0.16f}, 0.55f, 0.50f, 0.55f, 2.4f, 1.8f, 2.60f, 0.38f, 1.3f, 0.25f, 1.10f, 0.32f, 0.60f, 0.20f, 0.80f},
     {{1.00f, 0.80f, 0.16f}, {1.00f, 0.97f, 0.70f}, 0.55f, 0.50f, 0.55f, 2.4f, 1.8f, 2.60f, 0.38f, 1.3f, 0.25f, 1.10f, 0.32f, 0.60f, 0.20f, 0.80f},
+    /* 4 a psychic hold (an added character's attack, rr_anim.c psychic_hold): cyan, a little larger and lower */
+    {{0.04f, 0.90f, 0.80f}, {0.60f, 1.00f, 0.95f}, 0.60f, 0.62f, 0.40f, 2.4f, 1.9f, 2.20f, 0.38f, 1.3f, 0.25f, 1.10f, 0.32f, 0.60f, 0.20f, 0.60f},
+    /* 5 a fire attack (attack_effect = fire): deep orange with a yellow-white rim, quicker */
+    {{1.00f, 0.20f, 0.02f}, {1.00f, 0.55f, 0.12f}, 0.60f, 0.62f, 0.40f, 2.4f, 1.5f, 3.20f, 0.38f, 1.3f, 0.25f, 1.10f, 0.32f, 0.60f, 0.20f, 0.60f},
+    /* 6 a ball of blue fire (an attack's fire ball and the fire it leaves on the racer it hits) */
+    {{0.05f, 0.30f, 1.00f}, {0.45f, 0.80f, 1.00f}, 0.60f, 0.62f, 0.40f, 5.6f, 1.5f, 3.20f, 0.38f, 1.3f, 0.25f, 1.10f, 0.32f, 0.60f, 0.20f, 0.60f},
 };
 
 enum { CA_RINGS = 28, CA_SIDES = 48, CA_TEX = 64 };
@@ -126,9 +132,18 @@ static CaState ca_state(float level, int zone, int phase) {
     return s;
 }
 
+/* The same flame somewhere else than upright round a racer's spinball: round a point `c`, drawn out along `axis`
+ * (both in the transform's own space), with its own radius, height and taper. Set for one charge_aura_draw call
+ * (a boosting racer's flame cone, a burning attack prop). */
+static struct { int on; float c[3], axis[3], radius, height, cone, gain; } g_ca_place = {.gain = 1.0f};
+
 /* packed (shoes_gear.c shoes_charge_aura): bits 0-7 the needle, 8-9 the zone, 10-11 the phase, 12-17 steps into the phase */
 static void charge_aura_draw(const uint32_t* transform, uint32_t packed, unsigned racer, unsigned profile) {
-    if (racer >= 8 || profile >= 4) return;
+    /* 7: the start charge of a character of fire (user, 2026-12-24): orange under the green area, blue in it, and over
+     * it all colours at once, mixed and racing, like Hyper Sonic's */
+    const int staged = profile == 7;
+    if (staged) profile = 5;
+    if (racer >= 12 || profile >= 7) return;  /* 8-11: flames that are no racer's (attack props) */
     static int tuned;
     if (!tuned) {
         tuned = 1;
@@ -142,13 +157,24 @@ static void charge_aura_draw(const uint32_t* transform, uint32_t packed, unsigne
                 L->distort = v[6]; L->rim_power = v[7]; L->outline = v[8]; L->erode = v[9]; L->edge = v[10]; L->detail = v[11]; L->fill = v[12]; L->tongues = v[13];
             }
     }
-    const ChargeAuraLook* L = &g_ca_look[profile];
+    ChargeAuraLook look = g_ca_look[profile];
+    float pe1[3] = {1, 0, 0}, pe2[3] = {0, 0, 1};
+    const float* pa = g_ca_place.axis;
+    if (g_ca_place.on) {
+        look.radius = g_ca_place.radius; look.height = g_ca_place.height; look.center_y = 0;
+        const float ref[3] = {fabsf(pa[1]) > 0.9f ? 1.0f : 0.0f, fabsf(pa[1]) > 0.9f ? 0.0f : 1.0f, 0.0f};
+        pe1[0] = pa[1] * ref[2] - pa[2] * ref[1]; pe1[1] = pa[2] * ref[0] - pa[0] * ref[2]; pe1[2] = pa[0] * ref[1] - pa[1] * ref[0];
+        float l = sqrtf(pe1[0] * pe1[0] + pe1[1] * pe1[1] + pe1[2] * pe1[2]);
+        if (l > 0) { pe1[0] /= l; pe1[1] /= l; pe1[2] /= l; }
+        pe2[0] = pe1[1] * pa[2] - pe1[2] * pa[1]; pe2[1] = pe1[2] * pa[0] - pe1[0] * pa[2]; pe2[2] = pe1[0] * pa[1] - pe1[1] * pa[0];
+    }
+    const ChargeAuraLook* L = &look;
     const float level = (float)(packed & 255u) / 255.0f;
     const int zone = (int)(packed >> 8) & 3, phase = (int)(packed >> 10) & 3;
     const float age = (float)((packed >> 12) & 63u) / 60.0f;  /* seconds into a launch or a fade (game steps) */
 
     /* this racer's aura between frames: its own clocks, and the values the states glide to */
-    static struct { uint64_t last; float flow, t, size, power, speed, unrest, white, jitter; int phase; } S[8];
+    static struct { uint64_t last; float flow, t, size, power, speed, unrest, white, jitter; int phase; } S[12];
     uint64_t now_ns = platform_now_ns();
     float dt = S[racer].last ? (float)((double)(now_ns - S[racer].last) / 1e9) : 0.0f;
     if (dt > 0.25f) {  /* not drawn for a while: a new charge starts from nothing */
@@ -168,6 +194,18 @@ static void charge_aura_draw(const uint32_t* transform, uint32_t packed, unsigne
     S[racer].flow += dt * L->speed * S[racer].speed;
     S[racer].t += dt;
     const float flow = S[racer].flow, t = S[racer].t;
+    static float in_blue[12], in_rainbow[12];
+    if (staged) {
+        const float kz = 1.0f - expf(-dt * 12.0f);
+        if (dt <= 0) in_blue[racer] = in_rainbow[racer] = 0;
+        in_blue[racer] += ((zone == 1 ? 1.0f : 0.0f) - in_blue[racer]) * kz;
+        in_rainbow[racer] += ((zone == 2 ? 1.0f : 0.0f) - in_rainbow[racer]) * kz;
+        for (int a = 0; a < 3; a++) {
+            look.aura[a] += (g_ca_look[6].aura[a] - look.aura[a]) * in_blue[racer];
+            look.rim[a] += (g_ca_look[6].rim[a] - look.rim[a]) * in_blue[racer];
+        }
+    }
+    const float rainbow = staged ? in_rainbow[racer] : 0.0f;
 
     /* after GO. Launched: the energy is left behind the ball, widening and thinning. Failed / let go: it sinks in
      * and goes out; from over the green it flares once first. */
@@ -205,7 +243,7 @@ static void charge_aura_draw(const uint32_t* transform, uint32_t packed, unsigne
             const float sp = sinf(phi), cp = -cosf(phi);
             const float up = u > 0.5f ? 2 * u - 1 : 0;
             const float stretch = 1.0f + L->height * powf(up, 1.6f) * (1.0f - 0.5f * sink);
-            const float taper = 1.0f - 0.50f * up * up;
+            const float taper = 1.0f - (g_ca_place.on ? g_ca_place.cone : 0.50f) * up * up;
             for (int j = 0; j <= CA_SIDES; j++) {
                 const float th = 6.2831853f * (float)(j % CA_SIDES) / CA_SIDES;
                 const float dx = sp * cosf(th), dz = sp * sinf(th), dy = cp;
@@ -227,6 +265,15 @@ static void charge_aura_draw(const uint32_t* transform, uint32_t packed, unsigne
                 /* the surface's own direction (the stretch flattens it), then both into view space */
                 float nx = dx, ny = dy / stretch, nz = dz, nl = sqrtf(nx * nx + ny * ny + nz * nz);
                 if (nl > 0) { nx /= nl; ny /= nl; nz /= nl; }
+                if (g_ca_place.on) {  /* laid along its own axis round its own point */
+                    const float qx = px, qy = py, qz = pz, mx = nx, my = ny, mz = nz;
+                    px = g_ca_place.c[0] + qx * pe1[0] + qy * pa[0] + qz * pe2[0];
+                    py = g_ca_place.c[1] + qx * pe1[1] + qy * pa[1] + qz * pe2[1];
+                    pz = g_ca_place.c[2] + qx * pe1[2] + qy * pa[2] + qz * pe2[2];
+                    nx = mx * pe1[0] + my * pa[0] + mz * pe2[0];
+                    ny = mx * pe1[1] + my * pa[1] + mz * pe2[1];
+                    nz = mx * pe1[2] + my * pa[2] + mz * pe2[2];
+                }
                 float vx = M[0][0] * px + M[0][1] * py + M[0][2] * pz + M[0][3];
                 float vy = M[1][0] * px + M[1][1] * py + M[1][2] * pz + M[1][3];
                 float vz = M[2][0] * px + M[2][1] * py + M[2][2] * pz + M[2][3];
@@ -243,7 +290,7 @@ static void charge_aura_draw(const uint32_t* transform, uint32_t packed, unsigne
                 float body = ca_sat(rim * L->opacity);
                 float band = (ca_sat((L->edge + rim) * L->opacity) - body) * L->brightness;
                 float fade = ca_sat((u - 0.03f) * 7.0f) * (1.0f - 0.80f * ca_smooth(0.72f, 1.0f, u));
-                float light = (body * L->fill + band) * fade * power * share * flicker;
+                float light = (body * L->fill + band) * fade * power * share * flicker * (g_ca_place.on ? g_ca_place.gain : 1.0f);
                 if (trail > 0) light *= 1.0f - 0.5f * trail * u;
                 GxVertex* o = &f->verts[f->nverts++];
                 memset(o, 0, sizeof *o);
@@ -252,6 +299,15 @@ static void charge_aura_draw(const uint32_t* transform, uint32_t packed, unsigne
                 float total = body * L->fill + band + 0.0001f, hot = shell ? 1.0f : band / total;  /* the veil is all edge colour */
                 hot = ca_sat(hot + S[racer].white);
                 for (int a = 0; a < 3; a++) o->col[0][a] = L->aura[a] + (L->rim[a] - L->aura[a]) * hot;
+                if (rainbow > 0.01f) {  /* bands of every colour that wander over the flame and flash on */
+                    const float hue = t * 1.9f + 0.9f * u + 0.16f * sinf(th * 2.0f + t * 5.0f) + 0.75f * n + (shell ? 0.35f : 0.0f);
+                    const float flash = 0.82f + 0.18f * sinf(t * 31.0f + u * 6.0f);
+                    for (int a = 0; a < 3; a++) {
+                        const float c = ca_sat(fabsf((hue + (float)(3 - a) / 3.0f - floorf(hue + (float)(3 - a) / 3.0f)) * 6.0f - 3.0f) - 1.0f);
+                        const float pastel = (0.12f + 0.88f * c) * (1.0f - 0.25f * hot) + 0.25f * hot;
+                        o->col[0][a] += (pastel * flash - o->col[0][a]) * rainbow;
+                    }
+                }
                 o->col[0][3] = light > 1.0f ? 1.0f : light;
                 o->tex[0][0] = 5.0f * (float)j / CA_SIDES + seed;
                 o->tex[0][1] = 0.9f * u * stretch - flow * 0.45f + seed * 0.3f;
@@ -287,4 +343,193 @@ static void charge_aura_draw(const uint32_t* transform, uint32_t packed, unsigne
             }
         } else aura_submit(f, transform, first, -1, 0);
     }
+}
+
+/* A flame laid out by the caller: see g_ca_place. slot 0-3 keeps its own clocks. */
+static void flame_place_draw(const uint32_t* transform, const float c[3], const float axis[3], float radius, float height,
+                             float cone, unsigned slot, unsigned profile) {
+    float l = sqrtf(axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2]);
+    if (!(l > 0) || !(radius > 0)) return;
+    g_ca_place.on = 1;
+    for (int a = 0; a < 3; a++) { g_ca_place.c[a] = c[a]; g_ca_place.axis[a] = axis[a] / l; }
+    g_ca_place.radius = radius; g_ca_place.height = height; g_ca_place.cone = cone;
+    charge_aura_draw(transform, 191u | (1u << 8) | (1u << 10) | (40u << 12), slot, profile);
+    g_ca_place.on = 0;
+}
+
+/* The bright heart of a ball of fire: a disc turned to the camera just in front of the ball, eaten at its edge by
+ * rising noise into moving flames (a radial mask times four minus scrolling noise, cut with a hard edge: the way of
+ * Binbun3D's "Stylized Flame FX" core shader, CC0 1.0, https://bun3d.com; no code or asset of the pack is used). */
+static void flame_core_draw(const uint32_t* transform, const float c[3], float radius, int blue) {
+    enum { RINGS = 12, SIDES = 36 };
+    float M[3][4];
+    memcpy(M, transform, sizeof M);
+    float ax[3][3];
+    for (int r = 0; r < 3; r++) {
+        float l = sqrtf(M[r][0] * M[r][0] + M[r][1] * M[r][1] + M[r][2] * M[r][2]);
+        if (!(l > 0)) return;
+        for (int a = 0; a < 3; a++) ax[r][a] = M[r][a] / l;
+    }
+    const float flow = (float)((double)(platform_now_ns() % 3600000000000ull) / 1e9) * (blue ? 6.0f : 2.6f);
+    GxFrame* f = frame();
+    const uint32_t need_v = (RINGS + 1) * SIDES, need_i = RINGS * SIDES * 6;
+    if (f->nverts + need_v > f->cap_verts) gx_decode_sync();
+    f->verts = grow(f->verts, &f->cap_verts, f->nverts + need_v, sizeof *f->verts);
+    f->idx = grow(f->idx, &f->cap_idx, f->nidx + need_i, sizeof *f->idx);
+    const uint32_t first = f->nidx, base = f->nverts;
+    static const float hots[2][3] = {{1.0f, 0.96f, 0.62f}, {0.80f, 0.95f, 1.0f}}, warms[2][3] = {{1.0f, 0.42f, 0.05f}, {0.05f, 0.35f, 1.0f}};
+    const float *hot = hots[blue != 0], *warm = warms[blue != 0];
+    for (int i = 0; i <= RINGS; i++) {
+        const float rr = (float)i / RINGS;
+        for (int j = 0; j < SIDES; j++) {
+            const float th = 6.2831853f * (float)j / SIDES, cs = cosf(th), sn = sinf(th);
+            const float reach = radius * (blue ? 1.35f : 1.75f) * (1.0f + (blue ? 0.20f : 0.45f) * (sn > 0 ? sn : 0));  /* the flames stand higher above */
+            const float x = cs * rr * reach, y = sn * rr * reach;
+            const float noise = ca_flame(cs * rr * 3.1f, sn * rr * 3.1f - flow, 7.3f);
+            float value = ((1.0f - rr) * 4.0f - (1.0f - noise)) / 4.0f;
+            const float alpha = ca_smooth(0.16f, 0.34f, value);
+            const float white = ca_smooth(0.30f, 0.75f, value);
+            GxVertex* o = &f->verts[f->nverts++];
+            memset(o, 0, sizeof *o);
+            for (int a = 0; a < 3; a++) {
+                o->pos[a] = c[a] + ax[0][a] * x + ax[1][a] * y + ax[2][a] * radius * 1.08f;
+                o->col[0][a] = warm[a] + (hot[a] - warm[a]) * white;
+            }
+            o->nrm[1] = 1.0f;
+            o->col[0][3] = alpha * 0.92f;
+        }
+    }
+    for (int i = 0; i < RINGS; i++)
+        for (int j = 0; j < SIDES; j++) {
+            const uint32_t a = base + (uint32_t)(i * SIDES + j), b = base + (uint32_t)(i * SIDES + (j + 1) % SIDES);
+            const uint32_t cc = a + SIDES, d = b + SIDES;
+            const uint32_t tri[6] = {a, cc, b, b, cc, d};
+            for (int e = 0; e < 6; e++) f->idx[f->nidx++] = tri[e];
+        }
+    aura_submit(f, transform, first, -1, 0);
+}
+
+/* Burning props. The draws of a living-fire texture (gx_texture.c: the ball and the blade of a re-fitted character's
+ * attacks) are gathered while they follow one another; after the last one the prop gets its flames: a long prop (a
+ * blade) a flame that runs from its widest place to its tip, a round one a bright heart and flames that rise. */
+static struct { int n, live, kind; float pts[192][3]; uint32_t transform[12]; } g_fire_prop;
+static int g_fire_draw_v0 = -1;
+
+float g_fx_dbg_nodes[80][3];
+int g_fx_dbg_n;
+
+static void fire_prop_flush(void) {
+    const int n = g_fire_prop.n;
+    g_fire_prop.n = 0;
+    g_fire_prop.live = 0;
+    g_fire_pending = 0;
+    if (n < 6) return;
+    float (*P)[3] = g_fire_prop.pts;
+    float lo[3], hi[3], c[3];
+    for (int a = 0; a < 3; a++) { lo[a] = hi[a] = P[0][a]; }
+    for (int i = 1; i < n; i++)
+        for (int a = 0; a < 3; a++) { if (P[i][a] < lo[a]) lo[a] = P[i][a]; if (P[i][a] > hi[a]) hi[a] = P[i][a]; }
+    for (int a = 0; a < 3; a++) c[a] = (lo[a] + hi[a]) * 0.5f;
+    float cov[3][3] = {{0}}, axis[3] = {hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]};
+    for (int i = 0; i < n; i++)
+        for (int a = 0; a < 3; a++)
+            for (int b = 0; b < 3; b++) cov[a][b] += (P[i][a] - c[a]) * (P[i][b] - c[b]);
+    for (int it = 0; it < 12; it++) {  /* the direction of the longest spread */
+        float v[3], l = 0;
+        for (int a = 0; a < 3; a++) v[a] = cov[a][0] * axis[0] + cov[a][1] * axis[1] + cov[a][2] * axis[2];
+        for (int a = 0; a < 3; a++) l += v[a] * v[a];
+        l = sqrtf(l);
+        if (!(l > 0)) break;
+        for (int a = 0; a < 3; a++) axis[a] = v[a] / l;
+    }
+    float tlo = 0, thi = 0, wide = 0, wide_at = 0, mean = 0;
+    for (int i = 0; i < n; i++) {
+        float d[3] = {P[i][0] - c[0], P[i][1] - c[1], P[i][2] - c[2]};
+        float t = d[0] * axis[0] + d[1] * axis[1] + d[2] * axis[2];
+        float r2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2] - t * t, r = r2 > 0 ? sqrtf(r2) : 0;
+        if (t < tlo) tlo = t;
+        if (t > thi) thi = t;
+        if (r > wide) { wide = r; wide_at = t; }
+        mean += sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    }
+    mean /= (float)n;
+    static int off = -1;
+    if (off < 0) off = getenv("SR_NO_PROP_FLAMES") != NULL;
+    if (off || !(mean > 0)) return;
+    {   static int log = -1, left = 60;
+        if (log < 0) log = getenv("SR_FXLOG") != NULL;
+        if (log && left > 0 && g_fx_dbg_n) {  /* which of racer 0's joints are at the prop's two ends and at its own origin */
+            float M[3][4], e[3][3];
+            memcpy(M, g_fire_prop.transform, sizeof M);
+            for (int k = 0; k < 3; k++) {
+                const float t = k == 0 ? tlo : k == 1 ? thi : 0.0f;
+                float m[3];
+                for (int a = 0; a < 3; a++) m[a] = k == 2 ? 0.0f : c[a] + axis[a] * t;
+                for (int a = 0; a < 3; a++) e[k][a] = M[a][0] * m[0] + M[a][1] * m[1] + M[a][2] * m[2] + M[a][3];
+            }
+            char line[200];
+            int at = 0;
+            for (int k = 0; k < 3; k++) {
+                int best = -1; float bd = 1e30f;
+                for (int i = 0; i < g_fx_dbg_n; i++) {
+                    float d = 0;
+                    for (int a = 0; a < 3; a++) d += (g_fx_dbg_nodes[i][a] - e[k][a]) * (g_fx_dbg_nodes[i][a] - e[k][a]);
+                    if (d < bd) { bd = d; best = i; }
+                }
+                at += snprintf(line + at, sizeof line - (size_t)at, " %s: joint %d at %.2f;", k == 0 ? "low end" : k == 1 ? "high end" : "origin", best, sqrtf(bd));
+            }
+            rt_log("[fx] fire prop ends%s", line);
+        }
+        if (log && left > 0) { left--; float M[3][4]; memcpy(M, g_fire_prop.transform, sizeof M);
+            rt_log("[fx] fire prop: kind %d, %d points, long %.2f wide %.2f (widest at %.2f of %.2f..%.2f), mean radius %.2f; scale %.2f, centre in view %.1f %.1f %.1f", g_fire_prop.kind, n, thi - tlo, wide, wide_at, tlo, thi, mean,
+                   sqrtf(M[0][0] * M[0][0] + M[1][0] * M[1][0] + M[2][0] * M[2][0]), M[0][0] * c[0] + M[0][1] * c[1] + M[0][2] * c[2] + M[0][3],
+                   M[1][0] * c[0] + M[1][1] * c[1] + M[1][2] * c[2] + M[1][3], M[2][0] * c[0] + M[2][1] * c[1] + M[2][2] * c[2] + M[2][3]); }
+    }
+    if (g_fire_prop.kind != 2 && wide > 0 && (thi - tlo) > 3.2f * wide) {  /* a blade: from the guard (its widest place) to the tip */
+        const float sign = (thi - wide_at) > (wide_at - tlo) ? 1.0f : -1.0f;
+        const float reach = (sign > 0 ? thi - wide_at : wide_at - tlo) * 1.12f;
+        const float R = fmaxf(wide * 1.0f, (thi - tlo) * 0.13f);
+        float at[3], dir[3];
+        for (int a = 0; a < 3; a++) { at[a] = c[a] + axis[a] * (wide_at + sign * R * 0.6f); dir[a] = axis[a] * sign; }
+        g_ca_place.gain = 1.6f;
+        flame_place_draw(g_fire_prop.transform, at, dir, R, reach / R - 1.0f, 0.72f, 9, 5);
+        g_ca_place.gain = 1.0f;
+    } else {  /* a ball */
+        float M[3][4], up[3];
+        memcpy(M, g_fire_prop.transform, sizeof M);
+        for (int a = 0; a < 3; a++) up[a] = M[1][a];  /* the screen's up, in the prop's own space */
+        /* kind 2: the ball itself, in blue (so it is not taken for the boost's flame); kind 3: the hit effect's place,
+         * a smaller ball of the same fire on the racer that was hit */
+        const int kind = g_fire_prop.kind;
+        /* (blue: smaller and denser than the solid ball it stands for, user 2026-12-23) */
+        const float size = kind == 3 ? fminf(mean, 0.30f) * 0.80f : kind == 2 ? mean * 0.62f : mean;
+        const unsigned look = kind >= 2 ? 6u : 5u;
+        g_ca_place.gain = 1.6f;
+        flame_place_draw(g_fire_prop.transform, c, up, size * (kind >= 2 ? 1.20f : 1.45f), 0.30f, 0.35f, kind == 3 ? 10 : 8, look);
+        g_ca_place.gain = 1.0f;
+        flame_core_draw(g_fire_prop.transform, c, size * 1.15f, kind >= 2);
+    }
+}
+
+/* gx_draw, after each draw: was it a living-fire draw? */
+static void fire_prop_after_draw(void) {
+    if (g_fire_draw_v0 < 0) {
+        if (g_fire_prop.live) fire_prop_flush();
+        return;
+    }
+    gx_decode_sync();
+    GxFrame* f = frame();
+    const GxVertex* v = f->verts + g_fire_draw_v0;
+    const uint32_t count = g_fire_draw_n;
+    g_fire_draw_v0 = -1;
+    /* (a flames-only draw was dropped before its vertices were counted in: they are still in the buffer) */
+    if (!count || (uint32_t)(v - f->verts) + count > f->cap_verts) return;
+    const uint32_t pm = ((uint32_t)v->pos[3] * 4) & 0xFFC;
+    if (g_fire_prop.live && memcmp(g_fire_prop.transform, &g_gx.xf_mem[pm], sizeof g_fire_prop.transform)) fire_prop_flush();
+    memcpy(g_fire_prop.transform, &g_gx.xf_mem[pm], sizeof g_fire_prop.transform);
+    g_fire_prop.live = 1;
+    g_fire_prop.kind = g_fire_draw_kind;
+    g_fire_pending = 1;
+    for (uint32_t i = 0; i < count && g_fire_prop.n < 192; i++, g_fire_prop.n++)
+        for (int a = 0; a < 3; a++) g_fire_prop.pts[g_fire_prop.n][a] = v[i].pos[a];
 }

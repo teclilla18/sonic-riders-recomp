@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Turbulence with Y (new option, on):** you are no longer pulled into another racer's turbulence. A Y button shows low on
+- **Turbulence with Y (new option, on):** you are no longer pulled into another racer's turbulence. A Y button shows on
   your screen while you could ride it; press Y to go in. Computer racers still go in by themselves. Turn it off under
   F1 > Gameplay or on the launcher's Game page to get the original behaviour. Online, the
   room uses the host's choice.

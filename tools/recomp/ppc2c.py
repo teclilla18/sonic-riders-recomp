@@ -204,6 +204,10 @@ def translate(addr, w, ctx):
         if upd:
             return "{ uint32_t ea = %s + 0x%08Xu; %s = %s%s(ea); %s = ea; }" % (
                 R(a), simm & 0xFFFFFFFF, R(d), cast, fn, R(a))
+        if op == 34 and a > 1 and (simm & 0xFFFF) in getattr(ctx, "char_id_offsets", ()) and \
+                addr not in ctx.char_id_real:  # a racer's character id: char_slots.txt
+            return "%s = char_id_seen(%s(%s + 0x%08Xu), %s + 0x%08Xu, 0x%08Xu);" % (
+                R(d), fn, R(a), simm & 0xFFFFFFFF, R(a), simm & 0xFFFFFFFF, addr)
         return "%s = %s%s(%s + 0x%08Xu);" % (R(d), cast, fn, ra0(a), simm & 0xFFFFFFFF)
     st = {36: "st32", 38: "st8", 44: "st16"}
     if op in st or op in (37, 39, 45):

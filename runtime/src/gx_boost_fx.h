@@ -24,12 +24,13 @@ static int g_fx_charge;
 /* where the effect sits on each character (racer model space: y up, +z front) and how it is coloured.
  * SR_BOOSTFX="<profile>:<x>,<y>,<z>,<scale>,<gain>" overrides one profile (tuning). */
 typedef struct { float pos[3], scale, gain; int palette; } FxProfile;
-static FxProfile g_fx_profile[4] = {
+static FxProfile g_fx_profile[5] = {
     /* the head of the effect sits closer and wraps the racer (user, 2026-12-10): moved back and a little larger */
     {{0.0f, 0.05f, -0.50f}, 1.38f, 0.8f, 2},  /* 0 Sonic's Shoes: blue */
     {{0.0f, 0.05f, -0.50f}, 1.38f, 0.8f, 1},  /* 1 Super Shadow: gold */
     {{0.0f, 0.05f, -0.50f}, 1.38f, 0.8f, 0},  /* 2 Shadow's Shoes: the effect's own red and orange */
     {{0.0f, 0.05f, -0.50f}, 1.38f, 0.8f, 1},  /* 3 Super Sonic: gold */
+    {{0.0f, 0.30f, 0.00f}, 1.10f, 0.9f, 3},   /* 4 a psychic hold (an added character's attack): cyan and teal */
 };
 
 static int fx_load(void) {
@@ -121,6 +122,7 @@ static void fx_palette(float rgb[3], int palette) {
     int warm = h < 70.0f || h > 330.0f;
     float warm_off = h > 330.0f ? h - 360.0f - 15.0f : h - 15.0f;  /* around the effect's own orange */
     if (palette == 1) { h = warm ? 45.0f + 0.4f * warm_off : 54.0f; s *= warm ? 0.92f : 0.45f; }
+    else if (palette == 3) { h = warm ? 172.0f - 0.4f * warm_off : 190.0f; s *= warm ? 0.80f : 0.55f; }
     else { h = warm ? 207.0f - 0.5f * warm_off : 186.0f; s *= warm ? 0.88f : 0.60f; }
     float c = mx * s, hp = h / 60.0f, x = c * (1.0f - fabsf(fmodf(hp, 2.0f) - 1.0f)), m = mx - c;
     float r = 0, g = 0, b = 0;
@@ -131,7 +133,7 @@ static void fx_palette(float rgb[3], int palette) {
 
 /* 1 = handled (drawn, or nothing left to draw); 0 = no effect file: the caller draws its own aura */
 static int boost_fx_draw(const uint32_t* transform, uint32_t step, unsigned racer, unsigned profile, int boosting) {
-    if (!fx_load() || racer >= 8 || profile >= 4) return 0;
+    if (!fx_load() || racer >= 8 || profile >= 5) return 0;
     FxRacer* R = &g_fx_racer[racer + (g_fx_charge ? 8 : 0)];
     const FxProfile* P = &g_fx_profile[profile];
     if (boosting) {

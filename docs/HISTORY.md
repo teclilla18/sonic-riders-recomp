@@ -3948,6 +3948,67 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   Android, Switch and Switch 2 settings [confirmed]. NOT tested: any PS5 with our build (the maintainer has none;
   the contributor ran their own build, PC-PS5 online included) [uncertain], the launcher's PS5 page by hand.
 - PC testing: no emulator runs this build today (shadPS4 is PS4 only; KytyPS5 is the one long shot, untried).
+## 2026-12-19 — Character slots and Blaze (Claude, branch claude/blaze-character)
+- Task: add Blaze from a community mod (one `PA00`, made to replace Amy) as her own character, reusing Silver's work.
+- Found [confirmed]: the pack keeps Amy's 71-node skeleton (same links and bone offsets), so Amy's animations drive it
+  unchanged; it has no board (made for builds with separate gear files); its head meshes sit on node 28, which Amy's
+  attack motions use for the hammer (the mod's known head/hammer issue). An added letter's race load waits forever
+  without `P<l>O`-style animation sets on the disc.
+- Built: character slots (ids 17+, every racer-id byte load routed through char_id_seen, real loads per grown table),
+  the per-gear pack composer run at start-up from the player's own disc (board graft, mesh rebind), disc aliases,
+  silent voice banks, Player Entry cursor extension, tools (char_table_scan, racer_pack_audit/compose, SR_UNPACK).
+- Tested on PC by scripted Metal City races [confirmed]: Blaze (id 17) chosen through the cursor races on Amy's board with
+  her own model, Amy's animations and a silent bank; native races unchanged. Not tested: the head during an attack
+  animation, online, Switch/Android, 2P split screen. The Player Entry card still shows Amy's art (no art in the mod).
+
+### 2026-12-19 (later): an added character's own Player Entry card picture and name plate
+- Wrong: Blaze's card (id 17) showed Amy's picture and "AMY ROSE" (both picked by the base id). Found with SR_DVDLOG,
+  SR_DUMPTEX and a RAM dump at Player Entry: the picture is sprite 819D3758[id] of the menu file (Amy 0xBD = texture 62,
+  128 x 128 C8), the plate sprite 819D376C[id] (strips of one sheet); f_81940A9C stores both in the card object.
+- Fix: `card = <png>` and `full_name` in character.ini. The menu lists shoes_gear.c already copies get a texture entry +
+  sprite per added character for each; 81940BA0 (`char_slots_card`) stores them for an added id. Textures are 8 x 8
+  placeholders; gx_texture.c draws the registered host image in their place at its own size (no guest RAM, any size).
+  The plate uses the menu font, as typed when it lacks a capital (no Z).
+- Tested on PC [confirmed, pictures]: Blaze's card shows the user's art and "Blaze the Cat"; she still races after it;
+  Amy's card with no added characters unchanged. Not tested: Switch, Android, online, 2P cards.
+
+### 2026-12-19 (later): Player Entry second page for added characters
+- User's design: R slides the whole character grid left to a second page whose cells added characters fill in order
+  (Silver first, then Blaze), "?" for the rest. Found with a RAM dump and pokes: the grid is the menu file's own layout
+  (scenes 0x0-0xF tiles, 0x15 the first seven top tiles on the grid object f_81938B8C, 0x24 the rest on one object
+  each f_8193FEA8); the object's matrix x moves the grid and cursors. The cursor badge's frame is the cell (8193DEE8).
+- Fix: page 2 = 16 more parts in a copy of scene 0x15 (tile-scene copies with the character's tile sprite or the
+  game's "?" sprite), slide 640 units in 12 frames, cursor keeps its cell, `order` key in character.ini. Vanilla R is
+  the game's random pick (8193E000, 8193E970): with added characters it moves to Z.
+- Tested on PC [confirmed, pictures]: both slides, Blaze picked on page 2 and raced, order with two entries, cursor back
+  to Amy, vanilla R unchanged, 16:9 clean. Not tested: 2+ local players, online, Switch/Android.
+
+### 2026-12-19 (later): community content policy, Blaze ready for release packaging
+- User: they handle contributor permissions personally; credits + one consolidated checklist, concerns recorded once.
+  Added: CLAUDE.md rule 7, CONTRIBUTING.md line, docs/notes/release-readiness.md (credits, permission status,
+  packaging, checks), README Credits with scrimblocrimbo's artwork link, removal notice moved to the very bottom.
+- Blaze packaged like Silver's voice: `.local/release-extras/characters/Blaze/` (tdrr-model/, scrimblocrimbo-card/,
+  each with CREDITS.txt / origins.json); setup.ps1 and setup_mac.py copy `characters/` whole; a character whose model
+  file is missing is left out instead of hanging the race load. PC tested from that folder [confirmed].
+- Blaze attack check: computer racers as Blaze attack with Amy's attack entry without errors [confirmed, log]; no
+  picture of the head during the attack yet (the test cameras cannot show a computer racer from behind).
+
+### 2026-12-19 (later): Blaze voice sources, audition page, player hookup
+- Five community packs decoded (pak, ADX, nus3audio, CRI CSB with embedded WAV), duplicates and silence removed,
+  136 clips sorted into Silver's events for the maintainer's audition (Desktop "Blaze voice audition", local only).
+- char_slots.c gives every racer holding an added id its voices/<Name>/ bank (Silver's player); computer racers
+  silent as in the game. Tested on PC [confirmed, log]: computer Blazes with a test bank voiced 7 boosts. Waiting
+  for the maintainer's picks.
+- 2026-12-21: the maintainer's 30 Blaze voice picks built into voices/Blaze (one folder per creator, credits,
+  origins.json, levelled as Silver's); README Credits list the three creators. PC test [confirmed, log]: bank loads,
+  boosts play her picks. Other events wait for their triggers (shared with Silver).
+- 2026-12-21: merged main v0.15.5 (regression: Blaze via page 2 races, plain race unchanged). Voice events for every
+  added character: jump, trick, damage, attack, finish (victory / place / defeat by place), select; tested on PC by
+  log in a full race [confirmed]. Found: the results screen shows Amy's name and face for Blaze (open).
+- 2026-12-21: gear-screen name plates (browse 819408A0, confirmed 81940224: same per-id table as the character
+  card) show the added character's own plate [confirmed, PC pictures, Silver and Blaze]. Found: Silver's 3D preview
+  on the confirmed card is Rouge's model (render = gltf; Blaze's native pack shows her own).
+
 
 ## 2026-12-21: custom music broke online rooms (Discord report)
 
@@ -3967,6 +4028,357 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - Test tool lesson: autoqa.py copied the exe over rr-test.exe and silently ran the OLD build when an earlier run
   still held it; the worktree copy now refuses to start then.
 
+- 2026-12-21: results rows show an added character's own face (free cell of the face sheet painted by the renderer,
+  rect patch 8192C874) [confirmed, PC picture, Silver and Blaze]; SR_IDSITES tool. Open: results names (no free
+  cell on the name sheet), the minimap face.
+- 2026-12-21 (user's report from playing): page 2 fixes. (1) Picking by hand failed: after each cursor move the game
+  calls f_8193FB08 (set character) with the id it read back = the base, which overwrote the added id (stick on page 2:
+  Blaze became Rouge); 8193FB08 now keeps the added id in that case [confirmed, scripted stick moves]. (2) The dark
+  band slid away with the grid: our copy of the strip's band part is moved against the slide and listed last (parts
+  later in the list are drawn behind). (3) Tiles are faces: `face = x y w h` (percent of the card picture), fitted
+  whole, see-through around. (4) "?" centred on the plate. (5) The badge's cell is set on a flip back to page 1.
+- 2026-12-21: Flame Lance (the maintainer's board for Blaze, OBJ + PNG) converted with tools/obj2glb.py to
+  gear/Flame Lance/gear.glb (458 triangles, already in the boards' own space). A gear with its own gear.glb makes
+  racers load a boardless racer file P<letter>NB[M] (the game's characters: default-gear file with the gear-node mesh
+  sets taken out, racer_pack_strip_gear; added native characters: their pack without the graft). PC test
+  [confirmed]: Blaze on Flame Lance (gear 43) loads PXNB and races; the board is not drawn yet (gear-only draw in
+  the custom gear renderer is the Silver session's part; registry_gear_model(racer) names the gear).
+- 2026-12-21 (user's report): name plates redrawn in the game's look (slanted bold capitals, character colour
+  `name_color`, dark outline, long names on two lines; a missing capital = its small letter at capital height).
+  Added gears get a gear card: picture rendered from gear.glb (gear_icon_render_glb) or `card = <png>`, and the name;
+  hooks beside the Shoes' at 81940898 / 81940274 [confirmed, PC pictures: Psychic Wave, Flame Lance]. Flame Lance is
+  drawn under Blaze in races (custom_gear_send from rr_anim.c on the game's gear node) [confirmed, PC picture].
+- 2026-12-21: gear.ini `riders = <names>` now works for added characters (the game's rider mask knows 17 ids):
+  81941728 char_slots_gear_rider decides by the racer's real character. Flame Lance is Blaze-only (user) [confirmed,
+  PC: Blaze reaches it, Amy's list skips it].
+- 2026-12-21 (user's report): (1) `default_gear = <added gear>`: the gear list opens on it when the character is
+  confirmed (work +0x38 + seat 1 -> 2/3) [confirmed, log + picture]. (2) Select voice order: the game says a
+  character's "selected" line at the gear confirm through f_8193FA1C(id, 6) (table 819EA180 + id x 9 + kind, the
+  menu's voice bank), so added characters said their base's line; char_id_seen notes the racer at the 8 sites that
+  fetch the id, 8193FA1C plays the character's own select line and skips the game's [confirmed, log]. (3) Trick
+  lines at the landing: landed (state 8-13 -> 5 / 18 / 19) = trick line, failed (any other but jump / fall) = damage
+  line [implemented; not yet seen in a log].
+- 2026-12-21: user: "Blaze should not be a fly type" (seen in the race). Checked on PC with Silver (17, fly) and Blaze
+  (18) both installed: racer +0xA40 = pointer to the character info row the race uses; Blaze's racer points at Amy's
+  row (type 0 = speed), and her racer struct equals Amy's on the same gear [confirmed, RAM dumps]. Racer +0xBE = the
+  gear's kind (gear record +4, +1 for Eggman), not the character type. Not reproduced: needs what the user saw.
+  Lead for the air tank colours: roster.md's two 0x220-byte per-character "colour ramp" tables (REL data 1CB18, 1D370).
+- 2026-12-21 (user's report): coming back to Player Entry after a race as an added character, the grid showed page 1
+  while the racer still held the added id (cursor behaved as on page 2 until R then L). Now the screen opens on the
+  page of the first choosing player's character (no slide), and each frame any choosing player found on the other
+  page is moved to the same cell of the page shown [confirmed, PC pictures]. Open: user saw Blaze use fly rings in
+  one earlier playthrough (not reproduced; her race info row is Amy's).
+- 2026-12-21: animation comparison tool revamped (user: black views, then "revamp ... better and more accurate").
+  tools/anim_compare: 60 fps recording data with per-id context (runs, usual length, ids before / after), plain
+  names from the racer state, the added character placed as the game places it (on the game's board node 1, or
+  node 0 for on-foot clips), clip restarted with the game animation and looped (the runtime's rule), hidden
+  materials and gear joint / offset from motion-map.ini, the game's pose drawn as lines over it, automatic clip
+  guesses (rest-pose joint pairing, 24 pairs for Sonic / Silver), scrubber, keyboard, progress, crash guards.
+  Checked in a browser: all 26 ids select without error [confirmed]; the guesses are a ranking aid, not verified.
+- 2026-12-21 (later, work in progress, NOT tested end to end): (1) trick voice: the success line only when a trick
+  lands with rank A or better: hook 81877538 (the rank display's work gets the rank from racer +0x9FF), SR_TRICKRANK=1
+  logs it; seen values 0, 1, 2, 4; TRICK_RANK_A = 2 is a guess, the value-to-letter table is not confirmed. The jump
+  line also covers a ramp straight into a trick jump. No Blaze race with tricks logged yet (tr-4 raced without any).
+  (2) Player Entry opened on page 2 on a fresh start: a seat with no character (id 0xFF) was treated as an added
+  id; range checks added; a fresh start opens on page 1 [confirmed by log]. (3) L / R page prompts at the ends of
+  the message bar (prompt_make, PAGE_MARKS 0x81AF8C00, strip parts 25 / 26): shown on page 1 [picture]; a first
+  version froze on the page turn (part data at the old offset 4 * 25), fixed in code but not run again.
+- 2026-12-21 (after the entry above): the work in progress tested on PC. Page turn with the L / R prompts: no
+  freeze, 4:3 and 16:9 pictures [confirmed]. Trick voice in a scripted race, Blaze picked on page 2, AI driving, a
+  game gear (one LEFT from Flame Lance): 5 jump lines on jumps, rank 0 landing silent, two rank 2 (A) landings each
+  followed by a trick line [confirmed by log]; ranks 0 C, 1 B, 2 A, 3 A+, 4 S, 5 S+ read from the code at 81876E50
+  [likely]. Not heard by ear. **Open:** on Flame Lance the AI-driven Blaze stayed 8th at about half speed with no
+  jump and no trick in two runs (a human race on it was fine for the user): AI or gear data for an added gear id,
+  not looked at. **User decision (same day): no pages; added characters go in rows on one screen, nothing shrunk
+  without need, same for all player counts** - the page code and the L / R prompts are to be replaced.
+- 2026-12-21 (evening): **Player Entry rows instead of pages** (user: multiplayer would fight over page turns;
+  "logically placed rows that don't shrink things unnecessarily ... for all versions"). Third row of eight
+  full-size tiles; rows 3 closer, cards +26, message bar +20, header untouched; stat stars found drawn at fixed
+  places (8193FD74) and moved with the cards; dark band extended under the new row (user). Page code, L / R
+  prompts and the random-on-Z change removed. Details: notes/custom-characters.md. PC pictures 4:3 and 16:9, full
+  flow to a race [confirmed]; 2-4 players, online, devices not tested.
+- 2026-12-22: the user's motion-map.ini from the comparison tool installed for Silver (26 ids; loads, he races
+  [confirmed]). **Psychic Wave sunk in the track / invisible** (user): the gear model is 0.37 deep below its origin,
+  the game holds its board node about 0.33 above the racer's base (0.17 in some animations), and a riding id marked
+  "ground" put the figure on the base itself, the gear wholly under it. gx_draw_custom_racer now lifts figure and
+  gear along the base's up axis by the missing height whenever the gear's underside would be below the base's plane
+  (not on the card). PC pictures, six riding moments: gear on the track [confirmed]. The comparison page had no
+  floor, so the sunk gear looked fine there: a solid floor at the racer's base added. Open (user's notes in the
+  file): id 64 "stop at frame 40" (no key for an end frame yet), id 21 = the boost kick-off, wanted: Silver's flight
+  clip (none chosen).
+- 2026-12-22 (later): **Silver's animations driven as the game drives its own racers** (user: no standing pose,
+  broken walk / jog / run / hop-on, no skid, Rouge's line in the intro, charge vortex beside the board).
+  - Playback: custom_racer_send now sends the game's two-clip state (current +0x760 at frame +0x770, next +0x764 at
+    +0x774, weight +0x77C; inside one clip in states 6-13 the fraction +0x778; frames run 30 a second) and
+    gx_draw_custom_racer blends the two mapped clips and their places (ground / board). Before, only the next clip
+    played on our own clock: the racer never stood still (66 was shown as the queued 67) and blends were cuts.
+    The u16 at racer + 12 + 2 * clip is not a frame count (it reads clip + 40 or so): not used.
+  - On-foot ids from a scripted human start (SR_ANIMREC with SR_RRANIM=1; stick 35 / 65 / 100 during the
+    countdown): 66 stand (intro and countdown), 67 jog (stick 35 and 65 alike), 68 run, 69 stop with the board
+    held in front (after 67, before 66), 70 hop onto the board (state 5), 74 / 81 the start-line shock (state
+    26), 86 the intro pose. Map (pose sheets in the comparison tool, game against clips): 66 = WK 04 - Silver,
+    69 = WK 21 - Shared held at its end, 86 = WK 02 - Silver (was WK 08, a tumble that laid him flat), 26 = BD 00.
+    74 / 81 not mapped (default clip).
+  - "ground" = the skeleton's root node 0 (X x g_gw[0]) instead of the plain base (rr_anim.c, one line).
+  - voice = none in Silver's character.ini: Rouge's bank is the silent copy (1ZROUGE.DAT) [log].
+  - **Added gears keep the copied gear's model number (record +5)**: the game looks things up by it; 78 / 79 put
+    the jump-charge vortex beside the board and (likely the same cause) made the AI ride Flame Lance at half speed
+    with no jumps. Ownership still uses the new flag. The boardless file is now chosen in char_slots_path by racer
+    (letter + a gear with its own model + not gltf-rendered). Open: two racers of one added character, one on such
+    a gear and one on the copied vanilla gear, would both read the boardless file.
+  - Player Entry rows: the row cursor takes any clear stick lean (12 of 128, was 48) and remembers the last way
+    (user: needed two cycles to reach the third row).
+  PC pictures / logs [confirmed]: intro stand with the gear, countdown stand, jog, run; vortex centred; Blaze on
+  Flame Lance AI-driven at 229 with an A-rank trick line. Not seen yet: the skid (69) and the hop-on (70) in a
+  picture, sounds by ear.
+
+## 2026-12-22: added characters follow a base racer; Silver and Blaze from the player's own Zero Gravity disc
+- Problem: Silver (own skeleton, our renderer) needed a hand-picked clip for every game animation; many moments were
+  wrong or frozen. Studied how others do it (notes local, `.local/reference/README.md`): a new racer stands in for a
+  base racer and inherits its moves.
+- Found: the game restarts a looping clip's frame at its own clip's length, so following that frame cut our loops
+  short or repeated short one-shots (stand "with an end", hop three times): each clip now keeps its own clock
+  [confirmed, PC pictures]. The Player Entry card figure used the race step counter, which stands still in menus.
+- New: motion-map.ini `follow = own:base ...`: where the map names no clip, each of the figure's joints is carried by
+  the base racer's node as the game poses it that frame (skin matrix of the base node, after moving the part onto the
+  base joint). Silver on Sonic and Blaze (her Zero Gravity body) on Amy ride, jump and trick intact [confirmed, PC
+  pictures, stick-driven]. Clip <-> follow changes are mixed by the game's blend weight [implemented, not judged].
+- New: `attack_effect = psychic` (character.ini) and `gesture21 = ...` (motion map): in the attack state the figure
+  holds its pose and thrusts both arms forward inside a cyan halo; the racer it hits gets the halo too. Seen only with
+  the state forced for drawing (SR_TESTSTATE=21:560:620, SR_ATKSHOT=1) [tested that way]; a real attack, the base
+  racer's own attack effect and the halo on a victim are NOT verified.
+- New: `tools/zg_build_characters.py` builds both characters (body, all clips, board) from a Zero Gravity DATA folder
+  with ninja2glb [confirmed: 451 clips for Silver, 458 for Blaze; both drawn in a race]. Output is the player's own
+  data and never goes into git or a release.
+- Open: an AI-driven Silver stayed slow and off the racing line in one run (a stick-driven run was normal) [not looked
+  into]; float on Running Shoes; sounds; 2-4 players, online, devices; the launcher button for the builder.
+
+
+### 2026-12-22 (later): launcher button "Add Silver and Blaze"
+- New: Mods page > CHARACTERS AND GEAR has "Add Silver and Blaze..." (a Zero Gravity disc image) and "Use an unpacked
+  disc folder...". They run `setup/add_characters.ps1`: it builds ninja2glb once with the setup's llvm-mingw, downloads
+  Dolphin's DolphinTool once (pinned in setup/toolchain.json, unpacked with Windows' tar.exe), reads Image1-3.cvm into
+  the tools folder (about 4 GB, deleted afterwards) and runs `tools/zg_build_characters.py` into the game folder.
+- The builder got `--templates` (our settings files in `tools/zg_templates/`, copied only where none exist) and
+  `--keep-gear` (a gear.glb already there, e.g. a shipped board, is left alone).
+- Game: a `render = gltf` character without its character.glb is left out of the roster (so shipped settings files
+  alone show nothing until the button was used).
+- [confirmed, PC] From the user's USA disc image, through the launcher (off-screen, `SR_LAUNCHER_ZG=<image>`): both
+  glbs byte-identical to the ones raced before, an existing gear.glb kept, the page shows the green done line.
+  Not tested: Windows 10 (its tar.exe may not unpack 7z: the script then tells the player to extract with Dolphin and
+  use the folder button), .rvz/.wbfs images, a PC without the game installed (message only), other regions' discs.
+
+### 2026-12-22 (evening): Silver / Blaze fixes from the user's play test
+- Stand (66) was `WK 05 - Shared`, which is not a loop (first and last pose 94 degrees apart): now `WK 04 - <Name>`,
+  the character's own 1 s idle (seam 0) [confirmed, 12 pictures over one second].
+- Clip 69 is the backwards walk and loops in the game; it was mapped "once", so the figure froze and slid: now loops
+  [confirmed, stick held back during the countdown].
+- Follow mode moved every listed joint onto its base node's joint, so quills / hair mapped to other head nodes were
+  pulled out of shape. Now the first joint listed for a base node sets the move and the others keep their place;
+  head joints 8-26 all follow node 9 [confirmed, riding pictures of both].
+- Grid tile: only the lower half is trimmed to the plate (the game's faces stand out over the top); Silver's tile
+  re-cut wider so his hand is inside. Card figure: scale 1.25, offset -0.3 (was 0.85 / +0.25), like the game's own.
+- Open, reported by the user the same evening: base racer's voice after the race; level 2+ boost like Super Sonic;
+  AI after the finish; Blaze's intro line; choppy clip <-> follow changes; other boards / bikes / skates; no Running
+  Shoes for them; their own type on every gear.
+
+### 2026-12-22 (night): added characters, second batch from the user's play test
+- Type: the racer's type flags (+0xBD0 = 1 << type from the character info row, OR the gear's extra types) are set at
+  818F2458; an added character read its base's row there (Silver on Sonic was speed type). `char_slots_type` gives
+  its own `type` [confirmed, log line "Silver: type 1 (its base's is 0)"; rails / fly rings not driven].
+- Base racer's finish line: the voice archive line is chosen at 8199E984 (line + character x 51); skipped for an
+  added racer [implemented; the route runs to the results, not listened to].
+- `boost_pass = <level>` (character.ini): from that gear level the boost attack passes through and still knocks down
+  (the Shoes' pass-through path) [implemented, no attack driven]. Silver: 2.
+- Voice event `intro` (animation 86 starts; falls back to the select line) [confirmed in the log for both].
+- No Running Shoes for added characters (gear cycler, `char_slots_gear_rider`) [implemented, not looked at].
+- Renderer: stage lighting (GX channel 0 ambient + enabled lights at the base racer's draw; `SR_CR_FIXEDLIGHT=1` the
+  old fixed light, `SR_CR_LIGHTLOG=1`) [pictures: Metal City start tunnel and daylight]; a change of clip or between
+  clip and follow is eased over 9 frames from the pose last drawn [implemented, pictures show nothing broken; the
+  hand-overs themselves not judged]. Blaze: `hide_materials = 0 29` (the Zero Gravity wrist device).
+- Found, open: the results list names an added racer by its base ("SONIC": name sprite table 819D7DA0 at 81823040).
+- Open: level 2+ boost pose (Zero Gravity has no boost; no clip chosen), the game's own boards / bikes / skates under
+  an added character (the whole game model is hidden today, its gear with it), AI after the finish, Blaze's attack
+  (Wave's moves, sword, fireball).
+
+### 2026-12-22 (late night): added characters, AI driver and the game's own gears
+- Computer-driven Silver crawled off the line (about 50 km/h, 8th): the per-gear list at 81A86DD4 (#59) holds only the
+  game's gears and added gears (43+) read past it. `shoes_side_gear` now gives an added gear its `stats_from` gear
+  (`char_slots_gear_source`) [confirmed, PC: AI-driven Silver at 162-195 km/h on the track, catching up].
+- An added character on one of the game's own gears: the base racer's model was hidden whole, its gear with it. Now
+  the model is drawn with only its mesh sets on the gear node (2) (set lists cut for the draw in
+  `gear_only_begin`, restored after) and the gear node keeps the game's matrix while the other nodes collapse
+  [confirmed, PC pictures: Silver on gear 1, carried, ridden, trick]. `SR_CR_NOGEAR=1` old behaviour,
+  `SR_CR_GEARLOG=1` the sets kept. Skates are part of the legs (no node-2 sets): nothing shows for them yet; bikes
+  not looked at.
+
+### 2026-12-23 (early): Blaze's attack, held items, a real attack route
+- A scripted real attack at last: park the rivals just after the start (their CPU flag +0xBC = 0 at frame 5680) and
+  boost every ~130 frames; Blaze hit a rival at frame 6168 (`SR_ATKLOG=1`). Before the start line boosting is not
+  possible (racers are on foot).
+- Blaze: base Wave (Wave's attack swing), `type = speed`, `attack_effect = fire` (the hold halo in fire colours,
+  charge-aura profile 5, on her and on the racer she hits) and a held item: motion map
+  `item = <state> <joint> <scale> <x y z> <rx ry rz>` draws `item.glb` (beside character.glb) unlit on that joint
+  while the racer is in that state [confirmed, PC pictures of the attack: sword in her hand, orange halo on both].
+  The base's own weapon is a mesh set on the hand node and is hidden with the body. The thrown second part of Wave's
+  attack was not seen in the route.
+- The sword model is a two-card cut-out made from "Fire Swords Concept" by zonked (CC0, opengameart.org); it is in
+  the local content folder, not in git.
+- Silver: pseudo state 200 (boosting at a `boost_pass` level while cruising) + `gesture200`: the forward reach of his
+  attack, held [implemented; the boost camera was too far to judge it].
+
+### 2026-12-23: added characters from native racer files (the game draws them itself)
+- The glb route (our renderer following the base racer) kept needing per-case repairs. New route: an added character
+  can bring native racer files from the player's own Riders-format disc image: `tools/import_racer.py <iso> <letter>
+  <character folder> [--sets X] [--base NAME]` copies them to `<character>/native/`; character.ini `render = native`,
+  `files = native`, `pack = native/<body file>`. The body file is composed with the base's gear per gear (as `pack`
+  always was); set / attack files in the folder are served under the character's letter; missing sets are the base's.
+- [confirmed, PC pictures] Silver (base Shadow) and Blaze (base Wave) from such files: card, start line, riding, a
+  trick, a real attack each; drawn, lit and animated by the game on boards (added boards too).
+- Limits found: body files split per gear type with separate gear models (not the original game's one file per
+  gear) cannot be used whole, hence the composing; an animation set laid out for a changed game crashed the race load
+  (C0000005 after reading it), so sets are opt-in; during Blaze's attack her textures are mixed up for its length
+  (the attack pack's textures and her body's share slots) [open]. Skates and bikes not yet looked at on this route.
+
+### 2026-12-23 (later): Zero Gravity bodies re-fitted as native racers
+- Zero Gravity's character bodies are in the same Ninja model format as this game's racers, with vertices stored in
+  the bind pose. `tools/zg_refit_racer.py` makes a native racer pack from one without re-modelling: the body's bone
+  table is replaced by the base racer's (71 nodes), each mesh set is hung on the base bone its joint maps to, matrix
+  slots in sets and skin weights are renumbered, and each used bone's inverse bind matrix is shifted so the part sits
+  on the base's joint (the same placement the follow mode computed every frame). Sets on the body's board joint, on
+  nodes hidden at first (other hand shapes) and the wrist device are left out. Textures go into the pack's archive.
+- `tools/zg_build_characters.py --riders <the player's Riders .iso>` writes `characters/<Name>/body.pack`
+  (Silver on Shadow's skeleton, Blaze on Wave's); `setup/add_characters.ps1` passes the game's own disc image; the
+  templates are `render = native`, `pack = body.pack`. The launcher's "added" line looks for body.pack.
+- [confirmed, PC pictures] Both as native racers: card, start line, riding, a trick, a real attack each; the game
+  draws, lights and animates them, with the base's gear per gear and the added boards. The pipeline run through
+  add_characters.ps1 gives byte-identical packs.
+- Correction to the entry above: there was no texture fault in the attack; the close-up showed the character's real
+  outfit and a rival in front of the camera.
+- Not looked at yet: skates and bikes, hand shapes (Blaze's hands look heavy), 2-4 players, online, devices.
+- Later the same day: Silver is fitted to Shadow's skeleton (Shadow's moves and attack; maintainer's choice), and a
+  body that marks several hand shapes as shown keeps one per wrist (the third of the six) [confirmed, PC pictures].
+- Re-fitted Silver (base Shadow) and Blaze (base Wave), more checks [confirmed, PC pictures]: a ride-on gear (gear
+  0x22) and skates (gear 0x28) for both: carried at the start, ridden, drawn by the game; Silver's attack on the
+  Shadow base. A gear the base racer has no file for (gear 0x26 forced by a poke) hangs on loading, as it would for
+  the base; the gear list does not offer it. Blaze got her own stars (dash 2 3 4, limit 3 4 4, power 3 3 3,
+  cornering 3 3 3).
+- Results list name [open]: the names come from the sheet tex1_256x256_b2fa4848370a5ee8_038e246c9b4efd90_8 (row by
+  the byte table 819D7DA0, read at 81823040); it has no free row, so an added racer still shows its base's name.
+
+### 2026-12-23 (evening): results name of added racers; attack props of re-fitted characters
+- Results list: each name is a 128 x 20 cell of the sheet tex1_256x256_b2fa4848370a5ee8_038e246c9b4efd90_8 (C4), by
+  the rectangle table read at 8192AB30 (table r26 + base id x 16; patch 8192AB50 `char_slots_name_rect`). The sheet
+  has no free cell: an added racer borrows the cell of a character that is not in the race, and the cell is repainted
+  at decode with its name, set from the sheet's own letters (connected bright groups of each game name; B, P, F, Z
+  are made from R, R, E and a turned N). gx_texture.c: `gx_sheet_painter`, `gx_sheet_changed` (sheets of formats 8
+  and 9). [confirmed, PC pictures: SILVER, BLAZE]. `SR_NAMELOG=1`.
+- A riding set (P<letter>O / S / B / P) carries the base racer's attack props, among them figures of the base racer
+  itself drawn over the racer in level 2 / 3 attacks (seen as the base's upper body on the added character). The
+  game asks for these sets under the added character's own letter. `zg_refit_racer.attack_pack` writes the
+  character's own copies (`characters/<Name>/native/P_<set>`, served by `files = native`): every mesh set textured
+  with a body texture of the base racer file is taken out; for Blaze the time bomb (texture bomb.gvr) is turned
+  into a ball (its vertices moved onto a sphere) with a fire picture written into a 16-bit effect texture's
+  layout. [confirmed, PC pictures of a real level 2 and level 3 attack (rings poked to 100): Blaze stays herself, an
+  orange fire ball where the bomb was; Silver's level 3 attack runs]. The ball is faceted (the bomb's own pieces)
+  and lit by the stage; the wrench of the level 1 attack and the flattened-racer pictures are still the base's.
+- Note: the level poke alone (+0x102E) does not change the attack: the level is taken from the rings (+0xB98).
+- Blaze's level 2 attack tool (texture renchi.gvr) is re-formed into a flat sword by `blade_points` (principal axes
+  of each vertex list: thin grip at the thinner end, a guard, a blade tapering to a point, 72 % of the tool's length)
+  with the fire picture [confirmed, PC pictures of a real level 2 attack with 45 rings]. The level 1 attack shows no
+  tool for a re-fitted character (the base's is part of its racer model).
+- Gear list: gear 0 is every character's own signature board (the base's for an added character: Blaze saw Wave's);
+  an added character with `default_gear` is not offered it, and a gear whose rider mask (record +0) has one bit is
+  not offered to added characters [confirmed, PC pictures: after Flame Lance comes High Booster]. `SR_GEARLOG=1`.
+- A crash the user hit (C0000005 right after "the game reads ... native/P_O"): the set files were being replaced by
+  a rebuild while that game was running (a file registered with its old size). Rule for agents: never rewrite the
+  test folder's content while its game runs (check tasklist for roster-test first).
+- Living fire: the fire picture of the re-fitted props carries a four-texel mark; gx_texture.c
+  (`fire_texture_check`, `fire_textures_frame`) repaints a marked texture every frame with drifting flame colours
+  and bumps its generation, so Blaze's ball and blade burn [confirmed, PC pictures: the pattern differs frame to
+  frame]. The blade's grip is now the tool's wider end (the user saw it held by the blade) [not judged by me].
+- Silver's riding clips: the first 39 parts of the base racer's board set are the clips themselves, the parts after
+  them the attack figures; our Silver on that base plays the same clips part for part.
+
+## 2026-12-22: Blaze's fire: sword grip, flames on sword and ball, boost flame and sounds
+
+- The user still saw the sword held by its point. Measured: the hand (the prop's joint) is 16 % along the tool from
+  its narrow end; the first version put the guard there, the second flipped the sword. `blade_points` now takes the
+  joint and centres the grip on it [tested: PC pictures, the hand lies on the sword's lower part; her hand shape is
+  open, so it does not close round the grip].
+- Native-drawn added characters never got their attack halo: rr_anim_draw's "aura only" branch drew Super Sonic's
+  gold aura instead (the yellow column in the user's picture) [confirmed by log and pictures]. Fixed.
+- New: `boost_effect = fire` (a flame cone that leans back), flames on the burning props (blade and ball), a
+  smoother fire picture, `boost_sound` / `attack_sound_3` (CC0 flamethrower recording, seconds 56-66 for the boost,
+  3.8-8 for the ball) [tested: PC, scripted level 2 and 3 attacks, pictures; sounds only by the "effect sound" log
+  lines, not by ear]. Details: docs/notes/custom-characters.md "Fire effects".
+- Test note: `-Char 09` alone races Wave; Blaze needs `3640:DOWN,3646:-DOWN` in the route.
+- Unproven: how it sounds, 2-4 players, online, devices. Silver's boost: no difference found in the clips; waiting
+  for the user's description.
+
+- Evening (user's test of the above): the base's voice before the countdown was sound line 0x13 (now muted,
+  [confirmed by log]); boost flame and sound limited to level 3 and to boosts with air left (`boost_level`), the
+  flame laid level; no halo on a fire attacker from level 2; the ball's solid shape is no longer drawn (flames
+  only) [code path confirmed by log, no clear picture of the ball itself]; the "sword" was still a wrench with its
+  jaw (read as a guard at the far end): rebuilt as pommel, grip, guard and pointed blade with the hand on the grip
+  [tested: PC pictures]. The two CC0 sound clips are tracked (guard list OWN_SOUND, the user's decision).
+  Agent note: a background job does not see the caller's variables; a run without SR_CUSTOM_ROOT races other
+  characters.
+
+## 2026-12-22 (night): Blaze's Shoes
+
+- Asked for: Running Shoes for Blaze from her own boots, with the maintainer's Sonic run animation. Sonic's clips
+  are checked against his exact skeleton, so retargeting was avoided: the builder writes a second copy of her body
+  re-fitted on Sonic's joints, the Shoes' table takes rows from character.ini, and that body counts as Sonic's for
+  the clips (docs/notes/running-shoes.md "Running Shoes of an added character") [tested: PC pictures, gear poked].
+- Unproven: picking the gear by hand in Player Entry, its card (no slot yet), tricks and attacks on the Sonic
+  skeleton with her base's animation sets, 2-4 players. Planned by the user, not started: Fly type on these Shoes,
+  a phoenix form on flight ramps, her boost after her handheld game.
+- Later: the first test picture showed the built-in run because the run folder had no `running-shoes/` (the user
+  noticed; rule for all agents now: every test folder carries the user's custom files). With the clips loaded her
+  legs follow them but spine and arms stay at rest: open bug, what was ruled out is in docs/notes/running-shoes.md.
+
+## 2026-12-23: Blaze's Shoes, second pass
+
+- The "stiff upper body" was my misreading (behind views of two racers at different places): in numbers her run and
+  drift poses equal Sonic's [confirmed, logs]. Two load-matching extensions added while hunting it were removed.
+- Fixed or added: her Shoes' card (her boots, her gear's name; it showed another gear's picture) [tested: PC
+  picture]; Player Entry run loop for her [not seen: the scripted route did not confirm the gear]; fire cone on every
+  Shoes boost without the Shoes' own boost effect under it [not seen in a picture]; test folders get the user's
+  custom files. The user's "drift is backwards": not reproduced in numbers; could have come from the removed
+  matching extensions [uncertain].
+- The other session's look-back fix (animation 23 at speed keeps the run, main 3bafd5d6) reaches the roster build
+  through the merge of origin/main.
+- Later (2026-12-23): on her Shoes Blaze wears J.C. Thornton's Blaze model (the user's file, converted with Blender;
+  local content), drawn on the Shoes' pose with her own bone lengths (`follow_bones = own`); her card shows that
+  model's shoes in the Shoes' picture style. First tries: half the arms and shoes missing (mirror modifiers), then
+  stretched shoes (parts moved onto Sonic's joints), a card without picture (2048 px textures) [tested: PC pictures].
+- Later still: the user found J.C.'s whole model strange in the game, so the Shoes model is a hybrid (Zero Gravity
+  head and tail on J.C.'s clothed body and shoes); the confirmed Player Entry card runs (two causes, see
+  docs/notes/running-shoes.md); the fire ball's flame no longer stands upright. Drift "reversed": still not found.
+- Third pass: her card runs side-on like Sonic's (three causes, docs/notes/running-shoes.md) [tested: PC pictures];
+  no weapon on the Shoes (prop-less riding set) and no spin ball; drift side switched on the user's word; fur and
+  coat colours matched; Z of her results name redrawn [tested: PC picture of the results list].
+- Fourth pass: both Shoes cards centred and larger, Blaze's card placed like Sonic's; her fur colour matched after
+  three wrong tries (docs/notes/running-shoes.md); lighter race model; the slow start read from the user's log
+  (render side). Backwards walk with the skate gear's animation: not done, findings in the note.
+- Fifth pass: the Shoes model is J.C.'s body with her own head only; blue fire ball and a small blue ball of fire
+  in place of the hit sparks [tested: PC pictures]. Not reproduced: no model on the card with her board.
+- Sixth pass: the Shoes model is J.C. Thornton's Blaze the Cat V2, whole (new tool tools/smd_to_glb.py)
+  [tested: PC pictures].
+- Seventh pass: V2 with her fur shells (I had taken them for flames and left them out) and open eyes; card shoes
+  with fur, smaller; one small quick blue ball at level 3 and a blue boost flame on the Shoes at level 3; head set
+  down on the board body [tested: PC pictures; eyes in a Blender render]. Two reports not reproduced (note).
+- Eighth pass: the whole V2 figure is out (user); on the Shoes she is her own body again, with only the model's
+  heels worn on her feet (`running_shoes_model_body`, body file 97 without boots in a race) [tested: PC pictures].
+- Ninth pass: worn heels off (clipping); Shoes model = User8411-s7u's Blaze, colours fixed (linear factors) [tested: PC pictures].
+- 2026-12-23: Wave's voice behind Blaze: the game's second spoken-line routine (8199EA78, 107 sites) was not skipped for added racers; now it is [confirmed by log: lines 05, 0C, 11, 13, 1E, 14 not played]. New voice event `land`. Cuff fur whiter.
+- 2026-12-23: Blaze's phoenix form: Fly type on her Shoes (patch 818F2470), a flight figure drawn while state 0x13 with her fire round it [tested: PC log and pictures]. Her Zero Gravity voice from the player's disc (tools/zg_voice.py).
+- 2026-12-23: Blaze on her Shoes: the model's body with her own Zero Gravity head drawn by the game (head-only body pack with the skinned mesh's other points folded away, `pin`) [tested: PC pictures].
+- 2026-12-24: Blaze on her Shoes is one model again (own head at 0.9 size, same light as the body); fingers follow the game's hand shape, mouth follows her voice clip; Norberto3D's bird back [tested: PC pictures].
+- 2026-12-24: Blaze: boosting on her Shoes hurts rivals (knockdown kind), tighter boost flames, the phoenix's feathers burn, her own Zero Gravity walk-up before the countdown (Amy's on skates) [tested: PC logs and pictures].
+- 2026-12-24: phoenix take-off glitch fixed (joints posed parents first), thin fire outline; Blaze charges standing in orange flames without a spin ball or its sound, hair ruffled; Amy's walk-up on all her gear [tested: PC pictures, logs].
+- 2026-12-24: Shadow's Shoes: Fly type, doom wings and dark outline in flight; only Sonic's boost counts as Power; Sonic boosts on rails (+40, slow fade); Sonic and Shadow keep speed out of a boost; two type words on the select cards [tested: PC pictures and logs, not by hand, not online].
 ## 2026-12-21: same-house devices played through the server (user test)
 
 - User test of the custom-music fix (PC host + one device at home): worked, 14,232 frames equal, but the input delay
@@ -4350,6 +4762,121 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   16:9 window and in a 4:3 window; right, down, round both ways, B back to Retry / Quit / Cancel, which still move, START back to the race.
 - The changed files compile for Switch, Switch 2 and Android. NOT tested: hands-on, split screen, phones and consoles, the cursor sound by ear.
 
+## 2026-12-24 · Hill momentum for Sonic's and Shadow's Shoes (Silver/Blaze branch, user request)
+
+- Riding without a boost: descents add speed past top speed, climbs cost it, the flat only fades it (docs/notes/running-shoes.md). [confirmed, PC logs, Metal City,
+  both]: 178 -> 232 km/h on the first descent, then fading on the flat and faster on the climb. First try also sped up a boost downhill; fixed.
+- The user found it far too strong by hand: down 1.6 -> 0.55 with a taper, up 0.6 -> 0.3; the same descent now peaks at 192 [confirmed, PC log].
+- NOT tested: the softer numbers by hand, other tracks, online. The numbers are ours by feel, not taken from the Frontiers mod the user named.
+
+## 2026-12-24 · Shadow's wings: right way round, on his card; Player Entry figures back in their boxes (Silver/Blaze branch)
+
+- User: "the wings are flapping backwards". Cause: posed for a standing body, he flies leaning 70 degrees. Rebuilt; feathers trail, beat is up and down. [confirmed, PC pictures]
+- User: thinner-looking aura, and X on Shadow's shoe card for wings in every boost. Both in. [confirmed, PC pictures; card, boost on / off, ramp]
+- User: the figures on the confirmed cards sat too high. The cards had moved down 26 pixels for the third row of tiles, the 3D figures had not; now they do
+  (gx_render.c, `char_slots_card_dy`). [confirmed, PC pictures: Sonic, Shadow, Blaze, player 1]
+- NOT tested: players 2-4's figures, online, by hand.
+
+## 2026-12-24 · Shadow's wings held open with black drops, grind boost view, Sonic's card after Shadow (Silver/Blaze branch)
+
+- User: Sonic's body gone from his card, shoes in the wrong place. Only after another racer had been confirmed before him: the card kept that racer's
+  view for up to a second. Now measured afresh for each pick. [confirmed, PC pictures: Sonic after Shadow, Blaze, Jet]
+- User: wings like in Shadow Generations: held, not flapping, dripping black. Rebuilt with our own script; the wing model stays the one given. [confirmed, PC pictures]
+- User: a sudden wider view when boosting on a rail. [confirmed on a computer racer's rail; NOT by hand]
+- NOT tested: online, split screen, by hand.
+
+## 2026-12-24 · Hits in the air and on rails, dearer boost, rail boost shockwave, start colours (Silver/Blaze branch, user requests)
+
+- User: some hits still don't register. Cause: the game only tests a boost while both racers ride on the ground. Now jumping, tricking, flying and
+  grinding count on both sides; rivals in the air are knocked down where they land. [confirmed, PC logs: rivals forced in states 5, 6, 7, 18
+  and two ordinary hits; Sonic boosting on a rail INTO a rival not seen]
+- Boost press 44 % of the tank, start charge colours for all, thinner wing outline, wider view in flight. [confirmed, PC logs and pictures]
+- Rail boost: the view snaps wide with the camera close, ring + ripple, deep boom. [confirmed, PC pictures and sound file, played on the road;
+  NOT on a real rail by hand]
+- NET_COMPAT 63. NOT tested: by hand, online, split screen, phones and consoles.
+
+## 2026-12-24 · Hold to boost, boost gauge, shockwave for all Running Gear (Silver/Blaze branch, user requests)
+
+- User: boost should work like Sonic Frontiers: held, and as long as any air is left; a tap gives 1.5 s at its air cost. Replaces the 44 % price
+  of the same day. [confirmed, PC logs: tap 90 steps, hold until release, empty bar stops it, a held button on a rail]
+- User: it is a boost gauge: no red, DANGER!!, alarm or shaking. All hung on "less air than one boost costs". [confirmed, PC pictures and sound,
+  before / after; shaking by code only]. Ordinary boards keep all of it and boost as before [confirmed, same run on both builds].
+- User: shockwave and boom for all Running Gear; Sonic far away in a rail boost (the camera pull is out). [confirmed, PC pictures: Sonic, Shadow, Blaze]
+- NET_COMPAT 64. NOT tested: by hand, online, split screen, Shadow's boost in flight, phones and consoles.
+- Later the same day (user, after playing it): boost use 33 -> 44 % of the tank per two seconds; a press is remembered 12 steps (quick taps
+  by hand started nothing; not reproduced with scripted taps of 1-3 frames, so [uncertain] that this was the cause); A + B halved the cost
+  (the game ends a boost under a held jump, the held button restarted it every other step) [confirmed by log before / after]. Shadow's wings
+  stay in during the start dash [code; the launch picture is too small to show more than "no wings seen"]. Blaze: her own Zero Gravity
+  walk-up again with the board and on her Shoes [confirmed, PC pictures]; phoenix `size = 0.85` [confirmed, picture]. NET_COMPAT 65.
+- NOT found: "Wave's voice in Blaze's countdown". Shoes and board, with and without the start charge: every line asked for her base is
+  dropped (logs SR_VOICELOG 3 and 5). SR_VOICELOG=9 (3 + 4 + 5 together) is new, and set in the maintainer's test launcher to catch it.
+- FOUND, same day: the voice was the base's spoken line on the walk to the start line. Fn at 818D09xx plays archive file = byte +6 of
+  the 9-byte row at 819EA180 for the character in the scene's work (+0x1C, the BASE's id for an added racer; Wave = file 40) through
+  the archive player 8009A600, past both hooks we had. Found with the maintainer's own log (SR_VOICELOG=9) and a probe on 8009A600.
+  Now skipped for an added racer (`voice_walk_line_skip`) [confirmed, PC log: Blaze not played, a game character still is]. The hook
+  at 8199E984 also jumped to the play call instead of the "not played" return: corrected (never seen to run in a countdown).
+- Blaze's walk-up burns: the start charge's fire rises and goes out over animation 86 for a character with `boost_effect = fire`
+  (`intro_fire`, rr_anim.c) [confirmed, PC pictures, Shoes and board]. Picture only.
+- Lighting of the added characters (user: "are you sure Blaze gets the same shading?"). She did not. (1) Board body (drawn by the
+  game): the other game's materials have ambient 0.4-0.6 of diffuse (one none) and another shine; the game's racers have ambient =
+  diffuse. Seen in the GX registers (new SR_RACERLIGHTLOG): ambient 1E1E1E against the racers' 3B3B3B. `riders_light` in
+  tools/zg_refit_racer.py now writes the game's convention (also `relight_pack` for built packs); registers after: 3C3C3C / CCCCCC
+  against 3B3B3B / C8C8C8 [confirmed, PC log and pictures, Blaze and Silver]. (2) Figures we draw ourselves (worn Shoes models):
+  the stage lights at 0.753 (the racers' diffuse) instead of full strength, never above 1, ambient at least the racers' [pictures:
+  less flat; no glossy highlight as the game's materials have - not done]. Not explained: in runs beside a second test game she was
+  darker in the walk-up than alone (frame 5025 dark, 5085 bright in the same run: partly real shade).
+- The shine of the game's racer materials on the figures we draw ourselves (`CR_GLOSS`, gx_custom_racer.h cr_emit): per vertex, halfway
+  between each stage light and the eye, eighth power, strength 0.3, added to the lit colour [confirmed, PC pictures beside Amy: Blaze
+  on her Shoes]. An approximation of the game's second light channel, not the same maths.
+- Open: the turbulence branch (claude/turbulence-y-3eed73) also took NET_COMPAT 65; one of the two must move before they meet.
+- "A tap boosts for half a second" (user, by hand): the real cause of the quick-tap reports. The game's boost timer starts at 120
+  only at gear level 1 (about 180 at level 3); `shoes_tick` took "timer = 119" for a new boost, so at levels 2 and 3 the step count
+  went on from the boost before and a tap ended at once. A new boost is now "not boosting the step before" [confirmed, PC log at
+  level 3: three taps, 90 steps each]. The ordinary Hold to boost option arms by the same test (boost_hold_tick): not touched, open.
+- Silver's attack hurt nobody (user): from his boost_pass level on he flies through rivals, whose knockdown took Shadow's kind and
+  ended at once. `shoes_knock_type` gives kind 0 for a `boost_pass` racer too [confirmed, PC log: state 22, speed 1.0 -> 0.2].
+- Reported, NOT fixed: Silver missing on his Player Entry card (not reproduced, 4:3 and 1720x720, same files); Silver's shoes in the
+  floor and Blaze's tail through her board while they stand with the board (seen from behind in the countdown; the bodies hang on
+  the base's joints, so longer legs / a tail meet what the base never had there).
+- Silver's shoes in the floor (user). Not sole height (his soles sit 0.04 ABOVE Shadow's): in Shadow's stance with a board one foot
+  stands on its toes, bending at the toe joint, and Silver's stiff shoe hung on the ankle, so its front went down into the floor
+  [seen beside Shadow, side view with the right stick]. `refit(shoes_on_toes=True)`: the footwear follows the toe bones 63 / 68 from
+  where it sat [confirmed, PC pictures: flat in the stance, unchanged in the walk-up]. The body packs can be rebuilt from the carved
+  model alone (byte-identical to the build's): no need to run the whole character build.
+- Blaze's tail through her board (user): `refit(tail_droop=(54, 40))` turns the tail parts 40 degrees down about its root. [Riding
+  pictures only: before it stood out sideways at her waist; the clip itself was NOT seen from the test camera, so unconfirmed.]
+- Still open: Silver missing on his Player Entry card (not reproduced).
+- Blaze's tail, second try (user: it now came out of her front and bent back in): reproduced in the countdown (`CX=100` and
+  `CX=-45`, close crops). Two mistakes in the first fix: the turn went up, not down, and each of the base's chain bones bent the
+  turned tail about a point it no longer passed through. Now `tail_droop=(54, 50)`: the whole tail hangs stiff on its root's bone,
+  50 degrees down. [confirmed in pictures: standing with the board the tail hangs at her back, clear of body and board; riding it
+  hangs beside her legs. It no longer sways. Not played by hand.]
+- New board models for Flame Lance and Psychic Wave (user: two boards credited to CrossTheWorlds, local content). `tools/obj2glb.py`
+  now takes a texture folder (one part per `usemtl`, `<name>.png`) and `--length`, `--top`, `--turn`; both converted with
+  `--length 1.15 --top`. Gear-list picture (user: placed and turned like Blue Star's): the default view of an added gear's
+  picture is now yaw 122, fill 0.95 (char_slots.c `gear_cards_extend`); yaw -58 showed boards tail first. [tested: PC pictures of
+  both gear cards beside Blue Star's, both boards at the start line and riding. Not played by hand; ours sit inside the white
+  panel, Blue Star's own art overflows it.]
+- Four reports from the user's test (2026-12-24, evening). (1) The new boards looked unlit: their OBJ files carry no normals and
+  obj2glb gave every corner "up"; it now makes smooth normals from the faces. [tested: PC picture, the board is shaded]
+  (2) Silver on his board flew through rivals: character.ini `boost_pass = 2`; now 0, so he stops and attacks as his base does.
+  [tested: PC, level 3: attacker state 21, rivals state 22; level 1 reached no rival in the test, unconfirmed]
+  (3) His attack spheres in his colour: `attack_pack(tint=...)` / `tint_texture` recolour the base's RGB5A3 effect pictures
+  (zg_build_characters ATTACK_TINT) when his riding sets are built. [tested: PC pictures, cyan spheres at level 3]
+  (4) Blaze: no fire halo on her in the level 1 attack (a shout; rr_anim.c psychic_hold), and no hurt line on entering a stage's
+  automatic section: racer state 17 counted as a hit for the voice bank (char_slots.c); only state 22 and a landed attack do now.
+  [both implemented, not reproduced in a test: state 17 as the automatic section is an inference from the report]
+- Running Gear boost bar (user: the boost gauge of the modern Sonic games, in this game's colours, at the bottom left, in place
+  of the air meter; no other game's files). `runtime/src/gx_boost_gauge.h` (`boost_gauge_frame`, after the start charge gauge):
+  plate, slot, cog, rings and the B button are drawn by code into our own textures; the fill follows air / the level's max air
+  (`shoes_boost_meter`), with a tail for what was spent, a white flash when air comes in, a glow, a running band and sparks in
+  a boost, a shine when full, a dim button when empty. The game's meter: its plates are folded away, its frame cut to the foot
+  under SPEED, the lap panel and the place move up 0.19 clip. One view only (a split screen keeps the game's meter);
+  `SR_NO_BOOST_GAUGE=1` turns it off. [tested: PC pictures, 4:3 and 1720x720 fit-to-screen: countdown, boost, drain, after.
+  Not played by hand; online and phones untested.]
+- Shadow's wings: 30 fps while boosting (user's log: 4439 draws a frame, 1428 state snapshots, render wait 20 ms). The red rim
+  (`racer_outline`, gx_render.c) drew every draw of his body 16 more times; now 6 (three a ring). [The draw count was
+  reproduced, the slowdown itself not (small test window): the frame rate on the user's screen is unconfirmed.]
 ## 2026-12-24: RetroAchievements removed, achievement pictures
 
 - User: "Remove the log in stuff for retroachievement since we're doing our own", and pictures for ours. Out: the sign-in, their list,
@@ -4448,3 +4975,5 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   window; it now ends at the picture's edge, beside the pause menu too.
 - Tested on Windows, scripted, by pictures: Mode Select in 4:3, Fit 16:9 and a 4:3 window, the pause menu in 4:3, the list's
   stick and B, a normal pop-up and the gold one (made-up progress file). [confirmed] Not tested: phones, consoles, by hand.
+- The Y button of Turbulence with Y moved to the spot the user circled on a race picture: right of the middle, a little above half the
+  height; the same spot of each view in split screen. Tested by pictures with `SR_TURB_SHOW=1`: 21:9, 4:3, 2 and 4 players. [confirmed]

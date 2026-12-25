@@ -313,6 +313,7 @@ static GxFrame* frame(void) {
             }
             blur_now += (target - blur_now) * 0.15f;
             g_frame->speed_blur = blur_now < 0.005f ? 0.0f : blur_now;
+            g_frame->shock = g_frame->in_race ? boost_hold_shock() : -1.0f;
         }
         /* the HUD goes to the edges whenever the picture is wide: Fit to screen, or an online session or recording
          * whose (host's) camera is wide on a machine set to 4:3 (the joiner's HUD stayed in the middle, 2026-11-14) */
@@ -506,6 +507,14 @@ static void push_state(void) {
             unsigned entry = u->xfr[GX_XR_ENTRY_PREVIEW];
             if ((entry & 3u) == GX_ENTRY_PREVIEW_ORTHO)
                 shoes_preview_projection(u, (entry >> GX_ENTRY_PREVIEW_SEAT_SHIFT) - 1, f->wide_k);
+            uint32_t char_slots_card_dy(void);
+            const uint32_t card_dy = entry ? char_slots_card_dy() : 0;
+            if (card_dy) {  /* the cards moved down for the added characters' tiles: their figures go with them */
+                float p3;
+                memcpy(&p3, &u->xfr[0x23], 4);
+                p3 += (u->xfr[0x26] ? -1.0f : 1.0f) * (float)card_dy / 240.0f;
+                memcpy(&u->xfr[0x23], &p3, 4);
+            }
             memcpy(u->konst, g_gx.konst, sizeof u->konst);
             new_regs = 1;
             note_split_view();
@@ -1484,6 +1493,54 @@ static void mode_row(GxFrame* f, uint32_t v0, GxCmd base, unsigned tag) {
 
 static void draw_impl(int prim, int vat, uint32_t count, const uint8_t* vertices, uint32_t vertex_size);
 static int solo_skip_draw(void);
+static int g_fire_draw_v0;        /* gx_charge_aura.h: the last draw used a living-fire texture */
+static uint32_t g_fire_draw_n;
+static int g_fire_draw_kind;       /* 1 a burning solid prop, 2 flames only */
+static int g_fire_pending;         /* a burning prop's draws are being gathered */
+static void fire_prop_after_draw(void);
+static void cr_light_note(void);  /* gx_custom_racer.h */
+/* A racer's outline as a thin aura (racer tag 3, rr_anim.c: Shadow flying on his Shoes): each of its draws again, a
+ * little to each side in the picture and set behind the body, so only a rim shows: blood red against him, black smoke
+ * outside. It follows whatever is drawn, in any pose. The rim breathes unevenly. */
+static void racer_outline(int prim, int vat, uint32_t count, const uint8_t* vertices, uint32_t vertex_size) {
+    if (g_gx.xf_reg[0x26] != 0 || !count) return;  /* 3D draws only */
+    static uint32_t bp[256], xfr[128];
+    memcpy(bp, g_gx.bp, sizeof bp);
+    memcpy(xfr, g_gx.xf_reg, sizeof xfr);
+    float P[6], z;
+    memcpy(P, &g_gx.xf_reg[0x20], sizeof P);
+    memcpy(&z, &g_gx.xf_mem[11], 4);
+    const float w = fabsf(z) > 1.0f ? fabsf(z) : 1.0f, t = (float)((double)(platform_now_ns() % 3600000000000ull) / 1e9);
+    g_gx.xf_reg[GX_XR_RACER] = 0;
+    g_gx.xf_reg[0x09] = 1; g_gx.xf_reg[0x0E] = g_gx.xf_reg[0x10] = 1; g_gx.xf_reg[0x3F] = 0;
+    g_gx.bp[0x00] = g_gx.bp[0x28] = 0;
+    g_gx.bp[0x41] = 1 | (1 << 3) | (5 << 5) | (4 << 8);  /* src alpha over */
+    g_gx.bp[0x42] = 0;
+    g_gx.bp[0xC0] = (1 << 19) | 0xFFF2;  /* the colour and alpha of register 0 */
+    g_gx.bp[0xC1] = (1 << 19) | 0xFF90;
+    g_gx.bp[0xF1] = g_gx.bp[0xF4] = 0;
+    g_gx.bp[0xF3] = (7 << 16) | (7 << 19);
+    for (int ring = 0; ring < 2; ring++) {
+        const uint32_t r = ring ? 10u : 120u, g = ring ? 0u : 5u, b = ring ? 7u : 15u, a = ring ? 22u : 40u;  /* dimmer and half as wide (user, 2026-12-24) */
+        g_gx.bp[0xE2] = 0xE2000000u | r | a << 12;
+        g_gx.bp[0xE3] = 0xE3000000u | b | g << 12;
+        g_gx.bp[0x40] = 1 | (3 << 1) | (ring ? 0 : 1 << 4);
+        const float push = fabsf(P[5]) * (ring ? 0.75f : 0.45f) / (w * w);
+        /* three copies a ring, the rings turned against each other: eight each made 16 more draws for every draw of
+         * the racer (about 1300 a frame) and the render thread fell to 30 fps while he boosted (user's log, 2026-12-24) */
+        for (int k = 0; k < 3; k++) {
+            const float th = 2.0943951f * (float)k + (ring ? 1.0471976f : 0.0f), wave = 0.75f + 0.45f * sinf(t * (9.0f + (float)(k % 3)) + (float)k * 2.1f);
+            const float d = (ring ? 0.028f : 0.012f) * wave;
+            const float p1 = P[1] - P[0] * d / w * cosf(th), p3 = P[3] - P[2] * d / w * (sinf(th) + (ring ? 0.25f : 0.0f)), p4 = P[4] - push;
+            memcpy(&g_gx.xf_reg[0x21], &p1, 4); memcpy(&g_gx.xf_reg[0x23], &p3, 4); memcpy(&g_gx.xf_reg[0x24], &p4, 4);
+            g_gx.xfm_dirty |= 1; g_gx.regs_dirty = 1; g_state_dirty = 1;
+            draw_impl(prim, vat, count, vertices, vertex_size);
+        }
+    }
+    memcpy(g_gx.bp, bp, sizeof bp);
+    memcpy(g_gx.xf_reg, xfr, sizeof xfr);
+    g_gx.xfm_dirty |= 1; g_gx.regs_dirty = 1; g_state_dirty = 1;
+}
 static void draw(int prim, int vat, uint32_t count, const uint8_t* vertices, uint32_t vertex_size) {
     if (g_gx.xf_reg[GX_XR_STANDINGS] == 2) return;  /* strip beyond the results row */
     if (g_gx.xf_reg[GX_XR_STANDINGS] && count) g_shared_standings = 1;
@@ -1491,11 +1548,15 @@ static void draw(int prim, int vat, uint32_t count, const uint8_t* vertices, uin
     if (count && solo_skip_draw()) return;
     if (gx_async()) {  /* on the GP thread: the profiler's variable is the game core's */
         draw_impl(prim, vat, count, vertices, vertex_size);
+        if (g_gx.xf_reg[GX_XR_RACER] == 3) racer_outline(prim, vat, count, vertices, vertex_size);
+        if (g_fire_draw_v0 >= 0 || g_fire_pending) fire_prop_after_draw();
         return;
     }
     uint32_t prev = g_ppc_cur_fn;
     g_ppc_cur_fn = PROF_DRAW;
     draw_impl(prim, vat, count, vertices, vertex_size);
+    if (g_gx.xf_reg[GX_XR_RACER] == 3) racer_outline(prim, vat, count, vertices, vertex_size);
+    if (g_fire_draw_v0 >= 0 || g_fire_pending) fire_prop_after_draw();
     g_ppc_cur_fn = prev;
 }
 /* wide screen modes (gx_render.h GX_ANCHOR_*): where a 2D (orthographic) draw goes, decided once for
@@ -1939,6 +2000,14 @@ static void draw_impl(int prim, int vat, uint32_t count, const uint8_t* vertices
             b->copy[0] = (uint32_t)bs; b->copy[1] = (uint32_t)bd; b->copy[2] = bw; b->copy[3] = bh;
         }
     }
+    {   /* a living-fire texture (a burning attack prop): gx_draw gives it its flames after the draw */
+        int gx_texture_is_fire(int id);
+        const int ft = tc.tex[g_gx.bp[0x28] & 7];
+        if (ft >= 0 && gx_texture_is_fire(ft) && getenv("SR_FXLOG")) { static int left = 8; if (left-- > 0) rt_log("[fx] fire draw: kind %d, projection %u, %u vertices", (int)kind, g_gx.xf_reg[0x26], count); }
+        const int fire = ft >= 0 && kind == GXP_TRIANGLES && g_gx.xf_reg[0x26] == 0 ? gx_texture_is_fire(ft) : 0;
+        if (fire) { g_fire_draw_v0 = (int)v0; g_fire_draw_n = count; g_fire_draw_kind = fire; }
+        if (fire >= 2) return;  /* a ball of fire (2) or a hit effect turned into one (3): flames only, its own shape is not drawn */
+    }
     unsigned card = g_gx.xf_reg[GX_XR_ENTRY_CARD];
     /* The portrait callback also draws the stat panel. Only its full
      * character image belongs above the confirmed gear name. */
@@ -2048,6 +2117,7 @@ static void aura_mix(float out[3], const float a[3], const float b[3], float t) 
     for (int i = 0; i < 3; i++) out[i] = a[i] + (b[i] - a[i]) * t;
 }
 
+static int g_cr_alpha_test;  /* gx_custom_racer.h: alpha >= 64 passes (Ninja models' cut-out edges) */
 static void aura_submit(GxFrame* f, const uint32_t* transform, uint32_t first, int texture, int opaque) {
     /* Keep the guest viewport and depth. Restore the draw state after the effect. */
     uint32_t saved_bp[256], saved_xfr[128], saved_matrix[12];
@@ -2075,6 +2145,7 @@ static void aura_submit(GxFrame* f, const uint32_t* transform, uint32_t first, i
         g_gx.bp[0xC0] = (1 << 19) | 0xF8AF;        /* texture RGB x vertex RGB */
         g_gx.bp[0xC1] = (1 << 19) | 0xF2F0;        /* texture alpha x vertex alpha */
     }
+    if (g_cr_alpha_test) g_gx.bp[0xF3] = 64u | (6u << 16) | (7u << 19);  /* alpha >= 64 AND always */
     if (opaque) {
         g_gx.bp[0x40] |= 1 << 4;  /* write depth for the textured mesh */
         g_gx.bp[0x41] = (1 << 3) | (1 << 4);
@@ -2330,17 +2401,73 @@ static int draw_shoes_aura(const uint32_t* transform, uint32_t step, int gold) {
 
 #include "gx_boost_fx.h"
 #include "gx_charge_aura.h"
+#include "gx_custom_racer.h"
+
+/* A Running Gear boost breaks the air (user, 2026-12-24, after Sonic Frontiers' boost): a thin pale ring round him, square to
+ * his way, that opens fast past the edges of the picture, and a second one behind it. t 0..1. */
+static void shock_ring(const uint32_t* transform, float t) {
+    enum { SIDES = 48, RINGS = 2 };
+    if (!(t >= 0.0f && t < 1.0f)) return;
+    GxFrame* f = frame();
+    const uint32_t need_v = RINGS * SIDES * 8, need_i = RINGS * SIDES * 12;
+    if (f->nverts + need_v > f->cap_verts) gx_decode_sync();
+    f->verts = grow(f->verts, &f->cap_verts, f->nverts + need_v, sizeof *f->verts);
+    f->idx = grow(f->idx, &f->cap_idx, f->nidx + need_i, sizeof *f->idx);
+    const uint32_t first = f->nidx;
+    AuraCtx a = {{0}, {1, 1, 1}, 1, f};
+    static const float pale[3] = {0.80f, 0.93f, 1.0f}, blue[3] = {0.25f, 0.55f, 1.0f};
+    for (int r = 0; r < RINGS; r++) {
+        const float s = (t - 0.14f * (float)r) / (1.0f - 0.14f * (float)r);
+        if (s <= 0.0f) continue;
+        const float open = 1.0f - (1.0f - s) * (1.0f - s) * (1.0f - s), size = (r ? 2.3f : 3.6f) * open + 0.25f;
+        const float wide = (r ? 0.10f : 0.20f) * (0.4f + open), glow = (r ? 0.35f : 0.60f) * (1.0f - s) * (1.0f - s);
+        const float z = 0.35f - 1.3f * open - 0.5f * (float)r;
+        for (int k = 0; k < SIDES; k++) {
+            const float q[2] = {6.2831853f * (float)k / SIDES, 6.2831853f * (float)(k + 1) / SIDES};
+            const float in[3] = {size - wide, size, size + 0.35f * wide}, al[3] = {0.0f, glow, 0.0f};
+            for (int b = 0; b < 2; b++) {
+                const uint32_t v = f->nverts;
+                for (int c = 0; c < 4; c++) {
+                    const int e = b + (c == 1 || c == 2), w = c >= 2;
+                    const float p[3] = {in[e] * cosf(q[w]), AURA_CY + in[e] * sinf(q[w]), z};
+                    aura_put(&a, p, e == 1 ? pale : blue, al[e]);
+                }
+                aura_quad(&a, v);
+            }
+        }
+    }
+    if (f->nidx > first) aura_submit(f, transform, first, -1, 0);
+}
 
 /* flags: bits 0-2 the effect profile (0 Sonic's Shoes, 1 Super Shadow, 2 Shadow's Shoes, 3 Super Sonic), bit 3 = the
  * boost has ended (the shared effect fades out; the older auras draw nothing then, except the Air Shoes' release) */
 void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer, int gold, unsigned flags) {
     if (g_drop) return;
     if (g_gx.xf_reg[0x26] != 0 || racer >= 8 || (unsigned)gold >= 4) return;
+    if (flags & 4096u) { shock_ring(transform, (float)step / 30.0f); return; }
+    if (flags & 64u) {  /* a fire attack (attack_effect = fire): the same halo in fire colours (profile 5) */
+        charge_aura_draw(transform, 191u | (1u << 8) | (1u << 10) | (40u << 12), racer, 5);
+        return;
+    }
+    if (flags & 128u) {  /* a boost of fire (boost_effect = fire): the same flame as a cone round the racer, its tip
+                          * left behind (the racer's front is +z), not standing straight up */
+        static const float at[3] = {0.0f, 0.60f, 0.15f}, back[3] = {0.0f, 0.10f, -1.0f};
+        g_ca_place.gain = 1.7f;
+        if (flags & 512u) { g_ca_place.gain = 1.0f; return; }  /* a flight figure: its fire follows its own outline (gx_custom_racer.h cr_contour) */
+        /* (radius 0.85 stood far off her body: user, 2026-12-24) */
+        flame_place_draw(transform, at, back, (flags & 1024u) ? 0.48f : 0.62f, 1.9f, 0.70f, racer, (flags & 256u) ? 6 : 5);  /* 1024: on foot (narrower than on a board) */  /* 256: the blue, quick flame */
+        g_ca_place.gain = 1.0f;
+        return;
+    }
+    if (flags & 32u) {  /* a psychic hold: the charge aura's halo in cyan (gx_charge_aura.h profile 4) */
+        charge_aura_draw(transform, 191u | (1u << 8) | (1u << 10) | (40u << 12), racer, 4);  /* steady, as in the green */
+        return;
+    }
     if (flags & 16u) {  /* the start charge's aura (gx_charge_aura.h); step carries the charge state */
         static int old = -1;
         if (old < 0) old = getenv("SR_AURA_OLD") != NULL;  /* tests: the earlier aura made of the boost effect's pieces */
         if (old) { g_fx_charge = 1; boost_fx_draw(transform, (uint32_t)(platform_now_ns() / 16666667ull), racer, flags & 3u, 1); g_fx_charge = 0; }
-        else charge_aura_draw(transform, step, racer, flags & 3u);
+        else charge_aura_draw(transform, step, racer, (flags & 2048u) ? 7u : flags & 3u);
         return;
     }
     const int ended = (flags & 8u) != 0 || gold == 3;
@@ -2568,6 +2695,33 @@ void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer
 /* BP 0x52: copy the EFB (or a part) to an XFB or a texture, optionally clearing it */
 /* draws: decoded on the thread writing the GX FIFO (the game's), timed for [hitch] and [perf] */
 void gx_draw(int prim, int vat, uint32_t count, const uint8_t* vertices, uint32_t vertex_size) {
+    if (g_gx.xf_reg[GX_XR_RACER] == 2) { cr_light_note(); return; }  /* an added character: the game's model is not drawn (custom_racer.c) */
+    if (g_gx.xf_reg[GX_XR_RACER]) {  /* SR_RACERLIGHTLOG (research): each lighting set-up the racers' draws use, once */
+        static int log = -1;
+        static uint32_t seen[64][5];
+        static int n;
+        if (log < 0) log = getenv("SR_RACERLIGHTLOG") != NULL;
+        if (log && n < 64) {
+            const uint32_t now[5] = {g_gx.xf_reg[0x0E], g_gx.xf_reg[0x0A], g_gx.xf_reg[0x0C], g_gx.xf_reg[0x09], g_gx.cp[0x50] & 0x7E00u};
+            int known = 0;
+            for (int i = 0; i < n; i++) known |= !memcmp(seen[i], now, sizeof now);
+            if (!known) {
+                memcpy(seen[n++], now, sizeof now);
+                const uint32_t vat0 = g_gx.cp[0x70 + vat], nf = (vat0 >> 10) & 7u, base = g_gx.cp[0xA1] | 0x80000000u, stride = g_gx.cp[0xB1] & 255u;
+                float len[3] = {0, 0, 0};
+                for (int q = 0; q < 3 && base >= 0x80000000u && base < 0x81800000u - 4096u; q++) {
+                    float nn[3];
+                    for (int k = 0; k < 3; k++) {
+                        const uint32_t at = base + (uint32_t)q * 40u * stride + (uint32_t)k * (nf == 4 ? 4u : nf == 3 ? 2u : 1u);
+                        nn[k] = nf == 4 ? ldf32(at) : nf == 3 ? (float)(int16_t)ld16(at) / 16384.0f : (float)(int8_t)ld8(at) / 64.0f;
+                    }
+                    len[q] = sqrtf(nn[0] * nn[0] + nn[1] * nn[1] + nn[2] * nn[2]);
+                }
+                rt_log("[racerlight] step %u chan %08X ambient %08X material %08X chans %u vcd %04X, normals format %u stride %u lengths %.2f %.2f %.2f, tev stages %u, colour scale %u", ld32(0x8021BB64u), now[0], now[1], now[2], now[3], now[4],
+                       nf, stride, len[0], len[1], len[2], ((g_gx.bp[0x00] >> 10) & 15u) + 1u, (g_gx.bp[0xC0] >> 20) & 3u);
+            }
+        }
+    }
     uint64_t t = rt_ticks();
     draw(prim, vat, count, vertices, vertex_size);
     g_draw_total += rt_ticks() - t;
@@ -2769,6 +2923,7 @@ static void charge_gauge_dump(GxFrame* f) {
 static volatile uint64_t g_gauge_ns;
 int gx_charge_gauge_native(void) { uint64_t t = g_gauge_ns; return t && platform_now_ns() - t < 500000000ull; }
 /* a copy of base with its four corners at clip points bl, br, tl, tr */
+static int g_gauge_anchor;  /* gx_boost_gauge.h: the screen edge the next pieces go with in wide modes */
 static int g_gauge_tex = -1;  /* >= 0: the next gauge_quad shows this whole texture in place of the base's */
 static void gauge_quad(GxFrame* f, const VoteBase* B, const float bl[2], const float br[2], const float tl[2],
                        const float tr[2], const float rgba[4]) {
@@ -2830,7 +2985,7 @@ static void gauge_quad(GxFrame* f, const VoteBase* B, const float bl[2], const f
             w.tex[0][0] = B->u1 > B->u0 ? (w.tex[0][0] - B->u0) / (B->u1 - B->u0) : 0.0f;
             w.tex[0][1] = B->v1 > B->v0 ? (w.tex[0][1] - B->v0) / (B->v1 - B->v0) : 0.0f;
         }
-        w.nrm[3] = (float)GX_ANCHOR_MIDDLE;
+        w.nrm[3] = (float)g_gauge_anchor;
         m->v[k] = w;
     }
     if (g_gauge_tex >= 0) m->draw.tex[0] = g_gauge_tex;
@@ -3103,6 +3258,7 @@ static void charge_gauge_draw(GxFrame* f, unsigned seat, VoteBase plain, VoteBas
     f->ncmds += ntail;
     free(tail);
 }
+#include "gx_boost_gauge.h"
 /* 640 x 480 game pixels to clip space */
 #define VX(px) ((float)(px) / 320.0f - 1.0f)
 #define VY(py) (1.0f - (float)(py) / 240.0f)
@@ -4166,6 +4322,7 @@ static void efb_copy(uint32_t v) {
         vote_layout_frame(g_frame);  /* online Track Select vote, native pieces (netplay.c vote_publish) */
         charge_gauge_dump(g_frame);
         charge_gauge_frame(g_frame);
+        boost_gauge_frame(g_frame);  /* Running Gear: the boost bar in place of the air meter */
         uint32_t ndraws = 0;
         for (uint32_t i = 0; i < g_frame->ncmds; i++) ndraws += g_frame->cmds[i].type == GXC_DRAW;
         uint64_t ts = rt_ticks();

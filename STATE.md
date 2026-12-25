@@ -8,11 +8,11 @@ and v0.15.7 race together. All platforms built from the tag; cold Sandbox PASS (
 
 ## Turbulence with Y (2026-12-24, on main, not released)
 
-**Implemented:** option `turb_button`, on by default: a player enters another racer's turbulence with Y; a Y button shows low,
-right of the middle, while the game would have pulled them in (turb_button.c, docs/notes/turbulence.md). Computer racers and
-Heavy Bike as before; Original rules: off; online the host's choice. **NET_COMPAT 65**. **Tested** on Windows
+**Implemented:** option `turb_button`, on by default: a player enters another racer's turbulence with Y; a Y button shows
+right of the middle (moved up 2026-12-24), while the game would have pulled them in (turb_button.c, docs/notes/turbulence.md). Computer racers and
+Heavy Bike as before; online the host's choice. **NET_COMPAT 65**. **Tested** on Windows
 only, scripted (docs/HISTORY.md 2026-12-24): off = the old game checksum for checksum, on with / without Y, two-player split,
-an online room of two. **Accepted** (user played it on PC, 2026-12-24). **Not tested:** 3-4 player split screen, other platforms (not compiled).
+an online room of two. **Accepted** (user played it on PC, 2026-12-24). **Not tested:** other platforms (not compiled).
 
 ## RecompLauncher support (2026-12-23, merged to main, not released)
 
@@ -33,7 +33,7 @@ Switch, Switch 2 and Android. **Not tested:** hands-on play, phones and consoles
 **Pictures** (merged to main 2026-12-24, not released): each shows its picture from the `achievements` folder beside the game, or a
 numbered coin while it has none; all setups copy the folder. The user supplies them. **Tested** on Windows only with made-up pictures.
 RetroAchievements (sign-in, their list) was removed 2026-12-24, never released: their set is for the European disc.
-**Look** (2026-12-24, on `claude/retroachievements`, not merged): the game's own menu style; the Original Rules switch is removed. **Tested** on Windows only, scripted.
+**Look** (2026-12-24, merged to main 2026-12-24, not released): the game's own menu style; the Original Rules switch is removed. **Tested** on Windows only, scripted.
 
 ## Story Mode picker: up to four players in split screen (2026-12-23, in v0.15.7)
 
@@ -146,6 +146,15 @@ included). Each release: build the PS5 zip too and say it was not run on hardwar
 
 ## Next tests and open work
 
+- Added characters (branch `claude/blaze-character`, not released): character slots with real ids 17+ are
+  implemented and PC tested (Blaze, a community mod, races in id 17 on Amy's animations and board, silent, reachable
+  on Player Entry's second page: R / L slides the grid, added characters fill it in `order`, "?" tiles the rest). Her
+  card shows her own picture (`card.png`, user-supplied fan art) and name plate (PC tested). Added gears (gear.ini)
+  work too. Open: her stats, online, 2+ local players on the page,
+  attack-motion check of the head fix, Silver on slots. docs/notes/custom-characters.md "Character slots" / "Blaze".
+
+- No-PC Android apps for v0.15.0: merge `claude/release-8p` into the No-PC line (`claude/nopc-thor-drift`, clean
+  merge), version code 34+, release signing needs the user's OK, then an S23 run.
 - Eight players: more live rounds with real players on separate networks; results artwork and pacing with 8
   racers; docs/notes/eight-players.md.
 - Switch 2 online needs a hardware run before it can be switched on again; Switch 1 cannot hold 8 racers at speed.

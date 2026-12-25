@@ -799,8 +799,10 @@ $Extras = @(@("sonic-drift.rrdrift", "sonic-shoes-boost-aura.glb", "super-boost-
               "sonic-shoes.rrskate", "shadow-shoes.rrskate", "boost-fx.rrfx", "shadow-air-shoes.glb", "shadow-air-shoes.rrjets",
               "sonic-shoes-card.glb", "shadow-air-shoes.rrjetfx", "shoes-boost.rrsnd") |
     Where-Object { Test-Path -LiteralPath (Join-Path $Root $_) -PathType Leaf })
+# voices, characters, gear (since 2026-12-19): one folder per added character or gear (voice_bank.c, char_slots.c), each with
+# its CREDITS.txt and origins.json.
 # achievements: the achievements' pictures (docs/notes/achievements-list.md).
-foreach ($folder in @("running-shoes", "achievements")) {
+foreach ($folder in @("running-shoes", "achievements", "voices", "characters", "gear")) {
     $extraDir = Join-Path $Root $folder
     if (Test-Path -LiteralPath $extraDir -PathType Container) {
         $Extras += @(Get-ChildItem -LiteralPath $extraDir -Recurse -File | ForEach-Object {

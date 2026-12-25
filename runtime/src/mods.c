@@ -91,6 +91,10 @@ static void add_repl(const char* disc, const char* host, uint64_t size, int mod)
     r->mod = mod;
 }
 
+/* a file made by the runtime (char_slots.c), served as a disc file from the mods' virtual disc; host "disc:<name>"
+ * makes the new name an alias of that disc file (same data, nothing copied) */
+static void mods_add_generated(const char* disc, const char* host, uint64_t size) { add_repl(disc, host, size, -1); }
+
 static void scan_files(const char* host_dir, const char* disc_dir, int mod) {
     DIR* d = opendir(host_dir);
     if (!d) return;
@@ -243,6 +247,8 @@ static int is_mod_dir(const char* base, const char* name) {
     if (stat(p, &st) == 0 && S_ISDIR(st.st_mode)) return 1;
     snprintf(p, sizeof p, "%s/%s/music", base, name);  /* a music pack (music.c) */
     if (stat(p, &st) == 0 && S_ISDIR(st.st_mode)) return 1;
+    snprintf(p, sizeof p, "%s/%s/characters", base, name);  /* added characters (char_slots.c) */
+    if (stat(p, &st) == 0 && S_ISDIR(st.st_mode)) return 1;
     snprintf(p, sizeof p, "%s/%s/mod.ini", base, name);
     return stat(p, &st) == 0;
 }
@@ -385,7 +391,7 @@ static void copy_dir(const uint8_t* fst, const char* names, uint32_t first, uint
             used[r] = 1;
             if (ieq(nm, "_Main.rel")) {
                 rt_log("[mods] %s: _Main.rel cannot be replaced (its code is translated ahead of time); skipped",
-                       g_names[g_repl[r].mod]);
+                       (g_repl[r].mod >= 0 ? g_names[g_repl[r].mod] : "characters"));
                 break;
             }
             if (slot) {
@@ -419,6 +425,15 @@ static void copy_dir(const uint8_t* fst, const char* names, uint32_t first, uint
         if (!ieq(dir, prefix)) continue;
         used[r] = 1;
         Node n = {slash ? slash + 1 : d, 0, 0, 0, 0, (uint32_t)g_repl[r].size};
+        uint32_t aoff, asize;
+        if (!strncmp(g_repl[r].host, "disc:", 5)) {  /* an alias: another name for a file of the disc */
+            if (!disc_find(g_repl[r].host + 5, &aoff, &asize)) continue;
+            n.off = aoff;
+            n.size = asize;
+            push_node(n);
+            g_added++;
+            continue;
+        }
         n.off = (uint32_t)vfile(&g_repl[r]);
         push_node(n);
         g_added++;
@@ -430,9 +445,10 @@ void mods_build_fst(uint8_t** fst_io, uint32_t* size_io) {
     const char* base = platform_mods_dir();
     struct stat st;
     if (base) music_make_folders(base);
-    if (!base || stat(base, &st) != 0 || !S_ISDIR(st.st_mode)) return;
+    if (!base) return;
     snprintf(g_base, sizeof g_base, "%s", base);
-    read_order(base);
+    /* no mods folder: no mods, but added characters beside the game still get their files (char_slots.c) */
+    if (stat(base, &st) == 0 && S_ISDIR(st.st_mode)) read_order(base);
     for (int m = 0; m < g_nmods; m++) {
         char p[512], name[128], author[128], version[64], game[16];
         snprintf(p, sizeof p, "%s/%s/mod.ini", base, g_names[m]);
@@ -456,6 +472,10 @@ void mods_build_fst(uint8_t** fst_io, uint32_t* size_io) {
         rt_log("[mods] %s %s: \"%s\"%s%s%s%s, %zu files", g_on[m] ? "on " : "off", g_names[m], *name ? name : g_names[m],
                *version ? " v" : "", version, *author ? " by " : "", author, g_nrepl - before);
     }
+    {   /* added characters (char_slots.c): their composed racer packs become added disc files */
+        void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t size));
+        char_slots_files(mods_add_generated);
+    }
     int music = 0;
     for (int k = 1; k <= 12; k++) music |= music_slot_used(k);
     music_selftest();
@@ -468,7 +488,7 @@ void mods_build_fst(uint8_t** fst_io, uint32_t* size_io) {
     copy_dir(fst, names, 1, n, "", 0, used);
     g_nodes[0].next = (uint32_t)g_nnodes;
     for (size_t r = 0; r < g_nrepl; r++)
-        if (!used[r]) rt_log("[mods] %s: %s not added (its folder is not on the disc)", g_names[g_repl[r].mod], g_repl[r].disc);
+        if (!used[r]) rt_log("[mods] %s: %s not added (its folder is not on the disc)", (g_repl[r].mod >= 0 ? g_names[g_repl[r].mod] : "characters"), g_repl[r].disc);
     free(used);
     /* encode: entries, then the name table */
     size_t names_len = 0;
