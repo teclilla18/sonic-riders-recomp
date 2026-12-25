@@ -5,7 +5,7 @@
 The biggest update so far: online play rebuilt from the ground up, two new racers, a reworked Running Gear and
 achievements for everyone.
 
-**Online version 72:** v0.16.0 cannot race online with older versions. Update every device you play with.
+**Online version 73:** v0.16.0 cannot race online with older versions. Update every device you play with.
 
 ### 🌐 Online, rebuilt
 
@@ -17,6 +17,8 @@ achievements for everyone.
   the big kart racers do. You see the other racers a split second in the past.
 - **Races still count the same for everyone:** boost attacks, bumps, item boxes, rings, places and the results list.
 - **Everyone starts together.** The countdown waits a moment until every game is on the start line.
+- **Players on the same home network stay in the room** through long races (found on the release candidate: the
+  online server lost them after 20 seconds of racing).
 - **Rooms work as before:** 2 to 8 players, the same room screens, the same server, every platform together.
 - **The Switch is back online.** The original Switch has its Online row again, in rooms of up to four players. It
   was taken out in v0.15.0 because it slowed rooms down; now it cannot. Switch 2 stays offline for now.

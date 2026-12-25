@@ -1451,6 +1451,7 @@ static void ss_start_wait(uint32_t f) {
         if (now - t0 > 30000000000ull) break;  /* the race goes on; ss_watch deals with a seat that is gone */
         if (!g_ss_host_moved && now - inputs > 16000000ull) { net_send_input(); inputs = now; }
         net_poll(2);
+        if (g_inet) relay_direct_pump();  /* as in lockstep's wait: the direct links and the server's member list */
         vi_det_keepalive();  /* the game is held on purpose */
         ping_tick();
         ss_watch(f);
@@ -1566,6 +1567,7 @@ static int ss_hold(GcPad* pads, uint32_t* fp) {
             return 0;
         }
         net_poll(2);
+        if (g_inet) relay_direct_pump();  /* as in lockstep's wait: the direct links and the server's member list */
         vi_det_keepalive();  /* the game is held on purpose */
         ping_tick();
         ss_watch(*fp);
@@ -1664,6 +1666,11 @@ static int ss_step(GcPad* pads, uint32_t* fp) {
         if ((unsigned)g_ss_own > g_ss_own_max) g_ss_own_max = (unsigned)g_ss_own;
     }
     net_poll(0);
+    /* the direct links' probes and the question to the online server who is in the room (relay.c direct_pump), once a
+     * race frame as lockstep does: without it a machine whose links are all direct (the same home network) said
+     * nothing to the server for a whole race, the server let its seat go after 20 s, and the room lost that player
+     * on the way back to the menus (OLED with a PC and a Mac at home, 2026-12-25) */
+    if (g_inet) relay_chat_pump();
     ping_tick();
     ss_watch(f);
     if (g_net_ended) { g_ss_on = 0; return 0; }
