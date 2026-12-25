@@ -5032,3 +5032,13 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   tools/zg_templates/voices (Blaze's picks are there too). [tested: PC log "racer 0 intro: clip 26 of Silver"]
   (5) Without Zero Gravity nothing changes: a content folder without the p06 folders raced Silver and Blaze to the end
   with no error, the intro silent. [tested: PC, two scripted races]
+- Wings still slowed the user's game after the cut to two rim copies. Their log of that run settles it: samples with up to
+  about 300 state snapshots a frame run at 60 fps with 0-4 ms render wait, samples with 450-700 (wings out) at 43-55 fps with
+  9-16 ms; with 180 in-between pictures a second every state is paid three times. (Some of their slow samples in earlier logs
+  were my own test games running beside theirs: logs taken while I test prove nothing.) The rim now draws ONE copy of each
+  racer draw a frame (inner and outer ring on alternate frames, the direction going round) and leaves out draws under 24
+  vertices. [measured: PC scripted race, wings out: 158-299 states a frame against 487-525 before and 180-260 without wings;
+  the frame rate on the user's screen and the rim's look are for the user to confirm]
+- Running Gear's boost: 41 % of the tank for two seconds, 4.9 seconds a full bar (user: 5.5 was a little long). NET_COMPAT 68.
+- `SR_BOOSTBARLOG=1`: what the boost bar found of the HUD (tests; another session reported that the bar does not show in an
+  online room: open, next).

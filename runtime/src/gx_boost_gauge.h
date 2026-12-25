@@ -328,6 +328,31 @@ static void boost_gauge_frame(GxFrame* f) {
         } else if (u0 < 0.01f && fabsf(v0 - 0.875f) < 0.012f && u1 < 0.14f) word = (VoteBase){(int)i, si, {b[0], b[1], b[2], b[3]}, u0, v0, u1, v1};
         else if (b[0] > 0.58f && b[3] < -0.60f && b[2] > -0.85f && ns < MAXS) speed[ns++] = (BgPiece){first, cu, ct};  /* SPEED and its digits */
     }
+    {   /* SR_BOOSTBARLOG=1 (tests): what was found, now and then; with nothing found, the HUD sheet's thin plates */
+        static int log = -1;
+        static unsigned long long last;
+        if (log < 0) log = getenv("SR_BOOSTBARLOG") != NULL;
+        if (log && gx_frames_presented() - last >= 240) {
+            last = gx_frames_presented();
+            rt_log("[boostbar] seat %u plates %d tank %d word %d speed %d base %d solo %d/%d", seat, np, tank_cmd, word.cmd, ns, base.cmd, g_solo_me, g_solo_seat);
+            if (base.cmd < 0) {
+                int u2 = -1, t2 = -1, n = 0;
+                for (uint32_t i = 0; i < f->ncmds && n < 40; i++) {
+                    GxCmd* c = &f->cmds[i];
+                    if (c->type == GXC_STATE) { u2 = (int)c->a; t2 = (int)c->b; continue; }
+                    if (c->type != GXC_DRAW || u2 < 0 || t2 < 0 || f->unis[u2].xfr[0x26] == 0 || c->b != 6) continue;
+                    float b[4], u0, v0, u1, v1;
+                    ov_bbox(f, c, &f->unis[u2], &f->xtabs[t2], b);
+                    vote_uv(f, c, &u0, &v0, &u1, &v1);
+                    GxTexture* tx = gx_texture_get(c->tex[0]);
+                    if (b[2] > -0.2f && b[1] < 0.3f) continue;  /* the lower and the right parts */
+                    n++;
+                    rt_log("[boostbar]   cmd %u tex %dx%d seat %u box x %.3f..%.3f y %.3f..%.3f uv %.3f,%.3f-%.3f,%.3f", i, tx ? (int)tx->width : 0,
+                           tx ? (int)tx->height : 0, f->unis[u2].xfr[GX_XR_HUD_SEAT] & 0x1Fu, b[0], b[1], b[2], b[3], u0, v0, u1, v1);
+                }
+            }
+        }
+    }
     if (base.cmd < 0) return;
     while (bg_nold && gx_frames_presented() - bg_old[0].at > 60) {
         gx_texture_free(bg_old[0].id);

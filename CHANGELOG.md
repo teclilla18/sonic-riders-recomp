@@ -11,9 +11,9 @@
   your speed inside it. The bar gets longer with every gear level, up to level 5. It glows and flickers while you boost and shows what you just spent in red. With a split screen the game's own meter stays.
 - **Picture presets leave your frame rate alone.** Choosing Low, Balanced, High or Ultra no longer resets the frame rate you set.
 - **Shadow's wings no longer slow the game down** while he boosts (his red rim was drawn far too often).
-- **Running Gear's boost lasts a little longer:** a full bar is about five and a half seconds of boost (was four and a half).
+- **Running Gear's boost lasts a little longer:** a full bar is about five seconds of boost (was four and a half).
 - **Picture page:** Display is at the top, right under the presets.
-- **Online version 67:** this version cannot race online with older ones. Update every device you play with.
+- **Online version 68:** this version cannot race online with older ones. Update every device you play with.
 - **Turbulence with Y (new option, on):** you are no longer pulled into another racer's turbulence. A Y button shows on
   your screen while you could ride it; press Y to go in. Computer racers still go in by themselves. Turn it off under
   F1 > Gameplay or on the launcher's Game page to get the original behaviour. Online, the
