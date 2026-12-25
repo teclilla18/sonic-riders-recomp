@@ -591,12 +591,16 @@ def relight_pack(pack, base_pack):
     return write_archive(parts), n
 
 
-def refit(body_dir, base_pack, drop_sets=(), drop_joints=(), keep_nodes=None, shoes_on_toes=False, tail_droop=None):
+def refit(body_dir, base_pack, drop_sets=(), drop_joints=(), keep_nodes=None, shoes_on_toes=False, tail_droop=None,
+          hand_shapes=False):
     # keep_nodes: only the parts that end up on those base nodes are kept (9: the head alone)
     # shoes_on_toes: the footwear follows the base's toe bones (63, 68) instead of its ankles (62, 67), from where it
     # sits now. The base's stance on its toes bends at the toe joint; a stiff shoe on the ankle went into the floor.
     # tail_droop = (the body's tail root joint, degrees): the tail hangs down by that much instead of pointing straight
     # back, where the base racer carries its board when it stands.
+    # hand_shapes: all six hand shapes of each wrist are kept, each on the base's hand-shape bone of the same number
+    # (the bones after the wrist), so the base's own animations switch them (a fist on a bike's handles, an open hand
+    # in a trick). Without it one shape per wrist is kept, on the wrist: for bodies moved by clips that do not switch.
     m = Model(open(os.path.join(body_dir, "model.gno"), "rb").read())
     parts = archive_parts(unpack(base_pack) if base_pack[:1] == b"\x80" else base_pack)
     base_model = next(p[2] for p in parts if p[0] == 0 and p[1] == 0)
@@ -611,6 +615,19 @@ def refit(body_dir, base_pack, drop_sets=(), drop_joints=(), keep_nodes=None, sh
             if follow[j] in (62, 67):
                 follow[j] += 1
     parent = [struct.unpack_from(">h", n, 6)[0] for n in own]
+    hand_joints = set()
+    if hand_shapes:
+        by_wrist = {}
+        for j, n in enumerate(own):
+            if be32(n, 0) & GROUP and parent[j] >= 0:
+                by_wrist.setdefault(parent[j], []).append(j)
+        for wrist_joint, members in by_wrist.items():
+            wrist = follow.get(wrist_joint)
+            if (len(members) == 6 and members[-1] - members[0] == 5 and wrist is not None and wrist + 6 < len(std)
+                    and all(be32(std[wrist + 1 + i], 0) & GROUP for i in range(6))):
+                for i, j in enumerate(members):
+                    follow[j] = wrist + 1 + i
+                hand_joints.update(members)
     if tail_droop:
         # the whole tail hangs on its root's bone, stiff: on the base's own chain each bone bent it about a point the
         # turned tail no longer passed through, and it came out of the body's front
@@ -688,7 +705,10 @@ def refit(body_dir, base_pack, drop_sets=(), drop_joints=(), keep_nodes=None, sh
             groups.setdefault(parent[j], []).append(j)
     for members in groups.values():
         shown = [j for j in members if not hidden[j]]
-        if len(members) == 6 and members[-1] - members[0] == 5 and len(shown) != 1:
+        if members[0] in hand_joints:
+            for j in members:
+                hidden[j] = False   # all six stay: the base's bones show one at a time
+        elif len(members) == 6 and members[-1] - members[0] == 5 and len(shown) != 1:
             for j in members:
                 hidden[j] = j != members[2]
     index = kept = 0

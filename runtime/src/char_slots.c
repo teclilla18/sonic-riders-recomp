@@ -58,6 +58,8 @@ typedef struct {
     char name[32], dir[512], pack[64];
     char silent[2][16];  /* voice = none: the silent copies of the base's banks (file names on the virtual disc) */
     char default_gear[48];
+    uint64_t no_gears;      /* gear ids never offered to it (character.ini no_gears) */
+    int no_gears_set;
     int base, id, voice_none, gltf, unavailable;
     int type;                   /* -1: the base's; 0 speed, 1 fly, 2 power (info +0, +1) */
     int stars[4][3], has_stars[4];  /* dash, limit, power, cornering per gear level (info +0x10.. +0x1F) */
@@ -403,6 +405,16 @@ static int read_ini(Added* a, const char* dir, const char* folder) {
                  sscanf(v, "%d:%d", &a->rebind[a->nrebind].from, &a->rebind[a->nrebind].to) == 2)
             a->nrebind++;
         else if (!strcasecmp(k, "default_gear")) snprintf(a->default_gear, sizeof a->default_gear, "%s", v);
+        else if (!strcasecmp(k, "no_gears")) {  /* gear ids it is never offered, e.g. "18, 25"; "none" = no list */
+            a->no_gears = 0;
+            a->no_gears_set = 1;
+            for (const char* q = v; *q; q++)
+                if (*q >= '0' && *q <= '9') {
+                    int g = atoi(q);
+                    if (g < 64) a->no_gears |= 1ull << g;
+                    while (q[1] >= '0' && q[1] <= '9') q++;
+                }
+        }
         else if (!strcasecmp(k, "card")) snprintf(a->card, sizeof a->card, "%s", v);
         else if (!strcasecmp(k, "full_name")) snprintf(a->full_name, sizeof a->full_name, "%s", v);
         else if (!strcasecmp(k, "order")) a->order = atoi(v);
@@ -841,6 +853,17 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
         uint32_t n = (uint32_t)fst[8] << 24 | fst[9] << 16 | fst[10] << 8 | fst[11];
         const char* names = (const char*)fst + n * 12;
         int made = 0, board = 0;
+        /* the base's first board pack: what the body alone looks like (tells worn gear, skates, from the body) */
+        size_t refn = 0;
+        uint8_t* ref = NULL;
+        {
+            char rname[8];
+            snprintf(rname, sizeof rname, "P%c00", bl);
+            size_t rr = 0;
+            uint8_t* rraw = disc_file(rname, &rr);
+            ref = rraw ? racer_pack_unpack(rraw, rr, &refn) : NULL;
+            free(rraw);
+        }
         for (uint32_t i = 1; i < n; i++) {
             const uint8_t* e = fst + i * 12;
             if (e[0]) continue;  /* a directory */
@@ -863,7 +886,7 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
             uint8_t* gear = graw ? racer_pack_unpack(graw, gn_raw, &gn) : NULL;
             free(graw);
             char report[256] = "";
-            uint8_t* out = racer_pack_compose(chr, chn, gear, gn, a->rebind, a->nrebind, &outn, report, sizeof report);
+            uint8_t* out = racer_pack_compose(chr, chn, gear, gn, ref, refn, a->rebind, a->nrebind, &outn, report, sizeof report);
             free(gear);
             if (!out) { rt_log("[chars] %s: %s not made: %s", a->name, nm, report); continue; }
             char disc[8], host[800];
@@ -877,8 +900,9 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
             add(disc, host, outn);
             made++;
             board += strstr(report, "gear: 0 meshes") == NULL;
-            if (!strcmp(nm + 2, "00")) rt_log("[chars] %s %s from %s: %s", a->name, disc, nm, report);
+            if (!strcmp(nm + 2, "00") || (strstr(report, "worn") && len == 4)) rt_log("[chars] %s %s from %s: %s", a->name, disc, nm, report);
         }
+        free(ref);
         if (a->shoes_pack[0]) {  /* its body for the Running Shoes (on the skeleton the borrowed clips were made on): P<l>98 */
             char sp[700], host[800], disc[8];
             snprintf(sp, sizeof sp, "%s/%s", a->dir, a->shoes_pack);
@@ -887,7 +911,7 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
             uint8_t* sbody = sraw ? racer_pack_unpack(sraw, srawn, &sn) : NULL;
             free(sraw);
             char report[256] = "";
-            uint8_t* out = sbody ? racer_pack_compose(sbody, sn, NULL, 0, a->rebind, a->nrebind, &outn, report, sizeof report) : NULL;
+            uint8_t* out = sbody ? racer_pack_compose(sbody, sn, NULL, 0, NULL, 0, a->rebind, a->nrebind, &outn, report, sizeof report) : NULL;
             free(sbody);
 {   /* shoes-body.pack -> shoes-body.rest: big-endian floats, 12 a joint */
                 char rp[720];
@@ -920,7 +944,7 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
             uint8_t* sbody = sraw ? racer_pack_unpack(sraw, srawn, &sn) : NULL;
             free(sraw);
             char report[256] = "";
-            uint8_t* out = sbody ? racer_pack_compose(sbody, sn, NULL, 0, a->rebind, a->nrebind, &outn, report, sizeof report) : NULL;
+            uint8_t* out = sbody ? racer_pack_compose(sbody, sn, NULL, 0, NULL, 0, a->rebind, a->nrebind, &outn, report, sizeof report) : NULL;
             free(sbody);
             snprintf(disc, sizeof disc, "P%c97", a->letter);
             snprintf(host, sizeof host, "%s/%s", dir, disc);
@@ -933,7 +957,7 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
         if (any_glb) {  /* its boardless file (gears with their own model): the pack as it is, rebinds applied */
             size_t outn = 0;
             char report[256] = "";
-            uint8_t* out = racer_pack_compose(chr, chn, NULL, 0, a->rebind, a->nrebind, &outn, report, sizeof report);
+            uint8_t* out = racer_pack_compose(chr, chn, NULL, 0, NULL, 0, a->rebind, a->nrebind, &outn, report, sizeof report);
             if (out) {
                 char host[800], disc[8];
                 snprintf(host, sizeof host, "%s/P%c" BOARDLESS, dir, a->letter);
@@ -1100,12 +1124,41 @@ void char_slots_path(Cpu* cpu) {
             rt_log("[chars] %s on its Running Shoes: P%c%c read as P%cZ (racer %u)", a->name, want, set, want, r);
             return;
         }
+        /* The game asks once for each racer that needs the set, in racer order, and a riding set only for the racers
+         * whose gear rides that way (O a board, B a bike, S skates and Running Gear; any other set, the attack file
+         * P, is every racer's). Counting every racer of the letter gave Shadow on his Running Gear the skate set of
+         * a Silver on a board in front of him: the race stopped while loading (found 2026-12-25, three-copy room).
+         * And while the base character itself needs the set too, nobody's request is renamed: one file is loaded
+         * under that name, and it has to be the base's own. */
+        unsigned char needs[8];
+        int base_too = 0;
+        {
+            const RecompMove* gt = moved(GEAR_TABLE);
+            for (uint32_t r = 0; r < 8; r++) {
+                const int id = (int)ld8(RACERS + r * RACER_SIZE + 0xBA);
+                const Added* a = added_of(id);
+                const char l = a ? (a->base >= 0 ? k_letters[a->base] : 0) : id >= 0 && id < 17 ? k_letters[id] : 0;
+                needs[r] = l == want;
+                if (needs[r] && (set == 'O' || set == 'S' || set == 'B')) {
+                    const uint32_t gear = ld8(RACERS + r * RACER_SIZE + 0xBB);
+                    int rs_row_of_gear(uint32_t gear);
+                    char rides = 0;
+                    if (rs_row_of_gear(gear) >= 0) rides = 'S';
+                    else if (gt && (gear + 1) * GEAR_REC <= gt->cap) {
+                        const uint32_t kind = ld8(gt->to + gear * GEAR_REC + 4);
+                        rides = kind == 0 ? 'O' : kind == 1 ? 'S' : kind == 2 ? 'B' : 0;
+                    }
+                    if (rides && rides != set) needs[r] = 0;
+                }
+                if (needs[r] && !a) base_too = 1;
+            }
+        }
+        if (base_too) return;
         unsigned nth = seq[want - 'A'][set - 'A']++, seen = 0;
         for (uint32_t r = 0; r < 8; r++) {
             const int id = (int)ld8(RACERS + r * RACER_SIZE + 0xBA);
             const Added* a = added_of(id);
-            const char l = a ? (a->base >= 0 ? k_letters[a->base] : 0) : id >= 0 && id < 17 ? k_letters[id] : 0;
-            if (l != want || seen++ != nth) continue;
+            if (!needs[r] || seen++ != nth) continue;
             if (a && a->own_set[set - 'A']) {
                 st8(name + (uint32_t)b + 1, (uint8_t)a->letter);
                 rt_log("[chars] %s: P%c%c is its own file (racer %u)", a->name, want, set, r);
@@ -1355,6 +1408,13 @@ int char_slots_mute_select(void) {
 
 void char_slots_frame(void) {
     char_slots_gears_frame();
+    {   /* SR_GEARLOG=1: every gear's rider mask and kind, once, ten seconds in (who the game lets ride what) */
+        static unsigned n;
+        const RecompMove* t = moved(GEAR_TABLE);
+        if (++n == 600 && t && getenv("SR_GEARLOG"))
+            for (uint32_t g = 0; (g + 1) * GEAR_REC <= t->cap && g < 64; g++)
+                rt_log("[gearlog] gear %u: riders %08X kind %u", g, ld32(t->to + g * GEAR_REC), ld8(t->to + g * GEAR_REC + 4));
+    }
     if (g_nadded) char_slots_voices();
     static int racer = -2, id = -1;  /* racer -1: no SR_CHARSLOT */
     static unsigned at, frame;
@@ -2743,6 +2803,15 @@ const char* registry_gear_model(int racer) {
     return NULL;
 }
 
+/* patches.txt, Player Entry's four reads of the save's "is this character unlocked" byte for a racer: the game reads
+ * the byte of the id it sees, an added character's base. A new save has Shadow locked, so Silver (base Shadow) showed
+ * an empty card and could not be chosen (found 2026-12-25 on an empty memory card). An added character is always
+ * available (character.ini `available = no` leaves it out of the game altogether). */
+uint32_t char_slots_unlocked(uint32_t racer, uint32_t status) {
+    const int id = (int)ld8(racer + 0xBA);
+    return id >= FIRST_ADDED && added_of(id) ? 1u : status;
+}
+
 /* patches.txt, 81941728 (the gear cycler's "may this character ride this gear": bit = 1 << id, tested against the
  * gear's rider mask): an added gear with a rider list is decided here, by the racer's real character (added ones by
  * name). Returns the bit to test (the mask of such gears is all ones). */
@@ -2763,9 +2832,18 @@ uint32_t char_slots_gear_rider(uint32_t racer, uint32_t gear, uint32_t bit) {
         if (id >= FIRST_ADDED && added_of(id) && t && (gear + 1) * GEAR_REC <= t->cap) {
             const uint32_t riders = ld32(t->to + gear * GEAR_REC);
             if (getenv("SR_GEARLOG")) { static uint64_t seen; if (gear < 64 && !(seen >> gear & 1)) { seen |= 1ull << gear; rt_log("[gearlog] gear %u riders %08X bit %08X", gear, riders, bit); } }
-            if (riders && !(riders & (riders - 1))) {
+            /* a gear only one character may ride is that character's (Blue Star II is Sonic's): an added character
+             * counts as its base in the game's check and would get its base's */
+            const int own = riders && !(riders & (riders - 1));
+            /* Not offered either, unless character.ini `no_gears` gives another list: the Chaos Emerald (the super
+             * forms are Sonic's and Shadow's), and another racer's starting gear. Gear 0, every racer's own board,
+             * is handled above; this is the starting bike of the racer that rides only bikes. The starting skates
+             * stay: nearly every racer may ride them in the game itself (maintainer, 2026-12-25). */
+            const uint64_t no = added_of(id)->no_gears_set ? added_of(id)->no_gears : 1ull << GAME_GEAR_CHAOS_EMERALD | 1ull << 25;
+            const int listed = gear < 64 && (no >> gear & 1);
+            if (own || listed) {
                 static uint64_t told;
-                if (gear < 64 && !(told >> gear & 1)) { told |= 1ull << gear; rt_log("[gears] gear %u is one character's own (riders %08X): not offered to added characters", gear, riders); }
+                if (gear < 64 && !(told >> gear & 1)) { told |= 1ull << gear; rt_log("[gears] gear %u is not offered to added characters (riders %08X%s)", gear, riders, own ? ", one character's own" : ", on the no_gears list"); }
                 return 0;
             }
         }

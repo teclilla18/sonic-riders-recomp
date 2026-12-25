@@ -690,5 +690,69 @@ the draws of kinds 2 and 3, gx_charge_aura.h `fire_prop_flush` draws the flames.
   stand in the rest pose); moving turns use flags 0x3812 (three 16-bit angles) with mode 0x20200, places 0x101 / 0x201
   / 0x401 with 0x20002. The board in the hand hangs on node 1. Joint turn order: node flags 0x100 = X, Z, Y. Nodes 50
   and 51 of Wave's model have angles that disagree with their bind matrices: take the matrices.
-- Gear kinds: byte +4 of a gear record (0 board, 1 bike: ids 35-40, 2 skates: 25-34).
+- Gear kinds: byte +4 of a gear record: 0 board, 2 bike (ids 25-34, model files 40-49), 1 skates (ids 35-40, model files
+  70-75) [by pictures and `SR_GEARLOG=1`, 2026-12-25; the first note had the two swapped].
   [tested: PC pictures: board, Running Shoes, skate gear 25.]
+
+## Skates and hand shapes of a native-pack character (2026-12-25)
+- **Skates were missing** on an added character (user, 2026-12-25). Cause: `racer_pack_compose` added only the mesh sets
+  on the gear node (2). A skate pack (model files 70-75) has nothing there: the skates are mesh sets on the leg bones
+  (knee, ankle, toe: nodes 61-63 / 66-68; six sets on one bone each and one skinned set), drawn with a texture of
+  their own (`skt_*.gvr`) and sharing their vertex lists with the base's body.
+- **Now:** for a pack with nothing on the gear node, every set whose texture the base's reference pack (`P<l>00`, its
+  first board's) does not name is "worn gear" and is added too (`worn` in racer_pack.c; char_slots.c passes the
+  reference pack). Its matrix slots are renumbered (gear pack's slot -> its node -> the character's slot for that
+  node, a new slot where it had none; skin weights of kind 1 name two slots a point). Its points are moved by
+  `bind_fix` = (character's bind matrix)^-1 x (gear pack's bind matrix) of the bone, because a refitted body's bones
+  have their bind matrices shifted onto the body's joints (Blaze's ankles by up to 0.06 units): a one-bone set gets its
+  own copy of the list's points, a skinned list is changed in place, mixed by weight (exact in the bind pose).
+  Boards and bikes compose exactly as before (they have gear-node sets). Log: `[chars] <Name> P<l>70 from P<b>70:
+  gear: 7 meshes (worn on the body)`. The character's own shoes stay under the skates.
+- **Hand shapes:** the game's racers have six hand shapes a wrist, each on its own bone after the wrist (34-39 / 44-49),
+  and the animations show one at a time (a fist on a bike's handles). `refit(..., hand_shapes=True)`
+  (tools/zg_refit_racer.py; used for `body.pack`) hangs the body's six shapes on those bones in the same order, so the
+  base's animations switch them. Before, one shape (the open hand) was kept on the wrist: Blaze's hands stayed open on
+  a bike (user, 2026-12-25). `shoes-body.pack` and the other Running Gear bodies keep one shape: their clips do not switch.
+  A body.pack built before this change has to be built again (launcher, Mods page).
+- Test aid for a racer on a chosen gear without the menus: `SR_CHARSLOT=0:<Name>@<frame>` with
+  `SR_POKEAT=<frame>:81A0D7FB:<gear id hex>` a few frames after Player Entry is left (the documented menu route: START at
+  6800, both at 6808-6824); racer 1's gear byte is +0xBB.
+
+## Launcher: the one-time Silver and Blaze question (2026-12-25)
+- `zq_frame` in launcher.cpp: once an install has been started or done and `characters\Silver\body.pack` /
+  `characters\Blaze\body.pack` are missing, a pop-up asks for the player's own Zero Gravity disc image; "No" asks once
+  more and lists what stays out. The answer is kept in `build\launcher\zero_gravity_asked.txt` (`asked=1`); a disc picked
+  while an install or update is still running waits there (`pending=<path>`) and its build starts by itself. In an
+  installer (Switch, Android ...) the done message says to press the install button once more: setup copies
+  `characters/` and `gear/` to the device.
+- Tests: picture and scripted runs never show it unless `SR_LAUNCHER_ZG_ASK` is set: `auto` (as for a player), `1` / `2`
+  (first / second question), `decline` (answers No and confirms).
+
+## Added characters on a new save, and their gear list (2026-12-25)
+- **A new save:** Player Entry reads the save's "character unlocked" byte (81AAD3A0 + id) with the id the game sees,
+  an added character's base. Shadow is locked on a new save, so Silver (base Shadow) had an empty card and A did
+  nothing [found with an empty memory card, PC pictures]. `char_slots_unlocked` (patches.txt 8193DF38, 8193E858,
+  8193FCF0, 81940B58: the four reads that have the racer at hand) answers 1 for an added character. [tested: PC, new
+  save: card, gear list, a race as Silver.] The other four reads of that table (the random pick for computer racers,
+  the cursor's skip of locked tiles) are not hooked: they go by vanilla ids.
+- **Gear list:** an added character counts as its base in the game's rider check. `char_slots_gear_rider` does not offer
+  it: a gear only one character may ride; the Chaos Emerald (gear 18); another racer's starting gear, which is gear 0
+  (when it has a `default_gear` of its own) and the starting bike, gear 25 (maintainer, 2026-12-25: no other racer's
+  default gear, except Shadow's skates, gear 35, which nearly every racer may ride). `no_gears = <ids>` in
+  character.ini replaces the built-in list (18, 25); `no_gears = none` empties it. [tested: PC pictures of both whole
+  lists on the user's save: 32 gears for Silver, 33 for Blaze with her Running Gear.]
+- `SR_GEARLOG=1` now also prints every gear's rider mask and kind ten seconds in. Rider bits are character ids.
+- Scripted Player Entry (PC, DETCLOCK): screen 0x18 opens at step 3252 on an empty card and 3402 on the user's (Track
+  Select comes first there). The stick moves the cursor (`SY=-100` down; two steps reach the third row), then A, then
+  `SX=100` pulses step through the gear list. `SR_CHARCURSOR` only knows the game's own two rows.
+
+## The base racer next to its added character: which racer a set request belongs to (2026-12-25)
+- The game asks for a riding set by the base's letter (`PDS`) once for each racer that needs it, in racer order.
+  `char_slots_path` matched the n-th request to the n-th racer of that letter whatever its gear: with Silver (base
+  Shadow, on a board) in front of Shadow on his Running Gear, Shadow's skate set request was renamed to Silver's own
+  `native/P_S` and the race stopped while loading (game code read outside memory) [found in a three-copy room].
+- Now a request counts only the racers whose gear rides that way (kind 0 board = O, 1 skates and Running Gear = S,
+  2 bike = B; any other set, the attack file P, is every racer's), and while the base character itself needs the set
+  nothing is renamed (one file is loaded under that name; the added character then uses its base's own set).
+  [tested: PC, three copies, Silver + Shadow on Shadow's Shoes + Sonic's Shoes, 3 lockstep races, checksums equal;
+  the state-sync room that stopped before runs.]

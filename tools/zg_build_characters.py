@@ -254,10 +254,12 @@ def zg_voice_folder(a, name):
     if not os.path.isfile(os.path.join(src, "voice.ini")) or os.path.isfile(os.path.join(dst, "voice.ini")):
         return
     tag, bank = VOICES[name]
+    # the disc as Dolphin unpacks it (DATA/files/) or the bare .cvm files in one folder (the launcher reads just those)
+    files = os.path.join(a.data, "files") if os.path.isdir(os.path.join(a.data, "files")) else a.data
     work = tempfile.mkdtemp(prefix="zgvoice-")
     try:
         subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "zg_voice.py"),
-                        os.path.join(a.data, "files"), work, "--banks=" + (bank or "NONE"), "--spoken=" + tag], check=True)
+                        files, work, "--banks=" + (bank or "NONE"), "--spoken=" + tag], check=True)
         wanted = set()
         for line in open(os.path.join(src, "voice.ini"), encoding="utf-8", errors="replace"):
             if "=" in line and line.strip()[:1] not in ";#":
@@ -336,7 +338,8 @@ def main():
                 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
                 from zg_refit_racer import refit, attack_pack
                 pack, kept, ntex, _ = refit(os.path.join(work, "body"), riders_file(a.riders, "P%s00" % base_letter), set(left_out),
-                                             shoes_on_toes=name in SHOES_ON_TOES, tail_droop=TAIL_DROOP.get(name))
+                                             shoes_on_toes=name in SHOES_ON_TOES, tail_droop=TAIL_DROOP.get(name),
+                                             hand_shapes=True)
                 with open(os.path.join(cdir, "body.pack"), "wb") as f:
                     f.write(pack)
                 if shoes_base:  # the same body on another racer's skeleton, for Running Shoes that borrow its clips

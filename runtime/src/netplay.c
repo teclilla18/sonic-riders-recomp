@@ -352,6 +352,9 @@ static unsigned g_late[MAXP];
 static uint64_t g_host_tick;
 static uint32_t g_host_horizon;  /* host input clock, independent of local playback */
 static _Atomic int g_catch_up;
+static _Atomic int g_backlog;  /* a guest: confirmed frames it has not played yet, beyond the usual input delay */
+/* how far this machine is behind the room, in frames (0 for the host and outside a session) */
+int netplay_backlog(void) { return g_net && !g_net_ended && !g_is_host ? g_backlog : 0; }
 int netplay_catch_up(void) {
     /* SR_TEST_CATCHUP=1 (tests): a guest stays in catch-up, as a slower device behind a real connection does */
     static int force = -1;
@@ -1425,7 +1428,11 @@ static void net_handle(const uint8_t* m, int len, const struct sockaddr_in* from
         const uint8_t* q = m + pos;
         for (uint32_t i = 0; i < ns; i++, q += 8) {
             uint32_t f = get32(q);
-            if (!f || f + RING / 2 < g_frame || f > g_frame + RING / 2) continue;
+            /* A checksum is kept while this machine still has (or will have) its own for that frame: a guest that
+             * draws slowly plays hundreds of frames behind the host, and with a window of half the ring its
+             * checksums came too late to be compared at all (OLED guest, 2026-12-25: no checks after frame 11,000
+             * of a session, the guest 900 frames behind). */
+            if (!f || f + (RING - 64) < g_frame || f > g_frame + (RING - 64)) continue;
             peer->sums[f % RING] = get32(q + 4);
             peer->sum_frames[f % RING] = f;
             sum_check(p, f);
@@ -1660,6 +1667,16 @@ static void net_frame(GcPad* pads) {
         unsigned ahead = ready > f ? ready - f : 0;
         unsigned buffered = g_test_coordinator ? 0u : (unsigned)g_delay;
         int catch_up = ahead > buffered + (g_catch_up ? 1u : 5u);
+        g_backlog = ahead > buffered ? (int)(ahead - buffered) : 0;
+        {   /* how far behind, in the log every ten seconds while it is (hardware logs: does a slow device recover?) */
+            static uint32_t worst, since;
+            if ((uint32_t)g_backlog > worst) worst = (uint32_t)g_backlog;
+            if (f >= since + 600) {
+                if (worst > 12) rt_log("[net] frame %u: up to %u frames behind the room in the last 600 (now %d)", f, worst, (int)g_backlog);
+                worst = 0;
+                since = f;
+            }
+        }
         if (catch_up != g_catch_up) {
             rt_log("[net] frame %u: catch-up %s (%u buffered)", f, catch_up ? "on" : "off", ahead);
             g_catch_up = catch_up;

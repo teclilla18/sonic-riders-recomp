@@ -6,6 +6,25 @@ and v0.15.7 race together. All platforms built from the tag; cold Sandbox PASS (
 (PC-assisted app); the Mac game from the build before. Not run: Switch, Switch 2, PS5, iPhone / iPad, No-PC apps.
 **v0.15.6 is RELEASED (2026-12-23, tag at 82da9aab).** Everything below marked "in v0.15.6" is public now.
 
+## Pre-release checks and fixes (2026-12-25, branch `claude/zg-first-ask` = main 61f6c1e3 + 4 commits, NOT merged)
+
+**Implemented and tested** (docs/HISTORY.md 2026-12-25 "Pre-release checks"; notes in custom-characters.md and online-roadmap.md):
+- Added characters wear their base's **skates** (racer_pack.c) and have **six hand shapes** a wrist (fists on bike handles;
+  zg_refit_racer.py, so body.pack must be built again). [PC pictures; attacks of both on skates and bikes ran.]
+- Added characters work on a **new save** (Silver's card was empty: his base, Shadow, is locked there) and are not offered
+  the Chaos Emerald or the E-Rider. [PC pictures, new save and the user's save.]
+- **Launcher:** a one-time question for the player's own Zero Gravity disc image, with "Are you sure?" and what stays out.
+  [PC pictures; a real build from the disc through the launcher; a race with what it built on a new save.]
+- **Online:** a guest that falls behind catches up (fewer pictures while behind), and checksums are compared however
+  far behind it is. **NET_COMPAT 70.**
+**Device rooms (self-driving, real server):** PC + OLED (handheld, CPU 1785 / GPU 614 / MEM 2133): 9 races, 30,501
+checksums, all equal. PC + S23: 6 races, 22,411. PC + Mac (M1 Pro): 5 races, 18,868. **PC + S23 + Mac + OLED in one room:
+8 races, 96,989, all equal.** PC without `characters/`: races as before.
+**Open:** the OLED still runs 2-5 s behind in the busy first part of a race with this content (it recovers, nobody else
+is slowed): lockstep cannot do better, the state-sync mode can. Not tested: Switch docked, Switch 2, PS5, iPhone,
+Linux, a game by hand, the installers (Switch / Android) copying the built characters, 8 players.
+**Not accepted** yet. The Desktop BAT has this build since 2026-12-25.
+
 ## Silver, Blaze and the Running Gear boost work (merged to main 2026-12-24, not released)
 
 **Implemented and tested on PC (scripted races, pictures), not accepted yet, nothing by hand, online and other platforms untested:**
