@@ -331,7 +331,7 @@ static void boost_gauge_frame(GxFrame* f) {
     BgPiece plates[MAXP], speed[MAXS], tank = {0, -1, -1};
     int ns = 0, np = 0, cu = -1, ct = -1, si = -1, tank_cmd = -1;
     VoteBase base = {-1}, word = {-1}, word2 = {-1};
-    float tank_y0 = -2.0f, tank_y1 = 2.0f;
+    float tank_y0 = -2.0f, tank_y1 = 2.0f, tank_x0 = 2.0f, tank_x1 = -2.0f;
     /* Whose HUD: a frame may carry more than one racer's (a split screen; online, where every machine shows one
      * player, the other players' sets are still in the frame, unmoved and not shown). The air meters' frames, in
      * reading order, are the views; online this machine's own is taken (as the start charge gauge does), on a split
@@ -393,7 +393,7 @@ static void boost_gauge_frame(GxFrame* f) {
             if (tank.cu >= 0) continue;
             tank = (BgPiece){first, cu, ct};
             tank_cmd = (int)i;
-            tank_y0 = b[2]; tank_y1 = b[3];
+            tank_y0 = b[2]; tank_y1 = b[3]; tank_x0 = b[0]; tank_x1 = b[1];
         } else if (u0 < 0.01f && fabsf(v0 - 0.875f) < 0.012f && u1 < 0.14f) word = (VoteBase){(int)i, si, {b[0], b[1], b[2], b[3]}, u0, v0, u1, v1};
         else if (small_word) { if (word2.cmd < 0 || mine) word2 = (VoteBase){(int)i, si, {b[0], b[1], b[2], b[3]}, u0, v0, u1, v1}; }
         else if (b[0] > 0.58f && b[3] < -0.60f && b[2] > -0.85f && ns < MAXS) speed[ns++] = (BgPiece){first, cu, ct};  /* SPEED and its digits */
@@ -440,6 +440,45 @@ static void boost_gauge_frame(GxFrame* f) {
         }
     }
     if (base.cmd < 0) return;
+    /* What the game plays ON its air meter goes with it (user, 2026-12-25): the glow while a jump is charged (A held)
+     * and the swirl when air comes in: the HUD sheet's effect pictures drawn over the meter's frame, above the speed. */
+    enum { MAXX = 32 };
+    uint32_t extra[MAXX];
+    int nx = 0;
+    if (tank.cu >= 0) {
+        int u2 = -1, t2 = -1;
+        static int log = -1;
+        if (log < 0) log = getenv("SR_BOOSTBARLOG") != NULL;
+        for (uint32_t i = 0; i < f->ncmds && nx < MAXX; i++) {
+            GxCmd* c = &f->cmds[i];
+            if (c->type == GXC_STATE) { u2 = (int)c->a; t2 = (int)c->b; continue; }
+            if (c->type != GXC_DRAW || u2 < 0 || t2 < 0 || f->unis[u2].xfr[0x26] == 0 || c->b != 6 || !vote_tex_size(c, 512, 512)) continue;
+            if ((int)i == tank_cmd) continue;
+            float b[4], u0, v0, u1, v1;
+            uint32_t first;
+            ov_bbox(f, c, &f->unis[u2], &f->xtabs[t2], b);
+            const float cx = 0.5f * (b[0] + b[1]), cy = 0.5f * (b[2] + b[3]);
+            if (cx < tank_x0 - 0.06f || cx > tank_x1 + 0.06f || cy < tank_y0 + 0.215f || cy > tank_y1 + 0.08f) continue;
+            vote_uv(f, c, &u0, &v0, &u1, &v1);
+            const int pw = (int)((u1 - u0) * 512.0f + 0.5f), ph = (int)((v1 - v0) * 512.0f + 0.5f);
+            /* the meter's effect pictures: the 64 x 64 cells in the sheet's rows at y 256 and 320 (the glow's frames)
+             * and the swirl's ring. The words and numbers of the start bonus pass over the same place and stay. */
+            const int sx = (int)(u0 * 512.0f + 0.5f), sy = (int)(v0 * 512.0f + 0.5f);
+            const int glow = pw == 64 && ph == 64 && sx <= 200 && sy >= 250 && sy <= 330;
+            const int ring = pw == 55 && ph == 23 && sx >= 234 && sx <= 242 && sy <= 4;  /* the swirl's ring, at 238,0 */
+            if (!glow && !ring) continue;
+            if (!bg_own_quad(f, c, &first)) continue;
+            if (log) {
+                static uint32_t seen[24];
+                static int ns2;
+                const uint32_t key = (uint32_t)(u0 * 512.0f + 0.5f) << 16 | (uint32_t)(v0 * 512.0f + 0.5f);
+                int k = 0;
+                while (k < ns2 && seen[k] != key) k++;
+                if (k == ns2 && ns2 < 24) { seen[ns2++] = key; rt_log("[boostbar] over the meter: sheet %d,%d %dx%d at x %.3f..%.3f y %.3f..%.3f: hidden", (int)(u0 * 512.0f + 0.5f), (int)(v0 * 512.0f + 0.5f), pw, ph, b[0], b[1], b[2], b[3]); }
+            }
+            extra[nx++] = first;
+        }
+    }
     while (bg_nold && gx_frames_presented() - bg_old[0].at > 60) {
         gx_texture_free(bg_old[0].id);
         memmove(bg_old, bg_old + 1, sizeof bg_old[0] * (size_t)--bg_nold);
@@ -536,6 +575,8 @@ static void boost_gauge_frame(GxFrame* f) {
         for (int q = 1; q < 4; q++) memcpy(f->verts[plates[k].first + (uint32_t)q].pos, f->verts[plates[k].first].pos, 3 * sizeof(float));
     if (tank.cu >= 0)
         for (int q = 1; q < 4; q++) memcpy(f->verts[tank.first + (uint32_t)q].pos, f->verts[tank.first].pos, 3 * sizeof(float));
+    for (int k = 0; k < nx; k++)
+        for (int q = 1; q < 4; q++) memcpy(f->verts[extra[k] + (uint32_t)q].pos, f->verts[extra[k]].pos, 3 * sizeof(float));
     /* the speed moves down into the pod */
     for (int k = 0; k < ns; k++) bg_shift(f, &speed[k], -BG_DROP / 240.0f);
 }

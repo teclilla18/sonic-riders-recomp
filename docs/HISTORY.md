@@ -5073,3 +5073,9 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   widening over several frames with SR_GRINDTEST=3; the way back not pictured] (2) The rail boost takes no air and needs
   none (shoes_gear.c: `go = held || a tap's length`). NET_COMPAT 69. [tested: PC, AI race with SR_GRINDTEST=2 and
   SR_GRINDLOG=1: air 100000 on every line through two rail boosts]
+- Boost bar: two of the air meter's own animations still played where the meter had been (user): the glow while a jump is
+  charged (A held) and the swirl when air comes in. They are effect pictures of the HUD sheet drawn over the meter's frame:
+  64 x 64 cells in the rows at y 256 and 320 (the glow's frames) and a 55 x 23 ring at 238,0 (the swirl). Those drawn over
+  the frame, above the speed, are folded away with the meter (gx_boost_gauge.h); the start bonus's words and numbers, which
+  pass over the same place, stay. `SR_BOOSTBARLOG=1` lists what was hidden. [tested: PC pictures, Sonic's Shoes holding A
+  and at a level up: neither shows; the same on a board: the game's meter and both animations as before]
