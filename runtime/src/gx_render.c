@@ -1649,6 +1649,13 @@ static void wide_anchor(GxFrame* f, uint32_t v0, uint32_t count) {
         if (y > yhi) yhi = y;
     }
     int code = GX_ANCHOR_MIDDLE;
+    if (g_gx.xf_reg[GX_XR_HUD_SEAT] & GX_HUD_REAR_ICON) {
+        /* a rear-view icon (netplay.c online_rear_icon) slides along the ruler in the middle of the screen, past its
+         * ends too: it stays with the ruler whichever side its own middle is on (past the dead zone it went to the
+         * screen's edge in a wide mode) */
+        for (uint32_t i = 0; i < count; i++) v[i].nrm[3] = (float)GX_ANCHOR_MIDDLE;
+        return;
+    }
     if (lo <= -0.99f && hi >= 0.99f && ylo <= -0.99f && yhi >= 0.99f && is_movie_draw()) {
         /* a movie frame (story scenes, Theater, intro): kept 4:3 with black bars instead of stretched */
         if (anchor_log()) rt_log("[anchor] draw %u: movie frame -> 4:3", g_nanch);
@@ -3797,6 +3804,21 @@ static int hudtask_debug(uint32_t task) {
     return 0;
 }
 
+/* SR_REARSHOT=<n> (tests): up to n pictures (as SR_SCREENSHOT's) of frames in which this machine's own view draws a
+ * rear-view icon at least 28 pixels wide, 90 frames apart, each with a "[rear]" log line of the icon's place on
+ * the screen (clip space, after the one-picture view placed it). Racers are close behind only now and then. */
+static void rear_icon_seen(const char* view, float x0, float x1, float y0, float y1) {
+    static int left = -1;
+    static unsigned last;
+    if (left < 0) left = getenv("SR_REARSHOT") ? atoi(getenv("SR_REARSHOT")) : 0;
+    if (left <= 0 || x1 - x0 < 28.0f / 320.0f || (last && g_frames < last + 90)) return;
+    void overlay_request_screenshot(void);
+    overlay_request_screenshot();
+    last = g_frames + 1;
+    left--;
+    rt_log("[rear] frame %u (%s): icon x %.3f..%.3f y %.3f..%.3f", g_frames + 1, view, x0, x1, y0, y1);
+}
+
 /* a racer tag at twice its distance from the screen's middle, same size: its vertices move by its centre (clip
  * space), through the 2D position matrix (scale and offset only, else 0 = leave it out) */
 static int tag_spread(GxFrame* f, const GxCmd* c, const GxUniforms* u, const GxXTab* t) {
@@ -3908,6 +3930,7 @@ static void solo_camera_frame(GxFrame* f, int me, int seat) {
             }
             if (tagu && c->type == GXC_DRAW && cu >= 0 && (uint32_t)cu < nu0) {
                 int mine = gx_texture_is_racer_tag(c->tex[0]) && !f->unis[cu].xfr[GX_XR_STANDINGS] && hidden[cu] == 0 &&
+                           !(f->unis[cu].xfr[GX_XR_HUD_SEAT] & GX_HUD_REAR_ICON) &&
                            (f->unis[cu].xfr[GX_XR_HUD_SEAT] & 0x0Fu) == (unsigned)seat + 1;
                 tagu[cu] = mine && tagu[cu] != 2 ? 1 : 2;
             }
@@ -3933,6 +3956,15 @@ static void solo_camera_frame(GxFrame* f, int me, int seat) {
              * are; any other tag is left out (it used to be all of them: 2026-11-28, before the solo HUD tagging,
              * they floated in the wrong places; players asked for them back, 2026-12-20). SR_TEST_NOTAGS=1 = old. */
             /* The shared results table uses the same sheet for the racer portraits. */
+            /* So do the rear-view icons (faces of the racers close behind): this seat's HUD pass lays them out on the
+             * ruler at the bottom middle, as in a 1-player race. They are HUD pieces, not head tags: kept where they
+             * are (GX_HUD_REAR_ICON, netplay.c online_rear_icon; as tags they were moved away from the ruler). */
+            else if (c->type == GXC_DRAW && cu >= 0 && (uint32_t)cu < nu0 && (f->unis[cu].xfr[GX_XR_HUD_SEAT] & GX_HUD_REAR_ICON)) {
+                if (ct >= 0) {
+                    ov_bbox(f, c, &f->unis[cu], &f->xtabs[ct], bx);
+                    rear_icon_seen("solo", bx[0], bx[1], bx[2], bx[3]);
+                }
+            }
             else if (c->type == GXC_DRAW && gx_texture_is_racer_tag(c->tex[0]) &&
                      !(cu >= 0 && (uint32_t)cu < f->nunis && f->unis[cu].xfr[GX_XR_STANDINGS]) &&
                      (no_tags() || !tagu || !(cu >= 0 && (uint32_t)cu < nu0 && tagu[cu] == 1) || ct < 0 ||
@@ -4036,7 +4068,14 @@ static void ownview_frame(GxFrame* f, int me) {
         if (vp[cu] == me) {  /* 2D in this player's half viewport (made the whole screen): follows the 3D */
             if (b[2] <= -0.99f && b[3] >= 0.99f) continue;  /* covers the view (a screen effect): stays covering */
             t->sy = 0.5f;
-            if (mode == 2) t->ox = cx, t->oy = 0.5f * cy;
+            if (f->unis[cu].xfr[GX_XR_HUD_SEAT] & GX_HUD_REAR_ICON) {
+                /* a rear-view icon (netplay.c online_rear_icon): the game lays it out on the ruler at the bottom
+                 * middle of this player's half, inside the half's viewport. The ruler is a full-screen HUD piece
+                 * and went to the bottom of the screen (below); the icon goes with it, at its own size, to where
+                 * it sat in the lower half: y' = y / 2 - 0.5. With the 3D picture it floated around the middle. */
+                t->oy = -0.5f;
+                rear_icon_seen("2P", b[0], b[1], 0.5f * b[2] - 0.5f, 0.5f * b[3] - 0.5f);
+            } else if (mode == 2) t->ox = cx, t->oy = 0.5f * cy;
             continue;
         }
         if (vp[cu] != 2) continue;
@@ -4112,10 +4151,14 @@ static void ownview_frame(GxFrame* f, int me) {
             free(own);
         }
     }
-    {   /* SR_OVLOG=<frame>: that frame's 2D draws, their extents and moves (frames counted as SR_GXDEBUG) */
-        static int at = -1;
-        if (at < 0) at = getenv("SR_OVLOG") ? atoi(getenv("SR_OVLOG")) : 0;
-        if (at && g_frames + 1 == (unsigned)at) {
+    {   /* SR_OVLOG=<frame>[,<frame>...]: those frames' 2D draws, their extents and moves (frames counted as
+         * SR_GXDEBUG and SR_SCREENSHOT); with SR_HUDTASK=1 also the guest task that drew each */
+        static const char* list = (const char*)-1;
+        if (list == (const char*)-1) list = getenv("SR_OVLOG");
+        int at = 0;
+        for (const char* q = list; q && *q; q = strchr(q, ',') ? strchr(q, ',') + 1 : NULL)
+            if (g_frames + 1 == (unsigned)atoi(q)) at = 1;
+        if (at) {
             cu = -1;
             di = 0;
             for (uint32_t i = 0; i < f->ncmds; i++) {
@@ -4125,8 +4168,8 @@ static void ownview_frame(GxFrame* f, int me) {
                 const float* b = bb[di];
                 const OvXform* t = &tx[di++];
                 if (cu < 0 || f->unis[cu].xfr[0x26] == 0) continue;
-                rt_log("[ownview] draw %u vp %d tex %d x %.3f..%.3f y %.3f..%.3f -> s %.2f %.2f o %.2f %.2f hide %d", di - 1,
-                       vp[cu], c->tex[0], b[0], b[1], b[2], b[3], t->sx, t->sy, t->ox, t->oy, t->hide);
+                rt_log("[ownview] frame %u draw %u vp %d tex %d task %08X x %.3f..%.3f y %.3f..%.3f -> s %.2f %.2f o %.2f %.2f hide %d",
+                       g_frames + 1, di - 1, vp[cu], c->tex[0], f->unis[cu].xfr[0x78], b[0], b[1], b[2], b[3], t->sx, t->sy, t->ox, t->oy, t->hide);
             }
         }
     }

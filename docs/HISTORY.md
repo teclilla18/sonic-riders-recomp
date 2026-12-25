@@ -5032,3 +5032,32 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   tools/zg_templates/voices (Blaze's picks are there too). [tested: PC log "racer 0 intro: clip 26 of Silver"]
   (5) Without Zero Gravity nothing changes: a content folder without the p06 folders raced Silver and Blaze to the end
   with no error, the intro silent. [tested: PC, two scripted races]
+
+## 2026-12-25 · Online: rear-view face icons back on the ruler
+
+- **Wrong:** in an online race the faces of the racers close behind were not on the black ruler at the bottom
+  middle. 2 players: they floated around the middle of the screen (user, 2026-12-24). 3 players: they were not
+  drawn at all. [confirmed, PC: 2 and 3 copies on one machine, main 637d3587, classic lockstep]
+- **Found:** a self-driving room (`tools/test_online_start.py --players 2 --runs 1 --after 75 --keep-good`, relay
+  on this PC; `tools/test_online_room.py` still does not reach a race on main, see 2026-12-22) with `SR_OVLOG` on a
+  list of frames showed draws of the 2-player HUD task inside the player's half viewport, at y -0.508 with a size
+  that changes, next to the constant-size head tags. A temporary marker before each sprite call of the tag function
+  named the three calls. The same three calls exist in the solo HUD's tag function.
+- **Cause:** the icons are drawn by the racer tag code, from the racer tag sheet. ownview_frame (2 players) moved
+  them with the 3D picture like head tags; solo_camera_frame (3-8 players) spread or dropped them as head tags.
+  Details and addresses: docs/notes/online-roadmap.md "Rear-view icons".
+- **Fix:** the six sprite calls flag their draws (`online_rear_icon`, `GX_HUD_REAR_ICON`); the 2-player view moves a
+  flagged draw with the ruler, the 3-8 player view keeps it where its seat's HUD put it, and a wide screen mode
+  keeps it with the middle. Drawing only: no NET_COMPAT change (67). Online only.
+- **Tested (PC, 1280x720 window, 16:9, boards, Tails / Amy / Knuckles, Metal City):** 2 copies and 3 copies, every
+  seat's own picture with `SR_REARSHOT`: icons at y -0.85..-0.65 on the ruler's line, x -0.47..0.52, the other HUD
+  pieces where they were; all checksums equal (2 copies 4200+ frames, 3 copies 4800+ frames), no desync.
+  `SR_TEST_NOREARFIX=1` in the same build gives the old picture. Offline: the attract demos (1-player and
+  split-screen race, `SR_PERFTEST=1 SR_DETCLOCK=1`) against a build of plain main: split-screen frame and one
+  1-player frame pixel-identical; the other 1-player frame differs by at most 13 / 255 in 7708 pixels of the 3D
+  picture, as two runs of plain main do; its lower part with the ruler is identical. [confirmed]
+- **Not tested:** 4 and 8 copies (at most three test games on this PC at a time) [likely fine: same solo HUD pass
+  as 3]; phones, Switch, other platforms (shared code, not built here); the state-sync research mode; Running Gear
+  racers; a real game with the user.
+- **Seen on the way, not changed:** offline, 16:9: an icon past the ruler's end goes to the screen's edge (wide mode
+  dead zone) [confirmed on main]. New debug options: docs/notes/debug-variables.md.
