@@ -5071,38 +5071,24 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 ## 2026-12-25 · Online: rear-view face icons back on the ruler
 
 - **Wrong:** in an online race the faces of the racers close behind were not on the black ruler at the bottom
-  middle. 2 players: they floated around the middle of the screen (user, 2026-12-24). 3 players: they were not
-  drawn at all. [confirmed, PC: 2 and 3 copies on one machine, main 637d3587, classic lockstep]
-- **Found:** a self-driving room (`tools/test_online_start.py --players 2 --runs 1 --after 75 --keep-good`, relay
-  on this PC; `tools/test_online_room.py` still does not reach a race on main, see 2026-12-22) with `SR_OVLOG` on a
-  list of frames showed draws of the 2-player HUD task inside the player's half viewport, at y -0.508 with a size
-  that changes, next to the constant-size head tags. A temporary marker before each sprite call of the tag function
-  named the three calls. The same three calls exist in the solo HUD's tag function.
+  middle. 2 players: they floated around the middle of the screen (user, 2026-12-24). 3 players: not drawn at all.
+  [confirmed, PC: 2 and 3 copies on one machine, main 637d3587, classic lockstep]
+- **Found** with a self-driving room (`tools/test_online_start.py --players 2 --runs 1 --after 75 --keep-good`;
+  `tools/test_online_room.py` still does not reach a race on main), `SR_OVLOG` on a list of frames and a temporary
+  marker before each sprite call of the racer tag code.
 - **Cause:** the icons are drawn by the racer tag code, from the racer tag sheet. ownview_frame (2 players) moved
   them with the 3D picture like head tags; solo_camera_frame (3-8 players) spread or dropped them as head tags.
   Details and addresses: docs/notes/online-roadmap.md "Rear-view icons".
 - **Fix:** the six sprite calls flag their draws (`hud_rear_icon`, `GX_HUD_REAR_ICON`); the 2-player view moves a
   flagged draw with the ruler, the 3-8 player view keeps it where its seat's HUD put it, and a wide screen mode
-  keeps it with the middle. Drawing only: no NET_COMPAT change. First online only; in every race since the
-  offline part below.
-- **Tested (PC, 1280x720 window, 16:9, boards, Tails / Amy / Knuckles, Metal City):** 2 copies and 3 copies, every
-  seat's own picture with `SR_REARSHOT`: icons at y -0.85..-0.65 on the ruler's line, x -0.47..0.52, the other HUD
-  pieces where they were; all checksums equal (2 copies 4200+ frames, 3 copies 4800+ frames), no desync.
-  `SR_TEST_NOREARFIX=1` in the same build gives the old picture. Offline: the attract demos (1-player and
-  split-screen race, `SR_PERFTEST=1 SR_DETCLOCK=1`) against a build of plain main: split-screen frame and one
-  1-player frame pixel-identical; the other 1-player frame differs by at most 13 / 255 in 7708 pixels of the 3D
-  picture, as two runs of plain main do; its lower part with the ruler is identical. [confirmed]
-  Also a 2-copy room on Running Gear (Sonic's Shoes, Shadow's Shoes, the custom animation files in every copy's
-  folder: `tools/test_online_start.py --extras <play folder>`, new): icons on the ruler's line on both seats,
-  checksums equal. [confirmed]
-- **Not tested:** 4 and 8 copies (at most three test games on this PC at a time) [likely fine: same solo HUD pass
-  as 3]; phones, Switch, other platforms (shared code, not built here); the state-sync research mode; a real game
-  with the user.
+  keeps it with the middle. Drawing only: no NET_COMPAT change.
 - **Offline too (user: "Fix offline too"):** offline in a 16:9 window an icon past the ruler's end went to the
-  screen's edge (the wide mode's dead zone; over the lap plate at the left) [confirmed on main]. The flag is now set
-  in every race, so the same wide-mode rule keeps it by the ruler. Tested with the attract demos, the same frames
-  with the flag and with `SR_TEST_NOREARFIX=1`: 1-player frames differ only in the icon's place (now by the ruler's
-  end), a 1-player frame with the icon inside the dead zone and four split-screen frames (two with icons past the
-  dead zone) are identical. Then a 3-copy room on Running Gear again: icons on the ruler's line on every seat,
-  checksums equal. [confirmed] A 4:3 window has no wide-mode placing, so nothing changes there [from the code, not run].
-  New debug options: docs/notes/debug-variables.md.
+  screen's edge (the wide mode's dead zone) [confirmed on main]. The flag is set in every race, so the same rule
+  keeps it by the ruler.
+- **Tested (PC, 1280x720 window):** 2 and 3 copies, every seat, boards and Running Gear (`--extras <play folder>`,
+  new, puts the custom files in every copy's folder), pictures with `SR_REARSHOT`: icons on the ruler's line, the
+  other HUD pieces where they were, all checksums equal. `SR_TEST_NOREARFIX=1` gives the old picture. Offline attract
+  demos, the same frames with and without the flag: 1-player frames differ only in the icon's place, split-screen
+  frames are identical. [confirmed]
+- **Not tested:** 4 and 8 copies (three test games at most on this PC) [likely fine: same solo HUD pass as 3];
+  a 4:3 window offline [no wide-mode placing there]; other platforms; the state-sync mode; a game with the user.
