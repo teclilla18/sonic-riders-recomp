@@ -2364,3 +2364,9 @@ released, on PC, Switch, S23 and Mac, online included, and reported two things w
   (tools/zg_build_characters.py zg_voice_folder). [tested: the setup's own Python with -I on the three files read the
   launcher's way: Silver 1 clip, Blaze 10 clips, both map markers. Then through the launcher itself in a
   throw-away folder from the disc image: voices/ with the same clips and both map markers [confirmed]]
+- Release folder brought up to the tested folder (user's OK, 2026-12-25): `.local/release-extras` (local) still held the
+  packaging of 2026-12-19/21 (Blaze on a borrowed model, an old Silver model, the first board models). It now holds what
+  ships without a Zero Gravity disc: both characters' settings, cards, credits; Blaze's fire sounds, Running Gear model and
+  phoenix; the two community boards; the newer voice.ini of two Blaze packs. Nothing made from a disc is in it (packs,
+  native sets, character.glb, map markers, p06 voices: the launcher's tool makes those). Old files:
+  `.local/release-extras-before-1225`. Template: Blaze's cornering line added (tools/zg_templates). [not built into a zip]
