@@ -4436,3 +4436,5 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   that time (option off: rumble from the first step in the stream); Y still enters; option off and AI-driven runs equal
   a build without the hooks (9,000 checksums each). My first tests had not looked at speed or rumble.
 - A recording made with the option on, replayed on a copy whose own setting is off: all 4,740 checksums matched [confirmed].
+- **Accepted** (user, 2026-12-24): played the fixed build (c802cbf3) on PC with a controller and said it feels good;
+  merged into main on request. Still not tested: 3-4 player split screen, other platforms.
