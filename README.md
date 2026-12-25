@@ -326,7 +326,7 @@ Licensed under the [Mozilla Public License 2.0](LICENSE). The translator license
     [Team Girls voice pack](https://gamebanana.com/sounds/80090) (GameBanana), English and Japanese recordings from
     the Mario & Sonic Olympic games. 11 clips.
   - Turkey83: [Blaze Voice Sonic](https://gamebanana.com/sounds/56779) (GameBanana). 2 clips.
-- Button prompt artwork (the Y button of "Turbulence with Y"): from the controller prompts pack by
+- Button prompt artwork (the Y button of "Turbulence with Y", the B button of the Running Gear boost bar): from the controller prompts pack by
   [Xelu](https://thoseawesomeguys.com/prompts/) (Nicolae Berbece, Those Awesome Guys), CC0.
 - Game icon (`setup/icon.png`): fan-made Sonic Riders icon by [cedry2kio](https://www.deviantart.com/cedry2kio) on
   DeviantArt, used with credit. cedry2kio, if you'd like it changed or removed, open an issue and we'll do it right away.

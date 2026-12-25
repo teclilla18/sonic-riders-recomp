@@ -5064,3 +5064,39 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   `docs/archive/history-2026-10-26_to_30.md`.
 - NOT run on the merged build yet: 8 copies (the shared rule since today: at most three test games at once),
   Turbulence with Y in a room, both added characters in one room, the phone.
+- Boost bar, second round (user: the orange still read as another game's bar; a piece of the air meter stayed at the right; put
+  the bar at the bottom right, mirrored, with the speed inside; keep the shape, change only the colour; the B from the icon pack).
+  gx_boost_gauge.h: the same parts (plate, slot, cog, rings, stripes, burst) mirrored, in the HUD's teal with a dark teal edge; the
+  plate's wide end is a pod with a window, drawn before the game's SPEED word and digits (inserted at the meter's frame, which
+  is folded away whole); the fill runs from the pod leftwards; right-anchored; the lap panel is no longer moved. The button is
+  ButtonIcon-Gamecube-B.png of Xelu's CC0 prompts (boost_b_icon.h, as the Y of Turbulence with Y). [tested: PC pictures 4:3:
+  countdown, boost, after. The game itself hides the speed digits in the air (same without the bar).]
+- Picture presets reset the frame rate (user): preset_values() set pc_fps = 0 and framerate = Auto; both lines removed
+  (settings.c). [implemented; built, not tested in the menu]
+- Boost bar, third round (user): the burst behind the button a red gradient, the button's disc a glossy red (its red pixels
+  repainted at load with a shine, the letter kept); the plate lowered to y 441-461 so it runs under the rear-view marks at the
+  bottom centre (the pod grows down to it, the speed window stays at the game's digits); the button and the word sit right of
+  those marks; with the bar on screen the countdown's hint line goes above the start dial (gx_render.c charge_gauge_draw).
+  [tested: PC pictures. Sonic 4:3 (countdown with dial, boost, after, nearly empty in the air), Shadow 1720x720 fit, Blaze
+  16:9, Amy and Silver on boards (the game's own air meter untouched), no crash in five races. Not covered: split screen
+  (by design the game's meter), online, phones and consoles, playing by hand.]
+- Boost bar, fourth round (user): the pod is an even border round the speed window (the plate, y 441-461, tucks under its
+  left corner); the plate grows with the gear level, 20 game pixels a level, full length at level 5 (`lv_level`, so levels 4
+  and 5 of the Riders Rebuilt rules count; one plate picture per level, made when first needed; a flash on a new length).
+  [tested: PC pictures at levels 1, 2, 3 and 5 by poked rings (200 and 400 rings both gave level 5; level 4 not pictured)]
+- Boost bar, fifth round (user: the box beside the bar, not above it): the game's SPEED word and digits are moved 22 game
+  pixels down (`bg_shift`, BG_DROP) so the slim pod stands at the plate's right end on the same foot, both under the rear-view
+  marks; 16 game pixels of plate a gear level. [tested: PC pictures, levels 1, 3 (4:3) and 5 (1720x720), countdown and race]
+- Boost bar, animation (user: is it as close as it can be to the modern games' bar?). It was not: the effects had been guessed
+  from one still picture. Studied gameplay footage frame by frame (a public video, the bar enlarged in the browser, frames at
+  0.05-0.4 s steps through idle, boost, drain and refill). What that bar does: steady while idle; in a boost the fill turns hot
+  and the frame glows, the button is lit; what was spent is a red tail that shrinks away; when the boost ends the fill is pale
+  for a few frames and settles; air coming in just moves the fill. gx_boost_gauge.h now does that (a two-frame flicker, a
+  12-frame pale end, a red tail, a rim round the fill) and the guessed effects are gone (running band, tip sparks, gain flash,
+  shine when full). Colours stay this game's. [tested: PC pictures of a boost: flicker frames, the tail, after]
+- Boost bar: the speed pod closer round the numbers and leaning as the HUD's digits do (`bg_lean_box`, shear 0.22). [tested: PC pictures]
+- Boost bar: (1) the character's colour, as the game's own air meter has it (user): the plate is painted in the vertex colour
+  the game gives the meter's frame this frame (`bg_col`; a new colour makes new plate pictures, the old ones are freed a
+  second later). [tested: PC pictures, Sonic teal, Shadow grey, Blaze purple] (2) a level up is plain to see (user): 55 game
+  pixels of plate a level, slot 79 at level 1 to 299 at level 5; the plate runs left under the rear-view marks. [tested: PC
+  pictures at levels 1, 3 and 5, countdown and race]
