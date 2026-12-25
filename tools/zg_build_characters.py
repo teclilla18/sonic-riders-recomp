@@ -31,7 +31,7 @@ CHARACTERS = [  # name, body pack, motion-table suffix, gear pack, gear name, ba
 OTHER_START = {"Blaze": "A"}
 # The body on the game's own skeleton (zg_refit_racer.refit), per character:
 SHOES_ON_TOES = {"Silver"}        # big stiff shoes: they follow the base's toe bones (its stance on its toes dug them into the floor)
-TAIL_DROOP = {"Blaze": (54, 40)}  # (tail root joint, degrees down): straight back it ran through the board she carries
+TAIL_DROOP = {"Blaze": (54, 50)}  # (tail root joint, degrees down): straight back it ran through the board she carries
 SETS = ("BD", "SK", "BK", "AR", "SF", "WH", "SW", "WK")
 CVM_BASE = 0x1800  # a .cvm is this header followed by a plain ISO9660 image
 

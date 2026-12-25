@@ -4846,3 +4846,8 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - Blaze's tail through her board (user): `refit(tail_droop=(54, 40))` turns the tail parts 40 degrees down about its root. [Riding
   pictures only: before it stood out sideways at her waist; the clip itself was NOT seen from the test camera, so unconfirmed.]
 - Still open: Silver missing on his Player Entry card (not reproduced).
+- Blaze's tail, second try (user: it now came out of her front and bent back in): reproduced in the countdown (`CX=100` and
+  `CX=-45`, close crops). Two mistakes in the first fix: the turn went up, not down, and each of the base's chain bones bent the
+  turned tail about a point it no longer passed through. Now `tail_droop=(54, 50)`: the whole tail hangs stiff on its root's bone,
+  50 degrees down. [confirmed in pictures: standing with the board the tail hangs at her back, clear of body and board; riding it
+  hangs beside her legs. It no longer sways. Not played by hand.]

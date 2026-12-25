@@ -575,6 +575,16 @@ def refit(body_dir, base_pack, drop_sets=(), drop_joints=(), keep_nodes=None, sh
             if follow[j] in (62, 67):
                 follow[j] += 1
     parent = [struct.unpack_from(">h", n, 6)[0] for n in own]
+    if tail_droop:
+        # the whole tail hangs on its root's bone, stiff: on the base's own chain each bone bent it about a point the
+        # turned tail no longer passed through, and it came out of the body's front
+        tail = {tail_droop[0]}
+        for j in range(len(own)):
+            if parent[j] in tail:
+                tail.add(j)
+        for j in tail:
+            if j in follow:
+                follow[j] = follow[tail_droop[0]]
 
     def target(j):
         while j >= 0 and j not in follow:
@@ -603,13 +613,9 @@ def refit(body_dir, base_pack, drop_sets=(), drop_joints=(), keep_nodes=None, sh
         import math
         root, degrees = tail_droop
         pivot = node_bind(own[root])[2]
-        c, sn = math.cos(math.radians(-degrees)), math.sin(math.radians(-degrees))
+        c, sn = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
         Q = [[1, 0, 0], [0, c, -sn], [0, sn, c]]   # about the body's side-to-side axis
         moved = [pivot[k] - sum(Q[k][i] * pivot[i] for i in range(3)) for k in range(3)]
-        tail = {root}
-        for j in range(len(own)):
-            if parent[j] in tail:
-                tail.add(j)
         for n in sorted({follow[j] for j in tail if j in follow}):
             R, t, _ = node_bind(nodes[n])
             for r in range(3):
