@@ -5056,8 +5056,11 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   split-screen race, `SR_PERFTEST=1 SR_DETCLOCK=1`) against a build of plain main: split-screen frame and one
   1-player frame pixel-identical; the other 1-player frame differs by at most 13 / 255 in 7708 pixels of the 3D
   picture, as two runs of plain main do; its lower part with the ruler is identical. [confirmed]
+  Also a 2-copy room on Running Gear (Sonic's Shoes, Shadow's Shoes, the custom animation files in every copy's
+  folder: `tools/test_online_start.py --extras <play folder>`, new): icons on the ruler's line on both seats,
+  checksums equal. [confirmed]
 - **Not tested:** 4 and 8 copies (at most three test games on this PC at a time) [likely fine: same solo HUD pass
-  as 3]; phones, Switch, other platforms (shared code, not built here); the state-sync research mode; Running Gear
-  racers; a real game with the user.
+  as 3]; phones, Switch, other platforms (shared code, not built here); the state-sync research mode; a real game
+  with the user.
 - **Seen on the way, not changed:** offline, 16:9: an icon past the ruler's end goes to the screen's edge (wide mode
   dead zone) [confirmed on main]. New debug options: docs/notes/debug-variables.md.

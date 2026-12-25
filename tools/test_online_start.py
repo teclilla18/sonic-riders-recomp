@@ -61,6 +61,9 @@ def main():
     ap.add_argument("--jitter-ms", type=float, default=0.0)
     ap.add_argument("--seat-env", action="append", default=[], help="<seat>:KEY=VALUE for one copy")
     ap.add_argument("--seat-setting", action="append", default=[], help="<seat>:key=value added to one copy's settings.ini")
+    ap.add_argument("--extras", type=Path, default=None,
+                    help="a play folder: its running-shoes/ and loose custom files (*.rrfx, *.rrsnd, *.rrpose, *.rrjetfx, "
+                         "*.glb) are copied into every copy's folder, so Running Gear races look as they do for players")
     args = ap.parse_args()
     root = args.out.resolve()
     root.mkdir(parents=True, exist_ok=True)
@@ -91,6 +94,12 @@ def main():
                 (out / "build").mkdir()
                 extra = "".join(s.split(":", 1)[1] + "\n" for s in args.seat_setting if int(s.split(":", 1)[0]) == i + 1)
                 (out / "saves/settings.ini").write_text(f"online_name=Test{i + 1}\npc_scale=1\nupdate_check=0\n{extra}")
+                if args.extras:
+                    if (args.extras / "running-shoes").is_dir():
+                        shutil.copytree(args.extras / "running-shoes", out / "running-shoes")
+                    for pattern in ("*.rrfx", "*.rrsnd", "*.rrpose", "*.rrjetfx", "*.glb"):
+                        for src in args.extras.glob(pattern):
+                            shutil.copy2(src, out / src.name)
                 env = {k: v for k, v in os.environ.items() if not k.startswith("SR_")}
                 env.update(SR_WINDOW="640x480", SR_MINIMIZED="1", SR_LOGSYNC="1", SR_NOAUDIO="1", SR_NOGAMEPADS="1",
                            SR_SCREEN="3", SR_UPDATECHECK="0", SR_NOTIP="1",

@@ -34,7 +34,7 @@ build.ninja holds one target at a time: configure, then ninja. From Git Bash use
   --relay-exe build/riders-relay.exe --out build/online-start --players 4 --runs 25` starts a room of self-driving
   copies again and again and keeps only the starts that did not get going (logs, and native stacks with `--lldb
   <llvm-mingw>/bin/lldb.exe`). `--seat-env 2:SR_FRAMERATE=2 --env SR_TEST_NOPACEFIX=1` is the room-start freeze on
-  demand; `--after 300 --until "race phase A" --env SR_AUTO_LASTLAP=2` follows a room through its race.
+  demand; `--after 300 --until "race phase A" --env SR_AUTO_LASTLAP=2` follows a room through its race. `--extras <play folder>` copies its `running-shoes/` and loose custom files into every copy's folder (Running Gear races); `--keep-good --env SR_REARSHOT=6` keeps the pictures of a good run.
 - **Chaos Emerald tests (2026-12-22):** on the generated online save (`SR_ONLINE_SAVE=1 SR_ONLINE_RULES=1`) the
   Chaos Emerald is 17 stick presses right on Sonic's gear list and 19 on Shadow's (Shadow = DOWN, RIGHT, RIGHT from
   Sonic); the racer's gear byte (+0xBB) follows the list while it is browsed. A racer with the CPU flag never pays
