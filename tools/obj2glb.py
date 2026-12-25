@@ -13,7 +13,7 @@ The model must end up sitting as the game's boards do: top of the board at y = 0
     --length <n>   scaled so that its length along z is n
     --top          moved down so that the top of its middle third (where the rider stands) is at y = 0, and centred along z
     --turn         turned half around (the nose was along -z)
-Faces with more than three corners are split as a fan. Each material carries the "riders_material" extras the
+A file without normals gets smooth ones made from its faces. Faces with more than three corners are split as a fan. Each material carries the "riders_material" extras the
 runtime's gear renderer reads (one texture stage, lit).
 """
 import json
@@ -63,6 +63,31 @@ def main():
                 corner.append(index[key])
             for k in range(1, len(corner) - 1):
                 tris.append((corner[0], corner[k], corner[k + 1]))
+    if not vn:
+        # no normals in the file: smooth ones from the faces (weighted by area), pointing away from the model's middle.
+        # Without them every corner pointed straight up and the light fell on the whole board alike.
+        acc = [[0.0, 0.0, 0.0] for _ in v]
+        mid = [sum(p[k] for p in v) / len(v) for k in range(3)]
+        outward = 0.0
+        for m in order:
+            verts, _, tris = parts[m]
+            for t in tris:
+                a, b, c = (v[verts[i][0]] for i in t)
+                e1 = [b[k] - a[k] for k in range(3)]
+                e2 = [c[k] - a[k] for k in range(3)]
+                n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]]
+                outward += sum(n[k] * ((a[k] + b[k] + c[k]) / 3 - mid[k]) for k in range(3))
+                for i in t:
+                    for k in range(3):
+                        acc[verts[i][0]][k] += n[k]
+        flip = -1.0 if outward < 0 else 1.0
+        for n in acc:
+            ln = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]) ** 0.5
+            vn.append([flip * x / ln for x in n] if ln > 0 else [0.0, 1.0, 0.0])
+        for m in order:
+            verts = parts[m][0]
+            for i, (pa, pb, _) in enumerate(verts):
+                verts[i] = (pa, pb, pa)
     if not order or any(len(parts[m][0]) > 65535 for m in order):
         raise SystemExit("no faces, or more than 65535 vertices in one part")
     used = [v[a] for m in order for a, _, _ in parts[m][0]]

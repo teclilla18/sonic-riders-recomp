@@ -4857,3 +4857,12 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   picture is now yaw 122, fill 0.95 (char_slots.c `gear_cards_extend`); yaw -58 showed boards tail first. [tested: PC pictures of
   both gear cards beside Blue Star's, both boards at the start line and riding. Not played by hand; ours sit inside the white
   panel, Blue Star's own art overflows it.]
+- Four reports from the user's test (2026-12-24, evening). (1) The new boards looked unlit: their OBJ files carry no normals and
+  obj2glb gave every corner "up"; it now makes smooth normals from the faces. [tested: PC picture, the board is shaded]
+  (2) Silver on his board flew through rivals: character.ini `boost_pass = 2`; now 0, so he stops and attacks as his base does.
+  [tested: PC, level 3: attacker state 21, rivals state 22; level 1 reached no rival in the test, unconfirmed]
+  (3) His attack spheres in his colour: `attack_pack(tint=...)` / `tint_texture` recolour the base's RGB5A3 effect pictures
+  (zg_build_characters ATTACK_TINT) when his riding sets are built. [tested: PC pictures, cyan spheres at level 3]
+  (4) Blaze: no fire halo on her in the level 1 attack (a shout; rr_anim.c psychic_hold), and no hurt line on entering a stage's
+  automatic section: racer state 17 counted as a hit for the voice bank (char_slots.c); only state 22 and a landed attack do now.
+  [both implemented, not reproduced in a test: state 17 as the automatic section is an inference from the report]

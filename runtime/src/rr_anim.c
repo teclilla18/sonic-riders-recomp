@@ -303,7 +303,7 @@ static int psychic_hold(uint32_t racer) {
     const uint32_t st = custom_racer_state(racer);
     if (st == 0x15u && (g_hold_fx = char_slots_attack_fx(ld8(racer + GAME_RACER_CHARACTER))) != 0) {
         /* fire: from level 2 the flames are on the weapon (the blade, the ball: gx_charge_aura.h), not on the racer */
-        if (g_hold_fx != 2 || (ld8(racer + 0x102Eu) == 0 && rs_racer_row(racer) < 0)) return 1;
+        if (g_hold_fx != 2) return 1;  /* nor at level 1: that move is a shout (user, 2026-12-24) */
     }
     if (st == 0x16u) {
         const uint32_t by = ld32(racer + 0xF38u);

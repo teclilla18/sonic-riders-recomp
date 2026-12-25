@@ -23,7 +23,7 @@ import tempfile
 CHARACTERS = [  # name, body pack, motion-table suffix, gear pack, gear name, base racer's file letter, sets left out,
     # the base's attack props that become a ball of fire and a blade of fire (() = none; None = the base's riding
     # sets as they are)
-    ("Silver", "CIDEF_1V.P", "SLV", "G_SLV.P", "Psychic Wave", "D", (0, 26), (), None),
+    ("Silver", "CIDEF_1V.P", "SLV", "G_SLV.P", "Psychic Wave", "D", (0, 26), (), ()),
     ("Blaze", "CBDEF_1V.P", "BLZ", "G_BLZ.P", "Flame Lance", "W", (0, 29), ("bomb.gvr", "renchi.gvr", ("wav_eff_en_00.gvr", "wav_eff_en_01.gvr"), ("wav_fire_00.gvr", "wav_fire_01.gvr")), "S"),
 ]
 # the walk-up before the countdown: its own from Zero Gravity with its board and on its Running Shoes (the maintainer's
@@ -31,6 +31,8 @@ CHARACTERS = [  # name, body pack, motion-table suffix, gear pack, gear name, ba
 OTHER_START = {"Blaze": "A"}
 # The body on the game's own skeleton (zg_refit_racer.refit), per character:
 SHOES_ON_TOES = {"Silver"}        # big stiff shoes: they follow the base's toe bones (its stance on its toes dug them into the floor)
+# the base racer's attack effects in the character's own colour (texture names in the base's riding sets, colour)
+ATTACK_TINT = {"Silver": (("sha_pera_back", "sha_pera_front", "sha_lv3_1", "sha_lv3_2", "nuc_atkeff_Lv3"), (0.15, 0.95, 1.0))}
 TAIL_DROOP = {"Blaze": (54, 50)}  # (tail root joint, degrees down): straight back it ran through the board she carries
 SETS = ("BD", "SK", "BK", "AR", "SF", "WH", "SW", "WK")
 CVM_BASE = 0x1800  # a .cvm is this header followed by a plain ISO9660 image
@@ -266,7 +268,7 @@ def main():
                         except SystemExit:
                             continue
                         with open(os.path.join(cdir, "native", "P_" + set_letter), "wb") as f:
-                            f.write(attack_pack(base_set, base_body_textures, *(fire_attack or (None, None))))
+                            f.write(attack_pack(base_set, base_body_textures, *(fire_attack or (None, None)), tint=ATTACK_TINT.get(name)))
                     if name in OTHER_START:
                         from zg_intro import other_start, own_start
                         body_glb = os.path.join(cdir, "character.glb")

@@ -1294,7 +1294,9 @@ static void char_slots_voices(void) {
             if (cpu_too) speaks[r] = 1;
         } else if (!done || cpu_too) {
             int trick = state >= 8 && state <= 13, was_trick = last_state[r] >= 8 && last_state[r] <= 13;
-            if (pending & 2 || ((state == 17 || state == 22) && state != last_state[r])) event = VOICE_DAMAGE;
+            /* state 17 is not a hit: a stage's automatic section put the racer in it and the hurt line was heard there
+             * (user, Splash Canyon, 2026-12-24) */
+            if (pending & 2 || (state == 22 && state != last_state[r])) event = VOICE_DAMAGE;
             else if (pending & 1) event = VOICE_ATTACK;
             else if (g_trick_rank[r]) {  /* a trick landed: the success line from rank A up (user, 2026-12-21) */
                 if (g_trick_rank[r] - 1 >= TRICK_RANK_A) event = VOICE_TRICK;
