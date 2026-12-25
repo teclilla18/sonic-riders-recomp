@@ -2796,3 +2796,11 @@ Source: the testers' channel (three bug reports with logs, pictures). Each line:
   the room page shows five rows and scrolls with the cursor (a tester's pictures, no words with them).
 - Tools: `tools/test_state_sync.py --seat-assets`, `--setting`; `SR_AUTO_VOTE=all[,<first>]`, `SR_AUTO_STORY`,
   `SR_AUTO_STARTKEY`, `SR_TURB_TEST_CPU`, `SR_TEST_STALECOUNTS` (debug-variables.md).
+- **Auto spin missed Babylon Garden's spin part on the rail** (testers: "Babylon QTE still no spinning
+  automatically"; open since 2026-12-10). `SR_SPINLOG=1` on track 6: that part runs in movement state 18 (a rail)
+  with the spin flag at 1; the first spin part of the track is in state 17 or 18 depending on the line taken.
+  auto_spin.c accepted only states 0 and 17. Now also state 18 while the flag is 1. [confirmed, PC offline:
+  `SR_SPIN_TEST_HANDBACK=18` hands the CPU-driven racer to the player at that moment: the stick was turned, the
+  game's turn counter moved and the part's progress ended at 48 against 38-40 for racers that do not turn.]
+  `SR_SPINLOG` now also logs in offline races (it needed the latched input path). The ten-second automatic path
+  after the track's turbulence (state 0, flag 0) is not a spin part and is left alone.

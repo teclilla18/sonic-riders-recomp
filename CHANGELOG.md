@@ -28,6 +28,7 @@ achievements for everyone.
 - **Silver and Blaze online:** a room offers them when every player in it has them. If someone does not, the room
   races without them (the third row is not shown) instead of ending with "the games no longer matched".
 - **A race with Silver next to Shadow on his Running Gear no longer stops while loading.**
+- **Auto spin now also turns the stick in Babylon Garden's spin part on the rail** (it was left to you there).
 - **Story Mode in a room:** the story's races keep the earlier way of racing online (every game in step), and only
   the host's START skips a scene.
 - **Rooms of five and more send less data,** so they ask less of everyone's connection.
