@@ -668,7 +668,7 @@ static void auto_online_pad(GcPad* p) {  /* the local controller, each time it i
             if (pd < 0) { const char* e = getenv("SR_AUTO_PICKDELAY"); pd = e ? atoi(e) : 0; }
             if (pd > 0 && sc == 0x18) { if (entry < (unsigned)pd) return; entry -= (unsigned)pd; }
         }
-        /* SR_AUTO_PICK=<character 0-15 on the grid>,<gear steps: + right / - left>[,soap] (tests: every window its own
+        /* SR_AUTO_PICK=<character 0-15 on the grid, 16-23 = the added characters' row>,<gear steps: + right / - left>[,soap] (tests: every window its own
          * racer; user 2026-12-19). On the user's card: Sonic 0,-1 = Sonic's Shoes (",soap": X = Soap Shoes); Shadow 10,3 =
          * Shadow's Shoes; Shadow 10,19 = Chaos Emerald (Super Shadow). Host and guests alike; a guest first joins. */
         static int pick_c = -2, pick_g, pick_soap, pick_nojoin;  /* ",nojoin": the seat is already in (8-seat rooms) */
@@ -677,7 +677,7 @@ static void auto_online_pad(GcPad* p) {  /* the local controller, each time it i
             pick_c = -1;
             if (e && *e) { pick_c = atoi(e); const char* q = strchr(e, ','); pick_g = q ? atoi(q + 1) : 0; pick_soap = strstr(e, "soap") != NULL; pick_nojoin = strstr(e, "nojoin") != NULL; }
         }
-        if (sc == 0x18 && pick_c >= 0 && pick_c < 16) {
+        if (sc == 0x18 && pick_c >= 0 && pick_c < 24) {
             const int guest = auto_mode() != 1 && !pick_nojoin, row = pick_c / 8, col = pick_c % 8, n = pick_g < 0 ? -pick_g : pick_g;
             unsigned t = 100, char_a = 100u + 25u * (unsigned)(row + col) + 50u, gear0 = char_a + 60u,
                      gear_end = gear0 + 12u * (unsigned)n, soap_at = gear_end + 30u, gear_a = gear_end + 70u;

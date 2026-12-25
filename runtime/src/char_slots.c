@@ -177,6 +177,47 @@ uint32_t char_id_seen(uint32_t id, uint32_t ea, uint32_t site) {
 }
 
 int char_slots_count(void) { return g_nadded; }
+
+/* A room whose machines do not all have the same added characters races without them (user's release, 2026-12-25):
+ * the third row and its cursor are menu state, which runs in lockstep, and a racer with an id another machine does
+ * not know ended the session ("the games no longer matched", reproduced: the host picks Silver, the guest has no
+ * Silver). netplay.c compares char_slots_roster_sig() of every machine in the handshake; while netplay_added_off()
+ * is 1 Player Entry has the game's own two rows, on every machine alike. */
+int netplay_added_off(void);
+static int room_off(void) { return netplay_added_off(); }
+static uint32_t sig_file(uint32_t h, const char* path) {
+    FILE* f = fopen(path, "rb");
+    if (!f) return h * 16777619u ^ 0xFFu;
+    static uint8_t buf[65536];
+    size_t n;
+    while ((n = fread(buf, 1, sizeof buf, f)) > 0)
+        for (size_t i = 0; i < n; i++) h = (h ^ buf[i]) * 16777619u;
+    fclose(f);
+    return h;
+}
+/* what this machine's added characters are: names, ids, settings files and body packs (0: none). The same number
+ * on two machines = the same characters, built from the same files. */
+uint32_t char_slots_roster_sig(void) {
+    static uint32_t sig;
+    static int done;
+    if (done) return sig;
+    done = 1;
+    if (!g_nadded) return sig = 0;
+    uint32_t h = 2166136261u;
+    for (int i = 0; i < g_nadded; i++) {
+        const Added* a = &g_added[i];
+        char p[700];
+        for (const char* s = a->name; *s; s++) h = (h ^ (uint8_t)(*s | 0x20)) * 16777619u;
+        h = (h ^ (uint32_t)a->id) * 16777619u;
+        snprintf(p, sizeof p, "%s/character.ini", a->dir);
+        h = sig_file(h, p);
+        if (a->pack[0]) {
+            snprintf(p, sizeof p, "%s/%s", a->dir, a->pack);
+            h = sig_file(h, p);
+        }
+    }
+    return sig = h ? h : 1;
+}
 /* the attack effect of the added character with this id (character.ini attack_effect): 0 none, 1 psychic */
 /* 1 = this racer's boost attack passes through its rival at the racer's current gear level (character.ini boost_pass) */
 int char_slots_boost_pass(uint32_t racer) {
@@ -2233,6 +2274,11 @@ static uint32_t grid_work(uint32_t obj) {
 
 /* patches.txt, 81938B8C: the grid object's update (once per frame while Player Entry is up) */
 void char_slots_grid(Cpu* c, uint32_t obj) {
+    if (g_nadded && room_off()) {  /* a room without the added characters: no third row (a row built before is let go) */
+        g_grid_list = g_strip = 0;
+        g_grid_gd = 0;
+        return;
+    }
     if (!g_nadded || ld16(obj + 0x34) != GRID_STRIP) return;
     uint32_t gd = ld32(obj + 0x40);
     if (!is_ptr(gd)) return;
@@ -2332,7 +2378,7 @@ static void rows_layout(uint32_t obj) {
 }
 
 /* patches.txt, 8193FD74: how far the cards are moved down (the stat stars are drawn at fixed places) */
-uint32_t char_slots_card_dy(void) { return g_nadded && g_grid_list ? (uint32_t)g_rows_dy[0] : 0; }
+uint32_t char_slots_card_dy(void) { return g_nadded && g_grid_list && !room_off() ? (uint32_t)g_rows_dy[0] : 0; }
 
 /* one object's place (its matrix y) */
 static void rows_place(uint32_t a, uint32_t gd, const int* dy, int pitch) {
@@ -2381,7 +2427,7 @@ static int rows_way(const GcPad* p) {
 }
 
 static int rows_cursor(Cpu* c) {
-    if (!g_nadded) return 0;
+    if (!g_nadded || room_off()) return 0;
     const uint32_t racer = c->r[3], dir = c->r[4], seat = (racer - RACERS) / RACER_SIZE;
     const int cur = (int)ld8(racer + 0xBA), n = g_nadded < 8 ? g_nadded : 8;
     const int added = cur >= FIRST_ADDED && cur < FIRST_ADDED + g_nadded;
@@ -2417,7 +2463,7 @@ static int rows_cursor(Cpu* c) {
  * the skipped id 11); an added character's cursor takes its column's frame of the top row and is moved down to the
  * third row by rows_place */
 uint32_t char_slots_highlight(uint32_t seat, uint32_t value) {
-    if (seat >= 8 || !g_nadded) return value;
+    if (seat >= 8 || !g_nadded || room_off()) return value;
     int id = (int)ld8(RACERS + seat * RACER_SIZE + 0xBA);
     return id >= FIRST_ADDED && id < FIRST_ADDED + g_nadded ? (uint32_t)((id - FIRST_ADDED) % 8) : value;  /* its column; the third row comes from the cursor object's y */
 }
