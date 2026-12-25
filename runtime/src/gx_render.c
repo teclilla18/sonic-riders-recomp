@@ -2923,6 +2923,12 @@ static void charge_gauge_dump(GxFrame* f) {
 static volatile uint64_t g_gauge_ns;
 int gx_charge_gauge_native(void) { uint64_t t = g_gauge_ns; return t && platform_now_ns() - t < 500000000ull; }
 /* a copy of base with its four corners at clip points bl, br, tl, tr */
+/* SR_NO_BOOST_GAUGE=1: the Running Gear's boost bar off (the game's air meter) */
+static int boost_gauge_off(void) {
+    static int off = -1;
+    if (off < 0) off = getenv("SR_NO_BOOST_GAUGE") != NULL;
+    return off;
+}
 static int g_gauge_anchor;  /* gx_boost_gauge.h: the screen edge the next pieces go with in wide modes */
 static int g_gauge_tex = -1;  /* >= 0: the next gauge_quad shows this whole texture in place of the base's */
 static void gauge_quad(GxFrame* f, const VoteBase* B, const float bl[2], const float br[2], const float tl[2],
@@ -3229,7 +3235,9 @@ static void charge_gauge_draw(GxFrame* f, unsigned seat, VoteBase plain, VoteBas
         }
         if (text_tex >= 0) {
             const float white[4] = {1, 1, 1, 1};
-            float x0 = cx - 0.5f * (float)text_w, y0 = cy + 5.0f, bl[2], br[2], tl[2], tr[2];
+            /* under the dial; with the boost bar on the screen (one view), which runs there, above the dial */
+            const int above = !boost_gauge_off() && g_gauge_s == 1.0f && g_gauge_vx == 0.0f && g_gauge_vy == -1.0f;
+            float x0 = cx - 0.5f * (float)text_w, y0 = above ? cy - R - 36.0f : cy + 5.0f, bl[2], br[2], tl[2], tr[2];
             gauge_pt(bl, x0, y0 + 24.0f); gauge_pt(br, x0 + 196.0f, y0 + 24.0f);
             gauge_pt(tl, x0, y0);         gauge_pt(tr, x0 + 196.0f, y0);
             g_gauge_tex = text_tex;

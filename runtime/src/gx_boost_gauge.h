@@ -16,7 +16,7 @@
 #include "boost_b_icon.h"
 int shoes_boost_meter(unsigned seat, float* fill, int* boosting, int* ready);  /* shoes_gear.c */
 
-enum { BG_S = 3, BG_X0 = 326, BG_Y0 = 378, BG_W = 310, BG_H = 84 };  /* the plate picture: texels a game pixel, its box */
+enum { BG_S = 3, BG_X0 = 326, BG_Y0 = 378, BG_W = 310, BG_H = 98 };  /* the plate picture: texels a game pixel, its box */
 static int bg_tex_frame = -1, bg_tex_badge = -1, bg_tex_button = -1, bg_tex_white = -1, bg_tex_glow = -1, bg_tex_star = -1;
 
 static float bg_sat(float v) { return v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v; }
@@ -47,8 +47,9 @@ static int bg_upload(const float* img, int w, int h) {
     for (int i = 0; i < w * h * 4; i++) px[i] = (uint8_t)(bg_sat(img[i]) * 255.0f + 0.5f);
     return gx_texture_from_rgba((uint32_t)w, (uint32_t)h, px);
 }
-static const float BG_BAR[5][2] = {{352, 423}, {470, 423}, {514, 419}, {514, 439}, {338, 439}};
-static const float BG_SLOT[4][2] = {{359, 426}, {506, 426}, {500, 434}, {353, 434}};
+/* the plate runs below the rear-view marks at the bottom centre (y 430-436) */
+static const float BG_BAR[5][2] = {{352, 445}, {470, 445}, {514, 441}, {514, 461}, {338, 461}};
+static const float BG_SLOT[4][2] = {{359, 448}, {506, 448}, {500, 456}, {353, 456}};
 static float bg_round_box(float x, float y, float cx, float cy, float hx, float hy, float r) {
     const float dx = fabsf(x - cx) - (hx - r), dy = fabsf(y - cy) - (hy - r);
     const float ox = dx > 0 ? dx : 0, oy = dy > 0 ? dy : 0;
@@ -56,7 +57,7 @@ static float bg_round_box(float x, float y, float cx, float cy, float hx, float 
 }
 /* the plate and the pod as one shape */
 static float bg_body(float x, float y) {
-    return fminf(bg_poly(BG_BAR, 5, x, y), bg_round_box(x, y, 556.0f, 413.0f, 47.0f, 27.0f, 13.0f));
+    return fminf(bg_poly(BG_BAR, 5, x, y), bg_round_box(x, y, 556.0f, 424.0f, 47.0f, 38.0f, 13.0f));
 }
 static void bg_make(void) {
     static int tried;
@@ -72,7 +73,7 @@ static void bg_make(void) {
                 float* o = &img[4 * (j * w + i)];
                 const float TL[3] = {0.45f, 0.86f, 0.92f}, DK[3] = {0.0f, 0.17f, 0.23f};  /* the HUD's teal, its dark edge */
                 {   /* a band of stripes round the lower right */
-                    const float dx = x - 605, dy = y - 433, r = sqrtf(dx * dx + dy * dy);
+                    const float dx = x - 605, dy = y - 444, r = sqrtf(dx * dx + dy * dy);
                     float d = fabsf(r - 21.0f) - 3.6f;
                     const float st = fabsf(fmodf((y - x) * 0.28f + 400.0f, 1.0f) - 0.5f) * 2.0f;  /* 0..1 across a stripe */
                     d = fmaxf(d, (0.5f - st) * 1.8f);
@@ -80,15 +81,15 @@ static void bg_make(void) {
                     bg_over(o, d, TL[0], TL[1], TL[2], 1.0f);
                 }
                 {   /* two rings */
-                    float r = sqrtf((x - 612) * (x - 612) + (y - 424) * (y - 424));
+                    float r = sqrtf((x - 612) * (x - 612) + (y - 435) * (y - 435));
                     bg_over(o, fabsf(r - 15.0f) - 2.6f, DK[0], DK[1], DK[2], 1.0f);
                     bg_over(o, fabsf(r - 15.0f) - 1.6f, TL[0], TL[1], TL[2], 1.0f);
-                    r = sqrtf((x - 592) * (x - 592) + (y - 448) * (y - 448));
+                    r = sqrtf((x - 593) * (x - 593) + (y - 458) * (y - 458));
                     bg_over(o, fabsf(r - 10.0f) - 2.6f, DK[0], DK[1], DK[2], 1.0f);
                     bg_over(o, fabsf(r - 10.0f) - 1.6f, TL[0], TL[1], TL[2], 1.0f);
                 }
                 {   /* the cog */
-                    const float dx = x - 604, dy = y - 431, r = sqrtf(dx * dx + dy * dy), a = atan2f(dy, dx);
+                    const float dx = x - 604, dy = y - 442, r = sqrtf(dx * dx + dy * dy), a = atan2f(dy, dx);
                     float tooth = sinf(a * 12.0f) * 3.0f;
                     tooth = tooth < -1.0f ? -1.0f : tooth > 1.0f ? 1.0f : tooth;
                     const float d = r - (12.6f + 1.9f * tooth);
@@ -100,7 +101,7 @@ static void bg_make(void) {
                 bg_over(o, bg_body(x - 2.0f, y - 2.5f) - 2.0f, 0.0f, 0.05f, 0.10f, 0.38f);
                 bg_over(o, d - 2.2f, 0.0f, 0.17f, 0.23f, 1.0f);
                 bg_over(o, d - 0.9f, 0.80f, 0.96f, 0.98f, 1.0f);
-                const float t = bg_sat((y - 388.0f) / 50.0f), lit = bg_sat(1.0f - (y - 388.0f) / 9.0f) * 0.25f;
+                const float t = bg_sat((y - 388.0f) / 72.0f), lit = bg_sat(1.0f - (y - 388.0f) / 9.0f) * 0.25f;
                 bg_over(o, d + 0.7f, 0.42f + (0.08f - 0.42f) * t + lit, 0.82f + (0.42f - 0.82f) * t + lit,
                         0.88f + (0.55f - 0.88f) * t + lit, 1.0f);
                 {   /* the window in the pod */
@@ -128,14 +129,39 @@ static void bg_make(void) {
                 const float r = sqrtf(x * x + y * y), a = atan2f(y, x);
                 const float tri = fabsf(fmodf(a * 14.0f / 6.2831853f + 100.0f, 1.0f) - 0.5f) * 2.0f;
                 const float d = r - (11.2f + 3.4f * tri), up = bg_sat(0.5f - y / 28.0f);
-                bg_over(o, d - 1.0f, 0.0f, 0.17f, 0.23f, 1.0f);
-                bg_over(o, d, 0.45f + 0.45f * up, 0.86f + 0.12f * up, 0.92f + 0.07f * up, 1.0f);
+                /* the spikes: red, bright above to deep below (user, 2026-12-24) */
+                bg_over(o, d - 1.0f, 0.26f, 0.0f, 0.03f, 1.0f);
+                bg_over(o, d, 0.52f + 0.48f * up, 0.02f + 0.36f * up * up, 0.05f + 0.27f * up * up, 1.0f);
             }
         bg_tex_badge = bg_upload(img, n, n);
         free(img);
         uint8_t* px = malloc(BOOST_B_W * BOOST_B_H * 4);
         if (px) {
             memcpy(px, k_boost_b_rgba, BOOST_B_W * BOOST_B_H * 4);
+            /* the disc made a glossy red (user, 2026-12-24): its red parts take a deeper, fuller red that is lighter
+             * above and darker at the foot, with a soft white shine on the upper half; the letter stays white */
+            for (int y = 0; y < BOOST_B_H; y++)
+                for (int x = 0; x < BOOST_B_W; x++) {
+                    uint8_t* q = &px[4 * (y * BOOST_B_W + x)];
+                    if (!q[3]) continue;
+                    const float r = q[0] / 255.0f, g = q[1] / 255.0f, b = q[2] / 255.0f;
+                    const float white = bg_sat((fminf(g, b) - 0.55f) / 0.35f);  /* the letter and its soft edge */
+                    const float u = ((float)x + 0.5f) / BOOST_B_W * 2.0f - 1.0f, v = ((float)y + 0.5f) / BOOST_B_H * 2.0f - 1.0f;
+                    const float shade = (0.62f + 0.38f * r) * (1.08f - 0.34f * bg_sat(v * 0.5f + 0.5f));
+                    float c[3] = {0.95f * shade, 0.06f * shade, 0.09f * shade};
+                    {   /* the shine: an oval high on the disc, fading downwards */
+                        const float ex = u / 0.62f, ey = (v + 0.46f) / 0.34f, e = ex * ex + ey * ey;
+                        const float k = e < 1.0f ? (1.0f - e) * 0.62f : 0.0f;
+                        for (int n = 0; n < 3; n++) c[n] += (1.0f - c[n]) * k;
+                    }
+                    {   /* a thin light along the lower rim */
+                        const float rr = sqrtf(u * u + v * v), k = v > 0.2f ? bg_sat(1.0f - fabsf(rr - 0.74f) / 0.07f) * 0.28f * bg_sat((v - 0.2f) / 0.4f) : 0.0f;
+                        for (int n = 0; n < 3; n++) c[n] += (1.0f - c[n]) * k;
+                    }
+                    q[0] = (uint8_t)(bg_sat(c[0] + (r - c[0]) * white) * 255.0f + 0.5f);
+                    q[1] = (uint8_t)(bg_sat(c[1] + (g - c[1]) * white) * 255.0f + 0.5f);
+                    q[2] = (uint8_t)(bg_sat(c[2] + (b - c[2]) * white) * 255.0f + 0.5f);
+                }
             bg_tex_button = gx_texture_from_rgba(BOOST_B_W, BOOST_B_H, px);
         }
     }
@@ -184,7 +210,7 @@ static void bg_img(GxFrame* f, const VoteBase* B, int tex, float x0, float y0, f
 }
 /* where the fill's edge is at fraction t (0 the slot's right end, at the pod; 1 its left end), at height y */
 static float bg_slot_x(float t, float y) {
-    const float r = 499.2f + (434.0f - y) * 0.75f, l = 353.8f + (434.0f - y) * 0.75f;
+    const float r = 499.2f + (456.0f - y) * 0.75f, l = 353.8f + (456.0f - y) * 0.75f;
     return r - t * (r - l);
 }
 /* a piece of the slot between two fractions, between two heights */
@@ -225,9 +251,7 @@ static int bg_own_quad(const GxFrame* f, const GxCmd* c, uint32_t* first) {
 }
 
 static void boost_gauge_frame(GxFrame* f) {
-    static int off = -1;
-    if (off < 0) off = getenv("SR_NO_BOOST_GAUGE") != NULL;
-    if (off) return;
+    if (boost_gauge_off()) return;
     const unsigned seat = shoes_charge_local_seat();
     float fill;
     int boosting, ready;
@@ -283,14 +307,14 @@ static void boost_gauge_frame(GxFrame* f) {
     }
     const float a = bg_sat(s[seat].shown), ghost = bg_sat(s[seat].ghost), flash = s[seat].flash;
     const float t = (float)(now % 100000ull);
-    const float yt = 426.9f, yb = 433.1f, ym = 430.0f;
+    const float yt = 448.9f, yb = 455.1f, ym = 452.0f;
 
     g_mode_nlater = 0;
     g_gauge_anchor = GX_ANCHOR_RIGHT;
     if (boosting || a >= 0.995f) {  /* the light round the bar: strong and quick in a boost, slow when it is full */
         const float k = boosting ? 0.50f + 0.25f * sinf(t * 0.42f) : 0.16f + 0.10f * sinf(t * 0.07f);
         const float glow[4] = {0.35f, 0.92f, 1.0f, k};
-        bg_img(f, &base, bg_tex_glow, 322.0f, 404.0f, 528.0f, 456.0f, glow);
+        bg_img(f, &base, bg_tex_glow, 322.0f, 428.0f, 528.0f, 476.0f, glow);
     }
     {
         const float white[4] = {1, 1, 1, 1};
@@ -340,11 +364,12 @@ static void boost_gauge_frame(GxFrame* f) {
     {   /* the button, and the HUD's own word beside it: dimmed while a boost cannot be paid */
         const float k = ready ? 1.0f : 0.45f, grow_by = boosting ? 1.5f + 0.8f * sinf(t * 0.42f) : 0.0f;
         const float tint[4] = {k, k, k, 1.0f};
-        bg_img(f, &base, bg_tex_badge, 354.0f - grow_by, 393.0f - grow_by, 388.0f + grow_by, 427.0f + grow_by, tint);
-        bg_img(f, &base, bg_tex_button, 361.0f - grow_by, 400.0f - grow_by, 381.0f + grow_by, 420.0f + grow_by, tint);
+        /* right of the rear-view marks, above the plate */
+        bg_img(f, &base, bg_tex_badge, 421.0f - grow_by, 411.0f - grow_by, 453.0f + grow_by, 443.0f + grow_by, tint);
+        bg_img(f, &base, bg_tex_button, 427.5f - grow_by, 417.5f - grow_by, 446.5f + grow_by, 436.5f + grow_by, tint);
         if (word.cmd >= 0) {
             float bl[2], br[2], tl[2], tr[2];
-            gauge_pt(bl, 391.0f, 420.0f); gauge_pt(br, 447.0f, 420.0f); gauge_pt(tl, 391.0f, 404.0f); gauge_pt(tr, 447.0f, 404.0f);
+            gauge_pt(bl, 455.0f, 435.5f); gauge_pt(br, 506.0f, 435.5f); gauge_pt(tl, 455.0f, 420.5f); gauge_pt(tr, 506.0f, 420.5f);
             gauge_quad(f, &word, bl, br, tl, tr, tint);
         }
     }

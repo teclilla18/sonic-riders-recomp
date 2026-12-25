@@ -4986,3 +4986,10 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   countdown, boost, after. The game itself hides the speed digits in the air (same without the bar).]
 - Picture presets reset the frame rate (user): preset_values() set pc_fps = 0 and framerate = Auto; both lines removed
   (settings.c). [implemented; built, not tested in the menu]
+- Boost bar, third round (user): the burst behind the button a red gradient, the button's disc a glossy red (its red pixels
+  repainted at load with a shine, the letter kept); the plate lowered to y 441-461 so it runs under the rear-view marks at the
+  bottom centre (the pod grows down to it, the speed window stays at the game's digits); the button and the word sit right of
+  those marks; with the bar on screen the countdown's hint line goes above the start dial (gx_render.c charge_gauge_draw).
+  [tested: PC pictures. Sonic 4:3 (countdown with dial, boost, after, nearly empty in the air), Shadow 1720x720 fit, Blaze
+  16:9, Amy and Silver on boards (the game's own air meter untouched), no crash in five races. Not covered: split screen
+  (by design the game's meter), online, phones and consoles, playing by hand.]
