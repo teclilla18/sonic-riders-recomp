@@ -1093,15 +1093,21 @@ static VkPipeline gx_pipe(uint64_t key) { return pipe_get(key); }
 static int g_async_pipes;  /* SR_VK_ASYNC=0/1; default on PowerVR */
 static unsigned g_fr_skip, g_skip_sum;
 #ifndef __SWITCH2__
-static SDL_Thread* g_aw_thread;
-static _Atomic int g_aw_running, g_aw_cancel;
+/* several helpers (#45, fix2 log: one helper at 1.5-2 s a pipeline left a race start blue for half a minute).
+ * A slot's thread ends when the queue is empty and is started again by the next key. SR_VK_ASYNC_THREADS=1-4;
+ * default: the cores the game's own threads do not use, 3 at most. */
+#define AW_MAX 4
+static SDL_Thread* g_aw_thread[AW_MAX];
+static int g_aw_alive[AW_MAX];  /* under g_pw_lock: this slot's thread is in its loop */
+static int g_aw_want;
+static _Atomic int g_aw_cancel;
 static uint64_t* g_aq;  /* keys waiting for the helper (under g_pw_lock) */
 static uint32_t g_aq_n, g_aq_cap;
 static uint64_t* g_apend;  /* keys asked for and not yet handed back (render thread only) */
 static uint32_t g_apend_n, g_apend_cap;
 
 static int async_thread(void* arg) {
-    (void)arg;
+    int slot = (int)(intptr_t)arg;
 #ifdef __ANDROID__
     t_vk_thread = 1;  /* a driver crash here is caught by the fast-path self-test like the render thread's */
 #endif
@@ -1109,8 +1115,8 @@ static int async_thread(void* arg) {
     for (;;) {
         mtx_lock(&g_pw_lock);
         if (!g_aq_n || g_aw_cancel) {
-            g_aq_n = 0;
-            g_aw_running = 0;
+            if (g_aw_cancel) g_aq_n = 0;
+            g_aw_alive[slot] = 0;
             mtx_unlock(&g_pw_lock);
             return 0;
         }
@@ -1135,10 +1141,11 @@ static int async_thread(void* arg) {
 
 static void async_stop(void) {  /* from prewarm_stop: before teardown or a format change */
     g_aw_cancel = 1;
-    if (g_aw_thread) {
-        SDL_WaitThread(g_aw_thread, NULL);
-        g_aw_thread = NULL;
-    }
+    for (int i = 0; i < AW_MAX; i++)
+        if (g_aw_thread[i]) {
+            SDL_WaitThread(g_aw_thread[i], NULL);
+            g_aw_thread[i] = NULL;
+        }
     g_aq_n = 0;
     g_apend_n = 0;  /* asked again by the next draw that needs them */
     g_aw_cancel = 0;
@@ -1173,19 +1180,35 @@ static VkPipeline gx_pipe_async(uint64_t key) {  /* render thread: the pipeline,
         g_aq = realloc(g_aq, g_aq_cap * sizeof *g_aq);
     }
     g_aq[g_aq_n++] = key;
-    int start = !g_aw_running;
-    if (start) g_aw_running = 1;
+    if (!g_aw_want) {
+        const char* e = getenv("SR_VK_ASYNC_THREADS");
+        g_aw_want = e ? atoi(e) : SDL_GetCPUCount() - 5;
+        if (g_aw_want > (e ? AW_MAX : 3)) g_aw_want = e ? AW_MAX : 3;
+        if (g_aw_want < 1) g_aw_want = 1;
+        rt_log("[vk] background pipelines: up to %d at a time", g_aw_want);
+    }
+    int alive = 0, slot = -1;
+    for (int i = 0; i < g_aw_want; i++) {
+        if (g_aw_alive[i]) alive++;
+        else if (slot < 0) slot = i;
+    }
+    if (slot >= 0) g_aw_alive[slot] = 1;
     mtx_unlock(&g_pw_lock);
-    if (start) {
-        if (g_aw_thread) SDL_WaitThread(g_aw_thread, NULL);  /* the last one has finished its queue */
-        g_aw_thread = SDL_CreateThreadWithStackSize(async_thread, "vk-async", 8u << 20, NULL);
-        if (!g_aw_thread) {  /* no thread: build it here, as without this mode */
+    if (slot >= 0) {
+        if (g_aw_thread[slot]) SDL_WaitThread(g_aw_thread[slot], NULL);  /* it has left its loop */
+        g_aw_thread[slot] = SDL_CreateThreadWithStackSize(async_thread, "vk-async", 8u << 20, (void*)(intptr_t)slot);
+        if (!g_aw_thread[slot]) {
             mtx_lock(&g_pw_lock);
-            g_aq_n = 0;
-            g_aw_running = 0;
+            g_aw_alive[slot] = 0;
+            int take = 0;
+            if (!alive)  /* no helper at all: build it here, as without this mode */
+                for (uint32_t i = 0; i < g_aq_n; i++)
+                    if (g_aq[i] == key) { g_aq[i] = g_aq[--g_aq_n]; take = 1; break; }
             mtx_unlock(&g_pw_lock);
-            g_apend_n--;
-            return pipe_get(key);
+            if (take) {
+                g_apend_n--;
+                return pipe_get(key);
+            }
         }
     }
     return VK_NULL_HANDLE;
