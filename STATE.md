@@ -6,6 +6,16 @@ and v0.15.7 race together. All platforms built from the tag; cold Sandbox PASS (
 (PC-assisted app); the Mac game from the build before. Not run: Switch, Switch 2, PS5, iPhone / iPad, No-PC apps.
 **v0.15.6 is RELEASED (2026-12-23, tag at 82da9aab).** Everything below marked "in v0.15.6" is public now.
 
+## Silver, Blaze and the Running Gear boost work (merged to main 2026-12-24, not released)
+
+**Implemented and tested on PC (scripted races, pictures), not accepted yet, nothing by hand, online and other platforms untested:**
+added characters Silver and Blaze (second Player Entry page; docs/notes/custom-characters.md), their boards from the maintainer's
+OBJ files (tools/obj2glb.py), hold to boost and the boost bar for Running Gear (runtime/src/gx_boost_gauge.h,
+docs/notes/running-shoes.md), Shadow's wing rim at 6 copies. Online version 66. Their content (characters/, gear/, voices/)
+is local and outside git; what may ship is listed in docs/notes/release-readiness.md.
+Open: Silver's Player Entry card once seen empty (not reproduced); the wings' frame rate on a large screen is unconfirmed;
+Blaze's hurt line in automatic sections (state 17 left out, an inference); Silver's level 1 attack not reached in a test.
+
 ## Turbulence with Y (2026-12-24, on main, not released)
 
 **Implemented:** option `turb_button`, on by default: a player enters another racer's turbulence with Y; a Y button shows low,
@@ -74,7 +84,7 @@ NET_COMPAT **50** (v0.15.5 was 49): old and new versions cannot meet online, so 
   **Tested** once on
   a 3440x1440 screen (the user saw no black flash). Alt+Tab, scaled displays and multi-monitor not tested.
 - **PS5 alpha** ships with each release (section below).
-- Not in it: Silver and Blaze, the state-sync online mode (`claude/state-sync`).
+- Not in it: the state-sync online mode (`claude/state-sync`). (Silver and Blaze came to main later, see above.)
 - **PowerVR phones** (user: in, 2026-12-23): touch icons in rows (start crash) and the EFB image made to measure (#45).
 
 ## Release build and test

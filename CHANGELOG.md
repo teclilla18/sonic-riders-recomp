@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Two new racers: Silver and Blaze.** They are on a second page of Player Entry (press R). Each has an own board (Psychic Wave,
+  Flame Lance), own voice, own attacks (Silver's in cyan, Blaze's in fire) and Blaze has her own Running Gear. Their models,
+  boards and voices are community work, credited in the README; they come as separate folders next to the game.
+- **Running Gear: hold to boost.** Hold the boost button to keep boosting for as long as the bar lasts; a tap gives 1.5 seconds.
+  The bar is a boost gauge now: no red warning, alarm or shaking when it is low.
+- **Running Gear: a boost bar of its own.** At the bottom left, in place of the air meter at the right. It glows and sparks while
+  you boost, shows what you just spent, flashes when air comes in and shines when full. With a split screen the game's own meter stays.
+- **Shadow's wings no longer slow the game down** while he boosts (his red rim was drawn far too often).
+- **Online version 66:** this version cannot race online with older ones. Update every device you play with.
 - **Turbulence with Y (new option, on):** you are no longer pulled into another racer's turbulence. A Y button shows low on
   your screen while you could ride it; press Y to go in. Computer racers still go in by themselves. Turn it off under
   F1 > Gameplay or on the launcher's Game page to get the original behaviour; Original Rules turns it off too. Online, the
