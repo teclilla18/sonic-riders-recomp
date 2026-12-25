@@ -441,7 +441,7 @@ int shoes_sonic_racer(uint32_t racer) {
 
 /* ---- Sonic's Shoes: boosting on a grind rail (user, 2026-12-24) ----
  * On a rail the game moves a racer at its speed, unchanged, and takes no boosts. Sonic's Shoes boost there: +40 km/h over
- * the grind's own speed (its base), at the boost's normal air cost, tapped or (Hold to boost) held. A tapped boost that
+ * the grind's own speed (its base), at no air cost (user, 2026-12-25), tapped or (Hold to boost) held. A tapped boost that
  * runs out leaves him his momentum: the extra speed only fades slowly; boosting again brings it back to +40, it never
  * piles up. The base is whatever the game makes of the speed: a rail caught from a rail keeps the extra, and what the link
  * adds counts as base. Game state from the racer's own held buttons, in single steps, the same on every machine. */
@@ -611,7 +611,8 @@ void shoes_grind_step(uint32_t racer) {
     if (test) held = test == 2 || now % 97u < 5u ? CHARGE_PAD_B : 0;
     /* with something in the bar he boosts: while held (also when the button was down before the rail), a tap's length at least */
     const int runs = g_grind[seat].timer > 0;
-    const int go = (runs || held) && shoes_hold_pay(racer, runs ? now - g_grind[seat].began : 0u, held);
+    /* free on a rail (user, 2026-12-25): no air is taken and none is needed; a tap still lasts its length */
+    const int go = held || (runs && now - g_grind[seat].began < TAP_STEPS);
     if (go && !runs) {
         g_grind[seat].began = now;
         g_grind[seat].boosts++;

@@ -74,6 +74,8 @@ typedef struct {
     int name_sprite;
     int order;              /* place on the added characters' grid page (then by name); ids follow it */
     char tile[64];          /* grid tile picture (default: the face cut from the card picture) */
+    char map_icon[64];      /* map_icon = <png>: its marker on the course map (default map-icon.png; none: its base's) */
+    int map_rect;           /* 1 = it has a cell of its own on the face sheet (MAP_RECTS) */
     float face[4];          /* face = x y w h, in percent of the card picture (default: found from its top) */
     int has_face;
     uint32_t name_color;    /* name_color = RRGGBB: the name plate's letters (default: from the card picture) */
@@ -405,6 +407,7 @@ static int read_ini(Added* a, const char* dir, const char* folder) {
         else if (!strcasecmp(k, "full_name")) snprintf(a->full_name, sizeof a->full_name, "%s", v);
         else if (!strcasecmp(k, "order")) a->order = atoi(v);
         else if (!strcasecmp(k, "tile")) snprintf(a->tile, sizeof a->tile, "%s", v);
+        else if (!strcasecmp(k, "map_icon")) snprintf(a->map_icon, sizeof a->map_icon, "%s", v);
         else if (!strcasecmp(k, "name_color")) a->has_name_color = sscanf(v, "%x", &a->name_color) == 1;
         else if (!strcasecmp(k, "boost_pass")) a->boost_pass = atoi(v);
         else if (!strcasecmp(k, "boost_sound") || !strncasecmp(k, "attack_sound_", 13)) {
@@ -1134,8 +1137,10 @@ void char_slots_path(Cpu* cpu) {
 }
 
 static void faces_setup(void);
+static void map_icons_setup(void);
 void char_slots_linked(void) {
     faces_setup();
+    map_icons_setup();
     gears_linked();
     if (!g_nadded) return;
     const RecompMove* info = NULL;
@@ -2408,6 +2413,69 @@ static uint8_t* face_make(Added* a) {
         }
     }
     return px;
+}
+
+/* ---- The course map's marker of an added character (user, 2026-12-25: its own instead of its base's).
+ * The map draws each racer with a small coloured head shape from the race HUD's 512 x 512 sheet: sprite-table entry
+ * 0x58 + id, {x, y, w, h}, 18 x 18 (read at 81819380 and 81819BE4; the game's are at y 191, x 74 + 18 x id, and a
+ * second row). An added character with a picture of its own (map_icon = <png>, default map-icon.png in its folder)
+ * gets an empty cell of that sheet and a rectangle in free RAM; without one it keeps its base's. Render only.
+ * Cells used on the USA sheet: 2 (many more are empty). */
+#define MAP_SHEET "tex1_512x512_6e2a2924575e9af0_ecfcbd9527f0f358_9"
+#define MAP_RECTS 0x81AF6E00u  /* 16 bytes per added character, between WORD_MARKS and FACE_RECTS */
+enum { MAPI_W = 18, MAPI_H = 18 };
+static const int k_map_cells[][2] = {{236, 41}, {260, 41}};
+static uint8_t* g_map_px[MAX_ADDED];
+
+static uint8_t* map_icon_make(Added* a) {
+    char path[700];
+    int w, h, n;
+    snprintf(path, sizeof path, "%s/%s", a->dir, a->map_icon[0] ? a->map_icon : "map-icon.png");
+    uint8_t* src = stbi_load(path, &w, &h, &n, 4);
+    if (!src) return NULL;
+    uint8_t* px = calloc((size_t)MAPI_W * MAPI_H, 4);
+    if (px && w > 0 && h > 0) {  /* fitted whole into the cell, centred, each texel the average of what it covers */
+        const float k = fminf((float)MAPI_W / (float)w, (float)MAPI_H / (float)h), s = k > 1.0f ? 1.0f : k;
+        const int ow = (int)((float)w * s + 0.5f), oh = (int)((float)h * s + 0.5f), ox = (MAPI_W - ow) / 2, oy = (MAPI_H - oh) / 2;
+        for (int y = 0; y < oh; y++)
+            for (int x = 0; x < ow; x++) {
+                const int x0 = (int)((float)x / s), x1 = (int)((float)(x + 1) / s), y0 = (int)((float)y / s), y1 = (int)((float)(y + 1) / s);
+                unsigned acc[4] = {0, 0, 0, 0}, cnt = 0;
+                for (int yy = y0; yy < (y1 > y0 ? y1 : y0 + 1) && yy < h; yy++)
+                    for (int xx = x0; xx < (x1 > x0 ? x1 : x0 + 1) && xx < w; xx++) {
+                        const uint8_t* q = src + 4 * ((size_t)yy * (size_t)w + (size_t)xx);
+                        acc[0] += q[0] * q[3]; acc[1] += q[1] * q[3]; acc[2] += q[2] * q[3]; acc[3] += q[3]; cnt++;
+                    }
+                uint8_t* d = px + 4 * ((size_t)(oy + y) * MAPI_W + (size_t)(ox + x));
+                if (cnt && acc[3]) { d[0] = (uint8_t)(acc[0] / acc[3]); d[1] = (uint8_t)(acc[1] / acc[3]); d[2] = (uint8_t)(acc[2] / acc[3]); d[3] = (uint8_t)(acc[3] / cnt); }
+            }
+    }
+    stbi_image_free(src);
+    return px;
+}
+
+static void map_icons_setup(void) {
+    int cell = 0;
+    for (int k = 0; k < g_nadded && cell < (int)(sizeof k_map_cells / sizeof k_map_cells[0]); k++) {
+        if (!g_map_px[k]) g_map_px[k] = map_icon_make(&g_added[k]);
+        if (!g_map_px[k]) continue;
+        gx_sheet_overlay(MAP_SHEET, k_map_cells[cell][0], k_map_cells[cell][1], MAPI_W, MAPI_H, g_map_px[k]);
+        const uint32_t r = MAP_RECTS + (uint32_t)k * 16u;
+        st32(r, (uint32_t)k_map_cells[cell][0]);
+        st32(r + 4, (uint32_t)k_map_cells[cell][1]);
+        st32(r + 8, MAPI_W);
+        st32(r + 12, MAPI_H);
+        g_added[k].map_rect = 1;
+        rt_log("[chars] %s: map marker in cell %d,%d", g_added[k].name, k_map_cells[cell][0], k_map_cells[cell][1]);
+        cell++;
+    }
+}
+/* patches.txt: the sprite-table entry of a racer's map marker */
+uint32_t char_slots_map_cell(uint32_t racer, uint32_t cell) {
+    if (racer < RACERS || racer >= RACERS + 8u * RACER_SIZE) return cell;
+    const uint32_t id = ld8(racer + 0xBAu);
+    if (id < FIRST_ADDED || id >= FIRST_ADDED + (uint32_t)g_nadded || !g_added[id - FIRST_ADDED].map_rect) return cell;
+    return MAP_RECTS + (id - FIRST_ADDED) * 16u;
 }
 
 /* boot (char_slots_linked): one free cell per added character, in order; the rectangles in free RAM */

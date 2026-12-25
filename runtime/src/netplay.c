@@ -2174,6 +2174,8 @@ static uint32_t racer_for_port(int port) {
 }
 void f_800E2724(Cpu* c);
 void gx_solo_hud_tag(unsigned tag);
+static unsigned hud_tag_now;  /* the HUD tag in force (0 = none), so a piece's own flag can be set and taken back */
+static void hud_tag(unsigned tag) { hud_tag_now = tag; gx_solo_hud_tag(tag); }
 
 void online_hud_gauge_task(uint32_t first) {
     hud_tasks[HUD_GAUGE][0] = first;
@@ -2224,7 +2226,7 @@ uint32_t online_hud_begin(uint32_t base, int group) {
     }
     for (int port = 0; port < MAXP; port++) {
         if (!task || task != hud_tasks[group][port]) continue;
-        gx_solo_hud_tag(port + 1);
+        hud_tag(port + 1);
         hud_racer = racer_for_port(port);
         if (!hud_racer) hud_racer = base;
         if (group == HUD_PERSONAL && (g_frame == 5299 || g_frame == 11999) && getenv("SR_HUDTRACE"))
@@ -2266,7 +2268,7 @@ void online_result_begin(unsigned index) {
     uint32_t pad = ld32(racer);
     if (pad < GAME_PAD_BASE || pad >= GAME_PAD_BASE + (big_room() ? g_ports : SI_PORTS) * GAME_PAD_SIZE) return;
     hud_racer = racer;
-    gx_solo_hud_tag(1 + (pad - GAME_PAD_BASE) / GAME_PAD_SIZE);
+    hud_tag(1 + (pad - GAME_PAD_BASE) / GAME_PAD_SIZE);
 }
 
 /* The speed trail samples the preceding full-frame EFB copy. Each racer keeps
@@ -2278,7 +2280,7 @@ uint32_t online_trail_quad(uint32_t quad, uint32_t racer, unsigned views) {
     for (int port = 0; port < (big_room() ? g_ports : SI_PORTS); port++) {
         if (ld32(racer) != GAME_PAD_BASE + GAME_PAD_SIZE * (unsigned)port) continue;
         hud_racer = racer;
-        gx_solo_hud_tag(port + 1);
+        hud_tag(port + 1);
         return ld32(0x819E8898u);
     }
     return quad;
@@ -2293,8 +2295,8 @@ static void racer_tag(uint32_t racer, unsigned flags) {
     hud_racer = racer;
     unsigned ports = big_room() ? g_ports : SI_PORTS;
     /* Low four bits are one-based ports. Reserve 15 for non-player draws. */
-    gx_solo_hud_tag(flags | (pad >= GAME_PAD_BASE && pad < GAME_PAD_BASE + ports * GAME_PAD_SIZE
-                             ? 1 + (pad - GAME_PAD_BASE) / GAME_PAD_SIZE : 15));
+    hud_tag(flags | (pad >= GAME_PAD_BASE && pad < GAME_PAD_BASE + ports * GAME_PAD_SIZE
+                     ? 1 + (pad - GAME_PAD_BASE) / GAME_PAD_SIZE : 15));
 }
 /* the scene renderer places these icons from the racer's split view: gx_render.c moves this machine's own ones
  * with its view (GX_HUD_SEAT_QUARTER) */
@@ -2339,9 +2341,25 @@ void online_trick_begin(uint32_t work) {
 
 void online_hud_end(void) {
     if (hud_racer) {
-        gx_solo_hud_tag(0);
+        hud_tag(0);
         hud_racer = 0;
     }
+}
+
+/* The rear-view icons: the faces of the racers close behind, on the black ruler at the bottom middle of a view. The
+ * racer tag code draws them in its racer loop, three sprite calls per HUD kind (solo HUD 8183377C: 81834718,
+ * 818347DC, 81834938; split-screen HUDs 8182DAC8: 8182EC78, 8182ED3C, 8182EEA4; patches.txt). They come from the
+ * racer tag sheet and, in a split view, are drawn inside the view's own viewport, so the one-picture online views
+ * took them for head tags: in a 2-player room they floated around the middle of the screen (user, 2026-12-24), with
+ * more players they were not drawn. And in a wide screen mode, online or not, one that slid past the ruler's end
+ * went to the screen's edge. Their draws carry GX_HUD_REAR_ICON, and gx_render.c keeps them on the ruler
+ * (ownview_frame, solo_camera_frame, wide_anchor). Presentation only: a host marker, the same on every machine,
+ * in every race (offline too). SR_TEST_NOREARFIX=1 (comparison runs): no flag, as before. */
+void hud_rear_icon(int on) {
+    static int off = -1;
+    if (off < 0) off = getenv("SR_TEST_NOREARFIX") != NULL;
+    if (off) return;
+    gx_solo_hud_tag(on ? hud_tag_now | 0x20u : hud_tag_now);  /* 0x20 = GX_HUD_REAR_ICON */
 }
 /* an online session is under way (not ended): the host-clock backstops (sched.c alarm, vi.c retrace)
  * must not decide anything then, since the other machine's clock differs; a stall only slows the game */

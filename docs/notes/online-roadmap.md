@@ -333,6 +333,34 @@ Nothing goes public (main, release, deployed server) without the user's OK.
   at the same height as in the 1P race; only the fill differs (air used) [confirmed on PC: fine].
   **Open, older than these changes**: the 4th copy's picture in a 4P PC room has its HUD pulled in and the race
   timer under the map (also in the old m3-tags-4p capture) [uncertain cause: seat 4 / view 3 placement].
+- **Rear-view icons (2026-12-25).** The faces of the racers close behind, on the black ruler at the bottom middle,
+  are another piece the one-picture views misplaced (user, 2026-12-24: "around the middle of the screen"). They are
+  not a task of their own: the racer tag code draws them in its racer loop, after a racer's head tag, with three
+  sprite calls (helper 80008C3C) per HUD kind: solo HUD tag function 8183377C at 81834718 /
+  818347DC / 81834938, split-screen tag function 8182DAC8 (called by the 2-player HUD 8182FEEC and the 3-4 player
+  HUD 8182B474) at 8182EC78 / 8182ED3C / 8182EEA4. Found with `SR_OVLOG` (2-player draws by viewport) and a
+  temporary marker at each sprite call. They come from the racer tag sheet, so both views took them for head tags:
+  - **2 players (gx_render.c ownview_frame):** the split HUD draws them inside the player's half viewport (centre
+    y -0.508 of the half, x -0.5..0.5, size by distance). 2D in the own half "follows the 3D" (y scale 0.5 about
+    the middle), which is right for head tags; the icons landed at y -0.25 of the screen while the ruler, a
+    full-screen HUD piece, went to the bottom [confirmed, PC, both seats].
+  - **3-8 players (solo_camera_frame):** the seat's solo HUD pass lays them out as in a 1-player race, already in
+    the right place; the racer-tag rule then treated them as head tags (twice the distance from the middle, which
+    is below the screen, or left out) [likely, from the code]. Seen: no icons at all [confirmed, PC 3 copies: none
+    through the countdown, where the fixed build shows them on every seat].
+  Fix: their draws carry `GX_HUD_REAR_ICON` (0x20 on the HUD seat marker; netplay.c `hud_rear_icon`, six patch
+  points). ownview_frame moves a flagged draw with the ruler (y' = y / 2 - 0.5, own size); solo_camera_frame keeps a
+  flagged draw of this seat where it is (other seats' are hidden by their seat as before); wide_anchor keeps
+  flagged draws with the middle (an icon slides past the ruler's ends, x up to +-0.5: past the 0.3 dead zone a wide
+  mode sent it to the screen's edge). Presentation only (a host marker, no game memory): no NET_COMPAT change.
+  The flag is set in every race, offline too (user, 2026-12-25: "Fix offline too"), because the dead-zone jump was
+  the same offline: 1-player demo in a 16:9 window, the icon lay over the lap plate at the left edge; now it sits
+  by the ruler's end [confirmed, same frames with and without the flag: only the icon's place differs]. Local
+  split screen is pixel-identical with and without the flag, icons past the dead zone included [confirmed, 2-player
+  demo]. Tests: `SR_REARSHOT=<n>` (a picture whenever an own icon is drawn), `SR_TEST_NOREARFIX=1` (no flag: the
+  old picture, same build).
+  **Open:** 4 and 8 copies were not run (three test games at most on the PC); seats 5-8 use the same solo HUD pass
+  [likely fine, untested].
 
 ### Milestone 1 notes (2026-11-28)
 

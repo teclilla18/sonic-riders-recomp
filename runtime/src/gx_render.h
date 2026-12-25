@@ -22,6 +22,8 @@ extern "C" {
 #define GX_ENTRY_PREVIEW_AIR_SHOES 0x100u /* share the native card panel projection */
 #define GX_ENTRY_PREVIEW_SEAT_SHIFT 2 /* one-based local seat in the upper bits */
 #define GX_XR_HUD_SEAT 0x7B   /* host FIFO marker: 0 outside the personal solo HUD, else seat + 1 */
+#define GX_HUD_SEAT_QUARTER 0x10u /* + this: placed from the racer's split view (netplay.c online_racer_tag) */
+#define GX_HUD_REAR_ICON 0x20u    /* + this: a rear-view icon, laid out on its view's ruler (netplay.c hud_rear_icon) */
 #define EFB_WIDTH 640
 #define EFB_HEIGHT 528
 

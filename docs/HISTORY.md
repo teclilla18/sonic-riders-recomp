@@ -5196,3 +5196,45 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   PC host: same places, 3,597 menu checksums equal [confirmed on hardware].
 - The pacing changes on hardware: the PC shows the Switch's racer 2-3 frames old in the race (7-9 before).
 - Not tested on the Switch: Blaze and the added gears in a race, docked, overclocked, by hand.
+- Course-map markers of added characters (user: Silver's and Blaze's as in Zero Gravity). Found by swapping the id at one
+  load site at a time (a research switch, removed): the map takes sprite-table entry 0x58 + id {x, y, w, h}, read at
+  81819380 and 81819BE4: an 18 x 18 coloured head shape on the race HUD's 512 x 512 sheet (y 191, x 74 + 18 x id, and a
+  second row). character.ini `map_icon = <png>` (default map-icon.png): the picture goes into an empty cell of that sheet
+  (gx_sheet_overlay now also serves 512 x 512 sheets) and `char_slots_map_cell` points the map at it; without a picture the
+  base's marker stays. The optional converter writes map-icon.png from the player's Zero Gravity disc (zg_build_characters
+  MAP_ICONS: cells of the 128 x 128 sheet in G2DE.P), with the voices (--voices-only does both). [tested: PC pictures, both
+  markers on the map; a folder without the pictures shows the base's as before]
+- Sonic's Shoes on a rail (user, 2026-12-25). (1) The boost's view was "really sudden and jarring": it now glides open
+  (boost_hold.c: `g_fov_soft`, the view follows its target by 14 % a frame, towards +51 % and settling at +47 %) and glides
+  back over 40 frames on a softer curve; a boost on the road still snaps open as before. [tested: PC pictures of the view
+  widening over several frames with SR_GRINDTEST=3; the way back not pictured] (2) The rail boost takes no air and needs
+  none (shoes_gear.c: `go = held || a tap's length`). NET_COMPAT 69. [tested: PC, AI race with SR_GRINDTEST=2 and
+  SR_GRINDLOG=1: air 100000 on every line through two rail boosts]
+- Boost bar: two of the air meter's own animations still played where the meter had been (user): the glow while a jump is
+  charged (A held) and the swirl when air comes in. They are effect pictures of the HUD sheet drawn over the meter's frame:
+  64 x 64 cells in the rows at y 256 and 320 (the glow's frames) and a 55 x 23 ring at 238,0 (the swirl). Those drawn over
+  the frame, above the speed, are folded away with the meter (gx_boost_gauge.h); the start bonus's words and numbers, which
+  pass over the same place, stay. `SR_BOOSTBARLOG=1` lists what was hidden. [tested: PC pictures, Sonic's Shoes holding A
+  and at a level up: neither shows; the same on a board: the game's meter and both animations as before]
+
+## 2026-12-25 · Online: rear-view face icons back on the ruler
+
+- **Wrong:** in an online race the faces of the racers close behind were not on the black ruler at the bottom
+  middle. 2 players: they floated around the middle of the screen (user, 2026-12-24). 3 players: not drawn at all.
+  [confirmed, PC: 2 and 3 copies on one machine, main 637d3587; rooms by `tools/test_online_start.py`]
+- **Cause:** the icons are drawn by the racer tag code, from the racer tag sheet. ownview_frame (2 players) moved
+  them with the 3D picture like head tags; solo_camera_frame (3-8 players) spread or dropped them as head tags.
+  Details and addresses: docs/notes/online-roadmap.md "Rear-view icons".
+- **Fix:** the six sprite calls flag their draws (`hud_rear_icon`, `GX_HUD_REAR_ICON`); the 2-player view moves a
+  flagged draw with the ruler, the 3-8 player view keeps it where its seat's HUD put it, and a wide screen mode
+  keeps it with the middle. Drawing only: no NET_COMPAT change.
+- **Offline too (user: "Fix offline too"):** offline in a 16:9 window an icon past the ruler's end went to the
+  screen's edge (the wide mode's dead zone) [confirmed on main]. The flag is set in every race, so the same rule
+  keeps it by the ruler.
+- **Tested (PC, 1280x720 window):** 2 and 3 copies, every seat, boards and Running Gear (`--extras <play folder>`,
+  new, puts the custom files in every copy's folder), pictures with `SR_REARSHOT`: icons on the ruler's line, the
+  other HUD pieces where they were, all checksums equal. `SR_TEST_NOREARFIX=1` gives the old picture. Offline attract
+  demos, the same frames with and without the flag: 1-player frames differ only in the icon's place, split-screen
+  frames are identical. [confirmed]
+- **Not tested:** 4 and 8 copies (three test games at most on this PC) [likely fine: same solo HUD pass as 3];
+  a 4:3 window offline [no wide-mode placing there]; other platforms; the state-sync mode; a game with the user.
