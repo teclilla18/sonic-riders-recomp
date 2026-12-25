@@ -655,6 +655,9 @@ the draws of kinds 2 and 3, gx_charge_aura.h `fire_prop_flush` draws the flames.
 - Voice.ini event `land` = a bad landing: a trick that lands with the lowest rank (C, +0x9FF = 0), from the same
   rank hook as `trick` (rank A or better = a good landing). The jump at the start line lands with a rank too, so a
   start without a dash says the `land` line [tested: PC log]. (First wired to the game's line 11; dropped.)
+- Voices from Zero Gravity are an extra for players who own that disc, never needed: `tools/zg_build_characters.py <DATA> <out>
+  --templates tools/zg_templates [--voices-only]` writes voices/<Name>/p06-zero-gravity/ (the clips named by the template's
+  voice.ini: Silver's walk-up line E_sv_05, Blaze's picks). Without that folder the character just has no line there.
 - `tools/zg_voice.py <folder with Image2.cvm> <out> [--list] [--banks=E41,...] [--spoken=E_bl]`: a Zero Gravity
   character's own voice from the player's disc as WAV. Race sounds: <language><30 + n>.DAT, 13 banks of 14 samples
   (E30-E42) for the main cast plus smaller ones (E44-E48, E50-E68); `gcax` DTPK: sample table at the offset stored

@@ -5023,3 +5023,12 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - Added gears' pictures (user's marked Blue Star: front at the bottom left, back up to the right): yaw back to -58 (my
   change to 122 had turned them round), and no crease lines (they scribbled over a finely modelled board's texture).
   [tested: PC pictures of both cards]
+- Late 2026-12-24, five requests. (1) Picture page: Display sits right under the presets and the graphics load (menu.cpp
+  tab_picture_pc). [built, not looked at in the menu] (2) Running Gear's boost drained too fast: RS_BOOST_TANK_PERCENT 44 ->
+  37 (a full bar about five and a half seconds); NET_COMPAT 67. [built; the drain time was not measured] (3) Added gears'
+  pictures reach where Blue Star's art does: roll 19, fill 0.90. [tested: PC pictures beside Blue Star] (4) Silver's line on
+  the walk to the start: his own from Zero Gravity (E_sv_05), made by the optional converter: `tools/zg_build_characters.py
+  ... --voices-only` writes voices/<Name>/p06-zero-gravity/ from the player's own disc with the voice.ini of
+  tools/zg_templates/voices (Blaze's picks are there too). [tested: PC log "racer 0 intro: clip 26 of Silver"]
+  (5) Without Zero Gravity nothing changes: a content folder without the p06 folders raced Silver and Blaze to the end
+  with no error, the intro silent. [tested: PC, two scripted races]

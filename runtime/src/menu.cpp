@@ -630,6 +630,38 @@ static void tab_picture_pc() {
         }
     } else note("Race with this menu closed for a few seconds to see how hard the graphics card is working.");
 
+    /* ---- Display: right under the presets and the graphics load (user, 2026-12-24) ---- */
+    char dsum[64];
+    snprintf(dsum, sizeof dsum, "%dx  %s", s.pc_scale, s.screen == SCREEN_FIT ? "Fit to screen" : s.screen == SCREEN_WIDE ? "16:9" : "4:3");
+    if (section_row(0, "Display", dsum, "Window, screen shape, camera width and how sharp the game is drawn.")) {
+#ifdef PIC_WINDOW
+        sub("WINDOW");
+        if (window_mode_rows(&s.fullscreen)) settings_apply();
+#endif
+        sub("SCREEN SHAPE");
+        static const int modes[3] = {SCREEN_4_3, SCREEN_WIDE, SCREEN_FIT};
+        static const char* const tips[3] = {
+            "The original 4:3 picture with black bars at the sides.",
+            "Always a 16:9 picture, drawn wider, not stretched, HUD at its edges. On an ultrawide monitor it has black "
+            "bars at the sides, handy for recording 16:9 videos.",
+            "The cameras see as wide as your screen (16:9, 21:9 ultrawide, 32:9), drawn wider, not stretched. "
+            "The HUD moves to the edges."};
+        for (int i = 0; i < 3; i++)
+            if (radio(settings_screen_name(modes[i]), s.screen == modes[i], tips[i])) { s.screen = modes[i]; settings_apply(); }
+        if (settings_wide_k_fixed() && !netplay_in_session()) note("The camera shape is fixed for this recording or replay.");
+        sub("RESOLUTION");
+        char fmt[48];
+        snprintf(fmt, sizeof fmt, "%%dx  (%dx%d)", 640 * s.pc_scale, 528 * s.pc_scale);
+        pslider("##pcscale", &s.pc_scale, PC_SCALE_MIN, PC_SCALE_MAX, fmt,
+                "The size the game is drawn at, in times the GameCube's 640x528. 2x suits 1080p, 3x 1440p, 4x 4K. "
+                "Cost: the biggest of all. With DLSS or FSR the game draws smaller and rebuilds this size.");
+        sub("CAMERA WIDTH");
+        pslider("##fov", &s.fov, FOV_MIN, FOV_MAX, "Field of view %d%%",
+                "How much the cameras see; 100% is the game's own view. Cost: none.");
+        pslider("##shoes_fov", &s.shoes_fov, FOV_MIN, FOV_MAX, "With Running Gear %d%%",
+                "In a race with Running Gear the camera uses this width instead. 120% shows the runners best.");
+    }
+
     /* ---- 2. quality: one level per group, as in other games' graphics menus ---- */
     heading("Quality");
     for (int g = 0; g < PG_GROUPS; g++) {
@@ -723,36 +755,6 @@ static void tab_picture_pc() {
         ImGui::TextWrapped("%s", pc->gpu);
         ImGui::Text("%dx drawn   %dx shown   ~%d MiB", pc->scale, pc->output, pc->targets_mb);
         if (pc->samples && pc->level) ImGui::TextUnformatted("Now: drawn smaller to keep up");
-    }
-
-    snprintf(sum, sizeof sum, "%dx  %s", s.pc_scale, s.screen == SCREEN_FIT ? "Fit to screen" : s.screen == SCREEN_WIDE ? "16:9" : "4:3");
-    if (section_row(0, "Display", sum, "Window, screen shape, camera width and how sharp the game is drawn.")) {
-#ifdef PIC_WINDOW
-        sub("WINDOW");
-        if (window_mode_rows(&s.fullscreen)) settings_apply();
-#endif
-        sub("SCREEN SHAPE");
-        static const int modes[3] = {SCREEN_4_3, SCREEN_WIDE, SCREEN_FIT};
-        static const char* const tips[3] = {
-            "The original 4:3 picture with black bars at the sides.",
-            "Always a 16:9 picture, drawn wider, not stretched, HUD at its edges. On an ultrawide monitor it has black "
-            "bars at the sides, handy for recording 16:9 videos.",
-            "The cameras see as wide as your screen (16:9, 21:9 ultrawide, 32:9), drawn wider, not stretched. "
-            "The HUD moves to the edges."};
-        for (int i = 0; i < 3; i++)
-            if (radio(settings_screen_name(modes[i]), s.screen == modes[i], tips[i])) { s.screen = modes[i]; settings_apply(); }
-        if (settings_wide_k_fixed() && !netplay_in_session()) note("The camera shape is fixed for this recording or replay.");
-        sub("RESOLUTION");
-        char fmt[48];
-        snprintf(fmt, sizeof fmt, "%%dx  (%dx%d)", 640 * s.pc_scale, 528 * s.pc_scale);
-        pslider("##pcscale", &s.pc_scale, PC_SCALE_MIN, PC_SCALE_MAX, fmt,
-                "The size the game is drawn at, in times the GameCube's 640x528. 2x suits 1080p, 3x 1440p, 4x 4K. "
-                "Cost: the biggest of all. With DLSS or FSR the game draws smaller and rebuilds this size.");
-        sub("CAMERA WIDTH");
-        pslider("##fov", &s.fov, FOV_MIN, FOV_MAX, "Field of view %d%%",
-                "How much the cameras see; 100% is the game's own view. Cost: none.");
-        pslider("##shoes_fov", &s.shoes_fov, FOV_MIN, FOV_MAX, "With Running Gear %d%%",
-                "In a race with Running Gear the camera uses this width instead. 120% shows the runners best.");
     }
 
     int lit = !!s.remaster + !!s.auto_exposure + !!s.bloom + !!s.sun_rays + !!s.pc_scatter + !!s.sun_shadows +

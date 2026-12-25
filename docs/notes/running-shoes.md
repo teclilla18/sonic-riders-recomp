@@ -375,8 +375,8 @@ blue; the tool rewrites them to sRGB [tested: PC race pictures beside the user's
 ## Boost cost, hits in the air, rail boost look (2026-12-24, user)
 
 - **Hold to boost, as in Sonic Frontiers** (`shoes_hold_pay`, `boost_hold.c shoes_tick`): a player boosts while B or X is held; a tap runs
-  90 steps (1.5 s). Starting costs nothing by itself: every step takes tank x 44 % / 120 (`RS_BOOST_TANK_PERCENT`; 33 % was too cheap), so a
-  full bar lasts four and a half seconds at every level and a tap takes a third of it; any air left can start one. An interrupted boost goes
+  90 steps (1.5 s). Starting costs nothing by itself: every step takes tank x 37 % / 120 (`RS_BOOST_TANK_PERCENT`; 33 % was too cheap, 44 % too dear), so a
+  full bar lasts about five and a half seconds at every level and a tap takes 28 % of it; any air left can start one. An interrupted boost goes
   on while the button stays down; an emptied bar needs a new press. Independent of the Hold to boost option. Computer racers keep the game's
   two seconds, paid at once. Ordinary gear: unchanged.
   - A press is remembered for 12 steps (`TAP_MEMORY`, `shoes_boost_pressed`): a tap in a step in which the game takes no boost (the air

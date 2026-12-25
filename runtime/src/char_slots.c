@@ -1747,9 +1747,9 @@ static void gear_cards_extend(Cpu* c, uint32_t td, uint32_t sp, uint32_t tmpl, u
             }
             if (!g->card_px && g->glb) {
                 /* the board from above its side as the game's own board pictures show theirs (Blue Star): its front near,
-                 * at the bottom left, its back up to the right (user's marked picture, 2026-12-24). No crease lines: on a
+                 * at the bottom left, its back up to the right, lying as flat and reaching as far as Blue Star's art does (user's marked picture, 2026-12-24). No crease lines: on a
                  * finely modelled board they scribbled over its texture. */
-                static const GearIconView view = {.yaw = -58.0f, .pitch = 38.0f, .roll = 28.0f, .fill = 0.95f, .ink = 0.8f,
+                static const GearIconView view = {.yaw = -58.0f, .pitch = 38.0f, .roll = 19.0f, .fill = 0.90f, .ink = 0.8f,
                                                   .crease = -1.0f};
                 uint8_t* px = calloc((size_t)GEAR_PIC * GEAR_PIC, 4);
                 snprintf(path, sizeof path, "%s/gear.glb", g->dir);
