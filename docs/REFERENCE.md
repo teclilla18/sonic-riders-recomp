@@ -53,6 +53,7 @@ where code lives: [MAP.md](MAP.md). Open only the note you need, and grep inside
 | [notes/vita-research.md](notes/vita-research.md) | Investigation | PS Vita scene (2026-11-03): HENlo/Enso, VitaSDK, vitaGL/GXM, Vita recomp ports, CPU estimate, remote control (vitacompanion), probe build |
 | [archive/recon-2026-10.md](archive/recon-2026-10.md) | Historical | first recon, the superseded matching-decomp plan, original debugging and Eden notes, recon-era open questions |
 | [archive/history-2026-10-16_to_25.md](archive/history-2026-10-16_to_25.md) | Historical | HISTORY entries 2026-10-16 to 2026-10-25 |
+| [archive/history-2026-10-26_to_12-01.md](archive/history-2026-10-26_to_12-01.md) | Historical | HISTORY entries 2026-10-26 to 2026-12-01 |
 
 Kinds: **Reference** = maintained, current; **Historical** = true when written, "current" / "next" in it meant then;
 **Investigation** = analysis of a problem and its evidence limits; **Draft** = design or research, not evidence of
