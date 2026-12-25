@@ -5,7 +5,7 @@
 The biggest update so far: online play rebuilt from the ground up, two new racers, a reworked Running Gear and
 achievements for everyone.
 
-**Online version 71:** v0.16.0 cannot race online with older versions. Update every device you play with.
+**Online version 72:** v0.16.0 cannot race online with older versions. Update every device you play with.
 
 ### 🌐 Online, rebuilt
 
@@ -23,6 +23,8 @@ achievements for everyone.
 - **Back on Mode Select leaves the room**, like "Return to Main Menu" in the menu.
 - **The faces of the racers right behind you are back on the ruler** at the bottom of the screen. In a 2-player room
   they floated in the middle of the screen; with 3 or more players they were missing.
+- **Silver and Blaze online:** a room offers them when every player in it has them. If someone does not, the room
+  races without them (the third row is not shown) instead of ending with "the games no longer matched".
 - **A race with Silver next to Shadow on his Running Gear no longer stops while loading.**
 
 ### 🦔 Two new racers: Silver and Blaze

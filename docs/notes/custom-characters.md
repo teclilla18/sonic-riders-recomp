@@ -756,3 +756,24 @@ the draws of kinds 2 and 3, gx_charge_aura.h `fire_prop_flush` draws the flames.
   nothing is renamed (one file is loaded under that name; the added character then uses its base's own set).
   [tested: PC, three copies, Silver + Shadow on Shadow's Shoes + Sonic's Shoes, 3 lockstep races, checksums equal;
   the state-sync room that stopped before runs.]
+
+## A room where not every machine has the same added characters (2026-12-25)
+
+- **Found** while preparing v0.16.0 (testers on PC with Silver and Blaze, testers on the No-PC app without): the join
+  check does not look at added characters, so such a room forms. Nobody picks one: fine (2 races, same places, 5,397
+  menu checksums equal). The host picks Silver from the third row: "DESYNC at frame 1244", the session ends. The
+  third row and its cursor are menu state, and the menus run in lockstep [reproduced, PC, two copies, the guest's
+  folder holding only what a release ships: `characters/<Name>/` without the built body, logged as "left out"].
+- **Rule now** (user's release; NET_COMPAT 72): `char_slots_roster_sig()` = one number for a machine's added
+  characters (names, ids, the bytes of each character.ini and body pack; 0 = none). A joiner sends it in the hello
+  (bytes 76-79); the host compares every joiner's with its own and tells the room in the welcome (byte 79 bit 0).
+  All equal: the room has the added characters. Any difference: `netplay_added_off()` is 1 for that session on every
+  machine and Player Entry has the game's own two rows (`char_slots_grid`, `rows_cursor`, `char_slots_highlight`,
+  `char_slots_card_dy`). The log says "[net] this room races without the added characters".
+- Tested [PC, two copies]: host with Silver and Blaze + guest without, the host's script steers to the third row:
+  no third row, races run, places the same. Both with them: Silver and Blaze are picked and race.
+- Test switch: `SR_AUTO_PICK=16,0` / `17,0` pick the third row's first / second tile (native_lobby.inc).
+- **Not done:** a message on screen telling the player why the row is missing; showing a stand-in (the base racer)
+  on machines without the character, so that a room could mix; added gears of one player only (a mod gear changes
+  the gear list, which is menu state too); a seat that joins later in a session (the decision is made once, in the
+  handshake).

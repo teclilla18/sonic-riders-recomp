@@ -522,6 +522,14 @@ static int ss_racing(void);  /* statesync.inc: a state-sync race (or its wait fo
  * in the menus ("classic"). The host decides and tells every joiner in its welcome (byte 7, bit 0x80); a host
  * runs classic only with SR_SS=0, a fallback no menu shows. */
 static int g_ss_room = 1;
+/* 1 = every machine of this session has the same added characters (char_slots_roster_sig); 0 = the session runs
+ * without them (char_slots.c room_off). Decided by the host in the handshake, told in the welcome (byte 79). */
+static int g_room_added = 1;
+static int g_added_told;  /* this session's player was told (once, on Player Entry) that the room has no added characters */
+int char_slots_count(void);
+const char* char_slots_name(int id);
+uint32_t char_slots_roster_sig(void);
+int netplay_added_off(void) { return g_net && !g_net_ended && !g_room_added; }
 static int ss_env(void);
 static void ss_session_reset(void);
 static int ss_host_gone(const char* why);  /* a guest in a state-sync race: the next host takes over; 0: nobody else is left */
@@ -924,7 +932,8 @@ static void net_send_welcome(int p) {
     memcpy(&kb, &k, 4);
     put32(m + 8, kb);
     put32(m + 12, NET_COMPAT);
-    snprintf((char*)m + 16,64,"%s",g_build_version);
+    snprintf((char*)m + 16,63,"%s",g_build_version);
+    m[79] = (uint8_t)(g_room_added ? 1 : 0);  /* the room has its added characters */
     send_peer(p, m, sizeof m);
     for (uint32_t off = 0; g_native_session && off < NATIVE_SAVE_SIZE; off += SAVE_PIECE) {
         uint32_t len = NATIVE_SAVE_SIZE - off < SAVE_PIECE ? NATIVE_SAVE_SIZE - off : SAVE_PIECE;
@@ -1756,6 +1765,20 @@ static void net_frame(GcPad* pads) {
     g_host_tick = platform_now_ns();
     if (waited && !g_net_ended) overlay_set_banner(NULL);
     if (g_left_banner_until && f >= g_left_banner_until && !g_net_ended) { overlay_set_banner(NULL); g_left_banner_until = 0; }
+    if (!g_room_added && !g_added_told && !g_net_ended && menu_screen(NULL) == SCREEN_PLAYER_ENTRY && char_slots_roster_sig()) {
+        /* a player who has added characters, in a room that races without them: say why the row is missing */
+        char b[200] = "Not in this room: ";
+        for (int i = 0, n = char_slots_count(); i < n && i < 4; i++) {
+            const char* nm = char_slots_name(17 + i);
+            size_t l = strlen(b);
+            snprintf(b + l, sizeof b - l, "%s%.24s", i ? ", " : "", nm ? nm : "");
+        }
+        size_t l = strlen(b);
+        snprintf(b + l, sizeof b - l, ".\nNot every player in it has them.");
+        g_added_told = 1;
+        overlay_set_banner(b);
+        g_left_banner_until = f + 480;
+    }
     { uint64_t w = platform_now_ns() - t0; wait_total_ns += w; tl_mark('N', f, (uint32_t)(w / 1000), 0); }
     if (++waits % 600 == 0 && !g_net_ended) {
         rt_log("[net] frame %u: waited %.2f ms per frame for remote inputs (last 600 frames); %u checksums compared, all equal",
@@ -1900,6 +1923,8 @@ static int net_connect(const char* spec) {
         }
         uint64_t wait0 = platform_now_ns();
         int joined = 1;
+        g_room_added = 1;  /* until a joiner's added characters differ from ours */
+        g_added_told = 0;
         while (joined < g_players) {
             if (!g_native_session) online_present_blank();
             if (g_native_session && platform_now_ns() - wait0 > 5000000000ull)
@@ -1937,6 +1962,10 @@ static int net_connect(const char* spec) {
             g_peers[p].addr = from;
             g_peers[p].hello = 1;
             joined++;
+            if ((n >= 80 ? get32(m + 76) : 0) != char_slots_roster_sig()) {
+                if (g_room_added) rt_log("[net] this room races without the added characters: not every player has the same ones");
+                g_room_added = 0;
+            }
             rt_log("[net] compatible builds: host %s, joiner %s (NET_COMPAT %u)",g_build_version,build,NET_COMPAT);
             {   /* The local picture shape is diagnostic only. */
                 uint32_t jb = get32(m + 4);
@@ -1955,7 +1984,7 @@ static int net_connect(const char* spec) {
             snprintf(wb, sizeof wb, "Online: joining %s...", peer_name());
             if (!g_native_session) overlay_set_banner(wb);
         }
-        uint8_t hello[76] = {'S', 'R', M_HELLO, PROTO};
+        uint8_t hello[80] = {'S', 'R', M_HELLO, PROTO};  /* 76-79: this machine's added characters (char_slots_roster_sig) */
         {   /* this machine's own screen shape (protocol 4) */
             float ok = settings_wide_k();
             uint32_t ob;
@@ -1964,6 +1993,7 @@ static int net_connect(const char* spec) {
         }
         snprintf((char*)hello + 8, 64, "%s", g_build_version);
         put32(hello+72,NET_COMPAT);
+        put32(hello+76,char_slots_roster_sig());
         uint64_t t0 = platform_now_ns(), last = 0;
         static uint8_t host_save[NATIVE_SAVE_SIZE];
         const unsigned save_pieces = (NATIVE_SAVE_SIZE + SAVE_PIECE - 1) / SAVE_PIECE;
@@ -2009,7 +2039,11 @@ static int net_connect(const char* spec) {
             }
             if (m[2] == M_WELCOME && n >= 80 && !welcomed) {
                 if (get32(m+12)!=NET_COMPAT) return net_fail("a different online version. Install the same Online Beta on both devices.");
-                char build[65]; memcpy(build,m+16,64); build[64]=0;
+                char build[65]; memcpy(build,m+16,64); build[63]=0;
+                g_room_added = m[79] & 1;
+                g_added_told = 0;
+                if (!g_room_added && char_slots_roster_sig())
+                    rt_log("[net] this room races without the added characters: not every player has the same ones");
                 rt_log("[net] compatible builds: host %s, joiner %s (NET_COMPAT %u)",build,g_build_version,NET_COMPAT);
                 g_me = m[3];
                 g_delay = m[4];
