@@ -378,16 +378,20 @@ int shoes_charge_meter(unsigned seat, float* needle, float* lo, float* hi) {
 
 /* HUD (gx_boost_gauge.h): the boost bar of a racer on Running Gear in that seat: how full its tank is (0..1), whether
  * it is boosting, and whether a boost can be paid now. 0 = no such racer there: the game's air meter stays. */
-int shoes_boost_meter(unsigned seat, float* fill, int* boosting, int* ready) {
+int shoes_boost_meter(unsigned seat, float* fill, int* boosting, int* ready, int* level) {
     if (seat >= 8) return 0;
     const uint32_t racer = GAME_PLAYERS + seat * GAME_PLAYER_SIZE;
     if (!shoes_local_racer(racer)) return 0;
-    const unsigned level = ld8(racer + 0x102Eu);
-    const int32_t air = (int32_t)ld32(racer + 0x984u), max = (int32_t)ld32(racer + 0x8DCu + 0x38u * level + 0x1Cu);
+    const unsigned level_now = ld8(racer + 0x102Eu);
+    const int32_t air = (int32_t)ld32(racer + 0x984u), max = (int32_t)ld32(racer + 0x8DCu + 0x38u * level_now + 0x1Cu);
     if (max <= 0) return 0;
     *fill = air <= 0 ? 0.0f : air >= max ? 1.0f : (float)air / (float)max;
     *boosting = (ld32(racer + 0xA28u) & 0x400u) != 0;
     *ready = *boosting || *fill > 0.03f;
+    {   /* the gear level as the player knows it, 1 to 5 (game_levels.c: the byte stays at 2 for levels 4 and 5) */
+        int lv_level(uint32_t racer);
+        *level = lv_level(racer) - 1;
+    }
     return 1;
 }
 

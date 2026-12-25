@@ -4993,3 +4993,7 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   [tested: PC pictures. Sonic 4:3 (countdown with dial, boost, after, nearly empty in the air), Shadow 1720x720 fit, Blaze
   16:9, Amy and Silver on boards (the game's own air meter untouched), no crash in five races. Not covered: split screen
   (by design the game's meter), online, phones and consoles, playing by hand.]
+- Boost bar, fourth round (user): the pod is an even border round the speed window (the plate, y 441-461, tucks under its
+  left corner); the plate grows with the gear level, 20 game pixels a level, full length at level 5 (`lv_level`, so levels 4
+  and 5 of the Riders Rebuilt rules count; one plate picture per level, made when first needed; a flash on a new length).
+  [tested: PC pictures at levels 1, 2, 3 and 5 by poked rings (200 and 400 rings both gave level 5; level 4 not pictured)]
