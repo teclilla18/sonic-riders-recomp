@@ -40,9 +40,11 @@ achievements for everyone.
 - **Blaze has her own Running Gear.** Off a flight ramp she turns into a phoenix and flies as a firebird.
 - **How you get them:** they are built on your Windows PC from your own *Sonic Riders: Zero Gravity* disc image (Wii,
   North American version). The launcher asks once, for new players and for players who update. "No" tells you what
-  stays out of the game and never asks again; you can still add them later on the launcher's Mods page. The Switch,
-  PS5 and Android setups copy them to your device. Mac, Linux, iPhone / iPad and the Android apps without a PC have no
-  builder yet.
+  stays out of the game and never asks again; you can still add them at any later time on the launcher's Mods page.
+  The Switch, PS5 and Android setups copy them to your device.
+- **Android without a PC: "Add Silver and Blaze" in the app** builds them on the phone itself from the same disc
+  image, in about a minute, at any time. It needs about 9 GB of free space for a few minutes.
+- Mac, Linux and iPhone / iPad have no builder yet.
 - **They work on a new save**, and they are not offered other racers' own gear (Chaos Emerald, E-Rider).
 - Their models, boards and voices are community work, credited in the README. They sit in their own folders next
   to the game.
