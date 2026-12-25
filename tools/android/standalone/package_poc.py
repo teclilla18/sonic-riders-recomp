@@ -258,7 +258,10 @@ def main():
         z.writestr("build_on_phone.py", worker)
         for name, data in disc_tools.items():
             z.writestr(name, data)
-        for name in ("config.yml", "hle.txt", "patches.txt", "hot_functions.txt", "moves.txt", "imm.txt"):
+        # char_slots.txt: without it the game built on the phone has no code for added characters (a race with one
+        # crashed while loading, found with the on-phone Silver and Blaze build, 2026-12-25)
+        for name in ("config.yml", "hle.txt", "patches.txt", "hot_functions.txt", "moves.txt", "imm.txt",
+                     "char_slots.txt"):
             path = ROOT / "config/GXEE8P" / name
             if path.is_file():
                 z.write(path, f"config/GXEE8P/{name}")
