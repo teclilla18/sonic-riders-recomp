@@ -5,6 +5,7 @@
 void own_ach_init(const char* saves_dir);
 void own_ach_frame(void);
 int own_ach_on(void);
+const char* own_ach_title(int number);  /* by place in the list, 1 and up; NULL past its end */
 int own_ach_slot(void);             /* the loaded save's number, 0 = none */
 unsigned own_ach_serial(void);      /* changes with anything the list shows */
 const char* own_ach_paused(void);

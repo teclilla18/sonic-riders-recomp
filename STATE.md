@@ -6,6 +6,14 @@ and v0.15.7 race together. All platforms built from the tag; cold Sandbox PASS (
 (PC-assisted app); the Mac game from the build before. Not run: Switch, Switch 2, PS5, iPhone / iPad, No-PC apps.
 **v0.15.6 is RELEASED (2026-12-23, tag at 82da9aab).** Everything below marked "in v0.15.6" is public now.
 
+## Turbulence with Y (2026-12-24, on main, not released)
+
+**Implemented:** option `turb_button`, on by default: a player enters another racer's turbulence with Y; a Y button shows low,
+right of the middle, while the game would have pulled them in (turb_button.c, docs/notes/turbulence.md). Computer racers and
+Heavy Bike as before; Original rules: off; online the host's choice. **NET_COMPAT 65**. **Tested** on Windows
+only, scripted (docs/HISTORY.md 2026-12-24): off = the old game checksum for checksum, on with / without Y, two-player split,
+an online room of two. **Accepted** (user played it on PC, 2026-12-24). **Not tested:** 3-4 player split screen, other platforms (not compiled).
+
 ## RecompLauncher support (2026-12-23, merged to main, not released)
 
 **Implemented:** Play starts the game, setup with progress, updates without the disc, settings page, Linux and Mac zips.
@@ -18,17 +26,14 @@ with v0.15.7. **Tested** on Windows only, scripted (docs/HISTORY.md). **Not test
 
 ## Our own achievements (2026-12-24, merged to main 2026-12-24, not released)
 
-**Implemented:** 59 achievements, offline, on every platform, one list per game save (own_ach.c; docs/notes/achievements-list.md), shown on
+**Implemented:** 59 achievements (a 60th, for Blaze's Running Gear, is listed only once she is in the game), offline, on every platform, one list per game save (own_ach.c; docs/notes/achievements-list.md), shown on
 Mode Select, F1 > Achievements, beside the race's pause menu (right) and as pop-ups. **Tested** on Windows only, scripted: docs/HISTORY.md 2026-12-24. The changed files compile for
 Switch, Switch 2 and Android. **Not tested:** hands-on play, phones and consoles, online rooms, split screen, a real mission or repair, Survival.
-**Not accepted** yet. The badges are plain numbered coins until the user has pictures.
-
-## RetroAchievements on PC (2026-12-23, merged to main 2026-12-24, not released)
-
-**Implemented:** sign-in, list and pop-ups with badges and the ring sound (F1 > Achievements), Original Rules on Mode Select. **BLOCKED: the site
-supports only the European disc, so the USA game gets no achievements** (real sign-in, 2026-12-23). **Tested** on Windows only, scripted,
-with a pretend server and a made-up set (docs/notes/retroachievements.md). **Not tested:** a real unlock
-(needs a set for the USA disc), Mac. **Not accepted** yet.
+**Not accepted** yet.
+**Pictures** (merged to main 2026-12-24, not released): each shows its picture from the `achievements` folder beside the game, or a
+numbered coin while it has none; all setups copy the folder. The user supplies them. **Tested** on Windows only with made-up pictures.
+RetroAchievements (sign-in, their list) was removed 2026-12-24, never released: their set is for the European disc.
+**Original Rules** (Mode Select, F1 > Achievements) stays.
 
 ## Story Mode picker: up to four players in split screen (2026-12-23, in v0.15.7)
 
@@ -120,7 +125,9 @@ merged to main the same day.
 
 **Released** with every version since v0.15.5 (`SonicRiders-PS5-Setup-<version>.zip`): a community port by magatsu_
 (Discord), now in the tree (`ps5/`, `setup.ps1 -Target ps5`, `make_release.py --flavor ps5`; guide
-docs/install-ps5.md). **Tested** by us: the Windows build from the tree and from the release zip (signed title
+docs/install-ps5.md). Since 2026-12-24 (on main) the setup also sends the Running Shoes, effects
+and achievement pictures (tools/extra_files.py; before: none of them). The v0.15.7 Switch, Switch 2, Android and PS5 zips were replaced
+2026-12-24 with that setup fix (without the pictures; from 2a150177, branch claude/v0157-setup-fix). **Tested** by us: the Windows build from the tree and from the release zip (signed title
 folder made). **Not tested** by us: any PS5 (none here; the contributor ran their own build, online with PC
 included). Each release: build the PS5 zip too and say it was not run on hardware by the maintainer.
 

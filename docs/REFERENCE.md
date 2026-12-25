@@ -16,7 +16,7 @@ where code lives: [MAP.md](MAP.md). Open only the note you need, and grep inside
 | [notes/android-standalone-installer.md](notes/android-standalone-installer.md) | Plan | Phone-only install feasibility, on-device native module build, S23 Ultra probe and acceptance criteria |
 | [notes/vulkan-legacy.md](notes/vulkan-legacy.md) | Reference | #32 Vulkan 1.1 fallback/shutdown, tests, exact public Android source/hash and reproduction |
 | [notes/achievements-list.md](notes/achievements-list.md) | Reference | Our own achievements: the list, the rules, one list per save, where the game keeps things, tests |
-| [notes/retroachievements.md](notes/retroachievements.md) | Reference | RetroAchievements on PC: the library, how the set sees memory, what pauses unlocks, Original Rules, tests |
+| [archive/retroachievements.md](archive/retroachievements.md) | Archive | RetroAchievements on PC, removed 2026-12-24 (never released): how it read memory, the European disc compared with the USA one |
 | [notes/recomplauncher.md](notes/recomplauncher.md) | Reference | RecompLauncher's setup file: --prepare / --play, prepared.txt, where things are written, how to check it |
 | [notes/loading-hang.md](notes/loading-hang.md) | Investigation | #6 historical CRI/DI evidence, Green Cave/Tails Mali report and remaining diagnostic work |
 | [notes/debug-variables.md](notes/debug-variables.md) | Reference | every `SR_*` debug variable, `RECOMP_*` switches |
@@ -44,6 +44,7 @@ where code lives: [MAP.md](MAP.md). Open only the note you need, and grep inside
 | [notes/ecosystem-research.md](notes/ecosystem-research.md) | Research | other Sonic Riders projects (SR-Source, Turbulence, Free Riders, Tweakbox, SonicRiders.Index...) vs ours; ranked improvements R1-R12 |
 | [notes/opensmash-online-study.md](notes/opensmash-online-study.md) | Research + plan | OpenSmash online study (relay lobby, room list, ping, delay rule) vs our v0.10.2 and the next online release; efficiency numbers and the changes planned |
 | [notes/reference-projects.md](notes/reference-projects.md) | Reference | other recompilation projects we borrow ideas from: what each is, what was taken, license cautions |
+| [notes/turbulence.md](notes/turbulence.md) | Facts | how the game enters turbulence (surface type 24, three entry sites, state 16, Heavy Bike), the "Turbulence with Y" option, its test recipe |
 | [notes/launcher.md](notes/launcher.md) | Reference | Windows launcher: build, pages, settings, install flow, SR_LAUNCHER_SHOT |
 | [notes/plans-2026-11.md](notes/plans-2026-11.md) | Plan | look-back camera, nitrous-style boost toggle, windowed launcher, building on Linux/Deck/Android, custom icons per device |
 | [notes/boost-effect.md](notes/boost-effect.md) | Plan | NFS-style boost camera (FOV kick, pull-back, edge radial blur) at boost levels 2/3; research on speed cues; steps |

@@ -295,10 +295,7 @@ Licensed under the [Mozilla Public License 2.0](LICENSE). The translator license
 - [nx-hbloader](https://github.com/switchbrew/nx-hbloader) (ISC) and
   [hacBrewPack](https://github.com/The-4n/hacBrewPack): the optional forwarder NSP.
 - [SDL2](https://www.libsdl.org/) and [llvm-mingw](https://github.com/mstorsjo/llvm-mingw): the PC version.
-- RetroAchievements support powered by [RetroAchievements](https://retroachievements.org), through
-  [Recomp Achievements](https://github.com/elripalda/RecompAchievements) by elripalda, with
-  [rcheevos](https://github.com/RetroAchievements/rcheevos) (MIT) and [cJSON](https://github.com/DaveGamble/cJSON) (MIT).
-  The pop-up follows the one in [RAIntegration](https://github.com/RetroAchievements/RAIntegration) (MIT).
+- The achievement pop-up's look follows [RAIntegration](https://github.com/RetroAchievements/RAIntegration) (MIT).
 - [Dear ImGui](https://github.com/ocornut/imgui) (MIT): the settings menu; its layout follows [SwitchWakerHD](https://github.com/centollOS/SwitchWakerHD)'s settings overlay.
 - [AMD FidelityFX Super Resolution 1](https://github.com/GPUOpen-Effects/FidelityFX-FSR) (MIT): the
   sharpening and upscaling (EASU, RCAS), ported to GLSL in `runtime/src/platform/host/fsr1_gl.h` and
@@ -328,6 +325,8 @@ Licensed under the [Mozilla Public License 2.0](LICENSE). The translator license
     [Team Girls voice pack](https://gamebanana.com/sounds/80090) (GameBanana), English and Japanese recordings from
     the Mario & Sonic Olympic games. 11 clips.
   - Turkey83: [Blaze Voice Sonic](https://gamebanana.com/sounds/56779) (GameBanana). 2 clips.
+- Button prompt artwork (the Y button of "Turbulence with Y"): from the controller prompts pack by
+  [Xelu](https://thoseawesomeguys.com/prompts/) (Nicolae Berbece, Those Awesome Guys), CC0.
 - Game icon (`setup/icon.png`): fan-made Sonic Riders icon by [cedry2kio](https://www.deviantart.com/cedry2kio) on
   DeviantArt, used with credit. cedry2kio, if you'd like it changed or removed, open an issue and we'll do it right away.
 

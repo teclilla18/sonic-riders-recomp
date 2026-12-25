@@ -13,7 +13,6 @@
 #include <string.h>
 
 #include "game_addrs.h"
-#include "recomp_table.h"
 #include "runtime.h"
 
 int mods_count(void);
@@ -78,28 +77,6 @@ static uint32_t relocate(uint32_t a) {
     uint32_t bss = ld32(0x81800000u + 0x20);  /* the module header's bss size */
     if (a >= lo && a < 0x805FB080u + bss) a += delta;
     return rel_retarget(a);  /* data the recompiler moved (moves.txt), e.g. the gear table */
-}
-
-/* One byte as a real GameCube has it at `a` (achievements.c): the module's place as above, and a stored pointer into
- * the module (a word) read back as the console's own address, so rules that follow pointers work too. */
-uint8_t console_byte(uint32_t a) {
-    const uint32_t delta = 0x81800000u - 0x803FBD00u;
-    uint32_t at = relocate(a), w = ld32(at & ~3u);
-    /* What Riders Rebuilt adds is shown as the original game would have it, so its rules can stay on: at most 100
-     * rings, the Chaos Emerald as the save has it, the added Shoes not among the owned gears. */
-    uint32_t r = at - GAME_PLAYERS, flag = at - GAME_GEAR_STATUS;
-    if (r < 8u * GAME_PLAYER_SIZE && (r % GAME_PLAYER_SIZE & ~3u) == 0xB98u && w > 100u) w = 100u;
-    if (flag < 0x58u) {
-        int game_mods_emerald_before(void), shoes_added_flag(uint32_t flag);
-        if (flag == GAME_GEAR_CHAOS_EMERALD && game_mods_emerald_before() >= 0) return (uint8_t)game_mods_emerald_before();
-        if (shoes_added_flag(flag)) return 0;
-    }
-    if (w >= 0x81800000u) {
-        for (unsigned i = 0; i < g_data_move_count; i++)
-            if (w - g_data_moves[i].to < g_data_moves[i].size) { w = w - g_data_moves[i].to + g_data_moves[i].from; break; }
-        if (w - 0x81800000u < 0x805FB080u + ld32(0x81800020u) - 0x803FBD00u) w -= delta;
-    }
-    return (uint8_t)(w >> (24 - 8 * (at & 3u)));
 }
 
 static void add_poke(uint32_t addr, uint8_t size, uint32_t value, char op, char kind) {

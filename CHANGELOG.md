@@ -2,19 +2,28 @@
 
 ## Unreleased
 
-- **Achievements, for everyone:** 59 of our own, offline and without an account, on every platform. Race, story, Mission Mode,
+- **Turbulence with Y (new option, on):** you are no longer pulled into another racer's turbulence. A Y button shows low on
+  your screen while you could ride it; press Y to go in. Computer racers still go in by themselves. Turn it off under
+  F1 > Gameplay or on the launcher's Game page to get the original behaviour; Original Rules turns it off too. Online, the
+  room uses the host's choice.
+- **Online version 65:** this version cannot race online with older ones. Update every device you play with.
+- **Achievements, for everyone:** 59 of our own (60 once Blaze is in the game), offline and without an account, on every platform. Race, story, Mission Mode,
   junk, Running Gear and more. Every save in the game has its own list, so a new save starts from zero. What a save has
   already done counts right away. Cheats pause them. See them on the main menu, under F1 > Achievements, or in a race: pause and press right.
+- **Your own achievement pictures:** put them in the `achievements` folder next to the game, named after the achievement
+  (`First Gust.png`). Any size; they are grey until you earn them.
 - **Running Gear is 10% stronger, and thirstier.** Sonic's Shoes and Shadow's Shoes (and every Running Gear added later) have
   10% more top speed, acceleration, boost speed, drift dash, off-road speed and cornering. Everything they do also uses 20% more air:
   riding, drifting, boosting and tornadoes. The air tank stays the same size. Original Rules turns this off.
 - **Online version 51:** this version cannot race online with v0.15.7 or older. Update every device you play with.
-- **RetroAchievements on PC (Windows, Linux, Mac):** sign in on the new Achievements page (F1) with your free account from
-  retroachievements.org and earn the game's existing achievements while you play. Each unlock slides in with its badge and the
-  game's ring sound, as in RetroAchievements' own pop-up, and the page lists them all. Casual mode, as RetroAchievements asks of games like this one. The Riders Rebuilt rules, options and
-  Running Shoes can stay on; cheats, online rooms and mods that change the game pause the unlocks.
 - **Achievements on the main menu:** a list to the right of the game modes, still to get first (grey), unlocked last (in colour).
-  RetroAchievements' Sonic Riders set is for the European disc; the USA disc has none yet, and the page says so.
+  It stays on screen while the F1 menu is open.
+- **PS5: Running Gear and boost effects:** the PS5 setup left out the Running Gear models and animations, the boost effects and
+  Super Shadow's pose. They are installed with the game now.
+- **Switch and Android setup:** two files were left out, the flames of Shadow's Air Shoes and the Running Gear boost sound.
+- **One name: Running Gear.** The settings page and the launcher called it Running Shoes; now it has the same name everywhere.
+- **Windows: the game starts from Steam.** Added to Steam as a non-Steam game, it closed at once: it looked for the disc in the wrong
+  folder. It now finds its own folder, and says so when the disc image is missing instead of just closing.
 - **Original Rules:** a new switch on the main menu, above that list. On, you play by the original game's rules;
   off, your own choices are back.
 - **The menu opens on the start screen too.** On the black screen with the Riders Rebuilt logo you can now hold the menu

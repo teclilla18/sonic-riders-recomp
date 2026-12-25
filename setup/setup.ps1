@@ -637,7 +637,7 @@ if ($doPs5) {
     New-Item -ItemType Directory -Force -Path $outDir | Out-Null
     $outDir = (Resolve-Path -LiteralPath $outDir).Path
     $ready = Join-Path $outDir "PPSA99280"
-    Run "prepare verified PS5-ready layout" $python @("tools\ps5_install.py", "--title", $ps5Out, "--destination", $ready, "--iso", $Iso)
+    Run "prepare verified PS5-ready layout" $python @("tools\ps5_install.py", "--title", $ps5Out, "--destination", $ready, "--iso", $Iso, "--extras", $Root)
     Log "PS5 output: $ps5Out; PS5-ready folder: $ready" "Green"
 
     Step "6/7  Sending it to your PS5"
@@ -645,7 +645,7 @@ if ($doPs5) {
         $parts = $Ps5Ip.Split(":")
         $port = if ($parts.Count -gt 1) { $parts[1] } else { "2121" }
         Run "install on the PS5 at $($parts[0]) over FTP (preserve saves/settings/caches; your disc image too, the first time)" $python `
-            (@("ps5\tools\upload.py", $parts[0], "--port", $port, "--from", $ps5Out, "--iso", $Iso) + $(if ($Ps5ReuploadIso) { @("--reupload-iso") } else { @() }))
+            (@("ps5\tools\upload.py", $parts[0], "--port", $port, "--from", $ps5Out, "--iso", $Iso, "--extras", $Root) + $(if ($Ps5ReuploadIso) { @("--reupload-iso") } else { @() }))
         Log "Sent. On the PS5, ShadowMountPlus lists Sonic Riders on the home screen (/data/homebrew/PPSA99280)." "Green"
     } else {
         Log "Not sent (no -Ps5Ip). Copy the folder $ready to /data/homebrew/ on the PS5 with an FTP client (with your" "Green"
@@ -793,19 +793,20 @@ $RunDir = $null
 # Since 2026-12-10 also the maintainer's own animation and effect files: Running Sonic and Shadow's Shoes clips, the
 # shared boost effect, Shadow's Air Shoes model and its flame points.
 # Since 2026-12-14 every character's Running Shoes files are in the running-shoes folder, one folder per character
-# (runtime/src/running_shoes.h); the loose names below are what older setups shipped, still copied when present.
+# (runtime/src/running_shoes.h); most loose names below are what older setups shipped, still copied when present.
+# The PS5, Mac and iOS setups use the same list from tools/extra_files.py (tests/test_extra_files.py compares them).
 $Extras = @(@("sonic-drift.rrdrift", "sonic-shoes-boost-aura.glb", "super-boost-aura.glb", "super-shadow-card.rrpose",
               "sonic-shoes.rrskate", "shadow-shoes.rrskate", "boost-fx.rrfx", "shadow-air-shoes.glb", "shadow-air-shoes.rrjets",
-              "sonic-shoes-card.glb") |
+              "sonic-shoes-card.glb", "shadow-air-shoes.rrjetfx", "shoes-boost.rrsnd") |
     Where-Object { Test-Path -LiteralPath (Join-Path $Root $_) -PathType Leaf })
-# Whole folders, copied with everything inside: running-shoes (above) and, since 2026-12-19, voices (one folder per
-# added character, voice_bank.c) and characters (added characters, char_slots.c); each character's folder carries its
-# CREDITS.txt and origins.json, one subfolder per contribution.
-foreach ($top in @("running-shoes", "voices", "characters", "gear")) {
-    $shoesDir = Join-Path $Root $top
-    if (Test-Path -LiteralPath $shoesDir -PathType Container) {
-        $Extras += @(Get-ChildItem -LiteralPath $shoesDir -Recurse -File | ForEach-Object {
-            "$top/" + $_.FullName.Substring($shoesDir.Length + 1).Replace("\", "/") })
+# voices, characters, gear (since 2026-12-19): one folder per added character or gear (voice_bank.c, char_slots.c), each with
+# its CREDITS.txt and origins.json.
+# achievements: the achievements' pictures (docs/notes/achievements-list.md).
+foreach ($folder in @("running-shoes", "achievements", "voices", "characters", "gear")) {
+    $extraDir = Join-Path $Root $folder
+    if (Test-Path -LiteralPath $extraDir -PathType Container) {
+        $Extras += @(Get-ChildItem -LiteralPath $extraDir -Recurse -File | ForEach-Object {
+            "$folder/" + $_.FullName.Substring($extraDir.Length + 1).Replace("\", "/") })
     }
 }
 

@@ -35,11 +35,6 @@ static int g_clone = -1;  /* the skate gear every Running Shoes gear is cloned f
 int shoes_gear_id(void) { return g_rs_gear[0]; }
 int shoes_gear_clone(void) { return g_clone; }
 int rs_gear_of_row(int row) { return row >= 0 && row < RS_ROWS ? g_rs_gear[row] : -1; }
-/* 1 = index `flag` of the save's gear status bytes is one of the added Shoes, not a gear of the original game */
-int shoes_added_flag(uint32_t flag) {
-    for (int i = 0; i < RS_ROWS; i++) if (g_rs_flag[i] >= 0 && (uint32_t)g_rs_flag[i] == flag) return 1;
-    return 0;
-}
 int shoes_gear_flag(void) { return g_rs_flag[0]; }
 
 /* the Running Shoes row of a gear id, -1 = another gear */

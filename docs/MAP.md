@@ -23,6 +23,7 @@ functions or macros (line numbers drift). Sizes are approximate line counts.
 | Controllers into the game | si.c; scripted input input_script.c (`SR_INPUT`) | |
 | Settings file | settings.c / settings.h | `g_settings`, `settings_apply` |
 | Auto spin (#23, Gameplay option) | auto_spin.c, hooks in si.c `get_pad` and netplay.c `net_frame` / `netplay_latch` | `auto_spin_pad`, `spinning_racer` |
+| Turbulence with Y (option) | turb_button.c (`turb_button_gate`, `turb_button_prompt`), patches.txt 818616B8 / 8185CD20 / 8185F4A4; gx_turb_prompt.h + gx_render.c `charge_gauge_frame` (the Y button); settings.c `settings_turb_button` / `settings_fix_turb_button`; netplay.c WELCOME byte 7 bit 6 + `REC_TURB_BUTTON`; docs/notes/turbulence.md |
 | Hold to boost (Riders Rebuilt feature) | boost_hold.c, patches.txt 81896CC0; settings.c `settings_boost_hold` / `settings_fix_boost_hold`; netplay.c welcome + recording flag; menu.cpp "Riders Rebuilt features" | `boost_hold_tick`, `hold_speed`; Super spin fuel `lv_super_spin_turn` (game_levels.c, 818A78EC) |
 | Settings menu (ImGui) | menu.cpp (760) | `tab_display`, `tab_controls`, `quit_row`, `close_menu`, `overlay_input`, `overlay_pointer`, `overlay_image` |
 | Menu software rasterizer | menu_raster.cpp | |

@@ -4877,3 +4877,91 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - Shadow's wings: 30 fps while boosting (user's log: 4439 draws a frame, 1428 state snapshots, render wait 20 ms). The red rim
   (`racer_outline`, gx_render.c) drew every draw of his body 16 more times; now 6 (three a ring). [The draw count was
   reproduced, the slowdown itself not (small test window): the frame rate on the user's screen is unconfirmed.]
+## 2026-12-24: RetroAchievements removed, achievement pictures
+
+- User: "Remove the log in stuff for retroachievement since we're doing our own", and pictures for ours. Out: the sign-in, their list,
+  `third_party/rl_achievements`, the pretend server, `console_byte`. Never released. Original Rules stays. Note: docs/archive/retroachievements.md.
+- Pictures from the `achievements` folder (docs/notes/achievements-list.md), copied by the Windows, Mac and iOS setups. [confirmed, PC, scripted]: PNG and JPEG, wide, tall and
+  tiny ones, on Mode Select, the F1 page, the pop-up and the pause list, grey while locked; a broken or misnamed file is logged and the coin stays.
+  The changed files compile for Switch, Switch 2 and Android 64.
+- NOT tested: phones, consoles, the setups' copy step on a device, the No-PC apps (their packing is separate).
+
+## 2026-12-24: PS5 setup sends the extra files
+
+- The PS5 setup never copied the Running Shoes models and animations or the boost effects, and the released PS5 zips (checked: v0.15.7)
+  did not hold them: build the PS5 zip with `--extras` too. Now into the
+  PS5-ready folder (tools/ps5_install.py) and over FTP (ps5/tools/upload.py, upload.sh). One list: tools/extra_files.py (Mac and iOS too).
+- Found on the way: setup.ps1's list for the SD card and Android lacked `shadow-air-shoes.rrjetfx` and `shoes-boost.rrsnd` (in the zips,
+  never copied). Added; tests/test_extra_files.py compares both lists.
+- [confirmed, Windows]: the PS5 version builds and links from this tree; the setup put all 16 files into the PS5-ready folder; upload.py sent
+  them to a pretend FTP server twice: every file equal, a changed one replaced, the save and the disc image left alone.
+- User: also in the current release, only this fix. The four v0.15.7 setup zips (Switch, Switch 2, Android, PS5) were replaced the same day by
+  ones from 2a150177 (branch claude/v0157-setup-fix = the tag + the setup fix; the tag did not move). Every other file in them is unchanged; the PS5
+  zip now holds the 14 files. [confirmed]: real installs from the PS5 zip (pretend FTP server) and the Switch zip (a folder as SD card): 14 of 14 files.
+- NOT tested: a PS5, a real SD card or phone, the Switch 2 and Android zips' installs, upload.sh against a server.
+
+## 2026-12-24: one name, Running Gear; Blaze's achievement
+
+- User: the modded shoes are officially "Running Gear", as the game's own are "Extreme Gear". Renamed in the achievements, the settings page
+  (F1) and the launcher. The files, folders and setting names (`running-shoes/`, `running_shoes`) and each gear's own label (Sonic's Shoes) stay.
+- New achievement "Hot on Their Heels" (number 60 in the progress files): win as Blaze with Running Gear. She is an added character, not on main
+  yet: own_ach.c looks for the Running Gear row with the folder "Blaze" and lists, counts and asks for it only when there is one.
+- [confirmed, PC, scripted]: pictures of the settings page and the launcher's Game page; without her 59 in the list, a win gives On Foot only.
+  With Sonic's row standing in for hers 60, and a win gives it too (throwaway builds that count any finish as a win).
+- NOT tested: the real Blaze (her branch, claude/blaze-character, has to merge main first).
+
+## 2026-12-24: Windows, started by Steam
+
+- Player report (Discord): sonicriders.exe added to Steam closes after 3 seconds, no window; fine outside Steam. Cause [confirmed]: Steam starts an
+  exe in its own folder (build/host-mingw), and `baserom/` is looked for from the start folder. Reproduced with that start folder.
+- Fix: platform_host.c `platform_find_home` goes up from the exe to the folder that has `baserom` (not when a disc is named or the start folder
+  has one); `platform_no_disc_message` shows a box when there is no disc image.
+- Tested on PC: started in the exe's folder and in an unrelated folder (runs), a named disc that is missing and no disc (error as before). NOT
+  tested: inside Steam itself, the message box by eye. Until it is released: add SonicRidersLauncher.exe to Steam instead.
+
+## 2026-12-24 · Achievements: saves checked with the game's own save screens, the list stays beside F1 (user request)
+
+- The user asked whether each save really has its own list. Until now switching was only tested with values written into memory. Now with
+  real saves on a card, scripted on PC [confirmed]: New Game (save 2) starts at 0; a race finished on it earns five there and
+  nothing on save 1 (8 from its own progress); each reads back its own after a restart; changing save under Options > Game Data
+  changes the list; deleting save 2 and making a new one gives an empty list, from the start screen and in the middle of a game.
+- Found by reading: a new save in the place of one whose file still said play time 0 took over the old list (the first race's
+  autosave comes later). own_ach.c `choose_list`: a save with no play time only matches its exact date, or the list in use.
+- The list on Mode Select and in the pause menu was hidden while F1 was open. It stays now, under the panel and dialogs
+  (menu.cpp `ach_layer`). [confirmed, PC pictures, both places]. NOT tested: phones, consoles, a save imported over another one.
+
+## 2026-12-24: Turbulence with Y (branch claude/turbulence-y-3eed73, not merged)
+
+- Asked for: an option, on by default, where a player enters another racer's turbulence with Y instead of being pulled in; a Y
+  button shows only while the game would have pulled them in.
+- Found [confirmed, PC probes]: the stream is track surface type 24; three copies of the entry code (818616B8, 8185CD20,
+  8185F4A4) set +0xBA8 bit 0x800, and the riding states then go to state 16. Heavy Bike never reaches them; the check that
+  keeps it out was not located. docs/notes/turbulence.md.
+- Built: turb_button.c (gate at the three sites; players only, Y held = enter), gx_turb_prompt.h (the button, drawn in code,
+  through the view's air-meter plate), setting `turb_button` (F1 > Gameplay, launcher), off with Original rules, the host's
+  value online (WELCOME byte 7 bit 6), recordings (`REC_TURB_BUTTON`). NET_COMPAT 65.
+- Tested, PC only, scripted (Metal City, generated save):
+  - option off, and option on with the AI driving player 1: 9,000 frames each, every checksum equal to the build from before
+    the change [confirmed].
+  - player 1 made a player six steps before a stream: without Y not entered (224 refused steps), the button on screen, gone
+    after the stream; with a Y tap entered two steps later; option off: entered as before [confirmed, pictures looked at].
+  - computer racers entered in every run. Heavy Bike as a player beside the pack: 0 gate calls in 980 frames (17 entries by
+    the others) [confirmed for that window].
+  - two-player split screen: a button in each view (forced with SR_TURB_SHOW) [confirmed].
+  - online, two self-driving copies over a private relay, host on / guest's own setting off: both raced "on", the same 31
+    gate decisions on both machines (2 entries with Y), 14,400 checksums equal; one button per machine [confirmed].
+- NOT tested: hands-on play, three- and four-player split screen (my scripted four-player route gave a picture with one HUD
+  and one button; not looked into), other tracks, Story / Mission / Survival, Running Gear, Switch / Android / other builds
+  (not compiled), widescreen pictures.
+- Later the same day: the user supplied a button icon pack; the prompt now shows its GameCube Y (Xelu, CC0; turb_y_icon.h,
+  black background cut away) instead of the drawn round button. Pictures of one player and two-player split looked at
+  [confirmed]. The pack's bigger idea (a Button Icons setting for every controller) is not built.
+- **User's play test (same day): "did not work at all"**: the controller rumbled and the racer slowed as if entering. Cause
+  [confirmed]: the stream hit replaces the track collision for that step, and a second stream question starts the pull
+  (rumble, speed) before the entry; only the entry was blocked. Fix: both answers become "no hit" for a player kept out
+  (patches 81811224, 81811818). Measured on PC: kept out for 376 steps, speed steady at 162 km/h, no rumble command in
+  that time (option off: rumble from the first step in the stream); Y still enters; option off and AI-driven runs equal
+  a build without the hooks (9,000 checksums each). My first tests had not looked at speed or rumble.
+- A recording made with the option on, replayed on a copy whose own setting is off: all 4,740 checksums matched [confirmed].
+- **Accepted** (user, 2026-12-24): played the fixed build (c802cbf3) on PC with a controller and said it feels good;
+  merged into main on request. Still not tested: 3-4 player split screen, other platforms.

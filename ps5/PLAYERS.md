@@ -17,6 +17,10 @@ Controls (DualSense)
   Touch pad click = the settings menu (L1 / R1 change its tabs, Circle goes back)
   More players: sign in a user on each extra controller (players 2 to 4).
 
+Files that come with the game
+  running-shoes, achievements and the .glb / .rr... files hold the Running Gear, boost effects and achievement
+  pictures. Keep them beside eboot.bin.
+
 Files the game makes here
   saves/card_a.raw     the memory card (your saves)
   settings.ini         the settings menu's choices

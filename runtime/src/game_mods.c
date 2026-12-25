@@ -74,11 +74,6 @@ void super_shadow_path(Cpu* cpu) {
 
 void game_mods_apply(void) {}
 
-/* the Chaos Emerald's owned byte before the option unlocked it in this run, -1 = the option did nothing. Only read
- * (achievements.c): never written back, a save loaded since may really own it. */
-static int g_emerald_before = -1;
-int game_mods_emerald_before(void) { return g_emerald_before; }
-
 /* once a presented frame */
 void game_mods_frame(void) {
     if (!g_linked) return;  /* before OSLink the REL's bss is other memory (the OS arena) */
@@ -104,10 +99,8 @@ void game_mods_frame(void) {
     /* the Chaos Emerald gear unlocked: owned at once (bit 0, as a Shop purchase sets it), no Shop step (user,
      * 2026-12-11: players did not find the Shop step) */
     const uint32_t emerald_status = GAME_GEAR_STATUS + GAME_GEAR_CHAOS_EMERALD;
-    if (g_settings.chaos_emerald && !settings_original_rules() && !(ld8(emerald_status) & 1)) {
-        g_emerald_before = ld8(emerald_status);
-        st8(emerald_status, (uint8_t)(g_emerald_before | 3));
-    }
+    if (g_settings.chaos_emerald && !settings_original_rules() && !(ld8(emerald_status) & 1))
+        st8(emerald_status, (uint8_t)(ld8(emerald_status) | 3));
     if (g_emerald_mask && !g_shadow_allowed_by_disc) {
         const uint32_t shadow = 1u << GAME_CHAR_SHADOW;
         uint32_t mask = ld32(g_emerald_mask);

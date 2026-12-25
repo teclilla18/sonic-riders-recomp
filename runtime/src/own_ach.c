@@ -26,6 +26,7 @@
 #include "achievements.h"
 #include "game_addrs.h"
 #include "own_ach.h"
+#include "running_shoes.h"
 #include "runtime.h"
 #include "settings.h"
 
@@ -72,7 +73,7 @@ enum { FIRST = 1, WIN_CPU, RAIL, FLY, SMASH, DRAFT, TRICK_X, KNOCK, PAIR0, /* 9-
        HEROES = 17, BABYLON, GUARDIAN, CUP, CUPS, TAG, SURVIVAL, TIME_ONE, TIME_ALL, START, LEADER, COMEBACK, AIR, NO_BOOST, THREE_TYPES,
        RINGS, NEW_GEAR, ALL_GEAR, ALL_CHARS, TEN_CHARS, SHOES_SONIC, SHOES_SHADOW, SUPER_SONIC, SUPER_SHADOW, ONLINE, ONLINE_WIN,
        ONLINE_FULL, ALL, RUN_CUP1, RUN_CUP2, M_STORM, M_WAVE, M_JET, M_GOLD, EMERALD,
-       JUNK_ONE, JUNK_KINDS, JUNK_100, REPAIR_ONE, REPAIR_ALL, LEVEL4, LEVEL5, NO_DROP, MAX_ID = NO_DROP };
+       JUNK_ONE, JUNK_KINDS, JUNK_100, REPAIR_ONE, REPAIR_ALL, LEVEL4, LEVEL5, NO_DROP, SHOES_BLAZE, MAX_ID = SHOES_BLAZE };
 typedef struct { int id; const char *title, *text; } Def;
 static const Def k_defs[] = {
     {FIRST, "First Gust", "Finish any race."},
@@ -124,8 +125,9 @@ static const Def k_defs[] = {
     {ALL_GEAR, "Full Garage", "Own every Extreme Gear."},
     {ALL_CHARS, "Everybody's Here", "Unlock every character."},
     {TEN_CHARS, "Many Faces", "Win with 10 different characters."},
-    {SHOES_SONIC, "On Foot", "Win with Sonic's Shoes."},
-    {SHOES_SHADOW, "Hover Shoes", "Win with Shadow's Shoes."},
+    {SHOES_SONIC, "On Foot", "Win on foot with Running Gear."},
+    {SHOES_SHADOW, "Hover Shoes", "Win as Shadow with Running Gear."},
+    {SHOES_BLAZE, "Hot on Their Heels", "Win as Blaze with Running Gear."},
     {RUN_CUP1, "Why Hover When You Can Run?", "Finish the Heroes Cup using only Running Gear."},
     {RUN_CUP2, "Gear? What Gear?", "Finish the Babylon Cup using only Running Gear."},
     {SUPER_SONIC, "Golden Hour", "Win as Super Sonic."},
@@ -152,6 +154,15 @@ static char g_dir[256];
 static unsigned g_serial = 1;
 static const char* g_pause = "";
 static int g_missions[4], g_gear, g_chars, g_junk, g_kinds, g_built;  /* for the progress texts */
+
+/* Blaze is an added character (characters/Blaze): her Running Gear is a row the table gets at start-up. Without her nobody
+ * can earn hers, so it is not listed and "Rebuilt" does not ask for it. */
+static int blaze_row(void) {
+    for (int i = 0; i < rs_count(); i++)
+        if (!strcmp(rs_row(i)->folder, "Blaze")) return i;
+    return -1;
+}
+static int listed(int id) { return id != SHOES_BLAZE || blaze_row() >= 0; }
 
 static int has(int id) { return (int)(g_p.done >> id & 1); }
 
@@ -212,7 +223,7 @@ static void choose_list(uint32_t slot, uint64_t date, uint32_t played, int curre
     uint32_t t, exact_played = 0;
     Progress mine = g_p, best = {0};
     for (; n < 100 && read_list(slot, n, &d, &t); n++) {
-        if (d != date && t > played) continue;
+        if (d != date && (t > played || !played)) continue;  /* a save never played yet is a new one */
         pick = n;
         best = g_p;
         if (d == date) { exact = 1; exact_played = t; break; }
@@ -227,9 +238,10 @@ static void choose_list(uint32_t slot, uint64_t date, uint32_t played, int curre
     g_loaded = 1;
     g_dirty = !exact;
     g_serial++;
-    int got = 0;
-    for (int i = 1; i <= MAX_ID; i++) got += has(i);
-    rt_log("[ach] save %u, list %d: %s, %d of %d", g_slot, g_file, g_fresh ? "new" : "read", got, N_DEFS);
+    int got = 0, all = 0;
+    for (int i = 1; i <= MAX_ID; i++) got += listed(i) && has(i);
+    for (int i = 0; i < N_DEFS; i++) all += listed(k_defs[i].id);
+    rt_log("[ach] save %u, list %d: %s, %d of %d", g_slot, g_file, g_fresh ? "new" : "read", got, all);
 }
 
 static int g_quiet, g_quiet_n;  /* the first look at a save: what it already holds comes as one message */
@@ -247,7 +259,7 @@ static void unlock(int id) {
     if (id == ALL) return;
     for (int i = 0; i < N_DEFS; i++) {
         int k = k_defs[i].id;
-        if (k != ALL && k != ONLINE && k != ONLINE_WIN && k != ONLINE_FULL && !has(k)) return;
+        if (k != ALL && k != ONLINE && k != ONLINE_WIN && k != ONLINE_FULL && listed(k) && !has(k)) return;
     }
     unlock(ALL);
 }
@@ -357,6 +369,7 @@ static void win(uint32_t p) {
     if (chr == GAME_CHAR_SUPER_SONIC) { unlock(SUPER_SONIC); chr = 0; }
     if (shoes_racer_on(p)) unlock(SHOES_SONIC);
     if (shadow_shoes_racer(p)) unlock(SHOES_SHADOW);
+    if (blaze_row() >= 0 && rs_racer_row(p) == blaze_row()) unlock(SHOES_BLAZE);
     if (chr < 32) g_p.chars |= 1u << chr;
     int n = 0;
     for (uint32_t b = g_p.chars; b; b &= b - 1) n++;
@@ -516,6 +529,7 @@ void own_ach_frame(void) {
 }
 
 int own_ach_on(void) { return g_on; }
+const char* own_ach_title(int number) { return number > 0 && number <= N_DEFS ? k_defs[number - 1].title : NULL; }
 unsigned own_ach_serial(void) { return g_serial; }
 int own_ach_slot(void) { return g_loaded ? (int)g_slot : 0; }
 const char* own_ach_paused(void) { return g_pause; }
@@ -528,14 +542,14 @@ int own_ach_items(AchItem* out, int max) {
     for (int pass = 0; pass < 2; pass++)  /* still to get first, then the earned ones */
         for (int i = 0; i < N_DEFS && n < max; i++) {
             const Def* d = &k_defs[i];
-            if (has(d->id) != pass) continue;
+            if (!listed(d->id) || has(d->id) != pass) continue;
             AchItem* a = &out[n++];
             memset(a, 0, sizeof *a);
             a->id = (unsigned)d->id;
             a->unlocked = pass;
             snprintf(a->title, sizeof a->title, "%s", d->title);
             snprintf(a->text, sizeof a->text, "%s", d->text);
-            snprintf(a->image, sizeof a->image, "own:%d%s", i + 1, pass ? "" : "_lock");
+            a->number = i + 1;
             int have = -1, of = 0;
             if (d->id >= PAIR0 && d->id < PAIR0 + 8 && d->id != PAIR0 + 6) {
                 int k = d->id - PAIR0;

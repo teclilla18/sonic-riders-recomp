@@ -3014,6 +3014,7 @@ static void gauge_bar(GxFrame* f, const VoteBase* B, float x0, float y0, float x
 }
 static int g_solo_me, g_solo_seat;  /* defined below (own-picture view) */
 typedef struct { VoteBase plain, warm; float x, y, h; } GaugeView;
+#include "gx_turb_prompt.h"  /* the Y button of Turbulence by button */
 static void charge_gauge_draw(GxFrame* f, unsigned seat, VoteBase plain, VoteBase warm, VoteBase word, int insert,
                               float needle, float lo, float hi);
 static void charge_gauge_frame(GxFrame* f) {
@@ -3083,7 +3084,9 @@ static void charge_gauge_frame(GxFrame* f) {
     for (int k = 0; k < np; k++) {
         GaugeView* v = &views[pick[k]];
         float needle, lo, hi;
-        if (v->plain.cmd < 0 || !shoes_charge_meter(seat_of[k], &needle, &lo, &hi)) continue;
+        if (v->plain.cmd < 0) continue;
+        int meter = shoes_charge_meter(seat_of[k], &needle, &lo, &hi), turb = turb_button_prompt(seat_of[k]);
+        if (!meter && !turb) continue;
         /* the view from where its air meter is: one view = the screen, two = halves (top, bottom), more = quarters
          * (the left ones are drawn mirrored, their meter at the left edge) */
         g_gauge_vx = nv > 2 ? (v->x < 0.0f ? -0.5f : 0.5f) : 0.0f;
@@ -3091,7 +3094,8 @@ static void charge_gauge_frame(GxFrame* f) {
         g_gauge_s = nv > 2 ? 0.7f : 1.0f;
         int at = v->plain.cmd + 1;
         uint32_t before = f->ncmds;
-        charge_gauge_draw(f, seat_of[k], v->plain, v->warm.cmd >= 0 ? v->warm : v->plain, word, at, needle, lo, hi);
+        if (meter) charge_gauge_draw(f, seat_of[k], v->plain, v->warm.cmd >= 0 ? v->warm : v->plain, word, at, needle, lo, hi);
+        if (turb) turb_prompt_draw(f, v->plain, at, nv > 1 && !netplay_in_session());  /* online: one view a machine */
         /* the pieces went in at 'at': every command remembered after it moved (several views: a stale index read
          * another command's vertices and crashed a four-player race, PC test 2026-12-19) */
         int added = (int)(f->ncmds - before);

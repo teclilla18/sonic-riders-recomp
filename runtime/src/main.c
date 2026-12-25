@@ -164,6 +164,9 @@ int main(int argc, char** argv) {
 #if defined(__ANDROID__) || defined(SR_IOS)
     argc = platform_android_args(argc, argv);  /* launch arguments KEY=VALUE -> environment */
 #endif
+#ifdef _WIN32
+    { void platform_find_home(int, char**); platform_find_home(argc, argv); }  /* started by Steam: the wrong folder */
+#endif
     platform_init();
     { int online_boot_args(int, char**); argc = online_boot_args(argc, argv); }
     /* test hook: the menu's "reopen in Online" restart at once (checks the disc path survives it) */
@@ -186,7 +189,7 @@ int main(int argc, char** argv) {
         platform_bug_report(name, sizeof name);
     }
 #endif
-    ach_init(disc);  /* RetroAchievements (PC) */
+    ach_init();
     { void time_trial_init(void); time_trial_init(); }  /* Time Attack leaderboard uploads (fixed timing when on) */
     { void update_check_start(void); update_check_start(); }  /* newer release on GitHub? (banner) */  /* SR_RECORD / SR_REPLAY / SR_NET (they turn SR_DETCLOCK on) */
 #ifdef SR_IOS
@@ -233,7 +236,12 @@ int main(int argc, char** argv) {
         }
     }
 #endif
-    if (!disc_open(disc)) rt_fatal("cannot open the disc image %s", disc);
+    if (!disc_open(disc)) {
+#ifdef _WIN32
+        if (argc <= 1) { void platform_no_disc_message(void); platform_no_disc_message(); }
+#endif
+        rt_fatal("cannot open the disc image %s", disc);
+    }
     gx_init();
     render_start();
 #if defined(__APPLE__) || defined(__SWITCH2__)  /* iOS and macOS: the window lives on the main thread */
