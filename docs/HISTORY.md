@@ -5013,3 +5013,13 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   second later). [tested: PC pictures, Sonic teal, Shadow grey, Blaze purple] (2) a level up is plain to see (user): 55 game
   pixels of plate a level, slot 79 at level 1 to 299 at level 5; the plate runs left under the rear-view marks. [tested: PC
   pictures at levels 1, 3 and 5, countdown and race]
+- Shadow's wings still slowed the user's game (log: 30.9 fps, 977 state snapshots a frame, render wait 24 ms, borderless
+  3440 x 1440, double resolution, 180 pictures a second). Reproduced with those settings in a scripted race (SR_WINDOW, the
+  user's picture values): wings on 41-49 fps with 800-1000 states and 12.3 ms render wait, wings off 57-60 fps with 180-260
+  states and 3.6 ms. The rim (`racer_outline`) is the cost: every copy of every racer draw is a renderer state of its own.
+  Now one copy a ring a frame, its direction going round over five frames. After: 59-60 fps, about 500 states, 2.7-3.5 ms
+  render wait with the wings out. [measured on PC while the user's own game was open: the numbers are relative; the rim's
+  look was not judged up close]
+- Added gears' pictures (user's marked Blue Star: front at the bottom left, back up to the right): yaw back to -58 (my
+  change to 122 had turned them round), and no crease lines (they scribbled over a finely modelled board's texture).
+  [tested: PC pictures of both cards]
