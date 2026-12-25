@@ -295,6 +295,8 @@ def main():
     ninja2glb = WORK / "libsr_ninja2glb.so"
     android_build.run([
         str(ndk / "bin" / ("clang++" + exe)), f"--target={ABI.clang}", "-std=c++20", "-O2", "-static-libstdc++", "-DNINJA2GLB_PORTABLE",
+        # no host folder names in the packed tool (check_release_paths): source paths are written as /build/...
+        f"-ffile-prefix-map={Path.home()}=/build", f"-ffile-prefix-map={Path.home().as_posix()}=/build",
         "-Wl,-z,max-page-size=16384", str(ROOT / "tools/ninja2glb/ninja2glb.cpp"),
         str(ROOT / "tools/ninja2glb/gear_icon.cpp"), "-o", str(ninja2glb),
     ])
