@@ -803,6 +803,22 @@ races, same places. NOT run on the Switch (its numbers are from before these two
 Also checked after merging main's 68: the Running Gear boost bar now draws in a state-sync race on both copies
 [confirmed by pictures, PC].
 
+## On the Switch again, with the added characters (2026-12-25, later)
+
+Build v0.15.7-230-geae6a99c (main 9fdb1b86 merged: the start-up fix for added characters on the Switch; the two
+changes of the section above). OLED, handheld, log start line CPU 1020.0 / GPU 307.2 / MEM 2133.0 MHz; PC host on the
+real online server; the Desktop test build's whole content on both sides, `characters/` and `gear/` included;
+`SR_CHARSLOT=1:Silver` on both. [confirmed on hardware]
+
+- The Switch starts with the added characters and gear on the card (it closed at start-up before), lists Silver and
+  Blaze on Player Entry's third row, and races as Silver.
+- Two races: the same places on PC and Switch (1 8 6 7 2 4 3 5 and 1 2 3 8 4 5 6 7); 3,597 menu checksums equal.
+- The PC shows the Switch's racer 2-3 frames old in the race (playout wait 2-3), 6-7 for a moment around the
+  countdown. The run before these changes: 7-9 all race. The Switch left 12-32 pictures out per 300 race frames
+  (27-57 before; other stage, so only a rough comparison) and was at most 1 frame behind its own clock.
+- Not tested: Blaze or the added gears in a race on the Switch, docked, the overclocked profile, a Switch 2, two
+  consoles, by hand.
+
 ## Reproduce
 
 `go build -o build/riders-relay.exe .` in server/relay, then

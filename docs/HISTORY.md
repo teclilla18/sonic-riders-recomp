@@ -5187,3 +5187,12 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   on the Switch the generated code takes the guest memory base from register x28, which only a guest thread had set.
   racer_pack_unpack now calls ppc_enter_guest_thread() first (nothing on other platforms). [implemented; PC build and a
   Blaze race unchanged; NOT built or run for the Switch here: for the session with the console to confirm]
+
+## 2026-12-25 (night) · Switch: added characters start and race online in the new mode
+
+- main's fix for the Switch start-up crash with added characters (racer_pack.c sets the guest base register) merged
+  and checked on the OLED (handheld, CPU 1020 / GPU 307 / MEM 2133 MHz at start): the game boots with `characters/`
+  and `gear/` on the card, shows Silver and Blaze on Player Entry, and raced two state-sync races as Silver against a
+  PC host: same places, 3,597 menu checksums equal [confirmed on hardware].
+- The pacing changes on hardware: the PC shows the Switch's racer 2-3 frames old in the race (7-9 before).
+- Not tested on the Switch: Blaze and the added gears in a race, docked, overclocked, by hand.
