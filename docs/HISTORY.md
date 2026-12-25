@@ -5000,3 +5000,10 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
 - Boost bar, fifth round (user: the box beside the bar, not above it): the game's SPEED word and digits are moved 22 game
   pixels down (`bg_shift`, BG_DROP) so the slim pod stands at the plate's right end on the same foot, both under the rear-view
   marks; 16 game pixels of plate a gear level. [tested: PC pictures, levels 1, 3 (4:3) and 5 (1720x720), countdown and race]
+- Boost bar, animation (user: is it as close as it can be to the modern games' bar?). It was not: the effects had been guessed
+  from one still picture. Studied gameplay footage frame by frame (a public video, the bar enlarged in the browser, frames at
+  0.05-0.4 s steps through idle, boost, drain and refill). What that bar does: steady while idle; in a boost the fill turns hot
+  and the frame glows, the button is lit; what was spent is a red tail that shrinks away; when the boost ends the fill is pale
+  for a few frames and settles; air coming in just moves the fill. gx_boost_gauge.h now does that (a two-frame flicker, a
+  12-frame pale end, a red tail, a rim round the fill) and the guessed effects are gone (running band, tip sparks, gain flash,
+  shine when full). Colours stay this game's. [tested: PC pictures of a boost: flicker frames, the tail, after]

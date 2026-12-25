@@ -8,8 +8,7 @@
 - **Running Gear: hold to boost.** Hold the boost button to keep boosting for as long as the bar lasts; a tap gives 1.5 seconds.
   The bar is a boost gauge now: no red warning, alarm or shaking when it is low.
 - **Running Gear: a boost bar of its own.** At the bottom right, in place of the upright air meter, in the HUD's own colours, with
-  your speed inside it. The bar gets longer with every gear level, up to level 5. It glows and sparks while you boost, shows what you just spent, flashes when air comes in and shines when
-  full. With a split screen the game's own meter stays.
+  your speed inside it. The bar gets longer with every gear level, up to level 5. It glows and flickers while you boost and shows what you just spent in red. With a split screen the game's own meter stays.
 - **Picture presets leave your frame rate alone.** Choosing Low, Balanced, High or Ultra no longer resets the frame rate you set.
 - **Shadow's wings no longer slow the game down** while he boosts (his red rim was drawn far too often).
 - **Online version 66:** this version cannot race online with older ones. Update every device you play with.

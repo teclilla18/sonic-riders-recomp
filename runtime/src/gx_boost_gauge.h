@@ -6,9 +6,10 @@
  * is the GameCube B of the maintainer's CC0 prompt pack (boost_b_icon.h). Drawn from nothing but our own shapes, in the colours of this game's HUD (its teal
  * plates, dark teal panels, white): no picture of another game is used or needed.
  *
- * What it does: the fill follows the racer's air (a full bar = a full tank), from the pod leftwards; it drains with a
- * pale tail that catches up, flashes white when air comes in, glows and runs a bright band along the fill while the
- * racer boosts, with a spark at its tip, shines across when it is full, and dims the button when a boost cannot be paid.
+ * What it does (the behaviour of the modern games' bar, from footage): the fill follows the racer's air (a full bar
+ * = a full tank), from the pod leftwards; in a boost it turns hot and flickers and the frame glows; what was spent is a
+ * red tail that shrinks away; when the boost ends the fill flashes pale and settles; the button is lit while the boost
+ * lasts and dimmed when one cannot be paid. The plate flashes once when a gear level changes its length.
  *
  * Every piece is a copy of one of the game's own HUD draws of this frame (the air meter's plate) with our own
  * texture, so screen modes apply to it as to the rest of the HUD. Render only. One view on the screen (one player,
@@ -320,80 +321,62 @@ static void boost_gauge_frame(GxFrame* f) {
     if (bg_tex_frame[level] < 0 || bg_tex_white < 0) return;
     bg_xl = bg_level_x(level);
 
-    /* what the bar shows, eased a frame at a time */
-    static struct { float shown, ghost, flash, hold; int level; unsigned long long last; } s[8];
+    /* What the bar shows, a frame at a time. The timing follows footage of the modern games' bar (studied frame by
+     * frame, 2026-12-24): steady while idle; in a boost the fill turns hot and flickers and the frame glows; what was
+     * spent shows as a red tail that shrinks away; when the boost ends the fill flashes pale and settles back in about a
+     * fifth of a second; the button is lit while the boost lasts. Air coming in just moves the fill. */
+    static struct { float shown, ghost, flash, endf, hold; int level, was; unsigned long long last; } s[8];
     const unsigned long long now = gx_frames_presented();
-    if (now - s[seat].last > 30) { s[seat].shown = s[seat].ghost = fill; s[seat].flash = 0.0f; }
-    if (now - s[seat].last > 30) s[seat].level = level;
+    if (now - s[seat].last > 30) { s[seat].shown = s[seat].ghost = fill; s[seat].flash = s[seat].endf = 0.0f; s[seat].level = level; s[seat].was = boosting; }
     if (now != s[seat].last) {
         if (level != s[seat].level) { s[seat].flash = 1.0f; s[seat].ghost = fill; s[seat].level = level; }  /* a new length */
-        else if (fill > s[seat].shown + 0.004f) s[seat].flash = 1.0f;
         else s[seat].flash *= 0.86f;
+        if (s[seat].was && !boosting) s[seat].endf = 1.0f;
+        else s[seat].endf = fmaxf(0.0f, s[seat].endf - 1.0f / 12.0f);
+        s[seat].was = boosting;
         s[seat].shown = fill;
         if (fill >= s[seat].ghost) { s[seat].ghost = fill; s[seat].hold = 0.0f; }
-        else if (boosting) s[seat].hold = 14.0f;                 /* the tail waits while the boost drains the bar */
+        else if (boosting) s[seat].hold = 8.0f;                  /* the tail waits while the boost drains the bar */
         else if (s[seat].hold > 0.0f) s[seat].hold -= 1.0f;
-        else s[seat].ghost = fmaxf(fill, s[seat].ghost - 0.012f);
+        else s[seat].ghost = fmaxf(fill, s[seat].ghost - 0.02f);
         s[seat].last = now;
     }
-    const float a = bg_sat(s[seat].shown), ghost = bg_sat(s[seat].ghost), flash = s[seat].flash;
-    const float t = (float)(now % 100000ull);
-    const float yt = 447.9f, yb = 454.1f, ym = 451.0f;
+    const float a = bg_sat(s[seat].shown), ghost = bg_sat(s[seat].ghost), flash = s[seat].flash, endf = s[seat].endf;
+    const float yt = 447.9f, yb = 454.1f;
+    const int flick = (int)(now / 2ull % 2ull);  /* the boost's flicker: two frames bright, two less */
 
     g_mode_nlater = 0;
     g_gauge_anchor = GX_ANCHOR_RIGHT;
-    if (boosting || a >= 0.995f) {  /* the light round the bar: strong and quick in a boost, slow when it is full */
-        const float k = boosting ? 0.50f + 0.25f * sinf(t * 0.42f) : 0.16f + 0.10f * sinf(t * 0.07f);
-        const float glow[4] = {0.35f, 0.92f, 1.0f, k};
+    if (boosting) {  /* the light round the bar while the boost lasts */
+        const float glow[4] = {0.45f, 0.95f, 1.0f, flick ? 0.62f : 0.40f};
         bg_img(f, &base, bg_tex_glow, bg_xl - 16.0f, 427.0f, 528.0f, 475.0f, glow);
     }
     {
         const float white[4] = {1, 1, 1, 1};
         bg_img(f, &base, bg_tex_frame[level], (float)BG_X0, (float)BG_Y0, (float)(BG_X0 + BG_W), (float)(BG_Y0 + BG_H), white);
     }
-    if (ghost > a + 0.002f) {  /* what was just spent */
-        const float tail[4] = {0.86f, 0.97f, 1.0f, 0.85f};
+    if (ghost > a + 0.002f) {  /* what was just spent: red, as the game's own air meter shows it */
+        const float tail[4] = {0.95f, 0.14f, 0.12f, 1.0f};
         bg_fill(f, &base, a, ghost, yt, yb, tail);
     }
-    {   /* the fill: deep blue at the pod to the HUD's light cyan at its far end, a bright band running along it in a boost */
-        const int n = boosting ? 18 : 9;
-        const float band = fmodf(t * 0.028f, 1.25f) - 0.1f;
-        for (int k = 0; k < n; k++) {
-            const float t0 = a * (float)k / n, t1 = a * (float)(k + 1) / n, tm = 0.5f * (t0 + t1);
+    if (a > 0.0f) {  /* the fill: a lighter rim round a core, deep blue at the pod to the HUD's light cyan at its far end */
+        const float hot = boosting ? (flick ? 0.85f : 0.55f) : 0.0f, pale = fmaxf(endf, flash);
+        float rim[4] = {0.50f, 0.92f, 1.0f, 1.0f};
+        for (int q = 0; q < 3; q++) rim[q] += (1.0f - rim[q]) * fmaxf(hot, pale);
+        bg_fill(f, &base, 0.0f, a, yt, yb, rim);
+        enum { N = 9 };
+        for (int k = 0; k < N; k++) {
+            const float t0 = a * (float)k / N, t1 = a * (float)(k + 1) / N, tm = 0.5f * (t0 + t1);
             float c[4] = {0.06f + 0.30f * tm, 0.36f + 0.58f * tm, 1.0f, 1.0f};
-            if (boosting) {
-                const float d = (tm - band) / 0.07f, lit = 0.22f + 0.12f * sinf(t * 0.42f) + 0.6f * expf(-d * d);
-                for (int q = 0; q < 3; q++) c[q] = fminf(1.0f, c[q] + lit * (1.0f - c[q]));
+            for (int q = 0; q < 3; q++) {
+                c[q] += (1.0f - c[q]) * hot;                              /* hot in a boost */
+                c[q] += ((q == 0 ? 0.82f : q == 1 ? 0.95f : 1.0f) - c[q]) * pale;  /* pale as it ends */
             }
-            bg_fill(f, &base, t0, t1 + 0.0015f, yt, yb, c);
-        }
-        const float gleam[4] = {1.0f, 1.0f, 1.0f, 0.30f};
-        bg_fill(f, &base, 0.0f, a, yt, yt + 2.3f, gleam);
-    }
-    if (flash > 0.03f) {  /* air came in */
-        const float w[4] = {1.0f, 1.0f, 1.0f, 0.8f * flash};
-        bg_fill(f, &base, 0.0f, a, yt, yb, w);
-    }
-    if (a >= 0.995f && !boosting) {  /* full: a shine crosses it now and then */
-        const float p = (float)(now % 120ull) / 34.0f;
-        if (p < 1.0f) {
-            const float w[4] = {1.0f, 1.0f, 1.0f, 0.85f};
-            bg_fill(f, &base, fmaxf(0.0f, p - 0.035f), fminf(1.0f, p + 0.035f), yt, yb, w);
+            bg_fill(f, &base, t0, t1 + 0.0015f, yt + 1.3f, yb - 1.3f, c);
         }
     }
-    if ((boosting || flash > 0.25f) && a > 0.01f) {  /* a spark at the fill's tip, two smaller ones behind it */
-        const float cx = bg_slot_x(a, ym), size = 11.0f + 3.0f * sinf(t * 0.9f) + 6.0f * flash;
-        const float sp[4] = {1.0f, 1.0f, 1.0f, 1.0f};
-        bg_img(f, &base, bg_tex_star, cx - size, ym - size, cx + size, ym + size, sp);
-        if (boosting)
-            for (int k = 0; k < 2; k++) {
-                const unsigned h = (unsigned)(now / 3ull) * 2654435761u + (unsigned)k * 40503u;
-                const float ox = (float)(h >> 8 & 31) + 6.0f, oy = (float)(h >> 16 & 7) - 3.5f, sz = 3.0f + (float)(h >> 24 & 3);
-                if (cx + ox < bg_slot_x(0.0f, ym)) bg_img(f, &base, bg_tex_star, cx + ox - sz, ym + oy - sz, cx + ox + sz, ym + oy + sz, sp);
-            }
-    }
-    {   /* the button, and the HUD's own word beside it: dimmed while a boost cannot be paid */
-        const float k = ready ? 1.0f : 0.45f, grow_by = boosting ? 1.5f + 0.8f * sinf(t * 0.42f) : 0.0f;
+    {   /* the button, and the HUD's own word beside it: lit while the boost lasts, dimmed while one cannot be paid */
+        const float k = !ready ? 0.45f : boosting ? 1.0f : 0.86f, grow_by = boosting ? (flick ? 2.0f : 1.0f) : 0.0f;
         const float tint[4] = {k, k, k, 1.0f};
         /* right of the rear-view marks, above the plate */
         bg_img(f, &base, bg_tex_badge, 421.0f - grow_by, 407.0f - grow_by, 453.0f + grow_by, 439.0f + grow_by, tint);
