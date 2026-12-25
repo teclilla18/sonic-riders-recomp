@@ -18,7 +18,8 @@
 - **Shadow's wings no longer slow the game down** while he boosts (his red rim was drawn far too often).
 - **Running Gear's boost lasts a little longer:** a full bar is about five seconds of boost (was four and a half).
 - **Picture page:** Display is at the top, right under the presets.
-- **Online version 68:** this version cannot race online with older ones. Update every device you play with.
+- **Sonic's Shoes on a rail:** the boost there is free (no air), and the view widens and narrows smoothly instead of snapping.
+- **Online version 69:** this version cannot race online with older ones. Update every device you play with.
 - **Turbulence with Y (new option, on):** you are no longer pulled into another racer's turbulence. A Y button shows on
   your screen while you could ride it; press Y to go in. Computer racers still go in by themselves. Turn it off under
   F1 > Gameplay or on the launcher's Game page to get the original behaviour. Online, the

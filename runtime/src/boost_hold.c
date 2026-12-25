@@ -119,6 +119,8 @@ static double g_fov_target;      /* in FOV_BOOST_MAX units: 1 plus the climb's s
 static double g_fov_climb;       /* 0..1: the climb towards SUPER_CAP */
 static double g_fov_now, g_fov_from;  /* now; the value the way back started from */
 static int g_fov_owner = -1;     /* the racer whose held boost widens the view, -1 = none (on the way back) */
+static int g_fov_soft;           /* 1 = a rail boost's view: it eases in and takes longer on the way back */
+#define FOV_SOFT_OUT_FRAMES 40   /* its way back: two thirds of a second */
 static int g_shock_on;           /* the boost shockwave is running */
 static uint32_t g_shock_frame;
 static uint32_t g_fov_frame, g_fov_tick, g_fov_out;  /* boost_hold_fov calls; at the last tick; frames back */
@@ -136,14 +138,16 @@ static void fov_tick(int i, uint32_t racer) {  /* each step of any boost */
     for (int j = 0; j < 8; j++)
         if (j != i && human(GAME_PLAYERS + (uint32_t)j * GAME_PLAYER_SIZE)) return;  /* split screen */
     g_fov_owner = i;
+    g_fov_soft = 0;
     g_fov_climb = (double)ramp(g_held[i]) / 4096.0;
     g_fov_target = 1.0 + g_fov_climb * (FOV_BOOST_PAST / FOV_BOOST_MAX);
     g_fov_tick = g_fov_frame;
 }
 
 /* Sonic's Shoes boosting on a rail (shoes_gear.c; user, 2026-12-24: "a sudden increase in fov when boosting on grind so that
- * it feels fast"): wider than a boost on the road at once, then easing to a little above it while the boost goes on.
- * age: steps since the boost began. */
+ * it feels fast"; 2026-12-25: "really sudden and jarring": smoother in and out): wider than a boost on the road. The
+ * view glides there (a little past it at first) in about a third of a second and glides back over two thirds when the
+ * boost ends, where a boost on the road snaps open. age: steps since the boost began. */
 void boost_hold_grind(uint32_t racer, unsigned age) {
     const int i = (int)((racer - GAME_PLAYERS) / GAME_PLAYER_SIZE);
     static int test = -1;  /* SR_GRINDTEST: any racer on a rail opens the view */
@@ -152,9 +156,10 @@ void boost_hold_grind(uint32_t racer, unsigned age) {
     if (test) { g_fov_owner = i; g_fov_tick = g_fov_frame; }
     else fov_tick(i, racer);
     if (g_fov_owner != i) return;  /* split screen */
-    const double t = age >= 14u ? 1.0 : (double)age / 14.0;
+    const double t = age >= 30u ? 1.0 : (double)age / 30.0;
+    g_fov_soft = 1;
     g_fov_climb = 0.0;
-    g_fov_target = 3.3 - 0.7 * t * t * (3.0 - 2.0 * t);  /* +59 % on the very step, then held at +47 %; the camera stays, so he looks far away and fast */
+    g_fov_target = 2.85 - 0.25 * t * t * (3.0 - 2.0 * t);  /* towards +51 %, settling at +47 %; the camera stays, so he looks far away and fast */
 }
 
 /* A Running Gear boost's shockwave across the picture (render_gl.c): 0..1 through its run, below 0 = none. Only the racer this
@@ -218,13 +223,17 @@ float boost_hold_fov(void) {
     g_fov_frame++;
     if (g_fov_owner >= 0 && g_fov_frame - g_fov_tick > 4) g_fov_owner = -1;  /* no ticks (race over, paused) */
     if (g_fov_owner >= 0) {
-        g_fov_now = g_fov_target;  /* at once (the user, 2026-11-22: "instantly") */
+        if (g_fov_soft) g_fov_now += (g_fov_target - g_fov_now) * 0.14;  /* a rail boost: gliding there */
+        else g_fov_now = g_fov_target;  /* at once (the user, 2026-11-22: "instantly") */
         g_fov_from = g_fov_now;
         g_fov_out = 0;
     } else if (g_fov_now > 0.0) {
         g_fov_out++;
-        double t = (double)g_fov_out / FOV_OUT_FRAMES;  /* smoothstep from g_fov_from down to 0 */
-        g_fov_now = t >= 1.0 ? 0.0 : g_fov_from * (1.0 - t * t * (3.0 - 2.0 * t));
+        double t = (double)g_fov_out / (g_fov_soft ? FOV_SOFT_OUT_FRAMES : FOV_OUT_FRAMES);
+        if (g_fov_soft) t = t * t * t * (t * (t * 6.0 - 15.0) + 10.0);  /* a softer start and end of the way back */
+        else t = t * t * (3.0 - 2.0 * t);  /* smoothstep from g_fov_from down to 0 */
+        g_fov_now = t >= 1.0 ? 0.0 : g_fov_from * (1.0 - t);
+        if (g_fov_now <= 0.0) g_fov_soft = 0;
     }
     return (float)(1.0 + FOV_BOOST_MAX * g_fov_now);
 }

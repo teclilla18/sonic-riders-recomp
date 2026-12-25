@@ -5067,6 +5067,12 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   base's marker stays. The optional converter writes map-icon.png from the player's Zero Gravity disc (zg_build_characters
   MAP_ICONS: cells of the 128 x 128 sheet in G2DE.P), with the voices (--voices-only does both). [tested: PC pictures, both
   markers on the map; a folder without the pictures shows the base's as before]
+- Sonic's Shoes on a rail (user, 2026-12-25). (1) The boost's view was "really sudden and jarring": it now glides open
+  (boost_hold.c: `g_fov_soft`, the view follows its target by 14 % a frame, towards +51 % and settling at +47 %) and glides
+  back over 40 frames on a softer curve; a boost on the road still snaps open as before. [tested: PC pictures of the view
+  widening over several frames with SR_GRINDTEST=3; the way back not pictured] (2) The rail boost takes no air and needs
+  none (shoes_gear.c: `go = held || a tap's length`). NET_COMPAT 69. [tested: PC, AI race with SR_GRINDTEST=2 and
+  SR_GRINDLOG=1: air 100000 on every line through two rail boosts]
 
 ## 2026-12-25 · Online: rear-view face icons back on the ruler
 
