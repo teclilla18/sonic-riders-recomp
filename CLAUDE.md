@@ -86,7 +86,7 @@ gameplay.
 - **STATE.md**: read at the start of every session (status, open items, next hardware test).
 - **docs/REFERENCE.md**: a short index of the topic notes in `docs/notes/` (build-and-test with **Quick commands**,
   android, debug-variables, game-addresses, architecture). Open only the note you need, grep inside it.
-- **docs/HISTORY.md**: dated sessions and hardware tests from 2026-10-26, oldest first (older: `docs/archive/`).
+- **docs/HISTORY.md**: dated sessions and hardware tests from 2026-12-02, oldest first (older: `docs/archive/`).
   Grep a date, `#issue`, address or `SR_` (`grep -rn <x> docs/HISTORY.md docs/archive/`).
 - **docs/MAP.md**: where each topic lives (file + function names). Use it before opening code.
 - docs/ONLINE.md (online play), docs/PERF.md (perf test), docs/MODDING.md, docs/BUILDING.md, CONTRIBUTING.md.

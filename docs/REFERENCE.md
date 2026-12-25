@@ -32,8 +32,6 @@ where code lives: [MAP.md](MAP.md). Open only the note you need, and grep inside
 | [notes/online-research.md](notes/online-research.md) | Draft | online play and cross-play research (2026-11-14): how Dolphin, Slippi, Anchor, CoopNet, Ryujinx connect players; recommended lobby codes + hole punching + relay server; steps |
 | [notes/leaderboards.md](notes/leaderboards.md) | Reference | Time Attack leaderboards: server routes, run record, run statuses, linking a game, Game Dev tools, Discord posts, what is not done |
 | [notes/online-beta.md](notes/online-beta.md) | Reference | LAN lobby, pre-game launch/restart, compatibility version, deterministic disc read-ahead and Beta 1 test limits |
-| [notes/rollback-feasibility.md](notes/rollback-feasibility.md) | Research | rollback netcode measured (2026-12-20): exact reruns after a restore, snapshot and rerun costs on PC / S23 / Switch, what breaks, hybrid delay + rollback, effort (`SR_RBTEST`) |
-| [notes/state-sync.md](notes/state-sync.md) | Research | state sync online prototype (2026-12-21, `SR_SS=1`, statesync.inc): each machine plays on with no input delay and sends its racer's record; measured against lockstep at 0 / 317 / 1001 ms ping on PC; hits as messages; the finish, results and the way back to lockstep for the next race (2026-12-22); what is not built (bumps and items, data size, 3-8 seats), `tools/test_state_sync.py` |
 | [notes/ultrawide-fov.md](notes/ultrawide-fov.md) | Plan | ultrawide without stretching (fit-window mode, wider EFB, 2D at 4:3 proportions) and a FOV setting; FOV input of `fn_800645DC` |
 | [notes/remaster-look.md](notes/remaster-look.md) | Working | PC picture options, Metal City and Night Chase skies, Windows HDR and Reflex, TAA and temporal scaling, Windows Vulkan module setup, DLSS, FSR 3.1, ray shadows and contact shading, capture comparisons and limits |
 | [notes/picture-presets.md](notes/picture-presets.md) | Current | PC picture presets: what each does, measured GPU ms and drawn FPS, how to repeat the proof; F9 tester logs |
@@ -55,7 +53,7 @@ where code lives: [MAP.md](MAP.md). Open only the note you need, and grep inside
 | [notes/vita-research.md](notes/vita-research.md) | Investigation | PS Vita scene (2026-11-03): HENlo/Enso, VitaSDK, vitaGL/GXM, Vita recomp ports, CPU estimate, remote control (vitacompanion), probe build |
 | [archive/recon-2026-10.md](archive/recon-2026-10.md) | Historical | first recon, the superseded matching-decomp plan, original debugging and Eden notes, recon-era open questions |
 | [archive/history-2026-10-16_to_25.md](archive/history-2026-10-16_to_25.md) | Historical | HISTORY entries 2026-10-16 to 2026-10-25 |
-| [archive/history-2026-10-26_to_30.md](archive/history-2026-10-26_to_30.md) | Historical | HISTORY entries 2026-10-26 to 2026-10-30 |
+| [archive/history-2026-10-26_to_12-01.md](archive/history-2026-10-26_to_12-01.md) | Historical | HISTORY entries 2026-10-26 to 2026-12-01 |
 
 Kinds: **Reference** = maintained, current; **Historical** = true when written, "current" / "next" in it meant then;
 **Investigation** = analysis of a problem and its evidence limits; **Draft** = design or research, not evidence of
