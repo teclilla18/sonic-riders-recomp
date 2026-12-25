@@ -4997,3 +4997,6 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   left corner); the plate grows with the gear level, 20 game pixels a level, full length at level 5 (`lv_level`, so levels 4
   and 5 of the Riders Rebuilt rules count; one plate picture per level, made when first needed; a flash on a new length).
   [tested: PC pictures at levels 1, 2, 3 and 5 by poked rings (200 and 400 rings both gave level 5; level 4 not pictured)]
+- Boost bar, fifth round (user: the box beside the bar, not above it): the game's SPEED word and digits are moved 22 game
+  pixels down (`bg_shift`, BG_DROP) so the slim pod stands at the plate's right end on the same foot, both under the rear-view
+  marks; 16 game pixels of plate a gear level. [tested: PC pictures, levels 1, 3 (4:3) and 5 (1720x720), countdown and race]

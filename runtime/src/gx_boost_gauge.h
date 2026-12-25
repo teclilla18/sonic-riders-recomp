@@ -1,7 +1,7 @@
 /* The Running Gear's boost gauge (user, 2026-12-24): a horizontal bar at the bottom right of the screen in place of the
  * upright air meter, for a racer on Running Gear. A long plate that narrows to a slanted end at the left and widens at
- * the right into a small pod the game's own SPEED word and digits sit in (the plate tucks under its corner and grows with the gear
- * level, to its full length at level 5), a cog, two rings and a band of stripes at that end;
+ * the right into a small pod the game's own SPEED word and digits sit in (moved down beside the plate, which grows with the
+ * gear level to its full length at level 5), a cog, two rings and a band of stripes at that end;
  * a slot with the fill inside the plate; the button on a burst and the HUD's word BOOST above it. The button's picture
  * is the GameCube B of the maintainer's CC0 prompt pack (boost_b_icon.h). Drawn from nothing but our own shapes, in the colours of this game's HUD (its teal
  * plates, dark teal panels, white): no picture of another game is used or needed.
@@ -17,7 +17,8 @@
 #include "boost_b_icon.h"
 int shoes_boost_meter(unsigned seat, float* fill, int* boosting, int* ready, int* level);  /* shoes_gear.c */
 
-enum { BG_S = 3, BG_X0 = 326, BG_Y0 = 378, BG_W = 310, BG_H = 98 };  /* the plate picture: texels a game pixel, its box */
+enum { BG_S = 3, BG_X0 = 326, BG_Y0 = 378, BG_W = 310, BG_H = 102 };
+#define BG_DROP 22.0f  /* game pixels the game's SPEED word and digits are moved down, into the pod beside the plate */  /* the plate picture: texels a game pixel, its box */
 enum { BG_LEVELS = 5 };  /* gear levels: the plate grows a step with each, its full length at level 5 */
 static int bg_tex_frame[BG_LEVELS] = {-1, -1, -1, -1, -1}, bg_tex_badge = -1, bg_tex_button = -1, bg_tex_white = -1, bg_tex_glow = -1, bg_tex_star = -1;
 
@@ -49,12 +50,12 @@ static int bg_upload(const float* img, int w, int h) {
     for (int i = 0; i < w * h * 4; i++) px[i] = (uint8_t)(bg_sat(img[i]) * 255.0f + 0.5f);
     return gx_texture_from_rgba((uint32_t)w, (uint32_t)h, px);
 }
-/* The plate runs below the rear-view marks at the bottom centre (y 430-436) and tucks under the pod's left corner.
- * Its left end, by gear level: the slot is 97 game pixels long at level 1 and 177 at level 5. */
+/* The plate runs below the rear-view marks at the bottom centre (y 430-436); the pod stands beside it, at its right
+ * end, on the same foot. Its left end, by gear level: the slot is 83 game pixels long at level 1 and 147 at level 5. */
 static float bg_xl = 338.0f;  /* the plate's bottom left corner now */
 static float bg_level_x(int level) {
     level = level < 0 ? 0 : level >= BG_LEVELS ? BG_LEVELS - 1 : level;
-    return 338.0f + 20.0f * (float)(BG_LEVELS - 1 - level);
+    return 338.0f + 16.0f * (float)(BG_LEVELS - 1 - level);
 }
 static float bg_round_box(float x, float y, float cx, float cy, float hx, float hy, float r) {
     const float dx = fabsf(x - cx) - (hx - r), dy = fabsf(y - cy) - (hy - r);
@@ -63,15 +64,15 @@ static float bg_round_box(float x, float y, float cx, float cy, float hx, float 
 }
 /* the plate and the pod as one shape */
 static float bg_body(float x, float y) {
-    const float bar[4][2] = {{bg_xl + 14.0f, 441.0f}, {548.0f, 441.0f}, {540.0f, 461.0f}, {bg_xl, 461.0f}};
+    const float bar[4][2] = {{bg_xl + 14.0f, 441.0f}, {520.0f, 441.0f}, {520.0f, 461.0f}, {bg_xl, 461.0f}};
     /* the pod: an even border round its window */
-    return fminf(bg_poly(bar, 4, x, y), bg_round_box(x, y, 556.0f, 413.0f, 47.0f, 27.0f, 13.0f));
+    return fminf(bg_poly(bar, 4, x, y), bg_round_box(x, y, 556.0f, 413.0f + BG_DROP, 47.0f, 27.0f, 13.0f));
 }
 static void bg_make(int level) {
     static int tried;
     if (bg_tex_frame[level] < 0) {   /* the plate with its slot, the pod with the window the speed shows in */
         bg_xl = bg_level_x(level);
-        const float slot[4][2] = {{bg_xl + 21.0f, 447.0f}, {536.0f, 447.0f}, {530.0f, 455.0f}, {bg_xl + 15.0f, 455.0f}};
+        const float slot[4][2] = {{bg_xl + 21.0f, 447.0f}, {506.0f, 447.0f}, {500.0f, 455.0f}, {bg_xl + 15.0f, 455.0f}};
         const int w = BG_W * BG_S, h = BG_H * BG_S;
         float* img = calloc((size_t)w * h * 4, sizeof(float));
         if (!img) return;
@@ -81,7 +82,7 @@ static void bg_make(int level) {
                 float* o = &img[4 * (j * w + i)];
                 const float TL[3] = {0.45f, 0.86f, 0.92f}, DK[3] = {0.0f, 0.17f, 0.23f};  /* the HUD's teal, its dark edge */
                 {   /* a band of stripes round the lower right */
-                    const float dx = x - 605, dy = y - 433, r = sqrtf(dx * dx + dy * dy);
+                    const float dx = x - 605, dy = y - 451, r = sqrtf(dx * dx + dy * dy);
                     float d = fabsf(r - 21.0f) - 3.6f;
                     const float st = fabsf(fmodf((y - x) * 0.28f + 400.0f, 1.0f) - 0.5f) * 2.0f;  /* 0..1 across a stripe */
                     d = fmaxf(d, (0.5f - st) * 1.8f);
@@ -89,15 +90,15 @@ static void bg_make(int level) {
                     bg_over(o, d, TL[0], TL[1], TL[2], 1.0f);
                 }
                 {   /* two rings */
-                    float r = sqrtf((x - 612) * (x - 612) + (y - 424) * (y - 424));
+                    float r = sqrtf((x - 612) * (x - 612) + (y - 444) * (y - 444));
                     bg_over(o, fabsf(r - 15.0f) - 2.6f, DK[0], DK[1], DK[2], 1.0f);
                     bg_over(o, fabsf(r - 15.0f) - 1.6f, TL[0], TL[1], TL[2], 1.0f);
-                    r = sqrtf((x - 592) * (x - 592) + (y - 448) * (y - 448));
+                    r = sqrtf((x - 592) * (x - 592) + (y - 464) * (y - 464));
                     bg_over(o, fabsf(r - 10.0f) - 2.6f, DK[0], DK[1], DK[2], 1.0f);
                     bg_over(o, fabsf(r - 10.0f) - 1.6f, TL[0], TL[1], TL[2], 1.0f);
                 }
                 {   /* the cog */
-                    const float dx = x - 604, dy = y - 431, r = sqrtf(dx * dx + dy * dy), a = atan2f(dy, dx);
+                    const float dx = x - 604, dy = y - 451, r = sqrtf(dx * dx + dy * dy), a = atan2f(dy, dx);
                     float tooth = sinf(a * 12.0f) * 3.0f;
                     tooth = tooth < -1.0f ? -1.0f : tooth > 1.0f ? 1.0f : tooth;
                     const float d = r - (12.6f + 1.9f * tooth);
@@ -109,11 +110,11 @@ static void bg_make(int level) {
                 bg_over(o, bg_body(x - 2.0f, y - 2.5f) - 2.0f, 0.0f, 0.05f, 0.10f, 0.38f);
                 bg_over(o, d - 2.2f, 0.0f, 0.17f, 0.23f, 1.0f);
                 bg_over(o, d - 0.9f, 0.80f, 0.96f, 0.98f, 1.0f);
-                const float t = bg_sat((y - 388.0f) / 72.0f), lit = bg_sat(1.0f - (y - 388.0f) / 9.0f) * 0.25f;
+                const float t = bg_sat((y - 410.0f) / 52.0f), lit = bg_sat(1.0f - (y - 410.0f) / 9.0f) * 0.25f;
                 bg_over(o, d + 0.7f, 0.42f + (0.08f - 0.42f) * t + lit, 0.82f + (0.42f - 0.82f) * t + lit,
                         0.88f + (0.55f - 0.88f) * t + lit, 1.0f);
                 {   /* the window in the pod */
-                    const float dw = bg_round_box(x, y, 556.0f, 413.0f, 41.0f, 21.0f, 9.0f);
+                    const float dw = bg_round_box(x, y, 556.0f, 413.0f + BG_DROP, 41.0f, 21.0f, 9.0f);
                     bg_over(o, dw - 1.2f, 0.0f, 0.17f, 0.23f, 1.0f);
                     bg_over(o, dw, 0.02f, 0.13f, 0.19f, 0.94f);
                 }
@@ -220,7 +221,7 @@ static void bg_img(GxFrame* f, const VoteBase* B, int tex, float x0, float y0, f
 }
 /* where the fill's edge is at fraction t (0 the slot's right end, at the pod; 1 its left end), at height y */
 static float bg_slot_x(float t, float y) {
-    const float r = 529.2f + (455.0f - y) * 0.75f, l = bg_xl + 15.8f + (455.0f - y) * 0.75f;
+    const float r = 499.2f + (455.0f - y) * 0.75f, l = bg_xl + 15.8f + (455.0f - y) * 0.75f;
     return r - t * (r - l);
 }
 /* a piece of the slot between two fractions, between two heights */
@@ -250,6 +251,21 @@ static void bg_flush(GxFrame* f, int insert) {
     g_mode_nlater = 0;
 }
 typedef struct { uint32_t first; int cu, ct; } BgPiece;
+/* a flat HUD quad of this frame moved up by dclip (clip units of the screen) */
+static void bg_shift(GxFrame* f, const BgPiece* p, float dclip) {
+    const GxUniforms* un = &f->unis[p->cu];
+    const GxXTab* xt = &f->xtabs[p->ct];
+    const float P2 = fbits(un->xfr[0x22]), vxs = fbits(un->xfr[0x1A]), vys = fbits(un->xfr[0x1B]);
+    float d = dclip;
+    if (fabsf(vxs) > 1.0f && fabsf(vys) > 1.0f) d = -dclip * 240.0f / vys;  /* as gauge_quad: into the draw's viewport */
+    for (int k = 0; k < 4; k++) {
+        GxVertex* w = &f->verts[p->first + (uint32_t)k];
+        const uint32_t a = (((uint32_t)w->pos[3] * 4) & 0xFFC) + 5;
+        const float r5 = a / GX_XFM_CHUNK < GX_XFM_CHUNKS ? fbits(f->xchunks[(size_t)xt->xtab[a / GX_XFM_CHUNK] * GX_XFM_CHUNK + a % GX_XFM_CHUNK]) : 0.0f;
+        if (fabsf(r5) < 1e-9f || fabsf(P2) < 1e-9f) continue;
+        w->pos[1] += d / (P2 * r5);
+    }
+}
 /* a quad's four vertices are its own (first .. first + 3) */
 static int bg_own_quad(const GxFrame* f, const GxCmd* c, uint32_t* first) {
     *first = f->idx[c->a];
@@ -268,9 +284,9 @@ static void boost_gauge_frame(GxFrame* f) {
     if (!shoes_boost_meter(seat, &fill, &boosting, &ready, &level)) return;
     level = level < 0 ? 0 : level >= BG_LEVELS ? BG_LEVELS - 1 : level;
     /* the air meter's pieces (its plates, its frame with the foot under SPEED), the HUD's word BOOST */
-    enum { MAXP = 12 };
-    BgPiece plates[MAXP], tank = {0, -1, -1};
-    int np = 0, cu = -1, ct = -1, si = -1, tank_cmd = -1;
+    enum { MAXP = 12, MAXS = 16 };
+    BgPiece plates[MAXP], speed[MAXS], tank = {0, -1, -1};
+    int ns = 0, np = 0, cu = -1, ct = -1, si = -1, tank_cmd = -1;
     VoteBase base = {-1}, word = {-1};
     float px = 0.0f;
     for (uint32_t i = 0; i < f->ncmds; i++) {
@@ -297,6 +313,7 @@ static void boost_gauge_frame(GxFrame* f) {
             tank = (BgPiece){first, cu, ct};
             tank_cmd = (int)i;
         } else if (u0 < 0.01f && fabsf(v0 - 0.875f) < 0.012f && u1 < 0.14f) word = (VoteBase){(int)i, si, {b[0], b[1], b[2], b[3]}, u0, v0, u1, v1};
+        else if (b[0] > 0.58f && b[3] < -0.60f && b[2] > -0.85f && ns < MAXS) speed[ns++] = (BgPiece){first, cu, ct};  /* SPEED and its digits */
     }
     if (base.cmd < 0) return;
     bg_make(level);
@@ -328,7 +345,7 @@ static void boost_gauge_frame(GxFrame* f) {
     if (boosting || a >= 0.995f) {  /* the light round the bar: strong and quick in a boost, slow when it is full */
         const float k = boosting ? 0.50f + 0.25f * sinf(t * 0.42f) : 0.16f + 0.10f * sinf(t * 0.07f);
         const float glow[4] = {0.35f, 0.92f, 1.0f, k};
-        bg_img(f, &base, bg_tex_glow, bg_xl - 16.0f, 427.0f, 558.0f, 475.0f, glow);
+        bg_img(f, &base, bg_tex_glow, bg_xl - 16.0f, 427.0f, 528.0f, 475.0f, glow);
     }
     {
         const float white[4] = {1, 1, 1, 1};
@@ -396,4 +413,6 @@ static void boost_gauge_frame(GxFrame* f) {
         for (int q = 1; q < 4; q++) memcpy(f->verts[plates[k].first + (uint32_t)q].pos, f->verts[plates[k].first].pos, 3 * sizeof(float));
     if (tank.cu >= 0)
         for (int q = 1; q < 4; q++) memcpy(f->verts[tank.first + (uint32_t)q].pos, f->verts[tank.first].pos, 3 * sizeof(float));
+    /* the speed moves down into the pod */
+    for (int k = 0; k < ns; k++) bg_shift(f, &speed[k], -BG_DROP / 240.0f);
 }
