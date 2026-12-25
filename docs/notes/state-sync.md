@@ -829,6 +829,11 @@ real online server; the Desktop test build's whole content on both sides, `chara
 - The fallback stays: a host with `SR_SS=0` gives its room lockstep races.
 - **72** two hours later the same day: the handshake also compares the machines' added characters
   (docs/notes/custom-characters.md "A room where not every machine has the same added characters").
+- **73** the same day: in a race `ss_step` did not run relay.c's `direct_pump` (the direct links' probes and the
+  question to the server who is in the room). A machine whose links were all direct said nothing to the server for
+  the whole race, the server let its seat go after its 20 s, and on the way back to the menus the room lost that
+  player (OLED at home with a PC and a Mac; then PC and Mac once they had a direct link). Races of the tests before
+  were under 20 s or went through the test's own server. `ss_step` and the two wait loops pump it now.
 - Still open at release (see "What is not built or tested" above): smoothing or prediction of the other racers, a
   check of what another machine says about its own racer, the download in a room of eight, turbulence between
   players, a race by hand on separate networks.

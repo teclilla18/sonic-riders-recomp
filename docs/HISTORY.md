@@ -2691,3 +2691,26 @@ released, on PC, Switch, S23 and Mac, online included, and reported two things w
   phoenix; the two community boards; the newer voice.ini of two Blaze packs. Nothing made from a disc is in it (packs,
   native sets, character.glb, map markers, p06 voices: the launcher's tool makes those). Old files:
   `.local/release-extras-before-1225`. Template: Blaze's cornering line added (tools/zg_templates). [not built into a zip]
+
+## 2026-12-25 (day) · v0.16.0 release candidate: state sync becomes the online mode, the Switch back online, mixed rooms
+
+- **User decisions:** `claude/zg-first-ask` merged into main (6a162d56); v0.16.0 ships the state-sync mode as the way
+  every room races; the original Switch gets its Online row back (`mode_online_enabled`, rooms of up to four; Switch 2
+  stays without it). The online number left the research range: 71, then **72** (below).
+- **PC rooms on the candidate** (`tools/test_state_sync.py`, local server, self-driving, 4 races each unless noted)
+  [confirmed]: 2 copies (20 / 60 ms) places the same; 3 copies with Silver (0 / 150 / 80 ms, jitter 10) places the
+  same; host with `SR_SS=0`: lockstep races, 10,792 checksums equal; 3 copies, the host leaves at race frame 1500:
+  the other two go on, 5 races, places the same. Eight copies were not rerun (three test games at most).
+- **Found: a room where one machine has Silver and Blaze and another has not.** Nobody picks them: fine. The host
+  picks Silver: "DESYNC at frame 1244", the session ends (the third row is menu state; the menus are lockstep).
+  Testers on PC (with them) and on the No-PC app (without) would have met exactly this. **Fix:** the handshake
+  compares every machine's added characters (`char_slots_roster_sig`); where they differ the session has the game's
+  own two rows on every machine and a short message says why (docs/notes/custom-characters.md "A room where not
+  every machine has the same added characters"). After it: the mixed room races, places the same; both with them:
+  Silver and Blaze are picked and race [confirmed, PC, pictures].
+- **Changelog** rewritten as one v0.16.0 entry with sections; nine pictures in docs/images/v0.16.0 are frames of the
+  maintainer's own video. Player docs, both guides and the README say v0.16.0.
+- **Clean install in Windows Sandbox** from the PC test zip: PASS twice (2 min, 1 min, also a path with a space).
+  The No-PC test app (code 43) installed over v0.15.5 on the S23 and built its update there ("Ready to play").
+- Unproven: play by hand; other racers still move unevenly on a shaky line (no smoothing); nothing checks what a
+  machine says about its own racer; Switch 2, PS5, iPhone, Linux untested.
