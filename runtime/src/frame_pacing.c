@@ -585,7 +585,9 @@ static void frame_end_body(Cpu* c) {
             static int ss_paced;
             test_load(ld32(GAME_FRAME_SKIP) == 0);  /* SR_TEST_GAME_LOAD_MS: a machine that is slow at drawing */
             int ss = netplay_ss_skip();
-            if (ss >= 0 || ss_paced) st32(GAME_FRAME_MODE, ld32(GAME_FRAME_SKIP) != 0 ? 1 : 0);  /* undrawn: the game's skip path */
+            /* undrawn: the game's skip path. Only once this machine has left a picture out in this race: until
+             * then the game's own value stands, as without state sync. */
+            if (ss_paced) st32(GAME_FRAME_MODE, ld32(GAME_FRAME_SKIP) != 0 ? 1 : 0);
             vi_det_frame_end(g_main_thread, 1);
             f_8000610C_orig(c);
             vi_det_frame_end(g_main_thread, 0);

@@ -117,5 +117,7 @@ input path (direct guest-to-guest), which helps far players at every device; kee
 
 `SR_RBTEST=7500,30,1 SR_RBTEST_RACERS=8 SR_DSP_SYNC=1 SR_RAMHASH=0` on the scripted race; `[rb]` lines in the log
 (`SR_RBTEST_EVERY=500` summaries, `SR_RBTEST_INC=<from>-<to>` the steps that run the page compare,
-`SR_RBTEST_DEV=<mask>` which devices are put back, `SR_DET_SKIP=1` the draw-skip split). Not run on a phone or
+`SR_RBTEST_DEV=<mask>` which devices are put back, `SR_DET_SKIP=1` the draw-skip split, `SR_RBTEST_DUMP=1` writes
+the game's memory of the first two passes to `build/rbdump_p<pass>.bin` for a compare by hand: game data, stays in
+the ignored `build/` folder, delete it after). Not run on a phone or
 console: those numbers come from the perf test and are scaled by the PC ratio.

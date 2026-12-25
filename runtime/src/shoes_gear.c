@@ -332,10 +332,13 @@ int shoes_charge_pack(unsigned seat, uint8_t* out) {
 }
 void shoes_charge_unpack(unsigned seat, const uint8_t* in, int n) {
     if (seat >= 8 || n < 12) return;
-    charge_needle[seat] = (int32_t)((uint32_t)in[0] | (uint32_t)in[1] << 8 | (uint32_t)in[2] << 16 | (uint32_t)in[3] << 24);
-    charge_launch[seat] = (int16_t)(in[4] | in[5] << 8);
+    /* numbers from another machine: kept inside what this file itself ever sets */
+    int32_t nd = (int32_t)((uint32_t)in[0] | (uint32_t)in[1] << 8 | (uint32_t)in[2] << 16 | (uint32_t)in[3] << 24);
+    int32_t la = (int16_t)(in[4] | in[5] << 8);
+    charge_needle[seat] = nd < 0 ? 0 : nd > CHARGE_MAX ? CHARGE_MAX : nd;
+    charge_launch[seat] = la < 0 ? 0 : la > CHARGE_LAUNCH_STEPS ? CHARGE_LAUNCH_STEPS : la;
     if (in[6] && !charge_a[seat]) charge_sound[seat] = 1;  /* the curl-up sound, once, as when it happens here */
-    charge_a[seat] = in[6]; aura_phase[seat] = in[7]; aura_zone[seat] = in[8]; aura_level[seat] = in[9]; aura_age[seat] = in[10];
+    charge_a[seat] = in[6] != 0; aura_phase[seat] = in[7] & 3; aura_zone[seat] = in[8] > 2 ? 0 : in[8]; aura_level[seat] = in[9]; aura_age[seat] = in[10];
 }
 
 /* render and HUD side: 1 while the racer shows the ball (A held in the countdown, or the launch after GO) */
