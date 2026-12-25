@@ -5008,3 +5008,8 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   12-frame pale end, a red tail, a rim round the fill) and the guessed effects are gone (running band, tip sparks, gain flash,
   shine when full). Colours stay this game's. [tested: PC pictures of a boost: flicker frames, the tail, after]
 - Boost bar: the speed pod closer round the numbers and leaning as the HUD's digits do (`bg_lean_box`, shear 0.22). [tested: PC pictures]
+- Boost bar: (1) the character's colour, as the game's own air meter has it (user): the plate is painted in the vertex colour
+  the game gives the meter's frame this frame (`bg_col`; a new colour makes new plate pictures, the old ones are freed a
+  second later). [tested: PC pictures, Sonic teal, Shadow grey, Blaze purple] (2) a level up is plain to see (user): 55 game
+  pixels of plate a level, slot 79 at level 1 to 299 at level 5; the plate runs left under the rear-view marks. [tested: PC
+  pictures at levels 1, 3 and 5, countdown and race]
